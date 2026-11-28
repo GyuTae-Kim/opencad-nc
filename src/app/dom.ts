@@ -1,7 +1,7 @@
 /**
  * 작은 DOM 도움: 요소 만들기(h)와 알림(toast), 파일 글을 담는 요소(fileSpan·mixSpan — 54차).
  */
-import type { Mixed } from './filetext';
+import { mix, plainText, type FileText, type Mixed } from './filetext';
 import { mixNodes } from './i18n';
 
 type Attr = string | number | boolean | null | undefined;
@@ -234,7 +234,8 @@ export function holdOpen(el: HTMLElement, ms: number, done: (() => void) | null)
  */
 const tried = new Set<unknown>();
 /** 211차 실패 글 하나(이름은 그 기능을 여는 탭·메뉴 항목의 글) */
-const failText = (name: string): HTMLSpanElement => mixSpan([`${name}을(를) 불러오지 못했습니다.`], undefined, true);
+// 235차: 이름이 파일 글 자리(언어 이름 — i18n.ts nameOf, 그 마디에 lang)면 그대로 끼우고 앱 글 이름(탭·메뉴 항목 글)은 앞처럼 이어 옮긴다. 셈 열쇠는 이름 글(plainText)
+const failText = (name: string | FileText): HTMLSpanElement => mixSpan(mix`${name}을(를) 불러오지 못했습니다.`, undefined, true);
 
 /** 214차 셈(tried)으로 고른 실패 글의 동작: 누른 다시 시도도 받지 못했으면 「새로 고침」, 아니면 누를 때 셈에 넣고 다시 받는 「다시 시도」 */
 function failAction(retry: () => void, key: unknown): { label: string; run: () => void } {
@@ -264,10 +265,10 @@ function failAction(retry: () => void, key: unknown): { label: string; run: () =
  * 처음 실패·누른 다시 시도의 또 실패(버튼이 「새로 고침」)·탭을 바꿔 처음 보인 실패는 열쇠가 달라(render는 같은 탭일 때만 was를 준다) alert. 같은 마디를 옮겨 붙이지 않는 까닭은 render가 몸통을 비워
  * 떼었다 붙이면 브라우저에 따라 새로 끼운 alert로 볼 수 있어서다. 버튼 data-key(137·215차 초점 열쇠)는 그대로. 알림 상자 갈래(거듭 누르면 새로 붙여 다시 읽힘 — 211차)는 그대로
  */
-export function loadFailed(name: string, retry: () => void, body?: HTMLElement, key: unknown = name, was?: string): void {
+export function loadFailed(name: string | FileText, retry: () => void, body?: HTMLElement, key: unknown = plainText([name]), was?: string): void {
   if (!body) return toast([failText(name)], 'error', 8000, failAction(retry, key));
   const parts = failParts(name, retry, key);
-  const fail = name + parts[2].textContent;
+  const fail = plainText([name]) + parts[2].textContent;
   body.append(h('p', { class: 'hint', role: fail === was ? null : 'alert', 'data-fail': fail }, ...parts));
 }
 
@@ -275,7 +276,7 @@ export function loadFailed(name: string, retry: () => void, body?: HTMLElement, 
  * 215차: 실패 글과 그 동작 버튼 — 탭 몸통(loadFailed)과 시작 화면 오류 칸(app.ts openFailed — 오류 칸이 role=alert라 바로 넣는다)이 같은 셈.
  * 버튼의 data-key는 137차 몸통 열쇠(글이 「새로 고침」으로 바뀌어도 다시 그린 몸통에서 같은 자리)
  */
-export function failParts(name: string, retry: () => void, key: unknown = name): [HTMLSpanElement, string, HTMLButtonElement] {
+export function failParts(name: string | FileText, retry: () => void, key: unknown = plainText([name])): [HTMLSpanElement, string, HTMLButtonElement] {
   const act = failAction(retry, key);
   const b = h('button', { class: 'btn small', type: 'button', 'data-key': 'load' }, act.label);
   b.addEventListener('click', act.run);
@@ -286,7 +287,7 @@ export function failParts(name: string, retry: () => void, key: unknown = name):
  * 214차: 그 이름의 조각을 받았다(붙였다) — 떠 있는 그 실패 알림을 닫는다(같은 글 하나 규칙의 열쇠·dropSame). 213차까지는 조용한 다시 받기(3D 보기 띠)·? 키·메뉴로 다시 열어(단축키 창)·
  * 메뉴에서 다시 골라(언어 사전) 받아도 앞 실패 알림이 저절로 닫힐 때(8초)까지 남았고, 그 「다시 시도」는 아무것도 하지 않거나(받은 뒤·창이 열린 동안) 같은 일을 다시 하고 닫혔다
  */
-export function loadDone(name: string): void {
-  tried.delete(name);
+export function loadDone(name: string | FileText): void {
+  tried.delete(plainText([name]));
   dropSame(keyOf('error', [failText(name)]));
 }

@@ -6,6 +6,8 @@
  */
 export interface FileText {
   readonly file: string;
+  /** 235차(WCAG 3.1.2): 글의 언어를 알면(언어 이름 — 언어 메뉴 글) 담는 마디의 lang */
+  readonly lang?: string;
 }
 
 /** 앱 글(문자열)과 파일 글이 섞인 글 */
