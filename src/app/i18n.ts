@@ -4,7 +4,7 @@ import { VIEW_LABELS } from 'opencad-viewer3d/camera';
 import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
 // 212차: 사전 조각을 받지 못한 알림(dom.ts — 둘 다 첫 화면 모듈, 서로의 값을 모듈 맨 위에서 쓰지 않아 돌아 가져와도 된다)
 import { loadDone, loadFailed } from './dom';
-import type { Mixed } from './filetext';
+import type { FileText, Mixed } from './filetext';
 // 221차: 화면 글에 넣는 수 꼴의 언어(format.ts — 셈 수 천 단위·프로그램 값 천 단위 쉼표). active와 함께 정한다
 import { setNumberLanguage } from './format';
 
@@ -37,15 +37,15 @@ export function localizeCubeFaces(faces: readonly { label: string }[]): void {
  * 옮긴 글을 넣은 속성은 data-i18n-keep에, 마디를 담은 요소는 data-i18n-skip으로 번역층에서 빼고, 언어를 바꾸면 앱이 다시 그린다(app.ts languagechange).
  * ui(199차): 틀이 잡은 값도 옮긴다 — 파일 글 자리는 사용 영역 글자라 그대로이고 남은 한글은 앱 글뿐이다(오류 알림 「…: 다시 읽지 못했습니다 — {까닭}」의 까닭이 한국어로 남았다)
  */
-function mixed(parts: Mixed, ui = false): [string, string[]] {
-  const files: string[] = [];
-  return [translate(parts.map(p => typeof p === 'string' ? p : String.fromCharCode(0xe000 + files.push(p.file) - 1)).join(''), active, ui), files];
+function mixed(parts: Mixed, ui = false): [string, FileText[]] {
+  const files: FileText[] = [];
+  return [translate(parts.map(p => typeof p === 'string' ? p : String.fromCharCode(0xe000 + files.push(p) - 1)).join(''), active, ui), files];
 }
 /** 글자 c가 파일 글 자리면 그 파일 글(아니면 undefined) */
-const slot = (c: string, files: string[]): string | undefined => c.length === 1 ? files[c.charCodeAt(0) - 0xe000] : undefined;
+const slot = (c: string, files: FileText[]): FileText | undefined => c.length === 1 ? files[c.charCodeAt(0) - 0xe000] : undefined;
 export function mixText(parts: Mixed): string {
   const [text, files] = mixed(parts);
-  return Array.from(text, c => slot(c, files) ?? c).join('');
+  return Array.from(text, c => slot(c, files)?.file ?? c).join('');
 }
 /**
  * 앱이 지은 틀에 앱·코어 글(코어 Error 글 등 — 파일 글이 아님)을 끼운 글을 지금 언어로(107차): 화면 번역층은 {0}이 잡은 값을 파일 자료로 보고
@@ -65,7 +65,8 @@ export function mixNodes(parts: Mixed, ui?: boolean): (string | Node)[] {
     }
     if (run) out.push(run);
     run = '';
-    const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = file;
+    const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = file.file;
+    if (file.lang) el.lang = file.lang;
     out.push(el);
   }
   if (run) out.push(run);
@@ -149,14 +150,19 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
     if (host) { control.element.classList.remove('language-control-floating'); if (control.element.parentNode !== host) host.append(control.element); }
     if (!control.element.isConnected) { control.element.classList.add('language-control-floating'); root.append(control.element); }
   }
+  /** 원문 사이트 정보(한국어 — 사이트 제목·앱 이름) */
+  const site = metadataForLanguage('ko');
+  /** 235차(WCAG 2.4.2): 제목 원문을 지금 언어로 — 문서 제목(파일 이름과 앱 이름 꼬리, app.ts setDoc)은 앱 이름 꼬리만 옮기고 파일 이름은 그대로 */
+  const titleText = (source: string): string =>
+    source.endsWith(site.siteName) ? source.slice(0, -site.siteName.length) + translate(site.siteName, language) : translate(source, language);
   let titleSource = sourceMessage(document.title);
+  // 235차: 처음 제목에 한글이 없으면 정적 쪽 사이트 제목(앱이 쓰는 제목은 늘 한국어 앱 이름 꼬리) — 첫 사전을 받지 못해 한국어로 선 다른 언어 쪽은
+  // 그 사전 없이는 원문을 되찾지 못해 그 쪽 언어 제목이 한국어 화면에 남고 다른 언어로 바꿔도 그대로였다
+  if (!/[가-힣]/.test(titleSource)) titleSource = site.title;
   function metadata(): void {
     const data = metadataForLanguage(language);
     document.documentElement.lang = language;
-    const previous = titleSource;
-    document.title = translate(previous,language);
-    const originalName = metadataForLanguage('ko').siteName;
-    if (previous.endsWith(originalName)) document.title = previous.slice(0,-originalName.length) + translate(originalName,language);
+    document.title = titleText(titleSource);
     const fields: [string,string][] = [
       ['meta[name="description"]',data.description],['meta[name="author"]',data.author.name],['meta[property="og:locale"]',data.locale],
       ['meta[property="og:title"]',data.title],['meta[property="og:description"]',data.description],['meta[property="og:url"]',data.url],
@@ -175,8 +181,11 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
       graph.textContent=JSON.stringify(existing).replace(/</g,'\\u003c');
     }
   }
-  /** 언어 메뉴 글(그 언어 이름 — 실패 알림의 이름, 214차 loadDone도) */
-  const nameOf = (code: string): string => languages.find((l) => l.code === code)!.label;
+  /**
+   * 언어 메뉴 글(그 언어 이름 — 실패 알림의 이름, 214차 loadDone도). 235차(WCAG 3.1.2): 그 언어로 쓴 이름이라 번역하지 않는 파일 글 자리로 끼우고 그 마디에 lang
+   * (전에는 화면 언어 글 안에 lang 없이 이어 붙여 화면 읽기 프로그램이 화면 언어로 읽었다 — 언어 메뉴 항목은 lang을 단다)
+   */
+  const nameOf = (code: string): FileText => ({ file: languages.find((l) => l.code === code)!.label, lang: code });
   /**
    * 212차: 언어 next의 사전을 받지 못했다 — 알림 상자에 「{언어 이름}을(를) 불러오지 못했습니다.」와 「다시 시도」(그 언어로 바꾸기). 이름은 언어 메뉴 글(한글 없음).
    * 글은 지금 화면 언어(받지 못한 언어가 아니라 바꾸기 전 언어 — loadFailed의 mixSpan이 active로 옮긴다)
@@ -211,14 +220,14 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
   metadata(); update(presentationRoot); mountSelector();
   root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   const title = document.querySelector('title');
+  // 235차: 제목 마디 글(쓴 그대로 — 제목 읽기는 빈칸을 모은다)이 지금 원문의 옮김이면 번역층이 쓴 글이라 그대로, 아니면 그 글을 원문으로 받아 원문의 옮김을 한 번 쓴다.
+  // 전에는 원문을 통째로 옮긴 글과 견주어, 사전에 없는 문서 제목(옮겨도 원문 그대로)은 다른 언어 화면에서 같은 이름의 문서를 다시 열면 앱이 쓴 한국어 꼬리가 남았고,
+  // 한글 없는 다른 언어 제목이 쓰이면 그 글을 그대로 다시 써 감시가 끝없이 돌았다(STEP 249차와 같은 꼴 — 같은 글을 써도 바뀜 기록이 생김)
   const titleObserver = new MutationObserver(() => {
-    const current = document.title;
-    const originalName = metadataForLanguage('ko').siteName;
-    const translatedName = translate(originalName,language);
-    if (current === translate(titleSource,language) || (titleSource.endsWith(originalName) && current === titleSource.slice(0,-originalName.length)+translatedName)) return;
-    titleSource=sourceMessage(current);
-    if (current.endsWith(originalName)) document.title=current.slice(0,-originalName.length)+translatedName;
-    else document.title=translate(current,language);
+    const current = title?.textContent ?? '';
+    if (current === titleText(titleSource)) return;
+    titleSource = sourceMessage(current);
+    document.title = titleText(titleSource);
   });
   if (title) titleObserver.observe(title,{childList:true,subtree:true,characterData:true});
   observer.observe(presentationRoot,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']});
