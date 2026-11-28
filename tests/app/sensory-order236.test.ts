@@ -1,0 +1,207 @@
+/**
+ * 236차(WCAG 1.3.3 감각 특성·1.3.2 의미 있는 순서): 감사 표는 .runtime/r236/progress.md 표 (가)·(나)와 같은 줄(실패 0 — 고친 것 없음, 이 파일은 셈만).
+ * - (가) 안내 글이 자리·모양·색만으로 화면 칸을 부르면 안 된다(대상의 보이는 이름이 함께면 통과). 화면 글 원문은 사전 열쇠(번역층이 옮기는 글 모두)와
+ *   그 원문을 쓰는 src 코드 줄(.ts — 주석 줄 뺌)로 센다. 자리·모양·색 낱말(리드 낱말 + 색 이름·「 아래에 」·「 위에 」)이 든 열쇠·줄이 표 밖에 새로 생기거나
+ *   사라지면 판정과 함께 표를 고쳐야 통과한다. 셈 밖: 보기 이름·면 이름·가공 방향(G41/G42 쪽)·기하 뜻 경고·3D 장면 점.
+ * - (나) CSS(src 아래 .css — 덧글 덩이 뺌)에서 화면 차례를 DOM과 다르게 할 수 있는 규칙(order·flex 뒤집기·grid 자리·position absolute/fixed)이 표 밖에
+ *   새로 생기면 실패. 표의 판정이 기대는 DOM 차례 코드(작업 영역·3D 보기 칸·패널 손잡이·알림 ×·펼침 상자)가 바뀌어도 실패(판정을 다시 볼 것).
+ *   keyboard-trap233·pointer-cancel232 소스 셈과 같은 꼴.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+
+/** 리드 낱말(236차 지시문 grep 꼴) */
+const LEAD = /오른쪽|왼쪽|위쪽|아래쪽|위의|아래의|옆의|빨간|파란|초록|노란|동그란|네모|세모/;
+/** 보탠 낱말: 색 이름(명사 꼴)·자리 「 아래에 」·「 위에 」(앞뒤 빈칸 — 범위에서·위에서는 셈 밖) */
+const EXTRA = /빨강|파랑|노랑|분홍|주황|보라|회색| 아래에 | 위에 /;
+const sensory = (s: string): boolean => LEAD.test(s) || EXTRA.test(s);
+
+type Judge = '통과' | '실패' | '셈 밖';
+interface Text {
+  readonly row: string;
+  /** 열쇠에 든 조각(exact면 열쇠 통째) */
+  readonly text: string;
+  readonly exact?: boolean;
+  /** 이 조각에 걸리는 열쇠 수 */
+  readonly keys: number;
+  readonly what: string;
+  readonly judge: Judge;
+}
+
+const TEXTS: readonly Text[] = [
+  { row: 'A1', text: '번 줄 오른쪽', keys: 2, what: '반경 보정 쪽 G42(정보 탭 보정 구간 줄 이름)', judge: '셈 밖' },
+  { row: 'A2', text: '번 줄 왼쪽', keys: 2, what: '반경 보정 쪽 G41', judge: '셈 밖' },
+  { row: 'A3', text: '오른쪽', exact: true, keys: 1, what: '보정 쪽 낱말(줄 이름 조각)', judge: '셈 밖' },
+  { row: 'A3', text: '왼쪽', exact: true, keys: 1, what: '보정 쪽 낱말(줄 이름 조각)', judge: '셈 밖' },
+  { row: 'A4', text: '쪽면)', keys: 10, what: '판재 가공 이름의 면 꼬리(수평 드릴 4·포켓 4·폭 2) — 소재 면 이름', judge: '셈 밖' },
+  { row: 'A5', text: '(원점 = 판 왼쪽 앞 아래 모서리)', keys: 1, what: '깎기 탭 소재 범위 안내 — 좌표 원점이 놓인 소재 모서리·칠하는 색', judge: '셈 밖' },
+  { row: 'A6', text: '공구 보정(왼쪽·오른쪽)', keys: 1, what: '깎기 탭 판재 안내 — 가공 방향·보정 쪽', judge: '셈 밖' },
+  { row: 'A7', text: '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽', keys: 1, what: '표준 뷰 버튼 풍선 글 — 보기 이름', judge: '셈 밖' },
+  { row: 'A8', text: '아래의 반경 보정(G41/G42)', keys: 1, what: '해석 경고 — 대칭을 건 조건 아래(자리 낱말 아님)', judge: '셈 밖' },
+  { row: 'A9', text: '패널을 닫으면 3D 보기 아래에 같은 버튼이 남습니다.', keys: 1, what: '따라가기 띠 — 같은 이름 묶음(가공 하나씩 따라가기)·같은 버튼 이름', judge: '통과' },
+  { row: 'A10', text: '같은 점 위에 0.5초', keys: 1, what: '끌어온 점 — 3D 장면의 스냅 점(점 종류 이름이 함께)', judge: '셈 밖' },
+  { row: 'A11', text: ': 끝점이 원 위에 있지 않음', keys: 1, what: '해석 경고 — 기하 뜻', judge: '셈 밖' },
+  { row: 'A12', text: '가 면 위에 있지 않음', keys: 1, what: '해석 경고 — 기하 뜻', judge: '셈 밖' },
+  { row: 'A13', text: '묶음 "보정 경로"(분홍 실선)', keys: 2, what: '반경 보정 안내 — 색과 함께 묶음 이름 보정 경로', judge: '통과' },
+];
+
+interface Code {
+  readonly row: string;
+  readonly file: string;
+  /** 그 코드 줄에 든 조각(같은 파일 안에서 한 줄만) */
+  readonly part: string;
+  readonly judge: Judge;
+}
+
+const CODES: readonly Code[] = [
+  { row: 'C1', file: 'src/app/app.ts', part: "'표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽 · 5 위 · 6 아래 · 7 등각)'", judge: '셈 밖' },
+  { row: 'C2', file: 'src/app/panel-info.ts', part: '선반 공구 끝 R 보정(G41/G42) 구간', judge: '통과' },
+  { row: 'C3', file: 'src/app/panel-info.ts', part: '곳의 공구 중심 경로를 묶음 "보정 경로"(분홍 실선)', judge: '통과' },
+  { row: 'C4', file: 'src/app/panel-info.ts', part: "r.side === 1 ? '왼쪽' : '오른쪽'", judge: '셈 밖' },
+  { row: 'C5', file: 'src/app/sim.ts', part: "'판 윗면에서 위→아래로 하는 가공", judge: '셈 밖' },
+  { row: 'C6', file: 'src/app/sim.ts', part: '패널을 닫으면 3D 보기 아래에 같은 버튼이 남습니다.', judge: '통과' },
+  { row: 'C7', file: 'src/app/sim.ts', part: '(원점 = 판 왼쪽 앞 아래 모서리)', judge: '셈 밖' },
+  { row: 'C8', file: 'src/app/measure-track.ts', part: 'export const NO_TRACK_MOUSE =', judge: '셈 밖' },
+  { row: 'C9', file: 'src/gcode.ts', part: '아래의 반경 보정(G41/G42)', judge: '셈 밖' },
+  { row: 'C10', file: 'src/heidenhain.ts', part: ': 끝점이 원 위에 있지 않음', judge: '셈 밖' },
+  { row: 'C11', file: 'src/wangs.ts', part: 'const FACE_SUFFIX', judge: '셈 밖' },
+  { row: 'C12', file: 'src/wangs.ts', part: '가 면 위에 있지 않음', judge: '셈 밖' },
+  { row: 'C13', file: 'src/sim/mesh.ts', part: '(j) => H(0, j), true);', judge: '셈 밖' },
+  { row: 'C14', file: 'src/sim/mesh.ts', part: '(j) => H(s.nx - 1, j), false);', judge: '셈 밖' },
+];
+
+interface Rule {
+  readonly row: string;
+  readonly file: string;
+  readonly sel: string;
+  readonly decl: string;
+  readonly judge: Judge;
+}
+
+const S = 'src/app/styles.css';
+const RULES: readonly Rule[] = [
+  { row: 'N1', file: S, sel: '#app > .titlebar', decl: 'grid-row: 1', judge: '통과' },
+  { row: 'N2', file: S, sel: '#app > .toolbar', decl: 'grid-row: 2', judge: '통과' },
+  { row: 'N3', file: S, sel: '#app > .workspace', decl: 'grid-row: 3', judge: '통과' },
+  { row: 'N4', file: S, sel: '#app > .statusbar', decl: 'grid-row: 4', judge: '통과' },
+  { row: 'N5', file: S, sel: '.menu', decl: 'position: absolute', judge: '통과' },
+  { row: 'N6', file: S, sel: ".menu button[aria-checked='true']::before", decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N7', file: S, sel: '.aim-layer', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N8', file: S, sel: '.aim-reticle', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N9', file: S, sel: '.measure-bar', decl: 'position: absolute', judge: '통과' },
+  { row: 'N10', file: S, sel: '.mb-badge', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N11', file: S, sel: '.measure-flash', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N12', file: S, sel: '.snap-tip', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N13', file: S, sel: '.play-strip', decl: 'position: absolute', judge: '통과' },
+  { row: 'N14', file: S, sel: '.notice-bar', decl: 'position: absolute', judge: '통과' },
+  { row: 'N15', file: S, sel: '.start', decl: 'position: absolute', judge: '통과' },
+  { row: 'N16', file: S, sel: '.busy', decl: 'position: absolute', judge: '통과' },
+  { row: 'N17', file: S, sel: '.dropmask', decl: 'position: fixed', judge: '셈 밖' },
+  { row: 'N18', file: S, sel: '.toasts', decl: 'position: fixed', judge: '셈 밖' },
+  { row: 'N19', file: S, sel: '.toast-x', decl: 'position: absolute', judge: '통과' },
+  { row: 'N20', file: S, sel: '.panel-grip', decl: 'position: absolute', judge: '통과' },
+  { row: 'N21', file: S, sel: '.panel-grip::after', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N22', file: S, sel: '.sec-pop', decl: 'position: absolute', judge: '통과' },
+  { row: 'N23', file: S, sel: '.sec-handle', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N24', file: S, sel: '.sec-handle::after', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N25', file: S, sel: '.language-control-floating', decl: 'position: fixed', judge: '통과' },
+  { row: 'N26', file: S, sel: '.language-list', decl: 'position: fixed', judge: '통과' },
+  { row: 'N27', file: S, sel: '.gl-lost', decl: 'position: absolute', judge: '통과' },
+  { row: 'N28', file: S, sel: '.sim-chip', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N29', file: 'src/app/shortcuts.css', sel: '.sc-back', decl: 'position: fixed', judge: '통과' },
+  { row: 'N30', file: 'src/app/shortcuts.css', sel: '.sc-live', decl: 'position: absolute', judge: '셈 밖' },
+  { row: 'N31', file: 'src/view/vlist.css', sel: '.vlist-rows', decl: 'position: absolute', judge: '통과' },
+];
+
+function srcFiles(dir: string, ext: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(join(ROOT, dir))) {
+    const p = `${dir}/${name}`;
+    if (statSync(join(ROOT, p)).isDirectory()) out.push(...srcFiles(p, ext));
+    else if (name.endsWith(ext)) out.push(p);
+  }
+  return out;
+}
+
+const rowsOf = (t: readonly { row: string; judge: Judge }[], j: Judge): string[] => [...new Set(t.filter((s) => s.judge === j).map((s) => s.row))];
+
+/** 화면 차례를 DOM과 다르게 할 수 있는 선언 */
+const MOVE = /^(?:order\s*:|(?:flex-direction|flex-flow)\s*:.*-reverse|grid-(?:area|row|column)(?:-start|-end)?\s*:|position\s*:\s*(?:absolute|fixed)\b)/;
+
+describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)', () => {
+  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 26은 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
+    const keys = Object.keys(JSON.parse(read('site/locales/en.json')) as Record<string, string>).filter(sensory);
+    const outside: string[] = [];
+    const used = new Map<Text, number>();
+    for (const k of keys) {
+      const hit = TEXTS.filter((t) => (t.exact ? k === t.text : k.includes(t.text)));
+      if (hit.length !== 1) outside.push(`${k} ×${hit.length}`);
+      else used.set(hit[0]!, (used.get(hit[0]!) ?? 0) + 1);
+    }
+    expect(outside).toEqual([]);
+    expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
+    expect(keys.length).toBe(26);
+    // 리드 낱말만으로는 20열쇠 — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻)
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(20);
+    expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
+    expect(rowsOf(TEXTS, '실패')).toEqual([]);
+  });
+
+  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 14줄 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
+    const outside: string[] = [];
+    const used = new Map<Code, number>();
+    for (const f of srcFiles('src', '.ts')) {
+      for (const raw of read(f).split('\n')) {
+        if (/^\s*(\/\/|\*|\/\*)/.test(raw) || !sensory(raw)) continue;
+        const hit = CODES.filter((c) => c.file === f && raw.includes(c.part));
+        if (hit.length !== 1) outside.push(`${f}: ${raw.trim().slice(0, 120)} ×${hit.length}`);
+        else used.set(hit[0]!, (used.get(hit[0]!) ?? 0) + 1);
+      }
+    }
+    expect(outside).toEqual([]);
+    expect(CODES.filter((c) => used.get(c) !== 1).map((c) => `${c.row} ${c.file}: ${used.get(c) ?? 0}`)).toEqual([]);
+    expect(rowsOf(CODES, '통과')).toEqual(['C2', 'C3', 'C6']);
+    expect(rowsOf(CODES, '실패')).toEqual([]);
+  });
+
+  it('(나) CSS의 차례를 바꿀 수 있는 규칙 31(grid-row 4·absolute 22·fixed 5)은 모두 표에 — order·flex 뒤집기·grid-area·grid-column 0', () => {
+    const seen: string[] = [];
+    for (const f of srcFiles('src', '.css')) {
+      const text = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const sel = m[1]!.replace(/\s+/g, ' ').trim();
+        for (const d of m[2]!.split(';')) {
+          const decl = d.replace(/\s+/g, ' ').trim();
+          if (MOVE.test(decl)) seen.push(`${f}\t${sel}\t${decl}`);
+        }
+      }
+    }
+    expect(seen.sort()).toEqual(RULES.map((r) => `${r.file}\t${r.sel}\t${r.decl}`).sort());
+    const kinds = RULES.map((r) => r.decl.replace(/: \d$/, ''));
+    expect(['grid-row', 'position: absolute', 'position: fixed'].map((k) => kinds.filter((x) => x === k).length)).toEqual([4, 22, 5]);
+    expect(rowsOf(RULES, '통과')).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N9', 'N13', 'N14', 'N15', 'N16', 'N19', 'N20', 'N22', 'N25', 'N26', 'N27', 'N29', 'N31']);
+    expect(rowsOf(RULES, '셈 밖').length).toBe(13);
+    expect(rowsOf(RULES, '실패')).toEqual([]);
+  });
+
+  it('(나) 판정이 기대는 DOM 차례 코드가 그대로 — 격자 줄 = 붙이는 차례, 펼침 상자는 여는 버튼 뒤, 패널 손잡이는 첫 자식, 알림 ×는 끝', () => {
+    const app = read('src/app/app.ts');
+    expect(app).toContain('root.append(titlebar, toolbar, this.workspace, status, ');
+    expect(app).toContain('this.workspace.append(this.viewEl, this.startEl);');
+    expect(app).toContain('this.viewEl.append(this.aimLayer, this.measureBar, this.noticeBar, this.playStrip.el);');
+    expect(app).toContain("h('div', { class: `menu-wrap ${cls}`.trim() }, button, list)");
+    expect(app).toContain("h('div', { class: 'menu-wrap' }, btn, panel)");
+    expect(read('src/app/panel.ts')).toContain("h('aside', { class: 'panel', hidden: true, 'aria-label': '문서 패널' }, grip, ");
+    const dom = read('src/app/dom.ts');
+    expect(dom.indexOf('el.append(act);')).toBeGreaterThan(0);
+    expect(dom.indexOf('el.append(close);')).toBeGreaterThan(dom.indexOf('el.append(act);'));
+    // 따라가기 띠는 깎기 탭 묶음 제목과 같은 이름의 group(A9 통과의 근거)
+    const sim = read('src/app/sim.ts');
+    expect(sim).toContain("role: 'group', 'aria-label': '가공 하나씩 따라가기'");
+    expect(sim).toContain("group(\n          '가공 하나씩 따라가기',");
+  });
+});
