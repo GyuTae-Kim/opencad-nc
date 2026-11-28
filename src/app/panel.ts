@@ -553,6 +553,9 @@ export class NcPanel {
   private ensureFind(): HTMLElement {
     if (this.findBar) return this.findBar;
     const input = h('input', { type: 'search', class: 'input small', placeholder: '찾기 — T5 · G43 · N100 · :120(줄로 가기)', 'aria-label': '코드에서 찾기', spellcheck: 'false', autocomplete: 'off' });
+    // 234차(WCAG 3.3.2): 「:줄 번호」·N 번호 꼴 안내가 자리 글뿐이라 치면 사라졌다 — 같은 글을 칸 title로(마우스 풍선 글, 이름은 aria-label이라 화면 읽기에는 설명).
+    // 번역층이 칸 자신의 title을 자리 글과 같은 열쇠로 옮긴다(ATTR_SELF)
+    input.title = input.placeholder;
     const count = h('span', { class: 'mono-dim find-count', 'aria-live': 'polite' });
     const mk = (ic: 'up' | 'down', label: string, dir: number): HTMLButtonElement => {
       const b = h('button', { class: 'btn small icon-only', type: 'button', title: label, 'aria-label': label, html: icon(ic) });

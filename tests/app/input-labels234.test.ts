@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+/**
+ * 234차(WCAG 3.3.2 이름표·안내 — Labels or Instructions): 사용자가 값을 넣는 칸마다 보이는 이름표나 안내가 있는지 본다(.runtime/r234/progress.md 표와 같은 번호).
+ * - 기준(리드): (가) 칸 곁에 보이는 이름표(label·칸 앞 글·묶음 제목·표 머리) 또는 칸 안에 늘 보이는 단위·글 — 자리 글(placeholder)만이면 실패(치면 사라짐),
+ *   aria-label만이고 화면에 글이 없으면 실패(돋보기 찾기 칸처럼 그림 뜻이 뚜렷한 흔한 꼴은 근거와 함께 통과), (나) 받는 꼴(숫자 범위·단위·형식)을 넣기 전에 알 수 있음
+ *   (보이는 글·title·aria-describedby — 229차 오류 글은 넣은 뒤라 근거 아님), (다) 꼭 넣을 칸이면 그것이 보임(이 앱에는 없음 — required 0).
+ * - 고친 것 둘(새 원문 0): 코드 찾기 칸 — `:줄 번호`·N 번호 꼴 안내가 자리 글뿐이라 치면 사라졌다 → 칸 title을 자리 글과 같은 글로(풍선 글·화면 읽기 설명 — 친 뒤에도 남음),
+ *   깎기 탭 소재 범위 — 값이 문서 단위(mm·inch)인데 소재 묶음 어디에도 단위가 없었다 → 범위 줄 밑에 「단위」 줄(정보 탭 문서 묶음과 같은 원문).
+ * - 새 칸 막기는 소스 글로: 지시문 grep 꼴(입력 칸 만드는 줄·contenteditable — 주석 줄까지, git grep과 같게)과 placeholder 줄은 모두 표(판정과 함께)에 들고 줄 수가 같아야 한다.
+ *   label-in-name228 SITES와 겹치는 줄(aria-label을 다는 입력 칸 줄)은 같은 줄 조각을 쓴다.
+ * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), 깎기 워커는 같은 실행기를 같은 스레드에서(229차 꼴 — 깎기는 켜지 않아 계산 없음).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  // new로 부르면 돌려준 객체가 그 값이 된다(가짜 뷰어의 Proxy와 같은 길)
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/client', async () => {
+  const { parseForView } = await import('../../src/app/payload');
+  class ParseWorkerClient {
+    async open(name: string, data: ArrayBuffer, opts: unknown) {
+      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object);
+    }
+    cancel(): void {}
+  }
+  return { ParseWorkerClient };
+});
+
+import { catalogs, translate } from '../../site/i18n.mjs';
+import { NcViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
+import { loadPanelInfo } from '../../src/app/panel';
+import { SimRunner } from '../../src/sim/runner';
+import { ncSampleProgram } from '../../src/view/sample';
+
+/** 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: unknown = null;
+  private dead = false;
+  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  postMessage(msg: Parameters<SimRunner['handle']>[0]): void {
+    if (!this.dead) this.runner.handle(msg);
+  }
+  terminate(): void {
+    this.dead = true;
+  }
+}
+
+const ROOT = resolve(__dirname, '../..');
+/** 코드 찾기 칸 자리 글(있는 원문 — 234차부터 칸 title도 같은 글) */
+const FIND = '찾기 — T5 · G43 · N100 · :120(줄로 가기)';
+
+// ───────────────────────── 소스 글: 입력 칸 자리·placeholder 자리 ─────────────────────────
+/**
+ * 지시문 grep 꼴 `h\('(input|select|textarea)'|createElement\('(input|select|textarea)'\)|contenteditable`(src 전체 .ts·.css, 주석 줄까지)의 줄:
+ * [파일, 줄 조각, 줄 수, 판정(progress.md 표 1 #n — 통과: (가)(나)(다)를 지킴 · 고침: 234차에 고쳐 지킴 · 셈 밖: 값을 넣는 칸이 아님)].
+ * 새 자리가 생기면 판정(보이는 이름표·받는 꼴 안내)과 함께 여기에
+ */
+const SITES: readonly (readonly [string, string, number, string])[] = [
+  ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
+  ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],
+  ['src/app/app.ts', "'aria-label': '재생 속도'", 1, '#3 통과 — 재생 띠 속도(배속 글 「×1」 흔한 꼴·풍선 글)'],
+  ['src/app/app.ts', "'aria-label': '재생 위치'", 1, '#4 통과 — 재생 띠 막대(곁 시간 글 「0:12 / 1:30」)'],
+  ['src/app/i18n.ts', "const SKIP = '", 1, '#5 셈 밖 — 번역층 선택자 글'],
+  ['src/app/i18n.ts', "const ATTR_SELF = '", 1, '#6 셈 밖 — 번역층 선택자 글'],
+  ['src/app/keys.ts', '/** 글을 넣는 곳(input·textarea·select·contenteditable)에 초점 */', 1, '#7 셈 밖 — 주석'],
+  ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 2, '#8·#14 통과 — 묶음 눈·설정 상자(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#9 통과 — 설정 줄 이름(label.prop-row)'],
+  ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 통과 — 보기 선택 상자(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "'aria-label': 'G-code 형식'", 1, '#11 통과 — 설정 줄 이름'],
+  ['src/app/panel-info.ts', "'aria-label': '기본 단위'", 1, '#12 통과 — 설정 줄 이름'],
+  ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#13 통과 — 기계·읽기 설정 숫자 칸(줄 이름의 단위·풍선 글·손가락 줄)'],
+  ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#15 통과 — 선반 노즈 R(줄 이름의 단위·묶음 안내 줄)'],
+  ['src/app/panel-info.ts', '공구 방향`', 1, '#16 통과 — 선반 공구 방향(줄 이름·안내 줄 1~9)'],
+  ['src/app/panel-info.ts', "'aria-label': '선반 G 코드 체계'", 1, '#17 통과 — 설정 줄 이름'],
+  ['src/app/panel.ts', "'aria-label': '재생 속도'", 1, '#18 통과 — 패널 재생 속도(#3과 같은 꼴)'],
+  ['src/app/panel.ts', "'aria-label': '재생 위치'", 1, '#19 통과 — 패널 재생 막대(곁 시간 글)'],
+  ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, '#20 고침 — 코드 찾기 칸(돋보기 꼴 이름표, `:줄 번호` 안내를 칸 title로)'],
+  ['src/app/sim.ts', "type: 'checkbox', title: hint || null", 1, '#21 통과 — 깎기 탭 상자(감싼 label 이름)'],
+  ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#22 고침 — 소재 범위 최소·최대(줄 이름, 단위 줄)'],
+  ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#23 통과 — 설정 줄 이름'],
+  ['src/app/sim.ts', "'aria-label': '색'", 1, '#24 통과 — 설정 줄 이름'],
+  ['src/app/sim.ts', "...label('종류')", 1, '#25 통과 — 공구 표 머리 「종류」'],
+  ['src/app/sim.ts', "...label('지름')", 1, '#26 통과 — 공구 표 머리 「지름(mm)」'],
+  ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#27 통과 — 공구 표 머리 「모서리 R · 끝 각」(길이는 옆 열 단위, 각은 늘 도)'],
+  ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#28 통과 — 따라가기 막대(묶음 제목·곁 셈 글 「3 / 12」)'],
+];
+const INPUT_SITE = /h\('(input|select|textarea)'|createElement\('(input|select|textarea)'\)|contenteditable/;
+/** `git grep -n placeholder -- src`의 줄(표 2 — P9는 234차가 더한 줄) */
+const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
+  ['src/app/i18n.ts', "for (const name of ['title','aria-label','aria-description','placeholder','alt'])", 1, 'P1 셈 밖 — 번역층이 옮기는 속성'],
+  ['src/app/i18n.ts', "attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']", 1, 'P2 셈 밖 — 번역층 감시'],
+  ['src/app/panel-info.ts', 'const numIn = (', 1, 'P3 #13 매개변수'],
+  ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, 'P4 #13 통과 — 자리 글은 기본값·칸 몫 축(이름표는 줄 이름)'],
+  ['src/app/panel-info.ts', 'const one = (', 1, 'P5 #13 매개변수'],
+  ['src/app/panel-info.ts', "h('span', { class: 'k' }, label), numIn(v, label, onSet, placeholder", 1, 'P6 #13 통과 — label.prop-row 이름'],
+  ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, 'P7 #15 통과 — 이름표는 줄 이름'],
+  ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
+  ['src/app/panel.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
+];
+/** src 전체(하위 폴더 포함 .ts·.css)의 re에 걸리는 줄 — 주석 줄도(지시문 git grep과 같게) */
+function grepSrc(re: RegExp): { file: string; line: string }[] {
+  const out: { file: string; line: string }[] = [];
+  const walk = (dir: string): void => {
+    for (const n of readdirSync(dir)) {
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|css)$/.test(n))
+        for (const line of readFileSync(p, 'utf8').split('\n')) if (re.test(line)) out.push({ file: relative(ROOT, p).split('\\').join('/'), line: line.trim() });
+    }
+  };
+  walk(join(ROOT, 'src'));
+  return out;
+}
+/** 표와 grep 줄이 맞는가: 표 밖 줄 0, 조각마다 줄 수가 같고, 합이 같다 */
+function same(table: readonly (readonly [string, string, number, string])[], found: { file: string; line: string }[]): void {
+  const stray = found.filter((s) => !table.some(([f, snip]) => f === s.file && s.line.includes(snip)));
+  expect(stray.map((s) => `${s.file}: ${s.line.slice(0, 120)}`)).toEqual([]);
+  const off = table.map(([f, snip, n]) => [f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , got, n]) => got !== n);
+  expect(off).toEqual([]);
+  expect(found.length).toBe(table.reduce((a, [, , n]) => a + n, 0));
+}
+
+// ───────────────────────── DOM 도우미 ─────────────────────────
+const until = async (ok: () => boolean, ms = 8000): Promise<void> => {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('기다리다 시간이 다 됨');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+/** DOM이 quietMs 잇달아 조용할 때까지(마감 4초 — ci-guard 13번: 횟수가 아니라 시간과 조건) */
+const quiet = (quietMs = 30): Promise<void> =>
+  new Promise((done) => {
+    let t: ReturnType<typeof setTimeout>;
+    const fin = (): void => {
+      clearTimeout(t);
+      clearTimeout(cap);
+      mo.disconnect();
+      done();
+    };
+    const mo = new MutationObserver(() => {
+      clearTimeout(t);
+      t = setTimeout(fin, quietMs);
+    });
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(fin, quietMs);
+    const cap = setTimeout(fin, 4000);
+  });
+/** 보이는가(숨은 조상·aria-hidden·손가락 기기만의 줄이 아님 — jsdom은 CSS를 그리지 않아 앱이 쓰는 숨김 꼴만) */
+const shown = (el: Element): boolean => !el.closest('[hidden], [aria-hidden="true"], .coarse-only');
+const enc = new TextEncoder();
+
+let dispose: (() => void) | undefined;
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각(깎기·정보 탭·3D 보기 위 UI·측정 도구·단축키 창)을 미리 받아 둔다(ci-guard 5번 — 222·228·229차 꼴)
+  await import('../../src/app/sim');
+  await import('../../src/app/viewer-ui');
+  await loadPanelInfo();
+  await import('../../src/app/measure-tools');
+  await import('../../src/app/shortcuts');
+});
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  vi.stubGlobal('Worker', FakeWorker);
+  localStorage.clear();
+});
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/opencad-nc/');
+});
+
+describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름표와 넣기 전 받는 꼴', () => {
+  it('고친 둘(한국어·영어 화면): 코드 찾기 칸은 자리 글과 같은 글을 칸 title로 두어 친 뒤에도 `:줄 번호` 꼴이 남고, 깎기 탭 소재 묶음은 범위 줄 바로 밑에 문서 단위 줄을 보인다', async () => {
+    const t0 = Date.now();
+    history.replaceState(null, '', '/opencad-nc/');
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    const app = new NcViewerApp(root);
+    dispose = await installLocalization(root);
+    const api = window.opencadApp!;
+    let lang = 'ko';
+    const switchTo = async (next: string): Promise<void> => {
+      if (next === lang) return;
+      document.querySelector<HTMLButtonElement>(`.language-list [data-language="${next}"]`)!.click();
+      await until(() => document.documentElement.lang === next);
+      lang = next;
+      await quiet();
+    };
+    const T = (k: string): string => translate(k, lang);
+
+    // ① 예제 프로그램 코드 탭: 찾기 칸(돋보기 그림 + 자리 글) — 칸 title = 자리 글(그 언어), 값을 쳐도 title은 그대로(자리 글은 값이 있으면 보이지 않음)
+    expect(await app.openBuffer('opencad-sample.nc', enc.encode(ncSampleProgram()).buffer as ArrayBuffer)).toBe(true);
+    api.togglePanel(true);
+    api.setPanelTab('code');
+    for (const l of ['ko', 'en']) {
+      await switchTo(l);
+      await until(() => !!document.querySelector('.code-search input'));
+      await quiet();
+      const input = document.querySelector<HTMLInputElement>('.code-search input')!;
+      expect([input.getAttribute('title'), input.getAttribute('placeholder'), shown(input)], `${l} 찾기 칸`).toEqual([T(FIND), T(FIND), true]);
+      expect(T(FIND).includes(':120'), `${l} 줄 번호 꼴`).toBe(true);
+      input.value = ':120';
+      expect(input.getAttribute('title'), `${l} 친 뒤`).toBe(T(FIND));
+      input.value = '';
+    }
+
+    // ② 같은 문서 깎기 탭(끔 — 계산 없이 소재 묶음을 그림): 범위 줄 셋 다음 「단위」 줄 — 값은 문서 단위(예제 mm), 숨지 않음
+    api.setPanelTab('sim');
+    for (const l of ['en', 'ko']) {
+      await switchTo(l);
+      const stock = (): Element | undefined => [...document.querySelectorAll('.panel-body section.prop-group')].find((s) => s.querySelector(':scope > h3')?.textContent === T('소재'));
+      await until(() => !!stock()?.querySelector('input.num-input'));
+      await quiet();
+      const rows = [...stock()!.querySelectorAll(':scope > .prop-row')];
+      expect(
+        rows.map((r) => r.querySelector(':scope > .k')?.textContent),
+        `${l} 소재 줄`,
+      ).toEqual([T('X 범위'), T('Y 범위'), T('Z 범위(바닥 ~ 윗면)'), T('단위'), T('정한 곳')]);
+      const unit = rows[3]!;
+      expect([unit.querySelector(':scope > .v')?.textContent, shown(unit), unit.querySelectorAll('input, select').length], `${l} 단위 줄`).toEqual(['mm', true, 0]);
+    }
+    console.info(`234차: 찾기 칸 title · 소재 단위 줄 × 두 언어 · ${Date.now() - t0} ms`);
+  });
+
+  it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
+    same(SITES, grepSrc(INPUT_SITE));
+    same(PLACEHOLDERS, grepSrc(/placeholder/));
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(28);
+    expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
+    expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
+  });
+
+  it('사전: 고친 둘의 글(찾기 자리 글·단위·모름)은 네 언어에 있고 한글이 없으며, 찾기 자리 글은 `:120` 꼴을 그대로 품는다', () => {
+    for (const l of ['en', 'ja', 'zh-CN', 'de']) {
+      const d = catalogs[l] as Record<string, string>;
+      for (const k of [FIND, '단위', '모름']) {
+        expect(d[k], `${l}: ${k}`).toBeTruthy();
+        expect(/[가-힣]/.test(d[k]!), `${l}: ${k}`).toBe(false);
+      }
+      expect(d[FIND]!.includes(':120'), `${l}: ${d[FIND]}`).toBe(true);
+    }
+  });
+});
