@@ -1,0 +1,493 @@
+// @vitest-environment jsdom
+/**
+ * 238차: 파일을 다시 열 때마다·패널 탭을 다시 그릴 때마다·깎기를 켤 때마다·단축키 창을 열 때마다·측정을 켤 때마다 창·문서·오래 사는 칸(앱 뿌리·3D 보기 칸·
+ * 측정 띠·코드 목록·패널 틀)에 다는 듣기(addEventListener)와 관찰자(MutationObserver·ResizeObserver·matchMedia 듣기)가 쌓이지 않는지 본다.
+ * 감사 표는 .runtime/r238/progress.md 표 1과 같은 번호(쌓이는 자리 0 — 고친 것 없음, 이 파일은 셈만).
+ * - 실제 앱(jsdom): EventTarget.prototype.addEventListener·removeEventListener를 감싸 살아 있는 듣기(같은 사건·처리기·capture는 하나 — 브라우저 꼴)를
+ *   대상(창·문서·앱 뿌리 안 붙은 칸·그 밖 붙은 칸)마다 세고, 걸음마다 다섯 번 되풀이해 둘째 뒤와 다섯째 뒤 셈이 같은지 본다 —
+ *   ResizeObserver는 흉내(만듦·disconnect·관찰 칸·떼어진 관찰 칸), MutationObserver는 감싸기(만듦·disconnect), matchMedia는 흉내(change 듣기 수).
+ * - 소스 글: 표 1 줄은 줄 글 그대로(수까지), 그 밖 addEventListener 줄(그때 새로 만든 칸·생성자에서 한 번 만든 보통 칸 — 칸과 함께 사라짐)은 파일마다 줄 수 —
+ *   새 자리는 판정과 함께 표에 더해야 통과한다(keyboard-trap233·pointer-cancel232 소스 셈과 같은 꼴). 표 밖 줄이 창·문서·뿌리·3D 보기 칸에 달면 실패.
+ * 뷰어 코어(WebGL)는 가짜(측정 켜기 값만 — 코어 안 듣기는 node_modules 몫, 보고만), 해석은 워커와 같은 길(parseForView), 깎기 워커는 아무것도 하지 않는 칸.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    // 측정을 켜고 끌 때 앱이 값으로 읽는 것(가짜의 Proxy는 없는 이름에 함수를 돌려준다)
+    measurePoints: unknown[] = [];
+    measureTrackPoints: unknown[] = [];
+    measureHoverSnap = null;
+    measureHoverLock = null;
+    measureInferenceLock = null;
+    measureLabelRect = null;
+    keyboardCursor = null;
+    viewCubeRect = null;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    setMeasureMode(on: boolean): void {
+      this.measureMode = on;
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/client', async () => {
+  const { parseForView } = await import('../../src/app/payload');
+  class ParseWorkerClient {
+    async open(name: string, data: ArrayBuffer, opts: unknown) {
+      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object);
+    }
+    cancel(): void {}
+  }
+  return { ParseWorkerClient };
+});
+
+import { NcViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
+import { loadPanelInfo } from '../../src/app/panel';
+import { RecentStore } from '../../src/app/recent';
+import { memoryBackend } from './recent-memory';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+
+// ───────────────────────── 살아 있는 듣기·관찰자 세기 ─────────────────────────
+interface Entry {
+  readonly type: string;
+  readonly fn: unknown;
+  readonly capture: boolean;
+}
+const live = new Map<EventTarget, Entry[]>();
+const proto = EventTarget.prototype;
+const realAdd = proto.addEventListener;
+const realRemove = proto.removeEventListener;
+const captureOf = (o?: boolean | EventListenerOptions): boolean => (typeof o === 'boolean' ? o : !!o?.capture);
+type Listen = (type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => void;
+function note(t: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | EventListenerOptions): void {
+  if (!fn) return;
+  const list = live.get(t) ?? [];
+  const capture = captureOf(opts);
+  if (!list.some((e) => e.type === type && e.fn === fn && e.capture === capture)) list.push({ type, fn, capture });
+  live.set(t, list);
+}
+function unnote(t: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | EventListenerOptions): void {
+  const list = live.get(t);
+  const capture = captureOf(opts);
+  const i = list ? list.findIndex((e) => e.type === type && e.fn === fn && e.capture === capture) : -1;
+  if (i >= 0) list!.splice(i, 1);
+}
+/**
+ * 문서·칸은 EventTarget.prototype을 감싼다. 창은 vitest jsdom 환경이 전역(window === globalThis)에 jsdom 창의 함수를 묶어(bind) 둔 것이라
+ * 프로토타입을 거치지 않는다 — 전역 addEventListener·removeEventListener를 따로 감싼다(vi.stubGlobal — 끝나면 되돌림)
+ */
+function wrap(): void {
+  proto.addEventListener = function (this: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | AddEventListenerOptions): void {
+    note(this, type, fn, opts);
+    realAdd.call(this, type, fn, opts);
+  };
+  proto.removeEventListener = function (this: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | EventListenerOptions): void {
+    unnote(this, type, fn, opts);
+    realRemove.call(this, type, fn, opts);
+  };
+  const winAdd: Listen = window.addEventListener;
+  const winRemove: Listen = window.removeEventListener;
+  vi.stubGlobal('addEventListener', ((type, fn, opts) => {
+    note(window, type, fn, opts);
+    winAdd.call(window, type, fn, opts);
+  }) as Listen);
+  vi.stubGlobal('removeEventListener', ((type, fn, opts) => {
+    unnote(window, type, fn, opts);
+    winRemove.call(window, type, fn, opts);
+  }) as Listen);
+}
+
+/** ResizeObserver 흉내: 살아 있는 것과 그 관찰 칸 */
+const ros = new Set<FakeRO>();
+class FakeRO {
+  readonly targets = new Set<Element>();
+  constructor(_cb: ResizeObserverCallback) {
+    ros.add(this);
+  }
+  observe(el: Element): void {
+    this.targets.add(el);
+  }
+  unobserve(el: Element): void {
+    this.targets.delete(el);
+  }
+  disconnect(): void {
+    this.targets.clear();
+    ros.delete(this);
+  }
+}
+/** MutationObserver 감싸기: 만든 수 − 끊은 수(시험 자신의 기다림은 RealMO) */
+const RealMO = globalThis.MutationObserver;
+let moLive = 0;
+class CountMO extends RealMO {
+  private on = true;
+  constructor(cb: MutationCallback) {
+    super(cb);
+    moLive++;
+  }
+  override disconnect(): void {
+    if (this.on) moLive--;
+    this.on = false;
+    super.disconnect();
+  }
+}
+/** matchMedia 흉내: 모든 목록의 change 듣기 */
+const mqlFns = new Set<unknown>();
+const matchMediaStub = (media: string): object => ({
+  media,
+  matches: false,
+  onchange: null,
+  addEventListener: (t: string, f: unknown) => t === 'change' && mqlFns.add(f),
+  removeEventListener: (t: string, f: unknown) => t === 'change' && mqlFns.delete(f),
+  addListener: (f: unknown) => mqlFns.add(f),
+  removeListener: (f: unknown) => mqlFns.delete(f),
+  dispatchEvent: () => false,
+});
+
+interface Snap {
+  window: number;
+  document: number;
+  /** 앱 뿌리 안 붙은 칸 */
+  app: number;
+  /** 그 밖 붙은 칸(body의 알림 상자 등) */
+  body: number;
+  ro: number;
+  roTargets: number;
+  roDetached: number;
+  mo: number;
+  mql: number;
+}
+function snap(root: HTMLElement): Snap {
+  const s: Snap = { window: 0, document: 0, app: 0, body: 0, ro: ros.size, roTargets: 0, roDetached: 0, mo: moLive, mql: mqlFns.size };
+  for (const [t, list] of live) {
+    if (!list.length) continue;
+    if (t === window) s.window += list.length;
+    else if (t === document) s.document += list.length;
+    else if (t instanceof Node && t.isConnected) s[root.contains(t) ? 'app' : 'body'] += list.length;
+  }
+  for (const r of ros)
+    for (const el of r.targets) {
+      s.roTargets++;
+      if (!el.isConnected) s.roDetached++;
+    }
+  return s;
+}
+
+// ───────────────────────── DOM 도우미 ─────────────────────────
+const until = async (ok: () => boolean, ms = 4000): Promise<void> => {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('기다리다 시간이 다 됨');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+/** DOM이 quietMs 잇달아 조용할 때까지(마감 4초 — ci-guard 13번: 횟수가 아니라 시간과 조건) */
+const quiet = (quietMs = 20): Promise<void> =>
+  new Promise((done) => {
+    let t: ReturnType<typeof setTimeout>;
+    const fin = (): void => {
+      clearTimeout(t);
+      clearTimeout(cap);
+      mo.disconnect();
+      done();
+    };
+    const mo = new RealMO(() => {
+      clearTimeout(t);
+      t = setTimeout(fin, quietMs);
+    });
+    mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(fin, quietMs);
+    const cap = setTimeout(fin, 4000);
+  });
+
+let dispose: (() => void) | undefined;
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각(깎기·정보 탭·3D 보기 위 UI·측정 도구·단축키 창·예제)을 미리 받아 둔다(ci-guard 5번 — 234·235차 꼴)
+  await import('../../src/app/sim');
+  await import('../../src/app/viewer-ui');
+  await loadPanelInfo();
+  await import('../../src/app/measure-tools');
+  await import('../../src/app/shortcuts');
+  await import('../../src/view/sample');
+});
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  vi.stubGlobal('MutationObserver', CountMO);
+  vi.stubGlobal('matchMedia', matchMediaStub);
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  // 깎기 워커는 계산하지 않는다(켜고 끄는 길만 — 끄면 terminate)
+  vi.stubGlobal(
+    'Worker',
+    class {
+      onmessage: unknown = null;
+      onerror: unknown = null;
+      postMessage(): void {}
+      terminate(): void {}
+    },
+  );
+  localStorage.clear();
+  wrap();
+});
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  proto.addEventListener = realAdd;
+  proto.removeEventListener = realRemove;
+  live.clear();
+  ros.clear();
+  mqlFns.clear();
+  moLive = 0;
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('238차: 다시 열 때마다 쌓이는 듣기·관찰자', () => {
+  it('예제 열기(+ 패널 탭 모두 다시 그리기)·깎기 켜고 끄기·단축키 창 열고 닫기·측정 켜고 끄기를 다섯 번씩 — 살아 있는 듣기·관찰자 수는 둘째 뒤와 다섯째 뒤가 같다', async () => {
+    const t0 = Date.now();
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    const app = new NcViewerApp(root, { recent: new RecentStore(memoryBackend()) });
+    dispose = await installLocalization(root);
+    const seen: Record<string, Snap[]> = {};
+    const rounds = async (name: string, step: () => Promise<void>): Promise<void> => {
+      const at: Snap[] = [];
+      for (let i = 1; i <= 5; i++) {
+        await step();
+        await quiet();
+        if (i === 2 || i === 5) at.push(snap(root));
+      }
+      seen[name] = at;
+    };
+    const first = snap(root);
+
+    await rounds('열기', async () => {
+      expect(await app.openSample()).toBe(true);
+      await quiet();
+      const tabs = [...root.querySelectorAll<HTMLElement>('.panel-tab')].map((b) => b.dataset.tab!);
+      expect(tabs.length).toBeGreaterThan(2);
+      for (const tab of tabs) {
+        root.querySelector<HTMLButtonElement>(`.panel-tab[data-tab="${tab}"]`)!.click();
+        await quiet();
+      }
+    });
+    expect(app.state().measureTools, '측정 도구를 붙였다(W8·W9·E5·E6·E9·E10·R2)').toBe(true);
+
+    await rounds('깎기', async () => {
+      await app.setSim(true);
+      await quiet();
+      expect(app.state().sim?.on).toBe(true);
+      await app.setSim(false);
+      expect(app.state().sim?.on).toBe(false);
+    });
+
+    const keysItem = [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.querySelector('span')?.textContent === '키보드 단축키')!;
+    await rounds('단축키 창', async () => {
+      keysItem.click();
+      await until(() => !!root.querySelector('[role="dialog"][aria-modal="true"]'));
+      root.querySelector<HTMLButtonElement>('.sc-close')!.click();
+      // 단면 상자(.sec-pop)도 role=dialog라 모달(창)만 본다
+      expect(root.querySelector('[aria-modal="true"]')).toBeNull();
+    });
+
+    await rounds('측정', async () => {
+      app.toggleMeasure(true);
+      await quiet();
+      expect(app.state().measuring).toBe(true);
+      app.toggleMeasure(false);
+      expect(app.state().measuring).toBe(false);
+    });
+
+    for (const [name, [two, five]] of Object.entries(seen)) expect(five, `${name}: 둘째 뒤 ${JSON.stringify(two)}`).toEqual(two);
+    // 앱 한 번·처음 한 번 다는 것은 있다(표 1 — 창 10·문서 3·RO 4·MO 2·matchMedia change 3, 코어·사이트 도구 몫은 셈하지 않음)
+    const end = seen['측정']![1]!;
+    expect([end.window >= 10, end.document >= 3, end.ro, end.mo, end.mql]).toEqual([true, true, 4, 2, 3]);
+
+    // 감싸기가 쌓임을 잡는다: 창에 처리기 둘(같은 것 거듭은 하나)·뿌리에 하나를 더하면 늘고, 떼면 돌아온다
+    const before = snap(root);
+    const a = (): void => {};
+    const b = (): void => {};
+    window.addEventListener('keydown', a);
+    window.addEventListener('keydown', b);
+    window.addEventListener('keydown', a);
+    root.addEventListener('click', a);
+    const more = snap(root);
+    expect([more.window - before.window, more.app - before.app]).toEqual([2, 1]);
+    window.removeEventListener('keydown', a);
+    window.removeEventListener('keydown', b);
+    root.removeEventListener('click', a);
+    expect(snap(root)).toEqual(before);
+    console.info(`238차: 처음 ${JSON.stringify(first)} · 걸음마다 둘째=다섯째 ${JSON.stringify(seen)} · ${Date.now() - t0} ms`);
+  });
+});
+
+// ───────────────────────── 소스 글: 다는 자리 표 ─────────────────────────
+interface Site {
+  /** progress.md 표 1의 번호 */
+  readonly row: string;
+  readonly file: string;
+  /** 그 코드 줄(앞뒤 빈칸 뺌) */
+  readonly line: string;
+  /** 같은 줄 글의 수(기본 1) */
+  readonly n?: number;
+  /** 다는 때 — 쌓이지 않는 까닭 */
+  readonly when: string;
+}
+const A = 'src/app/';
+/** 창·문서·오래 사는 칸에 다는 줄과 관찰자·matchMedia·떼기 줄 — 모두 「쌓이지 않음」(progress.md 표 1) */
+const SITES: readonly Site[] = [
+  { row: 'E6', file: `${A}aim.ts`, line: 'this.trap.addEventListener(type, h, true);', when: '처음 한 번(TouchAim — attachMeasure 가드)' },
+  { row: 'E6', file: `${A}aim.ts`, line: 'this.off.push(() => this.trap.removeEventListener(type, h, true));', when: '떼기(dispose — 앱은 부르지 않음)' },
+  { row: 'M4', file: `${A}app.ts`, line: 'return window.matchMedia(PHONE_QUERY).matches;', when: '듣기 없음(.matches)' },
+  { row: 'E1', file: `${A}app.ts`, line: "root.addEventListener('languagechange', (e) => {", when: '앱 한 번(생성자)' },
+  { row: 'M2', file: `${A}app.ts`, line: "this.coarse = typeof window.matchMedia === 'function' ? window.matchMedia(COARSE_QUERY) : null;", when: '앱 한 번' },
+  { row: 'E8', file: `${A}app.ts`, line: "this.measureClear.addEventListener('click', () => {", when: '앱 한 번(측정 띠)' },
+  { row: 'E8', file: `${A}app.ts`, line: "measureClose.addEventListener('click', () => this.toggleMeasure(false));", when: '앱 한 번(측정 띠)' },
+  { row: 'R1', file: `${A}app.ts`, line: 'const ro = (this.bandRo = new ResizeObserver(() => {', when: '앱 한 번(관찰 더하기는 칸마다 처음 한 번)' },
+  { row: 'W1', file: `${A}app.ts`, line: "window.addEventListener('keydown', (ev) => this.onKey(ev), true);", when: '앱 한 번' },
+  { row: 'W2', file: `${A}app.ts`, line: 'window.addEventListener(', when: '앱 한 번(keydown·keyup 고리)' },
+  { row: 'W3', file: `${A}app.ts`, line: "window.addEventListener('blur', () => {", when: '앱 한 번' },
+  { row: 'D1', file: `${A}app.ts`, line: 'document.addEventListener(type, (ev) => {', when: '앱 한 번(pointerdown·focusin 고리)' },
+  { row: 'M1', file: `${A}app.ts`, line: "window.matchMedia(PHONE_QUERY).addEventListener('change', () => {", when: '앱 한 번' },
+  { row: 'M2', file: `${A}app.ts`, line: "this.coarse?.addEventListener('change', () => {", when: '앱 한 번' },
+  { row: 'M3', file: `${A}app.ts`, line: "window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {", when: '앱 한 번' },
+  { row: 'M4', file: `${A}app.ts`, line: "return window.matchMedia('(prefers-color-scheme: dark)').matches;", when: '듣기 없음(.matches)' },
+  { row: 'W4', file: `${A}app.ts`, line: "window.addEventListener('dragenter', (e) => {", when: '앱 한 번(bindDrop ← 생성자)' },
+  { row: 'W5', file: `${A}app.ts`, line: "window.addEventListener('dragover', (e) => {", when: '앱 한 번' },
+  { row: 'W6', file: `${A}app.ts`, line: "window.addEventListener('dragleave', (e) => {", when: '앱 한 번' },
+  { row: 'W7', file: `${A}app.ts`, line: "window.addEventListener('drop', (e) => {", when: '앱 한 번' },
+  { row: 'E3', file: `${A}app.ts`, line: "v.canvas.addEventListener('pointerdown', (e) => {", when: '처음 한 번(뷰어 만들 때 — 뷰어는 하나)' },
+  { row: 'E4', file: `${A}app.ts`, line: "this.viewEl.addEventListener('pointerup', () => {", when: '처음 한 번(뷰어 만들 때)' },
+  { row: 'D2', file: `${A}dom.ts`, line: "if (!watching) document.addEventListener('focusin', unhide);", when: '모듈 한 번(watching 깃발)' },
+  { row: 'E11', file: `${A}dom.ts`, line: "el.addEventListener('pointerenter', () => (t.over = true));", when: '칸마다 처음 한 번(holds WeakMap)' },
+  { row: 'E11', file: `${A}dom.ts`, line: "el.addEventListener('pointerleave', () => {", when: '칸마다 처음 한 번' },
+  { row: 'E11', file: `${A}dom.ts`, line: "el.addEventListener('focusout', t.later);", when: '칸마다 처음 한 번' },
+  { row: 'O1', file: `${A}i18n.ts`, line: 'const observer = new MutationObserver(records => {', when: '앱 한 번(installLocalization)' },
+  { row: 'O2', file: `${A}i18n.ts`, line: 'const titleObserver = new MutationObserver(() => {', when: '앱 한 번' },
+  { row: 'O1', file: `${A}i18n.ts`, line: 'observer.disconnect(); titleObserver.disconnect(); control.dispose();', when: '떼기(dispose — 둘 다)' },
+  { row: 'R2', file: `${A}measure-lock.ts`, line: 'new ResizeObserver(() => {', when: '처음 한 번(MeasureLock — ensureMeasureTools 가드)' },
+  { row: 'E9', file: `${A}measure-lock.ts`, line: "this.button.addEventListener('pointerdown', (e) => {", when: '처음 한 번(측정 띠 잠금 단추)' },
+  { row: 'E9', file: `${A}measure-lock.ts`, line: "this.button.addEventListener('click', () => {", when: '처음 한 번' },
+  { row: 'E5', file: `${A}measure-lock.ts`, line: "c.addEventListener('pointermove', (e) => {", when: '처음 한 번(attach — attachMeasure 가드)' },
+  { row: 'E5', file: `${A}measure-lock.ts`, line: "c.addEventListener('pointerdown', () => (this.undo = null));", when: '처음 한 번' },
+  { row: 'E5', file: `${A}measure-lock.ts`, line: "c.addEventListener('pointerleave', () => (this.ptr = this.undo = null));", when: '처음 한 번' },
+  { row: 'W8·W9', file: `${A}measure-lock.ts`, line: 'window.addEventListener(', n: 2, when: '처음 한 번(keydown·keyup — attach)' },
+  { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('pointerdown', (e) => {", when: '처음 한 번(측정 띠 끌어온 점 단추)' },
+  { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('pointerup', (e) => {", when: '처음 한 번' },
+  { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('pointercancel', () => (held = null));", when: '처음 한 번' },
+  { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('click', () => {", when: '처음 한 번' },
+  { row: 'E13', file: `${A}panel.ts`, line: "this.tabsEl.addEventListener('keydown', (e) => {", when: '앱 한 번(NcPanel 생성자)' },
+  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('pointerdown', (ev) => {", when: '앱 한 번(bindResize)' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointermove', move);", when: '떼기(그 누름의 up)' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointerup', up);", when: '떼기' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointercancel', up);", when: '떼기' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointermove', move);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointerup', up);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointercancel', up);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('keydown', (e) => {", when: '앱 한 번' },
+  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('focus', sync);", when: '앱 한 번' },
+  { row: 'R3', file: `${A}panel.ts`, line: "if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(this.workspace);", when: '앱 한 번' },
+  { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
+  { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
+  { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
+  { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerdown', (ev) => {", when: '처음 한 번(단면 손잡이 — 3D 보기 띠를 붙일 때)' },
+  { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointermove', (ev) => {", when: '처음 한 번' },
+  { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerup', end);", when: '처음 한 번' },
+  { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointercancel', end);", when: '처음 한 번' },
+  { row: 'E12', file: 'src/view/vlist.ts', line: "this.el.addEventListener('scroll', () => this.schedule(), { passive: true });", when: '처음 한 번(VirtualList — ensureCode 가드)' },
+  { row: 'E12', file: 'src/view/vlist.ts', line: "this.el.addEventListener('click', (ev) => {", when: '처음 한 번' },
+  { row: 'R4', file: 'src/view/vlist.ts', line: 'new ResizeObserver(() => this.schedule()).observe(this.el);', when: '처음 한 번' },
+];
+/** 표 밖 addEventListener 줄(그때 새로 만든 칸·생성자에서 한 번 만든 보통 칸 — 칸과 함께 사라짐): 파일마다 줄 수 */
+const OTHER_ADDS: Readonly<Record<string, number>> = {
+  [`${A}app.ts`]: 28,
+  [`${A}dom.ts`]: 3,
+  [`${A}notices.ts`]: 4,
+  [`${A}panel-info.ts`]: 18,
+  [`${A}panel.ts`]: 9,
+  [`${A}shortcuts.ts`]: 4,
+  [`${A}sim.ts`]: 17,
+};
+const ADD = /\.addEventListener\(/;
+const WATCH = /\.removeEventListener\(|new (?:Mutation|Resize)Observer\b|\.disconnect\(\)|matchMedia|setInterval\(|AbortController/;
+/** 표 밖 줄이 달면 안 되는 대상(창·문서·뿌리·3D 보기 칸 등) */
+const LONG_TARGET = /(?:^|[^\w.])(?:window|document|globalThis|self|root|parent)\.addEventListener|\.(?:viewEl|workspace|canvas|trap|root|tabsEl|body)\.addEventListener/;
+
+function srcFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(join(ROOT, dir))) {
+    const p = `${dir}/${name}`;
+    if (statSync(join(ROOT, p)).isDirectory()) out.push(...srcFiles(p));
+    else if (name.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+
+describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
+  it('창·문서·오래 사는 칸·관찰자·matchMedia·떼기 줄은 모두 표에(수까지), 그 밖 addEventListener 줄은 파일마다 수가 같고 창·문서·뿌리·3D 보기 칸에 달지 않는다', () => {
+    const want = new Map<string, number>();
+    for (const s of SITES) want.set(`${s.file}\t${s.line}`, (want.get(`${s.file}\t${s.line}`) ?? 0) + (s.n ?? 1));
+    const seen = new Map<string, number>();
+    const others: Record<string, number> = {};
+    const strays: string[] = [];
+    let adds = 0;
+    for (const f of srcFiles('src')) {
+      for (const raw of read(f).split('\n')) {
+        if (/^\s*(\/\/|\*|\/\*)/.test(raw) || !(ADD.test(raw) || WATCH.test(raw))) continue;
+        const line = raw.trim();
+        const k = `${f}\t${line}`;
+        if (ADD.test(line)) adds++;
+        if (want.has(k)) seen.set(k, (seen.get(k) ?? 0) + 1);
+        else if (ADD.test(line) && !WATCH.test(line) && !LONG_TARGET.test(line)) others[f] = (others[f] ?? 0) + 1;
+        else strays.push(`${f}: ${line}`);
+      }
+    }
+    expect(strays, '표 밖 다는 자리(판정과 함께 SITES·progress.md 표 1에)').toEqual([]);
+    expect([...want].filter(([k, n]) => seen.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} 표 ${n} · 소스 ${seen.get(k) ?? 0}`)).toEqual([]);
+    expect(others).toEqual(OTHER_ADDS);
+    // 리드 셈과 견줌(progress.md 「셈」): addEventListener 129줄 = 표 46 + 그 밖 83, 창 9·문서 2·떼기 4·MO 2·RO 4·disconnect 1·matchMedia 7(`matchMedia?.(` 꼴 하나 더)
+    const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
+    expect(adds).toBe(129);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(129);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([9, 2, 4, 2, 4, 1, 7]);
+    // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(35);
+  });
+});
