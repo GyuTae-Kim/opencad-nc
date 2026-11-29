@@ -154,6 +154,15 @@ function writeJson(key: string, v: unknown): void {
 }
 
 /**
+ * 242차: 기억한 깎기 보기 설정 — 깎기 탭에서 고를 수 있는 값만 쓴다(그 밖은 기본값). 전에는 저장한 값을 거르지 않아, 깨진 해상도가 무한대(JSON 1e999)면
+ * 깎기를 켤 때 격자 고르기(gridFor — 칸 = 긴 변 / ∞ = 0)가 끝나지 않았고, 수가 아니면 격자 배열을 만들다 RangeError였다
+ */
+function readPrefs(): Prefs {
+  const p = readJson<Record<string, unknown>>(PREF_KEY, {});
+  return { res: SIM_RESOLUTIONS.includes(p.res as SimResolution) ? (p.res as SimResolution) : 'auto', color: p.color === 'stock' ? 'stock' : 'depth', paths: p.paths !== false };
+}
+
+/**
  * 169차: 깎기 탭 숫자 칸 값 — 받는 수(유한하고 ok)면 그 수, 빈 칸·읽지 못한 글(validity.badInput — 쉼표 소수 등, 브라우저가 빈 값으로 돌림)·받지 않는 수는 undefined.
  * 전처럼 걸지 않고(계산·기억·탭 다시 그리기는 앞 값 그대로) 칸 글을 친 그대로 둔 채 aria-invalid="true"를 둔다(받는 값이면 거둠 — WCAG 3.3.1, 보이는 표시는 styles.css).
  * 정보 탭 readNum(168차)과 같은 꼴 — 이 칸들은 빈 칸에 기본값이 없어 빈 칸도 받지 않는 값(그 함수를 가져오면 정보 탭 조각을 끌어와 여기 둔다).
@@ -355,7 +364,7 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
 
 export class SimView {
   on = false;
-  private prefs: Prefs = readJson<Prefs>(PREF_KEY, { res: 'auto', color: 'depth', paths: true });
+  private prefs: Prefs = readPrefs();
   private userTools: SimToolTable = readJson<SimToolTable>(TOOLS_KEY, {});
   // ── 문서마다 ──
   private key: object | null = null;

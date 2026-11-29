@@ -235,6 +235,8 @@ export class NcViewerApp implements PanelHost {
 
   private theme: ThemeName;
   private readonly storage = safeStorage();
+  /** 242차: 이 창에서 테마를 골랐는지 — 저장소가 막히거나 가득 차 기억하지 못해도 시스템 테마가 바뀔 때 고른 테마를 덮지 않게 */
+  private themePicked = false;
   /** 171차: 설정 메뉴 「3D 보기 밖에서도 한 글자 단축키(F·1~7)」(기본 켬 — 끄면 그 키는 3D 보기에 초점이 있을 때만, WCAG 2.1.4) */
   private charKeys = readCharKeysPref(this.storage);
   /** 205차: 키보드 단축키 창을 받는 중이거나 열려 있음(openShortcuts — 두 번 열지 않는다) */
@@ -631,7 +633,7 @@ export class NcViewerApp implements PanelHost {
     }
     try {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-        if (!readThemePref(this.storage)) this.setTheme(resolveTheme(null, this.systemDark()));
+        if (!this.themePicked && !readThemePref(this.storage)) this.setTheme(resolveTheme(null, this.systemDark()));
       });
     } catch {
       /* matchMedia가 없는 환경 */
@@ -1768,7 +1770,7 @@ export class NcViewerApp implements PanelHost {
 
   setTheme(t: ThemeName, remember = false): void {
     this.theme = t;
-    if (remember) writeThemePref(this.storage, t);
+    if (remember) this.themePicked = writeThemePref(this.storage, t) || true;
     this.applyThemeUi();
   }
 

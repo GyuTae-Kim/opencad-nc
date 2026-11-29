@@ -77,6 +77,12 @@ export function sortRecent(list: readonly RecentEntry[]): RecentEntry[] {
   return [...list].sort((a, b) => b.time - a.time || a.name.localeCompare(b.name));
 }
 
+/**
+ * 242차: 저장소에서 읽은 목록 항목이 앱이 쓰는 꼴인지(열쇠·이름은 글, 시각은 날짜 범위 안의 수) — 깨진·다른 꼴 항목은 목록에서 뺀다(저장소에는 두고, 모두 지우기로 지운다).
+ * 전에는 시각이 날짜 범위 밖이면 시각 글(formatRecentTime)이 RangeError로 목록 그리기를 멈췄고, 빈 항목·이름이 글이 아니면 줄 세우기가 던져 목록이 통째로 비었다
+ */
+const usable = (e: RecentEntry | null | undefined): boolean => typeof e?.id === 'string' && typeof e.name === 'string' && typeof e.time === 'number' && !Number.isNaN(new Date(e.time).getTime());
+
 /** 한도를 넘는 오래된 항목의 id */
 export function overflowIds(list: readonly RecentEntry[], max = RECENT_MAX): string[] {
   return sortRecent(list)
@@ -121,7 +127,7 @@ export class RecentStore {
   async list(): Promise<RecentEntry[]> {
     if (!this.backend) return [];
     try {
-      return sortRecent(await this.backend.list());
+      return sortRecent((await this.backend.list()).filter(usable));
     } catch {
       return [];
     }
@@ -133,7 +139,7 @@ export class RecentStore {
     if (!this.backend || !fitsRecent(size)) return false;
     try {
       await this.backend.put({ id: recentId(name, size), name, size, time: now, ...(files > 1 ? { files } : {}) }, data);
-      const extra = overflowIds(await this.backend.list());
+      const extra = overflowIds((await this.backend.list()).filter(usable));
       if (extra.length) await this.backend.remove(extra);
       return true;
     } catch {
