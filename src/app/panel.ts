@@ -73,7 +73,8 @@ export interface PanelHost {
   chooseFile(add?: boolean): void;
   /** 기계·읽기 설정(앱 전체, 기억된다) */
   readonly settings: NcSettings;
-  setSettings(s: NcSettings): void;
+  /** 252차: all = 통째로 기억(「기본값으로」 — 아니면 바꾼 칸만) */
+  setSettings(s: NcSettings, all?: boolean): void;
   /** "깎기" 탭(소재 깎기 시뮬레이션 — 앱이 나눠 받은 모듈로 그린다). 221차: was는 같은 탭을 다시 그릴 때 그리기 전 몸통의 오류 글 열쇠(220차 failWas) */
   renderSimTab(body: HTMLElement, d: NcDoc, was?: string): void;
   /** 3D 보기 코어가 지금 장면 입력에서 빼거나 고친 것(55차 — 코어 0.50.0, 정보 탭 "3D 보기 경고") */

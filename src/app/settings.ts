@@ -122,9 +122,28 @@ export function loadSettings(): NcSettings {
   }
 }
 
-export function saveSettings(s: NcSettings): void {
+/**
+ * 252차(같은 앱을 탭 여럿으로): 이 탭이 바꾼 칸(was → now)만 저장소의 지금 값(stored) 위에 얹는다 — 묶음(객체·배열)은 칸마다, now에 없는 칸은 지운다.
+ * 전에는 설정 묶음을 통째로 써, 다른 탭이 그 사이 바꾼 다른 칸(급속 속도·좌표 한 축·선반 공구·깎기 보기·공구 표)을 이 탭이 읽어 둔 옛 값으로 되돌렸다
+ */
+export function mergeChanged(stored: unknown, was: unknown, now: unknown): unknown {
+  if (JSON.stringify(was) === JSON.stringify(now)) return stored;
+  const o = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
+  if (!o(stored) || !o(was) || !o(now)) return now;
+  const out: Record<string, unknown> = Object.assign(Array.isArray(now) ? [] : {}, stored);
+  for (const k in { ...was, ...now }) {
+    const v = mergeChanged(stored[k], was[k], now[k]);
+    if (v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
+/** 252차: was(이 탭이 바꾸기 전 설정)를 주면 저장소를 다시 읽어 바꾼 칸만 얹는다(mergeChanged), 없으면 통째로(「기본값으로」) */
+export function saveSettings(s: NcSettings, was?: NcSettings): void {
   try {
-    storage()?.setItem(SETTINGS_KEY, JSON.stringify(s));
+    const st = storage();
+    st?.setItem(SETTINGS_KEY, JSON.stringify(was ? mergeChanged(parseSettings(st.getItem(SETTINGS_KEY)), was, s) : s));
   } catch {
     /* 저장소를 못 쓰는 환경: 이번 창에서만 */
   }

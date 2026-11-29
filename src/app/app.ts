@@ -1327,11 +1327,14 @@ export class NcViewerApp implements PanelHost {
     }
   }
 
-  /** 기계·읽기 설정을 바꾼다(기억하고, 해석에 쓰는 값이 바뀌었으면 지금 프로그램을 다시 읽는다) */
-  setSettings(s: NcSettings): void {
+  /**
+   * 기계·읽기 설정을 바꾼다(기억하고, 해석에 쓰는 값이 바뀌었으면 지금 프로그램을 다시 읽는다).
+   * 252차: 기억은 바꾼 칸만(다른 탭이 그 사이 바꾼 칸을 지우지 않게 — saveSettings), all(「기본값으로」)이면 통째로
+   */
+  setSettings(s: NcSettings, all = false): void {
     const before = this.settings;
     this.settings = s;
-    saveSettings(s);
+    saveSettings(s, all ? undefined : before);
     const d = this.doc;
     if (d?.nc && settingsNeedReparse(before, s)) void this.reparse(d.ncOptions);
     else if (d) this.applyPlayback(d);

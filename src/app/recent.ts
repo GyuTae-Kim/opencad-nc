@@ -140,10 +140,10 @@ export class RecentStore {
     if (!this.backend || !fitsRecent(size)) return false;
     try {
       const id = recentId(name, size);
-      const rest = await this.pin(id, now);
       await this.backend.put({ id, name, size, time: now, ...(files > 1 ? { files } : {}) }, data);
-      // 250차: 남긴 것은 늘 맨 앞(나머지는 모두 now 앞) — 한도는 나머지에서(서비스 워커 putRecent와 같은 꼴)
-      const extra = overflowIds(rest, RECENT_MAX - 1);
+      // 250차: 남긴 것은 늘 맨 앞(나머지는 모두 now 앞) — 한도는 나머지에서(서비스 워커 putRecent와 같은 꼴).
+      // 252차(여러 탭): 나머지는 넣은 뒤 다시 읽는다 — 넣기 전 목록으로 지우면 넣는 사이 다른 탭이 다시 연(맨 앞으로 온) 기록·내용을 지웠다
+      const extra = overflowIds(await this.pin(id, now), RECENT_MAX - 1);
       if (extra.length) await this.backend.remove(extra);
       return true;
     } catch {
@@ -336,9 +336,13 @@ export function indexedDbBackend(dbName = RECENT_DB): RecentBackend | null {
     },
     async takeShare(key) {
       const v = (await run('readonly', (s) => s.get(SHARE + key))) as { files?: SharedFile[] } | undefined;
-      // 읽었으면(없어도) 한 번 쓸 자리를 모두 지운다 — 앞서 열지 못하고 남은 자리도 함께
+      // 읽었으면(없어도) 그 자리와 앞서 열지 못하고 남은 자리를 지운다. 252차(여러 창): 열쇠 앞은 서비스 워커가 둔 시각(36진 — tools/sw-source.mjs putShare)이라
+      // 지금 앞뒤 10분 안의 다른 자리는 둔다 — 전에는 모두 지워, 거의 같이 공유한 다른 창이 제 파일을 찾지 못했다
+      const at = (ms: number): string => SHARE + (Date.now() + ms).toString(36);
       await run('readwrite', (s) => {
-        s.delete(IDBKeyRange.bound(SHARE, `${SHARE}\uffff`));
+        s.delete(SHARE + key);
+        s.delete(IDBKeyRange.bound(SHARE, at(-6e5)));
+        s.delete(IDBKeyRange.bound(at(6e5), `${SHARE}\uffff`));
         return null;
       });
       return v?.files ?? null;
