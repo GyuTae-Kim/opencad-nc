@@ -2050,10 +2050,17 @@ export class NcViewerApp implements PanelHost {
     return this.viewer?.groups() ?? [];
   }
 
+  /**
+   * 244차: 그림을 만드는 중(코어 toBlob — 큰 캔버스는 오래 걸림). 그 사이 막대 버튼을 또 누르면(두 번 누름) 그림·내려받기·trackExport가 둘이었다 — 둘째는 받지 않고
+   * 끝나면(실패 길도) 푼다. 버튼을 막지(disabled) 않는 것은 누른 버튼의 초점이 문서로 빠지지 않게
+   */
+  private pngBusy = false;
+
   async savePng(): Promise<void> {
     const v = this.viewer;
     const d = this.doc;
-    if (!v || !d) return;
+    if (!v || !d || this.pngBusy) return;
+    this.pngBusy = true;
     try {
       // 106차(코어 0.114.0): 그래픽 문맥을 잃은 동안(가운데 안내가 뜬 동안)은 코어가 빈 그림 대신 거절해 아래 catch 알림이 된다
       const b = await v.toBlob('image/png');
@@ -2067,6 +2074,8 @@ export class NcViewerApp implements PanelHost {
     } catch (e) {
       // 107차: 까닭(코어 Error 글)까지 화면 언어로 — 번역층은 {0} 자리 값을 그대로 둔다(uiText와 같은 글 — 202차: 원문을 든 mixSpan)
       toast([mixSpan([`그림을 저장하지 못했습니다: ${errorText(e)}`], undefined, true)], 'error');
+    } finally {
+      this.pngBusy = false;
     }
   }
 
