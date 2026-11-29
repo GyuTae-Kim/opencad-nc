@@ -685,6 +685,8 @@ class SiemensRunner extends Runner {
   private primary(sc: Scan): number {
     sc.ws();
     const c = sc.peek();
+    // 241차: 식이 글 끝에서 끊기면(값 없는 R1= 등 — 잘리거나 깨진 파일) 빈 글자를 「알 수 없는 글자」로 알려 경고 까닭이 빈 따옴표였다 — G-code 식(expr.ts)과 같은 원문으로
+    if (!c) throw new ExprError('식이 끝났다');
     if (c === '(') {
       sc.i++;
       const v = this.expr(sc);
