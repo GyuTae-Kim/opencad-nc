@@ -83,11 +83,11 @@ const IMG = '<img src=x onerror=globalThis.__xss=1>';
 const SVG = '"><svg onload=globalThis.__xss=1>';
 const JS = 'javascript:globalThis.__xss=1';
 const EQ = '=HYPERLINK("http://x")';
-const RLO = '‮gpj.exe';
+const RLO = '\u202Egpj.exe';
 /** 제어 문자(NUL 하나 — looksBinary는 NUL이 넷 넘어야 이진으로 본다)·ESC 색 꼴 */
 const CTRL = '\u0000\u0001\u0007\u001b[31m\u001f';
 /** 방향을 바꾸거나 가두는 글자(끼워 넣기·덮어쓰기·가두기 — U+202A~U+202E, U+2066~U+2069) */
-const BIDI = /[‪-‮⁦-⁩]/;
+const BIDI = /[\u202A-\u202E\u2066-\u2069]/;
 const LONG = 50_000;
 
 const enc = (t: string): Uint8Array => new TextEncoder().encode(t);
@@ -393,7 +393,7 @@ describe('(라) 방향 바꿈·제어 문자·짝 없는 서로게이트·수만
     const r = await openTour(app, name, ncSampleProgram());
     expect([r.ok, document.querySelector('.docname')!.textContent, r.download]).toEqual([true, name, `${RLO}.png`]);
     expect(await until(() => [...document.querySelectorAll('.recent-name[translate="no"]')].some((n) => n.textContent === name))).toBe(true);
-    // 공구 표: 이름만 있는 공구(TOOL CALL "‮gpj.exe")의 이름 칸
+    // 공구 표: 이름만 있는 공구(TOOL CALL "\u202Egpj.exe")의 이름 칸
     const h = makeApp();
     await openTour(h, 'h248.h', HEID);
     document.querySelector<HTMLButtonElement>('.panel-tab[data-tab="tools"]')!.click();
@@ -413,13 +413,13 @@ describe('(라) 방향 바꿈·제어 문자·짝 없는 서로게이트·수만
     const kw = warningsOf(k);
     const shown = [...document.querySelectorAll('#panel-body .warn-list li')].map((li) => li.textContent ?? '');
     expect([r.ok, uncaught]).toEqual([true, []]);
-    // 찾을 경고: CALL LBL "‮gpj.exe": 표지가 없음 · CAD 96 …‮gpj.exe \uD800…: 해석하지 못해 목록에만 넣음
+    // 찾을 경고: CALL LBL "\u202Egpj.exe": 표지가 없음 · CAD 96 …\u202Egpj.exe \uD800…: 해석하지 못해 목록에만 넣음
     const lbl = hw.filter((w) => w.includes('CALL LBL') && w.includes('표지가 없음'));
     const cad = kw.filter((w) => w.startsWith('CAD 96 '));
     expect([lbl.length > 0, cad.length > 0, cad.every((w) => w.includes('\uD800') && w.includes('\u0001')), shown.some((s) => s.includes('CAD 96 '))]).toEqual([true, true, true, true]);
     // 248차 고침(model.ts NcWarnings): 방향 바꿈 글자 없음, 그 자리는 U+FFFD
     expect([...hw, ...kw, ...shown].filter((w) => BIDI.test(w))).toEqual([]);
-    expect([...lbl, ...cad].every((w) => w.includes('�'))).toBe(true);
+    expect([...lbl, ...cad].every((w) => w.includes('\uFFFD'))).toBe(true);
   });
 
   it(`수만 글자(${LONG}) 주석 줄·공구 이름·판재 작업 이름 — 정해진 시간 안에 열리고 쓸 수 있으며, 그 경고를 다른 언어로 옮겨도 멈추지 않는다`, async () => {
