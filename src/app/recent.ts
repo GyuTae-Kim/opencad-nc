@@ -93,9 +93,10 @@ export function overflowIds(list: readonly RecentEntry[], max = RECENT_MAX): str
 /**
  * 연 시각 글: 오늘이면 시각만, 올해면 월·일·시각, 그 앞이면 연·월·일(화면 언어 lang의 형식).
  * 화면 언어가 바뀌면 다시 그린다(앱의 languagechange).
+ * 250차: 지금보다 늦은 시각(시계를 뒤로 돌림 — 앞당긴 시계로 둔 기록)은 지금으로 자른다(「방금」 — 전에는 내일 날짜로 보였다)
  */
 export function formatRecentTime(time: number, now: number, lang = 'ko'): string {
-  const d = new Date(time);
+  const d = new Date(Math.min(time, now));
   const n = new Date(now);
   const sameYear = d.getFullYear() === n.getFullYear();
   const sameDay = sameYear && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
@@ -138,8 +139,11 @@ export class RecentStore {
     const size = sizeOf(data);
     if (!this.backend || !fitsRecent(size)) return false;
     try {
-      await this.backend.put({ id: recentId(name, size), name, size, time: now, ...(files > 1 ? { files } : {}) }, data);
-      const extra = overflowIds((await this.backend.list()).filter(usable));
+      const id = recentId(name, size);
+      const rest = await this.pin(id, now);
+      await this.backend.put({ id, name, size, time: now, ...(files > 1 ? { files } : {}) }, data);
+      // 250차: 남긴 것은 늘 맨 앞(나머지는 모두 now 앞) — 한도는 나머지에서(서비스 워커 putRecent와 같은 꼴)
+      const extra = overflowIds(rest, RECENT_MAX - 1);
       if (extra.length) await this.backend.remove(extra);
       return true;
     } catch {
@@ -162,10 +166,25 @@ export class RecentStore {
   /** 다시 연 항목을 맨 앞으로 */
   async touch(id: string, now = Date.now()): Promise<void> {
     try {
-      await this.backend?.touch(id, now);
+      if (this.backend) {
+        await this.pin(id, now);
+        await this.backend.touch(id, now);
+      }
     } catch {
       /* 저장소를 못 쓰면 넘어간다 */
     }
+  }
+
+  /**
+   * 250차: id 밖의 목록(쓸 수 있는 항목). 시각이 지금(now)과 같거나 늦은 기록 — 시계를 뒤로 돌렸거나 앞당긴 시계로 둔 것 — 은 지금 바로 앞으로 시각을 고정한다(차례 그대로 — 지우지 않는다).
+   * 전에는 그 기록이 맨 앞을 차지해 새로 연·다시 연 파일이 그 뒤로 갔고, 8개를 넘으면 방금 남긴 파일부터 지웠다(진짜 시각이 따라잡을 때까지 그 기록만 남음)
+   */
+  private async pin(id: string, now: number): Promise<RecentEntry[]> {
+    const b = this.backend!;
+    const rest = (await b.list()).filter((e) => usable(e) && e.id !== id);
+    let k = 0;
+    for (const e of sortRecent(rest)) if (e.time >= now) await b.touch(e.id, (e.time = now - ++k));
+    return rest;
   }
 
   /** 한 항목 지우기. 지웠으면 true */
