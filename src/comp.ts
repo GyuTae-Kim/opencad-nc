@@ -499,8 +499,9 @@ function round(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
 
-/** 보정 경로 → 선분 쌍(호는 maxAngle로 나눔)과 선분마다 이동 번호 */
-export function compPathSegments(c: NcCompPath, maxAngle = Math.PI / 36): { positions: Float32Array; ids: Uint32Array } {
+/** 보정 경로 → 선분 쌍(호는 maxAngle로 나눔)과 선분마다 이동 번호. 251차: origin을 주면 그 점 기준 좌표로(원점에서 먼 장면의 묶음 원점 — scene.ts) */
+export function compPathSegments(c: NcCompPath, maxAngle = Math.PI / 36, origin: readonly number[] = [0, 0, 0]): { positions: Float32Array; ids: Uint32Array } {
+  const [ox, oy, oz] = origin as [number, number, number];
   const segN = new Uint32Array(c.count);
   let total = 0;
   for (let i = 0; i < c.count; i++) {
@@ -542,12 +543,12 @@ export function compPathSegments(c: NcCompPath, maxAngle = Math.PI / 36): { posi
         qy = P[1]!;
         qz = P[2]!;
       }
-      pos[o * 6] = px;
-      pos[o * 6 + 1] = py;
-      pos[o * 6 + 2] = pz;
-      pos[o * 6 + 3] = qx;
-      pos[o * 6 + 4] = qy;
-      pos[o * 6 + 5] = qz;
+      pos[o * 6] = px - ox;
+      pos[o * 6 + 1] = py - oy;
+      pos[o * 6 + 2] = pz - oz;
+      pos[o * 6 + 3] = qx - ox;
+      pos[o * 6 + 4] = qy - oy;
+      pos[o * 6 + 5] = qz - oz;
       ids[o] = c.move[i]!;
       o++;
       px = qx;
