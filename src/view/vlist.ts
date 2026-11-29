@@ -46,14 +46,16 @@ export function listWindow(scrollTop: number, viewH: number, rowH: number, count
   return { first, last, top, height };
 }
 
+/** 247차: 맨 위에 보이는 줄(소수)이 top이 되는 스크롤 위치(topRowAt의 거꾸로 — 높이가 바뀌어도 맨 위 줄을 지킬 때) */
+export function scrollTopForTop(top: number, viewH: number, rowH: number, count: number, maxPx = LIST_MAX_PX): number {
+  const maxTop = Math.max(0, listHeight(count, rowH, maxPx) - viewH);
+  const span = Math.max(0, count - viewH / rowH);
+  return span > 0 ? (clamp(top, 0, span) / span) * maxTop : 0;
+}
+
 /** 줄 row가 화면 가운데쯤 오는 스크롤 위치 */
 export function scrollTopForRow(row: number, viewH: number, rowH: number, count: number, maxPx = LIST_MAX_PX): number {
-  const height = listHeight(count, rowH, maxPx);
-  const maxTop = Math.max(0, height - viewH);
-  const span = Math.max(0, count - viewH / rowH);
-  if (maxTop <= 0 || span <= 0) return 0;
-  const want = clamp(row + 0.5 - viewH / rowH / 2, 0, span);
-  return (want / span) * maxTop;
+  return scrollTopForTop(row + 0.5 - viewH / rowH / 2, viewH, rowH, count, maxPx);
 }
 
 /** 줄 row가 지금 화면 안에 다 보이는지 */
@@ -70,6 +72,8 @@ export interface VirtualListOptions {
   render: (row: number, el: HTMLElement) => void;
   onClick?: (row: number, ev: MouseEvent) => void;
   className?: string;
+  /** 247차: 높이가 바뀌어도 보이던 채로 둘 줄(고른 줄·재생 줄 — 없으면 음수) */
+  keep?: () => number;
 }
 
 export class VirtualList {
@@ -80,6 +84,10 @@ export class VirtualList {
   private raf = 0;
   private pool: HTMLDivElement[] = [];
   private shown: { first: number; last: number } = { first: 0, last: 0 };
+  /** 247차: 마지막으로 그린 때의 높이(모르면 0)·스크롤 위치·줄 수 — 높이만 바뀌었는지 render가 가른다 */
+  private h = 0;
+  private st = 0;
+  private n = 0;
 
   constructor(private readonly opts: VirtualListOptions) {
     this.el = document.createElement('div');
@@ -144,8 +152,21 @@ export class VirtualList {
   }
 
   private render(): void {
-    const viewH = this.el.clientHeight || 300;
-    const w = listWindow(this.el.scrollTop, viewH, this.opts.rowHeight, this.count);
+    const h = this.el.clientHeight;
+    const rh = this.opts.rowHeight;
+    const c = this.count;
+    // 247차: 높이만 바뀌었으면(휴대폰 돌림·시트 크기·화면 나누기 — 굴림 위치·줄 수 그대로) 맨 위 줄을 지킨다(전에는 위치 화소 그대로라 비율로 잇는 긴 목록은
+    // 다른 줄을 가리켰다 — 400만 줄 600 → 300px면 약 67줄). 지켜 둘 줄(keep)이 앞 높이에서 보였으면 새 높이에서도 보이게(가운데로 — reveal 꼴).
+    // 사용자가 굴렸거나 앱이 위치를 정한 그리기(reveal·scrollTop)·줄 수가 바뀐 그리기는 그대로
+    if (h > 0 && this.h > 0 && h !== this.h && this.el.scrollTop === this.st && c === this.n) {
+      const k = this.opts.keep?.() ?? -1;
+      let to = scrollTopForTop(topRowAt(this.st, this.h, rh, c), h, rh, c);
+      if (k >= 0 && rowVisible(k, this.st, this.h, rh, c) && !rowVisible(k, to, h, rh, c)) to = scrollTopForRow(k, h, rh, c);
+      this.el.scrollTop = to;
+    }
+    this.h = h;
+    this.n = c;
+    const w = listWindow((this.st = this.el.scrollTop), h || 300, rh, c);
     this.rows.style.transform = `translateY(${w.top}px)`;
     const n = w.last - w.first;
     while (this.pool.length < n) {

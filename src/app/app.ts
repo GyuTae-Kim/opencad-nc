@@ -261,7 +261,8 @@ export class NcViewerApp implements PanelHost {
    */
   private openTurn = 0;
   private ready = false;
-  private openMenu: { wrap: HTMLElement; close: () => void } | null = null;
+  /** 펼친 메뉴·단면 상자. 247차: place는 연 때의 자리 잡기 — 창 크기가 바뀌면(bandRo) 다시 부른다 */
+  private openMenu: { wrap: HTMLElement; close: () => void; place: () => void } | null = null;
   private readonly coarse: MediaQueryList | null;
   /** 측정 도구 조각(measure-tools.ts — 문서를 열 때 나눠 받는다, core.ts loadMeasureTools). 받기 전에는 null */
   private measureTools: MeasureTools | null = null;
@@ -559,11 +560,13 @@ export class NcViewerApp implements PanelHost {
     // 알림은 3D 보기 아래쪽 띠(해석 판단·재생·측정) 위로 올린다 — 띠가 나타나거나 크기가 바뀌면 다시 잰다
     // 측정 중이면 코어 거리 글상자가 비킬 띠·뷰 큐브 자리도 다시 넘긴다(3D 보기 크기가 바뀌면 오른쪽 위 뷰 큐브가 옮는다 — measure-lock.ts coverRects)
     if (typeof ResizeObserver !== 'undefined') {
+      // 247차: 앱 뿌리(창 크기 — 문서가 없어 3D 보기가 숨은 동안에도)도 보아 펼친 메뉴·단면 상자를 새 크기에 다시 놓는다(관찰자 하나 — 브라우저가 프레임마다 한 번 알림)
       const ro = (this.bandRo = new ResizeObserver(() => {
         this.liftToasts();
         this.mlock?.schedule();
+        this.openMenu?.place();
       }));
-      for (const el of [this.noticeBar, this.playStrip.el, this.measureBar, this.viewEl]) ro.observe(el);
+      for (const el of [this.noticeBar, this.playStrip.el, this.measureBar, this.viewEl, root]) ro.observe(el);
     }
     this.workspace.append(this.viewEl, this.startEl);
     this.panel = new NcPanel(this, this.workspace);
@@ -782,6 +785,19 @@ export class NcViewerApp implements PanelHost {
       button.setAttribute('aria-expanded', 'false');
       if (this.openMenu?.wrap === wrap) this.openMenu = null;
     };
+    // 화면 오른쪽 밖으로 나가지 않게, 아래가 모자라면(휴대폰 가로 등) 메뉴 안에서 굴린다. 247차: 연 채 창 크기가 바뀌면(휴대폰을 돌림 — 세로·가로가 모두
+    // 휴대폰이라 PHONE_QUERY가 닫지 않는다, 창 크기·화면 나누기) bandRo가 다시 부른다(전에는 연 때 잰 자리 그대로 아래가 잘리거나 오른쪽 밖). 메뉴 안을 굴린 자리는 지킨다
+    const place = (): void => {
+      const s = list.scrollTop;
+      list.style.left = '0px';
+      list.style.maxHeight = '';
+      const r = list.getBoundingClientRect();
+      const vp = viewportSize();
+      const over = r.right - (vp.width - 8);
+      if (over > 0) list.style.left = `${-over}px`;
+      if (r.bottom > vp.height - 8) list.style.maxHeight = `${Math.max(120, vp.height - r.top - 8)}px`;
+      list.scrollTop = s;
+    };
     button.addEventListener('click', () => {
       if (!list.hidden) {
         close();
@@ -789,17 +805,9 @@ export class NcViewerApp implements PanelHost {
       }
       this.closeMenu();
       list.hidden = false;
-      list.style.left = '0px';
-      list.style.maxHeight = '';
       button.setAttribute('aria-expanded', 'true');
-      this.openMenu = { wrap, close };
-      // 화면 오른쪽 밖으로 나가지 않게
-      const r = list.getBoundingClientRect();
-      const vp = viewportSize();
-      const over = r.right - (vp.width - 8);
-      if (over > 0) list.style.left = `${-over}px`;
-      // 아래가 모자라면(휴대폰 가로 등) 메뉴 안에서 굴린다
-      if (r.bottom > vp.height - 8) list.style.maxHeight = `${Math.max(120, vp.height - r.top - 8)}px`;
+      this.openMenu = { wrap, close, place };
+      place();
       // 고른 하나(radio)에 초점 — 171차: 켜고 끄는 항목(checkbox)은 빼서 설정 메뉴는 켜 둔 한 글자 단축키 항목이 아닌 첫 항목에서 연다(다른 메뉴는 radio가 앞이라 그대로)
       const checked = list.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]');
       (checked ?? items[0])?.focus();
@@ -887,17 +895,20 @@ export class NcViewerApp implements PanelHost {
       btn.setAttribute('aria-expanded', 'false');
       if (this.openMenu?.wrap === wrap) this.openMenu = null;
     };
+    // 화면 밖으로 나가지 않게(휴대폰 폭). 247차: 연 채 창 크기가 바뀌면 다시(메뉴 place와 같다)
+    const place = (): void => {
+      panel.style.left = '0px';
+      const r = panel.getBoundingClientRect();
+      const over = r.right - (viewportSize().width - 8);
+      if (over > 0) panel.style.left = `${-Math.min(over, r.left - 8)}px`;
+    };
     btn.addEventListener('click', () => {
       if (!panel.hidden) return close();
       this.closeMenu();
       panel.hidden = false;
-      panel.style.left = '0px';
       btn.setAttribute('aria-expanded', 'true');
-      this.openMenu = { wrap, close };
-      // 화면 밖으로 나가지 않게(휴대폰 폭)
-      const r = panel.getBoundingClientRect();
-      const over = r.right - (viewportSize().width - 8);
-      if (over > 0) panel.style.left = `${-Math.min(over, r.left - 8)}px`;
+      this.openMenu = { wrap, close, place };
+      place();
       (axes.find((a) => a.el.getAttribute('aria-pressed') === 'true') ?? axes[0])!.el.focus();
     });
     this.tools.section = { el: btn, needsDoc: true };

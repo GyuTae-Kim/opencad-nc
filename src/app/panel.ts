@@ -506,6 +506,8 @@ export class NcPanel {
         el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, lineNumberText(doc, i)), h('span', { class: 'tx' }, this.lineText(doc, i).replace(/\t/g, '    ')));
       },
       onClick: (i) => this.clickLine(i),
+      // 247차: 목록 높이가 바뀌어도(시트·휴대폰 돌림) 보이던 고른 줄·재생 줄은 보이게
+      keep: () => this.focusRow(),
     });
     this.code.el.setAttribute('aria-label', '프로그램 코드');
     return this.code;
