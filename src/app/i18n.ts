@@ -191,11 +191,19 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
    * 글은 지금 화면 언어(받지 못한 언어가 아니라 바꾸기 전 언어 — loadFailed의 mixSpan이 active로 옮긴다)
    */
   const failed = (next: string): void => loadFailed(nameOf(next), () => void changeLanguage(next));
+  /**
+   * 245차: 바꾸기 차례 — 받는 사이 다른 바꾸기(받기 실패 알림의 「다시 시도」와 언어 메뉴 — 메뉴 버튼 막음은 메뉴끼리만)가 시작했으면 앞 바꾸기는 버린다(마지막에 고른 언어가 이김).
+   * 전에는 끝난 차례대로 둘 다 화면에 올라 늦게 받은 앞 언어가 남거나 잠깐 올랐다 바뀌었고, 앞 언어의 늦은 받기 실패를 이미 바꾼 화면에 알렸다
+   */
+  let turn = 0;
   async function changeLanguage(next: string): Promise<void> {
-    // 212차: 메뉴에서 고른 언어의 사전을 받지 못하면 알림(전에는 글 없이 그대로)
-    try { await loadLanguage(next); } catch { return failed(next); }
-    // 214차: 받으면(메뉴에서 다시 골라 받은 때도) 떠 있는 그 언어의 실패 알림을 닫는다 — 213차는 새 언어로 다시 옮겨져(relangToasts) 그 언어 화면에 8초 남았다
+    const mine = ++turn;
+    // 212차: 메뉴에서 고른 언어의 사전을 받지 못하면 알림(전에는 글 없이 그대로). 245차: 마지막 차례일 때만
+    try { await loadLanguage(next); } catch { if (mine === turn) failed(next); return; }
+    // 214차: 받으면(메뉴에서 다시 골라 받은 때도) 떠 있는 그 언어의 실패 알림을 닫는다 — 213차는 새 언어로 다시 옮겨져(relangToasts) 그 언어 화면에 8초 남았다.
+    // 245차: 받은 사전은 받은 것이라 차례 견주기 앞(뒤면 버린 차례가 다시 시도 셈을 남겨 그 언어의 다음 실패가 「새로 고침」이 된다)
     loadDone(nameOf(next));
+    if (mine !== turn) return;
     const url = new URL(languageUrl(location.href,next));
     // Dev servers use /en/; published apps use /opencad-<format>/en/.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
