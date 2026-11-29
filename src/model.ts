@@ -401,6 +401,9 @@ export class NcWarnings {
   private map = new Map<string, { line: number; count: number; lines: number[] }>();
   constructor(private max = 300) {}
   add(msg: string, line = -1): void {
+    // 248차: 파일 조각(표지·공구·가공 이름 등)을 끼운 경고에서 글자 방향을 바꾸거나 가두는 글자(U+202A~U+202E·U+2066~U+2069)가 그 뒤 앱 글
+    // (「: 표지가 없음」·「모두 N번」)까지 뒤집어 보였다 — 조각은 글 안이라 화면에서 가둘 수 없어 모을 때 U+FFFD로(정보 탭·코드 줄 풍선 글·알림이 같은 글)
+    msg = msg.replace(/[‪-‮⁦-⁩]/g, '�');
     const w = this.map.get(msg);
     if (w) {
       w.count++;

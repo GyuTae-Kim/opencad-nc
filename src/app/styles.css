@@ -88,6 +88,11 @@ select {
 [hidden] {
   display: none !important;
 }
+/* 248차: 파일 글 칸(translate="no" — 파일 이름·공구 이름·작업 이름)은 글자 방향을 가둔다. 남이 만든 이름의 방향 바꿈 글자(U+202E 등)가
+   뒤에 잇는 앱 글(「: 까닭」·「 · 좌표」)까지 뒤집어 보이지 않게 */
+[translate='no'] {
+  unicode-bidi: isolate;
+}
 
 /* 앱이 서기 전 안내(index.html) */
 .site-intro {
