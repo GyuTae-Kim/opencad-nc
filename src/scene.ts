@@ -71,6 +71,15 @@ function arcSegCount(sweep: number, r: number, maxAngle: number, tol: number | u
   return Math.max(1, Math.min(4096, Math.ceil(Math.abs(sweep) / Math.max(1e-4, step) - 1e-9)));
 }
 
+/**
+ * 251차: 원점에서 먼 프로그램의 묶음 원점(코어 0.4.0 origin — 세계 = origin + position). 범위 끝 |좌표|가 8192(float32 칸이 0.001 mm를 넘기 시작하는 크기)를
+ * 넘으면 범위 가운데(정수), 아니면 없음(전과 같은 장면). 세계 좌표 그대로면 X 1e7에서 칸이 1 mm라 코어가 고르고 붙잡는 끝점·측정 거리·고른 점 좌표가 그만큼 뭉개졌다
+ */
+function farOrigin(b: Box3 | undefined): [number, number, number] | undefined {
+  if (!b || Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)) <= 8192) return undefined;
+  return [0, 1, 2].map((k) => Math.round((b.min[k]! + b.max[k]!) / 2)) as [number, number, number];
+}
+
 /** NC 프로그램을 장면으로 */
 export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
   let maxAngle = opts.arcAngle ?? Math.PI / 36;
@@ -80,6 +89,9 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
   const a = p.arcs;
   const pts = m.points;
   const n = m.count;
+  // 251차: 원점에서 먼 프로그램은 공구 경로·구멍·보정 경로·공작물을 이 점 기준 좌표로(가까우면 없음 — 0을 빼도 같은 값)
+  const O = farOrigin(p.bounds ?? p.stock);
+  const [ox, oy, oz] = O ?? [0, 0, 0];
 
   // 공구 차례(묶음 번호)
   const colors = toolColors(p.tools);
@@ -169,12 +181,12 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
   const drill = toolOrder.map((_, s) => mk(segDrill[s] ?? 0, byFeed));
   const put = (b: Buf, id: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c?: Rgba): void => {
     const o = b.k * 6;
-    b.pos[o] = x0;
-    b.pos[o + 1] = y0;
-    b.pos[o + 2] = z0;
-    b.pos[o + 3] = x1;
-    b.pos[o + 4] = y1;
-    b.pos[o + 5] = z1;
+    b.pos[o] = x0 - ox;
+    b.pos[o + 1] = y0 - oy;
+    b.pos[o + 2] = z0 - oz;
+    b.pos[o + 3] = x1 - ox;
+    b.pos[o + 4] = y1 - oy;
+    b.pos[o + 5] = z1 - oz;
     b.ids[b.k] = id;
     if (b.col && c) {
       const q = b.k * 8;
@@ -278,8 +290,9 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
       const i = ids[j]!;
       if (m.flags[i]! & FLAG_START_EST) {
         if (j + 1 < b.k && ids[j + 1] === i) continue;
-      } else extendBox(box, pos[o]!, pos[o + 1]!, pos[o + 2]!);
-      extendBox(box, pos[o + 3]!, pos[o + 4]!, pos[o + 5]!);
+      } else extendBox(box, pos[o]! + ox, pos[o + 1]! + oy, pos[o + 2]! + oz);
+      // 맞춤 상자는 세계 좌표(코어 0.67.0 fitBox — 251차: 묶음 원점을 더한다)
+      extendBox(box, pos[o + 3]! + ox, pos[o + 4]! + oy, pos[o + 5]! + oz);
     }
     const fb = boxOf(box);
     return fb ? { fitBox: fb } : {};
@@ -322,11 +335,12 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
     points.push({
       id: 'nc-holes',
       name: '구멍 위치',
-      positions: new Float32Array(h.top),
+      positions: O ? Float32Array.from(h.top, (v, i) => v - O[i % 3]!) : new Float32Array(h.top),
       color: HOLE_COLOR,
       size: 6,
       group: '구멍',
       pointIds: new Uint32Array(h.move),
+      ...(O ? { origin: O } : {}),
     });
   }
 
@@ -351,14 +365,16 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
     for (const w of cp.warnings) extraWarnings.push(`보정 경로: ${w}`);
     opts.onCompPath?.(cp);
     if (cp.count) {
-      const seg = compPathSegments(cp, maxAngle);
+      const seg = compPathSegments(cp, maxAngle, O);
       const q = seg.positions;
-      for (let i = 0; i < q.length; i += 3) extendBox(compBox, q[i]!, q[i + 1]!, q[i + 2]!);
+      for (let i = 0; i < q.length; i += 3) extendBox(compBox, q[i]! + ox, q[i + 1]! + oy, q[i + 2]! + oz);
       // 선반 공구 방향(1~8)으로 옮긴 구간이 있으면 가상 공구 끝 경로
       const name = cp.runs.some((r) => r.tip) ? '보정 경로(가상 공구 끝)' : '보정 경로(공구 중심)';
       lines.push({ id: 'nc-comp', name, positions: q, color: COMP_COLOR, group: '보정 경로', segmentIds: seg.ids, width: 2 });
     }
   }
+  // 251차: 여기까지의 선분 묶음(급속·기계 쪽 추정·공구별 이송·드릴·보정 경로)은 묶음 원점 기준 좌표다(아래 회전축 보조선은 세계 좌표 그대로)
+  if (O) for (const l of lines) l.origin = O;
   // 선반: 회전축(Z) 표시 — 범위 둘레로 늘인 보조선이라 Scene3d.bounds처럼 화면 맞춤에서도 뺀다(70차 — 숨김과 상관없이 같은 맞춤)
   if (p.lathe && p.bounds) {
     const z0 = Math.min(p.bounds.min[2], 0);
@@ -372,7 +388,7 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
   if (opts.stock === undefined) stock = p.stock;
   else if (opts.stock === 'auto') stock = p.feedBounds ?? p.bounds;
   else if (opts.stock) stock = opts.stock;
-  if (stock) meshes.push(stockMesh('nc-stock', stock));
+  if (stock) meshes.push(stockMesh('nc-stock', stock, undefined, O));
 
   const box = emptyBox();
   for (const b of [p.bounds, stock, boxOf(compBox)]) {
@@ -416,11 +432,13 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
   return scene;
 }
 
-function stockMesh(id: string, b: Box3, name = '공작물'): Mesh3d {
+function stockMesh(id: string, b: Box3, name = '공작물', o?: [number, number, number]): Mesh3d {
   const acc = new MeshAccum();
-  acc.aabb(b.min, b.max);
+  // 251차: 묶음 원점(o — 원점에서 먼 NC 장면)이 있으면 그 점 기준 좌표로
+  const at = (v: readonly number[]): number[] => (o ? v.map((x, k) => x - o[k]!) : [...v]);
+  acc.aabb(at(b.min), at(b.max));
   const arr = acc.arrays();
-  return { id, name, ...arr, color: STOCK_COLOR, group: '공작물', doubleSided: true };
+  return { id, name, ...arr, color: STOCK_COLOR, group: '공작물', doubleSided: true, ...(o ? { origin: o } : {}) };
 }
 
 // ───────────────────────── MPR ─────────────────────────

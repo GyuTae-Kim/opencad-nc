@@ -52,7 +52,9 @@ export const fmtInt = (n: number): string => n.toLocaleString(numLang);
  */
 export function fmtNum(v: number | undefined | null, digits = 3): string {
   if (v === undefined || v === null || !Number.isFinite(v)) return '—';
-  const r = Number(v.toFixed(digits));
+  let r = Number(v.toFixed(digits));
+  // 251차: 0이 아닌 값이 그 자릿수에서 0으로 뭉개지면(소수 1자리 글 — 전체 0.001 mm 프로그램의 이송 길이 「0 mm」·회당 이송 「F0(G95)」) 좌표 글의 3자리로
+  if (r === 0 && digits < 3) r = Number(v.toFixed((digits = 3)));
   return Object.is(r, -0) || r === 0 ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: dot });
 }
 

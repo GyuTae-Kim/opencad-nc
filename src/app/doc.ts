@@ -342,6 +342,9 @@ export function moveSegments(scene: Scene3d, moveIds: readonly number[], maxSegs
   return out;
 }
 
+/** 251차: 공구 경로 묶음의 원점(원점에서 먼 프로그램만 — scene.ts farOrigin, 없으면 undefined). moveSegments가 돌려주는 선분은 이 점 기준이다 */
+export const pathOrigin = (s: Scene3d): [number, number, number] | undefined => s.lines.find((l) => l.origin)?.origin;
+
 /** 이동의 직선 끝점(선분을 못 찾을 때) */
 export function moveEndPoint(nc: Pick<NcPayload, 'moves'>, i: number): [number, number, number] | null {
   if (i < 0 || i >= nc.moves.count) return null;

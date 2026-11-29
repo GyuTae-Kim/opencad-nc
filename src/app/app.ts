@@ -31,7 +31,7 @@ import { ParseWorkerClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 'opencad-site-kit/analytics';
 import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
-import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, moveSegments, moveState, mprOps, playPosition, replaceResult, sceneCounts, sceneFeatures, selectionSummary, statusParts, toolMarker, unitLabel, warningLabel, type NcDoc } from './doc';
+import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, moveSegments, moveState, mprOps, pathOrigin, playPosition, replaceResult, sceneCounts, sceneFeatures, selectionSummary, statusParts, toolMarker, unitLabel, warningLabel, type NcDoc } from './doc';
 import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
@@ -1949,7 +1949,8 @@ export class NcViewerApp implements PanelHost {
     const d = this.doc;
     const v = this.viewer;
     if (!v) return;
-    v.setHighlightSegments(d && d.selMoves.length ? moveSegments(d.scene, d.selMoves) : null, { width: 3, hidden: 0.35 });
+    // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준(코어 SegmentHighlightOptions.origin)
+    v.setHighlightSegments(d && d.selMoves.length ? moveSegments(d.scene, d.selMoves) : null, { width: 3, hidden: 0.35, origin: d ? pathOrigin(d.scene) : undefined });
   }
 
   // ───────────────────────── 보기 명령 ─────────────────────────
@@ -2388,7 +2389,10 @@ export class NcViewerApp implements PanelHost {
     }
     const end = v.setDrawLimitBySegmentId(move, { ghost: 0.14 });
     const seg = moveSegments(d.scene, [move], 4096);
-    const pos = pointAlong(seg, frac) ?? end ?? moveEndPoint(d.nc, move);
+    // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준 — 표시 자리는 원점을 더한 세계 점
+    const q = pointAlong(seg, frac);
+    const o = pathOrigin(d.scene);
+    const pos = (q && o ? q.map((x, k) => x + o[k]!) : q) ?? end ?? moveEndPoint(d.nc, move);
     const mk = toolMarker(d.nc, move, this.settings.toolSize);
     v.setMarker(pos, mk.kind, mk.radius ? { radius: mk.radius } : {});
   }
