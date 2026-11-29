@@ -458,6 +458,8 @@ export class SimView {
     this.userStock = null;
     this.panel = null;
     this.panelMoves = null;
+    // 246차: 가공 하나씩 따라가기 차례도 — 전에는 옛 판재 이동(점·공구·꼴 배열)을 쥔 채 남았다(다음 판재 깎기의 opSteps가 바꿀 때까지)
+    this.steps = null;
     this.step = null;
     if (d && this.on) {
       this.prepare(d);
@@ -716,6 +718,9 @@ export class SimView {
     this.last = null;
     this.sent = null;
     this.composed = null;
+    // 246차: 소재 장면을 지은 문서 장면도 놓는다 — 전에는 끄거나 새 문서를 열어도 다음 소재 장면을 지을 때까지(깎기를 끈 채·막힌 문서·계산 실패면 끝까지)
+    // 옛 문서 장면(공구 경로 배열)을 쥐었다. composed가 비어 다음 sceneFor는 어차피 다시 짓는다
+    this.composedFor = null;
     this.live = null;
     this.eventsKey = '';
     this.updateChip();

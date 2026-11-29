@@ -226,6 +226,12 @@ export class NcPanel {
 
   /** 문서를 보인다(새 문서·다시 읽기) */
   show(d: NcDoc | null): void {
+    // 246차: 새 문서·다시 읽은 결과면 앞 해석 결과를 쥔 칸(코드 목록·찾기·경고 줄 열쇠, 찾은 줄, 찾은 줄을 잡은 찾기 셈 글 함수)을 놓는다. 전에는 코드 탭을 그릴 때만 바뀌어
+    // 코드 탭을 그리지 않는 새 문서(판재 파일은 가공 탭이 처음)·다른 탭에서 다시 읽기면 옛 결과(이동 배열·글 줄)를 쥐었다. 코드 탭을 그리면 새 문서와 같은 길(줄 수·맨 위·다시 찾기)
+    if (this.codeFor !== (d?.nc ?? d?.mpr ?? null)) {
+      this.codeFor = this.findFor = this.findHits = this.warnLinesFor = this.warnLines = null;
+      this.findText = () => '';
+    }
     this.doc = d;
     this.lastPlayLine = -2;
     if (!d) {
