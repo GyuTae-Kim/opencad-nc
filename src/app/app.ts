@@ -254,6 +254,12 @@ export class NcViewerApp implements PanelHost {
   private busyFrom: HTMLElement | null = null;
   private error: string | null = null;
   private loadSeq = 0;
+  /**
+   * 245차: 열기 입구마다 기다림(파일 읽기·예제 조각 받기·최근 문서 목록·공유 읽기·최근 문서 읽기·주소 받기) 앞에서 올리는 차례 — 마지막에 시작한 열기가 이긴다.
+   * loadSeq는 openBuffer가 기다림 뒤에 올려, 기다림 둘이 겹치면 먼저 끝난 앞 열기가 뒤 열기를 버렸다. loadSeq·openBuffer·Esc 길은 그대로
+   * (덮개 전 기다림이 loadSeq를 올리면 덮개를 띄운 앞 열기가 덮개를 걷지 못한 채 새 열기가 덮개 없이 실패할 수 있다 — 239차가 앞에서 올리지 않은 까닭)
+   */
+  private openTurn = 0;
   private ready = false;
   private openMenu: { wrap: HTMLElement; close: () => void } | null = null;
   private readonly coarse: MediaQueryList | null;
@@ -982,8 +988,10 @@ export class NcViewerApp implements PanelHost {
     const attempt = beginOpen('local', files[0]!.name.split('.').pop() ?? 'other');
     // 239차: 읽는 사이(덮개 없음) 다른 열기가 시작했거나 Esc로 멈췄으면 버린다(openRecent 꼴) — 늦게 끝난 읽기가 새 열기를 버리고 이 작업을 열었다
     const seq = this.loadSeq;
+    // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn — 마지막에 시작한 열기가 이김)
+    const turn = ++this.openTurn;
     const { ok, bad } = await this.readFiles(files);
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (!ok.length) {
       this.showError(mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
       attempt.error('unsupported');
@@ -1009,8 +1017,10 @@ export class NcViewerApp implements PanelHost {
     const attempt = beginOpen('local', files[0]?.name.split('.').pop() ?? 'other');
     // 239차: 읽는 사이 다른 열기·Esc가 있었으면 버린다 — 잡아 둔 d(옛 문서)에 더해 다시 열어 새 문서를 옛 문서로 바꿨다
     const seq = this.loadSeq;
+    // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn)
+    const turn = ++this.openTurn;
     const { ok, bad } = await this.readFiles(files);
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`)], 'info', 6000);
     if (!ok.length) {
       attempt.error('unsupported');
@@ -1049,6 +1059,8 @@ export class NcViewerApp implements PanelHost {
     const attempt = beginOpen('local', f.name.split('.').pop() ?? 'other');
     // 239차: 읽는 사이(덮개 없음 — 큰 파일은 오래) 다른 열기가 시작했거나 Esc로 멈췄으면 버린다(openRecent 꼴) — 늦게 끝난 읽기가 새 열기를 버리고 이 파일을 열었다
     const seq = this.loadSeq;
+    // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn — 마지막에 고른 파일이 이김)
+    const turn = ++this.openTurn;
     let buf: ArrayBuffer;
     try {
       // 손가락 기기는 확장자로 거르지 않아(사진·동영상도 고를 수 있다) 모르는 확장자는 앞부분만 먼저 보고 이진 파일을 막는다
@@ -1063,7 +1075,7 @@ export class NcViewerApp implements PanelHost {
       attempt.error('read_error');
       return false;
     }
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     const ok = await this.openBuffer(f.name, buf, {}, attempt);
     // 열린 파일만 최근 문서에 둔다(고른 파일 그대로 — 내용은 워커로 넘겨 비워졌다). 예제·주소로 연 파일은 두지 않는다
     if (ok)
@@ -1080,11 +1092,18 @@ export class NcViewerApp implements PanelHost {
    */
   async openRecent(e: RecentEntry): Promise<boolean> {
     const attempt = beginOpen('local', e.name.split('.').pop() ?? 'other');
+    // 245차: 읽는 사이(덮개) 덮개 밖(제목 막대 열기·예제 열기·끌어다 놓기)에서 뒤 열기가 시작했으면 먼저 읽혀도 버린다 —
+    // 제 덮개를 걷고(뒤 열기는 덮개 없이 기다리다 실패할 수 있어 걷지 않으면 덮개가 남는다)
+    const turn = ++this.openTurn;
     const seq = ++this.loadSeq;
     this.closeMenu(true);
     this.setBusy('최근 문서 읽는 중', 0.02, e.name);
     const r = await this.recent.read(e.id);
     if (seq !== this.loadSeq) return false;
+    if (turn !== this.openTurn) {
+      this.setBusy(null);
+      return false;
+    }
     if (r.kind !== 'ok') {
       this.setBusy(null);
       attempt.error('read_error');
@@ -1140,6 +1159,8 @@ export class NcViewerApp implements PanelHost {
     let sample: typeof import('../view/sample');
     // 239차: 예제 조각을 받는 사이 다른 열기가 시작했거나 Esc로 멈췄으면 예제를 열지 않는다(늦게 받은 예제가 새 열기를 버렸다)
     const seq = this.loadSeq;
+    // 245차: 받는 사이 뒤 열기가 시작했으면 먼저 받혀도 버린다(openTurn — 「예제 열기」를 누르고 곧 파일을 놓으면 놓은 파일)
+    const turn = ++this.openTurn;
     try {
       sample = await import('../view/sample');
     } catch (e) {
@@ -1149,7 +1170,7 @@ export class NcViewerApp implements PanelHost {
       return false;
     }
     loadDone('예제 열기');
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     const bytes = new TextEncoder().encode(sample.ncSampleProgram());
     return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
   }
@@ -1158,6 +1179,8 @@ export class NcViewerApp implements PanelHost {
   async openUrl(url: string, name?: string): Promise<boolean> {
     const attempt = beginOpen('url', (name ?? url.split(/[?#]/)[0]!).split('.').pop() ?? 'other');
     const label = name || url.replace(/[?#].*$/, '').replace(/^.*\//, '') || 'program.nc';
+    // 245차: 받는 사이(덮개) 덮개 밖에서 뒤 열기가 시작했으면 먼저 받혀도(받지 못해도) 제 덮개만 걷고 버린다(openRecent와 같음)
+    const turn = ++this.openTurn;
     const seq = ++this.loadSeq;
     this.setBusy('파일 받는 중', 0.01, label);
     try {
@@ -1167,11 +1190,16 @@ export class NcViewerApp implements PanelHost {
       if (/text\/html/i.test(r.headers.get('content-type') ?? '')) throw new Error('파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.');
       const buf = await r.arrayBuffer();
       if (seq !== this.loadSeq) return false;
+      if (turn !== this.openTurn) {
+        this.setBusy(null);
+        return false;
+      }
       // 215차: 3D 보기 코어 조각을 받지 못하면 다시 시도는 이 열기를 처음부터(주소에서 다시 받는다)
       return await this.openBuffer(label, buf, {}, attempt, [], () => this.openUrl(url, name));
     } catch (e) {
       if (seq === this.loadSeq) {
         this.setBusy(null);
+        if (turn !== this.openTurn) return false;
         // 199차: 「이름: 까닭」을 한 글로 이으면 맞는 사전 틀이 없어 통째 한국어로 남아 글 마디마다 나눴다(218차: 까닭은 그릴 때 언어로).
         // 224차: 틀 열쇠 「{0}: {1}」로 한 칸 — 사이 글이 그 언어 사전 꼴(중국어 「：」)
         this.showError(mix`${fileText(label)}: ${errorText(e)}`);
@@ -1330,8 +1358,10 @@ export class NcViewerApp implements PanelHost {
   async openRecentId(id: string): Promise<boolean> {
     // 239차: 목록을 읽는 사이 다른 열기·Esc가 있었으면 열지 않는다(openRecent가 새 차례를 받아 그 열기를 버렸다)
     const seq = this.loadSeq;
+    // 245차: 목록을 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn)
+    const turn = ++this.openTurn;
     const e = (await this.recent.list()).find((x) => x.id === id);
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (e) return this.openRecent(e);
     this.showError('공유한 파일을 이 브라우저에서 찾지 못했습니다. 열기로 직접 여십시오.');
     return false;
@@ -1341,8 +1371,10 @@ export class NcViewerApp implements PanelHost {
   async openShared(key: string): Promise<boolean> {
     // 239차: 공유 받은 파일(큰 파일)을 읽는 사이 다른 열기·Esc가 있었으면 열지 않는다(openFile의 차례는 읽은 뒤에 잡힌다)
     const seq = this.loadSeq;
+    // 245차: 공유 받은 파일을 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn)
+    const turn = ++this.openTurn;
     const r = await this.recent.takeShare(key);
-    if (seq !== this.loadSeq) return false;
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (r.kind !== 'ok') {
       this.showError(r.kind === 'missing' ? '공유한 파일을 이 브라우저에서 찾지 못했습니다. 열기로 직접 여십시오.' : '공유한 파일을 읽지 못했습니다. 열기로 직접 여십시오.');
       return false;
