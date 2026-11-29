@@ -2657,6 +2657,7 @@ export class NcViewerApp implements PanelHost {
     const onSlider = !!t && t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'range';
     const a = keyAction({
       key: ev.key,
+      code: ev.code,
       ctrl: ev.ctrlKey,
       meta: ev.metaKey,
       alt: ev.altKey,

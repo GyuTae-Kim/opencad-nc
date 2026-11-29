@@ -62,6 +62,7 @@ import { translate } from '../../site/i18n-core.mjs';
 import { AIM_FINGER_PX, AIM_RETICLE_RADIUS } from './aim';
 import { h, holdOpen, toast } from './dom';
 import { icon } from './icons';
+import { latinKey } from './keys';
 import { TANGENT_LABEL, TRACK_PARALLEL_LABEL, TRACK_PERPENDICULAR_LABEL, lockMeet, lockMeetLabel, snapLabel, trackMark } from './measure';
 import type { FirstPoint } from './tangent';
 
@@ -229,11 +230,11 @@ export function axisKeyOf(e: { key: string; code?: string }): 'x' | 'y' | 'z' | 
 
 /**
  * 204차: 가상 커서가 켜진 동안 측정 방향을 잠그는 키 → X·Y·Z(그 축)·L(지금 방향 — 커서가 꺼졌을 때의 ↓), 아니면 null.
- * 글자 읽기는 203차 axisKeyOf와 같다(적힌 글자 먼저, 라틴 글자가 아니면 물리 키 — 한글 입력기 L 자리의 ㅣ는 code KeyL)
+ * 글자 읽기는 203차 axisKeyOf와 같다(적힌 글자 먼저, 라틴 글자가 아니면 물리 키 — 한글 입력기 L 자리의 ㅣ는 code KeyL).
+ * 249차: 앱 단축키와 같은 keys.ts latinKey — 적힌 글자가 기호(ASCII)여도 적힌 대로(Dvorak의 Z 자리 ;를 Z로 잠그던 것)
  */
 export function lockKeyOf(e: { key: string; code?: string }): 'x' | 'y' | 'z' | 'l' | null {
-  const k = e.key.length === 1 ? e.key.toLowerCase() : '';
-  const c = /^[a-z]$/.test(k) ? k : /^Key[XYZL]$/.test(e.code ?? '') ? e.code![3]!.toLowerCase() : '';
+  const c = latinKey(e);
   return c === 'x' || c === 'y' || c === 'z' || c === 'l' ? c : null;
 }
 

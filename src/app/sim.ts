@@ -20,6 +20,7 @@ import type { FileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
+import { composing } from './keys';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
@@ -353,7 +354,8 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
     fired = true;
   });
   const end = (e: Event): void => {
-    if (e instanceof KeyboardEvent && e.key !== 'Enter') return;
+    // 249차: 입력기 조합을 끝내는 Enter(composing)는 조합 몫 — 그 Enter에 값을 걸지 않는다(브라우저도 조합 Enter에는 change를 내지 않는다)
+    if (e instanceof KeyboardEvent && (e.key !== 'Enter' || composing(e))) return;
     window.setTimeout(() => {
       if (!fired && to.isConnected && to.value !== shown) to.dispatchEvent(new Event('change', { bubbles: true }));
     });
