@@ -1,0 +1,382 @@
+// @vitest-environment jsdom
+/**
+ * 239차: 끝난 뒤 늦게 도는 콜백 — 나중에 도는 콜백(setTimeout·requestAnimationFrame·약속 뒤 코드)이 그것을 건 파일·재생·깎기·창·측정이 이미 끝난 뒤(새 파일 열기·멈춤·끄기·닫기·Esc)
+ * 돌아 옛 상태를 건드리지 않는지 본다. 감사 표는 .runtime/r239/progress.md 표 1(시계·rAF·워커)·표 2(약속 뒤 길)와 같은 번호.
+ * - 고친 것(표 2 A5~A10 — app.ts 파일을 여는 길): openFile·openFiles·addFiles·openSample·openShared·openRecentId는 openBuffer 앞 기다림(파일 읽기·예제 조각 받기·공유 받은 파일 읽기·
+ *   최근 문서 목록) 뒤에 openBuffer가 새 차례(loadSeq)를 받아, 그 사이 시작한 새 열기를 버리고 늦게 끝난 앞 고름을 열었다(addFiles는 잡아 둔 옛 문서를 다시 열어 새 문서를 바꿈).
+ *   openRecent 꼴로 기다림 앞에 차례를 잡고 뒤에 다르면 버린다.
+ * - 지킴(실제 앱): 재생 고리(R5 — 새 파일이 멈추고 rAF를 거둠)·깎기 워커 결과(X2·A17 — 새 파일 뒤 옛 차례(gen) 결과·오류는 버림).
+ * - 소스 글: src의 시계·rAF·워커·마이크로태스크 줄과 거두는 줄은 모두 표에(줄 글 그대로, 수까지 — 판정과 함께), 열기 길의 차례 잡기·견주기도 함수마다 —
+ *   짝 없는 자리가 표 밖으로 새로 생기면 실패(listeners238 줄 글 셈과 같은 꼴; setTimeout 파일별 수는 timing230 SITES와 같다).
+ * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), 깎기 워커는 받은 글을 적는 칸. rAF는 손으로 돌리는 줄(가짜), 기다림은 약속으로(횟수 기다림 없음 — ci-guard 13번).
+ */
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    measurePoints: unknown[] = [];
+    measureTrackPoints: unknown[] = [];
+    measureHoverSnap = null;
+    measureHoverLock = null;
+    measureInferenceLock = null;
+    measureLabelRect = null;
+    keyboardCursor = null;
+    viewCubeRect = null;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    setMeasureMode(on: boolean): void {
+      this.measureMode = on;
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/client', async () => {
+  const { parseForView } = await import('../../src/app/payload');
+  class ParseWorkerClient {
+    async open(name: string, data: ArrayBuffer, opts: unknown, _progress: unknown, extra: { name: string; bytes: ArrayBuffer }[] = []) {
+      return parseForView(
+        name,
+        new Uint8Array(data),
+        (opts ?? {}) as object,
+        () => {},
+        extra.map((f) => ({ name: f.name, bytes: new Uint8Array(f.bytes) })),
+      );
+    }
+    cancel(): void {}
+  }
+  return { ParseWorkerClient };
+});
+
+import { NcViewerApp } from '../../src/app/app';
+import { RecentStore, recentId } from '../../src/app/recent';
+import { NC_SAMPLE_NAME } from '../../src/view/sample';
+import { memoryBackend, type MemoryBackend } from './recent-memory';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+
+const PROGRAM = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
+const MAIN = '%\nO1000 (MAIN)\nG21 G17 G90 G54\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5\nM98 P1001\nG0 X100 Y0\nM30\n%\n';
+const SUB = '%\nO1001 (SUB)\nG1 Z-1 F100\nX10\nG0 Z5\nM99\n%\n';
+const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
+
+/** 고른 파일 흉내 — 읽기(arrayBuffer)가 끝나는 때를 시험이 정한다(큰 파일 읽기) */
+function slowFile(name: string): { file: File; finish: (text: string) => void } {
+  let done!: (b: ArrayBuffer) => void;
+  const got = new Promise<ArrayBuffer>((r) => (done = r));
+  const file = { name, size: 64, slice: () => ({ arrayBuffer: () => got }), arrayBuffer: () => got } as unknown as File;
+  return { file, finish: (text) => done(bytes(text)) };
+}
+
+// ───────────────────────── 가짜 rAF(손으로 돌림)·깎기 워커 ─────────────────────────
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+/** 지금 걸린 프레임을 한 번 돌린다(그 안에서 건 것은 다음 번) */
+function frame(t: number): void {
+  const now = [...frames];
+  frames.clear();
+  for (const [, cb] of now) cb(t);
+}
+interface Posted {
+  type: string;
+  gen: number;
+}
+class FakeWorker {
+  static made: FakeWorker[] = [];
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: unknown = null;
+  readonly posted: Posted[] = [];
+  terminated = false;
+  constructor() {
+    FakeWorker.made.push(this);
+  }
+  postMessage(msg: Posted): void {
+    this.posted.push(msg);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+function makeApp(backend: MemoryBackend = memoryBackend()): NcViewerApp {
+  document.body.innerHTML = '<div id="app"></div>';
+  return new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(backend) });
+}
+
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5번 — 238차 꼴)
+  await import('../../src/app/sim');
+  await import('../../src/app/viewer-ui');
+  await import('../../src/app/panel-info');
+  await import('../../src/app/measure-tools');
+  await import('../../src/view/sample');
+});
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  vi.stubGlobal('Worker', FakeWorker);
+  // 공유 받은 파일·최근 문서 내용(Blob → File — 읽기 arrayBuffer가 있는 Node 꼴, pwa 시험 꼴)
+  vi.stubGlobal('Blob', NodeBlob);
+  vi.stubGlobal('File', NodeFile);
+  frames.clear();
+  FakeWorker.made = [];
+  localStorage.clear();
+});
+afterEach(() => {
+  frames.clear();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('239차 고친 것(표 2 A5~A10): 열기 앞 기다림 사이에 시작한 새 열기를 늦게 끝난 앞 고름이 덮지 않는다', () => {
+  it('A5 openFile: 큰 파일을 읽는 사이 다른 파일을 열면, 읽기가 늦게 끝나도 그 파일을 열지 않는다(새 파일 그대로)', async () => {
+    const app = makeApp();
+    const big = slowFile('big.nc');
+    const a = app.openFile(big.file);
+    expect(await app.openBuffer('b.nc', bytes(PROGRAM))).toBe(true);
+    big.finish(PROGRAM);
+    expect([await a, app.state().docName]).toEqual([false, 'b.nc']);
+  });
+
+  it('A6 openFiles: 여러 파일을 읽는 사이 다른 파일을 열면, 읽기가 늦게 끝나도 그 작업을 열지 않는다', async () => {
+    const app = makeApp();
+    const main = slowFile('main.nc');
+    const sub = { name: 'O1001.nc', size: 64, arrayBuffer: async () => bytes(SUB) } as unknown as File;
+    const a = app.openFiles([main.file, sub]);
+    expect(await app.openBuffer('b.nc', bytes(PROGRAM))).toBe(true);
+    main.finish(MAIN);
+    expect([await a, app.state().docName, app.state().jobFiles]).toEqual([false, 'b.nc', null]);
+  });
+
+  it('A7 addFiles: 더할 파일을 읽는 사이 다른 파일을 열면, 잡아 둔 옛 문서에 더해 다시 열지 않는다(새 문서 그대로·작업 파일 없음)', async () => {
+    const app = makeApp();
+    expect(await app.openBuffer('main.nc', bytes(MAIN))).toBe(true);
+    const sub = slowFile('O1001.nc');
+    const a = app.addFiles([sub.file]);
+    expect(await app.openBuffer('b.nc', bytes(PROGRAM))).toBe(true);
+    sub.finish(SUB);
+    expect([await a, app.state().docName, app.state().jobFiles]).toEqual([false, 'b.nc', null]);
+  });
+
+  it('A8 openSample: 예제 조각을 받는 사이 다른 파일을 열면 예제를 열지 않는다', async () => {
+    const app = makeApp();
+    const a = app.openSample();
+    const b = app.openBuffer('b.nc', bytes(PROGRAM));
+    expect([...(await Promise.all([a, b])), app.state().docName]).toEqual([false, true, 'b.nc']);
+  });
+
+  it('A9 openShared: 공유 받은 파일을 읽는 사이 다른 파일을 열면 공유 파일을 열지 않는다', async () => {
+    const backend = memoryBackend();
+    backend.shares.set('k', [{ name: 'shared.nc', data: new NodeBlob([PROGRAM]) as unknown as Blob }]);
+    const app = makeApp(backend);
+    const a = app.openShared('k');
+    const b = app.openBuffer('b.nc', bytes(PROGRAM));
+    expect([...(await Promise.all([a, b])), app.state().docName]).toEqual([false, true, 'b.nc']);
+  });
+
+  it('A10 openRecentId: 최근 문서 목록을 읽는 사이 다른 파일을 열면 그 최근 문서를 열지 않는다', async () => {
+    const backend = memoryBackend();
+    const data = new TextEncoder().encode(PROGRAM);
+    const id = recentId('part.nc', data.length);
+    backend.entries.set(id, { entry: { id, name: 'part.nc', size: data.length, time: 1 }, data: new NodeBlob([data]) as unknown as Blob });
+    const app = makeApp(backend);
+    const a = app.openRecentId(id);
+    const b = app.openBuffer('b.nc', bytes(PROGRAM));
+    expect([...(await Promise.all([a, b])), app.state().docName]).toEqual([false, true, 'b.nc']);
+  });
+});
+
+describe('239차 지킴(실제 앱): 새 파일 뒤 옛 재생·옛 깎기 결과를 그리지 않는다', () => {
+  it('R5 재생 고리: 재생 중 새 파일을 열면 rAF를 거두고 멈춘다 — 프레임을 더 돌려도 새 문서는 전체 경로(재생 자리 없음)', async () => {
+    const app = makeApp();
+    expect(await app.openSample()).toBe(true);
+    expect(app.state().docName).toBe(NC_SAMPLE_NAME);
+    frame(performance.now());
+    app.togglePlay();
+    const t0 = performance.now();
+    frame(t0 + 200);
+    frame(t0 + 400);
+    expect([app.state().playing, (app.state().playSec ?? 0) > 0]).toEqual([true, true]);
+    expect(await app.openBuffer('b.nc', bytes(PROGRAM))).toBe(true);
+    for (let i = 1; i <= 5; i++) frame(t0 + 400 + i * 200);
+    expect([app.state().docName, app.state().playing, app.state().playSec, frames.size]).toEqual(['b.nc', false, null, 0]);
+  });
+
+  it('X2·A17 깎기 워커: 깎기를 켠 채 새 파일을 열면 옛 워커를 끝내고, 그 뒤 온 옛 차례(gen) 결과·오류는 새 문서 깎기 상태에 넣지 않는다', async () => {
+    const app = makeApp();
+    expect(await app.openSample()).toBe(true);
+    await app.setSim(true);
+    const [old] = FakeWorker.made;
+    const init = old?.posted.find((m) => m.type === 'init');
+    expect([app.state().sim?.on, !!init]).toEqual([true, true]);
+    expect(await app.openBuffer('b.nc', bytes(PROGRAM))).toBe(true);
+    expect([old!.terminated, FakeWorker.made.length]).toEqual([true, 2]);
+    const at = { move: 2, frac: 0 };
+    old!.onmessage?.({ data: { type: 'update', gen: init!.gen, at, target: at, reached: true, tiles: [], events: [], stats: { removed: 1 } } });
+    old!.onmessage?.({ data: { type: 'error', gen: init!.gen, message: '옛 계산 오류' } });
+    const sim = app.state().sim!;
+    expect([sim.on, sim.at, sim.stats, document.body.textContent?.includes('옛 계산 오류')]).toEqual([true, null, null, false]);
+  });
+});
+
+// ───────────────────────── 소스 글: 시계·rAF·워커 자리 표 ─────────────────────────
+type Guard = '거둠' | '살아 있음' | '차례' | '해 없음';
+interface Site {
+  /** progress.md 표 1의 번호 */
+  readonly row: string;
+  readonly file: string;
+  /** 그 코드 줄(앞뒤 빈칸 뺌) */
+  readonly line: string;
+  readonly n?: number;
+  readonly guard: Guard;
+}
+const A = 'src/app/';
+/** 표 1: 시계·rAF·워커·마이크로태스크를 거는 줄과 거두는 줄 — 모두 「건드리지 않음」(progress.md 표 1) */
+const SITES: readonly Site[] = [
+  { row: 'T1', file: `${A}aim.ts`, line: 'this.timer = setTimeout(() => this.start(id), AIM_HOLD_MS);', guard: '거둠' },
+  { row: 'T1', file: `${A}aim.ts`, line: 'clearTimeout(this.timer);', guard: '거둠' },
+  { row: 'T2', file: `${A}app.ts`, line: 'return Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer));', guard: '거둠' },
+  { row: 'R1', file: `${A}app.ts`, line: "requestAnimationFrame(() => this.panel.el.querySelector('.warn-list')?.scrollIntoView({ block: 'nearest' }));", guard: '해 없음' },
+  { row: 'R2', file: `${A}app.ts`, line: 'requestAnimationFrame(() =>', guard: '살아 있음' },
+  { row: 'T3', file: `${A}app.ts`, line: 'setTimeout(() => {', guard: '살아 있음' },
+  { row: 'R3', file: `${A}app.ts`, line: 'requestAnimationFrame(() => requestAnimationFrame(() => {', guard: '살아 있음' },
+  { row: 'R4', file: `${A}app.ts`, line: 'if (window.innerWidth < NARROW_WIDTH && this.viewer) requestAnimationFrame(() => requestAnimationFrame(() => this.viewer?.fit(false)));', guard: '해 없음' },
+  { row: 'T4', file: `${A}app.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
+  { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
+  { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
+  { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
+  { row: 'X1', file: `${A}client.ts`, line: "const w = new Worker(new URL('../worker/parse.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-parse' });", guard: '차례' },
+  { row: 'X1', file: `${A}client.ts`, line: 'w.terminate();', guard: '거둠' },
+  { row: 'T5', file: `${A}dom.ts`, line: 'clearTimeout(t.timer);', guard: '거둠' },
+  { row: 'T5', file: `${A}dom.ts`, line: 't.timer = setTimeout(() => {', guard: '거둠' },
+  { row: 'R6', file: `${A}measure-lock.ts`, line: 'this.raf = requestAnimationFrame(() => {', n: 2, guard: '해 없음' },
+  { row: 'R7', file: `${A}measure-lock.ts`, line: 'requestAnimationFrame(() => {', guard: '차례' },
+  { row: 'R8', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '해 없음' },
+  { row: 'R9', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '살아 있음' },
+  { row: 'T6', file: `${A}panel.ts`, line: 'clearTimeout(this.findTimer);', guard: '거둠' },
+  { row: 'T6', file: `${A}panel.ts`, line: 'this.findTimer = window.setTimeout(() => this.findScan(), 250);', guard: '거둠' },
+  { row: 'R10', file: `${A}shortcuts.ts`, line: 'requestAnimationFrame(() =>', guard: '차례' },
+  { row: 'T7', file: `${A}shortcuts.ts`, line: 'setTimeout(() => {', guard: '차례' },
+  { row: 'T8', file: `${A}shortcuts.ts`, line: 'setTimeout(() => me === turn && say.replaceChildren(), 5000);', guard: '차례' },
+  { row: 'T9', file: `${A}sim.ts`, line: 'window.setTimeout(() => {', guard: '살아 있음' },
+  { row: 'X2', file: `${A}sim.ts`, line: "w = new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });", guard: '차례' },
+  { row: 'X2', file: `${A}sim.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
+  { row: 'Q1', file: `${A}sim.ts`, line: 'queueMicrotask(() => (this.errorNew = false));', guard: '해 없음' },
+  { row: 'T10', file: `${A}sim.ts`, line: 'this.refreshTimer = window.setTimeout(', guard: '해 없음' },
+  { row: 'T11', file: `${A}sim.ts`, line: 'this.refreshTimer = window.setTimeout(() => {', guard: '해 없음' },
+  { row: 'T12', file: 'src/sim/runner.ts', line: 'private readonly later: (run: () => void) => void = (run) => setTimeout(run, 0),', guard: '거둠' },
+  { row: 'R11', file: 'src/view/vlist.ts', line: 'this.raf = requestAnimationFrame(() => {', guard: '해 없음' },
+];
+const TIMER = /\b(?:setTimeout|setInterval|requestAnimationFrame|requestIdleCallback|queueMicrotask|clearTimeout|clearInterval|cancelAnimationFrame)\(|new Worker\(|\.terminate\(\)/;
+
+function srcFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(join(ROOT, dir)).sort()) {
+    const p = `${dir}/${name}`;
+    if (statSync(join(ROOT, p)).isDirectory()) out.push(...srcFiles(p));
+    else if (name.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+
+/** 표 2: 파일을 여는 길 — 기다림 앞에 차례를 잡고(++면 새 차례) 기다림 뒤에 견준다(A1~A4 지킴, A5~A10 239차 고침) */
+const OPENS: readonly [row: string, sig: string][] = [
+  ['A1', 'async openBuffer('],
+  ['A2', 'async reparse('],
+  ['A3', 'async openUrl('],
+  ['A4', 'async openRecent('],
+  ['A5', 'async openFile('],
+  ['A6', 'async openFiles('],
+  ['A7', 'async addFiles('],
+  ['A8', 'async openSample('],
+  ['A9', 'async openShared('],
+  ['A10', 'async openRecentId('],
+];
+/** 클래스 메서드 몸통(두 칸 들여 쓴 이름 줄부터 두 칸 들여 쓴 닫는 괄호 줄까지) */
+function body(src: string, sig: string): string {
+  const at = src.indexOf(`\n  ${sig}`);
+  if (at < 0) return '';
+  const end = src.indexOf('\n  }\n', at);
+  return src.slice(at, end < 0 ? undefined : end);
+}
+
+describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
+  it('시계·rAF·워커·마이크로태스크를 거는 줄과 거두는 줄은 모두 표에(수까지, 판정과 함께) — 리드 셈 setTimeout 12·clearTimeout 4·rAF 13·cancelAnimationFrame 1·Worker 2·terminate 3', () => {
+    const want = new Map<string, number>();
+    for (const s of SITES) want.set(`${s.file}\t${s.line}`, (want.get(`${s.file}\t${s.line}`) ?? 0) + (s.n ?? 1));
+    const seen = new Map<string, number>();
+    const strays: string[] = [];
+    for (const f of srcFiles('src'))
+      for (const raw of read(f).split('\n')) {
+        if (/^\s*(\/\/|\*|\/\*)/.test(raw) || !TIMER.test(raw)) continue;
+        const k = `${f}\t${raw.trim()}`;
+        if (want.has(k)) seen.set(k, (seen.get(k) ?? 0) + 1);
+        else strays.push(`${f}: ${raw.trim()}`);
+      }
+    expect(strays, '표 밖 자리(판정과 함께 SITES·progress.md 표 1에)').toEqual([]);
+    expect([...want].filter(([k, n]) => seen.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} 표 ${n} · 소스 ${seen.get(k) ?? 0}`)).toEqual([]);
+    const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([12, 4, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 19(거둠 1·살아 있음 5·차례 4·해 없음 9) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5
+    const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5']);
+    const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
+    const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
+    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 9]);
+  });
+
+  it('파일을 여는 길: 함수마다 기다림 앞에 차례를 잡고(const seq = …this.loadSeq) 기다림 뒤에 견준다(seq !== this.loadSeq) — 표 2 A1~A10', () => {
+    const app = read(`${A}app.ts`);
+    const miss = OPENS.filter(([, sig]) => {
+      const b = body(app, sig);
+      return !(/const seq = (?:\+\+)?this\.loadSeq;/.test(b) && b.includes('seq !== this.loadSeq'));
+    }).map(([row, sig]) => `${row} ${sig}`);
+    expect(miss).toEqual([]);
+  });
+});
