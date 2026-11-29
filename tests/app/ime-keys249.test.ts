@@ -182,6 +182,15 @@ describe('249차 (가) 키 글자 읽기 — 순수 함수', () => {
       ['z', 'KeyY', 'z'],
       ['o', 'KeyS', 'o'],
       [';', 'KeyZ', ';'],
+      // 리드 알림(STEP 263차 회귀): 라틴 자판의 기호·악센트 라틴 글자는 물리 키로 바꾸지 않는다 — AZERTY ?(M 자리)·Dvorak '·,·.(Q·W·E 자리)·폴란드어 ą·터키어 ı·€(AltGr+E)
+      ['?', 'KeyM', '?'],
+      ["'", 'KeyQ', "'"],
+      [',', 'KeyW', ','],
+      ['.', 'KeyE', '.'],
+      ['ą', 'KeyA', 'ą'],
+      ['ı', 'KeyI', 'ı'],
+      ['€', 'KeyE', '€'],
+      ['Unidentified', 'KeyF', ''],
       ['é', 'Digit2', 'é'],
       ['?', 'Slash', '?'],
       ['1', 'Digit1', '1'],
@@ -211,6 +220,9 @@ describe('249차 (가) 키 글자 읽기 — 순수 함수', () => {
       act('?', 'Digit7', { shift: true }),
       act(',', 'Slash', { shift: true }),
       act('ㄹ', 'KeyF'),
+      act('?', 'KeyM', { shift: true }),
+      act(',', 'KeyW', { ctrl: true }),
+      act("'", 'KeyQ', { meta: true }),
     ]).toEqual([
       { type: 'find', next: false },
       { type: 'find', next: false },
@@ -223,6 +235,9 @@ describe('249차 (가) 키 글자 읽기 — 순수 함수', () => {
       { type: 'shortcuts' },
       { type: 'viewer' },
       { type: 'viewer' },
+      { type: 'shortcuts' },
+      null,
+      null,
     ]);
     expect([lockKeyOf({ key: ';', code: 'KeyZ' }), lockKeyOf({ key: 'ㅋ', code: 'KeyZ' }), lockKeyOf({ key: 'Process', code: 'KeyL' }), lockKeyOf({ key: 'z', code: 'KeyY' }), lockKeyOf({ key: 'ㅁ', code: 'KeyA' })]).toEqual([
       null,
@@ -297,11 +312,12 @@ describe('249차 실제 앱(jsdom)', () => {
     }
     expect(opened).toEqual(opens.map(([label, , n]) => [label, n, n]));
 
-    // ?: 적힌 글자(한글 자판 Shift+/, 러시아어 자판 Shift+7)면 단축키 창, 러시아어 Shift+/(적힌 글자 ,)는 아님
+    // ?: 적힌 글자(한글 자판 Shift+/, 러시아어 자판 Shift+7, AZERTY Shift+M 자리)면 단축키 창, 러시아어 Shift+/(적힌 글자 ,)는 아님
     const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('[aria-modal="true"]');
     for (const init of [
       { key: '?', code: 'Slash', shiftKey: true },
       { key: '?', code: 'Digit7', shiftKey: true },
+      { key: '?', code: 'KeyM', shiftKey: true },
     ]) {
       toBody();
       key(document.body, init);
@@ -318,7 +334,9 @@ describe('249차 실제 앱(jsdom)', () => {
     toBody();
     fake.FakeViewer.keys.length = 0;
     const ev = key(document.body, { key: 'ㄹ', code: 'KeyF' });
-    expect([fake.FakeViewer.keys, ev.defaultPrevented, uncaught]).toEqual([['ㄹ'], false, []]);
+    // Dvorak ,(W 자리)는 바뀌지 않고 적힌 글자 그대로 넘긴다(앱이 받는 키 아님)
+    const dv = key(document.body, { key: ',', code: 'KeyW' });
+    expect([fake.FakeViewer.keys, ev.defaultPrevented, dv.defaultPrevented, uncaught]).toEqual([['ㄹ', ','], false, false, []]);
     expect(Date.now() - t0).toBeLessThan(4000);
   });
 

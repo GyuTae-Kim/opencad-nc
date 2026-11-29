@@ -83,13 +83,15 @@ export interface KeyContext {
 const LOCK_KEYS: Record<string, 'x' | 'y' | 'z' | null> = { ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z', ArrowDown: null };
 
 /**
- * 249차: 단축키 글자 — 적힌 글자(key)가 라틴 글자·기호(ASCII)면 그 글자(작은 글자 — AZERTY·Dvorak·독일어 자판은 적힌 대로), 라틴 밖 글자(한글 두벌식 ㄹ·かな は·키릴 а)나
- * 입력기 처리 중('Process')이면 물리 키(code KeyA~KeyZ — F 자리면 f), 그 밖(숫자·기호 자리의 라틴 밖 글자·이름 키)은 적힌 그대로(이름 키는 빈 글).
- * ?처럼 자판마다 자리가 다른 기호는 적힌 글자만 본다(물리 키로 보면 다른 글자를 단축키로 받는다)
+ * 249차: 단축키 글자 — 적힌 글자(key)가 라틴 밖 문자 글자(\p{L}이면서 라틴 문자가 아님 — 한글 두벌식 ㄹ·かな は·키릴 а)이거나 입력기 처리 중('Process')이고
+ * 물리 키가 글자 자리(code KeyA~KeyZ)면 그 자리 글자(F 자리면 f). 그 밖(라틴 글자 — 악센트 포함 —·숫자·기호)은 적힌 글자(작은 글자), 이름 키는 빈 글.
+ * 라틴 자판의 기호는 물리 키로 바꾸지 않는다(AZERTY의 ?는 M 자리, Dvorak의 '·,·.·;는 Q·W·E·Z 자리 — 물리 키로 보면 다른 글자를 단축키로 받는다)
  */
 export function latinKey(e: { key: string; code?: string }): string {
-  const k = e.key.length === 1 ? e.key.toLowerCase() : '';
-  return /^[ -~]$/.test(k) || !/^Key[A-Z]$/.test(e.code ?? '') ? k : e.code!.slice(3).toLowerCase();
+  const k = e.key;
+  const c = e.code ?? '';
+  if (/^Key[A-Z]$/.test(c) && (k === 'Process' || (/^\p{L}$/u.test(k) && !/\p{sc=Latn}/u.test(k)))) return c.slice(3).toLowerCase();
+  return k.length === 1 ? k.toLowerCase() : '';
 }
 
 /** 249차: 입력기 조합 중인 키(Chrome·Firefox isComposing, Safari는 조합을 끝내는 Enter가 isComposing 없이 keyCode 229) — 그 Enter·Esc·화살표는 조합 몫 */
