@@ -17,7 +17,7 @@ import { mix } from './filetext';
 import { mixNodes } from './i18n';
 import { fmtInt, fmtNum, fmtPt } from './format';
 import { icon } from './icons';
-import { tabMove } from './keys';
+import { composing, tabMove } from './keys';
 import { panelMeasureHint, snapPair } from './measure';
 import type { SceneIssue } from 'opencad-viewer3d';
 import type { NcOpenOptions } from './protocol';
@@ -577,6 +577,8 @@ export class NcPanel {
       this.findTimer = window.setTimeout(() => this.findScan(), 250);
     });
     input.addEventListener('keydown', (ev) => {
+      // 249차: 입력기 조합 중 Enter·Esc는 조합 몫 — 조합을 끝내는 Enter에 다음 찾기로 넘어가거나 Esc에 칸을 비워 쓴 글을 잃지 않게
+      if (composing(ev)) return;
       if (ev.key === 'Enter') {
         ev.preventDefault();
         this.findGo(ev.shiftKey ? -1 : 1);
@@ -624,10 +626,20 @@ export class NcPanel {
     return false;
   }
 
+  /**
+   * 찾기 칸 글. 249차: NFKC로 「:줄 번호」·N 번호 꼴이면 그 글 — 일본어 입력기 전각 모드의 ：１２０·Ｎ１００·전각 공백(전에는 \d·:에 맞지 않아 글 찾기로 가 「없음」).
+   * 글 찾기는 친 그대로(주석의 한글 호환 자모 등을 NFKC가 바꾸지 않게)
+   */
+  private findQ(): string {
+    const q = this.findInput.value.trim();
+    const n = q.normalize('NFKC');
+    return /^(:\s*|N0*)\d+$/i.test(n) ? n : q;
+  }
+
   /** 지금 글로 찾은 줄을 센다(":줄"이면 없음) */
   private findScan(): Int32Array {
     const d = this.doc;
-    const q = this.findInput.value.trim();
+    const q = this.findQ();
     const out: number[] = [];
     if (d && q && !/^:\s*\d+$/.test(q)) {
       const n = this.lineCount(d);
@@ -649,7 +661,7 @@ export class NcPanel {
   private findGo(dir: number): void {
     const d = this.doc;
     if (!d) return;
-    const q = this.findInput.value.trim();
+    const q = this.findQ();
     const go = /^:\s*(\d+)$/.exec(q);
     if (go) {
       // 여러 파일 작업이면 고른 줄이 있는 파일(없으면 주 프로그램)의 줄 번호

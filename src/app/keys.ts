@@ -75,18 +75,34 @@ export interface KeyContext {
   keyCursor?: boolean;
   /** 171차: 설정 「3D 보기 밖에서도 한 글자 단축키」를 껐음(캔버스 밖의 글자 키를 뷰어로 넘기지 않는다 — 기본은 켬) */
   charKeysOff?: boolean;
+  /** 249차: 물리 키(KeyboardEvent.code — 라틴 밖 자판의 Ctrl/⌘ 글자를 latinKey로 읽는다) */
+  code?: string;
 }
 
 /** 화살표 → 잠글 축(↓는 지금 방향 = null) */
 const LOCK_KEYS: Record<string, 'x' | 'y' | 'z' | null> = { ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z', ArrowDown: null };
 
+/**
+ * 249차: 단축키 글자 — 적힌 글자(key)가 라틴 글자·기호(ASCII)면 그 글자(작은 글자 — AZERTY·Dvorak·독일어 자판은 적힌 대로), 라틴 밖 글자(한글 두벌식 ㄹ·かな は·키릴 а)나
+ * 입력기 처리 중('Process')이면 물리 키(code KeyA~KeyZ — F 자리면 f), 그 밖(숫자·기호 자리의 라틴 밖 글자·이름 키)은 적힌 그대로(이름 키는 빈 글).
+ * ?처럼 자판마다 자리가 다른 기호는 적힌 글자만 본다(물리 키로 보면 다른 글자를 단축키로 받는다)
+ */
+export function latinKey(e: { key: string; code?: string }): string {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : '';
+  return /^[ -~]$/.test(k) || !/^Key[A-Z]$/.test(e.code ?? '') ? k : e.code!.slice(3).toLowerCase();
+}
+
+/** 249차: 입력기 조합 중인 키(Chrome·Firefox isComposing, Safari는 조합을 끝내는 Enter가 isComposing 없이 keyCode 229) — 그 Enter·Esc·화살표는 조합 몫 */
+export const composing = (e: { isComposing?: boolean; keyCode?: number }): boolean => !!e.isComposing || e.keyCode === 229;
+
 export function keyAction(c: KeyContext): KeyAction | null {
   const mod = c.ctrl || c.meta;
   if (c.editable) return null;
-  if (mod && !c.alt && (c.key === 'o' || c.key === 'O')) return { type: 'open' };
-  // 코드 찾기: 가상 목록이라 브라우저 찾기(Ctrl+F)로는 보이지 않는 줄을 못 찾는다 — 앱의 찾기 칸으로
-  if (mod && !c.alt && c.hasDoc && c.hasCode && (c.key === 'f' || c.key === 'F')) return { type: 'find', next: false };
-  if (mod && !c.alt && c.hasDoc && c.hasCode && (c.key === 'g' || c.key === 'G')) return { type: 'find', next: true };
+  // 249차: Ctrl/⌘ 글자는 latinKey로(한글 자판의 ㄹ·러시아어 자판의 а도 F — 전에는 적힌 글자만 봐 브라우저 찾기·열기가 떴다)
+  const k = mod && !c.alt ? latinKey(c) : '';
+  if (k === 'o') return { type: 'open' };
+  // 코드 찾기: 가상 목록이라 브라우저 찾기(Ctrl+F)로는 보이지 않는 줄을 못 찾는다 — 앱의 찾기 칸으로. Ctrl/⌘+G 다음 찾기
+  if ((k === 'f' || k === 'g') && c.hasDoc && c.hasCode) return { type: 'find', next: k === 'g' };
   if (mod || c.alt) return null;
   if (c.key === '?') return c.charKeysOff && !c.onCanvas ? null : { type: 'shortcuts' };
   if (!c.hasDoc) return null;
