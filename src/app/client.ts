@@ -70,11 +70,14 @@ export class ParseWorkerClient {
       if (m.type === 'done') p.resolve(m.result);
       else p.reject(new Error(m.message));
     };
-    w.onerror = (ev: ErrorEvent) => {
+    // 240차: 결과를 풀지 못해도(messageerror — 큰 결과를 받을 메모리가 모자람 등) 워커가 멈춘 것과 같은 길로 — 전에는 받는 자리가 없어 요청이 끝나지 않고 덮개가 남았다.
+    // 끝낸 워커(취소·앞 오류)의 늦은 사건은 버린다 — 그 요청은 이미 끝냈고, 지금 워커의 요청을 실패로 만들지 않게
+    w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
-      this.fail(new Error(ev.message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+      if (this.worker !== w) return;
+      this.fail(new Error((ev as ErrorEvent).message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
       w.terminate();
-      if (this.worker === w) this.worker = null;
+      this.worker = null;
     };
     this.worker = w;
     return w;

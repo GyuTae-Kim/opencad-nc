@@ -661,9 +661,12 @@ export class SimView {
         return;
       }
       w.onmessage = (ev: MessageEvent<SimResponse>) => this.onMessage(ev.data);
-      w.onerror = (ev: ErrorEvent) => {
+      // 240차: 결과를 풀지 못해도(messageerror — 받을 메모리가 모자람 등) 워커가 멈춘 것과 같은 길로(fail → stop이 워커를 끝내고 비움) — 전에는 받는 자리가 없어
+      // 닿은 결과를 잃으면 계산 중 표시가 남았다. 새 계산의 워커가 있으면 앞에 끝낸 워커의 늦은 사건은 버린다(새 계산을 멈추지 않게 — 결과 메시지는 onMessage가 gen으로)
+      w.onerror = w.onmessageerror = (ev: Event) => {
         ev.preventDefault();
-        this.fail(ev.message || '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)', true);
+        if (this.worker && this.worker !== w) return;
+        this.fail((ev as ErrorEvent).message || '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)', true);
       };
       this.worker = w;
     }

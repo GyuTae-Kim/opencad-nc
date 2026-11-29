@@ -33,7 +33,12 @@ ctx.onmessage = (ev: MessageEvent<ParseRequest>) => {
   try {
     post({ id: req.id, type: 'done', result }, collectTransfers(result));
   } catch {
-    // 이전이 막히면(드문 경우) 복사로 보낸다
+    // 이전이 막히면(드문 경우) 복사로 보낸다 — 이것도 막히면 던져 메인 onerror(client.ts — 기다리던 요청을 모두 실패로·워커를 끝냄)로
     post({ id: req.id, type: 'done', result });
   }
+};
+
+// 240차: 요청을 풀지 못하면(messageerror — 요청 번호도 없다) 응답 없이 끝나 메인이 끝없이 기다렸다(덮개는 Esc·취소까지) — 던져 메인 onerror로(같은 원문)
+ctx.onmessageerror = () => {
+  throw new Error('해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
 };
