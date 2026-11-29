@@ -611,7 +611,8 @@ function settingsGroup(host: PanelHost): HTMLElement {
     return h('label', { class: 'group-item opt', title: hint }, cb, h('span', { class: 'name' }, label));
   };
   const reset = h('button', { type: 'button', class: 'btn small' }, '기본값으로');
-  reset.addEventListener('click', () => host.setSettings(defaultSettings()));
+  // 252차: 모두 기본값이 뜻이라 통째로(다른 탭이 바꾼 칸도) — 칸 하나 바꾸기는 그 칸만 기억(setSettings)
+  reset.addEventListener('click', () => host.setSettings(defaultSettings(), true));
   return withTips(
     group(
       '기계·읽기 설정',

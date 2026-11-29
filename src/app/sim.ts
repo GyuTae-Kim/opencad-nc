@@ -21,6 +21,7 @@ import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
+import { mergeChanged } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
@@ -523,6 +524,8 @@ export class SimView {
   /** 자동 확인·설정 바꾸기(step = 판재 가공 하나씩 따라가기의 깎은 가공 수, null = 끝까지) */
   setOptions(o: Partial<{ paths: boolean; color: SimColorMode; res: SimResolution; stock: SimBox | null; step: number | null }>): void {
     if (o.step !== undefined) this.setStep(o.step);
+    // 252차: 바꾸기 전 값 — 기억은 바꾼 칸만(다른 탭이 그 사이 바꾼 칸을 지우지 않게 — settings.ts mergeChanged)
+    const was = { ...this.prefs };
     let restart = false;
     if (o.paths !== undefined && o.paths !== this.prefs.paths) {
       this.prefs.paths = o.paths;
@@ -544,7 +547,7 @@ export class SimView {
       this.panelMoves = null;
       restart = true;
     }
-    writeJson(PREF_KEY, this.prefs);
+    writeJson(PREF_KEY, mergeChanged(readPrefs(), was, this.prefs));
     if (restart && this.on) this.start();
     redrawTab(this.host, this);
   }
@@ -1389,8 +1392,10 @@ export class SimView {
   /** 공구 하나를 바꾼다(기억 — 판재 공구는 'panel:', 이름으로 부른 공구는 'name:' 열쇠로 — 124차 simToolRows) */
   private setTool(r: SimToolRow, patch: Partial<SimTool>): void {
     const k = r.key ?? String(r.number);
-    this.userTools = { ...this.userTools, [k]: { ...(this.userTools[k] ?? {}), ...patch } };
-    writeJson(TOOLS_KEY, this.userTools);
+    const was = this.userTools;
+    this.userTools = { ...was, [k]: { ...(was[k] ?? {}), ...patch } };
+    // 252차: 기억은 바꾼 공구·칸만(다른 탭이 그 사이 바꾼 공구를 지우지 않게)
+    writeJson(TOOLS_KEY, mergeChanged(readJson(TOOLS_KEY, {}), was, this.userTools));
     this.retool();
   }
 
