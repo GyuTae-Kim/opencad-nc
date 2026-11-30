@@ -609,12 +609,16 @@ export class NcViewerApp implements PanelHost {
     window.addEventListener('blur', () => {
       this.mlock?.shiftUp();
       this.mlock?.schedule();
+      // 254차: 끄는 중 Alt/⌘+Tab으로 다른 창에 가면 이 창에 끌기 끝 사건이 오지 않을 수 있다 — 끌어 놓기 덮개를 걷는다(다시 들어오면 dragenter가 다시 띄운다)
+      this.dropMask.hidden = true;
     });
     // 펼친 메뉴·단면 상자는 바깥을 누르거나 152차: 초점이 바깥으로 가면(Tab으로 나감 등 — 메뉴·상자와 그 버튼 밖) 닫는다.
     // 열린 채 남으면 다른 칸의 Esc를 창 키가 닫기로 먼저 가져가 초점을 그 버튼으로 옮기고, 측정 방향 잠금 화살표도 걸리지 않았다
     for (const type of ['pointerdown', 'focusin'] as const)
       document.addEventListener(type, (ev) => {
         if (this.openMenu && !this.openMenu.wrap.contains(ev.target as Node)) this.closeMenu();
+        // 254차: 끝 사건을 받지 못해 남은 끌어 놓기 덮개는 끝난 뒤 첫 누름·초점에 걷는다(끄는 동안에는 포인터 사건이 오지 않는다 — 덮개는 누름을 받지 않아 눌러도 남았다)
+        this.dropMask.hidden = true;
       });
     try {
       window.matchMedia(PHONE_QUERY).addEventListener('change', () => {
@@ -1553,28 +1557,35 @@ export class NcViewerApp implements PanelHost {
   }
 
   private bindDrop(): void {
-    let depth = 0;
+    // 254차: 들어간 칸 셈(depth) 대신 마지막으로 들어간 칸 — 끄는 동안 포인터 밑 칸이 지워지면(알림 닫힘·다시 그린 상태 막대·패널·목록) 그 칸의 dragleave가
+    // 창에 오지 않아 셈이 남고, 창 밖으로 나가도 덮개가 앱을 가렸다. 브라우저는 새 칸 dragenter 다음에 옛 칸 dragleave를 보내니 들어간 그 칸을 떠날 때(창 밖·Esc 취소) 걷는다
+    let over: EventTarget | null = null;
     const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-    window.addEventListener('dragenter', (e) => {
-      if (!hasFiles(e)) return;
+    // 254차: 파일이 아닌 끌기(다른 페이지의 링크·그림)를 입력 칸 밖에 놓으면 브라우저가 그 주소로 옮겨 연 프로그램·깎기 결과를 잃었다 — 놓지 못함으로(입력 칸은 글 넣기 그대로).
+    // 파일 끌기면 참
+    const take = (e: DragEvent): boolean => {
+      const files = hasFiles(e);
+      if (!files && isEditableTarget(e.target as HTMLElement)) return false;
       e.preventDefault();
-      depth++;
+      if (e.dataTransfer) e.dataTransfer.dropEffect = files ? 'copy' : 'none';
+      return files;
+    };
+    window.addEventListener('dragenter', (e) => {
+      if (!take(e)) return;
+      over = e.target;
       this.dropMask.hidden = false;
     });
     window.addEventListener('dragover', (e) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      take(e);
     });
     window.addEventListener('dragleave', (e) => {
-      if (!hasFiles(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (!depth) this.dropMask.hidden = true;
+      if (e.target !== over) return;
+      over = null;
+      this.dropMask.hidden = true;
     });
     window.addEventListener('drop', (e) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth = 0;
+      if (!take(e)) return;
+      over = null;
       this.dropMask.hidden = true;
       const files = [...(e.dataTransfer?.files ?? [])];
       if (!files.length) return;
