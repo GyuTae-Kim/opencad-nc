@@ -410,6 +410,8 @@ export class SimView {
   private dirtyScene = false;
   private shown = false;
   private refreshTimer = 0;
+  /** 254차: 장면 올리기가 멈춰 계산 오류로 끝낸 뒤 문서 장면을 되살리는 올리기가 기다리는 중(그것도 멈추면 다시 되살리지 않는다 — scheduleRefresh) */
+  private reviving = false;
   /** 소재 그물이 든 장면이 뷰어에 올라가 있으면 그 장면 객체(setMesh마다 코어가 새 객체로 바꾼다 — 다르면 누가 장면을 바꾼 것) */
   private live: Scene3d | null = null;
   /** 장면에서 소재 그물 밖(공구 경로·가공 그림 등)의 배열 바이트 */
@@ -894,11 +896,17 @@ export class SimView {
           return;
         }
         // 253차: 소재 장면을 3D 보기에 올리다 멈추면(setScene — 메모리) 시계 안에서 잡히지 않은 채 끝나 깎기 탭은 「깎았습니다」·알림 없음이었다 —
-        // 계산 오류로(fail → stop이 소재 메시를 버리고 문서 장면으로 다시 올린다 — 그것도 멈추면 shown이 꺼져 더 돌지 않는다)
+        // 계산 오류로(fail → stop이 소재 메시를 버리고 shown이면 문서 장면으로 다시 올린다).
+        // 254차: 되살리기는 한 번만 — 되살리는 올리기도 멈추면 그대로 둔다(오류 글은 첫 실패의 것). 전에는 장면을 고르기(sceneFor) 앞에서 던지면 shown이 켜진 채라
+        // fail → stop → 0 ms 다시 올리기 → 또 fail을 끝없이 되풀이했다
+        const revive = this.reviving;
+        this.reviving = false;
         try {
           this.host.refreshScene();
         } catch (e) {
+          if (revive) return;
           this.fail(e);
+          this.reviving = !!this.refreshTimer;
         }
       },
       soon ? 0 : 16,
