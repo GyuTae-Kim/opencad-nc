@@ -34,7 +34,8 @@ export interface RecentEntry {
 export type RecentData = Blob | ArrayBuffer;
 
 /** 읽은 결과: ok = 내용(바이트 사본), missing = 저장소에 내용이 없음, error = 저장소·파일을 지금 읽지 못함 */
-export type RecentRead = { kind: 'ok'; data: ArrayBuffer } | { kind: 'missing' } | { kind: 'error' };
+/** error의 e(253차): 못 읽은 까닭(메모리가 모자라 내용을 올리지 못함이면 앱이 그 글로) */
+export type RecentRead = { kind: 'ok'; data: ArrayBuffer } | { kind: 'missing' } | { kind: 'error'; e?: unknown };
 
 /** 저장 바탕(IndexedDB·시험용 메모리) */
 export interface RecentBackend {
@@ -158,8 +159,8 @@ export class RecentStore {
       const d = await this.backend.read(id);
       if (!d) return { kind: 'missing' };
       return { kind: 'ok', data: isBlob(d) ? await d.arrayBuffer() : d.slice(0) };
-    } catch {
-      return { kind: 'error' };
+    } catch (e) {
+      return { kind: 'error', e };
     }
   }
 

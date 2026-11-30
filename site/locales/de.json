@@ -477,6 +477,7 @@
   "멈춤": "Pause",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다.": "Die Datei konnte wegen unzureichendem Speicher nicht bis zum Ende gelesen werden.",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다. 더 작은 파일로 나누거나 다른 브라우저에서 열어 보십시오.": "Die Datei konnte wegen unzureichendem Speicher nicht bis zum Ende gelesen werden. Versuchen Sie, es in kleinere Dateien aufzuteilen oder es in einem anderen Browser zu öffnen.",
+  "메모리가 모자랍니다.": "Nicht genügend Speicher.",
   "모두": "Alle",
   "모두 {0}번": "insgesamt {0}-mal",
   "모두 지우기": "Alle entfernen",

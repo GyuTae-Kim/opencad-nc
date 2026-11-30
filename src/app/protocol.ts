@@ -210,12 +210,21 @@ export function sceneHasGeometry(s: Scene3d): boolean {
  */
 export const CHUNK_FAIL = /dynamically imported module|Importing a module script failed|Unable to preload/i;
 
-/** 오류 값 → 사람이 읽는 글(메모리 부족처럼 알기 어려운 것은 풀어 쓴다) */
-export function errorText(e: unknown): string {
+/**
+ * 253차: 메모리가 모자라 난 오류의 글 — 이름(RangeError)을 잃은 글도(워커 error의 「Uncaught RangeError: …」·깎기 실행기가 넘긴 글만): 배열 할당·길이, 글 길이,
+ * 호출 쌓기 넘침(Firefox too much recursion), Firefox allocation size overflow, 복제 out of memory. 전에는 이름이 RangeError일 때만 알아봐 영어 원문이 알림에 남았다
+ */
+const NO_MEMORY = /allocation (failed|size overflow)|invalid (string|(typed )?array) length|maximum call stack|too much recursion|out of memory/i;
+
+/**
+ * 오류 값 → 사람이 읽는 글(메모리 부족처럼 알기 어려운 것은 풀어 쓴다).
+ * read(253차): 파일을 읽는 길인가 — 아니면(3D 보기 만들기·깎기·그림 저장·조각) 메모리 부족은 「메모리가 모자랍니다.」(읽기 글 「파일을 끝까지 읽지 못했습니다」를 섞지 않게)
+ */
+export function errorText(e: unknown, read = true): string {
   const raw = e instanceof Error ? e.message || e.name : String(e ?? '');
-  const name = e instanceof Error ? e.name : '';
-  if (name === 'RangeError' && /array buffer|allocation|memory|invalid (typed )?array length/i.test(raw)) return '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 더 작은 파일로 나누거나 다른 브라우저에서 열어 보십시오.';
-  if (/out of memory/i.test(raw)) return '메모리가 모자라 파일을 끝까지 읽지 못했습니다.';
+  const name = (e as Error | null)?.name;
+  if ((name === 'RangeError' && /array buffer|allocation|memory/i.test(raw)) || NO_MEMORY.test(raw))
+    return !read ? '메모리가 모자랍니다.' : name !== 'RangeError' && /out of memory/i.test(raw) ? '메모리가 모자라 파일을 끝까지 읽지 못했습니다.' : '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 더 작은 파일로 나누거나 다른 브라우저에서 열어 보십시오.';
   // 212차: 조각 받기 실패도(Firefox·Safari 글이 영어 그대로 알림 — 예제 열기·3D 보기·시뮬레이션 — 에 섞였다; Chrome 글은 Failed to fetch로 이미 여기)
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw) || CHUNK_FAIL.test(raw)) return '파일을 받지 못했습니다(네트워크 오류).';
   return raw || '알 수 없는 오류가 났습니다.';

@@ -973,9 +973,11 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 고른 파일 읽기: 모르는 확장자의 이진 파일·읽지 못한 파일은 빼고 이유를 모은다 */
-  private async readFiles(files: File[]): Promise<{ ok: { file: File; buf: ArrayBuffer }[]; bad: string[] }> {
+  private async readFiles(files: File[]): Promise<{ ok: { file: File; buf: ArrayBuffer }[]; bad: string[]; why?: [string, unknown] }> {
     const ok: { file: File; buf: ArrayBuffer }[] = [];
     const bad: string[] = [];
+    // 253차: 처음 읽지 못한 파일과 그 까닭(메모리 부족 등 — 모두 못 읽었으면 「이진 자료」가 아니라 읽기 실패 글로)
+    let why: [string, unknown] | undefined;
     for (const f of files) {
       try {
         if (!isNcFileName(f.name) && looksBinary(new Uint8Array(await f.slice(0, 4096).arrayBuffer()))) {
@@ -983,11 +985,12 @@ export class NcViewerApp implements PanelHost {
           continue;
         }
         ok.push({ file: f, buf: await f.arrayBuffer() });
-      } catch {
+      } catch (e) {
         bad.push(f.name);
+        why ??= [f.name, e];
       }
     }
-    return { ok, bad };
+    return { ok, bad, why };
   }
 
   /**
@@ -1001,11 +1004,12 @@ export class NcViewerApp implements PanelHost {
     const seq = this.loadSeq;
     // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn — 마지막에 시작한 열기가 이김)
     const turn = ++this.openTurn;
-    const { ok, bad } = await this.readFiles(files);
+    const { ok, bad, why } = await this.readFiles(files);
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (!ok.length) {
-      this.showError(mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
-      attempt.error('unsupported');
+      // 253차: 읽다 던졌으면 파일 열기와 같은 글(전에는 메모리 부족·읽기 실패도 「글 파일이 아닌 이진 자료로 보입니다」)
+      this.showError(why ? mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorText(why[1])}).` : mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
+      attempt.error(why ? 'read_error' : 'unsupported');
       return false;
     }
     if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`)], 'info', 6000);
@@ -1122,7 +1126,10 @@ export class NcViewerApp implements PanelHost {
         this.showError(mix`${fileText(e.name)}: 이 브라우저에 저장된 내용을 찾지 못해 최근 문서에서 지웠습니다.`);
         await this.recent.remove(e.id);
         await this.redrawRecent('.recent-open');
-      } else this.showError(mix`${fileText(e.name)}: 이 브라우저에 저장된 내용을 읽지 못했습니다. 잠시 뒤 다시 눌러 보십시오.`);
+      }
+      // 253차: 메모리가 모자라 내용을 올리지 못했으면(두 글이 다르면 메모리 — errorText read) 파일 열기와 같은 글 — 전에는 「잠시 뒤 다시 눌러 보십시오」뿐이라 다시 눌러도 같았다
+      else if (errorText(r.e) !== errorText(r.e, false)) this.showError(mix`${fileText(e.name)}: 파일을 읽지 못했습니다(${errorText(r.e)}).`);
+      else this.showError(mix`${fileText(e.name)}: 이 브라우저에 저장된 내용을 읽지 못했습니다. 잠시 뒤 다시 눌러 보십시오.`);
       return false;
     }
     // 215차: 3D 보기 코어 조각을 받지 못하면 다시 시도는 이 열기를 처음부터(이 브라우저에 둔 내용을 다시 읽는다)
@@ -1262,7 +1269,29 @@ export class NcViewerApp implements PanelHost {
       // 182차: 결과를 넣기 전에 덮개를 걷는다(inert를 거두고 초점을 뜰 때 자리로 — finally의 걷기는 그대로) — 새 문서의 3D 보기 초점(setDoc)이 inert에 막히지 않게
       this.setBusy(null);
       // 여러 파일 작업이면 이름 = 주 프로그램, 크기 = 이은 글
-      this.setDoc(createDoc(res.job?.main ?? name, res.job && res.nc ? res.nc.source.bytes.length : size, res, opts));
+      const doc = createDoc(res.job?.main ?? name, res.job && res.nc ? res.nc.source.bytes.length : size, res, opts);
+      const prev = this.doc;
+      try {
+        this.setDoc(doc);
+      } catch (e) {
+        // 253차: 3D 보기에 올리다 멈췄다(setScene — 아주 큰 장면은 메모리가 모자랄 수 있다). 반쯤 넣은 새 문서를 놓고 앞 문서를 다시 올린다(없거나 그것도 못 올리면 시작 화면).
+        // 전에는 문서·패널·깎기는 새 문서, 보기·제목은 앞 문서로 남아 앞 문서를 다시 쓸 수 없었고, 글은 읽기 단계 글(「파일을 끝까지 읽지 못했습니다」 — 읽기는 끝났다)이었다
+        let back = !!prev;
+        try {
+          if (prev) this.setDoc(prev);
+        } catch {
+          back = false;
+        }
+        if (!back) {
+          this.doc = null;
+          this.sim?.docChanged(null);
+          this.panel.show(null);
+          this.root.classList.add('no-doc');
+          this.startEl.hidden = false;
+          this.viewEl.hidden = true;
+        }
+        throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e, false)}`);
+      }
       attempt.success();
       return true;
     } catch (e) {
@@ -1592,7 +1621,8 @@ export class NcViewerApp implements PanelHost {
       if (!this.doc) this.viewEl.hidden = true;
       // 107차: 코어 Error 글(WebGL2 없음 등)까지 지금 언어로 — 받는 쪽이 파일 이름과 섞는 "{파일}: …"에는 맞는 틀이 없어 통째로 한국어로 남았다.
       // 218차: 원문으로 던지고 받는 쪽(openBuffer showError 'reason')이 그릴 때·언어를 바꿀 때마다 그 언어로 옮긴다(107차는 던질 때 옮겨 언어를 바꾸면 굳은 글이 남았다)
-      throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e)}`);
+      // 253차: 메모리 부족이면 읽기 밖 글(「메모리가 모자랍니다.」 — errorText read)
+      throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e, false)}`);
     }
     this.viewer = v;
     this.applyThemeUi();
@@ -2056,7 +2086,7 @@ export class NcViewerApp implements PanelHost {
     if (error) {
       // 108차: 끼운 까닭(「파일을 받지 못했습니다(네트워크 오류).」 같은 앱 글)까지 화면 언어로(uiText — 번역층은 {0} 자리 값을 그대로 둔다).
       // 202차: 원문을 든 mixSpan(ui — uiText와 같은 글)으로 담아 언어를 바꾸면 새 언어로 다시 옮긴다(dom.ts relangToasts)
-      if (want) toast(isChunkLoadError(error) ? measureFailText(navigator.onLine !== false) : [mixSpan([`측정 도구를 열 수 없습니다: ${errorText(error)}`], undefined, true)], 'error', 8000);
+      if (want) toast(isChunkLoadError(error) ? measureFailText(navigator.onLine !== false) : [mixSpan([`측정 도구를 열 수 없습니다: ${errorText(error, false)}`], undefined, true)], 'error', 8000);
     } else if (want && this.mlock && this.viewer && this.doc) {
       this.toggleMeasure(true);
       return;
@@ -2120,7 +2150,8 @@ export class NcViewerApp implements PanelHost {
       toast('지금 화면을 PNG로 저장했습니다.', 'info', 2500);
     } catch (e) {
       // 107차: 까닭(코어 Error 글)까지 화면 언어로 — 번역층은 {0} 자리 값을 그대로 둔다(uiText와 같은 글 — 202차: 원문을 든 mixSpan)
-      toast([mixSpan([`그림을 저장하지 못했습니다: ${errorText(e)}`], undefined, true)], 'error');
+      // 253차: 메모리 부족(그림·임시 주소를 만들 메모리)은 읽기 밖 글
+      toast([mixSpan([`그림을 저장하지 못했습니다: ${errorText(e, false)}`], undefined, true)], 'error');
     } finally {
       this.pngBusy = false;
     }
@@ -2181,7 +2212,7 @@ export class NcViewerApp implements PanelHost {
         return loadFailed('소재 깎기', () => void this.setSim(on, opts));
       }
       // 108차: 받기 실패가 아닌 오류(조각은 왔는데 만들지 못함 등)는 까닭(errorText)까지 화면 언어로(202차: 원문을 든 mixSpan — 언어를 바꾸면 따라감)
-      toast([mixSpan([`시뮬레이션을 불러오지 못했습니다: ${errorText(e)}`], undefined, true)], 'error');
+      toast([mixSpan([`시뮬레이션을 불러오지 못했습니다: ${errorText(e, false)}`], undefined, true)], 'error');
       return;
     }
     if (opts) s.setOptions(opts);

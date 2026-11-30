@@ -21,6 +21,7 @@ import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
+import { errorText } from './protocol';
 import { mergeChanged } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
@@ -645,7 +646,19 @@ export class SimView {
     return autoLongCells(base, Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]), this.area, phone);
   }
 
+  /**
+   * 253차: 계산 준비(메인 — 격자 칸 수·계산량 어림·판재 이동·처음 요청)가 던지면(아주 큰 프로그램·판재는 메모리가 모자랄 수 있다) 계산 오류로 — 전에는 켜기·새 문서 열기(setDoc 안)가
+   * 그 예외로 끊겨 알림이 없었고, 워커를 만든 뒤면 계산 중 표시가 남았다
+   */
   private start(): void {
+    try {
+      this.begin();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private begin(): void {
     const d = this.host.doc;
     // 같은 격자로 다시 계산하면(공구·같은 소재) 조각 id·크기가 같으니 올라가 있는 소재 장면에서 그물만 바꾼다
     const prev = { live: this.live, spec: this.spec };
@@ -733,8 +746,10 @@ export class SimView {
   }
 
   /** keep(196차): 워커가 알린 오류(앱 쪽 까닭)면 탭을 다시 그릴 때 친 글을 되살린다 — 사용자 change 길 안의 오류는 121차 그대로 */
-  private fail(message: string, keep = false): void {
-    this.error = `시뮬레이션을 계산하지 못했습니다: ${message}`;
+  private fail(message: unknown, keep = false): void {
+    // 253차: 까닭이 메모리 부족이면(실행기가 넘긴 「Array buffer allocation failed」·워커 error의 「Uncaught RangeError: …」·복제 「out of memory」 — 이름을 잃은 글도)
+    // 「메모리가 모자랍니다.」(errorText 읽기 밖) — 전에는 브라우저 영어 글 그대로였다
+    this.error = `시뮬레이션을 계산하지 못했습니다: ${errorText(message, false)}`;
     this.stop();
     this.showError(keep);
   }
@@ -878,7 +893,13 @@ export class SimView {
           }, 400);
           return;
         }
-        this.host.refreshScene();
+        // 253차: 소재 장면을 3D 보기에 올리다 멈추면(setScene — 메모리) 시계 안에서 잡히지 않은 채 끝나 깎기 탭은 「깎았습니다」·알림 없음이었다 —
+        // 계산 오류로(fail → stop이 소재 메시를 버리고 문서 장면으로 다시 올린다 — 그것도 멈추면 shown이 꺼져 더 돌지 않는다)
+        try {
+          this.host.refreshScene();
+        } catch (e) {
+          this.fail(e);
+        }
       },
       soon ? 0 : 16,
     );

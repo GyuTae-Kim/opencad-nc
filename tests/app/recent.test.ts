@@ -104,12 +104,13 @@ describe('RecentStore', () => {
     const id = recentId('a.nc', 8);
     expect(await store.read('없는 id')).toEqual({ kind: 'missing' });
     // 저장소 연결이 끊김
+    // 253차: 못 읽은 까닭(e)도 싣는다(메모리 부족이면 앱이 그 글로 — memory-fail253)
     backend.fail = true;
-    expect(await store.read(id)).toEqual({ kind: 'error' });
+    expect(await store.read(id)).toEqual({ kind: 'error', e: expect.anything() });
     backend.fail = false;
     // 저장한 Blob을 못 읽음(NotReadableError·메모리 부족)
     backend.entries.get(id)!.data = { size: 8, arrayBuffer: async () => Promise.reject(new DOMException('gone', 'NotReadableError')) } as unknown as Blob;
-    expect(await store.read(id)).toEqual({ kind: 'error' });
+    expect(await store.read(id)).toEqual({ kind: 'error', e: expect.anything() });
     expect((await store.list()).map((e) => e.id)).toEqual([id]);
   });
 
@@ -137,7 +138,7 @@ describe('RecentStore', () => {
     backend.fail = true;
     expect(await store.add('b.nc', bytes(3), 2)).toBe(false);
     expect(await store.list()).toEqual([]);
-    expect(await store.read(recentId('a.nc', 3))).toEqual({ kind: 'error' });
+    expect(await store.read(recentId('a.nc', 3))).toEqual({ kind: 'error', e: expect.anything() });
     await expect(store.touch(recentId('a.nc', 3))).resolves.toBeUndefined();
     // 지우기 실패는 알린다(앱이 성공이라고 말하지 않게)
     expect(await store.remove(recentId('a.nc', 3))).toBe(false);
