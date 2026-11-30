@@ -106,10 +106,13 @@ const FLOAT: readonly Float[] = [
     row: 14,
     ...S('.start'),
     verdict: '없음',
-    what: '시작 화면 — 문서 전에는 패널이 숨고 3D 보기는 빔, 문서를 열면 숨고 다시 뜨지 않음',
+    what: '시작 화면 — 문서 전에는 패널이 숨고 3D 보기는 빔, 문서를 열면 숨고 다시 뜨지 않음(253차: 첫 문서를 3D 보기에 못 올려 문서가 없으면 시작 화면으로 — 그때만)',
     ev: [
       { src: 'src/app/app.ts', re: /this\.startEl\.hidden = true;/ },
-      { src: 'src/app/app.ts', re: /startEl\.hidden = (?!true;)|startEl\.toggleAttribute\(/, not: true },
+      { src: 'src/app/app.ts', re: /startEl\.hidden = (?!true;|false;)|startEl\.toggleAttribute\(/, not: true },
+      // 253차: 다시 뜨는 곳은 문서 없음 되돌리기 한 곳뿐(no-doc 바로 다음 줄) — 두 번째 「= false;」는 없어야 한다
+      { src: 'src/app/app.ts', re: /this\.root\.classList\.add\('no-doc'\);\n\s*this\.startEl\.hidden = false;/ },
+      { src: 'src/app/app.ts', re: /startEl\.hidden = false;[\s\S]*startEl\.hidden = false;/, not: true },
       { src: 'src/app/panel.ts', re: /this\.el\.hidden = !on \|\| !this\.doc;/ },
     ],
   },
