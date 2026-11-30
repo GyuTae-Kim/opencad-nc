@@ -182,6 +182,13 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 정보 탭 조각 panel-info.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
+
+/**
+ * 255차: 소재 상자 한 축을 깎기 격자에 쓸 수 있는지 — 최대가 최소보다 크고 두 끝과 그 차가 float32(높이 격자·메시 꼭짓점)에 든다.
+ * 전에는 크기만 견줘, 받는 수 둘(최소 -1e308·최대 1e308)의 차가 무한대면 격자 칸 수가 NaN이라 배열을 만들다 RangeError(「메모리가 모자랍니다」로 알림),
+ * float32 밖(Z 1e39)이면 높이가 무한대였다 — 이제 이미 있는 소재 상자 오류 글과 그 축 칸 틀림(begin·axisRow가 함께)
+ */
+const axisOk = (b: SimBox, a: number): boolean => b.max[a]! > b.min[a]! && [b.min[a]!, b.max[a]!, b.max[a]! - b.min[a]!].every((v) => Math.abs(Math.fround(v)) < Infinity);
 /** 229차: 오류 글을 단 칸 → 그 원문(196차 keepTyped가 다시 그린 칸에 옮긴다) */
 const errOf = new WeakMap<HTMLInputElement, string>();
 let errN = 0;
@@ -668,7 +675,7 @@ export class SimView {
     this.error = null;
     if (!d || (!d.nc && !this.panel) || this.block) return;
     const box = this.stockBox();
-    if (!box || !(box.max[0] > box.min[0] && box.max[1] > box.min[1] && box.max[2] > box.min[2])) {
+    if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) {
       this.error = '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
       this.showError();
       return;
@@ -1106,7 +1113,9 @@ export class SimView {
       // 119차: 범위는 음수(원점 아래·왼쪽)를 쳐 넣으므로 소수 자판(inputmode="decimal" — 음수 기호를 약속하지 않음)을 두지 않는다(공구 표 칸은 0보다 큰 값이라 그대로)
       const num = (v: number, label: string, set: (n: number) => void): HTMLInputElement => {
         const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label });
-        el.value = String(Math.round(v * 1e6) / 1e6);
+        // 255차: |v| ≥ 약 1.8e302면 반올림 셈(v × 1e6)이 무한대라 「-Infinity」를 넣어 type=number가 칸을 비웠다 — 그때는 v 그대로(실수 글)
+        const r = Math.round(v * 1e6) / 1e6;
+        el.value = String(Number.isFinite(r) ? r : v);
         el.addEventListener('change', () => {
           const n = readNum(el, NUM_ANY);
           if (n !== undefined) set(n);
@@ -1122,7 +1131,7 @@ export class SimView {
       // 229차(WCAG 3.3.1): 소재 상자 오류(그 축 최대 ≤ 최소 — start)는 탭 맨 위 상태 글에만 있어 칸에 이어지지 않았다 — 그 축 최소·최대 칸을 틀림으로, 설명은 상태 글 칸
       const axisRow = (label: string, axis: number): HTMLElement => {
         const pair = [num(box.min[axis]!, `${label} — 최소`, (n) => edit(axis, 'min', n)), num(box.max[axis]!, `${label} — 최대`, (n) => edit(axis, 'max', n))];
-        if (err && !(box.max[axis]! > box.min[axis]!))
+        if (err && !axisOk(box, axis))
           for (const el of pair) {
             el.setAttribute('aria-invalid', 'true');
             el.setAttribute('aria-describedby', 'sim-status');
