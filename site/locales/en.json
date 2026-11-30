@@ -477,6 +477,7 @@
   "멈춤": "Pause",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다.": "The file could not be read to the end due to insufficient memory.",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다. 더 작은 파일로 나누거나 다른 브라우저에서 열어 보십시오.": "The file could not be read to the end due to insufficient memory. Try splitting it into smaller files or opening it in a different browser.",
+  "메모리가 모자랍니다.": "Insufficient memory.",
   "모두": "All",
   "모두 {0}번": "{0} times in total",
   "모두 지우기": "Clear all",
