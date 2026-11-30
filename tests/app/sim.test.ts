@@ -133,9 +133,12 @@ class FakeWorker {
   onerror: unknown = null;
   private dead = false;
   private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  /** 254차: 만든 워커 모두(시험 끝에 끝낸다 — afterEach) */
+  static all: FakeWorker[] = [];
   constructor() {
     FakeWorker.made++;
     FakeWorker.last = this;
+    FakeWorker.all.push(this);
   }
   postMessage(msg: SimRequest): void {
     if (msg.type === 'init') FakeWorker.inits.push(msg);
@@ -146,11 +149,15 @@ class FakeWorker {
   }
 }
 
+/** 254차: 만든 앱(시험 끝에 기다리는 장면 올리기 시계를 비운다 — afterEach) */
+const apps: NcViewerApp[] = [];
 function makeApp(): { app: NcViewerApp; root: HTMLElement } {
   vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   document.body.innerHTML = '<div id="app"></div>';
   const root = document.getElementById('app')!;
-  return { app: new NcViewerApp(root), root };
+  const app = new NcViewerApp(root);
+  apps.push(app);
+  return { app, root };
 }
 const open = (app: NcViewerApp, name: string, text: string): Promise<boolean> => app.openBuffer(name, new TextEncoder().encode(text).buffer as ArrayBuffer);
 const until = async (ok: () => boolean, ms = 8000): Promise<void> => {
@@ -241,6 +248,14 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => {
+  // 254차: 시험이 끝난 뒤 시계를 남기지 않는다 — 깎기 워커(같은 스레드 실행기)의 알림을 끊고 기다리는 장면 올리기 시계(SimView refreshTimer)를 비운다.
+  // 전에는 파일이 끝나 window가 사라진 뒤 남은 16 ms 시계가 돌아 「window is not defined」(PR CI 시험 조각 — 시계 차례에 따라)
+  for (const w of FakeWorker.all.splice(0)) w.terminate();
+  for (const a of apps.splice(0)) {
+    const s = (a as unknown as { sim: { refreshTimer: number } | null }).sim;
+    if (s?.refreshTimer) window.clearTimeout(s.refreshTimer);
+    if (s) s.refreshTimer = 0;
+  }
   vi.unstubAllGlobals();
 });
 
@@ -794,6 +809,44 @@ describe('깎기 탭', () => {
     expect(said()).toHaveLength(1);
     // 다른 언어 화면: 앞머리 틀만 옮기고 브라우저 글은 원문
     expect(translate(ERR, 'en', true)).toBe(`Could not compute the simulation: ${WHY}`);
+  });
+
+  /**
+   * 254차: 소재 장면을 올리다 멈추면 계산 오류로 끝내고 문서 장면으로 되살리는데(253차), 되살리는 올리기도 멈추면(장면을 고르기 앞에서 던짐 — shown이 켜진 채)
+   * fail → stop → 0 ms 다시 올리기 → 또 fail을 끝없이 되풀이했다(PR CI: 시험 파일이 끝난 뒤 남은 시계가 돌아 「window is not defined」). 되살리기는 한 번만
+   */
+  it('254차: 장면 올리기가 늘 멈추면 문서 장면 되살리기는 한 번만 — 올리기 2번·오류 알림 한 번, 0 ms 시계가 끝없이 돌지 않는다', async () => {
+    const { app } = makeApp();
+    await open(app, 'opencad-sample.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    api.togglePanel(false);
+    await api.setSim(true);
+    await until(settled);
+    const sim = (app as unknown as { sim: { host: { refreshScene(): void }; scheduleRefresh(soon?: boolean): void } }).sim;
+    const keep = sim.host.refreshScene;
+    let calls = 0;
+    sim.host.refreshScene = () => {
+      calls++;
+      throw new RangeError('Array buffer allocation failed');
+    };
+    vi.mocked(toast).mockClear();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let pending = -1;
+    let aborted = '';
+    try {
+      sim.scheduleRefresh();
+      // 앱 시계(window.setTimeout)가 가짜 시계에 잡혔는지
+      pending = vi.getTimerCount();
+      vi.advanceTimersByTime(2000);
+    } catch (e) {
+      // 고치기 전: 가짜 시계가 끝없는 고리로 보고 멈춘다(Aborting after running … timers)
+      aborted = (e as Error).message.slice(0, 40);
+    } finally {
+      vi.useRealTimers();
+      sim.host.refreshScene = keep;
+    }
+    const errs = vi.mocked(toast).mock.calls.filter(([m]) => String(toastText(m)).startsWith('시뮬레이션을 계산하지 못했습니다')).length;
+    expect([pending, calls, aborted, errs, api.state.sim?.computing]).toEqual([1, 2, '', 1, false]);
   });
 
   /**
