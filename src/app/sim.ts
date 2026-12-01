@@ -451,11 +451,8 @@ export class SimView {
     if (on === this.on) return;
     this.on = on;
     const d = this.host.doc;
-    if (on && d) {
-      this.prepare(d);
-      if (this.block) toast(`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT[this.block.code]}`, 'info', 5000);
-      this.start();
-    } else {
+    if (on && d) this.start(d);
+    else {
       this.step = null;
       this.stop();
       this.hush();
@@ -667,10 +664,18 @@ export class SimView {
    * 253차: 계산 준비(메인 — 격자 칸 수·계산량 어림·판재 이동·처음 요청)가 던지면(아주 큰 프로그램·판재는 메모리가 모자랄 수 있다) 계산 오류로 — 전에는 켜기·새 문서 열기(setDoc 안)가
    * 그 예외로 끊겨 알림이 없었고, 워커를 만든 뒤면 계산 중 표시가 남았다
    */
-  private start(): void {
+  private start(d?: NcDoc): void {
     try {
+      // 274차: 켜기(setOn — d)의 문서 값 정하기(prepare — 막음 판정이 프로그램 글 전체를 한 글로 푼다: 아주 큰 파일은 글 길이 한도·메모리를 넘는다)도 이 안 —
+      // 전에는 켜기가 그 예외로 끊겨(메뉴의 거절은 버려짐) 켜짐만 남고 알림·메뉴 맞춤이 없었다
+      if (d) {
+        this.prepare(d);
+        if (this.block) toast(`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT[this.block.code]}`, 'info', 5000);
+      }
       this.begin();
     } catch (e) {
+      // 274차: 정하다 멈춘 문서는 다음 켜기가 다시 정한다(열쇠만 남으면 정하지 않은 소재·공구 표로 계산했다)
+      if (d) this.key = null;
       this.fail(e);
     }
   }

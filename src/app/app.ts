@@ -1069,7 +1069,15 @@ export class NcViewerApp implements PanelHost {
       attempt.error('unsupported');
       return false;
     }
-    const copy = d.nc.source.bytes.slice().buffer as ArrayBuffer;
+    let copy: ArrayBuffer;
+    try {
+      copy = d.nc.source.bytes.slice().buffer as ArrayBuffer;
+    } catch (e) {
+      // 274차: 열린 문서 사본(큰 문서는 메모리가 모자랄 수 있다)이 던지면 열기 실패 글로 — 전에는 그 거절이 버려져(파일 칸 void) 더하기가 아무 일 없이 끝났다
+      this.showError(mix`${fileText(d.name)}: ${errorText(e)}`);
+      attempt.error('read_error');
+      return false;
+    }
     const opened = await this.openBuffer(
       d.name,
       copy,
@@ -1091,8 +1099,13 @@ export class NcViewerApp implements PanelHost {
     const job = d.job;
     const file = files.find((f) => f.name.replace(/^.*[\\/]/, '') === d.name);
     let saved: Promise<boolean> | null = null;
-    if (d.nc && job && job.files.length > 1) saved = this.recent.add(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, Date.now(), job.files.length);
-    else if (file) saved = this.recent.add(file.name, file);
+    // 274차: 이은 글 사본(메모리)이 던지면 최근 문서에만 빠진다(저장 실패와 같은 조용한 몫 — 문서는 열렸다). 전에는 openFiles가 거절해 넣은 페이지(embed)가 연 작업을 실패로 받았다
+    try {
+      if (d.nc && job && job.files.length > 1) saved = this.recent.add(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, Date.now(), job.files.length);
+      else if (file) saved = this.recent.add(file.name, file);
+    } catch {
+      /* 위 */
+    }
     void saved?.then((ok) => {
       if (ok) void this.renderRecent();
     });
@@ -1348,11 +1361,7 @@ export class NcViewerApp implements PanelHost {
   /** 방언·단위를 바꿔 다시 읽기(G-code) */
   async reparse(opts: NcOpenOptions): Promise<void> {
     const d = this.doc;
-    if (!d) return;
-    let copy: ArrayBuffer;
-    if (d.nc) copy = d.nc.source.bytes.slice().buffer as ArrayBuffer;
-    else if (d.mpr) copy = new TextEncoder().encode(`${d.mpr.lines.join('\n')}\n`).buffer as ArrayBuffer;
-    else return;
+    if (!d?.nc && !d?.mpr) return;
     // 단위·선반·회전축을 바꾸면 모양이 달라지므로 카메라를 새로 맞춘다
     const unitsChanged =
       (opts.units ?? 'mm') !== (d.ncOptions.units ?? 'mm') ||
@@ -1363,7 +1372,10 @@ export class NcViewerApp implements PanelHost {
       (opts.jobMain ?? d.name) !== (d.ncOptions.jobMain ?? d.name);
     const seq = ++this.loadSeq;
     this.setBusy('다시 읽는 중', 0.05, d.name);
+    let done = false;
     try {
+      // 274차: 사본(큰 파일은 메모리가 모자랄 수 있다)도 try 안 — 전에는 덮개 앞에서 던져 그 거절이 버려지고(정보 탭 고르기·판단 띠 버튼·설정 — void) 알림 없이 고른 값만 남았다
+      const copy = (d.nc ? d.nc.source.bytes.slice() : new TextEncoder().encode(`${d.mpr!.lines.join('\n')}\n`)).buffer as ArrayBuffer;
       const res = await this.client.open(d.name, copy, { ...opts, ...settingsOpenOptions(this.settings) }, (f, stage) => {
         if (seq === this.loadSeq) this.setBusy(stage, f, d.name);
       });
@@ -1385,14 +1397,16 @@ export class NcViewerApp implements PanelHost {
       this.renderNotices();
       // 178차: 다시 읽으면 재생을 멈추고 재생 자리를 지운다(replaceResult) — 재생 띠도 맞춘다
       this.refreshPlayStrip();
+      done = true;
       toast([mixSpan(mix`${fileText(d.name)}: 다시 읽었습니다.`)], 'info', 2500);
     } catch (e) {
       if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorText(e)}`);
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
       // 257차: 멈춘(Esc·「취소」) 다시 읽기면 문서는 앞 값이니 패널(정보 탭 형식·단위·켜고 끄기·주 프로그램 칸)도 문서 값으로 다시 그린다 — 전에는 고른 값이 보이는 채 남아
-      // 같은 값을 다시 고를 수 없었다(바뀜 사건 없음). 초점은 그 칸 열쇠로 같은 칸(137차 — 덮개가 걷히며 돌려준 뒤)
-      else if (this.doc === d) this.panel.refresh();
+      // 같은 값을 다시 고를 수 없었다(바뀜 사건 없음). 초점은 그 칸 열쇠로 같은 칸(137차 — 덮개가 걷히며 돌려준 뒤).
+      // 274차: 실패한 다시 읽기도(그릴 경로 없음·해석 오류·워커 멈춤·메모리 — 덮개를 걷은 뒤) — 전에는 알림만 뜨고 고른 값이 남았다
+      if (!done && this.doc === d) this.panel.refresh();
     }
   }
 
