@@ -21,12 +21,14 @@ jobs:
     # CI 19차: 러너를 세 대로 늘린다(SKP CI 18차 꼴). 두 대에서 시험 작업이 75~81초로 휴대폰 검사(66초)보다 길어 PR 벽시계를 쥐었다(223~228차 PR).
     # 한 러너 안 병렬을 늘리면 무거운 DOM 시험이 서로 늦춘다(SKP CI 18차 — 공용 규칙 14번) — 러너 수로 몫을 줄인다.
     # 무게표는 최근 여섯 실행(223~228차 PR)의 파일별 최댓값(DWG·DXF CI 16차 꼴 — 무거운 파일일수록 실행마다 출렁인다)
+    # 267차: 러너를 네 대로 늘린다. 266차 휴대폰 검사가 53초로 줄어 시험 작업(66~71초 — 264~266차 PR)이 PR 벽시계를 쥐었다. 여섯 실행(261~266차 PR)의
+    # 파일 시간으로 견준 가장 긴 조각 시험 합 평균: 세 대 103.7초(표를 새로 해도 94.9초) → 네 대 72.4초 — 작업 약 72 → 53초 어림. 러너마다 준비(약 12초)는 겹쳐 돈다
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: test (${{ matrix.shard }}/3)
+        shard: [1, 2, 3, 4]
+    name: test (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -39,7 +41,7 @@ jobs:
       # (265차: 그 형 검사는 휴대폰 검사의 browser-check 작업이, vite build·두 검사는 validate-mobile 작업이 한다)
       - run: npm run typecheck
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
-      - run: npx vitest run --shard=${{ matrix.shard }}/3
+      - run: npx vitest run --shard=${{ matrix.shard }}/4
       - run: npm run test:seo
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
       - run: npm run build
