@@ -228,7 +228,9 @@ describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
         if (/position: ?(fixed|absolute|sticky)/.test(line)) inline.push(`${f} ${line.includes('width:1px;height:1px') && line.includes('clip:rect(0 0 0 0)')}`);
         if (/\.style\.(position|zIndex)\b|setProperty\('(position|z-index)'/.test(line)) set.push(f);
       }
-    expect(inline.sort()).toEqual(['src/app/app.ts true', 'src/app/keysnap.ts true', 'src/app/measure-lock.ts true', 'src/app/sim.ts true']);
+    // 262차 doc-late.ts printShot: 인쇄 동안만(beforeprint ~ afterprint) GL 캔버스 바로 뒤 같은 칸(inset 0)에 떠 둔 그림 — 누르기 통과(pointer-events: none)·초점 없음·aria-hidden,
+    // 덮는 것은 3D 보기 GL 캔버스뿐(덧그림·뷰 큐브·앱 칸은 그 위 차례) — 화면에서 초점 칸을 가리는 층이 아니다(print262)
+    expect(inline.sort()).toEqual(['src/app/app.ts true', 'src/app/doc-late.ts false', 'src/app/keysnap.ts true', 'src/app/measure-lock.ts true', 'src/app/sim.ts true']);
     expect(set).toEqual([]);
   });
 

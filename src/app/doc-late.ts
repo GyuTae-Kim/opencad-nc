@@ -10,7 +10,7 @@
  * panel.ts(renderFoot 몸통 → footLines)에서 그대로 옮겼다.
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖·notices.ts 그래프 안이고, 옮긴 이름이 첫 화면 모듈로 돌아오지 않는지 본다)
  */
-import type { Scene3d } from 'opencad-viewer3d';
+import type { Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
 import {
   FLAG_COMP_LEFT,
@@ -242,4 +242,33 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
     if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', {}, '잠금')] : [])));
   } else if (measuring) lines.push(h('div', { class: 'dim' }, panelMeasureHint(touch, !!d.nc || !!d.mpr?.snap)));
   return lines;
+}
+
+/**
+ * 262차: 브라우저 인쇄(Ctrl+P·⌘P·메뉴 인쇄) 동안 3D 보기를 지금 그림으로 바꿔 둔다. 코어는 WebGL 캔버스를 preserveDrawingBuffer: false로 만들어(코어 설정)
+ * 그린 뒤 버퍼가 비면 인쇄 미리보기에 빈 칸·검은 칸으로 찍힐 수 있다. beforeprint는 기다려 주지 않아 코어 toBlob과 같은 동기 길(renderNow 바로 뒤 drawImage)로
+ * 2D 캔버스에 떠 GL 캔버스 바로 뒤(덧그림 캔버스 아래 — 같은 칸)에 두고 afterprint에서 걷는다. 인쇄 쪽 칸 크기가 달라도 늘이지 않게 object-fit: contain.
+ * 보기 크기·카메라·재생·고른 것은 건드리지 않는다. 뜨지 못하면(문맥을 잃음 등) 두지 않는다(전과 같다). 뷰어는 앱에 하나라 뷰어를 만들 때 한 번 부른다(듣기 둘)
+ */
+export function printShot(v: Pick<Viewer3d, 'canvas' | 'renderNow'>): void {
+  let shot: HTMLCanvasElement | null = null;
+  for (const type of ['beforeprint', 'afterprint'] as const)
+    window.addEventListener(type, () => {
+      shot?.remove();
+      shot = null;
+      const c = v.canvas;
+      if (type === 'afterprint' || !c.isConnected) return;
+      try {
+        v.renderNow();
+        const s = document.createElement('canvas');
+        s.width = c.width;
+        s.height = c.height;
+        s.getContext('2d')!.drawImage(c, 0, 0);
+        s.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none';
+        s.setAttribute('aria-hidden', 'true');
+        c.after((shot = s));
+      } catch {
+        // 뜨지 못하면 바꿔 두지 않는다
+      }
+    });
 }

@@ -235,6 +235,8 @@ function media(q: string, f: Form): boolean {
     const not = p.startsWith('not all and ');
     if (not) p = p.slice('not all and '.length);
     const ok = p.split(/\s+and\s+/).every((cond) => {
+      // 262차: 인쇄 덩이(@media print — 덮개 숨김·글 색 변수)는 이 셈의 화면 밖(print262)
+      if (cond.trim() === 'print') return false;
       const m = /^\(\s*([a-z-]+)\s*:\s*([^)]*?)\s*\)$/.exec(cond.trim());
       if (!m) throw new Error(`모르는 @media 조건: ${cond}`);
       const k = m[1]!;

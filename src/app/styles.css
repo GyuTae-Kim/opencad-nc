@@ -2060,6 +2060,41 @@ table.sim-tools .sim-num .num-input {
    강조한 표 줄은 칸 위아래 선(줄 안 버튼·칩 글 색은 강제 글 색이라 Highlight 위 대비가 낮다), 재생 중인 줄은 안쪽 바깥선, 찾은 줄은 글 밑줄(배치 그대로), 바탕만으로 그린 칸은 CanvasText.
    공구 색 견본(3D 보기 공구 경로 색과 잇는 뜻)과 3D 보기(캔버스는 강제 색에도 테마 바탕 그대로) 위 바탕 없는 십자선·단면 손잡이는 색을 그대로 둔다. 초점은 모두 바깥선이라 남는다.
    main.ts가 vlist.css 다음에 이 파일을 가져와 같은 무게 규칙보다 뒤다(시험 tests/app/forced-colors259) */
+/*
+ * 262차: 브라우저 인쇄(Ctrl+P·⌘P). 3D 보기·패널 위에 뜨는 한때 칸(메뉴·단면 상자·알림·끌어 놓기·읽는 중 덮개·단축키 창·툴팁·조준·측정·재생·판단 띠·단면 손잡이)은
+ * 공구 경로·표를 가리고 고정 칸은 쪽마다 되풀이될 수 있어 찍지 않는다. 기본 인쇄는 바탕을 찍지 않아 어두운 테마의 밝은 글이 흰 종이에 묻히므로 글 색은 밝은 테마 값,
+ * 바탕 그래픽을 켜고 찍어도 읽히게 글 뒤 바탕은 흰색. 쪽 모양(무엇을 어떤 쪽 나눔으로 찍을지 — 높이를 풀면 3D 보기 칸이 접힘)은 모양 결정이라 두었다(print262)
+ */
+@media print {
+  :root {
+    color-scheme: light;
+    --bg-app: #fff;
+    --bg-title: #fff;
+    --bg-toolbar: #fff;
+    --bg-panel: #fff;
+    --bg-input: #fff;
+    --bg-hover: #fff;
+    --text: #1d2530;
+    --text-dim: #4f5b69;
+    --text-faint: #6b7684;
+    --accent-text: #1a5fb5;
+    --warn: #a35a00;
+  }
+  .menu,
+  .sec-pop,
+  .toasts,
+  .dropmask,
+  .busy,
+  .sc-back,
+  .snap-tip,
+  .aim-layer,
+  .measure-bar,
+  .play-strip,
+  .notice-bar,
+  .sec-handle {
+    display: none !important;
+  }
+}
 @media (forced-colors: active) {
   .tbtn[aria-pressed='true'],
   .mb-btn.mb-lock.on,

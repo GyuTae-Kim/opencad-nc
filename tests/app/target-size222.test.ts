@@ -216,6 +216,8 @@ function media(q: string, f: Form): boolean {
     const not = p.startsWith('not all and ');
     if (not) p = p.slice('not all and '.length);
     const ok = p.split(/\s+and\s+/).every((c) => {
+      // 262차: 인쇄 덩이(@media print — 덮개 숨김·글 색 변수뿐, 크기를 줄이지 않음)는 이 감사의 화면 밖(print262)
+      if (c.trim() === 'print') return false;
       const m = /^\(\s*([a-z-]+)\s*:\s*([^)]*?)\s*\)$/.exec(c.trim());
       if (!m) throw new Error(`모르는 @media 조건: ${c}`);
       const k = m[1]!;
