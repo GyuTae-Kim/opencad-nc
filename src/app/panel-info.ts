@@ -249,7 +249,8 @@ function renderVars(p: InfoPanel, d: NcDoc): void {
       h(
         'tr',
         {},
-        h('td', { class: 'mono', translate: 'no' }, v.name),
+        // 260차(WCAG 1.4.10): 이름 칸도 공구 표 이름 칸처럼 감는다 — 긴 변수 이름이 열을 넓혀 값·식·설명이 굴림 상자 밖으로 밀렸다
+        h('td', { class: 'mono wrap', translate: 'no' }, v.name),
         h('td', { class: 'num mono' }, v.value !== undefined ? fmtNum(v.value) : '—'),
         h('td', { class: 'mono dim wrap', translate: 'no' }, v.expr !== String(v.value) ? v.expr : ''),
         h('td', { class: 'dim wrap', translate: 'no' }, v.comment ?? ''),

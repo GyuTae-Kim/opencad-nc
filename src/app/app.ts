@@ -769,7 +769,8 @@ export class NcViewerApp implements PanelHost {
     const open = h(
       'button',
       { class: 'recent-open', type: 'button' },
-      h('span', { class: 'recent-name', translate: 'no' }, e.name),
+      // 260차: 이름 칸은 말줄임 — 전체 이름을 풍선 글로(번역층은 translate=no 칸을 건너뛴다)
+      h('span', { class: 'recent-name', translate: 'no', title: e.name }, e.name),
       // 여러 파일 작업이면 파일 수(번역되는 글), 크기·시각은 화면 언어 형식 그대로
       e.files ? h('span', { class: 'recent-files' }, `파일 ${e.files}개 작업`) : null,
       h('span', { class: 'recent-meta', translate: 'no' }, `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`),
@@ -1515,7 +1516,8 @@ export class NcViewerApp implements PanelHost {
       );
     } else if (!this.busyHold) put();
     this.busyBar.style.width = `${Math.round(Math.max(0.02, Math.min(1, fraction)) * 100)}%`;
-    this.busyName.textContent = name;
+    // 260차(WCAG 1.4.10·1.3.1): 이름 칸은 말줄임 — 앞이 같은 긴 이름 둘을 가르게 전체 이름을 풍선 글로
+    this.busyName.textContent = this.busyName.title = name;
   }
 
   /** 마지막 오류 알림의 글(시작 화면 — 언어를 바꾸면 다시 그린다) */

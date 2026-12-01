@@ -588,8 +588,9 @@ body:has(.play-strip:not([hidden])) .toasts {
 .warn-list .warn-item:focus-visible {
   background: var(--accent-soft);
 }
+/* 260차(WCAG 1.4.10): 여러 파일 작업의 줄 이름(「{파일} · N번 줄」)은 flex: none이면 긴 파일 이름 한 줄 폭이라 패널이 가로로 굴렀다 — 홀로 넘칠 때만 줄어 감긴다 */
 .warn-list .warn-item .ln {
-  flex: none;
+  min-width: 0;
   color: var(--accent-text, var(--accent));
   font-variant-numeric: tabular-nums;
   text-decoration: underline dotted;
@@ -731,6 +732,11 @@ table.grid button.linkish {
   gap: 2px 10px;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+}
+/* 260차(WCAG 1.4.10): 여러 파일 작업의 줄(「{파일} · 줄 N」)은 규칙이 없어 긴 파일 이름 폭으로 띠 밖에 그려지고 뒤 「줄 N」이 보기 밖이었다 */
+.play-strip .ps-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .play-strip .ps-state {
   flex: 1 1 100%;
@@ -1487,8 +1493,10 @@ table.grid button.linkish {
   min-height: 24px;
   padding: 1px 0;
 }
+/* 260차(WCAG 1.4.10): 보정 구간 줄 이름(「{파일} · N번 줄 왼쪽」 — 여러 파일 작업)의 긴 파일 이름이 열 밖으로 넘쳐 값과 겹쳤다 */
 .prop-row .k {
   color: var(--text-dim);
+  overflow-wrap: anywhere;
 }
 .prop-row .v {
   overflow: hidden;
@@ -1645,10 +1653,12 @@ tr.off td:not(:first-child) {
   padding-left: 0;
   list-style: none;
 }
+/* 260차(WCAG 1.4.10): 안내 줄의 파일 이름(잇지 않은 파일·찾지 못한 프로그램)이 길면 패널 몸통이 가로로 굴렀다 — 낱말이 줄보다 길 때만 끊는다 */
 .hint {
   margin: 6px 0;
   color: var(--text-faint);
   font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 .empty {
   margin: 0;
