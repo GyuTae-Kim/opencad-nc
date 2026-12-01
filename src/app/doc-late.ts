@@ -272,3 +272,30 @@ export function printShot(v: Pick<Viewer3d, 'canvas' | 'renderNow'>): void {
       }
     });
 }
+
+/**
+ * 267차: 내려받기 이름(그림 저장 <a download> — 앱이 이름을 만드는 곳은 여기 하나). 문서 이름은 고른 파일·여러 파일 작업·주소 ?open= 끝 마디·공유 받은
+ * 파일에서 온 남의 글이라 운영 체제가 못 쓰는 글자·이름이 들 수 있고 브라우저마다 다르게 다듬었다. 앱이 한 곳에서: Windows 금지 글자·제어 글자·방향 바꿈·
+ * 가둠·표시 글자(보이는 확장자 속이기)·짝 없는 서로게이트는 「_」, 앞뒤 점·빈칸은 지우고(앞 점은 숨은 파일, 점뿐이면 빈 이름), 예약 이름(CON·PRN·AUX·NUL·
+ * COM·LPT + 숫자 — 뒤에 점이 붙어도)은 「_」를 덧붙이고, 비면 opencad-nc. ext(ASCII)를 붙여 UTF-8 255바이트를 넘으면 줄기를 글자 묶음 경계에서 줄인다.
+ * 그림 저장은 문서가 있어야 하니 이 조각에(첫 화면 JS 밖 — format.ts에 두면 첫 화면 gzip 약 +300 B)
+ */
+export function safeFileName(stem: string, ext: string): string {
+  let s = stem
+    .replace(/[<>:"/\\|?*\0-\x1f\x7f\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\ud800-\udfff]/gu, '_')
+    .replace(/^[\s.]+|[\s.]+$/g, '')
+    .replace(/^(con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])(?=\.|$)/i, '$1_');
+  const enc = new TextEncoder();
+  let room = 255 - ext.length;
+  if (enc.encode(s).length > room) {
+    // UTF-8 바이트 수 ≥ UTF-16 길이라 앞 room + 1만 나눠도 된다(거기서 잘린 묶음은 room을 넘어 들지 않는다). 묶음 나누기가 없는 브라우저는 코드 포인트로
+    const head = s.slice(0, room + 1);
+    let cut = '';
+    for (const g of typeof Intl.Segmenter == 'function' ? Array.from(new Intl.Segmenter().segment(head), (x) => x.segment) : head) {
+      if ((room -= enc.encode(g).length) < 0) break;
+      cut += g;
+    }
+    s = cut.replace(/[\s.]+$/, '');
+  }
+  return (s || 'opencad-nc') + ext;
+}

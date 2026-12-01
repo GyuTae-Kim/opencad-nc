@@ -375,8 +375,8 @@ describe('(가)(나)(다) 실제 앱: 남이 만든 글을 넣은 프로그램�
       expect([g.__xss, injected()]).toEqual([undefined, []]);
       // 글 그대로(속성이 아니라 글 마디로)
       expect(shown.filter((s) => !r.seen.includes(s))).toEqual([]);
-      // (다) PNG 이름 = 파일 이름(확장자 뺌) + .png — 내려받기 이름은 브라우저가 거른다(앱은 늘 .png)
-      expect(r.download).toBe(`${name.replace(/\.[^.]+$/, '')}.png`);
+      // (다) PNG 이름 = 파일 이름(확장자 뺌) + .png — 267차: 운영 체제 금지 글자(< >)는 앱이 「_」로 다듬는다(export-name267)
+      expect(r.download).toBe(`${name.replace(/\.[^.]+$/, '').replace(/[<>]/g, '_')}.png`);
     });
 });
 
@@ -391,7 +391,8 @@ describe('(라) 방향 바꿈·제어 문자·짝 없는 서로게이트·수만
     expect([holder, startError().startsWith(`${name}: `), startError().length > name.length + 2]).toEqual([[name], true, true]);
     // 같은 이름으로 예제를 열면 제목 막대(펼친 칸 — 따로 줄)·최근 문서 줄(파일 글 칸)·PNG 이름
     const r = await openTour(app, name, ncSampleProgram());
-    expect([r.ok, document.querySelector('.docname')!.textContent, r.download]).toEqual([true, name, `${RLO}.png`]);
+    // 267차: 내려받기 이름의 방향 바꿈 글자는 「_」(보이는 확장자 속이기 — export-name267), 화면 이름은 그대로(가둠)
+    expect([r.ok, document.querySelector('.docname')!.textContent, r.download]).toEqual([true, name, '_gpj.exe.png']);
     expect(await until(() => [...document.querySelectorAll('.recent-name[translate="no"]')].some((n) => n.textContent === name))).toBe(true);
     // 공구 표: 이름만 있는 공구(TOOL CALL "\u202Egpj.exe")의 이름 칸
     const h = makeApp();
