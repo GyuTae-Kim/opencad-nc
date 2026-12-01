@@ -469,6 +469,69 @@ describe('(가) 재생·끌기·읽기 진행 동안 알림 칸이 1초에 둘(�
     expect([bad, heardIn('statusbar').length > 0, app.doc!.selKey]).toEqual([[], true, String(steps[n - 1]!.op)]);
     await app.setSim(false);
   });
+
+  // 277차(리드 검토): 끌기 깃발이 누름에서 켜지고 change에서만 꺼져, 값이 그대로인 놓기·취소(pointercancel) 뒤 남아 다음 키 걸음의 첫 고르기가 1초 미뤄졌다
+  it('277차: 막대를 값 그대로 놓거나(pointerup) 끌기가 취소되면(pointercancel) 깃발이 풀려 다음 키 걸음은 곧바로 고르고, 끌다 놓으면(pointerup → change · change → pointerup) 미룬 고르기가 마지막 가공을 고른다', async () => {
+    const { app, root } = makeApp();
+    expect(await app.openBuffer('l277.mpr', bytes(MPR12))).toBe(true);
+    await app.setSim(true);
+    await app.setSim(true, { step: 0 });
+    app.togglePanel(false);
+    const range = root.querySelector<HTMLInputElement>('.play-strip.sim-steps input[type="range"]')!;
+    const ops = (app as unknown as { sim: { opSteps(): { op: number }[] } }).sim.opSteps().map((s) => String(s.op));
+    expect([range !== null, ops.length >= 11]).toEqual([true, true]);
+    fakeTime();
+    const bad: string[] = [];
+    const press = (type: string): void => void range.dispatchEvent(touchPointerEvent(type, 1, 0, 300, 'mouse' as 'pen'));
+    const change = (): void => void range.dispatchEvent(new Event('change'));
+    const to = async (k: number): Promise<void> => {
+      range.value = String(k);
+      range.dispatchEvent(new Event('input'));
+      await step();
+    };
+    /** 앞 고르기가 1초 넘게 지나도록(미룬 것까지 다 돈 뒤) */
+    const rest = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(2100);
+      await step();
+    };
+    const sel = (): string | null => app.doc!.selKey;
+    await rest();
+    // ① 끌다 놓음 — pointerup 뒤 change: 미룬 고르기가 마지막(가공 4)
+    press('pointerdown');
+    for (const k of [1, 2, 3, 4]) await to(k);
+    press('pointerup');
+    change();
+    await rest();
+    if (sel() !== ops[3]) bad.push(`① 놓기 → change 뒤 미룬 고르기 ${sel()}(가공 4 = ${ops[3]})`);
+    // ② change 뒤 pointerup: 마지막(가공 7)
+    press('pointerdown');
+    for (const k of [5, 6, 7]) await to(k);
+    change();
+    press('pointerup');
+    await rest();
+    if (sel() !== ops[6]) bad.push(`② change → 놓기 뒤 미룬 고르기 ${sel()}(가공 7 = ${ops[6]})`);
+    // ③ 끌기 한 걸음(곧바로 고름) 뒤 값 그대로 누르고 놓음 → 1초 안 키 걸음(input → change)은 곧바로
+    press('pointerdown');
+    await to(8);
+    press('pointerup');
+    change();
+    press('pointerdown');
+    press('pointerup');
+    await to(9);
+    change();
+    if (sel() !== ops[8]) bad.push(`③ 값 그대로 놓은 뒤 키 걸음이 미뤄짐(지금 ${sel()} · 가공 9 = ${ops[8]})`);
+    await rest();
+    // ④ 끌다 취소(pointercancel — change 없음) → 1초 안 키 걸음은 곧바로
+    press('pointerdown');
+    await to(10);
+    press('pointercancel');
+    await to(11);
+    change();
+    if (sel() !== ops[10]) bad.push(`④ 끌기 취소 뒤 키 걸음이 미뤄짐(지금 ${sel()} · 가공 11 = ${ops[10]})`);
+    await rest();
+    expect(bad).toEqual([]);
+    await app.setSim(false);
+  });
 });
 
 describe('(나) 같은 동작 두 번 — 두 번째도 들린다(다시 알릴 것만)', () => {

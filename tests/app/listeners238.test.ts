@@ -466,7 +466,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
-  [`${A}sim.ts`]: 19,
+  // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
+  [`${A}sim.ts`]: 21,
 };
 const ADD = /\.addEventListener\(/;
 const WATCH = /\.removeEventListener\(|new (?:Mutation|Resize)Observer\b|\.disconnect\(\)|matchMedia|setInterval\(|AbortController/;
@@ -510,9 +511,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (271차: 탭 숨김 visibilitychange 달기 다섯·떼기 셋 — D3~D7, 130 → 135·문서 2 → 7·떼기 4 → 7)
     // (273차: 다른 탭 설정 따라가기 storage 듣기 W11 — 135 → 136·창 10 → 11)
     // (276차: 판재 따라가기 막대 pointerdown·change — 그 밖 sim.ts 둘, 136 → 138)
+    // (277차: 같은 막대 pointerup·pointercancel — 그 밖 sim.ts 둘, 138 → 140)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(138);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(138);
+    expect(adds).toBe(140);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(140);
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([11, 7, 7, 2, 4, 1, 7]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage)
     expect(new Set(SITES.map((s) => s.row)).size).toBe(43);

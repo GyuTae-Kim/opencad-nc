@@ -1381,6 +1381,11 @@ export class SimView {
     let drag = false;
     range.addEventListener('pointerdown', () => (drag = true));
     range.addEventListener('change', () => (drag = false));
+    // 277차: 값 그대로 놓거나(같은 칸)·끌기가 취소되면 change가 오지 않아 깃발이 남아 다음 키 걸음의 첫 고르기가 1초 미뤄졌다 — 놓기·취소에서도 푼다
+    // (놓은 뒤 미룬 고르기는 calm이 그대로 마지막 가공을 고른다. lostpointercapture는 두지 않는다 — 손가락·펜은 range가 붙잡아 놓기·취소가 늘 여기로 온 뒤에 오고,
+    // 마우스는 포인터 붙잡기가 없어 오지 않는다(놓기는 브라우저의 range 끌기가 range로 준다))
+    range.addEventListener('pointerup', () => (drag = false));
+    range.addEventListener('pointercancel', () => (drag = false));
     range.addEventListener('input', () => this.setStep(Number(range.value), drag));
     const el = h(
       'div',
