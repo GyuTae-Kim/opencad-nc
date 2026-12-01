@@ -262,6 +262,8 @@ export class NcViewerApp implements PanelHost {
    * (덮개 전 기다림이 loadSeq를 올리면 덮개를 띄운 앞 열기가 덮개를 걷지 못한 채 새 열기가 덮개 없이 실패할 수 있다 — 239차가 앞에서 올리지 않은 까닭)
    */
   private openTurn = 0;
+  /** 257차: 주소에서 받는 열기(openUrl)를 끊는 신호 — 읽기 멈추기(cancelLoad)가 끊는다(전에는 멈춘 뒤에도 끝까지 받아 버렸다) */
+  private fetchAbort: AbortController | null = null;
   private ready = false;
   /** 펼친 메뉴·단면 상자. 247차: place는 연 때의 자리 잡기 — 창 크기가 바뀌면(bandRo) 다시 부른다 */
   private openMenu: { wrap: HTMLElement; close: () => void; place: () => void } | null = null;
@@ -1209,8 +1211,9 @@ export class NcViewerApp implements PanelHost {
     const turn = ++this.openTurn;
     const seq = ++this.loadSeq;
     this.setBusy('파일 받는 중', 0.01, label);
+    const ac = (this.fetchAbort = new AbortController());
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { signal: ac.signal });
       if (!r.ok) throw new Error(`파일을 받지 못했습니다(HTTP ${r.status}).`);
       // 없는 주소에 시작 페이지를 돌려주는 서버(개발 서버 등)를 거른다
       if (/text\/html/i.test(r.headers.get('content-type') ?? '')) throw new Error('파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.');
@@ -1273,7 +1276,12 @@ export class NcViewerApp implements PanelHost {
         return false;
       }
       await this.ensureViewer();
-      if (seq !== this.loadSeq) return false;
+      if (seq !== this.loadSeq) {
+        // 257차: 첫 문서의 3D 보기 코어를 받는 사이 멈췄으면(Esc·「취소」·뒤 열기) 늦게 온 코어로 만든 보기를 문서가 없는 동안 다시 숨긴다 — 전에는 시작 화면이 덮은
+        // 빈 3D 보기(캔버스)가 보이는 채 남아 Tab이 가린 칸에 닿고 한 글자 키가 빈 보기로 갔다(다음 문서는 setDoc이 다시 보인다)
+        if (!this.doc) this.viewEl.hidden = true;
+        return false;
+      }
       // 182차: 결과를 넣기 전에 덮개를 걷는다(inert를 거두고 초점을 뜰 때 자리로 — finally의 걷기는 그대로) — 새 문서의 3D 보기 초점(setDoc)이 inert에 막히지 않게
       this.setBusy(null);
       // 여러 파일 작업이면 이름 = 주 프로그램, 크기 = 이은 글
@@ -1361,6 +1369,9 @@ export class NcViewerApp implements PanelHost {
       if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorText(e)}`);
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
+      // 257차: 멈춘(Esc·「취소」) 다시 읽기면 문서는 앞 값이니 패널(정보 탭 형식·단위·켜고 끄기·주 프로그램 칸)도 문서 값으로 다시 그린다 — 전에는 고른 값이 보이는 채 남아
+      // 같은 값을 다시 고를 수 없었다(바뀜 사건 없음). 초점은 그 칸 열쇠로 같은 칸(137차 — 덮개가 걷히며 돌려준 뒤)
+      else if (this.doc === d) this.panel.refresh();
     }
   }
 
@@ -1437,6 +1448,8 @@ export class NcViewerApp implements PanelHost {
   cancelLoad(): boolean {
     if (!this.busy) return false;
     this.loadSeq++;
+    this.fetchAbort?.abort();
+    this.fetchAbort = null;
     this.client.cancel();
     this.setBusy(null);
     toast(this.doc ? '읽기를 멈췄습니다 — 열린 문서는 그대로 둡니다.' : '읽기를 멈췄습니다.', 'info', 3000);
@@ -2686,18 +2699,19 @@ export class NcViewerApp implements PanelHost {
     if ((role === 'tab' && tabMove(ev, 0, 1) >= 0) || (role === 'separator' && ev.key.startsWith('Arrow'))) return;
     // 원호 접선 Shift 잠금은 코어보다 먼저(아래 viewer 갈래·캔버스 키가 코어에 넘기면 코어는 잠금이 있으면 그대로 둔다)
     if (ev.key === 'Shift' && !ev.repeat && !isEditableTarget(t as (HTMLElement & { type?: string }) | null)) this.mlock?.shiftDown();
-    if (this.busy && ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.cancelLoad();
-      return;
-    }
+    // 257차: 열린 메뉴의 Esc가 읽기 멈추기보다 먼저(메뉴만 닫는다) — 도구 막대·제목 막대는 덮개 밖이라 읽는 동안에도 메뉴를 열 수 있는데, 메뉴 안 Esc가 메뉴는 연 채 읽기를 멈췄다
     if (this.openMenu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
       const btn = this.openMenu.wrap.querySelector('button');
       this.closeMenu();
       (btn as HTMLButtonElement | null)?.focus();
+      return;
+    }
+    if (this.busy && ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cancelLoad();
       return;
     }
     // 226차(WCAG 1.4.13 닫을 수 있음): 좁은 화면 판단 띠 줄에 키보드 초점이 들어 펼친 글(styles.css 223차)은 3D 보기를 더 덮는데 초점을 옮기지 않고 접을 길이 없었다 —
