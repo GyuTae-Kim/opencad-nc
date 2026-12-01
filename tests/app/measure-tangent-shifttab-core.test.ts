@@ -57,6 +57,8 @@ const frames = async (n = 8): Promise<void> => {
 };
 type Inner = { mlock: MeasureLock };
 const sameSnap = (a: MeasureHoverSnap | null | undefined, b: MeasureHoverSnap | undefined): boolean => !!a && !!b && a.snap === b.snap && a.point.every((x, i) => Math.abs(x - b.point[i]!) < 1e-9);
+/** 276차: 잠금 안내 [글, aria-live] — 잠그지 않은 안내는 aria-live=off 조각(measure-lock.ts hint — 화면 낭독기 알림 홍수), Shift로 잠근 글은 글 그대로(null) */
+const hintOf = (h: string | Node | null): [string | null, string | null] => (h instanceof Element ? [h.textContent, h.getAttribute('aria-live')] : [h as string | null, null]);
 
 /** 세계 점 p의 화면 자리(조금 옆)로 포인터 사건(shift = Shift를 누른 채) */
 function ptrAt(v: Viewer3d, type: string, p: readonly number[], dx = 1, dy = 1, shift = false): void {
@@ -136,14 +138,14 @@ describe('116차: 원호 위 Shift+Tab을 누르려고 먼저 누른 Shift의 �
     expect(n).toBeGreaterThanOrEqual(2);
     expect(sameSnap(v.measureHoverSnap, list[0])).toBe(true);
     expect(snap()).toMatchObject({ lock: null, hoverLock: 'tangent' });
-    expect(lock.hint(false, false)).toBe(SHIFT_LOCK_HINTS.tangent);
+    expect(hintOf(lock.hint(false, false))).toEqual([SHIFT_LOCK_HINTS.tangent, 'off']);
 
     // Shift 누름: 앱이 코어보다 먼저 접선으로 잠근다(코어 출처 'api')
     key(v, 'Shift', true);
     await frames();
     expect(v.measureInferenceLock).toMatchObject({ kind: 'parallel', source: 'api' });
     expect(snap()).toMatchObject({ lock: 'tangent', tip: '접선 방향 · 잠금' });
-    expect(lock.hint(false, false)).toBe(LOCK_HINTS.tangent);
+    expect(hintOf(lock.hint(false, false))).toEqual([LOCK_HINTS.tangent, null]);
 
     // 같은 누름의 Shift+Tab: 잠금을 풀고 잠그지 않은 그 자리 후보의 끝(코어 Tab 돌리기 — cycle 차례)
     const back = key(v, 'Tab', true);
@@ -154,7 +156,7 @@ describe('116차: 원호 위 Shift+Tab을 누르려고 먼저 누른 Shift의 �
     expect(v.measureHoverSnap!.cycle).toEqual({ index: n - 1, count: n });
     expect(app.state().measureLock).toMatchObject({ lock: null, tip: tipOf(list[n - 1], ` ${n}/${n}`) });
     expect(app.state().measureLock).toEqual(snap());
-    expect(lock.hint(false, false)).not.toBe(LOCK_HINTS.tangent);
+    expect(hintOf(lock.hint(false, false))[0]).not.toBe(LOCK_HINTS.tangent);
 
     // 같은 누름의 4화소 안 이동(Shift 누른 채)·Shift 되풀이·다른 Shift 키 누름: 다시 잠그지 않고 돌린 후보 그대로
     ptrAt(v, 'pointermove', MID, 3, 2, true);

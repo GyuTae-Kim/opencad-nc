@@ -77,6 +77,30 @@ export function putLive(el: Element, ...nodes: (Node | string)[]): void {
   liveKeys.set(el, keys);
 }
 
+/** 276차: 묶음 열쇠(칸·깎기 탭)마다 마지막으로 넣은 때와 미룬 넣기 시계 */
+const calms = new WeakMap<object, { at: number; t?: ReturnType<typeof setTimeout> }>();
+
+/**
+ * 276차(화면 낭독기 알림 홍수): 잦게 바뀌는 알림 칸 글을 열쇠마다 1초에 한 번만 넣는다(put) — 1초 안에 다시 오면 1초가 찼을 때 마지막 것 하나(그사이 것은 버림).
+ * 화면 낭독기는 알림 칸이 바뀔 때마다 그 글을 줄에 쌓아, 읽는 중 단계 글(작은·중간 파일은 0.1~0.3초 사이에 단계 넷)·판재 따라가기 막대 끌기(가공마다 상태 막대)의
+ * 지난 글을 문서를 연 뒤·끌기를 멈춘 뒤까지 읽었다. put 없이 부르면 미룬 것을 버리고 처음으로(칸이 숨을 때·다른 길로 곧바로 넣을 때)
+ */
+export function calm(key: object, put?: () => void): void {
+  const s = calms.get(key) ?? { at: -1e9 };
+  clearTimeout(s.t);
+  if (!put) {
+    calms.delete(key);
+    return;
+  }
+  calms.set(key, s);
+  const wait = s.at + 1000 - performance.now();
+  if (wait > 0) s.t = setTimeout(() => calm(key, put), wait);
+  else {
+    s.at = performance.now();
+    put();
+  }
+}
+
 let toastHost: HTMLElement | null = null;
 /** 227차: 알림 상자 비키기(unhide)를 문서에 달았는가(한 번만 — 몸을 간 시험이 새 상자를 붙여도 듣는 쪽은 지금 상자를 본다) */
 let watching = false;

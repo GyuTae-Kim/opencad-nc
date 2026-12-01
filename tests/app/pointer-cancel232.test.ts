@@ -44,6 +44,8 @@ const PRESS_SITES: readonly Site[] = [
   { row: 10, file: 'src/app/panel.ts', line: "grip.addEventListener('pointerdown', (ev) => {", what: '패널 크기 손잡이 끌기 시작(탭의 다음 크기는 떼기)', judge: '④' },
   { row: 11, file: 'src/app/shortcuts.ts', line: "back.addEventListener('pointerdown', (e) => {", what: '마우스 막 바깥 누름에 도움 창 닫기(값 없음 — 다시 열면 됨), 손가락·펜은 click', judge: '③' },
   { row: 12, file: 'src/app/viewer-ui.ts', line: "el.addEventListener('pointerdown', (ev) => {", what: '단면 손잡이 끌기 시작', judge: '셈 밖' },
+  // 276차: 판재 따라가기 막대를 누른 채 끄는 동안 표시만(누름 자체는 결과 없음 — 걸음은 input, 끝은 change)
+  { row: 13, file: 'src/app/sim.ts', line: "range.addEventListener('pointerdown', () => (drag = true));", what: '판재 따라가기 막대 끌기 표시(지금 가공 고르기를 1초에 한 번 — 276차)', judge: '셈 밖' },
 ];
 
 function tsFiles(dir: string): string[] {
@@ -75,9 +77,10 @@ describe('소스 글: 누름 사건 자리', () => {
     const outside = [...seen].filter(([k, n]) => want.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} ×${n}`);
     const stale = [...want.keys()].filter((k) => !seen.has(k)).map((k) => k.replace('\t', ': '));
     expect({ outside, stale }).toEqual({ outside: [], stale: [] });
-    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(7);
+    // 276차: sim.ts 판재 따라가기 막대(13 — 셈 밖) 하나 더 — 7 → 8파일
+    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(8);
     const by = (j: Judge): number[] => PRESS_SITES.filter((s) => s.judge === j).map((s) => s.row);
-    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
+    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12, 13], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
   });
 });
 

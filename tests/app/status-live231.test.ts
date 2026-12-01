@@ -112,6 +112,8 @@ const LIVE_SITES: readonly Row[] = [
   ['7', 'src/app/dom.ts', "role: fail === was ? null : 'alert'", 1, '탭 몸통 받기 실패 글(220차 같은 글이면 role 없이)', '둠'],
   ['8', 'src/app/keysnap.ts', "class: 'key-live', role: 'status', 'aria-live': 'polite'", 1, '가상 커서 알림(같은 글은 NBSP로 의도된 다시 읽기만)', '둠'],
   ['9', 'src/app/measure-lock.ts', "class: 'measure-flash', role: 'status'", 1, '측정 띠 위 알림(117차 늘 있는 칸)', '둠'],
+  // 276차: 상태 줄(4)·측정 띠(3) 안의 잠금 안내 조각 — 잠그지 않은 안내(마우스가 축에 들고 날 때마다 바뀜)·가상 커서가 켜진 동안의 잠금 글(가상 커서 알림과 같은 글)은 알리지 않음(tests/app/liveregion276)
+  ['4', 'src/app/measure-lock.ts', "h('span', { 'aria-live': 'off' }, t)", 1, '상태 줄·측정 띠 잠금 안내 조각(aria-live=off — 276차)', '고침'],
   ['10', 'src/app/panel.ts', "class: 'panel-foot', hidden: true, 'aria-live': 'polite'", 1, '패널 아래 띠 — 다시 그릴 때 바뀐 마디만(putLive)', '고침'],
   ['11', 'src/app/panel.ts', "class: 'play-state', 'aria-live': 'off'", 1, '재생 상태 — 줄마다 바뀌어 알리지 않음', '셈 밖'],
   ['12', 'src/app/panel.ts', "class: 'mono-dim find-count', 'aria-live': 'polite'", 1, '찾기 수(221차 지은 글이 바뀔 때만)', '둠'],
