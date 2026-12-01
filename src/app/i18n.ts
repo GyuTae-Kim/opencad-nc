@@ -5,8 +5,8 @@ import { currentLanguage, languages, languageUrl, metadataForLanguage, registerC
 // 212차: 사전 조각을 받지 못한 알림(dom.ts — 둘 다 첫 화면 모듈, 서로의 값을 모듈 맨 위에서 쓰지 않아 돌아 가져와도 된다)
 import { loadDone, loadFailed } from './dom';
 import type { FileText, Mixed } from './filetext';
-// 221차: 화면 글에 넣는 수 꼴의 언어(format.ts — 셈 수 천 단위·프로그램 값 천 단위 쉼표). active와 함께 정한다
-import { setNumberLanguage } from './format';
+// 221차: 화면 글에 넣는 수 꼴의 언어(format.ts — 셈 수 천 단위·프로그램 값 천 단위 쉼표). active와 함께 정한다. 264차: 화면 언어도 적어 둔다(브라우저 쪽 번역이 바꾸는 <html lang> 대신 앱이 읽는다)
+import { setNumberLanguage, setScreenLanguage } from './format';
 
 const loaders: Record<string, () => Promise<{default: Record<string,string>}>> = {
   en: () => import('../../site/locales/en.json'), ja: () => import('../../site/locales/ja.json'),
@@ -161,7 +161,7 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
   if (!/[가-힣]/.test(titleSource)) titleSource = site.title;
   function metadata(): void {
     const data = metadataForLanguage(language);
-    document.documentElement.lang = language;
+    document.documentElement.lang = language; setScreenLanguage(language);
     document.title = titleText(titleSource);
     const fields: [string,string][] = [
       ['meta[name="description"]',data.description],['meta[name="author"]',data.author.name],['meta[property="og:locale"]',data.locale],
@@ -241,7 +241,7 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
   observer.observe(presentationRoot,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']});
   if (language !== first) failed(first);
   return () => {
-    setNumberLanguage((active = 'ko'));
+    setNumberLanguage((active = 'ko')); setScreenLanguage('');
     observer.disconnect(); titleObserver.disconnect(); control.dispose();
     for (const [view,label] of originalViews) VIEW_LABELS[view as keyof typeof VIEW_LABELS]=label;
     cubeLabels();
