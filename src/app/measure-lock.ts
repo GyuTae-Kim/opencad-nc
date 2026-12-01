@@ -446,7 +446,8 @@ export class MeasureLock {
     this.button = h('button', { class: 'mb-btn icon mb-lock', type: 'button', title: '지금 방향 잠그기(다시 누르면 풀기)', 'aria-label': '방향 잠금', 'aria-pressed': 'false', hidden: true, html: icon('lock') });
     let pressedAt = -Infinity;
     this.button.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
+      // 266차: 마우스 누름은 손가락·펜 누름 뒤 click 무시(1초)를 푼다 — 그 사이 마우스로 누른 click이 먹혔다(2-in-1에서 섞어 씀)
+      if (e.pointerType === 'mouse') return void (pressedAt = -Infinity);
       e.preventDefault();
       pressedAt = performance.now();
       this.toggle();

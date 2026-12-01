@@ -648,6 +648,8 @@ export class NcViewerApp implements PanelHost {
         this.syncAccept();
         this.renderStatus();
         this.panel.onMeasure();
+        // 266차: 코드 줄 높이(손가락 24·마우스 18)도 — 마우스로 만든 목록이 손가락에서 18px로 남았다
+        this.panel.onPointer();
       });
     } catch {
       /* matchMedia가 없는 환경 */

@@ -305,6 +305,11 @@ export class NcPanel {
     this.renderFoot();
   }
 
+  /** 266차: 입력 방식이 바뀌면(앱의 손가락 질의 change — 키보드를 떼거나 마우스를 잇는 2-in-1) 코드 줄 높이도 ensureCode처럼(처음 만든 때 값으로 남았다) */
+  onPointer(): void {
+    this.code?.setRowHeight(this.host.touch ? 24 : 18);
+  }
+
   /** 정보 탭의 묶음 목록 등 다시 그리기 */
   refresh(): void {
     if (this.doc && this.doc.panelTab !== 'code') this.render();
