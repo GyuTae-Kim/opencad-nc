@@ -1231,7 +1231,8 @@ export class SimView {
         h(
           'tr',
           {},
-          h('td', { translate: named !== undefined ? 'no' : null }, name),
+          // 260차(WCAG 1.4.10): 이름 칸은 정보 탭 공구 표처럼 감는다 — 긴 공구 이름이 열을 넓혀 종류·지름 칸이 굴림 상자 밖으로 밀렸다
+          h('td', { class: 'wrap', translate: named !== undefined ? 'no' : null }, name),
           h('td', {}, kind),
           h('td', { class: 'sim-num' }, dia),
           h('td', { class: 'sim-num' }, extra),
