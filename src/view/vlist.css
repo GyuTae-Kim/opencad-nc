@@ -40,6 +40,8 @@
   padding: 0 8px 0 4px;
   color: var(--text-faint);
   text-align: right;
+  /* 269차: 여러 줄을 끌어 골라 복사하면 줄 번호는 빼고 줄 글만 — Safari(macOS·iOS)는 접두어 꼴만 읽어 줄 번호가 섞였다(코어 3D 보기 덮개와 같은 둘) */
+  -webkit-user-select: none;
   user-select: none;
 }
 .vlist-row .tx {

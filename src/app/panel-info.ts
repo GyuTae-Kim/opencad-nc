@@ -102,6 +102,15 @@ export function renderTab(p: InfoPanel, d: NcDoc): void {
 
 // ───────────────────────── 공구(G-code·Heidenhain) ─────────────────────────
 
+/**
+ * 269차: 표 줄 안 글을 끌어 골라 둔 누름인가(브라우저는 한 줄 안 한 칸·여러 칸을 끌어 골라도 끝에 그 줄로 click을 보낸다). 줄 누름(강조·고르기)은 표 몸통을 통째로
+ * 다시 그려 고른 글을 지웠다 — 공구 하나의 이름·지름·시간·이송 길이, 가공 하나의 이름·값을 복사하지 못했다. 여러 줄에 걸친 끌기는 click이 줄에 오지 않는다
+ */
+function textPicked(el: Element): boolean {
+  const s = getSelection();
+  return !!s && !s.isCollapsed && el.contains(s.anchorNode);
+}
+
 function renderTools(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc;
   if (!nc) return;
@@ -148,6 +157,8 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     if (t.cutMin && t.cutMax) tr.title = `${tr.title} · ${cutRangeText(t.cutMin, t.cutMax, u)}`;
     const selLine = toolSelectLine(nc, t.number, t.firstLine);
     tr.addEventListener('click', (ev) => {
+      // 269차: 줄 안 글을 골라 둔 한 번 누름은 줄 누름으로 치지 않는다(textPicked) — 두 번 누르기(브라우저가 낱말을 고른다)는 그대로 맞춰 보기
+      if (ev.detail < 2 && textPicked(tr)) return;
       if (ev.detail >= 2) {
         // 두 번 누르기: 강조를 켠 채 그 공구 경로에 맞춰 보기
         p.host.setHighlight(items);
@@ -231,7 +242,8 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
       detailCell,
       h('td', {}, o.enabled ? h('span', { class: 'chip' }, '켜짐') : h('span', { class: 'chip warn' }, '꺼짐')),
     );
-    tr.addEventListener('click', () => p.host.selectMprOp(o.index));
+    // 269차: 줄 안 글을 골라 둔 누름은 가공을 고르지 않는다(textPicked — 고르면 표를 다시 그려 고른 글이 사라졌다)
+    tr.addEventListener('click', () => void (textPicked(tr) || p.host.selectMprOp(o.index)));
     tbody.append(tr);
   }
   p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, '가공'), h('th', {}, '종류'), h('th', {}, '값'), h('th', {}, '상태'))), tbody)));
