@@ -201,6 +201,31 @@ describe('코어 나눠 받기', () => {
     expect(m?.noticeViews).toBe((await import('../../src/app/notices')).noticeViews);
   });
 
+  it('258차: 문서를 연 뒤에만 쓰는 함수(doc-late.ts)는 첫 화면 그래프 밖 — notices.ts가 다시 내보내 판단 띠 조각에 들고, 옮긴 이름이 첫 화면 모듈로 돌아오면 실패', async () => {
+    const { files } = walk(join(ROOT, 'src/app/main.ts'));
+    const rel = [...files].map((f) => relative(ROOT, f));
+    expect(rel).not.toContain('src/app/doc-late.ts');
+    // 판단 띠 조각 입구(notices.ts)가 정적으로 가져와 같은 조각에 든다 — 따로 받는 import()는 없다(새 조각 0)
+    expect([...walk(join(ROOT, 'src/app/notices.ts')).files].map((f) => relative(ROOT, f))).toContain('src/app/doc-late.ts');
+    const dyn: string[] = [];
+    for (const f of files) {
+      if (f.startsWith(CORE)) continue;
+      for (const s of dynamicSpecs(readFileSync(f, 'utf8'))) if (s === './doc-late') dyn.push(relative(ROOT, f));
+    }
+    expect(dyn).toEqual([]);
+    // 옮긴 이름이 첫 화면 그래프의 앱 모듈에서 다시 정의되면 첫 화면 JS가 258차 빌드만큼 다시 커진다(README 개발 258차 문단)
+    const names = ['moveState', 'wcsLabel', 'toolShape', 'toolMarker', 'selectionSummary', 'moveSegments', 'replaceResult', 'selectedLineText', 'footLines'];
+    const late = stripComments(readFileSync(join(ROOT, 'src/app/doc-late.ts'), 'utf8'));
+    for (const name of names) {
+      expect(late, name).toMatch(new RegExp(`^export function ${name}\\(`, 'm'));
+      for (const f of rel.filter((x) => x.startsWith('src/'))) expect(stripComments(readFileSync(join(ROOT, f), 'utf8')), `${f} ${name}`).not.toMatch(new RegExp(`^(?:export )?(?:const|function) ${name}\\b`, 'm'));
+    }
+    // 첫 화면 모듈은 옮긴 함수를 core.ts docLate()로만 부른다 — 코어(와 판단 띠 조각)를 받은 뒤 같은 함수
+    const { loadViewerCore, docLate } = await import('../../src/app/core');
+    await loadViewerCore();
+    expect(docLate().moveState).toBe((await import('../../src/app/doc-late')).moveState);
+  });
+
   it('훑기는 인라인 type만 쓴 가져오기와 다시 내보내기도 값 가져오기로 잡는다', () => {
     const files: Record<string, string> = {
       '/x/a.ts': "import { b } from './b';\nimport type { Viewer3d } from 'opencad-viewer3d';\n// import { Viewer3d } from 'opencad-viewer3d';\n",

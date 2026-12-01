@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../../src/app/payload';
-import { moveState as moveStateMixed, moveSummary as moveSummaryMixed, wcsLabel } from '../../src/app/doc';
+import { moveSummary as moveSummaryMixed } from '../../src/app/doc';
+// 258차: 이동 상태·좌표계 이름은 문서를 연 뒤에만 써 doc.ts(첫 화면)에서 판단 띠 조각의 doc-late.ts로 옮겼다
+import { moveState as moveStateMixed, wcsLabel } from '../../src/app/doc-late';
 import { plainText } from '../../src/app/filetext';
 
 // 54차: 공구 이름(이름만 있는 공구)은 파일 글이 섞인 글 — 원문으로 견준다

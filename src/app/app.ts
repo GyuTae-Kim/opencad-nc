@@ -25,13 +25,14 @@ import { GCODE_EXTENSIONS, HEIDENHAIN_EXTENSIONS, MPR_EXTENSIONS, NC_EXTENSIONS,
 import { PLAY_SPEEDS, advance, formatDuration, lastMoveOfLine, moveEndTime, pointAlong, stepTarget, totalTime, type PlaySpeed } from '../view/playback';
 // 측정 도구 자체(aim·measure-lock·snap·tangent)는 문서를 열 때 나눠 받는다(core.ts loadMeasureTools) — 여기서는 형만
 import type { TouchAim } from './aim';
-import { FirstUse, isChunkLoadError, loadMeasureTools, loadViewerCore, loadViewerUi, measureFailText, noticeUi, viewerUi } from './core';
+import { FirstUse, docLate, isChunkLoadError, loadMeasureTools, loadViewerCore, loadViewerUi, measureFailText, noticeUi, viewerUi } from './core';
 import type { KeySnap } from './keysnap';
 import { ParseWorkerClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 'opencad-site-kit/analytics';
 import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
-import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, moveSegments, moveState, mprOps, pathOrigin, playPosition, replaceResult, sceneCounts, sceneFeatures, selectionSummary, statusParts, toolMarker, unitLabel, warningLabel, type NcDoc } from './doc';
+// 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
+import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
@@ -1353,7 +1354,7 @@ export class NcViewerApp implements PanelHost {
       this.setBusy(null);
       this.stopPlay();
       const cam = !unitsChanged ? this.viewer?.getCamera() : null;
-      replaceResult(d, res, opts);
+      docLate().replaceResult(d, res, opts);
       this.sim?.docChanged(d);
       this.error = null;
       this.applyDoc(d, cam ?? null);
@@ -2011,7 +2012,7 @@ export class NcViewerApp implements PanelHost {
     const v = this.viewer;
     if (!v) return;
     // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준(코어 SegmentHighlightOptions.origin)
-    v.setHighlightSegments(d && d.selMoves.length ? moveSegments(d.scene, d.selMoves) : null, { width: 3, hidden: 0.35, origin: d ? pathOrigin(d.scene) : undefined });
+    v.setHighlightSegments(d && d.selMoves.length ? docLate().moveSegments(d.scene, d.selMoves) : null, { width: 3, hidden: 0.35, origin: d ? pathOrigin(d.scene) : undefined });
   }
 
   // ───────────────────────── 보기 명령 ─────────────────────────
@@ -2450,12 +2451,13 @@ export class NcViewerApp implements PanelHost {
       return;
     }
     const end = v.setDrawLimitBySegmentId(move, { ghost: 0.14 });
-    const seg = moveSegments(d.scene, [move], 4096);
+    const late = docLate();
+    const seg = late.moveSegments(d.scene, [move], 4096);
     // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준 — 표시 자리는 원점을 더한 세계 점
     const q = pointAlong(seg, frac);
     const o = pathOrigin(d.scene);
     const pos = (q && o ? q.map((x, k) => x + o[k]!) : q) ?? end ?? moveEndPoint(d.nc, move);
-    const mk = toolMarker(d.nc, move, this.settings.toolSize);
+    const mk = late.toolMarker(d.nc, move, this.settings.toolSize);
     v.setMarker(pos, mk.kind, mk.radius ? { radius: mk.radius } : {});
   }
 
@@ -2517,7 +2519,7 @@ export class NcViewerApp implements PanelHost {
     this.stWarn.hidden = !wl;
     putLive(this.stWarn, wl);
     // 측정 도구 조각을 받는 동안(받은 뒤 측정을 켠다)
-    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [MEASURE_LOADING] : selectionSummary(d, this.measuring, this.touch);
+    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [MEASURE_LOADING] : docLate().selectionSummary(d, this.measuring, this.touch);
     // 측정 결과의 붙잡은 종류(예: 중심 → 끝점)는 이름마다 따로 번역되게 조각으로 붙인다(잠근 선 위에 찍었으면 "잠금")
     const sp = d.measure ? snapPair(d.measure) : null;
     // 방향 잠금 안내(첫 점을 찍은 뒤): 잠근 방향이나 Shift·화살표 — 안내 글과 따로 둔다(번역이 안내 글 전체를 찾게)
@@ -2597,7 +2599,7 @@ export class NcViewerApp implements PanelHost {
     s.time.textContent = at;
     // 줄(작업 파일 이름)·상태(이름 붙은 공구)에 파일 글이 섞인다 — 지금 언어로 옮겨 담는다(data-i18n-skip)
     s.line.replaceChildren(...mixNodes(info.line >= 0 && this.doc ? lineLabel(this.doc, info.line) : []));
-    const st = d.nc && info.move >= 0 ? moveState(d.nc, info.move, unitLabel(d.scene.units)) : null;
+    const st = d.nc && info.move >= 0 ? docLate().moveState(d.nc, info.move, unitLabel(d.scene.units)) : null;
     s.state.replaceChildren(...mixNodes(st ? mix`${st.motion} · ${st.modal}` : []));
     s.play.innerHTML = icon(this.playing ? 'pause' : 'play');
     s.play.setAttribute('aria-label', this.playing ? '재생 멈춤' : '재생');

@@ -1,0 +1,245 @@
+/**
+ * 문서를 연 뒤에만 쓰는 순수 함수(258차 — 첫 화면 JS에서 뺐다): 이동 상태(재생 띠·패널 재생 칸·아래 띠), 재생 공구 표시, 상태 줄의 고른 것 요약,
+ * 고른 이동의 선분(강조·재생 표시), 다시 읽은 결과 끼우기, 패널 아래 띠의 줄.
+ *
+ * 판단 띠 조각(notices.ts — 216차)이 다시 내보내 같은 조각에 든다(새 조각 0). 그 조각은 코어처럼 꼭 받는 조각이라(core.ts loadViewerCore)
+ * 문서는 이 함수들을 받은 뒤에만 생긴다(app.ts setDoc은 openBuffer의 `await this.ensureViewer()` 뒤에서만). 그래서 앱·패널은 문서가 있는 자리에서만
+ * core.ts docLate()로 부르고 받는 중 깃발·실패 길이 없다(부르는 차례는 전과 같은 동기). 받지 못해도 문서를 여는 조각(3D 보기 띠 viewer-ui·
+ * 정보 탭 panel-info·측정 도구)에 넣지 않은 까닭은 notices.ts와 같다 — 그 조각이 늦거나 받지 못하면 상태 줄·재생 띠·아래 띠가 깨진다.
+ * 글자는 doc.ts(moveState·wcsLabel·toolShape·toolMarker·selectionSummary·moveSegments·replaceResult·selectedLineText)와
+ * panel.ts(renderFoot 몸통 → footLines)에서 그대로 옮겼다.
+ * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖·notices.ts 그래프 안이고, 옮긴 이름이 첫 화면 모듈로 돌아오지 않는지 본다)
+ */
+import type { Scene3d } from 'opencad-viewer3d';
+import { isPanelKind } from '../extensions';
+import {
+  FLAG_COMP_LEFT,
+  FLAG_COMP_RIGHT,
+  FLAG_COOLANT,
+  FLAG_CYCLE,
+  FLAG_INVERSE_TIME,
+  FLAG_MACHINE_EST,
+  FLAG_START_EST,
+  FLAG_PER_REV,
+  FLAG_TOOL_LENGTH,
+  MODAL_INC,
+  MODAL_PLANE,
+  MODAL_POLAR,
+  MODAL_XF,
+  MOVE_KIND_NAMES,
+  PLANE_AXES,
+} from '../model';
+import { sourceLine } from '../text';
+import { idRange } from '../view/playback';
+import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
+import { fileSpan, h, mixSpan } from './dom';
+import { joinMixed, mix, type Mixed } from './filetext';
+import { fmtCount, fmtInt, fmtNum, fmtPt } from './format';
+import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
+import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
+
+/** 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다) */
+export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): void {
+  d.kind = res.kind;
+  d.scene = res.scene;
+  d.nc = res.nc ?? null;
+  d.mpr = res.mpr ?? null;
+  d.ms = res.ms;
+  d.ncOptions = { ...opts };
+  // 작업: 주 프로그램을 바꾸면 이름도 바꾼다. 다시 읽은 글에는 잇지 않은 파일이 없으므로 앞의 것을 둔다
+  if (res.job) {
+    d.job = { ...res.job, skipped: res.job.skipped.length ? res.job.skipped : (d.job?.skipped ?? []) };
+    d.name = res.job.main;
+  } else d.job = null;
+  d.hiddenGroups.clear();
+  d.highlight = [];
+  d.pick = null;
+  d.measure = null;
+  d.selLine = -1;
+  d.selMoves = [];
+  d.selKey = null;
+  d.playSec = null;
+  d.playMove = -1;
+  if (!panelTabs(d).some(([k]) => k === d.panelTab)) d.panelTab = panelTabs(d)[0]![0];
+}
+
+/**
+ * 이동 번호들을 장면의 선분 쌍으로(호는 나눈 선분). segmentIds가 오름차순인 NC 선분 묶음(nc-*)만 본다.
+ * 반경 보정 경로(nc-comp)는 프로그램 경로가 아니므로 빼고, withComp면 넣는다.
+ */
+export function moveSegments(scene: Scene3d, moveIds: readonly number[], maxSegs = 200_000, withComp = false): Float32Array {
+  const parts: Float32Array[] = [];
+  let n = 0;
+  const want = [...new Set(moveIds)].sort((a, b) => a - b);
+  for (const l of scene.lines) {
+    const ids = l.segmentIds;
+    if (!ids || !l.id.startsWith('nc-') || (!withComp && l.id === 'nc-comp')) continue;
+    for (const m of want) {
+      const [a, b] = idRange(ids, m);
+      if (b <= a) continue;
+      parts.push(l.positions.subarray(a * 6, b * 6));
+      n += b - a;
+      if (n >= maxSegs) break;
+    }
+    if (n >= maxSegs) break;
+  }
+  const out = new Float32Array(Math.min(n, maxSegs) * 6);
+  let o = 0;
+  for (const p of parts) {
+    const k = Math.min(p.length, out.length - o);
+    if (k <= 0) break;
+    out.set(p.subarray(0, k), o);
+    o += k;
+  }
+  return out;
+}
+
+/** 공구 이름 → 재생 표시 모양: 볼 → 'ball', 드릴·센터·모따기·탭 → 'cone', 엔드밀·페이스밀 → 'cylinder' (모르면 null) */
+export function toolShape(name: string | undefined): 'ball' | 'cone' | 'cylinder' | null {
+  if (!name) return null;
+  if (/BALL|\bBN\b|KUGEL|볼/i.test(name)) return 'ball';
+  if (/DRILL|SPOT|CENT(?:ER|RE)|CHAMF|C'?SINK|COUNTERSINK|\bTAP|BOHR|ZENTRIER|FASE|SENK|REAM|드릴|센터|모따기|탭|리머/i.test(name)) return 'cone';
+  if (/MILL|ENDMILL|\bEM\b|FLAT|FACE|SHELL|SLOT|BULL|FR(?:AE|A|Ä)S|엔드밀|평|페이스/i.test(name)) return 'cylinder';
+  return null;
+}
+
+/**
+ * 재생 중 공구 표시: 모양은 공구 이름(모르면 원뿔), 실제 크기(realSize)면 반지름 = 지름/2(지름을 모르면 화면 크기)
+ */
+export function toolMarker(nc: Pick<NcPayload, 'moves' | 'tools'>, move: number, realSize: boolean): { kind: 'ball' | 'cone' | 'cylinder'; radius?: number } {
+  const t = move >= 0 && move < nc.moves.count ? nc.moves.tool[move]! : -1;
+  const tool = t >= 0 ? nc.tools.find((x) => x.number === t) : undefined;
+  const kind = toolShape(tool?.name) ?? 'cone';
+  const d = tool?.diameter;
+  return realSize && d && d > 0 ? { kind, radius: d / 2 } : { kind };
+}
+
+/** 작업 좌표계 번호 → 이름 */
+export function wcsLabel(idx: number, dialect: string): string {
+  if (idx === 255) return '기계 좌표(G53)';
+  if (idx <= 5) return `G${54 + idx}`;
+  return dialect === 'siemens' ? `G${505 + idx - 6}` : `G54.1 P${idx - 5}`;
+}
+
+/**
+ * 현재 블록(이동 i) 상태 한 덩어리: 끝점 X·Y·Z, 이송·주축·냉각, 공구·H·D, 모달 G(좌표계·G90/G91·평면·보정·이송 꼴·극좌표·변환),
+ * 고정 사이클, 원호(중심·반지름·중심각). 줄마다 하나씩(패널 아래 띠·재생 띠)
+ */
+export function moveState(nc: NcPayload, i: number, units: string): { pos: string; motion: string; modal: Mixed; arc: string } | null {
+  const m = nc.moves;
+  if (i < 0 || i >= m.count) return null;
+  const k = (i + 1) * 3;
+  const u = units ? ` ${units}` : '';
+  const pos = `X ${fmtNum(m.points[k]!)} · Y ${fmtNum(m.points[k + 1]!)} · Z ${fmtNum(m.points[k + 2]!)}${u}`;
+  const fl = m.flags[i]!;
+  const kind = MOVE_KIND_NAMES[m.kind[i]!] ?? 'feed';
+  const sp = m.spindle[i]!;
+  const parts: string[] = [KIND_LABEL[kind] ?? kind];
+  if (kind !== 'rapid' && m.feed[i]! > 0) parts.push(`F${fmtNum(m.feed[i]!, 1)}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}`);
+  parts.push(sp > 0 ? `S${Math.round(sp)} M3` : sp < 0 ? `S${Math.round(-sp)} M4` : '주축 정지');
+  if (fl & FLAG_COOLANT) parts.push('냉각');
+  const t = m.tool[i]!;
+  const h = m.hNum[i]!;
+  const dd = m.dNum[i]!;
+  const tl = [t >= 0 ? toolLabel(nc, t) : '공구 없음', fl & FLAG_TOOL_LENGTH ? `G43${h >= 0 ? ` H${h}` : ''}` : '', fl & FLAG_COMP_LEFT ? `G41${dd >= 0 ? ` D${dd}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${dd >= 0 ? ` D${dd}` : ''}` : ''].filter(Boolean);
+  const md = m.modal[i]!;
+  const g: string[] = [wcsLabel(m.wcs[i]!, nc.dialect), md & MODAL_INC ? 'G91' : 'G90', ['G17', 'G18', 'G19'][md & MODAL_PLANE] ?? 'G17'];
+  if (md & MODAL_POLAR) g.push('G16');
+  if (md & MODAL_XF) g.push('좌표 변환');
+  const cyc = md >> 8;
+  if (fl & FLAG_CYCLE) g.push(cyc ? `G${cyc} 사이클` : '사이클');
+  if (fl & FLAG_MACHINE_EST) g.push('기계 좌표 쪽(추정)');
+  else if (fl & FLAG_START_EST) g.push('출발 높이 추정(기계 좌표 쪽)');
+  let arc = '';
+  const ai = m.arc[i]!;
+  if (kind === 'arc' && ai >= 0) {
+    const a = nc.arcs;
+    const plane = a.plane[ai]!;
+    const [a0, a1] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
+    const c = [a.center[ai * 3]!, a.center[ai * 3 + 1]!, a.center[ai * 3 + 2]!];
+    const r = Math.hypot(m.points[i * 3 + a0]! - c[a0]!, m.points[i * 3 + a1]! - c[a1]!);
+    const sw = (a.sweep[ai]! * 180) / Math.PI;
+    arc = `중심 ${fmtPt(c)} · R ${fmtNum(r)} · ${sw < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs(sw), 1)}°`;
+  }
+  // 공구 이름(이름만 있는 공구)은 파일 글
+  return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc };
+}
+
+/**
+ * 상태 막대 오른쪽: 고른 것 한 줄 요약(측정이 있으면 측정 먼저).
+ * measuring은 측정 모드가 켜져 있는지(결과가 없으면 안내 글), touch는 손가락 기기인지(안내에서 Esc 설명을 뺀다).
+ */
+export function selectionSummary(d: NcDoc | null, measuring = false, touch = false): Mixed {
+  if (!d) return [];
+  const u = unitLabel(d.scene.units);
+  if (d.measure) {
+    const m = d.measure;
+    return [`거리 ${fmtNum(m.distance)}${u ? ` ${u}` : ''} · dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`];
+  }
+  if (measuring) return [statusMeasureHint(touch)];
+  const p = d.pick;
+  if (d.nc && d.selLine >= 0) {
+    const head = lineLabel(d, d.selLine);
+    if (p && (p.kind === 'line' || p.kind === 'point') && p.id.startsWith('nc-') && p.index >= 0 && p.index < d.nc.moves.count) return mix`${head} · ${moveSummary(d.nc, p.index)} · ${fmtPt(p.point)}`;
+    const n = d.selMoves.length;
+    return n ? mix`${head} · 이동 ${fmtCount(n)}` : mix`${head} · 이동 없음`;
+  }
+  if (isPanelKind(d.kind) && d.selKey !== null) {
+    const op = mprOps(d.scene)[Number(d.selKey)];
+    // 조각마다 따로 번역되게 " · "로 잇는다(가공 이름이 앱이 지은 한국어여도 — 예: PGI "수직 드릴 Ø5 × 13" — 그 언어로, MPR 가공 이름은 파일 글)
+    if (op) return mix`가공 ${op.index + 1} · ${opLabel(d, op)}${op.enabled ? '' : ' · 꺼짐'}`;
+  }
+  if (p) {
+    const item = p.kind === 'mesh' ? d.scene.meshes.find((m) => m.id === p.id) : p.kind === 'line' ? d.scene.lines.find((l) => l.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
+    return mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt(p.point)}`;
+  }
+  return [];
+}
+
+/** 고른 줄의 원문(패널 아래 띠) */
+export function selectedLineText(d: NcDoc, max = 120): string {
+  if (d.selLine < 0) return '';
+  const t = (d.nc ? sourceLine(d.nc.source, d.selLine) : (d.mpr?.lines[d.selLine] ?? '')).trim();
+  return t.length > max ? `${t.slice(0, max)}…` : t;
+}
+
+/**
+ * 패널 아래 띠의 줄: 고른 줄(이름·원문)과 그 이동 상태, 고른 것, 측정 결과(측정 중 결과가 없으면 안내). 보일 줄이 없으면 빈 배열(띠를 숨긴다).
+ * 258차: panel.ts renderFoot이 문서가 있을 때 부른다(그 몸통을 그대로 옮겼다 — measuring·touch는 패널 host의 값)
+ */
+export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLElement[] {
+  const lines: HTMLElement[] = [];
+  const u = unitLabel(d.scene.units);
+  const p = d.pick;
+  if (d.selLine >= 0 && (d.nc || d.mpr)) {
+    // 줄 이름(작업 파일 이름)과 줄 원문은 파일 글
+    lines.push(h('div', {}, h('b', {}, mixSpan(lineLabel(d, d.selLine))), ' ', fileSpan(selectedLineText(d, 80))));
+    if (d.nc) {
+      const picked = p && (p.kind === 'line' || p.kind === 'point') && p.id.startsWith('nc-') && p.index >= 0 && p.index < d.nc.moves.count ? p.index : -1;
+      const mi = picked >= 0 ? picked : (d.selMoves[0] ?? -1);
+      const st = mi >= 0 ? moveState(d.nc, mi, u) : null;
+      if (st) {
+        // 현재 블록 상태: 이동·이송·주축 / 공구·보정·모달 G / 끝점(고른 점) / 원호
+        lines.push(h('div', { class: 'state' }, st.motion));
+        lines.push(h('div', { class: 'state' }, mixSpan(st.modal)));
+        lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point)}` : ''}`));
+        if (st.arc) lines.push(h('div', { class: 'dim' }, st.arc));
+        if (picked < 0 && d.selMoves.length > 1) lines.push(h('div', { class: 'dim' }, `이 줄의 이동 ${fmtInt(d.selMoves.length)}개를 강조했습니다(첫 이동의 상태).`));
+      } else lines.push(h('div', { class: 'dim' }, '이 줄은 이동을 만들지 않습니다.'));
+    }
+  } else if (p) {
+    const item = p.kind === 'mesh' ? d.scene.meshes.find((m) => m.id === p.id) : p.kind === 'line' ? d.scene.lines.find((l) => l.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
+    // 이름 붙은 공구의 경로·MPR 가공 이름은 파일 글
+    const name = item?.name ?? (p.id.startsWith('sim-') ? '깎인 소재' : p.id);
+    lines.push(h('div', {}, h('b', {}, '고른 것 '), mixSpan(itemName(d, p.id, item?.name, item?.group)), item?.group && item.group !== name ? mixSpan(mix` · ${itemName(d, '', item.group, item.group)}`, 'dim') : null));
+    lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(p.point)}`));
+  }
+  if (d.measure) {
+    const m = d.measure;
+    lines.push(h('div', {}, h('b', {}, '거리 '), `${fmtNum(m.distance)} ${u}`, h('span', { class: 'dim' }, ` · dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`)));
+    // 붙잡은 종류(이름마다 따로 번역되게 조각으로)
+    const sp = snapPair(m);
+    if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', {}, '잠금')] : [])));
+  } else if (measuring) lines.push(h('div', { class: 'dim' }, panelMeasureHint(touch, !!d.nc || !!d.mpr?.snap)));
+  return lines;
+}

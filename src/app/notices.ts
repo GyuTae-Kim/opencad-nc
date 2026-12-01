@@ -14,6 +14,10 @@ import { mixText } from './i18n';
 import { icon } from './icons';
 import type { NcOpenOptions } from './protocol';
 
+// 258차: 문서를 연 뒤에만 쓰는 순수 함수(doc-late.ts — 이동 상태·재생 공구 표시·고른 것 요약·선분·다시 읽은 결과·패널 아래 띠 줄)도 이 조각에 함께 든다.
+// 이 조각을 받은 뒤에만 문서가 생기므로 앱·패널은 core.ts docLate()로 받기 전 걱정 없이 부른다(첫 화면 JS에서 뺐다)
+export * from './doc-late';
+
 /** 해석 판단 띠 하나: 글과 행동(다른 설정으로 다시 읽기, 또는 패널 탭 열기) */
 export interface NoticeView {
   key: string;

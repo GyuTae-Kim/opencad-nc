@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { toolMarker, toolShape } from '../../src/app/doc';
+// 258차: 재생 공구 표시는 문서를 연 뒤에만 써 doc.ts(첫 화면)에서 판단 띠 조각의 doc-late.ts로 옮겼다
+import { toolMarker, toolShape } from '../../src/app/doc-late';
 import { parseForView, parseOptions } from '../../src/app/payload';
 import type { NcPayload } from '../../src/app/protocol';
 import { cleanLatheTool, defaultSettings, parseSettings, settingsNeedReparse, settingsOpenOptions } from '../../src/app/settings';

@@ -154,7 +154,8 @@ const TABLE: readonly Entry[] = [
     open: ['.notice.open .nt-text', '.notice:has(:focus-visible) .nt-text'],
   },
   { n: 38, sheet: 'vlist', sel: '.vlist-row', text: '#20 코드 목록 줄(가상 목록 — 굴림 셈이 JS 줄 높이에 묶임)', kind: '설계', alt: ['src/app/panel.ts', 'rowHeight: coarse ? 24 : 18'] },
-  { n: 39, sheet: 'vlist', sel: '.vlist-row .tx', text: '코드 줄 글 → 고른 줄 원문(패널 아래 띠, 80자까지)', kind: '다른 길', alt: ['src/app/panel.ts', 'selectedLineText(d, 80)'] },
+  // 258차: 패널 아래 띠 줄 짓기(renderFoot 몸통)를 판단 띠 조각의 doc-late.ts footLines로 옮겼다(글자 그대로 — 아래 띠는 같은 줄)
+  { n: 39, sheet: 'vlist', sel: '.vlist-row .tx', text: '코드 줄 글 → 고른 줄 원문(패널 아래 띠, 80자까지)', kind: '다른 길', alt: ['src/app/doc-late.ts', 'selectedLineText(d, 80)'] },
   { n: 40, sheet: 'styles', sel: '.progress', text: '읽는 중 막대', kind: '대상 아님', why: '글 없음' },
   { n: 41, sheet: 'shortcuts', sel: '.sc-live', text: '창을 닫은 뒤 알림', kind: '대상 아님', why: '1화소로 감춘 화면 읽기 전용 영역' },
   // C. px 줄 높이(높이 없는 칸)
