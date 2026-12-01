@@ -23,12 +23,15 @@ jobs:
     # 무게표는 최근 여섯 실행(223~228차 PR)의 파일별 최댓값(DWG·DXF CI 16차 꼴 — 무거운 파일일수록 실행마다 출렁인다)
     # 267차: 러너를 네 대로 늘린다. 266차 휴대폰 검사가 53초로 줄어 시험 작업(66~71초 — 264~266차 PR)이 PR 벽시계를 쥐었다. 여섯 실행(261~266차 PR)의
     # 파일 시간으로 견준 가장 긴 조각 시험 합 평균: 세 대 103.7초(표를 새로 해도 94.9초) → 네 대 72.4초 — 작업 약 72 → 53초 어림. 러너마다 준비(약 12초)는 겹쳐 돈다
+    # 273차: 러너를 다섯 대로 늘린다. 272차 러너 줄로 보니 #317 조각 60·55초는 둘 다 AMD EPYC 7763(옛 세대), 38·42초는 EPYC 9V45·9V74 — 무게 합이 같은 조각도
+    # 느린 러너에서 1.5~1.7배라 무게표로는 못 고르는 러너 몫이다. 순서기는 조각 수를 따라 같은 무게표를 다섯으로 나눈다(가장 긴 조각 무게 108.4 → 86.6초, ×0.80) —
+    # 느린 러너에 걸린 조각 작업 약 60 → 51초 어림(휴대폰 검사 43초 — #317)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    name: test (${{ matrix.shard }}/4)
+        shard: [1, 2, 3, 4, 5]
+    name: test (${{ matrix.shard }}/5)
     steps:
       # 272차: 조각 시간의 흔들림을 러너로 가를 수 있게 러너 CPU를 요약에 한 줄(DWG 394차 꼴 — DWG #450: 같은 실행 안 러너가 AMD EPYC 9V74·9V45·7763·Intel Xeon 6975P로
       # 섞였다). 저장소를 쓰지 않아 checkout 앞. 무게표·조각 수는 이 줄을 모은 실행으로 다음 차수가 정한다
@@ -45,7 +48,7 @@ jobs:
       # (265차: 그 형 검사는 휴대폰 검사의 browser-check 작업이, vite build·두 검사는 validate-mobile 작업이 한다)
       - run: npm run typecheck
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
-      - run: npx vitest run --shard=${{ matrix.shard }}/4
+      - run: npx vitest run --shard=${{ matrix.shard }}/5
       - run: npm run test:seo
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
       - run: npm run build

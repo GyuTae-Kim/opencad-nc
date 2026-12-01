@@ -124,9 +124,10 @@ jobs:
           git checkout --detach "$GITHUB_SHA"
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
           if [ "$same_deps" = 0 ]; then npm ci; fi
+      # 273차(공용 규칙 20번 — DWG #451: 캐시 없는 첫 실행의 글꼴 apt가 느린 미러에서 326초로 5분 끊기에 걸림): 러너 이미지 판이 바뀐 첫 실행도 견디게 10분(작업 끊기 20분)
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
@@ -237,8 +238,9 @@ jobs:
       - run: npx vite build
       # 265차: main PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 여기서 — 아래 도구 기다림(5~6초) 틈을 쓴다. 실패하면 이 작업이 실패한다
       - run: npm run typecheck
+      # 273차(공용 규칙 20번 — DWG #451): 글꼴 기다림 끊기 5 → 10분(작업 끊기 15분)
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log"
