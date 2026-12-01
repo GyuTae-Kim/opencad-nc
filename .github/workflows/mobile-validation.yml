@@ -25,6 +25,9 @@ jobs:
       # (#315: `apt-cache policy`가 찬 목록을 처음 읽느라 Chrome 데우기와 겹친 이 작업에서 9.5초 — 임계 경로). 정확히 맞을 때만 받고(다른 이미지 판의 파일은 받지 않음),
       # 이미지 판이 바뀌면 main 배포(deploy.yml)가 새로 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차).
       # 이미지 값을 모르면(자체 러너) 캐시를 쓰지 않는다
+      # 272차: 휴대폰 검사 시간(lighthouse 견줌)의 흔들림을 러너로 가를 수 있게 러너 CPU를 요약에 한 줄(ci.yml 시험 조각과 같은 꼴 — DWG 394차)
+      - name: Note the runner
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
@@ -198,6 +201,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # 272차: 러너 CPU 한 줄(validate-mobile과 같은 꼴)
+      - name: Note the runner
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       # 270차: 한글 글꼴은 validate-mobile과 같은 캐시 길(같은 열쇠·같은 스크립트 — 캐시가 없으면 apt). 남기기는 validate-mobile·main 배포만
       - name: Pick the Korean glyph cache key
         id: glyph-key
