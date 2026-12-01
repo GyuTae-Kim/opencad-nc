@@ -44,30 +44,27 @@ jobs:
           user_email: 41898282+github-actions[bot]@users.noreply.github.com
           commit_message: '[🚀 release] ${{ github.event.head_commit.message }}'
       # 270차: 휴대폰 검사(mobile-validation.yml)가 받는 한글 글꼴 파일 캐시를 main에 남긴다 — PR 실행이 남긴 캐시는 그 PR에서만 받을 수 있어
-      # 다른 PR은 기본 가지(main) 캐시를 받는다(위 기준 빌드 캐시와 같은 까닭). 같은 꾸러미 판의 캐시가 있으면(앞 조각까지) 찾기만 하고 끝,
-      # 없으면(처음·러너 이미지의 꾸러미 판이 바뀜) 올리기를 마친 뒤 휴대폰 검사와 같은 스크립트로 apt로 깔아(같은 판일 때만 묶음) 같은 열쇠로 남긴다
+      # 다른 PR은 기본 가지(main) 캐시를 받는다(위 기준 빌드 캐시와 같은 까닭). 열쇠는 휴대폰 검사와 같은 러너 이미지 값(ImageOS·CPU·ImageVersion —
+      # 이미지 판이 패키지 목록·후보 판을 정함)이고, 같은 열쇠 캐시가 있으면 찾기만 하고 끝, 없으면(처음·이미지 판이 바뀜) 올리기를 마친 뒤
+      # 휴대폰 검사와 같은 스크립트로 깔아(이미지 목록으로 깐 때만 묶음) 같은 열쇠로 남긴다
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
-          v=$(apt-cache policy fonts-noto-cjk | awk '/Candidate:/ {print $2}')
-          case "$v" in '' | '(none)') v=none ;; esac
-          p="noto-cjk-$ImageOS-$(dpkg --print-architecture)-$v-"
-          { echo "version=$v"; echo "prefix=$p"; echo "key=$p$ImageVersion"; } >> "$GITHUB_OUTPUT"
-          echo "key $p$ImageVersion"
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
       - name: Look up the Korean glyph files for the mobile check
         id: glyph-cache
-        if: steps.glyph-key.outputs.version != 'none'
+        if: steps.glyph-key.outputs.key != 'none'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
-          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
           lookup-only: true
       - name: Install the Korean glyphs to keep them for the mobile check
         id: glyphs
-        if: steps.glyph-key.outputs.version != 'none' && steps.glyph-cache.outputs.cache-matched-key == ''
+        if: steps.glyph-key.outputs.key != 'none' && steps.glyph-cache.outputs.cache-hit != 'true'
         env:
-          GLYPH_VERSION: ${{ steps.glyph-key.outputs.version }}
           GLYPH_STAGE: '1'
         run: |
           sh .github/korean-glyphs.sh

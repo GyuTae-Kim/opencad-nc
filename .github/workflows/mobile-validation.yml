@@ -20,38 +20,36 @@ jobs:
       # 후보 빌드보다 늦게 끝나 비교 앞 기다림이 1~14초(259~263차 PR 여섯 번 평균 약 5.5초)였다. 비교는 그대로 셋이 다 끝난 뒤 시작한다(재는 조건 그대로)
       # 270차: #314는 글꼴 apt 설치가 38초(미러 느림 — 평소 13~31초)라 비교 앞 기다림이 22초였다(validate-mobile 83초, 앞 PR 54초). 글꼴은 지난번 깐 꾸러미 파일을
       # 캐시로 받아 같은 자리에 푸는 길이 먼저다(.github/korean-glyphs.sh — 같은 판·같은 파일, 캐시가 없으면 전처럼 apt). 받기 단계는 저장소를 쓰지 않아 checkout 앞,
-      # 푸는 스크립트는 저장소 파일이라 checkout 바로 뒤에 뒤에서(nohup) 시작한다. Chrome 데우기는 그대로 맨 앞
+      # 푸는 스크립트는 저장소 파일이라 checkout 바로 뒤에 뒤에서(nohup) 시작한다.
+      # 270차 열쇠 = 러너 이미지(ImageOS·CPU·ImageVersion) — 이미지 판이 패키지 목록과 그 후보 판(apt 길이 먼저 까는 판)을 정한다. 앞(foreground) 단계에서 apt를 부르지 않는다
+      # (#315: `apt-cache policy`가 찬 목록을 처음 읽느라 Chrome 데우기와 겹친 이 작업에서 9.5초 — 임계 경로). 정확히 맞을 때만 받고(다른 이미지 판의 파일은 받지 않음),
+      # 이미지 판이 바뀌면 main 배포(deploy.yml)가 새로 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차).
+      # 이미지 값을 모르면(자체 러너) 캐시를 쓰지 않는다
+      - name: Pick the Korean glyph cache key
+        id: glyph-key
+        run: |
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
+      - name: Restore the Korean glyph files of the last install
+        id: glyph-cache
+        if: steps.glyph-key.outputs.key != 'none'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
+      # 270차: Chrome 데우기는 캐시 받기 뒤로(#315: 데우기와 겹친 받기 단계가 2.4초 — 겹치지 않은 browser-check는 0.4초). 데우기(10~15초)는 그래도 비교보다 한참 먼저 끝난다
       - name: Start warming Chrome in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
           # CI 7차: 비교와 같은 플래그의 headless Chrome을 빈 쪽으로 한 번 띄웠다 꺼서 데운다(글꼴·도구 설치·빌드와 겹침 — 비교 첫 번 baseline-1이
           # Chrome 찬 시작(CI 6차가 찍은 값 1~22초)을 혼자 물던 것). 따로 된 프로필·60초 끊기, 실패해도 비교를 막지 않는다. 비교는 그대로 번마다 새 프로필이다
           nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
-      # 270차: 글꼴 캐시 열쇠 = 러너 이미지(ImageOS·CPU)·꾸러미 판(이미지 패키지 목록의 후보 — apt 길이 먼저 까는 판)·이미지 판(ImageVersion).
-      # 꾸러미 판이 같으면 이미지 판이 달라도 같은 .deb의 같은 파일이라 앞 조각(restore-keys)으로도 받는다. 판을 모르면(목록 없음) 캐시를 쓰지 않는다.
-      # 캐시는 main 배포(deploy.yml)가 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차)
-      - name: Pick the Korean glyph cache key
-        id: glyph-key
-        run: |
-          v=$(apt-cache policy fonts-noto-cjk | awk '/Candidate:/ {print $2}')
-          case "$v" in '' | '(none)') v=none ;; esac
-          p="noto-cjk-$ImageOS-$(dpkg --print-architecture)-$v-"
-          { echo "version=$v"; echo "prefix=$p"; echo "key=$p$ImageVersion"; } >> "$GITHUB_OUTPUT"
-          echo "key $p$ImageVersion"
-      - name: Restore the Korean glyph files of the last install
-        id: glyph-cache
-        if: steps.glyph-key.outputs.version != 'none'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/noto-cjk
-          key: ${{ steps.glyph-key.outputs.key }}
-          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
       - uses: actions/checkout@v5
-      # CI 12차(apt 세 번 다시 하기)·266차(이미지 목록으로 먼저) apt 길은 스크립트 안에 그대로. 캐시를 받지 못했으면 깐 파일을 묶어 두고 이 작업 끝에 남긴다
+      # CI 12차(apt 세 번 다시 하기)·266차(이미지 목록으로 먼저) apt 길은 스크립트 안에 그대로. 캐시를 받지 못했고 이미지 목록으로 깔았으면 깐 파일을 묶어 두고 이 작업 끝에 남긴다
       - name: Start installing Korean glyphs in the background
         env:
-          GLYPH_VERSION: ${{ steps.glyph-key.outputs.version }}
-          GLYPH_STAGE: ${{ steps.glyph-cache.outputs.cache-matched-key == '' && '1' || '0' }}
+          GLYPH_STAGE: ${{ steps.glyph-key.outputs.key != 'none' && steps.glyph-cache.outputs.cache-hit != 'true' && '1' || '0' }}
         run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
@@ -106,7 +104,7 @@ jobs:
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
-          # 270차: 캐시 없이 apt로 깔아 파일을 묶었으면(같은 판일 때만) 묶은 목록을 보이고 끝 단계가 남긴다
+          # 270차: 캐시 없이 이미지 목록으로 깔아 파일을 묶었으면 묶은 목록을 보이고 끝 단계가 남긴다
           if [ -e "$RUNNER_TEMP/bg/glyph-staged" ]; then cat "$RUNNER_TEMP/bg/glyph-files"; echo "glyphs-staged=true" >> "$GITHUB_OUTPUT"; fi
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Compare cold mobile loads
@@ -165,18 +163,15 @@ jobs:
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
-          v=$(apt-cache policy fonts-noto-cjk | awk '/Candidate:/ {print $2}')
-          case "$v" in '' | '(none)') v=none ;; esac
-          p="noto-cjk-$ImageOS-$(dpkg --print-architecture)-$v-"
-          { echo "version=$v"; echo "prefix=$p"; echo "key=$p$ImageVersion"; } >> "$GITHUB_OUTPUT"
-          echo "key $p$ImageVersion"
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
       - name: Restore the Korean glyph files of the last install
-        if: steps.glyph-key.outputs.version != 'none'
+        if: steps.glyph-key.outputs.key != 'none'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
-          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
