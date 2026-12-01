@@ -13,7 +13,7 @@ import { VirtualList } from '../view/vlist';
 import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, panelTabs, unitLabel, type NcDoc } from './doc';
 // 258차: 이동 상태(moveState)·아래 띠 줄 짓기(footLines — renderFoot 몸통)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts)으로 옮겼다 — docLate()로 부른다
 import { docLate, onceImport } from './core';
-import { h, loadFailed, putLive, steady } from './dom';
+import { h, loadFailed, putLive, steady, winSize } from './dom';
 import { mix } from './filetext';
 import { mixNodes } from './i18n';
 import { fmtInt } from './format';
@@ -182,15 +182,20 @@ export class NcPanel {
       ev.preventDefault();
       grip.setPointerCapture(ev.pointerId);
       const asSheet = window.innerWidth < NARROW_WIDTH;
+      // 281차: 누를 때의 창 크기 — 끄는 도중 바뀌면(휴대폰 돌림·화면 나누기·브라우저 확대) 아래 x0·y0·작업 영역(box)·패널 자리(r)가 새 배치와 맞지 않아 폭이 튀고
+      // (1280 → 1000이면 400 → 680px) 좁은 ↔ 넓은 경계를 넘으면 보이지 않는 앞 꼴 크기를 끌어 저장했다 — 바뀐 뒤 첫 움직임·뗌에서 바뀌기 전 크기로 끝낸다(누르기로 치지 않음)
+      const at = winSize();
       const x0 = ev.clientX;
       const y0 = ev.clientY;
       const slop = ev.pointerType === 'touch' ? 10 : 4;
       let moved = false;
       const r = this.el.getBoundingClientRect();
       const box = area();
-      // 지금 크기(시트는 높이 비율) — 끌면 끈 만큼, 끌지 않고 떼면 다음 정해진 크기
-      let v = asSheet ? sheetFraction(r.height / Math.max(1, box.height)) : r.width;
+      // 지금 크기(시트는 높이 비율) — 끌면 끈 만큼, 끌지 않고 떼면 다음 정해진 크기. 281차: 둔 변수 먼저(now) — 끌지 않고 끝나면(창 크기 바뀜·pointercancel)
+      // 그린 크기(넓은 화면은 CSS 60%로 묶인 폭)가 아니라 둔 크기를 그대로 기억한다(그린 크기면 둔 900 대신 묶인 폭을 기억해 끌지도 않았는데 다음에 줄었다)
+      let v = now(asSheet);
       const move = (e: PointerEvent) => {
+        if (winSize() !== at) return up(e);
         if (Math.hypot(e.clientX - x0, e.clientY - y0) >= slop) moved = true;
         v = put(asSheet, asSheet ? sheetFraction((box.bottom - e.clientY) / Math.max(1, box.height)) : fitW(r.width + (x0 - e.clientX), box));
       };
@@ -199,7 +204,7 @@ export class NcPanel {
         grip.removeEventListener('pointerup', up);
         grip.removeEventListener('pointercancel', up);
         document.removeEventListener('visibilitychange', up);
-        if (!moved && e.type === 'pointerup') v = put(asSheet, next(asSheet));
+        if (!moved && e.type === 'pointerup' && winSize() === at) v = put(asSheet, next(asSheet));
         save(asSheet, v);
       };
       grip.addEventListener('pointermove', move);
