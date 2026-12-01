@@ -23,7 +23,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bg"
           # CI 12차: apt 미러가 잠깐 비면 글꼴 설치가 실패해 휴대폰 검사가 멈췄다(2026-11-28 STEP #256 「E: Unable to locate package fonts-noto-cjk」 —
           # 같은 러너 이미지의 앞뒤 실행은 통과). 목록 받기·설치를 세 번까지(사이 5초, apt 받기도 세 번까지) 다시 하고, 셋 다 실패해야 실패로 적는다
-          nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
+          # 266차: 259~265차 PR 여덟 번 가운데 일곱은 비교 앞 기다림(1~14초)이 이 글꼴 설치(시작부터 약 13~31초) 끝을 기다린 것이다(lighthouse·데우기는 먼저 끝남).
+          # 러너 이미지에 있는 패키지 목록으로 먼저 설치해 보고(같은 패키지 — 비교 조건 그대로), 안 되면 전처럼 목록 받기부터. 걸린 시간·길을 끝 줄에 적는다(기다림 단계가 보인다)
+          nohup sh -c 't=$(date +%s%N); rc=1; how=update; if sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; how=image-lists; else for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; fi; echo "fonts rc $rc via $how in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
           # CI 7차: 비교와 같은 플래그의 headless Chrome을 빈 쪽으로 한 번 띄웠다 꺼서 데운다(글꼴·도구 설치·빌드와 겹침 — 비교 첫 번 baseline-1이
           # Chrome 찬 시작(CI 6차가 찍은 값 1~22초)을 혼자 물던 것). 따로 된 프로필·60초 끊기, 실패해도 비교를 막지 않는다. 비교는 그대로 번마다 새 프로필이다
           nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
@@ -37,11 +39,7 @@ jobs:
       - name: Start installing mobile audit tools in the background
         run: |
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
-      - run: npm run test:seo
-      - uses: actions/upload-artifact@v4
-        with:
-          name: content-history
-          path: site/content-history.json
+      # 266차: test:seo(사이트 정보·수정일 기록만 읽는 검사)와 content-history 올리기(259~265차 PR 여덟 번 합 1~2초)는 아래 browser-check로 옮겼다 — 견줌에 쓰지 않는다
       # 265차: npm run build에서 tsc --noEmit만 뺀 같은 차례(vite build → check:seo → check:i18n). 형 검사(견줌에 쓰지 않음 — 259~264차 PR 2.2~3.7초)는
       # 아래 browser-check가 vite build 뒤 도구 기다림(5~6초) 틈에 같은 커밋으로 돌린다 — 이 작업(PR 벽시계를 쥐는 쪽)의 차례에서 빠진다
       - name: Build the candidate (vite build, check:seo, check:i18n)
@@ -140,6 +138,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bg"
           nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
+      # 266차: validate-mobile(PR 벽시계를 쥐는 쪽)에서 옮겨 온 사이트 정보 검사와 수정일 기록 올리기 — 빌드 앞(validate-mobile과 같은 차례·같은 커밋)
+      - run: npm run test:seo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: content-history
+          path: site/content-history.json
       - run: npx vite build
       # 265차: main PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 여기서 — 아래 도구 기다림(5~6초) 틈을 쓴다. 실패하면 이 작업이 실패한다
       - run: npm run typecheck
