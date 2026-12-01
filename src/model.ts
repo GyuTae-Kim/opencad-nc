@@ -674,12 +674,17 @@ export function ncLineMoves(p: NcProgram): { offsets: Uint32Array; moves: Uint32
   return { offsets, moves };
 }
 
-/** 이동마다 끝난 시각(초, 누적) — 재생 막대·남은 시간에 */
+/**
+ * 이동마다 끝난 시각(초, 누적) — 재생 막대·남은 시간에.
+ * 280차: 이동 시간은 Float32Array라 float32 밖 시간(정보 탭 급속 속도 1e-39·공구 교환 시간 1e39처럼 받는 수, 프로그램의 아주 작은 F)이 무한대로 들어와
+ * 시간표가 무한대였다 — 재생 막대 처음(0 × 무한대)이 NaN 시각·공구 표시 NaN, 재생은 그 이동에서 끝나지 않았다. 유한하지 않은 이동 시간은 float32 가장 큰 수(+무한대)·0(NaN)으로 센다
+ */
 export function ncTimeline(p: NcProgram): Float64Array {
   const t = new Float64Array(p.moves.count);
   let acc = 0;
   for (let i = 0; i < p.moves.count; i++) {
-    acc += p.moves.time[i]!;
+    const s = p.moves.time[i]!;
+    acc += Number.isFinite(s) ? s : s > 0 ? 3.4028234663852886e38 : 0;
     t[i] = acc;
   }
   return t;
