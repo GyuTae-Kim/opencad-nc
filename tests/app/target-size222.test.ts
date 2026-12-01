@@ -224,6 +224,8 @@ function media(q: string, f: Form): boolean {
       if (k === 'max-height') return f.h <= parseFloat(v);
       if (k === 'pointer') return (v === 'coarse') === f.coarse;
       if (k === 'display-mode' || k === 'prefers-color-scheme') return false;
+      // 259차: 강제 색(Windows 대비 테마) 덩이는 이 감사의 보통 화면 밖 — 색·바깥선·밑줄과 강조 표 줄 칸 위아래 선(크기를 줄이지 않음)뿐(forced-colors259)
+      if (k === 'forced-colors') return false;
       throw new Error(`모르는 @media 조건: ${c}`);
     });
     return not ? !ok : ok;
