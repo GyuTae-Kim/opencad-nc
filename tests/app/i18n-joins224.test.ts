@@ -71,7 +71,7 @@ const PIECES: Row[] = [
 const BETWEENS: Row[] = [
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
   ['src/app/app.ts', '}: ${BINARY_MESSAGE}`', 2, '사전 틀 — 「{0}: 글 파일이 아닌 …」(값이 꼴을 정함)'],
-  ['src/app/app.ts', '}: ${errorText(e)}`)', 2, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer)'],
+  ['src/app/app.ts', '}: ${errorText(e)}`)', 3, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer, 274차 addFiles 사본 실패)'],
   ['src/app/app.ts', '}: ${emptyProgramParts(res)}`)', 1, '224차 틀 「{0}: {1}」 — 그릴 것이 없는 프로그램 알림'],
   ['src/app/app.ts', 's.state.replaceChildren(...mixNodes(st ? mix`${st.motion}', 1, '둠 — 재생 띠 상태'],
   ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${j.local}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
@@ -140,10 +140,11 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 19줄·두 보간 사이 33줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 19줄·두 보간 사이 34줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([19, 33]);
+    // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([19, 34]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
