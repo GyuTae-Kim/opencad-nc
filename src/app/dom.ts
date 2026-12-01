@@ -25,6 +25,20 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
   return el;
 }
 
+/**
+ * 275차: 안드로이드 뒤로 단추·뒤로 몸짓(브라우저 「닫기 요청」)을 칸 닫기로 받는다 — 크롬은 `<dialog>`가 아닌 자체 칸(메뉴·단면 상자·읽는 중 덮개·단축키 창)에
+ * 닫기 요청을 주지 않아 뒤로 단추가 앱을 떠났다(연 문서·재생 자리·깎기 결과를 잃음). 칸을 열 때 하나 만들고 닫기 요청이면 close(그 칸의 Esc 길),
+ * 돌려준 함수로 다른 길(Esc·닫기·바깥 누르기)로 닫을 때 거둔다(남으면 다음 뒤로 단추를 삼킨다). 겹친 칸은 나중에 만든 것(위 칸)부터 닫힌다.
+ * CloseWatcher가 없는 브라우저(사파리 등)에서는 아무것도 하지 않는다(history 꼴은 쓰지 않음)
+ */
+export function watchClose(close: () => void): () => void {
+  const C = (globalThis as { CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void } }).CloseWatcher;
+  if (!C) return () => {};
+  const w = new C();
+  w.onclose = close;
+  return () => w.destroy();
+}
+
 /** 파일 글 하나(번역층이 옮기지 않는다) */
 export const fileSpan = (text: string, cls?: string): HTMLSpanElement => h('span', { class: cls, translate: 'no' }, text);
 
