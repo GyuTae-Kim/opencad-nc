@@ -817,8 +817,10 @@ describe('깎기 탭', () => {
     const api = window.opencadApp!;
     api.togglePanel(false);
     await api.setSim(true);
-    await until(settled);
-    const sim = (app as unknown as { sim: { host: { refreshScene(): void }; scheduleRefresh(soon?: boolean): void } }).sim;
+    const sim = (app as unknown as { sim: { host: { refreshScene(): void }; scheduleRefresh(soon?: boolean): void; refreshTimer: number } }).sim;
+    // 269차: 장면을 보인 뒤 남은 올리기 시계(진짜 시계)까지 끝나기를 기다린다 — 걸려 있으면 아래 scheduleRefresh가 새로 걸지 않아(가짜 시계 0개)
+    // 부하가 큰 묶음(42파일 한 워커)에서 [0, 0, '', 0, false]로 갈렸다(ci-guard 13번 — 조건으로 기다림)
+    await until(() => settled() && !sim.refreshTimer);
     const keep = sim.host.refreshScene;
     let calls = 0;
     sim.host.refreshScene = () => {
