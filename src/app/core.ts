@@ -42,6 +42,11 @@ export const loadViewerUi = onceImport(() => import('./viewer-ui').then((u) => (
 let notes: typeof import('./notices') | null = null;
 /** 216차: 코어와 함께 받은 해석 판단 띠(notices.ts). 문서는 이것을 받은 뒤에만 생긴다(아래 loadViewerCore가 코어와 함께 기다린다) — 받기 전에는 null */
 export const noticeUi = (): typeof notes => notes;
+/**
+ * 258차: 문서를 연 뒤에만 쓰는 함수(doc-late.ts — 판단 띠 조각이 다시 내보낸다). 문서는 이 조각을 받은 뒤에만 생겨(loadViewerCore → setDoc)
+ * 앱·패널은 문서가 있는 자리에서만 부른다 — 받기 전에 부르는 길이 없다(문서 없이 부르면 null이라 곧 오류로 드러난다)
+ */
+export const docLate = (): NonNullable<typeof notes> => notes!;
 /** 판단 띠 조각(한 번만 받는다 — 받지 못해 코어를 다시 받을 때 같은 조각을 겹쳐 받지 않게) */
 const loadNotices = onceImport(() => import('./notices').then((m) => (notes = m)));
 

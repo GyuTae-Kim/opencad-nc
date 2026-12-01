@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { loadNcFile } from '../../src/index';
 import { ncPayload } from '../../src/app/payload';
 import type { ParseResult } from '../../src/app/protocol';
-import { createDoc, moveSegments, sceneFeatures, warningLabel } from '../../src/app/doc';
+import { createDoc, sceneFeatures, warningLabel } from '../../src/app/doc';
+// 258차: 이동 선분(moveSegments)은 문서를 연 뒤에만 써 doc.ts(첫 화면)에서 판단 띠 조각의 doc-late.ts로 옮겼다
+import { moveSegments } from '../../src/app/doc-late';
 // 216차: 공구 줄 고르기는 정보 탭 조각(공구 탭)만 써 doc.ts(첫 화면)에서 panel-info.ts로 옮겼다
 import { toolFirstMoveLine, toolSelectLine } from '../../src/app/panel-info';
 

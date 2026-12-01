@@ -10,15 +10,15 @@
 import { sourceLine } from '../text';
 import { PLAY_SPEEDS, formatDuration, type PlaySpeed } from '../view/playback';
 import { VirtualList } from '../view/vlist';
-import { itemName, jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, moveState, panelTabs, selectedLineText, unitLabel, type NcDoc } from './doc';
-import { onceImport } from './core';
-import { fileSpan, h, loadFailed, mixSpan, putLive } from './dom';
+import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, panelTabs, unitLabel, type NcDoc } from './doc';
+// 258차: 이동 상태(moveState)·아래 띠 줄 짓기(footLines — renderFoot 몸통)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts)으로 옮겼다 — docLate()로 부른다
+import { docLate, onceImport } from './core';
+import { h, loadFailed, putLive } from './dom';
 import { mix } from './filetext';
 import { mixNodes } from './i18n';
-import { fmtInt, fmtNum, fmtPt } from './format';
+import { fmtInt } from './format';
 import { icon } from './icons';
 import { composing, tabMove } from './keys';
-import { panelMeasureHint, snapPair } from './measure';
 import type { SceneIssue } from 'opencad-viewer3d';
 import type { NcOpenOptions } from './protocol';
 import type { NcSettings } from './settings';
@@ -324,7 +324,7 @@ export class NcPanel {
     // 줄(작업 파일 이름)·상태(이름 붙은 공구)에 파일 글이 섞인다 — 지금 언어로 옮겨 담는다(data-i18n-skip)
     p.line.replaceChildren(...mixNodes(info.line >= 0 && this.doc ? lineLabel(this.doc, info.line) : ['전체 경로']));
     const nc = this.doc?.nc;
-    const st = nc && info.move >= 0 ? moveState(nc, info.move, unitLabel(this.doc!.scene.units)) : null;
+    const st = nc && info.move >= 0 ? docLate().moveState(nc, info.move, unitLabel(this.doc!.scene.units)) : null;
     p.state.hidden = !st;
     if (st) p.state.replaceChildren(...mixNodes(mix`${st.motion} · ${st.modal}\n${st.pos}`));
     p.speed.value = String(this.host.speed);
@@ -762,39 +762,8 @@ export class NcPanel {
       f.hidden = true;
       return;
     }
-    const lines: HTMLElement[] = [];
-    const u = unitLabel(d.scene.units);
-    const p = d.pick;
-    if (d.selLine >= 0 && (d.nc || d.mpr)) {
-      // 줄 이름(작업 파일 이름)과 줄 원문은 파일 글
-      lines.push(h('div', {}, h('b', {}, mixSpan(lineLabel(d, d.selLine))), ' ', fileSpan(selectedLineText(d, 80))));
-      if (d.nc) {
-        const picked = p && (p.kind === 'line' || p.kind === 'point') && p.id.startsWith('nc-') && p.index >= 0 && p.index < d.nc.moves.count ? p.index : -1;
-        const mi = picked >= 0 ? picked : (d.selMoves[0] ?? -1);
-        const st = mi >= 0 ? moveState(d.nc, mi, u) : null;
-        if (st) {
-          // 현재 블록 상태: 이동·이송·주축 / 공구·보정·모달 G / 끝점(고른 점) / 원호
-          lines.push(h('div', { class: 'state' }, st.motion));
-          lines.push(h('div', { class: 'state' }, mixSpan(st.modal)));
-          lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point)}` : ''}`));
-          if (st.arc) lines.push(h('div', { class: 'dim' }, st.arc));
-          if (picked < 0 && d.selMoves.length > 1) lines.push(h('div', { class: 'dim' }, `이 줄의 이동 ${fmtInt(d.selMoves.length)}개를 강조했습니다(첫 이동의 상태).`));
-        } else lines.push(h('div', { class: 'dim' }, '이 줄은 이동을 만들지 않습니다.'));
-      }
-    } else if (p) {
-      const item = p.kind === 'mesh' ? d.scene.meshes.find((m) => m.id === p.id) : p.kind === 'line' ? d.scene.lines.find((l) => l.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
-      // 이름 붙은 공구의 경로·MPR 가공 이름은 파일 글
-      const name = item?.name ?? (p.id.startsWith('sim-') ? '깎인 소재' : p.id);
-      lines.push(h('div', {}, h('b', {}, '고른 것 '), mixSpan(itemName(d, p.id, item?.name, item?.group)), item?.group && item.group !== name ? mixSpan(mix` · ${itemName(d, '', item.group, item.group)}`, 'dim') : null));
-      lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(p.point)}`));
-    }
-    if (d.measure) {
-      const m = d.measure;
-      lines.push(h('div', {}, h('b', {}, '거리 '), `${fmtNum(m.distance)} ${u}`, h('span', { class: 'dim' }, ` · dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`)));
-      // 붙잡은 종류(이름마다 따로 번역되게 조각으로)
-      const sp = snapPair(m);
-      if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', {}, '잠금')] : [])));
-    } else if (this.host.measuring) lines.push(h('div', { class: 'dim' }, panelMeasureHint(this.host.touch, !!d.nc || !!d.mpr?.snap)));
+    // 258차: 줄 짓기(고른 줄·이동 상태·고른 것·측정)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts footLines — 이 몸통을 그대로 옮김)에 — 문서가 있으면 늘 받아 있다
+    const lines = docLate().footLines(d, this.host.measuring, this.host.touch);
     f.hidden = !lines.length;
     putLive(f, ...lines);
   }

@@ -9,19 +9,17 @@ import {
   docLabel,
   lineMoveList,
   moveEndPoint,
-  moveSegments,
   moveSummary as moveSummaryMixed,
   mprOpAtLine,
   mprOps,
   panelTabs,
-  replaceResult,
   sceneCounts,
-  selectedLineText,
-  selectionSummary as selectionSummaryMixed,
   statusParts,
   unitLabel,
   warningLabel,
 } from '../../src/app/doc';
+// 258차: 이동 선분·다시 읽은 결과 끼우기·고른 줄 원문·고른 것 요약은 문서를 연 뒤에만 써 doc.ts(첫 화면)에서 판단 띠 조각의 doc-late.ts로 옮겼다
+import { moveSegments, replaceResult, selectedLineText, selectionSummary as selectionSummaryMixed } from '../../src/app/doc-late';
 // 216차: 판재 변수·공구 묶음·공구 항목은 정보 탭 조각만 써 doc.ts(첫 화면)에서 panel-info.ts로 옮겼다
 import { mprVars, toolGroup, toolItems } from '../../src/app/panel-info';
 import { plainText } from '../../src/app/filetext';

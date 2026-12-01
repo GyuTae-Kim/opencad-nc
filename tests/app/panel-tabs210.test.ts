@@ -6,9 +6,16 @@
  * - 받은 뒤에는 전과 같이 바로(같은 차례에) 그리고, 옮긴 함수의 누름(탭 바꿈·다시 읽는 켜고 끄기)은 패널·앱 기능으로 그대로 이어진다.
  * 탭 몸통 함수가 첫 화면 panel.ts로 돌아오면(첫 화면 JS가 다시 커짐) 첫 시험의 「받기 전 불러오는 중…」(211차 — 전에는 빈 몸통)이 깨진다(tests/app/core-split.test.ts 210차 시험도 본다).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadViewerCore } from '../../src/app/core';
 import type { NcDoc } from '../../src/app/doc';
 import { NcPanel, loadPanelInfo, type PanelHost } from '../../src/app/panel';
+
+// 258차: 패널 아래 띠 줄(doc-late.ts footLines)은 코어와 함께 받는 판단 띠 조각에 든다 — 앱에서 문서는 그 조각을 받은 뒤에만 생기므로(core.ts docLate)
+// 패널만 세워 문서를 보이는 이 시험도 코어를 먼저 받는다(정보 탭 조각 panel-info는 받지 않는다 — 아래 「받기 전」 길 그대로)
+beforeAll(async () => {
+  await loadViewerCore();
+});
 
 const reparse = vi.fn();
 const host = {

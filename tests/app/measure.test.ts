@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measureHint, measureLines, panelMeasureHint, statusMeasureHint } from '../../src/app/measure';
-import { selectionSummary } from '../../src/app/doc';
+// 258차: 고른 것 요약은 문서를 연 뒤에만 써 doc.ts(첫 화면)에서 판단 띠 조각의 doc-late.ts로 옮겼다
+import { selectionSummary } from '../../src/app/doc-late';
 import { BINARY_MESSAGE, looksBinary } from '../../src/app/format';
 import { catalogs, translate } from '../../site/i18n.mjs';
 
