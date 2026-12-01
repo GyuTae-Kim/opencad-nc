@@ -30,6 +30,10 @@ jobs:
         shard: [1, 2, 3, 4]
     name: test (${{ matrix.shard }}/4)
     steps:
+      # 272차: 조각 시간의 흔들림을 러너로 가를 수 있게 러너 CPU를 요약에 한 줄(DWG 394차 꼴 — DWG #450: 같은 실행 안 러너가 AMD EPYC 9V74·9V45·7763·Intel Xeon 6975P로
+      # 섞였다). 저장소를 쓰지 않아 checkout 앞. 무게표·조각 수는 이 줄을 모은 실행으로 다음 차수가 정한다
+      - name: Note the runner
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
