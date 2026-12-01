@@ -208,7 +208,8 @@ export class NcPanel {
       const sheet = window.innerWidth < NARROW_WIDTH;
       const k = e.key;
       const d = k === (sheet ? 'ArrowUp' : 'ArrowLeft') ? 1 : k === (sheet ? 'ArrowDown' : 'ArrowRight') ? -1 : 0;
-      const v = d ? (sheet ? sheetFraction(now(true) + d * 0.05) : fitW(now(false) + d * 20)) : k === 'Enter' ? next(sheet) : 0;
+      // 256차: Enter(다음 정해진 크기 — 셋을 돎)는 누르고 있는 되풀이에 돌지 않게(손을 뗀 때 크기가 우연이었다). 화살표는 되풀이마다 그대로
+      const v = d ? (sheet ? sheetFraction(now(true) + d * 0.05) : fitW(now(false) + d * 20)) : k === 'Enter' && !e.repeat ? next(sheet) : 0;
       if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       save(sheet, put(sheet, v));
