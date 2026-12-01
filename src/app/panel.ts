@@ -13,7 +13,7 @@ import { VirtualList } from '../view/vlist';
 import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, panelTabs, unitLabel, type NcDoc } from './doc';
 // 258차: 이동 상태(moveState)·아래 띠 줄 짓기(footLines — renderFoot 몸통)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts)으로 옮겼다 — docLate()로 부른다
 import { docLate, onceImport } from './core';
-import { h, loadFailed, putLive } from './dom';
+import { h, loadFailed, putLive, steady } from './dom';
 import { mix } from './filetext';
 import { mixNodes } from './i18n';
 import { fmtInt } from './format';
@@ -174,7 +174,8 @@ export class NcPanel {
       grip.setAttribute('aria-valuenow', String(Math.round((sheet ? now(true) : now(false) / Math.max(1, area().width)) * 100)));
     };
     const save = (sheet: boolean, v: number): void => {
-      safeSet(sheet ? SHEET_KEY : WIDTH_KEY, sheet ? v.toFixed(3) : String(Math.round(v)));
+      // 279차: 화살표를 누르고 있는 되풀이(초당 약 30번)는 저장소 쓰기를 1초에 한 번(dom.ts steady — 미룬 것은 마지막 크기, 손을 떼거나 창을 떠나도 1초 안에). 크기·값(sync)은 곧바로
+      steady(grip, () => safeSet(sheet ? SHEET_KEY : WIDTH_KEY, sheet ? v.toFixed(3) : String(Math.round(v))));
       sync();
     };
     grip.addEventListener('pointerdown', (ev) => {
@@ -470,6 +471,8 @@ export class NcPanel {
     // 한 이동씩(← →, Shift면 10)·고른 줄까지 그리기
     const iconBtn = (ic: 'stepBack' | 'stepFwd' | 'toHere', label: string, title: string, run: () => void): HTMLButtonElement => {
       const b = h('button', { class: 'btn small icon-only', type: 'button', title, 'aria-label': label, html: icon(ic) });
+      // 279차: 이전·다음 이동은 걸음 버튼(walk — Enter를 누르고 있으면 되풀이마다 한 걸음, app.ts onKey), 「여기까지 그리기」는 한 번
+      if (ic !== 'toHere') b.classList.add('walk');
       b.addEventListener('click', run);
       return b;
     };
@@ -574,7 +577,9 @@ export class NcPanel {
   private findShown = '';
   private setFind(text: () => string): void {
     this.findText = text;
-    this.findCount.textContent = this.findShown = text();
+    // 279차: Ctrl/⌘+G·찾기 칸 Enter를 누르고 있으면 셈 글(알림 칸)이 걸음마다 바뀌었다 — 되풀이 동안은 1초에 한 번(dom.ts steady — 끝에 마지막 셈)
+    const count = this.findCount;
+    steady(count, () => (count.textContent = this.findShown = text()));
   }
 
   /** 코드 위 찾기 칸: 글(대소문자 무시)·N 번호·":줄 번호"(그 줄로 가기). Enter 다음, Shift+Enter 이전, Esc 닫기 */
@@ -587,6 +592,8 @@ export class NcPanel {
     const count = h('span', { class: 'mono-dim find-count', 'aria-live': 'polite' });
     const mk = (ic: 'up' | 'down', label: string, dir: number): HTMLButtonElement => {
       const b = h('button', { class: 'btn small icon-only', type: 'button', title: label, 'aria-label': label, html: icon(ic) });
+      // 279차: 이전·다음 찾기는 걸음 버튼(walk — Enter 되풀이마다 한 걸음)
+      b.classList.add('walk');
       b.addEventListener('click', () => this.findGo(dir));
       return b;
     };

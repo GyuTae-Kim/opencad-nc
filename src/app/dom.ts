@@ -65,16 +65,34 @@ const liveKeys = new WeakMap<Element, string[]>();
  * 번역층은 글 마디를 제자리에서 옮겨(nodeValue) 마디 차례가 그대로이고, 언어가 바뀌면 열쇠가 달라 통째로 다시 그린다(54·201차 그대로)
  */
 export function putLive(el: Element, ...nodes: (Node | string)[]): void {
-  const lang = screenLanguage();
-  const keys = nodes.map((n) => `${lang} ${typeof n === 'string' ? n : n instanceof Element ? n.outerHTML : n.textContent}`);
-  const was = liveKeys.get(el);
-  const same = was?.length === el.childNodes.length;
-  let i = 0;
-  if (same) while (i < keys.length && keys[i] === was![i]) i++;
-  if (same && i === keys.length && i === was!.length) return;
-  while (el.childNodes.length > i) el.lastChild!.remove();
-  el.append(...nodes.slice(i));
-  liveKeys.set(el, keys);
+  steady(el, () => {
+    const lang = screenLanguage();
+    const keys = nodes.map((n) => `${lang} ${typeof n === 'string' ? n : n instanceof Element ? n.outerHTML : n.textContent}`);
+    const was = liveKeys.get(el);
+    const same = was?.length === el.childNodes.length;
+    let i = 0;
+    if (same) while (i < keys.length && keys[i] === was![i]) i++;
+    if (same && i === keys.length && i === was!.length) return;
+    while (el.childNodes.length > i) el.lastChild!.remove();
+    el.append(...nodes.slice(i));
+    liveKeys.set(el, keys);
+  });
+}
+
+/** 279차: 키를 누르고 있는 되풀이 동안인지(app.ts — 되풀이 keydown부터 keyup·창 흐려짐·다음 첫 누름까지, Shift 같은 수정 키는 빼고) */
+let held = false;
+export function holdLive(on: boolean): void {
+  held = on;
+}
+
+/**
+ * 279차(키 누르고 있기): 운영 체제는 누르고 있는 키를 초당 약 30번 되풀이해(repeat) ← → 한 이동·↑ ↓ 줄·다음 찾기·판재 따라가기·걸음 버튼 Enter가 걸음마다
+ * 상태 막대·패널 아래 띠·찾기 셈(알림 칸)을 바꿔 지난 걸음을 손을 뗀 뒤까지 읽었고, 패널 손잡이 화살표는 걸음마다 저장소에 썼다. 되풀이 동안은 열쇠(칸)마다 calm(1초에 한 번 —
+ * 끝에는 마지막 것), 아니면 미룬 것을 버리고 곧바로(그때를 재어 이어지는 되풀이는 1초가 찰 때)
+ */
+export function steady(key: object, put: () => void): void {
+  if (!held) calm(key);
+  calm(key, put);
 }
 
 /** 276차: 묶음 열쇠(칸·깎기 탭)마다 마지막으로 넣은 때와 미룬 넣기 시계 */

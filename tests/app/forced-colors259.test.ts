@@ -93,7 +93,8 @@ const SRC: readonly (readonly [string, string])[] = tsFiles('src').map((p) => [p
 /** 상태 클래스(켬·고름·지금 줄·찾은 줄·잠금·끄는 중·펼침·접음·경고·오류·숨김·문서 없음·받는 중) — classList·className 틀·알림 종류에서 */
 const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is-busy', 'locked', 'no-doc', 'no-dir', 'off', 'on', 'open', 'sel', 'shut', 'warn'] as const;
 /** 상태가 아닌 이름(자리·배치·이름표·모양) */
-const OTHER_CLASS = ['code', 'icon', 'language-control-floating', 'play-btn'] as const;
+// 279차 walk: 걸음 버튼 표지(Enter를 누르고 있으면 되풀이마다 누름 — app.ts onKey가 읽기만, 모양 없음)
+const OTHER_CLASS = ['code', 'icon', 'language-control-floating', 'play-btn', 'walk'] as const;
 /** 상태 aria 속성과 상태가 아닌 aria 속성(이름·풀이·관계·알림 영역·값 글) */
 const STATE_ARIA = ['busy', 'checked', 'current', 'expanded', 'invalid', 'pressed', 'selected'] as const;
 const OTHER_ARIA = ['atomic', 'controls', 'describedby', 'description', 'haspopup', 'hidden', 'label', 'labelledby', 'live', 'modal', 'orientation', 'valuenow', 'valuetext'] as const;

@@ -1367,6 +1367,8 @@ export class SimView {
   private buildSteps(strip: boolean): StepEls {
     const btn = (ic: IconName, label: string, run: () => void, text = ''): HTMLButtonElement => {
       const b = h('button', { class: `mb-btn${text ? '' : ' icon'}`, type: 'button', title: label, 'aria-label': label, html: `${icon(ic)}${text ? `<span>${text}</span>` : ''}` });
+      // 279차: 이전·다음 가공은 걸음 버튼(walk — Enter를 누르고 있으면 되풀이마다 한 걸음, app.ts onKey). 처음으로·끝까지는 한 번
+      if (ic.startsWith('step')) b.classList.add('walk');
       b.addEventListener('click', run);
       return b;
     };
