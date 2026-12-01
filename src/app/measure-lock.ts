@@ -517,10 +517,16 @@ export class MeasureLock {
     return lockName(l);
   }
 
-  /** 상태 줄·측정 띠의 방향 잠금 안내(측정 중일 때 — lockHint, 가상 커서가 켜졌는지는 뷰어에서). hasResult = 측정 결과가 있는지, touch = 손가락 기기 */
-  hint(hasResult: boolean, touch: boolean): string | null {
+  /**
+   * 상태 줄·측정 띠의 방향 잠금 안내(측정 중일 때 — lockHint, 가상 커서가 켜졌는지는 뷰어에서). hasResult = 측정 결과가 있는지, touch = 손가락 기기.
+   * 276차(화면 낭독기 알림 홍수·겹침): 잠그지 않았을 때의 안내(화살표·Shift로 잠글 방향 — 마우스가 축·나란함에 들고 날 때마다 바뀌어 상태 줄·측정 띠 알림 칸이 줄줄이 읽혔다)와
+   * 가상 커서가 켜진 동안의 잠금 글(가상 커서 알림 칸이 같은 글을 알린다 — sayLock)은 aria-live=off 조각으로 — 보이고 읽기 모드로 읽히되 알리지 않는다(커서 옆 툴팁 aria-hidden 꼴).
+   * Shift·잠금 단추로 잠근 글만 알림 칸 글 그대로
+   */
+  hint(hasResult: boolean, touch: boolean): string | Node | null {
     const v = this.host.viewer();
-    return v?.measureMode ? lockHint(v.measurePointCount, hasResult, this.lock, touch, this.hoverLock, cursorOn(v)) : null;
+    const t = v?.measureMode ? lockHint(v.measurePointCount, hasResult, this.lock, touch, this.hoverLock, cursorOn(v)) : null;
+    return t && (!this.lock || cursorOn(v!)) ? h('span', { 'aria-live': 'off' }, t) : t;
   }
 
   /** 잠그지 않았을 때 Shift(·잠금 단추)가 지금 잠글 방향(원호 접선, 아니면 코어 measureHoverLock). 방향을 잡는 중이 아니면 null */

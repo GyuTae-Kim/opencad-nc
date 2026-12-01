@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
+import { calm, failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
@@ -1555,6 +1555,8 @@ export class NcViewerApp implements PanelHost {
     if (was !== this.busy) this.refreshPlayStrip();
     if (!this.busy) {
       this.busyHold = null;
+      // 276차: 미룬 단계 글은 버린다(다음 덮개는 155차 빈칸 뒤 첫 글부터 곧바로)
+      calm(this.busyStage);
       // 180차: 「취소」(덮개의 초점 칸)에 초점이 있는 채 덮개가 숨으면(취소·다시 읽기 끝·실패) 초점이 문서로 빠진다 — 덮개 안이었을 때만
       // 열린 문서가 있으면 3D 보기, 없으면 시작 화면 열기 칸으로(153차 차례의 남는 칸). 새 문서는 setDoc이 3D 보기로 두고, 밖이면 그대로
       // 182차: 뜰 때 덮개 밑에서 옮겨 온 초점이면 그 칸이 붙어 있고 숨지 않았을 때 그리로(취소·Esc·못 읽음은 전처럼 그 자리)
@@ -1563,8 +1565,9 @@ export class NcViewerApp implements PanelHost {
       if (this.busyEl.contains(had)) (from?.isConnected && !from.closest('[hidden]') ? from : this.doc && this.viewer ? this.viewer.canvas : this.startEl.querySelector<HTMLElement>('.dropzone'))?.focus({ preventScroll: true });
       return;
     }
-    // 줄임표는 따로 둔다(단계 글만 번역 사전에서 찾게)
-    const put = (): void => this.busyStage.replaceChildren(document.createTextNode(this.stage), document.createTextNode('…'));
+    // 줄임표는 따로 둔다(단계 글만 번역 사전에서 찾게).
+    // 276차(화면 낭독기 알림 홍수): 단계 칸(role=status)은 1초에 한 번(dom.ts calm — 미룬 것은 그때 단계) — 작은·중간 파일은 0.1~0.3초 사이에 단계 넷이 와 문서를 연 뒤까지 지난 단계를 읽었다
+    const put = (): void => calm(this.busyStage, () => this.busyStage.replaceChildren(document.createTextNode(this.stage), document.createTextNode('…')));
     // 155차: 숨었던 덮개를 보이는 차례에는 단계 칸(role=status)을 줄 바꿈 없는 빈칸으로 두고(줄 높이·카드 크기 그대로) 한 번 그린 뒤 글을 넣는다 — 숨은 칸은 접근성 트리에 없어
     // 숨김을 푸는 같은 차례에 넣은 첫 글을 화면 읽기 프로그램이 읽지 않을 수 있다(STEP 157차). rAF는 그 프레임을 그리기 전이라 그 뒤 타이머.
     // 그사이 닫거나 다시 열었으면 넣지 않고, 다음 단계가 왔으면 그 글을 넣는다
@@ -2712,7 +2715,7 @@ export class NcViewerApp implements PanelHost {
    * 방향 잠금 안내(측정 중 첫 점을 찍은 뒤 결과가 없을 때): 잠근 방향, 키보드 기기는 Shift로 잠글 방향(코어 measureHoverLock)이나 화살표.
    * 57차: 가상 커서가 켜진 동안은 화살표가 커서를 옮기므로 Shift 안내만. 측정 도구 조각이 정한다(measure-lock.ts lockHint — 첫 화면 JS를 줄이려고)
    */
-  private lockHintNow(): string | null {
+  private lockHintNow(): string | Node | null {
     return this.mlock?.hint(!!this.doc?.measure, this.touch) ?? null;
   }
 

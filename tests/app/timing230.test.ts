@@ -36,6 +36,7 @@ interface Site {
 const SITES: readonly Site[] = [
   { row: '공통', file: 'src/app/dom.ts', call: 'setTimeout', n: 1, what: 'holdOpen의 닫기 — 포인터가 위·초점이 안이면 닫지 않고, 떠나면 그때부터 다시 ms(157차 → 230차 꺼냄)', judge: '고침' },
   { row: '공통', file: 'src/app/dom.ts', call: 'holdOpen', n: 1, what: '알림 상자(toast)가 멈춤 도우미로 닫기를 건다 — 모든 알림에 ✕', judge: '지킴' },
+  { row: '276', file: 'src/app/dom.ts', call: 'setTimeout', n: 1, what: '알림 칸 묶기(calm) — 1초 안에 다시 온 글을 1초가 찰 때 하나(읽는 중 단계 글·판재 따라가기 끌기의 고르기, 화면 낭독기 알림 홍수)', judge: '셈 밖' },
   { row: '1', file: 'src/app/dom.ts', call: 'toast', n: 1, what: 'loadFailed 알림 — 오류 8초, 다시 시도/새로 고침(가: 멈춤·같은 기능 다시 열기)', judge: '지킴' },
   { row: '2~16', file: 'src/app/app.ts', call: 'toast', n: 17, what: '새 버전(60초 새로 고침 — 가)·읽지 않은 파일·최근 문서·다시 읽음·공유 오류·읽기 멈춤·열기 오류·해석/3D 보기 경고·측정 도구·PNG·그림 저장·시뮬레이션·이동 없는 줄(나: 멈춤)', judge: '지킴' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 2, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도) — 나: 멈춤·다른 자리', judge: '지킴' },

@@ -15,7 +15,7 @@
  */
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { fileSpan, h, mixSpan, toast } from './dom';
+import { calm, fileSpan, h, mixSpan, toast } from './dom';
 import type { FileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
@@ -1304,10 +1304,12 @@ export class SimView {
    * 판재 가공 하나씩 따라가기: 가공 k개까지 깎는다(0 = 깎기 전, null = 끝까지 — 따라가기를 끝냄). 워커에 목표를 보내고(G-code 재생과 같은 길),
    * 지금 가공(k번째)을 고른다(가공 그림·가공 탭 강조 — 깎기 전이면 고른 것을 지운다)
    */
-  setStep(k: number | null): void {
+  setStep(k: number | null, drag = false): void {
     const n = this.opSteps().length;
     const next = k === null || !Number.isFinite(k) ? null : Math.max(0, n ? Math.min(n, Math.round(k)) : Math.round(k));
     if (next === this.step) return;
+    // 276차: 끌기가 아닌 걸음(단추·←→·막대 키·API·끝까지)은 끄는 동안 미룬 고르기를 버리고 곧바로 고른다(같은 걸음이면 미룬 것이 그대로 그 가공을 고른다)
+    if (!drag) calm(this);
     this.step = next;
     const d = this.host.doc;
     if (d && !d.nc && this.worker && this.panelMoves) {
@@ -1318,7 +1320,15 @@ export class SimView {
       }
     }
     const list = this.opSteps();
-    if (next !== null && list.length) this.host.selectMprOp(next > 0 ? list[Math.min(next, list.length) - 1]!.op : -1, false);
+    // 276차(화면 낭독기 알림 홍수): 막대를 누른 채 끄는 동안(drag — buildSteps)은 지금 가공 고르기(상태 막대·패널 아래 띠 알림 칸)를 1초에 한 번(dom.ts calm — 미룬 것은
+    // 마지막 가공, 그새 다른 문서면 버림). 가공마다 「가공 k · 이름」이 줄에 쌓여 끌기를 멈춘 뒤까지 읽혔다. 깎는 자리(목표)·띠의 걸음 수와 이름은 곧바로
+    const pick = (): void => {
+      if (this.host.doc === d) this.host.selectMprOp(next! > 0 ? list[Math.min(next!, list.length) - 1]!.op : -1, false);
+    };
+    if (next !== null && list.length) {
+      if (drag) calm(this, pick);
+      else pick();
+    }
     this.updateStatus();
     if (this.stepTab?.el.isConnected) this.fillSteps(this.stepTab);
     this.refreshStrip();
@@ -1374,7 +1384,11 @@ export class SimView {
     const next = btn('stepFwd', '다음 가공', () => this.stepBy(1));
     const all = strip ? btn('close', '하나씩 따라가기 끝내기(모든 가공)', () => this.setStep(null)) : btn('all', '모든 가공 깎기(끝까지)', () => this.setStep(null), '끝까지');
     const range = h('input', { type: 'range', min: 0, max: 1, step: 1, value: 1, 'aria-label': '깎은 가공 수' });
-    range.addEventListener('input', () => this.setStep(Number(range.value)));
+    // 276차: 누른 채 끄는 동안(누름부터 놓아 값이 정해질 때까지 — change)은 끌기(setStep drag — 지금 가공 고르기를 1초에 한 번), 키보드는 걸음마다 input·change라 그대로
+    let drag = false;
+    range.addEventListener('pointerdown', () => (drag = true));
+    range.addEventListener('change', () => (drag = false));
+    range.addEventListener('input', () => this.setStep(Number(range.value), drag));
     const el = h(
       'div',
       { class: strip ? 'play-strip sim-steps' : 'sim-steps', role: 'group', 'aria-label': '가공 하나씩 따라가기', ...(strip ? { hidden: true } : {}) },

@@ -300,6 +300,10 @@ const SITES: readonly Site[] = [
   { row: 'X1', file: `${A}client.ts`, line: 'w.terminate();', guard: '거둠' },
   { row: 'T5', file: `${A}dom.ts`, line: 'clearTimeout(t.timer);', guard: '거둠' },
   { row: 'T5', file: `${A}dom.ts`, line: 't.timer = setTimeout(() => {', guard: '거둠' },
+  // 276차: 알림 칸 묶기(calm — 1초 안에 다시 온 글은 1초가 찰 때 하나). 같은 열쇠는 앞 시계를 거두고, 칸이 숨거나 곧바로 넣을 때 거둔다(덮개 단계 글 — 숨으면,
+  // 판재 따라가기 고르기 — 끌기가 아닌 걸음·그새 다른 문서면 넣지 않음)
+  { row: 'T13', file: `${A}dom.ts`, line: 'clearTimeout(s.t);', guard: '거둠' },
+  { row: 'T13', file: `${A}dom.ts`, line: 'if (wait > 0) s.t = setTimeout(() => calm(key, put), wait);', guard: '거둠' },
   { row: 'R6', file: `${A}measure-lock.ts`, line: 'this.raf = requestAnimationFrame(() => {', n: 2, guard: '해 없음' },
   { row: 'R7', file: `${A}measure-lock.ts`, line: 'requestAnimationFrame(() => {', guard: '차례' },
   { row: 'R8', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '해 없음' },
@@ -367,9 +371,10 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     expect(strays, '표 밖 자리(판정과 함께 SITES·progress.md 표 1에)').toEqual([]);
     expect([...want].filter(([k, n]) => seen.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} 표 ${n} · 소스 ${seen.get(k) ?? 0}`)).toEqual([]);
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([12, 4, 13, 1, 2, 3, 1]);
-    // 짝 없는 시계·rAF 19(거둠 1·살아 있음 5·차례 4·해 없음 9) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5
-    const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5']);
+    // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([13, 5, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 19(거둠 1·살아 있음 5·차례 4·해 없음 9) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)
+    const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
     expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 9]);

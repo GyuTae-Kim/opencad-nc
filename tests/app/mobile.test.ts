@@ -1180,9 +1180,9 @@ describe('최근 문서(시작 화면)', () => {
     expect(root.querySelector('.busy-name')!.textContent).toBe('a.nc');
     await paint();
     expect(nodes()).toEqual(['여는 중', '…']);
-    // 보이는 동안 바뀐 단계는 곧바로
+    // 276차: 보이는 동안 바뀐 단계도 앞 단계 글에서 1초 안이면 1초가 찰 때(dom.ts calm — 화면 낭독기 알림 홍수, tests/app/liveregion276) — 그사이 닫으면 버린다
     busy.setBusy('해석 중', 0.5, 'a.nc');
-    expect(nodes()).toEqual(['해석 중', '…']);
+    expect(nodes()).toEqual(['여는 중', '…']);
 
     // 닫고 다시 열면 앞 열기의 끝 단계 글 대신 빈칸 — 그림 전에 온 다음 단계도 빈칸 그대로였다가 그린 뒤 그 글
     busy.setBusy(null);
