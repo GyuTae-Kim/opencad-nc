@@ -611,12 +611,15 @@ export class NcViewerApp implements PanelHost {
         },
         true,
       );
-    window.addEventListener('blur', () => {
-      this.mlock?.shiftUp();
-      this.mlock?.schedule();
-      // 254차: 끄는 중 Alt/⌘+Tab으로 다른 창에 가면 이 창에 끌기 끝 사건이 오지 않을 수 있다 — 끌어 놓기 덮개를 걷는다(다시 들어오면 dragenter가 다시 띄운다)
-      this.dropMask.hidden = true;
-    });
+    // 261차: 페이지를 떠날 때(pagehide — 뒤로·앞으로 가기로 되살릴 페이지는 멈춘 그대로 둔다(bfcache))도 같이 — 키보드(Alt+← · ⌘[)·마우스 옆 단추·손짓으로 떠나면
+    // blur·keyup이 오지 않아 되살린 화면에 손을 뗀 Shift의 측정 접선 잠금과 끌기 없는 끌어 놓기 덮개가 남았다
+    for (const type of ['blur', 'pagehide'] as const)
+      window.addEventListener(type, () => {
+        this.mlock?.shiftUp();
+        this.mlock?.schedule();
+        // 254차: 끄는 중 Alt/⌘+Tab으로 다른 창에 가면 이 창에 끌기 끝 사건이 오지 않을 수 있다 — 끌어 놓기 덮개를 걷는다(다시 들어오면 dragenter가 다시 띄운다)
+        this.dropMask.hidden = true;
+      });
     // 펼친 메뉴·단면 상자는 바깥을 누르거나 152차: 초점이 바깥으로 가면(Tab으로 나감 등 — 메뉴·상자와 그 버튼 밖) 닫는다.
     // 열린 채 남으면 다른 칸의 Esc를 창 키가 닫기로 먼저 가져가 초점을 그 버튼으로 옮기고, 측정 방향 잠금 화살표도 걸리지 않았다
     for (const type of ['pointerdown', 'focusin'] as const)
