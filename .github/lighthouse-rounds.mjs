@@ -3,18 +3,20 @@
 // 명령줄 lighthouse는 번마다 node 시작·모듈 읽기를 새로 했다(번마다 시작 간격 약 10초 가운데 lighthouse 안 시간은 약 4.5초).
 // 설정(--only-categories·--disable-full-page-screenshot)·Chrome 플래그·차례(기준 → 후보)·보고서 이름(<variant>-<round>.report.json·html)은
 // 명령줄 때와 같고, Chrome은 번마다 새 프로필로 띄우고 끈다 — 재는 조건·세 번 가운데 값은 그대로다.
-// 쓰임: lighthouse·chrome-launcher를 설치한 폴더에 복사해 `node <그 폴더>/lighthouse-rounds.mjs <출력 폴더>`
+// 쓰임: lighthouse·chrome-launcher를 설치한 폴더에 복사해 `node <그 폴더>/lighthouse-rounds.mjs <출력 폴더> [baseline|candidate]`
+// 271차(SKP 285차와 같은 꼴): 둘째 인자(재는 쪽)를 주면 그쪽만 세 번 잰다 — main 배포가 기준만 재 커밋 열쇠로 남기고(deploy.yml baseline-reports),
+// PR은 그 보고서가 셋 다 있으면 후보만 잰다(mobile-validation.yml). 빼면 전처럼 기준·후보 여섯 번이고, 설정·플래그·번마다 새 프로필·번 차례(1 → 3)는 그대로다
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as chromeLauncher from 'chrome-launcher';
 import lighthouse from 'lighthouse';
 
-const out = process.argv[2];
-if (!out) throw new Error('usage: node lighthouse-rounds.mjs <output directory>');
+const [out, only] = process.argv.slice(2);
+if (!out || (only !== undefined && only !== 'baseline' && only !== 'candidate')) throw new Error('usage: node lighthouse-rounds.mjs <output directory> [baseline|candidate]');
 const targets = [
   ['baseline', 'http://127.0.0.1:4320/'],
   ['candidate', 'http://127.0.0.1:4321/'],
-];
+].filter(([variant]) => only === undefined || variant === only);
 const chromeFlags = ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'];
 const flags = {
   output: ['json', 'html'],

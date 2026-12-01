@@ -70,19 +70,42 @@ jobs:
           mkdir -p .runtime/performance
           mv dist .runtime/performance/candidate
           git restore site/content-history.json
+      # 271차(SKP 285차와 같은 꼴): 기준 커밋(= main 커밋)의 lighthouse 세 번은 배포 워크플로가 그 빌드로 이미 재 그 커밋 열쇠로 남긴다(deploy.yml baseline-reports —
+      # #315 견줌 단계 37초 가운데 기준 세 번이 약 절반). 보고서 셋과 잰 곳 글이 모두 있으면 그것을 쓰고 아래 기준 빌드 되살리기·빌드를 건너뛰어 후보 세 번만 잰다.
+      # 없으면(배포가 아직 안 끝남·배포가 멈춘 커밋·캐시 없음·보고서가 셋이 아님) 전처럼 기준 빌드로 기준·후보 여섯 번(되돌림 길).
+      # 예산 판정(check-performance-budget)은 후보 가운데 값만 보므로 어느 길이든 같다
+      - name: Restore the baseline reports measured by the main deploy
+        id: baseline-reports
+        uses: actions/cache/restore@v4
+        with:
+          path: .runtime/baseline-reports
+          key: mobile-baseline-reports-${{ github.event.pull_request.base.sha }}
+      - name: Use the restored baseline reports
+        id: baseline-measured
+        if: steps.baseline-reports.outputs.cache-hit == 'true'
+        run: |
+          n=$(find .runtime/baseline-reports -maxdepth 1 -name 'baseline-*.report.json' | wc -l)
+          if [ "$n" = 3 ] && [ -s .runtime/baseline-reports/source.txt ]; then
+            cp .runtime/baseline-reports/baseline-*.report.json .runtime/baseline-reports/baseline-*.report.html .runtime/performance/
+            cp .runtime/baseline-reports/source.txt .runtime/performance/baseline-source.txt
+            echo "use=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The main deploy's baseline reports are incomplete ($n of 3 reports) — measuring the baseline here as before"
+          fi
       # 기준 커밋(= main 커밋)의 빌드는 배포 워크플로가 같은 명령으로 이미 만들어 그 커밋 열쇠로 남긴다(deploy.yml — CI 3차).
-      # 있으면 기준 빌드(git checkout·npm run build — 10~26초)를 건너뛰고, 없으면(배포 전·배포가 멈춘 커밋) 전처럼 빌드한다
+      # 있으면 기준 빌드(git checkout·npm run build — 10~26초)를 건너뛰고, 없으면(배포 전·배포가 멈춘 커밋) 전처럼 빌드한다. 271차: 기준 보고서를 쓰면 셋 모두 건너뛴다
       - name: Restore the comparison baseline saved by the main deploy
         id: baseline-cache
+        if: steps.baseline-measured.outputs.use != 'true'
         uses: actions/cache/restore@v4
         with:
           path: dist
           key: mobile-baseline-${{ github.event.pull_request.base.sha }}
       - name: Use the restored comparison baseline
-        if: steps.baseline-cache.outputs.cache-hit == 'true'
+        if: steps.baseline-measured.outputs.use != 'true' && steps.baseline-cache.outputs.cache-hit == 'true'
         run: mv dist .runtime/performance/baseline
       - name: Build comparison baseline in the same CI checkout
-        if: steps.baseline-cache.outputs.cache-hit != 'true'
+        if: steps.baseline-measured.outputs.use != 'true' && steps.baseline-cache.outputs.cache-hit != 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -109,14 +132,22 @@ jobs:
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Compare cold mobile loads
         timeout-minutes: 8
+        env:
+          BASELINE_MEASURED: ${{ steps.baseline-measured.outputs.use }}
         run: |
-          node_modules/.bin/opencad-site serve-performance .runtime/performance/baseline 4320 > "$RUNNER_TEMP/mobile-baseline.log" 2>&1 &
-          baseline_pid=$!
+          # 271차: 기준 보고서를 main 배포에서 받았으면(위 baseline-measured) 후보만 띄우고 세 번 잰다. 그 밖은 전처럼 기준·후보 여섯 번(되돌림 길)
+          only=both
+          if [ "$BASELINE_MEASURED" = true ]; then only=candidate; fi
+          pids=""
+          if [ "$only" = both ]; then
+            node_modules/.bin/opencad-site serve-performance .runtime/performance/baseline 4320 > "$RUNNER_TEMP/mobile-baseline.log" 2>&1 &
+            pids="$!"
+          fi
           node_modules/.bin/opencad-site serve-performance .runtime/performance/candidate 4321 > "$RUNNER_TEMP/mobile-candidate.log" 2>&1 &
-          candidate_pid=$!
-          trap 'kill "$baseline_pid" "$candidate_pid" 2>/dev/null || true' EXIT
+          pids="$pids $!"
+          trap 'kill $pids 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:4320/ > /dev/null && curl --fail --silent http://127.0.0.1:4321/ > /dev/null; then break; fi
+            if { [ "$only" = candidate ] || curl --fail --silent http://127.0.0.1:4320/ > /dev/null; } && curl --fail --silent http://127.0.0.1:4321/ > /dev/null; then break; fi
             sleep 0.2
           done
           # CI 5차: 요약(performance-summary)·예산(check-performance-budget)이 읽는 것은 performance·accessibility·seo 분류와 FCP·LCP·TBT·CLS·JS 바이트뿐이라,
@@ -125,8 +156,16 @@ jobs:
           # 명령줄 lighthouse는 번마다 node 시작·모듈 읽기를 새로 했다(번마다 시작 간격 약 10초 가운데 lighthouse 안 시간 약 4.5초).
           # 설정·Chrome 플래그·차례·보고서 이름은 그대로이고 Chrome은 번마다 새 프로필로 띄우고 끈다(재는 조건 그대로). 번마다 걸린 시간을 찍는다
           cp .github/lighthouse-rounds.mjs "$RUNNER_TEMP/mobile-audit/"
-          node "$RUNNER_TEMP/mobile-audit/lighthouse-rounds.mjs" .runtime/performance
+          if [ "$only" = candidate ]; then
+            node "$RUNNER_TEMP/mobile-audit/lighthouse-rounds.mjs" .runtime/performance candidate
+          else
+            node "$RUNNER_TEMP/mobile-audit/lighthouse-rounds.mjs" .runtime/performance
+          fi
           node_modules/.bin/opencad-site performance-summary .runtime/performance >> "$GITHUB_STEP_SUMMARY"
+          # 271차: 요약 머리 글(공용 사이트 도구 — 「same runner」)은 이 길에서 기준 줄에 맞지 않으므로 기준 세 번을 잰 곳(main 배포 실행·커밋)을 한 줄 덧붙인다
+          if [ "$only" = candidate ]; then
+            printf '\n%s\n' "Baseline row: its three cold loads were measured by the $(cat .runtime/performance/baseline-source.txt) on another runner; only the candidate's three ran on this runner. The budget check reads the candidate medians only." >> "$GITHUB_STEP_SUMMARY"
+          fi
           # CI 17차: 휴대폰 브라우저 확인(playwright-cli — 파일 열기·올리기·화면 확인)은 아래 browser-check 작업이 따로 한다
       - name: Check mobile performance budget
         if: ${{ !cancelled() && hashFiles('.runtime/performance/comparison.json') != '' }}
