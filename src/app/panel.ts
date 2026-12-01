@@ -505,7 +505,8 @@ export class NcPanel {
         // 줄은 role 없는 div라 aria-selected는 뜻이 없다(listbox로 바꾸면 창 키 arrowOwner가 ↑↓ 줄 옮기기를 막음). 재생이 줄마다 옮겨도 aria-live는 두지 않는다
         el.setAttribute('aria-current', String(i === (doc.selLine >= 0 ? doc.selLine : (play?.line ?? -1))));
         el.textContent = '';
-        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, lineNumberText(doc, i)), h('span', { class: 'tx' }, this.lineText(doc, i).replace(/\t/g, '    ')));
+        // 263차: 줄 글(프로그램 — G-code·Heidenhain 낱말·주석)은 브라우저 쪽 번역이 옮기지 않게 translate="no"(앱 번역층은 .code-list로 건너뛴다). 줄 번호의 경고 풍선 글은 앱 글
+        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, lineNumberText(doc, i)), h('span', { class: 'tx', translate: 'no' }, this.lineText(doc, i).replace(/\t/g, '    ')));
       },
       onClick: (i) => this.clickLine(i),
       // 247차: 목록 높이가 바뀌어도(시트·휴대폰 돌림) 보이던 고른 줄·재생 줄은 보이게

@@ -443,7 +443,7 @@ export class NcViewerApp implements PanelHost {
     const settings = this.menu('settings', this.themeBtn, isFramed() ? [themeChoice, charKeysChoice, keysChoice] : [themeChoice, charKeysChoice, keysChoice, analyticsChoice], false);
     const toolsLink = h('a', { class: 'tbtn', href: TOOLS_URL, title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구', html: `${icon('apps')}<span class="lbl">OpenCAD 도구</span>` });
     const repoLink = h('a', { class: 'tbtn', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 저장소(소스 코드)', 'aria-label': 'GitHub', html: `${icon('code')}<span class="lbl">GitHub</span>` });
-    this.docNameEl = h('span', { class: 'docname' });
+    this.docNameEl = h('span', { class: 'docname', translate: 'no' }); // 263차: 파일 이름 — 브라우저 쪽 번역이 옮기지 않게(앱 번역층은 .docname으로 건너뛴다)
     const titlebar = h(
       'header',
       { class: 'titlebar' },

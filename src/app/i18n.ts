@@ -74,8 +74,8 @@ export function mixNodes(parts: Mixed, ui?: boolean): (string | Node)[] {
 }
 
 type RecordValue = { source: string; rendered: string };
-// NC group names (rapid, tool groups, panel operation kinds) are app words; data names such as Siemens named tools carry translate="no".
-const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap';
+// NC group names (rapid, tool groups, panel operation kinds) are app words; data names such as Siemens named tools carry translate="no". 263차: font = 브라우저 쪽 번역(Chrome·Edge)이 글 마디를 바꿔 넣은 번역기 글 — 옮기면 받은 다른 언어 사전 값을 화면 언어로 되돌려 번역기와 서로 되불렀다
+const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, font, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap';
 /** Skipped elements whose own attributes (title, aria-label) are still UI words: inputs, and the program code list and its warning line-number tooltips */
 const ATTR_SELF = 'input, textarea, canvas, [contenteditable], .code-list';
 const ATTR_INSIDE = '.code-list .ln';
