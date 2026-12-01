@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare } from './dom';
+import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
@@ -255,6 +255,8 @@ export class NcViewerApp implements PanelHost {
   private busyHold: object | null = null;
   /** 182차: 덮개가 뜰 때 덮는 자리(inert)에 있어 「취소」로 옮긴 초점 칸 — 걷히면 돌려준다 */
   private busyFrom: HTMLElement | null = null;
+  /** 275차: 덮개의 닫기 요청 받기(dom.ts watchClose)를 거두는 함수 */
+  private busyOff?: () => void;
   private error: string | null = null;
   private loadSeq = 0;
   /**
@@ -267,7 +269,21 @@ export class NcViewerApp implements PanelHost {
   private fetchAbort: AbortController | null = null;
   private ready = false;
   /** 펼친 메뉴·단면 상자. 247차: place는 연 때의 자리 잡기 — 창 크기가 바뀌면(bandRo) 다시 부른다 */
-  private openMenu: { wrap: HTMLElement; close: () => void; place: () => void } | null = null;
+  private menuNow: { wrap: HTMLElement; close: () => void; place: () => void } | null = null;
+  /** 275차: 펼친 칸의 닫기 요청 받기(dom.ts watchClose)를 거두는 함수 */
+  private menuOff?: () => void;
+  /**
+   * 펼친 메뉴·단면 상자 — 여닫는 모든 길(누름·Esc·바깥 누르기·초점 밖·Tab·다른 메뉴·폭 바뀜·열기 길)이 이 값을 바꾼다. 275차: 바꿀 때마다 앞 칸의 닫기 요청 받기를 거두고
+   * 새 칸이면 하나 만든다 — 안드로이드 뒤로 단추·뒤로 몸짓이 앱을 떠나지 않고 Esc와 같은 길(escMenu — 닫고 그 버튼에 초점)로 닫는다
+   */
+  private get openMenu(): { wrap: HTMLElement; close: () => void; place: () => void } | null {
+    return this.menuNow;
+  }
+  private set openMenu(m) {
+    this.menuOff?.();
+    this.menuNow = m;
+    this.menuOff = m ? watchClose(() => this.escMenu()) : undefined;
+  }
   private readonly coarse: MediaQueryList | null;
   /** 측정 도구 조각(measure-tools.ts — 문서를 열 때 나눠 받는다, core.ts loadMeasureTools). 받기 전에는 null */
   private measureTools: MeasureTools | null = null;
@@ -872,6 +888,13 @@ export class NcViewerApp implements PanelHost {
     const btn = back && w?.contains(document.activeElement) ? w.querySelector('button') : null;
     this.openMenu?.close();
     this.openMenu = null;
+    btn?.focus();
+  }
+
+  /** 257차 Esc·275차 뒤로 단추(닫기 요청 — openMenu): 열린 메뉴·단면 상자를 닫고 그 버튼에 초점(초점이 어디 있었든) */
+  private escMenu(): void {
+    const btn = this.openMenu?.wrap.querySelector('button');
+    this.closeMenu();
     btn?.focus();
   }
 
@@ -1518,6 +1541,9 @@ export class NcViewerApp implements PanelHost {
     // 읽던 파일을 버리고 앞 문서를 다시 읽었다(WCAG 2.4.3). 숨을 때는 먼저 거두고 그다음 띠·초점. 뜰 때 초점이 그 안이면 「취소」로(inert 칸의 초점은 문서로 빠진다 — 걷히면 아래에서 돌려준다)
     if (was !== this.busy) {
       for (const el of this.workspace.children) if (el !== this.busyEl) el.toggleAttribute('inert', this.busy);
+      // 275차: 덮개가 뜬 동안 안드로이드 뒤로 단추·뒤로 몸짓(닫기 요청)은 Esc·「취소」와 같은 읽기 멈추기 — 앱을 떠나 열린 문서까지 잃지 않게. 걷히면 거둔다
+      this.busyOff?.();
+      this.busyOff = this.busy ? watchClose(() => this.cancelLoad()) : undefined;
       if (this.busy) {
         this.busyFrom = this.workspace.contains(had) && !this.busyEl.contains(had) ? (had as HTMLElement) : null;
         if (this.busyFrom) this.busyCancel.focus({ preventScroll: true });
@@ -2748,9 +2774,7 @@ export class NcViewerApp implements PanelHost {
     if (this.openMenu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      const btn = this.openMenu.wrap.querySelector('button');
-      this.closeMenu();
-      (btn as HTMLButtonElement | null)?.focus();
+      this.escMenu();
       return;
     }
     if (this.busy && ev.key === 'Escape') {
