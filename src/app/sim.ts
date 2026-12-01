@@ -463,12 +463,16 @@ export class SimView {
     this.refreshStrip();
   }
 
-  /** 새 문서·다시 읽은 결과: 문서마다 값을 새로 정하고 켜져 있으면 다시 계산 */
-  docChanged(d: NcDoc | null): void {
+  /**
+   * 새 문서·다시 읽은 결과: 문서마다 값을 새로 정하고 켜져 있으면 다시 계산.
+   * 265차(WCAG 3.3.7): keepStock = 같은 문서를 좌표 꼴 그대로 다시 읽음(app.ts reparse — 단위·선반·회전축·주 프로그램이 같음) — 직접 넣은 소재 범위가 그대로 맞으니 둔다
+   * (전에는 정보 탭 「G-code 형식」·기계·읽기 설정을 바꿀 때마다 자동으로 돌아가 다시 넣어야 했다). 새 문서·좌표 꼴이 바뀐 다시 읽기는 전처럼 자동으로
+   */
+  docChanged(d: NcDoc | null, keepStock = false): void {
     this.stop(false);
     this.hush();
     this.key = null;
-    this.userStock = null;
+    if (!keepStock) this.userStock = null;
     this.panel = null;
     this.panelMoves = null;
     // 246차: 가공 하나씩 따라가기 차례도 — 전에는 옛 판재 이동(점·공구·꼴 배열)을 쥔 채 남았다(다음 판재 깎기의 opSteps가 바꿀 때까지)
