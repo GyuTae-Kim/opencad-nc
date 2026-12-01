@@ -500,6 +500,7 @@
   "밀링으로 읽기": "Read as milling",
   "바꾸면 파일을 다시 읽습니다.": "Changing this re-reads the file.",
   "바꾸면 파일을 다시 읽습니다. 이 브라우저에 기억합니다.": "Changing these re-reads the file. They are remembered in this browser.",
+  "바꾼 값을 이 브라우저에 기억하지 못했습니다. 이 창을 닫으면 사라집니다.": "Your changes could not be remembered in this browser. They will be lost when you close this window.",
   "바닥 격자 (F7)": "Floor Grid (F7)",
   "바둑판": "Checkerboard",
   "반경 보정({0}) 구간 {1}곳의 공구 중심 경로를 묶음 \"보정 경로\"(분홍 실선)로 그립니다. 프로그램 경로는 그대로입니다.": "Draws the tool center path of {1} radius compensation ({0}) sections as the “Compensation path” group (pink solid line). The program path stays as it is.",
