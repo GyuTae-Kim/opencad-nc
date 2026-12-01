@@ -89,7 +89,8 @@ export class TrackPick {
     // 232차(WCAG 2.5.2): 누르는 순간에 기억하던 것을 떼는 순간으로 — 기억한 점 하나를 무를 길이 없어(다시 재기는 측정 점까지 지움), 떼기 전에 단추 밖으로 빼면 기억하지 않는다.
     // 손가락은 암시적 포인터 잡기로 밖에서 떼도 단추가 pointerup을 받으므로 떼는 자리로 가른다. 누름의 preventDefault(초점·마우스 흉내 사건 막기)는 그대로
     this.button.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
+      // 266차: 마우스 누름은 손가락·펜 누름 뒤 click 무시(1초)를 푼다 — 그 사이 마우스로 누른 click이 먹혔다(잠금 버튼과 같다)
+      if (e.pointerType === 'mouse') return void (pressedAt = -Infinity);
       e.preventDefault();
       pressedAt = performance.now();
       held = e.pointerId;

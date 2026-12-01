@@ -124,6 +124,24 @@ export class VirtualList {
     this.render();
   }
 
+  /**
+   * 266차: 줄 높이를 바꾼다(입력 방식이 바뀔 때 — 코드 목록 손가락 24·마우스 18, panel.ts onPointer). 맨 위 줄을 지키고,
+   * 지켜 둘 줄(keep)이 보였으면 새 높이에서도 보이게(247차 높이 바뀜 render와 같은 셈 — reveal). 내용 높이를 먼저 바꿔 굴림 자리가 잘리지 않게
+   */
+  setRowHeight(px: number): void {
+    const rh = this.opts.rowHeight;
+    const h = this.el.clientHeight;
+    const c = this.count;
+    const st = this.el.scrollTop;
+    const k = this.opts.keep?.() ?? -1;
+    const kept = k >= 0 && rowVisible(k, st, h, rh, c);
+    this.opts.rowHeight = px;
+    for (const r of this.pool) r.style.height = `${px}px`;
+    this.inner.style.height = `${listHeight(c, px)}px`;
+    this.scrollTop = scrollTopForTop(topRowAt(st, h, rh, c), h, px, c);
+    if (kept) this.reveal(k);
+  }
+
   /** 줄이 보이게 스크롤한다(이미 보이면 그대로, center면 늘 가운데로) */
   reveal(row: number, center = false): void {
     if (row < 0 || row >= this.count) return;
