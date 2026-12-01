@@ -214,20 +214,22 @@ const where = (el: Element): string => {
   const c = el.closest('[class]') ?? el;
   return `${el.closest(FILE_CELL) ? '파일 글 칸 ' : ''}${c.tagName.toLowerCase()}.${[...c.classList].join('.')}`;
 };
-/** 문서에 남은 한글: [자리, 글] */
+/**
+ * 문서에 남은 한글: [자리, 글]. 279차(CI 시간): 값싼 한글 검사를 먼저 — 조상 찾기(closest — script·style·한국어 칸)는 한글이 든 글·속성에만(거르는 조건은 모두 순수해
+ * 차례를 바꿔도 결과·차례 같음). 걸음마다 모든 마디·칸에 조상 찾기 둘을 하던 몫이 이 파일 시간의 큰 몫이었다
+ */
 function hangulLeft(): string[] {
   const out: string[] = [];
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const el = n.parentElement;
-    if (!el || el.closest('script, style') || koPart(el) || !HANGUL.test(n.nodeValue ?? '')) continue;
+    if (!el || !HANGUL.test(n.nodeValue ?? '') || el.closest('script, style') || koPart(el)) continue;
     out.push(`${where(el)}: ${(n.nodeValue ?? '').trim()}`);
   }
   for (const el of document.body.querySelectorAll('*')) {
-    if (koPart(el)) continue;
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
-      if (v && HANGUL.test(v)) out.push(`${where(el)} @${a}: ${v}`);
+      if (v && HANGUL.test(v) && !koPart(el)) out.push(`${where(el)} @${a}: ${v}`);
     }
   }
   return out;
