@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { calm, failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
+import { calm, failParts, h, holdLive, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
@@ -621,8 +621,11 @@ export class NcViewerApp implements PanelHost {
       window.addEventListener(
         type,
         (ev) => {
+          const up = type === 'keyup';
+          // 279차: 키를 떼면 누르고 있기 끝(dom.ts holdLive — 되풀이 동안 1초에 한 번으로 묶던 알림 칸·저장을 다시 곧바로 넣는다)
+          if (up) holdLive(false);
           if (ev.key !== 'Shift' || ev.repeat || !this.mlock) return;
-          if (type === 'keyup') this.mlock.shiftUp();
+          if (up) this.mlock.shiftUp();
           this.mlock.schedule();
         },
         true,
@@ -631,6 +634,8 @@ export class NcViewerApp implements PanelHost {
     // blur·keyup이 오지 않아 되살린 화면에 손을 뗀 Shift의 측정 접선 잠금과 끌기 없는 끌어 놓기 덮개가 남았다
     for (const type of ['blur', 'pagehide'] as const)
       window.addEventListener(type, () => {
+        // 279차: 누른 채 떠나면(Alt+Tab — keyup이 오지 않는다) 누르고 있기 상태도 거둔다(다음 고르기는 곧바로 알림 칸에, 미룬 것은 calm이 1초 안에 마지막 것으로)
+        holdLive(false);
         this.mlock?.shiftUp();
         this.mlock?.schedule();
         // 254차: 끄는 중 Alt/⌘+Tab으로 다른 창에 가면 이 창에 끌기 끝 사건이 오지 않을 수 있다 — 끌어 놓기 덮개를 걷는다(다시 들어오면 dragenter가 다시 띄운다)
@@ -2615,6 +2620,8 @@ export class NcViewerApp implements PanelHost {
   private buildPlayStrip(): NcViewerApp['playStrip'] {
     const btn = (ic: IconName, label: string, run: () => void): HTMLButtonElement => {
       const b = h('button', { class: 'mb-btn icon', type: 'button', title: label, 'aria-label': label, html: icon(ic) });
+      // 279차: 이전·다음 이동은 걸음 버튼(walk — Enter를 누르고 있으면 되풀이마다 한 걸음, onKey)
+      if (ic.startsWith('step')) b.classList.add('walk');
       b.addEventListener('click', run);
       return b;
     };
@@ -2760,13 +2767,18 @@ export class NcViewerApp implements PanelHost {
   private onKey(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement | null;
     if (!ev.repeat) this.keyAt = t;
+    // 279차: 되풀이 keydown부터 누르고 있기(dom.ts holdLive — 알림 칸·저장소 쓰기를 1초에 한 번으로). 첫 누름·keyup·창 흐려짐에 푼다. Shift·Ctrl·Alt·⌘는 빼고
+    // (윈도는 수정 키도 되풀이한다 — Shift를 누른 채 재는 동안 측정 띠 글이 늦지 않게)
+    holdLive(ev.repeat && !/^(Shift|Control|Alt|Meta)$/.test(ev.key));
     // The language menu owns its keyboard focus, including Escape during loading.
     // 205차: 모달(키보드 단축키 창 — aria-modal) 안의 키도 그 상자 몫(Esc 닫기·Tab 돌기 — 원호 Shift 잠금·읽기 멈추기·메뉴 Esc·앱 키를 고르지 않는다)
     if (t?.closest?.('.language-control, .language-list, [aria-modal="true"]')) return;
     // 256차: 누르고 있는 키의 되풀이(repeat — 운영 체제가 초당 수십 번)는 막기만 한다 — Esc는 한 단계만(메뉴·찾기 칸·단축키 창을 닫은 Esc의 되풀이가 이어서
     // 고른 것을 지우거나 측정을 껐다), Enter는 처음 누른 칸이 아니거나(누른 일이 초점을 옮김 — 지운 최근 문서 줄의 다음 ✕·닫은 메뉴의 버튼) 켜고 끄는 버튼(aria-pressed)·
     // 도구 막대·제목 막대 버튼이면(브라우저는 Enter 되풀이마다 버튼을 누른다 — 격자가 뒤집히고 PNG 저장·예제 열기가 되풀이됨). 걸음 버튼(다음 이동 등)은 되풀이마다 그대로
-    if (ev.repeat && (ev.key === 'Escape' || (ev.key === 'Enter' && (t !== this.keyAt || t?.closest?.('[aria-pressed], .toolbar, .title-actions'))))) {
+    // 279차: 누름 칸(버튼·링크 — isPressTarget)은 걸음 버튼(.walk — 이전·다음 이동·가공·찾기)만 되풀이마다 누른다 — 「여기까지 그리기」(이동 없는 줄이면 알림을 거듭)·
+    // 판단 띠·정보 탭 「파일 더하기」(고르기 창을 거듭 부름)·처음·전체·끝까지처럼 한 번 하는 버튼이 되풀이됐다(256차는 켜고 끄는 버튼·막대 버튼만 막았다)
+    if (ev.repeat && (ev.key === 'Escape' || (ev.key === 'Enter' && (t !== this.keyAt || (isPressTarget(t) && !t?.closest?.('.walk')))))) {
       ev.preventDefault();
       ev.stopPropagation();
       return;
