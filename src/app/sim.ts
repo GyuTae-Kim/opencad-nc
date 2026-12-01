@@ -480,6 +480,8 @@ export class SimView {
     // 246차: 가공 하나씩 따라가기 차례도 — 전에는 옛 판재 이동(점·공구·꼴 배열)을 쥔 채 남았다(다음 판재 깎기의 opSteps가 바꿀 때까지)
     this.steps = null;
     this.step = null;
+    // 272차: 조각 삼각형 번호(소재 크기별 — 조각 하나 최대 약 98 KB)도 놓는다 — 전에는 문서마다 그 소재 크기의 배열이 늘었다(다음 장면은 stop이 live를 비워 어차피 통째로 올린다)
+    this.indexCache.clear();
     if (d && this.on) {
       this.prepare(d);
       this.start();

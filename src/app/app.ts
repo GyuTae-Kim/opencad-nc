@@ -1313,6 +1313,8 @@ export class NcViewerApp implements PanelHost {
           this.root.classList.add('no-doc');
           this.startEl.hidden = false;
           this.viewEl.hidden = true;
+          // 272차: 문서가 없으니 코어가 쥔 멈춘 장면(setScene이 먼저 잡는다 — 메모리가 모자랐던 그 큰 장면)과 올린 GPU 버퍼를 놓는다(코어 clear — 전에는 시작 화면 뒤에 남았다)
+          this.viewer?.clear();
         }
         throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e, false)}`);
       }
