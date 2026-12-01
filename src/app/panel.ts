@@ -193,16 +193,20 @@ export class NcPanel {
         if (Math.hypot(e.clientX - x0, e.clientY - y0) >= slop) moved = true;
         v = put(asSheet, asSheet ? sheetFraction((box.bottom - e.clientY) / Math.max(1, box.height)) : fitW(r.width + (x0 - e.clientX), box));
       };
-      const up = (e: PointerEvent) => {
+      const up = (e: Event) => {
         grip.removeEventListener('pointermove', move);
         grip.removeEventListener('pointerup', up);
         grip.removeEventListener('pointercancel', up);
+        document.removeEventListener('visibilitychange', up);
         if (!moved && e.type === 'pointerup') v = put(asSheet, next(asSheet));
         save(asSheet, v);
       };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('pointerup', up);
       grip.addEventListener('pointercancel', up);
+      // 271차: 끄는 중 탭이 숨으면(그 누름의 pointerup·pointercancel이 오지 않을 수 있다) pointercancel처럼 지금 크기로 끝낸다 — 전에는 돌아와 단추 없이 움직여도
+      // 크기가 따라갔다(포인터 잡기가 남으면 어디서나). 끄는 동안만 단다
+      document.addEventListener('visibilitychange', up);
     });
     grip.addEventListener('keydown', (e) => {
       const sheet = window.innerWidth < NARROW_WIDTH;

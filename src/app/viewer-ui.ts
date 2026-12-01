@@ -17,6 +17,9 @@ export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
     ev.stopPropagation();
     last = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
     el.classList.add('dragging');
+    // 271차: 끄는 중 탭이 숨으면(그 누름의 pointerup·pointercancel이 오지 않을 수 있다) 끌기를 끝낸다 — 전에는 돌아와 단추 없이 손잡이를 지나도(마우스 포인터 번호는
+    // 늘 같다) 단면이 움직였다. 끄는 동안만 단다(end에서 뗀다)
+    document.addEventListener('visibilitychange', end);
     try {
       el.setPointerCapture(ev.pointerId);
     } catch {
@@ -31,6 +34,7 @@ export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
   const end = (): void => {
     last = null;
     el.classList.remove('dragging');
+    document.removeEventListener('visibilitychange', end);
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);

@@ -211,6 +211,9 @@ export function holdOpen(el: HTMLElement, ms: number, done: (() => void) | null)
         if (t.done)
           t.timer = setTimeout(() => {
             if (t.over || el.contains(document.activeElement)) return;
+            // 271차(WCAG 2.2.1·4.1.3): 탭이 숨은 동안(다른 탭·앱, 휴대폰 화면 끔) 시간이 되면 닫지 않고 보일 때 그때부터 다시 ms — 숨은 동안 뜬 열기 오류·「다시 시도」
+            // 알림이 돌아오기 전에 사라졌다(숨은 탭도 시계는 늦게나마 운다). 듣기는 그 칸의 later 하나(once — 같은 칸은 겹치지 않고 보이면 떨어진다)
+            if (document.hidden) return void document.addEventListener('visibilitychange', t.later, { once: true });
             const d = t.done;
             t.done = null;
             d?.();
