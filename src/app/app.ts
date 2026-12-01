@@ -1360,7 +1360,8 @@ export class NcViewerApp implements PanelHost {
       this.stopPlay();
       const cam = !unitsChanged ? this.viewer?.getCamera() : null;
       docLate().replaceResult(d, res, opts);
-      this.sim?.docChanged(d);
+      // 265차(WCAG 3.3.7): 좌표 꼴이 그대로인 다시 읽기(카메라를 두는 때와 같음)면 깎기 탭에 직접 넣은 소재 범위를 둔다
+      this.sim?.docChanged(d, !unitsChanged);
       this.error = null;
       this.applyDoc(d, cam ?? null);
       this.panel.show(d);
