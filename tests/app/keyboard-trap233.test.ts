@@ -44,7 +44,8 @@ const TAB_SITES: readonly Site[] = [
 ];
 
 const FOCUS_SITES: readonly Site[] = [
-  { row: 'F1', file: 'src/app/app.ts', line: "window.addEventListener('blur', () => {", what: '창 흐려짐에 Shift 원호 잠금 풀기(초점 가져오지 않음)', judge: '통과' },
+  // 261차: 같은 처리를 페이지 떠남(pagehide — bfcache)에도 — blur·pagehide 고리 줄
+  { row: 'F1', file: 'src/app/app.ts', line: "for (const type of ['blur', 'pagehide'] as const)", what: '창 흐려짐·페이지 떠남에 Shift 원호 잠금 풀기(초점 가져오지 않음)', judge: '통과' },
   { row: 'F2', file: 'src/app/app.ts', line: "for (const type of ['pointerdown', 'focusin'] as const)", what: '초점이 펼친 메뉴·단면 상자 밖이면 닫기(초점 옮기지 않음)', judge: '통과' },
   { row: 'F3', file: 'src/app/dom.ts', line: "if (!watching) document.addEventListener('focusin', unhide);", what: '초점 칸을 덮은 알림 상자 비켜 올림(초점 그대로)', judge: '통과' },
   { row: 'F4', file: 'src/app/dom.ts', line: "el.addEventListener('focusout', t.later);", what: '알림 시간 닫힘 다시 재기(초점 그대로)', judge: '통과' },

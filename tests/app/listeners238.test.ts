@@ -383,7 +383,8 @@ const SITES: readonly Site[] = [
   { row: 'R1', file: `${A}app.ts`, line: 'const ro = (this.bandRo = new ResizeObserver(() => {', when: '앱 한 번(관찰 더하기는 칸마다 처음 한 번)' },
   { row: 'W1', file: `${A}app.ts`, line: "window.addEventListener('keydown', (ev) => this.onKey(ev), true);", when: '앱 한 번' },
   { row: 'W2', file: `${A}app.ts`, line: 'window.addEventListener(', when: '앱 한 번(keydown·keyup 고리)' },
-  { row: 'W3', file: `${A}app.ts`, line: "window.addEventListener('blur', () => {", when: '앱 한 번' },
+  // 261차: 같은 처리를 떠날 때(pagehide — bfcache)에도 — blur·pagehide 고리(줄 하나·창 듣개 둘)
+  { row: 'W3', file: `${A}app.ts`, line: 'window.addEventListener(type, () => {', when: '앱 한 번(blur·pagehide 고리)' },
   { row: 'D1', file: `${A}app.ts`, line: 'document.addEventListener(type, (ev) => {', when: '앱 한 번(pointerdown·focusin 고리)' },
   { row: 'M1', file: `${A}app.ts`, line: "window.matchMedia(PHONE_QUERY).addEventListener('change', () => {", when: '앱 한 번' },
   { row: 'M2', file: `${A}app.ts`, line: "this.coarse?.addEventListener('change', () => {", when: '앱 한 번' },

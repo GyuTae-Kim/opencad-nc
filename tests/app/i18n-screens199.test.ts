@@ -81,7 +81,11 @@ import { RecentStore } from '../../src/app/recent';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
 import { installCanvasFakes } from './fake-webgl';
+import { useFastClosest } from './fast-closest';
 import { memoryBackend } from './recent-memory';
+
+// 261차(CI 시간): 번역층·거르개가 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
+useFastClosest();
 
 /** 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에) */
 class FakeWorker {

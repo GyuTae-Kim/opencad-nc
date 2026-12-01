@@ -117,7 +117,11 @@ import { installLocalization } from '../../src/app/i18n';
 import { errorText } from '../../src/app/protocol';
 import { RecentStore } from '../../src/app/recent';
 import { installCanvasFakes } from './fake-webgl';
+import { useFastClosest } from './fast-closest';
 import { memoryBackend } from './recent-memory';
+
+// 261차(CI 시간): 번역층·거르개가 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
+useFastClosest();
 
 // Siemens 예제(199·201·211차 시험과 같음 — 다른 파일의 부프로그램 L9001이 해석 판단 띠 새 줄 「찾지 못했습니다」)
 const SIE = ['; PART 1', 'G71 G17 G90', 'T="FLAT_D6" D1', 'M6', 'S1000 M3', 'G0 X0 Y0 Z5', 'G1 Z-1 F200', 'G1 X20', 'G1 Y20', 'L9001', 'M30', ''].join('\n');
