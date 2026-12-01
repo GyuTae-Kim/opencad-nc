@@ -122,6 +122,10 @@ import { defaultStock } from '../../src/sim/setup';
 import { prepareTool, resolveTool } from '../../src/sim/tool';
 import { ncSampleProgram } from '../../src/view/sample';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 type V3 = [number, number, number];
 const NO_PATH = '그릴 공구 경로를 찾지 못했습니다';

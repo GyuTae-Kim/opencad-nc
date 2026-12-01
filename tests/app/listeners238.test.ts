@@ -81,6 +81,10 @@ import { installLocalization } from '../../src/app/i18n';
 import { loadPanelInfo } from '../../src/app/panel';
 import { RecentStore } from '../../src/app/recent';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');

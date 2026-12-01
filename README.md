@@ -4222,6 +4222,9 @@ media 셈, `listeners238` 듣기 줄, `focus-obscured227` 인라인 위치 글)�
 CI 시간: 다음 무거운 시험 넷을 CPU 표본으로 보고 `filenames`·`label-in-name228`(번역층 `closest`가 표본의 약 50%)에 261차 도우미 `useFastClosest()`를 넣어 같은 조건에서 8.1 → 5.3초·3.6 → 2.4초가
 되었습니다(단언 그대로 — 130개 통과·it 목록 md5 같음). `target-size222`는 `closest` 몫이 12%로 작고, `block-limit`는 이동마다 거는 단언(expect 부름) 비용이 85%라 단언을 바꾸지 않고는
 줄일 수 없어 두었습니다. 시험 조각 무게표의 두 줄을 같은 비로 낮췄습니다.
+CI 실패 재발 막기(PR 시험 조각 1/3 — 시험은 모두 통과했으나 처리되지 않은 오류 하나): 깎기 탭을 켠 시험이 끝난 뒤 기다리던 장면 올리기 시계가 파일 환경을 닫은 뒤 울려 `document`를 찾지 못했습니다
+(`extreme-values251` — 무게표가 바뀌어 조각 자리가 달라지며 드러난 묵은 흔들림, 254차 `window is not defined`와 같은 꼴). 공용 도우미 `tests/app/sim-timers.ts`(`useSimTimers()` — 시험 끝에 비우고 파일 끝 뒤에는 걸지 않음)를
+깎기 탭을 켜는 시험 24파일이 부르게 하고(254차 `sim.test` 정리를 옮김), 새 `tests/app/sim-timers262.test.ts`가 빠진 파일을 잡습니다(src는 그대로).
 실제 브라우저 인쇄 미리보기·PDF 저장으로는 보지 않았습니다(jsdom은 인쇄·배치를 하지 않음 — 판정은 CSS 글과 사건 흉내).
 
 키보드 알림의 `formatNumber`는 측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
