@@ -241,6 +241,8 @@ export class NcViewerApp implements PanelHost {
   private charKeys = readCharKeysPref(this.storage);
   /** 205차: 키보드 단축키 창을 받는 중이거나 열려 있음(openShortcuts — 두 번 열지 않는다) */
   private keysHelp = false;
+  /** 256차: 마지막으로 처음 누른(되풀이 아닌) 키의 칸 — 누르고 있는 키의 되풀이(repeat)가 다른 칸에 오면 누른 일이 초점을 옮긴 것(onKey) */
+  private keyAt: EventTarget | null = null;
   private panelOpen = !isPhone();
   private playing = false;
   private raf = 0;
@@ -700,9 +702,11 @@ export class NcViewerApp implements PanelHost {
     );
     zone.addEventListener('click', () => this.chooseFile());
     zone.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
+      // 256차: 칸 자신의 키만 — 안에 든 「파일 열기」·「예제 열기」 버튼의 Enter·Space는 그 버튼 몫(전에는 예제 열기에서 눌러도 막고 고르기 창을 띄웠다).
+      // 누르고 있는 되풀이는 막기만(고르기 창을 거듭 부르지 않게)
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === zone) {
         ev.preventDefault();
-        this.chooseFile();
+        if (!ev.repeat) this.chooseFile();
       }
     });
     const fmt = (name: string, exts: string[], note: string): HTMLElement =>
@@ -2664,9 +2668,18 @@ export class NcViewerApp implements PanelHost {
 
   private onKey(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement | null;
+    if (!ev.repeat) this.keyAt = t;
     // The language menu owns its keyboard focus, including Escape during loading.
     // 205차: 모달(키보드 단축키 창 — aria-modal) 안의 키도 그 상자 몫(Esc 닫기·Tab 돌기 — 원호 Shift 잠금·읽기 멈추기·메뉴 Esc·앱 키를 고르지 않는다)
     if (t?.closest?.('.language-control, .language-list, [aria-modal="true"]')) return;
+    // 256차: 누르고 있는 키의 되풀이(repeat — 운영 체제가 초당 수십 번)는 막기만 한다 — Esc는 한 단계만(메뉴·찾기 칸·단축키 창을 닫은 Esc의 되풀이가 이어서
+    // 고른 것을 지우거나 측정을 껐다), Enter는 처음 누른 칸이 아니거나(누른 일이 초점을 옮김 — 지운 최근 문서 줄의 다음 ✕·닫은 메뉴의 버튼) 켜고 끄는 버튼(aria-pressed)·
+    // 도구 막대·제목 막대 버튼이면(브라우저는 Enter 되풀이마다 버튼을 누른다 — 격자가 뒤집히고 PNG 저장·예제 열기가 되풀이됨). 걸음 버튼(다음 이동 등)은 되풀이마다 그대로
+    if (ev.repeat && (ev.key === 'Escape' || (ev.key === 'Enter' && (t !== this.keyAt || t?.closest?.('[aria-pressed], .toolbar, .title-actions'))))) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     // 150차: 패널 탭 버튼의 ←→·Home·End(수정 키 없음)는 탭 줄 몫(panel.ts — APG Tabs). 한 이동 걷기로 가져가 전파를 막지 않게 먼저 돌아선다
     // 223차: 패널 크기 손잡이(분리자 — panel.ts)의 화살표도 그 칸 몫(크기 바꾸기) — 같은 까닭으로 먼저 돌아선다
     const role = t?.getAttribute?.('role');
@@ -2704,20 +2717,23 @@ export class NcViewerApp implements PanelHost {
     if (v && this.keySnap?.key(ev, t === v.canvas)) return;
     // 범위 막대(재생 위치)는 화살표를 스스로 쓴다
     const onSlider = !!t && t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'range';
+    const inCode = !!t?.closest?.('.code-list, .code-search');
     const a = keyAction({
       key: ev.key,
       code: ev.code,
       ctrl: ev.ctrlKey,
       meta: ev.metaKey,
       alt: ev.altKey,
-      editable: isEditableTarget(t as (HTMLElement & { type?: string }) | null) || (onSlider && ev.key.startsWith('Arrow')),
+      // 256차: 코드 찾기 칸의 Ctrl/⌘ 글자는 글 칸으로 치지 않는다(O·F·G만 앱 것 — 다른 Ctrl 글자는 keyAction이 넘긴다). Ctrl/⌘+F를 누르고 있으면 첫 누름이 연 찾기 칸에서
+      // 되풀이가 브라우저 찾기(가상 목록이라 못 찾는 줄)를 띄웠고, Ctrl/⌘+G 되풀이는 다음 찾기가 아니라 브라우저 찾기였다
+      editable: (isEditableTarget(t as (HTMLElement & { type?: string }) | null) && !((ev.ctrlKey || ev.metaKey) && inCode)) || (onSlider && ev.key.startsWith('Arrow')),
       // 149차: 체크 상자·라디오도(Space로 켜고 끔 — 범위 막대는 아님) 그 칸의 Space로 둔다(버튼과 같게)
       onButton: isPressTarget(t),
       onCanvas: !!v && t === v.canvas,
       hasDoc: !!this.doc && !!v && !this.busy,
       canPlay: this.canPlay(),
       shift: ev.shiftKey,
-      inCode: !!t?.closest?.('.code-list, .code-search'),
+      inCode,
       hasCode: !!this.doc && (!!this.doc.nc || !!this.doc.mpr),
       measureDirecting: !!this.mlock?.directing && !this.doc?.measure,
       arrowOwner: !!this.openMenu || !!t?.closest?.('[role="menu"], [role="tablist"], [role="listbox"], [role="tree"]'),
@@ -2726,6 +2742,13 @@ export class NcViewerApp implements PanelHost {
       charKeysOff: !this.charKeys,
     });
     if (!a) return;
+    // 256차: 켜고 끄는 일(F7 격자·Space 재생/멈춤·화살표 방향 잠금 — 같은 축이면 풂)과 한 번만 하는 일(Ctrl/⌘+O 고르기 창·? 단축키 창)은 되풀이에 다시 하지 않는다 —
+    // 막기만(브라우저 열기가 뜨지 않게). 전에는 누르고 있으면 되풀이마다 뒤집혀 손을 뗀 때 상태가 우연이었고 고르기 창을 거듭 불렀다
+    if (ev.repeat && /^(open|shortcuts|grid|play|lock)$/.test(a.type)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     if (a.type === 'open' || a.type === 'shortcuts') {
       // 열기·키보드 단축키 창(205차)은 문서·뷰어가 없어도(시작 화면) 된다
       ev.preventDefault();
