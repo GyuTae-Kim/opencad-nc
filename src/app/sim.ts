@@ -1448,6 +1448,17 @@ export class SimView {
     this.retool();
   }
 
+  /**
+   * 273차(같은 앱 두 탭): 다른 탭이 바꾼 공구 표·보기 설정을 따라간다(앱의 storage 듣개가 그 열쇠로 부른다) — 이 탭에서 바꿀 때와 같은 길로 다시 정하고 다시 계산.
+   * 보기 설정은 setOptions가 같은 값을 다시 쓰지만 같은 값 쓰기는 다른 탭에 사건을 내지 않는다
+   */
+  reread(key: string | null): void {
+    if (key === TOOLS_KEY) {
+      this.userTools = readJson<SimToolTable>(TOOLS_KEY, {});
+      this.retool();
+    } else if (key === PREF_KEY) this.setOptions(readPrefs());
+  }
+
   /** 공구 표를 다시 정하고 다시 계산 */
   private retool(): void {
     this.key = null;

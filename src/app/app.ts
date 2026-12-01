@@ -30,7 +30,7 @@ import type { KeySnap } from './keysnap';
 import { ParseWorkerClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 'opencad-site-kit/analytics';
 import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
-import { loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
+import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare } from './dom';
@@ -661,6 +661,16 @@ export class NcViewerApp implements PanelHost {
     } catch {
       /* matchMedia가 없는 환경 */
     }
+    // 273차(같은 앱 두 탭): 다른 탭이 바꾼 기계·읽기 설정과 깎기 공구 표·보기 설정을 따라간다 — 전에는 새로 고칠 때까지 옛 값으로 소요 시간·경고·깎기를 셈해
+    // 같은 파일인데 탭마다 결과가 달랐다. 읽는 중(덮개)이면 그 읽기를 버리지 않게(다시 읽기는 loadSeq를 올린다) 건너뛴다 — 다음 바뀜에 묶음을 통째로 다시 읽는다.
+    // 테마·한 글자 단축키·패널 크기는 보기만 달라 따라가지 않는다
+    window.addEventListener('storage', (e) => {
+      if (e.key !== SETTINGS_KEY) this.sim?.reread(e.key);
+      else if (!this.busy) {
+        this.useSettings(loadSettings());
+        this.panel.refresh();
+      }
+    });
 
     this.applyThemeUi();
     this.renderToolbar();
@@ -1391,9 +1401,14 @@ export class NcViewerApp implements PanelHost {
    * 252차: 기억은 바꾼 칸만(다른 탭이 그 사이 바꾼 칸을 지우지 않게 — saveSettings), all(「기본값으로」)이면 통째로
    */
   setSettings(s: NcSettings, all = false): void {
+    saveSettings(s, all ? undefined : this.settings);
+    this.useSettings(s);
+  }
+
+  /** 273차: 설정을 쓴다 — 이 탭에서 바꿀 때와 다른 탭이 바꾼 것을 따라갈 때(storage 사건 — 생성자) */
+  private useSettings(s: NcSettings): void {
     const before = this.settings;
     this.settings = s;
-    saveSettings(s, all ? undefined : before);
     const d = this.doc;
     if (d?.nc && settingsNeedReparse(before, s)) void this.reparse(d.ncOptions);
     else if (d) this.applyPlayback(d);
