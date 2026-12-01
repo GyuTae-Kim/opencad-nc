@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { calm, failParts, h, holdLive, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
+import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
@@ -612,6 +612,8 @@ export class NcViewerApp implements PanelHost {
     // 208차: 알림 ✕·동작 버튼으로 마지막 알림이 빠지면 180·182차 덮개 「취소」 차례의 남는 칸으로 — 받는 첫 칸이라 읽는 중이면 「취소」(작업 영역은 inert),
     // 문서가 있으면 3D 보기, 없으면 시작 화면 열기 칸(dom.ts toast)
     toastSpare(() => [this.busyCancel, this.viewer?.canvas, this.startEl.querySelector<HTMLElement>('.dropzone')]);
+    // 282차: 한 번만 할 일(oneShot)의 두 번 누름 — 둘째·셋째 click을 받지 않는 문서 듣개 하나(dom.ts)
+    guardClicks();
 
     this.bindDrop();
     window.addEventListener('keydown', (ev) => this.onKey(ev), true);
@@ -865,6 +867,8 @@ export class NcViewerApp implements PanelHost {
       if ((ev.target as HTMLElement).closest('button')) {
         close();
         button.focus();
+        // 282차: 두 번 누름의 둘째 click은 닫힌 메뉴 밑 칸(휴대폰 시작 화면의 열기 칸·최근 문서 ✕ 등)에 닿는다 — 받지 않는다
+        oneShot();
       }
     });
     list.addEventListener('keydown', (ev) => {
@@ -1024,6 +1028,8 @@ export class NcViewerApp implements PanelHost {
 
   /** 파일 고르기. add = 열린 작업에 더할 파일(부프로그램 등) */
   chooseFile(add = false): void {
+    // 282차: 두 번 누름이면 고르기 창을 거듭 불렀다(크롬은 고르기를 줄에 둬 고른 뒤 또 띄운다) — 둘째·셋째 click은 받지 않는다(dom.ts oneShot)
+    oneShot();
     this.pickAdd = add;
     this.fileInput.click();
   }
@@ -1175,6 +1181,8 @@ export class NcViewerApp implements PanelHost {
    * 읽는 사이 다른 파일을 열거나 취소하면 읽은 결과는 버린다.
    */
   async openRecent(e: RecentEntry): Promise<boolean> {
+    // 282차: 두 번 누름의 둘째 click이 곧 뜬 덮개의 「취소」에 닿아 방금 연 읽기를 멈출 수 있었다(oneShot)
+    oneShot();
     const attempt = beginOpen('local', e.name.split('.').pop() ?? 'other');
     // 245차: 읽는 사이(덮개) 덮개 밖(제목 막대 열기·예제 열기·끌어다 놓기)에서 뒤 열기가 시작했으면 먼저 읽혀도 버린다 —
     // 제 덮개를 걷고(뒤 열기는 덮개 없이 기다리다 실패할 수 있어 걷지 않으면 덮개가 남는다)
@@ -1212,6 +1220,8 @@ export class NcViewerApp implements PanelHost {
 
   /** 최근 문서 한 항목 지우기(원래 파일은 그대로). 초점은 다음 항목(없으면 열기 상자)으로 */
   private async removeRecent(id: string): Promise<void> {
+    // 282차: 지우고 다시 그리면 다음 줄 ✕가 그 자리로 온다(208차 초점도) — 두 번 누름의 둘째 click이 다음 문서까지 지웠다(oneShot)
+    oneShot();
     if (!(await this.recent.remove(id))) toast('최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.', 'error', 5000);
     await this.redrawRecent('.recent-del');
   }
@@ -1240,6 +1250,8 @@ export class NcViewerApp implements PanelHost {
   }
 
   async openSample(): Promise<boolean> {
+    // 282차: 두 번 누름이면 예제를 두 번 읽었다(제목 막대 버튼은 덮개 밖) — 둘째 click은 받지 않는다(oneShot)
+    oneShot();
     const attempt = beginOpen('sample', 'nc');
     const again = (): Promise<boolean> => this.openSample();
     // 예제 글을 만드는 코드는 누를 때 받는다(첫 화면 JS에서 뺀다 — 54차, 오프라인 앱은 서비스 워커가 미리 담아 둔다)
@@ -1515,6 +1527,8 @@ export class NcViewerApp implements PanelHost {
   /** 읽기(받기·해석)를 멈춘다: 워커를 끝내고 앞 문서는 그대로 둔다 */
   cancelLoad(): boolean {
     if (!this.busy) return false;
+    // 282차: 덮개가 걷혀 두 번 누름의 둘째 click이 밑 칸(문서가 없으면 시작 화면 열기 칸 — 고르기 창)을 눌렀다(oneShot)
+    oneShot();
     this.loadSeq++;
     this.fetchAbort?.abort();
     this.fetchAbort = null;
@@ -2243,6 +2257,8 @@ export class NcViewerApp implements PanelHost {
   private pngBusy = false;
 
   async savePng(): Promise<void> {
+    // 282차: 그림이 둘째 누름 전에 끝나면(작은 캔버스 — 깃발은 그리는 동안만) 두 번 누름에 PNG가 둘이었다 — 둘째·셋째 click은 받지 않는다(oneShot)
+    oneShot();
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d || this.pngBusy) return;

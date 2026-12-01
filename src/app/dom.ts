@@ -45,6 +45,42 @@ export function watchClose(close: () => void): () => void {
  */
 export const winSize = (): string => `${innerWidth}x${innerHeight}`;
 
+/** 282차: 마지막 새 누름의 첫 click(detail 1)과 그 click을 치르며 한 번만 할 일을 했는가(oneShot) */
+let firstClick: Event | null = null;
+let shot = false;
+let guarded = false;
+
+/**
+ * 282차(버튼 연타): 한 번만 할 일의 시작이 부른다 — 파일 고르기 창·예제·최근 문서 열기·PNG 저장·최근 문서 ✕·읽기 멈추기, 누르면 닫히는 메뉴 항목·알림·판단 띠 ✕·단축키 창 닫기.
+ * 그 누름의 둘째·셋째 click(마우스 두 번 누름·빠른 두 번 탭 — 브라우저가 detail 2·3으로 센다, 그 자리에 무엇이 있든)은 clickGate가 받지 않는다. 첫 click을 치르는 동안만 듣는다 —
+ * 키보드·코드로 부르거나(detail 0) 늦게 끝난 일이 다음 누름을 막지 않게. 켜고 끄기·걸음 버튼·공구 줄 두 번 누르기(detail 2를 쓰는 길)는 부르지 않아 그대로
+ */
+export function oneShot(): void {
+  if (firstClick?.eventPhase) shot = true;
+}
+
+/** 282차: 문서의 click 잡기 단계 듣개 하나를 단다(앱을 만들 때 — 한 번만) */
+export function guardClicks(): void {
+  if (guarded) return;
+  guarded = true;
+  document.addEventListener('click', clickGate, true);
+}
+
+/**
+ * 새 누름(detail 1)이면 그 click을 적고, 두 번 누름의 나머지(detail ≥ 2)는 첫 click이 한 번만 할 일을 했으면 막는다 — 같은 버튼이 또 돌거나(고르기 창 둘·셋 — 크롬은 고르기를 줄에 둬
+ * 고른 뒤 또 띄운다, 예제 해석 둘, PNG 둘) 지우거나 닫은 칸 자리로 온 칸(다음 최근 문서 줄 ✕·내려온 알림·올라온 판단 띠 줄·걷힌 덮개 밑·닫힌 메뉴 밑·단축키 창 밑)을 눌렀다.
+ * 키보드·코드 click(detail 0)은 건드리지 않는다(Enter 되풀이는 256·279차 onKey)
+ */
+function clickGate(e: MouseEvent): void {
+  if (e.detail === 1) {
+    firstClick = e;
+    shot = false;
+  } else if (e.detail > 1 && shot) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}
+
 /** 파일 글 하나(번역층이 옮기지 않는다) */
 export const fileSpan = (text: string, cls?: string): HTMLSpanElement => h('span', { class: cls, translate: 'no' }, text);
 
@@ -219,7 +255,11 @@ export function toast(message: string | readonly (string | Node)[], kind: 'info'
   const host = toastArea();
   const parts = [message].flat();
   const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, ...parts);
-  const drop = (): void => dropToast(el);
+  // 282차: ✕·동작 버튼으로 빠지면 위 알림이 그 자리로 내려온다 — 두 번 누름의 둘째 click이 그 알림을 닫거나 그 동작을 하지 않게(oneShot)
+  const drop = (): void => {
+    oneShot();
+    dropToast(el);
+  };
   if (action) {
     const act = h('button', { class: 'toast-act', type: 'button' }, action.label);
     act.addEventListener('click', () => {

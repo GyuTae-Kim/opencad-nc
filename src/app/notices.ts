@@ -8,7 +8,7 @@
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖이고 core.ts의 import() 하나로만 받는지, 옮긴 함수가 첫 화면 모듈로 돌아오지 않는지 본다)
  */
 import type { NcDoc, PanelTab } from './doc';
-import { h, mixSpan } from './dom';
+import { h, mixSpan, oneShot } from './dom';
 import { fileText, mix, type Mixed } from './filetext';
 import { mixText } from './i18n';
 import { icon } from './icons';
@@ -133,6 +133,8 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
     }
     const x = h('button', { class: 'mb-btn icon', type: 'button', title: '이 안내 닫기', 'aria-label': '이 안내 닫기', html: icon('close') });
     x.addEventListener('click', () => {
+      // 282차: 다시 그리면 다음 줄이 그 자리로 온다(176차 초점도) — 두 번 누름의 둘째 click이 다음 안내까지 닫았다(dom.ts oneShot)
+      oneShot();
       d.dismissedNotices.add(n.key);
       host.renderNotices();
     });

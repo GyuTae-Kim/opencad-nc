@@ -12,7 +12,7 @@
  *   열린 동안 parent의 다른 자식은 inert(이미 inert인 것 — 읽는 중 덮개 등 — 은 건드리지 않는다), 닫으면 초점을 돌려주기 전에 푼다(SKP 165차). 앱 창 키는 상자 안 키를 고르지 않는다(app.ts onKey).
  */
 import './shortcuts.css';
-import { h, watchClose } from './dom';
+import { h, oneShot, watchClose } from './dom';
 // 264차: 열 때·닫을 때 견주는 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 창이 열린 동안 <html lang>을 바꿔도 그 동안 온 알림을 넣는다)
 import { screenLanguage } from './format';
 
@@ -157,6 +157,8 @@ export function openShortcutsDialog(parent: HTMLElement, onClose?: () => void, s
   let open = true;
   const close = (): void => {
     if (!open) return;
+    // 282차: 창이 떼어지면 「닫기」 두 번 누름의 둘째 click이 밑 칸(휴대폰 전체 화면 창의 오른쪽 위 — 제목 막대 설정 메뉴·링크)을 눌렀다(dom.ts oneShot)
+    oneShot();
     open = false;
     off();
     back.remove();
