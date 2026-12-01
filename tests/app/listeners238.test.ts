@@ -395,6 +395,9 @@ const SITES: readonly Site[] = [
   { row: 'W7', file: `${A}app.ts`, line: "window.addEventListener('drop', (e) => {", when: '앱 한 번' },
   { row: 'E3', file: `${A}app.ts`, line: "v.canvas.addEventListener('pointerdown', (e) => {", when: '처음 한 번(뷰어 만들 때 — 뷰어는 하나)' },
   { row: 'E4', file: `${A}app.ts`, line: "this.viewEl.addEventListener('pointerup', () => {", when: '처음 한 번(뷰어 만들 때)' },
+  // 257차: 주소 열기(openUrl)의 받기를 끊는 신호 — 듣기를 달지 않는다(fetch signal만, 읽기 멈추기가 끊고 비움 — 열기마다 새로, 앞 것은 받기와 함께 끝남)
+  { row: 'S1', file: `${A}app.ts`, line: 'private fetchAbort: AbortController | null = null;', when: '듣기 없음(필드)' },
+  { row: 'S1', file: `${A}app.ts`, line: 'const ac = (this.fetchAbort = new AbortController());', when: '듣기 없음(주소 열기마다 새로 — cancelLoad가 끊음)' },
   { row: 'D2', file: `${A}dom.ts`, line: "if (!watching) document.addEventListener('focusin', unhide);", when: '모듈 한 번(watching 깃발)' },
   { row: 'E11', file: `${A}dom.ts`, line: "el.addEventListener('pointerenter', () => (t.over = true));", when: '칸마다 처음 한 번(holds WeakMap)' },
   { row: 'E11', file: `${A}dom.ts`, line: "el.addEventListener('pointerleave', () => {", when: '칸마다 처음 한 번' },
@@ -487,7 +490,7 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     expect(adds).toBe(129);
     expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(129);
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([9, 2, 4, 2, 4, 1, 7]);
-    // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(35);
+    // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음)
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(36);
   });
 });
