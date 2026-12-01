@@ -42,7 +42,10 @@ jobs:
         with:
           name: content-history
           path: site/content-history.json
-      - run: npm run build
+      # 265차: npm run build에서 tsc --noEmit만 뺀 같은 차례(vite build → check:seo → check:i18n). 형 검사(견줌에 쓰지 않음 — 259~264차 PR 2.2~3.7초)는
+      # 아래 browser-check가 vite build 뒤 도구 기다림(5~6초) 틈에 같은 커밋으로 돌린다 — 이 작업(PR 벽시계를 쥐는 쪽)의 차례에서 빠진다
+      - name: Build the candidate (vite build, check:seo, check:i18n)
+        run: npx vite build && npm run check:seo && npm run check:i18n
       - name: Set the candidate build aside
         run: |
           mkdir -p .runtime/performance
@@ -138,6 +141,8 @@ jobs:
           nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npx vite build
+      # 265차: main PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 여기서 — 아래 도구 기다림(5~6초) 틈을 쓴다. 실패하면 이 작업이 실패한다
+      - run: npm run typecheck
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
         timeout-minutes: 5
         run: |
