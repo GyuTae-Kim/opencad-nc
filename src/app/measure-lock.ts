@@ -61,6 +61,8 @@ import type { MeasureHoverSnap, MeasureLabelAvoid, MeasureLabelRect, Viewer3d } 
 import { translate } from '../../site/i18n-core.mjs';
 import { AIM_FINGER_PX, AIM_RETICLE_RADIUS } from './aim';
 import { h, holdOpen, toast } from './dom';
+// 264차: 알림 글의 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이 아님 — format.ts)
+import { screenLanguage } from './format';
 import { icon } from './icons';
 import { latinKey } from './keys';
 import { TANGENT_LABEL, TRACK_PARALLEL_LABEL, TRACK_PERPENDICULAR_LABEL, lockMeet, lockMeetLabel, snapLabel, trackMark } from './measure';
@@ -637,7 +639,7 @@ export class MeasureLock {
     this.cycleSaid = said;
     const live = said ? this.host.layer.querySelector<HTMLElement>('.key-live') : null;
     if (!live) return;
-    const text = translate(name!, document.documentElement.lang || 'ko') + order;
+    const text = translate(name!, screenLanguage()) + order;
     live.textContent = live.textContent === text ? text + NBSP : text;
   }
 
@@ -811,7 +813,7 @@ export class MeasureLock {
     requestAnimationFrame(() => {
       if (n !== this.lockSays) return;
       const l = this.lock;
-      const head = translate(l ? LOCK_HINTS[l] : UNLOCK_SAID, document.documentElement.lang || 'ko');
+      const head = translate(l ? LOCK_HINTS[l] : UNLOCK_SAID, screenLanguage());
       const now = live.textContent;
       const text = now && now !== was ? `${head} · ${now}` : head;
       live.textContent = now === text ? text + NBSP : text;

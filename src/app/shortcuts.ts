@@ -13,6 +13,8 @@
  */
 import './shortcuts.css';
 import { h } from './dom';
+// 264차: 열 때·닫을 때 견주는 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 창이 열린 동안 <html lang>을 바꿔도 그 동안 온 알림을 넣는다)
+import { screenLanguage } from './format';
 
 /** 창 한 줄: 키(옮기지 않는 키 이름 — 여럿이면 그 차례)와 하는 일 */
 export interface ShortcutRow {
@@ -148,7 +150,7 @@ export function openShortcutsDialog(parent: HTMLElement, onClose?: () => void, s
   /** made 안 알림 영역의 글(skip에 드는 칸은 뺀다) */
   const heard = (skip: string): string[] =>
     made.flatMap((el) => [el, ...el.querySelectorAll(LIVE)]).filter((r) => r.matches(LIVE) && !r.closest(skip)).map((r) => r.textContent ?? '');
-  const lang = document.documentElement.lang;
+  const lang = screenLanguage();
   const before = new Set(heard('[hidden]'));
   for (const el of made) el.setAttribute('inert', '');
   parent.append(back);
@@ -166,7 +168,7 @@ export function openShortcutsDialog(parent: HTMLElement, onClose?: () => void, s
     }
     const news = [...new Set(heard('[hidden], [inert]'))].filter((t) => t.trim() && !before.has(t));
     // 글은 inert를 푼 영역이 그려진 뒤(156·198차 — 영역이 먼저) 옮긴 초점 글 다음에 읽히게 한 프레임 뒤, 5초 뒤 비운다(읽기 모드에 겹친 글이 남지 않게)
-    if (news.length && document.documentElement.lang === lang)
+    if (news.length && screenLanguage() === lang)
       requestAnimationFrame(() =>
         setTimeout(() => {
           if (me !== turn) return;

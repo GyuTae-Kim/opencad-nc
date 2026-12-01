@@ -26,6 +26,8 @@ import { translate } from '../../site/i18n-core.mjs';
 import { itemName, lineLabel, moveSummary, mprOps, opLabel, type NcDoc } from './doc';
 import { h } from './dom';
 import { mix, type Mixed } from './filetext';
+// 264차: 알림 사전의 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이 아님)
+import { screenLanguage } from './format';
 import { mixText } from './i18n';
 
 /** 코어 입구 모듈(앱이 core.ts loadViewerCore로 받은 것) */
@@ -201,7 +203,7 @@ export class KeySnap {
     const v = this.host.viewer;
     if (!v) return;
     this.through = this.host.pickThrough;
-    const lang = document.documentElement.lang || 'ko';
+    const lang = screenLanguage();
     // 200차: 알림 영역은 번역층이 건너뛰어(그때 언어 글을 넣는다) 언어를 바꾸면 앞 언어로 넣은 마지막 알림(「가상 커서를 껐습니다」 등)이 다음 알림까지 남았다 —
     // 화면에는 보이지 않으나 화면 읽기 프로그램의 읽기 모드로 읽힌다(WCAG 3.1.2). 비운다(빈 글은 알리지 않는다 — 197차 깎기 알림 비우기와 같은 꼴)
     if (this.lang && lang !== this.lang && this.live.textContent) this.live.textContent = '';

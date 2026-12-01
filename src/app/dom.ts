@@ -2,6 +2,8 @@
  * 작은 DOM 도움: 요소 만들기(h)와 알림(toast), 파일 글을 담는 요소(fileSpan·mixSpan — 54차).
  */
 import { mix, plainText, type FileText, type Mixed } from './filetext';
+// 264차: 알림 칸 열쇠의 화면 언어(putLive)는 번역층이 정한 언어 — 브라우저 쪽 번역이 바꾸는 <html lang>이면 번역을 켠 뒤 첫 다시 그리기에서 칸을 통째로 다시 넣었다
+import { screenLanguage } from './format';
 import { mixNodes } from './i18n';
 
 type Attr = string | number | boolean | null | undefined;
@@ -49,7 +51,7 @@ const liveKeys = new WeakMap<Element, string[]>();
  * 번역층은 글 마디를 제자리에서 옮겨(nodeValue) 마디 차례가 그대로이고, 언어가 바뀌면 열쇠가 달라 통째로 다시 그린다(54·201차 그대로)
  */
 export function putLive(el: Element, ...nodes: (Node | string)[]): void {
-  const lang = document.documentElement.lang;
+  const lang = screenLanguage();
   const keys = nodes.map((n) => `${lang} ${typeof n === 'string' ? n : n instanceof Element ? n.outerHTML : n.textContent}`);
   const was = liveKeys.get(el);
   const same = was?.length === el.childNodes.length;

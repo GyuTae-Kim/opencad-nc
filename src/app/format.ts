@@ -42,6 +42,17 @@ export function setNumberLanguage(lang: string): void {
   dot = (0.5).toLocaleString(lang)[1] === '.';
 }
 
+/**
+ * 264차: 번역층(i18n.ts metadata)이 정한 화면 언어 — 번역층을 거두면 ''. 브라우저 쪽 번역(Chrome·Edge)은 옮긴 뒤 <html lang>을 옮긴 언어(앱 사전에 없는 vi 등)로 바꿔,
+ * 그 값을 화면 언어로 읽던 자리(측정 글상자·가상 커서 알림·키보드 붙잡기 사전·최근 문서 시각·단축키 창·알림 칸 열쇠)에 한국어 원문·그 언어 꼴이 섞였다
+ */
+let screenLang = '';
+export function setScreenLanguage(lang: string): void {
+  screenLang = lang;
+}
+/** 화면 언어: 번역층이 정한 언어, 번역층이 서기 전(첫 그림·시험)은 <html lang>, 그것도 없으면 한국어 */
+export const screenLanguage = (): string => screenLang || document.documentElement.lang || 'ko';
+
 /** 221차: 사람이 읽는 셈 수(개수·줄 번호·차례 — 정수) → 화면 언어의 천 단위 꼴(독일어 「12.345」, 다른 넷은 「12,345」) */
 export const fmtInt = (n: number): string => n.toLocaleString(numLang);
 

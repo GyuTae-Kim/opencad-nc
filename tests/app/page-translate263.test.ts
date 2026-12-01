@@ -9,6 +9,8 @@
  * (나) 번역기가 앱이 받은 다른 언어 사전과 같은 낱말로 옮기면(독일어 사전을 받은 뒤 영어 화면을 독일어로 번역) 앱 번역층이 그 font 안 글을
  *     원문으로 거꾸로 찾아 화면 언어로 되돌리고 번역기가 다시 옮기며 서로 되불렀다 — 번역층은 번역기가 넣은 font 안 글을 옮기지 않는다(263차 고침)
  * (다) 번역되면 뜻이 깨지는 글(코드 목록 줄 글 — G-code·Heidenhain 낱말·주석, 제목 막대 파일 이름)은 translate="no"(263차 고침)
+ * (마) 264차: 번역기는 옮긴 뒤 `<html lang>`을 옮긴 언어(vi 등 — 앱 사전에 없음)로 바꾼다. 앱이 그 값을 화면 언어로 읽으면 측정 글상자(캔버스)·가상 커서 알림이
+ *     한국어 원문, 최근 문서 시각이 그 언어 꼴, 단축키 창이 열린 동안 온 알림을 빠뜨리고 알림 칸을 통째로 다시 넣었다 — 앱은 번역층이 정한 언어를 읽는다(264차 고침)
  * 번역을 켜지 않은 보통 화면은 font가 없고 앱 번역층이 그대로 옮긴다.
  * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView — i18n-live201.test.ts 꼴).
  */
@@ -57,11 +59,18 @@ vi.mock('../../src/app/client', async () => {
   return { ParseWorkerClient };
 });
 
-import { catalogs, normalize } from '../../site/i18n.mjs';
+import * as core from 'opencad-viewer3d';
+import { catalogs, normalize, translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
+import { putLive } from '../../src/app/dom';
+import { fmtInt } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
+import { KeySnap, type KeySnapHost } from '../../src/app/keysnap';
+import { measureLabelFormat } from '../../src/app/measure-label';
+import { MeasureLock, UNLOCK_SAID } from '../../src/app/measure-lock';
 import { loadPanelInfo } from '../../src/app/panel';
-import { RecentStore } from '../../src/app/recent';
+import { RecentStore, formatRecentTime } from '../../src/app/recent';
+import { openShortcutsDialog } from '../../src/app/shortcuts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
 
@@ -236,12 +245,14 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-/** 영어 화면 앱에 예제 프로그램을 열고 패널 코드 탭 */
-async function openApp(): Promise<HTMLElement> {
+/** 마지막으로 연 앱(264차 (마) — 최근 문서 다시 그리기) */
+let lastApp: NcViewerApp | undefined;
+/** 영어 화면 앱에 예제 프로그램을 열고 패널 코드 탭(recent — 최근 문서 저장소) */
+async function openApp(recent = new RecentStore(memoryBackend())): Promise<HTMLElement> {
   history.replaceState(null, '', '/opencad-nc/en/');
   document.body.innerHTML = '<div id="app"></div>';
   const root = document.getElementById('app')!;
-  const app = new NcViewerApp(root, { recent: new RecentStore(memoryBackend()) });
+  const app = (lastApp = new NcViewerApp(root, { recent }));
   dispose = await installLocalization(root);
   expect(await app.openBuffer(NAME, enc.encode(PROGRAM).buffer as ArrayBuffer)).toBe(true);
   const api = window.opencadApp!;
@@ -342,5 +353,77 @@ describe('263차: 브라우저 쪽 번역(font 두 겹으로 글 마디를 바�
     const calls = appCalls - before;
     const hits = translator.texts().filter((t) => !t.includes(DE) && t.trim()).length;
     expect({ hits: hits > 0, again: translator.again, reverted: translator.reverted(), calls: calls <= 2 ? '2 이하' : calls }).toEqual({ hits: true, again: 0, reverted: [], calls: '2 이하' });
+  });
+
+  it('(마) 264차: 번역기가 <html lang>을 옮긴 언어(vi — 앱 사전에 없음)로 바꿔도 측정 글상자·가상 커서 알림·키보드 붙잡기 사전·최근 문서 시각·단축키 창 알림·알림 칸 열쇠·수 꼴은 화면 언어(en)', async () => {
+    const recent = new RecentStore(memoryBackend());
+    expect(await recent.add('old part.nc', new ArrayBuffer(8))).toBe(true);
+    const root = await openApp(recent);
+    const app = lastApp!;
+    // 번역을 켜기 전(화면 언어 en): 알림 칸 두 마디, 키보드 붙잡기(마지막 알림), 단축키 창(열어 둠)
+    const st = document.createElement('p');
+    root.append(st);
+    putLive(st, 'status one ', 'status two');
+    const host = { viewer: { canvas: document.createElement('canvas'), setKeyboardSnap: () => {} }, doc: null, pickThrough: false, viewEl: document.createElement('div'), keyMeasured: () => {} };
+    const ks = new KeySnap(host as unknown as KeySnapHost, core);
+    ks.live.textContent = 'last alert';
+    const parent = document.createElement('div');
+    const polite = document.createElement('p');
+    polite.setAttribute('aria-live', 'polite');
+    parent.append(polite);
+    document.body.append(parent);
+    const shut = openShortcutsDialog(parent);
+    await quiet();
+    // 번역을 켬: 글 마디를 옮기고 html lang을 옮긴 언어로(Chrome·Edge)
+    translator = pageTranslator((s) => VI + s);
+    const lang0 = document.documentElement.lang;
+    document.documentElement.lang = 'vi';
+    try {
+      await quiet();
+      const en = (k: string): string => translate(k, 'en');
+      const bad: string[] = [];
+      // 3D 보기 측정 글상자(캔버스 — 번역기가 못 옮김)
+      const label = measureLabelFormat()({ distance: 50 } as never, { source: 'measure', num: (n: number) => n.toFixed(3), unit: 'mm', lines: ['거리 50.000 mm'] } as never)[0];
+      if (label !== `${en('거리')} 50.000 mm`) bad.push(`measure-label.ts 측정 글상자: 「${label}」`);
+      // 가상 커서 알림 영역(Tab 후보 차례·방향 잠금 풂)
+      const layer = document.createElement('div');
+      const keyLive = document.createElement('div');
+      keyLive.className = 'key-live';
+      layer.append(keyLive);
+      const ml = new MeasureLock({ viewer: () => null, touch: () => false, layer, changed: () => {} }) as unknown as { sayCycle(name: string | null, order: string): void; sayLock(): void };
+      ml.sayCycle('중간점', ' 1/2');
+      if (keyLive.textContent !== `${en('중간점')} 1/2`) bad.push(`measure-lock.ts 후보 차례 알림: 「${keyLive.textContent}」`);
+      ml.sayLock();
+      await vi.waitFor(() => expect(keyLive.textContent).not.toMatch(/ 1\/2$/));
+      if (keyLive.textContent !== en(UNLOCK_SAID)) bad.push(`measure-lock.ts 잠금 알림: 「${keyLive.textContent}」`);
+      // 키보드 붙잡기 다음 맞춤(문서·판 너머·언어가 바뀔 때): 코어 알림 사전·「모서리에 수직」, 앞 언어 글 비우기는 앱 언어가 바뀔 때만
+      ks.sync();
+      const perp = (ks as unknown as { perpName: string }).perpName;
+      if (perp !== en('모서리에 수직') || ks.live.textContent !== 'last alert') bad.push(`keysnap.ts 알림 사전: 「${perp}」 · 마지막 알림 「${ks.live.textContent}」`);
+      // 최근 문서 시각(translate="no" 칸 — 번역기가 옮기지 않아 앱이 정한 꼴이 그대로 보인다)
+      await app.renderRecent();
+      const entry = (await recent.list())[0]!;
+      const meta = (app as unknown as { recentList: HTMLElement }).recentList.querySelector('.recent-meta')?.textContent ?? '';
+      const when = formatRecentTime(entry.time, Date.now(), 'en');
+      if (!meta.endsWith(` · ${when}`)) bad.push(`app.ts 최근 문서 시각: 「${meta}」(en 「${when}」)`);
+      // 단축키 창: 열린 동안 번역을 켜도 그 동안 온 알림을 닫은 뒤 넣는다
+      polite.textContent = 'new alert';
+      shut();
+      const sc = parent.querySelector('.sc-live')!;
+      const heard = await vi.waitFor(() => expect(sc.textContent).not.toBe(''), { timeout: 1000 }).then(() => true, () => false);
+      if (!heard || !strip(sc.textContent).includes('new alert')) bad.push(`shortcuts.ts 창 알림: 「${strip(sc.textContent)}」`);
+      // 늦은 비우기 시계(5초)가 할 일이 없게(18번): 다시 열고 닫아 차례를 넘긴다
+      openShortcutsDialog(parent)();
+      // 알림 칸(putLive): 앞의 같은 마디(번역기가 옮긴 font)는 두고 바뀐 마디만 다시 넣는다
+      const kept = st.firstChild;
+      putLive(st, 'status one ', 'status three');
+      if (st.firstChild !== kept) bad.push(`dom.ts 알림 칸: 같은 앞 마디까지 다시 넣음(「${strip(st.textContent)}」)`);
+      // 수 꼴(번역층이 정한 언어 — 지키는 줄)
+      if (fmtInt(12345) !== (12345).toLocaleString('en')) bad.push(`format.ts 셈 수: 「${fmtInt(12345)}」`);
+      const differs = [en('거리') !== '거리', when !== formatRecentTime(entry.time, Date.now(), 'vi'), (12345).toLocaleString('en') !== (12345).toLocaleString('vi')];
+      expect({ lang: document.documentElement.lang, differs, bad }).toEqual({ lang: 'vi', differs: [true, true, true], bad: [] });
+    } finally {
+      document.documentElement.lang = lang0;
+    }
   });
 });

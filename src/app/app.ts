@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { failParts, h, loadDone, loadFailed, mixSpan, putLive, relangToasts, toast, toastArea, toastSpare } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -762,7 +762,8 @@ export class NcViewerApp implements PanelHost {
     const list = await this.recent.list();
     if (seq !== this.recentSeq) return;
     const now = Date.now();
-    const lang = document.documentElement.lang || 'ko';
+    // 264차: 시각 꼴은 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이면 translate="no" 칸이라 그 언어 꼴이 그대로 남았다)
+    const lang = screenLanguage();
     this.recentList.replaceChildren(...list.map((e) => this.recentRow(e, now, lang)));
     this.recentCard.hidden = !list.length;
   }
