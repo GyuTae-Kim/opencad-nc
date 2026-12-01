@@ -88,6 +88,10 @@ import { RecentStore, recentId } from '../../src/app/recent';
 import { NC_SAMPLE_NAME } from '../../src/view/sample';
 import { browserFocus, focused } from './focus-rules';
 import { memoryBackend, type MemoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 const PROGRAM = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
 /** 블록 건너뛰기(/) 줄이 든 프로그램 — 설정 「/ 블록 건너뛰기」를 켜면 이동이 하나 준다 */

@@ -75,6 +75,10 @@ import { lockKeyOf } from '../../src/app/measure-lock';
 import type { SimRequest } from '../../src/sim/protocol';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 /** 깎기 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에 — sim.test 꼴), 받은 처음 요청을 센다 */
 class FakeWorker {

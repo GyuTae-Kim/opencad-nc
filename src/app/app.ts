@@ -1660,6 +1660,8 @@ export class NcViewerApp implements PanelHost {
     }
     this.viewer = v;
     this.applyThemeUi();
+    // 262차: 브라우저 인쇄 동안 3D 보기를 지금 그림으로 바꿔 둔다(코어 GL 캔버스는 그린 뒤 버퍼가 비어 빈 칸일 수 있음 — 판단 띠 조각 doc-late.ts, 뷰어는 하나라 한 번)
+    docLate().printShot(v);
     // 판재 문서는 보기에서 누르면 반투명 판 너머를 고른다(27차 — 코어 0.23.0 throughTranslucent: 판 안 구멍·포켓·홈을 누르면 그 가공(onPick → selectMprOp,
     // 가공 목록에서 고른 것과 같다), 뒤에 없으면 판).
     // 29차(코어 0.26.0 front): 알림 하나가 한 누르기의 판 너머 고르기(첫 인자)와 가장 앞 고르기(e.front)를 함께 받는다 — 판이 있는 장면이면 판 너머,

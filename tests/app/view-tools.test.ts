@@ -64,6 +64,10 @@ import { translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
 // 216차: 잠글 방향이 없을 때 글은 측정 도구 조각만 써 measure.ts(첫 화면)에서 measure-lock.ts로 옮겼다
 import { NO_LOCK_TOUCH } from '../../src/app/measure-lock';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 const ROOT = resolve(__dirname, '../..');
 

@@ -77,7 +77,15 @@ import { loadPanelInfo } from '../../src/app/panel';
 import { RecentStore } from '../../src/app/recent';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
+import { useFastClosest } from './fast-closest';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
+
+// 262차(CI 시간): 번역층·셈이 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
+useFastClosest();
 
 /** 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에) */
 class FakeWorker {
@@ -231,6 +239,8 @@ function media(q: string, f: Form): boolean {
     const not = p.startsWith('not all and ');
     if (not) p = p.slice('not all and '.length);
     const ok = p.split(/\s+and\s+/).every((cond) => {
+      // 262차: 인쇄 덩이(@media print — 덮개 숨김·글 색 변수)는 이 셈의 화면 밖(print262)
+      if (cond.trim() === 'print') return false;
       const m = /^\(\s*([a-z-]+)\s*:\s*([^)]*?)\s*\)$/.exec(cond.trim());
       if (!m) throw new Error(`모르는 @media 조건: ${cond}`);
       const k = m[1]!;

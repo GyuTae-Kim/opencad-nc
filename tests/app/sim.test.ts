@@ -118,6 +118,11 @@ import type { SimRequest } from '../../src/sim/protocol';
 import { SIM_BLOCK_TEXT } from '../../src/sim/setup';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
+import { useSimTimers } from './sim-timers';
+
+// 254차·262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계(SimView refreshTimer)를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다 —
+// 전에는 파일이 끝나 window가 사라진 뒤 남은 16 ms 시계가 돌아 「window is not defined」(254차 — 이 파일에 둔 정리를 262차에 공용 도우미 sim-timers.ts로 옮김)
+useSimTimers();
 
 /** 202차: 알림 상자에 부른 글 — 까닭까지 옮긴 오류는 원문을 든 조각 목록(mixSpan — 언어를 바꾸면 새 언어로 다시 옮김, dom.ts relangToasts)으로 온다 */
 const toastText = (m: unknown): unknown => (Array.isArray(m) ? m.map((n) => (n instanceof Node ? n.textContent : n)).join('') : m);
@@ -149,15 +154,11 @@ class FakeWorker {
   }
 }
 
-/** 254차: 만든 앱(시험 끝에 기다리는 장면 올리기 시계를 비운다 — afterEach) */
-const apps: NcViewerApp[] = [];
 function makeApp(): { app: NcViewerApp; root: HTMLElement } {
   vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   document.body.innerHTML = '<div id="app"></div>';
   const root = document.getElementById('app')!;
-  const app = new NcViewerApp(root);
-  apps.push(app);
-  return { app, root };
+  return { app: new NcViewerApp(root), root };
 }
 const open = (app: NcViewerApp, name: string, text: string): Promise<boolean> => app.openBuffer(name, new TextEncoder().encode(text).buffer as ArrayBuffer);
 const until = async (ok: () => boolean, ms = 8000): Promise<void> => {
@@ -248,14 +249,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => {
-  // 254차: 시험이 끝난 뒤 시계를 남기지 않는다 — 깎기 워커(같은 스레드 실행기)의 알림을 끊고 기다리는 장면 올리기 시계(SimView refreshTimer)를 비운다.
+  // 254차: 시험이 끝난 뒤 시계를 남기지 않는다 — 깎기 워커(같은 스레드 실행기)의 알림을 끊는다(기다리는 장면 올리기 시계는 맨 위 useSimTimers — 262차 공용 도우미).
   // 전에는 파일이 끝나 window가 사라진 뒤 남은 16 ms 시계가 돌아 「window is not defined」(PR CI 시험 조각 — 시계 차례에 따라)
   for (const w of FakeWorker.all.splice(0)) w.terminate();
-  for (const a of apps.splice(0)) {
-    const s = (a as unknown as { sim: { refreshTimer: number } | null }).sim;
-    if (s?.refreshTimer) window.clearTimeout(s.refreshTimer);
-    if (s) s.refreshTimer = 0;
-  }
   vi.unstubAllGlobals();
 });
 

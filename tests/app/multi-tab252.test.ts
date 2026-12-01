@@ -69,6 +69,10 @@ import { RECENT_MAX, RecentStore, indexedDbBackend, recentId, type RecentEntry }
 import { SETTINGS_KEY, defaultSettings, type NcSettings } from '../../src/app/settings';
 import { NC_SAMPLE_NAME, ncSampleProgram } from '../../src/view/sample';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 const SAMPLE = new TextEncoder().encode(ncSampleProgram());
 const SIM_KEY = 'opencad-nc.sim';

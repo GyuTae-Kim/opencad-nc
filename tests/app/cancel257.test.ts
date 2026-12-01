@@ -76,6 +76,10 @@ import type { NcOpenOptions } from '../../src/app/protocol';
 import { RecentStore } from '../../src/app/recent';
 import { ncSampleProgram } from '../../src/view/sample';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
+useSimTimers();
 
 const PROGRAM = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
 const SAMPLE = ncSampleProgram();

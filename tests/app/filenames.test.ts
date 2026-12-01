@@ -55,6 +55,10 @@ import { filePrefix, fileText, joinMixed, mix, plainText } from '../../src/app/f
 import { installLocalization, mixNodes, mixText } from '../../src/app/i18n';
 import { parseForView } from '../../src/app/payload';
 import { translate } from '../../site/i18n.mjs';
+import { useFastClosest } from './fast-closest';
+
+// 262차(CI 시간): 번역층이 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
+useFastClosest();
 
 const XSS = '<img src=x onerror="window.__xss=1">';
 /** 사전 열쇠(무늬·바둑판·연구)·다른 언어 번역 글(Texture·Textur·テクスチャ·纹理)·나눔 글을 품은 이름·HTML 같은 이름 */
