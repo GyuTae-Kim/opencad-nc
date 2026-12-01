@@ -12,6 +12,8 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# 277차: actions/cache(restore·save) v4는 Node 20 판이라 러너가 Node 24로 강제해 돌리며 경고를 냈다 — node24 판 v5로(입력 path·key·lookup-only·출력 cache-hit 그대로,
+# v4가 남긴 캐시도 같은 캐시 서비스·판 셈이라 받는다). 다시 node20 판이 들어오지 않게 tests/app/storagefail277.test.ts가 uses 판을 본다
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -27,7 +29,7 @@ jobs:
       - run: npm run build
       # 휴대폰 검사(mobile-validation.yml)가 PR의 기준 커밋(= 이 main 커밋)을 다시 빌드하지 않게, 같은 명령의 이 빌드를 커밋 열쇠로 남긴다(CI 3차)
       - name: Save this build as the mobile comparison baseline
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.sha }}
@@ -56,7 +58,7 @@ jobs:
       - name: Look up the Korean glyph files for the mobile check
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -71,7 +73,7 @@ jobs:
           if [ -e "$RUNNER_TEMP/bg/glyph-staged" ]; then cat "$RUNNER_TEMP/bg/glyph-files"; echo "staged=true" >> "$GITHUB_OUTPUT"; fi
       - name: Save the Korean glyph files for the mobile check
         if: steps.glyphs.outputs.staged == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -100,7 +102,7 @@ jobs:
           echo "key $k"
       - name: Restore the Korean glyph files kept by the deploy job
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -149,7 +151,7 @@ jobs:
           # PR 요약에 덧붙일 잰 곳(이 배포 실행·커밋)
           echo "main deploy run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} (attempt ${GITHUB_RUN_ATTEMPT}) for ${GITHUB_SHA}" > .runtime/baseline-reports/source.txt
       - name: Save the baseline reports for pull requests
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .runtime/baseline-reports
           key: mobile-baseline-reports-${{ github.sha }}

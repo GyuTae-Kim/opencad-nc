@@ -5,6 +5,7 @@
  * 저장소를 못 쓰면(사생활 보호 창 등) 기본값으로 동작하고 이번 창에서만 기억한다.
  */
 import type { NcMachineOptions } from '../model';
+import { toast } from './dom';
 import type { NcOpenOptions } from './protocol';
 
 export type Xyz = [number | null, number | null, number | null];
@@ -139,14 +140,32 @@ export function mergeChanged(stored: unknown, was: unknown, now: unknown): unkno
   return out;
 }
 
-/** 252차: was(이 탭이 바꾸기 전 설정)를 주면 저장소를 다시 읽어 바꾼 칸만 얹는다(mergeChanged), 없으면 통째로(「기본값으로」) */
-export function saveSettings(s: NcSettings, was?: NcSettings): void {
+/** 277차: 열쇠마다 쓰지 못한 바꿈의 바탕(처음 못 쓴 바꿈 앞의 값 — undefined면 다음 쓰기도 통째로) */
+const unsaved = new Map<string, unknown>();
+let told = false;
+
+/**
+ * 277차(저장 실패 견딤): 사용자가 고친 값(기계·읽기 설정·선반 공구 표·깎기 공구 표·보기)을 쓴다 — was(바꾸기 전 값)를 주면 저장소를 다시 읽어(read) 바꾼 칸만 얹고(252차),
+ * 없으면 통째로(「기본값으로」·「기억 지우기」). 바탕과 같으면 쓰지 않는다(고르지 않은 부름이 망가진·다른 판 값을 덮지 않게). 쓰지 못하면(가득 참·막힘) 화면은 고른 대로 두고
+ * 바탕을 남겨 다음 쓰기가 못 쓴 바꿈까지 함께 쓰며, 세션에 한 번 알린다 — 전에는 「이 브라우저에 기억합니다」인데 조용히 넘어가(새로 고치면 옛 값) 다음 쓰기도 그 뒤 바꾼 칸만 얹어
+ * 먼저 못 쓴 바꿈은 영영 빠졌다. 자리를 만들려고 다른 값을 지우지 않는다
+ */
+export function saveValue(key: string, now: unknown, was?: unknown, read?: () => unknown): void {
+  const base = was === undefined ? undefined : unsaved.has(key) ? unsaved.get(key) : was;
+  if (base !== undefined && JSON.stringify(base) === JSON.stringify(now)) return;
   try {
-    const st = storage();
-    st?.setItem(SETTINGS_KEY, JSON.stringify(was ? mergeChanged(parseSettings(st.getItem(SETTINGS_KEY)), was, s) : s));
+    localStorage.setItem(key, JSON.stringify(base === undefined ? now : mergeChanged(read!(), base, now)));
+    unsaved.delete(key);
   } catch {
-    /* 저장소를 못 쓰는 환경: 이번 창에서만 */
+    unsaved.set(key, base);
+    if (!told) toast('바꾼 값을 이 브라우저에 기억하지 못했습니다. 이 창을 닫으면 사라집니다.', 'error', 8000);
+    told = true;
   }
+}
+
+/** 252차: was(이 탭이 바꾸기 전 설정)를 주면 저장소를 다시 읽어 바꾼 칸만 얹는다(mergeChanged), 없으면 통째로(「기본값으로」). 277차: saveValue 한 길 */
+export function saveSettings(s: NcSettings, was?: NcSettings): void {
+  saveValue(SETTINGS_KEY, s, was, () => parseSettings(localStorage.getItem(SETTINGS_KEY)));
 }
 
 const full = (v: Xyz): [number, number, number] | undefined => (v.every((x) => x !== null) ? (v as [number, number, number]) : undefined);

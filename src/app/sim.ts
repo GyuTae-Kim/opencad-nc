@@ -22,7 +22,7 @@ import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
 import { errorText } from './protocol';
-import { mergeChanged } from './settings';
+import { saveValue } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
@@ -146,14 +146,6 @@ function readJson<T>(key: string, fallback: T): T {
     /* 저장소를 못 쓰는 환경 */
   }
   return fallback;
-}
-
-function writeJson(key: string, v: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* 저장소를 못 쓰는 환경 */
-  }
 }
 
 /**
@@ -536,8 +528,8 @@ export class SimView {
     };
   }
 
-  /** 자동 확인·설정 바꾸기(step = 판재 가공 하나씩 따라가기의 깎은 가공 수, null = 끝까지) */
-  setOptions(o: Partial<{ paths: boolean; color: SimColorMode; res: SimResolution; stock: SimBox | null; step: number | null }>): void {
+  /** 자동 확인·설정 바꾸기(step = 판재 가공 하나씩 따라가기의 깎은 가공 수, null = 끝까지). 277차: keep = 쓰지 않고 따라가기만(다른 탭 — reread) */
+  setOptions(o: Partial<{ paths: boolean; color: SimColorMode; res: SimResolution; stock: SimBox | null; step: number | null }>, keep = false): void {
     if (o.step !== undefined) this.setStep(o.step);
     // 252차: 바꾸기 전 값 — 기억은 바꾼 칸만(다른 탭이 그 사이 바꾼 칸을 지우지 않게 — settings.ts mergeChanged)
     const was = { ...this.prefs };
@@ -562,7 +554,8 @@ export class SimView {
       this.panelMoves = null;
       restart = true;
     }
-    writeJson(PREF_KEY, mergeChanged(readPrefs(), was, this.prefs));
+    // 277차: 바꾼 칸만·못 쓰면 다음에 함께·한 번 알림(settings.ts saveValue), 보기 설정이 그대로면 쓰지 않는다
+    if (!keep) saveValue(PREF_KEY, this.prefs, was, readPrefs);
     if (restart && this.on) this.start();
     redrawTab(this.host, this);
   }
@@ -1258,7 +1251,7 @@ export class SimView {
     const forget = h('button', { class: 'btn small', type: 'button', disabled: !Object.keys(this.userTools).length }, '기억 지우기');
     forget.addEventListener('click', () => {
       this.userTools = {};
-      writeJson(TOOLS_KEY, {});
+      saveValue(TOOLS_KEY, {});
       this.retool();
     });
     body.append(
@@ -1388,6 +1381,11 @@ export class SimView {
     let drag = false;
     range.addEventListener('pointerdown', () => (drag = true));
     range.addEventListener('change', () => (drag = false));
+    // 277차: 값 그대로 놓거나(같은 칸)·끌기가 취소되면 change가 오지 않아 깃발이 남아 다음 키 걸음의 첫 고르기가 1초 미뤄졌다 — 놓기·취소에서도 푼다
+    // (놓은 뒤 미룬 고르기는 calm이 그대로 마지막 가공을 고른다. lostpointercapture는 두지 않는다 — 손가락·펜은 range가 붙잡아 놓기·취소가 늘 여기로 온 뒤에 오고,
+    // 마우스는 포인터 붙잡기가 없어 오지 않는다(놓기는 브라우저의 range 끌기가 range로 준다))
+    range.addEventListener('pointerup', () => (drag = false));
+    range.addEventListener('pointercancel', () => (drag = false));
     range.addEventListener('input', () => this.setStep(Number(range.value), drag));
     const el = h(
       'div',
@@ -1462,20 +1460,20 @@ export class SimView {
     const k = r.key ?? String(r.number);
     const was = this.userTools;
     this.userTools = { ...was, [k]: { ...(was[k] ?? {}), ...patch } };
-    // 252차: 기억은 바꾼 공구·칸만(다른 탭이 그 사이 바꾼 공구를 지우지 않게)
-    writeJson(TOOLS_KEY, mergeChanged(readJson(TOOLS_KEY, {}), was, this.userTools));
+    // 252차: 기억은 바꾼 공구·칸만(다른 탭이 그 사이 바꾼 공구를 지우지 않게). 277차: 못 쓰면 다음 쓰기에 함께·한 번 알림(saveValue)
+    saveValue(TOOLS_KEY, this.userTools, was, () => readJson(TOOLS_KEY, {}));
     this.retool();
   }
 
   /**
    * 273차(같은 앱 두 탭): 다른 탭이 바꾼 공구 표·보기 설정을 따라간다(앱의 storage 듣개가 그 열쇠로 부른다) — 이 탭에서 바꿀 때와 같은 길로 다시 정하고 다시 계산.
-   * 보기 설정은 setOptions가 같은 값을 다시 쓰지만 같은 값 쓰기는 다른 탭에 사건을 내지 않는다
+   * 277차: 보기 설정은 따라가기만 하고 쓰지 않는다(keep) — 전에는 걸러 읽은 값을 다시 써, 다른 판 탭이 쓴 이 판이 모르는 값(해상도·칸)을 덮었다
    */
   reread(key: string | null): void {
     if (key === TOOLS_KEY) {
       this.userTools = readJson<SimToolTable>(TOOLS_KEY, {});
       this.retool();
-    } else if (key === PREF_KEY) this.setOptions(readPrefs());
+    } else if (key === PREF_KEY) this.setOptions(readPrefs(), true);
   }
 
   /** 공구 표를 다시 정하고 다시 계산 */

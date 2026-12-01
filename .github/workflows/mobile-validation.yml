@@ -8,6 +8,9 @@ permissions:
 concurrency:
   group: mobile-validation-${{ github.event.pull_request.number }}
   cancel-in-progress: true
+# 277차: actions/cache(restore·save) v4·actions/upload-artifact v4는 Node 20 판이라 러너가 Node 24로 강제해 돌리며 경고를 냈다 — node24 판 cache v5·upload-artifact v6으로
+# (upload-artifact v5는 아직 node20 기본). 입력(path·key·name·path 여러 줄·include-hidden-files)·출력(cache-hit) 그대로, main 배포가 v4로 남긴 캐시(글꼴·기준 보고서·기준 빌드)도
+# 같은 캐시 서비스·판 셈이라 받는다 — 받지 못하면 전처럼 apt·여섯 번·기준 빌드 되돌림 길(느릴 뿐). 다시 node20 판이 들어오지 않게 tests/app/storagefail277.test.ts가 uses 판을 본다
 jobs:
   validate-mobile:
     runs-on: ubuntu-latest
@@ -37,7 +40,7 @@ jobs:
       - name: Restore the Korean glyph files of the last install
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -79,7 +82,7 @@ jobs:
       # 예산 판정(check-performance-budget)은 후보 가운데 값만 보므로 어느 길이든 같다
       - name: Restore the baseline reports measured by the main deploy
         id: baseline-reports
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .runtime/baseline-reports
           key: mobile-baseline-reports-${{ github.event.pull_request.base.sha }}
@@ -100,7 +103,7 @@ jobs:
       - name: Restore the comparison baseline saved by the main deploy
         id: baseline-cache
         if: steps.baseline-measured.outputs.use != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.event.pull_request.base.sha }}
@@ -176,7 +179,7 @@ jobs:
         shell: bash
         run: node_modules/.bin/opencad-site check-performance-budget .runtime/performance tools/performance-budget.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mobile-validation
@@ -190,7 +193,7 @@ jobs:
       # 다른 PR은 main 배포(deploy.yml)가 같은 열쇠로 남긴 것을 받는다
       - name: Save the Korean glyph files for re-runs
         if: ${{ !cancelled() && steps.audit-tools.outputs.glyphs-staged == 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -214,7 +217,7 @@ jobs:
           echo "key $k"
       - name: Restore the Korean glyph files of the last install
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -231,7 +234,7 @@ jobs:
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       # 266차: validate-mobile(PR 벽시계를 쥐는 쪽)에서 옮겨 온 사이트 정보 검사와 수정일 기록 올리기 — 빌드 앞(validate-mobile과 같은 차례·같은 커밋)
       - run: npm run test:seo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: content-history
           path: site/content-history.json
