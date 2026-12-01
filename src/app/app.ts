@@ -1649,10 +1649,12 @@ export class NcViewerApp implements PanelHost {
     let over: EventTarget | null = null;
     const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     // 254차: 파일이 아닌 끌기(다른 페이지의 링크·그림)를 입력 칸 밖에 놓으면 브라우저가 그 주소로 옮겨 연 프로그램·깎기 결과를 잃었다 — 놓지 못함으로(입력 칸은 글 넣기 그대로).
-    // 파일 끌기면 참
+    // 파일 끌기면 참. 278차: 그대로 두는 칸은 글을 받는 칸만 — 고르기 칸(select)은 키보드로는 글 칸(isEditableTarget)이나 놓은 글을 받지 않아
+    // 브라우저가 그 링크로 옮겨 연 문서를 잃었다(재생 속도·정보 탭·깎기 탭)
     const take = (e: DragEvent): boolean => {
       const files = hasFiles(e);
-      if (!files && isEditableTarget(e.target as HTMLElement)) return false;
+      const t = e.target as HTMLElement;
+      if (!files && isEditableTarget(t) && t.tagName !== 'SELECT') return false;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = files ? 'copy' : 'none';
       return files;
@@ -1663,7 +1665,9 @@ export class NcViewerApp implements PanelHost {
       this.dropMask.hidden = false;
     });
     window.addEventListener('dragover', (e) => {
-      take(e);
+      // 278차: 끄는 동안 앞 열기가 끝나거나 여는 중 덮개가 떠 앱이 초점을 옮기면 생성자의 focusin 걷기(254차)가 덮개를 걷어 다음 칸 경계까지 보이지 않았다 —
+      // 끌기가 이어지는 동안 다시 띄운다(끝난 뒤에는 이 사건이 오지 않아 남은 덮개 걷기는 그대로)
+      if (take(e)) this.dropMask.hidden = false;
     });
     window.addEventListener('dragleave', (e) => {
       if (e.target !== over) return;
