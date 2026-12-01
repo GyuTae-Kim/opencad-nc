@@ -39,6 +39,12 @@ export function watchClose(close: () => void): () => void {
   return () => w.destroy();
 }
 
+/**
+ * 281차(창 크기·화면 방향 바뀜): 지금 창 크기(CSS px — 돌림·화면 나누기·브라우저 확대가 모두 바꾼다). 누를 때 화면 좌표를 쥐는 끌기(패널 손잡이·단면 손잡이)는
+ * 누를 때 값과 견줘 끄는 도중 바뀌면 pointercancel처럼 끝낸다 — 쥔 좌표가 새 배치와 맞지 않아 크기·단면이 튀었다(새 듣개 없이 다음 움직임·뗌에서)
+ */
+export const winSize = (): string => `${innerWidth}x${innerHeight}`;
+
 /** 파일 글 하나(번역층이 옮기지 않는다) */
 export const fileSpan = (text: string, cls?: string): HTMLSpanElement => h('span', { class: cls, translate: 'no' }, text);
 

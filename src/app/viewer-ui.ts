@@ -4,7 +4,7 @@
  * 받지 못하면(오프라인에서 새 판 등) 문서는 그대로 열고 단면 손잡이·키보드 붙잡기만 없다(단면은 도구 막대 범위 막대로 옮긴다)
  */
 import type { Viewer3d } from 'opencad-viewer3d';
-import { h } from './dom';
+import { h, winSize } from './dom';
 
 export { KeySnap, type KeySnapHost } from './keysnap';
 
@@ -12,10 +12,13 @@ export { KeySnap, type KeySnapHost } from './keysnap';
 export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
   const el = h('div', { class: 'sec-handle', hidden: true, title: '끌어서 단면 옮기기', 'aria-hidden': 'true' });
   let last: { x: number; y: number; id: number } | null = null;
+  /** 281차: 누를 때의 창 크기(dom.ts winSize) */
+  let at = '';
   el.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
     last = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
+    at = winSize();
     el.classList.add('dragging');
     // 271차: 끄는 중 탭이 숨으면(그 누름의 pointerup·pointercancel이 오지 않을 수 있다) 끌기를 끝낸다 — 전에는 돌아와 단추 없이 손잡이를 지나도(마우스 포인터 번호는
     // 늘 같다) 단면이 움직였다. 끄는 동안만 단다(end에서 뗀다)
@@ -28,6 +31,9 @@ export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
   });
   el.addEventListener('pointermove', (ev) => {
     if (!last || ev.pointerId !== last.id) return;
+    // 281차: 끄는 도중 창 크기가 바뀌면(휴대폰 돌림·화면 나누기·브라우저 확대) 앞 자리와의 차이가 손 움직임이 아니라 배치 바뀜이라(확대 125%면 같은 손 자리가 (−130, −80))
+    // 단면이 튀었다 — 끝낸다(다시 누르면 새 배치에서 끈다)
+    if (winSize() !== at) return end();
     viewer()?.moveSectionByPixels(ev.clientX - last.x, ev.clientY - last.y);
     last = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
   });
