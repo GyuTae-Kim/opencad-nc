@@ -2183,7 +2183,8 @@ export class NcViewerApp implements PanelHost {
       const b = await v.toBlob('image/png');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
-      a.download = `${d.name.replace(/\.[^.]+$/, '') || 'opencad-nc'}.png`;
+      // 267차: 문서 이름은 남의 글 — 금지·제어·방향 글자·예약 이름·255바이트·빈·점 이름을 한 곳에서 다듬는다(문서가 있어 판단 띠 조각을 받은 뒤)
+      a.download = docLate().safeFileName(d.name.replace(/\.[^.]+$/, ''), '.png');
       a.click();
       trackExport('png');
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
