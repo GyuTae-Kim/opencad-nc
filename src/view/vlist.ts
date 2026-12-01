@@ -186,20 +186,28 @@ export class VirtualList {
     this.n = c;
     const w = listWindow((this.st = this.el.scrollTop), h || 300, rh, c);
     this.rows.style.transform = `translateY(${w.top}px)`;
-    const n = w.last - w.first;
-    while (this.pool.length < n) {
-      const r = document.createElement('div');
-      r.className = 'vlist-row';
-      r.style.height = `${this.opts.rowHeight}px`;
-      this.pool.push(r);
-    }
-    while (this.rows.childElementCount > n) this.rows.lastElementChild!.remove();
-    for (let i = 0; i < n; i++) {
-      const el = this.pool[i]!;
-      const row = w.first + i;
-      el.dataset.row = String(row);
+    // 269차: 창 안에 남는 줄은 그 마디를 옮기지도 다른 줄로 다시 쓰지도 않는다 — 나간 줄만 떼고 새 줄은 남은 줄 앞·뒤에 붙인다. 전에는 i번째 마디에 first + i 줄을 다시 써
+    // 굴리면 고른 글(Selection)이 든 마디가 다른 줄이 되어 엉뚱한 줄이 복사됐다(뗀 줄의 고른 끝은 브라우저가 남은 줄 가장자리로 옮긴다)
+    const kept = [...this.rows.children].filter((el) => {
+      const r = Number((el as HTMLElement).dataset.row);
+      return (r >= w.first && r < w.last) || void el.remove();
+    }) as HTMLDivElement[];
+    const k0 = kept.length ? Number(kept[0]!.dataset.row) : w.last;
+    const free = this.pool.filter((el) => !el.parentElement);
+    for (let row = w.first; row < w.last; row++) {
+      let el: HTMLDivElement | undefined = kept[row - k0];
+      if (!el) {
+        el = free.pop();
+        if (!el) {
+          const r = document.createElement('div');
+          r.className = 'vlist-row';
+          r.style.height = `${this.opts.rowHeight}px`;
+          this.pool.push((el = r));
+        }
+        el.dataset.row = String(row);
+        this.rows.insertBefore(el, row < k0 ? (kept[0] ?? null) : null);
+      }
       this.opts.render(row, el);
-      if (el.parentElement !== this.rows) this.rows.append(el);
     }
     this.shown = { first: w.first, last: w.last };
   }

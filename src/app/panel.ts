@@ -509,9 +509,17 @@ export class NcPanel {
         // 173차(WCAG 4.1.2): 지금 줄(고른 줄, 없으면 재생 중인 줄 — focusRow, 한 무리에 하나)은 바탕으로만 보여 화면 읽기가 몰랐다 — 클래스와 같은 자리에서 aria-current로.
         // 줄은 role 없는 div라 aria-selected는 뜻이 없다(listbox로 바꾸면 창 키 arrowOwner가 ↑↓ 줄 옮기기를 막음). 재생이 줄마다 옮겨도 aria-live는 두지 않는다
         el.setAttribute('aria-current', String(i === (doc.selLine >= 0 ? doc.selLine : (play?.line ?? -1))));
+        const ln = lineNumberText(doc, i);
+        const tx = this.lineText(doc, i).replace(/\t/g, '    ');
+        // 269차: 그린 내용(자릿수·경고 풍선 글·줄 번호·줄 글)이 같으면 글 마디를 새로 만들지 않는다 — 줄 누름·재생 줄 바뀜·3D 고르기·찾기·굴림의 다시 채움마다
+        // 마디를 갈아 고른 글(Selection)이 사라져 줄 안을 끌어 고르거나 두 번 눌러 고른 낱말을 복사하지 못했다(고르기 끝 click이 줄 고르기라 곧바로 다시 채움)
+        const key = `${digits}\n${warn}\n${ln}\n${tx}`;
+        const row = el as HTMLElement & { key?: string };
+        if (row.key === key) return;
+        row.key = key;
         el.textContent = '';
         // 263차: 줄 글(프로그램 — G-code·Heidenhain 낱말·주석)은 브라우저 쪽 번역이 옮기지 않게 translate="no"(앱 번역층은 .code-list로 건너뛴다). 줄 번호의 경고 풍선 글은 앱 글
-        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, lineNumberText(doc, i)), h('span', { class: 'tx', translate: 'no' }, this.lineText(doc, i).replace(/\t/g, '    ')));
+        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, ln), h('span', { class: 'tx', translate: 'no' }, tx));
       },
       onClick: (i) => this.clickLine(i),
       // 247차: 목록 높이가 바뀌어도(시트·휴대폰 돌림) 보이던 고른 줄·재생 줄은 보이게
