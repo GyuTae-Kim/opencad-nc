@@ -122,6 +122,16 @@ export class TouchAim {
     this.listen('pointermove', (e) => this.onMove(e));
     this.listen('pointerup', (e) => this.onUp(e, false));
     this.listen('pointercancel', (e) => this.onUp(e, true));
+    // 271차: 탭이 숨으면(휴대폰 화면 끄기·앱 바꾸기 — 누른 손가락의 pointerup·pointercancel이 오지 않을 수 있다) 조준 시계·조준을 그만두고 누른 손가락을 잊는다.
+    // 남으면 숨은 동안 울린 시계가 조준을 켜 돌아온 뒤 십자선이 남았고, 다음 손가락을 둘째로 셈해 옛 손가락을 코어에 되보냈다(두 손가락 몸짓 — 길게 누름도 다시 안 됨)
+    const away = (): void => {
+      if (!document.hidden) return;
+      this.cancel();
+      this.presses.clear();
+      this.heldId = null;
+    };
+    document.addEventListener('visibilitychange', away);
+    this.off.push(() => document.removeEventListener('visibilitychange', away));
   }
 
   /** 정밀 조준 중인지(십자선이 보이는 동안) */

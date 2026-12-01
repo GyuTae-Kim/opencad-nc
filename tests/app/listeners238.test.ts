@@ -444,6 +444,16 @@ const SITES: readonly Site[] = [
   { row: 'E12', file: 'src/view/vlist.ts', line: "this.el.addEventListener('scroll', () => this.schedule(), { passive: true });", when: '처음 한 번(VirtualList — ensureCode 가드)' },
   { row: 'E12', file: 'src/view/vlist.ts', line: "this.el.addEventListener('click', (ev) => {", when: '처음 한 번' },
   { row: 'R4', file: 'src/view/vlist.ts', line: 'new ResizeObserver(() => this.schedule()).observe(this.el);', when: '처음 한 번' },
+  // 271차: 탭 숨김(visibilitychange) — 숨은 동안 시간이 된 알림·장면 올리기 기다림만 once(보이면 떨어짐), 손가락 정밀 조준은 처음 한 번(dispose 떼기),
+  // 패널·단면 손잡이는 끄는 동안만(끝에서 뗌). 쌓이지 않음(tests/app/hiddentab271 소스 글 — 달기마다 떼기 짝이나 once)
+  { row: 'D3', file: `${A}dom.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', t.later, { once: true });", when: '숨은 동안 시간이 된 칸만(once — 그 칸의 later, 같은 칸은 겹치지 않음)' },
+  { row: 'D4', file: `${A}aim.ts`, line: "document.addEventListener('visibilitychange', away);", when: '처음 한 번(TouchAim — attachMeasure 가드)' },
+  { row: 'D4', file: `${A}aim.ts`, line: "this.off.push(() => document.removeEventListener('visibilitychange', away));", when: '떼기(dispose — 앱은 부르지 않음)' },
+  { row: 'D5', file: `${A}panel.ts`, line: "document.addEventListener('visibilitychange', up);", when: '누름마다 — 짝 떼기 있음(그 누름의 up)' },
+  { row: 'D5', file: `${A}panel.ts`, line: "document.removeEventListener('visibilitychange', up);", when: '떼기(그 누름의 up)' },
+  { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.addEventListener('visibilitychange', end);", when: '누름마다 — 짝 떼기 있음(end)' },
+  { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.removeEventListener('visibilitychange', end);", when: '떼기(end)' },
+  { row: 'D7', file: `${A}sim.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', this.resume, { once: true });", when: '숨은 동안 시간이 된 기다림만(once — 같은 함수 resume)' },
 ];
 /** 표 밖 addEventListener 줄(그때 새로 만든 칸·생성자에서 한 번 만든 보통 칸 — 칸과 함께 사라짐): 파일마다 줄 수 */
 const OTHER_ADDS: Readonly<Record<string, number>> = {
@@ -494,11 +504,12 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     expect(others).toEqual(OTHER_ADDS);
     // 리드 셈과 견줌(progress.md 「셈」): addEventListener 130줄 = 표 47 + 그 밖 83, 창 10·문서 2·떼기 4·MO 2·RO 4·disconnect 1·matchMedia 7(`matchMedia?.(` 꼴 하나 더)
     // (262차: doc-late.ts 인쇄 고리 줄 W10 하나 더 — 129 → 130·창 9 → 10)
+    // (271차: 탭 숨김 visibilitychange 달기 다섯·떼기 셋 — D3~D7, 130 → 135·문서 2 → 7·떼기 4 → 7)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(130);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(130);
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([10, 2, 4, 2, 4, 1, 7]);
-    // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄)
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(37);
+    expect(adds).toBe(135);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(135);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([10, 7, 7, 2, 4, 1, 7]);
+    // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김)
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(42);
   });
 });

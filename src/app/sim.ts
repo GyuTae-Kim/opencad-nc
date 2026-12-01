@@ -417,6 +417,8 @@ export class SimView {
   private dirtyScene = false;
   private shown = false;
   private refreshTimer = 0;
+  /** 271차: 숨은 탭에서 미룬 장면 올리기 기다림을 보일 때 다시 본다(scheduleRefresh — 같은 함수라 문서 듣기가 겹치지 않는다) */
+  private readonly resume = (): void => this.scheduleRefresh(true);
   /** 254차: 장면 올리기가 멈춰 계산 오류로 끝낸 뒤 문서 장면을 되살리는 올리기가 기다리는 중(그것도 멈추면 다시 되살리지 않는다 — scheduleRefresh) */
   private reviving = false;
   /** 소재 그물이 든 장면이 뷰어에 올라가 있으면 그 장면 객체(setMesh마다 코어가 새 객체로 바꾼다 — 다르면 누가 장면을 바꾼 것) */
@@ -900,6 +902,8 @@ export class SimView {
       () => {
         this.refreshTimer = 0;
         if (this.host.holdScene()) {
+          // 271차: 탭이 숨었으면 400 ms 되풀이를 걸지 않고 보일 때 곧바로 다시 본다(측정·정밀 조준은 사용자가 돌아와야 바뀐다 — 숨은 탭에서 깰 까닭이 없다)
+          if (document.hidden) return void document.addEventListener('visibilitychange', this.resume, { once: true });
           this.refreshTimer = window.setTimeout(() => {
             this.refreshTimer = 0;
             this.scheduleRefresh(true);
