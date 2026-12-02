@@ -67,10 +67,13 @@ export function cleanLatheTool(v: unknown): LatheToolSetting | null {
   return radiusMm === null && orientation === null ? null : { radiusMm, orientation };
 }
 
+/** 287차: 칸 묶음(객체)인지 — 배열·글·수·null은 아니다(배열을 묶음으로 읽으면 차례가 공구 번호가 됐다 — 선반 공구 표·깎기 공구 표) */
+export const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 function latheTools(v: unknown): Record<string, LatheToolSetting> {
   const out: Record<string, LatheToolSetting> = {};
-  if (v && typeof v === 'object')
-    for (const [k, t] of Object.entries(v as Record<string, unknown>)) {
+  if (plain(v))
+    for (const [k, t] of Object.entries(v)) {
       const c = /^\d{1,6}$/.test(k) ? cleanLatheTool(t) : null;
       if (c) out[String(Number(k))] = c;
     }
@@ -80,18 +83,23 @@ function latheTools(v: unknown): Record<string, LatheToolSetting> {
 const num = (v: unknown, positive = false): number | null => (typeof v === 'number' && Number.isFinite(v) && (!positive || v > 0) ? v : null);
 const xyz = (v: unknown): Xyz => (Array.isArray(v) ? ([0, 1, 2].map((i) => num(v[i])) as Xyz) : [null, null, null]);
 
-/** 저장된 글 → 설정(모르는 값·깨진 글은 기본값으로) */
-export function parseSettings(text: string | null): NcSettings {
-  const d = defaultSettings();
-  if (!text) return d;
-  let o: Record<string, unknown>;
+/**
+ * 287차(저장된 값 읽기): 저장한 글 → 칸 묶음. 깨진·잘린 글과 묶음이 아닌 값(배열·글·수·null)은 null — 앱 저장소 읽기 한 곳(기계·읽기 설정·깎기 보기·공구 표).
+ * 전에는 깎기 쪽이 거르지 않고 기본값 위에 펼쳐, 공구 표 배열은 차례가 공구 번호(T1 지름 = 배열 둘째 값)로, JSON 글은 글자마다 칸(수 MB면 수백만 칸)으로 읽혔다
+ */
+export function storedObject(text: string | null): Record<string, unknown> | null {
   try {
-    const v: unknown = JSON.parse(text);
-    if (!v || typeof v !== 'object') return d;
-    o = v as Record<string, unknown>;
+    const v: unknown = JSON.parse(text ?? '');
+    return plain(v) ? v : null;
   } catch {
-    return d;
+    return null;
   }
+}
+
+/** 저장된 글 → 설정(모르는 값·깨진 글은 기본값으로 — 칸마다 형·범위를 보아 이상한 칸만 기본값) */
+export function parseSettings(text: string | null): NcSettings {
+  const o = storedObject(text);
+  if (!o) return defaultSettings();
   return {
     rapidFeedMm: num(o.rapidFeedMm, true),
     toolChangeSec: num(o.toolChangeSec, true),
@@ -152,8 +160,10 @@ let told = false;
  */
 export function saveValue(key: string, now: unknown, was?: unknown, read?: () => unknown): void {
   const base = was === undefined ? undefined : unsaved.has(key) ? unsaved.get(key) : was;
-  if (base !== undefined && JSON.stringify(base) === JSON.stringify(now)) return;
   try {
+    // 287차: 같은 값 견줌도 try 안 — 읽어 둔 값을 글로 바꿀 수 없으면(공구 표 한 칸이 아주 깊은 중첩 — RangeError) 잡히지 않은 오류로 바꾼 값이 계산에 들지 않았다.
+    // 이제 못 쓴 쓰기와 같은 길(화면은 고른 대로·한 번 알림 — 그 값을 말없이 지우지 않는다. 「기억 지우기」·「기본값으로」는 통째로 쓴다)
+    if (base !== undefined && JSON.stringify(base) === JSON.stringify(now)) return;
     localStorage.setItem(key, JSON.stringify(base === undefined ? now : mergeChanged(read!(), base, now)));
     unsaved.delete(key);
   } catch {
@@ -163,9 +173,18 @@ export function saveValue(key: string, now: unknown, was?: unknown, read?: () =>
   }
 }
 
+/**
+ * 287차: 저장소의 지금 설정 — 이 판이 아는 칸은 걸러 읽은 값(망가진 값은 고쳐 쓴다), 모르는 칸(새 판 탭이 쓴 것)은 그대로 둔다.
+ * 전에는 걸러 읽은 값만이라 이 탭이 한 칸을 바꾸면 새 판 탭이 쓴 칸을 말없이 지웠다(옛 판 탭이 열려 있는 채 새 판이 배포된 때)
+ */
+function storedSettings(): unknown {
+  const t = localStorage.getItem(SETTINGS_KEY);
+  return { ...storedObject(t), ...parseSettings(t) };
+}
+
 /** 252차: was(이 탭이 바꾸기 전 설정)를 주면 저장소를 다시 읽어 바꾼 칸만 얹는다(mergeChanged), 없으면 통째로(「기본값으로」). 277차: saveValue 한 길 */
 export function saveSettings(s: NcSettings, was?: NcSettings): void {
-  saveValue(SETTINGS_KEY, s, was, () => parseSettings(localStorage.getItem(SETTINGS_KEY)));
+  saveValue(SETTINGS_KEY, s, was, storedSettings);
 }
 
 const full = (v: Xyz): [number, number, number] | undefined => (v.every((x) => x !== null) ? (v as [number, number, number]) : undefined);
