@@ -492,7 +492,8 @@ describe('잘리는 초점 테두리(162차)', () => {
     const body = (sel: string): Record<string, string> | undefined => rules.find((r) => r.sels.includes(sel))?.body;
     // 잘리는 까닭: 탭 줄은 가로 굴림 상자(세로도 auto)이고 높이가 탭 36px라 위·아래가, 코드 몸통은 여백 없이 잘라 왼·오른·아래가 잘린다
     expect(body('.panel-tabs')).toMatchObject({ 'overflow-x': 'auto' });
-    expect(body('.panel-tab')).toMatchObject({ height: '36px' });
+    // 284차: 탭 높이는 min-height(최소 글꼴 크기로 커진 글에 늚 — 기본 글꼴은 같은 36)
+    expect(body('.panel-tab')).toMatchObject({ 'min-height': '36px' });
     expect(body('.panel-body.code')).toMatchObject({ padding: '0', overflow: 'hidden' });
     const seg = body('.seg:focus-visible');
     expect(seg).toEqual({ outline: '2px solid var(--accent)', 'outline-offset': '-2px' });
@@ -1643,14 +1644,16 @@ describe('낮은 창의 패널 시트(186차)', () => {
     /** 창 w에서 시트 몫 frac·탭(정보 = 몸통 padding, 코드 = 찾기 줄)·재생 상태 두 줄이 있을 때 굴려서 볼 수 있는 몸통 글 높이와 3D 보기 높이 */
     const lay = (w: Win, frac: number, tab: 'info' | 'code', state: boolean): { seen: number; view: number } => {
       const t = (sel: string): Record<string, string> => (w.touch ? { ...o(sel), ...pick(coarse, sel) } : o(sel));
-      const bar = vert(o('.toolbar').padding) + px(o('.toolbar')['border-bottom']) + w.bars * px(t('.tbtn').height) + (w.bars - 1) * px(o('.toolbar').gap);
-      const ws = w.vh - px(o('.titlebar').height) - bar - px(o('.statusbar').height) - px(o('.statusbar')['border-top']);
+      // 284차: 글 칸 높이는 min-height인 곳이 있다(최소 글꼴 크기로 커진 글에 늚 — 기본 글꼴은 그 값 그대로)
+      const hh = (r: Record<string, string>): number => px(r.height ?? r['min-height']);
+      const bar = vert(o('.toolbar').padding) + px(o('.toolbar')['border-bottom']) + w.bars * hh(t('.tbtn')) + (w.bars - 1) * px(o('.toolbar').gap);
+      const ws = w.vh - px(o('.titlebar').height) - bar - hh(o('.statusbar')) - px(o('.statusbar')['border-top']);
       const sheet = frac * ws;
-      const top = px(n('.panel-head')['padding-top']) + Math.max(px(o('.panel-tab').height), px(o('.icon-btn').height)) + px(o('.panel-head')['border-bottom']);
+      const top = px(n('.panel-head')['padding-top']) + Math.max(hh(o('.panel-tab')), px(o('.icon-btn').height)) + px(o('.panel-head')['border-bottom']);
       const lines = state ? px(o('.play').gap) + px(o('.play-state')['margin-top']) + 2 * px(o('.play-state')['font-size']) * Number(o('.play-state')['line-height']) : 0;
       const strip =
-        vert(o('.play').padding) + px(o('.play')['border-bottom']) + w.rows * px(t('.btn.small').height) + (w.rows - 1) * px(o('.play-row').gap) + px(o('.play').gap) + RANGE + px(o(".play input[type='range']").margin) + lines;
-      const chrome = tab === 'code' ? vert(o('.code-search').padding) + px(t('.code-search input').height) + px(o('.code-search')['border-bottom']) : vert(o('.panel-body').padding);
+        vert(o('.play').padding) + px(o('.play')['border-bottom']) + w.rows * hh(t('.btn.small')) +(w.rows - 1) * px(o('.play-row').gap) + px(o('.play').gap) + RANGE + px(o(".play input[type='range']").margin) + lines;
+      const chrome = tab === 'code' ? vert(o('.code-search').padding) + hh(t('.code-search input')) + px(o('.code-search')['border-bottom']) : vert(o('.panel-body').padding);
       const lo = applies(w);
       const scrolls = lo && pick(low, '.panel')['overflow-y'] === 'auto';
       const room = sheet - top - strip;

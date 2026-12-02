@@ -129,6 +129,8 @@ export class VirtualList {
    * 지켜 둘 줄(keep)이 보였으면 새 높이에서도 보이게(247차 높이 바뀜 render와 같은 셈 — reveal). 내용 높이를 먼저 바꿔 굴림 자리가 잘리지 않게
    */
   setRowHeight(px: number): void {
+    // 284차: 잰 글 줄 높이(lh — render)보다 낮게 두지 않는다
+    px = Math.max(px, this.lh);
     const rh = this.opts.rowHeight;
     const h = this.el.clientHeight;
     const c = this.count;
@@ -169,8 +171,21 @@ export class VirtualList {
     });
   }
 
+  /** 284차: 잰 글 줄 높이(0 = 아직 — 목록이 처음 보일 때 한 번, 못 재면 -1) */
+  private lh = 0;
+
   private render(): void {
     const h = this.el.clientHeight;
+    // 284차(브라우저 최소 글꼴 크기 — 크롬·파이어폭스 설정): 12px 글이 16~24px로 커지면 고정 줄 높이(마우스 18·손가락 24)가 줄 글 위아래를 잘랐다
+    // (줄은 overflow hidden, 자리는 줄 번호 × 줄 높이). 처음 보일 때 높이를 주지 않은 줄 마디 하나로 글 줄을 재어, 크면 줄 높이를 그만큼(기본 글꼴 17.4 → 18 그대로)
+    if (h && !this.lh) {
+      const p = this.rows.appendChild(document.createElement('div'));
+      p.className = 'vlist-row';
+      p.textContent = '0';
+      this.lh = Math.ceil(p.getBoundingClientRect().height) || -1;
+      p.remove();
+      if (this.lh > this.opts.rowHeight) return this.setRowHeight(this.opts.rowHeight);
+    }
     const rh = this.opts.rowHeight;
     const c = this.count;
     // 247차: 높이만 바뀌었으면(휴대폰 돌림·시트 크기·화면 나누기 — 굴림 위치·줄 수 그대로) 맨 위 줄을 지킨다(전에는 위치 화소 그대로라 비율로 잇는 긴 목록은
