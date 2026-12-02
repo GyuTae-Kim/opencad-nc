@@ -412,12 +412,13 @@ describe('정보 탭: 받지 않는 숫자 값의 보이는 표시(169차)', () 
     const marks = rules.filter((r) => r.sels.some((s) => s.includes('aria-invalid')));
     expect(marks.map((r) => r.body)).toEqual([{ 'border-width': '2px', 'border-color': 'var(--danger)' }]);
     expect(marks[0]!.sels.map((s) => [bad.matches(s), good.matches(s)])).toEqual([[true, false]]);
-    // 받는 칸은 1px 흐린 테두리, 높이 고정 + border-box라 2px로 굵어져도 칸 바깥 크기·줄 높이 그대로
-    expect(body('.num-input')).toMatchObject({ height: '28px', border: '1px solid var(--border-soft)' });
+    // 받는 칸은 1px 흐린 테두리, 높이 + border-box라 2px로 굵어져도 칸 바깥 크기·줄 높이 그대로(284차: 높이는 min-height — 최소 글꼴 크기로 커진 글에 늚,
+    // 기본 글꼴은 글 줄 18.85 + 테두리 4 < 28이라 같은 28 — fontsize284)
+    expect(body('.num-input')).toMatchObject({ 'min-height': '28px', border: '1px solid var(--border-soft)' });
     expect(body('*')).toEqual({ 'box-sizing': 'border-box' });
     // 손가락 화면 규칙은 높이·글자 크기만(테두리를 건드리지 않음)
     const coarse = [...raw.matchAll(media)].map((m) => m[0]).filter((b) => b.includes('.num-input'));
-    expect(coarse.flatMap((b) => parse(b).filter((r) => r.sels.includes('.num-input')).map((r) => r.body))).toEqual([{ height: '36px', 'font-size': '16px' }]);
+    expect(coarse.flatMap((b) => parse(b).filter((r) => r.sels.includes('.num-input')).map((r) => r.body))).toEqual([{ 'min-height': '36px', 'font-size': '16px' }]);
     // 초점은 맨 :focus-visible 바깥 테두리(칸 경계 밖 1px 띄움) 그대로 — 숫자 칸만의 상태 규칙이 없어 안쪽 위험 색 테두리와 겹치지 않음
     expect(body(':focus-visible')).toEqual({ outline: '2px solid var(--accent)', 'outline-offset': '1px' });
     expect(rules.filter((r) => r.sels.some((s) => s.includes('num-input') && s.includes(':')))).toEqual([]);

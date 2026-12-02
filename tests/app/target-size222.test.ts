@@ -814,7 +814,8 @@ async function tour(f: Form): Promise<Report> {
   const tiny = document.createElement('button');
   tiny.type = 'button';
   tiny.className = 'btn small';
-  tiny.setAttribute('style', 'height: 20px');
+  // 284차: .btn.small 높이가 min-height 28(최소 글꼴 크기로 커진 글에 늚)이 되어 인라인 height만으로는 줄지 않는다 — min-height도 풀어 20px 칸을 만든다
+  tiny.setAttribute('style', 'height: 20px; min-height: 0');
   tiny.textContent = '작게';
   // 223차: keydown 없이 role=button을 준 칸과, Tab 차례 밖 컨트롤을 감싼 라벨도 잡혀야 한다
   const role = document.createElement('div');

@@ -177,7 +177,8 @@ const len = (v: string | undefined): number => {
 const bw = (v: string): number => (/^(none|0)(\s|$)/.test(v.trim()) ? 0 : +(/(-?[\d.]+)px/.exec(v)?.[1] ?? 3));
 /** 높이와 칸 안 높이(border-box는 위아래 여백·테두리를 뺀다) */
 function vertical(m: ReadonlyMap<string, string>): { h: number; inner: number } {
-  const h = len(m.get('height'));
+  // 284차: 최소 글꼴 크기로 커진 글에 맞춰 늘게 고정 height를 min-height(같은 값)로 바꾼 칸은 그 값 — 보통 간격에서 같은 칸
+  const h = len(m.get('height')) || len(m.get('min-height'));
   let pt = 0;
   let pb = 0;
   const p = m.get('padding');

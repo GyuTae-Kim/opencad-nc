@@ -190,7 +190,8 @@ select {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  /* 284차: 브라우저 최소 글꼴 크기(크롬·파이어폭스 설정 — 24px면 13px 글 줄이 34.8px)로 글이 커지면 고정 높이 칸이 글을 위아래로 넘겼다 — 칸이 글에 맞춰 는다(기본 글꼴은 같은 32) */
+  min-height: 32px;
   padding: 0 9px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -634,7 +635,7 @@ body:has(.play-strip:not([hidden])) .toasts {
 .code-search input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
+  min-height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border-soft);
   border-radius: 6px;
@@ -825,7 +826,9 @@ table.grid button.linkish {
   overflow-wrap: anywhere;
 }
 .notice .mb-btn {
-  height: 32px;
+  /* 284차: 최소 글꼴 크기로 글이 커지면 늘게(바탕 .mb-btn의 38은 받지 않음) */
+  height: auto;
+  min-height: 32px;
 }
 .notice .mb-btn.icon {
   width: 32px;
@@ -896,8 +899,8 @@ table.grid button.linkish {
   align-items: center;
   gap: 16px;
   min-width: 0;
-  /* 홈 표시줄 자리만큼 아래를 띄운다(content-box: 위 테두리 1px + 글 줄 25px는 그대로) */
-  height: 25px;
+  /* 홈 표시줄 자리만큼 아래를 띄운다(content-box: 위 테두리 1px + 글 줄 25px는 그대로). 284차: 최소 글꼴 크기로 글 줄이 25px를 넘으면 막대가 는다(전에는 overflow hidden이 위아래를 자름) */
+  min-height: 25px;
   padding: 0 10px env(safe-area-inset-bottom, 0px);
   box-sizing: content-box;
   overflow: hidden;
@@ -923,7 +926,8 @@ table.grid button.linkish {
 }
 .st-warn {
   flex: 0 0 auto;
-  height: 20px;
+  /* 284차: 줄 높이를 글에 맞춘 수로(12 × 1.5 = 18 — 기본 그대로), 최소 글꼴 크기로 커진 글에 칸이 는다 */
+  min-height: 20px;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--warn, #d9a43a) 60%, transparent);
   border-radius: 10px;
@@ -931,7 +935,7 @@ table.grid button.linkish {
   color: var(--text);
   font: inherit;
   font-size: 12px;
-  line-height: 18px;
+  line-height: 1.5;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1352,7 +1356,7 @@ table.grid button.linkish {
 }
 .panel-tab {
   flex: none;
-  height: 36px;
+  min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1410,7 +1414,7 @@ table.grid button.linkish {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
+  min-height: 28px;
   padding: 0 9px 0 7px;
   border: 1px solid var(--border-soft);
   border-radius: 5px;
@@ -1433,7 +1437,7 @@ table.grid button.linkish {
   color: var(--accent-text);
 }
 .select {
-  height: 28px;
+  min-height: 28px;
   min-width: 0;
   max-width: 100%;
   padding: 0 4px;
@@ -1443,7 +1447,7 @@ table.grid button.linkish {
   color: var(--text);
 }
 .select.small {
-  height: 28px;
+  min-height: 28px;
 }
 .mono-dim {
   color: var(--text-dim);
@@ -1695,7 +1699,7 @@ tr.off td:not(:first-child) {
   .btn.small,
   .select,
   .select.small {
-    height: 34px;
+    min-height: 34px;
   }
   .group-item,
   .prop-row.edit {
@@ -1834,7 +1838,7 @@ tr.off td:not(:first-child) {
   border-radius: 6px;
 }
 .seg {
-  height: 30px;
+  min-height: 30px;
   border: 0;
   border-left: 1px solid var(--border);
   background: transparent;
@@ -1963,7 +1967,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .num-input {
   width: 100%;
   min-width: 0;
-  height: 28px;
+  min-height: 28px;
   padding: 0 6px;
   border: 1px solid var(--border-soft);
   border-radius: 5px;
@@ -1973,7 +1977,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-variant-numeric: tabular-nums;
 }
 /* 받지 않는 값(aria-invalid — readNum, 168·169차): 테두리를 2px로 굵게 위험 색 — 색만이 아니고 강제 색 모드에도 굵기가 남음(WCAG 1.4.1),
-   칸 바탕·패널 바탕과 3:1 넘음(1.4.11). 높이 고정·border-box라 줄 높이 그대로, 초점은 바깥 outline이라 겹치지 않음(169차) */
+   칸 바탕·패널 바탕과 3:1 넘음(1.4.11). 높이(284차부터 min-height — 글 줄 + 테두리 4px가 28보다 작아 같은 높이)·border-box라 줄 높이 그대로, 초점은 바깥 outline이라 겹치지 않음(169차) */
 .num-input[aria-invalid='true'] {
   border-width: 2px;
   border-color: var(--danger);
@@ -1986,7 +1990,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (pointer: coarse) {
   .num-input {
-    height: 36px;
+    min-height: 36px;
     font-size: 16px;
   }
 }

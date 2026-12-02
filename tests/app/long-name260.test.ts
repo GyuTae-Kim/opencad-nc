@@ -382,7 +382,13 @@ describe('CSS(소스 글): 파일 글 칸마다 말줄임 또는 줄바꿈 — 3
     expect([rowRules.length > 8, bad]).toEqual([true, []]);
     expect(read('src/app/panel.ts')).toContain('rowHeight: coarse ? 24 : 18,');
     const vl = read('src/view/vlist.ts');
-    expect([vl.includes('r.style.height = `${this.opts.rowHeight}px`;'), /offsetHeight|getBoundingClientRect|scrollHeight|getComputedStyle/.test(vl)]).toEqual([true, false]);
+    // 284차: 줄 높이는 여전히 모든 줄에 같은 JS 값 하나 — 목록이 처음 보일 때 높이 없는 줄 마디 하나로 글 줄 높이를 한 번 재어(브라우저 최소 글꼴 크기) 그보다 낮게 두지 않을 뿐,
+    // 줄마다 재거나 줄 글이 줄 높이를 바꾸지 않는다(재는 곳은 그 한 줄)
+    expect([
+      vl.includes('r.style.height = `${this.opts.rowHeight}px`;'),
+      vl.match(/offsetHeight|getBoundingClientRect|scrollHeight|getComputedStyle/g),
+      vl.includes('this.lh = Math.ceil(p.getBoundingClientRect().height) || -1;'),
+    ]).toEqual([true, ['getBoundingClientRect'], true]);
   });
 });
 
