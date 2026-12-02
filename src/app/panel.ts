@@ -7,7 +7,7 @@
  * 210차: 첫 화면 JS(시작 화면은 패널 틀만 만든다)에는 틀·탭 줄·재생 막대·코드 탭·아래 띠만 두고, 공구·가공·변수·정보 탭 몸통은
  * 문서를 열 때 받는 정보 탭 조각(panel-info.ts renderTab)이 그린다.
  */
-import { sourceLine } from '../text';
+import { asciiHas, sourceLine } from '../text';
 import { PLAY_SPEEDS, formatDuration, type PlaySpeed } from '../view/playback';
 import { VirtualList } from '../view/vlist';
 import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, panelTabs, unitLabel, type NcDoc } from './doc';
@@ -674,6 +674,8 @@ export class NcPanel {
 
   /** 지금 글로 찾은 줄을 센다(":줄"이면 없음) */
   private findScan(): Int32Array {
+    // 288차: 멈추기 전 Enter(findGo)가 훑었으면 미룬 찾기(input 250 ms)가 같은 글로 다시 훑어(50만 줄 약 0.35초 더) 간 차례 셈 글 「1/N」을 「N개」로 덮었다 — 거둔다
+    clearTimeout(this.findTimer);
     const d = this.doc;
     const q = this.findQ();
     const out: number[] = [];
@@ -682,9 +684,17 @@ export class NcPanel {
       const nm = /^N0*(\d+)$/i.exec(q);
       const re = nm ? new RegExp(`^\\s*(?:/\\d?\\s*)?N0*${nm[1]}(?!\\d)`, 'i') : null;
       const needle = q.toUpperCase();
+      // 288차(큰 파일 — 줄마다 글로 풀어 50만 줄 약 0.36초 메인을 막았다): G-code·Heidenhain의 ASCII 줄은 바이트로 본다(text.ts asciiHas — 같은 답, 비ASCII 줄만 글로).
+      // N 번호는 그 번호 숫자가 없는 ASCII 줄만 건너뛰고 나머지는 정규식 그대로
+      const src = d.nc && /^[ -~]+$/.test(needle) ? d.nc.source : null;
       for (let i = 0; i < n && out.length < 200000; i++) {
-        const t = this.lineText(d, i);
-        if (re ? re.test(t) : t.toUpperCase().includes(needle)) out.push(i);
+        const a = src && asciiHas(src, i, nm ? nm[1]! : needle);
+        if (a === false) continue;
+        if (a && !re) out.push(i);
+        else {
+          const t = this.lineText(d, i);
+          if (re ? re.test(t) : t.toUpperCase().includes(needle)) out.push(i);
+        }
       }
     }
     this.findHits = Int32Array.from(out);

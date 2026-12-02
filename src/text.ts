@@ -82,6 +82,23 @@ export function sourceLine(src: NcSource, i: number): string {
   return decodeRange(src, s, e);
 }
 
+/**
+ * 288차(큰 파일 찾기 — 50만 줄을 줄마다 글로 풀어 약 0.36초 메인을 막았다): 줄 i가 찾는 글 up(대문자로 바꾼 인쇄 ASCII)을 대소문자 없이 품는지 바이트로 본다.
+ * 0x80 이상 바이트가 나오기 전에 찾으면 true, 없으면 false, 찾기 전에 0x80 이상이 나오면 null(그 줄은 글로 풀어 본다 — 대문자로 ASCII가 되는 글자 ſ → S·ß → SS까지
+ * 옛 셈 sourceLine(…).toUpperCase().includes(up)과 같은 답). ASCII 바이트는 UTF-8·windows-1252 모두 같은 글자이고 대문자 바꿈이 ASCII 줄기를 끊지 않는다
+ */
+export function asciiHas(src: NcSource, i: number, up: string): boolean | null {
+  const [s, e] = lineRange(src, i);
+  const b = src.bytes;
+  for (let k = s; k < e; k++) {
+    if (b[k]! > 127) return null;
+    let j = 0;
+    for (let c; j < up.length && k + j < e; j++) if (((c = b[k + j]!) > 96 && c < 123 ? c - 32 : c) !== up.charCodeAt(j)) break;
+    if (j === up.length) return true;
+  }
+  return false;
+}
+
 /** 전체 글(작은 파일용) */
 export function sourceText(src: NcSource): string {
   return decoder(src.encoding).decode(src.bytes);

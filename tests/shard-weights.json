@@ -33,6 +33,7 @@
   "tests/app/i18n-screens199-zh-de-measure.test.ts": 16487,
   "tests/app/i18n-states218.test.ts": 14842,
   "tests/app/ime-keys249.test.ts": 1677,
+  "tests/app/inp288.test.ts": 5303,
   "tests/app/input-error229.test.ts": 2734,
   "tests/app/input-labels234.test.ts": 1831,
   "tests/app/input-switch266.test.ts": 1213,
