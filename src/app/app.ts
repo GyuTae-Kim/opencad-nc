@@ -1790,10 +1790,11 @@ export class NcViewerApp implements PanelHost {
     // 코어가 장면을 그대로 다시 올린다). 가운데라 위·아래 띠, 왼쪽 위 계산 표시, 오른쪽 위 뷰 큐브와 겹치지 않는다
     // 198차: 안내는 알림 영역이 아니다(role=status로 글과 함께 새로 붙어 첫 글을 읽지 않을 수 있었다) — 같은 글을 미리 붙여 둔 알림 영역에 잃을 때 한 번,
     // 되찾으면 비운다(다음에 잃을 때 같은 글도 바뀜이 되게)
+    // 285차: 보이는 안내는 aria-hidden — 알림 영역(1화소로 자른 칸도 화면 읽기에 남음)과 같은 글이라 읽기 모드에서 두 번 읽혔다(197차 깎기 칩 꼴: 알림은 영역이 한 번)
     let lost: HTMLElement | null = null;
     v.onContextLost(() => {
       if (lost) return;
-      this.viewEl.append((lost = h('div', { class: 'gl-lost' }, '그래픽을 다시 준비하는 중…')));
+      this.viewEl.append((lost = h('div', { class: 'gl-lost', 'aria-hidden': 'true' }, '그래픽을 다시 준비하는 중…')));
       this.said.textContent = lost.textContent;
     });
     v.onContextRestore(() => {
