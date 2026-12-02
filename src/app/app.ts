@@ -47,7 +47,7 @@ import type { ArcCenters } from './snap';
 import { errorText, sceneHasGeometry, type NcKind, type NcOpenOptions } from './protocol';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
-import { otherTheme, readThemePref, resolveTheme, safeStorage, writeThemePref, type ThemeName } from './theme';
+import { THEME_KEY, otherTheme, readThemePref, resolveTheme, safeStorage, writeThemePref, type ThemeName } from './theme';
 import type { SimHost, SimState, SimView } from './sim';
 
 /** 측정 도구 조각(measure-tools.ts)의 모듈 */
@@ -686,9 +686,13 @@ export class NcViewerApp implements PanelHost {
     }
     // 273차(같은 앱 두 탭): 다른 탭이 바꾼 기계·읽기 설정과 깎기 공구 표·보기 설정을 따라간다 — 전에는 새로 고칠 때까지 옛 값으로 소요 시간·경고·깎기를 셈해
     // 같은 파일인데 탭마다 결과가 달랐다. 읽는 중(덮개)이면 그 읽기를 버리지 않게(다시 읽기는 loadSeq를 올린다) 건너뛴다 — 다음 바뀜에 묶음을 통째로 다시 읽는다.
-    // 테마·한 글자 단축키·패널 크기는 보기만 달라 따라가지 않는다
+    // 한 글자 단축키·패널 크기는 보기만 달라 따라가지 않는다.
+    // 283차: 테마는 따라간다(다른 탭이 고른 올바른 값만 — 기억 쓰기 없음). 전에는 따라가지 않은 채 그 저장 값 때문에 시스템 테마 바뀜도 무시해 이 탭이
+    // 시스템도 사용자가 고른 것도 아닌 옛 테마로 남았다 — 이제 이 탭 테마 = 저장 값 ?? 이 탭에서 고른 것 ?? 시스템(새로 고친 뒤와 같다)
     window.addEventListener('storage', (e) => {
-      if (e.key !== SETTINGS_KEY) this.sim?.reread(e.key);
+      const t = e.key === THEME_KEY && readThemePref(this.storage);
+      if (t) this.setTheme(t);
+      else if (e.key !== SETTINGS_KEY) this.sim?.reread(e.key);
       else if (!this.busy) {
         this.useSettings(loadSettings());
         this.panel.refresh();

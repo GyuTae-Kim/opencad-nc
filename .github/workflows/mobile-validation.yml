@@ -36,7 +36,12 @@ jobs:
         run: |
           if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
           echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "prefix=noto-cjk-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
           echo "key $k"
+      # 283차: 러너 이미지 판이 바뀐 주(main 배포가 새 판 열쇠를 남기기 전)의 PR은 정확한 열쇠가 없어 apt 길(#326 기다림 21초 + 저장 4초 — STEP #332 214초)이었다.
+      # 같은 OS·CPU의 앞 이미지 판 캐시(restore-keys — 가장 최근 것)를 받는다: 꾸러미 판·파일 이름·크기가 판과 무관하게 같다(#326 새 판 apt 묶음과 앞 판 main 캐시 모두
+      # fonts-noto-cjk 1:20240730+repack1-1build1·같은 12파일·91212 KiB). 앞 머리로 받으면 cache-hit은 false지만 스크립트가 files.tar가 있으면 캐시 길(묶지 않음 — 이 PR이
+      # 새 열쇠로 남기지 않음), 풀기가 실패하면 전처럼 apt 길로 깔고 묶는다. 새 판 열쇠는 그대로 main 배포(deploy.yml — 정확한 열쇠·lookup-only)가 apt로 깔아 남긴다
       - name: Restore the Korean glyph files of the last install
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
@@ -44,6 +49,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
+          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
       # 270차: Chrome 데우기는 캐시 받기 뒤로(#315: 데우기와 겹친 받기 단계가 2.4초 — 겹치지 않은 browser-check는 0.4초). 데우기(10~15초)는 그래도 비교보다 한참 먼저 끝난다
       - name: Start warming Chrome in the background
         run: |
@@ -214,13 +220,16 @@ jobs:
         run: |
           if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
           echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "prefix=noto-cjk-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
           echo "key $k"
+      # 283차: validate-mobile과 같이 앞 이미지 판 캐시도 받는다(restore-keys — 꾸러미 판·파일이 같음, 받으면 스크립트 캐시 길)
       - name: Restore the Korean glyph files of the last install
         if: steps.glyph-key.outputs.key != 'none'
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
+          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:

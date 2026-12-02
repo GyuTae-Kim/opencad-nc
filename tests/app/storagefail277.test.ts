@@ -483,4 +483,25 @@ describe('소스 글(277차)', () => {
       }
     expect(bad).toEqual([]);
   });
+
+  it('(B) 283차 한글 글꼴 캐시: PR 휴대폰 검사 두 작업의 받기만 앞 이미지 판 머리(restore-keys)로도 받고, 남기기·main 배포 찾기·남기기·기준 받기는 정확한 열쇠 그대로', () => {
+    // 워크플로를 단계로 나눠 noto-cjk 캐시 단계만(단계 앞 주석은 그 앞 단계 몫 — actions/cache 줄이 없는 단계는 빠짐)
+    const steps = (f: string): string[] =>
+      read(`.github/workflows/${f}`)
+        .split(/\n(?=\s*- (?:name|uses):)/)
+        .filter((s) => /noto-cjk/.test(s) && /actions\/cache\/(?:restore|save)@/.test(s));
+    const exact = /key: \$\{\{ steps\.glyph-key\.outputs\.key \}\}/;
+    const bad: string[] = [];
+    const pr = steps('mobile-validation.yml');
+    const restores = pr.filter((s) => /cache\/restore@/.test(s));
+    if (restores.length !== 2 || restores.some((s) => !exact.test(s) || !/restore-keys: \$\{\{ steps\.glyph-key\.outputs\.prefix \}\}/.test(s)))
+      bad.push(`mobile-validation 받기 ${restores.length}곳 — 둘 다 정확한 열쇠 + 앞 머리 restore-keys여야`);
+    for (const s of [...pr.filter((x) => /cache\/save@/.test(x)), ...steps('deploy.yml')])
+      if (/restore-keys/.test(s) || !exact.test(s)) bad.push(`정확한 열쇠만이어야: ${s.trim().split('\n')[0]}`);
+    const prefixes = read('.github/workflows/mobile-validation.yml').split('echo "prefix=noto-cjk-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"').length - 1;
+    if (prefixes !== 2) bad.push(`열쇠 단계 머리 출력 ${prefixes}곳(둘이어야)`);
+    // 앞 판 파일을 받으면(cache-hit false) 스크립트가 캐시 길 — apt·묶기(새 열쇠로 남기기)는 받은 파일을 풀지 못할 때만
+    if (!read('.github/korean-glyphs.sh').includes('if [ -s "$c/files.tar" ] && sudo tar -xpf "$c/files.tar" -C / && sudo fc-cache -s; then')) bad.push('korean-glyphs.sh 캐시 길 줄이 바뀜');
+    expect(bad).toEqual([]);
+  });
 });
