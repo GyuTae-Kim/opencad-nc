@@ -814,8 +814,9 @@ export class NcViewerApp implements PanelHost {
       { class: 'recent-open', type: 'button' },
       // 260차: 이름 칸은 말줄임 — 전체 이름을 풍선 글로(번역층은 translate=no 칸을 건너뛴다)
       h('span', { class: 'recent-name', translate: 'no', title: e.name }, e.name),
-      // 여러 파일 작업이면 파일 수(번역되는 글), 크기·시각은 화면 언어 형식 그대로
-      e.files ? h('span', { class: 'recent-files' }, `파일 ${e.files}개 작업`) : null,
+      // 여러 파일 작업이면 파일 수(번역되는 글), 크기·시각은 화면 언어 형식 그대로.
+      // 287차: 2 이상의 정수만 — 저장소에서 받은 값이라 손으로 고친·다른 꼴 값(Infinity·음수·글·객체)이 「파일 Infinity개 작업」으로 보였다(항목은 그대로 보인다)
+      Number.isSafeInteger(e.files) && e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${e.files}개 작업`) : null,
       h('span', { class: 'recent-meta', translate: 'no' }, `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`),
     );
     open.addEventListener('click', () => void this.openRecent(e));

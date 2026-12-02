@@ -22,7 +22,7 @@ import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
 import { errorText } from './protocol';
-import { saveValue } from './settings';
+import { plain, saveValue, storedObject } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
@@ -138,10 +138,13 @@ interface Prefs {
   paths: boolean;
 }
 
+/**
+ * 287차: 칸 묶음만 기본값 위에 펼친다(settings.ts storedObject — 배열·글·수·null·깨진 글은 기본값). 전에는 거르지 않아 공구 표 배열의 차례가 공구 번호
+ * (T1 지름 = 배열 둘째 값 — 깎기에 들어감)로, JSON 글은 글자마다 칸(20만 자면 20만 칸 — 「기억 지우기」가 켜지고 바꾸면 다시 썼다)으로 읽혔다
+ */
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
-    if (raw) return { ...fallback, ...(JSON.parse(raw) as T) };
+    return { ...fallback, ...storedObject(localStorage.getItem(key)) } as T;
   } catch {
     /* 저장소를 못 쓰는 환경 */
   }
@@ -554,8 +557,9 @@ export class SimView {
       this.panelMoves = null;
       restart = true;
     }
-    // 277차: 바꾼 칸만·못 쓰면 다음에 함께·한 번 알림(settings.ts saveValue), 보기 설정이 그대로면 쓰지 않는다
-    if (!keep) saveValue(PREF_KEY, this.prefs, was, readPrefs);
+    // 277차: 바꾼 칸만·못 쓰면 다음에 함께·한 번 알림(settings.ts saveValue), 보기 설정이 그대로면 쓰지 않는다.
+    // 287차: 저장소의 지금 값은 묶음 위에 고른 값(readPrefs) — 새 판 탭이 쓴 모르는 칸을 지우지 않는다(전에는 걸러 읽은 값만이라 바꿀 때 지웠다)
+    if (!keep) saveValue(PREF_KEY, this.prefs, was, () => ({ ...readJson(PREF_KEY, {}), ...readPrefs() }));
     if (restart && this.on) this.start();
     redrawTab(this.host, this);
   }
@@ -1462,7 +1466,8 @@ export class SimView {
   private setTool(r: SimToolRow, patch: Partial<SimTool>): void {
     const k = r.key ?? String(r.number);
     const was = this.userTools;
-    this.userTools = { ...was, [k]: { ...(was[k] ?? {}), ...patch } };
+    // 287차: 칸 묶음인 공구만 펼친다 — 저장소의 망가진 공구(글·배열)를 펼치면 글자·차례 칸({"0":"j",…})이 생겨 그대로 다시 썼다
+    this.userTools = { ...was, [k]: { ...(plain(was[k]) ? was[k] : {}), ...patch } };
     // 252차: 기억은 바꾼 공구·칸만(다른 탭이 그 사이 바꾼 공구를 지우지 않게). 277차: 못 쓰면 다음 쓰기에 함께·한 번 알림(saveValue)
     saveValue(TOOLS_KEY, this.userTools, was, () => readJson(TOOLS_KEY, {}));
     this.retool();
