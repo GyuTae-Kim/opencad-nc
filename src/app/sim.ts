@@ -1381,7 +1381,8 @@ export class SimView {
     const range = h('input', { type: 'range', min: 0, max: 1, step: 1, value: 1, 'aria-label': '깎은 가공 수' });
     // 276차: 누른 채 끄는 동안(누름부터 놓아 값이 정해질 때까지 — change)은 끌기(setStep drag — 지금 가공 고르기를 1초에 한 번), 키보드는 걸음마다 input·change라 그대로
     let drag = false;
-    range.addEventListener('pointerdown', () => (drag = true));
+    // 286차: 주 단추만 끌기(막대는 주 단추로만 움직인다) — 오른쪽 누름의 문맥 메뉴가 뗌을 삼키면(macOS·Linux) 깃발이 남아 다음 키 걸음이 끌기 꼴로 갔다
+    range.addEventListener('pointerdown', (e) => (drag = !e.button));
     range.addEventListener('change', () => (drag = false));
     // 277차: 값 그대로 놓거나(같은 칸)·끌기가 취소되면 change가 오지 않아 깃발이 남아 다음 키 걸음의 첫 고르기가 1초 미뤄졌다 — 놓기·취소에서도 푼다
     // (놓은 뒤 미룬 고르기는 calm이 그대로 마지막 가공을 고른다. lostpointercapture는 두지 않는다 — 손가락·펜은 range가 붙잡아 놓기·취소가 늘 여기로 온 뒤에 오고,

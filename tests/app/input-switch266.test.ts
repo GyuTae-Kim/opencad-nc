@@ -422,9 +422,10 @@ const INPUT_SITES: readonly Site[] = [
   { row: 'I6', file: `${A}app.ts`, has: "this.coarse?.matches ? '' : ', .measure-bar'", when: '사건 때(PHONE_QUERY change)' },
   { row: 'I2·I3·I5', file: `${A}app.ts`, has: "this.coarse?.addEventListener('change'", when: '질의 change — 파일 거르기·안내·코드 줄 높이(266차)' },
   { row: 'I3·I4', file: `${A}app.ts`, has: 'return !!this.coarse?.matches;', when: '그때그때(touch)' },
-  { row: 'M4', file: `${A}measure-lock.ts`, has: "if (e.pointerType === 'mouse')", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
+  // 286차: 주 단추가 아닌 누름(펜 옆 단추 — click이 오지 않는다)도 마우스와 같이 받지 않는다(buttons286)
+  { row: 'M4', file: `${A}measure-lock.ts`, has: "if (e.pointerType === 'mouse' || e.button)", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
   { row: 'M6', file: `${A}measure-lock.ts`, has: "this.ptr = e.pointerType === 'touch'", when: '사건마다 — 손가락 이동은 가리킴 자리 없음, 펜은 마우스와 같다' },
-  { row: 'M5', file: `${A}measure-track.ts`, has: "if (e.pointerType === 'mouse')", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
+  { row: 'M5', file: `${A}measure-track.ts`, has: "if (e.pointerType === 'mouse' || e.button)", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
   { row: 'M9', file: `${A}panel.ts`, has: "const slop = ev.pointerType === 'touch'", when: '누름마다' },
   { row: 'I5', file: `${A}panel.ts`, has: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '목록을 만들 때 + 질의 change(onPointer — 266차)' },
   { row: 'M10', file: `${A}shortcuts.ts`, has: "if (out && e.pointerType === 'mouse') close();", when: '누름마다' },
