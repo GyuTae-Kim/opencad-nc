@@ -45,7 +45,8 @@ const PRESS_SITES: readonly Site[] = [
   { row: 11, file: 'src/app/shortcuts.ts', line: "back.addEventListener('pointerdown', (e) => {", what: '마우스 막 바깥 누름에 도움 창 닫기(값 없음 — 다시 열면 됨), 손가락·펜은 click', judge: '③' },
   { row: 12, file: 'src/app/viewer-ui.ts', line: "el.addEventListener('pointerdown', (ev) => {", what: '단면 손잡이 끌기 시작', judge: '셈 밖' },
   // 276차: 판재 따라가기 막대를 누른 채 끄는 동안 표시만(누름 자체는 결과 없음 — 걸음은 input, 끝은 change)
-  { row: 13, file: 'src/app/sim.ts', line: "range.addEventListener('pointerdown', () => (drag = true));", what: '판재 따라가기 막대 끌기 표시(지금 가공 고르기를 1초에 한 번 — 276차)', judge: '셈 밖' },
+  // 286차: 주 단추 누름만 끌기 표시(오른쪽·가운데·펜 옆 단추는 막대를 움직이지 않는다 — 문맥 메뉴가 뗌을 삼키면 깃발이 남았다)
+  { row: 13, file: 'src/app/sim.ts', line: "range.addEventListener('pointerdown', (e) => (drag = !e.button));", what: '판재 따라가기 막대 끌기 표시(지금 가공 고르기를 1초에 한 번 — 276차)', judge: '셈 밖' },
 ];
 
 function tsFiles(dir: string): string[] {

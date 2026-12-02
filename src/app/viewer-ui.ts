@@ -17,6 +17,9 @@ export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
   el.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
+    // 286차: 주 단추(왼쪽·손가락·펜 끝)만 끈다 — 가운데·펜 옆 단추로도 단면이 끌렸고, 오른쪽 누름의 문맥 메뉴가 뗌을 삼키면(macOS·Linux) dragging이 남아
+    // 메뉴가 닫힌 뒤 손잡이 위를 지나가기만 해도 단면이 옮겨 갔다. 누름은 전처럼 바깥 누름 닫기(문서)에 닿지 않는다
+    if (ev.button) return;
     last = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
     at = winSize();
     el.classList.add('dragging');
@@ -33,7 +36,8 @@ export function makeSecHandle(viewer: () => Viewer3d | null): HTMLDivElement {
     if (!last || ev.pointerId !== last.id) return;
     // 281차: 끄는 도중 창 크기가 바뀌면(휴대폰 돌림·화면 나누기·브라우저 확대) 앞 자리와의 차이가 손 움직임이 아니라 배치 바뀜이라(확대 125%면 같은 손 자리가 (−130, −80))
     // 단면이 튀었다 — 끝낸다(다시 누르면 새 배치에서 끈다)
-    if (winSize() !== at) return end();
+    // 286차: 누른 단추 없이 움직이면(왼쪽 끌기 중 오른쪽 누름의 문맥 메뉴가 뗌을 삼킴) pointercancel처럼 끝낸다
+    if (winSize() !== at || !ev.buttons) return end();
     viewer()?.moveSectionByPixels(ev.clientX - last.x, ev.clientY - last.y);
     last = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
   });

@@ -90,7 +90,8 @@ export class TrackPick {
     // 손가락은 암시적 포인터 잡기로 밖에서 떼도 단추가 pointerup을 받으므로 떼는 자리로 가른다. 누름의 preventDefault(초점·마우스 흉내 사건 막기)는 그대로
     this.button.addEventListener('pointerdown', (e) => {
       // 266차: 마우스 누름은 손가락·펜 누름 뒤 click 무시(1초)를 푼다 — 그 사이 마우스로 누른 click이 먹혔다(잠금 버튼과 같다)
-      if (e.pointerType === 'mouse') return void (pressedAt = -Infinity);
+      // 286차: 펜 옆 단추(주 단추가 아닌 누름 — click은 오지 않는다)도 받지 않는다 — 단추 안에서 떼면 점을 기억했다
+      if (e.pointerType === 'mouse' || e.button) return void (pressedAt = -Infinity);
       e.preventDefault();
       pressedAt = performance.now();
       held = e.pointerId;

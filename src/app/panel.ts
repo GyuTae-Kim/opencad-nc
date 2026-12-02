@@ -180,6 +180,9 @@ export class NcPanel {
     };
     grip.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
+      // 286차: 주 단추(왼쪽·손가락·펜 끝)만 끈다 — 오른쪽·가운데·펜 옆 단추 누름도 끌기를 시작해, 뗄 때 문맥 메뉴(Windows)면 누르기로 쳐 다음 크기로 돌았고
+      // 누를 때 메뉴(macOS·Linux)면 그 누름의 뗌이 오지 않아 메뉴가 닫힌 뒤 단추 없이 지나가도 폭이 따라갔다
+      if (ev.button) return;
       grip.setPointerCapture(ev.pointerId);
       const asSheet = window.innerWidth < NARROW_WIDTH;
       // 281차: 누를 때의 창 크기 — 끄는 도중 바뀌면(휴대폰 돌림·화면 나누기·브라우저 확대) 아래 x0·y0·작업 영역(box)·패널 자리(r)가 새 배치와 맞지 않아 폭이 튀고
@@ -195,7 +198,8 @@ export class NcPanel {
       // 그린 크기(넓은 화면은 CSS 60%로 묶인 폭)가 아니라 둔 크기를 그대로 기억한다(그린 크기면 둔 900 대신 묶인 폭을 기억해 끌지도 않았는데 다음에 줄었다)
       let v = now(asSheet);
       const move = (e: PointerEvent) => {
-        if (winSize() !== at) return up(e);
+        // 286차: 누른 단추 없이 움직이면(왼쪽 끌기 중 오른쪽 누름의 문맥 메뉴가 뗌을 삼킴) 창 크기 바뀜처럼 지금 크기로 끝낸다
+        if (winSize() !== at || !e.buttons) return up(e);
         if (Math.hypot(e.clientX - x0, e.clientY - y0) >= slop) moved = true;
         v = put(asSheet, asSheet ? sheetFraction((box.bottom - e.clientY) / Math.max(1, box.height)) : fitW(r.width + (x0 - e.clientX), box));
       };

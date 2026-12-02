@@ -447,7 +447,8 @@ export class MeasureLock {
     let pressedAt = -Infinity;
     this.button.addEventListener('pointerdown', (e) => {
       // 266차: 마우스 누름은 손가락·펜 누름 뒤 click 무시(1초)를 푼다 — 그 사이 마우스로 누른 click이 먹혔다(2-in-1에서 섞어 씀)
-      if (e.pointerType === 'mouse') return void (pressedAt = -Infinity);
+      // 286차: 펜 옆 단추(주 단추가 아닌 누름 — click은 오지 않는다)도 받지 않는다 — 누르는 순간 잠금을 켜고 껐다
+      if (e.pointerType === 'mouse' || e.button) return void (pressedAt = -Infinity);
       e.preventDefault();
       pressedAt = performance.now();
       this.toggle();
