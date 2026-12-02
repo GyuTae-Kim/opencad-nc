@@ -13,7 +13,7 @@
  * 빈칸을 잃었다(mobile.test 31차 시험 「sub.h:No tool …」 — PR CI 실패, ci-guard 9번). 사이 글은 네 언어 모두 원문 ': ' 그대로다(중국어 「：」는 보고 둔 것).
  * 224차: 사이 글을 틀 열쇠 「{0}: {1}」(한글 없는 틀 — {n}이 있어 9번 안)로 옮겨 「이름: 까닭」을 한 칸(mixSpan — 그릴 때 언어)에 그린다 — 중국어는 사전 다수 꼴 「：」,
  * 영어·일본어·독일어는 지금과 같은 「: 」(빈칸 그대로 — 기호 열쇠가 아니라 통째 틀이라 202차 꼴이 나지 않음). 그릴 것이 없는 프로그램 알림·주소 열기 오류도 같은 칸
- * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), 깎기 워커는 같은 실행기를 같은 스레드에서(i18n-screens199.test.ts 꼴).
+ * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), 깎기 워커는 같은 실행기를 같은 스레드에서(i18n-screens199-tour.ts 꼴 — 286차에 나눈 199차 화면 걸음).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,7 +101,7 @@ class FakeWorker {
   }
 }
 
-// Siemens: 다른 파일의 부프로그램(L9001 — 해석 판단 띠 「다른 파일의 프로그램 … 찾지 못했습니다」, i18n-screens199.test.ts와 같은 예제)
+// Siemens: 다른 파일의 부프로그램(L9001 — 해석 판단 띠 「다른 파일의 프로그램 … 찾지 못했습니다」, i18n-screens199-tour.ts와 같은 예제)
 const SIE = ['; PART 1', 'G71 G17 G90', 'T="FLAT_D6" D1', 'M6', 'S1000 M3', 'G0 X0 Y0 Z5', 'G1 Z-1 F200', 'G1 X20', 'G1 Y20', 'L9001', 'M30', ''].join('\n');
 const HANGUL = /[가-힣]/;
 const enc = new TextEncoder();
