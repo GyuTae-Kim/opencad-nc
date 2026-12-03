@@ -407,17 +407,22 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
   const add = h('button', { class: 'btn small', type: 'button', title: '부프로그램 파일을 골라 이 작업에 더합니다(같은 이름은 바꿉니다)' }, '파일 더하기');
   add.addEventListener('click', () => p.host.chooseFile(true));
   const missing = d.nc?.notices?.find((n) => n.kind === 'missing-program')?.programs ?? [];
-  return group(
+  // 305차(WCAG 3.2.2): 주 프로그램을 고르면 다시 잇고 3D 보기를 다시 맞추는데 눈으로도 화면 읽기로도 예고가 없었다 — 해석 설정과 같은 풀이 줄(있는 원문)을 두고 설명으로 잇는다
+  const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다.');
+  const g = group(
     `작업 파일 ${job.files.length}개`,
     h('label', { class: 'prop-row edit', title: tip }, h('span', { class: 'k' }, '주 프로그램'), main),
     // 145차: 손가락 기기 안내 줄(풍선 글은 휴대폰·태블릿에서 볼 수 없다 — 127차 withTips와 같은 줄)
     h('p', { class: 'hint coarse-only' }, tip),
+    note,
     list,
     // 파일·프로그램 이름은 파일 글
     job.skipped.length ? h('p', { class: 'hint' }, mixSpan(mix`잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): ${fileText(job.skipped.join(', '))}`)) : null,
     missing.length ? h('p', { class: 'hint' }, mixSpan(mix`찾지 못한 프로그램: ${fileText(missing.join(', '))} — 해석 경고에서 그 줄로 갑니다.`)) : null,
     add,
   );
+  rereadNote(note, main);
+  return g;
 }
 
 /** 다시 읽는 켜고 끄기(선택 기능 — 판재 「꺼진 가공도 그리기」와 아래 공구 경로 부분) */
@@ -446,6 +451,22 @@ function withTips(g: HTMLElement): HTMLElement {
   return g;
 }
 
+/**
+ * 305차(WCAG 3.2.2 입력): 바꾸면 파일을 다시 읽는 고르기·상자 — 다시 읽는 동안 덮개가 초점을 「취소」로 옮기고(182차) 단위·선반·주 프로그램이면 3D 보기를 다시 맞춘다.
+ * 그 예고(「바꾸면 파일을 다시 읽습니다.」)가 묶음 끝 풀이 줄뿐이라 화면 읽기로 칸을 지나가면 듣지 못했고, 닫힌 고르기 상자는 브라우저에 따라 ↑↓ 한 번이 곧 바꿈이다 —
+ * 칸 설명(aria-describedby)에 칸 풀이(withTips가 둔 바로 밑 손가락 안내 줄 — 있으면, title 설명을 잃지 않게) 다음 그 예고 줄을 잇는다(G13). 고름에 하는 일은 그대로
+ */
+let noteN = 0;
+function rereadNote(note: HTMLElement, ...ctls: Element[]): void {
+  if (!note.id) note.id = `info-note-${++noteN}`;
+  for (const c of ctls) {
+    const tip = c.closest('.prop-group > *')?.nextElementSibling;
+    const ids = [note.id];
+    if (tip?.classList.contains('coarse-only')) ids.unshift(tip.id || (tip.id = `info-note-${++noteN}`));
+    c.setAttribute('aria-describedby', ids.join(' '));
+  }
+}
+
 /** 정보 탭의 공구 경로 부분(d.nc가 있을 때) */
 export function ncInfo(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc!;
@@ -463,18 +484,20 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
     const apply = () => p.host.reparse({ ...d.ncOptions, dialect: dialect.value as NcDialect | 'auto', units: units.value as 'mm' | 'inch' });
     dialect.addEventListener('change', apply);
     units.addEventListener('change', apply);
-    p.body.append(
-      withTips(
-        group(
-          '해석 설정',
-          h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, 'G-code 형식'), dialect),
-          f.lathe && nc.latheSystem ? latheSystemRow(p.host, d, nc.latheSystem) : null,
-          h('label', { class: 'prop-row edit', title: 'G20/G21이 없을 때 쓰는 단위' }, h('span', { class: 'k' }, '기본 단위'), units),
-          optToggle(p, d, 'integerUnits', '소수점 없는 값 = 최소 단위', 'Fanuc 매개변수 DPI = 0 꼴: X12500을 12.5 mm(inch는 X12500 = 1.25)로 읽습니다. A·B·C는 0.001도.'),
-          h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다.'),
-        ),
+    const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다.');
+    const sets = withTips(
+      group(
+        '해석 설정',
+        h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, 'G-code 형식'), dialect),
+        f.lathe && nc.latheSystem ? latheSystemRow(p.host, d, nc.latheSystem) : null,
+        h('label', { class: 'prop-row edit', title: 'G20/G21이 없을 때 쓰는 단위' }, h('span', { class: 'k' }, '기본 단위'), units),
+        optToggle(p, d, 'integerUnits', '소수점 없는 값 = 최소 단위', 'Fanuc 매개변수 DPI = 0 꼴: X12500을 12.5 mm(inch는 X12500 = 1.25)로 읽습니다. A·B·C는 0.001도.'),
+        note,
       ),
     );
+    // 305차: 고르기 셋(G-code 형식·선반 G 코드 체계·기본 단위)의 설명에 예고 줄(상자는 이름에 「다시 읽음」)
+    rereadNote(note, ...sets.querySelectorAll('select'));
+    p.body.append(sets);
   }
   // 선택 기능: 반경 보정 경로·선반·회전축
   const opts: HTMLElement[] = [];
@@ -543,7 +566,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       st.toolChangeTime > 0 ? row('공구 교환 시간', formatDuration(st.toolChangeTime)) : null,
     ),
   );
-  p.body.append(settingsGroup(p.host));
+  // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
+  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select')));
 }
 
 /**
@@ -587,9 +611,11 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
   if (p && !row.querySelector('[aria-invalid]')) p.remove();
 }
 
-/** 기계·읽기 설정(앱 전체, 이 브라우저에 기억): 바꾸면 지금 프로그램을 다시 읽는다 */
-function settingsGroup(host: PanelHost): HTMLElement {
+/** 기계·읽기 설정(앱 전체, 이 브라우저에 기억): 바꾸면 지금 프로그램을 다시 읽는다. 305차: also = 이 설정에 기억하고 다시 읽는 다른 묶음의 칸(선반 공구 방향) */
+function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLElement {
   const s = host.settings;
+  // 305차: 다시 읽는 상자(공구 크기 표시는 해석 옵션이 아니라 다시 읽지 않음 — settings.ts settingsOpenOptions)
+  const rereads: Element[] = [...also];
   const set = (patch: Partial<NcSettings>): void => host.setSettings({ ...host.settings, ...patch });
   // signed(119차 — 기계 좌표·허용 범위): 음수를 쳐 넣으므로 소수 자판(inputmode="decimal" — 음수 기호를 약속하지 않음)을 두지 않고
   // type="number"에 맞춰 브라우저가 자판을 고르게 한다. 0보다 큰 값만 쓰는 칸은 소수 자판 그대로. ok = 받는 수(168차 readNum)
@@ -631,6 +657,7 @@ function settingsGroup(host: PanelHost): HTMLElement {
     const cb = h('input', { type: 'checkbox' });
     cb.checked = s[key];
     cb.addEventListener('change', () => set({ [key]: cb.checked }));
+    if (key !== 'toolSize') rereads.push(cb);
     return h('label', { class: 'group-item opt', title: hint }, cb, h('span', { class: 'name' }, label));
   };
   const reset = h('button', { type: 'button', class: 'btn small' }, '기본값으로');
@@ -643,7 +670,8 @@ function settingsGroup(host: PanelHost): HTMLElement {
     host.setSettings(d, true);
     if (back.length) undoToast('기계·읽기 설정을 기본값으로 돌렸습니다.', () => host.setSettings({ ...host.settings, ...Object.fromEntries(back) }));
   });
-  return withTips(
+  const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다. 이 브라우저에 기억합니다.');
+  const g = withTips(
     group(
       '기계·읽기 설정',
       one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS),
@@ -656,10 +684,13 @@ function settingsGroup(host: PanelHost): HTMLElement {
       tri('허용 범위 최소(mm)', '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.', 'limitMin'),
       tri('허용 범위 최대(mm)', '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.', 'limitMax'),
       check('공구를 실제 크기로 표시', '재생 중 공구 표시를 주석·공구 정의에서 읽은 지름 크기로 그립니다(모양은 공구 이름: 볼·드릴·엔드밀).', 'toolSize'),
-      h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다. 이 브라우저에 기억합니다.'),
+      note,
       reset,
     ),
   );
+  // 305차: 다시 읽는 상자·고르기의 설명에 예고 줄(숫자 칸은 쳐 넣고 Enter·떠남에 걸고, 설명 칸은 229차 오류 글이 쓴다 — 둠)
+  rereadNote(note, ...rereads);
+  return g;
 }
 
 /**
