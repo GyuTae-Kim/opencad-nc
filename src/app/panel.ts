@@ -534,8 +534,10 @@ export class NcPanel {
         if (row.key === key) return;
         row.key = key;
         el.textContent = '';
-        // 263차: 줄 글(프로그램 — G-code·Heidenhain 낱말·주석)은 브라우저 쪽 번역이 옮기지 않게 translate="no"(앱 번역층은 .code-list로 건너뛴다). 줄 번호의 경고 풍선 글은 앱 글
-        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, ln), h('span', { class: 'tx', translate: 'no' }, tx));
+        // 263차: 줄 글(프로그램 — G-code·Heidenhain 낱말·주석)은 브라우저 쪽 번역이 옮기지 않게 translate="no"(앱 번역층은 .code-list로 건너뛴다). 줄 번호의 경고 풍선 글은 앱 글.
+        // 312차(WCAG 1.1.1): 경고 줄 ▲(styles.css 가상 요소 글리프 — 색과 함께 눈으로만)는 화면 읽기에 「삼각형」이거나 무음이었다(풍선 글은 마우스 몫) — 줄 번호 앞에
+        // 그림 역할·이름 「해석 경고」(있는 원문)의 빈 칸(크기 0 — 보이는 꼴 그대로). 이름은 번역층이 옮긴다(i18n.ts ATTR_INSIDE)
+        el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, warn ? h('span', { class: 'wm', role: 'img', 'aria-label': '해석 경고' }) : null, ln), h('span', { class: 'tx', translate: 'no' }, tx));
       },
       onClick: (i) => this.clickLine(i),
       // 247차: 목록 높이가 바뀌어도(시트·휴대폰 돌림) 보이던 고른 줄·재생 줄은 보이게
