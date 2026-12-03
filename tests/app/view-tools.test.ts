@@ -1265,7 +1265,8 @@ describe('해석 판단 띠', () => {
       'font-size': '13px',
       'line-height': '1.35',
     });
-    expect(o('.notice .nt-text')).toEqual({ flex: '1 1 auto', 'min-width': '0', 'overflow-wrap': 'anywhere' });
+    // 319차(WCAG 1.4.8): 글 칸 max-width 40em(넓은 화면 한 줄 라틴 80·CJK 40자) — 늘어남만 막아 아래 좁은 화면 셈(8em 바닥·버튼 자리·✕)은 그대로
+    expect(o('.notice .nt-text')).toEqual({ flex: '1 1 auto', 'min-width': '0', 'max-width': '40em', 'overflow-wrap': 'anywhere' });
     expect(o('.mb-btn')).toMatchObject({ padding: '0 12px', border: '1px solid var(--border-soft)', 'font-size': '13px', 'white-space': 'nowrap' });
     // 폭 손셈(어림): 13px 글에서 한글·가나·한자 1em, 빈칸 0.3em, 그 밖(라틴·숫자·기호) 0.6em — Helvetica 꼴 라틴 평균(약 0.5em)보다 넉넉히
     const em = parseFloat(o('.notice')['font-size']!);
