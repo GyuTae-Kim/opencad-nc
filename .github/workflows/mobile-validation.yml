@@ -203,6 +203,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
+      # 298차(실패 진단 감사): 뒤에서 깐 도구(한글 글꼴·감사 도구·Chrome 데우기)의 기록은 러너 임시 폴더에만 있어, 기다림 단계가 시간에 끊기면(끝 줄을 찍는 tail 앞)
+      # 어느 도구가 멈췄는지 로그 어디에도 없었다. 실패한 실행에서만 그 끝 줄을 작업 요약에 — 성공 실행은 건너뜀(297차 PR의 건너뛴 단계 0초), 명령·측정은 그대로
+      - name: Show the background tool logs on failure
+        if: failure()
+        run: |
+          { echo '### Background tool logs (last lines)'; echo '```'; tail -n 15 "$RUNNER_TEMP"/bg/*.log 2>&1 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # CI 17차: 휴대폰 브라우저 확인을 성능 견줌(lighthouse 여섯 번)과 다른 러너에서 겹쳐 돌린다 — 전에는 견줌 뒤에 차례로 약 10초(브라우저 띄우기·올리기·확인)를
   # validate-mobile 끝에 더했다(2026-11-28 #264: lighthouse 여섯 번 33초 뒤 9.6초). 같은 러너에서 겹치면 성능 측정이 흔들리므로 작업을 나눈다.
@@ -277,3 +283,21 @@ jobs:
           "$cli" -s="$session" upload tools/mobile-part.nc
           "$cli" -s="$session" run-code "$(cat tools/mobile-browser-check.js)" | tee .runtime/performance/browser.txt
           node tools/check-browser-result.mjs .runtime/performance/browser.txt
+      # 298차(실패 진단 감사): 확인이 실패하면 까닭(확인 도구의 「### Error」·어긋난 확인 글)은 긴 단계 로그 가운데에만, 도구 기다림이 시간에 끊기면 도구 기록은
+      # 어디에도 없었다 — 실패한 실행에서만 끝 줄을 작업 요약에, 확인 출력·도구·후보 서버 기록을 작은 아티팩트(7일)로. 성공 실행은 둘 다 건너뜀(0초), 명령·측정은 그대로
+      - name: Show the browser check output on failure
+        if: failure()
+        run: |
+          { echo '### Mobile browser check (last lines)'; echo '```'; tail -n 40 .runtime/performance/browser.txt "$RUNNER_TEMP"/bg/*.log "$RUNNER_TEMP"/browser-candidate.log 2>&1 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p .runtime/failure
+          cp "$RUNNER_TEMP"/bg/*.log "$RUNNER_TEMP"/browser-candidate.log .runtime/failure/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: browser-check-failure
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: ignore
+          path: |
+            .runtime/performance/browser.txt
+            .runtime/failure/

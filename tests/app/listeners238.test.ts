@@ -394,6 +394,8 @@ const SITES: readonly Site[] = [
   { row: 'M2', file: `${A}app.ts`, line: "this.coarse?.addEventListener('change', () => {", when: '앱 한 번' },
   { row: 'M3', file: `${A}app.ts`, line: "window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {", when: '앱 한 번' },
   { row: 'M4', file: `${A}app.ts`, line: "return window.matchMedia('(prefers-color-scheme: dark)').matches;", when: '듣기 없음(.matches)' },
+  // 298차: 독립 창(홈 화면 앱)인지 — 생성자 한 번 .matches(도구 링크 새 창·설정 메뉴 「새로 고침」), change 듣기 없음
+  { row: 'M4', file: `${A}app.ts`, line: "const alone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;", when: '듣기 없음(.matches — 생성자 한 번)' },
   { row: 'W4', file: `${A}app.ts`, line: "window.addEventListener('dragenter', (e) => {", when: '앱 한 번(bindDrop ← 생성자)' },
   { row: 'W5', file: `${A}app.ts`, line: "window.addEventListener('dragover', (e) => {", when: '앱 한 번' },
   { row: 'W6', file: `${A}app.ts`, line: "window.addEventListener('dragleave', (e) => {", when: '앱 한 번' },
@@ -515,10 +517,11 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (276차: 판재 따라가기 막대 pointerdown·change — 그 밖 sim.ts 둘, 136 → 138)
     // (277차: 같은 막대 pointerup·pointercancel — 그 밖 sim.ts 둘, 138 → 140)
     // (282차: 두 번 누름 click 잡기 D8 — dom.ts 문서 듣개 하나, 140 → 141·문서 7 → 8)
+    // (298차: 독립 창 질의 M4 한 줄 — 듣기 없는 .matches, matchMedia 7 → 8·듣개 셈 그대로)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     expect(adds).toBe(141);
     expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(141);
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([11, 8, 7, 2, 4, 1, 7]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([11, 8, 7, 2, 4, 1, 8]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     expect(new Set(SITES.map((s) => s.row)).size).toBe(44);
   });
