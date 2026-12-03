@@ -141,10 +141,13 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     });
     const items = toolItems(d.scene, t.number);
     const cur = items.length > 0 && d.highlight.length === items.length && items.every((id) => d.highlight.includes(id));
+    // 297차(빈 상태): 이동이 없는 공구(머리 주석·공구 정의에만 있는 공구 — 갈 줄이 없음)의 줄은 풍선 글이 없는 줄 「처음 나온 줄 0」이고 누르는 꼴이었으며
+    // 누르면 고른 줄·강조를 말없이 지웠다(setHighlight([])·selectLine(-1)) — 「이동 없음」(있는 원문)·누르는 꼴 없이 두고 누름은 받지 않는다(아래 듣개)
+    const selLine = toolSelectLine(nc, t.number, t.firstLine);
     // 174차(WCAG 4.1.2): 강조한 공구 줄은 바탕으로만 보여 화면 읽기가 몰랐다 — 표 줄의 aria-selected는 격자 안에서만 뜻이 있어 클래스와 같은 자리에서 aria-current(한 표에 하나)
     const tr = h(
       'tr',
-      { class: `clickable${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: `처음 나온 줄 ${lineNumberText(d, t.firstLine)}` },
+      { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${lineNumberText(d, t.firstLine)}` },
       h('td', {}, eye),
       h('td', {}, h('span', { class: 'swatch', style: `background:${rgbCss(t.color ?? [0.5, 0.5, 0.5])}` })),
       h('td', {}, label),
@@ -155,10 +158,10 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
       h('td', { class: 'num' }, `${fmtNum(t.feedLength, 1)}${u}`),
     );
     if (t.cutMin && t.cutMax) tr.title = `${tr.title} · ${cutRangeText(t.cutMin, t.cutMax, u)}`;
-    const selLine = toolSelectLine(nc, t.number, t.firstLine);
     tr.addEventListener('click', (ev) => {
-      // 269차: 줄 안 글을 골라 둔 한 번 누름은 줄 누름으로 치지 않는다(textPicked) — 두 번 누르기(브라우저가 낱말을 고른다)는 그대로 맞춰 보기
-      if (ev.detail < 2 && textPicked(tr)) return;
+      // 269차: 줄 안 글을 골라 둔 한 번 누름은 줄 누름으로 치지 않는다(textPicked) — 두 번 누르기(브라우저가 낱말을 고른다)는 그대로 맞춰 보기.
+      // 297차: 갈 줄이 없는 공구 줄(위)은 누름·두 번 누름 모두 받지 않는다
+      if (selLine < 0 || (ev.detail < 2 && textPicked(tr))) return;
       if (ev.detail >= 2) {
         // 두 번 누르기: 강조를 켠 채 그 공구 경로에 맞춰 보기
         p.host.setHighlight(items);
