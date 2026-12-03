@@ -226,6 +226,9 @@ function tbtn(ic: IconName, label: string, title: string, cls = ''): HTMLButtonE
   return h('button', { class: `tbtn ${cls}`.trim(), type: 'button', title, 'aria-label': label, html: `${icon(ic)}<span class="lbl">${label}</span>` });
 }
 
+/** 302차: 최근 문서 줄 「열기」 단추 id 셈(같은 줄 ✕의 설명 — recentRow) */
+let recentRowSeq = 0;
+
 export class NcViewerApp implements PanelHost {
   doc: NcDoc | null = null;
   viewer: Viewer3d | null = null;
@@ -815,7 +818,7 @@ export class NcViewerApp implements PanelHost {
     // 파일 이름·크기·시각은 문서 자료라 번역하지 않는다(translate="no")
     const open = h(
       'button',
-      { class: 'recent-open', type: 'button' },
+      { class: 'recent-open', type: 'button', id: `recent-${++recentRowSeq}` },
       // 260차: 이름 칸은 말줄임 — 전체 이름을 풍선 글로(번역층은 translate=no 칸을 건너뛴다)
       h('span', { class: 'recent-name', translate: 'no', title: e.name }, e.name),
       // 여러 파일 작업이면 파일 수(번역되는 글), 크기·시각은 화면 언어 형식 그대로.
@@ -824,9 +827,10 @@ export class NcViewerApp implements PanelHost {
       h('span', { class: 'recent-meta', translate: 'no' }, `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`),
     );
     open.addEventListener('click', () => void this.openRecent(e));
-    // 파일 이름 자리를 지켜 옮겨 넣는다(언어를 바꾸면 다시 그린다)
+    // 파일 이름 자리를 지켜 옮겨 넣는다(언어를 바꾸면 다시 그린다).
+    // 302차(WCAG 2.4.6): 같은 이름·다른 크기 항목(고쳐 다시 연 같은 프로그램)이면 ✕ 이름이 같아 무엇을 지우는지 몰랐다 — 설명이 같은 줄 「열기」(이름·크기·시각)
     const label = mixText(mix`최근 문서에서 ${fileText(e.name)} 지우기`);
-    const del = h('button', { class: 'recent-del', type: 'button', title: label, 'aria-label': label, 'data-i18n-keep': 'title aria-label', html: icon('close') });
+    const del = h('button', { class: 'recent-del', type: 'button', title: label, 'aria-label': label, 'aria-describedby': open.id, 'data-i18n-keep': 'title aria-label', html: icon('close') });
     del.addEventListener('click', () => void this.removeRecent(e.id));
     return h('li', { class: 'recent-item' }, open, del);
   }

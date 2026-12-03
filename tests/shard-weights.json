@@ -89,6 +89,7 @@
   "tests/app/memory-fail253.test.ts": 1330,
   "tests/app/mobile.test.ts": 6079,
   "tests/app/multi-tab252.test.ts": 1193,
+  "tests/app/names302.test.ts": 7830,
   "tests/app/num-input255.test.ts": 6628,
   "tests/app/numedge280.test.ts": 7661,
   "tests/app/overlap245.test.ts": 3957,

@@ -111,6 +111,8 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
     // 글에 파일 글(주 프로그램·찾지 못한 프로그램 이름)이 섞인다 — 지금 언어로 옮겨 담는다(54차)
     const text = mixSpan(n.text, 'nt-text');
     text.title = mixText(n.text);
+    // 302차(WCAG 2.4.6): 줄이 여럿이면 ✕가 모두 「이 안내 닫기」라 무엇을 닫는지 몰랐다 — ✕의 설명(aria-describedby)이 그 줄 글(열쇠는 문서 안에서 하나)
+    text.id = `nt-${n.key}`;
     const row = h('div', { class: 'notice', role: 'listitem', 'data-notice': n.key }, text);
     text.addEventListener('click', () => row.classList.toggle('open'));
     // 226차: Esc로 접은 줄(app.ts onKey — shut)은 초점이 줄을 떠나면 푼다 — 다시 들면 다시 펼친다(223차 키보드 길)
@@ -131,7 +133,7 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
       });
       row.append(b);
     }
-    const x = h('button', { class: 'mb-btn icon', type: 'button', title: '이 안내 닫기', 'aria-label': '이 안내 닫기', html: icon('close') });
+    const x = h('button', { class: 'mb-btn icon', type: 'button', title: '이 안내 닫기', 'aria-label': '이 안내 닫기', 'aria-describedby': text.id, html: icon('close') });
     x.addEventListener('click', () => {
       // 282차: 다시 그리면 다음 줄이 그 자리로 온다(176차 초점도) — 두 번 누름의 둘째 click이 다음 안내까지 닫았다(dom.ts oneShot)
       oneShot();
