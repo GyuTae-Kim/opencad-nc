@@ -6,7 +6,7 @@
  *   다른 칸을 바꿔 다시 읽거나·탭을 바꿨다 오거나·언어를 바꿔 패널을 다시 그리면 칸이 기억한 값으로 돌아가고 오류 글도 사라져(넣으려던 값이 들어간 것처럼 보임) 다시 쳐야 했다.
  * - 지킴: 소재 범위(265차)·공구 지름·급속 속도·찾을 글·재생 속도는 탭 오감·패널 접기·언어 바꿈·다시 읽기 뒤 그대로.
  *   일부러 비움: 새 문서(소재 범위·숨긴 묶음·받지 않은 글), 「자동으로」·「기억 지우기」·「기본값으로」(그 묶음의 받지 않은 글).
- * - (B) 휴대폰 검사·배포 기준 보고서가 뒤에서 까는 도구(lighthouse·playwright-cli)는 한 번 30초로 끊고 한 번 다시 깐다(306차 #351 — 멈춘 설치가 기다림 10분을 다 먹음).
+ * - (B) 휴대폰 검사·배포 기준 보고서가 뒤에서 까는 도구(lighthouse·playwright-cli)는 한 번 60초로 끊고 한 번 다시 깐다(306차 #351 — 멈춘 설치가 기다림 10분을 다 먹음).
  * 실제 앱(jsdom·가짜 뷰어 — 묶음은 올린 장면에서)에 진짜 해석 손님과 가짜 Worker(wcag22-new265 꼴). 기다림은 조건과 마감(vi.waitFor — ci-guard 13번).
  * 깎기 탭을 켜므로 맨 위에서 useSimTimers()(ci-guard 18번).
  */
@@ -368,7 +368,7 @@ describe('307차 (B) 뒤에서 까는 도구 — 멈춰도 기다림 단계 10�
   const ROOT = resolve(__dirname, '../..');
   const wf = (f: string): string => readFileSync(join(ROOT, '.github/workflows', f), 'utf8');
 
-  it('mobile-audit에 까는 줄(휴대폰 검사 lighthouse·playwright-cli, 배포 기준 보고서 lighthouse)마다 한 번 30~60초로 끊고 두 번까지, 마지막 종료 코드를 audit.rc에 — 가장 나쁜 때도 2분 안', () => {
+  it('mobile-audit에 까는 줄(휴대폰 검사 lighthouse·playwright-cli, 배포 기준 보고서 lighthouse)마다 한 번 60~90초로 끊고 두 번까지, 마지막 종료 코드를 audit.rc에 — 가장 나쁜 때도 약 2분', () => {
     const lines = (['mobile-validation.yml', 'deploy.yml'] as const).flatMap((f) =>
       wf(f)
         .split('\n')
@@ -382,9 +382,9 @@ describe('307차 (B) 뒤에서 까는 도구 — 멈춰도 기다림 단계 10�
       if (!t) bad.push(`${f} ${pkg}: 시간 한도(timeout) 없이 설치 — 네트워크에서 멈추면 기다림 단계 10분 끊기까지 간다(306차 #351)`);
       else {
         const [k, s] = [Number(t[1]), Number(t[2])];
-        // 307차 표: 최근 다섯 실행의 설치 lighthouse 8·8·8·8·10초 · 배포 9초 · playwright-cli 1초 — 가장 긴 10초 × 3 안팎
-        if (s < 30 || s > 60) bad.push(`${f} ${pkg}: 한 번 ${s}초(가장 긴 설치 10초 × 3 안팎 — 30~60초)`);
-        if (tries * (s + k) > 120) bad.push(`${f} ${pkg}: 가장 나쁜 때 ${tries} × (${s} + ${k})초 > 2분`);
+        // 307차 표: 최근 다섯 실행의 설치 lighthouse 8·8·8·8·10초 · 배포 9초 · playwright-cli 1초 — 가장 긴 10초 × 6(리드 보완: 레지스트리가 느린 날의 정상 설치 30~60초도 끊지 않게)
+        if (s < 60 || s > 90) bad.push(`${f} ${pkg}: 한 번 ${s}초(가장 긴 설치 10초 × 6 — 느린 날 정상 설치 60초까지, 90초 넘으면 기다림이 길어짐)`);
+        if (tries * (s + k) > 150) bad.push(`${f} ${pkg}: 가장 나쁜 때 ${tries} × (${s} + ${k})초 > 2분 30초(기다림 단계 10분보다 훨씬 짧게)`);
       }
       if (tries !== 2) bad.push(`${f} ${pkg}: 설치 ${tries}번(한 번 다시 — 두 번이어야)`);
       if (!/rc=\$\?; \[ "\$rc" = 0 \] && break;/.test(l) || !/echo \$rc > "\$RUNNER_TEMP\/bg\/audit\.rc"/.test(l)) bad.push(`${f} ${pkg}: 마지막 설치의 종료 코드를 audit.rc에(실패면 기다림 단계가 실패로 알림)`);
