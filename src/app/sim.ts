@@ -171,6 +171,9 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
   const n = Number(t);
   const bad = el.validity.badInput || t === '' || !(Number.isFinite(n) && ok(n));
   fieldError(el, bad ? msg : null);
+  const k = numName.get(el);
+  if (k && bad && !el.validity.badInput) typed.set(k, [el.value, msg]);
+  else if (k) typed.delete(k);
   return bad ? undefined : n;
 }
 
@@ -197,6 +200,19 @@ const axisOk = (b: SimBox, a: number): boolean => b.max[a]! > b.min[a]! && [b.mi
 /** 229차: 오류 글을 단 칸 → 그 원문(196차 keepTyped가 다시 그린 칸에 옮긴다) */
 const errOf = new WeakMap<HTMLInputElement, string>();
 let errN = 0;
+
+/**
+ * 307차(WCAG 3.3.7 — 받지 않은 글, 정보 탭 panel-info.ts와 같은 꼴): 숫자 칸 → 칸 열쇠(renderTab이 tabEls에서 — 번역층이 옮기기 전 원문), 열쇠 → [받지 않은 친 글, 받는 꼴 글].
+ * 위 값 읽기가 적고(받는 값·읽지 못한 글이면 지움) renderTab이 다시 그린 같은 열쇠 칸에 오류 글과 함께 되놓는다(걸지 않음) — 전에는 다른 칸을 바꿔 다시 계산하거나
+ * 탭을 바꿨다 오거나 언어를 바꿔 다시 그리면 앞 값으로 돌아가고 오류 글도 사라졌다(196차 keepTyped는 초점 칸의 앱 쪽 다시 그림만).
+ * 소재 범위와 함께 비운다(새 문서·좌표 꼴이 바뀐 다시 읽기 — docChanged), 「자동으로」·「기억 지우기」는 그 묶음 칸만, 새 SimView(앱)도 빈 채로
+ */
+const numName = new WeakMap<Element, string>();
+const typed = new Map<string, [string, string]>();
+/** 307차: 묶음 sec 안 숫자 칸의 받지 않은 글을 잊는다 */
+function forgetTyped(sec: Element): void {
+  for (const el of sec.querySelectorAll('input')) typed.delete(numName.get(el) ?? '');
+}
 
 /**
  * 229차: 칸의 오류 글 줄(정보 탭 fieldError와 같은 꼴) — msg면 aria-invalid와 함께 보이는 풀이 줄(원문 — 화면 번역층이 옮긴다)을 소재 범위는 그 줄 바로 밑,
@@ -443,6 +459,7 @@ export class SimView {
   constructor(private readonly host: SimHost) {
     // 197차: 첫 계산 글보다 먼저 있게 조각을 처음 쓸 때 3D 보기(앱이 한 번 만들고 지우지 않음)에 빈 채로 붙여 둔다
     host.viewLayer.append((this.said = h('div', { class: 'sim-live', role: 'status', 'aria-live': 'polite', style: LIVE_HIDDEN })));
+    typed.clear();
   }
 
   get paths(): boolean {
@@ -476,7 +493,10 @@ export class SimView {
     this.stop(false);
     this.hush();
     this.key = null;
-    if (!keepStock) this.userStock = null;
+    if (!keepStock) {
+      this.userStock = null;
+      typed.clear();
+    }
     this.panel = null;
     this.panelMoves = null;
     // 246차: 가공 하나씩 따라가기 차례도 — 전에는 옛 판재 이동(점·공구·꼴 배열)을 쥔 채 남았다(다음 판재 깎기의 opSteps가 바꿀 때까지)
@@ -1035,10 +1055,21 @@ export class SimView {
 
   // ───────────────────────── 패널 "깎기" 탭 ─────────────────────────
 
-  /** 221차: was = 같은 탭을 다시 그릴 때 그리기 전 몸통의 오류 글 열쇠(panel.ts render 220차 failWas — 탭을 바꿔 그리면 없음) */
+  /**
+   * 221차: was = 같은 탭을 다시 그릴 때 그리기 전 몸통의 오류 글 열쇠(panel.ts render 220차 failWas — 탭을 바꿔 그리면 없음).
+   * 307차: 받지 않은 글(typed)을 다시 그린 같은 열쇠 숫자 칸에 오류 글과 함께 되놓는다(걸지 않음 — 값 읽기를 부르지 않는다)
+   */
   renderTab(body: HTMLElement, d: NcDoc, was?: string): void {
     this.fillTab(body, d, was);
     this.tabEls = tabControls(body);
+    for (const [k, el] of this.tabEls) {
+      numName.set(el, k);
+      const t = typed.get(k);
+      if (t && el instanceof HTMLInputElement) {
+        el.value = t[0];
+        fieldError(el, t[1]);
+      }
+    }
   }
 
   private fillTab(body: HTMLElement, d: NcDoc, was?: string): void {
@@ -1175,7 +1206,10 @@ export class SimView {
         return h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), h('span', { class: 'sim-pair' }, ...pair));
       };
       const reset = h('button', { class: 'btn small', type: 'button', disabled: !this.userStock }, '자동으로');
-      reset.addEventListener('click', () => this.setOptions({ stock: null }));
+      reset.addEventListener('click', () => {
+        forgetTyped(reset.parentElement!);
+        this.setOptions({ stock: null });
+      });
       const from = this.userStock
         ? '직접 정함'
         : panel
@@ -1280,6 +1314,7 @@ export class SimView {
     // 303차(실수 회복): 잘못 누른 한 번이 공구마다 넣어 둔 값(모든 파일에 쓰는 기억)을 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 지운 공구를
     // 지금 표 위에 다시 얹는다(setTool과 같은 바꾼 칸만 기억 — 그 사이 다른 탭이 더한 공구는 둠)
     forget.addEventListener('click', () => {
+      forgetTyped(forget.parentElement!);
       const was = this.userTools;
       this.userTools = {};
       saveValue(TOOLS_KEY, {});
