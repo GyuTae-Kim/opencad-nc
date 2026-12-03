@@ -196,7 +196,8 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     // 309차 N32: 건너뛰기 링크는 앱 뿌리 맨 앞
     expect(app).toContain('root.prepend(skip);');
     expect(app).toContain('this.workspace.append(this.viewEl, this.startEl);');
-    expect(app).toContain('this.viewEl.append(this.aimLayer, this.measureBar, this.noticeBar, this.playStrip.el);');
+    // 318차: 3D 보기 띠는 보이는 차례(판단 띠가 측정·재생 띠보다 위 — navorder318)로 붙인다(N9·N14 판정 그대로)
+    expect(app).toContain('this.viewEl.append(this.aimLayer, this.noticeBar, this.measureBar, this.playStrip.el);');
     expect(app).toContain("h('div', { class: `menu-wrap ${cls}`.trim() }, button, list)");
     expect(app).toContain("h('div', { class: 'menu-wrap' }, btn, panel)");
     expect(read('src/app/panel.ts')).toContain("h('aside', { class: 'panel', hidden: true, 'aria-label': '문서 패널' }, grip, ");

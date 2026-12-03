@@ -492,7 +492,8 @@ export class NcPanel {
     const toHere = iconBtn('toHere', '여기까지 그리기', '고른 줄까지 그리기', () => this.host.drawToLine());
     // 재생 중인 이동의 상태(끝점·이송·주축·공구·모달 G)
     const state = h('div', { class: 'play-state', 'aria-live': 'off', 'data-i18n-skip': true });
-    this.play.append(h('div', { class: 'play-row' }, first, back, btn, fwd, all, toHere, speed, h('span', { class: 'play-info' }, time, line)), range, state);
+    // 318차(WCAG 3.2.3 일관된 차례): 패널을 닫으면 같은 일을 하는 재생 띠(app.ts buildPlayStrip)와 같은 차례 — 속도 다음 「전체」(띠는 끝 ✕). 「여기까지 그리기」(이 칸에만)는 「전체」 뒤 그대로
+    this.play.append(h('div', { class: 'play-row' }, first, back, btn, fwd, speed, all, toHere, h('span', { class: 'play-info' }, time, line)), range, state);
     this.playEls = { btn, range, time, line, speed, state, toHere };
   }
 
