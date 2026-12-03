@@ -455,9 +455,13 @@ export class NcViewerApp implements PanelHost {
     // 205차: 키보드 단축키 창(? 키와 같음 — 창은 열 때 받는 조각 shortcuts.ts, 글은 그 SHORTCUTS_TITLE과 같다)
     const keysChoice = menuItem('키보드 단축키', 'menuitem', () => this.openShortcuts());
     keysChoice.append(h('kbd', { translate: 'no' }, '?'));
+    // 298차: 홈 화면 앱(독립 창 — display-mode standalone·iOS navigator.standalone)에는 주소창·뒤로·새로 고침 띠가 없다. 같은 창에서 열던 「OpenCAD 도구」(같은 출처·
+    // 앱 범위 밖)는 연 문서를 버리고 돌아올 길이 기기 몫이라 새 창(브라우저)으로, 「새로 고친 뒤」 안내(워커·측정 도구 조각 — protocol.ts·core.ts)와 시작 화면(최근 문서)으로
+    // 돌아갈 길이 앱을 끄는 것뿐이라(당겨서 새로 고침은 styles.css가 막음) 설정 메뉴 끝에 「새로 고침」. 보통 탭은 그대로(도구 링크는 같은 탭 — 261차 bfcache 되살림)
+    const alone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 그 설정 항목도 뺀다
-    const settings = this.menu('settings', this.themeBtn, isFramed() ? [themeChoice, charKeysChoice, keysChoice] : [themeChoice, charKeysChoice, keysChoice, analyticsChoice], false);
-    const toolsLink = h('a', { class: 'tbtn', href: TOOLS_URL, title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구', html: `${icon('apps')}<span class="lbl">OpenCAD 도구</span>` });
+    const settings = this.menu('settings', this.themeBtn, [themeChoice, charKeysChoice, keysChoice, ...(isFramed() ? [] : [analyticsChoice]), ...(alone ? [menuItem('새로 고침', 'menuitem', () => location.reload())] : [])], false);
+    const toolsLink = h('a', { class: 'tbtn', href: TOOLS_URL, target: alone && '_blank', rel: alone && 'noopener', title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구', html: `${icon('apps')}<span class="lbl">OpenCAD 도구</span>` });
     const repoLink = h('a', { class: 'tbtn', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 저장소(소스 코드)', 'aria-label': 'GitHub', html: `${icon('code')}<span class="lbl">GitHub</span>` });
     this.docNameEl = h('span', { class: 'docname', translate: 'no' }); // 263차: 파일 이름 — 브라우저 쪽 번역이 옮기지 않게(앱 번역층은 .docname으로 건너뛴다)
     const titlebar = h(

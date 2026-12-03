@@ -12,6 +12,14 @@
   padding: 16px;
   background: rgba(0, 0, 0, 0.45);
 }
+/* 298차: 홈 화면 앱(독립 창)은 iOS 상태 막대가 화면 위에 겹치고(black-translucent) 홈 표시줄이 바로 아래에 온다 — 표가 화면보다 길면 상자 머리(제목·닫기)가
+   상태 막대 밑, 끝이 홈 표시줄 밑으로 갔다. 위·아래 여백을 안전 영역만큼(그보다 작으면 16px 그대로). 보통 탭은 위 규칙 그대로 */
+@media (display-mode: standalone) {
+  .sc-back {
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+}
 /* 206차: 창이 열린 동안 알림은 보이기만 하고 누르기는 밑의 덮개로(바깥 누르기 — 모달 밖 칸은 입력을 받지 않는다. 누를 수 있으면 알림 ✕에 간 초점이 창 밖으로 샌다) */
 body:has(.sc-back) .toast {
   pointer-events: none;
