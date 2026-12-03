@@ -196,6 +196,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#8'],
   ['src/app/panel-info.ts', '공구 방향`', 1, '#8'],
   ['src/app/panel-info.ts', "'aria-label': '선반 G 코드 체계'", 1, '#7'],
+  // 306차(WCAG 1.3.1 — structure306): 표·칸 묶음·이름-값 짝의 값 칸 이름 = 보이는 글 칸(누를 칸 아님)
+  ['src/app/panel-info.ts', "'aria-labelledby': `panel-tab-${d.panelTab}`", 3, '공구·가공·변수 탭 표(이름 = 보이는 탭 글 — 누를 칸 아님)'],
+  ['src/app/panel-info.ts', "el.setAttribute('aria-labelledby', by.id)", 1, '이름-값 짝의 값 칸·칸 묶음(이름 = 보이는 이름 칸·묶음 제목 — 누를 칸 아님)'],
+  ['src/app/sim.ts', "el.setAttribute('aria-labelledby', by.id)", 1, '깎기 탭 이름-값 짝의 값 칸·칸 묶음·공구 표(이름 = 보이는 글 — 누를 칸 아님)'],
   ['src/app/notices.ts', "'aria-label': '이 안내 닫기'", 1, '판단 띠 ✕(그림만)'],
   ['src/app/measure-track.ts', "'aria-label': TRACK_LABEL", 1, '끌어온 점(배지 수 — 사전 it)'],
   ['src/app/measure-track.ts', "this.button.setAttribute('aria-label', (this.label = label))", 1, '끌어온 점(배지 수 — 사전 it)'],

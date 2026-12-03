@@ -87,10 +87,39 @@ export interface InfoPanel {
   gotoWarning(it: { text: string; line: number; lines: number[] }): void;
 }
 
-/** 이름·값 줄(이름이 섞은 글이면 지금 언어로 옮겨 담고, file이면 값은 파일 글 — 번역하지 않는다) */
+/** 이름·값 줄(이름이 섞은 글이면 지금 언어로 옮겨 담고, file이면 값은 파일 글 — 번역하지 않는다). 306차: 이름 칸·값 칸을 짝으로(pair) */
 const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
-  h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v));
+  pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
 const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+
+/** 306차(WCAG 1.3.1): el의 이름을 보이는 글 칸 by로 잇는다(by에 id가 없으면 붙임). 번역층이 옮긴 보이는 글이 그대로 이름이라 새 글이 없다 */
+let byN = 0;
+function nameBy(el: Element, by: Element): void {
+  if (!by.id) by.id = `info-by-${++byN}`;
+  el.setAttribute('aria-labelledby', by.id);
+}
+
+/**
+ * 306차(WCAG 1.3.1 — 이름-값 짝): 이름·값 줄(눈에는 두 열 — 「크기 128 B」)은 span 둘을 격자로 놓았을 뿐이라 화면 읽기에는 이름과 값이 따로 놓인 글이었다 —
+ * 이름 칸(첫 칸)에 term, 값 칸(둘째 칸)에 definition과 이름(= 이름 칸 — dt·dd와 같은 짝, HTML-AAM)만 더한다. 감쌀 칸·CSS가 들지 않아 모양 그대로(보정 구간 목록 항목 안 줄도 같다)
+ */
+function pair(r: HTMLElement): HTMLElement {
+  const [k, v] = [r.children[0]!, r.children[1]!];
+  k.setAttribute('role', 'term');
+  v.setAttribute('role', 'definition');
+  nameBy(v, k);
+  return r;
+}
+
+/**
+ * 306차(WCAG 1.3.1 — 칸 묶음): 한 제목 아래 칸 여럿(해석 설정·보기 선택·기계·읽기 설정)은 눈에는 한 묶음인데 이름 없는 section(역할 없음)뿐이라 화면 읽기로 칸에 가면
+ * 묶음 이름을 듣지 못했다 — 묶음에 role=group, 이름은 보이는 묶음 제목(h3)을 잇는다(164차 묶음(켜고 끄기)과 같은 꼴 — 역할을 함께 둬 영역(region)이 되지 않는다)
+ */
+function fieldGroup(sec: HTMLElement): HTMLElement {
+  sec.setAttribute('role', 'group');
+  nameBy(sec, sec.firstElementChild!);
+  return sec;
+}
 
 /** 코드 탭 밖 탭 몸통(공구·가공·변수·정보 — 깎기 탭은 앱이 그린다). panel.ts render가 몸통을 비운 뒤 부른다 */
 export function renderTab(p: InfoPanel, d: NcDoc): void {
@@ -180,13 +209,14 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     });
     tbody.append(tr);
   }
+  // 306차(WCAG 1.3.1): 표 이름 = 지금 탭 단추 글(몸통 이름과 같은 칸 — panel.ts render, 새 글 0). 가공·변수 탭 표도 같다
   p.body.append(
     h(
       'div',
       { class: 'table-wrap' },
       h(
         'table',
-        { class: 'grid tools' },
+        { class: 'grid tools', 'aria-labelledby': `panel-tab-${d.panelTab}` },
         h('thead', {}, h('tr', {}, h('th', { 'aria-label': '보이기' }, ''), h('th', {}, '색'), h('th', {}, '번호'), h('th', {}, '이름'), h('th', { class: 'num' }, '지름'), h('th', { class: 'num', title: '이 공구의 절삭(이송·호·드릴) 가운데 가장 낮은 Z' }, 'Z 최저'), h('th', { class: 'num' }, '시간'), h('th', { class: 'num' }, '이송 길이'))),
         tbody,
       ),
@@ -256,7 +286,7 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
     tr.addEventListener('click', () => void (textPicked(tr) || p.host.selectMprOp(o.index)));
     tbody.append(tr);
   }
-  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, '가공'), h('th', {}, '종류'), h('th', {}, '값'), h('th', {}, '상태'))), tbody)));
+  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid', 'aria-labelledby': `panel-tab-${d.panelTab}` }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, '가공'), h('th', {}, '종류'), h('th', {}, '값'), h('th', {}, '상태'))), tbody)));
 }
 
 function renderVars(p: InfoPanel, d: NcDoc): void {
@@ -278,7 +308,7 @@ function renderVars(p: InfoPanel, d: NcDoc): void {
         h('td', { class: 'dim wrap', translate: 'no' }, v.comment ?? ''),
       ),
     );
-  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, h('th', {}, '이름'), h('th', { class: 'num' }, '값'), h('th', {}, '식'), h('th', {}, '설명'))), tbody)));
+  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid', 'aria-labelledby': `panel-tab-${d.panelTab}` }, h('thead', {}, h('tr', {}, h('th', {}, '이름'), h('th', { class: 'num' }, '값'), h('th', {}, '식'), h('th', {}, '설명'))), tbody)));
 }
 
 // ───────────────────────── 정보 ─────────────────────────
@@ -388,7 +418,8 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
   for (const f of job.files) main.append(h('option', { value: f, translate: 'no' }, f));
   main.value = job.main;
   main.addEventListener('change', () => p.host.reparse({ ...d.ncOptions, jobMain: main.value }));
-  const list = h('ul', { class: 'warn-list job-files' });
+  // 306차(WCAG 1.3.1): 글머리표를 지운 목록(styles.css list-style: none)은 WebKit(Safari·VoiceOver)이 목록 뜻을 빼 몇 파일인지·몇째인지 듣지 못했다 — role=list를 밝힌다(모양 그대로)
+  const list = h('ul', { class: 'warn-list job-files', role: 'list' });
   job.files.forEach((f, k) => {
     const line = job.starts[k] ?? -1;
     const b = h(
@@ -495,6 +526,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
         note,
       ),
     );
+    // 306차: 칸 묶음(이름 = 묶음 제목)
+    fieldGroup(sets);
     // 305차: 고르기 셋(G-code 형식·선반 G 코드 체계·기본 단위)의 설명에 예고 줄(상자는 이름에 「다시 읽음」)
     rereadNote(note, ...sets.querySelectorAll('select'));
     p.body.append(sets);
@@ -530,17 +563,17 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
         }
         const item = h('div', { role: 'listitem' }, el);
         runs.push(item);
-        // 선반: 공구 방향(값과 출처를 따로 — 출처 글이 따로 옮겨지게)
+        // 선반: 공구 방향(값과 출처를 따로 — 출처 글이 따로 옮겨지게). 306차: 이름·값 짝(pair)
         if (r.tool !== undefined)
           item.append(
-            h(
+            pair(h(
               'div',
               { class: 'prop-row' },
               h('span', { class: 'k' }, '공구 방향'),
               r.orientation !== undefined && r.orientation > 0
                 ? h('span', { class: 'v' }, String(r.orientation), ' · ', h('span', {}, r.orientationSource ?? ''))
                 : h('span', { class: 'v' }, '모름 — 노즈 중심'),
-            ),
+            )),
           );
       }
     if (runs.length) opts.push(h('div', { role: 'list' }, ...runs));
@@ -550,7 +583,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
     opts.push(optToggle(p, d, 'lathe', '선반 모드', 'G18 평면, X를 지름으로(LinuxCNC는 G7부터), U·W 증분, G90/G94·G70~G76 선반 사이클로 읽고 XZ 단면(회전축 Z)으로 그립니다.'));
     if (f.rotaryAxes || d.ncOptions.rotary) opts.push(optToggle(p, d, 'rotary', '회전축 감기', 'A·B·C 각을 X·Y·Z축 둘레로 감아 공작물 기준 공구 끝 경로를 그립니다(회전 중심 = 원점, G43.4 동안은 감지 않음).'));
   }
-  if (opts.length) p.body.append(withTips(group('보기 선택', ...opts)));
+  // 306차: 칸 묶음(이름 = 묶음 제목 — 상자·선반 공구 표 칸이 하나뿐이어도 같은 묶음)
+  if (opts.length) p.body.append(fieldGroup(withTips(group('보기 선택', ...opts))));
   p.body.append(
     group(
       '공구 경로',
@@ -690,7 +724,8 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   );
   // 305차: 다시 읽는 상자·고르기의 설명에 예고 줄(숫자 칸은 쳐 넣고 Enter·떠남에 걸고, 설명 칸은 229차 오류 글이 쓴다 — 둠)
   rereadNote(note, ...rereads);
-  return g;
+  // 306차: 칸 묶음(이름 = 묶음 제목)
+  return fieldGroup(g);
 }
 
 /**
