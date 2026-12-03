@@ -40,9 +40,11 @@ jobs:
       - name: Note the runner
         run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
+      # 320차: Node 판은 저장소 뿌리 .nvmrc 한 곳에서 정한다(워크플로 여섯 setup-node가 checkout 뒤 같은 파일을 읽음 — 판을 올릴 때 한 줄,
+      # 작업마다 판이 갈라지지 않고 로컬 nvm·fnm도 같은 판을 읽음). 판 올리기는 사람이 정한다
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # CI 6차: main으로 가는 PR에서는 휴대폰 검사(mobile-validation.yml)가 같은 npm run test:seo와 npm run build(tsc --noEmit — typecheck와 같은 일 —

@@ -65,7 +65,7 @@ jobs:
         run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # lighthouse는 setup-node의 node 22로 설치한다(npm ci 뒤 — 같은 npm 캐시를 함께 쓰지 않게)
@@ -257,7 +257,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # 295차(CI 도구 판 고정 감사): playwright-cli는 판 없이(latest) 받아 0.x 새 판이 쓰는 명령(-s=·open --config·run-code·upload·close)을 바꾸면 코드 바뀜 없이 모든 PR의 이 작업이 깨질 수 있었다 —
