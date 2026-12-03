@@ -134,12 +134,23 @@ export function extensionList(exts: readonly string[]): string {
 /** 주소 인자로 정한 시작 동작 */
 export type StartRequest = { kind: 'sample' } | { kind: 'url'; url: string; name: string } | { kind: 'error'; message: string };
 
+/** 다른 출처 주소를 열지 않을 때 글(290차: ?open= 받기가 다른 출처로 넘겨졌을 때도 — app.ts openUrl) */
+export const OTHER_SITE = '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.';
+
+/**
+ * 290차: 아는 주소 인자 이름(open·sample·recent·share·share-error)은 대소문자를 가리지 않는다 — 손으로 고친 링크(?OPEN=·?Sample·?Recent=)가
+ * 조용히 시작 화면만 보였다(한 번 쓰는 것은 주소에도 남았다). 값은 그대로(주소·열쇠는 대소문자를 가린다), 같은 이름이 둘이면 앞의 것
+ */
+function startQuery(search: string): URLSearchParams {
+  return new URLSearchParams(search.replace(/(^\??|&)(open|sample|recent|share(?:-error)?)(?=[=&]|$)/gi, (_: string, a: string, k: string) => a + k.toLowerCase()));
+}
+
 /**
  * 주소 인자 읽기: `?open=<같은 출처 주소>`(자동 확인용) 또는 `?sample`(예제 바로 열기).
  * 다른 출처 주소는 열지 않는다(파일이 이 브라우저 밖으로 나가지 않는다는 약속과 맞추고, 남의 서버를 부르지 않게).
  */
 export function parseStartParams(search: string, pageHref: string): StartRequest | null {
-  const q = new URLSearchParams(search);
+  const q = startQuery(search);
   if (q.has('open')) {
     const raw = (q.get('open') ?? '').trim();
     if (!raw) return { kind: 'error', message: '열 파일 주소(?open=)가 비어 있습니다.' };
@@ -152,7 +163,7 @@ export function parseStartParams(search: string, pageHref: string): StartRequest
       return { kind: 'error', message: '열 파일 주소(?open=)가 올바르지 않습니다.' };
     }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return { kind: 'error', message: '열 파일 주소는 http·https 주소여야 합니다.' };
-    if (u.origin !== page.origin) return { kind: 'error', message: '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.' };
+    if (u.origin !== page.origin) return { kind: 'error', message: OTHER_SITE };
     let name = fileBaseName(u.pathname);
     try {
       name = decodeURIComponent(name);
@@ -175,10 +186,13 @@ export interface OnceParams {
   shareError: string | null;
 }
 
-/** 한 번 쓸 시작 인자 읽기(빈 값은 없는 것으로) */
+/**
+ * 한 번 쓸 시작 인자 읽기 — 없으면 null, 있는데 빈 값·빈칸이면 ''(290차: 전에는 없는 것으로 보아 조용히 시작 화면만 보이고 주소에도 남았다 —
+ * 앱이 「찾지 못했습니다」·받기 실패 글로 알리고 주소에서 지운다)
+ */
 export function parseOnceParams(search: string): OnceParams {
-  const q = new URLSearchParams(search);
-  const get = (k: string): string | null => q.get(k)?.trim() || null;
+  const q = startQuery(search);
+  const get = (k: string): string | null => q.get(k)?.trim() ?? null;
   return { recent: get('recent'), share: get('share'), shareError: get('share-error') };
 }
 
@@ -197,7 +211,8 @@ export function withoutOnceParams(href: string): string {
       } catch {
         /* 그대로 */
       }
-      return k !== 'recent' && k !== 'share' && k !== 'share-error';
+      // 290차: 대소문자 다른 꼴도(startQuery가 읽는 것과 같이)
+      return !/^(recent|share(-error)?)$/i.test(k);
     });
   u.search = keep.length ? '?' + keep.join('&') : '';
   return u.href;

@@ -214,7 +214,8 @@ describe('데스크톱 파일 열기(launchQueue)', () => {
 describe('공유 받기 시작 인자', () => {
   it('한 번 쓸 인자를 읽고, 주소에서 그것만 뺀다', () => {
     expect(parseOnceParams('?recent=a.nc%3A12&lang=en')).toEqual({ recent: 'a.nc:12', share: null, shareError: null });
-    expect(parseOnceParams('?share=k1&share-error=')).toEqual({ recent: null, share: 'k1', shareError: null });
+    // 290차: 있는데 빈 값은 ''(없음 null과 가름 — 앱이 조용히 넘기지 않고 받기 실패 글로 알리고 주소에서 지운다, openlink290)
+    expect(parseOnceParams('?share=k1&share-error=')).toEqual({ recent: null, share: 'k1', shareError: '' });
     expect(withoutOnceParams('https://x.test/app/en/?recent=a&share=b&share-error=c&sample#v')).toBe('https://x.test/app/en/?sample#v');
     expect(shareErrorText('too-big')).toMatch(/너무 커서/);
     expect(shareErrorText('store')).toMatch(/받지 못했습니다/);
