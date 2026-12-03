@@ -49,6 +49,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      # 301차: 아래 판정 단계가 병합한 PR(commits/…/pulls)과 그 머리의 시험 조각 검사(check-runs)를 읽는다
+      checks: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -58,13 +61,54 @@ jobs:
       # 272차 러너 정보 줄(ci.yml과 같은 꼴 — 저장소를 쓰지 않아 checkout 앞)
       - name: Note the runner
         run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      # 301차(main 배포의 시험 되풀이 감사): 스쿼시 병합한 main 커밋의 트리는 PR 머리 트리와 같고(최근 다섯 배포 5/5 — #341~#345), 그 머리에서 PR CI(ci.yml)가
+      # 같은 명령·같은 조각으로 이미 시험을 모두 통과했다 — 이 조각들은 같은 트리를 한 번 더 돌았고 deploy가 그것을 26~37초 기다렸다(build는 먼저 끝남).
+      # PR이 같은 트리에서 조각을 모두 통과했으면(병합 PR · 두 트리 같음 · 머리의 「test (k/N)」 검사 N개 모두 success) 이 조각의 받기·시험을 건너뛴다 — 작업은 성공이라
+      # deploy의 needs·조건은 그대로. 판정할 수 없으면(손으로 돌림·PR 없음·API 실패·멈춤·트리 다름·조각 하나라도 실패·건너뜀·빠짐) 지금처럼 다 돈다.
+      # 버리는 것은 흔들리는 시험을 main에서 한 번 더 잡던 몫뿐(STEP 307차 — 흔들림은 고칠 거리이지 배포를 막을 거리가 아니다). 판정은 API 넷(로컬 약 2초 — fetch 0),
+      # build 작업 출력으로 하면 test가 build 끝(19~30초)을 기다려 거짓일 때 벽시계가 늘어 조각마다 첫 단계에서 한다. 형 검사·빌드·두 검사(build 작업)는 그대로
+      - name: Check whether a pull request already passed these test shards on this tree
+        id: proven
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          r="repos/$GITHUB_REPOSITORY"
+          proven=false
+          head=$(gh api "$r/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""') || head=""
+          if [ -z "$head" ]; then
+            why="no merged pull request found for $GITHUB_SHA"
+          else
+            mine=$(gh api "$r/git/commits/$GITHUB_SHA" --jq .tree.sha) || mine=""
+            theirs=$(gh api "$r/git/commits/$head" --jq .tree.sha) || theirs=""
+            got=$(gh api "$r/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | startswith("test (")) | .conclusion] | "\(length) \(map(select(. == "success")) | length)"') || got=""
+            if [ -n "$mine" ] && [ "$mine" = "$theirs" ] && [ -n "$SHARDS" ] && [ "$got" = "$SHARDS $SHARDS" ]; then
+              proven=true
+              why="pull request head $head has the same tree $mine and passed all $SHARDS test shards"
+            else
+              why="tree ${mine:-?} vs pull request head $head tree ${theirs:-?}, test shards total/passed ${got:-?} (want $SHARDS $SHARDS)"
+            fi
+          fi
+          echo "proven=$proven" >> "$GITHUB_OUTPUT"
+          if [ "$proven" = true ]; then
+            echo "Test shard skipped: $why" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Test shard runs: $why" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v5
+        if: steps.proven.outputs.proven != 'true'
       - uses: actions/setup-node@v5
+        if: steps.proven.outputs.proven != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.proven.outputs.proven != 'true'
       - run: npx vitest run --shard=${{ matrix.shard }}/5
+        if: steps.proven.outputs.proven != 'true'
   deploy:
     needs: [build, test]
     runs-on: ubuntu-latest

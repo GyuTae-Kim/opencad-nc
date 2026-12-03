@@ -130,7 +130,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#28 통과 — 따라가기 막대(묶음 제목·곁 셈 글 「3 / 12」)'],
 ];
 const INPUT_SITE = /h\('(input|select|textarea)'|createElement\('(input|select|textarea)'\)|contenteditable/;
-/** `git grep -n placeholder -- src`의 줄(표 2 — P9는 234차가 더한 줄) */
+/** `git grep -n placeholder -- src`의 줄(표 2 — P9는 234차가 더한 줄, P10은 301차 대비 높이기 덩이의 CSS 줄) */
 const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/i18n.ts', "for (const name of ['title','aria-label','aria-description','placeholder','alt'])", 1, 'P1 셈 밖 — 번역층이 옮기는 속성'],
   ['src/app/i18n.ts', "attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']", 1, 'P2 셈 밖 — 번역층 감시'],
@@ -141,6 +141,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, 'P7 #15 통과 — 이름표는 줄 이름'],
   ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
   ['src/app/panel.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
+  ['src/app/styles.css', '::placeholder {', 1, 'P10 셈 밖(301차) — 대비 높이기 덩이의 자리 글 색·불투명(CSS 꾸밈 — 입력 칸 아님, a11yprefs301 C10)'],
 ];
 /** src 전체(하위 폴더 포함 .ts·.css)의 re에 걸리는 줄 — 주석 줄도(지시문 git grep과 같게) */
 function grepSrc(re: RegExp): { file: string; line: string }[] {

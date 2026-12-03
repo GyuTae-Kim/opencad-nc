@@ -2072,6 +2072,33 @@ table.sim-tools .sim-num .num-input {
   }
 }
 
+/* 301차(WCAG 1.4.3·1.4.11 — 대비 높이기: iOS·macOS 「대비 증가」 등 prefers-contrast: more): 보통 설정에서도 기준 밑인 쌍이 있었다 — 흐린 글(--text-faint: 어두움 2.7~4.1:1,
+   밝음 3.8~4.5:1 — 코드 줄 번호·최근 문서·풀이 글·표 흐린 칸), 어두운 테마 칩·강조한 표 줄 위 --text-dim(3.4~4.4), 경고 난 줄 번호(#e8a33d — 밝음 1.8~2.1), 밝은 끈 가공 칩(3.8),
+   입력 칸 테두리(--border-soft 1.5~1.9 — 1.4.11), 브라우저 기본 자리 글(밝음 약 2.4). 대비를 높여 달라고 한 사용자에게만 변수·그 줄 색을 올린다(쌍마다 4.5·3 이상 —
+   tests/app/a11yprefs301 표). 보통 화면은 그대로(보통 색을 바꿀지는 사용자 결정 거리), 설정을 바꾸면 브라우저가 바로 다시 맞춘다(듣개 0).
+   강제 색 덩이(아래)가 파일 끝에 남게 그 앞에 둔다 */
+@media (prefers-contrast: more) {
+  :root {
+    --text-dim: #cdd3dc;
+    --border-soft: #7d8796;
+  }
+  :root,
+  :root[data-theme='light'] {
+    --text-faint: var(--text-dim);
+  }
+  :root[data-theme='light'] {
+    --warn: #7a4200;
+    --border-soft: #737d8c;
+  }
+  .vlist-row.warn .ln {
+    color: var(--warn);
+  }
+  ::placeholder {
+    color: var(--text-dim);
+    opacity: 1;
+  }
+}
+
 /* 259차(WCAG 1.4.11·4.1.2·1.4.1 — 강제 색 모드: Windows 대비 테마): 브라우저가 글·바탕·테두리·바깥선 색을 시스템 색으로 바꾸고 그림자를 지워(바탕은 투명도만 남음)
    바탕·그림자·색으로만 보이던 켬·고름·지금 줄·찾은 줄·고른 점·진척 채움·손잡이 막대가 꺼진 것과 같아졌다. 켬·고름은 Highlight 바탕(고른 코드 줄의 줄 번호·글 칸도),
    강조한 표 줄은 칸 위아래 선(줄 안 버튼·칩 글 색은 강제 글 색이라 Highlight 위 대비가 낮다), 재생 중인 줄은 안쪽 바깥선, 찾은 줄은 글 밑줄(배치 그대로), 바탕만으로 그린 칸은 CanvasText.
