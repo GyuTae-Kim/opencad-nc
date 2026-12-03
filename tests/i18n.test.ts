@@ -522,9 +522,10 @@ describe('218차가 남긴 일본어 「…새로 고친 뒤…」(219차)', () 
     expect(ja).toBe('測定ツールを読み込めませんでした。アプリの新しいバージョンが公開された可能性があります。ページを再読み込みしてから、最近のドキュメントでファイルを開き直してください。');
     expect(sourceMessage(ja)).toBe(key);
     // 再読み込み 든 일본어 값: 쪽을 새로 받는 둘은 「ページを再読み込み」를 품고, 파일을 다시 해석하는 다섯은 품지 않는다(218차 갈림을 문장까지)
-    const page = ['새로 고침', key];
+    // 289차: 워커 파일을 받지 못한 문장(새 판 배포 뒤 옛 탭 — protocol.ts workerFault)도 쪽을 새로 받는 문장이라 셋째(7 → 8)
+    const page = ['새로 고침', key, '워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.'];
     for (const [k, v] of Object.entries(dict('ja')).filter(([, v]) => v.includes('再読み込み'))) expect(v.includes('ページを再読み込み'), k).toBe(page.includes(k));
-    expect(Object.values(dict('ja')).filter((v) => v.includes('再読み込み'))).toHaveLength(7);
+    expect(Object.values(dict('ja')).filter((v) => v.includes('再読み込み'))).toHaveLength(8);
   });
 });
 

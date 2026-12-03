@@ -21,7 +21,7 @@ import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
-import { errorText } from './protocol';
+import { errorText, workerFault } from './protocol';
 import { plain, saveValue, storedObject } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
@@ -714,7 +714,8 @@ export class SimView {
       w.onerror = w.onmessageerror = (ev: Event) => {
         ev.preventDefault();
         if (this.worker && this.worker !== w) return;
-        this.fail((ev as ErrorEvent).message || '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)', true);
+        // 289차: 워커 파일을 받지 못함(글 없는 error — 새 판 배포 뒤 옛 탭)은 새로 고침 안내(workerFault)
+        this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), true);
       };
       this.worker = w;
     }

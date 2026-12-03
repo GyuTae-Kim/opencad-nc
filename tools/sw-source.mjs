@@ -30,8 +30,21 @@ const RECENT_MAX_SIZE = ${Number(recent.maxSize)};
 /** 한 번 쓸 자리(여러 파일·큰 파일)의 모두 합친 크기 한도 */
 const SHARE_MAX_SIZE = 512 * 1024 * 1024;
 
+// 289차: 맡은 판이 있는 채 새 판이 거듭 오면(A가 맡고 B가 기다리는데 C — 기다리던 B는 버려진다) 판마다 캐시가 activate까지 쌓였다(열어 둔 탭·홈 화면 앱).
+// 다 담은 뒤 opencad-nc- 캐시 가운데 이 판과 맡은 판(가장 먼저 만든 것 — 옛 탭이 쓴다)만 남긴다. 맡은 판이 넘겨받는 중이면 그 activate가 지우니 두고,
+// 맡은 판이 없으면(처음 설치) 이 판만. 담기가 하나라도 실패하면 지우지 않는다(옛 판 그대로)
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(new URL(u, SCOPE), { cache: 'reload' })))));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(PRECACHE.map((u) => new Request(new URL(u, SCOPE), { cache: 'reload' }))))
+      .then(() => caches.keys())
+      .then((keys) => {
+        const on = self.registration.active;
+        if (on && on.state !== 'activated') return;
+        return Promise.all(keys.filter((k) => k.startsWith('opencad-nc-') && k !== CACHE).slice(on ? 1 : 0).map((k) => caches.delete(k)));
+      }),
+  );
 });
 
 self.addEventListener('activate', (event) => {
