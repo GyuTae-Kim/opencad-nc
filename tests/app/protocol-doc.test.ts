@@ -208,7 +208,8 @@ describe('G-code 문서', () => {
     expect(selectionSummary(d)).toBe('거리 5 mm · dx 3 · dy 4 · dz 0');
   });
 
-  it('다시 읽은 결과로 바꾸면 고른 것·재생이 지워진다', () => {
+  // 307차(WCAG 3.3.7): 숨긴 묶음은 남는다(전에는 비웠다 — 다시 읽을 때마다 다시 골라야 했다). 고른 줄·이동·재생은 그대로 지운다
+  it('다시 읽은 결과로 바꾸면 고른 것·재생이 지워지고 숨긴 묶음은 남는다', () => {
     const d = createDoc(NC_SAMPLE_NAME, 100, res);
     d.selLine = 3;
     d.selMoves = [1];
@@ -219,7 +220,7 @@ describe('G-code 문서', () => {
     expect(d.selLine).toBe(-1);
     expect(d.selMoves).toEqual([]);
     expect(d.playSec).toBeNull();
-    expect(d.hiddenGroups.size).toBe(0);
+    expect([...d.hiddenGroups]).toEqual(['급속 이송']);
     expect(d.panelTab).toBe('tools');
     expect(d.ncOptions).toEqual({ dialect: 'linuxcnc' });
   });

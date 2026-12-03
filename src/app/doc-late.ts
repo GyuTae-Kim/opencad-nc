@@ -38,7 +38,11 @@ import { fmtCount, fmtInt, fmtNum, fmtPt } from './format';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
-/** 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다) */
+/**
+ * 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다).
+ * 307차(WCAG 3.3.7): 숨긴 묶음(정보 탭 묶음 상자·공구 탭 눈 단추)은 둔다 — 전에는 해석 설정·기계·읽기 설정을 바꿔 다시 읽을 때마다 모두 다시 보여 다시 골라야 했다.
+ * 묶음 이름은 결과가 바뀌어도 뜻이 같고 앱이 새 장면에 다시 건다(app.ts applyDoc — 이번 결과에 없는 이름은 코어가 아무것도 하지 않음). 새 문서는 빈 묶음(createDoc)
+ */
 export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): void {
   d.kind = res.kind;
   d.scene = res.scene;
@@ -51,7 +55,6 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
     d.job = { ...res.job, skipped: res.job.skipped.length ? res.job.skipped : (d.job?.skipped ?? []) };
     d.name = res.job.main;
   } else d.job = null;
-  d.hiddenGroups.clear();
   d.highlight = [];
   d.pick = null;
   d.measure = null;

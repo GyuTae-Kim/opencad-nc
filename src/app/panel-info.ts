@@ -121,12 +121,23 @@ function fieldGroup(sec: HTMLElement): HTMLElement {
   return sec;
 }
 
-/** 코드 탭 밖 탭 몸통(공구·가공·변수·정보 — 깎기 탭은 앱이 그린다). panel.ts render가 몸통을 비운 뒤 부른다 */
+/**
+ * 코드 탭 밖 탭 몸통(공구·가공·변수·정보 — 깎기 탭은 앱이 그린다). panel.ts render가 몸통을 비운 뒤 부른다.
+ * 307차: 그 문서의 받지 않은 글(아래 typed)을 다시 그린 같은 이름 숫자 칸에 오류 글과 함께 되놓는다(걸지 않음 — 값 읽기를 부르지 않는다)
+ */
 export function renderTab(p: InfoPanel, d: NcDoc): void {
+  typedOf.set(d, (typed = typedOf.get(d) ?? new Map()));
   if (d.panelTab === 'tools') renderTools(p, d);
   else if (d.panelTab === 'ops') renderOps(p, d);
   else if (d.panelTab === 'vars') renderVars(p, d);
   else renderInfo(p, d);
+  for (const el of p.body.querySelectorAll('input')) {
+    const t = typed.get(numName.get(el) ?? '');
+    if (t) {
+      el.value = t[0];
+      fieldError(el, t[1]);
+    }
+  }
 }
 
 // ───────────────────────── 공구(G-code·Heidenhain) ─────────────────────────
@@ -616,6 +627,9 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
   const n = t === '' ? null : Number(t);
   const bad = el.validity.badInput || (n !== null && !(Number.isFinite(n) && ok(n)));
   fieldError(el, bad ? msg : null);
+  const k = numName.get(el);
+  if (k && bad && !el.validity.badInput) typed.set(k, [el.value, msg]);
+  else if (k) typed.delete(k);
   return bad ? undefined : n;
 }
 
@@ -624,6 +638,16 @@ const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_NONNEG = '0 이상의 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 let errN = 0;
+
+/**
+ * 307차(WCAG 3.3.7 — 받지 않은 글): 숫자 칸 → 칸 원문 이름(만들 때 — 번역층이 옮기기 전), 문서 → 원문 이름 → [받지 않은 친 글, 받는 꼴 글].
+ * 위 값 읽기가 적고(받는 값·읽지 못한 글이면 지움) renderTab이 다시 그린 같은 이름 칸에 오류 글과 함께 되놓는다(걸지 않음) — 전에는 다른 칸을 바꿔 다시 읽거나
+ * 탭을 바꿨다 오거나 언어를 바꿔 다시 그리면 기억한 값으로 돌아가고 오류 글도 사라져(넣으려던 값이 들어간 것처럼 보임) 다시 쳐야 했다.
+ * 같은 문서를 보는 동안만(문서마다 — 문서를 쥐지 않게 WeakMap), 「기본값으로」면 비운다
+ */
+const numName = new WeakMap<Element, string>();
+const typedOf = new WeakMap<NcDoc, Map<string, [string, string]>>();
+let typed = new Map<string, [string, string]>();
 
 /**
  * 229차: 칸의 오류 글 줄 — msg면 aria-invalid와 함께 그 칸이 든 설정 줄(.prop-row) 바로 밑에 보이는 풀이 줄(원문 — 화면 번역층이 옮긴다)을 두고 aria-describedby로 잇는다.
@@ -655,6 +679,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   // type="number"에 맞춰 브라우저가 자판을 고르게 한다. 0보다 큰 값만 쓰는 칸은 소수 자판 그대로. ok = 받는 수(168차 readNum)
   const numIn = (v: number | null, label: string, onSet: (n: number | null) => void, placeholder = '', signed = false, ok?: (n: number) => boolean, msg = NUM_ANY): HTMLInputElement => {
     const el = h('input', { type: 'number', step: 'any', inputmode: signed ? null : 'decimal', class: 'num-input', 'aria-label': label, placeholder });
+    numName.set(el, label);
     el.value = v === null ? '' : String(v);
     el.addEventListener('change', () => {
       const n = readNum(el, msg, ok);
@@ -699,6 +724,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   // 303차(실수 회복): 잘못 누른 한 번이 넣어 둔 원점·기준점·허용 범위·선반 공구 표를 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 기본값과 달랐던 칸만
   // 지금 설정 위에 되돌린다(그 사이 다른 탭이 바꾼 다른 칸은 둠 — 252차 바꾼 칸만 기억). 이미 기본값이면 잃은 것이 없어 알리지 않는다
   reset.addEventListener('click', () => {
+    typed.clear();
     const d = defaultSettings();
     const back = Object.entries(host.settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k as keyof NcSettings]));
     host.setSettings(d, true);
@@ -746,6 +772,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTM
     const cur = host.settings.latheTools[key];
     // 183차(WCAG 2.5.3): 이름은 보이는 줄 이름의 앞 조각 그대로(「노즈 반지름」이면 보이는 「R」을 품지 않아 음성 입력으로 부를 수 없었다)
     const r = h('input', { type: 'number', step: 'any', min: '0', inputmode: 'decimal', class: 'num-input', 'aria-label': `T${key} 노즈 R(mm)`, placeholder: 'R' });
+    numName.set(r, `T${key} 노즈 R(mm)`);
     r.value = cur?.radiusMm != null ? String(cur.radiusMm) : '';
     const q = h('select', { class: 'select', 'aria-label': `T${key} 공구 방향` });
     q.append(h('option', { value: '' }, '—'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h('option', { value: String(n) }, String(n))));

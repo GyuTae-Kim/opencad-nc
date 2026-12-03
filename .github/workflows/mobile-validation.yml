@@ -69,9 +69,12 @@ jobs:
           cache: npm
       - run: npm ci
       # lighthouse는 setup-node의 node 22로 설치한다(npm ci 뒤 — 같은 npm 캐시를 함께 쓰지 않게)
+      # 307차(#351 실패 재발 막기 — 실행 47129596732): 이 설치가 네트워크에서 멈춰(캐시·시간 한도·다시 하기 없음) 아래 기다림이 10분 끊기에 걸렸다.
+      # 한 번 60초(최근 다섯 실행의 설치 8·8·8·8·10초 — 가장 긴 10초 × 6, 레지스트리가 느린 날의 정상 설치 30~60초도 끊지 않게)로 끊고 한 번 다시(두 번째는 첫 번째가 받은 npm 캐시를 씀) —
+      # 멈춰도 약 2분 안에 다시 받거나 실패 종료 코드(124 = 시간 끊김)를 audit.rc·audit.log에 남겨 기다림 단계가 실패로 알린다. 성공 실행은 명령 그대로
       - name: Start installing mobile audit tools in the background
         run: |
-          nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
+          nohup sh -c 'for n in 1 2; do timeout -k 5 60 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 60 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       # 266차: test:seo(사이트 정보·수정일 기록만 읽는 검사)와 content-history 올리기(259~265차 PR 여덟 번 합 1~2초)는 아래 browser-check로 옮겼다 — 견줌에 쓰지 않는다
       # 265차: npm run build에서 tsc --noEmit만 뺀 같은 차례(vite build → check:seo → check:i18n). 형 검사(견줌에 쓰지 않음 — 259~264차 PR 2.2~3.7초)는
       # 아래 browser-check가 vite build 뒤 도구 기다림(5~6초) 틈에 같은 커밋으로 돌린다 — 이 작업(PR 벽시계를 쥐는 쪽)의 차례에서 빠진다
@@ -256,11 +259,12 @@ jobs:
       - run: npm ci
       # 295차(CI 도구 판 고정 감사): playwright-cli는 판 없이(latest) 받아 0.x 새 판이 쓰는 명령(-s=·open --config·run-code·upload·close)을 바꾸면 코드 바뀜 없이 모든 PR의 이 작업이 깨질 수 있었다 —
       # 294차 PR 실행(47046607017)이 받은 판(로그는 「added 3 packages」뿐 — npm 등록소 latest 0.1.25, 11-18 게시 뒤 새 판 없음, 의존 playwright 1.66.0-alpha-2026-11-18 정확 판)으로 고정. 올리기는 따로 견준 뒤
+      # 307차: validate-mobile lighthouse 설치와 같은 꼴(한 번 60초·한 번 다시 — 최근 다섯 실행 1초) — 멈춘 설치가 기다림 10분을 다 먹지 않게
       - name: Start installing browser check tools in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
           nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
-          nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli@0.1.25; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
+          nohup sh -c 'for n in 1 2; do timeout -k 5 60 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli@0.1.25; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 60 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       # 266차: validate-mobile(PR 벽시계를 쥐는 쪽)에서 옮겨 온 사이트 정보 검사와 수정일 기록 올리기 — 빌드 앞(validate-mobile과 같은 차례·같은 커밋)
       - run: npm run test:seo
       - uses: actions/upload-artifact@v6

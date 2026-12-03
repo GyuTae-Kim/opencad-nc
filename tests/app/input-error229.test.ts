@@ -323,12 +323,13 @@ describe('229차 입력 오류 알림(WCAG 3.3.1·3.3.3) — 받지 않는 값�
         await until(done);
         await quiet();
       }
-      // 소재 짝: Z 최소를 최대보다 크게(받는 수 둘) → 계산하지 않고 상태 글 오류 — 다시 그린 그 축 최소·최대 칸이 상태 글을 가리킨다(X 칸은 아님)
+      // 소재 짝: Z 최소를 최대보다 크게(받는 수 둘) → 계산하지 않고 상태 글 오류 — 다시 그린 그 축 최소·최대 칸이 상태 글을 가리킨다(X 칸은 아님).
+      // 307차(WCAG 3.3.7): 위에서 X 최대에 친 받지 않는 빈 칸은 다시 그려도 제 오류 글(「-12.5처럼…」)과 함께 남는다 — 그 칸이 상태 글을 가리키지 않는지로 본다
       const zmin0 = c(Z_MIN).value;
       put(c(Z_MIN), String(Number(c(Z_MAX).value) + 10));
       await until(() => !!document.getElementById('sim-status')?.hasAttribute('data-fail'));
       await quiet();
-      expect([look(c(Z_MIN)), look(c(Z_MAX)), c('X 범위 — 최대').hasAttribute('aria-invalid')], `${l} 소재 짝`).toEqual([
+      expect([look(c(Z_MIN)), look(c(Z_MAX)), c('X 범위 — 최대').getAttribute('aria-describedby') === 'sim-status'], `${l} 소재 짝`).toEqual([
         ['true', T(STOCK), '상태 글'],
         ['true', T(STOCK), '상태 글'],
         false,
