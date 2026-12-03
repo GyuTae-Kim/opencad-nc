@@ -279,6 +279,39 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 
+  it('U2 큰 합(303차 보완 — 리드 검토): 되돌리기로 쥘 바이트 합이 한 줄 지우기 최대(60 MB)를 넘으면 내용을 읽지 않고(읽기 0) 되돌리기 없이 바로 지운다 — 60 MB 안이면 되돌리기', async () => {
+    const bad: string[] = [];
+    const MB = 1024 * 1024;
+    /** 목록 크기(meta size)만 크게 둔 항목 — 바이트는 작게(시험이 메모리를 쓰지 않는다) */
+    const big = (b: MemoryBackend, name: string, mb: number, time: number): void => {
+      const e: RecentEntry = { id: recentId(name, mb * MB), name, size: mb * MB, time };
+      b.entries.set(e.id, { entry: e, data: A });
+    };
+    const counted = (b: MemoryBackend): { reads: number } => {
+      const n = { reads: 0 };
+      const read = b.read.bind(b);
+      b.read = async (id) => (n.reads++, read(id));
+      return n;
+    };
+    for (const [mbs, undo] of [
+      [[40, 30], false],
+      [[30, 30], true],
+    ] as const) {
+      const b = memoryBackend();
+      mbs.forEach((mb, i) => big(b, `big${i}.nc`, mb, 2000 - i));
+      const n = counted(b);
+      makeApp(b);
+      expect(await until(() => rows().length === mbs.length)).toBe(true);
+      document.querySelector<HTMLButtonElement>('.recent-clear')!.click();
+      if (!(await until(() => !!toastOf(CLEARED), 1000))) bad.push(`U2 큰 합 ${mbs.join('+')} MB: 모두 지운 알림 없음`);
+      const got = { reads: n.reads, undo: !!undoOf(toastOf(CLEARED)), left: b.entries.size };
+      const want = { reads: undo ? mbs.length : 0, undo, left: 0 };
+      if (!isDeepStrictEqual(got, want)) bad.push(`U2 큰 합 ${mbs.join('+')} MB: 읽기 ${got.reads}·되돌리기 ${got.undo}·남은 항목 ${got.left}(${want.reads}·${want.undo}·0이어야 — 60 MB 넘으면 읽지 않고 되돌리기 없이 바로 지움)`);
+      document.body.innerHTML = '';
+    }
+    expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
+  });
+
   it('U1·U2 (바) 되돌리기 없이 시간이 지나면: 9초에는 알림이 남아 있고 10초 뒤 닫히며 지운 그대로(가짜 시계)', async () => {
     const bad: string[] = [];
     const b = seeded();
