@@ -514,7 +514,11 @@ describe('299차 (B) main 배포 실패가 묻히지 않게 — 워크플로 소
     if (at < 0 || wait < 0 || at > wait) bad.push(`단계 자리 ${at} · 도구 기다림 ${wait}(앞이어야)`);
     // 임계 경로 작업(시험 조각·validate-mobile)·배포·CI 워크플로에는 없다
     if (/gh run list|actions: read/.test(mv['validate-mobile'] ?? '')) bad.push('validate-mobile에 main 배포 보기(임계 경로)');
-    for (const f of ['ci.yml', 'deploy.yml']) if (/gh run list|actions: read/.test(read(`.github/workflows/${f}`))) bad.push(`${f}에 main 배포 보기`);
+    // 321차: ci.yml 시험 조각은 끊긴 실행에서 제 작업 목록(gh api — 끝 단계 「Note where a cancelled shard stopped」)을 읽으려 actions: read를 쓴다 — main 배포 보기는 gh run 부름으로 가른다
+    for (const f of ['ci.yml', 'deploy.yml']) {
+      const y = read(`.github/workflows/${f}`);
+      if (/gh run (?:list|view)/.test(y) || (f === 'deploy.yml' && /actions: read/.test(y))) bad.push(`${f}에 main 배포 보기`);
+    }
     expect(bad, `main 배포 실패 알림 어김 ${bad.length}`).toEqual([]);
   });
 });
