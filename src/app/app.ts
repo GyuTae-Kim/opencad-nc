@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -1290,6 +1290,8 @@ export class NcViewerApp implements PanelHost {
     const ac = (this.fetchAbort = new AbortController());
     try {
       const r = await fetch(url, { signal: ac.signal });
+      // 290차: 같은 출처 검사(parseStartParams)는 첫 주소에만 걸렸다 — 서버가 다른 출처로 넘기고 그 출처가 CORS를 허락하면 남의 파일이 열렸다
+      if (r.redirected && new URL(r.url).origin !== location.origin) throw new Error(OTHER_SITE);
       if (!r.ok) throw new Error(`파일을 받지 못했습니다(HTTP ${r.status}).`);
       // 없는 주소에 시작 페이지를 돌려주는 서버(개발 서버 등)를 거른다
       if (/text\/html/i.test(r.headers.get('content-type') ?? '')) throw new Error('파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.');
@@ -1485,18 +1487,19 @@ export class NcViewerApp implements PanelHost {
     consumeLaunchFiles((files) => void (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다
     acceptEmbeddedFiles((files) => (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)), { accept: EMBED_ACCEPT });
-    // 공유 받기(?recent=·?share=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게)
+    // 공유 받기(?recent=·?share=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게).
+    // 290차: 빈 값('')도 있는 것 — 조용히 넘기지 않고 「찾지 못했습니다」·받기 실패 글로 알린다
     const once = parseOnceParams(location.search);
-    if (once.recent || once.share || once.shareError) {
+    if ((once.recent ?? once.share ?? once.shareError) != null) {
       try {
         history.replaceState(history.state, '', withoutOnceParams(location.href));
       } catch {
         /* 주소를 못 바꾸는 환경 */
       }
     }
-    if (once.shareError) toast(shareErrorText(once.shareError), 'error', 8000);
-    if (once.recent) return void (await this.openRecentId(once.recent));
-    if (once.share) return void (await this.openShared(once.share));
+    if (once.shareError != null) toast(shareErrorText(once.shareError), 'error', 8000);
+    if (once.recent != null) return void (await this.openRecentId(once.recent));
+    if (once.share != null) return void (await this.openShared(once.share));
     const req = parseStartParams(location.search, location.href);
     if (!req) return;
     if (req.kind === 'error') this.showError(req.message);

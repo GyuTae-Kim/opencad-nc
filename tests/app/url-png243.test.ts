@@ -405,8 +405,9 @@ describe('A. 한 번 쓰는 물음(?recent=·?share=·?share-error=) — 없는 
   it('A8 깨진 퍼센트 꼴 열쇠(format.ts 183 — URIError)·같은 뜻의 퍼센트 열쇠·해시와 함께 — 한 번 쓰는 것만 지우고 나머지는 쓴 그대로', async () => {
     makeApp('/opencad-nc/?sample&x=%E0%A4%A&%E0%A4%A=1&recent=nope&rec%65nt=2&Recent=3#v');
     expect(await until(() => startError() !== '')).toBe(true);
-    // ?recent=을 쓰면 ?sample은 쓰지 않는다(공유 받은 파일이 먼저 — 그대로 남아 새로 고치면 예제)
-    expect([startError(), location.search, location.hash, uncaught]).toEqual([SHARE_MISSING, '?sample&x=%E0%A4%A&%E0%A4%A=1&Recent=3', '#v', []]);
+    // ?recent=을 쓰면 ?sample은 쓰지 않는다(공유 받은 파일이 먼저 — 그대로 남아 새로 고치면 예제).
+    // 290차: 아는 인자 이름은 대소문자를 가리지 않아(손으로 고친 링크가 조용히 무시되던 것) 대문자 Recent=3도 한 번 쓰는 인자로 지운다(openlink290)
+    expect([startError(), location.search, location.hash, uncaught]).toEqual([SHARE_MISSING, '?sample&x=%E0%A4%A&%E0%A4%A=1', '#v', []]);
   });
 
   it('A9 아주 많은 인자(2,000개)와 한 번 쓰는 둘 — 둘만 지우고 2,000개는 그 차례 그대로', async () => {
