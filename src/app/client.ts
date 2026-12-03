@@ -2,7 +2,7 @@
  * 해석 워커 손님: 파일 바이트를 워커로 넘기고(이전), 진행률을 받아 결과를 돌려받는다.
  * 워커는 처음 쓸 때 만들고 하나를 계속 쓴다. 워커가 죽으면 기다리던 요청을 모두 실패로 끝내고 다음에 새로 만든다.
  */
-import type { NcOpenOptions, ParseRequest, ParseResponse, ParseResult } from './protocol';
+import { workerFault, type NcOpenOptions, type ParseRequest, type ParseResponse, type ParseResult } from './protocol';
 
 interface Pending {
   resolve: (r: ParseResult) => void;
@@ -75,7 +75,8 @@ export class ParseWorkerClient {
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
       if (this.worker !== w) return;
-      this.fail(new Error((ev as ErrorEvent).message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+      // 289차: 워커 파일을 받지 못함(글 없는 error — 새 판 배포 뒤 옛 탭)은 새로 고침 안내(workerFault)
+      this.fail(new Error(workerFault(ev, '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)')));
       w.terminate();
       this.worker = null;
     };

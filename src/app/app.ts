@@ -1476,9 +1476,12 @@ export class NcViewerApp implements PanelHost {
   private async startFromUrl(): Promise<void> {
     // 홈 화면 앱(공용 도구): 오프라인 서비스 워커와 새 판 알림(배포 빌드만 — 앱으로 돌아오면 새 판 확인),
     // 데스크톱 "연결 프로그램"으로 연 파일(여럿이면 한 작업으로). 언어 페이지는 <base href="../">라 document.baseURI가 앱 뿌리다
+    // 289차: 알린 뒤 다른 탭이 새 판을 골라 이 탭도 이미 새 판이 맡았으면(claim — site-kit은 이 탭이 고르지 않아 다시 읽지 않는다) 「새로 고침」은 기다리는 워커가 없어
+    // 아무 일도 하지 않았다(옛 조각은 지워진 옛 캐시에만 있었다) — 알린 때의 맡은 워커(was)와 다르면 바로 다시 읽는다
+    const sw = navigator.serviceWorker as unknown as SwContainer;
     if (!import.meta.env.DEV && canUseServiceWorker(location, navigator))
-      void registerServiceWorker(navigator.serviceWorker as unknown as SwContainer, new URL('sw.js', document.baseURI),
-        (apply) => toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: apply }), undefined, { onVisible: whenVisible });
+      void registerServiceWorker(sw, new URL('sw.js', document.baseURI),
+        (apply, was = sw.controller) => toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: () => (sw.controller === was ? apply() : location.reload()) }), undefined, { onVisible: whenVisible });
     consumeLaunchFiles((files) => void (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다
     acceptEmbeddedFiles((files) => (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)), { accept: EMBED_ACCEPT });

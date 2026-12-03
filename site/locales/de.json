@@ -683,6 +683,7 @@
   "와이어프레임": "Drahtgittermodell",
   "왼쪽": "Links",
   "워커가 멈췄습니다(메모리가 모자랄 수 있습니다)": "Worker beendet (möglicherweise nicht genügend Arbeitsspeicher)",
+  "워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.": "Der Worker konnte nicht geladen werden. Möglicherweise ist eine neue Version der App erschienen. Laden Sie die Seite neu und versuchen Sie es erneut.",
   "원근": "Perspektive",
   "원근 무늬": "Perspektivische Textur",
   "원근 투영": "Perspektivische Projektion",
