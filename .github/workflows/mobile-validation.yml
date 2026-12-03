@@ -188,10 +188,13 @@ jobs:
         shell: bash
         run: node_modules/.bin/opencad-site check-performance-budget .runtime/performance tools/performance-budget.json | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # 317차(산출물 올리기 감사): 이 보고서 묶음(실행마다 약 1.3 MB)은 받아 쓰는 작업·워크플로가 없고(download-artifact 0) 사람이 견줌·예산 실패를 볼 때만 연다 —
+      # 저장소 기본 보관 90일로 361개 476 MB가 쌓여 있었다. 올리는 조건(always — 실패한 견줌도 남김)·파일은 그대로, 보관만 7일(실패 진단 browser-check-failure와 같음)
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mobile-validation
+          retention-days: 7
           include-hidden-files: true
           path: |
             .runtime/performance/*.json
@@ -267,9 +270,11 @@ jobs:
           nohup sh -c 'for n in 1 2; do timeout -k 5 60 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli@0.1.25; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 60 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       # 266차: validate-mobile(PR 벽시계를 쥐는 쪽)에서 옮겨 온 사이트 정보 검사와 수정일 기록 올리기 — 빌드 앞(validate-mobile과 같은 차례·같은 커밋)
       - run: npm run test:seo
+      # 317차: 수정일 기록(약 260 B)도 받아 쓰는 곳이 없다 — 보관만 7일(저장소 기본 90일 — 365개). 올리는 차례·조건은 그대로
       - uses: actions/upload-artifact@v6
         with:
           name: content-history
+          retention-days: 7
           path: site/content-history.json
       - run: npx vite build
       # 265차: main PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 여기서 — 아래 도구 기다림(5~6초) 틈을 쓴다. 실패하면 이 작업이 실패한다

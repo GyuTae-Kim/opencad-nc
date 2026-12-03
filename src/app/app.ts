@@ -258,6 +258,8 @@ export class NcViewerApp implements PanelHost {
   private busyHold: object | null = null;
   /** 182차: 덮개가 뜰 때 덮는 자리(inert)에 있어 「취소」로 옮긴 초점 칸 — 걷히면 돌려준다 */
   private busyFrom: HTMLElement | null = null;
+  /** 317차: 덮개가 뜰 때 초점이 있던 칸(setDoc — 읽는 동안 사용자가 옮겼는지) */
+  private busyHad: Element | null = null;
   /** 275차: 덮개의 닫기 요청 받기(dom.ts watchClose)를 거두는 함수 */
   private busyOff?: () => void;
   private error: string | null = null;
@@ -1627,6 +1629,7 @@ export class NcViewerApp implements PanelHost {
       this.busyOff?.();
       this.busyOff = this.busy ? watchClose(() => this.cancelLoad()) : undefined;
       if (this.busy) {
+        this.busyHad = had;
         this.busyFrom = this.workspace.contains(had) && !this.busyEl.contains(had) ? (had as HTMLElement) : null;
         // 291차: 넣은 틀(iframe)이 초점을 갖지 않았으면(부모 페이지에 초점 — 부모가 넘긴 파일) 옮기지 않는다(setDoc과 같은 조건)
         if (this.busyFrom && (!isFramed() || document.hasFocus())) this.busyCancel.focus({ preventScroll: true });
@@ -1986,7 +1989,10 @@ export class NcViewerApp implements PanelHost {
     const keyboard = !!prev && prev !== document.body && matchesFocusVisible(prev);
     // 291차: 다른 웹페이지에 넣은 틀(iframe)은 틀 문서에 초점이 있을 때만 — 부모 페이지에 초점이 있는 동안 부모가 넘긴 파일·?sample을 열면 3D 보기가 초점을 가져가
     // 부모 페이지에서 치던 글·굴림 화살표·스페이스·단축키를 받았다(<opencad-viewer src>는 쪽을 열 때마다). 틀 안에서 연 것·넣지 않은 화면은 그대로
-    if (!isFramed() || document.hasFocus()) this.viewer?.canvas.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions);
+    // 317차(WCAG 2.2.4 끼어듦): 읽는 동안(뒤 — 워커) 사용자가 덮개 밖 다른 칸(제목·도구 막대 버튼·연 메뉴·알림)으로 옮겼으면 읽기 끝이 그 초점을 3D 보기로 빼앗지 않는다 —
+    // 전에는 연 설정 메뉴가 닫히고 하던 자리를 잃었다. 옮기지 않았으면(덮개가 뜬 때 그 칸·초점 없음·덮개가 돌려준 작업 영역 칸) 전처럼 3D 보기
+    const moved = !!prev && prev !== document.body && prev !== this.busyHad && !this.workspace.contains(prev);
+    if (!moved && (!isFramed() || document.hasFocus())) this.viewer?.canvas.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions);
     // The first scene may fit while the start screen still has the old canvas
     // size. Let the panel layout and ResizeObserver settle before fitting it.
     const viewer = this.viewer;
