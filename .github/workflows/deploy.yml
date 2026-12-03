@@ -126,7 +126,7 @@ jobs:
   # 배포(gh-pages 올리기)가 끝난 뒤 따로 된 러너에서 돌아 배포를 늦추지 않고, 실패해도 배포 실행은 실패하지 않는다(continue-on-error — 그때 PR은 전처럼 여섯 번)
   # 276차: 배포 작업을 기다리지 않고(needs 없음) 밀어 넣자마자 다른 러너에서 이 커밋을 스스로 빌드해 잰다 — 전에는 배포 작업의 전체 시험(102~171초)·올리기가 끝나야 서서
   # 보고서가 밀어 넣은 뒤 2분 46초~4분 4초에 남아, 병합 바로 뒤 연 PR이 되돌림 길(여섯 번·기준 빌드)로 돌았다(#318~#320 배포). 빌드는 휴대폰 검사 되돌림 길(CI 15차)과 같은
-  # vite build만(형 검사·두 검사는 dist를 바꾸지 않는다 — 배포 작업의 npm run build와 같은 dist), 재는 조건·배포 내용은 그대로. 이미지 판이 바뀐 첫 실행은 배포 작업이 글꼴을
+  # vite build만(형 검사·두 검사는 dist를 바꾸지 않는다 — build 작업(288차 전에는 배포 작업)의 npm run build와 같은 dist), 재는 조건·배포 내용은 그대로. 이미지 판이 바뀐 첫 실행은 배포 작업이 글꼴을
   # 남기기 전이라 스크립트가 apt로 깔 수 있어 기다림 10분·작업 15분(ci-guard 20번)
   baseline-reports:
     runs-on: ubuntu-latest
@@ -167,8 +167,8 @@ jobs:
       - name: Start installing mobile audit tools in the background
         run: |
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
-      # 276차: 배포 작업이 남기는 빌드(mobile-baseline-<커밋>)를 기다리지 않고 같은 vite build로 — 글꼴·lighthouse 깔기·Chrome 데우기와 겹친다
-      - name: Build this commit for the baseline (the deploy job's vite build)
+      # 276차: build 작업(288차 전에는 배포 작업)이 남기는 빌드(mobile-baseline-<커밋>)를 기다리지 않고 같은 vite build로 — 글꼴·lighthouse 깔기·Chrome 데우기와 겹친다
+      - name: Build this commit for the baseline (the build job's vite build)
         run: npx vite build
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         timeout-minutes: 10

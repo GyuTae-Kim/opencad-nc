@@ -467,7 +467,17 @@ describe('(B) main 배포 — 시험은 PR CI와 같은 조각, 올리기는 빌
     if (!shardList(test) || shardList(test) !== shardList(c.test ?? '')) bad.push(`조각 목록 deploy [${shardList(test)}] · ci [${shardList(c.test ?? '')}]`);
     if (!vitestLine(test) || vitestLine(test) !== vitestLine(c.test ?? '')) bad.push(`시험 명령 deploy 「${vitestLine(test)}」 · ci 「${vitestLine(c.test ?? '')}」`);
     if (vitestLine(test) && !vitestLine(test).endsWith(`/${shardList(test).split(',').length}`)) bad.push(`조각 수와 --shard 분모가 다름: ${vitestLine(test)}`);
-    if (/run: npm test\b/.test(dep)) bad.push('한 러너 전체 시험(npm test)이 남음');
+    // 한 러너 전체 시험이 남지 않음: 주석 줄을 뺀 글의 줄마다(`run: |` 여러 줄 안도) npm test·npm run test(test:seo처럼 뒤붙은 이름은 아님)·vitest가
+    // --shard 없이 있으면(이름 줄은 뺌). 288차 끝 묶음 첫 번 뒤 — 그 전 판은 `run: npm test` 한 줄 꼴만 봐 여러 줄 run·조각 없는 vitest를 놓쳤다
+    const fullRuns = (y: string): string[] =>
+      y
+        .replace(/^\s*#.*\n/gm, '')
+        .split('\n')
+        .filter((l) => /\bnpm (?:test|t|run test)(?![\w:-])|\bvitest\b/.test(l) && !/--shard=/.test(l) && !/^\s*-?\s*name:/.test(l))
+        .map((l) => l.trim());
+    if (fullRuns(dep).length) bad.push(`한 러너 전체 시험(npm test·조각 없는 vitest)이 남음: ${fullRuns(dep).join(' | ')}`);
+    const probe = '  # 전체 시험(npm test)\n      - run: |\n          npm ci\n          npm test\n      - run: npx vitest run\n      - run: npm run test:seo\n      - run: npx vitest run --shard=${{ matrix.shard }}/5\n';
+    if (fullRuns(probe).join(' | ') !== 'npm test | - run: npx vitest run') bad.push(`판별이 여러 줄 run·조각 없는 vitest를 놓침: [${fullRuns(probe).join(' | ')}]`);
     if (!/lscpu/.test(test) || !/timeout-minutes: \d+/.test(test)) bad.push('시험 조각 작업에 러너 정보 줄·timeout-minutes가 있어야(272차)');
     // ci.yml 조각 1의 main 쪽 줄(형 검사·test:seo·빌드) 뜻은 build 작업이 맡는다(npm run build = tsc --noEmit · vite build · 두 검사)
     if (!/run: npm run build\b/.test(build) || !/run: npm run test:seo\b/.test(build)) bad.push('build 작업에 npm run build·npm run test:seo가 있어야');
