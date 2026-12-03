@@ -707,8 +707,12 @@ export function detectLatheSystem(head: string): LatheSystemGuess {
   for (const raw of code.split('\n')) {
     if (!/G/i.test(raw)) continue;
     const gs = new Set<number>();
-    const re = /(?<![A-Z_#])G\s*(\d{1,3})(\.\d)?(?![\d.])/gi;
-    for (let m = re.exec(raw); m; m = re.exec(raw)) if (!m[2]) gs.add(+m[1]!);
+    // 292차: 앞 글자(글자·_·#) 검사를 정규식 뒤돌아보기로 하지 않는다 — iOS Safari 15.4~16.3·Safari 16.0~16.3은 그 꼴을 몰라 이 글이 든 해석 워커가
+    // 통째로 읽히지 않았다(SyntaxError — 모든 파일 열기가 「워커를 받지 못했습니다」). 같은 차례·같은 결과: 앞 글자가 걸리면 그 G는 건너뛰고 한 글자 뒤부터 다시 찾는다
+    const re = /G\s*(\d{1,3})(\.\d)?(?![\d.])/gi;
+    for (let m = re.exec(raw); m; m = re.exec(raw))
+      if (/[A-Z_#]/i.test(raw[m.index - 1] ?? '')) re.lastIndex = m.index + 1;
+      else if (!m[2]) gs.add(+m[1]!);
     if (!gs.size) continue;
     const xz = coord.test(raw);
     const motion = gs.has(0) || gs.has(1) || gs.has(2) || gs.has(3) || gs.has(32) || gs.has(33);
