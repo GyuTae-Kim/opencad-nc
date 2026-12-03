@@ -1442,5 +1442,7 @@
   "{0}: 최근 문서에서 지웠습니다.": "{0}: removed from recent documents.",
   "되돌리기": "Undo",
   "기계·읽기 설정을 기본값으로 돌렸습니다.": "Machine & reading settings were reset to defaults.",
-  "기억한 공구 값을 지웠습니다.": "Forgot the saved tool values."
+  "기억한 공구 값을 지웠습니다.": "Forgot the saved tool values.",
+  "확대": "Zoom in",
+  "축소": "Zoom out"
 }
