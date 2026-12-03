@@ -558,7 +558,8 @@ export class NcViewerApp implements PanelHost {
     this.workspace = h('main', { class: 'workspace' });
     this.viewEl = h('div', { class: 'view', hidden: true });
     this.startError = h('div', { class: 'start-error', role: 'alert', hidden: true });
-    this.recentList = h('ul', { class: 'recent-list' });
+    // 306차(WCAG 1.3.1): 글머리표를 지운 목록(list-style: none)은 WebKit(Safari·iOS VoiceOver)이 목록 뜻을 빼 몇 개 중 몇째인지 듣지 못했다 — role=list를 밝힌다(모양 그대로)
+    this.recentList = h('ul', { class: 'recent-list', role: 'list' });
     this.recentCard = this.buildRecent();
     this.startEl = this.buildStart();
     // 143차: 알림은 바뀌는 단계 글 칸만(덮개는 알림 영역이 아님 — role=status는 영역 전체를 읽어 「취소」 버튼 이름까지 읽혔다)

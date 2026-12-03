@@ -128,6 +128,7 @@
   "tests/app/status-live231.test.ts": 639,
   "tests/app/storage-fail242.test.ts": 2575,
   "tests/app/storagefail277.test.ts": 1443,
+  "tests/app/structure306.test.ts": 6425,
   "tests/app/tangent.test.ts": 71,
   "tests/app/target-size222.test.ts": 12909,
   "tests/app/text-spacing225.test.ts": 70,

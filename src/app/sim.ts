@@ -179,6 +179,16 @@ const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 
 /**
+ * 306차(WCAG 1.3.1): el의 이름을 보이는 글 칸 by로 잇는다(by에 id가 없으면 붙임) — 깎기 탭 이름-값 줄의 값 칸·칸 묶음·공구 표.
+ * 정보 탭 panel-info.ts nameBy와 같은 꼴(그 함수를 가져오면 정보 탭 조각을 끌어와 여기 둔다 — readNum과 같은 까닭)
+ */
+let byN = 0;
+function nameBy(el: Element, by: Element): void {
+  if (!by.id) by.id = `sim-by-${++byN}`;
+  el.setAttribute('aria-labelledby', by.id);
+}
+
+/**
  * 255차: 소재 상자 한 축을 깎기 격자에 쓸 수 있는지 — 최대가 최소보다 크고 두 끝과 그 차가 float32(높이 격자·메시 꼭짓점)에 든다.
  * 전에는 크기만 견줘, 받는 수 둘(최소 -1e308·최대 1e308)의 차가 무한대면 격자 칸 수가 NaN이라 배열을 만들다 RangeError(「메모리가 모자랍니다」로 알림),
  * float32 밖(Z 1e39)이면 높이가 무한대였다 — 이제 이미 있는 소재 상자 오류 글과 그 축 칸 틀림(begin·axisRow가 함께)
@@ -1036,8 +1046,21 @@ export class SimView {
     if (key && this.key !== key) this.prepare(d);
     const panel = !d.nc ? this.panel : null;
     const u = unitLabel(d.scene.units);
-    const row = (k: string, ...v: (Node | string)[]): HTMLElement => h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, k), h('span', { class: 'v sim-v' }, ...v));
+    // 306차(WCAG 1.3.1): 이름·값 줄(단위·정한 곳·격자)은 이름 칸 term·값 칸 definition(이름 = 이름 칸 — dt·dd 짝, 정보 탭 pair와 같은 꼴), 칸 여럿 묶음(fields)은
+    // role=group(이름 = 보이는 묶음 제목) — 화면 읽기에 이름과 값이 따로 놓인 글·묶음 이름 없는 칸이었다. 모양·글 그대로
+    const row = (k: string, ...v: (Node | string)[]): HTMLElement => {
+      const key = h('span', { class: 'k', role: 'term' }, k);
+      const val = h('span', { class: 'v sim-v', role: 'definition' }, ...v);
+      nameBy(val, key);
+      return h('div', { class: 'prop-row edit' }, key, val);
+    };
     const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+    const fields = (title: string, ...children: (Node | null)[]): HTMLElement => {
+      const sec = group(title, ...children);
+      sec.setAttribute('role', 'group');
+      nameBy(sec, sec.firstElementChild!);
+      return sec;
+    };
     // 127차: 풀이(title — 마우스를 올려야 뜨는 풍선 글)는 휴대폰·태블릿에서 볼 수 없어 같은 글을 상자 바로 밑의 손가락 기기 안내 줄로도 둔다
     // (styles.css coarse-only — 마우스 기기는 감춘다, panel-info.ts withTips와 같은 길). 풀이가 없으면 줄도 없다
     // 142차: 풀이는 상자 자신의 title에도 — 화면 읽기의 설명은 상자 자신의 title 차례이고(HTML-AAM) 감싼 label의 title은 쓰지 않는다
@@ -1082,7 +1105,7 @@ export class SimView {
         ),
       );
     else head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양, 공구 아래로 파인 곳(언더컷), 공구 홀더·자루 충돌은 보지 않습니다.'));
-    body.append(group('소재 깎기 시뮬레이션', ...head));
+    body.append(fields('소재 깎기 시뮬레이션', ...head));
     if (panel && this.on && !this.block && this.opSteps().length) {
       this.stepTab = this.buildSteps(false);
       this.fillSteps(this.stepTab);
@@ -1165,7 +1188,7 @@ export class SimView {
             ? '프로그램의 공작물(BLK FORM)'
             : '절삭 범위에서 추정';
       body.append(
-        group(
+        fields(
           '소재',
           axisRow('X 범위', 0),
           axisRow('Y 범위', 1),
@@ -1194,7 +1217,7 @@ export class SimView {
     color.addEventListener('change', () => this.setOptions({ color: color.value as SimColorMode }));
     const s = this.spec;
     body.append(
-      group(
+      fields(
         '격자·색',
         h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, '해상도(긴 변 칸)'), res),
         s ? row('격자', `${fmtInt(s.nx - 1)} × ${fmtInt(s.ny - 1)}칸 · 칸 ${fmtNum(Math.max(s.dx, s.dy), 3)} ${u}`) : null,
@@ -1282,6 +1305,9 @@ export class SimView {
         forget,
       ),
     );
+    // 306차(WCAG 1.3.1): 공구 표 이름 = 방금 붙인 묶음의 제목 「공구」(칸 이름은 공구마다 aria-label이고 표가 그 칸들의 묶음 — 묶음 역할은 두지 않는다)
+    const tools = body.lastElementChild!;
+    nameBy(tools.querySelector('table')!, tools.firstElementChild!);
   }
 
   // ───────────────────────── 판재 가공 하나씩 따라가기 ─────────────────────────
