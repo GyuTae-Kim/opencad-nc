@@ -94,7 +94,8 @@ const SRC: readonly (readonly [string, string])[] = tsFiles('src').map((p) => [p
 const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is-busy', 'locked', 'no-doc', 'no-dir', 'off', 'on', 'open', 'sel', 'shut', 'warn'] as const;
 /** 상태가 아닌 이름(자리·배치·이름표·모양) */
 // 279차 walk: 걸음 버튼 표지(Enter를 누르고 있으면 되풀이마다 누름 — app.ts onKey가 읽기만, 모양 없음)
-const OTHER_CLASS = ['code', 'icon', 'language-control-floating', 'play-btn', 'walk'] as const;
+// 297차 clickable: 누를 수 있는 표 줄 꼴(styles.css tr.clickable — 손가락 꼴·올림 바탕뿐, 상태 아님). 갈 줄이 없는 공구 줄(panel-info.ts renderTools)만 빼려고 틀 조건이 됐다
+const OTHER_CLASS = ['clickable', 'code', 'icon', 'language-control-floating', 'play-btn', 'walk'] as const;
 /** 상태 aria 속성과 상태가 아닌 aria 속성(이름·풀이·관계·알림 영역·값 글) */
 const STATE_ARIA = ['busy', 'checked', 'current', 'expanded', 'invalid', 'pressed', 'selected'] as const;
 const OTHER_ARIA = ['atomic', 'controls', 'describedby', 'description', 'haspopup', 'hidden', 'label', 'labelledby', 'live', 'modal', 'orientation', 'valuenow', 'valuetext'] as const;
