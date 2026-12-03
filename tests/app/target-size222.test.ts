@@ -199,6 +199,8 @@ const TABLE: readonly Entry[] = [
   { n: 35, sel: 'label.prop-row', name: '설정 줄(고르기·숫자 칸을 감싼 라벨)', wide: '24 넘음', phone: '24 넘음', kb: '안 칸' },
   { n: 36, sel: 'input.num-input', name: '숫자 칸', wide: '24 넘음', phone: '24 넘음', kb: 'Tab' },
   { n: 37, sel: '.site-intro a', name: '앱이 서기 전 안내 링크(index.html — 앱이 서면 지움)', wide: '글줄 안', phone: '글줄 안', kb: 'Tab' },
+  // 309차(WCAG 2.4.1): 쪽 맨 앞 건너뛰기 링크 — 초점이 갈 때만 보임(보일 때 32px 높이), 쪽 첫 Tab
+  { n: 38, sel: '.skip-link', name: '본문으로 건너뛰기 링크(초점이 갈 때만 보임)', wide: '24 넘음', phone: '24 넘음', kb: 'Tab' },
   { n: 99, sel: '#opencad-analytics-choice button', name: '방문 통계 동의 상자 버튼(사이트 도구 — 인라인 크기)', wide: '24 넘음', phone: '24 넘음', kb: 'Tab' },
 ];
 
@@ -326,6 +328,8 @@ function rulesOf(text: string, file: string): Rule[] {
       // 숨김 상태는 셈 밖(보일 때의 크기): :not([hidden])은 맞는 것으로, [hidden] 규칙은 뺀다. 특정도는 원래 선택자로
       const sel = s.replace(/:not\(\[hidden\]\)/g, '');
       if (sel.includes('[hidden]')) continue;
+      // 309차: 초점이 없을 때만 1화소로 자르는 규칙(건너뛰기 링크 — 초점이 갈 때만 보임)도 숨김 상태 — 셈 밖(보일 때의 크기)
+      if (sel.includes(':not(:focus)')) continue;
       out.push({ media: m, sel, spec: spec(s), order: ORDER++, key: keyOf(sel), decls });
     }
   };

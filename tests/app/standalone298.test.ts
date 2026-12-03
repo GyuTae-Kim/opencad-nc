@@ -124,9 +124,10 @@ const rule = (sheet: string, media: string, sel: string): CssRule | undefined =>
 const cssVar = (r: CssRule | undefined, name: string): string | undefined => new RegExp(`${name}: ([^;]+)`).exec(r?.body ?? '')?.[1]?.trim();
 
 /** 앱 화면 링크 표: 독립 창에서 새 창으로 여는 꼴(늘 — 보통 탭도 새 창 / 독립 창만 — 보통 탭은 같은 탭) */
-const LINKS: Readonly<Record<string, '늘' | '독립 창'>> = {
+const LINKS: Readonly<Record<string, '늘' | '독립 창' | '쪽 안'>> = {
   toolsLink: '독립 창', // L1 같은 출처 도구 목록(앱 범위 밖) — 보통 탭은 같은 탭(261차 bfcache 되살림 설계)
   repoLink: '늘', // L2 GitHub
+  skip: '쪽 안', // L3 309차 본문으로 건너뛰기(href '#' — 누름 기본 동작을 막고 본문 첫 칸에 초점, 주소·창을 떠나지 않음)
 };
 /** 「새로 고친 뒤」처럼 브라우저 띠(새로 고침)에 기대는 안내 글이 있는 자리(T1·T2) — 독립 창은 설정 메뉴 「새로 고침」이 그 길 */
 const RELOAD_TEXTS: readonly string[] = ['src/app/core.ts', 'src/app/protocol.ts'];
@@ -163,6 +164,11 @@ describe('298차 (A) 독립 창 — 소스 글', () => {
         continue;
       }
       const [, name, attrs] = m as unknown as [string, string, string];
+      // 309차: 쪽 안 링크(href '#')는 독립 창에서도 떠나지 않는다 — 누름에서 기본 동작을 막는지는 bypass309가 본다
+      if (/href: '#'/.test(attrs)) {
+        seen[name] = '쪽 안';
+        continue;
+      }
       const href = /href: (\w+)/.exec(attrs)?.[1];
       if (!href || !/^https?:/.test(urls.get(href) ?? '')) bad.push(`${name}: href ${href} — 바깥 주소 상수가 아님`);
       const always = /target: '_blank'/.test(attrs) && /rel: 'noopener'/.test(attrs);

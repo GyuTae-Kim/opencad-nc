@@ -176,6 +176,7 @@ const KEEP: Readonly<Record<string, string>> = {
   'table.grid th': 'K5 sticky 표 머리 — 인쇄에서는 제자리',
   '.language-control-floating': 'K6 site-kit 언어 메뉴 — site-kit 몫(보고만)',
   '.language-list': 'K6 site-kit 언어 목록 — site-kit 몫(보고만)',
+  '.skip-link': 'K7 309차 본문으로 건너뛰기 링크 — 초점이 없으면 1화소로 자름(인쇄 쪽에 나오지 않음)',
 };
 
 describe('262차 인쇄 — CSS 글(@media print 한 덩이)', () => {

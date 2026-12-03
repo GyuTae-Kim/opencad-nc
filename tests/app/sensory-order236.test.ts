@@ -115,6 +115,8 @@ const RULES: readonly Rule[] = [
   { row: 'N29', file: 'src/app/shortcuts.css', sel: '.sc-back', decl: 'position: fixed', judge: '통과' },
   { row: 'N30', file: 'src/app/shortcuts.css', sel: '.sc-live', decl: 'position: absolute', judge: '셈 밖' },
   { row: 'N31', file: 'src/view/vlist.css', sel: '.vlist-rows', decl: 'position: absolute', judge: '통과' },
+  // 309차: 건너뛰기 링크 — DOM 첫 칸(#app 맨 앞)이고 보일 때(초점) 화면 맨 위 왼쪽이라 읽는 차례·보이는 차례가 같다
+  { row: 'N32', file: S, sel: '.skip-link', decl: 'position: absolute', judge: '통과' },
 ];
 
 function srcFiles(dir: string, ext: string): string[] {
@@ -168,7 +170,7 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(rowsOf(CODES, '실패')).toEqual([]);
   });
 
-  it('(나) CSS의 차례를 바꿀 수 있는 규칙 31(grid-row 4·absolute 22·fixed 5)은 모두 표에 — order·flex 뒤집기·grid-area·grid-column 0', () => {
+  it('(나) CSS의 차례를 바꿀 수 있는 규칙 32(grid-row 4·absolute 23·fixed 5)은 모두 표에 — order·flex 뒤집기·grid-area·grid-column 0', () => {
     const seen: string[] = [];
     for (const f of srcFiles('src', '.css')) {
       const text = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -182,8 +184,8 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     }
     expect(seen.sort()).toEqual(RULES.map((r) => `${r.file}\t${r.sel}\t${r.decl}`).sort());
     const kinds = RULES.map((r) => r.decl.replace(/: \d$/, ''));
-    expect(['grid-row', 'position: absolute', 'position: fixed'].map((k) => kinds.filter((x) => x === k).length)).toEqual([4, 22, 5]);
-    expect(rowsOf(RULES, '통과')).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N9', 'N13', 'N14', 'N15', 'N16', 'N19', 'N20', 'N22', 'N25', 'N26', 'N27', 'N29', 'N31']);
+    expect(['grid-row', 'position: absolute', 'position: fixed'].map((k) => kinds.filter((x) => x === k).length)).toEqual([4, 23, 5]);
+    expect(rowsOf(RULES, '통과')).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N9', 'N13', 'N14', 'N15', 'N16', 'N19', 'N20', 'N22', 'N25', 'N26', 'N27', 'N29', 'N31', 'N32']);
     expect(rowsOf(RULES, '셈 밖').length).toBe(13);
     expect(rowsOf(RULES, '실패')).toEqual([]);
   });
@@ -191,6 +193,8 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
   it('(나) 판정이 기대는 DOM 차례 코드가 그대로 — 격자 줄 = 붙이는 차례, 펼침 상자는 여는 버튼 뒤, 패널 손잡이는 첫 자식, 알림 ×는 끝', () => {
     const app = read('src/app/app.ts');
     expect(app).toContain('root.append(titlebar, toolbar, this.workspace, status, ');
+    // 309차 N32: 건너뛰기 링크는 앱 뿌리 맨 앞
+    expect(app).toContain('root.prepend(skip);');
     expect(app).toContain('this.workspace.append(this.viewEl, this.startEl);');
     expect(app).toContain('this.viewEl.append(this.aimLayer, this.measureBar, this.noticeBar, this.playStrip.el);');
     expect(app).toContain("h('div', { class: `menu-wrap ${cls}`.trim() }, button, list)");

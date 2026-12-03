@@ -130,6 +130,9 @@ const FLOAT: readonly Float[] = [
   { row: 26, ...S(".menu button[aria-checked='true']::before"), verdict: '없음', what: '메뉴 고른 점 — 제 항목 왼쪽 여백(26px) 안', ev: [{ css: ['padding', /^0 10px 0 26px$/], at: S('.menu button') }, { css: ['left', /^9px$/] }, { css: ['width', /^8px$/] }] },
   { row: 27, ...S('.sec-handle::after'), verdict: '일부', view: true, what: '단면 손잡이 화살표', ev: [{ css: ['left', /^50%$/] }, { css: ['border-left', /^8px solid/] }] },
   { row: 28, sheet: 'shortcuts', media: '', sel: '.sc-live', verdict: '없음', what: '창을 닫은 뒤 알림 영역 — 1화소로 자름', ev: [{ css: ['width', /^1px$/] }, { css: ['clip', /^rect\(0 0 0 0\)$/] }] },
+  // 309차(WCAG 2.4.1): 쪽 맨 앞 건너뛰기 링크 — 초점을 받은 동안만 제목 막대 왼쪽 위(앱 이름 위)에 보이고 초점이 떠나면 1화소(다른 초점 칸을 덮지 않음), 그 동안은 z 60으로
+  // 제목 막대·펼친 메뉴(40) 위(단축키 창 덮개 75·알림 상자 80 아래 — 창이 열린 동안 링크는 inert, shortcuts.test 206차 층 차례)
+  { row: 29, ...S('.skip-link'), verdict: '없음', what: '본문으로 건너뛰기 링크 — 초점을 받은 동안만 보임', ev: [{ css: ['clip', /^rect\(0 0 0 0\)$/], at: S('.skip-link:not(:focus)') }, { css: ['z-index', /^60$/] }] },
 ];
 
 /** 표 줄 근거 가운데 맞지 않는 것 */
@@ -178,13 +181,14 @@ afterEach(() => {
 });
 
 describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
-  it('소스 글: 세 CSS 파일의 떠 있는 칸 규칙(fixed·absolute·sticky·z-index)은 모두 FLOAT 표에(새 규칙은 판정과 함께 표에), 표 줄의 규칙은 모두 있다 — 28개: 통째 1·일부 10·없음 13·예외 4', () => {
+  it('소스 글: 세 CSS 파일의 떠 있는 칸 규칙(fixed·absolute·sticky·z-index)은 모두 FLOAT 표에(새 규칙은 판정과 함께 표에), 표 줄의 규칙은 모두 있다 — 29개: 통째 1·일부 10·없음 14·예외 4', () => {
     const seen = floats().map(where);
     const keys = FLOAT.map(where);
     expect({ outside: seen.filter((k) => !keys.includes(k)), stale: keys.filter((k) => !seen.includes(k)), twice: keys.filter((k, i) => keys.indexOf(k) !== i) }).toEqual({ outside: [], stale: [], twice: [] });
     const count = (v: Verdict): number => FLOAT.filter((f) => f.verdict === v).length;
-    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([28, 1, 10, 13, 4]);
-    // 줄 번호는 progress.md 표 차례(1~28 — 겹치지 않음)
+    // 309차: 건너뛰기 링크(29 — 없음) 28 → 29
+    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([29, 1, 10, 14, 4]);
+    // 줄 번호는 progress.md 표 차례(1~29 — 겹치지 않음)
     expect(FLOAT.map((f) => f.row)).toEqual(FLOAT.map((_, i) => i + 1));
   });
 

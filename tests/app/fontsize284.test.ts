@@ -153,6 +153,8 @@ const NO_TEXT: readonly string[] = [
   'styles .language-trigger',
   `styles ${PHONE_TITLE} .language-trigger`,
   'shortcuts .sc-live',
+  // 309차: 건너뛰기 링크의 초점 없는 꼴(1화소로 감춤 — 초점이 가면 빠지고 바탕 규칙 .skip-link는 min-height라 글에 맞춰 늚)
+  'styles .skip-link:not(:focus)',
 ];
 
 // ───────────────────────── 셈 ─────────────────────────

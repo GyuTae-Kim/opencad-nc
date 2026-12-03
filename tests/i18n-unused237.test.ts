@@ -25,11 +25,11 @@ const DICTS = Object.fromEntries(
   LANGS.map((l) => [l, JSON.parse(readFileSync(join(ROOT, 'site/locales', `${l}.json`), 'utf8')) as Record<string, string>]),
 );
 
-/** 237차에 네 사전에서 함께 뺀 열쇠 38 — 갈래마다(마지막으로 쓰던 커밋은 git log -S) */
+/** 237차에 네 사전에서 함께 뺀 열쇠 38 — 갈래마다(마지막으로 쓰던 커밋은 git log -S). 309차: 「본문으로 건너뛰기」는 건너뛰기 링크(app.ts)로 다시 써 네 사전에 옛 번역 그대로 다시 넣고 여기서 뺌 → 37 */
 const REMOVED: readonly string[] = [
-  // 사이트 글 27: 84846aa(#7) 처음 사전에 함께 들어와 이 앱 원문·index.html·site·public에 쓴 적 없음(소개 쪽·차례·건너뛰기·이동 경로 이름·다른 앱 낱말)
+  // 사이트 글 26: 84846aa(#7) 처음 사전에 함께 들어와 이 앱 원문·index.html·site·public에 쓴 적 없음(소개 쪽·차례·이동 경로 이름·다른 앱 낱말)
   '3D 형상을 다룹니다', '가공 데이터까지,', '가구 설계부터', '개념 모델', '개발에 연결하는 방법', '다음 문제를', '도면·3D 모델·공구 경로를 엽니다',
-  '무료 캐드 뷰어로', '본문으로 건너뛰기', '실제 화면', '어떤 도구인가요?', '오픈캐드', '작성', '주요 메뉴', '준비 중', '지금 쓸 수 있는 뷰어',
+  '무료 캐드 뷰어로', '실제 화면', '어떤 도구인가요?', '오픈캐드', '작성', '주요 메뉴', '준비 중', '지금 쓸 수 있는 뷰어',
   '지원 범위와 확인할 점', '처음 사용하는 순서', '캐드 뷰어 사용 안내', '함께 풀어 보고 싶습니다', '현재 위치',
   '갱신', '도면층', '면 고르기', '면 선택', '모형', '비용',
   // 방문 통계 묶음 이름 5: f1ea6dc(#5) src 방문 통계 → 740239a(#17) site-kit으로 옮김, 지금 site-kit 묶음에도 없음(화면에 내지 않음)
@@ -72,8 +72,8 @@ const TEXT: Record<string, (readonly [string, string])[]> = Object.fromEntries(
 );
 
 describe('쓰는 곳이 없는 사전 열쇠 정리(237차)', () => {
-  it('뺀 열쇠 38은 네 사전 어디에도 없고, 네 사전 열쇠 모음이 같다', () => {
-    expect(REMOVED).toHaveLength(38);
+  it('뺀 열쇠 37(309차 다시 쓴 하나 뺌)은 네 사전 어디에도 없고, 네 사전 열쇠 모음이 같다', () => {
+    expect(REMOVED).toHaveLength(37);
     expect(new Set(REMOVED).size).toBe(REMOVED.length);
     const keys = Object.keys(DICTS.en!).sort();
     for (const l of LANGS) {
