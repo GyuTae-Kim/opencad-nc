@@ -8,7 +8,7 @@
  * (B) main 배포 워크플로가 시험을 PR CI와 같은 조각으로 나눠 돌고, 올리기가 빌드·시험 뒤에 같은 열쇠의 빌드로만 오는지 정적 글로 본다.
  * 깎기 탭 시계는 useSimTimers(18번), 전역 가짜·감시·듣개는 파일 끝에 되돌린다(19번).
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -494,6 +494,31 @@ describe('(B) main 배포 — 시험은 PR CI와 같은 조각, 올리기는 빌
     if (/needs:/.test(j['baseline-reports'] ?? '')) bad.push('baseline-reports가 다른 작업을 기다림(276차 — needs 없음)');
     if (!/^concurrency:\n {2}group: pages\n {2}cancel-in-progress: true/m.test(dep)) bad.push('concurrency가 바뀜');
     expect(bad).toEqual([]);
+  });
+
+  // 296차(작업 시간 제한 감사): 작업 단위 timeout-minutes가 없으면 멈춘 작업(새지 않는 시계·워커 걸림·apt 걸림)이 기본 360분 동안 PR 검사·배포를 붙잡는다(ci test·deploy build·deploy가 없었다).
+  // 값 = 최근 실행 가장 긴 작업 시간 × 3 이상(올림, 최소 10분 — 글꼴 apt 길이 있는 작업은 그 길(326초 — ci-guard 20번) × 3보다 넉넉히). 새 작업·새 워크플로는 값과 까닭을 이 표에 더한다
+  it('296차: 세 워크플로의 작업마다 작업 단위 timeout-minutes가 있고 표와 같다(빠진 작업·표 밖 작업·값 바뀜을 모두 메시지로)', () => {
+    const LIMITS: Record<string, Record<string, number>> = {
+      'ci.yml': { test: 10 },
+      'deploy.yml': { build: 10, test: 15, deploy: 20, 'baseline-reports': 15 },
+      'mobile-validation.yml': { 'validate-mobile': 20, 'browser-check': 15 },
+    };
+    const bad: string[] = [];
+    const files = readdirSync(join(ROOT, '.github/workflows')).filter((n) => /\.ya?ml$/.test(n)).sort();
+    if (JSON.stringify(files) !== JSON.stringify(Object.keys(LIMITS).sort())) bad.push(`워크플로 [${files.join(', ')}] — 표에 더한다`);
+    for (const f of files) {
+      const jobs = jobsOf(read(`.github/workflows/${f}`));
+      for (const [name, body] of Object.entries(jobs)) {
+        const m = /^ {4}timeout-minutes: (\d+)\s*$/m.exec(body);
+        const want = LIMITS[f]?.[name];
+        if (!m) bad.push(`${f} ${name}: 작업 단위 timeout-minutes 없음(기본 360분)`);
+        else if (want === undefined) bad.push(`${f} ${name}: 표 밖 작업(${m[1]}분 — 값과 까닭을 표에)`);
+        else if (Number(m[1]) !== want) bad.push(`${f} ${name}: ${m[1]}분(표 ${want})`);
+      }
+      for (const name of Object.keys(LIMITS[f] ?? {})) if (!jobs[name]) bad.push(`${f} ${name}: 표의 작업이 없음`);
+    }
+    expect(bad, `작업 시간 제한 어김 ${bad.length}`).toEqual([]);
   });
 });
 

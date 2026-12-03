@@ -2059,6 +2059,19 @@ table.sim-tools .sim-num .num-input {
   width: 5.2em;
 }
 
+/* 296차(WCAG 2.3.3 — 움직임 줄이기): OS·브라우저의 「동작 줄이기」(prefers-reduced-motion: reduce)를 켠 사용자에게도 읽는 중 진행 막대가 0.18초씩 미끄러졌다 —
+   전환·애니메이션 시간을 0으로(진행 막대는 움직이지 않고 그 자리 너비로 바로, 끌어 놓기 칸 색도 바로). 블록 하나로 모아 shortcuts.css·vlist.css 요소와 앞으로 더할 것도 덮는다.
+   질의 밖은 그대로(켜지 않은 사용자의 움직임 바뀜 0), 연 채 설정을 바꾸면 브라우저가 바로 다시 맞춘다(듣개 0). 카메라 움직임은 코어 animate: 'auto'(app.ts) 몫(motion296).
+   강제 색 덩이(아래)가 파일 끝에 남게 그 앞에 둔다(forced-colors259) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
 /* 259차(WCAG 1.4.11·4.1.2·1.4.1 — 강제 색 모드: Windows 대비 테마): 브라우저가 글·바탕·테두리·바깥선 색을 시스템 색으로 바꾸고 그림자를 지워(바탕은 투명도만 남음)
    바탕·그림자·색으로만 보이던 켬·고름·지금 줄·찾은 줄·고른 점·진척 채움·손잡이 막대가 꺼진 것과 같아졌다. 켬·고름은 Highlight 바탕(고른 코드 줄의 줄 번호·글 칸도),
    강조한 표 줄은 칸 위아래 선(줄 안 버튼·칩 글 색은 강제 글 색이라 Highlight 위 대비가 낮다), 재생 중인 줄은 안쪽 바깥선, 찾은 줄은 글 밑줄(배치 그대로), 바탕만으로 그린 칸은 CanvasText.
