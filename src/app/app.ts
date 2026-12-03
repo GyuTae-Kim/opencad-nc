@@ -700,6 +700,9 @@ export class NcViewerApp implements PanelHost {
         this.panel.onMeasure();
         // 266차: 코드 줄 높이(손가락 24·마우스 18)도 — 마우스로 만든 목록이 손가락에서 18px로 남았다
         this.panel.onPointer();
+        // 314차(WCAG 2.5.6·2.4.3): 넓은 화면에서 마우스 기기가 되면(태블릿에 키보드·트랙패드를 이음 — 휴대폰 판정은 그대로라 위 듣기는 오지 않는다) 측정 띠가 숨어(styles.css)
+        // 그 안 초점이 문서로 빠졌다(키보드로 처음부터 Tab) — 153차 휴대폰 ↔ 넓은 화면 바뀜과 같이 3D 보기로
+        if (!this.touch && !isPhone() && document.activeElement?.closest('.measure-bar')) this.viewer?.canvas.focus({ preventScroll: true });
       });
     } catch {
       /* matchMedia가 없는 환경 */
