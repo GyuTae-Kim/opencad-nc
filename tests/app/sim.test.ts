@@ -390,7 +390,13 @@ describe('깎기 탭', () => {
     expect(body.querySelector('.sim-status')!.textContent).toBe('꺼져 있습니다 — 켜면 재생 막대를 따라 소재를 깎아 보입니다.');
     // 127차: 상자 풀이는 그 상자 바로 밑에 같은 글의 손가락 기기 안내 줄로도(풍선 글은 그대로). 풀이가 없는 「공구 경로도 보이기」는 줄 없음
     const simHint = '재생 막대를 따라 공구가 소재를 깎은 모양을 그립니다(앞으로 감기는 이어서, 되감기는 저장점에서 다시 계산).';
-    expect(coarseTips(body)).toEqual([['P', 'hint coarse-only', simHint, simHint]]);
+    // 322차(WCAG 3.3.5): T3 드릴의 끝 각 칸 풀이(칸 title — 단위·받는 범위)도 표 밑 손가락 기기 안내 줄로(표라 칸 밑 대신 표 밑 — 바로 앞은 표 칸이라 title 없음)
+    const angleTip = '끝 꼭지각(도)입니다. 1~179 사이로, 드릴은 보통 118입니다.';
+    expect(coarseTips(body)).toEqual([
+      ['P', 'hint coarse-only', simHint, simHint],
+      ['P', 'hint coarse-only', null, angleTip],
+    ]);
+    expect(body.querySelector<HTMLInputElement>('input[aria-label="T3 끝 각(도)"]')!.title).toBe(angleTip);
     // 공구 표: 주석의 지름·이름(T3 DRILL은 드릴)
     const kinds = [...body.querySelectorAll<HTMLSelectElement>('table.sim-tools select')].map((s) => s.value);
     expect(kinds).toEqual(['flat', 'flat', 'drill']);

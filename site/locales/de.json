@@ -1025,6 +1025,8 @@
   "T{0} 지름": "T{0} Durchmesser",
   "T{0} 모서리 R": "T{0} Eckenradius",
   "T{0} 끝 각(도)": "T{0} Spitzenwinkel (Grad)",
+  "모서리 반지름입니다. 지름과 같은 단위로, 공구 반지름까지 씁니다.": "Eckenradius in derselben Einheit wie der Durchmesser, höchstens der Werkzeugradius.",
+  "끝 꼭지각(도)입니다. 1~179 사이로, 드릴은 보통 118입니다.": "Spitzenwinkel in Grad, zwischen 1 und 179 (bei Bohrern meist 118).",
   "시뮬레이션을 계산하지 못했습니다: {0}": "Simulation konnte nicht berechnet werden: {0}",
   "시뮬레이션을 불러오지 못했습니다: {0}": "Simulation konnte nicht geladen werden: {0}",
   "언어 선택": "Sprache wählen",

@@ -180,6 +180,13 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 정보 탭 조각 panel-info.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
+/**
+ * 322차(WCAG 3.3.5 문맥 도움): 공구 표 모서리 R(불 노즈)·끝 각(드릴·V 날) 칸은 받는 범위가 화면 어디에도 없었고, 넘는 값은 오류 없이 끝 값으로 깎았다
+ * (src/sim/tool.ts simTool — 모서리 R은 공구 반지름까지, 끝 각은 1~179; 다시 그린 칸이 끝 값으로 바뀜). 모서리 R은 보이는 열 머리에 단위도 없었다 —
+ * 그 칸 자신의 title(화면 읽기 설명·마우스 풍선 글 — 142차 꼴)과 표 밑 손가락 기기 안내 줄(127차 꼴)에 단위·범위를 둔다
+ */
+const CORNER_TIP = '모서리 반지름입니다. 지름과 같은 단위로, 공구 반지름까지 씁니다.';
+const ANGLE_TIP = '끝 꼭지각(도)입니다. 1~179 사이로, 드릴은 보통 118입니다.';
 
 /**
  * 306차(WCAG 1.3.1): el의 이름을 보이는 글 칸 by로 잇는다(by에 id가 없으면 붙임) — 깎기 탭 이름-값 줄의 값 칸·칸 묶음·공구 표.
@@ -1260,8 +1267,9 @@ export class SimView {
       ),
     );
 
-    // 공구 표
+    // 공구 표(322차: tips = 표에 든 모서리 R·끝 각 칸의 풀이 — 표 밑 손가락 기기 안내 줄)
     const tbody = h('tbody');
+    const tips = new Set<string>();
     for (const r of this.rows) {
       // 123차: 이름으로 부른 공구(Heidenhain TOOL CALL "이름"·Siemens T="이름" — 해석기가 번호 100000부터 붙임)는 정보 탭·재생 띠·3D 묶음처럼 그 이름(파일 글).
       // 이름이 비었거나 없으면 「—」 그대로
@@ -1285,7 +1293,9 @@ export class SimView {
       let extra: HTMLElement | string = '';
       if (r.tool.kind === 'bull' || r.tool.kind === 'drill') {
         const isBull = r.tool.kind === 'bull';
-        const el = h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', class: 'num-input', ...label(isBull ? '모서리 R' : '끝 각(도)') });
+        const tip = isBull ? CORNER_TIP : ANGLE_TIP;
+        tips.add(tip);
+        const el = h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', class: 'num-input', title: tip, ...label(isBull ? '모서리 R' : '끝 각(도)') });
         el.value = String(isBull ? r.tool.corner : r.tool.angle);
         el.addEventListener('change', () => {
           const n = readNum(el, NUM_POS, (x) => x > 0);
@@ -1330,6 +1340,8 @@ export class SimView {
       group(
         '공구',
         h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, panel ? '공구' : '번호'), h('th', {}, '종류'), h('th', {}, `지름(${u || '단위'})`), h('th', {}, '모서리 R · 끝 각'), h('th', {}, '출처'))), tbody)),
+        // 322차: 모서리 R·끝 각 칸 풀이(칸 title — 마우스를 올려야 뜨는 풍선 글)를 휴대폰·태블릿에도 — 표라 칸 밑 줄 대신 표 밑(칸이 있는 것만, 차례 고정)
+        ...[CORNER_TIP, ANGLE_TIP].filter((t) => tips.has(t)).map((t) => h('p', { class: 'hint coarse-only' }, t)),
         panel
           ? h(
               'p',
