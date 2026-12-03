@@ -824,6 +824,7 @@
   "최근 문서 읽는 중": "Zuletzt geöffnete Datei wird gelesen",
   "최근 문서 읽는 중…": "Zuletzt geöffnete Datei wird gelesen…",
   "최근 문서는 이 기기의 이 브라우저에만 저장하며 서버로 보내지 않습니다.": "Zuletzt geöffnete Dateien werden nur in diesem Browser auf diesem Gerät gespeichert und nie an einen Server gesendet.",
+  "브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때).": "Sie gehen verloren, wenn der Browser Websitedaten löscht (privates Fenster geschlossen, Safari: 7 Tage ungenutzt).",
   "최근 문서를 모두 지웠습니다.": "Liste „Zuletzt geöffnet“ geleert.",
   "최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.": "Zuletzt geöffnete Dateien konnten nicht entfernt werden. Bitte gleich noch einmal versuchen.",
   "최근 문서에서 {0} 지우기": "{0} aus „Zuletzt geöffnet“ entfernen",
