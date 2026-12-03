@@ -77,6 +77,8 @@ export function advance(sec: number, dtMs: number, speed: number, total: number)
 /** 초 → "1:02:03" / "2:03.4" / "0:05.0" */
 export function formatDuration(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) sec = 0;
+  // 294차: 0.1초 반올림이 「60.0」이 되면(분 안 59.95초부터) 다음 분으로(1시간이면 시 꼴) — 전에는 「0:60.0」·「59:60.0」
+  if (sec < 3600 && (sec % 60).toFixed(1) === '60.0') sec = Math.ceil(sec);
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;

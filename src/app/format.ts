@@ -25,9 +25,11 @@ export function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   const s = ms / 1000;
   if (s < 10) return `${Number(s.toFixed(1))}초`;
-  if (s < 60) return `${Math.round(s)}초`;
-  const m = Math.floor(s / 60);
-  return `${m}분 ${Math.round(s - m * 60)}초`;
+  // 294차: 초를 먼저 반올림해 나눈다 — 전에는 59.6초가 「60초」, 119.6초가 「1분 60초」
+  const r = Math.round(s);
+  if (r < 60) return `${r}초`;
+  const m = Math.floor(r / 60);
+  return `${m}분 ${r - m * 60}초`;
 }
 
 /**
@@ -57,15 +59,25 @@ export const screenLanguage = (): string => screenLang || document.documentEleme
 export const fmtInt = (n: number): string => n.toLocaleString(numLang);
 
 /**
+ * 294차: 길이 글의 소수 자리 — 인치 문서는 넷째(인치 제어기 위치 표시 관례, 키보드 알림 keysnap.ts keySnapNumber와 같게), 그 밖은 셋째.
+ * 앱이 문서를 넣을 때(app.ts setDoc) 고친다. 전에는 인치 문서의 좌표·거리를 화면은 셋째(1.235), 화면 낭독기 측정 알림은 넷째(1.2346)로 읽었다
+ */
+let lenDigits = 3;
+export function setLengthUnits(u: string | undefined): void {
+  lenDigits = u === 'inch' ? 4 : 3;
+}
+
+/**
  * 숫자 → 글(소수 digits자리까지, 끝 0 없이, 천 단위 쉼표). 값이 없으면 "—".
  * 221차: 프로그램 값(좌표·길이·이송 — 프로그램 글 X·Y·Z·F와 같은 수)이라 소수점은 어느 언어든 「.」(NC 프로그램 글·제어기 위치 표시 꼴, 앱 안 다수 꼴).
  * 천 단위 쉼표는 소수점이 「.」인 화면 언어에서만 — 독일어는 「,」가 소수점이고 「.」는 소수점과 부딪혀 나누지 않는다(「2000.5」 — 프로그램 글과 같은 수 글)
+ * 294차: 기본 자리는 문서 단위의 길이 자리(setLengthUnits — mm 3, 인치 4)
  */
-export function fmtNum(v: number | undefined | null, digits = 3): string {
+export function fmtNum(v: number | undefined | null, digits = lenDigits): string {
   if (v === undefined || v === null || !Number.isFinite(v)) return '—';
   let r = Number(v.toFixed(digits));
-  // 251차: 0이 아닌 값이 그 자릿수에서 0으로 뭉개지면(소수 1자리 글 — 전체 0.001 mm 프로그램의 이송 길이 「0 mm」·회당 이송 「F0(G95)」) 좌표 글의 3자리로
-  if (r === 0 && digits < 3) r = Number(v.toFixed((digits = 3)));
+  // 251차: 0이 아닌 값이 그 자릿수에서 0으로 뭉개지면(소수 1자리 글 — 전체 0.001 mm 프로그램의 이송 길이 「0 mm」·회당 이송 「F0(G95)」) 좌표 글의 자리로
+  if (r === 0 && digits < lenDigits) r = Number(v.toFixed((digits = lenDigits)));
   return Object.is(r, -0) || r === 0 ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: dot });
 }
 

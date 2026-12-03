@@ -27,7 +27,7 @@ import { itemName, lineLabel, moveSummary, mprOps, opLabel, type NcDoc } from '.
 import { h } from './dom';
 import { mix, type Mixed } from './filetext';
 // 264차: 알림 사전의 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이 아님)
-import { screenLanguage } from './format';
+import { fmtNum, screenLanguage } from './format';
 import { mixText } from './i18n';
 
 /** 코어 입구 모듈(앱이 core.ts loadViewerCore로 받은 것) */
@@ -133,11 +133,11 @@ export const KEY_HELP = 'Enter로 가상 커서를 켭니다. 화살표로 옮�
 /** 줄 바꿈 없는 빈칸(U+00A0) */
 const NBSP = String.fromCharCode(0xa0);
 
-/** 알림의 수 꼴(자리 나눔 쉼표 없이 — 점 글 'X 1, Y 2, Z 3'의 쉼표와 헷갈리지 않게) */
-const num = (v: number): string => {
-  const r = Number(v.toFixed(3));
-  return Object.is(r, -0) || r === 0 ? '0' : String(r);
-};
+/**
+ * 알림의 수 꼴(자리 나눔 쉼표 없이 — 점 글 'X 1, Y 2, Z 3'의 쉼표와 헷갈리지 않게).
+ * 294차: 화면 글(fmtNum — 인치 문서 넷째 자리, -0은 0)에서 쉼표만 뺀다 — 전에는 인치 문서도 셋째 자리, 1e21 넘는 값은 「1e+21」
+ */
+const num = (v: number): string => fmtNum(v).replace(/,/g, '');
 
 /**
  * 측정 모드 알림의 점 좌표·거리 글(61차 — 코어 0.56.0 formatNumber): 코어 기본(장면 크기를 따라 자릿수가 바뀌는 측정 글 자릿수) 대신 제어기 위치 표시처럼
@@ -148,7 +148,8 @@ export function keySnapNumber(units: string | undefined): KeySnapNumberFn {
   const zero = `-${(0).toFixed(digits)}`;
   return (v, core) => {
     if (!Number.isFinite(v)) return core.text;
-    const s = v.toFixed(digits);
+    // 294차: toFixed는 1e21부터 지수 꼴(「1e+21」)이라 그 값만 쉼표 없는 고정 소수 글로(화면 글 fmtNum과 같은 수)
+    const s = Math.abs(v) < 1e21 ? v.toFixed(digits) : v.toLocaleString('en', { useGrouping: false, minimumFractionDigits: digits });
     const t = s === zero ? s.slice(1) : s;
     return core.kind === 'distance' && core.unit ? `${t} ${core.unit}` : t;
   };

@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -1913,6 +1913,8 @@ export class NcViewerApp implements PanelHost {
   private setDoc(d: NcDoc): void {
     this.stopPlay();
     this.doc = d;
+    // 294차: 길이 글 자리(인치 문서 넷째 — 화면 글을 키보드 알림·제어기 관례와 같게)는 그리기 전에
+    setLengthUnits(d.scene.units);
     this.sim?.docChanged(d);
     this.error = null;
     this.root.classList.remove('no-doc');
