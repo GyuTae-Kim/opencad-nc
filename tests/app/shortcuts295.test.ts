@@ -102,6 +102,10 @@ import { MeasureLock } from '../../src/app/measure-lock';
 import { RecentStore } from '../../src/app/recent';
 import { SHORTCUTS, type ShortcutRow } from '../../src/app/shortcuts';
 import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(sim-timers.ts — 이 파일은 깎기 탭을 켜지 않지만 sim-timers262 가드 꼴 그대로)
+useSimTimers();
 
 const ROOT = join(__dirname, '../..');
 /** 0부터 센 줄: 7·9 = G43 */
