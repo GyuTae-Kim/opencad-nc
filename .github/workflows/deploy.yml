@@ -22,6 +22,8 @@ jobs:
   # 어림: 조각 34~51초(#332) ∥ 빌드 약 20초 → 올리기 약 10초 ≈ 64초. 작업 수 2 → 8(병합 뒤 약 50초 동안 7개가 함께 — 계정 한도 20, 넘으면 줄 서기일 뿐)
   build:
     runs-on: ubuntu-latest
+    # 296차(작업 시간 제한 감사): 멈춘 빌드가 올리기를 기본 360분 동안 붙잡지 않게 — 최근 가장 긴 21초 × 3을 올린 최소 10분
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -66,6 +68,9 @@ jobs:
   deploy:
     needs: [build, test]
     runs-on: ubuntu-latest
+    # 296차(작업 시간 제한 감사): 잰 실행은 10~18초지만 러너 이미지 판이 바뀐 첫 실행은 아래 글꼴 apt(끊기 없음 — 느린 미러 326초, ci-guard 20번)를 앞에서 깐다 —
+    # 326초 × 3을 올린 17분보다 넉넉히 휴대폰 검사(같은 apt 길)와 같은 20분. 멈춰도 360분 붙잡지 않고, 느린 미러 날 올린 뒤 글꼴 단계에서 끊겨 실패로 남지 않게
+    timeout-minutes: 20
     steps:
       # 글꼴 스크립트(.github/korean-glyphs.sh)를 쓰려고
       - uses: actions/checkout@v5
