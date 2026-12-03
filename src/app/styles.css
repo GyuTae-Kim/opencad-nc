@@ -849,9 +849,12 @@ table.grid button.linkish {
   font-size: 13px;
   line-height: 1.35;
 }
+/* 319차(WCAG 1.4.8): 넓은 화면 띠는 글 폭만큼(max-content — 3D 보기 − 140px까지) 한 줄로 늘어 독일어 판별 글이 163자 한 줄이었다 — 글 칸만 40em(라틴 80·CJK 40자)에서 감는다.
+   좁은 화면은 띠가 그보다 좁아 거의 그대로(두 줄 자름·펼침 그대로) */
 .notice .nt-text {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 40em;
   overflow-wrap: anywhere;
 }
 .notice .mb-btn {
@@ -1102,7 +1105,9 @@ table.grid button.linkish {
 .privacy b {
   color: var(--text);
 }
+/* 319차(WCAG 1.4.8): 넓은 화면에서 카드 폭 760px = 63em(라틴 약 127자 — 두 줄 모두)이라 다음 줄 첫머리를 놓치기 쉬웠다 — 이 줄만 40em(라틴 80·CJK 40자) */
 .keys {
+  max-width: 40em;
   margin: 0;
   color: var(--text-faint);
   font-size: 12px;
