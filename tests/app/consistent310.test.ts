@@ -275,7 +275,8 @@ const GROUPS: readonly Group[] = [
       icon,
       places: [
         { where: '도구 막대(넓은 화면)', at: 'doc', sel: '.toolbar button', icon },
-        { where: '보기 설정 메뉴(휴대폰)', at: 'doc', sel: `.menu-wrap.narrow-only [role="menuitemcheckbox"]:nth-of-type(${k + 7})`, icon: null, why: '메뉴 항목은 모두 그림 없음' },
+        // 318차(일관된 차례): 보기 설정 메뉴는 원근·평행·그리기 넷·소재 깎기(7) 다음이 격자·뷰 큐브·좌표축(8~10) — 넓은 화면 차례
+        { where: '보기 설정 메뉴(휴대폰)', at: 'doc', sel: `.menu-wrap.narrow-only [role="menuitemcheckbox"]:nth-of-type(${k + 8})`, icon: null, why: '메뉴 항목은 모두 그림 없음' },
       ],
     }),
   ),
@@ -318,7 +319,8 @@ const GROUPS: readonly Group[] = [
     icon: null,
     places: [
       { where: '그리기 메뉴(넓은 화면)', at: 'doc', sel: '.menu-wrap.wide-only [role="menuitemcheckbox"]', icon: null },
-      { where: '보기 설정 메뉴(휴대폰)', at: 'doc', sel: '.menu-wrap.narrow-only [role="menuitemcheckbox"]:nth-of-type(10)', icon: null },
+      // 318차: 넓은 화면 그리기 메뉴 안 차례(그리기 넷 다음)를 따라 일곱째
+      { where: '보기 설정 메뉴(휴대폰)', at: 'doc', sel: '.menu-wrap.narrow-only [role="menuitemcheckbox"]:nth-of-type(7)', icon: null },
     ],
   },
   {

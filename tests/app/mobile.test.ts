@@ -227,10 +227,11 @@ describe('좁은 화면 도구 막대', () => {
       '음영 + 모서리:menuitemradio:true',
       '와이어프레임:menuitemradio:false',
       'X-ray:menuitemradio:false',
+      // 318차(일관된 차례): 소재 깎기는 넓은 화면 차례(그리기 메뉴 안 — 격자 앞) 그대로
+      '소재 깎기:menuitemcheckbox:false',
       '격자:menuitemcheckbox:true',
       '뷰 큐브:menuitemcheckbox:true',
       '좌표축:menuitemcheckbox:true',
-      '소재 깎기:menuitemcheckbox:false',
       'PNG 저장:menuitem:null',
     ]);
     expect(list.querySelectorAll('.menu-sep')).toHaveLength(3);

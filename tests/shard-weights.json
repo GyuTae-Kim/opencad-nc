@@ -90,6 +90,7 @@
   "tests/app/mobile.test.ts": 6079,
   "tests/app/multi-tab252.test.ts": 1193,
   "tests/app/names302.test.ts": 7830,
+  "tests/app/navorder318.test.ts": 6485,
   "tests/app/nontext312.test.ts": 7020,
   "tests/app/num-input255.test.ts": 6628,
   "tests/app/numedge280.test.ts": 7661,

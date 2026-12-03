@@ -594,7 +594,8 @@ export class NcViewerApp implements PanelHost {
     // 해석 판단 띠(선반 자동·소수점 없는 좌표·판별한 방언). 198차: 알림 영역이 아니다 — 새로 나온 줄의 글은 미리 붙여 둔 알림 영역(said)이 알린다(renderNotices)
     this.noticeBar = h('div', { class: 'notice-bar', hidden: true });
     this.playStrip = this.buildPlayStrip();
-    this.viewEl.append(this.aimLayer, this.measureBar, this.noticeBar, this.playStrip.el);
+    // 318차(WCAG 1.3.2·2.4.3): 판단 띠는 늘 측정·재생 띠보다 위에 보인다(넓은 화면 위 끝, 좁은 화면은 아래 띠들 위로 — styles.css) — 읽는·Tab 차례도 위에서 아래로
+    this.viewEl.append(this.aimLayer, this.noticeBar, this.measureBar, this.playStrip.el);
     // 알림은 3D 보기 아래쪽 띠(해석 판단·재생·측정) 위로 올린다 — 띠가 나타나거나 크기가 바뀌면 다시 잰다
     // 측정 중이면 코어 거리 글상자가 비킬 띠·뷰 큐브 자리도 다시 넘긴다(3D 보기 크기가 바뀌면 오른쪽 위 뷰 큐브가 옮는다 — measure-lock.ts coverRects)
     if (typeof ResizeObserver !== 'undefined') {
@@ -945,7 +946,10 @@ export class NcViewerApp implements PanelHost {
     btn?.focus();
   }
 
-  /** 좁은 화면의 "보기 설정" 메뉴: 넓은 화면 도구 막대에만 있는 투영·그리기 모드·격자·뷰 큐브·좌표축·PNG 저장 */
+  /**
+   * 좁은 화면의 "보기 설정" 메뉴: 넓은 화면 도구 막대에만 있는 투영·그리기 모드·격자·뷰 큐브·좌표축·PNG 저장.
+   * 318차(WCAG 3.2.3 일관된 차례): 옮겨 담는 명령은 넓은 화면 차례 그대로 — 소재 깎기는 넓은 화면 그리기 메뉴 안(격자 앞)이라 켜고 끄는 무리의 처음에
+   */
   private moreMenu(): HTMLElement {
     const line = (): HTMLDivElement => h('div', { class: 'menu-sep', role: 'separator' });
     const m = this.moreItems;
@@ -957,7 +961,7 @@ export class NcViewerApp implements PanelHost {
     return this.menu(
       'more',
       tbtn('sliders', '보기 설정', '보기 설정'),
-      [m.proj.perspective, m.proj.orthographic, line(), ...render, line(), m.grid, m.cube, m.axes, m.sim, line(), menuItem('PNG 저장', 'menuitem', () => void this.savePng())],
+      [m.proj.perspective, m.proj.orthographic, line(), ...render, line(), m.sim, m.grid, m.cube, m.axes, line(), menuItem('PNG 저장', 'menuitem', () => void this.savePng())],
       true,
       'narrow-only',
     );
