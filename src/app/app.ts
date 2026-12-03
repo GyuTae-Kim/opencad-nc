@@ -2475,7 +2475,7 @@ export class NcViewerApp implements PanelHost {
       this.lastT = t;
       doc.playSec = r.sec;
       this.applyPlayback(doc);
-      this.notifyPlayback();
+      this.notifyPlayback(true);
       if (r.done) {
         this.playing = false;
         this.notifyPlayback();
@@ -2703,9 +2703,14 @@ export class NcViewerApp implements PanelHost {
     return { el, time, line, state, play, range, speed };
   }
 
-  /** 재생 막대(패널)와 재생 띠를 함께 맞춘다 */
-  private notifyPlayback(): void {
-    this.panel.onPlayback();
+  /**
+   * 재생 막대(패널)와 재생 띠를 함께 맞춘다.
+   * 300차(가만히·배터리 — WCAG 밖 효율): frame(재생 고리의 프레임마다)이면 닫힌 패널(hidden — 휴대폰은 처음부터 닫혀 재생 띠로 재생)의 재생 막대는 건너뛴다.
+   * 전에는 보이지 않는 막대를 프레임마다 다시 그렸다(단추 아이콘 HTML·줄·상태 글 — 번역층 마디·이동 상태 계산). 재생 중 패널을 열면 다음 프레임(그리기 전 rAF)이 그리고,
+   * 끝·멈춤·찾아가기·새 문서는 frame 아닌 부름이라 숨은 막대도 끝값으로 맞춘다. 보이는 재생 띠는 그대로 프레임마다
+   */
+  private notifyPlayback(frame = false): void {
+    if (!frame || !this.panel.el.hidden) this.panel.onPlayback();
     this.refreshPlayStrip();
   }
 
