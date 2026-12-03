@@ -1445,5 +1445,6 @@
   "기계·읽기 설정을 기본값으로 돌렸습니다.": "Maschinen- und Leseeinstellungen auf Standard zurückgesetzt.",
   "기억한 공구 값을 지웠습니다.": "Gespeicherte Werkzeugwerte gelöscht.",
   "확대": "Vergrößern",
-  "축소": "Verkleinern"
+  "축소": "Verkleinern",
+  "F 이송 속도(G93 역시간 · G95 회전당) · S 주축 회전수(M3 정회전 · M4 역회전) · T 공구 · G43 H 공구 길이 보정 · G41/G42 D 반경 보정 · G54~G59 작업 좌표계 · G90 절대 · G91 증분 · G17~G19 평면 · G16 극좌표 · R 반지름": "F Vorschubgeschwindigkeit (G93 inverse Zeit · G95 pro Umdrehung) · S Spindeldrehzahl (M3 Rechtslauf · M4 Linkslauf) · T Werkzeug · G43 H Werkzeuglängenkorrektur · G41/G42 D Werkzeugradiuskorrektur · G54–G59 Werkstückkoordinatensystem · G90 absolut · G91 inkremental · G17–G19 Ebene · G16 Polarkoordinaten · R Radius"
 }

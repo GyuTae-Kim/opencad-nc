@@ -35,6 +35,7 @@ import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTab
 import { fileSpan, h, mixSpan } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount, fmtInt, fmtNum, fmtPt } from './format';
+import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
@@ -125,10 +126,18 @@ export function wcsLabel(idx: number, dialect: string): string {
 }
 
 /**
- * 현재 블록(이동 i) 상태 한 덩어리: 끝점 X·Y·Z, 이송·주축·냉각, 공구·H·D, 모달 G(좌표계·G90/G91·평면·보정·이송 꼴·극좌표·변환),
- * 고정 사이클, 원호(중심·반지름·중심각). 줄마다 하나씩(패널 아래 띠·재생 띠)
+ * 316차(WCAG 3.1.4 약어·3.1.3 낯선 낱말 — AAA): 이동 상태 줄(패널 아래 띠·패널 재생 칸·재생 띠)의 F·S·M3·T·H·D·G 코드·R은 화면 어디에도 풀이가 없었다
+ * (CNC를 처음 쓰는 사람은 「F300 · S2500 M3」·「G43 H7 · G55 · G90 · G17」를 읽지 못함 — 판단 띠·정보 탭 풍선 글은 그 때·그 탭에서만). 그 줄의 풍선 글·설명으로
+ * 약어 풀이 한 줄(새 원문 하나 — 사전 넷). 보이는 꼴 그대로
  */
-export function moveState(nc: NcPayload, i: number, units: string): { pos: string; motion: string; modal: Mixed; arc: string } | null {
+export const STATE_KEY = 'F 이송 속도(G93 역시간 · G95 회전당) · S 주축 회전수(M3 정회전 · M4 역회전) · T 공구 · G43 H 공구 길이 보정 · G41/G42 D 반경 보정 · G54~G59 작업 좌표계 · G90 절대 · G91 증분 · G17~G19 평면 · G16 극좌표 · R 반지름';
+
+/**
+ * 현재 블록(이동 i) 상태 한 덩어리: 끝점 X·Y·Z, 이송·주축·냉각, 공구·H·D, 모달 G(좌표계·G90/G91·평면·보정·이송 꼴·극좌표·변환),
+ * 고정 사이클, 원호(중심·반지름·중심각). 줄마다 하나씩(패널 아래 띠·재생 띠).
+ * legend는 약어 풀이(STATE_KEY)를 지금 화면 언어로 — 번역층이 건너뛰는 상태 칸(패널 재생 칸·재생 띠 — 칸 글도 그릴 때 옮김)의 풍선 글
+ */
+export function moveState(nc: NcPayload, i: number, units: string): { pos: string; motion: string; modal: Mixed; arc: string; legend: string } | null {
   const m = nc.moves;
   if (i < 0 || i >= m.count) return null;
   const k = (i + 1) * 3;
@@ -167,7 +176,7 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
     arc = `중심 ${fmtPt(c)} · R ${fmtNum(r)} · ${sw < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs(sw), 1)}°`;
   }
   // 공구 이름(이름만 있는 공구)은 파일 글
-  return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc };
+  return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) };
 }
 
 /**
@@ -224,11 +233,12 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
       const mi = picked >= 0 ? picked : (d.selMoves[0] ?? -1);
       const st = mi >= 0 ? moveState(d.nc, mi, u) : null;
       if (st) {
-        // 현재 블록 상태: 이동·이송·주축 / 공구·보정·모달 G / 끝점(고른 점) / 원호
-        lines.push(h('div', { class: 'state' }, st.motion));
-        lines.push(h('div', { class: 'state' }, mixSpan(st.modal)));
+        // 현재 블록 상태: 이동·이송·주축 / 공구·보정·모달 G / 끝점(고른 점) / 원호.
+        // 316차: 약어가 든 줄(이동·모달·원호)의 풍선 글·설명 = 약어 풀이(원문 — 이 띠는 번역층이 옮기는 칸)
+        lines.push(h('div', { class: 'state', title: STATE_KEY }, st.motion));
+        lines.push(h('div', { class: 'state', title: STATE_KEY }, mixSpan(st.modal)));
         lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point)}` : ''}`));
-        if (st.arc) lines.push(h('div', { class: 'dim' }, st.arc));
+        if (st.arc) lines.push(h('div', { class: 'dim', title: STATE_KEY }, st.arc));
         if (picked < 0 && d.selMoves.length > 1) lines.push(h('div', { class: 'dim' }, `이 줄의 이동 ${fmtInt(d.selMoves.length)}개를 강조했습니다(첫 이동의 상태).`));
       } else lines.push(h('div', { class: 'dim' }, '이 줄은 이동을 만들지 않습니다.'));
     }

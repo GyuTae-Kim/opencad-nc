@@ -267,7 +267,13 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
   const meta = (d.scene.meta ?? {}) as { workpiece?: { length: number; width: number; thickness: number } };
   const u = unitLabel(d.scene.units);
   const wp = meta.workpiece;
-  if (wp) p.body.append(group('공작물', row('크기(L × W × T)', `${fmtNum(wp.length)} × ${fmtNum(wp.width)} × ${fmtNum(wp.thickness)} ${u}`)));
+  if (wp) {
+    const size = row('크기(L × W × T)', `${fmtNum(wp.length)} × ${fmtNum(wp.width)} × ${fmtNum(wp.thickness)} ${u}`);
+    // 316차(WCAG 3.1.4 약어 — AAA): 「L × W × T」는 한국어·영어·독일어 화면 어디에도 풀이가 없었다(일본어·중국어 값은 풀어 씀) — 칸 이름 풍선 글·설명에
+    // 있는 원문(깎기 탭 소재 「정한 곳」 값 — 새 원문 0). 보이는 꼴 그대로
+    size.firstElementChild!.setAttribute('title', '판 정보(길이·폭·두께)');
+    p.body.append(group('공작물', size));
+  }
   const ops = mprOps(d.scene);
   if (!ops.length) {
     p.body.append(h('p', { class: 'empty' }, '가공이 없습니다.'));

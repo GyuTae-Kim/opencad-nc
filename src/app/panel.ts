@@ -346,6 +346,8 @@ export class NcPanel {
     const st = nc && info.move >= 0 ? docLate().moveState(nc, info.move, unitLabel(this.doc!.scene.units)) : null;
     p.state.hidden = !st;
     if (st) p.state.replaceChildren(...mixNodes(mix`${st.motion} · ${st.modal}\n${st.pos}`));
+    // 316차(WCAG 3.1.4): 약어 풀이 풍선 글·설명(칸 글처럼 지금 언어로 — 번역층이 건너뛰는 칸)
+    p.state.title = st ? st.legend : '';
     p.speed.value = String(this.host.speed);
     this.syncToHere();
     if (info.line !== this.lastPlayLine) {

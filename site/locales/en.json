@@ -1445,5 +1445,6 @@
   "기계·읽기 설정을 기본값으로 돌렸습니다.": "Machine & reading settings were reset to defaults.",
   "기억한 공구 값을 지웠습니다.": "Forgot the saved tool values.",
   "확대": "Zoom in",
-  "축소": "Zoom out"
+  "축소": "Zoom out",
+  "F 이송 속도(G93 역시간 · G95 회전당) · S 주축 회전수(M3 정회전 · M4 역회전) · T 공구 · G43 H 공구 길이 보정 · G41/G42 D 반경 보정 · G54~G59 작업 좌표계 · G90 절대 · G91 증분 · G17~G19 평면 · G16 극좌표 · R 반지름": "F feed rate (G93 inverse time · G95 per revolution) · S spindle speed (M3 clockwise · M4 counterclockwise) · T tool · G43 H tool length offset · G41/G42 D cutter radius compensation · G54–G59 work coordinate system · G90 absolute · G91 incremental · G17–G19 plane · G16 polar coordinates · R radius"
 }
