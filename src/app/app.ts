@@ -505,12 +505,19 @@ export class NcViewerApp implements PanelHost {
       this.menu(
         'views',
         tbtn('views', '표준 뷰', '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽 · 5 위 · 6 아래 · 7 등각)'),
-        VIEW_MENU.map((v) => {
-          const key = viewKeyOf(v);
-          const b = h('button', { type: 'button', role: 'menuitem' }, h('span', {}, VIEW_LABELS[v]), key ? h('kbd', {}, key) : null);
-          b.addEventListener('click', () => this.viewer?.setView(v));
-          return b;
-        }),
+        [
+          ...VIEW_MENU.map((v) => {
+            const key = viewKeyOf(v);
+            const b = h('button', { type: 'button', role: 'menuitem' }, h('span', {}, VIEW_LABELS[v]), key ? h('kbd', {}, key) : null);
+            b.addEventListener('click', () => this.viewer?.setView(v));
+            return b;
+          }),
+          // 304차(WCAG 2.5.1 포인터 몸짓): 손가락 확대·축소는 코어의 두 손가락 벌리기·오므리기뿐이라 한 손·스타일러스·스위치로는 할 수 없었다 —
+          // 한 번 누름 길(코어 zoomBy, 대상점 쪽). 두 손가락 몸짓은 그대로, 새 도구 막대 단추 없이 휴대폰에도 있는 이 메뉴에
+          h('div', { class: 'menu-sep', role: 'separator' }),
+          menuItem('확대', 'menuitem', () => this.viewer?.zoomBy(0.8)),
+          menuItem('축소', 'menuitem', () => this.viewer?.zoomBy(1.25)),
+        ],
       ),
     );
     toolbar.append(this.moreMenu());

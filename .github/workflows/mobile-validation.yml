@@ -286,6 +286,19 @@ jobs:
             echo "::warning title=Main deploy failed::The last main deploy failed ($3, $2) - the site still serves an earlier build until a later main deploy succeeds."
             echo "Last main deploy failed: $3 ($2) - the site still serves an earlier build until a later main deploy succeeds." >> "$GITHUB_STEP_SUMMARY"
           fi
+      # 304차(꾸러미 취약점 감사): 이 저장소는 Dependabot 알림이 꺼져 있어 앱 번들에 드는 꾸러미(dependencies — 3D 뷰어 코어)의 알려진 취약점을 늘 보는 곳이 없었다.
+      # 개발 도구(--omit=dev — 시험·빌드 도구, 304차 jsdom 딸림 ws high 1)는 셈 밖, high 이상이면 경고 한 줄과 작업 요약 한 줄만 — 판 올리기는 사람이 정한다(잠금 파일이 바뀐다).
+      # 임계 경로 밖 작업이고 알리기만 한다: 등록소 받기가 실패해도 PR 검사를 실패로 만들지 않는다(continue-on-error). 성공 실행은 받기 한 번(로컬 0.43초 — 이 작업 약 +1초)
+      - name: Note known vulnerabilities in app dependencies
+        continue-on-error: true
+        run: |
+          if out=$(npm audit --omit=dev --audit-level=high 2>&1); then
+            echo "$out" | tail -n 1
+          else
+            echo "$out" | tail -n 20
+            echo "::warning title=Vulnerable app dependencies::npm audit --omit=dev reported high or critical advisories for app dependencies, or the audit request failed - see this step's log."
+            echo "npm audit --omit=dev: high or critical advisories for app dependencies, or the audit request failed - see the browser-check step log." >> "$GITHUB_STEP_SUMMARY"
+          fi
       # 273차(공용 규칙 20번 — DWG #451): 글꼴 기다림 끊기 5 → 10분(작업 끊기 15분)
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
         timeout-minutes: 10
