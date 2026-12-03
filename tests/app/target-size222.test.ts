@@ -234,6 +234,8 @@ function media(q: string, f: Form): boolean {
       if (k === 'forced-colors') return false;
       // 296차: 움직임 줄이기 덩이는 전환·애니메이션 시간만 0(크기·자리·숨김을 바꾸지 않음) — 이 감사의 보통 화면 밖(motion296)
       if (k === 'prefers-reduced-motion') return false;
+      // 301차: 대비 높이기 덩이는 색 변수·글 색·자리 글 불투명도만(크기·자리·숨김을 바꾸지 않음) — 이 감사의 보통 화면 밖(a11yprefs301)
+      if (k === 'prefers-contrast') return false;
       throw new Error(`모르는 @media 조건: ${c}`);
     });
     return not ? !ok : ok;
