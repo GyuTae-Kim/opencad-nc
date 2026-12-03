@@ -1438,5 +1438,9 @@
   "{0}을(를) 불러오지 못했습니다.": "„{0}“ konnte nicht geladen werden.",
   "다시 시도": "Noch einmal versuchen",
   "인터넷 연결이 끊겨 워커를 받지 못했습니다. 연결되면 다시 하십시오.": "Der Worker konnte nicht geladen werden, weil keine Internetverbindung besteht. Versuchen Sie es erneut, sobald die Verbindung wieder steht.",
-  "인터넷 연결이 끊겨 {0}을(를) 불러오지 못했습니다. 연결되면 다시 시도하십시오.": "„{0}“ konnte nicht geladen werden, weil keine Internetverbindung besteht. Versuchen Sie es erneut, sobald die Verbindung wieder steht."
+  "인터넷 연결이 끊겨 {0}을(를) 불러오지 못했습니다. 연결되면 다시 시도하십시오.": "„{0}“ konnte nicht geladen werden, weil keine Internetverbindung besteht. Versuchen Sie es erneut, sobald die Verbindung wieder steht.",
+  "{0}: 최근 문서에서 지웠습니다.": "{0}: aus „Zuletzt geöffnet“ entfernt.",
+  "되돌리기": "Rückgängig",
+  "기계·읽기 설정을 기본값으로 돌렸습니다.": "Maschinen- und Leseeinstellungen auf Standard zurückgesetzt.",
+  "기억한 공구 값을 지웠습니다.": "Gespeicherte Werkzeugwerte gelöscht."
 }

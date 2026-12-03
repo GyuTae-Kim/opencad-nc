@@ -11,7 +11,7 @@ import { isPanelKind } from '../extensions';
 import { NC_DIALECT_NAMES, type NcDialect, type NcLatheSystem } from '../model';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, lineMoveList, lineNumberText, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { h, mixSpan } from './dom';
+import { h, mixSpan, undoToast } from './dom';
 import { fileText, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, fmtPt, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
@@ -635,7 +635,14 @@ function settingsGroup(host: PanelHost): HTMLElement {
   };
   const reset = h('button', { type: 'button', class: 'btn small' }, '기본값으로');
   // 252차: 모두 기본값이 뜻이라 통째로(다른 탭이 바꾼 칸도) — 칸 하나 바꾸기는 그 칸만 기억(setSettings)
-  reset.addEventListener('click', () => host.setSettings(defaultSettings(), true));
+  // 303차(실수 회복): 잘못 누른 한 번이 넣어 둔 원점·기준점·허용 범위·선반 공구 표를 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 기본값과 달랐던 칸만
+  // 지금 설정 위에 되돌린다(그 사이 다른 탭이 바꾼 다른 칸은 둠 — 252차 바꾼 칸만 기억). 이미 기본값이면 잃은 것이 없어 알리지 않는다
+  reset.addEventListener('click', () => {
+    const d = defaultSettings();
+    const back = Object.entries(host.settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k as keyof NcSettings]));
+    host.setSettings(d, true);
+    if (back.length) undoToast('기계·읽기 설정을 기본값으로 돌렸습니다.', () => host.setSettings({ ...host.settings, ...Object.fromEntries(back) }));
+  });
   return withTips(
     group(
       '기계·읽기 설정',

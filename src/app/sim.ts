@@ -15,7 +15,7 @@
  */
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { calm, fileSpan, h, mixSpan, toast } from './dom';
+import { calm, fileSpan, h, mixSpan, toast, undoToast } from './dom';
 import type { FileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
@@ -1254,10 +1254,19 @@ export class SimView {
       );
     }
     const forget = h('button', { class: 'btn small', type: 'button', disabled: !Object.keys(this.userTools).length }, '기억 지우기');
+    // 303차(실수 회복): 잘못 누른 한 번이 공구마다 넣어 둔 값(모든 파일에 쓰는 기억)을 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 지운 공구를
+    // 지금 표 위에 다시 얹는다(setTool과 같은 바꾼 칸만 기억 — 그 사이 다른 탭이 더한 공구는 둠)
     forget.addEventListener('click', () => {
+      const was = this.userTools;
       this.userTools = {};
       saveValue(TOOLS_KEY, {});
       this.retool();
+      undoToast('기억한 공구 값을 지웠습니다.', () => {
+        const now = this.userTools;
+        this.userTools = { ...now, ...was };
+        saveValue(TOOLS_KEY, this.userTools, now, () => readJson(TOOLS_KEY, {}));
+        this.retool();
+      });
     });
     body.append(
       group(

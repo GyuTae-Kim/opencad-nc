@@ -367,6 +367,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts this.removeRecent': 1,
       'app.ts saved?.then': 1,
       'app.ts this.recent.add': 1,
+      // 303차: 최근 문서 「되돌리기」(undoRecent) — restore는 안을 try로 다 잡고 뒤 renderRecent는 list가 잡아 거절 없음
+      'app.ts this.recent.restore': 1,
       'app.ts loadViewerCore': 1,
       'app.ts this.ensureMeasureTools': 1,
       'app.ts this.reparse': 1,
