@@ -199,6 +199,32 @@ export class RecentStore {
     }
   }
 
+  /** 303차(실수 회복): 지우기 전에 항목마다 내용(바이트 사본)을 읽어 둔다 — 못 읽은 항목은 되돌릴 수 없어 뺀다(restore로 다시 넣는다) */
+  async keep(list: readonly RecentEntry[]): Promise<[RecentEntry, ArrayBuffer][]> {
+    const out: [RecentEntry, ArrayBuffer][] = [];
+    for (const e of list) {
+      const r = await this.read(e.id);
+      if (r.kind === 'ok') out.push([e, r.data]);
+    }
+    return out;
+  }
+
+  /**
+   * 303차(되돌리기): keep으로 읽어 둔 항목을 그대로(이름·크기·파일 수·마지막 연 시각 — 차례가 돌아온다) 다시 넣는다. 그 사이 같은 항목이 다시 들어왔으면
+   * (다른 탭·다시 연 파일 — 252차) 그것을 둔다. 한도(8)는 넣은 뒤 다시 읽어 넘친 오래된 것부터(add 꼴). 못 쓰면 넘어간다(앱이 목록을 다시 그려 보인다)
+   */
+  async restore(kept: readonly [RecentEntry, RecentData][]): Promise<void> {
+    try {
+      const b = this.backend!;
+      const has = new Set((await b.list()).map((e) => e.id));
+      for (const [e, d] of kept) if (!has.has(e.id)) await b.put(e, d);
+      const extra = overflowIds((await b.list()).filter(usable));
+      if (extra.length) await b.remove(extra);
+    } catch {
+      /* 저장소를 못 쓰면 넘어간다 */
+    }
+  }
+
   /** 공유 받은 파일들(한 번 쓸 자리 — 읽으면 지운다). 이름 없는 파일은 shared-N.nc */
   async takeShare(key: string): Promise<ShareRead> {
     if (!this.backend) return { kind: 'error' };

@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, watchClose } from './dom';
+import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
@@ -831,7 +831,7 @@ export class NcViewerApp implements PanelHost {
     // 302차(WCAG 2.4.6): 같은 이름·다른 크기 항목(고쳐 다시 연 같은 프로그램)이면 ✕ 이름이 같아 무엇을 지우는지 몰랐다 — 설명이 같은 줄 「열기」(이름·크기·시각)
     const label = mixText(mix`최근 문서에서 ${fileText(e.name)} 지우기`);
     const del = h('button', { class: 'recent-del', type: 'button', title: label, 'aria-label': label, 'aria-describedby': open.id, 'data-i18n-keep': 'title aria-label', html: icon('close') });
-    del.addEventListener('click', () => void this.removeRecent(e.id));
+    del.addEventListener('click', () => void this.removeRecent(e));
     return h('li', { class: 'recent-item' }, open, del);
   }
 
@@ -1232,10 +1232,13 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 최근 문서 한 항목 지우기(원래 파일은 그대로). 초점은 다음 항목(없으면 열기 상자)으로 */
-  private async removeRecent(id: string): Promise<void> {
+  private async removeRecent(e: RecentEntry): Promise<void> {
     // 282차: 지우고 다시 그리면 다음 줄 ✕가 그 자리로 온다(208차 초점도) — 두 번 누름의 둘째 click이 다음 문서까지 지웠다(oneShot)
     oneShot();
-    if (!(await this.recent.remove(id))) toast('최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.', 'error', 5000);
+    // 303차(실수 회복): 잘못 누른 ✕ 한 번이 이 브라우저에만 둔 내용을 말없이 지웠다 — 지우기 전에 읽어 두고 알림의 「되돌리기」로 그대로 다시 넣는다(undoRecent)
+    const kept = await this.recent.keep([e]);
+    if (await this.recent.remove(e.id)) this.undoRecent([mixSpan(mix`${fileText(e.name)}: 최근 문서에서 지웠습니다.`)], kept);
+    else toast('최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.', 'error', 5000);
     await this.redrawRecent('.recent-del');
   }
 
@@ -1252,6 +1255,8 @@ export class NcViewerApp implements PanelHost {
   }
 
   private async clearRecent(): Promise<void> {
+    // 303차: 지우기 전에 목록·내용을 읽어 둔다(알림의 「되돌리기」 — undoRecent)
+    const kept = await this.recent.keep(await this.recent.list());
     const ok = await this.recent.clear();
     await this.renderRecent();
     if (!ok) {
@@ -1259,7 +1264,16 @@ export class NcViewerApp implements PanelHost {
       return;
     }
     this.startEl.querySelector<HTMLElement>('.dropzone')?.focus();
-    toast('최근 문서를 모두 지웠습니다.', 'info', 2500);
+    this.undoRecent('최근 문서를 모두 지웠습니다.', kept);
+  }
+
+  /**
+   * 303차(실수 회복): 최근 문서를 지운 알림 — 읽어 둔 내용이 있으면 「되돌리기」(dom.ts undoToast — 10초, 누르면 지우기 전 그대로 다시 넣고 다시 그린다), 없으면 2.5초 안내.
+   * 그냥 두거나 ✕로 닫으면 지운 그대로(읽어 둔 바이트는 알림과 함께 버려진다 — 지움을 미루지 않아 다른 탭·탭을 닫은 뒤에도 지운 것은 지워져 있다)
+   */
+  private undoRecent(text: string | Node[], kept: [RecentEntry, ArrayBuffer][]): void {
+    if (kept.length) undoToast(text, () => void this.recent.restore(kept).then(() => this.renderRecent()));
+    else toast(text, 'info', 2500);
   }
 
   async openSample(): Promise<boolean> {

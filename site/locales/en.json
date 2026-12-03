@@ -1438,5 +1438,9 @@
   "{0}을(를) 불러오지 못했습니다.": "Could not load \"{0}\".",
   "다시 시도": "Try again",
   "인터넷 연결이 끊겨 워커를 받지 못했습니다. 연결되면 다시 하십시오.": "Could not load the worker because the internet connection is down. Try again once you are back online.",
-  "인터넷 연결이 끊겨 {0}을(를) 불러오지 못했습니다. 연결되면 다시 시도하십시오.": "Could not load \"{0}\" because the internet connection is down. Try again once you are back online."
+  "인터넷 연결이 끊겨 {0}을(를) 불러오지 못했습니다. 연결되면 다시 시도하십시오.": "Could not load \"{0}\" because the internet connection is down. Try again once you are back online.",
+  "{0}: 최근 문서에서 지웠습니다.": "{0}: removed from recent documents.",
+  "되돌리기": "Undo",
+  "기계·읽기 설정을 기본값으로 돌렸습니다.": "Machine & reading settings were reset to defaults.",
+  "기억한 공구 값을 지웠습니다.": "Forgot the saved tool values."
 }

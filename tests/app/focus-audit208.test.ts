@@ -172,7 +172,8 @@ describe('208차: 누르면 자기나 조상이 사라지는 칸 — 키보드�
 
     expect(lost).toEqual([]);
     expect([...want].map(([n, el]) => [n, seen.get(n) === el])).toEqual([...want].map(([n]) => [n, true]));
-    expect([ran, toastArea().querySelectorAll('.toast-act').length]).toEqual([1, 0]);
+    // 누른 「새로 고침」 알림은 빠졌다. 303차: 남은 동작 단추는 마지막 모두 지우기의 「되돌리기」 알림 하나(실수 회복 — 새 동작)
+    expect([ran, [...toastArea().querySelectorAll('.toast-act')].map((b) => b.textContent)]).toEqual([1, ['되돌리기']]);
   });
 
   it('문서: 최근 문서 「열기」·메뉴 항목·단면 축·판단 띠 「파일 더하기」·✕·패널 탭·몸통 버튼·재생 칸·패널 닫기·재생 띠 처음으로·✕·덮개 「취소」·알림 상자 ✕', async () => {
