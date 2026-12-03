@@ -10,8 +10,8 @@ export interface NcSource {
   /** 줄 i의 시작 바이트 위치. 길이 lineCount+1이고 마지막 값은 끝 위치 */
   lineStart: Uint32Array;
   lineCount: number;
-  /** 줄 글을 꺼낼 때 쓸 인코딩(UTF-8로 맞지 않으면 windows-1252) */
-  encoding: 'utf-8' | 'windows-1252';
+  /** 줄 글을 꺼낼 때 쓸 인코딩(guessEncoding — UTF-8로 맞지 않으면 EUC-KR·Shift_JIS를 보수적으로 가리고, 아니면 windows-1252) */
+  encoding: 'utf-8' | 'windows-1252' | 'euc-kr' | 'shift_jis';
 }
 
 const enc = new TextEncoder();
@@ -86,6 +86,7 @@ export function sourceLine(src: NcSource, i: number): string {
  * 288차(큰 파일 찾기 — 50만 줄을 줄마다 글로 풀어 약 0.36초 메인을 막았다): 줄 i가 찾는 글 up(대문자로 바꾼 인쇄 ASCII)을 대소문자 없이 품는지 바이트로 본다.
  * 0x80 이상 바이트가 나오기 전에 찾으면 true, 없으면 false, 찾기 전에 0x80 이상이 나오면 null(그 줄은 글로 풀어 본다 — 대문자로 ASCII가 되는 글자 ſ → S·ß → SS까지
  * 옛 셈 sourceLine(…).toUpperCase().includes(up)과 같은 답). ASCII 바이트는 UTF-8·windows-1252 모두 같은 글자이고 대문자 바꿈이 ASCII 줄기를 끊지 않는다
+ * (293차 EUC-KR·Shift_JIS도 같다 — 둘째 바이트가 ASCII인 글자는 첫 0x80 이상 바이트 뒤에만 온다)
  */
 export function asciiHas(src: NcSource, i: number, up: string): boolean | null {
   const [s, e] = lineRange(src, i);
@@ -115,8 +116,12 @@ export function detectionHead(s: string): string {
   return s.replace(/\s{65,}/g, (w) => ([10, 13, 0x2028, 0x2029].some((c) => w.includes(String.fromCharCode(c))) ? '\n' : ' '));
 }
 
-/** 바이트가 올바른 UTF-8인지 본다(문자열을 만들지 않는다). 0x80 이상이 없으면 UTF-8로 본다 */
-export function guessEncoding(b: Uint8Array): 'utf-8' | 'windows-1252' {
+/**
+ * 바이트가 올바른 UTF-8인지 본다(문자열을 만들지 않는다). 0x80 이상이 없으면 UTF-8로 본다.
+ * 293차: UTF-8이 아닐 때만 한국·일본 가공 현장 파일(CAM·컨트롤러가 주석·공구 이름을 EUC-KR(CP949)·Shift_JIS로 쓴다 — 1252로 풀면 「°ø±¸ ±³È¯」 꼴로 깨져
+ * 코드 목록·공구 표에 나오고 찾기에 걸리지 않았다)을 보수적으로 가린다(legacyFits — EUC-KR 먼저: 한국어 화면이 기본). 아니면 전처럼 windows-1252
+ */
+export function guessEncoding(b: Uint8Array): NcSource['encoding'] {
   const n = b.length;
   let i = 0;
   while (i < n) {
@@ -129,12 +134,85 @@ export function guessEncoding(b: Uint8Array): 'utf-8' | 'windows-1252' {
     if (c >= 0xc2 && c <= 0xdf) k = 1;
     else if (c >= 0xe0 && c <= 0xef) k = 2;
     else if (c >= 0xf0 && c <= 0xf4) k = 3;
-    else return 'windows-1252';
+    else return legacy(b);
     for (let j = 1; j <= k; j++) {
       const d = b[i + j];
-      if (d === undefined || (d & 0xc0) !== 0x80) return 'windows-1252';
+      if (d === undefined || (d & 0xc0) !== 0x80) return legacy(b);
     }
     i += k + 1;
   }
   return 'utf-8';
+}
+
+const legacy = (b: Uint8Array): NcSource['encoding'] => (legacyFits(b, 'euc-kr') ? 'euc-kr' : legacyFits(b, 'shift_jis') ? 'shift_jis' : 'windows-1252');
+
+/**
+ * 293차: UTF-8이 아닌 바이트가 두 바이트 인코딩 label로 맞는지. 비ASCII 구간(둘째 바이트가 ASCII일 수 있어 글자 단위로 잇는다)마다 TextDecoder(fatal)로 풀려야 하고,
+ * 글자를 셋으로 센다 — 맞는 글자(EUC-KR: KS X 1001 한글 칸 B0–C8 × A1–FE · Shift_JIS: 한자 88–9F·E0–EA, 히라가나 82 9F–F1, 가타카나 83 40–96),
+ * 가리지 않는 글자(EUC-KR 기호 칸 A1–AF — φ·Ø·°·㎜ · Shift_JIS 81~87 기호·반각 가나), 다른 글자(한자·확장·사용자 정의 — 다른 인코딩 글이 우연히 풀린 꼴).
+ * 맞는 글자가 둘 이상 이어진 곳이 있고 다른 글자의 네 배 이상일 때만 맞다. 서유럽 1252 글(ä·ö·ü·ß·°·Ø)은 뒤 빈칸·ASCII와 풀리지 않거나(EUC-KR C7 넘는 머리)
+ * 맞는 글자가 이어지지 않아(높은 바이트 넷이 잇달아야) 그대로 1252다. 일본어 Shift_JIS(머리 81–9F)는 EUC-KR 한글 칸에 들지 않아 EUC-KR이 먼저 잡지 않는다
+ */
+function legacyFits(b: Uint8Array, label: 'euc-kr' | 'shift_jis'): boolean {
+  const sj = label === 'shift_jis';
+  try {
+    const dec = new TextDecoder(label, { fatal: true });
+    let good = 0;
+    let other = 0;
+    let pair = false;
+    for (let i = 0, n = b.length; i < n; ) {
+      if (b[i]! < 0x80) {
+        i++;
+        continue;
+      }
+      const s = i;
+      for (let run = 0; i < n && b[i]! >= 0x80; ) {
+        const c = b[i]!;
+        const d = b[i + 1] ?? 0;
+        // Shift_JIS 한 바이트 글자(반각 가나 A1–DF 등)
+        if (sj && !((c > 0x80 && c < 0xa0) || (c >= 0xe0 && c <= 0xfc))) {
+          i++;
+          run = 0;
+          continue;
+        }
+        i += 2;
+        if (sj ? (c >= 0x88 && c <= 0x9f) || (c >= 0xe0 && c <= 0xea) || (c === 0x82 && d >= 0x9f) || (c === 0x83 && d <= 0x96) : c >= 0xb0 && c <= 0xc8 && d >= 0xa1) {
+          good++;
+          if (++run > 1) pair = true;
+        } else {
+          run = 0;
+          if (sj ? c > 0x87 : c < 0xa1 || c > 0xaf || d < 0xa1) other++;
+        }
+      }
+      dec.decode(b.subarray(s, i));
+    }
+    return pair && good >= other * 4;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 293차: UTF-16 BOM 파일(Windows 메모장 「유니코드」 저장)은 바이트 0x00이 섞여 「이진 자료」로 막혔다(해석 0). 여는 길(app/payload.ts parseForView)에서 한 번
+ * UTF-8 바이트로 바꾼다(BOM은 뗀다 — UTF-8 판과 바이트 하나 다르지 않다): 줄 나누기·바이트 자리(선택 줄·경고 줄·찾기)·해석·다시 읽기가 모두 바꾼 바이트를 기준으로 돈다.
+ * 1 MiB씩 풀어 큰 파일도 한 덩어리 문자열을 만들지 않는다(메모리: 바꾼 바이트 한 벌 — 잇는 동안 잠깐 두 벌). BOM이 없으면 같은 배열 그대로(UTF-16인지 추정하지 않는다)
+ */
+export function fromUtf16(b: Uint8Array): Uint8Array {
+  const le = b[0] === 0xff && b[1] === 0xfe;
+  if (!le && !(b[0] === 0xfe && b[1] === 0xff)) return b;
+  const dec = new TextDecoder(le ? 'utf-16le' : 'utf-16be');
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (let i = 0; i < b.length; i += 1 << 20) {
+    const p = enc.encode(dec.decode(b.subarray(i, i + (1 << 20)), { stream: i + (1 << 20) < b.length }));
+    parts.push(p);
+    n += p.length;
+  }
+  const out = new Uint8Array(n);
+  n = 0;
+  for (const p of parts) {
+    out.set(p, n);
+    n += p.length;
+  }
+  return out;
 }

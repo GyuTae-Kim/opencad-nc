@@ -7,6 +7,7 @@ import { NC_EXTENSIONS, XML_EXTENSIONS } from '../extensions';
 import { ncLineMoves, ncTimeline, type NcProgram } from '../model';
 import { xmlRootName } from '../xml';
 import { panelSimSource } from '../sim/panel-source';
+import { fromUtf16 } from '../text';
 import { BINARY_MESSAGE, looksBinary } from './format';
 import type { NcJobInfo, NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
@@ -119,13 +120,15 @@ export function parseForView(
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   let base = name.replace(/^.*[\\/]/, '');
   progress(0.05, '파일 확인 중');
+  // 293차: UTF-16 BOM 파일(메모장 「유니코드」)은 여기서 한 번 UTF-8 바이트로 — 전에는 0x00 바이트로 이진 파일로 막혔다(text.ts fromUtf16, 아니면 같은 배열)
+  bytes = fromUtf16(bytes);
   let job: ParseResult['job'];
   // 이미 이은 작업(다시 읽기·최근 문서)이면 파일로 다시 나눈다 — 주 프로그램을 바꾸거나 파일을 더할 때 다시 잇는다
   const parts = splitNcJob(base, bytes);
   if (extra.length || (parts && o.jobMain && o.jobMain !== base)) {
     // 여러 파일을 한 작업으로: 읽을 수 없는 파일(빈·이진·NC 아님)은 빼고 주 프로그램 뒤에 잇는다
     const bad: string[] = [];
-    const named = extra.map((f) => ({ name: f.name.replace(/^.*[\\/]/, ''), bytes: f.bytes }));
+    const named = extra.map((f) => ({ name: f.name.replace(/^.*[\\/]/, ''), bytes: fromUtf16(f.bytes) }));
     // 같은 이름을 다시 더하면 새 파일로 바꾼다
     const kept = (parts ?? [{ name: base, bytes }]).filter((p, k) => k === 0 || !named.some((f) => f.name === p.name));
     const files = [...kept, ...named].filter((f) => checkNcInput(f.name, f.bytes).ok || (bad.push(f.name), false));
