@@ -362,7 +362,8 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
     rows.push(...[...document.querySelectorAll<HTMLInputElement>(KEYBOARD)].map(traits));
     const XYZ = (k: string): string[] => ['X', 'Y', 'Z'].map((a) => `${k} — ${a} · number · - · - · - · - · - · -`);
     expect(rows, '자판을 여는 칸의 성질(이름 · type · inputmode · min · autocapitalize · spellcheck · enterkeyhint · autocomplete)').toEqual([
-      '코드에서 찾기 · search · - · - · - · false · - · off',
+      // 323차: 찾기 칸 자동 대문자 끔(autocapitalize off — 자동 고침 autocorrect off는 inputs323이 봄)
+      '코드에서 찾기 · search · - · - · off · false · - · off',
       '급속 속도(mm/분) · number · decimal · - · - · - · - · -',
       '공구 교환 시간(초) · number · decimal · - · - · - · - · -',
       ...XYZ('G54 원점의 기계 좌표(mm)'),

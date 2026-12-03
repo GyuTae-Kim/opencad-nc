@@ -599,7 +599,8 @@ export class NcPanel {
   /** 코드 위 찾기 칸: 글(대소문자 무시)·N 번호·":줄 번호"(그 줄로 가기). Enter 다음, Shift+Enter 이전, Esc 닫기 */
   private ensureFind(): HTMLElement {
     if (this.findBar) return this.findBar;
-    const input = h('input', { type: 'search', class: 'input small', placeholder: '찾기 — T5 · G43 · N100 · :120(줄로 가기)', 'aria-label': '코드에서 찾기', spellcheck: 'false', autocomplete: 'off' });
+    // 323차(1.3.5 입력 칸 꼴): 코드 글 칸 — 휴대폰 자판의 첫 글자 대문자·자동 고침(iOS — spellcheck=false는 밑줄만 끔)이 낱말 꼴 코드(CYCL DEF·CALL LBL)를 바꾸지 않게 끈다
+    const input = h('input', { type: 'search', class: 'input small', placeholder: '찾기 — T5 · G43 · N100 · :120(줄로 가기)', 'aria-label': '코드에서 찾기', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off' });
     // 234차(WCAG 3.3.2): 「:줄 번호」·N 번호 꼴 안내가 자리 글뿐이라 치면 사라졌다 — 같은 글을 칸 title로(마우스 풍선 글, 이름은 aria-label이라 화면 읽기에는 설명).
     // 번역층이 칸 자신의 title을 자리 글과 같은 열쇠로 옮긴다(ATTR_SELF)
     input.title = input.placeholder;
