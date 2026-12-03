@@ -255,8 +255,9 @@ select {
   padding: 0 16px;
   font-size: 14px;
 }
+/* 315차(WCAG 1.4.11): 켠 도구의 테두리는 강조색 그대로(.btn.small.on·잠금과 같은 꼴) — 55% 섞음은 막대와 2.4:1이라 켬이 바탕(1.3:1)·글 색으로만 보였다(uicontrast315) */
 .tbtn[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-text);
 }
