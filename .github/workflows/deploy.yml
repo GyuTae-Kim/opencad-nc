@@ -15,8 +15,15 @@ concurrency:
 # 277차: actions/cache(restore·save) v4는 Node 20 판이라 러너가 Node 24로 강제해 돌리며 경고를 냈다 — node24 판 v5로(입력 path·key·lookup-only·출력 cache-hit 그대로,
 # v4가 남긴 캐시도 같은 캐시 서비스·판 셈이라 받는다). 다시 node20 판이 들어오지 않게 tests/app/storagefail277.test.ts가 uses 판을 본다
 jobs:
-  deploy:
+  # 288차(DWG 409차 꼴): 배포 쪽 시험을 PR CI(ci.yml)와 같은 조각 다섯(test — 같은 vitest --shard 명령·matrix, 순서기·무게표는 vite 설정 그대로)으로 나눠 빌드(build)와
+  # 함께 돌리고, 올리기(deploy)는 둘을 기다린다. 전에는 한 작업이 빌드 뒤 전체 시험(npm test)을 한 러너에서 돌려 병합에서 사이트 반영까지 197~207초였다
+  # (286·287차 병합 46900742677·46906882793 — 시험 165·181초, 빌드 9초). 덮는 시험은 같다(같은 파일 전체 — 조각 하나라도 실패하면 올리지 않음).
+  # ci.yml 조각 1의 main 쪽 줄(형 검사·test:seo·빌드)은 build 작업이 맡는다(npm run build = tsc --noEmit · vite build · check:seo · check:i18n).
+  # 어림: 조각 34~51초(#332) ∥ 빌드 약 20초 → 올리기 약 10초 ≈ 64초. 작업 수 2 → 8(병합 뒤 약 50초 동안 7개가 함께 — 계정 한도 20, 넘으면 줄 서기일 뿐)
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,14 +34,48 @@ jobs:
       # CI 4차: 빌드(tsc --noEmit 포함 — 전에 따로 돌던 typecheck와 같은 일)와 휴대폰 검사 기준 캐시 저장을 시험보다 먼저 한다.
       # 전에는 시험 뒤(앱 약 1분·DWG 약 3분 20초)에 저장해, 병합 바로 뒤 연 PR의 휴대폰 검사가 캐시를 놓쳤다(DWG #364). 시험이 실패하면 전처럼 올리지 않는다
       - run: npm run build
-      # 휴대폰 검사(mobile-validation.yml)가 PR의 기준 커밋(= 이 main 커밋)을 다시 빌드하지 않게, 같은 명령의 이 빌드를 커밋 열쇠로 남긴다(CI 3차)
+      # 휴대폰 검사(mobile-validation.yml)가 PR의 기준 커밋(= 이 main 커밋)을 다시 빌드하지 않게, 같은 명령의 이 빌드를 커밋 열쇠로 남긴다(CI 3차).
+      # 288차: 올리기 작업도 이 열쇠로 같은 dist를 받는다
       - name: Save this build as the mobile comparison baseline
         uses: actions/cache/save@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.sha }}
-      - run: npm test
       - run: npm run test:seo
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    name: test (${{ matrix.shard }}/5)
+    steps:
+      # 272차 러너 정보 줄(ci.yml과 같은 꼴 — 저장소를 쓰지 않아 checkout 앞)
+      - name: Note the runner
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.shard }}/5
+  deploy:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    steps:
+      # 글꼴 스크립트(.github/korean-glyphs.sh)를 쓰려고
+      - uses: actions/checkout@v5
+      # 288차: build 작업이 남긴 이 커밋의 dist(같은 실행 — 없으면 실패해 올리지 않는다)
+      - name: Restore this commit's build
+        uses: actions/cache/restore@v5
+        with:
+          path: dist
+          key: mobile-baseline-${{ github.sha }}
+          fail-on-cache-miss: true
       - name: Publish dist to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -85,7 +126,7 @@ jobs:
   # 배포(gh-pages 올리기)가 끝난 뒤 따로 된 러너에서 돌아 배포를 늦추지 않고, 실패해도 배포 실행은 실패하지 않는다(continue-on-error — 그때 PR은 전처럼 여섯 번)
   # 276차: 배포 작업을 기다리지 않고(needs 없음) 밀어 넣자마자 다른 러너에서 이 커밋을 스스로 빌드해 잰다 — 전에는 배포 작업의 전체 시험(102~171초)·올리기가 끝나야 서서
   # 보고서가 밀어 넣은 뒤 2분 46초~4분 4초에 남아, 병합 바로 뒤 연 PR이 되돌림 길(여섯 번·기준 빌드)로 돌았다(#318~#320 배포). 빌드는 휴대폰 검사 되돌림 길(CI 15차)과 같은
-  # vite build만(형 검사·두 검사는 dist를 바꾸지 않는다 — 배포 작업의 npm run build와 같은 dist), 재는 조건·배포 내용은 그대로. 이미지 판이 바뀐 첫 실행은 배포 작업이 글꼴을
+  # vite build만(형 검사·두 검사는 dist를 바꾸지 않는다 — build 작업(288차 전에는 배포 작업)의 npm run build와 같은 dist), 재는 조건·배포 내용은 그대로. 이미지 판이 바뀐 첫 실행은 배포 작업이 글꼴을
   # 남기기 전이라 스크립트가 apt로 깔 수 있어 기다림 10분·작업 15분(ci-guard 20번)
   baseline-reports:
     runs-on: ubuntu-latest
@@ -126,8 +167,8 @@ jobs:
       - name: Start installing mobile audit tools in the background
         run: |
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
-      # 276차: 배포 작업이 남기는 빌드(mobile-baseline-<커밋>)를 기다리지 않고 같은 vite build로 — 글꼴·lighthouse 깔기·Chrome 데우기와 겹친다
-      - name: Build this commit for the baseline (the deploy job's vite build)
+      # 276차: build 작업(288차 전에는 배포 작업)이 남기는 빌드(mobile-baseline-<커밋>)를 기다리지 않고 같은 vite build로 — 글꼴·lighthouse 깔기·Chrome 데우기와 겹친다
+      - name: Build this commit for the baseline (the build job's vite build)
         run: npx vite build
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         timeout-minutes: 10

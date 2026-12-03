@@ -308,7 +308,8 @@ const SITES: readonly Site[] = [
   { row: 'R7', file: `${A}measure-lock.ts`, line: 'requestAnimationFrame(() => {', guard: '차례' },
   { row: 'R8', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '해 없음' },
   { row: 'R9', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '살아 있음' },
-  { row: 'T6', file: `${A}panel.ts`, line: 'clearTimeout(this.findTimer);', guard: '거둠' },
+  // 288차: 찾기 훑기(findScan)도 미룬 찾기를 거둔다(멈추기 전 Enter가 훑으면 같은 글로 다시 훑지 않게) — 둘
+  { row: 'T6', file: `${A}panel.ts`, line: 'clearTimeout(this.findTimer);', n: 2, guard: '거둠' },
   { row: 'T6', file: `${A}panel.ts`, line: 'this.findTimer = window.setTimeout(() => this.findScan(), 250);', guard: '거둠' },
   { row: 'R10', file: `${A}shortcuts.ts`, line: 'requestAnimationFrame(() =>', guard: '차례' },
   { row: 'T7', file: `${A}shortcuts.ts`, line: 'setTimeout(() => {', guard: '차례' },
@@ -371,8 +372,8 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     expect(strays, '표 밖 자리(판정과 함께 SITES·progress.md 표 1에)').toEqual([]);
     expect([...want].filter(([k, n]) => seen.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} 표 ${n} · 소스 ${seen.get(k) ?? 0}`)).toEqual([]);
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([13, 5, 13, 1, 2, 3, 1]);
+    // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5. 288차: panel.ts findScan 거두기 하나(T6) — clearTimeout 5 → 6
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([13, 6, 13, 1, 2, 3, 1]);
     // 짝 없는 시계·rAF 19(거둠 1·살아 있음 5·차례 4·해 없음 9) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
