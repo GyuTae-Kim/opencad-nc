@@ -463,7 +463,8 @@ const SITES: readonly Site[] = [
 ];
 /** 표 밖 addEventListener 줄(그때 새로 만든 칸·생성자에서 한 번 만든 보통 칸 — 칸과 함께 사라짐): 파일마다 줄 수 */
 const OTHER_ADDS: Readonly<Record<string, number>> = {
-  [`${A}app.ts`]: 28,
+  // 309차: 쪽 맨 앞 건너뛰기 링크 click(생성자에서 한 번 만든 앱 뿌리 첫 칸 — 칸과 함께 사라짐, 창·문서에 달지 않음) 28 → 29
+  [`${A}app.ts`]: 29,
   [`${A}dom.ts`]: 3,
   [`${A}notices.ts`]: 4,
   [`${A}panel-info.ts`]: 18,
@@ -518,9 +519,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (277차: 같은 막대 pointerup·pointercancel — 그 밖 sim.ts 둘, 138 → 140)
     // (282차: 두 번 누름 click 잡기 D8 — dom.ts 문서 듣개 하나, 140 → 141·문서 7 → 8)
     // (298차: 독립 창 질의 M4 한 줄 — 듣기 없는 .matches, matchMedia 7 → 8·듣개 셈 그대로)
+    // (309차: 건너뛰기 링크 click — 그 밖 app.ts 하나, 141 → 142)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(141);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(141);
+    expect(adds).toBe(142);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(142);
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([11, 8, 7, 2, 4, 1, 8]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     expect(new Set(SITES.map((s) => s.row)).size).toBe(44);

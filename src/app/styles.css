@@ -127,6 +127,34 @@ select {
 #app > .statusbar {
   grid-row: 4;
 }
+/* 309차(WCAG 2.4.1): 쪽 맨 앞 「본문으로 건너뛰기」 — 키보드 초점이 갈 때만 제목 막대 왼쪽 위에 보인다(초점이 없으면 앱 알림 영역과 같은 1화소 자름 — 화면 읽기에는 들림).
+   absolute라 격자 줄·막대 칸을 밀지 않고, 같은 자리 칸(앱 이름·제목 막대 메뉴 칸·펼친 메뉴 40)보다 위, 끌어 놓기 덮개 70·단축키 창 덮개 75·알림 상자 80보다 아래(z 60) */
+.skip-link {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 /*
  * 홈 화면 앱(display-mode: standalone): iOS는 상태 막대를 화면 위에 겹쳐 그리므로(black-translucent) 제목 막대를 그 아래로 내린다.
  * 상태 막대 글씨가 흰색이라 그 띠는 테마와 상관없이 어둡게 칠한다. 상태 막대가 겹치지 않는 기기는 safe-area가 0이라 그대로

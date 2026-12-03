@@ -626,7 +626,19 @@ export class NcViewerApp implements PanelHost {
     toastArea();
     // 208차: 알림 ✕·동작 버튼으로 마지막 알림이 빠지면 180·182차 덮개 「취소」 차례의 남는 칸으로 — 받는 첫 칸이라 읽는 중이면 「취소」(작업 영역은 inert),
     // 문서가 있으면 3D 보기, 없으면 시작 화면 열기 칸(dom.ts toast)
-    toastSpare(() => [this.busyCancel, this.viewer?.canvas, this.startEl.querySelector<HTMLElement>('.dropzone')]);
+    const cells = (): (HTMLElement | null | undefined)[] => [this.busyCancel, this.viewer?.canvas, this.startEl.querySelector<HTMLElement>('.dropzone')];
+    toastSpare(cells);
+    // 309차(WCAG 2.4.1 블록 건너뛰기): 쪽 맨 앞 「본문으로 건너뛰기」 — 키보드 초점이 갈 때만 보이고(styles.css .skip-link) 누르면 제목 막대·도구 막대 칸을 지나
+    // 본문 첫 칸으로(위 남는 칸 차례 — 초점을 받는 첫 칸). 화면 읽기를 쓰지 않는 키보드 사용자에게는 영역(header·main·aside·footer) 사이를 옮길 키가 없다. 주소(#)는 그대로
+    const skip = h('a', { class: 'skip-link', href: '#', text: '본문으로 건너뛰기' });
+    skip.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      for (const el of cells()) {
+        el?.focus();
+        if (el && document.activeElement === el) return;
+      }
+    });
+    root.prepend(skip);
     // 282차: 한 번만 할 일(oneShot)의 두 번 누름 — 둘째·셋째 click을 받지 않는 문서 듣개 하나(dom.ts)
     guardClicks();
 

@@ -161,6 +161,8 @@ const TABLE: readonly Entry[] = [
   // C. px 줄 높이(높이 없는 칸)
   { n: 42, sheet: 'styles', sel: 'kbd', text: '키 글(메뉴·단축키 창)', kind: '높이 없음' },
   { n: 43, sheet: 'styles', sel: '.chip', text: '정보 탭 묶음 수', kind: '높이 없음' },
+  // 309차: 건너뛰기 링크의 초점 없는 꼴 — 초점이 가면 이 규칙이 빠져 다 보인다(보일 때는 바탕 규칙 .skip-link — min-height·줄 바꿈 막지 않음)
+  { n: 44, sheet: 'styles', sel: '.skip-link:not(:focus)', text: '본문으로 건너뛰기(초점이 없을 때)', kind: '대상 아님', why: '1화소로 감춘 꼴(앱 알림 영역과 같은 값) — 초점이 가면 이 규칙이 빠짐' },
 ];
 const where = (e: { sheet: Sheet; media?: string; sel: string }): string => `${e.sheet}${e.media ? ` ${e.media}` : ''} ${e.sel}`;
 
@@ -221,7 +223,7 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 describe('글 간격 감사(225차 — WCAG 1.4.12)', () => {
   it('표 번호는 progress.md 표와 같은 차례이고, 거르는 꼴에 걸리는 규칙은 모두 표에, 표 줄의 규칙은 모두 CSS에 있다', () => {
-    expect(TABLE.map((e) => e.n)).toEqual(Array.from({ length: 43 }, (_, i) => i + 1));
+    expect(TABLE.map((e) => e.n)).toEqual(Array.from({ length: 44 }, (_, i) => i + 1));
     const keys = new Set(TABLE.map(where));
     const outside = [...new Set(RULES.filter(guarded).map((r) => where({ sheet: r.sheet, media: r.media || undefined, sel: r.sel })))].filter((k) => !keys.has(k));
     const stale = TABLE.filter((e) => !rulesAt(e.sheet, e.media ?? '', e.sel).length).map(where);

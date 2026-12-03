@@ -181,6 +181,8 @@ const SHUT = '.notice.shut:not(.open) .nt-text';
 /** 올림·초점으로 내용을 펼치거나 띄우는 CSS 규칙(모양만 바꾸는 규칙은 표 밖) */
 const CSS_TABLE: readonly { sheet: Sheet; media: string; sel: string; what: string; judge: Judge; shut?: string }[] = [
   { sheet: 'styles', media: NARROW, sel: OPEN, what: '좁은 화면 판단 띠 글 펼침(223차 — 키보드 초점이 줄에 들면) — 3D 보기를 더 덮음, 226차: Esc로 접기', judge: '고침', shut: SHUT },
+  // 309차(WCAG 2.4.1): 건너뛰기 링크는 초점이 없을 때만 1화소로 자른다 — 초점을 받은 칸 자신이 보일 뿐 덧붙는 내용이 아니고, 초점이 떠나면(Tab) 다시 1화소
+  { sheet: 'styles', media: '', sel: '.skip-link:not(:focus)', what: '본문으로 건너뛰기 링크 — 초점 받은 칸 자신(덧붙는 내용 아님)', judge: '대상 밖' },
 ];
 
 // ───────────────────────── 앱 그리기 ─────────────────────────
@@ -298,8 +300,8 @@ describe('226차 올림·초점으로 뜨는 내용(WCAG 1.4.13) 감사 표', ()
     const keys = new Set(CSS_TABLE.map(where));
     const content = hf.filter((r) => !r.d.every(([k]) => LOOK.test(k)));
     expect({ outside: content.map(where).filter((k) => !keys.has(k)), stale: CSS_TABLE.map(where).filter((k) => !hf.some((r) => where(r) === k)) }).toEqual({ outside: [], stale: [] });
-    // 모양만 바꾸는 올림·초점 규칙 26개(:hover 18 — vlist 2 포함, :focus·:focus-visible만 8 — progress.md 표 2) + 내용을 펼치는 규칙 1
-    expect([hf.length - content.length, content.length]).toEqual([26, 1]);
+    // 모양만 바꾸는 올림·초점 규칙 26개(:hover 18 — vlist 2 포함, :focus·:focus-visible만 8 — progress.md 표 2) + 내용을 펼치는 규칙 1 + 309차 건너뛰기 링크 숨김 1(대상 밖)
+    expect([hf.length - content.length, content.length]).toEqual([26, 2]);
     for (const e of CSS_TABLE.filter((x) => x.shut)) {
       const open = RULES.find((r) => where(r) === where(e))!;
       const shut = RULES.find((r) => r.sheet === e.sheet && r.media === e.media && r.sel === e.shut);
