@@ -2774,6 +2774,8 @@ export class NcViewerApp implements PanelHost {
     s.line.replaceChildren(...mixNodes(info.line >= 0 && this.doc ? lineLabel(this.doc, info.line) : []));
     const st = d.nc && info.move >= 0 ? docLate().moveState(d.nc, info.move, unitLabel(d.scene.units)) : null;
     s.state.replaceChildren(...mixNodes(st ? mix`${st.motion} · ${st.modal}` : []));
+    // 316차(WCAG 3.1.4): 약어 풀이 풍선 글·설명(칸 글처럼 지금 언어로 — 번역층이 건너뛰는 칸)
+    s.state.title = st ? st.legend : '';
     s.play.innerHTML = icon(this.playing ? 'pause' : 'play');
     s.play.setAttribute('aria-label', this.playing ? '재생 멈춤' : '재생');
     s.play.title = this.playing ? '재생 멈춤' : '재생';
