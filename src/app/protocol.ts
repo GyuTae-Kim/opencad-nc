@@ -214,9 +214,15 @@ export const CHUNK_FAIL = /dynamically imported module|Importing a module script
  * 289차: 워커 error 사건의 까닭 글(해석 client.ts·깎기 sim.ts). 워커 파일을 받지 못하면(새 판 배포 뒤 옛 탭 — 옛 캐시가 지워졌거나 서비스 워커가 없어 서버에서 404)
  * 브라우저는 글 없는 Event를 보낸다(워커 안에서 던진 오류는 글이 든 ErrorEvent). 전에는 둘 다 「…멈췄습니다(메모리가 모자랄 수 있습니다)」라 다시 열어도 같은 실패였다 —
  * 측정 도구 조각(core.ts measureFailText)처럼 새로 고침 안내
+ * 299차(오프라인): 연결이 끊겨 받지 못했으면(navigator.onLine 거짓 — 서비스 워커가 담기 전이거나 쓸 수 없는 곳) 새 판·새로 고침이 아니라 연결 까닭(measureFailText 꼴 —
+ * 다음 열기·깎기 켜기가 워커를 새로 만들어 다시 받는다)
  */
 export const workerFault = (ev: Event, crashed: string): string =>
-  ev.type === 'error' && !('message' in ev) ? '워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.' : (ev as ErrorEvent).message || crashed;
+  ev.type === 'error' && !('message' in ev)
+    ? navigator.onLine === false
+      ? '인터넷 연결이 끊겨 워커를 받지 못했습니다. 연결되면 다시 하십시오.'
+      : '워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.'
+    : (ev as ErrorEvent).message || crashed;
 
 /**
  * 253차: 메모리가 모자라 난 오류의 글 — 이름(RangeError)을 잃은 글도(워커 error의 「Uncaught RangeError: …」·깎기 실행기가 넘긴 글만): 배열 할당·길이, 글 길이,

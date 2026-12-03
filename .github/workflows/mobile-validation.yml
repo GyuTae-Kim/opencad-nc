@@ -216,6 +216,10 @@ jobs:
   browser-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 299차: 아래 「Note a failed main deploy」가 직전 main 배포 결론을 읽는다(actions: read — 이 작업만)
+    permissions:
+      contents: read
+      actions: read
     steps:
       # 272차: 러너 CPU 한 줄(validate-mobile과 같은 꼴)
       - name: Note the runner
@@ -258,6 +262,22 @@ jobs:
       - run: npx vite build
       # 265차: main PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 여기서 — 아래 도구 기다림(5~6초) 틈을 쓴다. 실패하면 이 작업이 실패한다
       - run: npm run typecheck
+      # 299차(main 배포 실패가 묻히지 않게): 12-01 256차 main 배포 실패(시험 조각 흔들림)는 다음 병합의 배포가 통과할 때까지 24분 아무도 몰랐고, 265차 실패는 리드가 손으로 보고 알았다
+      # (PR 검사는 PR 머리만 본다). 직전 main 배포(끝난 것 하나)가 실패였으면 경고 한 줄과 작업 요약 한 줄 — 사이트는 뒤 배포가 성공할 때까지 앞 판이다.
+      # 임계 경로 밖 작업(이 작업 약 25초 · 가장 늦은 시험 조각 약 58초)이고 알리기만 한다: gh·API가 실패해도 PR 검사를 실패로 만들지 않는다(|| true · continue-on-error),
+      # 이슈·메일 등 바깥 알림 없음. 성공 실행은 API 한 번(로컬 0.8초 — 이 작업 약 +1초)
+      - name: Note a failed main deploy
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main --status completed --limit 1 --json conclusion,headSha,url --jq '.[0] | "\(.conclusion) \(.headSha[0:8]) \(.url)"' || true)
+          echo "last main deploy: ${last:-unknown}"
+          set -- $last
+          if [ "${1:-}" = failure ]; then
+            echo "::warning title=Main deploy failed::The last main deploy failed ($3, $2) - the site still serves an earlier build until a later main deploy succeeds."
+            echo "Last main deploy failed: $3 ($2) - the site still serves an earlier build until a later main deploy succeeds." >> "$GITHUB_STEP_SUMMARY"
+          fi
       # 273차(공용 규칙 20번 — DWG #451): 글꼴 기다림 끊기 5 → 10분(작업 끊기 15분)
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
         timeout-minutes: 10

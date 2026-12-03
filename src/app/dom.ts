@@ -338,20 +338,26 @@ export function holdOpen(el: HTMLElement, ms: number, done: (() => void) | null)
 /**
  * 214차: 알림의 「다시 시도」를 누른 조각 이름(loadFailed — 또 받지 못하면 「새로 고침」, 받으면 loadDone이 뺀다).
  * 215차: 셈 열쇠는 이름, 탭 몸통은 받기 함수(panel.ts waitTab — 한 조각을 탭 이름 여럿이 함께 쓴다)
+ * 299차: 누른 수(탭 몸통 실패 글 열쇠 — 연결이 끊긴 채 누른 다시 시도의 또 실패도 새 alert)
  */
-const tried = new Set<unknown>();
+const tried = new Map<unknown, number>();
 /** 211차 실패 글 하나(이름은 그 기능을 여는 탭·메뉴 항목의 글) */
 // 235차: 이름이 파일 글 자리(언어 이름 — i18n.ts nameOf, 그 마디에 lang)면 그대로 끼우고 앱 글 이름(탭·메뉴 항목 글)은 앞처럼 이어 옮긴다. 셈 열쇠는 이름 글(plainText)
-const failText = (name: string | FileText): HTMLSpanElement => mixSpan(mix`${name}을(를) 불러오지 못했습니다.`, undefined, true);
+// 299차(오프라인): 연결이 끊겼으면(navigator.onLine 거짓 — 서비스 워커가 조각을 담기 전이거나 쓸 수 없는 곳) 까닭과 다시 할 때를 함께(core.ts measureFailText 꼴)
+const failText = (name: string | FileText, off = navigator.onLine === false): HTMLSpanElement =>
+  mixSpan(off ? mix`인터넷 연결이 끊겨 ${name}을(를) 불러오지 못했습니다. 연결되면 다시 시도하십시오.` : mix`${name}을(를) 불러오지 못했습니다.`, undefined, true);
 
-/** 214차 셈(tried)으로 고른 실패 글의 동작: 누른 다시 시도도 받지 못했으면 「새로 고침」, 아니면 누를 때 셈에 넣고 다시 받는 「다시 시도」 */
+/**
+ * 214차 셈(tried)으로 고른 실패 글의 동작: 누른 다시 시도도 받지 못했으면 「새로 고침」, 아니면 누를 때 셈에 넣고 다시 받는 「다시 시도」.
+ * 299차: 연결이 끊긴 동안은 「다시 시도」 그대로 — 새로 고침은 서비스 워커가 맡지 않은 쪽을 브라우저의 연결 없음 쪽으로 바꿔 연 문서를 잃는다(연결된 뒤 또 실패면 「새로 고침」)
+ */
 function failAction(retry: () => void, key: unknown): { label: string; run: () => void } {
-  return tried.has(key)
+  return tried.has(key) && navigator.onLine !== false
     ? { label: '새로 고침', run: () => location.reload() }
     : {
         label: '다시 시도',
         run: () => {
-          tried.add(key);
+          tried.set(key, (tried.get(key) ?? 0) + 1);
           retry();
         },
       };
@@ -375,7 +381,7 @@ function failAction(retry: () => void, key: unknown): { label: string; run: () =
 export function loadFailed(name: string | FileText, retry: () => void, body?: HTMLElement, key: unknown = plainText([name]), was?: string): void {
   if (!body) return toast([failText(name)], 'error', 8000, failAction(retry, key));
   const parts = failParts(name, retry, key);
-  const fail = plainText([name]) + parts[2].textContent;
+  const fail = plainText([name]) + parts[2].textContent + (tried.get(key) ?? '');
   body.append(h('p', { class: 'hint', role: fail === was ? null : 'alert', 'data-fail': fail }, ...parts));
 }
 
@@ -396,5 +402,6 @@ export function failParts(name: string | FileText, retry: () => void, key: unkno
  */
 export function loadDone(name: string | FileText): void {
   tried.delete(plainText([name]));
-  dropSame(keyOf('error', [failText(name)]));
+  // 299차: 끊긴 동안 띄운 글(까닭 든 글)도 — 받은 때는 연결된 때라 지금 글만 닫으면 남았다
+  for (const off of [false, true]) dropSame(keyOf('error', [failText(name, off)]));
 }
