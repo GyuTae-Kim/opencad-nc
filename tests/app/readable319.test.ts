@@ -179,6 +179,21 @@ const TABLE: readonly Row[] = [
   { n: 13, what: '단축키 창 끝 안내', sheet: 'shortcuts', sel: '.sc-note', fs: 12, lh: 1.45, margin: 'margin: 12px 0 0', box: SC, minus: 34, em: 42.5, verdict: '둠', why: '창 여백 32·테두리 2 — 1.06배' },
   { n: 14, what: '단축키 창 풀이', sheet: 'shortcuts', sel: '.sc-body dd', fs: 13, lh: 1.45, margin: 'margin: 0', box: SC, minus: 48, em: 38.2, verdict: '지킴', why: '열 사이 14 — 키 열 폭을 빼지 않은 위 끝' },
   { n: 15, what: '앱이 서기 전 안내(index.html)', sel: '.site-intro', fs: 15, lh: 1.7, margin: 'margin: auto', box: { sel: '.site-intro', prop: 'max-width' }, minus: 32, em: 45.9, verdict: '둠', why: '여백 32 — 1.15배, 줄 간격 1.7' },
+  // 321차(WCAG 2.2.6): 7번 칸 아래 같은 선택자 둘째 문단 — 브라우저가 사이트 자료를 지우면 최근 문서가 사라짐을 미리 알림(tests/app/expiry321.test.ts)
+  {
+    n: 16,
+    what: '최근 문서 안내 둘째 문단(321차)',
+    sel: '.recent-note',
+    fs: 12,
+    lh: 1.45,
+    margin: 'margin: 6px 0 0 4px',
+    box: START,
+    minus: 26,
+    texts: ['브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때).'],
+    em: 57,
+    verdict: '둠',
+    why: '7번과 같은 칸 — 글이 정해져 한 줄(de 114자) 1.43배',
+  },
 ];
 
 interface Seen {
@@ -237,7 +252,8 @@ describe('319차 (A) 긴 글 읽기 꼴(WCAG 1.4.8) — 소스 CSS 정적 셈', 
     }
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
     const count = (v: Verdict): number => TABLE.filter((r) => r.verdict === v).length;
-    expect([count('고침'), count('둠'), count('지킴'), count('결정 거리'), TABLE.filter((r) => r.verdict === '결정 거리').map((r) => r.sel)]).toEqual([2, 8, 4, 1, ['.toast']]);
+    // 321차: 둠 8 → 9(16번 최근 문서 안내 둘째 문단)
+    expect([count('고침'), count('둠'), count('지킴'), count('결정 거리'), TABLE.filter((r) => r.verdict === '결정 거리').map((r) => r.sel)]).toEqual([2, 9, 4, 1, ['.toast']]);
   });
 
   it('맞춤 justify·text-justify 0(text-align은 left·center·right·inherit뿐), 글 덩이 규칙에 white-space nowrap·pre 0 — 200% 확대에 가로로 밀리지 않음', () => {

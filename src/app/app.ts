@@ -815,7 +815,11 @@ export class NcViewerApp implements PanelHost {
     );
   }
 
-  /** 시작 화면의 최근 문서 카드(목록은 renderRecent가 채운다. 비어 있으면 숨긴다) */
+  /**
+   * 시작 화면의 최근 문서 카드(목록은 renderRecent가 채운다. 비어 있으면 숨긴다).
+   * 321차(WCAG 2.2.6): 최근 문서는 브라우저가 사이트 자료를 지우면(비공개 창 닫음·Safari 7일·저장 공간 압박) 말없이 사라지고 카드는 비면 숨어 까닭도 없었다 —
+   * 안내 아래 문단 하나로 미리 알린다(persist()는 Firefox 권한 물음이라 부르지 않는다 — 누를 칸이 없음)
+   */
   private buildRecent(): HTMLElement {
     const clear = h('button', { class: 'tbtn outline recent-clear', type: 'button', title: '최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)' }, '모두 지우기');
     clear.addEventListener('click', () => void this.clearRecent());
@@ -825,6 +829,7 @@ export class NcViewerApp implements PanelHost {
       h('div', { class: 'recent-head' }, h('h3', { id: 'recent-title' }, '최근 문서'), clear),
       this.recentList,
       h('p', { class: 'recent-note' }, '최근 문서는 이 기기의 이 브라우저에만 저장하며 서버로 보내지 않습니다.'),
+      h('p', { class: 'recent-note' }, '브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때).'),
     );
   }
 

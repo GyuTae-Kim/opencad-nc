@@ -824,6 +824,7 @@
   "최근 문서 읽는 중": "Reading recent document",
   "최근 문서 읽는 중…": "Reading recent document…",
   "최근 문서는 이 기기의 이 브라우저에만 저장하며 서버로 보내지 않습니다.": "Recent documents are stored only in this browser on this device and are never sent to a server.",
+  "브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때).": "They are lost when the browser clears site data (closing a private window, or 7 days unopened in Safari).",
   "최근 문서를 모두 지웠습니다.": "Cleared all recent documents.",
   "최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.": "Could not remove recent documents. Please try again in a moment.",
   "최근 문서에서 {0} 지우기": "Remove {0} from recent documents",
