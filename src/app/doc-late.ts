@@ -136,7 +136,9 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   const sp = m.spindle[i]!;
   const parts: string[] = [KIND_LABEL[kind] ?? kind];
   if (kind !== 'rapid' && m.feed[i]! > 0) parts.push(`F${fmtNum(m.feed[i]!, 1)}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}`);
-  parts.push(sp > 0 ? `S${Math.round(sp)} M3` : sp < 0 ? `S${Math.round(-sp)} M4` : '주축 정지');
+  // 294차: 회전수는 쉼표 없는 글(「S12000」 — 프로그램 글 꼴)이되 1e21 넘는 값도 지수 꼴(「S1e+21」) 없이 — 화면 수 꼴(fmtNum)에서 쉼표만 뺀다
+  const rpm = fmtNum(Math.abs(sp), 0).replace(/,/g, '');
+  parts.push(sp > 0 ? `S${rpm} M3` : sp < 0 ? `S${rpm} M4` : '주축 정지');
   if (fl & FLAG_COOLANT) parts.push('냉각');
   const t = m.tool[i]!;
   const h = m.hNum[i]!;

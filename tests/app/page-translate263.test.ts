@@ -384,7 +384,8 @@ describe('263차: 브라우저 쪽 번역(font 두 겹으로 글 마디를 바�
       const bad: string[] = [];
       // 3D 보기 측정 글상자(캔버스 — 번역기가 못 옮김)
       const label = measureLabelFormat()({ distance: 50 } as never, { source: 'measure', num: (n: number) => n.toFixed(3), unit: 'mm', lines: ['거리 50.000 mm'] } as never)[0];
-      if (label !== `${en('거리')} 50.000 mm`) bad.push(`measure-label.ts 측정 글상자: 「${label}」`);
+      // 294차: 수는 앱 수 꼴(fmtNum — 측정 띠와 같은 「50」, 코어 수 꼴 「50.000」이 아님 — numdisplay294)
+      if (label !== `${en('거리')} 50 mm`) bad.push(`measure-label.ts 측정 글상자: 「${label}」`);
       // 가상 커서 알림 영역(Tab 후보 차례·방향 잠금 풂)
       const layer = document.createElement('div');
       const keyLive = document.createElement('div');
