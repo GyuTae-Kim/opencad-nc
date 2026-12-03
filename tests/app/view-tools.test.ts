@@ -1612,7 +1612,8 @@ describe('낮은 창의 패널 시트(186차)', () => {
     const pick = (rules: ReturnType<typeof parse>, sel: string): Record<string, string> => Object.assign({}, ...rules.filter((r) => r.sels.includes(sel)).map((r) => r.body));
     const at = (q: string) => [...raw.matchAll(media)].filter((m) => m[1]!.trim() === q).flatMap((m) => parse(m[2]!));
     const wide = parse(raw.replace(media, ''));
-    const LOW = '(max-width: 759.98px) and (max-height: 499.98px)';
+    // 311차(WCAG 1.3.4): 같은 덩이에 손가락 낮은 창(휴대폰 가로 폭 760 이상 — 옆 패널) 갈래를 더함(tests/app/orientation311)
+    const LOW = '(max-width: 759.98px) and (max-height: 499.98px), (pointer: coarse) and (max-height: 499.98px)';
     const [narrow, coarse, low] = [at('(max-width: 759.98px)'), at('(pointer: coarse)'), at(LOW)];
     const o = (sel: string): Record<string, string> => pick(wide, sel);
     const n = (sel: string): Record<string, string> => ({ ...o(sel), ...pick(narrow, sel) });
@@ -1642,7 +1643,7 @@ describe('낮은 창의 패널 시트(186차)', () => {
     };
     const RANGE = 16; // 위치 막대(input range)의 Chrome 기본 높이 어림 — CSS에 없음
     type Win = { vw: number; vh: number; touch: boolean; bars: number; rows: number };
-    const applies = (w: Win): boolean => low.length > 0 && w.vw <= 759.98 && w.vh <= 499.98;
+    const applies = (w: Win): boolean => low.length > 0 && (w.vw <= 759.98 || w.touch) && w.vh <= 499.98;
     /** 창 w에서 시트 몫 frac·탭(정보 = 몸통 padding, 코드 = 찾기 줄)·재생 상태 두 줄이 있을 때 굴려서 볼 수 있는 몸통 글 높이와 3D 보기 높이 */
     const lay = (w: Win, frac: number, tab: 'info' | 'code', state: boolean): { seen: number; view: number } => {
       const t = (sel: string): Record<string, string> => (w.touch ? { ...o(sel), ...pick(coarse, sel) } : o(sel));
@@ -1688,10 +1689,12 @@ describe('낮은 창의 패널 시트(186차)', () => {
       [51, 60],
       [51, 60],
     ]);
-    // 낮은 창 규칙은 이 둘뿐 — 시트 높이·3D 보기는 그대로(높이 규칙 없음), 넓은 화면(옆 패널)·높은 창(500px 이상)에는 걸리지 않는다
+    // 낮은 창 규칙은 이 셋뿐 — 시트 높이·3D 보기는 그대로(높이 규칙 없음), 마우스 넓은 화면(옆 패널)·높은 창(500px 이상)에는 걸리지 않는다.
+    // 311차: 손가락 낮은 창(휴대폰 가로 옆 패널)에도 걸려 굴림 상자가 바깥 손잡이(left −4px)를 자르지 않게 안쪽 끝으로(시트 손잡이는 좁은 화면 규칙이 이미 0)
     expect(low.map((r) => [r.sels, r.body])).toEqual([
       [['.panel'], { 'overflow-y': 'auto' }],
       [['.panel-body'], { 'min-height': '96px' }],
+      [['.panel-grip'], { left: '0' }],
     ]);
     const others: Win[] = [
       { vw: 390, vh: 844, touch: true, bars: 1, rows: 2 },
@@ -1700,6 +1703,7 @@ describe('낮은 창의 패널 시트(186차)', () => {
       { vw: 844, vh: 390, touch: true, bars: 1, rows: 2 },
       { vw: 1280, vh: 1024, touch: false, bars: 1, rows: 1 },
     ];
-    expect([...lows, ...others].map(applies)).toEqual([true, true, true, true, true, true, false, false, false, false, false]);
+    // 311차: 844×390 손가락(휴대폰 가로 옆 패널)은 이제 걸린다 — 그 옆 패널 높이 셈은 orientation311
+    expect([...lows, ...others].map(applies)).toEqual([true, true, true, true, true, true, false, false, false, true, false]);
   });
 });

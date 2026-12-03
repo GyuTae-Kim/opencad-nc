@@ -352,7 +352,8 @@ describe('패널 재생 칸 줄 글(190차)', () => {
     const pick = (rules: ReturnType<typeof parse>, sel: string): Record<string, string> => Object.assign({}, ...rules.filter((r) => r.sels.includes(sel)).map((r) => r.body));
     const at = (q: string) => [...raw.matchAll(media)].filter((m) => m[1]!.trim() === q).flatMap((m) => parse(m[2]!));
     const wide = parse(raw.replace(media, ''));
-    const [narrow, low] = [at('(max-width: 759.98px)'), at('(max-width: 759.98px) and (max-height: 499.98px)')];
+    // 311차: 낮은 창 덩이에 손가락 낮은 창(휴대폰 가로 옆 패널) 갈래를 더함 — 같은 덩이
+    const [narrow, low] = [at('(max-width: 759.98px)'), at('(max-width: 759.98px) and (max-height: 499.98px), (pointer: coarse) and (max-height: 499.98px)')];
     const o = (sel: string): Record<string, string> => pick(wide, sel);
     const n = (sel: string): Record<string, string> => ({ ...o(sel), ...pick(narrow, sel) });
     const px = (v: string | undefined): number => parseFloat(v ?? '0') || 0;

@@ -215,7 +215,8 @@ describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
     expect(panel.map((r) => [r.media, val(r, 'position') ?? '-'])).toEqual([
       ['', 'relative'],
       [NARROW, '-'],
-      ['(max-width: 759.98px) and (max-height: 499.98px)', '-'],
+      // 311차: 낮은 창 덩이에 손가락 낮은 창(휴대폰 가로 옆 패널) 갈래 — 굴림만, 떠 있지 않음
+      ['(max-width: 759.98px) and (max-height: 499.98px), (pointer: coarse) and (max-height: 499.98px)', '-'],
     ]);
     // 코어 캔버스 초점 테두리는 안쪽(outline-offset −2px) — 양옆에 남는 캔버스에 세로 테두리가 보인다
     expect(read('node_modules/opencad-viewer3d/src/theme.ts')).toMatch(/:where\(canvas\.v3d-gl\):focus-visible\{outline:2px solid [^;]+;outline-offset:-2px\}/);
