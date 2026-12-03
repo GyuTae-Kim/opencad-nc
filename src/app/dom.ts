@@ -250,25 +250,31 @@ function dropSame(key: string): void {
   for (const c of [...toastArea().children]) if ((c as HTMLElement).dataset.k === key) dropToast(c);
 }
 
-/** 잠깐 보이는 알림(오류는 role=alert). 글 조각 목록이면 조각마다 글 마디 하나(번역층이 따로 옮긴다). action을 주면 단추 하나(누르면 실행하고 닫는다) */
+/** 302차: 알림 상자 id 셈(동작·✕ 단추의 설명 — toast) */
+let toastSeq = 0;
+
+/**
+ * 잠깐 보이는 알림(오류는 role=alert). 글 조각 목록이면 조각마다 글 마디 하나(번역층이 따로 옮긴다). action을 주면 단추 하나(누르면 실행하고 닫는다).
+ * 302차(WCAG 2.4.6·4.1.2): 알림이 여럿이면 「알림 닫기」·「다시 시도」가 같은 이름으로 여럿 보여 무엇을 닫고 다시 하는지 몰랐다 — 두 단추의 설명(aria-describedby)이 그 알림 상자(글)
+ */
 export function toast(message: string | readonly (string | Node)[], kind: 'info' | 'error' = 'info', ms = 4000, action?: { label: string; run: () => void }): void {
   const host = toastArea();
   const parts = [message].flat();
-  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, ...parts);
+  const el = h('div', { class: `toast ${kind}`, id: `toast-${++toastSeq}`, role: kind === 'error' ? 'alert' : 'status' }, ...parts);
   // 282차: ✕·동작 버튼으로 빠지면 위 알림이 그 자리로 내려온다 — 두 번 누름의 둘째 click이 그 알림을 닫거나 그 동작을 하지 않게(oneShot)
   const drop = (): void => {
     oneShot();
     dropToast(el);
   };
   if (action) {
-    const act = h('button', { class: 'toast-act', type: 'button' }, action.label);
+    const act = h('button', { class: 'toast-act', type: 'button', 'aria-describedby': el.id }, action.label);
     act.addEventListener('click', () => {
       drop();
       action.run();
     });
     el.append(act);
   }
-  const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': '알림 닫기', title: '닫기' }, '×');
+  const close = h('button', { class: 'toast-x', type: 'button', 'aria-label': '알림 닫기', title: '닫기', 'aria-describedby': el.id }, '×');
   close.addEventListener('click', drop);
   el.append(close);
   // 211차: 같은 글의 알림이 떠 있으면 그것을 빼고 새 알림을 붙인다 — 같은 실패를 거듭해도(받지 못한 조각의 다시 시도·같은 버튼 다시 누름) 쌓이지 않고 하나(가장 새 알림으로

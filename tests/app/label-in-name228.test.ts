@@ -186,6 +186,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/app.ts', "class: 'play-strip', role: 'group'", 1, '재생 띠 무리(누를 칸 아님)'],
   ['src/app/app.ts', "s.play.setAttribute('aria-label'", 1, '재생 띠 재생(그림만)'],
   ['src/app/panel-info.ts', "const eye = h('button'", 1, '공구 표 눈(그림만)'],
+  ['src/app/panel-info.ts', "class: 'linkish', type: 'button', title: '가장 깊은 절삭 줄로'", 1, '공구 표 Z 최저(302차 — 이름 = 보이는 수 + 공구 칸 글, 수가 앞; 이 시험 걸음 밖 공구 탭 — names302가 셈)'],
   ['src/app/panel-info.ts', "h('th', { 'aria-label': '보이기' }", 1, '표 머리(누를 칸 아님)'],
   ['src/app/panel-info.ts', "'aria-labelledby': 'panel-groups-title'", 1, '켜고 끄는 줄 무리(이름 = 보이는 묶음 제목)'],
   ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#7'],

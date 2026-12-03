@@ -130,8 +130,10 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     const label = t.number >= 100000 ? '—' : t.number >= 0 ? `T${t.number}` : '공구 없음';
     // 단추 이름: 이름만 있는 공구는 그 이름(파일 글 — 자리를 지켜 옮겨 넣고 번역층은 건너뛴다)
     const who = t.number >= 100000 && t.name !== undefined ? fileText(t.name) : label;
-    // data-key(137차): 이름은 누를 때 「숨기기 ↔ 보이기」로 바뀌어 다시 그린 몸통의 같은 버튼을 공구 번호로 찾는다(render)
-    const eye = h('button', { class: `toggle${visible ? '' : ' off'}`, type: 'button', title: visible ? '숨기기' : '보이기', 'aria-label': mixText(mix`${who} ${visible ? '숨기기' : '보이기'}`), 'data-i18n-keep': 'aria-label', 'data-key': `eye${t.number}`, 'aria-pressed': String(visible), html: icon(visible ? 'eye' : 'eyeOff') });
+    // data-key(137차): 다시 그린 몸통의 같은 버튼을 공구 번호로 찾는다(render).
+    // 302차(WCAG 4.1.2): 이름이 누를 때 「숨기기 ↔ 보이기」로 바뀌며 눌림(aria-pressed)도 주어 「T1 숨기기, 눌림」(보이는 중)처럼 엇갈려 읽혔다 —
+    // 이름은 「… 보이기」 하나, 켜짐은 눌림이 알린다(풍선 글은 누르면 할 일 그대로)
+    const eye = h('button', { class: `toggle${visible ? '' : ' off'}`, type: 'button', title: visible ? '숨기기' : '보이기', 'aria-label': mixText(mix`${who} 보이기`), 'data-i18n-keep': 'aria-label', 'data-key': `eye${t.number}`, 'aria-pressed': String(visible), html: icon(visible ? 'eye' : 'eyeOff') });
     eye.disabled = !g;
     eye.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -148,12 +150,13 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     const tr = h(
       'tr',
       { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${lineNumberText(d, t.firstLine)}` },
+      // 302차: 공구를 부르는 칸(번호, 이름만 있는 공구는 이름 — 눈 단추 이름과 같은 who)에 id — Z 최저 단추 이름이 가리킨다(minZCell)
       h('td', {}, eye),
       h('td', {}, h('span', { class: 'swatch', style: `background:${rgbCss(t.color ?? [0.5, 0.5, 0.5])}` })),
-      h('td', {}, label),
-      h('td', { class: 'wrap', translate: 'no' }, t.name ?? ''),
+      h('td', { id: who === label ? `tw${t.number}` : null }, label),
+      h('td', { class: 'wrap', translate: 'no', id: who === label ? null : `tw${t.number}` }, t.name ?? ''),
       h('td', { class: 'num' }, t.diameter ? `Ø${fmtNum(t.diameter)}` : ''),
-      minZCell(p, t),
+      minZCell(p, t, `tw${t.number}`),
       h('td', { class: 'num' }, formatDuration(t.time)),
       h('td', { class: 'num' }, `${fmtNum(t.feedLength, 1)}${u}`),
     );
@@ -192,10 +195,14 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
   );
 }
 
-/** 공구 표의 "Z 최저" 칸: 누르면 그 줄로 */
-function minZCell(p: InfoPanel, t: { cutMin?: number[]; minZLine?: number }): HTMLElement {
+/**
+ * 공구 표의 "Z 최저" 칸: 누르면 그 줄로.
+ * 302차(WCAG 2.4.6): 이름이 수뿐이라 같은 깊이 공구 둘(예제 T1·T2 모두 -6)이면 같은 이름 단추가 다른 줄로 갔다 — 이름 = 보이는 수 + 공구 칸 글(who — aria-labelledby, 수가 앞이라 2.5.3 그대로,
+ * 칸 글이라 화면 언어를 따라감), 설명은 풍선 글 그대로
+ */
+function minZCell(p: InfoPanel, t: { cutMin?: number[]; minZLine?: number }, who: string): HTMLElement {
   if (!t.cutMin) return h('td', { class: 'num faint' }, '');
-  const b = h('button', { class: 'linkish', type: 'button', title: '가장 깊은 절삭 줄로' }, fmtNum(t.cutMin[2]!));
+  const b = h('button', { class: 'linkish', type: 'button', title: '가장 깊은 절삭 줄로', id: `z${who}`, 'aria-labelledby': `z${who} ${who}` }, fmtNum(t.cutMin[2]!));
   b.addEventListener('click', (ev) => {
     ev.stopPropagation();
     if (t.minZLine !== undefined && t.minZLine >= 0) {

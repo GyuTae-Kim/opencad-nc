@@ -310,8 +310,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
       expect(r.length, sel).toBeGreaterThan(0);
       expect(r.flatMap((x) => x.d.filter(([k, v]) => (/^(?:border|outline)/.test(k) && k !== 'border-radius') || (k === 'content' && kept(k, v)))), sel).toEqual([]);
     }
-    // 견본은 공구 표 줄에 — 같은 줄에 공구 번호 글(1.4.1 — 색만이 아님)
-    expect(read('src/app/panel-info.ts')).toMatch(/h\('td', \{\}, h\('span', \{ class: 'swatch', style: `background:\$\{rgbCss\([^\n]*\)\}` \}\)\),\n\s*h\('td', \{\}, label\),/);
+    // 견본은 공구 표 줄에 — 같은 줄에 공구 번호 글(1.4.1 — 색만이 아님). 302차: 번호 칸에 id(Z 최저 단추 이름이 가리킴)가 붙어 속성 상자는 비지 않을 수 있다
+    expect(read('src/app/panel-info.ts')).toMatch(/h\('td', \{\}, h\('span', \{ class: 'swatch', style: `background:\$\{rgbCss\([^\n]*\)\}` \}\)\),\n\s*h\('td', \{[^\n]*\}, label\),/);
     // src 인라인 고정 색은 견본(바탕)·십자선 흰 테두리 둘뿐 — 새 고정 색 덧그림은 이 셈에서 실패
     const fixed = SRC.flatMap(([p, t]) => [...t.matchAll(/(?:stroke|fill)="#[0-9a-fA-F]{3,8}"|style: `[^`]*(?:background|color)|\.style\.(?:background|color|borderColor|fill|stroke)(?![\w-])/g)].map(() => p));
     expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/panel-info.ts']);
