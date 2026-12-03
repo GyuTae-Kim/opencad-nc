@@ -186,13 +186,16 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     // 297차(빈 상태): 이동이 없는 공구(머리 주석·공구 정의에만 있는 공구 — 갈 줄이 없음)의 줄은 풍선 글이 없는 줄 「처음 나온 줄 0」이고 누르는 꼴이었으며
     // 누르면 고른 줄·강조를 말없이 지웠다(setHighlight([])·selectLine(-1)) — 「이동 없음」(있는 원문)·누르는 꼴 없이 두고 누름은 받지 않는다(아래 듣개)
     const selLine = toolSelectLine(nc, t.number, t.firstLine);
+    // 312차(WCAG 1.1.1): 색 견본은 바탕색만 칠한 빈 칸이라 화면 읽기에 빈 칸이었다(3D 보기 공구 경로 색 — 열 머리 「색」) — 그림 역할과 그 색 값(rgb — 한글 없는 글이라
+    // 번역층은 그대로, 새 원문 0)을 이름으로. 보이는 꼴 그대로
+    const rgb = rgbCss(t.color ?? [0.5, 0.5, 0.5]);
     // 174차(WCAG 4.1.2): 강조한 공구 줄은 바탕으로만 보여 화면 읽기가 몰랐다 — 표 줄의 aria-selected는 격자 안에서만 뜻이 있어 클래스와 같은 자리에서 aria-current(한 표에 하나)
     const tr = h(
       'tr',
       { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${lineNumberText(d, t.firstLine)}` },
       // 302차: 공구를 부르는 칸(번호, 이름만 있는 공구는 이름 — 눈 단추 이름과 같은 who)에 id — Z 최저 단추 이름이 가리킨다(minZCell)
       h('td', {}, eye),
-      h('td', {}, h('span', { class: 'swatch', style: `background:${rgbCss(t.color ?? [0.5, 0.5, 0.5])}` })),
+      h('td', {}, h('span', { class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:${rgb}` })),
       h('td', { id: who === label ? `tw${t.number}` : null }, label),
       h('td', { class: 'wrap', translate: 'no', id: who === label ? null : `tw${t.number}` }, t.name ?? ''),
       h('td', { class: 'num' }, t.diameter ? `Ø${fmtNum(t.diameter)}` : ''),

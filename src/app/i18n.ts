@@ -76,9 +76,9 @@ export function mixNodes(parts: Mixed, ui?: boolean): (string | Node)[] {
 type RecordValue = { source: string; rendered: string };
 // NC group names (rapid, tool groups, panel operation kinds) are app words; data names such as Siemens named tools carry translate="no". 263차: font = 브라우저 쪽 번역(Chrome·Edge)이 글 마디를 바꿔 넣은 번역기 글 — 옮기면 받은 다른 언어 사전 값을 화면 언어로 되돌려 번역기와 서로 되불렀다
 const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, font, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap';
-/** Skipped elements whose own attributes (title, aria-label) are still UI words: inputs, and the program code list and its warning line-number tooltips */
+/** Skipped elements whose own attributes (title, aria-label) are still UI words: inputs, and the program code list, its warning line-number tooltips and warning marks (312차) */
 const ATTR_SELF = 'input, textarea, canvas, [contenteditable], .code-list';
-const ATTR_INSIDE = '.code-list .ln';
+const ATTR_INSIDE = '.code-list .ln, .code-list .wm';
 export async function installLocalization(root: HTMLElement): Promise<() => void> {
   let language = currentLanguage(location.href);
   // 212차: 그 언어 주소로 연 첫 사전을 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림 등) 한국어로 세운다 — 전에는 거부로 설치가 멈춰 언어 메뉴 없이 한국어 화면이었다(새로 고침뿐).
