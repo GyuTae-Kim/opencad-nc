@@ -1480,13 +1480,20 @@ export class NcViewerApp implements PanelHost {
     // 데스크톱 "연결 프로그램"으로 연 파일(여럿이면 한 작업으로). 언어 페이지는 <base href="../">라 document.baseURI가 앱 뿌리다
     // 289차: 알린 뒤 다른 탭이 새 판을 골라 이 탭도 이미 새 판이 맡았으면(claim — site-kit은 이 탭이 고르지 않아 다시 읽지 않는다) 「새로 고침」은 기다리는 워커가 없어
     // 아무 일도 하지 않았다(옛 조각은 지워진 옛 캐시에만 있었다) — 알린 때의 맡은 워커(was)와 다르면 바로 다시 읽는다
-    const sw = navigator.serviceWorker as unknown as SwContainer;
-    if (!import.meta.env.DEV && canUseServiceWorker(location, navigator))
-      void registerServiceWorker(sw, new URL('sw.js', document.baseURI),
-        (apply, was = sw.controller) => toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: () => (sw.controller === was ? apply() : location.reload()) }), undefined, { onVisible: whenVisible });
+    // 291차: sandbox(allow-same-origin 없음 — 출처 null)에 넣은 틀에서는 navigator.serviceWorker를 읽기만 해도 SecurityError(Chrome) — 전에는 여기서 던져(잡히지 않은 거절)
+    // 아래 데스크톱 파일 열기·부모 파일 받기·주소 인자가 모두 빠졌다(부모는 ready를 받지 못함). 넣은 틀은 서비스 워커를 쓰지 않는다(site-kit canUseServiceWorker)
+    try {
+      const sw = navigator.serviceWorker as unknown as SwContainer;
+      if (!import.meta.env.DEV && canUseServiceWorker(location, navigator))
+        void registerServiceWorker(sw, new URL('sw.js', document.baseURI),
+          (apply, was = sw.controller) => toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: () => (sw.controller === was ? apply() : location.reload()) }), undefined, { onVisible: whenVisible });
+    } catch {
+      /* 위 — 오프라인·새 판 알림 없이 */
+    }
     consumeLaunchFiles((files) => void (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)));
-    // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다
-    acceptEmbeddedFiles((files) => (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)), { accept: EMBED_ACCEPT });
+    // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다.
+    // 291차: 크기로 거절하지 않는다(2026-11-02 — 독립 앱의 파일 열기처럼, 메모리 부족은 열기 오류 글). 전에는 site-kit 기본 1 GiB를 넘으면 부모에게 too-large만 가고 틀은 아무 일 없었다
+    acceptEmbeddedFiles((files) => (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)), { accept: EMBED_ACCEPT, maxBytes: Infinity });
     // 공유 받기(?recent=·?share=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게).
     // 290차: 빈 값('')도 있는 것 — 조용히 넘기지 않고 「찾지 못했습니다」·받기 실패 글로 알린다
     const once = parseOnceParams(location.search);
@@ -1576,7 +1583,8 @@ export class NcViewerApp implements PanelHost {
       this.busyOff = this.busy ? watchClose(() => this.cancelLoad()) : undefined;
       if (this.busy) {
         this.busyFrom = this.workspace.contains(had) && !this.busyEl.contains(had) ? (had as HTMLElement) : null;
-        if (this.busyFrom) this.busyCancel.focus({ preventScroll: true });
+        // 291차: 넣은 틀(iframe)이 초점을 갖지 않았으면(부모 페이지에 초점 — 부모가 넘긴 파일) 옮기지 않는다(setDoc과 같은 조건)
+        if (this.busyFrom && (!isFramed() || document.hasFocus())) this.busyCancel.focus({ preventScroll: true });
       }
     }
     this.refreshBar();
@@ -1929,7 +1937,9 @@ export class NcViewerApp implements PanelHost {
     // 공유·파일 연결로 연 첫 화면)에도 테두리를 보이므로, 앞서 초점을 가진 것이 키보드 초점이었을 때만(열기 단추·최근 문서를 키보드로) 보인다
     const prev = document.activeElement;
     const keyboard = !!prev && prev !== document.body && matchesFocusVisible(prev);
-    this.viewer?.canvas.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions);
+    // 291차: 다른 웹페이지에 넣은 틀(iframe)은 틀 문서에 초점이 있을 때만 — 부모 페이지에 초점이 있는 동안 부모가 넘긴 파일·?sample을 열면 3D 보기가 초점을 가져가
+    // 부모 페이지에서 치던 글·굴림 화살표·스페이스·단축키를 받았다(<opencad-viewer src>는 쪽을 열 때마다). 틀 안에서 연 것·넣지 않은 화면은 그대로
+    if (!isFramed() || document.hasFocus()) this.viewer?.canvas.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions);
     // The first scene may fit while the start screen still has the old canvas
     // size. Let the panel layout and ResizeObserver settle before fitting it.
     const viewer = this.viewer;

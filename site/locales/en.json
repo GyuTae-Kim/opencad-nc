@@ -719,6 +719,7 @@
   "이 안내 닫기": "Close this notice",
   "이 줄은 이동을 만들지 않습니다.": "This line does not create a move.",
   "이 줄의 이동 {0}개를 강조했습니다(첫 이동의 상태).": "Highlighted {0} moves on this line (state of the first move).",
+  "이 페이지 안에서는 파일을 열 수 없습니다. 앱을 새 탭에서 직접 여십시오.": "Files cannot be opened inside this page. Open the app directly in a new tab.",
   "이동": "Moves",
   "이동 {0}": "Move {0}",
   "이동 {0}개": "Moves {0}",

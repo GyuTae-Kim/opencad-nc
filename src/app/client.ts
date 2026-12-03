@@ -27,6 +27,9 @@ export class ParseWorkerClient {
     try {
       w = this.ensure();
     } catch (e) {
+      // 291차: sandbox(allow-same-origin 없음)에 넣은 틀은 출처가 null이라 워커를 만들지 못한다(Chrome SecurityError 「Failed to construct 'Worker': … origin 'null'」) —
+      // 전에는 그 영어 원문이 오류 칸에 났다(열기·예제·부모가 넘긴 파일 모두). 알아듣는 한 줄로
+      if ((e as Error | null)?.name === 'SecurityError') return Promise.reject(new Error('이 페이지 안에서는 파일을 열 수 없습니다. 앱을 새 탭에서 직접 여십시오.'));
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }
     const id = ++this.seq;
