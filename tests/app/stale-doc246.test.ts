@@ -364,8 +364,15 @@ describe('246차 옛 문서 메모리 남음: 새 문서를 연 뒤 옛 문서·
     expect(await open(app, 'a.nc', PROGRAM_A)).toBe(true);
     const docA = app.doc!;
     // 깎기: 조각을 받지 못함 → 알림의 「다시 시도」 → 켜짐(작은 격자) — 누르면 그 알림은 닫힌다(버튼과 함께 콜백이 떨어짐)
+    // 332차(B): 받지 못한 까닭(브라우저 글)은 앱이 콘솔에만 적는다(215차 설계 — app.ts setSim). 오류 길을 일부러 시험하므로 받아서 단언한다
+    // (전에는 받지 않아 CI 로그 stderr로 19줄이 샜다 — 조각 다섯의 앱 console.error 묶음은 이것 하나). 까닭은 vitest가 모의 공장 오류를 감싸 cause 사슬까지 본다
+    const errText = (x: unknown): string => (x instanceof Error ? `${x.message} ${errText(x.cause)}` : x === undefined ? '' : String(x));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     ctl.simFail = true;
     await app.setSim(true);
+    const errs = logged.mock.calls.map((a) => a.map(errText).join(' '));
+    logged.mockRestore();
+    expect([errs.length, errs.every((t) => t.includes('sim-x.js'))], `앱 console.error ${JSON.stringify(errs)}`).toEqual([1, true]);
     const fail = document.querySelector<HTMLElement>('.toasts > .toast.error');
     expect([fail?.textContent?.includes('소재 깎기을(를) 불러오지 못했습니다.'), fail?.querySelector('.toast-act')?.textContent]).toEqual([true, '다시 시도']);
     ctl.simFail = false;

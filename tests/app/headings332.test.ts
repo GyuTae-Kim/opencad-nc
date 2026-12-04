@@ -1,0 +1,406 @@
+// @vitest-environment jsdom
+/**
+ * 332차 (A): 보이는 머리글 감사(WCAG 1.3.1 정보와 관계 — 눈에 머리글로 보이는 글(굵고 큰 글·판 머리·묶음 이름)이 화면 낭독기에도 머리글(h1~h6·role=heading)로
+ * 드러나 머리글 이동(H 키·로터)으로 그 묶음을 찾을 수 있는지, 반대로 단추 글·값 글이 머리글로 잘못 매겨지지 않았는지; 2.4.6·2.4.10과 맞물림). 감사 표는 .runtime/r332/headings-table.md.
+ * - 정적: src/app의 머리글 요소 자리(h('h1')~h('h6') — 9자리)와 role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리(titlebar·brand·…)를 표로 고정한다 —
+ *   더하거나 빼면 표와 아래 ①~⑤를 다시 본다.
+ * - 실제 앱(jsdom): 상태 아홉(시작 화면(최근 문서 있음)·예제 문서(패널 닫힘)·패널 정보·공구·코드·깎기(끈 채) 탭·설정 메뉴·단면 상자·키보드 단축키 창)마다
+ *   ① 닿는 머리글 목록(hidden·aria-hidden·inert 밖 — 단계·글, inert 안은 수만)과 ⑤ aria-labelledby가 머리글을 가리키는 것(가리켜도 좋음 — 표만)을 표(TABLE)와 견주고,
+ *   ② 머리 꼴 class 칸(head·title·caption·legend·label·brand)이 머리글이거나 머리글을 품는지(아니면 KEEP 표와 까닭), 굵은 글(b·strong)만 든 칸(보이는 머리글 후보),
+ *      글이 있는 section의 첫 자식이 머리글(또는 머리글을 품음)인지, ③ 누르는 칸(단추·링크·탭·메뉴 항목·label) 안 머리글·수와 기호만 든 머리글,
+ *   ④ 빈 이름 머리글·같은 단계 잇단 같은 글을 단언한다(어긴 것 전체를 메시지로 — 상태·글·마크업). 스스로 확인으로 셈이 어김을 잡는지도 본다.
+ * - 둔 것: 단계 뜀 h1 → h3(패널·깎기 탭 묶음 — 사용자 결정 거리, names302 JUMP), 2.4.10 마디 머리(시작 화면 「지원 형식」 dl은 보이는 머리 없이 aria-label — 새 원문이라 판단 거리),
+ *   판재 깎기 탭의 건너뛴 가공 h3·h4(sim.ts — 깎기를 켠 판재에서만; 정적 표로).
+ * - 셈 밖: 코어(3D 보기 안 — 가짜 뷰어), site-kit(언어 메뉴·방문 통계 상자 — 이 파일은 번역층을 켜지 않는다).
+ * 해석은 워커와 같은 길(parseForView), 깎기는 켜지 않는다(워커 대역은 조용히), 기다림은 마감 시간 안 조건(ci-guard 13번), 앱이 받는 조각은 미리(5번), 시계는 파일 끝에(18·19번).
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    handleKey(): boolean {
+      return false;
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  // new로 부르면 돌려준 객체가 그 값이 된다(가짜 뷰어의 Proxy와 같은 길)
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/client', async () => {
+  const { parseForView } = await import('../../src/app/payload');
+  class ParseWorkerClient {
+    async open(name: string, data: ArrayBuffer, opts: unknown) {
+      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object);
+    }
+    cancel(): void {}
+  }
+  return { ParseWorkerClient };
+});
+
+import { NcViewerApp } from '../../src/app/app';
+import { loadPanelInfo } from '../../src/app/panel';
+import { RecentStore } from '../../src/app/recent';
+import { ncSampleProgram } from '../../src/view/sample';
+import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기 탭을 그린 앱이 기다리는 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(sim-timers.ts — ci-guard 18번)
+useSimTimers();
+
+/** 깎기 워커 대역(깎기는 켜지 않는다 — 만들어지더라도 조용히) */
+class IdleWorker {
+  onmessage: unknown = null;
+  onerror: unknown = null;
+  postMessage(): void {}
+  terminate(): void {}
+  addEventListener(): void {}
+  removeEventListener(): void {}
+}
+
+// ───────────────────────── 판정 표 ─────────────────────────
+
+const ROOT = resolve(__dirname, '../..');
+const COMMENT = /^\s*(\/\/|\*|\/\*)/;
+const code = (p: string): string[] => readFileSync(join(ROOT, p), 'utf8').split('\n').filter((l) => !COMMENT.test(l));
+const appFiles = (): string[] =>
+  (readdirSync(join(ROOT, 'src/app'), { recursive: true }) as string[])
+    .map((r) => `src/app/${r.split('\\').join('/')}`)
+    .filter((p) => p.endsWith('.ts'))
+    .sort();
+
+/** 머리 꼴 class 낱말(눈에 머리로 보일 수 있는 칸 이름) */
+const HEAD_CLASS = /head|title|caption|legend|label|brand/;
+/**
+ * ① 머리글 요소 자리(파일 → 줄 차례의 단계): app.ts h1 앱 이름·h2 시작 카드·h3 최근 문서, panel-info.ts h3 정보 탭 묶음(group),
+ * shortcuts.ts h3 창 묶음·h2 창 제목, sim.ts h3 깎기 탭 묶음(group·fields)·h3 시뮬레이션하지 않은 가공·h4 까닭별 목록
+ */
+const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
+  'src/app/app.ts': ['h1', 'h2', 'h3'],
+  'src/app/panel-info.ts': ['h3'],
+  'src/app/shortcuts.ts': ['h3', 'h2'],
+  'src/app/sim.ts': ['h3', 'h3', 'h4'],
+};
+/** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
+const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
+  'src/app/app.ts': ['titlebar', 'brand', 'title-actions', 'dz-title', 'dz-title', 'recent-head'],
+  'src/app/panel.ts': ['panel-head'],
+  'src/app/shortcuts.ts': ['sc-head'],
+  'src/app/sim.ts': ['sim-skip-head'],
+};
+/** ② 머리 꼴 class지만 머리글이 아닌 것이 맞는 칸(낱말 → 까닭) — 실제 앱에서 모두 보여야 한다(표가 낡지 않게) */
+const KEEP: Readonly<Record<string, string>> = {
+  'title-actions': '제목 막대의 버튼 묶음 — 글 머리가 아님',
+  'dz-title': '끌어 놓기 칸(role=button)의 보이는 이름 — 머리글로 하면 단추 안 머리글(③ — ARIA button 자식은 presentational)',
+  'panel-head': '패널 탭 줄·닫기 — 보이는 머리 글이 없음(몸통 이름 = 지금 탭 — 141차)',
+};
+/** ③ 머리글이 들면 안 되는 누르는 칸 */
+const PRESS = 'button, a[href], label, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"]';
+const HEAD = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
+
+const H1 = 'h1 「OpenCAD NC 뷰어」';
+const GROUP = 'section.prop-group[role=group] → ';
+/** 상태마다 ① 닿는 머리글 목록(→ 문서 차례, inert 안은 수)과 ⑤ aria-labelledby → 머리글 */
+const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: readonly string[] }>> = {
+  'S1 시작 화면(최근 문서 있음)': { heads: `${H1} → h2 「NC 프로그램을 3D 공구 경로로 봅니다」 → h3 「최근 문서」`, by: ['section.recent → h3 「최근 문서」'] },
+  'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
+  'S3 패널 · 정보 탭': {
+    // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
+    heads: `${H1} → h3 「문서」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
+  },
+  'S4 패널 · 공구 탭': { heads: H1, by: [] },
+  'S5 패널 · 코드 탭': { heads: H1, by: [] },
+  'S6 패널 · 깎기 탭(끈 채)': {
+    heads: `${H1} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」`,
+    // 공구 표(table.grid.sim-tools)는 이름을 묶음 제목 h3 「공구」에서 받는다
+    by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」'],
+  },
+  'S7 설정 메뉴(펼침)': { heads: H1, by: [] },
+  'S8 단면 상자(비모달)': { heads: H1, by: [] },
+  'S9 키보드 단축키 창(모달)': {
+    heads: 'h2 「키보드 단축키」 → h3 「보기 도구」 → h3 「재생」 → h3 「코드」 → h3 「측정」 → h3 「가상 커서」 → h3 「기타」 · inert 1',
+    by: ['div.sc-box[role=dialog] → h2 「키보드 단축키」', 'div.sc-body[role=region] → h2 「키보드 단축키」'],
+  },
+};
+
+// ───────────────────────── 셈 ─────────────────────────
+
+const clean = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+const clip = (s: string | null | undefined): string => {
+  const t = clean(s);
+  return t.length > 40 ? `${t.slice(0, 40)}…` : t;
+};
+const isHead = (el: Element): boolean => el.matches(HEAD);
+const levelOf = (el: Element): number => Number(el.getAttribute('aria-level') ?? /^h([1-6])$/.exec(el.localName)?.[1] ?? 2);
+const headName = (el: Element): string => clean(el.getAttribute('aria-label')) || clean(el.textContent);
+const desc = (el: Element): string => {
+  const cls = el.classList[0];
+  const role = el.getAttribute('role');
+  return `${el.localName}${cls ? `.${cls}` : ''}${role ? `[role=${role}]` : ''}`;
+};
+/** 숨음(hidden·aria-hidden·display none 안)·inert 안·보임 */
+function where(el: Element): 'hidden' | 'inert' | 'shown' {
+  let inert = false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    if (e.hasAttribute('hidden') || e.getAttribute('aria-hidden') === 'true' || (e as HTMLElement).style?.display === 'none') return 'hidden';
+    if (e.hasAttribute('inert')) inert = true;
+  }
+  return inert ? 'inert' : 'shown';
+}
+
+interface Scan {
+  readonly heads: string;
+  readonly by: string[];
+  readonly bad: string[];
+  readonly kept: Set<string>;
+}
+/** 지금 화면 하나를 센다 */
+function scan(state: string): Scan {
+  const bad: string[] = [];
+  const kept = new Set<string>();
+  const heads: Element[] = [];
+  let inert = 0;
+  for (const el of document.querySelectorAll(HEAD)) {
+    const w = where(el);
+    if (w === 'inert') inert++;
+    else if (w === 'shown') heads.push(el);
+  }
+  const row = (el: Element): string => `h${levelOf(el)} 「${headName(el)}」`;
+  // ③ 누르는 칸 안 머리글 · 수와 기호만 든 머리글, ④ 빈 이름 · 같은 단계 잇단 같은 글
+  heads.forEach((el, i) => {
+    const n = headName(el);
+    const c = el.parentElement?.closest(PRESS);
+    if (c) bad.push(`${state} · ③ 누르는 칸 안 머리글 ${row(el)} ⊂ ${desc(c)}`);
+    if (n && /^[\d\s\p{P}\p{S}]+$/u.test(n)) bad.push(`${state} · ③ 수·기호만 든 머리글 ${row(el)}`);
+    if (!n) bad.push(`${state} · ④ 빈 이름 머리글 h${levelOf(el)} · ${desc(el)}`);
+    const before = heads[i - 1];
+    if (n && before && levelOf(before) === levelOf(el) && headName(before) === n) bad.push(`${state} · ④ 같은 단계 잇단 같은 글 ${row(el)}`);
+  });
+  // ② 머리 꼴 class 칸 · 굵은 글만 든 칸 · 머리 없는 section, ⑤ aria-labelledby → 머리글
+  const by: string[] = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (where(el) !== 'shown') continue;
+    const words = [...el.classList].filter((c) => HEAD_CLASS.test(c));
+    if (words.length && !isHead(el) && !el.querySelector(HEAD)) {
+      const k = words.find((w) => KEEP[w]);
+      if (k) kept.add(k);
+      else bad.push(`${state} · ② 머리 꼴 칸이 머리글이 아님 · ${desc(el)} 「${clip(el.textContent)}」`);
+    }
+    if (/^(b|strong)$/.test(el.localName) && !el.closest(HEAD) && !el.closest(PRESS)) {
+      const t = clean(el.textContent);
+      const p = el.parentElement;
+      if (t && p && p !== document.body && !isHead(p) && clean(p.textContent) === t) bad.push(`${state} · ② 굵은 글만 든 칸(보이는 머리글 후보) · ${desc(p)} 「${clip(t)}」`);
+    }
+    if (el.localName === 'section' && clean(el.textContent)) {
+      const f = el.firstElementChild;
+      if (!f || !(isHead(f) || f.querySelector(HEAD))) bad.push(`${state} · ② 글이 있는 section의 첫 자식이 머리글이 아님 · ${desc(el)} 「${clip(el.textContent)}」`);
+    }
+    const ids = el.getAttribute('aria-labelledby')?.trim();
+    if (ids)
+      for (const id of ids.split(/\s+/)) {
+        const t = document.getElementById(id);
+        if (t && isHead(t)) by.push(`${desc(el)} → ${row(t)}`);
+      }
+  }
+  return { heads: heads.map(row).join(' → ') + (inert ? ` · inert ${inert}` : ''), by, bad, kept };
+}
+
+// ───────────────────────── DOM 도우미 ─────────────────────────
+
+const until = async (ok: () => boolean, ms = 8000): Promise<void> => {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('기다리다 시간이 다 됨');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+/** DOM이 quietMs 잇달아 조용할 때까지(마감 4초 — ci-guard 13번: 횟수가 아니라 시간과 조건) */
+const quiet = (quietMs = 30): Promise<void> =>
+  new Promise((done) => {
+    let t: ReturnType<typeof setTimeout>;
+    const fin = (): void => {
+      clearTimeout(t);
+      clearTimeout(cap);
+      mo.disconnect();
+      done();
+    };
+    const mo = new MutationObserver(() => {
+      clearTimeout(t);
+      t = setTimeout(fin, quietMs);
+    });
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(fin, quietMs);
+    const cap = setTimeout(fin, 4000);
+  });
+const enc = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as ArrayBuffer;
+
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각(깎기·정보 탭·3D 보기 위 UI·측정 도구·알림·상태 줄·단축키 창)을 미리 받아 둔다(ci-guard 5번)
+  await import('../../src/app/sim');
+  await import('../../src/app/viewer-ui');
+  await loadPanelInfo();
+  await import('../../src/app/measure-tools');
+  await import('../../src/app/notices');
+  await import('../../src/app/doc-late');
+  await import('../../src/app/shortcuts');
+});
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  vi.stubGlobal('Worker', IdleWorker);
+  localStorage.clear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+});
+afterAll(() => {
+  // 파일 끝(ci-guard 19번): 가짜를 비운다(시계는 setupFiles·useSimTimers가 비운다)
+  vi.unstubAllGlobals();
+});
+
+describe('332차 보이는 머리글 — 정적 자리 표', () => {
+  it('머리글 요소 자리 9·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+    const heads: Record<string, string[]> = {};
+    const classes: Record<string, string[]> = {};
+    const aria: string[] = [];
+    for (const p of appFiles())
+      for (const l of code(p)) {
+        for (const m of l.matchAll(/\bh\('(h[1-6])'/g)) (heads[p] ??= []).push(m[1]!);
+        for (const m of l.matchAll(/\bclass: '([^']*)'/g)) for (const c of m[1]!.split(/\s+/)) if (HEAD_CLASS.test(c)) (classes[p] ??= []).push(c);
+        if (/role: ['"]heading['"]|aria-level|<h[1-6][\s>]|role=["']?heading/.test(l)) aria.push(`${p}: ${l.trim()}`);
+      }
+    expect({ heads, classes, aria }).toEqual({ heads: HEAD_SITES, classes: CLASS_SITES, aria: [] });
+    // KEEP 낱말은 표에 있는 머리 꼴 class여야(없는 이름을 두지 않음)
+    const all = new Set(Object.values(CLASS_SITES).flat());
+    expect(Object.keys(KEEP).filter((k) => !all.has(k))).toEqual([]);
+  });
+});
+
+describe('332차 보이는 머리글 — 실제 앱 상태 아홉', () => {
+  it('①⑤ 머리글 목록·이름 → 머리글이 표와 같고, ② 보이는 머리글 칸이 머리글, ③ 누르는 칸 안·수만 든 머리글 0, ④ 빈 이름·잇단 같은 글 0(어긴 것 전체를 메시지로)', async () => {
+    history.replaceState(null, '', '/opencad-nc/');
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    const store = new RecentStore(memoryBackend());
+    expect(await store.add('h332.nc', enc(ncSampleProgram()))).toBe(true);
+    const app = new NcViewerApp(root, { recent: store });
+    const api = window.opencadApp!;
+    const bad: string[] = [];
+    const kept = new Set<string>();
+    const seen: string[] = [];
+    const look = async (state: string): Promise<void> => {
+      await quiet();
+      const s = scan(state);
+      seen.push(state);
+      bad.push(...s.bad);
+      for (const k of s.kept) kept.add(k);
+      const want = TABLE[state];
+      if (want?.heads !== s.heads) bad.push(`${state} · ① 머리글 목록 「${s.heads}」(표 「${want?.heads}」)`);
+      if (JSON.stringify(want?.by) !== JSON.stringify(s.by)) bad.push(`${state} · ⑤ 이름 → 머리글 ${JSON.stringify(s.by)}(표 ${JSON.stringify(want?.by)})`);
+    };
+    const tab = async (k: string, ready: string): Promise<void> => {
+      api.togglePanel(true);
+      api.setPanelTab(k as never);
+      await until(() => !!root.querySelector(`.panel-body ${ready}`));
+    };
+
+    // S1 시작 화면(최근 문서 카드가 보일 때까지)
+    await until(() => root.querySelectorAll('.recent-list > li').length === 1 && root.querySelector<HTMLElement>('section.recent')?.hidden === false);
+    await look('S1 시작 화면(최근 문서 있음)');
+    // S2 예제 문서(패널 닫힘)
+    expect(await app.openBuffer('opencad-sample.nc', enc(ncSampleProgram()))).toBe(true);
+    api.togglePanel(false);
+    await look('S2 예제 문서(패널 닫힘)');
+    // S3~S6 패널 탭
+    await tab('info', 'select[aria-label="G-code 형식"]');
+    await look('S3 패널 · 정보 탭');
+    await tab('tools', 'table.tools');
+    await look('S4 패널 · 공구 탭');
+    await tab('code', '.code-search');
+    await look('S5 패널 · 코드 탭');
+    await tab('sim', 'select[aria-label="색"]');
+    await look('S6 패널 · 깎기 탭(끈 채)');
+    api.togglePanel(false);
+    // S7 설정 메뉴(제목 막대의 펼침 메뉴)
+    const settings = root.querySelector<HTMLButtonElement>('.titlebar button[aria-haspopup="menu"]')!;
+    settings.click();
+    await until(() => settings.getAttribute('aria-expanded') === 'true');
+    await look('S7 설정 메뉴(펼침)');
+    settings.click();
+    // S8 단면 상자(비모달 role=dialog — 도구 막대 안)
+    const sec = root.querySelector<HTMLButtonElement>('.toolbar button[aria-haspopup="dialog"]')!;
+    sec.click();
+    await until(() => root.querySelector<HTMLElement>('.sec-pop')?.hidden === false);
+    await look('S8 단면 상자(비모달)');
+    sec.click();
+    // S9 키보드 단축키 창(? 키 — 모달, 앱 뿌리의 다른 자식은 inert)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true, cancelable: true }));
+    await until(() => !!document.querySelector('[role="dialog"][aria-modal="true"]'));
+    await look('S9 키보드 단축키 창(모달)');
+    document.querySelector<HTMLButtonElement>('.sc-close')!.click();
+    await until(() => !document.querySelector('[role="dialog"][aria-modal="true"]'));
+
+    // 스스로 확인(셈이 어김을 잡는지): 머리 꼴 칸·굵은 글만 든 칸·단추 안 머리글·수만 든 머리글·빈 머리글·잇단 같은 글·머리 없는 section
+    const probe = document.createElement('div');
+    probe.innerHTML =
+      '<div class="p332-head"><span>묶음 이름</span></div><div><b>굵은 묶음</b></div><button type="button"><h3>단추 안</h3></button><h3>12</h3><h4></h4><h4>같은 글</h4><h4>같은 글</h4><section><p>머리 없는 묶음</p></section>';
+    document.body.append(probe);
+    const self = scan('스스로 확인');
+    probe.remove();
+    const want = ['② 머리 꼴 칸이 머리글이 아님', '② 굵은 글만 든 칸', '③ 누르는 칸 안 머리글', '③ 수·기호만', '④ 빈 이름', '④ 같은 단계 잇단 같은 글', '② 글이 있는 section'];
+    const missed = want.filter((k) => !self.bad.some((m) => m.includes(k)));
+    if (missed.length) bad.push(`스스로 확인 — 잡지 못함: ${missed.join(' · ')}`);
+    const stale = Object.keys(KEEP).filter((k) => !kept.has(k));
+    if (stale.length) bad.push(`KEEP 표에 있지만 어느 상태에도 보이지 않음: ${stale.join(' · ')}`);
+    if (JSON.stringify(seen) !== JSON.stringify(Object.keys(TABLE))) bad.push(`돈 상태 ${JSON.stringify(seen)}`);
+
+    expect(bad, `머리글 어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  }, 30_000);
+});
