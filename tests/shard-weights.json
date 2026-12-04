@@ -143,6 +143,7 @@
   "tests/app/toast.test.ts": 153,
   "tests/app/twotabs273.test.ts": 1123,
   "tests/app/url-png243.test.ts": 4167,
+  "tests/app/valuetext331.test.ts": 2278,
   "tests/app/view-tools.test.ts": 5505,
   "tests/app/wcag22-new265.test.ts": 898,
   "tests/app/worker-errors240.test.ts": 1049,
