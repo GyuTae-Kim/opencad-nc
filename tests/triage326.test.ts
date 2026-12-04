@@ -63,7 +63,8 @@ writeFileSync(
     '  prev="$a"',
     'done',
     'case "$1" in',
-    '  api) if [ "$n" -le "${F_FAIL:-0}" ]; then echo "HTTP 502" >&2; exit 1; fi; printf \'%s\' "${F_JOBS:-}" | jq -r "$q" ;;',
+    // 부를 때마다 다른 응답(F_JOBS_<n> — n째 부름, 없으면 F_JOBS): 작업 목록 API가 끝난 작업의 단계를 늦게 채우는 꼴(#371)
+    '  api) if [ "$n" -le "${F_FAIL:-0}" ]; then echo "HTTP 502" >&2; exit 1; fi; eval "j=\\${F_JOBS_$n:-}"; [ -n "$j" ] || j="${F_JOBS:-}"; printf \'%s\' "$j" | jq -r "$q" ;;',
     '  *) exit 3 ;;',
     'esac',
     '',
@@ -118,7 +119,7 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
     const steps = stepsOf(job);
     if (steps.length !== 1) bad.push(`${JOB}: 단계 ${steps.length}개(하나여야)`);
     const s = triageStep();
-    for (const need of ['continue-on-error: true', 'GH_TOKEN: ${{ github.token }}', 'RETRY_PAUSE: 5', '/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100', 'tee -a "$GITHUB_STEP_SUMMARY"', '::warning', 'startswith("test (")'])
+    for (const need of ['continue-on-error: true', 'GH_TOKEN: ${{ github.token }}', 'RETRY_PAUSE: 15', '/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100', 'tee -a "$GITHUB_STEP_SUMMARY"', '::warning', 'startswith("test (")', 'steps not listed yet'])
       if (!s.includes(need)) bad.push(`${JOB} 단계에 「${need}」 없음`);
     const sh = runScript(s);
     if ((sh.match(/\bgh api\b/g) ?? []).length !== 1) bad.push(`gh api 글 ${(sh.match(/\bgh api\b/g) ?? []).length}번(함수 하나 — 부르기는 한 번, 실패면 한 번 더)`);
@@ -131,7 +132,7 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 
-  it('단계 셸(bash -eo pipefail, 가짜 gh — 진짜 jq): 단계 0·러너 이름 빔·시험 단계 실패·npm ci 실패·러너 잃음(#370 꼴)·시간 제한·섞임·502 한 번·두 번·빈 목록 — 갈래·경고·늘 0으로 끝남', () => {
+  it('단계 셸(bash -eo pipefail, 가짜 gh — 진짜 jq): 러너 이름 null·빔·단계 늦게 채워짐·끝내 단계 0·시험 단계 실패·npm ci 실패·러너 잃음(#370 꼴)·시간 제한·섞임·502 한 번·두 번·빈 목록 — 갈래·경고·부른 수·늘 0으로 끝남', () => {
     const sh = runScript(triageStep());
     expect(sh, '단계 셸이 없음').not.toBe('');
     const step = (name: string, conclusion: string | null, status = 'completed'): object => ({ name, status, conclusion });
@@ -146,13 +147,29 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
     const failed = job('test (2/5)', 'failure', [...SETUP, step('Run npm ci', 'success'), step(vt(2), 'failure'), NOTE]);
     const npmci = job('test (4/5)', 'failure', [...SETUP, step('Run npm ci', 'failure'), step(vt(4), 'skipped')]);
     const CASES: readonly { name: string; env: Record<string, string>; rows: string[]; warns: number; calls: number; line?: RegExp }[] = [
-      { name: '러너 없음 — 단계 0', env: { F_JOBS: jobs(job('test (3/5)', 'cancelled', [], null), ok(1)) }, rows: ['test (3/5) cancelled 0 - - no runner'], warns: 1, calls: 1 },
+      { name: '러너 없음 — 러너 이름 null·단계 0', env: { F_JOBS: jobs(job('test (3/5)', 'cancelled', [], null), ok(1)) }, rows: ['test (3/5) cancelled 0 - - no runner'], warns: 1, calls: 1 },
       {
         name: '러너 이름 빔',
         env: { F_JOBS: jobs(job('test (3/5)', 'failure', [...SETUP, step('Run npm ci', 'success'), step(vt(3), null, 'in_progress')], ''), ok(2)) },
         rows: ['test (3/5) failure 6 - - no runner'],
         warns: 1,
         calls: 1,
+      },
+      // 12-04 리드 바로잡음(#371 첫 실행 — 시험이 실패한 조각을 실패 30초 뒤 단계 0·러너 이름 있음으로 받아 「no runner — not the code; re-run」으로 잘못 가름):
+      // 작업 목록 API는 끝난 작업의 단계를 늦게 채운다 — 단계 0·러너 이름 있음이면 RETRY_PAUSE 뒤 목록을 최대 두 번 더 받는다
+      {
+        name: '단계가 늦게 채워짐(첫 응답 단계 0·러너 이름 있음 → 둘째 응답 시험 단계 failure)',
+        env: { F_JOBS_1: jobs(job('test (1/5)', 'failure', [], 'GitHub Actions 1000016028'), ok(2)), F_JOBS: jobs(job('test (1/5)', 'failure', [...SETUP, step('Run npm ci', 'success'), step(vt(1), 'failure'), NOTE], 'GitHub Actions 1000016028'), ok(2)) },
+        rows: [`test (1/5) failure 7 GitHub Actions 1000016028 ${vt(1)} test`],
+        warns: 0,
+        calls: 2,
+      },
+      {
+        name: '끝내 단계 0·러너 이름 있음(세 번 받음) → steps not listed yet(코드 무관·다시 돌림이라 말하지 않음, 경고 0)',
+        env: { F_JOBS: jobs(job('test (1/5)', 'failure', [], 'GitHub Actions 1000016028'), ok(2)) },
+        rows: ['test (1/5) failure 0 GitHub Actions 1000016028 - steps not listed yet'],
+        warns: 0,
+        calls: 3,
       },
       { name: '시험 단계 실패', env: { F_JOBS: jobs(ok(1), failed) }, rows: [`test (2/5) failure 7 GitHub Actions 1000000001 ${vt(2)} test`], warns: 0, calls: 1 },
       { name: 'npm ci 실패', env: { F_JOBS: jobs(npmci) }, rows: ['test (4/5) failure 6 GitHub Actions 1000000001 Run npm ci setup'], warns: 1, calls: 1 },
@@ -196,6 +213,8 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
       if (c.rows.length && !/^\| Shard \| Result \| Steps \| Runner \| Stopped at \| Sorted as \|$/m.test(r.summary)) bad.push(`${c.name}: 표 머리 없음`);
       if (c.line && !c.line.test(r.summary)) bad.push(`${c.name}: 요약 「${r.summary.trim()}」`);
       if (warns !== c.warns) bad.push(`${c.name}: ::warning ${warns}줄(기대 ${c.warns})`);
+      // 잘못된 안내는 안내 없음보다 나쁘다: 단계를 모르는 조각에는 「not the code」·「re-run」이라 말하지 않는다
+      for (const l of rows) if (/\| steps not listed yet - /.test(l) && /not the code|re-run/.test(l)) bad.push(`${c.name}: 단계를 모르는 조각에 코드 무관·다시 돌림 안내 「${l}」`);
       if (r.calls.length !== c.calls || r.calls.some((x) => x !== 'api repos/o/r/actions/runs/77/attempts/1/jobs?per_page=100')) bad.push(`${c.name}: gh ${r.calls.join(' · ') || '0번'}(이 실행 시도의 작업 목록 ${c.calls}번)`);
       if (!r.out.includes('### Test shards that failed or were cancelled')) bad.push(`${c.name}: 단계 기록에 요약 없음`);
     }

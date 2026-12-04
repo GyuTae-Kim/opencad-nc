@@ -84,9 +84,12 @@ jobs:
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # 326차(러너 잃음·배정 없음 가르기 감사 — 30일 ci·휴대폰 검사 성공 아닌 14 실행: 시험 실패 10·준비 실패 1·시간 제한 1·러너 잃음 1·실행 전체 취소 1):
-  # 12-04 #370 test (1/5)는 러너가 보고를 멈춰(장애 중 작업 목록은 단계 0, 뒤에 보니 시험 단계 success·뒤 단계 결론 없음) 10분 제한에 cancelled였고, 위 321차 요약 단계는
+  # 12-04 #370 test (1/5)는 러너가 보고를 멈춰(뒤에 보니 시험 단계 success·뒤 단계 결론 없음) 10분 제한에 cancelled였고, 위 321차 요약 단계는
   # 그 작업 안 단계라 돌지 못해(skipped) 실행 요약이 비었다 — 리드가 작업 목록을 손으로 열어 「코드 무관 → 실패한 조각만 다시」를 정했다.
   # 다른 러너의 작은 작업이 조각 결과를 받아(needs) 실패·홀로 취소된 조각만 갈래로 가른다(요약 표 한 줄씩, 러너 없음·러너 잃음·준비 실패는 경고 — 실패한 조각만 다시).
+  # 작업 목록 API는 끝난 작업의 단계를 늦게 채운다: #371 첫 실행은 시험이 실제로 실패한 조각을 실패 30초 뒤 단계 0·러너 이름 있음으로 받아 「러너 없음 — 다시 돌림」으로
+  # 잘못 갈랐다(#370을 장애 중에 본 「단계 0」도 같은 늦음). 그래서 러너 없음은 러너 이름이 빌 때만, 단계 0·러너 이름 있음이면 RETRY_PAUSE초 뒤 목록을 두 번까지 더 받아
+  # 채워진 단계로 가르고, 끝내 0이면 「steps not listed yet」(코드 무관·다시 돌림이라 말하지 않고 경고도 없이 — 작업 단계를 직접 보라고만). 늘 유한(5분 안)
   # 조건: 모두 통과면 거짓(건너뜀 — 러너 0초), 새 push·사람이 실행 전체를 취소하면 !cancelled()가 거짓(318차 그룹 취소), 조각 하나라도 failure이거나 홀로 cancelled
   # (시간 제한·러너 잃음 — 실행 취소가 아님)면 참. needs.test.result는 행렬 조각을 묶은 결과라 failure·cancelled 어느 쪽이어도 위 식이 참이다.
   # 체크아웃·npm 없이 gh api 한 번(502면 RETRY_PAUSE초 뒤 한 번 더 — 그래도 안 되면 요약에 그 말과 경고), 알리기만(늘 성공으로 끝남). 시험: tests/triage326.test.ts
@@ -103,13 +106,14 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          RETRY_PAUSE: 5
+          RETRY_PAUSE: 15
         run: |
           api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
           q='.jobs[] | select((.name | startswith("test (")) and (.conclusion == "failure" or .conclusion == "cancelled"))
             | (.steps // []) as $s
             | ([$s[] | select(.conclusion == "failure" or .conclusion == "cancelled")][0].name // "") as $at
-            | (if ($s | length) == 0 or (.runner_name // "") == "" then "no runner"
+            | (if (.runner_name // "") == "" then "no runner"
+               elif ($s | length) == 0 then "steps not listed yet"
                elif ($at | test("^(Set up job|Run actions/checkout|Run actions/setup-node|Run npm ci)")) then "setup"
                elif .conclusion == "cancelled" and $at != "" then "cancelled"
                elif ($at | test("vitest")) then "test"
@@ -118,8 +122,21 @@ jobs:
             | [$k, .name, .conclusion, ($s | length | tostring), (if (.runner_name // "") == "" then "-" else .runner_name end), (if $at == "" then "-" else $at end)]
             | map(gsub("[|]"; "/")) | join("|")'
           call() { gh api "$api" --jq "$q"; }
-          got=$(call) || { sleep "$RETRY_PAUSE"; got=$(call); } || got='?'
+          # 받기 한 번(실패하면 RETRY_PAUSE초 뒤 한 번 더) — 둘 다 실패면 앞에 받은 목록을 그대로 둔다
+          fetch() { new=$(call) || { sleep "$RETRY_PAUSE"; new=$(call); } || return 1; got=$new; }
+          fetch || got='?'
           nl=$'\n'
+          # 단계 0·러너 이름 있음(작업 목록이 단계를 늦게 채움 — #371)이 있으면 RETRY_PAUSE초 뒤 두 번까지 더 받는다
+          tries=0
+          while [ "$tries" -lt 2 ]; do
+            case "$nl$got" in
+              *"${nl}steps not listed yet|"*) ;;
+              *) break ;;
+            esac
+            tries=$((tries + 1))
+            sleep "$RETRY_PAUSE"
+            fetch || break
+          done
           out='### Test shards that failed or were cancelled'
           if [ "$got" = '?' ]; then
             out="$out${nl}The job list could not be read (tried twice) - the shards were not sorted; see the steps of each failed shard."
@@ -130,7 +147,8 @@ jobs:
             out="$out${nl}| Shard | Result | Steps | Runner | Stopped at | Sorted as |${nl}| --- | --- | --- | --- | --- | --- |"
             while IFS='|' read -r kind name result steps runner at; do
               case "$kind" in
-                'no runner') why='no runner took it (0 steps or no runner name) - not the code; re-run only the failed shards' ;;
+                'no runner') why='no runner took it (no runner name) - not the code; re-run only the failed shards' ;;
+                'steps not listed yet') why='the job list still had no steps for it after re-reading (it fills them late) - see the job steps' ;;
                 'runner lost') why='the runner stopped reporting (no failed step) - not the code; re-run only the failed shards' ;;
                 setup) why='set-up failed (checkout, Node or package install - network?) - maybe not the code; re-run only the failed shards' ;;
                 cancelled) why='cancelled while running (time limit or a person - see its last step)' ;;

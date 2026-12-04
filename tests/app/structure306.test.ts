@@ -462,8 +462,9 @@ const WORKFLOWS = ['ci.yml', 'deploy.yml', 'mobile-validation.yml'] as const;
 /** 306차 표 B1 — [워크플로, 작업 열쇠, 최근 다섯 성공 실행의 가장 긴 작업 시간(초)] */
 const JOB_MAX: readonly (readonly [string, string, number])[] = [
   ['ci.yml', 'test', 57],
-  // 326차 새 작업(실패·취소 조각 가르기 — 실패한 실행에서만 돎, 아직 돈 적 없음): 작업 준비 + gh api 한 번 어림 15초(돈 뒤 리드가 실측으로 갱신)
-  ['ci.yml', 'triage', 15],
+  // 326차 새 작업(실패·취소 조각 가르기 — 실패한 실행에서만 돎): 작업 준비 + gh api 한 번 약 15초, 단계가 늦게 채워진 조각이 있으면 15초 쉬고 두 번까지 더 받아
+  // 어림 50초(#371 첫 실행이 그 꼴 — 돈 뒤 리드가 실측으로 갱신). 한도 5분 ≥ × 2
+  ['ci.yml', 'triage', 50],
   ['deploy.yml', 'build', 34],
   // 다섯 모두 301차 「같은 트리 건너뜀」 길(4~15초) — 판정이 어긋나면 다 도는 길은 PR 조각과 같은 명령이라 그 가장 긴 값
   ['deploy.yml', 'test', 57],
