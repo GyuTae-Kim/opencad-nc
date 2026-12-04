@@ -117,12 +117,12 @@ export function isNcFileName(name: string, exts: readonly string[] = NC_EXTENSIO
   return !!e && exts.includes(e);
 }
 
-/** %인코딩 풀기 — 깨진 꼴(URIError)은 그대로 */
-function unescapeName(s: string): string {
+/** %인코딩 풀기 — 깨진 꼴(URIError)이면 keep(기본은 그 글 그대로) */
+function unescapeName(s: string, keep = s): string {
   try {
     return decodeURIComponent(s);
   } catch {
-    return s;
+    return keep;
   }
 }
 
@@ -133,21 +133,14 @@ function unescapeName(s: string): string {
  */
 export function downloadName(disposition: string | null | undefined, ...urls: (string | null | undefined)[]): string {
   const d = disposition ?? '';
-  const star = /(?:^|;)\s*filename\*\s*=\s*[\w-]*'[^']*'([^;\s]*)/i.exec(d);
-  const plain = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;\s]*))/i.exec(d);
-  let raw = plain ? unescapeName((plain[1] ?? plain[2]!).replace(/\\(.)/g, '$1')) : '';
-  // 머리 값은 바이트 하나가 글자 하나 — 한글 이름을 날 UTF-8 바이트로 보낸 서버(filename="…")는 UTF-8로 다시 읽는다(UTF-8이 아니면 그대로)
-  if (/[\x80-\xff]/.test(raw) && !/[^\x00-\xff]/.test(raw))
-    try {
-      raw = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)));
-    } catch {
-      /* 라틴 글자 그대로 */
-    }
-  // 서버 이름은 마지막 마디만(RFC 6266 — 경로 정보는 버림)·제어 글자를 걷는다. 주소 끝 마디는 사용자 자료라 풀기만(267차 — 다듬기는 내보낼 때 safeFileName)
-  for (const s of [star ? unescapeName(star[1]!) : '', raw]) {
-    const n = s.split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
-    if (n) return n;
-  }
+  // filename*(UTF-8 %꼴)가 앞, 없으면 filename(따옴표 안 또는 날 값)
+  const m = /(?:^|;)\s*filename\*\s*=\s*[\w-]*'[^']*'([^;\s]+)/i.exec(d) ?? /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(d);
+  // %꼴을 풀고, 머리 값(바이트 하나가 글자 하나)에 날 UTF-8 바이트로 온 한글 이름은 UTF-8로 다시 읽는다(escape 뒤 풀기 — UTF-8이 아니면 그대로).
+  // 서버 이름은 마지막 마디만(RFC 6266 — 경로 정보는 버림)·제어 글자를 걷는다
+  const v = m ? unescapeName(m[1] ?? m[2] ?? '') : '';
+  const n = unescapeName(escape(v), v).split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
+  if (n) return n;
+  // 주소 끝 마디는 사용자 자료라 풀기만(267차 — 다듬기는 내보낼 때 safeFileName)
   for (const u of urls) if (u && fileBaseName(u)) return unescapeName(fileBaseName(u));
   return '';
 }

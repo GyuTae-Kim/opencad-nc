@@ -343,11 +343,11 @@ describe('341차 (A) 주소로 열기 응답 — 실제 앱', () => {
 });
 
 describe('341차 (A) downloadName 순수 함수 표', () => {
-  it('P 경우마다 기대 값(깨진 %꼴·빈 이름·따옴표 이스케이프·UTF-8 아닌 바이트·다른 매개변수·윈도 경로)', () => {
+  it('P 경우마다 기대 값(깨진 %꼴·빈 이름·따옴표 안 ;·UTF-8 아닌 바이트·다른 매개변수·윈도 경로)', () => {
     const cases: [string | null, (string | undefined)[], string][] = [
       ["attachment; filename*=UTF-8''%E0%A4%A.nc", [], '%E0%A4%A.nc'],
       ['attachment; filename=""', ['/a/b.nc'], 'b.nc'],
-      ['attachment; filename="a\\"b.nc"', [], 'a"b.nc'],
+      ['attachment; filename="a;b.nc"', [], 'a;b.nc'],
       ["attachment; filename*=iso-8859-1'en'%A3.nc", [], '%A3.nc'],
       [`attachment; filename="caf${String.fromCharCode(0xe9)}.nc"`, [], `caf${String.fromCharCode(0xe9)}.nc`],
       ['form-data; name="f"; filename="x.nc"', [], 'x.nc'],

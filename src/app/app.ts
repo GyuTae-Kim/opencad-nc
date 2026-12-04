@@ -1360,7 +1360,7 @@ export class NcViewerApp implements PanelHost {
       const buf = await r.arrayBuffer();
       // 341차: content-type 없이(또는 다른 꼴로) 웹 페이지를 주는 서버(로그인 쪽·없는 쪽을 200으로)도 몸 앞머리로 거른다(BOM은 TextDecoder가 뗀다).
       // 전에는 해석기로 넘어가 「그릴 공구 경로를 찾지 못했습니다」로 알렸다
-      if (/^\s*<(?:!doctype\s+html|html[\s>])/i.test(new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 256))))) throw new Error(page);
+      if (/^\s*<(?:!doctype\s+html|html[\s>])/i.test(new TextDecoder().decode(buf.slice(0, 256)))) throw new Error(page);
       if (seq !== this.loadSeq) return false;
       if (turn !== this.openTurn) {
         this.setBusy(null);
