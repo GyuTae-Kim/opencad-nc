@@ -9,9 +9,6 @@ export type Affine = Float64Array;
 export function affine(m: number[], t: number[]): Affine {
   return new Float64Array([...m, ...t]);
 }
-export function identityAffine(): Affine {
-  return affine([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0]);
-}
 export function isIdentityAffine(m: Affine, eps = 1e-12): boolean {
   const id = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
   for (let k = 0; k < 12; k++) if (Math.abs(m[k]! - id[k]!) > eps) return false;
@@ -54,15 +51,6 @@ export function applyAffine(a: Affine, p: ArrayLike<number>, out: number[] | Flo
   out[0] = a[0]! * x + a[1]! * y + a[2]! * z + a[9]!;
   out[1] = a[3]! * x + a[4]! * y + a[5]! * z + a[10]!;
   out[2] = a[6]! * x + a[7]! * y + a[8]! * z + a[11]!;
-}
-/** 방향(이동 없이 3×3만) */
-export function applyLinear(a: Affine, p: ArrayLike<number>, out: number[] | Float64Array): void {
-  const x = p[0]!;
-  const y = p[1]!;
-  const z = p[2]!;
-  out[0] = a[0]! * x + a[1]! * y + a[2]! * z;
-  out[1] = a[3]! * x + a[4]! * y + a[5]! * z;
-  out[2] = a[6]! * x + a[7]! * y + a[8]! * z;
 }
 /** 이동 */
 export function translateAffine(t: ArrayLike<number>): Affine {

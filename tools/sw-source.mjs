@@ -89,11 +89,13 @@ async function putRecent(file) {
     const s = t.objectStore(RECENT_STORE);
     s.put(file, 'data:' + id);
     s.put({ id, name, size: file.size, time: Date.now() }, 'meta:' + id);
-    // 한도: 새로 넣은 것 말고 오래된 것부터(시각이 같으면 이름 순으로 뒤의 것) 지운다 — 앱 recent.ts의 overflowIds와 같은 차례
+    // 한도: 새로 넣은 것 말고 오래된 것부터(시각이 같으면 이름 차례로 뒤의 것) 지운다 — 앱 recent.ts의 overflowIds와 같은 꼴.
+    // 334차: 이름 차례는 자연 순서(숫자는 수로)·언어를 준 비교(화면 언어를 모르는 워커는 앱의 DOM 없는 기본과 같은 한국어 꼴 — 전에는 기기 기본 지역)
     const all = s.getAll(IDBKeyRange.bound('meta:', 'meta:\\uffff'));
     all.onsuccess = () => {
       const rest = (all.result || []).filter((e) => e && e.id !== id);
-      rest.sort((a, b) => b.time - a.time || String(a.name).localeCompare(String(b.name)));
+      const by = new Intl.Collator('ko', { numeric: true }).compare;
+      rest.sort((a, b) => b.time - a.time || by(String(a.name), String(b.name)));
       for (const e of rest.slice(RECENT_MAX - 1)) {
         s.delete('meta:' + e.id);
         s.delete('data:' + e.id);

@@ -249,8 +249,8 @@ const ENV_TESTS: (readonly [string, number, string])[] = [
 ];
 const ENV_SRC: (readonly [string, number, string])[] = [
   ['src/app/app.ts', 1, '셈 밖(맞는 동작) — 최근 문서 줄 시각 글(사용자 시간대·화면 언어 꼴)'],
-  ['src/app/recent.ts', 6, '셈 밖(맞는 동작) — formatRecentTime(지역 시각·Intl 기본 시간대)·같은 시각 이름 정렬(localeCompare 기본 지역)'],
-  ['tools/sw-source.mjs', 1, '셈 밖 — 서비스 워커 최근 목록 정렬(recent.ts sortRecent와 같은 꼴)'],
+  // 334차: 같은 시각 이름 정렬(recent.ts sortRecent·서비스 워커 한도)은 언어를 준 Intl.Collator로 바꿔 환경 기본 지역을 읽지 않는다(셈에서 빠짐 — sort334)
+  ['src/app/recent.ts', 5, '셈 밖(맞는 동작) — formatRecentTime(지역 시각·Intl 기본 시간대)'],
 ];
 
 function envHits(dirs: string[]): [string, number][] {
