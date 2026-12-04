@@ -33,16 +33,26 @@ function extOf(name: string): string {
 }
 
 /**
+ * 329차(보이지 않는 글자): 확장자·형식 판정에 쓰는 이름 — 너비 없는 글자(U+200B~U+200D·U+2060~U+2064)·방향 글자·BOM(U+FEFF)·soft hyphen(U+00AD)·U+180E와
+ * 끝 빈칸(U+00A0 포함)을 뺀다. 확장자 끝·안에 이런 글자가 든 이름(복사해 붙인 이름 꼴)은 확장자가 없는 것으로 보여, 내용만으로 판별되지 않는 작은 G-code·줄 번호 없는
+ * Heidenhain 조각을 확장자 없는 이름처럼 거절했다. 판별에만 쓰고 문서 이름·최근 문서·그림 저장 이름은 그대로 둔다(사용자 자료)
+ */
+function kindName(name: string): string {
+  return name.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').trimEnd();
+}
+
+/**
  * 해석 전 확인: 빈 파일, 글이 아닌 이진 파일, 확장자도 내용도 NC가 아닌 파일을 알기 쉬운 글로 막는다.
  * 읽을 만하면 판별한 형식(모르면 null — 해석기가 G-code로 읽는다)을, 아니면 오류 글을 돌려준다.
  */
 export function checkNcInput(name: string, bytes: Uint8Array): { ok: true; kind: NcFileKind | null } | { ok: false; message: string } {
   if (!bytes.length) return { ok: false, message: '빈 파일입니다.' };
   if (looksBinary(bytes.subarray(0, 4096))) return { ok: false, message: BINARY_MESSAGE };
-  const kind = detectNcFormat(name, bytes);
+  const n = kindName(name);
+  const kind = detectNcFormat(n, bytes);
   if (!kind) {
     // XML인데 PGI·KDT XML이 아니면 G-code로 읽지 않는다(.xml은 확장자만으로 정하지 않는다)
-    const ext = extOf(name);
+    const ext = extOf(n);
     const root = xmlRootName(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)));
     if (ext === 'mprx' || ext === 'mprxe' || (root && /mpr|woodwop/i.test(root))) return { ok: false, message: MPRX_MESSAGE };
     if (root || XML_EXTENSIONS.includes(ext)) return { ok: false, message: OTHER_XML_MESSAGE };
