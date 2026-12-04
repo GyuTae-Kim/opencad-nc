@@ -980,8 +980,11 @@ export class SimView {
     const u = this.last;
     const t = this.sent;
     if (!this.computing() || !t) return null;
-    const at = u ? u.at.move + u.at.frac : 0;
-    return Math.max(0, Math.min(99, Math.floor((at / Math.max(1e-9, t.move + t.frac)) * 100)));
+    const goal = t.move + t.frac;
+    // 339차(진행 표시): 재생 자리를 앞 계산 자리보다 뒤로 옮기면(뒤로 감기) 워커가 앞 저장점으로 되감아 다시 깎는다 — 옛 결과 자리(새 목표 너머)로 세면 99%를
+    // 보였다가 새 첫 결과(저장점부터)에 내려갔다. 새 목표 너머의 옛 자리는 0부터
+    const at = u && u.at.move + u.at.frac <= goal ? u.at.move + u.at.frac : 0;
+    return Math.max(0, Math.min(99, Math.floor((at / Math.max(1e-9, goal)) * 100)));
   }
 
   private updateChip(): void {
