@@ -3103,7 +3103,8 @@ export class NcViewerApp implements PanelHost {
         return app.viewer;
       },
       open: (name, data, opts) => {
-        const buf = typeof data === 'string' ? (new TextEncoder().encode(data).buffer as ArrayBuffer) : data instanceof Uint8Array ? (data.slice().buffer as ArrayBuffer) : data;
+        // 340차: 형식 배열은 영역과 상관없이 사본의 버퍼로 — 넣은 페이지(부모 창)의 Uint8Array는 instanceof가 거짓이라 보기째 워커 옮김 목록에 들어가 DataCloneError로 열지 못했다
+        const buf = typeof data === 'string' ? (new TextEncoder().encode(data).buffer as ArrayBuffer) : ArrayBuffer.isView(data) ? (data.slice().buffer as ArrayBuffer) : data;
         return app.openBuffer(name, buf, opts);
       },
       openJob: (files) => app.openFiles(files.map(asFile)),
