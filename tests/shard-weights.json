@@ -37,6 +37,7 @@
   "tests/app/focus-audit208.test.ts": 809,
   "tests/app/focus-obscured227.test.ts": 176,
   "tests/app/focus-paths209.test.ts": 737,
+  "tests/app/focusreturn343.test.ts": 291,
   "tests/app/fontsize284.test.ts": 145,
   "tests/app/forced-colors259.test.ts": 55,
   "tests/app/format.test.ts": 45,

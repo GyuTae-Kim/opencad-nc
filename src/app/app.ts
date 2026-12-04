@@ -691,7 +691,7 @@ export class NcViewerApp implements PanelHost {
         this.closeMenu();
         const gone = isPhone() ? '.toolbar .wide-only' : `.toolbar .narrow-only${this.coarse?.matches ? '' : ', .measure-bar'}`;
         const btn = wrap?.contains(had) ? wrap.querySelector('button') : null;
-        if (btn && !btn.closest(gone)) btn.focus();
+        if (btn && !btn.closest(gone)) btn.focus({ preventScroll: true });
         else if (btn || had?.closest(gone)) this.viewer?.canvas.focus({ preventScroll: true });
         this.viewer?.setViewCubeSize(this.cubeSizeFor());
         this.mlock?.schedule();
@@ -895,8 +895,10 @@ export class NcViewerApp implements PanelHost {
       list.scrollTop = s;
     };
     button.addEventListener('click', () => {
+      // 343차(WCAG 2.4.3): 열린 채 연 버튼을 다시 눌러 닫으면 — 누름에 버튼 초점을 주지 않는 브라우저(사파리·맥 파이어폭스)는 초점이 숨는 항목에 남아
+      // 문서로 빠졌다. Esc·항목 누름처럼 초점이 메뉴 안이었으면 이 버튼으로(closeMenu back — 209차)
       if (!list.hidden) {
-        close();
+        this.closeMenu(true);
         return;
       }
       this.closeMenu();
@@ -911,7 +913,7 @@ export class NcViewerApp implements PanelHost {
     list.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('button')) {
         close();
-        button.focus();
+        button.focus({ preventScroll: true });
         // 282차: 두 번 누름의 둘째 click은 닫힌 메뉴 밑 칸(휴대폰 시작 화면의 열기 칸·최근 문서 ✕ 등)에 닿는다 — 받지 않는다
         oneShot();
       }
@@ -942,14 +944,15 @@ export class NcViewerApp implements PanelHost {
     const btn = back && w?.contains(document.activeElement) ? w.querySelector('button') : null;
     this.openMenu?.close();
     this.openMenu = null;
-    btn?.focus();
+    // 343차: 돌려주는 초점은 굴리지 않는다(preventScroll — 연 버튼은 방금 누른 자리, 알림·덮개·단축키 창과 같은 꼴)
+    btn?.focus({ preventScroll: true });
   }
 
   /** 257차 Esc·275차 뒤로 단추(닫기 요청 — openMenu): 열린 메뉴·단면 상자를 닫고 그 버튼에 초점(초점이 어디 있었든) */
   private escMenu(): void {
     const btn = this.openMenu?.wrap.querySelector('button');
     this.closeMenu();
-    btn?.focus();
+    btn?.focus({ preventScroll: true });
   }
 
   /**
@@ -1011,7 +1014,8 @@ export class NcViewerApp implements PanelHost {
       if (over > 0) panel.style.left = `${-Math.min(over, r.left - 8)}px`;
     };
     btn.addEventListener('click', () => {
-      if (!panel.hidden) return close();
+      // 343차: 다시 눌러 닫으면 초점이 상자 안이었을 때 이 버튼으로(메뉴와 같은 closeMenu back)
+      if (!panel.hidden) return this.closeMenu(true);
       this.closeMenu();
       panel.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
@@ -2334,7 +2338,7 @@ export class NcViewerApp implements PanelHost {
    * 초점이 그 밖이거나 칸이 남으면 그대로
    */
   private toOpener(had: Element | null, box: HTMLElement, key: string): void {
-    if (box.hidden && box.contains(had)) this.tools[key]?.el.focus();
+    if (box.hidden && box.contains(had)) this.tools[key]?.el.focus({ preventScroll: true });
   }
 
   setGroupVisible(g: string, on: boolean): void {
@@ -3025,7 +3029,7 @@ export class NcViewerApp implements PanelHost {
     const w = this.openMenu?.wrap;
     if (w?.contains(document.activeElement)) {
       this.closeMenu();
-      w.querySelector('button')?.focus();
+      w.querySelector('button')?.focus({ preventScroll: true });
     }
     if (this.keysHelp) return;
     this.keysHelp = true;
