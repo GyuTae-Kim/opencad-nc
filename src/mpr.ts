@@ -467,7 +467,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       const z = num('Z', pz);
       const el: MprContourElement = { type, index: e.index, line: e.line, x, y, z };
       if (type === 'KP' || first) {
-        if (type !== 'KP') w.add(`윤곽 ${c.id}이 시작점(KP) 없이 시작함`, e.line);
+        if (type !== 'KP') w.add(`윤곽 ${c.id}이(가) 시작점(KP) 없이 시작함`, e.line);
       } else if (type === 'KA' || type === 'KSA') {
         const ds = num('DS', 0);
         const ccw = ds === 1;
@@ -569,7 +569,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
     if (!enabled) stats.disabled++;
     const ko = (p.KO ?? '00').trim();
     if (ko !== '' && ko !== '00' && ko !== '0' && (kind === 'drillV' || kind === 'drillH' || kind === 'groove' || kind === 'pocket'))
-      w.add(`좌표계 KO=${ko}는 기본 좌표계(위 면)로 봄`, m.line);
+      w.add(`좌표계 KO=${ko}은(는) 기본 좌표계(위 면)로 봄`, m.line);
     switch (kind) {
       case 'drillV': {
         const x0 = num('XA', 0)!;
@@ -977,7 +977,7 @@ function edgeOp(
   }
   const c = contours.find((k) => k.id === ea[0]);
   if (!c || c.elements.length < 2) {
-    w.add(`${base.macro}: 윤곽 ${ea[0]}이 없음`, base.line);
+    w.add(`${base.macro}: 윤곽 ${ea[0]}이(가) 없음`, base.line);
     return op;
   }
   op.contour = c.id;
@@ -1051,14 +1051,14 @@ function freePocketOp(
   }
   const c = contours.find((k) => k.id === ea[0]);
   if (!c || c.elements.length < 2) {
-    w.add(`${base.macro}: 윤곽 ${ea[0]}이 없음`, base.line);
+    w.add(`${base.macro}: 윤곽 ${ea[0]}이(가) 없음`, base.line);
     return op;
   }
   if (ti === undefined || ti === 0) {
     w.add(`${base.macro}에 깊이(TI)가 없음 — 목록에만 넣음`, base.line);
     return op;
   }
-  if (!isClosed(c)) w.add(`${base.macro}: 윤곽 ${c.id}이 닫히지 않음 — 끝을 이어 포켓으로 그림`, base.line);
+  if (!isClosed(c)) w.add(`${base.macro}: 윤곽 ${c.id}이(가) 닫히지 않음 — 끝을 이어 포켓으로 그림`, base.line);
   const fromBottom = ti < 0;
   const depth = thick > 0 ? Math.min(Math.abs(ti), thick) : Math.abs(ti);
   const z = fromBottom ? 0 : thick;
@@ -1096,7 +1096,7 @@ function contourOp(
   op.contour = ea[0];
   const c = contours.find((k) => k.id === ea[0]);
   if (!c || c.elements.length === 0) {
-    w.add(`Konturfraesen: 윤곽 ${ea[0]}이 없음`, base.line);
+    w.add(`Konturfraesen: 윤곽 ${ea[0]}이(가) 없음`, base.line);
     return op;
   }
   const idxOf = (e: number | undefined, dflt: number): number => elementAt(c, e, dflt);

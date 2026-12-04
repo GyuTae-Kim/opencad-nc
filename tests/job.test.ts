@@ -82,7 +82,7 @@ describe('여러 파일을 한 작업으로(G-code)', () => {
 
   it('부프로그램 파일이 없으면 찾지 못한 프로그램을 경고와 띠(missing-program)로 알린다', () => {
     const p = prog('main.nc', enc.encode(MAIN));
-    expect(p.warnings.some((w) => w.includes('M98 P1001: O1001를 찾지 못함 — 다른 파일이면 함께 열어야 읽음'))).toBe(true);
+    expect(p.warnings.some((w) => w.includes('M98 P1001: O1001을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음'))).toBe(true);
     expect(p.notices?.find((n) => n.kind === 'missing-program')?.programs).toEqual(['O1001', 'O1002', 'O2000']);
     // O9000번대 G65는 기계에 든 매크로로 알린다
     const probe = prog('p.nc', enc.encode('G21 G90\nG0 X0 Y0 Z5\nG65 P9810 X10. Y10.\nG0 X20\nM30\n'));

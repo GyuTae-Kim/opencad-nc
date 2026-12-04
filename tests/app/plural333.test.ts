@@ -1,0 +1,280 @@
+/**
+ * 333차 (A) 수에 따른 말 꼴 감사 — 사용자에게 보이는 글(해석 경고·알림·패널 글·상태 줄) 가운데 수가 들어가는 글이 그 수에서 말이 맞는지.
+ * 번역층(site-kit translate)은 앱이 지은 한국어 글을 사전 틀({n})에 맞춰 옮기고 틀이 잡은 수는 그대로 끼운다. 그래서
+ * (가) 한국어: 원문 수 자리 바로 뒤 받침 조사(은·는·이·가·을·를·와·과·으로·로)는 수의 끝 읽기에 따라 맞고 틀린다(받침 있음 0 영·1 일·3 삼·6 육·7 칠·8 팔·10 십,
+ *     없음 2 이·4 사·5 오·9 구 — 고치기 전 시험 글이 보여 준 꼴 「윤곽 9이 없음」·「윤곽 5이 닫히지」·「O1001를」·「L2.5이」·「P0가」·「P-1가」).
+ *     수 자리는 사전이 이미 쓰는 두 꼴(은(는)·을(를))과 같은 꼴(이(가)·와(과))로 옮겼다 — src 글과 네 사전 열쇠(번역 값은 그대로)를 함께.
+ *     남는 것은 이름 자리(축 글자·낱말·함수·시스템 변수 — 그 이름의 끝 읽기가 받침을 정함, 수가 아님)뿐(NAME_KEYS·NAME_SITES).
+ * (나) 영어·독일어: 수가 1이 될 수 있는 자리 바로 뒤 명사(「1 elements」·「1 Sekunden」)·앞 한정어(「the 1」·「die übrigen 1」)를 수와 상관없는 꼴
+ *     (「…: {n}」·「{n} in all」·「insgesamt {n}」·단위 s·min)로 바꿨다(사전 값만 — 원문 열쇠·새 원문 0). 늘 2 이상(src 조건 — MIN2)·한도 값(LIMIT)·
+ *     「(s)」 꼴·코어 글·지금 쓰지 않는 단위 줄임 열쇠는 표에 까닭과 함께.
+ * (다) 일본어·중국어: 단·복수가 없어 조수사(個·本·か所·区間·周·个·条·段·圈)만 — 수와 상관없이 맞다(옮겨지는지만 본다).
+ * Intl.PluralRules로 단·복수 열쇠를 나누는 길은 사전 짜임(새 원문)을 바꾸는 결정 거리(README 333차) — 지금 src에 0.
+ * 정적(사전·src 글) + 순수 함수(formatMs)·번역층(translate)에 수를 넣어 봄 — jsdom 없음.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { formatMs } from '../../src/app/format';
+import { translate } from '../../site/i18n.mjs';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+type Lang = 'en' | 'de' | 'ja' | 'zh-CN';
+const LANGS: readonly Lang[] = ['en', 'de', 'ja', 'zh-CN'];
+const DICT = Object.fromEntries(LANGS.map((l) => [l, JSON.parse(read(`site/locales/${l}.json`)) as Record<string, string>])) as Record<Lang, Record<string, string>>;
+const KEYS = Object.keys(DICT.en);
+const HANGUL = /[가-힣]/;
+/** 틀의 {n}을 채운다 */
+const fillKey = (t: string, f: (n: number) => string): string => t.replace(/\{(\d+)\}/g, (_, n: string) => f(Number(n)));
+const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** src 아래 .ts 글(경로 → 글) */
+const SRC = new Map<string, string>();
+for (const rel of (readdirSync(join(ROOT, 'src'), { recursive: true }) as string[]).sort()) {
+  const p = `src/${rel.split('\\').join('/')}`;
+  if (p.endsWith('.ts')) SRC.set(p, read(p));
+}
+
+// ───────────────────────── (가) 한국어 받침 조사 ─────────────────────────
+
+/** 원문 열쇠: 자리 바로 뒤 받침 조사(두 꼴 「(」가 따르지 않는 것) */
+const KO_JOSA = /\{\d+\}(?:은|는|이|가|을|를|와|과|으로|로)(?!\()/;
+/** 넣어 본 한국어 글: 수 바로 뒤 받침 조사(두 꼴·뒤 한글 낱말 아님) */
+const NUM_JOSA = /\d(?:은|는|이|가|을|를|와|과|으로|로)(?![(가-힣])/;
+/** 이름 자리 13 — 끼우는 것이 이름(그 이름의 끝 읽기가 받침을 정함): 열쇠 → 끼우는 것(src) */
+const NAME_KEYS: Record<string, string> = {
+  'CYCLE95: 언더컷이 있는데 축 방향 여유 {0}가 0이 아님 — 윤곽을 시작 쪽으로 옮겨 그려 언더컷의 내려가는 벽은 여유만큼 파고들 수 있음': '낱말 FALX·FALZ(siemens.ts — 받침 없음)',
+  'o{0}: 짝이 되는 {1}이 없음 — 멈춤': '짝 낱말 endsub·endwhile 등(gcode.ts — 낱말마다 받침이 갈림: 판단 거리)',
+  '{0}: II형 윤곽의 {1}가 한 방향으로만 바뀌지 않음(알람 {2}) — 그리지 않음': '축 글자 X·Z(gcode.ts)',
+  '{0}: 윤곽 첫 블록에 X·Z가 있어 II형으로 그림 — 층 끝에서 윤곽을 따라 앞 층 높이까지 깎고 {1}로 물러나는 길은 설명서 그림으로 정함': '축 글자 X·Z(gcode.ts)',
+  '{0}: 윤곽의 {1}가 한 방향으로만 바뀌지 않음 — LinuxCNC는 오류(사이클을 그리지 않음)': '축 글자 Z·X·X·Z(gcode.ts)',
+  '{0}: 지름 모드(G7)에서 {1}는 반지름 거리로 봄(설명서에 정해지지 않음)': '낱말 D·E·D·I·R(gcode.ts — 그 자리 글은 src 날 글)',
+  '{0}가 허용 범위 최댓값 {1}보다 큰 곳으로 이동': '축 글자(emitter.ts)',
+  '{0}가 허용 범위 최솟값 {1}보다 작은 곳으로 이동': '축 글자(emitter.ts)',
+  '{0}에 맞는 {1}이 없음 — 멈춤': '짝 낱말 ENDIF 등(siemens.ts)',
+  '단위 코드(G20/G21)가 없어 {0}로 봄': 'inch·mm(gcode.ts)',
+  '단위 코드(G70/G71)가 없어 {0}로 봄': 'inch·mm(gcode.ts)',
+  '시스템 변수 {0}는 읽지 않음': '$로 시작하는 시스템 변수 이름(siemens.ts)',
+  '함수 {0}은 읽지 않음': '함수 이름(siemens.ts)',
+};
+/** 수 자리 24 — 두 꼴로 옮긴 열쇠(끼우는 것: 사이클·FN·L·P·K·O 번호, LBL·윤곽 번호, 좌표계 G54 꼴·KO 번호, END 번호) */
+const NUMERIC_KO: readonly string[] = [
+  'CYCL CALL PAT: 사이클 {0}은(는) 가공 위치마다 부르지 않음 — 그리지 않음',
+  'CYCL DEF {0}은(는) 드릴처럼(내려가서 올라옴) 그림',
+  'CYCL DEF {0}은(는) 지원하지 않음',
+  'CYCL DEF {0}은(는) 지원하지 않음(호출해도 그리지 않음)',
+  'FN {0}: LBL {1}이(가) 없음',
+  'FN {0}은(는) 지원하지 않음',
+  'G10 L{0}은(는) 무시함',
+  'G65 P{0}: O{1}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음',
+  'G65 P{0}: O{1}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음',
+  'Konturfraesen: 윤곽 {0}이(가) 없음',
+  'M98 P{0}: O{1}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음',
+  'WHILE … DO{0}에 맞는 END{1}이(가) 없음 — 멈춤',
+  '{0} 오프셋 값을 몰라 {1}와(과) 같은 원점으로 그림',
+  '{0}: 윤곽 N{1}~N{2}을(를) 찾지 못함',
+  '{0}: 윤곽 {1}이(가) 닫히지 않음',
+  '{0}: 윤곽 {1}이(가) 없음',
+  '고정 사이클 반복 횟수 K{0}이(가) 정수가 아님 — 한 번으로 봄',
+  '윤곽 {0}이(가) 시작점(KP) 없이 시작함',
+  '좌표계 KO={0}은(는) 기본 좌표계(위 면)로 봄',
+  'G5.2 NURBS: 계수 L{0}이(가) 2 이상의 정수가 아님 — 조정점을 직선으로 이음',
+  'G5.2 NURBS: 가중치 P{0}이(가) 0보다 크지 않음 — 조정점을 직선으로 이음',
+  'CYCL DEF 14: 윤곽 LBL {0}이(가) 없음',
+  'CYCL DEF 14: 윤곽 LBL {0}을(를) 읽는 블록이 너무 많아 멈춤',
+  'CYCL DEF 14: 윤곽 LBL {0}이(가) 넓이 없는 윤곽이라 빼고 그림',
+];
+/** src: 템플릿 자리 바로 뒤 받침 조사(두 꼴·뒤 한글 낱말 아님) */
+const SITE = /\$\{[^}]+\}(?:은|는|이|가|을|를|와|과|으로|로)(?![(가-힣])/g;
+/** 이름 자리 src 15곳 — [파일, 조각, 곳 수, 끼우는 것] */
+const NAME_SITES: readonly (readonly [string, string, number, string])[] = [
+  ['src/emitter.ts', '${ax}가', 2, '축 글자(허용 범위)'],
+  ['src/emitter.ts', "${letter === 'H' ? '공구 길이 보정' : '반경 보정'}이", 1, '한국어 낱말(받침 ㅇ)'],
+  ['src/gcode.ts', "${this.displayInch ? 'inch' : 'mm'}로", 2, 'inch·mm'],
+  ['src/gcode.ts', "${finish ? 'Z·X' : facing ? 'X' : 'Z'}가", 1, '축 글자'],
+  ['src/gcode.ts', "${code === 710 ? 'Z' : 'X'}가", 1, '축 글자'],
+  ['src/gcode.ts', '${ax}로', 1, '축 글자 X·Z'],
+  ['src/gcode.ts', "${kws.join('/').toLowerCase()}이", 2, '짝 낱말'],
+  ['src/siemens.ts', '${id}는', 1, '시스템 변수 이름'],
+  ['src/siemens.ts', '${name}은', 1, '함수 이름'],
+  ['src/siemens.ts', '${close}이', 1, '짝 낱말'],
+  ['src/siemens.ts', "${facing ? 'FALX' : 'FALZ'}가", 1, '낱말 FALX·FALZ'],
+  ['src/app/measure.ts', '${a}과', 1, '「X축」 꼴 한국어 낱말(받침 ㄱ)'],
+];
+
+// ───────────────────────── (나) 영어·독일어 수 + 명사 ─────────────────────────
+
+/** 원문 열쇠의 수 자리: 자리 바로 뒤 한국어 단위(「{n}번 줄」은 줄 번호 — 셈 밖, 「N{1}」처럼 글자 붙은 자리는 번호) */
+const COUNTER = /(?<![A-Za-z])\{(\d+)\}(?:개|곳|번(?! 줄)|회|초|분|겹|칸|단|블록)/g;
+/** 사전 값에서 그 자리가 명사 앞(단위 s·ms·min·of·von·in all·is·ist·more·× 뒤는 수와 상관없음)이거나 한정어 뒤인지 */
+const NOUNY: Record<'en' | 'de', (n: string) => RegExp> = {
+  en: (n) => new RegExp(`\\{${n}\\} (?!s\\b|ms\\b|min\\b|of\\b|in all\\b|is\\b|more\\b|×)[A-Za-z]|(?:^|\\s)(?:the|other|only) \\{${n}\\}`, 'i'),
+  de: (n) => new RegExp(`\\{${n}\\} (?!s\\b|ms\\b|min\\b|von\\b|ist\\b|×)[A-Za-zÄÖÜäöü]|(?:^|\\s)(?:die|der|den|nur|übrigen) \\{${n}\\}`, 'i'),
+};
+/** 한도 값(「…개를 넘어」·「…단보다 깊게」·「…블록 넘게」·「…개가 한도」 — 끼우는 것은 상수·한도 이상, 늘 2 이상) */
+const isLimit = (key: string, n: string): boolean => new RegExp(`\\{${n}\\}(?:개|번|겹|단|블록)(?:(?:를|을)? ?(?:넘|보다 깊게)|가 한도)`).test(key);
+/** 늘 2 이상(src 조건) — 열쇠 → [파일, 조건 조각] */
+const MIN2: Record<string, readonly [string, string]> = {
+  '{0} · 모두 {1}번': ['src/app/doc.ts', "it.count > 1 ? ` · 모두 ${it.count}번` : ''"],
+  '{0}{1} (모두 {2}번)': ['src/model.ts', 'w.count > 1 ? `${at}${msg} (모두 ${w.count}번)` : at + msg'],
+  '모두 {0}번': ['src/app/panel-info.ts', "it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${it.count}번`) : null"],
+  '{0}: 판이 {1}개 — 첫 판만 읽음': ['src/wangs.ts', 'if (panels.length > 1) w.add(`PGI: 판이 ${panels.length}개 — 첫 판만 읽음`'],
+  '보정 구간({0}번 줄)에 간섭 의심 {1}곳': ['src/comp.ts', 'if (gouges > 1) W(`보정 구간(${at(run.line)}번 줄)에 간섭 의심 ${gouges}곳`'],
+  '보정 경로: {0}번 줄: 보정 구간({1}번 줄)에 간섭 의심 {2}곳': ['src/comp.ts', 'if (gouges > 1) W(`보정 구간(${at(run.line)}번 줄)에 간섭 의심 ${gouges}곳`'],
+  '수직 드릴 Ø{0} × {1} ({2}개)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '수직 드릴 Ø{0} × {1} ({2}개) (아랫면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '수평 드릴 Ø{0} × {1} ({2}개) (뒷면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '수평 드릴 Ø{0} × {1} ({2}개) (앞면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '수평 드릴 Ø{0} × {1} ({2}개) (오른쪽면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '수평 드릴 Ø{0} × {1} ({2}개) (왼쪽면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
+  '이 줄의 이동 {0}개를 강조했습니다(첫 이동의 상태).': ['src/app/doc-late.ts', 'if (picked < 0 && d.selMoves.length > 1) lines.push('],
+  '{0} × {1}칸 · 칸 {2}': ['src/sim/grid.ts', 'const n = Math.max(8, Math.round(longCells));'],
+  '파일 {0}개 작업': ['src/app/app.ts', "e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${e.files}개 작업`)"],
+  // 조정점 수는 지금 자리를 넣어 센다 — 2 밑은 앞 줄이 「조정점이 없음」으로 가름(nurbs 시험 「기본 L3에 조정점 둘」)
+  'G5.2 NURBS: 조정점 {0}개가 계수 L{1}보다 적음 — 조정점을 직선으로 이음': ['src/gcode.ts', "if (!n.bad && cnt < 2) n.bad = '조정점이 없음';"],
+};
+/** 수와 상관없는 꼴이 이미 있거나 셈 밖: 열쇠 → 까닭 */
+const OTHER: Record<string, string> = {
+  '해석 경고 {0}개': '「Warning(s)」 꼴(en) — 수와 상관없음',
+  '해석 경고 {0}개 — 패널의 "정보" 탭에서 볼 수 있습니다.': '「Warning(s)」 꼴(en) — 수와 상관없음',
+  '선분 {0} · 그리기 {1}회 · 삼각형 {2} · CPU {3} ms · {4}×{5}@{6}{7}{8} {9} {10} {11} {12}': '코어 성능 띠 글(앱 src에 없음 — 셈 밖)',
+  '{0} · 깊이 {1} · {2}개': '단위 줄임 pcs·Stück(수와 상관없음) — 지금 앱은 가공 표 조각을 따로 옮김(panel-info.ts 「{0}개」)',
+  '{0} · 깊이 {1} · {2}개 · {3}': '단위 줄임 pcs·Stück(수와 상관없음) — 지금 앱은 가공 표 조각을 따로 옮김(panel-info.ts 「{0}개」)',
+};
+/** 수가 1(·0)이 될 수 있는 자리 — 넣어 볼 행: 열쇠·채움(N = 수)·가장 작은 수·[파일, 조건 조각(그 수가 보이는 길)] */
+interface Row {
+  key: string;
+  fill: readonly string[];
+  min: 0 | 1;
+  guard: readonly [string, string];
+}
+const NONE = '좌표가 수가 아니거나 너무 커서';
+const COUNT_ONE: readonly Row[] = [
+  { key: '{0}: 가공 순서(order)가 문서 순서와 다른 요소 {1}개 — 문서 순서대로 그림', fill: ['PGI', 'N'], min: 1, guard: ['src/wangs.ts', 'if (late > 0) w.add(`PGI: 가공 순서(order)가 문서 순서와 다른 요소 ${late}개'] },
+  { key: '{0}: 꼭짓점이 {1}개뿐이라 경로를 그리지 못함', fill: ['PGI', 'N'], min: 0, guard: ['src/wangs.ts', 'if (vertices.length < 2) throw new Problem(`${f.label}: 꼭짓점이 ${vertices.length}개뿐이라'] },
+  { key: 'CYCL DEF 14: 윤곽 LBL {0}의 RND·CHF {1}개는 값이 앞뒤 요소보다 커서 모서리 그대로 그림', fill: ['7', 'N'], min: 1, guard: ['src/heidenhain.ts', 'if (done.failed) this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}의 RND·CHF ${done.failed}개는'] },
+  { key: 'CYCL DEF {0}: 윤곽 경계 가운데 잇지 못한 조각 {1}개는 빼고 그림', fill: ['22', 'N'], min: 1, guard: ['src/heidenhain.ts', 'if (R.open) this.w.add(`${C}: 윤곽 경계 가운데 잇지 못한 조각 ${R.open}개는'] },
+  { key: 'CYCL DEF {0}: 옆 간격 고리 셈이 한도를 넘어 바깥 고리 {1}겹까지만 그림', fill: ['22', 'N'], min: 1, guard: ['src/heidenhain.ts', "else if (L.capped === 'work') this.guardStop(`${C}: 옆 간격 고리 셈이 한도를 넘어 바깥 고리 ${L.levels.length}겹까지만"] },
+  { key: 'CYCL DEF {0}: 옆 간격 고리를 잇지 못해 바깥 고리 {1}겹까지만 그림', fill: ['22', 'N'], min: 1, guard: ['src/heidenhain.ts', "else if (L.capped === 'open') this.w.add(`${C}: 옆 간격 고리를 잇지 못해 바깥 고리 ${L.levels.length}겹까지만"] },
+  { key: '반경 보정({0}) 구간 {1}곳의 공구 중심 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 프로그램 경로는 그대로입니다.', fill: ['G41/G42', 'N'], min: 0, guard: ['src/app/panel-info.ts', 'if (f.compRunCount > 0 || d.ncOptions.comp) {'] },
+  { key: '선반 공구 끝 R 보정(G41/G42) 구간 {0}곳의 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 공구 방향(1~8)이 있으면 가상 공구 끝, 없거나 9면 노즈 반지름 중심 경로입니다. 프로그램 경로는 그대로입니다.', fill: ['N'], min: 0, guard: ['src/app/panel-info.ts', 'if (f.compRunCount > 0 || d.ncOptions.comp) {'] },
+  ...[
+    `공구 경로 선분 {0}개는 ${NONE} 그리지 않았습니다.`,
+    `점 {0}개는 ${NONE} 그리지 않았습니다.`,
+    `면 꼭짓점 {0}개는 ${NONE} 그 꼭짓점이 든 면을 그리지 않았습니다.`,
+    `윤곽선 {0}개는 ${NONE} 그리지 않았습니다.`,
+    '없는 꼭짓점을 가리키는 삼각형 {0}개를 그리지 않았습니다.',
+    '배열 길이가 맞지 않아 남는 값 {0}개를 쓰지 않았습니다.',
+    '선분·점 번호가 {0}개 모자라 뒤쪽은 배열 안 번호로 고릅니다.',
+  ].map((key): Row => ({ key, fill: ['N'], min: 1, guard: ['src/app/panel-info.ts', "return t.replace('{0}', fmtInt(i.count));"] })),
+  { key: '파일 {0}개를 한 작업으로 읽었습니다 — 주 프로그램 {1} · 잇지 않은 파일 {2}개', fill: ['N', 'a.nc', 'N'], min: 1, guard: ['src/app/notices.ts', 'if (job && (job.files.length > 1 || job.skipped.length) &&'] },
+  { key: '그 밖 {0}곳은 목록에 넣지 않았습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "total > rows.length ? h('p', { class: 'hint' }, `그 밖 ${fmtInt(total - rows.length)}곳은"] },
+  { key: '해석 경고에 이미 있는 줄 {0}곳은 뺐습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "skipped ? h('p', { class: 'hint' }, `해석 경고에 이미 있는 줄 ${fmtInt(skipped)}곳은"] },
+  { key: '그 밖 {0}개는 가공 탭에서 보십시오.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "if (list.length > 50) sec.append(h('p', { class: 'hint' }, `그 밖 ${fmtInt(list.length - 50)}개는"] },
+  { key: '꺼진 가공 {0}개는 깎지 않습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "if (src.disabled) sec.append(h('p', { class: 'hint' }, `꺼진 가공 ${fmtInt(src.disabled)}개는"] },
+  { key: '가공 {0} / {1}개까지 깎았습니다', fill: ['N', 'N'], min: 1, guard: ['src/app/sim.ts', 'return this.on && !!this.panel && !this.block && this.opSteps().length > 0;'] },
+  { key: '가공 {0} / {1}개까지 깎았습니다 · {2}초', fill: ['N', 'N', '0.5'], min: 1, guard: ['src/app/sim.ts', 'return this.on && !!this.panel && !this.block && this.opSteps().length > 0;'] },
+];
+/** 넣어 본 글에서 「1 + 명사」·「the/die 1」(수와 상관없는 단위·of·von·in all·is·ist·more 뒤는 넘김) */
+const BAD: Record<'en' | 'de', readonly RegExp[]> = {
+  en: [/(?<![\d.,])1 (?!s\b|ms\b|min\b|of\b|in all\b|is\b|more\b|×)[A-Za-z]/, /(?:^|\s)(?:the|other|only) [01]\b/i],
+  de: [/(?<![\d.,])1 (?!s\b|ms\b|min\b|von\b|ist\b|×)[A-Za-zÄÖÜäöü]/, /(?:^|\s)(?:die|der|den|nur|übrigen) [01]\b/i],
+};
+
+describe('333차 (A) 수에 따른 말 꼴', () => {
+  it('(가) 원문 열쇠: 자리 바로 뒤 받침 조사는 이름 자리 13뿐 — 수 자리는 두 꼴(은(는)·이(가)·을(를)·와(과)), 네 사전 열쇠가 같다', () => {
+    const got = KEYS.filter((k) => KO_JOSA.test(k)).sort();
+    const want = Object.keys(NAME_KEYS).sort();
+    const bad = [
+      ...got.filter((k) => !want.includes(k)).map((k) => `수 자리일 수 있는 받침 조사(두 꼴 아님): ${k}`),
+      ...want.filter((k) => !got.includes(k)).map((k) => `표의 이름 자리가 사전에 없음: ${k}`),
+    ];
+    for (const l of LANGS) if (Object.keys(DICT[l]).sort().join('\n') !== [...KEYS].sort().join('\n')) bad.push(`${l} 사전 열쇠가 en과 다름`);
+    expect(bad, `받침 조사 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('(가) 수 자리 24 열쇠: 0·1·2·3·5·10·2.5·-1을 넣어도 받침 어긋남 0, 다섯 언어 모두 같은 열쇠로 옮김(어긴 것 전체)', () => {
+    const bad: string[] = [];
+    const VALUES = ['0', '1', '2', '3', '5', '10', '2.5', '-1'];
+    for (const key of NUMERIC_KO) {
+      const miss = LANGS.filter((l) => !(key in DICT[l]));
+      if (miss.length) bad.push(`열쇠 없음(${miss.join('·')}): ${key}`);
+      const ko = VALUES.filter((v) => NUM_JOSA.test(fillKey(key, () => v)));
+      if (ko.length) bad.push(`ko 받침 어긋남 ${ko.join('·')}: ${key}`);
+      for (const l of LANGS) {
+        const off = VALUES.filter((v) => translate(fillKey(key, () => v), l) !== fillKey(DICT[l][key] ?? '(없음)', () => v));
+        if (off.length) bad.push(`${l} 옮김 다름 ${off.join('·')}: ${key}`);
+      }
+    }
+    expect(bad, `수 자리 열쇠 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('(가) src: 템플릿 자리 바로 뒤 받침 조사는 이름 자리 15곳뿐, 수 자리 열쇠 24는 src 글과 글자까지 같다(어긴 것 전체)', () => {
+    const got = new Map<string, number>();
+    for (const [p, t] of SRC) for (const m of t.matchAll(SITE)) got.set(`${p} ${m[0]}`, (got.get(`${p} ${m[0]}`) ?? 0) + 1);
+    const want = new Map<string, number>(NAME_SITES.map(([f, s, n]) => [`${f} ${s}`, n]));
+    const bad = [...new Set([...got.keys(), ...want.keys()])]
+      .sort()
+      .filter((k) => got.get(k) !== want.get(k))
+      .map((k) => `${k}: ${got.get(k) ?? 0}곳(표 ${want.get(k) ?? 0})`);
+    const all = [...SRC.values()].join('\n');
+    for (const key of NUMERIC_KO)
+      for (const m of key.matchAll(/\{\d+\}(은\(는\)|이\(가\)|을\(를\)|와\(과\))/g)) {
+        const before = key.slice(0, m.index).replace(/^[\s\S]*\}/, '');
+        const prefix = before.includes(': ') ? before.slice(before.lastIndexOf(': ') + 2) : before;
+        const rest = key.slice(m.index! + m[0].length).split('{')[0]!.split(' — ')[0]!;
+        if (!new RegExp(`${esc(prefix)}\\$\\{[^}]*\\}${esc(m[1]! + rest)}`).test(all)) bad.push(`src 글 없음: 「${prefix}\${…}${m[1]}${rest}」 (${key})`);
+      }
+    if (all.includes('Intl.PluralRules')) bad.push('src에 Intl.PluralRules — 단·복수 열쇠를 나누면 이 표(MIN2·COUNT_ONE)를 함께 고친다');
+    expect(bad, `src 자리 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('(나) 사전: 수가 1이 될 수 있는 자리 뒤 영어·독일어 명사 0 — 남는 것은 한도 값·늘 2 이상(src 조건)·수와 상관없는 꼴·셈 밖뿐(어긴 것 전체)', () => {
+    const bad: string[] = [];
+    let limits = 0;
+    for (const key of KEYS)
+      for (const m of key.matchAll(COUNTER)) {
+        const n = m[1]!;
+        for (const l of ['en', 'de'] as const) {
+          if (!NOUNY[l](n).test(DICT[l][key] ?? '')) continue;
+          if (isLimit(key, n)) limits++;
+          else if (!(key in MIN2) && !(key in OTHER)) bad.push(`${l} {${n}}: ${key} → 「${DICT[l][key]}」`);
+        }
+      }
+    for (const [key, [f, frag]] of Object.entries(MIN2)) {
+      if (!(key in DICT.en)) bad.push(`MIN2 표 열쇠가 사전에 없음: ${key}`);
+      if (!SRC.get(f)?.includes(frag)) bad.push(`MIN2 ${key}: 조건 자리 ${f} 「${frag}」 없음(코드 길이 바뀜 — 1·0 판정 다시)`);
+    }
+    for (const key of Object.keys(OTHER)) if (!(key in DICT.en)) bad.push(`OTHER 표 열쇠가 사전에 없음: ${key}`);
+    if ([...SRC.values()].some((t) => t.includes('회 · 삼각형'))) bad.push('「선분 … 그리기 {1}회」가 앱 src에 생김 — 코어 글 셈 밖 판정 다시');
+    expect(limits, '한도 값 자리(en·de 합 — 상수·한도 이상)').toBeGreaterThan(30);
+    expect(bad, `수 + 명사 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('(나)(다) 수 1(·0)을 넣어 봄 — 영어·독일어에 「1 + 명사」·「the/die 1」 0, 다섯 언어 모두 옮겨짐(행 표 + formatMs)', () => {
+    const bad: string[] = [];
+    const check = (ko: string, tag: string): void => {
+      for (const l of LANGS) {
+        const out = translate(ko, l);
+        if (HANGUL.test(out)) bad.push(`${tag} ${l}: 옮기지 못함 「${out}」`);
+        if ((l === 'en' || l === 'de') && BAD[l].some((re) => re.test(out))) bad.push(`${tag} ${l}: 「${out}」`);
+      }
+    };
+    for (const r of COUNT_ONE) {
+      const [f, frag] = r.guard;
+      if (!SRC.get(f)?.includes(frag)) bad.push(`${r.key}: 조건 자리 ${f} 「${frag}」 없음(코드 길이 바뀜 — 1·0 판정 다시)`);
+      if (!(r.key in DICT.en)) bad.push(`행 열쇠가 사전에 없음: ${r.key}`);
+      for (const n of r.min === 0 ? [0, 1] : [1]) check(fillKey(r.key, (i) => (r.fill[i] === 'N' ? String(n) : r.fill[i]!)), `${n}`);
+    }
+    // 시간 글(순수 함수 — 정보 탭·상태 줄의 「읽기 …」 doc.ts)
+    if (!SRC.get('src/app/doc.ts')?.includes('parts.push(`읽기 ${formatMs(d.ms)}`);')) bad.push('doc.ts 「읽기 ${formatMs(d.ms)}」 자리 없음');
+    const times = [1000, 1040, 61_000, 121_000].map(formatMs);
+    expect(times, 'formatMs 글(1초·1분 1초 꼴)').toEqual(['1초', '1초', '1분 1초', '2분 1초']);
+    for (const t of times) {
+      check(t, `formatMs ${t}`);
+      check(`읽기 ${t}`, `읽기 ${t}`);
+    }
+    expect(COUNT_ONE.length, '넣어 본 행').toBe(22);
+    expect(bad, `수 1·0을 넣어 본 글 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+});

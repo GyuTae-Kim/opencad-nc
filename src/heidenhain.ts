@@ -981,12 +981,12 @@ class HRunner extends NcEmitter {
         }
         return;
       }
-      if (sub === 0) this.w.add(`CYCL DEF ${major}은 지원하지 않음`, line);
+      if (sub === 0) this.w.add(`CYCL DEF ${major}은(는) 지원하지 않음`, line);
       return;
     }
     if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 256, 257, 232].includes(major)) {
       this.cycle = { n: major, ok: true };
-      if (major === 204) this.w.add(`CYCL DEF ${major}은 드릴처럼(내려가서 올라옴) 그림`, line);
+      if (major === 204) this.w.add(`CYCL DEF ${major}은(는) 드릴처럼(내려가서 올라옴) 그림`, line);
       return;
     }
     // 점 패턴(정의하면 바로 앞 가공 사이클을 점마다 부른다)
@@ -1007,7 +1007,7 @@ class HRunner extends NcEmitter {
       return;
     }
     this.cycle = { n: major, ok: false };
-    this.w.add(`CYCL DEF ${num}은 지원하지 않음(호출해도 그리지 않음)`, line);
+    this.w.add(`CYCL DEF ${num}은(는) 지원하지 않음(호출해도 그리지 않음)`, line);
   }
 
   /** SL 사이클 정의: 20(윤곽 자료)은 정의하면 바로 쓰고(지금 가공 사이클은 그대로), 21~24는 CYCL CALL·M99로 부른다(설명서 9.4~9.8절) */
@@ -1196,7 +1196,7 @@ class HRunner extends NcEmitter {
     }
     if (!c.ok) return;
     if (c.n < 200 || c.n === 232) {
-      this.w.add(`CYCL CALL PAT: 사이클 ${c.n}은 가공 위치마다 부르지 않음 — 그리지 않음`, line);
+      this.w.add(`CYCL CALL PAT: 사이클 ${c.n}은(는) 가공 위치마다 부르지 않음 — 그리지 않음`, line);
       return;
     }
     if (this.plane !== 0) {
@@ -1547,7 +1547,7 @@ class HRunner extends NcEmitter {
       if (ok) {
         const t = this.findLabel(c[4]!, line);
         if (t >= 0) this.pc = t + 1;
-        else this.w.add(`FN ${k}: LBL ${c[4]}이 없음`, line);
+        else this.w.add(`FN ${k}: LBL ${c[4]}이(가) 없음`, line);
       }
       return;
     }
@@ -1556,7 +1556,7 @@ class HRunner extends NcEmitter {
       this.ended = true;
       return;
     }
-    this.w.add(`FN ${k}은 지원하지 않음`, line);
+    this.w.add(`FN ${k}은(는) 지원하지 않음`, line);
   }
 
   private qAssign(text: string): void {
@@ -2504,7 +2504,7 @@ class HRunner extends NcEmitter {
       for (const lb of labels) {
         const target = this.findLabel(lb, line);
         if (target < 0) {
-          this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}이 없음`, line);
+          this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}이(가) 없음`, line);
           continue;
         }
         const cap: SlCapture = { els: [], corners: [], comp: 0, start: null, axis: false, skipped: new Set(), xf0: save.xf, mFor: null, toCall: null, oval: false, line, use3d, zs: [], ze: [] };
@@ -2517,7 +2517,7 @@ class HRunner extends NcEmitter {
         let found0 = false;
         while (!end && !this.ended && this.pc < this.src.lineCount) {
           if (++steps > SL_BLOCK_MAX || ++this.blocks > this.maxBlocks) {
-            this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}을 읽는 블록이 너무 많아 멈춤`, line);
+            this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}을(를) 읽는 블록이 너무 많아 멈춤`, line);
             break;
           }
           const b = this.readBlock(this.pc);
@@ -2582,7 +2582,7 @@ class HRunner extends NcEmitter {
           continue;
         }
         if (Math.abs(slArea(done.els)) <= 1e-12 * Math.max(1, done.els.reduce((s, e) => s + slElLen(e), 0)) ** 2) {
-          this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}이 넓이 없는 윤곽이라 빼고 그림`, line);
+          this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}이(가) 넓이 없는 윤곽이라 빼고 그림`, line);
           continue;
         }
         if (!cap.comp) this.w.add(`CYCL DEF 14: 윤곽 LBL ${lb}에 RL·RR이 없어 포켓으로 봄`, line);

@@ -69,10 +69,11 @@ describe('재생·깎기 묶음 번역(194차)', () => {
       expect(panel, lang).not.toMatch(/[가-힣]/);
     }
     expect(LANGS.map((lang) => translate('가공 3 / 12개까지 깎았습니다 · 0.01초', lang))).toEqual([
-      'Cut 3 of 12 operations · 0.01 s',
+      // 333차: 가공이 하나뿐이면 「1 of 1 operations」였다 — 수와 상관없는 꼴로
+      'Operations cut: 3 of 12 · 0.01 s',
       '加工 3 / 12 個まで削りました · 0.01秒',
       '已切削到第 3 / 12 个加工 · 0.01 秒',
-      '3 von 12 Bearbeitungen geschnitten · 0.01 s',
+      'Geschnittene Bearbeitungen: 3 von 12 · 0.01 s',
     ]);
   });
 });

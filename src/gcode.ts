@@ -2289,7 +2289,7 @@ export class Runner extends NcEmitter {
     if (this.baseWcs < 0) this.baseWcs = idx;
     if (idx !== this.wcs || this.baseWcs === idx) {
       if (idx !== this.baseWcs && !this.wcsKnown.has(idx))
-        this.w.add(`${this.wcsLabel(idx)} 오프셋 값을 몰라 ${this.wcsLabel(this.baseWcs)}와 같은 원점으로 그림`, line);
+        this.w.add(`${this.wcsLabel(idx)} 오프셋 값을 몰라 ${this.wcsLabel(this.baseWcs)}와(과) 같은 원점으로 그림`, line);
     }
     const rotChanged = (this.wcsRot.get(this.wcs) ?? 0) !== (this.wcsRot.get(idx) ?? 0);
     this.wcs = idx;
@@ -2300,7 +2300,7 @@ export class Runner extends NcEmitter {
   protected g10(blk: Block, line: number): void {
     const l = blk.has[LL] ? Math.round(blk.val[LL]!) : -1;
     if (l !== 2 && l !== 20) {
-      if (l !== 1 && l !== 10 && l !== 11 && l !== 12 && l !== 13) this.w.add(`G10 L${l}은 무시함`, line);
+      if (l !== 1 && l !== 10 && l !== 11 && l !== 12 && l !== 13) this.w.add(`G10 L${l}은(는) 무시함`, line);
       else if (blk.has[LR]) {
         // 공구 반지름: Fanuc 계열 L12(형상)·L13(마모), LinuxCNC·Mach3 L1·L10·L11
         const p = blk.has[LP] ? Math.round(blk.val[LP]!) : -1;
@@ -2463,9 +2463,9 @@ export class Runner extends NcEmitter {
     if (blk.has[LL]) {
       const l = blk.val[LL]!;
       if (Number.isInteger(l) && l >= 2) n.order = l;
-      else n.bad ??= `계수 L${fmtWord(l)}이 2 이상의 정수가 아님`;
+      else n.bad ??= `계수 L${fmtWord(l)}이(가) 2 이상의 정수가 아님`;
     }
-    if (!(p > 0)) n.bad ??= `가중치 P${fmtWord(p)}가 0보다 크지 않음`;
+    if (!(p > 0)) n.bad ??= `가중치 P${fmtWord(p)}이(가) 0보다 크지 않음`;
     if (blk.has[LZ] && !n.zWarned) {
       n.zWarned = true;
       this.w.add('G5.2 조정점의 Z는 쓰지 않음(높이는 그대로)', line);
@@ -2727,7 +2727,7 @@ export class Runner extends NcEmitter {
     if (blk.has[LL]) reps = Math.round(blk.val[LL]!);
     else if (blk.has[LK] && cp === 0 && this.dialect !== 'linuxcnc' && this.dialect !== 'haas' && !haasPeck) {
       if (kFrac) {
-        this.w.add(`고정 사이클 반복 횟수 K${blk.val[LK]}가 정수가 아님 — 한 번으로 봄`, line);
+        this.w.add(`고정 사이클 반복 횟수 K${blk.val[LK]}이(가) 정수가 아님 — 한 번으로 봄`, line);
         reps = 1;
       } else reps = Math.round(blk.val[LK]!);
     }
@@ -3505,7 +3505,7 @@ export class Runner extends NcEmitter {
     const s = this.findN(ns);
     const e = this.findN(nf);
     if (s < 0 || e < 0 || e < s) {
-      this.w.add(`${what}: 윤곽 N${ns}~N${nf}을 찾지 못함`, line);
+      this.w.add(`${what}: 윤곽 N${ns}~N${nf}을(를) 찾지 못함`, line);
       return null;
     }
     return [s, e];
@@ -4100,7 +4100,7 @@ export class Runner extends NcEmitter {
         if (this.loops.length) this.loops.pop();
         const end = this.findEnd(c.m, line);
         if (end < 0) {
-          this.w.add(`WHILE … DO${c.m}에 맞는 END${c.m}이 없음 — 멈춤`, line);
+          this.w.add(`WHILE … DO${c.m}에 맞는 END${c.m}이(가) 없음 — 멈춤`, line);
           this.ended = true;
         } else this.pc = end + 1;
         return;
@@ -4268,7 +4268,7 @@ export class Runner extends NcEmitter {
     }
     const start = idx.get(prog);
     if (start === undefined) {
-      this.missingProgram(`O${prog}`, `M98 P${prog}: O${prog}를 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
+      this.missingProgram(`O${prog}`, `M98 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
       return;
     }
     if (reps <= 0) return;
@@ -4327,7 +4327,7 @@ export class Runner extends NcEmitter {
       // O9000번대는 대개 기계에 든 매크로(프로브·공구 측정 등)
       this.missingProgram(
         `O${prog}`,
-        prog >= 9000 && prog <= 9999 ? `G65 P${prog}: O${prog}를 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음` : `G65 P${prog}: O${prog}를 찾지 못함 — 다른 파일이면 함께 열어야 읽음`,
+        prog >= 9000 && prog <= 9999 ? `G65 P${prog}: O${prog}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음` : `G65 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`,
         line,
       );
       return;

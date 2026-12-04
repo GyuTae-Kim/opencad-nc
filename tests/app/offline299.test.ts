@@ -131,7 +131,7 @@ const onText = (name: string): string => `${name}을(를) 불러오지 못했습
 const WRONG = /Failed to fetch|dynamically imported|Importing a module|NetworkError|Load failed|메모리|새 버전|새로 고친|undefined|NaN/;
 
 describe('299차 (A) 오프라인 — 소스 글(빌드 없이)', () => {
-  it('늦게 받는 조각·워커 자리가 표와 같고 모두 처음 설치 때 담긴다(offline에 거르는 규칙 0 → 빌드한 꼴 목록이 빠짐없이 PRECACHE), dist가 있으면 그 sw.js PRECACHE = dist 목록', () => {
+  it('늦게 받는 조각·워커 자리가 표와 같고 모두 처음 설치 때 담긴다(offline에 거르는 규칙 0 → 빌드한 꼴 목록이 빠짐없이 PRECACHE)', () => {
     const bad: string[] = [];
     const late: Record<string, Record<string, string>> = {};
     const workers: Record<string, Record<string, string>> = {};
@@ -171,18 +171,23 @@ describe('299차 (A) 오프라인 — 소스 글(빌드 없이)', () => {
     if (missing.length) bad.push(`(가)(나) 처음 설치 때 담지 않는 파일: ${missing.join(', ')}`);
     const extra = files.filter((f) => SKIP.test(f) && pre.has(pageUrl(f)));
     if (extra.length) bad.push(`쓰지 않는 파일을 담음: ${extra.join(', ')}`);
-    // 로컬 빌드가 있으면 그 산출물끼리(빌드가 늘 끝 차례에 한 번 — 이 시험은 빌드하지 않는다)
-    if (existsSync(join(ROOT, 'dist/sw.js'))) {
-      const m = /^const PRECACHE = (\[.*\]);$/m.exec(read('dist/sw.js'));
-      const got = new Set<string>(m ? (JSON.parse(m[1]!) as string[]) : []);
-      const dist = filesUnder('dist', /./).map((f) => f.slice('dist/'.length));
-      const want = dist.filter((f) => !SKIP.test(f)).map(pageUrl);
-      const lost = want.filter((u) => !got.has(u));
-      const stray = [...got].filter((u) => !want.includes(u));
-      if (!m || lost.length || stray.length) bad.push(`dist/sw.js PRECACHE ↔ dist: 빠짐 [${lost.join(', ')}] · 없는 것 [${stray.join(', ')}]`);
-      for (const p of new Set([...Object.values(LATE), ...Object.values(WORKERS)].flatMap((o) => Object.values(o))))
-        if (!dist.some((f) => f.startsWith(`assets/${p}-`) && f.endsWith('.js'))) bad.push(`dist에 조각 ${p}-*.js 없음`);
-    }
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  // 로컬 빌드가 있으면 그 산출물끼리(빌드가 늘 끝 차례에 한 번 — 이 시험은 빌드하지 않는다). 333차(B — 건너뛰는 시험 감사): CI 시험 조각은 빌드 전이라
+  // 위 시험 안 `if (dist/sw.js 있음)` 갈래로 조용히 넘어가 CI 로그 skipped에도 잡히지 않았다 — 따로 떼어 skipIf로 드러낸다(빌드 산출물끼리 견줌이라 픽스처로 바꿀 수 없음)
+  const HAS_DIST = existsSync(join(ROOT, 'dist/sw.js'));
+  it.skipIf(!HAS_DIST)('로컬 빌드가 있으면 dist/sw.js PRECACHE = dist 목록이고 늦은 조각·워커 조각이 dist에 있다(빌드 전 CI 조각은 건너뜀)', () => {
+    const bad: string[] = [];
+    const m = /^const PRECACHE = (\[.*\]);$/m.exec(read('dist/sw.js'));
+    const got = new Set<string>(m ? (JSON.parse(m[1]!) as string[]) : []);
+    const dist = filesUnder('dist', /./).map((f) => f.slice('dist/'.length));
+    const want = dist.filter((f) => !SKIP.test(f)).map(pageUrl);
+    const lost = want.filter((u) => !got.has(u));
+    const stray = [...got].filter((u) => !want.includes(u));
+    if (!m || lost.length || stray.length) bad.push(`dist/sw.js PRECACHE ↔ dist: 빠짐 [${lost.join(', ')}] · 없는 것 [${stray.join(', ')}]`);
+    for (const p of new Set([...Object.values(LATE), ...Object.values(WORKERS)].flatMap((o) => Object.values(o))))
+      if (!dist.some((f) => f.startsWith(`assets/${p}-`) && f.endsWith('.js'))) bad.push(`dist에 조각 ${p}-*.js 없음`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 

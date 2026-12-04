@@ -411,7 +411,7 @@ describe('윤곽 부프로그램 읽기와 알림', () => {
     expect(parseHeidenhain(noGeo).warnings.some((w) => w.includes('CYCL DEF 22: 앞에 CYCL DEF 14(윤곽)가 없어 그리지 않음'))).toBe(true);
     const miss = one(square(true, 'RR')).replace('LABEL 7', 'LABEL 8');
     const p = parseHeidenhain(miss);
-    expect(p.warnings.some((w) => w.includes('CYCL DEF 14: 윤곽 LBL 8이 없음'))).toBe(true);
+    expect(p.warnings.some((w) => w.includes('CYCL DEF 14: 윤곽 LBL 8이(가) 없음'))).toBe(true);
     expect(movesAt(p, lineOf(miss, '8 CYCL CALL'))).toEqual([]);
   });
   it('공구가 윤곽보다 크면 그리지 않고, 윤곽 안의 공구 축 좌표·다른 블록은 쓰지 않고 알린다', () => {
@@ -482,15 +482,15 @@ N99999999 %SLI G71 *
 
   it('새 경고 글은 네 언어 사전에 있다', () => {
     const texts = [
-      'CYCL DEF 14: 윤곽 LBL 8이 없음',
-      'CYCL DEF 14: 윤곽 LBL 3을 읽는 블록이 너무 많아 멈춤',
+      'CYCL DEF 14: 윤곽 LBL 8이(가) 없음',
+      'CYCL DEF 14: 윤곽 LBL 3을(를) 읽는 블록이 너무 많아 멈춤',
       "CYCL DEF 14: 윤곽 LBL 7의 'TOOL' 블록은 읽지 않음",
       'CYCL DEF 14: 윤곽 LBL 7에 끝(LBL 0)이 없음',
       'CYCL DEF 14: 윤곽 LBL 7의 공구 축 좌표는 쓰지 않음(윤곽은 작업 평면 안)',
       'CYCL DEF 14: 윤곽 LBL 7에 윤곽 요소가 없음',
       'RND: 윤곽 처음·끝 모서리는 그대로 그림',
       'CYCL DEF 14: 윤곽 LBL 1의 RND·CHF 2개는 값이 앞뒤 요소보다 커서 모서리 그대로 그림',
-      'CYCL DEF 14: 윤곽 LBL 1이 넓이 없는 윤곽이라 빼고 그림',
+      'CYCL DEF 14: 윤곽 LBL 1이(가) 넓이 없는 윤곽이라 빼고 그림',
       'CYCL DEF 14: 윤곽 LBL 7에 RL·RR이 없어 포켓으로 봄',
       'CYCL DEF 14: 윤곽 요소가 16384개를 넘어 그리지 않음',
       'CYCL DEF 22: 앞에 CYCL DEF 14(윤곽)가 없어 그리지 않음',
@@ -512,7 +512,7 @@ N99999999 %SLI G71 *
     ];
     for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko'))
       for (const t of texts) expect(translate(t, code), `${code}: ${t}`).not.toMatch(/[가-힣]/);
-    expect(translate('CYCL DEF 14: 윤곽 LBL 8이 없음', 'en')).toBe('CYCL DEF 14: contour LBL 8 not found');
+    expect(translate('CYCL DEF 14: 윤곽 LBL 8이(가) 없음', 'en')).toBe('CYCL DEF 14: contour LBL 8 not found');
     expect(translate('CYCL DEF 22: 포켓 없이 섬만 있어 그리지 않음', 'de')).toBe('CYCL DEF 22: nur Inseln, keine Tasche — nicht gezeichnet');
   });
 });
