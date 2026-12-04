@@ -44,7 +44,8 @@ export interface XmlParseOptions {
   maxDepth?: number;
 }
 
-const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+// 336차: 파일 글(개체 참조 이름)로 찾는 표라 물려받는 이름 없이 — 전에는 「&constructor;」·「&toString;」이 함수 글(function Object() …)로 풀렸다
+const NAMED: Record<string, string> = Object.assign(Object.create(null), { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" });
 
 function tryDecode(bytes: Uint8Array, label: string): string | null {
   try {
