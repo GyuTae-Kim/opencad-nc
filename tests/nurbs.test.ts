@@ -210,12 +210,12 @@ describe('LinuxCNC G5.2/G5.3 NURBS', () => {
   it('규칙에 어긋나면(계수·가중치·평면·조정점 수·X만) 알리고 조정점을 직선으로 잇는다', () => {
     const poly = (p: NcProgram): number[][] => curve(p).map((q) => q.map(r6));
     const l1 = run('G5.2 L1 X5 Y5 F100\nX10 Y0\nG5.3\n');
-    expect(l1.warnings.some((w) => w.includes('G5.2 NURBS: 계수 L1이 2 이상의 정수가 아님 — 조정점을 직선으로 이음'))).toBe(true);
+    expect(l1.warnings.some((w) => w.includes('G5.2 NURBS: 계수 L1이(가) 2 이상의 정수가 아님 — 조정점을 직선으로 이음'))).toBe(true);
     expect(poly(l1)).toEqual([
       [5, 5, 0],
       [10, 0, 0],
     ]);
-    expect(run('G5.2 L2.5 X5 Y5 F100\nX10 Y0\nG5.3\n').warnings.some((w) => w.includes('계수 L2.5이 2 이상의 정수가 아님'))).toBe(true);
+    expect(run('G5.2 L2.5 X5 Y5 F100\nX10 Y0\nG5.3\n').warnings.some((w) => w.includes('계수 L2.5이(가) 2 이상의 정수가 아님'))).toBe(true);
     const few = run('G5.2 L5 X5 Y5 F100\nX10 Y0\nG5.3\n');
     expect(few.warnings.some((w) => w.includes('조정점 3개가 계수 L5보다 적음'))).toBe(true);
     // 기본 L3에 조정점 둘(지금 자리 + 하나)도 모자람 — 끝점까지 직선
@@ -223,12 +223,12 @@ describe('LinuxCNC G5.2/G5.3 NURBS', () => {
     expect(two.warnings.some((w) => w.includes('조정점 2개가 계수 L3보다 적음'))).toBe(true);
     expect(poly(two)).toEqual([[10, 0, 0]]);
     const w0 = run('G5.2 X5 Y5 F100\nX10 Y0 P0\nG5.3\n');
-    expect(w0.warnings.some((w) => w.includes('가중치 P0가 0보다 크지 않음'))).toBe(true);
+    expect(w0.warnings.some((w) => w.includes('가중치 P0이(가) 0보다 크지 않음'))).toBe(true);
     expect(poly(w0)).toEqual([
       [5, 5, 0],
       [10, 0, 0],
     ]);
-    expect(run('G5.2 P-1 F100\nX5 Y5\nX10 Y0\nG5.3\n').warnings.some((w) => w.includes('가중치 P-1가 0보다 크지 않음'))).toBe(true);
+    expect(run('G5.2 P-1 F100\nX5 Y5\nX10 Y0\nG5.3\n').warnings.some((w) => w.includes('가중치 P-1이(가) 0보다 크지 않음'))).toBe(true);
     const g18 = run('G18\nG5.2 X5 Y5 F100\nX10 Y0\nG5.3\n');
     expect(g18.warnings.some((w) => w.includes('G5.2 NURBS: NURBS는 G17(XY) 평면에서만 읽음'))).toBe(true);
     expect(poly(g18)).toEqual([

@@ -86,9 +86,9 @@ describe('MPR FreiFormTasche(자유 형상 포켓)', () => {
     const open = `]5\n$E0\nKP\nX=10\nY=10\nZ=0\n$E1\nKL\nX=60\nY=10\nZ=0\n$E2\nKL\nX=60\nY=40\nZ=0\n`;
     const p = parseMpr(`${head}${board}${rect}${open}<181 \\FreiFormTasche\\\nTI="-5"\n${pocket('9:0', '-5')}${pocket('3:0', '0')}${pocket('5:0', '-5')}!\n`);
     expect(p.warnings.some((w) => w.includes('FreiFormTasche에 시작 요소(EA)가 없음'))).toBe(true);
-    expect(p.warnings.some((w) => w.includes('FreiFormTasche: 윤곽 9이 없음'))).toBe(true);
+    expect(p.warnings.some((w) => w.includes('FreiFormTasche: 윤곽 9이(가) 없음'))).toBe(true);
     expect(p.warnings.some((w) => w.includes('FreiFormTasche에 깊이(TI)가 없음 — 목록에만 넣음'))).toBe(true);
-    expect(p.warnings.some((w) => w.includes('FreiFormTasche: 윤곽 5이 닫히지 않음 — 끝을 이어 포켓으로 그림'))).toBe(true);
+    expect(p.warnings.some((w) => w.includes('FreiFormTasche: 윤곽 5이(가) 닫히지 않음 — 끝을 이어 포켓으로 그림'))).toBe(true);
     const drawn = p.operations.filter((o): o is MprBoxOp => o.kind === 'pocket' && !!o.prism);
     expect(drawn.map((o) => o.contour)).toEqual([5]);
     // 그리지 못한 포켓의 윤곽(3)은 "윤곽(가공 없음)"으로 남는다

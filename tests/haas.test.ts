@@ -70,7 +70,7 @@ describe('Haas 방언', () => {
     expect(parseGcode(`${base}G91 G81 X10 Z-5 R-8 K3 F100`).holes.count).toBe(3);
     const f = parseGcode(`${base}G91 G81 X10 Z-5 R-8 K2.5 F100`);
     expect(f.holes.count).toBe(1);
-    expect(f.warnings.some((w) => w.includes('K2.5가 정수가 아님'))).toBe(true);
+    expect(f.warnings.some((w) => w.includes('K2.5이(가) 정수가 아님'))).toBe(true);
     expect(parseGcode(`${base}G91 G81 X10 Z-5 R-8 K3 F100`, { dialect: 'haas' }).holes.count).toBe(1);
     expect(parseGcode(`${base}G91 G81 X10 Z-5 R-8 L3 F100`, { dialect: 'haas' }).holes.count).toBe(3);
   });

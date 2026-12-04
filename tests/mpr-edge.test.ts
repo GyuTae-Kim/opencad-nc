@@ -103,7 +103,7 @@ describe('MPR Easyedge(엣지 밴딩)', () => {
   it('EA가 없거나 윤곽이 없으면 경고하고 목록에만', () => {
     const p = parseMpr(`${head}${board}${outline}<188 \\Easyedge\\\nDK="1"\n<188 \\Easyedge\\\nEA="7:0"\nEE="7:1"\nDK="1"\n<188 \\Easyedge\\\nEA="1:2"\nEE="1:2"\nDK="1"\n!\n`);
     expect(p.warnings.some((w) => w.includes('Easyedge에 시작 요소(EA)가 없음'))).toBe(true);
-    expect(p.warnings.some((w) => w.includes('Easyedge: 윤곽 7이 없음'))).toBe(true);
+    expect(p.warnings.some((w) => w.includes('Easyedge: 윤곽 7이(가) 없음'))).toBe(true);
     expect(p.warnings.some((w) => w.includes('Easyedge: 윤곽 구간이 비어 있음'))).toBe(true);
     expect(p.warnings.some((w) => w.includes('지원하지 않는 매크로'))).toBe(false);
     const s = mprToScene(p);

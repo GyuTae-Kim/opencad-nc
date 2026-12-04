@@ -154,7 +154,7 @@ describe('language URLs and UI presentation', () => {
     for (const [ko, values] of want) expect(codes.map((code) => translate(ko, code)), ko).toEqual(values);
     // 경고 글 안에 끼워 쓴 꼴: 실제 해석 경고(경고 되풀이 수·멈춤·1인칭이던 오프셋 경고)
     expect(translate('GOTO 10: N20 블록이 없음 — 멈춤', 'en')).toBe('GOTO 10: no N20 block — stopped');
-    expect(translate('G55 오프셋 값을 몰라 G54와 같은 원점으로 그림', 'de')).toBe('G55-Versatzwert unbekannt — mit demselben Nullpunkt wie G54 gezeichnet');
+    expect(translate('G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림', 'de')).toBe('G55-Versatzwert unbekannt — mit demselben Nullpunkt wie G54 gezeichnet');
     expect(translate('THEN 없음', 'zh-CN')).toBe('缺少 THEN');
   });
   it('translates every piece of a " · "-joined sentence, even when a short pattern would swallow the rest', () => {

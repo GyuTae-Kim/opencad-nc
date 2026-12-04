@@ -329,8 +329,8 @@ ${xf}
     expect(warn(`1 ${DRILL}\n2 SEL PATTERN "HOLES.PNT"\n${call}`)).toEqual(['11번 줄: SEL 블록은 지원하지 않음', '12번 줄: SEL PATTERN 점 표는 읽지 않아 CYCL CALL PAT를 그리지 않음']);
     expect(warn(`1 ${DRILL}\n${call}`)).toEqual(['11번 줄: PATTERN DEF 없이 CYCL CALL PAT — 그리지 않음']);
     expect(warn(`1 TOOL CALL 1 X S5000\n2 PATTERN DEF ~\n  POS1( X+5 Y+5 Z+0 )\n3 ${DRILL}\n${call}`)).toEqual(['14번 줄: PATTERN DEF는 공구 축 Z에서만 씀 — CYCL CALL PAT를 그리지 않음']);
-    expect(warn(`1 PATTERN DEF ~\n  POS1( X+5 Y+5 Z+0 )\n3 CYCL DEF 1.0 PECKING\n4 CYCL DEF 1.2 DEPTH -10\n${call}`)).toEqual(['6번 줄: CYCL CALL PAT: 사이클 1은 가공 위치마다 부르지 않음 — 그리지 않음']);
-    expect(warn(`1 PATTERN DEF ~\n  POS1( X+5 Y+5 Z+0 )\n3 CYCL DEF 232 FACE MILLING ~\n  Q225=+0 ~\n  Q386=-1\n${call}`)).toEqual(['7번 줄: CYCL CALL PAT: 사이클 232은 가공 위치마다 부르지 않음 — 그리지 않음']);
+    expect(warn(`1 PATTERN DEF ~\n  POS1( X+5 Y+5 Z+0 )\n3 CYCL DEF 1.0 PECKING\n4 CYCL DEF 1.2 DEPTH -10\n${call}`)).toEqual(['6번 줄: CYCL CALL PAT: 사이클 1은(는) 가공 위치마다 부르지 않음 — 그리지 않음']);
+    expect(warn(`1 PATTERN DEF ~\n  POS1( X+5 Y+5 Z+0 )\n3 CYCL DEF 232 FACE MILLING ~\n  Q225=+0 ~\n  Q386=-1\n${call}`)).toEqual(['7번 줄: CYCL CALL PAT: 사이클 232은(는) 가공 위치마다 부르지 않음 — 그리지 않음']);
   });
 
   it('PATTERN DEF는 그냥 CYCL CALL·M99를 바꾸지 않는다', () => {
@@ -355,7 +355,7 @@ ${xf}
       'SEL PATTERN 점 표는 읽지 않아 CYCL CALL PAT를 그리지 않음',
       'PATTERN DEF 없이 CYCL CALL PAT — 그리지 않음',
       'PATTERN DEF는 공구 축 Z에서만 씀 — CYCL CALL PAT를 그리지 않음',
-      'CYCL CALL PAT: 사이클 232은 가공 위치마다 부르지 않음 — 그리지 않음',
+      'CYCL CALL PAT: 사이클 232은(는) 가공 위치마다 부르지 않음 — 그리지 않음',
       'CYCL DEF 220: 부를 드릴 사이클이 없음',
     ];
     for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko'))
