@@ -1530,7 +1530,8 @@ export class SimView {
     }
     s.range.max = String(n);
     s.range.value = String(k);
-    s.range.setAttribute('aria-valuetext', `${k} / ${n}`);
+    // 342차: 값 글은 보이는 칸 글 그대로(fmtInt — 전에는 화면 「1,234 / 2,000」 ↔ 화면 낭독기 「1234 / 2000」)
+    s.range.setAttribute('aria-valuetext', s.count.textContent!);
   }
 
   /** 판재: 시뮬레이션하지 않은 가공(까닭별 수와 가공 — 누르면 그 가공을 고른다), 꺼진 가공 수 */

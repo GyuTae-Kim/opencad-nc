@@ -75,7 +75,8 @@ const BETWEENS: Row[] = [
   ['src/app/app.ts', '}: ${errorParts(e, true, true)}`)', 3, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer, 274차 addFiles 사본 실패)'],
   ['src/app/app.ts', '}: ${emptyProgramParts(res)}`)', 1, '224차 틀 「{0}: {1}」 — 그릴 것이 없는 프로그램 알림'],
   ['src/app/app.ts', 's.state.replaceChildren(...mixNodes(st ? mix`${st.motion}', 1, '둠 — 재생 띠 상태'],
-  ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${j.local}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
+  // 342차: 줄 번호는 fmtInt(셈 수 꼴 — lineLabel 「줄 N」과 같은 글)
+  ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${fmtInt(j.local)}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
   // 258차: 이동 상태(원호 글)·고른 것 요약(selectionSummary)은 doc.ts에서 판단 띠 조각의 doc-late.ts로 옮겼다(글자 그대로)
   ['src/app/doc-late.ts', 'arc = `중심 ${fmtPt(c)} · R', 1, '둠 — 원호 「중심 · R · 방향」'],
   ['src/app/doc-late.ts', 'return mix`${head} · ${moveSummary', 1, '둠 — 고른 것 요약'],
@@ -92,7 +93,7 @@ const BETWEENS: Row[] = [
   ['src/app/measure-lock.ts', 'TRACK_PERPENDICULAR_LABEL} · ${MEET_AT[m]} 위`', 1, '둠 — 측정 만나는 점 이름'],
   ['src/app/measure-lock.ts', '`${head} · ${now}`', 1, '둠 — 잠금 글 · 코어 다시 구한 알림(가상 커서 알림 영역)'],
   ['src/app/panel-info.ts', 'tr.title = `${tr.title} · ${cutRangeText', 1, '둠 — 공구 줄 풍선'],
-  ['src/app/panel-info.ts', '`${st.grooves ?? 0} · ${st.pockets ?? 0}`', 1, '둠 — 정보 탭 셈 줄(수)'],
+  ['src/app/panel-info.ts', '`${fmtInt(st.grooves ?? 0)} · ${fmtInt(st.pockets ?? 0)}`', 1, '둠 — 정보 탭 셈 줄(수 — 342차 fmtInt)'],
   ['src/app/panel-info.ts', '`자동 (${NC_DIALECT_NAMES[nc.dialect]})`', 1, '사전 틀 — 「자동 ({0})」'],
   ['src/app/panel-info.ts', 'r.source ? ` (${r.source})`', 1, '둠 — 보정 구간 반지름(그린 뒤 조각으로 바뀜 — 정보·공구 탭 괄호 반반)'],
   ['src/app/panel-info.ts', "row('G-code 형식 · 단위'", 1, '둠 — 정보 탭 셈 줄'],

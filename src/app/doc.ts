@@ -127,10 +127,10 @@ export function lineLabel(d: Pick<NcDoc, 'job'>, line: number): Mixed {
   return j ? mix`${fileText(j.file)} · 줄 ${fmtInt(j.local)}` : [`줄 ${fmtInt(line + 1)}`];
 }
 
-/** "N번 줄"(여러 파일 작업이면 "파일 · N번 줄") */
+/** "N번 줄"(여러 파일 작업이면 "파일 · N번 줄"). 342차: 줄 번호는 lineLabel 「줄 N」과 같은 셈 수 꼴(fmtInt — 전에는 「1008번 줄」 ↔ 상태 막대 「줄 1,008」) */
 export function lineAtLabel(d: Pick<NcDoc, 'job'>, line: number): Mixed {
   const j = jobLineOf(d.job, line);
-  return j ? mix`${fileText(j.file)} · ${j.local}번 줄` : [`${line + 1}번 줄`];
+  return j ? mix`${fileText(j.file)} · ${fmtInt(j.local)}번 줄` : [`${fmtInt(line + 1)}번 줄`];
 }
 
 /**
@@ -142,7 +142,7 @@ export function lineAtLabel(d: Pick<NcDoc, 'job'>, line: number): Mixed {
  */
 export function emptyProgramParts(res: Pick<ParseResult, 'scene' | 'job' | 'nc' | 'mpr'>): Mixed {
   const it = res.nc?.warnItems?.[0] ?? res.mpr?.warnItems?.[0];
-  const w = it ? mix`${it.line >= 0 ? mix`${lineAtLabel({ job: res.job ?? null }, it.line)}: ` : ''}${it.text}${it.count > 1 ? ` · 모두 ${it.count}번` : ''}` : (res.scene.warnings?.slice(0, 1) ?? []);
+  const w = it ? mix`${it.line >= 0 ? mix`${lineAtLabel({ job: res.job ?? null }, it.line)}: ` : ''}${it.text}${it.count > 1 ? ` · 모두 ${fmtInt(it.count)}번` : ''}` : (res.scene.warnings?.slice(0, 1) ?? []);
   return mix`그릴 공구 경로를 찾지 못했습니다. 이동 명령(G0·G1·L 등)이 없는 프로그램일 수 있습니다.${w.length ? mix` (해석 경고: ${w})` : ''}`;
 }
 

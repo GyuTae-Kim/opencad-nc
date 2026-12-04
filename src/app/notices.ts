@@ -10,6 +10,7 @@
 import type { NcDoc, PanelTab } from './doc';
 import { h, mixSpan, oneShot } from './dom';
 import { fileText, mix, type Mixed } from './filetext';
+import { fmtInt } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
 import type { NcOpenOptions } from './protocol';
@@ -44,8 +45,9 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
   const out: NoticeView[] = [];
   const job = d.job;
   if (job && (job.files.length > 1 || job.skipped.length) && !d.dismissedNotices.has('job')) {
-    const skipped = job.skipped.length ? ` · 잇지 않은 파일 ${job.skipped.length}개` : '';
-    out.push({ key: 'job', text: mix`파일 ${job.files.length}개를 한 작업으로 읽었습니다 — 주 프로그램 ${fileText(job.main)}${skipped}`, action: { label: '작업 파일', tab: 'info' } });
+    // 342차: 파일 수는 셈 수 꼴(fmtInt — 정보 탭 「작업 파일 N개」·최근 문서 「파일 N개 작업」과 같은 글)
+    const skipped = job.skipped.length ? ` · 잇지 않은 파일 ${fmtInt(job.skipped.length)}개` : '';
+    out.push({ key: 'job', text: mix`파일 ${fmtInt(job.files.length)}개를 한 작업으로 읽었습니다 — 주 프로그램 ${fileText(job.main)}${skipped}`, action: { label: '작업 파일', tab: 'info' } });
   }
   for (const n of d.nc?.notices ?? []) {
     let v: NoticeView | null = null;
