@@ -462,6 +462,8 @@ const WORKFLOWS = ['ci.yml', 'deploy.yml', 'mobile-validation.yml'] as const;
 /** 306차 표 B1 — [워크플로, 작업 열쇠, 최근 다섯 성공 실행의 가장 긴 작업 시간(초)] */
 const JOB_MAX: readonly (readonly [string, string, number])[] = [
   ['ci.yml', 'test', 57],
+  // 326차 새 작업(실패·취소 조각 가르기 — 실패한 실행에서만 돎, 아직 돈 적 없음): 작업 준비 + gh api 한 번 어림 15초(돈 뒤 리드가 실측으로 갱신)
+  ['ci.yml', 'triage', 15],
   ['deploy.yml', 'build', 34],
   // 다섯 모두 301차 「같은 트리 건너뜀」 길(4~15초) — 판정이 어긋나면 다 도는 길은 PR 조각과 같은 명령이라 그 가장 긴 값
   ['deploy.yml', 'test', 57],
@@ -519,10 +521,10 @@ describe('306차 (B) CI 작업·단계 시간 한도 — 워크플로 글', () =
       else if (j.limit !== null && j.limit * 60 < row[2] * 2) bad.push(`${j.file} ${j.key}: 한도 ${j.limit}분 < 최근 가장 긴 ${row[2]}초 × 2(흔들림으로 끊길 수 있음)`);
     }
     for (const [f, k] of JOB_MAX) if (!jobs.some((j) => j.file === f && j.key === k)) bad.push(`${f} ${k}: 표 B1에 있는데 워크플로에 없음`);
-    expect([jobs.length, bad], `작업 ${jobs.length} · 어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([7, []]);
+    expect([jobs.length, bad], `작업 ${jobs.length} · 어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([8, []]);
   });
 
-  it('단계 한도가 있는 단계는 표 B2와 같고 한도 ≥ 최근 가장 긴 시간 × 2, 작업·단계 한도 줄 합은 15(ci 1·deploy 8·mobile 6)', () => {
+  it('단계 한도가 있는 단계는 표 B2와 같고 한도 ≥ 최근 가장 긴 시간 × 2, 작업·단계 한도 줄 합은 16(ci 2 — 326차 triage·deploy 8·mobile 6)', () => {
     const jobs = WORKFLOWS.flatMap(jobsOf);
     const steps = jobs.flatMap((j) => j.steps.map((s) => ({ file: j.file, ...s })));
     const bad: string[] = [];
@@ -533,6 +535,6 @@ describe('306차 (B) CI 작업·단계 시간 한도 — 워크플로 글', () =
     }
     for (const [f, n] of STEP_MAX) if (!steps.some((s) => s.file === f && s.name.startsWith(n))) bad.push(`${f} 「${n}」: 표 B2에 있는데 워크플로에 한도 단계가 없음`);
     const lines = WORKFLOWS.map((f) => (read(`.github/workflows/${f}`).match(/^\s*timeout-minutes:/gm) ?? []).length);
-    expect([steps.length, lines, bad], `단계 ${steps.length} · 어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([8, [1, 8, 6], []]);
+    expect([steps.length, lines, bad], `단계 ${steps.length} · 어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([8, [2, 8, 6], []]);
   });
 });

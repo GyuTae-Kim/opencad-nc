@@ -380,7 +380,7 @@ function note(script: string, env: Readonly<Record<string, string>>): { code: nu
 }
 
 describe('321차 (B) 실패 진단 요약 — 시간 제한으로 끊긴 시험 조각이 요약에 남는다', () => {
-  it('ci.yml test 조각 맨 끝 「Note where a cancelled shard stopped」: if cancelled()·알리기만·gh api 한 번(actions: read는 그 작업만)·JOB_NAME·LIMIT_MIN이 작업 이름·제한과 같음 — 요약 쓰는 줄 ci 2·deploy 5·mobile 10', () => {
+  it('ci.yml test 조각 맨 끝 「Note where a cancelled shard stopped」: if cancelled()·알리기만·gh api 한 번(actions: read는 그 작업만)·JOB_NAME·LIMIT_MIN이 작업 이름·제한과 같음 — 요약 쓰는 줄 ci 3(326차 triage 작업 하나 더)·deploy 5·mobile 10', () => {
     const bad: string[] = [];
     const job = ciTest();
     const steps = stepsOf(job);
@@ -405,7 +405,8 @@ describe('321차 (B) 실패 진단 요약 — 시간 제한으로 끊긴 시험 
     const lines = (f: string): number => plain(f).split('\n').filter((l) => l.includes('GITHUB_STEP_SUMMARY')).length;
     const cancels = (f: string): number => (plain(f).match(/^\s+if: cancelled\(\)\s*$/gm) ?? []).length;
     const got = { summary: [lines('ci.yml'), lines('deploy.yml'), lines('mobile-validation.yml')], cancelled: [cancels('ci.yml'), cancels('deploy.yml'), cancels('mobile-validation.yml')] };
-    if (JSON.stringify(got) !== JSON.stringify({ summary: [2, 5, 10], cancelled: [1, 0, 0] })) bad.push(`요약 쓰는 줄·cancelled 단계 ${JSON.stringify(got)}(ci 2·deploy 5·mobile 10 · 1·0·0 — 표와 같이)`);
+    // 326차: ci.yml triage 작업(러너 잃음·배정 없음 가르기 — tests/triage326.test.ts)이 요약 쓰는 줄 하나를 더한다(ci 2 → 3)
+    if (JSON.stringify(got) !== JSON.stringify({ summary: [3, 5, 10], cancelled: [1, 0, 0] })) bad.push(`요약 쓰는 줄·cancelled 단계 ${JSON.stringify(got)}(ci 3·deploy 5·mobile 10 · 1·0·0 — 표와 같이)`);
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 

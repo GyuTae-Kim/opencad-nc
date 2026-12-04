@@ -82,3 +82,65 @@ jobs:
               line="$JOB_NAME was cancelled after $s s $why, during: ${got#* }" ;;
           esac
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # 326차(러너 잃음·배정 없음 가르기 감사 — 30일 ci·휴대폰 검사 성공 아닌 14 실행: 시험 실패 10·준비 실패 1·시간 제한 1·러너 잃음 1·실행 전체 취소 1):
+  # 12-04 #370 test (1/5)는 러너가 보고를 멈춰(장애 중 작업 목록은 단계 0, 뒤에 보니 시험 단계 success·뒤 단계 결론 없음) 10분 제한에 cancelled였고, 위 321차 요약 단계는
+  # 그 작업 안 단계라 돌지 못해(skipped) 실행 요약이 비었다 — 리드가 작업 목록을 손으로 열어 「코드 무관 → 실패한 조각만 다시」를 정했다.
+  # 다른 러너의 작은 작업이 조각 결과를 받아(needs) 실패·홀로 취소된 조각만 갈래로 가른다(요약 표 한 줄씩, 러너 없음·러너 잃음·준비 실패는 경고 — 실패한 조각만 다시).
+  # 조건: 모두 통과면 거짓(건너뜀 — 러너 0초), 새 push·사람이 실행 전체를 취소하면 !cancelled()가 거짓(318차 그룹 취소), 조각 하나라도 failure이거나 홀로 cancelled
+  # (시간 제한·러너 잃음 — 실행 취소가 아님)면 참. needs.test.result는 행렬 조각을 묶은 결과라 failure·cancelled 어느 쪽이어도 위 식이 참이다.
+  # 체크아웃·npm 없이 gh api 한 번(502면 RETRY_PAUSE초 뒤 한 번 더 — 그래도 안 되면 요약에 그 말과 경고), 알리기만(늘 성공으로 끝남). 시험: tests/triage326.test.ts
+  triage:
+    needs: test
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    name: sort failed shards
+    steps:
+      - name: Sort the failed or cancelled shards
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_PAUSE: 5
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          q='.jobs[] | select((.name | startswith("test (")) and (.conclusion == "failure" or .conclusion == "cancelled"))
+            | (.steps // []) as $s
+            | ([$s[] | select(.conclusion == "failure" or .conclusion == "cancelled")][0].name // "") as $at
+            | (if ($s | length) == 0 or (.runner_name // "") == "" then "no runner"
+               elif ($at | test("^(Set up job|Run actions/checkout|Run actions/setup-node|Run npm ci)")) then "setup"
+               elif .conclusion == "cancelled" and $at != "" then "cancelled"
+               elif ($at | test("vitest")) then "test"
+               elif $at == "" then "runner lost"
+               else "other" end) as $k
+            | [$k, .name, .conclusion, ($s | length | tostring), (if (.runner_name // "") == "" then "-" else .runner_name end), (if $at == "" then "-" else $at end)]
+            | map(gsub("[|]"; "/")) | join("|")'
+          call() { gh api "$api" --jq "$q"; }
+          got=$(call) || { sleep "$RETRY_PAUSE"; got=$(call); } || got='?'
+          nl=$'\n'
+          out='### Test shards that failed or were cancelled'
+          if [ "$got" = '?' ]; then
+            out="$out${nl}The job list could not be read (tried twice) - the shards were not sorted; see the steps of each failed shard."
+            echo '::warning title=Test shards::the job list could not be read - see the steps of each failed shard'
+          elif [ -z "$got" ]; then
+            out="$out${nl}No failed or cancelled test shard in the job list yet (it can lag) - see the run."
+          else
+            out="$out${nl}| Shard | Result | Steps | Runner | Stopped at | Sorted as |${nl}| --- | --- | --- | --- | --- | --- |"
+            while IFS='|' read -r kind name result steps runner at; do
+              case "$kind" in
+                'no runner') why='no runner took it (0 steps or no runner name) - not the code; re-run only the failed shards' ;;
+                'runner lost') why='the runner stopped reporting (no failed step) - not the code; re-run only the failed shards' ;;
+                setup) why='set-up failed (checkout, Node or package install - network?) - maybe not the code; re-run only the failed shards' ;;
+                cancelled) why='cancelled while running (time limit or a person - see its last step)' ;;
+                test) why='tests failed (see the test annotations)' ;;
+                *) why='failed in another step (see the job steps)' ;;
+              esac
+              out="$out${nl}| $name | $result | $steps | $runner | $at | $kind - $why |"
+              case "$kind" in
+                'no runner' | 'runner lost' | setup) echo "::warning title=$name::$kind - $why" ;;
+              esac
+            done <<< "$got"
+          fi
+          printf '%s\n' "$out" | tee -a "$GITHUB_STEP_SUMMARY"
