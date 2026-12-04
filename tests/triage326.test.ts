@@ -173,7 +173,15 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
       },
       { name: '시험 단계 실패', env: { F_JOBS: jobs(ok(1), failed) }, rows: [`test (2/5) failure 7 GitHub Actions 1000000001 ${vt(2)} test`], warns: 0, calls: 1 },
       { name: 'npm ci 실패', env: { F_JOBS: jobs(npmci) }, rows: ['test (4/5) failure 6 GitHub Actions 1000000001 Run npm ci setup'], warns: 1, calls: 1 },
-      { name: '러너 잃음(#370 꼴 — 실패 단계 없음·뒤 단계 결론 없음)', env: { F_JOBS: jobs(lost, ok(2)) }, rows: ['test (1/5) cancelled 8 GitHub Actions 1000000001 - runner lost'], warns: 1, calls: 1 },
+      // 리드 326차 덧고침: 단계 결론도 늦게 채워질 수 있어(시험 단계 결론 null인 채 받으면 실패 단계 없음 → runner lost로 「코드 무관」 단정) runner lost도 두 번까지 더 받는다
+      { name: '러너 잃음(#370 꼴 — 실패 단계 없음·뒤 단계 결론 없음; 세 번 받아도 그대로)', env: { F_JOBS: jobs(lost, ok(2)) }, rows: ['test (1/5) cancelled 8 GitHub Actions 1000000001 - runner lost'], warns: 1, calls: 3 },
+      {
+        name: '단계 결론이 늦게 채워짐(첫 응답 시험 단계 결론 null → runner lost꼴, 둘째 응답 시험 단계 failure)',
+        env: { F_JOBS_1: jobs(job('test (2/5)', 'failure', [...SETUP, step('Run npm ci', 'success'), step(vt(2), null), NOTE]), ok(1)), F_JOBS: jobs(failed, ok(1)) },
+        rows: [`test (2/5) failure 7 GitHub Actions 1000000001 ${vt(2)} test`],
+        warns: 0,
+        calls: 2,
+      },
       {
         name: '시간 제한(시험 단계 cancelled)',
         env: { F_JOBS: jobs(job('test (5/5)', 'cancelled', [...SETUP, step('Run npm ci', 'success'), step(vt(5), 'cancelled'), step('Note where a cancelled shard stopped', 'success')])) },
@@ -186,7 +194,7 @@ describe('326차 (B) 러너 잃음·배정 없음 가르기 — ci.yml 작업 �
         env: { F_JOBS: jobs(lost, failed, ok(3), npmci, ok(5)) },
         rows: ['test (1/5) cancelled 8 GitHub Actions 1000000001 - runner lost', `test (2/5) failure 7 GitHub Actions 1000000001 ${vt(2)} test`, 'test (4/5) failure 6 GitHub Actions 1000000001 Run npm ci setup'],
         warns: 2,
-        calls: 1,
+        calls: 3,
       },
       { name: 'gh api 502 한 번 → 한 번 더', env: { F_JOBS: jobs(failed), F_FAIL: '1' }, rows: [`test (2/5) failure 7 GitHub Actions 1000000001 ${vt(2)} test`], warns: 0, calls: 2 },
       { name: 'gh api 두 번 실패 → 가르지 못함', env: { F_JOBS: jobs(failed), F_FAIL: '2' }, rows: [], warns: 1, calls: 2, line: /^The job list could not be read \(tried twice\) - the shards were not sorted; see the steps of each failed shard\.$/m },

@@ -126,11 +126,12 @@ jobs:
           fetch() { new=$(call) || { sleep "$RETRY_PAUSE"; new=$(call); } || return 1; got=$new; }
           fetch || got='?'
           nl=$'\n'
-          # 단계 0·러너 이름 있음(작업 목록이 단계를 늦게 채움 — #371)이 있으면 RETRY_PAUSE초 뒤 두 번까지 더 받는다
+          # 단계 0·러너 이름 있음(작업 목록이 단계를 늦게 채움 — #371)이나 실패·취소 단계 없음(runner lost — 단계 결론도 늦게 채워질 수 있어
+          # 시험 실패를 「코드 무관」으로 단정할 수 있다)이 있으면 RETRY_PAUSE초 뒤 두 번까지 더 받는다
           tries=0
           while [ "$tries" -lt 2 ]; do
             case "$nl$got" in
-              *"${nl}steps not listed yet|"*) ;;
+              *"${nl}steps not listed yet|"* | *"${nl}runner lost|"*) ;;
               *) break ;;
             esac
             tries=$((tries + 1))
