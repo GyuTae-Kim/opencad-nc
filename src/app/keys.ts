@@ -102,7 +102,8 @@ export function keyAction(c: KeyContext): KeyAction | null {
   if (c.editable) return null;
   // 249차: Ctrl/⌘ 글자는 latinKey로(한글 자판의 ㄹ·러시아어 자판의 а도 F — 전에는 적힌 글자만 봐 브라우저 찾기·열기가 떴다)
   const k = mod && !c.alt ? latinKey(c) : '';
-  if (k === 'o') return { type: 'open' };
+  // 337차: Shift+Ctrl/⌘+O는 열기가 아니다(단축키 창·풍선 글에 없음) — Chrome·Edge 북마크 관리자(Firefox 라이브러리) 키라 막지 않고 브라우저에 둔다
+  if (k === 'o' && !c.shift) return { type: 'open' };
   // 코드 찾기: 가상 목록이라 브라우저 찾기(Ctrl+F)로는 보이지 않는 줄을 못 찾는다 — 앱의 찾기 칸으로. Ctrl/⌘+G 다음 찾기
   if ((k === 'f' || k === 'g') && c.hasDoc && c.hasCode) return { type: 'find', next: k === 'g' };
   if (mod || c.alt) return null;
