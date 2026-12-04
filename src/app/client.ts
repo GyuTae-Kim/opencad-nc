@@ -23,6 +23,9 @@ export class ParseWorkerClient {
     progress?: (fraction: number, stage: string) => void,
     extra: { name: string; bytes: ArrayBuffer }[] = [],
   ): Promise<ParseResult> {
+    // 335차(긴 작업 취소): 앞 요청이 아직 돌면 워커를 끝내고(기다리던 요청은 실패로 — 앱은 loadSeq로 조용히 버린다) 새 워커로. 앱의 열기·다시 읽기는 늘 앞 읽기를 대신한다 —
+    // 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 워커는 앞 파일을 끝까지 해석했다(CPU·메모리를 쓰고 새 파일은 그 뒤에 기다림)
+    if (this.pending.size) this.dispose();
     let w: Worker;
     try {
       w = this.ensure();

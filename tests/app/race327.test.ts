@@ -266,7 +266,8 @@ const GUARDS: [string, string, number][] = [
   ['app.ts', 'turn !== this.openTurn', 9],
   ['app.ts', 'seq !== this.recentSeq', 1],
   ['app.ts', 'this.doc !== d', 1],
-  ['app.ts', 'this.fetchAbort?.abort()', 1],
+  // 335차: openBuffer도 앞 주소 받기를 끊는다(덮개 밖 다른 파일 열기 — cancelLoad와 둘)
+  ['app.ts', 'this.fetchAbort?.abort()', 2],
   ['app.ts', 'this.pngBusy) return', 1],
   ['app.ts', 'if (this.keysHelp) return;', 1],
   ['app.ts', 'this.simLoad === p', 1],
@@ -345,9 +346,10 @@ describe('327차 (나) 실제 앱 — 늦게 끝난 앞 일이 뒤 일을 덮지
     expect(await until(() => parsePosted().length === 1)).toBe(true);
     const b = app.openFile(file('b.nc', PROG_B));
     expect(await until(() => parsePosted().length === 2)).toBe(true);
-    const w = parseWorkers().at(-1)!;
-    reply(w, reqOf(w, order[0]!));
-    reply(w, reqOf(w, order[1]!));
+    // 335차: B를 열면 A의 해석 워커를 끝내고 B는 새 워커로 — 요청은 받은 워커에서 찾는다(끝낸 워커의 늦은 A 답도 버림)
+    const at = (n: string): FakeWorker => parseWorkers().find((x) => x.posted.some((m) => m.name === n))!;
+    reply(at(order[0]!), reqOf(at(order[0]!), order[0]!));
+    reply(at(order[1]!), reqOf(at(order[1]!), order[1]!));
     const got = [await a, await b];
     await until(() => recentNames().length > 0);
     await tick();
@@ -468,7 +470,9 @@ describe('327차 (나) 실제 앱 — 늦게 끝난 앞 일이 뒤 일을 덮지
     const w = parseWorkers().at(-1)!;
     reply(w, reqOf(w, 'b.nc'));
     const okB = await b;
-    w.onmessage?.({ data: { id: reqOf(w, 'a.nc').id, type: 'error', message: '앞 파일 해석 오류' } });
+    // 335차: B를 열 때 끝낸 A의 해석 워커가 늦게 오류를 보낸다(A 요청은 그 워커에)
+    const wa = parseWorkers()[0]!;
+    wa.onmessage?.({ data: { id: reqOf(wa, 'a.nc').id, type: 'error', message: '앞 파일 해석 오류' } });
     const okA = await a;
     await tick();
     expect([okA, okB, app.state().docName, app.state().busy, app.state().error, errorToasts().length, shows('앞 파일 해석 오류'), uncaught]).toEqual([false, true, 'b.nc', false, null, 0, false, []]);
