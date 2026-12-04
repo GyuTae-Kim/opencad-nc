@@ -500,7 +500,8 @@ describe('(B) main 배포 — 시험은 PR CI와 같은 조각, 올리기는 빌
   // 값 = 최근 실행 가장 긴 작업 시간 × 3 이상(올림, 최소 10분 — 글꼴 apt 길이 있는 작업은 그 길(326초 — ci-guard 20번) × 3보다 넉넉히). 새 작업·새 워크플로는 값과 까닭을 이 표에 더한다
   it('296차: 세 워크플로의 작업마다 작업 단위 timeout-minutes가 있고 표와 같다(빠진 작업·표 밖 작업·값 바뀜을 모두 메시지로)', () => {
     const LIMITS: Record<string, Record<string, number>> = {
-      'ci.yml': { test: 10 },
+      // 326차: triage(실패·취소 조각 가르기 — 체크아웃·npm 없이 gh api 한 번, 실패한 실행에서만 돎)는 짧게 5분(최소 10분 꼴의 예외 — 멈춰도 러너 분을 덜 먹게)
+      'ci.yml': { test: 10, triage: 5 },
       'deploy.yml': { build: 10, test: 15, deploy: 20, 'baseline-reports': 15 },
       'mobile-validation.yml': { 'validate-mobile': 20, 'browser-check': 15 },
     };

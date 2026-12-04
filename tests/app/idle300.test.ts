@@ -305,9 +305,12 @@ describe('(가)(나)(다)(라) 가만히 있을 때', () => {
       return String(i.total > 0 ? Math.round((i.sec / i.total) * 1000) : 1000);
     };
     app.setSpeed(1);
-    app.togglePlay();
-    // 첫 프레임 시각은 누른 뒤부터(재생 고리의 앞 시각 lastT)
+    // 첫 프레임 시각은 누른 때부터(재생 고리의 앞 시각 lastT = 누를 때 performance.now()). 326차: 누른 뒤에 시각을 따로 잡으면 느린 러너에서
+    // togglePlay 일이 그 사이에 끼어(12-04 CI test (1/5) — 재생한 초가 허용 20 ms를 넘어 speed false) 시험 시계와 앱 시계가 어긋났다 — 누르는 동안 시계를 t에 멈춘다
     t = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(t);
+    app.togglePlay();
+    clock.mockRestore();
     // 누른 차례의 한 번(멈춤 단추로 — 프레임 아님)은 셈 밖
     mo.takeRecords();
     const seen = new Set<string>();
