@@ -165,7 +165,8 @@ function judge(el: Element | null | undefined, raw: string): { row: string; text
 const TABLE: Record<string, string> = {
   'E1 시작 화면 오류 칸 · 해석 워커 error(날 글만)': `${OK} · 「e1.nc: 파일을 읽지 못했습니다(Uncaught TypeError: Cannot read properties of undefined (reading 'x')).」`,
   'E2 시작 화면 오류 칸 · 파일 읽기 거절(NotReadableError)': OK,
-  'E3 시작 화면 오류 칸 · 주소 받기 거절(fetch)': `${OK} · 「e3.nc: 파일을 읽지 못했습니다(network error).」`,
+  // 345차: Chrome 몸 끊김 「network error」는 errorText가 망 끊김 원문으로(날 글 없음 — 전에는 「e3.nc: 파일을 읽지 못했습니다(network error).」 lang=en)
+  'E3 시작 화면 오류 칸 · 주소 받기 거절(fetch)': '원문 O · 날 글 lang=(날 글 없음) · lang 밖 영어 0 · 「e3.nc: 파일을 받지 못했습니다(네트워크 오류).」',
   'E4 시작 화면 오류 칸 · 3D 보기 만들기 실패(코어 셰이더 기록)': `${OK} · 「e4.nc: 3D 보기를 만들지 못했습니다: 3D 셰이더 컴파일 실패: ERROR: 0:1: 'x' : syntax error」`,
   'E4 · ja': OK,
   'E5 알림 상자 · 그림 저장 거절': `${OK} · 「그림을 저장하지 못했습니다: Failed to execute 'toBlob' on 'HTMLCanvasElement': Tainted canvases may not be exported.」`,
@@ -446,7 +447,7 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     const file = { name: 'e2.nc', size: 10, arrayBuffer: () => Promise.reject(gone), slice: () => ({ arrayBuffer: () => Promise.reject(gone) }) } as unknown as File;
     expect(await app.openFile(file)).toBe(false);
     note('E2 시작 화면 오류 칸 · 파일 읽기 거절(NotReadableError)', startError(), 'could not be read', false);
-    // E3 주소 받기 거절(받는 중 연결 끊김 — Chrome 「network error」는 errorText가 알아보는 글이 아님)
+    // E3 주소 받기 거절(받는 중 연결 끊김 — Chrome 「network error」: 345차부터 errorText가 망 끊김 원문으로)
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('network error')));
     expect(await app.openUrl('e3.nc')).toBe(false);
     note('E3 시작 화면 오류 칸 · 주소 받기 거절(fetch)', startError(), 'network error', true);

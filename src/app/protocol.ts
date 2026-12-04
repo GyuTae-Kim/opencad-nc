@@ -232,6 +232,13 @@ export const workerFault = (ev: Event, crashed: string): string =>
 const NO_MEMORY = /allocation (failed|size overflow)|invalid (string|(typed )?array) length|maximum call stack|too much recursion|out of memory/i;
 
 /**
+ * 345차(날 원문 감사): 글이 내부 꼴뿐인 오류 값 — 오류가 아닌 값을 던진 것(객체·사건의 「[object Object]」·「[object Event]」, 워커 error 앞머리 「Uncaught 」·
+ * Firefox 「uncaught exception: 」가 붙은 것), 「undefined」·「null」, 글 없는 오류의 이름만(「NotFoundError」 — e.message || e.name). 전에는 그 꼴이 오류 칸·알림 상자·
+ * 깎기 탭에 그대로 났다(깎기 실행기·client.ts가 String(e)로 넘긴 글도)
+ */
+const JUNK = /^(?:uncaught (?:exception: )?)?(?:\[object \w*\]|undefined|null|[a-z]*error)$/i;
+
+/**
  * 오류 값 → 사람이 읽는 글(메모리 부족처럼 알기 어려운 것은 풀어 쓴다).
  * read(253차): 파일을 읽는 길인가 — 아니면(3D 보기 만들기·깎기·그림 저장·조각) 메모리 부족은 「메모리가 모자랍니다.」(읽기 글 「파일을 끝까지 읽지 못했습니다」를 섞지 않게)
  */
@@ -241,8 +248,14 @@ export function errorText(e: unknown, read = true): string {
   if ((name === 'RangeError' && /array buffer|allocation|memory/i.test(raw)) || NO_MEMORY.test(raw))
     return !read ? '메모리가 모자랍니다.' : name !== 'RangeError' && /out of memory/i.test(raw) ? '메모리가 모자라 파일을 끝까지 읽지 못했습니다.' : '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 더 작은 파일로 나누거나 다른 브라우저에서 열어 보십시오.';
   // 212차: 조각 받기 실패도(Firefox·Safari 글이 영어 그대로 알림 — 예제 열기·3D 보기·시뮬레이션 — 에 섞였다; Chrome 글은 Failed to fetch로 이미 여기)
-  if (/Failed to fetch|NetworkError|Load failed/i.test(raw) || CHUNK_FAIL.test(raw)) return '파일을 받지 못했습니다(네트워크 오류).';
-  return raw || '알 수 없는 오류가 났습니다.';
+  // 345차: Chrome이 받는 중 몸이 끊기면(r.arrayBuffer) 「network error」 — 전에는 날 글 그대로 「파일을 읽지 못했습니다(network error).」였다
+  if (/Failed to fetch|network ?error|Load failed/i.test(raw) || CHUNK_FAIL.test(raw)) return '파일을 받지 못했습니다(네트워크 오류).';
+  // 345차: 내부 꼴뿐인 글(JUNK)은 있는 글로 — 값은 개발자 콘솔에만. 모르는 날 문장은 325차대로 그대로(rawParts가 lang="en" 진단 자리로)
+  if (!raw || JUNK.test(raw)) {
+    if (raw) console.warn(e);
+    return '알 수 없는 오류가 났습니다.';
+  }
+  return raw;
 }
 
 /**
