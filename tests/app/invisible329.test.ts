@@ -375,7 +375,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 1, 'i18n.ts': 1 }],
   ['localStorage 쓰기', /\.setItem\(/, { 'keys.ts': 1, 'panel.ts': 1, 'settings.ts': 1, 'theme.ts': 1 }],
   ['최근 문서 기록', /recent\.add\(/, { 'app.ts': 3 }],
-  ['정렬 열쇠', /localeCompare\(/, { 'recent.ts': 1 }],
+  // 334차: 이름 차례는 recent.ts nameOrder 한곳(정의·sortRecent 부름 — 화면 언어 Intl.Collator, localeCompare 0)
+  ['정렬 열쇠', /localeCompare\(|nameOrder\(/, { 'recent.ts': 2 }],
   ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 3, 'panel.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */

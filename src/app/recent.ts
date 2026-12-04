@@ -17,6 +17,7 @@
  *
  * 2dcad-viewer의 src/app/recent.ts(같은 한도)를 따라 다시 짰다.
  */
+import { screenLanguage } from './format';
 
 export interface RecentEntry {
   /** 이름·크기로 만든 열쇠 */
@@ -73,9 +74,34 @@ export function fitsRecent(size: number): boolean {
   return Number.isFinite(size) && size > 0 && size <= RECENT_MAX_SIZE;
 }
 
-/** 새것이 먼저(시각이 같으면 이름 순) */
-export function sortRecent(list: readonly RecentEntry[]): RecentEntry[] {
-  return [...list].sort((a, b) => b.time - a.time || a.name.localeCompare(b.name));
+/**
+ * 334차: 이름 차례 — 그 언어 꼴의 자연 순서. 숫자는 수로(「T2」 < 「T10」·「O99」 < 「O100」), 대소문자·악센트는 같은 글자 뒤 차례로만
+ * (「a.nc」 < 「B.nc」 < 「é.nc」), 글자 무리 차례는 그 언어 꼴(한국어는 한글 먼저). 언어마다 한 번 만들어 둔다. 모르는·꼴이 틀린 꼬리표는 한국어.
+ * 전에는 지역 인자 없는 비교라 실행 환경 기본 지역(브라우저 UI 언어 — 화면 언어와 다를 수 있음, Node는 LANG)을 따라 기기마다 차례가 달랐고
+ * 숫자는 글자 차례(「T10.nc」가 「T2.nc」 앞)였다
+ */
+const orders = new Map<string, Intl.Collator['compare']>();
+function nameOrder(lang: string): Intl.Collator['compare'] {
+  let by = orders.get(lang);
+  if (!by) {
+    let tag: string | undefined;
+    try {
+      tag = Intl.Collator.supportedLocalesOf(lang)[0];
+    } catch {
+      /* 꼴이 틀린 꼬리표 */
+    }
+    orders.set(lang, (by = new Intl.Collator(tag ?? 'ko', { numeric: true }).compare));
+  }
+  return by;
+}
+
+/** 334차: 목록 차례의 언어 — 화면 언어(format.ts screenLanguage — 294차 수 표시·264차 시각 글과 같은 꼴), DOM이 없는 곳(Node 시험)은 한국어 */
+const listLang = (): string => (typeof document == 'object' ? screenLanguage() : 'ko');
+
+/** 새것이 먼저(시각이 같으면 이름 차례 — nameOrder) */
+export function sortRecent(list: readonly RecentEntry[], lang = listLang()): RecentEntry[] {
+  const by = nameOrder(lang);
+  return [...list].sort((a, b) => b.time - a.time || by(a.name, b.name));
 }
 
 /**

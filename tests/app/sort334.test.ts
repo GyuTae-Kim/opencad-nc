@@ -1,0 +1,139 @@
+/**
+ * 334차 (A) 목록 정렬·이름 비교 감사 — 사람에게 보이는 이름 목록이 사람이 기대하는 차례로 서고 실행 환경에 따라 달라지지 않는지.
+ * 표는 .runtime/r334/sort-table.md. src 정렬 자리 23줄 가운데 사람에게 보이는 이름 정렬은 최근 문서 하나(recent.ts sortRecent — 같은 시각이면 이름).
+ * 전에는 지역 인자 없는 비교라 실행 환경 기본 지역(브라우저 UI 언어 — 화면 언어와 다를 수 있음, Node는 LANG)을 따랐고 숫자는 글자 차례
+ * (「T10.nc」가 「T2.nc」 앞)였다 → 화면 언어의 Intl.Collator(numeric) 한곳(nameOrder — 언어마다 한 번 만들어 둠). 서비스 워커의 한도 지우기
+ * 차례(tools/sw-source.mjs)도 같은 꼴(화면 언어를 모르는 쪽은 한국어 — 앱의 DOM 없는 기본과 같음).
+ * 두 환경: 이 파일을 로컬 기본과 LANG=C.UTF-8 LC_ALL=C.UTF-8로 한 번씩 돌려 같은 결과(차례를 언어 인자로 정해 환경 기본 지역을 읽지 않는다).
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RecentStore, sortRecent, type RecentEntry } from '../../src/app/recent';
+import { memoryBackend } from './recent-memory';
+
+const ROOT = resolve(__dirname, '../..');
+const T = 1_700_000_000_000;
+const entry = (name: string, time = T, size = 10): RecentEntry => ({ id: `${name}:${size}`, name, size, time });
+const names = (list: readonly RecentEntry[]): string[] => list.map((e) => e.name);
+
+/** 넣어 볼 이름 셋(넣는 차례는 일부러 섞음) */
+const NUMBERED = ['T10.nc', 't3.nc', 'T2.nc'];
+const PROGRAMS = ['O1001.nc', 'O99.nc', 'O100.nc'];
+const SCRIPTS = ['나.nc', 'é.nc', 'B.nc', '가.nc', 'a.nc'];
+/** 숫자는 수로, 대소문자는 같은 글자 뒤 차례로만 — 다섯 언어 같음 */
+const NUMBERED_WANT = ['T2.nc', 't3.nc', 'T10.nc'];
+const PROGRAMS_WANT = ['O99.nc', 'O100.nc', 'O1001.nc'];
+const LATIN_FIRST = ['a.nc', 'B.nc', 'é.nc', '가.nc', '나.nc'];
+/** [화면 언어, 글자 무리 차례] — 한국어 꼴은 한글 먼저(CLDR ko 글자 무리 차례), 다른 넷은 라틴 먼저(악센트 글자는 같은 글자 자리) */
+const SCRIPTS_WANT: readonly (readonly [string, readonly string[]])[] = [
+  ['ko', ['가.nc', '나.nc', 'a.nc', 'B.nc', 'é.nc']],
+  ['en', LATIN_FIRST],
+  ['de', LATIN_FIRST],
+  ['ja', LATIN_FIRST],
+  ['zh-CN', LATIN_FIRST],
+];
+const sets = (lang: string): (readonly [string, readonly string[], readonly string[]])[] => [
+  ['숫자 든 이름', NUMBERED, NUMBERED_WANT],
+  ['O 번호', PROGRAMS, PROGRAMS_WANT],
+  ['글자 무리', SCRIPTS, SCRIPTS_WANT.find(([l]) => l === lang)![1]],
+];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('334차 (A) 최근 문서 이름 차례', () => {
+  it('바라는 차례 표가 그 언어의 Intl.Collator(numeric) 차례와 같다(표를 실제 ICU 차례로 지킴 — 어긴 것 전체)', () => {
+    const bad: string[] = [];
+    for (const [lang] of SCRIPTS_WANT)
+      for (const [what, input, want] of sets(lang)) {
+        const got = [...input].sort(new Intl.Collator(lang, { numeric: true }).compare);
+        if (got.join(' ') !== want.join(' ')) bad.push(`${lang} ${what}: ICU ${got.join(' < ')} · 표 ${want.join(' < ')}`);
+      }
+    expect(bad, `표와 ICU 차례가 다른 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('같은 시각이면 화면 언어 꼴의 자연 순서 — 「T2」 < 「t3」 < 「T10」·「O99」 < 「O100」 < 「O1001」·글자 무리(어긴 것 전체)', () => {
+    const bad: string[] = [];
+    for (const [lang] of SCRIPTS_WANT)
+      for (const [what, input, want] of sets(lang)) {
+        const got = names(sortRecent(input.map((n) => entry(n)), lang));
+        if (got.join(' ') !== want.join(' ')) bad.push(`${lang} ${what}: ${got.join(' < ')}(바람 ${want.join(' < ')})`);
+      }
+    // 시각이 먼저(새것 먼저) — 이름은 같은 시각끼리만
+    const mixed = sortRecent([entry('T2.nc', T - 2), entry('T10.nc', T), entry('a.nc', T - 1)], 'en');
+    if (names(mixed).join(' ') !== 'T10.nc a.nc T2.nc') bad.push(`시각 차례 ${names(mixed).join(' < ')}(바람 T10.nc < a.nc < T2.nc)`);
+    // 꼴이 틀린 언어 꼬리표는 한국어 꼴(던지지 않음)
+    const odd = names(sortRecent(SCRIPTS.map((n) => entry(n)), 'x'));
+    if (odd.join(' ') !== SCRIPTS_WANT[0]![1].join(' ')) bad.push(`꼬리표 x: ${odd.join(' < ')}(바람 한국어 꼴)`);
+    expect(bad, `최근 문서 이름 차례 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('언어를 주지 않으면 화면 언어(<html lang>) — DOM이 없으면 한국어, 저장소 목록(RecentStore.list)도 같은 차례', async () => {
+    const bad: string[] = [];
+    const input = [...SCRIPTS, ...NUMBERED].map((n) => entry(n));
+    const plain = names(sortRecent(input));
+    if (plain.join(' ') !== [...SCRIPTS_WANT[0]![1], ...NUMBERED_WANT].join(' ')) bad.push(`DOM 없음: ${plain.join(' < ')}(바람 한국어 꼴)`);
+    // 같은 시각 기록 다섯(공유 받기·다른 탭이 같은 ms에 둔 꼴 — add는 시각을 하나씩 앞당겨 겹치지 않게 하므로 바탕에 바로 둔다)
+    const back = memoryBackend();
+    for (const n of SCRIPTS) await back.put(entry(n), new Uint8Array(10).buffer as ArrayBuffer);
+    const store = new RecentStore(back);
+    for (const lang of ['de', 'ko']) {
+      vi.stubGlobal('document', { documentElement: { lang } });
+      const want = SCRIPTS_WANT.find(([l]) => l === lang)![1].join(' ');
+      const shown = names(sortRecent(input.slice(0, SCRIPTS.length)));
+      if (shown.join(' ') !== want) bad.push(`<html lang=${lang}> sortRecent: ${shown.join(' < ')}(바람 ${want})`);
+      const listed = names(await store.list());
+      if (listed.join(' ') !== want) bad.push(`<html lang=${lang}> RecentStore.list: ${listed.join(' < ')}(바람 ${want})`);
+    }
+    expect(bad, `화면 언어 차례 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+});
+
+// ───────────────────────── 정적 — 정렬 자리 표 ─────────────────────────
+/** [파일, 정렬 줄 수(주석 뺌), 판정] — .runtime/r334/sort-table.md */
+const SORTS: readonly (readonly [string, number, string])[] = [
+  ['src/app/doc-late.ts', 1, '이동 id(내부 — 수)'],
+  ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
+  ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
+  ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
+  ['src/emitter.ts', 1, '정보 탭 공구 표 — 처음 쓴 줄·번호(수)'],
+  ['src/lathe-g7x.ts', 4, '선반 사이클(내부 — 수)'],
+  ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],
+  ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],
+  ['src/sl.ts', 12, 'SL 사이클 윤곽(내부 — 수, Float64Array 수 차례 하나)'],
+  ['tools/sw-source.mjs', 1, '서비스 워커 한도 지우기 차례 — 앱과 같은 꼴(Intl.Collator ko numeric)'],
+];
+const SORT = /\.(?:sort|toSorted)\(/;
+const COMMENT = /^\s*(?:\/\/|\*|\/\*)/;
+
+describe('334차 (A) 정렬 자리 — 정적', () => {
+  it('정렬 줄은 표와 같고, 지역 인자 없는 이름 비교·글자 크기 비교 0 — 이름 차례는 언어를 준 Intl.Collator뿐(어긴 것 전체)', () => {
+    const files = [
+      ...(readdirSync(join(ROOT, 'src'), { recursive: true }) as string[]).map((p) => `src/${p.split('\\').join('/')}`).filter((p) => p.endsWith('.ts')),
+      'tools/sw-source.mjs',
+    ].sort();
+    const bad: string[] = [];
+    const got: [string, number][] = [];
+    for (const f of files) {
+      const code = readFileSync(join(ROOT, f), 'utf8')
+        .split('\n')
+        .map((l, i) => [l, i + 1] as const)
+        .filter(([l]) => !COMMENT.test(l));
+      const n = code.filter(([l]) => SORT.test(l)).length;
+      if (n) got.push([f, n]);
+      for (const [l, i] of code) {
+        if (/\blocaleCompare\b/.test(l)) bad.push(`${f}:${i} 지역 인자에 기대는 이름 비교(localeCompare — 화면 언어 Intl.Collator로) 「${l.trim().slice(0, 90)}」`);
+        if (/Intl\.Collator\(\s*(?:\)|undefined\b|\[\s*\])/.test(l)) bad.push(`${f}:${i} 언어 없는 Intl.Collator 「${l.trim().slice(0, 90)}」`);
+        if (SORT.test(l) && /\b\w+\.(\w+)\s*[<>]=?\s*\w+\.\1\b/.test(l)) bad.push(`${f}:${i} 정렬 비교에 글자 크기 견줌(코드 점 차례) 「${l.trim().slice(0, 90)}」`);
+      }
+    }
+    if (JSON.stringify(got) !== JSON.stringify(SORTS.map(([f, n]) => [f, n]))) bad.push(`정렬 줄 ${JSON.stringify(got)} — 표 ${JSON.stringify(SORTS.map(([f, n]) => [f, n]))}(새 자리는 사람에게 보이는 이름 목록인지 보고 표에)`);
+    const recent = readFileSync(join(ROOT, 'src/app/recent.ts'), 'utf8');
+    if (!/new Intl\.Collator\([^)]*\{ numeric: true \}\)/.test(recent)) bad.push('recent.ts: 이름 차례 Intl.Collator(…, { numeric: true }) 없음');
+    if (!recent.includes('screenLanguage()')) bad.push('recent.ts: 기본 언어가 화면 언어(screenLanguage) 아님');
+    if (!/new Intl\.Collator\('ko', \{ numeric: true \}\)/.test(readFileSync(join(ROOT, 'tools/sw-source.mjs'), 'utf8'))) bad.push("tools/sw-source.mjs: 한도 지우기 차례가 Intl.Collator('ko', { numeric: true }) 아님");
+    expect(bad, `정렬 자리 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+});
