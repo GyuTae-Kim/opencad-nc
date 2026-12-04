@@ -750,7 +750,9 @@ export class SimView {
       // 닿은 결과를 잃으면 계산 중 표시가 남았다. 새 계산의 워커가 있으면 앞에 끝낸 워커의 늦은 사건은 버린다(새 계산을 멈추지 않게 — 결과 메시지는 onMessage가 gen으로)
       w.onerror = w.onmessageerror = (ev: Event) => {
         ev.preventDefault();
-        if (this.worker && this.worker !== w) return;
+        // 327차: 끝낸 워커의 늦은 사건은 새 워커가 없어도 버린다(client.ts 꼴) — 전에는 깎기를 끈 뒤·새 문서에서 새 워커가 서지 않은 뒤(stop이 비움) 늦은 error가
+        // fail로 「시뮬레이션을 계산하지 못했습니다」 알림·탭 글을 띄웠고(error·messageerror 둘이면 두 번), 지금 워커가 실패한 뒤 둘째 사건도 다시 알렸다
+        if (this.worker !== w) return;
         // 289차: 워커 파일을 받지 못함(글 없는 error — 새 판 배포 뒤 옛 탭)은 새로 고침 안내(workerFault)
         this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), true);
       };

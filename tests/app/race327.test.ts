@@ -1,0 +1,488 @@
+// @vitest-environment jsdom
+/**
+ * 327차 (A) 겹친 비동기 일 견딤 감사(경쟁 상태 — WCAG 3.2.1·3.2.2 뜻밖의 맥락 바뀜과 맞물림): 사용자가 한 일이 끝나기 전에 다음 일을 하면
+ * 늦게 끝난 앞 일이 뒤 일의 결과를 덮거나, 닫은 판·끈 기능이 다시 열리거나, 두 번 일하거나, 앞 문서의 결과·오류가 뒤 문서에 섞이지 않는지 실제 앱(jsdom)에서 차례를 뒤집어 본다.
+ * 감사 표는 .runtime/r327/overlap-table.md와 같은 번호. NC에는 「문서 닫기」가 없어 시작 화면으로 돌아가는 길은 읽기 취소(Esc·덮개 「취소」 — cancelLoad)로 셈(②).
+ * - ① 파일 A 열기(해석 중) → B 열기 → 끝나는 차례 둘(B 먼저·A 먼저): 화면·제목·최근 문서는 B(loadSeq·openTurn — 239·245차), 주소는 열기로 바뀌지 않음
+ * - ② A 열기 → 취소 → 끝낸 워커의 늦은 결과·오류: 시작 화면 그대로(client.ts 요청 id·this.worker !== w — 240차)
+ * - ③ 늦게 받는 판(깎기 탭 조각 — 처음 받기를 붙잡음): 탭 열기·「소재 깎기」 켜고 다시 눌러 끔·판 닫기 → 조각 옴: 판은 닫힌 채·깎기 꺼짐·초점 그대로
+ * - ④ 언어를 둘 빠르게(앞 영어 사전이 늦게 옴): 마지막 일본어로 남음(<html lang>·글·메뉴 표시 — 245차 차례, 메뉴 단추는 고르는 동안 꺼짐)
+ * - ⑤ 오래 걸리는 일 단추(PNG 저장 — 그림을 붙잡음) 빠르게 두 번: 그림·내려받기·알림 한 번(244·282차 pngBusy·oneShot)
+ * - ⑥ 앞 문서 깎기 워커의 늦은 답(옛 차례 gen): 버림(239차) — 뒤 문서 계산은 그대로
+ * - ⑦ 늦게 온 앞 일의 실패: 앞 열기의 해석 오류 답(버림 — 지킴), 끈 깎기 워커의 늦은 error·messageerror(고침 — sim.ts onerror가 새 워커가 있을 때만 버려
+ *   끈 뒤·새 워커가 서지 않은 뒤에는 「시뮬레이션을 계산하지 못했습니다」 알림이 떴다 → client.ts 꼴 `if (this.worker !== w) return;`)
+ * - (가) 정적 표: src/app의 기다림 줄(await import(·await this.·fetch(·postMessage(·onmessage·.then( — 주석 줄 뺌) 파일별 수와 막는 꼴 글의 수 — 새 기다림·막는 꼴이 표 밖으로 생기면 실패.
+ * 뷰어 코어(WebGL)는 가짜, 해석·깎기 워커는 받은 요청을 적는 가짜 Worker(응답은 시험이 parseForView로 — worker-errors240 꼴). 기다림은 마감 시간 안 조건으로(ci-guard 13번).
+ * 앱이 기다리지 않고 받는 조각은 beforeAll에서 미리 받는다(ci-guard 5번) — 깎기 조각만 ③이 처음 받기를 붙잡으려고 미리 받지 않는다(③이 그 조각을 끝까지 기다림).
+ */
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ctl = vi.hoisted(() => {
+  const c = {
+    /** 깎기 조각(sim.ts) 처음 받기를 붙잡는 문 — 그 받기가 붙잡혔으면 held */
+    simGate: null as Promise<void> | null,
+    simHeld: false,
+    /** 언어 → 그 사전 조각 받기를 붙잡는 문, 끝난 차례 */
+    hold: new Map<string, Promise<void>>(),
+    ended: [] as string[],
+    async locale(lang: string, orig: () => Promise<unknown>): Promise<unknown> {
+      const g = c.hold.get(lang);
+      if (g) await g;
+      try {
+        return await orig();
+      } finally {
+        c.ended.push(lang);
+      }
+    },
+  };
+  return c;
+});
+
+const fake = vi.hoisted(() => {
+  /** PNG 그림 만들기(코어 toBlob)를 붙잡는 문과 부른 수 */
+  const png = { blob: null as Promise<Blob> | null, calls: 0 };
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    measurePoints: unknown[] = [];
+    measureTrackPoints: unknown[] = [];
+    measureHoverSnap = null;
+    measureHoverLock = null;
+    measureInferenceLock = null;
+    measureLabelRect = null;
+    keyboardCursor = null;
+    viewCubeRect = null;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    setMeasureMode(on: boolean): void {
+      this.measureMode = on;
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+    toBlob(): Promise<Blob> {
+      png.calls++;
+      return png.blob ?? Promise.resolve(new Blob(['png']));
+    }
+  }
+  return { FakeViewer, png };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/sim', async (importOriginal) => {
+  const g = ctl.simGate;
+  ctl.simHeld = !!g;
+  if (g) await g;
+  return importOriginal();
+});
+vi.mock('../../site/locales/en.json', (importOriginal) => ctl.locale('en', importOriginal));
+vi.mock('../../site/locales/ja.json', (importOriginal) => ctl.locale('ja', importOriginal));
+
+import { translate } from '../../site/i18n-core.mjs';
+import { NcViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
+import { parseForView } from '../../src/app/payload';
+import type { NcOpenOptions } from '../../src/app/protocol';
+import { RecentStore } from '../../src/app/recent';
+import { ncSampleProgram } from '../../src/view/sample';
+import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 깎기를 켠 앱의 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(sim-timers.ts)
+useSimTimers();
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+const PROG_A = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
+const PROG_B = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-2 F200\nG1 X40 Y0\nG1 X40 Y30\nG0 Z5\nM30\n';
+const SAMPLE = ncSampleProgram();
+const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
+const file = (name: string, text: string): File => new NodeFile([text], name) as unknown as File;
+/** 이미 있는 원문(sim.ts onerror의 글 — worker-errors240과 같음) */
+const SIM_LOST = '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
+
+// ───────────────────────── 가짜 Worker(해석·깎기 — 이름으로 가름, worker-errors240 꼴) ─────────────────────────
+interface Posted {
+  type: string;
+  id?: number;
+  gen?: number;
+  name?: string;
+  bytes?: ArrayBuffer;
+  nc?: NcOpenOptions;
+}
+class FakeWorker {
+  static made: FakeWorker[] = [];
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror: ((ev: Event) => void) | null = null;
+  readonly posted: Posted[] = [];
+  terminated = false;
+  constructor(
+    _url: unknown,
+    readonly opts: { name?: string } = {},
+  ) {
+    FakeWorker.made.push(this);
+  }
+  postMessage(msg: Posted): void {
+    this.posted.push(msg);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+const parseWorkers = (): FakeWorker[] => FakeWorker.made.filter((w) => w.opts.name === 'opencad-nc-parse');
+const simWorkers = (): FakeWorker[] => FakeWorker.made.filter((w) => w.opts.name === 'opencad-nc-sim');
+const parsePosted = (): Posted[] => parseWorkers().flatMap((w) => w.posted);
+/** 해석 워커처럼 그 요청을 해석해 결과를 보낸다(parse.worker.ts open과 같은 길) */
+function reply(w: FakeWorker, req: Posted): void {
+  const result = parseForView(req.name!, new Uint8Array(req.bytes!), req.nc ?? {}, () => {}, []);
+  w.onmessage?.({ data: { id: req.id, type: 'done', result } });
+}
+const reqOf = (w: FakeWorker, name: string): Posted => w.posted.find((m) => m.name === name)!;
+/** 파일을 열고 해석 워커가 바로 답한다 */
+function openDoc(app: NcViewerApp, name: string, text = PROG_A): Promise<boolean> {
+  const p = app.openBuffer(name, bytes(text));
+  const w = parseWorkers().at(-1)!;
+  reply(w, w.posted.at(-1)!);
+  return p;
+}
+const crash = (message = ''): ErrorEvent => new ErrorEvent('error', { message, cancelable: true });
+const lost = (): Event => new Event('messageerror', { cancelable: true });
+
+// ───────────────────────── 관찰 ─────────────────────────
+const uncaught: string[] = [];
+const onError = (ev: ErrorEvent): void => void uncaught.push(`error: ${ev.message}`);
+const onRejection = (reason: unknown): void => void uncaught.push(`rejection: ${String((reason as Error)?.message ?? reason)}`);
+/** 조건이 설 때까지(마감 시간 — ci-guard 13번) */
+async function until(cond: () => boolean, ms = 3000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return true;
+}
+/** 시계 한 차례(처리 안 된 거부는 다음 시계 차례에 알려진다) */
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+const errorToasts = (): Element[] => [...document.querySelectorAll('.toasts > .toast.error')];
+const toastsWith = (text: string): number => [...document.querySelectorAll('.toasts > .toast')].filter((t) => t.textContent?.includes(text)).length;
+const shows = (text: string): boolean => !!document.body.textContent?.includes(text);
+const recentNames = (): (string | null)[] => [...document.querySelectorAll('.recent-list .recent-name')].map((e) => e.textContent);
+
+function makeApp(): NcViewerApp {
+  document.body.innerHTML = '<div id="app"></div>';
+  return new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
+}
+
+const urlApi = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5번 — 깎기 조각은 ③이 처음 받기를 붙잡는다)
+  await import('opencad-viewer3d');
+  await import('opencad-viewer3d/viewcube');
+  await import('../../src/app/notices');
+  await import('../../src/app/viewer-ui');
+  await import('../../src/app/panel-info');
+  await import('../../src/app/measure-tools');
+  window.addEventListener('error', onError);
+  process.on('unhandledRejection', onRejection);
+  // PNG 저장의 임시 주소(jsdom에 없음)
+  urlApi.createObjectURL = () => 'blob:race327';
+  urlApi.revokeObjectURL = () => {};
+});
+afterAll(() => {
+  window.removeEventListener('error', onError);
+  process.off('unhandledRejection', onRejection);
+  delete urlApi.createObjectURL;
+  delete urlApi.revokeObjectURL;
+});
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  // 프레임은 돌리지 않는다(이 시험이 보는 길은 프레임 없이 끝난다)
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('Blob', NodeBlob);
+  vi.stubGlobal('File', NodeFile);
+  FakeWorker.made = [];
+  fake.png.blob = null;
+  fake.png.calls = 0;
+  ctl.hold.clear();
+  ctl.ended.length = 0;
+  uncaught.length = 0;
+  localStorage.clear();
+  history.replaceState(null, '', '/opencad-nc/');
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '';
+});
+
+// ───────────────────────── (가) 정적 표 ─────────────────────────
+/** src/app 파일별 기다림 줄 수(주석 줄 뺌) — .runtime/r327/overlap-table.md 1A */
+const SITES: Record<string, number> = { 'app.ts': 39, 'recent.ts': 11, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
+/** 막는 꼴 글과 그 수(파일 · 글 · 수) */
+const GUARDS: [string, string, number][] = [
+  ['app.ts', 'seq !== this.loadSeq', 11],
+  ['app.ts', 'seq === this.loadSeq', 7],
+  ['app.ts', 'turn !== this.openTurn', 9],
+  ['app.ts', 'seq !== this.recentSeq', 1],
+  ['app.ts', 'this.doc !== d', 1],
+  ['app.ts', 'this.fetchAbort?.abort()', 1],
+  ['app.ts', 'this.pngBusy) return', 1],
+  ['app.ts', 'if (this.keysHelp) return;', 1],
+  ['app.ts', 'this.simLoad === p', 1],
+  ['i18n.ts', 'if (mine === turn) failed(next);', 1],
+  ['i18n.ts', 'if (mine !== turn) return;', 1],
+  ['core.ts', 'if (pending === p) pending = null;', 1],
+  ['panel.ts', 'if (this.loads.get(load)) return;', 1],
+  ['client.ts', 'if (this.worker !== w) return;', 1],
+  ['sim.ts', 'if (msg.gen !== this.gen) return;', 1],
+  // 327차 고침: 깎기 워커 onerror도 해석 손님과 같은 꼴(끝낸 워커의 늦은 사건은 새 워커가 있든 없든 버림)
+  ['sim.ts', 'if (this.worker !== w) return;', 1],
+  ['sim.ts', 'this.worker && this.worker !== w', 0],
+];
+
+describe('327차 (가) 겹치는 일 표 — 정적 셈', () => {
+  it('src/app 기다림 줄(주석 줄 뺌)의 파일별 수와 막는 꼴 글의 수가 표와 같다', () => {
+    const bad: string[] = [];
+    const dir = join(ROOT, 'src/app');
+    const got: Record<string, number> = {};
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts')).sort()) {
+      const n = read(`src/app/${f}`)
+        .split('\n')
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && WAIT.test(l)).length;
+      if (n) got[f] = n;
+    }
+    for (const f of new Set([...Object.keys(SITES), ...Object.keys(got)])) if ((got[f] ?? 0) !== (SITES[f] ?? 0)) bad.push(`${f}: 기다림 줄 ${got[f] ?? 0}(표 ${SITES[f] ?? 0}) — 새 기다림이면 겹치는 일 표에 막는 꼴과 함께`);
+    for (const [f, needle, n] of GUARDS) {
+      const c = read(`src/app/${f}`).split(needle).length - 1;
+      if (c !== n) bad.push(`${f}: 「${needle}」 ${c}(표 ${n})`);
+    }
+    expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  });
+});
+
+// ───────────────────────── (나) 실제 앱에서 차례 뒤집기 ─────────────────────────
+describe('327차 (나) 실제 앱 — 늦게 끝난 앞 일이 뒤 일을 덮지 않음', () => {
+  it('③ 늦게 받는 판(깎기 탭 조각): 탭 열기·「소재 깎기」 켜고 다시 눌러 끔·판 닫기 → 조각 옴: 판은 닫힌 채·깎기 꺼짐·초점 그대로(처음 받기를 붙잡음 — 이 파일의 첫 깎기 받기)', async () => {
+    const app = makeApp();
+    expect(await openDoc(app, 'a.nc', SAMPLE)).toBe(true);
+    let open!: () => void;
+    ctl.simGate = new Promise<void>((r) => (open = r));
+    app.togglePanel(true);
+    document.querySelector<HTMLButtonElement>('#panel-tab-sim')!.click();
+    const loading = !!document.getElementById('panel-body')?.textContent?.includes('불러오는 중');
+    const on = app.setSim();
+    const off = app.setSim();
+    app.togglePanel(false);
+    const had = document.activeElement;
+    // 문은 받기가 끝난 뒤 거둔다(조각 공장은 import() 몇 차례 뒤에 불려 문을 읽는다 — 먼저 거두면 붙잡지 못함, 327차 첫 번)
+    open();
+    await on;
+    await off;
+    ctl.simGate = null;
+    expect(await until(() => !!app.state().sim)).toBe(true);
+    await tick();
+    const bad: string[] = [];
+    if (!ctl.simHeld) bad.push('깎기 조각 받기를 붙잡지 못함(이 파일에서 앞서 받았다 — ③을 깎기를 켜는 시험보다 앞에)');
+    if (!loading) bad.push('조각 전 깎기 탭에 「불러오는 중…」이 없음');
+    if (app.state().panelOpen) bad.push('닫은 판이 조각이 온 뒤 다시 열림');
+    if (!document.getElementById('panel-body')?.closest('[hidden]')) bad.push('판 몸통이 보임(닫은 판)');
+    if (app.state().sim?.on !== false) bad.push(`깎기 ${String(app.state().sim?.on)}(켜고 다시 눌러 껐다 — 꺼져 있어야)`);
+    if (document.querySelector('.sim-chip')) bad.push('깎기 계산 표시가 남음');
+    if (document.activeElement !== had) bad.push(`초점이 튐: ${(had as HTMLElement | null)?.className ?? 'null'} → ${(document.activeElement as HTMLElement | null)?.className ?? 'null'}`);
+    if (errorToasts().length) bad.push(`오류 알림 ${errorToasts().length}`);
+    if (uncaught.length) bad.push(...uncaught);
+    expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it.each([
+    ['B가 먼저 끝남', ['b.nc', 'a.nc']],
+    ['A가 먼저 끝남', ['a.nc', 'b.nc']],
+  ])('① 파일 A 열기(해석 중) → B 열기 → %s: 화면·제목·최근 문서는 B, 주소는 그대로, 오류·덮개 없음', async (_, order) => {
+    const app = makeApp();
+    const where = location.pathname + location.search;
+    const a = app.openFile(file('a.nc', PROG_A));
+    expect(await until(() => parsePosted().length === 1)).toBe(true);
+    const b = app.openFile(file('b.nc', PROG_B));
+    expect(await until(() => parsePosted().length === 2)).toBe(true);
+    const w = parseWorkers().at(-1)!;
+    reply(w, reqOf(w, order[0]!));
+    reply(w, reqOf(w, order[1]!));
+    const got = [await a, await b];
+    await until(() => recentNames().length > 0);
+    await tick();
+    expect([got, app.state().docName, document.title.startsWith('b.nc - '), recentNames(), location.pathname + location.search === where, app.state().busy, app.state().error, errorToasts().length, uncaught]).toEqual([
+      [false, true],
+      'b.nc',
+      true,
+      ['b.nc'],
+      true,
+      false,
+      null,
+      0,
+      [],
+    ]);
+  });
+
+  it('② A 열기(해석 중) → 취소(Esc·덮개 「취소」) → 끝낸 워커의 늦은 결과·오류: 시작 화면 그대로(문서 없음·3D 보기 숨김·제목 그대로·오류 0)', async () => {
+    const app = makeApp();
+    const title = document.title;
+    const a = app.openBuffer('a.nc', bytes(PROG_A));
+    const w = parseWorkers().at(-1)!;
+    const req = w.posted.at(-1)!;
+    expect(app.cancelLoad()).toBe(true);
+    const ok = await a;
+    reply(w, req);
+    w.onerror?.(crash('끝낸 해석 워커 오류'));
+    await tick();
+    expect([
+      ok,
+      w.terminated,
+      app.state().docName,
+      !!document.querySelector<HTMLElement>('.start')?.hidden,
+      !!document.querySelector<HTMLElement>('.view')?.hidden,
+      document.title === title,
+      app.state().busy,
+      app.state().error,
+      errorToasts().length,
+      shows('끝낸 해석 워커 오류'),
+      uncaught,
+    ]).toEqual([false, true, null, false, true, true, false, null, 0, false, []]);
+  });
+
+  it('④ 언어를 둘 빠르게 바꿈(앞 영어 사전이 늦게 옴): 마지막 일본어로 남음 — <html lang>·글·메뉴 표시, 영어는 화면에 오르지 않음(메뉴 단추는 고르는 동안 꺼짐)', async () => {
+    makeApp();
+    const root = document.getElementById('app')!;
+    const dispose = await installLocalization(root);
+    const events: string[] = [];
+    root.addEventListener('languagechange', (e) => void events.push((e as CustomEvent<string>).detail));
+    try {
+      let open!: () => void;
+      ctl.hold.set('en', new Promise<void>((r) => (open = r)));
+      const pick = (l: string): void => document.querySelector<HTMLButtonElement>(`.language-list [data-language="${l}"]`)!.click();
+      pick('en');
+      const busy = !!document.querySelector<HTMLButtonElement>('.language-trigger')?.disabled;
+      pick('ja');
+      expect(await until(() => document.documentElement.lang === 'ja')).toBe(true);
+      ctl.hold.delete('en');
+      open();
+      expect(await until(() => ctl.ended.includes('en'))).toBe(true);
+      await tick();
+      await tick();
+      const stage = document.querySelector('.busy-stage')?.textContent;
+      expect([busy, document.documentElement.lang, events, document.querySelector('.language-list [aria-checked="true"]')?.getAttribute('data-language'), stage === translate('여는 중…', 'ja'), errorToasts().length, uncaught]).toEqual([
+        true,
+        'ja',
+        ['ja'],
+        'ja',
+        true,
+        0,
+        [],
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('⑤ 오래 걸리는 일 단추(PNG 저장 — 그림을 붙잡음)를 빠르게 두 번: 그림·내려받기·알림 한 번', async () => {
+    const app = makeApp();
+    expect(await openDoc(app, 'a.nc')).toBe(true);
+    let done!: (b: Blob) => void;
+    fake.png.blob = new Promise<Blob>((r) => (done = r));
+    const clicks = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const one = app.savePng();
+    const two = app.savePng();
+    done(new Blob(['png']));
+    await one;
+    await two;
+    await tick();
+    expect([fake.png.calls, clicks.mock.calls.length, toastsWith('PNG'), errorToasts().length, uncaught]).toEqual([1, 1, 1, 0, []]);
+  });
+
+  it('⑥ 앞 문서 깎기 워커의 늦은 답(문서를 바꾼 뒤 — 옛 차례 gen): 버림 — 뒤 문서 계산은 그대로', async () => {
+    const app = makeApp();
+    expect(await openDoc(app, 'a.nc', SAMPLE)).toBe(true);
+    await app.setSim(true);
+    const w1 = simWorkers().at(-1)!;
+    const old = w1.posted[0]!.gen;
+    expect(await openDoc(app, 'b.nc', SAMPLE)).toBe(true);
+    const w2 = simWorkers().at(-1)!;
+    w1.onmessage?.({ data: { type: 'error', gen: old, message: '앞 문서 깎기 결과' } });
+    await tick();
+    expect([w1 !== w2, w1.terminated, w2.terminated, app.state().docName, app.state().sim?.computing, shows('앞 문서 깎기 결과'), errorToasts().length, uncaught]).toEqual([
+      true,
+      true,
+      false,
+      'b.nc',
+      true,
+      false,
+      0,
+      [],
+    ]);
+  });
+
+  it('⑦ 늦게 온 앞 열기의 실패(해석 오류 답): 뒤 문서 위에 오류 알림·오류 칸 없음(지킴 — loadSeq)', async () => {
+    const app = makeApp();
+    const a = app.openBuffer('a.nc', bytes(PROG_A));
+    const b = app.openBuffer('b.nc', bytes(PROG_B));
+    const w = parseWorkers().at(-1)!;
+    reply(w, reqOf(w, 'b.nc'));
+    const okB = await b;
+    w.onmessage?.({ data: { id: reqOf(w, 'a.nc').id, type: 'error', message: '앞 파일 해석 오류' } });
+    const okA = await a;
+    await tick();
+    expect([okA, okB, app.state().docName, app.state().busy, app.state().error, errorToasts().length, shows('앞 파일 해석 오류'), uncaught]).toEqual([false, true, 'b.nc', false, null, 0, false, []]);
+  });
+
+  it('⑦ 끈 깎기의 워커가 늦게 오류를 알림(error·messageerror): 알림·탭 오류 글 없음 — 고침(sim.ts onerror, client.ts 꼴)', async () => {
+    const app = makeApp();
+    expect(await openDoc(app, 'a.nc', SAMPLE)).toBe(true);
+    await app.setSim(true);
+    const w = simWorkers().at(-1)!;
+    await app.setSim(false);
+    w.onerror?.(crash('끈 깎기 워커 오류'));
+    w.onmessageerror?.(lost());
+    await tick();
+    expect([w.terminated, app.state().sim?.on, app.state().sim?.computing, shows(SIM_LOST), shows('끈 깎기 워커 오류'), errorToasts().length, uncaught]).toEqual([true, false, false, false, false, 0, []]);
+  });
+});
