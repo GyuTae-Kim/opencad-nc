@@ -13,6 +13,7 @@ import type { NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, N
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
 import type { NcSource } from '../text';
+import { mix, type FileText, type Mixed } from './filetext';
 
 /** 다시 해석할 때 고르는 것 */
 export interface NcOpenOptions {
@@ -242,4 +243,34 @@ export function errorText(e: unknown, read = true): string {
   // 212차: 조각 받기 실패도(Firefox·Safari 글이 영어 그대로 알림 — 예제 열기·3D 보기·시뮬레이션 — 에 섞였다; Chrome 글은 Failed to fetch로 이미 여기)
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw) || CHUNK_FAIL.test(raw)) return '파일을 받지 못했습니다(네트워크 오류).';
   return raw || '알 수 없는 오류가 났습니다.';
+}
+
+/**
+ * 325차(WCAG 3.1.2 부분 언어): 오류 글 → 섞은 글. 앱이 알아보지 못한 브라우저·엔진 글(errorText가 그대로 넘긴 영어 — 「The requested file could not be read…」·
+ * 워커 앞머리 「Uncaught TypeError: …」·코어 셰이더 기록)은 진단에 필요해 지우지 않고 lang="en" 파일 글 자리로 둔다(235차 FileText.lang — mixNodes가 그 마디에 lang).
+ * 전에는 화면 언어 글 마디 안에 lang 없이 섞여 화면 읽기 프로그램이 한국어·일본어 소리로 읽었다. 「: 」로 가른 조각 가운데 한글 없는 조각이 잇닿은 묶음(라틴 글자가 들면)이
+ * 날 글이다 — 「…: 날 글」 꼬리·「Uncaught Error: 앱 글」 앞머리. 사이 글 「: 」은 앱 글로 남아 사전 틀(「{0}: {1}」 등)이 전처럼 맞는다
+ */
+export function rawParts(t: string): Mixed {
+  const seg = t.split(/(: )/);
+  const out: (string | FileText)[] = [];
+  let i = 0;
+  while (i < seg.length) {
+    const ko = /[가-힣]/.test(seg[i]!);
+    let j = i + 2;
+    while (j < seg.length && /[가-힣]/.test(seg[j]!) === ko) j += 2;
+    const s = seg.slice(i, j - 1).join('');
+    out.push(ko || !/[a-z]/i.test(s) ? s : { file: s, lang: 'en' }, seg[j - 1] ?? '');
+    i = j;
+  }
+  return out.filter((p) => p !== '');
+}
+
+/**
+ * 325차: 오류 값 → 섞은 글(errorText + rawParts). alone — 「이름: 까닭」처럼 까닭 자리에 원문이 없는 칸(열기·주소 받기·더하기 사본): 까닭이 날 글뿐이면
+ * 무엇이 안 됐는지 알 앱 글이 없었다 — 있는 원문 「파일을 읽지 못했습니다(…).」로 감싼다(사전 틀 「{0}: 파일을 읽지 못했습니다({1}).」 — 새 원문 0)
+ */
+export function errorParts(e: unknown, read = true, alone = false): Mixed {
+  const m = rawParts(errorText(e, read));
+  return alone && m.length === 1 && typeof m[0] !== 'string' ? mix`파일을 읽지 못했습니다(${m}).` : m;
 }

@@ -21,7 +21,7 @@ import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
-import { errorText, workerFault } from './protocol';
+import { errorText, rawParts, workerFault } from './protocol';
 import { plain, saveValue, storedObject } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { gridFor, type GridSpec } from '../sim/grid';
@@ -824,7 +824,8 @@ export class SimView {
     this.hush();
     redrawTab(this.host, this, keep);
     const el = this.statusEl;
-    if (this.error && !(el?.isConnected && !el.closest('[hidden]'))) toast([mixSpan([this.error], undefined, true)], 'error');
+    // 325차: 까닭의 날 글(워커·실행기가 넘긴 영어)은 lang="en" 자리(protocol.ts rawParts — 상태 줄 statusNodes와 같음)
+    if (this.error && !(el?.isConnected && !el.closest('[hidden]'))) toast([mixSpan(rawParts(this.error), undefined, true)], 'error');
   }
 
   private post(msg: SimRequest): void {
@@ -1057,7 +1058,13 @@ export class SimView {
     if (!!err !== (el.getAttribute('role') === 'alert')) statusLive(el, !!err);
     if (err) el.dataset.fail = err;
     else el.removeAttribute('data-fail');
-    el.textContent = this.statusText();
+    el.replaceChildren(...this.statusNodes());
+  }
+
+  /** 325차(WCAG 3.1.2): 상태 줄 마디 — 오류 까닭에 날 글(워커·실행기가 넘긴 영어)이 들면 lang="en" 자리를 든 섞은 글(그릴 때 언어로 — mixSpan ui), 아니면 상태 글 그대로 */
+  private statusNodes(): (string | Node)[] {
+    const m = this.on && this.error ? rawParts(this.error) : [];
+    return m.some((p) => typeof p !== 'string') ? [mixSpan(m, undefined, true)] : [this.statusText()];
   }
 
   // ───────────────────────── 패널 "깎기" 탭 ─────────────────────────
@@ -1112,7 +1119,7 @@ export class SimView {
     // role 없이(231차부터 aria-live=off — statusLive) 그린다 — 앱이 같은 탭을 다시 그릴 때마다(언어 바꿈·같은 탭 다시 보이기·장면 경고·오류와 상관없는 칸 바꿈) 같은 글이 새 alert로 거듭 읽혔다.
     // 새로 난 오류·같은 오류를 또 낸 동작·탭을 바꿔 처음 보인 오류는 alert 그대로
     const err = this.on ? this.error : null;
-    this.statusEl = h('p', { class: 'hint sim-status', id: 'sim-status', 'data-fail': err }, this.statusText());
+    this.statusEl = h('p', { class: 'hint sim-status', id: 'sim-status', 'data-fail': err }, ...this.statusNodes());
     statusLive(this.statusEl, !!err && (this.errorNew || err !== was));
     // 165차: 켜고 끄는 상자는 같은 일을 하는 도구 막대 메뉴 항목(app.ts — 넓은 화면 「그리기」·휴대폰 「보기 설정」)과 같은 이름 「소재 깎기」(WCAG 3.2.4).
     // 예전 「깎인 소재 보이기」는 정보 탭 「깎인 소재」 묶음 상자(SIM_GROUP — 소재 메시 보이기, 다른 일)와도 거의 같았다

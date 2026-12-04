@@ -44,7 +44,7 @@ import type { MeasureLock } from './measure-lock';
 import type { TrackPick } from './measure-track';
 import { NARROW_WIDTH, NcPanel, loadPanelInfo, type PanelHost } from './panel';
 import type { ArcCenters } from './snap';
-import { errorText, sceneHasGeometry, type NcKind, type NcOpenOptions } from './protocol';
+import { errorParts, errorText, sceneHasGeometry, type NcKind, type NcOpenOptions } from './protocol';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { THEME_KEY, otherTheme, readThemePref, resolveTheme, safeStorage, writeThemePref, type ThemeName } from './theme';
@@ -1117,7 +1117,7 @@ export class NcViewerApp implements PanelHost {
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (!ok.length) {
       // 253차: 읽다 던졌으면 파일 열기와 같은 글(전에는 메모리 부족·읽기 실패도 「글 파일이 아닌 이진 자료로 보입니다」)
-      this.showError(why ? mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorText(why[1])}).` : mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
+      this.showError(why ? mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).` : mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
       attempt.error(why ? 'read_error' : 'unsupported');
       return false;
     }
@@ -1155,7 +1155,7 @@ export class NcViewerApp implements PanelHost {
       copy = d.nc.source.bytes.slice().buffer as ArrayBuffer;
     } catch (e) {
       // 274차: 열린 문서 사본(큰 문서는 메모리가 모자랄 수 있다)이 던지면 열기 실패 글로 — 전에는 그 거절이 버려져(파일 칸 void) 더하기가 아무 일 없이 끝났다
-      this.showError(mix`${fileText(d.name)}: ${errorText(e)}`);
+      this.showError(mix`${fileText(d.name)}: ${errorParts(e, true, true)}`);
       attempt.error('read_error');
       return false;
     }
@@ -1208,7 +1208,7 @@ export class NcViewerApp implements PanelHost {
       }
       buf = await f.arrayBuffer();
     } catch (e) {
-      this.showError(mix`${fileText(f.name)}: 파일을 읽지 못했습니다(${errorText(e)}).`);
+      this.showError(mix`${fileText(f.name)}: 파일을 읽지 못했습니다(${errorParts(e)}).`);
       attempt.error('read_error');
       return false;
     }
@@ -1365,7 +1365,7 @@ export class NcViewerApp implements PanelHost {
         if (turn !== this.openTurn) return false;
         // 199차: 「이름: 까닭」을 한 글로 이으면 맞는 사전 틀이 없어 통째 한국어로 남아 글 마디마다 나눴다(218차: 까닭은 그릴 때 언어로).
         // 224차: 틀 열쇠 「{0}: {1}」로 한 칸 — 사이 글이 그 언어 사전 꼴(중국어 「：」)
-        this.showError(mix`${fileText(label)}: ${errorText(e)}`);
+        this.showError(mix`${fileText(label)}: ${errorParts(e, true, true)}`);
         attempt.error('fetch_error');
       }
       return false;
@@ -1452,7 +1452,8 @@ export class NcViewerApp implements PanelHost {
         if (again && isChunkLoadError((e as Error | undefined)?.cause)) this.openFailed(e, '3D 보기', again);
         // 「NC 프로그램으로 보이지 않습니다」·빈 파일·판재 파일 오류 등(위 openUrl과 같은 칸 — 224차 틀 「{0}: {1}」). 까닭은 틀이 잡은 앱 글까지 그릴 때 언어로
         // (218차 — ensureViewer의 「3D 보기를 만들지 못했습니다: {0}」은 원문으로 던진다)
-        else this.showError(mix`${fileText(name)}: ${errorText(e)}`);
+        // 325차: 날 글(한글 없는 브라우저·워커 글)은 lang="en" 자리, 날 글만이면 원문 「파일을 읽지 못했습니다(…).」로(protocol.ts errorParts — 열기·주소 받기·더하기 사본 셋)
+        else this.showError(mix`${fileText(name)}: ${errorParts(e, true, true)}`);
         attempt.error('parse_error');
       }
       return false;
@@ -1503,7 +1504,7 @@ export class NcViewerApp implements PanelHost {
       done = true;
       toast([mixSpan(mix`${fileText(d.name)}: 다시 읽었습니다.`)], 'info', 2500);
     } catch (e) {
-      if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorText(e)}`);
+      if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorParts(e)}`);
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
       // 257차: 멈춘(Esc·「취소」) 다시 읽기면 문서는 앞 값이니 패널(정보 탭 형식·단위·켜고 끄기·주 프로그램 칸)도 문서 값으로 다시 그린다 — 전에는 고른 값이 보이는 채 남아
@@ -2293,7 +2294,7 @@ export class NcViewerApp implements PanelHost {
     if (error) {
       // 108차: 끼운 까닭(「파일을 받지 못했습니다(네트워크 오류).」 같은 앱 글)까지 화면 언어로(uiText — 번역층은 {0} 자리 값을 그대로 둔다).
       // 202차: 원문을 든 mixSpan(ui — uiText와 같은 글)으로 담아 언어를 바꾸면 새 언어로 다시 옮긴다(dom.ts relangToasts)
-      if (want) toast(isChunkLoadError(error) ? measureFailText(navigator.onLine !== false) : [mixSpan([`측정 도구를 열 수 없습니다: ${errorText(error, false)}`], undefined, true)], 'error', 8000);
+      if (want) toast(isChunkLoadError(error) ? measureFailText(navigator.onLine !== false) : [mixSpan(mix`측정 도구를 열 수 없습니다: ${errorParts(error, false)}`, undefined, true)], 'error', 8000);
     } else if (want && this.mlock && this.viewer && this.doc) {
       this.toggleMeasure(true);
       return;
@@ -2361,7 +2362,8 @@ export class NcViewerApp implements PanelHost {
     } catch (e) {
       // 107차: 까닭(코어 Error 글)까지 화면 언어로 — 번역층은 {0} 자리 값을 그대로 둔다(uiText와 같은 글 — 202차: 원문을 든 mixSpan)
       // 253차: 메모리 부족(그림·임시 주소를 만들 메모리)은 읽기 밖 글
-      toast([mixSpan([`그림을 저장하지 못했습니다: ${errorText(e, false)}`], undefined, true)], 'error');
+      // 325차: 날 글(브라우저 캔버스 글 등)은 lang="en" 자리(protocol.ts errorParts — 측정 도구·깎기 조각 알림도)
+      toast([mixSpan(mix`그림을 저장하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error');
     } finally {
       this.pngBusy = false;
     }
@@ -2422,7 +2424,7 @@ export class NcViewerApp implements PanelHost {
         return loadFailed('소재 깎기', () => void this.setSim(on, opts));
       }
       // 108차: 받기 실패가 아닌 오류(조각은 왔는데 만들지 못함 등)는 까닭(errorText)까지 화면 언어로(202차: 원문을 든 mixSpan — 언어를 바꾸면 따라감)
-      toast([mixSpan([`시뮬레이션을 불러오지 못했습니다: ${errorText(e, false)}`], undefined, true)], 'error');
+      toast([mixSpan(mix`시뮬레이션을 불러오지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error');
       return;
     }
     if (opts) s.setOptions(opts);

@@ -71,7 +71,8 @@ const PIECES: Row[] = [
 const BETWEENS: Row[] = [
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
   ['src/app/app.ts', '}: ${BINARY_MESSAGE}`', 2, '사전 틀 — 「{0}: 글 파일이 아닌 …」(값이 꼴을 정함)'],
-  ['src/app/app.ts', '}: ${errorText(e)}`)', 3, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer, 274차 addFiles 사본 실패)'],
+  // 325차: 까닭을 errorParts로(날 글은 lang="en" 자리, 날 글만이면 원문 「파일을 읽지 못했습니다(…).」 — 틀 「{0}: {1}」·「{0}: 파일을 읽지 못했습니다({1}).」) — 줄 수 그대로
+  ['src/app/app.ts', '}: ${errorParts(e, true, true)}`)', 3, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer, 274차 addFiles 사본 실패)'],
   ['src/app/app.ts', '}: ${emptyProgramParts(res)}`)', 1, '224차 틀 「{0}: {1}」 — 그릴 것이 없는 프로그램 알림'],
   ['src/app/app.ts', 's.state.replaceChildren(...mixNodes(st ? mix`${st.motion}', 1, '둠 — 재생 띠 상태'],
   ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${j.local}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
