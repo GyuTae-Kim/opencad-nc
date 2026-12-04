@@ -526,7 +526,7 @@ export class NcPanel {
         const warn = this.warnAt(i);
         el.className = `vlist-row${i === doc.selLine ? ' sel' : ''}${play && play.line === i ? ' cur' : ''}${this.isHit(i) ? ' hit' : ''}${warn ? ' warn' : ''}`;
         // 173차(WCAG 4.1.2): 지금 줄(고른 줄, 없으면 재생 중인 줄 — focusRow, 한 무리에 하나)은 바탕으로만 보여 화면 읽기가 몰랐다 — 클래스와 같은 자리에서 aria-current로.
-        // 줄은 role 없는 div라 aria-selected는 뜻이 없다(listbox로 바꾸면 창 키 arrowOwner가 ↑↓ 줄 옮기기를 막음). 재생이 줄마다 옮겨도 aria-live는 두지 않는다
+        // 줄은 목록 항목(338차 — vlist.ts listitem·전체 수·자리)이라 aria-selected는 뜻이 없다(listbox로 바꾸면 창 키 arrowOwner가 ↑↓ 줄 옮기기를 막음). 재생이 줄마다 옮겨도 aria-live는 두지 않는다
         el.setAttribute('aria-current', String(i === (doc.selLine >= 0 ? doc.selLine : (play?.line ?? -1))));
         const ln = lineNumberText(doc, i);
         const tx = this.lineText(doc, i).replace(/\t/g, '    ');
@@ -693,7 +693,8 @@ export class NcPanel {
       // 288차(큰 파일 — 줄마다 글로 풀어 50만 줄 약 0.36초 메인을 막았다): G-code·Heidenhain의 ASCII 줄은 바이트로 본다(text.ts asciiHas — 같은 답, 비ASCII 줄만 글로).
       // N 번호는 그 번호 숫자가 없는 ASCII 줄만 건너뛰고 나머지는 정규식 그대로
       const src = d.nc && /^[ -~]+$/.test(needle) ? d.nc.source : null;
-      for (let i = 0; i < n && out.length < 200000; i++) {
+      // 338차(2026-11-02 사용자 「자르지 말 것」): 찾은 줄을 200,000에서 멈춰 셈 글이 「200,000개」(틀린 수)이고 Enter·Ctrl/⌘+G가 그 뒤 찾은 줄로 가지 못했다 — 끝까지 센다
+      for (let i = 0; i < n; i++) {
         const a = src && asciiHas(src, i, nm ? nm[1]! : needle);
         if (a === false) continue;
         if (a && !re) out.push(i);
