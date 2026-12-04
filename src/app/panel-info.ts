@@ -581,7 +581,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
           ve.replaceChildren(`반지름 ${fmtNum(r.radius)} ${u}`, ' (', h('span', {}, r.source), ')');
           ve.removeAttribute('title');
         }
-        const item = h('div', { role: 'listitem' }, el);
+        // 338차: 20개까지만 그려 화면 낭독기는 「목록 20개」로 들었다(전체 구간 수는 상자 풀이뿐) — 항목마다 전체 구간 수·자리
+        const item = h('div', { role: 'listitem', 'aria-setsize': f.compRuns.length, 'aria-posinset': runs.length + 1 }, el);
         runs.push(item);
         // 선반: 공구 방향(값과 출처를 따로 — 출처 글이 따로 옮겨지게). 306차: 이름·값 짝(pair)
         if (r.tool !== undefined)

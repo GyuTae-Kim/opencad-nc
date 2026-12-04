@@ -98,7 +98,8 @@ const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is
 const OTHER_CLASS = ['clickable', 'code', 'icon', 'language-control-floating', 'play-btn', 'walk'] as const;
 /** 상태 aria 속성과 상태가 아닌 aria 속성(이름·풀이·관계·알림 영역·값 글) */
 const STATE_ARIA = ['busy', 'checked', 'current', 'expanded', 'invalid', 'pressed', 'selected'] as const;
-const OTHER_ARIA = ['atomic', 'controls', 'describedby', 'description', 'haspopup', 'hidden', 'label', 'labelledby', 'live', 'modal', 'orientation', 'valuenow', 'valuetext'] as const;
+// 338차 posinset·setsize: 가상 목록 줄(vlist.ts)·잘라 보이는 보정 구간 항목(panel-info.ts)의 자리·전체 수 — 상태가 아니고 꾸미는 선택자 0
+const OTHER_ARIA = ['atomic', 'controls', 'describedby', 'description', 'haspopup', 'hidden', 'label', 'labelledby', 'live', 'modal', 'orientation', 'posinset', 'setsize', 'valuenow', 'valuetext'] as const;
 
 function appClasses(): string[] {
   const out = new Set<string>();

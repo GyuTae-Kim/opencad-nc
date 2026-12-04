@@ -97,6 +97,8 @@ export class VirtualList {
     this.inner.className = 'vlist-inner';
     this.rows = document.createElement('div');
     this.rows.className = 'vlist-rows';
+    // 338차(WCAG 1.3.1·4.1.2): 보이는 줄만 DOM이라 화면 낭독기가 몇 줄 가운데 몇째인지 몰랐다 — 줄 묶음은 목록, 줄은 항목에 전체 줄 수·자리(aria-setsize·posinset — render·setCount)
+    this.rows.setAttribute('role', 'list');
     this.inner.append(this.rows);
     this.el.append(this.inner);
     this.el.addEventListener('scroll', () => this.schedule(), { passive: true });
@@ -116,6 +118,8 @@ export class VirtualList {
   setCount(n: number): void {
     this.count = Math.max(0, n | 0);
     this.inner.style.height = `${listHeight(this.count, this.opts.rowHeight)}px`;
+    // 338차: 남는 줄 마디의 전체 수도 새 줄 수로(자리는 줄 번호 그대로라 같다)
+    for (const r of this.pool) r.setAttribute('aria-setsize', String(this.count));
     this.render();
   }
 
@@ -216,10 +220,13 @@ export class VirtualList {
         if (!el) {
           const r = document.createElement('div');
           r.className = 'vlist-row';
+          r.setAttribute('role', 'listitem');
           r.style.height = `${this.opts.rowHeight}px`;
           this.pool.push((el = r));
         }
         el.dataset.row = String(row);
+        el.setAttribute('aria-posinset', String(row + 1));
+        el.setAttribute('aria-setsize', String(c));
         this.rows.insertBefore(el, row < k0 ? (kept[0] ?? null) : null);
       }
       this.opts.render(row, el);
