@@ -10,7 +10,7 @@ import type { Scene3d, SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
 import { NC_DIALECT_NAMES, type NcDialect, type NcLatheSystem } from '../model';
 import { formatDuration } from '../view/playback';
-import { MPR_KIND, docLabel, lineAtLabel, lineMoveList, lineNumberText, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
+import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, undoToast } from './dom';
 import { fileText, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, fmtPt, formatBytes, formatMs, rgbCss } from './format';
@@ -192,7 +192,8 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     // 174차(WCAG 4.1.2): 강조한 공구 줄은 바탕으로만 보여 화면 읽기가 몰랐다 — 표 줄의 aria-selected는 격자 안에서만 뜻이 있어 클래스와 같은 자리에서 aria-current(한 표에 하나)
     const tr = h(
       'tr',
-      { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${lineNumberText(d, t.firstLine)}` },
+      // 342차: 풍선 글의 줄 번호(그 파일 안 줄)는 상태 막대 「줄 N」과 같은 셈 수 꼴(fmtInt — 전에는 「처음 나온 줄 1002」 ↔ 「줄 1,002」)
+      { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${fmtInt(jobLineOf(d.job, t.firstLine)?.local ?? t.firstLine + 1)}` },
       // 302차: 공구를 부르는 칸(번호, 이름만 있는 공구는 이름 — 눈 단추 이름과 같은 who)에 id — Z 최저 단추 이름이 가리킨다(minZCell)
       h('td', {}, eye),
       h('td', {}, h('span', { class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:${rgb}` })),
@@ -286,7 +287,7 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
       o.diameter ? `Ø${fmtNum(o.diameter)}` : '',
       o.depth !== undefined ? `깊이 ${fmtNum(o.depth)}` : '',
       o.thickness !== undefined ? `두께 ${fmtNum(o.thickness)}` : '',
-      o.holeCount ? `${o.holeCount}개` : '',
+      o.holeCount ? `${fmtInt(o.holeCount)}개` : '',
       o.tool !== undefined ? `T${o.tool}` : '',
     ].filter(Boolean);
     // 값 조각("깊이 13")은 한 덩어리로 두고 " · "에서만 줄을 바꾼다(긴 가공 이름 옆에서 글자 하나 폭으로 접히지 않게)
@@ -294,7 +295,7 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
     // 174차: 고른 가공 줄도 공구 표와 같은 규칙(aria-current — 한 표에 하나)
     const tr = h(
       'tr',
-      { class: `clickable${sel ? ' current' : ''}${o.enabled ? '' : ' off'}`, 'aria-current': sel ? 'true' : null, title: o.line != null ? `줄 ${o.line + 1}` : '' },
+      { class: `clickable${sel ? ' current' : ''}${o.enabled ? '' : ' off'}`, 'aria-current': sel ? 'true' : null, title: o.line != null ? `줄 ${fmtInt(o.line + 1)}` : '' },
       h('td', { class: 'num faint' }, String(o.index + 1)),
       // MPR 가공 이름(MNM·주석·매크로 이름)은 파일 글, PGI·XML은 앱이 지은 이름(옮긴다)
       h('td', { class: 'wrap', translate: o.label && d.kind === 'mpr' ? 'no' : null }, o.label || MPR_KIND[o.kind] || o.kind),
@@ -345,7 +346,7 @@ function groupList(p: InfoPanel, d: NcDoc): HTMLElement {
     const cb = h('input', { type: 'checkbox' });
     cb.checked = !d.hiddenGroups.has(g.name);
     cb.addEventListener('change', () => p.host.setGroupVisible(g.name, cb.checked));
-    list.append(h('label', { class: 'group-item' }, cb, h('span', { class: 'name', translate: toolNames.has(g.name) ? 'no' : null }, g.name), h('span', { class: 'chip' }, String(g.count))));
+    list.append(h('label', { class: 'group-item' }, cb, h('span', { class: 'name', translate: toolNames.has(g.name) ? 'no' : null }, g.name), h('span', { class: 'chip' }, fmtInt(g.count))));
   }
   const sec = group('묶음(켜고 끄기)', list);
   sec.firstElementChild!.id = 'panel-groups-title';
@@ -387,11 +388,12 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
       p.body.append(
         group(
           '가공 요약',
-          row('구멍', `${st.holes ?? 0}개 (드릴 가공 ${st.drillOps ?? 0})`),
-          row('윤곽 가공', String(st.contourOps ?? 0)),
-          row('홈 · 포켓', `${st.grooves ?? 0} · ${st.pockets ?? 0}`),
-          st.edges ? row('엣지 밴딩', String(st.edges)) : null,
-          row('꺼진 가공', String(st.disabled ?? 0)),
+          // 342차: 셈 수는 fmtInt(같은 정보 탭 「선분」·「해석 경고 N개」와 같은 천 단위 꼴)
+          row('구멍', `${fmtInt(st.holes ?? 0)}개 (드릴 가공 ${fmtInt(st.drillOps ?? 0)})`),
+          row('윤곽 가공', fmtInt(st.contourOps ?? 0)),
+          row('홈 · 포켓', `${fmtInt(st.grooves ?? 0)} · ${fmtInt(st.pockets ?? 0)}`),
+          st.edges ? row('엣지 밴딩', fmtInt(st.edges)) : null,
+          row('꺼진 가공', fmtInt(st.disabled ?? 0)),
         ),
       );
     if ((st?.disabled ?? 0) > 0 || d.ncOptions.mprDisabled) {
@@ -411,7 +413,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
       { class: 'warn-item', type: 'button', title: it.lines.length > 1 ? '누르면 그 줄로(다시 누르면 같은 경고가 난 다음 줄로)' : '누르면 그 줄로' },
       mixSpan(lineAtLabel(d, it.line), 'ln'),
       h('span', { class: 'msg' }, it.text),
-      it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${it.count}번`) : null,
+      it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${fmtInt(it.count)}번`) : null,
     );
     btn.addEventListener('click', () => p.gotoWarning(it));
     return h('li', {}, btn);
@@ -461,7 +463,7 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
   // 305차(WCAG 3.2.2): 주 프로그램을 고르면 다시 잇고 3D 보기를 다시 맞추는데 눈으로도 화면 읽기로도 예고가 없었다 — 해석 설정과 같은 풀이 줄(있는 원문)을 두고 설명으로 잇는다
   const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다.');
   const g = group(
-    `작업 파일 ${job.files.length}개`,
+    `작업 파일 ${fmtInt(job.files.length)}개`,
     h('label', { class: 'prop-row edit', title: tip }, h('span', { class: 'k' }, '주 프로그램'), main),
     // 145차: 손가락 기기 안내 줄(풍선 글은 휴대폰·태블릿에서 볼 수 없다 — 127차 withTips와 같은 줄)
     h('p', { class: 'hint coarse-only' }, tip),
@@ -562,8 +564,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
         'comp',
         '보정 경로 보기',
         f.lathe
-          ? `선반 공구 끝 R 보정(G41/G42) 구간 ${f.compRunCount}곳의 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 공구 방향(1~8)이 있으면 가상 공구 끝, 없거나 9면 노즈 반지름 중심 경로입니다. 프로그램 경로는 그대로입니다.`
-          : `반경 보정(${nc.kind === 'heidenhain' ? 'RL/RR' : 'G41/G42'}) 구간 ${f.compRunCount}곳의 공구 중심 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 프로그램 경로는 그대로입니다.`,
+          ? `선반 공구 끝 R 보정(G41/G42) 구간 ${fmtInt(f.compRunCount)}곳의 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 공구 방향(1~8)이 있으면 가상 공구 끝, 없거나 9면 노즈 반지름 중심 경로입니다. 프로그램 경로는 그대로입니다.`
+          : `반경 보정(${nc.kind === 'heidenhain' ? 'RL/RR' : 'G41/G42'}) 구간 ${fmtInt(f.compRunCount)}곳의 공구 중심 경로를 묶음 "보정 경로"(분홍 실선)로 그립니다. 프로그램 경로는 그대로입니다.`,
       ),
     );
     // 148차: 구간마다 그 줄(선반이면 바로 밑 공구 방향 줄과 함께)을 role=listitem 칸에 담아 role=list로 묶는다 — 화면 읽기 프로그램이 몇 구간인지·몇째인지 듣게(135차 감사 표 3).

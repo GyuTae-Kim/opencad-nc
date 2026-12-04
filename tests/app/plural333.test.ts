@@ -115,9 +115,10 @@ const NOUNY: Record<'en' | 'de', (n: string) => RegExp> = {
 const isLimit = (key: string, n: string): boolean => new RegExp(`\\{${n}\\}(?:개|번|겹|단|블록)(?:(?:를|을)? ?(?:넘|보다 깊게)|가 한도)`).test(key);
 /** 늘 2 이상(src 조건) — 열쇠 → [파일, 조건 조각] */
 const MIN2: Record<string, readonly [string, string]> = {
-  '{0} · 모두 {1}번': ['src/app/doc.ts', "it.count > 1 ? ` · 모두 ${it.count}번` : ''"],
+  // 342차: 수는 fmtInt(셈 수 꼴) — 조건 조각(count > 1)은 그대로
+  '{0} · 모두 {1}번': ['src/app/doc.ts', "it.count > 1 ? ` · 모두 ${fmtInt(it.count)}번` : ''"],
   '{0}{1} (모두 {2}번)': ['src/model.ts', 'w.count > 1 ? `${at}${msg} (모두 ${w.count}번)` : at + msg'],
-  '모두 {0}번': ['src/app/panel-info.ts', "it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${it.count}번`) : null"],
+  '모두 {0}번': ['src/app/panel-info.ts', "it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${fmtInt(it.count)}번`) : null"],
   '{0}: 판이 {1}개 — 첫 판만 읽음': ['src/wangs.ts', 'if (panels.length > 1) w.add(`PGI: 판이 ${panels.length}개 — 첫 판만 읽음`'],
   '보정 구간({0}번 줄)에 간섭 의심 {1}곳': ['src/comp.ts', 'if (gouges > 1) W(`보정 구간(${at(run.line)}번 줄)에 간섭 의심 ${gouges}곳`'],
   '보정 경로: {0}번 줄: 보정 구간({1}번 줄)에 간섭 의심 {2}곳': ['src/comp.ts', 'if (gouges > 1) W(`보정 구간(${at(run.line)}번 줄)에 간섭 의심 ${gouges}곳`'],
@@ -129,7 +130,7 @@ const MIN2: Record<string, readonly [string, string]> = {
   '수평 드릴 Ø{0} × {1} ({2}개) (왼쪽면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
   '이 줄의 이동 {0}개를 강조했습니다(첫 이동의 상태).': ['src/app/doc-late.ts', 'if (picked < 0 && d.selMoves.length > 1) lines.push('],
   '{0} × {1}칸 · 칸 {2}': ['src/sim/grid.ts', 'const n = Math.max(8, Math.round(longCells));'],
-  '파일 {0}개 작업': ['src/app/app.ts', "e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${e.files}개 작업`)"],
+  '파일 {0}개 작업': ['src/app/app.ts', "e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${fmtInt(e.files!)}개 작업`)"],
   // 조정점 수는 지금 자리를 넣어 센다 — 2 밑은 앞 줄이 「조정점이 없음」으로 가름(nurbs 시험 「기본 L3에 조정점 둘」)
   'G5.2 NURBS: 조정점 {0}개가 계수 L{1}보다 적음 — 조정점을 직선으로 이음': ['src/gcode.ts', "if (!n.bad && cnt < 2) n.bad = '조정점이 없음';"],
 };
