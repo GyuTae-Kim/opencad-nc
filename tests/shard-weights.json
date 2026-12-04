@@ -251,6 +251,7 @@
   "tests/playback.test.ts": 16,
   "tests/pocket-lid.test.ts": 32,
   "tests/polar.test.ts": 27,
+  "tests/provenmerge343.test.ts": 1842,
   "tests/rapid-side-axis.test.ts": 44,
   "tests/repeat-loop.test.ts": 3805,
   "tests/robustness-fuzz.test.ts": 2639,
