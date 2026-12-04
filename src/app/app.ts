@@ -1385,6 +1385,9 @@ export class NcViewerApp implements PanelHost {
     again?: () => unknown,
   ): Promise<boolean> {
     const seq = ++this.loadSeq;
+    // 335차(긴 작업 취소): 앞 주소 받기(openUrl)가 아직 돌면 끊는다 — 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 끝까지 받았다(망·메모리). 앞 해석은 client.open이 끝낸다
+    this.fetchAbort?.abort();
+    this.fetchAbort = null;
     const size = data.byteLength + extra.reduce((n, f) => n + f.bytes.byteLength, 0);
     this.closeMenu(true);
     this.setBusy('여는 중', 0.02, name);
