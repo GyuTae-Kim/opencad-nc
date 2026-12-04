@@ -14,6 +14,7 @@
   "tests/app/cancel257.test.ts": 892,
   "tests/app/cancel335.test.ts": 1564,
   "tests/app/clipboard269.test.ts": 3138,
+  "tests/app/clock344.test.ts": 1359,
   "tests/app/concurrent314.test.ts": 1475,
   "tests/app/consistent310.test.ts": 926,
   "tests/app/context-core.test.ts": 400,
