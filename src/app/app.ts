@@ -34,7 +34,7 @@ import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settings
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
-import { fileText, mix, plainText, type Mixed } from './filetext';
+import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
@@ -1984,7 +1984,8 @@ export class NcViewerApp implements PanelHost {
     this.applyDoc(d, null);
     this.docNameEl.textContent = d.name;
     this.docNameEl.title = d.name;
-    document.title = `${d.name} - ${APP_TITLE}`;
+    // 328차(WCAG 1.3.2): 탭 제목·방문 기록·인쇄 머리는 CSS로 가둘 수 없어 방향 글자·오른쪽 글자가 든 이름은 FSI…PDI로(꼬리 「 - 앱 이름」이 뒤집히지 않게 — 언어 바꿈은 꼬리만 옮긴다)
+    document.title = `${isolateText(d.name)} - ${APP_TITLE}`;
     this.renderToolbar();
     this.renderStatus();
     const w = d.scene.warnings?.length ?? 0;

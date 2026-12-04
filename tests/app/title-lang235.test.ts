@@ -87,7 +87,7 @@ const enc = new TextEncoder();
 // ───────────────────────── 소스 글: 제목·lang 쓰기 자리 ─────────────────────────
 /** src(.ts)의 제목·lang 쓰기 줄: [파일, 줄 조각, 줄 수, 판정(progress.md 표 번호)] — 새 쓰기 자리가 생기면 판정과 함께 여기에 */
 const WRITES: readonly (readonly [string, string, number, string])[] = [
-  ['src/app/app.ts', 'document.title = `${d.name} - ${APP_TITLE}`;', 1, 'T3·T5 — 문서를 열면 「이름 - 앱 이름」 원문(앱 이름 꼬리는 번역층 제목 감시가 화면 언어로)'],
+  ['src/app/app.ts', 'document.title = `${isolateText(d.name)} - ${APP_TITLE}`;', 1, 'T3·T5 — 문서를 열면 「이름 - 앱 이름」 원문(앱 이름 꼬리는 번역층 제목 감시가 화면 언어로). 328차: 방향 글자·오른쪽 글자가 든 이름은 FSI…PDI로 가둠'],
   ['src/app/i18n.ts', 'document.title = titleText(titleSource);', 2, 'T2·T3c·T8·T9 고침 — 설치·언어 바꿈(metadata)과 제목 감시가 원문을 지금 언어로 한 번'],
   ['src/app/i18n.ts', 'document.documentElement.lang = language;', 1, 'L2~L5 — 설치·언어 바꿈(첫 사전을 받지 못하면 ko)'],
   ['src/app/i18n.ts', 'if (file.lang) el.lang = file.lang;', 1, 'P5 고침 — 파일 글 자리 마디에 그 글의 언어(언어 이름)'],

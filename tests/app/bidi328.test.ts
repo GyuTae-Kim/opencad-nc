@@ -1,0 +1,355 @@
+// @vitest-environment jsdom
+/**
+ * 328차 (A) 파일 글 방향 가둠 감사(WCAG 1.3.2 의미 있는 차례 — 속임 이름(Trojan Source 계열)): 파일에서 온 글(파일 이름·공구 이름)이 오른쪽에서 왼쪽으로 쓰는
+ * 글자나 눈에 안 보이는 방향 글자를 품어도 둘레 앱 글(「이름: 안내」·「이름 - 앱 이름」·「최근 문서에서 이름 지우기」·「이름 보이기」)의 차례를 바꾸지 않는지 실제 앱(jsdom)에서 본다.
+ * 감사 표는 .runtime/r328/bidi-table.md와 같은 번호. 방향 글자는 모두 이스케이프로 적는다(ci-guard 15번).
+ * - 이름: ① 아랍 글자, ② U+202E(덮어쓰기), ③ 닫지 않은 U+2067(가둠), ④ 짝 없는 U+2069 뒤 U+202E(248차 CSS 가둠을 새는 꼴), 견줌 ⓪ 왼쪽 글자뿐(글·속성 그대로).
+ * - 마디(파일 글 칸 translate="no" — 248차 CSS unicode-bidi: isolate): 가둘 글이면 dir="auto"이고, 칸 밖 앱 글 자리의 열린 방향 글자 깊이 0
+ *   (UAX #9 X1~X8 줄임 셈 — 칸은 브라우저가 CSS 가둠을 푸는 꼴대로 앞에 가둠 글자·뒤에 PDI를 넣어 센다). 이름 글자는 그대로 든다(지우지 않음).
+ * - 속성·제목(CSS가 닿지 않음): 가둘 글이면 FSI(U+2068)…PDI(U+2069)로 감싸고 앞뒤 앱 글 자리 깊이 0, 왼쪽 글자뿐이면 그대로.
+ * - 자리: 시작 화면 오류 칸·알림 상자(마디), 문서 제목·제목 막대·최근 문서 이름과 지우기 단추(제목·속성), 공구 표 보이기 단추(속성), 찾기 칸(친 글을 셈 글에 되풀이하지 않음).
+ * - 정적 표: src/app 파일 글 자리 줄 수(주석 줄 뺌)와 고친 한곳(filetext.ts bidiEdges·isolateText, i18n.ts mixNodes·mixText, app.ts 문서 제목).
+ * 뷰어 코어(WebGL)는 가짜, 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜. 기다림은 마감 시간 안 조건으로(ci-guard 13번).
+ */
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    measurePoints: unknown[] = [];
+    measureTrackPoints: unknown[] = [];
+    measureHoverSnap = null;
+    measureHoverLock = null;
+    measureInferenceLock = null;
+    measureLabelRect = null;
+    keyboardCursor = null;
+    viewCubeRect = null;
+    constructor(host: HTMLElement) {
+      const wrap = document.createElement('div');
+      wrap.className = 'v3d';
+      this.canvas = document.createElement('canvas');
+      this.canvas.tabIndex = 0;
+      wrap.append(this.canvas);
+      host.append(wrap);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    setMeasureMode(on: boolean): void {
+      this.measureMode = on;
+    }
+    get measurePointCount(): number {
+      return 0;
+    }
+    get scene(): unknown {
+      return null;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer };
+});
+
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+
+import { APP_TITLE, NcViewerApp } from '../../src/app/app';
+import { parseForView } from '../../src/app/payload';
+import type { NcOpenOptions } from '../../src/app/protocol';
+import { RecentStore } from '../../src/app/recent';
+import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+// 262차(CI): 앱을 만든 시험 파일의 장면 올리기 시계를 시험 끝에 비운다(sim-timers.ts — 이 파일은 깎기를 켜지 않지만 같은 꼴로)
+useSimTimers();
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+
+// ───────────────────────── 이름(방향 글자는 이스케이프) ─────────────────────────
+const NAMES: readonly (readonly [label: string, name: string])[] = [
+  ['⓪ 왼쪽 글자뿐', 'p328.nc'],
+  ['① 아랍 글자', '\u0645\u062B\u0627\u0644.nc'],
+  ['② U+202E 덮어쓰기', 'a\u202Egnp.nc'],
+  ['③ 닫지 않은 U+2067', 'x\u2067y.nc'],
+  ['④ 짝 없는 U+2069 뒤 U+202E', 'a\u2069\u202Eb.nc'],
+];
+/** 가둘 글(오른쪽 글자·방향 글자 — 앱 가늠과 따로 시험이 정한 범위) */
+const RTL = /[\u0590-\u08FF\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const FSI = '\u2068';
+const PDI = '\u2069';
+/** 메시지용: 방향 글자를 이스케이프 글로 */
+const show = (s: string): string => s.replace(/[\u0590-\u08FF\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const PROG = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
+/** 그릴 것이 없는 프로그램 — 「이름: 그릴 공구 경로를 찾지 못했습니다 …」(시작 화면 오류 칸·알림 상자) */
+const EMPTY = 'G21 G90\nM30\n';
+/** Siemens 이름 공구(T="이름" — 공구 번호 100000부터, 공구 표 보이기 단추 이름이 「이름 보이기」) */
+const TOOLS = `%_N_T328_MPF\n${NAMES.map(([, n], i) => `T="${n}"\nM6\nG90 G0 X${i * 10} Y0 Z5\nG1 Z-1 F100\nG1 X${i * 10 + 5} Y5\n`).join('')}M30\n`;
+
+// ───────────────────────── 방향 깊이 셈(UAX #9 X1~X8 줄임) ─────────────────────────
+/**
+ * 논리 차례 글의 자리(UTF-16)마다 그 글자에 걸린 열린 방향 글자 수: LRE·RLE·LRO·RLO는 쌓고, PDF는 맨 위가 가둠이 아니면 하나 닫고,
+ * LRI·RLI·FSI는 가둠으로 쌓고, PDI는 열린 가둠이 있으면 그 가둠과 그 위를 함께 닫는다(없으면 버림). 깊이 넘침(125)은 셈 밖 — 시험 이름은 짧다
+ */
+function depths(s: string): number[] {
+  const stack: boolean[] = [];
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 0x2069) {
+      if (stack.includes(true)) {
+        let top = stack.pop();
+        while (top !== true) top = stack.pop();
+      }
+    } else if (c === 0x202c) {
+      if (stack.length && !stack[stack.length - 1]) stack.pop();
+    }
+    out.push(stack.length);
+    if (c >= 0x202a && c <= 0x202e && c !== 0x202c) stack.push(false);
+    else if (c >= 0x2066 && c <= 0x2068) stack.push(true);
+  }
+  return out;
+}
+/** 요소의 논리 차례 글과 자리마다 앱 글인지 — 가두는 칸(translate="no" — 248차 CSS, dir 속성, bdi)은 앞에 FSI(dir="auto")·LRI, 뒤에 PDI를 넣어 센다 */
+function logical(root: Element): { text: string; app: boolean[] } {
+  let text = '';
+  const app: boolean[] = [];
+  const put = (s: string, isApp: boolean): void => {
+    text += s;
+    for (let i = 0; i < s.length; i++) app.push(isApp);
+  };
+  const walk = (n: Node, inFile: boolean): void => {
+    if (n.nodeType === Node.TEXT_NODE) return put(n.nodeValue ?? '', !inFile);
+    if (!(n instanceof Element)) return;
+    const iso = n.matches('[translate="no"], [dir], bdi');
+    if (iso) put(n.getAttribute('dir') === 'auto' ? FSI : '\u2066', false);
+    for (const c of Array.from(n.childNodes)) walk(c, inFile || iso);
+    if (iso) put(PDI, false);
+  };
+  for (const c of Array.from(root.childNodes)) walk(c, false);
+  return { text, app };
+}
+/** 마디 자리: 이름 칸이 있고(글자 그대로), 가둘 글이면 dir="auto", 칸 밖 앱 글 자리 깊이 0 */
+function nodeFaults(where: string, root: Element | null | undefined, name: string): string[] {
+  if (!root) return [`${where}: 자리 없음`];
+  const out: string[] = [];
+  const cells = [...root.querySelectorAll('[translate="no"]')].filter((e) => (e.textContent ?? '').includes(name));
+  if (!cells.length) out.push(`${where}: 이름 칸 없음(글 「${show(root.textContent ?? '')}」)`);
+  for (const e of cells) {
+    if ((e.getAttribute('dir') === 'auto') !== RTL.test(name)) out.push(`${where}: 이름 칸 dir ${e.getAttribute('dir')}(가둘 글이면 auto, 아니면 없음)`);
+    if (!RTL.test(name) && e.textContent !== name) out.push(`${where}: 왼쪽 글자뿐인 이름 칸 글이 바뀜 「${show(e.textContent ?? '')}」`);
+  }
+  const { text, app } = logical(root);
+  const d = depths(text);
+  const bad = d.findIndex((x, i) => app[i] && x > 0);
+  if (bad >= 0) out.push(`${where}: 앱 글 「${show(text.slice(bad, bad + 12))}…」이 파일 글 가둠 안(깊이 ${d[bad]} — 칸 밖으로 샘)`);
+  return out;
+}
+/** 속성·제목 글: 왼쪽 글자뿐이면 앞 + 이름 + 뒤 그대로, 가둘 글이면 앞 + FSI … PDI + 뒤이고 이름 글자 그대로·앞뒤 앱 글 자리 깊이 0 */
+function textFaults(where: string, got: string | null, name: string, pre: string, post: string): string[] {
+  if (got === null) return [`${where}: 없음`];
+  if (!RTL.test(name)) return got === pre + name + post ? [] : [`${where}: 「${show(got)}」(그대로 「${pre}${name}${post}」여야)`];
+  const out: string[] = [];
+  if (!got.startsWith(pre + FSI) || !got.endsWith(PDI + post) || !got.includes(name)) out.push(`${where}: FSI…PDI로 감싸지 않음 「${show(got)}」`);
+  const d = depths(got);
+  const bad = d.findIndex((x, i) => (i < pre.length || i >= got.length - post.length) && x > 0);
+  if (bad >= 0) out.push(`${where}: 앱 글 자리 ${bad}(「${show(got.slice(bad, bad + 8))}」)가 파일 글 가둠 안(깊이 ${d[bad]})`);
+  return out;
+}
+
+// ───────────────────────── 가짜 해석 워커(받은 요청을 진짜 해석으로 바로 답함) ─────────────────────────
+interface Posted {
+  type: string;
+  id?: number;
+  name?: string;
+  bytes?: ArrayBuffer;
+  nc?: NcOpenOptions;
+}
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror: ((ev: Event) => void) | null = null;
+  constructor(
+    _url: unknown,
+    readonly opts: { name?: string } = {},
+  ) {}
+  postMessage(msg: Posted): void {
+    if (this.opts.name !== 'opencad-nc-parse' || msg.type !== 'open') return;
+    setTimeout(() => {
+      const result = parseForView(msg.name!, new Uint8Array(msg.bytes!), msg.nc ?? {}, () => {}, []);
+      this.onmessage?.({ data: { id: msg.id, type: 'done', result } });
+    }, 0);
+  }
+  terminate(): void {}
+}
+
+// ───────────────────────── 관찰 ─────────────────────────
+const uncaught: string[] = [];
+const onError = (ev: ErrorEvent): void => void uncaught.push(`error: ${ev.message}`);
+const onRejection = (reason: unknown): void => void uncaught.push(`rejection: ${String((reason as Error)?.message ?? reason)}`);
+/** 조건이 설 때까지(마감 시간 — ci-guard 13번) */
+async function until(cond: () => boolean, ms = 3000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return true;
+}
+const file = (name: string, text: string): File => new NodeFile([text], name) as unknown as File;
+function makeApp(): NcViewerApp {
+  document.body.innerHTML = '<div id="app"></div>';
+  return new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
+}
+
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5번)
+  await import('opencad-viewer3d');
+  await import('opencad-viewer3d/viewcube');
+  await import('../../src/app/notices');
+  await import('../../src/app/viewer-ui');
+  await import('../../src/app/panel-info');
+  await import('../../src/app/measure-tools');
+  window.addEventListener('error', onError);
+  process.on('unhandledRejection', onRejection);
+});
+afterAll(() => {
+  window.removeEventListener('error', onError);
+  process.off('unhandledRejection', onRejection);
+});
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('Blob', NodeBlob);
+  vi.stubGlobal('File', NodeFile);
+  uncaught.length = 0;
+  localStorage.clear();
+  history.replaceState(null, '', '/opencad-nc/');
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '';
+});
+
+describe('328차 (나) 실제 앱: 방향 글자·오른쪽 글자가 든 이름이 둘레 앱 글의 차례를 바꾸지 않는다', () => {
+  it('시작 화면 오류 칸·문서 제목·제목 막대·최근 문서(이름·지우기 단추)·알림 상자 — 이름 다섯(어긴 것 전체를 자리·이름과 함께)', async () => {
+    const bad: string[] = [];
+    for (const [label, name] of NAMES) {
+      const app = makeApp();
+      // 시작 화면 오류 칸(마디): 「이름: 그릴 공구 경로를 찾지 못했습니다 …」
+      if (await app.openFile(file(name, EMPTY))) bad.push(`${label}: 그릴 것 없는 프로그램이 열림`);
+      const err = document.querySelector('.start-error');
+      bad.push(...nodeFaults(`${label} 시작 화면 오류 칸`, err && !(err as HTMLElement).hidden ? err : null, name));
+      // 열기: 문서 제목(제목) · 제목 막대 이름(이름만 — flex 칸) · 최근 문서 줄 이름과 지우기 단추 title·aria-label(속성)
+      if (!(await app.openFile(file(name, PROG)))) {
+        bad.push(`${label}: 열리지 않음`);
+        continue;
+      }
+      bad.push(...textFaults(`${label} 문서 제목`, document.title, name, '', ` - ${APP_TITLE}`));
+      const doc = document.querySelector('.docname');
+      if (doc?.textContent !== name) bad.push(`${label} 제목 막대: 「${show(doc?.textContent ?? '')}」(이름 그대로여야)`);
+      const row = (): Element | undefined => [...document.querySelectorAll('.recent-list .recent-item')].find((li) => li.querySelector('.recent-name')?.textContent === name);
+      if (!(await until(() => !!row()))) bad.push(`${label} 최근 문서: 줄 없음`);
+      else {
+        const del = row()!.querySelector('.recent-del');
+        for (const a of ['title', 'aria-label']) bad.push(...textFaults(`${label} 최근 문서 지우기 ${a}`, del?.getAttribute(a) ?? null, name, '최근 문서에서 ', ' 지우기'));
+      }
+      // 알림 상자(마디 — 문서가 있을 때 그릴 것 없는 프로그램)
+      await app.openFile(file(name, EMPTY));
+      const toast = [...document.querySelectorAll('.toasts > .toast')].find((t) => (t.textContent ?? '').includes(name));
+      bad.push(...nodeFaults(`${label} 알림 상자`, toast, name));
+    }
+    expect([bad, uncaught], `방향 가둠 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
+  });
+
+  it('공구 표 보이기 단추 aria-label(이름 공구 — 속성)·찾기 칸(친 글을 셈 글에 되풀이하지 않음)', async () => {
+    const bad: string[] = [];
+    const app = makeApp();
+    const api = window.opencadApp!;
+    expect(await app.openFile(file('tools328.mpf', TOOLS))).toBe(true);
+    api.togglePanel(true);
+    api.setPanelTab('tools');
+    const body = (): HTMLElement | null => document.getElementById('panel-body');
+    if (!(await until(() => body()?.dataset.tab === 'tools' && !!body()!.querySelector('button.toggle')))) bad.push('공구 탭이 그려지지 않음');
+    for (const [label, name] of NAMES) {
+      const eye = [...document.querySelectorAll('#panel-body button.toggle')].find((b) => (b.getAttribute('aria-label') ?? '').includes(name));
+      bad.push(...textFaults(`${label} 공구 표 보이기 단추`, eye?.getAttribute('aria-label') ?? null, name, '', ' 보이기'));
+      const cell = [...document.querySelectorAll('#panel-body td[translate="no"]')].find((td) => td.textContent === name);
+      if (!cell) bad.push(`${label} 공구 표 이름 칸: 이름 그대로인 칸 없음`);
+    }
+    api.setPanelTab('code');
+    if (!(await until(() => !!document.querySelector('.code-search input')))) bad.push('찾기 칸 없음');
+    else
+      for (const [label, name] of NAMES) {
+        const input = document.querySelector<HTMLInputElement>('.code-search input')!;
+        input.value = name;
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        const count = document.querySelector('.find-count');
+        await until(() => !!count?.textContent);
+        const shown = count?.textContent ?? '';
+        if (shown.includes(name) || RTL.test(shown)) bad.push(`${label} 찾기 셈 글이 친 글을 되풀이 「${show(shown)}」`);
+        if (input.value !== name) bad.push(`${label} 찾기 칸 글이 바뀜 「${show(input.value)}」`);
+      }
+    expect([bad, uncaught], `공구 표·찾기 칸 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
+  });
+});
+
+// ───────────────────────── (가) 파일 글 자리 표 — 정적 셈 ─────────────────────────
+/** 파일 글 자리 꼴이 든 코드 줄(주석 줄 뺌): 섞은 글 옮기기(mixText — 속성·알림 글, mixNodes·mixSpan·fileSpan — 마디), 파일 글 칸(translate), 문서 제목 */
+const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate', 'no'|document\.title = /;
+/** src/app 파일별 그 줄 수(.runtime/r328/bidi-table.md) — 새 자리가 생기면 가둠(마디 CSS·dir, 속성·제목 FSI…PDI)을 보고 표에 */
+const PLACES: Record<string, number> = { 'app.ts': 19, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 2, 'notices.ts': 3, 'panel-info.ts': 13, 'panel.ts': 3, 'shortcuts.ts': 1, 'sim.ts': 8 };
+/** 고친 한곳(파일 · 줄 조각 · 수) */
+const FIXES: readonly (readonly [string, string, number])[] = [
+  ['filetext.ts', 'export function bidiEdges(', 1],
+  ['filetext.ts', 'export function isolateText(', 1],
+  ['i18n.ts', 'isolateText(f.file)', 1],
+  ['i18n.ts', 'bidiEdges(file.file)', 1],
+  ['i18n.ts', "el.dir = 'auto'", 1],
+  ['app.ts', 'document.title = `${isolateText(d.name)} - ${APP_TITLE}`;', 1],
+];
+
+describe('328차 (가) 파일 글 자리 표 — 정적 셈', () => {
+  it('src/app 파일 글 자리 줄 수가 표와 같고, 고친 한곳이 있고, 248차 CSS 가둠(파일 글 칸)이 그대로다', () => {
+    const bad: string[] = [];
+    const code = (f: string): string[] => read(`src/app/${f}`).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l));
+    const got: Record<string, number> = {};
+    for (const f of readdirSync(join(ROOT, 'src/app')).filter((x) => x.endsWith('.ts')).sort()) {
+      const n = code(f).filter((l) => PLACE.test(l)).length;
+      if (n) got[f] = n;
+    }
+    for (const f of new Set([...Object.keys(PLACES), ...Object.keys(got)])) if ((got[f] ?? 0) !== (PLACES[f] ?? 0)) bad.push(`${f}: 파일 글 자리 줄 ${got[f] ?? 0}(표 ${PLACES[f] ?? 0}) — 새 자리면 가둠을 보고 표에`);
+    for (const [f, snip, n] of FIXES) {
+      const c = code(f).filter((l) => l.includes(snip)).length;
+      if (c !== n) bad.push(`${f}: 「${snip}」 ${c}(표 ${n})`);
+    }
+    if (!/\[translate=(['"])no\1\]\s*\{[^}]*unicode-bidi:\s*isolate/.test(read('src/app/styles.css'))) bad.push('styles.css: 파일 글 칸 CSS 가둠(248차) 없음');
+    expect(bad, `파일 글 자리 표 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+});

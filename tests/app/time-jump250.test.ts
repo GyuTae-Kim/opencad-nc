@@ -223,8 +223,12 @@ describe('250차 실제 앱(jsdom)', () => {
     frame(performance.now());
     const total = app.playbackInfo()!.total;
     app.setSpeed(1);
-    app.togglePlay();
+    // 328차: 누를 때 앱이 잡는 앞 시각(lastT)과 시험의 start를 같게 — 누른 뒤 따로 잡으면 그 사이 일(notifyPlayback·renderToolbar)이 느린 러너에서 40 ms를 넘을 때
+    // 「start - 40」 프레임이 앞 시각보다 뒤라 첫 프레임이 나아가 first 0이 깨졌다(idle300 (다) 326차와 같은 꼴 — 허용을 넓히지 않고 누르는 동안 시계를 멈춘다)
     const start = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+    app.togglePlay();
+    clock.mockRestore();
     // 입력 사건 뒤 같은 프레임의 rAF 시각은 그 사건 때 잰 시작 시각보다 앞일 수 있다
     frame(start - 40);
     const first = app.state().playSec;

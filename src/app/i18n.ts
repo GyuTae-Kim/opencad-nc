@@ -4,7 +4,7 @@ import { VIEW_LABELS } from 'opencad-viewer3d/camera';
 import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
 // 212차: 사전 조각을 받지 못한 알림(dom.ts — 둘 다 첫 화면 모듈, 서로의 값을 모듈 맨 위에서 쓰지 않아 돌아 가져와도 된다)
 import { loadDone, loadFailed } from './dom';
-import type { FileText, Mixed } from './filetext';
+import { bidiEdges, isolateText, type FileText, type Mixed } from './filetext';
 // 221차: 화면 글에 넣는 수 꼴의 언어(format.ts — 셈 수 천 단위·프로그램 값 천 단위 쉼표). active와 함께 정한다. 264차: 화면 언어도 적어 둔다(브라우저 쪽 번역이 바꾸는 <html lang> 대신 앱이 읽는다)
 import { setNumberLanguage, setScreenLanguage } from './format';
 
@@ -45,7 +45,8 @@ function mixed(parts: Mixed, ui = false): [string, FileText[]] {
 const slot = (c: string, files: FileText[]): FileText | undefined => c.length === 1 ? files[c.charCodeAt(0) - 0xe000] : undefined;
 export function mixText(parts: Mixed): string {
   const [text, files] = mixed(parts);
-  return Array.from(text, c => slot(c, files)?.file ?? c).join('');
+  // 328차(WCAG 1.3.2): 속성·알림 글은 CSS로 가둘 수 없어 방향 글자·오른쪽 글자가 든 파일 글은 FSI…PDI로(filetext.ts isolateText — 뒤 앱 글이 뒤집히지 않게)
+  return Array.from(text, c => { const f = slot(c, files); return f ? isolateText(f.file) : c; }).join('');
 }
 /**
  * 앱이 지은 틀에 앱·코어 글(코어 Error 글 등 — 파일 글이 아님)을 끼운 글을 지금 언어로(107차): 화면 번역층은 {0}이 잡은 값을 파일 자료로 보고
@@ -65,7 +66,12 @@ export function mixNodes(parts: Mixed, ui?: boolean): (string | Node)[] {
     }
     if (run) out.push(run);
     run = '';
-    const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = file.file;
+    const el = document.createElement('span'); el.setAttribute('translate', 'no');
+    // 328차(WCAG 1.3.2): 방향 글자·오른쪽 글자가 든 파일 글은 dir="auto"(그 글의 방향 — 칸 CSS 가둠(248차)은 그대로)와 칸 안 가둠 글자 짝 맞춤 —
+    // 짝 없는 PDI가 칸의 가둠을 먼저 닫아 뒤 덮어쓰기가 칸 밖 앱 글까지 가거나, 닫지 않은 가둠이 칸의 닫음을 가로채 칸이 문단 끝까지 늘지 않게(filetext.ts bidiEdges)
+    const e = bidiEdges(file.file);
+    if (e) el.dir = 'auto';
+    el.textContent = e ? e[0] + file.file + e[1] : file.file;
     if (file.lang) el.lang = file.lang;
     out.push(el);
   }

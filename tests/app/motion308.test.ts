@@ -343,7 +343,10 @@ describe('308차 (가)(나)(라) 실제 앱', () => {
     // M1 도구 막대 단추로 켜서 ×1로 6초 — 알림 칸 들림·꼴 바뀜을 센다
     const watch = new Watch(root);
     syncClock();
+    // 328차: 누를 때 앱이 잡는 앞 시각을 clock과 같게 — 따로면 그 사이 일만큼 재생한 초가 줄었다(여유 0.5초 — idle300 (다) 326차 꼴: 허용을 넓히지 않고 누르는 동안 시계를 멈춘다)
+    const frozen = vi.spyOn(performance, 'now').mockReturnValue(clock);
     tb.click();
+    frozen.mockRestore();
     if (!api.state.playing || tb.getAttribute('aria-pressed') !== 'true' || tb.getAttribute('aria-label') !== '재생 멈춤') bad.push(`도구 막대 단추로 켠 꼴 ${api.state.playing}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}`);
     watch.frames(60);
     const first = watch.heard.length;

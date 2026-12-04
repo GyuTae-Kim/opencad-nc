@@ -15,6 +15,34 @@ export type Mixed = readonly (string | FileText)[];
 
 export const fileText = (file: string): FileText => ({ file });
 
+/**
+ * 328차(WCAG 1.3.2 의미 있는 차례): 오른쪽에서 왼쪽으로 쓰는 글자(히브리·아랍 등)나 방향 글자(U+200E·U+200F·U+202A~U+202E·U+2066~U+2069)가 든 파일 글.
+ * 앱 글(다섯 언어 — 왼쪽에서 오른쪽)에 그대로 이으면 뒤 앱 글의 차례가 바뀌어 보였다(속성 「최근 문서에서 이름 지우기」·제목 「이름 - 앱 이름」의 꼬리가 뒤집힘 — 속임 이름).
+ * 왼쪽 글자뿐인 이름은 가두어도 보이는 것이 같아 그대로 둔다(글·화면 낭독 글·복사 글을 바꾸지 않게)
+ */
+const BIDI = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefe\u200e\u200f\u202a-\u202e\u2066-\u2069\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+/**
+ * 가둘 파일 글이면 [앞, 뒤] — 앞 + 글 + 뒤는 가둠 글자 짝이 맞는다(짝 없는 PDI(U+2069) 수만큼 앞에 FSI(U+2068), 닫지 않은 LRI·RLI·FSI(U+2066~U+2068) 수만큼 뒤에 PDI).
+ * 그래야 이름이 담는 칸(CSS 가둠 — 248차)·FSI…PDI의 가둠을 먼저 닫거나 그 닫음을 가로채지 않는다. 아니면 undefined. 파일 글의 글자는 지우거나 바꾸지 않는다(사용자 자료)
+ */
+export function bidiEdges(s: string): [string, string] | undefined {
+  if (!BIDI.test(s)) return undefined;
+  let open = 0;
+  let stray = 0;
+  for (const c of s) {
+    if (c === '\u2069') {
+      if (open) open--;
+      else stray++;
+    } else if (c >= '\u2066' && c <= '\u2068') open++;
+  }
+  return ['\u2068'.repeat(stray), '\u2069'.repeat(open)];
+}
+/** 속성·제목 글에 잇는 파일 글(CSS로 가둘 수 없다): 가둘 글이면 FSI(U+2068)…PDI(U+2069)로 감싼다 */
+export function isolateText(s: string): string {
+  const e = bidiEdges(s);
+  return e ? `\u2068${e[0]}${s}${e[1]}\u2069` : s;
+}
+
 /** 앱 글 틀에 값 끼우기: mix`공구 ${fileText(name)} 숨기기`. fileText·섞은 글이 아닌 값(수·앱 글)은 앱 글로 잇는다 */
 export function mix(s: TemplateStringsArray, ...v: (string | number | FileText | Mixed)[]): Mixed {
   const out: (string | FileText)[] = [];

@@ -123,7 +123,7 @@ const file = (name: string, text: string): File => {
 /** [자리(location-table.md 번호), 파일, 코드 줄 조각, 그 조각이 든 코드 줄 수, 알려 주는 것] */
 type Site = readonly [id: string, file: string, snip: string, n: number, what: string];
 const LOC_SITES: readonly Site[] = [
-  ['L1', 'src/app/app.ts', 'document.title = `${d.name} - ${APP_TITLE}`', 1, '문서를 열면 「파일 이름 - 앱 이름」'],
+  ['L1', 'src/app/app.ts', 'document.title = `${isolateText(d.name)} - ${APP_TITLE}`', 1, '문서를 열면 「파일 이름 - 앱 이름」(328차 — 방향 글자가 든 이름은 가둠)'],
   ['L1', 'src/app/i18n.ts', 'document.title = titleText(titleSource)', 2, '언어를 바꾸면 앱 이름 꼬리만 옮김(235차)'],
   ['L3', 'src/app/panel.ts', "'aria-selected': on ? 'true' : 'false'", 1, '지금 탭'],
   ['L4', 'src/app/panel.ts', "lineLabel(this.doc, info.line) : ['전체 경로']", 1, '패널 재생 칸 줄'],
