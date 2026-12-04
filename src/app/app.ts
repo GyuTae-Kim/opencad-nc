@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, OTHER_SITE, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, OTHER_SITE, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -1338,7 +1338,10 @@ export class NcViewerApp implements PanelHost {
   /** 같은 출처 주소에서 받아 연다(?open=) */
   async openUrl(url: string, name?: string): Promise<boolean> {
     const attempt = beginOpen('url', (name ?? url.split(/[?#]/)[0]!).split('.').pop() ?? 'other');
-    const label = name || url.replace(/[?#].*$/, '').replace(/^.*\//, '') || 'program.nc';
+    // 341차: 이름은 서버가 준 이름(Content-Disposition — HTML download 속성처럼 준 이름보다 앞)>준 이름>되돌린 뒤·연 주소 끝 마디(%인코딩을 풀어 — format.ts downloadName).
+    // 전에는 이름 없이 부르면(자동화 API) 주소 끝을 풀지 않아 「%ED%95%9C….nc」가 문서 이름·제목에 남았고 서버 이름·되돌린 주소는 읽지 않았다
+    const pick = (cd?: string | null, at?: string): string => downloadName(cd) || name || downloadName(null, at, url) || 'program.nc';
+    let label = pick();
     // 245차: 받는 사이(덮개) 덮개 밖에서 뒤 열기가 시작했으면 먼저 받혀도(받지 못해도) 제 덮개만 걷고 버린다(openRecent와 같음)
     const turn = ++this.openTurn;
     const seq = ++this.loadSeq;
@@ -1348,10 +1351,16 @@ export class NcViewerApp implements PanelHost {
       const r = await fetch(url, { signal: ac.signal });
       // 290차: 같은 출처 검사(parseStartParams)는 첫 주소에만 걸렸다 — 서버가 다른 출처로 넘기고 그 출처가 CORS를 허락하면 남의 파일이 열렸다
       if (r.redirected && new URL(r.url).origin !== location.origin) throw new Error(OTHER_SITE);
-      if (!r.ok) throw new Error(`파일을 받지 못했습니다(HTTP ${r.status}).`);
+      // 341차: 200~203만 받은 것 — 204·205(빈 몸)·206(부분 — 범위를 묻지 않았다)은 받지 못한 것(전에는 206을 다 받은 파일로 열었다)
+      if (!r.ok || r.status > 203) throw new Error(`파일을 받지 못했습니다(HTTP ${r.status}).`);
+      const page = '파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.';
       // 없는 주소에 시작 페이지를 돌려주는 서버(개발 서버 등)를 거른다
-      if (/text\/html/i.test(r.headers.get('content-type') ?? '')) throw new Error('파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.');
+      if (/text\/html/i.test(r.headers.get('content-type') ?? '')) throw new Error(page);
+      label = pick(r.headers.get('content-disposition'), r.url);
       const buf = await r.arrayBuffer();
+      // 341차: content-type 없이(또는 다른 꼴로) 웹 페이지를 주는 서버(로그인 쪽·없는 쪽을 200으로)도 몸 앞머리로 거른다(BOM은 TextDecoder가 뗀다).
+      // 전에는 해석기로 넘어가 「그릴 공구 경로를 찾지 못했습니다」로 알렸다
+      if (/^\s*<(?:!doctype\s+html|html[\s>])/i.test(new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 256))))) throw new Error(page);
       if (seq !== this.loadSeq) return false;
       if (turn !== this.openTurn) {
         this.setBusy(null);
