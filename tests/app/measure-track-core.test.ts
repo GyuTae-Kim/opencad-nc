@@ -7,7 +7,7 @@
  * - Esc는 첫 점 전에도 기억한 점부터 지운다
  * 19차(코어 0.17.0): 끌어온 두 점의 서로 다른 축이 만나는 점은 '끌어온 Y축과 X축의 교차'(trackOther — 첫 점 전에도),
  * 끌어온 축이 경로 선분과 만나는 점은 '끌어온 점에서 X축 · 모서리 위'(trackFrom과 segment) — 툴팁·결과 이름과 다섯 언어 사전
- * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간(0.7초)으로 기다린다.
+ * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간으로 기다린다 — 336차: 코어가 점을 기억할 때까지(마감 3초 안 조건), 기억하지 않는 손가락만 0.7초 고정.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Viewer3d, type Scene3d } from 'opencad-viewer3d';
@@ -66,10 +66,15 @@ function setup(sc: Scene3d = scene) {
     v.renderNow();
     lock.update();
   };
-  /** 점 위에 머문다(코어 머무르기 0.5초를 시간으로 넘긴다) */
+  /**
+   * 점 위에 머문다 — 코어 머무르기(window.setTimeout 0.5초)가 그 점을 기억할 때까지(마감 3초 안 조건 — ci-guard 13번).
+   * 336차: 전에는 늘 0.7초를 고정으로 기다렸다(머무르기 다섯 번 × 0.2초 남음). 기억하지 않아야 하는 머무르기(손가락)는 그 시험에서 고정으로
+   */
   const dwell = async (p: readonly number[], pointerType = 'mouse'): Promise<void> => {
+    const n = v.measureTrackPoints.length;
     hover(p, pointerType);
-    await wait(700);
+    const end = Date.now() + 3000;
+    while (v.measureTrackPoints.length === n && Date.now() < end) await wait(5);
     v.renderNow();
   };
   return { v, lock, hover, click, dwell };
@@ -112,7 +117,10 @@ describe('다른 점에서 끌어온 축(실제 코어 판정)', () => {
 
   it('조준 십자선(펜)도 머물면 기억하고, 손가락은 머무르지 않는다. Esc는 첫 점 전에도 기억한 점부터 지운다', async () => {
     const t = setup();
-    await t.dwell(nearP, 'touch');
+    // 손가락은 머무르지 않는다 — 없음은 조건으로 기다릴 수 없어 코어 시계(0.5초)가 지나도록 고정으로 기다린다(336차)
+    t.hover(nearP, 'touch');
+    await wait(700);
+    t.v.renderNow();
     expect(t.v.measureTrackPoints).toEqual([]);
     const w = setup();
     await w.dwell(nearP, 'pen');

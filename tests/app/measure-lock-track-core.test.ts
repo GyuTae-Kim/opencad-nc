@@ -8,7 +8,7 @@
  * - lockTracks를 끄면(22차와 같은 선택) 같은 자리가 커서를 잠근 선에 내린 자리('X축 방향 · 잠금')이고, 잠그지 않은 미리 보기는 켜고 끈 값이 같다
  * - 판 외곽선 R50 둥근 모서리를 붙잡기 없이 가리키면 삼각형 위가 아니라 원기둥 위 점(앱 refineFaceSnap — 'axisFace'만 받으면 22차처럼 삼각형 위)
  * - 새 이름 21개가 다섯 언어 사전에 있다
- * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간(0.7초)으로 기다린다. 커서는 선·경로 끝을 정확히 가리키지 않고 조금 옆을 가리킨다.
+ * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간으로 기다린다(336차: 코어가 점을 기억할 때까지 — 마감 3초 안 조건). 커서는 선·경로 끝을 정확히 가리키지 않고 조금 옆을 가리킨다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Viewer3d, type MeasureSnapOptions, type Scene3d, type SnapRefineFaceInput } from 'opencad-viewer3d';
@@ -72,9 +72,12 @@ function setup(opts: { lockTracks?: boolean; view?: 'top' | 'seIso' } = {}) {
     v.renderNow();
     lock.update();
   };
+  /** 점 위에 머문다 — 코어 머무르기(0.5초)가 그 점을 기억할 때까지(마감 3초 안 조건 — 336차: 전에는 늘 0.7초 고정) */
   const dwell = async (p: readonly number[]): Promise<void> => {
+    const n = v.measureTrackPoints.length;
     hover(p, 1, 1);
-    await wait(700);
+    const end = Date.now() + 3000;
+    while (v.measureTrackPoints.length === n && Date.now() < end) await wait(5);
     v.renderNow();
   };
   return { v, lock, hover, click, dwell };

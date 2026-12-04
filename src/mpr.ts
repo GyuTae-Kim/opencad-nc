@@ -224,7 +224,8 @@ function keyValue(line: string): [string, string] | null {
   return [key, v];
 }
 
-const MACRO_KIND: Record<string, MprOperation['kind'] | 'workpiece' | 'freePocket'> = {
+// 336차: 파일 글(매크로 이름 소문자)로 찾는 표라 물려받는 이름 없이 — 「constructor」·「__proto__」 매크로가 함수·객체를 종류로 받지 않게(갈래는 전에도 모르는 매크로와 같았다)
+const MACRO_KIND: Record<string, MprOperation['kind'] | 'workpiece' | 'freePocket'> = Object.assign(Object.create(null), {
   werkstck: 'workpiece',
   kommentar: 'comment',
   bohrvert: 'drillV',
@@ -237,7 +238,7 @@ const MACRO_KIND: Record<string, MprOperation['kind'] | 'workpiece' | 'freePocke
   // 자유 형상 포켓: 윤곽(EA)을 가리키는 포켓(Tasche와 값이 달라 따로 읽는다)
   freiformtasche: 'freePocket',
   easyedge: 'edge',
-};
+});
 
 /** 파일 전체 구멍 수 한도(Heidenhain PATTERN DEF 가공 위치 한도와 같은 값) */
 const HOLE_MAX = 100_000;

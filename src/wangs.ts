@@ -76,8 +76,10 @@ const FACE_DIR: Record<PanelFace, Vec3> = { top: [0, 0, -1], bottom: [0, 0, 1], 
 /** 면 평면 좌표(toPlane·fromPlane)의 두 축 = PLANE_AXES 번호(0 XY, 1 ZX, 2 YZ — 측정 붙잡기의 기둥 둘레 호 PrismArcs.plane) */
 const FACE_PLANE: Record<PanelFace, number> = { top: 0, bottom: 0, front: 1, back: 1, left: 2, right: 2 };
 const FACE_SUFFIX: Record<PanelFace, string> = { top: '', bottom: ' (아랫면)', left: ' (왼쪽면)', right: ' (오른쪽면)', front: ' (앞면)', back: ' (뒷면)' };
-const PGI_FACES: Record<string, PanelFace> = { 'z-': 'top', 'z+': 'bottom', 'x+': 'left', 'x-': 'right', 'y+': 'front', 'y-': 'back' };
-const QUADRANT_FACES: Record<string, PanelFace> = { '1': 'right', '2': 'left', '3': 'back', '4': 'front' };
+// 336차: 파일 글(direction·Quadrant 값)로 찾는 표라 물려받는 이름 없이 — 전에는 「constructor」·「__proto__」 등이 함수·객체를 면으로 돌려
+// 면 표(FACE_DIR)가 비어 해석이 통째로 던졌다(파일이 열리지 않음). 이제 모르는 값(방향을 몰라 해석 실패·원점 위치로 옆면)으로 읽는다
+const PGI_FACES: Record<string, PanelFace> = Object.assign(Object.create(null), { 'z-': 'top', 'z+': 'bottom', 'x+': 'left', 'x-': 'right', 'y+': 'front', 'y-': 'back' });
+const QUADRANT_FACES: Record<string, PanelFace> = Object.assign(Object.create(null), { '1': 'right', '2': 'left', '3': 'back', '4': 'front' });
 /** 전용 공구 이름 → 지름(WangShi 35 mm 도어 컵 공구) */
 const KNOWN_TOOLS: Record<string, number> = { T35: 35 };
 /** 구멍 줄(no) 한도 */
