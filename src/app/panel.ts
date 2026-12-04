@@ -631,7 +631,7 @@ export class NcPanel {
         this.findHits = null;
         this.setFind(() => '');
         this.code?.refresh();
-        this.code?.el.focus();
+        this.code?.el.focus({ preventScroll: true });
       }
     });
     this.findInput = input;
