@@ -133,7 +133,7 @@ const TABLE: readonly Entry[] = [
   { n: 24, sheet: 'styles', sel: '.toast-x', text: '#19 알림 ✕', kind: '대상 아님', why: '기호 「×」 하나(이름은 aria-label)' },
   // B. 말줄임·자름·overflow hidden
   { n: 25, sheet: 'styles', sel: '.docname', text: '제목 막대 문서 이름', kind: '다른 길', alt: ['src/app/app.ts', 'this.docNameEl.title = d.name'] },
-  { n: 26, sheet: 'styles', media: PHONE_TITLE, sel: '.titlebar .brand', text: '앱 이름(휴대폰 — 390 폭 넓히면 잘림)', kind: '다른 길', alt: ['src/app/app.ts', 'document.title = `${d.name} - ${APP_TITLE}`'] },
+  { n: 26, sheet: 'styles', media: PHONE_TITLE, sel: '.titlebar .brand', text: '앱 이름(휴대폰 — 390 폭 넓히면 잘림)', kind: '다른 길', alt: ['src/app/app.ts', 'document.title = `${isolateText(d.name)} - ${APP_TITLE}`'] },
   { n: 27, sheet: 'styles', sel: '.st-main', text: '상태 막대 문서 요약 → 정보 탭 같은 값 줄', kind: '다른 길', alt: ['src/app/panel-info.ts', "row('읽은 시간', formatMs(d.ms))"] },
   { n: 28, sheet: 'styles', sel: '.st-sel', text: '상태 막대 고른 것 요약', kind: '다른 길', alt: ['src/app/app.ts', 'this.stSel.title = mixText(sel)'] },
   { n: 29, sheet: 'styles', sel: '.play-strip .ps-state', text: '재생 띠 상태 → 패널 재생 칸 상태(줄 바꿈)', kind: '다른 길', alt: ['src/app/panel.ts', 'p.state.replaceChildren(...mixNodes(mix`${st.motion} · ${st.modal}'] },
