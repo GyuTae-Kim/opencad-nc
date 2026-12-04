@@ -32,7 +32,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # 327차: npm ci는 감사·후원 곁일 없이(이 파일 세 자리 — ci.yml과 같은 까닭)
+      - run: npm ci --no-audit --no-fund
       # CI 4차: 빌드(tsc --noEmit 포함 — 전에 따로 돌던 typecheck와 같은 일)와 휴대폰 검사 기준 캐시 저장을 시험보다 먼저 한다.
       # 전에는 시험 뒤(앱 약 1분·DWG 약 3분 20초)에 저장해, 병합 바로 뒤 연 PR의 휴대폰 검사가 캐시를 놓쳤다(DWG #364). 시험이 실패하면 전처럼 올리지 않는다
       - run: npm run build
@@ -105,7 +106,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
         if: steps.proven.outputs.proven != 'true'
       - run: npx vitest run --shard=${{ matrix.shard }}/5
         if: steps.proven.outputs.proven != 'true'
@@ -238,7 +239,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       # serve-performance(공용 사이트 도구 opencad-site)와 이 커밋의 빌드(276차)를 쓰려고
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       # 307차(#351 — 휴대폰 검사의 같은 설치가 네트워크에서 멈춰 기다림 10분 끊기): 휴대폰 검사와 같은 꼴로 한 번 60초(최근 설치 9초 — 느린 레지스트리 날도)·한 번 다시
       - name: Start installing mobile audit tools in the background
         run: |

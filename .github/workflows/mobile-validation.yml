@@ -67,7 +67,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # 327차: npm ci는 감사·후원 곁일 없이(이 파일 네 자리 — ci.yml과 같은 까닭)
+      - run: npm ci --no-audit --no-fund
       # lighthouse는 setup-node의 node 22로 설치한다(npm ci 뒤 — 같은 npm 캐시를 함께 쓰지 않게)
       # 307차(#351 실패 재발 막기 — 실행 47129596732): 이 설치가 네트워크에서 멈춰(캐시·시간 한도·다시 하기 없음) 아래 기다림이 10분 끊기에 걸렸다.
       # 한 번 60초(최근 다섯 실행의 설치 8·8·8·8·10초 — 가장 긴 10초 × 6, 레지스트리가 느린 날의 정상 설치 30~60초도 끊지 않게)로 끊고 한 번 다시(두 번째는 첫 번째가 받은 npm 캐시를 씀) —
@@ -129,13 +130,13 @@ jobs:
           same_deps=0
           if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- package.json package-lock.json; then same_deps=1; fi
           git checkout --detach "$BASE_SHA"
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
           # CI 15차: 기준 커밋은 main에서 이미 tsc·두 검사를 거친 판이고 견주기에는 dist만 쓴다 — vite build만(두 검사는 dist를 읽기만 해 npm run build와 같은 dist)
           npx vite build
           mv dist .runtime/performance/baseline
           git checkout --detach "$GITHUB_SHA"
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
       # 273차(공용 규칙 20번 — DWG #451: 캐시 없는 첫 실행의 글꼴 apt가 느린 미러에서 326초로 5분 끊기에 걸림): 러너 이미지 판이 바뀐 첫 실행도 견디게 10분(작업 끊기 20분)
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
@@ -259,7 +260,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       # 295차(CI 도구 판 고정 감사): playwright-cli는 판 없이(latest) 받아 0.x 새 판이 쓰는 명령(-s=·open --config·run-code·upload·close)을 바꾸면 코드 바뀜 없이 모든 PR의 이 작업이 깨질 수 있었다 —
       # 294차 PR 실행(47046607017)이 받은 판(로그는 「added 3 packages」뿐 — npm 등록소 latest 0.1.25, 11-18 게시 뒤 새 판 없음, 의존 playwright 1.66.0-alpha-2026-11-18 정확 판)으로 고정. 올리기는 따로 견준 뒤
       # 307차: validate-mobile lighthouse 설치와 같은 꼴(한 번 60초·한 번 다시 — 최근 다섯 실행 1초) — 멈춘 설치가 기다림 10분을 다 먹지 않게
