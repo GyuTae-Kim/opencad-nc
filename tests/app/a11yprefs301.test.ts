@@ -556,7 +556,7 @@ describe('301차 (B) main 배포 — PR이 같은 트리에서 이미 통과한 
     const j = jobsOf(dep);
     const steps = stepsOf(j.test ?? '');
     const heads = steps.map((s) => s.trim().split('\n')[0]!.trim());
-    const want = ['- name: Note the runner', '- name: Check whether a pull request already passed these test shards on this tree', '- uses: actions/checkout@v5', '- uses: actions/setup-node@v5', '- run: npm ci', '- run: npx vitest run --shard=${{ matrix.shard }}/5'];
+    const want = ['- name: Note the runner', '- name: Check whether a pull request already passed these test shards on this tree', '- uses: actions/checkout@v5', '- uses: actions/setup-node@v5', '- run: npm ci --no-audit --no-fund', '- run: npx vitest run --shard=${{ matrix.shard }}/5'];
     if (JSON.stringify(heads) !== JSON.stringify(want)) bad.push(`test 단계 ${heads.join(' | ')}`);
     const proof = proofStep();
     for (const need of ['id: proven', "if: github.event_name == 'push'", 'continue-on-error: true', 'GH_TOKEN: ${{ github.token }}', 'SHARDS: ${{ strategy.job-total }}'])

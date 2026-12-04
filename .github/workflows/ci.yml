@@ -50,7 +50,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # 327차: 감사·후원 곁일 없이 — 작업마다 등록소 감사 요청 한 번과 로그 끝 7줄(개발 도구 취약점 수·후원)이 남아 실패 로그를 가렸다. 앱 꾸러미 취약점은 휴대폰 검사 304차 단계가 본다
+      - run: npm ci --no-audit --no-fund
       # CI 6차: main으로 가는 PR에서는 휴대폰 검사(mobile-validation.yml)가 같은 npm run test:seo와 npm run build(tsc --noEmit — typecheck와 같은 일 —
       # · vite build · check:seo · check:i18n)를 돌리므로 여기서는 시험만 돌린다. 다른 base의 PR과 손으로 돌린 실행에서는 전처럼 모두 돌린다
       # (265차: 그 형 검사는 휴대폰 검사의 browser-check 작업이, vite build·두 검사는 validate-mobile 작업이 한다)

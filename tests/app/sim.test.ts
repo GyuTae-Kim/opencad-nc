@@ -576,8 +576,9 @@ describe('깎기 탭', () => {
     expect(look('T1 지름', typed, inits)).toEqual([true, true, '0', 'true', 0, false]);
     typed = ctl('T1 지름');
     typed.value = '12';
+    // 327차: 앞 stop()이 끝낸 워커의 둘째 오류 사건은 버린다(sim.ts onerror — client.ts 꼴, race327 ⑦) — 다시 그리지 않아 친 글은 같은 칸에 그대로
     stop();
-    expect(look('T1 지름', typed, inits)).toEqual([true, true, '12', 'true', 0, false]);
+    expect(look('T1 지름', typed, inits)).toEqual([false, true, '12', 'true', 0, false]);
     enter(ctl('T1 지름'));
     ctl('T1 지름').dispatchEvent(new Event('change'));
     await until(settled);
