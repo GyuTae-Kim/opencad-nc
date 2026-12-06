@@ -26,8 +26,10 @@
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
  * 선반 홈 깎기 CYCLE93은 자리마다 축과 나란한 절입(칩 끊기) → 옆면 → 두 가장자리에서 가운데로 다듬질(359차 — groove93 참고).
  * 선반 언더컷 CYCLE94(DIN 509 E·F)는 시작점 → 언더컷 윤곽 → 시작점(360차 — undercut94 참고).
- * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 기울인 평면 CYCLE800의 축별 각·입체 각(G17)은 기준점 이동 → 회전 → 원점 이동을 프로그램 프레임 바깥 스윙 프레임으로, CYCLE800()은 지움(361차 — cycle800 참고).
+ * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
+import { rotAxis, translateAffine } from './affine';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
@@ -206,6 +208,8 @@ class SiemensRunner extends Runner {
   private ap = 0;
   private rp = 0;
   private frame: Affine | null = null;
+  /** 361차: CYCLE800 스윙 프레임(프로그램 프레임 바깥 — 작업 좌표 = 스윙 · 프로그램 프레임 · 프로그램 좌표, 없으면 null) */
+  private swivel: Affine | null = null;
   private toolByName = new Map<string, number>();
   private warnedWord = new Set<string>();
   /** 사이클 설정 _ZSD[n](38차 — 프로그램이 대입한 것만, 없으면 0) */
@@ -995,8 +999,56 @@ class SiemensRunner extends Runner {
   // ── 프레임 ──
   private setFrame(m: Affine | null): void {
     this.frame = m;
-    this.progXf = m && !isIdentity(m) ? m : null;
+    // 361차: CYCLE800 스윙 프레임은 시스템 프레임이라 프로그램 프레임 바깥(사이클 설명서 04/2006판 3-110쪽 — 회전 앞 기준점 = TRANS 꼴)
+    const t = this.swivel ? (m ? composeAffine(this.swivel, m) : this.swivel) : m;
+    this.progXf = t && !isIdentity(t) ? t : null;
     this.rebuildXf();
+  }
+
+  // ── 기울인 평면 CYCLE800(361차) ──
+  // 근거: SINUMERIK 840D sl/840D/840Di sl 사이클 프로그래밍 설명서 04/2006판(6FC5398-3BP10-0BA0) 3.16절. 3-110쪽: 스윙은 회전 앞 기준점 이동(TRANS 꼴) →
+  // 회전(AROT 꼴) → 회전 뒤 원점 이동(ATRANS 꼴), 작업물 X·Y·Z 기준, 이동·회전은 시스템 프레임(스윙 프레임)에 두고 프로그램 프레임은 쓰지 않음, 새 평면은
+  // 프로그램 프레임을 지움. 3-114쪽: _ST 새 = 앞 스윙 프레임·프로그램 프레임을 지우고 새로, 더하기 = 앞 스윙 프레임에 더함(그 사이 프로그램 프레임도 스윙 프레임에).
+  // 3-115쪽: 축별 = 차례대로 앞 회전에서 이어, 입체 각 = Z 둘레 뒤 Y 둘레(둘째는 첫째에서). 3-117쪽: CYCLE800()은 스윙 프레임을 지움, TCARR=0(자료 끄기)만으로는
+  // WPFRAME이 남음. 3-120~3-121쪽: CYCLE800(_FR, _TC, _ST, _MODE, _X0, _Y0, _Z0, _A, _B, _C, _X1, _Y1, _Z1, _DIR, _FR_I) — _MODE 비트 7·6 00 축별·01 입체 각·
+  // 10 투영 각, 비트 1·0·3·2·5·4 = 회전 1·2·3의 축(01 X·10 Y·11 Z — 보기 27 = zyx), _ST 일의 자리 0 새·1 더하기·백의 자리 1 공구 세우기, 입체 각 _A = Z 둘레·_B = Y 둘레.
+  // 840D sl 프로그래밍 설명서 02/2011판(6FC5398-2BP40-1BA0) 820쪽: 회전 1 = _A·2 = _B·3 = _C, 비트 7·6 11 = 회전축 직접.
+  // 정한 것(README 361차): 기계 꼴(_TC 스윙 자료)을 몰라 작업 좌표만 돌리고 후퇴(_FR)·회전축 움직임은 그리지 않음(_DIR·셈만도 같은 프레임), 더하기는 넣은 프로그램
+  // 프레임을 지움(두 번 쓰지 않게), 입체 각은 G17만(설명서 글·그림이 G17), 투영 각·직접·공구 세우기·_TC "0"은 경고만(앞 평면 그대로)
+
+  /** CYCLE800: 스윙 프레임을 바꾼다 — 인수 없으면 지움 */
+  private cycle800(a: (number | undefined)[], tc: string | undefined, line: number): void {
+    if (a.length === 0) {
+      this.swivel = null;
+      this.setFrame(this.frame);
+      return;
+    }
+    const v = (k: number): number => a[k] ?? 0;
+    const st = Math.round(v(2));
+    const mode = Math.round(v(3));
+    const kind = (mode >> 6) & 3;
+    let r: Affine | null = null;
+    if (tc !== '0' && Math.floor(st / 100) % 10 !== 1) {
+      if (kind === 0) {
+        r = affine([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0]);
+        for (let k = 0; k < 3 && r; k++) {
+          const ax = (mode >> (2 * k)) & 3;
+          if (ax) r = composeAffine(r, rotAxis(ax - 1, v(7 + k)));
+          else if (v(7 + k) !== 0) r = null;
+        }
+      } else if (kind === 1 && this.plane === 0) r = composeAffine(rotAxis(2, v(7)), rotAxis(1, v(8)));
+    }
+    if (!r) {
+      this.warnOnce('CYCLE800', 'CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)', line);
+      return;
+    }
+    const s = this.scale;
+    const m = composeAffine(composeAffine(translateAffine([v(4) * s, v(5) * s, v(6) * s]), r), translateAffine([v(10) * s, v(11) * s, v(12) * s]));
+    // 더하기 = 앞 스윙 프레임 · 그 사이 프로그램 프레임 · 새 몫, 새 = 새 몫만. 프로그램 프레임은 어느 쪽이든 지운다
+    const prev = st % 10 === 1 ? (this.swivel && this.frame ? composeAffine(this.swivel, this.frame) : (this.swivel ?? this.frame)) : null;
+    this.swivel = prev ? composeAffine(prev, m) : m;
+    this.setFrame(null);
+    this.warnOnce('CYCLE800:정함', 'CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음', line);
   }
 
   private sFrame(kw: string, sc: Scan): void {
@@ -1117,7 +1169,7 @@ class SiemensRunner extends Runner {
         }
         if (sc.peek() === '(') {
           const strs: (string | undefined)[] = [];
-          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' ? strs : undefined), strs });
+          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' || id === 'CYCLE800' ? strs : undefined), strs });
           continue;
         }
         if (id === '_ZSD' && sc.peek() === '[') {
@@ -1446,7 +1498,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'HOLES1' || c.name === 'HOLES2') this.holes(c.name, c.args, line);
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
-      } else if (c.name === 'CYCLE800') this.warnOnce('CYCLE800', 'CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)', line);
+      } else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
       else if (this.sections.has(c.name)) this.callSub(c.name, 1, c.args, line, false);
       else if (c.name === 'POCKET1' || c.name === 'POCKET2' || c.name === 'POCKET3' || c.name === 'POCKET4') this.pocket(c.name, c.args, line);
       else if (c.name === 'SLOT1' || c.name === 'SLOT2' || c.name === 'LONGHOLE') this.slot(c.name, c.args, line);
