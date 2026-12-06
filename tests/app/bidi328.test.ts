@@ -323,8 +323,11 @@ describe('328차 (나) 실제 앱: 방향 글자·오른쪽 글자가 든 이름
 // ───────────────────────── (가) 파일 글 자리 표 — 정적 셈 ─────────────────────────
 /** 파일 글 자리 꼴이 든 코드 줄(주석 줄 뺌): 섞은 글 옮기기(mixText — 속성·알림 글, mixNodes·mixSpan·fileSpan — 마디), 파일 글 칸(translate), 문서 제목 */
 const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate', 'no'|document\.title = /;
-/** src/app 파일별 그 줄 수(.runtime/r328/bidi-table.md) — 새 자리가 생기면 가둠(마디 CSS·dir, 속성·제목 FSI…PDI)을 보고 표에 */
-const PLACES: Record<string, number> = { 'app.ts': 19, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 2, 'notices.ts': 3, 'panel-info.ts': 13, 'panel.ts': 3, 'shortcuts.ts': 1, 'sim.ts': 8 };
+/**
+ * src/app 파일별 그 줄 수(.runtime/r328/bidi-table.md) — 새 자리가 생기면 가둠(마디 CSS·dir, 속성·제목 FSI…PDI)을 보고 표에.
+ * 347차 panel-info.ts 13 → 14: 공구 표 줄 풍선 글(여러 파일 작업의 「처음 나온 줄 파일 · N」 — 속성이라 mixText가 FSI…PDI로 가둠)
+ */
+const PLACES: Record<string, number> = { 'app.ts': 19, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 2, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'sim.ts': 8 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],
