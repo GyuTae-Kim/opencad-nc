@@ -60,6 +60,7 @@
   "CYCL DEF {0}은(는) 지원하지 않음": "CYCL DEF {0} is not supported",
   "CYCL DEF {0}은(는) 지원하지 않음(호출해도 그리지 않음)": "CYCL DEF {0} is not supported (does not draw even if called)",
   "CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)": "CYCLE800 tilted plane is not supported (drawn without transformation)",
+  "CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음": "CYCLE800: the machine kinematics (swivel data record _TC) are unknown, so the tilted plane is drawn by rotating only the workpiece coordinates — retraction (_FR) and rotary axis movements are not drawn",
   "DIN/ISO G53(원점 표)는 읽지 않음": "DIN/ISO G53 (datum table) is not read",
   "DIN/ISO G80(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)": "DIN/ISO G80 (tilted working plane) is not supported (drawn without transformation)",
   "D{0} 함수는 지원하지 않음": "Function D{0} is not supported",
