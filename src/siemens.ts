@@ -21,6 +21,7 @@
  * 평면 밀링 CYCLE71은 층마다 한 방향·오가는 길(44차 — cycle71 참고). DEF STRING 변수는 CYCLE95 윤곽 이름에만 읽는다.
  * 선반 모드의 지름·반지름 지정(45차 — Fundamentals 설명서 8.3.6~8.3.7절): DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 X·I의 DAC·DIC·RAC·RIC(setDiam·xs·cMul 참고).
  * 나사 깎기 CYCLE97은 깊이를 나눈 패스마다 시작 자리 → 깊이 → 나사 이송 → 물러남(45차 — cycle97 참고).
+ * 나사 잇기 CYCLE98은 네 점 사슬(마디마다 피치)을 CYCLE97과 같은 패스로 따라 깎음(375차 — cycle98 참고).
  * 윤곽 밀링 CYCLE72는 CYCLE95와 같은 윤곽 찾기로 층마다 접근 → 윤곽 → 물러남을 그리고, 반경 보정은 사이클이 낸 G41·G42·G40 블록으로 보정 구간에 적는다(46차 — cycle72 참고).
  * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
@@ -1506,6 +1507,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE71') this.cycle71(c.args, line);
       else if (c.name === 'CYCLE72') this.cycle72(c.args, c.strs[0], line);
       else if (c.name === 'CYCLE97') this.cycle97(c.args, line);
+      else if (c.name === 'CYCLE98') this.cycle98(c.args, line);
       else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
       else if (c.name === 'CYCLE90') this.thread90(c.args, line);
       else if (c.name === 'CYCLE93') this.groove93(c.args, line);
@@ -4029,6 +4031,140 @@ class SiemensRunner extends Runner {
     this.w.add('CYCLE97: 물러나는 길(나사 끝에서 _VRT 밖으로 G0, 다음 패스 시작으로 G0)은 정해 그림', line);
     if (iang) this.w.add('CYCLE97: 측면 절입(IANG)은 패스마다 깊이 × tan IANG만큼 깎는 방향으로 옮겨 그림 — 설명서는 그림만 있어 정한 것', line);
     if (face) this.w.add('CYCLE97: 가로 나사(테이퍼 각 45도 넘음)는 바깥 나사를 긴 축 음의 쪽으로 절입하는 것으로 정해 그림', line);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
+  }
+
+  // ── 나사 잇기 CYCLE98(375차) ──
+  /**
+   * CYCLE98(PO1, DM1, PO2, DM2, PO3, DM3, PO4, DM4, APP, ROP, TDEP, FAL, IANG, NSP, NRC, NID, PP1, PP2, PP3, VARI, NUMT) — 설명서(SINUMERIK
+   * 840D/840Di/810D/FM-NC 사이클 프로그래밍 설명서 04.00판) 4.8절 4-251~4-257쪽. 원통·테이퍼 나사 셋까지를 이어 깊이를 나눠 여러 번 깎는다(4-252쪽).
+   * - 자리(4-253쪽): 사슬 PO1·DM1 → PO2·DM2 → PO3·DM3 → PO4·DM4(DM은 늘 지름 — 반으로, 안나사는 밑구멍 지름). 시작은 PO1에서 APP만큼 앞,
+   *   끝은 PO4에서 ROP만큼 뒤(첫·끝 마디 직선을 늘임), 가로 축 시작 자리는 나사 지름 바깥 1 mm(22번째 값이 있으면 CYCLE97 _VRT처럼 그만큼 — 정한 것)
+   * - 차례(4-252쪽): 시작 자리로 G0 → 거친 깎기 NRC번 → 다듬질 여유 FAL 한 번 → 빈 패스 NID번, 나사 줄(NUMT — 4-256쪽, 0이면 한 줄)마다 되풀이
+   * - VARI(4-255쪽): 1 바깥·2 안(같은 절입), 3 바깥·4 안(같은 단면 — 4-257쪽 예), 그 밖은 알람 61002(4-256쪽 — 그리지 않음). 깊이 나누기는 CYCLE97과 같다
+   * - IANG(4-254쪽): 0 수직, + 한 측면, − 양 측면 번갈아(원통 사슬만 — 테이퍼 마디가 있으면 한 측면). NSP(4-255쪽)·NUMT 각 어긋남은 단면에 보이지 않는다
+   * - 정한 것(설명서는 차례·그림만): 마디 n(점 n → n+1)의 피치 PP n(4-255쪽 「사슬 세 마디의 피치」), 들어가는 길은 첫 마디·나가는 길은 끝 마디 피치,
+   *   길이 0인 마디는 건너뜀(그 피치는 읽지 않음), 길이·가로 나사는 PO1 → PO4 기울기 45도로 가름, 측면 옮김·물러나는 길·끝 자리는 CYCLE97(cycle97)과 같다
+   */
+  private cycle98(a: (number | undefined)[], line: number): void {
+    const C = 'CYCLE98';
+    const vari = Math.round(a[19] ?? 0);
+    if (vari < 1 || vari > 4) {
+      this.w.add(`${C}: 가공 종류(VARI = ${vari})가 맞지 않음 — 그리지 않음`, line);
+      return;
+    }
+    const s = this.scale;
+    const tdep = Math.abs(a[10] ?? 0) * s;
+    if (!(tdep > 0)) {
+      this.w.add(`${C}: TDEP 값이 없어 해석하지 못함`, line);
+      return;
+    }
+    const [a0, a1] = PLANE_AXES[this.plane]!;
+    // 사슬 점 (u, v) = 평면 두 축(표시 단위, 프로그램 좌표 — 가로 축은 반지름), 마디마다 피치(프로그램 단위 — CYCLE97 꼴)
+    const raw = [0, 1, 2, 3].map((k): [number, number] => [(a[2 * k] ?? 0) * s, ((a[2 * k + 1] ?? 0) * s) / 2]);
+    const ext = Math.max(1, ...raw.map(([u, v]) => Math.max(Math.abs(u), Math.abs(v))));
+    const tol = 1e-9 * ext;
+    const pts: [number, number][] = [raw[0]!];
+    const pitch: number[] = [];
+    for (let k = 1; k < 4; k++) {
+      const [u, v] = raw[k]!;
+      const [pu, pv] = pts[pts.length - 1]!;
+      if (Math.hypot(u - pu, v - pv) <= tol) continue;
+      const pp = Math.abs(a[15 + k] ?? 0);
+      if (!(pp > 0)) {
+        this.w.add(`${C}: PP${k} 값이 없어 해석하지 못함`, line);
+        return;
+      }
+      pts.push([u, v]);
+      pitch.push(pp);
+    }
+    if (pts.length < 2) {
+      this.w.add(`${C}: 꼭짓점이 1개뿐이라 경로를 그리지 못함`, line);
+      return;
+    }
+    // 처음 → 끝 기울기 45도 넘으면 가로 나사: (c, q) = 깎는 축·절입 축
+    const face = Math.abs(pts[pts.length - 1]![1] - pts[0]![1]) > Math.abs(pts[pts.length - 1]![0] - pts[0]![0]) + tol;
+    const cq = pts.map(([u, v]): [number, number] => (face ? [v, u] : [u, v]));
+    const n = cq.length;
+    const [c0, q0] = cq[0]!;
+    const [c1, q1] = cq[1]!;
+    const [cP, qP] = cq[n - 2]!;
+    const [cN, qN] = cq[n - 1]!;
+    const dirC = Math.sign(cN - c0) || Math.sign(c1 - c0) || 1;
+    const slopeOf = (ca: number, qa: number, cb: number, qb: number): number => (Math.abs(cb - ca) > tol ? (qb - qa) / (cb - ca) : 0);
+    const cs = c0 - dirC * Math.abs(a[8] ?? 0) * s;
+    const ce = cN + dirC * Math.abs(a[9] ?? 0) * s;
+    const qs = q0 + slopeOf(c0, q0, c1, q1) * (cs - c0);
+    const qe = qN + slopeOf(cP, qP, cN, qN) * (ce - cN);
+    const sI = vari === 2 || vari === 4 ? 1 : -1;
+    const vrt = (a[21] ?? 0) !== 0 ? Math.abs(a[21]!) * s : this.displayInch ? 1 / 25.4 : 1;
+    // 깊이: 거친 깎기 NRC번(같은 절입·같은 단면) → 다듬질(FAL) → 빈 패스 NID번(CYCLE97과 같다 — FAL이 TDEP보다 크면 다듬질만, NRC가 없으면 한 번)
+    const fal = Math.min(Math.abs(a[11] ?? 0) * s, tdep);
+    const rough = tdep - fal;
+    const nrc = Math.max(1, Math.round(Math.abs(a[14] ?? 0)));
+    const depths: number[] = [];
+    if (rough > 0) for (let k = 1; k <= Math.min(nrc, THREAD_PASS_MAX + 1); k++) depths.push(vari <= 2 ? (rough * k) / nrc : rough * Math.sqrt(k / nrc));
+    const nRough = depths.length;
+    if (fal > 0) depths.push(tdep);
+    for (let k = Math.min(Math.round(Math.abs(a[15] ?? 0)), THREAD_PASS_MAX + 1); k > 0; k--) depths.push(tdep);
+    const numt = Math.max(1, Math.min(Math.round(Math.abs(a[20] ?? 0)), THREAD_PASS_MAX + 1));
+    // 측면 절입: 패스마다 깊이 × tan IANG만큼 깎는 방향으로(번갈아는 모든 마디가 원통일 때 거친 깎기만 양쪽)
+    const iang = a[12] ?? 0;
+    const alt = iang < 0 && cq.every(([, q]) => Math.abs(q - q0) <= tol);
+    const tn = Math.tan(Math.min(Math.abs(iang), 89) * DEG);
+    const shift = (k: number, d: number): number => (!iang ? 0 : alt ? (k < nRough ? (k % 2 === 0 ? 1 : -1) * dirC * d * tn : 0) : dirC * d * tn);
+
+    const { go, move, stopped } = this.cycleMover(line);
+    let pc = NaN;
+    let pq = NaN;
+    const put = (g: 0 | 1, c: number, q: number, f = 0): void => {
+      if (Math.abs(c - pc) <= tol && Math.abs(q - pq) <= tol) return;
+      pc = c;
+      pq = q;
+      const [u, v] = face ? [q, c] : [c, q];
+      move(g, [u / this.axScale[a0]!, v / this.axScale[a1]!], null, f);
+    };
+    const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed, feedMode: this.feedMode };
+    const liftS = qs - sI * vrt;
+    const liftE = qe - sI * vrt;
+    let passes = 0;
+    let cap = false;
+    this.inCycle = true;
+    try {
+      put(0, cs, liftS);
+      turns: for (let t = 0; t < numt; t++)
+        for (let k = 0; k < depths.length; k++) {
+          if (++passes > THREAD_PASS_MAX) {
+            cap = true;
+            break turns;
+          }
+          if (!go()) break turns;
+          const d = depths[k]!;
+          const e = shift(k, d);
+          put(0, cs + e, liftS);
+          put(0, cs + e, qs + sI * d);
+          // 나사 이송(G33): 마디마다 피치를 회전당 이송으로 — 들어가는 길은 첫 마디, 나가는 길은 끝 마디 피치
+          this.feedMode = 95;
+          for (let j = 0; j < n; j++) {
+            const [cj, qj] = cq[j]!;
+            put(1, cj + e, qj + sI * d, pitch[Math.max(0, j - 1)]!);
+          }
+          put(1, ce + e, qe + sI * d, pitch[n - 2]!);
+          this.feedMode = save.feedMode;
+          put(0, ce + e, liftE);
+          if (stopped()) break turns;
+        }
+      put(0, cs, liftS);
+    } finally {
+      this.inCycle = false;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+      this.feedMode = save.feedMode;
+    }
+    if (cap) this.guardStop(`${C}: 패스가 ${THREAD_PASS_MAX}번을 넘어 그 뒤 패스는 건너뜀`, line);
+    this.w.add(`${C}: 물러나는 길·측면 절입(IANG)·가로 나사 절입 쪽은 CYCLE97과 같게 정해 그림`, line);
     if (stopped()) this.mb.overflow = true;
     this.known = 7;
   }
