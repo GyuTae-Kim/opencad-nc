@@ -436,6 +436,8 @@ const codeLines = (f: string): string[] => read(f).split('\n').filter((l) => !/^
 /** progress.md 표 1의 visibilitychange 자리: 파일마다 코드 줄 수(달기·떼기)와 판정 */
 const VIS: Readonly<Record<string, { readonly lines: number; readonly row: string }>> = {
   'src/app/aim.ts': { lines: 2, row: 'P2 — 생성자 한 번 달기 + dispose 떼기' },
+  // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(앱 생성자 한 번 — 앱과 함께 삶, listeners238 D9 · tests/app/recenttime362)
+  'src/app/app.ts': { lines: 1, row: 'R362 — 앱 생성자 한 번 달기(보일 때 stampRecent)' },
   'src/app/dom.ts': { lines: 1, row: 'T1 — 숨은 동안 시간이 된 칸만 once(그 칸의 later — 칸 하나에 하나)' },
   'src/app/panel.ts': { lines: 2, row: 'P3 — 끄는 동안만(달기·up에서 떼기)' },
   'src/app/sim.ts': { lines: 1, row: 'C1 — 숨은 동안 시간이 된 기다림만 once(같은 함수 resume)' },

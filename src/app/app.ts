@@ -308,6 +308,8 @@ export class NcViewerApp implements PanelHost {
   /** 최근 문서(이 브라우저의 IndexedDB) */
   readonly recent: RecentStore;
   private recentSeq = 0;
+  /** 그린 최근 문서 줄의 크기·시각 칸과 그 기록(362차 — 탭에 돌아오면 시각 글만 지금 기준으로 고쳐 쓴다, stampRecent) */
+  private recentMetas: [HTMLElement, RecentEntry][] = [];
   /** 다음 파일 고르기가 열린 작업에 더할 파일인지 */
   private pickAdd = false;
   /** 소재 깎기 시뮬레이션(켤 때 나눠 받는다 — sim.ts) */
@@ -731,6 +733,11 @@ export class NcViewerApp implements PanelHost {
         this.panel.refresh();
       }
     });
+    // 362차: 탭에 돌아오면(bfcache 복귀도 보임으로 바뀜) 최근 문서 시각 글을 지금 기준으로 — 오늘이면 시각만 쓰는 글이라 시작 화면을 둔 채 자정을 넘겨 돌아오면
+    // 어제 연 파일이 날짜 없이 「오후 3:00」(오늘 연 것처럼)으로 남았다. 줄은 다시 만들지 않는다(목록 안 초점 그대로)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.stampRecent();
+    });
 
     this.applyThemeUi();
     this.renderToolbar();
@@ -838,15 +845,24 @@ export class NcViewerApp implements PanelHost {
     const seq = ++this.recentSeq;
     const list = await this.recent.list();
     if (seq !== this.recentSeq) return;
+    this.recentMetas = [];
+    this.recentList.replaceChildren(...list.map((e) => this.recentRow(e)));
+    this.recentCard.hidden = !list.length;
+    this.stampRecent();
+  }
+
+  /** 최근 문서 줄의 크기·시각 글을 지금·화면 언어 기준으로 쓴다(그릴 때·362차 탭에 돌아올 때 — 줄은 그대로) */
+  private stampRecent(): void {
     const now = Date.now();
     // 264차: 시각 꼴은 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이면 translate="no" 칸이라 그 언어 꼴이 그대로 남았다)
     const lang = screenLanguage();
-    this.recentList.replaceChildren(...list.map((e) => this.recentRow(e, now, lang)));
-    this.recentCard.hidden = !list.length;
+    for (const [el, e] of this.recentMetas) el.textContent = `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`;
   }
 
-  private recentRow(e: RecentEntry, now: number, lang: string): HTMLLIElement {
-    // 파일 이름·크기·시각은 문서 자료라 번역하지 않는다(translate="no")
+  private recentRow(e: RecentEntry): HTMLLIElement {
+    // 파일 이름·크기·시각은 문서 자료라 번역하지 않는다(translate="no"). 크기·시각 글은 stampRecent가 쓴다
+    const meta = h('span', { class: 'recent-meta', translate: 'no' });
+    this.recentMetas.push([meta, e]);
     const open = h(
       'button',
       { class: 'recent-open', type: 'button', id: `recent-${++recentRowSeq}` },
@@ -856,7 +872,7 @@ export class NcViewerApp implements PanelHost {
       // 287차: 2 이상의 정수만 — 저장소에서 받은 값이라 손으로 고친·다른 꼴 값(Infinity·음수·글·객체)이 「파일 Infinity개 작업」으로 보였다(항목은 그대로 보인다)
       // 342차: 파일 수는 셈 수 꼴(fmtInt — 화면 언어 천 단위, 정보 탭·판단 띠 「작업 파일 N개」와 같은 글)
       Number.isSafeInteger(e.files) && e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${fmtInt(e.files!)}개 작업`) : null,
-      h('span', { class: 'recent-meta', translate: 'no' }, `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`),
+      meta,
     );
     open.addEventListener('click', () => void this.openRecent(e));
     // 파일 이름 자리를 지켜 옮겨 넣는다(언어를 바꾸면 다시 그린다).
