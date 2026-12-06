@@ -81,6 +81,16 @@ export function fmtNum(v: number | undefined | null, digits = lenDigits): string
   return Object.is(r, -0) || r === 0 ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: dot });
 }
 
+/**
+ * 382차: 이송 글(이동 설명·상태 줄의 F) — 이송은 float32(moves.feed)라 그 값으로 돌아가는 가장 짧은 십진(프로그램 글의 F 값)을 길이 자리(mm 3·인치 4)까지.
+ * 전에는 소수 1자리라 회당 이송 F0.15가 「F0.2(G95)」·F0.12가 「F0.1」(다른 값), 길이 자리만 쓰면 float32 찌꺼기(F50000.3 → 50,000.301)가 보인다
+ */
+export function fmtFeed(v: number): string {
+  let p = 1;
+  while (p < 9 && Math.fround(Number(v.toPrecision(p))) !== v) p++;
+  return fmtNum(Number(v.toPrecision(p)));
+}
+
 /** 점 → "x, y, z" */
 export function fmtPt(p: readonly number[] | undefined | null): string {
   if (!p) return '—';

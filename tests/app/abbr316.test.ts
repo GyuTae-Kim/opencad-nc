@@ -104,7 +104,8 @@ const MPR = ['[H', 'VERSION="4.0 Alpha"', '_BSX=600', '_BSY=400', '_BSZ=19', '',
 /** [번호, 약어, 파일, 화면에 내는 줄 조각, 판정(고침 = 316차에 풀이를 단 것 · 지킴 = 풀이가 이미 있음 · 둠 = 판단 거리 · 셈 밖)] */
 type Abbr = readonly [id: string, abbr: string, file: string, snip: string, verdict: string];
 const ABBR: readonly Abbr[] = [
-  ['A1', 'F(이송 속도)', 'src/app/doc-late.ts', 'parts.push(`F${fmtNum(m.feed[i]!, 1)}', '고침 — 상태 줄 풍선 글 K1'],
+  // 382차: 이송 글은 fmtFeed(소수 1자리 → 프로그램 F 값 그대로 — tests/feeddigits382.test.ts)
+  ['A1', 'F(이송 속도)', 'src/app/doc-late.ts', 'parts.push(`F${fmtFeed(m.feed[i]!)}', '고침 — 상태 줄 풍선 글 K1'],
   ['A2', 'S·M3·M4(주축 회전수)', 'src/app/doc-late.ts', 'parts.push(sp > 0 ? `S${rpm} M3`', '고침 — K1'],
   ['A3', 'T(공구) — 상태 줄', 'src/app/doc.ts', '`T${t}`', '고침 — K1(공구 표·깎기 표는 열 머리 「번호」 둘레 글로 지킴)'],
   ['A4', 'G43 H(공구 길이 보정)', 'src/app/doc-late.ts', '`G43${h >= 0 ? ` H${h}`', '고침 — K1'],
