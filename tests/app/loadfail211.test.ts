@@ -157,11 +157,14 @@ import { NcViewerApp } from '../../src/app/app';
 import { isChunkLoadError } from '../../src/app/core';
 import { installLocalization } from '../../src/app/i18n';
 import { errorText } from '../../src/app/protocol';
+import { useFastClosest } from './fast-closest';
 import { browserFocus, focused } from './focus-rules';
 import { useSimTimers } from './sim-timers';
 
 // 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
 useSimTimers();
+// 355차(CI 시간): 번역층이 마디마다 부르는 closest를 이 파일 동안 기억하는 matches 오르기로(fast-closest.ts — CPU 표본의 27%가 jsdom closest). 단언은 그대로
+useFastClosest();
 
 // Siemens 예제(208·209차 시험과 같음 — 재생·깎기가 되는 G-code)
 const SIE = ['; PART 1', 'G71 G17 G90', 'T="FLAT_D6" D1', 'M6', 'S1000 M3', 'G0 X0 Y0 Z5', 'G1 Z-1 F200', 'G1 X20', 'G1 Y20', 'L9001', 'M30', ''].join('\n');
