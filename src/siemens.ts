@@ -24,7 +24,8 @@
  * 윤곽 밀링 CYCLE72는 CYCLE95와 같은 윤곽 찾기로 층마다 접근 → 윤곽 → 물러남을 그리고, 반경 보정은 사이클이 낸 G41·G42·G40 블록으로 보정 구간에 적는다(46차 — cycle72 참고).
  * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
- * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE93·CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 선반 홈 깎기 CYCLE93은 자리마다 축과 나란한 절입(칩 끊기) → 옆면 → 두 가장자리에서 가운데로 다듬질(359차 — groove93 참고).
+ * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE94·CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
@@ -1447,6 +1448,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE97') this.cycle97(c.args, line);
       else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
       else if (c.name === 'CYCLE90') this.thread90(c.args, line);
+      else if (c.name === 'CYCLE93') this.groove93(c.args, line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
       else this.callSub(c.name, 1, c.args, line, false);
     }
@@ -3505,6 +3507,236 @@ class SiemensRunner extends Runner {
       if (end) break;
     }
     return { els, corners, blocks };
+  }
+
+  // ── 홈 깎기 CYCLE93(359차) ──
+  /**
+   * CYCLE93(SPD, SPL, WIDG, DIAG, STA1, ANG1, ANG2, RCO1, RCO2, RCI1, RCI2, FAL1, FAL2, IDEP, DTB, VARI, _VRT) — 직선 윤곽 위의 대칭·비대칭 홈(길이·가로, 바깥·안).
+   * SINUMERIK 840D/840Di/810D 프로그래밍 설명서 사이클(04.00판) 4.3절 4-214~4-222쪽(2006-11판 6FC5398-3BP20-0BA0은 _VRT를 더함 — CYCLE95·97과 같은 뜻).
+   * - 자리(4-218·4-219): 시작점 (SPL, SPD)는 윤곽 위 홈 가장자리, 윤곽은 그 점을 지나 긴 축과 STA1(0~180)도. 홈은 윤곽을 따라 폭 WIDG, 윤곽에 수직으로 깊이 DIAG,
+   *   시작 쪽 옆면은 깊이 방향에서 ANG1·다른 쪽은 ANG2만큼 벌어짐(바닥 폭 = WIDG − DIAG·(tan ANG1 + tan ANG2)). RCO1·RCO2는 홈 가장자리, RCI1·RCI2는 바닥 모서리 —
+   *   양수 반지름·음수 모따기, VARI 십의 자리 0이면 CHF(모따기 선 길이)·1이면 CHR(모서리에서 자르는 길이)
+   * - 순서(4-216·4-217·4-220): ① 바닥(FAL1)·옆면(FAL2) 여유까지 축과 나란히 IDEP 이하 같은 절입(절입마다 칩 끊기로 1 mm 물러남, 바닥에서 DTB초) —
+   *   시작 쪽 옆에서 다른 쪽 옆까지 같은 몫의 자리마다(둘째 자리부터 물러나기 전에 1 mm 비킴), 자리 사이는 윤곽과 나란히 ② ANG1·ANG2가 있으면 옆면을 한 번에
+   *   ③ 다듬질은 윤곽과 나란히 두 가장자리에서 홈 가운데로. 접근(4-218): 바깥 홈은 긴 축 먼저·안 홈은 가로 축 먼저. 첫 자리 뒤 물러남은 _ZSD[4] = 1이면 G0·아니면 G1(4-221)
+   * - 정한 것(README 359차): VARI 일의 자리(설명서는 그림만) — 1·5 길이 바깥, 2·6 가로 바깥, 3·7 길이 안, 4·8 가로 안, 1~4 시작 왼쪽(홈이 시작점의 긴 축 + 쪽)·
+   *   5~8 오른쪽, 바깥 = 홈이 시작점의 가로 축 − 쪽(설명서 예 VARI 5가 Z60에서 Z30 쪽). 공구 폭(이어진 두 D의 보정 — 기계 공구 표)을 몰라 폭 절입은 IDEP 이하의 같은 몫,
+   *   그린 길은 두 날 바꿈·반경 보정 없이 윤곽 자리. 가로 축으로 재는 값(SPD, 길이 홈의 DIAG·IDEP, 가로 홈의 WIDG)은 X처럼 29군을 따르고(지름이면 반 —
+   *   설명서 예가 X50에서 SPD 35·DIAG 25), FAL·RCO·RCI는 반지름 값. 칩 끊기 물러남·비킴은 G0, 물러남은 축과 나란히 윤곽에서 _VRT(0이면 1 mm) 밖까지,
+   *   거친 깎기는 바닥 모서리(RCI)를 여유 윤곽에도 넣어 그 위에서 멈춤
+   * - 그리지 않는 것: VARI(알람 61002), D0(알람 61000), 폭·깊이 없음, 홈 모양(알람 61603 — 바닥 폭 0 이하, 모서리가 넘침, 옆면 각 90도 이상, 절입 축과 나란한 윤곽)
+   */
+  private groove93(a: (number | undefined)[], line: number): void {
+    const C = 'CYCLE93';
+    const at = (k: number): number => a[k] ?? 0;
+    const vari = Math.round(at(15));
+    const lo = vari % 10;
+    const hi = Math.floor(vari / 10);
+    if (!(vari > 0 && lo >= 1 && lo <= 8 && hi <= 1)) {
+      this.w.add(`${C}: 가공 종류(VARI = ${vari})가 맞지 않음 — 그리지 않음`, line);
+      return;
+    }
+    if (this.dNum === 0) {
+      this.w.add(`${C}: 공구 보정이 없음(D0 — 알람 61000) — 그리지 않음`, line);
+      return;
+    }
+    const face = lo % 2 === 0;
+    const inner = lo === 3 || lo === 4 || lo === 7 || lo === 8;
+    const zSide = lo >= 5 ? -1 : 1;
+    const xSide = inner ? 1 : -1;
+    const s = this.scale;
+    const [a0, a1] = PLANE_AXES[this.plane]!;
+    const xl = this.axScale[a1]!;
+    // (u, v) = 평면 두 축(표시 단위, 프로그램 좌표 — 가로 축은 반지름). 가로 축으로 재는 값은 29군을 따름
+    const dg = Math.abs(at(3)) * (face ? s : xl);
+    const wg = Math.abs(at(2)) * (face ? xl : s);
+    const idep = Math.abs(at(13)) * (face ? s : xl);
+    if (!(wg > 0 && dg > 0)) {
+      this.w.add(`${C}: 홈 크기(WIDG = ${at(2)}, DIAG = ${at(3)})가 맞지 않음 — 그리지 않음`, line);
+      return;
+    }
+    const shapeBad = (): void => this.w.add(`${C}: 홈 모양이 맞지 않음(알람 61603) — 그리지 않음`, line);
+    const ang1 = Math.abs(at(5));
+    const ang2 = Math.abs(at(6));
+    const cs = Math.cos(at(4) * DEG);
+    const sn = Math.sin(at(4) * DEG);
+    const ext = Math.max(1, wg, dg);
+    const tol = 1e-9 * ext;
+    // 윤곽이 절입 축과 나란하면(길이 홈은 가로 축, 가로 홈은 긴 축) 홈을 낼 수 없다
+    if (ang1 >= 90 || ang2 >= 90 || (face ? Math.abs(sn) : Math.abs(cs)) <= 1e-9) {
+      shapeBad();
+      return;
+    }
+    // t = 폭 방향(윤곽을 따라 홈 쪽), n = 깊이 방향(윤곽에 수직, 재료 쪽), e = 절입 방향(축과 나란히 재료 쪽)
+    const tsg = Math.sign(face ? sn * xSide : cs * zSide);
+    const t: P2 = [tsg * cs, tsg * sn];
+    let n: P2 = [-t[1], t[0]];
+    if ((face ? n[0] * zSide : n[1] * xSide) < 0) n = [-n[0], -n[1]];
+    const e: P2 = face ? [zSide, 0] : [0, xSide];
+    const ne = n[0] * e[0] + n[1] * e[1];
+    const tan1 = Math.tan(ang1 * DEG);
+    const tan2 = Math.tan(ang2 * DEG);
+    if (wg - dg * (tan1 + tan2) <= tol) {
+      shapeBad();
+      return;
+    }
+    const u0 = at(1) * this.axScale[a0]!;
+    const v0 = at(0) * xl;
+    const G = (tt: number, nn: number): P2 => [u0 + tt * t[0] + nn * n[0], v0 + tt * t[1] + nn * n[1]];
+    const nnOf = (p: P2): number => (p[0] - u0) * n[0] + (p[1] - v0) * n[1];
+    const ttOf = (p: P2): number => (p[0] - u0) * t[0] + (p[1] - v0) * t[1];
+    const L = (p: P2, q: P2): G7xEl => g7xLine(p[0], p[1], q[0], q[1]);
+    const chamfer = hi === 0 ? 'chamferHyp' : 'chamferLeg';
+    const corner = (k: number, v: number | undefined): G7xCorner[] => {
+      const x = (v ?? 0) * s;
+      return x > 0 ? [{ at: k, kind: 'round', size: x }] : x < 0 ? [{ at: k, kind: chamfer, size: -x }] : [];
+    };
+    // 다듬질 윤곽: 시작 쪽 윤곽 → 옆면 → 바닥 → 옆면 → 다른 쪽 윤곽(모서리를 넣지 못하면 알람 61603)
+    const lp = 10 * (wg + dg + Math.abs(at(7) * s) + Math.abs(at(8) * s)) + 1;
+    const fin = g7xCorners(
+      [L(G(-lp, 0), G(0, 0)), L(G(0, 0), G(dg * tan1, dg)), L(G(dg * tan1, dg), G(wg - dg * tan2, dg)), L(G(wg - dg * tan2, dg), G(wg, 0)), L(G(wg, 0), G(wg + lp, 0))],
+      [...corner(0, a[7]), ...corner(1, a[9]), ...corner(2, a[10]), ...corner(3, a[8])],
+    );
+    const onBase = (el: G7xEl, depth: number): boolean =>
+      !el.arc && Math.abs(nnOf([el.su, el.sv]) - depth) <= 1e-7 * ext && Math.abs(nnOf([el.eu, el.ev]) - depth) <= 1e-7 * ext;
+    const els = fin.els;
+    const bi = els.findIndex((el) => onBase(el, dg));
+    if (fin.failed > 0 || bi < 0) {
+      shapeBad();
+      return;
+    }
+    // 홈 가운데(바닥 모서리 둘의 가운데 — 모서리가 넘으면 남은 바닥의 가운데)
+    const be = els[bi]!;
+    let tm = (dg * tan1 + wg - dg * tan2) / 2;
+    if (tm < ttOf([be.su, be.sv]) || tm > ttOf([be.eu, be.ev])) tm = (ttOf([be.su, be.sv]) + ttOf([be.eu, be.ev])) / 2;
+    const mid = G(tm, dg);
+    // 거친 깎기 윤곽: 여유만큼 안쪽(바닥 FAL1·옆면 FAL2), 바닥 모서리도 넣는다
+    const fal1 = Math.abs(at(11)) * s;
+    const fal2 = Math.abs(at(12)) * s;
+    const nb = dg - fal1;
+    const f1 = fal2 / Math.cos(ang1 * DEG);
+    const f2 = fal2 / Math.cos(ang2 * DEG);
+    const tB = nb * tan1 + f1;
+    const tC = wg - nb * tan2 - f2;
+    const roughOk = nb > tol && tC - tB > -tol;
+    const R1 = G(f1, 0);
+    const R2 = G(wg - f2, 0);
+    const rough = g7xCorners([L(R1, G(tB, nb)), L(G(tB, nb), G(tC, nb)), L(G(tC, nb), R2)], [...corner(0, a[9]), ...corner(1, a[10])]).els;
+    const poly = g7xPolyline(rough, Math.PI / 90).pts;
+    /** 점 m에서 절입 방향으로 거친 깎기 윤곽에 닿는 가장 깊은 거리(없으면 fb) */
+    const deepest = (m: P2, fb: number): number => {
+      let best = -Infinity;
+      for (let i = 0; i + 3 < poly.length; i += 2) {
+        const du = poly[i + 2]! - poly[i]!;
+        const dv = poly[i + 3]! - poly[i + 1]!;
+        const den = e[0] * dv - e[1] * du;
+        if (Math.abs(den) <= 1e-12 * Math.max(1, Math.hypot(du, dv))) continue;
+        const wu = poly[i]! - m[0];
+        const wv = poly[i + 1]! - m[1];
+        const mu = (wu * e[1] - wv * e[0]) / den;
+        if (mu >= -1e-9 && mu <= 1 + 1e-9) best = Math.max(best, (wu * dv - wv * du) / den);
+      }
+      return best > 0 ? best : fb;
+    };
+    const vrt = (a[16] ?? 0) !== 0 ? Math.abs(a[16]!) * s : this.displayInch ? 1 / 25.4 : 1;
+    const mm1 = this.displayInch ? 1 / 25.4 : 1;
+    const dtb = Math.max(0, at(14));
+    const lamB = nb / ne;
+    const add = (p: P2, k: number): P2 => [p[0] + k * e[0], p[1] + k * e[1]];
+    /** 축과 나란히 윤곽에서 _VRT 밖까지 */
+    const up = (p: P2): P2 => add(p, -(nnOf(p) / ne + vrt));
+
+    const { go, move, stopped } = this.cycleMover(line);
+    const cur = this.progPos();
+    let lu = cur[a0]!;
+    let lv = cur[a1]!;
+    const put = (g: 0 | 1 | 2 | 3, p: P2, c?: P2): void => {
+      if (g <= 1 && Math.abs(p[0] - lu) <= tol && Math.abs(p[1] - lv) <= tol) return;
+      lu = p[0];
+      lv = p[1];
+      move(g, [p[0] / this.axScale[a0]!, p[1] / this.axScale[a1]!], null, 0, c ? [c[0] / s, c[1] / s] : undefined);
+    };
+    const emit = (el: G7xEl): void => (el.arc ? put(el.sweep > 0 ? 3 : 2, [el.eu, el.ev], [el.cu, el.cv]) : put(1, [el.eu, el.ev]));
+    const rev = (el: G7xEl): G7xEl => ({ ...el, su: el.eu, sv: el.ev, eu: el.su, ev: el.sv, sweep: -el.sweep });
+    // 바깥 홈은 긴 축 먼저, 안 홈은 가로 축 먼저(4-218)
+    const approach = (p: P2): void => {
+      put(0, inner ? [lu, p[1]] : [p[0], lv]);
+      put(0, p);
+    };
+    const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    const zsdG0 = Math.round(this.zsd.get(4) ?? 0) === 1;
+    let first = true;
+    this.inCycle = true;
+    try {
+      // ① 자리마다 절입(첫 자리는 시작 쪽 옆, 끝 자리는 다른 쪽 옆 — 그 사이 같은 몫)
+      const span = tC - tB;
+      const nseg = span > tol ? (idep > 0 ? Math.min(Math.ceil(span / idep - 1e-9), 1e9) : 1) : 0;
+      const plunges = roughOk ? nseg + 1 : 0;
+      for (let k = 0; k < plunges; k++) {
+        if (!go()) break;
+        const tt = nseg > 0 ? tB + (span * k) / nseg : (tB + tC) / 2;
+        const M = add(G(tt, nb), -lamB);
+        if (first) approach(add(M, -vrt));
+        else put(0, add(M, -vrt));
+        const lam = deepest(M, lamB);
+        const m = idep > 0 ? Math.max(1, Math.min(Math.ceil(lam / idep - 1e-9), 1e9)) : 1;
+        for (let j = 1; j <= m; j++) {
+          if (j > 1 && !go()) break;
+          put(1, add(M, (lam * j) / m));
+          if (j < m) put(0, add(M, (lam * j) / m - mm1));
+        }
+        if (stopped()) break;
+        this.dwell(dtb);
+        let out = add(M, lam);
+        if (!first) {
+          out = [out[0] - mm1 * t[0], out[1] - mm1 * t[1]];
+          put(0, out);
+        }
+        put(first && !zsdG0 ? 1 : 0, up(out));
+        first = false;
+      }
+      // ② 옆면 각이 있으면 옆면을 한 번에(위에서 바닥 모서리까지)
+      const rb = rough.findIndex((el) => onBase(el, nb));
+      if (roughOk && rb >= 0 && !stopped()) {
+        if (ang1 > 0 && go()) {
+          put(0, up(R1));
+          put(1, R1);
+          for (let i = 0; i < rb; i++) emit(rough[i]!);
+          put(0, up([lu, lv]));
+        }
+        if (ang2 > 0 && go()) {
+          put(0, up(R2));
+          put(1, R2);
+          for (let i = rough.length - 1; i > rb; i--) emit(rev(rough[i]!));
+          put(0, up([lu, lv]));
+        }
+      }
+      // ③ 다듬질: 시작 쪽 가장자리 → 가운데, 다른 쪽 가장자리 → 가운데
+      if (!stopped()) {
+        const t1: P2 = [els[0]!.eu, els[0]!.ev];
+        if (first) approach(add(t1, -vrt));
+        else put(0, add(t1, -vrt));
+        put(1, t1);
+        for (let i = 1; i < bi; i++) emit(els[i]!);
+        put(1, mid);
+        put(0, up(mid));
+        const last = els[els.length - 1]!;
+        const t2: P2 = [last.su, last.sv];
+        put(0, add(t2, -vrt));
+        put(1, t2);
+        for (let i = els.length - 2; i > bi; i--) emit(rev(els[i]!));
+        put(1, mid);
+        put(0, up(mid));
+      }
+    } finally {
+      this.inCycle = false;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+    }
+    this.w.add(`${C}: 공구 폭을 몰라 폭 절입은 IDEP 이하의 같은 몫으로, 가공 꼴(VARI 일의 자리)·물러나는 길은 설명서 그림으로 정해 그림`, line);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
   }
 
   // ── 나사 깎기 CYCLE97(45차) ──

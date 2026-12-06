@@ -147,9 +147,9 @@ describe('CYCLE77 원 기둥 밀링(356차)', () => {
     for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) for (const w of all) expect(translate(w, code), `${code}: ${w}`).not.toMatch(/[가-힣]/);
   });
 
-  it('「지원하지 않음」 경고가 사라지고, 그 밖의 사이클(CYCLE93 선반 홈 — 358차가 CYCLE90을 그리게 되어 바꿈)은 그대로 경고만', () => {
-    const p = run(`${head()}CYCLE77(10, 0, 2, -5, , 20, 0, 0, 0, 0, 0, 500, 100, 2, 1)\nCYCLE93(10, 0, 1, -5)\nM30`);
-    expect(warns(p)).toEqual(['Siemens 사이클 CYCLE93은(는) 지원하지 않음(그리지 않음)']);
+  it('「지원하지 않음」 경고가 사라지고, 그 밖의 사이클(CYCLE930 ShopTurn 홈 — 358차가 CYCLE90을, 359차가 CYCLE93을 그리게 되어 바꿈)은 그대로 경고만', () => {
+    const p = run(`${head()}CYCLE77(10, 0, 2, -5, , 20, 0, 0, 0, 0, 0, 500, 100, 2, 1)\nCYCLE930(10, 0, 1, -5)\nM30`);
+    expect(warns(p)).toEqual(['Siemens 사이클 CYCLE930은(는) 지원하지 않음(그리지 않음)']);
     expect(cyc(p).length).toBe(9);
   });
 

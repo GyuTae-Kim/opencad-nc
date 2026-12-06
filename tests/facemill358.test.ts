@@ -208,9 +208,9 @@ describe('CYCLE90 나사 밀링(358차)', () => {
     for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) for (const w of all) expect(translate(w, code), `${code}: ${w}`).not.toMatch(/[가-힣]/);
   });
 
-  it('「지원하지 않음」 경고가 사라지고, 그 밖의 사이클(CYCLE93)은 그대로 경고만', () => {
-    const p = run(`${head()}CYCLE90(10, 0, 2, -4, , 20, 17, 2, 300, 3, 1, 0, 0)\nCYCLE93(10, 0, 1, -5)\nM30`);
-    expect(warns(p)).toEqual(['Siemens 사이클 CYCLE93은(는) 지원하지 않음(그리지 않음)']);
+  it('「지원하지 않음」 경고가 사라지고, 그 밖의 사이클(CYCLE930 — 359차가 CYCLE93을 그리게 되어 바꿈)은 그대로 경고만', () => {
+    const p = run(`${head()}CYCLE90(10, 0, 2, -4, , 20, 17, 2, 300, 3, 1, 0, 0)\nCYCLE930(10, 0, 1, -5)\nM30`);
+    expect(warns(p)).toEqual(['Siemens 사이클 CYCLE930은(는) 지원하지 않음(그리지 않음)']);
     // 밖 나사(깊이 4·피치 2): 후퇴 면·시작 자리·안전 거리 G0 셋, Δz 자리 G1, 들어가기, 나선 반 바퀴 넷(2바퀴), 나오기, 후퇴 면
     expect(cyc(p).length).toBe(11);
   });
