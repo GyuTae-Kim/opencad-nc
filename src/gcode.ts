@@ -751,6 +751,8 @@ interface Frame {
   /** 범위 실행이 끝나면 급속으로 돌아갈 점(G70 시작점)과 그 줄 */
   back?: [number, number, number];
   backLine?: number;
+  /** Haas G150 범용 포켓: 층마다 부프로그램을 다시 부른다(프로그램 좌표 — 시작 구멍 x·y, R 평면 r, 마지막 깊이 z, 층 절입 q, 지금 층 깊이 at·층 수 n, G150 줄) */
+  pocket?: { x: number; y: number; r: number; z: number; q: number; at: number; n: number; line: number };
 }
 
 export { affine, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, ZERO3, type Affine } from './affine';
@@ -1126,6 +1128,7 @@ export class Runner extends NcEmitter {
       this.ended = true;
       return true;
     }
+    if (f.pocket && this.pocketLayerEnd(f)) return false;
     if (f.reps > 1) {
       f.reps--;
       this.pc = f.start;
@@ -1209,7 +1212,8 @@ export class Runner extends NcEmitter {
 
   /** 54차: 고리 상태 서명 — 부르기 틀(번호·남은 횟수), WHILE·DO 틀, o-코드 반복 남은 횟수·조건 갈래, G70 범위 끝(repeatStop) */
   protected loopSig(): string {
-    return `${this.stack.map((f) => `${this.frameId(f)}.${f.reps}`).join(',')}|${this.loops.map((l) => `${l.m}.${l.line}`).join(',')}|${[...this.repeatLeft].join(';')}|${[...this.ifTaken].join(';')}|${this.rangeEnd}`;
+    // G150 포켓 틀은 층 수도 반복 상태(층마다 같은 부프로그램 줄로 되돌아간다 — 352차)
+    return `${this.stack.map((f) => `${this.frameId(f)}.${f.reps}${f.pocket ? `.${f.pocket.n}` : ''}`).join(',')}|${this.loops.map((l) => `${l.m}.${l.line}`).join(',')}|${[...this.repeatLeft].join(';')}|${[...this.ifTaken].join(';')}|${this.rangeEnd}`;
   }
 
   /** 이동 한도에 닿았으면(또는 G7x 구간 상한으로 멈췄으면) 그 줄에 한 번 경고하고 true(읽기를 멈춘다) */
@@ -1588,6 +1592,8 @@ export class Runner extends NcEmitter {
     let tlcOn = false;
     /** Haas 볼트 구멍 패턴(G70·G71·G72) */
     let boltG = -1;
+    /** Haas G150 범용 포켓 */
+    let g150 = false;
     for (let k = 0; k < blk.gCount; k++) {
       let g = blk.g[k]!;
       if (this.lathe) {
@@ -1800,6 +1806,14 @@ export class Runner extends NcEmitter {
             this.selectWcs(Math.max(0, Math.round(blk.val[7]!) - 1), line);
             blk.has[7] = 0;
           } else this.polar = false;
+          break;
+        case 1500:
+          // Haas G150 범용 포켓(밀링). 그 밖에서는 모르는 G(블록의 좌표는 이동이 아니다)
+          if (this.dialect === 'haas' && !this.lathe) g150 = true;
+          else {
+            this.w.add('지원하지 않는 G150', line);
+            if (unknownG < 0) unknownG = g;
+          }
           break;
         case 700:
         case 710:
@@ -2046,6 +2060,12 @@ export class Runner extends NcEmitter {
     // 원형 포켓(G12·G13): 지금 자리를 중심으로
     if (pocket >= 0) {
       this.circPocket(blk, line, pocket === 130);
+      return this.endBlock(blk, line);
+    }
+    // Haas G150 범용 포켓: 같은 블록의 모달 낱말(G80 취소·이동 꼴)은 남기고, 층마다 P 부프로그램을 부른다
+    if (g150) {
+      this.modalOnly(motionG, cycleG);
+      this.g150(blk, line);
       return this.endBlock(blk, line);
     }
     // 모르는(또는 매개변수만 받는) G가 있는 블록의 좌표는 이동이 아니다 — 그리지 않는다
@@ -3062,6 +3082,85 @@ export class Runner extends NcEmitter {
     }
     if (ringCap) this.guardStop(`${name}: 원이 ${RING_MAX}개를 넘어 그 뒤 원은 건너뛰고 마무리 원으로 감`, line);
     this.known = 7;
+  }
+
+  /**
+   * Haas G150 범용 포켓(352차): P = 포켓 윤곽 부프로그램(N 번호를 먼저, 없으면 O 프로그램 — G01·G02·G03 XY, 첫 이동 = 시작 구멍에서 가장자리로,
+   * 마지막 이동 = 그 가장자리 점), X·Y = 시작 구멍, R = 급속 R 평면, Z = 마지막 깊이, Q = R 평면부터 층 절입(Haas G 코드 설명 — G91이면 R은
+   * 처음 높이부터·Z는 R부터 증분, 고정 사이클과 같게). 시작 구멍 위 R 평면에서 층마다 곧게 내려가 부프로그램을 한 번 돌고 시작 구멍으로
+   * 돌아온다(pocketLayerEnd). 층 사이 길·끝난 뒤 R 평면·R이 없을 때 지금 높이는 정한 것. I·J 거친 깎기(지그재그)와 K 다듬질 여유(K를 남긴
+   * 거친 윤곽 뒤 마지막 깊이의 다듬질)는 그리지 않고 알린다 — 층마다 프로그램 윤곽 그대로
+   */
+  protected g150(blk: Block, line: number): void {
+    const miss = !blk.has[LP] ? 'P' : !blk.has[LZ] ? 'Z' : !blk.has[LQ] || !blk.val[LQ] ? 'Q' : '';
+    if (miss) {
+      this.w.add(`G150 범용 포켓에 ${miss}이(가) 없음 — 그리지 않음`, line);
+      return;
+    }
+    const p = Math.round(blk.val[LP]!);
+    let kind: Frame['kind'] = 'm97';
+    let start = this.findN(p);
+    if (start < 0) {
+      const o = this.buildOIndex().get(p);
+      if (o === undefined) {
+        this.missingProgram(`O${p}`, `부프로그램 O${p}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
+        return;
+      }
+      kind = 'm98';
+      start = o + 1;
+    }
+    if (this.stack.length >= MAX_CALL_DEPTH) {
+      this.w.add('부프로그램 호출이 너무 깊음 — 멈춤', line);
+      this.ended = true;
+      return;
+    }
+    const c = this.progPos();
+    const top = c[2]!;
+    const x = blk.has[LX] ? (this.incAxis(blk, 0) ? c[0]! : 0) + blk.val[LX]! * this.axScale[0]! : c[0]!;
+    const y = blk.has[LY] ? (this.incAxis(blk, 1) ? c[1]! : 0) + blk.val[LY]! * this.axScale[1]! : c[1]!;
+    const sc = this.axScale[2]!;
+    const r = blk.has[LR] ? (this.absolute ? 0 : top) + blk.val[LR]! * sc : top;
+    const z = (this.absolute ? 0 : r) + blk.val[LZ]! * sc;
+    const q = Math.abs(blk.val[LQ]!) * sc;
+    const at = Math.max(r - q, z);
+    this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
+    this.pocketGo(MOVE_RAPID, x, y, top, line);
+    this.pocketGo(MOVE_RAPID, x, y, r, line);
+    this.pocketGo(MOVE_FEED, x, y, at, line);
+    this.known = 7;
+    const f = this.stack[this.stack.length - 1]!;
+    this.stack.push({ kind, ret: line + 1, start, reps: 1, locals: f.locals, named: f.named, pocket: { x, y, r, z, q, at, n: 1, line } });
+    this.pc = start;
+  }
+
+  /**
+   * G150 층 하나(부프로그램 한 번)가 끝남(M99·파일 끝): 시작 구멍으로 돌아와, 남은 층이 있으면 다음 깊이(R − Q·n, 마지막은 Z)로 내려가
+   * 부프로그램 처음으로 가고 true. 마지막 층이면 R 평면으로 올라가고 false(부른 곳으로 돌아감). 층 수 안전장치(LATHE_LAYER_MAX)에 닿으면 바닥 층으로
+   */
+  protected pocketLayerEnd(f: Frame): boolean {
+    const k = f.pocket!;
+    this.pocketGo(MOVE_FEED, k.x, k.y, k.at, k.line);
+    if (k.at > k.z + 1e-9) {
+      let next = k.r - (k.n + 1) * k.q;
+      if (k.n >= LATHE_LAYER_MAX && next > k.z) {
+        this.guardStop(`G150: 층이 ${LATHE_LAYER_MAX}개를 넘어 그 뒤 층은 건너뛰고 바닥 층으로 감`, k.line);
+        next = k.z;
+      }
+      k.at = next > k.z + 1e-9 ? next : k.z;
+      k.n++;
+      this.pocketGo(MOVE_FEED, k.x, k.y, k.at, k.line);
+      this.pc = f.start;
+      return true;
+    }
+    this.pocketGo(MOVE_RAPID, k.x, k.y, k.r, k.line);
+    return false;
+  }
+
+  /** G150 층 사이 이동 하나(프로그램 좌표 → 표시 좌표) */
+  private pocketGo(kind: number, x: number, y: number, z: number, line: number): void {
+    const t = [x, y, z];
+    this.toDisplay(t, t);
+    this.emit(kind, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
   }
 
   // ── 선반 ──
@@ -4360,6 +4459,8 @@ export class Runner extends NcEmitter {
       this.ended = true;
       return;
     }
+    // G150 포켓 윤곽: 다음 층이 남았으면 다시 부른다
+    if (f.pocket && this.pocketLayerEnd(f)) return;
     if (f.reps > 1) {
       f.reps--;
       this.pc = f.start;
