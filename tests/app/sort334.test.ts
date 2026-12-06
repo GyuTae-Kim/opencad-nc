@@ -99,6 +99,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
   ['src/emitter.ts', 1, '정보 탭 공구 표 — 처음 쓴 줄·번호(수)'],
+  ['src/gcode.ts', 2, 'G150 거친 깎기 패스 — 변 차례·패스와 만나는 자리(내부 — 수, 353차)'],
   ['src/lathe-g7x.ts', 4, '선반 사이클(내부 — 수)'],
   ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],
   ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],

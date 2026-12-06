@@ -1256,6 +1256,7 @@
   "G76: P(절입 방식)는 1~4 — P1로 그림": "G76: P (infeed method) must be 1 to 4 — drawn as P1",
   "G150 범용 포켓에 {0}이(가) 없음 — 그리지 않음": "G150 general-purpose pocket has no {0} — not drawn",
   "G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림": "G150 general-purpose pocket: I/J roughing and the K finishing allowance are not drawn — only the pocket contour at each depth level",
+  "G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음": "G150 general-purpose pocket: the K finishing allowance is not drawn — each depth level is cut out to the programmed contour",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: no depth (DP, DPR) — not drawn",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: invalid machining type (VARI = {1}) — not drawn",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: no count (NUM) — not drawn",

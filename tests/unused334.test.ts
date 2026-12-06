@@ -76,7 +76,8 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/lathe-g7x.ts', ['G7xMove', 'C95Kind'], PUBLIC],
   ['src/model.ts', ['NcMoveKindName', 'NcMoves', 'NcArcs', 'NcHoles'], PUBLIC],
   ['src/scene.ts', ['edgeBandSegments'], PUBLIC],
-  ['src/sl.ts', ['slLoopDist', 'slStartNear'], PUBLIC],
+  // slLoopDist는 353차부터 gcode.ts G150 거친 깎기 길(윤곽 위 판정)이 쓴다
+  ['src/sl.ts', ['slStartNear'], PUBLIC],
   ['src/view/vlist.ts', ['ListWindow', 'LIST_MAX_PX', 'scrollTopForTop', 'VirtualListOptions'], PUBLIC],
   ['src/xml.ts', ['XmlProblem', 'XmlParseOptions', 'decodeXmlEntities'], PUBLIC],
   ['src/app/aim.ts', ['AimOptions'], TYPE],

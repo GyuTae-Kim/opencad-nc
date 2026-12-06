@@ -1256,6 +1256,7 @@
   "G76: P(절입 방식)는 1~4 — P1로 그림": "G76: P (Zustellart) muss 1 bis 4 sein — als P1 gezeichnet",
   "G150 범용 포켓에 {0}이(가) 없음 — 그리지 않음": "G150-Universaltasche ohne {0} — nicht gezeichnet",
   "G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림": "G150-Universaltasche: I/J-Schruppen und K-Schlichtaufmaß werden nicht gezeichnet — nur die Taschenkontur je Zustellebene",
+  "G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음": "G150-Universaltasche: K-Schlichtaufmaß wird nicht gezeichnet — jede Zustellebene wird bis zur programmierten Kontur ausgeräumt",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: keine Tiefe (DP, DPR) — nicht gezeichnet",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: ungültige Bearbeitungsart (VARI = {1}) — nicht gezeichnet",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: keine Anzahl (NUM) — nicht gezeichnet",
