@@ -70,10 +70,13 @@ import { loadPanelInfo } from '../../src/app/panel';
 import { SETTINGS_KEY, loadSettings } from '../../src/app/settings';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
+import { useFastClosest } from './fast-closest';
 import { useSimTimers } from './sim-timers';
 
 // 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
 useSimTimers();
+// 355차(CI 시간): 번역층이 마디마다 부르는 closest를 이 파일 동안 기억하는 matches 오르기로(fast-closest.ts — CPU 표본의 28%가 jsdom closest). 단언은 그대로
+useFastClosest();
 
 /** 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에) */
 class FakeWorker {
