@@ -738,6 +738,13 @@ export class NcViewerApp implements PanelHost {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.stampRecent();
     });
+    // 363차: 연결이 돌아오면 끊긴 동안 그린 늦은 조각 받기 실패 글(dom.ts failText 「인터넷 연결이 끊겨 …. 연결되면 다시 시도하십시오.」)과 버튼을 지금 연결 상태로 다시 그린다 —
+    // 전에는 시작 화면 오류 칸·탭 몸통이 다른 일로 다시 그릴 때까지 끊긴 때 글로 남았다(끊긴 채 눌러 본 다시 시도면 214차 「새로 고침」이어야 할 버튼도 「다시 시도」).
+    // 탭 몸통은 실패 글이 있을 때만(깎기 계산 오류 칸 sim-status 뺌). 알림 상자(8초)·워커 받기 실패 글(workerFault — 까닭이 지난 일로 맞음)은 그대로
+    window.addEventListener('online', () => {
+      if (this.startFail && !this.startError.hidden) this.renderStartFail();
+      if (this.panel.body.querySelector('p[data-fail]:not(.sim-status)')) this.panel.refresh();
+    });
 
     this.applyThemeUi();
     this.renderToolbar();
