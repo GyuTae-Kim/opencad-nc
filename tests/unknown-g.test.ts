@@ -21,7 +21,8 @@ G1 X20 F100`);
       [20, 10, 50],
     ]);
     expect(p.warnings.some((w) => w.includes('G22 블록의 좌표는 이동으로 그리지 않음'))).toBe(true);
-    expect(p.warnings.some((w) => w.includes('G150 블록의 좌표는 이동으로 그리지 않음'))).toBe(true);
+    // G150은 Haas 표지라 이 프로그램은 Haas로 읽는다 — 352차부터 범용 포켓으로 P 부프로그램을 찾고, 없으면 그리지 않고 알린다
+    expect(p.warnings.some((w) => w.includes('부프로그램 O1을(를) 찾지 못함'))).toBe(true);
     expect(p.warnings.some((w) => w.includes('G47 블록의 좌표는 이동으로 그리지 않음'))).toBe(true);
   });
 

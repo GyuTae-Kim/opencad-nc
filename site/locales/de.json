@@ -1254,6 +1254,8 @@
   "G76: L(테이퍼 고르기)은 0~3 — 테이퍼 없이 그림": "G76: L (Kegelauswahl) muss 0 bis 3 sein — ohne Kegel gezeichnet",
   "G76: A(공구 끝 각)는 0~120 — 패스를 옮기지 않음": "G76: A (Werkzeugspitzenwinkel) muss 0 bis 120 sein — Durchgänge werden nicht versetzt",
   "G76: P(절입 방식)는 1~4 — P1로 그림": "G76: P (Zustellart) muss 1 bis 4 sein — als P1 gezeichnet",
+  "G150 범용 포켓에 {0}이(가) 없음 — 그리지 않음": "G150-Universaltasche ohne {0} — nicht gezeichnet",
+  "G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림": "G150-Universaltasche: I/J-Schruppen und K-Schlichtaufmaß werden nicht gezeichnet — nur die Taschenkontur je Zustellebene",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: keine Tiefe (DP, DPR) — nicht gezeichnet",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: ungültige Bearbeitungsart (VARI = {1}) — nicht gezeichnet",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: keine Anzahl (NUM) — nicht gezeichnet",
