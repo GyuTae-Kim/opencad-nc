@@ -2374,6 +2374,8 @@ export class NcViewerApp implements PanelHost {
     try {
       // 106차(코어 0.114.0): 그래픽 문맥을 잃은 동안(가운데 안내가 뜬 동안)은 코어가 빈 그림 대신 거절해 아래 catch 알림이 된다
       const b = await v.toBlob('image/png');
+      // 350차(STEP 359차 꼴): 기다리는 사이 다른 파일을 열어 문서가 바뀌었으면 떠난 문서의 그림·알림을 버린다(다시 읽기는 같은 문서 — 그대로 저장)
+      if (this.doc !== d) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
       // 267차: 문서 이름은 남의 글 — 금지·제어·방향 글자·예약 이름·255바이트·빈·점 이름을 한 곳에서 다듬는다(문서가 있어 판단 띠 조각을 받은 뒤)
@@ -2383,6 +2385,8 @@ export class NcViewerApp implements PanelHost {
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       toast('지금 화면을 PNG로 저장했습니다.', 'info', 2500);
     } catch (e) {
+      // 350차: 떠난 문서의 실패도 알림 없이 버린다(335차 늦은 오류 꼴)
+      if (this.doc !== d) return;
       // 107차: 까닭(코어 Error 글)까지 화면 언어로 — 번역층은 {0} 자리 값을 그대로 둔다(uiText와 같은 글 — 202차: 원문을 든 mixSpan)
       // 253차: 메모리 부족(그림·임시 주소를 만들 메모리)은 읽기 밖 글
       // 325차: 날 글(브라우저 캔버스 글 등)은 lang="en" 자리(protocol.ts errorParts — 측정 도구·깎기 조각 알림도)
