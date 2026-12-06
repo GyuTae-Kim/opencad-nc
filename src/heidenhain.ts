@@ -3,7 +3,7 @@
  *
  * 지원: BEGIN/END PGM(단위), BLK FORM 0.1/0.2(공작물 상자), TOOL DEF(반지름 → 지름), TOOL CALL(번호·이름, 축, S, F),
  * L(FMAX·F·R0/RL/RR·M), CC(극), C(DR±), CR(R±), CT(접선 호), LP·CP(극좌표, IPA 나선), Q 변수(Qn = 식, FN 0~8),
- * CYCL DEF 200·201·202·203·205·240·206·207·209·1(드릴 계열)과 CYCL CALL·M99·M89, CYCL DEF 7(원점 이동),
+ * CYCL DEF 200·201·202·203·205·240·241(싱글 립 깊은 구멍 — 367차)·206·207·209·1(드릴 계열)과 CYCL CALL·M99·M89, CYCL DEF 7(원점 이동),
  * 밀링 사이클 208(보어 밀링 나선)·251(사각 포켓)·252(원 포켓)·253(홈)·254(원호 홈 — 366차)·256(사각 보스)·257(원 보스)·232(정면 밀링),
  * 다듬질 사이클(365차) 212(사각 포켓)·213(사각 보스)·214(원 포켓)·215(원 보스),
  * SL 사이클(48차) 14 윤곽·20 윤곽 자료·21 예비 드릴·22 거친 깎기·23 바닥 다듬질·24 옆면 다듬질(윤곽 부프로그램을 읽어 포켓 − 섬 면을 깎는 길 — sl.ts),
@@ -987,7 +987,7 @@ class HRunner extends NcEmitter {
       if (sub === 0) this.w.add(`CYCL DEF ${major}은(는) 지원하지 않음`, line);
       return;
     }
-    if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215].includes(major)) {
+    if ([200, 201, 202, 203, 205, 240, 241, 206, 207, 209, 204, 208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215].includes(major)) {
       this.cycle = { n: major, ok: true };
       if (major === 204) this.w.add(`CYCL DEF ${major}은(는) 드릴처럼(내려가서 올라옴) 그림`, line);
       return;
@@ -1183,7 +1183,7 @@ class HRunner extends NcEmitter {
    *   GLOBAL DEF 125의 Q345=1이면 늘 2차 안전 거리. 윗면이 다른 위치가 섞이면 가장 높은 윗면으로(설명서: 점 패턴의 안전 높이는 패턴 안 모든 Z의 최댓값으로 셈)
    * - 공구 축은 급속(FMAX)으로 올리고, 작업 평면은 그 블록의 F(없으면 마지막 이송, FMAX면 급속)로 옮긴 뒤 사이클을 부른다. 위치마다 끝나면 안전 높이로 올린다
    * - 위치마다 공작물 윗면은 Q203 + 패턴의 Z(사이클이 읽는 Q203을 잠시 바꾸고 되돌린다). 원점 이동은 지금 것을 더한다
-   * 200~209·240·251~257(지금 자리에서 하는 사이클)만 — 예전 꼴 사이클 1·2·17과 시작점을 따로 받는 232는 부르지 않고 경고.
+   * 200~209·240·241·251~257(지금 자리에서 하는 사이클)만 — 예전 꼴 사이클 1·2·17과 시작점을 따로 받는 232는 부르지 않고 경고.
    * PATTERN DEF는 공구 축 Z에서만 쓴다(다른 축이면 경고). 점 표(SEL PATTERN)는 읽지 않는다
    */
   private cycleCallPat(T: string[], line: number): void {
@@ -1294,6 +1294,17 @@ class HRunner extends NcEmitter {
       this.emit(kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
     };
     go(MOVE_RAPID, rD);
+    if (c.n === 241) {
+      // 367차 사이클 241(iTNC 530 사이클 설명서 670388-25 3.10절 98쪽 차례 2·99쪽 Q379·Q253): 깊어진 시작점 Q379(윗면 기준)가 있으면
+      // 위치 잡기 이송 Q253(0·99999 이상이면 급속)으로 그 위 안전 거리까지 내려가 거기서 뚫는다 — 바닥보다 깊으면 바닥에서 멈춤
+      const deep = Math.abs(Q('Q379', 0));
+      if (deep > 0) {
+        const pre = Q('Q253', 0);
+        const z = surface + up * (setup - deep);
+        this.feed = pre;
+        go(pre > 0 && pre < 99999 ? MOVE_FEED : MOVE_RAPID, up * (z - zD) > 0 ? z : zD);
+      }
+    }
     this.feed = feed;
     const first = this.mb.count;
     if (peck > 0) {
@@ -1314,6 +1325,12 @@ class HRunner extends NcEmitter {
     } else go(MOVE_DRILL, zD);
     this.dwell(dwellBottom);
     if (c.n === 201 || c.n === 206 || c.n === 207 || c.n === 209 || c.n === 2 || c.n === 17) go(MOVE_FEED, rD);
+    if (c.n === 241) {
+      // 241 물러남(98쪽 차례 5·99쪽 Q208): 물러남 이송 Q208로 안전 거리까지(0이면 뚫는 이송 Q206, 99999 이상이면 급속)
+      const ret = Q('Q208', 0);
+      if (ret > 0 && ret < 99999) this.feed = ret;
+      go(ret >= 99999 ? MOVE_RAPID : MOVE_FEED, rD);
+    }
     go(MOVE_RAPID, clear);
     if (this.mb.count > first) {
       const top = [0, 0, 0];
