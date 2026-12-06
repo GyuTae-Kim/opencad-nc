@@ -196,9 +196,9 @@ describe('여러 파일을 한 작업으로 열기', () => {
     await app.openFiles([textFile('main.nc', MAIN), textFile('O1001.nc', SUB)]);
     window.opencadApp!.setPanelTab('tools');
     const titles = [...root.querySelectorAll('tr.clickable')].map((r) => r.getAttribute('title'));
-    // T1은 주 프로그램 4번 줄, T7은 O1001.nc 2번 줄(이은 글에서는 13번째 줄)
-    expect(titles[0]).toBe('처음 나온 줄 4');
-    expect(titles[1]).toMatch(/^처음 나온 줄 2( · |$)/);
+    // T1은 주 프로그램 4번 줄, T7은 O1001.nc 2번 줄(이은 글에서는 13번째 줄). 347차: 그 줄이 든 파일 이름도(「파일 · N」 — 보정 경로 경고 jobLineText 꼴)
+    expect(titles[0]).toBe('처음 나온 줄 main.nc · 4');
+    expect(titles[1]).toMatch(/^처음 나온 줄 O1001\.nc · 2( · |$)/);
   });
 
   it('정보 탭에서 주 프로그램을 바꾸면 다시 잇고(이름도 바뀜), 다시 읽기는 같은 작업을 유지한다', async () => {

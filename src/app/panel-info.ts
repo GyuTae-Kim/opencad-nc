@@ -189,11 +189,15 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     // 312차(WCAG 1.1.1): 색 견본은 바탕색만 칠한 빈 칸이라 화면 읽기에 빈 칸이었다(3D 보기 공구 경로 색 — 열 머리 「색」) — 그림 역할과 그 색 값(rgb — 한글 없는 글이라
     // 번역층은 그대로, 새 원문 0)을 이름으로. 보이는 꼴 그대로
     const rgb = rgbCss(t.color ?? [0.5, 0.5, 0.5]);
+    // 347차: 여러 파일 작업이면 풍선 글에 그 줄이 든 파일 이름도 — 그 파일 안 번호만이라 부프로그램 파일에서 처음 나온 공구(O1001.nc 2번 줄)가 주 프로그램의 같은 번호 줄로
+    // 읽혔다(코드 줄 번호 칸·상태 막대·경고 줄은 「파일 · 줄」 — 62차). 있는 틀 「처음 나온 줄 {0}」에 보정 경로 경고(payload.ts jobLineText)와 같은 「파일 · N」(새 원문 0).
+    // 파일 이름은 파일 글(mixText — 그 속성은 data-i18n-keep으로 번역층이 건너뛰고, 언어를 바꾸면 앱이 패널을 다시 그림). 파일 하나는 그대로(번역층이 옮김)
+    const firstAt = selLine < 0 ? null : jobLineOf(d.job, t.firstLine);
     // 174차(WCAG 4.1.2): 강조한 공구 줄은 바탕으로만 보여 화면 읽기가 몰랐다 — 표 줄의 aria-selected는 격자 안에서만 뜻이 있어 클래스와 같은 자리에서 aria-current(한 표에 하나)
     const tr = h(
       'tr',
       // 342차: 풍선 글의 줄 번호(그 파일 안 줄)는 상태 막대 「줄 N」과 같은 셈 수 꼴(fmtInt — 전에는 「처음 나온 줄 1002」 ↔ 「줄 1,002」)
-      { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : `처음 나온 줄 ${fmtInt(jobLineOf(d.job, t.firstLine)?.local ?? t.firstLine + 1)}` },
+      { class: `${selLine < 0 ? '' : 'clickable'}${cur ? ' current' : ''}${visible ? '' : ' off'}`, 'aria-current': cur ? 'true' : null, title: selLine < 0 ? '이동 없음' : firstAt ? mixText(['처음 나온 줄 ', fileText(firstAt.file), ` · ${fmtInt(firstAt.local)}`]) : `처음 나온 줄 ${fmtInt(t.firstLine + 1)}`, 'data-i18n-keep': firstAt ? 'title' : null },
       // 302차: 공구를 부르는 칸(번호, 이름만 있는 공구는 이름 — 눈 단추 이름과 같은 who)에 id — Z 최저 단추 이름이 가리킨다(minZCell)
       h('td', {}, eye),
       h('td', {}, h('span', { class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:${rgb}` })),
