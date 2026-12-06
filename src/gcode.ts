@@ -1022,6 +1022,8 @@ export class Runner extends NcEmitter {
   protected g73: [number, number, number] = [0, 0, 1];
   protected peckE = 0;
   protected thread: { m: number; dmin: number; d: number } = { m: 1, dmin: 0, d: 0 };
+  /** 한 블록 꼴 G76(Haas·Fanuc 10/11)의 D = 첫 절입(보정 번호로 읽기 전에 떼어 둔 값, 없으면 NaN — 351차) */
+  protected threadD = NaN;
 
   // 프로그램 흐름
   protected pc = 0;
@@ -3146,6 +3148,8 @@ export class Runner extends NcEmitter {
         this.lcmd = g;
         // 한 블록 꼴 G71/G72 … D(절입)는 보정 번호가 아니다
         if (blk.has[LD] && (g === 710 || g === 720)) this.roughD = this.incVal(blk, LD);
+        // 한 블록 꼴 G76 … D(첫 절입)도 같다
+        this.threadD = blk.has[LD] && g === 760 ? this.incVal(blk, LD) : NaN;
         blk.has[LD] = 0;
         return 0;
     }
@@ -3837,7 +3841,7 @@ export class Runner extends NcEmitter {
     this.known = 7;
   }
 
-  /** G76 나사 사이클: 깊이를 나눠 여러 번 깎는다(Fanuc 두 블록 꼴, LinuxCNC P·Z·I·J·K 꼴) */
+  /** G76 나사 사이클: 깊이를 나눠 여러 번 깎는다(Fanuc 두 블록 꼴, Haas·Fanuc 10/11 한 블록 꼴(351차), LinuxCNC P·Z·I·J·K 꼴) */
   protected threadCycle(blk: Block, line: number): void {
     const xs = this.pos[0]!;
     const zs = this.pos[2]!;
@@ -3864,6 +3868,8 @@ export class Runner extends NcEmitter {
         if (blk.has[LR]) this.thread.d = Math.abs(blk.val[LR]!) * this.scale;
         return;
       }
+      // 한 블록 꼴(Haas·Fanuc 10/11): 좌표 블록에 K(나사 높이)나 D(첫 절입) — 두 블록 꼴 둘째 블록은 K·D를 쓰지 않는다
+      if (blk.has[LK] || Number.isFinite(this.threadD)) return this.oneBlockThread(blk, line, xs, zs);
       const t = this.targets(blk, false);
       xt = t[0]!;
       zt = t[2]!;
@@ -3891,6 +3897,58 @@ export class Runner extends NcEmitter {
     if (passCap) this.guardStop(`G76: 나사 절입이 ${THREAD_PASS_MAX}번을 넘어 그 뒤 절입은 건너뜀`, line);
     const more = this.blockLoop();
     for (let m = 0; m < again && more(); m++) pass(xt);
+    this.known = 7;
+  }
+
+  /**
+   * 한 블록 꼴 G76(Haas 선반 G 코드 설명·Fanuc 10/11 테이프 꼴 — 351차): X·Z = 골 끝, K = 나사 높이(반지름), D = 첫 절입,
+   * I = 테이퍼(두 블록 꼴 R과 같은 꼴 — 시작 반지름 − 끝 반지름), A = 공구 끝 각(0~120),
+   * P = 절입 방식(1 한 날·같은 넓이 — 없으면 1, 2 두 날·같은 넓이, 3 한 날·같은 깊이, 4 두 날·같은 깊이).
+   * 같은 넓이는 n번째 깊이 D·√n, 같은 깊이는 D·n(K에서 멈춤). 소수점 없는 K·D는 최소 입력 단위(두 블록 꼴 P·Q와 같게).
+   * 한 날은 패스 시작 Z를 (깊이 − K) × tan(A/2)만큼 깎는 방향으로 옮기고(LinuxCNC Q와 같은 기준 — 나사 높이 패스가 시작 Z, 정한 것),
+   * 두 날은 패스마다 옮기는 쪽을 번갈아(정한 것). 기계 설정(다듬질 여유·모따기·최소 절입)과 Q(시작 각)는 보지 않는다. 끝나면 시작점으로
+   */
+  protected oneBlockThread(blk: Block, line: number, xs: number, zs: number): void {
+    const t = this.targets(blk, false);
+    const xt = t[0]!;
+    const zt = t[2]!;
+    const k = blk.has[LK] ? this.incVal(blk, LK) : 0;
+    const d1 = Number.isFinite(this.threadD) ? this.threadD : k;
+    const taper = blk.has[LI] ? blk.val[LI]! * this.scale : 0;
+    let way = blk.has[LP] ? blk.val[LP]! : 1;
+    if (!(way === 1 || way === 2 || way === 3 || way === 4)) {
+      this.w.add('G76: P(절입 방식)는 1~4 — P1로 그림', line);
+      way = 1;
+    }
+    const ang = blk.has[LA] ? blk.val[LA]! : 0;
+    let ta = 0;
+    if (ang < 0 || ang > 120) this.w.add('G76: A(공구 끝 각)는 0~120 — 패스를 옮기지 않음', line);
+    else ta = Math.tan((ang * Math.PI) / 360);
+    const sg = xt < xs ? 1 : -1; // 바깥나사면 산(xt + k)에서 안쪽으로
+    const dirZ = zt < zs ? -1 : 1;
+    const tol = 1e-9 * Math.max(1, Math.abs(zs), Math.abs(zt));
+    const depths: number[] = [];
+    let d = 0;
+    for (let n = 1; n <= THREAD_PASS_MAX && d1 > 0; n++) {
+      d = Math.min(k, way <= 2 ? d1 * Math.sqrt(n) : d1 * n);
+      depths.push(d);
+      if (d >= k) break;
+    }
+    const passCap = depths.length >= THREAD_PASS_MAX && d < k;
+    if (!depths.length) depths.push(k);
+    for (let n = 0; n < depths.length; n++) {
+      const dn = depths[n]!;
+      const x = xt + sg * (k - dn);
+      // 두 날(P2·P4)은 짝수째 패스를 반대쪽으로
+      const side = (way === 2 || way === 4) && n % 2 ? -1 : 1;
+      const z0 = zs + dirZ * side * (dn - k) * ta;
+      if (Math.abs(z0 - zs) > tol) this.lgo(MOVE_RAPID, xs, z0, line);
+      this.lgo(MOVE_RAPID, x + taper, z0, line);
+      this.lgo(MOVE_FEED, x, zt, line);
+      this.lgo(MOVE_RAPID, xs, zt, line);
+      this.lgo(MOVE_RAPID, xs, zs, line);
+    }
+    if (passCap) this.guardStop(`G76: 나사 절입이 ${THREAD_PASS_MAX}번을 넘어 그 뒤 절입은 건너뜀`, line);
     this.known = 7;
   }
 
