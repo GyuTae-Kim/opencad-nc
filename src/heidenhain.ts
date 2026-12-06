@@ -5,6 +5,7 @@
  * L(FMAX·F·R0/RL/RR·M), CC(극), C(DR±), CR(R±), CT(접선 호), LP·CP(극좌표, IPA 나선), Q 변수(Qn = 식, FN 0~8),
  * CYCL DEF 200·201·202·203·205·240·206·207·209·1(드릴 계열)과 CYCL CALL·M99·M89, CYCL DEF 7(원점 이동),
  * 밀링 사이클 208(보어 밀링 나선)·251(사각 포켓)·252(원 포켓)·253(홈)·256(사각 보스)·257(원 보스)·232(정면 밀링),
+ * 다듬질 사이클(365차) 212(사각 포켓)·213(사각 보스)·214(원 포켓)·215(원 보스),
  * SL 사이클(48차) 14 윤곽·20 윤곽 자료·21 예비 드릴·22 거친 깎기·23 바닥 다듬질·24 옆면 다듬질(윤곽 부프로그램을 읽어 포켓 − 섬 면을 깎는 길 — sl.ts),
  * 윤곽 트레인 25·270 자료(49차)·275 트로코이드 홈·276 3D 윤곽 트레인(50차),
  * FK 자유 윤곽(FPOL·FL·FLT·FC·FCT — 한 블록 안 자료로 정해지는 경우), RL/RR 반경 보정 구간 기록,
@@ -79,7 +80,9 @@ const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
-const MILL_CYCLES = new Set([208, 251, 252, 253, 256, 257, 232]);
+const MILL_CYCLES = new Set([208, 251, 252, 253, 256, 257, 232, 212, 213, 214, 215]);
+/** 365차: 다듬질 사이클 212·213·214·215 — 가운데(Q216·Q217)를 사이클이 받아 점 패턴으로 부르지 않고, 늘 하향 */
+const FINISH_CYCLES = new Set([212, 213, 214, 215]);
 /** 밀링 사이클의 깊이 층 안전장치(아주 작은 Q202가 끝나지 않게): 마지막 깊이 앞 층은 이 수까지, 넘으면 그 뒤 층은 건너뛰고 바닥 층으로(경고) */
 const MILL_LEVEL_MAX = 9999;
 /** SL 사이클(48차): 윤곽 부프로그램 하나를 읽는 블록 수 한도(끝없는 FN 점프 막기)·윤곽 요소 수 한도(설명서 9.1절 266쪽 — 한 SL 사이클에 16384개) */
@@ -984,7 +987,7 @@ class HRunner extends NcEmitter {
       if (sub === 0) this.w.add(`CYCL DEF ${major}은(는) 지원하지 않음`, line);
       return;
     }
-    if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 256, 257, 232].includes(major)) {
+    if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 256, 257, 232, 212, 213, 214, 215].includes(major)) {
       this.cycle = { n: major, ok: true };
       if (major === 204) this.w.add(`CYCL DEF ${major}은(는) 드릴처럼(내려가서 올라옴) 그림`, line);
       return;
@@ -1195,7 +1198,7 @@ class HRunner extends NcEmitter {
       return;
     }
     if (!c.ok) return;
-    if (c.n < 200 || c.n === 232) {
+    if (c.n < 200 || c.n === 232 || FINISH_CYCLES.has(c.n)) {
       this.w.add(`CYCL CALL PAT: 사이클 ${c.n}은(는) 가공 위치마다 부르지 않음 — 그리지 않음`, line);
       return;
     }
@@ -1327,7 +1330,8 @@ class HRunner extends NcEmitter {
 
   /** CYCL DEF 220(원 패턴)·221(격자 패턴): 점마다 두 번째 안전 높이로 옮겨 앞 사이클을 부른다 */
   private patternCycle(n: number, line: number): void {
-    if (!this.cycle || !this.cycle.ok) {
+    // 다듬질 사이클 212~215는 가운데를 사이클이 받아 점마다 부르지 않는다(365차 — 전처럼 알림)
+    if (!this.cycle || !this.cycle.ok || FINISH_CYCLES.has(this.cycle.n)) {
       this.w.add(`CYCL DEF ${n}: 부를 드릴 사이클이 없음`, line);
       return;
     }
@@ -2121,7 +2125,7 @@ class HRunner extends NcEmitter {
     const fPlunge = Q('Q206', fMill);
     // 48차: 한 축 대칭(사이클 8) 아래에서도 고정 사이클의 가공 방향(하향·상향)은 그대로(TNC 310 사용 설명서 8.6절 140쪽 "except in fixed cycles",
     // TNC 640 가공 사이클 설명서 34059x-17 사이클 208 절 104쪽 "대칭은 사이클의 밀링 꼴에 영향 없음") — 프로그램 좌표에서 방향을 바꿔 두면 대칭한 화면에서 원래 방향이 된다
-    const climb = (Q('Q351', 1) >= 0) !== this.cycleMirrored();
+    const climb = (FINISH_CYCLES.has(n) || Q('Q351', 1) >= 0) !== this.cycleMirrored();
     const cu0 = this.pos[a0]!;
     const cv0 = this.pos[a1]!;
     if (depth === 0) {
@@ -2384,6 +2388,75 @@ class HRunner extends NcEmitter {
         }
         break;
       }
+      case 212:
+      case 213:
+      case 214:
+      case 215: {
+        // 365차: 다듬질 사이클 — TNC 310 사용 설명서(331 645-22) 8.3절: 212 사각 포켓 111쪽·213 사각 보스 113쪽·214 원 포켓 116쪽·215 원 보스 117쪽.
+        // 가운데 Q216·Q217(절대) 위 → 시작점 → 층(Q202)마다 절입(Q206) → 완성 윤곽에 접선으로 들어가 하향 한 바퀴(Q207) → 접선으로 나와 시작점 → 끝나면 가운데 위.
+        // 정해 그린 것(설명서에 셈이 없음): 시작점은 주축 + 쪽 — 포켓은 미리 깎인 벽(212 = Q218/2 − Q221, 214 = Q222/2)에서 공구 반지름 안(0보다 작으면 가운데),
+        // 보스는 미리 깎인 벽(213 = Q218/2 + Q221, 215 = Q222/2) 밖 공구 반지름 × 3.5(「약 3.5배」); 접선 접근·물러남은 시작점과 닿는 점을 지름으로 하는 반원 둘
+        cu = Q('Q216') + this.shift[a0]!;
+        cv = Q('Q217') + this.shift[a1]!;
+        const C = `CYCL DEF ${n}`;
+        const round = n === 214 || n === 215;
+        const pocket = n === 212 || n === 214;
+        const side = pocket ? -r : r;
+        let hx: number;
+        let hy = 0;
+        let rc = 0;
+        let sx: number;
+        if (round) {
+          const D = Q('Q223');
+          if (!(D > 0)) {
+            this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
+            break;
+          }
+          hx = D / 2 + side;
+          const blank = Q('Q222') / 2;
+          sx = pocket ? blank - r : Math.max(blank, D / 2) + 3.5 * r;
+        } else {
+          const Lx = Q('Q218');
+          const Wy = Q('Q219');
+          if (!(Lx > 0 && Wy > 0)) {
+            this.w.add(`CYCL DEF ${n}: 크기(Q218·Q219)가 없음`, line);
+            break;
+          }
+          const al = Q('Q221');
+          const q220 = Q('Q220');
+          hx = Lx / 2 + side;
+          hy = Wy / 2 + side;
+          // 112쪽: 포켓 모서리 반지름 Q220을 넣지 않으면 공구 반지름(공구 중심 길은 날카로움). 보스 모서리는 공구 중심 길에서 Q220 + R
+          rc = pocket ? Math.max(0, (q220 > 0 ? q220 : r) - r) : Math.max(0, q220) + r;
+          sx = pocket ? Lx / 2 - al - r : Lx / 2 + al + 3.5 * r;
+        }
+        if (pocket && (hx < -1e-9 || (!round && hy < -1e-9))) {
+          this.w.add(`${C}: 공구 반지름이 포켓보다 큼 — 그리지 않음`, line);
+          break;
+        }
+        hx = Math.max(0, hx);
+        hy = Math.max(0, hy);
+        sx = pocket ? Math.min(Math.max(0, sx), hx) : Math.max(sx, hx);
+        // 하향(M3): 포켓은 반시계, 보스는 시계. 반원은 닿는 점에서 윤곽과 같은 쪽으로 이어지게(포켓은 윤곽과 같은 돌기, 보스는 반대)
+        const ccw = pocket ? climb : !climb;
+        const sweep = (pocket === ccw ? 1 : -1) * Math.PI;
+        const mid = (sx + hx) / 2;
+        const tangent = Math.abs(hx - sx) > 1e-9;
+        go(Rp, this.pos[a0]!, this.pos[a1]!, clear);
+        go(Rp, cu, cv, clear);
+        goL(Rp, sx, 0);
+        go(Rp, ...P(sx, 0), safe);
+        for (let l = 0; l < levels.length && more(); l++) {
+          this.feed = fPlunge;
+          go(F, ...P(sx, 0), levels[l]!);
+          this.feed = fMill;
+          if (tangent) arcL(mid, 0, sweep, hx, 0);
+          if (round) circleLoop(hx, ccw);
+          else rectLoop(hx, hy, rc, ccw);
+          if (tangent) arcL(mid, 0, sweep, sx, 0);
+        }
+        break;
+      }
       case 232: {
         const u0 = Q('Q225') + this.shift[a0]!;
         const v0 = Q('Q226') + this.shift[a1]!;
@@ -2424,8 +2497,9 @@ class HRunner extends NcEmitter {
     // 층 안전장치: 층을 돈 사이클(208 나선은 층을 쓰지 않는다)이 이동 한도 전에 바닥 층까지 그렸으면 알린다
     if (levelCap && n !== 208 && this.mb.count > drawnBefore) this.guardStop(`CYCL DEF ${n}: 층이 ${MILL_LEVEL_MAX}개를 넘어 그 뒤 층은 건너뛰고 바닥 층으로 감`, line);
     go(Rp, this.pos[a0]!, this.pos[a1]!, clear);
-    // 사이클 뒤 공구는 시작 자리 위(평면 위치는 CYCL CALL 자리)로
-    if (n !== 232) go(Rp, cu0, cv0, clear);
+    // 사이클 뒤 공구는 시작 자리 위(평면 위치는 CYCL CALL 자리)로 — 다듬질 212~215는 가운데 위(설명서 「끝 자리 = 시작 자리」, 365차)
+    if (FINISH_CYCLES.has(n)) go(Rp, cu, cv, clear);
+    else if (n !== 232) go(Rp, cu0, cv0, clear);
     this.feed = saveFeed;
     this.known = 7;
   }
