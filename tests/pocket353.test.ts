@@ -2,7 +2,7 @@
 // 둘 중 하나만. 352차는 층마다 P 부프로그램 윤곽 한 바퀴만 그려 포켓 안(실제로 깎이는 곳)이 비어 보였다.
 // 353차는 층마다 윤곽을 돈 뒤 윤곽 안을 패스로 채운다. 정한 것: 패스 자리는 윤곽의 가장 작은 X(J면 Y) + 간격 × k, 패스는 Y(J면 X)와 나란히
 // 작은 쪽부터 오가며(첫 패스는 + 쪽), 다음 시작까지 곧은 길이 윤곽 밖으로 나가면 R 평면으로 올라 옮겨 내려감, 끝은 시작 구멍.
-// K 다듬질 여유는 그리지 않고 알린다. I와 J를 함께 주거나 둘 다 없거나 윤곽이 닫히지 않으면 352차처럼 윤곽만. 합성 프로그램으로만 시험한다
+// K 다듬질 여유는 그리지 않고 알린다(354차부터 벽에서 K 떨어진 거친 길과 마지막 깊이 다듬질을 그림 — tests/pocket354.test.ts; 여기서는 안쪽 곡선이 없는 K만). I와 J를 함께 주거나 둘 다 없거나 윤곽이 닫히지 않으면 352차처럼 윤곽만. 합성 프로그램으로만 시험한다
 import { describe, expect, it } from 'vitest';
 import { languages, translate } from '../site/i18n.mjs';
 import { parseGcode } from '../src/gcode';
@@ -155,8 +155,8 @@ describe('Haas G150 I·J 거친 깎기', () => {
     expect(warns(p)).toEqual([]);
   });
 
-  it('K가 있으면 거친 깎기는 그리고 K 다듬질 여유는 그리지 않는다고 알림', () => {
-    const p = run(prog('G150 X10 Y10 Z-1 Q2 R1 J2 K0.2 P100 F200'));
+  it('K가 있어도 안쪽 곡선이 없으면(K가 포켓 폭의 절반 이상) 거친 깎기는 그리고 K 다듬질 여유는 그리지 않는다고 알림 — 354차부터 K는 tests/pocket354.test.ts', () => {
+    const p = run(prog('G150 X10 Y10 Z-1 Q2 R1 J2 K12 P100 F200'));
     expect(moves(p).slice(9, 28)).toEqual(zigJ2(-1));
     expect(warns(p)).toEqual([K_NOTE]);
   });

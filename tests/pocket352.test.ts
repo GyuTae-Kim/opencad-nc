@@ -78,7 +78,8 @@ describe('Haas G150 범용 포켓', () => {
   it('G91: R은 처음 높이부터, Z는 R부터 증분 — 증분 부프로그램도 층마다 같은 윤곽', () => {
     const inc = 'N100 G1 Y10\nX-10\nY-20\nX20\nY20\nX-10\nM99';
     const p = run(`G21 G17 G90\nG0 X10 Y10 Z5\nG91 G150 X0 Y0 Z-6 Q2 R-4 J2 P100 F200\nG90 G0 Z20\nM30\n${inc}`);
-    expect(moves(p)).toEqual(moves(run(prog(BASE))));
+    // 354차: BASE의 K0.2는 이제 층마다 K 안쪽 거친 길을 그리므로(부프로그램은 마지막 깊이에만) K 없는 같은 블록과 견준다
+    expect(moves(p)).toEqual(moves(run(prog('G150 X10 Y10 Z-5 Q2 R1 J2 P100 F200'))));
   });
 
   it('P·Q·Z가 없거나 부프로그램을 찾지 못하면 그리지 않고 그 줄에 경고', () => {
