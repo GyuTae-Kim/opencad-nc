@@ -13,11 +13,13 @@
  *   그물이 커지지 않는다(면 법선으로 같은 그림).
  *   판재(MPR·PGI·XML)는 공구가 만들 수 있는 가장 가파른 경사로 문턱을 정한다(panelWallSlope): 평 끝 공구(구멍 기본값)와 모양 그대로
  *   내리는 홈·포켓뿐이면 문턱 0 — 기울어진 면이 없으니 칸이 굵어도(휴대폰 자동 해상도) 얕은 구멍·홈이 매끈한 오목이 되지 않는다.
+ *   348차: 드릴 끝·볼·불 노즈로 문턱이 0보다 커도 판재 격자(softMarks)는 비탈 날이 내린 마디(MARK_SOFT)가 없는 칸을 벽으로 보아,
+ *   문턱보다 얕은 홈·포켓·평 끝 구멍의 벽도 날카롭다(원뿔·볼 비탈은 매끈 그대로).
  * - 관통(13차): 소재 바닥까지 내려간 마디(판 밖 표시는 빼고 — 판 밖은 바닥 색으로 그린다)만으로 된 윗면 삼각형은 그리지 않고,
  *   바닥은 그 삼각형을 뺀 나머지만 그린다(위·아래 어느 쪽에서도 뚫린 곳 너머가 보인다). 구멍 벽은 둘레 칸의 삼각형(윗면 → 바닥 높이)
  *   그대로라 닫힌 그물이다. 관통한 칸이 있는 조각만 제 삼각형 번호를 갖고(TileArrays.indices), 없으면 예전과 같은 그물이다.
  */
-import { MARK_OUTSIDE, MARK_RAPID, type HeightGrid } from './grid';
+import { MARK_OUTSIDE, MARK_RAPID, MARK_SOFT, type HeightGrid } from './grid';
 import type { SimTool } from './tool';
 
 export type SimColorMode = 'depth' | 'stock';
@@ -89,6 +91,8 @@ export function gridOrigin(g: HeightGrid): [number, number, number] {
 /** 높이·마디 표시 → 색(rgb를 out[o..o+3]에, 알파 1) */
 function colorAt(out: Float32Array, o: number, z: number, mark: number, top: number, depthRange: number, mode: SimColorMode): void {
   let c: Rgb;
+  // 비탈 표시 비트(348차)는 색과 상관없다
+  mark &= ~MARK_SOFT;
   if (mark === MARK_RAPID) c = RAPID_RGB;
   else if (mark === MARK_OUTSIDE) c = FLOOR_RGB;
   else if (z >= top - 1e-6 * Math.max(1, Math.abs(top))) c = STOCK_RGB;
@@ -248,6 +252,7 @@ export function tileNormals(g: HeightGrid, i0: number, i1: number, j0: number, j
   const s = g.spec;
   const nx = s.nx;
   const h = g.h;
+  const mk = g.mark;
   const thr = slope * Math.max(s.dx, s.dy);
   if (!(thr > 0)) return null;
   // 칸 (i, j)(왼쪽 아래 마디) 높이 차 — 조각 둘레 한 칸까지: qa = i0 - 1 … i1, qb = j0 - 1 … j1
@@ -265,7 +270,10 @@ export function tileNormals(g: HeightGrid, i0: number, i1: number, j0: number, j
       const b = h[k + 1]!;
       const c = h[k + nx]!;
       const d = h[k + nx + 1]!;
-      const r = Math.max(a, b, c, d) - Math.min(a, b, c, d);
+      let r = Math.max(a, b, c, d) - Math.min(a, b, c, d);
+      // 348차: 판재 격자(softMarks)는 네 마디 모두 비탈 날이 내리지 않은 칸(평 끝·영역 내리기)의 높이 차를 문턱과 상관없이 벽으로 —
+      // 드릴 끝 문턱(칸 × 약 1)보다 얕은 홈·포켓 벽이 원뿔 비탈처럼 매끈한 오목으로 그려지지 않게
+      if (r > 0 && g.softMarks && !((mk[k]! | mk[k + 1]! | mk[k + nx]! | mk[k + nx + 1]!) & MARK_SOFT)) r = Infinity;
       range[qj * qw + qi] = r;
       if (!sloped && r > 0 && r <= thr && i >= i0 && i < i1 && j >= j0 && j < j1) sloped = true;
     }

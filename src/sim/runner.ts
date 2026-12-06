@@ -47,6 +47,8 @@ export class SimRunner {
     if (req.type === 'init') {
       try {
         const grid = new HeightGrid(req.grid);
+        // 348차: 판재(화면이 wallSlope를 줌)는 비탈 날이 내린 마디를 표시해 문턱보다 얕은 평 끝 벽도 날카롭게(mesh.ts tileNormals)
+        grid.softMarks = req.wallSlope !== undefined;
         const prepared = new Map<number, PreparedTool>();
         for (const t of req.tools) prepared.set(t.number, prepareTool(t.tool));
         const fallback = prepareTool(req.defaultTool);

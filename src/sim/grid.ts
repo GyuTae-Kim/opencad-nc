@@ -75,6 +75,11 @@ export interface SimRegions {
 export const MARK_RAPID = 1;
 /** 마디 표시: 판 밖(처음부터 소재가 없는 곳) */
 export const MARK_OUTSIDE = 2;
+/**
+ * 마디 표시 비트(348차 — softMarks 격자만, 위 둘과 함께 붙음): 비탈 날(볼·불 노즈·원뿔 끝·기울어진 이동)이 마지막으로 내린 마디.
+ * 판재 벽 문턱이 드릴 끝 비탈로 낮아도 이 비트가 없는 칸(평 끝·영역 내리기)의 높이 차는 벽으로 본다(mesh.ts tileNormals)
+ */
+export const MARK_SOFT = 4;
 
 /** 한 번 내리기의 결과 */
 export interface StampResult {
@@ -116,7 +121,7 @@ export class HeightGrid {
   readonly spec: GridSpec;
   /** 마디 높이(행 우선: j·nx + i) */
   readonly h: Float32Array;
-  /** 마디 표시: 1 = 급속이 깎음(MARK_RAPID), 2 = 판 밖(MARK_OUTSIDE) */
+  /** 마디 표시: 1 = 급속이 깎음(MARK_RAPID), 2 = 판 밖(MARK_OUTSIDE), 비트 4 = 비탈 날이 내림(MARK_SOFT — softMarks 격자만) */
   readonly mark: Uint8Array;
   readonly tile = TILE_CELLS;
   /** 조각 수(가로·세로) */
@@ -128,6 +133,8 @@ export class HeightGrid {
   wallDirty = true;
   /** 급속이 이보다 깊게 깎은 마디만 표시한다(앞 이동과 소수점 끝만 다른 같은 자리 복귀를 빨갛게 그리지 않게) */
   rapidTol = 0;
+  /** 348차: 참이면 내린 마디에 비탈 표시(MARK_SOFT)를 두고 걷는다 — 판재 실행기만 켬(G-code 격자·표시는 예전 그대로) */
+  softMarks = false;
   /** 덩어리마다 가장 높은 마디 */
   private readonly bmax: Float32Array;
   private readonly bw: number;
@@ -314,6 +321,8 @@ export class HeightGrid {
     const flatR = t.flat;
     const rc = t.rc;
     const slope = t.slope;
+    // 348차: 평 끝 공구의 수평·수직 이동만 평평한 바닥·수직 벽을 남긴다 — 그 밖(비탈 날·기울어진 이동)이 내린 마디는 비탈 표시
+    const soft = this.softMarks ? (code !== 0 || !(horizontal || vertical) ? MARK_SOFT : 0) : -1;
     // 볼 캡슐: 공 중심 A' = (ax, ay, az+R) → B' = (bx, by, bz+R), 아래에서 올라오는 수직선 원점 높이 zr
     const zr = zLow - 2 * R - 1;
     const baba = L2 + ddz * ddz;
@@ -455,6 +464,7 @@ export class HeightGrid {
               if (dd > this.rapidTol) this.mark[k] = MARK_RAPID;
               if (dd > rapidDepth) rapidDepth = dd;
             }
+            if (soft >= 0) this.mark[k] = (this.mark[k]! & ~MARK_SOFT) | soft;
             if (i < ci0) ci0 = i;
             if (i > ci1) ci1 = i;
             if (j < cj0) cj0 = j;
@@ -551,6 +561,7 @@ export class HeightGrid {
           if (h[n] === z && this.mark[n] === MARK_OUTSIDE) continue;
           this.mark[n] = MARK_OUTSIDE;
         } else if (!(z < h[n]!)) continue;
+        else if (this.softMarks) this.mark[n] = this.mark[n]! & ~MARK_SOFT;
         h[n] = z;
         changed++;
         if (i < ci0) ci0 = i;
