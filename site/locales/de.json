@@ -1238,6 +1238,8 @@
   "POCKET3: 길이·너비(_LENG·_WID)가 없음 — 그리지 않음": "POCKET3: keine Länge oder Breite (_LENG, _WID) — nicht gezeichnet",
   "{0}: 공구 반지름이 포켓보다 큼 — 그리지 않음": "{0}: Werkzeugradius ist größer als die Tasche — nicht gezeichnet",
   "POCKET4: 포켓 반지름(_PRAD)이 없음 — 그리지 않음": "POCKET4: kein Taschenradius (_PRAD) — nicht gezeichnet",
+  "CYCLE77: 기둥 지름(_PRAD)이 없음 — 그리지 않음": "CYCLE77: kein Zapfendurchmesser (_PRAD) — nicht gezeichnet",
+  "CYCLE76: 길이·너비(_LENG·_WID)가 없음 — 그리지 않음": "CYCLE76: keine Länge oder Breite (_LENG, _WID) — nicht gezeichnet",
   "{0}: 블랭크 치수(_AP·_AD)는 반영하지 않고 온 포켓으로 그림": "{0}: Rohteilmaße (_AP, _AD) werden nicht berücksichtigt — als volle Tasche gezeichnet",
   "POCKET4: 나선 가공(_VARI 1xxx)은 층마다 평면 가공으로 그림": "POCKET4: Helixbearbeitung (_VARI 1xxx) wird je Zustellung als ebenenweise Bearbeitung gezeichnet",
   "{0}: 가공 방향(_CDIR = {1})이 맞지 않아 하향으로 그림": "{0}: ungültige Fräsrichtung (_CDIR = {1}) — im Gleichlauf gezeichnet",
