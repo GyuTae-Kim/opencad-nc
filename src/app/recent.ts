@@ -153,11 +153,16 @@ export class RecentStore {
 
   /** 새것이 먼저. 못 읽으면 빈 목록 */
   async list(): Promise<RecentEntry[]> {
+    return (await this.tryList()) ?? [];
+  }
+
+  /** 364차: list와 같되 저장소를 못 읽으면 null — 탭 복귀 다시 읽기(앱 reloadRecent)가 잠깐의 실패로 보이던 목록을 비우지 않게 */
+  async tryList(): Promise<RecentEntry[] | null> {
     if (!this.backend) return [];
     try {
       return sortRecent((await this.backend.list()).filter(usable));
     } catch {
-      return [];
+      return null;
     }
   }
 

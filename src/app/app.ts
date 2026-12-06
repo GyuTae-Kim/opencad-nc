@@ -735,8 +735,11 @@ export class NcViewerApp implements PanelHost {
     });
     // 362차: 탭에 돌아오면(bfcache 복귀도 보임으로 바뀜) 최근 문서 시각 글을 지금 기준으로 — 오늘이면 시각만 쓰는 글이라 시작 화면을 둔 채 자정을 넘겨 돌아오면
     // 어제 연 파일이 날짜 없이 「오후 3:00」(오늘 연 것처럼)으로 남았다. 줄은 다시 만들지 않는다(목록 안 초점 그대로)
+    // 364차: 이어서 목록도 다시 읽는다(reloadRecent — 다른 탭이 지우거나 더한 기록, 바뀌었을 때만 다시 그림)
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) this.stampRecent();
+      if (document.hidden) return;
+      this.stampRecent();
+      void this.reloadRecent();
     });
     // 363차: 연결이 돌아오면 끊긴 동안 그린 늦은 조각 받기 실패 글(dom.ts failText 「인터넷 연결이 끊겨 …. 연결되면 다시 시도하십시오.」)과 버튼을 지금 연결 상태로 다시 그린다 —
     // 전에는 시작 화면 오류 칸·탭 몸통이 다른 일로 다시 그릴 때까지 끊긴 때 글로 남았다(끊긴 채 눌러 본 다시 시도면 214차 「새로 고침」이어야 할 버튼도 「다시 시도」).
@@ -847,10 +850,10 @@ export class NcViewerApp implements PanelHost {
     );
   }
 
-  /** 최근 문서 목록을 다시 그린다(새것이 먼저). 비었거나 저장소를 못 쓰면 카드를 숨긴다 */
-  async renderRecent(): Promise<void> {
+  /** 최근 문서 목록을 다시 그린다(새것이 먼저 — got은 막 읽은 목록). 비었거나 저장소를 못 쓰면 카드를 숨긴다 */
+  async renderRecent(got?: RecentEntry[]): Promise<void> {
     const seq = ++this.recentSeq;
-    const list = await this.recent.list();
+    const list = got ?? (await this.recent.list());
     if (seq !== this.recentSeq) return;
     this.recentMetas = [];
     this.recentList.replaceChildren(...list.map((e) => this.recentRow(e)));
@@ -864,6 +867,19 @@ export class NcViewerApp implements PanelHost {
     // 264차: 시각 꼴은 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이면 translate="no" 칸이라 그 언어 꼴이 그대로 남았다)
     const lang = screenLanguage();
     for (const [el, e] of this.recentMetas) el.textContent = `${formatBytes(e.size)} · ${formatRecentTime(e.time, now, lang)}`;
+  }
+
+  /**
+   * 364차(여러 탭): 탭에 돌아오면 목록을 다시 읽는다 — 다른 탭이 지우거나(모두 지우기·✕) 더하거나 다시 연 기록이 있으면(id·시각·파일 수가 다름) 다시 그리고
+   * (초점은 그 줄의 기록을 따라 — redrawRecent), 같으면 362차대로 줄을 그대로 둔다. 못 읽으면(잠깐의 실패 — tryList null) 보이던 목록을 둔다.
+   * 전에는 새로 고칠 때까지 지운 파일 이름이 남아 누르면 붉은 「…찾지 못해 최근 문서에서 지웠습니다.」였고 더한 기록은 보이지 않았다
+   */
+  private async reloadRecent(): Promise<void> {
+    const seq = this.recentSeq;
+    const list = await this.recent.tryList();
+    const key = (l: readonly RecentEntry[]): string => JSON.stringify(l.map((e) => [e.id, e.time, e.files]));
+    if (seq !== this.recentSeq || !list || key(list) === key(this.recentMetas.map(([, e]) => e))) return;
+    await this.redrawRecent(document.activeElement?.closest('.recent-del') ? '.recent-del' : '.recent-open', list);
   }
 
   private recentRow(e: RecentEntry): HTMLLIElement {
@@ -1307,12 +1323,15 @@ export class NcViewerApp implements PanelHost {
   /**
    * 최근 문서 목록을 다시 그린다 — 초점이 있던 줄이 떼어지므로 그 안이었을 때만 다음 항목(모자라면 마지막)의 같은 버튼(sel), 줄이 없으면 열기 상자로.
    * 208차: 이 브라우저에 내용이 없는 줄의 「열기」(openRecent — 그 줄을 지움)도 이 길(전에는 연 버튼째 떼어져 초점이 문서로 빠졌다, WCAG 2.4.3)
+   * 364차: 초점 줄의 기록이 새 목록에 남았으면 그 줄로(탭 복귀 다시 읽기 — 다른 탭이 차례를 바꿈; got은 막 읽은 목록)
    */
-  private async redrawRecent(sel: string): Promise<void> {
+  private async redrawRecent(sel: string, got?: RecentEntry[]): Promise<void> {
     const at = [...this.recentList.children].findIndex((li) => li.contains(document.activeElement));
-    await this.renderRecent();
+    const id = this.recentMetas[at]?.[1].id;
+    await this.renderRecent(got);
     if (at < 0) return;
-    const next = this.recentList.children[Math.min(at, this.recentList.children.length - 1)];
+    const kept = this.recentMetas.findIndex(([, e]) => e.id === id);
+    const next = this.recentList.children[kept < 0 ? Math.min(at, this.recentList.children.length - 1) : kept];
     (next?.querySelector<HTMLElement>(sel) ?? this.startEl.querySelector<HTMLElement>('.dropzone'))?.focus();
   }
 
