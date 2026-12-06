@@ -1792,7 +1792,12 @@ export class NcViewerApp implements PanelHost {
       over = null;
       this.dropMask.hidden = true;
       const files = [...(e.dataTransfer?.files ?? [])];
-      if (!files.length) return;
+      // 349차: Files 꼴인데 목록이 비면(메일 첨부·사진 앱처럼 파일 약속이나 폴더를 빈 목록으로 주는 브라우저) 덮개만 걷히고 알림 없이 끝났다 —
+      // 공유 실패(shareErrorText) 꼴 오류 알림 하나(같은 놓기를 거듭해도 같은 글 하나 — 211차)
+      if (!files.length) {
+        toast('놓은 항목에서 파일을 받지 못했습니다. 열기로 직접 여십시오.', 'error', 8000);
+        return;
+      }
       // 여러 파일은 한 작업(주 프로그램 + 부프로그램 파일)으로
       if (files.length > 1) void this.openFiles(files);
       else void this.openFile(files[0]!);
