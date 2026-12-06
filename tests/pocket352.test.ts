@@ -2,7 +2,8 @@
 // 첫 이동 = 시작 구멍 → 가장자리, 마지막 이동 = 그 가장자리 점), X·Y = 시작 구멍, R = 급속 R 평면, Z = 마지막 깊이, Q = R 평면부터 층 절입
 // (Haas G 코드 설명). 351차까지는 「지원하지 않는 G150」 경고만 하고 포켓을 그리지 않았다(공구가 시작 구멍에 머묾).
 // 352차는 층마다 시작 구멍에서 곧게 내려가 부프로그램 윤곽을 한 바퀴 돌고 시작 구멍으로 돌아온다(층 사이 길·끝난 뒤 R 평면은 정한 것).
-// I·J 거친 깎기(지그재그)와 K 다듬질 여유는 그리지 않고 알린다. 합성 프로그램으로만 시험한다
+// I·J 거친 깎기(지그재그)와 K 다듬질 여유는 그리지 않고 알린다 — 353차부터 I·J 하나만 있으면 층마다 윤곽 안을 패스로 채운다(tests/pocket353.test.ts),
+// 그래서 첫 시험(윤곽 차례 그대로)은 I·J 없는 블록으로 본다. 합성 프로그램으로만 시험한다
 import { describe, expect, it } from 'vitest';
 import { languages, translate } from '../site/i18n.mjs';
 import { parseGcode } from '../src/gcode';
@@ -41,7 +42,7 @@ const layer = (z: number, first = 5): [number, number, number, number, number][]
 
 describe('Haas G150 범용 포켓', () => {
   it('R 평면부터 Q씩 층마다 시작 구멍에서 내려가 P 부프로그램(N 번호) 윤곽을 한 바퀴 — 끝나면 R 평면으로', () => {
-    const p = run(prog(BASE));
+    const p = run(prog('G150 X10 Y10 Z-5 Q2 R1 K0.2 P100 F200'));
     expect(moves(p)).toEqual([
       [R, 10, 10, 5, 1],
       [R, 10, 10, 1, 2],
@@ -102,7 +103,8 @@ describe('Haas G150 범용 포켓', () => {
     expect(outline.length).toBe(10000);
     expect(outline[9998]![3]).toBe(r3(1 - 9999 * 0.001));
     expect(outline[9999]![3]).toBe(-20);
-    expect(warns(p)).toEqual([NOTE, 'G150: 층이 9999개를 넘어 그 뒤 층은 건너뛰고 바닥 층으로 감']);
+    // J가 있어 353차부터 층마다 거친 깎기도 그리므로 「윤곽만」 알림은 없다
+    expect(warns(p)).toEqual(['G150: 층이 9999개를 넘어 그 뒤 층은 건너뛰고 바닥 층으로 감']);
     expect(moves(p).slice(-2)).toEqual([
       [R, 10, 10, 1, 2],
       [R, 10, 10, 20, 3],

@@ -42,6 +42,7 @@ import {
   type NcRotaryOptions,
 } from './model';
 import { G7X_MAX_LEVELS, G7X_MAX_RUNS, g71Type2, g7xCorners, g7xLine, g7xMonotonic, g7xOffset, g7xPolyline, g7xRidge, g7xRough, g7xSide, g7xSplit, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
+import { slContains, slLoopDist } from './sl';
 import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcSource } from './text';
 
 export interface GcodeOptions {
@@ -751,8 +752,12 @@ interface Frame {
   /** 범위 실행이 끝나면 급속으로 돌아갈 점(G70 시작점)과 그 줄 */
   back?: [number, number, number];
   backLine?: number;
-  /** Haas G150 범용 포켓: 층마다 부프로그램을 다시 부른다(프로그램 좌표 — 시작 구멍 x·y, R 평면 r, 마지막 깊이 z, 층 절입 q, 지금 층 깊이 at·층 수 n, G150 줄) */
-  pocket?: { x: number; y: number; r: number; z: number; q: number; at: number; n: number; line: number };
+  /**
+   * Haas G150 범용 포켓: 층마다 부프로그램을 다시 부른다(프로그램 좌표 — 시작 구멍 x·y, R 평면 r, 마지막 깊이 z, 층 절입 q, 지금 층 깊이 at·층 수 n, G150 줄).
+   * 353차 I·J 거친 깎기: step = 패스 간격(0이면 그리지 않음), axis = 패스 자리 축(0 = I — X 자리마다 Y와 나란히, 1 = J), m0 = 첫 층 부프로그램의 첫 이동 번호,
+   * plan = 층마다 되풀이할 길(pocketPlan — 아직 만들지 않았으면 undefined, 만들 수 없으면 null)
+   */
+  pocket?: { x: number; y: number; r: number; z: number; q: number; at: number; n: number; line: number; step: number; axis: number; m0: number; plan?: Float64Array | null };
 }
 
 export { affine, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, ZERO3, type Affine } from './affine';
@@ -3088,8 +3093,10 @@ export class Runner extends NcEmitter {
    * Haas G150 범용 포켓(352차): P = 포켓 윤곽 부프로그램(N 번호를 먼저, 없으면 O 프로그램 — G01·G02·G03 XY, 첫 이동 = 시작 구멍에서 가장자리로,
    * 마지막 이동 = 그 가장자리 점), X·Y = 시작 구멍, R = 급속 R 평면, Z = 마지막 깊이, Q = R 평면부터 층 절입(Haas G 코드 설명 — G91이면 R은
    * 처음 높이부터·Z는 R부터 증분, 고정 사이클과 같게). 시작 구멍 위 R 평면에서 층마다 곧게 내려가 부프로그램을 한 번 돌고 시작 구멍으로
-   * 돌아온다(pocketLayerEnd). 층 사이 길·끝난 뒤 R 평면·R이 없을 때 지금 높이는 정한 것. I·J 거친 깎기(지그재그)와 K 다듬질 여유(K를 남긴
-   * 거친 윤곽 뒤 마지막 깊이의 다듬질)는 그리지 않고 알린다 — 층마다 프로그램 윤곽 그대로
+   * 돌아온다(pocketLayerEnd). 층 사이 길·끝난 뒤 R 평면·R이 없을 때 지금 높이는 정한 것.
+   * 353차: I 또는 J 하나만 있으면(Haas G 코드 설명 — 거친 깎기 패스마다 옮기는 양, I면 X 방향·J면 Y 방향 증분 깎기) 층마다 윤곽 뒤에 윤곽 안을
+   * 그 간격 패스로 채운다(pocketFill). I와 J를 함께 주거나 둘 다 없거나 0이면 352차처럼 윤곽만 그리고 알린다. K 다듬질 여유(K를 남긴 거친 윤곽 뒤
+   * 마지막 깊이의 다듬질)는 그리지 않고 알린다 — 층마다 프로그램 윤곽 그대로
    */
   protected g150(blk: Block, line: number): void {
     const miss = !blk.has[LP] ? 'P' : !blk.has[LZ] ? 'Z' : !blk.has[LQ] || !blk.val[LQ] ? 'Q' : '';
@@ -3123,22 +3130,28 @@ export class Runner extends NcEmitter {
     const z = (this.absolute ? 0 : r) + blk.val[LZ]! * sc;
     const q = Math.abs(blk.val[LQ]!) * sc;
     const at = Math.max(r - q, z);
-    this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
+    const hasI = !!blk.has[LI] && blk.val[LI] !== 0;
+    const hasJ = !!blk.has[LJ] && blk.val[LJ] !== 0;
+    const axis = hasI ? 0 : 1;
+    const step = hasI !== hasJ ? Math.abs(blk.val[hasI ? LI : LJ]! * this.axScale[axis]!) : 0;
+    if (!step) this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
+    else if (blk.has[LK] && blk.val[LK] !== 0) this.w.add('G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음', line);
     this.pocketGo(MOVE_RAPID, x, y, top, line);
     this.pocketGo(MOVE_RAPID, x, y, r, line);
     this.pocketGo(MOVE_FEED, x, y, at, line);
     this.known = 7;
     const f = this.stack[this.stack.length - 1]!;
-    this.stack.push({ kind, ret: line + 1, start, reps: 1, locals: f.locals, named: f.named, pocket: { x, y, r, z, q, at, n: 1, line } });
+    this.stack.push({ kind, ret: line + 1, start, reps: 1, locals: f.locals, named: f.named, pocket: { x, y, r, z, q, at, n: 1, line, step, axis, m0: this.mb.count } });
     this.pc = start;
   }
 
   /**
-   * G150 층 하나(부프로그램 한 번)가 끝남(M99·파일 끝): 시작 구멍으로 돌아와, 남은 층이 있으면 다음 깊이(R − Q·n, 마지막은 Z)로 내려가
+   * G150 층 하나(부프로그램 한 번)가 끝남(M99·파일 끝): I·J가 있으면 그 깊이에서 거친 깎기(353차 pocketFill) 뒤 시작 구멍으로 돌아와, 남은 층이 있으면 다음 깊이(R − Q·n, 마지막은 Z)로 내려가
    * 부프로그램 처음으로 가고 true. 마지막 층이면 R 평면으로 올라가고 false(부른 곳으로 돌아감). 층 수 안전장치(LATHE_LAYER_MAX)에 닿으면 바닥 층으로
    */
   protected pocketLayerEnd(f: Frame): boolean {
     const k = f.pocket!;
+    if (k.step > 0) this.pocketFill(k);
     this.pocketGo(MOVE_FEED, k.x, k.y, k.at, k.line);
     if (k.at > k.z + 1e-9) {
       let next = k.r - (k.n + 1) * k.q;
@@ -3154,6 +3167,141 @@ export class Runner extends NcEmitter {
     }
     this.pocketGo(MOVE_RAPID, k.x, k.y, k.r, k.line);
     return false;
+  }
+
+  /** 353차: G150 한 층의 I·J 거친 깎기 — 윤곽을 다 돈 가장자리 점에서 패스들을 지나 시작 구멍까지. 길은 첫 층 끝에 한 번 만든다(pocketPlan) */
+  private pocketFill(k: NonNullable<Frame['pocket']>): void {
+    if (k.plan === undefined) {
+      k.plan = this.pocketPlan(k);
+      if (!k.plan && !this.mb.overflow) this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', k.line);
+    }
+    const plan = k.plan;
+    if (!plan) return;
+    const a = k.axis;
+    for (let i = 0; i < plan.length && !this.mb.full(); i += 3) {
+      const x = a ? plan[i + 2]! : plan[i + 1]!;
+      const y = a ? plan[i + 1]! : plan[i + 2]!;
+      if (plan[i] === 1) {
+        // 곧은 길이 윤곽 밖으로 나감: R 평면으로 올라 옮겨 내려간다(정한 것)
+        const c = this.progPos();
+        this.pocketGo(MOVE_RAPID, c[0]!, c[1]!, k.r, k.line);
+        this.pocketGo(MOVE_RAPID, x, y, k.r, k.line);
+      }
+      this.pocketGo(MOVE_FEED, x, y, k.at, k.line);
+    }
+  }
+
+  /**
+   * 353차 G150 I·J 거친 깎기 길(첫 층 끝에 한 번 — 층마다 깊이만 바꿔 되풀이). 첫 층에 그린 부프로그램 이동(첫 이동 = 시작 구멍 → 가장자리는 뺌)을
+   * 프로그램 좌표 XY 다각형으로 되돌린다(호는 2°로 나눔). 패스 자리 t = I면 X·J면 Y, 패스 방향 s = 다른 축. 정한 것(설명서가 적지 않음):
+   * 패스 자리는 윤곽의 가장 작은 t + 간격 × k(가장 큰 t 앞까지), 작은 쪽부터 오가며(첫 패스는 +s 쪽), 한 패스가 윤곽과 여러 구간으로 만나면(오목) 구간마다.
+   * 다음 시작까지 곧은 길이 윤곽 안이면 이송(0), 아니면 R 평면을 거쳐(1). 끝은 시작 구멍. 기록 = [0|1, t, s].
+   * 윤곽 안 판정은 그 길이 지나는 t 범위의 변만으로(쓸기 — 패스마다 모든 변을 보지 않음) sl.ts slContains(짝홀)·slLoopDist(윤곽 위).
+   * 닫히지 않은 윤곽(마지막 점 ≠ 첫 이동 끝)·잘린 이동·출력 변환·회전축 감기면 null. 길은 남은 이동 한도까지만(넘으면 그리는 쪽이 이동 한도 경고)
+   */
+  private pocketPlan(k: NonNullable<Frame['pocket']>): Float64Array | null {
+    const mb = this.mb;
+    const n = mb.count;
+    if (mb.overflow || this.outXf || (this.rotAxis !== null && !this.rotOff) || n - k.m0 < 2) return null;
+    const a = k.axis;
+    const P = mb.points;
+    // 다각형 꼭짓점(프로그램 좌표 — 패스 자리 t, 패스 방향 s)
+    const ts: number[] = [];
+    const ss: number[] = [];
+    const q = [0, 0, 0];
+    const add = (x: number, y: number, z: number): void => {
+      q[0] = x - this.off[0]!;
+      q[1] = y - this.off[1]!;
+      q[2] = z - this.off[2]!;
+      if (this.xfInv) applyAffine(this.xfInv, q, q);
+      const m = ts.length;
+      if (m && Math.abs(q[a]! - ts[m - 1]!) < 1e-9 && Math.abs(q[1 - a]! - ss[m - 1]!) < 1e-9) return;
+      ts.push(q[a]!);
+      ss.push(q[1 - a]!);
+    };
+    const e0 = (k.m0 + 1) * 3;
+    add(P[e0]!, P[e0 + 1]!, P[e0 + 2]!);
+    const seg: number[] = [];
+    for (let j = k.m0 + 1; j < n; j++) {
+      const c = mb.arc[j]!;
+      seg.length = 0;
+      if (c >= 0 && mb.arcPlane[c] === 0) arcPoints(P.subarray(j * 3, j * 3 + 3), P.subarray(j * 3 + 3, j * 3 + 6), mb.arcCenter.subarray(c * 3, c * 3 + 3), 0, mb.arcSweep[c]!, Math.PI / 90, seg);
+      else seg.push(P[j * 3 + 3]!, P[j * 3 + 4]!, P[j * 3 + 5]!);
+      for (let h = 0; h < seg.length; h += 3) add(seg[h]!, seg[h + 1]!, seg[h + 2]!);
+    }
+    let m = ts.length;
+    if (m < 4 || Math.hypot(ts[m - 1]! - ts[0]!, ss[m - 1]! - ss[0]!) > 1e-3) return null;
+    m--;
+    // 변(su·eu = s, sv·ev = t — slContains가 +s 쪽 반직선을 긋는다)
+    const els: G7xEl[] = [];
+    let tmin = Infinity;
+    let tmax = -Infinity;
+    for (let j = 0; j < m; j++) {
+      const j2 = (j + 1) % m;
+      els.push(g7xLine(ss[j]!, ts[j]!, ss[j2]!, ts[j2]!));
+      tmin = Math.min(tmin, ts[j]!);
+      tmax = Math.max(tmax, ts[j]!);
+    }
+    const lo = (e: G7xEl): number => Math.min(e.sv, e.ev);
+    const hi = (e: G7xEl): number => Math.max(e.sv, e.ev);
+    const order = els.slice().sort((e1, e2) => lo(e1) - lo(e2));
+    const orient = (s1: number, t1: number, s2: number, t2: number, s3: number, t3: number): number => (s2 - s1) * (t3 - t1) - (t2 - t1) * (s3 - s1);
+    /** (sa, ta) → (sb, tb) 곧은 길이 윤곽 안인지: 변을 바로 지나지 않고(끝이 닿는 것은 됨) 가운데 점이 안이거나 윤곽 위. cand = 그 t 범위를 지나는 변을 모두 품은 변들 */
+    const inside = (cand: readonly G7xEl[], sa: number, ta: number, sb: number, tb: number): boolean => {
+      const L = Math.hypot(sb - sa, tb - ta);
+      if (L < 1e-9) return true;
+      for (const e of cand) {
+        const eps = 1e-9 * L * Math.hypot(e.eu - e.su, e.ev - e.sv);
+        const d1 = orient(e.su, e.sv, e.eu, e.ev, sa, ta);
+        const d2 = orient(e.su, e.sv, e.eu, e.ev, sb, tb);
+        const d3 = orient(sa, ta, sb, tb, e.su, e.sv);
+        const d4 = orient(sa, ta, sb, tb, e.eu, e.ev);
+        if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) return false;
+      }
+      const ms = (sa + sb) / 2;
+      const mt = (ta + tb) / 2;
+      return slContains(cand, ms, mt) || slLoopDist(cand, ms, mt) < 1e-6;
+    };
+    const budget = (this.maxMoves - n) * 3;
+    const out: number[] = [];
+    const act: G7xEl[] = [];
+    const cuts: number[] = [];
+    let next = 0;
+    let prev = -Infinity;
+    let curS = ss[0]!;
+    let curT = ts[0]!;
+    let first = true;
+    for (let j = 1; out.length < budget; j++) {
+      const c = tmin + j * k.step;
+      if (!(c < tmax - 1e-9)) break;
+      while (next < order.length && lo(order[next]!) <= c) act.push(order[next++]!);
+      // 앞 패스 자리 앞에서 끝난 변은 뺀다(남은 변 = 앞 패스 자리 ~ 이 패스 자리를 지나는 변 모두)
+      let w = 0;
+      for (const e of act) if (hi(e) >= prev) act[w++] = e;
+      act.length = w;
+      cuts.length = 0;
+      for (const e of act) if (lo(e) <= c && c < hi(e)) cuts.push(e.su + ((c - e.sv) * (e.eu - e.su)) / (e.ev - e.sv));
+      cuts.sort((u, v) => u - v);
+      const pairs = cuts.length >> 1;
+      const fwd = j % 2 === 1;
+      for (let h = 0; h < pairs; h++) {
+        const g = fwd ? h : pairs - 1 - h;
+        const s0 = cuts[fwd ? 2 * g : 2 * g + 1]!;
+        const s1 = cuts[fwd ? 2 * g + 1 : 2 * g]!;
+        if (Math.abs(s1 - s0) < 1e-9) continue;
+        // 같은 패스의 다음 구간 사이는 윤곽 밖(짝홀) — R 평면으로
+        const feed = h === 0 && inside(first ? els : act, curS, curT, s0, c);
+        out.push(feed ? 0 : 1, c, s0, 0, c, s1);
+        curS = s1;
+        curT = c;
+        first = false;
+      }
+      prev = c;
+    }
+    const hs = a ? k.x : k.y;
+    const ht = a ? k.y : k.x;
+    out.push(inside(els, curS, curT, hs, ht) ? 0 : 1, ht, hs);
+    return new Float64Array(out);
   }
 
   /** G150 층 사이 이동 하나(프로그램 좌표 → 표시 좌표) */
