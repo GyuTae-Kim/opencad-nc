@@ -265,7 +265,8 @@ const GUARDS: [string, string, number][] = [
   ['app.ts', 'seq === this.loadSeq', 7],
   ['app.ts', 'turn !== this.openTurn', 9],
   ['app.ts', 'seq !== this.recentSeq', 1],
-  ['app.ts', 'this.doc !== d', 1],
+  // 350차: PNG 저장도 그림을 기다린 뒤 떠난 문서면 버린다(성공·실패 길 둘 — 다시 읽기 하나와 셋)
+  ['app.ts', 'this.doc !== d', 3],
   // 335차: openBuffer도 앞 주소 받기를 끊는다(덮개 밖 다른 파일 열기 — cancelLoad와 둘)
   ['app.ts', 'this.fetchAbort?.abort()', 2],
   ['app.ts', 'this.pngBusy) return', 1],
