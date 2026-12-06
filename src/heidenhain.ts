@@ -6,6 +6,7 @@
  * CYCL DEF 200·201·202·203·205·240·241(싱글 립 깊은 구멍 — 367차)·206·207·209·1(드릴 계열)과 CYCL CALL·M99·M89, CYCL DEF 7(원점 이동),
  * 밀링 사이클 208(보어 밀링 나선)·251(사각 포켓)·252(원 포켓)·253(홈)·254(원호 홈 — 366차)·256(사각 보스)·257(원 보스)·232(정면 밀링)·262(나사 밀링 — 368차)·263(나사 밀링/카운터싱킹 — 370차)·
  * 264(나사 드릴/밀링 — 371차)·265(나선 나사 드릴/밀링 — 372차)·267(바깥 나사 밀링 — 373차), 다듬질 사이클(365차) 212(사각 포켓)·213(사각 보스)·214(원 포켓)·215(원 보스),
+ * 면 밀링 사이클(374차) 230(MULTIPASS MILLING — 평면 지그재그)·231(RULED SURFACE — 네 점 사이 기운 면),
  * SL 사이클(48차) 14 윤곽·20 윤곽 자료·21 예비 드릴·22 거친 깎기·23 바닥 다듬질·24 옆면 다듬질(윤곽 부프로그램을 읽어 포켓 − 섬 면을 깎는 길 — sl.ts),
  * 윤곽 트레인 25·270 자료(49차)·275 트로코이드 홈·276 3D 윤곽 트레인(50차),
  * FK 자유 윤곽(FPOL·FL·FLT·FC·FCT — 한 블록 안 자료로 정해지는 경우), RL/RR 반경 보정 구간 기록,
@@ -987,7 +988,7 @@ class HRunner extends NcEmitter {
       if (sub === 0) this.w.add(`CYCL DEF ${major}은(는) 지원하지 않음`, line);
       return;
     }
-    if ([200, 201, 202, 203, 205, 240, 241, 206, 207, 209, 204, 208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215, 262, 263, 264, 265, 267].includes(major)) {
+    if ([200, 201, 202, 203, 205, 240, 241, 206, 207, 209, 204, 208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215, 262, 263, 264, 265, 267, 230, 231].includes(major)) {
       this.cycle = { n: major, ok: true };
       if (major === 204) this.w.add(`CYCL DEF ${major}은(는) 드릴처럼(내려가서 올라옴) 그림`, line);
       return;
@@ -1183,7 +1184,7 @@ class HRunner extends NcEmitter {
    *   GLOBAL DEF 125의 Q345=1이면 늘 2차 안전 거리. 윗면이 다른 위치가 섞이면 가장 높은 윗면으로(설명서: 점 패턴의 안전 높이는 패턴 안 모든 Z의 최댓값으로 셈)
    * - 공구 축은 급속(FMAX)으로 올리고, 작업 평면은 그 블록의 F(없으면 마지막 이송, FMAX면 급속)로 옮긴 뒤 사이클을 부른다. 위치마다 끝나면 안전 높이로 올린다
    * - 위치마다 공작물 윗면은 Q203 + 패턴의 Z(사이클이 읽는 Q203을 잠시 바꾸고 되돌린다). 원점 이동은 지금 것을 더한다
-   * 200~209·240·241·251~257·262~265·267(지금 자리에서 하는 사이클)만 — 예전 꼴 사이클 1·2·17과 시작점을 따로 받는 232는 부르지 않고 경고.
+   * 200~209·240·241·251~257·262~265·267(지금 자리에서 하는 사이클)만 — 예전 꼴 사이클 1·2·17과 시작점을 따로 받는 232·230·231(374차)은 부르지 않고 경고.
    * PATTERN DEF는 공구 축 Z에서만 쓴다(다른 축이면 경고). 점 표(SEL PATTERN)는 읽지 않는다
    */
   private cycleCallPat(T: string[], line: number): void {
@@ -1198,7 +1199,7 @@ class HRunner extends NcEmitter {
       return;
     }
     if (!c.ok) return;
-    if (c.n < 200 || c.n === 232 || FINISH_CYCLES.has(c.n)) {
+    if (c.n < 200 || c.n === 232 || c.n === 230 || c.n === 231 || FINISH_CYCLES.has(c.n)) {
       this.w.add(`CYCL CALL PAT: 사이클 ${c.n}은(는) 가공 위치마다 부르지 않음 — 그리지 않음`, line);
       return;
     }
@@ -1246,6 +1247,7 @@ class HRunner extends NcEmitter {
     }
     if (!c.ok) return;
     if (MILL_CYCLES.has(c.n)) return this.millCycle(c.n, line);
+    if (c.n === 230 || c.n === 231) return this.surfaceCycle(c.n, line);
     if (c.n >= 21 && c.n <= 24) return this.slCycle(c.n, line);
     if (c.n === 25 || c.n === 276) return this.slTrainCycle(line, c.n);
     if (c.n === 275) return this.trochoidSlot(line);
@@ -2788,6 +2790,89 @@ class HRunner extends NcEmitter {
       // 원호 홈(366차 — 156쪽): 끝나면 작업 평면에서 피치 원 가운데로, 홈 자리 기준 Q367 ≠ 0이면 공구 축으로 2차 안전 거리만
       if (Math.round(Q('Q367')) === 0) go(Rp, cu, cv, clear);
     } else if (n !== 232) go(Rp, cu0, cv0, clear);
+    this.feed = saveFeed;
+    this.known = 7;
+  }
+
+  /**
+   * 면 밀링 사이클(374차 — CYCL CALL 자리와 상관없이 매개변수의 점으로, iTNC 530 사이클 프로그래밍 설명서 670388-25 10.3·10.4절):
+   * 230 MULTIPASS MILLING(265쪽 차례) — 작업 평면 급속으로 시작점(첫 축 Q225 − 공구 반지름) → 공구 축 급속으로 Q227 + Q200 → Q206으로 Q227 →
+   *   Q207로 끝점(Q225 + Q218 + 반지름) → Q209로 다음 줄 → 첫 축 − 방향으로 돌아옴 …(지그재그) → 급속으로 Q227 + Q200.
+   * 231 RULED SURFACE(267쪽 차례) — 세 축 급속으로 점 1(Q225~Q227) → Q207의 절반으로 점 2(Q228~Q230 — 270쪽 「첫 걸음은 이송 절반」) →
+   *   급속으로 공구 축 + 쪽 공구 지름만큼 올라 그 줄 시작 위로 → Q207로 그 줄 높이 → Q207로 점 4(Q234~Q236) 쪽 다음 줄 시작 →
+   *   Q207로 점 3(Q231~Q233) 쪽 그 줄 끝 … → 끝에 급속으로 가장 높은 점 + 공구 지름. 보정 R0(268쪽).
+   * 정해 그린 것(설명서에 셈이 없음): 줄은 첫 줄과 끝 줄(230 둘째 축 Q226·Q226 + Q219, 231 점 1·2와 점 4·3)을 넣어 Q240개로 고르게(Q240 ≤ 1이면 한 줄),
+   * 230 「반지름만큼 왼쪽·위로」의 위로는 줄이 둘째 축 + 쪽으로 쌓이는 것으로 읽음, 끝나도 CYCL CALL 자리로 돌아가지 않음(232 꼴)
+   */
+  private surfaceCycle(n: number, line: number): void {
+    const [a0, a1, a2] = PLANE_AXES[this.plane]!;
+    const Q = (k: string, d = 0): number => this.q.get(k) ?? d;
+    let r = this.toolRadius();
+    if (r === undefined) {
+      this.w.add(`CYCL DEF ${n}: 공구 반지름을 몰라(TOOL DEF R 없음) 반지름 0으로 그림`, line);
+      r = 0;
+    }
+    const sh = this.shift;
+    const cuts = Math.max(1, Math.round(Q('Q240', 1)));
+    // 줄 수가 아주 크면 이동 한도에서 멈춘다(한 블록 안 고리라 run의 블록 사이 검사가 닿지 않는다)
+    const more = this.blockLoop();
+    const saveFeed = this.feed;
+    const fMill = Q('Q207', this.feed || this.autoFeed);
+    const F = MOVE_FEED;
+    const Rp = MOVE_RAPID;
+    const go = (kind: number, u: number, v: number, w: number): void => this.go3(kind, u, v, w, line);
+    if (n === 230) {
+      const u0 = Q('Q225') + sh[a0]!;
+      const v0 = Q('Q226') + sh[a1]!;
+      const w0 = Q('Q227') + sh[a2]!;
+      const safe = w0 + Math.abs(Q('Q200', 2));
+      const uA = u0 - r;
+      const uB = u0 + Q('Q218') + r;
+      const dv = cuts > 1 ? Q('Q219') / (cuts - 1) : 0;
+      go(Rp, uA, v0, this.pos[a2]!);
+      go(Rp, uA, v0, safe);
+      this.feed = Q('Q206', fMill);
+      go(F, uA, v0, w0);
+      let u = uA;
+      for (let k = 0; k < cuts && more(); k++) {
+        const v = v0 + k * dv;
+        if (k > 0) {
+          this.feed = Q('Q209', fMill);
+          go(F, u, v, w0);
+        }
+        this.feed = fMill;
+        u = k % 2 === 0 ? uB : uA;
+        go(F, u, v, w0);
+      }
+      go(Rp, this.pos[a0]!, this.pos[a1]!, safe);
+    } else {
+      const pt = (k: number): number[] => [Q(`Q${k}`) + sh[a0]!, Q(`Q${k + 1}`) + sh[a1]!, Q(`Q${k + 2}`) + sh[a2]!];
+      const p1 = pt(225);
+      const p2 = pt(228);
+      const p3 = pt(231);
+      const p4 = pt(234);
+      const lerp = (a: number[], b: number[], t: number): number[] => a.map((x, i) => x + (b[i]! - x) * t);
+      const dia = 2 * r;
+      let s = p1;
+      go(Rp, s[0]!, s[1]!, s[2]!);
+      for (let k = 0; k < cuts && more(); k++) {
+        const t = cuts > 1 ? k / (cuts - 1) : 0;
+        if (k > 0) {
+          // 267쪽 3~5: 지름만큼 올라 그 줄 시작 위로(급속) → 그 줄 높이(Q207) → 점 4 쪽 다음 줄 시작(세 축 함께, Q207)
+          const top = this.pos[a2]! + dia;
+          go(Rp, this.pos[a0]!, this.pos[a1]!, top);
+          go(Rp, s[0]!, s[1]!, top);
+          this.feed = fMill;
+          go(F, s[0]!, s[1]!, s[2]!);
+          s = lerp(p1, p4, t);
+          go(F, s[0]!, s[1]!, s[2]!);
+        }
+        const e = lerp(p2, p3, t);
+        this.feed = k === 0 ? fMill / 2 : fMill;
+        go(F, e[0]!, e[1]!, e[2]!);
+      }
+      go(Rp, this.pos[a0]!, this.pos[a1]!, Math.max(p1[2]!, p2[2]!, p3[2]!, p4[2]!) + dia);
+    }
     this.feed = saveFeed;
     this.known = 7;
   }
