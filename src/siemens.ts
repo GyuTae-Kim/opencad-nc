@@ -22,7 +22,8 @@
  * 선반 모드의 지름·반지름 지정(45차 — Fundamentals 설명서 8.3.6~8.3.7절): DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 X·I의 DAC·DIC·RAC·RIC(setDiam·xs·cMul 참고).
  * 나사 깎기 CYCLE97은 깊이를 나눈 패스마다 시작 자리 → 깊이 → 나사 이송 → 물러남(45차 — cycle97 참고).
  * 윤곽 밀링 CYCLE72는 CYCLE95와 같은 윤곽 찾기로 층마다 접근 → 윤곽 → 물러남을 그리고, 반경 보정은 사이클이 낸 G41·G42·G40 블록으로 보정 구간에 적는다(46차 — cycle72 참고).
- * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE76·CYCLE93 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
+ * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE90·CYCLE93 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
@@ -1443,6 +1444,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE71') this.cycle71(c.args, line);
       else if (c.name === 'CYCLE72') this.cycle72(c.args, c.strs[0], line);
       else if (c.name === 'CYCLE97') this.cycle97(c.args, line);
+      else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
       else this.callSub(c.name, 1, c.args, line, false);
     }
@@ -2066,8 +2068,181 @@ class SiemensRunner extends Runner {
     this.known = 7;
   }
 
+  // ── 기둥(돌출부) 사이클 ──
   /**
-   * 밀링 사이클(POCKET1~4, SLOT1·2, LONGHOLE)의 이동 도구: 프로그램 좌표(평면 두 축 p·공구 축 w·원호 중심 c — 모두 절대)로 G0~G3 블록을 만들어
+   * CYCLE77(원 기둥 밀링, 356차): SINUMERIK 840D/840Di/810D 프로그래밍 설명서 사이클(04.00판 — 3.14절 3-177~3-180쪽)의 매개변수 차례·뜻대로.
+   * CYCLE77(_RTP, _RFP, _SDIS, _DP, _DPR, _PRAD, _PA, _PO, _MID, _FAL, _FALD, _FFP1, _FFD, _CDIR, _VARI, _AP1)
+   * - _PRAD는 기둥 지름, _AP1은 블랭크 기둥 지름(둘 다 부호 없이 — 3-177), (_PA, _PO)는 늘 기둥 중심(3-179)
+   * - 깊이 _DP·_DPR은 CYCLE81 뜻(cycleDepth — DPR이 앞섬, 알람 61101은 planeAlarm). _MID·_FAL·_FALD·_FFP1·_FFD는 POCKET3 뜻(3-179가 3.9절을 가리킴) —
+   *   _ZSD[1]을 따라 기준면(+ 안전 거리)에서 거친 깎기는 _DP + _FALD까지, 다듬질은 _DP까지 _MID 이하 같은 절입의 가장 적은 층(포켓과 같은 셈)
+   * - 순서(3-178): 후퇴 면에서 시작 자리(가로축 0도 쪽) 위 → 안전 거리 → 층 깊이로 _FFD → 반원으로 윤곽에 다가감 → 기둥 둘레 한 바퀴(_FFP1) →
+   *   반원으로 평면에서 떠나 시작 자리로(깊이 절입은 늘 반원 앞 자리에서) → 다음 층 → 끝나면 후퇴 면
+   * - _VARI 1 = 거친 깎기(공구 중심 원 = _PRAD / 2 + _FAL + 공구 반지름), 2 = 다듬질(여유 0 — 같은 층·같은 평면 길로 _PRAD / 2 + 공구 반지름).
+   *   3-179의 「_FAL·_FALD에 따라 둘레·바닥·둘 다」는 그 길이 깎는 몫(남은 여유)으로 보고 길은 같게 그린다(정한 것 — README 356차)
+   * - 가공 방향 _CDIR: 3-179 표대로 포켓과 같이 0 = 하향(M3 → G3, M4 → G2), 1 = 상향(M3 → G2, M4 → G3), 2 = G2, 3 = G3. 반원은 둘레와 반대 회전
+   *   (접선으로 들어가고 나옴 — 두 반원이 기둥 밖에 닿는 원 하나)
+   * - 정한 것(3-180은 「_AP1으로 접근 반원 반지름을 사이클이 셈」이라고만 적음): 시작 자리(공구 중심) = max(_AP1 / 2, _PRAD / 2 + _FAL) + 공구 반지름 + _SDIS —
+   *   블랭크(없거나 작으면 여유를 둔 기둥)에서 안전 거리만큼 띄운 자리. 반원 지름 = 시작 자리 − 공구 중심 원(0이면 반원 없이 그 자리에서)
+   * - 경고하고 그리는 것: 공구 반지름 모름(0으로), _CDIR이 0~3이 아님(하향으로), DP·DPR 다름(DPR로). 그리지 않는 것: 깊이·지름 없음, _VARI가 1·2가 아님, 알람 61101
+   * - 이동 한도는 층마다 본다(cycleMover — 포켓과 같음). 프레임·평면은 Runner가 따른다
+   *
+   * CYCLE76(사각 기둥 밀링, 356차): 같은 설명서 3.13절 3-172~3-176쪽 — 순서·층·반원·_VARI·_CDIR·블랭크(3-175: 블랭크 길이·너비는 기둥 중심 둘레 대칭,
+   * 접근 반원 반지름이 그 치수에 따름)는 CYCLE77과 같다.
+   * CYCLE76(_RTP, _RFP, _SDIS, _DP, _DPR, _LENG, _WID, _CRAD, _PA, _PO, _STA, _MID, _FAL, _FALD, _FFP1, _FFD, _CDIR, _VARI, _AP1, _AP2)
+   * - 기준점(3-174): _ZSD[2] = 0이면 (_PA, _PO)가 기둥 중심, 1이면 모서리(부호 있는 _LENG·_WID가 놓이는 쪽), _STA는 첫 축에서 긴 축까지의 각 —
+   *   POCKET3과 같은 셈(_ZSD[9] 포함). 모서리 _CRAD는 반너비까지
+   * - 공구 중심 윤곽은 기둥을 여유 + 공구 반지름만큼 밖으로 띄운 둥근 모서리 사각(모서리 반지름 _CRAD + 여유 + 공구 반지름)
+   * - 정한 것: 시작 자리는 긴 축 + 쪽(가로축 0도 쪽을 긴 축으로 돌린 쪽) 변 가운데 밖 — max(_AP1 / 2, _LENG / 2 + _FAL) + 공구 반지름 + _SDIS.
+   *   _AP2(블랭크 너비)는 시작 자리가 긴 축 쪽이라 쓰지 않는다
+   */
+  private spigot(name: 'CYCLE76' | 'CYCLE77', a: (number | undefined)[], line: number): void {
+    const p76 = name === 'CYCLE76';
+    const at = (k: number): number => a[k] ?? 0;
+    const rtp = at(0);
+    const rfp = at(1);
+    const sdis = Math.abs(at(2));
+    const depth = this.cycleDepth(a, 3, rtp, rfp, 1);
+    if (!depth) {
+      this.w.add(`${name}: 깊이(DP·DPR)가 없음 — 그리지 않음`, line);
+      return;
+    }
+    if (this.planeAlarm(name, rtp, rfp, depth, line)) return;
+    // 기둥 중심(프로그램 좌표)·긴 축 각·반길이·반너비·모서리 반지름(원 기둥은 모두 반지름)
+    let cu: number;
+    let cv: number;
+    let ang = 0;
+    let hx: number;
+    let hy: number;
+    let cr: number;
+    if (p76) {
+      const leng = at(5);
+      const wid = at(6);
+      if (!(Math.abs(leng) > 0 && Math.abs(wid) > 0)) {
+        this.w.add('CYCLE76: 길이·너비(_LENG·_WID)가 없음 — 그리지 않음', line);
+        return;
+      }
+      ang = at(10) * DEG;
+      if ((this.zsd.get(2) ?? 0) === 1) {
+        // 모서리 기준(3-174 — POCKET3과 같은 셈): 부호 있는 _LENG·_WID의 반만큼(_ZSD[9] = 0이면 모서리 둘레로 돈 긴 축을 따라)
+        const t = (this.zsd.get(9) ?? 0) === 1 ? 0 : ang;
+        cu = at(8) + (leng / 2) * Math.cos(t) - (wid / 2) * Math.sin(t);
+        cv = at(9) + (leng / 2) * Math.sin(t) + (wid / 2) * Math.cos(t);
+      } else {
+        cu = at(8);
+        cv = at(9);
+      }
+      hx = Math.abs(leng) / 2;
+      hy = Math.abs(wid) / 2;
+      cr = Math.min(Math.abs(at(7)), hx, hy);
+    } else {
+      const prad = Math.abs(at(5)) / 2;
+      if (!(prad > 0)) {
+        this.w.add('CYCLE77: 기둥 지름(_PRAD)이 없음 — 그리지 않음', line);
+        return;
+      }
+      cu = at(6);
+      cv = at(7);
+      hx = hy = cr = prad;
+    }
+    // _MID부터는 두 사이클이 같은 차례(CYCLE76은 12번째, CYCLE77은 9번째 자리부터). _AP1 = 블랭크 길이(CYCLE76)·지름(CYCLE77),
+    // CYCLE76의 _AP2(블랭크 너비)는 시작 자리가 긴 축 쪽이라 쓰지 않는다
+    const k0 = p76 ? 11 : 8;
+    const mid = Math.abs(at(k0));
+    const fal = Math.abs(at(k0 + 1));
+    const fald = Math.abs(at(k0 + 2));
+    const ffp1 = at(k0 + 3);
+    const ffd = at(k0 + 4);
+    const cdir = Math.round(at(k0 + 5));
+    const vari = Math.round(at(k0 + 6));
+    const blank = Math.abs(at(k0 + 7)) / 2;
+    if (vari !== 1 && vari !== 2) {
+      this.w.add(`${name}: 가공 종류(_VARI = ${vari})가 맞지 않음 — 그리지 않음`, line);
+      return;
+    }
+    const rd = this.toolRadiusFor(this.dNum >= 0 ? this.dNum : undefined);
+    if (rd === undefined) this.w.add(`${name}: 공구 반지름을 몰라 반지름 0으로 그림`, line);
+    // 프로그램 단위 공구 반지름(toolRadiusFor는 표시 단위)
+    const r = (rd ?? 0) / this.scale;
+    this.depthDiffers(name, depth, line);
+    let dirc = cdir;
+    if (cdir < 0 || cdir > 3) {
+      this.w.add(`${name}: 가공 방향(_CDIR = ${cdir})이 맞지 않아 하향으로 그림`, line);
+      dirc = 0;
+    }
+    const ccw = dirc === 2 ? false : dirc === 3 ? true : dirc === 1 ? this.spindleDir === 4 : this.spindleDir !== 4;
+    const dp = depth.d;
+    const finish = vari === 2;
+    const up = rfp >= dp ? 1 : -1;
+    const safe = rfp + up * sdis;
+    const top = (this.zsd.get(1) ?? 0) === 1 ? rfp : safe;
+    const to = finish ? dp : dp + up * fald;
+    // 층 수(포켓 levelCount와 같음 — 배열로 만들지 않는다: 아주 작은 _MID면 매우 크다)
+    const total = up * (top - to);
+    const n = total > 1e-9 && mid > 0 ? Math.max(1, Math.ceil(total / mid - 1e-9)) : 1;
+    // 공구 중심 윤곽(기둥에서 여유 + 공구 반지름만큼 밖 — 반길이 ex·반너비 ey·모서리 er)·시작 자리(기둥 중심에서 긴 축 + 쪽 거리 rs)·반원 반지름
+    const al = (finish ? 0 : fal) + r;
+    const ex = hx + al;
+    const ey = hy + al;
+    const er = cr + al;
+    const rs = Math.max(blank, hx + fal) + r + sdis;
+    const half = (rs - ex) / 2;
+    const g = ccw ? 3 : 2;
+    const gs = ccw ? 2 : 3;
+    const s = ccw ? 1 : -1;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    /** 기둥 지역 좌표(긴 축 u, 수직 축 v) → 프로그램 좌표 */
+    const P = (lu: number, lv: number): [number, number] => [cu + lu * ca - lv * sa, cv + lu * sa + lv * ca];
+    const { go, move, stopped } = this.cycleMover(line);
+    const lin = (lu: number, lv: number): void => move(1, P(lu, lv), null, ffp1);
+    const arc = (lu: number, lv: number, lcu: number, lcv: number): void => move(g, P(lu, lv), null, ffp1, P(lcu, lcv));
+    /** 기둥 둘레 한 바퀴: 긴 축 + 쪽 가운데 (ex, 0)에서 가공 방향으로(원은 두 반원, 사각은 변·모서리 사분원 — 길이 0인 변·모서리는 뺀다) */
+    const around = (): void => {
+      if (!p76) {
+        arc(-ex, 0, 0, 0);
+        arc(ex, 0, 0, 0);
+        return;
+      }
+      const sv = ey - er > 1e-9;
+      const su = ex - er > 1e-9;
+      const round = er > 1e-9;
+      if (sv) lin(ex, s * (ey - er));
+      if (round) arc(ex - er, s * ey, ex - er, s * (ey - er));
+      if (su) lin(-ex + er, s * ey);
+      if (round) arc(-ex, s * (ey - er), -ex + er, s * (ey - er));
+      if (sv) lin(-ex, -s * (ey - er));
+      if (round) arc(-ex + er, -s * ey, -ex + er, -s * (ey - er));
+      if (su) lin(ex - er, -s * ey);
+      if (round) arc(ex, -s * (ey - er), ex - er, -s * (ey - er));
+      if (sv) lin(ex, 0);
+    };
+    const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    const first = this.mb.count;
+    this.inCycle = true;
+    try {
+      move(0, null, rtp, 0);
+      move(0, P(rs, 0), null, 0);
+      move(0, null, safe, 0);
+      for (let k = 0; k < n && go(); k++) {
+        move(1, null, k >= n - 1 ? to : top - ((top - to) * (k + 1)) / n, ffd);
+        if (half > 1e-9) move(gs, P(ex, 0), null, ffp1, P(ex + half, 0));
+        around();
+        if (half > 1e-9) move(gs, P(rs, 0), null, ffp1, P(ex + half, 0));
+      }
+      move(0, null, rtp, 0);
+    } finally {
+      this.inCycle = false;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+    }
+    this.markIfFromBelow(first, rfp * this.scale, dp * this.scale, PLANE_AXES[this.plane]![2]!);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
+  }
+
+  /**
+   * 밀링 사이클(POCKET1~4, SLOT1·2, LONGHOLE, CYCLE77)의 이동 도구:프로그램 좌표(평면 두 축 p·공구 축 w·원호 중심 c — 모두 절대)로 G0~G3 블록을 만들어
    * Runner에 넘기므로 프레임(TRANS·ROT·MIRROR·SCALE)·평면(G17~G19)을 그대로 따른다. 층·고리·홈·바퀴를 돌 때마다 go()로 이동 한도를 본다 —
    * 반복 한 번은 보통 이동을 하나 넘게 만들므로 반복 수도 남은 이동 수까지만(길이 0 이동만 만드는 아주 작은 절입·간격도 멈춘다).
    * 멈췄으면(stopped) 부른 쪽이 mb.overflow를 켜 run이 그 줄에서 "이동이 …개를 넘어 나머지는 읽지 않음"으로 읽기를 멈춘다
