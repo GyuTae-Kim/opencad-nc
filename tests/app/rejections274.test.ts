@@ -369,6 +369,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts this.recent.add': 1,
       // 303차: 최근 문서 「되돌리기」(undoRecent) — restore는 안을 try로 다 잡고 뒤 renderRecent는 list가 잡아 거절 없음
       'app.ts this.recent.restore': 1,
+      // 364차: 탭 복귀 최근 문서 다시 읽기(reloadRecent) — tryList가 안을 잡고(못 읽으면 null) 다시 그리기는 막 읽은 목록이라 거절 없음
+      'app.ts this.reloadRecent': 1,
       'app.ts loadViewerCore': 1,
       'app.ts this.ensureMeasureTools': 1,
       'app.ts this.reparse': 1,
