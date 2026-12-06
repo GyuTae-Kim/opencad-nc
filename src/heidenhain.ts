@@ -4,7 +4,7 @@
  * 지원: BEGIN/END PGM(단위), BLK FORM 0.1/0.2(공작물 상자), TOOL DEF(반지름 → 지름), TOOL CALL(번호·이름, 축, S, F),
  * L(FMAX·F·R0/RL/RR·M), CC(극), C(DR±), CR(R±), CT(접선 호), LP·CP(극좌표, IPA 나선), Q 변수(Qn = 식, FN 0~8),
  * CYCL DEF 200·201·202·203·205·240·206·207·209·1(드릴 계열)과 CYCL CALL·M99·M89, CYCL DEF 7(원점 이동),
- * 밀링 사이클 208(보어 밀링 나선)·251(사각 포켓)·252(원 포켓)·253(홈)·256(사각 보스)·257(원 보스)·232(정면 밀링),
+ * 밀링 사이클 208(보어 밀링 나선)·251(사각 포켓)·252(원 포켓)·253(홈)·254(원호 홈 — 366차)·256(사각 보스)·257(원 보스)·232(정면 밀링),
  * 다듬질 사이클(365차) 212(사각 포켓)·213(사각 보스)·214(원 포켓)·215(원 보스),
  * SL 사이클(48차) 14 윤곽·20 윤곽 자료·21 예비 드릴·22 거친 깎기·23 바닥 다듬질·24 옆면 다듬질(윤곽 부프로그램을 읽어 포켓 − 섬 면을 깎는 길 — sl.ts),
  * 윤곽 트레인 25·270 자료(49차)·275 트로코이드 홈·276 3D 윤곽 트레인(50차),
@@ -80,7 +80,7 @@ const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
-const MILL_CYCLES = new Set([208, 251, 252, 253, 256, 257, 232, 212, 213, 214, 215]);
+const MILL_CYCLES = new Set([208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215]);
 /** 365차: 다듬질 사이클 212·213·214·215 — 가운데(Q216·Q217)를 사이클이 받아 점 패턴으로 부르지 않고, 늘 하향 */
 const FINISH_CYCLES = new Set([212, 213, 214, 215]);
 /** 밀링 사이클의 깊이 층 안전장치(아주 작은 Q202가 끝나지 않게): 마지막 깊이 앞 층은 이 수까지, 넘으면 그 뒤 층은 건너뛰고 바닥 층으로(경고) */
@@ -987,7 +987,7 @@ class HRunner extends NcEmitter {
       if (sub === 0) this.w.add(`CYCL DEF ${major}은(는) 지원하지 않음`, line);
       return;
     }
-    if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 256, 257, 232, 212, 213, 214, 215].includes(major)) {
+    if ([200, 201, 202, 203, 205, 240, 206, 207, 209, 204, 208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215].includes(major)) {
       this.cycle = { n: major, ok: true };
       if (major === 204) this.w.add(`CYCL DEF ${major}은(는) 드릴처럼(내려가서 올라옴) 그림`, line);
       return;
@@ -2098,7 +2098,7 @@ class HRunner extends NcEmitter {
   }
 
   /**
-   * 밀링 사이클(CYCL CALL 자리에서): 208 보어 밀링, 251 사각 포켓, 252 원 포켓, 253 홈, 256 사각 보스, 257 원 보스, 232 정면 밀링.
+   * 밀링 사이클(CYCL CALL 자리에서): 208 보어 밀링, 251 사각 포켓, 252 원 포켓, 253 홈, 254 원호 홈(366차), 256 사각 보스, 257 원 보스, 232 정면 밀링.
    * 깊이는 Q203(윗면)에서 Q202씩 Q201까지, 옆 간격은 공구 지름 × Q370. 공구 반지름은 공구 표 → TOOL DEF R(+DR).
    */
   private millCycle(n: number, line: number): void {
@@ -2388,6 +2388,76 @@ class HRunner extends NcEmitter {
         }
         break;
       }
+      case 254: {
+        // 366차: 원호 홈 — iTNC 530 사이클 프로그래밍 설명서(SW 60642x-04 SP8, 670388-25) 5.5절 155~160쪽. 피치 원(지름 Q375) 위 시작 각 Q376에서
+        // 각 길이 Q248(반시계)의 홈(너비 Q219)을 Q377번, Q378씩 피치 원 가운데 둘레로 돌려 가며. Q367 = 0이면 피치 원 가운데 Q216·Q217(절대),
+        // 1·2·3이면 공구 자리가 왼쪽(시작) 끝 원·가운데 선 가운데·오른쪽(끝) 끝 원 가운데(158쪽 「시작 각은 그 자리 기준」 — 정해 그린 것: 그 자리의 피치 원 각 = Q376).
+        // 거친 깎기는 253과 같은 꼴(시작 끝에서 곧게 절입 → 가운데 선 → 안에서 밖으로 반너비 고리, 옆 간격 = 공구 지름 × Q370 — 156쪽),
+        // 여유 Q368이 있고 Q215 ≠ 1이면 마지막 층 뒤 벽 다듬질 한 바퀴(251·252 꼴). 끝은 Q367 = 0이면 피치 원 가운데 위(156쪽 — 아래 사이클 끝)
+        const Ws = Q('Q219');
+        const R = Q('Q375') / 2;
+        const al = Q('Q368');
+        const len = Q('Q248');
+        const posK = Math.round(Q('Q367'));
+        if (!(Ws > 0 && R > 0) || Ws / 2 - r < -1e-9 || R < Ws / 2 - 1e-9) {
+          this.w.add('CYCL DEF 254: 홈 크기(Q219·Q375)가 맞지 않음 — 그리지 않음', line);
+          break;
+        }
+        let start = Q('Q376');
+        if (posK === 0) {
+          cu = Q('Q216') + this.shift[a0]!;
+          cv = Q('Q217') + this.shift[a1]!;
+        } else {
+          const t = (start * Math.PI) / 180;
+          cu = cu0 - R * Math.cos(t);
+          cv = cv0 - R * Math.sin(t);
+          if (posK === 2) start -= len / 2;
+          else if (posK === 3) start -= len;
+        }
+        const rr = Ws / 2 - r - al;
+        const widths: number[] = [];
+        for (let e = step0 / 2; e < rr - 1e-9 && widths.length < room; e += step0) widths.push(e);
+        if (rr > 1e-9) widths.push(rr);
+        const s = climb ? 1 : -1;
+        const sw = (len * Math.PI) / 180;
+        const count = Math.max(1, Math.round(Q('Q377', 1)));
+        const stepA = Q('Q378');
+        /** 피치 원 가운데 둘레 각 ang·반지름 rad의 점(지역 좌표) */
+        const on = (ang: number, rad: number): [number, number] => [rad * Math.cos(ang), rad * Math.sin(ang)];
+        for (let k = 0; k < count && more(); k++) {
+          const ta = ((start + k * stepA) * Math.PI) / 180;
+          const tb = ta + sw;
+          const A = on(ta, R);
+          const B = on(tb, R);
+          /** 끝 원 가운데 B에서 반너비 e 고리(하향이면 반시계): 끝 반원 → 안(상향은 바깥) 호로 시작 끝 → 시작 반원 → 바깥(상향은 안) 호로 끝 끝 */
+          const loop = (e: number): void => {
+            if (e <= 1e-9) return;
+            goL(F, ...on(tb, R + s * e));
+            arcL(B[0], B[1], s * Math.PI, ...on(tb, R - s * e));
+            if (sw > 1e-12) arcL(0, 0, -sw, ...on(ta, R - s * e));
+            arcL(A[0], A[1], s * Math.PI, ...on(ta, R + s * e));
+            if (sw > 1e-12) arcL(0, 0, sw, ...on(tb, R + s * e));
+          };
+          go(Rp, this.pos[a0]!, this.pos[a1]!, clear);
+          go(Rp, ...P(A[0], A[1]), clear);
+          go(Rp, ...P(A[0], A[1]), safe);
+          for (let l = 0; l < levels.length && more(); l++) {
+            // 다음 층은 가운데 선으로 시작 끝에 돌아와 절입(253의 직선 되돌아옴과 같은 꼴)
+            if (l > 0 && sw > 1e-12) arcL(0, 0, -sw, A[0], A[1]);
+            this.feed = fPlunge;
+            go(F, ...P(A[0], A[1]), levels[l]!);
+            this.feed = fMill;
+            if (sw > 1e-12) arcL(0, 0, sw, B[0], B[1]);
+            for (let j = 0; j < widths.length && more(); j++) loop(widths[j]!);
+            goL(F, B[0], B[1]);
+          }
+          if (al > 0 && Q('Q215') !== 1) {
+            loop(Ws / 2 - r);
+            goL(F, B[0], B[1]);
+          }
+        }
+        break;
+      }
       case 212:
       case 213:
       case 214:
@@ -2499,7 +2569,10 @@ class HRunner extends NcEmitter {
     go(Rp, this.pos[a0]!, this.pos[a1]!, clear);
     // 사이클 뒤 공구는 시작 자리 위(평면 위치는 CYCL CALL 자리)로 — 다듬질 212~215는 가운데 위(설명서 「끝 자리 = 시작 자리」, 365차)
     if (FINISH_CYCLES.has(n)) go(Rp, cu, cv, clear);
-    else if (n !== 232) go(Rp, cu0, cv0, clear);
+    else if (n === 254) {
+      // 원호 홈(366차 — 156쪽): 끝나면 작업 평면에서 피치 원 가운데로, 홈 자리 기준 Q367 ≠ 0이면 공구 축으로 2차 안전 거리만
+      if (Math.round(Q('Q367')) === 0) go(Rp, cu, cv, clear);
+    } else if (n !== 232) go(Rp, cu0, cv0, clear);
     this.feed = saveFeed;
     this.known = 7;
   }
