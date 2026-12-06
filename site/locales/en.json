@@ -1330,6 +1330,8 @@
   "CYCLE97: 패스가 {0}번을 넘어 그 뒤 패스는 건너뜀": "CYCLE97: more than {0} passes — the remaining passes are skipped",
   "CYCLE97: 물러나는 길(나사 끝에서 _VRT 밖으로 G0, 다음 패스 시작으로 G0)은 정해 그림": "CYCLE97: the retraction path (G0 out by _VRT at the thread end, G0 to the next pass start) is drawn as decided",
   "CYCLE97: 측면 절입(IANG)은 패스마다 깊이 × tan IANG만큼 깎는 방향으로 옮겨 그림 — 설명서는 그림만 있어 정한 것": "CYCLE97: flank infeed (IANG) is drawn by shifting each pass toward the cutting direction by depth × tan IANG — decided, since the manual only shows figures",
+  "CYCLE98: 물러나는 길·측면 절입(IANG)·가로 나사 절입 쪽은 CYCLE97과 같게 정해 그림": "CYCLE98: the retraction path, flank infeed (IANG) and the infeed side of face threads are drawn as decided for CYCLE97",
+  "CYCLE98: 패스가 {0}번을 넘어 그 뒤 패스는 건너뜀": "CYCLE98: more than {0} passes — the remaining passes are skipped",
   "CYCLE97: 가로 나사(테이퍼 각 45도 넘음)는 바깥 나사를 긴 축 음의 쪽으로 절입하는 것으로 정해 그림": "CYCLE97: a face thread (taper angle over 45 degrees) is drawn with the outside thread fed toward the negative longitudinal axis — decided",
   "CYCLE72: 윤곽 이름(_KNAME)이 없음 — 그리지 않음": "CYCLE72: no contour name (_KNAME) — not drawn",
   "CYCLE72: 깊이(_DP)가 없음 — 그리지 않음": "CYCLE72: no depth (_DP) — not drawn",
