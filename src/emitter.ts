@@ -87,6 +87,17 @@ export const COORD_MAX = 1e15;
 const BAD_COORD = '좌표가 수가 아니거나 너무 커서 이 이동은 그리지 않음';
 
 /**
+ * 381차: 호가 지나는 범위(시작·끝점 + 각 범위 안의 사분점 — arcExtend)가 COORD_MAX 안인지. 중심·끝점이 한도 안이어도 반지름이 크면
+ * 호의 바깥 점이 한도 밖이라, 코어가 그 정점을 빼서 호가 해석 경고 없이 잘려 보였다(3D 보기 경고만)
+ */
+function arcInLimit(s: ArrayLike<number>, e: ArrayLike<number>, c: ArrayLike<number>, plane: number, sweep: number): boolean {
+  const b = emptyBox();
+  arcExtend(s, e, c, plane, sweep, b);
+  for (let k = 0; k < 6; k++) if (!(Math.abs(b[k]!) <= COORD_MAX)) return false;
+  return true;
+}
+
+/**
  * 53차: 이동 없이 실행한 블록 수 한도(프로그램 줄 수 + 이 값) — 넘으면 끝없는 반복으로 보고 멈춘다(idleStop). 실행 블록 한도(수백만)까지
  * 이동 없이 도는 고리는 해석에 수십 초가 걸려 화면이 멈춘 듯했다(퍼징 — 깨진 WHILE·GOTO·LOOP). 고리 없이 내려가는 프로그램은 줄 수를 넘지 못하므로
  * 이 한도에 닿는 것은 이동 없이 같은 줄을 10만 번 넘게 되풀이하는 고리뿐이다
@@ -1001,6 +1012,11 @@ export class NcEmitter {
     if (this.outXf) return this.emitArcOut(plane, c, sweep, x, y, z, line, extraFlags);
     const s = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
     const e = [x, y, z];
+    // 381차: 호의 바깥 점까지 한도 안이어야 그린다(넘으면 끝점·중심과 같은 경고 — 그 호만 빠지고 지금 자리는 그대로)
+    if (!arcInLimit(s, e, c, plane, sweep)) {
+      this.w.add(BAD_COORD, line);
+      return;
+    }
     const idx = this.mb.pushArc(c[0]!, c[1]!, c[2]!, plane, sweep);
     const len = arcLength(s, e, c, plane, sweep);
     if (!this.emit(MOVE_ARC, x, y, z, line, extraFlags, idx, len)) this.dropArc(idx);
@@ -1031,6 +1047,11 @@ export class NcEmitter {
     const ed = this.outPoint(e);
     const cd = this.outPoint(c);
     const sw = sweep * info.sign;
+    // 381차: 화면 좌표의 호(옮긴 시작·끝·중심과 방향)로 바깥 점을 본다 — 배율이면 프로그램 좌표에서는 안이어도 밖일 수 있다
+    if (!arcInLimit(sd, ed, cd, plane, sw)) {
+      this.w.add(BAD_COORD, line);
+      return;
+    }
     const idx = this.mb.pushArc(cd[0]!, cd[1]!, cd[2]!, plane, sw);
     const len = arcLength(sd, ed, cd, plane, sw);
     if (!this.emit(MOVE_ARC, x, y, z, line, extraFlags, idx, len)) this.dropArc(idx);
