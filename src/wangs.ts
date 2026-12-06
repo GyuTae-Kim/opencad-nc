@@ -32,7 +32,7 @@
  * 공구가 원을 다 채우면(T35 도어 컵처럼 공구 폭 ≥ 지름) 한 번에 뚫는 구멍으로, 닫힌 empty 경로는 포켓으로 본다.
  * 모르는 요소는 위치를 알면 점으로, 모르면 목록에만 넣는다.
  */
-import { ExprError, evalMprExpr, PANEL_VALUE_MAX } from './expr';
+import { ExprError, evalMprExpr, PANEL_TOO_BIG, PANEL_VALUE_MAX } from './expr';
 import { NcWarnings, type PathPoint } from './model';
 import type { MprBoxOp, MprContourOp, MprDrillOp, MprHole, MprOperation, MprOtherOp, MprPart, MprVariable, MprWorkpiece, PanelFace, PrismArcs } from './mpr';
 import { decodeXmlBytes, parseXml, xmlAttr, xmlChild, xmlChildren, xmlField, xmlRootName, XmlError, type XmlElement } from './xml';
@@ -132,6 +132,25 @@ class Numbers {
       return undefined;
     }
   }
+
+  /**
+   * 380차: value()가 undefined를 돌려준 값이 수로는 읽히지만 판재 값 한도(PANEL_VALUE_MAX)를 넘는 것이면 MPR(mpr.ts evalExpr)과 같은 원문
+   * 「{0} 식 "{1}"을 계산할 수 없음 — 값이 너무 큼(판재 값 한도 넘음)」을 돌려준다(수가 아니거나 한도 안이면 undefined — 앞 글 그대로)
+   */
+  tooBig(what: string, raw: string | undefined): string | undefined {
+    const e = (raw ?? '').trim();
+    if (!e) return undefined;
+    let v = Number(e);
+    if (!Number.isFinite(v)) {
+      try {
+        v = evalMprExpr(e, this.lookup);
+      } catch (err) {
+        if (!(err instanceof ExprError)) throw err;
+        return undefined;
+      }
+    }
+    return Number.isFinite(v) && !(Math.abs(v) < PANEL_VALUE_MAX) ? `${what} 식 "${e}"을 계산할 수 없음 — ${PANEL_TOO_BIG}` : undefined;
+  }
 }
 
 /** 값 하나를 읽는 쪽(PGI 속성, XML 자식 글) */
@@ -157,13 +176,18 @@ class Values {
       throw new Problem(`${this.f.label}: ${name} 값이 없어 해석하지 못함`);
     }
     const v = this.nums.value(raw);
-    if (v === undefined) throw new Problem(`${this.f.label}: ${name} 값('${raw.trim()}')을 숫자로 읽을 수 없어 해석하지 못함`);
+    // 380차: 판재 값 한도를 넘는 수는 「숫자로 읽을 수 없어」가 아니라 MPR과 같은 한도 원문으로
+    if (v === undefined) throw new Problem(this.nums.tooBig(`${this.f.label} ${name}`, raw) ?? `${this.f.label}: ${name} 값('${raw.trim()}')을 숫자로 읽을 수 없어 해석하지 못함`);
     return v;
   }
 
-  /** 있으면 읽고, 없거나 읽을 수 없으면 undefined */
-  opt(name: string): number | undefined {
-    return this.nums.value(this.f.get(name));
+  /** 있으면 읽고, 없거나 읽을 수 없으면 undefined. 380차: loud면 판재 값 한도로 못 읽은 값을 알림(기본값으로 갈음하는 자리 — 줄 구멍이 경고 없이 한 구멍으로 줄지 않게) */
+  opt(name: string, loud = false): number | undefined {
+    const raw = this.f.get(name);
+    const v = this.nums.value(raw);
+    const big = v === undefined && loud ? this.nums.tooBig(`${this.f.label} ${name}`, raw) : undefined;
+    if (big) this.w.add(big, this.line);
+    return v;
   }
 
   positive(name: string): number {
@@ -191,7 +215,7 @@ class Values {
   }
 }
 
-function readVariables(entries: { key: string; value: string; comment?: string; line: number }[], nums: Numbers): MprVariable[] {
+function readVariables(entries: { key: string; value: string; comment?: string; line: number }[], nums: Numbers, w?: NcWarnings): MprVariable[] {
   const out: MprVariable[] = [];
   for (const e of entries) {
     const name = e.key.trim();
@@ -201,6 +225,10 @@ function readVariables(entries: { key: string; value: string; comment?: string; 
     if (value !== undefined) {
       v.value = value;
       nums.set(name, value);
+    } else {
+      // 380차: 판재 값 한도를 넘는 변수는 MPR처럼 「변수 {0} 식 …」으로 알림(그 변수를 쓰는 구멍이 왜 빠지는지)
+      const big = w && nums.tooBig(`변수 ${name}`, e.value);
+      if (big) w.add(big, e.line);
     }
     if (e.comment) v.comment = e.comment;
     out.push(v);
@@ -829,6 +857,7 @@ export function parsePgi(input: Uint8Array | ArrayBuffer | string, opts: PanelRe
   const variables = readVariables(
     (paramsEl ? xmlChildren(paramsEl, 'param') : []).map((p) => ({ key: xmlAttr(p, 'key') ?? '', value: xmlAttr(p, 'value') ?? '', comment: xmlAttr(p, 'description'), line: p.line })),
     nums,
+    w,
   );
   const L = dimension(nums, xmlAttr(panel, 'length'), 'L', 'length');
   const W = dimension(nums, xmlAttr(panel, 'width'), 'W', 'width');
@@ -842,6 +871,11 @@ export function parsePgi(input: Uint8Array | ArrayBuffer | string, opts: PanelRe
     const x = nums.value(xmlAttr(o, 'x'));
     const y = nums.value(xmlAttr(o, 'y'));
     if (x !== undefined && y !== undefined) corners.push({ x, y, bulge: nums.value(xmlAttr(o, 'bulge')) ?? 0 });
+    // 380차: 판재 값 한도를 넘는 값은 경고 없이 꼭짓점이 빠지거나(판 모양이 바뀜) 둥근 변이 곧게 되었다 — MPR과 같은 원문으로 알림(읽는 법은 그대로)
+    for (const k of ['x', 'y', 'bulge']) {
+      const big = nums.tooBig(`<${o.name}> ${k}`, xmlAttr(o, k));
+      if (big) w.add(big, o.line);
+    }
   }
   const b = new PanelBuilder(L, W, T, w, panelOutline(corners, L, W));
   if (panels.length > 1) w.add(`PGI: 판이 ${panels.length}개 — 첫 판만 읽음`, panels[1]!.line);
@@ -896,9 +930,10 @@ function readPgiElement(b: PanelBuilder, nums: Numbers, el: XmlElement): void {
         const depth = v.depth('depth');
         const first = b.inFace(face, x, y, z);
         const positions: Vec2[] = [first];
-        const no = v.opt('no') ?? 1;
+        // 380차: 줄 구멍 수·간격이 판재 값 한도를 넘으면 기본값으로 읽되 알림(경고 없이 줄이 한 구멍으로 줄었다)
+        const no = v.opt('no', true) ?? 1;
         if (no >= 2 && Number.isInteger(no)) {
-          const step = b.inFace(face, v.opt('xi') ?? 0, v.opt('yi') ?? 0, v.opt('zi') ?? 0);
+          const step = b.inFace(face, v.opt('xi', true) ?? 0, v.opt('yi', true) ?? 0, v.opt('zi', true) ?? 0);
           if (step[0] || step[1]) {
             if (no > MAX_HOLE_ROW) throw new Problem(`${f.label}: 구멍 수 ${no}개가 한도 ${MAX_HOLE_ROW}개를 넘음`);
             for (let k = 1; k < no; k++) positions.push([first[0] + k * step[0], first[1] + k * step[1]]);
