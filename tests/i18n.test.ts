@@ -546,8 +546,8 @@ describe('219차가 고르지 않은 중국어 쌍점·풀이 괄호(220차)', (
   });
   it('해석 경고(전각 115 : 반각 28)·알림 오류 글(4 : 1)의 한자 풀이 괄호는 전각(같은 값 안 코드 괄호도) — 「(알람 N)」 조각은 모두 「（报警 N）— 」, 둔 묶음의 반각 값은 62 그대로', () => {
     const alarm = Object.entries(zh).filter(([k]) => k.includes('(알람 '));
-    // 358차: CYCLE90 「공구 지름이 나사 안지름(KDIAM)보다 작지 않음(알람 61105)」을 더해 15 → 16
-    expect(alarm).toHaveLength(16);
+    // 358차: CYCLE90 「공구 지름이 나사 안지름(KDIAM)보다 작지 않음(알람 61105)」을 더해 15 → 16, 359차: CYCLE93 「홈 모양이 맞지 않음(알람 61603)」을 더해 16 → 17
+    expect(alarm).toHaveLength(17);
     for (const [k, v] of alarm) {
       expect(v, k).toMatch(/（报警 [^）]+）/);
       expect(v, k).not.toMatch(/\(报警|） —/);
