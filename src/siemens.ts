@@ -23,7 +23,8 @@
  * 나사 깎기 CYCLE97은 깊이를 나눈 패스마다 시작 자리 → 깊이 → 나사 이송 → 물러남(45차 — cycle97 참고).
  * 윤곽 밀링 CYCLE72는 CYCLE95와 같은 윤곽 찾기로 층마다 접근 → 윤곽 → 물러남을 그리고, 반경 보정은 사이클이 낸 G41·G42·G40 블록으로 보정 구간에 적는다(46차 — cycle72 참고).
  * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
- * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE90·CYCLE93 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
+ * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE93·CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
@@ -1445,6 +1446,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE72') this.cycle72(c.args, c.strs[0], line);
       else if (c.name === 'CYCLE97') this.cycle97(c.args, line);
       else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
+      else if (c.name === 'CYCLE90') this.thread90(c.args, line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
       else this.callSub(c.name, 1, c.args, line, false);
     }
@@ -2229,6 +2231,127 @@ class SiemensRunner extends Runner {
         around();
         if (half > 1e-9) move(gs, P(rs, 0), null, ffp1, P(ex + half, 0));
       }
+      move(0, null, rtp, 0);
+    } finally {
+      this.inCycle = false;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+    }
+    this.markIfFromBelow(first, rfp * this.scale, dp * this.scale, PLANE_AXES[this.plane]![2]!);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
+  }
+
+  // ── 나사 밀링 CYCLE90(358차) ──
+  /**
+   * CYCLE90(RTP, RFP, SDIS, DP, DPR, DIATH, KDIAM, PIT, FFR, CDIR, TYPTH, CPA, CPO) — 안·밖 나사를 나선 보간으로 밀링. SINUMERIK 840D/840Di/810D
+   * 프로그래밍 설명서 사이클(04.00판) 3.3절 3-107~3-112쪽의 매개변수 차례·뜻대로.
+   * - RTP·RFP·SDIS·DP·DPR은 CYCLE81 뜻(3-111 — cycleDepth·planeAlarm), DIATH = 바깥지름(호칭), KDIAM = 안지름(골), PIT = 피치(0.001~2000),
+   *   FFR = 나선 이송, CDIR = 2(G2)·3(G3), TYPTH = 0 안 나사·1 밖 나사, (CPA, CPO) = 구멍·기둥 중심(3-107·3-111)
+   * - 밖 나사(3-108): 후퇴 면에서 시작 자리 → 기준면 + 안전 거리(G0) → CDIR과 반대 회전 원으로 나사에 → 나선(CDIR, FFR) → 반대 회전 원으로 나옴 → 후퇴 면(G0).
+   *   시작 자리는 G2면 1사분면, G3면 4사분면
+   * - 안 나사(3-109): 중심 위 후퇴 면 → 기준면 + 안전 거리(G0) → 사이클이 셈한 접근 원 시작으로 G1 → CDIR 회전 원으로 나사에 → 나선 → 같은 회전 원으로
+   *   나옴 → 중심(G0) → 후퇴 면(G0). 후퇴 면이 나사 아래면 아래에서 위로 깎는다(자리 그대로 따름 — 위로 가공한 몫으로 적음)
+   * - 나선은 기준면에서 깊이까지 피치마다 한 바퀴(반 바퀴 이하의 같은 원호 조각). 들어가기·나오기는 세 축(3-110): 나오기는 깊이 너머
+   *   Δz = PIT/4 · (2·WR + RDIFF)/DIATH(RDIFF = 안 DIATH/2 − WR·밖 DIATH/2 + WR, WR = 공구 반지름)까지 — 들어가기도 기준면 앞 Δz에서 기준면까지
+   * - 정한 것(README 358차): 공구 중심 원 = 안 DIATH/2 − WR·밖 KDIAM/2 + WR(날 끝이 골에 닿음), 나사에 닿는 자리는 가로축 0도 쪽,
+   *   들어가기·나오기는 나사 원에 접하는 반지름 RDIFF/2의 사분원(시작 자리 사분면이 3-108과 같고, 날 끝이 가는 길이를 DIATH 둘레당 PIT로 셈한
+   *   넘침이 3-110의 Δz와 같음), 들어가기의 Δz는 나오기와 같음, 밖 나사는 안전 거리에서 Δz 자리까지 G1(설명서 순서에 없는 짧은 이동),
+   *   줄인 이송은 셈이 없어 FFR 그대로, 알람 61105는 공구 지름 ≥ KDIAM(안 나사만), 공구 표 반지름이 0 이하면 0으로(설명서는 알람 61000)
+   * - 경고하고 그리는 것: 공구 반지름 모름(0으로), CDIR이 2·3이 아님(G3 — 3-111), DP·DPR 다름(DPR로). 그리지 않는 것: 깊이 없음, 알람 61101,
+   *   나사 치수(DIATH > KDIAM > 0, PIT 0.001~2000)가 맞지 않음, TYPTH가 0·1이 아님, D0(알람 61000 — 3-112), 안 나사 공구가 큼(알람 61105)
+   * - 이동 한도는 나선 조각마다 본다(cycleMover). 프레임·평면은 Runner가 따른다
+   */
+  private thread90(a: (number | undefined)[], line: number): void {
+    const C = 'CYCLE90';
+    const at = (k: number): number => a[k] ?? 0;
+    const rtp = at(0);
+    const rfp = at(1);
+    const sdis = Math.abs(at(2));
+    const depth = this.cycleDepth(a, 3, rtp, rfp, 1);
+    if (!depth) {
+      this.w.add(`${C}: 깊이(DP·DPR)가 없음 — 그리지 않음`, line);
+      return;
+    }
+    if (this.planeAlarm(C, rtp, rfp, depth, line)) return;
+    const diath = at(5);
+    const kdiam = at(6);
+    const pit = at(7);
+    if (!(kdiam > 0 && diath > kdiam && pit >= 0.001 && pit <= 2000)) {
+      this.w.add(`${C}: 나사 치수가 맞지 않음(DIATH = ${diath}, KDIAM = ${kdiam}, PIT = ${pit}) — 그리지 않음`, line);
+      return;
+    }
+    const typth = Math.round(at(10));
+    if (typth !== 0 && typth !== 1) {
+      this.w.add(`${C}: 나사 종류(TYPTH = ${typth})가 0·1이 아님 — 그리지 않음`, line);
+      return;
+    }
+    if (this.dNum === 0) {
+      this.w.add(`${C}: 공구 보정이 없음(D0 — 알람 61000) — 그리지 않음`, line);
+      return;
+    }
+    const rd = this.toolRadiusFor(this.dNum >= 0 ? this.dNum : undefined);
+    if (rd === undefined) this.w.add(`${C}: 공구 반지름을 몰라 반지름 0으로 그림`, line);
+    // 프로그램 단위 공구 반지름(toolRadiusFor는 표시 단위)
+    const wr = Math.max(0, (rd ?? 0) / this.scale);
+    const inner = typth === 0;
+    if (inner && 2 * wr >= kdiam) {
+      this.w.add(`${C}: 공구 지름이 나사 안지름(KDIAM)보다 작지 않음(알람 61105) — 그리지 않음`, line);
+      return;
+    }
+    this.depthDiffers(C, depth, line);
+    const cdirIn = Math.round(at(9));
+    if (cdirIn !== 2 && cdirIn !== 3) this.w.add(`${C}: 가공 방향(CDIR = ${cdirIn})이 2·3이 아니어서 G3으로 그림`, line);
+    const cdir: 2 | 3 = cdirIn === 2 ? 2 : 3;
+    // 나선 회전(반시계 1)·들어가기·나오기 원의 G(안 나사는 같은 회전, 밖 나사는 반대 회전)
+    const s = cdir === 3 ? 1 : -1;
+    const ga: 2 | 3 = inner ? cdir : cdir === 2 ? 3 : 2;
+    const ffr = at(8);
+    const dp = depth.d;
+    const up = rfp >= dp ? 1 : -1;
+    const safe = rfp + up * sdis;
+    const len = Math.abs(rfp - dp);
+    const rc = inner ? diath / 2 - wr : kdiam / 2 + wr;
+    const rdiff = inner ? diath / 2 - wr : diath / 2 + wr;
+    const rho = rdiff / 2;
+    // 사분원 중심이 놓이는 원(나사 원 안쪽·바깥쪽으로 rho)
+    const rm = inner ? rc - rho : rc + rho;
+    const dz = ((pit / 4) * (2 * wr + rdiff)) / diath;
+    const zIn = rfp + up * dz;
+    const zOut = dp - up * dz;
+    const cu = at(11);
+    const cv = at(12);
+    /** 중심에서 각 t 쪽으로 반지름 방향 rad, 그와 수직(반시계 쪽) tan만큼 간 프로그램 좌표 */
+    const Q = (rad: number, tan: number, t: number): [number, number] => {
+      const c = Math.cos(t);
+      const n = Math.sin(t);
+      return [cu + rad * c - tan * n, cv + rad * n + tan * c];
+    };
+    // 나선: 반 바퀴 수 half를 같은 조각 n개로(반 바퀴 이하 — 온 원 한 블록의 시작 = 끝을 피함)
+    const half = (2 * len) / pit;
+    const n = half > 1e-9 ? Math.max(1, Math.ceil(half - 1e-9)) : 0;
+    const th = (k: number): number => (s * Math.PI * half * k) / n;
+    const { go, move, stopped } = this.cycleMover(line);
+    const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    const first = this.mb.count;
+    this.inCycle = true;
+    try {
+      move(0, null, rtp, 0);
+      if (inner) {
+        move(0, Q(0, 0, 0), null, 0);
+        move(0, null, safe, 0);
+        move(1, Q(rm, -s * rho, 0), zIn, ffr);
+      } else {
+        move(0, Q(rm, -s * rho, 0), null, 0);
+        move(0, null, safe, 0);
+        if (Math.abs(safe - zIn) > 1e-9 * Math.max(1, Math.abs(safe))) move(1, null, zIn, ffr);
+      }
+      move(ga, Q(rc, 0, 0), rfp, ffr, Q(rm, 0, 0));
+      for (let k = 1; k <= n && go(); k++) move(cdir, Q(rc, 0, th(k)), k === n ? dp : rfp - (up * len * k) / n, ffr, [cu, cv]);
+      const te = n > 0 ? th(n) : 0;
+      move(ga, Q(rm, s * rho, te), zOut, ffr, Q(rm, 0, te));
+      if (inner) move(0, Q(0, 0, 0), null, 0);
       move(0, null, rtp, 0);
     } finally {
       this.inCycle = false;
