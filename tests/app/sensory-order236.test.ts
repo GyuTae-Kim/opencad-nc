@@ -38,7 +38,8 @@ const TEXTS: readonly Text[] = [
   { row: 'A3', text: '오른쪽', exact: true, keys: 1, what: '보정 쪽 낱말(줄 이름 조각)', judge: '셈 밖' },
   { row: 'A3', text: '왼쪽', exact: true, keys: 1, what: '보정 쪽 낱말(줄 이름 조각)', judge: '셈 밖' },
   // 376차: 옆면 통째 열쇠 36(톱 홈 폭·톱 홈·직선 경로 둘·원형 포켓·포켓 경로·라우팅 둘·원형 경로 — 아홉 꼴 × 왼쪽·오른쪽면 18)을 더해 10 → 28
-  { row: 'A4', text: '쪽면)', keys: 28, what: '판재 가공 이름의 면 꼬리(수평 드릴 4·포켓 4·폭 2·376차 아홉 꼴 18) — 소재 면 이름', judge: '셈 밖' },
+  // 377차: 깊이 0 통째 열쇠 23(직선 경로·직선 경로 Ø{0}·라우팅·라우팅 Ø{0} — 넷 꼴 × 왼쪽·오른쪽면 8)을 더해 28 → 36
+  { row: 'A4', text: '쪽면)', keys: 36, what: '판재 가공 이름의 면 꼬리(수평 드릴 4·포켓 4·폭 2·376차 아홉 꼴 18·377차 깊이 0 넷 꼴 8) — 소재 면 이름', judge: '셈 밖' },
   { row: 'A5', text: '(원점 = 판 왼쪽 앞 아래 모서리)', keys: 1, what: '깎기 탭 소재 범위 안내 — 좌표 원점이 놓인 소재 모서리·칠하는 색', judge: '셈 밖' },
   { row: 'A6', text: '공구 보정(왼쪽·오른쪽)', keys: 1, what: '깎기 탭 판재 안내 — 가공 방향·보정 쪽', judge: '셈 밖' },
   { row: 'A7', text: '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽', keys: 1, what: '표준 뷰 버튼 풍선 글 — 보기 이름', judge: '셈 밖' },
@@ -136,7 +137,7 @@ const rowsOf = (t: readonly { row: string; judge: Judge }[], j: Judge): string[]
 const MOVE = /^(?:order\s*:|(?:flex-direction|flex-flow)\s*:.*-reverse|grid-(?:area|row|column)(?:-start|-end)?\s*:|position\s*:\s*(?:absolute|fixed)\b)/;
 
 describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)', () => {
-  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 44(376차 면 꼬리 18 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
+  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 52(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
     const keys = Object.keys(JSON.parse(read('site/locales/en.json')) as Record<string, string>).filter(sensory);
     const outside: string[] = [];
     const used = new Map<Text, number>();
@@ -147,9 +148,9 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     }
     expect(outside).toEqual([]);
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
-    expect(keys.length).toBe(44);
-    // 리드 낱말만으로는 38열쇠(376차 면 꼬리 18 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(38);
+    expect(keys.length).toBe(52);
+    // 리드 낱말만으로는 46열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻)
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(46);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });
