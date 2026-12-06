@@ -8,7 +8,7 @@ import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
 import type { NcCompRunMeta } from '../scene';
 import { moveEndTime, playbackAt } from '../view/playback';
 import { filePrefix, fileText, mix, type FileText, type Mixed } from './filetext';
-import { fmtCount, fmtInt, fmtNum, formatBytes, formatMs } from './format';
+import { fmtCount, fmtFeed, fmtInt, formatBytes, formatMs } from './format';
 import type { TrackMark } from './measure';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·wcsLabel·toolShape·toolMarker·selectionSummary·moveSegments·replaceResult·selectedLineText)는
 // doc-late.ts로 옮겼다(판단 띠 조각 — 첫 화면 JS에서 뺌, 앱·패널은 core.ts docLate()로 부른다)
@@ -335,7 +335,7 @@ export function moveSummary(nc: Pick<NcPayload, 'moves'> & Partial<Pick<NcPayloa
   const kind = MOVE_KIND_NAMES[nc.moves.kind[i]!] ?? 'feed';
   const tool = nc.moves.tool[i]!;
   const feed = nc.moves.feed[i]!;
-  return mix`${KIND_LABEL[kind] ?? kind}${tool >= 0 ? mix` · ${toolLabel(nc, tool)}` : ''}${kind !== 'rapid' && feed > 0 ? ` · F${fmtNum(feed, 1)}` : ''}`;
+  return mix`${KIND_LABEL[kind] ?? kind}${tool >= 0 ? mix` · ${toolLabel(nc, tool)}` : ''}${kind !== 'rapid' && feed > 0 ? ` · F${fmtFeed(feed)}` : ''}`;
 }
 
 /** 장면 항목 이름(고른 것): 이름 붙은 공구의 경로("이름 이송")·MPR 가공 이름으로 지은 이름은 그 앞이 파일 글 */
