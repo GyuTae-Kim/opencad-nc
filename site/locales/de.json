@@ -1252,6 +1252,8 @@
   "G76: Q(복합 각)가 90도 이상 — 패스를 옮기지 않음": "G76: Q (Zustellwinkel) ist 90 Grad oder mehr — Durchgänge werden nicht versetzt",
   "G76: E(테이퍼 거리)가 구동선 길이의 반보다 큼 — LinuxCNC는 오류(테이퍼 없이 그림)": "G76: E (Kegelstrecke) ist größer als die halbe Länge der Führungslinie — in LinuxCNC ein Fehler (ohne Kegel gezeichnet)",
   "G76: L(테이퍼 고르기)은 0~3 — 테이퍼 없이 그림": "G76: L (Kegelauswahl) muss 0 bis 3 sein — ohne Kegel gezeichnet",
+  "G76: A(공구 끝 각)는 0~120 — 패스를 옮기지 않음": "G76: A (Werkzeugspitzenwinkel) muss 0 bis 120 sein — Durchgänge werden nicht versetzt",
+  "G76: P(절입 방식)는 1~4 — P1로 그림": "G76: P (Zustellart) muss 1 bis 4 sein — als P1 gezeichnet",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: keine Tiefe (DP, DPR) — nicht gezeichnet",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: ungültige Bearbeitungsart (VARI = {1}) — nicht gezeichnet",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: keine Anzahl (NUM) — nicht gezeichnet",
