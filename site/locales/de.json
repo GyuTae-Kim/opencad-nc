@@ -428,6 +428,7 @@
   "남은 글 '{0}'": "Verbleibender Text „{0}“",
   "냉각": "Kühlung",
   "놓으면 엽니다": "Öffnet sich beim Loslassen",
+  "놓은 항목에서 파일을 받지 못했습니다. 열기로 직접 여십시오.": "Aus dem abgelegten Element wurde keine Datei empfangen. Öffnen Sie sie direkt über „Öffnen“.",
   "누르면 그 줄로": "Klicken springt zur Zeile",
   "누르면 그 줄로(다시 누르면 같은 경고가 난 다음 줄로)": "Klicken springt zur Zeile (erneut klicken: nächste Zeile mit derselben Warnung)",
   "누르면 코드 탭에서 이 파일이 시작하는 줄로": "Klicken, um im Code-Tab zur Zeile zu springen, an der diese Datei beginnt",

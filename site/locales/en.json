@@ -428,6 +428,7 @@
   "남은 글 '{0}'": "Remaining text '{0}'",
   "냉각": "Coolant",
   "놓으면 엽니다": "Drop to open",
+  "놓은 항목에서 파일을 받지 못했습니다. 열기로 직접 여십시오.": "No file could be received from the dropped item. Use Open to open it directly.",
   "누르면 그 줄로": "Click to go to that line",
   "누르면 그 줄로(다시 누르면 같은 경고가 난 다음 줄로)": "Click to go to that line (click again for the next line with the same warning)",
   "누르면 코드 탭에서 이 파일이 시작하는 줄로": "Click to go to the line where this file starts in the Code tab",
