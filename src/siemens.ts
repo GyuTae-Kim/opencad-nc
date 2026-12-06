@@ -25,7 +25,8 @@
  * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
  * 선반 홈 깎기 CYCLE93은 자리마다 축과 나란한 절입(칩 끊기) → 옆면 → 두 가장자리에서 가운데로 다듬질(359차 — groove93 참고).
- * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE94·CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 선반 언더컷 CYCLE94(DIN 509 E·F)는 시작점 → 언더컷 윤곽 → 시작점(360차 — undercut94 참고).
+ * 그리지 않는 것(경고): CYCLE800(기울인 평면), 그 밖의 밀링·선반 사이클(CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
@@ -67,6 +68,13 @@ const MPIT_COARSE: ReadonlyMap<number, number> = new Map([
   [3, 0.5], [3.5, 0.6], [4, 0.7], [5, 0.8], [6, 1], [8, 1.25], [10, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5],
   [24, 3], [27, 3], [30, 3.5], [33, 3.5], [36, 4], [39, 4], [42, 4.5], [45, 4.5], [48, 5], [52, 5], [56, 5.5], [60, 5.5],
 ]);
+/**
+ * CYCLE94 DIN 509 E·F 언더컷 치수(mm): [완성 지름 이하, 깊이 I, 폭 K, 반지름 R, F의 면 깊이 P] — 경사 15도·F 면 각 8도. 사이클 설명서는 「DIN 509 고정」뿐이라
+ * 공개된 DIN 509 표(HEIDENHAIN MANUALplus 620 사용 설명서 9.2절 581쪽)로 정함(지름 3 mm 밑은 알람 61601이라 그 밑 줄은 뺌)
+ */
+const DIN509: readonly (readonly [number, number, number, number, number])[] = [
+  [3, 0.1, 1, 0.2, 0.1], [10, 0.2, 2, 0.2, 0.1], [18, 0.2, 2, 0.6, 0.1], [80, 0.3, 2.5, 0.6, 0.2], [Infinity, 0.4, 4, 1, 0.3],
+];
 /** 평면 두 축의 프로그램 좌표 */
 type P2 = readonly [number, number];
 /** 밀링 사이클 이동 도구(cycleMover): 반복 문지기·G0~G3 블록 이동(comp = 같은 블록의 G40·G41·G42 — 46차 CYCLE72)·멈췄는지 */
@@ -1109,7 +1117,7 @@ class SiemensRunner extends Runner {
         }
         if (sc.peek() === '(') {
           const strs: (string | undefined)[] = [];
-          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' ? strs : undefined), strs });
+          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' ? strs : undefined), strs });
           continue;
         }
         if (id === '_ZSD' && sc.peek() === '[') {
@@ -1449,6 +1457,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
       else if (c.name === 'CYCLE90') this.thread90(c.args, line);
       else if (c.name === 'CYCLE93') this.groove93(c.args, line);
+      else if (c.name === 'CYCLE94') this.undercut94(c.args, c.strs[2], line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
       else this.callSub(c.name, 1, c.args, line, false);
     }
@@ -3735,6 +3744,93 @@ class SiemensRunner extends Runner {
       this.feed = save.feed;
     }
     this.w.add(`${C}: 공구 폭을 몰라 폭 절입은 IDEP 이하의 같은 몫으로, 가공 꼴(VARI 일의 자리)·물러나는 길은 설명서 그림으로 정해 그림`, line);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
+  }
+
+  // ── 언더컷 CYCLE94(360차) ──
+  /**
+   * CYCLE94(SPD, SPL, FORM) — DIN 509 E·F 언더컷(보통 하중, 완성 지름 3 mm 넘음). SINUMERIK 840D/840Di/810D 프로그래밍 설명서 사이클(04.00판) 4.4절 4-223~4-226쪽.
+   * - 차례(4-224): 사이클이 셈한 시작점으로 G0 → 날 끝 방향에 따른 반경 보정 → 사이클 앞 이송으로 언더컷 윤곽 → G0으로 시작점 → G40
+   * - 시작점(4-225): 완성 지름에서 2 mm·긴 축 완성 치수(SPL)에서 10 mm — 어느 쪽인지는 날 끝 방향(1~4)으로
+   * - 그리지 않는 것: FORM이 E·F가 아님(알람 61609 — 4-225), 완성 지름 3 mm 밑(알람 61601 — 4-224), D0(알람 61000 — 4-226)
+   * - 치수(설명서에 표가 없음 — 「DIN 509 고정」): 완성 지름으로 DIN509 표에서 깊이 I·폭 K·반지름 R(경사 15도), F는 어깨 면 깊이 P(면 각 8도)
+   * - 정한 것(README 360차): 날 끝 방향(기계 공구 표)을 몰라 언더컷 자리는 사이클 앞 공구가 (SPL, SPD)에서 있는 쪽(긴 축·가로 축 따로 — 같으면 +쪽·바깥).
+   *   모양 = 어깨 면(SPL) → 반지름 R → 깊이 I 바닥 → 15도 경사 → 완성 지름 위 어깨 면에서 K인 자리, F는 어깨 면을 P만큼 8도로 판다(K는 어깨 면에서 잼).
+   *   길 = 시작점(긴 축 10 mm·가로 축 반지름 2 mm 밖) G0 → 경사 끝으로 이송 → 경사 → 바닥 → R → 어깨 면을 따라 시작점 높이까지 → G0 시작점,
+   *   반경 보정은 그리지 않음(윤곽 자리 — 44·45·359차 꼴). SPD는 X처럼 29군을 따름(CYCLE93과 같음). 뒤 판의 넷째 값 VARI(위치 — 그림만)는 읽지 않음
+   */
+  private undercut94(a: (number | undefined)[], form: string | undefined, line: number): void {
+    const C = 'CYCLE94';
+    if (form !== 'E' && form !== 'F') {
+      this.w.add(`${C}: 언더컷 꼴(FORM)이 E·F가 아님(알람 61609) — 그리지 않음`, line);
+      return;
+    }
+    if (this.dNum === 0) {
+      this.w.add(`${C}: 공구 보정이 없음(D0 — 알람 61000) — 그리지 않음`, line);
+      return;
+    }
+    const [a0, a1] = PLANE_AXES[this.plane]!;
+    const s = this.scale;
+    const mm = this.displayInch ? 1 / 25.4 : 1;
+    // (u, v) = 평면 두 축(표시 단위, 프로그램 좌표 — 가로 축은 반지름)
+    const z0 = (a[1] ?? 0) * this.axScale[a0]!;
+    const x0 = Math.abs(a[0] ?? 0) * this.axScale[a1]!;
+    const dia = (2 * x0) / mm;
+    if (!(dia >= 3 - 1e-9)) {
+      this.w.add(`${C}: 완성 지름이 3 mm보다 작음(알람 61601) — 그리지 않음`, line);
+      return;
+    }
+    const row = DIN509.find((r) => dia <= r[0] * (1 + 1e-9))!;
+    const dI = row[1] * mm;
+    const dK = row[2] * mm;
+    const dR = row[3] * mm;
+    const dP = row[4] * mm;
+    const cur = this.progPos();
+    const tol = 1e-9 * Math.max(1, Math.abs(x0), Math.abs(z0));
+    const zs = cur[a0]! < z0 - tol ? -1 : 1;
+    const xs = cur[a1]! < x0 - tol ? -1 : 1;
+    /** 지역 좌표(어깨 면에서 긴 축으로 au, 완성 지름에서 공구 쪽으로 ar) → 평면 좌표 */
+    const G = (au: number, ar: number): P2 => [z0 + zs * au, x0 + xs * ar];
+    const L = (p: P2, q: P2): G7xEl => g7xLine(p[0], p[1], q[0], q[1]);
+    const start = G(10 * mm, 2 * mm);
+    const top = G(0, 2 * mm);
+    const slope = G(dK - dI / Math.tan(15 * DEG), -dI);
+    const face = form === 'E' ? G(0, -dI) : G(-dP, -dI);
+    const pts: P2[] = form === 'E' ? [G(dK, 0), slope, face, top] : [G(dK, 0), slope, face, G(0, -dI + dP / Math.tan(8 * DEG)), top];
+    const els = g7xCorners(
+      pts.slice(1).map((p, k) => L(pts[k]!, p)),
+      [{ at: 1, kind: 'round', size: dR }],
+    ).els;
+
+    const { go, move, stopped } = this.cycleMover(line);
+    let lu = cur[a0]!;
+    let lv = cur[a1]!;
+    const put = (g: 0 | 1 | 2 | 3, p: P2, c?: P2): void => {
+      if (g <= 1 && Math.abs(p[0] - lu) <= tol && Math.abs(p[1] - lv) <= tol) return;
+      lu = p[0];
+      lv = p[1];
+      move(g, [p[0] / this.axScale[a0]!, p[1] / this.axScale[a1]!], null, 0, c ? [c[0] / s, c[1] / s] : undefined);
+    };
+    const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    this.inCycle = true;
+    try {
+      if (go()) {
+        put(0, start);
+        put(1, pts[0]!);
+        for (const el of els) {
+          if (el.arc) put(el.sweep > 0 ? 3 : 2, [el.eu, el.ev], [el.cu, el.cv]);
+          else put(1, [el.eu, el.ev]);
+        }
+        put(0, start);
+      }
+    } finally {
+      this.inCycle = false;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+    }
+    this.w.add(`${C}: 날 끝 방향을 몰라 언더컷 자리는 사이클 앞 공구가 있는 쪽으로, 치수는 DIN 509 표(완성 지름)로, 들어가고 나오는 길은 정해 그림`, line);
     if (stopped()) this.mb.overflow = true;
     this.known = 7;
   }
