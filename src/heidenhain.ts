@@ -17,7 +17,7 @@
  * 지원하지 않음: PLANE·19 기울인 평면, OCM(27x)·윤곽 공식 등 다른 윤곽 사이클, 다음 블록 자료가 필요한 FK, PATTERN DEF FRAME·SEL PATTERN 점 표(경고).
  */
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, translateAffine, ZERO3, type Affine } from './affine';
-import { NcEmitter } from './emitter';
+import { COORD_MAX, NcEmitter } from './emitter';
 import { ExprError, evalMprExpr } from './expr';
 import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
 
@@ -799,10 +799,13 @@ class HRunner extends NcEmitter {
       const a = this.blkMin;
       const b = this.blkMax;
       if ([0, 1, 2].every((k) => Number.isFinite(a[k]!) && Number.isFinite(b[k]!)))
-        this.stock = {
-          min: [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.min(a[2]!, b[2]!)],
-          max: [Math.max(a[0]!, b[0]!), Math.max(a[1]!, b[1]!), Math.max(a[2]!, b[2]!)],
-        };
+        this.setStock(
+          {
+            min: [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.min(a[2]!, b[2]!)],
+            max: [Math.max(a[0]!, b[0]!), Math.max(a[1]!, b[1]!), Math.max(a[2]!, b[2]!)],
+          },
+          line,
+        );
     } else if (kind.toUpperCase() === 'CYLINDER') {
       // BLK FORM CYLINDER 축 R(또는 D) L — 축 방향으로 0에서 -L까지(추정), 둘레 상자로 그린다
       const r = findWord(T, 'R');
@@ -817,10 +820,22 @@ class HRunner extends NcEmitter {
         const a = ax < 0 ? 2 : ax;
         min[a] = -L;
         max[a] = 0;
-        this.stock = { min, max };
-        this.w.add('BLK FORM CYLINDER는 둘레 상자로 그림', line);
+        if (this.setStock({ min, max }, line)) this.w.add('BLK FORM CYLINDER는 둘레 상자로 그림', line);
       }
     }
+  }
+
+  /**
+   * 387차: 좌표 한도(COORD_MAX — 379차) 밖 공작물 상자는 쓰지 않고 알린다. 경고 없이 쓰여 장면 범위가 그 상자까지 늘고(맞춤에서 경로가 점)
+   * 코어가 상자 꼭짓점을 빼 3D 보기 경고만 났다(이동 좌표 379차·호 381차와 같은 원칙). 쓰면 true
+   */
+  private setStock(box: Box3, line: number): boolean {
+    if (![...box.min, ...box.max].every((v) => Math.abs(v) <= COORD_MAX)) {
+      this.w.add('공작물 상자(BLK FORM) 좌표가 너무 커서 쓰지 않음', line);
+      return false;
+    }
+    this.stock = box;
+    return true;
   }
 
   private toolCall(T: string[], line: number): void {

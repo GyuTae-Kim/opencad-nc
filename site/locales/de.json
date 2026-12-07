@@ -373,6 +373,7 @@
   "공유한 파일을 읽지 못했습니다. 열기로 직접 여십시오.": "Die geteilte Datei konnte nicht gelesen werden. Öffnen Sie sie direkt über „Öffnen“.",
   "공유한 파일이 너무 커서 받지 못했습니다. 열기로 직접 여십시오.": "Die geteilte Datei ist zu groß und wurde nicht empfangen. Öffnen Sie sie direkt über „Öffnen“.",
   "공작물": "Werkstück",
+  "공작물 상자(BLK FORM) 좌표가 너무 커서 쓰지 않음": "Werkstückquader (BLK FORM): Koordinaten zu groß — nicht verwendet",
   "공작물 윗면(Z{0})보다 낮은 높이에서 급속 수평 이동": "Horizontaler Eilgang unterhalb der Rohteiloberseite (Z{0})",
   "공작물(WerkStck) 크기를 알 수 없음": "Werkstückgröße (WerkStck) unbekannt",
   "교차점": "Schnittpunkt",
