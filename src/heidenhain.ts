@@ -839,6 +839,12 @@ class HRunner extends NcEmitter {
       this.w.add('공작물 상자(BLK FORM) 좌표가 너무 커서 쓰지 않음', line);
       return false;
     }
+    // 399차: 크기가 0인 축(0.1·0.2의 한 축이 같음·같은 점·CYLINDER R(D)·L 0)이 있으면 쓰지 않고 알린다 — 경고 없이 쓰여 깎기 탭 자동 소재가
+    // 그 상자 그대로라 축 검사(app/sim.ts axisOk)에서 「소재 상자가 올바르지 않습니다」로 멈췄다(「자동으로」도 같은 상자). 음수 CYLINDER(최소 > 최대)는 뜻 결정 거리라 그대로
+    if ([0, 1, 2].some((k) => box.max[k] === box.min[k])) {
+      this.w.add('공작물 상자(BLK FORM) 크기가 0인 축이 있어 쓰지 않음', line);
+      return false;
+    }
     this.stock = box;
     return true;
   }
