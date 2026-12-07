@@ -88,6 +88,8 @@ const TOFIXED: Record<string, number> = {
   'keysnap.ts': 2,
   // 시트 높이 저장 값(localStorage — 보이지 않음)
   'panel.ts': 1,
+  // 385차 nonZeroDuration: 0.1초 반올림 판정(formatDuration과 같은 toFixed(1))·0.05초 밑 합의 첫 유효 자리 글(0보다 클 때만 그리는 공구 교환 시간 행 — 「0:00.0」 막기)
+  'panel-info.ts': 2,
 };
 /** S② 도우미를 거치지 않은 날 숫자 자리 */
 const RAW = /\$\{(?!fmt|format)[^{}`]*\}(?:개|번|곳|칸)|줄 \$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\} ?\/ ?\$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\?\? 0\}/g;
