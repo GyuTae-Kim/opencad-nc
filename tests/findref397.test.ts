@@ -1,0 +1,93 @@
+/**
+ * 397차: 참조를 `findIndex`로 찾고 못 찾으면(`< 0`) 기본 차례로 돌리는 자리 — 396차(MPR EA·EE 요소 번호가 윤곽에 없으면
+ * 경고 없이 윤곽 처음·끝으로 그리던 것)와 같은 꼴을 src 전체에서 셌다. src의 `findIndex(` 12곳 가운데 파일이 가리킨 참조
+ * (MPR 윤곽 요소 번호·Heidenhain CALL PGM 이름·Siemens 홈 바닥 요소)를 찾는 넷은 못 찾으면 모두 경고가 뒤따르고,
+ * 나머지 여덟은 파일 참조가 아니다(낱말 찾기·셈한 기하·화면 초점·화면이 고른 이름) — 고칠 것 0.
+ * 새 `findIndex(` 자리가 생기면 이 표에 들어와 「경고가 뒤따르는가 / 왜 참조가 아닌가」 판단을 받도록 정적 셈으로 굳힌다.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+type Site = { file: string; call: string; warn?: true; why?: string };
+type Src = { path: string; text: string };
+
+/** src의 `findIndex(` 자리 표 — warn = 못 찾으면 AHEAD줄 안에 경고, why = 파일 참조가 아닌 까닭 */
+const SITES: readonly Site[] = [
+  { file: 'mpr.ts', call: 'c.elements.findIndex((x) => x.index === ea[1])', warn: true },
+  { file: 'mpr.ts', call: 'c.elements.findIndex((x) => x.index === ee[1])', warn: true },
+  { file: 'heidenhain.ts', call: 'p.findIndex((s, k) => k !== cur && s.names.includes(want))', warn: true },
+  { file: 'siemens.ts', call: 'els.findIndex((el) => onBase(el, dg))', warn: true },
+  { file: 'heidenhain.ts', call: 'T.findIndex((x) => /^REP/i.test(x))', why: 'REP 낱말 찾기 — 없으면 반복 0(394차가 읽지 못한 값만 알림)' },
+  { file: 'siemens.ts', call: 'rough.findIndex((el) => onBase(el, nb))', why: '셈한 거친 윤곽의 바닥 요소 — 없으면 옆면 한 번에 깎기만 건너뜀' },
+  { file: 'mesh.ts', call: 'idx.findIndex((i1, k) => Math.abs(cross(', why: '삼각 나누기의 일직선 꼭짓점 — 기하 셈' },
+  { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
+  { file: 'app/panel.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
+  { file: 'app/app.ts', call: '[...this.recentList.children].findIndex((li) => li.contains(document.activeElement))', why: '최근 목록 초점 자리' },
+  { file: 'app/app.ts', call: 'this.recentMetas.findIndex(([, e]) => e.id === id)', why: '최근 목록 초점 옮기기' },
+  { file: 'app/notices.ts', call: '[...bar.children].findIndex((r) => r.contains(had))', why: '알림 줄 초점 지키기' },
+];
+
+/** 경고로 치는 부름 — `w.add(`·`missingProgram(`(다른 파일 프로그램 못 찾음)·Siemens `shapeBad()`(알람 61603 경고) */
+const WARN = /\bw\.add\(|\bmissingProgram\(|\bshapeBad\(\)/;
+const AHEAD = 4;
+
+const SRC = new URL('../src/', import.meta.url);
+function walk(rel: string): string[] {
+  return readdirSync(new URL(rel, SRC), { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? walk(`${rel}${d.name}/`) : d.name.endsWith('.ts') ? [`${rel}${d.name}`] : [],
+  );
+}
+const read = (path: string): string => readFileSync(new URL(path, SRC), 'utf8');
+
+/** 자리마다 표와 맞춘다 — 표에 없는 자리·경고가 뒤따르지 않는 경고 자리·src에 없는 표 줄 */
+function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: string[]; noWarn: string[]; stale: string[] } {
+  const seen = new Set<Site>();
+  const unlisted: string[] = [];
+  const noWarn: string[] = [];
+  for (const f of files) {
+    const lines = f.text.split('\n');
+    lines.forEach((s, i) => {
+      if (!s.includes('findIndex(')) return;
+      const at = `${f.path}:${i + 1}`;
+      const site = sites.find((x) => x.file === f.path && s.includes(x.call));
+      if (!site) {
+        unlisted.push(`${at} ${s.trim()}`);
+        return;
+      }
+      seen.add(site);
+      if (site.warn && !lines.slice(i, i + 1 + AHEAD).some((l) => WARN.test(l))) noWarn.push(at);
+    });
+  }
+  const stale = sites.filter((x) => !seen.has(x)).map((x) => `${x.file} ${x.call}`);
+  return { unlisted, noWarn, stale };
+}
+
+describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
+  it('src의 findIndex( 열둘은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+    const files = walk('').map((path) => ({ path, text: read(path) }));
+    expect(files.map((f) => f.path)).toContain('app/panel.ts');
+    expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
+    const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
+    expect(count).toBe(12);
+    expect(SITES.filter((x) => x.warn)).toHaveLength(4);
+    for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
+  });
+
+  it('경고로 치는 Siemens shapeBad()는 해석 경고(알람 61603)다', () => {
+    expect(read('siemens.ts')).toContain("const shapeBad = (): void => this.w.add(`${C}: 홈 모양이 맞지 않음(알람 61603) — 그리지 않음`, line);");
+  });
+
+  it('가드가 396차 고치기 전 꼴(경고 없이 처음으로)과 표에 없는 새 기본 차례 자리를 잡는다', () => {
+    const before396 = ['    const i = c.elements.findIndex((x) => x.index === ea[1]);', '    if (i >= 0) i0 = i;', '  }', '  let i1 = c.elements.length - 1;', '  const raw = (eeRaw ?? \'\').trim();'].join('\n');
+    const fresh = ['  const k = tools.findIndex((t) => t.number === ref);', '  return k < 0 ? 0 : k;'].join('\n');
+    const r = audit(
+      [
+        { path: 'mpr.ts', text: before396 },
+        { path: 'gcode.ts', text: fresh },
+      ],
+      SITES,
+    );
+    expect(r.noWarn).toEqual(['mpr.ts:1']);
+    expect(r.unlisted).toEqual(['gcode.ts:1 const k = tools.findIndex((t) => t.number === ref);']);
+  });
+});
