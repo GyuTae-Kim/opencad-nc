@@ -33,6 +33,7 @@
   "BohrHoriz 방향이 판 밖을 향해 반대로 뒤집어 그림": "BohrHoriz-Richtung zeigt aus der Platte heraus — umgekehrt gezeichnet",
   "BohrVert 지름(DU)이 0": "Der BohrVert-Durchmesser (DU) beträgt 0",
   "C(원호)에 극(CC)이 없음 — 직선으로 그림": "C (Kreisbogen) hat keinen Pol (CC) – gezeichnet als gerade Linie",
+  "CALL LBL {0}: REP 값을 읽지 못해 반복하지 않음": "CALL LBL {0}: REP-Wert konnte nicht gelesen werden — keine Wiederholung",
   "CALL LBL {0}: REP 없는 앞쪽 표지(구간 반복 0번) — 아무것도 하지 않음": "CALL LBL {0}: vorangehendes Label ohne REP (Programmteil-Wiederholung 0-mal) — bewirkt nichts",
   "CALL LBL {0}: 표지가 없음": "CALL LBL {0}: Kein Label",
   "CALL PGM {0}: 프로그램을 찾지 못함 — 다른 파일이면 함께 열어야 읽음": "CALL PGM {0}: Programm nicht gefunden — liegt es in einer anderen Datei, zusammen öffnen",
