@@ -794,11 +794,11 @@ class HRunner extends NcEmitter {
       this.blkMin = pt();
       const ax = (T[3] ?? 'Z').toUpperCase();
       this.plane = ax === 'Y' ? 1 : ax === 'X' ? 2 : 0;
-    } else if (kind === '0.2' && this.blkMin) {
-      this.blkMax = pt();
+    } else if (kind === '0.2') {
       const a = this.blkMin;
+      if (a) this.blkMax = pt();
       const b = this.blkMax;
-      if ([0, 1, 2].every((k) => Number.isFinite(a[k]!) && Number.isFinite(b[k]!)))
+      if (a && b && [0, 1, 2].every((k) => Number.isFinite(a[k]!) && Number.isFinite(b[k]!)))
         this.setStock(
           {
             min: [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.min(a[2]!, b[2]!)],
@@ -806,6 +806,8 @@ class HRunner extends NcEmitter {
           },
           line,
         );
+      // 388차: 앞 0.1이 없거나 축이 빠져(NaN) 상자를 만들지 못하면 경고 없이 건너뛰던 것 — 읽지 못한 것은 알린다
+      else this.w.add('공작물 상자(BLK FORM) 값을 읽지 못해 쓰지 않음', line);
     } else if (kind.toUpperCase() === 'CYLINDER') {
       // BLK FORM CYLINDER 축 R(또는 D) L — 축 방향으로 0에서 -L까지(추정), 둘레 상자로 그린다
       const r = findWord(T, 'R');
@@ -822,6 +824,8 @@ class HRunner extends NcEmitter {
         max[a] = 0;
         if (this.setStock({ min, max }, line)) this.w.add('BLK FORM CYLINDER는 둘레 상자로 그림', line);
       }
+      // 388차: R(D)·L을 읽지 못하면(지수 글 R2E15·빠짐 — findWord는 자릿수·Q 변수만) 줄 전체를 경고 없이 건너뛰던 것 — 알린다(지수를 받을지는 결정 거리)
+      else this.w.add('공작물 상자(BLK FORM) 값을 읽지 못해 쓰지 않음', line);
     }
   }
 
