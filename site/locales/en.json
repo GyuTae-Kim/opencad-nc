@@ -230,6 +230,7 @@
   "{0} 앞에 MCALL 드릴 사이클이 없음 — 자리만 지나감": "No MCALL drilling cycle before {0} — only the positions are visited",
   "{0} 열기": "Open {0}",
   "{0} 오프셋 값을 몰라 {1}와(과) 같은 원점으로 그림": "{0} offset value unknown — drawn with the same origin as {1}",
+  "{0} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림": "{0} offset value changed after the first move — drawn without shifting by the change",
   "{0} 원형 포켓: 공구 반지름을 몰라 포켓 반지름 그대로 그림": "{0} circular pocket: tool radius unknown, drawn at the pocket radius",
   "{0} 원형 포켓: 공구가 포켓보다 큼 — 그리지 않음": "{0} circular pocket: the tool is larger than the pocket — not drawn",
   "{0} 원형 포켓에 반지름 I가 없음 — 그리지 않음": "{0} circular pocket has no radius I — not drawn",
