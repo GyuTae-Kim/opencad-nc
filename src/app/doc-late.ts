@@ -152,7 +152,8 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   // 294차: 회전수는 쉼표 없는 글(「S12000」 — 프로그램 글 꼴)이되 1e21 넘는 값도 지수 꼴(「S1e+21」) 없이 — 화면 수 꼴(fmtNum)에서 쉼표만 뺀다.
   // 383차: 프로그램 S(float32)는 그 값으로 돌아가는 가장 짧은 십진(fmtFeed — 이송 글과 같은 길), G96 주속 일정이 셈한 회전수(MODAL_CSS)만 정수 글 —
   // 전에는 모두 정수 글이라 S1500.5가 「S1501」(셈 회전수를 가장 짧은 십진으로 쓰면 이동마다 「S1591.549」 꼴 소수가 섞임)
-  const rpm = (m.modal[i]! & MODAL_CSS ? fmtNum(Math.abs(sp), 0) : fmtFeed(Math.abs(sp))).replace(/,/g, '');
+  // 386차: 0.5 밑 셈 회전수(G50 S0.0003으로 자름)는 정수 글이 「S0 M3」(도는데 0)이라 fmtFeed 길(0이면 첫 유효 자리 — 길이 자리 안은 전과 같은 글)
+  const rpm = (m.modal[i]! & MODAL_CSS && Math.abs(sp) >= 0.5 ? fmtNum(Math.abs(sp), 0) : fmtFeed(Math.abs(sp))).replace(/,/g, '');
   parts.push(sp > 0 ? `S${rpm} M3` : sp < 0 ? `S${rpm} M4` : '주축 정지');
   if (fl & FLAG_COOLANT) parts.push('냉각');
   const t = m.tool[i]!;
