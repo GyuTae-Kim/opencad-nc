@@ -91,6 +91,16 @@ export interface InfoPanel {
 const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
   pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
 const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+/**
+ * 385차: 0보다 클 때만 그리는 시간 행의 글 — formatDuration은 0.1초로 반올림해 0.05초 밑의 합(설정 공구 교환 시간 0.02초 × 1번)이 「0:00.0」이었다
+ * (행은 있는데 0으로 보임). 그런 값만 첫 유효 자리까지 소수를 늘리고(0.02 → 「0:00.02」, 0.004 → 「0:00.004」), 아홉째 자리 밑은 그 자리 미만으로 적는다
+ * (toFixed 자리 한도 100 안 — 1e-300 같은 설정 값도 던지지 않음). 0.05초부터는 formatDuration 그대로
+ */
+const nonZeroDuration = (sec: number): string => {
+  if (!(sec > 0) || sec.toFixed(1) !== '0.0') return formatDuration(sec);
+  const d = -Math.floor(Math.log10(sec));
+  return d > 9 ? '< 0:00.000000001' : `0:${sec.toFixed(Math.max(2, d)).padStart(Math.max(2, d) + 3, '0')}`;
+};
 
 /** 306차(WCAG 1.3.1): el의 이름을 보이는 글 칸 by로 잇는다(by에 id가 없으면 붙임). 번역층이 옮긴 보이는 글이 그대로 이름이라 새 글이 없다 */
 let byN = 0;
@@ -625,7 +635,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」
       row('급속 속도(계산용)', `${fmtNum(st.rapidFeed)} ${u}/분`),
       row('공구 교환 · 원호 · 구멍', `${fmtInt(st.toolChanges)} · ${fmtInt(st.arcCount)} · ${fmtInt(st.holeCount)}`),
-      st.toolChangeTime > 0 ? row('공구 교환 시간', formatDuration(st.toolChangeTime)) : null,
+      // 385차: 0보다 클 때만 그리는 행이라 0.1초 반올림이 0이 되는 합도 0이 아닌 글로(nonZeroDuration) — 전에는 0.02초가 「0:00.0」
+      st.toolChangeTime > 0 ? row('공구 교환 시간', nonZeroDuration(st.toolChangeTime)) : null,
     ),
   );
   // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
