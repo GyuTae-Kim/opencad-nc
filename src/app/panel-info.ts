@@ -622,7 +622,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('급속 길이', `${fmtNum(st.rapidLength, 1)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
-      row('급속 속도(계산용)', `${fmtNum(st.rapidFeed, 0)} ${u}/분`),
+      // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」
+      row('급속 속도(계산용)', `${fmtNum(st.rapidFeed)} ${u}/분`),
       row('공구 교환 · 원호 · 구멍', `${fmtInt(st.toolChanges)} · ${fmtInt(st.arcCount)} · ${fmtInt(st.holeCount)}`),
       st.toolChangeTime > 0 ? row('공구 교환 시간', formatDuration(st.toolChangeTime)) : null,
     ),
