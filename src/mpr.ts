@@ -21,6 +21,7 @@
  * 기하(corner.ts — 원호 중심은 그대로, 원호 위 모따기 점은 모서리에서 현 길이)로.
  * 변수는 정의 차례대로 계산하고, 뒤에 정의된 변수를 쓰는 식은 다시 돌며 푼다. 모르는 매크로는 XA·YA가 있으면 위치만 남긴다.
  */
+import { maxOf, minOf } from './arrays';
 import { ExprError, evalMprExpr, PANEL_TOO_BIG, PANEL_VALUE_MAX } from './expr';
 import { cornerCut, cornerElem } from './corner';
 import { NcWarnings, type NcWarningItem, type PathPoint } from './model';
@@ -944,8 +945,9 @@ function bandSide(path: readonly PathPoint[], c: MprContour, wp: MprWorkpiece | 
   } else {
     const xs = all.map((q) => q[0]);
     const ys = all.map((q) => q[1]);
-    cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    // 390차: 점 수는 윤곽 요소 수(파일)가 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
+    cx = (minOf(xs) + maxOf(xs)) / 2;
+    cy = (minOf(ys) + maxOf(ys)) / 2;
   }
   const pts = pathPolyline(path);
   let vote = 0;

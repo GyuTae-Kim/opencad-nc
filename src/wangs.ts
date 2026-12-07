@@ -32,6 +32,7 @@
  * 공구가 원을 다 채우면(T35 도어 컵처럼 공구 폭 ≥ 지름) 한 번에 뚫는 구멍으로, 닫힌 empty 경로는 포켓으로 본다.
  * 모르는 요소는 위치를 알면 점으로, 모르면 목록에만 넣는다.
  */
+import { maxOf, minOf } from './arrays';
 import { ExprError, evalMprExpr, PANEL_TOO_BIG, PANEL_VALUE_MAX } from './expr';
 import { NcWarnings, type PathPoint } from './model';
 import type { MprBoxOp, MprContourOp, MprDrillOp, MprHole, MprOperation, MprOtherOp, MprPart, MprVariable, MprWorkpiece, PanelFace, PrismArcs } from './mpr';
@@ -461,7 +462,8 @@ class PanelBuilder {
     }
     const on = walls.reduce((m, v) => (Math.abs(v - across) < Math.abs(m - across) ? v : m), walls[0]!);
     if (Math.abs(on - across) <= SIDE_TOLERANCE + EPS) return on;
-    const first = fromMax ? Math.max(...walls) : Math.min(...walls);
+    // 390차: 벽 수는 외곽선 꼭짓점 수(파일)가 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
+    const first = fromMax ? maxOf(walls) : minOf(walls);
     const axis = xAxis ? 'x' : 'y';
     this.w.add(`${label}: 옆면 구멍 좌표(${axis} ${fmt(across)})가 면 위에 있지 않음 — ${axis} ${fmt(first)} 면에서 뚫는 것으로 그림`, line);
     return first;

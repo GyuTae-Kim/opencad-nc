@@ -31,6 +31,7 @@
  * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE96 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { rotAxis, translateAffine } from './affine';
+import { maxOf, minOf, pushAll } from './arrays';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
@@ -770,10 +771,11 @@ class SiemensRunner extends Runner {
         return Math.sign(x) * Math.round(Math.abs(x));
       case 'ROUNDUP':
         return Math.ceil(x);
+      // 390차: 인자 수는 프로그램 글이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
       case 'MIN':
-        return Math.min(...a);
+        return minOf(a);
       case 'MAX':
-        return Math.max(...a);
+        return maxOf(a);
       case 'LN':
         return Math.log(x);
       case 'EXP':
@@ -1289,7 +1291,10 @@ class SiemensRunner extends Runner {
       const ps = (w: Word | undefined, a: number): number => (a === 0 ? this.xs(w?.dia, poleMode !== 1110) : sc0[a]!);
       this.pole = [base[0]! + (wu?.value ?? 0) * ps(wu, a0), base[1]! + (wv?.value ?? 0) * ps(wv, a1)];
       if (poleMode === 1110 && !wu && !wv) this.pole = [0, 0];
-      words.splice(0, words.length, ...words.filter((w) => w.name !== AX[a0] && w.name !== AX[a1]));
+      // 390차: 한 블록 낱말 수는 파일이 정한다 — splice 펼침 인자(Safari 65,536개 한도) 대신 비우고 다시 채움
+      const kept = words.filter((w) => w.name !== AX[a0] && w.name !== AX[a1]);
+      words.length = 0;
+      pushAll(words, kept);
     }
 
     // G58·G59: 축별 프로그램 원점 이동(대체·더하기)
