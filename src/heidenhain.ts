@@ -1525,8 +1525,11 @@ class HRunner extends NcEmitter {
     const repTok = T.findIndex((x) => /^REP/i.test(x));
     let rep = 0;
     if (repTok >= 0) {
-      const v = /^REP(\d+)?/i.exec(T[repTok]!)![1] ?? T[repTok + 1];
-      rep = parseInt(v ?? '0', 10) || 0;
+      // 394차: 반복 수를 parseInt 뒤 `|| 0`으로 읽어 글자·Q 변수·빠진 값·음수는 경고 없이 0, 소수·지수 글은 앞 자릿수만 반복했다 —
+      // 수 글(설명서 꼴 REP n, 프로그램 화면 꼴 REP n/n)만 읽고 그 밖은 지금처럼 반복하지 않되 알린다(392차 꼴 — 받지 않음)
+      const v = T[repTok]!.slice(3) || T[repTok + 1] || '';
+      if (/^\d+(?:\/\d+)?$/.test(v)) rep = parseInt(v, 10);
+      else this.w.add(`CALL LBL ${name}: REP 값을 읽지 못해 반복하지 않음`, line);
     }
     if (target < line && repTok < 0 && this.lbl0Between(target, line)) {
       // REP 없이 앞쪽 표지를 부르고 그 사이에 LBL 0이 있으면 부프로그램 호출
