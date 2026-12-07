@@ -9,6 +9,7 @@
  *
  * 두 쪽 모두 값은 number, 참·거짓은 1·0이다. 모르는 변수는 undefined(빈 값)로 돌려 부르는 쪽이 정한다.
  */
+import { maxOf, minOf } from './arrays';
 
 const DEG = Math.PI / 180;
 
@@ -521,8 +522,9 @@ export function evalMprExpr(src: string, env: MprExprEnv): number {
       p++;
       if ((up === 'ATAN2' || up === 'ARCTAN2') && args.length === 2) return Math.atan2(args[0]!, args[1]!) / DEG;
       if ((up === 'ATAN' || up === 'ARCTAN') && args.length === 2) return Math.atan2(args[0]!, args[1]!) / DEG;
-      if (up === 'MIN' && args.length) return Math.min(...args);
-      if (up === 'MAX' && args.length) return Math.max(...args);
+      // 390차: 인자 수는 프로그램 글이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
+      if (up === 'MIN' && args.length) return minOf(args);
+      if (up === 'MAX' && args.length) return maxOf(args);
       if (up === 'POW' && args.length === 2) return Math.pow(args[0]!, args[1]!);
       if (up === 'MOD' && args.length === 2) return args[1] ? args[0]! - Math.floor(args[0]! / args[1]!) * args[1]! : NaN;
       if (up === 'IF' && args.length === 3) return args[0] !== 0 ? args[1]! : args[2]!;

@@ -26,6 +26,7 @@
  *   (splinesAt·splineTangentAt). 커서 아래 점이 원호와 스플라인 둘 다의 위면 더 가까운 곡선.
  */
 import type { SnapSegment } from 'opencad-viewer3d';
+import { pushAll } from '../arrays';
 import { MOVE_ARC, PLANE_AXES, type NcSplines } from '../model';
 import type { OutlineForm, PanelSnapTable } from '../scene';
 import { playPosition, type NcDoc } from './doc';
@@ -322,8 +323,9 @@ export function panelArcs(t: PanelSnapTable): ArcShape[] {
   let out = panelCache.get(t);
   if (out) return out;
   out = [];
-  for (const el of t.paths.values()) out.push(...elementArcs(el));
-  for (const [id, el] of t.outlines ?? []) out.push(...elementArcs(el, t.outlineForms?.get(id)));
+  // 390차: 호 수는 파일이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
+  for (const el of t.paths.values()) pushAll(out, elementArcs(el));
+  for (const [id, el] of t.outlines ?? []) pushAll(out, elementArcs(el, t.outlineForms?.get(id)));
   panelCache.set(t, out);
   return out;
 }
@@ -676,7 +678,7 @@ function panelFirstCurves(t: PanelSnapTable, f: FirstPoint, maxAngle: number): F
     if (!r) return null;
     const { key, el } = r;
     for (let i = 0; i + 9 <= el.length; i += 9) if (near(el.subarray(i, i + 3), a, tol) || near(el.subarray(i + 3, i + 6), a, tol)) return null;
-    if (!keys.has(key)) arcs.push(...panelArcsOf(t, key));
+    if (!keys.has(key)) pushAll(arcs, panelArcsOf(t, key));
     keys.add(key);
   }
   const ends: ArcEnd[] = [];

@@ -29,6 +29,7 @@
  * 결과는 넘긴 값(종류·점·토막·첫 점·광선)과 문서 자료로만 정해진다(코어가 같은 입력이면 다시 부르지 않는다).
  */
 import type { MeasureSnapOptions, SnapRefineFaceInput, SnapRefineInput, SnapSegment } from 'opencad-viewer3d';
+import { maxOf, minOf } from '../arrays';
 import { MOVE_ARC, ncPathSetId } from '../model';
 import type { PanelSnapTable } from '../scene';
 import { closestToRay, footsFrom, nearestOn, type Curve, type V3 } from './curve';
@@ -344,8 +345,9 @@ export function panelWalls(t: PanelSnapTable, id: string): PanelWall[] {
   }
   out = [];
   for (const { g, zs } of groups.values()) {
-    const lo = Math.min(...zs);
-    const hi = Math.max(...zs);
+    // 390차: 높이 수는 둘레 호 수(파일)가 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
+    const lo = minOf(zs);
+    const hi = maxOf(zs);
     if (!(hi - lo > pointTol(g.s))) continue;
     out.push({ a0: g.a0, a1: g.a1, a2: g.a2, cu: g.cu, cv: g.cv, r: g.r0, t0: g.t0, sweep: g.sweep, lo, hi, half: Math.abs(g.sweep) / shapeChords(g, ARC_ANGLE) / 2 });
   }
