@@ -1846,7 +1846,11 @@ class HRunner extends NcEmitter {
       return this.afterMove(m99, line);
     }
     let r = Math.abs(R);
-    if (d / 2 > r) r = d / 2;
+    // R이 현의 반보다 작으면(R+0 포함) 컨트롤러는 알람 — 반원으로 그리되 Fanuc 꼴(gcode.ts arcGeom)처럼 알린다(407차)
+    if (d / 2 > r) {
+      if (d / 2 - r > this.tol) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+      r = d / 2;
+    }
     const h = Math.sqrt(Math.max(0, r * r - (d * d) / 4));
     const ccw = this.dr > 0;
     const side = (ccw ? 1 : -1) * (R < 0 ? -1 : 1);
