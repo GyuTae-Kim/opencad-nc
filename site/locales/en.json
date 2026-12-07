@@ -169,6 +169,7 @@
   "Siemens 사이클 {0}은(는) 지원하지 않음(그리지 않음)": "Siemens cycle {0} is not supported (not drawn)",
   "Siemens 해석기를 불러오지 않아 ISO로 읽음": "The Siemens interpreter is not loaded — read as ISO",
   "THEN 없음": "THEN missing",
+  "TRANS DATUM AXIS {0}은(는) 지원하지 않음": "TRANS DATUM AXIS {0} is not supported",
   "TRANS DATUM {0}(원점 표)는 읽지 않음": "TRANS DATUM {0} (datum table) is not read",
   "Tasche 크기(LA·BR)가 없음": "No Tasche size (LA·BR)",
   "T{0}: 공구 교환 뒤 공구 길이 보정(G43 H) 없이 절삭": "T{0}: cutting after the tool change without tool length offset (G43 H)",
