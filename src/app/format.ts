@@ -89,7 +89,13 @@ export function fmtNum(v: number | undefined | null, digits = lenDigits): string
 export function fmtFeed(v: number): string {
   let p = 1;
   while (p < 9 && Math.fround(Number(v.toPrecision(p))) !== v) p++;
-  return fmtNum(Number(v.toPrecision(p)));
+  const x = Number(v.toPrecision(p));
+  const s = fmtNum(x);
+  // 386차: 이 글은 0보다 클 때만 그리는 칩(이송 > 0·주축이 돎)에만 쓴다 — 길이 자리 반 밑(mm 0.0005·인치 0.00005 밑 — F0.0002(G95)·S0.0003)이
+  // 「F0」·「S0 M3」(칩은 있는데 0)이었다. 그런 값만 첫 유효 자리까지(385차 nonZeroDuration 꼴), 아홉째 자리 밑은 그 자리 미만으로
+  if (s !== '0' || !(x > 0)) return s;
+  const d = -Math.floor(Math.log10(x));
+  return d > 9 ? '<0.000000001' : fmtNum(x, d);
 }
 
 /** 점 → "x, y, z" */
