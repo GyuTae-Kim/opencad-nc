@@ -641,7 +641,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         break;
       }
       case 'contour': {
-        const op = contourOp(base, p, contours, thick, num, w);
+        const op = contourOp(base, p, contours, thick, num, (e, what) => evalExpr(e, m.line, what), w);
         operations.push(op);
         if (enabled) stats.contourOps++;
         break;
@@ -1084,6 +1084,7 @@ function contourOp(
   contours: MprContour[],
   thick: number,
   num: (k: string, d?: number) => number | undefined,
+  expr: (e: string, what: string) => number | undefined,
   w: NcWarnings,
 ): MprContourOp {
   const rk = (p.RK ?? '').toUpperCase();
@@ -1109,10 +1110,11 @@ function contourOp(
   op.endElement = c.elements[i1]!.index;
   const path = sectionPath(c, i0, i1);
   // 깊이: ZA="@d" → 윤곽 Z에서 d 더 깊게, ZA·TI 수 → 윗면에서 그만큼 아래(평면 윤곽)
+  // d도 다른 값처럼 식으로 계산(변수·식·판 한도) — 못 읽으면 경고하고 윤곽 Z 그대로(393차: 전에는 경고 없이 0·무한)
   const za = (p.ZA ?? '').trim();
   if (za.startsWith('@')) {
-    const d = Number(za.slice(1)) || 0;
-    for (const q of path) q.z -= d;
+    const d = expr(za.slice(1), `${base.macro} ZA`);
+    if (d !== undefined) for (const q of path) q.z -= d;
   } else {
     const depth = za !== '' ? num('ZA') : num('TI');
     if (depth !== undefined) for (const q of path) q.z = thick - depth;
