@@ -60,6 +60,9 @@ const IGNORE_WORDS = new Set([
 const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'LIMS', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR']);
+/** 다항식 보간 계수 머리 `PO[축]=(`(414차 — 축 이름을 잡는다. 이 꼴이 아니면 다른 `이름[…]=` 꼴처럼 값을 버린다) */
+const PO_HEAD = /^\[\s*([A-Z][A-Z0-9]*)\s*\]\s*=\s*\(/;
+
 /** 지원하지 않는 사이클(그리지 않음) */
 const UNSUPPORTED_CYCLE = /^(?:POCKET\d|SLOT\d|LONGHOLE|CYCLE7\d|CYCLE9\d|CYCLE6\d+|CYCLE899|CYCLE952|CYCLE930|CYCLE940|CYCLE951|CYCLE99|CYCLE98|CYCLE97|CYCLE96|CYCLE95|CYCLE92|CYCLE90|CYCLE802|CYCLE801|CYCLE90\d?|E_\w+|F_\w+)$/;
 
@@ -1203,6 +1206,19 @@ class SiemensRunner extends Runner {
           this.tcdpAssign(id, sc, line);
           continue;
         }
+        const po = id === 'PO' ? PO_HEAD.exec(sc.s.slice(sc.i)) : null;
+        if (po) {
+          // 다항식 보간 PO[축]=(끝점, a2, a3, …)(414차): 첫 값은 그 축의 끝점이라 축 좌표로 읽고(곧은 선), 계수 a2~는 읽고 버린다.
+          // 축이 아닌 PO[PL]=(…)는 값만 버린다. 전에는 값 (…)을 식으로 읽다 쉼표에서 실패해 줄 끝까지 건너뛰어 같은 블록의 뒤 낱말을 잃었다
+          sc.i += po[0].length;
+          const ax = po[1]!;
+          const v = this.expr(sc);
+          while (sc.eat(',')) this.expr(sc);
+          if (!sc.eat(')')) throw new ExprError(') 없음');
+          if (/^[XYZABC]$/.test(ax)) words.push({ name: ax, value: v });
+          this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
+          continue;
+        }
         if (sc.peek() === '[') {
           // FA[X]=… 꼴: 값을 읽고 버린다
           const e = sc.s.indexOf(']', sc.i);
@@ -1534,6 +1550,9 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE93') this.groove93(c.args, line);
       else if (c.name === 'CYCLE94') this.undercut94(c.args, c.strs[2], line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
+      else if (c.name === 'TRACYL' || c.name === 'TRANSMIT' || c.name === 'TRAANG')
+        // 괄호 꼴 변환(414차): 괄호 없는 TRANSMIT처럼 변환 없이 그리고 「낱말 무시함」 — 전에는 부프로그램으로 찾아 「찾지 못함」이라 알렸다
+        this.warnOnce(c.name, `Siemens 낱말 '${c.name}'은(는) 무시함`, line);
       else this.callSub(c.name, 1, c.args, line, false);
     }
     if (moved && this.modalCall && !this.inModalCall()) {
