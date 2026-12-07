@@ -103,6 +103,8 @@ export const MODAL_INC = 4;
 export const MODAL_POLAR = 8;
 /** 좌표 변환(회전·배율·거울·프레임·기울인 평면)이 켜짐 */
 export const MODAL_XF = 16;
+/** 383차: 회전수(spindle)가 G96 주속 일정이 셈한 값(프로그램 S가 아님 — G97로 끈 뒤 S 없이 이어지는 이동도) */
+export const MODAL_CSS = 32;
 
 /** 호 표(호 이동만) */
 export interface NcArcs {

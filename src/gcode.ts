@@ -26,6 +26,7 @@ import {
   FLAG_CYCLE,
   FLAG_MACHINE,
   JOB_FILE_MARK,
+  MODAL_CSS,
   MODAL_INC,
   MODAL_POLAR,
   MODAL_XF,
@@ -1018,6 +1019,8 @@ export class Runner extends NcEmitter {
   protected xMul = 1;
   protected css = false;
   protected cssV = 0;
+  /** 383차: this.speed가 G96 주속 일정이 셈한 회전수인지(G96 밖에서 S를 받으면 끔) — 이동의 MODAL_CSS(상태 줄은 셈 회전수만 정수 글) */
+  protected cssRpm = false;
   protected maxRpm = 0;
   protected lcmd = 0;
   protected rangeEnd = -1;
@@ -1441,9 +1444,9 @@ export class Runner extends NcEmitter {
   }
 
   /** 변환이 평면 plane을 그대로 두는지(원호를 원호로 옮길 수 있는지), 평면 안 방향 부호(거울이면 -1), 평면 안 배율이 고른지 */
-  /** 이동마다 남기는 모달 상태: 평면·G91·G16·좌표 변환·고정 사이클 번호 */
+  /** 이동마다 남기는 모달 상태: 평면·G91·G16·좌표 변환·셈 회전수(383차)·고정 사이클 번호 */
   protected override modalState(): number {
-    return this.plane | (this.absolute ? 0 : MODAL_INC) | (this.polar ? MODAL_POLAR : 0) | (this.xf ? MODAL_XF : 0) | (Math.round(this.cycle / 10) << 8);
+    return this.plane | (this.absolute ? 0 : MODAL_INC) | (this.polar ? MODAL_POLAR : 0) | (this.xf ? MODAL_XF : 0) | (this.cssRpm ? MODAL_CSS : 0) | (Math.round(this.cycle / 10) << 8);
   }
 
   protected xfPlane(plane: number): { keeps: boolean; sign: number; uniform: boolean } {
@@ -1938,7 +1941,10 @@ export class Runner extends NcEmitter {
     if (blk.has[LF]) this.feed = this.feedMode === 93 ? blk.val[LF]! : blk.val[LF]! * this.scale;
     if (blk.has[LS]) {
       if (this.css) this.cssV = Math.abs(blk.val[LS]!);
-      else this.speed = Math.abs(blk.val[LS]!);
+      else {
+        this.speed = Math.abs(blk.val[LS]!);
+        this.cssRpm = false;
+      }
     }
     let m6 = false;
     for (let k = 0; k < blk.mCount; k++) {
@@ -3599,6 +3605,7 @@ export class Runner extends NcEmitter {
       rpm = cap;
     }
     this.speed = rpm;
+    this.cssRpm = true;
   }
 
   /** 선반 이동(XZ, Y는 그대로) */
