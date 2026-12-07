@@ -881,11 +881,30 @@ function sectionPath(c: MprContour, i0: number, i1: number): PathPoint[] {
   return path;
 }
 
-/** 윤곽 요소 번호(e) → 차례(없으면 dflt) */
-function elementAt(c: MprContour, e: number | undefined, dflt: number): number {
-  if (e === undefined) return dflt;
-  const i = c.elements.findIndex((x) => x.index === e);
-  return i < 0 ? dflt : i;
+/**
+ * EA("c:e" — c는 이 윤곽)·EE 글 → 윤곽 c의 구간 [처음 차례, 끝 차례]. EA에 요소가 없으면 처음, EE가 없거나 요소가 없으면 끝.
+ * 요소 번호가 윤곽에 없거나 EE를 쓰지 못하면(읽지 못함·다른 윤곽) 그 구간은 처음·끝으로 그리고 알린다
+ * (396차: 전에는 경고 없이 처음·끝으로 — 파일이 준 구간과 다른 구간을 깎는 그림)
+ */
+function sectionEnds(c: MprContour, ea: [number, number | undefined], eeRaw: string | undefined, base: OpBase, w: NcWarnings): [number, number] {
+  let i0 = 0;
+  if (ea[1] !== undefined) {
+    const i = c.elements.findIndex((x) => x.index === ea[1]);
+    if (i >= 0) i0 = i;
+    else w.add(`${base.macro}: 윤곽 ${c.id}에 요소 ${ea[1]}이(가) 없음 — 윤곽 처음부터 그림`, base.line);
+  }
+  let i1 = c.elements.length - 1;
+  const raw = (eeRaw ?? '').trim();
+  if (raw !== '') {
+    const ee = contourRef(raw);
+    if (!ee || ee[0] !== c.id) w.add(`${base.macro}: 끝 요소(EE) ${raw}을(를) 쓰지 못함 — 윤곽 끝까지 그림`, base.line);
+    else if (ee[1] !== undefined) {
+      const i = c.elements.findIndex((x) => x.index === ee[1]);
+      if (i >= 0) i1 = i;
+      else w.add(`${base.macro}: 윤곽 ${c.id}에 요소 ${ee[1]}이(가) 없음 — 윤곽 끝까지 그림`, base.line);
+    }
+  }
+  return [i0, i1];
 }
 
 const ARC_STEP = Math.PI / 36;
@@ -973,7 +992,6 @@ function edgeOp(
   const dk = num('DK');
   if (dk !== undefined && dk > 0) op.thickness = dk;
   const ea = contourRef(p.EA);
-  const ee = contourRef(p.EE);
   if (!ea) {
     w.add(`${base.macro}에 시작 요소(EA)가 없음`, base.line);
     return op;
@@ -984,8 +1002,7 @@ function edgeOp(
     return op;
   }
   op.contour = c.id;
-  let i0 = elementAt(c, ea[1], 0);
-  let i1 = ee && ee[0] === ea[0] ? elementAt(c, ee[1], c.elements.length - 1) : c.elements.length - 1;
+  let [i0, i1] = sectionEnds(c, ea, p.EE, base, w);
   // 띠는 방향이 없다: 앞쪽 차례로
   if (i0 > i1) [i0, i1] = [i1, i0];
   if (i0 === i1) {
@@ -1092,7 +1109,6 @@ function contourOp(
   const f = num('F_');
   if (f !== undefined) op.feed = f;
   const ea = contourRef(p.EA);
-  const ee = contourRef(p.EE);
   if (!ea) {
     w.add('Konturfraesen에 시작 요소(EA)가 없음', base.line);
     return op;
@@ -1103,9 +1119,7 @@ function contourOp(
     w.add(`Konturfraesen: 윤곽 ${ea[0]}이(가) 없음`, base.line);
     return op;
   }
-  const idxOf = (e: number | undefined, dflt: number): number => elementAt(c, e, dflt);
-  const i0 = idxOf(ea[1], 0);
-  const i1 = ee && ee[0] === ea[0] ? idxOf(ee[1], c.elements.length - 1) : c.elements.length - 1;
+  const [i0, i1] = sectionEnds(c, ea, p.EE, base, w);
   op.startElement = c.elements[i0]!.index;
   op.endElement = c.elements[i1]!.index;
   const path = sectionPath(c, i0, i1);
