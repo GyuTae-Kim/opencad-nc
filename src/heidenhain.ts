@@ -494,10 +494,11 @@ class HRunner extends NcEmitter {
       return out;
     }
     if (g(98) && has('L')) return [`LBL ${word('L')}`];
-    if (has('L') && /,/.test(word('L') ?? '')) {
-      const [n, rep] = word('L')!.split(',');
-      return [rep && +rep > 0 ? `CALL LBL ${n} REP ${rep}` : `CALL LBL ${n}`];
-    }
+    // 395차: L n,m의 m을 낱말 정규식의 `,\d+`로만 읽어 글자·Q 변수·빠진 값·음수(L1,abc·L1,Q5·L1,·L1,-2)는 부르기 블록이
+    // 경고 없이 빠지고, 소수·지수 글(L1,2.5·L1,1E400)은 앞 자릿수만큼 반복했다 — 쉼표 뒤 글을 그대로 REP로 넘겨 394차 평문 꼴
+    // (수 글만 읽고 그 밖은 반복하지 않되 알림)을 따른다. m이 수 글 0이면 앞 그대로 반복 없는 부르기
+    const lc = has('L') ? /(?:^|[^A-Z])L\s*([-+]?(?:\d+\.?\d*|\.\d+)),([^\s*;]*)/i.exec(t) : null;
+    if (lc) return [/^\d+$/.test(lc[2]!) && +lc[2]! === 0 ? `CALL LBL ${lc[1]}` : `CALL LBL ${lc[1]} REP ${lc[2]}`.trim()];
     if (g(38)) return ['STOP'];
     if (g(4)) return [`DWELL ${word('F') ?? '0'}`];
     const big = gs.find((n) => n >= 200 && n <= 299);
