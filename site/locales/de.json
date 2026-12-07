@@ -169,6 +169,7 @@
   "Siemens 사이클 {0}은(는) 지원하지 않음(그리지 않음)": "Siemens-Zyklus {0} wird nicht unterstützt (nicht gezeichnet)",
   "Siemens 해석기를 불러오지 않아 ISO로 읽음": "Siemens-Interpreter nicht geladen — als ISO gelesen",
   "THEN 없음": "THEN fehlt",
+  "TRANS DATUM AXIS {0}은(는) 지원하지 않음": "TRANS DATUM AXIS {0} wird nicht unterstützt",
   "TRANS DATUM {0}(원점 표)는 읽지 않음": "TRANS DATUM {0} (Nullpunkttabelle) wird nicht gelesen",
   "Tasche 크기(LA·BR)가 없음": "Keine Taschengröße (LA·BR)",
   "T{0}: 공구 교환 뒤 공구 길이 보정(G43 H) 없이 절삭": "T{0}: Schnitt nach dem Werkzeugwechsel ohne Werkzeuglängenkorrektur (G43 H)",

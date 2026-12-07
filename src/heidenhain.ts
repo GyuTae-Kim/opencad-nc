@@ -1088,7 +1088,11 @@ class HRunner extends NcEmitter {
     else if (what === 'AXIS') {
       for (const w of T.slice(3)) {
         const m = /^(I?)([XYZ])(.+)$/i.exec(w);
-        if (!m) continue;
+        if (!m) {
+          // 402차: 원점 표 줄 번호(#5)·값 없는 축·회전축 낱말이 경고 없이 빠져 그 축 이동 없이 그렸다(401차 사이클 7.1과 같은 꼴) — 그 낱말만 빼고 알림
+          this.w.add(`TRANS DATUM AXIS ${w}은(는) 지원하지 않음`, line);
+          continue;
+        }
         const a = AXES.indexOf(m[2]!.toUpperCase());
         const v = this.value(m[3]!);
         this.shift[a] = m[1] ? this.shift[a]! + v : v;
