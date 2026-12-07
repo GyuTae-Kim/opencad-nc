@@ -920,7 +920,12 @@ class HRunner extends NcEmitter {
         // 원점 이동: 7.1 X+10 / 7.2 Y+5 / 7.3 Z…
         for (const w of T.slice(3)) {
           const m = /^(I?)([XYZ])(.+)$/i.exec(w);
-          if (!m) continue;
+          if (!m) {
+            // 401차: 원점 표 줄 번호(7.1 #5 — 같은 뜻의 DIN/ISO G53·TRANS DATUM TABLE처럼 원점 표는 읽지 않음)·값 없는 축 낱말은
+            // 경고 없이 빠져 원점 그대로 그렸다 — 그 낱말만 빼고 알림(머리 줄 7.0의 이름 낱말은 빼고)
+            if (sub >= 1) this.w.add(`CYCL DEF ${major}.${sub} ${w}은(는) 지원하지 않음`, line);
+            continue;
+          }
           const a = AXES.indexOf(m[2]!.toUpperCase());
           const v = this.value(m[3]!);
           this.shift[a] = m[1] ? this.shift[a]! + v : v;
@@ -949,7 +954,7 @@ class HRunner extends NcEmitter {
             const v = this.value(m[2]!);
             this.rotDeg = m[1] ? this.rotDeg + v : v;
             this.updateXf();
-          }
+          } else this.w.add(`CYCL DEF ${major}.${sub}${tok ? ` ${tok}` : ''}은(는) 지원하지 않음`, line); // 401차: 값 없는 ROT — 앞 회전 그대로 그리되 알림
         }
         return;
       }
@@ -967,7 +972,7 @@ class HRunner extends NcEmitter {
               this.w.add(`CYCL DEF ${what}은(는) 지원하지 않음`, line);
             }
             this.updateXf();
-          }
+          } else this.w.add(`CYCL DEF ${major}.${sub}${tok ? ` ${tok}` : ''}은(는) 지원하지 않음`, line); // 401차: 값 없는 SCL — 앞 배율 그대로 그리되 알림
         }
         return;
       }
@@ -991,7 +996,7 @@ class HRunner extends NcEmitter {
                 const what = `${major}.${sub} ${w}`;
                 this.w.add(`CYCL DEF ${what}은(는) 지원하지 않음`, line);
               }
-            }
+            } else this.w.add(`CYCL DEF ${major}.${sub} ${w}은(는) 지원하지 않음`, line); // 401차: 꼴이 맞지 않는 낱말(값 없는 CCX 등) — 그 낱말만 빼고 알림
           }
           this.updateXf();
         }
