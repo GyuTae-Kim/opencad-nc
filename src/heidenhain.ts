@@ -80,6 +80,8 @@ const AXES = 'XYZ';
 const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
+/** PATTERN DEF 요소의 낱말 이름(405차 — 긴 것부터: 낱말이 어느 이름인지 가장 긴 이름으로 가린다) */
+const PATTERN_WORDS = ['NUMX', 'NUMY', 'START', 'STEP', 'ROTX', 'ROTY', 'NUM', 'ROT', 'IX', 'IY', 'IZ', 'DX', 'DY', 'D', 'X', 'Y', 'Z'];
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
 const MILL_CYCLES = new Set([208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215, 262, 263, 264, 265, 267]);
 /** 365차: 다듬질 사이클 212·213·214·215 — 가운데(Q216·Q217)를 사이클이 받아 점 패턴으로 부르지 않고, 늘 하향 */
@@ -1154,9 +1156,16 @@ class HRunner extends NcEmitter {
         }
         return v;
       };
+      // 405차: 고를 값(ROT·ROTX·ROTY·START·Z·IZ)을 적었는데 값을 읽지 못하면(`ROT`·`ROT+` 꼴) `?? 0`으로 말없이 0도·0 높이 자리에 그렸다 —
+      // 꼭 있는 값처럼 그 요소를 빼고 알린다(안 적은 것은 0 — 뜻이 정해진 기본). 낱말은 가장 긴 이름으로 가린다(ROT과 ROTX)
+      const opt = (k: string): number | undefined => {
+        const v = get(k);
+        if (v === undefined && W.some((w) => PATTERN_WORDS.find((n) => w.toUpperCase().startsWith(n)) === k)) ok = false;
+        return v;
+      };
       const room = PATTERN_MAX - out.length;
       const pts: [number, number][] = [];
-      let z = get('Z') ?? 0;
+      let z = opt('Z') ?? 0;
       let want = 0;
       if (kind === 'POS') {
         // 둘째 자리부터 증분(IX·IY·IZ)은 앞 자리에서(숨긴 /POS도 앞 자리)
@@ -1164,7 +1173,7 @@ class HRunner extends NcEmitter {
         const axis = (k: 'X' | 'Y' | 'Z', base: number | undefined): number | undefined => {
           const a = get(k);
           if (a !== undefined) return a;
-          const i = get('I' + k);
+          const i = opt('I' + k);
           return i === undefined || base === undefined ? undefined : base + i;
         };
         const x = axis('X', prev?.x);
@@ -1184,7 +1193,7 @@ class HRunner extends NcEmitter {
         const y = need('Y');
         const d = need('D');
         const n = count('NUM');
-        const rot = (get('ROT') ?? 0) * deg;
+        const rot = (opt('ROT') ?? 0) * deg;
         want = n;
         if (ok) for (let k = 0; k < n && k < room; k++) pts.push([x + k * d * Math.cos(rot), y + k * d * Math.sin(rot)]);
       } else if (kind === 'PAT') {
@@ -1194,9 +1203,9 @@ class HRunner extends NcEmitter {
         const dy = need('DY');
         const nx = count('NUMX');
         const ny = count('NUMY');
-        const rot = get('ROT') ?? 0;
-        const ax = (rot + (get('ROTX') ?? 0)) * deg;
-        const ay = (rot + (get('ROTY') ?? 0)) * deg;
+        const rot = opt('ROT') ?? 0;
+        const ax = (rot + (opt('ROTX') ?? 0)) * deg;
+        const ay = (rot + (opt('ROTY') ?? 0)) * deg;
         want = nx * ny;
         if (ok)
           for (let j = 0; j < ny && pts.length < room; j++)
@@ -1207,7 +1216,7 @@ class HRunner extends NcEmitter {
         const x = need('X');
         const y = need('Y');
         const r = need('D') / 2;
-        const start = get('START') ?? 0;
+        const start = opt('START') ?? 0;
         const n = count('NUM');
         const step = kind === 'CIRC' ? 360 / Math.max(1, n) : need('STEP');
         want = n;
