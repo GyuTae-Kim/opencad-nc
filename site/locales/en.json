@@ -378,6 +378,7 @@
   "공유한 파일이 너무 커서 받지 못했습니다. 열기로 직접 여십시오.": "The shared file is too large to receive. Use Open to open it directly.",
   "공작물": "Workpiece",
   "공작물 상자(BLK FORM) 값을 읽지 못해 쓰지 않음": "Workpiece box (BLK FORM) value could not be read — not used",
+  "공작물 상자(BLK FORM) 크기가 0인 축이 있어 쓰지 않음": "Workpiece box (BLK FORM) has an axis with zero size — not used",
   "좌표 낱말 '{0}'을(를) 읽지 못해 그 축은 빼고 그림": "Could not read the coordinate word '{0}' — that axis is left out",
   "공작물 상자(BLK FORM) 좌표가 너무 커서 쓰지 않음": "Workpiece box (BLK FORM) coordinates are too large — not used",
   "공작물 윗면(Z{0})보다 낮은 높이에서 급속 수평 이동": "Horizontal rapid move below the top of the stock (Z{0})",

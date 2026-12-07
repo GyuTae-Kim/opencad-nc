@@ -378,6 +378,7 @@
   "공유한 파일이 너무 커서 받지 못했습니다. 열기로 직접 여십시오.": "Die geteilte Datei ist zu groß und wurde nicht empfangen. Öffnen Sie sie direkt über „Öffnen“.",
   "공작물": "Werkstück",
   "공작물 상자(BLK FORM) 값을 읽지 못해 쓰지 않음": "Werkstückquader (BLK FORM): Wert nicht lesbar — nicht verwendet",
+  "공작물 상자(BLK FORM) 크기가 0인 축이 있어 쓰지 않음": "Werkstückquader (BLK FORM): eine Achse hat die Größe 0 — nicht verwendet",
   "좌표 낱말 '{0}'을(를) 읽지 못해 그 축은 빼고 그림": "Koordinatenwort '{0}' nicht lesbar — diese Achse wird ausgelassen",
   "공작물 상자(BLK FORM) 좌표가 너무 커서 쓰지 않음": "Werkstückquader (BLK FORM): Koordinaten zu groß — nicht verwendet",
   "공작물 윗면(Z{0})보다 낮은 높이에서 급속 수평 이동": "Horizontaler Eilgang unterhalb der Rohteiloberseite (Z{0})",
