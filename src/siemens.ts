@@ -147,6 +147,10 @@ class Scan {
     const m = /^[-+]?\s*(?:\d+\.?\d*|\.\d+)/.exec(this.s.slice(this.i));
     if (!m) return undefined;
     this.i += m[0].length;
+    // 392차: 수에 바로 붙은 지수 글(1E400·1.5E-3)은 남은 E400이 한 글자 주소 E로 갈려 경고 없이 앞 수만 값이 되었다(X=1E400 → X=1).
+    // Sinumerik 지수 꼴은 EX(1EX3)라 이 꼴을 값으로 받을지는 결정 거리 — 받지 않고 읽을 수 없는 블록으로 알린다(EX 꼴은 앞 그대로)
+    const ex = /^[Ee][+-]?\d+/.exec(this.s.slice(this.i));
+    if (ex) throw new ExprError(`지수 글 '${m[0].replace(/\s+/g, '')}${ex[0]}'은(는) 읽지 않음`);
     return parseFloat(m[0].replace(/\s+/g, ''));
   }
   str(): string | undefined {
