@@ -1573,10 +1573,22 @@ class SiemensRunner extends Runner {
 
   private skipValue(sc: Scan): void {
     if (sc.str() !== undefined) return;
+    const start = sc.i;
     try {
       this.expr(sc);
     } catch {
-      sc.i = sc.s.length;
+      // 415차: 읽지 못한 값(`(1,2)`·`CTRANS(X,10)` 등)만 건너뛰고 같은 블록의 뒤 낱말은 읽는다 — 전에는 줄 끝까지 건너뛰어
+      // 뒤 낱말을 말없이 잃었다(경고는 「낱말/대입 무시함」 하나). 값 = 빈칸 앞까지(괄호 안 빈칸은 값), 닫히지 않은 괄호는 읽을 수 없는 블록
+      sc.i = start;
+      sc.ws();
+      let depth = 0;
+      for (; sc.i < sc.s.length; sc.i++) {
+        const c = sc.s[sc.i]!;
+        if (c === '(') depth++;
+        else if (c === ')') depth--;
+        else if (depth <= 0 && /\s/.test(c)) break;
+      }
+      if (depth > 0) throw new ExprError(') 없음');
     }
   }
 

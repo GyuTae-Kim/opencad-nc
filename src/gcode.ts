@@ -655,9 +655,12 @@ export function detectGcodeDialect(head: string): NcDialect {
   // 53차: 괄호 안에 '('를 받지 않는다 — 같은 뜻(haas 앞 마지막 '('부터 맞춤)이고, '('가 수만 개 이어진 글에서 자리마다 줄 끝까지 다시 훑던 것(수십 초)을 없앤다
   if (/\(\s*[^()\n]*\bhaas\b/i.test(head)) return 'haas';
   {
+    // 415차: G112·G113을 Haas 좌표계(#9·#10)로 쓰는 것은 밀링뿐이다 — Y 낱말이 없는 프로그램(선반 꼴 X·Z·C)이면 선반 점수가 모자라도
+    // 극좌표 보간으로 보아 표지에서 뺀다(전에는 G18·T0101 꼴이 Haas 밀링으로 읽혀 G113 줄에 「G54.1 P4 오프셋 값을 몰라 …」가 나왔다)
     let lathe: boolean | undefined;
     const re = /(?:^|[^A-Z0-9.#])G\s*(187|103|154|1[12]\d|150)(?![\d.])/gim;
-    for (let m = re.exec(code); m; m = re.exec(code)) if (!((m[1] === '112' || m[1] === '113') && (lathe ??= detectLathe(head)))) return 'haas';
+    for (let m = re.exec(code); m; m = re.exec(code))
+      if (!((m[1] === '112' || m[1] === '113') && (lathe ??= detectLathe(head) || !/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)))) return 'haas';
     if (/(?:^|[^A-Z0-9.#])M\s*130(?!\d)/im.test(code)) return 'haas';
   }
   if (/^\s*[O:]\d{1,8}\b/m.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc\b/i.test(head))
