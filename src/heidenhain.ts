@@ -1641,11 +1641,16 @@ class HRunner extends NcEmitter {
   }
 
   /** 낱말에서 좌표 읽기(I 증분, Q 변수, 원점 이동 반영). 주어지지 않은 축은 undefined */
-  private coords(T: string[]): (number | undefined)[] {
+  private coords(T: string[], line: number): (number | undefined)[] {
     const out: (number | undefined)[] = [undefined, undefined, undefined];
     for (const w of T.slice(1)) {
       const m = /^(I?)([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
-      if (!m || m[3] === '') continue;
+      if (!m || m[3] === '') {
+        // 391차: 축 낱말 꼴(X+…·IY+…·Z1E1)인데 값을 읽지 못하면(지수 글·글자·쉼표 소수) 그 축만 경고 없이 빠졌다 — 지금처럼 빼고 그리되 알린다
+        // (지수 글을 받을지는 388차 BLK FORM처럼 결정 거리). 축 글자만 있는 낱말(m[3] === '')은 그대로 둔다
+        if (!m && /^I?[XYZ][-+\d.]/i.test(w)) this.w.add(`좌표 낱말 '${w}'을(를) 읽지 못해 그 축은 빼고 그림`, line);
+        continue;
+      }
       const a = AXES.indexOf(m[2]!.toUpperCase());
       const v = this.value(m[3]!);
       out[a] = m[1] ? this.pos[a]! + v : v + this.shift[a]!;
@@ -1688,7 +1693,7 @@ class HRunner extends NcEmitter {
   }
 
   private linear(T: string[], line: number): void {
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const { rapid, m99, machine } = this.modal(T, line);
     const [a0, a1] = PLANE_AXES[this.plane]!;
     const s0 = this.pos[a0]!;
@@ -1777,7 +1782,7 @@ class HRunner extends NcEmitter {
   }
 
   private circle(T: string[], line: number): void {
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const { m99 } = this.modal(T, line);
     this.dr = this.drWord(T);
     if (!this.cc) {
@@ -1788,7 +1793,7 @@ class HRunner extends NcEmitter {
   }
 
   private circleR(T: string[], line: number): void {
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const { m99 } = this.modal(T, line);
     this.dr = this.drWord(T);
     const rTok = T.slice(1).find((w) => /^R[+-]?[\d.Q]/i.test(w) && !/^R[LR0]$/i.test(w));
@@ -1824,7 +1829,7 @@ class HRunner extends NcEmitter {
   }
 
   private circleT(T: string[], line: number): void {
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const { m99 } = this.modal(T, line);
     const x = c[0] ?? this.pos[0]!;
     const y = c[1] ?? this.pos[1]!;
@@ -1881,7 +1886,7 @@ class HRunner extends NcEmitter {
     const t0 = (Math.atan2(this.pos[a1]! - cv, this.pos[a0]! - cu) * 180) / Math.PI;
     const r = p.pr ?? r0 + (p.ipr ?? 0);
     const a = ((p.pa ?? t0 + (p.ipa ?? 0)) * Math.PI) / 180;
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const e = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
     e[a0] = cu + r * Math.cos(a);
     e[a1] = cv + r * Math.sin(a);
@@ -1907,7 +1912,7 @@ class HRunner extends NcEmitter {
     const cv = this.cc[1];
     const r = Math.hypot(this.pos[a0]! - cu, this.pos[a1]! - cv);
     const t0 = Math.atan2(this.pos[a1]! - cv, this.pos[a0]! - cu);
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const e = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
     if (c[a2] !== undefined) e[a2] = c[a2]!;
     if (p.ipa !== undefined) {
@@ -1957,7 +1962,7 @@ class HRunner extends NcEmitter {
       return;
     }
     const { rapid, m99 } = this.modal(T, line);
-    const c = this.coords(T);
+    const c = this.coords(T, line);
     const su = this.pos[a0]!;
     const sv = this.pos[a1]!;
     let eu = c[a0];
