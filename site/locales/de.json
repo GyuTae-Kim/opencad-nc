@@ -670,6 +670,7 @@
   "시스템": "System",
   "시스템 변수 {0} 대입은 무시함": "Zuweisung an Systemvariable {0} wird ignoriert",
   "시스템 변수 {0}는 읽지 않음": "Systemvariable {0} wird nicht gelesen",
+  "지수 글 '{0}'은(는) 읽지 않음": "Exponentenschreibweise '{0}' wird nicht gelesen",
   "시작점과 끝점이 같음": "Start- und Endpunkt sind identisch.",
   "식": "Ausdruck",
   "식이 끝났다": "Ausdruck endet unerwartet",
