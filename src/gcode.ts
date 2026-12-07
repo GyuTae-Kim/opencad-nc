@@ -2361,6 +2361,7 @@ export class Runner extends NcEmitter {
       if (idx === this.wcs) this.rebuildXf();
     }
     const cur = this.wcsOff.get(idx) ?? [0, 0, 0];
+    const old = [cur[0]!, cur[1]!, cur[2]!];
     for (let a = 0; a < 3; a++) {
       const L = AXIS_LETTER[a]!;
       if (!blk.has[L]) continue;
@@ -2372,6 +2373,11 @@ export class Runner extends NcEmitter {
         cur[a] = machinePos - v;
       }
     }
+    // 410차: 그림 좌표는 기준 좌표계(처음 고른 것 — 아직 없으면 지금 것)의 좌표라(updateOff — 지금 값 − 기준 값), 첫 이동 뒤 기준 값을
+    // 바꾸면 바뀐 몫이 그림에 들지 않아 뒤 길이 옛 원점에 그려진다. 옮길지는 사용자 결정 거리라 그림은 그대로 두고 알리기만 한다
+    // (첫 이동 전 값 정하기·기준이 아닌 좌표계·같은 값은 옛 동작이 맞아 알리지 않음)
+    if (this.mb.count > 0 && idx === (this.baseWcs < 0 ? this.wcs : this.baseWcs) && cur.some((v, a) => v !== old[a]))
+      this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
     this.wcsOff.set(idx, cur);
     this.wcsKnown.add(idx);
     this.updateOff();
