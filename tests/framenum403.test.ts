@@ -36,6 +36,9 @@ describe('403차 Siemens 프레임 축 낱말의 읽지 못한 값 — 0으로 �
     expect(view(['SCALE X=2'])).toEqual({ warns: [], box: [0, 0, -1, 20, 10, 5] });
     expect(view(['R1=10', 'TRANS X=R1'])).toEqual({ warns: [], box: [0, 0, -1, 20, 10, 5] });
     expect(view(['MIRROR X0'])).toEqual({ warns: [], box: [-10, 0, -1, 0, 10, 5] });
+    // 리드: MIRROR·AMIRROR는 값을 쓰지 않으므로 값 없는 축 낱말도 옛 동작 그대로 그 축 대칭(경고 0)
+    expect(view(['MIRROR X'])).toEqual({ warns: [], box: [-10, 0, -1, 0, 10, 5] });
+    expect(view(['AMIRROR Y'])).toEqual({ warns: [], box: [0, -10, -1, 10, 0, 5] });
     expect(view(['SCALE X2 Y2', 'SCALE'])).toEqual({ warns: [], box: BASE });
   });
 

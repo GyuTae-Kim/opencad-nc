@@ -1070,9 +1070,11 @@ class SiemensRunner extends Runner {
         else {
           // 403차: 축 낱말 뒤 수가 없으면(`TRANS X Y10`·= 없는 `XR1`) `?? 0`으로 경고 없이 0을 넣어 이동·회전이 빠지고
           // SCALE은 「배율 0」으로 잘못 알렸다 — 알 수 없는 글자처럼 읽을 수 없는 블록으로 알리고 프레임을 바꾸지 않는다
+          // 403차(리드): MIRROR·AMIRROR는 값을 쓰지 않고 적힌 축만 뒤집으므로(설명서 꼴 `MIRROR X0`의 0은 무시) 값 없는 `MIRROR X`도
+          // 옛 동작 그대로 그 축 대칭 — 값이 그림을 바꾸는 이동·회전·배율만 알린다
           const n = sc.number();
-          if (n === undefined) throw new ExprError('수가 아님');
-          vals[a] = n;
+          if (n === undefined && kw !== 'MIRROR' && kw !== 'AMIRROR') throw new ExprError('수가 아님');
+          vals[a] = n ?? 0;
         }
         continue;
       }
