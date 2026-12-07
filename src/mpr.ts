@@ -478,6 +478,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         if (arc) {
           el.arc = { cx: arc.cx, cy: arc.cy, sweep: arc.sweep };
           el.radius = arc.r;
+          if (arc.short) w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', e.line);
         } else w.add(`윤곽 ${c.id} 요소 ${e.index}: 호 중심을 정할 수 없어 직선으로 그림`, e.line);
       } else if (type === 'KR' || type === 'KF') {
         if (corner) sharp(corner, '모서리가 겹침');
@@ -799,7 +800,8 @@ function arcFrom(
   ccw: boolean,
   vals: Record<string, string>,
   num: (k: string) => number | undefined,
-): { cx: number; cy: number; sweep: number; r: number } | null {
+): { cx: number; cy: number; sweep: number; r: number; short: boolean } | null {
+  let short = false;
   let cx: number | undefined;
   let cy: number | undefined;
   const ok = (x: number, y: number): boolean => {
@@ -822,7 +824,11 @@ function arcFrom(
     const d = Math.hypot(dx, dy);
     if (d > 1e-9) {
       let r = Math.abs(R);
-      if (d / 2 > r) r = d / 2;
+      // R이 현의 반보다 작으면 그런 원호는 없다(컨트롤러는 알람) — 반원으로 그리되 Fanuc·Heidenhain CR처럼 알린다(408차)
+      if (d / 2 > r) {
+        if (d / 2 - r > Math.max(1e-3, r * 1e-3)) short = true;
+        r = d / 2;
+      }
       const h = Math.sqrt(Math.max(0, r * r - (d * d) / 4));
       const cand = (side: number): [number, number] => [sx + dx / 2 - (side * h * dy) / d, sy + dy / 2 + (side * h * dx) / d];
       const minor = cand((ccw ? 1 : -1) * (R < 0 ? -1 : 1));
@@ -848,7 +854,7 @@ function arcFrom(
     else while (sweep <= 0) sweep += TAU;
   } else if (same) sweep = -TAU;
   else while (sweep >= 0) sweep -= TAU;
-  return { cx, cy, sweep, r: Math.hypot(sx - cx, sy - cy) };
+  return { cx, cy, sweep, r: Math.hypot(sx - cx, sy - cy), short };
 }
 
 /** "c:e" → [c, e] */
