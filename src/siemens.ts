@@ -43,10 +43,14 @@ const LET = (c: string): number => c.charCodeAt(0) - 65;
 const AX = ['X', 'Y', 'Z'];
 const CENTER = ['I', 'J', 'K'];
 
-/** 무시해도 되는 낱말(가공 모양에 영향 없는 모드·제어) */
+/**
+ * 무시해도 되는 낱말(가공 모양에 영향 없는 모드·제어).
+ * 스플라인 보간 BSPLINE·ASPLINE·CSPLINE은 모양을 바꾸므로 여기 두지 않는다 — 읽지 못해 뒤 점을 앞 이동 꼴의 직선으로 잇되
+ * 「Siemens 낱말 '…'은(는) 무시함」으로 알린다(412차 — 전에는 말없이 버려 꺾은선·빨리 감기로 그림)
+ */
 const IGNORE_WORDS = new Set([
   'SOFT', 'BRISK', 'DRIVE', 'CFC', 'CFTCP', 'CFIN', 'FFWON', 'FFWOF', 'COMPON', 'COMPOF', 'COMPCURV', 'COMPCAD', 'UPATH', 'SPATH',
-  'BTAN', 'BSPLINE', 'POLY', 'ASPLINE', 'CSPLINE', 'G642', 'TRAORI', 'TRAFOOF', 'ORIWKS', 'ORIMKS', 'ORIAXES', 'ORIVECT', 'CUT2D', 'CUT3DC',
+  'BTAN', 'POLY', 'G642', 'TRAORI', 'TRAFOOF', 'ORIWKS', 'ORIMKS', 'ORIAXES', 'ORIVECT', 'CUT2D', 'CUT3DC',
   'CUT2DF', 'CDON', 'CDOF', 'CDOF2', 'DISKUL', 'DISKUM', 'DITS', 'DITE', 'STOPRE', 'SPCON', 'SPCOF', 'SETMS', 'ACN', 'ACP', 'DC', 'FGROUP',
   'FNORM', 'FLIN', 'FCUB', 'OFFN', 'KONT', 'KONTC', 'KONTT', 'NORM', 'DIAMOF', 'DIAMON', 'DIAM90', 'DIAMCYCOF', 'PTP', 'CP', 'TCARR', 'TCOABS',
   'TCOFR', 'PAROT', 'PAROTOF', 'TOROT', 'TOROTOF', 'TOFRAME', 'TOROTZ', 'WALIMON', 'WALIMOF', 'SBLOF', 'SBLON', 'DISPLOF', 'DISPLON',
