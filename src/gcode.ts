@@ -3203,7 +3203,8 @@ export class Runner extends NcEmitter {
     // 430차: 반경 보정(G41/G42 — Haas는 G150 줄에 G41·D를 함께 씀) 중이면 벽에서 공구 반지름만큼 안쪽 공구 중심 길(pocketCenter — D0·모르면 0이라 그대로)
     const ev = this.comp === 1 || this.comp === 2 ? this.compEvents[this.compEvents.length - 1] : undefined;
     const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg) ?? 0) : 0;
-    const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y) : null;
+    const tail: PocketTail = { mot: -1, abs: null, g94: false, feed: NaN };
+    const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y, tail) : null;
     const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line) : null;
     const rough = !center && fin > 0 && wall ? this.pocketRough(wall, x, y, fin, axis, step) : null;
     if (!step) this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
@@ -3220,14 +3221,21 @@ export class Runner extends NcEmitter {
     this.known = 7;
     const k: NonNullable<Frame['pocket']> = { x, y, r, z, q, at, n: 1, line, step, axis, m0: this.mb.count };
     if (center && ev) {
-      // 층마다 공구 중심 길(부프로그램은 돌리지 않음), K면 마지막 깊이에서 반지름 고리 다듬질 한 바퀴, 끝나면 R 평면
+      // 층마다 공구 중심 길(부프로그램은 돌리지 않음), K면 마지막 깊이에서 반지름 고리 다듬질 한 바퀴, 끝나면 R 평면.
+      // 432차: 부프로그램의 모달은 보정 없는 길이 부프로그램을 돌리는 때에 쓴다 — K 없으면 첫 층 길부터(층마다 돌림), K면 마지막 다듬질 고리부터(거친 층은
+      // 돌리지 않음). 이송은 부프로그램의 마지막 F(정한 것 — 한 번 돌린 뒤 남는 값, 보정 없는 길의 패스와 같음), 끝나면 이동 꼴·G90/G91도 남는다
       k.step = 0;
+      if (!center[1]) this.pocketModal(tail, false);
       do this.pocketRun(k, center[0]);
       while (!this.mb.full() && this.pocketNext(k));
       if (!this.mb.full()) {
-        if (center[1]) this.pocketRun(k, center[1]);
+        if (center[1]) {
+          this.pocketModal(tail, false);
+          this.pocketRun(k, center[1]);
+        }
         this.pocketGo(MOVE_RAPID, x, y, r, line);
       }
+      this.pocketModal(tail, true);
       this.comp = side;
       this.noteComp(ev.plane, ev.line, ev.radius, ev.source, ev.d, ev.tip);
       return;
@@ -3452,14 +3460,19 @@ export class Runner extends NcEmitter {
    * 354차: G150 P 부프로그램 윤곽을 상태를 건드리지 않고 미리 읽는다(선반 profile 꼴) — 줄 start부터 M99(또는 함께 연 다음 파일·글 끝)까지, 시작 구멍 (hx, hy)에서
    * 출발해 G00·G01은 직선, G02·G03은 원호(I·J = 시작점부터 증분 중심, 또는 R — arcGeom과 같은 셈)로, 프로그램 좌표 XY 요소 열(첫 이동 = 구멍 → 가장자리는 뺌).
    * 해석기로 돌릴 윤곽과 다를 수 있는 블록(흐름·변수 대입·읽을 수 없는 블록, G00~G03·G17·G40·G90·G91·G94 밖의 G, X·Y 밖의 축 낱말, M97·M98·M30·M02)이 있거나
-   * G17이 아니거나 G90.1(절대 중심)이거나 닫히지 않으면(마지막 끝 ≠ 첫 이동 끝) null
+   * G17이 아니거나 G90.1(절대 중심)이거나 닫히지 않으면(마지막 끝 ≠ 첫 이동 끝) null.
+   * 432차: tail을 주면 읽어 낸 때 부프로그램을 한 번 돌린 뒤 남는 모달(이동 꼴·G90/G91·G94·마지막 F)을 담는다(pocketModal)
    */
-  private pocketRead(start: number, hx: number, hy: number): SlEl[] | null {
+  private pocketRead(start: number, hx: number, hy: number, tail?: PocketTail): SlEl[] | null {
     if (this.plane !== 0 || this.arcAbs) return null;
     const src = this.src;
     const b = new Block();
     let mot = this.motion;
     let abs = this.absolute;
+    let motG = -1;
+    let absG: boolean | null = null;
+    let g94 = false;
+    let feed = NaN;
     let u = hx;
     let v = hy;
     let first = true;
@@ -3487,10 +3500,13 @@ export class Runner extends NcEmitter {
       }
       for (let k = 0; k < b.gCount; k++) {
         const g = b.g[k]!;
-        if (g === 0 || g === 10 || g === 20 || g === 30) mot = g;
-        else if (g === 900 || g === 910) abs = g === 900;
-        else if (g !== 170 && g !== 400 && g !== 940) return null;
+        if (g === 0 || g === 10 || g === 20 || g === 30) mot = motG = g;
+        else if (g === 900 || g === 910) abs = absG = g === 900;
+        else if (g === 940) g94 = true;
+        else if (g !== 170 && g !== 400) return null;
       }
+      // F는 같은 블록의 G94 뒤에 읽는다(해석기와 같은 차례 — G93이면 그대로, 아니면 단위 배율)
+      if (b.has[LF]) feed = !g94 && this.feedMode === 93 ? b.val[LF]! : b.val[LF]! * this.scale;
       for (const L of [LZ, LA, LB, LC, LU, LV, LW]) if (b.has[L]) return null;
       if (b.has[LX] || b.has[LY]) {
         if (mot !== 0 && mot !== 10 && mot !== 20 && mot !== 30) return null;
@@ -3509,7 +3525,22 @@ export class Runner extends NcEmitter {
       if (end) break;
     }
     if (!els.length || Math.hypot(u - els[0]!.su, v - els[0]!.sv) > 1e-3) return null;
+    if (tail) {
+      tail.mot = motG;
+      tail.abs = absG;
+      tail.g94 = g94;
+      tail.feed = feed;
+    }
     return els;
+  }
+
+  /** 432차: 부프로그램을 돌리지 않는 G150 공구 중심 길에 그 부프로그램이 남기는 모달(pocketRead tail)을 쓴다 — G94·F, all이면 이동 꼴과 G90/G91도 */
+  private pocketModal(t: PocketTail, all: boolean): void {
+    if (t.g94) this.feedMode = 94;
+    if (!Number.isNaN(t.feed)) this.feed = t.feed;
+    if (!all) return;
+    if (t.mot >= 0) this.modalOnly(t.mot, -1);
+    if (t.abs !== null) this.absolute = t.abs;
   }
 
   /** pocketRead의 G17 원호 하나(I·J 증분 중심 또는 R — arcGeom과 같은 셈). 완전한 원은 반원 둘로. 반지름이 0이거나 시작·끝 반지름이 다르면(나선) null */
@@ -5090,6 +5121,14 @@ export function isSource(x: unknown): x is NcSource {
 }
 
 const orient = (s1: number, t1: number, s2: number, t2: number, s3: number, t3: number): number => (s2 - s1) * (t3 - t1) - (t2 - t1) * (s3 - s1);
+
+/** 432차: G150 부프로그램을 한 번 돌린 뒤 남는 모달(pocketRead) — 이동 꼴(×10, 없으면 -1)·G90이면 true·G91이면 false(없으면 null)·G94·마지막 F(이송 단위, 없으면 NaN) */
+interface PocketTail {
+  mot: number;
+  abs: boolean | null;
+  g94: boolean;
+  feed: number;
+}
 
 /** G150 거친 깎기(353차): (sa, ta) → (sb, tb) 곧은 길이 윤곽 안인지 — 변을 바로 지나지 않고(끝이 닿는 것은 됨) 가운데 점이 안이거나 윤곽 위. cand = 그 t 범위를 지나는 변을 모두 품은 변들 */
 function segInside(cand: readonly G7xEl[], sa: number, ta: number, sb: number, tb: number): boolean {
