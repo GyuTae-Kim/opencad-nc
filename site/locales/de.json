@@ -1350,6 +1350,8 @@
   "G150 범용 포켓에 {0}이(가) 없음 — 그리지 않음": "G150-Universaltasche ohne {0} — nicht gezeichnet",
   "G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림": "G150-Universaltasche: I/J-Schruppen und K-Schlichtaufmaß werden nicht gezeichnet — nur die Taschenkontur je Zustellebene",
   "G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음": "G150-Universaltasche: K-Schlichtaufmaß wird nicht gezeichnet — jede Zustellebene wird bis zur programmierten Kontur ausgeräumt",
+  "G150 범용 포켓: 반경 보정 중이나 공구 중심 길을 만들지 못해 패스는 프로그램 윤곽 기준으로 그림": "G150-Universaltasche: Werkzeugradiuskorrektur aktiv, aber keine Werkzeugmittelpunktsbahn erstellbar — die Bahnen folgen der programmierten Kontur",
+  "G150 범용 포켓: 반경 보정 쪽(G41/G42)이 포켓 윤곽 밖 — 공구 중심 길로 옮기지 않음": "G150-Universaltasche: Seite der Werkzeugradiuskorrektur (G41/G42) liegt außerhalb der Taschenkontur — Werkzeugmittelpunktsbahn wird nicht versetzt",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: keine Tiefe (DP, DPR) — nicht gezeichnet",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: ungültige Bearbeitungsart (VARI = {1}) — nicht gezeichnet",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: keine Anzahl (NUM) — nicht gezeichnet",
