@@ -1350,6 +1350,8 @@
   "G150 범용 포켓에 {0}이(가) 없음 — 그리지 않음": "G150 general-purpose pocket has no {0} — not drawn",
   "G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림": "G150 general-purpose pocket: I/J roughing and the K finishing allowance are not drawn — only the pocket contour at each depth level",
   "G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음": "G150 general-purpose pocket: the K finishing allowance is not drawn — each depth level is cut out to the programmed contour",
+  "G150 범용 포켓: 반경 보정 중이나 공구 중심 길을 만들지 못해 패스는 프로그램 윤곽 기준으로 그림": "G150 general-purpose pocket: cutter radius compensation is active but no tool center path could be built — the passes follow the programmed contour",
+  "G150 범용 포켓: 반경 보정 쪽(G41/G42)이 포켓 윤곽 밖 — 공구 중심 길로 옮기지 않음": "G150 general-purpose pocket: the cutter radius compensation side (G41/G42) is outside the pocket contour — the tool center path is not offset",
   "{0}: 깊이(DP·DPR)가 없음 — 그리지 않음": "{0}: no depth (DP, DPR) — not drawn",
   "{0}: 가공 종류(VARI = {1})가 맞지 않음 — 그리지 않음": "{0}: invalid machining type (VARI = {1}) — not drawn",
   "{0}: 개수(NUM)가 없음 — 그리지 않음": "{0}: no count (NUM) — not drawn",

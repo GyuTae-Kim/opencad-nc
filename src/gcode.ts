@@ -3200,14 +3200,38 @@ export class Runner extends NcEmitter {
     const step = hasI !== hasJ ? Math.abs(blk.val[hasI ? LI : LJ]! * this.axScale[axis]!) : 0;
     // 354차: K 다듬질 여유 — 부프로그램 윤곽을 미리 읽어 K만큼 안쪽 거친 길을 만든다(pocketRough — 못 만들면 353차 그대로 알림)
     const fin = step && blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0;
-    const rough = fin > 0 ? this.pocketRough(start, x, y, fin, axis, step) : null;
+    // 430차: 반경 보정(G41/G42 — Haas는 G150 줄에 G41·D를 함께 씀) 중이면 벽에서 공구 반지름만큼 안쪽 공구 중심 길(pocketCenter — D0·모르면 0이라 그대로)
+    const ev = this.comp === 1 || this.comp === 2 ? this.compEvents[this.compEvents.length - 1] : undefined;
+    const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg) ?? 0) : 0;
+    const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y) : null;
+    const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line) : null;
+    const rough = !center && fin > 0 && wall ? this.pocketRough(wall, x, y, fin, axis, step) : null;
     if (!step) this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
-    else if (fin > 0 && !rough) this.w.add('G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음', line);
+    else if (fin > 0 && !rough && !center) this.w.add('G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음', line);
+    // 공구 중심 길을 그리는 동안은 보정 구간을 끈다(이미 옮긴 길 — 보정 경로가 두 번 옮기지 않게). 끝나면 같은 보정을 다시 켠다
+    const side = this.comp;
+    if (center) {
+      this.comp = 0;
+      this.noteComp(this.plane, line);
+    }
     this.pocketGo(MOVE_RAPID, x, y, top, line);
     this.pocketGo(MOVE_RAPID, x, y, r, line);
     this.pocketGo(MOVE_FEED, x, y, at, line);
     this.known = 7;
     const k: NonNullable<Frame['pocket']> = { x, y, r, z, q, at, n: 1, line, step, axis, m0: this.mb.count };
+    if (center && ev) {
+      // 층마다 공구 중심 길(부프로그램은 돌리지 않음), K면 마지막 깊이에서 반지름 고리 다듬질 한 바퀴, 끝나면 R 평면
+      k.step = 0;
+      do this.pocketRun(k, center[0]);
+      while (!this.mb.full() && this.pocketNext(k));
+      if (!this.mb.full()) {
+        if (center[1]) this.pocketRun(k, center[1]);
+        this.pocketGo(MOVE_RAPID, x, y, r, line);
+      }
+      this.comp = side;
+      this.noteComp(ev.plane, ev.line, ev.radius, ev.source, ev.d, ev.tip);
+      return;
+    }
     if (rough) {
       // 층마다 벽에 K를 남긴 거친 길(부프로그램은 돌리지 않음), 마지막 깊이(Z)에서만 부프로그램을 돌려 프로그램 윤곽 다듬질 한 바퀴
       k.step = 0;
@@ -3340,13 +3364,10 @@ export class Runner extends NcEmitter {
    * 그 안에서 K 떨어진 곡선(sl.ts slOffset)을 거친 윤곽으로 한 바퀴 돌고 그 안을 I·J 패스(pocketPasses — 패스 끝이 벽에서 K)로 채운 뒤 시작 구멍으로.
    * 정한 것(설명서가 적지 않음): 안쪽 곡선은 지금 자리(처음은 첫 이동 끝 가장자리 점)에 가장 가까운 고리부터 그 가장 가까운 자리에서 시작해 부프로그램과 같은
    * 방향으로 돌고(좁은 목이 K의 두 배보다 좁아 고리가 여럿이면 고리마다), 패스 자리는 안쪽 곡선의 가장 작은 t + 간격 × k, 호는 2°로 나눈다.
-   * 시작 구멍·고리 사이를 잇는 곧은 길이 윤곽 안이면 이송, 아니면 R 평면. 못 읽거나(pocketRead) 안쪽 곡선이 없거나(K가 포켓 폭의 절반 이상)
-   * 출력 변환·회전축 감기 중이면 null
+   * 시작 구멍·고리 사이를 잇는 곧은 길이 윤곽 안이면 이송, 아니면 R 평면. 안쪽 곡선이 없으면(K가 포켓 폭의 절반 이상) null(벽 wall은 부르는 쪽이
+   * pocketRead로 읽음 — 출력 변환·회전축 감기 중이면 읽지 않음). 430차: 반경 보정이면 fin = 공구 반지름(+ K), step 0이면 패스 없이 고리만(pocketCenter)
    */
-  private pocketRough(start: number, hx: number, hy: number, fin: number, a: number, step: number): Float64Array | null {
-    if (this.outXf || (this.rotAxis !== null && !this.rotOff)) return null;
-    const wall = this.pocketRead(start, hx, hy);
-    if (!wall) return null;
+  private pocketRough(wall: SlEl[], hx: number, hy: number, fin: number, a: number, step: number): Float64Array | null {
     const R = slRegion([{ els: wall, pocket: true }]);
     if (R.open || !R.loops.length) return null;
     const loops = slOffset(R, fin);
@@ -3390,16 +3411,41 @@ export class Runner extends NcEmitter {
       rx = cx;
       ry = cy;
     }
-    const inner = edges(loops);
-    let tmin = Infinity;
-    let tmax = -Infinity;
-    for (const e of inner) {
-      tmin = Math.min(tmin, e.sv);
-      tmax = Math.max(tmax, e.sv);
+    let cs = a ? cx : cy;
+    let ct = a ? cy : cx;
+    // 430차: step 0이면 고리만(G150 반경 보정의 I·J 없는 층·마지막 깊이 다듬질 고리)
+    if (step > 0) {
+      const inner = edges(loops);
+      let tmin = Infinity;
+      let tmax = -Infinity;
+      for (const e of inner) {
+        tmin = Math.min(tmin, e.sv);
+        tmax = Math.max(tmax, e.sv);
+      }
+      [cs, ct] = pocketPasses(inner, tmin, tmax, cs, ct, step, (this.maxMoves - this.mb.count) * 3, out);
     }
-    const [cs, ct] = pocketPasses(inner, tmin, tmax, a ? cx : cy, a ? cy : cx, step, (this.maxMoves - this.mb.count) * 3, out);
     out.push(segInside(walls, cs, ct, a ? hx : hy, a ? hy : hx) ? 0 : 1, a ? hy : hx, a ? hx : hy);
     return new Float64Array(out);
+  }
+
+  /**
+   * 430차: 반경 보정(G41/G42) 중 G150의 공구 중심 길 [층마다의 길, K면 마지막 깊이 다듬질 고리] — Haas G 코드 설명: D = 공구 반지름/지름 보정 번호,
+   * G150 줄에 G41(또는 G42)과 D를 함께 써 부프로그램의 포켓 윤곽을 보정한다(D00이면 보정 없음). 층마다 벽에서 tr(K가 있으면 tr + K) 안쪽 고리와 그 안
+   * I·J 패스(I·J 없으면 고리만), K면 마지막 깊이에서 tr 안쪽 고리 한 바퀴(pocketRough 꼴). 정한 것(설명서가 적지 않음): 패스도 보정한 경계 안(패스 끝이 벽에서 tr).
+   * 보정 쪽이 윤곽 밖(G41인데 시계·G42인데 반시계 윤곽)이거나, 미리 읽지 못했거나 안쪽 곡선이 없으면(공구가 포켓보다 큼) 알리고 null(지금 그대로 — 보정 구간이 옮김)
+   */
+  private pocketCenter(wall: SlEl[] | null, hx: number, hy: number, tr: number, fin: number, a: number, step: number, line: number): [Float64Array, Float64Array | null] | null {
+    if (wall && slArea(wall) < 0 !== (this.comp === 2)) {
+      this.w.add('G150 범용 포켓: 반경 보정 쪽(G41/G42)이 포켓 윤곽 밖 — 공구 중심 길로 옮기지 않음', line);
+      return null;
+    }
+    const layer = wall ? this.pocketRough(wall, hx, hy, tr + fin, a, step) : null;
+    const finish = wall && layer && fin > 0 ? this.pocketRough(wall, hx, hy, tr, a, 0) : null;
+    if (!layer || (fin > 0 && !finish)) {
+      this.w.add('G150 범용 포켓: 반경 보정 중이나 공구 중심 길을 만들지 못해 패스는 프로그램 윤곽 기준으로 그림', line);
+      return null;
+    }
+    return [layer, finish];
   }
 
   /**
