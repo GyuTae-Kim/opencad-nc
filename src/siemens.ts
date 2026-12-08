@@ -1407,7 +1407,11 @@ class SiemensRunner extends Runner {
       }
       const c = gotMid ? circle3(cur, mid, end, a0, a1) : null;
       if (!c) {
-        this.w.add(gotMid ? 'CIP 세 점이 한 직선 위 — 직선으로 그림' : 'CIP에 중간점(I1·J1·K1)이 없음 — 직선으로 그림', line);
+        // 421차: 「직선으로 그림」은 그 직선이 한도 안일 때만(화면 끝점으로 lineFits — emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만
+        const d = [0, 0, 0];
+        this.toDisplay(end, d);
+        if (this.lineFits(d[0]!, d[1]!, d[2]!))
+          this.w.add(gotMid ? 'CIP 세 점이 한 직선 위 — 직선으로 그림' : 'CIP에 중간점(I1·J1·K1)이 없음 — 직선으로 그림', line);
         motionOut = 10;
       } else {
         motionOut = c.ccw ? 30 : 20;
