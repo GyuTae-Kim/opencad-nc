@@ -1006,9 +1006,10 @@ class HRunner extends NcEmitter {
           const m = /^SCL([-+]?.+)$/.exec(tok);
           if (m) {
             const v = this.value(m[1]!);
-            if (v > 0) this.scaleF = v;
+            if (v > 0 && v <= 99.999999) this.scaleF = v;
             // 380차: 음수 배율은 설명서 입력 범위 밖(iTNC 530 사이클 설명서 670388-25 11.7절 293~294쪽 — SCL 0~99.999999, 거울은 Cycle 8) — 지금처럼 그 값만 무시하되 알림
-            else if (v < 0) {
+            // 434차: 99.999999를 넘는 배율도 같은 입력 범위 밖(293쪽 — 늘리기는 99.999999까지) — ×150 그대로 그리던 것을 음수와 같이 무시·알림
+            else if (v < 0 || v > 99.999999) {
               const what = `${major}.${sub} ${tok}`;
               this.w.add(`CYCL DEF ${what}은(는) 지원하지 않음`, line);
             }
@@ -1031,9 +1032,10 @@ class HRunner extends NcEmitter {
             m = /^([XYZ])(.+)$/i.exec(w);
             if (m) {
               const v = this.value(m[2]!);
-              if (v > 0) this.scale26[AXES.indexOf(m[1]!.toUpperCase())] = v;
+              if (v > 0 && v <= 99.999999) this.scale26[AXES.indexOf(m[1]!.toUpperCase())] = v;
               // 380차: 축별 음수 배율도 입력 범위 밖(같은 설명서 11.8절 296쪽 — 0~99.999999) — 그 축만 1로 두되 알림
-              else if (v < 0) {
+              // 434차: 99.999999를 넘는 축 값도 같은 범위 밖 — 음수와 같이 그 축만 1로 두되 알림
+              else if (v < 0 || v > 99.999999) {
                 const what = `${major}.${sub} ${w}`;
                 this.w.add(`CYCL DEF ${what}은(는) 지원하지 않음`, line);
               }

@@ -18,8 +18,6 @@ import { makeSource } from '../src/text';
 const zeros = (n: number, head = '1'): string => head + '0'.repeat(n);
 const BIG = zeros(308);
 const BIG17 = zeros(307, '17');
-const E300 = zeros(300);
-const E10 = zeros(10);
 const E16 = zeros(16);
 const E17 = zeros(17);
 const E17x2 = zeros(17, '2');
@@ -186,7 +184,9 @@ const nonFinite = (v: unknown, depth = 0): number => {
 describe('Heidenhain·Okuma 넘침 셈(417차 꼴)', () => {
   const runs: [string, () => NcProgram][] = [
     ['Heidenhain CYCL DEF 7 큰 원점 + 큰 좌표', () => heid(['L X+0 Y+0 Z+10 R0 FMAX', 'CYCL DEF 7.0 DATUM SHIFT', `CYCL DEF 7.1 X+${BIG}`, `L X+${BIG} F100`, 'L Y+10'])],
-    ['Heidenhain CYCL DEF 11 큰 배율 + 좌표', () => heid(['L X+0 Y+0 Z+10 R0 FMAX', 'CYCL DEF 11.0 SCALING', `CYCL DEF 11.1 SCL ${E300}`, `L X+${E10} F100`, 'L Y+10'])],
+    // 434차: 99.999999를 넘는 SCL(옛 꼴 SCL 1e300 × X 1e10)은 이제 설명서 입력 범위 밖이라 그 값만 무시·알림(tests/scalerange434) —
+    // 배율 × 좌표 넘침은 범위 안 큰 배율 99 × X 1e14 = 9.9e15(좌표 한도 1e15 넘음)로 본다
+    ['Heidenhain CYCL DEF 11 큰 배율 + 좌표', () => heid(['L X+0 Y+0 Z+10 R0 FMAX', 'CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 99', `L X+${zeros(14)} F100`, 'L Y+10'])],
     ['Heidenhain CYCL DEF 10 45도 + 큰 좌표', () => heid(['L X+0 Y+0 Z+10 R0 FMAX', 'CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+45', `L X+${BIG17} Y+${BIG17} F100`, 'L X+10 Y+10'])],
     ['Okuma(G15 H1) G92 큰 좌표계 + 큰 좌표', () => fanuc(['G15 H1', 'G90 G17 G21', 'G0 X0 Y0 Z10', `G92 X-${BIG}`, `G1 X${BIG} F100`, 'G1 Y10', 'M30'])],
   ];

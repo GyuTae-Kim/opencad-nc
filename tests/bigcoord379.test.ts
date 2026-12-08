@@ -118,7 +118,9 @@ describe('379차 나올 수 없는 큰 유한 좌표', () => {
           const tag = `${field} ${vn}`;
           if (!(r.bmax <= COORD_LIMIT)) bad.push(`${tag}: 장면 범위 ${r.bmax}`);
           if (!hasAll(r.pts, SQUARE)) bad.push(`${tag}: 앞 10 mm 사각이 안 보임`);
-          if (!r.warnings.some((w) => w.includes(BAD))) bad.push(`${tag}: 경고 없음`);
+          // 434차: Heidenhain 배율 1e17~1e37은 설명서 입력 범위(0~99.999999) 밖이라 이동을 빼는 대신 그 배율만 무시하고 「지원하지 않음」으로 알림
+          const want = d.name === 'Heidenhain' && scale ? '은(는) 지원하지 않음' : BAD;
+          if (!r.warnings.some((w) => w.includes(want))) bad.push(`${tag}: 경고 없음`);
         }
       expect(bad).toEqual([]);
     });
