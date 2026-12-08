@@ -951,6 +951,17 @@ export class Runner extends NcEmitter {
   }
   /** 이 블록의 극좌표 바꾸기를 한 번 더(고정 사이클 반복용) */
   protected polarAgain: (() => void) | null = null;
+  /**
+   * 423차: 이 블록의 「끝점까지 직선으로 그림」 알림(프로브 G31·G38.x, 밀링 G33) — G 낱말 자리에서는 끝점을 몰라 모아 두고,
+   * 끝점을 셈한 뒤 그 직선이 한도 안일 때만(lineFits — emit과 같은 문턱) 낸다. 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
+   */
+  private lineNotes: string[] = [];
+
+  /** 423차: 모아 둔 lineNotes를 낸다(fits가 거짓이면 버림) */
+  private flushLineNotes(line: number, fits: boolean): void {
+    if (fits) for (const n of this.lineNotes) this.w.add(n, line);
+    this.lineNotes.length = 0;
+  }
 
   /** 낱말이 증분인지(블록의 축별 AC/IC 덮어쓰기 → G90/G91) */
   protected incAxis(blk: Block, a: number): boolean {
@@ -1606,6 +1617,7 @@ export class Runner extends NcEmitter {
     let boltG = -1;
     /** Haas G150 범용 포켓 */
     let g150 = false;
+    this.lineNotes.length = 0;
     for (let k = 0; k < blk.gCount; k++) {
       let g = blk.g[k]!;
       if (this.lathe) {
@@ -1642,7 +1654,7 @@ export class Runner extends NcEmitter {
         case 384:
         case 385:
         case 310:
-          this.w.add('프로브(G38·G31) 이동은 끝점까지 직선으로 그림', line);
+          this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
           motionG = 10;
           break;
         case 770:
@@ -1923,7 +1935,7 @@ export class Runner extends NcEmitter {
           break;
         case 330:
           // 밀링의 G33 나사 깎기는 끝점까지 이송 직선(나사 이송은 리드 F)
-          this.w.add('나사 깎기(G33)는 끝점까지 이송 직선으로 그림', line);
+          this.lineNotes.push('나사 깎기(G33)는 끝점까지 이송 직선으로 그림');
           motionG = 10;
           break;
         default:
@@ -2163,6 +2175,8 @@ export class Runner extends NcEmitter {
       const x = t[0]!;
       const y = t[1]!;
       const z = t[2]!;
+      // 423차: 프로브·G33 「끝점까지 직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱)
+      if (this.lineNotes.length) this.flushLineNotes(line, this.lineFits(x, y, z));
       // G5가 I·J 없이 앞 스플라인을 이어 쓰는 것은 G5끼리만(다른 이동이 끼면 끊긴다)
       if (this.motion !== 50) this.splinePQ = null;
       if (this.css) this.cssSpeed((Math.abs(this.pos[0]!) + Math.abs(x)) / 2);
@@ -2287,6 +2301,8 @@ export class Runner extends NcEmitter {
 
   /** 블록 끝: 프로그램 흐름 M 코드와 변수 대입 */
   protected endBlock(blk: Block, line: number, assignsOnly = false): void {
+    // 423차: 끝점까지 그리는 길을 타지 않은 블록(끝점 없음·이른 return)의 lineNotes는 전과 같이 낸다
+    if (this.lineNotes.length) this.flushLineNotes(line, true);
     for (const [r, v] of blk.assigns) this.setVar(r, v);
     if (assignsOnly) return;
     for (let k = 0; k < blk.mCount; k++) {

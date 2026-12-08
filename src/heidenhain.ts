@@ -739,8 +739,8 @@ class HRunner extends NcEmitter {
     if (t0 === 'TRANS') return this.transDatum(T, line);
     if (t0 === 'RND' || t0 === 'CHF') return this.cornerBlock(t0, T, line);
     if (t0.startsWith('APPR') || t0.startsWith('DEP')) {
-      this.w.add('APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림', line);
-      return this.linear(T, line);
+      // 423차: 알림은 linear가 끝점을 셈한 뒤 그 직선이 한도 안일 때만 — 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
+      return this.linear(T, line, 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림');
     }
     if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'PLANE' || t0 === 'SEL' || t0 === 'DECLARE') {
       if (t0 !== 'STOP') this.w.add(`${t0} 블록은 지원하지 않음`, line);
@@ -1720,7 +1720,8 @@ class HRunner extends NcEmitter {
     if (l > 1e-12) this.lastDir = [(x1 - x0) / l, (y1 - y0) / l];
   }
 
-  private linear(T: string[], line: number): void {
+  /** note: 대신 그리기 알림(423차 — APPR·DEP) — 끝점을 셈한 뒤 그 직선이 한도 안일 때만 낸다 */
+  private linear(T: string[], line: number, note = ''): void {
     const c = this.coords(T, line);
     const { rapid, m99, machine } = this.modal(T, line);
     const [a0, a1] = PLANE_AXES[this.plane]!;
@@ -1734,6 +1735,7 @@ class HRunner extends NcEmitter {
       } else {
         const mask = (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
         this.machSafeAxes = 1 << PLANE_AXES[this.plane]![2];
+        if (note) this.w.add(note, line);
         this.w.add(`M${machine} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
         if (this.machineRetract(mask, line, rapid ? MOVE_RAPID : MOVE_FEED)) this.w.add(`M${machine} X·Y 기계 위치를 몰라 그 축은 제자리에 둠`, line);
         return this.afterMove(m99, line);
@@ -1742,6 +1744,8 @@ class HRunner extends NcEmitter {
     const x = c[0] ?? this.pos[0]!;
     const y = c[1] ?? this.pos[1]!;
     const z = c[2] ?? this.pos[2]!;
+    // 423차: 「끝점까지 직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱)
+    if (note && this.lineFits(x, y, z)) this.w.add(note, line);
     if (c.some((v) => v !== undefined)) {
       this.emit(rapid ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
       this.known |= (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);

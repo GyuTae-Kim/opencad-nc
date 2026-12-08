@@ -92,26 +92,26 @@ describe('한도 안의 같은 꼴은 그대로 알림(대조)', () => {
   });
 });
 
-/** 셈만(다음 차수 거리) — 넘친 이동에 지금 함께 나오는 알림 수를 적어 둔다(고치면 이 셈을 바꾼다) */
+/** 셈(421차는 셋 모두 1 — 넘친 이동에 함께 나옴). 423차가 끝점을 셈한 뒤 lineFits일 때만 내게 고쳐 0(tests/fallback423.test.ts) */
 const later: Array<Case & { now: number }> = [
   {
     name: 'Fanuc G31 프로브',
     note: PROBE,
-    now: 1,
+    now: 0,
     over: () => fanuc(['G90 G17 G21', 'G0 X0 Y0 Z10', `G31 X${E16} Y0 F100`, 'G1 X0 Y10', 'M30']),
     ok: () => fanuc(['G90 G17 G21', 'G0 X0 Y0 Z10', 'G31 X10 Y0 F100', 'G1 X0 Y10', 'M30']),
   },
   {
     name: 'Fanuc G33 나사',
     note: THREAD,
-    now: 1,
+    now: 0,
     over: () => fanuc(['G90 G17 G21', 'G0 X0 Y0 Z10', `G33 Z-${E16} F1`, 'G1 X0 Y10', 'M30']),
     ok: () => fanuc(['G90 G17 G21', 'G0 X0 Y0 Z10', 'G33 Z-10 F1', 'G1 X0 Y10', 'M30']),
   },
   {
     name: 'Heidenhain APPR LT',
     note: APPR,
-    now: 1,
+    now: 0,
     over: () => heid(['L X+0 Y+0 R0 FMAX', `APPR LT X+${E16} Y+0 LEN5 RL F100`, 'L X+0 Y+10']),
     ok: () => heid(['L X+0 Y+0 R0 FMAX', 'APPR LT X+10 Y+0 LEN5 RL F100', 'L X+0 Y+10']),
   },
