@@ -982,7 +982,8 @@ class SiemensRunner extends Runner {
     const name = sc.ident();
     if (sc.peek() === '(') {
       const args = this.args(sc);
-      if (/^CYCLE8\d+$|^CYCLE840$/.test(name)) this.modalCall = { kind: 'cycle', name, args };
+      // 443차: 모달로 받는 이름은 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 세 자리 CYCLE8xx(801·802·899 등)도 받아 자리마다 드릴을 알림 없이 그렸다
+      if (/^CYCLE8[1-9]$|^CYCLE840$/.test(name)) this.modalCall = { kind: 'cycle', name, args };
       else if (this.sections.has(name)) this.modalCall = { kind: 'sub', name };
       else {
         this.w.add(`MCALL ${name}(…)은 지원하지 않음`, line);
