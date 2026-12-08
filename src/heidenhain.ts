@@ -487,7 +487,12 @@ class HRunner extends NcEmitter {
       const ax = g(18) ? 'Y' : g(19) ? 'X' : 'Z';
       return [g(30) ? `BLK FORM 0.1 ${ax} ${axes(['X', 'Y', 'Z'])}` : `BLK FORM 0.2 ${axes(['X', 'Y', 'Z'])}`];
     }
-    if (g(99) && has('T')) return [`TOOL DEF ${word('T')} L${sgn(word('L') ?? '0')} R${sgn(word('R') ?? '0')}`];
+    if (g(99) && has('T')) {
+      // 426차: L·R 낱말이 없으면 말없이 L+0·R+0으로 옮겼다(R이 없으면 공구 반지름 0) — 옮기는 글은 그대로 두고 424차 꼴로 알림
+      const miss = ['L', 'R'].filter((k) => !has(k));
+      if (miss.length) this.w.add(`G99(공구 정의)에 ${miss.join('·')} 값이 없어 0으로 봄`, line);
+      return [`TOOL DEF ${word('T')} L${sgn(word('L') ?? '0')} R${sgn(word('R') ?? '0')}`];
+    }
     if (has('T')) {
       const ax = g(18) ? 'Y' : g(19) ? 'X' : 'Z';
       const extra = ['S', 'F', 'DL', 'DR'].filter(has).map((k) => ` ${k}${word(k)}`).join('');
@@ -593,8 +598,15 @@ class HRunner extends NcEmitter {
     const p: string[] = [];
     for (let i = 0; i < toks.length; i++) {
       const m = /^P0?(\d)$/i.exec(toks[i]!);
-      if (m) p[+m[1]! - 1] = toks[++i] ?? '0';
+      if (!m) continue;
+      const val = toks[++i];
+      if (val !== undefined) p[+m[1]! - 1] = val;
     }
+    // 426차: 빠진 P 값·매개(줄 끝 `P01` 뒤 값 없음·적지 않은 P0n)를 말없이 0으로 옮겼다(Q 값·건너뛰기 표지가 바뀜) —
+    // 옮기는 글(0)은 그대로 두고 424차 꼴로 알림. 쓰는 매개 수: D00·D05~D07 하나, D01~D04·D08·D13 둘, D09~D12 셋(셋째는 표지)
+    const need = k === 0 || (k >= 5 && k <= 7) ? 1 : (k >= 1 && k <= 4) || k === 8 || k === 13 ? 2 : k >= 9 && k <= 12 ? 3 : 0;
+    for (let i = 0; i < need; i++)
+      if (p[i] === undefined) this.w.add(`D${String(k).padStart(2, '0')} 함수에 P${String(i + 1).padStart(2, '0')} 값이 없어 0으로 봄`, line);
     const v = (i: number): string => p[i] ?? '0';
     switch (k) {
       case 0:
