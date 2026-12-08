@@ -2607,8 +2607,8 @@ export class Runner extends NcEmitter {
       this.emit(MOVE_FEED, x, y, z, line);
       return;
     }
-    // 418차: 「반원으로 그림」은 그릴 호에만 — 넘치거나 한도 밖이라 그리지 않을 호에는 BAD_COORD 하나만
-    if (g.half && this.arcFits(this.plane, g.c, g.sweep, x, y, z)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+    // 418차·421차: 「반원으로 그림」·「나선형으로 이어 그림」은 그릴 호에만 — 넘치거나 한도 밖이라 그리지 않을 호에는 BAD_COORD 하나만
+    if ((g.half || g.spiral) && this.arcFits(this.plane, g.c, g.sweep, x, y, z)) this.arcNotes(g, line);
     this.emitArc(this.plane, g.c, g.sweep, x, y, z, line);
   }
 
@@ -2626,8 +2626,8 @@ export class Runner extends NcEmitter {
     const info = this.xfPlane(this.plane);
     const c = [0, 0, 0];
     this.toDisplay(g.c, c);
-    // 418차: 옮긴 중심·끝점으로 셈 — 돌리거나 키운 뒤 한도를 넘어 그리지 않을 호에는 「반원으로 그림」을 내지 않는다
-    if (g.half && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+    // 418차·421차: 옮긴 중심·끝점으로 셈 — 돌리거나 키운 뒤 한도를 넘어 그리지 않을 호에는 「반원으로 그림」·「나선형으로 이어 그림」을 내지 않는다
+    if ((g.half || g.spiral) && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.arcNotes(g, line);
     if (!info.keeps) {
       // 회전 평면과 원호 평면이 다르면 원호가 기울어진다 — 잘게 나눈 직선으로
       const pts: number[] = [];
@@ -2650,9 +2650,16 @@ export class Runner extends NcEmitter {
     this.emitArc(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!, line);
   }
 
+  /** 418·421차: 그릴 호(부르는 쪽이 arcFits로 본 것)의 기하 알림 — 차례는 전과 같이 나선 → 반원 */
+  private arcNotes(g: { half: boolean; spiral: boolean }, line: number): void {
+    if (g.spiral) this.w.add('원호 시작·끝 반지름이 다름(나선형으로 이어 그림)', line);
+    if (g.half) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+  }
+
   /**
    * 원호 중심(c, 직선 축은 시작점)과 부호 있는 중심각. 만들 수 없으면 경고를 남기고 null(직선으로 그린다).
    * half: R이 두 점 거리의 절반보다 작아 반원으로 키움 — 그 알림은 부르는 쪽이 그릴 호(arcFits)일 때만 낸다(418차)
+   * spiral: 시작·끝 반지름이 달라 나선형으로 이어 그림 — 그 알림도 같은 자리에서 그릴 호일 때만(421차)
    */
   protected arcGeom(
     blk: Block,
@@ -2661,7 +2668,7 @@ export class Runner extends NcEmitter {
     e: ArrayLike<number>,
     absOff: ArrayLike<number>,
     lineEnd: ArrayLike<number> = e,
-  ): { c: number[]; sweep: number; half: boolean } | null {
+  ): { c: number[]; sweep: number; half: boolean; spiral: boolean } | null {
     // 420차: 원호를 못 만들어 부르는 쪽이 lineEnd(화면 끝점)까지 직선으로 그릴 때, 그 직선이 한도 안일 때만 「직선으로 그림」 알림
     // — 넘쳐 그리지 않는 이동에는 emit의 BAD_COORD 하나만 남게
     const fall = (text: string): null => {
@@ -2712,7 +2719,7 @@ export class Runner extends NcEmitter {
     if (r0 < 1e-9) {
       return fall('원호 반지름이 0 — 직선으로 그림');
     }
-    if (Math.abs(r0 - r1) > Math.max(this.tol, r0 * 1e-3)) this.w.add('원호 시작·끝 반지름이 다름(나선형으로 이어 그림)', line);
+    const spiral = Math.abs(r0 - r1) > Math.max(this.tol, r0 * 1e-3);
     const same = Math.hypot(e[a0]! - s[a0]!, e[a1]! - s[a1]!) <= Math.max(1e-7, r0 * 1e-9);
     let sweep = Math.atan2(v1, u1) - Math.atan2(v0, u0);
     const TAU = Math.PI * 2;
@@ -2731,7 +2738,7 @@ export class Runner extends NcEmitter {
     c[a0] = c0;
     c[a1] = c1;
     c[a2] = s[a2]!;
-    return { c, sweep, half };
+    return { c, sweep, half, spiral };
   }
 
   // ── 고정 사이클 ──

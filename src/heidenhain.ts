@@ -1791,7 +1791,7 @@ class HRunner extends NcEmitter {
       this.emit(MOVE_FEED, x, y, z, line);
       return;
     }
-    if (Math.abs(r0 - Math.hypot(u1, v1)) > Math.max(this.tol, r0 * 1e-3)) this.w.add('원호 시작·끝 반지름이 다름(나선형으로 이어 그림)', line);
+    const spiral = Math.abs(r0 - Math.hypot(u1, v1)) > Math.max(this.tol, r0 * 1e-3);
     const TAU = Math.PI * 2;
     const same = Math.hypot(u1 - u0, v1 - v0) <= Math.max(1e-7, r0 * 1e-9);
     let sweep = Math.atan2(v1, u1) - Math.atan2(v0, u0);
@@ -1805,7 +1805,11 @@ class HRunner extends NcEmitter {
     c[a0] = cu;
     c[a1] = cv;
     c[a2] = s[a2]!;
-    if (half && this.arcFits(this.plane, c, sweep, x, y, z)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+    // 421차: 「나선형으로 이어 그림」도 「반원으로 그림」처럼 그릴 호(arcFits)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만(차례는 전과 같이 나선 → 반원)
+    if ((spiral || half) && this.arcFits(this.plane, c, sweep, x, y, z)) {
+      if (spiral) this.w.add('원호 시작·끝 반지름이 다름(나선형으로 이어 그림)', line);
+      if (half) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+    }
     this.emitArc(this.plane, c, sweep, x, y, z, line);
     // 끝 접선
     const t = Math.atan2(v1, u1) + (ccw ? Math.PI / 2 : -Math.PI / 2);

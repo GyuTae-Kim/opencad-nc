@@ -4,7 +4,8 @@
 // 고치기 전 코드(419차 머리 98e9c4f2)로 넘침 13 가운데 12 실패(Fanuc 5·Siemens CIP 2·Heidenhain 5 — 「~로 그림」과 그리지 않음이 함께).
 // Heidenhain 회전 뒤 다른 평면 원호(emitter 직선 조각)는 emitArc가 프로그램 중심을 먼저 막아 고치기 전에도 0 — 가드.
 // 고침: 직선으로 그리는 꼴은 emitter `lineFits`(emit과 같은 문턱), 호로 그리는 꼴은 `arcFits`, 직선 조각은 조각 하나라도 그려질 때만 알림.
-// Siemens CIP 둘은 블록을 G1 러너 블록으로 넘긴 뒤 그려 알림 자리에서 화면 끝점을 몰라 남은 일 — 지금 셈(두 알림 함께)을 적어 둔다(고치면 이 셈을 바꾼다).
+// Siemens CIP 둘은 블록을 G1 러너 블록으로 넘긴 뒤 그려 알림 자리에서 화면 끝점을 몰라 남은 일이었다(420차 셈: 두 알림 함께 1·1).
+// 421차가 알림 자리에서 화면 끝점(toDisplay)으로 lineFits를 보게 고쳐 셈을 0·1로 바꿨다(자세한 시험은 tests/fallback421.test.ts).
 // NC 낱말에는 지수 꼴이 없어 큰 수는 자릿수로 쓴다(1e16은 화면 좌표 한도 COORD_MAX 1e15 밖 — 날 값은 유한).
 import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
@@ -52,7 +53,7 @@ interface Case {
   over: () => NcProgram;
   /** 같은 꼴의 한도 안 입력(대조) */
   ok: () => NcProgram;
-  /** 남은 일(이번 차수에 고치지 않음) */
+  /** 420차가 남긴 일(Siemens CIP — 421차가 고침, 아래 describe에서 따로 셈) */
   later?: true;
 }
 
@@ -156,10 +157,10 @@ describe('한도 안의 같은 꼴은 그대로 「~로 그림」(대조)', () =
   });
 });
 
-describe('Siemens CIP은 아직 두 알림이 함께 나옴(420차 셈 — 남은 일)', () => {
+describe('Siemens CIP도 넘친 이동에는 「직선으로 그림」을 내지 않음(420차 셈 1·1 → 421차 고침 0·1)', () => {
   it.each(cases.filter((c) => c.later))('$name', ({ over, note }) => {
     const p = over();
-    expect({ note: count(p, note), skip: count(p, SKIP), bad: badText(p) }).toEqual({ note: 1, skip: 1, bad: [] });
+    expect({ note: count(p, note), skip: count(p, SKIP), bad: badText(p) }).toEqual({ note: 0, skip: 1, bad: [] });
   });
 });
 
