@@ -509,8 +509,10 @@ class HRunner extends NcEmitter {
     if (g(38)) return ['STOP'];
     if (g(4)) {
       // 427차: F가 없으면 휴지 0으로 옮겨 경고 없이 넘겼다 — 그림은 같으므로 그대로 두고 426차 G99 꼴(「…가 없어 …로 봄」)로 알림
-      if (!has('F')) this.w.add('G04(휴지)에 F가 없어 0초로 봄', line);
-      return [`DWELL ${word('F') ?? '0'}`];
+      // 428차: 값만 빈 F(`G04 F`·`G04 F+` — 낱말 정규식이 값 '')는 낱말이 있어 위 검사를 지나 말없이 0초가 됐다 — 같은 알림
+      const f = word('F');
+      if (!f) this.w.add('G04(휴지)에 F가 없어 0초로 봄', line);
+      return [`DWELL ${f || '0'}`];
     }
     const big = gs.find((n) => n >= 200 && n <= 299);
     if (big !== undefined) return [`CYCL DEF ${big} ${rest || W.filter((w) => w.k !== 'G').map((w) => w.k + w.v).join(' ')}`.trim()];
