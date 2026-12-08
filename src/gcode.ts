@@ -2607,6 +2607,8 @@ export class Runner extends NcEmitter {
       this.emit(MOVE_FEED, x, y, z, line);
       return;
     }
+    // 418차: 「반원으로 그림」은 그릴 호에만 — 넘치거나 한도 밖이라 그리지 않을 호에는 BAD_COORD 하나만
+    if (g.half && this.arcFits(this.plane, g.c, g.sweep, x, y, z)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
     this.emitArc(this.plane, g.c, g.sweep, x, y, z, line);
   }
 
@@ -2622,6 +2624,10 @@ export class Runner extends NcEmitter {
       return;
     }
     const info = this.xfPlane(this.plane);
+    const c = [0, 0, 0];
+    this.toDisplay(g.c, c);
+    // 418차: 옮긴 중심·끝점으로 셈 — 돌리거나 키운 뒤 한도를 넘어 그리지 않을 호에는 「반원으로 그림」을 내지 않는다
+    if (g.half && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
     if (!info.keeps) {
       // 회전 평면과 원호 평면이 다르면 원호가 기울어진다 — 잘게 나눈 직선으로
       this.w.add('좌표 회전 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
@@ -2635,17 +2641,19 @@ export class Runner extends NcEmitter {
       return;
     }
     if (!info.uniform) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
-    const c = [0, 0, 0];
-    this.toDisplay(g.c, c);
     this.emitArc(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!, line);
   }
 
-  /** 원호 중심(c, 직선 축은 시작점)과 부호 있는 중심각. 만들 수 없으면 경고를 남기고 null(직선으로 그린다) */
-  protected arcGeom(blk: Block, line: number, s: ArrayLike<number>, e: ArrayLike<number>, absOff: ArrayLike<number>): { c: number[]; sweep: number } | null {
+  /**
+   * 원호 중심(c, 직선 축은 시작점)과 부호 있는 중심각. 만들 수 없으면 경고를 남기고 null(직선으로 그린다).
+   * half: R이 두 점 거리의 절반보다 작아 반원으로 키움 — 그 알림은 부르는 쪽이 그릴 호(arcFits)일 때만 낸다(418차)
+   */
+  protected arcGeom(blk: Block, line: number, s: ArrayLike<number>, e: ArrayLike<number>, absOff: ArrayLike<number>): { c: number[]; sweep: number; half: boolean } | null {
     const ccw = this.motion === 30;
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
     let c0: number;
     let c1: number;
+    let half = false;
     if (blk.has[LR]) {
       const R = blk.val[LR]! * this.scale;
       const dx = e[a0]! - s[a0]!;
@@ -2657,7 +2665,7 @@ export class Runner extends NcEmitter {
       }
       let r = Math.abs(R);
       if (d / 2 > r) {
-        if (d / 2 - r > this.tol) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+        half = d / 2 - r > this.tol;
         r = d / 2;
       }
       const h = Math.sqrt(Math.max(0, r * r - (d * d) / 4));
@@ -2707,7 +2715,7 @@ export class Runner extends NcEmitter {
     c[a0] = c0;
     c[a1] = c1;
     c[a2] = s[a2]!;
-    return { c, sweep };
+    return { c, sweep, half };
   }
 
   // ── 고정 사이클 ──

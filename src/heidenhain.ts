@@ -1775,7 +1775,8 @@ class HRunner extends NcEmitter {
     return this.dr;
   }
 
-  private arcTo(cu: number, cv: number, ccw: boolean, x: number, y: number, z: number, line: number, extraTurns = 0): void {
+  /** half: CR의 R이 현의 반보다 작아 반원으로 키움 — 그 알림은 그릴 호(arcFits)일 때만 emitArc 바로 앞에서 낸다(418차) */
+  private arcTo(cu: number, cv: number, ccw: boolean, x: number, y: number, z: number, line: number, extraTurns = 0, half = false): void {
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
     const s = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
     const e = [x, y, z];
@@ -1803,6 +1804,7 @@ class HRunner extends NcEmitter {
     c[a0] = cu;
     c[a1] = cv;
     c[a2] = s[a2]!;
+    if (half && this.arcFits(this.plane, c, sweep, x, y, z)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
     this.emitArc(this.plane, c, sweep, x, y, z, line);
     // 끝 접선
     const t = Math.atan2(v1, u1) + (ccw ? Math.PI / 2 : -Math.PI / 2);
@@ -1847,8 +1849,10 @@ class HRunner extends NcEmitter {
     }
     let r = Math.abs(R);
     // R이 현의 반보다 작으면(R+0 포함) 컨트롤러는 알람 — 반원으로 그리되 Fanuc 꼴(gcode.ts arcGeom)처럼 알린다(407차)
+    // 알림은 arcTo가 그릴 호일 때만 낸다 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만(418차)
+    let half = false;
     if (d / 2 > r) {
-      if (d / 2 - r > this.tol) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
+      half = d / 2 - r > this.tol;
       r = d / 2;
     }
     const h = Math.sqrt(Math.max(0, r * r - (d * d) / 4));
@@ -1856,7 +1860,7 @@ class HRunner extends NcEmitter {
     const side = (ccw ? 1 : -1) * (R < 0 ? -1 : 1);
     const cu = su + du / 2 - (side * h * dv) / d;
     const cv = sv + dv / 2 + (side * h * du) / d;
-    this.arcTo(cu, cv, ccw, x, y, z, line);
+    this.arcTo(cu, cv, ccw, x, y, z, line, 0, half);
     this.afterMove(m99, line);
   }
 

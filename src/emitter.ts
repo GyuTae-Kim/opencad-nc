@@ -1022,6 +1022,22 @@ export class NcEmitter {
     if (!this.emit(MOVE_ARC, x, y, z, line, extraFlags, idx, len)) this.dropArc(idx);
   }
 
+  /**
+   * 418차: emitArc가 이 호를 한도 안이라 그리는지(중심·중심각, 끝점, 호가 지나는 범위 — emitArc·emitArcOut·emit과 같은 문턱).
+   * 부르는 쪽은 「반원으로 그림」 같은 기하 알림을 이 셈이 참일 때만 낸다 — 넘쳐 그리지 않는 호에는 BAD_COORD 하나만 남게
+   */
+  protected arcFits(plane: number, c: readonly number[], sweep: number, x: number, y: number, z: number): boolean {
+    if (!(Math.abs(c[0]!) <= COORD_MAX && Math.abs(c[1]!) <= COORD_MAX && Math.abs(c[2]!) <= COORD_MAX && Number.isFinite(sweep))) return false;
+    if (!(Math.abs(x) <= COORD_MAX && Math.abs(y) <= COORD_MAX && Math.abs(z) <= COORD_MAX)) return false;
+    const s = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    const e = [x, y, z];
+    const xf = this.outXf;
+    if (!xf) return arcInLimit(s, e, c, plane, sweep);
+    const info = affinePlane(xf, plane);
+    // 평면을 벗어나는 출력 변환은 직선 조각으로 그린다(조각마다 emit이 본다)
+    return !info.keeps || arcInLimit(this.outPoint(s), this.outPoint(e), this.outPoint(c), plane, sweep * info.sign);
+  }
+
   /** 이동으로 넣지 못한 호를 표에서 뺀다(앞에 끼운 모서리 둥글리기의 호는 남긴다) */
   private dropArc(idx: number): void {
     this.mb.dropArc(idx);
