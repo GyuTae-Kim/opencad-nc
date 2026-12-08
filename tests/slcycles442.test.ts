@@ -42,8 +42,9 @@ describe('sl 새 사이클 — 그리지 않는 대신 알림(442차 셈)', () =
     expect(drawnModal().filter((n) => !GAP.includes(n))).toEqual([]);
   });
 
-  it('남은 셋(442차 셈 — README 남은 일): MCALL CYCLE801·CYCLE802·CYCLE899는 지금 알림 없이 자리마다 이동을 더 그린다', () => {
-    expect(silentModal()).toEqual(GAP);
-    expect(drawnModal()).toEqual(GAP);
+  it('남은 셋(442차 셈 → 443차 고침 — tests/mcall443.test.ts): MCALL CYCLE801·CYCLE802·CYCLE899도 알림을 내고 더 그리지 않는다', () => {
+    // 443차: MCALL 모달 이름을 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)로 좁혀 셋도 「MCALL …(…)은 지원하지 않음」 알림 길로 감 — 기대 GAP → []
+    expect(silentModal()).toEqual([]);
+    expect(drawnModal()).toEqual([]);
   });
 });
