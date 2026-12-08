@@ -1481,7 +1481,11 @@ class HRunner extends NcEmitter {
     } else {
       const cx = Q('Q216');
       const cy = Q('Q217');
-      const r = Q('Q244') / 2;
+      const dia = Q('Q244');
+      // 435차: 피치원 지름 Q244는 설명서 입력 범위 0~99999.9999(iTNC 530 사이클 설명서 670388-25 6.2절 176쪽) — 음수를 부호 그대로
+      // 반지름으로 쓰면 점이 가운데 건너편(180° 돌아간 자리)에 찍혔다. 같은 파일의 거리 값(Q200·Q204)처럼 절댓값으로 읽고 알림
+      if (dia < 0) this.w.add(`CYCL DEF ${n}: 피치원 지름이 음수(${Math.round(dia * 1000) / 1000})여서 절댓값으로 읽음`, line);
+      const r = Math.abs(dia) / 2;
       const a0 = Q('Q245');
       const a1 = Q('Q246', 360);
       const cnt = Math.max(1, Math.round(Q('Q241', 1)));
