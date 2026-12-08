@@ -75,9 +75,10 @@ const cyc = (n: number, qs: string, r = 5): NcProgram =>
   );
 
 describe('Heidenhain 밀링 사이클', () => {
-  it('252 원 포켓: 공구 지름 × 겹침 간격의 동심원, 깊이 단계마다', () => {
+  it('252 원 포켓: 공구 반지름 × 겹침 간격의 동심원, 깊이 단계마다', () => {
     const p = cyc(252, 'Q215=0 Q223=50 Q368=0 Q207=500 Q351=+1 Q201=-6 Q202=3 Q369=0 Q206=150 Q200=2 Q203=+0 Q204=50 Q370=1');
-    expect(p.arcs.count).toBe(4);
+    // 438차: 넘김 간격 = Q370 × 공구 반지름(설명서 252 149쪽) — 반지름 5·고리 끝 20이라 고리 5·10·15·20 넷 × 층 둘(전에는 지름 간격 10·20 둘 × 층 둘 = 4)
+    expect(p.arcs.count).toBe(8);
     for (let i = 0; i < p.arcs.count; i++) expect(r3(p.arcs.sweep[i]!)).toBe(r3(Math.PI * 2));
     expect(r3(p.feedBounds!.max[0])).toBe(70);
     expect(r3(p.feedBounds!.min[2])).toBe(-6);
