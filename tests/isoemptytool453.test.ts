@@ -26,12 +26,11 @@ const iso = (v: string[]): string =>
     'N99999999 %P G71 *',
   ].join('\n') + '\n';
 const sie = (v: string[]): string => ['G17 G90 G0 X0 Y0 Z5', ...v, 'G1 X30 F100', 'M30'].join('\n') + '\n';
-const measure = (name: string, src: string, p: ReturnType<typeof parseHeidenhain>) => {
-  const r = parseForView(name, new TextEncoder().encode(src), {});
+const measure = (warns: string[], p: ReturnType<typeof parseHeidenhain>) => {
   const ends: number[][] = [];
   for (let i = 0; i < p.moves.count; i++) ends.push(Array.from(moveEnd(p.moves, i), round));
   return {
-    warns: texts(r.nc?.warnItems),
+    warns,
     ends,
     tools: Array.from(p.moves.tool),
     planes: Array.from(p.arcs.plane),
@@ -40,11 +39,15 @@ const measure = (name: string, src: string, p: ReturnType<typeof parseHeidenhain
 };
 const run = (v: string[]) => {
   const src = iso(v);
-  return measure('v.h', src, parseHeidenhain(src));
+  return measure(texts(parseForView('v.h', new TextEncoder().encode(src), {}).nc?.warnItems), parseHeidenhain(src));
 };
+/**
+ * 456차: Siemens 알림도 끝점과 같은 해석기(parseSiemens)에서 직접 받는다. 전에는 알림을 앱 묶음의 auto 길(parseForView — 글로
+ * 방언을 판별해 해석기를 고름)에서 받아, 빈 CR·CHF 가드의 알림이 끝점을 읽은 해석기의 것인지 시험이 정하지 않았다.
+ */
 const runS = (v: string[]) => {
-  const src = sie(v);
-  return measure('v.mpf', src, parseSiemens(makeSource(src)));
+  const p = parseSiemens(makeSource(sie(v)));
+  return measure(texts(p.warningItems), p);
 };
 type Run = ReturnType<typeof run>;
 /** b에 없는 a의 알림 */
