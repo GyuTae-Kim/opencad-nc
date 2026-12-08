@@ -522,8 +522,17 @@ class HRunner extends NcEmitter {
     }
     if (g(54)) return ['CYCL DEF 7.0', ...['X', 'Y', 'Z'].filter(has).map((a, k) => `CYCL DEF 7.${k + 1} ${inc}${a}${sgn(word(a)!)}`)];
     if (g(28)) return ['CYCL DEF 8.0', `CYCL DEF 8.1 ${['X', 'Y', 'Z'].filter(has).join(' ')}`.trim()];
-    if (g(73)) return ['CYCL DEF 10.0', `CYCL DEF 10.1 ${inc}ROT${sgn(word('H') ?? '0')}`];
-    if (g(72)) return ['CYCL DEF 11.0', `CYCL DEF 11.1 SCL${word('F') ?? '1'}`];
+    // 424차: H·F 낱말이 없으면 `ROT+0`·`SCL1`로 옮겨 앞서 건 회전·배율을 말없이 풀었다 — 「풂」으로 읽을지 앞 변환을 둘지는
+    // 설명서 근거가 없는 결정 거리라 그림은 그대로 두고 Fanuc G68·G51 꼴(「…이 없어 0도로 봄」·「1로 봄」)로 알림.
+    // 값만 빈 낱말(`G73 H`·`G72 F`)은 평문 길에서 이미 알리며 앞 변환 그대로라 그대로
+    if (g(73)) {
+      if (!has('H')) this.w.add('G73(회전)에 H가 없어 0도로 봄', line);
+      return ['CYCL DEF 10.0', `CYCL DEF 10.1 ${inc}ROT${sgn(word('H') ?? '0')}`];
+    }
+    if (g(72)) {
+      if (!has('F')) this.w.add('G72(배율)에 F가 없어 1로 봄', line);
+      return ['CYCL DEF 11.0', `CYCL DEF 11.1 SCL${word('F') ?? '1'}`];
+    }
     if (g(80)) {
       this.w.add('DIN/ISO G80(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)', line);
       return [];

@@ -101,6 +101,8 @@
   "G65에 P가 없음": "Kein P in G65",
   "G68.2 꼴(P{0})은 지원하지 않음 — 변환 없이 그림": "G68.2-Form (P{0}) wird nicht unterstützt — ohne Transformation gezeichnet",
   "G68에 각도 R이 없어 0도로 봄": "In G68 gibt es keinen Winkel R, daher wird angenommen, dass er 0 Grad beträgt.",
+  "G72(배율)에 F가 없어 1로 봄": "In G72 (Maßfaktor) gibt es kein F, daher wird angenommen, dass es 1 beträgt.",
+  "G73(회전)에 H가 없어 0도로 봄": "In G73 (Drehung) gibt es kein H, daher wird angenommen, dass es 0 Grad beträgt.",
   "G7/G8 선반 지름·반지름 모드는 선반 모드에서만 읽음": "G7/G8 (Durchmesser-/Radiusmodus beim Drehen) wird nur im Drehmodus gelesen",
   "G76에 끝 Z가 없음": "G76 hat kein endendes Z",
   "G88 사이클(바닥 휴지 뒤 수동 복귀)은 급속 복귀로 그림": "Zyklus G88 (Verweilen am Grund, dann manueller Rückzug) mit Eilgang-Rückzug gezeichnet",
