@@ -136,7 +136,8 @@ describe('Heidenhain 밀링 사이클', () => {
     );
     const ys = new Set<number>();
     for (let i = 0; i < face.moves.count; i++) if (r3(moveEnd(face.moves, i)[2]) === -1) ys.add(r3(moveEnd(face.moves, i)[1]));
-    expect([...ys].sort((a, b) => a - b)).toEqual([0, 10, 20, 30]);
+    // 439차: 줄 간격 상한 = Q370 × 공구 반지름(설명서 266쪽 232 Q370) — 너비 30을 5씩 고르게(전에는 공구 지름 × Q370 = 10)
+    expect([...ys].sort((a, b) => a - b)).toEqual([0, 5, 10, 15, 20, 25, 30]);
   });
 
   it('공구 반지름을 모르면 경고(반지름 0으로 그림)', () => {
