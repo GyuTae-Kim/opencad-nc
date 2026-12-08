@@ -195,6 +195,21 @@ class Values {
     return v;
   }
 
+  /**
+   * 460차: opt()가 undefined를 돌려준 값을 기본값 없이 처리하는 자리의 알림 — 값이 있는데(빈 글이 아님) 숫자로 읽지 못했으면
+   * 모르는 요소의 위치 점을 뺐다고(instead 없음), 또는 다른 값(사각 포켓 str축)으로 갈음했다고 알린다. 그림은 그대로.
+   * 판재 값 한도를 넘으면 380차 원문. 빈 값은 빠진 값이라 알리지 않음(459차 꼴).
+   */
+  unread(name: string, instead?: string): void {
+    const raw = this.f.get(name);
+    if (raw === undefined || !raw.trim()) return;
+    const r = raw.trim();
+    const text = instead
+      ? `${this.f.label}: ${name} 값('${r}')을 숫자로 읽을 수 없어 ${instead} 기준으로 봄`
+      : `${this.f.label}: ${name} 값('${r}')을 숫자로 읽을 수 없어 위치 점을 뺌`;
+    this.w.add(this.nums.tooBig(`${this.f.label} ${name}`, raw) ?? text, this.line);
+  }
+
   positive(name: string): number {
     const v = this.num(name);
     if (!(v > 0)) throw new Problem(`${this.f.label}: ${name} 값(${fmt(v)})은 0보다 커야 함`);
@@ -988,7 +1003,10 @@ function readPgiElement(b: PanelBuilder, nums: Numbers, el: XmlElement): void {
           const c = v.opt(`center${axis}`);
           if (c !== undefined) return c;
           const o = nums.value(ext.get(`str${axis}`));
-          return o !== undefined ? o + size / 2 : v.num(`center${axis}`);
+          if (o === undefined) return v.num(`center${axis}`);
+          // 460차: center를 숫자로 못 읽고 str 자리로 그리면 알림(빈 center는 알리지 않음 — 그림은 그대로)
+          v.unread(`center${axis}`, `str${axis}`);
+          return o + size / 2;
         };
         b.rectPocket(base, face, [centerOf(axes[0], length), centerOf(axes[1], width)], [length, width], depth, Math.max(0, v.num('cornerRadius', 0)), v.num('angle', 0));
         return;
@@ -1042,6 +1060,10 @@ function readPgiElement(b: PanelBuilder, nums: Numbers, el: XmlElement): void {
             at = b.surface(face, a, bb);
             base.face = face;
           } else at = [x, y, b.T];
+        } else {
+          // 460차: x·y가 있는데 숫자로 못 읽어 점을 빼면 그 값을 알림(빈 값은 알리지 않음 — 목록 글은 그대로)
+          if (x === undefined) v.unread('x');
+          if (y === undefined) v.unread('y');
         }
         b.other(base, at ? `${f.label}: 모양을 몰라 위치만 점으로 표시` : `${f.label}: 해석하지 못해 목록에만 넣음`, at);
         return;
