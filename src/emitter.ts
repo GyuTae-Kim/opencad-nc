@@ -1038,6 +1038,17 @@ export class NcEmitter {
     return !info.keeps || arcInLimit(this.outPoint(s), this.outPoint(e), this.outPoint(c), plane, sweep * info.sign);
   }
 
+  /**
+   * 420차: emit이 이 끝점까지의 직선을 한도 안이라 그리는지(프로그램 끝점, 출력 변환이면 화면 끝점도 — emit·emitOut과 같은 문턱).
+   * 「~ 직선으로 그림」 같은 대신 그리기 알림은 이 셈이 참일 때만 낸다 — 넘쳐 그리지 않는 이동에는 BAD_COORD 하나만 남게
+   */
+  protected lineFits(x: number, y: number, z: number): boolean {
+    if (!(Math.abs(x) <= COORD_MAX && Math.abs(y) <= COORD_MAX && Math.abs(z) <= COORD_MAX)) return false;
+    if (!this.outXf) return true;
+    const d = this.outPoint([x, y, z]);
+    return Math.abs(d[0]!) <= COORD_MAX && Math.abs(d[1]!) <= COORD_MAX && Math.abs(d[2]!) <= COORD_MAX;
+  }
+
   /** 이동으로 넣지 못한 호를 표에서 뺀다(앞에 끼운 모서리 둥글리기의 호는 남긴다) */
   private dropArc(idx: number): void {
     this.mb.dropArc(idx);
@@ -1058,7 +1069,8 @@ export class NcEmitter {
       for (let k = 0; k < n; k++) this.emit(MOVE_FEED, pts[k * 3]!, pts[k * 3 + 1]!, pts[k * 3 + 2]!, line, extraFlags);
       return;
     }
-    if (!info.uniform) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
+    // 420차: 그릴 호(arcFits — 아래 arcInLimit·emit과 같은 문턱)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만
+    if (!info.uniform && this.arcFits(plane, c, sweep, x, y, z)) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
     const sd = this.outPoint(s);
     const ed = this.outPoint(e);
     const cd = this.outPoint(c);
