@@ -284,7 +284,7 @@
   "{0}: 옆면 Quadrant 값('{1}')을 몰라 해석하지 못함": "{0}: nicht ausgewertet, weil der Quadrant-Wert der Seite ('{1}') unbekannt ist",
   "{0}: 옆면 구멍 좌표({1} {2})가 면 위에 있지 않음 — {3} {4} 면에서 뚫는 것으로 그림": "{0}: Koordinate der Seitenbohrung ({1} {2}) liegt nicht auf der Fläche — als von der Fläche bei {3} {4} gebohrt gezeichnet",
   "{0}: 옆면 사각에 원점 X1·Y1·Z1이 없어 해석하지 못함": "{0}: nicht ausgewertet, weil das Seitenrechteck keinen Ursprung X1·Y1·Z1 hat",
-  "{0}: 외곽선 꼭짓점의 Bulge 값('{1}')을 숫자로 읽을 수 없어 곧은 변으로 봄": "{0}: Bulge-Wert ('{1}') des Konturpunkts ist keine Zahl — Kante als gerade gelesen",
+  "{0}: 외곽선 꼭짓점의 {1} 값('{2}')을 숫자로 읽을 수 없어 곧은 변으로 봄": "{0}: {1}-Wert ('{2}') des Konturpunkts ist keine Zahl — Kante als gerade gelesen",
   "{0}: 외곽선 꼭짓점의 {1} 값('{2}')을 숫자로 읽을 수 없어 그 꼭짓점을 뺌": "{0}: Konturpunkt ausgelassen, weil der Wert {1} ('{2}') keine Zahl ist",
   "{0}: 외곽선 꼭짓점의 {1} 값이 없어 그 꼭짓점을 뺌": "{0}: Konturpunkt ausgelassen, weil der Wert {1} fehlt",
   "{0}: 윤곽 N{1}~N{2}을(를) 찾지 못함": "{0}: Kontur N{1}~N{2} nicht gefunden",

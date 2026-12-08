@@ -872,7 +872,21 @@ export function parsePgi(input: Uint8Array | ArrayBuffer | string, opts: PanelRe
   for (const o of outlineEl ? xmlChildren(outlineEl, 'outline') : []) {
     const x = nums.value(xmlAttr(o, 'x'));
     const y = nums.value(xmlAttr(o, 'y'));
-    if (x !== undefined && y !== undefined) corners.push({ x, y, bulge: nums.value(xmlAttr(o, 'bulge')) ?? 0 });
+    const bulge = nums.value(xmlAttr(o, 'bulge'));
+    const kept = x !== undefined && y !== undefined;
+    if (kept) corners.push({ x, y, bulge: bulge ?? 0 });
+    // 450차: 한도 안에서 못 읽은 x·y는 그 꼭짓점이 경고 없이 빠지고(판 윤곽이 바뀜) 못 읽은 bulge는 경고 없이 곧은 변이 되었다 — 읽는 법은
+    // 그대로 두고 KDT 외곽선(449차)과 같은 원문 틀로 그 꼭짓점 줄에 알림. 한도 넘음은 아래 380차 원문만, 없거나 빈 bulge는 곧은 변이 기본이라 알리지 않는다
+    for (const [k, v] of [['x', x], ['y', y], ['bulge', bulge]] as const) {
+      const raw = (xmlAttr(o, k) ?? '').trim();
+      if (v !== undefined || (k === 'bulge' && (!raw || !kept)) || nums.tooBig(`<${o.name}> ${k}`, xmlAttr(o, k))) continue;
+      const msg = !raw
+        ? `PGI: 외곽선 꼭짓점의 ${k} 값이 없어 그 꼭짓점을 뺌`
+        : k === 'bulge'
+          ? `PGI: 외곽선 꼭짓점의 ${k} 값('${raw}')을 숫자로 읽을 수 없어 곧은 변으로 봄`
+          : `PGI: 외곽선 꼭짓점의 ${k} 값('${raw}')을 숫자로 읽을 수 없어 그 꼭짓점을 뺌`;
+      w.add(msg, o.line);
+    }
     // 380차: 판재 값 한도를 넘는 값은 경고 없이 꼭짓점이 빠지거나(판 모양이 바뀜) 둥근 변이 곧게 되었다 — MPR과 같은 원문으로 알림(읽는 법은 그대로)
     for (const k of ['x', 'y', 'bulge']) {
       const big = nums.tooBig(`<${o.name}> ${k}`, xmlAttr(o, k));
@@ -1085,7 +1099,7 @@ export function parseKdtXml(input: Uint8Array | ArrayBuffer | string, opts: Pane
       const msg = !raw
         ? `XML: 외곽선 꼭짓점의 ${k} 값이 없어 그 꼭짓점을 뺌`
         : k === 'Bulge'
-          ? `XML: 외곽선 꼭짓점의 Bulge 값('${raw}')을 숫자로 읽을 수 없어 곧은 변으로 봄`
+          ? `XML: 외곽선 꼭짓점의 ${k} 값('${raw}')을 숫자로 읽을 수 없어 곧은 변으로 봄`
           : `XML: 외곽선 꼭짓점의 ${k} 값('${raw}')을 숫자로 읽을 수 없어 그 꼭짓점을 뺌`;
       w.add(nums.tooBig(`<${o.name}> ${k}`, raw) ?? msg, o.line);
     }
