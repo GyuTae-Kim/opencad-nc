@@ -1786,7 +1786,8 @@ class HRunner extends NcEmitter {
     const v1 = e[a1]! - cv;
     const r0 = Math.hypot(u0, v0);
     if (r0 < 1e-9) {
-      this.w.add('원호 반지름이 0 — 직선으로 그림', line);
+      // 420차: 「직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만
+      if (this.lineFits(x, y, z)) this.w.add('원호 반지름이 0 — 직선으로 그림', line);
       this.emit(MOVE_FEED, x, y, z, line);
       return;
     }
@@ -1816,8 +1817,12 @@ class HRunner extends NcEmitter {
     const { m99 } = this.modal(T, line);
     this.dr = this.drWord(T);
     if (!this.cc) {
-      this.w.add('C(원호)에 극(CC)이 없음 — 직선으로 그림', line);
-      this.emit(MOVE_FEED, c[0] ?? this.pos[0]!, c[1] ?? this.pos[1]!, c[2] ?? this.pos[2]!, line);
+      const x = c[0] ?? this.pos[0]!;
+      const y = c[1] ?? this.pos[1]!;
+      const z = c[2] ?? this.pos[2]!;
+      // 420차: 그 직선이 한도 안일 때만 알림(넘쳐 그리지 않으면 BAD_COORD 하나만)
+      if (this.lineFits(x, y, z)) this.w.add('C(원호)에 극(CC)이 없음 — 직선으로 그림', line);
+      this.emit(MOVE_FEED, x, y, z, line);
     } else this.arcTo(this.cc[0], this.cc[1], this.dr > 0, c[0] ?? this.pos[0]!, c[1] ?? this.pos[1]!, c[2] ?? this.pos[2]!, line);
     this.afterMove(m99, line);
   }
@@ -1831,7 +1836,7 @@ class HRunner extends NcEmitter {
     const y = c[1] ?? this.pos[1]!;
     const z = c[2] ?? this.pos[2]!;
     if (!rTok) {
-      this.w.add('CR에 반지름 R이 없음 — 직선으로 그림', line);
+      if (this.lineFits(x, y, z)) this.w.add('CR에 반지름 R이 없음 — 직선으로 그림', line);
       this.emit(MOVE_FEED, x, y, z, line);
       return this.afterMove(m99, line);
     }
@@ -1878,7 +1883,7 @@ class HRunner extends NcEmitter {
     const wu = su - e[a0]!;
     const wv = sv - e[a1]!;
     if (!t) {
-      this.w.add('CT 앞에 방향을 정할 요소가 없음 — 직선으로 그림', line);
+      if (this.lineFits(x, y, z)) this.w.add('CT 앞에 방향을 정할 요소가 없음 — 직선으로 그림', line);
       this.emit(MOVE_FEED, x, y, z, line);
       return this.afterMove(m99, line);
     }

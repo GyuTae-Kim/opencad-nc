@@ -2618,7 +2618,7 @@ export class Runner extends NcEmitter {
     const eP = noEnd ? sP.slice() : Array.from(this.ppT);
     const e = [0, 0, 0];
     this.toDisplay(eP, e);
-    const g = this.arcGeom(blk, line, sP, eP, ZERO3);
+    const g = this.arcGeom(blk, line, sP, eP, ZERO3, e);
     if (!g) {
       this.emit(MOVE_FEED, e[0]!, e[1]!, e[2]!, line);
       return;
@@ -2630,17 +2630,23 @@ export class Runner extends NcEmitter {
     if (g.half && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', line);
     if (!info.keeps) {
       // 회전 평면과 원호 평면이 다르면 원호가 기울어진다 — 잘게 나눈 직선으로
-      this.w.add('좌표 회전 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
       const pts: number[] = [];
       const n = arcPoints(sP, eP, g.c, this.plane, g.sweep, Math.PI / 36, pts);
-      const q = [0, 0, 0];
+      const q: number[] = [];
+      const d = [0, 0, 0];
       for (let k = 0; k < n; k++) {
-        this.toDisplay([pts[k * 3]!, pts[k * 3 + 1]!, pts[k * 3 + 2]!], q);
-        this.emit(MOVE_FEED, q[0]!, q[1]!, q[2]!, line);
+        this.toDisplay([pts[k * 3]!, pts[k * 3 + 1]!, pts[k * 3 + 2]!], d);
+        q.push(d[0]!, d[1]!, d[2]!);
       }
+      // 420차: 조각이 하나라도 그려질 때만 알림(emit과 같은 문턱) — 모두 넘쳐 그리지 않으면 BAD_COORD 하나만
+      let fits = false;
+      for (let k = 0; k < n && !fits; k++) fits = this.lineFits(q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!);
+      if (fits) this.w.add('좌표 회전 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
+      for (let k = 0; k < n; k++) this.emit(MOVE_FEED, q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!, line);
       return;
     }
-    if (!info.uniform) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
+    // 420차: 그릴 호(arcFits)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만
+    if (!info.uniform && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
     this.emitArc(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!, line);
   }
 
@@ -2648,7 +2654,20 @@ export class Runner extends NcEmitter {
    * 원호 중심(c, 직선 축은 시작점)과 부호 있는 중심각. 만들 수 없으면 경고를 남기고 null(직선으로 그린다).
    * half: R이 두 점 거리의 절반보다 작아 반원으로 키움 — 그 알림은 부르는 쪽이 그릴 호(arcFits)일 때만 낸다(418차)
    */
-  protected arcGeom(blk: Block, line: number, s: ArrayLike<number>, e: ArrayLike<number>, absOff: ArrayLike<number>): { c: number[]; sweep: number; half: boolean } | null {
+  protected arcGeom(
+    blk: Block,
+    line: number,
+    s: ArrayLike<number>,
+    e: ArrayLike<number>,
+    absOff: ArrayLike<number>,
+    lineEnd: ArrayLike<number> = e,
+  ): { c: number[]; sweep: number; half: boolean } | null {
+    // 420차: 원호를 못 만들어 부르는 쪽이 lineEnd(화면 끝점)까지 직선으로 그릴 때, 그 직선이 한도 안일 때만 「직선으로 그림」 알림
+    // — 넘쳐 그리지 않는 이동에는 emit의 BAD_COORD 하나만 남게
+    const fall = (text: string): null => {
+      if (this.lineFits(lineEnd[0]!, lineEnd[1]!, lineEnd[2]!)) this.w.add(text, line);
+      return null;
+    };
     const ccw = this.motion === 30;
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
     let c0: number;
@@ -2660,8 +2679,7 @@ export class Runner extends NcEmitter {
       const dy = e[a1]! - s[a1]!;
       const d = Math.hypot(dx, dy);
       if (d < 1e-9) {
-        this.w.add('R 방식으로는 완전한 원을 만들 수 없음 — 직선으로 그림', line);
-        return null;
+        return fall('R 방식으로는 완전한 원을 만들 수 없음 — 직선으로 그림');
       }
       let r = Math.abs(R);
       if (d / 2 > r) {
@@ -2675,8 +2693,7 @@ export class Runner extends NcEmitter {
     } else {
       const hasOff = blk.has[OFFSET_LETTER[a0]!] || blk.has[OFFSET_LETTER[a1]!];
       if (!hasOff) {
-        this.w.add('원호에 I·J·K·R이 없음 — 직선으로 그림', line);
-        return null;
+        return fall('원호에 I·J·K·R이 없음 — 직선으로 그림');
       }
       const o0 = blk.has[OFFSET_LETTER[a0]!] ? blk.val[OFFSET_LETTER[a0]!]! * this.scale : 0;
       const o1 = blk.has[OFFSET_LETTER[a1]!] ? blk.val[OFFSET_LETTER[a1]!]! * this.scale : 0;
@@ -2693,8 +2710,7 @@ export class Runner extends NcEmitter {
     const r0 = Math.hypot(u0, v0);
     const r1 = Math.hypot(u1, v1);
     if (r0 < 1e-9) {
-      this.w.add('원호 반지름이 0 — 직선으로 그림', line);
-      return null;
+      return fall('원호 반지름이 0 — 직선으로 그림');
     }
     if (Math.abs(r0 - r1) > Math.max(this.tol, r0 * 1e-3)) this.w.add('원호 시작·끝 반지름이 다름(나선형으로 이어 그림)', line);
     const same = Math.hypot(e[a0]! - s[a0]!, e[a1]! - s[a1]!) <= Math.max(1e-7, r0 * 1e-9);
