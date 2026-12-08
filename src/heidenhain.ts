@@ -2246,7 +2246,7 @@ class HRunner extends NcEmitter {
 
   /**
    * 밀링 사이클(CYCL CALL 자리에서): 208 보어 밀링, 251 사각 포켓, 252 원 포켓, 253 홈, 254 원호 홈(366차), 256 사각 보스, 257 원 보스, 232 정면 밀링, 262 나사 밀링(368차), 263 나사 밀링/카운터싱킹(370차),
-   * 264 나사 드릴/밀링(371차), 265 나선 나사 드릴/밀링(372차), 267 바깥 나사 밀링(373차). 깊이는 Q203(윗면)에서 Q202씩 Q201까지, 옆 간격은 251·252·256·257이 공구 반지름 × Q370(438차), 253·254·232가 공구 지름 × Q370. 공구 반지름은 공구 표 → TOOL DEF R(+DR).
+   * 264 나사 드릴/밀링(371차), 265 나선 나사 드릴/밀링(372차), 267 바깥 나사 밀링(373차). 깊이는 Q203(윗면)에서 Q202씩 Q201까지, 옆 간격은 251·252·256·257이 공구 반지름 × Q370(438차), 232가 공구 반지름 × Q370을 상한으로 너비에서 고르게(439차), 253·254가 공구 지름 × Q370. 공구 반지름은 공구 표 → TOOL DEF R(+DR).
    */
   private millCycle(n: number, line: number): void {
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
@@ -2294,8 +2294,9 @@ class HRunner extends NcEmitter {
     }
     // 438차: 넘김 간격은 설명서대로 Q370 × 공구 반지름(위 같은 쪽들 「Q370 x tool radius = stepover factor k」, iTNC 530 340 422 사용자 설명서
     // 332쪽 251도 같은 글) — 앞 차수부터 공구 지름 × Q370이어서 범위 안 값(1~1.414)에서도 고리 사이에 깎지 않은 줄이 남은 그림이었다.
-    // 253·254·232(같은 판 설명서에 셈 근거 없음)는 공구 지름 × Q370 그대로
-    const step0 = r > 0 ? (pocket4 ? r : 2 * r) * overlap : Infinity;
+    // 439차: 232도 넘김 간격 상한 = Q370 × 공구 반지름(같은 판 266쪽 232 Q370 「Maximum stepover factor k」 — 실제 간격은 Q219에서 고르게, 아래 case 232).
+    // 253·254(같은 판 설명서에 Q370 없음 — 253 154쪽·254 155쪽·158쪽)는 공구 지름 × Q370 그대로
+    const step0 = r > 0 ? (pocket4 || n === 232 ? r : 2 * r) * overlap : Infinity;
     const saveFeed = this.feed;
     const fMill = Q('Q207', this.feed || this.autoFeed);
     const fPlunge = Q('Q206', fMill);
@@ -2897,10 +2898,14 @@ class HRunner extends NcEmitter {
         const Wy = Q('Q219');
         const strategy = Math.round(Q('Q389'));
         if (strategy === 2) this.w.add('CYCL DEF 232: Q389=2(나선)는 지그재그로 그림', line);
-        const step = Number.isFinite(step0) ? step0 : Math.abs(Wy) / 10 || 1;
+        // 439차: 줄 간격은 상한(Q370 × 공구 반지름 — step0)을 넘지 않는 같은 간격으로 너비 Q219를 고르게 나눔(266쪽 「constant stepover」).
+        // 전에는 공구 지름 × Q370 고정 간격에 마지막 간격만 남은 길이였다. 반지름 0이면 너비 / 10(또는 1)을 상한으로
+        const stepMax = Number.isFinite(step0) ? step0 : Math.abs(Wy) / 10 || 1;
         const sgnW = Wy < 0 ? -1 : 1;
+        const width = Math.abs(Wy);
+        const cells = Math.ceil(width / stepMax - 1e-9);
         const rows: number[] = [];
-        for (let e = 0; e < Math.abs(Wy) - 1e-9 && rows.length < room; e += step) rows.push(v0 + sgnW * e);
+        for (let k = 0; k < cells && rows.length < room; k++) rows.push(v0 + (sgnW * width * k) / cells);
         rows.push(v0 + Wy);
         const uA = u0 - r - setup;
         const uB = u0 + Lx + r + setup;
