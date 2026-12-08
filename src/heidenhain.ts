@@ -489,9 +489,11 @@ class HRunner extends NcEmitter {
     }
     if (g(99) && has('T')) {
       // 426차: L·R 낱말이 없으면 말없이 L+0·R+0으로 옮겼다(R이 없으면 공구 반지름 0) — 옮기는 글은 그대로 두고 424차 꼴로 알림
-      const miss = ['L', 'R'].filter((k) => !has(k));
+      // 448차: 값만 빈 L·R(`G99 T1 L R5`·`R+` — 낱말 정규식이 값 '')는 낱말이 있어 위 검사를 지나 말없이 `L+`·`R+`로 옮겨졌고
+      // 평문 TOOL DEF가 `R+`를 읽지 못해 공구 반지름을 모르게 됐다 — 428차 G04 꼴로 빠진 값과 같게 0으로 옮기고 같은 알림
+      const miss = ['L', 'R'].filter((k) => !word(k));
       if (miss.length) this.w.add(`G99(공구 정의)에 ${miss.join('·')} 값이 없어 0으로 봄`, line);
-      return [`TOOL DEF ${word('T')} L${sgn(word('L') ?? '0')} R${sgn(word('R') ?? '0')}`];
+      return [`TOOL DEF ${word('T')} L${sgn(word('L') || '0')} R${sgn(word('R') || '0')}`];
     }
     if (has('T')) {
       const ax = g(18) ? 'Y' : g(19) ? 'X' : 'Z';
