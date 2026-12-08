@@ -503,13 +503,21 @@ class HRunner extends NcEmitter {
       const ax = g(18) ? 'Y' : g(19) ? 'X' : 'Z';
       // 452차: 값만 빈 S·F·DL·DR(`T1 G17 S`·`F+`)은 ` S` 꼴로 옮겨져 평문 TOOL CALL이 말없이 버렸다(그림은 그 낱말 없는 블록과
       // 같음) — 451차 빈 F 꼴로 옮기지 않고 알림
+      // 453차: 값만 빈 T(`T G18`·`T+`)는 `TOOL CALL  Y`(빈 칸 둘)로 옮겨져, 셋째 낱말을 공구 번호·넷째를 축으로 읽는 평문이
+      // 축을 잃어 작업 평면이 바뀌지 않았다(그 뒤 원호가 앞 평면에) — 빈 값은 옮기지 않고 알림. 공구 번호 자리에는 평문이 번호 없는
+      // TOOL CALL에 쓰는 지금 공구를 넣어(공구 그대로) 그 블록의 평면(G17/G18/G19)은 옮긴다
+      let t = word('T');
+      if (!t) {
+        emptyWord('T');
+        t = String(this.tool >= 0 ? this.tool : 0);
+      }
       const keys = ['S', 'F', 'DL', 'DR'].filter(has);
       for (const k of keys) if (!word(k)) emptyWord(k);
       const extra = keys
         .filter((k) => word(k))
         .map((k) => ` ${k}${word(k)}`)
         .join('');
-      out.push(`TOOL CALL ${word('T')} ${ax}${extra}`);
+      out.push(`TOOL CALL ${t} ${ax}${extra}`);
       if (ms.length) out.push(ms.join(' '));
       return out;
     }
