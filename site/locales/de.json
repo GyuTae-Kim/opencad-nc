@@ -341,6 +341,7 @@
   "{0}번 줄:": "Zeile {0}:",
   "{0}번 줄: {1}": "Zeile {0}: {1}",
   "{0}분 {1}초": "{0} min {1} s",
+  "{0}에 {1} 값이 없어 0으로 봄": "{0} hat keinen {1}-Wert, als 0 angenommen",
   "{0}에 깊이(DP·DPR)가 없음": "{0} ohne Tiefe (DP·DPR)",
   "{0}에 깊이(TI)가 없음": "{0} hat keine Tiefe (TI)",
   "{0}에 맞는 {1}이 없음 — 멈춤": "Kein zu {0} passendes {1} — angehalten",
