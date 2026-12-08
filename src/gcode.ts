@@ -43,7 +43,7 @@ import {
   type NcRotaryOptions,
 } from './model';
 import { G7X_MAX_LEVELS, G7X_MAX_RUNS, g71Type2, g7xCorners, g7xLine, g7xMonotonic, g7xOffset, g7xPolyline, g7xRidge, g7xRough, g7xSide, g7xSplit, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
-import { slArea, slAt, slContains, slLoopDist, slOffset, slRegion, slReverse, slStartNear, type SlEl, type SlLoop } from './sl';
+import { slArea, slAt, slContains, slLoopDist, slNearestIn, slOffset, slRegion, slReverse, slStartNear, type SlEl, type SlLoop } from './sl';
 import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcSource } from './text';
 
 export interface GcodeOptions {
@@ -3203,9 +3203,9 @@ export class Runner extends NcEmitter {
     // 430차: 반경 보정(G41/G42 — Haas는 G150 줄에 G41·D를 함께 씀) 중이면 벽에서 공구 반지름만큼 안쪽 공구 중심 길(pocketCenter — D0·모르면 0이라 그대로)
     const ev = this.comp === 1 || this.comp === 2 ? this.compEvents[this.compEvents.length - 1] : undefined;
     const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg) ?? 0) : 0;
-    const tail: PocketTail = { mot: -1, abs: null, g94: false, feed: NaN };
+    const tail: PocketTail = { mot: -1, abs: null, g94: false, feed: NaN, ef: [], f0: NaN };
     const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y, tail) : null;
-    const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line) : null;
+    const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line, tail) : null;
     const rough = !center && fin > 0 && wall ? this.pocketRough(wall, x, y, fin, axis, step) : null;
     if (!step) this.w.add('G150 범용 포켓: I·J 거친 깎기와 K 다듬질 여유는 그리지 않고 층마다 포켓 윤곽만 그림', line);
     else if (fin > 0 && !rough && !center) this.w.add('G150 범용 포켓: K 다듬질 여유는 그리지 않고 층마다 프로그램 윤곽까지 깎음', line);
@@ -3225,13 +3225,18 @@ export class Runner extends NcEmitter {
       // 432차: 부프로그램의 모달은 보정 없는 길이 부프로그램을 돌리는 때에 쓴다 — K 없으면 첫 층 길부터(층마다 돌림), K면 마지막 다듬질 고리부터(거친 층은
       // 돌리지 않음). 이송은 부프로그램의 마지막 F(정한 것 — 한 번 돌린 뒤 남는 값, 보정 없는 길의 패스와 같음), 끝나면 이동 꼴·G90/G91도 남는다
       k.step = 0;
+      // 446차: 고리 구간은 그 블록의 F, F 없는 블록은 그 층을 시작할 때의 F — 첫 층·다듬질 고리는 G150 때 F(pre), 다음 층은 앞 층이 남긴 F
+      const pre = this.feed;
       if (!center[1]) this.pocketModal(tail, false);
-      do this.pocketRun(k, center[0]);
-      while (!this.mb.full() && this.pocketNext(k));
+      let begin = pre;
+      do {
+        this.pocketRun(k, center[0], center[2] ? { fo: center[2], start: begin } : undefined);
+        begin = this.feed;
+      } while (!this.mb.full() && this.pocketNext(k));
       if (!this.mb.full()) {
         if (center[1]) {
           this.pocketModal(tail, false);
-          this.pocketRun(k, center[1]);
+          this.pocketRun(k, center[1], { fo: center[3], start: pre });
         }
         this.pocketGo(MOVE_RAPID, x, y, r, line);
       }
@@ -3292,8 +3297,11 @@ export class Runner extends NcEmitter {
   }
 
   /** G150 한 층의 길 plan([0|1, t, s] — pocketPlan·pocketRough)을 지금 층 깊이에서 그린다. 1이면 R 평면으로 올라 옮겨 내려간다(정한 것) */
-  private pocketRun(k: NonNullable<Frame['pocket']>, plan: Float64Array): void {
+  private pocketRun(k: NonNullable<Frame['pocket']>, plan: Float64Array, fe?: { fo: readonly number[]; start: number }): void {
     const a = k.axis;
+    // 446차: fe면 앞 fo.length 구간(공구 중심 고리 — pocketRough)은 그 블록의 F(NaN이면 이 층을 시작할 때의 F start — 보정 없는 길이 부프로그램을
+    // 돌리기 시작할 때의 모달 F), 그 뒤(패스·구멍으로 돌아가는 길)와 끝난 뒤는 지금 F(432차 — 부프로그램의 마지막 F)
+    const after = this.feed;
     for (let i = 0; i < plan.length && !this.mb.full(); i += 3) {
       const x = a ? plan[i + 2]! : plan[i + 1]!;
       const y = a ? plan[i + 1]! : plan[i + 2]!;
@@ -3303,8 +3311,13 @@ export class Runner extends NcEmitter {
         this.pocketGo(MOVE_RAPID, c[0]!, c[1]!, k.r, k.line);
         this.pocketGo(MOVE_RAPID, x, y, k.r, k.line);
       }
+      if (fe) {
+        const f = i / 3 < fe.fo.length ? fe.fo[i / 3]! : after;
+        this.feed = Number.isNaN(f) ? fe.start : f;
+      }
       this.pocketGo(MOVE_FEED, x, y, k.at, k.line);
     }
+    if (fe) this.feed = after;
   }
 
   /**
@@ -3375,7 +3388,7 @@ export class Runner extends NcEmitter {
    * 시작 구멍·고리 사이를 잇는 곧은 길이 윤곽 안이면 이송, 아니면 R 평면. 안쪽 곡선이 없으면(K가 포켓 폭의 절반 이상) null(벽 wall은 부르는 쪽이
    * pocketRead로 읽음 — 출력 변환·회전축 감기 중이면 읽지 않음). 430차: 반경 보정이면 fin = 공구 반지름(+ K), step 0이면 패스 없이 고리만(pocketCenter)
    */
-  private pocketRough(wall: SlEl[], hx: number, hy: number, fin: number, a: number, step: number): Float64Array | null {
+  private pocketRough(wall: SlEl[], hx: number, hy: number, fin: number, a: number, step: number, fe?: { t: PocketTail; fo: number[] }): Float64Array | null {
     const R = slRegion([{ els: wall, pocket: true }]);
     if (R.open || !R.loops.length) return null;
     const loops = slOffset(R, fin);
@@ -3407,11 +3420,19 @@ export class Runner extends NcEmitter {
           bi = i;
         }
       });
+      const lead = left.length === loops.length;
       const l = left.splice(bi, 1)[0]!;
       const p = loopPts(slStartNear(cw ? slReverse(l) : l, rx, ry, R.eps));
       for (let j = 0; j < p.length; j += 2) {
         const hop = j === 0 && !segInside(walls, a ? cx : cy, a ? cy : cx, p[j + 1 - a]!, p[j + a]!);
         out.push(hop ? 1 : 0, p[j + a]!, p[j + 1 - a]!);
+        // 446차: 공구 중심 고리 구간마다 가운데 점에 가장 가까운 벽 요소(부프로그램 블록)의 F(p는 프로그램 X·Y 쌍 — 벽과 같은 좌표). 첫 고리로 가는 길은
+        // 첫 이동(구멍 → 가장자리)의 F, 다음 고리로 가는 길은 그 고리 시작 자리의 블록(정한 것 — 보정 없는 길에는 없는 길)
+        if (fe) {
+          const u = j ? (p[j - 2]! + p[j]!) / 2 : p[0]!;
+          const v = j ? (p[j - 1]! + p[j + 1]!) / 2 : p[1]!;
+          fe.fo.push(j === 0 && lead ? fe.t.f0 : (fe.t.ef[slNearestIn(wall, u, v, 0, wall.length).i] ?? NaN));
+        }
       }
       // 다음 고리는 이 고리를 다 돈 자리에서 가장 가까운 것부터
       cx = p[p.length - 2]!;
@@ -3442,18 +3463,32 @@ export class Runner extends NcEmitter {
    * I·J 패스(I·J 없으면 고리만), K면 마지막 깊이에서 tr 안쪽 고리 한 바퀴(pocketRough 꼴). 정한 것(설명서가 적지 않음): 패스도 보정한 경계 안(패스 끝이 벽에서 tr).
    * 보정 쪽이 윤곽 밖(G41인데 시계·G42인데 반시계 윤곽)이거나, 미리 읽지 못했거나 안쪽 곡선이 없으면(공구가 포켓보다 큼) 알리고 null(지금 그대로 — 보정 구간이 옮김)
    */
-  private pocketCenter(wall: SlEl[] | null, hx: number, hy: number, tr: number, fin: number, a: number, step: number, line: number): [Float64Array, Float64Array | null] | null {
+  private pocketCenter(
+    wall: SlEl[] | null,
+    hx: number,
+    hy: number,
+    tr: number,
+    fin: number,
+    a: number,
+    step: number,
+    line: number,
+    t: PocketTail,
+  ): [Float64Array, Float64Array | null, number[] | null, number[]] | null {
     if (wall && slArea(wall) < 0 !== (this.comp === 2)) {
       this.w.add('G150 범용 포켓: 반경 보정 쪽(G41/G42)이 포켓 윤곽 밖 — 공구 중심 길로 옮기지 않음', line);
       return null;
     }
-    const layer = wall ? this.pocketRough(wall, hx, hy, tr + fin, a, step) : null;
-    const finish = wall && layer && fin > 0 ? this.pocketRough(wall, hx, hy, tr, a, 0) : null;
+    // 446차: 보정한 부프로그램 윤곽 고리(K 없으면 층 길, K면 다듬질 고리)는 구간마다 그 블록의 이송(셋째·넷째 값 — pocketRun) —
+    // K 거친 층은 보정 없는 그림처럼 부프로그램을 돌리지 않는 길이라 G150 때 F 그대로(null)
+    const lf: number[] = [];
+    const ff: number[] = [];
+    const layer = wall ? this.pocketRough(wall, hx, hy, tr + fin, a, step, fin > 0 ? undefined : { t, fo: lf }) : null;
+    const finish = wall && layer && fin > 0 ? this.pocketRough(wall, hx, hy, tr, a, 0, { t, fo: ff }) : null;
     if (!layer || (fin > 0 && !finish)) {
       this.w.add('G150 범용 포켓: 반경 보정 중이나 공구 중심 길을 만들지 못해 패스는 프로그램 윤곽 기준으로 그림', line);
       return null;
     }
-    return [layer, finish];
+    return [layer, finish, fin > 0 ? null : lf, ff];
   }
 
   /**
@@ -3477,6 +3512,8 @@ export class Runner extends NcEmitter {
     let v = hy;
     let first = true;
     const els: SlEl[] = [];
+    const ef: number[] = [];
+    let f0 = NaN;
     for (let i = start; i < src.lineCount && !(i > start && this.jobLines?.has(i)); i++) {
       b.reset();
       const [s0, e0] = lineRange(src, i);
@@ -3517,7 +3554,8 @@ export class Runner extends NcEmitter {
           if (mot >= 20 && !arc) return null;
           if (arc) els.push(...arc);
           else if (Math.hypot(nu - u, nv - v) > 1e-9) els.push(g7xLine(u, v, nu, nv));
-        }
+          while (ef.length < els.length) ef.push(feed);
+        } else f0 = feed;
         first = false;
         u = nu;
         v = nv;
@@ -3530,6 +3568,9 @@ export class Runner extends NcEmitter {
       tail.abs = absG;
       tail.g94 = g94;
       tail.feed = feed;
+      // 446차: 요소마다 그 블록의 F와 첫 이동의 F — 공구 중심 고리가 구간마다 보정 없는 길(부프로그램을 돌림)과 같은 이송을 쓴다
+      tail.ef = ef;
+      tail.f0 = f0;
     }
     return els;
   }
@@ -5128,6 +5169,9 @@ interface PocketTail {
   abs: boolean | null;
   g94: boolean;
   feed: number;
+  /** 446차: 요소마다 그 블록의 F(이송 단위 — 부프로그램에서 아직 F가 없으면 NaN), 첫 이동(구멍 → 가장자리)의 F */
+  ef: number[];
+  f0: number;
 }
 
 /** G150 거친 깎기(353차): (sa, ta) → (sb, tb) 곧은 길이 윤곽 안인지 — 변을 바로 지나지 않고(끝이 닿는 것은 됨) 가운데 점이 안이거나 윤곽 위. cand = 그 t 범위를 지나는 변을 모두 품은 변들 */
