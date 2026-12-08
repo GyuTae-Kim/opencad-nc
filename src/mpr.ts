@@ -690,11 +690,12 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         break;
       }
       case 'pocket': {
-        const xa = num('XA', 0)!;
-        const ya = num('YA', 0)!;
+        // 중심 XA·YA·깊이 TI가 없거나 비면 0으로 보고 알린다(458차 — 457차 need와 같은 꼴, 그림 그대로). 크기 LA·BR이 없으면 아래에서 따로 알린다
+        const xa = need('XA');
+        const ya = need('YA');
         const la = num('LA', 0)!;
         const br = num('BR', 0)!;
-        const ti = num('TI', 0)!;
+        const ti = need('TI');
         const wi = (num('WI', 0)! * Math.PI) / 180;
         const op: MprBoxOp = { ...base, kind: 'pocket', depth: ti, width: br, length: la };
         if (la > 0 && br > 0) {
