@@ -507,7 +507,11 @@ class HRunner extends NcEmitter {
     const lc = has('L') ? /(?:^|[^A-Z])L\s*([-+]?(?:\d+\.?\d*|\.\d+)),([^\s*;]*)/i.exec(t) : null;
     if (lc) return [/^\d+$/.test(lc[2]!) && +lc[2]! === 0 ? `CALL LBL ${lc[1]}` : `CALL LBL ${lc[1]} REP ${lc[2]}`.trim()];
     if (g(38)) return ['STOP'];
-    if (g(4)) return [`DWELL ${word('F') ?? '0'}`];
+    if (g(4)) {
+      // 427차: F가 없으면 휴지 0으로 옮겨 경고 없이 넘겼다 — 그림은 같으므로 그대로 두고 426차 G99 꼴(「…가 없어 …로 봄」)로 알림
+      if (!has('F')) this.w.add('G04(휴지)에 F가 없어 0초로 봄', line);
+      return [`DWELL ${word('F') ?? '0'}`];
+    }
     const big = gs.find((n) => n >= 200 && n <= 299);
     if (big !== undefined) return [`CYCL DEF ${big} ${rest || W.filter((w) => w.k !== 'G').map((w) => w.k + w.v).join(' ')}`.trim()];
     // 48차 SL 사이클: G120~G124 → 사이클 20~24(설명서 9.4~9.8절의 ISO 이름), G37 → 사이클 14(9.2절 — 표지 번호는 P01 1 P02 2 꼴의 P 값으로 읽음)
@@ -531,7 +535,12 @@ class HRunner extends NcEmitter {
       for (const w of W) if (/^[ABCUVW]$/.test(w.k)) this.w.add(`DIN/ISO G54(원점 이동)의 낱말 '${w.k}${w.v}'은(는) 무시함`, line);
       return ['CYCL DEF 7.0', ...['X', 'Y', 'Z'].filter(has).map((a, k) => `CYCL DEF 7.${k + 1} ${inc}${a}${sgn(word(a)!)}`)];
     }
-    if (g(28)) return ['CYCL DEF 8.0', `CYCL DEF 8.1 ${['X', 'Y', 'Z'].filter(has).join(' ')}`.trim()];
+    // 427차: G28(대칭)도 X·Y·Z 낱말만 옮겨 회전축·평행축 낱말(`G28 X A`)이 경고 없이 빠졌다 — 그 축의 대칭은 그리지 않으므로
+    // 425차 G54 꼴대로 그림은 그대로 두고 낱말마다 알림
+    if (g(28)) {
+      for (const w of W) if (/^[ABCUVW]$/.test(w.k)) this.w.add(`DIN/ISO G28(대칭)의 낱말 '${w.k}${w.v}'은(는) 무시함`, line);
+      return ['CYCL DEF 8.0', `CYCL DEF 8.1 ${['X', 'Y', 'Z'].filter(has).join(' ')}`.trim()];
+    }
     // 424차: H·F 낱말이 없으면 `ROT+0`·`SCL1`로 옮겨 앞서 건 회전·배율을 말없이 풀었다 — 「풂」으로 읽을지 앞 변환을 둘지는
     // 설명서 근거가 없는 결정 거리라 그림은 그대로 두고 Fanuc G68·G51 꼴(「…이 없어 0도로 봄」·「1로 봄」)로 알림.
     // 값만 빈 낱말(`G73 H`·`G72 F`)은 평문 길에서 이미 알리며 앞 변환 그대로라 그대로
@@ -965,9 +974,11 @@ class HRunner extends NcEmitter {
         // 대칭: 8.1 X Y(대칭할 축, 없으면 끔)
         if (sub === 1) {
           this.mirror = [1, 1, 1];
+          // 427차: 축 이름(X·Y·Z)에 없는 낱말(`8.1 X A` — 회전축·평행축)은 경고 없이 넘겼다 — 그림은 그대로 두고 낱말마다 알림
           for (const w of T.slice(3)) {
             const a = AXES.indexOf(w.toUpperCase().replace(/^I/, ''));
             if (a >= 0) this.mirror[a] = -1;
+            else this.w.add(`CYCL DEF 8.1(대칭)의 낱말 '${w}'은(는) 무시함`, line);
           }
           this.updateXf();
         }
