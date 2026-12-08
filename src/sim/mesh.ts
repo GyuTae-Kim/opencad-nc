@@ -242,6 +242,22 @@ export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonl
   return { tx, ty, cols, rows, flat: false, positions, colors, ...(normals ? { normals } : {}), ...(cut ? { indices: cut.indices } : {}), holes: cut?.holes ?? 0 };
 }
 
+/** 431차: 칸 네 마디 가운데 비탈 표시(MARK_SOFT)가 없는 마디끼리 높이가 다른지 — 평 끝·영역 내리기·깎지 않은 윗면 사이의 단(벽) */
+function unmarkedStep(a: number, b: number, c: number, d: number, ma: number, mb: number, mc: number, md: number): boolean {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const take = (z: number, m: number): void => {
+    if (m & MARK_SOFT) return;
+    if (z < lo) lo = z;
+    if (z > hi) hi = z;
+  };
+  take(a, ma);
+  take(b, mb);
+  take(c, mc);
+  take(d, md);
+  return hi > lo;
+}
+
 /**
  * 조각 마디 [i0, i1] × [j0, j1]의 법선(행 우선). 조각 안 칸에 기울어진 면(0 < 높이 차 ≤ 문턱)이 없으면 null(면 법선으로 같은 그림 —
  * 문턱(slope × 칸 크기)이 0이면 늘 null).
@@ -272,8 +288,9 @@ export function tileNormals(g: HeightGrid, i0: number, i1: number, j0: number, j
       const d = h[k + nx + 1]!;
       let r = Math.max(a, b, c, d) - Math.min(a, b, c, d);
       // 348차: 판재 격자(softMarks)는 네 마디 모두 비탈 날이 내리지 않은 칸(평 끝·영역 내리기)의 높이 차를 문턱과 상관없이 벽으로 —
-      // 드릴 끝 문턱(칸 × 약 1)보다 얕은 홈·포켓 벽이 원뿔 비탈처럼 매끈한 오목으로 그려지지 않게
-      if (r > 0 && g.softMarks && !((mk[k]! | mk[k + 1]! | mk[k + nx]! | mk[k + nx + 1]!) & MARK_SOFT)) r = Infinity;
+      // 드릴 끝 문턱(칸 × 약 1)보다 얕은 홈·포켓 벽이 원뿔 비탈처럼 매끈한 오목으로 그려지지 않게.
+      // 431차: 원뿔이 내린 마디가 섞인 칸(드릴 구멍 테두리가 얕은 홈 벽에 걸침)도 표시 없는 마디끼리 높이가 다르면 벽(네 마디 모두 표시 없음은 이 꼴에 듦)
+      if (r > 0 && g.softMarks && unmarkedStep(a, b, c, d, mk[k]!, mk[k + 1]!, mk[k + nx]!, mk[k + nx + 1]!)) r = Infinity;
       range[qj * qw + qi] = r;
       if (!sloped && r > 0 && r <= thr && i >= i0 && i < i1 && j >= j0 && j < j1) sloped = true;
     }
