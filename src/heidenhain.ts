@@ -501,7 +501,14 @@ class HRunner extends NcEmitter {
     }
     if (has('T')) {
       const ax = g(18) ? 'Y' : g(19) ? 'X' : 'Z';
-      const extra = ['S', 'F', 'DL', 'DR'].filter(has).map((k) => ` ${k}${word(k)}`).join('');
+      // 452차: 값만 빈 S·F·DL·DR(`T1 G17 S`·`F+`)은 ` S` 꼴로 옮겨져 평문 TOOL CALL이 말없이 버렸다(그림은 그 낱말 없는 블록과
+      // 같음) — 451차 빈 F 꼴로 옮기지 않고 알림
+      const keys = ['S', 'F', 'DL', 'DR'].filter(has);
+      for (const k of keys) if (!word(k)) emptyWord(k);
+      const extra = keys
+        .filter((k) => word(k))
+        .map((k) => ` ${k}${word(k)}`)
+        .join('');
       out.push(`TOOL CALL ${word('T')} ${ax}${extra}`);
       if (ms.length) out.push(ms.join(' '));
       return out;
@@ -586,7 +593,10 @@ class HRunner extends NcEmitter {
         this.w.add(`${g(24) ? 'G24(모따기)' : 'G25(둥글리기)'}에 R이 없어 모서리 그대로 그림`, line);
         return [];
       }
-      return [`${g(24) ? `CHF ${r}` : `RND R${r}`}${f !== undefined ? ` F${f}` : ''}`];
+      // 452차: 값만 빈 F(`G25 R1 F`)는 ` F`로 옮겨져 평문 RND·CHF가 말없이 버렸다(그림은 F 없는 모서리와 같음) — 옮기지 않고 알림.
+      // 값만 빈 R은 평문 RND·CHF가 이미 「…이 없어 모서리 그대로 그림」으로 알려 그대로
+      if (f === '') emptyWord('F');
+      return [`${g(24) ? `CHF ${r}` : `RND R${r}`}${f ? ` F${f}` : ''}`];
     }
     if (g(26) || g(27)) this.w.add('APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림', line);
     if (fv === '') emptyWord('F');
