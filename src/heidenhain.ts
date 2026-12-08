@@ -2251,6 +2251,13 @@ class HRunner extends NcEmitter {
   private millCycle(n: number, line: number): void {
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
     const Q = (k: string, d = 0): number => this.q.get(k) ?? d;
+    // 436차: 측면 다듬질 여유 Q368은 설명서 입력 범위 0~99999.9999(iTNC 530 340 49x-06 사이클 설명서 5.2절 143쪽) — 음수를 부호 그대로 쓰면
+    // 포켓·홈(251·252·253·254)은 벽 밖까지, 보스(256·257)는 완성 크기보다 안쪽까지 깎은 그림이었다. 같은 파일 사이클 275처럼 0으로 읽고 알림
+    const sideAllow = (): number => {
+      const v = Q('Q368');
+      if (v < 0) this.w.add(`CYCL DEF ${n}: 측면 여유 Q368이 음수(${Math.round(v * 1000) / 1000})여서 0으로 읽음`, line);
+      return Math.max(0, v);
+    };
     let r = this.toolRadius();
     if (r === undefined) {
       this.w.add(`CYCL DEF ${n}: 공구 반지름을 몰라(TOOL DEF R 없음) 반지름 0으로 그림`, line);
@@ -2363,7 +2370,7 @@ class HRunner extends NcEmitter {
         const Lx = Q('Q218');
         const Wy = Q('Q219');
         const rc = Q('Q220');
-        const al = Q('Q368');
+        const al = sideAllow();
         const ang = (Q(n === 251 ? 'Q224' : 'Q224') * Math.PI) / 180;
         ca = Math.cos(ang);
         sa = Math.sin(ang);
@@ -2457,7 +2464,7 @@ class HRunner extends NcEmitter {
           break;
         }
         const D = Q('Q223');
-        const al = n === 252 ? Q('Q368') : Q('Q368');
+        const al = sideAllow();
         if (!(D > 0)) {
           this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
           break;
@@ -2506,7 +2513,7 @@ class HRunner extends NcEmitter {
       case 253: {
         const Ls = Q('Q218');
         const Ws = Q('Q219');
-        const al = Q('Q368');
+        const al = sideAllow();
         const ang = (Q('Q374') * Math.PI) / 180;
         ca = Math.cos(ang);
         sa = Math.sin(ang);
@@ -2554,7 +2561,7 @@ class HRunner extends NcEmitter {
         // 여유 Q368이 있고 Q215 ≠ 1이면 마지막 층 뒤 벽 다듬질 한 바퀴(251·252 꼴). 끝은 Q367 = 0이면 피치 원 가운데 위(156쪽 — 아래 사이클 끝)
         const Ws = Q('Q219');
         const R = Q('Q375') / 2;
-        const al = Q('Q368');
+        const al = sideAllow();
         const len = Q('Q248');
         const posK = Math.round(Q('Q367'));
         if (!(Ws > 0 && R > 0) || Ws / 2 - r < -1e-9 || R < Ws / 2 - 1e-9) {
