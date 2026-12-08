@@ -154,11 +154,21 @@ class Scan {
     const m = /^[-+]?\s*(?:\d+\.?\d*|\.\d+)/.exec(this.s.slice(this.i));
     if (!m) return undefined;
     this.i += m[0].length;
+    const mant = m[0].replace(/\s+/g, '');
+    // 429차: Sinumerik 지수 꼴 EX(설명서 R1=1.874EX8·R0=-0.1EX-5)는 앞 수만 읽고 남은 EX3을 따로 낱말로 갈라 X=1EX3이 X=1로 그려졌다 —
+    // 수에 바로 붙은 EX[+-]n을 값으로 받고, 넘치거나(무한) 0이 아닌 가수가 0으로 사라지면(설명서 값 범위 밖) 아래 E 꼴과 같은 원문으로 알린다
+    const sx = /^[Ee][Xx]([+-]?\d+)/.exec(this.s.slice(this.i));
+    if (sx) {
+      this.i += sx[0].length;
+      const v = parseFloat(`${mant}e${sx[1]}`);
+      if (!Number.isFinite(v) || (v === 0 && parseFloat(mant) !== 0)) throw new ExprError(`지수 글 '${mant}${sx[0]}'은(는) 읽지 않음`);
+      return v;
+    }
     // 392차: 수에 바로 붙은 지수 글(1E400·1.5E-3)은 남은 E400이 한 글자 주소 E로 갈려 경고 없이 앞 수만 값이 되었다(X=1E400 → X=1).
-    // Sinumerik 지수 꼴은 EX(1EX3)라 이 꼴을 값으로 받을지는 결정 거리 — 받지 않고 읽을 수 없는 블록으로 알린다(EX 꼴은 앞 그대로)
+    // Sinumerik 지수 꼴은 EX(위에서 받음 — 429차)라 E 하나 꼴을 값으로 받을지는 결정 거리 — 받지 않고 읽을 수 없는 블록으로 알린다
     const ex = /^[Ee][+-]?\d+/.exec(this.s.slice(this.i));
-    if (ex) throw new ExprError(`지수 글 '${m[0].replace(/\s+/g, '')}${ex[0]}'은(는) 읽지 않음`);
-    return parseFloat(m[0].replace(/\s+/g, ''));
+    if (ex) throw new ExprError(`지수 글 '${mant}${ex[0]}'은(는) 읽지 않음`);
+    return parseFloat(mant);
   }
   str(): string | undefined {
     this.ws();
