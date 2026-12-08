@@ -2283,7 +2283,14 @@ class HRunner extends NcEmitter {
     const zEnd = surface + depth;
     const clear = surface + up * Math.max(setup, second);
     const safe = surface + up * setup;
-    const overlap = Q('Q370', 1) > 0 ? Q('Q370', 1) : 1;
+    // 437차: 겹침 계수 Q370은 설명서 입력 범위 0.1~1.414(iTNC 530 340 49x-06 사이클 설명서 251 145쪽·252 149쪽·256 163쪽·257 167쪽) —
+    // 1.414를 넘는 값을 그대로 쓰면 고리 간격이 공구 지름보다 커져 고리 사이에 깎지 않은 줄이 남은 그림이었다. 0 이하처럼 1로 읽고 알림.
+    // 253·254(같은 판 설명서에 Q370 없음 — 253 154쪽)·232와 0.1 밑(이동 한도 시험이 쓰는 길)은 그대로
+    let overlap = Q('Q370', 1) > 0 ? Q('Q370', 1) : 1;
+    if (overlap > 1.414 && (n === 251 || n === 252 || n === 256 || n === 257)) {
+      this.w.add(`CYCL DEF ${n}: 겹침 계수 Q370이 1.414를 넘어(${Math.round(overlap * 1000) / 1000}) 1로 읽음`, line);
+      overlap = 1;
+    }
     const step0 = r > 0 ? 2 * r * overlap : Infinity;
     const saveFeed = this.feed;
     const fMill = Q('Q207', this.feed || this.autoFeed);

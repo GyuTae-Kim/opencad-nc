@@ -254,6 +254,7 @@
   "{0}: {1} 값이 없어 해석하지 못함": "{0}: nicht ausgewertet, weil der Wert {1} fehlt",
   "{0}: 가공 순서(order)가 문서 순서와 다른 요소 {1}개 — 문서 순서대로 그림": "{0}: Elemente mit abweichender Bearbeitungsreihenfolge (order): {1} — in Dokumentreihenfolge gezeichnet",
   "{0}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림": "{0}: Der Wert ist größer als die angrenzenden Elemente, die Ecke wird unverändert gezeichnet",
+  "{0}: 겹침 계수 Q370이 1.414를 넘어({1}) 1로 읽음": "{0}: Bahnüberlappungsfaktor Q370 ({1}) über 1.414, als 1 gelesen",
   "{0}: 구멍 수 {1}개가 한도 {2}개를 넘음": "{0}: Bohrungsanzahl {1} überschreitet das Limit von {2}",
   "{0}: 글 파일이 아닌 이진 자료로 보입니다. NC 프로그램은 글(텍스트) 파일이어야 합니다.": "{0}: Es scheint sich um Binärdaten zu handeln, nicht um eine Textdatei. NC-Programme müssen Textdateien sein.",
   "{0}: 급속·구멍 이동 뒤 모서리는 그대로 그림": "{0}: Ecken nach einer Eil- oder Bohrbewegung werden unverändert gezeichnet",
