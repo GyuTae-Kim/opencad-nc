@@ -2258,6 +2258,21 @@ class HRunner extends NcEmitter {
       if (v < 0) this.w.add(`CYCL DEF ${n}: 측면 여유 Q368이 음수(${Math.round(v * 1000) / 1000})여서 0으로 읽음`, line);
       return Math.max(0, v);
     };
+    // 440차: 크기 Q218·Q219·지름 Q223도 설명서 입력 범위 0~99999.9999(같은 판 143쪽 251·148쪽 252) — 음수면 알림이 「…이 없음」이었다
+    // (값은 있는데 「없음」은 틀린 글). 음수인 것마다 위 Q368 꼴로 알리고 참을 돌려준다 — 그리는 동작은 그대로(부르는 쪽이 0처럼 그리지 않음)
+    const negSize = (...ks: ('Q218' | 'Q219' | 'Q223')[]): boolean => {
+      let neg = false;
+      for (const k of ks) {
+        const v = Q(k);
+        if (!(v < 0)) continue;
+        const s = Math.round(v * 1000) / 1000;
+        if (k === 'Q218') this.w.add(`CYCL DEF ${n}: 크기 Q218이 음수(${s})여서 그리지 않음`, line);
+        else if (k === 'Q219') this.w.add(`CYCL DEF ${n}: 크기 Q219가 음수(${s})여서 그리지 않음`, line);
+        else this.w.add(`CYCL DEF ${n}: 지름 Q223이 음수(${s})여서 그리지 않음`, line);
+        neg = true;
+      }
+      return neg;
+    };
     let r = this.toolRadius();
     if (r === undefined) {
       this.w.add(`CYCL DEF ${n}: 공구 반지름을 몰라(TOOL DEF R 없음) 반지름 0으로 그림`, line);
@@ -2391,7 +2406,7 @@ class HRunner extends NcEmitter {
         cu = cu0 + off[0] * ca - off[1] * sa;
         cv = cv0 + off[0] * sa + off[1] * ca;
         if (!(Lx > 0 && Wy > 0)) {
-          this.w.add(`CYCL DEF ${n}: 크기(Q218·Q219)가 없음`, line);
+          if (!negSize('Q218', 'Q219')) this.w.add(`CYCL DEF ${n}: 크기(Q218·Q219)가 없음`, line);
           break;
         }
         if (n === 251) {
@@ -2478,7 +2493,7 @@ class HRunner extends NcEmitter {
         const D = Q('Q223');
         const al = sideAllow();
         if (!(D > 0)) {
-          this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
+          if (!negSize('Q223')) this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
           break;
         }
         if (n === 252) {
@@ -2536,7 +2551,7 @@ class HRunner extends NcEmitter {
         cv = cv0 + shiftL * sa;
         const rr = Ws / 2 - r - al;
         if (!(Ls > 0 && Ws > 0) || rr < -1e-9 || half < -1e-9) {
-          this.w.add('CYCL DEF 253: 홈 크기(Q218·Q219)가 없거나 공구가 홈보다 큼', line);
+          if (!negSize('Q218', 'Q219')) this.w.add('CYCL DEF 253: 홈 크기(Q218·Q219)가 없거나 공구가 홈보다 큼', line);
           break;
         }
         const widths: number[] = [];
@@ -2843,7 +2858,7 @@ class HRunner extends NcEmitter {
         if (round) {
           const D = Q('Q223');
           if (!(D > 0)) {
-            this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
+            if (!negSize('Q223')) this.w.add(`CYCL DEF ${n}: 지름(Q223)이 없음`, line);
             break;
           }
           hx = D / 2 + side;
@@ -2853,7 +2868,7 @@ class HRunner extends NcEmitter {
           const Lx = Q('Q218');
           const Wy = Q('Q219');
           if (!(Lx > 0 && Wy > 0)) {
-            this.w.add(`CYCL DEF ${n}: 크기(Q218·Q219)가 없음`, line);
+            if (!negSize('Q218', 'Q219')) this.w.add(`CYCL DEF ${n}: 크기(Q218·Q219)가 없음`, line);
             break;
           }
           const al = Q('Q221');
@@ -3832,8 +3847,13 @@ class HRunner extends NcEmitter {
       return;
     }
     const op = Math.round(Q('Q215'));
-    const sideAllow = Math.max(0, Q('Q368'));
-    const floorAllow = Math.max(0, Q('Q369'));
+    // 440차: 측면 여유 Q368·바닥 여유 Q369가 음수면 경고 없이 0이었다 — 그림은 그대로(0으로 읽음) 두고 436차 포켓·홈·보스 사이클 꼴로 알림
+    const sideQ = Q('Q368');
+    const floorQ = Q('Q369');
+    if (sideQ < 0) this.w.add(`${C}: 측면 여유 Q368이 음수(${Math.round(sideQ * 1000) / 1000})여서 0으로 읽음`, line);
+    if (floorQ < 0) this.w.add(`${C}: 바닥 여유 Q369가 음수(${Math.round(floorQ * 1000) / 1000})여서 0으로 읽음`, line);
+    const sideAllow = Math.max(0, sideQ);
+    const floorAllow = Math.max(0, floorQ);
     const finSide = (op === 0 || op === 2) && sideAllow > 0;
     const finFloor = (op === 0 || op === 2) && floorAllow > 0;
     let rough = op !== 2;
