@@ -297,6 +297,8 @@
   "{0}: 이어 쓸 앞 G5가 없는데 I·J가 없음 — 끝점까지 직선으로 그림": "{0}: I, J are missing and there is no preceding G5 to continue — drawn as a straight line to the end point",
   "{0}: 작업 평면 밖으로 움직이는 모서리는 그대로 그림": "{0}: corners that leave the working plane are drawn unchanged",
   "{0}: 절입 깊이(첫 블록 {1})가 없어 다듬질 윤곽만 그림": "{0}: No infeed depth (first block {1}), so only the finishing contour is drawn",
+  "{0}: 점 수 Q241이 1보다 작아({1}) 1로 읽음": "{0}: number of operations Q241 ({1}) below 1, read as 1",
+  "{0}: 점 수 Q241이 정수가 아니어서({1}) 반올림해 읽음": "{0}: number of operations Q241 ({1}) not a whole number, rounded",
   "{0}: 조정점 I·J가 없음 — 끝점까지 직선으로 그림": "{0}: no control point I, J — drawn as a straight line to the end point",
   "{0}: 진입 값(entryL·entryZ)·공구 추가 오프셋(toolExtraOffset)은 그리지 않음": "{0}: entry values (entryL·entryZ) and extra tool offset (toolExtraOffset) are not drawn",
   "{0}: 측면 여유 Q368이 음수({1})여서 0으로 읽음": "{0}: negative side allowance Q368 ({1}) read as 0",

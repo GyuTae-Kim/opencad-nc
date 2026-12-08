@@ -1488,7 +1488,13 @@ class HRunner extends NcEmitter {
       const r = Math.abs(dia) / 2;
       const a0 = Q('Q245');
       const a1 = Q('Q246', 360);
-      const cnt = Math.max(1, Math.round(Q('Q241', 1)));
+      // 447차: 점 수 Q241은 설명서 입력 범위 1~99999의 정수(iTNC 530 사이클 설명서 글 판 6.2절 174쪽 — 같은 쪽 Q244와 달리 소수 자리 없음)
+      // — 1 밑·소수를 경고 없이 1로 올리거나 반올림했다. 그림은 그대로(1 밑은 한 점, 소수는 반올림) 두고 440차 꼴로 알림
+      // (99999 넘음은 이동 한도 시험이 아주 큰 점 수로 한도를 넘기는 길이라 그대로)
+      const cntQ = Q('Q241', 1);
+      if (cntQ < 1) this.w.add(`CYCL DEF ${n}: 점 수 Q241이 1보다 작아(${Math.round(cntQ * 1000) / 1000}) 1로 읽음`, line);
+      else if (!Number.isInteger(cntQ)) this.w.add(`CYCL DEF ${n}: 점 수 Q241이 정수가 아니어서(${Math.round(cntQ * 1000) / 1000}) 반올림해 읽음`, line);
+      const cnt = Math.max(1, Math.round(cntQ));
       let step = Q('Q247');
       const full = Math.abs(Math.abs(a1 - a0) - 360) < 1e-9;
       if (!step) step = cnt > 1 ? (a1 - a0) / (full ? cnt : cnt - 1) : 0;
