@@ -63,11 +63,11 @@ describe('392차 수에 붙은 지수 글(Siemens)', () => {
     expect(view('G1 X10 E5')).toEqual(view('G1 X10'));
   });
 
-  it('Sinumerik 지수 꼴 EX(1EX3)는 받지 않는다 — 확인만: 앞 그대로 낱말 EX3을 무시한다고 알리고 X=1로 간다', () => {
+  it('Sinumerik 지수 꼴 EX(1EX3)는 429차가 값으로 받는다 — 낱말 EX3 무시 알림 없이 X=1000으로 간다(tests/sinexp429.test.ts)', () => {
     const v = view('G1 X=1EX3 Y5');
     expect(unread(v.warns)).toEqual([]);
-    expect(v.warns).toContain("Siemens 낱말 'EX3'은(는) 무시함");
-    expect(v.box).toEqual(view('G1 X=1 Y5').box);
+    expect(v.warns).not.toContain("Siemens 낱말 'EX3'은(는) 무시함");
+    expect(v.box).toEqual(view('G1 X=1000 Y5').box);
   });
 
   it('새 까닭은 네 사전에 있고 옮기면 한글이 남지 않는다(지수 글은 그대로)', () => {
