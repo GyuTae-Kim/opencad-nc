@@ -182,12 +182,16 @@ class Values {
     return v;
   }
 
-  /** 있으면 읽고, 없거나 읽을 수 없으면 undefined. 380차: loud면 판재 값 한도로 못 읽은 값을 알림(기본값으로 갈음하는 자리 — 줄 구멍이 경고 없이 한 구멍으로 줄지 않게) */
+  /**
+   * 있으면 읽고, 없거나 읽을 수 없으면 undefined. 380차: loud면 판재 값 한도로 못 읽은 값을 알림(기본값으로 갈음하는 자리 — 줄 구멍이 경고 없이 한 구멍으로 줄지 않게).
+   * 459차: loud면 값이 있는데 숫자로도 식으로도 읽지 못한 값(no="abc"·xi="?")도 num()과 같은 꼴로 알림 — 읽는 값(기본값)·그림은 그대로. 빈 값은 빠진 값이라 알리지 않음.
+   */
   opt(name: string, loud = false): number | undefined {
     const raw = this.f.get(name);
     const v = this.nums.value(raw);
-    const big = v === undefined && loud ? this.nums.tooBig(`${this.f.label} ${name}`, raw) : undefined;
-    if (big) this.w.add(big, this.line);
+    if (v === undefined && loud && raw !== undefined && raw.trim()) {
+      this.w.add(this.nums.tooBig(`${this.f.label} ${name}`, raw) ?? `${this.f.label}: ${name} 값('${raw.trim()}')을 숫자로 읽을 수 없어 기본값으로 봄`, this.line);
+    }
     return v;
   }
 
@@ -1033,7 +1037,8 @@ function readPgiElement(b: PanelBuilder, nums: Numbers, el: XmlElement): void {
         let at: Vec3 | undefined;
         if (x !== undefined && y !== undefined) {
           if (face) {
-            const [a, bb] = b.inFace(face, x, y, v.opt('z') ?? 0);
+            // 459차: 옆면 높이 z를 읽지 못하면 0(아랫변)으로 읽되 알림(줄 구멍 간격과 같은 꼴)
+            const [a, bb] = b.inFace(face, x, y, v.opt('z', true) ?? 0);
             at = b.surface(face, a, bb);
             base.face = face;
           } else at = [x, y, b.T];
