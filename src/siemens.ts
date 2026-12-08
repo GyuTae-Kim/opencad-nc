@@ -1547,7 +1547,8 @@ class SiemensRunner extends Runner {
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
     const moved = moveAxes !== 0;
     for (const c of calls) {
-      if (/^CYCLE8\d$|^CYCLE840$/.test(c.name)) this.sCycle(c.name, c.args, line);
+      // 445차: 바로 부름도 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 `8\d`가 표에 없는 CYCLE80도 받아 알림 없이 CYCLE81 드릴로 그렸다(이제 아래 「지원하지 않음」 알림 길)
+      if (/^CYCLE8[1-9]$|^CYCLE840$/.test(c.name)) this.sCycle(c.name, c.args, line);
       else if (c.name === 'HOLES1' || c.name === 'HOLES2') this.holes(c.name, c.args, line);
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
