@@ -63,6 +63,7 @@
   "CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)": "Geschwenkte Ebene CYCLE800 wird nicht unterstützt (ohne Transformation gezeichnet)",
   "CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음": "CYCLE800: Maschinenkinematik (Schwenkdatensatz _TC) unbekannt, daher wird die geschwenkte Ebene nur durch Drehen der Werkstückkoordinaten gezeichnet — Rückzug (_FR) und Rundachsbewegungen werden nicht gezeichnet",
   "DIN/ISO G53(원점 표)는 읽지 않음": "DIN/ISO G53 (Nullpunkttabelle) wird nicht gelesen",
+  "DIN/ISO G54(원점 이동)의 낱말 '{0}'은(는) 무시함": "Wort '{0}' in DIN/ISO G54 (Nullpunktverschiebung) wird ignoriert",
   "DIN/ISO G80(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)": "DIN/ISO G80 (geschwenkte Bearbeitungsebene) wird nicht unterstützt (ohne Transformation gezeichnet)",
   "D{0} 함수는 지원하지 않음": "Funktion D{0} wird nicht unterstützt",
   "END{0}에 맞는 WHILE·DO가 없음": "Es gibt kein WHILE·DO, das zu END{0} passt",

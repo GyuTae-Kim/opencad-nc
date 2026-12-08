@@ -520,7 +520,12 @@ class HRunner extends NcEmitter {
       if (g(83)) return ['CYCL DEF 1.0', `CYCL DEF 1.1 SET UP ${pv('1')}`, `CYCL DEF 1.2 DEPTH ${pv('2')}`, `CYCL DEF 1.3 PECKG ${pv('3')}`, `CYCL DEF 1.4 DWELL ${pv('4')}`, `CYCL DEF 1.5 F${pv('5')}`];
       return ['CYCL DEF 2.0', `CYCL DEF 2.1 SET UP ${pv('1')}`, `CYCL DEF 2.2 DEPTH ${pv('2')}`, `CYCL DEF 2.3 DWELL ${pv('3')}`, `CYCL DEF 2.4 F${pv('4')}`];
     }
-    if (g(54)) return ['CYCL DEF 7.0', ...['X', 'Y', 'Z'].filter(has).map((a, k) => `CYCL DEF 7.${k + 1} ${inc}${a}${sgn(word(a)!)}`)];
+    // 425차: X·Y·Z 아닌 축 낱말(회전축 A·B·C·평행축 U·V·W — `G54 X+10 A+90`)은 옮기는 글에 들지 않아 경고 없이 빠졌다 —
+    // 이 뷰어는 그 축의 원점 이동을 그리지 않으므로 그림은 그대로 두고 낱말마다 알림(평문 `CYCL DEF 7.1 A+90`은 401차부터 알림)
+    if (g(54)) {
+      for (const w of W) if (/^[ABCUVW]$/.test(w.k)) this.w.add(`DIN/ISO G54(원점 이동)의 낱말 '${w.k}${w.v}'은(는) 무시함`, line);
+      return ['CYCL DEF 7.0', ...['X', 'Y', 'Z'].filter(has).map((a, k) => `CYCL DEF 7.${k + 1} ${inc}${a}${sgn(word(a)!)}`)];
+    }
     if (g(28)) return ['CYCL DEF 8.0', `CYCL DEF 8.1 ${['X', 'Y', 'Z'].filter(has).join(' ')}`.trim()];
     // 424차: H·F 낱말이 없으면 `ROT+0`·`SCL1`로 옮겨 앞서 건 회전·배율을 말없이 풀었다 — 「풂」으로 읽을지 앞 변환을 둘지는
     // 설명서 근거가 없는 결정 거리라 그림은 그대로 두고 Fanuc G68·G51 꼴(「…이 없어 0도로 봄」·「1로 봄」)로 알림.
