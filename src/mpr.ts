@@ -562,6 +562,13 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       if (/^\s*standard\s*$/i.test(v)) return dflt;
       return evalExpr(v, m.line, `${m.name} ${key}`, key === 'AN' ? Infinity : PANEL_VALUE_MAX) ?? dflt;
     };
+    // 위치·깊이 값(XA·YA·TI)이 없거나 비면 0으로 본다 — 빠졌을 때 기계가 무엇을 하는지 근거가 없어 그림은 그대로 두고,
+    // 판 모서리·깊이 0으로 말없이 그리지 않게 알린다(457차). 식을 읽지 못한 값은 evalExpr가 이미 알린다.
+    const need = (key: string): number => {
+      const v = p[key];
+      if (v === undefined || v === '') w.add(`${m.name}에 ${key} 값이 없어 0으로 봄`, m.line);
+      return num(key, 0)!;
+    };
     let enabled = true;
     if (p['??'] !== undefined && num('??', 1) === 0) enabled = false;
     if (p.EN !== undefined && num('EN', 1) === 0) enabled = false;
@@ -575,10 +582,10 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       w.add(`좌표계 KO=${ko}은(는) 기본 좌표계(위 면)로 봄`, m.line);
     switch (kind) {
       case 'drillV': {
-        const x0 = num('XA', 0)!;
-        const y0 = num('YA', 0)!;
+        const x0 = need('XA');
+        const y0 = need('YA');
         const du = num('DU', 0)!;
-        const ti = num('TI', 0)!;
+        const ti = need('TI');
         const an = Math.max(1, Math.round(num('AN', 1)!));
         const ab = num('AB', 32)!;
         const wi = (num('WI', 0)! * Math.PI) / 180;
@@ -602,11 +609,11 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         break;
       }
       case 'drillH': {
-        const x0 = num('XA', 0)!;
-        const y0 = num('YA', 0)!;
+        const x0 = need('XA');
+        const y0 = need('YA');
         const z0 = num('ZA', thick / 2)!;
         const du = num('DU', 0)!;
-        const ti = num('TI', 0)!;
+        const ti = need('TI');
         const an = Math.max(1, Math.round(num('AN', 1)!));
         const ab = num('AB', 32)!;
         const bm = (p.BM ?? '').toUpperCase();
@@ -648,8 +655,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         break;
       }
       case 'groove': {
-        const xa = num('XA', 0)!;
-        const ya = num('YA', 0)!;
+        const xa = need('XA');
+        const ya = need('YA');
         let xe = num('XE');
         let ye = num('YE');
         if (xe === undefined || ye === undefined) {
@@ -661,7 +668,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
           }
         }
         const nb = num('NB', 4)!;
-        const ti = num('TI', num('ZA', 0))!;
+        // 깊이는 TI, 없으면 ZA — 둘 다 없거나 빌 때만 0으로 보고 알린다
+        const ti = (p.TI ?? '') !== '' || (p.ZA ?? '') !== '' ? num('TI', num('ZA', 0))! : need('TI');
         const op: MprBoxOp = { ...base, kind: 'groove', depth: ti, width: nb };
         if (xe !== undefined && ye !== undefined) {
           const len = Math.hypot(xe - xa, ye - ya);
