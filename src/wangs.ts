@@ -1074,7 +1074,21 @@ export function parseKdtXml(input: Uint8Array | ArrayBuffer | string, opts: Pane
   for (const o of outlineEl ? xmlChildren(outlineEl, 'Vertex') : []) {
     const x = nums.value(xmlField(o, 'X1'));
     const y = nums.value(xmlField(o, 'Y1'));
-    if (x !== undefined && y !== undefined) corners.push({ x, y, bulge: nums.value(xmlField(o, 'Bulge')) ?? 0 });
+    const bulge = nums.value(xmlField(o, 'Bulge'));
+    const kept = x !== undefined && y !== undefined;
+    if (kept) corners.push({ x, y, bulge: bulge ?? 0 });
+    // 449차: 못 읽은 X1·Y1은 그 꼭짓점이 경고 없이 빠지고(판 윤곽이 바뀜) 못 읽은 Bulge는 경고 없이 곧은 변이 되었다 — 읽는 법은 그대로
+    // 두고 그 꼭짓점 줄에 알림(판재 값 한도 넘음은 PGI 외곽선 380차와 같은 원문). 없거나 빈 Bulge는 곧은 변이 기본이라 알리지 않는다
+    for (const [k, v] of [['X1', x], ['Y1', y], ['Bulge', bulge]] as const) {
+      const raw = (xmlField(o, k) ?? '').trim();
+      if (v !== undefined || (k === 'Bulge' && (!raw || !kept))) continue;
+      const msg = !raw
+        ? `XML: 외곽선 꼭짓점의 ${k} 값이 없어 그 꼭짓점을 뺌`
+        : k === 'Bulge'
+          ? `XML: 외곽선 꼭짓점의 Bulge 값('${raw}')을 숫자로 읽을 수 없어 곧은 변으로 봄`
+          : `XML: 외곽선 꼭짓점의 ${k} 값('${raw}')을 숫자로 읽을 수 없어 그 꼭짓점을 뺌`;
+      w.add(nums.tooBig(`<${o.name}> ${k}`, raw) ?? msg, o.line);
+    }
   }
   const b = new PanelBuilder(L, W, T, w, panelOutline(corners, L, W));
   if (panels.length > 1) w.add(`XML: 판이 ${panels.length}개 — 첫 판만 읽음`, panels[1]!.line);
