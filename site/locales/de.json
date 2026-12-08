@@ -65,6 +65,7 @@
   "DIN/ISO G53(원점 표)는 읽지 않음": "DIN/ISO G53 (Nullpunkttabelle) wird nicht gelesen",
   "DIN/ISO G54(원점 이동)의 낱말 '{0}'은(는) 무시함": "Wort '{0}' in DIN/ISO G54 (Nullpunktverschiebung) wird ignoriert",
   "DIN/ISO G28(대칭)의 낱말 '{0}'은(는) 무시함": "Wort '{0}' in DIN/ISO G28 (Spiegelung) wird ignoriert",
+  "DIN/ISO 낱말 '{0}'의 값을 읽지 못해 무시함": "Wert des DIN/ISO-Worts '{0}' nicht lesbar — wird ignoriert",
   "CYCL DEF 8.1(대칭)의 낱말 '{0}'은(는) 무시함": "Wort '{0}' in CYCL DEF 8.1 (Spiegelung) wird ignoriert",
   "G04(휴지)에 F가 없어 0초로 봄": "In G04 (Verweilen) gibt es kein F, daher wird angenommen, dass es 0 Sekunden beträgt.",
   "DIN/ISO G80(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)": "DIN/ISO G80 (geschwenkte Bearbeitungsebene) wird nicht unterstützt (ohne Transformation gezeichnet)",

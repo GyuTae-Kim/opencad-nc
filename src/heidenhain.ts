@@ -480,7 +480,11 @@ class HRunner extends NcEmitter {
         .map((a) => `${inc}${a}${sgn(word(a)!)}`)
         .join(' ');
     const ms = W.filter((w) => w.k === 'M').map((w) => `M${w.v}`);
-    const feed = has('F') ? ` F${word('F')}` : '';
+    // 451차: 값만 빈 F(`G01 X+10 F`·`F+` — 낱말 정규식 값 '')는 ` F`로 옮겨져 평문이 말없이 버렸다(앞 이송 그대로 — 그림은
+    // F 없는 블록과 같음). 어떻게 옮길지 설명서 근거가 없어 빈 F는 옮기지 않고, 이송을 쓰는 블록(G79·이동)에서 391차 좌표 낱말 꼴로 알림
+    const emptyWord = (k: string): void => this.w.add(`DIN/ISO 낱말 '${k}'의 값을 읽지 못해 무시함`, line);
+    const fv = word('F');
+    const feed = fv ? ` F${fv}` : '';
     const g = (n: number): boolean => gs.includes(n);
     // 블록 꼴
     if (g(30) || g(31)) {
@@ -502,7 +506,14 @@ class HRunner extends NcEmitter {
       if (ms.length) out.push(ms.join(' '));
       return out;
     }
-    if (g(98) && has('L')) return [`LBL ${word('L')}`];
+    if (g(98) && has('L')) {
+      // 451차: 값만 빈 L(`G98 L`·`L+`)은 `LBL `(이름 없는 표지)로 옮겨져 평문이 말없이 넘겼다 — 어느 표지로 둘지 근거가 없어
+      // 옮기지 않고(그림 그대로 — 이름 없는 LBL은 아무것도 하지 않았음) 빈 F와 같은 알림
+      const lv = word('L');
+      if (lv) return [`LBL ${lv}`];
+      emptyWord('L');
+      return [];
+    }
     // 395차: L n,m의 m을 낱말 정규식의 `,\d+`로만 읽어 글자·Q 변수·빠진 값·음수(L1,abc·L1,Q5·L1,·L1,-2)는 부르기 블록이
     // 경고 없이 빠지고, 소수·지수 글(L1,2.5·L1,1E400)은 앞 자릿수만큼 반복했다 — 쉼표 뒤 글을 그대로 REP로 넘겨 394차 평문 꼴
     // (수 글만 읽고 그 밖은 반복하지 않되 알림)을 따른다. m이 수 글 0이면 앞 그대로 반복 없는 부르기
@@ -523,7 +534,10 @@ class HRunner extends NcEmitter {
     const sl = gs.find((n) => n >= 120 && n <= 125);
     if (sl !== undefined) return [`CYCL DEF ${sl - 100} ${rest || W.filter((w) => w.k !== 'G').map((w) => w.k + w.v).join(' ')}`.trim()];
     if (g(37)) return ['CYCL DEF 14.0', `CYCL DEF 14.1 ${[...t.matchAll(/P\d+\s*\+?(\d+)/gi)].map((m) => m[1]).join(' /')}`];
-    if (g(79)) return [`CYCL CALL${feed}${ms.length ? ' ' + ms.join(' ') : ''}`];
+    if (g(79)) {
+      if (fv === '') emptyWord('F');
+      return [`CYCL CALL${feed}${ms.length ? ' ' + ms.join(' ') : ''}`];
+    }
     if (g(83) || g(84)) {
       // 옛 사이클 1(쪼기)·2(탭): P01 안전 거리 P02 깊이 P03 절입(탭은 휴지) P04 휴지(탭은 이송) P05 이송
       const pv = (k: string): string => {
@@ -575,6 +589,7 @@ class HRunner extends NcEmitter {
       return [`${g(24) ? `CHF ${r}` : `RND R${r}`}${f !== undefined ? ` F${f}` : ''}`];
     }
     if (g(26) || g(27)) this.w.add('APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림', line);
+    if (fv === '') emptyWord('F');
     // 원 중심(극) I·J·K, G29 = 마지막 자리
     const ijk = ['I', 'J', 'K'].filter(has);
     if (ijk.length) out.push(`CC ${ijk.map((k) => `${inc}${'XYZ'['IJK'.indexOf(k)]}${sgn(word(k)!)}`).join(' ')}`);
