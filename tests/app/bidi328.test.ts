@@ -326,8 +326,9 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
 /**
  * src/app 파일별 그 줄 수(.runtime/r328/bidi-table.md) — 새 자리가 생기면 가둠(마디 CSS·dir, 속성·제목 FSI…PDI)을 보고 표에.
  * 347차 panel-info.ts 13 → 14: 공구 표 줄 풍선 글(여러 파일 작업의 「처음 나온 줄 파일 · N」 — 속성이라 mixText가 FSI…PDI로 가둠)
+ * 473차 app.ts 19 → 21: 「읽지 않은 파일」 알림의 까닭 두 줄(unreadWhy — 이진 글·읽기 실패 글, 머리와 같은 mixSpan 마디라 파일 글 칸 CSS가 가둠)
  */
-const PLACES: Record<string, number> = { 'app.ts': 19, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 2, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'sim.ts': 8 };
+const PLACES: Record<string, number> = { 'app.ts': 21, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 2, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'sim.ts': 8 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

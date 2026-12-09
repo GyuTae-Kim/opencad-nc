@@ -51,6 +51,8 @@ type Row = [string, string, number, string];
 const PIECES: Row[] = [
   ['src/app/filetext.ts', "sep = ' · '", 1, '둠 — joinMixed 기본 나눔(재생 상태 modal), 두 언어 「 · 」 다수'],
   ['src/app/app.ts', "bad.join(', ')", 3, '뺌 — 파일 이름 목록(파일 글 칸)'],
+  // 473차: 「읽지 않은 파일」 알림의 이진 까닭(unreadWhy — 이진으로 뺀 파일 이름 목록)
+  ['src/app/app.ts', "bin.join(', ')", 1, '뺌 — 파일 이름 목록(파일 글 칸)'],
   ['src/app/app.ts', "statusParts(d).join(' · ')", 1, '둠 — 상태 줄'],
   ['src/app/app.ts', "...(sp ? [' · ', h('span', {}, sp[0])", 1, '둠 — 상태 줄 스냅 짝'],
   ['src/app/app.ts', "...(lock ? [' · ', h('span', { class: 'st-lock' }, lock)]", 1, '둠 — 상태 줄 잠금'],
@@ -70,7 +72,8 @@ const PIECES: Row[] = [
 ];
 const BETWEENS: Row[] = [
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
-  ['src/app/app.ts', '}: ${BINARY_MESSAGE}`', 2, '사전 틀 — 「{0}: 글 파일이 아닌 …」(값이 꼴을 정함)'],
+  // 473차: 셋째 — 「읽지 않은 파일」 알림의 이진 까닭(unreadWhy — 같은 사전 틀)
+  ['src/app/app.ts', '}: ${BINARY_MESSAGE}`', 3, '사전 틀 — 「{0}: 글 파일이 아닌 …」(값이 꼴을 정함)'],
   // 325차: 까닭을 errorParts로(날 글은 lang="en" 자리, 날 글만이면 원문 「파일을 읽지 못했습니다(…).」 — 틀 「{0}: {1}」·「{0}: 파일을 읽지 못했습니다({1}).」) — 줄 수 그대로
   ['src/app/app.ts', '}: ${errorParts(e, true, true)}`)', 3, '224차 틀 「{0}: {1}」 — 열기 오류 「이름: 까닭」(openUrl·openBuffer, 274차 addFiles 사본 실패)'],
   ['src/app/app.ts', '}: ${emptyProgramParts(res)}`)', 1, '224차 틀 「{0}: {1}」 — 그릴 것이 없는 프로그램 알림'],
@@ -142,11 +145,12 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 19줄·두 보간 사이 34줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 20줄·두 보간 사이 35줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([19, 34]);
+    // 473차: 조각 글 19 → 20·두 보간 사이 34 → 35(app.ts unreadWhy 이진 까닭 한 줄 — 「bin.join(', ')」·「{0}: 글 파일이 아닌 …」)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([20, 35]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
