@@ -910,7 +910,8 @@ export class NcEmitter {
     const S = this.pos;
     const e = [x, y, z];
     if (!t) {
-      this.w.add(`${label} 앞에 방향을 정할 요소가 없음 — 직선으로 그림`, line);
+      // 474차: 「직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만
+      if (this.lineFits(x, y, z)) this.w.add(`${label} 앞에 방향을 정할 요소가 없음 — 직선으로 그림`, line);
       this.emit(MOVE_FEED, x, y, z, line);
       return;
     }
