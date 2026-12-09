@@ -259,15 +259,18 @@ afterEach(() => {
 /** src/app 파일별 기다림 줄 수(주석 줄 뺌) — .runtime/r327/overlap-table.md 1A */
 // 364차: 탭 복귀 최근 문서 다시 읽기(app.ts reloadRecent 읽기·다시 그리기 둘 39 → 41, recent.ts list가 tryList를 부름 11 → 12 — tests/app/recenttabs364)
 // G코드 사전 「재생」(?demo=): openDemo의 예제 조각 받기·시작 주소의 openDemo 기다림 둘 41 → 43(막는 꼴은 아래 GUARDS — openSample과 같은 꼴)
-const SITES: Record<string, number> = { 'app.ts': 43, 'recent.ts': 12, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 유입 ④-1(파일 주소로 열기): 다른 사이트 확인 창 조각 받기(openStartUrl — 받는 사이·묻는 사이 다른 열기면 버림 — GUARDS moved)·「주소로 열기」 조각 받기 then(addressOpen)·
+// 링크 복사 클립보드 then 둘(결과는 알림뿐 — 문서를 바꾸지 않음) 43 → 47
+const SITES: Record<string, number> = { 'app.ts': 47, 'recent.ts': 12, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
   // 472차: 버린 열기의 실패도 알리지 않는다 — openFile 이진 막음·읽기 실패, openSample 예제 조각 받기 실패 앞 견줌 셋 11 → 14, 9 → 12
   // G코드 사전 「재생」 openDemo: openSample과 같은 받기 실패 앞·받은 뒤 견줌 둘 14 → 16, 12 → 14(받는 사이 다른 열기·Esc면 예제를 열지 않고 실패도 알리지 않음)
-  ['app.ts', 'seq !== this.loadSeq', 16],
+  // 유입 ④-1: openStartUrl의 moved(확인 창 조각을 받는 사이·묻는 사이 다른 열기·Esc면 받지 않음) 16 → 17, 14 → 15
+  ['app.ts', 'seq !== this.loadSeq', 17],
   ['app.ts', 'seq === this.loadSeq', 7],
-  ['app.ts', 'turn !== this.openTurn', 14],
+  ['app.ts', 'turn !== this.openTurn', 15],
   // 364차: 탭 복귀 다시 읽기(reloadRecent)도 그사이 그린 목록이 있으면 버린다 1 → 2
   ['app.ts', 'seq !== this.recentSeq', 2],
   // 350차: PNG 저장도 그림을 기다린 뒤 떠난 문서면 버린다(성공·실패 길 둘 — 다시 읽기 하나와 셋)
@@ -276,6 +279,8 @@ const GUARDS: [string, string, number][] = [
   ['app.ts', 'this.fetchAbort?.abort()', 2],
   ['app.ts', 'this.pngBusy) return', 1],
   ['app.ts', 'if (this.keysHelp) return;', 1],
+  // 유입 ④-1: 「주소로 열기」 상자를 받는 중·열린 동안 다시 열지 않음(단축키 창 keysHelp 꼴)
+  ['app.ts', 'if (this.addressOpen) return;', 1],
   ['app.ts', 'this.simLoad === p', 1],
   ['i18n.ts', 'if (mine === turn) failed(next);', 1],
   ['i18n.ts', 'if (mine !== turn) return;', 1],

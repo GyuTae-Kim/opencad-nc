@@ -97,3 +97,68 @@ body:has(.sc-back) .toast {
   color: var(--text-dim);
   font-size: 12px;
 }
+/* 주소로 열기 상자 둘(url-dialog.ts — 다른 사이트 파일 묻기·「주소로 열기」): 위 단축키 창 꼴(.sc-back·.sc-box·.sc-head)에 본문·단추 줄.
+   폭 320 CSS px에서도 가로 굴림 없이 — 주소 전체(고정폭)는 아무 자리에서나 줄을 바꾸고, 단추 줄은 넘치면 다음 줄로(WCAG 1.4.10) */
+.ud-box {
+  width: min(30rem, 100%);
+}
+.ud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ud-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ud-url {
+  display: block;
+  padding: 6px 8px;
+  border: 1px solid var(--border-faint);
+  border-radius: 6px;
+  background: var(--bg-input);
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.ud-name {
+  font-weight: 700;
+}
+.ud-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+}
+/* 받지 않는 주소(aria-invalid): 숫자 칸(styles.css .num-input)과 같은 꼴 — 2px 위험 색 테두리(색만이 아니고 강제 색 모드에도 굵기가 남음) */
+.ud-input[aria-invalid='true'] {
+  border-width: 2px;
+  border-color: var(--danger);
+}
+.ud-hint {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.ud-error {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.ud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -37,7 +37,9 @@ const RESERVED = /^(?:localhost|127\.0\.0\.1|x|\[|example\.com|(?:[\w-]+\.)*(?:t
 /** 예약 이름이 아닌 바깥 이름 — 시험 안 글로만 쓰는 우리 공개 주소(부르지 않음) [이름, 까닭] */
 const PUBLIC: Readonly<Record<string, string>> = {
   'gyutae-kim.github.io': '언어 주소·og 그림 주소 글과 JSDOM url 옵션(resources 없음 — 받지 않음) — i18n·format 시험',
-  'github.com': '배포 실패 경고 글의 실행 주소 자료(readable319 — 글로 견줌)',
+  'github.com': '배포 실패 경고 글의 실행 주소 자료(readable319 — 글로 견줌)·공개 G코드 파일의 GitHub 파일 쪽 주소 글(openurl-share — 원본 주소로 바꾸는 규칙, fetch 대역)',
+  // 유입 ④-1: GitHub 파일 쪽 주소를 바꾼 원본 파일 주소(site-kit githubRawUrl)는 이 이름이어야 해 예약 이름으로 바꿀 수 없다 — 받기는 fetch 대역(받지 않음)
+  'raw.githubusercontent.com': '공개 G코드 파일의 원본 파일 주소 글(openurl-share — 다른 사이트 확인 창·받기 설정 견줌, fetch 대역)',
 };
 const host = (h: string): string => h.replace(/^.*@/, '').replace(/:\d+$/, '');
 

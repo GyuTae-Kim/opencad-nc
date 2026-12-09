@@ -351,6 +351,8 @@ const ICON_DOES: Readonly<Record<string, RegExp>> = {
   toHere: /까지 그리기$/,
   open: /열기$/,
   sample: /^예제 열기$/,
+  // 유입 ④-1: 시작 화면 「주소로 열기」(파일 주소로 열기 상자를 연다)
+  link: /^주소로 열기$/,
   drop: /^NC 파일을/,
   fit: /^전체 보기$/,
   views: /^표준 뷰$/,

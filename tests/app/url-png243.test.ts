@@ -99,7 +99,9 @@ const OPEN = {
   empty: '열 파일 주소(?open=)가 비어 있습니다.',
   bad: '열 파일 주소(?open=)가 올바르지 않습니다.',
   http: '열 파일 주소는 http·https 주소여야 합니다.',
-  other: '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.',
+  // 유입 ④-1: 다른 사이트 파일은 https만(묻고 연다)·사용자 이름·암호가 든 주소는 받지 않는다(site-kit resolveOpenUrl — 290차 「다른 사이트의 파일은 열지 않습니다」를 대신함)
+  insecure: '다른 사이트의 파일은 https 주소만 열 수 있습니다.',
+  credentials: '사용자 이름·암호가 든 파일 주소는 열지 않습니다.',
 };
 const SHARE_MISSING = '공유한 파일을 이 브라우저에서 찾지 못했습니다. 열기로 직접 여십시오.';
 const SAVED = '지금 화면을 PNG로 저장했습니다.';
@@ -295,11 +297,13 @@ describe('A. ?open= — 받을 수 없는 주소는 받기 전에 거르거나 �
     ['?open=', OPEN.empty],
     ['?open=%20%20', OPEN.empty],
     ['?open=http://[', OPEN.bad],
-    ['?open=https://other.example/part.nc', OPEN.other],
-    ['?open=//other.example/part.nc', OPEN.other],
-    ['?open=http://localhost:3000@other.example/part.nc', OPEN.other],
+    // 다른 사이트 https 파일(?open=https://other.example/…)은 묻는다 — tests/app/openurl-share.test.ts
+    ['?open=//other.example/part.nc', OPEN.insecure],
+    ['?open=http://other.example/part.nc', OPEN.insecure],
+    ['?open=http://localhost:3000@other.example/part.nc', OPEN.credentials],
+    ['?open=https://user:pw@other.example/part.nc', OPEN.credentials],
   ];
-  it('A1 javascript:·data:·file:·blob:·빈 값·깨진 주소·다른 출처 — 받지 않고 그 까닭 글, 덮개 없음, 그 뒤 예제가 열린다', async () => {
+  it('A1 javascript:·data:·file:·blob:·빈 값·깨진 주소·다른 사이트 http·사용자 이름 든 주소 — 받지 않고 그 까닭 글, 덮개 없음, 그 뒤 예제가 열린다', async () => {
     for (const [q, want] of refused) {
       uncaught.length = 0;
       fetched.length = 0;

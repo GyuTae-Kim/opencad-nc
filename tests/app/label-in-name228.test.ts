@@ -205,6 +205,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/measure-track.ts', "this.button.setAttribute('aria-label', (this.label = label))", 1, '끌어온 점(배지 수 — 사전 it)'],
   ['src/app/shortcuts.ts', "class: 'sc-body', role: 'region'", 1, '#1'],
   ['src/app/shortcuts.ts', "class: 'sc-box', role: 'dialog'", 1, '단축키 창 상자(대화 상자 — 이름 = 보이는 제목)'],
+  // 유입 ④-1: 다른 사이트 파일 묻기·「주소로 열기」 상자(url-dialog.ts openModal — 대화 상자, 누를 칸 아님)
+  ['src/app/url-dialog.ts', "class: 'sc-box ud-box', role: 'dialog'", 1, '주소로 열기 상자 둘(대화 상자 — 이름 = 보이는 제목)'],
   ['src/app/sim.ts', "getAttribute('aria-label') ?? el.closest('label')", 1, '읽기 — 초점 열쇠'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#8'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],

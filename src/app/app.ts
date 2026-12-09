@@ -36,7 +36,9 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, DEMO_MISSING, OTHER_SITE, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, type OpenTarget } from './format';
+// 유입 ④-1(파일 주소로 열기): 시작 주소 ?open=·「주소로 열기」·공유 링크의 공용 규칙(받을 주소·받기 설정·넘겨진 끝 주소·링크)
+import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -226,6 +228,17 @@ function tbtn(ic: IconName, label: string, title: string, cls = ''): HTMLButtonE
   return h('button', { class: `tbtn ${cls}`.trim(), type: 'button', title, 'aria-label': label, html: `${icon(ic)}<span class="lbl">${label}</span>` });
 }
 
+/**
+ * 유입 ④-1: 시작 화면 오류 칸의 동작 단추 마디(다른 사이트 받기 실패의 「원래 주소 열기」 — 215차 받기 실패 글과 버튼 꼴, 글 뒤 빈칸 하나). 없으면 빈 목록.
+ * 클래스 밖 함수 — 시험이 showError를 가짜 this로 부를 때도(i18n.test) 그대로 돈다
+ */
+function actionNodes(act: { label: string; run: () => void } | null | undefined): (string | Node)[] {
+  if (!act) return [];
+  const b = h('button', { class: 'btn small', type: 'button' }, act.label);
+  b.addEventListener('click', act.run);
+  return [' ', b];
+}
+
 /** 302차: 최근 문서 줄 「열기」 단추 id 셈(같은 줄 ✕의 설명 — recentRow) */
 let recentRowSeq = 0;
 
@@ -412,7 +425,7 @@ export class NcViewerApp implements PanelHost {
       // 215차: 받기 실패 글(openFailed)이면 그 글과 버튼을 다시 그린다(오류 글로 바꾸지 않는다 — 버튼 초점도 같은 자리)
       if (this.startError && !this.startError.hidden) {
         if (this.startFail) this.renderStartFail();
-        else this.startError.replaceChildren(...this.errorNodes());
+        else this.startError.replaceChildren(...this.errorNodes(), ...actionNodes(this.errorAct));
       }
       if (this.doc) {
         this.renderStatus();
@@ -779,6 +792,12 @@ export class NcViewerApp implements PanelHost {
       ev.stopPropagation();
       void this.openSample();
     });
+    // 유입 ④-1: 파일 주소(GitHub 파일 쪽·포럼 첨부 등)로 열기 — 파일 열기·예제 곁에 작게(주소 칸 상자 — openAddress)
+    const address = h('button', { class: 'tbtn outline', type: 'button', html: `${icon('link')}<span>주소로 열기</span>` });
+    address.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.openAddress();
+    });
     const zone = h(
       'div',
       // 228차(WCAG 2.5.3): 이름은 보이는 제목, 풀이 줄은 설명 — 제목·풀이 둘씩(마우스·손가락)을 한 칸씩 감싸 가리키면 그 안 CSS로 숨은 마디는 이름 계산이 건너뛰어
@@ -793,7 +812,7 @@ export class NcViewerApp implements PanelHost {
         h('p', { class: 'dz-sub fine-only' }, '창 어디에 놓아도 열립니다. 주 프로그램과 부프로그램 파일을 함께 놓으면 한 작업으로 읽습니다.'),
         h('p', { class: 'dz-sub coarse-only' }, '주 프로그램과 부프로그램 파일을 함께 고르면 한 작업으로 읽습니다.'),
       ),
-      h('div', { class: 'dz-actions' }, open, sample),
+      h('div', { class: 'dz-actions' }, open, sample, address),
     );
     zone.addEventListener('click', () => this.chooseFile());
     zone.addEventListener('keydown', (ev) => {
@@ -825,7 +844,7 @@ export class NcViewerApp implements PanelHost {
           fmt('woodWOP MPR', MPR_EXTENSIONS, '판, 수직·수평 드릴, 윤곽 가공, 홈, 포켓, 엣지 밴딩, 변수'),
           fmt('WangShi PGI · XML', [...PGI_EXTENSIONS, ...XML_EXTENSIONS], '판·외곽선, 여섯 면 구멍, 도어 컵, 톱 홈, 사각·원형 포켓, 경로(bulge 호), 변수'),
         ),
-        h('p', { class: 'privacy', html: `${icon('lock')}<span><b>파일은 이 브라우저 밖으로 나가지 않습니다.</b> 서버로 올리지 않고 이 기기 안에서 읽습니다.</span>` }),
+        h('p', { class: 'privacy', html: `${icon('lock')}<span><b>파일은 이 브라우저 밖으로 나가지 않습니다.</b> 서버로 올리지 않고 이 기기 안에서 읽습니다. 주소로 연 파일은 그 사이트에서 이 브라우저로 바로 받습니다.</span>` }),
         h('p', { class: 'keys fine-only' }, '키: F 전체 보기 · 1~7 표준 뷰 · F7 격자 · Space 재생/멈춤 · Enter 가상 커서 · Esc 고른 것 지우기 · Shift 측정 중 방향 잠금 · Ctrl+O 열기'),
         h('p', { class: 'keys coarse-only' }, '한 손가락 끌기 회전 · 두 손가락 이동·확대 · 측정 중 길게 누르면 정밀 조준'),
       ),
@@ -1440,8 +1459,18 @@ export class NcViewerApp implements PanelHost {
     return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
   }
 
-  /** 같은 출처 주소에서 받아 연다(?open=) */
+  /**
+   * 파일 주소에서 받아 연다(?open=·「주소로 열기」). 받을 주소·받기 설정·넘겨진 끝 주소 검사는 site-kit 공용 규칙(opencad-site-kit/open-url — 유입 ④-1):
+   * 같은 사이트는 지금처럼 받고, 다른 사이트(묻는 것은 부르는 쪽 — openStartUrl)는 쿠키·보낸 쪽 주소 없이 CORS로 받는다(openUrlInit). 넘겨진 끝 주소는
+   * 같은 사이트에서 시작했으면 같은 사이트만, 다른 사이트에서 시작했으면 https만(openUrlFinalAllowed — 290차 같은 출처 검사를 대신함).
+   * 다른 사이트 받기가 받기 전에 TypeError로 끝나면(CORS 막힘과 연결 끊김을 가를 수 없음) 그 사이트 이름과 「원래 주소 열기」(새 창). 연 문서는 받은 주소를 쥔다(정보 탭 「링크 복사」)
+   */
   async openUrl(url: string, name?: string): Promise<boolean> {
+    const target = resolveOpenUrl(url, location.href);
+    if (!target.ok) {
+      this.showError(openRefusalText(target.reason));
+      return false;
+    }
     const attempt = beginOpen('url', (name ?? url.split(/[?#]/)[0]!).split('.').pop() ?? 'other');
     // 341차: 이름은 서버가 준 이름(Content-Disposition — HTML download 속성처럼 준 이름보다 앞)>준 이름>되돌린 뒤·연 주소 끝 마디(%인코딩을 풀어 — format.ts downloadName).
     // 전에는 이름 없이 부르면(자동화 API) 주소 끝을 풀지 않아 「%ED%95%9C….nc」가 문서 이름·제목에 남았고 서버 이름·되돌린 주소는 읽지 않았다
@@ -1452,10 +1481,13 @@ export class NcViewerApp implements PanelHost {
     const seq = ++this.loadSeq;
     this.setBusy('파일 받는 중', 0.01, label);
     const ac = (this.fetchAbort = new AbortController());
+    /** 응답 머리를 받았는가(다른 사이트 받기 실패 글은 받기 전 TypeError만) */
+    let got = false;
     try {
-      const r = await fetch(url, { signal: ac.signal });
-      // 290차: 같은 출처 검사(parseStartParams)는 첫 주소에만 걸렸다 — 서버가 다른 출처로 넘기고 그 출처가 CORS를 허락하면 남의 파일이 열렸다
-      if (r.redirected && new URL(r.url).origin !== location.origin) throw new Error(OTHER_SITE);
+      const r = await fetch(target.url, { signal: ac.signal, ...openUrlInit(target) });
+      got = true;
+      // 290차: 같은 출처 검사가 첫 주소에만 걸렸다 — 서버가 다른 출처로 넘기고 그 출처가 CORS를 허락하면 남의 파일이 열렸다(이제 넘겨진 끝 주소는 공용 규칙으로)
+      if (!openUrlFinalAllowed(r.url, target, location.href)) throw new Error(REDIRECT_REFUSED);
       // 341차: 200~203만 받은 것 — 204·205(빈 몸)·206(부분 — 범위를 묻지 않았다)은 받지 못한 것(전에는 206을 다 받은 파일로 열었다)
       if (!r.ok || r.status > 203) throw new Error(`파일을 받지 못했습니다(HTTP ${r.status}).`);
       const page = '파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.';
@@ -1472,18 +1504,108 @@ export class NcViewerApp implements PanelHost {
         return false;
       }
       // 215차: 3D 보기 코어 조각을 받지 못하면 다시 시도는 이 열기를 처음부터(주소에서 다시 받는다)
-      return await this.openBuffer(label, buf, {}, attempt, [], () => this.openUrl(url, name));
+      return await this.openBuffer(label, buf, {}, attempt, [], () => this.openUrl(url, name), target.url);
     } catch (e) {
       if (seq === this.loadSeq) {
         this.setBusy(null);
         if (turn !== this.openTurn) return false;
+        // 유입 ④-1: 다른 사이트가 읽기(CORS)를 막았거나 연결이 끊김 — 날 글(「Failed to fetch」)은 콘솔에만, 원래 주소를 새 창으로 열어 내려받게 한다
+        if (target.crossOrigin && !got && (e as Error | undefined)?.name === 'TypeError') {
+          console.error(e);
+          this.showError(mix`${fileText(target.host)}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.`, {
+            label: '원래 주소 열기',
+            run: () => {
+              window.open(target.url, '_blank', 'noopener');
+            },
+          });
+        }
         // 199차: 「이름: 까닭」을 한 글로 이으면 맞는 사전 틀이 없어 통째 한국어로 남아 글 마디마다 나눴다(218차: 까닭은 그릴 때 언어로).
         // 224차: 틀 열쇠 「{0}: {1}」로 한 칸 — 사이 글이 그 언어 사전 꼴(중국어 「：」)
-        this.showError(mix`${fileText(label)}: ${errorParts(e, true, true)}`);
+        else this.showError(mix`${fileText(label)}: ${errorParts(e, true, true)}`);
         attempt.error('fetch_error');
       }
       return false;
     }
+  }
+
+  /**
+   * 유입 ④-1: 시작 주소 ?open=(공유 링크 「이 파일 보기」)으로 연다. 다른 사이트 파일이면 받기 전에 묻는다(url-dialog.ts askOpenSite — 열 때 받는 조각):
+   * 「취소」(Esc·뒤로 단추·바깥 누르기)면 받지 않고 시작 화면 그대로, 주소에서 ?open을 지운다(새로 고침·뒤로가 또 묻지 않게 — 290차 한 번 쓰는 인자 꼴).
+   * 묻는 사이 다른 열기(끌어 놓기 등)가 시작했으면 「열기」를 눌러도 받지 않는다. 상자 조각을 받지 못하면 시작 화면 오류 칸에 실패 글과 「다시 시도」(215차 openFailed)
+   */
+  private async openStartUrl(t: OpenTarget): Promise<boolean> {
+    if (t.crossOrigin) {
+      const seq = this.loadSeq;
+      const turn = this.openTurn;
+      const moved = (): boolean => seq !== this.loadSeq || turn !== this.openTurn;
+      let m: typeof import('./url-dialog');
+      try {
+        m = await import('./url-dialog');
+      } catch (e) {
+        if (!moved()) this.openFailed(e, '주소로 열기', () => this.openStartUrl(t));
+        return false;
+      }
+      loadDone('주소로 열기');
+      if (moved()) return false;
+      if (!(await m.askOpenSite(this.root, t.host, t.url, () => [this.startEl.querySelector<HTMLElement>('.dropzone')]))) {
+        try {
+          history.replaceState(history.state, '', withoutOpenParam(location.href));
+        } catch {
+          /* 주소를 못 바꾸는 환경 */
+        }
+        return false;
+      }
+      if (moved()) return false;
+    }
+    return this.openUrl(t.url, t.name);
+  }
+
+  /** 「주소로 열기」 상자를 받는 중이거나 열려 있음(두 번 열지 않는다) */
+  private addressOpen = false;
+
+  /**
+   * 유입 ④-1: 시작 화면 「주소로 열기」 — 주소 칸 상자(url-dialog.ts askAddress — 열 때 받는 조각)에 넣은 주소를 시작 주소 ?open=과 같은 규칙으로 읽어 연다
+   * (format.ts addressTarget — 앞 https:// 없는 「github.com/…」도). 사용자가 직접 넣은 주소라 다른 사이트여도 다시 묻지 않고, 받지 않는 주소는 상자 안에 그 까닭 글.
+   * 조각을 받지 못하면 키보드 단축키 창과 같은 실패 알림(다시 시도). 282차: 두 번 누름의 둘째 click이 막 뜬 상자 바깥(취소)을 누르지 않게(oneShot)
+   */
+  private openAddress(): void {
+    oneShot();
+    if (this.addressOpen) return;
+    this.addressOpen = true;
+    void import('./url-dialog')
+      .then((m) => {
+        loadDone('주소로 열기');
+        m.askAddress(
+          this.root,
+          (value) => {
+            const t = addressTarget(value, location.href);
+            return typeof t === 'string' ? addressRefusalText(t) : () => void this.openUrl(t.url, t.name);
+          },
+          () => (this.addressOpen = false),
+          () => [this.startEl.querySelector<HTMLElement>('.dropzone')],
+        );
+      })
+      .catch((e: unknown) => {
+        this.addressOpen = false;
+        console.error(e);
+        loadFailed('주소로 열기', () => this.openAddress());
+      });
+  }
+
+  /**
+   * 유입 ④-1: 정보 탭 「링크 복사」 — 주소로 연 문서(NcDoc.source)를 이 앱으로 여는 공유 링크(site-kit openUrlLink — 언어 주소 그대로, 다른 인자 없이 ?open=<받은 주소>)를
+   * 클립보드에 넣고 알린다. 클립보드를 쓰지 못하면(권한·옛 브라우저) 그 링크를 오류 알림에 보여 직접 복사하게 한다
+   */
+  copyLink(): void {
+    const src = this.doc?.source;
+    if (!src) return;
+    const link = openUrlLink(location.href, src);
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(link))
+      .then(
+        () => toast('링크를 복사했습니다.', 'info'),
+        () => toast([mixSpan(mix`링크를 복사하지 못했습니다. 이 링크를 직접 복사하십시오: ${fileText(link)}`)], 'error', 15000),
+      );
   }
 
   /**
@@ -1497,6 +1619,7 @@ export class NcViewerApp implements PanelHost {
     attempt: OpenAttempt = beginOpen('local', name.split('.').pop() ?? 'other'),
     extra: { name: string; bytes: ArrayBuffer }[] = [],
     again?: () => unknown,
+    source?: string,
   ): Promise<boolean> {
     const seq = ++this.loadSeq;
     // 335차(긴 작업 취소): 앞 주소 받기(openUrl)가 아직 돌면 끊는다 — 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 끝까지 받았다(망·메모리). 앞 해석은 client.open이 끝낸다
@@ -1537,6 +1660,8 @@ export class NcViewerApp implements PanelHost {
       this.setBusy(null);
       // 여러 파일 작업이면 이름 = 주 프로그램, 크기 = 이은 글
       const doc = createDoc(res.job?.main ?? name, res.job && res.nc ? res.nc.source.bytes.length : size, res, opts);
+      // 유입 ④-1: 파일 주소로 연 문서는 받은 주소(정보 탭 「링크 복사」)
+      if (source) doc.source = source;
       const prev = this.doc;
       try {
         this.setDoc(doc);
@@ -1687,7 +1812,7 @@ export class NcViewerApp implements PanelHost {
     else if (req.kind === 'sample') await this.openSample();
     else if (req.kind === 'demo') {
       if (await this.openDemo(req.id)) this.playDemo();
-    } else await this.openUrl(req.url, req.name);
+    } else await this.openStartUrl(req);
   }
 
   /**
@@ -1822,18 +1947,22 @@ export class NcViewerApp implements PanelHost {
    * ensureViewer의 「3D 보기를 만들지 못했습니다: {0}」이 잡은 코어·앱 글을 번역층이 옮기지 않아 언어를 바꾸면 앞 언어·한국어 까닭이 남았다(WCAG 3.1.2).
    * 224차: 31·218차의 조각 갈래(글 마디마다 — 사이 글 「: 」·「 (」·「)」는 번역층이 옮기지 않아 중국어에서도 반각)를 거두고 틀 열쇠로 잇는다(「{0}: {1}」 — 중국어 「：」, doc.ts emptyProgramParts)
    */
-  private showError(msg: string | Mixed): void {
+  private showError(msg: string | Mixed, act?: { label: string; run: () => void }): void {
     const m = typeof msg === 'string' ? [msg] : msg;
     this.error = plainText(m);
     this.errorMsg = m;
+    this.errorAct = act ?? null;
     this.startFail = null;
     if (this.doc) {
-      toast(this.errorNodes(), 'error', 8000);
+      toast(this.errorNodes(), 'error', 8000, act);
       return;
     }
-    this.startError.replaceChildren(...this.errorNodes());
+    this.startError.replaceChildren(...this.errorNodes(), ...actionNodes(this.errorAct));
     this.startError.hidden = false;
   }
+
+  /** 유입 ④-1: 마지막 오류 글의 동작 단추(다른 사이트 받기 실패의 「원래 주소 열기」 — 시작 화면 오류 칸은 actionNodes, 문서가 있으면 알림 상자의 동작 단추) */
+  private errorAct: { label: string; run: () => void } | null = null;
 
   private errorNodes(): (string | Node)[] {
     return [mixSpan(this.errorMsg, undefined, true)];

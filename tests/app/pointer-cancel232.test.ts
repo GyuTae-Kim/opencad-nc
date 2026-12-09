@@ -47,6 +47,8 @@ const PRESS_SITES: readonly Site[] = [
   // 276차: 판재 따라가기 막대를 누른 채 끄는 동안 표시만(누름 자체는 결과 없음 — 걸음은 input, 끝은 change)
   // 286차: 주 단추 누름만 끌기 표시(오른쪽·가운데·펜 옆 단추는 막대를 움직이지 않는다 — 문맥 메뉴가 뗌을 삼키면 깃발이 남았다)
   { row: 13, file: 'src/app/sim.ts', line: "range.addEventListener('pointerdown', (e) => (drag = !e.button));", what: '판재 따라가기 막대 끌기 표시(지금 가공 고르기를 1초에 한 번 — 276차)', judge: '셈 밖' },
+  // 유입 ④-1: 주소로 열기 상자 바깥 누르기 — 누름은 바깥에서 눌렀는지 적기만, 취소는 그 click(떼기)에서(상자 안에서 눌러 밖에서 떼면 그대로)
+  { row: 14, file: 'src/app/url-dialog.ts', line: "back.addEventListener('pointerdown', (e) => {", what: '주소로 열기 상자 바깥 누름 적기(취소는 click — 결과 없음)', judge: '셈 밖' },
 ];
 
 function tsFiles(dir: string): string[] {
@@ -79,9 +81,10 @@ describe('소스 글: 누름 사건 자리', () => {
     const stale = [...want.keys()].filter((k) => !seen.has(k)).map((k) => k.replace('\t', ': '));
     expect({ outside, stale }).toEqual({ outside: [], stale: [] });
     // 276차: sim.ts 판재 따라가기 막대(13 — 셈 밖) 하나 더 — 7 → 8파일
-    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(8);
+    // 유입 ④-1: url-dialog.ts 상자 바깥 누름 적기(14 — 셈 밖) — 8 → 9파일
+    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(9);
     const by = (j: Judge): number[] => PRESS_SITES.filter((s) => s.judge === j).map((s) => s.row);
-    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12, 13], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
+    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12, 13, 14], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
   });
 });
 

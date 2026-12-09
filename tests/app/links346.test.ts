@@ -85,12 +85,14 @@ type Kind = 'skip' | 'tools' | 'repo';
 /** src/app 코드 줄(주석 뺌)에서 링크·주소를 바꾸는 길·내려받기 꼴 → 파일별 수. 새 자리는 판정과 함께 표에(.runtime/r346/links-table.md) */
 const NAV: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "h('a'": { 'app.ts': 3 }, // L1 OpenCAD 도구 · L2 GitHub · L3 본문으로 건너뛰기
-  "'_blank'": { 'app.ts': 2 }, // L1 독립 창만 · L2 늘(298·313차)
-  "'noopener'": { 'app.ts': 2 },
+  // L1 독립 창만 · L2 늘(298·313차) · L4 다른 사이트 받기 실패의 「원래 주소 열기」(유입 ④-1 — window.open 새 창, noopener: 그 사이트에서 파일을 내려받는 길 — 예고 없는 새 창은 313차 판단과 같은 결정 거리)
+  "'_blank'": { 'app.ts': 3 },
+  "'noopener'": { 'app.ts': 3 },
   'location.reload()': { 'app.ts': 2, 'dom.ts': 1 }, // N1 독립 창 설정 메뉴 · N2 새 판 알림 · N3 조각 받기 실패 — 모두 「새로 고침」 단추
-  'history.replaceState(': { 'app.ts': 1, 'i18n.ts': 1 }, // N4 한 번 쓰는 물음 걷기 · N5 언어 바꿈 — 탐색 아님(연 문서 그대로)
+  // N4 한 번 쓰는 물음 걷기 · N5 언어 바꿈 · N6 다른 사이트 확인 창 취소의 ?open 걷기(유입 ④-1) — 탐색 아님(연 문서·시작 화면 그대로)
+  'history.replaceState(': { 'app.ts': 2, 'i18n.ts': 1 },
   '.download =': { 'app.ts': 1 }, // D1 그림 저장(267차 safeFileName)
-  'window.open(': {},
+  'window.open(': { 'app.ts': 1 }, // L4(위 '_blank')
   'location.assign(': {},
   'location.replace(': {},
   'location.href =': {},

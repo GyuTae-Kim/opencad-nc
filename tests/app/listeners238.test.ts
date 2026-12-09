@@ -470,15 +470,19 @@ const SITES: readonly Site[] = [
 /** 표 밖 addEventListener 줄(그때 새로 만든 칸·생성자에서 한 번 만든 보통 칸 — 칸과 함께 사라짐): 파일마다 줄 수 */
 const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 309차: 쪽 맨 앞 건너뛰기 링크 click(생성자에서 한 번 만든 앱 뿌리 첫 칸 — 칸과 함께 사라짐, 창·문서에 달지 않음) 28 → 29
-  [`${A}app.ts`]: 29,
+  // 유입 ④-1: 시작 화면 「주소로 열기」 단추 click·시작 화면 오류 칸 동작 단추 click(actionNodes — 그때 새로 만든 칸) 29 → 31
+  [`${A}app.ts`]: 31,
   [`${A}dom.ts`]: 3,
   [`${A}notices.ts`]: 4,
-  [`${A}panel-info.ts`]: 18,
+  // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19
+  [`${A}panel-info.ts`]: 19,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
   // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
   [`${A}sim.ts`]: 21,
+  // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
+  [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
   'src/dictionary/search.ts': 1,
 };
@@ -531,9 +535,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (362차: 탭 복귀 최근 문서 시각 글 D9 — app.ts 문서 듣개 하나, 142 → 143·문서 8 → 9)
     // (363차: 연결이 돌아오면 받기 실패 글 W12 — app.ts 창 듣개 하나, 143 → 144·창 11 → 12)
     // (G코드 사전: 쪽 찾기 칸 input — 그 밖 dictionary/search.ts 하나, 144 → 145 · 「재생」 뒤 움직임 줄이기 질의 M4 한 줄 — 듣기 없는 .matches, matchMedia 8 → 9)
+    // (유입 ④-1 파일 주소로 열기: 그 밖 app.ts 둘·panel-info.ts 하나·url-dialog.ts 여덟, 145 → 156)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(145);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(145);
+    expect(adds).toBe(156);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(156);
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 7, 2, 4, 1, 9]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글)

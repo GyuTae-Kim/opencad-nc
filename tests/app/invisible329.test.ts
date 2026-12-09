@@ -371,14 +371,17 @@ describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형
 const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[] = [
   ['내려받기 이름', /\.download\s*=/, { 'app.ts': 1 }],
   ['임시 주소', /createObjectURL\(/, { 'app.ts': 1 }],
-  ['클립보드', /clipboard|writeText\(|execCommand\(/, {}],
-  ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 1, 'i18n.ts': 1 }],
+  // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
+  ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1 }],
+  // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
+  ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 2, 'i18n.ts': 1 }],
   ['localStorage 쓰기', /\.setItem\(/, { 'keys.ts': 1, 'panel.ts': 1, 'settings.ts': 1, 'theme.ts': 1 }],
   ['최근 문서 기록', /recent\.add\(/, { 'app.ts': 3 }],
   // 334차: 이름 차례는 recent.ts nameOrder 한곳(정의·sortRecent 부름 — 화면 언어 Intl.Collator, localeCompare 0)
   ['정렬 열쇠', /localeCompare\(|nameOrder\(/, { 'recent.ts': 2 }],
   // 345차: protocol.ts errorText — 내부 꼴뿐인 오류 값(「[object Object]」 등)은 화면에 「알 수 없는 오류」, 값은 console.warn에만
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 3, 'panel.ts': 1, 'protocol.ts': 1 }],
+  // 유입 ④-1: 다른 사이트 받기 실패의 날 글(화면에는 사이트 이름 든 원문)·주소로 열기 상자 조각 받기 실패(단축키 창 꼴) — 날 오류 값 그대로 3 → 5
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 5, 'panel.ts': 1, 'protocol.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

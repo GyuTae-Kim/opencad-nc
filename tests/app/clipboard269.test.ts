@@ -6,7 +6,7 @@
  * (나) 코드 목록(가상 목록)에서 고른 글이 줄 누름·다시 채움·굴림 뒤에도 같은 글이고, 굴려 DOM 밖으로 나간 줄은 엉뚱한 줄 글이 아니라 남은 줄만 남는다,
  * (다) 공구 표·판재 가공 표의 한 줄 안 글을 끌어 고르면 그 누름이 표를 다시 그려 고른 글을 지우지 않는다(두 번 누르기 맞춰 보기·한 번 누르기는 그대로),
  * (라) 코드 찾기 칸에 여러 줄·앞뒤 빈칸·전각·천 단위 쉼표·아주 큰 수·아주 긴 글을 붙여도 앱 상태가 깨지지 않는다(숫자 칸은 255차 num-input255),
- * 정적 글: user-select: none은 코드 줄 번호에만(Safari 접두어 꼴 함께), 앱 src에 클립보드 API·사건 듣개 0.
+ * 정적 글: user-select: none은 코드 줄 번호에만(Safari 접두어 꼴 함께), 앱 src에 클립보드 API·사건 듣개 0 — 유입 ④-1 정보 탭 「링크 복사」의 쓰기 한 줄(app.ts copyLink)만 예외.
  * 감사 표는 .runtime/r269/progress.md(K 키·L 목록·V 값·P 붙이기 번호). 기다림은 마감 시간 안 조건(ci-guard 13번).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -532,10 +532,13 @@ describe('정적 글 — user-select·클립보드 API', () => {
     if (none.sort().join(' | ') !== [...want].sort().join(' | ')) bad.push(`user-select: none 자리: ${none.join(' | ') || '없음'} (기대 ${want.join(' | ')})`);
     const tsFiles = (dir: string): string[] =>
       readdirSync(join(ROOT, dir)).flatMap((n) => (statSync(join(ROOT, dir, n)).isDirectory() ? tsFiles(`${dir}/${n}`) : n.endsWith('.ts') ? [`${dir}/${n}`] : []));
+    // 유입 ④-1: 정보 탭 「링크 복사」(app.ts copyLink — 누른 때 공유 링크를 쓰기만. 읽기·복사 사건 듣개 없음 — 사용자의 복사·붙이기는 그대로)
+    const allow = ['src/app/app.ts .then(() => navigator.clipboard.writeText(link))'];
     for (const f of tsFiles('src'))
       read(f)
         .split('\n')
         .forEach((line, i) => {
+          if (allow.includes(`${f} ${line.trim()}`)) return;
           if (/navigator\.clipboard|execCommand\(|clipboardData|addEventListener\(\s*['"](copy|cut|paste|beforecopy|beforecut|beforepaste|beforeinput|selectstart|selectionchange)['"]|\.on(copy|cut|paste|beforeinput|selectstart)\s*=/.test(line)) bad.push(`${f}:${i + 1} ${line.trim()}`);
         });
     expect(bad, `클립보드 감사가 다시 봐야 할 자리 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);

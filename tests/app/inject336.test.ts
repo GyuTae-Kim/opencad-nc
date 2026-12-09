@@ -6,7 +6,7 @@
  *   글로만 보이고(태그 요소·on* 속성·javascript: 링크 0, alert 0), Object.prototype에 새 열쇠 0.
  * - ② 프로그램 이름·주석·공구 이름·LBL·이름 변수에 같은 글을 넣은 G-code·Heidenhain·Siemens 조각 → 코드·공구·가공·변수·정보 탭과 찾기 칸(정규식 꼴 글 — 한도 안 시간).
  * - ③ 판재 파일(XML 개체 참조 이름·PGI direction·KDT Quadrant·MPR 매크로·인자·머리 이름)에 Object.prototype 이름 → 글 그대로·면 여섯 가운데 하나·구조 복제(워커 → 화면) 됨.
- * (가) 정적 표: src HTML 자리(32줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 4(파일 글 0),
+ * (가) 정적 표: src HTML 자리(33줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 4(파일 글 0),
  *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 23의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
  * 뷰어 코어(WebGL)는 가짜, 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜. 기다림은 마감 시간 안 조건으로(ci-guard 13번).
  */
@@ -487,7 +487,8 @@ function exprs(line: string): string[] {
 }
 const SINKS: Record<string, number> = {
   'src/app/aim.ts': 1,
-  'src/app/app.ts': 18,
+  // 유입 ④-1: 시작 화면 「주소로 열기」 단추(고정 아이콘 link + 앱 원문) 18 → 19
+  'src/app/app.ts': 19,
   'src/app/dom.ts': 2,
   'src/app/measure-lock.ts': 1,
   'src/app/measure-track.ts': 1,
@@ -498,7 +499,7 @@ const SINKS: Record<string, number> = {
 };
 /** 넣는 값의 출처(번역 사전 값은 HTML 자리에 들지 않는다 — 번역층은 넣은 뒤 글 마디를 옮김). 파일 글은 0 */
 const KINDS: readonly (readonly [kind: string, re: RegExp, n: number])[] = [
-  ['고정 아이콘(icons.ts 상수 SVG)', /^icon\([^`]*\)$/, 17],
+  ['고정 아이콘(icons.ts 상수 SVG)', /^icon\([^`]*\)$/, 18],
   ['부르는 쪽 원문(tbtn·재생 막대 mk·깎기 띠 btn — 글자 그대로 넘김)', /^(?:label|text|text \? `<span>\$\{text\}<\/span>` : '')$/, 3],
   ['원문 고르기(삼항 — 글자 둘)', /^[\w.]+ \? '[^']*' : '[^']*'$/, 3],
 ];
@@ -549,7 +550,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 32줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 7자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 7자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

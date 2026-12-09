@@ -675,8 +675,8 @@ describe('295차: 단축키 표·풍선 글·aria에 적힌 키는 실제로 그
 
     // 키 듣개 자리 갈래: 창 전역(app.ts onKey·Shift 누름/뗌, measure-lock.ts 창 keydown/keyup — 위에서 훑음)과
     // 칸 몫(app.ts 시작 화면 열기 칸 Enter·Space·메뉴 APG ↑↓·Home·End·Tab, panel.ts 탭 줄 APG ←→·Home·End·크기 손잡이 APG 분리자 화살표·Enter·찾기 칸 Enter·Shift+Enter·Esc,
-    // sim.ts 깎기 숫자 칸 Enter, shortcuts.ts 창 Esc·Tab — 칸 안 키·풍선 글·APG 꼴이라 단축키 창 표 밖)
-    const SITES: Record<string, number> = { 'app/app.ts': 4, 'app/measure-lock.ts': 2, 'app/panel.ts': 3, 'app/shortcuts.ts': 1, 'app/sim.ts': 1 };
+    // sim.ts 깎기 숫자 칸 Enter, shortcuts.ts 창 Esc·Tab, url-dialog.ts 주소로 열기 상자 Esc·Tab(유입 ④-1) — 칸 안 키·풍선 글·APG 꼴이라 단축키 창 표 밖)
+    const SITES: Record<string, number> = { 'app/app.ts': 4, 'app/measure-lock.ts': 2, 'app/panel.ts': 3, 'app/shortcuts.ts': 1, 'app/sim.ts': 1, 'app/url-dialog.ts': 1 };
     const files = (dir: string): string[] =>
       readdirSync(join(ROOT, 'src', dir)).flatMap((n) => {
         const rel = dir ? `${dir}/${n}` : n;

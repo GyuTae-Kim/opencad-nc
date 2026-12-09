@@ -393,6 +393,10 @@ const PLAIN: Readonly<Record<string, string>> = {
   'panel.ts: this.findInput.focus();': '찾기 칸 열기(Ctrl/⌘+F)',
   'shortcuts.ts: (document.activeElement === shut ? body : shut).focus();': '단축키 창 안 Tab 돌기(굴리는 몸통 안)',
   'shortcuts.ts: shut.focus();': '단축키 창 열기 — 닫기 버튼(forced-colors259가 이 줄을 봄)',
+  // 유입 ④-1: 주소로 열기 상자 둘(url-dialog.ts) — 열기·상자 안 돌기·받지 않는 주소면 칸으로(모두 상자 안, 굴리는 본문이면 보이게)
+  'url-dialog.ts: o.first.focus();': '주소로 열기 상자 열기 — 「열기」 단추(다른 사이트 확인)·주소 칸',
+  'url-dialog.ts: list[(at < 0 ? 0 : at + (e.shiftKey ? list.length - 1 : 1)) % list.length]!.focus();': '주소로 열기 상자 안 Tab 돌기(굴리는 본문 안)',
+  'url-dialog.ts: input.focus();': '받지 않는 주소 — 고칠 주소 칸으로(칸 밑 오류 글과 함께)',
 };
 
 describe('343차 정적 — 닫고 돌려주는 focus()는 preventScroll', () => {

@@ -2,6 +2,7 @@
  * 화면 글 만들기와 파일 이름·주소 다루기(순수 함수, DOM 없음).
  * 숫자·크기·시간 글, 열기 상자 accept, `?open=`·`?sample` 주소 인자를 여기서 정한다.
  */
+import { resolveOpenUrl, type OpenUrlRefusal } from 'opencad-site-kit/open-url';
 import { NC_EXTENSIONS } from '../extensions';
 
 /** 바이트 수 → "512 B" / "1.5 KB" / "12.3 MB" / "1.02 GB" */
@@ -189,7 +190,18 @@ export function extensionList(exts: readonly string[]): string {
 }
 
 /** 주소 인자로 정한 시작 동작 */
-export type StartRequest = { kind: 'sample' } | { kind: 'demo'; id: string } | { kind: 'url'; url: string; name: string } | { kind: 'error'; message: string };
+export type StartRequest = { kind: 'sample' } | { kind: 'demo'; id: string } | ({ kind: 'url' } & OpenTarget) | { kind: 'error'; message: string };
+
+/**
+ * 파일 주소로 열 것(?open=·「주소로 열기」 — site-kit opencad-site-kit/open-url resolveOpenUrl이 받아들인 주소). crossOrigin이면 이 쪽과 다른 사이트 —
+ * 시작 주소로 왔으면 받기 전에 host를 보이고 묻는다(app.ts openStartUrl). name은 주소 끝 마디(%인코딩 풀기 — downloadName, 341차)
+ */
+export interface OpenTarget {
+  url: string;
+  name: string;
+  crossOrigin: boolean;
+  host: string;
+}
 
 /**
  * G코드 사전 쪽(gcode-dictionary/)의 「재생」 예제 id 꼴(?demo=<id> — g02-g03·hh-200·sie-pocket3 …). 꼴만 본다: 있는 예제인지는 예제 조각(view/demos.ts)을
@@ -205,8 +217,44 @@ export function demoFormat(id: string): string {
   return id.startsWith('hh-') ? 'h' : id.startsWith('sie-') ? 'mpf' : 'nc';
 }
 
-/** 다른 출처 주소를 열지 않을 때 글(290차: ?open= 받기가 다른 출처로 넘겨졌을 때도 — app.ts openUrl) */
-export const OTHER_SITE = '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.';
+/**
+ * 받던 파일 주소가 받지 않는 주소로 넘어갔을 때 글(app.ts openUrl — site-kit openUrlFinalAllowed: 같은 사이트에서 시작했으면 끝도 같은 사이트만(묻지 않은 다른 사이트로 새지 않게),
+ * 다른 사이트에서 시작했으면 https만). 290차부터 있던 「다른 사이트의 파일은 열지 않습니다」(OTHER_SITE)를 대신한다 — 이제 다른 사이트 파일도 물은 뒤 연다
+ */
+export const REDIRECT_REFUSED = '파일 주소가 이 앱이 열지 않는 주소로 넘어갔습니다. 파일을 내려받아 직접 여십시오.';
+
+/** 시작 주소 ?open= 값을 받지 않은 까닭 글(site-kit OpenUrlRefusal — 빈 값·깨진 주소는 290차 글 그대로) */
+export function openRefusalText(reason: OpenUrlRefusal): string {
+  if (reason === 'empty') return '열 파일 주소(?open=)가 비어 있습니다.';
+  if (reason === 'invalid') return '열 파일 주소(?open=)가 올바르지 않습니다.';
+  return addressRefusalText(reason);
+}
+
+/** 「주소로 열기」 칸에 넣은 주소를 받지 않은 까닭 글 — 빈 값·깨진 주소만 칸 글로(?open= 없이), 나머지는 시작 주소와 같은 글 */
+export function addressRefusalText(reason: OpenUrlRefusal): string {
+  if (reason === 'empty') return '파일 주소를 넣으십시오.';
+  if (reason === 'invalid') return '파일 주소가 올바르지 않습니다. https로 시작하는 주소 전체를 넣으십시오.';
+  if (reason === 'scheme') return '열 파일 주소는 http·https 주소여야 합니다.';
+  if (reason === 'insecure') return '다른 사이트의 파일은 https 주소만 열 수 있습니다.';
+  return '사용자 이름·암호가 든 파일 주소는 열지 않습니다.';
+}
+
+/** 받아들인 주소에서 열 것(이름 = 주소 끝 마디, 없으면 program.nc) */
+function openTarget(raw: string | null | undefined, pageHref: string): OpenTarget | OpenUrlRefusal {
+  const t = resolveOpenUrl(raw, pageHref);
+  if (!t.ok) return t.reason;
+  return { url: t.url, name: downloadName(null, new URL(t.url).pathname) || 'program.nc', crossOrigin: t.crossOrigin, host: t.host };
+}
+
+/**
+ * 「주소로 열기」 칸 값 읽기. 브라우저 주소 칸처럼 「github.com/…」·「raw.githubusercontent.com/…」(사이트 이름 + 경로, 앞 https:// 없이)는 https 주소로 본다 —
+ * 그대로 두면 이 쪽 기준 상대 주소(같은 사이트 /opencad-nc/github.com/…)로 풀려 「HTTP 404」였다. 「/」·「./」로 시작하는 같은 사이트 주소와 이름만(part.nc)은 그대로
+ */
+export function addressTarget(value: string, pageHref: string): OpenTarget | OpenUrlRefusal {
+  const v = value.trim();
+  const host = !/^[a-z][a-z\d+.-]*:/i.test(v) && /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z][a-z\d-]*[a-z\d]\//i.test(v);
+  return openTarget(host ? `https://${v}` : v, pageHref);
+}
 
 /**
  * 290차: 아는 주소 인자 이름(open·sample·recent·share·share-error)은 대소문자를 가리지 않는다 — 손으로 고친 링크(?OPEN=·?Sample·?Recent=)가
@@ -217,27 +265,16 @@ function startQuery(search: string): URLSearchParams {
 }
 
 /**
- * 주소 인자 읽기: `?open=<같은 출처 주소>`(자동 확인용), `?demo=<예제 id>`(G코드 사전 쪽의 「재생」 — 사전 예제만) 또는 `?sample`(예제 바로 열기).
- * 다른 출처 주소는 열지 않는다(파일이 이 브라우저 밖으로 나가지 않는다는 약속과 맞추고, 남의 서버를 부르지 않게).
+ * 주소 인자 읽기: `?open=<파일 주소>`(공유 링크 「이 파일 보기」·자동 확인용), `?demo=<예제 id>`(G코드 사전 쪽의 「재생」 — 사전 예제만) 또는 `?sample`(예제 바로 열기).
+ * open은 site-kit 공용 규칙(resolveOpenUrl): 같은 사이트 주소는 그대로, 다른 사이트는 https 공개 파일만(GitHub 파일 쪽 주소는 원본 파일 주소로) — crossOrigin이면
+ * 앱이 받기 전에 묻는다. 받지 않는 주소는 그 까닭 글(openRefusalText).
  * demo 값은 소문자로 맞춰 꼴만 보고(DEMO_ID), 맞지 않으면 「찾지 못함」 알림으로 돌린다.
  */
 export function parseStartParams(search: string, pageHref: string): StartRequest | null {
   const q = startQuery(search);
   if (q.has('open')) {
-    const raw = (q.get('open') ?? '').trim();
-    if (!raw) return { kind: 'error', message: '열 파일 주소(?open=)가 비어 있습니다.' };
-    let u: URL;
-    let page: URL;
-    try {
-      page = new URL(pageHref);
-      u = new URL(raw, page);
-    } catch {
-      return { kind: 'error', message: '열 파일 주소(?open=)가 올바르지 않습니다.' };
-    }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { kind: 'error', message: '열 파일 주소는 http·https 주소여야 합니다.' };
-    if (u.origin !== page.origin) return { kind: 'error', message: OTHER_SITE };
-    // 341차: 이름은 downloadName으로(주소 끝 마디 %인코딩 풀기 — 깨진 꼴은 그대로, 주소로 열기 openUrl과 한 길)
-    return { kind: 'url', url: u.href, name: downloadName(null, u.pathname) || 'program.nc' };
+    const t = openTarget(q.get('open'), pageHref);
+    return typeof t === 'string' ? { kind: 'error', message: openRefusalText(t) } : { kind: 'url', ...t };
   }
   if (q.has('demo')) {
     const id = (q.get('demo') ?? '').trim().toLowerCase();
@@ -267,8 +304,8 @@ export function parseOnceParams(search: string): OnceParams {
   return { recent: get('recent'), share: get('share'), shareError: get('share-error') };
 }
 
-/** 한 번 쓸 시작 인자(?recent·?share·?share-error)를 뺀 주소 — 다시 읽어도 또 열지 않게 */
-export function withoutOnceParams(href: string): string {
+/** 이름이 keys에 걸리는 주소 인자를 뺀 주소 */
+function withoutParams(href: string, keys: RegExp): string {
   const u = new URL(href);
   // 다른 인자(?sample 등)는 쓴 그대로 둔다(URLSearchParams로 다시 쓰면 ?sample이 ?sample=로 바뀐다)
   const keep = u.search
@@ -283,10 +320,20 @@ export function withoutOnceParams(href: string): string {
         /* 그대로 */
       }
       // 290차: 대소문자 다른 꼴도(startQuery가 읽는 것과 같이)
-      return !/^(recent|share(-error)?)$/i.test(k);
+      return !keys.test(k);
     });
   u.search = keep.length ? '?' + keep.join('&') : '';
   return u.href;
+}
+
+/** 한 번 쓸 시작 인자(?recent·?share·?share-error)를 뺀 주소 — 다시 읽어도 또 열지 않게 */
+export function withoutOnceParams(href: string): string {
+  return withoutParams(href, /^(recent|share(-error)?)$/i);
+}
+
+/** ?open=을 뺀 주소 — 다른 사이트 파일을 묻는 창에서 「취소」하면 주소에서 지운다(새로 고침·뒤로가 또 묻지 않게) */
+export function withoutOpenParam(href: string): string {
+  return withoutParams(href, /^open$/i);
 }
 
 /** 공유 받기 실패 알림 글 */

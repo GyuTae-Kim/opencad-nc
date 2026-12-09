@@ -30,6 +30,8 @@ export interface NcDoc {
   job: NcJobInfo | null;
   /** 해석 시간(ms) */
   ms: number;
+  /** 유입 ④-1: 파일 주소로 열었으면 받은 주소(?open=·「주소로 열기」 — 정보 탭 「링크 복사」). 끌어 놓기·파일 고르기·예제·최근 문서는 없음 */
+  source?: string;
   // ── 보기 상태 ──
   /** 닫은 해석 판단 띠(종류 열쇠) — 다시 읽어도 그대로 둔다 */
   dismissedNotices: Set<string>;

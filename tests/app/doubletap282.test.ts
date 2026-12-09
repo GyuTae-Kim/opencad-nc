@@ -553,16 +553,17 @@ describe('(다)(나) 켜고 끄기·진행 중 또 누름(지킴)', () => {
 });
 
 describe('정적 글 — 연타 막기 한 곳', () => {
-  it('dom.ts 문서 click 잡기 듣개 하나(guardClicks)와 oneShot() 부르는 곳(app.ts 8·dom.ts 1·notices.ts 1·shortcuts.ts 1), 앱 src dblclick 듣개 0', () => {
+  it('dom.ts 문서 click 잡기 듣개 하나(guardClicks)와 oneShot() 부르는 곳(app.ts 9·dom.ts 1·notices.ts 1·shortcuts.ts 1·url-dialog.ts 1), 앱 src dblclick 듣개 0', () => {
     const bad: string[] = [];
     const calls = (f: string): number => read(`src/app/${f}`).split('oneShot();').length - 1;
     // G코드 사전 「재생」 openDemo도 openSample처럼 한 번만 할 일의 시작(7 → 8)
-    const want: Record<string, number> = { 'app.ts': 8, 'dom.ts': 1, 'notices.ts': 1, 'shortcuts.ts': 1 };
+    // 유입 ④-1: 시작 화면 「주소로 열기」 openAddress(둘째 click이 막 뜬 상자 바깥 — 취소 — 을 누르지 않게 8 → 9)·url-dialog.ts 상자 닫기(단축키 창 닫기와 같은 꼴)
+    const want: Record<string, number> = { 'app.ts': 9, 'dom.ts': 1, 'notices.ts': 1, 'shortcuts.ts': 1, 'url-dialog.ts': 1 };
     for (const [f, n] of Object.entries(want)) if (calls(f) !== n) bad.push(`${f} oneShot() ${calls(f)}곳(${n}곳이어야)`);
     const dom = read('src/app/dom.ts');
     if ((dom.match(/document\.addEventListener\(\s*'click'/g) ?? []).length !== 1) bad.push('dom.ts 문서 click 잡기 듣개가 하나가 아님');
     if (!/guardClicks\(\)/.test(read('src/app/app.ts'))) bad.push('app.ts가 guardClicks()를 부르지 않음');
-    for (const f of ['app.ts', 'dom.ts', 'panel.ts', 'panel-info.ts', 'sim.ts', 'notices.ts', 'shortcuts.ts', 'measure-lock.ts', 'measure-track.ts', 'viewer-ui.ts'])
+    for (const f of ['app.ts', 'dom.ts', 'panel.ts', 'panel-info.ts', 'sim.ts', 'notices.ts', 'shortcuts.ts', 'url-dialog.ts', 'measure-lock.ts', 'measure-track.ts', 'viewer-ui.ts'])
       if (/['"]dblclick['"]/.test(read(`src/app/${f}`))) bad.push(`${f} dblclick 듣개`);
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
