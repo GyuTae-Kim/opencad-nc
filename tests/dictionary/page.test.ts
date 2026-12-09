@@ -115,7 +115,7 @@ describe('가) 쪽 DOM', () => {
 });
 
 describe('나) 찾기 칸', () => {
-  it('줄 맞추기: 코드는 앞부터(대소문자 무시), 두 글자부터는 코드 안에서도 · 이름·하는 일은 두 글자부터', () => {
+  it('줄 맞추기: 코드는 앞부터(대소문자 무시), 두 글자부터는 코드 안에서도 · 이름·하는 일은 로마자·숫자면 두 글자부터, 한글·한자는 한 글자부터', () => {
     const row = { keys: ['G83'], text: '펙 드릴링 사이클(깊은 구멍)' };
     expect(rowMatches(row, '')).toBe(true);
     expect(rowMatches(row, 'g')).toBe(true);
@@ -123,7 +123,11 @@ describe('나) 찾기 칸', () => {
     expect(rowMatches(row, '83')).toBe(true);
     expect(rowMatches(row, '8')).toBe(false);
     expect(rowMatches(row, '드릴')).toBe(true);
-    expect(rowMatches(row, '드')).toBe(false);
+    expect(rowMatches(row, '드')).toBe(true);
+    expect(rowMatches(row, '탭')).toBe(false);
+    expect(rowMatches({ keys: ['G84'], text: '탭핑 사이클' }, '탭')).toBe(true);
+    expect(rowMatches({ keys: ['M08'], text: 'flood coolant' }, 'f')).toBe(false);
+    expect(rowMatches({ keys: ['hh-252'], text: '円形ポケット' }, '円')).toBe(true);
     expect(rowMatches({ keys: ['CYCLE83'], text: '' }, '83')).toBe(true);
     expect(rowMatches({ keys: ['G00', 'G0'], text: '' }, 'g0')).toBe(true);
     expect(rowMatches({ keys: ['M03', 'M3'], text: '' }, 'm3')).toBe(true);
@@ -152,6 +156,8 @@ describe('나) 찾기 칸', () => {
     expect(shown()).toEqual(expect.arrayContaining(['G83', 'sie-CYCLE83']));
     type('탭핑');
     expect(shown()).toEqual(expect.arrayContaining(['G84', 'hh-206', 'sie-CYCLE840']));
+    type('탭');
+    expect(shown()).toEqual(expect.arrayContaining(['G74', 'G84', 'hh-206', 'hh-207', 'sie-CYCLE84']));
     type('zzzz');
     expect(shown()).toEqual([]);
     expect(status.textContent).toBe('찾는 코드가 없습니다. 다른 코드나 낱말로 찾아 보세요.');
