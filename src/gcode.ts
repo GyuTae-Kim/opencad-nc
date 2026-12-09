@@ -518,8 +518,8 @@ function cycleWord(g: number, haasMill: boolean): boolean {
 /**
  * 470차: 블록의 G 낱말을 그대로 이동 꼴(모달)로 삼는 G(×10 — G0·G1·G2·G3, LinuxCNC G5.2 NURBS 조정점 블록(X·Y·P 가중치·L 계수) … G5.3 끝 —
  * 조정점을 모아 G5.3에서 곡선으로 그린다). 블록의 G 낱말을 고르는 자리(motionG)와 읽을 수 없는 블록 잡기(그 줄이 이 G를 들면 앞 모달
- * 사이클을 끔 — 바른 블록이면 이 G가 사이클을 껐을 것)가 같이 쓴다. 좌표가 있을 때만 이동 꼴인 G5·G5.1과 끝점까지 직선으로 바꿔 그리는
- * 프로브(G31·G38.x)·밀링 G33은 블록 G 고르기의 switch에 남는다
+ * 사이클을 끔 — 바른 블록이면 이 G가 사이클을 껐을 것)가 같이 쓴다. 끝점까지 직선으로 바꿔 그리는 프로브(G31·G38.x)·밀링 G33은
+ * straightWord, 좌표가 있을 때만 이동 꼴인 G5·G5.1은 splineWord(471차)
  */
 const MOTION_G = new Set([0, 10, 20, 30, 52, 53]);
 function motionWord(g: number): boolean {
@@ -527,8 +527,34 @@ function motionWord(g: number): boolean {
 }
 
 /**
- * 469·470차: 읽지 못한 블록 글(주석 `( … )`·`;` 뒤는 뺌)에 바른 블록이었다면 앞 모달 사이클을 바꾸거나 껐을 G 낱말 —
- * 고정 사이클 시작·끄기(cycleWord)·이동 꼴(motionWord) — 이 있는지
+ * 471차: 블록 G 고르기에서 좌표와 상관없이 끝점까지 이송 직선(motionG = G1)으로 바꿔 그리는 G(×10 — 프로브 G31·G38.2~G38.5, 밀링 G33
+ * 나사 깎기). 바른 블록이면 이동 꼴이 되어 앞 모달 사이클을 끈다 — 블록 G 고르기와 읽을 수 없는 블록 잡기가 같이 쓴다
+ */
+const STRAIGHT_G = new Set([310, 330, 382, 383, 384, 385]);
+function straightWord(g: number): boolean {
+  return STRAIGHT_G.has(g);
+}
+
+/**
+ * 471차: 블록에 좌표(X·Y·Z)가 있을 때만 이동 꼴(모달)이 되는 G(×10 — LinuxCNC 스플라인 G5 3차·G5.1 2차; 좌표가 없으면 Fanuc 고속·AI 모드
+ * 켜기라 무시). 블록 G 고르기(blk.has)와 읽을 수 없는 블록 잡기(줄 글의 좌표 낱말 — axisWordIn)가 같이 쓴다
+ */
+function splineWord(g: number): boolean {
+  return g === 50 || g === 51;
+}
+
+/** 471차: 주석 뺀 줄 글에 좌표 낱말(X·Y·Z 뒤 값 — 숫자·부호·`.`·`[`·`#`)이 있는지. 앞 글자가 영문·`_`면 이름의 일부(뒤돌아보기 정규식 0) */
+function axisWordIn(code: string): boolean {
+  for (const m of code.matchAll(/[XYZ]\s*[-+.\d[#]/gi)) {
+    const i = m.index ?? 0;
+    if (i === 0 || !/[A-Z_]/i.test(code[i - 1]!)) return true;
+  }
+  return false;
+}
+
+/**
+ * 469·470·471차: 읽지 못한 블록 글(주석 `( … )`·`;` 뒤는 뺌)에 바른 블록이었다면 앞 모달 사이클을 바꾸거나 껐을 G 낱말 —
+ * 고정 사이클 시작·끄기(cycleWord)·이동 꼴(motionWord·straightWord, 좌표 낱말과 함께인 splineWord) — 이 있는지
  */
 function cycleCancelWordIn(text: string, haasMill: boolean): boolean {
   const code = text.replace(/\([^)]*\)?/g, ' ').replace(/;.*/, '');
@@ -537,7 +563,8 @@ function cycleCancelWordIn(text: string, haasMill: boolean): boolean {
     const i = m.index ?? 0;
     if (i > 0 && /[A-Z_]/i.test(code[i - 1]!)) continue;
     const g = Math.round(Number(m[1]) * 10);
-    if (cycleWord(g, haasMill) || motionWord(g)) return true;
+    if (cycleWord(g, haasMill) || motionWord(g) || straightWord(g)) return true;
+    if (splineWord(g) && axisWordIn(code)) return true;
   }
   return false;
 }
@@ -1684,20 +1711,20 @@ export class Runner extends NcEmitter {
         motionG = g;
         continue;
       }
+      // 471차: 끝점까지 이송 직선으로 바꿔 그리는 G(프로브 G31·G38.x, 밀링 G33 — 나사 이송은 리드 F)도 표 하나(straightWord — 읽을 수 없는 블록 잡기도 같이 씀)
+      if (straightWord(g)) {
+        if (g === 330) this.lineNotes.push('나사 깎기(G33)는 끝점까지 이송 직선으로 그림');
+        else this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
+        motionG = 10;
+        continue;
+      }
+      // 471차: 좌표가 있으면 LinuxCNC 스플라인(G5 3차 — I·J·P·Q, G5.1 2차 — I·J, 모달 이동 꼴), 없으면 Fanuc 고속·AI 모드 켜기(무시) —
+      // splineWord(읽을 수 없는 블록 잡기는 줄 글의 좌표 낱말로 같이 씀)
+      if (splineWord(g)) {
+        if (blk.has[LX] || blk.has[LY] || blk.has[LZ]) motionG = g;
+        continue;
+      }
       switch (g) {
-        case 50:
-        case 51:
-          // 좌표가 있으면 LinuxCNC 스플라인(G5 3차 — I·J·P·Q, G5.1 2차 — I·J, 모달 이동 꼴), 없으면 Fanuc 고속·AI 모드 켜기(무시)
-          if (blk.has[LX] || blk.has[LY] || blk.has[LZ]) motionG = g;
-          break;
-        case 382:
-        case 383:
-        case 384:
-        case 385:
-        case 310:
-          this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
-          motionG = 10;
-          break;
         case 770:
           // Haas G77 뒤 보링(밀링)은 위 cycleWord. 그 밖에서는 모르는 G
           this.w.add('지원하지 않는 G77', line);
@@ -1953,11 +1980,6 @@ export class Runner extends NcEmitter {
         case 80:
           // LinuxCNC 선반 지름·반지름 모드(선반 모드에서만 읽는다). Fanuc G08은 미리 읽기(무시)
           if (this.dialect === 'linuxcnc') this.w.add('G7/G8 선반 지름·반지름 모드는 선반 모드에서만 읽음', line);
-          break;
-        case 330:
-          // 밀링의 G33 나사 깎기는 끝점까지 이송 직선(나사 이송은 리드 F)
-          this.lineNotes.push('나사 깎기(G33)는 끝점까지 이송 직선으로 그림');
-          motionG = 10;
           break;
         default:
           if (g >= 1100 && g <= 1290 && g % 10 === 0 && this.dialect === 'haas' && !(this.lathe && (g === 1120 || g === 1130))) {
