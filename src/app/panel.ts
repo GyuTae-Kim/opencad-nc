@@ -769,24 +769,22 @@ export class NcPanel {
 
   // 210차: 공구·가공·변수·정보 탭 몸통(renderTools·minZCell·renderOps·renderVars·groupList·renderInfo·jobGroup·optToggle)은 panel-info.ts로 옮겼다(문서를 열 때 받는 조각)
 
-  /** 누른 경고가 다음에 갈 자리(경고 글 → 그 경고가 난 줄 차례) */
-  private warnNext = new Map<string, number>();
-  /** 465차: warnNext가 쌓인 경고 목록의 출처(문서의 nc·mpr 결과) — 바뀌면(새 문서·다시 해석) 차례를 비운다(warnLinesFor 꼴). 전에는 비우지 않아 새 문서에서
-   *  같은 글 경고를 처음 누르면 첫 줄이 아니라 앞 문서에서 이어진 차례의 줄로 갔다. 다시 해석도 경고 줄 목록이 바뀔 수 있어 처음부터 */
-  private warnNextFor: object | null = null;
+  /** 누른 경고가 다음에 갈 자리(경고 목록 출처 → 경고 글 → 그 경고가 난 줄 차례). 465차: 출처(문서의 nc·mpr 해석 결과)마다 따로 — 전에는 맵 하나를 새 문서에서도
+   *  비우지 않아 새 문서에서 같은 글 경고를 처음 누르면 첫 줄이 아니라 앞 문서에서 이어진 차례의 줄로 갔다. 다시 해석도 새 출처라 처음부터(경고 줄 목록이 바뀔 수 있음).
+   *  옛 출처를 쥐지 않게 WeakMap(246차 꼴 — 새 문서에서 경고를 누르지 않아도 옛 해석 결과가 풀린다) */
+  private warnNext = new WeakMap<object, Map<string, number>>();
 
   /** 경고의 줄로(다시 누르면 같은 경고가 난 다음 줄로) — 코드 탭을 연다(정보 탭 조각의 경고 목록이 부른다) */
   gotoWarning(it: { text: string; line: number; lines: number[] }): void {
     const d = this.doc;
     if (!d) return;
     const list = it.lines.length ? it.lines : [it.line];
-    const src = d.nc ?? d.mpr ?? null;
-    if (this.warnNextFor !== src) {
-      this.warnNextFor = src;
-      this.warnNext.clear();
-    }
-    const k = (this.warnNext.get(it.text) ?? 0) % list.length;
-    this.warnNext.set(it.text, k + 1);
+    // 출처가 없으면(해석 결과 없음) 차례를 쥐지 않고 첫 줄로
+    const src = d.nc ?? d.mpr;
+    let m = src ? this.warnNext.get(src) : undefined;
+    if (src && !m) this.warnNext.set(src, (m = new Map<string, number>()));
+    const k = (m?.get(it.text) ?? 0) % list.length;
+    m?.set(it.text, k + 1);
     d.panelTab = 'code';
     this.render();
     this.host.selectLine(list[k]!, undefined, true);
