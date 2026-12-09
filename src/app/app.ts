@@ -49,6 +49,7 @@ import type { ArcCenters } from './snap';
 import { errorParts, errorText, sceneHasGeometry, type NcKind, type NcOpenOptions } from './protocol';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
+import type { WeChatLanguage } from 'opencad-site-kit/wechat';
 import { THEME_KEY, otherTheme, readThemePref, resolveTheme, safeStorage, writeThemePref, type ThemeName } from './theme';
 import type { SimHost, SimState, SimView } from './sim';
 
@@ -433,6 +434,8 @@ export class NcViewerApp implements PanelHost {
         this.panel.show(this.doc);
         this.refreshPlayStrip();
       }
+      // 유입 ⑤: 위챗 알림 띠도 새 언어로(site-kit 글이라 번역층이 옮기지 않는다 — data-i18n-skip)
+      this.showWeChat();
     });
     this.root = root;
     this.recent = opts.recent ?? new RecentStore();
@@ -769,6 +772,33 @@ export class NcViewerApp implements PanelHost {
     this.ready = true;
     void this.renderRecent();
     void this.startFromUrl();
+    // 유입 ⑤: 위챗 안 브라우저(MicroMessenger — 보기는 되지만 내려받기를 막음)면 시작 화면 맨 위에 「브라우저에서 열기」 알림 띠. 모듈(site-kit opencad-site-kit/wechat)은
+    // 위챗일 때만 받는다(첫 화면 JS 밖), 다른 웹페이지에 넣은 화면(iframe)에서는 띄우지 않는다. 받지 못하면 띠 없이
+    if (/MicroMessenger/i.test(navigator.userAgent) && !isFramed())
+      void import('opencad-site-kit/wechat').then(
+        (m) => this.showWeChat((this.weChat = m)),
+        () => undefined,
+      );
+  }
+
+  /** 유입 ⑤: 받은 위챗 모듈(위챗 밖이면 null)과 띠를 한 번 띄웠는지(닫았으면 언어를 바꿔도 다시 띄우지 않는다 — 저장소를 못 쓰는 탭에서도) */
+  private weChat: typeof import('opencad-site-kit/wechat') | null = null;
+  private weChatShown = false;
+
+  /** 유입 ⑤: 위챗 알림 띠를 지금 화면 언어로 시작 화면 맨 위(카드 첫머리)에 넣거나 바꾼다. 이 탭에서 닫았으면(site-kit sessionStorage — null) 두지 않는다 */
+  private showWeChat(m = this.weChat): void {
+    if (!m) return;
+    const old = this.startEl.querySelector('.opencad-wechat-notice');
+    if (this.weChatShown && !old) return;
+    const bar = m.weChatNotice({ lang: screenLanguage() as WeChatLanguage });
+    if (!bar) {
+      old?.remove();
+      return;
+    }
+    bar.setAttribute('data-i18n-skip', '');
+    if (old) old.replaceWith(bar);
+    else this.startEl.firstElementChild?.prepend(bar);
+    this.weChatShown = true;
   }
 
   // ───────────────────────── 화면 조각 ─────────────────────────
