@@ -506,6 +506,27 @@ function finite(v: number): number {
 /** Fanuc 제어 낱말(이 뒤의 괄호는 식이 아니라 주석): GOTO10(…)·DO1(…)·END1(…)·THEN(…) */
 const FANUC_WORD_BEFORE_PAREN = /^(?:GOTO|DO|END|THEN|EQ|NE|GT|LT|GE|LE|AND|OR|XOR)\d*$/i;
 
+/**
+ * 469차: 고정 사이클 시작·끄기 G(×10 — G73·G74·G76·G80~G89·G84.2·G84.3, Haas 밀링이면 G77 뒤 보링도). 블록의 G 낱말을 고르는 자리와
+ * 읽을 수 없는 블록 잡기(그 줄이 이 G를 들면 앞 모달 사이클을 끔)가 같이 쓴다
+ */
+const CYCLE_G = new Set([730, 740, 760, 800, 810, 820, 830, 840, 842, 843, 850, 860, 870, 880, 890]);
+function cycleWord(g: number, haasMill: boolean): boolean {
+  return CYCLE_G.has(g) || (g === 770 && haasMill);
+}
+
+/** 469차: 읽지 못한 블록 글(주석 `( … )`·`;` 뒤는 뺌)에 고정 사이클 시작·끄기 G 낱말(cycleWord)이 있는지 */
+function cycleWordIn(text: string, haasMill: boolean): boolean {
+  const code = text.replace(/\([^)]*\)?/g, ' ').replace(/;.*/, '');
+  for (const m of code.matchAll(/G\s*(\d+(?:\.\d*)?)/gi)) {
+    // 앞 글자가 영문·`_`면 이름의 일부 — 뒤돌아보기 정규식은 쓰지 않는다(292차 — 옛 Safari에서 모듈이 통째로 읽히지 않음)
+    const i = m.index ?? 0;
+    if (i > 0 && /[A-Z_]/i.test(code[i - 1]!)) continue;
+    if (cycleWord(Math.round(Number(m[1]) * 10), haasMill)) return true;
+  }
+  return false;
+}
+
 /** text[i]의 "("가 Siemens 함수 인수·식 괄호인지: 두 글자 넘는 이름 바로 뒤(CYCLE81(·AC(·SIN(), = 또는 연산자·쉼표 뒤 */
 function codeParen(text: string, i: number): boolean {
   const before = text.charCodeAt(i - 1);
@@ -1208,6 +1229,9 @@ export class Runner extends NcEmitter {
         } catch (err) {
           if (!(err instanceof ExprError)) throw err;
           this.w.add(`읽을 수 없는 블록 — ${err.message}`, line);
+          // 469차: 고정 사이클 시작·끄기 G를 든 줄은 앞 모달 사이클을 대신하려던 것 — 못 읽었으면 끈다(G80과 같음 — 앞 사이클로 뒤 자리 구멍을 그리지 않게).
+          // 사이클 G 없는 깨진 이동은 앞 사이클이 그대로 남는다. 선반은 latheCode가 따로 읽어 뺀다
+          if (this.cycle && !this.lathe && cycleWordIn(decodeRange(src, s, e), this.dialect === 'haas')) this.cancelCycle();
           // 53차: 깨진 블록이 든 끝없는 고리
           if (this.badBlockStop(line)) {
             this.hitLimit = true;
@@ -1634,6 +1658,11 @@ export class Runner extends NcEmitter {
           continue;
         }
       }
+      // 469차: 고정 사이클 시작·끄기 G는 표 하나(cycleWord — 읽을 수 없는 블록 잡기도 같이 씀). 이 switch 뒤 고리 몸은 없다
+      if (cycleWord(g, this.dialect === 'haas' && !this.lathe)) {
+        cycleG = g;
+        continue;
+      }
       switch (g) {
         case 0:
         case 10:
@@ -1660,29 +1689,9 @@ export class Runner extends NcEmitter {
           motionG = 10;
           break;
         case 770:
-          // Haas G77 뒤 보링(밀링). 그 밖에서는 모르는 G
-          if (this.dialect === 'haas' && !this.lathe) cycleG = g;
-          else {
-            this.w.add('지원하지 않는 G77', line);
-            if (unknownG < 0) unknownG = g;
-          }
-          break;
-        case 730:
-        case 740:
-        case 760:
-        case 800:
-        case 810:
-        case 820:
-        case 830:
-        case 840:
-        case 842:
-        case 843:
-        case 850:
-        case 860:
-        case 870:
-        case 880:
-        case 890:
-          cycleG = g;
+          // Haas G77 뒤 보링(밀링)은 위 cycleWord. 그 밖에서는 모르는 G
+          this.w.add('지원하지 않는 G77', line);
+          if (unknownG < 0) unknownG = g;
           break;
         case 40:
         case 100:
