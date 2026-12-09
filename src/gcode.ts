@@ -2269,6 +2269,8 @@ export class Runner extends NcEmitter {
       } else if (g !== undefined || wear !== undefined) {
         radius = (g ?? 0) + (wear ?? 0);
         source = `G10 ${name} 반지름`;
+        // 464차: 형상(L12) 없이 마모(L13)만이면 형상 0으로 보고(그림 그대로) 알림
+        if (g === undefined) this.wearOnlyRadius(name, key, line);
       } else if (d === 0 && !linux) {
         radius = 0;
         source = 'D0';
@@ -3085,14 +3087,28 @@ export class Runner extends NcEmitter {
     }
   }
 
-  /** 지금 공구 반지름(D 번호 → G10 L12/L13·공구 표, 없으면 지금 공구의 공구 표·주석 지름). 모르면 undefined */
-  protected toolRadiusFor(d: number | undefined): number | undefined {
+  /** 464차: G10 L13(마모)만 있고 L12(형상)가 없는 번호를 반지름으로 쓴 줄 — 같은 줄·같은 번호면 알림 한 번(보정 자리와 원형 포켓이 겹쳐도) */
+  private wearOnlySeen = new Set<string>();
+
+  /** 464차: 형상 반지름 없이 마모 값만으로 공구 반지름을 봤다는 알림(반지름은 형상 0 + 마모 그대로 — 그림을 바꾸지 않음) */
+  protected wearOnlyRadius(name: string, key: number, line: number): void {
+    const k = `${line}:${key}`;
+    if (this.wearOnlySeen.has(k)) return;
+    this.wearOnlySeen.add(k);
+    this.w.add(`${name}: G10 형상 반지름(L12)이 없어 마모 값(L13)만으로 공구 반지름을 봄`, line);
+  }
+
+  /** 지금 공구 반지름(D 번호 → G10 L12/L13·공구 표, 없으면 지금 공구의 공구 표·주석 지름). 모르면 undefined. line을 주면 마모만 꼴을 알림(464차) */
+  protected toolRadiusFor(d: number | undefined, line = -1): number | undefined {
     if (d !== undefined && d >= 0) {
       const tt = this.o.toolTable?.[d];
       if (tt && (tt.radius !== undefined || tt.diameter !== undefined)) return tt.radius ?? tt.diameter! / 2;
       const g = this.radiusGeo.get(d);
       const w = this.radiusWear.get(d);
-      if (g !== undefined || w !== undefined) return (g ?? 0) + (w ?? 0);
+      if (g !== undefined || w !== undefined) {
+        if (g === undefined && line >= 0) this.wearOnlyRadius(`D${d}`, d, line);
+        return (g ?? 0) + (w ?? 0);
+      }
     }
     const t = this.tool;
     const tt = this.o.toolTable?.[t];
@@ -3113,7 +3129,7 @@ export class Runner extends NcEmitter {
       this.w.add(`${name} 원형 포켓에 반지름 I가 없음 — 그리지 않음`, line);
       return;
     }
-    let tr = this.toolRadiusFor(blk.has[LD] ? Math.round(blk.val[LD]!) : undefined);
+    let tr = this.toolRadiusFor(blk.has[LD] ? Math.round(blk.val[LD]!) : undefined, line);
     if (tr === undefined) {
       this.w.add(`${name} 원형 포켓: 공구 반지름을 몰라 포켓 반지름 그대로 그림`, line);
       tr = 0;
@@ -3204,7 +3220,7 @@ export class Runner extends NcEmitter {
     const fin = step && blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0;
     // 430차: 반경 보정(G41/G42 — Haas는 G150 줄에 G41·D를 함께 씀) 중이면 벽에서 공구 반지름만큼 안쪽 공구 중심 길(pocketCenter — D0·모르면 0이라 그대로)
     const ev = this.comp === 1 || this.comp === 2 ? this.compEvents[this.compEvents.length - 1] : undefined;
-    const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg) ?? 0) : 0;
+    const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg, line) ?? 0) : 0;
     const tail: PocketTail = { mot: -1, abs: null, g94: false, feed: NaN, ef: [], f0: NaN };
     const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y, tail) : null;
     const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line, tail) : null;
