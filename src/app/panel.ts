@@ -771,12 +771,20 @@ export class NcPanel {
 
   /** 누른 경고가 다음에 갈 자리(경고 글 → 그 경고가 난 줄 차례) */
   private warnNext = new Map<string, number>();
+  /** 465차: warnNext가 쌓인 경고 목록의 출처(문서의 nc·mpr 결과) — 바뀌면(새 문서·다시 해석) 차례를 비운다(warnLinesFor 꼴). 전에는 비우지 않아 새 문서에서
+   *  같은 글 경고를 처음 누르면 첫 줄이 아니라 앞 문서에서 이어진 차례의 줄로 갔다. 다시 해석도 경고 줄 목록이 바뀔 수 있어 처음부터 */
+  private warnNextFor: object | null = null;
 
   /** 경고의 줄로(다시 누르면 같은 경고가 난 다음 줄로) — 코드 탭을 연다(정보 탭 조각의 경고 목록이 부른다) */
   gotoWarning(it: { text: string; line: number; lines: number[] }): void {
     const d = this.doc;
     if (!d) return;
     const list = it.lines.length ? it.lines : [it.line];
+    const src = d.nc ?? d.mpr ?? null;
+    if (this.warnNextFor !== src) {
+      this.warnNextFor = src;
+      this.warnNext.clear();
+    }
     const k = (this.warnNext.get(it.text) ?? 0) % list.length;
     this.warnNext.set(it.text, k + 1);
     d.panelTab = 'code';
