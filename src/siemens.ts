@@ -981,6 +981,9 @@ class SiemensRunner extends Runner {
     }
     const name = sc.ident();
     if (sc.peek() === '(') {
+      // 468차: 새 MCALL 줄은 앞 모달을 대신하려던 것 — 전에는 인자를 읽다 던지면(블록 잡기가 「읽을 수 없는 블록」으로 알림) 앞 모달 사이클이
+      // 그대로 남아 뒤 자리마다 앞 사이클로 구멍을 그렸다. 인자를 읽기 전에 끄고, 읽히면 아래 갈래가 새로 정한다(모르는 이름 갈래와 같은 뜻)
+      this.modalCall = null;
       const args = this.args(sc);
       // 443차: 모달로 받는 이름은 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 세 자리 CYCLE8xx(801·802·899 등)도 받아 자리마다 드릴을 알림 없이 그렸다
       if (/^CYCLE8[1-9]$|^CYCLE840$/.test(name)) this.modalCall = { kind: 'cycle', name, args };
