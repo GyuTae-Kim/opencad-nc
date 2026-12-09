@@ -506,13 +506,14 @@ function body(src: string, sig: string): string {
 }
 
 describe('245차 소스 글: 열기 입구·언어 바꾸기의 차례', () => {
-  it('열기 입구 여덟 몸통에 기다림 앞 차례 올림(const turn = ++this.openTurn;)과 기다림 뒤 견줌(turn !== this.openTurn) — 올림은 그 여덟뿐(openBuffer·reparse는 loadSeq만)', () => {
+  it('열기 입구 아홉 몸통에 기다림 앞 차례 올림(const turn = ++this.openTurn;)과 기다림 뒤 견줌(turn !== this.openTurn) — 올림은 그 아홉뿐(openBuffer·reparse는 loadSeq만)', () => {
     const src = read('src/app/app.ts');
-    const miss = KINDS.filter((k) => {
+    // G코드 사전 「재생」(?demo=) openDemo도 openSample과 같은 꼴(예제 조각 받기 앞 올림·뒤 견줌) — 그 동작은 tests/dictionary/demo.test.ts
+    const miss = [...KINDS, 'openDemo'].filter((k) => {
       const b = body(src, `async ${k}(`);
       return !(b.includes('const turn = ++this.openTurn;') && b.includes('turn !== this.openTurn'));
     });
-    expect([miss, src.split('++this.openTurn').length - 1, body(src, 'async openBuffer(').includes('openTurn'), body(src, 'async reparse(').includes('openTurn')]).toEqual([[], 8, false, false]);
+    expect([miss, src.split('++this.openTurn').length - 1, body(src, 'async openBuffer(').includes('openTurn'), body(src, 'async reparse(').includes('openTurn')]).toEqual([[], 9, false, false]);
   });
 
   it('changeLanguage: 기다림 앞 바꾸기 차례(const mine = ++turn;), 받기 실패 알림은 마지막 차례만(if (mine === turn) failed(next);), 받은 뒤 앞 차례는 버림(if (mine !== turn) return;)', () => {
