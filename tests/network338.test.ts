@@ -80,13 +80,14 @@ describe('338차 (B) 시험 중 바깥 망 요청 0 — 글로 고정', () => {
     const src = under('src');
     const fetches = src.flatMap((f) => read(f).split('\n').flatMap((l, i) => (/\bfetch\(/.test(l) && !/^\s*(?:\/\/|\*)/.test(l) ? [`${f}:${i + 1}`] : [])));
     const analytics = src.filter((f) => /\binitAnalytics\(/.test(read(f)));
-    const entry = TESTS.filter((f) => /src\/app\/main['"]/.test(read(f)));
+    // 도구 쪽 입구(G코드 사전 src/dictionary/main.ts)도 방문 통계를 시작한다 — 시험은 그 입구도 가져오지 않는다(찾기 칸은 search.ts를 따로 본다)
+    const entry = TESTS.filter((f) => /src\/(?:app|dictionary)\/main['"]/.test(read(f)));
     const cfg = read('vite.config.ts');
     expect({
       fetches: fetches.map((s) => s.replace(/:\d+$/, '')),
       analytics,
       entry,
       jsdomResources: /\benvironmentOptions\b|\bresources:/.test(cfg),
-    }).toEqual({ fetches: ['src/app/app.ts'], analytics: ['src/app/main.ts'], entry: [], jsdomResources: false });
+    }).toEqual({ fetches: ['src/app/app.ts'], analytics: ['src/app/main.ts', 'src/dictionary/main.ts'], entry: [], jsdomResources: false });
   });
 });

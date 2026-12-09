@@ -1,8 +1,10 @@
-// 이 앱의 사이트 설정(opencad-site-kit): 검색 정보·언어 페이지·앱 정보와 오프라인 서비스 워커. vite.config.ts와 시험이 같이 쓴다.
-// src/extensions.ts를 가져오므로 Vite·vitest에서만 읽는다(opencad-site 명령은 이 파일을 읽지 않는다).
+// 이 앱의 사이트 설정(opencad-site-kit): 검색 정보·언어 페이지·앱 정보·앱 안 도구 쪽과 오프라인 서비스 워커. vite.config.ts와 시험이 같이 쓰고,
+// opencad-site 명령(check:seo·test:seo·update:content-dates·check:i18n — --site tools/site.mjs)도 읽는다.
+// src/extensions.ts(형 지우기만 하면 되는 TypeScript)를 가져오므로 node는 TypeScript 형 지우기를 하는 판(22.18 이상 — 저장소 .nvmrc 22)이어야 한다.
 import metadata from '../site/metadata.json' with { type: 'json' };
 import history from '../site/content-history.json' with { type: 'json' };
 import '../site/i18n.mjs';
+import { pages } from '../site/pages.mjs';
 import { NC_EXTENSIONS } from '../src/extensions.ts';
 import { defineSite } from 'opencad-site-kit/seo/site-metadata';
 import { serviceWorkerSource } from './sw-source.mjs';
@@ -24,11 +26,12 @@ export function fileHandling(extensions) {
   };
 }
 
-// 앱 정보 원본은 site/manifest.webmanifest: 한국어도 빌드가 쓰고(여는 확장자의 파일 연결을 더해), 언어별 링크·홈 화면 이름은 검색 정보 자리에
+// 앱 정보 원본은 site/manifest.webmanifest: 한국어도 빌드가 쓰고(여는 확장자의 파일 연결을 더해), 언어별 링크·홈 화면 이름은 검색 정보 자리에.
+// pages: 앱 안 도구 쪽(G코드 사전 — site/pages.mjs). 쪽마다 검색 정보·다섯 언어 쪽·사이트맵 줄·내용 수정일(history.pages)
 export const site = defineSite({ metadata, history, manifest: {
   source: new URL('../site/manifest.webmanifest', import.meta.url), emitDefault: true, links: 'metadata',
   extend: (manifest) => ({ ...manifest, ...fileHandling(NC_EXTENSIONS) }),
-} });
+}, pages });
 
 /** serviceWorker(offline): 판 이름은 예전처럼 미리 담는 파일 이름·내용(사이에 \0) 지문의 앞 12자리 */
 export const offline = {

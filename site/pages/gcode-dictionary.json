@@ -1,0 +1,26 @@
+{
+  "title": "G코드·M코드 사전 — CNC 코드 정리와 바로 재생해 보기 | OpenCAD",
+  "description": "CNC 가공의 G코드·M코드를 ISO·Fanuc 계열, 하이덴하인(Heidenhain), 지멘스(Siemens) 제어기별·갈래별 표로 정리했습니다. G00·G01·G02·G03 원호, G81·G83 고정 사이클, 하이덴하인 CYCL DEF 사이클까지 하는 일을 찾고, 예제 프로그램을 설치 없이 브라우저 NC 뷰어에서 바로 재생해 볼 수 있습니다.",
+  "application": {
+    "name": "OpenCAD G코드 사전",
+    "alternateName": "G코드 M코드 정리",
+    "applicationCategory": "ReferenceApplication",
+    "applicationSubCategory": "CNC G코드·M코드 사전",
+    "operatingSystem": "Web browser",
+    "browserRequirements": "JavaScript 지원 브라우저",
+    "isAccessibleForFree": true,
+    "license": "https://github.com/GyuTae-Kim/opencad-nc/blob/main/LICENSE",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "KRW"
+    },
+    "featureList": [
+      "ISO·Fanuc 계열·Heidenhain·Siemens G코드·M코드를 갈래별 표로 정리",
+      "자주 쓰는 G코드·M코드 요약",
+      "코드·이름·하는 일로 찾기",
+      "예제 프로그램을 NC 뷰어에서 바로 재생"
+    ],
+    "sameAs": "https://github.com/GyuTae-Kim/opencad-nc"
+  }
+}

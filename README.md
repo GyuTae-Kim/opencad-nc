@@ -9063,6 +9063,20 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
 MIT
 
 
+## G코드 사전 쪽
+
+앱 안 도구 쪽 `gcode-dictionary/`(https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ — 다섯 언어 쪽)는 이 뷰어의 해석기가 읽는 G코드·M코드를
+제어기별(ISO·Fanuc 계열, Heidenhain 대화식, Siemens Sinumerik)·갈래별 표로 정리한 쪽입니다. 사이트 정보는 `site/pages/gcode-dictionary.json`, 쪽 목록은 `site/pages.mjs`이고
+공용 사이트 도구(opencad-site-kit 「도구 쪽」)가 검색 정보·언어 쪽·사이트맵 줄·내용 수정일을 만듭니다.
+
+- 자료: `site/gcode/codes.json`(코드·이름·하는 일·덧붙임 — 손으로 쓴 설명)과 `site/gcode/demos.json`(「재생」 예제 — 짧은 합성 프로그램).
+  표는 빌드가 채운 정적 HTML입니다(`tools/gcode-page.mjs` — Vite 플러그인, 번역기보다 먼저). 쪽 스크립트(`src/dictionary`)는 찾기 칸·쪽 안 링크·방문 통계·광고 자리만 둡니다.
+- 지원 여부: 자료나 해석기의 지원 범위를 고칠 때 `npm run check:gcode-dictionary`를 돌립니다. 실린 코드마다 확인 프로그램(`tests/dictionary/checks.ts`, 없으면 그 코드의 예제)을
+  앱과 같은 해석 길로 읽어 덧붙임에 적은 알림 밖 경고가 없고 그 코드가 한 일(이동 꼴·평면·보정·주축·절삭유·구멍·좌표 등)이 결과에 보이는지, 예제가 모두 경고 없이
+  그려지는지 봅니다. 평소 `npm test`·CI에서는 이 엄격 검사를 건너뜁니다(해석기를 바꾸는 다른 PR이 사전 자료 때문에 막히지 않게).
+- 「재생」 주소 `?demo=<예제 id>`: 앱은 예제 조각(`src/view/demos.ts`)을 받아 자료의 열쇠가 있는 예제만 열고(허용 목록 — 꼴이 맞지 않거나 없는 id는
+  「찾지 못했습니다」 글), 공구 경로 재생을 한 번 시작합니다. 움직임 줄이기를 켠 기기에서는 열기만 합니다. 주소로 프로그램 글이나 다른 파일을 받지 않습니다.
+
 ## 검색·공유 메타데이터와 콘텐츠 수정일
 
 `site/metadata.json`을 공통 원본으로 삼아 공용 사이트 도구의 Vite 플러그인이 제목·설명·canonical·Open Graph·Twitter Card·JSON-LD를 초기 HTML에 넣습니다. 같은 원본으로 앱의 공개 주소를 담은 `sitemap.xml`도 생성합니다. 공유 이미지는 각 앱의 `public/og-opencad.jpg`이며 앱 파일과 함께 배포합니다. `robots.txt`는 같은 호스트 루트(`https://gyutae-kim.github.io/robots.txt`)의 설정이 적용됩니다.

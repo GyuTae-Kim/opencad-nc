@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- site-metadata -->
+    <meta name="theme-color" content="#232830" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 그림 전 테마: NC 뷰어와 같은 저장 값(opencad-nc.theme — src/app/theme.ts), 없으면 시스템 설정 -->
+    <script>(function(){var t=null;try{t=localStorage.getItem('opencad-nc.theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})()</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 앱 정보 링크는 위 site-metadata 자리에 언어별로 들어간다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>
+  <body>
+    <div id="app" class="gc-app">
+      <header class="gc-top-bar">
+        <nav class="gc-crumbs" aria-label="현재 위치">
+          <a class="gc-brand" href="../">OpenCAD NC 뷰어</a>
+          <span class="gc-sep" aria-hidden="true">›</span>
+          <span aria-current="page">G코드 사전</span>
+        </nav>
+        <a class="gc-btn" href="../">NC 뷰어 열기</a>
+      </header>
+      <main class="gc-main">
+        <h1>G코드·M코드 사전</h1>
+        <p class="gc-intro">CNC 가공 프로그램의 G코드·M코드를 제어기별(ISO·Fanuc 계열, Heidenhain, Siemens)·갈래별로 정리했습니다. 무료 웹 NC 뷰어 OpenCAD가 읽는 코드 <!-- gcode-dictionary:count -->개를 코드·이름·하는 일로 찾을 수 있고, 「재생」을 누르면 짧은 예제 프로그램을 브라우저 NC 뷰어에서 열어 공구 경로를 재생합니다. 설치나 회원가입은 필요 없습니다.</p>
+        <p class="gc-disclaimer">제어기·기계마다 코드의 뜻과 매개변수가 다를 수 있으니, 실제 가공 전에는 기계 설명서를 확인하세요. Fanuc·Heidenhain·Siemens·Haas 등 제어기 이름은 각 회사의 상표이며, 이 개인 오픈소스 프로젝트는 그 회사들과 관계가 없습니다.</p>
+
+        <section class="gc-section" aria-labelledby="gc-top-title">
+          <h2 id="gc-top-title">자주 쓰는 G코드·M코드</h2>
+          <p class="gc-hint">코드를 누르면 아래 표의 그 코드로 갑니다. 「재생」은 예제 프로그램을 NC 뷰어에서 엽니다.</p>
+          <!-- gcode-dictionary:top -->
+        </section>
+        <div class="gc-ad" id="gc-ad"></div>
+
+        <section class="gc-section" aria-labelledby="gc-all-title">
+          <h2 id="gc-all-title">제어기별 G코드·M코드</h2>
+          <p class="gc-hint">같은 코드라도 제어기마다 뜻이 다를 수 있어 제어기별로 나눴습니다. 덧붙임에는 제어기 차이와 이 뷰어가 그리는 방식을 적었습니다.</p>
+          <!-- gcode-dictionary:list -->
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-play-title">
+          <h2 id="gc-play-title">재생해 보기</h2>
+          <p>「재생」은 NC 뷰어에서 이 사전이 준비한 짧은 예제 프로그램을 열고 공구 경로 재생을 시작합니다. 주소로 다른 프로그램을 넘겨 열지는 않습니다.</p>
+          <p>기기에서 움직임 줄이기를 켰으면 예제만 열고, 재생은 뷰어의 재생 단추로 시작합니다. 예제 프로그램은 뷰어의 코드 목록에서 줄마다 볼 수 있습니다.</p>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-faq-title">
+          <h2 id="gc-faq-title">자주 묻는 질문</h2>
+          <details>
+            <summary>G코드와 M코드는 무엇이 다른가요?</summary>
+            <p>G코드는 이동·보간·좌표계·고정 사이클처럼 공구가 움직이는 방식을 정하고, M코드는 주축·절삭유·공구 교환·프로그램 정지처럼 기계의 보조 기능을 켜고 끕니다.</p>
+          </details>
+          <details>
+            <summary>G00과 G01은 무엇이 다른가요?</summary>
+            <p>G00은 깎지 않는 이동을 기계의 급속 속도로 하고, G01은 지정한 이송 속도(F)로 직선을 깎습니다.</p>
+          </details>
+          <details>
+            <summary>G02와 G03의 방향은 어떻게 정하나요?</summary>
+            <p>그 평면에 수직인 축의 + 쪽에서 보아 G02는 시계 방향, G03은 반시계 방향입니다. G17(XY 평면)이면 +Z에서 내려다본 방향입니다.</p>
+          </details>
+          <details>
+            <summary>모달 코드란 무엇인가요?</summary>
+            <p>G01·G90·G43처럼 한 번 지령하면 같은 그룹의 다른 코드가 나올 때까지 이어지는 코드입니다. G04·G28·G53처럼 그 블록에서만 효과가 있는 코드는 원 숏(비모달) 코드입니다.</p>
+          </details>
+          <details>
+            <summary>Heidenhain과 Siemens도 G코드를 쓰나요?</summary>
+            <p>Siemens Sinumerik은 G코드에 CR=·CYCLE81 같은 고유 지령을 더해 씁니다. Heidenhain TNC는 L·C·CYCL DEF 같은 대화식(Klartext)을 주로 쓰며, ISO(G코드) 프로그램도 읽습니다.</p>
+          </details>
+          <details>
+            <summary>OpenCAD NC 뷰어는 어떤 파일을 여나요?</summary>
+            <p>G-code(.nc·.tap·.gcode 등)·Heidenhain 대화식(.h)·Siemens(.mpf·.spf)·woodWOP MPR·WangShi PGI·XML 파일을 열어 3D 공구 경로로 보여 줍니다.</p>
+          </details>
+          <details>
+            <summary>NC 프로그램 파일이 서버로 올라가나요?</summary>
+            <p>아니요. NC 뷰어는 연 파일을 서버로 보내지 않고 이 브라우저 안에서만 읽습니다.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="gc-foot">
+        <nav aria-label="사이트 이동"><a href="../">NC 뷰어 열기</a> · <a href="https://gyutae-kim.github.io/opencad">OpenCAD 도구 목록</a> · <a href="https://gyutae-kim.github.io/">개발자 포트폴리오</a> · <a href="https://github.com/GyuTae-Kim/opencad-nc" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <p>개인 오픈소스 프로젝트(MIT)입니다.</p>
+      </footer>
+    </div>
+    <script type="module" src="/src/dictionary/main.ts"></script>
+  </body>
+</html>

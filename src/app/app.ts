@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, OTHER_SITE, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
+import { BINARY_MESSAGE, DEMO_MISSING, OTHER_SITE, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams } from './format';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
 import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
@@ -1408,6 +1408,38 @@ export class NcViewerApp implements PanelHost {
     return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
   }
 
+  /**
+   * G코드 사전 쪽(gcode-dictionary/)의 「재생」(?demo=<id>): 사전 자료의 고정 예제(site/gcode/demos.json — view/demos.ts)를 연다.
+   * 허용 목록은 그 자료의 열쇠다 — 꼴이 맞아도 자료에 없는 id는 열지 않고 알린다. 예제 조각은 이때 받는다(첫 화면 JS에서 뺀다 — openSample과 같은 길:
+   * 받는 사이 다른 열기·Esc가 있었으면 열지 않고, 받지 못하면 다시 시도를 단 실패 알림). 통계는 예제 열기(sample)와 같은 이벤트·형식은 예제 확장자
+   */
+  async openDemo(id: string): Promise<boolean> {
+    oneShot();
+    const attempt = beginOpen('sample', demoFormat(id));
+    const again = (): Promise<boolean> => this.openDemo(id);
+    let demos: typeof import('../view/demos');
+    const seq = this.loadSeq;
+    const turn = ++this.openTurn;
+    try {
+      demos = await import('../view/demos');
+    } catch (e) {
+      if (seq !== this.loadSeq || turn !== this.openTurn) return false;
+      this.openFailed(e, '예제 열기', again);
+      attempt.error('fetch_error');
+      return false;
+    }
+    loadDone('예제 열기');
+    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
+    const demo = demos.demoProgram(id);
+    if (!demo) {
+      attempt.error('unsupported');
+      this.showError(DEMO_MISSING);
+      return false;
+    }
+    const bytes = new TextEncoder().encode(demo.text);
+    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
+  }
+
   /** 같은 출처 주소에서 받아 연다(?open=) */
   async openUrl(url: string, name?: string): Promise<boolean> {
     const attempt = beginOpen('url', (name ?? url.split(/[?#]/)[0]!).split('.').pop() ?? 'other');
@@ -1653,7 +1685,18 @@ export class NcViewerApp implements PanelHost {
     if (!req) return;
     if (req.kind === 'error') this.showError(req.message);
     else if (req.kind === 'sample') await this.openSample();
-    else await this.openUrl(req.url, req.name);
+    else if (req.kind === 'demo') {
+      if (await this.openDemo(req.id)) this.playDemo();
+    } else await this.openUrl(req.url, req.name);
+  }
+
+  /**
+   * 사전 예제를 연 뒤 공구 경로 재생을 한 번 시작한다(G코드 사전 쪽의 「재생」). 움직임 줄이기(prefers-reduced-motion)를 켠 기기는 열기만 한다 —
+   * 재생은 재생 단추·Space로(WCAG 2.3.3·2.2.2 — 재생 막대의 멈춤이 늘 있다). 연 뒤 곧바로 부르므로 사이에 사용자가 한 일은 없지만, 이미 재생 중이면 그대로 둔다
+   */
+  private playDemo(): void {
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce && !this.playing) this.togglePlay();
   }
 
   /** 최근 문서 하나를 열쇠로 연다(공유 받은 파일 하나 — 서비스 워커가 넣었다) */

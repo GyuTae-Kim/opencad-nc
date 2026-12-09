@@ -25,6 +25,7 @@
     "update:content-dates": "vite build && opencad-site update-content-dates --site tools/site.mjs",
     "check:i18n": "opencad-site check-i18n --site tools/site.mjs",
     "test:i18n": "vitest run tests/i18n.test.ts",
+    "check:gcode-dictionary": "vitest run tests/dictionary/data.test.ts --mode gcode-dictionary",
     "sweep": "vite-node scripts/sweep/sweep.ts --",
     "sweep:compare": "vite-node scripts/sweep/compare.ts --",
     "sim:bench": "vite-node scripts/sim/bench.ts --"
