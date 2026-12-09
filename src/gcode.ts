@@ -2191,7 +2191,8 @@ export class Runner extends NcEmitter {
       this.finishAng();
       return this.endBlock(blk, line);
     }
-    if (motionG < 0 && cycleG <= 0 && this.motion === 53 && axisGiven && !this.cycle) this.w.add('G5.3 뒤에 이동 꼴(G0·G1 등) 없이 좌표가 옴 — 이송 직선으로 그림', line);
+    // 477차: 끝점을 셈하기 전이라 lineNotes에 모아 두고, 그 직선이 한도 안일 때만 낸다(423차 꼴 — 넘친 이동에는 「그리지 않음」 하나만)
+    if (motionG < 0 && cycleG <= 0 && this.motion === 53 && axisGiven && !this.cycle) this.lineNotes.push('G5.3 뒤에 이동 꼴(G0·G1 등) 없이 좌표가 옴 — 이송 직선으로 그림');
 
     // 이동
     if (motionG >= 0) {
