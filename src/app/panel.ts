@@ -81,6 +81,8 @@ export interface PanelHost {
   sceneIssues?(): readonly SceneIssue[];
   /** 유입 ④-1: 주소로 연 문서(NcDoc.source)를 이 앱으로 여는 공유 링크를 클립보드에(정보 탭 「링크 복사」) */
   copyLink?(): void;
+  /** 유입 ④-2: 연 원본 파일(NcDoc.original)을 품은 공유용 HTML 한 파일을 내려받는다(정보 탭 「공유용 HTML로 저장」) */
+  saveShareHtml?(): void;
 }
 
 function safeGet(key: string): string | null {

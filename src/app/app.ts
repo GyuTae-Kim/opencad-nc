@@ -1300,7 +1300,7 @@ export class NcViewerApp implements PanelHost {
       return false;
     }
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-    const ok = await this.openBuffer(f.name, buf, {}, attempt);
+    const ok = await this.openBuffer(f.name, buf, {}, attempt, [], undefined, undefined, f);
     // 열린 파일만 최근 문서에 둔다(고른 파일 그대로 — 내용은 워커로 넘겨 비워졌다). 예제·주소로 연 파일은 두지 않는다
     if (ok)
       void this.recent.add(f.name, f).then((saved) => {
@@ -1608,6 +1608,33 @@ export class NcViewerApp implements PanelHost {
       );
   }
 
+  /** 유입 ④-2: 공유용 HTML을 만드는 중(두 번 누름에 파일이 둘 생기지 않게 — PNG 저장 pngBusy 꼴) */
+  private shareBusy = false;
+
+  /**
+   * 유입 ④-2: 정보 탭 「공유용 HTML로 저장」 — 연 원본 파일(NcDoc.original)을 품은 HTML 한 파일(site-kit opencad-site-kit/share-html)을 내려받는다.
+   * 만들기·내려받기·알림·통계(trackExport('html'))는 누를 때 받는 조각(share-file.ts — 공유 모듈은 요소 원문을 품어 크다, 첫 화면 JS 밖).
+   * 조각을 받지 못하면 키보드 단축키 창과 같은 실패 알림(다시 시도)
+   */
+  saveShareHtml(): void {
+    oneShot();
+    const d = this.doc;
+    if (!d?.original || this.shareBusy) return;
+    this.shareBusy = true;
+    void import('./share-file')
+      .then(
+        (m) => {
+          loadDone('공유용 HTML로 저장');
+          return m.saveShareFile(d, () => this.doc === d);
+        },
+        (e: unknown) => {
+          console.error(e);
+          loadFailed('공유용 HTML로 저장', () => this.saveShareHtml());
+        },
+      )
+      .finally(() => (this.shareBusy = false));
+  }
+
   /**
    * 파일 열기(data는 워커로 이전되어 비워진다). 열었으면 true.
    * again(215차): 그 열기를 처음부터 다시 하는 길(예제·최근 문서·?open= 주소 — 손에 바이트가 없는 파일 고르기·끌어 놓기·내장 open은 주지 않는다) — 3D 보기 코어 조각을 받지 못했을 때만 쓴다
@@ -1620,12 +1647,22 @@ export class NcViewerApp implements PanelHost {
     extra: { name: string; bytes: ArrayBuffer }[] = [],
     again?: () => unknown,
     source?: string,
+    file?: Blob,
   ): Promise<boolean> {
     const seq = ++this.loadSeq;
     // 335차(긴 작업 취소): 앞 주소 받기(openUrl)가 아직 돌면 끊는다 — 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 끝까지 받았다(망·메모리). 앞 해석은 client.open이 끝낸다
     this.fetchAbort?.abort();
     this.fetchAbort = null;
     const size = data.byteLength + extra.reduce((n, f) => n + f.bytes.byteLength, 0);
+    // 유입 ④-2(공유용 HTML로 저장): 연 원본 바이트 그대로를 쥔다 — data는 워커로 옮겨 비워지고 문서의 글(G-code의 UTF-16 → UTF-8·판재의 줄)은 원본과 다를 수 있다.
+    // 고른·끌어 놓은 파일은 그 File(복사 없음), 그 밖(예제·사전 예제·주소·최근 문서·자동화 open)은 옮기기 전 사본. 여러 파일을 처음 잇는 열기는 하나로 품을 원본이 없어 두지 않는다
+    // (이미 이은 작업 글 — 최근 문서 — 은 그 글이 원본). 사본을 만들 메모리가 모자라면 공유 저장만 빠진다
+    let original: Blob | undefined;
+    try {
+      original = file ?? (extra.length ? undefined : new Blob([data]));
+    } catch {
+      /* 위 */
+    }
     this.closeMenu(true);
     this.setBusy('여는 중', 0.02, name);
     // 첫 문서면 3D 뷰어 코어를 해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다)
@@ -1662,6 +1699,7 @@ export class NcViewerApp implements PanelHost {
       const doc = createDoc(res.job?.main ?? name, res.job && res.nc ? res.nc.source.bytes.length : size, res, opts);
       // 유입 ④-1: 파일 주소로 연 문서는 받은 주소(정보 탭 「링크 복사」)
       if (source) doc.source = source;
+      if (original) doc.original = original;
       const prev = this.doc;
       try {
         this.setDoc(doc);

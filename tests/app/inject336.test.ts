@@ -510,6 +510,8 @@ const HREFS: readonly (readonly [string, string])[] = [
   ['src/app/app.ts', 'href: REPO_URL'],
   ['src/app/app.ts', "href: '#'"],
   ['src/app/app.ts', 'a.href = URL.createObjectURL('],
+  // 유입 ④-2: 공유용 HTML 내려받기의 임시 주소(blob: — 그림 저장과 같은 꼴)
+  ['src/app/share-file.ts', 'a.href = URL.createObjectURL('],
   ['src/app/i18n.ts', "setAttribute('href',rendered)"],
   ['src/app/i18n.ts', "setAttribute('href',data.url)"],
   // G코드 사전 쪽 찾기(정적 쪽): 같은 쪽을 가리키는 쪽 안 링크를 그 링크의 #조각만으로 — 값은 빌드가 쓴 그 쪽 링크의 해시(파일 글 아님)
@@ -550,7 +552,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 7자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 8자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

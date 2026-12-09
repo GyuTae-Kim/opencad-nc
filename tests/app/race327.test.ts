@@ -261,7 +261,8 @@ afterEach(() => {
 // G코드 사전 「재생」(?demo=): openDemo의 예제 조각 받기·시작 주소의 openDemo 기다림 둘 41 → 43(막는 꼴은 아래 GUARDS — openSample과 같은 꼴)
 // 유입 ④-1(파일 주소로 열기): 다른 사이트 확인 창 조각 받기(openStartUrl — 받는 사이·묻는 사이 다른 열기면 버림 — GUARDS moved)·「주소로 열기」 조각 받기 then(addressOpen)·
 // 링크 복사 클립보드 then 둘(결과는 알림뿐 — 문서를 바꾸지 않음) 43 → 47
-const SITES: Record<string, number> = { 'app.ts': 47, 'recent.ts': 12, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 유입 ④-2: 공유용 HTML 조각 받기 then(shareBusy — 만드는 사이 다른 파일을 열었으면 share-file.ts가 떠난 문서의 파일·알림을 버림) 47 → 48
+const SITES: Record<string, number> = { 'app.ts': 48, 'recent.ts': 12, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -281,6 +282,9 @@ const GUARDS: [string, string, number][] = [
   ['app.ts', 'if (this.keysHelp) return;', 1],
   // 유입 ④-1: 「주소로 열기」 상자를 받는 중·열린 동안 다시 열지 않음(단축키 창 keysHelp 꼴)
   ['app.ts', 'if (this.addressOpen) return;', 1],
+  // 유입 ④-2: 공유용 HTML을 만드는 동안 다시 만들지 않음(PNG 저장 pngBusy 꼴)·만든 뒤 문서가 그대로인지(still)
+  ['app.ts', '|| this.shareBusy) return;', 1],
+  ['app.ts', '() => this.doc === d', 1],
   ['app.ts', 'this.simLoad === p', 1],
   ['i18n.ts', 'if (mine === turn) failed(next);', 1],
   ['i18n.ts', 'if (mine !== turn) return;', 1],

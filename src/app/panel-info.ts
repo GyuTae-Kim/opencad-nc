@@ -377,6 +377,28 @@ function linkButton(p: InfoPanel): HTMLElement {
   return b;
 }
 
+/**
+ * 유입 ④-2(공유하면 퍼지는 기능): 연 원본 파일(NcDoc.original — 예제·사전 예제·주소·고른·끌어 놓은 파일)을 품은 공유용 HTML로 저장(app.ts saveShareHtml)과
+ * 주소로 연 문서의 「링크 복사」(④-1)를 한 줄에, 밑에 안내 한 줄(받는 사람이 설치 없이 보고 원본 파일도 꺼낼 수 있다 — 파일이 HTML 안에 그대로 든다).
+ * 원본이 없는 문서(여러 파일을 처음 이은 작업)는 저장 단추를 두지 않는다
+ */
+function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
+  const html = d.original ? h('button', { class: 'btn small', type: 'button' }, '공유용 HTML로 저장') : null;
+  html?.addEventListener('click', () => p.host.saveShareHtml?.());
+  const link = d.source ? linkButton(p) : null;
+  if (!html && !link) return [];
+  const out = [h('div', { class: 'share-actions' }, html, link)];
+  if (html)
+    out.push(
+      h(
+        'p',
+        { class: 'hint' },
+        '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다. 파일이 그대로 들어 있어 받는 사람이 원본 파일도 꺼낼 수 있습니다.',
+      ),
+    );
+  return out;
+}
+
 function renderInfo(p: InfoPanel, d: NcDoc): void {
   const s = d.scene;
   const u = unitLabel(s.units);
@@ -390,7 +412,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   }
   if (c.segments) rows.push(row('선분', fmtInt(c.segments)));
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
-  p.body.append(group('문서', ...rows, d.source ? linkButton(p) : null));
+  p.body.append(group('문서', ...rows, ...shareParts(p, d)));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
 
   const cb = d.nc?.cutBounds;

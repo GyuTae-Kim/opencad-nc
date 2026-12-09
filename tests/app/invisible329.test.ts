@@ -369,8 +369,9 @@ describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형
 // ───────────────────────── (가) 값 자리 표 — 정적 셈 ─────────────────────────
 /** [값 종류, 꼴, src/app 파일별 줄 수(주석 줄 뺌)] — .runtime/r329/invisible-table.md (가) */
 const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[] = [
-  ['내려받기 이름', /\.download\s*=/, { 'app.ts': 1 }],
-  ['임시 주소', /createObjectURL\(/, { 'app.ts': 1 }],
+  // 유입 ④-2: 공유용 HTML 내려받기(share-file.ts — 이름은 shareFileName(문서 이름) — 그림 저장과 같은 safeFileName 다듬기, 값은 원본 바이트를 품은 HTML)
+  ['내려받기 이름', /\.download\s*=/, { 'app.ts': 1, 'share-file.ts': 1 }],
+  ['임시 주소', /createObjectURL\(/, { 'app.ts': 1, 'share-file.ts': 1 }],
   // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
   ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1 }],
   // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
@@ -381,7 +382,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   ['정렬 열쇠', /localeCompare\(|nameOrder\(/, { 'recent.ts': 2 }],
   // 345차: protocol.ts errorText — 내부 꼴뿐인 오류 값(「[object Object]」 등)은 화면에 「알 수 없는 오류」, 값은 console.warn에만
   // 유입 ④-1: 다른 사이트 받기 실패의 날 글(화면에는 사이트 이름 든 원문)·주소로 열기 상자 조각 받기 실패(단축키 창 꼴) — 날 오류 값 그대로 3 → 5
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 5, 'panel.ts': 1, 'protocol.ts': 1 }],
+  // 유입 ④-2: 공유용 HTML 조각 받기 실패(단축키 창 꼴) 5 → 6
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'panel.ts': 1, 'protocol.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

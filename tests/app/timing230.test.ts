@@ -45,6 +45,9 @@ const SITES: readonly Site[] = [
   { row: '349', file: 'src/app/app.ts', call: 'toast', n: 1, what: '빈 목록 놓기에서 파일을 받지 못했다는 오류(8초 — 나: 멈춤)', judge: '지킴' },
   // 유입 ④-1: 정보 탭 「링크 복사」 — 복사함 안내(기본 4초)·클립보드를 쓰지 못한 오류(직접 복사할 링크 글을 품어 15초), 알림 상자라 멈춤 도우미로 닫는다(단추를 다시 누르면 다시)
   { row: '④-1', file: 'src/app/app.ts', call: 'toast', n: 2, what: '링크 복사 안내·실패 오류(링크 글 — 15초, 나: 멈춤·같은 단추 다시)', judge: '지킴' },
+  // 유입 ④-2: 공유용 HTML 저장 — 저장함 안내(2.5초 — 그림 저장 꼴)·만들지 못한 오류(기본 시간), 알림 상자라 멈춤 도우미로 닫는다(같은 단추를 다시 누르면 다시)
+  { row: '④-2', file: 'src/app/share-file.ts', call: 'toast', n: 2, what: '공유용 HTML 저장 안내·실패 오류(나: 멈춤·같은 단추 다시)', judge: '지킴' },
+  { row: '④-2', file: 'src/app/share-file.ts', call: 'setTimeout', n: 1, what: '내려받기 주소 거두기(그림 저장과 같은 4초)', judge: '셈 밖' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 2, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다
