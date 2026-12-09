@@ -1126,13 +1126,16 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 고른 파일 읽기: 모르는 확장자의 이진 파일·읽지 못한 파일은 빼고 이유를 모은다 */
-  private async readFiles(files: File[]): Promise<{ ok: { file: File; buf: ArrayBuffer }[]; bad: string[]; bin: string[]; why?: [string, unknown] }> {
+  private async readFiles(
+    files: File[],
+  ): Promise<{ ok: { file: File; buf: ArrayBuffer }[]; bad: string[]; bin: string[]; why?: [string, unknown]; whys: [string, unknown][] }> {
     const ok: { file: File; buf: ArrayBuffer }[] = [];
     const bad: string[] = [];
     // 473차: 이진으로 뺀 파일(「읽지 않은 파일」 알림의 까닭 — unreadWhy)
     const bin: string[] = [];
-    // 253차: 처음 읽지 못한 파일과 그 까닭(메모리 부족 등 — 모두 못 읽었으면 「이진 자료」가 아니라 읽기 실패 글로)
-    let why: [string, unknown] | undefined;
+    // 253차: 읽지 못한 파일과 그 까닭(메모리 부족 등 — 모두 못 읽었으면 「이진 자료」가 아니라 처음 것의 읽기 실패 글로)
+    // 479차: 처음 것만이 아니라 던진 파일마다 모은다(「읽지 않은 파일」 알림 — 둘째 파일의 다른 까닭이 사라졌다)
+    const whys: [string, unknown][] = [];
     for (const f of files) {
       try {
         if (!isNcFileName(f.name) && looksBinary(new Uint8Array(await f.slice(0, 4096).arrayBuffer()))) {
@@ -1143,20 +1146,21 @@ export class NcViewerApp implements PanelHost {
         ok.push({ file: f, buf: await f.arrayBuffer() });
       } catch (e) {
         bad.push(f.name);
-        why ??= [f.name, e];
+        whys.push([f.name, e]);
       }
     }
-    return { ok, bad, bin, why };
+    return { ok, bad, bin, why: whys[0], whys };
   }
 
   /**
    * 473차: 「읽지 않은 파일: …」 알림 뒤에 붙일 까닭 — 253차까지 이름뿐이라 왜 빠졌는지 알 수 없었다(파일 더하기는 모두 못 읽어도 그것뿐).
-   * 파일 하나 열기와 같은 원문으로: 이진으로 뺀 파일은 이진 글, 읽다 던진 파일은 처음 것의 읽기 실패 글(새 원문 0 — 여러 파일 열기·파일 더하기가 함께 씀)
+   * 파일 하나 열기와 같은 원문으로: 이진으로 뺀 파일은 이진 글, 읽다 던진 파일은 읽기 실패 글(새 원문 0 — 여러 파일 열기·파일 더하기가 함께 씀)
+   * 479차: 읽다 던진 파일마다 한 줄(전에는 처음 것만 — 나머지는 이름만)
    */
-  private unreadWhy(bin: string[], why?: [string, unknown]): (string | Node)[] {
+  private unreadWhy(bin: string[], whys: [string, unknown][]): (string | Node)[] {
     const out: (string | Node)[] = [];
     if (bin.length) out.push(' ', mixSpan(mix`${fileText(bin.join(', '))}: ${BINARY_MESSAGE}`));
-    if (why) out.push(' ', mixSpan(mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).`));
+    for (const why of whys) out.push(' ', mixSpan(mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).`));
     return out;
   }
 
@@ -1171,7 +1175,7 @@ export class NcViewerApp implements PanelHost {
     const seq = this.loadSeq;
     // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn — 마지막에 시작한 열기가 이김)
     const turn = ++this.openTurn;
-    const { ok, bad, bin, why } = await this.readFiles(files);
+    const { ok, bad, bin, why, whys } = await this.readFiles(files);
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (!ok.length) {
       // 253차: 읽다 던졌으면 파일 열기와 같은 글(전에는 메모리 부족·읽기 실패도 「글 파일이 아닌 이진 자료로 보입니다」)
@@ -1179,8 +1183,8 @@ export class NcViewerApp implements PanelHost {
       attempt.error(why ? 'read_error' : 'unsupported');
       return false;
     }
-    // 473차: 일부만 못 읽으면 이름 뒤에 까닭(이진·읽기 실패 — unreadWhy)
-    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, why)], 'info', 6000);
+    // 473차: 일부만 못 읽으면 이름 뒤에 까닭(이진·읽기 실패 — unreadWhy; 479차: 던진 파일마다)
+    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
     const [first, ...rest] = ok;
     const opened = await this.openBuffer(
       first!.file.name,
@@ -1202,10 +1206,10 @@ export class NcViewerApp implements PanelHost {
     const seq = this.loadSeq;
     // 245차: 읽는 사이 뒤 열기가 시작했으면 먼저 읽혀도 버린다(openTurn)
     const turn = ++this.openTurn;
-    const { ok, bad, bin, why } = await this.readFiles(files);
+    const { ok, bad, bin, whys } = await this.readFiles(files);
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-    // 473차: 모두·일부 못 읽으면 이름 뒤에 까닭(전에는 이름뿐 — 모두 못 읽어도 그것뿐이었다)
-    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, why)], 'info', 6000);
+    // 473차: 모두·일부 못 읽으면 이름 뒤에 까닭(전에는 이름뿐 — 모두 못 읽어도 그것뿐이었다; 479차: 던진 파일마다)
+    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
     if (!ok.length) {
       attempt.error('unsupported');
       return false;
