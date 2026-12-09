@@ -108,7 +108,8 @@ const codeLines = (f: string): string[] => read(f).split('\n').filter((l) => !/^
 /** 1A 표 N·G: 늦게 받는 조각 자리(파일 → 받는 모듈 → 빌드가 내는 조각 이름 머리) — 새 자리는 판정과 함께 표에 */
 const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // G코드 사전 「재생」(?demo=): 사전 예제 조각(view/demos — site/gcode/demos.json)도 누를 때 받는다 — 빌드한 다른 조각처럼 처음 설치 때 담긴다
-  'src/app/app.ts': { '../view/sample': 'sample', '../view/demos': 'demos', './sim': 'sim', './shortcuts': 'shortcuts' },
+  // 유입 ④-1: 주소로 열기 상자 둘(url-dialog — 다른 사이트 확인 창·「주소로 열기」, 스타일은 단축키 창 CSS 조각을 같이 씀)도 열 때 받는다 — 처음 설치 때 담긴다
+  'src/app/app.ts': { '../view/sample': 'sample', '../view/demos': 'demos', './url-dialog': 'url-dialog', './sim': 'sim', './shortcuts': 'shortcuts' },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },

@@ -126,7 +126,7 @@ body:has(.sc-back) .toast {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
-.ud-label {
+.ud-name {
   font-weight: 700;
 }
 .ud-input {

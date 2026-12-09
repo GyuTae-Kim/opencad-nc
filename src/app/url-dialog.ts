@@ -13,9 +13,9 @@ import { h, mixSpan, oneShot, watchClose } from './dom';
 import { fileText, mix } from './filetext';
 
 /** 다른 사이트 파일을 묻는 상자 제목 */
-export const OPEN_SITE_TITLE = '다른 사이트의 파일 열기';
+const OPEN_SITE_TITLE = '다른 사이트의 파일 열기';
 /** 「주소로 열기」 상자 제목(시작 화면 단추와 같은 글) */
-export const OPEN_ADDRESS_TITLE = '주소로 열기';
+const OPEN_ADDRESS_TITLE = '주소로 열기';
 
 let seq = 0;
 
@@ -181,7 +181,7 @@ export function askAddress(parent: HTMLElement, check: (value: string) => string
   const close = openModal({
     parent,
     title: OPEN_ADDRESS_TITLE,
-    body: [h('label', { class: 'ud-label', for: input.id }, '파일 주소'), input, hint, err],
+    body: [h('label', { class: 'ud-name', for: input.id }, '파일 주소'), input, hint, err],
     buttons: [yes, no],
     first: input,
     onCancel: ended,

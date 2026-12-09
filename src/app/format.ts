@@ -233,7 +233,7 @@ export function openRefusalText(reason: OpenUrlRefusal): string {
 /** 「주소로 열기」 칸에 넣은 주소를 받지 않은 까닭 글 — 빈 값·깨진 주소만 칸 글로(?open= 없이), 나머지는 시작 주소와 같은 글 */
 export function addressRefusalText(reason: OpenUrlRefusal): string {
   if (reason === 'empty') return '파일 주소를 넣으십시오.';
-  if (reason === 'invalid') return '파일 주소가 올바르지 않습니다. https://로 시작하는 주소 전체를 넣으십시오.';
+  if (reason === 'invalid') return '파일 주소가 올바르지 않습니다. https로 시작하는 주소 전체를 넣으십시오.';
   if (reason === 'scheme') return '열 파일 주소는 http·https 주소여야 합니다.';
   if (reason === 'insecure') return '다른 사이트의 파일은 https 주소만 열 수 있습니다.';
   return '사용자 이름·암호가 든 파일 주소는 열지 않습니다.';

@@ -101,11 +101,13 @@ describe('주소 인자', () => {
     expect(parseStartParams('?theme=dark', page)).toBeNull();
   });
 
-  it('?open=은 같은 출처만', () => {
-    expect(parseStartParams('?open=samples/part%201.nc', page)).toEqual({ kind: 'url', url: 'https://gyutae-kim.github.io/opencad-nc/samples/part%201.nc', name: 'part 1.nc' });
-    expect(parseStartParams('?open=/x/TEIL.H', page)).toEqual({ kind: 'url', url: 'https://gyutae-kim.github.io/x/TEIL.H', name: 'TEIL.H' });
-    const cross = parseStartParams('?open=https://example.com/a.nc', page);
-    expect(cross?.kind).toBe('error');
+  it('?open=은 같은 사이트는 그대로, 다른 사이트는 https만(묻고 연다 — crossOrigin)', () => {
+    const same = { crossOrigin: false, host: 'gyutae-kim.github.io' };
+    expect(parseStartParams('?open=samples/part%201.nc', page)).toEqual({ kind: 'url', url: 'https://gyutae-kim.github.io/opencad-nc/samples/part%201.nc', name: 'part 1.nc', ...same });
+    expect(parseStartParams('?open=/x/TEIL.H', page)).toEqual({ kind: 'url', url: 'https://gyutae-kim.github.io/x/TEIL.H', name: 'TEIL.H', ...same });
+    // 유입 ④-1: 다른 사이트 https 파일은 받아들이고 묻는다, http는 받지 않는다(site-kit resolveOpenUrl)
+    expect(parseStartParams('?open=https://example.com/a.nc', page)).toEqual({ kind: 'url', url: 'https://example.com/a.nc', name: 'a.nc', crossOrigin: true, host: 'example.com' });
+    expect(parseStartParams('?open=http://example.com/a.nc', page)?.kind).toBe('error');
     expect(parseStartParams('?open=', page)?.kind).toBe('error');
     expect(parseStartParams('?open=javascript:alert(1)', page)?.kind).toBe('error');
     // open이 sample보다 앞선다

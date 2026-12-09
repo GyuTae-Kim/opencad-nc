@@ -107,9 +107,12 @@ const REF_SITES = [
   'shortcuts.ts aria-labelledby 2',
   'sim.ts aria-describedby 2',
   'sim.ts aria-labelledby 1',
+  // 유입 ④-1: 주소로 열기 상자 둘(url-dialog.ts — 상자 이름 = 제목 h2, 설명 = 본문 문단, 주소 칸 설명 = 안내 줄·받지 않는 주소 글 — 모두 같은 상자 안에 같이 만든다)
+  'url-dialog.ts aria-describedby 3',
+  'url-dialog.ts aria-labelledby 1',
 ];
 /** [파일 수] — DOM id를 만드는 자리(`id: '…'`·`id: \`…\``·`id: who …`·`{ id }`·`x.id = …`) */
-const ID_SITES = ['app.ts 4', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3'];
+const ID_SITES = ['app.ts 4', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3', 'url-dialog.ts 5'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 
@@ -338,11 +341,11 @@ afterAll(() => {
 });
 
 describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①~⑥', () => {
-  it('id 참조 표(정적 grep 셈): 가리키는 자리 22·만드는 자리 20이 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
+  it('id 참조 표(정적 grep 셈): 가리키는 자리 26·만드는 자리 25가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([22, 20]);
+    expect([sum(refs), sum(ids)]).toEqual([26, 25]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {

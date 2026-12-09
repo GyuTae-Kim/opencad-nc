@@ -647,6 +647,7 @@ const ALERTS: readonly [file: string, snip: string, why: string][] = [
   ['src/app/sim.ts', "el.setAttribute('role', 'alert')", 'L14 깎기 탭 계산 오류(statusLive(el, alert) — alert는 오류일 때만)'],
   ['src/app/sim.ts', "(el.getAttribute('role') === 'alert')", 'L14 꼴을 바꿀지 견줌(두는 줄 아님)'],
   ['src/app/shortcuts.ts', "const LIVE = '[aria-live]", 'L13 알림 칸 선택자(207차 — 두는 줄 아님)'],
+  ['src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 'L16 주소로 열기 상자의 받지 않는 주소 글(유입 ④-1 — 사용자가 「열기」를 누른 그때 실패만)'],
 ];
 /** (마) 글을 품고 만드는 바깥 알림 칸 — 까닭 */
 const BORN: readonly [file: string, snip: string, why: string][] = [

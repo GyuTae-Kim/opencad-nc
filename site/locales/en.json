@@ -741,7 +741,7 @@
   "파일 주소": "File URL",
   "GitHub 파일 주소도 됩니다.": "GitHub file URLs work too.",
   "파일 주소를 넣으십시오.": "Enter the file URL.",
-  "파일 주소가 올바르지 않습니다. https://로 시작하는 주소 전체를 넣으십시오.": "The file URL is invalid. Enter the full address starting with https://.",
+  "파일 주소가 올바르지 않습니다. https로 시작하는 주소 전체를 넣으십시오.": "The file URL is invalid. Enter the full address starting with https.",
   "다른 사이트의 파일은 https 주소만 열 수 있습니다.": "Files from other sites can only be opened from https addresses.",
   "사용자 이름·암호가 든 파일 주소는 열지 않습니다.": "File addresses that contain a user name or password are not opened.",
   "{0}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.": "Could not download the file from {0}. That site blocks other sites from reading its files, or the internet connection is down. Download the file and open it directly.",

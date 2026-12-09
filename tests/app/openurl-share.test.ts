@@ -160,7 +160,7 @@ async function until(cond: () => boolean, ms = 3000): Promise<boolean> {
   const end = Date.now() + ms;
   while (!cond()) {
     if (Date.now() > end) return false;
-    await new Promise((r) => setTimeout(r, 5));
+    await tick();
   }
   return true;
 }
@@ -253,7 +253,7 @@ describe('P. 순수 함수 — 시작 주소 규칙 연결·「주소로 열기�
     // 칸 글: 빈 값·깨진 주소는 ?open= 없이, 나머지는 시작 주소와 같은 글
     expect([addressRefusalText('empty'), addressRefusalText('invalid'), addressRefusalText('insecure') === openRefusalText('insecure'), addressRefusalText('credentials') === openRefusalText('credentials')]).toEqual([
       '파일 주소를 넣으십시오.',
-      '파일 주소가 올바르지 않습니다. https://로 시작하는 주소 전체를 넣으십시오.',
+      '파일 주소가 올바르지 않습니다. https로 시작하는 주소 전체를 넣으십시오.',
       true,
       true,
     ]);

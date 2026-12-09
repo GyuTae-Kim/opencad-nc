@@ -331,6 +331,7 @@ describe('(다)(마) 주소·기록과 되살림을 막는 것(지킴 — H1·H2
           if (/pagehide|pageshow/.test(line)) hide.push(`${f}: ${line.trim()}`);
         });
     }
-    expect([bad, replace.sort(), hide]).toEqual([[], ['src/app/app.ts', 'src/app/i18n.ts'], ["src/app/app.ts: for (const type of ['blur', 'pagehide'] as const)"]]);
+    // 기록 바꾸기(replaceState — 쌓지 않음): app.ts 한 번 쓰는 물음 걷기·다른 사이트 확인 창 취소의 ?open 걷기(유입 ④-1), i18n.ts 언어 바꿈
+    expect([bad, replace.sort(), hide]).toEqual([[], ['src/app/app.ts', 'src/app/app.ts', 'src/app/i18n.ts'], ["src/app/app.ts: for (const type of ['blur', 'pagehide'] as const)"]]);
   });
 });

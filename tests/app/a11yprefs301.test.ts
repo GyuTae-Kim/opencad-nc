@@ -366,6 +366,8 @@ const TRANSLUCENT: Readonly<Record<string, string>> = {
   "styles :root[data-theme='light'] .busy": '덮개 — 글은 안의 불투명 카드',
   'styles .dropmask': '덮개 — 글은 안의 불투명 칸',
   'shortcuts .sc-back': '덮개 — 글은 안의 불투명 창',
+  // 유입 ④-1: 주소로 열기 상자 안 오류 글(불투명 상자 --bg-panel 위 — 시작 화면 오류 칸 C8과 같은 색 섞음)
+  'shortcuts .ud-error': '불투명 바탕 위 — 주소로 열기 상자 안(C8과 같은 꼴)',
   'styles .sec-handle': '3D 위 손잡이 — 글 0(259차 색 그대로)',
   'styles .sec-handle.dragging': '3D 위 손잡이 — 글 0',
 };

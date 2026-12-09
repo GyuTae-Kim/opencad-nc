@@ -41,6 +41,8 @@ const TAB_SITES: readonly Site[] = [
     judge: '통과',
   },
   { row: 'T3', file: 'src/app/shortcuts.ts', line: "} else if (e.key === 'Tab') {", what: '단축키 창(모달) 안 돌기 — Esc·닫기 버튼·바깥 누르기로 나옴', judge: '통과' },
+  // 유입 ④-1: 주소로 열기 상자 둘(모달) 안 돌기 — 상자 안 단추·칸만, Esc·「취소」·뒤로 단추·바깥 누르기로 나옴
+  { row: 'T4', file: 'src/app/url-dialog.ts', line: "} else if (e.key === 'Tab') {", what: '주소로 열기 상자(모달) 안 돌기 — Esc·취소·바깥 누르기로 나옴', judge: '통과' },
 ];
 
 const FOCUS_SITES: readonly Site[] = [
@@ -73,6 +75,17 @@ const MODAL_SITES: readonly Site[] = [
   { row: 'M5', file: 'src/app/shortcuts.ts', line: "for (const el of made) el.setAttribute('inert', '');", what: '열 때 inert — 닫을 때 풂', judge: '통과' },
   { row: 'M6', file: 'src/app/shortcuts.ts', line: "for (const el of made) el.removeAttribute('inert');", what: '닫을 때(모든 닫는 길) inert 풂 — 초점 돌려주기 전', judge: '통과' },
   { row: 'M7', file: 'src/app/shortcuts.ts', line: "const news = [...new Set(heard('[hidden], [inert]'))].filter((t) => t.trim() && !before.has(t));", what: '알릴 글 모으기 거르개(inert를 걸지 않음)', judge: '셈 밖' },
+  // 유입 ④-1: 주소로 열기 상자 둘(url-dialog.ts openModal — 단축키 창 M3~M6과 같은 꼴)
+  {
+    row: 'M8',
+    file: 'src/app/url-dialog.ts',
+    line: "{ class: 'sc-box ud-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id, 'aria-describedby': o.describe?.id, tabindex: -1 },",
+    what: '주소로 열기 상자(모달)',
+    judge: '통과',
+  },
+  { row: 'M9', file: 'src/app/url-dialog.ts', line: "const made = [...o.parent.children].filter((el) => !el.hasAttribute('inert'));", what: '열 때 inert 아닌 자식만 고름', judge: '통과' },
+  { row: 'M10', file: 'src/app/url-dialog.ts', line: "for (const el of made) el.setAttribute('inert', '');", what: '열 때 inert — 닫을 때 풂', judge: '통과' },
+  { row: 'M11', file: 'src/app/url-dialog.ts', line: "for (const el of made) el.removeAttribute('inert');", what: '닫을 때(모든 닫는 길) inert 풂 — 초점 돌려주기 전', judge: '통과' },
 ];
 
 function srcFiles(dir: string): string[] {
@@ -114,10 +127,10 @@ function compare(re: RegExp, table: readonly Site[]): { outside: string[]; stale
 const judged = (t: readonly Site[]): Record<Judge, string[]> => ({ 통과: t.filter((s) => s.judge === '통과').map((s) => s.row), '셈 밖': t.filter((s) => s.judge === '셈 밖').map((s) => s.row) });
 
 describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
-  it('Tab을 가로채는 키 처리는 3곳·3파일 모두 표에 — 메뉴 닫기·같은 누름 Shift+Tab 되돌리기·모달 돌기, 실패 0', () => {
+  it('Tab을 가로채는 키 처리는 4곳·4파일 모두 표에 — 메뉴 닫기·같은 누름 Shift+Tab 되돌리기·모달 돌기 둘, 실패 0', () => {
     expect(compare(TAB, TAB_SITES)).toEqual({ outside: [], stale: [] });
-    expect(new Set(TAB_SITES.map((s) => s.file)).size).toBe(3);
-    expect(judged(TAB_SITES)).toEqual({ 통과: ['T1', 'T2', 'T3'], '셈 밖': [] });
+    expect(new Set(TAB_SITES.map((s) => s.file)).size).toBe(4);
+    expect(judged(TAB_SITES)).toEqual({ 통과: ['T1', 'T2', 'T3', 'T4'], '셈 밖': [] });
   });
 
   it('초점 사건(blur 2·focusout 2·focusin 2)은 6곳 모두 표에 — 초점을 도로 가져오는 줄 0', () => {
@@ -128,10 +141,22 @@ describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
     expect(judged(FOCUS_SITES)).toEqual({ 통과: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], '셈 밖': [] });
   });
 
-  it('inert·aria-modal 코드 줄은 7(app.ts 2·shortcuts.ts 5) 모두 표에 — 주석 줄(keys.ts·shortcuts.css 등)은 셈 밖', () => {
+  it('inert·aria-modal 코드 줄은 11(app.ts 2·shortcuts.ts 5·url-dialog.ts 4) 모두 표에 — 주석 줄(keys.ts·shortcuts.css 등)은 셈 밖', () => {
     expect(compare(MODAL, MODAL_SITES)).toEqual({ outside: [], stale: [] });
-    expect(MODAL_SITES.map((s) => s.file.replace('src/app/', ''))).toEqual(['app.ts', 'app.ts', 'shortcuts.ts', 'shortcuts.ts', 'shortcuts.ts', 'shortcuts.ts', 'shortcuts.ts']);
-    expect(judged(MODAL_SITES)).toEqual({ 통과: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'], '셈 밖': ['M7'] });
+    expect(MODAL_SITES.map((s) => s.file.replace('src/app/', ''))).toEqual([
+      'app.ts',
+      'app.ts',
+      'shortcuts.ts',
+      'shortcuts.ts',
+      'shortcuts.ts',
+      'shortcuts.ts',
+      'shortcuts.ts',
+      'url-dialog.ts',
+      'url-dialog.ts',
+      'url-dialog.ts',
+      'url-dialog.ts',
+    ]);
+    expect(judged(MODAL_SITES)).toEqual({ 통과: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M9', 'M10', 'M11'], '셈 밖': ['M7'] });
   });
 
   it('3D 보기가 Tab을 받는 길(가상 커서·마우스 Tab 돌리기)의 나오는 키 Esc가 안내에 남아 있다', () => {

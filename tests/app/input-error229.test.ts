@@ -124,6 +124,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#4 고침 — 선반 노즈 R'],
+  // 유입 ④-1: 「주소로 열기」 주소 칸 — 받지 않는 주소(빈 값·깨진 주소·http 다른 사이트·사용자 이름 든 주소)는 칸 밑 오류 글(role=alert)·aria-invalid·aria-describedby, 상자 그대로(openurl-share A4)
+  ['src/app/url-dialog.ts', "const input = h('input', {", 1, '#12 고침 — 주소로 열기 주소 칸'],
 ];
 const FIELD_SITE = /\bh\(\s*'(?:input|textarea)'|createElement\(\s*'(?:input|textarea)'|\.contentEditable\s*=|'contenteditable'\s*:/;
 /** src 전체(하위 폴더 포함)의 주석 밖 값 칸 만드는 줄 */

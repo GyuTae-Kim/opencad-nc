@@ -378,7 +378,11 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts (files.length': 1,
       'app.ts (await': 2,
       'app.ts loadViewerUi': 1,
-      'app.ts import': 1,
+      // 유입 ④-1: 「주소로 열기」 상자 조각 받기(.catch가 실패 알림 — 단축키 창과 같은 꼴) 1 → 2
+      'app.ts import': 2,
+      // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)
+      'app.ts this.openUrl': 1,
+      'app.ts Promise.resolve': 1,
       'i18n.ts changeLanguage': 1,
       'main.ts installLocalization': 1,
       'notices.ts host.reparse': 1,

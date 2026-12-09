@@ -515,7 +515,8 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
   const SAFE = [/^icon\([^`]*\)$/, /^(label|text)$/, /^[\w.]+ \? '[^']*' : '[^']*'$/, /^text \? `<span>\$\{text\}<\/span>` : ''$/];
   const SINKS: Record<string, number> = {
     'src/app/aim.ts': 1,
-    'src/app/app.ts': 18,
+    // 유입 ④-1: 시작 화면 「주소로 열기」 단추(아이콘 + 앱 원문 — 파일 열기·예제 열기와 같은 꼴) 18 → 19
+    'src/app/app.ts': 19,
     'src/app/dom.ts': 2,
     'src/app/measure-lock.ts': 1,
     'src/app/measure-track.ts': 1,
@@ -525,7 +526,7 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/sim.ts': 1,
   };
 
-  it('HTML로 넣는 자리 32줄(9파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
+  it('HTML로 넣는 자리 33줄(9파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
     const seen: Record<string, number> = {};
     const bad: string[] = [];
     for (const p of tsFiles('src'))
@@ -538,8 +539,9 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     expect([seen, bad]).toEqual([SINKS, []]);
   });
 
-  it('(다) 복사·표 꼴 복사가 없다 — 생기면 칸 머리(=·+·-·@·탭·CR)를 수식으로 풀리지 않게 하고 이 줄을 고친다', () => {
+  it('(다) 복사·표 꼴 복사가 없다 — 생기면 칸 머리(=·+·-·@·탭·CR)를 수식으로 풀리지 않게 하고 이 줄을 고친다(링크 복사 한 줄만 예외)', () => {
     const hits = tsFiles('src').flatMap((p) => code(p).filter((l) => /navigator\.clipboard|execCommand\(\s*'copy'|text\/csv|text\/tab-separated/.test(l)).map((l) => `${p}: ${l.trim()}`));
-    expect(hits).toEqual([]);
+    // 유입 ④-1: 정보 탭 「링크 복사」(app.ts copyLink) — 복사 값은 openUrlLink(이 쪽 주소, 받은 파일 주소)로 늘 「http(s)://」로 시작하는 주소 한 줄(표 꼴·칸 머리 =·+·-·@ 없음)
+    expect(hits).toEqual(['src/app/app.ts: .then(() => navigator.clipboard.writeText(link))']);
   });
 });

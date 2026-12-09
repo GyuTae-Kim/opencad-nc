@@ -215,6 +215,8 @@ const STATES: readonly State[] = [
   { row: 33, sheet: 'vlist', media: '', sel: '.vlist-row.cur', verdict: '고침', what: '재생 중인 줄 — 바탕·안쪽 그림자만 → 안쪽 바깥선 2px' },
   // 301차: 대비 높이기 덩이(prefers-contrast: more)가 경고 줄 번호 색만 올린다(a11yprefs301) — 같은 열쇠(.vlist-row.warn)의 글리프 ▲(11)가 강제 색에도 남음
   S(34, '.vlist-row.warn .ln', '남음', '대비 높이기 덩이의 경고 줄 번호 색 — 같은 열쇠의 글리프 ▲(11)', { media: '(prefers-contrast: more)' }),
+  // 유입 ④-1: 「주소로 열기」 주소 칸의 받지 않는 주소 — 숫자 칸(30)과 같은 꼴(테두리 2px, 칸 밑 오류 글도 있음)
+  { row: 35, sheet: 'shortcuts', media: '', sel: ".ud-input[aria-invalid='true']", verdict: '남음', what: '받지 않는 주소 — 테두리 2px(30과 같은 꼴) · 칸 밑 오류 글' },
 ];
 /** 강제 색 덩이에서 상태 열쇠가 아닌 칸(표 C): 바탕만으로 그린 칸·색을 그대로 둘 칸 */
 const EXTRA: Readonly<Record<string, string>> = {
@@ -236,7 +238,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(SRC.filter(([, t]) => /\.aria[A-Z][a-z]+ =/.test(t)).map(([p]) => p)).toEqual([]);
   });
 
-  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(34) — 속성은 모두 판정할 수 있다', () => {
+  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(35) — 속성은 모두 판정할 수 있다', () => {
     const got = STATE_RULES.map(where);
     const want = STATES.map(where);
     expect(got.filter((w) => !want.includes(w))).toEqual([]);
@@ -245,7 +247,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     const unknown = STATE_RULES.flatMap((r) => r.d.filter(([k, v]) => kept(k, v) === null).map(([k]) => `${where(r)} ${k}`));
     expect(unknown).toEqual([]);
     const count = (v: Verdict): number => STATES.filter((s) => s.verdict === v).length;
-    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([12, 16, 4, 1, 1]);
+    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([12, 17, 4, 1, 1]);
   });
 
   it('(가) 강제 색에도 남는 표시가 없는 상태는 강제 색 덩이가 덮는다 — 어긴 선택자 0', () => {

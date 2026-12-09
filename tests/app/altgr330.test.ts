@@ -145,6 +145,8 @@ const HANDLERS: Record<string, number> = {
   'src/app/panel.ts': 3,
   'src/app/shortcuts.ts': 1,
   'src/app/sim.ts': 1,
+  // 유입 ④-1: 주소로 열기 상자 keydown(Esc·Tab만 — 글자 키를 맞추지 않음, 칸 글은 브라우저 몫)
+  'src/app/url-dialog.ts': 1,
 };
 
 /** 윈도 AltGr 꼴: ctrlKey + altKey, AltGraph 상태 참(jsdom이 init의 modifierAltGraph를 받지 않으면 getModifierState를 덮는다) */

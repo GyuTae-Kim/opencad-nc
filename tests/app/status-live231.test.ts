@@ -124,6 +124,8 @@ const LIVE_SITES: readonly Row[] = [
   ['14', 'src/app/sim.ts', "el.setAttribute('aria-live', 'off')", 1, '깎기 탭 상태 글 — 오류 아닌 글(진행 %·재생 따라가기·끝 — 끝은 .sim-live 한 번)', '고침'],
   ['14', 'src/app/sim.ts', "(el.getAttribute('role') === 'alert')", 1, '깎기 탭 상태 글 — 꼴을 바꿀지 견줌', '셈 밖'],
   ['15', 'src/app/sim.ts', "class: 'sim-live', role: 'status', 'aria-live': 'polite'", 1, '깎기 계산 알림 — 새 계산의 시작·끝 한 번(197차)', '둠'],
+  // 유입 ④-1: 「주소로 열기」 상자의 받지 않는 주소 글(「열기」를 누른 그때 — 같은 글을 다시 넣어도 비운 뒤 넣어 다시 읽음)
+  ['16', 'src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 1, '주소로 열기 상자 오류 글 — 받지 않는 주소(실패)', '둠'],
 ];
 
 function tsFiles(dir: string): string[] {
@@ -197,8 +199,8 @@ describe('231차 상태 메시지(WCAG 4.1.3) 감사 표', () => {
     expect(stray.map((s) => `${s.file}: ${s.line}`)).toEqual([]);
     const off = LIVE_SITES.map(([row, f, snip, n]) => [row, f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , , got, n]) => got !== n);
     expect(off).toEqual([]);
-    // 표 1의 알림 칸 15자리가 모두 표에 있다(줄 번호 1~15)
-    expect([...new Set(LIVE_SITES.map(([row]) => row))]).toEqual(Array.from({ length: 15 }, (_, i) => String(i + 1)));
+    // 표 1의 알림 칸 16자리가 모두 표에 있다(줄 번호 1~16 — 16은 유입 ④-1 주소로 열기 오류 글)
+    expect([...new Set(LIVE_SITES.map(([row]) => row))]).toEqual(Array.from({ length: 16 }, (_, i) => String(i + 1)));
   });
 });
 

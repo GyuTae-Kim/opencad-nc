@@ -228,6 +228,17 @@ function tbtn(ic: IconName, label: string, title: string, cls = ''): HTMLButtonE
   return h('button', { class: `tbtn ${cls}`.trim(), type: 'button', title, 'aria-label': label, html: `${icon(ic)}<span class="lbl">${label}</span>` });
 }
 
+/**
+ * 유입 ④-1: 시작 화면 오류 칸의 동작 단추 마디(다른 사이트 받기 실패의 「원래 주소 열기」 — 215차 받기 실패 글과 버튼 꼴, 글 뒤 빈칸 하나). 없으면 빈 목록.
+ * 클래스 밖 함수 — 시험이 showError를 가짜 this로 부를 때도(i18n.test) 그대로 돈다
+ */
+function actionNodes(act: { label: string; run: () => void } | null | undefined): (string | Node)[] {
+  if (!act) return [];
+  const b = h('button', { class: 'btn small', type: 'button' }, act.label);
+  b.addEventListener('click', act.run);
+  return [' ', b];
+}
+
 /** 302차: 최근 문서 줄 「열기」 단추 id 셈(같은 줄 ✕의 설명 — recentRow) */
 let recentRowSeq = 0;
 
@@ -414,7 +425,7 @@ export class NcViewerApp implements PanelHost {
       // 215차: 받기 실패 글(openFailed)이면 그 글과 버튼을 다시 그린다(오류 글로 바꾸지 않는다 — 버튼 초점도 같은 자리)
       if (this.startError && !this.startError.hidden) {
         if (this.startFail) this.renderStartFail();
-        else this.startError.replaceChildren(...this.startErrorNodes());
+        else this.startError.replaceChildren(...this.errorNodes(), ...actionNodes(this.errorAct));
       }
       if (this.doc) {
         this.renderStatus();
@@ -1503,7 +1514,9 @@ export class NcViewerApp implements PanelHost {
           console.error(e);
           this.showError(mix`${fileText(target.host)}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.`, {
             label: '원래 주소 열기',
-            run: () => void window.open(target.url, '_blank', 'noopener'),
+            run: () => {
+              window.open(target.url, '_blank', 'noopener');
+            },
           });
         }
         // 199차: 「이름: 까닭」을 한 글로 이으면 맞는 사전 틀이 없어 통째 한국어로 남아 글 마디마다 나눴다(218차: 까닭은 그릴 때 언어로).
@@ -1944,21 +1957,12 @@ export class NcViewerApp implements PanelHost {
       toast(this.errorNodes(), 'error', 8000, act);
       return;
     }
-    this.startError.replaceChildren(...this.startErrorNodes());
+    this.startError.replaceChildren(...this.errorNodes(), ...actionNodes(this.errorAct));
     this.startError.hidden = false;
   }
 
-  /** 유입 ④-1: 마지막 오류 글의 동작 단추(다른 사이트 받기 실패의 「원래 주소 열기」 — 문서가 있으면 알림 상자의 동작 단추) */
+  /** 유입 ④-1: 마지막 오류 글의 동작 단추(다른 사이트 받기 실패의 「원래 주소 열기」 — 시작 화면 오류 칸은 actionNodes, 문서가 있으면 알림 상자의 동작 단추) */
   private errorAct: { label: string; run: () => void } | null = null;
-
-  /** 시작 화면 오류 칸 마디: 글과 동작 단추(있으면 — 215차 받기 실패 글과 버튼 꼴) */
-  private startErrorNodes(): (string | Node)[] {
-    const a = this.errorAct;
-    if (!a) return this.errorNodes();
-    const b = h('button', { class: 'btn small', type: 'button' }, a.label);
-    b.addEventListener('click', a.run);
-    return [...this.errorNodes(), ' ', b];
-  }
 
   private errorNodes(): (string | Node)[] {
     return [mixSpan(this.errorMsg, undefined, true)];

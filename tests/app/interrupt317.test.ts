@@ -134,6 +134,8 @@ const LIVE_SITES: readonly Site[] = [
   ['I19', 'src/app/sim.ts', "class: 'sim-live', role: 'status', 'aria-live': 'polite'", 'polite', '깎기 계산 시작·끝 한 번(뒤 — 워커, 재생 따라가기는 0 — 197차) · 깎기 끄기', '지킴'],
   ['I20', 'src/app/measure-lock.ts', "class: 'measure-flash', role: 'status'", 'status', '측정 띠 위 경고(사용자 측정) · 시간(holdOpen)', '지킴'],
   ['I21', 'src/app/measure-lock.ts', "h('span', { 'aria-live': 'off' }, t)", 'off', '가상 커서가 켜진 동안 잠금 글 조각(두 번 읽지 않게)', '지킴'],
+  // 유입 ④-1: 「주소로 열기」 상자의 받지 않는 주소 글(사용자가 「열기」를 누른 그때만)
+  ['I22', 'src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 'alert', '주소로 열기 실패(넣은 주소를 받지 않음 — 빈 값·깨진 주소·http 다른 사이트) · 주소를 고쳐 다시 열기·취소', '지킴 — 하던 일 실패(사용자가 누른 그때)'],
 ];
 /** 알림 칸 꼴이 든 코드 줄 */
 const LIVE_LINE = /aria-live|'alert'|role: 'status'/;

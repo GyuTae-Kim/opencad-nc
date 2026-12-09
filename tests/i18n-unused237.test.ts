@@ -88,7 +88,9 @@ describe('쓰는 곳이 없는 사전 열쇠 정리(237차)', () => {
 
   it('뺀 열쇠가 원문(src·index.html·site 정적 쪽·public)과 코어·site-kit 코드에 그대로 없다(주석 뺌) — 다시 쓰면 사전에 다시 넣는다', () => {
     const hits = REMOVED.flatMap((k) => Object.entries(TEXT).flatMap(([g, list]) => list.filter(([, t]) => t.includes(k)).map(([p]) => `${k} @ ${g} ${p}`)));
-    expect(hits).toEqual([]);
+    // site-kit #40 공유용 HTML(share/share-html.ts — 이 앱이 가져다 쓰지 않는 모듈)의 받는 사람 안내 문장 안 낱말 「모형」 — 이 앱 화면에 열쇠 「모형」을 내는 자리가 아니다(그 글은 site-kit이 옮김)
+    const ELSEWHERE = ['모형 @ site-kit node_modules/opencad-site-kit/share/share-html.ts'];
+    expect(hits.filter((h) => !ELSEWHERE.includes(h))).toEqual([]);
   });
 
   it('셈이 묶음마다 원문을 읽는다 — 쓰는 열쇠 하나가 주석을 뺀 그 묶음에서 찾아진다', () => {

@@ -434,22 +434,23 @@ function countLines(re: RegExp): Record<string, number> {
 }
 
 describe('정적 글: 뒤로 단추 받기 자리(275차)', () => {
-  it('history 꼴 0, CloseWatcher는 공용 도움 함수 한 곳(dom.ts watchClose)·부르는 곳 셋, Esc 자리·칸 역할 자리는 표 그대로', () => {
+  it('history 꼴 0, CloseWatcher는 공용 도움 함수 한 곳(dom.ts watchClose)·부르는 곳 넷, Esc 자리·칸 역할 자리는 표 그대로', () => {
     const bad: string[] = [];
     const hist = countLines(/popstate|pushState|beforeunload/);
     if (Object.keys(hist).length) bad.push(`history 꼴·떠나기 경고(쓰지 않음 — (라)): ${JSON.stringify(hist)}`);
     const cw = countLines(/CloseWatcher/);
     if (JSON.stringify(cw) !== JSON.stringify({ 'src/app/dom.ts': 1 })) bad.push(`CloseWatcher 자리 ${JSON.stringify(cw)}(dom.ts watchClose 한 줄이어야)`);
     const calls = countLines(/watchClose\(/);
-    const want = { 'src/app/app.ts': 2, 'src/app/dom.ts': 1, 'src/app/shortcuts.ts': 1 };
-    if (JSON.stringify(calls) !== JSON.stringify(want)) bad.push(`watchClose 자리 ${JSON.stringify(calls)} ≠ ${JSON.stringify(want)}(app.ts 메뉴·덮개, shortcuts.ts 창, dom.ts 정의)`);
+    // 유입 ④-1: url-dialog.ts 주소로 열기 상자 둘(openModal — 뒤로 단추 = 취소)
+    const want = { 'src/app/app.ts': 2, 'src/app/dom.ts': 1, 'src/app/shortcuts.ts': 1, 'src/app/url-dialog.ts': 1 };
+    if (JSON.stringify(calls) !== JSON.stringify(want)) bad.push(`watchClose 자리 ${JSON.stringify(calls)} ≠ ${JSON.stringify(want)}(app.ts 메뉴·덮개, shortcuts.ts 창, url-dialog.ts 주소로 열기 상자, dom.ts 정의)`);
     // Esc로 닫는 자리(K1~K17 — 새 자리가 생기면 뒤로 단추 판정을 표에)
     const esc = countLines(/'Escape'/);
-    const escWant = { 'src/app/app.ts': 4, 'src/app/keys.ts': 2, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/app/shortcuts.ts': 1 };
+    const escWant = { 'src/app/app.ts': 4, 'src/app/keys.ts': 2, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/app/shortcuts.ts': 1, 'src/app/url-dialog.ts': 1 };
     if (JSON.stringify(esc) !== JSON.stringify(escWant)) bad.push(`Esc 자리 ${JSON.stringify(esc)} ≠ ${JSON.stringify(escWant)}`);
     // 칸 역할 자리(메뉴 틀 하나·단면 상자·단축키 창)
     const roles = countLines(/role: '(?:dialog|alertdialog|menu)'|'aria-modal'/);
-    const roleWant = { 'src/app/app.ts': 2, 'src/app/shortcuts.ts': 1 };
+    const roleWant = { 'src/app/app.ts': 2, 'src/app/shortcuts.ts': 1, 'src/app/url-dialog.ts': 1 };
     if (JSON.stringify(roles) !== JSON.stringify(roleWant)) bad.push(`칸 역할 자리 ${JSON.stringify(roles)} ≠ ${JSON.stringify(roleWant)}`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
