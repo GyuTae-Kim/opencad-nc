@@ -249,6 +249,7 @@
   "{0} 지름(주석·공구 정의)": "{0} Durchmesser (Kommentar/Werkzeugdefinition)",
   "{0}: <{1}> 태그를 끝까지 읽지 못함": "{0}: Tag <{1}> konnte nicht bis zum Ende gelesen werden",
   "{0}: DOCTYPE 선언은 읽지 않음(개체 선언도 풀지 않음)": "{0}: DOCTYPE-Deklaration wird nicht gelesen (auch Entitätsdeklarationen werden nicht aufgelöst)",
+  "{0}: G10 형상 반지름(L12)이 없어 마모 값(L13)만으로 공구 반지름을 봄": "{0}: kein G10-Geometrieradius (L12), daher Werkzeugradius nur aus dem Verschleißwert (L13)",
   "{0}: I·J 가운데 하나만 있음 — 끝점까지 직선으로 그림": "{0}: nur I oder J angegeben — als Gerade zum Endpunkt gezeichnet",
   "{0}: Quadrant 값('{1}')을 몰라 원점 위치로 옆면을 정함": "{0}: unbekannter Quadrant-Wert ('{1}'); Seitenfläche aus der Ursprungsposition bestimmt",
   "{0}: {1} — 다음 블록 자료가 필요한 FK는 그리지 않음": "{0}: {1} — FK, die Daten aus folgenden Sätzen braucht, wird nicht gezeichnet",
