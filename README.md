@@ -9109,6 +9109,13 @@ MIT
 - 이름은 원본 이름 + `.html`(그림 저장과 같은 내려받기 이름 다듬기), 머리 줄·앱 화면 언어는 지금 화면 언어입니다. 저장을 마치면 방문 통계에 `html` 내보내기로 셉니다.
 - 빈 파일과 200 MB보다 큰 파일은 만들지 않고 그 까닭 글을 보입니다. 시험: `tests/app/sharehtml.test.ts`.
 
+## 위챗 안 브라우저
+
+위챗 대화의 링크로 들어오면(위챗 안 브라우저 — 보기는 되지만 저장·내보내기·공유용 HTML 내려받기를 막음) 시작 화면 맨 위에 「오른쪽 위 ··· → 브라우저에서 열기」 알림 띠와
+위챗으로 받은 파일 여는 법 안내 쪽(OpenCAD DWG·DXF 앱 안) 링크를 보입니다(공용 사이트 도구 `opencad-site-kit/wechat` — 다섯 언어, 화면 언어를 따라감).
+닫으면 그 탭에서는 다시 띄우지 않습니다. 모듈은 위챗 안일 때만 받고(`app.ts`의 사용자 에이전트 정규식 한 줄 — 첫 화면 JS 밖), 다른 웹페이지에 넣은 화면(iframe)에서는 띄우지 않습니다.
+시험: `tests/app/wechat.test.ts`.
+
 ## 검색·공유 메타데이터와 콘텐츠 수정일
 
 `site/metadata.json`을 공통 원본으로 삼아 공용 사이트 도구의 Vite 플러그인이 제목·설명·canonical·Open Graph·Twitter Card·JSON-LD를 초기 HTML에 넣습니다. 같은 원본으로 앱의 공개 주소를 담은 `sitemap.xml`도 생성합니다. 공유 이미지는 각 앱의 `public/og-opencad.jpg`이며 앱 파일과 함께 배포합니다. `robots.txt`는 같은 호스트 루트(`https://gyutae-kim.github.io/robots.txt`)의 설정이 적용됩니다.

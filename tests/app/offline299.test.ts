@@ -110,7 +110,16 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // G코드 사전 「재생」(?demo=): 사전 예제 조각(view/demos — site/gcode/demos.json)도 누를 때 받는다 — 빌드한 다른 조각처럼 처음 설치 때 담긴다
   // 유입 ④-1: 주소로 열기 상자 둘(url-dialog — 다른 사이트 확인 창·「주소로 열기」, 스타일은 단축키 창 CSS 조각을 같이 씀)도 열 때 받는다 — 처음 설치 때 담긴다
   // 유입 ④-2: 공유용 HTML 만들기(share-file — site-kit 공유 모듈과 요소 원문을 품어 크다)도 누를 때 받는다
-  'src/app/app.ts': { '../view/sample': 'sample', '../view/demos': 'demos', './url-dialog': 'url-dialog', './share-file': 'share-file', './sim': 'sim', './shortcuts': 'shortcuts' },
+  // 유입 ⑤: 위챗 알림 띠(site-kit wechat)는 위챗 안 브라우저일 때만 받는다(위챗 밖 첫 화면 JS 밖)
+  'src/app/app.ts': {
+    'opencad-site-kit/wechat': 'wechat',
+    '../view/sample': 'sample',
+    '../view/demos': 'demos',
+    './url-dialog': 'url-dialog',
+    './share-file': 'share-file',
+    './sim': 'sim',
+    './shortcuts': 'shortcuts',
+  },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },

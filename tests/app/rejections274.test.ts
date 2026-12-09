@@ -380,7 +380,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts loadViewerUi': 1,
       // 유입 ④-1: 「주소로 열기」 상자 조각 받기(.catch가 실패 알림 — 단축키 창과 같은 꼴) 1 → 2
       // 유입 ④-2: 공유용 HTML 조각 받기(받기 실패는 둘째 then 인자가 알림, saveShareFile은 안에서 다 잡아 거절 없음) 2 → 3
-      'app.ts import': 3,
+      // 유입 ⑤: 위챗 알림 띠 모듈 받기(위챗일 때만 — 받지 못하면 둘째 then 인자가 띠 없이 끝냄) 3 → 4
+      'app.ts import': 4,
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)
       'app.ts this.openUrl': 1,
       'app.ts Promise.resolve': 1,
