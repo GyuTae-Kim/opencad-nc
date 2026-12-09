@@ -200,6 +200,11 @@ class HRunner extends NcEmitter {
   private isoMot = 1;
   private isoComp = 0;
   private isoSeenStart = false;
+  /**
+   * 475차: DIN/ISO G26·G27(APPR·DEP) 알림을 옮긴 직선(`L` 줄)에 넘김 — 그 줄의 linear가 끝점을 안 뒤 한도 안일 때만 낸다
+   * (423차 평문 APPR·DEP와 같은 길). 블록마다 isoBlock 첫머리에서 비운다
+   */
+  private isoNote = '';
   // ── SL 사이클(48차) ──
   /** 사이클 14의 윤곽 표지(정의 전이면 null) */
   private slLabels: string[] | null = null;
@@ -427,6 +432,7 @@ class HRunner extends NcEmitter {
    * G98 L n → LBL n, L n,m → CALL LBL n REP m, D00~D13 → FN, G04 F → 휴지, G38 → STOP, %이름 → 시작·끝(다른 이름이면 CALL PGM)
    */
   private isoBlock(text: string, line: number): string[] {
+    this.isoNote = '';
     const t = text.trim();
     if (!t) return [];
     // %이름 G71: 처음이면 시작, 그다음(N99999999 %이름 …)은 끝, 다른 이름이면 프로그램 부르기
@@ -606,7 +612,8 @@ class HRunner extends NcEmitter {
       if (f === '') emptyWord('F');
       return [`${g(24) ? `CHF ${r}` : `RND R${r}`}${f ? ` F${f}` : ''}`];
     }
-    if (g(26) || g(27)) this.w.add('APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림', line);
+    // 475차: 알림은 여기서 내지 않고 옮긴 직선(L)에 넘김 — 끝점을 셈하기 전이라 넘쳐 그리지 않을 이동에도 「그림」이 나왔다(아래 return 앞에서 L이 없으면 전과 같이)
+    if (g(26) || g(27)) this.isoNote = 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림';
     if (fv === '') emptyWord('F');
     // 원 중심(극) I·J·K, G29 = 마지막 자리
     const ijk = ['I', 'J', 'K'].filter(has);
@@ -633,6 +640,11 @@ class HRunner extends NcEmitter {
         out.push(`CP${pa}${z}${mot === 12 ? ' DR-' : mot === 13 ? ' DR+' : ''}${tail}`);
       }
     } else if (feed || ms.length || gs.some((n) => n >= 40 && n <= 42)) out.push(`L ${comp}${tail}`.trim());
+    // 475차: 옮긴 줄에 직선(L)이 없으면(원호·극좌표·이동 없음) G26·G27 알림은 전과 같이 여기서
+    if (this.isoNote && !out.some((s) => s.startsWith('L '))) {
+      this.w.add(this.isoNote, line);
+      this.isoNote = '';
+    }
     return out;
   }
 
@@ -794,7 +806,12 @@ class HRunner extends NcEmitter {
     }
     if (t0 === 'FN') return this.fn(b, line);
     if (/^Q[LRS]?\d+$/.test(t0) || /^Q[LRS]?\d+=/.test(t0)) return this.qAssign(b.text);
-    if (t0 === 'L') return this.linear(T, line);
+    if (t0 === 'L') {
+      // 475차: DIN/ISO G26·G27을 옮긴 직선이면 그 알림을 linear에 — 끝점을 안 뒤 한도 안일 때만(423차 평문 APPR·DEP 꼴)
+      const note = this.isoNote;
+      this.isoNote = '';
+      return this.linear(T, line, note);
+    }
     // 'L' 없이 좌표로 시작하는 블록(예: "8 A+180 R0 FMAX")도 직선으로
     if (/^I?[XYZABCUVW][+-]/.test(t0)) return this.linear(['L', ...T], line);
     if (t0 === 'CC') return this.pole(T);
