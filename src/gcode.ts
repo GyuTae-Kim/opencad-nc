@@ -2460,7 +2460,8 @@ export class Runner extends NcEmitter {
   protected spline(blk: Block, line: number, x: number, y: number, z: number): void {
     const name = this.motion === 50 ? 'G5' : 'G5.1';
     const straight = (why: string): void => {
-      this.w.add(`${name}: ${why} — 끝점까지 직선으로 그림`, line);
+      // 474차: 「끝점까지 직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만
+      if (this.lineFits(x, y, z)) this.w.add(`${name}: ${why} — 끝점까지 직선으로 그림`, line);
       this.splinePQ = null;
       this.emit(MOVE_FEED, x, y, z, line);
     };
