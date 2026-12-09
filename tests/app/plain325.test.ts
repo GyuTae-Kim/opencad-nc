@@ -112,7 +112,8 @@ const RAW_SITES: Row[] = [
   ['src/app/sim.ts', 'toast([mixSpan(rawParts(this.error)', 1, '325차 고침 — 깎기 알림 상자(탭이 보이지 않을 때)'],
   ['src/app/sim.ts', 'this.fail(msg.message, true)', 1, '넘김 — 깎기 실행기가 보낸 글(src/sim/runner.ts e.message) → fail(보임)'],
   ['src/app/sim.ts', 'rawParts(this.error) : []', 1, '325차 고침 — 깎기 탭 상태 줄(statusNodes)'],
-  ['src/app/app.ts', '파일을 읽지 못했습니다(${errorParts(why[1])})', 1, '보임 — 여러 파일 열기 읽기 실패(원문 있음)'],
+  // 473차: 둘째 — 「읽지 않은 파일」 알림의 읽기 실패 까닭(unreadWhy — 같은 원문)
+  ['src/app/app.ts', '파일을 읽지 못했습니다(${errorParts(why[1])})', 2, '보임 — 여러 파일 열기 읽기 실패·「읽지 않은 파일」 알림 까닭(원문 있음)'],
   ['src/app/app.ts', '}: ${errorParts(e, true, true)}`', 3, '보임 — 열기·주소 받기·더하기 사본 「이름: 까닭」(날 글만이면 원문으로 감쌈)'],
   ['src/app/app.ts', '파일을 읽지 못했습니다(${errorParts(e)})', 1, '보임 — 파일 하나 읽기 실패(원문 있음)'],
   ['src/app/app.ts', 'errorText(r.e) !== errorText(r.e, false)', 1, '보임 — 최근 문서 읽기 실패: 메모리 부족 글일 때만(날 글 길 아님 — 아니면 원문 「잠시 뒤 다시 눌러 보십시오」)'],
@@ -411,7 +412,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     const stray = found.filter((s) => !RAW_SITES.some(([f, snip]) => f === s.file && s.line.includes(snip)));
     const off = RAW_SITES.map(([f, snip, n]) => [f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , got, n]) => got !== n);
     expect([stray.map((s) => `${s.file}: ${s.line}`), off]).toEqual([[], []]);
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([32, 32]);
+    // 473차: 32 → 33(app.ts unreadWhy — 「읽지 않은 파일」 알림의 읽기 실패 까닭 한 줄, 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([33, 33]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {
