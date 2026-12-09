@@ -515,14 +515,29 @@ function cycleWord(g: number, haasMill: boolean): boolean {
   return CYCLE_G.has(g) || (g === 770 && haasMill);
 }
 
-/** 469차: 읽지 못한 블록 글(주석 `( … )`·`;` 뒤는 뺌)에 고정 사이클 시작·끄기 G 낱말(cycleWord)이 있는지 */
-function cycleWordIn(text: string, haasMill: boolean): boolean {
+/**
+ * 470차: 블록의 G 낱말을 그대로 이동 꼴(모달)로 삼는 G(×10 — G0·G1·G2·G3, LinuxCNC G5.2 NURBS 조정점 블록(X·Y·P 가중치·L 계수) … G5.3 끝 —
+ * 조정점을 모아 G5.3에서 곡선으로 그린다). 블록의 G 낱말을 고르는 자리(motionG)와 읽을 수 없는 블록 잡기(그 줄이 이 G를 들면 앞 모달
+ * 사이클을 끔 — 바른 블록이면 이 G가 사이클을 껐을 것)가 같이 쓴다. 좌표가 있을 때만 이동 꼴인 G5·G5.1과 끝점까지 직선으로 바꿔 그리는
+ * 프로브(G31·G38.x)·밀링 G33은 블록 G 고르기의 switch에 남는다
+ */
+const MOTION_G = new Set([0, 10, 20, 30, 52, 53]);
+function motionWord(g: number): boolean {
+  return MOTION_G.has(g);
+}
+
+/**
+ * 469·470차: 읽지 못한 블록 글(주석 `( … )`·`;` 뒤는 뺌)에 바른 블록이었다면 앞 모달 사이클을 바꾸거나 껐을 G 낱말 —
+ * 고정 사이클 시작·끄기(cycleWord)·이동 꼴(motionWord) — 이 있는지
+ */
+function cycleCancelWordIn(text: string, haasMill: boolean): boolean {
   const code = text.replace(/\([^)]*\)?/g, ' ').replace(/;.*/, '');
   for (const m of code.matchAll(/G\s*(\d+(?:\.\d*)?)/gi)) {
     // 앞 글자가 영문·`_`면 이름의 일부 — 뒤돌아보기 정규식은 쓰지 않는다(292차 — 옛 Safari에서 모듈이 통째로 읽히지 않음)
     const i = m.index ?? 0;
     if (i > 0 && /[A-Z_]/i.test(code[i - 1]!)) continue;
-    if (cycleWord(Math.round(Number(m[1]) * 10), haasMill)) return true;
+    const g = Math.round(Number(m[1]) * 10);
+    if (cycleWord(g, haasMill) || motionWord(g)) return true;
   }
   return false;
 }
@@ -1230,8 +1245,9 @@ export class Runner extends NcEmitter {
           if (!(err instanceof ExprError)) throw err;
           this.w.add(`읽을 수 없는 블록 — ${err.message}`, line);
           // 469차: 고정 사이클 시작·끄기 G를 든 줄은 앞 모달 사이클을 대신하려던 것 — 못 읽었으면 끈다(G80과 같음 — 앞 사이클로 뒤 자리 구멍을 그리지 않게).
-          // 사이클 G 없는 깨진 이동은 앞 사이클이 그대로 남는다. 선반은 latheCode가 따로 읽어 뺀다
-          if (this.cycle && !this.lathe && cycleWordIn(decodeRange(src, s, e), this.dialect === 'haas')) this.cancelCycle();
+          // 470차: 이동 꼴 G(G0~G3 등)를 든 줄도 바른 블록이면 그 G가 사이클을 껐을 것 — 같이 끈다. 이동 모달은 그대로 둔다
+          // (깨진 줄의 이동 꼴을 뒤 줄에 물려줄지는 결정 거리). 그런 G 없는 깨진 이동은 앞 사이클이 그대로 남는다. 선반은 latheCode가 따로 읽어 뺀다
+          if (this.cycle && !this.lathe && cycleCancelWordIn(decodeRange(src, s, e), this.dialect === 'haas')) this.cancelCycle();
           // 53차: 깨진 블록이 든 끝없는 고리
           if (this.badBlockStop(line)) {
             this.hitLimit = true;
@@ -1663,22 +1679,16 @@ export class Runner extends NcEmitter {
         cycleG = g;
         continue;
       }
+      // 470차: 그대로 이동 꼴이 되는 G(G0~G3·G5.2·G5.3)도 표 하나(motionWord — 읽을 수 없는 블록 잡기도 같이 씀)
+      if (motionWord(g)) {
+        motionG = g;
+        continue;
+      }
       switch (g) {
-        case 0:
-        case 10:
-        case 20:
-        case 30:
-          motionG = g;
-          break;
         case 50:
         case 51:
           // 좌표가 있으면 LinuxCNC 스플라인(G5 3차 — I·J·P·Q, G5.1 2차 — I·J, 모달 이동 꼴), 없으면 Fanuc 고속·AI 모드 켜기(무시)
           if (blk.has[LX] || blk.has[LY] || blk.has[LZ]) motionG = g;
-          break;
-        case 52:
-        case 53:
-          // LinuxCNC G5.2 NURBS 조정점 블록(X·Y·P 가중치·L 계수) … G5.3 끝 — 이동 꼴(모달). 조정점을 모아 G5.3에서 곡선으로 그린다
-          motionG = g;
           break;
         case 382:
         case 383:
