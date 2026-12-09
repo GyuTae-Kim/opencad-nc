@@ -27,7 +27,8 @@ const CODE = /\.(?:ts|mts|mjs|js)$/;
 const SRC = under('src').filter((p) => /\.(?:ts|css)$/.test(p));
 const SRC_TS = SRC.filter((p) => p.endsWith('.ts'));
 /** src 쪽(앱·도구·설정·워크플로 도구) — 시험 밖에서 부르는 곳 */
-const SIDE = [...SRC_TS, ...[...under('scripts'), ...under('tools'), ...under('.github')].filter((p) => CODE.test(p)), 'vite.config.ts', 'index.html'];
+// 도구 쪽 HTML 진입점(site/pages.mjs — G코드 사전 gcode-dictionary/index.html의 script가 src/dictionary/main.ts를 가리킨다)도 앱 뿌리 index.html처럼 센다
+const SIDE = [...SRC_TS, ...[...under('scripts'), ...under('tools'), ...under('.github')].filter((p) => CODE.test(p)), 'vite.config.ts', 'index.html', 'gcode-dictionary/index.html'];
 /** 시험 쪽(이 파일 빼고 — 이 파일의 낱말이 쓰임으로 잡히지 않게) */
 const TESTS = under('tests').filter((p) => p.endsWith('.ts') && p !== 'tests/unused334.test.ts');
 const COMMENT = /^\s*(?:\/\/|\*|\/\*)/;

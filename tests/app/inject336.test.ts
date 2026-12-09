@@ -511,6 +511,8 @@ const HREFS: readonly (readonly [string, string])[] = [
   ['src/app/app.ts', 'a.href = URL.createObjectURL('],
   ['src/app/i18n.ts', "setAttribute('href',rendered)"],
   ['src/app/i18n.ts', "setAttribute('href',data.url)"],
+  // G코드 사전 쪽 찾기(정적 쪽): 같은 쪽을 가리키는 쪽 안 링크를 그 링크의 #조각만으로 — 값은 빌드가 쓴 그 쪽 링크의 해시(파일 글 아님)
+  ['src/dictionary/search.ts', 'a.setAttribute(\'href\', u.hash)'],
 ];
 /** ④ 정규식 생성 — 넣는 값은 수·숫자 글·고정 글자뿐(파일 글 0). 찾기 칸 글은 정규식이 아니라 글 견줌(toUpperCase·includes) */
 const REGEXES: Record<string, readonly string[]> = {
@@ -547,7 +549,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 32줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 6자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 32줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 7자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

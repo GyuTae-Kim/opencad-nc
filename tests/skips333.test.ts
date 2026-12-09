@@ -28,8 +28,12 @@ const COMMENT = /^\s*(?:\/\/|\*|\/\*)/;
 const ONLY = /\b(?:describe|it|test|bench|suite)(?:\.\w+)*\.only\b|(?:^|[\s;(])(?:fdescribe|fit)\(\s*['"`]/;
 /** 건너뛰기 꼴(까닭 주석과 함께여야) */
 const SKIP = /\b(?:describe|it|test|bench|suite)(?:\.(?:concurrent|sequential|each))?\.(skip|todo|skipIf|runIf|fails)\b|(?:^|[\s;(])(x)(?:describe|it|test)\(\s*['"`]/;
-/** [파일, 꼴] — 건너뛰는 까닭: inp288 재기는 INP288_MEASURE=1일 때만(큰 파일 — 저부하), offline299 dist 견줌은 로컬 빌드 뒤에만 */
-const SKIPS = ['tests/app/inp288.test.ts runIf', 'tests/app/offline299.test.ts skipIf'];
+/**
+ * [파일, 꼴] — 건너뛰는 까닭: inp288 재기는 INP288_MEASURE=1일 때만(큰 파일 — 저부하), offline299 dist 견줌은 로컬 빌드 뒤에만,
+ * dictionary/data 둘은 G코드 사전 자료를 고칠 때 npm run check:gcode-dictionary(vitest --mode gcode-dictionary)에서만 — 해석기로 실린 코드·재생 예제를 엄격히 보는 시험이라
+ * 평소 CI에서 돌리면 리드의 차수 PR이 해석기를 바꿀 때 사전 자료 때문에 막힌다(CI 로그 skipped 2)
+ */
+const SKIPS = ['tests/app/inp288.test.ts runIf', 'tests/app/offline299.test.ts skipIf', 'tests/dictionary/data.test.ts runIf', 'tests/dictionary/data.test.ts runIf'];
 /** 파일이 있을 때만 하는 자리 — [파일, existsSync( 수, 까닭] */
 const EXISTS: Record<string, readonly [number, string]> = {
   'tests/app/location320.test.ts': [2, '.nvmrc가 없으면 실패로 셈 · 훑을 폴더 다섯은 모두 저장소에 있음(없는 폴더만 넘김)'],

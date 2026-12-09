@@ -1,4 +1,10 @@
 {
-  "lastmod": "2026-12-09T13:40:51Z",
-  "fingerprint": "68b8f089e325b4b79db0f0dc3c9c068eada0ec3e73a7bbd64c57b7c7531a763b"
+  "lastmod": "2026-12-09T17:19:29Z",
+  "fingerprint": "110be7a6dcb5dbbffd0cad7055f62a4b1ac19c5a8005614fc0ddd1b17625261c",
+  "pages": {
+    "gcode-dictionary/": {
+      "lastmod": "2026-12-09T17:19:29Z",
+      "fingerprint": "14c72329bf94b06110c2f727d3f6cac5321e473a7e43c0f0cf19aaa465ba470f"
+    }
+  }
 }

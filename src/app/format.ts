@@ -189,7 +189,21 @@ export function extensionList(exts: readonly string[]): string {
 }
 
 /** 주소 인자로 정한 시작 동작 */
-export type StartRequest = { kind: 'sample' } | { kind: 'url'; url: string; name: string } | { kind: 'error'; message: string };
+export type StartRequest = { kind: 'sample' } | { kind: 'demo'; id: string } | { kind: 'url'; url: string; name: string } | { kind: 'error'; message: string };
+
+/**
+ * G코드 사전 쪽(gcode-dictionary/)의 「재생」 예제 id 꼴(?demo=<id> — g02-g03·hh-200·sie-pocket3 …). 꼴만 본다: 있는 예제인지는 예제 조각(view/demos.ts)을
+ * 받은 뒤 그 자료의 열쇠로 가린다(app.ts openDemo — 허용 목록). 주소로 프로그램 글·파일 주소는 받지 않는다
+ */
+const DEMO_ID = /^[a-z0-9][a-z0-9.-]{0,31}$/;
+
+/** 사전 예제를 찾지 못했을 때(꼴이 맞지 않거나 자료에 없는 id) */
+export const DEMO_MISSING = '주소의 예제(?demo=)를 찾지 못했습니다. 시작 화면의 예제 열기로 합성 예제를 열 수 있습니다.';
+
+/** 예제 id의 형식(통계의 파일 형식 — 문서 이름 확장자와 같다): Heidenhain hh- → h, Siemens sie- → mpf, 그 밖 nc */
+export function demoFormat(id: string): string {
+  return id.startsWith('hh-') ? 'h' : id.startsWith('sie-') ? 'mpf' : 'nc';
+}
 
 /** 다른 출처 주소를 열지 않을 때 글(290차: ?open= 받기가 다른 출처로 넘겨졌을 때도 — app.ts openUrl) */
 export const OTHER_SITE = '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.';
@@ -199,12 +213,13 @@ export const OTHER_SITE = '다른 사이트의 파일은 열지 않습니다. �
  * 조용히 시작 화면만 보였다(한 번 쓰는 것은 주소에도 남았다). 값은 그대로(주소·열쇠는 대소문자를 가린다), 같은 이름이 둘이면 앞의 것
  */
 function startQuery(search: string): URLSearchParams {
-  return new URLSearchParams(search.replace(/(^\??|&)(open|sample|recent|share(?:-error)?)(?=[=&]|$)/gi, (_: string, a: string, k: string) => a + k.toLowerCase()));
+  return new URLSearchParams(search.replace(/(^\??|&)(open|sample|demo|recent|share(?:-error)?)(?=[=&]|$)/gi, (_: string, a: string, k: string) => a + k.toLowerCase()));
 }
 
 /**
- * 주소 인자 읽기: `?open=<같은 출처 주소>`(자동 확인용) 또는 `?sample`(예제 바로 열기).
+ * 주소 인자 읽기: `?open=<같은 출처 주소>`(자동 확인용), `?demo=<예제 id>`(G코드 사전 쪽의 「재생」 — 사전 예제만) 또는 `?sample`(예제 바로 열기).
  * 다른 출처 주소는 열지 않는다(파일이 이 브라우저 밖으로 나가지 않는다는 약속과 맞추고, 남의 서버를 부르지 않게).
+ * demo 값은 소문자로 맞춰 꼴만 보고(DEMO_ID), 맞지 않으면 「찾지 못함」 알림으로 돌린다.
  */
 export function parseStartParams(search: string, pageHref: string): StartRequest | null {
   const q = startQuery(search);
@@ -223,6 +238,10 @@ export function parseStartParams(search: string, pageHref: string): StartRequest
     if (u.origin !== page.origin) return { kind: 'error', message: OTHER_SITE };
     // 341차: 이름은 downloadName으로(주소 끝 마디 %인코딩 풀기 — 깨진 꼴은 그대로, 주소로 열기 openUrl과 한 길)
     return { kind: 'url', url: u.href, name: downloadName(null, u.pathname) || 'program.nc' };
+  }
+  if (q.has('demo')) {
+    const id = (q.get('demo') ?? '').trim().toLowerCase();
+    return DEMO_ID.test(id) ? { kind: 'demo', id } : { kind: 'error', message: DEMO_MISSING };
   }
   if (q.has('sample')) return { kind: 'sample' };
   return null;
