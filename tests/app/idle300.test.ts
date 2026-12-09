@@ -371,6 +371,7 @@ const ARMS: Readonly<Record<string, { readonly raf: number; readonly timeout: nu
   'src/app/measure-lock.ts': { raf: 3, timeout: 0, row: 'S20·S21 — 입력마다 한 번(그새 입력이 또 오면 한 번 더)' },
   'src/app/panel.ts': { raf: 2, timeout: 1, row: 'S3~S5 — 한 번짜리·찾기 미룸(다음 입력이 거둠)' },
   'src/app/shortcuts.ts': { raf: 1, timeout: 2, row: 'S18 — 닫은 뒤 알림 한 번(5초 뒤 비움)' },
+  'src/app/share-file.ts': { raf: 0, timeout: 1, row: '유입 ④-2 — 공유용 HTML 내려받기 주소 거두기 한 번(4초 — 그림 저장 꼴)' },
   'src/app/sim.ts': { raf: 0, timeout: 3, row: 'S14~S16 — 한 번짜리 + 장면 올리기 기다림(측정 점이 있는 동안 0.4초 — 둠·사용자 결정 거리, 숨으면 271차 once)' },
   'src/sim/runner.ts': { raf: 0, timeout: 1, row: 'S17 — 워커 안 나눠 계산, 목표에 닿으면 다시 걸지 않음' },
   'src/view/vlist.ts': { raf: 1, timeout: 0, row: 'S19 — 굴림·크기 바뀜마다 한 번(모음)' },

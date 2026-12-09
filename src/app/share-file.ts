@@ -20,9 +20,12 @@ import { errorParts } from './protocol';
 
 const LANGS: readonly string[] = ['ko', 'en', 'ja', 'zh-CN', 'de'];
 
-/** 공유 파일 이름: site-kit 규칙(원본 이름 + .html, 경로 글자 뺌) 뒤 앱의 내려받기 이름 다듬기(금지·제어·방향 글자·예약 이름·255바이트) */
+/** site-kit 공유 파일 이름(원본 이름 + .html, 경로 글자 뺌)의 줄기 — 내려받기 이름은 이것을 앱의 safeFileName으로 다듬는다 */
+const shareStem = (name: string): string => shareHtmlName(name).slice(0, -'.html'.length);
+
+/** 공유 파일 이름: site-kit 규칙 뒤 앱의 내려받기 이름 다듬기(금지·제어·방향 글자·예약 이름·255바이트 — 그림 저장과 같은 267차) */
 export function shareFileName(name: string): string {
-  return safeFileName(shareHtmlName(name).slice(0, -'.html'.length), '.html');
+  return safeFileName(shareStem(name), '.html');
 }
 
 /** 받지 못한 까닭 글(빈 파일·200 MB 넘음 — 그 밖은 null: 저장 실패 글) */
@@ -41,7 +44,8 @@ export async function saveShareFile(d: Pick<NcDoc, 'name' | 'original'>, still: 
     if (!still()) return false;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = shareFileName(d.name);
+    // 267차 꼴: 내려받기 이름을 쓰는 자리는 safeFileName을 거친다(export-name267이 줄 글로 본다 — shareFileName과 같은 값)
+    a.download = safeFileName(shareStem(d.name), '.html');
     a.click();
     trackExport('html');
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
