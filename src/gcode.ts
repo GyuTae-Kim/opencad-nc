@@ -145,7 +145,7 @@ const AXIS_LETTER = [LX, LY, LZ];
 const OFFSET_LETTER = [LI, LJ, LK];
 
 type Ctrl =
-  | { k: 'goto'; n: number }
+  | { k: 'goto'; n: number | undefined } // 462차: 번호가 빈 변수면 undefined(0으로 바꾸지 않음 — 실행 칸이 알리고 멈춤)
   | { k: 'while'; ok: boolean; m: number }
   | { k: 'end'; m: number }
   | { k: 'do'; m: number }
@@ -427,8 +427,9 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       ex.pos++;
       if (s.startsWith('GOTO', ex.pos)) {
         ex.pos += 4;
-        const n = ex.unary() ?? 0;
-        if (cond !== 0) blk.ctrl = { k: 'goto', n: Math.round(n) };
+        // 462차: 빈 변수 번호를 0으로 바꾸지 않는다(N0으로 말없이 뛰거나 쓰지 않은 N0을 말함). 거짓이면 번호를 쓰지 않음
+        const n = ex.unary();
+        if (cond !== 0) blk.ctrl = { k: 'goto', n: n === undefined ? undefined : Math.round(n) };
         return;
       }
       if (s.startsWith('THEN', ex.pos)) {
@@ -455,7 +456,8 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     }
     if (s.startsWith('GOTO', ex.pos)) {
       ex.pos += 4;
-      blk.ctrl = { k: 'goto', n: Math.round(ex.unary() ?? 0) };
+      const n = ex.unary(); // 462차: 빈 변수 번호는 undefined 그대로
+      blk.ctrl = { k: 'goto', n: n === undefined ? undefined : Math.round(n) };
       return;
     }
     if (s.startsWith('END', ex.pos) && /[0-9]/.test(s[ex.pos + 3] ?? '')) {
@@ -4707,6 +4709,12 @@ export class Runner extends NcEmitter {
   protected control(c: Ctrl, line: number): void {
     switch (c.k) {
       case 'goto': {
+        if (c.n === undefined) {
+          // 462차: 이동할 번호가 빈 값 — 없는 번호로 멈추는 길과 같이 알리고 멈춘다(0으로 읽어 N0으로 뛰지 않음)
+          this.w.add('GOTO: 이동할 블록 번호가 빈 값 — 멈춤', line);
+          this.ended = true;
+          return;
+        }
         const t = this.findN(c.n);
         if (t < 0) {
           this.w.add(`GOTO ${c.n}: N${c.n} 블록이 없음 — 멈춤`, line);
