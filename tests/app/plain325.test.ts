@@ -124,6 +124,8 @@ const RAW_SITES: Row[] = [
   ['src/app/app.ts', '측정 도구를 열 수 없습니다: ${errorParts(error, false)}', 1, '보임 — 측정 도구 알림 상자(원문 있음)'],
   ['src/app/app.ts', '그림을 저장하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 그림 저장 알림 상자(원문 있음)'],
   ['src/app/app.ts', '시뮬레이션을 불러오지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 깎기 조각 만들기 실패 알림 상자(원문 있음)'],
+  // 유입 ④-2: 공유용 HTML 저장 실패(빈 파일·200 MB 넘음은 원문만 — 그 밖 까닭은 그림 저장 꼴)
+  ['src/app/share-file.ts', '공유용 HTML을 저장하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 공유용 HTML 저장 알림 상자(원문 있음)'],
 ];
 
 function rawSites(): { file: string; line: string }[] {
@@ -413,7 +415,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     const off = RAW_SITES.map(([f, snip, n]) => [f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , got, n]) => got !== n);
     expect([stray.map((s) => `${s.file}: ${s.line}`), off]).toEqual([[], []]);
     // 473차: 32 → 33(app.ts unreadWhy — 「읽지 않은 파일」 알림의 읽기 실패 까닭 한 줄, 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([33, 33]);
+    // 유입 ④-2: 33 → 34(share-file.ts 공유용 HTML 저장 실패 — 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([34, 34]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

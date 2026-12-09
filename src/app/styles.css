@@ -1461,6 +1461,13 @@ table.grid button.linkish {
   width: 14px;
   height: 14px;
 }
+/* 유입 ④-1·④-2: 정보 탭 「문서」 묶음의 공유 단추 줄(공유용 HTML로 저장·링크 복사 — 좁으면 다음 줄로) */
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
 .btn.small:hover {
   background: var(--bg-hover);
 }

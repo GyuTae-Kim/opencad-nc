@@ -91,7 +91,7 @@ const NAV: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'location.reload()': { 'app.ts': 2, 'dom.ts': 1 }, // N1 독립 창 설정 메뉴 · N2 새 판 알림 · N3 조각 받기 실패 — 모두 「새로 고침」 단추
   // N4 한 번 쓰는 물음 걷기 · N5 언어 바꿈 · N6 다른 사이트 확인 창 취소의 ?open 걷기(유입 ④-1) — 탐색 아님(연 문서·시작 화면 그대로)
   'history.replaceState(': { 'app.ts': 2, 'i18n.ts': 1 },
-  '.download =': { 'app.ts': 1 }, // D1 그림 저장(267차 safeFileName)
+  '.download =': { 'app.ts': 1, 'share-file.ts': 1 }, // D1 그림 저장(267차 safeFileName) · D2 공유용 HTML 저장(유입 ④-2 — 같은 다듬기)
   'window.open(': { 'app.ts': 1 }, // L4(위 '_blank')
   'location.assign(': {},
   'location.replace(': {},

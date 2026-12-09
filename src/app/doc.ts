@@ -32,6 +32,8 @@ export interface NcDoc {
   ms: number;
   /** 유입 ④-1: 파일 주소로 열었으면 받은 주소(?open=·「주소로 열기」 — 정보 탭 「링크 복사」). 끌어 놓기·파일 고르기·예제·최근 문서는 없음 */
   source?: string;
+  /** 유입 ④-2: 연 원본 파일 바이트 그대로(정보 탭 「공유용 HTML로 저장」 — app.ts openBuffer). 여러 파일을 처음 이은 작업은 없음 */
+  original?: Blob;
   // ── 보기 상태 ──
   /** 닫은 해석 판단 띠(종류 열쇠) — 다시 읽어도 그대로 둔다 */
   dismissedNotices: Set<string>;

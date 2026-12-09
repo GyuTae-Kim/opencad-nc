@@ -293,6 +293,8 @@ const SITES: readonly Site[] = [
   { row: 'R3', file: `${A}app.ts`, line: 'requestAnimationFrame(() => requestAnimationFrame(() => {', guard: '살아 있음' },
   { row: 'R4', file: `${A}app.ts`, line: 'if (window.innerWidth < NARROW_WIDTH && this.viewer) requestAnimationFrame(() => requestAnimationFrame(() => this.viewer?.fit(false)));', guard: '해 없음' },
   { row: 'T4', file: `${A}app.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
+  // 유입 ④-2: 공유용 HTML 내려받기 주소 거두기(그림 저장 T4와 같은 꼴 — 앱 상태를 건드리지 않음)
+  { row: 'T4', file: `${A}share-file.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
   { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
   { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
@@ -373,12 +375,13 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     expect([...want].filter(([k, n]) => seen.get(k) !== n).map(([k, n]) => `${k.replace('\t', ': ')} 표 ${n} · 소스 ${seen.get(k) ?? 0}`)).toEqual([]);
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5. 288차: panel.ts findScan 거두기 하나(T6) — clearTimeout 5 → 6
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([13, 6, 13, 1, 2, 3, 1]);
-    // 짝 없는 시계·rAF 19(거둠 1·살아 있음 5·차례 4·해 없음 9) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)
+    // 유입 ④-2: share-file.ts 공유용 HTML 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 13 → 14
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([14, 6, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 20(거둠 1·살아 있음 5·차례 4·해 없음 10) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 9]);
+    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 10]);
   });
 
   it('파일을 여는 길: 함수마다 기다림 앞에 차례를 잡고(const seq = …this.loadSeq) 기다림 뒤에 견준다(seq !== this.loadSeq) — 표 2 A1~A10', () => {
