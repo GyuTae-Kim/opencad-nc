@@ -1264,6 +1264,8 @@ class SiemensRunner extends Runner {
     let poleMode = -1;
     let noMove = false;
     let frameShift = -1;
+    /** 475차: 이 블록의 부드러운 접근·이탈 G(없으면 -1) — 알림은 목표점을 셈한 뒤 */
+    let smoothG = -1;
     for (const g of gs) {
       const gi = Math.round(g * 10);
       if (gi === 0 || gi === 10 || gi === 20 || gi === 30) {
@@ -1286,7 +1288,7 @@ class SiemensRunner extends Runner {
         pass.push(1);
       } else if (gi === 340 || gi === 350) pass.push(33);
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
-        this.warnOnce(`G${g}`, `G${g}(부드러운 접근·이탈)은 끝점까지 이송 직선으로 그림`, line);
+        smoothG = g;
         this.sMotion = 10;
         pass.push(1);
       } else if (gi === 600 || gi === 90 || (gi >= 6410 && gi <= 6450) || (gi >= 6010 && gi <= 6030) || gi === 4500 || gi === 4510 || (gi >= 4600 && gi <= 4620) || gi === 3400 || gi === 3410 || gi === 2900 || gi === 2910 || gi === 50 || gi === 70 || gi === 40) {
@@ -1390,6 +1392,15 @@ class SiemensRunner extends Runner {
       end[a0] = this.pole[0]! + this.rp * Math.cos(this.ap * DEG);
       end[a1] = this.pole[1]! + this.rp * Math.sin(this.ap * DEG);
       moveAxes |= (1 << a0) | (1 << a1);
+    }
+    // 475차: 부드러운 접근·이탈(G140~G143·G147·G148·G247·G248·G347·G348) 알림은 목표점을 안 뒤 그 직선이 한도 안일 때만
+    // (421차 CIP 꼴 — 화면 끝점으로 lineFits, emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만.
+    // warnOnce의 「한 번」도 실제로 낸 때만 써서, 넘친 블록 뒤의 한도 안 같은 G 블록이 알림을 잃지 않게
+    if (smoothG >= 0) {
+      const g = smoothG;
+      const d = [0, 0, 0];
+      this.toDisplay(end, d);
+      if (this.lineFits(d[0]!, d[1]!, d[2]!)) this.warnOnce(`G${g}`, `G${g}(부드러운 접근·이탈)은 끝점까지 이송 직선으로 그림`, line);
     }
 
     // ── 원호 꼴 바꾸기 ──
