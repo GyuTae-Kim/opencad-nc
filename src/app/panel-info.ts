@@ -367,6 +367,16 @@ function groupList(p: InfoPanel, d: NcDoc): HTMLElement {
   return sec;
 }
 
+/**
+ * 유입 ④-1(공유하면 퍼지는 기능): 파일 주소로 연 문서(?open=·「주소로 열기」 — NcDoc.source)는 그 파일을 이 앱으로 바로 여는 링크를 복사한다(app.ts copyLink —
+ * 포럼·메신저에 붙이는 「이 파일 보기」). 끌어 놓기·파일 고르기로 연 문서는 주소가 없어 두지 않는다
+ */
+function linkButton(p: InfoPanel): HTMLElement {
+  const b = h('button', { class: 'btn small', type: 'button', title: '이 파일을 이 앱으로 바로 여는 링크를 복사합니다' }, '링크 복사');
+  b.addEventListener('click', () => p.host.copyLink?.());
+  return b;
+}
+
 function renderInfo(p: InfoPanel, d: NcDoc): void {
   const s = d.scene;
   const u = unitLabel(s.units);
@@ -380,7 +390,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   }
   if (c.segments) rows.push(row('선분', fmtInt(c.segments)));
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
-  p.body.append(group('문서', ...rows));
+  p.body.append(group('문서', ...rows, d.source ? linkButton(p) : null));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
 
   const cb = d.nc?.cutBounds;

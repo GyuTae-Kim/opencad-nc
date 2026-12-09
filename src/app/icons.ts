@@ -42,6 +42,8 @@ export const ICONS = {
   search: svg('<circle cx="8.5" cy="8.5" r="5"/><path d="M12.2 12.2L17 17"/>'),
   up: svg('<path d="M5.5 12l4.5-4.5 4.5 4.5"/>'),
   down: svg('<path d="M5.5 8l4.5 4.5L14.5 8"/>'),
+  // 유입 ④-1: 시작 화면 「주소로 열기」(사슬 고리 둘)
+  link: svg('<path d="M8.5 11.5a3.2 3.2 0 0 0 4.5 0l3-3a3.2 3.2 0 0 0-4.5-4.5l-1 1"/><path d="M11.5 8.5a3.2 3.2 0 0 0-4.5 0l-3 3a3.2 3.2 0 0 0 4.5 4.5l1-1"/>'),
 } as const;
 
 export type IconName = keyof typeof ICONS;

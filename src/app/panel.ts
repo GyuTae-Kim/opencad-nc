@@ -79,6 +79,8 @@ export interface PanelHost {
   renderSimTab(body: HTMLElement, d: NcDoc, was?: string): void;
   /** 3D 보기 코어가 지금 장면 입력에서 빼거나 고친 것(55차 — 코어 0.50.0, 정보 탭 "3D 보기 경고") */
   sceneIssues?(): readonly SceneIssue[];
+  /** 유입 ④-1: 주소로 연 문서(NcDoc.source)를 이 앱으로 여는 공유 링크를 클립보드에(정보 탭 「링크 복사」) */
+  copyLink?(): void;
 }
 
 function safeGet(key: string): string | null {

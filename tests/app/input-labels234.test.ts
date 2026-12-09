@@ -128,6 +128,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "...label('지름')", 1, '#26 통과 — 공구 표 머리 「지름(mm)」'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#27 통과 — 공구 표 머리 「모서리 R · 끝 각」(길이는 옆 열 단위, 각은 늘 도)'],
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#28 통과 — 따라가기 막대(묶음 제목·곁 셈 글 「3 / 12」)'],
+  // 유입 ④-1: 시작 화면 「주소로 열기」 상자의 주소 칸(url-dialog.ts askAddress)
+  ['src/app/url-dialog.ts', "const input = h('input', {", 1, '#29 통과 — 주소 칸(보이는 이름표 label for 「파일 주소」·안내 줄 「GitHub 파일 주소도 됩니다.」 aria-describedby·받지 않는 주소는 aria-invalid와 칸 밑 글)'],
 ];
 const INPUT_SITE = /h\('(input|select|textarea)'|createElement\('(input|select|textarea)'\)|contenteditable/;
 /** `git grep -n placeholder -- src`의 줄(표 2 — P9는 234차가 더한 줄, P10은 301차 대비 높이기 덩이의 CSS 줄) */
@@ -283,7 +285,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(28);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(29);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

@@ -72,7 +72,8 @@ import { NC_SAMPLE_NAME, ncSampleProgram } from '../../src/view/sample';
 import { memoryBackend, type MemoryBackend } from './recent-memory';
 
 const SAMPLE = new TextEncoder().encode(ncSampleProgram());
-const OTHER = '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.';
+/** 유입 ④-1: 넘겨진 끝 주소 거절 글(format.ts REDIRECT_REFUSED — 290차 「다른 사이트의 파일은 열지 않습니다…」를 대신함) */
+const OTHER = '파일 주소가 이 앱이 열지 않는 주소로 넘어갔습니다. 파일을 내려받아 직접 여십시오.';
 const EMPTY_OPEN = '열 파일 주소(?open=)가 비어 있습니다.';
 const SHARE_MISSING = '공유한 파일을 이 브라우저에서 찾지 못했습니다. 열기로 직접 여십시오.';
 const SHARE_FAIL = '공유한 파일을 받지 못했습니다. 열기로 직접 여십시오.';
@@ -245,12 +246,13 @@ afterEach(() => {
 describe('P. 주소 인자 순수 함수 표 — 대소문자 다른 이름(F2)·한 번 쓰는 인자 빈 값(F3)', () => {
   it('P1 parseStartParams·parseOnceParams·withoutOnceParams — 경우마다 기대 값', () => {
     const page = 'http://localhost:3000/opencad-nc/';
-    const url = (path: string, name: string): object => ({ kind: 'url', url: `http://localhost:3000${path}`, name });
+    const url = (path: string, name: string): object => ({ kind: 'url', url: `http://localhost:3000${path}`, name, crossOrigin: false, host: 'localhost:3000' });
     const start: [string, unknown][] = [
       ['?open=a.nc', url('/opencad-nc/a.nc', 'a.nc')],
       ['?open=', { kind: 'error', message: EMPTY_OPEN }],
       ['?open', { kind: 'error', message: EMPTY_OPEN }],
-      ['?open=https://other.example/a.nc', { kind: 'error', message: OTHER }],
+      // 유입 ④-1: 다른 사이트 https 파일은 받아들이고 묻는다(crossOrigin — 앱이 받기 전에 확인 창)
+      ['?open=https://other.example/a.nc', { kind: 'url', url: 'https://other.example/a.nc', name: 'a.nc', crossOrigin: true, host: 'other.example' }],
       ['?open=a.nc&open=b.nc', url('/opencad-nc/a.nc', 'a.nc')],
       ['?sample', { kind: 'sample' }],
       ['?sample&open=a.nc', url('/opencad-nc/a.nc', 'a.nc')],

@@ -72,7 +72,8 @@ import { memoryBackend, type MemoryBackend } from './recent-memory';
 /** 작은 G-code(확장자 없이도 내용으로 G-code — G·M 낱말과 축 셋 넘게) */
 const PROG = 'O1000\nG21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG1 X20 Y0\nG1 X20 Y10\nG1 X0 Y10\nG0 Z5\nM30\n';
 const PAGE = '파일 대신 웹 페이지가 왔습니다. 주소가 맞는지 확인하십시오.';
-const OTHER = '다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 이 사이트 안의 주소만 쓸 수 있습니다.';
+/** 유입 ④-1: 넘겨진 끝 주소 거절 글(format.ts REDIRECT_REFUSED) */
+const OTHER = '파일 주소가 이 앱이 열지 않는 주소로 넘어갔습니다. 파일을 내려받아 직접 여십시오.';
 const HTTP = (n: number): string => `part.nc: 파일을 받지 못했습니다(HTTP ${n}).`;
 /** 「한글」을 날 UTF-8 바이트로 보낸 머리 값(머리 값은 바이트 하나가 글자 하나) */
 const RAW_UTF8 = String.fromCharCode(0xed, 0x95, 0x9c, 0xea, 0xb8, 0x80);

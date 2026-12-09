@@ -72,7 +72,7 @@ vi.mock('opencad-viewer3d', async (importOriginal) => {
 import { catalogs } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
 import { measureFailText } from '../../src/app/core';
-import { BINARY_MESSAGE, OTHER_SITE, shareErrorText } from '../../src/app/format';
+import { BINARY_MESSAGE, REDIRECT_REFUSED, shareErrorText } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
 import { loadPanelInfo } from '../../src/app/panel';
 import { MPRX_MESSAGE, NOT_NC_MESSAGE, OTHER_XML_MESSAGE, parseForView } from '../../src/app/payload';
@@ -196,7 +196,6 @@ const TERM_TABLE = [
   'NOT_NC_MESSAGE: XML — 다음 할 일 O',
   'MPRX_MESSAGE: XML·MPRX — 다음 할 일 O',
   'OTHER_XML_MESSAGE: XML — 다음 할 일 X',
-  'OTHER_SITE: 주소 인자 — 다음 할 일 X',
   'workerFault(받지 못함): 워커 — 다음 할 일 O',
   'errorText(메모리·읽기): 메모리 — 다음 할 일 O',
   'errorText(메모리): 메모리 — 다음 할 일 X',
@@ -211,7 +210,8 @@ function samples(): Record<string, string> {
     NOT_NC_MESSAGE,
     MPRX_MESSAGE,
     OTHER_XML_MESSAGE,
-    OTHER_SITE,
+    // 유입 ④-1: 290차 OTHER_SITE(「다른 사이트의 파일은 열지 않습니다. 주소 인자 open에는 …」 — 주소 인자·다음 할 일 X)를 대신한 넘겨진 끝 주소 거절 글
+    REDIRECT_REFUSED,
     'measureFailText(새 판)': measureFailText(true),
     'measureFailText(끊김)': measureFailText(false),
     'workerFault(받지 못함)': workerFault(new Event('error'), '-'),
