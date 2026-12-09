@@ -210,6 +210,7 @@
   "enable(Enable)이 0인 가공을 묶음 \"꺼진 가공\"으로 그립니다.": "Zeichnet Bearbeitungen mit enable (Enable) = 0 in der Gruppe „Bearbeitung ausgeschaltet“.",
   "o{0} call: sub 정의를 찾지 못함 — 다른 파일이면 함께 열어야 읽음": "o{0} call: sub-Definition nicht gefunden — liegt sie in einer anderen Datei, zusammen öffnen",
   "o{0}: 짝이 되는 {1}이 없음 — 멈춤": "o{0}: kein passendes {1} — angehalten",
+  "o{0} {1}: 식이 없어 0(거짓)으로 봄": "o{0} {1}: kein Ausdruck, als 0 (falsch) angenommen",
   "woodWOP MPR 읽는 중": "woodWOP MPR wird gelesen",
   "woodWOP MPRX(XML 형식)는 읽지 못합니다. woodWOP에서 MPR(.mpr)로 저장해 여십시오.": "woodWOP MPRX (das XML-Format) kann nicht gelesen werden. Speichern Sie die Datei in woodWOP als MPR (.mpr) und öffnen Sie diese.",
   "{0} (해석 실패)": "{0} (nicht ausgewertet)",

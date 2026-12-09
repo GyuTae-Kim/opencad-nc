@@ -4783,6 +4783,11 @@ export class Runner extends NcEmitter {
         this.ended = true;
       } else this.pc = t.line;
     };
+    // 463차: if·elseif·while·repeat 줄에 식([…])이 아예 없으면 지금처럼 0(거짓)으로 보되 알린다 — 블록이 통째로 빠지거나
+    // (if·while·repeat) do … while이 되돌지 않는 까닭(그림은 그대로). 식이 있는데 깨졌으면 파서가 이미 읽을 수 없는 블록으로 알린다
+    const noExpr = (): void => {
+      if (c.val === undefined) this.w.add(`o${label} ${kw.toLowerCase()}: 식이 없어 0(거짓)으로 봄`, line);
+    };
     switch (kw) {
       case 'SUB':
         // 정의는 건너뛴다(부를 때만 들어간다)
@@ -4820,6 +4825,7 @@ export class Runner extends NcEmitter {
         return;
       }
       case 'IF':
+        noExpr();
         if (c.val) this.ifTaken.set(label, true);
         else {
           this.ifTaken.set(label, false);
@@ -4827,7 +4833,9 @@ export class Runner extends NcEmitter {
         }
         return;
       case 'ELSEIF':
+        // 앞 갈래를 탔으면 식을 보지 않는다(알림도 없음)
         if (this.ifTaken.get(label)) return jumpTo(['ENDIF']);
+        noExpr();
         if (c.val) this.ifTaken.set(label, true);
         else jumpTo(['ELSEIF', 'ELSE', 'ENDIF']);
         return;
@@ -4841,6 +4849,7 @@ export class Runner extends NcEmitter {
       case 'DO':
         return;
       case 'WHILE': {
+        noExpr();
         // do … while(끝)인지 while … endwhile(처음)인지
         const doLine = this.prevO(label, line, ['DO']);
         const endW = this.nextO(label, line, ['ENDWHILE']);
@@ -4857,6 +4866,7 @@ export class Runner extends NcEmitter {
         return;
       }
       case 'REPEAT': {
+        noExpr();
         const n = Math.round(c.val ?? 0);
         if (n <= 0) return jumpPast(['ENDREPEAT']);
         this.repeatLeft.set(label, n);
