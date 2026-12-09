@@ -1246,12 +1246,16 @@ export class NcViewerApp implements PanelHost {
     try {
       // 손가락 기기는 확장자로 거르지 않아(사진·동영상도 고를 수 있다) 모르는 확장자는 앞부분만 먼저 보고 이진 파일을 막는다
       if (!isNcFileName(f.name) && looksBinary(new Uint8Array(await f.slice(0, 4096).arrayBuffer()))) {
+        // 472차: 읽는 사이 뒤 열기가 시작했거나 Esc로 멈췄으면 버린 열기의 실패는 알리지 않는다(새로 연 문서 위에 앞 파일의 실패 글이 떴다 — 245차 남은 일)
+        if (seq !== this.loadSeq || turn !== this.openTurn) return false;
         this.showError(mix`${fileText(f.name)}: ${BINARY_MESSAGE}`);
         attempt.error('unsupported');
         return false;
       }
       buf = await f.arrayBuffer();
     } catch (e) {
+      // 472차: 버린 열기의 읽기 실패도 알리지 않는다(위와 같은 견줌)
+      if (seq !== this.loadSeq || turn !== this.openTurn) return false;
       this.showError(mix`${fileText(f.name)}: 파일을 읽지 못했습니다(${errorParts(e)}).`);
       attempt.error('read_error');
       return false;
@@ -1372,6 +1376,8 @@ export class NcViewerApp implements PanelHost {
       sample = await import('../view/sample');
     } catch (e) {
       // 215차: 받지 못했다(이 조각은 맨 위 곁효과 없이 받기만 해 받기 실패와 가르지 않는다) — 이름은 그 버튼 글, 다시 시도는 예제 열기를 처음부터
+      // 472차: 받는 사이 뒤 열기가 시작했거나 Esc로 멈췄으면 버린 예제 열기의 받기 실패는 알리지 않는다(새로 연 문서 위에 「예제 열기」 실패·오류 칸이 떴다)
+      if (seq !== this.loadSeq || turn !== this.openTurn) return false;
       this.openFailed(e, '예제 열기', again);
       attempt.error('fetch_error');
       return false;

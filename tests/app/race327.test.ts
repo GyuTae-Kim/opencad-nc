@@ -262,9 +262,10 @@ const SITES: Record<string, number> = { 'app.ts': 41, 'recent.ts': 12, 'panel.ts
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
-  ['app.ts', 'seq !== this.loadSeq', 11],
+  // 472차: 버린 열기의 실패도 알리지 않는다 — openFile 이진 막음·읽기 실패, openSample 예제 조각 받기 실패 앞 견줌 셋 11 → 14, 9 → 12
+  ['app.ts', 'seq !== this.loadSeq', 14],
   ['app.ts', 'seq === this.loadSeq', 7],
-  ['app.ts', 'turn !== this.openTurn', 9],
+  ['app.ts', 'turn !== this.openTurn', 12],
   // 364차: 탭 복귀 다시 읽기(reloadRecent)도 그사이 그린 목록이 있으면 버린다 1 → 2
   ['app.ts', 'seq !== this.recentSeq', 2],
   // 350차: PNG 저장도 그림을 기다린 뒤 떠난 문서면 버린다(성공·실패 길 둘 — 다시 읽기 하나와 셋)
