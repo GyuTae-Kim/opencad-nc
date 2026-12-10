@@ -1136,7 +1136,9 @@ export class NcViewerApp implements PanelHost {
     if (!e) return;
     for (const a of e.axes) a.el.setAttribute('aria-pressed', String(s ? s.axis === a.axis : a.axis === null));
     e.range.disabled = !s;
-    if (s) e.range.value = String(Math.round(Math.max(0, Math.min(1, s.t)) * 1000));
+    // 485차: 꺼지면(새 문서에서 꺼짐 포함) 막힌 막대를 다시 켤 자리(만들 때 값 — 축 단추는 코어 지금 값이 없으면 가운데로 켠다)로 — 전에는 앞 파일 단면 자리에 남아
+    // 다음 파일의 꺼진 막대가 그 자리를 보이다가 축을 누르면 가운데로 켜졌다
+    e.range.value = s ? String(Math.round(Math.max(0, Math.min(1, s.t)) * 1000)) : e.range.defaultValue;
     e.flip.disabled = !s;
     e.flip.setAttribute('aria-pressed', String(!!s?.flip));
     const u = this.doc?.scene.units === 'inch' ? 'in' : this.doc?.scene.units === 'mm' ? 'mm' : '';
