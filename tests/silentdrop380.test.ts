@@ -107,11 +107,11 @@ describe('380차 (나) Heidenhain 음수 배율 — 입력 범위 밖이라 「�
     expect(view(['CYCL DEF 26.0 AXIS-SPECIFIC SCALING', 'CYCL DEF 26.1 X-2 Y-2']).warns).toEqual(['CYCL DEF 26.1 X-2은(는) 지원하지 않음', 'CYCL DEF 26.1 Y-2은(는) 지원하지 않음']);
   });
 
-  it('양수·0 배율은 앞 그대로(경고 0)', () => {
+  it('양수 배율은 그대로(경고 0), SCL 0은 앞 그대로 두되 알림(490차 사용자 결정 — 전에는 경고 0)', () => {
     expect(view([])).toEqual({ warns: [], box: BASE });
     expect(view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 0.5'])).toEqual({ warns: [], box: [0, 0, -0.5, 5, 5, 5] });
     expect(view(['CYCL DEF 26.0 AXIS-SPECIFIC SCALING', 'CYCL DEF 26.1 X1.4 Y0.6 CCX+0 CCY+0'])).toEqual({ warns: [], box: [0, 0, -1, 14, 6, 5] });
-    expect(view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 0'])).toEqual({ warns: [], box: BASE });
+    expect(view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 0'])).toEqual({ warns: ['CYCL DEF 11.1 SCL0은(는) 지원하지 않음'], box: BASE });
   });
 });
 
