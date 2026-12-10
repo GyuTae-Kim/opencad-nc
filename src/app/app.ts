@@ -439,6 +439,11 @@ export class NcViewerApp implements PanelHost {
     });
     this.root = root;
     this.recent = opts.recent ?? new RecentStore();
+    // 491차: 저장 공간이 차서 오래된 최근 문서를 지웠으면 한 번 알리고 목록을 다시 그린다(끝내 못 넣어도 지운 것은 지워졌다)
+    this.recent.onFreed = (n) => {
+      toast(`저장 공간이 차서 오래된 최근 문서 ${fmtInt(n)}개를 지웠습니다.`, 'info', 5000);
+      void this.renderRecent();
+    };
     this.coarse = typeof window.matchMedia === 'function' ? window.matchMedia(COARSE_QUERY) : null;
     this.theme = resolveTheme(readThemePref(this.storage), this.systemDark());
     document.documentElement.dataset.theme = this.theme;

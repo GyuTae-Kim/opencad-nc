@@ -166,13 +166,31 @@ export class RecentStore {
     }
   }
 
+  /** 491차: 넣기가 저장 공간 부족으로 거절되어 오래된 항목을 지웠으면 지운 수(넣기 한 번에 한 번 — 끝내 못 넣어도). 앱이 알림·목록 다시 그리기에 쓴다 */
+  onFreed: ((n: number) => void) | null = null;
+
   /** 열린 파일을 둔다(files = 여러 파일 작업의 파일 수). 두었으면 true(너무 큰 파일·저장 실패는 false) */
   async add(name: string, data: RecentData, now = Date.now(), files = 1): Promise<boolean> {
     const size = sizeOf(data);
     if (!this.backend || !fitsRecent(size)) return false;
+    let freed = 0;
     try {
       const id = recentId(name, size);
-      await this.backend.put({ id, name, size, time: now, ...(files > 1 ? { files } : {}) }, data);
+      const entry: RecentEntry = { id, name, size, time: now, ...(files > 1 ? { files } : {}) };
+      // 491차: 저장 공간이 차서 거절되면 가장 오래된 항목부터 하나씩 지우고 다시 넣는다. 지울 것이 없거나, 지운 크기 합이 새 크기 이상인데도
+      // 거절되면(새 문서 하나만으로 넘침 — 더 지워도 소용없음) 그만둔다(문서는 열려 있다). 전에는 거절되면 옛 항목을 그대로 두고 새 파일만 못 남겼다
+      for (let room = 0; ; ) {
+        try {
+          await this.backend.put(entry, data);
+          break;
+        } catch (e) {
+          const old = (e as { name?: unknown } | null)?.name === 'QuotaExceededError' && room < size ? sortRecent((await this.backend.list()).filter((x) => usable(x) && x.id !== id)).pop() : undefined;
+          if (!old) throw e;
+          await this.backend.remove([old.id]);
+          freed++;
+          room += old.size > 0 ? old.size : 0;
+        }
+      }
       // 250차: 남긴 것은 늘 맨 앞(나머지는 모두 now 앞) — 한도는 나머지에서(서비스 워커 putRecent와 같은 꼴).
       // 252차(여러 탭): 나머지는 넣은 뒤 다시 읽는다 — 넣기 전 목록으로 지우면 넣는 사이 다른 탭이 다시 연(맨 앞으로 온) 기록·내용을 지웠다
       const extra = overflowIds(await this.pin(id, now), RECENT_MAX - 1);
@@ -180,6 +198,8 @@ export class RecentStore {
       return true;
     } catch {
       return false;
+    } finally {
+      if (freed) this.onFreed?.(freed);
     }
   }
 

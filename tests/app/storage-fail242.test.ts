@@ -562,22 +562,20 @@ describe('IndexedDB(최근 문서) 막힘·가득 참·깨짐', () => {
       rows.push(`I ${mode}\t목록 빔(카드 숨김)\t열기·예제 열림\t다시 열기·공유 알림\t열기 시도 ${f.opens()}`);
     });
 
-  it('가득 참 — put이 QuotaExceededError: 남기기만 실패하고 연 문서는 열린다, 둔 목록은 보이고 다시 열린다(I7·I8)', async () => {
+  // 491차(사용자 결정 10 — 가득 차면 가장 오래된 최근 문서부터 지우고 다시 넣음): 이 바탕은 put마다 거절이라 good.nc 하나를 지우고 다시 넣어도 거절되어 그만둔다
+  // (지운 크기 ≥ 새 크기거나 지울 것 없음). 연 문서는 그대로 열린다. 전에는 둔 목록이 남고 다시 열렸다(그때 기대: 목록 good.nc·다시 열기 열림)
+  it('가득 참 — put이 QuotaExceededError: 가장 오래된 것을 지우고 다시 넣어도 거절되면 그만, 연 문서는 열린다(I7·I8 — 491차)', async () => {
     const f = fakeIdb('quota', [meta(GOOD), [`data:${GOOD.id}`, sampleBuffer()]]);
     setIdb(f.factory);
     const app = makeApp();
     await settle(app.renderRecent());
     expect(recentRows()).toEqual(['good.nc']);
     expect(await within(app.openFile(nodeFile(SAMPLE, 'part.nc')), 3000)).toBe(true);
-    expect(await until(() => f.aborts() >= 1)).toBe(true);
-    await settle(app.renderRecent());
-    expect([recentRows(), app.state().docName]).toEqual([['good.nc'], 'part.nc']);
-    // 다시 열기(시각 새로 하기도 가득 참 — 조용히)
-    expect(await within(app.openRecent(GOOD), 3000)).toBe(true);
+    expect(await until(() => f.aborts() >= 2 && recentRows().length === 0)).toBe(true);
     await settle(app.renderRecent());
     await tick();
-    expect([app.state().docName, recentRows(), uncaught, idle(app), f.aborts() >= 2]).toEqual(['good.nc', ['good.nc'], [], true, true]);
-    rows.push(`I quota\t남기기 실패(abort ${f.aborts()})\t연 문서·다시 열기 그대로`);
+    expect([recentRows(), app.state().docName, uncaught, idle(app), f.aborts()]).toEqual([[], 'part.nc', [], true, 2]);
+    rows.push(`I quota\t남기기 실패(abort ${f.aborts()}) — 가장 오래된 것 지우고 다시 넣기 뒤 그만(491차)\t연 문서 그대로`);
   });
 
   it('깨짐 ① 시각이 날짜 범위 밖·글인 항목은 목록에서 빠지고 성한 항목은 보인다(I5 — 고치기 전에는 시각 글 RangeError가 잡히지 않았다)', async () => {
