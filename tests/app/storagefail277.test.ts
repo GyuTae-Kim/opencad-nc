@@ -410,8 +410,10 @@ describe('(마) 망가진·다른 판 값 — 기본값으로, 사용자가 고�
   });
 });
 
-describe('(나)·(다)·(라) 최근 문서 — 못 넣은 파일은 목록에 보이지 않고, 다음 열기에 다시 넣으며, 지우지 않는다', () => {
-  it('I3 put 거절(QuotaExceededError): 연 파일은 열리고 목록은 둔 것만, 풀린 뒤 연 파일은 목록에 — 바탕 지우기 0(고치기 전에도 지킴, 굳힘)', async () => {
+describe('(나)·(다)·(라) 최근 문서 — 못 넣은 파일은 목록에 보이지 않고, 다음 열기에 다시 넣으며, 가득 차면 가장 오래된 것만 지운다(491차)', () => {
+  // 491차(사용자 결정 10 — 가득 차면 가장 오래된 최근 문서부터 지우고 다시 넣음): put이 늘 거절인 동안 연 full.nc는 good.nc 하나를 지운 뒤
+  // (지운 크기 ≥ 새 크기인데 또 거절) 그만둔다 — 바탕 지우기 0 → 1, 끝 목록 again·good → again(그때 기대는 지우기 0·목록 again·good)
+  it('I3 put 거절(QuotaExceededError): 연 파일은 열리고 목록에 남은 것처럼 보이지 않음, 가장 오래된 것 하나만 지우고 그만(491차), 풀린 뒤 연 파일은 목록에', async () => {
     const b = quotaBackend();
     const app = makeApp(new RecentStore(b));
     const bad: string[] = [];
@@ -427,8 +429,8 @@ describe('(나)·(다)·(라) 최근 문서 — 못 넣은 파일은 목록에 �
     expect(await within(app.openFile(nodeFile('again.nc')), 3000)).toBe(true);
     if (!(await until(() => recentRows().includes('again.nc'), 1500))) bad.push(`(다) 풀린 뒤 연 파일을 넣지 않음(${recentRows().join(',')})`);
     await tick();
-    if (b.removes || b.clears) bad.push(`(라) 최근 문서 지우기 remove ${b.removes} · clear ${b.clears}`);
-    expect([bad, recentRows(), uncaught]).toEqual([[], ['again.nc', 'good.nc'], []]);
+    if (b.removes !== 1 || b.clears) bad.push(`(라) 최근 문서 지우기 remove ${b.removes}(491차 — 가장 오래된 것 하나) · clear ${b.clears}`);
+    expect([bad, recentRows(), uncaught]).toEqual([[], ['again.nc'], []]);
   });
 });
 

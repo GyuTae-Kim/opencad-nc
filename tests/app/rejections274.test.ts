@@ -355,7 +355,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
     // 앱이 버리는 약속: 거절될 수 없거나(안에서 다 잡음) 알림 길이 따로 있는 것 — 새 자리가 생기면 그 함수가 거절될 수 있는지 보고 이 표에 더한다
     const expected: Record<string, number> = {
       'app.ts this.setSim': 3,
-      'app.ts this.renderRecent': 4,
+      // 491차: 저장 공간이 차서 오래된 최근 문서를 지운 뒤 목록 다시 그리기(recent.onFreed) 하나 더 — renderRecent는 list가 잡아 거절 없음(303차 꼴)
+      'app.ts this.renderRecent': 5,
       'app.ts this.addFiles': 1,
       'app.ts this.openFiles': 2,
       'app.ts this.openFile': 2,

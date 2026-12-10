@@ -52,6 +52,8 @@ const SITES: readonly Site[] = [
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다
   { row: '277', file: 'src/app/settings.ts', call: 'toast', n: 1, what: '바꾼 값을 이 브라우저에 기억하지 못했다는 오류(세션에 한 번 — 나: 멈춤)', judge: '지킴' },
+  // 491차: 저장 공간이 차서 오래된 최근 문서를 지웠다는 안내(넣기 한 번에 한 번 — 5초, 알림 상자라 멈춤 도우미로 닫는다·목록도 다시 그려 같은 결과가 화면에 남음)
+  { row: '491', file: 'src/app/app.ts', call: 'toast', n: 1, what: '저장 공간이 차서 오래된 최근 문서를 지웠다는 안내(5초 — 나: 멈춤)', judge: '지킴' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'showFlash', n: 2, what: '띠 위 알림 띄우기(선언·잠글 방향 없음 noLock)', judge: '고침' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'holdOpen', n: 2, what: '띠 위 알림 거두기를 멈춤 도우미로 걸고(showFlash) 거둔다(dropFlash)', judge: '고침' },
   { row: '20~22', file: 'src/app/app.ts', call: 'showFlash', n: 1, what: '끌어온 점 버튼이 쓰는 띠 위 알림(measure-track host.flash)', judge: '고침' },
