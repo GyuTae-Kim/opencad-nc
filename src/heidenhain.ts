@@ -950,7 +950,9 @@ class HRunner extends NcEmitter {
       this.toolNames.set(name, n);
       this.setToolInfo(n, { name });
     } else n = this.tool >= 0 ? this.tool : 0;
-    const ax = (T[3] ?? '').toUpperCase();
+    // 494차: 번호 없는 `TOOL CALL Z S…` — 대화식 물음은 공구 번호·주축 축·회전수가 따로이고 번호 물음은 NO ENT로 건너뛸 수 있다(TNC 410
+    // 사용 설명서 5.1절 「Programmed change」 인쇄 44쪽). 번호를 건너뛴 블록은 셋째 낱말이 축 — X·Y·Z 하나면 그것을 축으로(공구는 그대로)
+    const ax = (/^[XYZ]$/i.test(id) ? id : (T[3] ?? '')).toUpperCase();
     if (ax === 'Z') this.plane = 0;
     else if (ax === 'Y') this.plane = 1;
     else if (ax === 'X') this.plane = 2;
@@ -1520,8 +1522,18 @@ class HRunner extends NcEmitter {
     // 점 수(Q241·Q242 × Q243)가 아주 크면 이동 한도에서 멈추도록 점을 모아 두지 않는다
     const more = this.blockLoop();
     if (n === 221) {
-      const cols = Math.max(1, Math.round(Q('Q242', 1)));
-      const rows = Math.max(1, Math.round(Q('Q243', 1)));
+      // 494차: 열 수 Q242·줄 수 Q243의 입력 범위 줄은 글로 읽히는 판(TNC 410 사용 설명서 인쇄 161쪽 — 「Number of machining operations
+      // on a line」·「Number of passes」)에 없어, 같은 「가공 수」 셈 값인 Q241(1~99999 정수 — 447차)과 같게 봄(결정 12-11 — 원칙).
+      // 1 밑·소수는 그림 그대로(1 밑은 하나, 소수는 반올림) 두고 447차 꼴로 알림 — 99999 넘음은 Q241처럼 이동 한도 시험 길이라 그대로
+      const colQ = Q('Q242', 1);
+      const rowQ = Q('Q243', 1);
+      const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+      if (colQ < 1) this.w.add(`CYCL DEF ${n}: 열 수 Q242가 1보다 작아(${r3(colQ)}) 1로 읽음`, line);
+      else if (!Number.isInteger(colQ)) this.w.add(`CYCL DEF ${n}: 열 수 Q242가 정수가 아니어서(${r3(colQ)}) 반올림해 읽음`, line);
+      if (rowQ < 1) this.w.add(`CYCL DEF ${n}: 줄 수 Q243이 1보다 작아(${r3(rowQ)}) 1로 읽음`, line);
+      else if (!Number.isInteger(rowQ)) this.w.add(`CYCL DEF ${n}: 줄 수 Q243이 정수가 아니어서(${r3(rowQ)}) 반올림해 읽음`, line);
+      const cols = Math.max(1, Math.round(colQ));
+      const rows = Math.max(1, Math.round(rowQ));
       const rot = (Q('Q224') * Math.PI) / 180;
       const x0 = Q('Q225');
       const y0 = Q('Q226');
