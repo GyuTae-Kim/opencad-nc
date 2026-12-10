@@ -4,7 +4,8 @@
  * 0~99.999999), 11.8절 296쪽 축별 배율(Cycle 26)도 입력 범위 0~99.999999.
  * 고치기 전: `SCL150`·`SCL+Q1`(Q1 = 100)·축별 `X150`이 경고 없이 ×150·×100으로 그려졌다(음수는 380차부터 무시·알림).
  * 고친 뒤: 범위를 넘는 값은 앞 배율 그대로 두고 이미 있는 틀 「CYCL DEF {0}은(는) 지원하지 않음」으로 알림(새 원문 0).
- * 그대로 두는 것: 경계 99.999999는 그대로 씀, `SCL 0`은 입력 범위 안이라 지금처럼 경고 없이 앞 배율(README 남은 일 — 판단 거리).
+ * 그대로 두는 것: 경계 99.999999는 그대로 씀. `SCL 0`은 그때 경고 없이 앞 배율(판단 거리)이었고, 490차(사용자 결정 12-10)부터
+ * 같은 틀로 알리고 앞 배율 그대로(아래 기대를 바꿈 — 진짜 앱 꼴은 tests/app/decisions490.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
@@ -37,11 +38,11 @@ describe('434차 Heidenhain 사이클 11 배율 — 99.999999를 넘으면 알�
     });
   });
 
-  it('경계 99.999999는 그대로 쓰고, SCL 0은 지금처럼 경고 없이 앞 배율(가드)', () => {
+  it('경계 99.999999는 그대로 쓰고, SCL 0은 앞 배율 그대로 두되 알림(490차 — 전에는 경고 없음)', () => {
     const edge = view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 99.999999']);
     expect(edge.warns).toEqual([]);
     expect(edge.box[3]).toBeCloseTo(999.99999, 4);
-    expect(view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 0'])).toEqual({ warns: [], box: BASE });
+    expect(view(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL 0'])).toEqual({ warns: ['CYCL DEF 11.1 SCL0은(는) 지원하지 않음'], box: BASE });
   });
 });
 

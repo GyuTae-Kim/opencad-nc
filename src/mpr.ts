@@ -457,11 +457,15 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       w.add(`윤곽 요소 ${cr.type}(모서리 둥글리기·모따기): ${why} — 모서리 그대로 그림`, cr.line);
     };
     for (const e of elemRaw.get(c) ?? []) {
+      /** 490차: 이 요소의 X·Y 식을 셈하지 못해(「값이 너무 큼」 등 — 이미 알림) 앞 값으로 바꿈 */
+      let lost = false;
       const num = (key: string, dflt: number): number => {
         // 값이 없으면 woodWOP가 계산해 둔 .값, 그것도 없으면 앞 값
         const v = e.vals[key] ?? e.vals['.' + key];
         if (v === undefined) return dflt;
-        return evalExpr(v, e.line, `윤곽 ${c.id} 요소 ${e.index} ${key}`) ?? dflt;
+        const got = evalExpr(v, e.line, `윤곽 ${c.id} 요소 ${e.index} ${key}`);
+        if (got == null && (key === 'X' || key === 'Y')) lost = true;
+        return got ?? dflt;
       };
       const type = e.type.toUpperCase();
       const x = num('X', px);
@@ -479,7 +483,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
           el.arc = { cx: arc.cx, cy: arc.cy, sweep: arc.sweep };
           el.radius = arc.r;
           if (arc.short) w.add('호 반지름 R이 두 점 거리의 절반보다 작음 — 반원으로 그림', e.line);
-        } else w.add(`윤곽 ${c.id} 요소 ${e.index}: 호 중심을 정할 수 없어 직선으로 그림`, e.line);
+          // 490차: 못 센 X·Y가 앞 값으로 바뀌어 끝점이 시작점과 같아진(길이 0) 호는 그 값의 알림 하나만 — 같은 까닭 둘 0(사용자 결정 12-10; 478차가 셈)
+        } else if (!(lost && x === px && y === py)) w.add(`윤곽 ${c.id} 요소 ${e.index}: 호 중심을 정할 수 없어 직선으로 그림`, e.line);
       } else if (type === 'KR' || type === 'KF') {
         if (corner) sharp(corner, '모서리가 겹침');
         const key = ['R', 'FA', 'L'].find((k) => e.vals[k] !== undefined || e.vals['.' + k] !== undefined);

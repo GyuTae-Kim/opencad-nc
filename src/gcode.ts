@@ -825,9 +825,10 @@ interface Frame {
   /**
    * Haas G150 범용 포켓: 층마다 부프로그램을 다시 부른다(프로그램 좌표 — 시작 구멍 x·y, R 평면 r, 마지막 깊이 z, 층 절입 q, 지금 층 깊이 at·층 수 n, G150 줄).
    * 353차 I·J 거친 깎기: step = 패스 간격(0이면 그리지 않음), axis = 패스 자리 축(0 = I — X 자리마다 Y와 나란히, 1 = J), m0 = 첫 층 부프로그램의 첫 이동 번호,
-   * plan = 층마다 되풀이할 길(pocketPlan — 아직 만들지 않았으면 undefined, 만들 수 없으면 null)
+   * plan = 층마다 되풀이할 길(pocketPlan — 아직 만들지 않았으면 undefined, 만들 수 없으면 null),
+   * sub = 490차: 부프로그램을 처음 돌리기 시작한 이동 번호(그 층 끝에서 이동 수를 한 번 센 뒤 지움 — pocketLayerEnd)
    */
-  pocket?: { x: number; y: number; r: number; z: number; q: number; at: number; n: number; line: number; step: number; axis: number; m0: number; plan?: Float64Array | null };
+  pocket?: { x: number; y: number; r: number; z: number; q: number; at: number; n: number; line: number; step: number; axis: number; m0: number; plan?: Float64Array | null; sub?: number };
 }
 
 export { affine, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, ZERO3, type Affine } from './affine';
@@ -839,6 +840,8 @@ const MAX_CALL_DEPTH = 64;
  */
 export const PECK_MAX = 10000;
 export const LATHE_LAYER_MAX = 9999;
+/** 490차: Haas G150 포켓 부프로그램의 이동 한도 — 넘으면 알리고 그림은 그대로(사용자 결정 12-10; 467차가 셈 — 전에는 말없이 다 그림) */
+export const G150_MOVE_MAX = 40;
 export const RING_MAX = 1000;
 export const THREAD_PASS_MAX = 499;
 
@@ -3314,6 +3317,7 @@ export class Runner extends NcEmitter {
       if (this.mb.full()) return;
     }
     const f = this.stack[this.stack.length - 1]!;
+    k.sub = this.mb.count;
     this.stack.push({ kind, ret: line + 1, start, reps: 1, locals: f.locals, named: f.named, pocket: k });
     this.pc = start;
   }
@@ -3324,6 +3328,11 @@ export class Runner extends NcEmitter {
    */
   protected pocketLayerEnd(f: Frame): boolean {
     const k = f.pocket!;
+    // 490차: 처음 돈 부프로그램의 이동이 한도를 넘으면 한 번 알린다(층마다 되풀이 0 — 거친 깎기 길을 더하기 전에 셈). 그림은 그대로
+    if (k.sub !== undefined) {
+      if (this.mb.count - k.sub > G150_MOVE_MAX) this.w.add(`G150 범용 포켓: 부프로그램 이동이 ${G150_MOVE_MAX}개를 넘음 — 제어기 한도 밖, 이동은 모두 그림`, k.line);
+      k.sub = undefined;
+    }
     if (k.step > 0) this.pocketFill(k);
     this.pocketGo(MOVE_FEED, k.x, k.y, k.at, k.line);
     if (this.pocketNext(k)) {
