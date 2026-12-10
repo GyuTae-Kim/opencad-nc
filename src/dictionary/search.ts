@@ -9,15 +9,18 @@
  */
 
 interface CodeRow {
-  /** 코드와 다른 꼴(대문자) */
+  /** 코드와 다른 꼴(NFKC·대문자) */
   keys: string[];
-  /** 이름·하는 일(작은 글자) */
+  /** 이름·하는 일(NFKC·작은 글자) */
   text: string;
 }
 
-/** 줄이 찾는 글에 맞는가(빈 글은 모두) */
+/**
+ * 줄이 찾는 글에 맞는가(빈 글은 모두). 찾는 글도 줄과 같이 NFKC로 맞춘다 — 중국어·일본어 입력기의 전각 글자(Ｇ０１·（)가
+ * 반각과 같은 줄을 찾게(492차).
+ */
 export function rowMatches(row: CodeRow, query: string): boolean {
-  const q = query.trim();
+  const q = query.normalize('NFKC').trim();
   if (!q) return true;
   const up = q.toUpperCase();
   if (row.keys.some((k) => k.startsWith(up) || (q.length >= 2 && k.includes(up)))) return true;
@@ -39,8 +42,8 @@ export function mountSearch(root: HTMLElement): void {
       rows: [...section.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((tr) => ({
         tr,
         row: {
-          keys: [tr.cells[0]?.textContent ?? '', ...(tr.dataset.keys ?? '').split(' ')].filter(Boolean).map((k) => k.toUpperCase()),
-          text: `${tr.cells[1]?.textContent ?? ''} ${tr.cells[2]?.textContent ?? ''}`.toLowerCase(),
+          keys: [tr.cells[0]?.textContent ?? '', ...(tr.dataset.keys ?? '').split(' ')].filter(Boolean).map((k) => k.normalize('NFKC').toUpperCase()),
+          text: `${tr.cells[1]?.textContent ?? ''} ${tr.cells[2]?.textContent ?? ''}`.normalize('NFKC').toLowerCase(),
         },
       })),
     })),
