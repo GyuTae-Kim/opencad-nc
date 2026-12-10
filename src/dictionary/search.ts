@@ -66,7 +66,10 @@ export function mountSearch(root: HTMLElement): void {
       ctrl.hidden = !inCtrl;
       n += inCtrl;
     }
-    status.textContent = !q.trim() ? '' : n ? found.replace('{0}', String(n)) : none;
+    // 493차: 글이 같으면 다시 쓰지 않는다 — 다시 쓰면 글 마디가 갈려 화면 읽기 프로그램이 같은 결과 수·없음 글을 또 읽을 수 있다
+    // (대소문자·뒤 빈칸만 바꾼 찾기, 없는 글에 한 글자 더 — 상태 칸은 role=status·aria-live=polite)
+    const msg = !q.trim() ? '' : n ? found.replace('{0}', String(n)) : none;
+    if (status.textContent !== msg) status.textContent = msg;
   };
   input.addEventListener('input', run);
   box.hidden = false;
