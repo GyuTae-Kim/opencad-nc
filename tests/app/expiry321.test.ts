@@ -421,25 +421,27 @@ describe('321차 (B) 실패 진단 요약 — 시간 제한으로 끊긴 시험 
     const VITEST = 'Run npx vitest run --shard=2/5';
     const other = job('test (1/5)', 700, [step('Run npx vitest run --shard=1/5', 'completed', 'success')]);
     const WHY = 'before its 10 min time limit - a newer run of this pull request or a person cancelled it';
-    const CASES: readonly { name: string; env: Record<string, string>; want: RegExp }[] = [
+    // 483차: 꼴마다 env를 그 꼴 note 바로 앞에 짓는다(started_at = ago(s)를 그때 셈). 표를 한꺼번에 지으면 앞 꼴들의 셸 시간만큼
+    // 뒤 꼴의 지난 초가 늘어 부하 때 흔들렸다(482차 끝 묶음 「새 커밋의 그룹 취소(40초)」가 after 47 s). 허용 폭은 그대로.
+    const CASES: readonly { name: string; env: () => Record<string, string>; want: RegExp }[] = [
       {
         name: '10분 제한에 닿음(시험 단계 cancelled)',
-        env: { F_JOBS: jobs(other, job('test (2/5)', 605, [step('Set up job', 'completed', 'success'), step('Run npm ci', 'completed', 'success'), step(VITEST, 'completed', 'cancelled'), OWN])) },
+        env: () => ({ F_JOBS: jobs(other, job('test (2/5)', 605, [step('Set up job', 'completed', 'success'), step('Run npm ci', 'completed', 'success'), step(VITEST, 'completed', 'cancelled'), OWN])) }),
         want: /^test \(2\/5\) was cancelled after 60[5-9] s at its 10 min time limit \(timeout-minutes\), during: Run npx vitest run --shard=2\/5$/,
       },
       {
         name: '제한에 닿음 — 작업 목록이 아직 in_progress(갱신 늦음)',
-        env: { F_JOBS: jobs(job('test (2/5)', 610, [step('Run npm ci', 'completed', 'success'), step(VITEST, 'in_progress', null), OWN])) },
+        env: () => ({ F_JOBS: jobs(job('test (2/5)', 610, [step('Run npm ci', 'completed', 'success'), step(VITEST, 'in_progress', null), OWN])) }),
         want: /^test \(2\/5\) was cancelled after 61\d s at its 10 min time limit \(timeout-minutes\), during: Run npx vitest run --shard=2\/5$/,
       },
-      { name: '새 커밋의 그룹 취소(40초)', env: { F_JOBS: jobs(job('test (2/5)', 40, [step('Run npm ci', 'completed', 'cancelled'), OWN])) }, want: new RegExp(`^test \\(2/5\\) was cancelled after 4[0-4] s ${WHY}, during: Run npm ci$`) },
-      { name: '끊긴 단계를 못 찾음', env: { F_JOBS: jobs(job('test (2/5)', 300, [OWN])) }, want: new RegExp(`^test \\(2/5\\) was cancelled after 30\\d s ${WHY}, during: an unknown step$`) },
-      { name: '제 작업이 목록에 없음', env: { F_JOBS: jobs(other) }, want: /^test \(2\/5\) was cancelled - its step list could not be read \(see the job's steps\)$/ },
-      { name: '작업 목록 받기 실패', env: { F_FAIL: '1' }, want: /^test \(2\/5\) was cancelled - its step list could not be read \(see the job's steps\)$/ },
+      { name: '새 커밋의 그룹 취소(40초)', env: () => ({ F_JOBS: jobs(job('test (2/5)', 40, [step('Run npm ci', 'completed', 'cancelled'), OWN])) }), want: new RegExp(`^test \\(2/5\\) was cancelled after 4[0-4] s ${WHY}, during: Run npm ci$`) },
+      { name: '끊긴 단계를 못 찾음', env: () => ({ F_JOBS: jobs(job('test (2/5)', 300, [OWN])) }), want: new RegExp(`^test \\(2/5\\) was cancelled after 30\\d s ${WHY}, during: an unknown step$`) },
+      { name: '제 작업이 목록에 없음', env: () => ({ F_JOBS: jobs(other) }), want: /^test \(2\/5\) was cancelled - its step list could not be read \(see the job's steps\)$/ },
+      { name: '작업 목록 받기 실패', env: () => ({ F_FAIL: '1' }), want: /^test \(2\/5\) was cancelled - its step list could not be read \(see the job's steps\)$/ },
     ];
     const bad: string[] = [];
     for (const c of CASES) {
-      const r = note(sh, { JOB_NAME: 'test (2/5)', LIMIT_MIN: '10', ...c.env });
+      const r = note(sh, { JOB_NAME: 'test (2/5)', LIMIT_MIN: '10', ...c.env() });
       const lines = r.summary.split('\n').filter(Boolean);
       if (r.code !== 0) bad.push(`${c.name}: 끝 코드 ${r.code} ${r.err.trim()}`);
       if (r.calls.join() !== 'api repos/o/r/actions/runs/77/attempts/2/jobs?per_page=100') bad.push(`${c.name}: gh ${r.calls.join(' · ') || '0번'}(이 실행 시도의 작업 목록 한 번이어야)`);
