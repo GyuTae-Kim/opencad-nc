@@ -41,7 +41,8 @@ import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, add
 import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
-import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+// 501차 ⓪: 측정 결과 줄·안내·붙잡은 종류 이름(measure.ts — MEASURE_LOADING·measureHint·measureLines·snapPair·trackMarks)은 문서가 있을 때만 쓰여
+// 판단 띠 조각(doc-late.ts가 다시 내보냄)에서 docLate()로 부른다 — 첫 화면 JS에서 measure.ts를 뺌(모바일 성능 예산 jsBytes)
 import type { MeasureLock } from './measure-lock';
 import type { TrackPick } from './measure-track';
 import { NARROW_WIDTH, NcPanel, loadPanelInfo, type PanelHost } from './panel';
@@ -2477,7 +2478,7 @@ export class NcViewerApp implements PanelHost {
     // 원호 접선 잠금으로 찍은 둘째 점은 결과에 "접선 방향"으로(코어 종류는 나란함), 끌어온 축 위에 찍은 점은 "끌어온 점에서 X축"으로(코어 0.16.0),
     // 끌어온 점 안내 선이 만나는 점은 "… · X축 위"처럼(31차 — 이름은 측정 도구 조각이 짓는다)
     const pts = this.viewer?.measurePoints ?? [];
-    const marks = m ? { ...(this.mlock?.tangentResult(m) ? { tangentB: true } : {}), ...trackMarks(pts), ...this.measureTools?.trackDirNames(pts) } : {};
+    const marks = m ? { ...(this.mlock?.tangentResult(m) ? { tangentB: true } : {}), ...docLate().trackMarks(pts), ...this.measureTools?.trackDirNames(pts) } : {};
     d.measure = m && Object.keys(marks).length ? { ...m, ...marks } : m;
     this.panel.onMeasure();
     this.renderStatus();
@@ -3080,9 +3081,10 @@ export class NcViewerApp implements PanelHost {
     this.stWarn.hidden = !wl;
     putLive(this.stWarn, wl);
     // 측정 도구 조각을 받는 동안(받은 뒤 측정을 켠다)
-    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [MEASURE_LOADING] : docLate().selectionSummary(d, this.measuring, this.touch);
+    const late = docLate();
+    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [late.MEASURE_LOADING] : late.selectionSummary(d, this.measuring, this.touch);
     // 측정 결과의 붙잡은 종류(예: 중심 → 끝점)는 이름마다 따로 번역되게 조각으로 붙인다(잠근 선 위에 찍었으면 "잠금")
-    const sp = d.measure ? snapPair(d.measure) : null;
+    const sp = d.measure ? late.snapPair(d.measure) : null;
     // 방향 잠금 안내(첫 점을 찍은 뒤): 잠근 방향이나 Shift·화살표 — 안내 글과 따로 둔다(번역이 안내 글 전체를 찾게)
     const lock = this.measuring ? this.lockHintNow() : null;
     // 고른 것 요약에는 파일 글(작업 파일·이름 붙은 공구·MPR 가공 이름)이 섞인다 — 지금 언어로 옮겨 담는다(54차)
@@ -3226,14 +3228,15 @@ export class NcViewerApp implements PanelHost {
     if (!on || !d || !v) return;
     // 231차: 조각에 모아 알림 칸(mb-text)에는 바뀐 마디만(putLive — 포인터가 바꾼 MeasureLock 열쇠마다 같은 안내를 다시 넣었다)
     const t = document.createDocumentFragment();
+    const late = docLate();
     if (d.measure) {
-      const m = measureLines(d.measure, unitLabel(d.scene.units));
+      const m = late.measureLines(d.measure, unitLabel(d.scene.units));
       t.append(h('b', { class: 'mb-value' }, m.value), h('span', { class: 'mb-sub' }, m.axes));
       // 붙잡은 종류(끝점·가운데 점·중심 — 이름마다 따로 번역되게 조각으로)
-      const sp = snapPair(d.measure);
+      const sp = late.snapPair(d.measure);
       if (sp) t.append(h('span', { class: 'mb-sub mb-snap' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', { class: 'st-lock' }, '잠금')] : [])));
     } else {
-      t.append(h('span', { class: 'mb-hint' }, measureHint(v.measurePointCount, false, this.touch)));
+      t.append(h('span', { class: 'mb-hint' }, late.measureHint(v.measurePointCount, false, this.touch)));
       const lock = this.lockHintNow();
       if (lock) t.append(h('span', { class: 'mb-sub mb-lock-hint' }, lock));
     }

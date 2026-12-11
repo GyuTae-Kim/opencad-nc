@@ -2,7 +2,7 @@
  * 3D 뷰어 코어와 측정 도구를 문서를 열 때 나눠 받기(app/core.ts): 앱 입구(src/app/main.ts)에서 정적 가져오기로 닿는 모듈은 코어 입구(opencad-viewer3d)와
  * 무거운 모듈(viewer·renderer 등)을 값으로 가져오지 않는다(`import type`만). 값은 작은 코어 모듈만, 입구는 core.ts의 import()로만.
  * 측정 도구(measure-lock.ts·snap.ts·aim.ts·tangent.ts — 입구 measure-tools.ts)도 첫 화면 그래프 밖에 두고 core.ts의 import()로만 받는다
- * (앱·패널은 measure.ts의 안내·이름 글만). 이 규칙이 깨지면 번들러가 코어 전체나 측정 도구를 첫 화면 JS에 다시 넣는다.
+ * (앱·패널은 measure.ts의 안내·이름 글만 — 501차부터 그것도 판단 띠 조각의 docLate()로). 이 규칙이 깨지면 번들러가 코어 전체나 측정 도구를 첫 화면 JS에 다시 넣는다.
  *
  * src/ 전체가 아니라 main.ts에서 닿는 그래프만 본다 — 해석기 입구(src/index.ts)와 워커는 다른 묶음이다(워커는 new URL로 만든다).
  * verbatimModuleSyntax라 `import { type A } from '…'`는 빈 가져오기(모듈을 그대로 불러온다)로 남으므로 값 가져오기로 센다.
@@ -86,8 +86,11 @@ describe('코어 나눠 받기', () => {
     // 그래프가 실제로 앱을 따라갔는지
     expect(rel).toContain('src/app/app.ts');
     expect(rel).toContain('src/app/panel.ts');
-    expect(rel).toContain('src/app/measure.ts');
+    expect(rel).toContain('src/app/format.ts');
     expect(rel).toContain('src/app/core.ts');
+    // 501차 ⓪: 측정 글 함수(measure.ts)도 문서가 있을 때만 쓰여 판단 띠 조각(doc-late.ts 다시 내보내기 — app.ts는 docLate()로)에 든다 — 첫 화면 그래프에 다시
+    // 들어오면 첫 화면 JS가 501차 빌드만큼 커져 모바일 성능 예산(jsBytes)을 넘는다(500차 PR CI validate-mobile 60.1 KiB > 60.0 KiB). 전에는 이 자리가 그래프를 따라갔는지 보는 줄이었다
+    expect(rel).not.toContain('src/app/measure.ts');
     // 해석기 입구·워커는 첫 화면 그래프에 없다
     expect(rel.filter((f) => f === 'src/index.ts' || f.includes('/worker/'))).toEqual([]);
     expect([...core].filter((n) => !SMALL.has(n)).sort()).toEqual([]);

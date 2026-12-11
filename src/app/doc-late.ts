@@ -40,6 +40,10 @@ import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
+// 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
+// 값으로 가져오지 않아 measure.ts가 첫 화면 JS에서 빠진다(모바일 성능 예산 jsBytes; 함수·값은 같음 — 동작 바뀜 0)
+export { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+
 /**
  * 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다).
  * 307차(WCAG 3.3.7): 숨긴 묶음(정보 탭 묶음 상자·공구 탭 눈 단추)은 둔다 — 전에는 해석 설정·기계·읽기 설정을 바꿔 다시 읽을 때마다 모두 다시 보여 다시 골라야 했다.
