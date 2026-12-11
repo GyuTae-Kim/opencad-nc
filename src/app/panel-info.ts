@@ -682,22 +682,34 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
  * 229차(WCAG 3.3.1·3.3.3): 칸 title 풀이(142차)는 받는 꼴을 말하지 않아(「비우면 10000 mm/분」 등) 무엇이 틀렸는지 글이 없었다(눈에는 색·굵기, 화면 읽기에는 「틀림」뿐) —
  * 받지 않는 값이면 받는 꼴 글(msg — ok와 같은 말)을 그 칸이 든 설정 줄 바로 밑 풀이 줄에 두고 칸의 aria-describedby로 잇는다(fieldError)
  */
-function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true): number | null | undefined {
+function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true, range?: NumRange): number | null | undefined {
   const t = el.value.trim();
   const n = t === '' ? null : Number(t);
   const bad = el.validity.badInput || (n !== null && !(Number.isFinite(n) && ok(n)));
-  fieldError(el, bad ? msg : null);
+  // 502차: ok는 받아도 칸의 뜻 있는 범위 밖이면 범위 글(그 글로는 맞지 않는 값만 — 0 이하·음수는 msg 그대로)
+  const why = bad ? msg : n !== null && range && (n < range[0] || n > range[1]) ? range[2] : null;
+  fieldError(el, why);
   const k = numName.get(el);
-  if (k && bad && !el.validity.badInput) typed.set(k, [el.value, msg]);
+  if (k && why && !el.validity.badInput) typed.set(k, [el.value, why]);
   else if (k) typed.delete(k);
-  return bad ? undefined : n;
+  return why ? undefined : n;
 }
 
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 깎기 조각 sim.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_NONNEG = '0 이상의 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
+/**
+ * 502차: 칸의 뜻 있는 범위(최소·최대·범위 글) — HTML number의 min·max(밖이면 rangeUnderflow·rangeOverflow)를 칸에 두고, 밖이면 틀림 표시와 받는 범위 글
+ * (WCAG 3.3.1 이해 문서: 앱이 범위에 묶어도 오류는 알린다 · 3.3.3). 280차는 급속 속도 1e-39·공구 교환 1e39를 받아 시간표를 float32 끝값으로 묶었다.
+ * 값은 원칙 — 물리적으로 뜻 있는 넉넉한 끝(급속 1 km/분·공구 교환 1시간).
+ */
+type NumRange = readonly [min: number, max: number, msg: string];
+const NUM_RAPID = '1~1,000,000 사이의 수를 넣으십시오.';
+const NUM_CHANGE = '0~3,600 사이의 수를 넣으십시오.';
 let errN = 0;
+/** 502차: 풀이 줄(num-err)이 지금 보이는 원문 */
+const errMsg = new WeakMap<Element, string>();
 
 /**
  * 307차(WCAG 3.3.7 — 받지 않은 글): 숫자 칸 → 칸 원문 이름(만들 때 — 번역층이 옮기기 전), 문서 → 원문 이름 → [받지 않은 친 글, 받는 꼴 글].
@@ -721,6 +733,9 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
   if (msg) {
     el.setAttribute('aria-invalid', 'true');
     if (!p) row.after((p = h('p', { class: 'hint num-err', id: `info-err-${++errN}` }, msg)));
+    // 502차: 한 칸에 글이 둘(받는 꼴·범위)이 되어 남은 풀이 줄의 글도 바꾼다(번역층은 원문으로 다시 옮김)
+    else if (errMsg.get(p) !== msg) p.textContent = msg;
+    errMsg.set(p, msg);
     el.setAttribute('aria-describedby', p.id);
     return;
   }
@@ -737,18 +752,18 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   const set = (patch: Partial<NcSettings>): void => host.setSettings({ ...host.settings, ...patch });
   // signed(119차 — 기계 좌표·허용 범위): 음수를 쳐 넣으므로 소수 자판(inputmode="decimal" — 음수 기호를 약속하지 않음)을 두지 않고
   // type="number"에 맞춰 브라우저가 자판을 고르게 한다. 0보다 큰 값만 쓰는 칸은 소수 자판 그대로. ok = 받는 수(168차 readNum)
-  const numIn = (v: number | null, label: string, onSet: (n: number | null) => void, placeholder = '', signed = false, ok?: (n: number) => boolean, msg = NUM_ANY): HTMLInputElement => {
-    const el = h('input', { type: 'number', step: 'any', inputmode: signed ? null : 'decimal', class: 'num-input', 'aria-label': label, placeholder });
+  const numIn = (v: number | null, label: string, onSet: (n: number | null) => void, placeholder = '', signed = false, ok?: (n: number) => boolean, msg = NUM_ANY, range?: NumRange): HTMLInputElement => {
+    const el = h('input', { type: 'number', step: 'any', inputmode: signed ? null : 'decimal', class: 'num-input', 'aria-label': label, placeholder, min: range ? String(range[0]) : null, max: range ? String(range[1]) : null });
     numName.set(el, label);
     el.value = v === null ? '' : String(v);
     el.addEventListener('change', () => {
-      const n = readNum(el, msg, ok);
+      const n = readNum(el, msg, ok, range);
       if (n !== undefined) onSet(n);
     });
     return el;
   };
-  const one = (label: string, hint: string, v: number | null, onSet: (n: number | null) => void, placeholder: string, ok: (n: number) => boolean, msg: string): HTMLElement =>
-    h('label', { class: 'prop-row edit', title: hint }, h('span', { class: 'k' }, label), numIn(v, label, onSet, placeholder, false, ok, msg));
+  const one = (label: string, hint: string, v: number | null, onSet: (n: number | null) => void, placeholder: string, ok: (n: number) => boolean, msg: string, range?: NumRange): HTMLElement =>
+    h('label', { class: 'prop-row edit', title: hint }, h('span', { class: 'k' }, label), numIn(v, label, onSet, placeholder, false, ok, msg, range));
   const tri = (label: string, hint: string, key: 'offsetMm' | 'referenceMm' | 'limitMin' | 'limitMax'): HTMLElement =>
     h(
       'div',
@@ -794,8 +809,8 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   const g = withTips(
     group(
       '기계·읽기 설정',
-      one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS),
-      one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG),
+      one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
+      one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG, [0, 3600, NUM_CHANGE]),
       check('블록 건너뛰기(/) 켬', '"/"로 시작하는 블록을 실행하지 않습니다(기계의 블록 건너뛰기 스위치를 켠 것과 같음).', 'blockDelete'),
       check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고합니다.', 'checkToolNumbers'),
       check('도그레그 급속', '여러 축 급속을 축마다 같은 속도로 함께 가다 짧은 축부터 멈추는 꺾인 길로 그리고, 가장 긴 축 이동으로 시간을 셉니다.', 'dogleg'),

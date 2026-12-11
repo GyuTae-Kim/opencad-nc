@@ -266,6 +266,8 @@ interface Field {
   used: () => number | null | undefined;
   /** pos = 0보다 큼, nonneg = 0 이상, any = 아무 수 */
   accept: 'pos' | 'nonneg' | 'any';
+  /** 502차: 칸의 뜻 있는 범위(최소·최대 — 밖은 받지 않음; 급속 속도 1~1,000,000·공구 교환 시간 0~3,600, tests/app/evidence502) */
+  range?: readonly [number, number];
   /** 빈 칸: default = 기본값으로(받음), reject = 받지 않음 */
   empty: 'default' | 'reject';
   /** 빈 칸·null일 때 앱이 쓰는 수(칸 자리 글과 같은 뜻) */
@@ -325,7 +327,9 @@ async function probe(app: NcViewerApp, api: Api, f: Field, name: string, text: s
   const stockErr = inv && now.getAttribute('aria-describedby') === 'sim-status';
   const used = f.used();
   const n = num(value);
-  const ok = badInput ? false : n === null ? f.empty === 'default' : Number.isFinite(n) && (f.accept === 'any' || (f.accept === 'nonneg' ? n >= 0 : n > 0));
+  // 502차: 범위가 있는 칸은 그 밖도 받지 않음(전에는 float32 밖 1e-39·1e39도 받아 시간표가 끝값으로 묶였다)
+  const ok =
+    badInput ? false : n === null ? f.empty === 'default' : Number.isFinite(n) && (f.accept === 'any' || (f.accept === 'nonneg' ? n >= 0 : n > 0)) && (!f.range || (n >= f.range[0] && n <= f.range[1]));
   const tag = `${f.label} ${name}`;
   let verdict: string;
   if (ok) {
@@ -397,8 +401,9 @@ describe('280차 숫자 칸 경계값 견딤 — 빈 칸·0·음수·무한대·
     const bad: string[] = [];
     const rows: string[] = [];
     const st = (): Record<string, unknown> => (lastSet(SETTINGS_KEY) ?? {}) as Record<string, unknown>;
-    const rapid: Field = { label: '급속 속도(mm/분)', used: () => app.settings.rapidFeedMm, accept: 'pos', empty: 'default', dflt: 10000, store: () => st().rapidFeedMm, sim: false };
-    const change: Field = { label: '공구 교환 시간(초)', used: () => app.settings.toolChangeSec, accept: 'nonneg', empty: 'default', dflt: 0, store: () => st().toolChangeSec, sim: false };
+    // 502차: 두 칸에 뜻 있는 범위(급속 1~1,000,000 mm/분·공구 교환 0~3,600초) — 1e-39·1e39·아주 큰 수는 이제 받지 않음(틀림 표시·앞 값)
+    const rapid: Field = { label: '급속 속도(mm/분)', used: () => app.settings.rapidFeedMm, accept: 'pos', range: [1, 1e6], empty: 'default', dflt: 10000, store: () => st().rapidFeedMm, sim: false };
+    const change: Field = { label: '공구 교환 시간(초)', used: () => app.settings.toolChangeSec, accept: 'nonneg', range: [0, 3600], empty: 'default', dflt: 0, store: () => st().toolChangeSec, sim: false };
     const g54: Field = { label: 'G54 원점의 기계 좌표(mm) — X', used: () => app.settings.offsetMm[0], accept: 'any', empty: 'default', dflt: null, store: () => (st().offsetMm as unknown[] | undefined)?.[0], sim: false };
     const g28: Field = { label: 'G28 기준점 기계 좌표(mm) — X', used: () => app.settings.referenceMm[0], accept: 'any', empty: 'default', dflt: null, store: () => (st().referenceMm as unknown[] | undefined)?.[0], sim: false };
     // C1: 정보 탭 readNum의 대표 — 값 꼴 모두 + float32 밖 둘

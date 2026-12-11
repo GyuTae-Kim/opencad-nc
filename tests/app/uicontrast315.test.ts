@@ -252,10 +252,11 @@ const PAIRS: readonly Pair[] = [
   C('F2', '.dropzone:focus-visible', 'border-color', [APP], '지킴', '열기 칸 초점 점선 ↔ 시작 화면'),
   C('F2b', '.dropzone:focus-visible', 'border-color', [P], '지킴', '열기 칸 초점 점선 ↔ 칸 바탕'),
   // (나) 입력 칸 경계 — 칸 바탕(--bg-input)이 패널과 1.03~1.28:1이라 테두리가 칸을 알린다
-  C('N1', '.num-input', 'border', [P], '결정 거리 ①', '숫자 칸 테두리 ↔ 패널'),
-  C('N1b', '.num-input', 'border', [IN], '결정 거리 ①', '숫자 칸 테두리 ↔ 칸 바탕'),
-  C('N2', '.code-search input', 'border', [P], '결정 거리 ①', '코드 찾기 칸 테두리 ↔ 패널'),
-  C('N3', '.select', 'border', [P], '결정 거리 ①', '고르기 칸 테두리 ↔ 패널'),
+  // 502차: 결정 거리 ① → 고침 — 칸 셋 테두리를 새 토큰 --border-input(대비 높이기 덩이 값)으로 보통 화면도 3:1 넘김(1.4.11 이해 문서 Figure 32·45)
+  C('N1', '.num-input', 'border', [P], '고침', '숫자 칸 테두리 ↔ 패널'),
+  C('N1b', '.num-input', 'border', [IN], '고침', '숫자 칸 테두리 ↔ 칸 바탕'),
+  C('N2', '.code-search input', 'border', [P], '고침', '코드 찾기 칸 테두리 ↔ 패널'),
+  C('N3', '.select', 'border', [P], '고침', '고르기 칸 테두리 ↔ 패널'),
   C('N4', ".num-input[aria-invalid='true']", 'border-color', [P], '지킴', '받지 않는 값 2px 위험 색 ↔ 패널(169차)'),
   C('N4b', ".num-input[aria-invalid='true']", 'border-color', [IN], '지킴', '받지 않는 값 ↔ 칸 바탕'),
   C('N5', '.group-item input', 'accent-color', [P], '지킴', '체크 상자 켬 채움(끔 테두리는 브라우저 기본 — 셈 밖)'),

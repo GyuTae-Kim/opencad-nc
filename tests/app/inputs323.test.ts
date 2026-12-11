@@ -106,8 +106,9 @@ const NUM = (name: string, inputmode = '-', min = '-'): string => `${name} · nu
 /** 자판을 여는 칸 표(예제 프로그램 — 코드 탭 → 정보 탭 → 깎기 탭, T1 불 노즈) */
 const TABLE: readonly string[] = [
   '코드에서 찾기 · search · - · - · off · false · off · off · -',
-  NUM('급속 속도(mm/분)', 'decimal'),
-  NUM('공구 교환 시간(초)', 'decimal'),
+  // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — tests/app/evidence502)
+  NUM('급속 속도(mm/분)', 'decimal', '1'),
+  NUM('공구 교환 시간(초)', 'decimal', '0'),
   ...['G54 원점의 기계 좌표(mm)', 'G28 기준점 기계 좌표(mm)', '허용 범위 최소(mm)', '허용 범위 최대(mm)'].flatMap((k) => ['X', 'Y', 'Z'].map((a) => NUM(`${k} — ${a}`))),
   ...['X 범위', 'Y 범위', 'Z 범위(바닥 ~ 윗면)'].flatMap((k) => ['최소', '최대'].map((m) => NUM(`${k} — ${m}`))),
   NUM('T1 지름', 'decimal', '0'),

@@ -414,7 +414,8 @@ describe('정보 탭: 받지 않는 숫자 값의 보이는 표시(169차)', () 
     expect(marks[0]!.sels.map((s) => [bad.matches(s), good.matches(s)])).toEqual([[true, false]]);
     // 받는 칸은 1px 흐린 테두리, 높이 + border-box라 2px로 굵어져도 칸 바깥 크기·줄 높이 그대로(284차: 높이는 min-height — 최소 글꼴 크기로 커진 글에 늚,
     // 기본 글꼴은 글 줄 18.85 + 테두리 4 < 28이라 같은 28 — fontsize284)
-    expect(body('.num-input')).toMatchObject({ 'min-height': '28px', border: '1px solid var(--border-soft)' });
+    // 502차: 칸 테두리 색은 새 토큰 --border-input(보통 화면도 패널·칸 바탕과 3:1 — 1.4.11, tests/app/evidence502), 1px 그대로
+    expect(body('.num-input')).toMatchObject({ 'min-height': '28px', border: '1px solid var(--border-input)' });
     expect(body('*')).toEqual({ 'box-sizing': 'border-box' });
     // 손가락 화면 규칙은 높이·글자 크기만(테두리를 건드리지 않음)
     const coarse = [...raw.matchAll(media)].map((m) => m[0]).filter((b) => b.includes('.num-input'));
