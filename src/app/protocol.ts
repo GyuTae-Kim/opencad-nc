@@ -217,13 +217,20 @@ export const CHUNK_FAIL = /dynamically imported module|Importing a module script
  * 측정 도구 조각(core.ts measureFailText)처럼 새로 고침 안내
  * 299차(오프라인): 연결이 끊겨 받지 못했으면(navigator.onLine 거짓 — 서비스 워커가 담기 전이거나 쓸 수 없는 곳) 새 판·새로 고침이 아니라 연결 까닭(measureFailText 꼴 —
  * 다음 열기·깎기 켜기가 워커를 새로 만들어 다시 받는다)
+ * 516차: 출처 null 틀(sandbox에 allow-same-origin 없음)에서는 Firefox 45~가 만들기는 하고 곧 error 사건을 보낸다(Chrome은 만들 때 SecurityError — client.ts 291차 길).
+ * 그 틀에서는 워커 글이 돌지 못해 어떤 error든 받기 실패 — 전에는 새로 고침 안내(같은 틀이라 안 풀림)나 날 글(「Failed to load script …」)이었다. 291차 글로
  */
 export const workerFault = (ev: Event, crashed: string): string =>
-  ev.type === 'error' && !('message' in ev)
-    ? navigator.onLine === false
-      ? '인터넷 연결이 끊겨 워커를 받지 못했습니다. 연결되면 다시 하십시오.'
-      : '워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.'
-    : (ev as ErrorEvent).message || crashed;
+  ev.type === 'error' && self.origin === 'null'
+    ? SANDBOXED_OPEN
+    : ev.type === 'error' && !('message' in ev)
+      ? navigator.onLine === false
+        ? '인터넷 연결이 끊겨 워커를 받지 못했습니다. 연결되면 다시 하십시오.'
+        : '워커를 받지 못했습니다. 앱의 새 버전이 나왔을 수 있으니 새로 고친 뒤 다시 하십시오.'
+      : (ev as ErrorEvent).message || crashed;
+
+/** 291차: 출처 null 틀에서 워커를 쓰지 못할 때 — 새로 고침이 아니라 새 탭에서 직접 열어야 풀림(client.ts SecurityError·위 workerFault) */
+export const SANDBOXED_OPEN = '이 페이지 안에서는 파일을 열 수 없습니다. 앱을 새 탭에서 직접 여십시오.';
 
 /**
  * 253차: 메모리가 모자라 난 오류의 글 — 이름(RangeError)을 잃은 글도(워커 error의 「Uncaught RangeError: …」·깎기 실행기가 넘긴 글만): 배열 할당·길이, 글 길이,

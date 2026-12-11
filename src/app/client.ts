@@ -2,7 +2,7 @@
  * 해석 워커 손님: 파일 바이트를 워커로 넘기고(이전), 진행률을 받아 결과를 돌려받는다.
  * 워커는 처음 쓸 때 만들고 하나를 계속 쓴다. 워커가 죽으면 기다리던 요청을 모두 실패로 끝내고 다음에 새로 만든다.
  */
-import { workerFault, type NcOpenOptions, type ParseRequest, type ParseResponse, type ParseResult } from './protocol';
+import { SANDBOXED_OPEN, workerFault, type NcOpenOptions, type ParseRequest, type ParseResponse, type ParseResult } from './protocol';
 
 interface Pending {
   resolve: (r: ParseResult) => void;
@@ -32,7 +32,7 @@ export class ParseWorkerClient {
     } catch (e) {
       // 291차: sandbox(allow-same-origin 없음)에 넣은 틀은 출처가 null이라 워커를 만들지 못한다(Chrome SecurityError 「Failed to construct 'Worker': … origin 'null'」) —
       // 전에는 그 영어 원문이 오류 칸에 났다(열기·예제·부모가 넘긴 파일 모두). 알아듣는 한 줄로
-      if ((e as Error | null)?.name === 'SecurityError') return Promise.reject(new Error('이 페이지 안에서는 파일을 열 수 없습니다. 앱을 새 탭에서 직접 여십시오.'));
+      if ((e as Error | null)?.name === 'SecurityError') return Promise.reject(new Error(SANDBOXED_OPEN));
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }
     const id = ++this.seq;
