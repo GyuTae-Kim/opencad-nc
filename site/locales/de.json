@@ -950,6 +950,7 @@
   "최근 문서를 모두 지웠습니다.": "Liste „Zuletzt geöffnet“ geleert.",
   "최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.": "Zuletzt geöffnete Dateien konnten nicht entfernt werden. Bitte gleich noch einmal versuchen.",
   "저장 공간이 차서 오래된 최근 문서 {0}개를 지웠습니다.": "Der Speicher war voll – ältere Einträge aus „Zuletzt geöffnet“ entfernt: {0}.",
+  "60 MB보다 큰 파일은 최근 문서에 두지 않습니다.": "Dateien über 60 MB werden nicht unter „Zuletzt geöffnet“ gespeichert.",
   "최근 문서에서 {0} 지우기": "{0} aus „Zuletzt geöffnet“ entfernen",
   "최대": "Maximum",
   "최소": "Minimum",

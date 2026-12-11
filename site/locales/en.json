@@ -950,6 +950,7 @@
   "최근 문서를 모두 지웠습니다.": "Cleared all recent documents.",
   "최근 문서를 지우지 못했습니다. 잠시 뒤 다시 해 보십시오.": "Could not remove recent documents. Please try again in a moment.",
   "저장 공간이 차서 오래된 최근 문서 {0}개를 지웠습니다.": "Storage was full — older recent documents removed: {0}.",
+  "60 MB보다 큰 파일은 최근 문서에 두지 않습니다.": "Files larger than 60 MB are not kept in recent documents.",
   "최근 문서에서 {0} 지우기": "Remove {0} from recent documents",
   "최대": "Maximum",
   "최소": "Minimum",
