@@ -445,6 +445,8 @@ export class NcViewerApp implements PanelHost {
       toast(`저장 공간이 차서 오래된 최근 문서 ${fmtInt(n)}개를 지웠습니다.`, 'info', 5000);
       void this.renderRecent();
     };
+    // 509차: 60 MB 넘는 파일은 최근 문서에 두지 않는다 — 열 때마다 알림(전에는 말없이 빠짐)
+    this.recent.onTooBig = () => toast('60 MB보다 큰 파일은 최근 문서에 두지 않습니다.', 'info', 5000);
     this.coarse = typeof window.matchMedia === 'function' ? window.matchMedia(COARSE_QUERY) : null;
     this.theme = resolveTheme(readThemePref(this.storage), this.systemDark());
     document.documentElement.dataset.theme = this.theme;

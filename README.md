@@ -7357,6 +7357,19 @@ for some content」)가 지금 꼴(1.5배 넘는 칸만 그 칸만 고침)과 �
 새 시험 `tests/app/timeouts508.test.ts`(진짜 앱 — 21시간·30일 전 최근 문서가 목록에 남고 열림, 세우기·목록·열기 동안 `persist`·`persisted` 부름 0)는 지금 코드로 셋 모두 통과합니다
 (가드 — 로컬 1초 안, 무게 없는 파일 6 → 7). 옛 시험 기대값 바뀜 0, 앱 코드·첫 화면 JS 그대로(59,376 B).
 
+509차는 508차가 남긴 알림 빠짐 하나를 고치고, 504차 「남음」 다음 둘(322차 3.3.5 판단 거리·323차 판단 거리)을 근거로 풀었습니다.
+① 60 MB보다 큰 파일(`RECENT_MAX_SIZE`)은 최근 문서에 두지 않는데, 넣기가 false만 돌려주고 앱은 말없이 넘어가 연 파일이 처음 화면 목록에 왜 없는지 알 수 없었습니다.
+NN/g 「Visibility of System Status」(「systems should always keep users informed about what is going on, through appropriate feedback within reasonable time」·
+「Whenever users interact with a system, they need to know whether the interaction was successful」)대로, 저장소가 있고 크기가 한도를 넘으면 넣기마다 한 번
+「60 MB보다 큰 파일은 최근 문서에 두지 않습니다.」 info 알림(5초)을 띄웁니다 — 491차 `onFreed`와 같은 꼴(`RecentStore.onTooBig`, 앱 생성자에서 `toast`), 새 원문 사전 넷.
+저장소가 없으면(최근 문서 자체가 없음) 알림 0, 딱 60 MB는 전처럼 목록에 듭니다.
+② 322차 3.3.5(AAA): Understanding 3.3.5는 「Clear labels can act as context-sensitive help」·「Context-sensitive help only needs to be provided when the label is not sufficient」이고
+기법 G184는 보이는 안내만 보며 칸과 프로그램으로 잇기를 요구하지 않습니다 — 도움 글이 칸 설명에 안 이어짐·범위 밖 값(넣기 전 범위가 보이고 고친 값이 칸에 다시 보임)은 지금 꼴과 같고,
+G-code 형식 풀이·공구 교환 시간 기본은 원칙으로 정했습니다(아래 남은 일 322차 줄). ③ 323차: MDN enterkeyhint는 「If no enterkeyhint attribute is provided, the user agent might use
+contextual information from the inputmode, type, or pattern attributes」라 코드 찾기 칸 `type: 'search'`·숫자 칸 `type: 'number'` 그대로가 맞고, 숫자 칸 자동 완성·CI 주석 한도는 원칙으로 정했습니다.
+새 시험 `tests/app/recentsize509.test.ts`(진짜 앱 — 크기 칸만 큰 파일, 고치기 전 8 가운데 4 실패(알림 셋·사전), 로컬 2초 안, 무게 없는 파일 7 → 8), 옛 시험 기대값 바뀜 하나
+(`tests/app/timing230.test.ts` 알림 자리 표에 509 줄 — app.ts `toast` 21 → 22, 5초·멈춤 도우미로 닫음 — 지킴), 첫 화면 JS 59,376 → 59,435 B(+59 — 새 알림 원문·부름, 예산 61,440 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -8655,17 +8668,23 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   — **풀림(508차 — 근거 web.dev Persistent storage: 「critical user data」를 저장할 때 부르고 페이지 열 때 묻지 않음 — 저장하는 것은 원본이 따로 있는 사본·설정뿐, 지금 꼴과 같음, 위 개발 321·508차 문단)**.
   판단 거리(2.2.6 AAA) — **풀림(508차 — 근거 Understanding 2.2.6 「preserved for more than 20 hours」·「within the content provider's knowledge or control」: 넷 모두 지금 꼴과 같음 · `tests/app/timeouts508.test.ts`)**:
   기억한 설정·깎기 보기·공구 값·단축키 켬은 지워지면 기본값으로(칸에 보임 — 브라우저가 지우는 때는 20시간 넘게 남음), 되돌리기 알림 10초의 남은 시간 글 없음(멈춤 있음 — 사용자의 ✕, 무활동 아님),
-  60 MB 넘는 파일을 최근 문서에 두지 않는다는 안내 없음(크기 한도 — 시간 제한 아님), 휴대폰 검사·main 배포 작업의 끊긴 단계 요약(단계 제한·319차 경고로 대신 — 사용자 자료 아님).
+  60 MB 넘는 파일을 최근 문서에 두지 않는다는 안내 없음(크기 한도 — 시간 제한 아님 — **풀림(509차 — 열 때마다 info 알림, 위 개발 509차 문단)**), 휴대폰 검사·main 배포 작업의 끊긴 단계 요약(단계 제한·319차 경고로 대신 — 사용자 자료 아님).
   실기 확인 거리: Safari(iOS·macOS)에서 7일 넘게 열지 않은 뒤 최근 문서가 지워지는지와 iOS 홈 화면 설치 앱에서는 남는지, 비공개 창을 닫은 뒤 다시 열면 비는지.
   320차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
 - 문맥 도움(322차): 깎기 공구 표 모서리 R·끝 각 칸에 단위·받는 범위 풀이(위 개발 322차 문단). CI: 워크플로 `run:` 블록 전체를 `bash -n`으로 문법만 미리 봄.
   판단 거리(3.3.5 AAA): 선반 공구 표 노즈 R·방향·깎기 소재 범위·해상도의 도움 글이 칸 설명에 이어지지 않음(화면엔 보임), G-code 형식 고르기에 무엇이 달라지는지 풀이 없음,
   공구 교환 시간 기본(빈 칸 = 0초)이 자리 글뿐, 모서리 R·끝 각의 범위 밖 값을 말없이 끝 값으로 고침(이제 넣기 전에 범위가 보임 — 넣은 뒤 알림은 없음).
+  — 509차 근거(Understanding 3.3.5 「Clear labels can act as context-sensitive help」·「only needs to be provided when the label is not sufficient」, 기법 G184 — 보이는 안내로 충분, 칸과 프로그램으로 잇기는 요구 없음):
+  도움 글이 칸 설명에 안 이어짐은 **풀림(509차 — 같음: 화면에 보이는 안내로 충분 · `tests/app/help322.test.ts`)**, 범위 밖 값은 **풀림(509차 — 같음: 3.3.5는 넣기 전 도움 — 범위가 보이고 고친 값이 칸에 다시 보임)**,
+  G-code 형식 풀이는 **결정(12-11 — 원칙: 고르기 이름과 제어기 형식 이름이 하는 일을 말함 — 「Clear labels can act as context-sensitive help」, AAA)**, 공구 교환 시간 기본은 **결정(12-11 — 원칙: 기본값은 빈 칸일 때만 뜻이 있고 그때 자리 글이 보임, AAA)**.
   실기 확인 거리: CNC를 처음 쓰는 사람이 기계·읽기 설정·깎기 공구 표 칸에 넣을 값(단위·범위·기본값)을 화면 낭독기·휴대폰에서 아는지.
   321차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
 - 입력 칸 꼴(323차): 코드 찾기 칸의 자동 대문자·자동 고침을 끔(위 개발 323차 문단). 사용자 정보 칸 0 — 1.3.5 지킴. CI: 실패 주석 한도 — 표·판단만.
   판단 거리: 찾기·숫자 칸 `enterkeyhint` 없음(검색 칸 기본 「검색」·숫자 칸 change), 숫자 칸 `autocomplete` 없음(form·칸 이름 없어 자동 완성 목록 없음),
   시험 조각 실패가 10을 넘으면 11번째부터 주석이 버려짐(이름은 로그에 — 요약 실패 셈으로 잘림을 앎; 생기면 JSON 보고기 꼴).
+  — `enterkeyhint`는 **풀림(509차 — 근거 MDN enterkeyhint 「If no enterkeyhint attribute is provided, the user agent might use contextual information from the inputmode, type, or pattern attributes」: 코드 찾기 칸 `type: 'search'`·숫자 칸 `type: 'number'` 그대로 · `tests/app/recentsize509.test.ts` G1)**,
+  숫자 칸 `autocomplete`는 **결정(12-11 — 원칙: 1.3.5는 사용자 정보 칸만 — 323차 셈 0, 기계 값 칸에 맞는 자동 완성 낱말 없음)**,
+  주석 한도는 **결정(12-11 — 원칙: GitHub 몫이라 바꿀 수 없음 — 공식 Actions limits 쪽엔 글 없고 toolkit 문서 요지는 단계마다 10, 이름은 로그·요약 실패 셈으로 앎)**.
   실기 확인 거리: iOS Safari·Android Chrome에서 음수 칸 자판에 「-」가 있는지·소수 칸 자판(독일어 지역의 소수 쉼표 포함), 찾기 칸이 첫 글자를 대문자로 바꾸거나 낱말을 고치지 않는지.
   322차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
 - 랜드마크(324차): 고친 것 없음(위 개발 324차 문단 — 상태마다 banner·main·contentinfo 하나씩 최상위, 이름 없는 같은 역할 여럿 0). CI: 빌드 재현성 — 두 빌드 dist 같음, 표·판단 + 설정 글 정적 시험.
@@ -8987,6 +9006,13 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   해당 없음(이름을 견주는 찾기 칸·보기 링크 없음). 앱 코드 0 — 새 시험 `tests/app/timeouts508.test.ts`(진짜 앱 가드 셋, 무게 없는 파일 6 → 7), 옛 시험 기대값 바뀜 0, 첫 화면 59,376 B 그대로(빌드 0).
   남은 것: 504차 남음 다음 줄(322차 3.3.5 AAA 판단 거리부터), 60 MB 넘는 파일이 최근 문서에 남지 않는다는 안내(2.2.6 밖 — 알림 빠짐 후보로만),
   Safari 7일·비공개 창을 닫은 뒤 최근 문서 지움(실기 몫), 사전 쪽 다른 언어 쪽의 빵 부스러기 글(원문 쪽만 셈).
+  — **풀림(509차 — 322차 줄과 60 MB 안내 둘 다, 아래 509차 줄)**.
+- 60 MB 넘는 파일 알림·3.3.5·323차 판단 거리(509차 — 위 개발 509차 문단): ① 60 MB보다 큰 파일을 열면 최근 문서에 두지 않는다는 info 알림(**풀림 — 근거 NN/g 「Visibility of System Status」:
+  「keep users informed about what is going on, through appropriate feedback」**; 저장소가 있을 때만·열 때마다 한 번, 491차 `onFreed`와 같은 길, 새 원문 사전 넷),
+  ② 504차 남음 다음 둘: 322차 3.3.5 AAA 판단 거리 넷(풀림 둘·결정 둘 — 근거 Understanding 3.3.5·G184)·323차 판단 거리 셋(풀림 하나 — MDN enterkeyhint, 결정 둘).
+  새 시험 `tests/app/recentsize509.test.ts`(진짜 앱 — 고치기 전 8 가운데 4 실패, 무게 없는 파일 7 → 8), 옛 시험 기대값 바뀜 하나(timing230 알림 자리 표 509 줄), 첫 화면 59,376 → 59,435 B(+59 — 새 알림 원문·부름, 예산 61,440 B).
+  남은 것: 504차 남음 다음 줄(324차 결정 거리부터), 다른 앱(STEP·SKP·DWG)의 최근 문서 크기 한도 안내 견줌(이번 찾기에서 못 봄 — 리드 몫),
+  여러 파일 작업의 이은 글이 60 MB를 넘는 꼴의 진짜 앱 셈(같은 넣기 길 — 시험은 파일 하나 꼴만).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z

@@ -169,10 +169,16 @@ export class RecentStore {
   /** 491차: 넣기가 저장 공간 부족으로 거절되어 오래된 항목을 지웠으면 지운 수(넣기 한 번에 한 번 — 끝내 못 넣어도). 앱이 알림·목록 다시 그리기에 쓴다 */
   onFreed: ((n: number) => void) | null = null;
 
+  /** 509차: 저장소가 있는데 한도(60 MB)를 넘어 두지 않을 때 넣기마다 한 번 — 앱이 알린다(전에는 말없이 빠져 목록에 없는 까닭을 몰랐다) */
+  onTooBig: (() => void) | null = null;
+
   /** 열린 파일을 둔다(files = 여러 파일 작업의 파일 수). 두었으면 true(너무 큰 파일·저장 실패는 false) */
   async add(name: string, data: RecentData, now = Date.now(), files = 1): Promise<boolean> {
     const size = sizeOf(data);
-    if (!this.backend || !fitsRecent(size)) return false;
+    if (!this.backend || !fitsRecent(size)) {
+      if (this.backend && size > RECENT_MAX_SIZE) this.onTooBig?.();
+      return false;
+    }
     let freed = 0;
     try {
       const id = recentId(name, size);
