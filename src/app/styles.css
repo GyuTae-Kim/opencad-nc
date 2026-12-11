@@ -10,6 +10,9 @@
   --view-bg: #212830;
   --border: #1b1f25;
   --border-soft: #46505d;
+  /* 502차: 숫자·찾기·고르기 칸 테두리 — 칸 바탕이 패널과 3:1에 멀어 테두리가 칸을 알리므로 패널·칸 바탕과 3:1(WCAG 1.4.11 이해 문서 Figure 32·45).
+     값은 대비 높이기 덩이의 --border-soft와 같다(다른 꾸밈 테두리는 그대로) */
+  --border-input: #7d8796;
   --border-faint: rgba(255, 255, 255, 0.06);
   --text: #e8ebf0;
   --text-dim: #a9b2bf;
@@ -41,6 +44,7 @@
   --view-bg: #f4f5f7;
   --border: #c3c9d2;
   --border-soft: #c9d0da;
+  --border-input: #737d8c;
   --border-faint: rgba(0, 0, 0, 0.07);
   --text: #1d2530;
   --text-dim: #4f5b69;
@@ -668,7 +672,7 @@ body:has(.play-strip:not([hidden])) .toasts {
   min-width: 0;
   min-height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-input);
   border-radius: 6px;
   background: var(--bg-input);
   color: inherit;
@@ -1485,7 +1489,7 @@ table.grid button.linkish {
   min-width: 0;
   max-width: 100%;
   padding: 0 4px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-input);
   border-radius: 5px;
   background: var(--bg-input);
   color: var(--text);
@@ -2021,7 +2025,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   min-width: 0;
   min-height: 28px;
   padding: 0 6px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-input);
   border-radius: 5px;
   background: var(--bg-input);
   color: var(--text);

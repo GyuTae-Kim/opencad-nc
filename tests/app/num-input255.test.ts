@@ -112,7 +112,9 @@ const CASES: readonly (readonly [string, string, boolean])[] = [
   ['1e1', '1e1', false],
   ['.5', '.5', false],
 ];
-const INFO_RAPID = ['거절', '받음', '거절', '거절', '거절', '받음', '받음'];
+// 502차: 급속 속도에 뜻 있는 범위 1~1,000,000(tests/app/evidence502) — .5(0.5 mm/분)는 범위 밖(범위 글), 앞 점 소수 꼴 읽기는 깎기 공구 지름 줄이 그대로 셈
+const INFO_RAPID = ['거절', '받음', '거절', '거절', '거절', '받음', '범위 밖'];
+const RAPID_RANGE = '1~1,000,000 사이의 수를 넣으십시오.';
 const SIM_DIA = ['거절', '거절', '거절', '거절', '거절', '받음', '받음'];
 
 // ───────────────────────── DOM 도우미(229차 꼴) ─────────────────────────
@@ -274,14 +276,15 @@ describe('255차 숫자 입력 견딤 — 브라우저 꼴 글·아주 큰 수·
       const el = ctl(RAPID);
       put(el, v, bad);
       const [inv, msg] = look(el);
-      seen.push(inv === 'true' && msg === POS ? '거절' : inv === null && msg === null ? '받음' : `? ${inv} ${msg}`);
+      seen.push(inv === 'true' && msg === POS ? '거절' : inv === 'true' && msg === RAPID_RANGE ? '범위 밖' : inv === null && msg === null ? '받음' : `? ${inv} ${msg}`);
       await settle(api);
       saved.push(app.settings.rapidFeedMm);
     }
     expect(seen).toEqual(INFO_RAPID);
-    expect(saved).toEqual([null, null, null, null, null, 10, 0.5]);
-    // 저장·다시 읽기·다시 그린 칸(돌려 읽기)
-    expect([loadSettings().rapidFeedMm, JSON.parse(localStorage.getItem(SETTINGS_KEY)!).rapidFeedMm, back(ctl(RAPID))]).toEqual([0.5, 0.5, ['0.5', 0.5]]);
+    // 502차: 범위 밖 .5는 기억하지 않음 — 앞 값 10 그대로(전에는 0.5)
+    expect(saved).toEqual([null, null, null, null, null, 10, 10]);
+    // 저장·다시 읽기·칸(502차: 기억은 앞 값 10, 칸 글은 친 그대로 — 168차 「칸 글은 친 그대로 둔다」)
+    expect([loadSettings().rapidFeedMm, JSON.parse(localStorage.getItem(SETTINGS_KEY)!).rapidFeedMm, back(ctl(RAPID))]).toEqual([10, 10, ['.5', 0.5]]);
 
     // ② T1 노즈 R(> 0): .5는 받고, 읽지 못한 글·음수는 기억한 반지름을 지우지 않는다
     put(ctl('T1 노즈 R(mm)'), '.5');
@@ -334,7 +337,9 @@ describe('255차 숫자 입력 견딤 — 브라우저 꼴 글·아주 큰 수·
     }
     expect(seen).toEqual(SIM_DIA);
     // (다) 두 readNum: 지운 칸(C)만 다르다(정보 탭은 기본값 — 뜻대로), 나머지 글 꼴은 같은 판정
-    expect(SIM_DIA.filter((_, i) => CASES[i]![0] !== 'C')).toEqual(INFO_RAPID.filter((_, i) => CASES[i]![0] !== 'C'));
+    // 502차: 정보 탭 급속 속도의 범위 밖(.5 — 1~1,000,000 밖)은 꼴 판정이 아니라 범위 판정이라 견줌에서 뺌(글 꼴 .5 읽기는 깎기 지름이 받음으로 셈)
+    const form = (i: number): boolean => CASES[i]![0] !== 'C' && INFO_RAPID[i] !== '범위 밖';
+    expect(SIM_DIA.filter((_, i) => form(i))).toEqual(INFO_RAPID.filter((_, i) => form(i)));
     expect([JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!)['1']?.diameter, back(ctl(DIA))]).toEqual([0.5, ['0.5', 0.5]]);
     // 다시 열기: 기억한 지름이 같은 수로 돌아온다
     expect(await app.openBuffer('opencad-sample.nc', enc.encode(ncSampleProgram()).buffer as ArrayBuffer)).toBe(true);

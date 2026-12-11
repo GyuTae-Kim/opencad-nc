@@ -364,8 +364,9 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
     expect(rows, '자판을 여는 칸의 성질(이름 · type · inputmode · min · autocapitalize · spellcheck · enterkeyhint · autocomplete)').toEqual([
       // 323차: 찾기 칸 자동 대문자 끔(autocapitalize off — 자동 고침 autocorrect off는 inputs323이 봄)
       '코드에서 찾기 · search · - · - · off · false · - · off',
-      '급속 속도(mm/분) · number · decimal · - · - · - · - · -',
-      '공구 교환 시간(초) · number · decimal · - · - · - · - · -',
+      // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — tests/app/evidence502)
+      '급속 속도(mm/분) · number · decimal · 1 · - · - · - · -',
+      '공구 교환 시간(초) · number · decimal · 0 · - · - · - · -',
       ...XYZ('G54 원점의 기계 좌표(mm)'),
       ...XYZ('G28 기준점 기계 좌표(mm)'),
       ...XYZ('허용 범위 최소(mm)'),
