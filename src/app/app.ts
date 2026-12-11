@@ -489,8 +489,9 @@ export class NcViewerApp implements PanelHost {
     const alone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 그 설정 항목도 뺀다
     const settings = this.menu('settings', this.themeBtn, [themeChoice, charKeysChoice, keysChoice, ...(isFramed() ? [] : [analyticsChoice]), ...(alone ? [menuItem('새로 고침', 'menuitem', () => location.reload())] : [])], false);
-    const toolsLink = h('a', { class: 'tbtn', href: TOOLS_URL, target: alone && '_blank', rel: alone && 'noopener', title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구', html: `${icon('apps')}<span class="lbl">OpenCAD 도구</span>` });
-    const repoLink = h('a', { class: 'tbtn', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 저장소(소스 코드)', 'aria-label': 'GitHub', html: `${icon('code')}<span class="lbl">GitHub</span>` });
+    // 497차(WCAG 기법 G201 보기 1 — 이름에 새 창 예고): 새 창으로 여는 링크만 이름 끝에 「(새 창)」(보이는 글이 앞머리 — 2.5.3 그대로)
+    const toolsLink = h('a', { class: 'tbtn', href: TOOLS_URL, target: alone && '_blank', rel: alone && 'noopener', title: 'OpenCAD 도구 모음', 'aria-label': alone ? 'OpenCAD 도구(새 창)' : 'OpenCAD 도구', html: `${icon('apps')}<span class="lbl">OpenCAD 도구</span>` });
+    const repoLink = h('a', { class: 'tbtn', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 저장소(소스 코드)', 'aria-label': 'GitHub(새 창)', html: `${icon('code')}<span class="lbl">GitHub</span>` });
     this.docNameEl = h('span', { class: 'docname', translate: 'no' }); // 263차: 파일 이름 — 브라우저 쪽 번역이 옮기지 않게(앱 번역층은 .docname으로 건너뛴다)
     const titlebar = h(
       'header',
@@ -632,6 +633,8 @@ export class NcViewerApp implements PanelHost {
     }
     this.workspace.append(this.viewEl, this.startEl);
     this.panel = new NcPanel(this, this.workspace);
+    // 497차(W3C WAI 자습서 Headings — 단계를 건너뛰지 않음·머리글은 영역 이름): 문서 패널 맨 앞에 화면 밖 h2 — h1(앱 이름) → h2 → 묶음 h3, 화면 꼴 그대로
+    this.panel.el.prepend(h('h2', { style: LIVE_HIDDEN }, '문서 패널'));
     this.workspace.append(this.busyEl);
 
     // ── 상태 막대 ──
@@ -3022,7 +3025,8 @@ export class NcViewerApp implements PanelHost {
     this.playBtn.hidden = !canPlay;
     this.playSep.hidden = !canPlay;
     this.playBtn.innerHTML = `${icon(this.playing ? 'pause' : 'play')}<span class="lbl">${this.playing ? '멈춤' : '재생'}</span>`;
-    this.playBtn.setAttribute('aria-pressed', String(this.playing));
+    // 497차(APG 토글 단추 — 이름이 바뀌면 aria-pressed는 쓰지 않음): 이름이 보이는 글을 따르므로 눌림 대신 켬 모양 class만
+    this.playBtn.classList.toggle('on', this.playing);
     this.playBtn.setAttribute('aria-label', this.playing ? '재생 멈춤' : '재생');
   }
 

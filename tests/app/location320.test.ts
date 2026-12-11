@@ -282,9 +282,10 @@ describe('320차 위치 알림(WCAG 2.4.8 — AAA 판단 거리)', () => {
     const playBtn = (app as unknown as { playBtn: HTMLButtonElement }).playBtn;
     const panelPlay = root.querySelector<HTMLElement>('.panel .play-btn');
     const pressed = (): string => `${playBtn.getAttribute('aria-pressed')}/${playBtn.getAttribute('aria-label')}/${panelPlay?.getAttribute('aria-pressed')}`;
-    if (pressed() !== 'false/재생/false') bad.push(`멈춘 채 재생 단추 ${pressed()}`);
+    // 497차: 재생 단추는 이름(보이는 글)이 바뀌므로 눌림(aria-pressed)을 두지 않는다(APG 토글 단추 — 이름이 바뀌면 aria-pressed 불필요) — 상태는 이름이 알림
+    if (pressed() !== 'null/재생/null') bad.push(`멈춘 채 재생 단추 ${pressed()}`);
     app.togglePlay();
-    if (pressed() !== 'true/재생 멈춤/true') bad.push(`재생 중 재생 단추 ${pressed()}(true/재생 멈춤/true여야)`);
+    if (pressed() !== 'null/재생 멈춤/null') bad.push(`재생 중 재생 단추 ${pressed()}(null/재생 멈춤/null이어야)`);
     app.togglePlay();
 
     // ② 한 파일: 주 프로그램 M30 뒤 O1001 블록 — 문서 제목이 새 문서를 따라오고, 줄 글은 「줄 N」만(깊이 모름 — 판단 거리)

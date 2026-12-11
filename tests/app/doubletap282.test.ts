@@ -503,7 +503,9 @@ describe('(다)(나) 켜고 끄기·진행 중 또 누름(지킴)', () => {
       second(el);
       const s2 = on();
       if (s1 === s0 || s2 !== s0) bad.push(`${what} · 두 번 누름 상태 ${s0} → ${s1} → ${s2}(바뀌고 제자리여야)`);
-      if (el.getAttribute('aria-pressed') !== String(s2)) bad.push(`${what} · aria-pressed ${el.getAttribute('aria-pressed')}·실제 ${s2}`);
+      // 497차: 재생은 이름이 바뀌어 aria-pressed를 두지 않으므로(APG 토글 단추) 켬 모양 class on이 실제 상태와 같은지 본다
+      const mark = what === 'T2 재생' ? String(el.classList.contains('on')) : el.getAttribute('aria-pressed');
+      if (mark !== String(s2)) bad.push(`${what} · ${what === 'T2 재생' ? 'class on' : 'aria-pressed'} ${mark}·실제 ${s2}`);
     }
     app.togglePanel(true);
     window.opencadApp!.setPanelTab('sim');

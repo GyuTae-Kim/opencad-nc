@@ -98,12 +98,14 @@ const LANGS = ['en', 'de', 'ja', 'zh-CN'] as const;
 type Win = '같은 창' | '새 창' | '쪽 안';
 /** 앱 화면 링크 표(접근 이름 → 가는 곳·창 꼴(보통 탭 / 독립 창)·판정). 표 밖 새 링크는 어김 — 판정과 함께 표에 */
 const LINKS: Readonly<Record<string, { to: RegExp; tab: Win; alone: Win; judge: string }>> = {
-  'OpenCAD 도구': { to: /^https:\/\/gyutae-kim\.github\.io\/opencad$/, tab: '같은 창', alone: '새 창', judge: 'L1 글이 가는 곳(도구 모음) — 독립 창만 새 창(298차)' },
-  GitHub: { to: /^https:\/\/github\.com\/GyuTae-Kim\/opencad-nc$/, tab: '새 창', alone: '새 창', judge: 'L2 글은 가는 사이트, 설명(title)·제목 막대(앱 이름)로 이 앱 소스 저장소(맥락 안)' },
+  'OpenCAD 도구': { to: /^https:\/\/gyutae-kim\.github\.io\/opencad$/, tab: '같은 창', alone: '새 창', judge: 'L1 글이 가는 곳(도구 모음) — 보통 탭은 같은 탭(298차)' },
+  // 497차(G201 보기 1): 독립 창에서만 새 창이라 그때 이름 끝에 「(새 창)」
+  'OpenCAD 도구(새 창)': { to: /^https:\/\/gyutae-kim\.github\.io\/opencad$/, tab: '새 창', alone: '새 창', judge: 'L1 독립 창 — 새 창 예고가 이름에(497차)' },
+  'GitHub(새 창)': { to: /^https:\/\/github\.com\/GyuTae-Kim\/opencad-nc$/, tab: '새 창', alone: '새 창', judge: 'L2 글은 가는 사이트, 설명(title)·제목 막대(앱 이름)로 이 앱 소스 저장소(맥락 안) · 늘 새 창 — 예고가 이름에(497차)' },
   '본문으로 건너뛰기': { to: /^#$/, tab: '쪽 안', alone: '쪽 안', judge: 'L3 309차 건너뛰기 — 쪽 안 이동이라 링크 역할' },
 };
-/** 3.2.5(AAA) 새 창·바깥 예고가 없는 링크 — 판단 거리(사용자 결정: 사전에 「새 창」 원문이 없어 새 원문·사전 넷이 든다). 이 밖의 예고 없는 새 창은 어김 */
-const NEW_WINDOW_UNANNOUNCED: readonly string[] = ['OpenCAD 도구', 'GitHub'];
+/** 3.2.5(AAA) 새 창·바깥 예고가 없는 링크 — 없음: 497차가 두 새 창 링크 이름에 「(새 창)」(WCAG 기법 G201 보기 1). 예고 없는 새 창은 어김 */
+const NEW_WINDOW_UNANNOUNCED: readonly string[] = [];
 /** 이름·설명에 있으면 새 창·바깥 예고로 본다 */
 const ANNOUNCE = /새 창|새 탭|바깥 사이트|외부 사이트/;
 /** 글만으로 가는 곳·하는 일을 모르는 낱말(이름 전체가 이것뿐이면 어김) — 다섯 언어 · 주소만 */
@@ -340,7 +342,8 @@ describe('313차 링크 목적(WCAG 2.4.4)·새 창 예고(3.2.5 판단) — 실
   it('셈이 어김을 잡는다(스스로 확인): 목적 없는 글·표 밖·rel 없음·예고 없는 새 창·같은 글 다른 곳·href 없음·javascript:·이름 없음·단추 아닌 링크 꼴', () => {
     document.body.innerHTML =
       '<a href="https://x.test/">여기</a>' +
-      '<a href="https://x.test/g" target="_blank">GitHub</a>' +
+      // 497차: 표 열쇠가 「GitHub(새 창)」이 되어 같은 이름으로(표와 다른 곳 (나)·rel 없음 (다)를 그대로 셈)
+      '<a href="https://x.test/g" target="_blank">GitHub(새 창)</a>' +
       '<a href="https://y.test/1" target="_blank" rel="noopener">도움말 쪽</a><a href="https://y.test/2">도움말 쪽</a>' +
       '<a href="https://w.test/" target="_blank" rel="noopener">사용 설명(새 창)</a>' +
       '<a>열기</a><a href="javascript:void 0">닫기</a><a href="https://z.test/"></a>' +

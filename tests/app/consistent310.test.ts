@@ -369,8 +369,9 @@ const ICON_DOES: Readonly<Record<string, RegExp>> = {
   sliders: /^보기 설정$/,
   moon: /^앱 설정$/,
   sun: /^앱 설정$/,
-  apps: /^OpenCAD 도구$/,
-  code: /^GitHub$/,
+  // 497차(G201 보기 1): 새 창일 때 이름 끝에 「(새 창)」 — 도구 링크는 독립 창만, GitHub는 늘
+  apps: /^OpenCAD 도구(?:\(새 창\))?$/,
+  code: /^GitHub\(새 창\)$/,
   reset: /^다시 재기$/,
   eye: / 보이기$/,
   eyeOff: / 보이기$/,

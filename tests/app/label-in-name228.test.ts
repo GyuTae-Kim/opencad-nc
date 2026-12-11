@@ -165,8 +165,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, '#6'],
   ['src/app/panel.ts', "title: label, 'aria-label': label, html: icon(ic)", 1, '찾기 ↑↓(그림만)'],
   ['src/app/app.ts', "title, 'aria-label': label, html:", 1, '#4'],
-  ['src/app/app.ts', "'aria-label': 'OpenCAD 도구'", 1, '#4'],
-  ['src/app/app.ts', "'aria-label': 'GitHub'", 1, '#4'],
+  // 497차(G201 보기 1): 새 창일 때 이름 끝에 「(새 창)」 — 보이는 글이 앞머리라 2.5.3 그대로
+  ['src/app/app.ts', "'aria-label': alone ? 'OpenCAD 도구(새 창)' : 'OpenCAD 도구'", 1, '#4'],
+  ['src/app/app.ts', "'aria-label': 'GitHub(새 창)'", 1, '#4'],
   ['src/app/app.ts', "class: 'toolbar', role: 'toolbar'", 1, '도구 막대 무리(누를 칸 아님)'],
   ['src/app/app.ts', "'aria-label': '측정 끝내기'", 1, '측정 띠 ✕(그림만)'],
   ['src/app/app.ts', "class: 'measure-bar', role: 'group'", 1, '측정 띠 무리(누를 칸 아님)'],

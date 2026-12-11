@@ -98,8 +98,10 @@ const NAV: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'location.href =': {},
   'mailto:': {},
 };
-/** ③ 새 창 꼴 [보통 탭, 독립 창] — 예고 없는 새 창 둘은 313차 판단(새 창 예고 원문 — 사용자 결정 거리) */
+/** ③ 새 창 꼴 [보통 탭, 독립 창] — 497차부터 새 창이면 이름 끝에 예고(WCAG 기법 G201 보기 1 — 313차의 사용자 결정 거리를 풂) */
 const WIN: Readonly<Record<Kind, readonly [boolean, boolean]>> = { skip: [false, false], tools: [false, true], repo: [true, true] };
+/** 497차: 새 창 링크의 이름 끝 예고(화면 언어마다) — ① 보이는 이름·② 같은 곳 같은 이름은 이 예고를 뺀 앞머리로 견준다(보이는 글이 이름 앞머리 — 2.5.3) */
+const NOTICE: Readonly<Record<Lang, string>> = { ko: '(새 창)', en: ' (opens in a new window)' };
 /** ③ 가는 곳(화면 언어마다 — 같은 사이트 쪽은 번역층이 그 언어 쪽으로) */
 const DEST: Readonly<Record<Lang, Readonly<Record<'tools' | 'repo', string>>>> = {
   ko: { tools: 'https://gyutae-kim.github.io/opencad', repo: 'https://github.com/GyuTae-Kim/opencad-nc' },
@@ -159,9 +161,12 @@ function audit(state: string, lang: Lang, alone: boolean, bad: string[], names: 
     const href = new URL(a.getAttribute('href')!, document.baseURI).href;
     const at = `${state} ${k} 「${name}」`;
     if (!name || VAGUE.test(name) || (lang !== 'ko' && HANGUL.test(name + shown))) bad.push(`① ${at} — 이름 없음·목적 없는 낱말·옮겨지지 않음(보이는 「${shown}」)`);
-    if (shown && name !== shown) bad.push(`① ${at} ≠ 보이는 이름 「${shown}」 — 한 링크를 두 이름으로`);
-    if (k !== 'skip') names.set(`${lang} ${href}`, (names.get(`${lang} ${href}`) ?? new Set<string>()).add(name));
     const blank = a.getAttribute('target') === '_blank';
+    // 497차: 새 창이면 이름 끝에 예고가 있어야 하고(G201), 견줌은 예고를 뺀 앞머리로
+    if (blank && !name.endsWith(NOTICE[lang])) bad.push(`③ ${at} 새 창인데 이름 끝에 예고 「${NOTICE[lang]}」 없음`);
+    const base = blank && name.endsWith(NOTICE[lang]) ? name.slice(0, -NOTICE[lang].length) : name;
+    if (shown && base !== shown) bad.push(`① ${at} ≠ 보이는 이름 「${shown}」 — 한 링크를 두 이름으로`);
+    if (k !== 'skip') names.set(`${lang} ${href}`, (names.get(`${lang} ${href}`) ?? new Set<string>()).add(base));
     const want = WIN[k]?.[alone ? 1 : 0];
     if (blank !== want) bad.push(`③ ${at} 새 창 ${blank}(표 ${want})`);
     if (blank && !/\bnoopener\b/.test(a.getAttribute('rel') ?? '')) bad.push(`③ ${at} 새 창인데 rel noopener 없음`);
@@ -320,6 +325,7 @@ describe('346차 링크·바깥으로 나가는 길(WCAG 2.4.4·3.2.4)', () => {
     skipLink('스스로', bad);
     const count: Record<string, number> = {};
     for (const b of bad) count[/^[①③④]/.test(b) ? b[0]! : '기타'] = (count[/^[①③④]/.test(b) ? b[0]! : '기타'] ?? 0) + 1;
-    expect(count, bad.join('\n')).toEqual({ '①': 2, '③': 5, '④': 1, 기타: 1 });
+    // ③ 여섯: 497차 「새 창인데 이름 끝에 예고 없음」(도구 링크 — 새 창·이름 「OpenCAD tools」)이 더해짐
+    expect(count, bad.join('\n')).toEqual({ '①': 2, '③': 6, '④': 1, 기타: 1 });
   });
 });
