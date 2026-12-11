@@ -1592,8 +1592,10 @@ describe('낮은 창의 패널 시트(186차)', () => {
     await open(app, 'od.nc', LATHE);
     // 시트 틀(panel.ts): 손잡이·머리(탭 줄·닫기)·재생 막대(줄·위치 막대·상태)·몸통(코드 탭은 찾기 줄 + 코드 목록)·아래 띠 — 아래에서 읽는 규칙의 선택자가 실제 칸에 맞는다
     const panel = root.querySelector<HTMLElement>('aside.panel')!;
-    const [grip, head, play, body, foot] = [...panel.children] as HTMLElement[];
-    expect([panel.children.length, grip!.matches('.panel-grip'), head!.matches('.panel-head'), play!.matches('.play'), body!.matches('.panel-body.code'), foot!.matches('.panel-foot'), play!.hidden]).toEqual([5, true, true, true, true, true, false]);
+    // 497차: 맨 앞은 화면 밖 자름 h2 「문서 패널」(머리글 단계 — position absolute라 시트 흐름 밖) — 시트 틀 다섯은 그 뒤 그대로
+    const [heading, grip, head, play, body, foot] = [...panel.children] as HTMLElement[];
+    expect(heading!.localName === 'h2' && /position:\s*absolute/.test(heading!.getAttribute('style') ?? '')).toBe(true);
+    expect([panel.children.length - 1, grip!.matches('.panel-grip'), head!.matches('.panel-head'), play!.matches('.play'), body!.matches('.panel-body.code'), foot!.matches('.panel-foot'), play!.hidden]).toEqual([5, true, true, true, true, true, false]);
     expect([
       head!.querySelectorAll('.panel-tabs > .panel-tab').length > 1,
       !!head!.querySelector(':scope > .icon-btn'),

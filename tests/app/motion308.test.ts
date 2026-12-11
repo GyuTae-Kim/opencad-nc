@@ -312,7 +312,8 @@ describe('308차 (가)(나)(라) 실제 앱', () => {
     if (!root.querySelector<HTMLElement>('.busy')?.hidden) bad.push('다 읽었는데 읽는 중 덮개(진행 막대)가 남음');
     if (root.querySelector('.sim-chip')) bad.push('깎기 진행 칩이 남음');
     const tb = toolbarPlay(root);
-    if (!tb || tb.hidden || tb.getAttribute('aria-pressed') !== 'false' || tb.getAttribute('aria-label') !== '재생') bad.push(`도구 막대 재생 단추 꼴 ${tb ? `${tb.hidden}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}` : '없음'}`);
+    // 497차: 재생 단추는 aria-pressed 없음(이름이 바뀌는 단추 — APG) — 멈춤은 class on 없음·이름 「재생」
+    if (!tb || tb.hidden || tb.classList.contains('on') || tb.hasAttribute('aria-pressed') || tb.getAttribute('aria-label') !== '재생') bad.push(`도구 막대 재생 단추 꼴 ${tb ? `${tb.hidden}/${tb.classList.contains('on')}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}` : '없음'}`);
     if (uncaught.length) bad.push(...uncaught);
     expect(bad, `저절로 움직임 어김 ${bad.length}`).toEqual([]);
   });
@@ -347,7 +348,8 @@ describe('308차 (가)(나)(라) 실제 앱', () => {
     const frozen = vi.spyOn(performance, 'now').mockReturnValue(clock);
     tb.click();
     frozen.mockRestore();
-    if (!api.state.playing || tb.getAttribute('aria-pressed') !== 'true' || tb.getAttribute('aria-label') !== '재생 멈춤') bad.push(`도구 막대 단추로 켠 꼴 ${api.state.playing}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}`);
+    // 497차: 도구 막대 재생은 aria-pressed 없이 이름(재생 ↔ 재생 멈춤)과 켬 모양 class on(APG 토글 단추 — 이름이 바뀌면 aria-pressed 불필요)
+    if (!api.state.playing || !tb.classList.contains('on') || tb.hasAttribute('aria-pressed') || tb.getAttribute('aria-label') !== '재생 멈춤') bad.push(`도구 막대 단추로 켠 꼴 ${api.state.playing}/${tb.classList.contains('on')}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}`);
     watch.frames(60);
     const first = watch.heard.length;
     watch.frames(300);
@@ -367,7 +369,7 @@ describe('308차 (가)(나)(라) 실제 앱', () => {
       stopped('도구 막대 단추');
     } else {
       // 빠른 재생이 끝에 닿아 스스로 섰다(끝에서 멈춤 — 되풀이 없음)
-      if (tb.getAttribute('aria-pressed') !== 'false' || tb.getAttribute('aria-label') !== '재생') bad.push(`끝에 닿아 선 뒤 도구 막대 단추 꼴 ${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}`);
+      if (tb.classList.contains('on') || tb.hasAttribute('aria-pressed') || tb.getAttribute('aria-label') !== '재생') bad.push(`끝에 닿아 선 뒤 도구 막대 단추 꼴 ${tb.classList.contains('on')}/${tb.getAttribute('aria-pressed')}/${tb.getAttribute('aria-label')}`);
       stopped('끝에 닿음');
     }
 
@@ -380,16 +382,17 @@ describe('308차 (가)(나)(라) 실제 앱', () => {
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
     stopped('Space');
 
-    // 패널 재생 단추(aria-pressed)
+    // 패널 재생 단추 — 497차: 이름(보이는 글 재생 ↔ 멈춤)이 바뀌므로 aria-pressed 없음(APG 토글 단추), 켬 모양은 class on
     const pb = root.querySelector<HTMLButtonElement>('.panel .play-btn');
     if (!pb) bad.push('패널 재생 단추 없음');
     else {
       syncClock();
       pb.click();
       frame();
-      if (!api.state.playing || pb.getAttribute('aria-pressed') !== 'true') bad.push(`패널 단추로 켠 꼴 ${api.state.playing}/${pb.getAttribute('aria-pressed')}`);
+      const pbLook = (): string => `${pb.classList.contains('on')}/${pb.getAttribute('aria-pressed')}/${pb.textContent?.trim()}`;
+      if (!api.state.playing || pbLook() !== 'true/null/멈춤') bad.push(`패널 단추로 켠 꼴 ${api.state.playing}/${pbLook()}`);
       pb.click();
-      if (pb.getAttribute('aria-pressed') !== 'false') bad.push(`패널 단추로 멈춘 뒤 눌림 ${pb.getAttribute('aria-pressed')}`);
+      if (pbLook() !== 'false/null/재생') bad.push(`패널 단추로 멈춘 뒤 꼴 ${pbLook()}`);
       stopped('패널 단추');
     }
 

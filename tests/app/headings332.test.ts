@@ -9,7 +9,7 @@
  *   ② 머리 꼴 class 칸(head·title·caption·legend·label·brand)이 머리글이거나 머리글을 품는지(아니면 KEEP 표와 까닭), 굵은 글(b·strong)만 든 칸(보이는 머리글 후보),
  *      글이 있는 section의 첫 자식이 머리글(또는 머리글을 품음)인지, ③ 누르는 칸(단추·링크·탭·메뉴 항목·label) 안 머리글·수와 기호만 든 머리글,
  *   ④ 빈 이름 머리글·같은 단계 잇단 같은 글을 단언한다(어긴 것 전체를 메시지로 — 상태·글·마크업). 스스로 확인으로 셈이 어김을 잡는지도 본다.
- * - 둔 것: 단계 뜀 h1 → h3(패널·깎기 탭 묶음 — 사용자 결정 거리, names302 JUMP), 2.4.10 마디 머리(시작 화면 「지원 형식」 dl은 보이는 머리 없이 aria-label — 새 원문이라 판단 거리),
+ * - 단계 뜀 h1 → h3(패널·깎기 탭 묶음)은 497차가 풂 — 문서 패널 맨 앞 화면 밖 자름 h2 「문서 패널」(WAI 자습서 Headings). 둔 것: 2.4.10 마디 머리(시작 화면 「지원 형식」 dl은 보이는 머리 없이 aria-label — 새 원문이라 판단 거리),
  *   판재 깎기 탭의 건너뛴 가공 h3·h4(sim.ts — 깎기를 켠 판재에서만; 정적 표로).
  * - 셈 밖: 코어(3D 보기 안 — 가짜 뷰어), site-kit(언어 메뉴·방문 통계 상자 — 이 파일은 번역층을 켜지 않는다).
  * 해석은 워커와 같은 길(parseForView), 깎기는 켜지 않는다(워커 대역은 조용히), 기다림은 마감 시간 안 조건(ci-guard 13번), 앱이 받는 조각은 미리(5번), 시계는 파일 끝에(18·19번).
@@ -106,12 +106,12 @@ const appFiles = (): string[] =>
 /** 머리 꼴 class 낱말(눈에 머리로 보일 수 있는 칸 이름) */
 const HEAD_CLASS = /head|title|caption|legend|label|brand/;
 /**
- * ① 머리글 요소 자리(파일 → 줄 차례의 단계): app.ts h1 앱 이름·h2 시작 카드·h3 최근 문서, panel-info.ts h3 정보 탭 묶음(group),
+ * ① 머리글 요소 자리(파일 → 줄 차례의 단계): app.ts h1 앱 이름·h2 시작 카드·h2 문서 패널(497차 — 화면 밖 자름, 단계 뜀 h1 → h3을 풂)·h3 최근 문서, panel-info.ts h3 정보 탭 묶음(group),
  * shortcuts.ts h3 창 묶음·h2 창 제목, sim.ts h3 깎기 탭 묶음(group·fields)·h3 시뮬레이션하지 않은 가공·h4 까닭별 목록,
  * url-dialog.ts h2 주소로 열기 상자 제목(유입 ④-1 — 단축키 창 제목과 같은 단계, 열린 동안 다른 칸은 inert)
  */
 const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
-  'src/app/app.ts': ['h1', 'h2', 'h3'],
+  'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
   'src/app/panel-info.ts': ['h3'],
   'src/app/shortcuts.ts': ['h3', 'h2'],
   'src/app/sim.ts': ['h3', 'h3', 'h4'],
@@ -137,6 +137,8 @@ const PRESS = 'button, a[href], label, summary, [role="button"], [role="link"], 
 const HEAD = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 
 const H1 = 'h1 「OpenCAD NC 뷰어」';
+/** 497차: 문서 패널이 보이면 맨 앞 화면 밖 자름 h2(WAI 자습서 Headings — 단계를 건너뛰지 않음) — 패널 묶음 h3은 그 밑 */
+const PANEL = 'h2 「문서 패널」';
 const GROUP = 'section.prop-group[role=group] → ';
 /** 상태마다 ① 닿는 머리글 목록(→ 문서 차례, inert 안은 수)과 ⑤ aria-labelledby → 머리글 */
 const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: readonly string[] }>> = {
@@ -144,13 +146,13 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → h3 「문서」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
-  'S4 패널 · 공구 탭': { heads: H1, by: [] },
-  'S5 패널 · 코드 탭': { heads: H1, by: [] },
+  'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },
+  'S5 패널 · 코드 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S6 패널 · 깎기 탭(끈 채)': {
-    heads: `${H1} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」`,
+    heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」`,
     // 공구 표(table.grid.sim-tools)는 이름을 묶음 제목 h3 「공구」에서 받는다
     by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」'],
   },

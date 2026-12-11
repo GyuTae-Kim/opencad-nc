@@ -374,7 +374,8 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
     const app = makeApp();
     await until(() => app.state().ready);
     const got = outLinks().map(([n, t, r]) => `${n}|${t}|${r}`);
-    if (JSON.stringify(got) !== JSON.stringify(['OpenCAD 도구||', 'GitHub|_blank|noopener'])) bad.push(`보통 탭 링크 ${JSON.stringify(got)}`);
+    // 497차(G201 보기 1): 새 창 링크 이름 끝에 「(새 창)」 — 보통 탭은 GitHub만 새 창이라 그것만
+    if (JSON.stringify(got) !== JSON.stringify(['OpenCAD 도구||', 'GitHub(새 창)|_blank|noopener'])) bad.push(`보통 탭 링크 ${JSON.stringify(got)}`);
     const names = settingsItems().map((b) => b.textContent);
     if (JSON.stringify(names) !== JSON.stringify(['밝은 / 어두운 테마로 바꾸기', '3D 보기 밖에서도 한 글자 단축키(F·1~7·?)', '키보드 단축키?', '방문 통계 설정'])) bad.push(`보통 탭 설정 메뉴 ${JSON.stringify(names)}`);
     if (reloads.length) bad.push(`다시 읽기 ${reloads.length}`);

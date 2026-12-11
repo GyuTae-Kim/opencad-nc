@@ -217,6 +217,8 @@ const STATES: readonly State[] = [
   S(34, '.vlist-row.warn .ln', '남음', '대비 높이기 덩이의 경고 줄 번호 색 — 같은 열쇠의 글리프 ▲(11)', { media: '(prefers-contrast: more)' }),
   // 유입 ④-1: 「주소로 열기」 주소 칸의 받지 않는 주소 — 숫자 칸(30)과 같은 꼴(테두리 2px, 칸 밑 오류 글도 있음)
   { row: 35, sheet: 'shortcuts', media: '', sel: ".ud-input[aria-invalid='true']", verdict: '남음', what: '받지 않는 주소 — 테두리 2px(30과 같은 꼴) · 칸 밑 오류 글' },
+  // 497차: 도구 막대 재생은 이름이 바뀌어 aria-pressed를 쓰지 않으므로(APG 토글 단추) 켬 모양을 class on으로 — 2와 같은 규칙(보통·강제 색)
+  S(36, '.tbtn.on', '고침', '재생 중 도구 막대 재생 단추 — 2와 같은 덩이 → Highlight'),
 ];
 /** 강제 색 덩이에서 상태 열쇠가 아닌 칸(표 C): 바탕만으로 그린 칸·색을 그대로 둘 칸 */
 const EXTRA: Readonly<Record<string, string>> = {
@@ -247,7 +249,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     const unknown = STATE_RULES.flatMap((r) => r.d.filter(([k, v]) => kept(k, v) === null).map(([k]) => `${where(r)} ${k}`));
     expect(unknown).toEqual([]);
     const count = (v: Verdict): number => STATES.filter((s) => s.verdict === v).length;
-    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([12, 17, 4, 1, 1]);
+    // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양)
+    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([13, 17, 4, 1, 1]);
   });
 
   it('(가) 강제 색에도 남는 표시가 없는 상태는 강제 색 덩이가 덮는다 — 어긴 선택자 0', () => {
@@ -347,7 +350,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(bad).toEqual([]);
     // 고친 열쇠마다 덩이 규칙이 하나 넘게(열한 열쇠 — #12·13은 한 열쇠)
     const fixedKeys = new Set(STATES.filter((s) => s.verdict === '고침').map((s) => keyOf(s.sel)!));
-    expect(fixedKeys.size).toBe(11);
+    // 열두 열쇠: 497차 .tbtn.on(재생 켬 모양 — 새 열쇠)
+    expect(fixedKeys.size).toBe(12);
     expect([...fixedKeys].filter((k) => !FORCED_RULES.some((f) => keyOf(f.sel) === k))).toEqual([]);
   });
 });

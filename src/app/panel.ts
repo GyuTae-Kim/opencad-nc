@@ -339,7 +339,7 @@ export class NcPanel {
     if (!p || !info) return;
     const playing = this.host.isPlaying;
     p.btn.innerHTML = `${icon(playing ? 'pause' : 'play')}<span>${playing ? '멈춤' : '재생'}</span>`;
-    p.btn.setAttribute('aria-pressed', String(playing));
+    // 497차(APG 토글 단추): 보이는 글(재생 ↔ 멈춤)이 이름이라 aria-pressed는 두지 않음 — 켬 모양은 class on(.btn.small.on)
     p.btn.classList.toggle('on', playing);
     p.range.value = String(info.total > 0 ? Math.round((info.sec / info.total) * 1000) : 1000);
     p.range.setAttribute('aria-valuetext', `${formatDuration(info.sec)} / ${formatDuration(info.total)}`);

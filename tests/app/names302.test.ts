@@ -12,7 +12,7 @@
  * - 셈 밖: 코어 몫(3D 보기 캔버스 — 가짜 뷰어), site-kit 몫(언어 메뉴).
  * - 고친 것((바) aria·id만 — 보이는 글·레이아웃·키 0): (가) 최근 문서 ✕(같은 파일 이름·다른 크기) — 설명이 같은 줄 「열기」, 공구 표 Z 최저(예제 T1·T2 모두 -6) — 이름 = 보이는 수 + 공구 칸,
  *   판단 띠 ✕ 「이 안내 닫기」 — 설명이 그 줄 글, 알림 ✕·「다시 시도」 — 설명이 그 알림, (나) 공구 눈 — 이름 「… 보이기」 하나(켜짐은 aria-pressed).
- *   둔 것: 재생 단추 이름 바뀜 + 눌림(FLIP — 보이는 글을 따라감), 패널 묶음 제목 h1 다음 h3(JUMP — 사용자 결정 거리).
+ *   둔 것이던 재생 단추 이름 바뀜 + 눌림(FLIP)·패널 묶음 제목 h1 다음 h3(JUMP)은 497차가 근거로 풂(두 표 모두 빔 — 재생 aria-pressed 뺌·문서 패널 화면 밖 h2).
  * - (B) browser-check에 Chrome 데우기(validate-mobile과 같은 줄) — 확인 단계가 새 러너의 Chrome 찬 시작(1.6~34 s)을 물지 않게(progress 1B).
  * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), 깎기 워커는 같은 실행기를 같은 스레드에서, rAF는 손으로 돌리는 줄(재생 중 화면이 가라앉게),
  * 기다림은 마감 시간 조건(ci-guard 13번), 깎기 탭 시계는 useSimTimers(18번), 가짜는 파일 끝에 되돌린다(19번).
@@ -138,18 +138,15 @@ const SAME: readonly { readonly name: string; readonly sel: string; readonly why
   { name: '소재 깎기', sel: '[role="menuitemcheckbox"], .panel-body .group-item input', why: '그리기 메뉴 항목·깎기 탭 상자 — 둘 다 setSim → SimView.setOn(같은 켜짐)' },
 ];
 /**
- * (다) 제목 차례 뜀을 두는 것(판단 — progress 1A N11): 문서가 열리면 h1(앱 이름) 다음 패널 묶음 제목이 h3. aria만 고치는 길(h3에 aria-level 2)은 ARIA in HTML이
- * h1~h6에 허용하지 않고, 태그를 바꾸는 길은 CSS 선택자·h3를 찾는 시험 일곱 파일을 바꿔 사용자 결정 거리 — 그 묶음 제목만 두고 다른 뜀은 잡는다
+ * (다) 제목 차례 뜀을 두는 것: 없음 — 497차가 문서 패널 맨 앞에 화면 밖 자름 h2 「문서 패널」을 두어 h1 → h2 → 묶음 h3(W3C WAI 자습서 Headings
+ * 「Skipping heading ranks can be confusing and should be avoided where possible」). 302차는 묶음 제목 h1 다음 h3을 사용자 결정 거리로 두었다
  */
-const JUMP: readonly { readonly sel: string; readonly why: string }[] = [{ sel: '.panel-body .prop-group > h3', why: '패널 묶음 제목(h1 다음 h3) — 사용자 결정 거리' }];
-/** (나) 켜고 끄는 단추(aria-pressed)의 이름이 상태와 함께 바뀌어도 두는 것(판단) — what은 마디 설명 조각 */
-const FLIP: readonly { readonly what: RegExp; readonly why: string }[] = [
-  {
-    what: /^button\.tbtn .*toolbar/,
-    why: '도구 막대 재생: 보이는 글이 재생 ↔ 멈춤으로 바뀌어 2.5.3(228차)이 이름을 따라 바꾸게 하고, aria-pressed는 켬 모양(CSS [aria-pressed] — 보통·강제 색 259차)·doubletap282가 기대는 상태 — 두 번 읽힘은 사용자 결정 거리',
-  },
-  { what: /^button\.btn\.small\.play-btn/, why: '패널 재생 칸: 위와 같음(보이는 글 재생 ↔ 멈춤이 이름)' },
-];
+const JUMP: readonly { readonly sel: string; readonly why: string }[] = [];
+/**
+ * (나) 켜고 끄는 단추(aria-pressed)의 이름이 상태와 함께 바뀌어도 두는 것: 없음 — 497차가 두 재생 단추(도구 막대·패널)의 aria-pressed를 뺐다(WAI-ARIA APG Button 패턴:
+ * 토글은 이름이 바뀌지 않아야 하고, 이름이 바뀌는 설계면 aria-pressed가 필요 없음 — 보이는 글 재생 ↔ 멈춤이 2.5.3으로 이름). 켬 모양은 class on(.tbtn.on·.btn.small.on)
+ */
+const FLIP: readonly { readonly what: RegExp; readonly why: string }[] = [];
 
 // ───────────────────────── CSS 숨김 읽기(228차 꼴 — display 하나) ─────────────────────────
 
