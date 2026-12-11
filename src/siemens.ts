@@ -27,7 +27,7 @@
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
  * 선반 홈 깎기 CYCLE93은 자리마다 축과 나란한 절입(칩 끊기) → 옆면 → 두 가장자리에서 가운데로 다듬질(359차 — groove93 참고).
  * 선반 언더컷 CYCLE94(DIN 509 E·F)는 시작점 → 언더컷 윤곽 → 시작점(360차 — undercut94 참고).
- * 나사 언더컷 CYCLE96(DIN 76)은 꼴 A(바깥나사·보통 꼴)만 CYCLE94와 같은 길로(495차 — undercut96 참고), 꼴 B·C·D는 알림만.
+ * 나사 언더컷 CYCLE96(DIN 76)은 꼴 A(바깥나사·보통 꼴)·C(안나사·보통 꼴)를 CYCLE94와 같은 길로(495·496차 — undercut96 참고), 짧은 꼴 B·D는 알림만.
  * 기울인 평면 CYCLE800의 축별 각·입체 각(G17)은 기준점 이동 → 회전 → 원점 이동을 프로그램 프레임 바깥 스윙 프레임으로, CYCLE800()은 지움(361차 — cycle800 참고).
  * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE950 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
@@ -91,6 +91,15 @@ const DIN76A: ReadonlyMap<number, readonly [number, number, number]> = new Map<n
   [0.5, [0.8, 1.75, 0.2]], [0.6, [1, 2.1, 0.4]], [0.7, [1.1, 2.45, 0.4]], [0.8, [1.3, 2.8, 0.4]], [1, [1.6, 3.5, 0.6]], [1.25, [2, 4.4, 0.6]],
   [1.5, [2.3, 5.2, 0.8]], [1.75, [2.6, 6.1, 1]], [2, [3, 7, 1]], [2.5, [3.6, 8.7, 1.2]], [3, [4.4, 10.5, 1.6]], [3.5, [5, 12, 1.6]],
   [4, [5.7, 14, 2]], [4.5, [6.4, 16, 2]], [5, [7, 17.5, 2.5]], [5.5, [7.7, 19, 3.2]], [6, [8.3, 21, 3.2]],
+]);
+/**
+ * CYCLE96 DIN 76 안나사 언더컷 치수(mm): 피치 → [I(호칭 지름에 더하는 지름 몫 — 바닥 지름 N + I), 폭 K, 반지름 R] — 경사 30도. 같은 설명서
+ * 615쪽 다음 쪽 「Internal thread」 표(M3~M68 보통 나사 피치의 줄만)와 그 쪽 식 「깊이 = (N + I − 골지름)/2」로 정함(496차)
+ */
+const DIN76C: ReadonlyMap<number, readonly [number, number, number]> = new Map<number, readonly [number, number, number]>([
+  [0.5, [0.3, 2.7, 0.2]], [0.6, [0.3, 3.3, 0.4]], [0.7, [0.3, 3.8, 0.4]], [0.8, [0.3, 4.2, 0.4]], [1, [0.5, 5.2, 0.6]], [1.25, [0.5, 6.7, 0.6]],
+  [1.5, [0.5, 7.8, 0.8]], [1.75, [0.5, 9.1, 1]], [2, [0.5, 10.3, 1]], [2.5, [0.5, 13, 1.2]], [3, [0.5, 15.2, 1.6]], [3.5, [0.5, 17.7, 1.6]],
+  [4, [0.5, 20, 2]], [4.5, [0.5, 23, 2]], [5, [0.5, 26, 2.5]], [5.5, [0.5, 28, 3.2]], [6, [0.5, 30, 3.2]],
 ]);
 /**
  * CYCLE94 DIN 509 E·F 언더컷 치수(mm): [완성 지름 이하, 깊이 I, 폭 K, 반지름 R, F의 면 깊이 P] — 경사 15도·F 면 각 8도. 사이클 설명서는 「DIN 509 고정」뿐이라
@@ -3942,13 +3951,15 @@ class SiemensRunner extends Runner {
    * CYCLE96(DIATH, SPL, FORM) — DIN 76 나사 언더컷(미터 ISO 나사 M3~M68). 04.00판 4.6절 4-239~4-242쪽: FORM A·B 바깥나사(보통·짧은 꼴), C·D 안나사(보통·짧은 꼴).
    * - 치수(설명서에 표가 없음 — 「DIN 76」): DIATH(늘 지름 — CYCLE97 DM1 꼴, 29군과 상관없이 반으로)가 ISO 261 보통 나사 크기면 그 피치(MPIT_COARSE)로
    *   DIN76A 표의 깊이 I·폭 K·반지름 R(경사 30도). 표 I는 지름 차라 반지름 깊이는 I/2(README 495차 — HEIDENHAIN 예 I1.15 FP1.5)
-   * - 그리지 않는 것: FORM이 A가 아님(B·D 짧은 꼴·C 안나사는 표 근거를 아직 못 읽음 — 남은 일), DIATH가 보통 나사 표에 없음
-   * - 정한 것(README 495차): 시작점·들어가고 나오는 길·긴 축 쪽은 같은 언더컷 무리 CYCLE94와 같게, 가로 축 쪽은 바깥(꼴 A)
+   * - 꼴 C(496차): DIN76C 안나사 표 — 골지름 D1 = N − (5√3/8)P(ISO 68-1 기본 산형)에서 바닥 지름 N + I까지, 반지름 깊이 (N + I − D1)/2
+   *   (같은 설명서 안나사 식 「(N + I − 골지름)/2」), 가로 축 쪽은 안(side −1)
+   * - 그리지 않는 것: FORM이 A·C가 아님(B·D 짧은 꼴은 글로 읽히는 공개 표가 없음 — README 496차 결정), DIATH가 보통 나사 표에 없음
+   * - 정한 것(README 495차): 시작점·들어가고 나오는 길·긴 축 쪽은 같은 언더컷 무리 CYCLE94와 같게, 가로 축 쪽은 꼴 A 바깥·꼴 C 안
    */
   private undercut96(a: (number | undefined)[], form: string | undefined, line: number): void {
     const C = 'CYCLE96';
-    if (form !== 'A') {
-      this.w.add(`${C}: 언더컷 꼴(FORM)이 A(바깥나사·보통 꼴)가 아님 — 그리지 않음`, line);
+    if (form !== 'A' && form !== 'C') {
+      this.w.add(`${C}: 언더컷 꼴(FORM)이 A·C(보통 꼴)가 아님 — 그리지 않음`, line);
       return;
     }
     const [a0] = PLANE_AXES[this.plane]!;
@@ -3956,14 +3967,23 @@ class SiemensRunner extends Runner {
     const z0 = (a[1] ?? 0) * this.axScale[a0]!;
     const x0 = (Math.abs(a[0] ?? 0) * this.scale) / 2;
     const dia = (2 * x0) / mm;
-    let row: readonly [number, number, number] | undefined;
-    for (const [m, p] of MPIT_COARSE) if (Math.abs(m - dia) <= 1e-9 * m) row = DIN76A.get(p);
-    if (!row) {
+    let pitch: number | undefined;
+    for (const [m, p] of MPIT_COARSE) if (Math.abs(m - dia) <= 1e-9 * m) pitch = p;
+    const row = pitch === undefined ? undefined : (form === 'A' ? DIN76A : DIN76C).get(pitch);
+    if (pitch === undefined || !row) {
       this.w.add(`${C}: 나사 지름(DIATH)이 보통 나사 표(M3~M68)에 없음 — 그리지 않음`, line);
       return;
     }
-    const stopped = this.undercutPath(line, z0, x0, (row[0] / 2) * mm, row[1] * mm, row[2] * mm, 30, 0, 1);
-    this.w.add(`${C}: 언더컷 자리(긴 축)는 사이클 앞 공구가 있는 쪽으로, 치수는 DIN 76 표(나사 지름의 보통 나사 피치)로, 깊이는 표 I의 절반(반지름)으로, 들어가고 나오는 길은 정해 그림`, line);
+    let stopped: boolean;
+    if (form === 'A') {
+      stopped = this.undercutPath(line, z0, x0, (row[0] / 2) * mm, row[1] * mm, row[2] * mm, 30, 0, 1);
+      this.w.add(`${C}: 언더컷 자리(긴 축)는 사이클 앞 공구가 있는 쪽으로, 치수는 DIN 76 표(나사 지름의 보통 나사 피치)로, 깊이는 표 I의 절반(반지름)으로, 들어가고 나오는 길은 정해 그림`, line);
+    } else {
+      // 안나사: 골지름 반지름 r1에서 바닥 반지름 (N + I)/2까지 바깥으로
+      const r1 = x0 - (((5 * Math.sqrt(3)) / 8) * pitch * mm) / 2;
+      stopped = this.undercutPath(line, z0, r1, x0 + (row[0] / 2) * mm - r1, row[1] * mm, row[2] * mm, 30, 0, -1);
+      this.w.add(`${C}: 안나사 언더컷 자리(긴 축)는 사이클 앞 공구가 있는 쪽으로, 치수는 DIN 76 안나사 표(나사 지름의 보통 나사 피치)로, 깊이는 나사 골지름에서 호칭 지름 + I까지(반지름)로, 들어가고 나오는 길은 정해 그림`, line);
+    }
     if (stopped) this.mb.overflow = true;
     this.known = 7;
   }

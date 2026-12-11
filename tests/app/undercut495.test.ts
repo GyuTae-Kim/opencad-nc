@@ -13,7 +13,8 @@ import { languages, translate } from '../../site/i18n.mjs';
 const run = (text: string, o: Record<string, unknown> = {}): NcProgram =>
   parseSiemens(makeSource(text), { lathe: true, latheDiameter: false, initialPosition: [100, 0, 100], ...o });
 const NOTE = 'CYCLE96: 언더컷 자리(긴 축)는 사이클 앞 공구가 있는 쪽으로, 치수는 DIN 76 표(나사 지름의 보통 나사 피치)로, 깊이는 표 I의 절반(반지름)으로, 들어가고 나오는 길은 정해 그림';
-const FORM = 'CYCLE96: 언더컷 꼴(FORM)이 A(바깥나사·보통 꼴)가 아님 — 그리지 않음';
+// 496차: 꼴 C(안나사·보통 꼴)를 그리게 되어 FORM 알림 글이 「A·C(보통 꼴)가 아님」으로 바뀜 — U6 기대만 새 글로, 꼴 C는 undercut496이 셈
+const FORM = 'CYCLE96: 언더컷 꼴(FORM)이 A·C(보통 꼴)가 아님 — 그리지 않음';
 const DIA = 'CYCLE96: 나사 지름(DIATH)이 보통 나사 표(M3~M68)에 없음 — 그리지 않음';
 const OLD = 'Siemens 사이클 CYCLE96은(는) 지원하지 않음(그리지 않음)';
 const warns = (p: NcProgram): string[] => p.warnings.map((w) => w.replace(/^\d+번 줄: /, ''));
@@ -87,7 +88,7 @@ describe('CYCLE96 나사 언더컷 꼴 A(495차)', () => {
     expect(path(p)).toEqual(aP(5, 60, ROW_15));
   });
 
-  it.each([['B'], ['C'], ['D'], ['a'], ['']])('U6 꼴 "%s"는 그리지 않고 알림 하나', (form) => {
+  it.each([['B'], ['D'], ['a'], ['']])('U6 꼴 "%s"는 그리지 않고 알림 하나', (form) => {
     const p = run(`${head()}CYCLE96(10, 60, "${form}")\nM30`);
     expect(warns(p)).toEqual([FORM]);
     expect(cyc(p)).toEqual([]);
