@@ -130,7 +130,8 @@ const LINKS: Readonly<Record<string, '늘' | '독립 창' | '쪽 안'>> = {
   skip: '쪽 안', // L3 309차 본문으로 건너뛰기(href '#' — 누름 기본 동작을 막고 본문 첫 칸에 초점, 주소·창을 떠나지 않음)
 };
 /** 「새로 고친 뒤」처럼 브라우저 띠(새로 고침)에 기대는 안내 글이 있는 자리(T1·T2) — 독립 창은 설정 메뉴 「새로 고침」이 그 길 */
-const RELOAD_TEXTS: readonly string[] = ['src/app/core.ts', 'src/app/protocol.ts'];
+// 498차: 그래픽 문맥을 끝내 되찾지 못할 때 할 일 안내(app.ts — 「페이지를 새로 고친 뒤 파일을 다시 여세요」, SKP 480과 같은 글)도 같은 판정 — 독립 창은 설정 메뉴 「새로 고침」
+const RELOAD_TEXTS: readonly string[] = ['src/app/app.ts', 'src/app/core.ts', 'src/app/protocol.ts'];
 /** 화면 위·아래에 고정(fixed)한 칸(인쇄·강제 색 덩이 밖)과 판정 */
 const FIXED: Readonly<Record<string, string>> = {
   '.toasts': 'E4 아래 안전 영역',

@@ -411,7 +411,7 @@ describe('(다)(라)(마) 알림·쌓임·초점·화면 읽기', () => {
     expect({ a, b, c, uncaught }).toEqual({ a: { notes: 1, writes: [LOST] }, b: { notes: 0, writes: [''], text: '' }, c: { notes: 0, writes: [] }, uncaught: [] });
   });
 
-  it('L11 (라): 잃고 되찾기 세 번 빠르게 — 잃음마다 알림 한 번, 뷰어 부름·듣개·시계·rAF·임시 주소·저장소 쓰기 0, 안내가 남지 않음', async () => {
+  it('L11 (라): 잃고 되찾기 세 번 빠르게 — 잃음마다 알림 한 번·할 일 안내 시계 하나(498차), 뷰어 부름·듣개·rAF·임시 주소·저장소 쓰기 0, 안내가 남지 않음', async () => {
     const app = makeApp();
     expect(await app.openSample()).toBe(true);
     window.opencadApp!.setPanelTab('sim');
@@ -446,7 +446,8 @@ describe('(다)(라)(마) 알림·쌓임·초점·화면 읽기', () => {
     add.mockRestore();
     timeout.mockRestore();
     interval.mockRestore();
-    expect({ ...got, uncaught }).toEqual({ writes: [LOST, '', LOST, '', LOST, ''], calls: [], listeners: 0, timers: 0, frames: 0, urls: 0, storage: 0, posts: 0, notes: 0, live: '', uncaught: [] });
+    // 498차: 잃음마다 10초 할 일 안내 시계 하나(SKP 480과 같은 꼴 — 되찾음이 거둠, tests/app/stuck498) — 시계 0 → 3
+    expect({ ...got, uncaught }).toEqual({ writes: [LOST, '', LOST, '', LOST, ''], calls: [], listeners: 0, timers: 3, frames: 0, urls: 0, storage: 0, posts: 0, notes: 0, live: '', uncaught: [] });
     await app.setSim(false);
   });
 
