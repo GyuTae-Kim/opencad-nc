@@ -7416,6 +7416,22 @@ main 안 aside를 틀린 예로 듭니다. 패널(열린 문서의 코드 목록
 `tests/app/landmarks324.test.ts`·`tests/app/bypass309.test.ts` 패널 region, `tests/app/sensory-order236.test.ts` panel.ts 글, `tests/app/names302.test.ts` 스스로 확인 글 — 넣은 region 둘과 패널을 셋으로 셈),
 첫 화면 JS 59,561 → 59,593 B(+32 — 상수·인자·역할, 예산 61,440 B).
 
+513차는 504차 「남음」 다음 줄(324차 판단 거리 나머지 둘·325차 결정 거리)과 512차 다음 후보(「기본값으로」·「기억 지우기」 되돌리기 시간)를 했습니다.
+① 324차 판단 거리 「상태 줄이 contentinfo」·「코드 찾기 search 이름 없음」: WAI-ARIA APG 「Landmark Regions」(512차가 읽은 것 — 인용만)는 contentinfo를 「Each page may have one contentinfo landmark」·최상위로 두고,
+같은 역할이 여럿일 때만 「each should have a unique label」이라 합니다. MDN 「ARIA: search role」도 「If there is more than one `search` landmark role in a document, provide a label for each landmark」라 하고,
+역할 이름이 읽히므로 이름에 역할을 다시 쓰지 않게 합니다. 앱은 구획 밖 footer(상태 줄) 하나·role=search(코드 찾기 묶음) 하나이고 찾기 칸에는 이름 「코드에서 찾기」가 있어 근거와 같습니다
+(SKP 498차 「상태 줄 contentinfo = 풀림 — 같음」과도 같음). 고친 것은 없고 그 자리를 가드로 굳혔습니다.
+② 기계·읽기 설정 「기본값으로」·깎기 공구 「기억 지우기」의 「되돌리기」 알림도 10초에 저절로 닫혔습니다. 진짜 앱으로 세니 누른 바로 뒤 앞 값(급속 속도·원점·허용 범위·기억한 공구 지름)은
+화면 칸·글·저장 어디에도 남지 않아 그 알림이 되살리는 유일한 길이었습니다(손으로 다시 넣으려 해도 앞 값을 볼 곳이 없음 — 2.2.1 「no other means of discovering the same information」).
+512차와 같은 꼴로 24시간으로 바꿨습니다 — 세 되돌리기 알림이 `src/app/dom.ts` `UNDO_MS = 24 * 60 * 60 * 1000` 하나를 함께 쓰고(`undoToast`의 시간 인자와 `src/app/app.ts` `RECENT_UNDO_MS`를 뺌 —
+같은 셈 두 곳 0), ✕·되돌리기·알림 넷 한도로 닫힘과 맴돌기·초점·숨은 탭 멈춤은 그대로입니다.
+③ 325차 결정 거리 「다음 할 일이 없는 오류 글에 안내 더하기」: WCAG 2.2 Understanding 3.3.3은 「If an input error is automatically detected and suggestions for correction are known」이고
+「input error」는 「information provided by the user that is not accepted」라, 메모리 부족·네트워크 오류·HTTP 상태·워커 멈춤·WebGL2 없음은 대상이 아닙니다. NN/g 「Error-Message Guidelines」는
+「Merely stating the problem is also not enough; offer some potential remedies」라 하지만 쓰임새 지침(Heuristic #9)이고 새 원문 다섯·사전 넷이 드는 일이라 결정 덧말만 달았습니다(앱 코드 0).
+새 시험 `tests/app/remain513.test.ts`(진짜 앱 — 「기본값으로」·「기억 지우기」를 가짜 시계로 10.1초·24시간 − 1초·24시간 뒤, 앞 값이 남는 곳 셈, 소스 글 가드 다섯, 상태 줄·코드 찾기 랜드마크;
+고치기 전 17 가운데 8 실패, 로컬 2초 안, 무게 없는 파일 1 → 2), 옛 시험 기대값 바뀜 넷(`tests/app/remain512.test.ts` G1~G4·T 상수 자리, `tests/app/undo303.test.ts` U3·U4 24시간,
+`tests/app/expiry321.test.ts` T1 표 줄 상수 자리, `tests/app/timing230.test.ts` 303 줄 글), 첫 화면 JS 59,593 → 59,597 B(+4 — 상수 자리 옮김, 예산 61,440 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -8605,7 +8621,7 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   CI 남은 일(제안): 데우기를 넣은 뒤 browser-check 확인 단계·도구 기다림 시간을 다음 차수 PR 실행으로 재기(어림 최대 −22~23초 확인).
   실기 확인 거리: 실제 iOS VoiceOver 로터의 단추·제목 목록(같은 이름 ✕가 설명으로 갈리는지), Android TalkBack, 음성 제어(「○○ 누르기」)로 같은 이름 단추 고르기.
   301차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
-- 되돌리기(303차): 잘못 누른 최근 문서 ✕·모두 지우기·「기본값으로」·「기억 지우기」가 다시 만들 수 없는 자료를 말없이 지우던 것에 「되돌리기」 알림(위 개발 303차 문단). **512차: 최근 문서 ✕·모두 지우기의 되돌리기 알림은 10초 → 24시간(되살릴 다른 길이 없어 WCAG 2.2.1 — 20 Hour Exception, STEP 503차와 같은 꼴; 「기본값으로」·「기억 지우기」는 10초 그대로 — 위 개발 512차 문단).**
+- 되돌리기(303차): 잘못 누른 최근 문서 ✕·모두 지우기·「기본값으로」·「기억 지우기」가 다시 만들 수 없는 자료를 말없이 지우던 것에 「되돌리기」 알림(위 개발 303차 문단). **512차: 최근 문서 ✕·모두 지우기의 되돌리기 알림은 10초 → 24시간(되살릴 다른 길이 없어 WCAG 2.2.1 — 20 Hour Exception, STEP 503차와 같은 꼴; 「기본값으로」·「기억 지우기」는 10초 그대로 — 위 개발 512차 문단).** **513차: 「기본값으로」·「기억 지우기」 되돌리기도 10초 → 24시간(누른 뒤 앞 값이 화면·저장 어디에도 남지 않아 같은 2.2.1 — 세 알림이 `dom.ts` `UNDO_MS` 하나, 위 개발 513차 문단).**
   둔 것(사용자 결정 거리): 문서를 연 채 최근 문서(시작 화면)로 갈 길이 새로 고침뿐인 것, 모두 지우기의 되돌리기는 내용 합 60 MB까지만(넘으면 되돌리기 없이 지움 —
   큰 파일 여럿일 때 지움을 알림이 닫힐 때로 미루거나 확인을 둘지), 같은 이름·다른 크기 둘을 잇달아 지우면 알림 글이 같아 앞 되돌리기가 빠지는 것(같은 글 알림 하나 규칙).
   CI 남은 일(제안): setup-node 「Environment details」 찬 시작(0.4~11초)을 줄일 자리 — 액션 안 일이라 다음 CI 차수에.
@@ -8737,11 +8753,13 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   결정 거리: 도구 막대(role=toolbar 「보기 도구」 — 펼침 메뉴·단면 상자 포함)가 어느 랜드마크에도 들지 않음 — header 안으로 옮기기(격자 줄 바뀜)나 이름 있는 region·nav로 감싸기(DOM 짜임)
   — **결정(12-11 — 원칙: WCAG 어김 아님 — 모든 내용을 랜드마크 안에 두기는 WAI-ARIA APG 「Landmark Regions」 권장(「one of the most effective ways」)·axe `region`은 「Deque Best Practice」(WCAG 성공 기준 밖)이고
   1.3.1은 role=toolbar와 이름으로 드러남; DOM 짜임을 바꾸지 않고 그대로 — 510차, 가드 `tests/app/landmarks324.test.ts`)**.
-  판단 거리: 패널 complementary가 main 안(모범 사례는 최상위 — 옮기면 DOM 짜임 — **풀림(512차 — 근거 APG Landmark Regions 「complementary landmarks should be top level」·complementary는 본문과 떼어도 뜻이 있는 구획, axe best-practice: 패널은 열린 문서의 내용이라 옮기지 않고 이름 있는 region으로)**), 상태 줄이 contentinfo(이름을 붙이면 새 원문 — 1.3.6), 코드 찾기 search 이름 없음(하나라 지킴).
+  판단 거리: 패널 complementary가 main 안(모범 사례는 최상위 — 옮기면 DOM 짜임 — **풀림(512차 — 근거 APG Landmark Regions 「complementary landmarks should be top level」·complementary는 본문과 떼어도 뜻이 있는 구획, axe best-practice: 패널은 열린 문서의 내용이라 옮기지 않고 이름 있는 region으로)**), 상태 줄이 contentinfo(이름을 붙이면 새 원문 — 1.3.6 — **풀림(513차 — 같음: APG Landmark Regions 「Each page may have one contentinfo landmark」·여럿일 때만 이름, 구획 밖 footer 하나·최상위; SKP 498차와 같음)**), 코드 찾기 search 이름 없음(하나라 지킴 — **풀림(513차 — 같음: MDN ARIA search role 「If there is more than one `search` landmark role in a document, provide a label for each landmark」 — 앱 안 하나, 찾기 칸 이름 있음; 가드 `tests/app/remain513.test.ts`)**).
   실기 확인 거리: VoiceOver 로터(랜드마크)·NVDA D 키로 제목 막대 → 작업 영역 → 문서 패널 → 상태 줄을 건너다니고, 랜드마크 밖 도구 막대에는 제목 막대 뒤 Tab·낭독기 「다음 도구 막대」 키로 닿는지.
   323차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
 - 쉬운 말·날 오류 글(325차): 날 오류 글을 lang="en" 자리로, 날 글만 보이던 열기 오류 셋에 있는 원문(위 개발 325차 문단). CI: 시험 환경 맞춤 — 두 환경 결과 같음, 표·판단 + 날짜·지역 API 표 시험.
-  결정 거리: 다음 할 일이 없는 오류 글(메모리 부족·네트워크 오류·HTTP 상태·워커 멈춤·WebGL2 없음)에 새로 고침·다른 브라우저·작은 파일 안내를 더하는 것(새 원문).
+  결정 거리: 다음 할 일이 없는 오류 글(메모리 부족·네트워크 오류·HTTP 상태·워커 멈춤·WebGL2 없음)에 새로 고침·다른 브라우저·작은 파일 안내를 더하는 것(새 원문)
+  — **결정(12-11 — 원칙: WCAG 어김 아님 — Understanding 3.3.3은 「input error」(「information provided by the user that is not accepted」)만이라 시스템 오류 다섯은 대상 밖;
+  NN/g 「offer some potential remedies」는 쓰임새 지침(Heuristic #9)이라 새 원문 다섯·사전 넷이 드는 다음 후보로 두고 지금 글 그대로 — 513차)**.
   판단 거리: 풀이 없는 기술 낱말(워커·이진·주소 인자·HTTP·WebGL2·셰이더), 형식 이름을 나열한 81자 한 문장(「NC 프로그램으로 보이지 않습니다」 뒤), 샌드박스 틀에서 깎기 워커를 만들지 못한 글(열기와 달리 원문 안내 없음 — 날 글은 lang="en").
   실기 확인 거리: 영어가 아닌 화면(한국어·일본어·독일어)에서 망이 끊긴 채 주소로 열기·저장 공간이 가득 찬 채 최근 문서 열기·고른 파일을 옮긴 뒤 열기를 할 때 오류 글을 VoiceOver·NVDA가 날 글만 영어 소리로 읽는지.
   324차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
@@ -9083,6 +9101,17 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   landmarks324·bypass309 패널 region·sensory-order236 panel.ts 글·names302 스스로 확인 글), 첫 화면 59,561 → 59,593 B(+32 — 상수·인자·역할, 예산 61,440 B).
   남은 것: 324차 나머지 둘(상태 줄 contentinfo·코드 찾기 search 이름 없음 — 504차 남음 다음), 「기본값으로」·「기억 지우기」 되돌리기 10초(값을 다시 넣는 길이 있어 같은 2.2.1 셈은 다음 후보),
   실제 화면 읽기 프로그램에서 패널 region 읽힘(실기 몫).
+  — **풀림(513차 — 324차 나머지 둘은 「같음」 가드, 「기본값으로」·「기억 지우기」 되돌리기는 24시간, 아래 513차 줄)**.
+- 되돌리기 알림 24시간 셋째·324차 랜드마크 나머지·325차 결정(513차 — 위 개발 513차 문단): ① 324차 판단 거리 나머지 둘 — 상태 줄 contentinfo·코드 찾기 search 이름 없음
+  (**풀림 — 같음: APG Landmark Regions 「Each page may have one contentinfo landmark」·같은 역할 여럿일 때만 이름, MDN ARIA search role 「If there is more than one `search` landmark role in a document,
+  provide a label for each landmark」 — 앱은 구획 밖 footer 하나·role=search 하나·찾기 칸 이름 있음; SKP 498차와 같음**), ② 「기본값으로」·「기억 지우기」 되돌리기 알림 10초 → 24시간
+  (**풀림 — 근거 WCAG 2.2 Understanding 2.2.1: 누른 뒤 앞 값이 화면 칸·글·저장 어디에도 남지 않아 되살릴 다른 길 없음, 20 Hour Exception**; 세 알림이 `src/app/dom.ts` `UNDO_MS` 하나 —
+  `undoToast` 시간 인자·`src/app/app.ts` `RECENT_UNDO_MS` 뺌), ③ 504차 남음 다음 줄: 325차 결정 거리 — 다음 할 일 없는 오류 글 안내(**결정(12-11 — 원칙: WCAG 어김 아님 — 3.3.3은 입력 오류만;
+  NN/g 할 일 안내는 쓰임새 지침, 새 원문 다섯·사전 넷이라 다음 후보)**).
+  새 시험 `tests/app/remain513.test.ts`(진짜 앱 — 고치기 전 17 가운데 8 실패, 무게 없는 파일 1 → 2), 옛 시험 기대값 바뀜 넷(remain512 G1~G4·T 상수 자리·undo303 U3·U4 24시간·
+  expiry321 T1 표 줄 상수 자리·timing230 303 줄 글), 첫 화면 59,593 → 59,597 B(+4 — 상수 자리 옮김, 예산 61,440 B).
+  남은 것: 325차 판단 거리(풀이 없는 기술 낱말·81자 한 문장·샌드박스 깎기 워커 글 — 504차 남음 다음), 325차 결정의 할 일 안내 새 원문(다음 후보),
+  실제 화면 읽기 프로그램에서 상태 줄·코드 찾기 랜드마크 읽힘(실기 몫).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z

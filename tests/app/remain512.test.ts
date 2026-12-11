@@ -233,21 +233,25 @@ describe('512차 ① 최근 문서 「되돌리기」 알림 24시간(2.2.1 20 H
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 
-  /** [무엇, 파일, 꼴, 수] — 근거가 기대는 소스 글 */
+  /**
+   * [무엇, 파일, 꼴, 수] — 근거가 기대는 소스 글.
+   * 513차: 24시간 상수가 app.ts RECENT_UNDO_MS에서 dom.ts UNDO_MS로 옮기고 undoToast의 시간 인자를 뺌(설정 「기본값으로」·공구 「기억 지우기」도 되살릴 다른 길이
+   * 없어 같은 24시간 — tests/app/remain513.test.ts). 그래서 G1~G4·T는 새 자리를 보고, G5·G6은 두 인자 부름 그대로(이제 24시간)
+   */
   const GUARDS: [string, string, RegExp, number][] = [
-    ['G1 최근 문서 되돌리기 시간 상수 — 24시간', APP, /const RECENT_UNDO_MS = 24 \* 60 \* 60 \* 1000;/, 1],
-    ['G2 최근 문서 되돌리기 알림이 그 상수를 넘김', APP, /undoToast\(text, \(\) => void this\.recent\.restore\(kept\)\.then\(\(\) => this\.renderRecent\(\)\), RECENT_UNDO_MS\)/, 1],
-    ['G3 옛 두 인자 최근 문서 되돌리기 부름 0', APP, /undoToast\(text, \(\) => void this\.recent\.restore\(kept\)\.then\(\(\) => this\.renderRecent\(\)\)\);/, 0],
-    ['G4 undoToast 시간 인자(처음 값 10초 — 다른 자리 그대로)', 'src/app/dom.ts', /export function undoToast\(message: string \| readonly \(string \| Node\)\[\], undo: \(\) => void, ms = 10_000\): void \{\s*toast\(message, 'info', ms, \{ label: '되돌리기', run: undo \}\);/, 1],
-    ['G5 설정 「기본값으로」 되돌리기는 두 인자 그대로(10초)', 'src/app/panel-info.ts', /undoToast\('기계·읽기 설정을 기본값으로 돌렸습니다\.', \(\) => host\.setSettings\(\{ \.\.\.host\.settings, \.\.\.Object\.fromEntries\(back\) \}\)\);/, 1],
-    ['G6 공구 「기억 지우기」 되돌리기는 그대로(10초)', 'src/app/sim.ts', /undoToast\('기억한 공구 값을 지웠습니다\.', \(\) => \{/, 1],
+    ['G1 되돌리기 시간 상수 — 24시간(513차부터 dom.ts 하나)', 'src/app/dom.ts', /export const UNDO_MS = 24 \* 60 \* 60 \* 1000;/, 1],
+    ['G2 최근 문서 되돌리기 알림은 두 인자 부름(시간은 undoToast 안 상수)', APP, /undoToast\(text, \(\) => void this\.recent\.restore\(kept\)\.then\(\(\) => this\.renderRecent\(\)\)\);/, 1],
+    ['G3 앱에 따로 둔 최근 문서 시간 상수 0', APP, /RECENT_UNDO_MS/, 0],
+    ['G4 undoToast가 늘 그 상수로(10초 자리 0)', 'src/app/dom.ts', /export function undoToast\(message: string \| readonly \(string \| Node\)\[\], undo: \(\) => void\): void \{\s*toast\(message, 'info', UNDO_MS, \{ label: '되돌리기', run: undo \}\);/, 1],
+    ['G5 설정 「기본값으로」 되돌리기는 두 인자 그대로(513차부터 24시간)', 'src/app/panel-info.ts', /undoToast\('기계·읽기 설정을 기본값으로 돌렸습니다\.', \(\) => host\.setSettings\(\{ \.\.\.host\.settings, \.\.\.Object\.fromEntries\(back\) \}\)\);/, 1],
+    ['G6 공구 「기억 지우기」 되돌리기는 그대로(513차부터 24시간)', 'src/app/sim.ts', /undoToast\('기억한 공구 값을 지웠습니다\.', \(\) => \{/, 1],
   ];
   it.each(GUARDS)('%s', (_what, file, re, n) => {
     expect(count(file, re)).toBe(n);
   });
 
   it('T 되돌리기 알림 시간은 20시간보다 길고 setTimeout 한도(2^31 − 1 ms) 안', () => {
-    const m = /const RECENT_UNDO_MS = ([\d ]+(?:\* [\d ]+)*);/.exec(code(APP));
+    const m = /export const UNDO_MS = ([\d ]+(?:\* [\d ]+)*);/.exec(code('src/app/dom.ts'));
     const ms = m ? m[1]!.split('*').reduce((a, b) => a * Number(b.trim()), 1) : 0;
     expect(ms).toBeGreaterThan(20 * H);
     expect(ms).toBeLessThanOrEqual(2 ** 31 - 1);
