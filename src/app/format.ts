@@ -336,6 +336,11 @@ export function withoutOpenParam(href: string): string {
   return withoutParams(href, /^open$/i);
 }
 
+/** 500차: 시작 인자(?open=·?demo=·?sample)를 뺀 주소 — 그 인자가 여는 것과 다른 문서를 열었을 때(새로 고침이 앞 문서를 다시 열지 않게 — app.ts syncStartArgs) */
+export function withoutStartParams(href: string): string {
+  return withoutParams(href, /^(open|demo|sample)$/i);
+}
+
 /** 공유 받기 실패 알림 글 */
 export function shareErrorText(reason: string): string {
   return reason === 'too-big' ? '공유한 파일이 너무 커서 받지 못했습니다. 열기로 직접 여십시오.' : '공유한 파일을 받지 못했습니다. 열기로 직접 여십시오.';

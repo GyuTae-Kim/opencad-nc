@@ -36,7 +36,7 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, type OpenTarget } from './format';
+import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, withoutStartParams, type OpenTarget } from './format';
 // 유입 ④-1(파일 주소로 열기): 시작 주소 ?open=·「주소로 열기」·공유 링크의 공용 규칙(받을 주소·받기 설정·넘겨진 끝 주소·링크)
 import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import { icon, type IconName } from './icons';
@@ -1464,7 +1464,7 @@ export class NcViewerApp implements PanelHost {
     loadDone('예제 열기');
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     const bytes = new TextEncoder().encode(sample.ncSampleProgram());
-    return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
+    return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, 'sample');
   }
 
   /**
@@ -1496,7 +1496,7 @@ export class NcViewerApp implements PanelHost {
       return false;
     }
     const bytes = new TextEncoder().encode(demo.text);
-    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
+    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, `demo ${id}`);
   }
 
   /**
@@ -1678,6 +1678,7 @@ export class NcViewerApp implements PanelHost {
   /**
    * 파일 열기(data는 워커로 이전되어 비워진다). 열었으면 true.
    * again(215차): 그 열기를 처음부터 다시 하는 길(예제·최근 문서·?open= 주소 — 손에 바이트가 없는 파일 고르기·끌어 놓기·내장 open은 주지 않는다) — 3D 보기 코어 조각을 받지 못했을 때만 쓴다
+   * start(500차): 이 열기가 맞는 시작 인자 — 예제 'sample'·사전 예제 'demo <id>'(주소 열기는 source로) — 다르면 연 뒤 주소에서 시작 인자를 뺀다(syncStartArgs)
    */
   async openBuffer(
     name: string,
@@ -1688,6 +1689,7 @@ export class NcViewerApp implements PanelHost {
     again?: () => unknown,
     source?: string,
     file?: Blob,
+    start?: string,
   ): Promise<boolean> {
     const seq = ++this.loadSeq;
     // 335차(긴 작업 취소): 앞 주소 받기(openUrl)가 아직 돌면 끊는다 — 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 끝까지 받았다(망·메모리). 앞 해석은 client.open이 끝낸다
@@ -1764,6 +1766,7 @@ export class NcViewerApp implements PanelHost {
         }
         throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e, false)}`);
       }
+      this.syncStartArgs(start ?? (source && `url ${source}`));
       attempt.success();
       return true;
     } catch (e) {
@@ -1779,6 +1782,22 @@ export class NcViewerApp implements PanelHost {
       return false;
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
+    }
+  }
+
+  /**
+   * 500차(리드 결정 12-11 — 12-10 「그대로」를 고침, SKP 483과 같은 꼴): 새로 연 문서(how — 예제 'sample'·사전 예제 'demo <id>'·주소 열기 'url <받은 주소>', 그 밖은 없음)가
+   * 주소의 시작 인자(?open=·?demo=·?sample — parseStartParams, 시작과 같은 풀이)가 여는 것이 아니면 그 인자만 주소에서 뺀다(MDN History.replaceState — 지금 기록 항목을 고침,
+   * 새 기록 0; 다른 인자·해시 그대로). 전에는 다른 파일을 연 뒤에도 남아 새로 고침·북마크가 링크 파일·예제를 다시 열었다(받지 않는 ?open=이면 같은 오류 글).
+   * 링크 문서를 보는 동안·같은 링크를 다시 열 때(같은 열쇠)·열기 실패(새 문서 없음 — 부르지 않음)는 주소 그대로
+   */
+  private syncStartArgs(how: string | undefined): void {
+    const r = parseStartParams(location.search, location.href);
+    if (!r || how === (r.kind === 'url' ? `url ${r.url}` : r.kind === 'demo' ? `demo ${r.id}` : r.kind)) return;
+    try {
+      history.replaceState(history.state, '', withoutStartParams(location.href));
+    } catch {
+      /* 주소를 못 바꾸는 환경 */
     }
   }
 

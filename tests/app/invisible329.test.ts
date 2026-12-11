@@ -375,7 +375,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
   ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1 }],
   // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
-  ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 2, 'i18n.ts': 1 }],
+  // 500차: 다른 문서를 연 뒤 시작 인자 빼기(syncStartArgs — withoutStartParams(location.href), 화면 글 아님) 2 → 3
+  ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 3, 'i18n.ts': 1 }],
   ['localStorage 쓰기', /\.setItem\(/, { 'keys.ts': 1, 'panel.ts': 1, 'settings.ts': 1, 'theme.ts': 1 }],
   ['최근 문서 기록', /recent\.add\(/, { 'app.ts': 3 }],
   // 334차: 이름 차례는 recent.ts nameOrder 한곳(정의·sortRecent 부름 — 화면 언어 Intl.Collator, localeCompare 0)
