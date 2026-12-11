@@ -36,12 +36,13 @@ import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMo
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
-import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, type OpenTarget } from './format';
+import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, withoutStartParams, type OpenTarget } from './format';
 // 유입 ④-1(파일 주소로 열기): 시작 주소 ?open=·「주소로 열기」·공유 링크의 공용 규칙(받을 주소·받기 설정·넘겨진 끝 주소·링크)
 import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import { icon, type IconName } from './icons';
 import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, viewKeyOf, writeCharKeysPref } from './keys';
-import { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+// 501차 ⓪: 측정 결과 줄·안내·붙잡은 종류 이름(measure.ts — MEASURE_LOADING·measureHint·measureLines·snapPair·trackMarks)은 문서가 있을 때만 쓰여
+// 판단 띠 조각(doc-late.ts가 다시 내보냄)에서 docLate()로 부른다 — 첫 화면 JS에서 measure.ts를 뺌(모바일 성능 예산 jsBytes)
 import type { MeasureLock } from './measure-lock';
 import type { TrackPick } from './measure-track';
 import { NARROW_WIDTH, NcPanel, loadPanelInfo, type PanelHost } from './panel';
@@ -1464,7 +1465,7 @@ export class NcViewerApp implements PanelHost {
     loadDone('예제 열기');
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     const bytes = new TextEncoder().encode(sample.ncSampleProgram());
-    return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
+    return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, 'sample');
   }
 
   /**
@@ -1496,7 +1497,7 @@ export class NcViewerApp implements PanelHost {
       return false;
     }
     const bytes = new TextEncoder().encode(demo.text);
-    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again);
+    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, `demo ${id}`);
   }
 
   /**
@@ -1678,6 +1679,7 @@ export class NcViewerApp implements PanelHost {
   /**
    * 파일 열기(data는 워커로 이전되어 비워진다). 열었으면 true.
    * again(215차): 그 열기를 처음부터 다시 하는 길(예제·최근 문서·?open= 주소 — 손에 바이트가 없는 파일 고르기·끌어 놓기·내장 open은 주지 않는다) — 3D 보기 코어 조각을 받지 못했을 때만 쓴다
+   * start(500차): 이 열기가 맞는 시작 인자 — 예제 'sample'·사전 예제 'demo <id>'(주소 열기는 source로) — 다르면 연 뒤 주소에서 시작 인자를 뺀다(syncStartArgs)
    */
   async openBuffer(
     name: string,
@@ -1688,6 +1690,7 @@ export class NcViewerApp implements PanelHost {
     again?: () => unknown,
     source?: string,
     file?: Blob,
+    start?: string,
   ): Promise<boolean> {
     const seq = ++this.loadSeq;
     // 335차(긴 작업 취소): 앞 주소 받기(openUrl)가 아직 돌면 끊는다 — 전에는 덮개 밖 「다른 파일 열기」가 앞 결과만 버리고 끝까지 받았다(망·메모리). 앞 해석은 client.open이 끝낸다
@@ -1764,6 +1767,7 @@ export class NcViewerApp implements PanelHost {
         }
         throw new Error(`3D 보기를 만들지 못했습니다: ${errorText(e, false)}`);
       }
+      this.syncStartArgs(start ?? (source && `url ${source}`));
       attempt.success();
       return true;
     } catch (e) {
@@ -1779,6 +1783,22 @@ export class NcViewerApp implements PanelHost {
       return false;
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
+    }
+  }
+
+  /**
+   * 500차(리드 결정 12-11 — 12-10 「그대로」를 고침, SKP 483과 같은 꼴): 새로 연 문서(how — 예제 'sample'·사전 예제 'demo <id>'·주소 열기 'url <받은 주소>', 그 밖은 없음)가
+   * 주소의 시작 인자(?open=·?demo=·?sample — parseStartParams, 시작과 같은 풀이)가 여는 것이 아니면 그 인자만 주소에서 뺀다(MDN History.replaceState — 지금 기록 항목을 고침,
+   * 새 기록 0; 다른 인자·해시 그대로). 전에는 다른 파일을 연 뒤에도 남아 새로 고침·북마크가 링크 파일·예제를 다시 열었다(받지 않는 ?open=이면 같은 오류 글).
+   * 링크 문서를 보는 동안·같은 링크를 다시 열 때(같은 열쇠)·열기 실패(새 문서 없음 — 부르지 않음)는 주소 그대로
+   */
+  private syncStartArgs(how: string | undefined): void {
+    const r = parseStartParams(location.search, location.href);
+    if (!r || how === (r.kind === 'url' ? `url ${r.url}` : r.kind === 'demo' ? `demo ${r.id}` : r.kind)) return;
+    try {
+      history.replaceState(history.state, '', withoutStartParams(location.href));
+    } catch {
+      /* 주소를 못 바꾸는 환경 */
     }
   }
 
@@ -2458,7 +2478,7 @@ export class NcViewerApp implements PanelHost {
     // 원호 접선 잠금으로 찍은 둘째 점은 결과에 "접선 방향"으로(코어 종류는 나란함), 끌어온 축 위에 찍은 점은 "끌어온 점에서 X축"으로(코어 0.16.0),
     // 끌어온 점 안내 선이 만나는 점은 "… · X축 위"처럼(31차 — 이름은 측정 도구 조각이 짓는다)
     const pts = this.viewer?.measurePoints ?? [];
-    const marks = m ? { ...(this.mlock?.tangentResult(m) ? { tangentB: true } : {}), ...trackMarks(pts), ...this.measureTools?.trackDirNames(pts) } : {};
+    const marks = m ? { ...(this.mlock?.tangentResult(m) ? { tangentB: true } : {}), ...docLate().trackMarks(pts), ...this.measureTools?.trackDirNames(pts) } : {};
     d.measure = m && Object.keys(marks).length ? { ...m, ...marks } : m;
     this.panel.onMeasure();
     this.renderStatus();
@@ -3061,9 +3081,10 @@ export class NcViewerApp implements PanelHost {
     this.stWarn.hidden = !wl;
     putLive(this.stWarn, wl);
     // 측정 도구 조각을 받는 동안(받은 뒤 측정을 켠다)
-    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [MEASURE_LOADING] : docLate().selectionSummary(d, this.measuring, this.touch);
+    const late = docLate();
+    const sel: Mixed = this.measureFirstUse.wanted && !this.measuring ? [late.MEASURE_LOADING] : late.selectionSummary(d, this.measuring, this.touch);
     // 측정 결과의 붙잡은 종류(예: 중심 → 끝점)는 이름마다 따로 번역되게 조각으로 붙인다(잠근 선 위에 찍었으면 "잠금")
-    const sp = d.measure ? snapPair(d.measure) : null;
+    const sp = d.measure ? late.snapPair(d.measure) : null;
     // 방향 잠금 안내(첫 점을 찍은 뒤): 잠근 방향이나 Shift·화살표 — 안내 글과 따로 둔다(번역이 안내 글 전체를 찾게)
     const lock = this.measuring ? this.lockHintNow() : null;
     // 고른 것 요약에는 파일 글(작업 파일·이름 붙은 공구·MPR 가공 이름)이 섞인다 — 지금 언어로 옮겨 담는다(54차)
@@ -3207,14 +3228,15 @@ export class NcViewerApp implements PanelHost {
     if (!on || !d || !v) return;
     // 231차: 조각에 모아 알림 칸(mb-text)에는 바뀐 마디만(putLive — 포인터가 바꾼 MeasureLock 열쇠마다 같은 안내를 다시 넣었다)
     const t = document.createDocumentFragment();
+    const late = docLate();
     if (d.measure) {
-      const m = measureLines(d.measure, unitLabel(d.scene.units));
+      const m = late.measureLines(d.measure, unitLabel(d.scene.units));
       t.append(h('b', { class: 'mb-value' }, m.value), h('span', { class: 'mb-sub' }, m.axes));
       // 붙잡은 종류(끝점·가운데 점·중심 — 이름마다 따로 번역되게 조각으로)
-      const sp = snapPair(d.measure);
+      const sp = late.snapPair(d.measure);
       if (sp) t.append(h('span', { class: 'mb-sub mb-snap' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', { class: 'st-lock' }, '잠금')] : [])));
     } else {
-      t.append(h('span', { class: 'mb-hint' }, measureHint(v.measurePointCount, false, this.touch)));
+      t.append(h('span', { class: 'mb-hint' }, late.measureHint(v.measurePointCount, false, this.touch)));
       const lock = this.lockHintNow();
       if (lock) t.append(h('span', { class: 'mb-sub mb-lock-hint' }, lock));
     }
