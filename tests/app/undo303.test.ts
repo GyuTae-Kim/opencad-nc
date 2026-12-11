@@ -5,7 +5,7 @@
  * 실제 앱(jsdom·가짜 뷰어·해석은 parseForView — sim-timers262 꼴, 깎기 워커는 받기만, 최근 문서는 메모리 바탕 tests/app/recent-memory.ts)에서 일마다 한 번 누른 뒤:
  * - (가)(나) 지우기 자체는 그대로(곧바로 지움)이고 「…지웠습니다」 알림에 「되돌리기」 단추가 있다(확인 상자 없이 — 잇단 지우기를 막지 않음)
  * - (다) 되돌리기를 누르면 원래대로 — 최근 문서는 차례·크기·마지막 연 시각·파일 수·바이트, 설정·공구 표는 값(저장소까지). 그 사이 다른 탭이 바꾼 것은 둔다
- * - (바) 되돌리기 없이 시간이 지나면(가짜 시계 — 9초에는 아직 떠 있고 10초 뒤 닫힘) 지운 그대로
+ * - (바) 되돌리기 없이 시간이 지나면(가짜 시계 — 설정·공구는 9초에는 아직 떠 있고 10초 뒤 닫힘, 최근 문서는 512차부터 24시간) 지운 그대로
  * - (마) 알림은 role=status, 되돌리기 단추의 설명이 그 알림이고, 새 원문 넷이 네 사전에 한글 없이 있다
  * 어긴 것은 목록 전체를 메시지로 낸다. 파일 끝: 가짜 시계·전역 가짜를 되돌린다(ci-guard 18·19번 — 앱 시계는 tests/file-end-timers.ts·useSimTimers).
  */
@@ -312,7 +312,9 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 
-  it('U1·U2 (바) 되돌리기 없이 시간이 지나면: 9초에는 알림이 남아 있고 10초 뒤 닫히며 지운 그대로(가짜 시계)', async () => {
+  // 512차: 최근 문서 되돌리기 알림은 24시간(app.ts RECENT_UNDO_MS — 2.2.1 20 Hour Exception, 되살릴 다른 길 없음). 전에는 9초에 남고 10초 뒤 닫힘을 셌다
+  it('U1·U2 (바) 되돌리기 없이 시간이 지나면: 24시간 − 1초에는 알림이 남아 있고 24시간 뒤 닫히며 지운 그대로(가짜 시계)', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
     const bad: string[] = [];
     const b = seeded();
     makeApp(b);
@@ -321,20 +323,20 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
     rowOf('c.nc')!.querySelector<HTMLButtonElement>('.recent-del')!.click();
     await flush();
     if (!undoOf(toastOf(removedText('c.nc')))) bad.push('U1 (바) 지운 뒤 되돌리기 알림 없음');
-    await vi.advanceTimersByTimeAsync(9000);
-    if (!undoOf(toastOf(removedText('c.nc')))) bad.push('U1 (나) 9초에 되돌리기 알림이 이미 닫힘(9~10초여야)');
+    await vi.advanceTimersByTimeAsync(DAY - 1000);
+    if (!undoOf(toastOf(removedText('c.nc')))) bad.push('U1 (나) 24시간 − 1초에 되돌리기 알림이 이미 닫힘');
     await vi.advanceTimersByTimeAsync(1100);
     await flush();
-    if (toastOf(removedText('c.nc'))) bad.push('U1 (바) 10초 뒤에도 알림이 남음');
+    if (toastOf(removedText('c.nc'))) bad.push('U1 (바) 24시간 뒤에도 알림이 남음');
     if (rows().join() !== 'a.nc,b.nc' || b.entries.has(recentId('c.nc', C.byteLength))) bad.push(`U1 (바) 시간이 지난 뒤 지운 것이 돌아옴(${rows().join(',')})`);
     document.querySelector<HTMLButtonElement>('.recent-clear')!.click();
     await flush();
     if (!undoOf(toastOf(CLEARED))) bad.push('U2 (바) 모두 지운 뒤 되돌리기 알림 없음');
-    await vi.advanceTimersByTimeAsync(9000);
-    if (!undoOf(toastOf(CLEARED))) bad.push('U2 (나) 9초에 되돌리기 알림이 이미 닫힘');
+    await vi.advanceTimersByTimeAsync(DAY - 1000);
+    if (!undoOf(toastOf(CLEARED))) bad.push('U2 (나) 24시간 − 1초에 되돌리기 알림이 이미 닫힘');
     await vi.advanceTimersByTimeAsync(1100);
     await flush();
-    if (toastOf(CLEARED)) bad.push('U2 (바) 10초 뒤에도 알림이 남음');
+    if (toastOf(CLEARED)) bad.push('U2 (바) 24시간 뒤에도 알림이 남음');
     if (rows().length || b.entries.size) bad.push(`U2 (바) 시간이 지난 뒤 지운 것이 돌아옴(${rows().join(',')} · ${b.entries.size})`);
     vi.useRealTimers();
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);

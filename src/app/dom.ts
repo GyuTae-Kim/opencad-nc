@@ -294,9 +294,10 @@ export function toast(message: string | readonly (string | Node)[], kind: 'info'
 /**
  * 303차(실수 회복 — 휴대폰에서 옆 단추를 잘못 누른 한 번): 다시 만들 수 없는 사용자 자료를 지운 알림에 「되돌리기」(10초 — 누르면 undo, 그냥 두거나 ✕로 닫으면 지운 그대로).
  * 확인 상자보다 가볍다(잇단 지우기를 막지 않는다). 같은 글 알림 하나(211차)·멈춤(157·230·271차)은 toast 그대로
+ * 512차: 시간은 인자(처음 값 10초) — 최근 문서는 24시간(app.ts RECENT_UNDO_MS — WCAG 2.2.1 20 Hour Exception, STEP 503과 같은 꼴)
  */
-export function undoToast(message: string | readonly (string | Node)[], undo: () => void): void {
-  toast(message, 'info', 10_000, { label: '되돌리기', run: undo });
+export function undoToast(message: string | readonly (string | Node)[], undo: () => void, ms = 10_000): void {
+  toast(message, 'info', ms, { label: '되돌리기', run: undo });
 }
 
 /** 230차: 시간으로 닫는 칸(holdOpen)마다 포인터가 올라 있는가·걸린 닫기와 그 시간·타이머·다시 재기 */
