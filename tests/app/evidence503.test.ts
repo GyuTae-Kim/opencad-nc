@@ -331,6 +331,8 @@ const simDone = (api: Api): boolean => {
 };
 const simFailed = (): boolean => !!document.getElementById('sim-status')?.hasAttribute('data-fail');
 const storedDia = (): number | undefined => (JSON.parse(localStorage.getItem('opencad-nc.sim.tools') ?? '{}') as Record<string, { diameter?: number }>)['1']?.diameter;
+/** 504차: 설정 저장 글의 G54 원점 X(저장값 조건 — C2 받는 단계) */
+const storedOffX = (): number | null | undefined => (JSON.parse(localStorage.getItem('opencad-nc.settings') ?? '{}') as { offsetMm?: (number | null)[] }).offsetMm?.[0];
 
 async function start(lathe: boolean): Promise<{ app: NcViewerApp; api: Api }> {
   history.replaceState(null, '', '/opencad-nc/');
@@ -398,7 +400,9 @@ describe('503차 ③ 정보 탭 좌표·노즈 R 칸의 뜻 있는 범위 — mi
   ] as const)('C2 G54 원점 X %s → %j(차례대로 — 범위 밖은 앞 값)', async (v, want) => {
     const n = fake.opens.length;
     const got = look(put(GX, v));
-    if (got[0] === null) await until(() => fake.opens.length > n && !!api.state.parsed && !!input(GX));
+    // 504차: X 한 축만 바꾸면 세 축이 다 차지 않아 기계 원점이 그대로 — 다시 읽기가 없다(503차 가정 틀림 — 8초 마감을 다 씀).
+    // 다시 읽기가 있으면 그것을, 없으면 설정 저장 글의 X가 넣은 값이 될 때를 기다린다(판정은 같은 단언 — 시간만 줄임)
+    if (got[0] === null) await until(() => !!input(GX) && ((fake.opens.length > n && !!api.state.parsed) || storedOffX() === Number(v)));
     expect([...got, app.settings.offsetMm[0]]).toEqual(want);
   });
 
