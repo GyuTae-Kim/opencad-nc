@@ -41,20 +41,12 @@ export interface LatheToolSetting {
 
 export const SETTINGS_KEY = 'opencad-nc.settings';
 
+/**
+ * 기본값 = 빈 저장 글을 읽은 값(급속 속도·공구 교환 시간 비움, 블록 건너뛰기·도그레그·실제 크기 끔, H/D 번호 확인 켬, 좌표·범위 비움, 선반 공구 표 비움).
+ * 504차: 칸마다의 기본값은 parseSettings 한 곳에 — 같은 값을 따로 적던 묶음을 빼 첫 화면 바이트를 줄임(값·칸 차례 같음)
+ */
 export function defaultSettings(): NcSettings {
-  return {
-    rapidFeedMm: null,
-    toolChangeSec: null,
-    blockDelete: false,
-    checkToolNumbers: true,
-    dogleg: false,
-    offsetMm: [null, null, null],
-    referenceMm: [null, null, null],
-    limitMin: [null, null, null],
-    limitMax: [null, null, null],
-    toolSize: false,
-    latheTools: {},
-  };
+  return parseSettings('{}');
 }
 
 /** 선반 공구 표 한 칸 정리: 노즈 반지름은 0보다 큰 수, 방향은 1~9의 정수(그 밖은 비움). 둘 다 비면 null */
@@ -115,17 +107,10 @@ export function parseSettings(text: string | null): NcSettings {
   };
 }
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function loadSettings(): NcSettings {
   try {
-    return parseSettings(storage()?.getItem(SETTINGS_KEY) ?? null);
+    // 504차: 저장소가 없거나 닿기만 해도 던지면(SecurityError) 아래 catch가 기본값 — 같은 일을 하던 storage() 도우미를 빼 첫 화면 바이트를 줄임(동작 같음)
+    return parseSettings(localStorage.getItem(SETTINGS_KEY));
   } catch {
     return defaultSettings();
   }
@@ -176,10 +161,26 @@ export function saveValue(key: string, now: unknown, was?: unknown, read?: () =>
 /**
  * 287차: 저장소의 지금 설정 — 이 판이 아는 칸은 걸러 읽은 값(망가진 값은 고쳐 쓴다), 모르는 칸(새 판 탭이 쓴 것)은 그대로 둔다.
  * 전에는 걸러 읽은 값만이라 이 탭이 한 칸을 바꾸면 새 판 탭이 쓴 칸을 말없이 지웠다(옛 판 탭이 열려 있는 채 새 판이 배포된 때)
+ * 504차: 선반 공구 칸 안의 모르는 칸(새 판이 공구마다 더한 칸)도 지닌다 — 노즈 R·방향은 걸러 읽은 값, `__proto__`는 빼고, 글로 다시 쓸 수 없는 깊은 칸이 있으면
+ * 그 공구는 걸러 읽은 값만(쓰기가 막히지 않게). 전에는 걸러 읽은 칸으로 덮어 설정 하나만 바꿔도 지웠다(Protocol Buffers Unknown Fields — 안긴 메시지도 모르는 칸을 지님; SKP 488 꼴)
  */
 function storedSettings(): unknown {
   const t = localStorage.getItem(SETTINGS_KEY);
-  return { ...storedObject(t), ...parseSettings(t) };
+  const raw = storedObject(t);
+  const s = parseSettings(t);
+  for (const k in s.latheTools) {
+    // 걸러 읽은 칸이 있으면 날 값의 latheTools는 칸 묶음이다(latheTools()가 plain만 읽음)
+    const r = (raw?.latheTools as Record<string, unknown>)[k];
+    // Object.assign은 `__proto__` 열쇠를 제 칸으로 옮기지 않는다(대입 — 그 객체의 물려받는 꼴만, 글로 내지 않음)
+    const o = Object.assign({}, plain(r) ? r : {}, s.latheTools[k]);
+    try {
+      JSON.stringify(o);
+      s.latheTools[k] = o;
+    } catch {
+      /* 다시 쓸 수 없는 깊은 칸 — 그 공구는 걸러 읽은 값만 */
+    }
+  }
+  return { ...raw, ...s };
 }
 
 /** 252차: was(이 탭이 바꾸기 전 설정)를 주면 저장소를 다시 읽어 바꾼 칸만 얹는다(mergeChanged), 없으면 통째로(「기본값으로」). 277차: saveValue 한 길 */

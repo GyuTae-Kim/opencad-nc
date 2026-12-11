@@ -478,7 +478,8 @@ describe('정적 글(287차)', () => {
     if (!set.includes('export function storedObject(text: string | null): Record<string, unknown> | null {')) bad.push('settings.ts storedObject 없음');
     if (!set.includes('const o = storedObject(text);')) bad.push('parseSettings가 storedObject로 읽지 않음');
     if (!set.includes('if (plain(v))')) bad.push('latheTools가 배열을 묶음으로 읽음');
-    if (!set.includes('return { ...storedObject(t), ...parseSettings(t) };')) bad.push('saveSettings 읽기가 모르는 칸을 남기지 않음');
+    // 504차: 같은 뜻(날 값 위에 걸러 읽은 값) — 선반 공구 칸 안 모르는 칸을 얹으려 두 값을 이름(raw·s)에 담았다
+    if (!set.includes('const raw = storedObject(t);') || !set.includes('return { ...raw, ...s };')) bad.push('saveSettings 읽기가 모르는 칸을 남기지 않음');
     const sv = set.slice(set.indexOf('export function saveValue('), set.indexOf('export function saveSettings('));
     const at = sv.indexOf('JSON.stringify(base) === JSON.stringify(now)');
     if (!(at > 0 && sv.indexOf('try {') >= 0 && sv.indexOf('try {') < at)) bad.push('saveValue 같은 값 견줌이 try 밖');
