@@ -306,6 +306,9 @@ const SITES: readonly Site[] = [
   // 판재 따라가기 고르기 — 끌기가 아닌 걸음·그새 다른 문서면 넣지 않음)
   { row: 'T13', file: `${A}dom.ts`, line: 'clearTimeout(s.t);', guard: '거둠' },
   { row: 'T13', file: `${A}dom.ts`, line: 'if (wait > 0) s.t = setTimeout(() => calm(key, put), wait);', guard: '거둠' },
+  // 498차: 그래픽 문맥을 잃은 뒤 10초 할 일 안내(SKP 480과 같은 꼴) — 되찾음이 거두고, 울릴 때 그 잃음 안내가 아니면 아무것도 하지 않음
+  { row: 'T14', file: `${A}app.ts`, line: 'stuck = setTimeout(() => {', guard: '거둠' },
+  { row: 'T14', file: `${A}app.ts`, line: 'clearTimeout(stuck);', guard: '거둠' },
   { row: 'R6', file: `${A}measure-lock.ts`, line: 'this.raf = requestAnimationFrame(() => {', n: 2, guard: '해 없음' },
   { row: 'R7', file: `${A}measure-lock.ts`, line: 'requestAnimationFrame(() => {', guard: '차례' },
   { row: 'R8', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '해 없음' },
@@ -376,9 +379,10 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5. 288차: panel.ts findScan 거두기 하나(T6) — clearTimeout 5 → 6
     // 유입 ④-2: share-file.ts 공유용 HTML 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 13 → 14
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([14, 6, 13, 1, 2, 3, 1]);
-    // 짝 없는 시계·rAF 20(거둠 1·살아 있음 5·차례 4·해 없음 10) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)
-    const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13']);
+    // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([15, 7, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 20(거둠 1·살아 있음 5·차례 4·해 없음 10) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
+    const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
     expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 10]);

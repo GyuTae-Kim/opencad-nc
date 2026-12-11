@@ -366,7 +366,8 @@ const codeLines = (f: string): string[] => read(f).split('\n').filter((l) => !/^
 /** progress.md 1A 표: 파일마다 rAF·setTimeout을 거는 수(late-callback239와 같은 셈 — 한 줄에 둘이면 둘)와 멈춤 길 */
 const ARMS: Readonly<Record<string, { readonly raf: number; readonly timeout: number; readonly row: string }>> = {
   'src/app/aim.ts': { raf: 0, timeout: 1, row: 'S6 — 손가락 누름 한 번, 움직임·뗌·둘째 손가락·숨김이 거둠' },
-  'src/app/app.ts': { raf: 8, timeout: 3, row: 'S7~S13 — 한 번짜리 + 재생 고리(끝·멈춤·문서 없음에 다시 걸지 않음)' },
+  // 498차: 문맥 잃음 할 일 안내 시계(잃음마다 한 번 — 되찾음이 거두고 다시 걸지 않음) timeout 3 → 4
+  'src/app/app.ts': { raf: 8, timeout: 4, row: 'S7~S13 — 한 번짜리 + 재생 고리(끝·멈춤·문서 없음에 다시 걸지 않음) · 498차 잃음 할 일 안내 한 번' },
   'src/app/dom.ts': { raf: 0, timeout: 2, row: 'S1·S2 — 알림 칸 묶기·알림 닫기 한 번(포인터·초점 위면 걸지 않음)' },
   'src/app/measure-lock.ts': { raf: 3, timeout: 0, row: 'S20·S21 — 입력마다 한 번(그새 입력이 또 오면 한 번 더)' },
   'src/app/panel.ts': { raf: 2, timeout: 1, row: 'S3~S5 — 한 번짜리·찾기 미룸(다음 입력이 거둠)' },

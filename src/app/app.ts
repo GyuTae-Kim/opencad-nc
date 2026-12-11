@@ -2204,13 +2204,26 @@ export class NcViewerApp implements PanelHost {
     // 198차: 안내는 알림 영역이 아니다(role=status로 글과 함께 새로 붙어 첫 글을 읽지 않을 수 있었다) — 같은 글을 미리 붙여 둔 알림 영역에 잃을 때 한 번,
     // 되찾으면 비운다(다음에 잃을 때 같은 글도 바뀜이 되게)
     // 285차: 보이는 안내는 aria-hidden — 알림 영역(1화소로 자른 칸도 화면 읽기에 남음)과 같은 글이라 읽기 모드에서 두 번 읽혔다(197차 깎기 칩 꼴: 알림은 영역이 한 번)
+    // 498차(리드 결정 12-11 — SKP 480과 같은 꼴: WebGL 규격의 문맥 되돌림 「Await a restorable drawing buffer」에는 기한이 없어 브라우저가 끝내 돌려주지 않을 수 있다):
+    // 잃은 뒤 10초 안에 되찾지 못하면 안내 글을 할 일로 바꾼다(전에는 「다시 준비하는 중」이 끝까지 남았다). 알림 영역은 아직 잃음 글이거나 빈 때(언어를 바꾸면 비움)만 —
+    // 그사이 판단 띠 새 줄 같은 다른 알림이 들어왔으면 덮지 않는다. 잃을 때마다 새 시계, 되찾으면 거둔다. 인쇄 덩이는 안내를 숨기지 않아(262차) 종이의 빈 3D 칸에도 이 글
     let lost: HTMLElement | null = null;
+    let stuck: ReturnType<typeof setTimeout> | undefined;
     v.onContextLost(() => {
       if (lost) return;
       this.viewEl.append((lost = h('div', { class: 'gl-lost', 'aria-hidden': 'true' }, '그래픽을 다시 준비하는 중…')));
       this.said.textContent = lost.textContent;
+      const note = lost;
+      stuck = setTimeout(() => {
+        if (lost !== note) return;
+        const todo = '브라우저가 그래픽 장치를 아직 되돌려 주지 않았습니다. 계속 이대로면 페이지를 새로 고친 뒤 파일을 다시 여세요.';
+        const said = this.said.textContent;
+        if (!said || said === note.textContent) this.said.textContent = todo;
+        note.textContent = todo;
+      }, 10_000);
     });
     v.onContextRestore(() => {
+      clearTimeout(stuck);
       lost?.remove();
       lost = null;
       this.said.textContent = '';

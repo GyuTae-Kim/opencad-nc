@@ -600,6 +600,7 @@
   "보정 경로(공구 중심)": "Korrekturweg (Werkzeugmitte)",
   "보정 경로(가상 공구 끝)": "Korrekturweg (gedachte Werkzeugspitze)",
   "그래픽을 다시 준비하는 중…": "Grafik wird neu vorbereitet …",
+  "브라우저가 그래픽 장치를 아직 되돌려 주지 않았습니다. 계속 이대로면 페이지를 새로 고친 뒤 파일을 다시 여세요.": "Der Browser hat das Grafikgerät noch nicht zurückgegeben. Wenn das so bleibt, laden Sie die Seite neu und öffnen Sie die Datei erneut.",
   "보정 구간({0}번 줄): 선반 공구 방향(1~9)을 몰라 노즈 반지름 중심 경로로 그림": "Korrekturabschnitt (Zeile {0}): Orientierung des Drehwerkzeugs (1–9) unbekannt — als Weg des Schneidenradius-Mittelpunkts gezeichnet",
   "선반 공구 방향 번호는 LinuxCNC 설명서의 그림대로 읽음 — 다른 컨트롤러는 번호가 다를 수 있음": "Orientierungsnummern von Drehwerkzeugen werden wie in der Abbildung des LinuxCNC-Handbuchs gelesen — andere Steuerungen können anders nummerieren",
   "G41.1/G42.1 L(선반 공구 방향)이 0~9의 정수가 아님 — LinuxCNC는 오류, 방향 없이 그림": "G41.1/G42.1 L (Orientierung des Drehwerkzeugs) ist keine ganze Zahl von 0 bis 9 — in LinuxCNC ein Fehler, ohne Orientierung gezeichnet",
