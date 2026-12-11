@@ -121,7 +121,8 @@ const NUMBERS: readonly (readonly [string, string, string | null, string | null]
   // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — max 1000000·3600은 tests/app/evidence502)
   ['급속 속도(mm/분)', '이름', '1', 'any'],
   ['공구 교환 시간(초)', '이름', '0', 'any'],
-  ...['G54 원점의 기계 좌표(mm)', 'G28 기준점 기계 좌표(mm)', '허용 범위 최소(mm)', '허용 범위 최대(mm)'].flatMap((k) => ['X', 'Y', 'Z'].map((a) => [`${k} — ${a}`, '이름', null, 'any'] as const)),
+  // 503차: 좌표 칸 열둘에 뜻 있는 범위 min -100000(max 100000은 tests/app/evidence503)
+  ...['G54 원점의 기계 좌표(mm)', 'G28 기준점 기계 좌표(mm)', '허용 범위 최소(mm)', '허용 범위 최대(mm)'].flatMap((k) => ['X', 'Y', 'Z'].map((a) => [`${k} — ${a}`, '이름', '-100000', 'any'] as const)),
   ...['X 범위', 'Y 범위', 'Z 범위(바닥 ~ 윗면)'].flatMap((k) => ['최소', '최대'].map((m) => [`${k} — ${m}`, '단위 줄', null, 'any'] as const)),
   ['T1 지름', '열 머리', '0', 'any'],
   ['T1 모서리 R', '설명', '0', 'any'],

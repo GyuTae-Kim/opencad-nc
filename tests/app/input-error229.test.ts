@@ -379,7 +379,8 @@ describe('229차 입력 오류 알림(WCAG 3.3.1·3.3.3) — 받지 않는 값�
         .join('\n');
       const msgs = [...code.matchAll(/const (NUM_[A-Z]+) = '([^']+)';/g)].map((m) => m[2]);
       // 502차: 정보 탭 두 칸의 범위 글 둘(급속 속도·공구 교환 시간 — 받는 꼴 글로는 맞지 않는 범위 밖 값, tests/app/evidence502)이 더해짐
-      const RANGE = ['1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.'];
+      // 503차: 좌표·노즈 R(정보 탭)·공구 지름(깎기 탭)의 범위 글 셋(tests/app/evidence503)이 더해짐
+      const RANGE = ['1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.', '-100,000~100,000 사이의 수를 넣으십시오.', '0~100 사이의 수를 넣으십시오.', '0~1,000 사이의 수를 넣으십시오.'];
       expect(msgs.every((m) => [POS, NONNEG, ANY, ...RANGE].includes(m!)) && msgs.length > 0, `${file}: ${msgs.join(' / ')}`).toBe(true);
       const calls = [...code.matchAll(/readNum\(([^\n]*)/g)].map((m) => m[1]!).filter((a) => !/^\w+: HTMLInputElement/.test(a));
       expect(calls.length, file).toBeGreaterThan(0);

@@ -166,20 +166,30 @@ function readPrefs(): Prefs {
  * 정보 탭 readNum(168차)과 같은 꼴 — 이 칸들은 빈 칸에 기본값이 없어 빈 칸도 받지 않는 값(그 함수를 가져오면 정보 탭 조각을 끌어와 여기 둔다).
  * 229차(WCAG 3.3.1·3.3.3): 받지 않는 값이면 받는 꼴 글(msg — ok와 같은 말)을 칸에 잇는다(fieldError)
  */
-function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true): number | undefined {
+function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true, range?: NumRange): number | undefined {
   const t = el.value.trim();
   const n = Number(t);
   const bad = el.validity.badInput || t === '' || !(Number.isFinite(n) && ok(n));
-  fieldError(el, bad ? msg : null);
+  // 503차: ok는 받아도 칸의 뜻 있는 범위 밖이면 범위 글(정보 탭 502차 꼴 — 0 이하는 msg 그대로)
+  const why = bad ? msg : range && (n < range[0] || n > range[1]) ? range[2] : null;
+  fieldError(el, why);
   const k = numName.get(el);
-  if (k && bad && !el.validity.badInput) typed.set(k, [el.value, msg]);
+  if (k && why && !el.validity.badInput) typed.set(k, [el.value, why]);
   else if (k) typed.delete(k);
-  return bad ? undefined : n;
+  return why ? undefined : n;
 }
 
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 정보 탭 조각 panel-info.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
+/**
+ * 503차: 칸의 뜻 있는 범위(최소·최대·범위 글 — 정보 탭 panel-info.ts 502차 꼴, 그 조각을 끌어오지 않게 여기 따로) — HTML number의 min·max와
+ * 밖이면 틀림 표시·범위 글(WCAG 3.3.1·3.3.3). 공구 지름은 문서 단위 0~1,000(페이스 밀 수백 mm보다 넉넉): 전에는 약 2.7e154를 넘으면
+ * 볼·불 노즈 아랫면 셈이 넘쳐 소재가 바닥까지 깎인 모양, 1e39면 자동 소재가 float32 밖이라 소재 상자 오류 글이었다
+ */
+type NumRange = readonly [min: number, max: number, msg: string];
+const NUM_DIA = '0~1,000 사이의 수를 넣으십시오.';
+const DIA_RANGE: NumRange = [0, 1000, NUM_DIA];
 /**
  * 322차(WCAG 3.3.5 문맥 도움): 공구 표 모서리 R(불 노즈)·끝 각(드릴·V 날) 칸은 받는 범위가 화면 어디에도 없었고, 넘는 값은 오류 없이 끝 값으로 깎았다
  * (src/sim/tool.ts simTool — 모서리 R은 공구 반지름까지, 끝 각은 1~179; 다시 그린 칸이 끝 값으로 바뀜). 모서리 R은 보이는 열 머리에 단위도 없었다 —
@@ -207,6 +217,8 @@ const axisOk = (b: SimBox, a: number): boolean => b.max[a]! > b.min[a]! && [b.mi
 /** 229차: 오류 글을 단 칸 → 그 원문(196차 keepTyped가 다시 그린 칸에 옮긴다) */
 const errOf = new WeakMap<HTMLInputElement, string>();
 let errN = 0;
+/** 503차: 풀이 줄(num-err)이 지금 보이는 원문 */
+const errMsg = new WeakMap<Element, string>();
 
 /**
  * 307차(WCAG 3.3.7 — 받지 않은 글, 정보 탭 panel-info.ts와 같은 꼴): 숫자 칸 → 칸 열쇠(renderTab이 tabEls에서 — 번역층이 옮기기 전 원문), 열쇠 → [받지 않은 친 글, 받는 꼴 글].
@@ -239,6 +251,9 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
       if (cell) cell.append(p);
       else row.after(p);
     }
+    // 503차: 한 칸에 글이 둘(받는 꼴·범위)이 되어 남은 풀이 줄의 글도 바꾼다(정보 탭 502차 꼴 — 번역층은 원문으로 다시 옮김)
+    else if (errMsg.get(p) !== msg) p.textContent = msg;
+    errMsg.set(p, msg);
     el.setAttribute('aria-describedby', p.id);
     return;
   }
@@ -1296,10 +1311,10 @@ export class SimView {
       for (const k of SIM_TOOL_KINDS) kind.append(h('option', { value: k }, KIND_LABEL[k]));
       kind.value = r.tool.kind;
       kind.addEventListener('change', () => this.setTool(r, { kind: kind.value as SimToolKind }));
-      const dia = h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', class: 'num-input', ...label('지름') });
+      const dia = h('input', { type: 'number', step: 'any', min: 0, max: DIA_RANGE[1], inputmode: 'decimal', class: 'num-input', ...label('지름') });
       dia.value = String(r.tool.diameter);
       dia.addEventListener('change', () => {
-        const n = readNum(dia, NUM_POS, (x) => x > 0);
+        const n = readNum(dia, NUM_POS, (x) => x > 0, DIA_RANGE);
         if (n !== undefined) this.setTool(r, { diameter: n });
       });
       let extra: HTMLElement | string = '';

@@ -707,6 +707,14 @@ const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 type NumRange = readonly [min: number, max: number, msg: string];
 const NUM_RAPID = '1~1,000,000 사이의 수를 넣으십시오.';
 const NUM_CHANGE = '0~3,600 사이의 수를 넣으십시오.';
+/**
+ * 503차: 같은 꼴로 좌표 칸(G54 원점·G28 기준점·허용 범위 — 기계 좌표 mm) ±100,000(100 m — 가장 큰 공작 기계 축 이동 수십 m보다 넉넉)과
+ * 선반 노즈 R 0~100 mm(인서트 노즈 반지름 수 mm보다 넉넉 — 0 이하는 받는 꼴 글 그대로). 전에는 Number.MAX_VALUE 같은 값도 받았다
+ */
+const NUM_COORD = '-100,000~100,000 사이의 수를 넣으십시오.';
+const NUM_NOSE = '0~100 사이의 수를 넣으십시오.';
+const COORD_RANGE: NumRange = [-1e5, 1e5, NUM_COORD];
+const NOSE_RANGE: NumRange = [0, 100, NUM_NOSE];
 let errN = 0;
 /** 502차: 풀이 줄(num-err)이 지금 보이는 원문 */
 const errMsg = new WeakMap<Element, string>();
@@ -783,6 +791,9 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
             },
             'XYZ'[a]!,
             true,
+            undefined,
+            NUM_ANY,
+            COORD_RANGE,
           ),
         ),
       ),
@@ -846,7 +857,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTM
   const rows = keys.map((key) => {
     const cur = host.settings.latheTools[key];
     // 183차(WCAG 2.5.3): 이름은 보이는 줄 이름의 앞 조각 그대로(「노즈 반지름」이면 보이는 「R」을 품지 않아 음성 입력으로 부를 수 없었다)
-    const r = h('input', { type: 'number', step: 'any', min: '0', inputmode: 'decimal', class: 'num-input', 'aria-label': `T${key} 노즈 R(mm)`, placeholder: 'R' });
+    const r = h('input', { type: 'number', step: 'any', min: '0', max: String(NOSE_RANGE[1]), inputmode: 'decimal', class: 'num-input', 'aria-label': `T${key} 노즈 R(mm)`, placeholder: 'R' });
     numName.set(r, `T${key} 노즈 R(mm)`);
     r.value = cur?.radiusMm != null ? String(cur.radiusMm) : '';
     const q = h('select', { class: 'select', 'aria-label': `T${key} 공구 방향` });
@@ -854,7 +865,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTM
     q.value = cur?.orientation != null ? String(cur.orientation) : '';
     // 168차: 노즈 R의 0·음수·읽지 못한 글은 기억한 반지름을 지우지 않고 칸에 aria-invalid(readNum). 그런 칸인 채 방향을 고르면 반지름은 기억한 값으로
     const apply = (fromRadius: boolean): void => {
-      const n = readNum(r, NUM_POS, (x) => x > 0);
+      const n = readNum(r, NUM_POS, (x) => x > 0, NOSE_RANGE);
       if (n === undefined && fromRadius) return;
       save(key, n === undefined ? (host.settings.latheTools[key]?.radiusMm ?? null) : n, q.value ? Number(q.value) : null);
     };

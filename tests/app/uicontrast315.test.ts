@@ -261,7 +261,8 @@ const PAIRS: readonly Pair[] = [
   C('N4b', ".num-input[aria-invalid='true']", 'border-color', [IN], '지킴', '받지 않는 값 ↔ 칸 바탕'),
   C('N5', '.group-item input', 'accent-color', [P], '지킴', '체크 상자 켬 채움(끔 테두리는 브라우저 기본 — 셈 밖)'),
   C('N6', ".play input[type='range']", 'accent-color', [P], '지킴', '패널 재생 위치 막대 채움·손잡이'),
-  C('N7', '.panel-grip::after', 'background', [TB], '결정 거리 ①', '좁은 화면 시트 크기 손잡이 막대 ↔ 패널 머리', { media: NARROW }),
+  // 503차: 결정 거리 ① → 고침 — 손잡이 막대를 칸 테두리 토큰 --border-input으로 보통 화면도 3:1(1.4.11 — 끌고 누르는 구성 요소를 알리는 유일한 표시, tests/app/evidence503)
+  C('N7', '.panel-grip::after', 'background', [TB], '고침', '좁은 화면 시트 크기 손잡이 막대 ↔ 패널 머리', { media: NARROW }),
   // (나) 단추 경계 — 글·아이콘이 단추를 알린다
   C('B1', '.btn.small', 'border', [P], '경계 불요', '작은 단추(재생·걷기) 테두리'),
   C('B2', '.mb-btn', 'border', FLOAT_W, '경계 불요', '측정·재생·판단 띠 단추 테두리(흰 장면)'),
@@ -293,7 +294,8 @@ const PAIRS: readonly Pair[] = [
   C('I2', '.toggle', 'color', [P], '지킴', '공구 눈'),
   C('I2b', '.toggle', 'color', [P, SOFT], '지킴', '강조한 줄의 공구 눈'),
   C('I3', '.toggle.off', 'color', [P], '지킴', '숨긴 공구 눈'),
-  C('I3b', '.toggle.off', 'color', [P, SOFT], '결정 거리 ①', '강조한 줄의 숨긴 눈(301차 A14b)'),
+  // 503차: 결정 거리 ① → 고침 — 흐린 글 토큰을 보통 화면도 1.4.3 꼴로 올려(tests/app/evidence503) 강조한 줄 위 눈 아이콘도 3:1
+  C('I3b', '.toggle.off', 'color', [P, SOFT], '고침', '강조한 줄의 숨긴 눈(301차 A14b)'),
   C('I4', '.code-search .find-icon', 'color', [P], '지킴', '찾기 칸 돋보기'),
   C('I5', '.toast-x', 'color', [TOAST], '지킴', '알림 ✕'),
   C('I6', '.recent-del', 'color', [P], '지킴', '최근 문서 지우기'),
@@ -301,7 +303,8 @@ const PAIRS: readonly Pair[] = [
   C('I7b', '.tbtn', 'color', [TT], '지킴', '제목 막대 아이콘'),
   C('I8', '.dz-icon', 'color', [P, SOFT], '지킴', '열기 칸 아이콘'),
   C('I9', '.privacy svg', 'color', [APP], '지킴', '내 컴퓨터 안 처리 아이콘'),
-  C('I10', '.vlist-row.warn .ln', 'color', [P], '결정 거리 ①', '경고 난 줄 ▲·줄 번호(301차 C1)'),
+  // 503차: 결정 거리 ① → 고침 — 경고 줄 번호를 고정 #e8a33d에서 테마의 경고 색 var(--warn)으로(tests/app/evidence503)
+  C('I10', '.vlist-row.warn .ln', 'color', [P], '고침', '경고 난 줄 ▲·줄 번호(301차 C1)'),
   C('I11', '.sec-handle', 'border', [VIEW], '판단', '단면 손잡이(코어 단면 색과 짝 — 259차 색 그대로)'),
   C('I12', '.aim-reticle', 'color', [VIEW], '지킴', '정밀 조준 십자선'),
 ];

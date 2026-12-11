@@ -404,8 +404,9 @@ describe('280차 숫자 칸 경계값 견딤 — 빈 칸·0·음수·무한대·
     // 502차: 두 칸에 뜻 있는 범위(급속 1~1,000,000 mm/분·공구 교환 0~3,600초) — 1e-39·1e39·아주 큰 수는 이제 받지 않음(틀림 표시·앞 값)
     const rapid: Field = { label: '급속 속도(mm/분)', used: () => app.settings.rapidFeedMm, accept: 'pos', range: [1, 1e6], empty: 'default', dflt: 10000, store: () => st().rapidFeedMm, sim: false };
     const change: Field = { label: '공구 교환 시간(초)', used: () => app.settings.toolChangeSec, accept: 'nonneg', range: [0, 3600], empty: 'default', dflt: 0, store: () => st().toolChangeSec, sim: false };
-    const g54: Field = { label: 'G54 원점의 기계 좌표(mm) — X', used: () => app.settings.offsetMm[0], accept: 'any', empty: 'default', dflt: null, store: () => (st().offsetMm as unknown[] | undefined)?.[0], sim: false };
-    const g28: Field = { label: 'G28 기준점 기계 좌표(mm) — X', used: () => app.settings.referenceMm[0], accept: 'any', empty: 'default', dflt: null, store: () => (st().referenceMm as unknown[] | undefined)?.[0], sim: false };
+    // 503차: 좌표 칸에도 뜻 있는 범위(±100,000 mm — tests/app/evidence503) — 아주 큰 수·1e308은 이제 받지 않음(틀림 표시·앞 값)
+    const g54: Field = { label: 'G54 원점의 기계 좌표(mm) — X', used: () => app.settings.offsetMm[0], accept: 'any', range: [-1e5, 1e5], empty: 'default', dflt: null, store: () => (st().offsetMm as unknown[] | undefined)?.[0], sim: false };
+    const g28: Field = { label: 'G28 기준점 기계 좌표(mm) — X', used: () => app.settings.referenceMm[0], accept: 'any', range: [-1e5, 1e5], empty: 'default', dflt: null, store: () => (st().referenceMm as unknown[] | undefined)?.[0], sim: false };
     // C1: 정보 탭 readNum의 대표 — 값 꼴 모두 + float32 밖 둘
     for (const [k, v] of [...TEXTS, ...F32]) await probe(app, api, rapid, k, v, bad, rows);
     put(ctl(rapid.label), '');
@@ -445,6 +446,8 @@ describe('280차 숫자 칸 경계값 견딤 — 빈 칸·0·음수·무한대·
       label: 'T1 노즈 R(mm)',
       used: () => app.settings.latheTools['1']?.radiusMm ?? null,
       accept: 'pos',
+      // 503차: 노즈 R 0~100 mm(tests/app/evidence503) — float32 밖 1e39·1e308은 이제 받지 않음
+      range: [0, 100],
       empty: 'default',
       dflt: null,
       store: () => ((st().latheTools as Record<string, { radiusMm?: number }> | undefined)?.['1']?.radiusMm ?? null),
@@ -468,7 +471,8 @@ describe('280차 숫자 칸 경계값 견딤 — 빈 칸·0·음수·무한대·
     const row = (): SimRowLike['tool'] | undefined => sim().rows.find((r) => r.number === 1)?.tool;
     const tools = (): Record<string, { diameter?: number }> => (lastSet('opencad-nc.sim.tools') ?? {}) as Record<string, { diameter?: number }>;
     const stock: Field = { label: 'X 범위 — 최소', used: () => sim().stockBox()?.min[0], accept: 'any', empty: 'reject', dflt: null, sim: true };
-    const dia: Field = { label: 'T1 지름', used: () => row()?.diameter, accept: 'pos', empty: 'reject', dflt: null, store: () => tools()['1']?.diameter, sim: true };
+    // 503차: 깎기 공구 지름 0~1,000(문서 단위 — tests/app/evidence503) — 아주 큰 수·1e39는 이제 받지 않음(틀림 표시·앞 값)
+    const dia: Field = { label: 'T1 지름', used: () => row()?.diameter, accept: 'pos', range: [0, 1000], empty: 'reject', dflt: null, store: () => tools()['1']?.diameter, sim: true };
     for (const [k, v] of [...CORE, ['아주 큰 음수', '-99999999999'] as const, ...BIG]) await probe(app, api, stock, k, v, bad, rows);
     [...document.querySelectorAll<HTMLButtonElement>('.panel-body button')].find((b) => b.textContent === '자동으로' && !b.disabled)?.click();
     await until(() => simDone(api) || simFailed());
