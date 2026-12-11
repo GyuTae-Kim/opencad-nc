@@ -546,6 +546,11 @@ export class NcViewerApp implements PanelHost {
           h('div', { class: 'menu-sep', role: 'separator' }),
           menuItem('확대', 'menuitem', () => this.viewer?.zoomBy(0.8)),
           menuItem('축소', 'menuitem', () => this.viewer?.zoomBy(1.25)),
+          // 510차(WCAG 2.5.7 끄는 동작 — STEP 501차 꼴): 아무 자리로 옮기기는 끌기·두 손가락 이동뿐이었다 — 한 번 누름 길(모형이 그쪽으로, 끌기와 같은 방향 · 화면 높이의 1/5씩)
+          menuItem('모형을 왼쪽으로', 'menuitem', () => this.panBy(-0.2, 0)),
+          menuItem('모형을 오른쪽으로', 'menuitem', () => this.panBy(0.2, 0)),
+          menuItem('모형을 위로', 'menuitem', () => this.panBy(0, 0.2)),
+          menuItem('모형을 아래로', 'menuitem', () => this.panBy(0, -0.2)),
         ],
       ),
     );
@@ -2574,6 +2579,15 @@ export class NcViewerApp implements PanelHost {
 
   get projection(): 'perspective' | 'orthographic' {
     return this.viewer?.getProjection() ?? 'perspective';
+  }
+
+  /**
+   * 510차: 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴다. 셈은 문서를 연 뒤 받는 조각(doc-late.ts panView — 코어 camera 셈을
+   * 첫 화면에 끌어오지 않게; 뷰어가 있으면 코어와 함께 받아 있다)
+   */
+  private panBy(dx: number, dy: number): void {
+    const v = this.viewer;
+    if (v) v.setCamera(docLate().panView(v.getCamera(), dx, dy));
   }
 
   setProjection(p: 'perspective' | 'orthographic'): void {

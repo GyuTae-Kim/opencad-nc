@@ -90,7 +90,9 @@ describe('쓰는 곳이 없는 사전 열쇠 정리(237차)', () => {
     const hits = REMOVED.flatMap((k) => Object.entries(TEXT).flatMap(([g, list]) => list.filter(([, t]) => t.includes(k)).map(([p]) => `${k} @ ${g} ${p}`)));
     // site-kit #40 공유용 HTML(share/share-html.ts — 유입 ④-2 「공유용 HTML로 저장」이 쓴다)의 받는 사람 쪽 안내 문장 안 낱말 「모형」 — 만든 HTML 안의 글(site-kit이
     // 다섯 언어 글을 품는다)이라 이 앱 화면·번역층에 열쇠 「모형」으로 나오지 않는다(네 사전에 다시 넣지 않음)
-    const ELSEWHERE = ['모형 @ site-kit node_modules/opencad-site-kit/share/share-html.ts'];
+    // 510차: 「표준 뷰」 메뉴 화면 이동 원문 넷(「모형을 왼쪽으로」 등 — app.ts) 안 낱말 「모형」 — 통째 열쇠 넷이 네 사전에 있고 번역층은 통째 글로 옮겨,
+    // 열쇠 「모형」 혼자는 화면에 나오지 않는다(네 사전에 다시 넣지 않음)
+    const ELSEWHERE = ['모형 @ site-kit node_modules/opencad-site-kit/share/share-html.ts', '모형 @ src src/app/app.ts'];
     expect(hits.filter((h) => !ELSEWHERE.includes(h))).toEqual([]);
   });
 

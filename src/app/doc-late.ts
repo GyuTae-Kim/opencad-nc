@@ -10,7 +10,8 @@
  * panel.ts(renderFoot 몸통 → footLines)에서 그대로 옮겼다.
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖·notices.ts 그래프 안이고, 옮긴 이름이 첫 화면 모듈로 돌아오지 않는지 본다)
  */
-import type { Scene3d, Viewer3d } from 'opencad-viewer3d';
+import type { CameraState, Scene3d, Viewer3d } from 'opencad-viewer3d';
+import { cameraBasis } from 'opencad-viewer3d/camera';
 import { isPanelKind } from '../extensions';
 import {
   FLAG_COMP_LEFT,
@@ -43,6 +44,18 @@ import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
 // 값으로 가져오지 않아 measure.ts가 첫 화면 JS에서 빠진다(모바일 성능 예산 jsBytes; 함수·값은 같음 — 동작 바뀜 0)
 export { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+
+/**
+ * 510차(WCAG 2.5.7 — STEP 501차 viewhelp panView와 같은 셈): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.
+ * 대상점(눈도 함께)을 화면 축(코어 cameraBasis — 굴림 포함)의 반대쪽으로 옮긴다 — 끌기(코어 panCamera)와 같은 방향, 보는 방향·거리·굴림은 그대로.
+ * 화면 높이 = 2·distance·tan(fovY/2)(원근은 대상점 깊이에서, 평행은 화면 그대로 — 코어 CameraState 주석). 이 조각에 둔 까닭: 첫 화면 app.ts가 camera 셈을
+ * 값으로 가져오면 camera 모듈 몸이 첫 화면 JS로 옮겨 와 gzip 약 5 KB 늘었다(510차 빌드)
+ */
+export function panView(c: CameraState, dx: number, dy: number): CameraState {
+  const { right, up } = cameraBasis(c);
+  const h = 2 * c.distance * Math.tan(c.fovY / 2);
+  return { ...c, target: c.target.map((t, i) => t - (right[i]! * dx + up[i]! * dy) * h) as typeof c.target };
+}
 
 /**
  * 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다).
