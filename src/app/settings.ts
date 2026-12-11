@@ -51,10 +51,10 @@ export function defaultSettings(): NcSettings {
 
 /** 선반 공구 표 한 칸 정리: 노즈 반지름은 0보다 큰 수, 방향은 1~9의 정수(그 밖은 비움). 둘 다 비면 null */
 export function cleanLatheTool(v: unknown): LatheToolSetting | null {
-  if (!v || typeof v !== 'object') return null;
-  const o = v as Record<string, unknown>;
-  const radiusMm = num(o.radiusMm, true);
-  const q = o.orientation;
+  // 505차: 묶음 판정은 plain 한 곳으로(배열은 radiusMm·orientation이 없어 전에도 null — 동작 같음, 늘어난 첫 화면 바이트 갚기)
+  if (!plain(v)) return null;
+  const radiusMm = num(v.radiusMm, true);
+  const q = v.orientation;
   const orientation = typeof q === 'number' && Number.isInteger(q) && q >= 1 && q <= 9 ? q : null;
   return radiusMm === null && orientation === null ? null : { radiusMm, orientation };
 }
@@ -67,7 +67,7 @@ function latheTools(v: unknown): Record<string, LatheToolSetting> {
   if (plain(v))
     for (const [k, t] of Object.entries(v)) {
       const c = /^\d{1,6}$/.test(k) ? cleanLatheTool(t) : null;
-      if (c) out[String(Number(k))] = c;
+      if (c) out[String(+k)] = c;
     }
   return out;
 }
@@ -138,18 +138,39 @@ const unsaved = new Map<string, unknown>();
 let told = false;
 
 /**
+ * 505차(리드 결정 12-11 — SKP 486·488·STEP 497과 맞춤): 묶음에서 글로 다시 쓸 수 없는 칸(아주 깊은 중첩 — JSON.stringify RangeError)만 뺀 사본(묶음이 아니면 그대로).
+ * 287차는 그런 칸이 있으면 쓰기 전체를 못 쓴 쓰기로 돌려(한 번 알림) 사용자가 바꾼 값이 새로 고치면 사라졌다 — 다시 쓸 수 없는 칸은 어차피 지닐 수 없다. 다른 모르는 칸·큰 칸은 지닌다
+ */
+function cut(v: unknown): unknown {
+  if (!plain(v)) return v;
+  // 펼친 사본에서 지운다(새 글 열쇠 표 0 — inject336). 펼치기가 제 칸으로 옮긴 `__proto__` 열쇠는 얹기(mergeChanged의 Object.assign)가
+  // 제 칸으로 옮기지 않아 글에 나가지 않는다(504차와 같음 — deepfield505 D2·unknown504 U1·U4·U6)
+  const o = { ...v };
+  for (const k in o) {
+    try {
+      JSON.stringify(o[k]);
+    } catch {
+      delete o[k]; // 다시 쓸 수 없는 깊은 칸 — 그 칸만 뺀다
+    }
+  }
+  return o;
+}
+
+/**
  * 277차(저장 실패 견딤): 사용자가 고친 값(기계·읽기 설정·선반 공구 표·깎기 공구 표·보기)을 쓴다 — was(바꾸기 전 값)를 주면 저장소를 다시 읽어(read) 바꾼 칸만 얹고(252차),
  * 없으면 통째로(「기본값으로」·「기억 지우기」). 바탕과 같으면 쓰지 않는다(고르지 않은 부름이 망가진·다른 판 값을 덮지 않게). 쓰지 못하면(가득 참·막힘) 화면은 고른 대로 두고
  * 바탕을 남겨 다음 쓰기가 못 쓴 바꿈까지 함께 쓰며, 세션에 한 번 알린다 — 전에는 「이 브라우저에 기억합니다」인데 조용히 넘어가(새로 고치면 옛 값) 다음 쓰기도 그 뒤 바꾼 칸만 얹어
  * 먼저 못 쓴 바꿈은 영영 빠졌다. 자리를 만들려고 다른 값을 지우지 않는다
  */
 export function saveValue(key: string, now: unknown, was?: unknown, read?: () => unknown): void {
-  const base = was === undefined ? undefined : unsaved.has(key) ? unsaved.get(key) : was;
+  const base = cut(was !== undefined && unsaved.has(key) ? unsaved.get(key) : was);
   try {
     // 287차: 같은 값 견줌도 try 안 — 읽어 둔 값을 글로 바꿀 수 없으면(공구 표 한 칸이 아주 깊은 중첩 — RangeError) 잡히지 않은 오류로 바꾼 값이 계산에 들지 않았다.
-    // 이제 못 쓴 쓰기와 같은 길(화면은 고른 대로·한 번 알림 — 그 값을 말없이 지우지 않는다. 「기억 지우기」·「기본값으로」는 통째로 쓴다)
+    // 505차: 바꾸기 전·뒤 값과 읽은 저장값은 다시 쓸 수 없는 칸을 뺀 사본(cut)으로 견주고 얹는다 — 그 칸만 빠지고 바꾼 값은 써진다(287차는 쓰기 전체를 못 쓴 쓰기로 돌려
+    // 한 번 알렸다). 「기억 지우기」·「기본값으로」는 통째로 쓴다
+    now = cut(now);
     if (base !== undefined && JSON.stringify(base) === JSON.stringify(now)) return;
-    localStorage.setItem(key, JSON.stringify(base === undefined ? now : mergeChanged(read!(), base, now)));
+    localStorage.setItem(key, JSON.stringify(base === undefined ? now : mergeChanged(cut(read!()), base, now)));
     unsaved.delete(key);
   } catch {
     unsaved.set(key, base);
@@ -161,8 +182,8 @@ export function saveValue(key: string, now: unknown, was?: unknown, read?: () =>
 /**
  * 287차: 저장소의 지금 설정 — 이 판이 아는 칸은 걸러 읽은 값(망가진 값은 고쳐 쓴다), 모르는 칸(새 판 탭이 쓴 것)은 그대로 둔다.
  * 전에는 걸러 읽은 값만이라 이 탭이 한 칸을 바꾸면 새 판 탭이 쓴 칸을 말없이 지웠다(옛 판 탭이 열려 있는 채 새 판이 배포된 때)
- * 504차: 선반 공구 칸 안의 모르는 칸(새 판이 공구마다 더한 칸)도 지닌다 — 노즈 R·방향은 걸러 읽은 값, `__proto__`는 빼고, 글로 다시 쓸 수 없는 깊은 칸이 있으면
- * 그 공구는 걸러 읽은 값만(쓰기가 막히지 않게). 전에는 걸러 읽은 칸으로 덮어 설정 하나만 바꿔도 지웠다(Protocol Buffers Unknown Fields — 안긴 메시지도 모르는 칸을 지님; SKP 488 꼴)
+ * 504차: 선반 공구 칸 안의 모르는 칸(새 판이 공구마다 더한 칸)도 지닌다 — 노즈 R·방향은 걸러 읽은 값, `__proto__`는 빼고, 글로 다시 쓸 수 없는 깊은 칸은
+ * 그 칸만 뺀다(쓰기가 막히지 않게 — 505차 cut; 504차는 그 공구를 걸러 읽은 값만). 전에는 걸러 읽은 칸으로 덮어 설정 하나만 바꿔도 지웠다(Protocol Buffers Unknown Fields — 안긴 메시지도 모르는 칸을 지님; SKP 488 꼴)
  */
 function storedSettings(): unknown {
   const t = localStorage.getItem(SETTINGS_KEY);
@@ -172,13 +193,8 @@ function storedSettings(): unknown {
     // 걸러 읽은 칸이 있으면 날 값의 latheTools는 칸 묶음이다(latheTools()가 plain만 읽음)
     const r = (raw?.latheTools as Record<string, unknown>)[k];
     // Object.assign은 `__proto__` 열쇠를 제 칸으로 옮기지 않는다(대입 — 그 객체의 물려받는 꼴만, 글로 내지 않음)
-    const o = Object.assign({}, plain(r) ? r : {}, s.latheTools[k]);
-    try {
-      JSON.stringify(o);
-      s.latheTools[k] = o;
-    } catch {
-      /* 다시 쓸 수 없는 깊은 칸 — 그 공구는 걸러 읽은 값만 */
-    }
+    // 505차: 다시 쓸 수 없는 깊은 칸은 그 칸만 뺀다(cut — 504차는 그 공구를 걸러 읽은 값만으로 써 그 공구의 다른 모르는 칸도 지웠다)
+    s.latheTools[k] = cut(Object.assign({}, plain(r) ? r : {}, s.latheTools[k])) as LatheToolSetting;
   }
   return { ...raw, ...s };
 }
@@ -199,12 +215,14 @@ export function settingsOpenOptions(s: NcSettings): Pick<NcOpenOptions, 'blockDe
   const off = full(s.offsetMm);
   if (off) {
     m.offsetMm = off;
-    m.referenceMm = [s.referenceMm[0] ?? 0, s.referenceMm[1] ?? 0, s.referenceMm[2] ?? 0];
+    // 505차: 세 칸 같은 꼴은 map 하나로(값 같음 — 늘어난 첫 화면 바이트 갚기)
+    m.referenceMm = s.referenceMm.map((v) => v ?? 0) as [number, number, number];
   }
   if ([...s.limitMin, ...s.limitMax].some((v) => v !== null)) m.limitsMm = { min: [...s.limitMin], max: [...s.limitMax] };
   const lt: NonNullable<NcMachineOptions['latheToolsMm']> = {};
-  for (const [k, t] of Object.entries(s.latheTools ?? {}))
-    lt[Number(k)] = { ...(t.radiusMm !== null ? { radiusMm: t.radiusMm } : {}), ...(t.orientation !== null ? { orientation: t.orientation } : {}) };
+  // 505차: 빈 칸(null)은 빼는 꼴을 짧게(값 같음 — 늘어난 첫 화면 바이트 갚기)
+  for (const [k, { radiusMm, orientation }] of Object.entries(s.latheTools ?? {}))
+    lt[+k] = { ...(radiusMm !== null && { radiusMm }), ...(orientation !== null && { orientation }) };
   if (Object.keys(lt).length) m.latheToolsMm = lt;
   return {
     ...(s.blockDelete ? { blockDelete: true } : {}),

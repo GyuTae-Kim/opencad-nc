@@ -423,7 +423,7 @@ describe('(가) 최근 문서 — 앱이 받는 항목 값', () => {
 });
 
 describe('(마) 수 MB 글·깊은 중첩', () => {
-  it('첫 화면 읽기가 멈추지 않고 아는 칸은 살린다 — 깊은 공구 칸이 있어도 다른 공구를 바꾸면 잡히지 않은 오류 없이 계산에 들고, 그 값을 지우지 않는다', async () => {
+  it('첫 화면 읽기가 멈추지 않고 아는 칸은 살린다 — 깊은 공구 칸이 있어도 다른 공구를 바꾸면 잡히지 않은 오류 없이 계산에 들고, 깊은 칸만 빼고 써진다(505차)', async () => {
     const bad: string[] = [];
     const times: string[] = [];
     const big: [string, string][] = [
@@ -460,7 +460,10 @@ describe('(마) 수 MB 글·깊은 중첩', () => {
       el.dispatchEvent(new Event('change'));
       await tick();
       if (toolRow(app, 1) !== 'flat Ø5 user') bad.push(`깊은 공구: 바꾼 T1 ${toolRow(app, 1)}(계산에 들어야)`);
-      if (raw(TOOLS_KEY) !== deepTools) bad.push('깊은 공구: 저장한 값을 지우거나 바꿈');
+      // 505차(리드 결정 12-11 — SKP·STEP과 맞춤): 다시 쓸 수 없는 깊은 공구 칸은 그 칸만 빼고 바꾼 T1을 쓴다 — 287차는 쓰지 않고 한 번 알려(그 값을 지우지 않음)
+      // 새로 고치면 바꾼 T1이 사라졌다. 기대를 새 동작으로 바꿈(깊은 칸은 어차피 다시 쓸 수 없어 지닐 수 없음)
+      const kept = JSON.parse(raw(TOOLS_KEY) ?? '{}') as Record<string, { diameter?: number }>;
+      if ('9' in kept || kept['1']?.diameter !== 5) bad.push(`깊은 공구: 저장 열쇠 ${Object.keys(kept).join(',')} · T1 ${JSON.stringify(kept['1'])}(깊은 공구 9만 빼고 바꾼 T1을 써야)`);
     }
     await app.setSim(false);
     await tick();
