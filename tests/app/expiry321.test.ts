@@ -5,9 +5,9 @@
  * (A) 앱 자료는 이 브라우저의 IndexedDB(최근 문서)·localStorage(기억한 설정·공구 값·테마·단축키 켬·패널 폭)·Cache Storage(앱 파일)에만 있고 모두 best-effort라
  *   브라우저가 사이트 자료를 지우면(Safari 7일·저장 공간 압박·비공개 창 닫음) 말없이 사라진다. 최근 문서 카드에는 「이 브라우저에만 저장」뿐이고 비면 카드가 숨어
  *   까닭도 없었다(D1·D2 모르게 사라짐) → 카드 안내 아래 문단 하나(새 원문 1). persist()는 Firefox 권한 물음(끼어듦 2.2.4)이라 저절로 부르지 않는다(누를 칸 없음 — 결정 거리).
- *   - 소스 글: 자료 자리 표(localStorage 열쇠 일곱·IndexedDB 이름·저장소·열쇠 앞머리 셋·한도 8개·60 MB·캐시 이름 앞머리), src·tools의 persist 부름 0, 앱 시간 제한(되돌리기 10초·새 버전 60초)
+ *   - 소스 글: 자료 자리 표(localStorage 열쇠 일곱·IndexedDB 이름·저장소·열쇠 앞머리 셋·한도 8개·60 MB·캐시 이름 앞머리), src·tools의 persist 부름 0, 앱 시간 제한(되돌리기 10초 — 512차부터 최근 문서는 24시간·새 버전 60초)
  *   - 실제 앱(jsdom — 가짜 뷰어·메모리 최근 문서·가짜 navigator.storage): 안내 두 문단이 보이고 보조 기술에 닿으며(숨김·aria-hidden·inert 0) 네 사전에 있고,
- *     ✕ 지우기·되돌리기 알림·최근 문서 열기 동안 persist 부름 0, 되돌리기 알림은 남은 시간 글이 없고(T1 판단 거리) 맴돌면 10초가 지나도 남고 떠나면 10초 뒤 닫힌다
+ *     ✕ 지우기·되돌리기 알림·최근 문서 열기 동안 persist 부름 0, 되돌리기 알림은 남은 시간 글이 없고(T1 판단 거리) 맴돌면 그 시간이 지나도 남고 떠나면 그 시간(512차부터 24시간) 뒤 닫힌다
  * (B) ci.yml 시험 조각이 작업 시간 제한(cancelled)으로 끊기면 요약 0줄·GitHub 주석에 단계 이름 없음 → 끝에 `if: cancelled()` 단계 하나가 작업 목록 한 번(gh api)으로
  *   걸린 초·제한·끊긴 단계를 요약 한 줄. 단계 셸을 가짜 gh(받은 --jq를 진짜 jq로)로 돌린다 — GITHUB_STEP_SUMMARY는 이 파일이 만든 임시 폴더 안 파일(ci-guard 26번, 파일 끝에 지움).
  * 어긴 것은 목록 전체를 메시지로. 파일 끝: 가짜 시계·전역 가짜·navigator.storage·임시 폴더를 되돌린다(ci-guard 18·19번 — 앱 시계는 tests/file-end-timers.ts·useSimTimers).
@@ -118,7 +118,8 @@ const PLACES: readonly Place[] = [
 ];
 /** (다) 앱의 시간 제한: 소스 글 조각·시간(ms)·남은 시간이 보이는지(T1은 판단 거리 — 지우기는 사용자가 한 일, 맴돌기·초점·숨은 탭에 멈춤) */
 const TIMERS = [
-  { id: 'T1', what: '되돌리기 알림', file: 'src/app/dom.ts', has: "toast(message, 'info', 10_000, { label: '되돌리기', run: undo })", ms: 10_000, visible: false },
+  // 512차: 최근 문서 되돌리기 알림은 24시간(app.ts RECENT_UNDO_MS — 2.2.1 20 Hour Exception, 되살릴 다른 길 없음). 전에는 dom.ts undoToast 10초
+  { id: 'T1', what: '되돌리기 알림', file: 'src/app/app.ts', has: 'const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;', ms: 24 * 60 * 60 * 1000, visible: false },
   { id: 'T2', what: '새 버전 알림', file: 'src/app/app.ts', has: "toast('새 버전이 있습니다.', 'info', 60_000,", ms: 60_000, visible: false },
 ] as const;
 
@@ -241,7 +242,7 @@ afterEach(() => {
 });
 
 describe('321차 (A) 실제 앱 — 최근 문서가 사라질 수 있음을 알리고 persist를 저절로 부르지 않는다', () => {
-  it('D1·D2 카드 안내 두 문단(이 브라우저에만 저장 · 브라우저가 지우는 때)이 보조 기술에 닿고, ✕·되돌리기 알림·다시 열기 동안 persist 0, T1 되돌리기 알림은 남은 시간 글 없이 맴돌면 남고 떠나면 10초 뒤 닫힌다', async () => {
+  it('D1·D2 카드 안내 두 문단(이 브라우저에만 저장 · 브라우저가 지우는 때)이 보조 기술에 닿고, ✕·되돌리기 알림·다시 열기 동안 persist 0, T1 되돌리기 알림은 남은 시간 글 없이 맴돌면 남고 떠나면 표 시간(512차부터 24시간) 뒤 닫힌다', async () => {
     const bad: string[] = [];
     const before = { ...storageCalls };
     const b = seeded();
@@ -255,7 +256,7 @@ describe('321차 (A) 실제 앱 — 최근 문서가 사라질 수 있음을 알
     for (const n of notes) if (n.tagName !== 'P' || !reachable(n)) bad.push(`D1 안내 「${n.textContent}」이 숨음·보조 기술 밖(${n.tagName})`);
     if (card.getAttribute('aria-labelledby') !== 'recent-title' || !reachable(card)) bad.push('D1 최근 문서 카드가 이름 붙은 구역이 아니거나 숨음');
 
-    // T1: ✕ 한 번 → 「…지웠습니다.」 알림의 되돌리기(10초 — 가짜 시계)
+    // T1: ✕ 한 번 → 「…지웠습니다.」 알림의 되돌리기(512차부터 24시간 — 가짜 시계, 표 TIMERS[0].ms)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     rowOf('b.nc')!.querySelector<HTMLButtonElement>('.recent-del')!.click();
     await flush();
@@ -268,14 +269,14 @@ describe('321차 (A) 실제 앱 — 최근 문서가 사라질 수 있음을 알
       t.dispatchEvent(new Event('pointerenter'));
       await vi.advanceTimersByTimeAsync(TIMERS[0].ms + 5000);
       await flush();
-      if (!t.isConnected) bad.push('T1 맴도는 동안 10초가 지나 닫힘(멈춤 없음)');
+      if (!t.isConnected) bad.push('T1 맴도는 동안 표 시간이 지나 닫힘(멈춤 없음)');
       t.dispatchEvent(new Event('pointerleave'));
       await vi.advanceTimersByTimeAsync(TIMERS[0].ms - 1000);
       await flush();
-      if (!t.isConnected) bad.push('T1 떠난 뒤 9초에 이미 닫힘');
+      if (!t.isConnected) bad.push('T1 떠난 뒤 표 시간 − 1초에 이미 닫힘');
       await vi.advanceTimersByTimeAsync(1100);
       await flush();
-      if (t.isConnected) bad.push('T1 떠난 뒤 10초가 지나도 남음');
+      if (t.isConnected) bad.push('T1 떠난 뒤 표 시간이 지나도 남음');
     }
     vi.useRealTimers();
 

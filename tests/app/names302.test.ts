@@ -809,7 +809,8 @@ async function tour(): Promise<Tour> {
   const self = new Set<string>();
   scan('스스로 확인', WIDE, FORMS[0]![1], rep, self, false);
   probe.remove();
-  const selfOk = ['(가) 같은 이름 「닫기」 2개', '(나) 기호만 「×」', '(다) 제목 차례 뜀', '(다) region 영역 2개'].filter((k) => ![...self].some((m) => m.includes(k)));
+  // 512차: 패널이 이름 있는 region(「문서 패널」)이라 열린 채면 넣은 둘과 함께 셋으로 셈 — 수 대신 겹친 이름 둘을 잡았는지 본다
+  const selfOk = ['(가) 같은 이름 「닫기」 2개', '(나) 기호만 「×」', '(다) 제목 차례 뜀', '「p302」·「p302」'].filter((k) => ![...self].some((m) => m.includes(k)));
   if (selfOk.length) follow.push(`스스로 확인 — 잡지 못함: ${selfOk.join(' · ')}`);
   return { rep, flips, states, follow, langNodes };
 }

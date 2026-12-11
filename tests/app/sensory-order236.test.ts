@@ -211,7 +211,8 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(app).toContain('this.viewEl.append(this.aimLayer, this.noticeBar, this.measureBar, this.playStrip.el);');
     expect(app).toContain("h('div', { class: `menu-wrap ${cls}`.trim() }, button, list)");
     expect(app).toContain("h('div', { class: 'menu-wrap' }, btn, panel)");
-    expect(read('src/app/panel.ts')).toContain("h('aside', { class: 'panel', hidden: true, 'aria-label': '문서 패널' }, grip, ");
+    // 512차: 같은 요소·자식 차례에 role region(main 안 complementary 0 — remain512)
+    expect(read('src/app/panel.ts')).toContain("h('aside', { class: 'panel', role: 'region', hidden: true, 'aria-label': '문서 패널' }, grip, ");
     const dom = read('src/app/dom.ts');
     expect(dom.indexOf('el.append(act);')).toBeGreaterThan(0);
     expect(dom.indexOf('el.append(close);')).toBeGreaterThan(dom.indexOf('el.append(act);'));

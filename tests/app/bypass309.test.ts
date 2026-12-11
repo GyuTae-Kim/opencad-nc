@@ -260,7 +260,8 @@ describe('309차 실제 앱 — 쪽 첫 Tab은 건너뛰기 링크, 누르면 �
       await quiet();
       check('문서', '.v3d canvas');
       // 코드 탭 찾기 칸 묶음(role=search — 하나뿐이라 이름 없이 지킴)도 영역
-      regions('문서·패널 열림', ['banner', 'main', 'complementary 「문서 패널」', 'search', 'contentinfo']);
+      // 512차: 패널은 이름 있는 region(main 안 complementary 0 — APG·axe best-practice). 전에는 complementary 「문서 패널」
+      regions('문서·패널 열림', ['banner', 'main', 'region 「문서 패널」', 'search', 'contentinfo']);
       // 읽는 중 덮개(다시 읽기 — 덮는 칸은 inert): 본문 첫 칸은 「취소」
       const busy = app as unknown as { setBusy(stage: string | null, fraction?: number, name?: string): void };
       busy.setBusy('여는 중', 0.1, 'b309.nc');

@@ -139,7 +139,9 @@ export class NcPanel {
     this.foot = h('div', { class: 'panel-foot', hidden: true, 'aria-live': 'polite' });
     // 223차(WCAG 2.1.1): 초점을 받는 분리자(이름은 풍선 글 — 키·값은 bindResize)
     const grip = h('div', { class: 'panel-grip', role: 'separator', tabindex: 0, title: '끌거나 눌러 크기 바꾸기' });
-    this.el = h('aside', { class: 'panel', hidden: true, 'aria-label': '문서 패널' }, grip, h('div', { class: 'panel-head' }, this.tabsEl, close), this.play, this.body, this.foot);
+    // 512차(APG Landmark Regions 「complementary landmarks should be top level」·axe best-practice — main 안 aside): 패널은 열린 문서의 내용(본문과 떼면 뜻이 없음)이라
+    // complementary가 아니라 이름 있는 region. 요소·class·이름·DOM 자리(main 안)는 그대로
+    this.el = h('aside', { class: 'panel', role: 'region', hidden: true, 'aria-label': '문서 패널' }, grip, h('div', { class: 'panel-head' }, this.tabsEl, close), this.play, this.body, this.foot);
     workspace.append(this.el);
     const w = Number(safeGet(WIDTH_KEY));
     if (w >= 260 && w <= 900) this.el.style.setProperty('--panel-w', `${w}px`);

@@ -12,7 +12,8 @@
  * - 둔 것(결정 거리 — 보이는 화면은 그대로여도 DOM 짜임을 바꿔야 함): 도구 막대(div.toolbar role=toolbar 「보기 도구」 — #app 바로 밑, header와 main 사이)와
  *   그 안의 펼침 메뉴·단면 상자(비모달 role=dialog)는 어느 랜드마크에도 들지 않는다(OUTSIDE 표). role=toolbar는 랜드마크가 아니고 한 요소에 역할은 하나라
  *   role·aria-label만으로는 고칠 수 없다 — header 안으로 옮기거나(격자 #app > .toolbar 줄이 바뀜) 이름 있는 region·nav로 감싸야 한다.
- *   패널 aside는 main 안의 complementary(1.3.1 어김 아님 — axe 모범 사례 「complementary는 최상위」와는 다름, 옮기면 DOM 짜임 — 판단 거리).
+ *   패널 aside는 main 안의 complementary(1.3.1 어김 아님 — axe 모범 사례 「complementary는 최상위」와는 다름, 옮기면 DOM 짜임 — 판단 거리)
+ *   → 512차 풂: 패널은 열린 문서의 내용이라 complementary가 아니라 이름 있는 region(role=region — 요소·자리 그대로, APG Landmark Regions·axe best-practice).
  * - 셈 밖: 코어(3D 보기 캔버스 안 — 가짜 뷰어), site-kit(언어 목록·방문 통계 상자 — 자리만 표).
  * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView), rAF는 손으로 돌리는 줄(재생 중 화면이 가라앉게 — 302차 꼴),
  * 기다림은 마감 시간 안 조건(ci-guard 13번), 앱이 받는 조각은 미리(5번), 가짜·번역층은 시험 끝에 되돌린다(18·19번).
@@ -101,13 +102,14 @@ const CONTENT = 'button, a[href], input, select, textarea, canvas, img, [tabinde
 /** 도구 막대 — 랜드마크 밖(결정 거리, 머리 주석) */
 const TOOLBAR = 'div.toolbar[role=toolbar] 「보기 도구」';
 const BASE = ['banner', 'main', 'contentinfo'];
-const PANEL_CODE = ['banner', 'main', 'complementary 「문서 패널」 ⊂ main', 'search ⊂ complementary 「문서 패널」', 'contentinfo'];
+// 512차: 패널은 이름 있는 region(main 안 complementary 0 — APG Landmark Regions 「complementary landmarks should be top level」·axe best-practice). 전에는 complementary ⊂ main
+const PANEL_CODE = ['banner', 'main', 'region 「문서 패널」 ⊂ main', 'search ⊂ region 「문서 패널」', 'contentinfo'];
 /** 상태마다 랜드마크 표(문서 차례 — 역할 「이름」 ⊂ 가장 가까운 랜드마크·대화 상자, inert 안이면 · inert)와 랜드마크 밖 묶음 */
 const TABLE: Readonly<Record<string, { readonly marks: readonly string[]; readonly outside: readonly string[] }>> = {
   'S1 시작 화면(문서 없음)': { marks: BASE, outside: [TOOLBAR] },
   'S2 문서(패널 닫힘)': { marks: BASE, outside: [TOOLBAR] },
   'S3 패널 열림 · 코드 탭': { marks: PANEL_CODE, outside: [TOOLBAR] },
-  'S4 패널 열림 · 정보 탭': { marks: ['banner', 'main', 'complementary 「문서 패널」 ⊂ main', 'contentinfo'], outside: [TOOLBAR] },
+  'S4 패널 열림 · 정보 탭': { marks: ['banner', 'main', 'region 「문서 패널」 ⊂ main', 'contentinfo'], outside: [TOOLBAR] },
   'S5 재생 중(패널 닫힘 — 재생 띠)': { marks: BASE, outside: [TOOLBAR] },
   'S6 단면 상자(비모달 — 도구 막대 안)': { marks: BASE, outside: [TOOLBAR] },
   'S7 키보드 단축키 창(모달)': {

@@ -7400,6 +7400,22 @@ block-limit·sl-guard·sl-ring-close·sweep·app/sim)은 그대로입니다. 상
 내다봄과 실제: 499차 흉내는 가장 늦은 조각 합 82.2초·폭 9.5초를 내다봤지만, 499차 표로 돈 이 여섯 실행의 실제는 96.7초·34.5초(499차 전 98.2초·35.7초 — 조금 줄었지만 내다봄과는 멂)였고, 같은 표로 돈 510차 실행(#558)은 92.7초·28.2초였습니다.
 여섯 가운데 넷은 가장 늦은 조각 하나가 102.2~105.3초로 길었습니다(506차 87.2초·507차 77.9초). 조각 가장 긴 vitest Duration은 평균 53.0초(42.4~56.9초 — 492~497차 평균 53.1초)였습니다. 실행마다 파일 시간이 흔들리는 꼴(공용 규칙 14번)은 그대로라 이번 다시 맞춤도 상한 막힘을 푸는 몫으로만 했습니다.
 
+512차는 앱 공통 리드 결정 둘(12-11)과 504차 「남음」 다음 줄(324차 판단 거리 첫째)을 했습니다.
+① 최근 문서 ✕·모두 지우기의 「되돌리기」 알림이 10초에 저절로 닫혔습니다. 지운 최근 문서(이 브라우저에만 둔 내용)를 되살리는 길은 그 알림뿐이라 WCAG 2.2 Understanding 2.2.1
+(STEP 503차가 읽은 것 — 인용만: 「If the user has no other means of discovering the same information (or performing the same function), then each message would need to meet
+this success criterion」)에 걸립니다 — 맴돌기·초점·숨은 탭 동안 멈춤(157·230·271차)은 끄기·늘이기·고치기가 아닙니다. STEP 503차와 같은 꼴로 그 알림만 24시간으로 바꿨습니다
+(`src/app/app.ts` `RECENT_UNDO_MS = 24 * 60 * 60 * 1000` — 「20 Hour Exception」, setTimeout 한도 안; `src/app/dom.ts` `undoToast`에 시간 인자 — 처음 값 10초).
+✕·되돌리기·알림 넷 한도로 닫힘과 맴돌기·초점·숨은 탭 멈춤은 그대로이고, 기계·읽기 설정 「기본값으로」·깎기 공구 「기억 지우기」의 되돌리기는 10초 그대로입니다.
+② 화면 이동 메뉴 넷의 독일어·일본어를 STEP 501차 원문에 맞췄습니다(de 「Modell nach links/rechts/oben/unten verschieben」, ja 「モデルを左へ/右へ/上へ/下へ移動」 — en·zh-CN은 이미 같음).
+③ 324차 판단 거리 「패널 complementary가 main 안」: WAI-ARIA APG 「Landmark Regions」는 「complementary landmarks should be top level landmarks (e.g. not contained within any other landmarks)」라 하고,
+complementary를 본문과 떼어도 뜻이 있는(「remains meaningful when separated from the main content」) 보조 구획으로 정의합니다. axe `landmark-complementary-is-top-level`(Deque Best Practice)도
+main 안 aside를 틀린 예로 듭니다. 패널(열린 문서의 코드 목록·경고·정보·재생)은 본문과 떼면 뜻이 없어 complementary가 아니므로, 옮기지 않고(격자·휴대폰 시트·바쁨 inert·초점 길 그대로)
+역할만 이름 있는 region으로 바꿨습니다(`src/app/panel.ts` `role: 'region'` — 요소·class·이름 「문서 패널」·DOM 자리 그대로).
+새 시험 `tests/app/remain512.test.ts`(진짜 앱 — ✕ 한 줄·모두 지우기를 가짜 시계로 10.1초·24시간 − 1초·24시간 뒤, 소스 글 가드 여섯, 네 사전 열여섯 줄, 패널 역할·자리;
+고치기 전 29 가운데 17 실패, 로컬 2초 안, 무게 없는 파일 0 → 1), 옛 시험 기대값 바뀜 여섯(`tests/app/expiry321.test.ts` T1 표 줄·시간, `tests/app/undo303.test.ts` U1·U2 (바) 24시간,
+`tests/app/landmarks324.test.ts`·`tests/app/bypass309.test.ts` 패널 region, `tests/app/sensory-order236.test.ts` panel.ts 글, `tests/app/names302.test.ts` 스스로 확인 글 — 넣은 region 둘과 패널을 셋으로 셈),
+첫 화면 JS 59,561 → 59,593 B(+32 — 상수·인자·역할, 예산 61,440 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -8589,7 +8605,7 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   CI 남은 일(제안): 데우기를 넣은 뒤 browser-check 확인 단계·도구 기다림 시간을 다음 차수 PR 실행으로 재기(어림 최대 −22~23초 확인).
   실기 확인 거리: 실제 iOS VoiceOver 로터의 단추·제목 목록(같은 이름 ✕가 설명으로 갈리는지), Android TalkBack, 음성 제어(「○○ 누르기」)로 같은 이름 단추 고르기.
   301차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
-- 되돌리기(303차): 잘못 누른 최근 문서 ✕·모두 지우기·「기본값으로」·「기억 지우기」가 다시 만들 수 없는 자료를 말없이 지우던 것에 「되돌리기」 알림(위 개발 303차 문단).
+- 되돌리기(303차): 잘못 누른 최근 문서 ✕·모두 지우기·「기본값으로」·「기억 지우기」가 다시 만들 수 없는 자료를 말없이 지우던 것에 「되돌리기」 알림(위 개발 303차 문단). **512차: 최근 문서 ✕·모두 지우기의 되돌리기 알림은 10초 → 24시간(되살릴 다른 길이 없어 WCAG 2.2.1 — 20 Hour Exception, STEP 503차와 같은 꼴; 「기본값으로」·「기억 지우기」는 10초 그대로 — 위 개발 512차 문단).**
   둔 것(사용자 결정 거리): 문서를 연 채 최근 문서(시작 화면)로 갈 길이 새로 고침뿐인 것, 모두 지우기의 되돌리기는 내용 합 60 MB까지만(넘으면 되돌리기 없이 지움 —
   큰 파일 여럿일 때 지움을 알림이 닫힐 때로 미루거나 확인을 둘지), 같은 이름·다른 크기 둘을 잇달아 지우면 알림 글이 같아 앞 되돌리기가 빠지는 것(같은 글 알림 하나 규칙).
   CI 남은 일(제안): setup-node 「Environment details」 찬 시작(0.4~11초)을 줄일 자리 — 액션 안 일이라 다음 CI 차수에.
@@ -8721,7 +8737,7 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   결정 거리: 도구 막대(role=toolbar 「보기 도구」 — 펼침 메뉴·단면 상자 포함)가 어느 랜드마크에도 들지 않음 — header 안으로 옮기기(격자 줄 바뀜)나 이름 있는 region·nav로 감싸기(DOM 짜임)
   — **결정(12-11 — 원칙: WCAG 어김 아님 — 모든 내용을 랜드마크 안에 두기는 WAI-ARIA APG 「Landmark Regions」 권장(「one of the most effective ways」)·axe `region`은 「Deque Best Practice」(WCAG 성공 기준 밖)이고
   1.3.1은 role=toolbar와 이름으로 드러남; DOM 짜임을 바꾸지 않고 그대로 — 510차, 가드 `tests/app/landmarks324.test.ts`)**.
-  판단 거리: 패널 complementary가 main 안(모범 사례는 최상위 — 옮기면 DOM 짜임), 상태 줄이 contentinfo(이름을 붙이면 새 원문 — 1.3.6), 코드 찾기 search 이름 없음(하나라 지킴).
+  판단 거리: 패널 complementary가 main 안(모범 사례는 최상위 — 옮기면 DOM 짜임 — **풀림(512차 — 근거 APG Landmark Regions 「complementary landmarks should be top level」·complementary는 본문과 떼어도 뜻이 있는 구획, axe best-practice: 패널은 열린 문서의 내용이라 옮기지 않고 이름 있는 region으로)**), 상태 줄이 contentinfo(이름을 붙이면 새 원문 — 1.3.6), 코드 찾기 search 이름 없음(하나라 지킴).
   실기 확인 거리: VoiceOver 로터(랜드마크)·NVDA D 키로 제목 막대 → 작업 영역 → 문서 패널 → 상태 줄을 건너다니고, 랜드마크 밖 도구 막대에는 제목 막대 뒤 Tab·낭독기 「다음 도구 막대」 키로 닿는지.
   323차 줄과 그 앞 차수가 남긴 것은 그대로입니다.
 - 쉬운 말·날 오류 글(325차): 날 오류 글을 lang="en" 자리로, 날 글만 보이던 열기 오류 셋에 있는 원문(위 개발 325차 문단). CI: 시험 환경 맞춤 — 두 환경 결과 같음, 표·판단 + 날짜·지역 API 표 시험.
@@ -9057,6 +9073,16 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   i18n-unused237 뺀 열쇠 「모형」 다른 자리 표), 첫 화면 59,435 → 59,561 B(+126 — 메뉴 항목 넷·부름, 예산 61,440 B).
   남은 것: 504차 남음 다음 줄(324차 판단 거리 셋부터 — 패널 complementary가 main 안·상태 줄 contentinfo·코드 찾기 search 이름 없음), 무게 없는 파일 9(다음 NC 차수 하나는 무게표),
   실제 휴대폰에서 늘어난 메뉴 길이·화면 이동 보기(실기 몫).
+  — **풀림(512차 — 324차 판단 거리 첫째(패널 complementary), 아래 512차 줄; 무게 없는 파일은 511차 무게표로 0)**.
+- 되돌리기 알림 24시간·화면 이동 메뉴 번역·324차 패널 영역(512차 — 위 개발 512차 문단): ① 최근 문서 ✕·모두 지우기의 「되돌리기」 알림 10초 → 24시간
+  (**풀림 — 리드 결정 12-11, STEP 503차 꼴; 근거 WCAG 2.2 Understanding 2.2.1: 되살릴 다른 길이 없는 알림, 20 Hour Exception**; `src/app/app.ts` `RECENT_UNDO_MS` 상수 하나·`undoToast` 시간 인자,
+  「기본값으로」·「기억 지우기」는 10초 그대로), ② 화면 이동 메뉴 넷의 de·ja를 STEP 501차 원문으로(**풀림 — 리드 결정 12-11 앱 공통**; en·zh-CN은 이미 같음),
+  ③ 504차 남음 다음 줄: 324차 판단 거리 첫째 — 패널 complementary가 main 안(**풀림 — 근거 APG Landmark Regions 「complementary landmarks should be top level」·
+  axe best-practice: 패널은 열린 문서의 내용이라 옮기지 않고 이름 있는 region으로, 요소·자리·이름 그대로**).
+  새 시험 `tests/app/remain512.test.ts`(진짜 앱 — 고치기 전 29 가운데 17 실패, 무게 없는 파일 0 → 1), 옛 시험 기대값 바뀜 여섯(expiry321 T1 표 줄·undo303 U1·U2 (바)·
+  landmarks324·bypass309 패널 region·sensory-order236 panel.ts 글·names302 스스로 확인 글), 첫 화면 59,561 → 59,593 B(+32 — 상수·인자·역할, 예산 61,440 B).
+  남은 것: 324차 나머지 둘(상태 줄 contentinfo·코드 찾기 search 이름 없음 — 504차 남음 다음), 「기본값으로」·「기억 지우기」 되돌리기 10초(값을 다시 넣는 길이 있어 같은 2.2.1 셈은 다음 후보),
+  실제 화면 읽기 프로그램에서 패널 region 읽힘(실기 몫).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z
