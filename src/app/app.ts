@@ -3257,9 +3257,10 @@ export class NcViewerApp implements PanelHost {
   private onKey(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement | null;
     if (!ev.repeat) this.keyAt = t;
-    // 279차: 되풀이 keydown부터 누르고 있기(dom.ts holdLive — 알림 칸·저장소 쓰기를 1초에 한 번으로). 첫 누름·keyup·창 흐려짐에 푼다. Shift·Ctrl·Alt·⌘는 빼고
-    // (윈도는 수정 키도 되풀이한다 — Shift를 누른 채 재는 동안 측정 띠 글이 늦지 않게)
-    holdLive(ev.repeat && !/^(Shift|Control|Alt|Meta)$/.test(ev.key));
+    // 279차: 되풀이 keydown부터 누르고 있기(dom.ts holdLive — 알림 칸·저장소 쓰기를 1초에 한 번으로). 첫 누름·keyup·창 흐려짐에 푼다. Shift·Ctrl·Alt·AltGr·⌘는 빼고
+    // (윈도는 수정 키도 되풀이한다 — Shift를 누른 채 재는 동안 측정 띠 글이 늦지 않게). 506차: AltGraph(윈도 AltGr)도 UI Events §3.2 수정 키 — 끝 `$` 없이 앞머리로
+    // 견줘 Alt·AltGraph를 함께 뺀다(키 값 가운데 이 넷으로 시작하는 것은 Shift·Control·Alt·AltGraph·Meta뿐 — 글자 키는 한 글자; 첫 화면 바이트 그대로)
+    holdLive(ev.repeat && !/^(Shift|Control|Alt|Meta)/.test(ev.key));
     // The language menu owns its keyboard focus, including Escape during loading.
     // 205차: 모달(키보드 단축키 창 — aria-modal) 안의 키도 그 상자 몫(Esc 닫기·Tab 돌기 — 원호 Shift 잠금·읽기 멈추기·메뉴 Esc·앱 키를 고르지 않는다)
     if (t?.closest?.('.language-control, .language-list, [aria-modal="true"]')) return;

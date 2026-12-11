@@ -305,7 +305,8 @@ const PAIRS: readonly Pair[] = [
   C('I9', '.privacy svg', 'color', [APP], '지킴', '내 컴퓨터 안 처리 아이콘'),
   // 503차: 결정 거리 ① → 고침 — 경고 줄 번호를 고정 #e8a33d에서 테마의 경고 색 var(--warn)으로(tests/app/evidence503)
   C('I10', '.vlist-row.warn .ln', 'color', [P], '고침', '경고 난 줄 ▲·줄 번호(301차 C1)'),
-  C('I11', '.sec-handle', 'border', [VIEW], '판단', '단면 손잡이(코어 단면 색과 짝 — 259차 색 그대로)'),
+  // 506차: 분홍 테두리 하나로는 밝은 3D 바탕 3:1 밑이 맞아 「판단」 그대로 — 바깥 1px 어두운 고리(box-shadow 퍼짐)와 둘 가운데 하나가 3:1인지는 tests/app/ring-altgr506이 셈
+  C('I11', '.sec-handle', 'border', [VIEW], '판단', '단면 손잡이 분홍 테두리(코어 단면 색과 짝 — 259차 색 그대로, 506차 바깥 고리)'),
   C('I12', '.aim-reticle', 'color', [VIEW], '지킴', '정밀 조준 십자선'),
 ];
 /** 쌍의 대비 — 대비 높이기 꼴은 그 덩이의 같은 선택자가 덮으면 그 값 */
