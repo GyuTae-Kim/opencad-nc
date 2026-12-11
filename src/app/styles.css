@@ -1964,7 +1964,8 @@ tr.off td:not(:first-child) {
   border: 2px solid #ff5ea3;
   border-radius: 50%;
   background: color-mix(in srgb, #ff5ea3 30%, transparent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  /* 506차(WCAG 1.4.11): 분홍(코어 단면 색과 짝)은 밝은 3D 바탕·흰 화소에서 3:1 밑 — 바깥 1px 어두운 고리로 어느 바탕이든 고리나 분홍이 3:1 */
+  box-shadow: 0 0 0 1px #111111, 0 1px 4px rgba(0, 0, 0, 0.45);
   cursor: grab;
   touch-action: none;
 }
