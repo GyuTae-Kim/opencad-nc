@@ -118,8 +118,9 @@ const PLACES: readonly Place[] = [
 ];
 /** (다) 앱의 시간 제한: 소스 글 조각·시간(ms)·남은 시간이 보이는지(T1은 판단 거리 — 지우기는 사용자가 한 일, 맴돌기·초점·숨은 탭에 멈춤) */
 const TIMERS = [
-  // 512차: 최근 문서 되돌리기 알림은 24시간(app.ts RECENT_UNDO_MS — 2.2.1 20 Hour Exception, 되살릴 다른 길 없음). 전에는 dom.ts undoToast 10초
-  { id: 'T1', what: '되돌리기 알림', file: 'src/app/app.ts', has: 'const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;', ms: 24 * 60 * 60 * 1000, visible: false },
+  // 512차: 최근 문서 되돌리기 알림은 24시간(2.2.1 20 Hour Exception, 되살릴 다른 길 없음). 전에는 dom.ts undoToast 10초
+  // 513차: 상수가 app.ts RECENT_UNDO_MS에서 dom.ts UNDO_MS로 옮김(설정 「기본값으로」·공구 「기억 지우기」 되돌리기도 같은 24시간 — 같은 셈 한 곳)
+  { id: 'T1', what: '되돌리기 알림', file: 'src/app/dom.ts', has: 'export const UNDO_MS = 24 * 60 * 60 * 1000;', ms: 24 * 60 * 60 * 1000, visible: false },
   { id: 'T2', what: '새 버전 알림', file: 'src/app/app.ts', has: "toast('새 버전이 있습니다.', 'info', 60_000,", ms: 60_000, visible: false },
 ] as const;
 

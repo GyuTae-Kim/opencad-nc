@@ -58,8 +58,6 @@ import type { SimHost, SimState, SimView } from './sim';
 type MeasureTools = Awaited<ReturnType<typeof loadMeasureTools>>;
 /** 첫 문서에서 코어를 받은 뒤 측정 도구 조각을 더 기다리는 한도(ms) — 넘으면 문서를 먼저 보인다 */
 const MEASURE_WAIT_MS = 3000;
-/** 512차(WCAG 2.2.1 — 지운 최근 문서를 되살리는 길은 이 알림뿐): 「되돌리기」 알림 시간 — 20 Hour Exception, setTimeout 한도 안(STEP 503과 같은 꼴) */
-const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;
 
 /** 약속이 끝나거나(값·실패 모두) ms가 지날 때까지 기다린다 */
 function settleWithin(p: Promise<unknown>, ms: number): Promise<void> {
@@ -1443,11 +1441,11 @@ export class NcViewerApp implements PanelHost {
 
   /**
    * 303차(실수 회복): 최근 문서를 지운 알림 — 읽어 둔 내용이 있으면 「되돌리기」(dom.ts undoToast, 누르면 지우기 전 그대로 다시 넣고 다시 그린다), 없으면 2.5초 안내.
-   * 512차: 그 알림은 24시간(RECENT_UNDO_MS — 전에는 10초; 되살릴 다른 길이 없어 2.2.1). ✕·되돌리기·알림 넷 한도로는 전처럼 닫힌다.
+   * 512차: 그 알림은 24시간(전에는 10초; 되살릴 다른 길이 없어 2.2.1 — 513차부터 dom.ts UNDO_MS 하나를 세 되돌리기 알림이 함께 씀). ✕·되돌리기·알림 넷 한도로는 전처럼 닫힌다.
    * 그냥 두거나 ✕로 닫으면 지운 그대로(읽어 둔 바이트는 알림과 함께 버려진다 — 지움을 미루지 않아 다른 탭·탭을 닫은 뒤에도 지운 것은 지워져 있다)
    */
   private undoRecent(text: string | Node[], kept: [RecentEntry, ArrayBuffer][]): void {
-    if (kept.length) undoToast(text, () => void this.recent.restore(kept).then(() => this.renderRecent()), RECENT_UNDO_MS);
+    if (kept.length) undoToast(text, () => void this.recent.restore(kept).then(() => this.renderRecent()));
     else toast(text, 'info', 2500);
   }
 

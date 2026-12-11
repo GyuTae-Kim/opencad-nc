@@ -5,7 +5,7 @@
  * 실제 앱(jsdom·가짜 뷰어·해석은 parseForView — sim-timers262 꼴, 깎기 워커는 받기만, 최근 문서는 메모리 바탕 tests/app/recent-memory.ts)에서 일마다 한 번 누른 뒤:
  * - (가)(나) 지우기 자체는 그대로(곧바로 지움)이고 「…지웠습니다」 알림에 「되돌리기」 단추가 있다(확인 상자 없이 — 잇단 지우기를 막지 않음)
  * - (다) 되돌리기를 누르면 원래대로 — 최근 문서는 차례·크기·마지막 연 시각·파일 수·바이트, 설정·공구 표는 값(저장소까지). 그 사이 다른 탭이 바꾼 것은 둔다
- * - (바) 되돌리기 없이 시간이 지나면(가짜 시계 — 설정·공구는 9초에는 아직 떠 있고 10초 뒤 닫힘, 최근 문서는 512차부터 24시간) 지운 그대로
+ * - (바) 되돌리기 없이 시간이 지나면(가짜 시계 — 최근 문서는 512차부터, 설정·공구는 513차부터 24시간 − 1초에는 아직 떠 있고 24시간 뒤 닫힘; 전에는 10초) 지운 그대로
  * - (마) 알림은 role=status, 되돌리기 단추의 설명이 그 알림이고, 새 원문 넷이 네 사전에 한글 없이 있다
  * 어긴 것은 목록 전체를 메시지로 낸다. 파일 끝: 가짜 시계·전역 가짜를 되돌린다(ci-guard 18·19번 — 앱 시계는 tests/file-end-timers.ts·useSimTimers).
  */
@@ -344,7 +344,7 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
 });
 
 describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」(U3·U4)', () => {
-  it('U3 기계·읽기 설정 「기본값으로」 한 번: 기본값으로 돌리고 「되돌리기」로 원점·범위·선반 공구 표가 돌아온다(다른 탭이 그 사이 바꾼 칸은 둠), 그냥 두면 10초 뒤 닫히고 기본값 그대로', async () => {
+  it('U3 기계·읽기 설정 「기본값으로」 한 번: 기본값으로 돌리고 「되돌리기」로 원점·범위·선반 공구 표가 돌아온다(다른 탭이 그 사이 바꾼 칸은 둠), 그냥 두면 24시간 뒤 닫히고 기본값 그대로(513차 — 전 10초)', async () => {
     const bad: string[] = [];
     const app = makeApp();
     expect(await app.openBuffer('undo303.nc', enc(PROGRAM))).toBe(true);
@@ -375,17 +375,18 @@ describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」
     button('기본값으로')!.click();
     await flush();
     if (!undoOf(toastOf(RESET))) bad.push('U3 (바) 다시 누른 뒤 되돌리기 알림 없음');
-    await vi.advanceTimersByTimeAsync(9000);
-    if (!undoOf(toastOf(RESET))) bad.push('U3 (나) 9초에 되돌리기 알림이 이미 닫힘');
+    // 513차: 「기본값으로」 되돌리기 알림도 24시간(dom.ts UNDO_MS — 앞 값이 화면·저장 어디에도 남지 않아 2.2.1). 전에는 9초에 남고 10초 뒤 닫힘을 셌다
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 - 1000);
+    if (!undoOf(toastOf(RESET))) bad.push('U3 (나) 24시간 − 1초에 되돌리기 알림이 이미 닫힘');
     await vi.advanceTimersByTimeAsync(1100);
     await flush();
-    if (toastOf(RESET)) bad.push('U3 (바) 10초 뒤에도 알림이 남음');
+    if (toastOf(RESET)) bad.push('U3 (바) 24시간 뒤에도 알림이 남음');
     if (!isDeepStrictEqual(app.settings, defaultSettings()) || !isDeepStrictEqual(stored(SETTINGS_KEY), defaultSettings())) bad.push(`U3 (바) 시간이 지난 뒤 설정 ${JSON.stringify(app.settings)}(기본값 그대로여야)`);
     vi.useRealTimers();
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 
-  it('U4 깎기 공구 「기억 지우기」 한 번: 비우고 「되돌리기」로 공구 값이 돌아온다(다른 탭이 그 사이 더한 공구는 둠), 그냥 두면 10초 뒤 닫히고 지운 그대로', async () => {
+  it('U4 깎기 공구 「기억 지우기」 한 번: 비우고 「되돌리기」로 공구 값이 돌아온다(다른 탭이 그 사이 더한 공구는 둠), 그냥 두면 24시간 뒤 닫히고 지운 그대로(513차 — 전 10초)', async () => {
     const bad: string[] = [];
     const app = makeApp();
     expect(await app.openBuffer('undo303.nc', enc(PROGRAM))).toBe(true);
@@ -421,11 +422,12 @@ describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」
     forget()!.click();
     await flush();
     if (!undoOf(toastOf(FORGOT))) bad.push('U4 (바) 다시 누른 뒤 되돌리기 알림 없음');
-    await vi.advanceTimersByTimeAsync(9000);
-    if (!undoOf(toastOf(FORGOT))) bad.push('U4 (나) 9초에 되돌리기 알림이 이미 닫힘');
+    // 513차: 「기억 지우기」 되돌리기 알림도 24시간(dom.ts UNDO_MS — 지운 공구 값이 화면·저장 어디에도 남지 않아 2.2.1). 전에는 9초에 남고 10초 뒤 닫힘을 셌다
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 - 1000);
+    if (!undoOf(toastOf(FORGOT))) bad.push('U4 (나) 24시간 − 1초에 되돌리기 알림이 이미 닫힘');
     await vi.advanceTimersByTimeAsync(1100);
     await flush();
-    if (toastOf(FORGOT)) bad.push('U4 (바) 10초 뒤에도 알림이 남음');
+    if (toastOf(FORGOT)) bad.push('U4 (바) 24시간 뒤에도 알림이 남음');
     if (!isDeepStrictEqual(stored(TOOLS_KEY), {})) bad.push(`U4 (바) 시간이 지난 뒤 공구 기억 ${JSON.stringify(stored(TOOLS_KEY))}({}여야)`);
     vi.useRealTimers();
     await app.setSim(false);

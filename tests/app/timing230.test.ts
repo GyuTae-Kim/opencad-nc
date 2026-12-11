@@ -39,7 +39,8 @@ const SITES: readonly Site[] = [
   { row: '276', file: 'src/app/dom.ts', call: 'setTimeout', n: 1, what: '알림 칸 묶기(calm) — 1초 안에 다시 온 글을 1초가 찰 때 하나(읽는 중 단계 글·판재 따라가기 끌기의 고르기, 화면 낭독기 알림 홍수)', judge: '셈 밖' },
   { row: '1', file: 'src/app/dom.ts', call: 'toast', n: 1, what: 'loadFailed 알림 — 오류 8초, 다시 시도/새로 고침(가: 멈춤·같은 기능 다시 열기)', judge: '지킴' },
   // 303차: 되돌릴 수 있는 지움·초기화의 알림(undoToast — 최근 문서 ✕·모두 지우기·기계·읽기 설정 기본값으로·깎기 공구 기억 지우기) — 10초, 알림 상자라 멈춤 도우미로 닫는다
-  { row: '303', file: 'src/app/dom.ts', call: 'toast', n: 1, what: '「되돌리기」 알림(undoToast — 10초, 그냥 두면 지운 그대로 — 나: 멈춤)', judge: '지킴' },
+  // 512·513차: 그 시간은 24시간(dom.ts UNDO_MS — 2.2.1 20 Hour Exception, 되살릴 다른 길 없음) — 부름 수는 그대로
+  { row: '303', file: 'src/app/dom.ts', call: 'toast', n: 1, what: '「되돌리기」 알림(undoToast — 24시간, 그냥 두면 지운 그대로 — 나: 멈춤)', judge: '지킴' },
   { row: '2~16', file: 'src/app/app.ts', call: 'toast', n: 17, what: '새 버전(60초 새로 고침 — 가)·읽지 않은 파일·최근 문서·다시 읽음·공유 오류·읽기 멈춤·열기 오류·해석/3D 보기 경고·측정 도구·PNG·그림 저장·시뮬레이션·이동 없는 줄(나: 멈춤)', judge: '지킴' },
   // 349차: Files 꼴인데 파일 목록이 빈 놓기(메일 첨부·사진 앱의 파일 약속)의 오류 알림 — 공유 오류와 같은 8초, 알림 상자라 멈춤 도우미로 닫는다
   { row: '349', file: 'src/app/app.ts', call: 'toast', n: 1, what: '빈 목록 놓기에서 파일을 받지 못했다는 오류(8초 — 나: 멈춤)', judge: '지킴' },
