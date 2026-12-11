@@ -412,9 +412,10 @@ describe('앱 펼침 메뉴 키(151차)', () => {
     views.btn.click();
     expect(views.list.hidden).toBe(false);
     expect(document.activeElement).toBe(views.items[0]);
-    // 304차: 보기 열 개 뒤에 「확대」·「축소」(두 손가락 벌리기·오므리기의 한 번 누름 길 — WCAG 2.5.1)가 붙어 마지막 항목은 「축소」
+    // 304차: 보기 열 개 뒤에 「확대」·「축소」(두 손가락 벌리기·오므리기의 한 번 누름 길 — WCAG 2.5.1)가 붙음
+    // 510차: 그 뒤에 화면 이동 넷(끌기·두 손가락 이동의 한 번 누름 길 — WCAG 2.5.7)이 붙어 마지막 항목은 「모형을 아래로」
     const last = views.items.length - 1;
-    expect([last, views.items[9]!.textContent, views.items[last]!.textContent]).toEqual([11, '북서 등각', '축소']);
+    expect([last, views.items[9]!.textContent, views.items[last]!.textContent]).toEqual([15, '북서 등각', '모형을 아래로']);
     expect(press('End')).toBe(true);
     expect(document.activeElement).toBe(views.items[last]);
     expect(press('Home')).toBe(true);

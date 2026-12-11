@@ -52,6 +52,9 @@ const TEXTS: readonly Text[] = [
   // G코드 사전 쪽(site/gcode/codes.json — 도구 쪽 정적 글): ISO G41·G42와 Heidenhain RL·RR의 보정 쪽 — 이름 넷·하는 일 넷
   { row: 'A14', text: '반경 보정 — ', keys: 4, what: 'G코드 사전 G41·G42·RL·RR 이름 — 보정 쪽(가공 방향 G41/G42 쪽)', judge: '셈 밖' },
   { row: 'A15', text: '공구 진행 방향에서 보아', keys: 4, what: 'G코드 사전 G41·G42·RL·RR 하는 일 — 공구 진행 방향 기준 보정 쪽(가공 방향)', judge: '셈 밖' },
+  // 510차: 「표준 뷰」 메뉴 화면 이동 항목 — 모형이 움직이는 쪽(동작 이름)이지 자리로 가리키는 안내가 아님(「위로」·「아래로」는 낱말에 안 걸림)
+  { row: 'A16', text: '모형을 왼쪽으로', exact: true, keys: 1, what: '표준 뷰 메뉴 화면 이동 — 모형이 움직이는 쪽', judge: '셈 밖' },
+  { row: 'A16', text: '모형을 오른쪽으로', exact: true, keys: 1, what: '표준 뷰 메뉴 화면 이동 — 모형이 움직이는 쪽', judge: '셈 밖' },
 ];
 
 interface Code {
@@ -77,6 +80,9 @@ const CODES: readonly Code[] = [
   { row: 'C12', file: 'src/wangs.ts', part: '가 면 위에 있지 않음', judge: '셈 밖' },
   { row: 'C13', file: 'src/sim/mesh.ts', part: '(j) => H(0, j), true);', judge: '셈 밖' },
   { row: 'C14', file: 'src/sim/mesh.ts', part: '(j) => H(s.nx - 1, j), false);', judge: '셈 밖' },
+  // 510차: 「표준 뷰」 메뉴 화면 이동 항목(A16 원문을 쓰는 줄)
+  { row: 'C15', file: 'src/app/app.ts', part: "menuItem('모형을 왼쪽으로',", judge: '셈 밖' },
+  { row: 'C16', file: 'src/app/app.ts', part: "menuItem('모형을 오른쪽으로',", judge: '셈 밖' },
 ];
 
 interface Rule {
@@ -140,7 +146,7 @@ const rowsOf = (t: readonly { row: string; judge: Judge }[], j: Judge): string[]
 const MOVE = /^(?:order\s*:|(?:flex-direction|flex-flow)\s*:.*-reverse|grid-(?:area|row|column)(?:-start|-end)?\s*:|position\s*:\s*(?:absolute|fixed)\b)/;
 
 describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)', () => {
-  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 60(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
+  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 62(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
     const keys = Object.keys(JSON.parse(read('site/locales/en.json')) as Record<string, string>).filter(sensory);
     const outside: string[] = [];
     const used = new Map<Text, number>();
@@ -151,14 +157,14 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     }
     expect(outside).toEqual([]);
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
-    expect(keys.length).toBe(60);
-    // 리드 낱말만으로는 54열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(54);
+    expect(keys.length).toBe(62);
+    // 리드 낱말만으로는 56열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(56);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });
 
-  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 14줄 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
+  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 16줄(510차 화면 이동 둘 더함) 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
     const outside: string[] = [];
     const used = new Map<Code, number>();
     for (const f of srcFiles('src', '.ts')) {
