@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">Gコード・Mコード一覧 — CNC コードの意味とすぐ再生できるサンプル | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-nc/sitemap.xml">
+    <meta name="description" content="CNC 加工の Gコード・Mコードを、ISO・Fanuc 系、Heidenhain、Siemens の制御装置別・分類別の表にまとめました。G00・G01・G02・G03 の円弧、G81・G83 の固定サイクル、Heidenhain の CYCL DEF サイクルまで働きを調べ、サンプルプログラムをインストールなしでブラウザの NC ビューアですぐ再生できます。">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Gコード・Mコード一覧 — CNC コードの意味とすぐ再生できるサンプル | OpenCAD">
+    <meta name="twitter:description" content="CNC 加工の Gコード・Mコードを、ISO・Fanuc 系、Heidenhain、Siemens の制御装置別・分類別の表にまとめました。G00・G01・G02・G03 の円弧、G81・G83 の固定サイクル、Heidenhain の CYCL DEF サイクルまで働きを調べ、サンプルプログラムをインストールなしでブラウザの NC ビューアですぐ再生できます。">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/ja/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCADのDWG・DXF、STEP、SketchUp、NC無料ビューア画面">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD NCビューア">
+    <meta property="og:locale" content="ja_JP">
+    <meta property="og:title" content="Gコード・Mコード一覧 — CNC コードの意味とすぐ再生できるサンプル | OpenCAD">
+    <meta property="og:description" content="CNC 加工の Gコード・Mコードを、ISO・Fanuc 系、Heidenhain、Siemens の制御装置別・分類別の表にまとめました。G00・G01・G02・G03 の円弧、G81・G83 の固定サイクル、Heidenhain の CYCL DEF サイクルまで働きを調べ、サンプルプログラムをインストールなしでブラウザの NC ビューアですぐ再生できます。">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/ja/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/ja/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCADのDWG・DXF、STEP、SketchUp、NC無料ビューア画面">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="manifest" href="../ja/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="NCビューア">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#app","name":"OpenCAD Gコード辞典","alternateName":"Gコード・Mコード一覧","applicationCategory":"ReferenceApplication","applicationSubCategory":"CNC Gコード・Mコード辞典","operatingSystem":"Web browser","browserRequirements":"JavaScript 対応ブラウザ","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-nc/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["ISO・Fanuc 系・Heidenhain・Siemens の Gコード・Mコードを分類別の表に整理","よく使う Gコード・Mコードの要約","コード・名前・働きで検索","サンプルプログラムを NC ビューアですぐ再生"],"sameAs":"https://github.com/GyuTae-Kim/opencad-nc","url":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/","description":"CNC 加工の Gコード・Mコードを、ISO・Fanuc 系、Heidenhain、Siemens の制御装置別・分類別の表にまとめました。G00・G01・G02・G03 の円弧、G81・G83 の固定サイクル、Heidenhain の CYCL DEF サイクルまで働きを調べ、サンプルプログラムをインストールなしでブラウザの NC ビューアですぐ再生できます。","inLanguage":"ja","image":"https://gyutae-kim.github.io/assets/i18n/ja/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/ja/"},"dateModified":"2026-12-10T14:24:11Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/ja/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/ja/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD NCビューア","item":"https://gyutae-kim.github.io/opencad-nc/ja/"},{"@type":"ListItem","position":4,"name":"Gコード辞典","item":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#232830" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 그림 전 테마: NC 뷰어와 같은 저장 값(opencad-nc.theme — src/app/theme.ts), 없으면 시스템 설정 -->
+    <script>(function(){var t=null;try{t=localStorage.getItem('opencad-nc.theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})()</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 앱 정보 링크는 위 site-metadata 자리에 언어별로 들어간다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script type="module" crossorigin src="../assets/gcode-dictionary-YJjOi-W_.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/opencad-Ny1ViEQ9.js">
+    <link rel="stylesheet" crossorigin href="../assets/gcode-dictionary-C-_bEX5L.css">
+  </head>
+  <body>
+    <div id="app" class="gc-app">
+      <header class="gc-top-bar">
+        <nav class="gc-crumbs" aria-label="現在の位置">
+          <a class="gc-brand" href="https://gyutae-kim.github.io/opencad-nc/ja/">OpenCAD NCビューア</a>
+          <span class="gc-sep" aria-hidden="true">›</span>
+          <span aria-current="page">Gコード辞典</span>
+        </nav>
+        <a class="gc-btn" href="https://gyutae-kim.github.io/opencad-nc/ja/">NC ビューアを開く</a>
+      </header>
+      <main class="gc-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/" lang="en" hreflang="en">English</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/" lang="ja" hreflang="ja" aria-current="true">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>Gコード・Mコード辞典</h1>
+        <p class="gc-intro">CNC 加工プログラムの Gコード・Mコードを、制御装置別（ISO・Fanuc 系、Heidenhain、Siemens）・分類別にまとめました。無料の Web NC ビューア OpenCAD が読むコード 173 個をコード・名前・働きで探せます。「再生」を押すと短いサンプルプログラムをブラウザの NC ビューアで開き、工具経路を再生します。インストールや会員登録は不要です。</p>
+        <p class="gc-disclaimer">コードの意味やパラメータは制御装置・機械によって異なることがあるため、実際の加工の前には機械の取扱説明書を確認してください。Fanuc・Heidenhain・Siemens・Haas などの制御装置名は各社の商標であり、この個人のオープンソースプロジェクトはそれらの会社とは関係ありません。</p>
+
+        <section class="gc-section" aria-labelledby="gc-top-title">
+          <h2 id="gc-top-title">よく使う Gコード・Mコード</h2>
+          <p class="gc-hint">コードを押すと下の表のそのコードへ移動します。「再生」はサンプルプログラムを NC ビューアで開きます。</p>
+          <table class="gc-table gc-top" aria-labelledby="gc-top-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G00"><code>G00</code></a></th><td>位置決め（早送り）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g00-g01" aria-label="G00 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G01"><code>G01</code></a></th><td>直線補間</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g00-g01" aria-label="G01 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G02"><code>G02</code></a></th><td>円弧補間（時計回り）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g02-g03" aria-label="G02 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G03"><code>G03</code></a></th><td>円弧補間（反時計回り）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g02-g03" aria-label="G03 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G04"><code>G04</code></a></th><td>ドウェル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g04" aria-label="G04 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G17"><code>G17</code></a></th><td>XY 平面</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g17-g19" aria-label="G17 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G21"><code>G21</code></a></th><td>ミリ入力</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G28"><code>G28</code></a></th><td>レファレンス点復帰</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G40"><code>G40</code></a></th><td>工具径補正キャンセル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G40 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G41"><code>G41</code></a></th><td>工具径補正 — 左</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G41 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G42"><code>G42</code></a></th><td>工具径補正 — 右</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G42 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G43"><code>G43</code></a></th><td>工具長補正 +</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G49"><code>G49</code></a></th><td>工具長補正キャンセル</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G54"><code>G54~G59</code></a></th><td>ワーク座標系 1～6 の選択</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G80"><code>G80</code></a></th><td>固定サイクルキャンセル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g81" aria-label="G80 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G81"><code>G81</code></a></th><td>ドリルサイクル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g81" aria-label="G81 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G83"><code>G83</code></a></th><td>深穴あけサイクル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g83" aria-label="G83 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G84"><code>G84</code></a></th><td>タッピングサイクル</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g84" aria-label="G84 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G90"><code>G90</code></a></th><td>アブソリュート指令</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g90-g91" aria-label="G90 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G91"><code>G91</code></a></th><td>インクレメンタル指令</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g90-g91" aria-label="G91 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#G98"><code>G98</code></a></th><td>イニシャル点復帰</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g98-g99" aria-label="G98 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M03"><code>M03</code></a></th><td>主軸正転（CW）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M03 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M05"><code>M05</code></a></th><td>主軸停止</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M05 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M06"><code>M06</code></a></th><td>工具交換</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M06 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M08"><code>M08</code></a></th><td>クーラントオン</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M08 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M09"><code>M09</code></a></th><td>クーラントオフ</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M09 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M30"><code>M30</code></a></th><td>プログラムエンド（巻き戻し）</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M98"><code>M98</code></a></th><td>サブプログラム呼び出し</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m98-m99" aria-label="M98 のサンプルを再生">再生</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#M99"><code>M99</code></a></th><td>サブプログラム終了（復帰）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m98-m99" aria-label="M99 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+        </section>
+        <div class="gc-ad" id="gc-ad"></div>
+
+        <section class="gc-section" aria-labelledby="gc-all-title">
+          <h2 id="gc-all-title">制御装置別の Gコード・Mコード</h2>
+          <p class="gc-hint">同じコードでも制御装置によって意味が異なることがあるため、制御装置別に分けました。注記には制御装置の違いとこのビューアの描き方を書きました。</p>
+          <div class="gc-search" id="gc-search" role="search" aria-label="コードを探す" hidden>
+<label for="gc-q">コードを探す</label>
+<input id="gc-q" type="search" autocomplete="off" spellcheck="false" placeholder="コード・名前・働き（例：G83、タップ、円弧）" />
+<p class="gc-count" id="gc-count" role="status" aria-live="polite"></p>
+<span id="gc-msg-found" hidden>見つかったコード：{0}</span>
+<span id="gc-msg-none" hidden>該当するコードがありません。別のコードや言葉で探してください。</span>
+</div>
+<nav class="gc-cats" aria-label="制御装置・分類"><ul>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#ctrl-iso">ISO・Fanuc 系の Gコード・Mコード</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-motion">移動・補間</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-plane">作業平面</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-units">単位</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-reference">原点復帰・機械座標</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-coordinates">座標系</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-transform">座標変換</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-compensation">工具補正</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-cycles">固定サイクル（穴あけ・タップ・ボーリング）</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-modes">指令方式・送り</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-spindle">主軸</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-tool">工具</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-coolant">クーラント</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-iso-flow">プログラムの流れ</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#ctrl-hh">Heidenhain 対話形式（Klartext）</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-hh-program">プログラム・工具</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-hh-path">直線・円弧</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-hh-radius">工具径補正</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-hh-flow">プログラムの流れ・変数</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-hh-cycles">サイクル（CYCL DEF）</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#ctrl-sie">Siemens Sinumerik</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-contour">円弧・コーナー</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-coordinates">座標指令・単位</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-frames">原点・フレーム</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-program">工具・流れ・変数</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-drilling">穴あけ・ボーリングサイクル</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/#cat-sie-milling">フライス加工サイクル</a></li></ul></li>
+</ul></nav>
+<section class="gc-ctrl" id="ctrl-iso" aria-labelledby="ctrl-iso-title">
+<h3 id="ctrl-iso-title">ISO・Fanuc 系の Gコード・Mコード</h3>
+<p class="gc-lead">Fanuc をはじめとする ISO 6983 系制御装置のマシニングセンタ（フライス加工）で使うコードです。Haas・LinuxCNC・Mach3 など一部の制御装置だけのコードは、名前か説明にその制御装置を書きました。</p>
+<section class="gc-cat" id="cat-iso-motion" aria-labelledby="cat-iso-motion-title">
+<h4 id="cat-iso-motion-title">移動・補間 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-motion-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G00" data-keys="G0"><th scope="row"><code>G00</code></th><td>位置決め（早送り）</td><td>指令した終点まで機械の早送り速度で移動します。アプローチや退避など、削らない移動に使います。<span class="gc-note">機械によっては軸ごとに個別に動く（非直線形位置決め）ため、経路が直線にならないことがあります。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g00-g01" aria-label="G00 のサンプルを再生">再生</a></td></tr>
+<tr id="G01" data-keys="G1"><th scope="row"><code>G01</code></th><td>直線補間</td><td>指令した送り速度（F）で終点まで直線で削ります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g00-g01" aria-label="G01 のサンプルを再生">再生</a></td></tr>
+<tr id="G02" data-keys="G2"><th scope="row"><code>G02</code></th><td>円弧補間（時計回り）</td><td>終点まで時計回りの円弧で削ります。中心は始点から中心までの距離 I・J・K、または半径 R で指令します。<span class="gc-note">回転方向は、その平面に垂直な軸の + 側から見た向きです（G17 なら +Z から見下ろす）。R が負なら 180° を超える円弧で、真円は I・J・K で指令します。平面外の軸（G17 なら Z）を一緒に指令するとヘリカル補間です。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g02-g03" aria-label="G02 のサンプルを再生">再生</a></td></tr>
+<tr id="G03" data-keys="G3"><th scope="row"><code>G03</code></th><td>円弧補間（反時計回り）</td><td>終点まで反時計回りの円弧で削ります。中心・半径の指令方法は G02 と同じです。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g02-g03" aria-label="G03 のサンプルを再生">再生</a></td></tr>
+<tr id="G04" data-keys="G4"><th scope="row"><code>G04</code></th><td>ドウェル</td><td>指令した時間だけ次のブロックへ進まずに待ちます。X は秒、P は 1/1000 秒（小数点なし）単位です。<span class="gc-note">LinuxCNC は P を秒として読みます。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g04" aria-label="G04 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-plane" aria-labelledby="cat-iso-plane-title">
+<h4 id="cat-iso-plane-title">作業平面 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-plane-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G17"><th scope="row"><code>G17</code></th><td>XY 平面</td><td>円弧補間・工具径補正・固定サイクルを XY 平面で行います（工具軸 Z）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g17-g19" aria-label="G17 のサンプルを再生">再生</a></td></tr>
+<tr id="G18"><th scope="row"><code>G18</code></th><td>ZX 平面</td><td>円弧補間・工具径補正を ZX 平面で行います（工具軸 Y）。旋盤で使う平面です。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g17-g19" aria-label="G18 のサンプルを再生">再生</a></td></tr>
+<tr id="G19"><th scope="row"><code>G19</code></th><td>YZ 平面</td><td>円弧補間・工具径補正を YZ 平面で行います（工具軸 X）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g17-g19" aria-label="G19 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-units" aria-labelledby="cat-iso-units-title">
+<h4 id="cat-iso-units-title">単位 <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-units-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G20"><th scope="row"><code>G20</code></th><td>インチ入力</td><td>座標と送り速度をインチ単位で読みます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g20" aria-label="G20 のサンプルを再生">再生</a></td></tr>
+<tr id="G21"><th scope="row"><code>G21</code></th><td>ミリ入力</td><td>座標と送り速度を mm 単位で読みます。<span class="gc-note">プログラムに G20・G21 がなければ、ビューアは mm として読み、お知らせを出します。</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-reference" aria-labelledby="cat-iso-reference-title">
+<h4 id="cat-iso-reference-title">原点復帰・機械座標 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-reference-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th></tr></thead>
+<tbody>
+<tr id="G28"><th scope="row"><code>G28</code></th><td>レファレンス点復帰</td><td>指令した中間点を経由してレファレンス点へ早送りで移動します。G91 G28 Z0 のように、今の位置を中間点として Z 軸だけを上げる使い方が一般的です。<span class="gc-note">ワーク原点の機械座標が分からない場合、ビューアは工具軸を推定の安全高さ（経路の最上部 + 余裕）へ移し、点線で描いてお知らせを出します。</span></td></tr>
+<tr id="G30"><th scope="row"><code>G30</code></th><td>第2レファレンス点復帰</td><td>指令した中間点を経由して第2レファレンス点へ早送りで移動します。P3・P4 で第3・第4レファレンス点を選びます。<span class="gc-note">ワーク原点の機械座標が分からない場合、ビューアは工具軸を推定の安全高さ（経路の最上部 + 余裕）へ移し、点線で描いてお知らせを出します。</span></td></tr>
+<tr id="G53"><th scope="row"><code>G53</code></th><td>機械座標系選択</td><td>そのブロックだけワーク座標系を無視し、機械座標の値へ早送りで移動します。<span class="gc-note">ワーク原点の機械座標が分からない場合、ビューアは工具軸を推定の安全高さ（経路の最上部 + 余裕）へ移し、点線で描いてお知らせを出します。</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coordinates" aria-labelledby="cat-iso-coordinates-title">
+<h4 id="cat-iso-coordinates-title">座標系 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coordinates-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G54" data-keys="G54 G55 G56 G57 G58 G59"><th scope="row"><code>G54~G59</code></th><td>ワーク座標系 1～6 の選択</td><td>オフセット画面に登録した六つのワーク原点から一つを選びます（G54 が 1 番）。<span class="gc-note">ビューアが分かるのはプログラム内の G10 で与えたオフセット値だけです。値の分からない座標系に切り替えると、最初の座標系と同じ原点で描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="G54.1"><th scope="row"><code>G54.1</code></th><td>追加ワーク座標系</td><td>G54.1 P1 のように P 番号で追加ワーク座標系を選びます（オプション — 数は機械によって異なる）。</td><td></td></tr>
+<tr id="G52"><th scope="row"><code>G52</code></th><td>ローカル座標系</td><td>今のワーク座標系の中で原点を X・Y・Z だけずらしたローカル座標系を設定します。G52 X0 Y0 Z0 で解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g52" aria-label="G52 のサンプルを再生">再生</a></td></tr>
+<tr id="G92"><th scope="row"><code>G92</code></th><td>座標系設定</td><td>今の工具位置が指令した座標値になるように座標系を設定し直します。<span class="gc-note">Fanuc 旋盤（G コード体系 A）では G92 はねじ切りサイクルで、座標系設定は G50 です。</span></td><td></td></tr>
+<tr id="G10"><th scope="row"><code>G10</code></th><td>データ設定（オフセット入力）</td><td>プログラムからオフセット値を入力します。G10 L2 P1～P6 X Y Z は G54～G59 の原点を、L20 は追加ワーク座標系の原点を設定します。<span class="gc-note">ビューアはこの値で G54～G59 の原点を描きます。</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-transform" aria-labelledby="cat-iso-transform-title">
+<h4 id="cat-iso-transform-title">座標変換 <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-transform-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G68"><th scope="row"><code>G68</code></th><td>座標回転</td><td>G68 X Y R：回転中心 X・Y を基準に、以降の指令を R 度回転します（反時計回りが +）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g68" aria-label="G68 のサンプルを再生">再生</a></td></tr>
+<tr id="G69"><th scope="row"><code>G69</code></th><td>座標回転キャンセル</td><td>G68 の座標回転を解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g68" aria-label="G69 のサンプルを再生">再生</a></td></tr>
+<tr id="G51"><th scope="row"><code>G51</code></th><td>スケーリング（拡大・縮小）</td><td>中心点 X・Y・Z を基準に、以降の指令を倍率だけ拡大・縮小します。倍率は全軸共通の P、または軸ごとの I・J・K で指令します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g51" aria-label="G51 のサンプルを再生">再生</a></td></tr>
+<tr id="G50"><th scope="row"><code>G50</code></th><td>スケーリングキャンセル</td><td>G51 のスケーリングを解除します。<span class="gc-note">Fanuc 旋盤（G コード体系 A）では G50 は座標系設定と主軸最高回転数の指令です。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g51" aria-label="G50 のサンプルを再生">再生</a></td></tr>
+<tr id="G51.1"><th scope="row"><code>G51.1</code></th><td>プログラマブルミラーイメージ</td><td>指令した軸の値を対称軸として、以降の指令を鏡のように反転します（G51.1 X0 なら X 方向を反転）。<span class="gc-note">一つの軸だけを反転すると、円弧の向き（G02・G03）と工具径補正の向き（G41・G42）も逆になります。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g51.1" aria-label="G51.1 のサンプルを再生">再生</a></td></tr>
+<tr id="G50.1"><th scope="row"><code>G50.1</code></th><td>ミラーイメージキャンセル</td><td>G50.1 X0 のように、指令した軸のミラーイメージを解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g51.1" aria-label="G50.1 のサンプルを再生">再生</a></td></tr>
+<tr id="G16"><th scope="row"><code>G16</code></th><td>極座標指令</td><td>平面の第1軸の値を半径、第2軸の値を角度（度）として指令します（G17 なら X = 半径、Y = 角度）。ボルト穴のように円周上の位置を指令するときに使います。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g16" aria-label="G16 のサンプルを再生">再生</a></td></tr>
+<tr id="G15"><th scope="row"><code>G15</code></th><td>極座標指令キャンセル</td><td>G16 の極座標指令を解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g16" aria-label="G15 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-compensation" aria-labelledby="cat-iso-compensation-title">
+<h4 id="cat-iso-compensation-title">工具補正 <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-compensation-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G40"><th scope="row"><code>G40</code></th><td>工具径補正キャンセル</td><td>G41・G42 の工具径補正を解除します。解除するブロックで、工具は補正位置からプログラム経路へ戻ります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G40 のサンプルを再生">再生</a></td></tr>
+<tr id="G41"><th scope="row"><code>G41</code></th><td>工具径補正 — 左</td><td>工具の進行方向から見て経路の左側へ、D 番号の補正値（工具半径）だけ離れて削ります。主軸正転（M03）ではダウンカットになります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G41 のサンプルを再生">再生</a></td></tr>
+<tr id="G42"><th scope="row"><code>G42</code></th><td>工具径補正 — 右</td><td>工具の進行方向から見て経路の右側へ、D 番号の補正値だけ離れて削ります。主軸正転（M03）ではアップカットになります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g41-g42" aria-label="G42 のサンプルを再生">再生</a></td></tr>
+<tr id="G43"><th scope="row"><code>G43</code></th><td>工具長補正 +</td><td>H 番号に登録した工具長補正値を Z（工具軸）の指令に加えます。工具交換後の最初の Z 移動と一緒に指令します（G43 H01 Z5.）。<span class="gc-note">ビューアは指令した Z を工具先端の高さとして描きます。H 番号が工具番号と異なるとお知らせを出します。</span></td><td></td></tr>
+<tr id="G44"><th scope="row"><code>G44</code></th><td>工具長補正 −</td><td>H 番号の工具長補正値を Z の指令から引きます。</td><td></td></tr>
+<tr id="G49"><th scope="row"><code>G49</code></th><td>工具長補正キャンセル</td><td>G43・G44 の工具長補正を解除します。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-cycles" aria-labelledby="cat-iso-cycles-title">
+<h4 id="cat-iso-cycles-title">固定サイクル（穴あけ・タップ・ボーリング） <span class="gc-n">15</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-cycles-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G73"><th scope="row"><code>G73</code></th><td>高速深穴あけサイクル</td><td>Q だけ穴をあけるたびに少し戻って切りくずを分断しながら、深さ Z まであけます。毎回 R 点まで戻らないので時間が短くなります。<span class="gc-note">戻り量 d は機械パラメータです。ビューアは 0.5 mm（インチのプログラムでは 0.02 inch）で描きます。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g73" aria-label="G73 のサンプルを再生">再生</a></td></tr>
+<tr id="G74"><th scope="row"><code>G74</code></th><td>逆タッピングサイクル（左ねじ）</td><td>主軸逆転（M04）で深さ Z までタップを入れ、底で正転に切り替えて抜きます。送り F = 回転数 × ピッチです。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g74" aria-label="G74 のサンプルを再生">再生</a></td></tr>
+<tr id="G76"><th scope="row"><code>G76</code></th><td>精密ボーリングサイクル</td><td>底で主軸を定位置に止め、刃先の反対側へ Q だけ逃がしてから、壁を傷つけずに早送りで抜けます。<span class="gc-note">逃げる方向は機械パラメータで決まります。ビューアは Q を平面の第1軸の + 方向として描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="G80"><th scope="row"><code>G80</code></th><td>固定サイクルキャンセル</td><td>G73～G89 の固定サイクルを終了します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g81" aria-label="G80 のサンプルを再生">再生</a></td></tr>
+<tr id="G81"><th scope="row"><code>G81</code></th><td>ドリルサイクル</td><td>R 点まで早送りし、深さ Z まで切削送りであけ、早送りで抜けます。センタ穴や浅い穴に使います。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g81" aria-label="G81 のサンプルを再生">再生</a></td></tr>
+<tr id="G82"><th scope="row"><code>G82</code></th><td>ドリルサイクル（底でドウェル）</td><td>G81 と同じですが、底で P だけドウェルしてから抜けます。スポットドリルや座ぐりで底面をきれいにするときに使います。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g82" aria-label="G82 のサンプルを再生">再生</a></td></tr>
+<tr id="G83"><th scope="row"><code>G83</code></th><td>深穴あけサイクル</td><td>Q だけあけるたびに R 点まで戻って切りくずを排出し、前の深さの少し手前まで早送りで戻って再びあけます。<span class="gc-note">再進入時の隙間 d は機械パラメータです。ビューアは 0.5 mm（インチのプログラムでは 0.02 inch）で描きます。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g83" aria-label="G83 のサンプルを再生">再生</a></td></tr>
+<tr id="G84"><th scope="row"><code>G84</code></th><td>タッピングサイクル</td><td>主軸正転で深さ Z までタップを入れ、底で逆転して抜きます。送り F = 回転数 × ピッチです。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g84" aria-label="G84 のサンプルを再生">再生</a></td></tr>
+<tr id="G85"><th scope="row"><code>G85</code></th><td>ボーリングサイクル（切削送りで戻る）</td><td>深さ Z まで切削送りで入り、切削送りで抜けます。リーマ・ボーリングに使います。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g85" aria-label="G85 のサンプルを再生">再生</a></td></tr>
+<tr id="G86"><th scope="row"><code>G86</code></th><td>ボーリングサイクル（主軸停止後に早送りで戻る）</td><td>深さ Z で主軸を止め、早送りで抜けます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g86" aria-label="G86 のサンプルを再生">再生</a></td></tr>
+<tr id="G87"><th scope="row"><code>G87</code></th><td>バックボーリングサイクル</td><td>主軸定位置停止とシフトの後、穴の下の R 点まで下がってシフトを戻し、下から上へ Z まで削り上げます。<span class="gc-note">逃げる方向は機械パラメータで決まります。ビューアは Q を平面の第1軸の + 方向として描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="G88"><th scope="row"><code>G88</code></th><td>ボーリングサイクル（手動で戻る）</td><td>底でドウェルした後に主軸を止め、手動（ハンドル）操作で抜いてから続けます。<span class="gc-note">ビューアは手動の戻りを早送りの戻りとして描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="G89"><th scope="row"><code>G89</code></th><td>ボーリングサイクル（ドウェル後に切削送りで戻る）</td><td>G85 と同じですが、底で P だけドウェルします。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g89" aria-label="G89 のサンプルを再生">再生</a></td></tr>
+<tr id="G98"><th scope="row"><code>G98</code></th><td>イニシャル点復帰</td><td>固定サイクルで穴をあけた後、サイクルを始めた高さ（イニシャル点）へ戻ります。穴の間にクランプなどの障害物があるときに使います。<span class="gc-note">Fanuc 旋盤（G コード体系 A）では G98 が毎分送りです。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g98-g99" aria-label="G98 のサンプルを再生">再生</a></td></tr>
+<tr id="G99"><th scope="row"><code>G99</code></th><td>R 点復帰</td><td>穴ごとに R 点の高さまでだけ戻って次の穴へ移ります。移動が短いので時間が短くなります。<span class="gc-note">Fanuc 旋盤（G コード体系 A）では G99 が毎回転送りです。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g98-g99" aria-label="G99 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-modes" aria-labelledby="cat-iso-modes-title">
+<h4 id="cat-iso-modes-title">指令方式・送り <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-modes-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="G90"><th scope="row"><code>G90</code></th><td>アブソリュート指令</td><td>座標値をワーク原点から測った位置として読みます。<span class="gc-note">Fanuc 旋盤（G コード体系 A）では G90 は外径・内径切削サイクルで、インクレメンタルは U・W で指令します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g90-g91" aria-label="G90 のサンプルを再生">再生</a></td></tr>
+<tr id="G91"><th scope="row"><code>G91</code></th><td>インクレメンタル指令</td><td>座標値を今の位置から動く距離として読みます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g90-g91" aria-label="G91 のサンプルを再生">再生</a></td></tr>
+<tr id="G90.1"><th scope="row"><code>G90.1</code></th><td>円弧中心アブソリュート指令</td><td>円弧の I・J・K を始点からの距離ではなく、ワーク座標での中心位置として読みます（LinuxCNC・Mach3 など）。</td><td></td></tr>
+<tr id="G91.1"><th scope="row"><code>G91.1</code></th><td>円弧中心インクレメンタル指令</td><td>円弧の I・J・K を始点から中心までの距離として読みます（LinuxCNC・Mach3 などの初期状態）。</td><td></td></tr>
+<tr id="G93"><th scope="row"><code>G93</code></th><td>インバースタイム送り</td><td>F をそのブロックを終えるのにかかる時間（分）の逆数として読みます。回転軸が一緒に動く同時加工に使います。</td><td></td></tr>
+<tr id="G94"><th scope="row"><code>G94</code></th><td>毎分送り</td><td>F を 1 分間に動く距離（mm/min・inch/min）として読みます。</td><td></td></tr>
+<tr id="G95"><th scope="row"><code>G95</code></th><td>毎回転送り</td><td>F を主軸 1 回転あたりに動く距離（mm/rev）として読みます。</td><td></td></tr>
+<tr id="F"><th scope="row"><code>F</code></th><td>送り速度</td><td>切削するときの送り速度を指令します。G94 では毎分、G95 では毎回転の値です。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-spindle" aria-labelledby="cat-iso-spindle-title">
+<h4 id="cat-iso-spindle-title">主軸 <span class="gc-n">4</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-spindle-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="M03" data-keys="M3"><th scope="row"><code>M03</code></th><td>主軸正転（CW）</td><td>主軸を時計回りに回します。回転数は S で指令します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M03 のサンプルを再生">再生</a></td></tr>
+<tr id="M04" data-keys="M4"><th scope="row"><code>M04</code></th><td>主軸逆転（CCW）</td><td>主軸を反時計回りに回します。左ねじのタップ（G74）などに使います。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g74" aria-label="M04 のサンプルを再生">再生</a></td></tr>
+<tr id="M05" data-keys="M5"><th scope="row"><code>M05</code></th><td>主軸停止</td><td>主軸の回転を止めます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M05 のサンプルを再生">再生</a></td></tr>
+<tr id="S"><th scope="row"><code>S</code></th><td>主軸回転数</td><td>主軸回転数（rpm）を指令します。周速一定制御（G96）では切削速度（m/min）です。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-tool" aria-labelledby="cat-iso-tool-title">
+<h4 id="cat-iso-tool-title">工具 <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-tool-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="T"><th scope="row"><code>T</code></th><td>工具選択</td><td>T 番号で次に使う工具を選びます。マシニングセンタでは M06 で工具を交換します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="T のサンプルを再生">再生</a></td></tr>
+<tr id="M06" data-keys="M6"><th scope="row"><code>M06</code></th><td>工具交換</td><td>T で選んだ工具を主軸に装着します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M06 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coolant" aria-labelledby="cat-iso-coolant-title">
+<h4 id="cat-iso-coolant-title">クーラント <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coolant-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="M07" data-keys="M7"><th scope="row"><code>M07</code></th><td>クーラントオン（ミスト）</td><td>ミストクーラントをオンにします。</td><td></td></tr>
+<tr id="M08" data-keys="M8"><th scope="row"><code>M08</code></th><td>クーラントオン</td><td>クーラント（フラッド）をオンにします。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M08 のサンプルを再生">再生</a></td></tr>
+<tr id="M09" data-keys="M9"><th scope="row"><code>M09</code></th><td>クーラントオフ</td><td>M07・M08 のクーラントをオフにします。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m06" aria-label="M09 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-flow" aria-labelledby="cat-iso-flow-title">
+<h4 id="cat-iso-flow-title">プログラムの流れ <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-flow-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="M00" data-keys="M0"><th scope="row"><code>M00</code></th><td>プログラムストップ</td><td>実行を止めます。サイクルスタートを押すと次のブロックから続けます。測定や切りくずの除去に使います。<span class="gc-note">ビューアは止まらずに続けて描きます。</span></td><td></td></tr>
+<tr id="M01" data-keys="M1"><th scope="row"><code>M01</code></th><td>オプショナルストップ</td><td>機械のオプショナルストップスイッチがオンのときだけ M00 のように止まります。<span class="gc-note">ビューアは止まらずに続けて描きます。</span></td><td></td></tr>
+<tr id="M02" data-keys="M2"><th scope="row"><code>M02</code></th><td>プログラムエンド</td><td>プログラムを終了します。<span class="gc-note">ビューアは M02・M30 の後のブロックを描きません。</span></td><td></td></tr>
+<tr id="M30"><th scope="row"><code>M30</code></th><td>プログラムエンド（巻き戻し）</td><td>プログラムを終了し、先頭に戻ります。<span class="gc-note">ビューアは M02・M30 の後のブロックを描きません。</span></td><td></td></tr>
+<tr id="M98"><th scope="row"><code>M98</code></th><td>サブプログラム呼び出し</td><td>M98 P（プログラム番号）でサブプログラムを呼び出します。繰り返し回数は L で指令するか、P の上位桁に書きます（M98 P30010 = O0010 を 3 回）。<span class="gc-note">別ファイルにあるサブプログラムは、一緒に開いたときだけ読みます。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m98-m99" aria-label="M98 のサンプルを再生">再生</a></td></tr>
+<tr id="M99"><th scope="row"><code>M99</code></th><td>サブプログラム終了（復帰）</td><td>サブプログラムを終了し、呼び出したプログラムへ戻ります。メインプログラムで使うと先頭へ戻って繰り返します。<span class="gc-note">メインプログラムの M99 は、ビューアは一回分だけ描いてお知らせを出します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=m98-m99" aria-label="M99 のサンプルを再生">再生</a></td></tr>
+<tr id="M97"><th scope="row"><code>M97</code></th><td>ローカルサブプログラム呼び出し（Haas）</td><td>M97 P（N 番号）で、同じプログラム内の N ブロックからをサブプログラムとして呼び出します。Haas 制御装置のコードです。</td><td></td></tr>
+<tr id="G65"><th scope="row"><code>G65</code></th><td>マクロ呼び出し</td><td>G65 P（プログラム番号）と引数（A・B・C…）でマクロプログラムを呼び出します。引数はローカル変数（#1・#2…）に渡されます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=g65" aria-label="G65 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-hh" aria-labelledby="ctrl-hh-title">
+<h3 id="ctrl-hh-title">Heidenhain 対話形式（Klartext）</h3>
+<p class="gc-lead">Heidenhain TNC の対話形式プログラム（.h）で使うブロックです。M 機能（M3・M5・M8・M30 など）は ISO と同じですが、M99 はサイクル呼び出しです。</p>
+<section class="gc-cat" id="cat-hh-program" aria-labelledby="cat-hh-program-title">
+<h4 id="cat-hh-program-title">プログラム・工具 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-program-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="hh-BEGIN-PGM"><th scope="row"><code>BEGIN PGM</code></th><td>プログラム開始</td><td>BEGIN PGM 名前 MM（または INCH）：プログラム名と単位を指令します。同じ名前の END PGM で終わります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="BEGIN PGM のサンプルを再生">再生</a></td></tr>
+<tr id="hh-END-PGM"><th scope="row"><code>END PGM</code></th><td>プログラムエンド</td><td>プログラムの最後のブロックです。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="END PGM のサンプルを再生">再生</a></td></tr>
+<tr id="hh-BLK-FORM"><th scope="row"><code>BLK FORM</code></th><td>ワークブランクの定義</td><td>BLK FORM 0.1 Z（工具軸）と最小点、BLK FORM 0.2 と最大点で直方体のブランクを定義します。グラフィックシミュレーションに使います。<span class="gc-note">ビューアはこの直方体を素材の範囲として読みます。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="BLK FORM のサンプルを再生">再生</a></td></tr>
+<tr id="hh-TOOL-DEF"><th scope="row"><code>TOOL DEF</code></th><td>工具定義</td><td>TOOL DEF 番号 L（長さ）R（半径）：プログラム内で工具寸法を定義します。<span class="gc-note">ビューアは R を径補正とポケットサイクルの工具半径として使います。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="TOOL DEF のサンプルを再生">再生</a></td></tr>
+<tr id="hh-TOOL-CALL"><th scope="row"><code>TOOL CALL</code></th><td>工具呼び出し</td><td>TOOL CALL 番号（または &quot;名前&quot;）Z S F：工具を交換し、工具軸、主軸回転数 S、送り速度 F を指令します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="TOOL CALL のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-path" aria-labelledby="cat-hh-path-title">
+<h4 id="cat-hh-path-title">直線・円弧 <span class="gc-n">10</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-path-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="hh-L"><th scope="row"><code>L</code></th><td>直線</td><td>L X Y Z：終点まで直線で移動します。径補正（R0・RL・RR）、送り（F または FMAX）、M 機能を同じブロックに書きます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="L のサンプルを再生">再生</a></td></tr>
+<tr id="hh-FMAX"><th scope="row"><code>FMAX</code></th><td>早送り移動</td><td>そのブロックだけ早送りで移動します（L Z+100 R0 FMAX）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="FMAX のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CC"><th scope="row"><code>CC</code></th><td>円の中心（極）</td><td>CC X Y：C・CP 円弧の中心と極座標（LP・CP）の極を指令します。移動はしません。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="CC のサンプルを再生">再生</a></td></tr>
+<tr id="hh-C"><th scope="row"><code>C</code></th><td>円弧（中心 CC）</td><td>C X Y DR±：CC を中心に終点まで円弧で移動します。DR+ は反時計回り、DR− は時計回りです。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="C のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CR"><th scope="row"><code>CR</code></th><td>円弧（半径指定）</td><td>CR X Y R± DR±：半径 R で終点まで円弧で移動します。180° を超える円弧は R− で指令します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="CR のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CT"><th scope="row"><code>CT</code></th><td>接線円弧</td><td>CT X Y：前の輪郭要素に接する円弧で終点まで移動します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-ct" aria-label="CT のサンプルを再生">再生</a></td></tr>
+<tr id="hh-RND"><th scope="row"><code>RND</code></th><td>コーナーの丸め</td><td>RND R：二つの輪郭要素の間のコーナーを半径 R の円弧で丸めます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="RND のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CHF"><th scope="row"><code>CHF</code></th><td>面取り</td><td>CHF 長さ：二本の直線の間のコーナーを面取りします。<span class="gc-note">円弧と接するコーナーは、ビューアは面取りせずそのまま描き、お知らせを出します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="CHF のサンプルを再生">再生</a></td></tr>
+<tr id="hh-LP"><th scope="row"><code>LP</code></th><td>極座標直線</td><td>LP PR PA：CC を極として、半径 PR・角度 PA の点まで直線で移動します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-polar" aria-label="LP のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CP"><th scope="row"><code>CP</code></th><td>極座標円弧</td><td>CP PA DR±：CC を中心に極角 PA まで円弧で移動します。工具軸のインクレメンタル値（IZ）を一緒に指令するとヘリカルになります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-polar" aria-label="CP のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-radius" aria-labelledby="cat-hh-radius-title">
+<h4 id="cat-hh-radius-title">工具径補正 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-radius-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="hh-RL"><th scope="row"><code>RL</code></th><td>径補正 — 左</td><td>工具の進行方向から見て輪郭の左側へ、工具半径だけ離れて削ります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="RL のサンプルを再生">再生</a></td></tr>
+<tr id="hh-RR"><th scope="row"><code>RR</code></th><td>径補正 — 右</td><td>工具の進行方向から見て輪郭の右側へ、工具半径だけ離れて削ります。</td><td></td></tr>
+<tr id="hh-R0"><th scope="row"><code>R0</code></th><td>径補正なし</td><td>工具中心が指令した経路をそのままたどります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-contour" aria-label="R0 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-flow" aria-labelledby="cat-hh-flow-title">
+<h4 id="cat-hh-flow-title">プログラムの流れ・変数 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-flow-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="hh-LBL"><th scope="row"><code>LBL</code></th><td>ラベル</td><td>LBL 番号（または &quot;名前&quot;）：部分繰り返しとサブプログラムの始まりを示します。サブプログラムは LBL 0 で終わります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-lbl" aria-label="LBL のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CALL-LBL"><th scope="row"><code>CALL LBL</code></th><td>ラベル呼び出し</td><td>CALL LBL 番号：そのラベルのサブプログラムを呼び出します。REP n を付けると、ラベルからこのブロックまでを n 回多く繰り返します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-lbl" aria-label="CALL LBL のサンプルを再生">再生</a></td></tr>
+<tr id="hh-Q"><th scope="row"><code>Q</code></th><td>Q パラメータ</td><td>Q1 = 20 のように値を計算し、座標や送りに使います（FN 0～8 の四則演算・関数を含む）。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-cycles" aria-labelledby="cat-hh-cycles-title">
+<h4 id="cat-hh-cycles-title">サイクル（CYCL DEF） <span class="gc-n">24</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-cycles-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="hh-200"><th scope="row"><code>CYCL DEF 200</code></th><td>ドリリング</td><td>切込み深さ（Q202）ずつ深さ（Q201）まであけ、切込みごとに安全距離（Q200）まで戻ります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-200" aria-label="CYCL DEF 200 のサンプルを再生">再生</a></td></tr>
+<tr id="hh-201"><th scope="row"><code>CYCL DEF 201</code></th><td>リーマ加工</td><td>深さまで送り（Q206）で入り、底でドウェル（Q211）した後、戻り送り（Q208）で抜けます。</td><td></td></tr>
+<tr id="hh-202"><th scope="row"><code>CYCL DEF 202</code></th><td>ボーリング</td><td>底で主軸を定位置（Q336）に止め、Q214 の方向へ工具を壁から離して抜けます。</td><td></td></tr>
+<tr id="hh-203"><th scope="row"><code>CYCL DEF 203</code></th><td>万能ドリリング</td><td>切込み深さを Q212 ずつ減らしながらあけ、切りくずの分断（Q213 回）と戻りを組み合わせます。</td><td></td></tr>
+<tr id="hh-205"><th scope="row"><code>CYCL DEF 205</code></th><td>万能深穴あけ</td><td>深い穴を切込み深さを減らしながらあけ、切りくずの分断と戻りを併用します。</td><td></td></tr>
+<tr id="hh-206"><th scope="row"><code>CYCL DEF 206</code></th><td>タッピング（フローティングタップホルダ）</td><td>フローティングタップホルダで深さまでタップを入れ、主軸を逆転させて抜けます。送り = 回転数 × ピッチです。</td><td></td></tr>
+<tr id="hh-207"><th scope="row"><code>CYCL DEF 207</code></th><td>リジッドタッピング</td><td>タップホルダなしで主軸と送りを同期させ、ピッチ（Q239）でタップを切ります。</td><td></td></tr>
+<tr id="hh-208"><th scope="row"><code>CYCL DEF 208</code></th><td>ボアミリング</td><td>ヘリカルで下がりながら、直径（Q335）の穴をフライス加工します。</td><td></td></tr>
+<tr id="hh-240"><th scope="row"><code>CYCL DEF 240</code></th><td>センタリング</td><td>直径（Q344）または深さ（Q201）を指令してセンタ穴をあけます。</td><td></td></tr>
+<tr id="hh-251"><th scope="row"><code>CYCL DEF 251</code></th><td>矩形ポケット</td><td>矩形ポケットを荒加工・仕上げ加工します（辺の長さ Q218・Q219、コーナー半径 Q220、深さ Q201）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-251" aria-label="CYCL DEF 251 のサンプルを再生">再生</a></td></tr>
+<tr id="hh-252"><th scope="row"><code>CYCL DEF 252</code></th><td>円形ポケット</td><td>円形ポケットを荒加工・仕上げ加工します（直径 Q223、深さ Q201）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-252" aria-label="CYCL DEF 252 のサンプルを再生">再生</a></td></tr>
+<tr id="hh-253"><th scope="row"><code>CYCL DEF 253</code></th><td>溝加工</td><td>直線の溝を加工します（長さ Q218、幅 Q219）。</td><td></td></tr>
+<tr id="hh-256"><th scope="row"><code>CYCL DEF 256</code></th><td>矩形ボス</td><td>矩形ボスの外側を削ります（仕上がり寸法 Q218・Q219、素材寸法 Q424・Q425）。</td><td></td></tr>
+<tr id="hh-257"><th scope="row"><code>CYCL DEF 257</code></th><td>円形ボス</td><td>円形ボスの外側を削ります（仕上がり直径 Q223、素材直径 Q222）。</td><td></td></tr>
+<tr id="hh-232"><th scope="row"><code>CYCL DEF 232</code></th><td>正面フライス削り</td><td>始点（Q225・Q226）と辺の長さ（Q218・Q219）で決めた面を、複数パスで正面フライス削りします。</td><td></td></tr>
+<tr id="hh-262"><th scope="row"><code>CYCL DEF 262</code></th><td>ねじフライス加工</td><td>ヘリカルで、呼び径（Q335）・ピッチ（Q239）のめねじをフライス加工します。</td><td></td></tr>
+<tr id="hh-7"><th scope="row"><code>CYCL DEF 7</code></th><td>原点シフト</td><td>CYCL DEF 7.0 DATUM SHIFT と 7.1～7.3 の X・Y・Z で、以降の指令の原点をずらします。</td><td></td></tr>
+<tr id="hh-8"><th scope="row"><code>CYCL DEF 8</code></th><td>ミラー（鏡像）</td><td>指令した軸方向に、以降の輪郭を鏡のように反転します。</td><td></td></tr>
+<tr id="hh-10"><th scope="row"><code>CYCL DEF 10</code></th><td>座標回転</td><td>CYCL DEF 10.1 ROT で、以降の指令を作業平面内でその角度だけ回転します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-10" aria-label="CYCL DEF 10 のサンプルを再生">再生</a></td></tr>
+<tr id="hh-11"><th scope="row"><code>CYCL DEF 11</code></th><td>スケーリング</td><td>CYCL DEF 11.1 SCL で、以降の輪郭を原点基準で拡大・縮小します。</td><td></td></tr>
+<tr id="hh-CYCL-CALL"><th scope="row"><code>CYCL CALL</code></th><td>サイクル呼び出し</td><td>CYCL CALL：最後に定義したサイクルを今の位置で実行します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-251" aria-label="CYCL CALL のサンプルを再生">再生</a></td></tr>
+<tr id="hh-M99"><th scope="row"><code>M99</code></th><td>サイクル呼び出し（ブロックごと）</td><td>位置決めブロックの末尾に M99 を書くと、その位置で定義済みのサイクルを一回実行します（ISO の M99 とは意味が異なる）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-200" aria-label="M99 のサンプルを再生">再生</a></td></tr>
+<tr id="hh-PATTERN-DEF"><th scope="row"><code>PATTERN DEF</code></th><td>加工位置パターン</td><td>点（POS）・列（ROW）・パターン（PAT）・円（CIRC）・ピッチ円（PITCHCIRC）などの加工位置パターンを定義します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-pattern" aria-label="PATTERN DEF のサンプルを再生">再生</a></td></tr>
+<tr id="hh-CYCL-CALL-PAT"><th scope="row"><code>CYCL CALL PAT</code></th><td>パターン位置でサイクル呼び出し</td><td>CYCL CALL PAT：PATTERN DEF のすべての位置で順にサイクルを実行します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=hh-pattern" aria-label="CYCL CALL PAT のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-sie" aria-labelledby="ctrl-sie-title">
+<h3 id="ctrl-sie-title">Siemens Sinumerik</h3>
+<p class="gc-lead">Sinumerik 840D sl・828D 系の G コードプログラム（.mpf・.spf）で使う Siemens 独自の指令とサイクルです。G0～G3・G17～G19・G40～G42・G90・G91 と M 機能は ISO と同じ意味です。</p>
+<section class="gc-cat" id="cat-sie-contour" aria-labelledby="cat-sie-contour-title">
+<h4 id="cat-sie-contour-title">円弧・コーナー <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-contour-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-CR"><th scope="row"><code>CR=</code></th><td>半径指定の円弧</td><td>G2・G3 X Y CR=：半径で円弧を指令します。180° を超える円弧は負の CR で指令します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-arcs" aria-label="CR= のサンプルを再生">再生</a></td></tr>
+<tr id="sie-AR"><th scope="row"><code>AR=</code></th><td>開き角指定の円弧</td><td>G2・G3 と AR=（開き角、度）に終点または中心を合わせて円弧を指令します。</td><td></td></tr>
+<tr id="sie-CIP"><th scope="row"><code>CIP</code></th><td>中間点指定の円弧</td><td>CIP X Y Z I1= J1= K1=：中間点（I1・J1・K1）を通る円弧で終点まで移動します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-arcs" aria-label="CIP のサンプルを再生">再生</a></td></tr>
+<tr id="sie-CT"><th scope="row"><code>CT</code></th><td>接線円弧</td><td>CT X Y：前の輪郭要素に接する円弧で終点まで移動します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-arcs" aria-label="CT のサンプルを再生">再生</a></td></tr>
+<tr id="sie-TURN"><th scope="row"><code>TURN=</code></th><td>ヘリカル補間の回転数</td><td>G2・G3 に工具軸の移動と TURN=n を指令すると、円を n 周多く回るヘリカルで移動します。</td><td></td></tr>
+<tr id="sie-RND"><th scope="row"><code>RND=</code></th><td>コーナーの丸め</td><td>RND=半径：このブロックと次のブロックの間のコーナーを丸めます。<span class="gc-note">前後が直線のコーナーだけを処理し、円弧と接するコーナーはビューアがそのまま描いてお知らせを出します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-corners" aria-label="RND= のサンプルを再生">再生</a></td></tr>
+<tr id="sie-CHF"><th scope="row"><code>CHF=</code></th><td>面取り（斜辺の長さ）</td><td>CHF=長さ：コーナーを面取りします。値は面取りの斜辺の長さです。<span class="gc-note">前後が直線のコーナーだけを処理し、円弧と接するコーナーはビューアがそのまま描いてお知らせを出します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-corners" aria-label="CHF= のサンプルを再生">再生</a></td></tr>
+<tr id="sie-CHR"><th scope="row"><code>CHR=</code></th><td>面取り（辺の長さ）</td><td>CHR=長さ：コーナーを面取りします。値は移動方向に測った面取りの辺の長さです。<span class="gc-note">前後が直線のコーナーだけを処理し、円弧と接するコーナーはビューアがそのまま描いてお知らせを出します。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-corners" aria-label="CHR= のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-coordinates" aria-labelledby="cat-sie-coordinates-title">
+<h4 id="cat-sie-coordinates-title">座標指令・単位 <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-coordinates-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-AC"><th scope="row"><code>AC()</code></th><td>軸ごとのアブソリュート指令</td><td>X=AC(10) のように、その値だけをアブソリュート座標として読みます（G91 の中でも）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-acic" aria-label="AC() のサンプルを再生">再生</a></td></tr>
+<tr id="sie-IC"><th scope="row"><code>IC()</code></th><td>軸ごとのインクレメンタル指令</td><td>X=IC(10) のように、その値だけをインクレメンタルとして読みます（G90 の中でも）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-acic" aria-label="IC() のサンプルを再生">再生</a></td></tr>
+<tr id="sie-G111"><th scope="row"><code>G110·G111·G112</code></th><td>極の指令</td><td>極座標の極を指令します。G110 は最後に指令した位置基準、G111 はワーク座標系の原点基準、G112 は前の極基準です。</td><td></td></tr>
+<tr id="sie-AP"><th scope="row"><code>AP=·RP=</code></th><td>極座標（角度・半径）</td><td>G0・G1 と AP=（極角）・RP=（極半径）で極を基準に移動します。<span class="gc-note">極座標の円弧（G2・G3 AP=）は、ビューアは直線で描いてお知らせを出します。</span></td><td></td></tr>
+<tr id="sie-G70"><th scope="row"><code>G70·G71</code></th><td>インチ・ミリ入力</td><td>G70 はインチ、G71 は mm で幾何値（座標など）を読みます。</td><td></td></tr>
+<tr id="sie-G700"><th scope="row"><code>G700·G710</code></th><td>インチ・ミリ入力（送りを含む）</td><td>G700 はインチ、G710 は mm で、幾何値と送りなどの技術値を一緒に読みます。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-frames" aria-labelledby="cat-sie-frames-title">
+<h4 id="cat-sie-frames-title">原点・フレーム <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-frames-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-G54" data-keys="G54 G55 G56 G57"><th scope="row"><code>G54~G57</code></th><td>設定可能な原点オフセット</td><td>原点オフセット表に登録したワーク原点を選びます。</td><td></td></tr>
+<tr id="sie-G505"><th scope="row"><code>G505~G599</code></th><td>追加の原点オフセット</td><td>G54～G57 以外の追加原点オフセットを選びます。</td><td></td></tr>
+<tr id="sie-G500"><th scope="row"><code>G500</code></th><td>原点オフセット解除</td><td>設定可能な原点オフセット（G54 など）を解除します。<span class="gc-note">ビューアは最初のワーク座標系と同じ原点で描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="sie-SUPA"><th scope="row"><code>SUPA</code></th><td>フレームを無効にした機械座標移動</td><td>そのブロックだけ原点オフセットとフレームをすべて無効にして、機械座標で移動します。<span class="gc-note">ワーク原点の機械座標が分からない場合、ビューアは工具軸を推定の安全高さ（経路の最上部 + 余裕）へ移し、点線で描いてお知らせを出します。</span></td><td></td></tr>
+<tr id="sie-TRANS"><th scope="row"><code>TRANS</code></th><td>プログラマブル原点オフセット</td><td>TRANS X Y Z：原点をずらします。先に指令したプログラマブルフレーム（回転・倍率・ミラー）は消去します。TRANS だけを指令するとすべて解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-frames" aria-label="TRANS のサンプルを再生">再生</a></td></tr>
+<tr id="sie-ATRANS"><th scope="row"><code>ATRANS</code></th><td>プログラマブル原点オフセット（加算）</td><td>今のフレームにシフトを加えます。</td><td></td></tr>
+<tr id="sie-ROT"><th scope="row"><code>ROT</code></th><td>座標回転</td><td>ROT RPL=角度：作業平面で座標を回転します。前のプログラマブルフレームは消去します。</td><td></td></tr>
+<tr id="sie-AROT"><th scope="row"><code>AROT</code></th><td>座標回転（加算）</td><td>今のフレームに回転を加えます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-frames" aria-label="AROT のサンプルを再生">再生</a></td></tr>
+<tr id="sie-SCALE"><th scope="row"><code>SCALE</code></th><td>倍率</td><td>SCALE X Y Z：軸ごとの倍率を指令します。前のプログラマブルフレームは消去します。</td><td></td></tr>
+<tr id="sie-ASCALE"><th scope="row"><code>ASCALE</code></th><td>倍率（加算）</td><td>今のフレームに倍率を加えます。</td><td></td></tr>
+<tr id="sie-MIRROR"><th scope="row"><code>MIRROR</code></th><td>ミラー</td><td>MIRROR X0：指令した軸方向に反転します。前のプログラマブルフレームは消去します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-mirror" aria-label="MIRROR のサンプルを再生">再生</a></td></tr>
+<tr id="sie-AMIRROR"><th scope="row"><code>AMIRROR</code></th><td>ミラー（加算）</td><td>今のフレームにミラーを加えます。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-program" aria-labelledby="cat-sie-program-title">
+<h4 id="cat-sie-program-title">工具・流れ・変数 <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-program-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-T"><th scope="row"><code>T</code></th><td>工具選択</td><td>T=&quot;名前&quot; または T 番号で工具を選び、M6 で交換します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-arcs" aria-label="T のサンプルを再生">再生</a></td></tr>
+<tr id="sie-D"><th scope="row"><code>D</code></th><td>工具の刃番号（補正）</td><td>D1 のように工具の刃（補正値）の番号を選びます。径補正・長さ補正に使われます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-arcs" aria-label="D のサンプルを再生">再生</a></td></tr>
+<tr id="sie-L"><th scope="row"><code>L</code></th><td>サブプログラム呼び出し</td><td>L100 P3 のようにサブプログラムを P 回呼び出します。名前でも呼び出せます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-sub" aria-label="L のサンプルを再生">再生</a></td></tr>
+<tr id="sie-RET"><th scope="row"><code>RET·M17</code></th><td>サブプログラム終了</td><td>サブプログラムを終了し、呼び出し元へ戻ります。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-sub" aria-label="RET·M17 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-R"><th scope="row"><code>R</code></th><td>R パラメータ</td><td>R1=20 のように値を置き、X=R1 のようにアドレスに使います。</td><td></td></tr>
+<tr id="sie-DEF"><th scope="row"><code>DEF</code></th><td>ユーザー変数の定義</td><td>DEF REAL・INT・BOOL で名前付きの変数を定義します。</td><td></td></tr>
+<tr id="sie-GOTOF"><th scope="row"><code>IF·GOTOF·GOTOB</code></th><td>条件ジャンプ</td><td>IF 条件 GOTOF ラベル（前方へ）・GOTOB ラベル（後方へ）でプログラムの流れを変えます。</td><td></td></tr>
+<tr id="sie-MCALL"><th scope="row"><code>MCALL</code></th><td>モーダルサイクル呼び出し</td><td>MCALL サイクル(…) の後は、位置決めブロックごとにそのサイクルを実行します。MCALL だけを指令すると解除します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-81" aria-label="MCALL のサンプルを再生">再生</a></td></tr>
+<tr id="sie-G4"><th scope="row"><code>G4</code></th><td>ドウェル</td><td>G4 F（秒）または G4 S（主軸の回転数）だけ待ちます。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-drilling" aria-labelledby="cat-sie-drilling-title">
+<h4 id="cat-sie-drilling-title">穴あけ・ボーリングサイクル <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-drilling-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-CYCLE81"><th scope="row"><code>CYCLE81</code></th><td>ドリリング・センタリング</td><td>CYCLE81(RTP, RFP, SDIS, DP, DPR)：最終深さまであけ、早送りで抜けます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-81" aria-label="CYCLE81 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-CYCLE82"><th scope="row"><code>CYCLE82</code></th><td>ドリリング・座ぐり</td><td>最終深さで DTB 秒ドウェルしてから抜けます。</td><td></td></tr>
+<tr id="sie-CYCLE83"><th scope="row"><code>CYCLE83</code></th><td>深穴あけ</td><td>切込みごとに切りくずの排出（戻り）または分断（VARI で選択）をしながら深い穴をあけます。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-83" aria-label="CYCLE83 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-CYCLE84"><th scope="row"><code>CYCLE84</code></th><td>リジッドタッピング</td><td>補正チャックなしで主軸と送りを同期させ、ピッチ（MPIT・PIT）でタップを切ります。</td><td></td></tr>
+<tr id="sie-CYCLE840"><th scope="row"><code>CYCLE840</code></th><td>タッピング（補正チャック）</td><td>補正チャック（フローティングタップホルダ）でタップを切ります。</td><td></td></tr>
+<tr id="sie-CYCLE85"><th scope="row"><code>CYCLE85</code></th><td>ボーリング 1</td><td>切削送りで入り、切削送りで抜けます。</td><td></td></tr>
+<tr id="sie-CYCLE86"><th scope="row"><code>CYCLE86</code></th><td>ボーリング 2</td><td>底で主軸を定位置に止め、工具を壁から離してから早送りで抜けます。</td><td></td></tr>
+<tr id="sie-CYCLE87"><th scope="row"><code>CYCLE87</code></th><td>ボーリング 3</td><td>底で主軸を止め、プログラムストップ（M0）の後に抜けます。</td><td></td></tr>
+<tr id="sie-CYCLE88"><th scope="row"><code>CYCLE88</code></th><td>ボーリング 4</td><td>底でドウェルした後に主軸を止め、プログラムストップ（M0）の後に抜けます。<span class="gc-note">ビューアは手動の戻りを早送りの戻りとして描き、お知らせを出します。</span></td><td></td></tr>
+<tr id="sie-CYCLE89"><th scope="row"><code>CYCLE89</code></th><td>ボーリング 5</td><td>底でドウェルした後、切削送りで抜けます。</td><td></td></tr>
+<tr id="sie-HOLES1"><th scope="row"><code>HOLES1</code></th><td>直線状の穴パターン</td><td>MCALL で呼んだサイクルを、直線に沿って等間隔に並ぶ穴ごとに実行します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-81" aria-label="HOLES1 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-HOLES2"><th scope="row"><code>HOLES2</code></th><td>円周状の穴パターン</td><td>MCALL で呼んだサイクルを、円に沿って並ぶ穴ごとに実行します。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-holes2" aria-label="HOLES2 のサンプルを再生">再生</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-milling" aria-labelledby="cat-sie-milling-title">
+<h4 id="cat-sie-milling-title">フライス加工サイクル <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-milling-title">
+<thead><tr><th scope="col">コード</th><th scope="col">名前</th><th scope="col">働き</th><th scope="col">再生</th></tr></thead>
+<tbody>
+<tr id="sie-POCKET3"><th scope="row"><code>POCKET3</code></th><td>矩形ポケット加工</td><td>矩形ポケットを層ごとに削ります（長さ・幅・コーナー半径・深さ）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-pocket3" aria-label="POCKET3 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-POCKET4"><th scope="row"><code>POCKET4</code></th><td>円形ポケット加工</td><td>円形ポケットを層ごとに削ります（半径・深さ）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/ja/?demo=sie-pocket4" aria-label="POCKET4 のサンプルを再生">再生</a></td></tr>
+<tr id="sie-SLOT1"><th scope="row"><code>SLOT1</code></th><td>円周上の直線溝</td><td>円に沿って並ぶ直線の溝を加工します。</td><td></td></tr>
+<tr id="sie-SLOT2"><th scope="row"><code>SLOT2</code></th><td>円周溝</td><td>円に沿って並ぶ円弧状の溝を加工します。</td><td></td></tr>
+<tr id="sie-LONGHOLE"><th scope="row"><code>LONGHOLE</code></th><td>円周上の長穴</td><td>円に沿って並ぶ長穴を加工します。穴の幅は工具の直径です。</td><td></td></tr>
+<tr id="sie-CYCLE71"><th scope="row"><code>CYCLE71</code></th><td>正面フライス削り</td><td>矩形の面を複数パスで正面フライス削りします。</td><td></td></tr>
+<tr id="sie-CYCLE76"><th scope="row"><code>CYCLE76</code></th><td>矩形ボス加工</td><td>矩形ボスの外側を層ごとに削ります。</td><td></td></tr>
+<tr id="sie-CYCLE77"><th scope="row"><code>CYCLE77</code></th><td>円形ボス加工</td><td>円形ボスの外側を層ごとに削ります。</td><td></td></tr>
+<tr id="sie-CYCLE90"><th scope="row"><code>CYCLE90</code></th><td>ねじフライス加工</td><td>めねじ・おねじをヘリカルでフライス加工します。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-play-title">
+          <h2 id="gc-play-title">ビューアで再生</h2>
+          <p>「再生」は、この辞典のために用意した短いサンプルプログラムを NC ビューアで開き、工具経路の再生を始めます。アドレスで別のプログラムを渡して開くことはできません。</p>
+          <p>端末で「視差効果を減らす」などの動きを減らす設定がオンのときは、サンプルを開くだけで、再生はビューアの再生ボタンで始めます。サンプルプログラムはビューアのコード一覧で一行ずつ見られます。</p>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-faq-title">
+          <h2 id="gc-faq-title">よくある質問</h2>
+          <details>
+            <summary>Gコードと Mコードは何が違いますか？</summary>
+            <p>Gコードは移動・補間・座標系・固定サイクルなど工具の動き方を決め、Mコードは主軸・クーラント・工具交換・プログラムストップなど機械の補助機能をオン・オフします。</p>
+          </details>
+          <details>
+            <summary>G00 と G01 は何が違いますか？</summary>
+            <p>G00 は削らない移動を機械の早送り速度で行い、G01 は指令した送り速度（F）で直線を削ります。</p>
+          </details>
+          <details>
+            <summary>G02 と G03 の向きはどう決まりますか？</summary>
+            <p>その平面に垂直な軸の + 側から見て、G02 は時計回り、G03 は反時計回りです。G17（XY 平面）なら +Z から見下ろした向きです。</p>
+          </details>
+          <details>
+            <summary>モーダルコードとは何ですか？</summary>
+            <p>G01・G90・G43 のように一度指令すると、同じグループの別のコードが出るまで続くコードです。G04・G28・G53 のようにそのブロックだけで効くコードはワンショット（非モーダル）コードです。</p>
+          </details>
+          <details>
+            <summary>Heidenhain と Siemens も Gコードを使いますか？</summary>
+            <p>Siemens Sinumerik は Gコードに CR=・CYCLE81 などの独自の指令を加えて使います。Heidenhain TNC は L・C・CYCL DEF などの対話形式（Klartext）を主に使い、ISO（Gコード）プログラムも読みます。</p>
+          </details>
+          <details>
+            <summary>OpenCAD NC ビューアはどのファイルを開けますか？</summary>
+            <p>G-code（.nc・.tap・.gcode など）・Heidenhain 対話形式（.h）・Siemens（.mpf・.spf）・woodWOP MPR・WangShi PGI・XML ファイルを開き、3D 工具経路として表示します。</p>
+          </details>
+          <details>
+            <summary>NC プログラムのファイルはサーバーにアップロードされますか？</summary>
+            <p>いいえ。NC ビューアは開いたファイルをサーバーへ送らず、このブラウザの中だけで読みます。</p>
+          </details>
+        </section>
+      </main>
+      <footer class="gc-foot">
+        <nav aria-label="サイトナビゲーション"><a href="https://gyutae-kim.github.io/opencad-nc/ja/">NC ビューアを開く</a> · <a href="https://gyutae-kim.github.io/ja/opencad">OpenCADツールのリスト</a> · <a href="https://gyutae-kim.github.io/ja/">開発者ポートフォリオ</a> · <a href="https://github.com/GyuTae-Kim/opencad-nc" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <p>個人オープンソースプロジェクト（MIT）です。</p>
+      </footer>
+    </div>
+  </body>
+</html>

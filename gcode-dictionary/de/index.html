@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">G-Code- und M-Code-Liste — CNC-Befehle erklärt, Beispiele direkt abspielen | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-nc/sitemap.xml">
+    <meta name="description" content="G-Codes und M-Codes für die CNC-Bearbeitung, geordnet nach Steuerung (ISO / Fanuc-Art, Heidenhain, Siemens) und Gruppe. G00, G01, Kreisbögen mit G02/G03, Bohrzyklen G81/G83 und Heidenhain-Zyklen CYCL DEF nachschlagen und Beispielprogramme ohne Installation direkt im NC-Viewer im Browser abspielen.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="G-Code- und M-Code-Liste — CNC-Befehle erklärt, Beispiele direkt abspielen | OpenCAD">
+    <meta name="twitter:description" content="G-Codes und M-Codes für die CNC-Bearbeitung, geordnet nach Steuerung (ISO / Fanuc-Art, Heidenhain, Siemens) und Gruppe. G00, G01, Kreisbögen mit G02/G03, Bohrzyklen G81/G83 und Heidenhain-Zyklen CYCL DEF nachschlagen und Beispielprogramme ohne Installation direkt im NC-Viewer im Browser abspielen.">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/de/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="Kostenloser Viewer-Bildschirm für DWG·DXF, STEP, SketchUp und NC von OpenCAD">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD NC Viewer">
+    <meta property="og:locale" content="de_DE">
+    <meta property="og:title" content="G-Code- und M-Code-Liste — CNC-Befehle erklärt, Beispiele direkt abspielen | OpenCAD">
+    <meta property="og:description" content="G-Codes und M-Codes für die CNC-Bearbeitung, geordnet nach Steuerung (ISO / Fanuc-Art, Heidenhain, Siemens) und Gruppe. G00, G01, Kreisbögen mit G02/G03, Bohrzyklen G81/G83 und Heidenhain-Zyklen CYCL DEF nachschlagen und Beispielprogramme ohne Installation direkt im NC-Viewer im Browser abspielen.">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/de/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/de/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Kostenloser Viewer-Bildschirm für DWG·DXF, STEP, SketchUp und NC von OpenCAD">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="manifest" href="../de/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="NC-Viewer">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#app","name":"OpenCAD G-Code-Lexikon","alternateName":"G-Code- und M-Code-Übersicht","applicationCategory":"ReferenceApplication","applicationSubCategory":"CNC-G-Code- und M-Code-Lexikon","operatingSystem":"Web browser","browserRequirements":"Browser mit JavaScript-Unterstützung","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-nc/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["G-Codes und M-Codes für ISO / Fanuc-Art, Heidenhain und Siemens in Tabellen nach Gruppen","Übersicht der häufigen G-Codes und M-Codes","Suche nach Code, Name oder Funktion","Beispielprogramme direkt im NC-Viewer abspielen"],"sameAs":"https://github.com/GyuTae-Kim/opencad-nc","url":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/","description":"G-Codes und M-Codes für die CNC-Bearbeitung, geordnet nach Steuerung (ISO / Fanuc-Art, Heidenhain, Siemens) und Gruppe. G00, G01, Kreisbögen mit G02/G03, Bohrzyklen G81/G83 und Heidenhain-Zyklen CYCL DEF nachschlagen und Beispielprogramme ohne Installation direkt im NC-Viewer im Browser abspielen.","inLanguage":"de","image":"https://gyutae-kim.github.io/assets/i18n/de/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/de/"},"dateModified":"2026-12-10T14:24:11Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/de/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/de/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD NC Viewer","item":"https://gyutae-kim.github.io/opencad-nc/de/"},{"@type":"ListItem","position":4,"name":"G-Code-Lexikon","item":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#232830" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 그림 전 테마: NC 뷰어와 같은 저장 값(opencad-nc.theme — src/app/theme.ts), 없으면 시스템 설정 -->
+    <script>(function(){var t=null;try{t=localStorage.getItem('opencad-nc.theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})()</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 앱 정보 링크는 위 site-metadata 자리에 언어별로 들어간다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script type="module" crossorigin src="../assets/gcode-dictionary-YJjOi-W_.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/opencad-Ny1ViEQ9.js">
+    <link rel="stylesheet" crossorigin href="../assets/gcode-dictionary-C-_bEX5L.css">
+  </head>
+  <body>
+    <div id="app" class="gc-app">
+      <header class="gc-top-bar">
+        <nav class="gc-crumbs" aria-label="Brotkrumennavigation">
+          <a class="gc-brand" href="https://gyutae-kim.github.io/opencad-nc/de/">OpenCAD NC Viewer</a>
+          <span class="gc-sep" aria-hidden="true">›</span>
+          <span aria-current="page">G-Code-Lexikon</span>
+        </nav>
+        <a class="gc-btn" href="https://gyutae-kim.github.io/opencad-nc/de/">NC-Viewer öffnen</a>
+      </header>
+      <main class="gc-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/" lang="en" hreflang="en">English</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/" lang="de" hreflang="de" aria-current="true">Deutsch</a></nav>
+        <h1>G-Code- und M-Code-Lexikon</h1>
+        <p class="gc-intro">G-Codes und M-Codes von CNC-Programmen, geordnet nach Steuerung (ISO / Fanuc-Art, Heidenhain, Siemens) und nach Gruppe. Die 173 Codes, die der kostenlose Web-NC-Viewer OpenCAD liest, lassen sich nach Code, Name oder Funktion suchen; „Wiedergabe“ öffnet ein kurzes Beispielprogramm im NC-Viewer im Browser und spielt die Werkzeugbahn ab. Keine Installation und keine Anmeldung nötig.</p>
+        <p class="gc-disclaimer">Bedeutung und Parameter eines Codes können je nach Steuerung und Maschine abweichen; vor der echten Bearbeitung bitte das Maschinenhandbuch prüfen. Fanuc, Heidenhain, Siemens, Haas und andere Steuerungsnamen sind Marken ihrer Inhaber; dieses persönliche Open-Source-Projekt steht in keiner Verbindung zu diesen Unternehmen.</p>
+
+        <section class="gc-section" aria-labelledby="gc-top-title">
+          <h2 id="gc-top-title">Häufige G-Codes und M-Codes</h2>
+          <p class="gc-hint">Ein Klick auf einen Code springt zu ihm in den Tabellen unten. „Wiedergabe“ öffnet ein Beispielprogramm im NC-Viewer.</p>
+          <table class="gc-table gc-top" aria-labelledby="gc-top-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G00"><code>G00</code></a></th><td>Positionieren im Eilgang</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g00-g01" aria-label="Wiedergabe: Beispiel zu G00">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G01"><code>G01</code></a></th><td>Linearinterpolation</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g00-g01" aria-label="Wiedergabe: Beispiel zu G01">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G02"><code>G02</code></a></th><td>Kreisinterpolation im Uhrzeigersinn</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g02-g03" aria-label="Wiedergabe: Beispiel zu G02">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G03"><code>G03</code></a></th><td>Kreisinterpolation gegen den Uhrzeigersinn</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g02-g03" aria-label="Wiedergabe: Beispiel zu G03">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G04"><code>G04</code></a></th><td>Verweilzeit</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g04" aria-label="Wiedergabe: Beispiel zu G04">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G17"><code>G17</code></a></th><td>XY-Ebene</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g17-g19" aria-label="Wiedergabe: Beispiel zu G17">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G21"><code>G21</code></a></th><td>Eingabe in Millimeter</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G28"><code>G28</code></a></th><td>Referenzpunkt anfahren</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G40"><code>G40</code></a></th><td>Werkzeugradiuskorrektur aufheben</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G40">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G41"><code>G41</code></a></th><td>Werkzeugradiuskorrektur — links</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G41">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G42"><code>G42</code></a></th><td>Werkzeugradiuskorrektur — rechts</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G42">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G43"><code>G43</code></a></th><td>Werkzeuglängenkorrektur positiv</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G49"><code>G49</code></a></th><td>Werkzeuglängenkorrektur aufheben</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G54"><code>G54~G59</code></a></th><td>Werkstückkoordinatensysteme 1–6</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G80"><code>G80</code></a></th><td>Bohrzyklus aufheben</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g81" aria-label="Wiedergabe: Beispiel zu G80">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G81"><code>G81</code></a></th><td>Bohrzyklus</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g81" aria-label="Wiedergabe: Beispiel zu G81">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G83"><code>G83</code></a></th><td>Tieflochbohrzyklus mit Entspänen</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g83" aria-label="Wiedergabe: Beispiel zu G83">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G84"><code>G84</code></a></th><td>Gewindebohrzyklus</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g84" aria-label="Wiedergabe: Beispiel zu G84">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G90"><code>G90</code></a></th><td>Absolutmaß</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g90-g91" aria-label="Wiedergabe: Beispiel zu G90">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G91"><code>G91</code></a></th><td>Kettenmaß (inkremental)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g90-g91" aria-label="Wiedergabe: Beispiel zu G91">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#G98"><code>G98</code></a></th><td>Rückzug auf Ausgangsebene</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g98-g99" aria-label="Wiedergabe: Beispiel zu G98">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M03"><code>M03</code></a></th><td>Spindel Rechtslauf (CW)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M03">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M05"><code>M05</code></a></th><td>Spindel Halt</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M05">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M06"><code>M06</code></a></th><td>Werkzeugwechsel</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M06">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M08"><code>M08</code></a></th><td>Kühlmittel ein</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M08">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M09"><code>M09</code></a></th><td>Kühlmittel aus</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M09">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M30"><code>M30</code></a></th><td>Programmende mit Rücksprung</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M98"><code>M98</code></a></th><td>Unterprogrammaufruf</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m98-m99" aria-label="Wiedergabe: Beispiel zu M98">Wiedergabe</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#M99"><code>M99</code></a></th><td>Unterprogrammende (Rücksprung)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m98-m99" aria-label="Wiedergabe: Beispiel zu M99">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+        </section>
+        <div class="gc-ad" id="gc-ad"></div>
+
+        <section class="gc-section" aria-labelledby="gc-all-title">
+          <h2 id="gc-all-title">G-Codes und M-Codes nach Steuerung</h2>
+          <p class="gc-hint">Derselbe Code kann je nach Steuerung etwas anderes bedeuten, daher sind die Tabellen nach Steuerung getrennt. Die Hinweise nennen Unterschiede zwischen Steuerungen und wie dieser Viewer den Code zeichnet.</p>
+          <div class="gc-search" id="gc-search" role="search" aria-label="Code suchen" hidden>
+<label for="gc-q">Code suchen</label>
+<input id="gc-q" type="search" autocomplete="off" spellcheck="false" placeholder="Code, Name oder Funktion (z. B. G83, Gewinde, Kreis)" />
+<p class="gc-count" id="gc-count" role="status" aria-live="polite"></p>
+<span id="gc-msg-found" hidden>Gefundene Codes: {0}</span>
+<span id="gc-msg-none" hidden>Kein passender Code. Bitte einen anderen Code oder Begriff versuchen.</span>
+</div>
+<nav class="gc-cats" aria-label="Steuerungen und Gruppen"><ul>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#ctrl-iso">G-Codes und M-Codes nach ISO / Fanuc-Art</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-motion">Verfahren und Interpolation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-plane">Bearbeitungsebene</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-units">Einheit</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-reference">Referenzpunkt und Maschinenkoordinaten</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-coordinates">Koordinatensysteme</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-transform">Koordinatentransformation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-compensation">Werkzeugkorrektur</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-cycles">Bohrzyklen (Bohren, Gewindebohren, Ausdrehen)</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-modes">Maßangaben und Vorschub</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-spindle">Spindel</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-tool">Werkzeug</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-coolant">Kühlschmierstoff</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-iso-flow">Programmablauf</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#ctrl-hh">Heidenhain Klartext</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-hh-program">Programm und Werkzeug</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-hh-path">Geraden und Kreisbögen</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-hh-radius">Radiuskorrektur</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-hh-flow">Programmablauf und Variablen</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-hh-cycles">Zyklen (CYCL DEF)</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#ctrl-sie">Siemens Sinumerik</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-contour">Kreisbögen und Ecken</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-coordinates">Maßangaben und Einheiten</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-frames">Nullpunkte und Frames</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-program">Werkzeug, Ablauf und Variablen</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-drilling">Bohr- und Ausdrehzyklen</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/#cat-sie-milling">Fräszyklen</a></li></ul></li>
+</ul></nav>
+<section class="gc-ctrl" id="ctrl-iso" aria-labelledby="ctrl-iso-title">
+<h3 id="ctrl-iso-title">G-Codes und M-Codes nach ISO / Fanuc-Art</h3>
+<p class="gc-lead">Codes für Bearbeitungszentren (Fräsen) mit Steuerungen nach ISO 6983, etwa Fanuc. Bei Codes, die es nur bei einigen Steuerungen wie Haas, LinuxCNC oder Mach3 gibt, steht die Steuerung im Namen oder in der Beschreibung.</p>
+<section class="gc-cat" id="cat-iso-motion" aria-labelledby="cat-iso-motion-title">
+<h4 id="cat-iso-motion-title">Verfahren und Interpolation <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-motion-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G00" data-keys="G0"><th scope="row"><code>G00</code></th><td>Positionieren im Eilgang</td><td>Fährt mit der Eilganggeschwindigkeit der Maschine zum Endpunkt. Für Bewegungen ohne Schnitt wie Anfahren und Rückzug.<span class="gc-note">Je nach Maschine verfährt jede Achse für sich (nichtlineares Positionieren), sodass der Weg nicht immer gerade ist.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g00-g01" aria-label="Wiedergabe: Beispiel zu G00">Wiedergabe</a></td></tr>
+<tr id="G01" data-keys="G1"><th scope="row"><code>G01</code></th><td>Linearinterpolation</td><td>Schneidet mit dem programmierten Vorschub (F) geradlinig zum Endpunkt.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g00-g01" aria-label="Wiedergabe: Beispiel zu G01">Wiedergabe</a></td></tr>
+<tr id="G02" data-keys="G2"><th scope="row"><code>G02</code></th><td>Kreisinterpolation im Uhrzeigersinn</td><td>Schneidet einen Kreisbogen im Uhrzeigersinn zum Endpunkt. Der Mittelpunkt wird mit I, J, K (Abstand vom Startpunkt zum Mittelpunkt) oder mit dem Radius R angegeben.<span class="gc-note">Die Drehrichtung gilt vom +-Ende der Achse senkrecht zur Ebene aus gesehen (bei G17 von +Z nach unten). Ein negatives R ergibt einen Bogen über 180°, ein Vollkreis braucht I, J, K. Wird die Achse außerhalb der Ebene (bei G17 Z) mit angegeben, entsteht eine Helixinterpolation.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g02-g03" aria-label="Wiedergabe: Beispiel zu G02">Wiedergabe</a></td></tr>
+<tr id="G03" data-keys="G3"><th scope="row"><code>G03</code></th><td>Kreisinterpolation gegen den Uhrzeigersinn</td><td>Schneidet einen Kreisbogen gegen den Uhrzeigersinn zum Endpunkt. Mittelpunkt bzw. Radius werden wie bei G02 angegeben.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g02-g03" aria-label="Wiedergabe: Beispiel zu G03">Wiedergabe</a></td></tr>
+<tr id="G04" data-keys="G4"><th scope="row"><code>G04</code></th><td>Verweilzeit</td><td>Wartet die angegebene Zeit, bevor der nächste Satz folgt. X in Sekunden, P in 1/1000 s (ohne Dezimalpunkt).<span class="gc-note">LinuxCNC liest P in Sekunden.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g04" aria-label="Wiedergabe: Beispiel zu G04">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-plane" aria-labelledby="cat-iso-plane-title">
+<h4 id="cat-iso-plane-title">Bearbeitungsebene <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-plane-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G17"><th scope="row"><code>G17</code></th><td>XY-Ebene</td><td>Kreisinterpolation, Werkzeugradiuskorrektur und Bohrzyklen arbeiten in der XY-Ebene (Werkzeugachse Z).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g17-g19" aria-label="Wiedergabe: Beispiel zu G17">Wiedergabe</a></td></tr>
+<tr id="G18"><th scope="row"><code>G18</code></th><td>ZX-Ebene</td><td>Kreisinterpolation und Werkzeugradiuskorrektur arbeiten in der ZX-Ebene (Werkzeugachse Y). Diese Ebene verwenden Drehmaschinen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g17-g19" aria-label="Wiedergabe: Beispiel zu G18">Wiedergabe</a></td></tr>
+<tr id="G19"><th scope="row"><code>G19</code></th><td>YZ-Ebene</td><td>Kreisinterpolation und Werkzeugradiuskorrektur arbeiten in der YZ-Ebene (Werkzeugachse X).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g17-g19" aria-label="Wiedergabe: Beispiel zu G19">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-units" aria-labelledby="cat-iso-units-title">
+<h4 id="cat-iso-units-title">Einheit <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-units-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G20"><th scope="row"><code>G20</code></th><td>Eingabe in Zoll</td><td>Liest Koordinaten und Vorschübe in Zoll.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g20" aria-label="Wiedergabe: Beispiel zu G20">Wiedergabe</a></td></tr>
+<tr id="G21"><th scope="row"><code>G21</code></th><td>Eingabe in Millimeter</td><td>Liest Koordinaten und Vorschübe in Millimeter.<span class="gc-note">Fehlen G20 und G21 im Programm, liest der Viewer in Millimeter und zeigt einen Hinweis.</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-reference" aria-labelledby="cat-iso-reference-title">
+<h4 id="cat-iso-reference-title">Referenzpunkt und Maschinenkoordinaten <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-reference-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th></tr></thead>
+<tbody>
+<tr id="G28"><th scope="row"><code>G28</code></th><td>Referenzpunkt anfahren</td><td>Fährt im Eilgang über den angegebenen Zwischenpunkt zum Referenzpunkt der Maschine. Häufig als G91 G28 Z0, das die aktuelle Position als Zwischenpunkt nimmt und nur die Z-Achse hochfährt.<span class="gc-note">Ist die Maschinenposition des Werkstücknullpunkts unbekannt, fährt der Viewer die Werkzeugachse auf eine geschätzte sichere Höhe (oberster Punkt der Bahn plus Abstand), zeichnet sie gestrichelt und zeigt einen Hinweis.</span></td></tr>
+<tr id="G30"><th scope="row"><code>G30</code></th><td>Zweiten Referenzpunkt anfahren</td><td>Fährt im Eilgang über den angegebenen Zwischenpunkt zum zweiten Referenzpunkt der Maschine. P3 und P4 wählen den dritten und vierten Referenzpunkt.<span class="gc-note">Ist die Maschinenposition des Werkstücknullpunkts unbekannt, fährt der Viewer die Werkzeugachse auf eine geschätzte sichere Höhe (oberster Punkt der Bahn plus Abstand), zeichnet sie gestrichelt und zeigt einen Hinweis.</span></td></tr>
+<tr id="G53"><th scope="row"><code>G53</code></th><td>Anwahl des Maschinenkoordinatensystems</td><td>Ignoriert nur in diesem Satz das Werkstückkoordinatensystem und fährt im Eilgang auf die angegebenen Maschinenkoordinaten.<span class="gc-note">Ist die Maschinenposition des Werkstücknullpunkts unbekannt, fährt der Viewer die Werkzeugachse auf eine geschätzte sichere Höhe (oberster Punkt der Bahn plus Abstand), zeichnet sie gestrichelt und zeigt einen Hinweis.</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coordinates" aria-labelledby="cat-iso-coordinates-title">
+<h4 id="cat-iso-coordinates-title">Koordinatensysteme <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coordinates-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G54" data-keys="G54 G55 G56 G57 G58 G59"><th scope="row"><code>G54~G59</code></th><td>Werkstückkoordinatensysteme 1–6</td><td>Wählt einen der sechs auf der Korrekturseite gespeicherten Werkstücknullpunkte (G54 ist Nummer 1).<span class="gc-note">Der Viewer kennt nur Versatzwerte, die im Programm mit G10 gesetzt werden. Wechselt das Programm auf ein Koordinatensystem mit unbekanntem Wert, wird mit dem Nullpunkt des ersten gezeichnet und ein Hinweis gezeigt.</span></td><td></td></tr>
+<tr id="G54.1"><th scope="row"><code>G54.1</code></th><td>Zusätzliche Werkstückkoordinatensysteme</td><td>Wählt ein zusätzliches Werkstückkoordinatensystem über die P-Nummer, etwa G54.1 P1 (Option — die Anzahl hängt von der Maschine ab).</td><td></td></tr>
+<tr id="G52"><th scope="row"><code>G52</code></th><td>Lokales Koordinatensystem</td><td>Legt im aktuellen Werkstückkoordinatensystem ein lokales Koordinatensystem an, dessen Nullpunkt um X, Y, Z verschoben ist. G52 X0 Y0 Z0 hebt es auf.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g52" aria-label="Wiedergabe: Beispiel zu G52">Wiedergabe</a></td></tr>
+<tr id="G92"><th scope="row"><code>G92</code></th><td>Koordinatensystem setzen</td><td>Legt das Koordinatensystem so fest, dass die aktuelle Werkzeugposition die angegebenen Koordinatenwerte erhält.<span class="gc-note">Bei Fanuc-Drehmaschinen (G-Code-System A) ist G92 der Gewindeschneidzyklus, das Setzen des Koordinatensystems ist G50.</span></td><td></td></tr>
+<tr id="G10"><th scope="row"><code>G10</code></th><td>Programmierbare Dateneingabe (Korrekturwerte)</td><td>Gibt Korrekturwerte aus dem Programm ein. G10 L2 P1–P6 X Y Z setzt die Nullpunkte von G54–G59, L20 die Nullpunkte der zusätzlichen Werkstückkoordinatensysteme.<span class="gc-note">Der Viewer zeichnet die Nullpunkte von G54–G59 mit diesen Werten.</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-transform" aria-labelledby="cat-iso-transform-title">
+<h4 id="cat-iso-transform-title">Koordinatentransformation <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-transform-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G68"><th scope="row"><code>G68</code></th><td>Koordinatendrehung</td><td>G68 X Y R: dreht die folgenden Befehle um R Grad um den Mittelpunkt X, Y (gegen den Uhrzeigersinn positiv).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g68" aria-label="Wiedergabe: Beispiel zu G68">Wiedergabe</a></td></tr>
+<tr id="G69"><th scope="row"><code>G69</code></th><td>Koordinatendrehung aufheben</td><td>Hebt die Koordinatendrehung G68 auf.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g68" aria-label="Wiedergabe: Beispiel zu G69">Wiedergabe</a></td></tr>
+<tr id="G51"><th scope="row"><code>G51</code></th><td>Skalierung</td><td>Vergrößert oder verkleinert die folgenden Befehle um den Mittelpunkt X, Y, Z. Der Maßfaktor wird mit P für alle Achsen oder mit I, J, K je Achse angegeben.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g51" aria-label="Wiedergabe: Beispiel zu G51">Wiedergabe</a></td></tr>
+<tr id="G50"><th scope="row"><code>G50</code></th><td>Skalierung aufheben</td><td>Hebt die Skalierung G51 auf.<span class="gc-note">Bei Fanuc-Drehmaschinen (G-Code-System A) setzt G50 das Koordinatensystem und die Höchstdrehzahl der Spindel.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g51" aria-label="Wiedergabe: Beispiel zu G50">Wiedergabe</a></td></tr>
+<tr id="G51.1"><th scope="row"><code>G51.1</code></th><td>Programmierbare Spiegelung</td><td>Spiegelt die folgenden Befehle an dem angegebenen Achswert (G51.1 X0 spiegelt die X-Richtung).<span class="gc-note">Wird nur eine Achse gespiegelt, kehren sich auch die Kreisrichtung (G02/G03) und die Richtung der Werkzeugradiuskorrektur (G41/G42) um.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g51.1" aria-label="Wiedergabe: Beispiel zu G51.1">Wiedergabe</a></td></tr>
+<tr id="G50.1"><th scope="row"><code>G50.1</code></th><td>Spiegelung aufheben</td><td>Hebt die Spiegelung der angegebenen Achse auf, etwa G50.1 X0.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g51.1" aria-label="Wiedergabe: Beispiel zu G50.1">Wiedergabe</a></td></tr>
+<tr id="G16"><th scope="row"><code>G16</code></th><td>Polarkoordinaten</td><td>Programmiert die erste Ebenenachse als Radius und die zweite als Winkel in Grad (bei G17 X = Radius, Y = Winkel). Für Positionen auf einem Kreis wie Schraubenlöcher.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g16" aria-label="Wiedergabe: Beispiel zu G16">Wiedergabe</a></td></tr>
+<tr id="G15"><th scope="row"><code>G15</code></th><td>Polarkoordinaten aufheben</td><td>Hebt die Polarkoordinaten G16 auf.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g16" aria-label="Wiedergabe: Beispiel zu G15">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-compensation" aria-labelledby="cat-iso-compensation-title">
+<h4 id="cat-iso-compensation-title">Werkzeugkorrektur <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-compensation-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G40"><th scope="row"><code>G40</code></th><td>Werkzeugradiuskorrektur aufheben</td><td>Hebt die Werkzeugradiuskorrektur G41/G42 auf. Im aufhebenden Satz fährt das Werkzeug von der korrigierten Position zurück auf die programmierte Bahn.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G40">Wiedergabe</a></td></tr>
+<tr id="G41"><th scope="row"><code>G41</code></th><td>Werkzeugradiuskorrektur — links</td><td>Schneidet in Vorschubrichtung gesehen links neben der Bahn, versetzt um den Wert der Korrekturnummer D (Werkzeugradius). Bei rechtsdrehender Spindel (M03) ergibt das Gleichlauffräsen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G41">Wiedergabe</a></td></tr>
+<tr id="G42"><th scope="row"><code>G42</code></th><td>Werkzeugradiuskorrektur — rechts</td><td>Schneidet in Vorschubrichtung gesehen rechts neben der Bahn, versetzt um den Wert der Korrekturnummer D. Bei rechtsdrehender Spindel (M03) ergibt das Gegenlauffräsen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g41-g42" aria-label="Wiedergabe: Beispiel zu G42">Wiedergabe</a></td></tr>
+<tr id="G43"><th scope="row"><code>G43</code></th><td>Werkzeuglängenkorrektur positiv</td><td>Addiert die unter Nummer H gespeicherte Werkzeuglängenkorrektur zum Z-Befehl (Werkzeugachse). Wird mit der ersten Z-Bewegung nach dem Werkzeugwechsel programmiert (G43 H01 Z5.).<span class="gc-note">Der Viewer zeichnet das programmierte Z als Höhe der Werkzeugspitze. Weicht die H-Nummer von der Werkzeugnummer ab, zeigt er einen Hinweis.</span></td><td></td></tr>
+<tr id="G44"><th scope="row"><code>G44</code></th><td>Werkzeuglängenkorrektur negativ</td><td>Subtrahiert die Werkzeuglängenkorrektur der Nummer H vom Z-Befehl.</td><td></td></tr>
+<tr id="G49"><th scope="row"><code>G49</code></th><td>Werkzeuglängenkorrektur aufheben</td><td>Hebt die Werkzeuglängenkorrektur G43/G44 auf.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-cycles" aria-labelledby="cat-iso-cycles-title">
+<h4 id="cat-iso-cycles-title">Bohrzyklen (Bohren, Gewindebohren, Ausdrehen) <span class="gc-n">15</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-cycles-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G73"><th scope="row"><code>G73</code></th><td>Spanbruch-Tieflochbohrzyklus</td><td>Bohrt bis zur Tiefe Z und zieht nach jeder Zustellung Q kurz zurück, um den Span zu brechen. Da nicht jedes Mal bis zum Punkt R zurückgefahren wird, ist der Zyklus schnell.<span class="gc-note">Der Rückzugsbetrag d ist ein Maschinenparameter. Der Viewer zeichnet 0,5 mm (in Zollprogrammen 0,02 inch).</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g73" aria-label="Wiedergabe: Beispiel zu G73">Wiedergabe</a></td></tr>
+<tr id="G74"><th scope="row"><code>G74</code></th><td>Linksgewinde-Bohrzyklus</td><td>Führt den Gewindebohrer bei Linkslauf (M04) bis zur Tiefe Z, schaltet am Grund auf Rechtslauf um und fährt heraus. Vorschub F = Drehzahl × Steigung.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g74" aria-label="Wiedergabe: Beispiel zu G74">Wiedergabe</a></td></tr>
+<tr id="G76"><th scope="row"><code>G76</code></th><td>Feinausdrehzyklus</td><td>Hält die Spindel am Grund orientiert an, versetzt um Q weg von der Schneide und fährt im Eilgang heraus, ohne die Wand zu zerkratzen.<span class="gc-note">Die Richtung des Versatzes legt ein Maschinenparameter fest. Der Viewer zeichnet Q in +-Richtung der ersten Ebenenachse und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="G80"><th scope="row"><code>G80</code></th><td>Bohrzyklus aufheben</td><td>Beendet den Bohrzyklus G73–G89.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g81" aria-label="Wiedergabe: Beispiel zu G80">Wiedergabe</a></td></tr>
+<tr id="G81"><th scope="row"><code>G81</code></th><td>Bohrzyklus</td><td>Eilgang bis Punkt R, Bohren im Vorschub bis Tiefe Z, Rückzug im Eilgang. Für Zentrierbohrungen und flache Bohrungen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g81" aria-label="Wiedergabe: Beispiel zu G81">Wiedergabe</a></td></tr>
+<tr id="G82"><th scope="row"><code>G82</code></th><td>Bohrzyklus mit Verweilzeit</td><td>Wie G81, verweilt aber am Grund für P, bevor herausgefahren wird. Für Anbohrer und Flachsenker, um einen sauberen Grund zu erhalten.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g82" aria-label="Wiedergabe: Beispiel zu G82">Wiedergabe</a></td></tr>
+<tr id="G83"><th scope="row"><code>G83</code></th><td>Tieflochbohrzyklus mit Entspänen</td><td>Fährt nach jeder Zustellung Q zum Punkt R zurück, um die Späne zu entfernen, fährt im Eilgang bis kurz vor die vorige Tiefe und bohrt weiter.<span class="gc-note">Der Sicherheitsabstand d beim Wiedereintauchen ist ein Maschinenparameter. Der Viewer zeichnet 0,5 mm (in Zollprogrammen 0,02 inch).</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g83" aria-label="Wiedergabe: Beispiel zu G83">Wiedergabe</a></td></tr>
+<tr id="G84"><th scope="row"><code>G84</code></th><td>Gewindebohrzyklus</td><td>Führt den Gewindebohrer bei Rechtslauf bis zur Tiefe Z, kehrt am Grund die Drehrichtung um und fährt heraus. Vorschub F = Drehzahl × Steigung.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g84" aria-label="Wiedergabe: Beispiel zu G84">Wiedergabe</a></td></tr>
+<tr id="G85"><th scope="row"><code>G85</code></th><td>Ausdrehzyklus (Rückzug im Vorschub)</td><td>Fährt im Vorschub bis zur Tiefe Z hinein und im Vorschub wieder heraus. Für Reiben und Ausdrehen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g85" aria-label="Wiedergabe: Beispiel zu G85">Wiedergabe</a></td></tr>
+<tr id="G86"><th scope="row"><code>G86</code></th><td>Ausdrehzyklus (Spindel steht, Eilgang heraus)</td><td>Hält die Spindel in der Tiefe Z an und fährt im Eilgang heraus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g86" aria-label="Wiedergabe: Beispiel zu G86">Wiedergabe</a></td></tr>
+<tr id="G87"><th scope="row"><code>G87</code></th><td>Rückwärtsausdrehzyklus</td><td>Nach orientiertem Spindelhalt und Versatz fährt das Werkzeug bis zum Punkt R unterhalb der Bohrung, nimmt den Versatz zurück und schneidet nach oben bis Z.<span class="gc-note">Die Richtung des Versatzes legt ein Maschinenparameter fest. Der Viewer zeichnet Q in +-Richtung der ersten Ebenenachse und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="G88"><th scope="row"><code>G88</code></th><td>Ausdrehzyklus (manueller Rückzug)</td><td>Verweilt am Grund, hält die Spindel an und setzt fort, nachdem das Werkzeug von Hand (Handrad) herausgefahren wurde.<span class="gc-note">Der Viewer zeichnet den manuellen Rückzug als Eilgangrückzug und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="G89"><th scope="row"><code>G89</code></th><td>Ausdrehzyklus (Verweilzeit, Rückzug im Vorschub)</td><td>Wie G85, verweilt aber am Grund für P.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g89" aria-label="Wiedergabe: Beispiel zu G89">Wiedergabe</a></td></tr>
+<tr id="G98"><th scope="row"><code>G98</code></th><td>Rückzug auf Ausgangsebene</td><td>Kehrt bei Bohrzyklen nach jeder Bohrung auf die Höhe zurück, auf der der Zyklus begann (Ausgangsebene). Für Spannmittel oder andere Hindernisse zwischen den Bohrungen.<span class="gc-note">Bei Fanuc-Drehmaschinen (G-Code-System A) ist G98 der Vorschub pro Minute.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g98-g99" aria-label="Wiedergabe: Beispiel zu G98">Wiedergabe</a></td></tr>
+<tr id="G99"><th scope="row"><code>G99</code></th><td>Rückzug auf R-Ebene</td><td>Fährt nach jeder Bohrung nur auf die R-Ebene zurück und dann zur nächsten. Die kürzeren Wege sparen Zeit.<span class="gc-note">Bei Fanuc-Drehmaschinen (G-Code-System A) ist G99 der Vorschub pro Umdrehung.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g98-g99" aria-label="Wiedergabe: Beispiel zu G99">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-modes" aria-labelledby="cat-iso-modes-title">
+<h4 id="cat-iso-modes-title">Maßangaben und Vorschub <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-modes-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="G90"><th scope="row"><code>G90</code></th><td>Absolutmaß</td><td>Liest Koordinaten als Positionen, gemessen vom Werkstücknullpunkt.<span class="gc-note">Bei Fanuc-Drehmaschinen (G-Code-System A) ist G90 der Längsdrehzyklus für Außen- und Innendurchmesser, Kettenmaße werden mit U und W geschrieben.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g90-g91" aria-label="Wiedergabe: Beispiel zu G90">Wiedergabe</a></td></tr>
+<tr id="G91"><th scope="row"><code>G91</code></th><td>Kettenmaß (inkremental)</td><td>Liest Koordinaten als Wege ab der aktuellen Position.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g90-g91" aria-label="Wiedergabe: Beispiel zu G91">Wiedergabe</a></td></tr>
+<tr id="G90.1"><th scope="row"><code>G90.1</code></th><td>Kreismittelpunkt absolut</td><td>Liest I, J, K eines Kreisbogens als Mittelpunktposition in Werkstückkoordinaten statt als Abstand vom Startpunkt (LinuxCNC, Mach3 u. a.).</td><td></td></tr>
+<tr id="G91.1"><th scope="row"><code>G91.1</code></th><td>Kreismittelpunkt inkremental</td><td>Liest I, J, K eines Kreisbogens als Abstand vom Startpunkt zum Mittelpunkt (Standard bei LinuxCNC, Mach3 u. a.).</td><td></td></tr>
+<tr id="G93"><th scope="row"><code>G93</code></th><td>Vorschub in inverser Zeit</td><td>Liest F als Kehrwert der Zeit (in Minuten), die der Satz dauern soll. Für Simultanbearbeitung mit Drehachsen.</td><td></td></tr>
+<tr id="G94"><th scope="row"><code>G94</code></th><td>Vorschub pro Minute</td><td>Liest F als Weg pro Minute (mm/min, inch/min).</td><td></td></tr>
+<tr id="G95"><th scope="row"><code>G95</code></th><td>Vorschub pro Umdrehung</td><td>Liest F als Weg pro Spindelumdrehung (mm/U).</td><td></td></tr>
+<tr id="F"><th scope="row"><code>F</code></th><td>Vorschubgeschwindigkeit</td><td>Legt den Schnittvorschub fest: pro Minute bei G94, pro Umdrehung bei G95.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-spindle" aria-labelledby="cat-iso-spindle-title">
+<h4 id="cat-iso-spindle-title">Spindel <span class="gc-n">4</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-spindle-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="M03" data-keys="M3"><th scope="row"><code>M03</code></th><td>Spindel Rechtslauf (CW)</td><td>Startet die Spindel im Uhrzeigersinn. Die Drehzahl wird mit S angegeben.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M03">Wiedergabe</a></td></tr>
+<tr id="M04" data-keys="M4"><th scope="row"><code>M04</code></th><td>Spindel Linkslauf (CCW)</td><td>Startet die Spindel gegen den Uhrzeigersinn. Für Linksgewinde (G74) u. Ä.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g74" aria-label="Wiedergabe: Beispiel zu M04">Wiedergabe</a></td></tr>
+<tr id="M05" data-keys="M5"><th scope="row"><code>M05</code></th><td>Spindel Halt</td><td>Hält die Spindel an.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M05">Wiedergabe</a></td></tr>
+<tr id="S"><th scope="row"><code>S</code></th><td>Spindeldrehzahl</td><td>Legt die Spindeldrehzahl (U/min) fest. Bei konstanter Schnittgeschwindigkeit (G96) ist es die Schnittgeschwindigkeit (m/min).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-tool" aria-labelledby="cat-iso-tool-title">
+<h4 id="cat-iso-tool-title">Werkzeug <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-tool-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="T"><th scope="row"><code>T</code></th><td>Werkzeug wählen</td><td>Wählt mit der T-Nummer das nächste Werkzeug. Bei Bearbeitungszentren wechselt M06 dann das Werkzeug.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu T">Wiedergabe</a></td></tr>
+<tr id="M06" data-keys="M6"><th scope="row"><code>M06</code></th><td>Werkzeugwechsel</td><td>Setzt das mit T gewählte Werkzeug in die Spindel ein.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M06">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coolant" aria-labelledby="cat-iso-coolant-title">
+<h4 id="cat-iso-coolant-title">Kühlschmierstoff <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coolant-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="M07" data-keys="M7"><th scope="row"><code>M07</code></th><td>Kühlmittel ein (Nebel)</td><td>Schaltet die Minimalmengen-/Nebelkühlung ein.</td><td></td></tr>
+<tr id="M08" data-keys="M8"><th scope="row"><code>M08</code></th><td>Kühlmittel ein</td><td>Schaltet die Überflutungskühlung ein.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M08">Wiedergabe</a></td></tr>
+<tr id="M09" data-keys="M9"><th scope="row"><code>M09</code></th><td>Kühlmittel aus</td><td>Schaltet das Kühlmittel M07/M08 aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m06" aria-label="Wiedergabe: Beispiel zu M09">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-flow" aria-labelledby="cat-iso-flow-title">
+<h4 id="cat-iso-flow-title">Programmablauf <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-flow-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="M00" data-keys="M0"><th scope="row"><code>M00</code></th><td>Programmierter Halt</td><td>Hält den Ablauf an. NC-Start setzt mit dem nächsten Satz fort. Für Messungen und Spänebeseitigung.<span class="gc-note">Der Viewer hält nicht an und zeichnet weiter.</span></td><td></td></tr>
+<tr id="M01" data-keys="M1"><th scope="row"><code>M01</code></th><td>Wahlweiser Halt</td><td>Hält wie M00 nur, wenn an der Maschine der wahlweise Halt eingeschaltet ist.<span class="gc-note">Der Viewer hält nicht an und zeichnet weiter.</span></td><td></td></tr>
+<tr id="M02" data-keys="M2"><th scope="row"><code>M02</code></th><td>Programmende</td><td>Beendet das Programm.<span class="gc-note">Der Viewer zeichnet keine Sätze nach M02 oder M30.</span></td><td></td></tr>
+<tr id="M30"><th scope="row"><code>M30</code></th><td>Programmende mit Rücksprung</td><td>Beendet das Programm und springt an den Anfang zurück.<span class="gc-note">Der Viewer zeichnet keine Sätze nach M02 oder M30.</span></td><td></td></tr>
+<tr id="M98"><th scope="row"><code>M98</code></th><td>Unterprogrammaufruf</td><td>Ruft mit M98 P (Programmnummer) ein Unterprogramm auf. Die Wiederholungen stehen in L oder in den vorderen Stellen von P (M98 P30010 = O0010 dreimal).<span class="gc-note">Ein Unterprogramm in einer anderen Datei wird nur gelesen, wenn diese Datei mit geöffnet wird.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m98-m99" aria-label="Wiedergabe: Beispiel zu M98">Wiedergabe</a></td></tr>
+<tr id="M99"><th scope="row"><code>M99</code></th><td>Unterprogrammende (Rücksprung)</td><td>Beendet das Unterprogramm und kehrt zum aufrufenden Programm zurück. In einem Hauptprogramm springt es an den Anfang und wiederholt.<span class="gc-note">Bei M99 in einem Hauptprogramm zeichnet der Viewer einen Durchlauf und zeigt einen Hinweis.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=m98-m99" aria-label="Wiedergabe: Beispiel zu M99">Wiedergabe</a></td></tr>
+<tr id="M97"><th scope="row"><code>M97</code></th><td>Lokaler Unterprogrammaufruf (Haas)</td><td>Ruft mit M97 P (N-Nummer) den Teil desselben Programms ab Satz N als Unterprogramm auf. Ein Code der Haas-Steuerung.</td><td></td></tr>
+<tr id="G65"><th scope="row"><code>G65</code></th><td>Makroaufruf</td><td>Ruft mit G65 P (Programmnummer) und Argumenten (A, B, C …) ein Makroprogramm auf. Die Argumente kommen als lokale Variablen (#1, #2 …) an.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=g65" aria-label="Wiedergabe: Beispiel zu G65">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-hh" aria-labelledby="ctrl-hh-title">
+<h3 id="ctrl-hh-title">Heidenhain Klartext</h3>
+<p class="gc-lead">Sätze in Klartextprogrammen (.h) der Heidenhain-TNC-Steuerungen. Die M-Funktionen (M3, M5, M8, M30 …) entsprechen ISO, M99 ruft jedoch einen Zyklus auf.</p>
+<section class="gc-cat" id="cat-hh-program" aria-labelledby="cat-hh-program-title">
+<h4 id="cat-hh-program-title">Programm und Werkzeug <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-program-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="hh-BEGIN-PGM"><th scope="row"><code>BEGIN PGM</code></th><td>Programmanfang</td><td>BEGIN PGM Name MM (oder INCH): legt Programmnamen und Maßeinheit fest. Das Programm endet mit END PGM desselben Namens.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu BEGIN PGM">Wiedergabe</a></td></tr>
+<tr id="hh-END-PGM"><th scope="row"><code>END PGM</code></th><td>Programmende</td><td>Der letzte Satz des Programms.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu END PGM">Wiedergabe</a></td></tr>
+<tr id="hh-BLK-FORM"><th scope="row"><code>BLK FORM</code></th><td>Rohteildefinition</td><td>Definiert mit BLK FORM 0.1 Z (Werkzeugachse) und dem MIN-Punkt sowie BLK FORM 0.2 und dem MAX-Punkt ein quaderförmiges Rohteil. Wird für die Grafiksimulation verwendet.<span class="gc-note">Der Viewer liest diesen Quader als Rohteilbereich.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu BLK FORM">Wiedergabe</a></td></tr>
+<tr id="hh-TOOL-DEF"><th scope="row"><code>TOOL DEF</code></th><td>Werkzeugdefinition</td><td>TOOL DEF Nummer L (Länge) R (Radius): definiert Werkzeugmaße im Programm.<span class="gc-note">Der Viewer verwendet R als Werkzeugradius für die Radiuskorrektur und die Taschenzyklen.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu TOOL DEF">Wiedergabe</a></td></tr>
+<tr id="hh-TOOL-CALL"><th scope="row"><code>TOOL CALL</code></th><td>Werkzeugaufruf</td><td>TOOL CALL Nummer (oder &quot;Name&quot;) Z S F: wechselt das Werkzeug und legt Werkzeugachse, Spindeldrehzahl S und Vorschub F fest.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu TOOL CALL">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-path" aria-labelledby="cat-hh-path-title">
+<h4 id="cat-hh-path-title">Geraden und Kreisbögen <span class="gc-n">10</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-path-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="hh-L"><th scope="row"><code>L</code></th><td>Gerade</td><td>L X Y Z: fährt geradlinig zum Endpunkt. Radiuskorrektur (R0, RL, RR), Vorschub (F oder FMAX) und M-Funktionen stehen im selben Satz.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu L">Wiedergabe</a></td></tr>
+<tr id="hh-FMAX"><th scope="row"><code>FMAX</code></th><td>Eilgang</td><td>Verfährt nur in diesem Satz im Eilgang (L Z+100 R0 FMAX).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu FMAX">Wiedergabe</a></td></tr>
+<tr id="hh-CC"><th scope="row"><code>CC</code></th><td>Kreismittelpunkt (Pol)</td><td>CC X Y: legt den Mittelpunkt für C- und CP-Bögen und den Pol für Polarkoordinaten (LP, CP) fest. Es wird nicht verfahren.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu CC">Wiedergabe</a></td></tr>
+<tr id="hh-C"><th scope="row"><code>C</code></th><td>Kreisbogen um CC</td><td>C X Y DR±: fährt auf einem Kreisbogen um CC zum Endpunkt. DR+ gegen den Uhrzeigersinn, DR− im Uhrzeigersinn.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu C">Wiedergabe</a></td></tr>
+<tr id="hh-CR"><th scope="row"><code>CR</code></th><td>Kreisbogen mit Radius</td><td>CR X Y R± DR±: fährt auf einem Kreisbogen mit Radius R zum Endpunkt. Bögen über 180° werden mit R− geschrieben.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu CR">Wiedergabe</a></td></tr>
+<tr id="hh-CT"><th scope="row"><code>CT</code></th><td>Tangentialer Kreisbogen</td><td>CT X Y: fährt auf einem Bogen, der tangential an das vorige Konturelement anschließt, zum Endpunkt.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-ct" aria-label="Wiedergabe: Beispiel zu CT">Wiedergabe</a></td></tr>
+<tr id="hh-RND"><th scope="row"><code>RND</code></th><td>Ecke verrunden</td><td>RND R: rundet die Ecke zwischen zwei Konturelementen mit einem Bogen vom Radius R.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu RND">Wiedergabe</a></td></tr>
+<tr id="hh-CHF"><th scope="row"><code>CHF</code></th><td>Fase</td><td>CHF Länge: fast die Ecke zwischen zwei Geraden.<span class="gc-note">Ecken an Kreisbögen zeichnet der Viewer ohne Fase und zeigt einen Hinweis.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu CHF">Wiedergabe</a></td></tr>
+<tr id="hh-LP"><th scope="row"><code>LP</code></th><td>Polare Gerade</td><td>LP PR PA: fährt geradlinig zum Punkt mit Radius PR und Winkel PA um den Pol CC.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-polar" aria-label="Wiedergabe: Beispiel zu LP">Wiedergabe</a></td></tr>
+<tr id="hh-CP"><th scope="row"><code>CP</code></th><td>Polarer Kreisbogen</td><td>CP PA DR±: fährt auf einem Bogen um CC bis zum Polarwinkel PA. Mit einem inkrementalen Wert der Werkzeugachse (IZ) entsteht eine Schraubenlinie.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-polar" aria-label="Wiedergabe: Beispiel zu CP">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-radius" aria-labelledby="cat-hh-radius-title">
+<h4 id="cat-hh-radius-title">Radiuskorrektur <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-radius-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="hh-RL"><th scope="row"><code>RL</code></th><td>Radiuskorrektur — links</td><td>Schneidet in Vorschubrichtung gesehen links neben der Kontur, versetzt um den Werkzeugradius.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu RL">Wiedergabe</a></td></tr>
+<tr id="hh-RR"><th scope="row"><code>RR</code></th><td>Radiuskorrektur — rechts</td><td>Schneidet in Vorschubrichtung gesehen rechts neben der Kontur, versetzt um den Werkzeugradius.</td><td></td></tr>
+<tr id="hh-R0"><th scope="row"><code>R0</code></th><td>Keine Radiuskorrektur</td><td>Der Werkzeugmittelpunkt folgt genau der programmierten Bahn.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-contour" aria-label="Wiedergabe: Beispiel zu R0">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-flow" aria-labelledby="cat-hh-flow-title">
+<h4 id="cat-hh-flow-title">Programmablauf und Variablen <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-flow-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="hh-LBL"><th scope="row"><code>LBL</code></th><td>Label</td><td>LBL Nummer (oder &quot;Name&quot;): markiert den Beginn einer Programmteil-Wiederholung oder eines Unterprogramms. Ein Unterprogramm endet mit LBL 0.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-lbl" aria-label="Wiedergabe: Beispiel zu LBL">Wiedergabe</a></td></tr>
+<tr id="hh-CALL-LBL"><th scope="row"><code>CALL LBL</code></th><td>Label-Aufruf</td><td>CALL LBL Nummer: ruft das Unterprogramm an diesem Label auf. Mit REP n wird der Teil vom Label bis zu diesem Satz n-mal zusätzlich wiederholt.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-lbl" aria-label="Wiedergabe: Beispiel zu CALL LBL">Wiedergabe</a></td></tr>
+<tr id="hh-Q"><th scope="row"><code>Q</code></th><td>Q-Parameter</td><td>Berechnet Werte wie Q1 = 20 und verwendet sie in Koordinaten und Vorschüben (einschließlich der Grundrechenarten und Funktionen FN 0–8).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-cycles" aria-labelledby="cat-hh-cycles-title">
+<h4 id="cat-hh-cycles-title">Zyklen (CYCL DEF) <span class="gc-n">24</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-cycles-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="hh-200"><th scope="row"><code>CYCL DEF 200</code></th><td>Bohren</td><td>Bohrt in Zustellungen (Q202) bis zur Tiefe (Q201) und fährt nach jeder Zustellung auf den Sicherheitsabstand (Q200) zurück.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-200" aria-label="Wiedergabe: Beispiel zu CYCL DEF 200">Wiedergabe</a></td></tr>
+<tr id="hh-201"><th scope="row"><code>CYCL DEF 201</code></th><td>Reiben</td><td>Fährt im Vorschub (Q206) bis zur Tiefe, verweilt am Grund (Q211) und fährt mit dem Rückzugsvorschub (Q208) heraus.</td><td></td></tr>
+<tr id="hh-202"><th scope="row"><code>CYCL DEF 202</code></th><td>Ausdrehen</td><td>Orientiert am Grund die Spindel (Q336), hebt das Werkzeug in Richtung Q214 von der Wand ab und fährt heraus.</td><td></td></tr>
+<tr id="hh-203"><th scope="row"><code>CYCL DEF 203</code></th><td>Universal-Bohren</td><td>Bohrt mit um Q212 abnehmenden Zustellungen und kombiniert Spanbrechen (Q213-mal) mit Rückzügen.</td><td></td></tr>
+<tr id="hh-205"><th scope="row"><code>CYCL DEF 205</code></th><td>Universal-Tiefbohren</td><td>Bohrt tiefe Löcher mit abnehmenden Zustellungen und nutzt Spanbrechen und Rückzüge.</td><td></td></tr>
+<tr id="hh-206"><th scope="row"><code>CYCL DEF 206</code></th><td>Gewindebohren mit Ausgleichsfutter</td><td>Führt den Gewindebohrer im Ausgleichsfutter bis zur Tiefe und fährt mit umgekehrter Drehrichtung heraus. Vorschub = Drehzahl × Steigung.</td><td></td></tr>
+<tr id="hh-207"><th scope="row"><code>CYCL DEF 207</code></th><td>Gewindebohren ohne Ausgleichsfutter</td><td>Gewindebohren ohne Ausgleichsfutter, Spindel und Vorschub mit der Steigung Q239 synchronisiert.</td><td></td></tr>
+<tr id="hh-208"><th scope="row"><code>CYCL DEF 208</code></th><td>Bohrfräsen</td><td>Fräst eine Bohrung mit Durchmesser Q335 auf einer Schraubenlinie nach unten.</td><td></td></tr>
+<tr id="hh-240"><th scope="row"><code>CYCL DEF 240</code></th><td>Zentrieren</td><td>Erzeugt eine Zentrierung auf einen angegebenen Durchmesser (Q344) oder eine Tiefe (Q201).</td><td></td></tr>
+<tr id="hh-251"><th scope="row"><code>CYCL DEF 251</code></th><td>Rechtecktasche</td><td>Schruppt und schlichtet eine Rechtecktasche (Seitenlängen Q218, Q219, Eckenradius Q220, Tiefe Q201).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-251" aria-label="Wiedergabe: Beispiel zu CYCL DEF 251">Wiedergabe</a></td></tr>
+<tr id="hh-252"><th scope="row"><code>CYCL DEF 252</code></th><td>Kreistasche</td><td>Schruppt und schlichtet eine Kreistasche (Durchmesser Q223, Tiefe Q201).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-252" aria-label="Wiedergabe: Beispiel zu CYCL DEF 252">Wiedergabe</a></td></tr>
+<tr id="hh-253"><th scope="row"><code>CYCL DEF 253</code></th><td>Nutenfräsen</td><td>Fräst eine gerade Nut (Länge Q218, Breite Q219).</td><td></td></tr>
+<tr id="hh-256"><th scope="row"><code>CYCL DEF 256</code></th><td>Rechteckzapfen</td><td>Fräst einen Rechteckzapfen (Fertigmaß Q218, Q219, Rohteilmaß Q424, Q425).</td><td></td></tr>
+<tr id="hh-257"><th scope="row"><code>CYCL DEF 257</code></th><td>Kreiszapfen</td><td>Fräst einen Kreiszapfen (Fertigteildurchmesser Q223, Rohteildurchmesser Q222).</td><td></td></tr>
+<tr id="hh-232"><th scope="row"><code>CYCL DEF 232</code></th><td>Planfräsen</td><td>Planfräst die durch Startpunkt (Q225, Q226) und Seitenlängen (Q218, Q219) bestimmte Fläche in mehreren Bahnen.</td><td></td></tr>
+<tr id="hh-262"><th scope="row"><code>CYCL DEF 262</code></th><td>Gewindefräsen</td><td>Fräst ein Innengewinde mit Nenndurchmesser Q335 und Steigung Q239 auf einer Schraubenlinie.</td><td></td></tr>
+<tr id="hh-7"><th scope="row"><code>CYCL DEF 7</code></th><td>Nullpunktverschiebung</td><td>Verschiebt mit CYCL DEF 7.0 DATUM SHIFT und X, Y, Z in 7.1–7.3 den Nullpunkt der folgenden Befehle.</td><td></td></tr>
+<tr id="hh-8"><th scope="row"><code>CYCL DEF 8</code></th><td>Spiegeln</td><td>Spiegelt die folgende Kontur in der angegebenen Achsrichtung.</td><td></td></tr>
+<tr id="hh-10"><th scope="row"><code>CYCL DEF 10</code></th><td>Koordinatendrehung</td><td>Dreht die folgenden Befehle in der Bearbeitungsebene um den Winkel aus CYCL DEF 10.1 ROT.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-10" aria-label="Wiedergabe: Beispiel zu CYCL DEF 10">Wiedergabe</a></td></tr>
+<tr id="hh-11"><th scope="row"><code>CYCL DEF 11</code></th><td>Maßfaktor</td><td>Vergrößert oder verkleinert mit CYCL DEF 11.1 SCL die folgende Kontur bezogen auf den Nullpunkt.</td><td></td></tr>
+<tr id="hh-CYCL-CALL"><th scope="row"><code>CYCL CALL</code></th><td>Zyklusaufruf</td><td>CYCL CALL: führt den zuletzt definierten Zyklus an der aktuellen Position aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-251" aria-label="Wiedergabe: Beispiel zu CYCL CALL">Wiedergabe</a></td></tr>
+<tr id="hh-M99"><th scope="row"><code>M99</code></th><td>Satzweiser Zyklusaufruf</td><td>Am Ende eines Positioniersatzes führt M99 den definierten Zyklus an dieser Position einmal aus (andere Bedeutung als M99 in ISO).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-200" aria-label="Wiedergabe: Beispiel zu M99">Wiedergabe</a></td></tr>
+<tr id="hh-PATTERN-DEF"><th scope="row"><code>PATTERN DEF</code></th><td>Bearbeitungsmuster</td><td>Definiert ein Bearbeitungsmuster wie Punkte (POS), Reihe (ROW), Muster (PAT), Kreis (CIRC) oder Teilkreis (PITCHCIRC).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-pattern" aria-label="Wiedergabe: Beispiel zu PATTERN DEF">Wiedergabe</a></td></tr>
+<tr id="hh-CYCL-CALL-PAT"><th scope="row"><code>CYCL CALL PAT</code></th><td>Zyklusaufruf an Musterpositionen</td><td>CYCL CALL PAT: führt den Zyklus nacheinander an allen Positionen aus PATTERN DEF aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=hh-pattern" aria-label="Wiedergabe: Beispiel zu CYCL CALL PAT">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-sie" aria-labelledby="ctrl-sie-title">
+<h3 id="ctrl-sie-title">Siemens Sinumerik</h3>
+<p class="gc-lead">Siemens-eigene Befehle und Zyklen in G-Code-Programmen (.mpf, .spf) der Familien Sinumerik 840D sl und 828D. G0–G3, G17–G19, G40–G42, G90, G91 und die M-Funktionen bedeuten dasselbe wie in ISO.</p>
+<section class="gc-cat" id="cat-sie-contour" aria-labelledby="cat-sie-contour-title">
+<h4 id="cat-sie-contour-title">Kreisbögen und Ecken <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-contour-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-CR"><th scope="row"><code>CR=</code></th><td>Kreisbogen über Radius</td><td>G2/G3 X Y CR=: programmiert einen Kreisbogen über den Radius. Bögen über 180° erhalten ein negatives CR.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-arcs" aria-label="Wiedergabe: Beispiel zu CR=">Wiedergabe</a></td></tr>
+<tr id="sie-AR"><th scope="row"><code>AR=</code></th><td>Kreisbogen über Öffnungswinkel</td><td>Programmiert einen Kreisbogen mit G2/G3 und AR= (Öffnungswinkel in Grad) zusammen mit Endpunkt oder Mittelpunkt.</td><td></td></tr>
+<tr id="sie-CIP"><th scope="row"><code>CIP</code></th><td>Kreisbogen über Zwischenpunkt</td><td>CIP X Y Z I1= J1= K1=: fährt auf einem Bogen durch den Zwischenpunkt (I1, J1, K1) zum Endpunkt.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-arcs" aria-label="Wiedergabe: Beispiel zu CIP">Wiedergabe</a></td></tr>
+<tr id="sie-CT"><th scope="row"><code>CT</code></th><td>Tangentialer Kreisbogen</td><td>CT X Y: fährt auf einem Bogen, der tangential an das vorige Konturelement anschließt, zum Endpunkt.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-arcs" aria-label="Wiedergabe: Beispiel zu CT">Wiedergabe</a></td></tr>
+<tr id="sie-TURN"><th scope="row"><code>TURN=</code></th><td>Umläufe der Helix</td><td>G2/G3 mit Bewegung der Werkzeugachse und TURN=n fährt auf einer Schraubenlinie mit n zusätzlichen Vollkreisen.</td><td></td></tr>
+<tr id="sie-RND"><th scope="row"><code>RND=</code></th><td>Ecke verrunden</td><td>RND=Radius: rundet die Ecke zwischen diesem und dem nächsten Satz.<span class="gc-note">Nur Ecken zwischen zwei Geraden werden bearbeitet. Ecken an Kreisbögen zeichnet der Viewer unverändert und zeigt einen Hinweis.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-corners" aria-label="Wiedergabe: Beispiel zu RND=">Wiedergabe</a></td></tr>
+<tr id="sie-CHF"><th scope="row"><code>CHF=</code></th><td>Fase (Fasenlänge)</td><td>CHF=Länge: fast die Ecke. Der Wert ist die Länge der Fase selbst.<span class="gc-note">Nur Ecken zwischen zwei Geraden werden bearbeitet. Ecken an Kreisbögen zeichnet der Viewer unverändert und zeigt einen Hinweis.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-corners" aria-label="Wiedergabe: Beispiel zu CHF=">Wiedergabe</a></td></tr>
+<tr id="sie-CHR"><th scope="row"><code>CHR=</code></th><td>Fase (Schenkellänge)</td><td>CHR=Länge: fast die Ecke. Der Wert ist die Schenkellänge in Bewegungsrichtung.<span class="gc-note">Nur Ecken zwischen zwei Geraden werden bearbeitet. Ecken an Kreisbögen zeichnet der Viewer unverändert und zeigt einen Hinweis.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-corners" aria-label="Wiedergabe: Beispiel zu CHR=">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-coordinates" aria-labelledby="cat-sie-coordinates-title">
+<h4 id="cat-sie-coordinates-title">Maßangaben und Einheiten <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-coordinates-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-AC"><th scope="row"><code>AC()</code></th><td>Absolutmaß für eine Achse</td><td>Wie X=AC(10): liest nur diesen Wert als Absolutkoordinate (auch unter G91).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-acic" aria-label="Wiedergabe: Beispiel zu AC()">Wiedergabe</a></td></tr>
+<tr id="sie-IC"><th scope="row"><code>IC()</code></th><td>Kettenmaß für eine Achse</td><td>Wie X=IC(10): liest nur diesen Wert inkremental (auch unter G90).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-acic" aria-label="Wiedergabe: Beispiel zu IC()">Wiedergabe</a></td></tr>
+<tr id="sie-G111"><th scope="row"><code>G110·G111·G112</code></th><td>Poldefinition</td><td>Legt den Pol für Polarkoordinaten fest: G110 bezogen auf die zuletzt programmierte Position, G111 im Werkstückkoordinatensystem, G112 bezogen auf den vorigen Pol.</td><td></td></tr>
+<tr id="sie-AP"><th scope="row"><code>AP=·RP=</code></th><td>Polarwinkel und Polarradius</td><td>Verfährt mit G0/G1 und AP= (Polarwinkel) sowie RP= (Polarradius) bezogen auf den Pol.<span class="gc-note">Polare Kreisbögen (G2/G3 mit AP=) zeichnet der Viewer als Geraden und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="sie-G70"><th scope="row"><code>G70·G71</code></th><td>Zoll- / metrische Eingabe</td><td>G70 liest geometrische Werte (Koordinaten usw.) in Zoll, G71 in Millimeter.</td><td></td></tr>
+<tr id="sie-G700"><th scope="row"><code>G700·G710</code></th><td>Zoll- / metrische Eingabe mit Vorschub</td><td>G700 liest geometrische Werte und technologische Werte wie den Vorschub in Zoll, G710 in Millimeter.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-frames" aria-labelledby="cat-sie-frames-title">
+<h4 id="cat-sie-frames-title">Nullpunkte und Frames <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-frames-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-G54" data-keys="G54 G55 G56 G57"><th scope="row"><code>G54~G57</code></th><td>Einstellbare Nullpunktverschiebungen</td><td>Wählt einen in der Nullpunkttabelle gespeicherten Werkstücknullpunkt.</td><td></td></tr>
+<tr id="sie-G505"><th scope="row"><code>G505~G599</code></th><td>Weitere Nullpunktverschiebungen</td><td>Wählt weitere Nullpunktverschiebungen über G54–G57 hinaus.</td><td></td></tr>
+<tr id="sie-G500"><th scope="row"><code>G500</code></th><td>Nullpunktverschiebung aus</td><td>Schaltet die einstellbare Nullpunktverschiebung (G54 usw.) aus.<span class="gc-note">Der Viewer zeichnet mit dem Nullpunkt des ersten Werkstückkoordinatensystems und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="sie-SUPA"><th scope="row"><code>SUPA</code></th><td>Verfahren in Maschinenkoordinaten (Frames unterdrückt)</td><td>Unterdrückt nur in diesem Satz alle Nullpunktverschiebungen und Frames und verfährt in Maschinenkoordinaten.<span class="gc-note">Ist die Maschinenposition des Werkstücknullpunkts unbekannt, fährt der Viewer die Werkzeugachse auf eine geschätzte sichere Höhe (oberster Punkt der Bahn plus Abstand), zeichnet sie gestrichelt und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="sie-TRANS"><th scope="row"><code>TRANS</code></th><td>Programmierbare Nullpunktverschiebung</td><td>TRANS X Y Z: verschiebt den Nullpunkt und löscht zuvor programmierte Frames (Drehung, Maßfaktor, Spiegelung). TRANS allein schaltet alle aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-frames" aria-label="Wiedergabe: Beispiel zu TRANS">Wiedergabe</a></td></tr>
+<tr id="sie-ATRANS"><th scope="row"><code>ATRANS</code></th><td>Additive programmierbare Nullpunktverschiebung</td><td>Fügt dem aktuellen Frame eine Verschiebung hinzu.</td><td></td></tr>
+<tr id="sie-ROT"><th scope="row"><code>ROT</code></th><td>Koordinatendrehung</td><td>ROT RPL=Winkel: dreht die Koordinaten in der Bearbeitungsebene und löscht zuvor programmierte Frames.</td><td></td></tr>
+<tr id="sie-AROT"><th scope="row"><code>AROT</code></th><td>Additive Drehung</td><td>Fügt dem aktuellen Frame eine Drehung hinzu.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-frames" aria-label="Wiedergabe: Beispiel zu AROT">Wiedergabe</a></td></tr>
+<tr id="sie-SCALE"><th scope="row"><code>SCALE</code></th><td>Maßfaktor (absolut)</td><td>SCALE X Y Z: legt je Achse einen Maßfaktor fest und löscht zuvor programmierte Frames.</td><td></td></tr>
+<tr id="sie-ASCALE"><th scope="row"><code>ASCALE</code></th><td>Additiver Maßfaktor</td><td>Fügt dem aktuellen Frame einen Maßfaktor hinzu.</td><td></td></tr>
+<tr id="sie-MIRROR"><th scope="row"><code>MIRROR</code></th><td>Spiegeln (absolut)</td><td>MIRROR X0: spiegelt in der angegebenen Achsrichtung und löscht zuvor programmierte Frames.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-mirror" aria-label="Wiedergabe: Beispiel zu MIRROR">Wiedergabe</a></td></tr>
+<tr id="sie-AMIRROR"><th scope="row"><code>AMIRROR</code></th><td>Additives Spiegeln</td><td>Fügt dem aktuellen Frame eine Spiegelung hinzu.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-program" aria-labelledby="cat-sie-program-title">
+<h4 id="cat-sie-program-title">Werkzeug, Ablauf und Variablen <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-program-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-T"><th scope="row"><code>T</code></th><td>Werkzeug wählen</td><td>Wählt mit T=&quot;Name&quot; oder einer T-Nummer ein Werkzeug, M6 wechselt es ein.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-arcs" aria-label="Wiedergabe: Beispiel zu T">Wiedergabe</a></td></tr>
+<tr id="sie-D"><th scope="row"><code>D</code></th><td>Schneidennummer (Korrektur)</td><td>Wählt wie D1 die Schneidennummer (Korrekturdaten) des Werkzeugs. Wird für Radius- und Längenkorrektur verwendet.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-arcs" aria-label="Wiedergabe: Beispiel zu D">Wiedergabe</a></td></tr>
+<tr id="sie-L"><th scope="row"><code>L</code></th><td>Unterprogrammaufruf</td><td>Ruft ein Unterprogramm P-mal auf, etwa L100 P3. Unterprogramme lassen sich auch über ihren Namen aufrufen.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-sub" aria-label="Wiedergabe: Beispiel zu L">Wiedergabe</a></td></tr>
+<tr id="sie-RET"><th scope="row"><code>RET·M17</code></th><td>Unterprogrammende</td><td>Beendet das Unterprogramm und kehrt zum Aufrufer zurück.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-sub" aria-label="Wiedergabe: Beispiel zu RET·M17">Wiedergabe</a></td></tr>
+<tr id="sie-R"><th scope="row"><code>R</code></th><td>R-Parameter</td><td>Speichert Werte wie R1=20 und verwendet sie in Adressen wie X=R1.</td><td></td></tr>
+<tr id="sie-DEF"><th scope="row"><code>DEF</code></th><td>Anwendervariablen definieren</td><td>Definiert benannte Variablen mit DEF REAL, INT oder BOOL.</td><td></td></tr>
+<tr id="sie-GOTOF"><th scope="row"><code>IF·GOTOF·GOTOB</code></th><td>Bedingter Sprung</td><td>Ändert den Programmablauf mit IF Bedingung GOTOF Marke (vorwärts) oder GOTOB Marke (rückwärts).</td><td></td></tr>
+<tr id="sie-MCALL"><th scope="row"><code>MCALL</code></th><td>Modaler Zyklusaufruf</td><td>Nach MCALL Zyklus(…) wird der Zyklus in jedem Positioniersatz ausgeführt. MCALL allein schaltet ihn aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-81" aria-label="Wiedergabe: Beispiel zu MCALL">Wiedergabe</a></td></tr>
+<tr id="sie-G4"><th scope="row"><code>G4</code></th><td>Verweilzeit</td><td>Wartet G4 F (Sekunden) oder G4 S (Spindelumdrehungen).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-drilling" aria-labelledby="cat-sie-drilling-title">
+<h4 id="cat-sie-drilling-title">Bohr- und Ausdrehzyklen <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-drilling-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-CYCLE81"><th scope="row"><code>CYCLE81</code></th><td>Bohren, Zentrieren</td><td>CYCLE81(RTP, RFP, SDIS, DP, DPR): bohrt bis zur Endtiefe und fährt im Eilgang heraus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-81" aria-label="Wiedergabe: Beispiel zu CYCLE81">Wiedergabe</a></td></tr>
+<tr id="sie-CYCLE82"><th scope="row"><code>CYCLE82</code></th><td>Bohren, Plansenken</td><td>Verweilt in der Endtiefe DTB Sekunden und fährt dann heraus.</td><td></td></tr>
+<tr id="sie-CYCLE83"><th scope="row"><code>CYCLE83</code></th><td>Tieflochbohren</td><td>Bohrt tiefe Löcher mit Entspänen (Rückzug) oder Spanbrechen nach jeder Zustellung, gewählt mit VARI.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-83" aria-label="Wiedergabe: Beispiel zu CYCLE83">Wiedergabe</a></td></tr>
+<tr id="sie-CYCLE84"><th scope="row"><code>CYCLE84</code></th><td>Gewindebohren ohne Ausgleichsfutter</td><td>Gewindebohren ohne Ausgleichsfutter, Spindel und Vorschub mit der Steigung (MPIT, PIT) synchronisiert.</td><td></td></tr>
+<tr id="sie-CYCLE840"><th scope="row"><code>CYCLE840</code></th><td>Gewindebohren mit Ausgleichsfutter</td><td>Gewindebohren mit Ausgleichsfutter.</td><td></td></tr>
+<tr id="sie-CYCLE85"><th scope="row"><code>CYCLE85</code></th><td>Ausdrehen 1</td><td>Fährt im Vorschub hinein und im Vorschub heraus.</td><td></td></tr>
+<tr id="sie-CYCLE86"><th scope="row"><code>CYCLE86</code></th><td>Ausdrehen 2</td><td>Orientiert am Grund die Spindel, hebt das Werkzeug von der Wand ab und fährt im Eilgang heraus.</td><td></td></tr>
+<tr id="sie-CYCLE87"><th scope="row"><code>CYCLE87</code></th><td>Ausdrehen 3</td><td>Hält die Spindel am Grund an und fährt nach einem programmierten Halt (M0) heraus.</td><td></td></tr>
+<tr id="sie-CYCLE88"><th scope="row"><code>CYCLE88</code></th><td>Ausdrehen 4</td><td>Verweilt am Grund, hält die Spindel an und fährt nach einem programmierten Halt (M0) heraus.<span class="gc-note">Der Viewer zeichnet den manuellen Rückzug als Eilgangrückzug und zeigt einen Hinweis.</span></td><td></td></tr>
+<tr id="sie-CYCLE89"><th scope="row"><code>CYCLE89</code></th><td>Ausdrehen 5</td><td>Verweilt am Grund und fährt im Vorschub heraus.</td><td></td></tr>
+<tr id="sie-HOLES1"><th scope="row"><code>HOLES1</code></th><td>Lochreihe</td><td>Führt den mit MCALL aufgerufenen Zyklus an jeder Bohrung einer Reihe mit gleichem Abstand aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-81" aria-label="Wiedergabe: Beispiel zu HOLES1">Wiedergabe</a></td></tr>
+<tr id="sie-HOLES2"><th scope="row"><code>HOLES2</code></th><td>Lochkreis</td><td>Führt den mit MCALL aufgerufenen Zyklus an jeder Bohrung eines Lochkreises aus.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-holes2" aria-label="Wiedergabe: Beispiel zu HOLES2">Wiedergabe</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-milling" aria-labelledby="cat-sie-milling-title">
+<h4 id="cat-sie-milling-title">Fräszyklen <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-milling-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Funktion</th><th scope="col">Wiedergabe</th></tr></thead>
+<tbody>
+<tr id="sie-POCKET3"><th scope="row"><code>POCKET3</code></th><td>Rechtecktasche fräsen</td><td>Fräst eine Rechtecktasche schichtweise (Länge, Breite, Eckenradius, Tiefe).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-pocket3" aria-label="Wiedergabe: Beispiel zu POCKET3">Wiedergabe</a></td></tr>
+<tr id="sie-POCKET4"><th scope="row"><code>POCKET4</code></th><td>Kreistasche fräsen</td><td>Fräst eine Kreistasche schichtweise (Radius, Tiefe).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/de/?demo=sie-pocket4" aria-label="Wiedergabe: Beispiel zu POCKET4">Wiedergabe</a></td></tr>
+<tr id="sie-SLOT1"><th scope="row"><code>SLOT1</code></th><td>Nuten auf einem Kreis</td><td>Fräst gerade Nuten, die auf einem Kreis angeordnet sind.</td><td></td></tr>
+<tr id="sie-SLOT2"><th scope="row"><code>SLOT2</code></th><td>Kreisnuten</td><td>Fräst bogenförmige Nuten, die auf einem Kreis angeordnet sind.</td><td></td></tr>
+<tr id="sie-LONGHOLE"><th scope="row"><code>LONGHOLE</code></th><td>Langlöcher auf einem Kreis</td><td>Fräst Langlöcher, die auf einem Kreis angeordnet sind. Die Breite ist der Werkzeugdurchmesser.</td><td></td></tr>
+<tr id="sie-CYCLE71"><th scope="row"><code>CYCLE71</code></th><td>Planfräsen</td><td>Planfräst eine Rechteckfläche in mehreren Bahnen.</td><td></td></tr>
+<tr id="sie-CYCLE76"><th scope="row"><code>CYCLE76</code></th><td>Rechteckzapfen fräsen</td><td>Fräst einen Rechteckzapfen schichtweise.</td><td></td></tr>
+<tr id="sie-CYCLE77"><th scope="row"><code>CYCLE77</code></th><td>Kreiszapfen fräsen</td><td>Fräst einen Kreiszapfen schichtweise.</td><td></td></tr>
+<tr id="sie-CYCLE90"><th scope="row"><code>CYCLE90</code></th><td>Gewindefräsen</td><td>Fräst Innen- oder Außengewinde auf einer Schraubenlinie.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-play-title">
+          <h2 id="gc-play-title">Im Viewer abspielen</h2>
+          <p>„Wiedergabe“ öffnet im NC-Viewer ein kurzes, für dieses Lexikon vorbereitetes Beispielprogramm und startet die Wiedergabe der Werkzeugbahn. Andere Programme lassen sich nicht über die Adresse übergeben.</p>
+          <p>Ist auf dem Gerät „Bewegung reduzieren“ eingeschaltet, wird nur das Beispiel geöffnet; die Wiedergabe startet mit der Wiedergabetaste des Viewers. Das Beispielprogramm lässt sich in der Codeliste des Viewers Zeile für Zeile lesen.</p>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-faq-title">
+          <h2 id="gc-faq-title">Häufige Fragen</h2>
+          <details>
+            <summary>Was unterscheidet G-Codes von M-Codes?</summary>
+            <p>G-Codes legen fest, wie sich das Werkzeug bewegt: Verfahren, Interpolation, Koordinatensysteme und Bohrzyklen. M-Codes schalten Hilfsfunktionen der Maschine wie Spindel, Kühlmittel, Werkzeugwechsel und Programmhalt.</p>
+          </details>
+          <details>
+            <summary>Was unterscheidet G00 von G01?</summary>
+            <p>G00 verfährt ohne Schnitt mit der Eilganggeschwindigkeit der Maschine, G01 schneidet mit dem programmierten Vorschub (F) eine Gerade.</p>
+          </details>
+          <details>
+            <summary>Wie ist die Richtung von G02 und G03 festgelegt?</summary>
+            <p>Vom +-Ende der Achse senkrecht zur Ebene aus gesehen ist G02 im Uhrzeigersinn und G03 gegen den Uhrzeigersinn. Bei G17 (XY-Ebene) heißt das: von +Z nach unten geschaut.</p>
+          </details>
+          <details>
+            <summary>Was ist ein modaler Code?</summary>
+            <p>Ein Code wie G01, G90 oder G43, der wirksam bleibt, bis ein anderer Code derselben Gruppe programmiert wird. Codes, die nur in ihrem Satz wirken, etwa G04, G28 und G53, sind satzweise (nicht modal) wirksam.</p>
+          </details>
+          <details>
+            <summary>Verwenden Heidenhain und Siemens auch G-Codes?</summary>
+            <p>Siemens Sinumerik verwendet G-Codes plus eigene Befehle wie CR= und CYCLE81. Heidenhain-TNC-Steuerungen arbeiten vor allem mit Klartext wie L, C und CYCL DEF und lesen auch ISO-Programme (G-Code).</p>
+          </details>
+          <details>
+            <summary>Welche Dateien öffnet der OpenCAD NC-Viewer?</summary>
+            <p>Er öffnet G-Code (.nc, .tap, .gcode u. a.), Heidenhain Klartext (.h), Siemens (.mpf, .spf), woodWOP MPR, WangShi PGI und XML und zeigt sie als 3D-Werkzeugbahnen.</p>
+          </details>
+          <details>
+            <summary>Wird mein NC-Programm auf einen Server hochgeladen?</summary>
+            <p>Nein. Der NC-Viewer sendet geöffnete Dateien nicht an einen Server, sondern liest sie nur in diesem Browser.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="gc-foot">
+        <nav aria-label="Seitennavigation"><a href="https://gyutae-kim.github.io/opencad-nc/de/">NC-Viewer öffnen</a> · <a href="https://gyutae-kim.github.io/de/opencad">OpenCAD-Toolliste</a> · <a href="https://gyutae-kim.github.io/de/">Entwicklerportfolio</a> · <a href="https://github.com/GyuTae-Kim/opencad-nc" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <p>Dies ist ein persönliches Open-Source-Projekt (MIT).</p>
+      </footer>
+    </div>
+  </body>
+</html>
