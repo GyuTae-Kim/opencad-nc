@@ -453,6 +453,8 @@ const SITES: readonly Site[] = [
   // 271차: 탭 숨김(visibilitychange) — 숨은 동안 시간이 된 알림·장면 올리기 기다림만 once(보이면 떨어짐), 손가락 정밀 조준은 처음 한 번(dispose 떼기),
   // 패널·단면 손잡이는 끄는 동안만(끝에서 뗌). 쌓이지 않음(tests/app/hiddentab271 소스 글 — 달기마다 떼기 짝이나 once)
   { row: 'D3', file: `${A}dom.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', t.later, { once: true });", when: '숨은 동안 시간이 된 칸만(once — 그 칸의 later, 같은 칸은 겹치지 않음)' },
+  // 514차: later가 새로 재거나 거둘 때(dropToast가 떼어진 알림의 멈춤을 거둘 때도) 그 once 듣기를 먼저 뗀다(tests/app/holdrelease514)
+  { row: 'D3', file: `${A}dom.ts`, line: "document.removeEventListener('visibilitychange', t.later);", when: '떼기(later — 새로 재거나 거둘 때)' },
   { row: 'D4', file: `${A}aim.ts`, line: "document.addEventListener('visibilitychange', away);", when: '처음 한 번(TouchAim — attachMeasure 가드)' },
   { row: 'D4', file: `${A}aim.ts`, line: "this.off.push(() => document.removeEventListener('visibilitychange', away));", when: '떼기(dispose — 앱은 부르지 않음)' },
   { row: 'D5', file: `${A}panel.ts`, line: "document.addEventListener('visibilitychange', up);", when: '누름마다 — 짝 떼기 있음(그 누름의 up)' },
@@ -539,7 +541,8 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     expect(adds).toBe(157);
     expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(157);
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 7, 2, 4, 1, 9]);
+    // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 4, 1, 9]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글)
     expect(new Set(SITES.map((s) => s.row)).size).toBe(46);

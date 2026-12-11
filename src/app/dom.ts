@@ -225,12 +225,16 @@ export function toastSpare(f: typeof spare): void {
  * 알림 하나를 뗀다. 208차(WCAG 2.4.3): ✕·동작 버튼을 키보드로 누르면 알림째 떼어져 초점이 문서로 빠졌다(HTML focus fixup) — 초점이 그 알림 안이었을 때만 남은 알림 가운데 같은 차례(모자라면 마지막)의
  * 같은 자리 버튼(✕면 ✕, 아니면 첫 버튼 — 176차 판단 띠 꼴), 남은 알림이 없으면 앱이 준 칸 가운데 초점을 받는 첫 칸(207차 꼴 — 숨은·inert 칸은 받지 않는다). 밖이었으면 그대로.
  * 209차: 넷 한도로 빼는 알림도 이 길로(새 알림이 와 초점 든 안내가 빠지면 같은 자리 — 남은 알림의 같은 차례 버튼)
+ * 514차: 그 칸의 멈춤(holdOpen)을 거둔다 — 닫기를 비우고 시계·숨은 탭 듣기를 뗀다. 전에는 ✕·동작·넷 한도·같은 글로 뗀 되돌리기 알림(24시간)의 시계가
+ * 떼어진 칸과 「되돌리기」 함수(지운 사본·앞 값)를 24시간 쥐었다(STEP pushToast drop과 같은 꼴)
  */
 function dropToast(el: Element): void {
   const box = el.parentElement;
   const at = box ? [...box.children].indexOf(el) : -1;
   const had = el.contains(document.activeElement) ? document.activeElement : null;
   el.remove();
+  const t = holds.get(el as HTMLElement);
+  if (t) (t.done = null), t.later();
   if (!had) return;
   const next = box?.children[Math.min(at, box.childElementCount - 1)];
   for (const to of next ? [next.querySelector<HTMLElement>(had.matches('.toast-x') ? '.toast-x' : 'button')] : spare()) {
@@ -283,12 +287,12 @@ export function toast(message: string | readonly (string | Node)[], kind: 'info'
   // 214차: 열쇠 짓기·같은 열쇠 떼기를 keyOf·dropSame으로 — 받은 조각의 실패 알림 닫기(loadDone)도 같은 길로
   dropSame((el.dataset.k = keyOf(kind, parts)));
   host.append(el);
+  // 157차: 마우스(손가락)가 알림 위에 있거나 초점이 알림 안(동작·닫기 버튼)에 있으면 시간이 되어도 닫지 않고, 떠나면 그때부터 다시 ms(230차 — 그 길을 holdOpen으로 꺼냄).
+  // 한도(넷)·✕·동작 버튼은 그대로. 514차: 넷 한도 앞에 건다 — 한도가 이 알림 자신을 빼면(오류 넷 뒤 새 안내) 뺀 뒤에 시계를 걸었다(dropToast가 거둠)
+  holdOpen(el, ms, () => el.remove());
   // 147차: 넷을 넘으면 가장 오래된 안내(info)부터 뺀다 — 가벼운 안내가 오류(문서가 열린 동안은 다시 볼 곳이 없다)를 밀어내지 않게.
   // 모두 오류면 가장 오래된 것(한도는 늘 지킨다). 오류가 없으면 전과 같다. 209차: 초점이 빼는 알림 안이면 남은 알림의 같은 자리로(dropToast)
   while (host.childElementCount > 4) dropToast((host.querySelector(':scope>.info') ?? host.firstElementChild)!);
-  // 157차: 마우스(손가락)가 알림 위에 있거나 초점이 알림 안(동작·닫기 버튼)에 있으면 시간이 되어도 닫지 않고, 떠나면 그때부터 다시 ms(230차 — 그 길을 holdOpen으로 꺼냄).
-  // 한도(넷)·✕·동작 버튼은 그대로
-  holdOpen(el, ms, () => el.remove());
 }
 
 /**
@@ -327,6 +331,8 @@ export function holdOpen(el: HTMLElement, ms: number, done: (() => void) | null)
       done: null,
       later: () => {
         clearTimeout(t.timer);
+        // 514차: 숨은 동안 걸린 once 듣기도 뗀다(새로 재거나 거둘 때 — 떼어진 알림이 다시 보일 때 시계를 새로 걸지 않게)
+        document.removeEventListener('visibilitychange', t.later);
         if (t.done)
           t.timer = setTimeout(() => {
             if (t.over || el.contains(document.activeElement)) return;
