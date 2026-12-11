@@ -478,10 +478,12 @@ describe('소스 글(277차)', () => {
     const bad: string[] = [];
     const dir = '.github/workflows';
     for (const f of readdirSync(join(ROOT, dir)).filter((n) => /\.ya?ml$/.test(n)))
-      for (const m of read(`${dir}/${f}`).matchAll(/^\s*(?:-\s+)?uses:\s*([\w./-]+)@v(\d+)/gm)) {
+      // 503차: 제3자 액션은 커밋 SHA로 고정하고 판은 덧말(`@<40자 SHA> # vN.N.N` — tests/app/evidence503) — 그 덧말의 큰 판으로 읽는다
+      for (const m of read(`${dir}/${f}`).matchAll(/^\s*(?:-\s+)?uses:\s*([\w./-]+)@(?:v(\d+)|[0-9a-f]{40}\s+#\s*v(\d+))/gm)) {
+        const v = m[2] ?? m[3];
         const min = MIN[m[1]!];
-        if (min === undefined) bad.push(`${f}: ${m[1]}@v${m[2]} — 표 밖(판의 runs.using을 확인해 MIN에)`);
-        else if (Number(m[2]) < min) bad.push(`${f}: ${m[1]}@v${m[2]} — node20 판(${min} 이상)`);
+        if (min === undefined) bad.push(`${f}: ${m[1]}@v${v} — 표 밖(판의 runs.using을 확인해 MIN에)`);
+        else if (Number(v) < min) bad.push(`${f}: ${m[1]}@v${v} — node20 판(${min} 이상)`);
       }
     expect(bad).toEqual([]);
   });

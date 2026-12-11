@@ -302,11 +302,15 @@ describe('255차 숫자 입력 견딤 — 브라우저 꼴 글·아주 큰 수·
     await settle(api);
     expect([app.settings.latheTools[1]?.radiusMm, look(ctl('T1 노즈 R(mm)'))]).toEqual([0.8, [null, null, '없음']]);
 
-    // ③ G54 원점 X(signed): 아주 큰 유한 수는 받고(크기 한도 없음 — L1 둠) 저장·다시 읽은 값·칸 value가 같은 수
+    // ③ G54 원점 X(signed): 범위 끝(±100,000 mm — 503차 tests/app/evidence503)의 큰 수는 받고 저장·다시 읽은 값·칸 value가 같은 수,
+    // 그 밖의 아주 큰 유한 수(전에는 크기 한도 없이 받음 — L1)는 틀림 표시와 범위 글·앞 값 그대로
     const GX = 'G54 원점의 기계 좌표(mm) — X';
+    put(ctl(GX), '-100000');
+    await settle(api);
+    expect([app.settings.offsetMm[0], loadSettings().offsetMm[0], back(ctl(GX))]).toEqual([-100000, -100000, ['-100000', -100000]]);
     put(ctl(GX), String(Number.MAX_VALUE));
     await settle(api);
-    expect([app.settings.offsetMm[0], loadSettings().offsetMm[0], back(ctl(GX))]).toEqual([Number.MAX_VALUE, Number.MAX_VALUE, [String(Number.MAX_VALUE), Number.MAX_VALUE]]);
+    expect([look(ctl(GX)).slice(0, 2), app.settings.offsetMm[0], loadSettings().offsetMm[0]]).toEqual([['true', '-100,000~100,000 사이의 수를 넣으십시오.'], -100000, -100000]);
     console.info(`255차 정보 탭: ${Date.now() - t0} ms`);
   });
 

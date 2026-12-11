@@ -192,39 +192,40 @@ const S = (n: string, sel: string, fgv: string, bg: readonly string[], want: Ver
   want,
   ...more,
 });
+// 503차: 보통 화면 글 쌍도 기준 위(1.4.3 — 토큰 값·경고 줄 번호 var(--warn)·맨 바깥 자리 글 규칙, tests/app/evidence503) — 「고침」(대비 높이기만) → 「지킴」(네 꼴)
 const PAIRS: readonly Pair[] = [
-  S('A1', '.keys', FAINT, ['var(--bg-app)'], '고침', '시작 화면 단축키 줄'),
-  S('A2', '.recent-meta', FAINT, [PANEL], '고침', '최근 문서 크기·때'),
-  S('A3', '.recent-note', FAINT, [PANEL], '고침', '최근 문서 안내'),
-  S('A4', '.busy-name', FAINT, [PANEL], '고침', '읽는 중 덮개의 파일 이름'),
-  S('A5', '.warn-list .warn-item .cnt', FAINT, [PANEL], '고침', '경고 수'),
-  S('A6', '.prop-group h3', FAINT, [PANEL], '고침', '정보 탭 묶음 머리'),
-  S('A7', '.faint', FAINT, [PANEL], '고침', '표 흐린 칸(가공 번호)'),
-  S('A7b', '.faint', FAINT, [PANEL, SOFT], '고침', '강조한 표 줄의 흐린 칸'),
-  S('A8', '.hint', FAINT, [PANEL], '고침', '패널 풀이 글'),
-  S('A9', '.group-item.opt .hint.inline', FAINT, [PANEL], '고침', '선택 기능 줄 풀이'),
-  S('A10', '.empty', FAINT, [PANEL], '고침', '빈 표 글'),
-  { n: 'A11', what: '코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL], min: 4.5, want: '고침' },
-  { n: 'A11b', what: '고른 코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL, SOFT], min: 4.5, want: '고침' },
-  { n: 'A11c', what: '재생 중인 코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL, PLAYING], min: 4.5, want: '고침' },
+  S('A1', '.keys', FAINT, ['var(--bg-app)'], '지킴', '시작 화면 단축키 줄'),
+  S('A2', '.recent-meta', FAINT, [PANEL], '지킴', '최근 문서 크기·때'),
+  S('A3', '.recent-note', FAINT, [PANEL], '지킴', '최근 문서 안내'),
+  S('A4', '.busy-name', FAINT, [PANEL], '지킴', '읽는 중 덮개의 파일 이름'),
+  S('A5', '.warn-list .warn-item .cnt', FAINT, [PANEL], '지킴', '경고 수'),
+  S('A6', '.prop-group h3', FAINT, [PANEL], '지킴', '정보 탭 묶음 머리'),
+  S('A7', '.faint', FAINT, [PANEL], '지킴', '표 흐린 칸(가공 번호)'),
+  S('A7b', '.faint', FAINT, [PANEL, SOFT], '지킴', '강조한 표 줄의 흐린 칸'),
+  S('A8', '.hint', FAINT, [PANEL], '지킴', '패널 풀이 글'),
+  S('A9', '.group-item.opt .hint.inline', FAINT, [PANEL], '지킴', '선택 기능 줄 풀이'),
+  S('A10', '.empty', FAINT, [PANEL], '지킴', '빈 표 글'),
+  { n: 'A11', what: '코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL], min: 4.5, want: '지킴' },
+  { n: 'A11b', what: '고른 코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL, SOFT], min: 4.5, want: '지킴' },
+  { n: 'A11c', what: '재생 중인 코드 줄 번호', src: ['vlist', '.vlist-row .ln', 'color'], fg: FAINT, bg: [PANEL, PLAYING], min: 4.5, want: '지킴' },
   S('A12', '.docname:not(:empty)::before', FAINT, ['var(--bg-title)'], '셈 밖', '문서 이름 앞 「— 」 — 장식 구분 글(1.4.3 예외)'),
   S('A13', '.code-search .find-icon', FAINT, [PANEL], '지킴', '찾기 칸 돋보기(그림 3:1)', { min: 3 }),
   S('A14', '.toggle.off', FAINT, [PANEL], '지킴', '숨긴 공구 눈 아이콘(그림 3:1)', { min: 3 }),
-  S('A14b', '.toggle.off', FAINT, [PANEL, SOFT], '고침', '강조한 공구 줄의 숨긴 눈 아이콘', { min: 3 }),
+  S('A14b', '.toggle.off', FAINT, [PANEL, SOFT], '지킴', '강조한 공구 줄의 숨긴 눈 아이콘', { min: 3 }),
   S('B1', '.statusbar', DIM, ['var(--bg-title)'], '지킴', '상태 막대'),
-  S('B2', '.chip', DIM, [PANEL, 'var(--chip-bg)'], '고침', '칩(공구 묶음 수·켜짐)'),
-  S('B2b', '.chip', DIM, [PANEL, SOFT, 'var(--chip-bg)'], '고침', '강조한 표 줄의 칩'),
+  S('B2', '.chip', DIM, [PANEL, 'var(--chip-bg)'], '지킴', '칩(공구 묶음 수·켜짐)'),
+  S('B2b', '.chip', DIM, [PANEL, SOFT, 'var(--chip-bg)'], '지킴', '강조한 표 줄의 칩'),
   S('B3', '.dim', DIM, [PANEL], '지킴', '표 흐린 글(변수 식·설명)'),
-  S('B3b', '.dim', DIM, [PANEL, SOFT], '고침', '강조한 표 줄의 흐린 글'),
+  S('B3b', '.dim', DIM, [PANEL, SOFT], '지킴', '강조한 표 줄의 흐린 글'),
   S('B4', '.panel-tab', DIM, ['var(--bg-toolbar)'], '지킴', '고르지 않은 패널 탭'),
   S('B5', '.start .lead', DIM, ['var(--bg-app)'], '지킴', '시작 화면 머리 풀이'),
   S('B6', '.toast-x', DIM, ['var(--toast-bg)'], '지킴', '알림 닫기 ✕'),
   S('B7', 'table.grid th', DIM, [PANEL], '지킴', '표 머리'),
   { n: 'B8', what: '단축키 창 끝 글', src: ['shortcuts', '.sc-note', 'color'], fg: DIM, bg: [PANEL], min: 4.5, want: '지킴' },
-  S('C1', '.vlist-row.warn .ln', '#e8a33d', [PANEL], '고침', '경고 난 코드 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
-  S('C1b', '.vlist-row.warn .ln', '#e8a33d', [PANEL, SOFT], '고침', '고른 줄의 경고 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
-  S('C1c', '.vlist-row.warn .ln', '#e8a33d', [PANEL, PLAYING], '고침', '재생 중인 줄의 경고 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
-  S('C2', '.chip.warn', 'var(--warn)', [PANEL, 'color-mix(in srgb, var(--warn) 20%, transparent)'], '고침', '끈 가공 칩 「꺼짐」'),
+  S('C1', '.vlist-row.warn .ln', 'var(--warn)', [PANEL], '지킴', '경고 난 코드 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
+  S('C1b', '.vlist-row.warn .ln', 'var(--warn)', [PANEL, SOFT], '지킴', '고른 줄의 경고 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
+  S('C1c', '.vlist-row.warn .ln', 'var(--warn)', [PANEL, PLAYING], '지킴', '재생 중인 줄의 경고 줄 번호', { moreSel: '.vlist-row.warn .ln' }),
+  S('C2', '.chip.warn', 'var(--warn)', [PANEL, 'color-mix(in srgb, var(--warn) 20%, transparent)'], '지킴', '끈 가공 칩 「꺼짐」'),
   S('C3', '.tbtn.primary', '#fff', ['var(--accent-strong)'], '지킴', '파일 열기 단추'),
   S('C3b', '.mb-badge', '#fff', ['var(--accent-strong)'], '지킴', '끌어온 점 수'),
   S('C3c', '.toast-act:hover', '#fff', ['var(--accent-strong)'], '지킴', '알림 동작 단추(올림)'),
@@ -233,7 +234,8 @@ const PAIRS: readonly Pair[] = [
   S('C6', '.recent-files', 'var(--accent-text, var(--accent))', [PANEL], '지킴', '여러 파일 작업 이은 글'),
   S('C7', '.st-warn', 'var(--text)', ['var(--bg-title)', 'color-mix(in srgb, var(--warn, #d9a43a) 16%, transparent)'], '지킴', '상태 막대 경고 단추'),
   S('C8', '.start-error', 'var(--text)', ['var(--bg-app)', 'color-mix(in srgb, var(--danger) 12%, transparent)'], '지킴', '시작 화면 오류 글'),
-  { n: 'C10', what: '자리 글(찾기 칸·숫자 칸) — 앱 규칙 없음 = WebKit·Chromium UA darkGray 어림', src: null, fg: 'darkgray', moreSel: '::placeholder', bg: ['var(--bg-input)'], min: 4.5, want: '고침' },
+  // 503차: 맨 바깥 자리 글 규칙(흐린 글 색·불투명) — 전에는 앱 규칙 없음 = WebKit·Chromium UA darkGray 어림
+  S('C10', '::placeholder', FAINT, ['var(--bg-input)'], '지킴', '자리 글(찾기 칸·숫자 칸)', { moreSel: '::placeholder' }),
   // 502차: 칸 셋 테두리는 새 토큰 --border-input(대비 높이기 덩이의 --border-soft 값)으로 보통 화면도 3:1 — 「고침」(대비 높이기만) → 「지킴」(네 꼴)
   S('D1', '.num-input', 'var(--border-input)', [PANEL], '지킴', '숫자 칸 테두리 ↔ 패널(1.4.11)', { min: 3, src: ['styles', '.num-input', 'border'] }),
   S('D1b', '.num-input', 'var(--border-input)', ['var(--bg-input)'], '지킴', '숫자 칸 테두리 ↔ 칸 바탕', { min: 3, src: ['styles', '.num-input', 'border'] }),
@@ -317,7 +319,7 @@ describe('301차 (가) 대비 높이기 — 쌍마다 두 테마 대비(소스 �
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 
-  it('글 색 변수 넷 × 불투명 바탕 여섯: 보통 설정에서 기준 밑은 --text-faint뿐(표의 고칠 꼴), 대비 높이기에서는 두 테마 모두 4.5 이상 · 입력 칸 테두리·초점은 3 이상', () => {
+  it('글 색 변수 넷 × 불투명 바탕 여섯: 보통 설정에서도 기준 밑 0(503차 — 전에는 --text-faint뿐), 대비 높이기에서는 두 테마 모두 4.5 이상 · 입력 칸 테두리·초점은 3 이상', () => {
     const below: string[] = [];
     const bad: string[] = [];
     for (const th of THEMES) {
@@ -336,7 +338,8 @@ describe('301차 (가) 대비 높이기 — 쌍마다 두 테마 대비(소스 �
       }
       for (const b of BASES) for (const t of [t0, t1]) if (ratio(fg('var(--accent)', t), over([`var(${b})`], t)) < 3) bad.push(`${th} 초점 --accent/${b}`);
     }
-    if (!below.length || below.some((x) => !x.includes(' --text-faint/'))) bad.push(`보통 설정 기준 밑: ${below.join(', ') || '없음'}(--text-faint만이어야 — 표 1A-1)`);
+    // 503차: 보통 토큰도 4.5 이상(1.4.3 — tests/app/evidence503) — 전에는 --text-faint만 기준 밑(표 1A-1)
+    if (below.length) bad.push(`보통 설정 기준 밑: ${below.join(', ')}(없어야 — 503차)`);
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 });
@@ -457,18 +460,18 @@ describe('301차 (다)(라)(마)(바) — 색 반전·데이터 절약·강제 �
         if (/rgba|transparent|color-mix/.test(v)) bad.push(`덩이 값 ${r.sel} ${k}: ${v}(불투명 색만)`);
       }
     }
-    // (바) 보통 설정 값 그대로(고친 변수·경고 줄 번호 색)
+    // (바) 보통 설정 값(덩이가 보통 값을 건드리지 않음) — 503차가 1.4.3으로 올린 값(어두움 dim·흐린 글, 밝음 흐린 글·경고, 경고 줄 번호 var(--warn) — tests/app/evidence503)
     const keep: [string, Theme, string][] = [
-      ['--text-dim', 'dark', '#a9b2bf'],
-      ['--text-faint', 'dark', '#8590a0'],
+      ['--text-dim', 'dark', '#c8ced6'],
+      ['--text-faint', 'dark', '#b4bbc5'],
       ['--border-soft', 'dark', '#46505d'],
       ['--text-dim', 'light', '#4f5b69'],
-      ['--text-faint', 'light', '#6b7684'],
+      ['--text-faint', 'light', '#5d6773'],
       ['--border-soft', 'light', '#c9d0da'],
-      ['--warn', 'light', '#a35a00'],
+      ['--warn', 'light', '#8f4f00'],
     ];
     for (const [k, th, v] of keep) if (tokens(th, false).get(k) !== v) bad.push(`보통 ${th} ${k} ${tokens(th, false).get(k)}(그대로 ${v})`);
-    if (last('styles', '', '.vlist-row.warn .ln', 'color') !== '#e8a33d') bad.push('보통 경고 줄 번호 색이 바뀜');
+    if (last('styles', '', '.vlist-row.warn .ln', 'color') !== 'var(--warn)') bad.push('보통 경고 줄 번호 색이 바뀜');
     expect(bad, `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 });

@@ -228,7 +228,7 @@ describe('262차 인쇄 — CSS 글(@media print 한 덩이)', () => {
     expect(fixed).toEqual([
       '.tbtn.primary', // T3 보고 둠 — 바탕(--accent-strong)과 짝인 흰 버튼 글, 두 테마 같음
       '.mb-badge', // T5 .measure-bar 안(숨김)
-      '.vlist-row.warn .ln', // T4 보고 둠 — 두 테마 같은 경고 줄 번호 색(▲ 글리프로도 보임)
+      // 503차: 경고 줄 번호(T4)는 고정 #e8a33d → 테마 경고 색 var(--warn)(1.4.3 — 인쇄는 밝은 테마 값 4.5 이상) — 목록에서 빠짐
       '.toast-act:hover', // T5 .toasts 안(숨김)
       '.toast-act:focus-visible',
     ]);

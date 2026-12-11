@@ -15,8 +15,10 @@
   --border-input: #7d8796;
   --border-faint: rgba(255, 255, 255, 0.06);
   --text: #e8ebf0;
-  --text-dim: #a9b2bf;
-  --text-faint: #8590a0;
+  /* 503차(WCAG 1.4.3 — 글 4.5:1, 이해 문서 「applies to text in the page」): 흐린 글·dim 글이 쓰는 바탕(패널·강조한 줄·재생 중인 줄·칩·알림)에서
+     보통 화면도 4.5 이상이 되는 같은 빛깔의 가장 가까운 값(전 #a9b2bf·#8590a0 — 강조한 줄의 칩 3.41·재생 중인 줄 2.75). 글 > dim > 흐린 글 차례 그대로 */
+  --text-dim: #c8ced6;
+  --text-faint: #b4bbc5;
   --accent: #3d95f0;
   /* 흰 글자 단추(파일 열기 등) 바탕 — 흰 글자와 4.5:1 넘게(#2a7fd8은 4.1) */
   --accent-strong: #2575cc;
@@ -48,13 +50,14 @@
   --border-faint: rgba(0, 0, 0, 0.07);
   --text: #1d2530;
   --text-dim: #4f5b69;
-  --text-faint: #6b7684;
+  /* 503차(1.4.3): 흐린 글은 제목 막대·강조한 줄에서, 경고 색은 경고 줄 번호·끈 가공 칩에서 4.5 이상(전 #6b7684 3.66·#a35a00 3.84) */
+  --text-faint: #5d6773;
   --accent: #1f6fd1;
   --accent-strong: #1a5fb5;
   --accent-text: #1a5fb5;
   --accent-soft: rgba(31, 111, 209, 0.13);
   --danger: #c62828;
-  --warn: #a35a00;
+  --warn: #8f4f00;
   --chip-bg: rgba(0, 0, 0, 0.07);
   --shadow: 0 8px 28px rgba(20, 30, 45, 0.18);
   --toast-bg: #ffffff;
@@ -639,9 +642,10 @@ body:has(.play-strip:not([hidden])) .toasts {
   flex: none;
   color: var(--text-faint);
 }
-/* 경고가 난 코드 줄: 줄 번호에 표시(마우스를 올리면 경고 글) */
+/* 경고가 난 코드 줄: 줄 번호에 표시(마우스를 올리면 경고 글).
+   503차(1.4.3): 두 테마 같은 #e8a33d는 밝은 테마에서 1.5~2.2:1이었다 — 테마의 경고 색으로(고른 줄·재생 중인 줄 위도 4.5 이상) */
 .vlist-row.warn .ln {
-  color: #e8a33d;
+  color: var(--warn);
   font-weight: 700;
 }
 .vlist-row.warn .ln::before {
@@ -1828,7 +1832,9 @@ tr.off td:not(:first-child) {
     height: 4px;
     margin-left: -18px;
     border-radius: 2px;
-    background: var(--border-soft);
+    /* 503차(WCAG 1.4.11): 끌고 누르는 시트 손잡이(role=separator)를 알리는 유일한 표시 — 패널 머리와 3:1(전 --border-soft 1.46).
+       칸 테두리 토큰(502차)이 두 테마 패널 머리 3.30·3.92 */
+    background: var(--border-input);
   }
   .panel-head {
     padding-top: 10px;
@@ -2038,6 +2044,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   border-width: 2px;
   border-color: var(--danger);
 }
+/* 503차(WCAG 1.4.3 — 이해 문서: 이 기준은 자리 글을 포함한 쪽 안의 글에 적용): 찾기·숫자 칸의 자리 글은 브라우저 기본 색(밝은 테마 약 2.4:1)이었다 —
+   흐린 글 색(칸 바탕과 두 테마 4.5 넘음)·불투명(Firefox 기본은 반투명). 대비 높이기 덩이는 그 위에 dim 색 */
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
 .xyz-input {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2131,7 +2143,8 @@ table.sim-tools .sim-num .num-input {
 /* 301차(WCAG 1.4.3·1.4.11 — 대비 높이기: iOS·macOS 「대비 증가」 등 prefers-contrast: more): 보통 설정에서도 기준 밑인 쌍이 있었다 — 흐린 글(--text-faint: 어두움 2.7~4.1:1,
    밝음 3.8~4.5:1 — 코드 줄 번호·최근 문서·풀이 글·표 흐린 칸), 어두운 테마 칩·강조한 표 줄 위 --text-dim(3.4~4.4), 경고 난 줄 번호(#e8a33d — 밝음 1.8~2.1), 밝은 끈 가공 칩(3.8),
    입력 칸 테두리(--border-soft 1.5~1.9 — 1.4.11), 브라우저 기본 자리 글(밝음 약 2.4). 대비를 높여 달라고 한 사용자에게만 변수·그 줄 색을 올린다(쌍마다 4.5·3 이상 —
-   tests/app/a11yprefs301 표). 보통 화면은 그대로(보통 색을 바꿀지는 사용자 결정 거리), 설정을 바꾸면 브라우저가 바로 다시 맞춘다(듣개 0).
+   tests/app/a11yprefs301 표). 503차: 보통 화면도 그 쌍이 모두 기준 위(토큰 값·경고 줄 번호·자리 글 — 1.4.3 이해 문서, tests/app/evidence503) — 이 덩이는
+   그보다 더 올린 값. 설정을 바꾸면 브라우저가 바로 다시 맞춘다(듣개 0).
    강제 색 덩이(아래)가 파일 끝에 남게 그 앞에 둔다 */
 @media (prefers-contrast: more) {
   :root {
@@ -2176,9 +2189,9 @@ table.sim-tools .sim-num .num-input {
     --bg-hover: #fff;
     --text: #1d2530;
     --text-dim: #4f5b69;
-    --text-faint: #6b7684;
+    --text-faint: #5d6773;
     --accent-text: #1a5fb5;
-    --warn: #a35a00;
+    --warn: #8f4f00;
   }
   .menu,
   .sec-pop,

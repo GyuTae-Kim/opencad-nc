@@ -360,7 +360,8 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
     await until(() => simDone(api) && has('T3 끝 각(도)'));
     await quiet();
     rows.push(...[...document.querySelectorAll<HTMLInputElement>(KEYBOARD)].map(traits));
-    const XYZ = (k: string): string[] => ['X', 'Y', 'Z'].map((a) => `${k} — ${a} · number · - · - · - · - · - · -`);
+    // 503차: 좌표 칸에 뜻 있는 범위 min -100000(tests/app/evidence503)
+    const XYZ = (k: string): string[] => ['X', 'Y', 'Z'].map((a) => `${k} — ${a} · number · - · -100000 · - · - · - · -`);
     expect(rows, '자판을 여는 칸의 성질(이름 · type · inputmode · min · autocapitalize · spellcheck · enterkeyhint · autocomplete)').toEqual([
       // 323차: 찾기 칸 자동 대문자 끔(autocapitalize off — 자동 고침 autocorrect off는 inputs323이 봄)
       '코드에서 찾기 · search · - · - · off · false · - · off',
