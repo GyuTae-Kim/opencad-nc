@@ -12,10 +12,14 @@
  * - Sinumerik에서 식·이름이 든 줄의 빈칸 빼기: 이름과 다음 낱말이 붙어 다른 이름이 됨
  * - Heidenhain 이어 쓰기(`~`) 뒤의 빈 줄·주석 줄: 이어지는 것은 바로 다음 줄
  * - MPR 값 속 빈칸(따옴표 안은 글 그대로)
- * 아직 어긋나 뺀 것(README 남은 일 521차 줄): `/1 N99`처럼 번호 붙은 `/` 뒤의 GOTO 자리, Heidenhain 블록 앞 `/`, 인치 Heidenhain 프로그램의 F(1/10 inch/min)
+ *
+ * 522차: ①에 Heidenhain의 건너뛰기 표시(번호 앞·뒤)·소문자와 스위치 번호 붙은 `/1`, ②에 보정·작업 좌표계·매크로·극좌표·나선·모서리 묶음 스물하나를 더하고, ④에 그 틀로 고친 것 —
+ * 블록 머리(`/1 N99`·Heidenhain `/`·`n99999 %이름`), TOOL CALL F, 인치 Heidenhain의 F(1/10 inch/min), Fanuc·Haas 모서리 낱말 `,C`·`,R`(선반 R·C·I·K), Heidenhain 식 함수.
+ * 아직 어긋나 뺀 것은 README 남은 일 522차 줄
  */
 import { describe, expect, it } from 'vitest';
-import { checkNcInput, parseForView } from '../src/app/payload';
+import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
+import type { NcOpenOptions } from '../src/app/protocol';
 import { detectNcFormat, parseNcFile, type NcFileKind, type NcProgram } from '../src/index';
 import { NC_SEEDS } from './nc-seeds';
 
@@ -90,7 +94,7 @@ const VARIANTS: Record<string, Variant> = {
   '빈칸 없이 붙여 씀': { on: (l) => nc(l), f: inCode((s) => s.replace(/[ \t]+/g, ''), plain) },
   '식까지 붙여 씀': { on: paren, f: inCode((s) => s.replace(/[ \t]+/g, '')) },
   '낱말 글자 뒤 빈칸': { on: paren, f: words((_, v) => ` ${v}`) },
-  소문자: { on: nc, f: inCode((s) => s.toLowerCase()) },
+  소문자: { on: notPanel, f: inCode((s) => s.toLowerCase()) },
   '앞자리 0(G1 → G01)': { on: nc, f: words((a, v) => (/[GMHDN]/.test(a) && /^\d$/.test(v) ? `0${v}` : v)) },
   '앞자리 0 빼기(M03 → M3)': { on: nc, f: words((a, v) => (/[GM]/.test(a) ? v.replace(/^0+(?=\d)/, '') : v)) },
   '소수 끝 0(10. → 10.00)': { on: nc, f: words((a, v) => (v.includes('.') && !/[GM]/.test(a) ? `${v}00` : v)) },
@@ -99,6 +103,9 @@ const VARIANTS: Record<string, Variant> = {
   '좌표 낱말 거꾸로': { on: nc, f: reorder((gm, rest) => [...gm, ...rest.reverse()]) },
   'G·M을 뒤로': { on: nc, f: reorder((gm, rest) => [...rest, ...gm]) },
   '블록 앞 /(건너뛰기 끔)': { on: nc, f: inCode((s) => s.replace(/^\s*(?=[^\s/])/, '/'), plain) },
+  '블록 앞 /1(스위치 번호)': { on: nc, f: inCode((s) => s.replace(/^\s*(?=[^\s/])/, '/1 '), plain) },
+  'Heidenhain 번호 앞 /': { on: (l) => l === 'heidenhain', f: (t) => t.replace(/^(?=N?\d+ (?!BEGIN))/gm, '/') },
+  'Heidenhain 번호 뒤 /': { on: (l) => l === 'heidenhain', f: (t) => t.replace(/^(N?\d+) (?!BEGIN)/gm, '$1 / ') },
   '줄마다 주석 줄': { on: paren, f: (t) => t.replace(/^/gm, '(-)\n'), line: (i) => 2 * i + 1 },
   '줄마다 ; 주석 줄': { on: (l) => l === 'siemens', f: (t) => t.replace(/^/gm, ';-\n'), line: (i) => 2 * i + 1 },
   '낱말 사이 주석': { on: paren, f: inCode((s) => s.replace(/([XYZ][-+]?[\d.]+)/gi, '$1(-)'), plain) },
@@ -181,6 +188,7 @@ const tnc = (body: string[], sub: string[] = []): string =>
   ['BEGIN PGM A MM', 'BLK FORM 0.1 Z X+0 Y+0 Z-20', 'BLK FORM 0.2 X+100 Y+100 Z+0', 'TOOL CALL 1 Z S3000', 'L Z+50 R0 FMAX M3', 'L X+0 Y+0 R0 FMAX', 'L Z+5 FMAX', ...body, 'L Z+50 FMAX M30', ...sub, 'END PGM A MM'].map((s, i) => `${i} ${s}\n`).join('');
 const din = (body: string[]): string => `%A G71 *\n${['T1 G17 S3000', 'G00 G40 G90 X+0 Y+0 Z+5 M3', ...body, 'G00 Z+50'].map((s, i) => `N${10 * i + 10} ${s} *\n`).join('')}N99999999 %A G71 *\n`;
 const C200 = 'CYCL DEF 200 DRILLING Q200=+2 Q201=-5 Q206=+100 Q202=+5 Q210=+0 Q203=+0 Q204=+5 Q211=+0';
+const SQUARE = 'G1 Z-1 F100\nX10\nY10\nX0\nY0\nG0 Z5';
 const HOLE_SUB = 'O100\nG91 G1 Z-6 F100\nX10\nY10\nX-10\nY-10\nG90 G0 Z5\nM99\n';
 
 const SAME: Record<string, string[]> = {
@@ -267,6 +275,133 @@ const SAME: Record<string, string[]> = {
     emc('o1 repeat [3]\nG91 G1 X5 F100\nG90\no1 endrepeat'),
     emc('o<a> sub\nG91 G1 X#1 F100\nG90\no<a> endsub\no<a> call [5]\no<a> call [2+3]\nO<A> CALL [10/2]'),
     emc('#1=0\no2 while [#1 lt 3]\n#1=[#1+1]\nG91 G1 X5 F100\nG90\no2 endwhile'),
+  ],
+  // ── 522차 ──
+  '공구 길이 보정 G43·G43.1 = 없이(522차)': [
+    mill('G1 Z-1 F100\nX10'),
+    mill('G43 H1 Z5\nG1 Z-1 F100\nX10\nG49'),
+    mill('G43 H1\nG0 Z5\nG1 Z-1 F100\nX10\nG49 G0 Z50'),
+    mill('G91 G43 Z0 H01\nG90 G1 Z-1 F100\nX10\nH0'),
+    mill('G10 L10 P1 R100.\nG43 H1 Z5\nG1 Z-1 F100\nX10\nG49'),
+    emc('G43 H1\nG1 Z-1 F100\nX10\nG49'),
+    emc('G43\nG1 Z-1 F100\nX10\nG49'),
+  ],
+  '반지름 보정 G41·G42: 프로그램 길은 보정 없는 길(522차)': [
+    mill('G1 Z-1 F100\nX10 Y0\nX10 Y10\nX0 Y0'),
+    mill('G1 Z-1 F100\nG41 D1 X10 Y0\nX10 Y10\nG40 X0 Y0'),
+    mill('G1 Z-1 F100\nG42 G1 X10 Y0 D01\nX10 Y10\nG40\nX0 Y0'),
+    sie('G1 Z-1 F100\nG41 X10 Y0\nX10 Y10\nG40 X0 Y0'),
+    sie('TRAORI\nG1 Z-1 F100\nG42 D2 X10 Y0\nX10 Y10\nG40 X0 Y0\nTRAFOOF'),
+    din(['G01 Z-1 F100', 'G41 X+10 Y+0', 'X+10 Y+10', 'G40 X+0 Y+0']),
+  ],
+  'Heidenhain RL·RR·M128 = 없이(522차)': [
+    tnc(['L Z-1 F100', 'L X+10 Y+0', 'L X+10 Y+10', 'L X+0 Y+0']),
+    tnc(['L Z-1 R0 F100', 'L X+10 Y+0 RL', 'L X+10 Y+10', 'L X+0 Y+0 R0']),
+    tnc(['L Z-1 R0 F100', 'L X+10 Y+0 RR F100 M8', 'L X+10 Y+10 RR', 'L X+0 Y+0 R0 M9']),
+    tnc(['M128', 'L Z-1 F100', 'L X+10 Y+0', 'L X+10 Y+10', 'L X+0 Y+0 M129']),
+  ],
+  '작업 좌표계 G10 L2 + G55 = G52 = G92 = 좌표를 더한 길(522차)': [
+    mill('G54 G0 X10 Y10\nG1 X20 F100\nY30'),
+    mill('G54\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X10 Y10 Z0\nG55 G0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+    mill('G54\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X4 Y4 Z0\nG91 G10 L2 P2 X6 Y6\nG90 G55 G0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+    mill('G54\nG52 X5 Y5\nG52 X10 Y10\nG0 X0 Y0\nG1 X10 F100\nY20\nG52 X0 Y0'),
+    mill('G54 G0 X10 Y10\nG92 X0 Y0 Z5\nG1 X10 F100\nY20\nG92 X20 Y30'),
+    emc('G54\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X10 Y10 Z0\nG55 G0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+    emc('G54 G0 X10 Y10\nG10 L2 P1 X0 Y0 Z0\nG10 L20 P2 X0 Y0 Z5\nG55\nG1 X10 F100\nY20\nG54'),
+  ],
+  '원점 이동과 회전·극좌표를 함께(522차)': [
+    mill('G0 X10 Y20\nG1 X0 Y20 F100\nX0 Y0'),
+    mill('G52 X10 Y10\nG68 X0 Y0 R90\nG0 X10 Y0\nG1 X10 Y10 F100\nG69\nG52 X0 Y0\nX0 Y0'),
+    mill('G68 X10 Y10 R90\nG0 X20 Y10\nG1 X20 Y20 F100\nG69\nX0 Y0'),
+    mill('G16\nG52 X10 Y10\nG0 X10 Y90\nG15\nG1 X-10 Y10 F100\nG52 X0 Y0\nX0 Y0'),
+  ],
+  '배율 G51(원호 반지름도, 522차)': [mill('G0 X20 Y0\nG1 X40 Y20 F100\nG3 X20 Y40 R20'), mill('G51 X0 Y0 Z5 P2000\nG0 X10 Y0\nG1 X20 Y10 F100\nG3 X10 Y20 R10\nG50'), mill('G51 X0 Y0 Z5 P2.\nG0 X10 Y0\nG1 X20 Y10 F100\nG3 X10 Y20 I-10\nG50')],
+  'Heidenhain 원점 이동·대칭·회전·배율 사이클(522차)': [
+    tnc(['L X+10 Y+20 FMAX', 'L X+10 Y+40 F100', 'L X-10 Y+40']),
+    tnc(['CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 X+10 Y+20', 'CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+90', 'L X+0 Y+0 FMAX', 'L X+20 Y+0 F100', 'L X+20 Y+20', 'CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+0', 'TRANS DATUM RESET']),
+    tnc(['CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 IX+5', 'CYCL DEF 7.2 IX+5', 'CYCL DEF 7.3 IY+20', 'L X+0 Y+0 FMAX', 'L X+0 Y+20 F100', 'L X-20 Y+20', 'TRANS DATUM RESET']),
+    tnc(['CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL2', 'L X+5 Y+10 Z+2.5 FMAX', 'L X+5 Y+20 F100', 'L X-5 Y+20', 'CYCL DEF 11.0 SCALING', 'CYCL DEF 11.1 SCL1']),
+    tnc(['CYCL DEF 26.0 AXIS-SPECIFIC SCALING', 'CYCL DEF 26.1 X2 Y2 CCX+0 CCY+0', 'L X+5 Y+10 FMAX', 'L X+5 Y+20 F100', 'L X-5 Y+20', 'CYCL DEF 26.0 AXIS-SPECIFIC SCALING', 'CYCL DEF 26.1 X1 Y1']),
+    tnc(['CYCL DEF 8.0 MIRROR IMAGE', 'CYCL DEF 8.1 X', 'L X-10 Y+20 FMAX', 'L X-10 Y+40 F100', 'L X+10 Y+40', 'CYCL DEF 8.0 MIRROR IMAGE', 'CYCL DEF 8.1']),
+  ],
+  'DIN/ISO G54·G73·G28 = 좌표를 더한 길(522차)': [
+    din(['G00 X+10 Y+20', 'G01 Y+40 F100', 'X-10']),
+    din(['G54 X+10 Y+20', 'G00 X+0 Y+0', 'G01 Y+20 F100', 'X-20', 'G54 X+0 Y+0']),
+    din(['G54 G91 X+10 Y+20', 'G90 G00 X+0 Y+0', 'G01 Y+20 F100', 'X-20', 'G54 X+0 Y+0']),
+    din(['G73 G90 H+90', 'G00 X+20 Y-10', 'G01 X+40 F100', 'Y+10', 'G73 G90 H+0']),
+    din(['G28 X', 'G00 X-10 Y+20', 'G01 Y+40 F100', 'X+10', 'G28']),
+  ],
+  'Sinumerik TRANS·AROT·SCALE·MIRROR·G58(522차)': [
+    sie('G0 X10 Y20\nG1 Y40 F100\nX-10'),
+    sie('TRANS X10\nATRANS Y20\nG0 X0 Y0\nG1 Y20 F100\nX-20\nTRANS'),
+    sie('TRANS X10 Y20\nAROT RPL=90\nG0 X0 Y0\nG1 X20 F100\nY20\nTRANS'),
+    sie('SCALE X2 Y2\nG0 X5 Y10\nG1 Y20 F100\nX-5\nSCALE'),
+    sie('MIRROR X0\nG0 X-10 Y20\nG1 Y40 F100\nX10\nMIRROR'),
+    sie('G58 X10 Y20\nG0 X0 Y0\nG1 Y20 F100\nX-20\nG58 X0 Y0'),
+  ],
+  '매크로 인수·변수·식·조건 = 펼친 길(522차)': [
+    mill(SQUARE),
+    mill('G65 P100 A10 B10.', 'O100\nG1 Z-1 F100\nX#1\nY#2\nX0\nY0\nG0 Z5\nM99\n'),
+    mill('G65 P100 X10 Y10 F100 Z-1 K0', 'O100\nG1 Z#26 F#9\nX#24\nY#25\nX#6\nY0\nG0 Z5\nM99\n'),
+    mill('#500=SQRT[100]\n#501=ABS[-10]\nG1 Z-ROUND[1.2] F100\nX#500\nY[#501*SIN[90]]\nX[10*COS[90]]\nY[FIX[.9]]\nG0 Z5'),
+    mill('#1=[12MOD 13]\nG1 Z-1 F100\nIF[#1EQ12]THEN#2=10\nX#2\nIF[#1 NE 12]GOTO 9\nY[ATAN[1]/[1]-35]\nN9 X[FUP[0.2]-1]\nY0\nG0 Z5'),
+    emc('o<s> sub\nG1 Z-1 F100\nX#1\nY#2\nX[#1 GT 10]\nY0\nG0 Z5\no<s> endsub\no<s> call [10] [5*2]'),
+    emc('o10 if [1 eq 1]\nG1 Z-1 F100\nX10\no10 else\nX99\no10 endif\nY10\nX0\no11 do\nY0\no11 while [0]\nG0 Z5'),
+    sie('QUADRAT(10,10)', 'PROC QUADRAT(REAL A, REAL B)\nG1 Z-1 F100\nX=A\nY=B\nX0\nY0\nG0 Z5\nRET\n'),
+    sie('G1 Z-1 F100\nX=SQRT(POT(10))\nY=10*SIN(90)\nX=ABS(0)\nY=TRUNC(0.9)\nG0 Z5'),
+  ],
+  'Heidenhain Q 식·FN·부프로그램 = 펼친 길(522차)': [
+    tnc(['L Z-1 F100', 'L X+10', 'L Y+10', 'L X+0', 'L Y+0', 'L Z+5 FMAX']),
+    tnc(['Q1 = SQRT 100', 'QL2 = Q1 * SIN 90', 'L Z-1 F100', 'L X+Q1', 'L Y+QL2', 'L X+0', 'L Y+0', 'L Z+5 FMAX']),
+    tnc(['Q2 = ABS NEG 10', 'Q3 = INT 0.9 + COS 90', 'L Z-1 F100', 'L X+Q2', 'L Y+Q2', 'L X+Q3', 'L Y+Q3', 'L Z+5 FMAX']),
+    tnc(['Q2 = SQRT(60 + 40)', 'L Z-1 F100', 'L X+Q2', 'L Y+Q2', 'L X+Q9', 'L Y+Q9', 'L Z+5 FMAX']),
+    tnc(['FN 0: Q3 = +100', 'FN 0: Q1 = +10', 'FN 1: Q2 = +Q1 + +0', 'L Z-1 FQ3', 'L X+Q1', 'L Y+Q2', 'L X+0', 'L Y+0', 'L Z+5 FMAX']),
+    tnc(['FN 9: IF +1 EQU +1 GOTO LBL 7', 'L X+99', 'LBL 7', 'CALL LBL 5', 'L Z+5 FMAX'], ['LBL 5', 'L Z-1 F100', 'L X+10', 'L Y+10', 'L X+0', 'L Y+Q5', 'LBL 0']),
+  ],
+  '극좌표 G16·G111 = 직교 좌표(522차)': [
+    mill('G0 X10 Y0\nG1 Z-1 F100\nX0 Y10\nX0 Y20'),
+    mill('G16\nG0 X10 Y0\nG1 Z-1 F100\nX10 Y90\nX20\nG15'),
+    mill('G16\nG0 X10 Y0\nG1 Z-1 F100\nG91 Y90\nG90 X20\nG15'),
+    sie('G111 X0 Y0\nG0 RP=10 AP=0\nG1 Z-1 F100\nRP=10 AP=90\nRP=20'),
+    sie('G0 X10 Y0\nG1 Z-1 F100\nG110 X-10 Y0\nAP=90 RP=10\nRP=IC(10)'),
+  ],
+  '극좌표 원호 G16 G3·CP·G13(522차)': [
+    mill('G0 X10 Y0\nG1 Z-1 F100\nG3 X0 Y10 R10\nG1 X0 Y20'),
+    mill('G16\nG0 X10 Y0\nG1 Z-1 F100\nG3 Y90 R10\nG1 X20 Y90\nG15'),
+    din(['I+0 J+0', 'G10 R+10 H+0', 'G01 Z-1 F100', 'G13 H+90', 'G11 R+20 H+90']),
+  ],
+  'Heidenhain 극좌표 LP·CP = L·CR(522차)': [
+    tnc(['L X+10 Y+0 FMAX', 'L Z-1 F100', 'CR X+0 Y+10 R+10 DR+', 'L X+0 Y+20']),
+    tnc(['CC X+0 Y+0', 'LP PR+10 PA+0 FMAX', 'L Z-1 F100', 'CP PA+90 DR+', 'LP PR+20 PA+90']),
+    tnc(['CC X+0 Y+0', 'LP PR+10 PA+0 FMAX', 'L Z-1 F100', 'CP IPA+90', 'LP IPR+10']),
+  ],
+  '나선: 한 바퀴와 반 바퀴(522차)': [
+    mill('G0 X10 Y0 Z0\nG3 X10 Y0 Z-2 I-10 J0 F100\nG3 X-10 Y0 Z-3 I-10 J0'),
+    mill('G0 X10 Y0 Z0\nG3 I-10 Z-2 F100\nG3 X-10 Z-3 R10'),
+    mill('G0 X10 Y0 Z0\nG91 G3 I-10 Z-2 F100\nG3 X-20 Z-1 I-10\nG90'),
+    sie('G0 X10 Y0 Z0\nG3 X10 Y0 Z-2 I-10 J0 TURN=0 F100\nG3 X-10 Y0 Z-3 CR=10'),
+    emc('G0 X10 Y0 Z0\nG3 X10 Y0 Z-2 I-10 J0 P1 F100\nG3 X-10 Y0 Z-3 I-10 J0'),
+  ],
+  '나선 세 바퀴: P3 = TURN=2(522차)': [emc('G0 X10 Y0 Z0\nG3 X10 Y0 Z-6 I-10 J0 P3 F100'), sie('G0 X10 Y0 Z0\nG3 X10 Y0 Z-6 I-10 J0 TURN=2 F100')],
+  'Heidenhain 나선 CP IPA = C·CR(522차)': [tnc(['L X+10 Y+0 Z+0 FMAX', 'CC X+0 Y+0', 'CP IPA+360 IZ-2 DR+ F100', 'CP IPA+180 IZ-1 DR+']), tnc(['L X+10 Y+0 Z+0 FMAX', 'CC X+0 Y+0', 'C X+10 Y+0 Z-2 DR+ F100', 'CR X-10 Y+0 Z-3 R+10 DR+'])],
+  '평면 G18 원호(522차)': [mill('G0 X10 Y0 Z0\nG18 G2 X0 Z-10 I-10 K0 F100'), sie('G0 X10 Y0 Z0\nG18 G2 X0 Z-10 I-10 K0 F100'), emc('G0 X10 Y0 Z0\nG18 G2 X0 Z-10 I-10 K0 F100')],
+  '모서리 ,R·,C = RND·CHR = RND·CHF = 풀어 쓴 길(522차)': [
+    mill('G1 Z-1 F100\nX18\nG3 X20 Y2 R2\nG1 Y17\nX17 Y20\nX0'),
+    mill('G1 Z-1 F100\nX20 ,R2\nY20 ,C3\nX0'),
+    mill('#1=2\nG1 Z-1 F100\nX20,R#1\nY20,C[#1+1]\nX0'),
+    mill('G1 Z-1 F100\nG91 X20 ,R2.\nY20 ,C3.\nX-20\nG90'),
+    mill('G1 Z-1 F100\nX20 ,R2\nY20 ,C3\nX0').replace('O1\n', 'O1 (HAAS)\n'),
+    sie('G1 Z-1 F100\nX20 RND=2\nY20 CHR=3\nX0'),
+    sie('G1 Z-1 F100\nRNDM=2\nX20\nY20 CHF=SQRT(18) RNDM=0\nX0'),
+    din(['G01 Z-1 F100', 'X+20', 'G25 R2', 'Y+20', 'G24 R3', 'X+0']),
+  ],
+  '원호가 낀 모서리 ,R·,C(522차)': [sie('G1 Z-1 F100\nX20 RND=2\nG3 X10 Y10 CR=10 CHR=1\nG1 X0'), mill('G1 Z-1 F100\nX20 ,R2\nG3 X10 Y10 R10 ,C1\nG1 X0')],
+  '선반 모서리 R·C·I·K = ,R·,C = 풀어 쓴 길(522차)': [
+    lathe('G0 X20\nG1 Z-18 F0.2\nG2 X24 Z-20 R2\nG1 X34\nX40 Z-23\nZ-30'),
+    lathe('G0 X20\nG1 Z-20 ,R2 F0.2\nX40 ,C3\nZ-30'),
+    lathe('G0 X20\nG1 Z-20 R2. F0.2\nX40 K-3.\nZ-30'),
+    lathe('G0 X20\nG1 Z-20 R2. F0.2\nX40 C-3.\nZ-30'),
+    lathe('G0 X20\nG1 W-22 R2. F0.2\nU20 C3.\nW-10'),
   ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
@@ -355,5 +490,114 @@ describe('③-3 Heidenhain CYCL CALL POS는 적은 자리에서 사이클을 부
   it('정의된 사이클이 없으면 전과 같이 알리고 그리지 않는다', () => {
     const p = program(tnc(['CYCL CALL POS X+10 Y+20 Z+0 FMAX']));
     expect([p.holes.count, p.warnings.some((w) => w.includes('정의된 드릴 사이클 없이 CYCL CALL'))]).toEqual([0, true]);
+  });
+});
+
+// ───────────────────────── ④ 522차에 찾아 고친 해석 ─────────────────────────
+const CORNERED = 'G71 U2. R1.\nG71 P10 Q20 U0.4 W0.1 F0.25\nN10 G0 X20.\nG1 Z-20. ,R2. F0.1\nX40. ,C3.\nN20 Z-30.\nG70 P10 Q20';
+const UNROLLED = 'G71 U2. R1.\nG71 P10 Q20 U0.4 W0.1 F0.25\nN10 G0 X20.\nG1 Z-18. F0.1\nG2 X24. Z-20. R2.\nG1 X34.\nX40. Z-23.\nN20 Z-30.\nG70 P10 Q20';
+const warns = (p: NcProgram): string[] => (p.warningItems ?? []).map((w) => w.text);
+
+describe('④-1 블록 머리: 건너뛰기 표시와 블록 번호를 실행과 찾기가 같게 읽는다', () => {
+  it('`/1 N99`로 가는 GOTO·M97·G71 P Q, `/O100` 부르기, `N5 o1 repeat`(전에는 「블록이 없음」으로 멈추거나 되풀이를 말없이 한 번만)', () => {
+    const go = mill('N10 G1 Z-1 F100\nGOTO 99\nX50\nN99 X10');
+    for (const head of ['/1 N99 ', '/1N99', ' /9\tN\t99 ', '/ N99 ']) expect(path(go.replace('N99 ', head))).toEqual(path(go));
+    const sub = mill('M97 P99\nM98 P100', 'N99 G1 Z-1 F100\nM99\nO100\nG1 X10 F100\nM99\n');
+    expect(path(sub.replace('N99', '/3 N99').replace('O100', '/O100'))).toEqual(path(sub));
+    const rep = emc('G1 Z-1 F100\no1 repeat [3]\nG91 X5\nG90\no1 endrepeat');
+    expect(path(rep.replace(/^o1/gm, 'N5 o1'))).toEqual(path(rep));
+    expect(path(rep.replace(/^o1/gm, '/o1'))).toEqual(path(rep));
+  });
+  it('건너뛰기 스위치를 켜면 `/` 블록이 빠진다 — Heidenhain도 앱 설정 그대로(TOOL DEF만은 실행), PATTERN DEF의 숨긴 자리 /POS는 그대로', () => {
+    const on = (text: string): NcProgram => {
+      const p = parseNcFile('a.nc', enc.encode(text), parseOptions(null, { blockDelete: true }));
+      if ('part' in p) throw new Error('판재 파일');
+      return p.program;
+    };
+    const same = (a: NcProgram, b: NcProgram): void => expect([ends(a), warns(a)]).toEqual([ends(b), warns(b)]);
+    const base = ['L Z-1 F100', 'L X+10', 'L Y+10'];
+    const slashed = tnc(['L Z-1 F100', '/ L X+77', 'L X+10', '/CYCL DEF 7.0 DATUM SHIFT', '/CYCL DEF 7.1 Y+50', 'L Y+10']);
+    same(on(slashed), program(tnc(base)));
+    expect(ends(program(slashed))).toContain('G1 10 60 -1');
+    same(on(din(['G01 Z-1 F100', 'X+10']).replace('*\nN50', '*\n/N45 X+77 *\nN50')), program(din(['G01 Z-1 F100', 'X+10'])));
+    expect(on(tnc(['L Z-1 F100']).replace('3 TOOL CALL', '/3 TOOL DEF 1 L+0 R+4\n3 TOOL CALL')).tools[0]!.diameter).toBe(8);
+    const pat = tnc([C200, 'PATTERN DEF ~', 'POS1(X+10 Y+10 Z+0) ~', '/POS2(X+20 Y+10 Z+0) ~', 'POS3(X+30 Y+10 Z+0)', 'CYCL CALL PAT FMAX']).replace(/^\d+ (?=\/?POS)/gm, '');
+    for (const p of [program(pat), on(pat)]) expect(holes(p).map((h) => h[0])).toEqual([10, 30]);
+  });
+  it('소문자 DIN/ISO의 끝 블록 n99999 %이름이 끝이다(전에는 자기 자신을 부르는 CALL PGM으로 읽어 알림)', () => {
+    const text = din(['G01 Z-1 F100', 'X+10']);
+    expect([path(text.toLowerCase()), program(text.toLowerCase()).warnings]).toEqual([path(text), program(text).warnings]);
+    // 뒤에 다른 글이 있어도 거기서 끝난다
+    expect(ends(program(`${text.toLowerCase()}n10 g00 x+99 *\n`))).toEqual(ends(program(text)));
+  });
+});
+
+describe('④-2 Heidenhain 이송', () => {
+  const feeds = (body: string[], head = 'TOOL CALL 1 Z S3000 F500'): number[] => {
+    const p = program(tnc([head, ...body]));
+    return Array.from({ length: p.moves.count }, (_, i) => i).filter((i) => p.moves.kind[i] !== 0).map((i) => r(p.moves.feed[i]!, 1e3));
+  };
+  it('TOOL CALL의 F는 다음 F까지 쓰는 이송(전에는 이동에 F가 없으면 이송 0 — 「시간 계산에서 뺌」), F AUTO는 그 값으로 돌아간다', () => {
+    expect(feeds(['L Z-1', 'L X+10', 'L X+20 F200', 'L X+30', 'L X+40 F AUTO', 'L X+50 FAUTO'])).toEqual([500, 500, 200, 200, 500, 500]);
+    const p = program(tnc(['TOOL CALL 1 Z S3000 F500', 'L Z-1', 'L X+10']));
+    expect([r(p.moves.time[2]!, 1e3), warns(p)]).toEqual([1.2, []]);
+    // 새 TOOL CALL의 F가 앞 이동의 F를 대신하고, F 없는 TOOL CALL은 이송을 그대로 둔다
+    expect(feeds(['L Z-1 F200', 'TOOL CALL 2 Z S1000 F700', 'L X+10', 'TOOL CALL 3 Z', 'L X+20'])).toEqual([200, 700, 700]);
+    expect(Array.from(program(din(['T2 G17 S1000 F300', 'G01 Z-1', 'X+10'])).moves.feed.subarray(0, 2))).toEqual([300, 300]);
+  });
+  it('인치 프로그램의 F는 1/10 inch/min — 이동·TOOL CALL·RND·사이클 Q가 같은 단위, 밀리 프로그램은 그대로', () => {
+    const inch = (t: string): NcProgram => program(t.replace('PGM A MM', 'PGM A INCH').replace('G71', 'G70'));
+    const body = ['TOOL CALL 1 Z S3000 F400', 'L Z-1', 'L X+10 F500', 'RND R1 F100', 'L Y+10', 'L Z+5 FMAX', C200, 'CYCL CALL'];
+    const p = inch(tnc(body));
+    const q = program(tnc(body));
+    expect(p.units).toBe('inch');
+    const at = (g: NcProgram, k: number): number[] => Array.from({ length: g.moves.count }, (_, i) => i).filter((i) => g.moves.kind[i] !== 0).map((i) => r(g.moves.feed[i]!, 1e3) * k);
+    expect(at(p, 10)).toEqual(at(q, 1));
+    expect(at(p, 1)).toEqual([40, 50, 10, 50, 10]);
+    // 1 inch를 50 inch/min으로 = 1.2초
+    expect(r(program(tnc(['L Z-1 F100', 'L X+1 F500']).replace('PGM A MM', 'PGM A INCH')).moves.time[2]!, 1e3)).toBe(1.2);
+    expect(r(inch(din(['G01 Z-1 F100', 'X+1 F500'])).moves.feed[1]!, 1e3)).toBe(50);
+  });
+});
+
+describe('④-3 Fanuc·Haas 모서리 낱말 `,C`·`,R`과 선반 R·C·I·K', () => {
+  it('선반 G71·G70 윤곽 안의 모서리도 풀어 쓴 윤곽과 같다(전에는 그 블록이 거친 깎기에서 말없이 빠짐)', () => {
+    expect(path(lathe(CORNERED))).toEqual(path(lathe(UNROLLED)));
+    expect(path(lathe(CORNERED.replace(',R2.', 'R2.').replace(',C3.', 'K-3.')))).toEqual(path(lathe(UNROLLED)));
+  });
+  it('C축을 쓰는 선반 프로그램의 C는 축, 두 축 이동·G0의 R은 모서리가 아니다', () => {
+    const straight = lathe('G0 X20\nG1 Z-20 F0.2\nX40\nZ-30');
+    const p = program(lathe('G0 C0\nG0 X20\nG1 Z-20 F0.2\nX40 C3.\nZ-30'));
+    expect([ends(p), warns(p)]).toEqual([ends(program(straight)), ['회전축(A·B·C)은 무시함']]);
+    expect(path(lathe('G0 X20 R5.\nG1 Z-20 F0.2\nX40\nZ-30'))).toEqual(path(straight));
+  });
+  it('쓸 수 없는 자리는 모서리 그대로 그리고 알린다, LinuxCNC에서는 전과 같이 읽을 수 없는 블록', () => {
+    const w = (body: string): string[] => warns(program(mill(`G1 Z-1 F100\n${body}`)));
+    expect(w('X20 ,R2\nG0 Y20')).toEqual([',R: 뒤 요소가 직선·원호 이송이 아닌 모서리는 그대로 그림']);
+    expect(w('X20 ,C30\nY20')).toEqual([',C: 값이 앞뒤 요소보다 커서 모서리 그대로 그림']);
+    expect(w('G0 X20 ,R2\nG1 Y20')).toEqual([',R: 급속·구멍 이동 뒤 모서리는 그대로 그림']);
+    expect(warns(program(lathe(CORNERED.replace('N20 Z-30.', 'N20 Z-30. ,R1.')))).filter((t) => t.startsWith(',R'))).toEqual([',R: 뒤 요소가 직선·원호 이송이 아닌 모서리는 그대로 그림']);
+    expect(warns(program(emc('G1 Z-1 F100\nX20 ,R2')))).toEqual(["읽을 수 없는 블록 — 알 수 없는 글자 ','"]);
+  });
+  it('소수점 없는 값 = 최소 입력 단위를 켜면 `,R2000`은 2 mm', () => {
+    const at = (body: string, o: NcOpenOptions): string[] => {
+      const p = parseNcFile('a.nc', enc.encode(mill(body)), parseOptions(null, o));
+      return 'part' in p ? [] : ends(p.program).slice(0, -1);
+    };
+    expect(at('G1 Z-1. F100\nX20. ,R2000\nY20. ,C3000\nX0', { integerUnits: true })).toEqual(at('G1 Z-1. F100\nX20. ,R2.\nY20. ,C3.\nX0', {}));
+  });
+});
+
+describe('④-4 Heidenhain 식 함수는 괄호 없이 바로 뒤 값에 쓴다', () => {
+  it('설명서의 예(TNC 410 사용 설명서 232~233쪽)와 차례 — 함수·거듭제곱이 먼저, 곱셈, 덧셈', () => {
+    const x = (expr: string): number => {
+      const p = program(tnc([`Q1 = ${expr}`, 'L Z-1 F100', 'L X+Q1']));
+      return p.warnings.length ? NaN : r(p.moves.points[3 * p.moves.count - 3]!);
+    };
+    const cases: [string, number][] = [['SQ 5', 25], ['SQRT 25', 5], ['10 * SIN 30', 5], ['COS 60', 0.5], ['TAN 45', 1], ['ASIN 0.5', 30], ['ACOS 0.5', 60], ['ATAN 1', 45], ['LN EXP 2', 2], ['LOG 1000', 3], ['NEG 4', -4], ['INT 42.9', 42], ['INT -1.5', -1], ['ABS -22', 22], ['FRAC 23.25', 0.25], ['SGN 0', 1], ['SGN -3', -1], ['5 * 3 + 2 * 10', 35], ['SQ 10 - 3^3', 73], ['SQRT (9 + 16) * 2', 10], ['SIN(30) + 1', 1.5]];
+    expect(cases.map(([e]) => [e, x(e)])).toEqual(cases);
+  });
+  it('깊게 이어 쓴 함수는 읽을 수 없는 블록으로 알린다(호출 넘침 없이)', () => {
+    expect(warns(program(tnc([`Q1 = ${'ABS '.repeat(50_000)}1`, 'L Z-1 F100'])))).toEqual([expect.stringMatching(/^읽을 수 없는 블록 — /)]);
   });
 });

@@ -61,6 +61,8 @@ const IGNORE_WORDS = new Set([
 const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'LIMS', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR']);
+/** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
+const HEAD = /^(\/\d?)?\s*(?:N(\d+)\s*)?/;
 /** 다항식 보간 계수 머리 `PO[축]=(`(414차 — 축 이름을 잡는다. 이 꼴이 아니면 다른 `이름[…]=` 꼴처럼 값을 버린다) */
 const PO_HEAD = /^\[\s*([A-Z][A-Z0-9]*)\s*\]\s*=\s*\(/;
 
@@ -358,13 +360,13 @@ class SiemensRunner extends Runner {
       if (!t) continue;
       if (t !== '%') pending = null;
       if (firstCode < 0 && t !== '%') firstCode = i;
-      let s = t.replace(/^\/\d?\s*/, '');
-      if ((m = /^N(\d+)\s*/.exec(s))) {
-        const list = this.nLines.get(+m[1]!);
+      const hd = HEAD.exec(t)!;
+      if (hd[2]) {
+        const list = this.nLines.get(+hd[2]);
         if (list) list.push(i);
-        else this.nLines.set(+m[1]!, [i]);
-        s = s.slice(m[0].length);
+        else this.nLines.set(+hd[2], [i]);
       }
+      let s = t.slice(hd[0].length);
       if ((m = /^([A-Z_][A-Z0-9_]*)\s*:(?!=)\s*/.exec(s))) {
         const list = this.labels.get(m[1]!);
         if (list) list.push(i);
@@ -498,11 +500,9 @@ class SiemensRunner extends Runner {
       return;
     }
     if (code.startsWith('%')) return;
-    if (code.startsWith('/')) {
-      if (this.o.blockDelete) return;
-      code = code.replace(/^\/\d?\s*/, '');
-    }
-    code = code.replace(/^N\d+\s*/, '');
+    const hd = HEAD.exec(code)!;
+    if (hd[1] && this.o.blockDelete) return;
+    code = code.slice(hd[0].length);
     code = code.replace(/^[A-Z_][A-Z0-9_]*\s*:(?!=)\s*/, '');
     if (!code) {
       if (comment) this.passComment(comment, line);
@@ -3524,11 +3524,9 @@ class SiemensRunner extends Runner {
       if (i > s && this.sectionLines.has(i)) break;
       let t = splitLine(sourceLine(this.src, i)).code.trim();
       if (!t || t.startsWith('%')) continue;
-      if (t.startsWith('/')) {
-        if (this.o.blockDelete) continue;
-        t = t.replace(/^\/\d?\s*/, '');
-      }
-      t = t.replace(/^N\d+\s*/, '').replace(/^[A-Z_][A-Z0-9_]*\s*:(?!=)\s*/, '');
+      const hd = HEAD.exec(t)!;
+      if (hd[1] && this.o.blockDelete) continue;
+      t = t.slice(hd[0].length).replace(/^[A-Z_][A-Z0-9_]*\s*:(?!=)\s*/, '');
       if (!t) continue;
       const kw = /^[A-Z_]+/.exec(t)?.[0] ?? '';
       if (kw === 'RET') break;

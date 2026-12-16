@@ -45,6 +45,14 @@ const FUNCS: Record<string, (x: number) => number> = {
   NEG: (x) => -x,
 };
 
+/**
+ * 522차: Heidenhain 식 함수(TNC 410 사용 설명서 10.8절 232~233쪽 — `Q22 = SQRT 25`·`Q44 = SIN 45`·`Q4 = ABS Q22`처럼 괄호 없이 쓴다).
+ * SGN은 같은 쪽대로 0 이상이면 1
+ */
+export const TNC_FUNCS = new Map<string, (x: number) => number>(
+  ['SQ', 'SQRT', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'LN', 'LOG', 'EXP', 'NEG', 'INT', 'ABS', 'FRAC'].map((k) => [k, FUNCS[k]!] as const),
+).set('SGN', (x) => (x < 0 ? -1 : 1));
+
 export class ExprError extends Error {}
 
 /**
@@ -297,6 +305,8 @@ export class GExpr {
 export interface MprExprEnv {
   /** 이름 변수 값(없으면 undefined) */
   get(name: string): number | undefined;
+  /** 522차: 괄호 없이 바로 뒤 값 하나에 쓰는 함수(Heidenhain `SIN 45`·`SQRT Q1`) */
+  prefix?: ReadonlyMap<string, (x: number) => number>;
 }
 
 type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string };
@@ -508,6 +518,14 @@ export function evalMprExpr(src: string, env: MprExprEnv): number {
     }
     const name = t.v;
     const up = name.toUpperCase();
+    const pre = env.prefix?.get(up);
+    if (pre) {
+      // 잇따른 함수(SIN ABS Q1)도 되불러 읽으므로 겹침으로 센다
+      if (++depth > EXPR_DEPTH_MAX) throw new ExprError(EXPR_TOO_DEEP);
+      const v = pre(unary());
+      depth--;
+      return v;
+    }
     if (peekOp('(')) {
       p++;
       const args: number[] = [];

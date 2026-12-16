@@ -161,6 +161,8 @@ export class Block {
   m = new Int32Array(12);
   mCount = 0;
   comments: string[] = [];
+  /** 522차: 블록 끝의 `,R`(둥글리기 반지름)·`,C`(모서리에서 자르는 길이) — 값과 소수점이 있었는지 */
+  corner: { r: boolean; v: number; dot: boolean } | null = null;
   blockDelete = false;
   percent = false;
   words = 0;
@@ -178,6 +180,7 @@ export class Block {
     this.gCount = 0;
     this.mCount = 0;
     if (this.comments.length) this.comments = [];
+    this.corner = null;
     this.blockDelete = false;
     this.percent = false;
     this.words = 0;
@@ -209,6 +212,32 @@ export class Block {
 
 const POW10 = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
 
+const blank = (c: number | undefined): boolean => c === 32 || c === 9;
+
+/**
+ * 522차: 블록 머리 — 빈칸·건너뛰기 표시(`/`, 스위치 번호가 붙은 `/1`~`/9`)·블록 번호 N을 읽는다. 실행(parseFast)과 줄 번호·프로그램 번호·o-코드를 찾는 자리가
+ * 이 규칙 하나를 쓴다. 전에는 찾는 쪽이 `/`만 지나고 `/1`의 1을 지나지 못해 `/1 N99`로 가는 GOTO·G71 P Q·M97이 「블록이 없음」으로 멈췄고, 프로그램 번호·o-코드는 앞에
+ * `/`나 N이 있으면 찾지 못했다(`N5 o1 repeat [3]`이 알림 없이 한 번만 돎). [N 값(없으면 -1), N 자리, 그 뒤 낱말 자리]
+ */
+function blockHead(b: Uint8Array, k: number, e: number): [n: number, at: number, next: number] {
+  while (k < e && blank(b[k])) k++;
+  if (k < e && b[k] === 47) {
+    k++;
+    if (k < e && b[k]! >= 49 && b[k]! <= 57) k++;
+    while (k < e && blank(b[k])) k++;
+  }
+  if (b[k] !== 78 && b[k] !== 110) return [-1, k, k];
+  let j = k + 1;
+  while (j < e && blank(b[j])) j++;
+  const d0 = j;
+  let n = 0;
+  while (j < e && b[j]! >= 48 && b[j]! <= 57) n = n * 10 + (b[j++]! - 48);
+  if (j === d0) return [-1, k, k];
+  const at = k;
+  while (j < e && blank(b[j])) j++;
+  return [n, at, j];
+}
+
 /**
  * 빠른 길: 바이트에서 바로 낱말을 읽는다. 식·변수·낱말 연산이 있으면 false(글로 다시 읽는다).
  * 주석 글은 cb로 돌려준다.
@@ -219,8 +248,7 @@ function parseFast(b: Uint8Array, s: number, e: number, blk: Block, onComment: (
   if (i < e && b[i] === 47) {
     // 블록 건너뛰기 / (Fanuc /1~/9 스위치 번호 포함)
     blk.blockDelete = true;
-    i++;
-    if (i < e && b[i]! >= 49 && b[i]! <= 57) i++;
+    i = blockHead(b, i, e)[1];
   }
   if (i < e && b[i] === 37) {
     // '%' 줄
@@ -486,6 +514,16 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
         v = ex.unary();
       }
       if (v !== undefined) blk.set(c.charCodeAt(0) - A, finite(v), dot);
+      continue;
+    }
+    // 522차: 모서리 낱말 `,R2.`·`,C3.`(Fanuc·Haas — cornerOf). 전에는 쉼표에서 블록 전체를 읽지 못해 그 이동이 빠졌다
+    if (c === ',' && env.fanucRounding && /[CR]/.test(s[ex.pos + 1] ?? '')) {
+      const r = s[ex.pos + 1] === 'R';
+      ex.pos += 2;
+      INT_LITERAL.lastIndex = ex.pos;
+      const dot = !INT_LITERAL.test(s);
+      const v = ex.unary();
+      if (v !== undefined) blk.corner = { r, v: finite(v), dot };
       continue;
     }
     if (c === '%') return;
@@ -946,6 +984,7 @@ export class Runner extends NcEmitter {
   /** integerUnits면 소수점 없는 좌표 값을 최소 입력 단위로 바꾸고, 아니면 안내용으로 센다 */
   protected integerWords(blk: Block): void {
     const opt = this.o.integerUnits;
+    if (opt && blk.corner && !blk.corner.dot) blk.corner = { ...blk.corner, v: blk.corner.v / (this.blockInch ? 10000 : 1000), dot: true };
     for (const L of INT_LETTERS) {
       if (!blk.has[L]) continue;
       if (opt) {
@@ -2051,6 +2090,8 @@ export class Runner extends NcEmitter {
 
     const uw = this.fanucLathe && (blk.has[LU] || blk.has[LW]);
     const axisGiven = blk.has[LX] || blk.has[LY] || blk.has[LZ] || uw;
+    const corner = this.cornerOf(blk, motionG >= 0 ? motionG : this.motion);
+    if (corner?.label === 'C') blk.has[LC] = 0;
     const rotGiven = blk.has[0] || blk.has[1] || blk.has[2];
     if (rotGiven) {
       this.sawRotary = true;
@@ -2239,6 +2280,8 @@ export class Runner extends NcEmitter {
       else if ((this.motion === 50 || this.motion === 51) && !machine) this.spline(blk, line, x, y, z);
       else if (this.tangentArc && this.motion === 10 && !machine) this.emitTangentArc(this.plane, x, y, z, line, 'CT');
       else this.emit(this.motion === 0 ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
+      if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label);
+      else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
       this.known |= (blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0);
     } else if ((motionG === 20 || motionG === 30) && (blk.has[LI] || blk.has[LJ] || blk.has[LK])) {
       // 끝점 없이 IJK만: 제자리 완전한 원
@@ -2249,6 +2292,37 @@ export class Runner extends NcEmitter {
     }
     this.finishAng();
     this.endBlock(blk, line);
+  }
+
+  /**
+   * 522차: 이 블록 끝 모서리에 넣을 둥글리기·모따기(없으면 null) — 다음 이송 블록과의 사이에 호·직선이 저절로 들어간다(emitter.ts requestCorner).
+   * - `,R`(두 요소에 접하는 반지름)·`,C`(모서리에서 앞뒤로 자르는 길이): Fanuc·Haas의 G01~G03
+   * - Fanuc 계열 선반의 쉼표 없는 꼴: 한 축 G01의 R·C와, X로 갈 때 K·Z로 갈 때 I(값은 늘 반지름 값, 부호는 다음 블록의 방향이라 크기만 — 다음 블록이 정함).
+   *   C는 C축(회전)을 쓰는 프로그램이면 축이다(cIsAxis)
+   */
+  protected cornerOf(blk: Block, mot: number): { kind: 'round' | 'chamferLeg'; size: number; label: string } | null {
+    if (mot !== 10 && mot !== 20 && mot !== 30) return null;
+    const c = blk.corner;
+    if (c) return { kind: c.r ? 'round' : 'chamferLeg', size: Math.abs(c.v) * this.scale, label: c.r ? ',R' : ',C' };
+    if (!this.fanucLathe || mot !== 10 || blk.hasG(320) || blk.hasG(330)) return null;
+    const x = !!(blk.has[LX] || blk.has[LU]);
+    if (x === !!(blk.has[LZ] || blk.has[LW])) return null;
+    const L = blk.has[LR] ? LR : blk.has[x ? LK : LI] ? (x ? LK : LI) : blk.has[LC] && !this.rotAxis && !this.cIsAxis() ? LC : -1;
+    return L < 0 ? null : { kind: L === LR ? 'round' : 'chamferLeg', size: Math.abs(blk.val[L]!) * this.scale, label: String.fromCharCode(A + L) };
+  }
+
+  /** 522차: 선반 프로그램이 C를 축(회전)으로 쓰는지 — X·Z 없이 C만 있거나 두 축과 함께 있는 블록, G0·G28·G30의 C, 극좌표·원통 보간(G12.1·G112·G7.1·G107)이 있으면 축 */
+  private cAxis: boolean | undefined;
+  private cIsAxis(): boolean {
+    if (this.cAxis !== undefined) return this.cAxis;
+    for (let i = 0; i < this.src.lineCount; i++) {
+      const t = sourceLine(this.src, i);
+      if (!/[CG]/i.test(t)) continue;
+      const s = splitComments(t, null);
+      if (/G(?:12\.1|112|0?7\.1|107)(?![\d.])/.test(s)) return (this.cAxis = true);
+      if (/(?:^|[\d.\]])C[-+]?[\d.#[]/.test(s) && (/[XU][-+]?[\d.#[]/.test(s) === /[ZW][-+]?[\d.#[]/.test(s) || /G(?:0?0|28|30)(?![\d.])/.test(s))) return (this.cAxis = true);
+    }
+    return (this.cAxis = false);
   }
 
   /** 이동 없이 모달만: 이동 꼴(G0~G3이 고정 사이클을 끈다)과 G80 취소·고정 사이클 고르기(구멍은 다음 블록부터) */
@@ -3606,7 +3680,7 @@ export class Runner extends NcEmitter {
         }
       }
       if (b.blockDelete && this.o.blockDelete) continue;
-      if (b.ctrl || b.assigns.length) return null;
+      if (b.ctrl || b.assigns.length || b.corner) return null;
       if (this.o.integerUnits) this.integerWords(b);
       let end = false;
       for (let k = 0; k < b.mCount; k++) {
@@ -4217,6 +4291,9 @@ export class Runner extends NcEmitter {
     let mot = this.motion < 900 ? this.motion : 0;
     let abs = this.absolute;
     const pts: number[] = [];
+    // 522차: 모서리 낱말(`,R`·`R`·`C` 등 — cornerOf)이 있으면 요소로 모아 다듬은 뒤 점열로. 없으면 전과 같은 점열
+    const els: G7xEl[] = [];
+    const corners: (G7xCorner & { label: string; line: number })[] = [];
     for (let i = s; i <= e; i++) {
       b.reset();
       const [s0, e0] = lineRange(this.src, i);
@@ -4242,6 +4319,7 @@ export class Runner extends NcEmitter {
         first.z = !!hz;
       }
       if (!hx && !hz) continue;
+      const started = pts.length > 0;
       let nx = x;
       let nz = z;
       if (b.has[LX]) nx = abs ? b.val[LX]! * this.axScale[0]! + this.off[0]! : x + b.val[LX]! * this.axScale[0]!;
@@ -4273,11 +4351,28 @@ export class Runner extends NcEmitter {
         const tmp: number[] = [];
         arcPoints([x, 0, z], [nx, 0, nz], [cv, 0, cu], 1, sw, Math.PI / 36, tmp);
         for (let k = 0; k < tmp.length; k += 3) pts.push(tmp[k]!, tmp[k + 2]!);
-      } else pts.push(nx, nz);
+        if (started) els.push({ arc: true, su: z, sv: x, eu: nz, ev: nx, cu, cv, sweep: sw });
+      } else {
+        pts.push(nx, nz);
+        if (started) els.push(g7xLine(z, x, nz, nx));
+      }
+      const cn = started ? this.cornerOf(b, mot) : null;
+      if (cn) corners.push({ at: els.length - 1, kind: cn.kind, size: cn.size, label: cn.label, line: i });
       x = nx;
       z = nz;
     }
-    return pts;
+    if (!corners.length) return pts;
+    const last = corners[corners.length - 1]!;
+    if (last.at === els.length - 1) {
+      corners.pop();
+      this.w.add(`${last.label}: 뒤 요소가 직선·원호 이송이 아닌 모서리는 그대로 그림`, last.line);
+    }
+    const cut = g7xCorners(els, corners);
+    if (cut.failed) this.w.add(`${corners[0]!.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, corners[0]!.line);
+    const poly = g7xPolyline(cut.els, Math.PI / 36).pts;
+    const out = pts.slice(0, 2);
+    for (let k = 2; k < poly.length; k += 2) out.push(poly[k + 1]!, poly[k]!);
+    return out;
   }
 
   /**
@@ -4687,8 +4782,7 @@ export class Runner extends NcEmitter {
     const b = this.src.bytes;
     for (let i = 0; i < this.src.lineCount; i++) {
       const [s, e] = lineRange(this.src, i);
-      let k = s;
-      while (k < e && (b[k] === 32 || b[k] === 9)) k++;
+      let k = blockHead(b, s, e)[2];
       const c = b[k];
       if (c !== 79 && c !== 111 && c !== 58) continue;
       k++;
@@ -4723,15 +4817,8 @@ export class Runner extends NcEmitter {
     const b = this.src.bytes;
     for (let i = 0; i < this.src.lineCount; i++) {
       const [s, e] = lineRange(this.src, i);
-      let k = s;
-      while (k < e && (b[k] === 32 || b[k] === 9 || b[k] === 47)) k++;
-      if (b[k] !== 78 && b[k] !== 110) continue;
-      k++;
-      while (k < e && b[k] === 32) k++;
-      const d0 = k;
-      let n = 0;
-      while (k < e && b[k]! >= 48 && b[k]! <= 57) n = n * 10 + (b[k++]! - 48);
-      if (k === d0) continue;
+      const n = blockHead(b, s, e)[0];
+      if (n < 0) continue;
       const list = map.get(n);
       if (list) list.push(i);
       else map.set(n, [i]);
@@ -4753,8 +4840,7 @@ export class Runner extends NcEmitter {
     const b = this.src.bytes;
     for (let i = 0; i < this.src.lineCount; i++) {
       const [s, e] = lineRange(this.src, i);
-      let k = s;
-      while (k < e && (b[k] === 32 || b[k] === 9)) k++;
+      const k = blockHead(b, s, e)[2];
       if (b[k] !== 79 && b[k] !== 111) continue;
       const code = splitComments(decodeRange(this.src, k, e), null);
       const m = /^O(\d+|<[^>]*>)([A-Z]+)/.exec(code);

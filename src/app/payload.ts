@@ -100,7 +100,7 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       ...(o.checkToolNumbers === false ? { checkToolNumbers: false } : {}),
       ...(o.machine ? { machine: o.machine } : {}),
     },
-    ...(o.machine ? { heidenhain: { machine: o.machine } } : {}),
+    ...(o.machine || o.blockDelete ? { heidenhain: { ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
   };
 }
 

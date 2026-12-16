@@ -168,6 +168,8 @@ export class NcEmitter {
   protected known = 0;
   protected tool = -1;
   protected feed = 0;
+  /** 522차: F 값을 표시 단위/분으로 바꿀 나눗수(Heidenhain 인치 프로그램의 F는 1/10 inch/min — 10) */
+  protected feedDiv = 1;
   protected speed = 0;
   protected spindleDir = 0;
   protected feedMode = 94;
@@ -627,7 +629,7 @@ export class NcEmitter {
     if (len < 1e-12) return false;
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
-    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed, sp, this.flags() | extraFlags, wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
+    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags, wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
     if (i < 0) {
       this.movesLost = true;
       return false;
@@ -658,7 +660,7 @@ export class NcEmitter {
       this.rapidTime += t;
       acc.rapidLength += len;
     } else {
-      const f = this.feed;
+      const f = this.feed / this.feedDiv;
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
       else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (len / (f * this.speed)) * 60 : 0;
       else t = f > 0 ? (len / f) * 60 : 0;
@@ -1203,7 +1205,7 @@ export class NcEmitter {
     let t = 0;
     if (kind === MOVE_RAPID) t = (combined / this.rapidFeed) * 60;
     else {
-      const f = this.feed;
+      const f = this.feed / this.feedDiv;
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
       else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (combined / (f * this.speed)) * 60 : 0;
       else t = f > 0 ? (combined / f) * 60 : 0;
@@ -1248,7 +1250,7 @@ export class NcEmitter {
       this.wrapPoint(qx, qy, qz, ang, w);
       // 출발점만 추정: 이송은 첫 조각에, 추정 급속은 끝점이 실제인 마지막 조각에 FLAG_START_EST
       const startOnly = startEst && this.machHigh === 0 && (estFlag ? k === n : k === 1);
-      const i = this.mb.push(pieceKind, w[0]!, w[1]!, w[2]!, line, this.tool, this.feed, sp, startOnly ? flags | FLAG_START_EST : flags, wcs, -1, modal, hN, dN);
+      const i = this.mb.push(pieceKind, w[0]!, w[1]!, w[2]!, line, this.tool, this.feed / this.feedDiv, sp, startOnly ? flags | FLAG_START_EST : flags, wcs, -1, modal, hN, dN);
       if (i < 0) {
         this.movesLost = true;
         break;

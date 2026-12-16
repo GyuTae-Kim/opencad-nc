@@ -294,6 +294,8 @@ describe('다른 언어로 옮긴 상태 막대·고른 것 요약·경고', () 
     expect(texts.length).toBe(3);
     for (const lang of LANGS) for (const t of texts) expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(hangul);
     expect(translate("읽을 수 없는 블록 — 알 수 없는 글자 '('", 'en')).toBe("Unreadable block — Unknown character '('");
+    // 522차: 모서리 낱말 알림(`,R`·`,C`)은 RND·CHF와 같은 틀
+    expect(translate(',R: 값이 앞뒤 요소보다 커서 모서리 그대로 그림', 'en')).toBe(',R: the value is larger than the adjacent elements, so the corner is drawn unchanged');
     // 52차: NC 블록은 독일어 Satz(HEIDENHAIN·SINUMERIK 설명서의 NC-Satz), 식이 끝났다는 뜻밖에 끝난 것(완료가 아님)
     expect(translate('읽을 수 없는 블록 — 식이 끝났다', 'de')).toBe('Nicht lesbarer Satz — Ausdruck endet unerwartet');
   });

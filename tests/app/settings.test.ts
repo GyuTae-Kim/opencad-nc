@@ -52,7 +52,8 @@ describe('기계·읽기 설정', () => {
   it('워커 해석 옵션에 넘기고(블록 건너뛰기·H/D 확인·기계 설정), 결과에 반영된다', () => {
     const o = parseOptions('gcode', { blockDelete: true, checkToolNumbers: false, machine: { toolChangeSec: 4 } });
     expect(o.gcode).toMatchObject({ blockDelete: true, checkToolNumbers: false, machine: { toolChangeSec: 4 } });
-    expect(o.heidenhain).toEqual({ machine: { toolChangeSec: 4 } });
+    // 522차: Heidenhain도 블록 앞 `/`를 같은 설정으로 읽는다
+    expect(o.heidenhain).toEqual({ blockDelete: true, machine: { toolChangeSec: 4 } });
     const text = new TextEncoder().encode(`G21 G90 G54\nT1 M06\nG0 X0 Y0 Z5\n/G0 X50\nG1 Z-1 F100\nM30\n`);
     const plain = parseForView('a.nc', text.slice());
     const set = parseForView('a.nc', text.slice(), { blockDelete: true, machine: { toolChangeSec: 4 } });
