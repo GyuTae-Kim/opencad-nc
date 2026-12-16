@@ -34,7 +34,7 @@ import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settings
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
-import { fileText, isolateText, mix, plainText, type Mixed } from './filetext';
+import { fileList, fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, withoutStartParams, type OpenTarget } from './format';
 // 유입 ④-1(파일 주소로 열기): 시작 주소 ?open=·「주소로 열기」·공유 링크의 공용 규칙(받을 주소·받기 설정·넘겨진 끝 주소·링크)
@@ -1226,7 +1226,7 @@ export class NcViewerApp implements PanelHost {
    */
   private unreadWhy(bin: string[], whys: [string, unknown][]): (string | Node)[] {
     const out: (string | Node)[] = [];
-    if (bin.length) out.push(' ', mixSpan(mix`${fileText(bin.join(', '))}: ${BINARY_MESSAGE}`));
+    if (bin.length) out.push(' ', mixSpan(mix`${fileList(bin)}: ${BINARY_MESSAGE}`));
     for (const why of whys) out.push(' ', mixSpan(mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).`));
     return out;
   }
@@ -1246,12 +1246,12 @@ export class NcViewerApp implements PanelHost {
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     if (!ok.length) {
       // 253차: 읽다 던졌으면 파일 열기와 같은 글(전에는 메모리 부족·읽기 실패도 「글 파일이 아닌 이진 자료로 보입니다」)
-      this.showError(why ? mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).` : mix`${fileText(bad.join(', '))}: ${BINARY_MESSAGE}`);
+      this.showError(why ? mix`${fileText(why[0])}: 파일을 읽지 못했습니다(${errorParts(why[1])}).` : mix`${fileList(bad)}: ${BINARY_MESSAGE}`);
       attempt.error(why ? 'read_error' : 'unsupported');
       return false;
     }
     // 473차: 일부만 못 읽으면 이름 뒤에 까닭(이진·읽기 실패 — unreadWhy; 479차: 던진 파일마다)
-    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
+    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileList(bad)}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
     const [first, ...rest] = ok;
     const opened = await this.openBuffer(
       first!.file.name,
@@ -1276,7 +1276,7 @@ export class NcViewerApp implements PanelHost {
     const { ok, bad, bin, whys } = await this.readFiles(files);
     if (seq !== this.loadSeq || turn !== this.openTurn) return false;
     // 473차: 모두·일부 못 읽으면 이름 뒤에 까닭(전에는 이름뿐 — 모두 못 읽어도 그것뿐이었다; 479차: 던진 파일마다)
-    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileText(bad.join(', '))}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
+    if (bad.length) toast([mixSpan(mix`읽지 않은 파일: ${fileList(bad)}`), ...this.unreadWhy(bin, whys)], 'info', 6000);
     if (!ok.length) {
       attempt.error('unsupported');
       return false;

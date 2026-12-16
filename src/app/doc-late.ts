@@ -231,11 +231,22 @@ export function selectionSummary(d: NcDoc | null, measuring = false, touch = fal
   return [];
 }
 
-/** 고른 줄의 원문(패널 아래 띠) */
+/**
+ * 고른 줄의 원문(패널 아래 띠). 517차: max 단위(UTF-16) 안에서 글자 묶음째(묶음 나누기가 없는 브라우저는 코드 포인트) 자른다 —
+ * 단위로 자르면 서로게이트 짝(그림 글자·확장 한자)이나 묶음(ZWJ로 이은 그림 글자 등)을 갈라 깨진 글자가 떴다(MDN UTF-16 「many String APIs operate on code units」 — 267차 safeFileName과 같은 갈래).
+ * 묶음은 줄 전체에서 차례로 받아 넘치는 첫 묶음에서 멈춘다(앞을 잘라 나누면 잘린 자리에서 묶음 끝을 잘못 봐 묶음 반이 들었다). 코드 포인트는 앞 max + 1로 넉넉하다
+ */
 export function selectedLineText(d: NcDoc, max = 120): string {
   if (d.selLine < 0) return '';
   const t = (d.nc ? sourceLine(d.nc.source, d.selLine) : (d.mpr?.lines[d.selLine] ?? '')).trim();
-  return t.length > max ? `${t.slice(0, max)}…` : t;
+  if (t.length <= max) return t;
+  let cut = '';
+  for (const x of typeof Intl.Segmenter == 'function' ? new Intl.Segmenter().segment(t) : t.slice(0, max + 1)) {
+    const g = typeof x == 'string' ? x : x.segment;
+    if (cut.length + g.length > max) break;
+    cut += g;
+  }
+  return `${cut}…`;
 }
 
 /**
