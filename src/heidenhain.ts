@@ -557,7 +557,9 @@ class HRunner extends NcEmitter {
     if (g(37)) return ['CYCL DEF 14.0', `CYCL DEF 14.1 ${[...t.matchAll(/P\d+\s*\+?(\d+)/gi)].map((m) => m[1]).join(' /')}`];
     if (g(79)) {
       if (fv === '') emptyWord('F');
-      return [`CYCL CALL${feed}${ms.length ? ' ' + ms.join(' ') : ''}`];
+      // 521차: G79:G01 X Y Z(평문 CYCL CALL POS) — 좌표가 있으면 그 자리에서 부른다(G79:G00이면 급속)
+      const at = axes(['X', 'Y', 'Z']);
+      return [`CYCL CALL${at && ` POS ${at}${g(0) ? ' FMAX' : ''}`}${feed}${ms.length ? ' ' + ms.join(' ') : ''}`];
     }
     if (g(83) || g(84)) {
       // 옛 사이클 1(쪼기)·2(탭): P01 안전 거리 P02 깊이 P03 절입(탭은 휴지) P04 휴지(탭은 이송) P05 이송
@@ -764,6 +766,7 @@ class HRunner extends NcEmitter {
     }
     if (t0 === 'CYCL' && t1 === 'CALL') {
       if ((T[2] ?? '').toUpperCase() === 'PAT') return this.cycleCallPat(T, line);
+      if ((T[2] ?? '').toUpperCase() === 'POS') return this.cycleCallPos(T.slice(2), line);
       const f = findWord(T, 'F');
       if (f !== undefined) this.feed = this.value(f);
       this.mWords(T, line, true);
@@ -1385,6 +1388,61 @@ class HRunner extends NcEmitter {
     } finally {
       if (q203 === undefined) this.q.delete('Q203');
       else this.q.set('Q203', q203);
+    }
+  }
+
+  /**
+   * CYCL CALL POS X Y Z(521차 — 전에는 좌표를 경고 없이 버리고 지금 자리에 구멍을 그렸다). TNC 640 사이클 설명서(34059x-01) 45쪽:
+   * - 「The starting point of the cycle is the position that you defined in the CYCL CALL POS block」
+   * - 공구가 윗면(Q203)보다 위면 작업 평면 먼저, 아니면 공구 축을 안전 거리까지 먼저 올린 뒤 평면으로(공구 축 나머지는 사이클의 첫 급속이 간다)
+   * - 공구 축 좌표는 덧붙는 원점 이동, 시작점을 따로 받는 사이클(212 등)은 그 시작점이 이 자리에 더해짐
+   * - 그 블록의 F는 시작점까지만 — 뒤 블록의 이송은 그대로
+   */
+  private cycleCallPos(T: string[], line: number): void {
+    const at = this.coords(T, line);
+    const [p0, p1, da] = PLANE_AXES[this.plane]!;
+    const sh = this.shift;
+    const feed = this.feed;
+    if (!feed) this.feed = this.autoFeed;
+    const { rapid } = this.modal(T, line);
+    const c = this.cycle;
+    // 사이클이 없거나 그리지 않는 것이면 CYCL CALL과 같은 길(알림)
+    if (!c?.ok) {
+      this.feed = feed;
+      return this.cycleCall(line);
+    }
+    const u = at[p0] ?? this.pos[p0]!;
+    const v = at[p1] ?? this.pos[p1]!;
+    const w = at[da] ?? sh[da]!;
+    const go = (d: number, a: number, b: number): void => {
+      const t = [0, 0, 0];
+      t[p0] = a;
+      t[p1] = b;
+      t[da] = d;
+      this.emit(rapid ? MOVE_RAPID : MOVE_FEED, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
+    };
+    if (c.n < 200) {
+      // 예전 꼴(1·2·17)은 지금 자리가 안전 거리 위 — 시작점의 공구 축 좌표까지 간다
+      go(Math.max(this.pos[da]!, w), this.pos[p0]!, this.pos[p1]!);
+      go(this.pos[da]!, u, v);
+      go(w, u, v);
+    } else {
+      const top = (this.q.get('Q203') ?? 0) + w;
+      if (this.pos[da]! <= top) go(top + Math.abs(this.q.get('Q200') ?? 2), this.pos[p0]!, this.pos[p1]!);
+      go(this.pos[da]!, u, v);
+      this.shift = [...sh];
+      this.shift[da] = w;
+      if (c.n === 230 || c.n === 231 || c.n === 232 || FINISH_CYCLES.has(c.n)) {
+        this.shift[p0] = u;
+        this.shift[p1] = v;
+      }
+    }
+    this.known = 7;
+    this.feed = feed;
+    try {
+      this.cycleCall(line);
+    } finally {
+      this.shift = sh;
     }
   }
 

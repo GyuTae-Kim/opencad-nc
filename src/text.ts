@@ -105,13 +105,19 @@ export function sourceText(src: NcSource): string {
   return decoder(src.encoding).decode(src.bytes);
 }
 
+/** 글 맨 앞의 BOM — 풀린 글자 U+FEFF, 또는 바이트를 latin1로 푼 판별용 글의 EF BB BF */
+export const HEAD_BOM = /^(?:\ufeff|\u00ef\u00bb\u00bf)/;
+
 /**
  * 53차: 판별용 글 앞부분 — 64자 넘게 이어진 공백(줄 바꿈 포함)을 줄 바꿈 하나(줄 바꿈이 없으면 빈칸 하나)로 줄인다.
  * 판별 정규식은 `^\s*낱말`(여러 줄 모드)처럼 줄 첫머리 공백을 건너뛰는데, \s가 줄 바꿈도 받아 빈 줄(CR) 수만 개가 이어지면
  * 줄마다 남은 공백 전체를 다시 훑어 글 길이의 제곱(64 KB에 정규식 하나 7초쯤)이 걸렸다(퍼징에서 찾음). 줄여도 낱말·줄 첫머리·줄 끝과
- * "공백이 있음"은 그대로라 판별 결과는 같다. 그런 긴 공백이 없으면 같은 글을 그대로 돌려준다
+ * "공백이 있음"은 그대로라 판별 결과는 같다. 그런 긴 공백·BOM·CR이 없으면 같은 글을 그대로 돌려준다
  */
 export function detectionHead(s: string): string {
+  // 521차: 같은 프로그램은 적는 꼴과 상관없이 같은 판별 — 앞의 UTF-8 BOM(latin1로 풀면 ï»¿)은 빼고, CR만 쓴 줄 끝은 LF로(판별 정규식의 `[^\n]*`가 글 끝까지 먹어
+  // 첫 `;` 주석 뒤를 모두 버렸다 — CR만 쓴 Sinumerik 파일이 ISO로 읽힘. 줄 나누기 splitLines는 본디 CR도 받는다)
+  s = s.replace(HEAD_BOM, '').replace(/\r\n?/g, '\n');
   // 줄 나눔 글자(정규식의 여러 줄 모드가 줄 끝으로 보는 것 — LF·CR·줄 구분자 U+2028·문단 구분자 U+2029)
   return s.replace(/\s{65,}/g, (w) => ([10, 13, 0x2028, 0x2029].some((c) => w.includes(String.fromCharCode(c))) ? '\n' : ' '));
 }

@@ -1224,6 +1224,22 @@ describe('깎기 탭', () => {
     more.click();
     const lns = [...root.querySelectorAll('.panel-body .warn-item .ln')].map((el) => el.textContent);
     expect([lns.length, lns.at(-1), more.isConnected, document.activeElement?.querySelector('.ln')?.textContent]).toEqual([205, '620번 줄', false, '608번 줄']);
+    // 521차: 깎기 계산 사건이 더 와 탭을 다시 그려도 초점은 이은 줄 그대로(전에는 그 줄을 잃고 탭 버튼으로) — 처음부터 있던 줄은 121차부터 그대로
+    const sim = (app as unknown as { sim: { last: { events: { move: number }[] }; eventsKey: string; onMessage(m: object): void } }).sim;
+    const at = (): string | null | undefined => (document.activeElement?.closest('.warn-item') ?? document.activeElement)?.querySelector('.ln')?.textContent ?? document.activeElement?.textContent;
+    /** 워커가 사건을 하나 덜·더 보낸 결과(탭 다시 그리기 — onMessage의 사건 열쇠가 바뀜) 뒤의 초점 */
+    const redraw = (): string | null | undefined => {
+      const was = document.activeElement;
+      const { last } = sim;
+      sim.onMessage({ ...last, tiles: [], walls: undefined, bottom: undefined, events: last.events.slice(0, -1) });
+      expect(was!.isConnected).toBe(false);
+      const now = at();
+      sim.onMessage({ ...last, tiles: [], walls: undefined, bottom: undefined });
+      return now;
+    };
+    expect([at(), redraw(), at()]).toEqual(['608번 줄', '608번 줄', '608번 줄']);
+    [...root.querySelectorAll<HTMLButtonElement>('.panel-body .warn-item')][3]!.focus();
+    expect([at(), redraw(), at()]).toEqual(['17번 줄', '17번 줄', '17번 줄']);
     // 깎기 결과가 탭을 다시 그려도 이은 만큼 그대로
     app.panel.refresh();
     expect(root.querySelectorAll('.panel-body .warn-item').length).toBe(205);

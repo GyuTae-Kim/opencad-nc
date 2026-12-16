@@ -54,7 +54,8 @@ export function detectNcFormat(name: string, data: Uint8Array | string): NcFileK
   if (HEIDENHAIN_EXTENSIONS.includes(e)) return 'heidenhain';
   if (GCODE_EXTENSIONS.includes(e)) return 'gcode';
   // 내용으로: G·M 낱말이 여럿 보이면 G-code
-  const words = head.match(/(?:^|[\s\dA-Z])[GM]\s*\d{1,3}\b/gim)?.length ?? 0;
+  // 521차: 붙여 쓴 글(N10G00X0Y0)은 수 뒤가 낱말 경계가 아니라 하나도 세지 않아, 확장자 없는 이름(O1234)이면 열지 않았다 — 줄 첫 낱말이 G이고 다음 낱말이 붙어 있으면 센다(부품 목록 「M8X20」 같은 글은 전과 같이 세지 않게)
+  const words = head.match(/(?:^|[\s\dA-Z])[GM]\s*\d{1,3}\b|^\s*(?:N\d+)?G\d{1,3}(?=[F-KMR-Z][-+.\d])/gim)?.length ?? 0;
   const axes = head.match(/[XYZ]\s*[-+]?\d*\.?\d+/gi)?.length ?? 0;
   return words >= 3 && axes >= 3 ? 'gcode' : null;
 }

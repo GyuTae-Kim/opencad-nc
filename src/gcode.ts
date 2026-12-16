@@ -666,7 +666,9 @@ const SIEMENS_MARKS: RegExp[] = [
 let codeCache: { head: string; code: string } | null = null;
 function detectCode(head: string): string {
   if (codeCache && codeCache.head === head) return codeCache.code;
-  const code = stripParenComments(head).replace(/;[^\n]*/g, ' ');
+  // 521차: 빈칸 없이 붙여 쓴 글(N60G71P70Q120U0.4 — Fanuc 조작반이 내보내는 꼴)도 띄어 쓴 글과 같게 — 숫자 뒤 글자 앞에 빈칸을 넣는다. 판별 정규식은 낱말 앞이
+  // 줄 처음·빈칸이거나 `\b`라서, 붙여 쓴 선반 프로그램이 G96·G71 P Q·G18을 잃고 밀링으로 읽혔다(X 지름을 반지름으로 — 두 배, 선반 사이클 없음)
+  const code = stripParenComments(head).replace(/;[^\n]*/g, ' ').replace(/([\d.])(?=[A-Z])/gi, '$1 ');
   codeCache = { head, code };
   return code;
 }
@@ -729,7 +731,7 @@ export function detectGcodeDialect(head: string): NcDialect {
       if (!((m[1] === '112' || m[1] === '113') && (lathe ??= detectLathe(head) || !/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)))) return 'haas';
     if (/(?:^|[^A-Z0-9.#])M\s*130(?!\d)/im.test(code)) return 'haas';
   }
-  if (/^\s*[O:]\d{1,8}\b/m.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc\b/i.test(head))
+  if (/^\s*[O:]\d{1,8}\b/im.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc\b/i.test(head))
     return 'fanuc';
   return 'iso';
 }
@@ -746,7 +748,7 @@ export function detectLathe(head: string): boolean {
   if (/(?:^|[^A-Z0-9.])G\s*7[0-3](?![\d.])[^\n]*\bP\s*\d+[^\n]*\bQ\s*\d+/im.test(code)) score += 3;
   if (/(?:^|[^A-Z0-9.])G\s*0?7(?![\d.])/im.test(code)) score += 1;
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
-  if (/(?:^|[\s\d.])[UW]\s*[-+]?\d/im.test(code)) score += 1;
+  if (/(?:^|[\s\d.])[UW]\s*[-+]?\.?\d/im.test(code)) score += 1;
   if (/\b(?:lathe|turning|drehen|torno)\b/i.test(head)) score += 2;
   if (/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)) score -= 4;
   if (/(?:^|[^A-Z0-9.])G\s*17(?!\d)/im.test(code)) score -= 2;
@@ -852,7 +854,8 @@ function prescanSiemensUnits(src: NcSource): boolean | undefined {
   for (let i = 0; i < n; i++) {
     const t = sourceLine(src, i);
     const c = t.indexOf(';');
-    const m = /(?:^|[^A-Z0-9_])G0*7(00|0|10|1)(?![0-9])/i.exec(c >= 0 ? t.slice(0, c) : t);
+    // 521차: 붙여 쓴 N10G71도(앞 낱말이 글자 하나 + 수일 때만 — 이름 속 글자는 그대로 뺌)
+    const m = /(?:^|[^A-Z0-9_]|(?:^|[^A-Z0-9_]|[\d.])[A-Z][-+]?[\d.]+)G0*7(00|0|10|1)(?![0-9])/i.exec(c >= 0 ? t.slice(0, c) : t);
     if (m) return m[1] === '0' || m[1] === '00';
   }
   return undefined;
@@ -922,6 +925,9 @@ export class Runner extends NcEmitter {
   protected initEst = false;
   protected cz: number | undefined;
   protected cr: number | undefined;
+  /** cz·cr를 적은 블록이 G91이었는지(521차 — 뒤 블록이 G90·G91을 바꿔도 적은 때의 뜻 그대로) */
+  protected czInc = false;
+  protected crInc = false;
   protected cq = 0;
   protected cp = 0;
   /** Haas 쪼기: 첫 절입 I·줄이는 양 J·최소 절입 K(표시 단위) */
@@ -2824,6 +2830,12 @@ export class Runner extends NcEmitter {
     const sc = this.scale;
     const DL = AXIS_LETTER[da]!;
     const dsc = this.axScale[da]!;
+    // 521차: 적지 않은 Z·R은 바뀌지 않은 값이라 높이가 그대로다 — 전에는 앞 블록의 수를 지금 G90/G91로 다시 읽어, 첫 구멍 뒤 「G91 X10. K5」로 잇는 흔한 꼴의
+    // 구멍이 모두 공중(처음 높이 + R)에 찍혔다(SINUMERIK 840D sl 설명서 G73~G89 절 — 「The complete parameter assignment of the drilling cycles must be programmed only during
+    // the selection」, 간격이 같은 구멍은 K와 G91). LinuxCNC(interp_cycles.cc)·같은 뿌리인 Mach3은 남은 수를 그 블록의 거리 방식으로 다시 읽으므로 전과 같이 둔다
+    const sticky = this.dialect === 'linuxcnc' || this.dialect === 'mach3';
+    if (blk.has[DL] || sticky) this.czInc = !this.absolute;
+    if (blk.has[LR] || sticky) this.crInc = !this.absolute;
     if (blk.has[DL]) this.cz = blk.val[DL]! * dsc;
     if (blk.has[LR]) this.cr = blk.val[LR]! * sc;
     if (blk.has[LQ]) this.cq = Math.abs(blk.val[LQ]!) * sc;
@@ -2872,7 +2884,10 @@ export class Runner extends NcEmitter {
         reps = 1;
       } else reps = Math.round(blk.val[LK]!);
     }
-    if (this.cr === undefined) this.cr = this.absolute ? (this.xf ? this.progPos()[da]! : this.pos[da]! - this.off[da]!) : 0;
+    if (this.cr === undefined) {
+      this.crInc = !this.absolute;
+      this.cr = this.absolute ? (this.xf ? this.progPos()[da]! : this.pos[da]! - this.off[da]!) : 0;
+    }
     if (this.cz === undefined) {
       this.w.add('고정 사이클에 깊이(Z)가 없음', line);
       return;
@@ -2885,8 +2900,8 @@ export class Runner extends NcEmitter {
     const more = this.blockLoop();
     if (this.xf) {
       // 좌표 변환: 프로그램 좌표에서 구멍 자리·높이를 정하고 옮긴다
-      const rP = this.absolute ? this.cr : this.initLevelProg + this.cr;
-      const zP = this.absolute ? this.cz : rP + this.cz;
+      const rP = this.crInc ? this.initLevelProg + this.cr : this.cr;
+      const zP = this.czInc ? rP + this.cz : this.cz;
       const top = [0, 0, 0];
       const bot = [0, 0, 0];
       // 공구 축이 기울면(G68.2·Siemens ROT X/Y) 프로그램 좌표에서 구멍 길을 만들고 점마다 옮긴다
@@ -2910,15 +2925,8 @@ export class Runner extends NcEmitter {
       this.known = 7;
       return;
     }
-    let rD: number;
-    let zD: number;
-    if (this.absolute) {
-      rD = this.cr + this.off[da]!;
-      zD = this.cz + this.off[da]!;
-    } else {
-      rD = this.initLevel + this.cr;
-      zD = rD + this.cz;
-    }
+    const rD = this.crInc ? this.initLevel + this.cr : this.cr + this.off[da]!;
+    const zD = this.czInc ? rD + this.cz : this.cz + this.off[da]!;
     for (let k = 0; k < reps && more(); k++) {
       if (k > 0 && this.polarAgain) this.polarAgain();
       let x = this.pos[p0]!;
