@@ -101,6 +101,13 @@ function safeSet(key: string, v: string): void {
   }
 }
 
+/**
+ * 518차: 코드 찾기가 견주는 글 — 보이지 않는 글자(Unicode Default_Ignorable_Code_Point — U+200B·U+00AD·U+2060·U+FEFF·방향 글자 등)를 빼고 조합(NFC)을 맞춘다.
+ * 복사해 붙인 주석에 그런 글자가 끼거나 macOS에서 온 풀어쓴 한글(NFD)이면 보이는 글로 찾아도 「없음」이었다(W3C Character Model: String Matching — SKP 501·STEP 506차와 같게).
+ * 줄 글·고른 줄·저장은 원문 그대로다
+ */
+const seen = (s: string): string => s.normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+
 export class NcPanel {
   readonly el: HTMLElement;
   private readonly tabsEl: HTMLDivElement;
@@ -676,10 +683,10 @@ export class NcPanel {
 
   /**
    * 찾기 칸 글. 249차: NFKC로 「:줄 번호」·N 번호 꼴이면 그 글 — 일본어 입력기 전각 모드의 ：１２０·Ｎ１００·전각 공백(전에는 \d·:에 맞지 않아 글 찾기로 가 「없음」).
-   * 글 찾기는 친 그대로(주석의 한글 호환 자모 등을 NFKC가 바꾸지 않게)
+   * 글 찾기는 친 글자로(주석의 한글 호환 자모 등을 NFKC가 바꾸지 않게 — 518차: 보이지 않는 글자만 빼고 조합만 맞춤, seen)
    */
   private findQ(): string {
-    const q = this.findInput.value.trim();
+    const q = seen(this.findInput.value).trim();
     const n = q.normalize('NFKC');
     return /^(:\s*|N0*)\d+$/i.test(n) ? n : q;
   }
@@ -705,7 +712,7 @@ export class NcPanel {
         if (a === false) continue;
         if (a && !re) out.push(i);
         else {
-          const t = this.lineText(d, i);
+          const t = seen(this.lineText(d, i));
           if (re ? re.test(t) : t.toUpperCase().includes(needle)) out.push(i);
         }
       }

@@ -344,5 +344,6 @@ export function safeFileName(stem: string, ext: string): string {
     }
     s = cut.replace(/[\s.]+$/, '');
   }
-  return (s || 'opencad-nc') + ext;
+  // 518차: 보이는 글자가 없는 이름(U+200B 등뿐)도 빈 이름과 같게(SKP 501차와 같은 꼴 — 보이는 글자가 있으면 속의 보이지 않는 글자는 그대로)
+  return (s.replace(/\p{Default_Ignorable_Code_Point}/gu, '') ? s : 'opencad-nc') + ext;
 }

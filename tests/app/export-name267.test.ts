@@ -255,6 +255,10 @@ describe('safeFileName — 순수 함수(doc-late.ts)', () => {
       ['..', 'opencad-nc.png'],
       [' . . ', 'opencad-nc.png'],
       ['　', 'opencad-nc.png'],
+      // 518차: 보이는 글자가 없는 이름도 빈 이름과 같게(U+FEFF뿐은 빈칸 지우기로 전에도) — 보이는 글자가 있으면 그대로
+      ['\u200B', 'opencad-nc.png'],
+      ['\u00AD\u2060', 'opencad-nc.png'],
+      ['a\u200Bb', 'a\u200Bb.png'],
       ['.hidden', 'hidden.png'],
       ['part. ', 'part.png'],
       ['  a b  ', 'a b.png'],
