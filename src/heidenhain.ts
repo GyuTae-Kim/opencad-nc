@@ -18,7 +18,7 @@
  */
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, translateAffine, ZERO3, type Affine } from './affine';
 import { COORD_MAX, NcEmitter } from './emitter';
-import { ExprError, evalMprExpr } from './expr';
+import { ExprError, TNC_FUNCS, evalMprExpr } from './expr';
 import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
 
 const TAU = Math.PI * 2;
@@ -63,7 +63,19 @@ export interface HeidenhainOptions {
   machineOffset?: [number, number, number];
   /** 기계·읽기 설정(mm 기준, 앱 설정 — GcodeOptions.machine과 같음) */
   machine?: NcMachineOptions;
+  /** '/' 블록을 건너뛸지(기본 false = 실행 — GcodeOptions.blockDelete와 같음) */
+  blockDelete?: boolean;
 }
+
+/**
+ * 522차: 블록 머리 — 건너뛰기 표시 `/`(블록 번호 앞이나 뒤)와 블록 번호(평문 10, DIN/ISO N10 — 소문자도). 실행과 LBL·G98·BEGIN PGM을 찾는 자리가 함께 쓴다.
+ * `/POS1(…)`(PATTERN DEF의 숨긴 자리)의 `/`는 블록의 것이 아니다
+ */
+const HEAD = /^\s*(\/(?!\s*POS)\s*)?(?:N?\d+(?:\s+|$))?(\/(?!\s*POS)\s*)?/i;
+const headless = (t: string): string => t.slice(HEAD.exec(t)![0].length);
+/** 표지 블록의 이름: 평문 LBL 이름, DIN/ISO G98 L 번호 */
+const LBL = /^LBL\s+("[^"]*"|[^"\s;]+)/i;
+const LBL_ISO = /^G98\s+L\s*(\d+)\b/i;
 
 /** 프로그램 이름 → 비교용(따옴표·경로·확장자를 떼고 대문자): "TNC:\\DIR\\SUB1.H" → SUB1 */
 function pgmBase(s: string): string {
@@ -246,6 +258,8 @@ class HRunner extends NcEmitter {
     }
     this.tol = this.displayInch ? 0.0001 : 0.002;
     this.rapidFeed = this.displayInch ? 400 : 10000;
+    // 522차: 인치 프로그램의 F는 1/10 inch/min(TNC 620 사용 설명서 81760x-02 5.1절 166쪽 「Feed rate F」). 사이클의 이송 값(Q206·Q207 등)도 같은 F라 함께
+    if (this.displayInch) this.feedDiv = 10;
     if (opts.machine) {
       const mc = this.applyMachine(opts.machine);
       if (!opts.machineOffset && mc.offset) this.o = { ...opts, machineOffset: mc.offset };
@@ -361,9 +375,12 @@ class HRunner extends NcEmitter {
       j++;
       if (!cont || j >= this.src.lineCount) break;
     }
-    // 블록 번호 떼기(DIN/ISO는 블록 끝 * 도)
-    text = text.replace(/^\s*N?\d+(?:\s+|$)/, '').trim();
+    // 블록 머리(건너뛰기 표시·번호) 떼기(DIN/ISO는 블록 끝 * 도)
+    const hd = HEAD.exec(text)!;
+    text = text.slice(hd[0].length).trim();
     if (this.iso) text = text.replace(/\s*\*\s*$/, '').trim();
+    // 522차: 건너뛰기 스위치를 켰으면 `/` 블록을 실행하지 않는다 — 공구 정의(TOOL DEF·G99)만은 그대로(TNC 620 사용 설명서 81760x-02 16.7절 563쪽)
+    if ((hd[1] || hd[2]) && this.o.blockDelete && !/^(?:TOOL\s+DEF|G99)\b/i.test(text)) text = '';
     return { line: i, next: j, toks: tokenize(text), text };
   }
 
@@ -448,7 +465,7 @@ class HRunner extends NcEmitter {
       return (here ? here.names.includes(nm) : nm === pgmBase(this.name)) ? ['END PGM'] : [`CALL PGM ${m[1]}`];
     }
     // Q 공식(Q1 = …)은 그대로
-    if (/^Q[LRS]?\d+\s*=/.test(t)) return [t];
+    if (/^Q[LRS]?\d+\s*=/i.test(t)) return [t];
     // D 함수: D00 Q1 P01 +5 / D01 Q1 P01 Q2 P02 +3 / D09 P01 +Q1 P02 +10 P03 5
     if ((m = /^D(\d+)\s+(.*)$/i.exec(t))) return [this.isoFn(+m[1]!, m[2]!, line)];
     // 낱말: 글자 + 값(+5·-2.5·Q3·+Q3), L n,m(부르기)
@@ -716,6 +733,7 @@ class HRunner extends NcEmitter {
         if (/^Q[LRS]?\d+$/.test(k)) return this.q.get(k) ?? 0;
         return undefined;
       },
+      prefix: TNC_FUNCS,
     });
     // 53차: 넘침(1e300 * 1e300·1E999)·수가 아닌 값은 읽을 수 없는 블록으로(무한·NaN 좌표가 경로에 들어갔다 — 퍼징에서 찾음)
     if (!Number.isFinite(v)) throw new ExprError('값이 유한한 수가 아님(0으로 나눔·넘침)');
@@ -962,7 +980,9 @@ class HRunner extends NcEmitter {
     const s = findWord(T, 'S');
     if (s !== undefined) this.speed = Math.abs(this.value(s));
     const f = findWord(T, 'F');
-    if (f !== undefined && /^[+-]?[\d.Q]/i.test(f)) this.autoFeed = this.value(f);
+    // 522차: TOOL CALL의 F는 F AUTO의 값이면서 다음 F까지 쓰는 이송이다(TNC 620 사용 설명서 81760x-02 5.2절 182쪽 「The feed rate is effective until you program a new
+    // feed rate in a positioning or TOOL CALL block」). 전에는 F AUTO에만 써서, 이동에 F가 없는 프로그램은 이송 0으로 보고 시간에서 뺐다
+    if (f !== undefined && /^[+-]?[\d.Q]/i.test(f)) this.feed = this.autoFeed = this.value(f);
     const dr = findWord(T, 'DR');
     this.toolDR = dr !== undefined ? this.value(dr) : 0;
     this.changeTool(n, line);
@@ -1632,10 +1652,9 @@ class HRunner extends NcEmitter {
   private findLabel(name: string, at: number): number {
     if (!this.labels) {
       this.labels = new Map();
-      // 평문 LBL 이름, DIN/ISO G98 L 번호
-      const re = this.iso ? /^\s*(?:N?\d+\s+)?G98\s+L\s*(\d+)\b/i : /^\s*(?:N?\d+\s+)?LBL\s+("[^"]*"|[^"\s;]+)/i;
+      const re = this.iso ? LBL_ISO : LBL;
       for (let i = 0; i < this.src.lineCount; i++) {
-        const m = re.exec(sourceLine(this.src, i));
+        const m = re.exec(headless(sourceLine(this.src, i)));
         if (!m) continue;
         const key = `${this.multi ? this.sectionAt(i) : 0}:${m[1]!.toUpperCase()}`;
         if (!this.labels.has(key)) this.labels.set(key, i);
@@ -1648,7 +1667,6 @@ class HRunner extends NcEmitter {
   private pgmIndex(): { names: string[]; head: number; body: number; end: number; job: boolean }[] {
     if (this.pgms) return this.pgms;
     const out: { names: string[]; head: number; body: number; end: number; job: boolean }[] = [];
-    const reBegin = /^\s*(?:N?\d+\s+)?BEGIN\s+PGM\s+("[^"]*"|\S+)/i;
     const reIso = /^\s*%([^\s*;]+)\s+G7[01]\b/i;
     const jobs = jobFileLines(this.src);
     let last: (typeof out)[number] | null = null;
@@ -1660,14 +1678,14 @@ class HRunner extends NcEmitter {
         continue;
       }
       const t = sourceLine(this.src, i);
-      const m = reBegin.exec(t) ?? reIso.exec(t);
-      if (!m) continue;
+      const nm = (/^BEGIN\s+PGM\s+("[^"]*"|\S+)/i.exec(headless(t)) ?? reIso.exec(t))?.[1];
+      if (!nm) continue;
       if (last?.job && last.names.length === 1) {
         // 함께 연 파일의 머리: 파일 이름과 프로그램 이름 모두로 부를 수 있다
-        last.names.push(pgmBase(m[1]!));
+        last.names.push(pgmBase(nm));
         last.body = i + 1;
       } else {
-        last = { names: [pgmBase(m[1]!)], head: i, body: i + 1, end: this.src.lineCount, job: false };
+        last = { names: [pgmBase(nm)], head: i, body: i + 1, end: this.src.lineCount, job: false };
         out.push(last);
       }
     }
@@ -1762,8 +1780,8 @@ class HRunner extends NcEmitter {
 
   /** 줄 a와 b 사이에 LBL 0이 있는지 */
   private lbl0Between(a: number, b: number): boolean {
-    const re = this.iso ? /^\s*(?:N?\d+\s+)?G98\s+L\s*0\b/i : /^\s*(?:N?\d+\s+)?LBL\s+"?0"?\s*(?:;|$)/i;
-    for (let i = a + 1; i < b; i++) if (re.test(sourceLine(this.src, i))) return true;
+    const re = this.iso ? LBL_ISO : LBL;
+    for (let i = a + 1; i < b; i++) if (/^"?0"?$/.test(re.exec(headless(sourceLine(this.src, i)))?.[1] ?? '')) return true;
     return false;
   }
 

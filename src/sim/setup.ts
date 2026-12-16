@@ -42,7 +42,7 @@ export function blankComments(text: string, semicolon = true): string {
 const GCODE_TILT = /\b((?:G68\.[234]|G268|G43\.[45]|G53\.[16])(?![\d.])|TRAORI\b|CYCLE800\b|A?ROT\s+[XY](?=\s*=?\s*[-+.\d]))/i;
 const HEID_TILT = /\b(PLANE\s+(?!RESET\b)[A-Z]+|CYCL\s+DEF\s+19|M128|FUNCTION\s+TCPM)\b/i;
 const HEID_AXIS = /\bTOOL\s+CALL\b(?:\s+(?:\d+(?:\.\d+)?|"[^"\n]*"|'[^'\n]*'|[A-Z_][\w.]*))?\s+([XY])\b/i;
-const HEID_ISO_AXIS = /^\s*N?\d*\s*T\d+\s+(G1[89])\b/im;
+const HEID_ISO_AXIS = /^\s*\/?\s*N?\d*\s*\/?\s*T\d+\s+(G1[89])\b/im;
 
 function lineOf(text: string, index: number): number {
   let n = 0;
