@@ -395,7 +395,9 @@ export class NcPanel {
       if (k === focused) b.focus({ preventScroll: true });
     }
     // 137차: 몸통도 같은 꼴 — 초점이 몸통 칸에 있었으면 그 칸의 열쇠(지난번 그린 바로 뒤 적어 둔 것)
-    const key = this.keys.get(document.activeElement as Element);
+    // 521차: 그린 뒤에 더해진 칸(doc-late.ts moreList 「… n개 더 보기」)은 keys에 없어 제 data-key로
+    const had = document.activeElement as HTMLElement;
+    const key = this.keys.get(had) ?? `${had?.tagName}|${had?.dataset.key}`;
     const inBody = this.body.contains(document.activeElement);
     const scroll = this.body.scrollTop;
     const sameTab = this.body.dataset.tab === d.panelTab;

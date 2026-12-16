@@ -26,7 +26,8 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     상한에 닿지 않는 프로그램의 해석 결과는 예전과 같습니다
   - 판별은 괄호 주석을 떼고 봅니다. 낱말에 붙은 주석(N1(…)·T1M6(…)·G0X0(…))과 겹친 주석 "(… (SPOT))"도 주석이고,
     Siemens 함수 인수(CYCLE81(…)·=AC(…)·SIN(…))와 식 괄호(= 뒤)는 남깁니다. Siemens 표지가 하나뿐이면 Fanuc·LinuxCNC의 뚜렷한 표지
-    (O 번호 줄·# 변수·M98/G65 P·o-코드 부프로그램)가 없을 때만 Siemens로 읽습니다(표지가 둘 이상이거나 %_N_ 머리면 Siemens)
+    (O 번호 줄·# 변수·M98/G65 P·o-코드 부프로그램)가 없을 때만 Siemens로 읽습니다(표지가 둘 이상이거나 %_N_ 머리면 Siemens).
+    적는 꼴은 판별을 바꾸지 않습니다(521차) — 빈칸 없이 붙여 쓴 블록(N60G71P70Q110U.4W.1), CR만 쓴 줄 끝, 앞의 UTF-8 BOM, 소문자
   - Siemens Sinumerik(840D sl·828D 꼴, `src/siemens.ts` — %_N_…_MPF 머리·MCALL·CYCLE·T="…"·CR=·AC/IC·GOTOF·DEF·SUPA 등으로 판별):
     `;` 주석, 주소 = 식(X=R1*2), 축별 AC(…)/IC(…), CR=·I=AC(…)·AR=·CIP(I1/J1/K1)·TURN=, 극좌표 G110~G112 + AP·RP,
     공구 T="이름"·D·M6, R 매개변수·DEF 변수·PROC 매개변수와 식(SIN…ATAN2·POT·TRUNC·ROUND·MIN·MAX·DIV·MOD·비교·AND/OR/NOT),
@@ -157,6 +158,8 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     Haas G154 P1~P99·G110~G129는 추가 작업 좌표계(G54.1 P와 같은 번호 — Haas 방언에서만. Fanuc 계열의 G110~G129는 사용자 매크로일 수 있어 모르는 G)
   - G16/G15 극좌표(Fanuc): 평면 첫 축 = 반지름, 둘째 축 = 각(도). 반지름을 G90으로 주면 극 원점 = 작업 원점, G91이면 지금 자리,
     각은 G91이면 앞 각에 더함 — 이동·고정 사이클 모두(G91 각 + K 반복이면 반복마다 더 돌아 볼트 원)
+  - 고정 사이클에서 다시 적지 않은 Z·R은 앞에서 적은 높이 그대로입니다(521차) — 첫 구멍을 G90으로 뚫고 `G91 X10. K5`(Haas L)로 잇는 꼴도 모든 구멍의 바닥·R 높이가 같습니다.
+    LinuxCNC·Mach3만 남은 수를 그 블록의 거리 방식으로 다시 읽습니다
   - 고정 사이클 위치 결정은 컨트롤러처럼 지금 높이에서 구멍 자리로 옮긴 뒤 R 점으로(R보다 낮은 자리에서 시작하면 그 높이로 옮겨 가는 것을 그대로 보임).
     보링: G76 정밀 보링은 바닥에서 시프트 후 급속 복귀, 밀링 G87(Haas는 G77) 뒤 보링은 처음 높이에서 시프트 → 구멍 아래(R)로 →
     되돌려 위로 이송 → 시프트 → 늘 처음 높이로. 시프트는 Haas I·J(방향·양) 또는 Fanuc Q(평면 첫 축 + 방향, 소수점 없으면 최소 입력 단위 — 경고).
@@ -272,6 +275,8 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   위치마다 공작물 윗면은 사이클 Q203에 패턴의 Z를 더한 값입니다. 위치 사이는 부른 자리의 공구 축 높이와 2차 안전 거리(윗면 + Q204) 가운데 높은 쪽으로
   급속으로 올린 뒤 그 블록의 F(없으면 마지막 이송, FMAX면 급속)로 옮기고, GLOBAL DEF 125의 Q345=1이면 늘 2차 안전 거리로 옮깁니다(원점 이동·회전은 부를 때의 것).
   FRAME(테두리 꼴)·SEL PATTERN 점 표·공구 축 Z가 아닐 때는 경고만,
+  CYCL CALL POS X Y Z(DIN/ISO G79:G01 X Y Z — 521차): 적은 자리에서 마지막 사이클을 한 번 — 공구가 윗면(Q203)보다 위면 작업 평면 먼저, 아니면 안전 거리까지 올린 뒤 옮기고,
+  공구 축 좌표는 덧붙는 원점 이동, 블록의 F는 그 자리까지만,
   SL 사이클(HEIDENHAIN TNC 640 가공 사이클 프로그래밍 설명서 34059x-17 9장) 14 윤곽·20 윤곽 자료·21 예비 드릴·22 거친 깎기·23 바닥 다듬질·24 옆면 다듬질:
   사이클 14의 윤곽 부프로그램(LBL n … LBL 0, 12개까지)을 읽어 윤곽마다 포켓·섬을 가르고(공구 경로가 윤곽 안이면 포켓 — 시계 방향 + RR·반시계 + RL,
   밖이면 섬 — 9.1절 266쪽), 포켓의 합에서 섬을 뺀 면을 깎습니다(두 포켓에서 첫 포켓이 둘째 포켓 안에서 시작하면 겹친 곳만 — 9.3절 272쪽).
@@ -313,7 +318,7 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   PLANE·19 기울인 평면은 경고만
 - Heidenhain DIN/ISO(.i, "%이름 G71 *" 머리로 판별 — 띠로 알림): 블록을 대화식 블록으로 옮겨 같은 길로 읽음 —
   G00/G01, G02/G03(I·J·K = 절대 원 중심, R = 반지름), G05·G06(접선), G10~G13·G15 극좌표(R·H), G29(마지막 자리를 극으로),
-  G40~G42, G90/G91, G30/G31 공작물, G99 T L R 공구 정의, T G17 S 공구 호출, G2xx + Q 줄 사이클과 G79·M99, G83/G84 옛 사이클,
+  G40~G42, G90/G91, G30/G31 공작물, G99 T L R 공구 정의, T G17 S 공구 호출, G2xx + Q 줄 사이클과 G79·G79:G01·M99, G83/G84 옛 사이클,
   G24 R(모따기)·G25 R(둥글리기 — 대화식 CHF·RND와 같음),
   G54(원점 이동)·G28(대칭)·G73(회전)·G72(배율), G98 L n 표지·L n,m 부르기, D00~D13 Q 함수, G04 F 휴지, G38, 끝 %이름,
   SL 사이클 G37(사이클 14 — 표지는 P01 1 P02 2 꼴의 P 값으로 읽음)·G120~G125(사이클 20~25)·G270(사이클 270)·G275·G276(사이클 275·276)
@@ -769,7 +774,7 @@ const { parsed, scene } = loadNcFile('part.nc', bytes); // 형식은 앞부분·
 
 형식별 함수(`parseGcode`, `parseHeidenhain`, `parseMpr`, `parsePgi`, `parseKdtXml`, `ncToScene`, `mprToScene`)와 확장자 목록(`NC_EXTENSIONS` 등), `isPanelKind`도 `src/index.ts`에서 내보냅니다.
 
-형식 판별은 `detectNcFormat(name, bytes)`입니다. 내용을 먼저 보고(MPR·PGI·KDT XML 뿌리·Heidenhain 표지), 다음에 확장자, 그래도 모르면 G·M 낱말과 좌표가 셋 이상씩 보일 때 G-code이고,
+형식 판별은 `detectNcFormat(name, bytes)`입니다. 내용을 먼저 보고(MPR·PGI·KDT XML 뿌리·Heidenhain 표지), 다음에 확장자, 그래도 모르면 G·M 낱말과 좌표가 셋 이상씩 보일 때 G-code이고(붙여 쓴 글은 줄 첫 낱말이 G인 줄로 셈 — 521차),
 정하지 못하면 `null`입니다(`.xml`은 확장자만으로 정하지 않음). `parseNcFile`·`loadNcFile`은 `kind`를 주지 않았는데 `null`이면 G-code로 읽고, `combineNcFiles`도 그런 파일을 G-code로 보고 잇습니다.
 그래서 판재가 아닌 XML(`detectNcFormat('a.xml', '<config/>')`는 `null`)이나 woodWOP MPRX도 오류 없이 `kind: 'gcode'` 결과로 돌아옵니다.
 뷰어 앱처럼 막으려면 먼저 `detectNcFormat`이 `null`인지 보십시오 — 뷰어 앱은 `src/app/payload.ts` `checkNcInput`으로 빈 파일·이진 파일·MPRX·판재가 아닌 XML,
@@ -7518,6 +7523,27 @@ messageerror는 240차 글 그대로, 335차 꼴 끝낸 A 워커의 늦은 error
 새 원문 둘(「… {0}개 더 보기」·경고 안전장치), 쓰지 않게 된 원문 셋을 뺌. 시험(실제 앱과 단위): `tests/app/biglist338.test.ts`·`tests/app/job.test.ts`·`tests/job.test.ts`·`tests/app/sharehtml.test.ts`·`tests/app/bidi328.test.ts`·
 `tests/sim-setup.test.ts`·`tests/app/protocol-doc.test.ts`에 더함 — 고치기 전 21 실패(동작 16, 표·사전·서명 5). 새 시험 파일 0, 첫 화면 JS 59,716 → 59,684 B(−32 B).
 
+521차는 「뜻이 같은 프로그램은 같은 공구 경로여야 한다」로 해석기 결함을 찾았습니다. 시험 파일 속 프로그램 1,039개(형식 여섯)를 뽑아 컨트롤러가 같은 것으로 읽는 변형 서른몇 가지(줄 끝·BOM·탭·
+빈칸 넣기와 빼기·소문자·앞자리 0·소수 끝 0·`+`·낱말 차례·`/`·블록 번호·주석·빈 줄)로 바꾸어 앱과 같은 설정으로 해석한 결과 전부를 견주고(변형 15,285번), 같은 길을 다른 명령으로 적은 묶음 52개
+(절대·증분, 원호 I·J와 R, 인치·밀리, 부르기와 펼치기, 사이클 모달, 원점·회전·대칭, 방언 넷)도 견줬습니다. 어긋난 것 가운데 셋을 고쳤습니다.
+① 판별이 적는 꼴을 탔습니다(`src/text.ts` `detectionHead`, `src/gcode.ts` `detectCode`, `src/xml.ts` `xmlRootName`, `src/index.ts`):
+- 빈칸 없이 붙여 쓴 글(`N60G71P70Q110U.4W.1F0.25`): 판별 정규식이 낱말 앞의 빈칸이나 낱말 경계를 봐서 G96·G71 P Q·G18을 놓쳤습니다. 붙여 쓴 선반 프로그램이 밀링으로 읽혀 X 지름을 그대로 좌표로 그리고
+  (두 배) 선반 사이클이 없었고, 확장자 없는 이름(O0012)이면 「NC 프로그램으로 보이지 않습니다」로 열지 않았습니다. LinuxCNC 설명서(G-code Overview): 「Spaces and tabs are allowed anywhere on a line of code and
+  do not change the meaning of the line, except inside comments.」
+- BOM으로 시작하는 KDT XML: 앞부분을 바이트 그대로 푼 글에 BOM이 남아 뿌리를 찾지 못하고 「WangShi PGI·KDT XML이 아닌 XML 파일입니다」로 거절했습니다. W3C XML 1.0 4.3.3절: 「entities encoded in UTF-8 MAY begin with
+  the Byte Order Mark」, 「This is an encoding signature, not part of either the markup or the character data of the XML document.」
+- CR만 쓴 줄 끝: 줄 나누기(`splitLines`)는 CR도 받는데 판별은 LF만 줄 끝으로 봐서, 첫 `;` 주석 뒤를 모두 버리고 Sinumerik 파일을 ISO로 읽었습니다. 소문자 `o1001`은 방언 이름만 달랐습니다.
+② 고정 사이클의 남은 Z·R(`src/gcode.ts` `doCycle`): 첫 구멍을 G90으로 뚫고 `G91 X10. K5`로 잇는 흔한 꼴에서, 앞 블록의 Z·R 수를 G91로 다시 읽어 둘째 구멍부터 모두 처음 높이 위 공중에 그렸습니다(경고 없음).
+  이제 적은 블록의 G90/G91로 높이를 정하고 다시 적을 때까지 그대로 둡니다. 근거: SINUMERIK 840D sl 설명서의 G73~G89 절(ManualsLib 1648696, 77쪽) 「The complete parameter assignment of the drilling cycles must be programmed only
+  during the selection」와 간격이 같은 구멍을 G91과 K로 잇는 절, 검색 요지로 MMS Online 「A few tricks with machining center canned cycles」(G81 R0.1 Z-0.15 G99 뒤 G91 X0.5 L49 — 본문은 열리지 않음).
+  LinuxCNC는 원본(`interp_cycles.cc`)이 남은 수를 `r = block->r_number + old_cc`로 다시 읽어 전과 같이 두고, 같은 뿌리인 Mach3도 그대로 둡니다(결정 12-16 — 원칙: 근거 없는 쪽은 그림 그대로).
+③ Heidenhain `CYCL CALL POS X Y Z`(`src/heidenhain.ts` `cycleCallPos`): 좌표를 경고 없이 버리고 지금 자리에 구멍을 그렸습니다. 설명서(TNC 640 사이클 프로그래밍 34059x-01 45쪽) 「The starting point of the cycle is the
+  position that you defined in the CYCL CALL POS block」대로 그 자리에서 부릅니다 — 윗면보다 위면 작업 평면 먼저, 아니면 공구 축을 먼저, 공구 축 좌표는 덧붙는 원점 이동, F는 시작점까지만, 시작점을 받는 사이클(212 등)은 더함.
+  DIN/ISO `G79:G01 X Y Z`도 같은 길입니다(검색 요지 — iTNC 530 ISO 설명서).
+520차가 남긴 것: 「… n개 더 보기」로 이은 줄에 초점을 둔 채 깎기 계산 사건이 탭을 다시 그리면 초점이 그 줄을 잃고 「깎기」 탭 버튼으로 갔습니다(실제 앱에서 셈 — 처음부터 있던 줄은 그대로). 이은 줄에도 칸 열쇠를 두어
+그 줄에 남습니다(`doc-late.ts` `moreList`, `panel.ts` `render`).
+시험: 새 파일 `tests/equivalent521.test.ts`(씨앗 13개 × 변형과 같은 길 묶음 24개, 로컬 0.3초 — 뜻이 달라져 뺀 변형과 까닭은 파일 머리), `tests/app/sim.test.ts`에 초점 하나 — 고치기 전 20 실패. 새 원문 0, 첫 화면 JS 59,684 → 59,701 B(+17 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -9257,6 +9283,11 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   실기 확인 거리: 경고가 수천인 G-code를 휴대폰에서 열고 정보 탭 「… n개 더 보기」를 끝까지 눌러 굴릴 때 버벅이는지, VoiceOver·NVDA가 누른 뒤 새로 보인 첫 줄을 읽는지.
   판단 거리: 공구 이름·프로그램 이름 80자 자름(G-code 주석 — 온 글은 코드 줄에 있음), 판단 띠의 찾지 못한 프로그램 이름 6개 뒤 「…」(온 목록은 정보 탭·해석 경고).
   남은 것: 공구 표·가공 표 가상화(338차 줄), 504차 남음 다음 줄(330차부터), 519차 남은 것 그대로.
+- 뜻이 같은 프로그램(521차 — 위 개발 521차 문단): 같은 글을 다르게 적은 변형과 같은 길을 다른 명령으로 적은 묶음을 견주는 시험 틀(`tests/equivalent521.test.ts`)을 두고, 판별이 적는 꼴(붙여 쓰기·BOM·CR)을 타던 것·
+  고정 사이클의 남은 Z·R을 G91로 다시 읽던 것·`CYCL CALL POS`의 좌표를 버리던 것을 고침. 「… n개 더 보기」로 이은 줄의 초점도(520차 남은 것). 첫 화면 JS 59,684 → 59,701 B(+17 B).
+  틀에서 어긋남을 보고 남긴 것(다음 거리): Heidenhain 블록 앞 `/`(건너뛰기 표시)가 든 블록은 「알 수 없는 블록」으로 이동이 빠짐, `/1 N99`처럼 번호 붙은 `/` 뒤의 N은 GOTO·G71 P Q가 찾지 못함(`/N99`는 찾음),
+  Heidenhain 인치 프로그램의 F를 inch/min로 읽음(1/10 inch/min이라는 설명서 문장을 아직 읽지 못함), `TOOL CALL … F`만 있고 이동에 F가 없으면 이송 0으로 시간에서 뺌,
+  LinuxCNC 극좌표 낱말 `@`·`^`는 읽을 수 없는 블록(알림 있음), 소문자 DIN/ISO의 끝 블록 `n99999 %이름`을 끝으로 읽지 않음.
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z

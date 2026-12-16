@@ -8,6 +8,7 @@
  * - 문서가 중간에 끊기거나 닫는 태그가 어긋나도 그때까지 읽은 요소를 돌려주고 problems에 적는다. 닫히지 않은
  *   요소는 endLine = -1이다.
  */
+import { HEAD_BOM } from './text';
 
 export interface XmlElement {
   name: string;
@@ -263,7 +264,8 @@ export function xmlAttr(el: XmlElement, name: string): string | undefined {
  * MPR 매크로 줄(`<100 \WerkStck\`)처럼 '<' 뒤가 이름이 아닌 글은 XML로 보지 않는다.
  */
 export function xmlRootName(head: string): string | null {
-  let i = head.charCodeAt(0) === 0xfeff ? 1 : 0;
+  // 521차: 부르는 곳은 앞부분 바이트를 latin1로 풀어 준다 — UTF-8 BOM이 ï»¿로 남아 BOM 있는 KDT XML을 「이 앱의 XML이 아님」으로 거절했다(XML 1.0 4.3.3절 — UTF-8 문서는 BOM으로 시작해도 됨)
+  let i = HEAD_BOM.exec(head)?.[0].length ?? 0;
   for (;;) {
     while (i < head.length && /\s/.test(head[i]!)) i++;
     if (head[i] !== '<') return null;

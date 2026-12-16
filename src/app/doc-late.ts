@@ -310,7 +310,13 @@ export function moreList(d: Pick<NcDoc, 'shown'>, key: string, list: HTMLElement
   const shown = (d.shown ??= {});
   let at = 0;
   const add = (to: number): void => {
-    for (; at < to && at < total; at++) list.append(item(at));
+    for (const late = at > 0; at < to && at < total; at++) {
+      const row = item(at);
+      // 521차: 탭을 그린 뒤 이은 줄은 panel.ts render의 칸 열쇠에 없다 — 깎기 계산 사건이 탭을 다시 그릴 때 초점이 그 줄을 잃고 탭 버튼으로 갔다. 번역층이 옮기기 전 글을 열쇠로 둔다
+      const b = late ? row.querySelector('button') : null;
+      if (b) b.dataset.key = b.textContent!;
+      list.append(row);
+    }
   };
   add(shown[key] ?? first);
   if (at >= total) return [list, null];
