@@ -10,7 +10,7 @@
  */
 import { isPanelKind, type PanelFileKind } from './extensions';
 import { detectGcodeDialect } from './gcode';
-import { JOB_FILE_MARK } from './model';
+import { JOB_FILE_MARK, jobMarkName } from './model';
 import { detectionHead } from './text';
 
 /** 판재 형식(MPR·PGI·XML)은 잇지 않는다(파일 하나가 판 하나) */
@@ -68,9 +68,9 @@ function calls(text: string): string[] {
   return out;
 }
 
-/** 주석 구분 줄(G-code는 괄호, Siemens·Heidenhain은 ;) */
+/** 주석 구분 줄(G-code는 괄호, Siemens·Heidenhain은 ;). 주석을 끝내거나 줄을 나누는 글자와 %는 %XX로(되돌리기 — model.ts jobMarkName) */
 function markLine(name: string, semicolon: boolean): string {
-  const n = baseName(name).replace(/[()\r\n]/g, '_');
+  const n = name.replace(/^.*[\\/]/, '').replace(/[()\r\n%]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
   return semicolon ? `; ${JOB_FILE_MARK} ${n}\n` : `(${JOB_FILE_MARK} ${n})\n`;
 }
 
@@ -144,11 +144,12 @@ function markName(b: Uint8Array, s: number, e: number): string | null {
   while (k < e && b[k] === 32) k++;
   if (e - k < JOB_FILE_MARK.length) return null;
   for (let j = 0; j < JOB_FILE_MARK.length; j++) if (b[k + j] !== JOB_FILE_MARK.charCodeAt(j)) return null;
-  return new TextDecoder()
+  const n = new TextDecoder()
     .decode(b.subarray(k + JOB_FILE_MARK.length, e))
     .replace(/\r$/, '')
     .replace(/\)\s*$/, '')
     .trim();
+  return jobMarkName(n);
 }
 
 /**

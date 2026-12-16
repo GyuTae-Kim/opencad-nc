@@ -119,14 +119,14 @@ describe('소재 기본값', () => {
         { move: 1, line: 1, depth: 0.5 },
         { move: 2, line: 2, depth: 2 },
       ],
-      total: 2,
       skipped: 1,
     });
     expect(rapidEventRows(ev, line, [{ text: '공작물 윗면(Z0)보다 낮은 높이에서 급속 수평 이동', line: 2, lines: [] }]).skipped).toBe(1);
-    // 130차: 목록은 max 줄에서 자르고, total은 자르기 전 줄 수(뺀 줄은 세지 않음 — 깎기 탭 묶음 제목과 「그 밖 N곳」)
-    expect(rapidEventRows(ev, line, [], 1)).toEqual({ rows: [{ move: 1, line: 1, depth: 0.5 }], total: 3, skipped: 0 });
+    // 520차: 줄은 자르지 않는다(전에는 200줄까지 — 나머지는 깎기 탭의 「… n개 더 보기」가 잇는다)
+    const many = Array.from({ length: 450 }, (_, i) => ({ move: i, depth: 1 }));
+    expect(rapidEventRows(many, many.map((e) => e.move), []).rows.map((r) => r.line)).toEqual(many.map((e) => e.move));
     // 131차: 워커가 2,000개 뒤 사건을 이동 번호·깊이 배열(moreEvents)로 보내면 같은 차례로 이어 센다 — 모든 사건을 객체로 준 것과 같다
-    expect(rapidEventRows(ev.slice(0, 1), line, warn, 200, { move: Int32Array.of(2, 3, 4), depth: Float64Array.of(1, 2, 3) })).toEqual(rapidEventRows(ev, line, warn));
+    expect(rapidEventRows(ev.slice(0, 1), line, warn, { move: Int32Array.of(2, 3, 4), depth: Float64Array.of(1, 2, 3) })).toEqual(rapidEventRows(ev, line, warn));
   });
 
   it('절삭 이동·쓰인 공구', () => {
@@ -186,6 +186,14 @@ describe('공구 표', () => {
     const h: NcProgram = parseHeidenhain('0 BEGIN PGM T MM\n1 TOOL DEF 7 L+0 R+4\n2 TOOL CALL 7 Z S3000\n3 L X+0 Y+0 Z+5 R0 FMAX\n4 L Z-2 F100\n5 END PGM T MM\n');
     const hr = simToolRows({ tools: h.tools, units: 'mm', used: [7], lineAt: (i) => sourceLine(h.source, i), lineCount: h.source.lineCount }, {});
     expect(hr[0]!.tool).toMatchObject({ kind: 'flat', diameter: 8 });
+  });
+
+  it('520차: 머리 주석의 공구 목록이 300줄을 넘어도 끝 공구까지 모서리 R을 읽는다(주석이 이어지는 동안 — 첫 코드 줄에서 멈춤)', () => {
+    const T = Array.from({ length: 340 }, (_, i) => i + 1);
+    const text = [...T.map((t) => `(T${t} D=10. CR=1.5 - BULLNOSE END MILL)`), 'G21 G90', 'T1 M6', 'G0 X0 Y0 Z5', 'G1 Z-1 F100', 'T340 M6', 'G0 X1', 'G1 X9', 'G0 Z5', '(T2 CR=4.)', 'M30'].join('\n');
+    const p = parseGcode(text);
+    const rows = simToolRows({ tools: p.tools, units: 'mm', used: [1, 340], lineAt: (i) => sourceLine(p.source, i), lineCount: p.source.lineCount }, {});
+    expect(rows.map((r) => [r.number, r.tool.kind, r.tool.corner])).toEqual([[1, 'bull', 1.5], [340, 'bull', 1.5]]);
   });
 
   it('124차: 이름으로 부른 공구의 사용자 표 열쇠는 이름(name:이름) — 파일 안 차례 번호(100000…) 열쇠 값은 쓰지 않고, 빈 이름·번호 공구는 번호 글 그대로', () => {

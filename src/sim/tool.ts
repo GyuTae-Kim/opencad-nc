@@ -92,7 +92,7 @@ function commentsOf(line: string): string[] {
 
 /**
  * 파일 주석에서 공구마다 모서리 반지름·종류 낱말을 찾는다(해석기는 이름에서 CR= 같은 값을 뺀다).
- * 머리(처음 300줄)의 "T1 D=6. CR=0.5 …" 꼴 공구 목록과, 공구가 처음 나온 줄 둘레(앞 두 줄 ~ 뒤 한 줄)의 주석을 본다
+ * 머리(처음 300줄과 그 뒤로 주석이 이어지는 동안 — 520차: 공구가 수백이면 301째 줄부터 빠져 모서리 R·종류를 잃었다)의 "T1 D=6. CR=0.5 …" 꼴 공구 목록과, 공구가 처음 나온 줄 둘레(앞 두 줄 ~ 뒤 한 줄)의 주석을 본다
  */
 export function toolHintsFromSource(lineAt: (i: number) => string, lineCount: number, tools: readonly Pick<NcTool, 'number' | 'firstLine'>[]): Map<number, { corner?: number; text: string }> {
   const out = new Map<number, { corner?: number; text: string }>();
@@ -103,9 +103,10 @@ export function toolHintsFromSource(lineAt: (i: number) => string, lineCount: nu
     cur.text = cur.text ? `${cur.text} ${c}` : c;
     out.set(n, cur);
   };
-  const head = Math.min(lineCount, 300);
-  for (let i = 0; i < head; i++) {
-    for (const c of commentsOf(lineAt(i))) {
+  for (let i = 0; i < lineCount; i++) {
+    const cs = commentsOf(lineAt(i));
+    if (i >= 300 && !cs.length) break;
+    for (const c of cs) {
       const m = /(?:^|[^A-Z0-9])T\s*(\d{1,6})(?![\d.])/i.exec(c);
       if (m) put(Number(m[1]), c);
     }

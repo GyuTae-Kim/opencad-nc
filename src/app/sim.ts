@@ -14,6 +14,7 @@
  *   패널을 닫으면 3D 보기 아래에 같은 단추의 띠(재생 띠 자리)를 보인다.
  */
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
+import { docLate } from './core';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { calm, fileSpan, h, mixSpan, toast, undoToast } from './dom';
 import type { FileText } from './filetext';
@@ -1188,20 +1189,18 @@ export class SimView {
     // 급속이 소재를 지난 줄
     const ev: SimEvent[] = this.last?.events ?? [];
     if (this.on && ev.length && d.nc) {
-      // 130차: 목록은 200줄에서 자르고(rapidEventRows), 묶음 제목은 자르기 전 줄 수 — 자르면 목록 밑에 남은 수(시뮬레이션하지 않은 가공 「그 밖 N개」와 같은 꼴)
-      // 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다
-      const { rows, total, skipped } = rapidEventRows(ev, d.nc.moves.line, d.nc.warnItems, undefined, this.last?.moreEvents);
-      const list = h('ul', { class: 'warn-list' });
-      for (const r of rows) {
+      // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
+      const { rows, skipped } = rapidEventRows(ev, d.nc.moves.line, d.nc.warnItems, this.last?.moreEvents);
+      const li = (i: number): HTMLElement => {
+        const r = rows[i]!;
         const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, r.line), 'ln'), h('span', { class: 'msg' }, `깊이 ${fmtNum(r.depth)} ${u}`));
         b.addEventListener('click', () => this.host.selectLine(r.line, [r.move], true));
-        list.append(h('li', {}, b));
-      }
+        return h('li', {}, b);
+      };
       body.append(
         group(
-          `급속 이동이 소재를 지남 ${fmtInt(total)}곳`,
-          rows.length ? list : null,
-          total > rows.length ? h('p', { class: 'hint' }, `그 밖 ${fmtInt(total - rows.length)}곳은 목록에 넣지 않았습니다.`) : null,
+          `급속 이동이 소재를 지남 ${fmtInt(rows.length)}곳`,
+          ...(rows.length ? docLate().moreList(d, 'rapid', h('ul', { class: 'warn-list' }), rows.length, 200, li) : []),
           skipped ? h('p', { class: 'hint' }, `해석 경고에 이미 있는 줄 ${fmtInt(skipped)}곳은 뺐습니다.`) : null,
           h('p', { class: 'hint' }, '급속이 깎은 자리는 빨갛게 그립니다(지금 재생 자리까지).'),
         ),
@@ -1560,14 +1559,14 @@ export class SimView {
       if (!list) continue;
       // 163차: 까닭 머리는 그 밑 가공 목록의 제목 — 굵은 글 모양만이 아니라 제목 요소로(묶음 제목 h3 밑 단계 4 — 화면 읽기의 제목 이동·목록에 든다, WCAG 1.3.1)
       sec.append(h('h4', { class: 'sim-skip-head' }, h('b', {}, PANEL_SKIP_TEXT[code]), ' ', h('span', { class: 'dim' }, `${fmtInt(list.length)}개`)));
-      const ul = h('ul', { class: 'warn-list' });
-      for (const s of list.slice(0, 50)) {
+      const li = (i: number): HTMLElement => {
+        const s = list[i]!;
         const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 가공을 고릅니다' }, h('span', { class: 'ln' }, `가공 ${s.op + 1}`), this.opName(this.host.doc?.kind === 'mpr' ? { file: s.label } : s.label, 'msg'));
         b.addEventListener('click', () => this.host.selectMprOp(s.op, true));
-        ul.append(h('li', {}, b));
-      }
-      sec.append(ul);
-      if (list.length > 50) sec.append(h('p', { class: 'hint' }, `그 밖 ${fmtInt(list.length - 50)}개는 가공 탭에서 보십시오.`));
+        return h('li', {}, b);
+      };
+      // 520차: 50개 밖은 「그 밖 N개는 가공 탭에서」였는데 가공 탭에는 까닭이 없어 어느 가공인지 알 수 없었다 — 이 목록에서 끝까지
+      for (const el of docLate().moreList(this.host.doc!, code, h('ul', { class: 'warn-list' }), list.length, 50, li)) if (el) sec.append(el);
     }
     if (src.disabled) sec.append(h('p', { class: 'hint' }, `꺼진 가공 ${fmtInt(src.disabled)}개는 깎지 않습니다.`));
     body.append(sec);

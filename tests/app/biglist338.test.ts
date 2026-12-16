@@ -6,6 +6,8 @@
  * 맞는지 — 해석·자료는 자르지 않고 보이는 DOM만 나눠 그린다. 감사 표는 .runtime/r338/progress.md 1절(L1~L16).
  * 실제 앱(jsdom·가짜 뷰어·해석은 진짜 parseForView — structure306·inp288 꼴), 시험 글은 시험 안에서 만든다(파일 픽스처 0). 어긴 것은 목록 전체를 메시지로
  * (잰 마디 수도 메시지에 — 통과하면 찍지 않아 CI 로그 잡음 0).
+ * 520차(④ — 「자르지 말 것」): 해석 경고(모으기 300·목록 300·글마다 줄 200)·보정 구간 20·선반 공구 칸 12·찾지 못한 프로그램 20·한 줄의 이동 5,000 한도를 거둔 것과,
+ * 판재 문서의 코드 줄을 어느 길로 골라도 같은 가공이 골라지는 것(누름·찾기·↑↓·경고·자동화 API)을 맨 아래 묶음에서 본다.
  * 기다림은 vi.waitFor(마감 시간 안 조건 — ci-guard 13번), 받는 조각은 미리(5번), 깎기 시계는 useSimTimers(18번), 전역 가짜·듣개는 파일 끝에 되돌린다(19번).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +25,9 @@ const fake = vi.hoisted(() => {
     keyboardCursor = null;
     viewCubeRect = null;
     private sc: { lines?: { group?: string }[] } | null = null;
+    /** 520차: 지금 선분 강조의 선분 수·항목 강조 id */
+    segs = 0;
+    lit: string[] = [];
     constructor(host: HTMLElement) {
       const wrap = document.createElement('div');
       wrap.className = 'v3d';
@@ -34,6 +39,12 @@ const fake = vi.hoisted(() => {
     }
     setScene(s: { lines?: { group?: string }[] }): void {
       this.sc = s;
+    }
+    setHighlightSegments(p: Float32Array | null): void {
+      this.segs = (p?.length ?? 0) / 6;
+    }
+    highlight(ids: string[] | null): void {
+      this.lit = ids ?? [];
     }
     setMeasureMode(on: boolean): void {
       this.measureMode = on;
@@ -84,8 +95,12 @@ vi.mock('../../src/app/client', async () => {
   return { ParseWorkerClient };
 });
 
+import type { SceneIssue } from 'opencad-viewer3d';
 import { NcViewerApp } from '../../src/app/app';
+import { loadViewerCore } from '../../src/app/core';
+import { sceneIssueGroup } from '../../src/app/panel-info';
 import { RecentStore } from '../../src/app/recent';
+import { NcWarnings } from '../../src/model';
 import { VirtualList } from '../../src/view/vlist';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
@@ -237,10 +252,10 @@ describe('338차 ①② G-code 1천·1만 줄(+ 판재 가공 100·1,000개) —
       warnHead: warn.querySelector('h3')!.textContent ?? '',
       groups: inBody('.groups .group-item'),
     };
-    // L3: 머리 글이 전체 수 — 목록이 그보다 짧으면 끝에 「처음 300개만 보입니다.」
+    // L3: 머리 글이 전체 수 — 목록이 그보다 짧으면(한 번에 300개까지 그림) 끝에 나머지를 잇는 「… n개 더 보기」(520차 — 전에는 「처음 300개만 보입니다.」)
     const total = Number(/([\d,]+)개/.exec(info.warnHead)?.[1]?.replace(/,/g, '') ?? NaN);
-    if (!(info.warnLis <= 300)) bad.push(`경고 목록 li ${info.warnLis}(300 한도)`);
-    if (total !== info.warnLis && !/처음 300개만/.test(warn.textContent ?? '')) bad.push(`경고 머리 「${info.warnHead}」인데 목록 ${info.warnLis}개 — 잘림 안내 없음`);
+    if (!(info.warnLis <= 300)) bad.push(`경고 목록 li ${info.warnLis}(한 번에 300)`);
+    if (total !== info.warnLis && !warn.textContent?.endsWith(`… ${total - info.warnLis}개 더 보기`)) bad.push(`경고 머리 「${info.warnHead}」인데 목록 ${info.warnLis}개 — 나머지를 볼 길 없음`);
     await tab('tools', 'table.tools tbody tr');
     const toolTab = { all: nodes(), rows: inBody('table.tools tbody tr'), els: inBody('table.tools tbody *') };
     // L8: 판재 가공 표(가공 n/10개)
@@ -345,8 +360,8 @@ describe('338차 ③ 키보드로 끝·찾은 줄까지 — 가상 목록·찾�
   });
 });
 
-describe('338차 ② 잘라 보이는 보정 구간 목록(L5)', () => {
-  it('구간 25 가운데 20을 그린 목록: 항목마다 aria-setsize 25·aria-posinset 1~20', async () => {
+describe('338차 ② 나눠 보이는 보정 구간 목록(L5)', () => {
+  it('구간 25 가운데 20을 그린 목록: 항목마다 aria-setsize 25·aria-posinset 1~20, 「… 5개 더 보기」로 25까지(520차)', async () => {
     const app = makeApp();
     expect(await app.openBuffer('comp.nc', enc(compNc(25)), { comp: true })).toBe(true);
     await tab('info', '[role="list"] [role="listitem"]');
@@ -357,5 +372,157 @@ describe('338차 ② 잘라 보이는 보정 구간 목록(L5)', () => {
       pos: items.map((i) => i.getAttribute('aria-posinset')).join(','),
       uncaught,
     }).toEqual({ n: 20, sizes: ['25'], pos: Array.from({ length: 20 }, (_, i) => i + 1).join(','), uncaught: [] });
+    const more = moreButton();
+    expect(more?.textContent).toBe('… 5개 더 보기');
+    more!.focus();
+    more!.click();
+    const all = [...document.querySelectorAll<HTMLElement>('.panel-body [role="list"] > [role="listitem"]')];
+    // 버튼이 없는 항목이라 초점은 새로 보인 첫 항목(21번째)
+    expect([all.map((i) => i.getAttribute('aria-posinset')).join(','), moreButton(), document.activeElement === all[20]]).toEqual([Array.from({ length: 25 }, (_, i) => i + 1).join(','), undefined, true]);
+  });
+});
+
+// ───────────────────────── 520차 ─────────────────────────
+const moreButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('.panel-body button')].find((b) => /더 보기$/.test(b.textContent ?? ''));
+const fakeViewer = (app: NcViewerApp): { segs: number; lit: string[] } => app.viewer as unknown as { segs: number; lit: string[] };
+
+describe('520차 ④ 자르지 않음 — 나머지를 끝까지 볼 길', () => {
+  it('해석 경고 2,500가지: 머리 수 = 상태 = 모은 글 모두, 「… n개 더 보기」로 끝 글(맨 끝 줄의 경고)까지, 탭을 다시 열어도 이은 만큼, 초점은 새로 보인 첫 줄', async () => {
+    const app = makeApp();
+    const N = 2500;
+    const text = `G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\n${Array.from({ length: N }, (_, i) => `G10 L${1000 + i} P1\n`).join('')}G1 X10\nM30\n`;
+    expect(await app.openBuffer('warn.nc', enc(text))).toBe(true);
+    const n = app.doc!.nc!.warnItems.length;
+    expect(app.doc!.nc!.warnItems.filter((w) => /^G10 L\d+은\(는\) 무시함/.test(w.text)).length).toBe(N);
+    expect(window.opencadApp!.state.warnings).toBe(n);
+    await tab('info', '.warn-list li');
+    const lis = (): HTMLElement[] => [...groupBy(/^해석 경고/)!.querySelectorAll('li')];
+    expect([groupBy(/^해석 경고/)!.querySelector('h3')!.textContent, lis().length, moreButton()?.textContent]).toEqual([`해석 경고 ${n.toLocaleString('ko-KR')}개`, 300, `… ${(n - 300).toLocaleString('ko-KR')}개 더 보기`]);
+    moreButton()!.focus();
+    moreButton()!.click();
+    expect([lis().length, document.activeElement === lis()[300]!.querySelector('button'), moreButton()?.textContent]).toEqual([1300, true, `… ${(n - 1300).toLocaleString('ko-KR')}개 더 보기`]);
+    await tab('code', '.code-list .vlist-row');
+    await tab('info', '.warn-list li');
+    expect(lis().length).toBe(1300);
+    while (moreButton()) moreButton()!.click();
+    expect(lis().length).toBe(n);
+    // 끝 글을 누르면 그 줄로(글이 난 줄)
+    const last = lis().find((li) => li.textContent!.includes(`G10 L${999 + N}`))!;
+    last.querySelector('button')!.click();
+    expect([window.opencadApp!.state.selLine, uncaught]).toEqual([2 + N, []]);
+  });
+
+  it('같은 경고가 450줄에서 나면 줄을 모두 쥔다: 누를 때마다 다음 줄로 끝 줄까지 가고, 코드 줄 앞 표시도 450줄 모두', async () => {
+    const app = makeApp();
+    const N = 450;
+    expect(await app.openBuffer('same.nc', enc(`G21 G90\nG0 X0 Y0 Z5\n${'G10 L777 P1\n'.repeat(N)}G1 X10 F100\nM30\n`))).toBe(true);
+    const it = app.doc!.nc!.warnItems.find((w) => w.text.includes('L777'))!;
+    expect([it.count, it.lines.length, it.lines.at(-1)]).toEqual([N, N, 1 + N]);
+    const panel = app.panel as unknown as { gotoWarning(w: typeof it): void; warnAt(i: number): string | undefined };
+    const went: number[] = [];
+    for (let k = 0; k <= N; k++) {
+      panel.gotoWarning(it);
+      went.push(app.doc!.selLine);
+    }
+    expect([went.slice(0, N).every((l, k) => l === 2 + k), went[N]]).toEqual([true, 2]);
+    expect(Array.from({ length: N }, (_, k) => panel.warnAt(2 + k)).filter((t) => t?.includes('L777')).length).toBe(N);
+  });
+
+  it('경고 모음 안전장치: 서로 다른 글이 한도를 넘으면 버린 사실·횟수가 경고 하나로 남는다(한도 안 글은 계속 셈)', () => {
+    const w = new NcWarnings(3);
+    for (let i = 0; i < 5; i++) w.add(`글 ${i}`, i);
+    w.add('글 0', 9);
+    expect(w.items()).toEqual([
+      { text: '글 0', line: 0, count: 2, lines: [0, 9] },
+      { text: '글 1', line: 1, count: 1, lines: [1] },
+      { text: '글 2', line: 2, count: 1, lines: [2] },
+      { text: '서로 다른 경고가 3개를 넘어 그 뒤 경고는 싣지 않음', line: 3, count: 2, lines: [3, 4] },
+    ]);
+  });
+
+  it('선반 공구 15개: 공구마다 노즈 R 칸(전에는 12개까지)', async () => {
+    const app = makeApp();
+    const T = Array.from({ length: 15 }, (_, i) => i + 1);
+    const text = `G21 G18 G90 G99\n${T.map((t) => `T${String(t).padStart(2, '0')}${String(t).padStart(2, '0')}\nG0 X50 Z5\nG42 G1 X40 Z0 F0.2\nZ-20\nG40 X60\n`).join('')}M30\n`;
+    expect(await app.openBuffer('lathe.nc', enc(text), { comp: true, lathe: true })).toBe(true);
+    await tab('info', 'input[aria-label="T1 노즈 R(mm)"]');
+    expect(T.filter((t) => !document.querySelector(`.panel-body input[aria-label="T${t} 노즈 R(mm)"]`))).toEqual([]);
+  });
+
+  it('찾지 못한 프로그램 45개: 작업 파일 묶음이 이름을 모두 보인다(전에는 20개에서 말없이 멈춤)', async () => {
+    const app = makeApp();
+    const P = Array.from({ length: 45 }, (_, i) => 2001 + i);
+    const file = (name: string, text: string): File => ({ name, size: text.length, slice: () => ({ arrayBuffer: async () => enc(text) }), arrayBuffer: async () => enc(text) }) as unknown as File;
+    expect(await app.openFiles([file('main.nc', `O1000\nG21 G90\nG0 X0 Y0 Z5\nM98 P1001\n${P.map((p) => `M98 P${p}\n`).join('')}M30\n`), file('O1001.nc', 'O1001\nG1 X10 F100\nM99\n')])).toBe(true);
+    await tab('info', '.job-files li');
+    const text = groupBy(/^작업 파일/)!.textContent ?? '';
+    expect(P.filter((p) => !text.includes(`O${p}`))).toEqual([]);
+  });
+
+  it('되풀이 속 한 줄이 만든 이동 12,000개: 강조 선분·상태 막대·아래 띠가 모두 12,000(전에는 5,000)', async () => {
+    const app = makeApp();
+    const N = 12_000;
+    expect(await app.openBuffer('loop.nc', enc(`G21 G90\nG0 X-1 Y0 Z5\n#1=0\nWHILE [#1 LT ${N}] DO1\nG1 X[#1*0.01] Y[#1-FIX[#1/2]*2] F500\n#1=#1+1\nEND1\nM30\n`))).toBe(true);
+    await tab('code', '.code-list .vlist-row');
+    window.opencadApp!.selectLine(4);
+    expect([app.doc!.selMoves.length, fakeViewer(app).segs]).toEqual([N, N]);
+    expect(document.querySelector('.panel-foot')!.textContent).toContain('이 줄의 이동 12,000개를 강조했습니다');
+  });
+
+  it('3D 보기 경고 1,500개: 처음 300 + 「더 보기」로 끝까지', async () => {
+    await loadViewerCore();
+    const list = Array.from({ length: 1500 }, (_, i) => ({ code: 'indices', kind: 'mesh', count: i + 1 }) as unknown as SceneIssue);
+    const g = sceneIssueGroup(list);
+    document.body.append(g);
+    const look = (): [number, string | undefined] => [g.querySelectorAll('li').length, g.querySelector('button')?.textContent ?? undefined];
+    const seen = [look()];
+    while (g.querySelector('button')) {
+      g.querySelector('button')!.click();
+      seen.push(look());
+    }
+    expect(seen).toEqual([[300, '… 1,200개 더 보기'], [1300, '… 200개 더 보기'], [1500, undefined]]);
+  });
+});
+
+describe('520차 판재 문서의 코드 줄 고르기 — 누름·찾기·↑↓·경고·자동화 API가 같은 가공을 고른다', () => {
+  it('어느 길이든 그 줄이 든 가공이 골라지고(강조·가공 열쇠·상태 막대), 가공 밖 줄이면 풀린다', async () => {
+    const app = makeApp();
+    expect(await app.openBuffer('p.mpr', enc(bigMpr(6)))).toBe(true);
+    await tab('code', '.code-list .vlist-row');
+    const list = document.querySelector<HTMLElement>('.code-list')!;
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 3000 });
+    const lines = app.doc!.mpr!.lines;
+    /** 가공 k(0부터)의 k번째 구멍 머리 줄 + off */
+    const at = (k: number, off = 2): number => lines.flatMap((l, i) => (l.startsWith('<102') ? [i] : []))[k]! + off;
+    const look = (): unknown[] => [app.doc!.selLine, app.doc!.selKey, fakeViewer(app).lit, document.querySelector('.statusbar')?.textContent?.includes(`drill ${Number(app.doc!.selKey) + 1}`)];
+    const key = app.doc!.scene.meta as { operations?: { index: number; label?: string }[] };
+    expect(key).toBeTruthy();
+    const panel = app.panel as unknown as { clickLine(i: number): void; selectFound(i: number): void; gotoWarning(w: object): void };
+    const ways: [string, (line: number) => void][] = [
+      ['누름', (l) => panel.clickLine(l)],
+      ['찾기', (l) => panel.selectFound(l)],
+      ['↑↓', (l) => ((app.doc!.selLine = l - 1), app.stepLine(1))],
+      ['경고', (l) => panel.gotoWarning({ text: `t${l}`, line: l, lines: [l] })],
+      ['자동화 API', (l) => window.opencadApp!.selectLine(l)],
+    ];
+    const bad: string[] = [];
+    let want: string | undefined;
+    for (const [name, go] of ways)
+      for (const k of [4, 1]) {
+        // 앞 자국: 다른 가공(0)을 3D에서 고른 꼴
+        app.selectMprOp(0);
+        go(at(k));
+        const got = JSON.stringify(look());
+        if (k === 4) want ??= got;
+        const ok = app.doc!.selLine === at(k) && app.doc!.selKey === String(Number(app.doc!.selKey)) && fakeViewer(app).lit.length === 1 && look()[3] === true && (k !== 4 || got === want);
+        if (!ok) bad.push(`${name} 가공 ${k}: ${got}(누름 ${want})`);
+      }
+    for (const [name, go] of ways) {
+      app.selectMprOp(3);
+      go(2);
+      const got = [app.doc!.selLine, app.doc!.selKey, fakeViewer(app).lit];
+      if (JSON.stringify(got) !== JSON.stringify([2, null, []])) bad.push(`${name} 머리 줄: ${JSON.stringify(got)}`);
+    }
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
 });

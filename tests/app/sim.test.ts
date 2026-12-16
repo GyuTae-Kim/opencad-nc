@@ -1192,13 +1192,13 @@ describe('깎기 탭', () => {
     // 8번 줄(G0 Z−1)·9번 줄(G0 X30, Z−1 높이) — 10번 줄(G0 Z−8)은 해석 경고("가장 깊은 절삭보다 아래")에 있어 뺀다
     expect(items.map((b) => b.querySelector('.ln')!.textContent)).toEqual(['8번 줄', '9번 줄']);
     expect(root.querySelector('.panel-body')!.textContent).toContain('해석 경고에 이미 있는 줄 1곳은 뺐습니다.');
-    // 130차: 200줄 안쪽이면 자른 안내가 없다
-    expect(root.querySelector('.panel-body')!.textContent).not.toContain('목록에 넣지 않았습니다');
+    // 200줄 안쪽이면 「… n개 더 보기」가 없다(520차)
+    expect(root.querySelector('.panel-body')!.textContent).not.toContain('더 보기');
     items[1]!.click();
     expect(api.state.selLine).toBe(8);
   });
 
-  it('130차: 급속 줄이 200개를 넘으면 목록은 200개에서 자르되 묶음 제목은 온 수, 목록 밑에 그 밖 N곳', async () => {
+  it('130·520차: 급속 줄이 200개를 넘으면 묶음 제목은 온 수이고, 목록은 200개 뒤 「… 5개 더 보기」로 끝까지(키보드로 누르면 초점은 새로 보인 첫 줄)', async () => {
     const { app, root } = makeApp();
     const lines = ['G21 G90 G17', 'T1 M6 (T1 D=1. FLAT END MILL)', 'G0 X-30 Y0 Z5', 'G1 Z-5 F100', 'G1 X30', 'G0 Z5'];
     // 205자리에 급속으로 꽂기(Z−1 — 가장 깊은 절삭 Z−5 위라 해석 경고 없음). 자리마다 XY 이동·꽂기·올리기 세 줄이고 꽂기 줄만 소재를 지난다
@@ -1218,11 +1218,18 @@ describe('깎기 탭', () => {
     const heads = [...root.querySelectorAll('.panel-body h3')].map((el) => el.textContent);
     expect(heads).toContain('급속 이동이 소재를 지남 205곳');
     const body = root.querySelector('.panel-body')!.textContent!;
-    expect(body).toContain('그 밖 5곳은 목록에 넣지 않았습니다.');
     expect(body).not.toContain('해석 경고에 이미 있는 줄');
+    const more = [...root.querySelectorAll<HTMLButtonElement>('.panel-body button')].find((b) => b.textContent === '… 5개 더 보기')!;
+    more.focus();
+    more.click();
+    const lns = [...root.querySelectorAll('.panel-body .warn-item .ln')].map((el) => el.textContent);
+    expect([lns.length, lns.at(-1), more.isConnected, document.activeElement?.querySelector('.ln')?.textContent]).toEqual([205, '620번 줄', false, '608번 줄']);
+    // 깎기 결과가 탭을 다시 그려도 이은 만큼 그대로
+    app.panel.refresh();
+    expect(root.querySelectorAll('.panel-body .warn-item').length).toBe(205);
   });
 
-  it('131차: 급속이 소재를 지난 이동이 2,000개를 넘어도 묶음 제목·그 밖 N곳은 온 수(워커가 2,000개 뒤 사건도 보냄)', async () => {
+  it('131차: 급속이 소재를 지난 이동이 2,000개를 넘어도 묶음 제목·「… N개 더 보기」는 온 수(워커가 2,000개 뒤 사건도 보냄)', async () => {
     const { app, root } = makeApp();
     const lines = ['G21 G90 G17', 'T1 M6 (T1 D=1. FLAT END MILL)', 'G0 X-30 Y19 Z5', 'G1 Z-5 F100', 'G1 X30', 'G0 Z5'];
     // 2,005자리에 급속으로 꽂기(Z−1 — 가장 깊은 절삭 Z−5 위라 해석 경고 없음). 1 mm 간격, Y −19~6(홈 Y19와 떨어짐). 자리마다 XY 이동·꽂기·올리기 세 줄이고 꽂기 줄만 소재를 지난다
@@ -1242,7 +1249,7 @@ describe('깎기 탭', () => {
     expect(items[199]!.querySelector('.ln')!.textContent).toBe('605번 줄');
     const heads = [...root.querySelectorAll('.panel-body h3')].map((el) => el.textContent);
     expect(heads).toContain('급속 이동이 소재를 지남 2,005곳');
-    expect(root.querySelector('.panel-body')!.textContent).toContain('그 밖 1,805곳은 목록에 넣지 않았습니다.');
+    expect(root.querySelector('.panel-body')!.textContent).toContain('… 1,805개 더 보기');
   });
 
   it('판재 파일: 깎기 메뉴·탭이 있고 판 윗면 가공만 깎으며, 시뮬레이션하지 않은 가공은 까닭별로(누르면 그 가공)', async () => {
@@ -1931,7 +1938,7 @@ describe('장면 합치기·번역', () => {
       '전체 프로그램을 깎았습니다 · 0.07초',
       '이동 5 / 77까지 깎았습니다 · 0.08초',
       '급속 이동이 소재를 지남 3곳',
-      '그 밖 5곳은 목록에 넣지 않았습니다.',
+      '… 5개 더 보기',
       '해석 경고에 이미 있는 줄 2곳은 뺐습니다.',
       '깊이 1.2 mm',
       '1,024 × 752칸 · 칸 0.147 mm',
@@ -1947,7 +1954,6 @@ describe('장면 합치기·번역', () => {
       '시뮬레이션을 불러오지 못했습니다: x',
       '시뮬레이션하지 않은 가공 3개',
       '가공 12',
-      '그 밖 7개는 가공 탭에서 보십시오.',
       '꺼진 가공 2개는 깎지 않습니다.',
       '구멍 Ø8',
       '경로 Ø12',

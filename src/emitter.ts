@@ -225,7 +225,8 @@ export class NcEmitter {
   /** 부른 프로그램을 찾지 못함: 경고(줄과 함께)를 남기고 이름을 모아 화면 띠로 알린다 */
   protected missingProgram(name: string, msg: string, line: number): void {
     this.w.add(msg, line);
-    if (this.missingPrograms.size < 20) this.missingPrograms.add(name);
+    // 520차: 20개에서 멈춰 정보 탭 「찾지 못한 프로그램」이 나머지를 말없이 뺐다 — 모두
+    this.missingPrograms.add(name);
   }
 
   // ── 안전 확인(공구 길이 보정·주축·급속 깊이) ──

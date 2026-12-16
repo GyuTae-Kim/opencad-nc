@@ -109,9 +109,9 @@ export function pointAlong(seg: ArrayLike<number>, frac: number): [number, numbe
   return null;
 }
 
-/** 오름차순 ids에서 값이 id인 구간 [lo, hi) */
-export function idRange(ids: ArrayLike<number>, id: number): [number, number] {
-  let lo = 0, hi = ids.length;
+/** 오름차순 ids에서 값이 id인 구간 [lo, hi). from = 찾기 시작 자리(그 앞은 id보다 작다 — 520차: 오름차순 id를 잇달아 찾을 때) */
+export function idRange(ids: ArrayLike<number>, id: number, from = 0): [number, number] {
+  let lo = from, hi = ids[from]! < id ? ids.length : from;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     if (ids[mid]! < id) lo = mid + 1;

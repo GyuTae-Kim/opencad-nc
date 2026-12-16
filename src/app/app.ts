@@ -32,7 +32,7 @@ import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 
 import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
-import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
+import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveList, moveEndPoint, mprOpAtLine, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileList, fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
@@ -1314,7 +1314,12 @@ export class NcViewerApp implements PanelHost {
     // 274차: 이은 글 사본(메모리)이 던지면 최근 문서에만 빠진다(저장 실패와 같은 조용한 몫 — 문서는 열렸다). 전에는 openFiles가 거절해 넣은 페이지(embed)가 연 작업을 실패로 받았다
     try {
       if (d.nc && job && job.files.length > 1) saved = this.recent.add(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, Date.now(), job.files.length);
-      else if (file) saved = this.recent.add(file.name, file);
+      else if (file) {
+        saved = this.recent.add(file.name, file);
+        // 520차: 함께 고른 나머지를 잇지 않아 파일 하나로 열렸으면 그 파일이 원본(파일 하나 열기·최근 문서처럼 「공유용 HTML로 저장」) — 전에는 단추가 없었다
+        d.original ??= file;
+        this.panel.refresh();
+      }
     } catch {
       /* 위 */
     }
@@ -2540,6 +2545,8 @@ export class NcViewerApp implements PanelHost {
   selectLine(line: number, moves?: number[], reveal = false): void {
     const d = this.doc;
     if (!d) return;
+    // 520차: 판재 문서는 어느 길로 골라도(코드 줄 누름·찾기·↑↓·경고·자동화 API) 그 줄이 든 가공을 함께 — 전에는 누름·찾기만 그래서 ↑↓·경고로 옮기면 3D 강조와 상태 막대가 앞 가공에 남았다
+    if (d.mpr && !moves) this.selectMprOp(mprOpAtLine(mprOps(d.scene), line));
     d.selLine = line;
     d.selMoves = moves ?? (d.nc && line >= 0 ? lineMoveList(d.nc, line) : []);
     if (moves === undefined) d.pick = null;
@@ -3040,7 +3047,7 @@ export class NcViewerApp implements PanelHost {
     }
     const end = v.setDrawLimitBySegmentId(move, { ghost: 0.14 });
     const late = docLate();
-    const seg = late.moveSegments(d.scene, [move], 4096);
+    const seg = late.moveSegments(d.scene, [move]);
     // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준 — 표시 자리는 원점을 더한 세계 점
     const q = pointAlong(seg, frac);
     const o = pathOrigin(d.scene);

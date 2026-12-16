@@ -10,6 +10,7 @@ import type { Scene3d, SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
 import { NC_DIALECT_NAMES, type NcDialect, type NcLatheSystem } from '../model';
 import { formatDuration } from '../view/playback';
+import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, undoToast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
@@ -452,8 +453,9 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   const warns = s.warnings ?? [];
   const items = d.nc?.warnItems ?? d.mpr?.warnItems ?? [];
   // NC·판재 파일(MPR·PGI·XML): 경고마다 단추(줄 번호·글·횟수 따로 — 조각마다 번역되고, 누르면 그 줄로, 다시 누르면 같은 경고가 난 다음 줄로). 그 밖(장면 경고)은 글
-  const lis: HTMLElement[] = items.slice(0, 300).map((it) => {
-    if (it.line < 0) return h('li', {}, it.text);
+  const li = (i: number): HTMLElement => {
+    const it = items[i];
+    if (!it || it.line < 0) return h('li', {}, it?.text ?? warns[i]!);
     const btn = h(
       'button',
       { class: 'warn-item', type: 'button', title: it.lines.length > 1 ? '누르면 그 줄로(다시 누르면 같은 경고가 난 다음 줄로)' : '누르면 그 줄로' },
@@ -463,16 +465,15 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
     );
     btn.addEventListener('click', () => p.gotoWarning(it));
     return h('li', {}, btn);
-  });
-  for (const w of warns.slice(items.length, 300)) lis.push(h('li', {}, w));
+  };
   p.body.append(
     warns.length
-      ? group(`해석 경고 ${fmtInt(warns.length)}개`, h('ul', { class: 'warn-list' }, ...lis), warns.length > 300 ? h('p', { class: 'hint' }, `처음 300개만 보입니다.`) : null)
+      ? group(`해석 경고 ${fmtInt(warns.length)}개`, ...docLate().moreList(d, 'warn', h('ul', { class: 'warn-list' }), warns.length, 300, li))
       : group('해석 경고', h('p', { class: 'hint' }, '경고가 없습니다.')),
   );
   // 3D 보기 코어가 장면 입력에서 빼거나 고친 것(55차 — 코어 0.50.0). 있을 때만(아래 sceneIssueGroup)
   const issues = p.host.sceneIssues?.() ?? [];
-  if (issues.length) p.body.append(sceneIssueGroup(issues));
+  if (issues.length) p.body.append(sceneIssueGroup(issues, d));
 }
 
 /**
@@ -617,9 +618,10 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
     // 148차: 구간마다 그 줄(선반이면 바로 밑 공구 방향 줄과 함께)을 role=listitem 칸에 담아 role=list로 묶는다 — 화면 읽기 프로그램이 몇 구간인지·몇째인지 듣게(135차 감사 표 3).
     // div에 WAI-ARIA list·listitem을 두어 ul·li의 들여쓰기·글머리표를 지울 스타일시트가 들지 않는다(SKP 156차와 같은 길). 묶음에 상자·안내 줄·선반 공구 표가 섞여 묶음 자신을
     // 목록으로 할 수 없어 감싼다. 감싼 칸은 블록 div이고 묶음(section)·정보 탭 몸통은 블록, 묶음·줄을 자식·형제 결합자로 꾸미는 규칙이 없고 줄은 바깥 여백이 없어 모양은 그대로다
-    const runs: HTMLElement[] = [];
-    if (f.compRuns)
-      for (const r of f.compRuns.slice(0, 20)) {
+    const runs = f.compRuns;
+    if (runs?.length) {
+      const run = (i: number): HTMLElement => {
+        const r = runs[i]!;
         const v = r.computed ? `반지름 ${fmtNum(r.radius)} ${u}${r.source ? ` (${r.source})` : ''}` : Number.isFinite(r.radius) ? '이동 없음' : '반지름 모름 — 그리지 않음';
         // 줄 이름(작업 파일 이름은 파일 글)
         const el = row(mix`${lineAtLabel(d, r.line)} ${r.side === 1 ? '왼쪽' : '오른쪽'}`, v);
@@ -630,8 +632,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
           ve.removeAttribute('title');
         }
         // 338차: 20개까지만 그려 화면 낭독기는 「목록 20개」로 들었다(전체 구간 수는 상자 풀이뿐) — 항목마다 전체 구간 수·자리
-        const item = h('div', { role: 'listitem', 'aria-setsize': f.compRuns.length, 'aria-posinset': runs.length + 1 }, el);
-        runs.push(item);
+        const item = h('div', { role: 'listitem', 'aria-setsize': runs.length, 'aria-posinset': i + 1 }, el);
         // 선반: 공구 방향(값과 출처를 따로 — 출처 글이 따로 옮겨지게). 306차: 이름·값 짝(pair)
         if (r.tool !== undefined)
           item.append(
@@ -644,9 +645,11 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
                 : h('span', { class: 'v' }, '모름 — 노즈 중심'),
             )),
           );
-      }
-    if (runs.length) opts.push(h('div', { role: 'list' }, ...runs));
-    if (f.lathe && f.compRuns) opts.push(...latheToolRows(p.host, f.compRuns));
+        return item;
+      };
+      for (const el of docLate().moreList(d, 'comp', h('div', { role: 'list' }), runs.length, 20, run)) if (el) opts.push(el);
+    }
+    if (f.lathe && runs) for (const el of latheToolRows(p.host, runs)) opts.push(el);
   }
   if (nc.kind === 'gcode') {
     opts.push(optToggle(p, d, 'lathe', '선반 모드', 'G18 평면, X를 지름으로(LinuxCNC는 G7부터), U·W 증분, G90/G94·G70~G76 선반 사이클로 읽고 XZ 단면(회전축 Z)으로 그립니다.'));
@@ -842,10 +845,10 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
 
 /**
  * 선반 공구 표(보정 구간이 쓰는 공구마다 노즈 반지름 mm·LinuxCNC 공구 방향) — 파일에 값이 없을 때 쓴다.
- * 기계·읽기 설정에 기억하고, 바꾸면 다시 읽는다
+ * 기계·읽기 설정에 기억하고, 바꾸면 다시 읽는다. 520차: 공구 12개 한도를 거뒀다(13번째 공구부터 값을 넣을 칸이 없었다)
  */
 function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTMLElement[] {
-  const keys = [...new Set(runs.map((r) => r.tool).filter((t): t is number => t !== undefined && t >= 0))].sort((a, b) => a - b).slice(0, 12);
+  const keys = [...new Set(runs.map((r) => r.tool).filter((t): t is number => t !== undefined && t >= 0))].sort((a, b) => a - b);
   if (!keys.length) return [];
   const save = (key: number, radiusMm: number | null, orientation: number | null): void => {
     const all = { ...host.settings.latheTools };
@@ -931,10 +934,10 @@ export function sceneIssueText(i: SceneIssue): string {
 }
 
 /** 정보 탭 "3D 보기 경고" 묶음(해석 경고 다음 — 알림이 있을 때만 부른다) */
-export function sceneIssueGroup(list: readonly SceneIssue[]): HTMLElement {
+export function sceneIssueGroup(list: readonly SceneIssue[], d: Pick<NcDoc, 'shown'> = {}): HTMLElement {
   return group(
     `3D 보기 경고 ${fmtInt(list.length)}개`,
-    h('ul', { class: 'warn-list' }, ...list.slice(0, 300).map((i) => h('li', {}, sceneIssueText(i)))),
+    ...docLate().moreList(d, 'issue', h('ul', { class: 'warn-list' }), list.length, 300, (i) => h('li', {}, sceneIssueText(list[i]!))),
     h('p', { class: 'hint' }, '그릴 수 없는 값은 3D 보기가 빼거나 기본값으로 바꿔 그렸습니다. 해석한 이동과 코드는 그대로입니다.'),
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combineNcFiles, parseNcFile, splitNcJob, type NcJobFile } from '../src/index';
+import { combineNcFiles, jobFileLines, parseNcFile, splitNcJob, type NcJobFile } from '../src/index';
 import { moveEnd, type NcProgram } from '../src/model';
 import { parseForView } from '../src/app/payload';
 
@@ -132,6 +132,21 @@ describe('여러 파일을 한 작업으로(G-code)', () => {
     expect(dec.decode(parts[1]!.bytes)).toBe(SUB_A);
     expect(dec.decode(combineNcFiles(parts, 'main.nc').bytes)).toBe(dec.decode(j.bytes));
     expect(splitNcJob('x.nc', enc.encode(MAIN))).toBeNull();
+  });
+
+  it('520차: 괄호·줄 바꿈·%가 든 파일 이름도 나눠도 그대로 — 표지 줄은 한 줄 주석이고, 우리가 적지 않은 %XX는 이름 글 그대로', () => {
+    const names = ['O1001 (1).nc', 'a\nb.nc', 'c\r\nd).nc', '50%.nc', 'x%20y%28z.nc', 'e:f.nc'];
+    for (const semi of [false, true]) {
+      const main = semi ? file('M.MPF', 'N10 G17 G90 G54\nN20 R1=5\nN30 G0 X=R1 Y0 Z5\nN40 MSG("A")\nN50 M30\n') : file('main.nc', MAIN);
+      const j = combineNcFiles([main, ...names.map((n) => file(n, SUB_B))], main.name);
+      const text = dec.decode(j.bytes);
+      const marks = text.split('\n').filter((l) => l.includes('OPENCAD-JOB-FILE'));
+      expect([marks.length, marks.every((l) => (semi ? /^; OPENCAD-JOB-FILE [^()\r]+$/ : /^\(OPENCAD-JOB-FILE [^()\r]+\)$/).test(l))], marks.join('\n')).toEqual([names.length, true]);
+      expect(splitNcJob(j.main, j.bytes)!.map((p) => p.name)).toEqual([main.name, ...names]);
+      expect([...jobFileLines(prog(j.main, j.bytes).source)!.values()]).toEqual(names);
+      // 다시 이어도 같은 글
+      expect(dec.decode(combineNcFiles(splitNcJob(j.main, j.bytes)!, main.name).bytes)).toBe(text);
+    }
   });
 });
 
