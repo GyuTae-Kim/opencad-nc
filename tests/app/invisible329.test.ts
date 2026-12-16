@@ -6,7 +6,7 @@
  *    이름 속 원래 글자는 사용자 자료라 그대로이고(그림 저장 이름은 267차 safeFileName이 방향 글자를 「_」로) 앱이 더한 글자만 센다. 문서 제목은 화면 글이라 328차 가둠(isolateText) 그대로이되 겹쳐 쌓이지 않는다.
  * ㉡ 파일 이름의 보이지 않는 글자(U+200B·U+200D·U+2060·U+00AD·U+00A0·U+FEFF)가 확장자·형식 판정·최근 문서 같음·찾기 칸을 깨는지:
  *    확장자 끝(안)에 붙은 보이지 않는 글자로 내용 판별이 안 되는 프로그램을 열지 못하던 것만 고친다(payload.ts kindName — 판별에 쓰는 이름에서만 뺌, 이름은 그대로).
- *    최근 문서 같음(이름·크기 열쇠 — 보이지 않는 글자가 다르면 다른 문서)·찾기(친 그대로 견줌)는 판단 거리(사용자 자료 해석)라 지금 동작을 적어 둔다.
+ *    최근 문서 같음(이름·크기 열쇠 — 보이지 않는 글자가 다르면 다른 문서)은 지금 동작 그대로(517차 — 운영 체제도 다른 파일로 둠), 찾기는 518차가 보이지 않는 글자를 건너뛰게 고쳤다.
  * - 값 자리 표(정적 셈): src/app 값 만들기 자리 줄 수와 화면용 표시 글자를 만드는 자리 — 값 자리 줄에 화면 글 함수(isolateText·mixText·mixNodes·textContent·document.title)가 들지 않는다.
  * 뷰어 코어(WebGL)는 가짜(그림은 작은 Blob), 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜(bidi328 꼴). 기다림은 마감 시간 안 조건으로(ci-guard 13번).
  */
@@ -108,7 +108,20 @@ const SMALL = 'G0 X0 Y0\nG1 X10 Y5 F100\n';
 /** 줄 번호 없는 Heidenhain 대화식 조각(내용 판별 꼴 BEGIN PGM·「번호 L」 없음) — 확장자 .h로 연다 */
 const HFRAG = 'L X+0 Y+0 Z+5 R0 FMAX\nL Z-1 F100\nL X+20 Y+10\n';
 /** 찾기: 주석 낱말 가운데 U+200B */
-const FINDPROG = 'G21 G90\n(T\u200BOOL 1)\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
+const FINDPROG = 'G21 G90\n(T\u200BOOL 1)\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\n(공구 바\u2060꿈)\n(\u1100\u1161\u1100\u1169\u11BC)\n\u200BN120 G0 Z5\nM30\n';
+/** 518차 찾기 [친 글, 셈 글] — 고치기 전에는 주석 속 U+200B·U+2060과 풀어쓴 한글(NFD) 때문에 「없음」 */
+const FINDS: [string, string][] = [
+  ['TOOL', '1/1'],
+  ['T\u200BOOL', '1/1'],
+  ['\uFEFFtool\u00AD', '1/1'],
+  ['바꿈', '1/1'],
+  ['가공', '1/1'],
+  ['\u1100\u1161\u1100\u1169\u11BC', '1/1'],
+  ['N120', '1/1'],
+  ['G1', '1/2'],
+  ['TOOL 2', '없음'],
+  ['\u200B', ''],
+];
 
 /** ㉡ 확장자·형식 판정: [이름, 내용, 바랄 형식 — null이면 열지 못함(NOT_NC — 확장자 없는 이름과 같게)] */
 const KIND_NAMES: readonly (readonly [name: string, text: string, kind: string | null])[] = [
@@ -313,7 +326,7 @@ describe('329차 ㉠ 화면용 표시 글자(FSI·PDI·사용 영역 자리 글�
   });
 });
 
-describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형식 판정(고침)·최근 문서 같음·찾기(판단 거리 — 지금 동작)', () => {
+describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형식 판정(고침)·최근 문서 같음(517차 풀림)·찾기(518차 고침)', () => {
   it('확장자 끝·안의 보이지 않는 글자(U+200B·U+200D·U+2060·U+FEFF·U+00A0·빈칸·U+00AD)가 있어도 확장자로 형식을 정해 연다 — 판별 함수와 실제 앱(이름은 그대로)', async () => {
     const bad: string[] = [];
     for (const [name, text, kind] of KIND_NAMES) {
@@ -331,7 +344,7 @@ describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형
     expect([bad, uncaught], `확장자·형식 판정 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 
-  it('최근 문서: 보이지 않는 글자만 다른 이름은 다른 기록, 같은 파일은 한 기록(이름 그대로) · 찾기 칸: 친 그대로 견줌(U+200B가 든 주석은 보이는 글로 찾지 못함 — 판단 거리)', async () => {
+  it('최근 문서: 보이지 않는 글자만 다른 이름은 다른 기록, 같은 파일은 한 기록(이름 그대로)', async () => {
     const bad: string[] = [];
     const app = makeApp();
     for (const name of RECENT_NAMES) if (!(await app.openFile(file(name, PROG)))) bad.push(`「${show(name)}」 열리지 않음`);
@@ -341,28 +354,34 @@ describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형
     const names = got.map((e) => e.name).sort();
     if (JSON.stringify(names) !== JSON.stringify([...want].sort())) bad.push(`최근 문서 이름 ${names.map(show).join(' · ')}(바람 ${want.map(show).join(' · ')})`);
     for (const e of got) if (e.id !== `${e.name}:${size(PROG)}`) bad.push(`최근 문서 열쇠 「${show(e.id)}」(이름:크기 그대로여야)`);
-    // 찾기 칸(코드 탭): 친 글 그대로 대문자로 견준다
+    expect([bad, uncaught], `최근 문서 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
+  });
+
+  it('518차 찾기 칸: 보이지 않는 글자를 건너뛰고 한글 조합(NFC·NFD)을 맞춰 견준다 — 보이지 않는 글자뿐이면 찾지 않음', async () => {
+    const bad: string[] = [];
+    const app = makeApp();
     if (!(await app.openFile(file('find329.nc', FINDPROG)))) bad.push('찾기 프로그램이 열리지 않음');
     const api = window.opencadApp!;
     api.togglePanel(true);
     api.setPanelTab('code');
     if (!(await until(() => !!document.querySelector('.code-search input')))) bad.push('찾기 칸 없음');
     else {
-      const found: string[] = [];
-      for (const q of ['TOOL', 'T\u200BOOL']) {
+      const count = (): string => document.querySelector('.find-count')?.textContent ?? '';
+      /** 친 글이 바뀌면 앞 찾기 결과를 버린다(input — 그 뒤 Enter가 새 글로 훑음) */
+      const find = (q: string, want: string): Promise<boolean> => {
         const input = document.querySelector<HTMLInputElement>('.code-search input')!;
-        const count = (): string => document.querySelector('.find-count')?.textContent ?? '';
-        const before = count();
         input.value = q;
-        // 친 글이 바뀌면 앞 찾기 결과를 버린다(input — 그 뒤 Enter가 새 글로 훑음)
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-        await until(() => count() !== before && count() !== '');
-        found.push(count());
+        return until(() => count() === want, 1500);
+      };
+      for (const [q, want] of FINDS) {
+        // 앞 셈 글이 남아 맞은 듯 보이지 않게 사이마다 다른 셈 글로
+        await (want === '없음' ? find('M30', '1/1') : find('ZZZ', '없음'));
+        if (!(await find(q, want))) bad.push(`찾기 「${show(q)}」: 셈 글 「${count()}」(바람 「${want}」)`);
       }
-      if (found[0] !== '없음' || !/^1(?:\/1|개)$/.test(found[1] ?? '')) bad.push(`찾기 셈 글 ${found.map(show).join(' · ')}(바람 「없음」 · 「1/1」 또는 「1개」)`);
     }
-    expect([bad, uncaught], `최근 문서·찾기 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
+    expect([bad, uncaught], `찾기 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
   });
 });
 
