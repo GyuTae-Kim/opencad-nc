@@ -178,7 +178,7 @@ function splitList(s: string): string[] {
 }
 /** 주석을 빼고 @media 덩어리 안팎 규칙을 읽는다(선택자 목록은 하나씩) */
 function rulesOf(sheet: Sheet): Rule[] {
-  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   if (/@(?!media )[a-z-]+/.test(css)) throw new Error(`${sheet}: 모르는 @규칙`);
   const out: Rule[] = [];
   const add = (media: string, sels: string, body: string): void => {

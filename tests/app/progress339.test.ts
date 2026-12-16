@@ -177,6 +177,8 @@ interface Look {
   /** 그때 바라는 단계(보낸 단계 글) — 없으면 셈 밖 */
   want?: string;
   bar: number;
+  /** 519차: 모름 꼴(조각이 오가는 막대 — 주소 받기·첫 문서의 코어 기다림) */
+  unknown: boolean;
   stage: string;
   shown: string;
   hidden: boolean;
@@ -191,6 +193,7 @@ function look(app: NcViewerApp, job: string, at: string, want?: string): Look {
     at,
     ...(want === undefined ? {} : { want }),
     bar: parseFloat(q('.busy .bar').style.width) || 0,
+    unknown: q('.busy .bar').classList.contains('unknown'),
     stage: app.state().stage,
     shown: q('.busy-stage').textContent ?? '',
     hidden: busy.hidden === true,
@@ -316,7 +319,9 @@ function lookVerdict(): string[] {
   for (const l of looks) jobs.set(l.job, [...(jobs.get(l.job) ?? []), l]);
   for (const [j, ls] of jobs) {
     const vis = ls.filter((l) => !l.hidden);
-    for (let i = 1; i < vis.length; i++) if (vis[i]!.bar < vis[i - 1]!.bar) bad.push(`① ${j}: 막대 ${vis[i - 1]!.bar}%(${vis[i - 1]!.at}) → ${vis[i]!.bar}%(${vis[i]!.at}) 뒤로`);
+    // 519차: 모름 꼴은 값이 없으니 값을 보인 것끼리 견준다
+    const known = vis.filter((l) => !l.unknown);
+    for (let i = 1; i < known.length; i++) if (known[i]!.bar < known[i - 1]!.bar) bad.push(`① ${j}: 막대 ${known[i - 1]!.bar}%(${known[i - 1]!.at}) → ${known[i]!.bar}%(${known[i]!.at}) 뒤로`);
     for (const l of ls) {
       if (l.valuenow) bad.push(`③ ${j} ${l.at}: aria-valuenow·progressbar ${l.valuenow}곳`);
       if (l.percent) bad.push(`③ ${j} ${l.at}: 덮개에 보이는 % 글`);
@@ -413,10 +418,11 @@ describe('339차 진행 값 표(정적)', () => {
       [0.95, "'화면으로 보내는 중'"],
     ]);
     const app = code('src/app/app.ts');
-    const opens = app.flatMap((l) => [...l.matchAll(/this\.setBusy\('([^']+)', ([\d.]+)/g)].map((m) => [m[1]!, Number(m[2])] as const));
+    const opens = app.flatMap((l) => [...l.matchAll(/this\.setBusy\('([^']+)', (-?[\d.]+)/g)].map((m) => [m[1]!, Number(m[2])] as const));
     expect(opens, '덮개를 여는 단계·값(app.ts) — 바꾸면 표와 ①을 다시').toEqual([
       ['최근 문서 읽는 중', 0.02],
-      ['파일 받는 중', 0.01],
+      // 519차: 모름 꼴(-1)
+      ['파일 받는 중', -1],
       ['여는 중', 0.02],
       ['다시 읽는 중', 0.05],
     ]);
@@ -511,17 +517,17 @@ describe('339차 실제 앱 — 읽기 덮개(P1·P3~P6)', () => {
       'P6 다시 읽기 끝 막대 95%',
     ]);
     // 받는 동안 막대(크기를 알아도 모르는 것과 같이 — 받기 진행은 보이지 않음, 표의 판단 거리)
-    expect(looks.filter((l) => l.job.startsWith('P3') && l.stage === '파일 받는 중').map((l) => `${l.job} ${l.at} ${l.bar}%`)).toEqual([
-      'P3 주소 받기(크기 앎) 받는 중 1초 2%',
-      'P3 주소 받기(크기 앎) 받는 중 5초 2%',
-      'P3 주소 받기(크기 모름) 받는 중 1초 2%',
-      'P3 주소 받기(크기 모름) 받는 중 5초 2%',
+    expect(looks.filter((l) => l.job.startsWith('P3') && l.stage === '파일 받는 중').map((l) => `${l.job} ${l.at} ${l.unknown ? '모름' : `${l.bar}%`}`)).toEqual([
+      'P3 주소 받기(크기 앎) 받는 중 1초 모름',
+      'P3 주소 받기(크기 앎) 받는 중 5초 모름',
+      'P3 주소 받기(크기 모름) 받는 중 1초 모름',
+      'P3 주소 받기(크기 모름) 받는 중 5초 모름',
     ]);
   });
 });
 
 describe('339차 실제 앱 — 첫 문서 3D 보기 준비(P2): 해석 끝(95%) 뒤 머묾(가짜 시계)', () => {
-  it('코어를 쥔 동안은 95%·「화면으로 보내는 중」 그대로(뒤로 가지 않음), 풀면 곧바로 거둠 · 측정 조각이 오지 않으면 3초(MEASURE_WAIT_MS) 뒤 거둠', async () => {
+  it('코어를 쥔 동안은 모름 꼴(519차)·「화면으로 보내는 중」 그대로, 풀면 곧바로 거둠 · 측정 조각이 오지 않으면 3초(MEASURE_WAIT_MS) 뒤 거둠', async () => {
     fakeTime();
     const bad: string[] = [];
     // (가) 코어 받기를 5초 쥠
@@ -533,7 +539,8 @@ describe('339차 실제 앱 — 첫 문서 3D 보기 준비(P2): 해석 끝(95%)
     if (!(await driveParse(app, 's.nc'))) bad.push(`${job}: 해석 요청 없음`);
     const t0 = performance.now();
     await step(5000);
-    look(app, job, '결과 뒤 5초(코어 기다림)', '화면으로 보내는 중');
+    // 519차: 코어를 받는 동안은 모름 꼴(전에는 95%에 멈춤)
+    if (!look(app, job, '결과 뒤 5초(코어 기다림)', '화면으로 보내는 중').unknown) bad.push(`② ${job}: 코어를 기다리는 동안 막대가 값에 멈춤(모름 꼴이어야 — 519차)`);
     release();
     const before = performance.now() - t0;
     const held = before + (await hideAfter());

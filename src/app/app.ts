@@ -1528,7 +1528,8 @@ export class NcViewerApp implements PanelHost {
     // 245차: 받는 사이(덮개) 덮개 밖에서 뒤 열기가 시작했으면 먼저 받혀도(받지 못해도) 제 덮개만 걷고 버린다(openRecent와 같음)
     const turn = ++this.openTurn;
     const seq = ++this.loadSeq;
-    this.setBusy('파일 받는 중', 0.01, label);
+    // 519차: 얼마나 걸릴지 모르는 동안은 모름 꼴(-1 — 조각이 오가는 막대). 전에는 다 받을 때까지 2%에 멈춰 있었다
+    this.setBusy('파일 받는 중', -1, label);
     const ac = (this.fetchAbort = new AbortController());
     /** 응답 머리를 받았는가(다른 사이트 받기 실패 글은 받기 전 TypeError만) */
     let got = false;
@@ -1737,6 +1738,9 @@ export class NcViewerApp implements PanelHost {
         this.showError(mix`${fileText(name)}: ${emptyProgramParts(res)}`);
         return false;
       }
+      // 519차: 첫 문서가 3D 보기 코어를 아직 받는 중이면 막대만 모름 꼴로 — 전에는 받는 동안 95%에 멈춰 있었다(STEP 510·SKP 504차와 같게).
+      // 단계 칸(role=status)은 다시 쓰지 않는다(같은 글을 다시 쓰면 화면 낭독기가 또 읽는다 — 339차 ④)
+      if (!this.viewer) this.showBar(-1);
       await this.ensureViewer();
       if (seq !== this.loadSeq) {
         // 257차: 첫 문서의 3D 보기 코어를 받는 사이 멈췄으면(Esc·「취소」·뒤 열기) 늦게 온 코어로 만든 보기를 문서가 없는 동안 다시 숨긴다 — 전에는 시작 화면이 덮은
@@ -2037,9 +2041,15 @@ export class NcViewerApp implements PanelHost {
         }),
       );
     } else if (!this.busyHold) put();
-    this.busyBar.style.width = `${Math.round(Math.max(0.02, Math.min(1, fraction)) * 100)}%`;
+    this.showBar(fraction);
     // 260차(WCAG 1.4.10·1.3.1): 이름 칸은 말줄임 — 앞이 같은 긴 이름 둘을 가르게 전체 이름을 풍선 글로
     this.busyName.textContent = this.busyName.title = name;
+  }
+
+  /** 읽기 덮개 막대의 폭 — 얼마나 걸릴지 모르면(0보다 작음 — 519차) 조각이 오가는 모름 꼴(styles.css .unknown) */
+  private showBar(fraction: number): void {
+    this.busyBar.style.width = `${Math.round(Math.max(0.02, Math.min(1, fraction)) * 100)}%`;
+    this.busyBar.classList.toggle('unknown', fraction < 0);
   }
 
   /** 마지막 오류 알림의 글(시작 화면 — 언어를 바꾸면 다시 그린다) */

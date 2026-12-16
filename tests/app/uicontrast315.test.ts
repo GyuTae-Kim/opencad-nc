@@ -33,7 +33,7 @@ interface Rule {
 const MORE = '(prefers-contrast: more)';
 const NARROW = '(max-width: 759.98px)';
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 function splitList(s: string): string[] {
   const out: string[] = [];
   let depth = 0;

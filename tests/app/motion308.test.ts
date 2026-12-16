@@ -102,9 +102,10 @@ describe('308차 (다)(라) 소스 글 — 깜박이는 꼴과 스스로 도는 
     if (JSON.stringify(loops) !== JSON.stringify(['src/app/app.ts:tick', 'src/app/app.ts:tick'])) bad.push(`이름 붙은 rAF 고리 ${JSON.stringify(loops)} — 재생 tick 둘(시작·다음 프레임)뿐이어야(새 고리는 표 A1에 더하고 멈출 길을 본다)`);
     for (const f of [...files('src', /\.css$/), 'index.html', ...files('public', /\.(?:html|svg|css)$/)]) {
       const t = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
-      if (/@keyframes\b/.test(t)) bad.push(`${f}: @keyframes`);
+      // 519차: 여는 중 덮개의 모름 꼴 막대(busy-slide — 옆으로 오가기만, 깜박임 아님, 동작 줄이기를 켜지 않은 묶음 안) 하나만
+      for (const m of t.matchAll(/@keyframes\s+([\w-]+)/g)) if (f !== 'src/app/styles.css' || m[1] !== 'busy-slide') bad.push(`${f}: @keyframes ${m[1]}`);
       // 동작 줄이기 덩이의 animation-duration: 0s(296차)는 움직임을 끄는 줄이라 셈 밖
-      for (const m of t.matchAll(/(?:^|[;{\s])(animation(?:-name|-iteration-count)?)\s*:\s*([^;}]*)/g)) bad.push(`${f}: ${m[1]}: ${m[2]!.trim()}`);
+      for (const m of t.matchAll(/(?:^|[;{\s])(animation(?:-name|-iteration-count)?)\s*:\s*([^;}]*)/g)) if (m[2]!.trim() !== 'busy-slide 1.2s ease-in-out infinite alternate') bad.push(`${f}: ${m[1]}: ${m[2]!.trim()}`);
       if (/text-decoration[^;}]*\bblink\b/.test(t)) bad.push(`${f}: text-decoration blink`);
       if (/<(?:animate|animateTransform|marquee|blink)\b/i.test(t)) bad.push(`${f}: 움직이는 표시 꼴`);
     }

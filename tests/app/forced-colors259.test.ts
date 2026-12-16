@@ -32,7 +32,7 @@ interface Rule {
 }
 const FORCED = '(forced-colors: active)';
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 /** 괄호 밖 쉼표로 선택자 목록을 나눈다 */
 function splitList(s: string): string[] {
   const out: string[] = [];
@@ -95,7 +95,8 @@ const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is
 /** 상태가 아닌 이름(자리·배치·이름표·모양) */
 // 279차 walk: 걸음 버튼 표지(Enter를 누르고 있으면 되풀이마다 누름 — app.ts onKey가 읽기만, 모양 없음)
 // 297차 clickable: 누를 수 있는 표 줄 꼴(styles.css tr.clickable — 손가락 꼴·올림 바탕뿐, 상태 아님). 갈 줄이 없는 공구 줄(panel-info.ts renderTools)만 빼려고 틀 조건이 됐다
-const OTHER_CLASS = ['clickable', 'code', 'icon', 'language-control-floating', 'play-btn', 'walk'] as const;
+// 519차 unknown: 진행 막대의 모름 꼴(app.ts showBar — 폭·움직임뿐, 색으로 알리는 상태 아님. 바탕은 강제 색 규칙 CanvasText 그대로)
+const OTHER_CLASS = ['clickable', 'code', 'icon', 'language-control-floating', 'play-btn', 'unknown', 'walk'] as const;
 /** 상태 aria 속성과 상태가 아닌 aria 속성(이름·풀이·관계·알림 영역·값 글) */
 const STATE_ARIA = ['busy', 'checked', 'current', 'expanded', 'invalid', 'pressed', 'selected'] as const;
 // 338차 posinset·setsize: 가상 목록 줄(vlist.ts)·잘라 보이는 보정 구간 항목(panel-info.ts)의 자리·전체 수 — 상태가 아니고 꾸미는 선택자 0

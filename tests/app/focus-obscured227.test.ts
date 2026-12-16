@@ -29,7 +29,7 @@ interface Rule {
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** 주석을 빼고 @media 덩어리 안팎 규칙을 읽는다(선택자 목록은 「, 」로 모음) */
 function rulesOf(sheet: Sheet): Rule[] {
-  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   if (/@(?!media\b)[a-z-]+/.test(css)) throw new Error(`${sheet}: 모르는 @규칙`);
   const out: Rule[] = [];
   const add = (media: string, sel: string, body: string): void => {
