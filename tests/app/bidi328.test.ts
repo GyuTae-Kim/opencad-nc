@@ -68,6 +68,7 @@ vi.mock('opencad-viewer3d', async (importOriginal) => {
 });
 
 import { APP_TITLE, NcViewerApp } from '../../src/app/app';
+import { safeFileName } from '../../src/app/doc-late';
 import { parseForView } from '../../src/app/payload';
 import type { NcOpenOptions } from '../../src/app/protocol';
 import { RecentStore } from '../../src/app/recent';
@@ -286,6 +287,21 @@ describe('328차 (나) 실제 앱: 방향 글자·오른쪽 글자가 든 이름
       bad.push(...nodeFaults(`${label} 알림 상자`, toast, name));
     }
     expect([bad, uncaught], `방향 가둠 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([[], []]);
+  });
+
+  it('520차: 줄 바꿈이 든 이름 — 열리고, 칸에는 이름 글 그대로(브라우저는 빈칸으로 그림), 제목·지우기 단추·그림 저장 이름은 한 줄 글로 쓸 수 있다', async () => {
+    const name = 'a\nb328.nc';
+    const app = makeApp();
+    expect(await app.openFile(file(name, EMPTY))).toBe(false);
+    const cells = (root: Element | null | undefined): string[] => [...(root?.querySelectorAll('[translate="no"]') ?? [])].map((e) => e.textContent ?? '');
+    expect(cells(document.querySelector('.start-error'))).toContain(name);
+    expect(await app.openFile(file(name, PROG))).toBe(true);
+    // document.title은 빈칸류를 빈칸 하나로 줄여 돌려준다(HTML)
+    expect([document.title, document.querySelector('.docname')?.textContent]).toEqual([`a b328.nc - ${APP_TITLE}`, name]);
+    const row = (): Element | undefined => [...document.querySelectorAll('.recent-list .recent-item')].find((li) => li.querySelector('.recent-name')?.textContent === name);
+    expect(await until(() => !!row())).toBe(true);
+    expect(row()!.querySelector('.recent-del')!.getAttribute('aria-label')).toBe(`최근 문서에서 ${name} 지우기`);
+    expect([safeFileName('a\nb328', '.png'), uncaught]).toEqual(['a_b328.png', []]);
   });
 
   it('공구 표 보이기 단추 aria-label(이름 공구 — 속성)·찾기 칸(친 글을 셈 글에 되풀이하지 않음)', async () => {

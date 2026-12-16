@@ -171,9 +171,9 @@ const COUNT_ONE: readonly Row[] = [
     '선분·점 번호가 {0}개 모자라 뒤쪽은 배열 안 번호로 고릅니다.',
   ].map((key): Row => ({ key, fill: ['N'], min: 1, guard: ['src/app/panel-info.ts', "return t.replace('{0}', fmtInt(i.count));"] })),
   { key: '파일 {0}개를 한 작업으로 읽었습니다 — 주 프로그램 {1} · 잇지 않은 파일 {2}개', fill: ['N', 'a.nc', 'N'], min: 1, guard: ['src/app/notices.ts', 'if (job && (job.files.length > 1 || job.skipped.length) &&'] },
-  { key: '그 밖 {0}곳은 목록에 넣지 않았습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "total > rows.length ? h('p', { class: 'hint' }, `그 밖 ${fmtInt(total - rows.length)}곳은"] },
+  // 520차: 긴 목록의 「… n개 더 보기」(해석 경고·3D 보기 경고·보정 구간·급속·시뮬레이션하지 않은 가공 — 「그 밖 {0}곳은 목록에 넣지 않았습니다」·「그 밖 {0}개는 가공 탭에서」를 대신함)
+  { key: '… {0}개 더 보기', fill: ['N'], min: 1, guard: ['src/app/doc-late.ts', 'if (at >= total) return [list, null];'] },
   { key: '해석 경고에 이미 있는 줄 {0}곳은 뺐습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "skipped ? h('p', { class: 'hint' }, `해석 경고에 이미 있는 줄 ${fmtInt(skipped)}곳은"] },
-  { key: '그 밖 {0}개는 가공 탭에서 보십시오.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "if (list.length > 50) sec.append(h('p', { class: 'hint' }, `그 밖 ${fmtInt(list.length - 50)}개는"] },
   { key: '꺼진 가공 {0}개는 깎지 않습니다.', fill: ['N'], min: 1, guard: ['src/app/sim.ts', "if (src.disabled) sec.append(h('p', { class: 'hint' }, `꺼진 가공 ${fmtInt(src.disabled)}개는"] },
   { key: '가공 {0} / {1}개까지 깎았습니다', fill: ['N', 'N'], min: 1, guard: ['src/app/sim.ts', 'return this.on && !!this.panel && !this.block && this.opSteps().length > 0;'] },
   { key: '가공 {0} / {1}개까지 깎았습니다 · {2}초', fill: ['N', 'N', '0.5'], min: 1, guard: ['src/app/sim.ts', 'return this.on && !!this.panel && !this.block && this.opSteps().length > 0;'] },
@@ -277,7 +277,7 @@ describe('333차 (A) 수에 따른 말 꼴', () => {
       check(t, `formatMs ${t}`);
       check(`읽기 ${t}`, `읽기 ${t}`);
     }
-    expect(COUNT_ONE.length, '넣어 본 행').toBe(22);
+    expect(COUNT_ONE.length, '넣어 본 행').toBe(21);
     expect(bad, `수 1·0을 넣어 본 글 어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
   });
 });

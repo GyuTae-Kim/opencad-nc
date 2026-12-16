@@ -54,6 +54,7 @@ vi.mock('../../src/app/client', async () => {
   return { ParseWorkerClient };
 });
 
+import { registerCatalog, translate } from '../../site/i18n-core.mjs';
 import { NcViewerApp } from '../../src/app/app';
 import { jobLineOf, jobLineToGlobal, lineAtLabel, lineLabel, lineNumberText } from '../../src/app/doc';
 import { jobLineText } from '../../src/app/payload';
@@ -216,6 +217,34 @@ describe('여러 파일을 한 작업으로 열기', () => {
     await app.reparse({ ...app.doc!.ncOptions, dialect: 'fanuc' });
     expect(window.opencadApp!.state.jobFiles).toEqual(['O1001.nc', 'main.nc', '1002.nc']);
     expect(window.opencadApp!.state.docName).toBe('O1001.nc');
+  });
+
+  it('520차: 괄호·줄 바꿈이 든 이름(브라우저가 같은 이름을 또 받은 「O1001 (1).nc」)도 주 프로그램으로 고를 수 있고, 같은 이름을 다시 더하면 바꾼다(하나 더 잇지 않음)', async () => {
+    const { app, root } = makeApp();
+    const names = ['main.nc', 'O1001 (1).nc', '100\n2.nc'];
+    await app.openFiles([textFile(names[0]!, MAIN), textFile(names[1]!, SUB_A), textFile(names[2]!, 'G90 G21\nG0 X0 Y0 Z5\nG1 X5 F100\nM30\n')]);
+    window.opencadApp!.setPanelTab('info');
+    const sel = (): HTMLSelectElement => root.querySelector<HTMLSelectElement>('select[aria-label="주 프로그램"]')!;
+    for (const want of [names[1]!, names[2]!, names[0]!]) {
+      const opens = fake.opens.length;
+      sel().value = want;
+      sel().dispatchEvent(new Event('change'));
+      await until(() => fake.opens.length > opens && !window.opencadApp!.state.busy);
+      expect([window.opencadApp!.state.docName, [...window.opencadApp!.state.jobFiles!].sort()]).toEqual([want, [...names].sort()]);
+      expect([...sel().options].map((o) => o.value).sort()).toEqual([...names].sort());
+    }
+    const before = window.opencadApp!.state.moves;
+    // 고친 부프로그램(이동 하나 더)을 같은 이름으로 다시 더함
+    expect(await app.addFiles([textFile(names[1]!, SUB_A.replace('X10\n', 'X10\nX20\n'))])).toBe(true);
+    expect([[...window.opencadApp!.state.jobFiles!].sort(), window.opencadApp!.state.moves]).toEqual([[...names].sort(), before + 1]);
+  });
+
+  it('520차: 줄 바꿈이 든 이름의 보정 경로 경고(앱 글 속 「파일 · 줄」)도 다른 언어로 옮겨진다(번역층이 빈칸류를 빈칸 하나로 줄여 맞춤 — 지킴)', () => {
+    const job = { main: 'a\nb.nc', files: ['a\nb.nc', 'c\r\nd.nc'], starts: [0, 10], skipped: [] };
+    const DICT = JSON.parse(readFileSync(join(ROOT, 'site/locales/en.json'), 'utf8')) as Record<string, string>;
+    registerCatalog('en', DICT);
+    const got = [4, 12].map((l) => translate(`보정 경로: ${jobLineText(job, l)}번 줄: 보정 구간(${jobLineText(job, l)}번 줄): 공구 반지름을 몰라 보정 경로를 그리지 않음`, 'en'));
+    expect(got.map((t) => [/[가-힣]/.test(t), t.includes('a b.nc · 5') || t.includes('c d.nc · 2')]), got.join('\n')).toEqual([[false, true], [false, true]]);
   });
 
   it('142차: 주 프로그램 고르기의 풀이(title)는 감싼 label과 고르기 자신에 함께 — 고르기에 초점을 두면 화면 읽기가 설명으로 읽음(이름은 aria-label 그대로)', async () => {

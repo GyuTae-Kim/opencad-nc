@@ -65,6 +65,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
+import { loadViewerCore } from '../../src/app/core';
 import { sceneIssueGroup, sceneIssueText } from '../../src/app/panel-info';
 import { installCanvasFakes } from './fake-webgl';
 
@@ -126,7 +127,9 @@ describe('코어 장면 알림의 앱 글(panel-info.ts)', () => {
     }
   });
 
-  it('모든 code의 앱 글이 네 언어 사전에 있다(한글 없이, 개수 자리를 지킨다) — 묶음 제목·안내도', () => {
+  it('모든 code의 앱 글이 네 언어 사전에 있다(한글 없이, 개수 자리를 지킨다) — 묶음 제목·안내도', async () => {
+    // 520차: 묶음은 문서를 연 뒤 받는 조각(doc-late.ts moreList)으로 그린다
+    await loadViewerCore();
     const texts = [...ALL.map(sceneIssueText), '3D 보기 경고 12개', '3D 보기 경고 1,234개 — 패널의 "정보" 탭에서 볼 수 있습니다.'];
     const group = sceneIssueGroup(ALL.slice(0, 2));
     texts.push(group.querySelector('.hint')!.textContent!);

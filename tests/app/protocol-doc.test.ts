@@ -176,7 +176,15 @@ describe('G-code 문서', () => {
     const end = moveEndPoint(nc, moves.at(-1)!)!;
     expect(segs[segs.length - 3]).toBeCloseTo(end[0], 3);
     expect(segs[segs.length - 2]).toBeCloseTo(end[1], 3);
-    expect(moveSegments(res.scene, moves, 2).length).toBe(12);
+    // 520차: 모든 이동의 강조 선분 = 이동마다 따로 찾은 선분의 합(선분 수 한도 없음 — 이어진 선분을 묶어도 빠지거나 겹치지 않음), 거꾸로 넣어도 같은 글
+    const every = Array.from({ length: nc.moves.count }, (_, i) => i);
+    const all = moveSegments(res.scene, every);
+    expect(all.length).toBe(every.reduce((n, m) => n + moveSegments(res.scene, [m]).length, 0));
+    expect([...moveSegments(res.scene, [...every].reverse())]).toEqual([...all]);
+    // 사이가 빈 이동(하나 건너 하나)도 이동마다 따로 찾은 선분 그대로(묶음마다 이동 차례)
+    const odd = every.filter((m) => m % 2);
+    const key = (f: Float32Array): string[] => Array.from({ length: f.length / 6 }, (_, i) => f.slice(i * 6, i * 6 + 6).join(',')).sort();
+    expect(key(moveSegments(res.scene, odd))).toEqual(odd.flatMap((m) => key(moveSegments(res.scene, [m]))).sort());
     expect(lineMoveList(nc, -1)).toEqual([]);
     expect(lineMoveList(nc, 1e9)).toEqual([]);
     expect(moveEndPoint(nc, -1)).toBeNull();

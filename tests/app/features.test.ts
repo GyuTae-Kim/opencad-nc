@@ -66,7 +66,7 @@ describe('앱 도움 함수(선택 기능)', () => {
     expect(res.scene.lines.some((l) => l.id === 'nc-comp')).toBe(true);
     // 이동 4 = G40 나오기
     const plain = moveSegments(res.scene, [4]);
-    const withComp = moveSegments(res.scene, [4], 200_000, true);
+    const withComp = moveSegments(res.scene, [4], true);
     expect(plain.length).toBe(6);
     expect(withComp.length).toBeGreaterThan(6);
   });

@@ -475,6 +475,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 유입 ④-1: 시작 화면 「주소로 열기」 단추 click·시작 화면 오류 칸 동작 단추 click(actionNodes — 그때 새로 만든 칸) 29 → 31
   [`${A}app.ts`]: 31,
   [`${A}dom.ts`]: 3,
+  // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
+  [`${A}doc-late.ts`]: 1,
   [`${A}notices.ts`]: 4,
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
   [`${A}panel-info.ts`]: 20,
@@ -538,9 +540,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (363차: 연결이 돌아오면 받기 실패 글 W12 — app.ts 창 듣개 하나, 143 → 144·창 11 → 12)
     // (G코드 사전: 쪽 찾기 칸 input — 그 밖 dictionary/search.ts 하나, 144 → 145 · 「재생」 뒤 움직임 줄이기 질의 M4 한 줄 — 듣기 없는 .matches, matchMedia 8 → 9)
     // (유입 ④-1 파일 주소로 열기: 그 밖 app.ts 둘·panel-info.ts 하나·url-dialog.ts 여덟, 145 → 156 · ④-2 공유용 HTML: panel-info.ts 하나, 156 → 157)
+    // (520차: 긴 목록의 「… n개 더 보기」 — 그 밖 doc-late.ts 하나, 157 → 158)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(157);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(157);
+    expect(adds).toBe(158);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(158);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 4, 1, 9]);
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)

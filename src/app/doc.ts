@@ -56,6 +56,8 @@ export interface NcDoc {
   /** 한 이동씩 걸을 때 고른 이동(시간이 0인 이동도 하나씩 가도록 — 재생 시각과 맞을 때만 쓴다, 없으면 -1) */
   playMove: number;
   panelTab: PanelTab;
+  /** 520차: 정보·깎기 탭의 긴 목록마다 「… n개 더 보기」로 이어 보인 수(doc-late.ts moreList — 탭을 다시 그려도 그대로) */
+  shown?: Record<string, number>;
 }
 
 export function createDoc(name: string, size: number, res: ParseResult, ncOptions: NcOpenOptions = {}): NcDoc {
@@ -263,15 +265,10 @@ export function mprOpAtLine(ops: readonly MprOpRow[], line: number): number {
   return best;
 }
 
-/** 줄 line이 만든 이동 번호들(cap개까지) */
-export function lineMoveList(nc: Pick<NcPayload, 'lineMoves'>, line: number, cap = 5000): number[] {
+/** 줄 line이 만든 이동 번호들. 520차: 모두 — 전에는 5,000개에서 멈춰 되풀이(WHILE·M98 L) 속 한 줄의 강조와 「이동 N」이 모자랐다 */
+export function lineMoveList(nc: Pick<NcPayload, 'lineMoves'>, line: number): number[] {
   const { offsets, moves } = nc.lineMoves;
-  if (line < 0 || line + 1 >= offsets.length) return [];
-  const s = offsets[line]!;
-  const e = Math.min(offsets[line + 1]!, s + cap);
-  const out: number[] = [];
-  for (let i = s; i < e; i++) out.push(moves[i]!);
-  return out;
+  return line < 0 || line + 1 >= offsets.length ? [] : [...moves.subarray(offsets[line]!, offsets[line + 1]!)];
 }
 
 /** 251차: 공구 경로 묶음의 원점(원점에서 먼 프로그램만 — scene.ts farOrigin, 없으면 undefined). moveSegments(258차 doc-late.ts)가 돌려주는 선분은 이 점 기준이다 */

@@ -36,7 +36,7 @@ import { maxOf, minOf, pushAll } from './arrays';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
-import { FLAG_CYCLE, JOB_FILE_MARK, MOVE_ARC, MOVE_FEED, PLANE_AXES, type NcProgram } from './model';
+import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, PLANE_AXES, type NcProgram } from './model';
 import { sourceLine, type NcSource } from './text';
 
 const DEG = Math.PI / 180;
@@ -337,7 +337,7 @@ class SiemensRunner extends Runner {
       else if ((m = /^(?:N\d+\s+)?PROC\s+([A-Z_][A-Z0-9_]*)\s*(?:\(([^)]*)\))?/.exec(t)))
         sec = { name: m[1]!, line: i, params: (m[2] ?? '').split(',').map((p) => (/([A-Z_][A-Z0-9_]*)\s*(?:\[[^\]]*\])?\s*$/.exec(p.trim().replace(/^VAR\s+/, ''))?.[1] ?? '')).filter(Boolean) };
       else if (!t && comment.startsWith(JOB_FILE_MARK)) {
-        const name = comment.slice(JOB_FILE_MARK.length).trim().replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
+        const name = jobMarkName(comment.slice(JOB_FILE_MARK.length).trim()).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
         sec = { name, line: i, params: [] };
       }
       if (sec) {

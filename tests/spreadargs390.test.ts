@@ -212,7 +212,6 @@ function spreadSites(): string[] {
 
 /** 남겨 둔 펼침 자리 — 모두 고정 길이(파일이 크기를 정하지 않음). [파일, 줄 조각, 까닭] */
 const FIXED: [string, string, string][] = [
-  ['app/panel-info.ts', 'opts.push(...latheToolRows(p.host, f.compRuns))', '공구 12개까지(slice(0, 12))'],
   ['app/refine.ts', 'if (Math.max(...ds) - Math.min(...ds)', '[lo, 가운데, hi] 셋'],
   ['emitter.ts', 'Math.min(...mags)', '축 셋 이하'],
   ['gcode.ts', 'String.fromCharCode(...b.subarray(n0, Math.min(i, n0 + 64)))', '수 글자 64 이하'],

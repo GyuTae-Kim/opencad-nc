@@ -88,30 +88,39 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
 /**
  * 이동 번호들을 장면의 선분 쌍으로(호는 나눈 선분). segmentIds가 오름차순인 NC 선분 묶음(nc-*)만 본다.
  * 반경 보정 경로(nc-comp)는 프로그램 경로가 아니므로 빼고, withComp면 넣는다.
+ * 520차: 선분 수 한도(200,000)를 거뒀다 — 되풀이 속 한 줄의 강조가 앞부분뿐일 수 있었다(이동 하나는 장면이 호를 4,096선분까지로 나눠 재생 표시의 옛 한도와 같았다).
+ * 이어진 선분은 한 조각으로 묶고 앞 이동이 끝난 자리부터 찾는다(이동 수십만 개도 한 번에)
  */
-export function moveSegments(scene: Scene3d, moveIds: readonly number[], maxSegs = 200_000, withComp = false): Float32Array {
+export function moveSegments(scene: Scene3d, moveIds: readonly number[], withComp = false): Float32Array {
   const parts: Float32Array[] = [];
   let n = 0;
-  const want = [...new Set(moveIds)].sort((a, b) => a - b);
+  const want = Int32Array.from(new Set(moveIds)).sort();
   for (const l of scene.lines) {
     const ids = l.segmentIds;
     if (!ids || !l.id.startsWith('nc-') || (!withComp && l.id === 'nc-comp')) continue;
+    let from = 0;
+    let to = 0;
+    const put = (): void => {
+      if (to > from) parts.push(l.positions.subarray(from * 6, to * 6));
+      n += to - from;
+    };
     for (const m of want) {
-      const [a, b] = idRange(ids, m);
+      const [a, b] = idRange(ids, m, to);
+      if (a >= ids.length) break;
       if (b <= a) continue;
-      parts.push(l.positions.subarray(a * 6, b * 6));
-      n += b - a;
-      if (n >= maxSegs) break;
+      if (a > to) {
+        put();
+        from = a;
+      }
+      to = b;
     }
-    if (n >= maxSegs) break;
+    put();
   }
-  const out = new Float32Array(Math.min(n, maxSegs) * 6);
+  const out = new Float32Array(n * 6);
   let o = 0;
   for (const p of parts) {
-    const k = Math.min(p.length, out.length - o);
-    if (k <= 0) break;
-    out.set(p.subarray(0, k), o);
-    o += k;
+    out.set(p, o);
+    o += p.length;
   }
   return out;
 }
@@ -289,6 +298,38 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
     if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', {}, '잠금')] : [])));
   } else if (measuring) lines.push(h('div', { class: 'dim' }, panelMeasureHint(touch, !!d.nc || !!d.mpr?.snap)));
   return lines;
+}
+
+/**
+ * 520차(사용자 원칙 2026-11-02 「자르지 말 것」): 긴 목록은 처음 first개만 그리고 나머지는 목록 밑 「… n개 더 보기」가 1,000개씩 끝까지 잇는다(SKP 505차 attrview.ts moreBtn과 같은 글·꼴).
+ * 전에는 「처음 300개만 보입니다」(해석 경고)·「그 밖 N곳은 목록에 넣지 않았습니다」(급속) 글뿐이거나 글도 없어(보정 구간 20·3D 보기 경고 300) 나머지를 볼 길이 없었다.
+ * 보인 수는 문서에 둔다(NcDoc.shown — 깎기 결과·언어 바꿈으로 탭을 다시 그려도 그대로). 키보드로 누르면 초점은 새로 보인 첫 항목의 버튼(버튼이 없으면 그 항목)으로 —
+ * 버튼은 이은 줄 아래로 밀리거나 사라진다. 돌려주는 것 = [목록, 버튼(모두 보이면 null)]
+ */
+export function moreList(d: Pick<NcDoc, 'shown'>, key: string, list: HTMLElement, total: number, first: number, item: (i: number) => HTMLElement): [HTMLElement, HTMLElement | null] {
+  const shown = (d.shown ??= {});
+  let at = 0;
+  const add = (to: number): void => {
+    for (; at < to && at < total; at++) list.append(item(at));
+  };
+  add(shown[key] ?? first);
+  if (at >= total) return [list, null];
+  const label = (): string => `… ${fmtInt(total - at)}개 더 보기`;
+  const b = h('button', { class: 'btn small', type: 'button' }, label());
+  b.addEventListener('click', () => {
+    const had = document.activeElement === b;
+    const from = at;
+    add(at + 1000);
+    shown[key] = at;
+    if (at < total) b.textContent = label();
+    else b.remove();
+    if (!had) return;
+    const row = list.children[from] as HTMLElement;
+    const to = row.querySelector('button') ?? row;
+    if (to === row) row.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  });
+  return [list, b];
 }
 
 /**

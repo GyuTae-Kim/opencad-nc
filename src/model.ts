@@ -48,6 +48,11 @@ export const FLAG_START_EST = 512;
  * G-code는 "(OPENCAD-JOB-FILE 이름)", Siemens·Heidenhain은 "; OPENCAD-JOB-FILE 이름" 꼴 주석 줄이다
  */
 export const JOB_FILE_MARK = 'OPENCAD-JOB-FILE';
+/**
+ * 520차: 표지 줄에 적은 이름 → 파일 이름(job.ts markLine이 괄호·줄 바꿈·%를 %XX로 적는다). 전에는 그 글자를 「_」로 바꿔 적어, 다시 이을 때 「O1001 (1).nc」가 「O1001 _1_.nc」가 되어
+ * 그 파일을 주 프로그램으로 고를 수 없었고 같은 이름을 다시 더하면 바꾸지 않고 하나 더 이었다. 우리가 적는 다섯 글자만 되돌린다(그 밖의 %는 이름 그대로)
+ */
+export const jobMarkName = (s: string): string => s.replace(/%(0A|0D|25|28|29)/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
 /** 평면: 0 XY(G17), 1 ZX(G18), 2 YZ(G19) */
 export type NcPlane = 0 | 1 | 2;
@@ -307,7 +312,7 @@ export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
   kind: 'lathe-auto' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system';
   dialect?: NcDialect | 'heidenhain-iso' | 'okuma';
-  /** 찾지 못한 프로그램 이름·번호(O1001·SUB1·L100 — 처음 나온 차례, 20개까지) */
+  /** 찾지 못한 프로그램 이름·번호(O1001·SUB1·L100 — 처음 나온 차례, 520차부터 모두) */
   programs?: string[];
   /** lathe-system: 읽은 체계 */
   system?: NcLatheSystem;
@@ -379,7 +384,7 @@ export interface NcProgram {
   warningItems?: NcWarningItem[];
 }
 
-/** 경고 하나: 글(줄 번호 없이)·첫 줄(0부터, -1 = 줄 없음)·횟수·난 줄들(200까지) */
+/** 경고 하나: 글(줄 번호 없이)·첫 줄(0부터, -1 = 줄 없음)·횟수·난 줄들(처음 난 차례) */
 export interface NcWarningItem {
   text: string;
   line: number;
@@ -398,25 +403,30 @@ export interface PathPoint {
 
 // ───────────────────────── 경고 모음 ─────────────────────────
 
-/** 같은 경고를 묶어 첫 줄 번호와 횟수만 남긴다 */
+/**
+ * 같은 경고를 묶어 첫 줄 번호·횟수·난 줄들을 남긴다.
+ * 520차(사용자 원칙 2026-11-02 「자르지 말 것」): 서로 다른 글 300·글마다 줄 200 한도를 거뒀다 — 301번째 글부터는 말없이 버려 머리 수도 틀렸고(「이동이 …개를 넘어 나머지는 읽지 않음」
+ * 같은 끝 경고까지 사라짐), 201번째 줄부터는 코드 줄 표시·「다음 줄로」가 없었다. max는 도는 프로그램이 돌 때마다 다른 글을 낼 때 메모리를 다 쓰지 않게 하는 안전장치이고,
+ * 닿으면 그 사실과 버린 횟수를 경고 하나로 남긴다
+ */
 export class NcWarnings {
-  private map = new Map<string, { line: number; count: number; lines: number[] }>();
-  constructor(private max = 300) {}
+  private map = new Map<string, { line: number; count: number; lines: Set<number> }>();
+  constructor(private max = 100_000) {}
   add(msg: string, line = -1): void {
     // 248차: 파일 조각(표지·공구·가공 이름 등)을 끼운 경고에서 글자 방향을 바꾸거나 가두는 글자(U+202A~U+202E·U+2066~U+2069)가 그 뒤 앱 글
     // (「: 표지가 없음」·「모두 N번」)까지 뒤집어 보였다 — 조각은 글 안이라 화면에서 가둘 수 없어 모을 때 U+FFFD로(정보 탭·코드 줄 풍선 글·알림이 같은 글)
     msg = msg.replace(/[\u202A-\u202E\u2066-\u2069]/g, '\uFFFD');
-    const w = this.map.get(msg);
-    if (w) {
-      w.count++;
-      // 같은 경고가 난 줄(줄 앞 표시·다시 누르면 다음 자리로) — 메시지마다 200줄까지
-      if (line >= 0 && w.lines.length < 200 && !w.lines.includes(line)) w.lines.push(line);
-    } else if (this.map.size < this.max) this.map.set(msg, { line, count: 1, lines: line >= 0 ? [line] : [] });
+    let w = this.map.get(msg);
+    if (!w && this.map.size >= this.max) w = this.map.get((msg = `서로 다른 경고가 ${this.max}개를 넘어 그 뒤 경고는 싣지 않음`));
+    if (!w) this.map.set(msg, (w = { line, count: 0, lines: new Set() }));
+    w.count++;
+    // 같은 경고가 난 줄(줄 앞 표시·다시 누르면 다음 자리로). 엔진의 Set은 2^24개를 넘으면 던진다
+    if (line >= 0 && w.lines.size < 1 << 24) w.lines.add(line);
   }
   /** 경고마다 글·첫 줄(-1 = 줄 없음)·횟수·난 줄들 */
   items(): NcWarningItem[] {
     const out: NcWarningItem[] = [];
-    for (const [text, w] of this.map) out.push({ text, line: w.line, count: w.count, lines: w.lines.slice() });
+    for (const [text, w] of this.map) out.push({ text, line: w.line, count: w.count, lines: [...w.lines] });
     return out;
   }
   list(): string[] {

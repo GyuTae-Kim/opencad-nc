@@ -10,7 +10,7 @@
 import { asciiHas, sourceLine } from '../text';
 import { PLAY_SPEEDS, formatDuration, type PlaySpeed } from '../view/playback';
 import { VirtualList } from '../view/vlist';
-import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, mprOpAtLine, mprOps, panelTabs, unitLabel, type NcDoc } from './doc';
+import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, panelTabs, unitLabel, type NcDoc } from './doc';
 // 258차: 이동 상태(moveState)·아래 띠 줄 짓기(footLines — renderFoot 몸통)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts)으로 옮겼다 — docLate()로 부른다
 import { docLate, onceImport } from './core';
 import { h, loadFailed, putLive, steady, winSize } from './dom';
@@ -757,27 +757,14 @@ export class NcPanel {
   }
 
   private selectFound(line: number): void {
-    const d = this.doc;
-    if (!d) return;
-    if (d.nc) this.host.selectLine(line, undefined, true);
-    else this.clickLine(line);
+    // 520차: 판재 문서의 그 줄 가공 고르기는 app.ts selectLine이 한다(누름·찾기·↑↓·경고가 같은 길)
+    this.host.selectLine(line, undefined, true);
     this.code?.reveal(line, true);
   }
 
   private clickLine(i: number): void {
     const d = this.doc;
-    if (!d) return;
-    if (d.nc) {
-      this.host.selectLine(d.selLine === i ? -1 : i);
-      return;
-    }
-    if (d.mpr) {
-      const best = mprOpAtLine(mprOps(d.scene), i);
-      if (best >= 0) this.host.selectMprOp(best);
-      d.selLine = i;
-      this.code?.refresh();
-      this.renderFoot();
-    }
+    if (d) this.host.selectLine(d.nc && d.selLine === i ? -1 : i);
   }
 
   // 210차: 공구·가공·변수·정보 탭 몸통(renderTools·minZCell·renderOps·renderVars·groupList·renderInfo·jobGroup·optToggle)은 panel-info.ts로 옮겼다(문서를 열 때 받는 조각)

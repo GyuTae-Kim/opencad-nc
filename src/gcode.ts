@@ -26,6 +26,7 @@ import {
   FLAG_CYCLE,
   FLAG_MACHINE,
   JOB_FILE_MARK,
+  jobMarkName,
   MODAL_CSS,
   MODAL_INC,
   MODAL_POLAR,
@@ -882,7 +883,7 @@ export function jobFileLines(src: NcSource): Map<number, string> | null {
     let ok = true;
     for (let j = 0; j < mark.length && ok; j++) ok = b[k + j] === mark.charCodeAt(j);
     if (!ok) continue;
-    const name = decodeRange(src, k + mark.length, e).replace(/\)\s*$/, '').trim();
+    const name = jobMarkName(decodeRange(src, k + mark.length, e).replace(/\)\s*$/, '').trim());
     (out ??= new Map()).set(i, name);
   }
   return out;

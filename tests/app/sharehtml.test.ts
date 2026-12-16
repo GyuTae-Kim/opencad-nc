@@ -332,6 +332,21 @@ describe('A. 실제 앱 — 공유용 HTML로 저장', () => {
     expect([button, hint, clicks.length, uncaught]).toEqual([undefined, undefined, 0, []]);
   });
 
+  it('A4b 여러 파일을 골랐는데 하나만 열리면(나머지는 이진·NC 아님 — 520차) 파일 하나 열기와 같게 단추가 있고 그 파일을 품는다', async () => {
+    const nc = new NodeFile([enc.encode('G21 G90\nG0 X0 Y0 Z5\nG1 X10 F100\nM30\n')], 'part.nc') as unknown as File;
+    const jpg = new NodeFile([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 1, 2, 3, 0, 0])], 'setup.jpg') as unknown as File;
+    const txt = new NodeFile([enc.encode('작업 안내: 물을 켜고 시작\n')], 'readme.txt') as unknown as File;
+    for (const files of [[jpg, nc], [nc, txt], [txt, nc, jpg]]) {
+      const app = makeApp();
+      expect(await app.openFiles(files)).toBe(true);
+      const { button } = infoShare();
+      expect([app.state().docName, !!button], files.map((f) => f.name).join(' · ')).toEqual(['part.nc', true]);
+      const got = await press(button!);
+      expect([got.download, got.name, got.bytes]).toEqual(['part.nc.html', 'part.nc', [...new Uint8Array(await nc.arrayBuffer())]]);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
   it('A5 오류 — 빈 파일·200 MB 넘음·읽기 실패는 알림 글, 통계·내려받기 없음', async () => {
     makeApp();
     const big = new NodeBlob(['G0 X1']) as unknown as Blob;
