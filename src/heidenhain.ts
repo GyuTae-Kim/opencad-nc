@@ -146,6 +146,9 @@ interface SlCapture {
   ze: number[];
 }
 
+/** 523차: 이송 낱말 FU(회전당, z = false)·FZ(날당, z = true)의 값(mm·inch) — F면 null */
+type TncFeed = { z: boolean; v: number } | null;
+
 /** 한 블록: 원본 첫 줄 번호와 낱말들 */
 interface HBlock {
   line: number;
@@ -740,6 +743,55 @@ class HRunner extends NcEmitter {
     return v;
   }
 
+  // ── 이송 낱말 ──
+  /** 523차: 지금 이송(F AUTO의 이송)이 FU(회전당)·FZ(날당)면 그 꼴과 값, F면 null */
+  private fw: TncFeed = null;
+  private autoFw: TncFeed = null;
+
+  /** FU·FZ → F와 같은 단위의 이송: FU는 × 회전수(M136 회전당 이송이면 그대로), FZ는 날 수를 몰라 0 */
+  private perRev(f: NonNullable<TncFeed>): number {
+    return f.z ? 0 : f.v * this.feedDiv * (this.feedMode === 95 ? 1 : this.speed);
+  }
+
+  /**
+   * 523차: 이송 낱말(F·FU·FZ)이면 F 단위 이송과 꼴, 아니면 null. FU = mm/회전, FZ = mm/날 — 전에는 둘을 경고 없이 버려 앞 이송 그대로 셌다.
+   * 프로그램에는 날 수가 없어 FZ는 속도를 셈하지 못한다고 알리고 시간에서 뺀다
+   */
+  private feedWord(w: string, line: number): { feed: number; fw: TncFeed } | null {
+    const m = /^F([UZ]?)([+-]?(?:[\d.]+|Q.+))$/i.exec(w);
+    if (!m) return null;
+    const v = this.value(m[2]!);
+    if (!m[1]) return { feed: v, fw: null };
+    const fw = { z: m[1].toUpperCase() === 'Z', v };
+    if (fw.z) this.w.add('날당 이송 FZ는 날 수를 몰라 시간 계산에서 뺌', line);
+    return { feed: this.perRev(fw), fw };
+  }
+
+  /** 블록의 이송 낱말로 모달 이송을 정한다(있으면 true) */
+  private setFeed(T: readonly string[], line: number): boolean {
+    let any = false;
+    for (const w of T) {
+      const f = this.feedWord(w, line);
+      if (f) [any, this.feed, this.fw] = [true, f.feed, f.fw];
+    }
+    return any;
+  }
+
+  /** F AUTO = TOOL CALL의 이송 */
+  private auto(): number {
+    return this.autoFw ? this.perRev(this.autoFw) : this.autoFeed;
+  }
+
+  /** 523차: 사이클 값 — 이송 자리의 낱말 꼴(FAUTO·FMAX = 99999·FU·FZ)도. 전에는 블록이 「읽을 수 없는 블록」으로 빠져 구멍이 없었다 */
+  private cycleValue(s: string, line: number): number {
+    const u = s.toUpperCase();
+    return u === 'FAUTO' ? this.auto() : u === 'FMAX' ? 99999 : (this.feedWord(s, line)?.feed ?? this.value(s));
+  }
+
+  protected override noFeed(line: number): void {
+    if (!this.fw?.z) super.noFeed(line);
+  }
+
   // ── 실행 ──
   private exec(b: HBlock): void {
     const T = b.toks;
@@ -785,8 +837,7 @@ class HRunner extends NcEmitter {
     if (t0 === 'CYCL' && t1 === 'CALL') {
       if ((T[2] ?? '').toUpperCase() === 'PAT') return this.cycleCallPat(T, line);
       if ((T[2] ?? '').toUpperCase() === 'POS') return this.cycleCallPos(T.slice(2), line);
-      const f = findWord(T, 'F');
-      if (f !== undefined) this.feed = this.value(f);
+      this.setFeed(T, line);
       this.mWords(T, line, true);
       return this.cycleCall(line);
     }
@@ -874,7 +925,7 @@ class HRunner extends NcEmitter {
     let feed: number | undefined;
     for (const w of T.slice(1)) {
       const u = w.toUpperCase();
-      if (/^F[+-]?(?:[\d.]+|Q[LRS]?\d+)$/.test(u)) feed = this.value(w.slice(1));
+      if (/^F[UZ]?[+-]?(?:[\d.]+|Q[LRS]?\d+)$/.test(u)) feed = this.feedWord(w, line)!.feed;
       else if (t0 === 'RND' && /^R[+-]?(?:[\d.]+|Q[LRS]?\d+)$/.test(u)) size = this.value(w.slice(1));
       else if (t0 === 'CHF' && /^L?[+-]?(?:[\d.]+|Q[LRS]?\d+)$/.test(u)) size = this.value(u.startsWith('L') ? w.slice(1) : w);
     }
@@ -979,10 +1030,11 @@ class HRunner extends NcEmitter {
     else if (ax === 'X') this.plane = 2;
     const s = findWord(T, 'S');
     if (s !== undefined) this.speed = Math.abs(this.value(s));
-    const f = findWord(T, 'F');
     // 522차: TOOL CALL의 F는 F AUTO의 값이면서 다음 F까지 쓰는 이송이다(TNC 620 사용 설명서 81760x-02 5.2절 182쪽 「The feed rate is effective until you program a new
     // feed rate in a positioning or TOOL CALL block」). 전에는 F AUTO에만 써서, 이동에 F가 없는 프로그램은 이송 0으로 보고 시간에서 뺐다
-    if (f !== undefined && /^[+-]?[\d.Q]/i.test(f)) this.feed = this.autoFeed = this.value(f);
+    if (this.setFeed(T.slice(2), line)) [this.autoFeed, this.autoFw] = [this.feed, this.fw];
+    // 523차: FU는 새 회전수로 다시
+    else if (this.fw) this.feed = this.perRev(this.fw);
     const dr = findWord(T, 'DR');
     this.toolDR = dr !== undefined ? this.value(dr) : 0;
     this.changeTool(n, line);
@@ -1021,7 +1073,7 @@ class HRunner extends NcEmitter {
     // Q 값 대입(새 꼴: 한 블록 안에 Q200=… 가 이어짐)
     for (const w of T.slice(3)) {
       const m = /^(Q[LR]?\d+)=(.+)$/i.exec(w);
-      if (m && !m[2]!.startsWith('"')) this.q.set(m[1]!.toUpperCase(), this.value(m[2]!));
+      if (m && !m[2]!.startsWith('"')) this.q.set(m[1]!.toUpperCase(), this.cycleValue(m[2]!, line));
     }
     const major = parseInt(num, 10);
     // 예전 꼴: CYCL DEF 1.0 PECKING / 1.1 SET UP 2 / 1.2 DEPTH -20 / 1.3 PECKG 5 / 1.4 DWELL 0 / 1.5 F100
@@ -1380,8 +1432,7 @@ class HRunner extends NcEmitter {
       this.w.add('PATTERN DEF는 공구 축 Z에서만 씀 — CYCL CALL PAT를 그리지 않음', line);
       return;
     }
-    const f = findWord(T, 'F');
-    if (f !== undefined) this.feed = this.value(f);
+    this.setFeed(T, line);
     const fmax = T.some((w) => w.toUpperCase() === 'FMAX');
     this.mWords(T, line, true);
     if (!pts.length) return;
@@ -1422,13 +1473,14 @@ class HRunner extends NcEmitter {
     const at = this.coords(T, line);
     const [p0, p1, da] = PLANE_AXES[this.plane]!;
     const sh = this.shift;
-    const feed = this.feed;
+    const { feed, fw } = this;
     if (!feed) this.feed = this.autoFeed;
     const { rapid } = this.modal(T, line);
     const c = this.cycle;
     // 사이클이 없거나 그리지 않는 것이면 CYCL CALL과 같은 길(알림)
     if (!c?.ok) {
       this.feed = feed;
+      this.fw = fw;
       return this.cycleCall(line);
     }
     const u = at[p0] ?? this.pos[p0]!;
@@ -1459,6 +1511,7 @@ class HRunner extends NcEmitter {
     }
     this.known = 7;
     this.feed = feed;
+    this.fw = fw;
     try {
       this.cycleCall(line);
     } finally {
@@ -1488,6 +1541,8 @@ class HRunner extends NcEmitter {
     let second: number;
     let feed: number;
     let dwellBottom = 0;
+    // 523차: 동기(강성) 탭 207·209(Q239)·17(PITCH)은 이송 값이 없고 피치 × 회전수로 움직인다 — 전에는 앞 이송이나 앞 사이클의 Q206으로 셌다
+    const lead = Math.abs(c.n === 207 || c.n === 209 ? Q('Q239', 0) : c.n === 17 ? Q('OLDO3', 0) : 0);
     if (c.n === 1 || c.n === 2 || c.n === 17) {
       // 예전 꼴: 지금 위치가 안전 거리 위
       setup = Math.abs(Q('OLDO1', 2));
@@ -1535,7 +1590,9 @@ class HRunner extends NcEmitter {
         go(pre > 0 && pre < 99999 ? MOVE_FEED : MOVE_RAPID, up * (z - zD) > 0 ? z : zD);
       }
     }
-    this.feed = feed;
+    this.feed = lead ? lead * this.feedDiv : feed;
+    const mode = this.feedMode;
+    if (lead) this.feedMode = 95;
     const first = this.mb.count;
     if (peck > 0) {
       // 절입 깊이는 공작물 윗면(Q203)부터 잰다
@@ -1573,6 +1630,7 @@ class HRunner extends NcEmitter {
       if (this.holeDrawn(first, bottom)) this.pushHoleOut(top, bottom, line, c.n, first);
     }
     this.feed = saveFeed;
+    this.feedMode = mode;
   }
 
   /** CYCL DEF 220(원 패턴)·221(격자 패턴): 점마다 두 번째 안전 높이로 옮겨 앞 사이클을 부른다 */
@@ -1855,6 +1913,10 @@ class HRunner extends NcEmitter {
       else if (n === 2 || n === 30) {
         // 부프로그램(LBL)이 M30 뒤에 오는 것이 흔하다 — 끝
         this.ended = true;
+      } else if (n === 136 || n === 137) {
+        // 523차: M136 = F를 mm/분이 아니라 주축 한 바퀴당 mm로, M137 = 되돌림(iTNC 530 사용 설명서 「Feed rate in millimeters per spindle revolution: M136」). 블록 처음부터 듣는다
+        this.feedMode = n === 136 ? 95 : 94;
+        if (this.fw) this.feed = this.perRev(this.fw);
       } else if (n === 140) this.w.add('M140(공구 축 방향 물러나기)은 그리지 않음', line);
     }
     return { m99 };
@@ -1890,8 +1952,8 @@ class HRunner extends NcEmitter {
       else if (w === 'RL') this.comp = 1;
       else if (w === 'RR') this.comp = 2;
       else if (w === 'FMAX') rapid = true;
-      else if (w === 'FAUTO' || (w === 'F' && (T[i + 1] ?? '').toUpperCase() === 'AUTO')) this.feed = this.autoFeed;
-      else if (/^F[+-]?[\d.]+$/.test(w) || /^F[+-]?Q/.test(w)) this.feed = this.value(w.slice(1));
+      else if (w === 'FAUTO' || (w === 'F' && (T[i + 1] ?? '').toUpperCase() === 'AUTO')) [this.feed, this.fw] = [this.auto(), this.autoFw];
+      else if (/^F[UZ]?[+-]?[\d.Q]/.test(w)) this.setFeed([w], line);
       else if (w === 'M91') machine = 91;
       else if (w === 'M92') machine = 92;
     }
@@ -3246,6 +3308,7 @@ class HRunner extends NcEmitter {
       known: this.known,
       comp: this.comp,
       feed: this.feed,
+      fw: this.fw,
       cc: this.cc,
       lastDir: this.lastDir,
       dr: this.dr,
@@ -3370,6 +3433,7 @@ class HRunner extends NcEmitter {
       this.known = save.known;
       this.comp = save.comp;
       this.feed = save.feed;
+      this.fw = save.fw;
       this.cc = save.cc;
       this.lastDir = save.lastDir;
       this.dr = save.dr;

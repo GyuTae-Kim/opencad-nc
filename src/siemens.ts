@@ -1288,6 +1288,7 @@ class SiemensRunner extends Runner {
     let frameShift = -1;
     /** 475차: 이 블록의 부드러운 접근·이탈 G(없으면 -1) — 알림은 목표점을 셈한 뒤 */
     let smoothG = -1;
+    this.rigidTap = false;
     for (const g of gs) {
       const gi = Math.round(g * 10);
       if (gi === 0 || gi === 10 || gi === 20 || gi === 30) {
@@ -1308,6 +1309,8 @@ class SiemensRunner extends Runner {
       else if (gi === 3310 || gi === 3320 || gi === 630) {
         this.sMotion = 10;
         pass.push(1);
+        // 523차: G331·G332(강성 탭)의 이송은 리드 I·J·K × 회전수 — G63은 F
+        if (gi !== 630) this.rigidTap = true;
       } else if (gi === 340 || gi === 350) pass.push(33);
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
         smoothG = g;
@@ -1491,6 +1494,13 @@ class SiemensRunner extends Runner {
           if (d > 0 && Math.abs(s) > 1e-12) radiusR = ((d / 2 / Math.abs(s)) * (ar.value > 180 ? -1 : 1)) / this.scale;
         }
       } else if (cr?.value !== undefined) radiusR = cr.value;
+      else if ((wAp || wRp) && !CENTER.some((c) => word(c))) {
+        // 523차: 극좌표 원호 G2·G3 AP= RP= — 「The pole lies at the circle center. The polar radius corresponds to the circle radius.」
+        // (SINUMERIK 840D sl Fundamentals 「Circular interpolation with polar coordinates (G2/G3, AP, RP)」)
+        center = [0, 0, 0];
+        center[a0] = this.pole[0]!;
+        center[a1] = this.pole[1]!;
+      }
     }
 
     // ── Runner 블록 ──
@@ -1534,6 +1544,9 @@ class SiemensRunner extends Runner {
             if (w0.mode === 'AC') b.cAbs |= 1 << a;
           }
         if (radiusR !== undefined) b.set(LET('R'), radiusR, true);
+        // 523차: 나사 이동(G33~G35·G331·G332)의 리드 — 깎는 축의 K·I·J(부호는 왼 나사)
+        const lead = isArc ? undefined : (word('K') ?? word('I') ?? word('J'))?.value;
+        if (lead !== undefined) b.set(LET('K'), lead, true);
       }
       for (const n of ['A', 'B', 'C']) {
         const w0 = word(n);
@@ -1875,19 +1888,28 @@ class SiemensRunner extends Runner {
     this.retractR = false;
     this.peckName = name;
     const first = from ?? this.mb.count;
-    if (!this.xfPlane(this.plane).keeps) {
-      // 기울인 프레임(ROT X/Y): 프로그램 좌표에서 구멍 길을 만들고 점마다 옮긴다(공구 축도 기운다)
-      const q = this.progPos();
-      const saveInit = this.initLevelProg;
-      this.initLevelProg = rtp;
-      this.drillAt(c, p0, p1, da, q[p0]!, q[p1]!, rfp + up * sdis, dp, line, (v) => this.toDisplay(v, v));
-      this.initLevelProg = saveInit;
-    } else {
-      this.initLevel = this.level(rtp, da);
-      const rD = this.level(rfp + up * sdis, da);
-      const zD = this.level(dp, da);
-      this.drillAt(c, p0, p1, da, this.pos[p0]!, this.pos[p1]!, rD, zD, line);
-    }
+    // 523차: 탭 사이클의 이송 = 피치(PIT, 없으면 MPIT 미터 나사 크기) × 회전수 — CYCLE84는 SST로 내려가 SST1로 올라온다(0이면 같음). 피치가 없으면 F 그대로
+    const rigid = name === 'CYCLE84';
+    const kp = rigid ? 8 : name === 'CYCLE840' ? 10 : 0;
+    const pit = kp ? Math.abs(a[kp] ?? 0) || (MPIT_COARSE.get(Math.abs(a[kp - 1] ?? 0)) ?? 0) / (this.blockInch ? 25.4 : 1) : 0;
+    this.tapOut = rigid ? Math.abs(a[11] ?? 0) : 0;
+    const draw = (): void => {
+      if (!this.xfPlane(this.plane).keeps) {
+        // 기울인 프레임(ROT X/Y): 프로그램 좌표에서 구멍 길을 만들고 점마다 옮긴다(공구 축도 기운다)
+        const q = this.progPos();
+        const saveInit = this.initLevelProg;
+        this.initLevelProg = rtp;
+        this.drillAt(c, p0, p1, da, q[p0]!, q[p1]!, rfp + up * sdis, dp, line, (v) => this.toDisplay(v, v));
+        this.initLevelProg = saveInit;
+      } else {
+        this.initLevel = this.level(rtp, da);
+        const rD = this.level(rfp + up * sdis, da);
+        const zD = this.level(dp, da);
+        this.drillAt(c, p0, p1, da, this.pos[p0]!, this.pos[p1]!, rD, zD, line);
+      }
+    };
+    this.atLead(pit * s, draw, rigid ? Math.abs(a[10] ?? 0) : 0);
+    this.tapOut = 0;
     this.markIfFromBelow(first, rfp, dp, da);
     this.peckFirstExtra = 0;
     this.peckName = undefined;

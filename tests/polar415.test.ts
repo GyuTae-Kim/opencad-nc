@@ -72,18 +72,19 @@ describe('415차 (가) Fanuc 선반 G112·G113 — 엉뚱한 좌표계 알림 �
 
 describe('415차 (가) 대조 — 진짜 Haas 좌표계 알림은 그대로', () => {
   it.each([
-    ['Y 있는 밀링 꼴 G112·G113(Haas 밀링 좌표계 #9·#10)', MILL_BODY(['G17 G21 G90'], 'G112', 'G113'), WCS('G54.1 P4', 'G54.1 P3')],
-    ['(HAAS VF2) 밀링 G112·G113', MILL_BODY(['(HAAS VF2)', 'G17 G21 G90'], 'G112', 'G113'), WCS('G54.1 P4', 'G54.1 P3')],
+    ['Y 있는 밀링 꼴 G112·G113(Haas 밀링 좌표계 #9·#10)', MILL_BODY(['G17 G21 G90'], 'G112', 'G113'), WCS('G54.1 P3', 'G54'), WCS('G54.1 P4', 'G54')],
+    ['(HAAS VF2) 밀링 G112·G113', MILL_BODY(['(HAAS VF2)', 'G17 G21 G90'], 'G112', 'G113'), WCS('G54.1 P3', 'G54'), WCS('G54.1 P4', 'G54')],
     ['G154 P3 → G154 P4', wcsBody(['G17 G21 G90', 'G154 P3'], 'G154 P4', 'G154 P3'), WCS('G54.1 P4', 'G54.1 P3')],
     ['G54 → G54.1 P4', wcsBody(['G17 G21 G90', 'G54'], 'G54.1 P4', 'G54'), WCS('G54.1 P4', 'G54')],
     ['G54 → G54.1 P48', wcsBody(['G17 G21 G90', 'G54'], 'G54.1 P48', 'G54'), WCS('G54.1 P48', 'G54')],
-  ])('%s', (_n, lines, warn) => {
-    for (const o of [undefined, { lathe: 'auto' }]) expect(gc(lines, o).warns).toEqual([warn]);
+  ] as [string, string[], ...string[]][])('%s', (_n, lines, ...warn) => {
+    // 523차: G112 앞에 절대 좌표로 자리를 잡은 두 꼴은 기준이 전원을 켠 그대로의 G54
+    for (const o of [undefined, { lathe: 'auto' }]) expect(gc(lines, o).warns).toEqual(warn);
   });
   it('다른 Haas 표지(G110)가 있는 선반 꼴은 전처럼 Haas 좌표계로 읽는다', () => {
     const r = gc(turn(TURN_HEAD, 'G110', 'G111').with, { lathe: 'auto' });
     expect(r.haas).toBe(true);
-    expect(r.warns).toEqual(['회전축(A·B·C)은 무시함 (모두 3번)', WCS('G54.1 P2', 'G54.1 P1')]);
+    expect(r.warns).toEqual([WCS('G54.1 P1', 'G54'), '회전축(A·B·C)은 무시함 (모두 3번)', WCS('G54.1 P2', 'G54')]);
   });
 });
 
