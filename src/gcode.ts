@@ -698,6 +698,8 @@ const SIEMENS_MARKS: RegExp[] = [
   /^\s*(?:N\d+\s+)?R\d+\s*=/im,
   // 47차: 공구 데이터 시스템 변수 대입 $TC_DP6[1,1]= 꼴(설명서 예는 프로그램 머리에 이것만 둔다)
   /\$TC_[A-Z]+\d*\s*\[/i,
+  // 523차: 극좌표 AP=·RP= — 다른 표지가 없는 글은 G111을 Haas 좌표계(G154 P2)로 읽어 AP=·RP= 블록이 모두 「읽을 수 없는 블록」이었다
+  /\b[AR]P\s*=/i,
 ];
 
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
@@ -724,7 +726,7 @@ function siemensMarks(code: string): number {
 
 /**
  * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…),
- * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입. 주석(; …·괄호 주석)은 떼고 본다
+ * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=. 주석(; …·괄호 주석)은 떼고 본다
  */
 export function looksSiemens(head: string): boolean {
   return siemensHeader(head) || siemensMarks(detectCode(head)) > 0;
@@ -1103,6 +1105,17 @@ export class Runner extends NcEmitter {
   protected baseWcs = -1;
   protected wcsOff = new Map<number, [number, number, number]>();
   protected wcsKnown = new Set<number>();
+  /** 523차: G10 L20으로 지금 자리에서 잰 좌표계 — 기준 좌표계 값을 몰라도 둘의 차이는 안다 */
+  private wcsRel = new Set<number>();
+  /** 523차: 작업 좌표계를 고르기 전에 절대 좌표로 자리를 잡았는지(전원을 켠 그대로의 G54) */
+  private placed = false;
+  /** 523차: 지금 모달 이동이 나사 이동(G32·G33, Siemens G34·G35·G331·G332)인지와 K로 받은 리드(표시 단위) */
+  private leadMove = false;
+  private leadK = 0;
+  /** 523차: 이 블록의 이송 직선이 나사 이동(Siemens G331·G332 — siemens.ts가 블록마다 켠다) */
+  protected rigidTap = false;
+  /** 523차: 탭 사이클이 올라올 때의 회전수(Siemens CYCLE84 SST1, 0 = 내려갈 때와 같음) */
+  protected tapOut = 0;
   protected g92 = [0, 0, 0];
   protected g52 = [0, 0, 0];
   protected off = [0, 0, 0];
@@ -1435,9 +1448,15 @@ export class Runner extends NcEmitter {
     this.axScale[2] = this.scale;
   }
   protected updateOff(): void {
-    const w = this.wcsOff.get(this.wcs) ?? [0, 0, 0];
-    const b = this.wcsOff.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ?? [0, 0, 0];
+    const b = this.baseOff() ?? [0, 0, 0];
+    // 523차: 값을 모르는 좌표계는 기준과 같은 원점(selectWcs 알림 글 그대로) — 전에는 0으로 봐, 기준 값만 적힌 프로그램이 그 값만큼 거꾸로 옮겨졌다
+    const w = this.wcsOff.get(this.wcs) ?? b;
     for (let a = 0; a < 3; a++) this.off[a] = w[a]! - b[a]! + this.g92[a]! + this.g52[a]!;
+  }
+
+  /** 523차: 기준 작업 좌표계(처음 고른 것 — 아직 없으면 지금 것)의 값: 프로그램이 적은 값, 없으면 앱 설정 G54 원점(machineOffset). 모르면 undefined */
+  private baseOff(): readonly number[] | undefined {
+    return this.wcsOff.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ?? this.o.machineOffset;
   }
 
   /** 낱말 값을 표시 좌표로(절대·증분, G53) */
@@ -1746,7 +1765,10 @@ export class Runner extends NcEmitter {
         }
         const lr = this.latheCode(g, blk, line);
         if (lr >= 0) {
-          if (lr > 0) motionG = lr;
+          if (lr > 0) {
+            motionG = lr;
+            this.leadMove = lr === 10;
+          }
           continue;
         }
       }
@@ -1758,6 +1780,7 @@ export class Runner extends NcEmitter {
       // 470차: 그대로 이동 꼴이 되는 G(G0~G3·G5.2·G5.3)도 표 하나(motionWord — 읽을 수 없는 블록 잡기도 같이 씀)
       if (motionWord(g)) {
         motionG = g;
+        this.leadMove = this.rigidTap;
         continue;
       }
       // 471차: 끝점까지 이송 직선으로 바꿔 그리는 G(프로브 G31·G38.x, 밀링 G33 — 나사 이송은 리드 F)도 표 하나(straightWord — 읽을 수 없는 블록 잡기도 같이 씀)
@@ -1765,6 +1788,7 @@ export class Runner extends NcEmitter {
         if (g === 330) this.lineNotes.push('나사 깎기(G33)는 끝점까지 이송 직선으로 그림');
         else this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
         motionG = 10;
+        this.leadMove = g === 330;
         continue;
       }
       // 471차: 좌표가 있으면 LinuxCNC 스플라인(G5 3차 — I·J·P·Q, G5.1 2차 — I·J, 모달 이동 꼴), 없으면 Fanuc 고속·AI 모드 켜기(무시) —
@@ -2099,6 +2123,9 @@ export class Runner extends NcEmitter {
     }
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 
+    // 523차: 작업 좌표의 절대 값으로 자리를 잡음(증분·G53·G28은 아님) — 작업 좌표계를 고르기 전이면 G54의 자리다(selectWcs)
+    if (nonModal < 0 && this.absolute && !machine && (blk.has[LX] || blk.has[LY] || blk.has[LZ])) this.placed = true;
+
     // 비모달
     switch (nonModal) {
       case 100:
@@ -2216,8 +2243,10 @@ export class Runner extends NcEmitter {
     if (tapOneShot && axisGiven) {
       const s = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
       const t = this.targets(blk, false);
-      this.emit(MOVE_DRILL, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
-      this.emit(MOVE_FEED, s[0]!, s[1]!, s[2]!, line, FLAG_CYCLE);
+      this.atLead(blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0, () => {
+        this.emit(MOVE_DRILL, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
+        this.emit(MOVE_FEED, s[0]!, s[1]!, s[2]!, line, FLAG_CYCLE);
+      });
       this.finishAng();
       return this.endBlock(blk, line);
     }
@@ -2279,6 +2308,7 @@ export class Runner extends NcEmitter {
       else if (this.motion === 20 || this.motion === 30) this.arc(blk, line, x, y, z);
       else if ((this.motion === 50 || this.motion === 51) && !machine) this.spline(blk, line, x, y, z);
       else if (this.tangentArc && this.motion === 10 && !machine) this.emitTangentArc(this.plane, x, y, z, line, 'CT');
+      else if (this.leadMove && this.motion === 10) this.atLead(this.threadLead(blk), () => this.emit(MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0));
       else this.emit(this.motion === 0 ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
       if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label);
       else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
@@ -2469,15 +2499,22 @@ export class Runner extends NcEmitter {
   }
 
   protected selectWcs(idx: number, line: number): void {
-    if (this.baseWcs < 0) this.baseWcs = idx;
-    if (idx !== this.wcs || this.baseWcs === idx) {
-      if (idx !== this.baseWcs && !this.wcsKnown.has(idx))
-        this.w.add(`${this.wcsLabel(idx)} 오프셋 값을 몰라 ${this.wcsLabel(this.baseWcs)}와(과) 같은 원점으로 그림`, line);
-    }
+    // 523차: 고르기 전에 자리를 잡은 좌표는 전원을 켠 그대로의 G54 좌표라 기준은 G54다(LinuxCNC 설명서 「Coordinate Systems」 — 변수 5220의 기본 1, 켜면 첫 좌표계가 기본).
+    // 전에는 처음 고른 G55를 기준으로 봐, 두 값을 G10 L2로 적었어도 겹쳐 그렸다. Siemens는 켠 그대로가 G54라는 근거를 읽지 못해 전처럼 처음 고른 것이 기준
+    if (this.baseWcs < 0) this.baseWcs = this.placed && this.dialect !== 'siemens' ? this.wcs : idx;
+    if (idx !== this.wcs || this.baseWcs === idx) this.noteWcs(idx, line);
     const rotChanged = (this.wcsRot.get(this.wcs) ?? 0) !== (this.wcsRot.get(idx) ?? 0);
     this.wcs = idx;
     this.updateOff();
     if (rotChanged) this.rebuildXf();
+  }
+
+  /** 기준이 아닌 좌표계를 고를 때 값을 모르는 쪽을 알린다(updateOff — 고른 쪽을 모르면 기준과 같은 원점, 523차: 기준을 모르면 0) */
+  private noteWcs(idx: number, line: number): void {
+    const base = this.baseWcs;
+    if (idx === base) return;
+    if (!this.wcsKnown.has(idx)) this.w.add(`${this.wcsLabel(idx)} 오프셋 값을 몰라 ${this.wcsLabel(base)}와(과) 같은 원점으로 그림`, line);
+    else if (!this.baseOff() && !this.wcsRel.has(idx)) this.w.add(`${this.wcsLabel(base)} 오프셋 값을 몰라 0으로 보고 ${this.wcsLabel(idx)} 값만큼 옮겨 그림`, line);
   }
 
   protected g10(blk: Block, line: number): void {
@@ -2518,7 +2555,7 @@ export class Runner extends NcEmitter {
       if (l === 2) cur[a] = this.absolute ? v : cur[a]! + v;
       else {
         // L20: 지금 위치가 v가 되게
-        const machinePos = this.pos[a]! + (this.wcsOff.get(this.baseWcs < 0 ? this.wcs : this.baseWcs)?.[a] ?? 0) - this.g92[a]! - this.g52[a]!;
+        const machinePos = this.pos[a]! + (this.baseOff()?.[a] ?? 0) - this.g92[a]! - this.g52[a]!;
         cur[a] = machinePos - v;
       }
     }
@@ -2529,6 +2566,9 @@ export class Runner extends NcEmitter {
       this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
     this.wcsOff.set(idx, cur);
     this.wcsKnown.add(idx);
+    if (l === 20) this.wcsRel.add(idx);
+    else this.wcsRel.delete(idx);
+    if (idx === this.wcs && this.baseWcs >= 0) this.noteWcs(idx, line);
     this.updateOff();
   }
 
@@ -3105,6 +3145,7 @@ export class Runner extends NcEmitter {
       case 890:
         go(MOVE_DRILL, zD);
         if (code === 890 || code === 840 || code === 740) this.dwell(this.cp);
+        if (this.tapOut > 0) this.speed = this.tapOut;
         go(MOVE_FEED, rD);
         if (clear !== rD) go(MOVE_RAPID, clear);
         break;
@@ -3935,6 +3976,18 @@ export class Runner extends NcEmitter {
     this.cssRpm = true;
   }
 
+  /** 523차: 나사 이동의 리드(표시 단위) — LinuxCNC·Mach3·Siemens는 K(빠지면 앞 K), Fanuc 계열은 F */
+  private threadLead(blk: Block): number {
+    if (this.dialect !== 'linuxcnc' && this.dialect !== 'mach3' && this.dialect !== 'siemens') return this.feed;
+    if (blk.has[LK]) this.leadK = Math.abs(blk.val[LK]!) * this.scale;
+    return this.leadK;
+  }
+
+  /** 523차: 나사 사이클의 깎는 이동(XZ) — 이송은 리드(Fanuc 계열 F, LinuxCNC G76은 P) */
+  private tgo(x: number, z: number, line: number, lead = this.feed): void {
+    this.atLead(lead, () => this.lgo(MOVE_FEED, x, z, line));
+  }
+
   /** 선반 이동(XZ, Y는 그대로) */
   protected lgo(kind: number, x: number, z: number, line: number): void {
     if (this.css) this.cssSpeed((Math.abs(this.pos[0]!) + Math.abs(x)) / 2);
@@ -3958,7 +4011,8 @@ export class Runner extends NcEmitter {
       this.lgo(MOVE_RAPID, xs, zs, line);
     } else {
       this.lgo(MOVE_RAPID, xt + r, zs, line);
-      this.lgo(MOVE_FEED, xt, zt, line);
+      if (code === 920) this.tgo(xt, zt, line);
+      else this.lgo(MOVE_FEED, xt, zt, line);
       this.lgo(code === 920 ? MOVE_RAPID : MOVE_FEED, xs, zt, line);
       this.lgo(MOVE_RAPID, xs, zs, line);
     }
@@ -4629,7 +4683,7 @@ export class Runner extends NcEmitter {
     }
     const pass = (x: number): void => {
       this.lgo(MOVE_RAPID, x + taper, zs, line);
-      this.lgo(MOVE_FEED, x, zt, line);
+      this.tgo(x, zt, line);
       this.lgo(MOVE_RAPID, xs, zt, line);
       this.lgo(MOVE_RAPID, xs, zs, line);
     };
@@ -4684,7 +4738,7 @@ export class Runner extends NcEmitter {
       const z0 = zs + dirZ * side * (dn - k) * ta;
       if (Math.abs(z0 - zs) > tol) this.lgo(MOVE_RAPID, xs, z0, line);
       this.lgo(MOVE_RAPID, x + taper, z0, line);
-      this.lgo(MOVE_FEED, x, zt, line);
+      this.tgo(x, zt, line);
       this.lgo(MOVE_RAPID, xs, zt, line);
       this.lgo(MOVE_RAPID, xs, zs, line);
     }
@@ -4711,6 +4765,8 @@ export class Runner extends NcEmitter {
     const I = blk.has[LI] ? blk.val[LI]! * xk : 0;
     const J = blk.has[LJ] ? Math.abs(blk.val[LJ]!) * xk : 0;
     const K = blk.has[LK] ? Math.abs(blk.val[LK]!) * xk : 0;
+    // 523차: 이송은 P(회전당 나사 피치 — 설명서 「The thread pitch in distance per revolution」)
+    const lead = blk.has[LP] ? Math.abs(blk.val[LP]!) * this.scale : 0;
     const deg = blk.has[LR] && blk.val[LR]! > 0 ? blk.val[LR]! : 1;
     const sg = I < 0 ? -1 : 1;
     const crest = xs + I;
@@ -4762,11 +4818,11 @@ export class Runner extends NcEmitter {
       if (Math.abs(z0 - zs) > tol) this.lgo(MOVE_RAPID, xs, z0, line);
       if (entry) {
         // 구동선에서 테이퍼 시작(산)으로 이송 → 같은 각으로 이 패스 깊이까지
-        this.lgo(MOVE_FEED, crest, z0, line);
-        this.lgo(MOVE_FEED, x, z0 + dirZ * dk * slope, line);
+        this.tgo(crest, z0, line, lead);
+        this.tgo(x, z0 + dirZ * dk * slope, line, lead);
       } else this.lgo(MOVE_RAPID, x, z0, line);
-      this.lgo(MOVE_FEED, x, exit ? zt - dirZ * dk * slope : zt, line);
-      if (exit) this.lgo(MOVE_FEED, crest, zt, line);
+      this.tgo(x, exit ? zt - dirZ * dk * slope : zt, line, lead);
+      if (exit) this.tgo(crest, zt, line, lead);
       this.lgo(MOVE_RAPID, xs, zt, line);
       // 마지막 패스 뒤는 구동선 끝에 머문다(설명서)
       if (k < all.length - 1) this.lgo(MOVE_RAPID, xs, zs, line);

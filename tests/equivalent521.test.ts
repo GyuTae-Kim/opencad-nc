@@ -16,11 +16,15 @@
  * 522차: ①에 Heidenhain의 건너뛰기 표시(번호 앞·뒤)·소문자와 스위치 번호 붙은 `/1`, ②에 보정·작업 좌표계·매크로·극좌표·나선·모서리 묶음 스물하나를 더하고, ④에 그 틀로 고친 것 —
  * 블록 머리(`/1 N99`·Heidenhain `/`·`n99999 %이름`), TOOL CALL F, 인치 Heidenhain의 F(1/10 inch/min), Fanuc·Haas 모서리 낱말 `,C`·`,R`(선반 R·C·I·K), Heidenhain 식 함수.
  * 아직 어긋나 뺀 것은 README 남은 일 522차 줄
+ *
+ * 523차: ②에 고르지 않은 작업 좌표계(전원을 켠 그대로의 G54)·Sinumerik 극 둘레 원호, ⑤에 같은 길의 가공 시간(이송 단위·역시간·FU·M136·휴지·나사·탭·주속 일정·급속 설정)과
+ * 예상 시간 = 재생 시계 = 공구마다의 합, ⑥에 그 틀로 고친 것
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
 import type { NcOpenOptions } from '../src/app/protocol';
 import { detectNcFormat, parseNcFile, type NcFileKind, type NcProgram } from '../src/index';
+import { ncTimeline } from '../src/model';
 import { NC_SEEDS } from './nc-seeds';
 
 const enc = new TextEncoder();
@@ -403,6 +407,21 @@ const SAME: Record<string, string[]> = {
     lathe('G0 X20\nG1 Z-20 R2. F0.2\nX40 C-3.\nZ-30'),
     lathe('G0 X20\nG1 W-22 R2. F0.2\nU20 C3.\nW-10'),
   ],
+  // ── 523차 ──
+  '작업 좌표계를 고르지 않고 움직이면 G54의 자리 — 그 뒤 처음 고른 G55는 두 값의 차이만큼(523차)': [
+    mill('G54 G0 X10 Y10\nG1 X20 F100\nY30'),
+    mill('G10 L2 P1 X1 Y0 Z0\nG10 L2 P2 X11 Y10 Z0\nG55 G0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+    mill('G10 L2 P2 X10 Y10 Z0\nG10 L2 P1 X0 Y0 Z0\nG55\nG0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+    mill('G10 L2 P1 X1 Y0 Z0\nG10 L2 P7 X11 Y10 Z0\nG110 G0 X0 Y0\nG1 X10 F100\nY20\nG54').replace('O1\n', 'O1 (HAAS)\n'),
+    emc('G10 L2 P1 X1 Y0 Z0\nG10 L2 P2 X11 Y10 Z0\nG55 G0 X0 Y0\nG1 X10 F100\nY20\nG54'),
+  ],
+  'Sinumerik 극 둘레 원호 G3 AP= RP= = CR= = I J(523차)': [
+    sie('G0 X10 Y0\nG1 Z-1 F100\nG3 X0 Y10 CR=10\nX-10 Y0 CR=10\nG2 X0 Y10 CR=10'),
+    sie('G0 X10 Y0\nG1 Z-1 F100\nG3 X0 Y10 I=AC(0) J=AC(0)\nX-10 Y0 I0 J-10\nG2 X0 Y10 I10 J0'),
+    sie('G111 X0 Y0\nG0 RP=10 AP=0\nG1 Z-1 F100\nG3 AP=90 RP=10\nAP=180\nG2 AP=90'),
+    sie('G0 X10 Y0\nG1 Z-1 F100\nG110 X-10 Y0\nG3 AP=90 RP=10\nAP=IC(90)\nG2 AP=IC(-90)'),
+    sie('TRANS X-5 Y5\nG0 X15 Y-5\nG1 Z-1 F100\nG111 X5 Y-5\nG3 AP=90 RP=10\nAP=180\nG2 AP=90\nTRANS'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -599,5 +618,230 @@ describe('④-4 Heidenhain 식 함수는 괄호 없이 바로 뒤 값에 쓴다'
   });
   it('깊게 이어 쓴 함수는 읽을 수 없는 블록으로 알린다(호출 넘침 없이)', () => {
     expect(warns(program(tnc([`Q1 = ${'ABS '.repeat(50_000)}1`, 'L Z-1 F100'])))).toEqual([expect.stringMatching(/^읽을 수 없는 블록 — /)]);
+  });
+});
+
+// ───────────────────────── ⑤ 같은 길의 가공 시간 ─────────────────────────
+/** 자리·종류·시간만(이송 값은 단위가 달라 뺌). 인치는 mm로 */
+const timed = (p: NcProgram): Record<string, unknown> => {
+  const m = p.moves;
+  const k = p.units === 'inch' ? 25.4 : 1;
+  return { kind: Array.from(m.kind.subarray(0, m.count)), points: Array.from({ length: 3 * (m.count + 1) }, (_, i) => r(m.points[i]! * k, 1e3)), time: list(m.time, m.count, 1e3), warnings: warns(p) };
+};
+const opened = (text: string, o: NcOpenOptions): NcProgram => {
+  const p = parseNcFile('a.nc', enc.encode(text), parseOptions(null, o));
+  if ('part' in p) throw new Error('판재 파일');
+  return p.program;
+};
+const emcL = (body: string): string => `(LINUXCNC)\nG21 G18 G90 G7 G40\nG97 S800 M3\nG0 X50 Z2\n${body}\nG0 X100 Z100\nM2\n`;
+const CUT = (f: string): string => `G1 Z-1 ${f}\nX100\nG2 X120 Y0 `;
+const TAP = (def: string): string[] => ['L X+10 R0 FMAX', def, 'CYCL CALL'];
+const THREAD76 = 'G76 P020060 Q100 R0.05\nG76 X47 Z-20 P1000 Q500 F1.5';
+
+const TIMES: Record<string, string[]> = {
+  '분당 = 회전당 = 역시간 이송': [
+    mill(`${CUT('F600')}R10`),
+    mill(`G94 ${CUT('F600')}I10`),
+    mill(`G95 ${CUT('F0.2')}R10\nG94`),
+    mill(`G93 ${CUT('F100').replace('X100', 'X100 F6')}R10 F19.0985932\nG94`),
+    emc(`G95 ${CUT('F0.2')}R10\nG94`),
+    sie(`${CUT('F600')}CR=10`),
+    sie(`G95 ${CUT('F0.2')}CR=10\nG94`),
+    sie(`G93 ${CUT('F100').replace('X100', 'X100 F6')}CR=10 F19.0985932\nG94`),
+  ],
+  'Heidenhain F = FU(회전당) = M136 = TOOL CALL·FAUTO': [
+    tnc(['L Z-1 F600', 'L X+100', 'L Y+10']),
+    tnc(['L Z-1 FU0.2', 'L X+100', 'L Y+10']),
+    tnc(['Q1 = 0.2', 'L Z-1 F0.2 M136', 'L X+100 FUQ1', 'L Y+10 M137']),
+    tnc(['L Z-1 F0.2 M136', 'L X+100', 'L Y+10 F600 M137']),
+    tnc(['TOOL CALL 1 Z S3000 FU0.2', 'L Z-1', 'L X+100 F600', 'L Y+10 FAUTO']),
+    tnc(['TOOL CALL 1 Z S3000 F600', 'L Z-1 FU0.2', 'L X+100 F AUTO', 'L Y+10']),
+    tnc(['TOOL CALL 1 Z S1500 FU0.2', 'TOOL CALL 1 Z S3000', 'L Z-1', 'L X+100', 'L Y+10']),
+  ],
+  'Heidenhain 드릴 이송 Q206 = FU = FAUTO, 앞의 FU와 상관없이 분당': [
+    tnc([...TAP(C200.replace('+100', '600')), 'L X+20 F600']),
+    tnc([...TAP(C200.replace('+100', 'FU0.2')), 'L X+20 F600']),
+    tnc(['TOOL CALL 1 Z S3000 FU0.2', ...TAP(C200.replace('+100', 'FAUTO')), 'L X+20 FAUTO']),
+    tnc([C200.replace('+100', '600'), 'L X+10 R0 FMAX FU0.2 M99', 'L X+20']),
+    tnc([C200.replace('+100', '600'), 'CYCL CALL POS X+10 Y+0 Z+0 FMAX FU0.1', 'L X+20 FU0.2']),
+  ],
+  '휴지 G4 X·P·U(소수점 없는 P는 ms)': [
+    mill('G1 Z-1 F600\nG4 X1.5\nX10'),
+    mill('G1 Z-1 F600\nG4 P1500\nX10'),
+    mill('G1 Z-1 F600\nG4 P1.5\nX10'),
+    mill('G1 Z-1 F600\nG4 U1.5\nX10'),
+    emc('G1 Z-1 F600\nG4 P1.5\nX10'),
+    sie('G1 Z-1 F600\nG4 F1.5\nX10'),
+    sie('G1 Z-1 F600\nG4 S75\nX10'),
+  ],
+  '선반 회전당 G99 = 분당 G98': [lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25'), lathe('G98 G1 X40 F160\nZ-20\nG90 X30 Z-20\nX25'), lathe('G1 X40 F0.2\nG98 Z-20 F160\nG99 G90 X30 Z-20 F0.2\nG98 X25 F160')],
+  '나사 이송은 분당·회전당과 상관없이 리드(523차)': [
+    lathe('G32 Z-20 F1.5\nZ-25\nG0 X50'),
+    lathe('G98 G32 Z-20 F1.5\nZ-25\nG0 X50'),
+    lathe('G98 G33 Z-20 F1.5\nW-5\nG0 X50'),
+    lathe('G98 G1 X50 F200\nG32 Z-20 F1.5\nZ-25\nG0 X50'),
+    lathe('G1 Z-20 F1.5\nZ-25\nG0 X50'),
+    emcL('F100\nG33 Z-20 K1.5\nZ-25\nG0 X50'),
+    emcL('G95 G1 Z-20 F1.5\nZ-25\nG0 X50'),
+  ],
+  '나사 사이클 G92·G76, 분당에서도 리드(523차)': [lathe(`G92 X48 Z-20 F1.5\nX47\n${THREAD76}`), lathe(`G98 G92 X48 Z-20 F1.5\nX47\n${THREAD76}`)],
+  'LinuxCNC G76은 P가 리드(523차)': ['F1.5 G95', 'F100', 'F100 G95'].map((f) => emcL(`${f}\nG76 P1.5 Z-20 I-1 J0.2 K1 R1 H0 L2 E1`)),
+  'Fanuc 밀링·Siemens G33과 G331·G332 = 피치 × 회전수(523차)': [
+    sie('G1 Z-10 F3000\nG1 Z5'),
+    sie('F100\nG331 Z-10 K1 S3000\nG332 Z5 K1'),
+    sie('G331 Z-10 K-1\nG332 Z5'),
+    mill('G95 G1 Z-10 F1\nZ5\nG94'),
+  ],
+  '탭 사이클 = 피치 × 회전수(523차)': [
+    mill('G84 X10 Y0 Z-10 R2 F3000\nG80'),
+    mill('G95 G84 X10 Y0 Z-10 R2 F1\nG94 G80'),
+    emc('G84 X10 Y0 Z-10 R2 F3000\nG80'),
+    sie('F100\nG0 X10\nCYCLE84(5,0,2,-10,,0,3,,1,0,3000,3000)'),
+    sie('G0 X10\nCYCLE84(5,0,2,-10,,0,3,6,,0,3000)'),
+    sie('F100\nG0 X10\nCYCLE840(5,0,2,-10,,0,4,3,0,,1)'),
+    sie('F3000\nG0 X10\nCYCLE840(5,0,2,-10,,0,4,3,0)'),
+  ],
+  'Heidenhain 탭 207·209·17 = 206·2(523차)': [
+    tnc(TAP('CYCL DEF 206 TAPPING NEW Q200=+2 Q201=-10 Q206=3000 Q211=0 Q203=+0 Q204=+5')),
+    tnc(TAP('CYCL DEF 207 RIGID TAPPING NEW Q200=+2 Q201=-10 Q239=+1 Q203=+0 Q204=+5')),
+    tnc(['L X+10 R0 FMAX F100', 'CYCL DEF 209 TAPPING W/ CHIP BRKG Q200=+2 Q201=-10 Q239=-1 Q203=+0 Q204=+5 Q257=0 Q256=0 Q336=0', 'CYCL CALL']),
+  ],
+  '주속 일정 G96 = 그 지름의 회전수 G97': [
+    lathe('G97 S1273.2395447\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+    lathe('G50 S2000\nG96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+    lathe('G50 S1273.2395447\nG96 S900\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+    emcL('G96 D2000 S200\nG95 G1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+  ],
+};
+
+describe('⑤ 같은 길은 적는 꼴과 상관없이 같은 시간이 걸린다', () => {
+  it.each(Object.entries(TIMES))('%s', (_, [first, ...rest]) => {
+    const want = timed(program(first!));
+    expect((want.time as number[]).some((t) => t > 0)).toBe(true);
+    rest.forEach((t, i) => expect({ '몇째 꼴': i + 2, ...timed(program(t)), warnings: 0 }).toEqual({ '몇째 꼴': i + 2, ...want, warnings: 0 }));
+  });
+  it('인치 프로그램도 같은 시간(급속 속도를 정하면 급속까지), 공구 교환 시간은 그만큼 더', () => {
+    const n = (v: number): string => (v / 25.4).toFixed(8);
+    const inch = (f: string, f2 = '', f3 = ''): string => mill(`${f.startsWith('G') ? f : `G94 ${f}`} G1 Z${n(-1)}\nX${n(100)}${f2}\nG2 X${n(120)} Y0 R${n(10)}${f3}\nG94`).replace('G21', 'G20').replace('Z5\n', `Z${n(5)}\n`).replace('Z50', `Z${n(50)}`);
+    const at = { machine: { rapidFeedMm: 5000, toolChangeSec: 7 } };
+    const want = timed(opened(mill(`${CUT('F600')}R10`), at));
+    for (const t of [inch(`F${n(600)}`), inch(`G95 F${n(0.2)}`), inch('G93 F100', ' F6', ' F19.0985932')]) expect(timed(opened(t, at))).toEqual(want);
+    expect(opened(mill(`${CUT('F600')}R10`), at).stats.time - opened(mill(`${CUT('F600')}R10`), { machine: { rapidFeedMm: 5000 } }).stats.time).toBeCloseTo(7, 6);
+  });
+  it('예상 시간 = 재생 시계의 끝 = 이송·급속·휴지·공구 교환의 합 = 공구마다의 시간 + 공구 교환', () => {
+    const seeds = SEEDS.filter((s) => !('part' in read(s.name, s.text))).map((s) => s.text);
+    const texts = [...seeds, ...Object.values(SAME).flat(), ...Object.values(TIMES).flat(), 'O1\nG21 G90\nT1 M6\nS1000 M3\nG4 X3.\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG4 P500\nM30\n'];
+    for (const o of [{}, { machine: { toolChangeSec: 7, dogleg: true, rapidFeedMm: 3000 } }, { rotary: true }]) {
+      for (const text of texts) {
+        const p = opened(text, o);
+        const line = ncTimeline(p);
+        const s = p.stats;
+        const feed = Array.from(p.moves.time.subarray(0, p.moves.count)).reduce((a, t, i) => a + (p.moves.kind[i] !== 0 ? t : 0), 0);
+        const got = [line[line.length - 1] ?? 0, s.feedTime + s.rapidTime + s.dwellTime + s.toolChangeTime, p.tools.reduce((a, t) => a + t.time, s.toolChangeTime)];
+        got.forEach((v) => expect([text, r(v / Math.max(1, s.time), 1e5)]).toEqual([text, r(s.time / Math.max(1, s.time), 1e5)]));
+        if (!s.dwellTime && !s.toolChangeTime) expect([text, r(feed / Math.max(1, s.feedTime), 1e5)]).toEqual([text, r(s.feedTime / Math.max(1, s.feedTime), 1e5)]);
+      }
+    }
+  });
+});
+
+// ───────────────────────── ⑥ 523차에 찾아 고친 해석 ─────────────────────────
+describe('⑥-1 작업 좌표계를 고르기 전의 자리는 G54', () => {
+  const X = (text: string, o: NcOpenOptions = {}): [number[], string[]] => {
+    const p = opened(text, o);
+    return [Array.from({ length: p.moves.count + 1 }, (_, i) => r(p.moves.points[3 * i]!, 1e3)), warns(p)];
+  };
+  const go = (pre: string, g10: string, post = ''): string => `O1\nG21 G17 G90\nS1000 M3\n${pre}G0 X1 Y0 Z5\nG1 X2 F100\n${g10}G55 X3\n${post}M30\n`;
+  const SAME_AS = 'G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림';
+  const ZERO = 'G54 오프셋 값을 몰라 0으로 보고 G55 값만큼 옮겨 그림';
+  it('값이 하나도 없으면 같은 원점으로 그리고 알린다 — `G54`를 적은 것과 같게(전에는 알림 없이 겹침)', () => {
+    for (const pre of ['', 'G54\n']) expect(X(go(pre, ''))).toEqual([[1, 2, 3], [SAME_AS]]);
+  });
+  it('둘 다 있으면 차이만큼(알림 0), 하나만 있으면 모르는 쪽을 알린다', () => {
+    for (const pre of ['', 'G54\n']) {
+      expect(X(go(`G10 L2 P1 X10\nG10 L2 P2 X110\n${pre}`, ''))).toEqual([[1, 2, 103], []]);
+      expect(X(go(pre, 'G10 L2 P2 X100\n'))).toEqual([[1, 2, 103], [ZERO]]);
+      // 기준(G54) 값만 있으면 알림 글대로 같은 원점 — 전에는 그 값만큼 거꾸로 옮겨졌다(3 → -7)
+      expect(X(go(`G10 L2 P1 X10\n${pre}`, ''))).toEqual([[1, 2, 3], [SAME_AS]]);
+    }
+    // 지금 자리에서 잰 값(L20)은 G54를 몰라도 차이를 안다
+    expect(X(go('', 'G10 L20 P2 X0\n'))).toEqual([[1, 2, 5], []]);
+    // 고른 뒤에 적어도, 앱 설정의 G54 원점도
+    expect(X(go('', '', 'G10 L2 P2 X100\nX3\n'))).toEqual([[1, 2, 3, 103], [SAME_AS, ZERO]]);
+    expect(X(go('', 'G10 L2 P2 X100\n'), { machine: { offsetMm: [40, 0, 0] } })).toEqual([[1, 2, 63], []]);
+  });
+  it('고르기 전에 기계 좌표·증분·G28만 있으면 처음 고른 좌표계가 기준 그대로, Sinumerik도', () => {
+    const first = (pre: string): [number[], string[]] => X(`O1\nG21 G17 G90\nS1000 M3\n${pre}G90 G55 G0 X1 Y0 Z5\nG1 X2 F100\nM30\n`, { machine: { offsetMm: [0, 0, -100] } });
+    for (const pre of ['G53 G0 Z0\n', 'G91 G28 Z0\n', 'G28 G91 Z0\n']) expect([pre, first(pre)[1]]).toEqual([pre, []]);
+    expect(X(sie('G55 G0 X1\nG1 X2 F100'))[1]).toEqual([]);
+  });
+});
+
+describe('⑥-2 Heidenhain FU·FZ·M136', () => {
+  const t = (body: string[]): [number[], string[]] => {
+    const p = program(tnc(body));
+    return [Array.from({ length: p.moves.count }, (_, i) => i).filter((i) => p.moves.kind[i] !== 0).map((i) => r(p.moves.time[i]!, 1e3)), warns(p)];
+  };
+  it('FZ는 날 수를 몰라 시간에서 빼고 알린다(전에는 앞 F 그대로, 말없이), 다음 F부터 다시 센다', () => {
+    const FZ = '날당 이송 FZ는 날 수를 몰라 시간 계산에서 뺌';
+    expect(t(['L Z-1 F600', 'L X+100 FZ0.05', 'L Y+10', 'L X+0 F600'])).toEqual([[0.6, 0, 0, 10], [FZ]]);
+    expect(t(['TOOL CALL 1 Z S3000 FZ0.05', 'L Z-1', 'L X+100 F600', 'L Y+10 FAUTO'])).toEqual([[0, 10, 0], [FZ]]);
+  });
+  it('FU는 회전수가 바뀌면 이송도 바뀐다, RND의 F도 F·FU', () => {
+    expect(t(['L Z-1 FU0.2', 'TOOL CALL 1 Z S1500', 'L X+100'])).toEqual([[0.6, 20], []]);
+    const round = (f: string): number[] => t(['L Z-1 F600', 'L X+50', `RND R10 ${f}`, 'L Y+50'])[0];
+    expect(round('FU0.1')).toEqual(round('F300'));
+  });
+  it('인치 프로그램의 FU는 inch/회전 — F(1/10 inch/min)와 같은 시간', () => {
+    const inch = (f: string): number[] => list(program(tnc([`L Z-1 ${f}`, 'L X+2']).replace('PGM A MM', 'PGM A INCH')).moves.time, 3, 1e3);
+    expect(inch('FU0.01')).toEqual(inch('F300'));
+    expect(inch('FU0.01')).toEqual([expect.any(Number), 12, 4]);
+  });
+  it('사이클 이송 자리의 FMAX·FAUTO·FU(전에는 「읽을 수 없는 블록」으로 구멍이 없었다)', () => {
+    for (const f of ['FMAX', 'FAUTO', 'FU0.2', '600']) expect([f, holes(program(tnc(['TOOL CALL 1 Z S3000 F600', ...TAP(C200.replace('+100', f))]))), t(['TOOL CALL 1 Z S3000 F600', ...TAP(C200.replace('+100', f))])[1]]).toEqual([f, [[10, 0, -5, 2]], []]);
+  });
+});
+
+describe('⑥-3 나사·탭의 이송은 리드 × 회전수', () => {
+  const at = (text: string, line: string): number[] => {
+    const p = program(text);
+    const n = text.split('\n').findIndex((l) => l.includes(line));
+    return Array.from({ length: p.moves.count }, (_, i) => i).filter((i) => p.moves.line[i] === n && p.moves.kind[i] !== 0).map((i) => r(p.moves.time[i]!, 1e3));
+  };
+  it('분당 이송이던 Fanuc G32·G92와 밀링 G33: 22 mm를 피치 1.5, 800 rpm으로 = 1.1초(전에는 880초)', () => {
+    for (const c of ['G32 Z-20', 'G92 X48 Z-20']) expect(at(lathe(`G98 ${c} F1.5`), c)).toEqual([1.1]);
+    expect(at(mill('G94\nG33 Z-10 F1.5'), 'G33')).toEqual([0.2]);
+    // 나사 뒤의 이송은 분당 그대로
+    expect(at(lathe('G98 G32 Z-20 F1.5\nG1 X40 F300'), 'X40')).toEqual([1]);
+  });
+  it('LinuxCNC G33.1은 K, CYCLE84는 SST로 내려가 SST1로 올라온다, 207은 앞 사이클의 Q206을 쓰지 않는다', () => {
+    expect(at(emc('F100\nG33.1 Z-10 K1.5'), 'G33.1')).toEqual([0.2, 0.2]);
+    expect(at(sie('CYCLE84(5,0,2,-10,,0,3,,1,0,600,1200)\nG1 X10 F600'), 'CYCLE84')).toEqual([1.2, 0.6]);
+    const tap = ['L X+10 R0 FMAX', C200, 'CYCL CALL', 'CYCL DEF 207 RIGID TAPPING NEW Q200=+2 Q201=-10 Q239=+1 Q203=+0 Q204=+5', 'CYCL CALL ', 'L X+30 F600'];
+    expect(at(tnc(tap), '11 CYCL CALL')).toEqual([0.24, 0.24]);
+    expect(at(tnc(tap), 'L X+30')).toEqual([2]);
+    expect(at(tnc(['L X+10 R0 FMAX F100', 'CYCL DEF 17.0 RIGID TAPPING', 'CYCL DEF 17.1 SET UP 2', 'CYCL DEF 17.2 DEPTH -10', 'CYCL DEF 17.3 PITCH 1', 'CYCL CALL']), 'CYCL CALL')).toEqual([0.24, 0.24]);
+  });
+});
+
+describe('⑥-4 첫 이동 전의 휴지도 재생 시계에 든다', () => {
+  it('M3 뒤 G4 X3.은 첫 이동에 붙는다(전에는 예상 시간 6.6초, 재생 3.6초)', () => {
+    const p = program('O1\nG21 G90\nT1 M6\nS1000 M3\nG4 X3.\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30\n');
+    expect([r(p.stats.time, 1e3), r(ncTimeline(p)[0]!, 1e3)]).toEqual([6.6, 6.6]);
+  });
+});
+
+describe('⑥-5 Sinumerik 극좌표', () => {
+  it('다른 표지 없이 G111·AP=·RP=만 있는 글도 Sinumerik으로 읽는다(전에는 Haas — G111이 좌표계, AP=·RP= 블록은 「읽을 수 없는 블록」)', () => {
+    const p = program('N10 G17 G90 G71 G54\nN20 T1 D1 M6\nN30 S3000 M3\nN40 G111 X5 Y5\nN50 G0 RP=10 AP=0\nN60 G1 Z-1 F100\nN70 G3 AP=90 RP=10\nN80 G0 Z50\nN90 M30\n');
+    expect([p.dialect, ends(p).filter((e) => e.startsWith('G2')), r(p.arcs.sweep[0]!), list(p.arcs.center, 2), warns(p)]).toEqual(['siemens', ['G2 5 15 -1'], r(Math.PI / 2), [5, 5], []]);
+    expect(program('O1 (HAAS)\nG110 G0 X0 Y0\nG1 Z-1 F100\nM30\n').dialect).toBe('haas');
+  });
+  it('CR=·AR=·중심이 있으면 전과 같고, 극이 원점이 아니어도·G18 평면도 극이 중심', () => {
+    const a = program(sie('G111 X0 Y0\nG0 X10 Y0\nG3 AP=90 RP=10 CR=20 F100'));
+    expect(r(a.arcs.sweep[0]!, 1e3)).toBe(0.723);
+    // G18의 각은 Z축에서 X축 쪽으로
+    const z = program(sie('G18\nG111 X0 Z0\nG0 RP=10 AP=0\nG3 AP=90 F100'));
+    expect([r(z.arcs.sweep[0]!), list(z.arcs.center, 3), ends(z).filter((e) => e.startsWith('G2'))]).toEqual([r(Math.PI / 2), [0, 0, 0], ['G2 10 0 0']]);
   });
 });

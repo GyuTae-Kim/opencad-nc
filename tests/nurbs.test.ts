@@ -303,7 +303,7 @@ describe('LinuxCNC G5.2/G5.3 NURBS', () => {
   });
 
   it('작업 좌표계 원점·inch 단위도 다른 이동과 같게', () => {
-    const p = parseGcode('G20 G17 G90\nG54 G0 X0 Y0 Z0\nG10 L2 P2 X1 Y2 Z0\nG55 G0 X0 Y0\nG5.2 L2 X1 Y0 F10\nG5.3\nM2\n', { dialect: 'linuxcnc', initialPosition: [0, 0, 0] });
+    const p = parseGcode('G20 G17 G90\nG54 G0 X0 Y0 Z0\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X1 Y2 Z0\nG55 G0 X0 Y0\nG5.2 L2 X1 Y0 F10\nG5.3\nM2\n', { dialect: 'linuxcnc', initialPosition: [0, 0, 0] });
     expect(p.warnings).toEqual([]);
     expect(p.units).toBe('inch');
     expect(pts(p).at(-1)!.map(r6)).toEqual([2, 2, 0]);

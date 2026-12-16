@@ -664,10 +664,7 @@ export class NcEmitter {
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
       else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (len / (f * this.speed)) * 60 : 0;
       else t = f > 0 ? (len / f) * 60 : 0;
-      if (!(f > 0) && !this.warnedNoFeed) {
-        this.warnedNoFeed = true;
-        this.w.add('이송 속도(F) 없이 절삭 이동 — 시간 계산에서 뺌', line);
-      }
+      if (!(f > 0)) this.noFeed(line);
       this.feedLen += len;
       this.feedTime += t;
       acc.feedLength += len;
@@ -1209,10 +1206,7 @@ export class NcEmitter {
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
       else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (combined / (f * this.speed)) * 60 : 0;
       else t = f > 0 ? (combined / f) * 60 : 0;
-      if (!(f > 0) && !this.warnedNoFeed) {
-        this.warnedNoFeed = true;
-        this.w.add('이송 속도(F) 없이 절삭 이동 — 시간 계산에서 뺌', line);
-      }
+      if (!(f > 0)) this.noFeed(line);
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
@@ -1259,7 +1253,8 @@ export class NcEmitter {
       lx = w[0]!;
       ly = w[1]!;
       lz = w[2]!;
-      this.mb.time[i] = t / n;
+      this.mb.time[i] = t / n + this.pendingTime;
+      this.pendingTime = 0;
       acc.moveCount++;
       done = k;
     }
@@ -1361,7 +1356,33 @@ export class NcEmitter {
     if (!(sec > 0) || this.mb.overflow) return;
     this.dwellTime += sec;
     if (this.mb.count > 0) this.mb.time[this.mb.count - 1] = this.mb.time[this.mb.count - 1]! + sec;
+    // 523차: 첫 이동 전 휴지(M3 뒤 G4)는 공구 교환 시간처럼 첫 이동에 — 전에는 예상 시간에만 들어 재생 시계가 그만큼 먼저 끝났다
+    else this.pendingTime += sec;
     this.toolAcc().time += sec;
+  }
+
+  /** 이송을 모르는 절삭 이동: 시간에서 빼고 한 번 알린다(Heidenhain은 날당 이송 FZ를 따로 — heidenhain.ts) */
+  protected noFeed(line: number): void {
+    if (this.warnedNoFeed) return;
+    this.warnedNoFeed = true;
+    this.w.add('이송 속도(F) 없이 절삭 이동 — 시간 계산에서 뺌', line);
+  }
+
+  /**
+   * 523차: 나사·탭 이송 — 리드(표시 단위, 회전당)와 회전수 rpm(없으면 지금 S)로 draw를 그리고 이송을 되돌린다. 리드를 모르면(0) 지금 이송 그대로.
+   * 나사 깎기의 이송은 분당·회전당(G94·G95, 선반 G98·G99)과 상관없이 회전당 리드다. 전에는 그 블록의 F나 앞 이송을 지금 방식대로 써서,
+   * 분당 이송이던 G32 F1.5가 1.5 mm/분(1.1초 → 880초)이었고 G33 K·CYCLE84·207은 앞 이동의 이송으로 셌다
+   */
+  protected atLead(lead: number, draw: () => void, rpm = 0): void {
+    if (!(lead > 0)) return draw();
+    const { feed, feedMode, speed } = this;
+    this.feed = lead * this.feedDiv;
+    this.feedMode = 95;
+    if (rpm > 0) this.speed = rpm;
+    draw();
+    this.feed = feed;
+    this.feedMode = feedMode;
+    if (rpm > 0) this.speed = speed;
   }
 
   protected addToolInfo(n: number, text: string): void {

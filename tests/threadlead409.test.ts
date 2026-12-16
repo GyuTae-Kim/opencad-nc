@@ -4,7 +4,7 @@
  * - Fanuc 선반 G32·G92·G76(두 블록)·Haas G76(한 블록)·Fanuc 밀링 G33: F0·F-1.5도 F1.5와 같은 그림, 일반 경고
  *   「이송 속도(F) 없이 절삭 이동 — 시간 계산에서 뺌」으로 알리고 시간은 `f > 0` 가드로 유한(emitter.ts).
  * - 비유한 F(`F[1/0]`)는 「읽을 수 없는 블록 — 값이 유한한 수가 아님」으로 그 블록을 빼고 알림.
- * - LinuxCNC G33 K·G76 P, Siemens G33 K: 피치가 그림에 들지 않아 0·음수도 같은 그림·같은 경고.
+ * - LinuxCNC G33 K·G76 P, Siemens G33 K: 피치가 그림에 들지 않아 0·음수도 같은 그림. 523차부터 이송이 피치 × 회전수라 0이면 F 리드와 같이 시간에서 빼고 알린다(음수는 크기만).
  * - Heidenhain 나사 밀링 262: Q239 = 0(정해지지 않은 Q 포함)은 「Q239 값이 없어 해석하지 못함」으로 그리지 않음.
  * 이 시험은 그것을 가드로 굳힌다(말없이 다른 그림·빠짐·끝나지 않음이 생기면 실패).
  */
@@ -54,7 +54,7 @@ const FEED_LEAD: [string, (f: string) => P, number][] = [
   ['Fanuc 밀링 G33', (f) => mill('fanuc', [`G33 Z-20 F${f}`]), 2],
 ];
 
-/** K·P 피치: 그림에 들지 않아 0·음수도 같은 그림·같은 경고 */
+/** K·P 피치: 그림에 들지 않아 0·음수도 같은 그림, 0은 이송을 몰라 NOFEED(523차) */
 const PITCH: [string, (k: string) => P][] = [
   ['LinuxCNC 밀링 G33 K', (k) => mill('linuxcnc', [`G33 Z-20 K${k}`])],
   ['LinuxCNC 선반 G76 P', (k) => lathe('linuxcnc', ['G0 X10 Z5', `G76 P${k} Z-20 I-1 J0.2 K1.3`])],
@@ -85,14 +85,14 @@ describe('나사 리드 0·음수·비유한(409차)', () => {
   });
 
   for (const [name, run] of PITCH) {
-    it(`${name}0·음수도 바른 피치와 같은 그림·같은 경고`, () => {
+    it(`${name}0·음수도 바른 피치와 같은 그림, 음수는 같은 시간·0은 이송을 모른다고 알림`, () => {
       const base = look(run('1.5'));
       expect(base.n).toBeGreaterThan(1);
       for (const k of ['0', '-1.5']) {
         const v = look(run(k));
         expect(v.pts, `${name}${k}`).toEqual(base.pts);
-        expect(v.warns, `${name}${k}`).toEqual(base.warns);
-        expect(Number.isFinite(v.time), `${name}${k}`).toBe(true);
+        expect(v.warns, `${name}${k}`).toEqual(k === '0' ? [...base.warns, NOFEED] : base.warns);
+        expect(k === '0' ? v.time < base.time : v.time === base.time, `${name}${k}`).toBe(true);
       }
     });
   }
