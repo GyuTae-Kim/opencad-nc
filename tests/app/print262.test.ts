@@ -104,7 +104,7 @@ interface Rule {
 const PRINT = 'print';
 const FORCED = '(forced-colors: active)';
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
-const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+const bare = (sheet: Sheet): string => read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 /** 괄호 밖 쉼표로 선택자 목록을 나눈다 */
 function splitList(s: string): string[] {
   const out: string[] = [];

@@ -36,7 +36,7 @@ interface Rule {
 }
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 function rulesOf(sheet: Sheet): Rule[] {
-  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = read(SHEETS[sheet]).replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   if (/@(?!media\b)[a-z-]+/.test(css)) throw new Error(`${sheet}: 모르는 @규칙`);
   const out: Rule[] = [];
   const add = (media: string, sel: string, body: string): void => {

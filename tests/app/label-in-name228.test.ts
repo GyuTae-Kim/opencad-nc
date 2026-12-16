@@ -330,7 +330,7 @@ interface Rule {
 let ORDER = 0;
 /** display를 정하는 규칙만(덧붙은 그림 칸 ::before·::after 등은 글 마디가 아니라 뺀다) */
 function rulesOf(text: string, file: string): Rule[] {
-  const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = text.replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   const out: Rule[] = [];
   let blocks = 0;
   const add = (m: string | null, sels: string, body: string): void => {

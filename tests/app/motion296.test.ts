@@ -143,23 +143,26 @@ function declsOf(sheet: string): { decls: Decl[]; keyframes: number; reduceBlock
 const MOTION_PROP = /^(?:transition|transition-duration|transition-delay|transition-property|animation|animation-name|animation-duration|animation-delay|animation-iteration-count)$/;
 
 /** 전환·애니메이션 선언 표(progress.md 표 A) — 켜지 않은 사용자의 꼴 그대로, 동작 줄이기에서는 블록이 덮는다 */
-const MOTION: readonly { row: string; sheet: string; sel: string; prop: string; value: string; what: string }[] = [
+/** 동작 줄이기를 켜지 않은 묶음(519차 M3 — 켠 사용자에게는 선언이 아예 걸리지 않고, 걸려도 블록이 덮는다) */
+const ANY = '(prefers-reduced-motion: no-preference)';
+const MOTION: readonly { row: string; sheet: string; media?: string; sel: string; prop: string; value: string; what: string }[] = [
   { row: 'M1', sheet: 'src/app/styles.css', sel: '.dropzone', prop: 'transition', value: 'border-color 0.15s, background 0.15s', what: '끌어 놓기 칸 테두리·바탕 색(꾸밈)' },
   { row: 'M2', sheet: 'src/app/styles.css', sel: '.progress .bar', prop: 'transition', value: 'width 0.18s ease-out', what: '읽는 중 진행 막대 너비(진행 — 줄이면 그 자리 너비로 바로)' },
+  { row: 'M3', sheet: 'src/app/styles.css', media: ANY, sel: '.progress .bar.unknown', prop: 'animation', value: 'busy-slide 1.2s ease-in-out infinite alternate', what: '모름 꼴 막대(519차 — 주소 받기·첫 문서의 코어 기다림, 불러오는 동안만 — WCAG 2.2.2 Note 4)' },
 ];
 
 describe('296차 (가)(마) CSS — 전환·애니메이션은 동작 줄이기 블록 하나가 덮고, 켜지 않은 사용자는 그대로', () => {
-  it('표의 전환마다 맨 위 단계 동작 줄이기 블록(styles.css 하나)이 시간을 0으로 덮고, 블록 밖 !important 전환·@keyframes·smooth 굴림이 없다', () => {
+  it('표의 전환마다 맨 위 단계 동작 줄이기 블록(styles.css 하나)이 시간을 0으로 덮고, 블록 밖 !important 전환·표 밖 @keyframes·smooth 굴림이 없다', () => {
     const all = SHEETS.map(declsOf);
     const decls = all.flatMap((s) => s.decls);
     const bad: string[] = [];
     // 표와 같은 선언(새 전환·애니메이션은 표에 더하고 덮이는지 본다)
     const found = decls.filter((d) => d.media !== REDUCE && MOTION_PROP.test(d.prop)).map((d) => `${d.sheet} ${d.media ? `${d.media} ` : ''}${d.sel} { ${d.prop}: ${d.value}${d.important ? ' !important' : ''} }`);
-    const want = MOTION.map((m) => `${m.sheet} ${m.sel} { ${m.prop}: ${m.value} }`);
+    const want = MOTION.map((m) => `${m.sheet} ${m.media ? `${m.media} ` : ''}${m.sel} { ${m.prop}: ${m.value} }`);
     for (const f of found) if (!want.includes(f)) bad.push(`표 밖 전환·애니메이션: ${f}`);
     for (const w of want) if (!found.includes(w)) bad.push(`표의 선언이 없음(바뀜): ${w}`);
     const keyframes = all.reduce((n, s) => n + s.keyframes, 0);
-    if (keyframes) bad.push(`@keyframes ${keyframes}개 — 표에 더하고 블록이 덮는지 본다`);
+    if (keyframes !== 1) bad.push(`@keyframes ${keyframes}개 — 모름 꼴 막대 busy-slide 하나(519차)여야, 새것은 표에 더하고 블록이 덮는지 본다`);
     // 블록: styles.css(첫 화면 — 셋 모두의 요소에 걸림)에 하나, 대상 *·::before·::after, 두 시간만 0s !important
     const blocks = SHEETS.map((s, i) => [s, all[i]!.reduceBlocks] as const).filter(([, n]) => n > 0);
     if (JSON.stringify(blocks) !== JSON.stringify([['src/app/styles.css', 1]])) bad.push(`동작 줄이기 블록 자리·수 ${JSON.stringify(blocks)} — styles.css에 하나여야`);

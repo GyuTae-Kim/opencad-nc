@@ -312,7 +312,7 @@ interface Rule {
 }
 let ORDER = 0;
 function rulesOf(text: string, file: string): Rule[] {
-  const css = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = text.replace(/\/\*[\s\S]*?\*\/|@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
   const out: Rule[] = [];
   let blocks = 0;
   const add = (m: string | null, sels: string, body: string): void => {

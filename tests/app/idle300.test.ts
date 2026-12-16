@@ -379,7 +379,7 @@ const ARMS: Readonly<Record<string, { readonly raf: number; readonly timeout: nu
 };
 
 describe('소스 글(300차)', () => {
-  it('시계·rAF를 거는 자리는 표 그대로(파일마다 수)이고, setInterval·requestIdleCallback·무한 CSS 움직임은 0', () => {
+  it('시계·rAF를 거는 자리는 표 그대로(파일마다 수)이고, setInterval·requestIdleCallback·무한 CSS 움직임은 읽기 덮개의 모름 꼴 막대 하나(519차)', () => {
     const seen: Record<string, { raf: number; timeout: number }> = {};
     let intervals = 0;
     let idle = 0;
@@ -397,8 +397,9 @@ describe('소스 글(300차)', () => {
       }
     }
     const want = Object.fromEntries(Object.entries(ARMS).map(([f, v]) => [f, { raf: v.raf, timeout: v.timeout }]));
-    const infinite = srcFiles('src', '.css').filter((f) => /\binfinite\b/.test(read(f)));
-    expect({ seen, intervals, idle, infinite }).toEqual({ seen: want, intervals: 0, idle: 0, infinite: [] });
+    // 519차: 읽기 덮개의 모름 꼴 막대 하나만(덮개는 읽는 동안만 보이고 숨으면 display: none이라 쉴 때 돌지 않음)
+    const infinite = srcFiles('src', '.css').flatMap((f) => [...read(f).matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g)].map((m) => `${f} ${m[1]!.trim()}`));
+    expect({ seen, intervals, idle, infinite }).toEqual({ seen: want, intervals: 0, idle: 0, infinite: ['src/app/styles.css .progress .bar.unknown'] });
   });
 
   it('X1 줄: 재생 고리 프레임은 notifyPlayback(true) 하나, 그때 숨은 패널은 건너뛴다(끝·멈춤·찾아가기는 frame 아닌 부름 그대로)', () => {

@@ -1262,6 +1262,19 @@ table.grid button.linkish {
   background: var(--accent);
   transition: width 0.18s ease-out;
 }
+/* 519차: 얼마나 걸릴지 모르는 동안(주소 받기·첫 문서의 3D 보기 코어)의 막대는 조각이 오간다 — 멈춘 막대는 멈춘 앱으로 보인다(Apple HIG 「Keep progress indicators moving」).
+   불러오는 동안의 움직임은 WCAG 2.2.2의 essential(Note 4)이지만 동작 줄이기를 켠 사용자에게는 멈춘 막대와 단계 글만(SKP 504·STEP 510차와 같은 꼴) */
+@media (prefers-reduced-motion: no-preference) {
+  .progress .bar.unknown {
+    min-width: 40%;
+    animation: busy-slide 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes busy-slide {
+  to {
+    transform: translateX(150%);
+  }
+}
 .busy-foot {
   display: flex;
   align-items: center;
