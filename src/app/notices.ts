@@ -9,7 +9,7 @@
  */
 import type { NcDoc, PanelTab } from './doc';
 import { h, mixSpan, oneShot } from './dom';
-import { fileText, mix, type Mixed } from './filetext';
+import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
@@ -63,8 +63,8 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
       v = { key: `lathe-system-${n.system}`, text: [text], action: { label: '체계 바꾸기', tab: 'info' } };
     }
     else if (n.kind === 'missing-program' && n.programs?.length) {
-      // 프로그램 이름(CALL PGM "…"·부프로그램 이름)은 파일 글
-      const names = fileText(n.programs.length > 6 ? `${n.programs.slice(0, 6).join(', ')}, …` : n.programs.join(', '));
+      // 프로그램 이름(CALL PGM "…"·부프로그램 이름)은 파일 글 — 517차: 이름마다 칸(fileList — 쉼표·「…」는 칸 밖 앱 글)
+      const names = n.programs.length > 6 ? [...fileList(n.programs.slice(0, 6)), ', …'] : fileList(n.programs);
       v = { key: 'missing-program', text: mix`다른 파일의 프로그램 ${names}을(를) 찾지 못했습니다 — 그 파일을 더하면 이어서 그립니다.`, action: { label: '파일 더하기', add: true } };
     }
     if (v && !d.dismissedNotices.has(v.key)) out.push(v);

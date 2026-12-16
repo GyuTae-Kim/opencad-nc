@@ -12,7 +12,7 @@ import { NC_DIALECT_NAMES, type NcDialect, type NcLatheSystem } from '../model';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, undoToast } from './dom';
-import { fileText, mix, type Mixed } from './filetext';
+import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, fmtPt, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
@@ -516,8 +516,8 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
     note,
     list,
     // 파일·프로그램 이름은 파일 글
-    job.skipped.length ? h('p', { class: 'hint' }, mixSpan(mix`잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): ${fileText(job.skipped.join(', '))}`)) : null,
-    missing.length ? h('p', { class: 'hint' }, mixSpan(mix`찾지 못한 프로그램: ${fileText(missing.join(', '))} — 해석 경고에서 그 줄로 갑니다.`)) : null,
+    job.skipped.length ? h('p', { class: 'hint' }, mixSpan(mix`잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): ${fileList(job.skipped)}`)) : null,
+    missing.length ? h('p', { class: 'hint' }, mixSpan(mix`찾지 못한 프로그램: ${fileList(missing)} — 해석 경고에서 그 줄로 갑니다.`)) : null,
     add,
   );
   rereadNote(note, main);

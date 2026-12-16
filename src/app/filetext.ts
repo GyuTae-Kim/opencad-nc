@@ -65,6 +65,12 @@ export function joinMixed(list: readonly Mixed[], sep = ' · '): Mixed {
   return list.flatMap((m, i) => (i ? [sep, ...m] : m));
 }
 
+/**
+ * 517차(WCAG 1.3.2): 이름 여럿은 이름마다 파일 글 칸, 쉼표는 칸 밖 앱 글 — 한 칸에 이으면(「a, b」) 칸이 첫 이름의 방향(dir="auto" — 첫 강한 글자)을 따라
+ * 오른쪽 글자 이름이 앞이면 이름 차례가 뒤집혀 보였다(W3C 「Inline markup and bidirectional text in HTML」 Spillover — 쉼표로 나뉜 항목은 항목마다 가둠)
+ */
+export const fileList = (names: readonly string[]): Mixed => joinMixed(names.map((n) => [fileText(n)]), ', ');
+
 /** 섞은 글의 원문(한국어 화면·복사·시험) */
 export const plainText = (m: Mixed | string): string => (typeof m === 'string' ? m : m.map((p) => (typeof p === 'string' ? p : p.file)).join(''));
 
