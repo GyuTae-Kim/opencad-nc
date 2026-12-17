@@ -1096,7 +1096,7 @@ class SiemensRunner extends Runner {
       } else if (kind === 1 && this.plane === 0) r = composeAffine(rotAxis(2, v(7)), rotAxis(1, v(8)));
     }
     if (!r) {
-      this.warnOnce('CYCLE800', 'CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)', line);
+      this.w.add('CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)', line);
       return;
     }
     const s = this.scale;
@@ -1105,7 +1105,7 @@ class SiemensRunner extends Runner {
     const prev = st % 10 === 1 ? (this.swivel && this.frame ? composeAffine(this.swivel, this.frame) : (this.swivel ?? this.frame)) : null;
     this.swivel = prev ? composeAffine(prev, m) : m;
     this.setFrame(null);
-    this.warnOnce('CYCLE800:정함', 'CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음', line);
+    this.w.add('CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음', line);
   }
 
   private sFrame(kw: string, sc: Scan): void {
@@ -1180,6 +1180,11 @@ class SiemensRunner extends Runner {
     return n;
   }
 
+  /**
+   * 한 번만 알림 — 539차부터 29군 기본값(noteDiamDefault — 자리가 아니라 프로그램 전체의 가정)만. 낱말·사이클·시스템 변수 무시함, G500, CYCLE800, 부드러운 접근·이탈 등은
+   * 난 줄마다 w.add(ISO 「읽을 수 없는 블록」·「회전축(A·B·C)은 무시함」과 같은 꼴 — 경고 모음이 같은 글을 묶어 「모두 N번」과 난 줄들을 남긴다). 전에는 낱말마다 처음 줄만 남아
+   * 둘째 BSPLINE·둘째 그리지 않은 사이클로 갈 길(경고 다시 누르기·코드 줄 앞 표시)이 없었다
+   */
   private warnOnce(key: string, msg: string, line: number): void {
     if (this.warnedWord.has(key)) return;
     this.warnedWord.add(key);
@@ -1263,7 +1268,7 @@ class SiemensRunner extends Runner {
           while (sc.eat(',')) this.expr(sc);
           if (!sc.eat(')')) throw new ExprError(') 없음');
           if (/^[XYZABC]$/.test(ax)) words.push({ name: ax, value: v });
-          this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
+          this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
           continue;
         }
         if (sc.peek() === '[') {
@@ -1272,7 +1277,7 @@ class SiemensRunner extends Runner {
           const e = sc.s.indexOf(']', sc.i);
           sc.i = e < 0 ? sc.s.length : e + 1;
           if (sc.eat('=')) this.skipValue(sc);
-          if (id !== 'SPOS' && id !== 'SPOSA') this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
+          if (id !== 'SPOS' && id !== 'SPOSA') this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
           continue;
         }
         idents.push(id);
@@ -1317,7 +1322,7 @@ class SiemensRunner extends Runner {
       else if (gi === 580 || gi === 590) frameShift = gi;
       else if (gi === 1530) pass.push(53);
       else if (gi >= 5050 && gi <= 5990 && gi % 10 === 0) this.selectWcs(6 + (gi / 10 - 505), line);
-      else if (gi === 5000) this.warnOnce('G500', 'G500(설정 원점 끄기)은 첫 작업 좌표계와 같은 원점으로 그림', line);
+      else if (gi === 5000) this.w.add('G500(설정 원점 끄기)은 첫 작업 좌표계와 같은 원점으로 그림', line);
       else if (gi === 3310 || gi === 3320 || gi === 630) {
         this.sMotion = 10;
         pass.push(1);
@@ -1453,12 +1458,12 @@ class SiemensRunner extends Runner {
     }
     // 475차: 부드러운 접근·이탈(G140~G143·G147·G148·G247·G248·G347·G348) 알림은 목표점을 안 뒤 그 직선이 한도 안일 때만
     // (421차 CIP 꼴 — 화면 끝점으로 lineFits, emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만.
-    // warnOnce의 「한 번」도 실제로 낸 때만 써서, 넘친 블록 뒤의 한도 안 같은 G 블록이 알림을 잃지 않게
+    // (539차부터 줄마다 — 넘친 블록은 알리지 않고 한도 안 블록마다)
     if (smoothG >= 0) {
       const g = smoothG;
       const d = [0, 0, 0];
       this.toDisplay(end, d);
-      if (this.lineFits(d[0]!, d[1]!, d[2]!)) this.warnOnce(`G${g}`, `G${g}(부드러운 접근·이탈)은 끝점까지 이송 직선으로 그림`, line);
+      if (this.lineFits(d[0]!, d[1]!, d[2]!)) this.w.add(`G${g}(부드러운 접근·이탈)은 끝점까지 이송 직선으로 그림`, line);
     }
 
     // ── 원호 꼴 바꾸기 ──
@@ -1601,7 +1606,7 @@ class SiemensRunner extends Runner {
       if (id === 'CIP' || id === 'CT' || id === 'SUPA' || IGNORE_WORDS.has(id)) continue;
       if (/^G\d/.test(id)) continue;
       if (this.sections.has(id)) continue;
-      this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
+      this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
     }
     if (endProg) b.set(12, 30, true);
     this.tangentArc = this.sCt && moveAxes !== 0;
@@ -1650,10 +1655,10 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE93') this.groove93(c.args, line);
       else if (c.name === 'CYCLE94') this.undercut94(c.args, c.strs[2], line);
       else if (c.name === 'CYCLE96') this.undercut96(c.args, c.strs[2], line);
-      else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.warnOnce(c.name, `Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
+      else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.w.add(`Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
       else if (c.name === 'TRACYL' || c.name === 'TRANSMIT' || c.name === 'TRAANG')
         // 괄호 꼴 변환(414차): 괄호 없는 TRANSMIT처럼 변환 없이 그리고 「낱말 무시함」 — 전에는 부프로그램으로 찾아 「찾지 못함」이라 알렸다
-        this.warnOnce(c.name, `Siemens 낱말 '${c.name}'은(는) 무시함`, line);
+        this.w.add(`Siemens 낱말 '${c.name}'은(는) 무시함`, line);
       else this.callSub(c.name, reps, c.args, line, false);
     }
     if (moved && this.modalCall && !this.inModalCall()) {
@@ -1717,7 +1722,7 @@ class SiemensRunner extends Runner {
       const e = sc.s.indexOf(']', sc.i);
       sc.i = e < 0 ? sc.s.length : e + 1;
       if (sc.eat('=')) this.skipValue(sc);
-      this.warnOnce(`${id}[]`, `${id}: 첨자가 [공구 번호, 날 번호] 꼴이 아님 — 무시함`, line);
+      this.w.add(`${id}: 첨자가 [공구 번호, 날 번호] 꼴이 아님 — 무시함`, line);
       return;
     }
     const v = this.expr(sc) * this.scale;
@@ -1756,7 +1761,7 @@ class SiemensRunner extends Runner {
     sc.ws();
     if (name.startsWith('$')) {
       this.skipValue(sc);
-      this.warnOnce(name, `시스템 변수 ${name} 대입은 무시함`, line);
+      this.w.add(`시스템 변수 ${name} 대입은 무시함`, line);
       return;
     }
     if (sc.peek() === '"') {
@@ -1765,7 +1770,7 @@ class SiemensRunner extends Runner {
       else if (this.strVars.has(name)) this.strVars.set(name, s);
       else if (this.isVar(name)) {
         /* 글 변수: 무시 */
-      } else this.warnOnce(name, `Siemens 낱말 '${name}'은(는) 무시함`, line);
+      } else this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
       return;
     }
     let mode: 'AC' | 'IC' | undefined;
@@ -1781,7 +1786,7 @@ class SiemensRunner extends Runner {
       if (fn === 'DAC' || fn === 'DIC' || fn === 'RAC' || fn === 'RIC') {
         // 블록만의 지름·반지름(174쪽: 축 자리·원호 중심 I·J·K) — 가로 축 X와 그 중심 I·중간점 I1만, 다른 축은 절대·증분으로만
         if (name === 'X' || name === 'I' || name === 'I1') dia = fn[0] === 'D';
-        else this.warnOnce(`DAC-${name}`, `DAC·DIC·RAC·RIC는 가로 축 X와 I·I1에만 지름·반지름으로 읽음 — ${name}은(는) 절대·증분으로만 봄`, line);
+        else this.w.add(`DAC·DIC·RAC·RIC는 가로 축 X와 I·I1에만 지름·반지름으로 읽음 — ${name}은(는) 절대·증분으로만 봄`, line);
       }
     } else v = this.expr(sc);
     if (this.isVar(name)) {
@@ -1803,7 +1808,7 @@ class SiemensRunner extends Runner {
       this.vars.set(name, v);
       return;
     }
-    this.warnOnce(name, `Siemens 낱말 '${name}'은(는) 무시함`, line);
+    this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
   }
 
   // ── 드릴 사이클·점 패턴 ──

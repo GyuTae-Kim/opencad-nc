@@ -83,7 +83,9 @@ describe('CYCLE800 기울인 평면(361차)', () => {
 
   it('더하기(_ST 일의 자리 1)는 앞 스윙 프레임에 그 사이 프로그램 프레임(ATRANS)까지 넣어 더함 — 프레임을 두 번 쓰지 않음', () => {
     const p = run(`${head}CYCLE800(1,"",0,57,0,0,0,0,30,0,0,0,0,-1)\nATRANS X10\nCYCLE800(1,"",1,57,0,0,0,0,0,90,0,0,0,-1)\nG1 X10 Y20 Z5\nM30`);
-    expect(warns(p)).toEqual([NOTE]);
+    // 539차: 알림은 CYCLE800마다(전에는 처음 한 번만 — 둘째 줄로 갈 길이 없었다)
+    expect(warns(p)).toEqual([`${NOTE} (모두 2번)`]);
+    expect(p.warningItems!.map((w) => w.lines)).toEqual([[2, 4]]);
     expect(last(p)).toEqual(R3(rot(1, 30, add([10, 0, 0], rot(2, 90, P)))));
   });
 
