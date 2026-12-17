@@ -122,11 +122,14 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     범용 포켓 G150(밀링 — 352차): R 평면부터 Q씩 층마다 시작 구멍 X·Y에서 내려가 P 부프로그램(N 번호, 없으면 O 프로그램) 윤곽을 한 바퀴 돌고 Z에서 끝냄
     — 353차부터 I 또는 J 하나가 있으면 층마다 윤곽 안을 그 간격 패스(I면 X 간격·Y와 나란히, J면 Y 간격·X와 나란히 오감)로 채움,
     354차부터 K(다듬질 여유)도 있으면 층마다 벽에서 K 떨어진 거친 윤곽과 그 안 패스를 그리고 마지막 깊이에서만 프로그램 윤곽을 다듬질로 한 바퀴 돎
-  - Okuma OSP(CALL O…·VC 변수·G15 H·NLAP·RTS로 판별): G15 Hn은 작업 좌표계 n으로 읽고, `CALL O이름 Q되풀이`는 같은 글(주 프로그램 M02·M30 뒤)이나 함께 연 파일의
+  - Okuma OSP(CALL O…·VC 변수·G15 H·NLAP·RTS로 판별 — 533차부터 MODIN O…도): G15 Hn은 작업 좌표계 n으로 읽고, `CALL O이름 Q되풀이`는 같은 글(주 프로그램 M02·M30 뒤)이나 함께 연 파일의
     O이름 줄 다음부터 `RTS`까지를 Q번 부릅니다(530차 — 이름은 O 번호나 글자 OCUT1, 못 찾으면 알림). VC 변수·NLAP·CALL의 인수(PX=…)는 읽지 않아 띠·경고로 알림 —
     532차부터 Q는 더 부르는 수(Q1 = 두 번 실행, Q 없으면 한 번)이고, 공통 변수 VC1(선반 V1)·지역 변수(두 글자로 시작하는 이름 LA·XDIM1)의 대입과 식(`X=VC1*2`·`S=3.82/4*SFM`),
     `IF [조건] N10`·`GOTO N이름`(글자 블록 이름 NEND — 줄 머리 이름은 빼고 읽음), CALL의 인수(`LA=1 LB=LB` — 부르는 쪽에서 셈해 부프로그램의 지역 변수로, 지역 변수는 부르기마다 따로)를 읽습니다.
-    시스템 변수(VZOFZ 등)·NLAP(LAP 윤곽 줄 `NLAP1 G81` 포함)·MODIN은 그대로 띠·경고
+    시스템 변수(VZOFZ 등)·NLAP(LAP 윤곽 줄 `NLAP1 G81` 포함)·MODIN은 그대로 띠·경고 —
+    533차부터 `MODIN O이름 Q되풀이 인수`(모달 부르기)는 MODOUT까지 같은 부르기 깊이에서 축을 움직인 블록마다 이동 뒤 부르고(G66과 같은 길 — MODIN 블록에서는 부르지 않고,
+    Q·인수는 CALL과 같음, 못 찾은 O는 알림), 작업 원점 시스템 변수 `VZOFX`·`VZOFY`·`VZOFZ`(`[n]`이면 n번 — G15 Hn과 같은 번호, 없으면 지금 좌표계)는
+    그 좌표계의 G10 L2 그 축으로 읽습니다(식에서 값도 읽음 — 첫 이동 뒤 기준 좌표계 값을 바꾸면 G10처럼 옮기지 않고 알림). 그 밖의 시스템 변수(`VORD[…]` 등)·번호가 식인 `VZOFZ[VC1]`·NLAP은 그대로 띠·경고
   - LinuxCNC 스플라인(G17 평면): G5 3차(I·J = 시작점에서 첫 조정점까지, P·Q = 끝점에서 둘째 조정점까지 — 이어지는 G5가 I·J를 빼면
     앞 G5의 -P·-Q로 접선을 이음), G5.1 2차(I·J). 모달 이동 꼴이고, 곡선과의 차이가 0.005 mm 안팎이 되게 이송 직선 조각으로 나눔.
     규칙에 어긋난 블록(P·Q 없음, 첫 G5에 I·J 없음, G17 밖, Z)은 끝점까지 직선으로 그리고 경고. 좌표 없는 Fanuc G05(고속 가공 모드)는 무시
@@ -140,7 +143,8 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     측정이 조각이 아닌 곡선 위에서 중간점·접선·수직점·축과 만나는 점을 구합니다(이동·그림은 그대로)
     G17 밖, X·Y 가운데 하나만 있는 조정점, P가 0 이하, L이 2 이상의 정수가 아니거나 조정점 수보다 큼, G5.3 없이 다른 이동 꼴이 오거나 프로그램이 끝남은
     경고하고 조정점을 차례로 직선으로 잇습니다. 컨트롤러가 곡선을 나누는 방법(판마다 다를 수 있음)은 흉내 내지 않습니다
-  - 좌표 변환: G68/G69 회전(Mach3 G68 A·B 중심), G51/G50 배율(Fanuc 중심 + P·I·J·K, Mach3 축별 배율), G51.1/G50.1 거울,
+  - 좌표 변환: G68/G69 회전(Mach3 G68 A·B 중심), G51/G50 배율(Fanuc 중심 + P·I·J·K, Mach3 축별 배율), G51.1/G50.1 거울
+    (Haas G101/G100 — 533차: 적은 축을 작업 원점에서 뒤집고 축 값은 뜻이 없음, 축 없는 G101·G100은 아무것도 하지 않음, Haas 밖에서는 그대로 「지원하지 않는 G101」),
     LinuxCNC G10 L2 R 좌표계 회전 — 원호·고정 사이클 구멍도 함께 옮김.
     G68.2(P0 Z-X-Z 오일러·P1 X-Y-Z)·Haas G268(Q313·Q123) 기울인 작업 평면: 블록의 X·Y·Z = 원점, I·J·K = 각(이동 아님), 이후 좌표를
     기운 평면에서 읽고(원호는 직선 조각) 고정 사이클은 기운 공구 축 방향으로 들어감, G53.1은 그대로, G69(Haas G269)로 끔
@@ -7809,6 +7813,28 @@ M97 P L(같은 글·Haas 머리), G65 P L(인수와 함께), M98 겹 부르기(`
 ⑮ 고친 것 시험 일곱(가드 둘 포함), ⑬-1의 Q 기대(Q3 → Q2)·⑭-1의 K0 기대(자리 옮김) — 고치기 전 11 실패, 고친 뒤 175 통과.
 521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 1개 — `VC1=10`·`CALL O100 PX=VC1` 표본의 「읽을 수 없는 블록」 경고가 빠지고 Okuma 경고 글이 바뀐 것뿐입니다(이동 0개 그대로). 첫 화면 JS 59,738 → 59,737 B(-1 B).
 
+533차는 532차가 남긴 Okuma 거리 둘과, 같은 틀(`tests/equivalent521.test.ts`)을 Haas·Mazak 특유 꼴로 넓혀 찾은 하나를 합성 입력으로 먼저 셌습니다.
+① Okuma `MODIN`·`MODOUT`(`src/gcode.ts` `parseSlow`·`okumaModal`·`modalMacroCall`): `MODIN O100` 뒤 이동마다 부를 부프로그램이 「읽을 수 없는 블록 — 알 수 없는 식 'ODINO100'」이라
+  구멍 경로가 모두 빠졌습니다. 이제 `MODIN O이름 Q되풀이 인수`는 G66처럼 MODOUT까지 같은 부르기 깊이에서 축을 움직인 블록마다 이동한 뒤 O이름을 부릅니다 —
+  MODIN 블록에서는 부르지 않고, Q는 CALL처럼 더 부르는 수, 인수(`LA=1`)는 부를 때마다 MODIN 블록에서 셈한 값으로 새 지역 변수(공통 VC 인수는 대입), 못 찾은 O는 「MODIN O…: O…을(를) 찾지 못함」(네 사전),
+  MODIN만 있는 글도 Okuma로 판별합니다. 근거: ICAM 「Okuma Pre-Processor Syntax」(읽음) — MODIN 「Call subprogram modal (will repeat on every motion block until a MODOUT is encountered)」,
+  MODOUT 「Cancel the last MODIN coded」, 예 `MODIN O1 Q2 LA=1 LB=LB`. MODIN 블록에서 부르지 않는 것은 Okuma 블로그 「"Hidden" CNC Control Functions Simplify Procedures (Part 2)」의 검색 요지
+  (MODIN 뒤 X 이동마다 무늬를 되풀이하고 MODOUT이 끝)와 같은 뜻의 G66 길(529차)을 따랐습니다.
+② Okuma 작업 원점 시스템 변수(`src/gcode.ts` `okumaNames`·`okumaZeroRef`·`putWcs`): `VZOFX[2]=110 VZOFY[2]=50`처럼 다른 좌표계 값을 적고 `G15 H2`로 고르면 G10 L2 P2와 달리 옮기지 않았습니다
+  (그 줄은 「읽을 수 없는 블록」). 이제 `VZOFX`·`VZOFY`·`VZOFZ`(번호 없으면 지금 좌표계, `[n]`이면 n번)는 그 좌표계의 G10 L2 그 축으로 쓰고 식에서 읽습니다
+  (첫 이동 뒤 기준 좌표계 값을 바꾸면 410차 G10 L2처럼 옮기지 않고 알림). 근거: hartwiginc 「Do you have variables in your manufacturing operation?」(읽음) — VZOFZ는
+  「the Z zero offset from the zero set mode」, 「When the machine reads the line containing VZOFZ, the Z zero offset would be set or updated」, 예 `VZOFZ=652.9658`, Fanuc에서는 `#2601`(`[#_WKSFTZ]`).
+  `VZOFZ[n]`(n번 작업 원점) 꼴은 검색 요지입니다. 같은 글의 `VORD[00023]`(단일 블록 스위치 같은 입력)은 기계 상태라 값을 알 수 없어 그대로 「읽을 수 없는 블록」으로 둡니다 —
+  결정(12-17 — 원칙: 그림이 기계와 다를 수 있으면 알림을 남김). Okuma 띠·경고 글은 「작업 원점(VZOF…) 밖의 시스템 변수·NLAP은 읽지 않아 …」로 바꿨습니다(네 사전).
+③ Haas 거울 G101·G100(`src/gcode.ts` G 분기): `G101 X0.`이 「지원하지 않는 G101」·「G101 블록의 좌표는 이동으로 그리지 않음」이라 대칭 없이 그렸습니다(G51.1 X0과 다른 길).
+  이제 Haas로 판별한 글에서 G101은 적은 축을 작업 원점에서 뒤집고(원호 방향도 — G51.1 X0과 같은 길) G100은 적은 축의 거울을 끕니다. 축 값은 뜻이 없고 축 없는 G101·G100은 아무것도 하지 않습니다.
+  근거는 Haas G 코드 설명의 검색 요지입니다(haascnc.com 쪽은 두 번 403) — 「G101 X0. (turns on mirror imaging for the X-Axis)」, 「axis motion may be mirrored (or reversed) around the work zero point」,
+  선반 쪽 「the actual value given for the X or Z code has no effect; G100 or G101 by itself has no effect」. 대칭 아래 반경 보정 쪽은 G51.1과 같이 프로그램 그대로 셈하고 알립니다.
+  같은 틀로 견준 Haas 꼴 — G12·G13 원형 포켓(밀리·인치, G90·G91 Z, G52·G92, L 되풀이), 볼트 구멍 G70·G71·G72(G91·인치·G52·G68 = J 각), G187·G103(길 그대로), M97 = M98 — 은 어긋나지 않았습니다.
+시험: `tests/equivalent521.test.ts`에 ② 같은 길 묶음 넷(Okuma MODIN = G66 = 펼치기, MODIN Q·인수 = G66 L·인수, VZOFX·VZOFY·VZOFZ = G10 L2 = 옮긴 길, Haas G101·G100 = G51.1 X0·G50.1 = 뒤집어 쓴 길),
+⑯ 고친 것 시험 일곱(가드 하나 포함), ⑬-1·⑮-2의 Okuma 경고 글 기대와 ⑮-2 시스템 변수 기대(VZOFZ → VORD) — 고치기 전 13 실패, 고친 뒤 186 통과.
+521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 1개 — Okuma 표본의 경고 글이 바뀐 것뿐입니다(말뭉치에 MODIN·VZOF·G101이 없음). 첫 화면 JS 59,737 → 59,738 B(+1 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -9623,6 +9649,14 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   - Okuma 이름 바꾸기는 빈칸을 이름의 끝으로 씀 — 빈칸 없이 붙여 쓴 이름(`X=VC1F100`)·N·O로 시작하는 지역 변수를 블록 이름 자리(GOTO 뒤 등)에 쓴 꼴은 읽지 않음(읽을 수 없는 블록).
     빈 지역 변수를 `X=` 식에서 읽으면 0으로 봄(Okuma의 알람 여부는 읽지 않음), 공통 변수 범위(VC1~VC200 등)는 보지 않음.
   - Okuma CALL Q의 뜻은 ICAM 글을 따른 결정 — Okuma 설명서 원문으로 다시 가려야 함. K0의 자리 옮김도 Fanuc 설명서 원문은 읽지 못함(읽은 글은 industrialmonitordirect).
+  533차: 위 Okuma MODIN·MODOUT과 작업 원점 시스템 변수 VZOFX·VZOFY·VZOFZ, Haas 거울 G101·G100을 고침(위 개발 533차 문단 — 532차 줄의 시스템 변수 가운데 작업 원점·MODIN **풀림(533차)**).
+  첫 화면 JS 59,737 → 59,738 B(+1 B).
+  같은 틀로 보고 남긴 것(다음 거리 — 합성 입력):
+  - Haas G12·G13 원형 포켓은 좌표 변환을 중심 자리에만 씀 — 거울(G51.1·G101) 아래에서도 들어가는 직선이 +X 쪽이고 도는 방향이 그대로(원은 같은 자리·같은 크기라 겹쳐 보이나 가공 방향이 반대),
+    G68 회전 아래 들어가는 직선도 돌지 않음, G51 배율 아래 포켓 반지름은 그대로(배율이 I·K·Q에 드는지는 근거를 읽지 않음).
+  - Haas G47(글자 새김)은 그대로 「지원하지 않는 G47」(글꼴이 필요해 셈만), Mazak G68.5·G122는 세지 않음(이번 근거 한도 밖).
+  - Okuma `VORD[…]` 같은 입력·출력 시스템 변수는 기계 상태라 그대로 「읽을 수 없는 블록」(결정 — 위 개발 533차 문단), MODIN 블록이 축 낱말을 함께 적은 꼴과 MODIN 안 Q 되풀이 사이의 지역 변수 이어짐은 근거를 읽지 않음.
+  - 한 축 거울(G51.1·Haas G101) 아래 반경 보정 쪽: Haas 검색 요지는 「climb milling (G41) to conventional milling (G42)」라 공구 중심 경로를 그대로 뒤집는 쪽(Siemens와 같음)으로 읽히나 쪽 글을 읽지 못해 그대로(알림).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z
