@@ -27,6 +27,9 @@
  * Sinumerik CYCLE85의 FFR·RFF와 Heidenhain 201의 Q208, LinuxCNC G33.1의 나올 때 회전수 배수 I
  *
  * 526차: ②에 Heidenhain CTP = CT·DIN/ISO G16 = G06, ⑤에 보링 202(Q214 = 0) = 리밍 201, ⑨에 그 틀로 고친 것 — Heidenhain 202 보링의 Q208·Q214, CTP·G16
+ *
+ * 527차: ②에 Sinumerik REPEAT 표지 하나·ENDLABEL = 끝 표지, ⑤에 Heidenhain 휴지 사이클 9 = DIN/ISO G04와 LIMS=·DIAMON 없는 G96 선반, ⑩에 그 틀로 고친 것 —
+ * Heidenhain 사이클 9, Sinumerik REPEAT 표지 하나의 구간, G96 선반 판별과 밀링 모드 G96 알림
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -441,6 +444,14 @@ const SAME: Record<string, string[]> = {
     sie('G0 X10 Y0\nG1 Z-1 F100\nG110 X-10 Y0\nG3 AP=90 RP=10\nAP=IC(90)\nG2 AP=IC(-90)'),
     sie('TRANS X-5 Y5\nG0 X15 Y-5\nG1 Z-1 F100\nG111 X5 Y-5\nG3 AP=90 RP=10\nAP=180\nG2 AP=90\nTRANS'),
   ],
+  // 527차: 840Di sl 프로그래밍 설명서 기초(11/2006) 11.1절 427쪽 — 표지 하나면 다음 ENDLABEL까지, REPEAT 앞에 ENDLABEL이 없으면 REPEAT 앞 줄까지
+  'Sinumerik REPEAT 표지 하나 = ENDLABEL = 끝 표지 = 펼치기(527차)': [
+    sie('G91 G1 X5 F100\nX5\nX5\nG90'),
+    sie('AA:\nG91 G1 X5 F100\nG90\nBB:\nREPEAT AA BB P=2'),
+    sie('AA:\nG91 G1 X5 F100\nG90\nREPEAT AA P=2'),
+    sie('AA:\nG91 G1 X5 F100\nG90\nENDLABEL:\nREPEAT AA P=2'),
+    sie('AA: G91 G1 X5 F100\nENDLABEL: G90\nREPEAT AA P=2'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -660,6 +671,9 @@ const TAP = (def: string): string[] => ['L X+10 R0 FMAX', def, 'CYCL CALL'];
 const THREAD76 = 'G76 P020060 Q100 R0.05\nG76 X47 Z-20 P1000 Q500 F1.5';
 /** 525차: Heidenhain 201 리밍(Q206 들어가는 이송, Q208 나오는 이송) */
 const C201 = (q206: string, q208: string): string => `CYCL DEF 201 REAMING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5`;
+/** 527차: din과 같은 머리·끝의 Heidenhain 평문 */
+const tncDin = (body: string[]): string => ['BEGIN PGM A MM', 'TOOL CALL 1 Z S3000', 'L X+0 Y+0 Z+5 R0 FMAX M3', ...body, 'L Z+50 FMAX', 'END PGM A MM'].map((s, i) => `${i} ${s}\n`).join('');
+const DWELL9 = (v: string): string[] => ['CYCL DEF 9.0 DWELL TIME', `CYCL DEF 9.1 DWELL ${v}`];
 /** 526차: Heidenhain 202 보링(Q214 비키는 방향, Q336 주축 각) */
 const C202 = (q206: string, q208: string, q214: string, q336 = '+0'): string =>
   `CYCL DEF 202 BORING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5 Q214=${q214} Q336=${q336}`;
@@ -699,6 +713,13 @@ const TIMES: Record<string, string[]> = {
     emc('G1 Z-1 F600\nG4 P1.5\nX10'),
     sie('G1 Z-1 F600\nG4 F1.5\nX10'),
     sie('G1 Z-1 F600\nG4 S75\nX10'),
+  ],
+  // 527차: TNC 410 사용 설명서 8.9절 190쪽 「DWELL TIME (Cycle 9)」·ISO 설명서 8.10절 311쪽 「DWELL TIME (Cycle G04)」 — 예 `CYCL DEF 9.1 DWELL 1.5`·`G04 F1.5`
+  'Heidenhain 휴지 사이클 9 = DIN/ISO G04(527차)': [
+    din(['G01 Z-1 F100', 'G04 F1.5', 'X+10']),
+    tncDin(['L Z-1 F100', ...DWELL9('1.5'), 'L X+10']),
+    tncDin(['Q1 = 1.5', 'L Z-1 F100', ...DWELL9('Q1'), 'L X+10']),
+    tncDin(['L Z-1 F100', ...DWELL9('+1'), ...DWELL9('0.5'), 'L X+10']),
   ],
   '선반 회전당 G99 = 분당 G98': [lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25'), lathe('G98 G1 X40 F160\nZ-20\nG90 X30 Z-20\nX25'), lathe('G1 X40 F0.2\nG98 Z-20 F160\nG99 G90 X30 Z-20 F0.2\nG98 X25 F160')],
   // 525차: G96·G97·G50도 G18도 없이 G99(또는 G98)·T0101만 있는 선반 프로그램도 같은 선반(전에는 밀링 — F0.2가 mm/분)
@@ -745,6 +766,9 @@ const TIMES: Record<string, string[]> = {
     lathe('G50 S1273.2395447\nG96 S900\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
     emcL('G96 D2000 S200\nG95 G1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
     sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+    // 527차: LIMS=·DIAMON이 없어도 G96이면 선반(전에는 밀링 — F0.2가 mm/분이라 22 mm에 6,600초)
+    sieL('G96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50').replace(' G71', '').replace(' DIAMON', ''),
+    sieL('G96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50').replace(' DIAMON', '').replace('T1 D1', 'T="ROUGH" D1'),
   ],
   'CYCLE85의 RFF·Heidenhain 201의 Q208이 0·없음 = 들어가는 이송 그대로, 사이클 뒤 F는 앞 F(525차)': [
     sie('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,300)\nG1 X20 F600'),
@@ -1037,5 +1061,53 @@ describe('⑨-2 Heidenhain CTP·DIN/ISO G16(극좌표 접선 원호)', () => {
     expect([ends(p).slice(-3, -1), warns(p)]).toEqual([['G1 10 0 5', 'G1 10 10 5'], ['CTP에 극(CC)이 없음']]);
     const q = program(din(['I+40 J+35', 'G01 X+0 Y+35 F250', 'G11 R+25 H+120', 'G16 R+30 H+30', 'G01 Y+0']));
     expect(ends(q).slice(-3, -1)).toEqual([`G2 ${E526} 50 5`, `G1 ${E526} 0 5`]);
+  });
+});
+
+// ───────────────────────── ⑩ 527차에 찾아 고친 해석 ─────────────────────────
+describe('⑩-1 Heidenhain 휴지 사이클 9', () => {
+  it('TNC 410 사용 설명서 190쪽 예 — 정의하면 바로 다음 블록을 1.5초 늦춘다(전에는 「CYCL DEF 9은(는) 지원하지 않음」, 예상 시간·재생 시계에 없음)', () => {
+    const p = program(tncDin(['L Z-1 F100', ...DWELL9('1.5'), 'L X+10']));
+    const line = ncTimeline(p);
+    expect([r(p.stats.dwellTime, 1e3), r(p.stats.time, 1e3), r(line[line.length - 1]!, 1e3), warns(p)]).toEqual([1.5, r(program(tncDin(['L Z-1 F100', 'L X+10'])).stats.time + 1.5, 1e3), r(p.stats.time, 1e3), []]);
+  });
+  it('값이 없으면 알리고 0초, 머리 줄 9.0만으로는 늦추지 않는다', () => {
+    const p = program(tncDin(['L Z-1 F100', 'CYCL DEF 9.0 DWELL TIME', 'CYCL DEF 9.1 DWELL', 'L X+10']));
+    expect([p.stats.dwellTime, warns(p)]).toEqual([0, ['CYCL DEF 9.1 DWELL은(는) 지원하지 않음']]);
+    expect(program(tncDin(['L Z-1 F100', 'CYCL DEF 9.0 DWELL TIME', 'L X+10'])).stats.dwellTime).toBe(0);
+  });
+});
+
+describe('⑩-2 Sinumerik REPEAT 표지 하나', () => {
+  it('REPEAT 앞의 ENDLABEL까지만 되풀이한다 — ENDLABEL 뒤 줄은 한 번(전에는 표지 줄 하나만 되풀이)', () => {
+    const p = program(sie('AA:\nG91 G1 X5 F100\nG90\nENDLABEL:\nG1 Y10\nREPEAT AA P=2'));
+    expect(ends(p).slice(0, -1)).toEqual(['G1 5 0 5', 'G1 5 10 5', 'G1 10 10 5', 'G1 15 10 5']);
+  });
+  it('표지 줄·ENDLABEL 줄의 다른 낱말도 되풀이마다 한다, 끝 표지를 적은 꼴과 표지가 REPEAT 뒤인 꼴은 전과 같다', () => {
+    // 표지 줄의 G91이 되풀이 뒤에도 남아 끝의 G0 Z50은 증분
+    expect(ends(program(sie('AA: G91 G1 X5 F100\nENDLABEL: Y5\nG90\nREPEAT AA P=1')))).toEqual(['G1 5 0 5', 'G1 5 5 5', 'G1 10 5 5', 'G1 10 10 5', 'G0 10 10 55']);
+    expect(ends(program(sie('REPEAT BB P=2\nM30\nBB: G91 G1 X5 F100\nG90')))).toEqual(['G1 5 0 5', 'G1 10 0 5']);
+  });
+});
+
+describe('⑩-3 G96 주속 일정', () => {
+  /** 지름 50(반지름 25)에서 G96 S200 = 1273.2rpm, F0.2 mm/회전으로 22 mm */
+  const SEC = r((60 * 22 * 25) / (0.2 * K200), 1e3);
+  it('LIMS=·DIAMON·T 네 자리 없는 Sinumerik 선반도 선반으로 읽는다(전에는 밀링 — X 지름 50을 반지름으로, G96 S200을 200rpm으로 22 mm에 33초)', () => {
+    for (const head of ['N10 G18 G90 G95', '%_N_TURN_MPF\nN10 G90 G95']) {
+      const p = program(`${head}\nN20 T1 D1\nN30 G96 S200 M4\nN40 G0 X50 Z2\nN50 G1 Z-20 F0.2\nN60 G0 X100 Z100\nN70 M30\n`);
+      const n = Array.from(p.moves.kind.subarray(0, p.moves.count)).indexOf(1);
+      expect([head, p.lathe, ends(p)[n], r(p.moves.time[n]!, 1e3), r(Math.abs(p.moves.spindle[n]!), 10)]).toEqual([head, true, 'G1 25 0 -20', SEC, 1273.2]);
+    }
+  });
+  it('밀링(Y·G17)은 그대로 밀링 — G96 S는 회전수로 보고 알린다(전에는 말없이), 선반 모드를 끄고 연 선반 프로그램도', () => {
+    const MSG = 'G96 주속 일정은 선반 모드에서만 셈 — S를 회전수로 봄';
+    for (const t of [sie('G96 S200\nG1 X50 F100\nG97 S1000\nG1 X60'), mill('G96 S200\nG1 X50 F100\nG97 S1000\nG1 X60')]) {
+      const p = program(t);
+      expect([p.lathe, ends(p)[0], p.moves.spindle[0], warns(p)]).toEqual([undefined, 'G1 50 0 5', 200, [MSG]]);
+    }
+    const turn = lathe('G96 S200\nG1 X40 Z-20 F0.2\nG97 S800');
+    expect(warns(opened(turn, { lathe: false }))).toContain(MSG);
+    expect(warns(opened(turn, {}))).not.toContain(MSG);
   });
 });

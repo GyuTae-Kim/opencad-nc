@@ -1178,6 +1178,17 @@ class HRunner extends NcEmitter {
         }
         return;
       }
+      if (major === 9) {
+        // 527차: 휴지 시간 9.1 DWELL 초(TNC 410 사용 설명서 8.9절 190쪽 「DWELL TIME (Cycle 9)」 — 정의하면 바로, 다음 블록을 그 시간만큼 늦춤.
+        // DIN/ISO는 같은 사이클이 G04 F — ISO 설명서 8.10절 311쪽). 전에는 「CYCL DEF 9은(는) 지원하지 않음」으로 그 시간이 예상 시간·재생 시계에서 빠졌다
+        if (sub === 1) {
+          const tok = T.slice(3).join('').toUpperCase();
+          const m = /^DWELL(.+)$/.exec(tok);
+          if (m) this.dwell(this.value(m[1]!));
+          else this.w.add(`CYCL DEF ${major}.${sub}${tok ? ` ${tok}` : ''}은(는) 지원하지 않음`, line);
+        }
+        return;
+      }
       if (major === 19) {
         if (sub === 0) this.w.add('CYCL DEF 19(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)', line);
         return;

@@ -31,7 +31,7 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   - Siemens Sinumerik(840D sl·828D 꼴, `src/siemens.ts` — %_N_…_MPF 머리·MCALL·CYCLE·T="…"·CR=·AC/IC·GOTOF·DEF·SUPA, 선반의 DIAMON 등·LIMS=(524차) 등으로 판별):
     `;` 주석, 주소 = 식(X=R1*2), 축별 AC(…)/IC(…), CR=·I=AC(…)·AR=·CIP(I1/J1/K1)·TURN=, 극좌표 G110~G112 + AP·RP(G2·G3이면 극이 원 중심 — 523차),
     공구 T="이름"·D·M6, R 매개변수·DEF 변수·PROC 매개변수와 식(SIN…ATAN2·POT·TRUNC·ROUND·MIN·MAX·DIV·MOD·비교·AND/OR/NOT),
-    IF … GOTOF/GOTOB/GOTO/GOTOC·IF/ELSE/ENDIF·WHILE·FOR·REPEAT/UNTIL·LOOP·REPEAT 표지 P=, 부프로그램 L123 P3·이름·이름(인수)·
+    IF … GOTOF/GOTOB/GOTO/GOTOC·IF/ELSE/ENDIF·WHILE·FOR·REPEAT/UNTIL·LOOP·REPEAT 표지 P=(표지 하나면 다음 ENDLABEL까지, REPEAT 앞에 없으면 REPEAT 앞 줄까지 — 527차), 부프로그램 L123 P3·이름·이름(인수)·
     CALL "이름"·MCALL 이름(같은 글의 %_N_이름_SPF·PROC나 함께 연 파일), RET·M17, 드릴 사이클 CYCLE81~89·840(MCALL 모달,
     CYCLE83 FDEP·FDPR·DAM·VARI, CYCLE85는 FFR로 들어가 RFF로 나옴 — 525차)·HOLES1·HOLES2, 프레임 TRANS·ATRANS·ROT·AROT·SCALE·ASCALE·MIRROR·AMIRROR·G58·G59(절대 지령은 프레임을 바꿈),
     G54~G57·G505~G599, SUPA·G53·G153·G74·G75(기계 좌표 쪽 이동 규칙), G70/G71/G700/G710, G4 F(초)·S(회전),
@@ -201,9 +201,9 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     방향을 모르거나 0이면(설명서가 정하지 않음) 노즈 중심 경로로 그리고 경고하고, LinuxCNC가 아닌 방언에서 방향을 쓰면 번호를 LinuxCNC 그림대로 읽었다고 경고합니다.
     밀링 보정 값은 바뀌지 않습니다
   - 선반 모드(선택): G18, X 지름(LinuxCNC·GRBL은 G7/G8, Siemens는 DIAMON·DIAM90·DIAMOF — 아래), U·W 증분, T0101, G96/G97 주속 일정(G50 S·G96 D·Sinumerik LIMS= 최고 회전수로 시간 계산 —
-    이동 가운데서 최고 회전수에 닿으면 닿는 지름부터 그 회전수로 셈, 524차),
+    이동 가운데서 최고 회전수에 닿으면 닿는 지름부터 그 회전수로 셈, 524차 — 밀링 모드의 G96은 지름을 몰라 S를 회전수로 보고 알림, 527차),
     G90/G92/G94 단순 사이클, G70~G73 복합 사이클(거친 깎기·다듬질·형상 반복), G74/G75 쪼아 깎기, G76 나사(여러 번), G32/G33 —
-    XZ 단면 경로(X = 반지름, 회전축 = Z). 뷰어 앱은 고르지 않으면 글로 판별해(`lathe: 'auto'`) 선반처럼 보이면(T0101·G96/G97·G71 P Q·G18·U·W, 밀링 드릴 사이클 없는 G98·G99 — 525차 등) 선반 모드로 읽고
+    XZ 단면 경로(X = 반지름, 회전축 = Z). 뷰어 앱은 고르지 않으면 글로 판별해(`lathe: 'auto'`) 선반처럼 보이면(T0101·G96/G97(G96은 Y 낱말·G17이 없으면 혼자서도 — 527차)·G71 P Q·G18·U·W, 밀링 드릴 사이클 없는 G98·G99 — 525차 등) 선반 모드로 읽고
     3D 보기 위 띠로 알림("밀링으로 읽기" 버튼). 라이브러리 기본(옵션 없음)은 밀링으로 읽고 안내 경고
   - LinuxCNC 선반 G70·G71·G72(LinuxCNC 설명서 G-code 절 "G70 Lathe finishing cycle"·"G71 G72 Lathe roughing cycles"): 윤곽은 o-코드
     서브루틴 Q입니다. 서브루틴의 G0은 G1로 보고, G1·G2·G3과 U·W 증분을 읽으며, 이동에 붙은 A는 그 끝 모서리의 둥글리기 반지름, C는 같은 크기
@@ -328,7 +328,7 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   있을 때만 벽(Q338씩)·바닥을 다듬습니다(Q215 0 거친 깎기 + 다듬질·1 거친 깎기만·2 다듬질만).
   LBL·CALL LBL(구간 반복·부프로그램, 따옴표 표지), Q 변수·FN, 좌표 변환 사이클 7(원점 이동)·8(대칭)·10(회전)·11(배율)·26(축별 배율)과
   TRANS DATUM AXIS/RESET(원점 이동 둘레로 원점 → 대칭 → 회전 → 배율 차례, 원호·드릴·밀링 사이클도 함께 옮김 — 대칭은 원호 방향을 뒤집지만
-  한 축 대칭 아래 고정·SL 사이클의 가공 방향은 그대로).
+  한 축 대칭 아래 고정·SL 사이클의 가공 방향은 그대로), 휴지 시간 사이클 9(`CYCL DEF 9.1 DWELL 1.5` — 정의한 자리에서 그 초만큼, DIN/ISO G04 F와 같음 — 527차).
   PLANE·19 기울인 평면은 경고만
 - Heidenhain DIN/ISO(.i, "%이름 G71 *" 머리로 판별 — 띠로 알림): 블록을 대화식 블록으로 옮겨 같은 길로 읽음 —
   G00/G01, G02/G03(I·J·K = 절대 원 중심, R = 반지름), G05·G06(접선), G10~G13·G15·G16(접선 — 526차) 극좌표(R·H), G29(마지막 자리를 극으로),
@@ -7656,6 +7656,33 @@ messageerror는 240차 글 그대로, 335차 꼴 끝낸 A 워커의 늦은 error
 521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 0입니다(말뭉치에 202·CTP·G16이 없음 — Heidenhain 62개 그대로).
 새 원문 하나(사전 넷), 첫 화면 JS 59,742 → 59,740 B(-2 B).
 
+527차는 526차가 남긴 Sinumerik 밀링 모드의 G96과, 같은 틀(`tests/equivalent521.test.ts`)로 아직 넣지 않은 꼴(방언마다의 휴지·구간 반복·주속 일정 선반)을 견주어 찾은 셋을 고쳤습니다. 모두 합성 입력으로 먼저 어긋남을 셌습니다.
+① G96 주속 일정(`src/gcode.ts` `detectLathe`·밀링 모드 G96): G96은 날 끝 절삭 속도를 공작물 지름에 따라 일정하게 두는 선반 기능인데(524차가 읽은 SINUMERIK 840D sl 프로그래밍 설명서 Fundamentals 7.3절 88쪽),
+  선반 점수에서 G97과 같은 +2라, LIMS=·DIAMON·T 네 자리가 없는 Sinumerik 선반(`N10 G18 G90 G95`·`T1 D1`·`G96 S200 M4`, 점수 3)이 밀링으로 읽혔습니다 —
+  X 지름 50을 반지름으로(두 배) 그리고 S200을 200rpm으로 셌습니다(22 mm를 F0.2로 33초, G95를 적지 않으면 F0.2 mm/분이라 6,600초 — 5.2초여야).
+  이제 G96은 G97보다 2 더(+4)라 Y 낱말·G17이 없으면 혼자서도 선반입니다(Y 낱말 -4·G17 -2가 있는 밀링은 그대로). 밀링 모드의 G96은 지름을 몰라 회전수를 셈하지 못해
+  전처럼 S를 회전수로 보되 「G96 주속 일정은 선반 모드에서만 셈 — S를 회전수로 봄」으로 알립니다(전에는 말없이 — 새 원문 하나, 사전 넷).
+  근거: Sinumerik은 G96·G961·G962 전에 가로 축(MD20100 `$MC_DIAMETER_AX_DEF`)이나 `SCC[축]`으로 기준 축을 정해야 하고 없으면 알람 10870(「facing axis for constant velocity not defined」)이라는 것은 검색 요지입니다
+  (manualslib의 840D sl 진단 설명서 두 쪽은 쪽 목록만 읽혀 알람 글을 읽지 못함). 그래서 G96을 선반 표지로 무겁게 두는 것은 결정(12-17 — 원칙: 같은 뜻 같은 길 — 지름이 있어야 셈하는 기능).
+② Heidenhain 휴지 시간 사이클 9(`src/heidenhain.ts` `cyclDef`): `CYCL DEF 9.0 DWELL TIME`·`CYCL DEF 9.1 DWELL 1.5`가 「CYCL DEF 9은(는) 지원하지 않음」이라 그 시간이 예상 시간·재생 시계·공구 표 시간에서 빠졌습니다
+  (같은 뜻의 DIN/ISO `G04 F1.5`는 들어감 — 1.5초 차이). 이제 9.1의 DWELL 값(초 — Q 변수도)을 G04 F와 같은 휴지로 셉니다. 값이 없으면 「CYCL DEF 9.1 DWELL은(는) 지원하지 않음」.
+  근거: TNC 410 사용 설명서(manualsdir 798526) 8.9절 190쪽 「DWELL TIME (Cycle 9)」 — 「This cycle causes the execution of the next block within a running program to be delayed by the programmed dwell time」,
+  「Cycle 9 becomes effective as soon as it is defined in the program」, 입력은 초(0~30 000), 예 `89 CYCL DEF 9.0 DWELL TIME`·`90 CYCL DEF 9.1 DWELL 1.5`.
+  TNC 410 ISO 설명서(manualsdir 798543) 8.10절 311쪽 「DWELL TIME (Cycle G04)」 — 같은 글, 예 `N74 G04 F1.5 *`.
+③ Sinumerik 구간 반복 `REPEAT 표지 P=n`(`src/siemens.ts` `sRepeat`): 끝 표지 없이 표지 하나만 적으면 표지 줄 하나만 되풀이해, 표지 뒤 줄의 이동이 한 번만 그려졌습니다
+  (`AA:`·`G91 G1 X5`·`G90`·`REPEAT AA P=2`가 X5까지 — X15여야, 시간도 3분의 1). 이제 표지에서 다음 ENDLABEL까지, REPEAT 앞에 ENDLABEL이 없으면 REPEAT 앞 줄까지 되풀이합니다
+  (표지 줄·ENDLABEL 줄의 다른 낱말도 되풀이마다). 끝 표지를 적은 꼴·표지가 REPEAT 뒤인 꼴은 전과 같습니다.
+  근거: SINUMERIK 840Di sl 프로그래밍 설명서 Fundamentals(6FC5398-1BP10-2BA0, 11/2006 — manualslib 1766607) 11.1절 「Program section repetition」 427쪽 —
+  「The area between a label and the following ENDLABEL is repeated P=n times」, 「If no ENDLABEL is found between the start label and the block with the REPEAT call, the loop ends before the REPEAT line」,
+  「If the block with the start label or ENDLABEL contains further statements, these are executed on each repetition」.
+시험: `tests/equivalent521.test.ts`에 ② 같은 길 묶음 하나(REPEAT 표지 하나 = ENDLABEL = 끝 표지 = 펼치기), ⑤ 시간 묶음 하나(사이클 9 = G04 F)와 두 꼴(주속 일정 묶음의 LIMS=·DIAMON 없는 선반),
+⑩ 고친 것 시험 여섯 — 고치기 전 9 실패, 고친 뒤 139 통과. `tests/siemens-cycle95.test.ts`의 설명서 예 2(밀링 모드로 연 선반 프로그램)는 이제 G96 알림 하나를 더 기대합니다.
+521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 둘이고 모두 뜻한 변화입니다 — `G50 S1000`·`G96 S200 M3` 선반 조각과 Sinumerik CYCLE95 설명서 예 2(`N110 G18 G71 G90 G96 F0.8`)가 선반으로 읽힘.
+같은 틀로 견주어 맞던 것: 방언마다의 원호 I·J·K = R = 증분 = 절대 중심(LinuxCNC G90.1·Sinumerik CIP·CT·AR=·Heidenhain C 증분·CR 음 R·DIN/ISO I J·G06), 사이클 = 풀어 쓴 이동(Fanuc G81·G82·G85·G86·G89, LinuxCNC G81·G82·G89,
+Sinumerik CYCLE81·82·86·89, Heidenhain 200·203·220, DIN/ISO G200, HOLES2·PATTERN DEF·Haas 볼트 원), 부르기(Sinumerik L P·REPEAT 끝 표지·LOOP·REPEAT/UNTIL·인수 없는 PROC 이름 P, LinuxCNC o-sub repeat, Heidenhain DIN/ISO L n,m),
+인치·밀리(Sinumerik G70·G700, LinuxCNC G20, Fanuc 선반, CYCLE83), 길이·이동 수·구멍·원호 수의 정보 탭 = 공구 표 합.
+첫 화면 JS 59,740 → 59,743 B(+3 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -9432,7 +9459,12 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   526차: 위 202 보링의 Q208·Q214와 CTP(DIN/ISO G16도)를 고침(위 개발 526차 문단). 첫 화면 JS 59,742 → 59,740 B(-2 B).
   같은 틀로 보고 남긴 것(다음 거리 — 합성 입력):
   - Heidenhain 202 뒤 가운데로 돌아가는지: 128쪽 차례에 없어 그리지 않아, Q214 ≠ 0 뒤 증분 위치(`L IX+20 R0 FMAX M99`)는 구멍마다 0.2 mm씩 비킨 자리에서 셈(Y -0.2·-0.4). 뒤 판 설명서는 PDF만 찾혀 읽지 않음.
-  - Sinumerik 밀링 모드 `G96 S200`은 그대로 S를 회전수 200으로 읽음(알림 없음), `TRANS MIRROR`는 그대로 「지원하지 않음」(글로 읽히는 설명서를 찾지 못함 — 검색 결과는 PDF뿐).
+  - Sinumerik 밀링 모드 `G96 S200`은 그대로 S를 회전수 200으로 읽음(알림 없음), `TRANS MIRROR`는 그대로 「지원하지 않음」(글로 읽히는 설명서를 찾지 못함 — 검색 결과는 PDF뿐) — G96은 **풀림(527차)**(알림, 선반 판별).
+  527차: 위 G96 선반 판별·밀링 모드 G96 알림, Heidenhain 휴지 사이클 9, Sinumerik `REPEAT 표지 P=` 표지 하나의 구간을 고침(위 개발 527차 문단). 첫 화면 JS 59,740 → 59,743 B(+3 B).
+  같은 틀로 보고 남긴 것(다음 거리 — 합성 입력):
+  - Sinumerik `L0001 P3`처럼 앞자리 0이 든 L 부르기는 같은 글의 `%_N_L0001_SPF`를 찾지 못함(부르는 쪽만 L1로 읽어 「부프로그램 L1을(를) 찾지 못함」 — 이동이 빠짐).
+  - Sinumerik `PROC_A(5) P3`(인수 있는 부르기)·`CALL "L10" P3`은 P(반복)를 읽지 않아 한 번만 함(인수 없는 `UP1 P3`·`L10 P3`은 세 번) — 인수·CALL과 P를 함께 쓰는 꼴의 근거는 아직 읽지 않음.
+  - Sinumerik G961·G962(주속 일정 + 분당·회전당)는 선반 점수에 들지 않음. Heidenhain `TRANS MIRROR`는 그대로 「지원하지 않음」(527차도 글로 읽히는 설명서를 찾지 못함 — 검색 결과는 PDF와 사이클 8 설명뿐).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z

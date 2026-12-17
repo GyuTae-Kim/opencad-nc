@@ -789,6 +789,10 @@ export function detectLathe(head: string): boolean {
   let score = 0;
   if (/(?:^|[^A-Z])T\s*\d{4}(?!\d)/im.test(code)) score += 2;
   if (/(?:^|[^A-Z0-9.])G\s*0?9[67](?!\d)/im.test(code)) score += 2;
+  // 527차: G96(주속 일정)은 지름을 재는 가로 축이 있어야 하는 선반 기능이다(Sinumerik은 가로 축 MD20100·SCC[축] 없이 고르면 알람 10870 — 검색 요지) —
+  // G97보다 2 더(Y 낱말 -4·G17 -2가 있는 밀링은 그대로). 전에는 LIMS=·DIAMON·T 네 자리가 없는 Sinumerik 선반(`G18 … G96 S200 M4`, 점수 3)이 밀링으로 읽혀
+  // X 지름을 반지름으로(두 배) 그리고 G96 S200을 200rpm으로 셌다(지름 50 → 22 mm를 F0.2로 5.2초 — 33초)
+  if (/(?:^|[^A-Z0-9.])G\s*0?96(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[^A-Z0-9.])G\s*7[0-3](?![\d.])[^\n]*\bP\s*\d+[^\n]*\bQ\s*\d+/im.test(code)) score += 3;
   if (/(?:^|[^A-Z0-9.])G\s*0?7(?![\d.])/im.test(code)) score += 1;
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
@@ -1981,10 +1985,13 @@ export class Runner extends NcEmitter {
             if (unknownG < 0) unknownG = g;
           }
           break;
+        case 960:
+          // 527차: 밀링 모드의 G96(주속 일정)은 지름을 몰라 회전수를 셈하지 못한다(선반 모드는 latheCode) — 전에는 말없이 S를 회전수로 셌다(G96 S200 = 200rpm)
+          this.w.add('G96 주속 일정은 선반 모드에서만 셈 — S를 회전수로 봄', line);
+          break;
         case 610:
         case 611:
         case 640:
-        case 960:
         case 970:
         case 1030:
         case 1870:
