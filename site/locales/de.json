@@ -117,7 +117,7 @@
   "G7/G8 선반 지름·반지름 모드는 선반 모드에서만 읽음": "G7/G8 (Durchmesser-/Radiusmodus beim Drehen) wird nur im Drehmodus gelesen",
   "G76에 끝 Z가 없음": "G76 hat kein endendes Z",
   "G88 사이클(바닥 휴지 뒤 수동 복귀)은 급속 복귀로 그림": "Zyklus G88 (Verweilen am Grund, dann manueller Rückzug) mit Eilgang-Rückzug gezeichnet",
-  "G96 주속 일정에 최고 회전수(G50 S·G96 D)가 없어 10000rpm으로 자름": "G96 konstante Schnittgeschwindigkeit ohne Höchstdrehzahl (G50 S · G96 D) — auf 10.000 U/min begrenzt",
+  "G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름": "G96 konstante Schnittgeschwindigkeit ohne Höchstdrehzahl (G50 S · G96 D · LIMS) — auf 10.000 U/min begrenzt",
   "G99(공구 정의)에 {0} 값이 없어 0으로 봄": "In G99 (Werkzeugdefinition) gibt es keinen Wert {0}, daher wird angenommen, dass er 0 beträgt.",
   "GOTO {0}: N{1} 블록이 없음 — 멈춤": "GOTO {0}: kein N{1}-Satz — angehalten",
   "GOTO: 이동할 블록 번호가 빈 값 — 멈춤": "GOTO: Zielsatznummer ist leer — angehalten",

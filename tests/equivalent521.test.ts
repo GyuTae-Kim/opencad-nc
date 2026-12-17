@@ -19,6 +19,9 @@
  *
  * 523차: ②에 고르지 않은 작업 좌표계(전원을 켠 그대로의 G54)·Sinumerik 극 둘레 원호, ⑤에 같은 길의 가공 시간(이송 단위·역시간·FU·M136·휴지·나사·탭·주속 일정·급속 설정)과
  * 예상 시간 = 재생 시계 = 공구마다의 합, ⑥에 그 틀로 고친 것
+ *
+ * 524차: ⑤에 주속 일정의 최고 회전수(Fanuc G50 S·Sinumerik LIMS=·LinuxCNC G96 D), ⑦에 그 틀로 고친 것 — Sinumerik 선반(DIAMON·LIMS= 판별, LIMS=, G96의 회전당 이송),
+ * 이동 가운데서 최고 회전수에 닿는 G96 이동의 시간, LinuxCNC 선반 모드의 G33.1
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -634,6 +637,8 @@ const opened = (text: string, o: NcOpenOptions): NcProgram => {
   return p.program;
 };
 const emcL = (body: string): string => `(LINUXCNC)\nG21 G18 G90 G7 G40\nG97 S800 M3\nG0 X50 Z2\n${body}\nG0 X100 Z100\nM2\n`;
+/** 524차: Sinumerik 선반(다른 Sinumerik 표지 없이 DIAMON만) */
+const sieL = (body: string): string => `G18 G90 G71 G40 DIAMON\nT1 D1\nG97 S800 M3\nG0 X50 Z2\n${body}\nG0 X100 Z100\nM30\n`;
 const CUT = (f: string): string => `G1 Z-1 ${f}\nX100\nG2 X120 Y0 `;
 const TAP = (def: string): string[] => ['L X+10 R0 FMAX', def, 'CYCL CALL'];
 const THREAD76 = 'G76 P020060 Q100 R0.05\nG76 X47 Z-20 P1000 Q500 F1.5';
@@ -711,6 +716,13 @@ const TIMES: Record<string, string[]> = {
     lathe('G50 S2000\nG96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
     lathe('G50 S1273.2395447\nG96 S900\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
     emcL('G96 D2000 S200\nG95 G1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+    sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
+  ],
+  '최고 회전수 G50 S = Sinumerik LIMS= = LinuxCNC G96 D, 끝면 깎기 가운데서 닿아도(524차)': [
+    lathe('G0 X50 Z0\nG50 S2000\nG96 S200\nG1 X0 F0.2\nG97 S800\nG0 X50'),
+    sieL('G0 X50 Z0\nG96 S200 LIMS=2000\nG1 X0 F0.2\nG97 S800\nG0 X50'),
+    sieL('LIMS=2000\nG94 G0 X50 Z0\nG96 S200\nG1 X0 F0.2\nG97 S800\nG0 X50'),
+    emcL('G0 X50 Z0\nG96 D2000 S200\nG95 G1 X0 F0.2\nG97 S800\nG0 X50'),
   ],
 };
 
@@ -843,5 +855,57 @@ describe('⑥-5 Sinumerik 극좌표', () => {
     // G18의 각은 Z축에서 X축 쪽으로
     const z = program(sie('G18\nG111 X0 Z0\nG0 RP=10 AP=0\nG3 AP=90 F100'));
     expect([r(z.arcs.sweep[0]!), list(z.arcs.center, 3), ends(z).filter((e) => e.startsWith('G2'))]).toEqual([r(Math.PI / 2), [0, 0, 0], ['G2 10 0 0']]);
+  });
+});
+
+// ───────────────────────── ⑦ 524차에 찾아 고친 해석 ─────────────────────────
+/** G96 S200(m/min)의 회전수 × 반지름(mm·rpm), F0.2 mm/회전·최고 2000rpm으로 반지름 a → b(둘 다 0 이상)를 깎는 시간(초) */
+const K200 = 200_000 / (2 * Math.PI);
+const cssSec = (a: number, b: number, cap = 2000, f = 0.2): number => {
+  const rc = K200 / cap;
+  const part = (lo: number, hi: number): number => (hi * hi - lo * lo) / 2 / (f * K200);
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  return 60 * (lo >= rc ? part(lo, hi) : hi <= rc ? (hi - lo) / (f * cap) : (rc - lo) / (f * cap) + part(rc, hi));
+};
+const feedOf = (p: NcProgram, line: number): number[] =>
+  Array.from({ length: p.moves.count }, (_, i) => i).filter((i) => p.moves.line[i] === line && p.moves.kind[i] !== 0).map((i) => r(p.moves.time[i]!, 1e3));
+
+describe('⑦-1 Sinumerik 선반의 주속 일정(G96 S … LIMS=)', () => {
+  it('DIAMON·LIMS=만 있는 선반 프로그램도 Sinumerik 선반으로 읽는다(전에는 ISO 밀링 — 두 블록이 「읽을 수 없는 블록」, X 지름을 반지름으로)', () => {
+    const p = program('N10 G18 G90 DIAMON\nN20 T1 D1\nN30 G96 S200 LIMS=2000 M3\nN40 G0 X60 Z2\nN50 G0 X50 Z0\nN60 G1 X0 F0.2\nN70 M30\n');
+    expect([p.dialect, p.lathe, ends(p), feedOf(p, 5), warns(p)]).toEqual(['siemens', true, ['G0 25 0 0', 'G1 0 0 0'], [r(cssSec(25, 0), 1e3)], ['단위 코드(G70/G71)가 없어 mm로 봄']]);
+    // LIMS=만 있어도(DIAMON 없이)
+    expect(program('N10 G18 G90\nN20 T1 D1\nN30 G96 S200 LIMS=2000 M3\nN40 G0 X50 Z0\nN50 G1 X0 F0.2\nN60 M30\n').dialect).toBe('siemens');
+  });
+  it('LIMS=는 최고 회전수(전에는 버려 10000rpm으로 자름), G96은 G94 뒤에도 회전당·G961은 분당 이송(전에는 「지원하지 않는 G961」)', () => {
+    const p = program(sieL('G94 G0 X50 Z0\nG96 S200 LIMS=2000\nG1 X0 F0.2\nG97 S800\nG0 X50'));
+    expect([feedOf(p, 6), warns(p)]).toEqual([[r(cssSec(25, 0), 1e3)], []]);
+    const q = program(sieL('G0 X50 Z0\nG961 S200 LIMS=2000\nG1 X0 F400\nG97 S800\nG0 X50'));
+    expect([feedOf(q, 6), warns(q)]).toEqual([[3.75], []]);
+  });
+});
+
+describe('⑦-2 G96 이동 가운데서 최고 회전수에 닿으면 닿는 지름부터 그 회전수로 센다', () => {
+  const feed = (body: string): number => r(program(lathe(`G50 S2000\nG96 S200\n${body}\nG97 S800`)).stats.feedTime, 1e3);
+  it('한 이동 = 그 지름에서 나눈 두 이동 = 셈한 값(전에는 평균 지름 하나로 3.75초 — 4.138초보다 9% 짧음)', () => {
+    const rc = K200 / 2000;
+    expect([feed('G0 X50 Z0\nG1 X0 F0.2'), feed(`G0 X50 Z0\nG1 X${2 * rc} F0.2\nX0`)]).toEqual([r(cssSec(25, 0), 1e3), r(cssSec(25, 0), 1e3)]);
+    // 가운데를 지나 반대쪽까지(X50 → X-10), 테이퍼(X·Z 함께)도 나눈 것과 같다
+    expect(feed('G0 X50 Z0\nG1 X-10 F0.2')).toBe(feed('G0 X50 Z0\nG1 X0 F0.2\nX-10'));
+    expect(feed('G0 X50 Z0\nG1 X0 Z-10 F0.2')).toBe(feed(`G0 X50 Z0\nG1 X${2 * rc} Z${-10 * (1 - rc / 25)} F0.2\nX0 Z-10`));
+    // 닿지 않는 이동은 전과 같다(평균 지름 = 셈)
+    expect(feed('G0 X50 Z0\nG1 X40 F0.2')).toBe(r(cssSec(25, 20), 1e3));
+  });
+  it('최고 회전수를 적지 않았으면 이동 가운데서 10000rpm에 닿아도 알린다(전에는 평균 지름의 회전수만 봐 알림 없음)', () => {
+    expect(warns(program(lathe('G0 X50 Z0\nG96 S200\nG1 X0 F0.2\nG97 S800')))).toEqual(['G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름']);
+    expect(warns(program(lathe('G0 X50 Z0\nG96 S200\nG1 X20 F0.2\nG97 S800')))).toEqual([]);
+  });
+});
+
+describe('⑦-3 LinuxCNC 선반 모드의 G33.1 탭도 들어갔다 나온다', () => {
+  it('밀링 모드와 같은 길(전에는 들어가기만 — 공구가 구멍 바닥에 남음)', () => {
+    const p = program(emcL('G0 X0 Z5\nG33.1 Z-10 K1.5'));
+    const i = p.moves.count - 3;
+    expect([ends(p).slice(i, i + 2), feedOf(p, 5)]).toEqual([['드릴 0 0 -10', 'G1 0 0 5'], [0.75, 0.75]]);
   });
 });
