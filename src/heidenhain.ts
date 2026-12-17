@@ -446,7 +446,7 @@ class HRunner extends NcEmitter {
   // ── DIN/ISO → 평문 ──
   /**
    * DIN/ISO 블록 하나를 평문 블록 글(하나 이상)로 옮긴다:
-   * G00/G01 → L(FMAX), G02/G03 → C·CR(R), G05 → C(방향 그대로), G06 → CT, G10/G11 R H → LP, G12/G13/G15 H → CP, I·J·K → CC(절대 원 중심),
+   * G00/G01 → L(FMAX), G02/G03 → C·CR(R), G05 → C(방향 그대로), G06 → CT, G10/G11 R H → LP, G12/G13/G15 H → CP, G16 R H → CTP(526차), I·J·K → CC(절대 원 중심),
    * G29 → CC(마지막 자리), G40/G41/G42 → R0/RL/RR, G90/G91 → I 붙임, G30/G31 → BLK FORM, G99 T L R → TOOL DEF, T G17 S → TOOL CALL,
    * G2xx → CYCL DEF, G79 → CYCL CALL, G83 P01… → 옛 쪼기 사이클 1, G54 → 사이클 7, G28 → 8, G73 H → 10, G72 F → 11,
    * G98 L n → LBL n, L n,m → CALL LBL n REP m, D00~D13 → FN, G04 F → 휴지, G38 → STOP, %이름 → 시작·끝(다른 이름이면 CALL PGM)
@@ -646,16 +646,18 @@ class HRunner extends NcEmitter {
     const comp = this.isoComp === 1 ? 'RL' : this.isoComp === 2 ? 'RR' : 'R0';
     const tail = `${feed}${ms.length ? ' ' + ms.join(' ') : ''}`;
     const mot = this.isoMot;
-    const hasPolar = has('H') || (has('R') && (mot === 10 || mot === 11));
-    if (mot === 10 || mot === 11 ? hasPolar : mot >= 12 && mot <= 16 ? has('H') : !!xyz) {
+    // 526차: G16(극좌표 접선 원호 — 끝점 R·H, 검색 요지)은 평문 CTP. 전에는 G12~G15처럼 CP로 옮겨 R을 버리고 극 둘레로 돌았다
+    const lpCtp = mot === 10 || mot === 11 || mot === 16;
+    const hasPolar = has('H') || (has('R') && lpCtp);
+    if (lpCtp ? hasPolar : mot >= 12 && mot <= 15 ? has('H') : !!xyz) {
       if (mot === 0 || mot === 1 || mot === 7) out.push(`L ${xyz} ${comp}${mot === 0 ? ' FMAX' : ''}${tail}`);
       else if (mot === 2 || mot === 3) out.push(has('R') ? `CR ${xyz} R${sgn(word('R')!)} DR${mot === 2 ? '-' : '+'}${tail}` : `C ${xyz} DR${mot === 2 ? '-' : '+'}${tail}`);
       else if (mot === 5) out.push(`C ${xyz}${tail}`);
       else if (mot === 6) out.push(`CT ${xyz}${tail}`);
-      else if (mot === 10 || mot === 11) {
+      else if (lpCtp) {
         const pr = has('R') ? ` ${this.isoAbs ? '' : 'I'}PR${sgn(word('R')!)}` : '';
         const pa = has('H') ? ` ${this.isoAbs ? '' : 'I'}PA${sgn(word('H')!)}` : '';
-        out.push(`LP${pr}${pa} ${comp}${mot === 10 ? ' FMAX' : ''}${tail}`);
+        out.push(mot === 16 ? `CTP${pr}${pa}${has('Z') ? ` ${inc}Z${sgn(word('Z')!)}` : ''}${tail}` : `LP${pr}${pa} ${comp}${mot === 10 ? ' FMAX' : ''}${tail}`);
       } else {
         const pa = ` ${this.isoAbs ? '' : 'I'}PA${sgn(word('H')!)}`;
         const z = has('Z') ? ` ${inc}Z${sgn(word('Z')!)}` : '';
@@ -890,6 +892,7 @@ class HRunner extends NcEmitter {
     if (t0 === 'C') return this.circle(T, line);
     if (t0 === 'CR') return this.circleR(T, line);
     if (t0 === 'CT') return this.circleT(T, line);
+    if (t0 === 'CTP') return this.circleT(T, line, true);
     if (t0 === 'LP') return this.linearPolar(T, line);
     if (t0 === 'CP') return this.circlePolar(T, line);
     if (t0 === 'FPOL' || t0 === 'FL' || t0 === 'FLT' || t0 === 'FC' || t0 === 'FCT') return this.fk(t0, T, line);
@@ -1611,11 +1614,29 @@ class HRunner extends NcEmitter {
       if (up * (d - zD) > 1e-9) this.guardStop(`CYCL DEF ${c.n}: 쪼기가 ${PECK_MAX}번을 넘어 바닥에 닿기 전에 멈춤`, line);
     } else go(MOVE_DRILL, zD);
     this.dwell(dwellBottom);
+    // 구멍 가운데(202가 벽에서 비킨 뒤에도 구멍 표는 가운데)
+    const hu = this.pos[p0]!;
+    const hv = this.pos[p1]!;
+    if (c.n === 202) {
+      // 526차: 202 보링 — TNC 410 사용 설명서(manualsdir 798526) 128쪽 차례: 바닥 휴지 뒤 M19로 주축 정위치(길은 그대로 — 뒤 판의 각 Q336은 검색 요지),
+      // 「If retraction is selected, the tool retracts in the programmed direction by 0.2 mm (fixed value)」, 그다음 Q208(0이면 Q206)로 안전 거리·FMAX로 2차 안전 거리.
+      // Q214 방향 1·2 = 평면 첫 축·둘째 축의 -, 3·4 = +, 0 = 비키지 않음(검색 요지). 비키는 이동은 급속(설명서에 속도 없음 — gcode.ts G76 정밀 보링의 시프트 꼴).
+      // 전에는 Q208·Q214를 읽지 않고 바닥에서 2차 안전 거리까지 급속으로 나왔다. 가운데로 돌아가는 차례는 그 쪽에 없어 그리지 않음(구멍 표는 가운데)
+      const dir = Q('Q214', 0);
+      if (dir === 1 || dir === 2 || dir === 3 || dir === 4) {
+        pt[p0] = hu;
+        pt[p1] = hv;
+        const k = dir % 2 ? p0 : p1;
+        pt[k] = pt[k]! + (dir < 3 ? -0.2 : 0.2) / (this.displayInch ? 25.4 : 1);
+        pt[da] = zD;
+        this.emit(MOVE_RAPID, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
+      }
+    }
     if (c.n === 206 || c.n === 207 || c.n === 209 || c.n === 2 || c.n === 17) go(MOVE_FEED, rD);
-    if (c.n === 201 || c.n === 241) {
+    if (c.n === 201 || c.n === 202 || c.n === 241) {
       // 241 물러남(98쪽 차례 5·99쪽 Q208): 물러남 이송 Q208로 안전 거리까지(0이면 뚫는 이송 Q206, 99999 이상이면 급속).
       // 525차: 201 리밍도 같다 — TNC 410 사용 설명서 127쪽 Q208 「Traversing speed of the tool in mm/min when retracting from the hole. If you enter Q208 = 0,
-      // the tool retracts at the reaming feed rate」(전에는 Q208을 읽지 않아 Q206으로 나왔다)
+      // the tool retracts at the reaming feed rate」(전에는 Q208을 읽지 않아 Q206으로 나왔다). 526차: 202 보링도 같다(위)
       const ret = Q('Q208', 0);
       if (ret > 0 && ret < 99999) this.feed = ret;
       go(ret >= 99999 ? MOVE_RAPID : MOVE_FEED, rD);
@@ -1623,8 +1644,8 @@ class HRunner extends NcEmitter {
     go(MOVE_RAPID, clear);
     if (this.mb.count > first) {
       const top = [0, 0, 0];
-      top[p0] = this.pos[p0]!;
-      top[p1] = this.pos[p1]!;
+      top[p0] = hu;
+      top[p1] = hv;
       top[da] = rD;
       const bottom = [top[0]!, top[1]!, top[2]!];
       bottom[da] = zD;
@@ -2133,9 +2154,20 @@ class HRunner extends NcEmitter {
     this.afterMove(m99, line);
   }
 
-  private circleT(T: string[], line: number): void {
-    const c = this.coords(T, line);
+  /**
+   * CT: 앞 요소에 접하는 원호. polar = CTP(526차) — 끝점을 극 CC 기준 PR·PA(IPR·IPA)로 적은 같은 원호: TNC 410 사용 설명서(manualsdir 798526) 6.5절 88쪽
+   * 「Distance from the arc end point to the pole CC」·「The pole CC is not the center of the contour arc!」. 전에는 「알 수 없는 블록」으로 건너뛰어 뒤 윤곽이 앞 끝점에서 이어졌다
+   */
+  private circleT(T: string[], line: number, polar = false): void {
+    let c = this.coords(T, line);
     const { m99 } = this.modal(T, line);
+    if (polar) {
+      if (!this.cc) {
+        this.w.add('CTP에 극(CC)이 없음', line);
+        return this.afterMove(m99, line);
+      }
+      c = this.polarEnd(T, c, this.cc);
+    }
     const x = c[0] ?? this.pos[0]!;
     const y = c[1] ?? this.pos[1]!;
     const z = c[2] ?? this.pos[2]!;
@@ -2177,25 +2209,30 @@ class HRunner extends NcEmitter {
     return o;
   }
 
+  /** LP·CTP의 끝점: 극 cc에서 PR(IPR = 지금 극 반지름에 더함)·PA(IPA = 지금 극 각에 더함, 도), 공구 축은 적은 좌표 c 그대로 */
+  private polarEnd(T: string[], c: (number | undefined)[], cc: [number, number]): number[] {
+    const [a0, a1, a2] = PLANE_AXES[this.plane]!;
+    const p = this.polarParams(T);
+    const [cu, cv] = cc;
+    const r0 = Math.hypot(this.pos[a0]! - cu, this.pos[a1]! - cv);
+    const t0 = (Math.atan2(this.pos[a1]! - cv, this.pos[a0]! - cu) * 180) / Math.PI;
+    const r = p.pr ?? r0 + (p.ipr ?? 0);
+    const a = ((p.pa ?? t0 + (p.ipa ?? 0)) * Math.PI) / 180;
+    const e = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    e[a0] = cu + r * Math.cos(a);
+    e[a1] = cv + r * Math.sin(a);
+    if (c[a2] !== undefined) e[a2] = c[a2]!;
+    return e;
+  }
+
   private linearPolar(T: string[], line: number): void {
     const { rapid, m99 } = this.modal(T, line);
     if (!this.cc) {
       this.w.add('LP에 극(CC)이 없음', line);
       return this.afterMove(m99, line);
     }
-    const [a0, a1, a2] = PLANE_AXES[this.plane]!;
-    const p = this.polarParams(T);
-    const cu = this.cc[0];
-    const cv = this.cc[1];
-    const r0 = Math.hypot(this.pos[a0]! - cu, this.pos[a1]! - cv);
-    const t0 = (Math.atan2(this.pos[a1]! - cv, this.pos[a0]! - cu) * 180) / Math.PI;
-    const r = p.pr ?? r0 + (p.ipr ?? 0);
-    const a = ((p.pa ?? t0 + (p.ipa ?? 0)) * Math.PI) / 180;
-    const c = this.coords(T, line);
-    const e = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
-    e[a0] = cu + r * Math.cos(a);
-    e[a1] = cv + r * Math.sin(a);
-    if (c[a2] !== undefined) e[a2] = c[a2]!;
+    const [a0, a1] = PLANE_AXES[this.plane]!;
+    const e = this.polarEnd(T, this.coords(T, line), this.cc);
     const su = this.pos[a0]!;
     const sv = this.pos[a1]!;
     this.emit(rapid ? MOVE_RAPID : MOVE_FEED, e[0]!, e[1]!, e[2]!, line);
@@ -4283,7 +4320,7 @@ function indexOutsideQuotes(s: string, ch: string): number {
 }
 
 /** 윤곽 부프로그램(SL 사이클)에서 읽는 블록(경로 요소·모서리·Q 계산) — 48차 */
-const SL_CAP_WORDS = new Set(['L', 'C', 'CR', 'CT', 'CC', 'LP', 'CP', 'FPOL', 'FL', 'FLT', 'FC', 'FCT', 'FSELECT', 'RND', 'CHF', 'FN']);
+const SL_CAP_WORDS = new Set(['L', 'C', 'CR', 'CT', 'CTP', 'CC', 'LP', 'CP', 'FPOL', 'FL', 'FLT', 'FC', 'FCT', 'FSELECT', 'RND', 'CHF', 'FN']);
 /** 윤곽 부프로그램에서 읽는 좌표 변환 사이클(49차): 7 원점 이동·8 대칭·10 회전·11 배율·26 축별 배율 */
 const SL_CAP_XF = new Set([7, 8, 10, 11, 26]);
 

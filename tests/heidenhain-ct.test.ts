@@ -199,6 +199,15 @@ N99999999 %CTI G71 *
     const idsB = [...Array(b.moves.count).keys()].filter((i) => b.moves.line[i] === lineB);
     expect([...passes(b, idsB).values()].map((s) => s.map(p3))).toEqual([...passes(a, callMoves(a, plainSrc)).values()].map((s) => s.map(p3)));
   });
+  it('526차: 윤곽 안의 CTP(끝점을 극 CC에서 PR·PA로 적은 CT)도 CT와 같은 요소(전에는 「윤곽 LBL 1의 \'CTP\' 블록은 읽지 않음」으로 빠짐)', () => {
+    const a = prog({}, EX);
+    // CT X+5 Y+75 = 극 (5, 20)에서 PR 55·PA 90
+    const b = prog({}, EX.replace('15 CT X+5 Y+75', '15 CC X+5 Y+20\n15 CTP PR+55 PA+90'));
+    const pa = parseHeidenhain(a);
+    const pb = parseHeidenhain(b);
+    expect(pb.warnings).toEqual([]);
+    expect([...passes(pb, callMoves(pb, b)).values()].map((s) => s.map(p3))).toEqual([...passes(pa, callMoves(pa, a)).values()].map((s) => s.map(p3)));
+  });
 });
 
 describe('사이클 270 윤곽 트레인 자료(9.9절 290~291쪽)', () => {
