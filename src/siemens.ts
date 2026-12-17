@@ -909,6 +909,13 @@ class SiemensRunner extends Runner {
     if (b) {
       end = this.findTarget(b, start, b === 'ENDLABEL' ? 'F' : 'F');
       if (end < 0) end = start;
+    } else if (kw === 'REPEAT') {
+      // 527차: 표지 하나 = 표지에서 다음 ENDLABEL까지, REPEAT 줄 앞에 ENDLABEL이 없으면 REPEAT 앞 줄까지(840Di sl 프로그래밍 설명서 기초 11/2006
+      // 11.1절 427쪽 「If no ENDLABEL is found between the start label and the block with the REPEAT call, the loop ends before the REPEAT line」).
+      // 전에는 표지 줄 하나만 되풀이해 구간의 이동이 한 번만 그려졌다
+      const e = this.findTarget('ENDLABEL', start, 'F');
+      if (start < line) end = e >= 0 && e < line ? e : line - 1;
+      else if (e >= 0) end = e;
     }
     if (p <= 0) return;
     if (this.sStack.length >= 64) {

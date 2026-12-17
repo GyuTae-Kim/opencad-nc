@@ -129,7 +129,8 @@ describe('Siemens CYCLE95 — 설명서 예', () => {
     const p = parseSiemens(makeSource(EX2), { initialPosition: [100, 0, 200] });
     const c = cuts(p);
     expect(c).toEqual(Array.from({ length: 16 }, (_, k) => r4(50.8 - 2.5 * (k + 1))));
-    expect(warns(p)).toEqual(['CYCLE95: 물러나는 길과 언더컷으로 옮겨 가는 길은 설명서 그림으로 정해 그림']);
+    // 527차: 밀링 모드로 읽은 G96은 지름을 몰라 S를 회전수로 보고 알린다
+    expect(warns(p)).toEqual(['G96 주속 일정은 선반 모드에서만 셈 — S를 회전수로 봄', 'CYCLE95: 물러나는 길과 언더컷으로 옮겨 가는 길은 설명서 그림으로 정해 그림']);
     // 첫 층: 시작 자리 Z(100 + 0.8 + _VRT 1 mm)에서 끝 면(Z50 + 0.8)까지
     const first = cyc(p).find((i) => p.moves.kind[i] === MOVE_FEED)!;
     expect(moveStart(p.moves, first).map(r4)).toEqual([48.3, 0, 101.8]);
