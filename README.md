@@ -25,12 +25,12 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     그 줄에 사이클 이름과 함께 "쪼기가 10000번을 넘어 바닥에 닿기 전에 멈춤"처럼 알립니다. 이동 한도가 먼저 막으면 이동 한도 경고만 남습니다.
     상한에 닿지 않는 프로그램의 해석 결과는 예전과 같습니다
   - 판별은 괄호 주석을 떼고 봅니다. 낱말에 붙은 주석(N1(…)·T1M6(…)·G0X0(…))과 겹친 주석 "(… (SPOT))"도 주석이고,
-    Siemens 함수 인수(CYCLE81(…)·=AC(…)·SIN(…) — 536차부터 설명서 예처럼 사이클 이름 뒤 빈칸을 둔 `LONGHOLE (…)`도)와 식 괄호(= 뒤)는 남깁니다. Siemens 표지가 하나뿐이면 Fanuc·LinuxCNC의 뚜렷한 표지
+    Siemens 함수 인수(CYCLE81(…)·=AC(…)·SIN(…) — 536차부터 설명서 예처럼 사이클 이름 뒤 빈칸을 둔 `LONGHOLE (…)`도, 537차부터 알림 `MSG ("…")`·`MSG ()`도)와 식 괄호(= 뒤)는 남깁니다. Siemens 표지가 하나뿐이면 Fanuc·LinuxCNC의 뚜렷한 표지
     (O 번호 줄·# 변수·M98/G65 P·o-코드 부프로그램)가 없을 때만 Siemens로 읽습니다(표지가 둘 이상이거나 %_N_ 머리면 Siemens).
     적는 꼴은 판별을 바꾸지 않습니다(521차) — 빈칸 없이 붙여 쓴 블록(N60G71P70Q110U.4W.1), CR만 쓴 줄 끝, 앞의 UTF-8 BOM, 소문자
     536차부터 어느 방언 표지도 없는 글은 파일 이름도 봅니다 — .MPF·.SPF(Sinumerik 주·부프로그램 파일)에 ISO로 읽으면 틀리는 Siemens 꼴(낱말 없는 G70·G71, G4 F·S,
-    줄에 홀로 선 L 부르기)이 있으면 Siemens로 읽습니다. 괄호 주석·# 변수·M98/G65 P·P·Q·R·U·W가 든 Fanuc 고정·선반 사이클이 있으면 ISO 방언 꼴이라 ISO 그대로, 다른 확장자는 전과 같습니다
-  - Siemens Sinumerik(840D sl·828D 꼴, `src/siemens.ts` — %_N_…_MPF 머리·MCALL·CYCLE·T="…"·CR=·AC/IC·GOTOF·DEF·SUPA, 선반의 DIAMON 등·LIMS=(524차) 등으로 판별):
+    줄에 홀로 선 L 부르기, 537차부터 알림 `MSG("…")`·주축 위치 `SPOS=`)이 있으면 Siemens로 읽습니다. 다른 확장자에서 줄에 L 번호만 있는 블록은 부르지 않고 알립니다(537차). 괄호 주석·# 변수·M98/G65 P·P·Q·R·U·W가 든 Fanuc 고정·선반 사이클이 있으면 ISO 방언 꼴이라 ISO 그대로, 다른 확장자는 전과 같습니다
+  - Siemens Sinumerik(840D sl·828D 꼴, `src/siemens.ts` — %_N_…_MPF 머리·MCALL·CYCLE·T="…"·CR=·AC/IC·DAC/DIC/RAC/RIC(537차)·GOTOF·DEF·SUPA, 선반의 DIAMON 등·LIMS=(524차) 등으로 판별):
     `;` 주석, 주소 = 식(X=R1*2), 축별 AC(…)/IC(…), CR=·I=AC(…)·AR=·CIP(I1/J1/K1)·TURN=, 극좌표 G110~G112 + AP·RP(G2·G3이면 극이 원 중심 — 523차),
     공구 T="이름"·D·M6, R 매개변수·DEF 변수·PROC 매개변수와 식(SIN…ATAN2·POT·TRUNC·ROUND·MIN·MAX·DIV·MOD·비교·AND/OR/NOT),
     IF … GOTOF/GOTOB/GOTO/GOTOC·IF/ELSE/ENDIF·WHILE·FOR·REPEAT/UNTIL·LOOP·REPEAT 표지 P=(표지 하나면 다음 ENDLABEL까지, REPEAT 앞에 없으면 REPEAT 앞 줄까지 — 527차), 부프로그램 L123 P3·이름·이름(인수)·
@@ -225,7 +225,8 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   - 선반 모드(선택): G18, X 지름(LinuxCNC·GRBL은 G7/G8, Siemens는 DIAMON·DIAM90·DIAMOF — 아래), U·W 증분, T0101, G96/G97 주속 일정(G50 S·G96 D·Sinumerik LIMS= 최고 회전수로 시간 계산 —
     이동 가운데서 최고 회전수에 닿으면 닿는 지름부터 그 회전수로 셈, 524차 — 밀링 모드의 G96은 지름을 몰라 S를 회전수로 보고 알림, 527차),
     G90/G92/G94 단순 사이클, G70~G73 복합 사이클(거친 깎기·다듬질·형상 반복), G74/G75 쪼아 깎기, G76 나사(여러 번), G32/G33 —
-    XZ 단면 경로(X = 반지름, 회전축 = Z). 뷰어 앱은 고르지 않으면 글로 판별해(`lathe: 'auto'`) 선반처럼 보이면(T0101·G96/G97(G96은 Y 낱말·G17이 없으면 혼자서도 — 527차, Sinumerik G961·G962·G971~G973도 — 528차)·G71 P Q·G18·U·W, 밀링 드릴 사이클 없는 G98·G99 — 525차 등) 선반 모드로 읽고
+    XZ 단면 경로(X = 반지름, 회전축 = Z). 뷰어 앱은 고르지 않으면 글로 판별해(`lathe: 'auto'`) 선반처럼 보이면(T0101·G96/G97(G96은 Y 낱말·G17이 없으면 혼자서도 — 527차, Sinumerik G961·G962·G971~G973도 — 528차)·G71 P Q·G18·U·W, 밀링 드릴 사이클 없는 G98·G99 — 525차,
+    Sinumerik DIAMON 등·X=DAC(…) 등 — Y 낱말·G17이 없으면 혼자서도, 537차 등) 선반 모드로 읽고
     3D 보기 위 띠로 알림("밀링으로 읽기" 버튼). 라이브러리 기본(옵션 없음)은 밀링으로 읽고 안내 경고
   - LinuxCNC 선반 G70·G71·G72(LinuxCNC 설명서 G-code 절 "G70 Lathe finishing cycle"·"G71 G72 Lathe roughing cycles"): 윤곽은 o-코드
     서브루틴 Q입니다. 서브루틴의 G0은 G1로 보고, G1·G2·G3과 U·W 증분을 읽으며, 이동에 붙은 A는 그 끝 모서리의 둥글리기 반지름, C는 같은 크기
@@ -280,7 +281,7 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     원호 중심 I는 AC로 줄 때만 지름이고 증분 I는 늘 반지름입니다(170쪽). CIP 중간점 I1과 극(G110~G112)의 X도 X와 같은 규칙이고,
     X·I·I1의 DAC·DIC·RAC·RIC는 그 블록만 지름·반지름의 절대·증분입니다(다른 축은 절대·증분으로만 보고 경고). 처음은 지름이고
     (설명서 표 16-28 500쪽의 공장 기본은 DIAMOF — 기계 데이터 MD20150로 바뀜), 29군 명령 없이 X를 처음 읽으면 한 번 경고합니다(옵션 `latheDiameter`로 정했으면 없음).
-    밀링 모드는 읽지 않습니다(전과 같음)
+    밀링 모드는 읽지 않습니다(전과 같음 — 537차부터 뷰어 앱은 이 명령들이 있으면 Y 낱말·G17이 없는 한 선반으로 판별)
   - Siemens 나사 깎기 CYCLE97(사이클 설명서 6FC5398-3BP20-0BA0, 2006-11, 4.7절 327~334쪽):
     CYCLE97(PIT, MPIT, SPL, FPL, DM1, DM2, APP, ROP, TDEP, FAL, IANG, NSP, NRC, NID, VARI, NUMT, _VRT). 사이클 시작은 SPL에서 APP만큼 앞, 끝은 FPL에서 ROP만큼 뒤
     (테이퍼는 같은 직선을 늘임)이고, 가로 축은 나사 지름(DM — 이름대로 늘 지름)에서 _VRT(0이면 1 mm)만큼 바깥나사는 바깥·안나사는 안입니다.
@@ -7907,6 +7908,29 @@ M97 P L(같은 글·Haas 머리), G65 P L(인수와 함께), M98 겹 부르기(`
 LONGHOLE·SLOT1 설명서 예 — ISO → Siemens, 이동 0 → 44·268)만, a.mpf·a.SPF는 그 셋과 Siemens 꼴이 든 표지 없는 글 아홉(여덟은 「지원하지 않는 G71」 등 경고만, 하나는 RND=를 읽어 이동 2 → 4)만
 달라졌습니다. 다른 방언(Fanuc·Haas·LinuxCNC·GRBL·Mach3·Okuma·Heidenhain)으로 읽힌 글은 0입니다.
 
+537차는 536차가 같은 틀(`tests/equivalent521.test.ts`)로 보고 남긴 셋을 먼저 셌습니다.
+① Sinumerik 선반의 지름·반지름 지정(`src/gcode.ts` `SIEMENS_MARKS`·`detectLathe`): 블록만의 지름·반지름 `X=DAC(…)`·`X=RAC(…)`(DIC·RIC도)는 표지가 아니라,
+  다른 표지가 없는 글(`G71 G18 G90`·`G1 X=RAC(30) Z-5 F0.2` — 말뭉치 둘)은 ISO로 읽혀 「지원하지 않는 G71」·「읽을 수 없는 블록」이었습니다.
+  또 DIAMON 등은 선반 점수 +2(524차)라 G96·G97이 없는 `G18 … DIAMON` 선반 프로그램(말뭉치 스물셋 — CYCLE93·94·98 예 포함)은 Siemens 밀링으로 읽혀 DIAMON을 버리고
+  X 지름을 반지름으로(두 배) 그렸고, DAC 등이 든 블록은 「함수 RAC은 읽지 않음」으로 이동이 빠졌습니다(시험은 Siemens 해석기를 `lathe: true`로 바로 불러 지나감).
+  이제 `=DAC(`·`=DIC(`·`=RAC(`·`=RIC(`도 Siemens 표지이고, DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 DAC 등은 선반 점수 +4입니다(혼자서도 선반 — Y 낱말 −4·G17 −2가 있는 밀링은 그대로,
+  LIMS=는 전처럼 +2). 근거: 검색 하나·읽기 둘 — Siemens 840D sl 프로그래밍 설명서(01/2015, 6FC5398-1BP40-5BA2 — manualslib 글 쪽) 9.3.6절 155쪽
+  「During turning, the dimensions for the transverse axis can be specified in the diameter」, 채널 지름 지정은 「the geometry axis defined as transverse axis via MD20100」에 걸림,
+  158쪽 9.3.7절은 축별 지름 지정(DIAMONA 등 — 「permitted for the axis-specific diameter programming via MD30460」). 그래서 이 명령들은 선반의 가로 축 명령으로 봅니다.
+② ISO로 읽는 글의 홀로 선 L 번호(`src/gcode.ts` `Runner.exec`): `L10`·`N20 L10 P3`처럼 줄에 L(N·P와)만 있는 블록은 Siemens 부프로그램 부르기 꼴인데,
+  일반 ISO·Fanuc·Haas 등에서는 하는 일이 없어 경고 없이 건너뛰었습니다(부프로그램 경로가 말없이 빠짐). 그 방언에서 그 꼴을 부르는 근거가 없어 부르지는 않고,
+  그 줄에 「L10만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)」을 알립니다(사전 넷). M98 P… L…·G65 P… L…의 L은 되풀이라 그대로입니다.
+③ 표지 없는 .MPF·.SPF의 MSG·SPOS(`src/gcode.ts` `SIEMENS_MODE_FORM`·`codeParen`): `MSG("…")`·`SPOS=0`만 Siemens 꼴인 PART.MPF는 ISO로 읽혀 그 줄마다 「읽을 수 없는 블록」이었습니다.
+  이 둘(`SPOS[n]=`·`SPOSA=`도)을 536차의 「ISO로 읽으면 틀리는 Siemens 꼴」에 더했습니다(536차 결정 그대로 — 다른 확장자는 전과 같이 ISO).
+  설명서 꼴 `MSG ("…")`(빈칸)·지우는 `MSG ()`는 괄호를 주석으로 떼어 「괄호 주석이 든 ISO 꼴」로 막혔으므로, MSG 뒤 빈칸 + 괄호 + 따옴표·빈 괄호도 인수로 남깁니다
+  (536차 사이클 이름과 같은 길 — 따옴표 없는 Okuma `MSG (글)`·괄호 주석 안의 Fagor `(MSG "…")`는 그대로 주석).
+  근거: 검색 둘·읽기 둘 — mfgrobots의 840D 글(읽음)에 `MSG ("First line of program")`·`MSG("Position:" << $AA_IM[X])`·`N90 MSG()`가 함께 나옴, 다른 읽기(manualslib 840DE sl 쪽)는 본문 없음.
+  SPOS는 검색 요지(Siemens S1 Spindles 설명서의 `SPOS[<n>]=…`, R2 예 `N10 SPOS=0`)와 Siemens 해석기가 이미 넘기는 낱말(SPOS·SPOSA)로 봅니다.
+시험: `tests/equivalent521.test.ts` ⑳ 일곱(가드 셋 — Y·G17 밀링의 DIAMON, M98·G65의 L, Okuma·Fagor MSG) — 고치기 전 4 실패, 고친 뒤 218 통과.
+521차 말뭉치 1,039개를 이름 넷(a.txt·a.nc·a.mpf·a.SPF) × 옵션 셋으로 고치기 전·후 해석기로 견주면 이름마다 스물다섯만 달라졌고, 모두 DIAMON 등·DAC 등이 든 Siemens 글이 선반으로 읽힌 것입니다
+(ISO → Siemens 둘 — .mpf·.SPF에서는 536차부터 Siemens, 「함수 … 읽지 않음」이 사라져 이동이 는 것 넷(1 → 5·0 → 2·0 → 2·3 → 4), CYCLE93 예 42 → 58, 나머지는 X 반지름·시간·알림만).
+다른 방언으로 읽힌 글과 새 L 알림은 0입니다. 첫 화면 JS 59,737 → 59,730 B(-7 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -9748,8 +9772,17 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   「공구 없음」 줄 자리는 이동 없는 줄과 같은 꼴이고 공구 색을 지키려 그대로 — 가드).
   같은 틀로 보고 남긴 것:
   - Siemens 꼴이 없는 .MPF는 ISO로 읽음(같은 그림 — 단위 경고 글이 G20/G21, 방언 띠 없음). `MSG("…")`·`SPOS=` 같은 Siemens 낱말만 있으면 「읽을 수 없는 블록」.
+    — **풀림(537차 — .MPF·.SPF의 MSG·SPOS도 Siemens 꼴)**.
   - Sinumerik 선반의 `X=RAC(…)`·`Z=DAC(…)`(DAC·DIC·RAC·RIC)는 표지가 아니라, 다른 표지 없는 글이면 ISO로 읽혀 「읽을 수 없는 블록」(말뭉치 둘 — Siemens 해석기로도 「함수 RAC은 읽지 않음」).
+    — **풀림(537차 — Siemens 표지·선반 점수 +4, DIAMON 등도 +4)**.
   - ISO로 읽는 글의 홀로 선 `L10`은 경고 없이 건너뜀(Siemens 꼴이 없는 .nc 작업 — 부프로그램이 빠져도 알림 없음).
+    — **풀림(537차 — 알림, 부르지는 않음)**.
+  537차: 위 셋과 G96·G97 없는 `G18 … DIAMON` Sinumerik 선반(밀링으로 읽혀 X 지름이 두 배)을 고침(위 개발 537차 문단).
+  같은 틀로 보고 남긴 것:
+  - .MPF·.SPF가 아닌 글의 `MSG("…")`는 전과 같이 ISO로 읽혀 「읽을 수 없는 블록」(536차 결정 — 확장자는 글이 말하지 않을 때만, 표지로 올릴지는 셈 안 함).
+  - Siemens로 읽어도 배열 꼴 `SPOS[1]=90`은 「Siemens 낱말 'SPOS'은(는) 무시함」 알림(`SPOS=0`·`SPOSA=`는 말없이 넘김).
+  - 홀로 선 L은 ISO·Fanuc 등에서 알리기만 하고 부르지 않음(.MPF·.SPF가 아니면 함께 연 L10.SPF도 부르지 않음).
+  - Y 낱말·G17이 있는 Siemens 글의 DIAMON은 전과 같이 밀링(밀링 모드는 지름 지정을 읽지 않음 — 선반 점수 4 + Y −4).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z

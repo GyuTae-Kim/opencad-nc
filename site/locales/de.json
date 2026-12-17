@@ -669,6 +669,7 @@
   "보정한 직선이 거꾸로 됨(요소가 공구 지름보다 짧음) — 간섭 가능": "Die korrigierte Gerade ist umgekehrt (Element kürzer als der Werkzeugdurchmesser) — mögliche Konturverletzung",
   "부르는 쪽(M98·G65 P, CALL PGM, Siemens 이름 부르기)을 처음부터 실행할 파일": "Die aufrufende Datei (M98/G65 P, CALL PGM, Siemens-Namensaufrufe), die von Anfang an läuft",
   "부프로그램 {0}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음": "Unterprogramm {0} nicht gefunden — liegt es in einer anderen Datei, diese mit öffnen",
+  "L{0}만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)": "Ein Satz nur mit L{0} wird nicht gelesen — das ist die Siemens-Unterprogrammaufruf-Form (ist die Datei Siemens, den Dialekt auf Siemens ändern, um ihn zu lesen)",
   "부프로그램 안에서 프로그램이 끝남(M99 없음)": "Programm innerhalb Unterprogramm beendet (kein M99)",
   "부프로그램 파일을 골라 이 작업에 더합니다(같은 이름은 바꿉니다)": "Unterprogrammdateien auswählen und diesem Auftrag hinzufügen (gleichnamige werden ersetzt)",
   "부프로그램 호출이 너무 깊음 — 멈춤": "Unterprogrammaufruf zu tief — angehalten",

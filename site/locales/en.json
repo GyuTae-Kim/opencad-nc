@@ -669,6 +669,7 @@
   "보정한 직선이 거꾸로 됨(요소가 공구 지름보다 짧음) — 간섭 가능": "The compensated line is reversed (element shorter than the tool diameter) — possible gouge",
   "부르는 쪽(M98·G65 P, CALL PGM, Siemens 이름 부르기)을 처음부터 실행할 파일": "The calling file (M98/G65 P, CALL PGM, Siemens name calls) that runs from the start",
   "부프로그램 {0}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음": "Subprogram {0} not found — if it is another file, open it together to read it",
+  "L{0}만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)": "A block with only L{0} is not read — it is the Siemens subprogram call form (if the file is Siemens, change the dialect to Siemens to read it)",
   "부프로그램 안에서 프로그램이 끝남(M99 없음)": "Program ended within subprogram (no M99)",
   "부프로그램 파일을 골라 이 작업에 더합니다(같은 이름은 바꿉니다)": "Choose subprogram files to add to this job (files with the same name are replaced)",
   "부프로그램 호출이 너무 깊음 — 멈춤": "Subprogram call too deep — stopped",
