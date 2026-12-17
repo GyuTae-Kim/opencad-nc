@@ -1192,7 +1192,7 @@ class SiemensRunner extends Runner {
     const ms: number[] = [];
     const idents: string[] = [];
     const calls: { name: string; args: (number | undefined)[]; strs: (string | undefined)[] }[] = [];
-    let lCall: number | undefined;
+    let lCall: string | undefined;
     let pRep: number | undefined;
     while (!sc.end()) {
       const c = sc.peek();
@@ -1206,12 +1206,16 @@ class SiemensRunner extends Runner {
             this.assignOrAddr(ext[1]! + ext[2]!, sc, words, line);
             continue;
           }
-          sc.i++;
+          const at = ++sc.i;
           const v = sc.number();
           if (v === undefined) throw new ExprError(`${c} 뒤에 수 없음`);
           if (c === 'G') gs.push(v);
           else if (c === 'M') ms.push(v);
-          else if (c === 'L') lCall = v;
+          // 528차: L 부르기는 적은 숫자 그대로의 이름(L0001 — 같은 글의 %_N_L0001_SPF·함께 연 L0001.SPF). 전에는 수로 읽어 L1만 찾아 「찾지 못함」으로 이동이 빠졌다
+          else if (c === 'L') {
+            const t = sc.s.slice(at, sc.i).trim();
+            lCall = /^\d+$/.test(t) ? t : String(Math.round(v));
+          }
           else if (c === 'P') pRep = v;
           else if (c === 'N') {
             /* 가운데 N은 무시 */
@@ -1319,10 +1323,16 @@ class SiemensRunner extends Runner {
         // 523차: G331·G332(강성 탭)의 이송은 리드 I·J·K × 회전수 — G63은 F
         if (gi !== 630) this.rigidTap = true;
       } else if (gi === 340 || gi === 350) pass.push(33);
-      else if (this.lathe && (gi === 960 || gi === 9610)) {
+      else if (this.lathe && (gi === 960 || gi === 9610 || gi === 9620)) {
         // 524차: 이송 방식 — G96은 주속 일정 + 회전당(G95처럼), G961은 주속 일정 + 분당(G94처럼 — 검색 요지). 전에는 G94 뒤의 G96이 F를 분당으로 셌고 G961은 지원하지 않는 G
-        this.feedMode = gi === 960 ? 95 : 94;
+        // 528차: G962는 주속 일정 + 이송 방식은 그대로(Fundamentals 7.3절 89쪽 「feedrate type G94 or G95」). 전에는 지원하지 않는 G라 S200을 200rpm으로 셌다
+        if (gi !== 9620) this.feedMode = gi === 960 ? 95 : 94;
         pass.push(96);
+      } else if (this.lathe && gi === 9710) {
+        // 528차: G971은 G97처럼 주속 일정을 끄고 S를 다시 회전수로(Fundamentals 7.3절 89쪽 「After G97 (or G971)」) + 분당 이송(G94처럼 — 검색 요지).
+        // 전에는 지원하지 않는 G라 뒤의 S1000을 주속(m/분)으로 셌다
+        this.feedMode = 94;
+        pass.push(97);
       }
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
         smoothG = g;
@@ -1607,6 +1617,8 @@ class SiemensRunner extends Runner {
 
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
     const moved = moveAxes !== 0;
+    // 528차: 부프로그램 되풀이 P(1~9999 — 검색 요지)는 인수를 넘기는 꼴(PROC_A(5) P3)에도 — 전에는 인수 없는 이름·L 꼴만 P를 읽고 괄호 꼴은 한 번만 했다
+    const reps = Math.max(1, Math.round(pRep ?? 1));
     for (const c of calls) {
       // 445차: 바로 부름도 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 `8\d`가 표에 없는 CYCLE80도 받아 알림 없이 CYCLE81 드릴로 그렸다(이제 아래 「지원하지 않음」 알림 길)
       if (/^CYCLE8[1-9]$|^CYCLE840$/.test(c.name)) this.sCycle(c.name, c.args, line);
@@ -1614,7 +1626,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
       } else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
-      else if (this.sections.has(c.name)) this.callSub(c.name, 1, c.args, line, false);
+      else if (this.sections.has(c.name)) this.callSub(c.name, reps, c.args, line, false);
       else if (c.name === 'POCKET1' || c.name === 'POCKET2' || c.name === 'POCKET3' || c.name === 'POCKET4') this.pocket(c.name, c.args, line);
       else if (c.name === 'SLOT1' || c.name === 'SLOT2' || c.name === 'LONGHOLE') this.slot(c.name, c.args, line);
       else if (c.name === 'CYCLE95') this.cycle95(c.args, c.strs[0], line);
@@ -1631,15 +1643,15 @@ class SiemensRunner extends Runner {
       else if (c.name === 'TRACYL' || c.name === 'TRANSMIT' || c.name === 'TRAANG')
         // 괄호 꼴 변환(414차): 괄호 없는 TRANSMIT처럼 변환 없이 그리고 「낱말 무시함」 — 전에는 부프로그램으로 찾아 「찾지 못함」이라 알렸다
         this.warnOnce(c.name, `Siemens 낱말 '${c.name}'은(는) 무시함`, line);
-      else this.callSub(c.name, 1, c.args, line, false);
+      else this.callSub(c.name, reps, c.args, line, false);
     }
     if (moved && this.modalCall && !this.inModalCall()) {
       const mc = this.modalCall;
       if (mc.kind === 'cycle') this.sCycle(mc.name, mc.args, line);
       else this.callSub(mc.name, 1, [], line, true);
     }
-    if (lCall !== undefined) this.callSub(`L${Math.round(lCall)}`, Math.max(1, Math.round(pRep ?? 1)), [], line, false);
-    for (const id of idents) if (this.sections.has(id)) this.callSub(id, Math.max(1, Math.round(pRep ?? 1)), [], line, false);
+    if (lCall !== undefined) this.callSub(`L${lCall}`, reps, [], line, false);
+    for (const id of idents) if (this.sections.has(id)) this.callSub(id, reps, [], line, false);
     if (ret) this.subReturn(line);
   }
 

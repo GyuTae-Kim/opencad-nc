@@ -30,6 +30,9 @@
  *
  * 527차: ②에 Sinumerik REPEAT 표지 하나·ENDLABEL = 끝 표지, ⑤에 Heidenhain 휴지 사이클 9 = DIN/ISO G04와 LIMS=·DIAMON 없는 G96 선반, ⑩에 그 틀로 고친 것 —
  * Heidenhain 사이클 9, Sinumerik REPEAT 표지 하나의 구간, G96 선반 판별과 밀링 모드 G96 알림
+ *
+ * 528차: ②에 Sinumerik 부르기 L0001·이름(인수) P = 펼치기, ⑤에 G961·G962 = G96과 G971 = G97, ⑪에 그 틀로 고친 것 — L 부르기의 앞자리 0,
+ * 인수를 넘기는 부르기의 되풀이 P, G961·G962 선반 판별과 G962·G971
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -452,6 +455,15 @@ const SAME: Record<string, string[]> = {
     sie('AA:\nG91 G1 X5 F100\nG90\nENDLABEL:\nREPEAT AA P=2'),
     sie('AA: G91 G1 X5 F100\nENDLABEL: G90\nREPEAT AA P=2'),
   ],
+  // 528차: L 부르기의 이름은 적은 숫자 그대로(L0001 = %_N_L0001_SPF), 되풀이 P(부르는 블록의 P — 검색 요지)는 인수를 넘기는 꼴에도
+  'Sinumerik 부르기 L0001·이름(인수) P = 펼치기(528차)': [
+    sie('G91 G1 X5 F100\nX5\nX5\nG90'),
+    sie('L0001 P3', '%_N_L0001_SPF\nG91 G1 X5 F100\nG90\nM17\n'),
+    sie('CALL "L0001"\nCALL "L0001"\nCALL "L0001"', '%_N_L0001_SPF\nG91 G1 X5 F100\nG90\nM17\n'),
+    sie('PROC_A(5) P3', 'PROC PROC_A(REAL D)\nG91 G1 X=D F100\nG90\nRET\n'),
+    sie('PROC_A(5)\nPROC_A(5)\nPROC_A(5)', 'PROC PROC_A(REAL D)\nG91 G1 X=D F100\nG90\nRET\n'),
+    sie('PROC_B P3', 'PROC PROC_B\nG91 G1 X5 F100\nG90\nRET\n'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -769,6 +781,16 @@ const TIMES: Record<string, string[]> = {
     // 527차: LIMS=·DIAMON이 없어도 G96이면 선반(전에는 밀링 — F0.2가 mm/분이라 22 mm에 6,600초)
     sieL('G96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50').replace(' G71', '').replace(' DIAMON', ''),
     sieL('G96 S200\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50').replace(' DIAMON', '').replace('T1 D1', 'T="ROUGH" D1'),
+  ],
+  // 528차: SINUMERIK 840D sl Fundamentals 7.3절 89쪽 — G962는 주속 일정 + 이송 방식 그대로(「feedrate type G94 or G95」), G971 뒤 S는 다시 회전수(분당 이송은 검색 요지).
+  // 지름 50에서 S200 = 1273.24rpm이라 F0.2 mm/회전 = F254.648 mm/분, S800에서 F0.1 mm/회전 = F80 mm/분
+  'G961·G962 = G96, G971 = G97(528차)': [
+    sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG1 X40 F0.1'),
+    sieL('G95 G962 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG1 X40 F0.1'),
+    sieL('G961 S200 LIMS=2000\nG1 X50 Z-20 F254.6479089\nG971 S800\nG1 X40 F80'),
+    sieL('G94 G962 S200 LIMS=2000\nG1 X50 Z-20 F254.6479089\nG971 S800\nG1 X40 F80'),
+    // DIAMON·LIMS= 없이 G961만 있어도 선반
+    sieL('G961 S200\nG1 X50 Z-20 F254.6479089\nG971 S800\nG1 X40 F80').replace(' DIAMON', '').replace('T1 D1', 'T="ROUGH" D1'),
   ],
   'CYCLE85의 RFF·Heidenhain 201의 Q208이 0·없음 = 들어가는 이송 그대로, 사이클 뒤 F는 앞 F(525차)': [
     sie('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,300)\nG1 X20 F600'),
@@ -1109,5 +1131,45 @@ describe('⑩-3 G96 주속 일정', () => {
     const turn = lathe('G96 S200\nG1 X40 Z-20 F0.2\nG97 S800');
     expect(warns(opened(turn, { lathe: false }))).toContain(MSG);
     expect(warns(opened(turn, {}))).not.toContain(MSG);
+  });
+});
+
+// ───────────────────────── ⑪ 528차에 찾아 고친 해석 ─────────────────────────
+const L0001 = '%_N_L0001_SPF\nG91 G1 X5 F100\nG90\nM17\n';
+
+describe('⑪-1 Sinumerik L 부르기의 이름은 적은 숫자 그대로', () => {
+  it('`L0001 P3`은 같은 글의 %_N_L0001_SPF를 세 번 한다(전에는 L1로 읽어 「부프로그램 L1을(를) 찾지 못함」 — 이동이 빠짐)', () => {
+    const p = program(sie('L0001 P3', L0001));
+    expect([ends(p).slice(0, -1), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5'], []]);
+  });
+  it('못 찾으면 적은 이름으로 알린다, 앞자리 0이 없는 L1은 L0001이 아니다(전과 같음)', () => {
+    expect(warns(program(sie('L0002 P3', L0001)))).toEqual(['부프로그램 L0002을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음']);
+    expect(warns(program(sie('L1 P3', L0001)))).toEqual(['부프로그램 L1을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음']);
+  });
+});
+
+describe('⑪-2 Sinumerik 인수를 넘기는 부르기의 되풀이 P', () => {
+  it('`PROC_A(5) P3`은 세 번 한다(전에는 P를 읽지 않아 한 번), 인수는 되풀이마다 그대로', () => {
+    const p = program(sie('PROC_A(5) P3', 'PROC PROC_A(REAL D)\nG91 G1 X=D F100\nG90\nRET\n'));
+    expect([ends(p).slice(0, -1), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5'], []]);
+  });
+});
+
+describe('⑪-3 Sinumerik G961·G962·G971', () => {
+  /** 지름 50(반지름 25)에서 S200 = 1273.2rpm으로 22 mm — F0.2 mm/회전 = F254.648 mm/분 */
+  const SEC = r((60 * 22 * 25) / (0.2 * K200), 1e3);
+  const turn = (head: string, g: string, f: string): NcProgram =>
+    program(`%_N_TURN_MPF\nN10 G18 G90 ${head}\nN20 T1 D1\nN30 ${g} S200 M4\nN40 G0 X50 Z2\nN50 G1 Z-20 ${f}\nN60 G0 X100 Z100\nN70 M30\n`);
+  it('G961·G962만 있는 선반도 선반으로 읽는다(전에는 밀링 — X 지름 50을 반지름으로, 「지원하지 않는 G961」·G962는 S200을 200rpm으로 33초)', () => {
+    for (const [head, g, f] of [['G94', 'G961', 'F254.6479089'], ['G95', 'G962', 'F0.2'], ['G94', 'G962', 'F254.6479089']] as const) {
+      const p = turn(head, g, f);
+      const n = Array.from(p.moves.kind.subarray(0, p.moves.count)).indexOf(1);
+      expect([g, f, p.lathe, ends(p)[n], r(p.moves.time[n]!, 1e3), r(Math.abs(p.moves.spindle[n]!), 10), warns(p).filter((w) => /지원하지 않는/.test(w))]).toEqual([g, f, true, 'G1 25 0 -20', SEC, 1273.2, []]);
+    }
+  });
+  it('G971은 G97처럼 S를 회전수로 보고 분당 이송(전에는 「지원하지 않는 G971」 — S1000을 주속으로 세어 3000rpm에 F200을 회전당으로 — 20 mm에 0.002초)', () => {
+    const p = program(sieL('G96 S200 LIMS=3000\nG1 X50 Z-20 F0.2\nG971 S1000\nG1 Z-40 F200'));
+    const n = p.moves.count - 2;
+    expect([ends(p)[n], r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual(['G1 25 0 -40', 1000, 6, []]);
   });
 });
