@@ -50,6 +50,7 @@
   "CR로는 완전한 원을 만들 수 없음": "Mit CR lässt sich kein Vollkreis bilden",
   "CR에 반지름 R이 없음 — 직선으로 그림": "CR hat keinen Radius R – gezeichnet als gerade Linie",
   "CT 앞에 방향을 정할 요소가 없음 — 직선으로 그림": "Vor dem CT befindet sich kein Element zur Richtungsbestimmung – gezeichnet als gerade Linie",
+  "CTP에 극(CC)이 없음": "CTP hat keinen Pol (CC)",
   "CYCL CALL PAT: 사이클 {0}은(는) 가공 위치마다 부르지 않음 — 그리지 않음": "CYCL CALL PAT: Zyklus {0} wird nicht an jeder Bearbeitungsposition aufgerufen — nicht gezeichnet",
   "CYCL DEF 19(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)": "CYCL DEF 19 (geschwenkte Bearbeitungsebene) wird nicht unterstützt (ohne Transformation gezeichnet)",
   "CYCL DEF 208: 공구가 구멍보다 큼(또는 지름 Q335 없음)": "CYCL DEF 208: Werkzeug größer als Loch (oder kein Durchmesser Q335)",

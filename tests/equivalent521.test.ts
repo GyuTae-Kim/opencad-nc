@@ -25,6 +25,8 @@
  *
  * 525차: ⑤에 G96·G97·G50·G18 없는 선반 프로그램(G99·T0101만)과 보링·리밍이 나오는 이송·G33.1 I의 같은 꼴, ⑧에 그 틀로 고친 것 — G98·G99로 선반 판별,
  * Sinumerik CYCLE85의 FFR·RFF와 Heidenhain 201의 Q208, LinuxCNC G33.1의 나올 때 회전수 배수 I
+ *
+ * 526차: ②에 Heidenhain CTP = CT·DIN/ISO G16 = G06, ⑤에 보링 202(Q214 = 0) = 리밍 201, ⑨에 그 틀로 고친 것 — Heidenhain 202 보링의 Q208·Q214, CTP·G16
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -380,6 +382,17 @@ const SAME: Record<string, string[]> = {
     mill('G16\nG0 X10 Y0\nG1 Z-1 F100\nG3 Y90 R10\nG1 X20 Y90\nG15'),
     din(['I+0 J+0', 'G10 R+10 H+0', 'G01 Z-1 F100', 'G13 H+90', 'G11 R+20 H+90']),
   ],
+  // 526차: TNC 410 사용 설명서 6.5절 88쪽 예(CC X+40 Y+35 · LP PR+25 PA+120 · CTP PR+30 PA+30) — 끝점 (40 + 30 cos 30°, 50)
+  'Heidenhain CTP(극좌표 접선 원호) = CT(526차)': [
+    tnc(['CC X+40 Y+35', 'L X+0 Y+35 F250', 'LP PR+25 PA+120', `CT X+${40 + 15 * Math.sqrt(3)} Y+50`, 'L Y+0']),
+    tnc(['CC X+40 Y+35', 'L X+0 Y+35 F250', 'LP PR+25 PA+120', 'CTP PR+30 PA+30', 'L Y+0']),
+    tnc(['CC X+40 Y+35', 'L X+0 Y+35 F250', 'LP PR+25 PA+120', 'CTP IPR+5 IPA-90', 'L Y+0']),
+  ],
+  'DIN/ISO G16(극좌표 접선 원호) = G06(526차)': [
+    din(['I+40 J+35', 'G01 X+0 Y+35 F250', 'G11 R+25 H+120', `G06 X+${40 + 15 * Math.sqrt(3)} Y+50`, 'G01 Y+0']),
+    din(['I+40 J+35', 'G01 X+0 Y+35 F250', 'G11 R+25 H+120', 'G16 R+30 H+30', 'G01 Y+0']),
+    din(['I+40 J+35', 'G01 X+0 Y+35 F250', 'G11 R+25 H+120', 'G91 G16 R+5 H-90', 'G90 G01 Y+0']),
+  ],
   'Heidenhain 극좌표 LP·CP = L·CR(522차)': [
     tnc(['L X+10 Y+0 FMAX', 'L Z-1 F100', 'CR X+0 Y+10 R+10 DR+', 'L X+0 Y+20']),
     tnc(['CC X+0 Y+0', 'LP PR+10 PA+0 FMAX', 'L Z-1 F100', 'CP PA+90 DR+', 'LP PR+20 PA+90']),
@@ -647,6 +660,9 @@ const TAP = (def: string): string[] => ['L X+10 R0 FMAX', def, 'CYCL CALL'];
 const THREAD76 = 'G76 P020060 Q100 R0.05\nG76 X47 Z-20 P1000 Q500 F1.5';
 /** 525차: Heidenhain 201 리밍(Q206 들어가는 이송, Q208 나오는 이송) */
 const C201 = (q206: string, q208: string): string => `CYCL DEF 201 REAMING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5`;
+/** 526차: Heidenhain 202 보링(Q214 비키는 방향, Q336 주축 각) */
+const C202 = (q206: string, q208: string, q214: string, q336 = '+0'): string =>
+  `CYCL DEF 202 BORING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5 Q214=${q214} Q336=${q336}`;
 
 const TIMES: Record<string, string[]> = {
   '분당 = 회전당 = 역시간 이송': [
@@ -741,6 +757,12 @@ const TIMES: Record<string, string[]> = {
     tnc([...TAP(C201('+300', '0')), 'L X+20 F600']),
     tnc([...TAP(C201('+300', '+0')), 'L X+20 F600']),
   ],
+  'Heidenhain 보링 202(Q214 = 0 — 비키지 않음) = 리밍 201, Q336은 길을 바꾸지 않음(526차)': [
+    tnc([...TAP(C201('+300', '+1200')), 'L X+20 F600']),
+    tnc([...TAP(C202('+300', '+1200', '0')), 'L X+20 F600']),
+    tnc([...TAP(C202('+300', '+1200', '0', '+90')), 'L X+20 F600']),
+  ],
+  'Heidenhain 202 Q208 = 0 → Q206(526차)': [tnc([...TAP(C202('+300', '+300', '0')), 'L X+20 F600']), tnc([...TAP(C202('+300', '0', '0')), 'L X+20 F600'])],
   'LinuxCNC G33.1 I1 = I 없음(525차)': [emc('G33.1 Z-10 K1.5\nG1 X10 F600'), emc('G33.1 Z-10 K1.5 I1\nG1 X10 F600'), emc('G33.1 Z-10 K1.5 I0\nG1 X10 F600')],
   '최고 회전수 G50 S = Sinumerik LIMS= = LinuxCNC G96 D, 끝면 깎기 가운데서 닿아도(524차)': [
     lathe('G0 X50 Z0\nG50 S2000\nG96 S200\nG1 X0 F0.2\nG97 S800\nG0 X50'),
@@ -979,5 +1001,41 @@ describe('⑧-3 LinuxCNC G33.1의 I는 나올 때의 회전수 배수', () => {
     const p = program(emc('G33.1 Z-10 K1.5 I2\nG1 X10 F600'));
     expect([feedOf(p, 5), [p.moves.spindle[0], p.moves.spindle[1], p.moves.spindle[2]], warns(p)]).toEqual([[0.2, 0.1], [3000, 6000, 3000], []]);
     expect(feedOf(program(emcL('G0 X0 Z5\nG33.1 Z-10 K1.5 I2')), 5)).toEqual([0.75, 0.375]);
+  });
+});
+
+// ───────────────────────── ⑨ 526차에 찾아 고친 해석 ─────────────────────────
+describe('⑨-1 Heidenhain 202 보링은 바닥에서 Q214 방향으로 0.2 mm 비켜 Q208로 나온다', () => {
+  const at = (q208: string, q214: string, inch = false): [string[], number[], number[][]] => {
+    const t = tnc(TAP(C202('+300', q208, q214)));
+    const p = program(inch ? t.replace(/ MM\n/g, ' INCH\n') : t);
+    const i = Array.from({ length: p.moves.count }, (_, k) => k).filter((k) => p.moves.line[k] === 9);
+    return [i.map((k) => ends(p)[k]!), i.map((k) => r(p.moves.time[k]!, 1e3)), holes(p)];
+  };
+  it('TNC 410 사용 설명서 128쪽 차례 — 비키고(급속) Q208로 안전 거리, 급속으로 2차 안전 거리, 구멍 표는 가운데(전에는 바닥에서 2차 안전 거리까지 급속)', () => {
+    expect(at('+1200', '+1')).toEqual([['G0 10 0 2', '드릴 10 0 -10', 'G0 9.8 0 -10', 'G1 9.8 0 2', 'G0 9.8 0 5'], [0.018, 2.4, 0.001, 0.6, 0.018], [[10, 0, -10, 2]]]);
+    // 2·3·4 = 둘째 축 -·첫 축 +·둘째 축 +, 0 = 비키지 않음
+    expect(['+2', '+3', '+4', '0'].map((d) => at('+1200', d)[0][2])).toEqual(['G0 10 -0.2 -10', 'G0 10.2 0 -10', 'G0 10 0.2 -10', 'G1 10 0 2']);
+  });
+  it('Q208 = 0이면 Q206, FMAX면 급속, 인치 프로그램도 0.2 mm', () => {
+    expect(at('0', '+1')[1]).toEqual([0.018, 2.4, 0.001, 2.4, 0.018]);
+    expect(at('FMAX', '+1')[0]).toEqual(['G0 10 0 2', '드릴 10 0 -10', 'G0 9.8 0 -10', 'G0 9.8 0 2', 'G0 9.8 0 5']);
+    expect(at('+1200', '+4', true)[0][2]).toBe(`G0 10 ${r(0.2 / 25.4)} -10`);
+  });
+});
+
+describe('⑨-2 Heidenhain CTP·DIN/ISO G16(극좌표 접선 원호)', () => {
+  /** 설명서 예의 끝점 X = 40 + 30 cos 30° */
+  const E526 = r(40 + 15 * Math.sqrt(3));
+  it('TNC 410 사용 설명서 88쪽 예 — 끝점은 극에서 PR·PA, 원호는 앞 요소에 접하고 극은 중심이 아니다(전에는 「알 수 없는 블록」으로 건너뛰어 뒤 L Y+0이 X27.5에서)', () => {
+    const p = program(tnc(['CC X+40 Y+35', 'L X+0 Y+35 F250', 'LP PR+25 PA+120', 'CTP PR+30 PA+30', 'L Y+0']));
+    expect([ends(p).slice(-3, -1), warns(p)]).toEqual([[`G2 ${E526} 50 5`, `G1 ${E526} 0 5`], []]);
+    expect(list(p.arcs.center, 2, 1e3)).not.toEqual([40, 35]);
+  });
+  it('극이 없으면 알리고 건너뛴다, DIN/ISO G16은 R(극 반지름)을 읽는다(전에는 CP로 옮겨 R을 버리고 극 둘레로 — 끝점 61.651, 47.5)', () => {
+    const p = program(tnc(['L X+10 Y+0 F100', 'CTP PR+30 PA+30', 'L Y+10']));
+    expect([ends(p).slice(-3, -1), warns(p)]).toEqual([['G1 10 0 5', 'G1 10 10 5'], ['CTP에 극(CC)이 없음']]);
+    const q = program(din(['I+40 J+35', 'G01 X+0 Y+35 F250', 'G11 R+25 H+120', 'G16 R+30 H+30', 'G01 Y+0']));
+    expect(ends(q).slice(-3, -1)).toEqual([`G2 ${E526} 50 5`, `G1 ${E526} 0 5`]);
   });
 });
