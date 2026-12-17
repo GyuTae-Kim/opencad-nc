@@ -35,6 +35,8 @@
  * 인수를 넘기는 부르기의 되풀이 P, G961·G962 선반 판별과 G962·G971
  *
  * 529차: ②에 Fanuc 모달 매크로 G66 = 자리마다 G65 = 펼치기, ⑤에 Sinumerik G972·G973 = G97, ⑫에 그 틀로 고친 것 — G66·G67, G972·G973
+ *
+ * 530차: ②에 Okuma CALL O… Q… = M98 P… L… = 펼치기, M198 = M98, G66.1 = 블록마다 G65 = 펼치기, ⑬에 그 틀로 고친 것 — Okuma CALL·RTS, M198, G66.1
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -201,6 +203,8 @@ const path = (text: string): Record<string, unknown> => {
   };
 };
 const mill = (body: string, sub = ''): string => `O1\nG21 G17 G90 G40 G49 G80\nT1 M6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM30\n${sub}`;
+/** 530차: Okuma OSP 표지(머리 주석)를 단 mill — 꼴마다 같은 Okuma 알림 */
+const oku = (body: string, sub = ''): string => mill(body, sub).replace('O1\n', 'O1 (OKUMA OSP)\n');
 const lathe = (body: string): string => `O2\nG21 G18 G40 G99\nT0101\nG97 S800 M3\nG0 X50 Z2\n${body}\nG0 X100 Z100\nM30\n`;
 const sie = (body: string, sub = ''): string => `DEF REAL TIEFE=-5\nG17 G90 G71 G40\nT1 D1\nM6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM30\n${sub}`;
 const emc = (body: string): string => `(LINUXCNC)\nG21 G17 G90 G40 G49 G80\nT1 M6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM2\n`;
@@ -471,6 +475,23 @@ const SAME: Record<string, string[]> = {
     mill('G0 X10 Y0\nG1 Z-5 F100\nG0 Z5\nX20\nG1 Z-5\nG0 Z5\nY10\nG1 Z-5\nG0 Z5\nX30'),
     mill('G65 P9100 X10 Y0 Z-5 F100\nG65 P9100 X20 Y0 Z-5 F100\nG65 P9100 X20 Y10 Z-5 F100\nG0 X30', 'O9100\nG0 X#24 Y#25\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
     mill('G66 P9100 Z-5 F100\nG0 X10 Y0\nX20\nM8\nY10\nG67\nX30', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+  ],
+  // 530차: Okuma OSP 부프로그램 — CALL O이름 Q되풀이, 끝 RTS(CALL 다음 줄로). 이름은 O 번호나 글자(OCUT1)
+  'Okuma CALL O… Q… = M98 P… L… = 펼치기(530차)': [
+    oku('G91 G1 X5 F100\nG90\nG91 G1 X5\nG90\nG91 G1 X5\nG90'),
+    oku('M98 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n'),
+    oku('CALL O1000 Q3', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+    oku('CALLO1000Q3', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+    oku('N10 CALL OCUT1 Q3 (ROUGH)', 'OCUT1 (SUB)\nG91 G1 X5 F100\nG90\nN99 RTS\n'),
+    oku('CALL O1000\nCALL O1000 Q2', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+  ],
+  // 530차: M198(외부 기억 장치의 부프로그램 부르기)도 같은 글·함께 연 파일의 O 번호면 M98처럼(L 되풀이)
+  'M198 P… L… = M98 P… L…(530차)': [mill('M98 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n'), mill('M198 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n')],
+  // 530차: G66.1은 그 블록에서 부르고, 뒤 블록마다 그 블록의 낱말만 인수로 다시 부른다(빈 인수는 빈 값 — mfgrobots 글의 N055 X10.0)
+  'G66.1 = 블록마다 G65 = 펼치기(530차)': [
+    mill('G0 X10 Y0\nG1 Z-5 F100\nG0 Z5\nX20\nG1 Z-5\nG0 Z5\nY10\nG1 Z-5\nG0 Z5\nX30'),
+    mill('G65 P9100 X10 Y0\nG65 P9100 X20\nG65 P9100 Y10\nG0 X30', 'O9100\nG0 X#24 Y#25\nG1 Z-5 F100\nG0 Z5\nM99\n'),
+    mill('G66.1 P9100 X10 Y0\nX20\nY10\nG67\nX30', 'O9100\nG0 X#24 Y#25\nG1 Z-5 F100\nG0 Z5\nM99\n'),
   ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
@@ -1212,5 +1233,44 @@ describe('⑫-2 Fanuc 모달 매크로 G66·G67', () => {
     const miss = program(mill('G66 P1234 Z-5\nG0 X10 Y0\nG67'));
     expect([ends(miss).slice(0, -1), warns(miss)]).toEqual([['G0 10 0 5'], ['G66 P1234: O1234을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음']]);
     expect(warns(program(mill('G66 P9100 Z-5\nG0 X10 Y0\nG67')))).toEqual(['G66 P9100: O9100을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음']);
+  });
+});
+
+// ───────────────────────── ⑬ 530차에 찾아 고친 해석 ─────────────────────────
+describe('⑬-1 Okuma OSP CALL·RTS', () => {
+  const SUB = 'O1000\nG91 G1 X5 F100\nG90\nRTS\n';
+  it('CALL O1000 Q3은 O1000 줄 다음부터 RTS까지를 세 번 부르고 CALL 다음 줄로 돌아온다(전에는 「알 수 없는 식 \'ALLO1000\'」이라 부프로그램 경로가 모두 빠짐)', () => {
+    const p = program(oku('CALL O1000 Q3', SUB));
+    expect([ends(p), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5', 'G0 15 0 50'], ['Okuma OSP 프로그램으로 보임 — VC 변수·NLAP·CALL의 인수는 읽지 않아 경로가 모자랄 수 있음']]);
+  });
+  it('못 찾은 이름은 알리고 건너뛰며, Q0은 부르지 않는다', () => {
+    const miss = program(oku('CALL O2000 Q2', SUB));
+    expect([ends(miss), warns(miss).slice(1), miss.notices?.map((n) => n.kind)]).toEqual([['G0 0 0 50'], ['CALL O2000: O2000을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음'], ['dialect', 'missing-program']]);
+    expect(ends(program(oku('CALL O1000 Q0', SUB)))).toEqual(['G0 0 0 50']);
+  });
+});
+
+describe('⑬-2 Fanuc M198', () => {
+  it('같은 글의 O 번호를 M98처럼 L번 부르고(P 앞자리는 나누지 않음), 못 찾으면 알린다(전에는 알림 없이 건너뜀)', () => {
+    const SUB = 'O1000\nG91 G1 X5 F100\nG90\nM99\n';
+    expect(ends(program(mill('M198 P1000 L2', SUB)))).toEqual(['G1 5 0 5', 'G1 10 0 5', 'G0 10 0 50']);
+    const split = program(mill('M198 P21000', SUB));
+    expect([ends(split), warns(split)]).toEqual([['G0 0 0 50'], ['M198 P21000: O21000을(를) 찾지 못함 — 외부 기억 장치(메모리 카드)의 프로그램이면 함께 열어야 읽음']]);
+    expect(warns(program(mill('M198')))).toEqual(['M198에 P가 없음']);
+  });
+});
+
+describe('⑬-3 Fanuc G66.1', () => {
+  const DR = 'O9100\nG0 X#24 Y#25\nG1 Z-5 F100\nG0 Z5\nM99\n';
+  it('G66.1 블록에서 부르고 G67까지 블록마다 그 블록의 낱말을 인수로 다시 부른다(전에는 「지원하지 않는 G66.1」·「G66.1 블록의 좌표는 이동으로 그리지 않음」으로 자리만 그림)', () => {
+    const p = program(mill('G66.1 P9100 X10 Y0\nX20\nM8\nG67\nX30', DR));
+    expect([ends(p).slice(0, -1), warns(p)]).toEqual([['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5', 'G0 20 0 5', 'G1 20 0 -5', 'G0 20 0 5', 'G1 20 0 -5', 'G0 20 0 5', 'G0 30 0 5'], []]);
+  });
+  it('L은 부를 때마다의 되풀이 수, 못 찾은 P는 G66처럼 알리고, G67 없이 M30이면 끝낸다', () => {
+    expect(ends(program(mill('G66.1 P9100 X10 Y0 L2\nG67', DR))).slice(0, -1)).toEqual(['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5']);
+    expect(warns(program(mill('G66.1 P1234 X10\nG67')))).toEqual(['G66.1 P1234: O1234을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음']);
+    expect(warns(program(mill('G66.1 X10\nG67')))).toEqual(['G66.1에 P가 없음']);
+    const end = program(`O1\nG21 G17 G90\nG0 X0 Y0 Z5\nG66.1 P9100 X10 Y0\nM30\n${DR}`);
+    expect(ends(end)).toEqual(['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5']);
   });
 });

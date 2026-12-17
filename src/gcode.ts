@@ -150,7 +150,10 @@ type Ctrl =
   | { k: 'while'; ok: boolean; m: number }
   | { k: 'end'; m: number }
   | { k: 'do'; m: number }
-  | { k: 'o'; label: string; kw: string; val: number | undefined; args: number[] };
+  | { k: 'o'; label: string; kw: string; val: number | undefined; args: number[] }
+  // 530차: Okuma OSP 부프로그램 부르기 CALL O이름 Q되풀이와 부프로그램 끝 RTS
+  | { k: 'call'; name: string; reps: number }
+  | { k: 'rts' };
 
 export class Block {
   has = new Uint8Array(26);
@@ -389,6 +392,20 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
   if (s[0] === 'N' && /[0-9]/.test(s[1] ?? '')) {
     ex.pos = 1;
     blk.set(LN, ex.number(), false);
+  }
+  // 530차: Okuma OSP 부프로그램 부르기 `CALL O이름 Q되풀이`(인수 PX=… 등은 읽지 않음 — Okuma 알림)와 끝 `RTS`(CALL 다음 줄로 돌아감).
+  // 이름은 O 뒤 숫자(O 번호 줄) 또는 글자·숫자(OSUB1 줄). 전에는 C 축 + 「알 수 없는 식 'ALLO1000'」이라 부프로그램 경로가 모두 빠졌다
+  if (s.startsWith('CALLO', ex.pos)) {
+    const raw = stripParenComments(text.replace(/;.*/, '')).toUpperCase();
+    const m = /CALL\s*O(\d+(?=Q|\s|$)|[0-9A-Z]+)/.exec(raw);
+    if (!m) throw new ExprError('CALL 뒤 O 이름 없음');
+    const q = /(?:^|\s)Q\s*(\d+)/.exec(raw.slice(m.index + m[0].length));
+    blk.ctrl = { k: 'call', name: m[1]!, reps: q ? +q[1]! : 1 };
+    return;
+  }
+  if (s.slice(ex.pos) === 'RTS') {
+    blk.ctrl = { k: 'rts' };
+    return;
   }
   // o-코드(LinuxCNC)·프로그램 번호
   if (s[ex.pos] === 'O' && /[0-9<]/.test(s[ex.pos + 1] ?? '')) {
@@ -1198,12 +1215,14 @@ export class Runner extends NcEmitter {
   protected ended = false;
   protected started = false;
   protected stack: Frame[] = [];
-  /** 529차: G66 모달 매크로(부를 O 줄·되풀이 L·G66 블록의 인수, 건 부르기 깊이 — G67이 끈다) */
-  protected g66: { start: number; reps: number; locals: Map<number, number>; depth: number } | null = null;
+  /** 529차: G66 모달 매크로(부를 O 줄·되풀이 L·G66 블록의 인수, 건 부르기 깊이 — G67이 끈다). 530차: each = G66.1(블록마다 부르기) */
+  protected g66: { start: number; reps: number; locals: Map<number, number>; depth: number; each?: boolean } | null = null;
   protected globals = new Map<number, number>();
   protected namedGlobals = new Map<string, number>();
   protected loops: { m: number; line: number }[] = [];
   protected oIndex: Map<number, number> | null = null;
+  /** 530차: 글자가 든 Okuma 부프로그램 이름 → 줄(oNameIndex) */
+  protected oNames: Map<string, number> | null = null;
   /** 함께 연 파일이 시작하는 줄(JOB_FILE_MARK 주석 줄) → 파일 이름. 없으면 null */
   protected jobLines: Map<number, string> | null = null;
   protected nIndex: Map<number, number[]> | null = null;
@@ -1218,10 +1237,10 @@ export class Runner extends NcEmitter {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
     this.dialect = dialect;
-    // Okuma OSP: CALL O…·VC 변수·NLAP·RTS 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로 읽음)
+    // Okuma OSP: VC 변수·NLAP·CALL의 인수 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로 읽음)
     if ((dialect === 'fanuc' || dialect === 'iso') && src.lineCount > 0 && looksOkuma(head())) {
       this.notices.push({ kind: 'dialect', dialect: 'okuma' });
-      this.w.add('Okuma OSP 프로그램으로 보임 — CALL·VC 변수·NLAP·RTS는 읽지 않아 경로가 모자랄 수 있음');
+      this.w.add('Okuma OSP 프로그램으로 보임 — VC 변수·NLAP·CALL의 인수는 읽지 않아 경로가 모자랄 수 있음');
     }
     const latheAuto = opts.lathe === 'auto' && detectLathe(head());
     if (latheAuto) this.notices.push({ kind: 'lathe-auto' });
@@ -1746,10 +1765,16 @@ export class Runner extends NcEmitter {
     }
     this.started = true;
     this.integerWords(blk);
-    if (blk.hasG(650) || blk.hasG(660)) {
-      // G65·G66 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)
+    if (blk.hasG(650) || blk.hasG(660) || blk.hasG(661)) {
+      // G65·G66·G66.1 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)
       this.endBlock(blk, line, true);
       return blk.hasG(650) ? this.macroCall(blk, line) : this.modalMacro(blk, line);
+    }
+    // 530차: G66.1 모드에서는 같은 부르기 깊이의 블록마다 그 블록의 낱말을 인수로 매크로를 부른다(블록 자체의 이동은 하지 않음).
+    // G67 블록은 끄기만, 끝 M2·M30 블록은 그대로 끝낸다(G67 없이 끝나는 글이 부프로그램으로 흘러들지 않게 — 결정 12-17)
+    if (this.g66?.each && this.stack.length === this.g66.depth && !blk.hasG(670) && !blk.hasM(2) && !blk.hasM(30)) {
+      this.endBlock(blk, line, true);
+      return this.modalMacroCall(line, this.macroArgs(blk));
     }
 
     let motionG = -1;
@@ -2505,6 +2530,8 @@ export class Runner extends NcEmitter {
         return;
       }
       if (m === 98) return this.m98(blk, line);
+      // 530차: M198(외부 기억 장치의 부프로그램 부르기)도 같은 글·함께 연 파일의 O 번호를 M98처럼 부른다(못 찾으면 알림 — 전에는 알림 없이 건너뜀)
+      if (m === 198) return this.m98(blk, line, true);
       if (m === 97) return this.m97(blk, line);
       if (m === 99) return this.m99(blk, line);
     }
@@ -3722,7 +3749,7 @@ export class Runner extends NcEmitter {
   /**
    * 354차: G150 P 부프로그램 윤곽을 상태를 건드리지 않고 미리 읽는다(선반 profile 꼴) — 줄 start부터 M99(또는 함께 연 다음 파일·글 끝)까지, 시작 구멍 (hx, hy)에서
    * 출발해 G00·G01은 직선, G02·G03은 원호(I·J = 시작점부터 증분 중심, 또는 R — arcGeom과 같은 셈)로, 프로그램 좌표 XY 요소 열(첫 이동 = 구멍 → 가장자리는 뺌).
-   * 해석기로 돌릴 윤곽과 다를 수 있는 블록(흐름·변수 대입·읽을 수 없는 블록, G00~G03·G17·G40·G90·G91·G94 밖의 G, X·Y 밖의 축 낱말, M97·M98·M30·M02)이 있거나
+   * 해석기로 돌릴 윤곽과 다를 수 있는 블록(흐름·변수 대입·읽을 수 없는 블록, G00~G03·G17·G40·G90·G91·G94 밖의 G, X·Y 밖의 축 낱말, M97·M98·M198·M30·M02)이 있거나
    * G17이 아니거나 G90.1(절대 중심)이거나 닫히지 않으면(마지막 끝 ≠ 첫 이동 끝) null.
    * 432차: tail을 주면 읽어 낸 때 부프로그램을 한 번 돌린 뒤 남는 모달(이동 꼴·G90/G91·G94·마지막 F)을 담는다(pocketModal)
    */
@@ -3761,7 +3788,7 @@ export class Runner extends NcEmitter {
       for (let k = 0; k < b.mCount; k++) {
         const m = b.m[k]!;
         if (m === 99) end = true;
-        else if (m === 97 || m === 98 || m === 30 || m === 2) return null;
+        else if (m === 97 || m === 98 || m === 198 || m === 30 || m === 2) return null;
       }
       for (let k = 0; k < b.gCount; k++) {
         const g = b.g[k]!;
@@ -5027,7 +5054,52 @@ export class Runner extends NcEmitter {
       }
       case 'o':
         return this.oControl(c, line);
+      case 'call':
+        return this.okumaCall(c, line);
+      case 'rts':
+        // 530차: Okuma 부프로그램 끝 — M99처럼 CALL 다음 줄로(Q 되풀이가 남았으면 부프로그램 처음으로), 주 프로그램이면 끝(함께 연 파일 경계와 같은 길)
+        this.jobFileEnd();
+        return;
     }
+  }
+
+  /**
+   * 530차: Okuma OSP `CALL O이름 Q되풀이` — 같은 글(주 프로그램 M02·M30 뒤)이나 함께 연 파일의 O이름 줄 다음부터 RTS까지를 Q번(없으면 한 번) 부른다.
+   * 근거: mastercamforums 「OSP Internal Subprograms」 — 주 프로그램은 M02로 끝나고 그 아래 O3064 … `N1390 RTS`가 CALL 다음 첫 줄로 돌아간다,
+   * industrialmonitordirect 「Okuma OSP-P200L: Calling Multiple Subprograms via .SSB」 — 부프로그램은 O 이름(OCUT1 등)으로 시작해 RTS로 끝나고
+   * 한 프로그램에서만 쓰면 같은 파일 M30 뒤에 붙인다. Q = 되풀이 수는 검색 요지(「CALL O1000 Q10」 = 열 번). 인수(PX=…)는 읽지 않는다(Okuma 알림)
+   */
+  protected okumaCall(c: Extract<Ctrl, { k: 'call' }>, line: number): void {
+    const start = /^\d+$/.test(c.name) ? this.buildOIndex().get(+c.name) : this.oNameIndex().get(c.name);
+    if (start === undefined) {
+      this.missingProgram(`O${c.name}`, `CALL O${c.name}: O${c.name}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
+      return;
+    }
+    if (c.reps <= 0) return;
+    if (this.stack.length >= MAX_CALL_DEPTH) {
+      this.w.add('부프로그램 호출이 너무 깊음 — 멈춤', line);
+      this.ended = true;
+      return;
+    }
+    const f = this.stack[this.stack.length - 1]!;
+    this.stack.push({ kind: 'm98', ret: line + 1, start: start + 1, reps: c.reps, locals: f.locals, named: f.named });
+    this.pc = start + 1;
+  }
+
+  /** 530차: 글자가 든 Okuma 부프로그램 이름(O 뒤 글자·숫자 — OCUT1) → 그 줄(먼저 나온 것). 숫자뿐인 이름은 buildOIndex */
+  protected oNameIndex(): Map<string, number> {
+    if (this.oNames) return this.oNames;
+    const map = new Map<string, number>();
+    const b = this.src.bytes;
+    for (let i = 0; i < this.src.lineCount; i++) {
+      const [s, e] = lineRange(this.src, i);
+      const k = blockHead(b, s, e)[2];
+      if (b[k] !== 79 && b[k] !== 111) continue;
+      const m = /^O([0-9A-Z]+)/i.exec(decodeRange(this.src, k, Math.min(e, k + 40)));
+      const name = m?.[1]!.toUpperCase();
+      if (name && !map.has(name)) map.set(name, i);
+    }
+    return (this.oNames = map);
   }
 
   /** line 뒤에서 END m 줄을 찾는다 */
@@ -5170,21 +5242,28 @@ export class Runner extends NcEmitter {
     }
   }
 
-  protected m98(blk: Block, line: number): void {
+  /**
+   * M98 P… L…(또는 K, P 앞자리 되풀이). 530차: ext = M198(외부 기억 장치 — 메모리 카드의 부프로그램 부르기) — P는 프로그램 번호로 보고(설정에 따라 파일 번호),
+   * L만 되풀이(P 앞자리를 나누지 않음 — 카드 검색 모드의 P1xxxx가 파일 번호 꼴). 근거: industrialmonitordirect 「Configuring FANUC M198 Subprogram Calls from
+   * Memory Card」 — 「The P address specifies the file number on the memory card or the program number」(No.3404#2 SBP = 1이면 프로그램 번호),
+   * L은 검색 요지(M98과 같은 P·L). 같은 번호의 O를 함께 열었으면 그것을 부른다 — 결정(12-17 — 원칙: 끝까지 볼 길, 못 찾으면 알림)
+   */
+  protected m98(blk: Block, line: number, ext = false): void {
     if (!blk.has[LP]) {
-      this.w.add('M98에 P(프로그램 번호)가 없음', line);
+      this.w.add(ext ? 'M198에 P가 없음' : 'M98에 P(프로그램 번호)가 없음', line);
       return;
     }
     let prog = Math.round(blk.val[LP]!);
-    let reps = blk.has[LL] ? Math.round(blk.val[LL]!) : blk.has[LK] ? Math.round(blk.val[LK]!) : 1;
+    let reps = blk.has[LL] ? Math.round(blk.val[LL]!) : blk.has[LK] && !ext ? Math.round(blk.val[LK]!) : 1;
     const idx = this.buildOIndex();
-    if (!idx.has(prog) && prog > 9999 && !blk.has[LL] && !blk.has[LK]) {
+    if (!ext && !idx.has(prog) && prog > 9999 && !blk.has[LL] && !blk.has[LK]) {
       reps = Math.floor(prog / 10000);
       prog = prog % 10000;
     }
     const start = idx.get(prog);
     if (start === undefined) {
-      this.missingProgram(`O${prog}`, `M98 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
+      if (ext) this.missingProgram(`O${prog}`, `M198 P${prog}: O${prog}을(를) 찾지 못함 — 외부 기억 장치(메모리 카드)의 프로그램이면 함께 열어야 읽음`, line);
+      else this.missingProgram(`O${prog}`, `M98 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
       return;
     }
     if (reps <= 0) return;
@@ -5237,36 +5316,48 @@ export class Runner extends NcEmitter {
    * 529차: G66 P… L… A… B…: 모달 매크로 — 이 블록은 인수만 받아 두고(부르지 않음), 뒤에 같은 깊이에서 축을 움직이는 블록마다 이동한 뒤 P를 부른다(G67까지).
    * 인수는 부를 때마다 G66 블록의 것 그대로, L은 부를 때마다의 되풀이 수. 근거: G66은 지역 변수만 정하고 다음 이동 블록부터 「move to the commanded position and then call」
    * (mfgrobots 「Efficiently Invoking Custom Macros via G65 Modal Commands」), 꼴 G66 P__ L__ <인수>는 검색 요지. L은 검색 요지가 엇갈려(이동마다·첫 부르기만)
-   * G65처럼 부를 때마다 — 결정(12-17). 전에는 「지원하지 않는 G66」이라 자리만 그렸다
+   * G65처럼 부를 때마다 — 결정(12-17). 전에는 「지원하지 않는 G66」이라 자리만 그렸다.
+   * 530차: G66.1 P… L… <인수>(블록마다 부르기)는 이 블록에서 바로 부르고, 그 뒤 G67까지 같은 깊이의 블록마다 그 블록의 낱말만 인수로 다시 부른다
+   * (mfgrobots 같은 글 — G66.1 줄 N050이 첫 포켓을 깎고 「In line N055, the value of local variable #24 (X) becomes 10.0」, 지역 변수는 M99에서 비워진다.
+   * 블록의 O·N·G만 처리하고 나머지 낱말은 G65 인수처럼 본다는 것은 검색 요지 — 블록의 G는 G67만 읽는다). 전에는 「지원하지 않는 G66.1」
    */
   protected modalMacro(blk: Block, line: number): void {
     this.g66 = null;
+    const each = blk.hasG(661);
     if (!blk.has[LP]) {
-      this.w.add('G66에 P가 없음', line);
+      this.w.add(each ? 'G66.1에 P가 없음' : 'G66에 P가 없음', line);
       return;
     }
     const prog = Math.round(blk.val[LP]!);
     const start = this.buildOIndex().get(prog);
     if (start === undefined) {
+      const mac = prog >= 9000 && prog <= 9999;
       this.missingProgram(
         `O${prog}`,
-        prog >= 9000 && prog <= 9999 ? `G66 P${prog}: O${prog}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음` : `G66 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`,
+        each
+          ? mac
+            ? `G66.1 P${prog}: O${prog}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음`
+            : `G66.1 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`
+          : mac
+            ? `G66 P${prog}: O${prog}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음`
+            : `G66 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`,
         line,
       );
       return;
     }
-    this.g66 = { start, reps: blk.has[LL] ? Math.round(blk.val[LL]!) : 1, locals: this.macroArgs(blk), depth: this.stack.length };
+    this.g66 = { start, reps: blk.has[LL] ? Math.round(blk.val[LL]!) : 1, locals: this.macroArgs(blk), depth: this.stack.length, each };
+    if (each) this.modalMacroCall(line);
   }
 
-  /** 529차: G66이 건 매크로를 부른다(이동 블록 뒤 — 돌아오는 곳은 다음 블록) */
-  protected modalMacroCall(line: number): void {
+  /** 529차: G66이 건 매크로를 부른다(이동 블록 뒤 — 돌아오는 곳은 다음 블록). 530차: G66.1은 그 블록의 인수(locals)로 */
+  protected modalMacroCall(line: number, locals = this.g66!.locals): void {
     const m = this.g66!;
     if (this.stack.length >= MAX_CALL_DEPTH) {
       this.w.add('부프로그램 호출이 너무 깊음 — 멈춤', line);
       this.ended = true;
       return;
     }
-    this.stack.push({ kind: 'g65', ret: this.pc, start: m.start + 1, reps: m.reps, locals: new Map(m.locals), named: new Map() });
+    this.stack.push({ kind: 'g65', ret: this.pc, start: m.start + 1, reps: m.reps, locals: new Map(locals), named: new Map() });
     this.pc = m.start + 1;
   }
 

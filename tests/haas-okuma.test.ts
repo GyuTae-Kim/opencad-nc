@@ -46,8 +46,11 @@ describe('Okuma OSP', () => {
     expect(looksOkuma(text)).toBe(true);
     expect(looksOkuma('%\nO1000\nG0 X0\nG15\nM30')).toBe(false);
     const p = parseGcode(text, { workOffsets: { G55: [100, 0, 0] }, initialPosition: [0, 0, 60] });
-    expect(p.notices).toEqual([{ kind: 'dialect', dialect: 'okuma' }]);
+    // 530차: CALL O100은 부르기로 읽어 같은 글에 없는 O100을 M98처럼 「찾지 못함」으로 알린다(전에는 「읽을 수 없는 블록」)
+    expect(p.notices?.map((n) => n.kind)).toEqual(['dialect', 'missing-program']);
+    expect(p.notices?.[0]).toEqual({ kind: 'dialect', dialect: 'okuma' });
     expect(p.warnings.some((w) => w.includes('Okuma OSP 프로그램으로 보임'))).toBe(true);
+    expect(p.warnings.some((w) => w.endsWith('CALL O100: O100을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음'))).toBe(true);
     expect(Array.from(p.moves.wcs)).toEqual([1]);
   });
 });
