@@ -61,6 +61,8 @@
  *
  * 537차: ⑳에 그 틀로 고친 것 — Sinumerik 선반의 지름·반지름 지정(DIAMON·DIAMOF·X=DAC·DIC·RAC·RIC(…))으로 적은 같은 길(선반 판별·Siemens 표지),
  * ISO로 읽는 글의 홀로 선 `L10`(알림), 표지 없는 .MPF의 MSG("…")·MSG ("…")·SPOS=(Siemens 꼴)
+ *
+ * 538차: ㉑에 그 틀로 고친 것 — Sinumerik 주축 위치의 배열 꼴 SPOS[n]=·SPOSA[n]=(= SPOS= — 알림 없음), 다른 확장자의 MSG("…")(Siemens 표지)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -1777,8 +1779,8 @@ describe('⑳-3 표지 없는 .MPF·.SPF의 MSG("…")·SPOS=', () => {
         const p = program(t, n);
         expect([t, n, p.dialect, warns(p)]).toEqual([t, n, 'siemens', ['단위 코드(G70/G71)가 없어 mm로 봄']]);
         expect(timed(p)).toEqual(timed(program(`R1=0\n${t}`, n)));
-        // 확장자가 다르면 전과 같이 ISO(536차 결정)
-        expect(program(t, 'a.nc').dialect).toBe('iso');
+        // 확장자가 다르면 전과 같이 ISO(536차 결정) — 538차: MSG("…")는 표지라 확장자와 상관없이 Siemens(㉑-2)
+        expect(program(t, 'a.nc').dialect).toBe(t.includes('MSG') ? 'siemens' : 'iso');
       }
   });
   it('따옴표 없는 MSG (글)(Okuma)·괄호 주석 안의 (MSG "…")(Fagor)는 전과 같이 주석 — .MPF여도 ISO, .nc와 같은 결과(가드)', () => {
@@ -1786,5 +1788,47 @@ describe('⑳-3 표지 없는 .MPF·.SPF의 MSG("…")·SPOS=', () => {
       expect([t, program(t, 'PART.MPF').dialect]).toEqual([t, 'iso']);
       expect(whole(read('PART.MPF', t))).toEqual(whole(read('a.nc', t)));
     }
+  });
+});
+
+describe('㉑-1 Sinumerik 주축 위치 SPOS[n]=·SPOSA[n]=', () => {
+  const body = (pre: string): string => `G17 G90 G71\nT1 D1\nM6\nS1000 M3\n${pre}G0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n`;
+  it('배열 꼴 SPOS[1]=90·SPOSA[2]=ACN(0)도 SPOS=0처럼 알리지 않고 같은 길·시간 — 주축 정위치는 길을 바꾸지 않는다(전에는 이 꼴만 「Siemens 낱말 \'SPOS\'은(는) 무시함」)', () => {
+    const base = program(body('SPOS=0\n'), 'PART.MPF');
+    expect([base.dialect, warns(base)]).toEqual(['siemens', []]);
+    for (const pre of ['SPOS[1]=90\n', 'SPOSA[1]=90\n', 'SPOS[2]=ACN(0)\n', 'N5 SPOS[1]=DC(180) SPOS[2]=IC(90)\n', '']) {
+      const p = program(`R1=0\n${body(pre)}`);
+      expect([pre, p.dialect, warns(p)]).toEqual([pre, 'siemens', []]);
+      expect(timed(p)).toEqual(timed(base));
+    }
+  });
+  it('다른 배열 꼴 FA[X]=·ACC[X]=는 전과 같이 「무시함」(위치 축 이송·가속은 시간을 바꿀 수 있음 — 가드)', () => {
+    const p = program(`R1=0\n${body('FA[X]=1000\nACC[X]=50\n')}`);
+    expect(warns(p)).toEqual(["Siemens 낱말 'FA'은(는) 무시함", "Siemens 낱말 'ACC'은(는) 무시함"]);
+  });
+});
+
+describe('㉑-2 다른 확장자의 Sinumerik 알림 MSG("…")', () => {
+  const body = (pre: string, post = ''): string => `G17 G90\n${pre}T1 D1\nM6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\n${post}M30\n`;
+  it('MSG("…")·MSG ("…")가 든 .nc·.txt도 Siemens — R 변수 표지를 단 글·.MPF와 같은 길과 경고(전에는 ISO로 읽혀 그 줄마다 「읽을 수 없는 블록 — 알 수 없는 식 \'SG\'」)', () => {
+    for (const t of [body('MSG("ROUGH")\n'), body('N5 MSG ("ROUGH" << R1)\n', 'MSG ()\n'), body('', 'MSG("DONE")\n')])
+      for (const n of ['a.nc', 'a.txt', 'PART.MPF']) {
+        const p = program(t, n);
+        expect([t, n, p.dialect, warns(p)]).toEqual([t, n, 'siemens', ['단위 코드(G70/G71)가 없어 mm로 봄']]);
+        expect(timed(p)).toEqual(timed(program(`R1=0\n${t}`, n)));
+      }
+  });
+  it('O 번호 줄·# 변수·M98 P(Fanuc 표지)가 든 글의 MSG("…")는 표지 하나라 전과 같이 그 줄이 없는 글의 방언, 따옴표 없는 MSG (글)·괄호 주석 안 (MSG "…")는 주석 그대로(가드)', () => {
+    const got = [`O1\n${body('MSG("ROUGH")\n')}`, `#1=5\n${body('MSG("ROUGH")\n')}`, `M98 P100\n${body('MSG("ROUGH")\n')}`, body('MSG (CHECK TOOL)\n'), body('(MSG "ROUGH")\n')].map((t) => [
+      program(t, 'a.nc').dialect,
+      program(t.replace(/^.*MSG.*\n/m, ''), 'a.nc').dialect,
+    ]);
+    expect(got).toEqual([
+      ['fanuc', 'fanuc'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+    ]);
   });
 });

@@ -2889,13 +2889,25 @@ export class NcViewerApp implements PanelHost {
     this.renderToolbar();
   }
 
-  /** 한 이동씩 앞·뒤로(delta, Shift면 10). 전체 경로를 보고 있으면 앞으로는 처음부터, 뒤로는 끝부터 */
+  /**
+   * 한 이동씩 앞·뒤로(delta, Shift면 10). 전체 경로를 보고 있으면 앞으로는 처음부터, 뒤로는 끝부터.
+   * 538차: 재생 자리는 이동 끝 사이에 있을 수 있다 — 처음(0초, 첫 이동 앞)·시간 막대로 옮기거나 재생을 멈춘 이동 가운데. 다음 이동은 지금 이동의 끝(처음이면 첫 이동의 끝),
+   * 이전 이동은 앞 이동의 끝이고 첫 이동 앞이면 처음(처음 단추와 같은 자리). 전에는 이동 번호만 보고 세어 처음 → 다음 이동이 첫 이동을 건너뛰어 둘째 이동 끝으로,
+   * 이동 가운데의 다음 이동이 그 이동의 끝을 건너뛰었고, 처음·첫 이동 가운데의 이전 이동은 첫 이동 끝으로 시간을 앞으로 옮겼다
+   */
   stepMove(delta: number): void {
     const d = this.doc;
-    if (!d?.nc) return;
-    const cur = playPosition(d);
-    const target = stepTarget(cur ? cur.move : -1, delta, d.nc.moves.count);
-    if (target < 0) return;
+    if (!d?.nc || !d.nc.moves.count) return;
+    const cur = d.playSec === null ? null : playPosition(d);
+    const n = d.nc.moves.count;
+    // 끝난 마지막 이동(-1 = 처음 — 0초에 걸음으로 간 시간 0 이동은 그 이동이 끝난 자리라 처음이 아님)
+    const done = !cur ? -1 : cur.frac === 0 && d.playSec! <= 0 ? -1 : cur.frac < 1 ? cur.move - 1 : cur.move;
+    const target = !cur ? stepTarget(-1, delta, n) : delta > 0 ? Math.min(n - 1, done + delta) : cur.frac < 1 ? done + 1 + delta : done + delta;
+    if (target < 0) {
+      this.stopPlay();
+      this.seek(0);
+      return;
+    }
     this.seekMove(target);
     // 코드 보기도 그 줄로(고른 줄은 그대로 두지 않고 따라간다)
     this.selectLine(d.nc.moves.line[target]!, [target], true);

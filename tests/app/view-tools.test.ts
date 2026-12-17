@@ -1711,3 +1711,134 @@ describe('낮은 창의 패널 시트(186차)', () => {
     expect([...lows, ...others].map(applies)).toEqual([true, true, true, true, true, true, false, false, false, true, false]);
   });
 });
+
+describe('538차 같은 재생 자리로 가는 두 길 — 처음·시간 막대·멈춘 이동 가운데에서 한 이동씩', () => {
+  // 이동 일곱(줄 5·6·7·9·10·11·12 — 1부터): 끝 시각 11·41·61·61.1·68.1·98.1·98.3초. 시간 0 이동이 맨 앞인 글은 아래 셋째 시험
+  const PROG = 'G21 G17 G90\nT1 M6\nS1000 M3\nG0 X0 Y0 Z10\nG1 Z-1 F60\nX30\nY20\nT2 M6\nG0 X10 Y10 Z5\nG1 Z-2 F60\nX40\nG0 Z30\nM30\n';
+  /** 재생 자리가 보이는 곳 모두: 재생 시각·3D 그리기 한도·공구 표시·고른 줄·패널 막대 시간 글과 줄·재생 띠 시간 글·막대 값 */
+  const seen = (root: HTMLElement): unknown[] => {
+    const v = fake.FakeViewer.last!;
+    const s = window.opencadApp!.state;
+    return [
+      s.playSec === null ? null : Math.round(s.playSec * 1000),
+      v.limit,
+      v.marker?.map((x) => Math.round(x * 1000) / 1000) ?? null,
+      s.selLine,
+      root.querySelector('.panel .play-info')!.textContent,
+      root.querySelector<HTMLInputElement>('.panel input[aria-label="재생 위치"]')!.value,
+    ];
+  };
+  /** 전체 경로에서 다음 이동을 k + 1번(= 이동 k가 끝난 자리) */
+  const walked = async (k: number): Promise<unknown[]> => {
+    const { app, root } = makeApp();
+    await open(app, 'w.nc', PROG);
+    for (let i = 0; i <= k; i++) window.opencadApp!.stepMove(1);
+    return seen(root);
+  };
+  const slide = (root: HTMLElement, value: string): void => {
+    const range = root.querySelector<HTMLInputElement>('.panel input[aria-label="재생 위치"]')!;
+    range.value = value;
+    range.dispatchEvent(new Event('input'));
+  };
+  const press = (key: string): void => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+  it('처음(0초) → 다음 이동은 첫 이동이 끝난 자리 — 전체 경로 → 다음 이동과 같은 자리·시계·줄(전에는 첫 이동을 건너뛰어 둘째 이동 끝 0:41.0), 처음 → 이전 이동은 처음 그대로(전에는 첫 이동 끝으로 시간이 앞으로)', async () => {
+    const first = await walked(0);
+    expect(first).toEqual([11000, 0, [0, 0, -1], 4, '0:11.0 / 1:38.3줄 5', '112']);
+    const { app, root } = makeApp();
+    await open(app, 'w.nc', PROG);
+    const api = window.opencadApp!;
+    // 패널 「처음」 단추·재생 띠 「처음으로」·다음 이동 단추·→ 키
+    root.querySelector<HTMLButtonElement>('.panel button[title="처음으로"]')!.click();
+    const start = seen(root);
+    expect(start).toEqual([0, 0, [0, 0, 10], -1, '0:00.0 / 1:38.3줄 5', '0']);
+    root.querySelector<HTMLButtonElement>('.panel button[title^="다음 이동"]')!.click();
+    expect(seen(root)).toEqual(first);
+    api.seek(0);
+    press('ArrowRight');
+    expect(seen(root)).toEqual(first);
+    // 처음 → 이전 이동(단추·← 키): 처음 그대로(고른 줄만 앞 걸음 것)
+    api.seek(0);
+    root.querySelector<HTMLButtonElement>('.panel button[title^="이전 이동"]')!.click();
+    expect(seen(root)).toEqual([0, 0, [0, 0, 10], 4, '0:00.0 / 1:38.3줄 5', '0']);
+    press('ArrowLeft');
+    expect(seen(root)).toEqual([0, 0, [0, 0, 10], 4, '0:00.0 / 1:38.3줄 5', '0']);
+    // 처음 → 다음 → 이전은 처음으로 돌아온다(전에는 둘째 이동 끝 → 첫 이동 끝)
+    api.stepMove(1);
+    api.stepMove(-1);
+    expect(seen(root)[0]).toBe(0);
+  });
+
+  it('시간 막대로 옮기거나 재생을 멈춘 이동 가운데에서 다음 이동은 그 이동의 끝, 이전 이동은 앞 이동의 끝(첫 이동 가운데면 처음) — 걸어서 간 자리와 같은 자리·시계·줄(전에는 다음 이동이 그 이동의 끝을 건너뜀)', async () => {
+    const want = [await walked(1), await walked(2), await walked(4), await walked(5)];
+    const { app, root } = makeApp();
+    await open(app, 'w.nc', PROG);
+    const api = window.opencadApp!;
+    // 막대 500(49.2초 — 셋째 이동 가운데)·900(88.5초 — 여섯째 이동 가운데)
+    slide(root, '500');
+    expect(api.state.playSec! > 41 && api.state.playSec! < 61).toBe(true);
+    root.querySelector<HTMLButtonElement>('.panel button[title^="다음 이동"]')!.click();
+    expect(seen(root)).toEqual(want[1]);
+    slide(root, '500');
+    press('ArrowLeft');
+    expect(seen(root)).toEqual(want[0]);
+    slide(root, '900');
+    press('ArrowRight');
+    expect(seen(root)).toEqual(want[3]);
+    slide(root, '900');
+    root.querySelector<HTMLButtonElement>('.panel button[title^="이전 이동"]')!.click();
+    expect(seen(root)).toEqual(want[2]);
+    // 재생 띠(패널을 닫음)의 막대·버튼도 같은 길
+    api.togglePanel(false);
+    const strip = root.querySelector<HTMLElement>('.play-strip')!;
+    const sr = strip.querySelector<HTMLInputElement>('input[aria-label="재생 위치"]')!;
+    sr.value = '500';
+    sr.dispatchEvent(new Event('input'));
+    strip.querySelector<HTMLButtonElement>('button[aria-label="다음 이동"]')!.click();
+    expect(seen(root).slice(0, 4)).toEqual(want[1].slice(0, 4));
+    expect(strip.querySelector('.ps-time')!.textContent).toBe((want[1][4] as string).replace(/줄.*$/, ''));
+    // 첫 이동 가운데(막대 100 — 9.8초)의 이전 이동은 처음(전에는 첫 이동 끝 11초로 앞으로)
+    api.togglePanel(true);
+    slide(root, '100');
+    press('ArrowLeft');
+    expect(seen(root)[0]).toBe(0);
+    // 재생하다 멈춘 이동 가운데(셋째 이동 49.2초에 멈춤 — 막대와 같은 seek) → 다음 이동
+    api.seek(49.2);
+    app.togglePlay();
+    app.togglePlay();
+    expect(api.state.playing).toBe(false);
+    press('ArrowRight');
+    expect(seen(root)).toEqual(want[1]);
+  });
+
+  it('시간 0 이동(이송 속도 없는 G1 — 시간에서 뺌)이 맨 앞이어도 처음 → 다음 이동은 그 이동부터 하나씩 — 멈추지 않고 다음 이동으로 간다, Shift+→·Shift+←는 열 걸음(처음에서 끝남)', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'z.nc', 'G21 G17 G90\nT1 M6\nS1000 M3\nG0 X0 Y0 Z10\nG1 Z5\nG1 Z-1 F60\nX30\nM30\n');
+    const api = window.opencadApp!;
+    const tl = (app as unknown as { doc: { nc: { timeline: Float64Array } } }).doc.nc.timeline;
+    expect([...tl].map((t) => Math.round(t * 1000))).toEqual([0, 6000, 36000]);
+    api.seek(0);
+    const got: [number | null, number | null][] = [];
+    for (let i = 0; i < 4; i++) {
+      api.stepMove(1);
+      got.push([api.state.playSec === null ? null : Math.round(api.state.playSec * 1000), fake.FakeViewer.last!.limit]);
+    }
+    expect(got).toEqual([
+      [0, 0],
+      [6000, 1],
+      [36000, 2],
+      [36000, 2],
+    ]);
+    api.stepMove(-1);
+    api.stepMove(-1);
+    expect([api.state.playSec, fake.FakeViewer.last!.limit]).toEqual([0, 0]);
+    // 시간 0 이동의 끝 → 이전 이동은 처음(0초 — 시간 0 이동은 끝난 것으로 그리고 공구는 둘째 이동 앞)
+    api.stepMove(-1);
+    expect([api.state.playSec, fake.FakeViewer.last!.limit]).toEqual([0, 1]);
+    api.stepMove(10);
+    expect(Math.round(api.state.playSec! * 1000)).toBe(36000);
+    api.stepMove(-10);
+    expect(api.state.playSec).toBe(0);
+    expect(root.querySelector<HTMLInputElement>('.panel input[aria-label="재생 위치"]')!.value).toBe('0');
+  });
+});
