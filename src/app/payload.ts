@@ -50,9 +50,11 @@ export function checkNcInput(name: string, bytes: Uint8Array): { ok: true; kind:
   if (looksBinary(bytes.subarray(0, 4096))) return { ok: false, message: BINARY_MESSAGE };
   const n = kindName(name);
   const kind = detectNcFormat(n, bytes);
-  if (!kind) {
+  const ext = extOf(n);
+  // 540차: .xml은 G-code 확장자가 아니라 'gcode'는 내용 셈(G·M 낱말 셋·축 셋)에서만 온다 — 재질 문서의 CDATA처럼 그 글자가 섞인 XML이
+  // 빈 G-code 문서(줄마다 「읽을 수 없는 블록」)로 열렸다. 다른 XML처럼 거절한다
+  if (!kind || (kind === 'gcode' && XML_EXTENSIONS.includes(ext))) {
     // XML인데 PGI·KDT XML이 아니면 G-code로 읽지 않는다(.xml은 확장자만으로 정하지 않는다)
-    const ext = extOf(n);
     const root = xmlRootName(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)));
     if (ext === 'mprx' || ext === 'mprxe' || (root && /mpr|woodwop/i.test(root))) return { ok: false, message: MPRX_MESSAGE };
     if (root || XML_EXTENSIONS.includes(ext)) return { ok: false, message: OTHER_XML_MESSAGE };

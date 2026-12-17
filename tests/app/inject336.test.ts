@@ -180,6 +180,7 @@ ${cads}
 `;
 /** 옆 구멍(TypeNo 2 — Quadrant로 옆면, 모르면 원점 X1 = 0이라 왼쪽면) */
 const sideHole = (q: string): string => `<CAD><TypeNo>2</TypeNo><TypeName>Horizontal Hole</TypeName><X1>0</X1><Y1>100</Y1><Z1>9</Z1><Depth>20</Depth><Diameter>8</Diameter><Quadrant>${q}</Quadrant><Enable>1</Enable></CAD>`;
+// 540차: 이름이 표에 없으면 번호로 가르므로(103 = BohrHoriz) 매크로 constructor·__proto__는 표에 없는 번호(153·104)로 — 이름이 표의 물려받은 함수를 종류로 받지 않는지만 본다
 const MPR = `[H
 VERSION="4.0 Alpha"
 INCH="0"
@@ -208,7 +209,7 @@ __proto__="3"
 constructor="4"
 MNM="${IMG}"
 
-<103 \\constructor\\
+<153 \\constructor\\
 XA="10"
 YA="10"
 
