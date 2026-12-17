@@ -1755,11 +1755,13 @@ export class Runner extends NcEmitter {
   /**
    * 47차: 한 축 대칭(보정 평면 안 방향이 바뀐 변환) 아래의 반경 보정 쪽. Siemens는 설명서(Fundamentals 6FC5398-1BP40-3BA1, 03/2013, 12.7절 349~350쪽 —
    * 대칭이면 컨트롤러가 G41/G42와 G2/G3을 새 가공 방향에 맞게 바꿈)대로 뒤집는다. 다른 방언(G51.1·음수 배율)은 공개 설명서 근거를 찾지 못해
-   * 프로그램 쪽 그대로 두고 알린다
+   * 프로그램 쪽 그대로 두고 알린다.
+   * 534차: Haas 거울(G101·G51.1)도 뒤집는다 — Haas G 코드 설명(G101·G100 쪽)의 검색 요지: X·Y 가운데 한 축만 거울이면 컨트롤러가 G41/G42와 G02/G03을
+   * 스스로 바꾸고(climb G41 → conventional G42), 공구는 자른 면의 반대쪽을 따라감. 거울 없이 음수 배율만이면 근거가 없어 그대로 알린다
    */
   protected override compMirrored(plane: number, line: number): boolean {
     if (!this.xf || affinePlane(this.xf, plane).sign > 0) return false;
-    if (this.dialect === 'siemens') return true;
+    if (this.dialect === 'siemens' || (this.dialect === 'haas' && this.mirrorXf)) return true;
     this.w.add('한 축 대칭(G51.1·음수 배율) 아래의 반경 보정(G41/G42) — 보정 쪽은 프로그램 그대로 셈(뒤집는 근거를 찾지 못함)', line);
     return false;
   }
@@ -3041,15 +3043,25 @@ export class Runner extends NcEmitter {
       this.emit(MOVE_FEED, e[0]!, e[1]!, e[2]!, line);
       return;
     }
-    const info = this.xfPlane(this.plane);
+    this.arcProg(this.plane, sP, eP, g.c, g.sweep, line, 0, g);
+  }
+
+  /**
+   * 좌표 변환이 켜진 동안 프로그램 좌표의 호(시작 sP·끝 eP·중심 cP·중심각 sweep)를 옮겨 그린다(거울이면 방향을 바꾼다). g를 주면 그 호의 기하 알림도.
+   * 534차: arcXf에서 떼어 G12·G13 원형 포켓도 쓴다
+   */
+  protected arcProg(plane: number, sP: number[], eP: number[], cP: readonly number[], sweep: number, line: number, flags = 0, g?: { half: boolean; spiral: boolean }): void {
+    const e = [0, 0, 0];
+    this.toDisplay(eP, e);
+    const info = this.xfPlane(plane);
     const c = [0, 0, 0];
-    this.toDisplay(g.c, c);
+    this.toDisplay(cP, c);
     // 418차·421차: 옮긴 중심·끝점으로 셈 — 돌리거나 키운 뒤 한도를 넘어 그리지 않을 호에는 「반원으로 그림」·「나선형으로 이어 그림」을 내지 않는다
-    if ((g.half || g.spiral) && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.arcNotes(g, line);
+    if (g && (g.half || g.spiral) && this.arcFits(plane, c, sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.arcNotes(g, line);
     if (!info.keeps) {
       // 회전 평면과 원호 평면이 다르면 원호가 기울어진다 — 잘게 나눈 직선으로
       const pts: number[] = [];
-      const n = arcPoints(sP, eP, g.c, this.plane, g.sweep, Math.PI / 36, pts);
+      const n = arcPoints(sP, eP, cP, plane, sweep, Math.PI / 36, pts);
       const q: number[] = [];
       const d = [0, 0, 0];
       for (let k = 0; k < n; k++) {
@@ -3060,12 +3072,12 @@ export class Runner extends NcEmitter {
       let fits = false;
       for (let k = 0; k < n && !fits; k++) fits = this.lineFits(q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!);
       if (fits) this.w.add('좌표 회전 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
-      for (let k = 0; k < n; k++) this.emit(MOVE_FEED, q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!, line);
+      for (let k = 0; k < n; k++) this.emit(MOVE_FEED, q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!, line, flags);
       return;
     }
     // 420차: 그릴 호(arcFits)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만
-    if (!info.uniform && this.arcFits(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
-    this.emitArc(this.plane, c, g.sweep * info.sign, e[0]!, e[1]!, e[2]!, line);
+    if (!info.uniform && this.arcFits(plane, c, sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.w.add('축마다 다른 배율의 원호는 타원 대신 반지름이 바뀌는 호로 그림', line);
+    this.emitArc(plane, c, sweep * info.sign, e[0]!, e[1]!, e[2]!, line, flags);
   }
 
   /** 418·421차: 그릴 호(부르는 쪽이 arcFits로 본 것)의 기하 알림 — 차례는 전과 같이 나선 → 반원 */
@@ -3563,25 +3575,40 @@ export class Runner extends NcEmitter {
       ringCap = r < rk - 1e-9;
     } else if (blk.has[LK]) radii.push(r1);
     radii.push(rk);
-    const path = radii.map((r) => r - tr!).filter((r) => r > 1e-9);
+    // 534차: 좌표 변환(거울·배율·회전) 아래에서는 원을 프로그램 좌표에서 정해 옮긴다(arcProg — 풀어 쓴 G1·G2/G3과 같은 길). 전에는 중심 자리만 옮기고
+    // 들어가는 직선은 표시 +X, 도는 방향·포켓 반지름은 그대로였다. 공구 반지름은 G41/G42 보정처럼 배율을 받지 않는다(표시 반지름 = 포켓 반지름 × 배율 − 공구 반지름)
+    const xf = this.xf;
+    const k = xf ? affinePlane(xf, 0).scale : 1;
+    const path = radii.map((r) => r * k - tr!).filter((r) => r > 1e-9).map((r) => r / k);
     if (!path.length) {
       this.w.add(`${name} 원형 포켓: 공구가 포켓보다 큼 — 그리지 않음`, line);
       return;
     }
     const loops = Math.max(1, blk.has[LL] ? Math.round(blk.val[LL]!) : 1);
-    const cx = this.pos[0]!;
-    const cy = this.pos[1]!;
-    let z = this.pos[2]!;
+    const c0 = xf ? this.progPos() : this.pos;
+    const cx = c0[0]!;
+    const cy = c0[1]!;
+    let z = c0[2]!;
     const zStep = blk.has[LZ] ? blk.val[LZ]! * this.axScale[2]! : 0;
+    const sweep = ccw ? Math.PI * 2 : -Math.PI * 2;
+    const at = [0, 0, 0];
+    const go = (x: number, y: number): void => {
+      at[0] = x;
+      at[1] = y;
+      at[2] = z;
+      if (xf) this.toDisplay(at, at);
+      this.emit(MOVE_FEED, at[0]!, at[1]!, at[2]!, line, FLAG_CYCLE);
+    };
     const more = this.blockLoop();
     for (let n = 0; n < loops && more(); n++) {
-      if (blk.has[LZ]) z = this.absolute ? zStep + this.off[2]! : z + zStep;
-      this.emit(MOVE_FEED, cx, cy, z, line, FLAG_CYCLE);
+      if (blk.has[LZ]) z = this.absolute ? zStep + (xf ? 0 : this.off[2]!) : z + zStep;
+      go(cx, cy);
       for (const r of path) {
-        this.emit(MOVE_FEED, cx + r, cy, z, line, FLAG_CYCLE);
-        this.emitArc(0, [cx, cy, z], ccw ? Math.PI * 2 : -Math.PI * 2, cx + r, cy, z, line, FLAG_CYCLE);
+        go(cx + r, cy);
+        if (xf) this.arcProg(0, [cx + r, cy, z], [cx + r, cy, z], [cx, cy, z], sweep, line, FLAG_CYCLE);
+        else this.emitArc(0, [cx, cy, z], sweep, cx + r, cy, z, line, FLAG_CYCLE);
       }
-      this.emit(MOVE_FEED, cx, cy, z, line, FLAG_CYCLE);
+      go(cx, cy);
     }
     if (ringCap) this.guardStop(`${name}: 원이 ${RING_MAX}개를 넘어 그 뒤 원은 건너뛰고 마무리 원으로 감`, line);
     this.known = 7;

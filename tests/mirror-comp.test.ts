@@ -4,6 +4,7 @@
 //   대칭이면 컨트롤러가 경로 보정 명령(G41/G42)과 원호 방향(G2/G3)을 새 가공 방향에 맞게 바꾼다.
 // - Heidenhain: TNC 310 사용 설명서(4/2003) 8.6절 140쪽 사이클 8 — 한 축 대칭이면 가공 방향이 바뀌고, 두 축이면 그대로.
 // - Fanuc 계열(G51.1·음수 배율): 공개 설명서 근거를 찾지 못해 프로그램 쪽 그대로 두고 알린다.
+// - Haas 거울(G101·G51.1, 534차): Haas G 코드 설명(G101·G100 쪽)의 검색 요지 — 한 축 거울이면 컨트롤러가 G41/G42와 G02/G03을 바꾼다. 거울 없는 음수 배율은 그대로 알림.
 // 윤곽은 직접 만든 합성 프로그램(설명서 예 1의 부프로그램 네 번 부르기 꼴만 따름)
 import { describe, expect, it } from 'vitest';
 import { ncCompPath, type NcCompPath } from '../src/comp';
@@ -115,14 +116,18 @@ describe('대칭 아래 반경 보정 쪽(47차)', () => {
     expect(noMove(pieces(ncCompPath(two)))).toEqual(flip(base, [-1, -1, 1], 1));
   });
 
-  it('Fanuc 계열 G51.1(한 축)·음수 배율: 보정 쪽은 프로그램 그대로 두고 알림, 두 축은 알리지 않음', () => {
+  it('Fanuc 계열 G51.1(한 축)·음수 배율: 보정 쪽은 프로그램 그대로 두고 알림, 두 축은 알리지 않음 — Haas 거울은 뒤집음(534차)', () => {
     const F = (m: string, dialect: 'fanuc' | 'haas' = 'fanuc'): NcProgram =>
       parseGcode(`G21 G90 G17\nT1 M6\nS1000 M3\n${m}\nG0 X10 Y10 Z5\nG1 Z-2 F500\nG41 D1 G1 X20 Y10\nX60\nG3 X70 Y20 R10.\nG1 Y50\nX20\nY10\nG40 G1 X10 Y5\nG0 Z50\nM30`, { dialect, initialPosition: [0, 0, 50], toolTable: T5 });
     const W = '한 축 대칭(G51.1·음수 배율) 아래의 반경 보정(G41/G42) — 보정 쪽은 프로그램 그대로 셈(뒤집는 근거를 찾지 못함)';
-    for (const p of [F('G51.1 X0'), F('G51 X0 Y0 I-1. J1.'), F('G51.1 Y0', 'haas')]) {
+    for (const p of [F('G51.1 X0'), F('G51 X0 Y0 I-1. J1.'), F('G51 X0 Y0 I-1. J1.', 'haas')]) {
       expect(p.warnings.map((w) => w.replace(/^\d+번 줄: /, ''))).toContain(W);
       expect(p.compRuns![0]!.mirror).toBeUndefined();
     }
+    // 534차: Haas 거울은 쪽을 바꿔 대칭 경로(알림 없음)
+    const haas = F('G51.1 Y0', 'haas');
+    expect([haas.compRuns![0]!.mirror, haas.warnings.some((w) => w.includes('한 축 대칭'))]).toEqual([true, false]);
+    expect(noMove(pieces(ncCompPath(haas)))).toEqual(flip(pieces(ncCompPath(F('', 'haas'))), [1, -1, 1], -1));
     expect(F('G51.1 X0 Y0').warnings.some((w) => w.includes('한 축 대칭'))).toBe(false);
     expect(F('G51.1 Z0').warnings.some((w) => w.includes('한 축 대칭'))).toBe(false);
     for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) expect(translate(W, code), code).not.toMatch(/[가-힣]/);
