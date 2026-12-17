@@ -367,6 +367,21 @@ describe('판별·장면·화면', () => {
     expect(checkNcInput('part.mprx', enc.encode('<MprxDocument/>'))).toEqual({ ok: false, message: MPRX_MESSAGE });
   });
 
+  it('540차: G·M 낱말과 축 글자가 섞인 XML(재질 문서의 CDATA 등)도 .xml이면 G-code로 읽지 않는다', () => {
+    // 전에는 내용 셈(G·M 낱말 셋·축 셋)이 G-code라 하여 줄마다 「읽을 수 없는 블록 — 알 수 없는 글자 '<'」인 빈 G-code 문서로 열렸다
+    const mat = enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<materialDocument name="AM124">\n<texture><![CDATA[ G12 M45 X3 Y5 Z7 G01 ]]></texture>\n</materialDocument>\n');
+    expect(detectNcFormat('mat.xml', mat)).toBe('gcode');
+    expect(checkNcInput('mat.xml', mat)).toEqual({ ok: false, message: OTHER_XML_MESSAGE });
+    expect(() => parseForView('mat.xml', mat)).toThrow(OTHER_XML_MESSAGE);
+    const mprx = enc.encode('<?xml version="1.0"?>\n<MprxDocument>\n<c><![CDATA[ G12 M45 X3 Y5 Z7 G01 ]]></c>\n</MprxDocument>\n');
+    expect(checkNcInput('part.xml', mprx)).toEqual({ ok: false, message: MPRX_MESSAGE });
+    // 가드: 같은 글이라도 G-code 확장자·확장자 없는 이름은 전과 같이 연다(XML 뿌리를 보지 않음 — .xml만 확장자로 거절), KDT XML·PGI는 그대로
+    expect(checkNcInput('mat.nc', mat)).toEqual({ ok: true, kind: 'gcode' });
+    expect(checkNcInput('mat.txt', enc.encode('G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nX10\nM30\n'))).toEqual({ ok: true, kind: 'gcode' });
+    expect(checkNcInput('board.xml', enc.encode(XML))).toEqual({ ok: true, kind: 'xml' });
+    expect(checkNcInput('board.xml', enc.encode(PGI))).toEqual({ ok: true, kind: 'pgi' });
+  });
+
   it('장면: 기둥 포켓·홈 상자·구멍 원기둥, 노치 판 외곽선, 면에서 경로까지의 깊이 선', () => {
     const p = parsePgi(PGI);
     const s = mprToScene(p);

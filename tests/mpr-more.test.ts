@@ -205,4 +205,90 @@ WI="90"
     expect(m.group).toBe('수직 구멍');
     expect((s.points ?? []).some((q) => q.id === 'mpr-other-pos')).toBe(false);
   });
+
+  // 540차: 실제 파일에는 같은 번호에 다른 이름(영어 이름 등)을 쓴 매크로가 있다(105 Router·Aussenkonturfraesen, 101 Comment,
+  // 181 free form pocket, 100 Board Defination). 값 이름은 같은 번호의 독일어 이름과 같다. 이름이 표에 없으면 번호로 읽는다
+  const square = (id: number, x0: number, z: number): string =>
+    `]${id}\n$E0\nKP\nX=${x0}\nY=20\nZ=${z}\n\n$E1\nKL\nX=${x0 + 40}\nY=20\n\n$E2\nKL\nX=${x0 + 40}\nY=60\n\n$E3\nKL\nX=${x0}\nY=60\n\n$E4\nKL\nX=${x0}\nY=20\n\n`;
+  const renamed = `${head}<100 \\Board Defination\\\nLA="200"\nBR="100"\nDI="19"\n${square(1, 20, 19)}${square(2, 120, 0)}<101 \\Comment\\
+KM="side panel"
+
+<105 \\Router\\
+EA="1:0"
+EE="1:4"
+ZA="14"
+RK="NOWRK"
+TNO="600"
+KAT="Contour Fraesen"
+
+<105 \\Aussenkonturfraesen\\
+EA="1:0"
+EE="1:4"
+ZA="@0"
+RK="WRKL"
+TNO="1"
+
+<181 \\free form pocket\\
+EA="2:0"
+TI="-10"
+F_="STANDARD"
+
+<131 \\Drilling from below\\
+XA="40"
+YA="30"
+TI="12"
+DU="5"
+!
+`;
+
+  it('540차: 이름이 다른 같은 번호 매크로(105 Router·Aussenkonturfraesen, 101 Comment, 181 free form pocket, 100 Board Defination)를 번호로 읽는다', () => {
+    const p = parseMpr(renamed);
+    expect(p.warnings.filter((w) => w.includes('지원하지 않는 매크로'))).toEqual([]);
+    expect(p.workpiece).toMatchObject({ length: 200, width: 100, thickness: 19 });
+    expect(p.operations.map((o) => [o.macroId, o.macro, o.kind])).toEqual([
+      [101, 'Comment', 'comment'],
+      [105, 'Router', 'contour'],
+      [105, 'Aussenkonturfraesen', 'contour'],
+      [181, 'free form pocket', 'pocket'],
+      [131, 'Drilling from below', 'drillV'],
+    ]);
+    const [, router, outer, pocket, drill] = p.operations as [unknown, import('../src/mpr').MprContourOp, import('../src/mpr').MprContourOp, import('../src/mpr').MprBoxOp, import('../src/mpr').MprDrillOp];
+    // Router: ZA 수 → 윗면에서 14 아래(Z 5), 보정 없음 / Aussenkonturfraesen: ZA="@0" → 윤곽 Z 그대로, WRKL → 왼쪽 보정
+    expect(router.path!.map((q) => [q.x, q.y, q.z])).toEqual([
+      [20, 20, 5],
+      [60, 20, 5],
+      [60, 60, 5],
+      [20, 60, 5],
+      [20, 20, 5],
+    ]);
+    expect(router.comp).toBe('none');
+    expect(router.tool).toBe(600);
+    expect([outer.comp, outer.path!.every((q) => q.z === 19), outer.startElement, outer.endElement]).toEqual(['left', true, 0, 4]);
+    // free form pocket: FreiFormTasche와 같이 TI가 음수면 아랫면에서 위로 |TI|
+    expect(pocket.prism).toMatchObject({ dir: [0, 0, 1], depth: 10 });
+    // 번호 131(이름이 UfluBohr가 아님)도 아랫면에서 위로
+    expect(drill.holes).toEqual([{ start: [40, 30, 0], dir: [0, 0, 1], depth: 12 }]);
+    expect(p.stats).toMatchObject({ contourOps: 2, pockets: 1, drillOps: 1, holes: 1, other: 0 });
+    // 장면: 윤곽 가공 선 둘, 기타 가공(위치) 점 없음
+    const s = mprToScene(p);
+    expect(s.lines.filter((l) => l.group === '윤곽 가공').length).toBe(2);
+    expect((s.points ?? []).some((q) => q.id === 'mpr-other-pos')).toBe(false);
+  });
+
+  it('540차 가드: 표에 있는 이름은 번호와 상관없이 이름대로, 모르는 번호·113 아래쪽 윤곽(Unterflur-Fraesen·Router from below)은 전과 같이 지원하지 않음', () => {
+    const p = parseMpr(`${head}${board}${square(1, 20, 19)}<102 \\UfluBohr\\\nXA="40"\nYA="30"\nTI="12"\nDU="5"\n<113 \\Router from below\\\nEA="1:0"\nEE="1:4"\nZA="15"\n<113 \\Unterflur-Fraesen\\\nEA="1:0"\nEE="1:4"\nZA="6"\n<150 \\Router\\\nXA="10"\nYA="10"\n!\n`);
+    expect(p.operations.map((o) => [o.macroId, o.kind])).toEqual([
+      [102, 'drillV'],
+      [113, 'other'],
+      [113, 'other'],
+      [150, 'other'],
+    ]);
+    // 이름 UfluBohr가 이긴다(번호 102여도 아랫면)
+    expect((p.operations[0] as import('../src/mpr').MprDrillOp).holes[0]!.start).toEqual([40, 30, 0]);
+    expect(p.warnings.filter((w) => w.includes('지원하지 않는 매크로')).map((w) => w.replace(/^\d+번 줄: /, ''))).toEqual([
+      '지원하지 않는 매크로 <113 \\Router from below\\ — 목록에만 넣음',
+      '지원하지 않는 매크로 <113 \\Unterflur-Fraesen\\ — 목록에만 넣음',
+      '지원하지 않는 매크로 <150 \\Router\\ — 목록과 위치(점)만 넣음',
+    ]);
+  });
 });

@@ -241,6 +241,33 @@ const MACRO_KIND: Record<string, MprOperation['kind'] | 'workpiece' | 'freePocke
   easyedge: 'edge',
 });
 
+/**
+ * 540차: 이름이 위 표에 없을 때 번호로 찾는 표. 실제 파일에는 같은 번호에 다른 이름(영어 이름 등)을 쓴 매크로가 있고(105 Router·Aussenkonturfraesen,
+ * 101 Comment, 181 free form pocket, 100 Board Defination), 값 이름은 같은 번호의 독일어 이름과 같다(105 Router는 KAT="Contour Fraesen") — 공작물을 전부터
+ * 번호 100으로도 찾던 것과 같은 판단. 전에는 「지원하지 않는 매크로」로 목록에만 넣어 윤곽 가공을 그리지 않았다.
+ * 113(Unterflur-Fraesen·Router from below)은 표에 없다(63차 — 깊이 기준을 정할 근거 없음)
+ */
+const MACRO_KIND_BY_ID = new Map<number, MprOperation['kind'] | 'workpiece' | 'freePocket'>([
+  [100, 'workpiece'],
+  [101, 'comment'],
+  [102, 'drillV'],
+  [103, 'drillH'],
+  [105, 'contour'],
+  [109, 'groove'],
+  [112, 'pocket'],
+  [131, 'drillV'],
+  [181, 'freePocket'],
+  [188, 'edge'],
+]);
+
+/** 매크로의 갈래와 아랫면에서 뚫는 드릴인지: 이름이 표에 있으면 이름으로(전과 같음), 없으면 번호로(540차 — 131이면 아랫면) */
+function macroKind(m: { id: number; name: string }): { kind: MprOperation['kind'] | 'workpiece' | 'freePocket' | undefined; fromBottom: boolean } {
+  const name = m.name.toLowerCase();
+  const byName = MACRO_KIND[name];
+  if (byName) return { kind: byName, fromBottom: name === 'uflubohr' };
+  return { kind: MACRO_KIND_BY_ID.get(m.id), fromBottom: m.id === 131 };
+}
+
 /** 파일 전체 구멍 수 한도(Heidenhain PATTERN DEF 가공 위치 한도와 같은 값) */
 const HOLE_MAX = 100_000;
 
@@ -557,7 +584,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
     return n;
   };
   for (const m of macros) {
-    const kind = MACRO_KIND[m.name.toLowerCase()];
+    const { kind, fromBottom } = macroKind(m);
     if (kind === 'workpiece') continue;
     const p = m.params;
     const num = (key: string, dflt?: number): number | undefined => {
@@ -599,7 +626,6 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         const depth = thick > 0 ? Math.min(ti, thick) : ti;
         const shift = mi === 1 ? -((an - 1) * ab) / 2 : 0;
         // UfluBohr는 아랫면(Z 0)에서 위로, BohrVert는 윗면에서 아래로
-        const fromBottom = m.name.toLowerCase() === 'uflubohr';
         const count = holeCount(an, m.line, enabled);
         for (let k = 0; k < count; k++) {
           const d = shift + k * ab;
