@@ -796,6 +796,9 @@ export function detectLathe(head: string): boolean {
   if (/\b(?:lathe|turning|drehen|torno)\b/i.test(head)) score += 2;
   // 524차: Sinumerik 선반의 지름 지정·G96 최고 회전수(T 네 자리·G71 P Q 같은 Fanuc 표지가 없다)
   if (/\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i.test(code)) score += 2;
+  // 525차: G98·G99는 선반이면 분당·회전당 이송, 밀링이면 고정 사이클의 복귀 높이(CNCCookbook 「On a mill, G98 and G99 control the return point after a canned cycle」) —
+  // 밀링 드릴 사이클(G73·G81~G89)이 없는데 G98·G99가 있으면 이송 방식이다(전에는 G96·G97·G50 없는 `G18 G99`·`T0101` 선반 프로그램이 밀링으로 읽혀 F0.2가 mm/분)
+  if (/(?:^|[^A-Z0-9.])G\s*9[89](?![\d.])/im.test(code) && !/(?:^|[^A-Z0-9.])G\s*(?:73|8[1-9])(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)) score -= 4;
   if (/(?:^|[^A-Z0-9.])G\s*17(?!\d)/im.test(code)) score -= 2;
   return score >= 4;
@@ -1122,6 +1125,8 @@ export class Runner extends NcEmitter {
   protected rigidTap = false;
   /** 523차: 탭 사이클이 올라올 때의 회전수(Siemens CYCLE84 SST1, 0 = 내려갈 때와 같음) */
   protected tapOut = 0;
+  /** 525차: 보링·리밍 사이클이 올라올 때의 이송(Siemens CYCLE85 RFF, 표시 단위 — 0 = 내려갈 때와 같음) */
+  protected outFeed = 0;
   protected g92 = [0, 0, 0];
   protected g52 = [0, 0, 0];
   protected off = [0, 0, 0];
@@ -2249,9 +2254,14 @@ export class Runner extends NcEmitter {
     if (tapOneShot && axisGiven) {
       const s = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
       const t = this.targets(blk, false);
+      // 525차: I = 나올 때의 회전수 배수(LinuxCNC 설명서 G33.1 「optional spindle speed multiplier for faster return move」 — 전에는 읽지 않아 나오는 시간이 들어가는 시간과 같았다)
+      const back = blk.has[LI] && blk.val[LI]! > 0 ? blk.val[LI]! : 1;
       this.atLead(blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0, () => {
         this.emit(MOVE_DRILL, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
+        const sp = this.speed;
+        this.speed = sp * back;
         this.emit(MOVE_FEED, s[0]!, s[1]!, s[2]!, line, FLAG_CYCLE);
+        this.speed = sp;
       });
       this.finishAng();
       return this.endBlock(blk, line);
@@ -3152,6 +3162,7 @@ export class Runner extends NcEmitter {
         go(MOVE_DRILL, zD);
         if (code === 890 || code === 840 || code === 740) this.dwell(this.cp);
         if (this.tapOut > 0) this.speed = this.tapOut;
+        if (this.outFeed > 0) this.feed = this.outFeed;
         go(MOVE_FEED, rD);
         if (clear !== rD) go(MOVE_RAPID, clear);
         break;

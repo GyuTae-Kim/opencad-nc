@@ -1611,9 +1611,11 @@ class HRunner extends NcEmitter {
       if (up * (d - zD) > 1e-9) this.guardStop(`CYCL DEF ${c.n}: 쪼기가 ${PECK_MAX}번을 넘어 바닥에 닿기 전에 멈춤`, line);
     } else go(MOVE_DRILL, zD);
     this.dwell(dwellBottom);
-    if (c.n === 201 || c.n === 206 || c.n === 207 || c.n === 209 || c.n === 2 || c.n === 17) go(MOVE_FEED, rD);
-    if (c.n === 241) {
-      // 241 물러남(98쪽 차례 5·99쪽 Q208): 물러남 이송 Q208로 안전 거리까지(0이면 뚫는 이송 Q206, 99999 이상이면 급속)
+    if (c.n === 206 || c.n === 207 || c.n === 209 || c.n === 2 || c.n === 17) go(MOVE_FEED, rD);
+    if (c.n === 201 || c.n === 241) {
+      // 241 물러남(98쪽 차례 5·99쪽 Q208): 물러남 이송 Q208로 안전 거리까지(0이면 뚫는 이송 Q206, 99999 이상이면 급속).
+      // 525차: 201 리밍도 같다 — TNC 410 사용 설명서 127쪽 Q208 「Traversing speed of the tool in mm/min when retracting from the hole. If you enter Q208 = 0,
+      // the tool retracts at the reaming feed rate」(전에는 Q208을 읽지 않아 Q206으로 나왔다)
       const ret = Q('Q208', 0);
       if (ret > 0 && ret < 99999) this.feed = ret;
       go(ret >= 99999 ? MOVE_RAPID : MOVE_FEED, rD);
