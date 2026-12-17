@@ -1638,7 +1638,9 @@ export class NcEmitter {
     }
     const tools: NcTool[] = [];
     for (const t of this.tools.values()) {
-      if (t.number < 0 && t.moveCount === 0) continue;
+      // 535차: 공구를 부르기 전의 휴지(G4·사이클 9 — 「공구 없음」에 쌓임)는 이동이 없어도 공구 표에 남긴다. 전에는 빼서 공구 표 시간의 합이 예상 시간·재생 시계보다
+      // 그 휴지만큼 짧았다
+      if (t.number < 0 && t.moveCount === 0 && !(t.time > 0)) continue;
       const info = this.toolInfo.get(t.number);
       if (info?.diameter !== undefined) t.diameter = info.diameter;
       if (info?.name !== undefined) t.name = info.name;

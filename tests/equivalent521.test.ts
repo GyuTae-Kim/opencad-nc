@@ -49,6 +49,10 @@
  *
  * 534차: ②에 Haas G12·G13 원형 포켓 = 풀어 쓴 G1·G2/G3(거울·회전·배율 아래)을 더하고, ⑰에 그 틀로 고친 것 — 좌표 변환 아래 G12·G13의 들어가는 직선·도는 방향·반지름,
  * Haas 한 축 거울 아래 반경 보정 쪽
+ *
+ * 535차: ②에 Haas G150 G41 D = 두 배로 적은 G150(G51 배율 아래), ⑤의 「예상 시간 = 재생 시계 = 공구마다의 합」에 공구를 부르기 전 휴지를 더하고(말뭉치 1,039개를
+ * 옵션 아홉으로 연 것도 견줌 — 이동이 없어 재생 막대가 숨는 것 밖은 어긋남 0), ⑱에 그 틀로 고친 것 — G150 공구 중심 길의 공구 반지름과 배율,
+ * Fanuc 계열 G51.1 한 축 거울 아래 반경 보정 쪽, 공구를 부르기 전 휴지의 공구 표 시간
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -582,6 +586,11 @@ const SAME: Record<string, string[]> = {
     haas('G10 L12 P1 R0\nG51 X0 Y0 P2\nG0 X20 Y10\nG1 Z-1 F100\nX25\nG2 X25 Y10 I-5 J0\nG1 X20\nG50'),
     haas('G10 L12 P1 R0\nG51 X0 Y0 P2\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG50'),
   ],
+  // 535차: G150 G41 D의 공구 중심 길도 G41/G42·G12·G13처럼 공구 반지름(D1 = 1)은 배율을 받지 않는다 — 포켓·층·K는 배율을 받아 두 배로 적은 G150과 같은 길
+  'Haas G150 G41 D = 두 배로 적은 G150, 배율 G51 아래(535차)': [
+    haas('G10 L12 P1 R1\nG0 X20 Y20\nG150 X20 Y20 P100 Z-2 Q2 R2 J10 K1 G41 D1 F100\nG40', 'N100 G1 Y40\nX0\nY0\nX40\nY40\nX20\nM99\n'),
+    haas('G10 L12 P1 R1\nG51 X0 Y0 Z0 P2\nG0 X10 Y10\nG150 X10 Y10 P100 Z-1 Q1 R1 J5 K0.5 G41 D1 F100\nG40\nG50', 'N100 G1 Y20\nX0\nY0\nX20\nY20\nX10\nM99\n'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -804,6 +813,8 @@ const C201 = (q206: string, q208: string): string => `CYCL DEF 201 REAMING Q200=
 /** 527차: din과 같은 머리·끝의 Heidenhain 평문 */
 const tncDin = (body: string[]): string => ['BEGIN PGM A MM', 'TOOL CALL 1 Z S3000', 'L X+0 Y+0 Z+5 R0 FMAX M3', ...body, 'L Z+50 FMAX', 'END PGM A MM'].map((s, i) => `${i} ${s}\n`).join('');
 const DWELL9 = (v: string): string[] => ['CYCL DEF 9.0 DWELL TIME', `CYCL DEF 9.1 DWELL ${v}`];
+/** 535차: TOOL CALL 앞의 휴지 사이클 9 */
+const PRE_DWELL_TNC = ['BEGIN PGM A MM', ...DWELL9('2'), 'TOOL CALL 1 Z S3000', 'L X+10 Y+0 Z+5 R0 FMAX M3', 'L Z-1 F100', 'END PGM A MM'].map((s, i) => `${i} ${s}\n`).join('');
 /** 526차: Heidenhain 202 보링(Q214 비키는 방향, Q336 주축 각) */
 const C202 = (q206: string, q208: string, q214: string, q336 = '+0'): string =>
   `CYCL DEF 202 BORING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5 Q214=${q214} Q336=${q336}`;
@@ -971,7 +982,15 @@ describe('⑤ 같은 길은 적는 꼴과 상관없이 같은 시간이 걸린�
   });
   it('예상 시간 = 재생 시계의 끝 = 이송·급속·휴지·공구 교환의 합 = 공구마다의 시간 + 공구 교환', () => {
     const seeds = SEEDS.filter((s) => !('part' in read(s.name, s.text))).map((s) => s.text);
-    const texts = [...seeds, ...Object.values(SAME).flat(), ...Object.values(TIMES).flat(), 'O1\nG21 G90\nT1 M6\nS1000 M3\nG4 X3.\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG4 P500\nM30\n'];
+    // 535차: 공구를 부르기 전 휴지(G4·사이클 9 — 「공구 없음」 줄)
+    const texts = [
+      ...seeds,
+      ...Object.values(SAME).flat(),
+      ...Object.values(TIMES).flat(),
+      'O1\nG21 G90\nT1 M6\nS1000 M3\nG4 X3.\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG4 P500\nM30\n',
+      'O1\nG21 G90\nG4 X2.\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30\n',
+      PRE_DWELL_TNC,
+    ];
     for (const o of [{}, { machine: { toolChangeSec: 7, dogleg: true, rapidFeedMm: 3000 } }, { rotary: true }]) {
       for (const text of texts) {
         const p = opened(text, o);
@@ -1535,13 +1554,69 @@ describe('⑰-2 Haas 한 축 거울 아래 반경 보정 쪽', () => {
     expect(pieces(p)).toEqual(pieces(program(cut('', -1, 'G42', 'G2'))));
     expect(program(cut('G51.1 Y0\n', 1, 'G41', 'G3')).compRuns![0]!.mirror).toBe(true);
   });
-  it('두 축 거울은 그대로, 거울 없는 음수 배율과 Haas가 아닌 글의 G51.1은 전과 같이 프로그램 쪽 그대로 알린다', () => {
+  it('두 축 거울은 그대로, 거울 없는 음수 배율은 전과 같이 프로그램 쪽 그대로 알린다(Haas가 아닌 글의 G51.1은 535차부터 뒤집음 — ⑱-2)', () => {
     const W = '한 축 대칭(G51.1·음수 배율) 아래의 반경 보정(G41/G42) — 보정 쪽은 프로그램 그대로 셈(뒤집는 근거를 찾지 못함)';
     const two = program(cut('G101 X0. Y0.\n', 1, 'G41', 'G3'));
     expect([two.compRuns![0]!.mirror, warns(two)]).toEqual([undefined, []]);
     const neg = program(cut('G51 X0 Y0 I-1. J1.\n', 1, 'G41', 'G3'));
     expect([neg.compRuns![0]!.mirror, warns(neg)]).toEqual([undefined, [W]]);
-    const fanuc = program(mill('G10 L12 P1 R5\nG51.1 X0\nG0 X10 Y10\nG41 D1 G1 X20 Y10 F500\nX60\nG40 X70'));
-    expect([fanuc.compRuns![0]!.mirror, warns(fanuc)]).toEqual([undefined, [W]]);
+  });
+});
+
+// ───────────────────────── ⑱ 535차에 찾아 고친 해석 ─────────────────────────
+describe('⑱-1 Haas G150 반경 보정의 공구 중심 길과 G51 배율', () => {
+  const SUB20 = 'N100 G1 Y20\nX0\nY0\nX20\nY20\nX10\nM99\n';
+  const at = (pre: string, post: string, g150 = 'G150 X10 Y10 P100 Z-1 Q1 R1 G41 D1 F100'): NcProgram => program(haas(`G10 L12 P1 R1\n${pre}G0 X10 Y10\n${g150}\nG40${post}`, SUB20));
+  it('G51 P2 아래 G41 D1(반지름 1)의 층 고리는 키운 포켓(0~40) 벽에서 1 안쪽 — G41/G42·G12·G13처럼 공구 반지름은 배율을 받지 않는다(전에는 2 안쪽)', () => {
+    expect(ends(at('G51 X0 Y0 Z0 P2\n', '\nG50')).slice(3, 9)).toEqual(['G1 20 39 0', 'G1 1 39 0', 'G1 1 1 0', 'G1 39 1 0', 'G1 39 39 0', 'G1 20 39 0']);
+  });
+  it('K0.5는 포켓 치수처럼 배율을 받아 거친 층은 벽에서 1 + 1, 다듬질 고리는 1(전에는 3과 2)', () => {
+    const e = ends(at('G51 X0 Y0 Z0 P2\n', '\nG50', 'G150 X10 Y10 P100 Z-1 Q1 R1 J5 K0.5 G41 D1 F100'));
+    expect([e.slice(3, 9), e.slice(-9, -3)]).toEqual([
+      ['G1 20 38 0', 'G1 2 38 0', 'G1 2 2 0', 'G1 38 2 0', 'G1 38 38 0', 'G1 20 38 0'],
+      ['G1 20 39 -2', 'G1 1 39 -2', 'G1 1 1 -2', 'G1 39 1 -2', 'G1 39 39 -2', 'G1 20 39 -2'],
+    ]);
+  });
+  it('회전 G68과 변환 없는 G150은 전과 같다(벽에서 1)', () => {
+    expect(ends(at('', '')).slice(3, 9)).toEqual(['G1 10 19 0', 'G1 1 19 0', 'G1 1 1 0', 'G1 19 1 0', 'G1 19 19 0', 'G1 10 19 0']);
+    expect(ends(at('G68 X0 Y0 R90\n', '\nG69')).slice(3, 9)).toEqual(['G1 -19 10 0', 'G1 -19 1 0', 'G1 -1 1 0', 'G1 -1 19 0', 'G1 -19 19 0', 'G1 -19 10 0']);
+  });
+});
+
+describe('⑱-2 Fanuc 계열 G51.1 한 축 거울 아래 반경 보정 쪽', () => {
+  const pieces = (p: NcProgram): number[][] => {
+    const c = ncCompPath(p);
+    return Array.from({ length: c.count }, (_, k) => [...list(c.points.subarray(k * 6, k * 6 + 6), 6, 1e4), r(c.sweep[k]!, 1e4)]);
+  };
+  const cut = (pre: string, x: number, g41: string, g3: string, head = 'O1'): string =>
+    mill(`G10 L12 P1 R5\n${pre}G0 X${10 * x} Y10\nG1 Z-2 F500\n${g41} D1 G1 X${20 * x} Y10\nX${60 * x}\n${g3} X${70 * x} Y20 R10.\nG1 Y50\nX${20 * x}\nY10\nG40 G1 X${10 * x} Y5`).replace('O1\n', `${head}\n`);
+  it('G51.1 X0 아래 G41은 G42로 바꿔 깎는 것처럼 — 손으로 뒤집어 쓴 G42·G2와 같은 공구 중심 경로, 알림 없음(전에는 프로그램 쪽 그대로 셈하고 알림)', () => {
+    const p = program(cut('G51.1 X0\n', 1, 'G41', 'G3'));
+    expect([p.dialect, p.compRuns![0]!.mirror, warns(p)]).toEqual(['fanuc', true, []]);
+    expect(pieces(p)).toEqual(pieces(program(cut('', -1, 'G42', 'G2'))));
+  });
+  it('표지 없는 일반 ISO 글과 G51.1 Y0도 같다, G50.1로 끈 뒤는 프로그램 쪽 그대로', () => {
+    const iso = program(cut('G51.1 Y0\n', 1, 'G41', 'G3', '%'));
+    expect([iso.dialect, iso.compRuns![0]!.mirror, warns(iso)]).toEqual(['iso', true, []]);
+    const off = program(cut('G51.1 X0\nG50.1 X0\n', 1, 'G41', 'G3'));
+    expect([off.compRuns![0]!.mirror, pieces(off)]).toEqual([undefined, pieces(program(cut('', 1, 'G41', 'G3')))]);
+  });
+});
+
+describe('⑱-3 공구를 부르기 전의 휴지도 공구 표 시간에 든다', () => {
+  const rows = (p: NcProgram): (number | string)[][] => p.tools.map((t) => [t.number, r(t.time, 1e3), t.moveCount]);
+  const total = (p: NcProgram): number[] => [r(p.tools.reduce((a, t) => a + t.time, p.stats.toolChangeTime), 1e3), r(p.stats.time, 1e3)];
+  it('T1 M6 앞 G4 X2.는 공구 표의 「공구 없음」 2초 — 공구마다의 시간 + 공구 교환 = 예상 시간(전에는 그 줄을 빼 공구 표 합이 2초 짧음)', () => {
+    for (const o of [{}, { machine: { toolChangeSec: 7 } }]) {
+      const p = opened('O1\nG21 G90 G17\nG4 X2.\nT1 M6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nM30\n', o);
+      expect([rows(p), total(p)]).toEqual([[[1, 3.6, 1], [-1, 2, 0]], [r(p.stats.time, 1e3), r(p.stats.time, 1e3)]]);
+    }
+    const h = opened(PRE_DWELL_TNC, {});
+    expect([rows(h), total(h)]).toEqual([[[1, 3.6, 1], [-1, 2, 0]], [5.6, 5.6]]);
+  });
+  it('이동 없이 휴지만인 프로그램도 공구 표에 그 시간, 공구를 부른 뒤의 휴지만 있으면 「공구 없음」 줄은 전과 같이 없다', () => {
+    const warm = opened('O1\nG21 G90\nS1000 M3\nG4 X60.\nM5\nM30\n', {});
+    expect([warm.moves.count, rows(warm), total(warm)]).toEqual([0, [[-1, 60, 0]], [60, 60]]);
+    expect(rows(opened('O1\nG21 G90 G17\nT1 M6\nS1000 M3\nG4 X2.\nG0 X10 Y0 Z5\nG1 Z-1 F100\nM30\n', {}))).toEqual([[1, 5.6, 1]]);
   });
 });

@@ -1757,11 +1757,14 @@ export class Runner extends NcEmitter {
    * 대칭이면 컨트롤러가 G41/G42와 G2/G3을 새 가공 방향에 맞게 바꿈)대로 뒤집는다. 다른 방언(G51.1·음수 배율)은 공개 설명서 근거를 찾지 못해
    * 프로그램 쪽 그대로 두고 알린다.
    * 534차: Haas 거울(G101·G51.1)도 뒤집는다 — Haas G 코드 설명(G101·G100 쪽)의 검색 요지: X·Y 가운데 한 축만 거울이면 컨트롤러가 G41/G42와 G02/G03을
-   * 스스로 바꾸고(climb G41 → conventional G42), 공구는 자른 면의 반대쪽을 따라감. 거울 없이 음수 배율만이면 근거가 없어 그대로 알린다
+   * 스스로 바꾸고(climb G41 → conventional G42), 공구는 자른 면의 반대쪽을 따라감. 거울 없이 음수 배율만이면 근거가 없어 그대로 알린다.
+   * 535차: Fanuc 계열의 G51.1 거울도 Haas처럼 뒤집는다 — 검색 요지(Fanuc 프로그래밍 안내 글): 평면의 한 축만 거울이면 원호 보간·공구 지름 보정·좌표 회전의
+   * 도는 방향과 보정 방향이 바뀜. Fanuc 설명서 글은 근거 한도 안에서 읽지 못해 결정(12-17 — 원칙: 같은 뜻 같은 길 — 거울 아래 G41 = 손으로 뒤집어 쓴 G42,
+   * Siemens·Heidenhain·Haas와 같은 동작). 거울 없는 음수 배율은 그대로 알린다
    */
   protected override compMirrored(plane: number, line: number): boolean {
     if (!this.xf || affinePlane(this.xf, plane).sign > 0) return false;
-    if (this.dialect === 'siemens' || (this.dialect === 'haas' && this.mirrorXf)) return true;
+    if (this.dialect === 'siemens' || this.mirrorXf) return true;
     this.w.add('한 축 대칭(G51.1·음수 배율) 아래의 반경 보정(G41/G42) — 보정 쪽은 프로그램 그대로 셈(뒤집는 근거를 찾지 못함)', line);
     return false;
   }
@@ -3663,8 +3666,10 @@ export class Runner extends NcEmitter {
     // 354차: K 다듬질 여유 — 부프로그램 윤곽을 미리 읽어 K만큼 안쪽 거친 길을 만든다(pocketRough — 못 만들면 353차 그대로 알림)
     const fin = step && blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0;
     // 430차: 반경 보정(G41/G42 — Haas는 G150 줄에 G41·D를 함께 씀) 중이면 벽에서 공구 반지름만큼 안쪽 공구 중심 길(pocketCenter — D0·모르면 0이라 그대로)
+    // 535차: 길은 프로그램 좌표에서 만들어 옮기므로(pocketGo) 공구 반지름은 좌표 변환 배율로 나눈다 — G41/G42 보정 경로·G12·G13(534차)처럼 배율을 받지 않는다.
+    // 전에는 G51 P2 아래 벽에서 반지름의 두 배 안쪽이었다
     const ev = this.comp === 1 || this.comp === 2 ? this.compEvents[this.compEvents.length - 1] : undefined;
-    const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg, line) ?? 0) : 0;
+    const tr = ev ? (ev.radius ?? this.toolRadiusFor(this.dReg, line) ?? 0) / (this.xf ? affinePlane(this.xf, 0).scale : 1) : 0;
     const tail: PocketTail = { mot: -1, abs: null, g94: false, feed: NaN, ef: [], f0: NaN };
     const wall = (fin > 0 || tr > 0) && !this.outXf && (this.rotAxis === null || this.rotOff) ? this.pocketRead(start, x, y, tail) : null;
     const center = ev && tr > 0 ? this.pocketCenter(wall, x, y, tr, fin, axis, step, line, tail) : null;
