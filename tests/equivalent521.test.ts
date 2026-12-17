@@ -43,6 +43,9 @@
  *
  * 532차: ②의 Okuma CALL을 Q = 더 부르는 수(Q2 = 세 번)로 고치고, Okuma 변수(VC·지역 이름·IF [조건] N…·GOTO N이름) = 수 그대로 = Fanuc 매크로,
  * CALL의 인수 = 지역 변수를 더하고, ⑮에 그 틀로 고친 것 — Okuma CALL Q, Okuma 변수·인수·블록 이름, 고정 사이클 되풀이 0(K0·L0)의 자리 옮김
+ *
+ * 533차: ②에 Okuma MODIN = G66 = 펼치기(Q·인수 = L·인수), Okuma 작업 원점 VZOFX·VZOFY·VZOFZ = G10 L2, Haas G101·G100 = G51.1 X0·G50.1을 더하고,
+ * ⑯에 그 틀로 고친 것 — Okuma MODIN·MODOUT, Okuma 작업 원점 시스템 변수, Haas 거울 G101·G100
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -211,6 +214,8 @@ const path = (text: string): Record<string, unknown> => {
 const mill = (body: string, sub = ''): string => `O1\nG21 G17 G90 G40 G49 G80\nT1 M6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM30\n${sub}`;
 /** 530차: Okuma OSP 표지(머리 주석)를 단 mill — 꼴마다 같은 Okuma 알림 */
 const oku = (body: string, sub = ''): string => mill(body, sub).replace('O1\n', 'O1 (OKUMA OSP)\n');
+/** 533차: Haas 표지(머리 주석)를 단 mill */
+const haas = (body: string, sub = ''): string => mill(body, sub).replace('O1\n', 'O1 (HAAS)\n');
 const lathe = (body: string): string => `O2\nG21 G18 G40 G99\nT0101\nG97 S800 M3\nG0 X50 Z2\n${body}\nG0 X100 Z100\nM30\n`;
 const sie = (body: string, sub = ''): string => `DEF REAL TIEFE=-5\nG17 G90 G71 G40\nT1 D1\nM6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM30\n${sub}`;
 const emc = (body: string): string => `(LINUXCNC)\nG21 G17 G90 G40 G49 G80\nT1 M6\nS3000 M3\nG0 X0 Y0 Z5\n${body}\nG0 Z50\nM2\n`;
@@ -526,6 +531,36 @@ const SAME: Record<string, string[]> = {
     mill('G0 X10 Y0 F100\nG81 X20 Y0 Z-5 R2 F100\nG80'),
     mill('G81 X10 Y0 Z-5 R2 F100 K0\nX20\nG80'),
     mill('G91 G81 X10 Y0 Z-7 R-3 F100 K0\nX10\nG90 G80'),
+  ],
+  // 533차: Okuma MODIN — MODOUT까지 이동 블록마다 이동 뒤 부른다(ICAM 「will repeat on every motion block until a MODOUT is encountered」), 이동 없는 블록(M8)은 부르지 않음
+  'Okuma MODIN = G66 = 펼치기(533차)': [
+    oku('G0 X10 Y0\nG1 Z-1 F100\nG0 Z5\nX20\nG1 Z-1\nG0 Z5\nY10\nG1 Z-1\nG0 Z5\nX30'),
+    oku('G66 P100\nG0 X10 Y0\nX20\nM8\nY10\nG67\nX30', 'O100\nG91 G1 Z-6 F100\nG90 G0 Z5\nM99\n'),
+    oku('MODIN O100\nG0 X10 Y0\nX20\nM8\nY10\nMODOUT\nX30', 'O100\nG91 G1 Z-6 F100\nG90 G0 Z5\nRTS\n'),
+    oku('MODINO100\nG0 X10 Y0\nX20\nM8\nY10\nMODOUT\nX30', 'O100\nG91 G1 Z-6 F100\nG90 G0 Z5\nRTS\n'),
+    oku('N10 MODIN OHOLE (DRILL)\nG0 X10 Y0\nX20\nM8\nY10\nN20 MODOUT\nX30', 'OHOLE\nG91 G1 Z-6 F100\nG90 G0 Z5\nRTS\n'),
+  ],
+  // 533차: MODIN의 Q는 CALL처럼 더 부르는 수(Q1 = 두 번), 인수는 부를 때마다 MODIN 블록의 값 = G66 L·인수
+  'Okuma MODIN Q·인수 = G66 L·인수(533차)': [
+    oku('G66 P200 L2 Z-3\nG0 X10 Y0\nX20\nG67', 'O200\nG1 Z#26 F100\nG0 Z5\nM99\n'),
+    oku('MODIN O200 Q1 LA=-3\nG0 X10 Y0\nX20\nMODOUT', 'O200\nG1 Z=LA F100\nG0 Z5\nRTS\n'),
+    oku('LA=-3\nMODIN O200 Q1 LA=LA\nLA=7\nG0 X10 Y0\nX20\nMODOUT', 'O200\nG1 Z=LA F100\nG0 Z5\nRTS\n'),
+  ],
+  // 533차: Okuma 작업 원점 시스템 변수 — 값은 그 좌표계 원점의 기계 좌표(hartwiginc 「the Z zero offset from the zero set mode」), 번호 없으면 지금 좌표계, [n]이면 n번(G15 Hn)
+  'Okuma 작업 원점 VZOFX·VZOFY·VZOFZ = G10 L2 = 옮긴 길(533차)': [
+    oku('G15 H1 G0 X10 Y10\nG1 X20 F100\nY30'),
+    oku('G15 H1\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X10 Y10 Z0\nG15 H2\nG0 X0 Y0\nG1 X10 F100\nY20\nG15 H1'),
+    oku('G15 H1\nVZOFX=0 VZOFY=0 VZOFZ=0\nVZOFX[2]=10 VZOFY[2]=10 VZOFZ[2]=0\nG15 H2\nG0 X0 Y0\nG1 X10 F100\nY20\nG15 H1'),
+    oku('G15 H1\nVZOFX[1]=0 VZOFY[1]=0 VZOFZ[1]=0\nVZOFX[2]=4 VZOFY[2]=4 VZOFZ[2]=0\nG15 H2\nVZOFX=VZOFX+6 VZOFY=VZOFY*2.5\nG0 X0 Y0\nG1 X10 F100\nY20\nG15 H1'),
+  ],
+  // 533차: Haas 거울 G101(켜기)·G100(끄기) — 적은 축을 작업 원점에서 뒤집고 축 값은 뜻이 없다(Haas G 코드 설명 — 검색 요지). 축 없는 G101·G100은 아무것도 하지 않음
+  'Haas G101·G100 = G51.1 X0·G50.1 = 뒤집어 쓴 길(533차)': [
+    haas('G0 X-10 Y0\nG1 X-20 Y10 F100\nG3 X-30 Y10 R5\nG0 X10'),
+    haas('G51.1 X0\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG50.1 X0\nG0 X10'),
+    haas('G101 X0.\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG100 X0.\nG0 X10'),
+    haas('G101 X5.\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG100 X7.\nG0 X10'),
+    haas('G101 X0. Y0.\nG100 Y0.\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG100 X0.\nG101\nG0 X10'),
+    haas('G101\nG100\nG0 X-10 Y0\nG1 X-20 Y10 F100\nG3 X-30 Y10 R5\nG0 X10'),
   ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
@@ -1287,7 +1322,7 @@ describe('⑬-1 Okuma OSP CALL·RTS', () => {
   const SUB = 'O1000\nG91 G1 X5 F100\nG90\nRTS\n';
   it('CALL O1000 Q2는 O1000 줄 다음부터 RTS까지를 세 번 부르고 CALL 다음 줄로 돌아온다(전에는 「알 수 없는 식 \'ALLO1000\'」이라 부프로그램 경로가 모두 빠짐 — Q는 532차)', () => {
     const p = program(oku('CALL O1000 Q2', SUB));
-    expect([ends(p), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5', 'G0 15 0 50'], ['Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음']]);
+    expect([ends(p), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5', 'G0 15 0 50'], ['Okuma OSP 프로그램으로 보임 — 작업 원점(VZOF…) 밖의 시스템 변수·NLAP은 읽지 않아 경로가 모자랄 수 있음']]);
   });
   it('못 찾은 이름은 알리고 건너뛴다', () => {
     const miss = program(oku('CALL O2000 Q2', SUB));
@@ -1365,7 +1400,7 @@ describe('⑮-1 Okuma CALL의 Q는 더 부르는 수', () => {
 describe('⑮-2 Okuma 변수·CALL 인수·블록 이름', () => {
   it('VC 대입·X=식·IF [조건] N…로 고리를 돈다(전에는 VC가 든 네 줄이 모두 「읽을 수 없는 블록」이라 고리 없이 X10만)', () => {
     const p = program(oku('VC1=0\nN10 G91 G1 X10 F100\nG90\nVC1=VC1+1\nIF [VC1 LT 3] N10\nG1 Y=VC1*2'));
-    expect([ends(p), warns(p)]).toEqual([['G1 10 0 5', 'G1 20 0 5', 'G1 30 0 5', 'G1 30 6 5', 'G0 30 6 50'], ['Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음']]);
+    expect([ends(p), warns(p)]).toEqual([['G1 10 0 5', 'G1 20 0 5', 'G1 30 0 5', 'G1 30 6 5', 'G0 30 6 50'], ['Okuma OSP 프로그램으로 보임 — 작업 원점(VZOF…) 밖의 시스템 변수·NLAP은 읽지 않아 경로가 모자랄 수 있음']]);
   });
   it('지역 변수는 부르기마다 따로 — 인수가 채우고, 부르는 쪽 이름은 보이지 않으며, 공통 VC·선반 꼴 V는 함께 쓴다(전에는 인수를 버리고 X=LA가 「읽을 수 없는 블록」)', () => {
     const p = program(oku('LA=9 LB=4 VC1=3 V2=1\nCALL O200 LB=LB\nG1 X=LA Y=VC1+V2', 'O200\nG1 X=LA Y=LB F100\nLA=1 VC1=VC1*2\nRTS\n'));
@@ -1377,9 +1412,9 @@ describe('⑮-2 Okuma 변수·CALL 인수·블록 이름', () => {
     const miss = program(oku('GOTO NZZ\nG1 X5 F100'));
     expect([ends(miss), warns(miss).slice(1)]).toEqual([[], ['GOTO NZZ: NZZ 블록이 없음 — 멈춤']]);
   });
-  it('시스템 변수와 LAP 윤곽 줄(G80~G83 앞 이름)은 전과 같이 읽을 수 없는 블록으로 알린다', () => {
-    const p = program(oku('VZOFZ=652.9658\nG85 NLAP1 D2 F0.3\nNLAP1 G81\nG1 X5 F100\nG80'));
-    expect([ends(p), warns(p).slice(1)]).toEqual([['G1 5 0 5', 'G0 5 0 50'], ["읽을 수 없는 블록 — 알 수 없는 식 'ZOFZ=652'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1D2F0'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1G81'"]]);
+  it('작업 원점 밖의 시스템 변수와 LAP 윤곽 줄(G80~G83 앞 이름)은 전과 같이 읽을 수 없는 블록으로 알린다(533차부터 VZOFZ=…는 작업 원점 — ⑯-2)', () => {
+    const p = program(oku('VZOFZ=652.9658\nVORD[00023]=1\nG85 NLAP1 D2 F0.3\nNLAP1 G81\nG1 X5 F100\nG80'));
+    expect([ends(p), warns(p).slice(1)]).toEqual([['G1 5 0 5', 'G0 5 0 50'], ["읽을 수 없는 블록 — 알 수 없는 식 'ORD[0002'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1D2F0'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1G81'"]]);
   });
 });
 
@@ -1394,5 +1429,49 @@ describe('⑮-3 고정 사이클 되풀이 0(K0·L0)은 구멍 없이 자리만 
     expect(ends(program(mill('G81 Z-5 R2 F100 K0\nG80')))).toEqual(['G0 0 0 50']);
     const emcL0 = program(emc('G81 X10 Y0 Z-5 R2 F100 L0\nG80'));
     expect([ends(emcL0), holes(emcL0)]).toEqual([['G0 0 0 50'], []]);
+  });
+});
+
+// ───────────────────────── ⑯ 533차에 찾아 고친 해석 ─────────────────────────
+describe('⑯-1 Okuma MODIN·MODOUT(모달 부르기)', () => {
+  const SUB = 'O100\nG91 G1 Z-6 F100\nG90 G0 Z5\nRTS\n';
+  it('MODIN 블록은 부르지 않고, MODOUT까지 축을 움직인 블록마다 이동 뒤 부른다(전에는 MODIN·MODOUT이 「읽을 수 없는 블록」이라 구멍 경로가 모두 빠짐)', () => {
+    const p = program(oku('MODIN O100\nG0 X10 Y0\nM8\nX20\nMODOUT\nX30', SUB));
+    expect([ends(p), warns(p).slice(1)]).toEqual([['G0 10 0 5', 'G1 10 0 -1', 'G0 10 0 5', 'G0 20 0 5', 'G1 20 0 -1', 'G0 20 0 5', 'G0 30 0 5', 'G0 30 0 50'], []]);
+  });
+  it('Q는 더 부르는 수, 인수 LA는 부를 때마다 새 지역 변수, 공통 VC 인수는 대입(CALL과 같은 꼴 — ICAM `MODIN O1 Q2 LA=1 LB=LB`)', () => {
+    const p = program(oku('MODIN O200 Q1 LA=-3 VC5=-2\nG0 X10 Y0\nMODOUT\nG1 X=VC5', 'O200\nG1 Z=LA F100\nG0 Z=VC5+7\nRTS\n'));
+    expect(ends(p)).toEqual(['G0 10 0 5', 'G1 10 0 -3', 'G0 10 0 5', 'G1 10 0 -3', 'G0 10 0 5', 'G1 -2 0 5', 'G0 -2 0 50']);
+  });
+  it('못 찾은 O는 CALL처럼 알린다, MODIN만 있는 글도 Okuma로 읽는다(전에는 Fanuc — 「읽을 수 없는 블록」)', () => {
+    const p = program(mill('MODIN O777\nG0 X10\nMODOUT'));
+    expect([ends(p), warns(p)]).toEqual([
+      ['G0 10 0 5', 'G0 10 0 50'],
+      ['Okuma OSP 프로그램으로 보임 — 작업 원점(VZOF…) 밖의 시스템 변수·NLAP은 읽지 않아 경로가 모자랄 수 있음', 'MODIN O777: O777을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음'],
+    ]);
+  });
+});
+
+describe('⑯-2 Okuma 작업 원점 시스템 변수 VZOFX·VZOFY·VZOFZ', () => {
+  it('다른 좌표계 값을 적고 G15 H로 고르면 그 차이만큼 옮겨 그린다(전에는 「읽을 수 없는 블록 — 알 수 없는 식 \'ZOFX[2]=\'」이라 옮기지 않음)', () => {
+    const p = program(oku('G15 H1\nVZOFX=100 VZOFY=50 VZOFZ=-300\nVZOFX[2]=110 VZOFY[2]=50 VZOFZ[2]=-305\nG15 H2\nG0 X0 Y0\nG1 Z0 F100'));
+    expect([ends(p), warns(p).slice(1)]).toEqual([['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 45'], []]);
+  });
+  it('첫 이동 뒤 지금 좌표계 값을 바꾸면 G10 L2와 같이 옮기지 않고 알린다, 값은 식에서 읽는다, 번호가 식이면 전과 같이 읽을 수 없는 블록', () => {
+    const p = program(oku('VZOFZ=-300\nG1 X5 F100\nVZOFZ=VZOFZ-5\nVC1=VZOFZ+315\nG1 X=VC1\nVZOFZ[VC1]=0'));
+    expect([ends(p), warns(p).slice(1)]).toEqual([
+      ['G1 5 0 5', 'G1 10 0 5', 'G0 10 0 50'],
+      ['G54 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림', "읽을 수 없는 블록 — 알 수 없는 식 'ZOFZ[#<_'"],
+    ]);
+  });
+});
+
+describe('⑯-3 Haas 거울 G101·G100', () => {
+  it('G101 X0.은 X를 작업 원점에서 뒤집고(원호 방향도) G100 X0.이 끈다(전에는 「지원하지 않는 G101」·「G101 블록의 좌표는 이동으로 그리지 않음」으로 뒤집지 않음)', () => {
+    const p = program(haas('G101 X0.\nG1 X10 Y5 F100\nG2 X20 Y15 R10\nG100 X0.\nG0 X30'));
+    expect([ends(p), r(p.arcs.sweep[0]!, 1e4), warns(p)]).toEqual([['G1 -10 5 5', 'G2 -20 15 5', 'G0 30 15 5', 'G0 30 15 50'], r(Math.PI / 2, 1e4), []]);
+  });
+  it('Haas가 아닌 글의 G101은 전과 같이 모르는 G', () => {
+    expect(warns(program(mill('G101 X0.\nG1 X10 F100')))).toEqual(['지원하지 않는 G101', 'G101 블록의 좌표는 이동으로 그리지 않음']);
   });
 });

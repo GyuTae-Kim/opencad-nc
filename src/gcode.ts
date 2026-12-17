@@ -151,9 +151,11 @@ type Ctrl =
   | { k: 'end'; m: number }
   | { k: 'do'; m: number }
   | { k: 'o'; label: string; kw: string; val: number | undefined; args: number[] }
-  // 530차: Okuma OSP 부프로그램 부르기 CALL O이름 Q되풀이와 부프로그램 끝 RTS. 532차: reps = 실행 수(Q + 1), args = 인수(LA=1 — 부르는 쪽에서 셈한 값)
-  | { k: 'call'; name: string; reps: number; args: [GVarRef, number | undefined][] }
-  | { k: 'rts' };
+  // 530차: Okuma OSP 부프로그램 부르기 CALL O이름 Q되풀이와 부프로그램 끝 RTS. 532차: reps = 실행 수(Q + 1), args = 인수(LA=1 — 부르는 쪽에서 셈한 값).
+  // 533차: modal = MODIN(모달 부르기 — MODOUT까지 이동 블록마다)
+  | { k: 'call'; name: string; reps: number; args: [GVarRef, number | undefined][]; modal?: boolean }
+  | { k: 'rts' }
+  | { k: 'modout' };
 
 export class Block {
   has = new Uint8Array(26);
@@ -417,7 +419,12 @@ function okumaNames(text: string): string {
     while (text[k] === ' ' || text[k] === '\t') k++;
     const assign = text[k] === '=';
     const label = (w[0] === 'N' || w[0] === 'O') && !assign && (head || prev === ']' || prev === 'GOTO' || prev === 'CALL' || prev === 'MODIN');
-    if (/^V(?:C)?\d+$/.test(w)) out += `#<_${w}>`;
+    // 533차: 작업 원점 시스템 변수 VZOFX·VZOFY·VZOFZ는 `#<_VZOFZ>`(지금 좌표계)·`#<_VZOFZ[2]>`(2번 — G15 H2)로(okumaZero). 번호가 식이면 그대로(읽을 수 없는 블록)
+    const zo = /^VZOF[XYZ]$/.test(w) ? /^[ \t]*\[[ \t]*(0*[1-9]\d*)[ \t]*\]|^(?![ \t]*\[)/.exec(text.slice(j)) : null;
+    if (zo) {
+      out += `#<_${w}${zo[1] ? `[${+zo[1]}]` : ''}>`;
+      j += zo[0].length;
+    } else if (/^V(?:C)?\d+$/.test(w)) out += `#<_${w}>`;
     else if (label && head && /^N[A-Z]/.test(w) && !/G\s*0*8[0-3](?![\d.])/i.test(stripParenComments(text.slice(j)))) out += '';
     else if (label || w.length < 2 || /^[A-Z][^A-Z]/.test(w) || w[0] === 'V' || OKUMA_WORD.test(w) || /^(?:CALL|MODIN)O/.test(w)) out += text.slice(i, j);
     else out += `#<${w}>`;
@@ -466,11 +473,13 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
   // 530차: Okuma OSP 부프로그램 부르기 `CALL O이름 Q되풀이`와 끝 `RTS`(CALL 다음 줄로 돌아감).
   // 이름은 O 뒤 숫자(O 번호 줄) 또는 글자·숫자(OSUB1 줄). 전에는 C 축 + 「알 수 없는 식 'ALLO1000'」이라 부프로그램 경로가 모두 빠졌다.
   // 532차: Q는 되풀이(더 부르는 수) — Q1이면 두 번 실행(ICAM 「Okuma Pre-Processor Syntax」 — 「Q1 means 1 repeat (2 execution)」, 530차는 Q번 실행이었다).
-  // 인수 `LA=1 LB=LB`는 부르는 쪽 값으로 셈해 부프로그램의 지역 변수로 넘긴다(okumaCall)
-  if (s.startsWith('CALLO', ex.pos)) {
+  // 인수 `LA=1 LB=LB`는 부르는 쪽 값으로 셈해 부프로그램의 지역 변수로 넘긴다(okumaCall).
+  // 533차: `MODIN O이름 Q되풀이 인수`(모달 부르기 — MODOUT까지 이동 블록마다, okumaModal)도 같은 꼴(ICAM 글의 `MODIN O1 Q2 LA=1 LB=LB`)
+  const modal = s.startsWith('MODINO', ex.pos);
+  if (modal || s.startsWith('CALLO', ex.pos)) {
     const raw = stripParenComments(text.replace(/;.*/, '')).toUpperCase();
-    const m = /CALL\s*O(\d+(?=Q|\s|$)|[0-9A-Z]+)/.exec(raw);
-    if (!m) throw new ExprError('CALL 뒤 O 이름 없음');
+    const m = /(?:CALL|MODIN)\s*O(\d+(?=Q|\s|$)|[0-9A-Z]+)/.exec(raw);
+    if (!m) throw new ExprError(modal ? 'MODIN 뒤 O 이름 없음' : 'CALL 뒤 O 이름 없음');
     const q = /(?:^|\s)Q\s*(\d+)/.exec(raw.slice(m.index + m[0].length));
     const args: [GVarRef, number | undefined][] = [];
     const at = s.indexOf('#', ex.pos);
@@ -486,11 +495,16 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
         } else throw new ExprError(`알 수 없는 글자 '${s[ex.pos]}'`);
       }
     }
-    blk.ctrl = { k: 'call', name: m[1]!, reps: q ? +q[1]! + 1 : 1, args };
+    blk.ctrl = { k: 'call', name: m[1]!, reps: q ? +q[1]! + 1 : 1, args, ...(modal ? { modal } : {}) };
     return;
   }
   if (s.slice(ex.pos) === 'RTS') {
     blk.ctrl = { k: 'rts' };
+    return;
+  }
+  // 533차: Okuma 모달 부르기 끄기(ICAM 「Cancel the last MODIN coded」)
+  if (s.slice(ex.pos) === 'MODOUT') {
+    blk.ctrl = { k: 'modout' };
     return;
   }
   // o-코드(LinuxCNC)·프로그램 번호
@@ -850,10 +864,10 @@ export function looksSiemens(head: string): boolean {
   return siemensHeader(head) || siemensMarks(detectCode(head)) > 0;
 }
 
-/** Okuma OSP 표지: CALL O…, VC 변수 대입, G15 H, NLAP, RTS(부프로그램 끝) */
+/** Okuma OSP 표지: CALL O…·MODIN O…(533차), VC 변수 대입, G15 H, NLAP, RTS(부프로그램 끝) */
 export function looksOkuma(head: string): boolean {
   const code = stripParenComments(head);
-  return /\bCALL\s+O\w+/i.test(code) || /(?:^|\s)VC\d+\s*=/im.test(code) || /\bG15\s*H\d/i.test(code) || /\bNLAP\b/i.test(code) || /^\s*(?:N\d+\s+)?RTS\b/im.test(code) || /\bokuma\b/i.test(head);
+  return /\b(?:CALL|MODIN)\s+O\w+/i.test(code) || /(?:^|\s)VC\d+\s*=/im.test(code) || /\bG15\s*H\d/i.test(code) || /\bNLAP\b/i.test(code) || /^\s*(?:N\d+\s+)?RTS\b/im.test(code) || /\bokuma\b/i.test(head);
 }
 
 /**
@@ -1312,8 +1326,8 @@ export class Runner extends NcEmitter {
   protected ended = false;
   protected started = false;
   protected stack: Frame[] = [];
-  /** 529차: G66 모달 매크로(부를 O 줄·되풀이 L·G66 블록의 인수, 건 부르기 깊이 — G67이 끈다). 530차: each = G66.1(블록마다 부르기) */
-  protected g66: { start: number; reps: number; locals: Map<number, number>; depth: number; each?: boolean } | null = null;
+  /** 529차: G66 모달 매크로(부를 O 줄·되풀이 L·G66 블록의 인수, 건 부르기 깊이 — G67이 끈다). 530차: each = G66.1(블록마다 부르기). 533차: named = Okuma MODIN의 인수(okumaModal) */
+  protected g66: { start: number; reps: number; locals: Map<number, number>; depth: number; each?: boolean; named?: Map<string, number> } | null = null;
   protected globals = new Map<number, number>();
   protected namedGlobals = new Map<string, number>();
   protected loops: { m: number; line: number }[] = [];
@@ -1338,12 +1352,12 @@ export class Runner extends NcEmitter {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
     this.dialect = dialect;
-    // Okuma OSP: 시스템 변수·NLAP·MODIN 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로,
-    // 532차: VC·지역 변수, CALL의 인수, IF [조건] N…·GOTO N…은 읽음)
+    // Okuma OSP: 시스템 변수·NLAP 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로,
+    // 532차: VC·지역 변수, CALL의 인수, IF [조건] N…·GOTO N…은 읽음, 533차: MODIN·MODOUT과 작업 원점 VZOFX·VZOFY·VZOFZ도 읽음)
     if ((dialect === 'fanuc' || dialect === 'iso') && src.lineCount > 0 && looksOkuma(head())) {
       this.okuma = true;
       this.notices.push({ kind: 'dialect', dialect: 'okuma' });
-      this.w.add('Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음');
+      this.w.add('Okuma OSP 프로그램으로 보임 — 작업 원점(VZOF…) 밖의 시스템 변수·NLAP은 읽지 않아 경로가 모자랄 수 있음');
     }
     const latheAuto = opts.lathe === 'auto' && detectLathe(head());
     if (latheAuto) this.notices.push({ kind: 'lathe-auto' });
@@ -1542,6 +1556,11 @@ export class Runner extends NcEmitter {
   protected lookup(ref: GVarRef): number | undefined {
     const f = this.stack[this.stack.length - 1]!;
     if (typeof ref === 'string') {
+      const zo = this.okumaZeroRef(ref);
+      if (zo) {
+        const o = this.wcsOff.get(zo[1]);
+        return o ? o[zo[0]]! / this.axScale[zo[0]]! : undefined;
+      }
       if (ref.startsWith('_')) return this.namedGlobals.get(ref);
       return f.named?.get(ref) ?? this.namedGlobals.get(ref);
     }
@@ -1564,6 +1583,17 @@ export class Runner extends NcEmitter {
     this.stateVer++;
     const f = this.stack[this.stack.length - 1]!;
     if (typeof ref === 'string') {
+      const zo = this.okumaZeroRef(ref);
+      if (zo) {
+        // 533차: Okuma VZOFX·VZOFY·VZOFZ = 그 좌표계의 G10 L2 그 축(빈 값은 그대로)
+        if (v !== undefined) {
+          const old = this.wcsOff.get(zo[1]) ?? [0, 0, 0];
+          const cur: [number, number, number] = [old[0], old[1], old[2]];
+          cur[zo[0]] = v * this.axScale[zo[0]]!;
+          this.putWcs(zo[1], cur, old, this.pc - 1, false);
+        }
+        return;
+      }
       const m = ref.startsWith('_') ? this.namedGlobals : (f.named ??= new Map());
       if (v === undefined) m.delete(ref);
       else m.set(ref, v);
@@ -2208,6 +2238,11 @@ export class Runner extends NcEmitter {
           if (this.dialect === 'linuxcnc') this.w.add('G7/G8 선반 지름·반지름 모드는 선반 모드에서만 읽음', line);
           break;
         default:
+          // 533차: Haas G101(거울 켜기)·G100(끄기) — 블록의 축 낱말은 이동이 아니다(아래 nonModal)
+          if ((g === 1010 || g === 1000) && this.dialect === 'haas') {
+            nonModal = g;
+            break;
+          }
           if (g >= 1100 && g <= 1290 && g % 10 === 0 && this.dialect === 'haas' && !(this.lathe && (g === 1120 || g === 1130))) {
             // Haas G110~G129 = G154 P1~P20(Fanuc 계열에서는 사용자 매크로 G일 수 있고, 선반 G112·G113은 극좌표 보간)
             this.selectWcs(5 + (g / 10 - 109), line);
@@ -2320,6 +2355,18 @@ export class Runner extends NcEmitter {
         return this.endBlock(blk, line);
       case 501:
         this.g501(blk);
+        return this.endBlock(blk, line);
+      case 1010:
+      case 1000:
+        // 533차: Haas G101 X0.(그 축 거울 켜기)·G100 X0.(끄기) — 적은 축을 작업 원점에서 뒤집는다. 축 값은 뜻이 없고 축 없는 G100·G101은 아무것도 하지 않는다
+        // (G51.1 X0·G50.1 X0과 같은 길 — 원호 방향도 뒤집힘). 근거는 Haas G 코드 설명의 검색 요지(쪽은 403): 「G101 X0. (turns on mirror imaging for the X-Axis)」,
+        // 「axis motion may be mirrored (or reversed) around the work zero point」, 선반 쪽 「the actual value given for the X or Z code has no effect; G100 or G101 by itself has no effect」.
+        // 전에는 「지원하지 않는 G101」이라 대칭 없이 그렸다
+        if (blk.has[LX] || blk.has[LY] || blk.has[LZ]) {
+          for (const L of AXIS_LETTER) if (blk.has[L]) blk.val[L] = 0;
+          if (nonModal === 1010) this.g511(blk);
+          else this.g501(blk);
+        }
         return this.endBlock(blk, line);
       case 680:
         this.g68(blk, line);
@@ -2727,6 +2774,11 @@ export class Runner extends NcEmitter {
         cur[a] = machinePos - v;
       }
     }
+    this.putWcs(idx, cur, old, line, l === 20);
+  }
+
+  /** 작업 좌표계 idx의 값을 cur로(G10 L2·L20, 533차: Okuma VZOFX·VZOFY·VZOFZ). old = 바꾸기 전 값, rel = L20(지금 위치 기준) */
+  protected putWcs(idx: number, cur: [number, number, number], old: readonly number[], line: number, rel: boolean): void {
     // 410차: 그림 좌표는 기준 좌표계(처음 고른 것 — 아직 없으면 지금 것)의 좌표라(updateOff — 지금 값 − 기준 값), 첫 이동 뒤 기준 값을
     // 바꾸면 바뀐 몫이 그림에 들지 않아 뒤 길이 옛 원점에 그려진다. 옮길지는 사용자 결정 거리라 그림은 그대로 두고 알리기만 한다
     // (첫 이동 전 값 정하기·기준이 아닌 좌표계·같은 값은 옛 동작이 맞아 알리지 않음)
@@ -2734,10 +2786,21 @@ export class Runner extends NcEmitter {
       this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
     this.wcsOff.set(idx, cur);
     this.wcsKnown.add(idx);
-    if (l === 20) this.wcsRel.add(idx);
+    if (rel) this.wcsRel.add(idx);
     else this.wcsRel.delete(idx);
     if (idx === this.wcs && this.baseWcs >= 0) this.noteWcs(idx, line);
     this.updateOff();
+  }
+
+  /**
+   * 533차: Okuma 작업 원점 시스템 변수(okumaNames가 바꾼 `#<_VZOFZ>`·`#<_VZOFZ[2]>`) → [축, 좌표계 번호], 아니면 null. 번호가 없으면 지금 좌표계,
+   * `[n]`이면 n번(G15 Hn과 같은 번호). 값은 그 좌표계 원점의 기계 좌표라 G10 L2 P… 그 축과 같다 — 근거: hartwiginc 「Do you have variables in your manufacturing
+   * operation?」(읽음) — VZOFZ는 「the Z zero offset from the zero set mode」, 「When the machine reads the line containing VZOFZ, the Z zero offset would be set or updated」,
+   * 예 `VZOFZ=652.9658`, Fanuc에서는 「#2601 … [#_WKSFTZ]」. `VZOFZ[n]` 꼴(n번 작업 원점)은 검색 요지. 전에는 「읽을 수 없는 블록」이라 다른 좌표계 값을 적고 고르면 경로가 옮겨지지 않았다
+   */
+  private okumaZeroRef(ref: string): [number, number] | null {
+    const m = this.okuma ? /^_vzof([xyz])(?:\[(\d+)\])?$/.exec(ref) : null;
+    return m ? ['xyz'.indexOf(m[1]!), m[2] ? +m[2] - 1 : this.wcs] : null;
   }
 
   /** 이 블록의 이송 직선을 앞 요소에 접하는 원호로(Siemens CT — 방언이 블록마다 켠다) */
@@ -5212,7 +5275,11 @@ export class Runner extends NcEmitter {
       case 'o':
         return this.oControl(c, line);
       case 'call':
-        return this.okumaCall(c, line);
+        return c.modal ? this.okumaModal(c, line) : this.okumaCall(c, line);
+      case 'modout':
+        // 533차: MODIN 끄기(G67과 같은 길)
+        this.g66 = null;
+        return;
       case 'rts':
         // 530차: Okuma 부프로그램 끝 — M99처럼 CALL 다음 줄로(Q 되풀이가 남았으면 부프로그램 처음으로), 주 프로그램이면 끝(함께 연 파일 경계와 같은 길)
         this.jobFileEnd();
@@ -5241,14 +5308,36 @@ export class Runner extends NcEmitter {
       return;
     }
     const f = this.stack[this.stack.length - 1]!;
+    this.stack.push({ kind: 'm98', ret: line + 1, start: start + 1, reps: c.reps, locals: f.locals, named: this.okumaArgs(c) });
+    this.pc = start + 1;
+  }
+
+  /** 532차: Okuma 부르기의 인수 — 지역 변수(이름)는 부프로그램의 새 지역 변수로 돌려주고, 공통 변수(VC)는 바로 대입 */
+  protected okumaArgs(c: Extract<Ctrl, { k: 'call' }>): Map<string, number> {
     const named = new Map<string, number>();
     for (const [ref, v] of c.args) {
       if (typeof ref === 'string' && !ref.startsWith('_')) {
         if (v !== undefined) named.set(ref, v);
       } else this.setVar(ref, v);
     }
-    this.stack.push({ kind: 'm98', ret: line + 1, start: start + 1, reps: c.reps, locals: f.locals, named });
-    this.pc = start + 1;
+    return named;
+  }
+
+  /**
+   * 533차: Okuma OSP `MODIN O이름 Q되풀이 인수` — 모달 부르기. 이 블록은 부르지 않고, MODOUT까지 같은 부르기 깊이에서 축을 움직이는 블록마다
+   * 이동한 뒤 O이름을 Q + 1번 부른다(G66과 같은 길 — 부를 때마다 MODIN 블록의 인수로 새 지역 변수). 근거: ICAM 「Okuma Pre-Processor Syntax」(읽음) —
+   * MODIN 「Call subprogram modal (will repeat on every motion block until a MODOUT is encountered)」, MODOUT 「Cancel the last MODIN coded」,
+   * 예 `MODIN O1 Q2 LA=1 LB=LB`(CALL과 같은 꼴, Q는 「Q1 means 1 repeat (2 execution)」). MODIN 블록에서 부르지 않는 것은 Okuma 블로그 「"Hidden" CNC Control
+   * Functions Simplify Procedures (Part 2)」의 검색 요지(MODIN 뒤 X 이동마다 무늬를 되풀이하고 MODOUT이 끝). 전에는 「읽을 수 없는 블록」이라 부프로그램 경로가 모두 빠졌다
+   */
+  protected okumaModal(c: Extract<Ctrl, { k: 'call' }>, line: number): void {
+    this.g66 = null;
+    const start = /^\d+$/.test(c.name) ? this.buildOIndex().get(+c.name) : this.oNameIndex().get(c.name);
+    if (start === undefined) {
+      this.missingProgram(`O${c.name}`, `MODIN O${c.name}: O${c.name}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`, line);
+      return;
+    }
+    this.g66 = { start, reps: c.reps, locals: new Map(), depth: this.stack.length, named: this.okumaArgs(c) };
   }
 
   /** 530차: 글자가 든 Okuma 부프로그램 이름(O 뒤 글자·숫자 — OCUT1) → 그 줄(먼저 나온 것). 숫자뿐인 이름은 buildOIndex */
@@ -5522,7 +5611,9 @@ export class Runner extends NcEmitter {
       this.ended = true;
       return;
     }
-    this.stack.push({ kind: 'g65', ret: this.pc, start: m.start + 1, reps: m.reps, locals: new Map(locals), named: new Map() });
+    // 533차: Okuma MODIN은 CALL처럼 번호 지역 변수를 함께 쓰고 이름 지역 변수는 인수로 새로
+    if (m.named) this.stack.push({ kind: 'm98', ret: this.pc, start: m.start + 1, reps: m.reps, locals: this.stack[this.stack.length - 1]!.locals, named: new Map(m.named) });
+    else this.stack.push({ kind: 'g65', ret: this.pc, start: m.start + 1, reps: m.reps, locals: new Map(locals), named: new Map() });
     this.pc = m.start + 1;
   }
 
