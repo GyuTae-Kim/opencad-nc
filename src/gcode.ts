@@ -763,7 +763,10 @@ function codeParen(text: string, i: number): boolean {
   }
   // 536차: Siemens 사이클 이름 뒤 빈칸 + 괄호(설명서 예 `N30 LONGHOLE (5, 0, 1, …)`·`CYCLE81 (…)`)도 인수 — 전에는 주석으로 떼어 표지가 사라져, 다른 표지 없는
   // 사이클 프로그램이 ISO로 읽히고 그 블록은 「읽을 수 없는 블록」(구멍·홈을 그리지 않음)이었다
-  return k >= 4 && /(?:^|[^A-Z0-9_])(?:CYCLE\d{2,3}|HOLES[12]|POCKET[1-4]|SLOT[12]|LONGHOLE)$/i.test(text.slice(Math.max(0, k - 8), k + 1));
+  if (k >= 4 && /(?:^|[^A-Z0-9_])(?:CYCLE\d{2,3}|HOLES[12]|POCKET[1-4]|SLOT[12]|LONGHOLE)$/i.test(text.slice(Math.max(0, k - 8), k + 1))) return true;
+  // 537차: Siemens 알림 MSG 뒤 빈칸 + 괄호 + 따옴표 글·빈 괄호(`MSG ("First line of program")`·지우는 `MSG ()` — 빈칸 없는 MSG("…")와 같은 인수).
+  // 따옴표가 없는 Okuma `MSG (글)`은 그대로 주석
+  return k >= 2 && /(?:^|[^A-Z0-9_])MSG$/i.test(text.slice(Math.max(0, k - 3), k + 1)) && /^\(\s*[")]/.test(text.slice(i, i + 64));
 }
 
 let stripCache: { text: string; out: string } | null = null;
@@ -819,7 +822,8 @@ const SIEMENS_MARKS: RegExp[] = [
   /\b(?:CYCLE\d{2,3}|HOLES[12]|POCKET[1-4]|SLOT[12]|LONGHOLE)\s*\(/i,
   /\bT\s*=\s*"/i,
   /\bCR\s*=\s*[-+.\dR(]/i,
-  /=\s*(?:AC|IC)\s*\(/i,
+  // 537차: 블록만의 지름·반지름 X=DAC·DIC·RAC·RIC(…)도 — 다른 표지가 없는 선반 프로그램이 ISO로 읽혀 그 블록이 「읽을 수 없는 블록」이었다
+  /=\s*(?:AC|IC|[DR]AC|[DR]IC)\s*\(/i,
   /\bGOTO[FB]\b/i,
   /\bDEF\s+(?:REAL|INT|BOOL|CHAR|STRING|AXIS|FRAME)\b/i,
   /\b(?:SUPA|ATRANS|AROT|AMIRROR|ASCALE)\b/i,
@@ -837,12 +841,15 @@ const SIEMENS_MARKS: RegExp[] = [
 
 /**
  * 536차: 표지는 아니지만 ISO로 읽으면 틀리는 Siemens 꼴(.MPF·.SPF 파일에서만 본다 — detectGcodeDialect): 낱말 없는 G70·G71(인치·mm — Fanuc 선반 사이클은 P·Q·U·W·R이 붙는다),
- * G4 F(초)·S(회전) 휴지(Fanuc 계열은 X·P·U), 줄에 홀로 선 L 번호 부르기(L10·L10 P3)
+ * G4 F(초)·S(회전) 휴지(Fanuc 계열은 X·P·U), 줄에 홀로 선 L 번호 부르기(L10·L10 P3).
+ * 537차: 알림 MSG("…")·MSG ("…")와 주축 위치 SPOS=·SPOS[n]=·SPOSA=(ISO로 읽으면 그 블록이 「읽을 수 없는 블록」 — Siemens 해석기는 둘 다 그리지 않고 넘김)
  */
 const SIEMENS_MODE_FORM: RegExp[] = [
   /(?:^|[^A-Z0-9.])G\s*7[01](?![\d.])(?![^\n]*\s[IJKLPQRUW]\s*[-+.\d#[])/im,
   /(?:^|[^A-Z0-9.])G\s*0?4(?![\d.])[^\n]*\s[FS]\s*[-+.\d]/im,
   /^\s*(?:N\d+\s+)?L\s*\d+(?:\s+P\s*\d+)?\s*$/im,
+  /\bMSG\s*\(\s*"/i,
+  /\bSPOSA?\s*(?:\[\s*\d+\s*\]\s*)?=/i,
 ];
 
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
@@ -868,7 +875,7 @@ function siemensMarks(code: string): number {
 }
 
 /**
- * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…),
+ * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…)·=DAC(…) 등(537차),
  * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=,
  * 선반의 DIAMON 등·LIMS=(524차). 주석(; …·괄호 주석)은 떼고 본다
  */
@@ -955,7 +962,11 @@ export function detectLathe(head: string): boolean {
   if (/(?:^|[\s\d.])[UW]\s*[-+]?\.?\d/im.test(code)) score += 1;
   if (/\b(?:lathe|turning|drehen|torno)\b/i.test(head)) score += 2;
   // 524차: Sinumerik 선반의 지름 지정·G96 최고 회전수(T 네 자리·G71 P Q 같은 Fanuc 표지가 없다)
-  if (/\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i.test(code)) score += 2;
+  if (/\bLIMS\s*[=[]/i.test(code)) score += 2;
+  // 537차: 지름·반지름 지정 DIAMON 등과 블록만의 X=DAC·DIC·RAC·RIC(…)는 선반의 가로 축(MD20100으로 정한 축)에 거는 명령이라 그것만으로 선반(4) — Siemens 설명서
+  // 9.3.6절 「During turning, the dimensions for the transverse axis can be specified in the diameter」. 전에는 2라 G96·G97 없는 `G18 … DIAMON`·`X=RAC(30)` 선반이
+  // 밀링으로 읽혀 DIAMON을 버려 X 지름을 반지름으로(두 배) 그리고, DAC 등이 든 블록은 「함수 RAC은 읽지 않음」(이동이 빠짐)이었다
+  if (/\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|=\s*[DR][AI]C\s*\(/i.test(code)) score += 4;
   // 525차: G98·G99는 선반이면 분당·회전당 이송, 밀링이면 고정 사이클의 복귀 높이(CNCCookbook 「On a mill, G98 and G99 control the return point after a canned cycle」) —
   // 밀링 드릴 사이클(G73·G81~G89)이 없는데 G98·G99가 있으면 이송 방식이다(전에는 G96·G97·G50 없는 `G18 G99`·`T0101` 선반 프로그램이 밀링으로 읽혀 F0.2가 mm/분)
   if (/(?:^|[^A-Z0-9.])G\s*9[89](?![\d.])/im.test(code) && !/(?:^|[^A-Z0-9.])G\s*(?:73|8[1-9])(?![\d.])/im.test(code)) score += 2;
@@ -1929,6 +1940,10 @@ export class Runner extends NcEmitter {
       return;
     }
     this.started = true;
+    // 537차: 줄에 L(N·P와)만 있는 블록은 Siemens 부프로그램 부르기 꼴(L10·L10 P3) — 이 방언에는 하는 일이 없어 전에는 경고 없이 넘어가 부프로그램 경로가 말없이 빠졌다.
+    // 부르지는 않고 알린다(.MPF·.SPF면 detectGcodeDialect가 이 꼴로 Siemens로 읽음 — 536차)
+    if (blk.has[LL] && blk.words === 1 + blk.has[LN]! + blk.has[LP]!)
+      this.w.add(`L${fmtWord(blk.val[LL]!)}만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)`, line);
     this.integerWords(blk);
     if (blk.hasG(650) || blk.hasG(660) || blk.hasG(661)) {
       // G65·G66·G66.1 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)

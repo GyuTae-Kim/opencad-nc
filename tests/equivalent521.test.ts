@@ -58,12 +58,16 @@
  * 사이클 이름 뒤 빈칸 + 괄호(설명서 예 `LONGHOLE (…)` — 주석으로 떼어 ISO로 읽음), 「공구 없음」 휴지 줄의 자리(다른 공구 색 그대로 — 가드).
  * 말뭉치 1,039개를 이름 넷(a.txt·a.nc·a.mpf·a.SPF) × 옵션 셋으로 고치기 전·후 견줌 — 이름과 상관없이 셋(%_N_MAIN_MPF 머리 글·LONGHOLE·SLOT1 설명서 예),
  * .mpf·.SPF에서 그것과 Siemens 꼴이 든 표지 없는 글 아홉(여덟은 경고만, 하나는 RND=를 읽음) 밖은 같음
+ *
+ * 537차: ⑳에 그 틀로 고친 것 — Sinumerik 선반의 지름·반지름 지정(DIAMON·DIAMOF·X=DAC·DIC·RAC·RIC(…))으로 적은 같은 길(선반 판별·Siemens 표지),
+ * ISO로 읽는 글의 홀로 선 `L10`(알림), 표지 없는 .MPF의 MSG("…")·MSG ("…")·SPOS=(Siemens 꼴)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
 import type { NcOpenOptions } from '../src/app/protocol';
 import { detectNcFormat, ncCompPath, parseNcFile, toolColors, type NcFileKind, type NcProgram } from '../src/index';
 import { ncTimeline } from '../src/model';
+import { languages, translate } from '../site/i18n.mjs';
 import { NC_SEEDS } from './nc-seeds';
 
 const enc = new TextEncoder();
@@ -1709,5 +1713,78 @@ describe('⑲-4 공구를 부르기 전 휴지의 「공구 없음」 줄은 공
     const ca = toolColors(a.tools);
     const cb = toolColors(b.tools);
     expect([ca.get(1), ca.get(2)]).toEqual([cb.get(1), cb.get(2)]);
+  });
+});
+
+// ───────────────────────── ⑳ 537차에 찾아 고친 해석 ─────────────────────────
+/** 길만(경고 빼고) — timed에서 경고를 뗀 것 */
+const geo = (p: NcProgram): Record<string, unknown> => {
+  const { warnings: _w, ...g } = timed(p);
+  return g;
+};
+
+describe('⑳-1 Sinumerik 선반의 지름·반지름 지정(DIAMON·DIAMOF·X=DAC·DIC·RAC·RIC(…))', () => {
+  // Siemens 설명서 9.3.6절(DIAMON·DIAMOF — 선반 가로 축의 지름·반지름)·9.3.7절(블록만의 DAC 지름 절대·RAC 반지름 절대)로 적은 같은 끝 자리
+  const lat = (head: string, x0: string, x1: string, x2: string): string => `G18 G90 G95 G71${head}\nT1 D1\nS400 M3\nG0 X${x0} Z10\nG1 X${x1} F0.2\nZ-20\nX${x2}\nG0 Z10\nM30\n`;
+  it('DIAMON·DIAMOF·RAC·DAC로 적은 같은 선반 길은 모두 Siemens 선반 — 같은 길·시간(전에는 밀링으로 읽혀 DIAMON을 버려 X 지름이 두 배, RAC·DAC 블록은 「함수 RAC은 읽지 않음」)', () => {
+    const base = program(lat(' DIAMON', '100', '60', '80'));
+    expect([base.dialect, !!base.lathe, warns(base), list(base.moves.points, 3 * (base.moves.count + 1), 1e3).filter((_, i) => i % 3 === 0)]).toEqual(['siemens', true, [], [50, 30, 30, 40, 40]]);
+    for (const t of [lat(' DIAMOF', '50', '30', '40'), lat(' DIAMON', '100', '=RAC(30)', '=DAC(80)'), lat(' DIAMOF', '50', '=DAC(60)', '=RAC(40)'), lat(' DIAM90', '100', '=RIC(-20)', '=DIC(20)')]) {
+      const p = program(t);
+      expect([t, p.dialect, !!p.lathe, warns(p)]).toEqual([t, 'siemens', true, []]);
+      expect(timed(p)).toEqual(timed(base));
+    }
+  });
+  it('다른 표지 없이 X=RAC(…)만 있는 글도 Siemens 선반 — 처음 지름 알림 하나 밖은 DIAMON 글과 같은 길(전에는 ISO로 읽혀 「지원하지 않는 G71」·「읽을 수 없는 블록」)', () => {
+    const base = geo(program(lat(' DIAMON', '100', '60', '80')));
+    for (const n of ['a.nc', 'a.txt', 'PART.MPF']) {
+      const p = program(lat('', '100', '=RAC(30)', '80'), n);
+      expect([n, p.dialect, !!p.lathe, warns(p)]).toEqual([n, 'siemens', true, ['지름·반지름 지정(DIAMON·DIAMOF) 전의 X를 지름으로 봄 — 컨트롤러 기본값(기계 데이터 MD20150)에 따라 반지름일 수 있음']]);
+      expect(geo(p)).toEqual(base);
+    }
+  });
+  it('Y 낱말·G17이 있는 밀링 글의 DIAMON은 전과 같이 밀링(가드)', () => {
+    const m = program('G17 G90 DIAMON\nT1 D1\nS1000 M3\nG0 X10 Y10 Z5\nG1 Z-1 F100\nX20\nM30\n');
+    expect([m.dialect, !!m.lathe]).toEqual(['siemens', false]);
+  });
+});
+
+describe('⑳-2 ISO로 읽는 글의 홀로 선 L 번호', () => {
+  const W = (n: string): string => `L${n}만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)`;
+  const mil = (l: string, o = 'O1\n'): string => `${o}G21 G90 G17\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5\n${l}G1 Z-1 F100\nX10\nM30\n`;
+  it('`L10`·`N20 L10 P3`은 부르지 않고 그 줄에 알린다 — 길은 그 줄이 없는 글과 같다(전에는 경고 없이 건너뛰어 부프로그램 경로가 말없이 빠졌다)', () => {
+    for (const o of ['O1\n', '']) {
+      const plain = program(mil('', o));
+      for (const l of ['L10\n', 'N20 L10 P3\n']) {
+        const p = program(mil(l, o));
+        expect([l, o, p.warningItems!.map((w) => [w.text, w.lines])]).toEqual([l, o, [[W('10'), [o ? 5 : 4]]]]);
+        expect(geo(p)).toEqual(geo(plain));
+      }
+    }
+    for (const t of [W('10')]) for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) expect(translate(t, code), `${code}: ${t}`).not.toMatch(/[가-힣]/);
+  });
+  it('M98 P… L…·G65 P… L…의 L은 되풀이 — 알리지 않는다(가드)', () => {
+    const sub = 'O100\nG91 G1 X1 F100\nG90\nM99\n';
+    for (const l of ['M98 P100 L3\n', 'G65 P100 L2\n']) expect(warns(program(`${mil(l)}${sub}`)).filter((w) => w.startsWith('L'))).toEqual([]);
+  });
+});
+
+describe('⑳-3 표지 없는 .MPF·.SPF의 MSG("…")·SPOS=', () => {
+  const body = (pre: string, post = ''): string => `G17 G90\n${pre}T1 D1\nM6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\n${post}M30\n`;
+  it('MSG("…")·MSG ("…")·MSG ()·SPOS=·SPOSA=가 든 PART.MPF는 Siemens — R 변수 표지를 단 글과 같은 길(전에는 ISO로 읽혀 그 줄마다 「읽을 수 없는 블록」)', () => {
+    for (const t of [body('MSG("ROUGH")\n'), body('N5 MSG ("ROUGH" << R1)\n', 'MSG ()\n'), body('SPOS=0\n'), body('SPOSA=90\n')])
+      for (const n of ['PART.MPF', 'SUB.SPF']) {
+        const p = program(t, n);
+        expect([t, n, p.dialect, warns(p)]).toEqual([t, n, 'siemens', ['단위 코드(G70/G71)가 없어 mm로 봄']]);
+        expect(timed(p)).toEqual(timed(program(`R1=0\n${t}`, n)));
+        // 확장자가 다르면 전과 같이 ISO(536차 결정)
+        expect(program(t, 'a.nc').dialect).toBe('iso');
+      }
+  });
+  it('따옴표 없는 MSG (글)(Okuma)·괄호 주석 안의 (MSG "…")(Fagor)는 전과 같이 주석 — .MPF여도 ISO, .nc와 같은 결과(가드)', () => {
+    for (const t of [body('MSG (CHECK TOOL)\n'), body('(MSG "ROUGH")\n')]) {
+      expect([t, program(t, 'PART.MPF').dialect]).toEqual([t, 'iso']);
+      expect(whole(read('PART.MPF', t))).toEqual(whole(read('a.nc', t)));
+    }
   });
 });
