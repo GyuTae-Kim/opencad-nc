@@ -22,6 +22,9 @@
  *
  * 524차: ⑤에 주속 일정의 최고 회전수(Fanuc G50 S·Sinumerik LIMS=·LinuxCNC G96 D), ⑦에 그 틀로 고친 것 — Sinumerik 선반(DIAMON·LIMS= 판별, LIMS=, G96의 회전당 이송),
  * 이동 가운데서 최고 회전수에 닿는 G96 이동의 시간, LinuxCNC 선반 모드의 G33.1
+ *
+ * 525차: ⑤에 G96·G97·G50·G18 없는 선반 프로그램(G99·T0101만)과 보링·리밍이 나오는 이송·G33.1 I의 같은 꼴, ⑧에 그 틀로 고친 것 — G98·G99로 선반 판별,
+ * Sinumerik CYCLE85의 FFR·RFF와 Heidenhain 201의 Q208, LinuxCNC G33.1의 나올 때 회전수 배수 I
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -642,6 +645,8 @@ const sieL = (body: string): string => `G18 G90 G71 G40 DIAMON\nT1 D1\nG97 S800 
 const CUT = (f: string): string => `G1 Z-1 ${f}\nX100\nG2 X120 Y0 `;
 const TAP = (def: string): string[] => ['L X+10 R0 FMAX', def, 'CYCL CALL'];
 const THREAD76 = 'G76 P020060 Q100 R0.05\nG76 X47 Z-20 P1000 Q500 F1.5';
+/** 525차: Heidenhain 201 리밍(Q206 들어가는 이송, Q208 나오는 이송) */
+const C201 = (q206: string, q208: string): string => `CYCL DEF 201 REAMING Q200=+2 Q201=-10 Q206=${q206} Q211=0 Q208=${q208} Q203=+0 Q204=+5`;
 
 const TIMES: Record<string, string[]> = {
   '분당 = 회전당 = 역시간 이송': [
@@ -680,6 +685,13 @@ const TIMES: Record<string, string[]> = {
     sie('G1 Z-1 F600\nG4 S75\nX10'),
   ],
   '선반 회전당 G99 = 분당 G98': [lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25'), lathe('G98 G1 X40 F160\nZ-20\nG90 X30 Z-20\nX25'), lathe('G1 X40 F0.2\nG98 Z-20 F160\nG99 G90 X30 Z-20 F0.2\nG98 X25 F160')],
+  // 525차: G96·G97·G50도 G18도 없이 G99(또는 G98)·T0101만 있는 선반 프로그램도 같은 선반(전에는 밀링 — F0.2가 mm/분)
+  '선반 판별은 G97·G18이 없어도(525차)': [
+    lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25'),
+    lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25').replace('G97 S800', 'S800'),
+    lathe('G1 X40 F0.2\nZ-20\nG90 X30 Z-20\nX25').replace('G97 S800', 'S800').replace(' G18', ''),
+    lathe('G98 G1 X40 F160\nZ-20\nG90 X30 Z-20\nX25').replace('G97 S800', 'S800').replace(' G18 G40 G99', ' G40'),
+  ],
   '나사 이송은 분당·회전당과 상관없이 리드(523차)': [
     lathe('G32 Z-20 F1.5\nZ-25\nG0 X50'),
     lathe('G98 G32 Z-20 F1.5\nZ-25\nG0 X50'),
@@ -718,6 +730,18 @@ const TIMES: Record<string, string[]> = {
     emcL('G96 D2000 S200\nG95 G1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
     sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG0 X50'),
   ],
+  'CYCLE85의 RFF·Heidenhain 201의 Q208이 0·없음 = 들어가는 이송 그대로, 사이클 뒤 F는 앞 F(525차)': [
+    sie('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,300)\nG1 X20 F600'),
+    sie('F300\nG0 X10 Y0\nCYCLE85(5,0,2,-10,,0)\nG1 X20 F600'),
+    sie('F600\nG0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300)\nG1 X20'),
+    sie('F600\nG0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,0)\nG1 X20'),
+  ],
+  'Heidenhain 201 Q208 = 0 → Q206(525차)': [
+    tnc([...TAP(C201('+300', '+300')), 'L X+20 F600']),
+    tnc([...TAP(C201('+300', '0')), 'L X+20 F600']),
+    tnc([...TAP(C201('+300', '+0')), 'L X+20 F600']),
+  ],
+  'LinuxCNC G33.1 I1 = I 없음(525차)': [emc('G33.1 Z-10 K1.5\nG1 X10 F600'), emc('G33.1 Z-10 K1.5 I1\nG1 X10 F600'), emc('G33.1 Z-10 K1.5 I0\nG1 X10 F600')],
   '최고 회전수 G50 S = Sinumerik LIMS= = LinuxCNC G96 D, 끝면 깎기 가운데서 닿아도(524차)': [
     lathe('G0 X50 Z0\nG50 S2000\nG96 S200\nG1 X0 F0.2\nG97 S800\nG0 X50'),
     sieL('G0 X50 Z0\nG96 S200 LIMS=2000\nG1 X0 F0.2\nG97 S800\nG0 X50'),
@@ -907,5 +931,53 @@ describe('⑦-3 LinuxCNC 선반 모드의 G33.1 탭도 들어갔다 나온다', 
     const p = program(emcL('G0 X0 Z5\nG33.1 Z-10 K1.5'));
     const i = p.moves.count - 3;
     expect([ends(p).slice(i, i + 2), feedOf(p, 5)]).toEqual([['드릴 0 0 -10', 'G1 0 0 5'], [0.75, 0.75]]);
+  });
+});
+
+// ───────────────────────── ⑧ 525차에 찾아 고친 해석 ─────────────────────────
+describe('⑧-1 G98·G99로 선반 판별', () => {
+  it('G96·G97·G50 없이 G99·T0101만 있는 Fanuc 선반 프로그램도 선반으로 읽는다(전에는 밀링 — F0.2가 mm/분이라 22 mm에 6,600초, 알림 없음)', () => {
+    for (const head of ['G21 G18 G99', 'G21 G99', 'G21 G18 G98']) {
+      const p = program(`O1\n${head}\nT0101\nS800 M3\nG0 X50 Z2\nG1 Z-20 F${head.endsWith('98') ? 160 : 0.2}\nG0 X100 Z100\nM30\n`);
+      expect([head, p.lathe, ends(p)[0], feedOf(p, 5), warns(p)]).toEqual([head, true, 'G1 25 0 -20', [8.25], []]);
+    }
+  });
+  it('밀링 드릴 사이클의 G98·G99(복귀 높이)는 표지가 아니다 — 밀링 그대로', () => {
+    expect(program(mill('G99 G81 X10 Y0 Z-5 R2 F100\nG80')).lathe).toBeFalsy();
+    expect(program('O1\nG21 G90\nT0101\nS1000 M3\nG0 X0 Z5\nG98 G81 X10 Z-5 R2 F100\nG80\nM30\n').lathe).toBeFalsy();
+    expect(program(NC_SEEDS[0]!.text.replace('G90', 'G90 G99')).lathe).toBeFalsy();
+  });
+});
+
+describe('⑧-2 보링·리밍이 나오는 이송', () => {
+  it('Sinumerik CYCLE85는 FFR로 들어가 RFF로 나온다, 사이클 뒤 F는 앞 F(전에는 앞 F로 들어갔다 나옴 — 앞 F가 없으면 시간 0)', () => {
+    const at = (body: string): [number[], number[], string[]] => {
+      const p = program(sie(body));
+      const i = Array.from({ length: p.moves.count }, (_, k) => k).filter((k) => p.moves.kind[k] !== 0);
+      return [i.map((k) => r(p.moves.time[k]!, 1e3)), i.map((k) => r(p.moves.feed[k]!)), warns(p)];
+    };
+    expect(at('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,1200)\nG1 X20 F600')).toEqual([[2.4, 0.6, 1], [300, 1200, 600], []]);
+    expect(at('F100\nG0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,1200)\nG1 X20')).toEqual([[2.4, 0.6, 6], [300, 1200, 100], []]);
+    // MCALL 모달 부르기도 자리마다
+    expect(at('F100\nMCALL CYCLE85(5,0,2,-10,,0,300,1200)\nX10 Y0\nX20\nMCALL\nG1 X30')).toEqual([[2.4, 0.6, 2.4, 0.6, 6], [300, 1200, 300, 1200, 100], []]);
+  });
+  it('Heidenhain 201은 Q208로 나온다 — 0이면 Q206, FMAX면 급속(전에는 Q206으로 나옴)', () => {
+    const at = (q208: string): [string[], number[]] => {
+      const p = program(tnc(TAP(C201('+300', q208))));
+      const n = 9;
+      const i = Array.from({ length: p.moves.count }, (_, k) => k).filter((k) => p.moves.line[k] === n);
+      return [i.map((k) => ends(p)[k]!), i.map((k) => r(p.moves.time[k]!, 1e3))];
+    };
+    expect(at('+1200')).toEqual([['G0 10 0 2', '드릴 10 0 -10', 'G1 10 0 2', 'G0 10 0 5'], [0.018, 2.4, 0.6, 0.018]]);
+    expect(at('0')[1]).toEqual([0.018, 2.4, 2.4, 0.018]);
+    expect(at('FMAX')[0]).toEqual(['G0 10 0 2', '드릴 10 0 -10', 'G0 10 0 2', 'G0 10 0 5']);
+  });
+});
+
+describe('⑧-3 LinuxCNC G33.1의 I는 나올 때의 회전수 배수', () => {
+  it('I2면 두 배 빨리 나온다, 선반 모드도(전에는 I를 읽지 않아 들어가는 시간과 같았다)', () => {
+    const p = program(emc('G33.1 Z-10 K1.5 I2\nG1 X10 F600'));
+    expect([feedOf(p, 5), [p.moves.spindle[0], p.moves.spindle[1], p.moves.spindle[2]], warns(p)]).toEqual([[0.2, 0.1], [3000, 6000, 3000], []]);
+    expect(feedOf(program(emcL('G0 X0 Z5\nG33.1 Z-10 K1.5 I2')), 5)).toEqual([0.75, 0.375]);
   });
 });

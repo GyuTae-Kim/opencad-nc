@@ -1903,6 +1903,15 @@ class SiemensRunner extends Runner {
     const kp = rigid ? 8 : name === 'CYCLE840' ? 10 : 0;
     const pit = kp ? Math.abs(a[kp] ?? 0) || (MPIT_COARSE.get(Math.abs(a[kp - 1] ?? 0)) ?? 0) / (this.blockInch ? 25.4 : 1) : 0;
     this.tapOut = rigid ? Math.abs(a[11] ?? 0) : 0;
+    // 525차: CYCLE85(…, DTB, FFR, RFF) 리밍은 FFR로 들어가 바닥 휴지 뒤 RFF로 나온다(SINUMERIK 840D sl 조작 설명서 05/2017 10.1.4절 296쪽 「inserted … with the feedrate
+    // programmed at F」·「retracted at the programmed retraction feedrate」). 0·빈 값이면 지금 F(전과 같음), 사이클 뒤 F는 앞 F 그대로(slot 주석의 판단을 따름).
+    // 전에는 둘 다 읽지 않아 앞 F로 들어갔다 나왔고 앞 F가 없으면 「이송 속도(F) 없이」로 시간 0
+    const feed0 = this.feed;
+    if (name === 'CYCLE85') {
+      const f = (v: number | undefined): number => (v ? Math.abs(v) * (this.feedMode === 93 ? 1 : s) : 0);
+      if (f(a[6]) > 0) this.feed = f(a[6]);
+      this.outFeed = f(a[7]);
+    }
     const draw = (): void => {
       if (!this.xfPlane(this.plane).keeps) {
         // 기울인 프레임(ROT X/Y): 프로그램 좌표에서 구멍 길을 만들고 점마다 옮긴다(공구 축도 기운다)
@@ -1920,6 +1929,8 @@ class SiemensRunner extends Runner {
     };
     this.atLead(pit * s, draw, rigid ? Math.abs(a[10] ?? 0) : 0);
     this.tapOut = 0;
+    this.outFeed = 0;
+    this.feed = feed0;
     this.markIfFromBelow(first, rfp, dp, da);
     this.peckFirstExtra = 0;
     this.peckName = undefined;
