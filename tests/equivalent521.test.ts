@@ -40,6 +40,9 @@
  *
  * 531차: ②에 G66 뒤 고정 사이클 블록 = 구멍마다 G65 = 펼치기, ⑤에 Sinumerik G 무리 15(G97·G973·G952 = G95, G971·G942 = G94), ⑭에 그 틀로 고친 것 —
  * G66 뒤 고정 사이클 블록의 부르기, Sinumerik G97·G973·G942·G952의 이송 방식
+ *
+ * 532차: ②의 Okuma CALL을 Q = 더 부르는 수(Q2 = 세 번)로 고치고, Okuma 변수(VC·지역 이름·IF [조건] N…·GOTO N이름) = 수 그대로 = Fanuc 매크로,
+ * CALL의 인수 = 지역 변수를 더하고, ⑮에 그 틀로 고친 것 — Okuma CALL Q, Okuma 변수·인수·블록 이름, 고정 사이클 되풀이 0(K0·L0)의 자리 옮김
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -479,14 +482,28 @@ const SAME: Record<string, string[]> = {
     mill('G65 P9100 X10 Y0 Z-5 F100\nG65 P9100 X20 Y0 Z-5 F100\nG65 P9100 X20 Y10 Z-5 F100\nG0 X30', 'O9100\nG0 X#24 Y#25\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
     mill('G66 P9100 Z-5 F100\nG0 X10 Y0\nX20\nM8\nY10\nG67\nX30', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
   ],
-  // 530차: Okuma OSP 부프로그램 — CALL O이름 Q되풀이, 끝 RTS(CALL 다음 줄로). 이름은 O 번호나 글자(OCUT1)
-  'Okuma CALL O… Q… = M98 P… L… = 펼치기(530차)': [
+  // 530차: Okuma OSP 부프로그램 — CALL O이름 Q되풀이, 끝 RTS(CALL 다음 줄로). 이름은 O 번호나 글자(OCUT1).
+  // 532차: Q는 더 부르는 수 — Q2 = 세 번(ICAM 「Okuma Pre-Processor Syntax」 「Q1 means 1 repeat (2 execution)」 — 530차는 Q3 = 세 번)
+  'Okuma CALL O… Q… = M98 P… L… = 펼치기(530차, Q는 532차)': [
     oku('G91 G1 X5 F100\nG90\nG91 G1 X5\nG90\nG91 G1 X5\nG90'),
     oku('M98 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n'),
-    oku('CALL O1000 Q3', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
-    oku('CALLO1000Q3', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
-    oku('N10 CALL OCUT1 Q3 (ROUGH)', 'OCUT1 (SUB)\nG91 G1 X5 F100\nG90\nN99 RTS\n'),
-    oku('CALL O1000\nCALL O1000 Q2', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+    oku('CALL O1000 Q2', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+    oku('CALLO1000Q2', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+    oku('N10 CALL OCUT1 Q2 (ROUGH)', 'OCUT1 (SUB)\nG91 G1 X5 F100\nG90\nN99 RTS\n'),
+    oku('CALL O1000\nCALL O1000 Q1', 'O1000\nG91 G1 X5 F100\nG90\nRTS\n'),
+  ],
+  // 532차: Okuma 변수 — 공통 VC1·지역 이름(LA)·`X=식`·`IF [조건] N10`·`GOTO N이름`(hartwiginc 글·ICAM 글의 꼴). Okuma 표지 글의 Fanuc 매크로도 그대로
+  'Okuma 변수·IF N·GOTO N이름 = 수 그대로 = Fanuc 매크로(532차)': [
+    oku('G1 X10 Y5 F100\nX20 Y10\nX30 Y15'),
+    oku('VC1=10 VC2=5\nG1 X=VC1 Y=VC2 F100\nX=VC1*2 Y=VC2*2\nX=VC1*3 Y=VC2*3'),
+    oku('LA=0\nN10 LA=LA+1\nG1 X=LA*10 Y=LA*5 F100\nIF [LA LT 3] N10'),
+    oku('VC1=0\nNLOOP VC1=VC1+1\nG1 X=VC1*10 Y=VC1*5 F100\nIF [VC1 EQ 3] NEND\nGOTO NLOOP\nNEND G90'),
+    oku('#1=0\nN10 #1=#1+1\nG1 X[#1*10] Y[#1*5] F100\nIF [#1 LT 3] GOTO 10'),
+  ],
+  // 532차: CALL의 인수는 부프로그램의 지역 변수(부르는 쪽에서 셈 — `LB=LB-2`), 부프로그램의 대입은 부르는 쪽 지역 변수를 바꾸지 않는다
+  'Okuma CALL 인수 = 지역 변수(532차)': [
+    oku('G1 X10 Y5 F100\nX20\nY7\nX5'),
+    oku('LA=5 LB=7\nCALL O200 LA=10 LB=5\nCALL O200 LA=20 LB=LB-2\nG1 Y=LB\nX=LA', 'O200\nG1 X=LA Y=LB F100\nLA=99\nRTS\n'),
   ],
   // 530차: M198(외부 기억 장치의 부프로그램 부르기)도 같은 글·함께 연 파일의 O 번호면 M98처럼(L 되풀이)
   'M198 P… L… = M98 P… L…(530차)': [mill('M98 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n'), mill('M198 P1000 L3', 'O1000\nG91 G1 X5 F100\nG90\nM99\n')],
@@ -503,6 +520,12 @@ const SAME: Record<string, string[]> = {
     mill('G81 X10 Y0 Z-5 R2 F100\nG65 P9100 Z-3 F50\nX20\nG65 P9100 Z-3 F50', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
     mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100\nX20\nG80\nG67', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
     mill('G66 P9100 Z-3 F50\nG81 Z-5 R2 F100 K0\nX10 Y0\nX20\nG80\nG67', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+  ],
+  // 532차: 되풀이 0(K0·Haas L0)은 구멍 없이 그 자리로 옮겨 가기만(G91이면 한 번만큼) — 다음 구멍 자리까지 G0으로 간 것과 같다
+  '고정 사이클 K0·L0 = 구멍 없이 G0(532차)': [
+    mill('G0 X10 Y0 F100\nG81 X20 Y0 Z-5 R2 F100\nG80'),
+    mill('G81 X10 Y0 Z-5 R2 F100 K0\nX20\nG80'),
+    mill('G91 G81 X10 Y0 Z-7 R-3 F100 K0\nX10\nG90 G80'),
   ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
@@ -1262,14 +1285,13 @@ describe('⑫-2 Fanuc 모달 매크로 G66·G67', () => {
 // ───────────────────────── ⑬ 530차에 찾아 고친 해석 ─────────────────────────
 describe('⑬-1 Okuma OSP CALL·RTS', () => {
   const SUB = 'O1000\nG91 G1 X5 F100\nG90\nRTS\n';
-  it('CALL O1000 Q3은 O1000 줄 다음부터 RTS까지를 세 번 부르고 CALL 다음 줄로 돌아온다(전에는 「알 수 없는 식 \'ALLO1000\'」이라 부프로그램 경로가 모두 빠짐)', () => {
-    const p = program(oku('CALL O1000 Q3', SUB));
-    expect([ends(p), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5', 'G0 15 0 50'], ['Okuma OSP 프로그램으로 보임 — VC 변수·NLAP·CALL의 인수는 읽지 않아 경로가 모자랄 수 있음']]);
+  it('CALL O1000 Q2는 O1000 줄 다음부터 RTS까지를 세 번 부르고 CALL 다음 줄로 돌아온다(전에는 「알 수 없는 식 \'ALLO1000\'」이라 부프로그램 경로가 모두 빠짐 — Q는 532차)', () => {
+    const p = program(oku('CALL O1000 Q2', SUB));
+    expect([ends(p), warns(p)]).toEqual([['G1 5 0 5', 'G1 10 0 5', 'G1 15 0 5', 'G0 15 0 50'], ['Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음']]);
   });
-  it('못 찾은 이름은 알리고 건너뛰며, Q0은 부르지 않는다', () => {
+  it('못 찾은 이름은 알리고 건너뛴다', () => {
     const miss = program(oku('CALL O2000 Q2', SUB));
     expect([ends(miss), warns(miss).slice(1), miss.notices?.map((n) => n.kind)]).toEqual([['G0 0 0 50'], ['CALL O2000: O2000을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음'], ['dialect', 'missing-program']]);
-    expect(ends(program(oku('CALL O1000 Q0', SUB)))).toEqual(['G0 0 0 50']);
   });
 });
 
@@ -1302,11 +1324,11 @@ describe('⑬-3 Fanuc G66.1', () => {
 describe('⑭-1 Fanuc G66 뒤 고정 사이클 블록', () => {
   const DRILL = 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n';
   const KEEP = 'O9200\nM8\nM99\n';
-  it('구멍을 뚫은 뒤 그 자리에서 P를 부른다(전에는 구멍만 — 매크로가 말없이 빠짐), 되풀이 0(K0)으로 움직이지 않은 블록은 부르지 않는다', () => {
+  it('구멍을 뚫은 뒤 그 자리에서 P를 부른다(전에는 구멍만 — 매크로가 말없이 빠짐), 되풀이 0(K0)으로 구멍을 뚫지 않은 블록은 부르지 않는다(532차부터 자리만 옮김)', () => {
     const p = program(mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100\nG67\nG80', DRILL));
     expect([ends(p).slice(0, -1), holes(p), warns(p)]).toEqual([['G0 10 0 5', 'G0 10 0 2', '드릴 10 0 -5', 'G0 10 0 5', 'G1 10 0 -3', 'G0 10 0 5'], [[10, 0, -5, 2]], []]);
     const k0 = program(mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100 K0\nG80\nG67', DRILL));
-    expect([ends(k0), holes(k0)]).toEqual([['G0 0 0 50'], []]);
+    expect([ends(k0), holes(k0)]).toEqual([['G0 10 0 5', 'G0 10 0 50'], []]);
   });
   it('매크로가 고정 사이클을 끄지 않으면 다음 자리도 구멍을 뚫고 부른다, G67 뒤는 구멍만', () => {
     const p = program(mill('G66 P9200\nG81 X10 Y0 Z-5 R2 F100\nX20\nG67\nX30\nG80', KEEP));
@@ -1328,5 +1350,49 @@ describe('⑭-2 Sinumerik G97·G973·G942·G952의 이송 방식', () => {
     expect([r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual([1273.2, 8.25, []]);
     const q = program(sieL('G961 S200 LIMS=3000\nG952\nG1 Z-20 F0.2'));
     expect([r(Math.abs(q.moves.spindle[n]!), 10), r(q.moves.time[n]!, 1e3), warns(q)]).toEqual([1273.2, r((22 / (0.2 * 1273.2395447)) * 60, 1e3), []]);
+  });
+});
+
+// ───────────────────────── ⑮ 532차에 찾아 고친 해석 ─────────────────────────
+describe('⑮-1 Okuma CALL의 Q는 더 부르는 수', () => {
+  const SUB = 'O1000\nG91 G1 X5 F100\nG90\nRTS\n';
+  it('Q1은 두 번, Q 없으면 한 번, Q0도 한 번 실행한다(ICAM 「Q1 means 1 repeat (2 execution)」 — 전에는 Q번 실행이라 Q1이 한 번, Q0은 부르지 않음)', () => {
+    const at = (body: string): string[] => ends(program(oku(body, SUB))).slice(0, -1);
+    expect([at('CALL O1000 Q1'), at('CALL O1000'), at('CALL O1000 Q0')]).toEqual([['G1 5 0 5', 'G1 10 0 5'], ['G1 5 0 5'], ['G1 5 0 5']]);
+  });
+});
+
+describe('⑮-2 Okuma 변수·CALL 인수·블록 이름', () => {
+  it('VC 대입·X=식·IF [조건] N…로 고리를 돈다(전에는 VC가 든 네 줄이 모두 「읽을 수 없는 블록」이라 고리 없이 X10만)', () => {
+    const p = program(oku('VC1=0\nN10 G91 G1 X10 F100\nG90\nVC1=VC1+1\nIF [VC1 LT 3] N10\nG1 Y=VC1*2'));
+    expect([ends(p), warns(p)]).toEqual([['G1 10 0 5', 'G1 20 0 5', 'G1 30 0 5', 'G1 30 6 5', 'G0 30 6 50'], ['Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음']]);
+  });
+  it('지역 변수는 부르기마다 따로 — 인수가 채우고, 부르는 쪽 이름은 보이지 않으며, 공통 VC·선반 꼴 V는 함께 쓴다(전에는 인수를 버리고 X=LA가 「읽을 수 없는 블록」)', () => {
+    const p = program(oku('LA=9 LB=4 VC1=3 V2=1\nCALL O200 LB=LB\nG1 X=LA Y=VC1+V2', 'O200\nG1 X=LA Y=LB F100\nLA=1 VC1=VC1*2\nRTS\n'));
+    expect(ends(p)).toEqual(['G1 0 4 5', 'G1 9 7 5', 'G0 9 7 50']);
+  });
+  it('글자 블록 이름(GOTO NEND·IF … NAL1 — 줄 머리 이름은 빼고 읽음), 없는 이름은 GOTO 번호처럼 알리고 멈춘다(전에는 이름이 든 줄이 「읽을 수 없는 블록」)', () => {
+    const p = program(oku('GOTO NSKIP\nG1 X50 F100\nNSKIP G1 Y7 F100\nVC1=2\nIF [VC1 EQ 2] NAL1\nG1 X60\nNAL1 G1 X3'));
+    expect([ends(p), warns(p).slice(1)]).toEqual([['G1 0 7 5', 'G1 3 7 5', 'G0 3 7 50'], []]);
+    const miss = program(oku('GOTO NZZ\nG1 X5 F100'));
+    expect([ends(miss), warns(miss).slice(1)]).toEqual([[], ['GOTO NZZ: NZZ 블록이 없음 — 멈춤']]);
+  });
+  it('시스템 변수와 LAP 윤곽 줄(G80~G83 앞 이름)은 전과 같이 읽을 수 없는 블록으로 알린다', () => {
+    const p = program(oku('VZOFZ=652.9658\nG85 NLAP1 D2 F0.3\nNLAP1 G81\nG1 X5 F100\nG80'));
+    expect([ends(p), warns(p).slice(1)]).toEqual([['G1 5 0 5', 'G0 5 0 50'], ["읽을 수 없는 블록 — 알 수 없는 식 'ZOFZ=652'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1D2F0'", "읽을 수 없는 블록 — 알 수 없는 식 'LAP1G81'"]]);
+  });
+});
+
+describe('⑮-3 고정 사이클 되풀이 0(K0·L0)은 구멍 없이 자리만 옮긴다', () => {
+  it('G90은 그 자리로, G91은 한 번만큼 G0으로 옮기고 구멍은 다음 블록부터(전에는 옮기지도 않음 — 증분 구멍이 모두 한 칸씩 앞에)', () => {
+    const a = program(mill('G81 X10 Y0 Z-5 R2 F100 K0\nX20\nG80'));
+    expect([ends(a)[0], holes(a)]).toEqual(['G0 10 0 5', [[20, 0, -5, 2]]]);
+    const b = program(mill('G91 G81 X10 Y0 Z-7 R-3 F100 K0\nX10\nX10\nG90 G80'));
+    expect([ends(b)[0], holes(b)]).toEqual(['G0 10 0 5', [[20, 0, -5, 2], [30, 0, -5, 2]]]);
+  });
+  it('자리 낱말이 없으면 움직이지 않고(Haas L0 사이클 정의), LinuxCNC L0은 전과 같다', () => {
+    expect(ends(program(mill('G81 Z-5 R2 F100 K0\nG80')))).toEqual(['G0 0 0 50']);
+    const emcL0 = program(emc('G81 X10 Y0 Z-5 R2 F100 L0\nG80'));
+    expect([ends(emcL0), holes(emcL0)]).toEqual([['G0 0 0 50'], []]);
   });
 });

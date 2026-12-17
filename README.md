@@ -123,7 +123,10 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
     — 353차부터 I 또는 J 하나가 있으면 층마다 윤곽 안을 그 간격 패스(I면 X 간격·Y와 나란히, J면 Y 간격·X와 나란히 오감)로 채움,
     354차부터 K(다듬질 여유)도 있으면 층마다 벽에서 K 떨어진 거친 윤곽과 그 안 패스를 그리고 마지막 깊이에서만 프로그램 윤곽을 다듬질로 한 바퀴 돎
   - Okuma OSP(CALL O…·VC 변수·G15 H·NLAP·RTS로 판별): G15 Hn은 작업 좌표계 n으로 읽고, `CALL O이름 Q되풀이`는 같은 글(주 프로그램 M02·M30 뒤)이나 함께 연 파일의
-    O이름 줄 다음부터 `RTS`까지를 Q번 부릅니다(530차 — 이름은 O 번호나 글자 OCUT1, 못 찾으면 알림). VC 변수·NLAP·CALL의 인수(PX=…)는 읽지 않아 띠·경고로 알림
+    O이름 줄 다음부터 `RTS`까지를 Q번 부릅니다(530차 — 이름은 O 번호나 글자 OCUT1, 못 찾으면 알림). VC 변수·NLAP·CALL의 인수(PX=…)는 읽지 않아 띠·경고로 알림 —
+    532차부터 Q는 더 부르는 수(Q1 = 두 번 실행, Q 없으면 한 번)이고, 공통 변수 VC1(선반 V1)·지역 변수(두 글자로 시작하는 이름 LA·XDIM1)의 대입과 식(`X=VC1*2`·`S=3.82/4*SFM`),
+    `IF [조건] N10`·`GOTO N이름`(글자 블록 이름 NEND — 줄 머리 이름은 빼고 읽음), CALL의 인수(`LA=1 LB=LB` — 부르는 쪽에서 셈해 부프로그램의 지역 변수로, 지역 변수는 부르기마다 따로)를 읽습니다.
+    시스템 변수(VZOFZ 등)·NLAP(LAP 윤곽 줄 `NLAP1 G81` 포함)·MODIN은 그대로 띠·경고
   - LinuxCNC 스플라인(G17 평면): G5 3차(I·J = 시작점에서 첫 조정점까지, P·Q = 끝점에서 둘째 조정점까지 — 이어지는 G5가 I·J를 빼면
     앞 G5의 -P·-Q로 접선을 이음), G5.1 2차(I·J). 모달 이동 꼴이고, 곡선과의 차이가 0.005 mm 안팎이 되게 이송 직선 조각으로 나눔.
     규칙에 어긋난 블록(P·Q 없음, 첫 G5에 I·J 없음, G17 밖, Z)은 끝점까지 직선으로 그리고 경고. 좌표 없는 Fanuc G05(고속 가공 모드)는 무시
@@ -165,14 +168,15 @@ WangShi PGI·KDT XML은 공개 형식 설명서가 없어, 비공개 리더의 �
   - G16/G15 극좌표(Fanuc): 평면 첫 축 = 반지름, 둘째 축 = 각(도). 반지름을 G90으로 주면 극 원점 = 작업 원점, G91이면 지금 자리,
     각은 G91이면 앞 각에 더함 — 이동·고정 사이클 모두(G91 각 + K 반복이면 반복마다 더 돌아 볼트 원)
   - 고정 사이클에서 다시 적지 않은 Z·R은 앞에서 적은 높이 그대로입니다(521차) — 첫 구멍을 G90으로 뚫고 `G91 X10. K5`(Haas L)로 잇는 꼴도 모든 구멍의 바닥·R 높이가 같습니다.
-    LinuxCNC·Mach3만 남은 수를 그 블록의 거리 방식으로 다시 읽습니다
+    LinuxCNC·Mach3만 남은 수를 그 블록의 거리 방식으로 다시 읽습니다. 되풀이 0(`K0`·Haas `L0`)은 구멍 없이 그 자리로 급속 이동만 합니다(G91이면 한 번만큼 — 532차,
+    전에는 옮겨 가지도 않음). 자리 낱말이 없는 `L0`(사이클 정의)은 움직이지 않고, LinuxCNC는 전과 같습니다
   - 모서리 낱말 `,R`(둥글리기 반지름)·`,C`(모서리에서 앞뒤로 자르는 길이 — 522차): Fanuc·Haas의 G01~G03 블록 끝에 적으면 다음 이송 블록과의 사이에 호·직선을 넣습니다(직선·원호 어느 조합이든).
     Fanuc 계열 선반은 쉼표 없는 꼴(한 축 G01의 `R`·`C`, X로 갈 때 `K`, Z로 갈 때 `I`)도 읽고, G70~G73 윤곽 안에서도 같습니다. `C`는 C축을 쓰는 프로그램(X·Z 없이 C만 있는 블록, G0의 C, G12.1 등)이면
     축으로 봅니다. 다음 블록이 급속이거나 값이 앞뒤 요소보다 크면 모서리 그대로 그리고 알립니다
   - 블록 앞의 건너뛰기 표시 `/`·`/1`~`/9`와 블록 번호는 실행할 때와 GOTO·M97·M98·G70~G73 P Q·o-코드가 줄을 찾을 때 같은 규칙으로 읽습니다(522차)
   - 모달 매크로 G66 P… L… <인수>(529차): G66 블록은 인수만 받아 두고(G65와 같은 A=#1 … Z=#26), 그 뒤 같은 부르기 깊이에서 축을 움직이는 블록마다 이동한 뒤 P를 부릅니다 —
     인수는 부를 때마다 G66 블록의 것, L은 부를 때마다의 되풀이 수, G67이 끕니다. 이동 없는 블록·고정 사이클 블록·부른 매크로 안의 이동은 부르지 않습니다 —
-    531차부터 고정 사이클 블록(G81 X… 뒤 X·Y만 있는 블록)은 구멍을 뚫은 뒤 그 자리에서 부릅니다(되풀이 0(K0·L0)으로 움직이지 않은 블록은 빼고).
+    531차부터 고정 사이클 블록(G81 X… 뒤 X·Y만 있는 블록)은 구멍을 뚫은 뒤 그 자리에서 부릅니다(되풀이 0(K0·L0)으로 구멍을 뚫지 않은 블록은 빼고 — 532차부터 자리만 옮김).
     P를 찾지 못하면 G65처럼 알리고(O9000번대는 기계에 든 매크로) 자리만 그립니다. G66.1(이동 없는 블록에서도 부르기)은 그대로 「지원하지 않는 G66.1」 —
     530차부터 G66.1 P… L… <인수>는 그 블록에서 바로 부르고, G67까지 같은 부르기 깊이의 블록마다 그 블록의 낱말만 인수로 다시 부릅니다(빈 인수는 빈 값, 블록 자체의 이동은 하지 않음,
     블록의 G는 G67만 읽고 끝 M2·M30 블록은 그대로 끝냄)
@@ -7783,6 +7787,28 @@ M97 P L(같은 글·Haas 머리), G65 P L(인수와 함께), M98 겹 부르기(`
 ⑭ 고친 것 시험 넷 — 고치기 전 6 실패, 고친 뒤 165 통과.
 521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 0입니다(말뭉치에 G66과 고정 사이클을 함께 쓴 글·G96 없이 G94 뒤 G97을 쓴 Sinumerik 선반이 없음). 첫 화면 JS 59,729 → 59,738 B(+9 B).
 
+532차는 531차가 같은 틀(`tests/equivalent521.test.ts`)로 보고 남긴 셋을 합성 입력으로 먼저 셌습니다.
+① Okuma `CALL O… Q…`의 Q(`src/gcode.ts` `parseSlow`): 530차는 Q를 부르는 수로 넣어 `CALL O1000 Q3`을 세 번 불렀습니다. 이제 Q는 더 부르는 수라 Q1이면 두 번, Q3이면 네 번 실행합니다
+  (Q 없으면 한 번, Q0도 한 번). 근거가 엇갈려 원칙으로 정했습니다 — 결정(12-17 — 원칙: 다른 앱이 이미 정한 판단을 따름):
+  ICAM 「Okuma Pre-Processor Syntax」(읽음 — CERUN의 Okuma 읽기 설명)는 「Specify repeat count to the subprogram. Q1 means 1 repeat (2 execution)」이라 실행 수를 밝힙니다.
+  kipware 「The How's and Why's of Sub Programming」(2013-02-11, 읽음)은 「CALL O1234 Q5 with the Q value being the number of repeats」라 Fanuc `M98 P1234 L5`와 나란히 적지만
+  첫 실행을 세는지는 적지 않습니다. industrialmonitordirect의 「CALL O1000 Q10 = 열 번」은 검색 요지뿐입니다. Okuma 설명서 글 쪽(manualmachine OSP-P200M 프로그래밍 설명서)은 다시 403이었습니다.
+② Okuma 변수·블록 이름·CALL의 인수(`src/gcode.ts` `okumaNames`·`okumaCall`·`findLabel`): `VC1=10`·`G1 X=VC1`·`IF [VC1 LT 40] N10`·`LA=5`·`GOTO NEND`와 `NEND …` 줄이 모두
+  「읽을 수 없는 블록」이라 그 경로·고리가 빠졌고, `CALL O1 Q2 LA=1 LB=LB`의 인수는 버렸습니다. 이제 Okuma로 판별한 글의 느린 길에서 빈칸을 빼기 전에 이름을 Fanuc 꼴 이름 변수로 바꿔 읽습니다 —
+  공통 VC1·V1(선반)은 모든 부르기가 함께 쓰고, 지역 변수(두 글자로 시작하는 이름)는 부르기마다 따로이며 CALL의 인수가 채웁니다. `IF [조건] N…`은 참이면 그 블록으로, `GOTO N…`은 번호나 글자 이름으로 갑니다
+  (없는 이름은 GOTO 번호처럼 「GOTO NZZ: NZZ 블록이 없음 — 멈춤」). 근거(읽음): hartwiginc 「Do you have variables in your manufacturing operation?」 — 「A common variable on the Okuma lathe is called out
+  using V, on a machining center it is VC」, `XDIM1=1.0`·`G0 X=XDIM1`·`G1 Z=-ZDIM1 F.010`·`GOTO NEND`·`IF [VORD[00023]EQ 1] NAL06`, 「The name is usually up to four characters long, with the first two
+  characters being letters from the alphabet」. ICAM 글(읽음) — `VC1=5`·`LA=5`·`CALL O1 Q2 LA=1 LB=LB`·`IF [VC1 LT 5] N100`·`GOTO NLBL`. 인수가 부프로그램의 지역 변수라는 것은 ICAM의 `LB=LB`(부르는 쪽 LB를 넘김)에서 읽었습니다.
+  시스템 변수(V 뒤 글자 — VZOFZ·VORD)·NLAP·MODIN은 그대로 「읽을 수 없는 블록」이고, LAP 윤곽 표지(G80~G83)가 든 줄의 머리 이름(`NLAP1 G81`)은 빼지 않습니다(빼면 드릴 사이클로 읽힘).
+  Okuma 띠·경고 글은 「시스템 변수·NLAP·MODIN은 읽지 않아 …」로 바꿨습니다(네 사전).
+③ Fanuc 고정 사이클 되풀이 0(`src/gcode.ts` `doCycle`·`drillAt`): `G81 X10 … K0`(Haas `L0`)은 옮겨 가지도 뚫지도 않아 G91이면 뒤 구멍이 모두 한 칸씩 앞에 찍혔습니다.
+  이제 구멍 없이 그 자리로 급속 이동만 합니다(G91이면 한 번만큼, G66 매크로는 부르지 않음). 근거: industrialmonitordirect 「FANUC 21M K0 in G80 Canned Cycles: Skip Drilling」(읽음) —
+  「K0 blocks: Spindle should NOT descend; XY positioning still occurs」, G91에서는 「K0 causes the axis to move the specified increment distance without executing the canned cycle」.
+  MMS 「A few tricks with machining center canned cycles」의 L0(구멍 없이 자리를 옮겨 장애물을 피함)은 검색 요지(글은 403). 자리 낱말이 없는 `L0`(Haas 사이클 정의)은 움직이지 않고 LinuxCNC는 전과 같습니다.
+시험: `tests/equivalent521.test.ts`에 ② 같은 길 묶음 셋(Okuma 변수·IF N·GOTO N이름 = 수 그대로 = Fanuc 매크로, CALL 인수 = 지역 변수, K0·L0 = 구멍 없이 G0)과 Okuma CALL 묶음의 Q,
+⑮ 고친 것 시험 일곱(가드 둘 포함), ⑬-1의 Q 기대(Q3 → Q2)·⑭-1의 K0 기대(자리 옮김) — 고치기 전 11 실패, 고친 뒤 175 통과.
+521차에 모은 프로그램 1,039개를 고치기 전·후 해석기로 견주면(이동 5,000개까지) 달라진 것은 1개 — `VC1=10`·`CALL O100 PX=VC1` 표본의 「읽을 수 없는 블록」 경고가 빠지고 Okuma 경고 글이 바뀐 것뿐입니다(이동 0개 그대로). 첫 화면 JS 59,738 → 59,737 B(-1 B).
+
  측정 모드 알림의 좌표·거리를 위치 표시처럼 고정 소수 셋째 자리(인치 넷째)로 씁니다(`keysnap.ts`의 `keySnapNumber` — 고르기 모드는 앱 글 그대로).
 0.48.0·0.49.0의 밝은 테마 Y축·고른 것 강조색 대비는 코어만 올려 바뀝니다. 0.41.0 앱 점 우선, 0.42.0 인스턴싱(공구 경로는 선분 묶음이라 모으지 않음), 0.43.0 PBR,
 0.45.0 구간 단면, 0.49.0 주변 가림·`flyTo` 끝 알림, 0.51.0 나눠 올리기 걸음 몫은 쓰지 않습니다.
@@ -9588,9 +9614,15 @@ CPU를 4배 늦추면(휴대폰 흉내, 30만 이동) 두 쪽 모두 메인 스�
   531차: 위 Sinumerik G97(과 G973·G942·G952의 이송 방식), 529차가 남긴 G66 뒤 고정 사이클 블록을 고침(위 개발 531차 문단). 첫 화면 JS 59,729 → 59,738 B(+9 B).
   같은 틀로 보고 남긴 것(다음 거리 — 합성 입력):
   - Okuma `CALL`의 인수·VC 변수: 지금은 `VC1=10`·`G1 X=VC1`·`IF [VC1 LT 40] N10` 줄이 모두 「읽을 수 없는 블록」이고 그 경로가 빠짐. 읽은 글은 ICAM 「Okuma Pre-Processor Syntax」뿐
-    (`VC1=5`·`LA=5`·`CALL O1 Q2 LA=1 LB=LB`·`IF [VC1 LT 5] N100`) — 축 낱말에 변수를 주는 꼴(`X=VC1`)과 빈칸을 지운 글에서 이름 끝을 가르는 규칙을 읽어야 함.
-  - Okuma `CALL … Q`: 같은 ICAM 글이 「Q1 means 1 repeat (2 execution)」이라 530차의 Q = 부르는 수와 어긋남(`CALL O1000 Q3`이 네 번일 수 있음 — Okuma 설명서 글로 가려야 함).
-  - Fanuc `G81 X10 … K0`은 그대로(옮겨 가지도 뚫지도 않음 — K0의 뜻은 근거 한도 안에서 읽지 못함), Sinumerik 밀링 모드의 G97·G942·G952(이송 방식)는 그대로.
+    (`VC1=5`·`LA=5`·`CALL O1 Q2 LA=1 LB=LB`·`IF [VC1 LT 5] N100`) — 축 낱말에 변수를 주는 꼴(`X=VC1`)과 빈칸을 지운 글에서 이름 끝을 가르는 규칙을 읽어야 함 — **풀림(532차)**.
+  - Okuma `CALL … Q`: 같은 ICAM 글이 「Q1 means 1 repeat (2 execution)」이라 530차의 Q = 부르는 수와 어긋남(`CALL O1000 Q3`이 네 번일 수 있음 — Okuma 설명서 글로 가려야 함) — **풀림(532차 — 결정: ICAM을 따름)**.
+  - Fanuc `G81 X10 … K0`은 그대로(옮겨 가지도 뚫지도 않음 — K0의 뜻은 근거 한도 안에서 읽지 못함 — **풀림(532차)**: 자리만 옮김), Sinumerik 밀링 모드의 G97·G942·G952(이송 방식)는 그대로.
+  532차: 위 Okuma CALL의 Q(더 부르는 수)·VC·지역 변수·CALL 인수·IF N·GOTO N이름, Fanuc K0·Haas L0의 자리 옮김을 고침(위 개발 532차 문단). 첫 화면 JS 59,738 → 59,737 B(-1 B).
+  같은 틀로 보고 남긴 것(다음 거리 — 합성 입력):
+  - Okuma 시스템 변수(`VZOFZ=…`·`VORD[…]`)·MODIN(모달 부르기 — ICAM 글의 `MODIN O1 Q2 LA=1 LB=LB`)·NLAP은 그대로 「읽을 수 없는 블록」.
+  - Okuma 이름 바꾸기는 빈칸을 이름의 끝으로 씀 — 빈칸 없이 붙여 쓴 이름(`X=VC1F100`)·N·O로 시작하는 지역 변수를 블록 이름 자리(GOTO 뒤 등)에 쓴 꼴은 읽지 않음(읽을 수 없는 블록).
+    빈 지역 변수를 `X=` 식에서 읽으면 0으로 봄(Okuma의 알람 여부는 읽지 않음), 공통 변수 범위(VC1~VC200 등)는 보지 않음.
+  - Okuma CALL Q의 뜻은 ICAM 글을 따른 결정 — Okuma 설명서 원문으로 다시 가려야 함. K0의 자리 옮김도 Fanuc 설명서 원문은 읽지 못함(읽은 글은 industrialmonitordirect).
 - MPR 가공 매크로의 빠진·빈 위치·깊이 값(457·458차 — 위 개발 457·458차 문단): BohrVert·UfluBohr·BohrHoriz의 `XA`·`YA`·`TI`, Nuten의 `XA`·`YA`·깊이,
   112 Tasche의 `XA`·`YA`·`TI`(458차)는 그림 그대로(0으로 봄) 알림. 105 Konturfraesen·188 Easyedge는 0으로 보는 자리가 없어 가드(458차).
   남은 것: Konturfraesen에 `ZA`·`TI`가 둘 다 없으면 윤곽 Z 그대로 알림 없이 그림(393차 설계 — 알릴지는 셈 안 함), WangShi PGI의 빠진 면 안 Z
