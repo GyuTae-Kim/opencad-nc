@@ -117,7 +117,7 @@
   "G7/G8 선반 지름·반지름 모드는 선반 모드에서만 읽음": "G7/G8 lathe diameter/radius mode is read only in lathe mode",
   "G76에 끝 Z가 없음": "G76 has no ending Z",
   "G88 사이클(바닥 휴지 뒤 수동 복귀)은 급속 복귀로 그림": "G88 cycle (dwell at bottom, then manual retract) is drawn with a rapid retract",
-  "G96 주속 일정에 최고 회전수(G50 S·G96 D)가 없어 10000rpm으로 자름": "G96 constant surface speed has no maximum spindle speed (G50 S · G96 D) — limited to 10000 rpm",
+  "G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름": "G96 constant surface speed has no maximum spindle speed (G50 S · G96 D · LIMS) — limited to 10000 rpm",
   "G99(공구 정의)에 {0} 값이 없어 0으로 봄": "There is no {0} value in G99 (tool definition), so it is assumed to be 0.",
   "GOTO {0}: N{1} 블록이 없음 — 멈춤": "GOTO {0}: no N{1} block — stopped",
   "GOTO: 이동할 블록 번호가 빈 값 — 멈춤": "GOTO: the target block number is empty — stopped",

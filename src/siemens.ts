@@ -58,7 +58,7 @@ const IGNORE_WORDS = new Set([
   'SUPD', 'ORIC', 'ORID', 'ORIS', 'FENDNORM', 'CTOL', 'OTOL', 'ATOL', 'SPOF', 'SPON', 'GWPSON', 'GWPSOF', 'DRFOF', 'SETPIECE',
 ]);
 /** 무시하는 주소(값을 읽고 버린다) */
-const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'LIMS', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
+const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR']);
 /** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
@@ -1312,6 +1312,11 @@ class SiemensRunner extends Runner {
         // 523차: G331·G332(강성 탭)의 이송은 리드 I·J·K × 회전수 — G63은 F
         if (gi !== 630) this.rigidTap = true;
       } else if (gi === 340 || gi === 350) pass.push(33);
+      else if (this.lathe && (gi === 960 || gi === 9610)) {
+        // 524차: 이송 방식 — G96은 주속 일정 + 회전당(G95처럼), G961은 주속 일정 + 분당(G94처럼 — 검색 요지). 전에는 G94 뒤의 G96이 F를 분당으로 셌고 G961은 지원하지 않는 G
+        this.feedMode = gi === 960 ? 95 : 94;
+        pass.push(96);
+      }
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
         smoothG = g;
         this.sMotion = 10;
@@ -1751,6 +1756,11 @@ class SiemensRunner extends Runner {
     } else v = this.expr(sc);
     if (this.isVar(name)) {
       this.sSet(name, v);
+      return;
+    }
+    if (name === 'LIMS') {
+      // 524차: G96·G961의 최고 회전수(rpm — Fundamentals 7.3절 예 「G96 S100 LIMS=2500」). 전에는 버려 10000rpm으로 잘랐다
+      this.maxRpm = Math.abs(v);
       return;
     }
     if (IGNORE_ADDR.has(name)) return;

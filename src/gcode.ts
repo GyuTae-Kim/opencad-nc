@@ -700,6 +700,9 @@ const SIEMENS_MARKS: RegExp[] = [
   /\$TC_[A-Z]+\d*\s*\[/i,
   // 523차: 극좌표 AP=·RP= — 다른 표지가 없는 글은 G111을 Haas 좌표계(G154 P2)로 읽어 AP=·RP= 블록이 모두 「읽을 수 없는 블록」이었다
   /\b[AR]P\s*=/i,
+  // 524차: 선반의 지름·반지름 지정 DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 G96 최고 회전수 LIMS= — 다른 표지가 없는 선반 프로그램이 ISO 밀링으로 읽혀
+  // 그 블록이 「읽을 수 없는 블록」(G96 S … LIMS=가 든 블록은 G96·S·M3까지 빠짐), X 지름을 반지름으로 그렸다
+  /\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i,
 ];
 
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
@@ -726,7 +729,8 @@ function siemensMarks(code: string): number {
 
 /**
  * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…),
- * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=. 주석(; …·괄호 주석)은 떼고 본다
+ * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=,
+ * 선반의 DIAMON 등·LIMS=(524차). 주석(; …·괄호 주석)은 떼고 본다
  */
 export function looksSiemens(head: string): boolean {
   return siemensHeader(head) || siemensMarks(detectCode(head)) > 0;
@@ -790,6 +794,8 @@ export function detectLathe(head: string): boolean {
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
   if (/(?:^|[\s\d.])[UW]\s*[-+]?\.?\d/im.test(code)) score += 1;
   if (/\b(?:lathe|turning|drehen|torno)\b/i.test(head)) score += 2;
+  // 524차: Sinumerik 선반의 지름 지정·G96 최고 회전수(T 네 자리·G71 P Q 같은 Fanuc 표지가 없다)
+  if (/\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i.test(code)) score += 2;
   if (/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)) score -= 4;
   if (/(?:^|[^A-Z0-9.])G\s*17(?!\d)/im.test(code)) score -= 2;
   return score >= 4;
@@ -2303,7 +2309,7 @@ export class Runner extends NcEmitter {
       if (this.lineNotes.length) this.flushLineNotes(line, this.lineFits(x, y, z));
       // G5가 I·J 없이 앞 스플라인을 이어 쓰는 것은 G5끼리만(다른 이동이 끼면 끊긴다)
       if (this.motion !== 50) this.splinePQ = null;
-      if (this.css) this.cssSpeed((Math.abs(this.pos[0]!) + Math.abs(x)) / 2);
+      if (this.css) this.cssSpeed(this.pos[0]!, x);
       if (this.motion >= 900) this.latheBox(this.motion, x, z, blk, line);
       else if (this.motion === 20 || this.motion === 30) this.arc(blk, line, x, y, z);
       else if ((this.motion === 50 || this.motion === 51) && !machine) this.spline(blk, line, x, y, z);
@@ -3844,9 +3850,12 @@ export class Runner extends NcEmitter {
       case 970:
         this.css = false;
         return 0;
+      case 331:
+        // 524차: LinuxCNC G33.1은 선반 모드에서도 강성 탭(들어갔다 같은 길로 나옴 — 밀링 모드와 같은 길). 전에는 나사 깎기 직선으로 들어가기만 했다
+        if (this.dialect === 'linuxcnc') return -1;
+        return 10;
       case 320:
       case 330:
-      case 331:
         // 나사 깎기 이동(G32·G33)은 이송 직선으로
         return 10;
     }
@@ -3962,17 +3971,35 @@ export class Runner extends NcEmitter {
     return g;
   }
 
-  /** 주속 일정(G96): 반지름 r에서의 회전수로 this.speed를 맞춘다(최고 회전수로 자름) */
-  protected cssSpeed(r: number): void {
+  /**
+   * 주속 일정(G96): 가로 축 자리 a → b(표시 단위, 부호 그대로)를 가는 이동의 회전수로 this.speed를 맞춘다 — 시간이 맞는 평균
+   * (회전수 = 주속 ÷ 둘레를 최고 회전수로 자름, 이동 시간 = 길이 ÷ (F × 회전수)를 이동을 따라 더한 값).
+   * 524차: 전에는 평균 반지름 하나의 회전수였다. 자르지 않는 구간은 1/회전수가 반지름에 비례해 그대로 맞지만, 이동 가운데서 최고 회전수에 닿으면
+   * 그 안쪽도 평균 반지름의 회전수로 셌다(G50 S2000·G96 S200·X50 → X0·F0.2가 4.14초가 아니라 3.75초)
+   */
+  protected cssSpeed(a: number, b: number): void {
     if (!(this.cssV > 0)) return;
-    const rr = Math.max(Math.abs(r), this.displayInch ? 0.02 : 0.5);
-    let rpm = this.displayInch ? (12 * this.cssV) / (2 * Math.PI * rr) : (1000 * this.cssV) / (2 * Math.PI * rr);
-    const cap = this.maxRpm > 0 ? this.maxRpm : 10000;
-    if (rpm > cap) {
-      if (!(this.maxRpm > 0)) this.w.add('G96 주속 일정에 최고 회전수(G50 S·G96 D)가 없어 10000rpm으로 자름');
-      rpm = cap;
-    }
-    this.speed = rpm;
+    const k = ((this.displayInch ? 12 : 1000) * this.cssV) / (2 * Math.PI);
+    const cap = Math.min(this.maxRpm > 0 ? this.maxRpm : 10000, k / (this.displayInch ? 0.02 : 0.5));
+    // 이 반지름 안쪽은 최고 회전수: 1/회전수 = max(반지름, rc) / k
+    const rc = k / cap;
+    /** |반지름|이 u → v로 곧게 바뀌는 구간의 max(반지름, rc) 평균 */
+    const mean = (u: number, v: number): number => {
+      const lo = Math.min(u, v);
+      const hi = Math.max(u, v);
+      if (lo >= rc) return (lo + hi) / 2;
+      if (hi <= rc) return rc;
+      const f = (rc - lo) / (hi - lo);
+      return f * rc + ((1 - f) * (rc + hi)) / 2;
+    };
+    const ua = Math.abs(a);
+    const ub = Math.abs(b);
+    // 가운데(0)를 지나는 이동은 두 쪽으로 나눈다
+    const cross = a * b < 0;
+    const m = cross ? (ua * mean(ua, 0) + ub * mean(0, ub)) / (ua + ub) : mean(ua, ub);
+    if (!(this.maxRpm > 0) && k / Math.max(cross ? 0 : Math.min(ua, ub), this.displayInch ? 0.02 : 0.5) > 10000)
+      this.w.add('G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름');
+    this.speed = k / m;
     this.cssRpm = true;
   }
 
@@ -3990,7 +4017,7 @@ export class Runner extends NcEmitter {
 
   /** 선반 이동(XZ, Y는 그대로) */
   protected lgo(kind: number, x: number, z: number, line: number): void {
-    if (this.css) this.cssSpeed((Math.abs(this.pos[0]!) + Math.abs(x)) / 2);
+    if (this.css) this.cssSpeed(this.pos[0]!, x);
     this.emit(kind, x, this.pos[1]!, z, line, FLAG_CYCLE);
   }
 
@@ -4266,7 +4293,7 @@ export class Runner extends NcEmitter {
         this.lgo(MOVE_FEED, e.ev, e.eu, line);
         continue;
       }
-      if (this.css) this.cssSpeed((Math.abs(this.pos[0]!) + Math.abs(e.ev)) / 2);
+      if (this.css) this.cssSpeed(this.pos[0]!, e.ev);
       this.emitArc(1, [e.cv, this.pos[1]!, e.cu], e.sweep, e.ev, this.pos[1]!, e.eu, line, FLAG_CYCLE);
     }
   }

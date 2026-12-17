@@ -62,11 +62,13 @@ describe('415차 (가) Fanuc 선반 G112·G113 — 엉뚱한 좌표계 알림 �
     const g12 = turn(TURN_HEAD, 'G12.1', 'G13.1');
     expect(gc(g12.with, { lathe: 'auto' }).warns).toEqual([UNKNOWN('G12.1'), '회전축(A·B·C)은 무시함 (모두 3번)', UNKNOWN('G13.1')]);
     const css = turn([...TURN_HEAD, 'G96 S200'], 'G112', 'G113');
-    expect(gc(css.with, { lathe: 'auto' }).warns).toEqual([UNKNOWN('G112'), '회전축(A·B·C)은 무시함 (모두 3번)', UNKNOWN('G113')]);
+    // 524차: X0까지 오가는 이동은 가운데서 10000rpm에 닿아(최고 회전수 G50 S 없음) 알린다 — 전에는 평균 지름의 회전수만 봤다
+    const cap = 'G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름 (모두 3번)';
+    expect(gc(css.with, { lathe: 'auto' }).warns).toEqual([cap, UNKNOWN('G112'), '회전축(A·B·C)은 무시함 (모두 3번)', UNKNOWN('G113')]);
     const haasLathe = turn(['(HAAS ST10)', ...TURN_HEAD, 'G96 S200'], 'G112', 'G113');
     const h = gc(haasLathe.with, { lathe: 'auto' });
     expect(h.haas).toBe(true);
-    expect(h.warns).toEqual([UNKNOWN('G112'), '회전축(A·B·C)은 무시함 (모두 3번)', UNKNOWN('G113')]);
+    expect(h.warns).toEqual([cap, UNKNOWN('G112'), '회전축(A·B·C)은 무시함 (모두 3번)', UNKNOWN('G113')]);
   });
 });
 
