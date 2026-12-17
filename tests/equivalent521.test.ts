@@ -33,6 +33,8 @@
  *
  * 528차: ②에 Sinumerik 부르기 L0001·이름(인수) P = 펼치기, ⑤에 G961·G962 = G96과 G971 = G97, ⑪에 그 틀로 고친 것 — L 부르기의 앞자리 0,
  * 인수를 넘기는 부르기의 되풀이 P, G961·G962 선반 판별과 G962·G971
+ *
+ * 529차: ②에 Fanuc 모달 매크로 G66 = 자리마다 G65 = 펼치기, ⑤에 Sinumerik G972·G973 = G97, ⑫에 그 틀로 고친 것 — G66·G67, G972·G973
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -464,6 +466,12 @@ const SAME: Record<string, string[]> = {
     sie('PROC_A(5)\nPROC_A(5)\nPROC_A(5)', 'PROC PROC_A(REAL D)\nG91 G1 X=D F100\nG90\nRET\n'),
     sie('PROC_B P3', 'PROC PROC_B\nG91 G1 X5 F100\nG90\nRET\n'),
   ],
+  // 529차: G66 블록은 인수만 두고, 그 뒤 이동 블록마다 이동한 뒤 P를 부른다(G67까지 — 검색 요지와 mfgrobots 글). 부른 매크로 안의 이동은 다시 부르지 않는다
+  '모달 매크로 G66 = 자리마다 G65 = 펼치기(529차)': [
+    mill('G0 X10 Y0\nG1 Z-5 F100\nG0 Z5\nX20\nG1 Z-5\nG0 Z5\nY10\nG1 Z-5\nG0 Z5\nX30'),
+    mill('G65 P9100 X10 Y0 Z-5 F100\nG65 P9100 X20 Y0 Z-5 F100\nG65 P9100 X20 Y10 Z-5 F100\nG0 X30', 'O9100\nG0 X#24 Y#25\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+    mill('G66 P9100 Z-5 F100\nG0 X10 Y0\nX20\nM8\nY10\nG67\nX30', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -791,6 +799,13 @@ const TIMES: Record<string, string[]> = {
     sieL('G94 G962 S200 LIMS=2000\nG1 X50 Z-20 F254.6479089\nG971 S800\nG1 X40 F80'),
     // DIAMON·LIMS= 없이 G961만 있어도 선반
     sieL('G961 S200\nG1 X50 Z-20 F254.6479089\nG971 S800\nG1 X40 F80').replace(' DIAMON', '').replace('T1 D1', 'T="ROUGH" D1'),
+  ],
+  // 529차: Fundamentals 7.3절 89쪽 — G972는 주속 일정 끄기 + 이송 방식 그대로(「feedrate type G94 or G95」), G973은 회전수 한도를 켜지 않고 끄기(이송 방식은 글에 없어 G97처럼 그대로)
+  'G972·G973 = G97(529차)': [
+    sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG97 S800\nG1 X40 F0.1'),
+    sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG972 S800\nG1 X40 F0.1'),
+    sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG973 S800\nG1 X40 F0.1'),
+    sieL('G961 S200 LIMS=2000\nG1 X50 Z-20 F254.6479089\nG972 S800\nG1 X40 F80'),
   ],
   'CYCLE85의 RFF·Heidenhain 201의 Q208이 0·없음 = 들어가는 이송 그대로, 사이클 뒤 F는 앞 F(525차)': [
     sie('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,300)\nG1 X20 F600'),
@@ -1171,5 +1186,31 @@ describe('⑪-3 Sinumerik G961·G962·G971', () => {
     const p = program(sieL('G96 S200 LIMS=3000\nG1 X50 Z-20 F0.2\nG971 S1000\nG1 Z-40 F200'));
     const n = p.moves.count - 2;
     expect([ends(p)[n], r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual(['G1 25 0 -40', 1000, 6, []]);
+  });
+});
+
+// ───────────────────────── ⑫ 529차에 찾아 고친 해석 ─────────────────────────
+describe('⑫-1 Sinumerik G972·G973', () => {
+  it('G96 뒤 G972·G973도 G97처럼 S를 회전수로(전에는 「지원하지 않는 G972」 — S1000을 주속으로 세어 최고 회전수 3000rpm으로 20 mm에 2초), 이송 방식은 그대로', () => {
+    for (const [head, g, f, sec] of [['G96', 'G972', 'F0.2', 6], ['G96', 'G973', 'F0.2', 6], ['G961', 'G972', 'F200', 6], ['G961', 'G973', 'F200', 6]] as const) {
+      const p = program(sieL(`${head} S200 LIMS=3000\nG1 X50 Z-20 ${head === 'G96' ? 'F0.2' : 'F254.6479089'}\n${g} S1000\nG1 Z-40 ${f}`));
+      const n = p.moves.count - 2;
+      expect([head, g, ends(p)[n], r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual([head, g, 'G1 25 0 -40', 1000, sec, []]);
+    }
+  });
+});
+
+describe('⑫-2 Fanuc 모달 매크로 G66·G67', () => {
+  const DRILL = 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n';
+  it('G66 블록은 인수만 — 이동 블록마다 그 자리에서 P를 부르고, 이동 없는 블록·G67 뒤는 부르지 않는다(전에는 「지원하지 않는 G66」·「G66 블록의 좌표는 이동으로 그리지 않음」으로 자리만 그림)', () => {
+    const p = program(mill('G66 P9100 Z-5 F100\nG0 X10 Y0\nM8\nS2000\nX20\nG67\nX30', DRILL));
+    expect([ends(p).slice(0, -1), warns(p)]).toEqual([['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5', 'G0 20 0 5', 'G1 20 0 -5', 'G0 20 0 5', 'G0 30 0 5'], []]);
+  });
+  it('L은 부를 때마다의 되풀이 수, 못 찾은 P는 알리고 자리만 그린다(O9000번대는 기계에 든 매크로로)', () => {
+    const twice = program(mill('G66 P9100 Z-5 F100 L2\nG0 X10 Y0\nG67', DRILL));
+    expect(ends(twice).slice(0, -1)).toEqual(['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5']);
+    const miss = program(mill('G66 P1234 Z-5\nG0 X10 Y0\nG67'));
+    expect([ends(miss).slice(0, -1), warns(miss)]).toEqual([['G0 10 0 5'], ['G66 P1234: O1234을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음']]);
+    expect(warns(program(mill('G66 P9100 Z-5\nG0 X10 Y0\nG67')))).toEqual(['G66 P9100: O9100을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음']);
   });
 });

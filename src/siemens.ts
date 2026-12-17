@@ -1328,10 +1328,12 @@ class SiemensRunner extends Runner {
         // 528차: G962는 주속 일정 + 이송 방식은 그대로(Fundamentals 7.3절 89쪽 「feedrate type G94 or G95」). 전에는 지원하지 않는 G라 S200을 200rpm으로 셌다
         if (gi !== 9620) this.feedMode = gi === 960 ? 95 : 94;
         pass.push(96);
-      } else if (this.lathe && gi === 9710) {
+      } else if (this.lathe && (gi === 9710 || gi === 9720 || gi === 9730)) {
         // 528차: G971은 G97처럼 주속 일정을 끄고 S를 다시 회전수로(Fundamentals 7.3절 89쪽 「After G97 (or G971)」) + 분당 이송(G94처럼 — 검색 요지).
         // 전에는 지원하지 않는 G라 뒤의 S1000을 주속(m/분)으로 셌다
-        this.feedMode = 94;
+        // 529차: G972(같은 쪽 「Deactivate constant cutting rate with feedrate type G94 or G95」 — 이송 방식 그대로)·G973(「… without activating spindle speed limitation」)도.
+        // G973의 이송 방식은 글에 없어 G97처럼 그대로. 전에는 「지원하지 않는 G972」라 G96 뒤 `G972 S1000`의 S1000을 주속으로 세어 최고 회전수로 돌렸다
+        if (gi === 9710) this.feedMode = 94;
         pass.push(97);
       }
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
