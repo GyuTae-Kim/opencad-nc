@@ -1198,6 +1198,8 @@ export class Runner extends NcEmitter {
   protected ended = false;
   protected started = false;
   protected stack: Frame[] = [];
+  /** 529차: G66 모달 매크로(부를 O 줄·되풀이 L·G66 블록의 인수, 건 부르기 깊이 — G67이 끈다) */
+  protected g66: { start: number; reps: number; locals: Map<number, number>; depth: number } | null = null;
   protected globals = new Map<number, number>();
   protected namedGlobals = new Map<string, number>();
   protected loops: { m: number; line: number }[] = [];
@@ -1744,10 +1746,10 @@ export class Runner extends NcEmitter {
     }
     this.started = true;
     this.integerWords(blk);
-    if (blk.hasG(650)) {
-      // G65 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)
+    if (blk.hasG(650) || blk.hasG(660)) {
+      // G65·G66 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)
       this.endBlock(blk, line, true);
-      return this.macroCall(blk, line);
+      return blk.hasG(650) ? this.macroCall(blk, line) : this.modalMacro(blk, line);
     }
 
     let motionG = -1;
@@ -2051,6 +2053,10 @@ export class Runner extends NcEmitter {
         case 630:
           // G9 정확 정지(한 블록)·G62 모서리 이송 조정·G63 태핑 모드: 이동은 그대로
           break;
+        case 670:
+          // 529차: G66 모달 매크로 끄기
+          this.g66 = null;
+          break;
         case 600:
         case 270:
         case 290:
@@ -2311,6 +2317,8 @@ export class Runner extends NcEmitter {
         this.cycle = cycleG;
       }
     }
+    // 529차: G66이 건 깊이에서 축을 움직이는 블록이면 이동 뒤 매크로를 부른다(고정 사이클 블록은 빼고)
+    const callG66 = !!this.g66 && this.stack.length === this.g66.depth && !(this.cycle && motionG < 0) && (axisGiven || !!this.angTo || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
     if (this.cycle && motionG < 0) {
       if (axisGiven || blk.has[LR] || cycleG > 0) this.doCycle(blk, line);
     } else if (axisGiven && machine && !this.machineBase()) {
@@ -2346,6 +2354,7 @@ export class Runner extends NcEmitter {
     }
     this.finishAng();
     this.endBlock(blk, line);
+    if (callG66 && !this.ended && this.stack.length === this.g66!.depth) this.modalMacroCall(line);
   }
 
   /**
@@ -5224,6 +5233,51 @@ export class Runner extends NcEmitter {
     }
   }
 
+  /**
+   * 529차: G66 P… L… A… B…: 모달 매크로 — 이 블록은 인수만 받아 두고(부르지 않음), 뒤에 같은 깊이에서 축을 움직이는 블록마다 이동한 뒤 P를 부른다(G67까지).
+   * 인수는 부를 때마다 G66 블록의 것 그대로, L은 부를 때마다의 되풀이 수. 근거: G66은 지역 변수만 정하고 다음 이동 블록부터 「move to the commanded position and then call」
+   * (mfgrobots 「Efficiently Invoking Custom Macros via G65 Modal Commands」), 꼴 G66 P__ L__ <인수>는 검색 요지. L은 검색 요지가 엇갈려(이동마다·첫 부르기만)
+   * G65처럼 부를 때마다 — 결정(12-17). 전에는 「지원하지 않는 G66」이라 자리만 그렸다
+   */
+  protected modalMacro(blk: Block, line: number): void {
+    this.g66 = null;
+    if (!blk.has[LP]) {
+      this.w.add('G66에 P가 없음', line);
+      return;
+    }
+    const prog = Math.round(blk.val[LP]!);
+    const start = this.buildOIndex().get(prog);
+    if (start === undefined) {
+      this.missingProgram(
+        `O${prog}`,
+        prog >= 9000 && prog <= 9999 ? `G66 P${prog}: O${prog}을(를) 찾지 못해 건너뜀 — 기계에 든 매크로(O9000번대)로 보임, 파일이 있으면 함께 열어야 읽음` : `G66 P${prog}: O${prog}을(를) 찾지 못함 — 다른 파일이면 함께 열어야 읽음`,
+        line,
+      );
+      return;
+    }
+    this.g66 = { start, reps: blk.has[LL] ? Math.round(blk.val[LL]!) : 1, locals: this.macroArgs(blk), depth: this.stack.length };
+  }
+
+  /** 529차: G66이 건 매크로를 부른다(이동 블록 뒤 — 돌아오는 곳은 다음 블록) */
+  protected modalMacroCall(line: number): void {
+    const m = this.g66!;
+    if (this.stack.length >= MAX_CALL_DEPTH) {
+      this.w.add('부프로그램 호출이 너무 깊음 — 멈춤', line);
+      this.ended = true;
+      return;
+    }
+    this.stack.push({ kind: 'g65', ret: this.pc, start: m.start + 1, reps: m.reps, locals: new Map(m.locals), named: new Map() });
+    this.pc = m.start + 1;
+  }
+
+  /** G65·G66 인수 지정 I: A=1 B=2 C=3 I=4 J=5 K=6 D=7 E=8 F=9 H=11 M=13 Q=17 R=18 S=19 T=20 U=21 V=22 W=23 X=24 Y=25 Z=26 */
+  protected macroArgs(blk: Block): Map<number, number> {
+    const map: Record<number, number> = { 0: 1, 1: 2, 2: 3, 8: 4, 9: 5, 10: 6, 3: 7, 4: 8, 5: 9, 7: 11, 12: 13, 16: 17, 17: 18, 18: 19, 19: 20, 20: 21, 21: 22, 22: 23, 23: 24, 24: 25, 25: 26 };
+    const locals = new Map<number, number>();
+    for (const [l, v] of Object.entries(map)) if (blk.has[+l] && +l !== LP && +l !== LL) locals.set(v, blk.val[+l]!);
+    return locals;
+  }
+
   /** G65 P… A… B…: 매크로 호출(인수 → 지역 변수) */
   protected macroCall(blk: Block, line: number): void {
     if (!blk.has[LP]) {
@@ -5246,10 +5300,7 @@ export class Runner extends NcEmitter {
       this.ended = true;
       return;
     }
-    // 인수 지정 I: A=1 B=2 C=3 I=4 J=5 K=6 D=7 E=8 F=9 H=11 M=13 Q=17 R=18 S=19 T=20 U=21 V=22 W=23 X=24 Y=25 Z=26
-    const map: Record<number, number> = { 0: 1, 1: 2, 2: 3, 8: 4, 9: 5, 10: 6, 3: 7, 4: 8, 5: 9, 7: 11, 12: 13, 16: 17, 17: 18, 18: 19, 19: 20, 20: 21, 21: 22, 22: 23, 23: 24, 24: 25, 25: 26 };
-    const locals = new Map<number, number>();
-    for (const [l, v] of Object.entries(map)) if (blk.has[+l] && +l !== LP && +l !== LL) locals.set(v, blk.val[+l]!);
+    const locals = this.macroArgs(blk);
     const reps = blk.has[LL] ? Math.round(blk.val[LL]!) : 1;
     this.stack.push({ kind: 'g65', ret: line + 1, start: start + 1, reps, locals, named: new Map() });
     this.pc = start + 1;
