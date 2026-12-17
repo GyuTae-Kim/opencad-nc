@@ -146,13 +146,13 @@ const AXIS_LETTER = [LX, LY, LZ];
 const OFFSET_LETTER = [LI, LJ, LK];
 
 type Ctrl =
-  | { k: 'goto'; n: number | undefined } // 462차: 번호가 빈 변수면 undefined(0으로 바꾸지 않음 — 실행 칸이 알리고 멈춤)
+  | { k: 'goto'; n: number | undefined; name?: string } // 462차: 번호가 빈 변수면 undefined(0으로 바꾸지 않음 — 실행 칸이 알리고 멈춤). 532차: name = Okuma 글자 블록 이름(GOTO NEND)
   | { k: 'while'; ok: boolean; m: number }
   | { k: 'end'; m: number }
   | { k: 'do'; m: number }
   | { k: 'o'; label: string; kw: string; val: number | undefined; args: number[] }
-  // 530차: Okuma OSP 부프로그램 부르기 CALL O이름 Q되풀이와 부프로그램 끝 RTS
-  | { k: 'call'; name: string; reps: number }
+  // 530차: Okuma OSP 부프로그램 부르기 CALL O이름 Q되풀이와 부프로그램 끝 RTS. 532차: reps = 실행 수(Q + 1), args = 인수(LA=1 — 부르는 쪽에서 셈한 값)
+  | { k: 'call'; name: string; reps: number; args: [GVarRef, number | undefined][] }
   | { k: 'rts' };
 
 export class Block {
@@ -333,6 +333,8 @@ interface SlowEnv {
   get(ref: GVarRef): number | undefined;
   has?(ref: GVarRef): boolean;
   readonly fanucRounding?: boolean;
+  /** 532차: Okuma OSP 프로그램(looksOkuma) — 변수 이름·글자 블록 이름을 읽는다(okumaNames) */
+  readonly okuma?: boolean;
 }
 
 /** 소수점 없는 수 낱말 값(부호 + 숫자, 뒤에 숫자·소수점이 더 없음) — lastIndex에서 맞춘다 */
@@ -369,11 +371,69 @@ function splitComments(text: string, comments: string[] | null): string {
   return code.toUpperCase();
 }
 
+/** 532차: Okuma 이름 바꾸기에서 변수로 보지 않는 낱말 — 식 함수·비교·논리 연산·제어 낱말(Fanuc 꼴로 붙여 쓴 GOTO5·DO1·END1·LT10도) */
+const OKUMA_WORD =
+  /^(?:A?SIN|A?COS|A?TAN|ATAN2|ARC(?:SIN|COS|TAN)|SQRT?|SQ|ABS|EXP|LN|LOG(?:10)?|D?ROUND|D?FIX|D?FUP|INT|TRUNC|FLOOR|CEIL|FRAC|SIGN?|SGN|NEG|MOD|BIN|BCD|EXISTS|AND|X?OR|EOR|NOT|EQ|NE|GT|GE|LT|LE|IF|THEN|GOTO|WHILE|DO|END|CALL|RTS|MODIN|MODOUT|NLAP|MSG)\d*$/;
+
+/**
+ * 532차: Okuma OSP 변수를 Fanuc 꼴 이름 변수로 바꿔 쓴다 — 공통 변수 VC1(밀링)·V1(선반)은 `#<_VC1>`(모든 부르기가 함께 쓰는 값), 지역 변수(두 글자로 시작하는 이름
+ * LA·XDIM1)는 `#<LA>`(부르기마다 따로 — CALL의 인수가 채움). 줄 머리의 글자 블록 이름(NAL06 — 뒤가 `=`가 아니면)은 뺀다(findLabel이 따로 찾음).
+ * 빈칸을 빼기 전에 바꾼다 — 빈칸이 이름의 끝이다(`X=XDIM1 F.01`). 그대로 두는 것: 한 글자 낱말(G1·X10), V 뒤 글자인 시스템 변수(VZOFZ — 그대로 읽을 수 없는 블록),
+ * 줄 머리·GOTO·CALL·MODIN·IF의 `]` 뒤에서 N·O로 시작하는 블록·프로그램 이름(GOTO NEND·CALL OSUB1 — 뒤가 `=`면 지역 변수 대입), 함수·연산·제어 낱말(OKUMA_WORD),
+ * 붙여 쓴 부르기(CALLO1000Q2), 주석·따옴표 글·`#<…>`.
+ * G80~G83이 든 줄의 머리 이름(`NLAP1 G81`)도 그대로 둔다 — 선반 LAP(G85 NLAP1 — 읽지 않음)의 윤곽 표지라 이름을 빼면 드릴 사이클로 읽힌다(전과 같이 읽을 수 없는 블록).
+ * 근거: hartwiginc 「Do you have variables in your manufacturing operation?」(VC10=VC10+1, 선반은 V10, XDIM1=1.0, G0 X=XDIM1, G1 Z=-ZDIM1 F.010, GOTO NEND,
+ * IF [VORD[00023]EQ 1] NAL06 — 지역 변수 이름은 앞 두 글자가 영문), ICAM 「Okuma Pre-Processor Syntax」(VC1=5, LA=5, CALL O1 Q2 LA=1 LB=LB, IF [VC1 LT 5] N100)
+ */
+function okumaNames(text: string): string {
+  let out = '';
+  let i = 0;
+  let head = true;
+  /** 앞 낱말(이름이면 대문자 글, 아니면 그 글자) — N·O 이름이 블록·프로그램 이름인 자리(GOTO·CALL·MODIN·IF의 `]` 뒤)를 가린다 */
+  let prev = '';
+  const n = text.length;
+  while (i < n) {
+    const c = text[i]!;
+    if (c === '(' || c === ';' || c === "'" || (c === '#' && text[i + 1] === '<')) {
+      const close = c === '(' ? ')' : c === "'" ? "'" : c === '#' ? '>' : '';
+      const e = close ? text.indexOf(close, i + 1) : -1;
+      const j = e < 0 ? n : e + 1;
+      out += text.slice(i, j);
+      if (c !== '(') prev = c;
+      i = j;
+      continue;
+    }
+    if (!/[A-Za-z]/.test(c)) {
+      if (!(c === ' ' || c === '\t' || (c === '/' && head) || (/[0-9]/.test(c) && head && text[i - 1] === '/'))) head = false;
+      if (c !== ' ' && c !== '\t') prev = c;
+      out += c;
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && /[A-Za-z0-9_]/.test(text[j]!)) j++;
+    const w = text.slice(i, j).toUpperCase();
+    let k = j;
+    while (text[k] === ' ' || text[k] === '\t') k++;
+    const assign = text[k] === '=';
+    const label = (w[0] === 'N' || w[0] === 'O') && !assign && (head || prev === ']' || prev === 'GOTO' || prev === 'CALL' || prev === 'MODIN');
+    if (/^V(?:C)?\d+$/.test(w)) out += `#<_${w}>`;
+    else if (label && head && /^N[A-Z]/.test(w) && !/G\s*0*8[0-3](?![\d.])/i.test(stripParenComments(text.slice(j)))) out += '';
+    else if (label || w.length < 2 || /^[A-Z][^A-Z]/.test(w) || w[0] === 'V' || OKUMA_WORD.test(w) || /^(?:CALL|MODIN)O/.test(w)) out += text.slice(i, j);
+    else out += `#<${w}>`;
+    head = false;
+    prev = w;
+    i = j;
+  }
+  return out;
+}
+
 /**
  * 느린 길: 식·변수·제어 낱말이 있는 줄. 식은 읽을 때 바로 계산한다(반복마다 다시 읽는다).
  * 실패하면 ExprError.
  */
 function parseSlow(text: string, blk: Block, env: SlowEnv): void {
+  if (env.okuma) text = okumaNames(text);
   let code = splitComments(text, blk.comments);
   if (code.startsWith('/')) {
     blk.blockDelete = true;
@@ -393,14 +453,40 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     ex.pos = 1;
     blk.set(LN, ex.number(), false);
   }
-  // 530차: Okuma OSP 부프로그램 부르기 `CALL O이름 Q되풀이`(인수 PX=… 등은 읽지 않음 — Okuma 알림)와 끝 `RTS`(CALL 다음 줄로 돌아감).
-  // 이름은 O 뒤 숫자(O 번호 줄) 또는 글자·숫자(OSUB1 줄). 전에는 C 축 + 「알 수 없는 식 'ALLO1000'」이라 부프로그램 경로가 모두 빠졌다
+  /** 변수 대입 하나 — ex.pos는 '#' 다음. 532차: Okuma CALL의 인수도 같은 꼴(okumaNames가 `LA=1`을 `#<LA>=1`로 바꿈) */
+  const readAssign = (): [GVarRef, number | undefined] => {
+    const ref = ex.varRef();
+    if (s[ex.pos] !== '=') throw new ExprError('= 없음');
+    ex.pos++;
+    let v: number | undefined;
+    if (/^#0(?![0-9])/.test(s.slice(ex.pos, ex.pos + 3))) ex.pos += 2;
+    else v = finite(ex.expr());
+    return [ref, v];
+  };
+  // 530차: Okuma OSP 부프로그램 부르기 `CALL O이름 Q되풀이`와 끝 `RTS`(CALL 다음 줄로 돌아감).
+  // 이름은 O 뒤 숫자(O 번호 줄) 또는 글자·숫자(OSUB1 줄). 전에는 C 축 + 「알 수 없는 식 'ALLO1000'」이라 부프로그램 경로가 모두 빠졌다.
+  // 532차: Q는 되풀이(더 부르는 수) — Q1이면 두 번 실행(ICAM 「Okuma Pre-Processor Syntax」 — 「Q1 means 1 repeat (2 execution)」, 530차는 Q번 실행이었다).
+  // 인수 `LA=1 LB=LB`는 부르는 쪽 값으로 셈해 부프로그램의 지역 변수로 넘긴다(okumaCall)
   if (s.startsWith('CALLO', ex.pos)) {
     const raw = stripParenComments(text.replace(/;.*/, '')).toUpperCase();
     const m = /CALL\s*O(\d+(?=Q|\s|$)|[0-9A-Z]+)/.exec(raw);
     if (!m) throw new ExprError('CALL 뒤 O 이름 없음');
     const q = /(?:^|\s)Q\s*(\d+)/.exec(raw.slice(m.index + m[0].length));
-    blk.ctrl = { k: 'call', name: m[1]!, reps: q ? +q[1]! : 1 };
+    const args: [GVarRef, number | undefined][] = [];
+    const at = s.indexOf('#', ex.pos);
+    if (env.okuma && at >= 0) {
+      ex.pos = at;
+      while (ex.pos < s.length) {
+        if (s[ex.pos] === '#') {
+          ex.pos++;
+          args.push(readAssign());
+        } else if (s[ex.pos] === 'Q') {
+          ex.pos++;
+          ex.number();
+        } else throw new ExprError(`알 수 없는 글자 '${s[ex.pos]}'`);
+      }
+    }
+    blk.ctrl = { k: 'call', name: m[1]!, reps: q ? +q[1]! + 1 : 1, args };
     return;
   }
   if (s.slice(ex.pos) === 'RTS') {
@@ -451,13 +537,13 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
   }
   const assign = (): void => {
     // ex.pos는 '#' 다음
-    const ref = ex.varRef();
-    if (s[ex.pos] !== '=') throw new ExprError('= 없음');
-    ex.pos++;
-    let v: number | undefined;
-    if (/^#0(?![0-9])/.test(s.slice(ex.pos, ex.pos + 3))) ex.pos += 2;
-    else v = finite(ex.expr());
-    blk.assigns.push([ref, v]);
+    blk.assigns.push(readAssign());
+  };
+  /** 532차: Okuma 블록 이름으로 가기 — `N10`(번호)·`NEND`(글자 이름, findLabel). ex.pos는 N */
+  const okumaGoto = (): Ctrl => {
+    const m = /^N([0-9A-Z]+)$/.exec(s.slice(ex.pos));
+    if (!m) throw new ExprError('N 뒤 블록 이름 없음');
+    return /^\d+$/.test(m[1]!) ? { k: 'goto', n: +m[1]! } : { k: 'goto', n: undefined, name: m[1]! };
   };
   while (ex.pos < s.length) {
     const c = s[ex.pos]!;
@@ -471,6 +557,12 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       const cond = ex.expr();
       if (s[ex.pos] !== ']') throw new ExprError('] 없음');
       ex.pos++;
+      // 532차: Okuma `IF [조건] N10`·`IF [조건] NEND` — 참이면 그 블록으로(GOTO 없이 블록 이름)
+      if (env.okuma && s[ex.pos] === 'N') {
+        const t = okumaGoto();
+        if (cond !== 0) blk.ctrl = t;
+        return;
+      }
       if (s.startsWith('GOTO', ex.pos)) {
         ex.pos += 4;
         // 462차: 빈 변수 번호를 0으로 바꾸지 않는다(N0으로 말없이 뛰거나 쓰지 않은 N0을 말함). 거짓이면 번호를 쓰지 않음
@@ -502,6 +594,11 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     }
     if (s.startsWith('GOTO', ex.pos)) {
       ex.pos += 4;
+      // 532차: Okuma `GOTO N10`·`GOTO NEND`
+      if (env.okuma && s[ex.pos] === 'N') {
+        blk.ctrl = okumaGoto();
+        return;
+      }
       const n = ex.unary(); // 462차: 빈 변수 번호는 undefined 그대로
       blk.ctrl = { k: 'goto', n: n === undefined ? undefined : Math.round(n) };
       return;
@@ -1223,6 +1320,10 @@ export class Runner extends NcEmitter {
   protected oIndex: Map<number, number> | null = null;
   /** 530차: 글자가 든 Okuma 부프로그램 이름 → 줄(oNameIndex) */
   protected oNames: Map<string, number> | null = null;
+  /** 532차: Okuma OSP 프로그램(looksOkuma) — 변수 이름·글자 블록 이름을 읽는다(parseSlow의 okumaNames) */
+  okuma = false;
+  /** 532차: Okuma 글자 블록 이름(NEND·NAL06) → 줄들(findLabel) */
+  protected okLabels: Map<string, number[]> | null = null;
   /** 함께 연 파일이 시작하는 줄(JOB_FILE_MARK 주석 줄) → 파일 이름. 없으면 null */
   protected jobLines: Map<number, string> | null = null;
   protected nIndex: Map<number, number[]> | null = null;
@@ -1237,10 +1338,12 @@ export class Runner extends NcEmitter {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
     this.dialect = dialect;
-    // Okuma OSP: VC 변수·NLAP·CALL의 인수 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로 읽음)
+    // Okuma OSP: 시스템 변수·NLAP·MODIN 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로,
+    // 532차: VC·지역 변수, CALL의 인수, IF [조건] N…·GOTO N…은 읽음)
     if ((dialect === 'fanuc' || dialect === 'iso') && src.lineCount > 0 && looksOkuma(head())) {
+      this.okuma = true;
       this.notices.push({ kind: 'dialect', dialect: 'okuma' });
-      this.w.add('Okuma OSP 프로그램으로 보임 — VC 변수·NLAP·CALL의 인수는 읽지 않아 경로가 모자랄 수 있음');
+      this.w.add('Okuma OSP 프로그램으로 보임 — 시스템 변수·NLAP·MODIN은 읽지 않아 경로가 모자랄 수 있음');
     }
     const latheAuto = opts.lathe === 'auto' && detectLathe(head());
     if (latheAuto) this.notices.push({ kind: 'lathe-auto' });
@@ -2994,7 +3097,12 @@ export class Runner extends NcEmitter {
   }
 
   // ── 고정 사이클 ──
-  /** 531차: 구멍 자리를 돌았는지 — 깊이가 없거나 되풀이 0(K0·L0)이면 false(G66 모달 매크로를 부르지 않음) */
+  /**
+   * 531차: 구멍 자리를 돌았는지 — 깊이가 없거나 되풀이 0(K0·L0)이면 false(G66 모달 매크로를 부르지 않음).
+   * 532차: 되풀이 0은 구멍 없이 그 자리로 옮겨 가기만 한다(G91이면 한 번만큼) — industrialmonitordirect 「FANUC 21M K0 in G80 Canned Cycles: Skip Drilling」
+   * (「K0 blocks: Spindle should NOT descend; XY positioning still occurs」, G91 K0은 「move the specified increment distance without executing the canned cycle」),
+   * MMS 「A few tricks with machining center canned cycles」의 L0(구멍 없이 자리를 옮겨 장애물을 피함)은 검색 요지. 전에는 옮겨 가지도 않았다. LinuxCNC는 전과 같이 둔다
+   */
   protected doCycle(blk: Block, line: number): boolean {
     const code = this.cycle;
     // 선반 모드: 정면 드릴(G81~G86, Z 방향)·측면(G87~G89, X 방향)
@@ -3072,9 +3180,15 @@ export class Runner extends NcEmitter {
       this.w.add('고정 사이클에 깊이(Z)가 없음', line);
       return false;
     }
-    if (reps <= 0) return false;
     const L0 = AXIS_LETTER[p0]!;
     const L1 = AXIS_LETTER[p1]!;
+    let posOnly = false;
+    if (reps <= 0) {
+      const lu = this.fanucLathe && ((p0 === 0 && blk.has[LU]) || (p1 === 2 && blk.has[LW]));
+      if (this.dialect === 'linuxcnc' || !(blk.has[L0] || blk.has[L1] || lu)) return false;
+      posOnly = true;
+      reps = 1;
+    }
     const s0 = this.axScale[p0]!;
     const s1 = this.axScale[p1]!;
     const more = this.blockLoop();
@@ -3093,17 +3207,17 @@ export class Runner extends NcEmitter {
         if (blk.has[L0]) q[p0] = this.incAxis(blk, p0) ? q[p0]! + blk.val[L0]! * s0 : blk.val[L0]! * s0;
         if (blk.has[L1]) q[p1] = this.incAxis(blk, p1) ? q[p1]! + blk.val[L1]! * s1 : blk.val[L1]! * s1;
         if (tilted) {
-          this.drillAt(code, p0, p1, da, q[p0]!, q[p1]!, rP, zP, line, map);
+          this.drillAt(code, p0, p1, da, q[p0]!, q[p1]!, rP, zP, line, map, posOnly);
           continue;
         }
         q[da] = rP;
         this.toDisplay(q, top);
         q[da] = zP;
         this.toDisplay(q, bot);
-        this.drillAt(code, p0, p1, da, top[p0]!, top[p1]!, top[da]!, bot[da]!, line);
+        this.drillAt(code, p0, p1, da, top[p0]!, top[p1]!, top[da]!, bot[da]!, line, undefined, posOnly);
       }
       this.known = 7;
-      return true;
+      return !posOnly;
     }
     const rD = this.crInc ? this.initLevel + this.cr : this.cr + this.off[da]!;
     const zD = this.czInc ? rD + this.cz : this.cz + this.off[da]!;
@@ -3117,16 +3231,16 @@ export class Runner extends NcEmitter {
         if (p0 === 0 && blk.has[LU] && !blk.has[LX]) x = this.pos[0]! + blk.val[LU]! * s0;
         if (p1 === 2 && blk.has[LW] && !blk.has[LZ]) y = this.pos[2]! + blk.val[LW]! * s1;
       }
-      this.drillAt(code, p0, p1, da, x, y, rD, zD, line);
+      this.drillAt(code, p0, p1, da, x, y, rD, zD, line, undefined, posOnly);
     }
     this.known = 7;
-    return true;
+    return !posOnly;
   }
 
   /**
    * 구멍 하나(고정 사이클 몸통). 위치·높이는 표시 좌표, map을 주면 프로그램 좌표(기울인 평면 — 점마다 map으로 표시 좌표로 옮긴다)
    */
-  protected drillAt(code: number, p0: number, p1: number, da: number, x: number, y: number, rD: number, zD: number, line: number, map?: (q: number[]) => void): void {
+  protected drillAt(code: number, p0: number, p1: number, da: number, x: number, y: number, rD: number, zD: number, line: number, map?: (q: number[]) => void, posOnly = false): void {
     const up = rD >= zD ? 1 : -1;
     const init = map ? this.initLevelProg : this.initLevel;
     const clear = this.retractR ? rD : up * (init - rD) > 0 ? init : rD;
@@ -3148,6 +3262,8 @@ export class Runner extends NcEmitter {
     };
     // 컨트롤러처럼: 지금 높이에서 구멍 자리로 옮긴 뒤 R 점으로(지금 높이가 R보다 낮으면 낮은 채 옮겨 간다 — 실제 위험을 숨기지 않게)
     go(MOVE_RAPID, cur[da]!, x, y);
+    // 532차: 되풀이 0(K0·L0) — 옮겨 가기만(doCycle)
+    if (posOnly) return;
     // 뒤 보링(Fanuc 밀링 G87·Haas G77): 시프트한 자리에서 구멍 아래(R)로 내려간다
     const backBore = !this.lathe && ((code === 870 && this.dialect !== 'haas') || (code === 770 && this.dialect === 'haas'));
     const [sx, sy] = map ? this.cShift : this.cShiftD;
@@ -4972,11 +5088,36 @@ export class Runner extends NcEmitter {
   }
 
   protected findN(n: number): number {
-    const list = this.buildNIndex().get(n);
+    return this.pickLine(this.buildNIndex().get(n));
+  }
+
+  /** 같은 이름의 줄이 여럿이면 지금 프로그램(부르기 틀의 시작) 뒤의 첫 줄, 없으면 처음 줄 */
+  protected pickLine(list: number[] | undefined): number {
     if (!list) return -1;
     const start = this.stack[this.stack.length - 1]!.start;
     for (const l of list) if (l >= start) return l;
     return list[0]!;
+  }
+
+  /** 532차: Okuma 글자 블록 이름(줄 머리의 N 뒤 글자로 시작하는 이름 — 뒤가 `=`면 지역 변수 대입이라 뺌)의 줄 */
+  protected findLabel(name: string): number {
+    if (!this.okLabels) {
+      const map = new Map<string, number[]>();
+      const b = this.src.bytes;
+      for (let i = 0; i < this.src.lineCount; i++) {
+        const [s, e] = lineRange(this.src, i);
+        const k = blockHead(b, s, e)[2];
+        if ((b[k] !== 78 && b[k] !== 110) || !/[A-Za-z]/.test(String.fromCharCode(b[k + 1] ?? 0))) continue;
+        const m = /^N([0-9A-Z_]+)\s*(=?)/i.exec(decodeRange(this.src, k, Math.min(e, k + 40)));
+        if (!m || m[2]) continue;
+        const key = m[1]!.toUpperCase();
+        const list = map.get(key);
+        if (list) list.push(i);
+        else map.set(key, [i]);
+      }
+      this.okLabels = map;
+    }
+    return this.pickLine(this.okLabels.get(name));
   }
 
   protected buildOCodes(): Map<string, { line: number; kw: string }[]> {
@@ -5017,6 +5158,15 @@ export class Runner extends NcEmitter {
   protected control(c: Ctrl, line: number): void {
     switch (c.k) {
       case 'goto': {
+        if (c.name !== undefined) {
+          // 532차: Okuma 글자 블록 이름(GOTO NEND·IF [조건] NAL06)
+          const t = this.findLabel(c.name);
+          if (t < 0) {
+            this.w.add(`GOTO N${c.name}: N${c.name} 블록이 없음 — 멈춤`, line);
+            this.ended = true;
+          } else this.pc = t;
+          return;
+        }
         if (c.n === undefined) {
           // 462차: 이동할 번호가 빈 값 — 없는 번호로 멈추는 길과 같이 알리고 멈춘다(0으로 읽어 N0으로 뛰지 않음)
           this.w.add('GOTO: 이동할 블록 번호가 빈 값 — 멈춤', line);
@@ -5074,7 +5224,9 @@ export class Runner extends NcEmitter {
    * 530차: Okuma OSP `CALL O이름 Q되풀이` — 같은 글(주 프로그램 M02·M30 뒤)이나 함께 연 파일의 O이름 줄 다음부터 RTS까지를 Q번(없으면 한 번) 부른다.
    * 근거: mastercamforums 「OSP Internal Subprograms」 — 주 프로그램은 M02로 끝나고 그 아래 O3064 … `N1390 RTS`가 CALL 다음 첫 줄로 돌아간다,
    * industrialmonitordirect 「Okuma OSP-P200L: Calling Multiple Subprograms via .SSB」 — 부프로그램은 O 이름(OCUT1 등)으로 시작해 RTS로 끝나고
-   * 한 프로그램에서만 쓰면 같은 파일 M30 뒤에 붙인다. Q = 되풀이 수는 검색 요지(「CALL O1000 Q10」 = 열 번). 인수(PX=…)는 읽지 않는다(Okuma 알림)
+   * 한 프로그램에서만 쓰면 같은 파일 M30 뒤에 붙인다.
+   * 532차: Q는 더 부르는 수(c.reps = Q + 1 — ICAM 「Okuma Pre-Processor Syntax」 「Q1 means 1 repeat (2 execution)」). 인수(`LA=1 LB=LB`)는 부르는 쪽에서 셈한 값으로
+   * 부프로그램의 지역 변수를 새로 채운다 — 지역 변수는 프로그램마다 따로(같은 글의 `LB=LB`가 부르는 쪽 LB를 부프로그램 LB로 넘김). 공통 변수(VC) 인수는 그대로 대입
    */
   protected okumaCall(c: Extract<Ctrl, { k: 'call' }>, line: number): void {
     const start = /^\d+$/.test(c.name) ? this.buildOIndex().get(+c.name) : this.oNameIndex().get(c.name);
@@ -5089,7 +5241,13 @@ export class Runner extends NcEmitter {
       return;
     }
     const f = this.stack[this.stack.length - 1]!;
-    this.stack.push({ kind: 'm98', ret: line + 1, start: start + 1, reps: c.reps, locals: f.locals, named: f.named });
+    const named = new Map<string, number>();
+    for (const [ref, v] of c.args) {
+      if (typeof ref === 'string' && !ref.startsWith('_')) {
+        if (v !== undefined) named.set(ref, v);
+      } else this.setVar(ref, v);
+    }
+    this.stack.push({ kind: 'm98', ret: line + 1, start: start + 1, reps: c.reps, locals: f.locals, named });
     this.pc = start + 1;
   }
 
