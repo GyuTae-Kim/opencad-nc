@@ -761,7 +761,9 @@ function codeParen(text: string, i: number): boolean {
     while (j >= 0 && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j--;
     return j >= 0 && text.charCodeAt(j) !== 10;
   }
-  return false;
+  // 536차: Siemens 사이클 이름 뒤 빈칸 + 괄호(설명서 예 `N30 LONGHOLE (5, 0, 1, …)`·`CYCLE81 (…)`)도 인수 — 전에는 주석으로 떼어 표지가 사라져, 다른 표지 없는
+  // 사이클 프로그램이 ISO로 읽히고 그 블록은 「읽을 수 없는 블록」(구멍·홈을 그리지 않음)이었다
+  return k >= 4 && /(?:^|[^A-Z0-9_])(?:CYCLE\d{2,3}|HOLES[12]|POCKET[1-4]|SLOT[12]|LONGHOLE)$/i.test(text.slice(Math.max(0, k - 8), k + 1));
 }
 
 let stripCache: { text: string; out: string } | null = null;
@@ -833,6 +835,16 @@ const SIEMENS_MARKS: RegExp[] = [
   /\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i,
 ];
 
+/**
+ * 536차: 표지는 아니지만 ISO로 읽으면 틀리는 Siemens 꼴(.MPF·.SPF 파일에서만 본다 — detectGcodeDialect): 낱말 없는 G70·G71(인치·mm — Fanuc 선반 사이클은 P·Q·U·W·R이 붙는다),
+ * G4 F(초)·S(회전) 휴지(Fanuc 계열은 X·P·U), 줄에 홀로 선 L 번호 부르기(L10·L10 P3)
+ */
+const SIEMENS_MODE_FORM: RegExp[] = [
+  /(?:^|[^A-Z0-9.])G\s*7[01](?![\d.])(?![^\n]*\s[IJKLPQRUW]\s*[-+.\d#[])/im,
+  /(?:^|[^A-Z0-9.])G\s*0?4(?![\d.])[^\n]*\s[FS]\s*[-+.\d]/im,
+  /^\s*(?:N\d+\s+)?L\s*\d+(?:\s+P\s*\d+)?\s*$/im,
+];
+
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
 let codeCache: { head: string; code: string } | null = null;
 function detectCode(head: string): string {
@@ -873,14 +885,16 @@ export function looksOkuma(head: string): boolean {
 /**
  * 글 앞부분으로 방언을 판별한다.
  * Siemens 표지가 하나뿐이면 Fanuc·LinuxCNC의 뚜렷한 표지(O 번호 줄, # 변수, M98·G65 P 부르기, o-코드 부프로그램)가 없을 때만
- * Siemens로 본다(표지가 둘 넘으면 Siemens). Haas는 주석의 HAAS나 Haas만 쓰는 코드로 본다
+ * Siemens로 본다(표지가 둘 넘으면 Siemens). Haas는 주석의 HAAS나 Haas만 쓰는 코드로 본다.
+ * name(파일 이름)은 어느 방언 표지도 없을 때만 본다(536차 — .MPF·.SPF면 Siemens)
  */
-export function detectGcodeDialect(head: string): NcDialect {
+export function detectGcodeDialect(head: string, name?: string): NcDialect {
   // 53차: \s*\d*\s*를 \s*(?:\d+\s*)?로(같은 뜻) — 숫자가 없을 때 두 \s*가 공백을 나눠 갖는 길을 모두 되짚어 공백이 긴 글에서 아주 느렸다
   if (/^\s*(?:\d+\s*)?BEGIN\s+PGM\b/im.test(head) || /^\s*\d+\s+(?:L|CC|CR|CT|LP|CP|TOOL\s+CALL|CYCL\s+DEF|BLK\s+FORM)\b[^\n]*$/m.test(head))
     return 'heidenhain';
-  // Heidenhain DIN/ISO: "%이름 G71 *" 머리, 블록 끝 * 과 G30/G31 공작물
-  if (/^\s*%[^\s*;(]+\s+G7[01]\b/im.test(head) || /^\s*N\d+\s+G3[01]\b[^\n]*\*\s*$/im.test(head)) return 'heidenhain';
+  // Heidenhain DIN/ISO: "%이름 G71 *" 머리(한 줄 — 536차: 이름 뒤 빈칸이 줄을 넘어, Sinumerik 머리 %_N_PART_MPF 바로 다음 줄이 G71로 시작하면 Heidenhain으로 읽혀
+  // 블록마다 「알 수 없는 블록」·그림 0이었다), 블록 끝 * 과 G30/G31 공작물
+  if (/^\s*%[^\s*;(]+[ \t]+G7[01]\b/im.test(head) || /^\s*N\d+\s+G3[01]\b[^\n]*\*\s*$/im.test(head)) return 'heidenhain';
   if (siemensHeader(head)) return 'siemens';
   const code = detectCode(head);
   const linuxSub = /^\s*o(?:\d+|<[^>]+>)\s*(?:sub|call|if|while|do|repeat)\b/im.test(code) || /#<[_a-z]/i.test(code);
@@ -905,6 +919,19 @@ export function detectGcodeDialect(head: string): NcDialect {
   }
   if (/^\s*[O:]\d{1,8}\b/im.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc\b/i.test(head))
     return 'fanuc';
+  // 536차: 표지가 없는 글은 파일 이름도 본다 — Sinumerik은 주 프로그램을 _MPF, 부프로그램을 _SPF 꼴로 두고 그 확장자로 내보낸다(검색 요지). 전에는 `G71`·`T1 D1`·`G4 F2`만 쓴
+  // .MPF가 ISO로 읽혀 「지원하지 않는 G71」(G70 인치 프로그램은 mm로 — 25.4분의 1)이었고 G4 F2 휴지를 세지 않았으며, 함께 연 L10.SPF를 `L10`으로 부르지 않았다(경고 없이
+  // 부프로그램 경로가 빠짐). ISO로 잘못 읽히는 Siemens 꼴(SIEMENS_MODE_FORM)이 있을 때만 — 없으면 ISO와 같은 그림이라 전처럼 둔다. 괄호 주석·# 변수·M98/G65 P·
+  // P·Q·R·U·W가 든 Fanuc 고정·선반 사이클(G70~G79·G81~G89)처럼 Siemens 꼴에 없는 글이 있어도 ISO 방언 꼴로 쓴 프로그램이라 전처럼 ISO
+  if (
+    name !== undefined &&
+    /\.[ms]pf$/i.test(name) &&
+    SIEMENS_MODE_FORM.some((re) => re.test(code)) &&
+    !fanucStrong &&
+    stripParenComments(head) === head &&
+    !/(?:^|[^A-Z0-9.])G\s*(?:7\d|8[1-9])(?![\d.])[^\n]*\s[PQRUW]\s*[-+.\d#[]/im.test(code)
+  )
+    return 'siemens';
   return 'iso';
 }
 
@@ -5838,7 +5865,7 @@ export function parseGcode(input: Uint8Array | ArrayBuffer | string | NcSource, 
   const src = isSource(input) ? input : makeSource(input);
   let head: string | undefined;
   const getHead = (): string => (head ??= headText(src));
-  let dialect = opts.dialect && opts.dialect !== 'auto' ? opts.dialect : detectGcodeDialect(getHead());
+  let dialect = opts.dialect && opts.dialect !== 'auto' ? opts.dialect : detectGcodeDialect(getHead(), opts.name);
   if (dialect === 'heidenhain') dialect = 'iso';
   const special = DIALECT_PARSERS[dialect];
   if (special) {

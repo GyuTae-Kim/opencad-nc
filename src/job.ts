@@ -104,7 +104,7 @@ export function combineNcJob(files: NcJobFile[], kindOf: (name: string, bytes: U
     mi = best < 0 ? 0 : best;
   }
   const m = info[mi]!;
-  const semicolon = m.kind === 'heidenhain' || detectGcodeDialect(detectionHead(m.text.slice(0, 65536))) === 'siemens';
+  const semicolon = m.kind === 'heidenhain' || detectGcodeDialect(detectionHead(m.text.slice(0, 65536)), m.f.name) === 'siemens';
   const parts: Uint8Array[] = [];
   const order: string[] = [m.f.name];
   const skipped: string[] = [];
