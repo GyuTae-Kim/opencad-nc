@@ -46,11 +46,14 @@
  *
  * 533차: ②에 Okuma MODIN = G66 = 펼치기(Q·인수 = L·인수), Okuma 작업 원점 VZOFX·VZOFY·VZOFZ = G10 L2, Haas G101·G100 = G51.1 X0·G50.1을 더하고,
  * ⑯에 그 틀로 고친 것 — Okuma MODIN·MODOUT, Okuma 작업 원점 시스템 변수, Haas 거울 G101·G100
+ *
+ * 534차: ②에 Haas G12·G13 원형 포켓 = 풀어 쓴 G1·G2/G3(거울·회전·배율 아래)을 더하고, ⑰에 그 틀로 고친 것 — 좌표 변환 아래 G12·G13의 들어가는 직선·도는 방향·반지름,
+ * Haas 한 축 거울 아래 반경 보정 쪽
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
 import type { NcOpenOptions } from '../src/app/protocol';
-import { detectNcFormat, parseNcFile, type NcFileKind, type NcProgram } from '../src/index';
+import { detectNcFormat, ncCompPath, parseNcFile, type NcFileKind, type NcProgram } from '../src/index';
 import { ncTimeline } from '../src/model';
 import { NC_SEEDS } from './nc-seeds';
 
@@ -561,6 +564,23 @@ const SAME: Record<string, string[]> = {
     haas('G101 X5.\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG100 X7.\nG0 X10'),
     haas('G101 X0. Y0.\nG100 Y0.\nG0 X10 Y0\nG1 X20 Y10 F100\nG2 X30 Y10 R5\nG100 X0.\nG101\nG0 X10'),
     haas('G101\nG100\nG0 X-10 Y0\nG1 X-20 Y10 F100\nG3 X-30 Y10 R5\nG0 X10'),
+  ],
+  // 534차: Haas G12·G13 원형 포켓은 중심에서 +X로 나가 한 바퀴 돌고 중심으로 돌아오는 G1·G2/G3과 같은 길 — 좌표 변환도 그 길에 건다(공구 반지름 D1 = 0)
+  'Haas G12 원형 포켓 = 풀어 쓴 길, 거울 G101·G51.1 아래(534차)': [
+    haas('G10 L12 P1 R0\nG0 X-20 Y10\nG1 Z-1 F100\nX-25\nG3 X-25 Y10 I5 J0\nG1 X-20'),
+    haas('G10 L12 P1 R0\nG101 X0.\nG0 X20 Y10\nG1 Z-1 F100\nX25\nG2 X25 Y10 I-5 J0\nG1 X20\nG100 X0.'),
+    haas('G10 L12 P1 R0\nG101 X0.\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG100 X0.'),
+    haas('G10 L12 P1 R0\nG51.1 X0\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG50.1 X0'),
+  ],
+  'Haas G13 원형 포켓 = 풀어 쓴 길, 회전 G68 아래(534차)': [
+    haas('G10 L12 P1 R0\nG0 X-10 Y20\nG1 Z-1 F100\nY25\nG3 X-10 Y25 I0 J-5\nG1 Y20'),
+    haas('G10 L12 P1 R0\nG68 X0 Y0 R90\nG0 X20 Y10\nG1 Z-1 F100\nX25\nG3 X25 Y10 I-5 J0\nG1 X20\nG69'),
+    haas('G10 L12 P1 R0\nG68 X0 Y0 R90\nG0 X20 Y10\nG13 I5 D1 Z-1 F100\nG69'),
+  ],
+  'Haas G12 원형 포켓 = 풀어 쓴 길, 배율 G51 아래(534차)': [
+    haas('G10 L12 P1 R0\nG0 X40 Y20\nG1 Z-7 F100\nX50\nG2 X50 Y20 I-10 J0\nG1 X40'),
+    haas('G10 L12 P1 R0\nG51 X0 Y0 P2\nG0 X20 Y10\nG1 Z-1 F100\nX25\nG2 X25 Y10 I-5 J0\nG1 X20\nG50'),
+    haas('G10 L12 P1 R0\nG51 X0 Y0 P2\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG50'),
   ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
@@ -1473,5 +1493,55 @@ describe('⑯-3 Haas 거울 G101·G100', () => {
   });
   it('Haas가 아닌 글의 G101은 전과 같이 모르는 G', () => {
     expect(warns(program(mill('G101 X0.\nG1 X10 F100')))).toEqual(['지원하지 않는 G101', 'G101 블록의 좌표는 이동으로 그리지 않음']);
+  });
+});
+
+// ───────────────────────── ⑰ 534차에 찾아 고친 해석 ─────────────────────────
+describe('⑰-1 Haas G12·G13 원형 포켓의 좌표 변환', () => {
+  const sweeps = (p: NcProgram): number[] => list(p.arcs.sweep, p.arcs.count, 1e4);
+  it('거울 G101 X0.: 들어가는 직선이 -X, 도는 방향이 반대(전에는 중심 자리만 뒤집고 +X로 나가 시계 그대로 — 풀어 쓴 G1·G2와 어긋남)', () => {
+    const p = program(haas('G10 L12 P1 R0\nG101 X0.\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG100 X0.'));
+    expect([ends(p), sweeps(p), warns(p)]).toEqual([['G0 -20 10 5', 'G1 -20 10 -1', 'G1 -25 10 -1', 'G2 -25 10 -1', 'G1 -20 10 -1', 'G0 -20 10 50'], [r(2 * Math.PI, 1e4)], []]);
+  });
+  it('회전 G68 R90: 들어가는 직선도 돈다, 배율 G51 P2: 포켓 반지름·깊이는 배율을 받고 공구 반지름(D1 = 1)은 G41/G42처럼 받지 않는다(전에는 +X로 나가고 반지름·깊이 그대로)', () => {
+    const rot = program(haas('G10 L12 P1 R1\nG68 X0 Y0 R90\nG0 X20 Y10\nG13 I5 D1 Z-1 F100\nG69'));
+    expect([ends(rot), sweeps(rot)]).toEqual([['G0 -10 20 5', 'G1 -10 20 -1', 'G1 -10 24 -1', 'G2 -10 24 -1', 'G1 -10 20 -1', 'G0 -10 20 50'], [r(2 * Math.PI, 1e4)]]);
+    const scl = program(haas('G10 L12 P1 R1\nG51 X0 Y0 P2\nG0 X20 Y10\nG12 I5 D1 Z-1 F100\nG50'));
+    expect([ends(scl), sweeps(scl)]).toEqual([['G0 40 20 5', 'G1 40 20 -7', 'G1 49 20 -7', 'G2 49 20 -7', 'G1 40 20 -7', 'G0 40 20 50'], [r(-2 * Math.PI, 1e4)]]);
+  });
+  it('변환 없는 G12·G13(K·Q 고리, G91 Z + L 되풀이)은 전과 같다', () => {
+    const p = program(haas('G10 L12 P1 R1\nG0 X20 Y10\nG12 I4 K7 Q3 D1 Z-1 F100\nG91 G13 I3 D1 Z-1 L2\nG90'));
+    expect([ends(p), sweeps(p), warns(p)]).toEqual([
+      [
+        'G0 20 10 5', 'G1 20 10 -1', 'G1 23 10 -1', 'G2 23 10 -1', 'G1 26 10 -1', 'G2 26 10 -1', 'G1 20 10 -1',
+        'G1 20 10 -2', 'G1 22 10 -2', 'G2 22 10 -2', 'G1 20 10 -2', 'G1 20 10 -3', 'G1 22 10 -3', 'G2 22 10 -3', 'G1 20 10 -3', 'G0 20 10 50',
+      ],
+      [r(-2 * Math.PI, 1e4), r(-2 * Math.PI, 1e4), r(2 * Math.PI, 1e4), r(2 * Math.PI, 1e4)],
+      [],
+    ]);
+  });
+});
+
+describe('⑰-2 Haas 한 축 거울 아래 반경 보정 쪽', () => {
+  const pieces = (p: NcProgram): number[][] => {
+    const c = ncCompPath(p);
+    return Array.from({ length: c.count }, (_, k) => [...list(c.points.subarray(k * 6, k * 6 + 6), 6, 1e4), r(c.sweep[k]!, 1e4)]);
+  };
+  const cut = (pre: string, x: number, g41: string, g3: string): string =>
+    haas(`G10 L12 P1 R5\n${pre}G0 X${10 * x} Y10\nG1 Z-2 F500\n${g41} D1 G1 X${20 * x} Y10\nX${60 * x}\n${g3} X${70 * x} Y20 R10.\nG1 Y50\nX${20 * x}\nY10\nG40 G1 X${10 * x} Y5`);
+  it('G101 X0. 아래 G41은 Haas가 G42로 바꿔 깎는 것처럼 — 손으로 뒤집어 쓴 G42·G2와 같은 공구 중심 경로, 알림 없음(전에는 프로그램 쪽 그대로 셈하고 알림)', () => {
+    const p = program(cut('G101 X0.\n', 1, 'G41', 'G3'));
+    expect([p.compRuns![0]!.mirror, warns(p)]).toEqual([true, []]);
+    expect(pieces(p)).toEqual(pieces(program(cut('', -1, 'G42', 'G2'))));
+    expect(program(cut('G51.1 Y0\n', 1, 'G41', 'G3')).compRuns![0]!.mirror).toBe(true);
+  });
+  it('두 축 거울은 그대로, 거울 없는 음수 배율과 Haas가 아닌 글의 G51.1은 전과 같이 프로그램 쪽 그대로 알린다', () => {
+    const W = '한 축 대칭(G51.1·음수 배율) 아래의 반경 보정(G41/G42) — 보정 쪽은 프로그램 그대로 셈(뒤집는 근거를 찾지 못함)';
+    const two = program(cut('G101 X0. Y0.\n', 1, 'G41', 'G3'));
+    expect([two.compRuns![0]!.mirror, warns(two)]).toEqual([undefined, []]);
+    const neg = program(cut('G51 X0 Y0 I-1. J1.\n', 1, 'G41', 'G3'));
+    expect([neg.compRuns![0]!.mirror, warns(neg)]).toEqual([undefined, [W]]);
+    const fanuc = program(mill('G10 L12 P1 R5\nG51.1 X0\nG0 X10 Y10\nG41 D1 G1 X20 Y10 F500\nX60\nG40 X70'));
+    expect([fanuc.compRuns![0]!.mirror, warns(fanuc)]).toEqual([undefined, [W]]);
   });
 });
