@@ -837,18 +837,21 @@ const SIEMENS_MARKS: RegExp[] = [
   // 524차: 선반의 지름·반지름 지정 DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 G96 최고 회전수 LIMS= — 다른 표지가 없는 선반 프로그램이 ISO 밀링으로 읽혀
   // 그 블록이 「읽을 수 없는 블록」(G96 S … LIMS=가 든 블록은 G96·S·M3까지 빠짐), X 지름을 반지름으로 그렸다
   /\b(?:DIAMON|DIAM90|DIAMOF|DIAMCYCOF)\b|\bLIMS\s*[=[]/i,
+  // 538차: 알림 MSG("…")·MSG ("…")(괄호 안이 따옴표 글 — 다른 제어기의 알림은 Okuma `MSG (글)`·LinuxCNC `(MSG, 글)`·Beckhoff `#MSG ["글"]`·MASSO `MSG 글`이라
+  // 이 꼴이 아님). 537차까지는 .MPF·.SPF에서만 보아 다른 확장자는 ISO로 읽혀 그 줄마다 「읽을 수 없는 블록 — 알 수 없는 식 'SG'」였다
+  /\bMSG\s*\(\s*"/i,
 ];
 
 /**
  * 536차: 표지는 아니지만 ISO로 읽으면 틀리는 Siemens 꼴(.MPF·.SPF 파일에서만 본다 — detectGcodeDialect): 낱말 없는 G70·G71(인치·mm — Fanuc 선반 사이클은 P·Q·U·W·R이 붙는다),
  * G4 F(초)·S(회전) 휴지(Fanuc 계열은 X·P·U), 줄에 홀로 선 L 번호 부르기(L10·L10 P3).
- * 537차: 알림 MSG("…")·MSG ("…")와 주축 위치 SPOS=·SPOS[n]=·SPOSA=(ISO로 읽으면 그 블록이 「읽을 수 없는 블록」 — Siemens 해석기는 둘 다 그리지 않고 넘김)
+ * 537차: 알림 MSG("…")·MSG ("…")와 주축 위치 SPOS=·SPOS[n]=·SPOSA=(ISO로 읽으면 그 블록이 「읽을 수 없는 블록」 — Siemens 해석기는 둘 다 그리지 않고 넘김).
+ * 538차: MSG("…")는 표지(SIEMENS_MARKS — 확장자와 상관없이)로 옮겼다
  */
 const SIEMENS_MODE_FORM: RegExp[] = [
   /(?:^|[^A-Z0-9.])G\s*7[01](?![\d.])(?![^\n]*\s[IJKLPQRUW]\s*[-+.\d#[])/im,
   /(?:^|[^A-Z0-9.])G\s*0?4(?![\d.])[^\n]*\s[FS]\s*[-+.\d]/im,
   /^\s*(?:N\d+\s+)?L\s*\d+(?:\s+P\s*\d+)?\s*$/im,
-  /\bMSG\s*\(\s*"/i,
   /\bSPOSA?\s*(?:\[\s*\d+\s*\]\s*)?=/i,
 ];
 
@@ -877,7 +880,7 @@ function siemensMarks(code: string): number {
 /**
  * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…)·=DAC(…) 등(537차),
  * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=,
- * 선반의 DIAMON 등·LIMS=(524차). 주석(; …·괄호 주석)은 떼고 본다
+ * 선반의 DIAMON 등·LIMS=(524차), 알림 MSG("…")(538차). 주석(; …·괄호 주석)은 떼고 본다
  */
 export function looksSiemens(head: string): boolean {
   return siemensHeader(head) || siemensMarks(detectCode(head)) > 0;

@@ -1267,11 +1267,12 @@ class SiemensRunner extends Runner {
           continue;
         }
         if (sc.peek() === '[') {
-          // FA[X]=… 꼴: 값을 읽고 버린다
+          // FA[X]=… 꼴: 값을 읽고 버린다.
+          // 538차: 주축 위치 SPOS[n]=·SPOSA[n]=(n = 주축 번호)는 SPOS=·SPOSA=처럼 말없이 — 주축 정위치는 길을 바꾸지 않는다(M19와 같음). 전에는 이 꼴만 「무시함」
           const e = sc.s.indexOf(']', sc.i);
           sc.i = e < 0 ? sc.s.length : e + 1;
           if (sc.eat('=')) this.skipValue(sc);
-          this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
+          if (id !== 'SPOS' && id !== 'SPOSA') this.warnOnce(id, `Siemens 낱말 '${id}'은(는) 무시함`, line);
           continue;
         }
         idents.push(id);
