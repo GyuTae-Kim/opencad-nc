@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseMpr, type MprOtherOp } from '../src/mpr';
 import { mprToScene } from '../src/scene';
+import { panelSimSource } from '../src/sim/panel-source';
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
 const head = `[H\nVERSION="4.0 Alpha"\nINCH="0"\n`;
@@ -275,20 +276,104 @@ DU="5"
     expect((s.points ?? []).some((q) => q.id === 'mpr-other-pos')).toBe(false);
   });
 
-  it('540차 가드: 표에 있는 이름은 번호와 상관없이 이름대로, 모르는 번호·113 아래쪽 윤곽(Unterflur-Fraesen·Router from below)은 전과 같이 지원하지 않음', () => {
-    const p = parseMpr(`${head}${board}${square(1, 20, 19)}<102 \\UfluBohr\\\nXA="40"\nYA="30"\nTI="12"\nDU="5"\n<113 \\Router from below\\\nEA="1:0"\nEE="1:4"\nZA="15"\n<113 \\Unterflur-Fraesen\\\nEA="1:0"\nEE="1:4"\nZA="6"\n<150 \\Router\\\nXA="10"\nYA="10"\n!\n`);
+  it('540차 가드: 표에 있는 이름은 번호와 상관없이 이름대로, 모르는 번호는 전과 같이 지원하지 않음(113은 541차부터 아래쪽 윤곽)', () => {
+    const p = parseMpr(`${head}${board}${square(1, 20, 19)}<102 \\UfluBohr\\\nXA="40"\nYA="30"\nTI="12"\nDU="5"\n<150 \\Router\\\nXA="10"\nYA="10"\n!\n`);
     expect(p.operations.map((o) => [o.macroId, o.kind])).toEqual([
       [102, 'drillV'],
-      [113, 'other'],
-      [113, 'other'],
       [150, 'other'],
     ]);
     // 이름 UfluBohr가 이긴다(번호 102여도 아랫면)
     expect((p.operations[0] as import('../src/mpr').MprDrillOp).holes[0]!.start).toEqual([40, 30, 0]);
     expect(p.warnings.filter((w) => w.includes('지원하지 않는 매크로')).map((w) => w.replace(/^\d+번 줄: /, ''))).toEqual([
-      '지원하지 않는 매크로 <113 \\Router from below\\ — 목록에만 넣음',
-      '지원하지 않는 매크로 <113 \\Unterflur-Fraesen\\ — 목록에만 넣음',
       '지원하지 않는 매크로 <150 \\Router\\ — 목록과 위치(점)만 넣음',
     ]);
+  });
+
+  // 541차: 113(Unterflur-Fraesen·Router from below — 아래쪽 장치의 윤곽 가공). 실제 파일의 값 이름은 105와 같고(EA·EE·ZA·RK·TNO·MDA·MDE),
+  // ZA는 판 두께 이하(두께와 같으면 관통) — UfluBohr의 TI처럼 아랫면(Z 0)에서 위로 잰 깊이. 전에는 「지원하지 않는 매크로 — 목록에만 넣음」으로 그리지 않았다
+  it('541차: 113 아래쪽 윤곽(Unterflur-Fraesen·Router from below)을 아랫면에서 ZA 높이의 윤곽 가공으로 그리고 깎기에서는 아랫면 가공으로 뺀다', () => {
+    const line = `]2\n$E0\nKP\nX=0\nY=80\nZ=0\n\n$E1\nKL\nX=200\nY=80\nZ=0\n\n`;
+    const p = parseMpr(`${head}${board}${square(1, 20, 0)}${line}<113 \\Unterflur-Fraesen\\
+EA="2:0"
+EE="2:1"
+MDA="SEN"
+MDE="SEN_AB"
+RK="NOWRK"
+RI="1"
+TNO="400"
+S_="STANDARD"
+F_="STANDARD"
+ZA="7"
+
+<113 \\Router from below\\
+EA="1:0"
+EE="1:4"
+RK="WRKL"
+TNO="800"
+ZA="19"
+KAT="Contour Fraesen"
+MNM="Routing"
+
+<113 \\Unterflur-Fraesen\\
+EA="2:0"
+EE="2:1"
+ZA="@3"
+
+<113 \\Konturfraesen\\
+EA="2:0"
+EE="2:1"
+ZA="7"
+
+<105 \\Router\\
+EA="2:0"
+EE="2:1"
+ZA="7"
+!
+`);
+    expect(p.warnings).toEqual([]);
+    expect(p.operations.map((o) => [o.macroId, o.macro, o.kind, o.face])).toEqual([
+      [113, 'Unterflur-Fraesen', 'contour', 'bottom'],
+      [113, 'Router from below', 'contour', 'bottom'],
+      [113, 'Unterflur-Fraesen', 'contour', 'bottom'],
+      // 가드: 이름이 표에 있으면 번호 113이어도 이름대로(윗면), 105는 전과 같이 윗면에서 아래로
+      [113, 'Konturfraesen', 'contour', undefined],
+      [105, 'Router', 'contour', undefined],
+    ]);
+    const [under, below, at, named, top] = p.operations as import('../src/mpr').MprContourOp[];
+    // ZA 수 → 아랫면에서 그만큼 위(뒷판 홈 꼴 — 판 두께 19의 아래 7), 깊이 7
+    expect(under!.path!.map((q) => [q.x, q.y, q.z])).toEqual([
+      [0, 80, 7],
+      [200, 80, 7],
+    ]);
+    expect([under!.depth, under!.tool, under!.comp, under!.contour, under!.startElement, under!.endElement]).toEqual([7, 400, 'none', 2, 0, 1]);
+    // 두께와 같은 ZA = 관통(윗면 높이), WRKL → 왼쪽 보정, 닫힌 윤곽 끝까지
+    expect([below!.path!.length, below!.path!.every((q) => q.z === 19), below!.depth, below!.comp, below!.tool, below!.label]).toEqual([5, true, 19, 'left', 800, 'Routing']);
+    // "@d" → 윤곽 Z(0)에서 d 위
+    expect([at!.path!.every((q) => q.z === 3), at!.depth]).toEqual([true, 3]);
+    expect([named!.path!.every((q) => q.z === 12), named!.depth, top!.path!.every((q) => q.z === 12), top!.depth]).toEqual([true, undefined, true, undefined]);
+    expect(p.stats).toMatchObject({ contourOps: 5, other: 0 });
+    // 장면: 윤곽 가공 선 다섯(쓰지 않은 「윤곽」 선 없음), 아래쪽 윤곽의 깊이 표시는 아랫면(Z 0)에서 경로까지
+    const s = mprToScene(p);
+    const ops = s.lines.filter((l) => l.group === '윤곽 가공');
+    expect(ops.length).toBe(5);
+    expect(s.lines.some((l) => l.group === '윤곽')).toBe(false);
+    const zs = (id: string): number[] => {
+      const pos = s.lines.find((l) => l.id === id)!.positions;
+      const out: number[] = [];
+      for (let i = 2; i < pos.length; i += 3) out.push(r3(pos[i]!));
+      return out;
+    };
+    // 경로 한 조각(7 → 7)과 깊이 표시(0 → 7)
+    expect(zs('mpr-op-0')).toEqual([7, 7, 0, 7]);
+    // 윗면 윤곽의 깊이 표시는 전과 같이 윗면(19)에서
+    expect(zs('mpr-op-4')).toEqual([12, 12, 19, 12]);
+    // 깎기: 아래쪽 윤곽 셋은 「아랫면 가공」으로 빼고 윗면 윤곽 둘만 깎는다
+    const src = panelSimSource(p);
+    expect(src.skipped.map((k) => [k.op, k.code])).toEqual([
+      [0, 'bottom'],
+      [1, 'bottom'],
+      [2, 'bottom'],
+    ]);
+    expect(src.items.map((it) => it.op)).toEqual([3, 4]);
   });
 });

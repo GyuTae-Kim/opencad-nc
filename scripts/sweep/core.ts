@@ -104,11 +104,14 @@ export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update
 
 /**
  * .h가 Heidenhain 평문이 아니라 C 머리 파일인지(훑기에서 뺀다). 앱은 .h를 확장자만으로 Heidenhain으로 보므로
- * 확장자 없이 내용만으로 판별해 Heidenhain 표지(BEGIN PGM 등)가 없고 C 전처리 줄이 있으면 C 머리 파일로 본다
+ * 확장자 없이 내용만으로 판별해 Heidenhain 표지(BEGIN PGM 등)가 없고 C 전처리 줄이 있으면 C 머리 파일로 본다.
+ * 541차: 앞 2,000바이트가 긴 C 주석뿐이거나 전처리 줄이 없는 표(crc 표 등)인 머리 파일도 — 글이 C 주석(`/*`·`//`)으로 시작하면 C로 본다
+ * (Heidenhain 평문은 블록 번호·BEGIN PGM으로 시작하고 주석은 `;` — 540차 훑기에서 이런 .h 14개를 Heidenhain 빈 그림으로 셌다)
  */
 export function isCHeader(name: string, bytes: Uint8Array): boolean {
   if (extOf(name) !== 'h' || detectNcFormat('content-only', bytes) === 'heidenhain') return false;
-  return /#\s*(ifndef|ifdef|include|define|pragma)\b/.test(new TextDecoder().decode(bytes.subarray(0, 2000)));
+  const head = new TextDecoder().decode(bytes.subarray(0, 2000));
+  return /#\s*(ifndef|ifdef|include|define|pragma)\b/.test(head) || /^\s*\/[*/]/.test(head);
 }
 
 /** 경고·오류 글 → 코드(줄 번호·수·따옴표 값을 지운 틀). 같은 원인의 경고를 파일이 달라도 하나로 센다 */

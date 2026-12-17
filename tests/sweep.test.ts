@@ -69,6 +69,20 @@ describe('훑기와 중복 빼기', () => {
     expect(isCHeader('prog.h', enc(HH))).toBe(false);
     expect(isCHeader('a.nc', enc(C_HEADER))).toBe(false);
   });
+
+  it('541차: 앞 2,000바이트에 전처리 줄이 없어도 C 주석으로 시작하는 .h는 C 머리 파일(긴 머리 주석·crc 표 꼴)', () => {
+    const longDoc = `${'/'.repeat(79)}\n//\n/// \\file       a.h\n${'//  설명 줄입니다.\n'.repeat(150)}void a(void);\n#define A 1\n`;
+    const table = `/* This file has been generated. */\n\nconst uint32_t t[256] = {\n${'\t0x00000000, 0x77073096,\n'.repeat(120)}};\n`;
+    expect(longDoc.length).toBeGreaterThan(2000);
+    expect(longDoc.indexOf('#define')).toBeGreaterThan(2000);
+    expect(isCHeader('a.h', enc(longDoc))).toBe(true);
+    expect(isCHeader('crc.h', enc(`\n  ${table}`))).toBe(true);
+    // 가드: Heidenhain 평문·확장자가 다른 글·C 주석으로 시작하지 않는 글(HTTP 응답 머리, 블록 건너뛰기 꼴의 슬래시 하나)은 전과 같이 둔다
+    expect(isCHeader('prog.h', enc(HH))).toBe(false);
+    expect(isCHeader('a.nc', enc(table))).toBe(false);
+    expect(isCHeader('get.h', enc('HTTP/1.1 200 OK\ncontent-type: text/plain\n\n/* x */\n'))).toBe(false);
+    expect(isCHeader('slash.h', enc(`/ ${HH}`))).toBe(false);
+  });
 });
 
 describe('파일 하나(앱 워커와 같은 해석 길)', () => {
