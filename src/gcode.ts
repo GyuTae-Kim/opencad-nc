@@ -788,11 +788,12 @@ export function detectLathe(head: string): boolean {
   const code = detectCode(head);
   let score = 0;
   if (/(?:^|[^A-Z])T\s*\d{4}(?!\d)/im.test(code)) score += 2;
-  if (/(?:^|[^A-Z0-9.])G\s*0?9[67](?!\d)/im.test(code)) score += 2;
+  // 528차: Sinumerik의 같은 무리 G961·G962(주속 일정 + 분당·그대로 이송)·G971~G973(끄기)도 — 전에는 G961만 쓴 선반이 밀링으로 읽혀 X 지름이 두 배였다
+  if (/(?:^|[^A-Z0-9.])G\s*0?9(?:6[12]?|7[1-3]?)(?!\d)/im.test(code)) score += 2;
   // 527차: G96(주속 일정)은 지름을 재는 가로 축이 있어야 하는 선반 기능이다(Sinumerik은 가로 축 MD20100·SCC[축] 없이 고르면 알람 10870 — 검색 요지) —
   // G97보다 2 더(Y 낱말 -4·G17 -2가 있는 밀링은 그대로). 전에는 LIMS=·DIAMON·T 네 자리가 없는 Sinumerik 선반(`G18 … G96 S200 M4`, 점수 3)이 밀링으로 읽혀
   // X 지름을 반지름으로(두 배) 그리고 G96 S200을 200rpm으로 셌다(지름 50 → 22 mm를 F0.2로 5.2초 — 33초)
-  if (/(?:^|[^A-Z0-9.])G\s*0?96(?![\d.])/im.test(code)) score += 2;
+  if (/(?:^|[^A-Z0-9.])G\s*0?96[12]?(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[^A-Z0-9.])G\s*7[0-3](?![\d.])[^\n]*\bP\s*\d+[^\n]*\bQ\s*\d+/im.test(code)) score += 3;
   if (/(?:^|[^A-Z0-9.])G\s*0?7(?![\d.])/im.test(code)) score += 1;
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
