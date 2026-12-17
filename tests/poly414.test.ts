@@ -48,7 +48,9 @@ describe('414차 — PO[축]=(끝점, 계수…)는 끝점을 그리고 같은 �
     expect(b.warns).toEqual([]);
     expect(a.pts).toEqual(b.pts);
     expect(a.n).toBe(3);
-    expect(a.warns).toEqual([IGNORED('PO')]);
+    // 539차: 알림은 난 PO 낱말마다 셈(한 블록에 둘이면 모두 2번 — 전에는 처음 한 번만)
+    const k = withPo.join('\n').split('PO[').length - 1;
+    expect(a.warns).toEqual([k > 1 ? `${IGNORED('PO')} (모두 ${k}번)` : IGNORED('PO')]);
   });
 
   it('괄호가 닫히지 않으면 「읽을 수 없는 블록」(그 블록은 그리지 않음)', () => {

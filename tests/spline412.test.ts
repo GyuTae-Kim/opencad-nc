@@ -53,10 +53,16 @@ describe('412차 — Siemens 스플라인 낱말(BSPLINE·ASPLINE·CSPLINE)을 �
     expect({ pts: r.pts, kind: r.kind, n: r.n }).toEqual({ pts: plain.pts, kind: plain.kind, n: plain.n });
   });
 
-  it('여러 번 써도 낱말마다 알림 하나(warnOnce), 낱말이 다르면 따로', () => {
-    const r = siemens(['G0 X0 Y0 Z5', 'G1 Z0 F100', 'BSPLINE', 'X10 Y20', 'X20 Y-10', 'G1 X30', 'BSPLINE', 'X40 Y10', 'ASPLINE', 'X50 Y0', 'G1 X60']);
-    expect(r.warns.filter((w) => w.startsWith(IGNORED('BSPLINE')))).toHaveLength(1);
-    expect(r.warns.filter((w) => w.startsWith(IGNORED('ASPLINE')))).toHaveLength(1);
+  it('여러 번 써도 낱말마다 알림 하나, 낱말이 다르면 따로 — 539차: 알림 하나에 난 줄을 모두(전에는 warnOnce로 처음 줄만)', () => {
+    const body = ['G0 X0 Y0 Z5', 'G1 Z0 F100', 'BSPLINE', 'X10 Y20', 'X20 Y-10', 'G1 X30', 'BSPLINE', 'X40 Y10', 'ASPLINE', 'X50 Y0', 'G1 X60'];
+    const r = siemens(body);
+    expect(r.warns.filter((w) => w.startsWith(IGNORED('BSPLINE')))).toEqual([`${IGNORED('BSPLINE')} (모두 2번)`]);
+    expect(r.warns.filter((w) => w.startsWith(IGNORED('ASPLINE')))).toEqual([IGNORED('ASPLINE')]);
+    const p = parseSiemens(makeSource(['G17 G90 G71', ...body, 'M30'].join('\n') + '\n'));
+    expect((p.warningItems ?? []).map((w) => [w.text, w.lines])).toEqual([
+      [IGNORED('BSPLINE'), [3, 7]],
+      [IGNORED('ASPLINE'), [9]],
+    ]);
   });
 
   it('스플라인이 아닌 무시 낱말(BTAN·POLY·SOFT·G642)은 그대로 조용함', () => {

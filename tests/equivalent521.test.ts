@@ -63,6 +63,9 @@
  * ISO로 읽는 글의 홀로 선 `L10`(알림), 표지 없는 .MPF의 MSG("…")·MSG ("…")·SPOS=(Siemens 꼴)
  *
  * 538차: ㉑에 그 틀로 고친 것 — Sinumerik 주축 위치의 배열 꼴 SPOS[n]=·SPOSA[n]=(= SPOS= — 알림 없음), 다른 확장자의 MSG("…")(Siemens 표지)
+ *
+ * 539차: ㉒에 그 틀로 고친 것 — 같은 Siemens 낱말·사이클을 두 곳에 쓴 글의 「무시함」·「지원하지 않음」 알림이 난 줄마다(= ISO 「읽을 수 없는 블록」 꼴),
+ * 다른 확장자의 SPOS=(Siemens 표지 — 같은 블록의 이동이 빠지지 않음)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -1779,8 +1782,8 @@ describe('⑳-3 표지 없는 .MPF·.SPF의 MSG("…")·SPOS=', () => {
         const p = program(t, n);
         expect([t, n, p.dialect, warns(p)]).toEqual([t, n, 'siemens', ['단위 코드(G70/G71)가 없어 mm로 봄']]);
         expect(timed(p)).toEqual(timed(program(`R1=0\n${t}`, n)));
-        // 확장자가 다르면 전과 같이 ISO(536차 결정) — 538차: MSG("…")는 표지라 확장자와 상관없이 Siemens(㉑-2)
-        expect(program(t, 'a.nc').dialect).toBe(t.includes('MSG') ? 'siemens' : 'iso');
+        // 확장자가 다르면 전과 같이 ISO(536차 결정) — 538차: MSG("…")는 표지라 확장자와 상관없이 Siemens(㉑-2), 539차: SPOS=도(㉒-2)
+        expect(program(t, 'a.nc').dialect).toBe('siemens');
       }
   });
   it('따옴표 없는 MSG (글)(Okuma)·괄호 주석 안의 (MSG "…")(Fagor)는 전과 같이 주석 — .MPF여도 ISO, .nc와 같은 결과(가드)', () => {
@@ -1822,6 +1825,78 @@ describe('㉑-2 다른 확장자의 Sinumerik 알림 MSG("…")', () => {
     const got = [`O1\n${body('MSG("ROUGH")\n')}`, `#1=5\n${body('MSG("ROUGH")\n')}`, `M98 P100\n${body('MSG("ROUGH")\n')}`, body('MSG (CHECK TOOL)\n'), body('(MSG "ROUGH")\n')].map((t) => [
       program(t, 'a.nc').dialect,
       program(t.replace(/^.*MSG.*\n/m, ''), 'a.nc').dialect,
+    ]);
+    expect(got).toEqual([
+      ['fanuc', 'fanuc'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+      ['iso', 'iso'],
+    ]);
+  });
+});
+
+// ───────────────────────── ㉒ 539차에 찾아 고친 해석 ─────────────────────────
+describe('㉒-1 같은 Siemens 낱말·사이클을 두 곳에 쓴 글의 알림은 난 줄마다', () => {
+  // 낱말 줄을 0부터 6·9번 줄에 둔다(R1=0은 Siemens 표지). 같은 길을 그 줄 없이 쓴 글과 견준다
+  const two = (w: string): string => `R1=0\nG17 G90 G71\nT1 D1\nM6\nS1000 M3\nG0 X0 Y0 Z5\n${w}\nG1 Z-1 F100\nX10\n${w}\nX20\nM30\n`;
+  const once = (w: string): string => two(w).replace(`X10\n${w}\n`, 'X10\n');
+  const CASES: [string, string][] = [
+    ['BSPLINE', "Siemens 낱말 'BSPLINE'은(는) 무시함"],
+    ['TRANSMIT', "Siemens 낱말 'TRANSMIT'은(는) 무시함"],
+    ['TRANSMIT(1)', "Siemens 낱말 'TRANSMIT'은(는) 무시함"],
+    ['FA[X]=100', "Siemens 낱말 'FA'은(는) 무시함"],
+    ['PO[PL]=(1,2)', "Siemens 낱말 'PO'은(는) 무시함"],
+    ['KX=5', "Siemens 낱말 'KX'은(는) 무시함"],
+    ['KX="A"', "Siemens 낱말 'KX'은(는) 무시함"],
+    ['CYCLE999(1)', 'Siemens 사이클 CYCLE999은(는) 지원하지 않음(그리지 않음)'],
+    ['$A_OUT=1', '시스템 변수 $A_OUT 대입은 무시함'],
+    ['$TC_DP6[1]=5', '$TC_DP6: 첨자가 [공구 번호, 날 번호] 꼴이 아님 — 무시함'],
+    ['G500', 'G500(설정 원점 끄기)은 첫 작업 좌표계와 같은 원점으로 그림'],
+    ['G147 X10 Y0 F100', 'G147(부드러운 접근·이탈)은 끝점까지 이송 직선으로 그림'],
+    ['CYCLE800(1,"TC1",200000,57,0,0,0,0,30,0,0,0,0,-1,100,1)', 'CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음'],
+  ];
+  it.each(CASES)('%s: 알림 하나에 난 줄 둘·모두 2번(경고를 다시 누르면 둘째 곳으로) — 한 곳에 쓴 글은 줄 하나, 길·시간은 같은 글을 한 곳에 쓴 것과 견줘 경고 밖은 그대로(전에는 낱말마다 처음 줄만 남아 둘째 곳으로 갈 길이 없었다)', (w, text) => {
+    const p = program(two(w));
+    expect([p.dialect, p.warningItems!.filter((x) => x.text === text).map((x) => [x.lines, x.count])]).toEqual(['siemens', [[[6, 9], 2]]]);
+    expect(p.warnings.filter((x) => x.includes(text))).toEqual([`7번 줄: ${text} (모두 2번)`]);
+    const q = program(once(w));
+    expect(q.warningItems!.filter((x) => x.text === text).map((x) => [x.lines, x.count])).toEqual([[[6], 1]]);
+  });
+  it('ISO 「읽을 수 없는 블록」과 같은 꼴 — 같은 글을 Siemens 표지 없이 ISO로 읽으면 그 줄들(대조)', () => {
+    const iso = program(two('BSPLINE').replace('R1=0\n', '').replace(' G71', ' G21'));
+    expect([iso.dialect, iso.warningItems!.filter((x) => x.text.startsWith('읽을 수 없는 블록')).map((x) => [x.lines, x.count])]).toEqual(['iso', [[[5, 8], 2]]]);
+  });
+  it('되풀이(GOTOB)·부르기로 같은 줄을 여러 번 실행하면 줄 하나·모두 N번(ISO 「회전축(A·B·C)은 무시함」과 같은 셈)', () => {
+    const p = program('R1=0\nG17 G90 G71\nT1 D1\nM6\nG0 X0 Y0 Z5\nLAB:\nASPLINE\nG1 X=R1*10 F100\nR1=R1+1\nIF R1<3 GOTOB LAB\nM30\n');
+    expect(p.warningItems!.filter((x) => x.text.includes('ASPLINE')).map((x) => [x.lines, x.count])).toEqual([[[6], 3]]);
+  });
+  it('29군 기본값 알림(DIAMON·DIAMOF 전의 X)은 전과 같이 프로그램에 하나 — 자리가 아니라 프로그램 전체의 가정(가드)', () => {
+    const p = program('R1=0\nG18 G90 G95 G71\nT1 D1\nS400 M3\nG0 X=RAC(50) Z10\nG1 X60 F0.2\nZ-20\nX80\nZ=DAC(-30)\nG0 Z10\nZ=DAC(-40)\nM30\n');
+    expect(p.warningItems!.map((x) => [x.text.split(' ')[0], x.lines, x.count])).toEqual([
+      ['지름·반지름', [5], 1],
+      ['DAC·DIC·RAC·RIC는', [8, 10], 2],
+    ]);
+  });
+  it('주축 정위치·알림처럼 길·시간을 바꾸지 않는 낱말(SPOS=·SPOS[n]=·MSG("…")·SOFT·G642)은 전과 같이 말없이(가드)', () => {
+    for (const w of ['SPOS=0', 'SPOS[1]=90', 'MSG("A")', 'SOFT G642']) expect([w, warns(program(two(w)))]).toEqual([w, []]);
+  });
+});
+
+describe('㉒-2 다른 확장자의 Sinumerik 주축 위치 SPOS=', () => {
+  const body = (pre: string, z = 'G0 Z100'): string => `G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X10 Y0 Z5\n${pre}${z}\nG1 Z-1 F100\nX20\nM30\n`;
+  it('SPOS=·SPOSA=·SPOS[n]=가 든 .nc·.txt도 Siemens — 같은 블록의 이동까지 R 변수 표지를 단 글·.MPF와 같은 길과 경고(전에는 ISO로 읽혀 그 블록이 「읽을 수 없는 블록 — 알 수 없는 식 \'POS=0\'」, `G0 Z100 SPOS=0`은 Z100 이동이 빠졌다)', () => {
+    for (const t of [body('', 'G0 Z100 SPOS=0'), body('SPOS=0\n'), body('N5 SPOSA=DC(90)\n'), body('SPOS[1]=180\n'), body('', 'G0 Z100 SPOS[2]=ACN(0)')])
+      for (const n of ['a.nc', 'a.txt', 'PART.MPF']) {
+        const p = program(t, n);
+        expect([t, n, p.dialect, warns(p)]).toEqual([t, n, 'siemens', ['단위 코드(G70/G71)가 없어 mm로 봄']]);
+        expect(timed(p)).toEqual(timed(program(`R1=0\n${body('')}`, n)));
+      }
+  });
+  it('O 번호 줄·# 변수·M98 P(Fanuc 표지)가 든 글의 SPOS=는 표지 하나라 전과 같이 그 줄이 없는 글의 방언, Beckhoff `M19 S.POS=180`·괄호 주석 안 (SPOS=0)은 Siemens 표지가 아님(가드)', () => {
+    const got = [`O1\n${body('SPOS=0\n')}`, `#1=5\n${body('SPOS=0\n')}`, `M98 P100\n${body('SPOS=0\n')}`, body('M19 S.POS=180\n'), body('(SPOS=0)\n')].map((t) => [
+      program(t, 'a.nc').dialect,
+      program(t.replace(/^.*POS.*\n/m, ''), 'a.nc').dialect,
     ]);
     expect(got).toEqual([
       ['fanuc', 'fanuc'],

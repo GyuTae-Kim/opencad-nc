@@ -136,7 +136,8 @@ describe('Siemens 지름·반지름 지정 — DAC·DIC·RAC·RIC(8.3.7절)', ()
   it('가로 축이 아닌 축의 DAC 등은 절대·증분으로만 보고 알린다, 밀링 모드는 44차처럼 읽지 않는다', () => {
     const p = run('G71 G18 G90 DIAMON\nG0 X40 Z0\nG1 Z=DAC(-10) F0.2\nZ=RIC(-5)');
     expect(ends(p).map((e) => e[2])).toEqual([0, -10, -15]);
-    expect(plain(p)).toEqual(['DAC·DIC·RAC·RIC는 가로 축 X와 I·I1에만 지름·반지름으로 읽음 — Z은(는) 절대·증분으로만 봄']);
+    // 539차: 난 줄마다(Z=DAC·Z=RIC 두 줄 — 전에는 처음 줄만)
+    expect(plain(p)).toEqual(['DAC·DIC·RAC·RIC는 가로 축 X와 I·I1에만 지름·반지름으로 읽음 — Z은(는) 절대·증분으로만 봄 (모두 2번)']);
     const mill = parseSiemens(makeSource('G71 G18 G90\nG0 X40 Z0\nG1 X=RAC(30) Z-5 F0.2'), { initialPosition: [100, 0, 100] });
     expect(plain(mill)).toEqual(['읽을 수 없는 블록 — 함수 RAC은 읽지 않음']);
   });
