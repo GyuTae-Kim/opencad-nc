@@ -1328,13 +1328,21 @@ class SiemensRunner extends Runner {
         // 528차: G962는 주속 일정 + 이송 방식은 그대로(Fundamentals 7.3절 89쪽 「feedrate type G94 or G95」). 전에는 지원하지 않는 G라 S200을 200rpm으로 셌다
         if (gi !== 9620) this.feedMode = gi === 960 ? 95 : 94;
         pass.push(96);
-      } else if (this.lathe && (gi === 9710 || gi === 9720 || gi === 9730)) {
+      } else if (this.lathe && (gi === 970 || gi === 9710 || gi === 9720 || gi === 9730)) {
         // 528차: G971은 G97처럼 주속 일정을 끄고 S를 다시 회전수로(Fundamentals 7.3절 89쪽 「After G97 (or G971)」) + 분당 이송(G94처럼 — 검색 요지).
         // 전에는 지원하지 않는 G라 뒤의 S1000을 주속(m/분)으로 셌다
         // 529차: G972(같은 쪽 「Deactivate constant cutting rate with feedrate type G94 or G95」 — 이송 방식 그대로)·G973(「… without activating spindle speed limitation」)도.
-        // G973의 이송 방식은 글에 없어 G97처럼 그대로. 전에는 「지원하지 않는 G972」라 G96 뒤 `G972 S1000`의 S1000을 주속으로 세어 최고 회전수로 돌렸다
-        if (gi === 9710) this.feedMode = 94;
+        // G973의 이송 방식은 글에 없어 G97처럼 그대로(531차에 고침 — 아래). 전에는 「지원하지 않는 G972」라 G96 뒤 `G972 S1000`의 S1000을 주속으로 세어 최고 회전수로 돌렸다
+        // 531차: G97·G973은 회전당 이송(G95처럼) — G97은 G94·G95와 같은 G 무리 15(이송 방식)다. 840D sl NC programming(12/2019) 4.3.15절 1252쪽 표
+        // 「G97 Revolutional feedrate and constant spindle speed (constant cutting rate OFF)」·「G973 Revolutional feedrate without spindle speed limitation …」,
+        // 「G971 Linear feedrate and constant spindle speed」·「G972 Linear feedrate or revolutional feedrate and constant spindle speed」(그대로).
+        // 전에는 G97이 이송 방식을 바꾸지 않아 G96 없이 `G94 … G97 S800` 뒤 F0.2를 분당으로 세었다(22 mm에 6,600초 — 8.25초여야). 같은 블록의 G94·G95가 이긴다
+        if (gi !== 9720) this.feedMode = gi === 9710 ? 94 : 95;
         pass.push(97);
+      } else if (this.lathe && (gi === 9420 || gi === 9520)) {
+        // 531차: G942·G952는 주속 일정·회전수를 그대로 두고 이송 방식만 분당·회전당(같은 표 「Linear feedrate and constant cutting rate or constant spindle speed」·
+        // 「Revolutional feedrate and constant cutting rate or constant spindle speed」). 전에는 「지원하지 않는 G942」
+        this.feedMode = gi === 9420 ? 94 : 95;
       }
       else if ([1400, 1410, 1420, 1430, 1470, 1480, 2470, 2480, 3470, 3480].includes(gi)) {
         smoothG = g;

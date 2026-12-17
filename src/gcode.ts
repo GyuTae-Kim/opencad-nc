@@ -2342,10 +2342,15 @@ export class Runner extends NcEmitter {
         this.cycle = cycleG;
       }
     }
-    // 529차: G66이 건 깊이에서 축을 움직이는 블록이면 이동 뒤 매크로를 부른다(고정 사이클 블록은 빼고)
-    const callG66 = !!this.g66 && this.stack.length === this.g66.depth && !(this.cycle && motionG < 0) && (axisGiven || !!this.angTo || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
+    // 529차: G66이 건 깊이에서 축을 움직이는 블록이면 이동 뒤 매크로를 부른다.
+    // 531차: 고정 사이클 블록(G81 X… 뒤 X·Y만 있는 블록)도 구멍을 뚫은 뒤 부른다 — 「a macro is called after a block specifying movement along axes is executed」
+    // (mfgrobots 「Create a Custom G81 Drilling Cycle Using Fanuc Macro and G66 Modal Call」)에 고정 사이클 블록을 빼는 말이 없다. 되풀이 0(K0·L0)으로 움직이지 않은 블록은 빼고.
+    // 전에는 529차가 근거 없이(검색 요지) 고정 사이클 블록을 빼 매크로가 말없이 빠졌다
+    let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || !!this.angTo || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
     if (this.cycle && motionG < 0) {
-      if (axisGiven || blk.has[LR] || cycleG > 0) this.doCycle(blk, line);
+      if (axisGiven || blk.has[LR] || cycleG > 0) {
+        if (!this.doCycle(blk, line) || !axisGiven) callG66 = false;
+      } else callG66 = false;
     } else if (axisGiven && machine && !this.machineBase()) {
       // G53인데 작업 원점의 기계 위치를 모른다: 공구 축만 안전 높이로(추정)
       const mask = (blk.has[LX] ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] ? 4 : 0);
@@ -2989,7 +2994,8 @@ export class Runner extends NcEmitter {
   }
 
   // ── 고정 사이클 ──
-  protected doCycle(blk: Block, line: number): void {
+  /** 531차: 구멍 자리를 돌았는지 — 깊이가 없거나 되풀이 0(K0·L0)이면 false(G66 모달 매크로를 부르지 않음) */
+  protected doCycle(blk: Block, line: number): boolean {
     const code = this.cycle;
     // 선반 모드: 정면 드릴(G81~G86, Z 방향)·측면(G87~G89, X 방향)
     const cp = this.lathe ? (code >= 870 && code <= 890 ? 2 : 0) : this.plane;
@@ -3064,9 +3070,9 @@ export class Runner extends NcEmitter {
     }
     if (this.cz === undefined) {
       this.w.add('고정 사이클에 깊이(Z)가 없음', line);
-      return;
+      return false;
     }
-    if (reps <= 0) return;
+    if (reps <= 0) return false;
     const L0 = AXIS_LETTER[p0]!;
     const L1 = AXIS_LETTER[p1]!;
     const s0 = this.axScale[p0]!;
@@ -3097,7 +3103,7 @@ export class Runner extends NcEmitter {
         this.drillAt(code, p0, p1, da, top[p0]!, top[p1]!, top[da]!, bot[da]!, line);
       }
       this.known = 7;
-      return;
+      return true;
     }
     const rD = this.crInc ? this.initLevel + this.cr : this.cr + this.off[da]!;
     const zD = this.czInc ? rD + this.cz : this.cz + this.off[da]!;
@@ -3114,6 +3120,7 @@ export class Runner extends NcEmitter {
       this.drillAt(code, p0, p1, da, x, y, rD, zD, line);
     }
     this.known = 7;
+    return true;
   }
 
   /**

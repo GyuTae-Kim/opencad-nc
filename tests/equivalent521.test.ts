@@ -37,6 +37,9 @@
  * 529차: ②에 Fanuc 모달 매크로 G66 = 자리마다 G65 = 펼치기, ⑤에 Sinumerik G972·G973 = G97, ⑫에 그 틀로 고친 것 — G66·G67, G972·G973
  *
  * 530차: ②에 Okuma CALL O… Q… = M98 P… L… = 펼치기, M198 = M98, G66.1 = 블록마다 G65 = 펼치기, ⑬에 그 틀로 고친 것 — Okuma CALL·RTS, M198, G66.1
+ *
+ * 531차: ②에 G66 뒤 고정 사이클 블록 = 구멍마다 G65 = 펼치기, ⑤에 Sinumerik G 무리 15(G97·G973·G952 = G95, G971·G942 = G94), ⑭에 그 틀로 고친 것 —
+ * G66 뒤 고정 사이클 블록의 부르기, Sinumerik G97·G973·G942·G952의 이송 방식
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -493,6 +496,14 @@ const SAME: Record<string, string[]> = {
     mill('G65 P9100 X10 Y0\nG65 P9100 X20\nG65 P9100 Y10\nG0 X30', 'O9100\nG0 X#24 Y#25\nG1 Z-5 F100\nG0 Z5\nM99\n'),
     mill('G66.1 P9100 X10 Y0\nX20\nY10\nG67\nX30', 'O9100\nG0 X#24 Y#25\nG1 Z-5 F100\nG0 Z5\nM99\n'),
   ],
+  // 531차: G66 뒤 고정 사이클 블록도 구멍을 뚫은 뒤 P를 부른다(mfgrobots 글 「a macro is called after a block specifying movement along axes is executed」 — 고정 사이클 블록을 빼는 말이 없음).
+  // 매크로 안의 G1이 고정 사이클을 끄는 것도 G65로 부른 것과 같다
+  'G66 뒤 고정 사이클 블록 = 구멍마다 G65 = 펼치기(531차)': [
+    mill('G81 X10 Y0 Z-5 R2 F100\nG1 Z-3 F50\nG0 Z5\nX20\nG1 Z-3\nG0 Z5'),
+    mill('G81 X10 Y0 Z-5 R2 F100\nG65 P9100 Z-3 F50\nX20\nG65 P9100 Z-3 F50', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+    mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100\nX20\nG80\nG67', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+    mill('G66 P9100 Z-3 F50\nG81 Z-5 R2 F100 K0\nX10 Y0\nX20\nG80\nG67', 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n'),
+  ],
   '방언 넷의 같은 길': [
     mill('G1 Z-1 F100\nX10\nG2 X20 Y10 I10 J0'),
     emc('G1 Z-1 F100\nX10\nG2 X20 Y10 R10'),
@@ -827,6 +838,18 @@ const TIMES: Record<string, string[]> = {
     sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG972 S800\nG1 X40 F0.1'),
     sieL('G96 S200 LIMS=2000\nG1 X50 Z-20 F0.2\nG973 S800\nG1 X40 F0.1'),
     sieL('G961 S200 LIMS=2000\nG1 X50 Z-20 F254.6479089\nG972 S800\nG1 X40 F80'),
+  ],
+  // 531차: 840D sl NC programming(12/2019) 4.3.15절 1252쪽 G 무리 15(이송 방식) 표 — G97·G973은 회전당, G971은 분당, G942·G952는 주속 일정·회전수를 그대로 두고 분당·회전당.
+  // S800에서 F0.2 mm/회전 = F160 mm/분
+  'G94 … G97·G973·G952 = G95, G971·G942 = G94(531차)': [
+    sieL('G95\nG1 X50 Z-20 F0.2'),
+    sieL('G94 F100\nG97 S800\nG1 X50 Z-20 F0.2'),
+    sieL('G961 S200 LIMS=2000\nG97 S800\nG1 X50 Z-20 F0.2'),
+    sieL('G94 F100\nG973 S800\nG1 X50 Z-20 F0.2'),
+    sieL('G94 F100\nG952\nG1 X50 Z-20 F0.2'),
+    sieL('G94\nG1 X50 Z-20 F160'),
+    sieL('G971 S800\nG1 X50 Z-20 F160'),
+    sieL('G95\nG942\nG1 X50 Z-20 F160'),
   ],
   'CYCLE85의 RFF·Heidenhain 201의 Q208이 0·없음 = 들어가는 이송 그대로, 사이클 뒤 F는 앞 F(525차)': [
     sie('G0 X10 Y0\nCYCLE85(5,0,2,-10,,0,300,300)\nG1 X20 F600'),
@@ -1212,8 +1235,8 @@ describe('⑪-3 Sinumerik G961·G962·G971', () => {
 
 // ───────────────────────── ⑫ 529차에 찾아 고친 해석 ─────────────────────────
 describe('⑫-1 Sinumerik G972·G973', () => {
-  it('G96 뒤 G972·G973도 G97처럼 S를 회전수로(전에는 「지원하지 않는 G972」 — S1000을 주속으로 세어 최고 회전수 3000rpm으로 20 mm에 2초), 이송 방식은 그대로', () => {
-    for (const [head, g, f, sec] of [['G96', 'G972', 'F0.2', 6], ['G96', 'G973', 'F0.2', 6], ['G961', 'G972', 'F200', 6], ['G961', 'G973', 'F200', 6]] as const) {
+  it('G96 뒤 G972·G973도 G97처럼 S를 회전수로(전에는 「지원하지 않는 G972」 — S1000을 주속으로 세어 최고 회전수 3000rpm으로 20 mm에 2초), G972의 이송 방식은 그대로(531차: G973은 회전당)', () => {
+    for (const [head, g, f, sec] of [['G96', 'G972', 'F0.2', 6], ['G96', 'G973', 'F0.2', 6], ['G961', 'G972', 'F200', 6], ['G961', 'G973', 'F0.2', 6]] as const) {
       const p = program(sieL(`${head} S200 LIMS=3000\nG1 X50 Z-20 ${head === 'G96' ? 'F0.2' : 'F254.6479089'}\n${g} S1000\nG1 Z-40 ${f}`));
       const n = p.moves.count - 2;
       expect([head, g, ends(p)[n], r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual([head, g, 'G1 25 0 -40', 1000, sec, []]);
@@ -1272,5 +1295,38 @@ describe('⑬-3 Fanuc G66.1', () => {
     expect(warns(program(mill('G66.1 X10\nG67')))).toEqual(['G66.1에 P가 없음']);
     const end = program(`O1\nG21 G17 G90\nG0 X0 Y0 Z5\nG66.1 P9100 X10 Y0\nM30\n${DR}`);
     expect(ends(end)).toEqual(['G0 10 0 5', 'G1 10 0 -5', 'G0 10 0 5']);
+  });
+});
+
+// ───────────────────────── ⑭ 531차에 찾아 고친 해석 ─────────────────────────
+describe('⑭-1 Fanuc G66 뒤 고정 사이클 블록', () => {
+  const DRILL = 'O9100\nG1 Z#26 F#9\nG0 Z5\nM99\n';
+  const KEEP = 'O9200\nM8\nM99\n';
+  it('구멍을 뚫은 뒤 그 자리에서 P를 부른다(전에는 구멍만 — 매크로가 말없이 빠짐), 되풀이 0(K0)으로 움직이지 않은 블록은 부르지 않는다', () => {
+    const p = program(mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100\nG67\nG80', DRILL));
+    expect([ends(p).slice(0, -1), holes(p), warns(p)]).toEqual([['G0 10 0 5', 'G0 10 0 2', '드릴 10 0 -5', 'G0 10 0 5', 'G1 10 0 -3', 'G0 10 0 5'], [[10, 0, -5, 2]], []]);
+    const k0 = program(mill('G66 P9100 Z-3 F50\nG81 X10 Y0 Z-5 R2 F100 K0\nG80\nG67', DRILL));
+    expect([ends(k0), holes(k0)]).toEqual([['G0 0 0 50'], []]);
+  });
+  it('매크로가 고정 사이클을 끄지 않으면 다음 자리도 구멍을 뚫고 부른다, G67 뒤는 구멍만', () => {
+    const p = program(mill('G66 P9200\nG81 X10 Y0 Z-5 R2 F100\nX20\nG67\nX30\nG80', KEEP));
+    expect([holes(p).map((h) => h[0]), warns(p)]).toEqual([[10, 20, 30], []]);
+  });
+});
+
+describe('⑭-2 Sinumerik G97·G973·G942·G952의 이송 방식', () => {
+  it('G96 없이 G94 뒤 `G97 S800`이면 F0.2는 회전당 — 22 mm에 8.25초(전에는 분당으로 6,600초), G961 뒤 G97·G973·G952도, 같은 블록의 G94는 분당 그대로', () => {
+    for (const [head, sec] of [['G94 F100\nG97 S800', 8.25], ['G961 S200 LIMS=3000\nG97 S800', 8.25], ['G94 F100\nG973 S800', 8.25], ['G94\nG952', 8.25], ['G94 G97 S800', 6600]] as const) {
+      const p = program(sieL(`${head}\nG1 Z-20 F0.2`));
+      const n = p.moves.count - 2;
+      expect([head, ends(p)[n], r(p.moves.time[n]!, 1e3), warns(p)]).toEqual([head, 'G1 25 0 -20', sec, []]);
+    }
+  });
+  it('G942·G952는 이송 방식만 바꾸고 주속 일정은 그대로(전에는 「지원하지 않는 G942」·「지원하지 않는 G952」)', () => {
+    const p = program(sieL('G96 S200 LIMS=3000\nG942\nG1 Z-20 F160'));
+    const n = p.moves.count - 2;
+    expect([r(Math.abs(p.moves.spindle[n]!), 10), r(p.moves.time[n]!, 1e3), warns(p)]).toEqual([1273.2, 8.25, []]);
+    const q = program(sieL('G961 S200 LIMS=3000\nG952\nG1 Z-20 F0.2'));
+    expect([r(Math.abs(q.moves.spindle[n]!), 10), r(q.moves.time[n]!, 1e3), warns(q)]).toEqual([1273.2, r((22 / (0.2 * 1273.2395447)) * 60, 1e3), []]);
   });
 });
