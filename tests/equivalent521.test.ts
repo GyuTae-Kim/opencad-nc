@@ -53,11 +53,16 @@
  * 535차: ②에 Haas G150 G41 D = 두 배로 적은 G150(G51 배율 아래), ⑤의 「예상 시간 = 재생 시계 = 공구마다의 합」에 공구를 부르기 전 휴지를 더하고(말뭉치 1,039개를
  * 옵션 아홉으로 연 것도 견줌 — 이동이 없어 재생 막대가 숨는 것 밖은 어긋남 0), ⑱에 그 틀로 고친 것 — G150 공구 중심 길의 공구 반지름과 배율,
  * Fanuc 계열 G51.1 한 축 거울 아래 반경 보정 쪽, 공구를 부르기 전 휴지의 공구 표 시간
+ *
+ * 536차: ⑲에 그 틀로 고친 것 — 표지 없는 Sinumerik 꼴(G70·G71·G4 F·L 부르기)의 .MPF·.SPF, Sinumerik 머리 %_N_…_MPF 바로 다음 줄의 G71(Heidenhain DIN 머리로 읽음),
+ * 사이클 이름 뒤 빈칸 + 괄호(설명서 예 `LONGHOLE (…)` — 주석으로 떼어 ISO로 읽음), 「공구 없음」 휴지 줄의 자리(다른 공구 색 그대로 — 가드).
+ * 말뭉치 1,039개를 이름 넷(a.txt·a.nc·a.mpf·a.SPF) × 옵션 셋으로 고치기 전·후 견줌 — 이름과 상관없이 셋(%_N_MAIN_MPF 머리 글·LONGHOLE·SLOT1 설명서 예),
+ * .mpf·.SPF에서 그것과 Siemens 꼴이 든 표지 없는 글 아홉(여덟은 경고만, 하나는 RND=를 읽음) 밖은 같음
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
 import type { NcOpenOptions } from '../src/app/protocol';
-import { detectNcFormat, ncCompPath, parseNcFile, type NcFileKind, type NcProgram } from '../src/index';
+import { detectNcFormat, ncCompPath, parseNcFile, toolColors, type NcFileKind, type NcProgram } from '../src/index';
 import { ncTimeline } from '../src/model';
 import { NC_SEEDS } from './nc-seeds';
 
@@ -1618,5 +1623,91 @@ describe('⑱-3 공구를 부르기 전의 휴지도 공구 표 시간에 든다
     const warm = opened('O1\nG21 G90\nS1000 M3\nG4 X60.\nM5\nM30\n', {});
     expect([warm.moves.count, rows(warm), total(warm)]).toEqual([0, [[-1, 60, 0]], [60, 60]]);
     expect(rows(opened('O1\nG21 G90 G17\nT1 M6\nS1000 M3\nG4 X2.\nG0 X10 Y0 Z5\nG1 Z-1 F100\nM30\n', {}))).toEqual([[1, 5.6, 1]]);
+  });
+});
+
+// ───────────────────────── ⑲ 536차에 찾아 고친 해석 ─────────────────────────
+describe('⑲-1 표지 없는 Sinumerik 꼴의 .MPF·.SPF', () => {
+  const PLAIN = 'G71 G17 G90\nT1 D1\nM6\nS1000 M3\nG4 F2\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n';
+  const seen = (p: NcProgram): unknown[] => [p.dialect, p.units, r(p.stats.time, 1e3), warns(p), (p.notices ?? []).map((x) => x.kind)];
+  it('G71·T1 D1·G4 F2만 쓴 PART.MPF·.SPF는 Siemens — 「지원하지 않는 G71」 없이 휴지 2초가 시간에 들고 R 변수 표지를 단 글과 같은 길(전에는 ISO로 읽혀 G71 경고·휴지 0)', () => {
+    for (const n of ['PART.MPF', 'part.mpf', 'SUB.SPF']) {
+      const p = program(PLAIN, n);
+      expect([n, ...seen(p)]).toEqual([n, 'siemens', 'mm', 11.6, [], ['dialect']]);
+      expect(timed(p)).toEqual(timed(program(`R1=0\n${PLAIN}`)));
+    }
+  });
+  it('G70 .MPF는 인치 — mm로 25.4배 적은 G71 .MPF와 같은 길·시간(전에는 「지원하지 않는 G70」으로 mm — 25.4분의 1)', () => {
+    const inch = program('G70 G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X1 Y0 Z0.2\nG1 Z-0.04 F4\nX2\nM30\n', 'PART.MPF');
+    expect([inch.dialect, inch.units, warns(inch)]).toEqual(['siemens', 'inch', []]);
+    expect(timed(inch)).toEqual(timed(program('G71 G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X25.4 Y0 Z5.08\nG1 Z-1.016 F101.6\nX50.8\nM30\n', 'PART.MPF')));
+  });
+  it('함께 연 PART.MPF + L10.SPF는 L10으로 부프로그램을 부른다 — 표지를 단 작업과 같은 길(전에는 경고 없이 부르지 않아 G0 하나)', () => {
+    const job = (pre: string): Record<string, unknown> => {
+      const nc = parseForView('PART.MPF', enc.encode(`${pre}G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X0 Y0 Z5\nL10\nG0 Z50\nM30\n`), {}, () => {}, [{ name: 'L10.SPF', bytes: enc.encode('G1 Z-1 F100\nX10\nY10\nM17\n') }]).nc!;
+      return { dialect: nc.dialect, count: nc.moves.count, points: list(nc.moves.points, 3 * (nc.moves.count + 1)), warnings: nc.warnItems.map((w) => w.text) };
+    };
+    const got = job('');
+    expect([got.dialect, got.count, got.warnings]).toEqual(['siemens', 4, ['단위 코드(G70/G71)가 없어 mm로 봄']]);
+    expect(got).toEqual(job('R1=0\n'));
+  });
+  it('ISO 방언 꼴(괄호 주석·G81 R·G71 P Q·M98 P·# 변수)이 든 .MPF, Siemens 꼴이 없는 .MPF, 같은 글의 .nc는 전과 같이 ISO — 이름과 상관없이 같은 결과', () => {
+    const texts = [
+      `(PART)\n${PLAIN}`,
+      'G71 G17 G90\nT1 D1\nM6\nG0 X0 Y0 Z5\nG81 X10 Y10 Z-5 R2 F100\nG80\nM30\n',
+      'G71\nG0 X50 Z2\nG71 U1 R0.5\nG71 P10 Q20 U0.2 W0.1 F0.2\nN10 G0 X20\nG1 Z-20\nN20 X50\nM30\n',
+      `M98 P100\n${PLAIN}`,
+      `#1=5\n${PLAIN}`,
+      'G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n',
+    ];
+    for (const t of texts) {
+      const p = program(t, 'PART.MPF');
+      expect([t, p.dialect]).toEqual([t, 'iso']);
+      expect(whole(read('PART.MPF', t))).toEqual(whole(read('a.nc', t)));
+    }
+    expect(seen(program(PLAIN))).toEqual(['iso', 'mm', 9.6, ['단위 코드(G20/G21)가 없어 mm로 봄', '지원하지 않는 G71'], []]);
+  });
+});
+
+describe('⑲-2 Sinumerik 머리 %_N_…_MPF 바로 다음 줄의 G71', () => {
+  const body = 'G71 G17 G90\nT1 D1\nM6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n';
+  it('Heidenhain DIN 머리(%이름 G71 *)로 읽지 않는다 — 머리와 G71 사이에 ;$PATH 줄이 든 글과 같은 길(전에는 Heidenhain으로 읽혀 블록마다 「알 수 없는 블록」·이동 0)', () => {
+    const a = `%_N_PART_MPF\n${body}`;
+    for (const n of ['PART.MPF', 'a.nc', 'a.txt']) expect([n, detectNcFormat(n, enc.encode(a)), program(a, n).dialect]).toEqual([n, 'gcode', 'siemens']);
+    const p = program(a, 'a.nc');
+    expect([p.moves.count, warns(p)]).toEqual([2, []]);
+    expect(timed(p)).toEqual(timed(program(`%_N_PART_MPF\n;$PATH=/_N_MPF_DIR\n${body}`, 'a.nc')));
+  });
+  it('한 줄 DIN 머리는 전과 같이 Heidenhain', () => {
+    for (const t of [din(['G01 Z-1 F100', 'X+10']), '%PART G70 *\nN10 G00 X+1 *\n']) expect(detectNcFormat('a.nc', enc.encode(t))).toBe('heidenhain');
+  });
+});
+
+describe('⑲-3 사이클 이름 뒤 빈칸 + 괄호', () => {
+  // siemens-slot.test.ts의 설명서 3.4절 예(LONGHOLE_EX)와 같은 글
+  const EX = (call: string): string => `N10 G71 G19 G90 S600 M3\nT10 D1\nM6\nN20 G0 Y50 Z25 X5\nN30 ${call}(5, 0, 1, , 23, 4, 30, 40, 45, 20, 45, 90, 100, 320, 6)\nN40 M30`;
+  it('설명서 예 `LONGHOLE (5, 0, 1, …)`는 Siemens 표지 — 확장자와 상관없이 빈칸 없는 `LONGHOLE(…)`와 같은 길(전에는 괄호를 주석으로 떼어 ISO로 읽혀 「읽을 수 없는 블록」·이동 0)', () => {
+    for (const n of ['a.nc', 'PART.MPF']) {
+      const p = program(EX('LONGHOLE '), n);
+      expect([n, p.dialect, p.moves.count > 20]).toEqual([n, 'siemens', true]);
+      expect(timed(p)).toEqual(timed(program(EX('LONGHOLE'), n)));
+    }
+    expect(program('N10 G17 G90 T1 D1\nN20 G0 X10 Y10 Z5\nN30 CYCLE81 (10, 0, 2, -5)\nN40 M30\n').holes.count).toBe(1);
+  });
+  it('낱말 뒤 괄호 주석과 주석 안의 사이클 이름은 전과 같이 주석', () => {
+    for (const t of ['O1\nG21 G17 G90\nT1 M6 (CYCLE81 DRILL)\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30\n', '%\nG21 G17 G90 (SLOT1 (ROUGH))\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30\n'])
+      expect(program(t).dialect).not.toBe('siemens');
+  });
+});
+
+describe('⑲-4 공구를 부르기 전 휴지의 「공구 없음」 줄은 공구 표 맨 아래(가드)', () => {
+  it('이동이 없는 줄(쓰이지 않은 공구와 같이)이라 이동이 있는 공구는 처음 나온 차례 그대로 — 휴지가 없는 같은 프로그램과 공구 색이 같다', () => {
+    const body = 'T1 M6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nT2 M6\nG0 X20 Y0 Z5\nG1 Z-1 F100\nM30\n';
+    const a = program(`O1\nG21 G90 G17\nG4 X2.\n${body}`);
+    const b = program(`O1\nG21 G90 G17\n${body}`);
+    expect(a.tools.map((t) => [t.number, t.firstLine])).toEqual([[1, 3], [2, 7], [-1, -1]]);
+    const ca = toolColors(a.tools);
+    const cb = toolColors(b.tools);
+    expect([ca.get(1), ca.get(2)]).toEqual([cb.get(1), cb.get(2)]);
   });
 });
