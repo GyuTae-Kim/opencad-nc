@@ -2154,6 +2154,69 @@ table.sim-tools .sim-num .num-input {
   }
 }
 
+/* 시작 페이지 안내(site/start-guide.html — 예제로 따라 하기·결과 읽는 법·자주 보는 알림). 최초 HTML의 절을 앱이 시작 화면 카드 끝으로 옮긴다 */
+.start-guide {
+  margin: 22px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--border-soft);
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.start-guide h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.start-guide h3 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+}
+
+.start-guide p,
+.start-guide ol,
+.start-guide ul {
+  margin: 0 0 10px;
+}
+
+.start-guide ol,
+.start-guide ul {
+  padding-left: 22px;
+}
+
+.start-guide li + li {
+  margin-top: 4px;
+}
+
+.start-guide li b {
+  margin-right: 4px;
+}
+
+.start-guide .sg-open a {
+  font-weight: 600;
+}
+
+.start-guide figure {
+  margin: 12px 0 4px;
+}
+
+.start-guide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+}
+
+.start-guide figcaption,
+.start-guide .sg-more {
+  margin-top: 6px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 /* 301차(WCAG 1.4.3·1.4.11 — 대비 높이기: iOS·macOS 「대비 증가」 등 prefers-contrast: more): 보통 설정에서도 기준 밑인 쌍이 있었다 — 흐린 글(--text-faint: 어두움 2.7~4.1:1,
    밝음 3.8~4.5:1 — 코드 줄 번호·최근 문서·풀이 글·표 흐린 칸), 어두운 테마 칩·강조한 표 줄 위 --text-dim(3.4~4.4), 경고 난 줄 번호(#e8a33d — 밝음 1.8~2.1), 밝은 끈 가공 칩(3.8),
    입력 칸 테두리(--border-soft 1.5~1.9 — 1.4.11), 브라우저 기본 자리 글(밝음 약 2.4). 대비를 높여 달라고 한 사용자에게만 변수·그 줄 색을 올린다(쌍마다 4.5·3 이상 —

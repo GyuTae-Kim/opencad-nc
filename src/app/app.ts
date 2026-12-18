@@ -893,6 +893,9 @@ export class NcViewerApp implements PanelHost {
         h('p', { class: 'privacy', html: `${icon('lock')}<span><b>파일은 이 브라우저 밖으로 나가지 않습니다.</b> 서버로 올리지 않고 이 기기 안에서 읽습니다. 주소로 연 파일은 그 사이트에서 이 브라우저로 바로 받습니다.</span>` }),
         h('p', { class: 'keys fine-only' }, '키: F 전체 보기 · 1~7 표준 뷰 · F7 격자 · Space 재생/멈춤 · Enter 가상 커서 · Esc 고른 것 지우기 · Shift 측정 중 방향 잠금 · Ctrl+O 열기'),
         h('p', { class: 'keys coarse-only' }, '한 손가락 끌기 회전 · 두 손가락 이동·확대 · 측정 중 길게 누르면 정밀 조준'),
+        // 시작 페이지 안내(site/start-guide.html — 예제로 따라 하기·결과 읽는 법·자주 보는 알림): 빌드가 최초 HTML에 넣은 절을 앱을 세우기 전에 카드 끝으로 옮긴다
+        // (언어 쪽은 이미 그 언어, 언어를 바꾸면 화면 번역층이 원문을 거꾸로 찾아 옮긴다). 없으면(시험·개발) 빈 자리
+        document.getElementById('start-guide'),
       ),
     );
   }
