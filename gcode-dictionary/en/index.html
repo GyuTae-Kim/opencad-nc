@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">G-code and M-code list — CNC codes explained with playable examples | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-nc/sitemap.xml">
+    <meta name="description" content="A G-code and M-code list for CNC machining, sorted by control (ISO/Fanuc style, Heidenhain, Siemens) and by category. Look up G00, G01, G02/G03 arcs, G81/G83 canned cycles and Heidenhain CYCL DEF cycles, and play example programs right away in the browser NC viewer without installing anything.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="G-code and M-code list — CNC codes explained with playable examples | OpenCAD">
+    <meta name="twitter:description" content="A G-code and M-code list for CNC machining, sorted by control (ISO/Fanuc style, Heidenhain, Siemens) and by category. Look up G00, G01, G02/G03 arcs, G81/G83 canned cycles and Heidenhain CYCL DEF cycles, and play example programs right away in the browser NC viewer without installing anything.">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD NC Viewer">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="G-code and M-code list — CNC codes explained with playable examples | OpenCAD">
+    <meta property="og:description" content="A G-code and M-code list for CNC machining, sorted by control (ISO/Fanuc style, Heidenhain, Siemens) and by category. Look up G00, G01, G02/G03 arcs, G81/G83 canned cycles and Heidenhain CYCL DEF cycles, and play example programs right away in the browser NC viewer without installing anything.">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="manifest" href="../en/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="NC Viewer">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#app","name":"OpenCAD G-code dictionary","alternateName":"G-code and M-code reference","applicationCategory":"ReferenceApplication","applicationSubCategory":"CNC G-code and M-code dictionary","operatingSystem":"Web browser","browserRequirements":"Browser with JavaScript support","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-nc/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["G-codes and M-codes for ISO/Fanuc style, Heidenhain and Siemens in tables by category","Summary of common G-codes and M-codes","Search by code, name or purpose","Play example programs right away in the NC viewer"],"sameAs":"https://github.com/GyuTae-Kim/opencad-nc","url":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/","description":"A G-code and M-code list for CNC machining, sorted by control (ISO/Fanuc style, Heidenhain, Siemens) and by category. Look up G00, G01, G02/G03 arcs, G81/G83 canned cycles and Heidenhain CYCL DEF cycles, and play example programs right away in the browser NC viewer without installing anything.","inLanguage":"en","image":"https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/en/"},"dateModified":"2026-12-10T14:24:11Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/en/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/en/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD NC Viewer","item":"https://gyutae-kim.github.io/opencad-nc/en/"},{"@type":"ListItem","position":4,"name":"G-code dictionary","item":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#232830" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 그림 전 테마: NC 뷰어와 같은 저장 값(opencad-nc.theme — src/app/theme.ts), 없으면 시스템 설정 -->
+    <script>(function(){var t=null;try{t=localStorage.getItem('opencad-nc.theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})()</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 앱 정보 링크는 위 site-metadata 자리에 언어별로 들어간다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script type="module" crossorigin src="../assets/gcode-dictionary-YJjOi-W_.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/opencad-Ny1ViEQ9.js">
+    <link rel="stylesheet" crossorigin href="../assets/gcode-dictionary-C-_bEX5L.css">
+  </head>
+  <body>
+    <div id="app" class="gc-app">
+      <header class="gc-top-bar">
+        <nav class="gc-crumbs" aria-label="Breadcrumb">
+          <a class="gc-brand" href="https://gyutae-kim.github.io/opencad-nc/en/">OpenCAD NC Viewer</a>
+          <span class="gc-sep" aria-hidden="true">›</span>
+          <span aria-current="page">G-code dictionary</span>
+        </nav>
+        <a class="gc-btn" href="https://gyutae-kim.github.io/opencad-nc/en/">Open the NC viewer</a>
+      </header>
+      <main class="gc-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/" lang="en" hreflang="en" aria-current="true">English</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>G-code and M-code dictionary</h1>
+        <p class="gc-intro">G-codes and M-codes of CNC machining programs, sorted by control (ISO/Fanuc style, Heidenhain, Siemens) and by category. You can search the 173 codes that the free web NC viewer OpenCAD reads by code, name or purpose, and &quot;Play&quot; opens a short example program in the browser NC viewer and plays the tool path. No installation or sign-up is needed.</p>
+        <p class="gc-disclaimer">The meaning and parameters of a code can differ between controls and machines, so check the machine manual before actual machining. Fanuc, Heidenhain, Siemens, Haas and other control names are trademarks of their owners; this personal open source project is not affiliated with those companies.</p>
+
+        <section class="gc-section" aria-labelledby="gc-top-title">
+          <h2 id="gc-top-title">Common G-codes and M-codes</h2>
+          <p class="gc-hint">Select a code to jump to it in the tables below. &quot;Play&quot; opens an example program in the NC viewer.</p>
+          <table class="gc-table gc-top" aria-labelledby="gc-top-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G00"><code>G00</code></a></th><td>Rapid positioning</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g00-g01" aria-label="Play the G00 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G01"><code>G01</code></a></th><td>Linear interpolation</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g00-g01" aria-label="Play the G01 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G02"><code>G02</code></a></th><td>Circular interpolation, clockwise (CW)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g02-g03" aria-label="Play the G02 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G03"><code>G03</code></a></th><td>Circular interpolation, counterclockwise (CCW)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g02-g03" aria-label="Play the G03 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G04"><code>G04</code></a></th><td>Dwell</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g04" aria-label="Play the G04 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G17"><code>G17</code></a></th><td>XY plane</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g17-g19" aria-label="Play the G17 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G21"><code>G21</code></a></th><td>Millimeter input</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G28"><code>G28</code></a></th><td>Reference point return</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G40"><code>G40</code></a></th><td>Cutter radius compensation cancel</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G40 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G41"><code>G41</code></a></th><td>Cutter radius compensation — left</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G41 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G42"><code>G42</code></a></th><td>Cutter radius compensation — right</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G42 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G43"><code>G43</code></a></th><td>Tool length offset, positive</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G49"><code>G49</code></a></th><td>Tool length offset cancel</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G54"><code>G54~G59</code></a></th><td>Work coordinate systems 1–6</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G80"><code>G80</code></a></th><td>Canned cycle cancel</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g81" aria-label="Play the G80 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G81"><code>G81</code></a></th><td>Drilling cycle</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g81" aria-label="Play the G81 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G83"><code>G83</code></a></th><td>Peck drilling cycle (deep hole)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g83" aria-label="Play the G83 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G84"><code>G84</code></a></th><td>Tapping cycle</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g84" aria-label="Play the G84 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G90"><code>G90</code></a></th><td>Absolute programming</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g90-g91" aria-label="Play the G90 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G91"><code>G91</code></a></th><td>Incremental programming</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g90-g91" aria-label="Play the G91 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#G98"><code>G98</code></a></th><td>Return to initial level</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g98-g99" aria-label="Play the G98 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M03"><code>M03</code></a></th><td>Spindle on, clockwise (CW)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M03 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M05"><code>M05</code></a></th><td>Spindle stop</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M05 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M06"><code>M06</code></a></th><td>Tool change</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M06 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M08"><code>M08</code></a></th><td>Coolant on (flood)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M08 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M09"><code>M09</code></a></th><td>Coolant off</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M09 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M30"><code>M30</code></a></th><td>End of program with rewind</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M98"><code>M98</code></a></th><td>Subprogram call</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m98-m99" aria-label="Play the M98 example">Play</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#M99"><code>M99</code></a></th><td>End of subprogram (return)</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m98-m99" aria-label="Play the M99 example">Play</a></td></tr>
+</tbody>
+</table>
+        </section>
+        <div class="gc-ad" id="gc-ad"></div>
+
+        <section class="gc-section" aria-labelledby="gc-all-title">
+          <h2 id="gc-all-title">G-codes and M-codes by control</h2>
+          <p class="gc-hint">The same code can mean different things on different controls, so the tables are split by control. The notes describe differences between controls and how this viewer draws the code.</p>
+          <div class="gc-search" id="gc-search" role="search" aria-label="Find a code" hidden>
+<label for="gc-q">Find a code</label>
+<input id="gc-q" type="search" autocomplete="off" spellcheck="false" placeholder="Code, name or purpose (e.g. G83, tapping, arc)" />
+<p class="gc-count" id="gc-count" role="status" aria-live="polite"></p>
+<span id="gc-msg-found" hidden>Codes found: {0}</span>
+<span id="gc-msg-none" hidden>No matching code. Try another code or word.</span>
+</div>
+<nav class="gc-cats" aria-label="Controls and categories"><ul>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#ctrl-iso">ISO/Fanuc-style G-codes and M-codes</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-motion">Motion and interpolation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-plane">Working plane</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-units">Unit</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-reference">Reference return and machine coordinates</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-coordinates">Coordinate systems</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-transform">Coordinate transformation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-compensation">Tool compensation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-cycles">Canned cycles (drilling, tapping, boring)</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-modes">Distance and feed modes</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-spindle">Spindle</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-tool">Tool</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-coolant">Coolant</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-iso-flow">Program flow</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#ctrl-hh">Heidenhain conversational (Klartext)</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-hh-program">Program and tool</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-hh-path">Lines and arcs</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-hh-radius">Radius compensation</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-hh-flow">Program flow and variables</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-hh-cycles">Cycles (CYCL DEF)</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#ctrl-sie">Siemens Sinumerik</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-contour">Arcs and corners</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-coordinates">Coordinates and units</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-frames">Zero offsets and frames</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-program">Tools, flow and variables</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-drilling">Drilling and boring cycles</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/#cat-sie-milling">Milling cycles</a></li></ul></li>
+</ul></nav>
+<section class="gc-ctrl" id="ctrl-iso" aria-labelledby="ctrl-iso-title">
+<h3 id="ctrl-iso-title">ISO/Fanuc-style G-codes and M-codes</h3>
+<p class="gc-lead">Codes used on machining centers (milling) with ISO 6983-style controls such as Fanuc. Codes found only on some controls, such as Haas, LinuxCNC or Mach3, name that control in their name or description.</p>
+<section class="gc-cat" id="cat-iso-motion" aria-labelledby="cat-iso-motion-title">
+<h4 id="cat-iso-motion-title">Motion and interpolation <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-motion-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G00" data-keys="G0"><th scope="row"><code>G00</code></th><td>Rapid positioning</td><td>Moves to the end point at the machine's rapid traverse rate. Used for non-cutting moves such as approach and retract.<span class="gc-note">Depending on the machine, each axis may move independently (non-linear positioning), so the path is not always a straight line.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g00-g01" aria-label="Play the G00 example">Play</a></td></tr>
+<tr id="G01" data-keys="G1"><th scope="row"><code>G01</code></th><td>Linear interpolation</td><td>Cuts in a straight line to the end point at the programmed feed rate (F).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g00-g01" aria-label="Play the G01 example">Play</a></td></tr>
+<tr id="G02" data-keys="G2"><th scope="row"><code>G02</code></th><td>Circular interpolation, clockwise (CW)</td><td>Cuts a clockwise arc to the end point. The center is given by I, J, K (distance from the start point to the center) or by the radius R.<span class="gc-note">The direction is seen from the + side of the axis perpendicular to the plane (looking down from +Z in G17). A negative R gives an arc larger than 180°, and a full circle needs I, J, K. Adding the axis outside the plane (Z in G17) gives helical interpolation.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g02-g03" aria-label="Play the G02 example">Play</a></td></tr>
+<tr id="G03" data-keys="G3"><th scope="row"><code>G03</code></th><td>Circular interpolation, counterclockwise (CCW)</td><td>Cuts a counterclockwise arc to the end point. The center or radius is given the same way as for G02.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g02-g03" aria-label="Play the G03 example">Play</a></td></tr>
+<tr id="G04" data-keys="G4"><th scope="row"><code>G04</code></th><td>Dwell</td><td>Waits for the given time before the next block. X is in seconds, P in 1/1000 s (without a decimal point).<span class="gc-note">LinuxCNC reads P in seconds.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g04" aria-label="Play the G04 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-plane" aria-labelledby="cat-iso-plane-title">
+<h4 id="cat-iso-plane-title">Working plane <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-plane-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G17"><th scope="row"><code>G17</code></th><td>XY plane</td><td>Circular interpolation, cutter radius compensation and canned cycles work in the XY plane (tool axis Z).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g17-g19" aria-label="Play the G17 example">Play</a></td></tr>
+<tr id="G18"><th scope="row"><code>G18</code></th><td>ZX plane</td><td>Circular interpolation and cutter radius compensation work in the ZX plane (tool axis Y). This is the plane lathes use.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g17-g19" aria-label="Play the G18 example">Play</a></td></tr>
+<tr id="G19"><th scope="row"><code>G19</code></th><td>YZ plane</td><td>Circular interpolation and cutter radius compensation work in the YZ plane (tool axis X).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g17-g19" aria-label="Play the G19 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-units" aria-labelledby="cat-iso-units-title">
+<h4 id="cat-iso-units-title">Unit <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-units-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G20"><th scope="row"><code>G20</code></th><td>Inch input</td><td>Reads coordinates and feed rates in inches.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g20" aria-label="Play the G20 example">Play</a></td></tr>
+<tr id="G21"><th scope="row"><code>G21</code></th><td>Millimeter input</td><td>Reads coordinates and feed rates in millimeters.<span class="gc-note">If the program has neither G20 nor G21, the viewer reads it in millimeters and shows a notice.</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-reference" aria-labelledby="cat-iso-reference-title">
+<h4 id="cat-iso-reference-title">Reference return and machine coordinates <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-reference-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th></tr></thead>
+<tbody>
+<tr id="G28"><th scope="row"><code>G28</code></th><td>Reference point return</td><td>Moves at rapid traverse through the given intermediate point to the machine reference point. Often written as G91 G28 Z0, which uses the current position as the intermediate point and raises only the Z axis.<span class="gc-note">If the machine position of the work origin is unknown, the viewer moves the tool axis to an estimated safe height (top of the path plus a margin), draws it dashed and shows a notice.</span></td></tr>
+<tr id="G30"><th scope="row"><code>G30</code></th><td>Second reference point return</td><td>Moves at rapid traverse through the given intermediate point to the machine's second reference point. P3 and P4 select the third and fourth reference points.<span class="gc-note">If the machine position of the work origin is unknown, the viewer moves the tool axis to an estimated safe height (top of the path plus a margin), draws it dashed and shows a notice.</span></td></tr>
+<tr id="G53"><th scope="row"><code>G53</code></th><td>Machine coordinate system selection</td><td>In that block only, ignores the work coordinate system and moves at rapid traverse to the given machine coordinates.<span class="gc-note">If the machine position of the work origin is unknown, the viewer moves the tool axis to an estimated safe height (top of the path plus a margin), draws it dashed and shows a notice.</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coordinates" aria-labelledby="cat-iso-coordinates-title">
+<h4 id="cat-iso-coordinates-title">Coordinate systems <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coordinates-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G54" data-keys="G54 G55 G56 G57 G58 G59"><th scope="row"><code>G54~G59</code></th><td>Work coordinate systems 1–6</td><td>Selects one of the six work origins stored on the offset screen (G54 is number 1).<span class="gc-note">The viewer only knows offset values given in the program with G10. When the program switches to a coordinate system whose value is unknown, it is drawn with the same origin as the first one and a notice is shown.</span></td><td></td></tr>
+<tr id="G54.1"><th scope="row"><code>G54.1</code></th><td>Additional work coordinate systems</td><td>Selects an additional work coordinate system by its P number, as in G54.1 P1 (an option — the number available depends on the machine).</td><td></td></tr>
+<tr id="G52"><th scope="row"><code>G52</code></th><td>Local coordinate system</td><td>Sets a local coordinate system whose origin is shifted by X, Y, Z inside the current work coordinate system. G52 X0 Y0 Z0 cancels it.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g52" aria-label="Play the G52 example">Play</a></td></tr>
+<tr id="G92"><th scope="row"><code>G92</code></th><td>Coordinate system setting</td><td>Redefines the coordinate system so that the current tool position takes the given coordinate values.<span class="gc-note">On Fanuc lathes (G code system A), G92 is the thread cutting cycle and coordinate system setting is G50.</span></td><td></td></tr>
+<tr id="G10"><th scope="row"><code>G10</code></th><td>Programmable data input (offsets)</td><td>Enters offset values from the program. G10 L2 P1–P6 X Y Z sets the G54–G59 origins, and L20 sets the origins of the additional work coordinate systems.<span class="gc-note">The viewer uses these values for the G54–G59 origins.</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-transform" aria-labelledby="cat-iso-transform-title">
+<h4 id="cat-iso-transform-title">Coordinate transformation <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-transform-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G68"><th scope="row"><code>G68</code></th><td>Coordinate rotation</td><td>G68 X Y R: rotates the following commands by R degrees about the center X, Y (counterclockwise is positive).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g68" aria-label="Play the G68 example">Play</a></td></tr>
+<tr id="G69"><th scope="row"><code>G69</code></th><td>Coordinate rotation cancel</td><td>Cancels the G68 coordinate rotation.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g68" aria-label="Play the G69 example">Play</a></td></tr>
+<tr id="G51"><th scope="row"><code>G51</code></th><td>Scaling</td><td>Enlarges or reduces the following commands about the center X, Y, Z. The scale factor is given with P for all axes or with I, J, K per axis.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g51" aria-label="Play the G51 example">Play</a></td></tr>
+<tr id="G50"><th scope="row"><code>G50</code></th><td>Scaling cancel</td><td>Cancels G51 scaling.<span class="gc-note">On Fanuc lathes (G code system A), G50 is coordinate system setting and maximum spindle speed.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g51" aria-label="Play the G50 example">Play</a></td></tr>
+<tr id="G51.1"><th scope="row"><code>G51.1</code></th><td>Programmable mirror image</td><td>Mirrors the following commands about the given axis value (G51.1 X0 mirrors the X direction).<span class="gc-note">When only one axis is mirrored, the arc direction (G02/G03) and the cutter compensation direction (G41/G42) are reversed too.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g51.1" aria-label="Play the G51.1 example">Play</a></td></tr>
+<tr id="G50.1"><th scope="row"><code>G50.1</code></th><td>Mirror image cancel</td><td>Cancels the mirror image of the given axis, as in G50.1 X0.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g51.1" aria-label="Play the G50.1 example">Play</a></td></tr>
+<tr id="G16"><th scope="row"><code>G16</code></th><td>Polar coordinate command</td><td>Commands the first plane axis as the radius and the second as the angle in degrees (in G17, X = radius, Y = angle). Used for positions around a circle such as bolt holes.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g16" aria-label="Play the G16 example">Play</a></td></tr>
+<tr id="G15"><th scope="row"><code>G15</code></th><td>Polar coordinate command cancel</td><td>Cancels the G16 polar coordinate command.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g16" aria-label="Play the G15 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-compensation" aria-labelledby="cat-iso-compensation-title">
+<h4 id="cat-iso-compensation-title">Tool compensation <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-compensation-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G40"><th scope="row"><code>G40</code></th><td>Cutter radius compensation cancel</td><td>Cancels G41/G42 cutter radius compensation. In the cancelling block the tool moves from the offset position back onto the programmed path.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G40 example">Play</a></td></tr>
+<tr id="G41"><th scope="row"><code>G41</code></th><td>Cutter radius compensation — left</td><td>Cuts offset to the left of the path, seen in the direction of tool travel, by the value of offset number D (the tool radius). With the spindle turning clockwise (M03) this gives climb milling.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G41 example">Play</a></td></tr>
+<tr id="G42"><th scope="row"><code>G42</code></th><td>Cutter radius compensation — right</td><td>Cuts offset to the right of the path, seen in the direction of tool travel, by the value of offset number D. With the spindle turning clockwise (M03) this gives conventional milling.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g41-g42" aria-label="Play the G42 example">Play</a></td></tr>
+<tr id="G43"><th scope="row"><code>G43</code></th><td>Tool length offset, positive</td><td>Adds the tool length offset stored under number H to the Z (tool axis) command. Written with the first Z move after a tool change (G43 H01 Z5.).<span class="gc-note">The viewer draws the commanded Z as the tool tip height. It shows a notice when the H number differs from the tool number.</span></td><td></td></tr>
+<tr id="G44"><th scope="row"><code>G44</code></th><td>Tool length offset, negative</td><td>Subtracts the tool length offset of number H from the Z command.</td><td></td></tr>
+<tr id="G49"><th scope="row"><code>G49</code></th><td>Tool length offset cancel</td><td>Cancels G43/G44 tool length offset.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-cycles" aria-labelledby="cat-iso-cycles-title">
+<h4 id="cat-iso-cycles-title">Canned cycles (drilling, tapping, boring) <span class="gc-n">15</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-cycles-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G73"><th scope="row"><code>G73</code></th><td>High-speed peck drilling cycle</td><td>Drills to depth Z, retracting slightly after every Q to break the chip. It does not return to the R point each time, so it is quick.<span class="gc-note">The retract amount d is a machine parameter. The viewer draws it as 0.5 mm (0.02 inch in inch programs).</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g73" aria-label="Play the G73 example">Play</a></td></tr>
+<tr id="G74"><th scope="row"><code>G74</code></th><td>Left-hand tapping cycle</td><td>With the spindle turning counterclockwise (M04), feeds the tap to depth Z, then reverses to clockwise at the bottom and comes out. Feed F = speed × pitch.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g74" aria-label="Play the G74 example">Play</a></td></tr>
+<tr id="G76"><th scope="row"><code>G76</code></th><td>Fine boring cycle</td><td>At the bottom, stops the spindle in an oriented position and shifts away from the cutting edge by Q, then rapids out without scratching the wall.<span class="gc-note">The shift direction is set by a machine parameter. The viewer draws Q in the + direction of the first plane axis and shows a notice.</span></td><td></td></tr>
+<tr id="G80"><th scope="row"><code>G80</code></th><td>Canned cycle cancel</td><td>Ends the G73–G89 canned cycle.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g81" aria-label="Play the G80 example">Play</a></td></tr>
+<tr id="G81"><th scope="row"><code>G81</code></th><td>Drilling cycle</td><td>Rapids to the R point, drills at feed to depth Z and rapids out. Used for center drilling and shallow holes.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g81" aria-label="Play the G81 example">Play</a></td></tr>
+<tr id="G82"><th scope="row"><code>G82</code></th><td>Drilling cycle with dwell (counterboring)</td><td>Like G81, but dwells for P at the bottom before coming out. Used with spot drills and counterbores to leave a clean bottom.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g82" aria-label="Play the G82 example">Play</a></td></tr>
+<tr id="G83"><th scope="row"><code>G83</code></th><td>Peck drilling cycle (deep hole)</td><td>After every Q of drilling, retracts to the R point to clear the chips, then rapids back to just above the previous depth and drills on.<span class="gc-note">The clearance d left when re-entering is a machine parameter. The viewer draws it as 0.5 mm (0.02 inch in inch programs).</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g83" aria-label="Play the G83 example">Play</a></td></tr>
+<tr id="G84"><th scope="row"><code>G84</code></th><td>Tapping cycle</td><td>With the spindle turning clockwise, feeds the tap to depth Z, then reverses at the bottom and comes out. Feed F = speed × pitch.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g84" aria-label="Play the G84 example">Play</a></td></tr>
+<tr id="G85"><th scope="row"><code>G85</code></th><td>Boring cycle (feed out)</td><td>Feeds in to depth Z and feeds back out. Used for reaming and boring.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g85" aria-label="Play the G85 example">Play</a></td></tr>
+<tr id="G86"><th scope="row"><code>G86</code></th><td>Boring cycle (spindle stop, rapid out)</td><td>Stops the spindle at depth Z and rapids out.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g86" aria-label="Play the G86 example">Play</a></td></tr>
+<tr id="G87"><th scope="row"><code>G87</code></th><td>Back boring cycle</td><td>After an oriented spindle stop and shift, goes down to the R point below the hole, moves back by the shift and cuts upward to Z.<span class="gc-note">The shift direction is set by a machine parameter. The viewer draws Q in the + direction of the first plane axis and shows a notice.</span></td><td></td></tr>
+<tr id="G88"><th scope="row"><code>G88</code></th><td>Boring cycle (manual retract)</td><td>Dwells at the bottom, stops the spindle, and continues after the tool is withdrawn by manual (handwheel) operation.<span class="gc-note">The viewer draws the manual retract as a rapid retract and shows a notice.</span></td><td></td></tr>
+<tr id="G89"><th scope="row"><code>G89</code></th><td>Boring cycle (dwell, feed out)</td><td>Like G85, but dwells for P at the bottom.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g89" aria-label="Play the G89 example">Play</a></td></tr>
+<tr id="G98"><th scope="row"><code>G98</code></th><td>Return to initial level</td><td>After each hole of a canned cycle, returns to the height where the cycle started (initial level). Used when clamps or other obstacles stand between holes.<span class="gc-note">On Fanuc lathes (G code system A), G98 is feed per minute.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g98-g99" aria-label="Play the G98 example">Play</a></td></tr>
+<tr id="G99"><th scope="row"><code>G99</code></th><td>Return to R level</td><td>Returns only to the R level after each hole before moving to the next. The shorter moves save time.<span class="gc-note">On Fanuc lathes (G code system A), G99 is feed per revolution.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g98-g99" aria-label="Play the G99 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-modes" aria-labelledby="cat-iso-modes-title">
+<h4 id="cat-iso-modes-title">Distance and feed modes <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-modes-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="G90"><th scope="row"><code>G90</code></th><td>Absolute programming</td><td>Reads coordinates as positions measured from the work origin.<span class="gc-note">On Fanuc lathes (G code system A), G90 is the outer/inner diameter cutting cycle and incremental values are written with U and W.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g90-g91" aria-label="Play the G90 example">Play</a></td></tr>
+<tr id="G91"><th scope="row"><code>G91</code></th><td>Incremental programming</td><td>Reads coordinates as distances to move from the current position.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g90-g91" aria-label="Play the G91 example">Play</a></td></tr>
+<tr id="G90.1"><th scope="row"><code>G90.1</code></th><td>Absolute arc center mode</td><td>Reads the arc I, J, K as the center position in work coordinates instead of the distance from the start point (LinuxCNC, Mach3 and others).</td><td></td></tr>
+<tr id="G91.1"><th scope="row"><code>G91.1</code></th><td>Incremental arc center mode</td><td>Reads the arc I, J, K as the distance from the start point to the center (the default on LinuxCNC, Mach3 and others).</td><td></td></tr>
+<tr id="G93"><th scope="row"><code>G93</code></th><td>Inverse time feed</td><td>Reads F as the inverse of the time (in minutes) needed to finish the block. Used for simultaneous machining with rotary axes.</td><td></td></tr>
+<tr id="G94"><th scope="row"><code>G94</code></th><td>Feed per minute</td><td>Reads F as the distance moved per minute (mm/min, inch/min).</td><td></td></tr>
+<tr id="G95"><th scope="row"><code>G95</code></th><td>Feed per revolution</td><td>Reads F as the distance moved per spindle revolution (mm/rev).</td><td></td></tr>
+<tr id="F"><th scope="row"><code>F</code></th><td>Feed rate</td><td>Sets the cutting feed rate: per minute in G94, per revolution in G95.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-spindle" aria-labelledby="cat-iso-spindle-title">
+<h4 id="cat-iso-spindle-title">Spindle <span class="gc-n">4</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-spindle-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="M03" data-keys="M3"><th scope="row"><code>M03</code></th><td>Spindle on, clockwise (CW)</td><td>Starts the spindle turning clockwise. The speed is set with S.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M03 example">Play</a></td></tr>
+<tr id="M04" data-keys="M4"><th scope="row"><code>M04</code></th><td>Spindle on, counterclockwise (CCW)</td><td>Starts the spindle turning counterclockwise. Used for left-hand tapping (G74) and similar work.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g74" aria-label="Play the M04 example">Play</a></td></tr>
+<tr id="M05" data-keys="M5"><th scope="row"><code>M05</code></th><td>Spindle stop</td><td>Stops the spindle.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M05 example">Play</a></td></tr>
+<tr id="S"><th scope="row"><code>S</code></th><td>Spindle speed</td><td>Sets the spindle speed (rpm). Under constant surface speed control (G96) it is the cutting speed (m/min).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-tool" aria-labelledby="cat-iso-tool-title">
+<h4 id="cat-iso-tool-title">Tool <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-tool-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="T"><th scope="row"><code>T</code></th><td>Tool select</td><td>Selects the next tool by its T number. On machining centers M06 then changes the tool.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the T example">Play</a></td></tr>
+<tr id="M06" data-keys="M6"><th scope="row"><code>M06</code></th><td>Tool change</td><td>Loads the tool selected with T into the spindle.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M06 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coolant" aria-labelledby="cat-iso-coolant-title">
+<h4 id="cat-iso-coolant-title">Coolant <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coolant-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="M07" data-keys="M7"><th scope="row"><code>M07</code></th><td>Coolant on (mist)</td><td>Turns on mist coolant.</td><td></td></tr>
+<tr id="M08" data-keys="M8"><th scope="row"><code>M08</code></th><td>Coolant on (flood)</td><td>Turns on flood coolant.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M08 example">Play</a></td></tr>
+<tr id="M09" data-keys="M9"><th scope="row"><code>M09</code></th><td>Coolant off</td><td>Turns off M07/M08 coolant.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m06" aria-label="Play the M09 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-flow" aria-labelledby="cat-iso-flow-title">
+<h4 id="cat-iso-flow-title">Program flow <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-flow-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="M00" data-keys="M0"><th scope="row"><code>M00</code></th><td>Program stop</td><td>Stops execution. Pressing cycle start continues from the next block. Used for measuring and chip removal.<span class="gc-note">The viewer does not stop and keeps drawing.</span></td><td></td></tr>
+<tr id="M01" data-keys="M1"><th scope="row"><code>M01</code></th><td>Optional stop</td><td>Stops like M00 only when the machine's optional stop switch is on.<span class="gc-note">The viewer does not stop and keeps drawing.</span></td><td></td></tr>
+<tr id="M02" data-keys="M2"><th scope="row"><code>M02</code></th><td>End of program</td><td>Ends the program.<span class="gc-note">The viewer does not draw blocks after M02 or M30.</span></td><td></td></tr>
+<tr id="M30"><th scope="row"><code>M30</code></th><td>End of program with rewind</td><td>Ends the program and returns to its start.<span class="gc-note">The viewer does not draw blocks after M02 or M30.</span></td><td></td></tr>
+<tr id="M98"><th scope="row"><code>M98</code></th><td>Subprogram call</td><td>Calls a subprogram with M98 P (program number). The repeat count is given with L or in the leading digits of P (M98 P30010 = O0010 three times).<span class="gc-note">A subprogram in another file is read only when that file is opened together.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m98-m99" aria-label="Play the M98 example">Play</a></td></tr>
+<tr id="M99"><th scope="row"><code>M99</code></th><td>End of subprogram (return)</td><td>Ends the subprogram and returns to the calling program. In a main program it jumps back to the start and repeats.<span class="gc-note">For M99 in a main program, the viewer draws one pass and shows a notice.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=m98-m99" aria-label="Play the M99 example">Play</a></td></tr>
+<tr id="M97"><th scope="row"><code>M97</code></th><td>Local subprogram call (Haas)</td><td>Calls the part of the same program starting at block N as a subprogram with M97 P (N number). A Haas control code.</td><td></td></tr>
+<tr id="G65"><th scope="row"><code>G65</code></th><td>Macro call</td><td>Calls a macro program with G65 P (program number) and arguments (A, B, C …). The arguments arrive as local variables (#1, #2 …).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=g65" aria-label="Play the G65 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-hh" aria-labelledby="ctrl-hh-title">
+<h3 id="ctrl-hh-title">Heidenhain conversational (Klartext)</h3>
+<p class="gc-lead">Blocks used in conversational programs (.h) on Heidenhain TNC controls. M functions (M3, M5, M8, M30 …) are the same as in ISO, but M99 calls a cycle.</p>
+<section class="gc-cat" id="cat-hh-program" aria-labelledby="cat-hh-program-title">
+<h4 id="cat-hh-program-title">Program and tool <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-program-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="hh-BEGIN-PGM"><th scope="row"><code>BEGIN PGM</code></th><td>Program start</td><td>BEGIN PGM name MM (or INCH): sets the program name and unit. The program ends with END PGM of the same name.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the BEGIN PGM example">Play</a></td></tr>
+<tr id="hh-END-PGM"><th scope="row"><code>END PGM</code></th><td>End of program</td><td>The last block of the program.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the END PGM example">Play</a></td></tr>
+<tr id="hh-BLK-FORM"><th scope="row"><code>BLK FORM</code></th><td>Workpiece blank definition</td><td>Defines a box-shaped blank with BLK FORM 0.1 Z (tool axis) and the minimum point, then BLK FORM 0.2 and the maximum point. Used for the graphic simulation.<span class="gc-note">The viewer reads this box as the stock extent.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the BLK FORM example">Play</a></td></tr>
+<tr id="hh-TOOL-DEF"><th scope="row"><code>TOOL DEF</code></th><td>Tool definition</td><td>TOOL DEF number L (length) R (radius): defines tool dimensions inside the program.<span class="gc-note">The viewer uses R as the tool radius for radius compensation and pocket cycles.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the TOOL DEF example">Play</a></td></tr>
+<tr id="hh-TOOL-CALL"><th scope="row"><code>TOOL CALL</code></th><td>Tool call</td><td>TOOL CALL number (or &quot;name&quot;) Z S F: changes the tool and sets the tool axis, spindle speed S and feed rate F.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the TOOL CALL example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-path" aria-labelledby="cat-hh-path-title">
+<h4 id="cat-hh-path-title">Lines and arcs <span class="gc-n">10</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-path-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="hh-L"><th scope="row"><code>L</code></th><td>Straight line</td><td>L X Y Z: moves in a straight line to the end point. Radius compensation (R0, RL, RR), feed rate (F or FMAX) and M functions go in the same block.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the L example">Play</a></td></tr>
+<tr id="hh-FMAX"><th scope="row"><code>FMAX</code></th><td>Rapid traverse</td><td>Moves at rapid traverse in that block only (L Z+100 R0 FMAX).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the FMAX example">Play</a></td></tr>
+<tr id="hh-CC"><th scope="row"><code>CC</code></th><td>Circle center (pole)</td><td>CC X Y: sets the center of C and CP arcs and the pole for polar coordinates (LP, CP). It does not move the tool.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the CC example">Play</a></td></tr>
+<tr id="hh-C"><th scope="row"><code>C</code></th><td>Arc around CC</td><td>C X Y DR±: moves on an arc around CC to the end point. DR+ is counterclockwise, DR− clockwise.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the C example">Play</a></td></tr>
+<tr id="hh-CR"><th scope="row"><code>CR</code></th><td>Arc with radius</td><td>CR X Y R± DR±: moves on an arc of radius R to the end point. Arcs larger than 180° are written with R−.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the CR example">Play</a></td></tr>
+<tr id="hh-CT"><th scope="row"><code>CT</code></th><td>Tangential arc</td><td>CT X Y: moves to the end point on an arc tangent to the previous contour element.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-ct" aria-label="Play the CT example">Play</a></td></tr>
+<tr id="hh-RND"><th scope="row"><code>RND</code></th><td>Corner rounding</td><td>RND R: rounds the corner between two contour elements with an arc of radius R.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the RND example">Play</a></td></tr>
+<tr id="hh-CHF"><th scope="row"><code>CHF</code></th><td>Chamfer</td><td>CHF length: chamfers the corner between two straight lines.<span class="gc-note">Where a corner meets an arc, the viewer leaves it unchamfered and shows a notice.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the CHF example">Play</a></td></tr>
+<tr id="hh-LP"><th scope="row"><code>LP</code></th><td>Polar straight line</td><td>LP PR PA: moves in a straight line to the point at radius PR and angle PA from the pole CC.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-polar" aria-label="Play the LP example">Play</a></td></tr>
+<tr id="hh-CP"><th scope="row"><code>CP</code></th><td>Polar arc</td><td>CP PA DR±: moves on an arc around CC to the polar angle PA. With an incremental tool-axis value (IZ) it becomes a helix.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-polar" aria-label="Play the CP example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-radius" aria-labelledby="cat-hh-radius-title">
+<h4 id="cat-hh-radius-title">Radius compensation <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-radius-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="hh-RL"><th scope="row"><code>RL</code></th><td>Radius compensation — left</td><td>Cuts offset by the tool radius to the left of the contour, seen in the direction of tool travel.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the RL example">Play</a></td></tr>
+<tr id="hh-RR"><th scope="row"><code>RR</code></th><td>Radius compensation — right</td><td>Cuts offset by the tool radius to the right of the contour, seen in the direction of tool travel.</td><td></td></tr>
+<tr id="hh-R0"><th scope="row"><code>R0</code></th><td>No radius compensation</td><td>The tool center follows the programmed path as it is.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-contour" aria-label="Play the R0 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-flow" aria-labelledby="cat-hh-flow-title">
+<h4 id="cat-hh-flow-title">Program flow and variables <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-flow-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="hh-LBL"><th scope="row"><code>LBL</code></th><td>Label</td><td>LBL number (or &quot;name&quot;): marks the start of a program section repeat or a subprogram. A subprogram ends with LBL 0.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-lbl" aria-label="Play the LBL example">Play</a></td></tr>
+<tr id="hh-CALL-LBL"><th scope="row"><code>CALL LBL</code></th><td>Label call</td><td>CALL LBL number: calls the subprogram at that label. With REP n, the section from the label to this block is repeated n more times.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-lbl" aria-label="Play the CALL LBL example">Play</a></td></tr>
+<tr id="hh-Q"><th scope="row"><code>Q</code></th><td>Q parameters</td><td>Calculates values such as Q1 = 20 and uses them in coordinates and feed rates (including the arithmetic and functions of FN 0–8).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-cycles" aria-labelledby="cat-hh-cycles-title">
+<h4 id="cat-hh-cycles-title">Cycles (CYCL DEF) <span class="gc-n">24</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-cycles-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="hh-200"><th scope="row"><code>CYCL DEF 200</code></th><td>Drilling</td><td>Drills to depth (Q201) in plunging steps (Q202), retracting to the set-up clearance (Q200) after each step.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-200" aria-label="Play the CYCL DEF 200 example">Play</a></td></tr>
+<tr id="hh-201"><th scope="row"><code>CYCL DEF 201</code></th><td>Reaming</td><td>Feeds in to depth (Q206), dwells at the bottom (Q211) and comes out at the retraction feed rate (Q208).</td><td></td></tr>
+<tr id="hh-202"><th scope="row"><code>CYCL DEF 202</code></th><td>Boring</td><td>At the bottom, orients the spindle (Q336), moves the tool off the wall in the Q214 direction and comes out.</td><td></td></tr>
+<tr id="hh-203"><th scope="row"><code>CYCL DEF 203</code></th><td>Universal drilling</td><td>Drills with plunging depths reduced by Q212 each time, combining chip breaking (Q213 times) and retracts.</td><td></td></tr>
+<tr id="hh-205"><th scope="row"><code>CYCL DEF 205</code></th><td>Universal pecking</td><td>Drills deep holes with decreasing plunging depths, using both chip breaking and retracts.</td><td></td></tr>
+<tr id="hh-206"><th scope="row"><code>CYCL DEF 206</code></th><td>Tapping with a floating tap holder</td><td>Feeds the tap to depth in a floating tap holder and comes out with the spindle reversed. Feed = speed × pitch.</td><td></td></tr>
+<tr id="hh-207"><th scope="row"><code>CYCL DEF 207</code></th><td>Rigid tapping</td><td>Taps without a floating holder, synchronizing spindle and feed at the pitch Q239.</td><td></td></tr>
+<tr id="hh-208"><th scope="row"><code>CYCL DEF 208</code></th><td>Bore milling</td><td>Mills a hole of diameter Q335 while descending on a helix.</td><td></td></tr>
+<tr id="hh-240"><th scope="row"><code>CYCL DEF 240</code></th><td>Centering</td><td>Makes a center hole to a given diameter (Q344) or depth (Q201).</td><td></td></tr>
+<tr id="hh-251"><th scope="row"><code>CYCL DEF 251</code></th><td>Rectangular pocket</td><td>Roughs and finishes a rectangular pocket (side lengths Q218, Q219, corner radius Q220, depth Q201).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-251" aria-label="Play the CYCL DEF 251 example">Play</a></td></tr>
+<tr id="hh-252"><th scope="row"><code>CYCL DEF 252</code></th><td>Circular pocket</td><td>Roughs and finishes a circular pocket (diameter Q223, depth Q201).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-252" aria-label="Play the CYCL DEF 252 example">Play</a></td></tr>
+<tr id="hh-253"><th scope="row"><code>CYCL DEF 253</code></th><td>Slot milling</td><td>Machines a straight slot (length Q218, width Q219).</td><td></td></tr>
+<tr id="hh-256"><th scope="row"><code>CYCL DEF 256</code></th><td>Rectangular stud</td><td>Machines around a rectangular stud (finished size Q218, Q219, blank size Q424, Q425).</td><td></td></tr>
+<tr id="hh-257"><th scope="row"><code>CYCL DEF 257</code></th><td>Circular stud</td><td>Machines around a circular stud (finished diameter Q223, blank diameter Q222).</td><td></td></tr>
+<tr id="hh-232"><th scope="row"><code>CYCL DEF 232</code></th><td>Face milling</td><td>Face mills the area given by the starting point (Q225, Q226) and side lengths (Q218, Q219) in several passes.</td><td></td></tr>
+<tr id="hh-262"><th scope="row"><code>CYCL DEF 262</code></th><td>Thread milling</td><td>Mills an internal thread of nominal diameter Q335 and pitch Q239 on a helix.</td><td></td></tr>
+<tr id="hh-7"><th scope="row"><code>CYCL DEF 7</code></th><td>Datum shift</td><td>Shifts the datum of the following commands with CYCL DEF 7.0 DATUM SHIFT and X, Y, Z in 7.1–7.3.</td><td></td></tr>
+<tr id="hh-8"><th scope="row"><code>CYCL DEF 8</code></th><td>Mirroring</td><td>Mirrors the following contour in the given axis direction.</td><td></td></tr>
+<tr id="hh-10"><th scope="row"><code>CYCL DEF 10</code></th><td>Coordinate rotation</td><td>Rotates the following commands in the working plane by the angle in CYCL DEF 10.1 ROT.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-10" aria-label="Play the CYCL DEF 10 example">Play</a></td></tr>
+<tr id="hh-11"><th scope="row"><code>CYCL DEF 11</code></th><td>Scaling</td><td>Enlarges or reduces the following contour about the datum with CYCL DEF 11.1 SCL.</td><td></td></tr>
+<tr id="hh-CYCL-CALL"><th scope="row"><code>CYCL CALL</code></th><td>Cycle call</td><td>CYCL CALL: runs the most recently defined cycle at the current position.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-251" aria-label="Play the CYCL CALL example">Play</a></td></tr>
+<tr id="hh-M99"><th scope="row"><code>M99</code></th><td>Cycle call per block</td><td>Written at the end of a positioning block, M99 runs the defined cycle once at that position (a different meaning from M99 in ISO).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-200" aria-label="Play the M99 example">Play</a></td></tr>
+<tr id="hh-PATTERN-DEF"><th scope="row"><code>PATTERN DEF</code></th><td>Machining pattern definition</td><td>Defines a machining pattern such as points (POS), a row (ROW), a pattern (PAT), a circle (CIRC) or a pitch circle (PITCHCIRC).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-pattern" aria-label="Play the PATTERN DEF example">Play</a></td></tr>
+<tr id="hh-CYCL-CALL-PAT"><th scope="row"><code>CYCL CALL PAT</code></th><td>Cycle call at pattern positions</td><td>CYCL CALL PAT: runs the cycle at every position of PATTERN DEF in turn.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=hh-pattern" aria-label="Play the CYCL CALL PAT example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-sie" aria-labelledby="ctrl-sie-title">
+<h3 id="ctrl-sie-title">Siemens Sinumerik</h3>
+<p class="gc-lead">Siemens-specific commands and cycles in G code programs (.mpf, .spf) for the Sinumerik 840D sl and 828D families. G0–G3, G17–G19, G40–G42, G90, G91 and the M functions have the same meaning as in ISO.</p>
+<section class="gc-cat" id="cat-sie-contour" aria-labelledby="cat-sie-contour-title">
+<h4 id="cat-sie-contour-title">Arcs and corners <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-contour-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-CR"><th scope="row"><code>CR=</code></th><td>Arc by radius</td><td>G2/G3 X Y CR=: programs an arc by its radius. Arcs larger than 180° use a negative CR.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-arcs" aria-label="Play the CR= example">Play</a></td></tr>
+<tr id="sie-AR"><th scope="row"><code>AR=</code></th><td>Arc by opening angle</td><td>Programs an arc with G2/G3 and AR= (opening angle in degrees) together with the end point or the center.</td><td></td></tr>
+<tr id="sie-CIP"><th scope="row"><code>CIP</code></th><td>Arc through an intermediate point</td><td>CIP X Y Z I1= J1= K1=: moves to the end point on an arc through the intermediate point (I1, J1, K1).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-arcs" aria-label="Play the CIP example">Play</a></td></tr>
+<tr id="sie-CT"><th scope="row"><code>CT</code></th><td>Tangential arc</td><td>CT X Y: moves to the end point on an arc tangent to the previous contour element.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-arcs" aria-label="Play the CT example">Play</a></td></tr>
+<tr id="sie-TURN"><th scope="row"><code>TURN=</code></th><td>Helix turns</td><td>G2/G3 with a tool-axis move and TURN=n moves on a helix that makes n additional full circles.</td><td></td></tr>
+<tr id="sie-RND"><th scope="row"><code>RND=</code></th><td>Corner rounding</td><td>RND=radius: rounds the corner between this block and the next.<span class="gc-note">Only corners between two straight lines are trimmed. The viewer leaves corners that meet an arc as they are and shows a notice.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-corners" aria-label="Play the RND= example">Play</a></td></tr>
+<tr id="sie-CHF"><th scope="row"><code>CHF=</code></th><td>Chamfer (chamfer length)</td><td>CHF=length: chamfers the corner. The value is the length of the chamfer itself.<span class="gc-note">Only corners between two straight lines are trimmed. The viewer leaves corners that meet an arc as they are and shows a notice.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-corners" aria-label="Play the CHF= example">Play</a></td></tr>
+<tr id="sie-CHR"><th scope="row"><code>CHR=</code></th><td>Chamfer (leg length)</td><td>CHR=length: chamfers the corner. The value is the leg length measured in the direction of travel.<span class="gc-note">Only corners between two straight lines are trimmed. The viewer leaves corners that meet an arc as they are and shows a notice.</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-corners" aria-label="Play the CHR= example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-coordinates" aria-labelledby="cat-sie-coordinates-title">
+<h4 id="cat-sie-coordinates-title">Coordinates and units <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-coordinates-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-AC"><th scope="row"><code>AC()</code></th><td>Absolute value for one axis</td><td>As in X=AC(10), reads only that value as an absolute coordinate (even under G91).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-acic" aria-label="Play the AC() example">Play</a></td></tr>
+<tr id="sie-IC"><th scope="row"><code>IC()</code></th><td>Incremental value for one axis</td><td>As in X=IC(10), reads only that value incrementally (even under G90).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-acic" aria-label="Play the IC() example">Play</a></td></tr>
+<tr id="sie-G111"><th scope="row"><code>G110·G111·G112</code></th><td>Pole definition</td><td>Sets the pole for polar coordinates: G110 relative to the last programmed position, G111 in the work coordinate system, G112 relative to the previous pole.</td><td></td></tr>
+<tr id="sie-AP"><th scope="row"><code>AP=·RP=</code></th><td>Polar angle and radius</td><td>Moves relative to the pole with G0/G1 and AP= (polar angle) and RP= (polar radius).<span class="gc-note">Polar arcs (G2/G3 with AP=) are drawn by the viewer as straight lines with a notice.</span></td><td></td></tr>
+<tr id="sie-G70"><th scope="row"><code>G70·G71</code></th><td>Inch/metric input</td><td>G70 reads geometric values (coordinates and the like) in inches, G71 in millimeters.</td><td></td></tr>
+<tr id="sie-G700"><th scope="row"><code>G700·G710</code></th><td>Inch/metric input including feed</td><td>G700 reads geometric values and technology values such as feed rates in inches, G710 in millimeters.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-frames" aria-labelledby="cat-sie-frames-title">
+<h4 id="cat-sie-frames-title">Zero offsets and frames <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-frames-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-G54" data-keys="G54 G55 G56 G57"><th scope="row"><code>G54~G57</code></th><td>Settable zero offsets</td><td>Selects a work origin stored in the zero offset table.</td><td></td></tr>
+<tr id="sie-G505"><th scope="row"><code>G505~G599</code></th><td>Additional zero offsets</td><td>Selects additional zero offsets beyond G54–G57.</td><td></td></tr>
+<tr id="sie-G500"><th scope="row"><code>G500</code></th><td>Zero offset off</td><td>Switches off the settable zero offset (G54 and so on).<span class="gc-note">The viewer draws it with the same origin as the first work coordinate system and shows a notice.</span></td><td></td></tr>
+<tr id="sie-SUPA"><th scope="row"><code>SUPA</code></th><td>Move in machine coordinates (frames suppressed)</td><td>In that block only, suppresses all zero offsets and frames and moves in machine coordinates.<span class="gc-note">If the machine position of the work origin is unknown, the viewer moves the tool axis to an estimated safe height (top of the path plus a margin), draws it dashed and shows a notice.</span></td><td></td></tr>
+<tr id="sie-TRANS"><th scope="row"><code>TRANS</code></th><td>Programmable zero offset</td><td>TRANS X Y Z: shifts the origin and clears earlier programmable frames (rotation, scaling, mirroring). TRANS alone switches them all off.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-frames" aria-label="Play the TRANS example">Play</a></td></tr>
+<tr id="sie-ATRANS"><th scope="row"><code>ATRANS</code></th><td>Additive programmable zero offset</td><td>Adds a shift to the current frame.</td><td></td></tr>
+<tr id="sie-ROT"><th scope="row"><code>ROT</code></th><td>Coordinate rotation</td><td>ROT RPL=angle: rotates the coordinates in the working plane and clears earlier programmable frames.</td><td></td></tr>
+<tr id="sie-AROT"><th scope="row"><code>AROT</code></th><td>Additive rotation</td><td>Adds a rotation to the current frame.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-frames" aria-label="Play the AROT example">Play</a></td></tr>
+<tr id="sie-SCALE"><th scope="row"><code>SCALE</code></th><td>Scaling (absolute)</td><td>SCALE X Y Z: sets a scale factor per axis and clears earlier programmable frames.</td><td></td></tr>
+<tr id="sie-ASCALE"><th scope="row"><code>ASCALE</code></th><td>Additive scaling</td><td>Adds scaling to the current frame.</td><td></td></tr>
+<tr id="sie-MIRROR"><th scope="row"><code>MIRROR</code></th><td>Mirroring (absolute)</td><td>MIRROR X0: mirrors in the given axis direction and clears earlier programmable frames.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-mirror" aria-label="Play the MIRROR example">Play</a></td></tr>
+<tr id="sie-AMIRROR"><th scope="row"><code>AMIRROR</code></th><td>Additive mirroring</td><td>Adds mirroring to the current frame.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-program" aria-labelledby="cat-sie-program-title">
+<h4 id="cat-sie-program-title">Tools, flow and variables <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-program-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-T"><th scope="row"><code>T</code></th><td>Tool select</td><td>Selects a tool with T=&quot;name&quot; or a T number; M6 changes it.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-arcs" aria-label="Play the T example">Play</a></td></tr>
+<tr id="sie-D"><th scope="row"><code>D</code></th><td>Tool edge number (offset)</td><td>Selects the tool's cutting edge (offset data) number, as in D1. Used for radius and length compensation.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-arcs" aria-label="Play the D example">Play</a></td></tr>
+<tr id="sie-L"><th scope="row"><code>L</code></th><td>Subprogram call</td><td>Calls a subprogram P times, as in L100 P3. Subprograms can also be called by name.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-sub" aria-label="Play the L example">Play</a></td></tr>
+<tr id="sie-RET"><th scope="row"><code>RET·M17</code></th><td>End of subprogram</td><td>Ends the subprogram and returns to the caller.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-sub" aria-label="Play the RET·M17 example">Play</a></td></tr>
+<tr id="sie-R"><th scope="row"><code>R</code></th><td>R parameters</td><td>Stores values such as R1=20 and uses them in addresses such as X=R1.</td><td></td></tr>
+<tr id="sie-DEF"><th scope="row"><code>DEF</code></th><td>User variable definition</td><td>Defines named variables with DEF REAL, INT or BOOL.</td><td></td></tr>
+<tr id="sie-GOTOF"><th scope="row"><code>IF·GOTOF·GOTOB</code></th><td>Conditional jump</td><td>Changes the program flow with IF condition GOTOF label (forward) or GOTOB label (backward).</td><td></td></tr>
+<tr id="sie-MCALL"><th scope="row"><code>MCALL</code></th><td>Modal cycle call</td><td>After MCALL cycle(…), the cycle runs at every positioning block. MCALL alone switches it off.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-81" aria-label="Play the MCALL example">Play</a></td></tr>
+<tr id="sie-G4"><th scope="row"><code>G4</code></th><td>Dwell</td><td>Waits for G4 F (seconds) or G4 S (spindle revolutions).</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-drilling" aria-labelledby="cat-sie-drilling-title">
+<h4 id="cat-sie-drilling-title">Drilling and boring cycles <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-drilling-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-CYCLE81"><th scope="row"><code>CYCLE81</code></th><td>Drilling, centering</td><td>CYCLE81(RTP, RFP, SDIS, DP, DPR): drills to the final depth and rapids out.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-81" aria-label="Play the CYCLE81 example">Play</a></td></tr>
+<tr id="sie-CYCLE82"><th scope="row"><code>CYCLE82</code></th><td>Drilling, counterboring</td><td>Dwells DTB seconds at the final depth before coming out.</td><td></td></tr>
+<tr id="sie-CYCLE83"><th scope="row"><code>CYCLE83</code></th><td>Deep-hole drilling</td><td>Drills deep holes with chip removal (retract) or chip breaking after each infeed, selected with VARI.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-83" aria-label="Play the CYCLE83 example">Play</a></td></tr>
+<tr id="sie-CYCLE84"><th scope="row"><code>CYCLE84</code></th><td>Rigid tapping</td><td>Taps without a compensating chuck, synchronizing spindle and feed at the pitch (MPIT, PIT).</td><td></td></tr>
+<tr id="sie-CYCLE840"><th scope="row"><code>CYCLE840</code></th><td>Tapping with compensating chuck</td><td>Taps with a compensating chuck (floating tap holder).</td><td></td></tr>
+<tr id="sie-CYCLE85"><th scope="row"><code>CYCLE85</code></th><td>Boring 1</td><td>Feeds in and feeds back out.</td><td></td></tr>
+<tr id="sie-CYCLE86"><th scope="row"><code>CYCLE86</code></th><td>Boring 2</td><td>At the bottom, orients the spindle, moves the tool off the wall and rapids out.</td><td></td></tr>
+<tr id="sie-CYCLE87"><th scope="row"><code>CYCLE87</code></th><td>Boring 3</td><td>Stops the spindle at the bottom and comes out after a programmed stop (M0).</td><td></td></tr>
+<tr id="sie-CYCLE88"><th scope="row"><code>CYCLE88</code></th><td>Boring 4</td><td>Dwells at the bottom, stops the spindle and comes out after a programmed stop (M0).<span class="gc-note">The viewer draws the manual retract as a rapid retract and shows a notice.</span></td><td></td></tr>
+<tr id="sie-CYCLE89"><th scope="row"><code>CYCLE89</code></th><td>Boring 5</td><td>Dwells at the bottom and feeds back out.</td><td></td></tr>
+<tr id="sie-HOLES1"><th scope="row"><code>HOLES1</code></th><td>Row of holes</td><td>Runs the MCALL cycle at each hole of a row with equal spacing.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-81" aria-label="Play the HOLES1 example">Play</a></td></tr>
+<tr id="sie-HOLES2"><th scope="row"><code>HOLES2</code></th><td>Circle of holes</td><td>Runs the MCALL cycle at each hole around a circle.</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-holes2" aria-label="Play the HOLES2 example">Play</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-milling" aria-labelledby="cat-sie-milling-title">
+<h4 id="cat-sie-milling-title">Milling cycles <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-milling-title">
+<thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Play</th></tr></thead>
+<tbody>
+<tr id="sie-POCKET3"><th scope="row"><code>POCKET3</code></th><td>Rectangular pocket milling</td><td>Mills a rectangular pocket layer by layer (length, width, corner radius, depth).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-pocket3" aria-label="Play the POCKET3 example">Play</a></td></tr>
+<tr id="sie-POCKET4"><th scope="row"><code>POCKET4</code></th><td>Circular pocket milling</td><td>Mills a circular pocket layer by layer (radius, depth).</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/en/?demo=sie-pocket4" aria-label="Play the POCKET4 example">Play</a></td></tr>
+<tr id="sie-SLOT1"><th scope="row"><code>SLOT1</code></th><td>Slots on a circle</td><td>Mills straight slots arranged around a circle.</td><td></td></tr>
+<tr id="sie-SLOT2"><th scope="row"><code>SLOT2</code></th><td>Circumferential slots</td><td>Mills arc-shaped slots arranged around a circle.</td><td></td></tr>
+<tr id="sie-LONGHOLE"><th scope="row"><code>LONGHOLE</code></th><td>Elongated holes on a circle</td><td>Mills elongated holes arranged around a circle. The hole width is the tool diameter.</td><td></td></tr>
+<tr id="sie-CYCLE71"><th scope="row"><code>CYCLE71</code></th><td>Face milling</td><td>Face mills a rectangular area in several passes.</td><td></td></tr>
+<tr id="sie-CYCLE76"><th scope="row"><code>CYCLE76</code></th><td>Rectangular spigot milling</td><td>Mills around a rectangular spigot layer by layer.</td><td></td></tr>
+<tr id="sie-CYCLE77"><th scope="row"><code>CYCLE77</code></th><td>Circular spigot milling</td><td>Mills around a circular spigot layer by layer.</td><td></td></tr>
+<tr id="sie-CYCLE90"><th scope="row"><code>CYCLE90</code></th><td>Thread milling</td><td>Mills internal or external threads on a helix.</td><td></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-play-title">
+          <h2 id="gc-play-title">Try it in the viewer</h2>
+          <p>&quot;Play&quot; opens a short example program prepared for this dictionary in the NC viewer and starts playing the tool path. No other program can be passed in through the address.</p>
+          <p>If reduced motion is turned on for the device, only the example opens and playback starts with the viewer's Play button. The example program can be read line by line in the viewer's code list.</p>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-faq-title">
+          <h2 id="gc-faq-title">Frequently asked questions</h2>
+          <details>
+            <summary>What is the difference between G-codes and M-codes?</summary>
+            <p>G-codes set how the tool moves: motion, interpolation, coordinate systems and canned cycles. M-codes switch the machine's auxiliary functions such as the spindle, coolant, tool change and program stop.</p>
+          </details>
+          <details>
+            <summary>What is the difference between G00 and G01?</summary>
+            <p>G00 makes non-cutting moves at the machine's rapid traverse rate; G01 cuts a straight line at the programmed feed rate (F).</p>
+          </details>
+          <details>
+            <summary>How is the direction of G02 and G03 defined?</summary>
+            <p>Seen from the + side of the axis perpendicular to the plane, G02 is clockwise and G03 counterclockwise. In G17 (XY plane) that means looking down from +Z.</p>
+          </details>
+          <details>
+            <summary>What is a modal code?</summary>
+            <p>A code such as G01, G90 or G43 that stays in effect until another code of the same group is programmed. Codes that act only in their own block, such as G04, G28 and G53, are one-shot (non-modal) codes.</p>
+          </details>
+          <details>
+            <summary>Do Heidenhain and Siemens use G-codes too?</summary>
+            <p>Siemens Sinumerik uses G-codes plus its own commands such as CR= and CYCLE81. Heidenhain TNC mainly uses conversational programming (Klartext) such as L, C and CYCL DEF, and also reads ISO (G-code) programs.</p>
+          </details>
+          <details>
+            <summary>Which files does the OpenCAD NC viewer open?</summary>
+            <p>It opens G-code (.nc, .tap, .gcode and others), Heidenhain conversational (.h), Siemens (.mpf, .spf), woodWOP MPR, WangShi PGI and XML files and shows them as 3D tool paths.</p>
+          </details>
+          <details>
+            <summary>Is my NC program uploaded to a server?</summary>
+            <p>No. The NC viewer does not send opened files to a server; it reads them only inside this browser.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="gc-foot">
+        <nav aria-label="Site navigation"><a href="https://gyutae-kim.github.io/opencad-nc/en/">Open the NC viewer</a> · <a href="https://gyutae-kim.github.io/en/opencad">OpenCAD Tool List</a> · <a href="https://gyutae-kim.github.io/en/">Developer Portfolio</a> · <a href="https://github.com/GyuTae-Kim/opencad-nc" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <p>This is a personal open source project (MIT).</p>
+      </footer>
+    </div>
+  </body>
+</html>

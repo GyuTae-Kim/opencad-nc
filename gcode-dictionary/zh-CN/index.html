@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">G代码大全·M代码大全 — CNC 代码含义与在线播放示例 | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-nc/sitemap.xml">
+    <meta name="description" content="按 ISO / Fanuc 系、Heidenhain、Siemens 数控系统和类别整理的 CNC 加工 G代码大全与 M代码大全。可查阅 G00、G01、G02/G03 圆弧、G81/G83 固定循环以及 Heidenhain CYCL DEF 循环的作用，并可在浏览器 NC 查看器中直接播放示例程序，无需安装。">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="G代码大全·M代码大全 — CNC 代码含义与在线播放示例 | OpenCAD">
+    <meta name="twitter:description" content="按 ISO / Fanuc 系、Heidenhain、Siemens 数控系统和类别整理的 CNC 加工 G代码大全与 M代码大全。可查阅 G00、G01、G02/G03 圆弧、G81/G83 固定循环以及 Heidenhain CYCL DEF 循环的作用，并可在浏览器 NC 查看器中直接播放示例程序，无需安装。">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD 的 DWG·DXF、STEP、SketchUp、NC 免费查看器屏幕">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD NC 查看器">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:title" content="G代码大全·M代码大全 — CNC 代码含义与在线播放示例 | OpenCAD">
+    <meta property="og:description" content="按 ISO / Fanuc 系、Heidenhain、Siemens 数控系统和类别整理的 CNC 加工 G代码大全与 M代码大全。可查阅 G00、G01、G02/G03 圆弧、G81/G83 固定循环以及 Heidenhain CYCL DEF 循环的作用，并可在浏览器 NC 查看器中直接播放示例程序，无需安装。">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD 的 DWG·DXF、STEP、SketchUp、NC 免费查看器屏幕">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/">
+    <link rel="manifest" href="../zh-CN/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="NC 查看器">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#app","name":"OpenCAD G代码大全","alternateName":"G代码 M代码一览","applicationCategory":"ReferenceApplication","applicationSubCategory":"CNC G代码·M代码大全","operatingSystem":"Web browser","browserRequirements":"支持 JavaScript 的浏览器","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-nc/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["按类别表格整理 ISO / Fanuc 系、Heidenhain、Siemens 的 G代码与 M代码","常用 G代码·M代码摘要","按代码、名称或作用查找","在 NC 查看器中直接播放示例程序"],"sameAs":"https://github.com/GyuTae-Kim/opencad-nc","url":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/","description":"按 ISO / Fanuc 系、Heidenhain、Siemens 数控系统和类别整理的 CNC 加工 G代码大全与 M代码大全。可查阅 G00、G01、G02/G03 圆弧、G81/G83 固定循环以及 Heidenhain CYCL DEF 循环的作用，并可在浏览器 NC 查看器中直接播放示例程序，无需安装。","inLanguage":"zh-CN","image":"https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/zh-CN/"},"dateModified":"2026-12-10T14:24:11Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/zh-CN/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/zh-CN/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD NC 查看器","item":"https://gyutae-kim.github.io/opencad-nc/zh-CN/"},{"@type":"ListItem","position":4,"name":"G代码大全","item":"https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#232830" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- 첫 그림 전 테마: NC 뷰어와 같은 저장 값(opencad-nc.theme — src/app/theme.ts), 없으면 시스템 설정 -->
+    <script>(function(){var t=null;try{t=localStorage.getItem('opencad-nc.theme')}catch(e){}if(t!=='light'&&t!=='dark')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})()</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 앱 정보 링크는 위 site-metadata 자리에 언어별로 들어간다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script type="module" crossorigin src="../assets/gcode-dictionary-YJjOi-W_.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/opencad-Ny1ViEQ9.js">
+    <link rel="stylesheet" crossorigin href="../assets/gcode-dictionary-C-_bEX5L.css">
+  </head>
+  <body>
+    <div id="app" class="gc-app">
+      <header class="gc-top-bar">
+        <nav class="gc-crumbs" aria-label="当前位置">
+          <a class="gc-brand" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/">OpenCAD NC 查看器</a>
+          <span class="gc-sep" aria-hidden="true">›</span>
+          <span aria-current="page">G代码大全</span>
+        </nav>
+        <a class="gc-btn" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/">打开 NC 查看器</a>
+      </header>
+      <main class="gc-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/en/" lang="en" hreflang="en">English</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/" lang="zh-CN" hreflang="zh-CN" aria-current="true">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>G代码·M代码大全</h1>
+        <p class="gc-intro">按数控系统（ISO / Fanuc 系、Heidenhain、Siemens）和类别整理了 CNC 加工程序的 G代码和 M代码。可按代码、名称或作用查找免费网页 NC 查看器 OpenCAD 能读取的 173 个代码；点击“播放”会在浏览器 NC 查看器中打开简短的示例程序并播放刀具路径。无需安装或注册。</p>
+        <p class="gc-disclaimer">代码的含义和参数可能因数控系统和机床而异，实际加工前请查阅机床说明书。Fanuc、Heidenhain、Siemens、Haas 等系统名称是各公司的商标，本个人开源项目与这些公司无关。</p>
+
+        <section class="gc-section" aria-labelledby="gc-top-title">
+          <h2 id="gc-top-title">常用 G代码·M代码</h2>
+          <p class="gc-hint">点击代码可跳到下方表格中的该代码。“播放”会在 NC 查看器中打开示例程序。</p>
+          <table class="gc-table gc-top" aria-labelledby="gc-top-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G00"><code>G00</code></a></th><td>快速定位</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g00-g01" aria-label="播放 G00 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G01"><code>G01</code></a></th><td>直线插补</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g00-g01" aria-label="播放 G01 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G02"><code>G02</code></a></th><td>顺时针圆弧插补（CW）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g02-g03" aria-label="播放 G02 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G03"><code>G03</code></a></th><td>逆时针圆弧插补（CCW）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g02-g03" aria-label="播放 G03 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G04"><code>G04</code></a></th><td>暂停</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g04" aria-label="播放 G04 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G17"><code>G17</code></a></th><td>XY 平面</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g17-g19" aria-label="播放 G17 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G21"><code>G21</code></a></th><td>公制输入（毫米）</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G28"><code>G28</code></a></th><td>返回参考点</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G40"><code>G40</code></a></th><td>取消刀具半径补偿</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G40 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G41"><code>G41</code></a></th><td>刀具半径补偿 — 左</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G41 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G42"><code>G42</code></a></th><td>刀具半径补偿 — 右</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G42 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G43"><code>G43</code></a></th><td>刀具长度补偿 +</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G49"><code>G49</code></a></th><td>取消刀具长度补偿</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G54"><code>G54~G59</code></a></th><td>选择工件坐标系 1~6</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G80"><code>G80</code></a></th><td>取消固定循环</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g81" aria-label="播放 G80 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G81"><code>G81</code></a></th><td>钻孔循环</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g81" aria-label="播放 G81 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G83"><code>G83</code></a></th><td>深孔啄钻循环</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g83" aria-label="播放 G83 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G84"><code>G84</code></a></th><td>攻丝循环</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g84" aria-label="播放 G84 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G90"><code>G90</code></a></th><td>绝对值编程</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g90-g91" aria-label="播放 G90 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G91"><code>G91</code></a></th><td>增量值编程</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g90-g91" aria-label="播放 G91 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#G98"><code>G98</code></a></th><td>返回初始平面</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g98-g99" aria-label="播放 G98 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M03"><code>M03</code></a></th><td>主轴正转（CW）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M03 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M05"><code>M05</code></a></th><td>主轴停止</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M05 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M06"><code>M06</code></a></th><td>换刀</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M06 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M08"><code>M08</code></a></th><td>切削液开</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M08 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M09"><code>M09</code></a></th><td>切削液关</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M09 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M30"><code>M30</code></a></th><td>程序结束并返回开头</td><td></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M98"><code>M98</code></a></th><td>子程序调用</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m98-m99" aria-label="播放 M98 示例">播放</a></td></tr>
+<tr><th scope="row"><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#M99"><code>M99</code></a></th><td>子程序结束（返回）</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m98-m99" aria-label="播放 M99 示例">播放</a></td></tr>
+</tbody>
+</table>
+        </section>
+        <div class="gc-ad" id="gc-ad"></div>
+
+        <section class="gc-section" aria-labelledby="gc-all-title">
+          <h2 id="gc-all-title">按数控系统分类的 G代码·M代码</h2>
+          <p class="gc-hint">同一代码在不同数控系统中含义可能不同，因此按系统分开列出。备注中说明了系统间的差异以及本查看器的绘制方式。</p>
+          <div class="gc-search" id="gc-search" role="search" aria-label="查找代码" hidden>
+<label for="gc-q">查找代码</label>
+<input id="gc-q" type="search" autocomplete="off" spellcheck="false" placeholder="代码、名称或作用（例：G83、攻丝、圆弧）" />
+<p class="gc-count" id="gc-count" role="status" aria-live="polite"></p>
+<span id="gc-msg-found" hidden>找到的代码：{0}</span>
+<span id="gc-msg-none" hidden>没有找到匹配的代码。请换个代码或词语查找。</span>
+</div>
+<nav class="gc-cats" aria-label="数控系统与类别"><ul>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#ctrl-iso">ISO / Fanuc 系 G代码与 M代码</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-motion">移动与插补</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-plane">加工平面</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-units">单位</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-reference">参考点返回与机床坐标</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-coordinates">坐标系</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-transform">坐标变换</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-compensation">刀具补偿</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-cycles">固定循环（钻孔、攻丝、镗孔）</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-modes">指令方式与进给</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-spindle">主轴</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-tool">刀具</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-coolant">切削液</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-iso-flow">程序流程</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#ctrl-hh">Heidenhain 对话式（Klartext）</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-hh-program">程序与刀具</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-hh-path">直线与圆弧</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-hh-radius">半径补偿</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-hh-flow">程序流程与变量</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-hh-cycles">循环（CYCL DEF）</a></li></ul></li>
+<li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#ctrl-sie">Siemens Sinumerik</a><ul><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-contour">圆弧与拐角</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-coordinates">坐标指令与单位</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-frames">零点与框架</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-program">刀具、流程与变量</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-drilling">钻孔与镗孔循环</a></li><li><a href="https://gyutae-kim.github.io/opencad-nc/gcode-dictionary/zh-CN/#cat-sie-milling">铣削循环</a></li></ul></li>
+</ul></nav>
+<section class="gc-ctrl" id="ctrl-iso" aria-labelledby="ctrl-iso-title">
+<h3 id="ctrl-iso-title">ISO / Fanuc 系 G代码与 M代码</h3>
+<p class="gc-lead">Fanuc 等 ISO 6983 系数控系统的加工中心（铣削）所用代码。仅部分系统（如 Haas、LinuxCNC、Mach3）才有的代码，已在名称或说明中注明该系统。</p>
+<section class="gc-cat" id="cat-iso-motion" aria-labelledby="cat-iso-motion-title">
+<h4 id="cat-iso-motion-title">移动与插补 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-motion-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G00" data-keys="G0"><th scope="row"><code>G00</code></th><td>快速定位</td><td>以机床的快速移动速度移动到指定终点。用于接近、退刀等不切削的移动。<span class="gc-note">根据机床不同，各轴可能独立移动（非直线定位），路径不一定是直线。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g00-g01" aria-label="播放 G00 示例">播放</a></td></tr>
+<tr id="G01" data-keys="G1"><th scope="row"><code>G01</code></th><td>直线插补</td><td>以指定的进给速度 (F) 直线切削到终点。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g00-g01" aria-label="播放 G01 示例">播放</a></td></tr>
+<tr id="G02" data-keys="G2"><th scope="row"><code>G02</code></th><td>顺时针圆弧插补（CW）</td><td>以顺时针圆弧切削到终点。圆心用起点到圆心的距离 I、J、K 指定，或用半径 R 指定。<span class="gc-note">方向是从垂直于该平面的轴的 + 侧观察的（G17 时从 +Z 向下看）。R 为负值表示大于 180° 的圆弧，整圆须用 I、J、K 指定。同时指令平面外的轴（G17 时为 Z）即为螺旋插补。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g02-g03" aria-label="播放 G02 示例">播放</a></td></tr>
+<tr id="G03" data-keys="G3"><th scope="row"><code>G03</code></th><td>逆时针圆弧插补（CCW）</td><td>以逆时针圆弧切削到终点。圆心或半径的指定方法与 G02 相同。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g02-g03" aria-label="播放 G03 示例">播放</a></td></tr>
+<tr id="G04" data-keys="G4"><th scope="row"><code>G04</code></th><td>暂停</td><td>在指定时间内等待，不执行下一程序段。X 以秒为单位，P 以 1/1000 秒为单位（不带小数点）。<span class="gc-note">LinuxCNC 将 P 读作秒。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g04" aria-label="播放 G04 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-plane" aria-labelledby="cat-iso-plane-title">
+<h4 id="cat-iso-plane-title">加工平面 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-plane-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G17"><th scope="row"><code>G17</code></th><td>XY 平面</td><td>在 XY 平面内进行圆弧插补、刀具半径补偿和固定循环（刀具轴为 Z）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g17-g19" aria-label="播放 G17 示例">播放</a></td></tr>
+<tr id="G18"><th scope="row"><code>G18</code></th><td>ZX 平面</td><td>在 ZX 平面内进行圆弧插补和刀具半径补偿（刀具轴为 Y）。车床使用此平面。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g17-g19" aria-label="播放 G18 示例">播放</a></td></tr>
+<tr id="G19"><th scope="row"><code>G19</code></th><td>YZ 平面</td><td>在 YZ 平面内进行圆弧插补和刀具半径补偿（刀具轴为 X）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g17-g19" aria-label="播放 G19 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-units" aria-labelledby="cat-iso-units-title">
+<h4 id="cat-iso-units-title">单位 <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-units-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G20"><th scope="row"><code>G20</code></th><td>英制输入（英寸）</td><td>以英寸为单位读取坐标和进给值。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g20" aria-label="播放 G20 示例">播放</a></td></tr>
+<tr id="G21"><th scope="row"><code>G21</code></th><td>公制输入（毫米）</td><td>以毫米为单位读取坐标和进给值。<span class="gc-note">如果程序中没有 G20 或 G21，查看器按毫米读取并给出提示。</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-reference" aria-labelledby="cat-iso-reference-title">
+<h4 id="cat-iso-reference-title">参考点返回与机床坐标 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-reference-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th></tr></thead>
+<tbody>
+<tr id="G28"><th scope="row"><code>G28</code></th><td>返回参考点</td><td>经由指定的中间点快速移动到机床参考点。常写作 G91 G28 Z0，以当前位置为中间点，只抬起 Z 轴。<span class="gc-note">如果不知道工件原点的机床坐标，查看器会把刀具轴移到估计的安全高度（路径最高点加余量），以虚线绘制并给出提示。</span></td></tr>
+<tr id="G30"><th scope="row"><code>G30</code></th><td>返回第二参考点</td><td>经由指定的中间点快速移动到机床的第二参考点。P3、P4 选择第三、第四参考点。<span class="gc-note">如果不知道工件原点的机床坐标，查看器会把刀具轴移到估计的安全高度（路径最高点加余量），以虚线绘制并给出提示。</span></td></tr>
+<tr id="G53"><th scope="row"><code>G53</code></th><td>机床坐标系选择</td><td>仅在该程序段中忽略工件坐标系，快速移动到指定的机床坐标值。<span class="gc-note">如果不知道工件原点的机床坐标，查看器会把刀具轴移到估计的安全高度（路径最高点加余量），以虚线绘制并给出提示。</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coordinates" aria-labelledby="cat-iso-coordinates-title">
+<h4 id="cat-iso-coordinates-title">坐标系 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coordinates-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G54" data-keys="G54 G55 G56 G57 G58 G59"><th scope="row"><code>G54~G59</code></th><td>选择工件坐标系 1~6</td><td>从偏置画面中登记的六个工件原点中选择一个（G54 为第 1 个）。<span class="gc-note">查看器只知道程序中用 G10 给出的偏置值。切换到不知道值的坐标系时，按第一个坐标系的原点绘制并给出提示。</span></td><td></td></tr>
+<tr id="G54.1"><th scope="row"><code>G54.1</code></th><td>附加工件坐标系</td><td>用 P 编号选择附加工件坐标系，如 G54.1 P1（选项功能，个数因机床而异）。</td><td></td></tr>
+<tr id="G52"><th scope="row"><code>G52</code></th><td>局部坐标系</td><td>在当前工件坐标系内设定一个原点偏移 X、Y、Z 的局部坐标系。用 G52 X0 Y0 Z0 取消。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g52" aria-label="播放 G52 示例">播放</a></td></tr>
+<tr id="G92"><th scope="row"><code>G92</code></th><td>坐标系设定</td><td>重新设定坐标系，使当前刀具位置成为指定的坐标值。<span class="gc-note">在 Fanuc 车床（G 代码体系 A）中，G92 是螺纹切削循环，坐标系设定为 G50。</span></td><td></td></tr>
+<tr id="G10"><th scope="row"><code>G10</code></th><td>可编程数据输入（偏置）</td><td>从程序中输入偏置值。G10 L2 P1~P6 X Y Z 设定 G54~G59 的原点，L20 设定附加工件坐标系的原点。<span class="gc-note">查看器用这些值绘制 G54~G59 的原点。</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-transform" aria-labelledby="cat-iso-transform-title">
+<h4 id="cat-iso-transform-title">坐标变换 <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-transform-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G68"><th scope="row"><code>G68</code></th><td>坐标旋转</td><td>G68 X Y R：以旋转中心 X、Y 为基准，将后续指令旋转 R 度（逆时针为正）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g68" aria-label="播放 G68 示例">播放</a></td></tr>
+<tr id="G69"><th scope="row"><code>G69</code></th><td>取消坐标旋转</td><td>取消 G68 坐标旋转。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g68" aria-label="播放 G69 示例">播放</a></td></tr>
+<tr id="G51"><th scope="row"><code>G51</code></th><td>比例缩放</td><td>以中心点 X、Y、Z 为基准，按比例放大或缩小后续指令。比例用 P 对所有轴统一指定，或用 I、J、K 逐轴指定。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g51" aria-label="播放 G51 示例">播放</a></td></tr>
+<tr id="G50"><th scope="row"><code>G50</code></th><td>取消比例缩放</td><td>取消 G51 比例缩放。<span class="gc-note">在 Fanuc 车床（G 代码体系 A）中，G50 是坐标系设定和主轴最高转速指定。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g51" aria-label="播放 G50 示例">播放</a></td></tr>
+<tr id="G51.1"><th scope="row"><code>G51.1</code></th><td>可编程镜像</td><td>以指定的轴值为对称轴，将后续指令镜像翻转（G51.1 X0 即翻转 X 方向）。<span class="gc-note">只翻转一个轴时，圆弧方向（G02/G03）和刀具半径补偿方向（G41/G42）也随之反向。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g51.1" aria-label="播放 G51.1 示例">播放</a></td></tr>
+<tr id="G50.1"><th scope="row"><code>G50.1</code></th><td>取消镜像</td><td>取消指定轴的镜像，如 G50.1 X0。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g51.1" aria-label="播放 G50.1 示例">播放</a></td></tr>
+<tr id="G16"><th scope="row"><code>G16</code></th><td>极坐标指令</td><td>将平面第一轴的值作为半径、第二轴的值作为角度（度）指令（G17 时 X = 半径，Y = 角度）。用于螺栓孔等圆周上的位置。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g16" aria-label="播放 G16 示例">播放</a></td></tr>
+<tr id="G15"><th scope="row"><code>G15</code></th><td>取消极坐标指令</td><td>取消 G16 极坐标指令。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g16" aria-label="播放 G15 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-compensation" aria-labelledby="cat-iso-compensation-title">
+<h4 id="cat-iso-compensation-title">刀具补偿 <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-compensation-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G40"><th scope="row"><code>G40</code></th><td>取消刀具半径补偿</td><td>取消 G41/G42 刀具半径补偿。在取消的程序段中，刀具从补偿位置回到编程路径。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G40 示例">播放</a></td></tr>
+<tr id="G41"><th scope="row"><code>G41</code></th><td>刀具半径补偿 — 左</td><td>沿刀具前进方向看，刀具偏到路径左侧，偏移量为 D 号补偿值（刀具半径）。主轴正转（M03）时为顺铣。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G41 示例">播放</a></td></tr>
+<tr id="G42"><th scope="row"><code>G42</code></th><td>刀具半径补偿 — 右</td><td>沿刀具前进方向看，刀具偏到路径右侧，偏移量为 D 号补偿值。主轴正转（M03）时为逆铣。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g41-g42" aria-label="播放 G42 示例">播放</a></td></tr>
+<tr id="G43"><th scope="row"><code>G43</code></th><td>刀具长度补偿 +</td><td>将 H 号中登记的刀具长度补偿值加到 Z（刀具轴）指令上。在换刀后的第一个 Z 移动中一起指令（G43 H01 Z5.）。<span class="gc-note">查看器把指令的 Z 作为刀尖高度绘制。H 号与刀具号不同时给出提示。</span></td><td></td></tr>
+<tr id="G44"><th scope="row"><code>G44</code></th><td>刀具长度补偿 −</td><td>从 Z 指令中减去 H 号的刀具长度补偿值。</td><td></td></tr>
+<tr id="G49"><th scope="row"><code>G49</code></th><td>取消刀具长度补偿</td><td>取消 G43/G44 刀具长度补偿。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-cycles" aria-labelledby="cat-iso-cycles-title">
+<h4 id="cat-iso-cycles-title">固定循环（钻孔、攻丝、镗孔） <span class="gc-n">15</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-cycles-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G73"><th scope="row"><code>G73</code></th><td>高速啄钻循环</td><td>每钻深 Q 就稍微退回以断屑，一直钻到深度 Z。不必每次退到 R 点，因此用时短。<span class="gc-note">退刀量 d 是机床参数。查看器按 0.5 mm（英制程序为 0.02 inch）绘制。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g73" aria-label="播放 G73 示例">播放</a></td></tr>
+<tr id="G74"><th scope="row"><code>G74</code></th><td>左旋攻丝循环</td><td>主轴反转（M04）攻丝到深度 Z，在孔底改为正转退出。进给 F = 转速 × 螺距。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g74" aria-label="播放 G74 示例">播放</a></td></tr>
+<tr id="G76"><th scope="row"><code>G76</code></th><td>精镗循环</td><td>在孔底主轴定向停止，向刀尖反方向偏移 Q，然后快速退出，不划伤孔壁。<span class="gc-note">退让方向由机床参数决定。查看器按平面第一轴的 + 方向绘制 Q，并给出提示。</span></td><td></td></tr>
+<tr id="G80"><th scope="row"><code>G80</code></th><td>取消固定循环</td><td>结束 G73~G89 固定循环。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g81" aria-label="播放 G80 示例">播放</a></td></tr>
+<tr id="G81"><th scope="row"><code>G81</code></th><td>钻孔循环</td><td>快速移到 R 点，以进给钻到深度 Z，再快速退出。用于中心孔和浅孔。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g81" aria-label="播放 G81 示例">播放</a></td></tr>
+<tr id="G82"><th scope="row"><code>G82</code></th><td>钻孔循环（孔底暂停）</td><td>与 G81 相同，但在孔底暂停 P 后退出。用于定心钻或锪孔时使孔底平整。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g82" aria-label="播放 G82 示例">播放</a></td></tr>
+<tr id="G83"><th scope="row"><code>G83</code></th><td>深孔啄钻循环</td><td>每钻深 Q 就退回 R 点排屑，再快速返回到上次深度稍上方继续钻削。<span class="gc-note">再次进入时留的间隙 d 是机床参数。查看器按 0.5 mm（英制程序为 0.02 inch）绘制。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g83" aria-label="播放 G83 示例">播放</a></td></tr>
+<tr id="G84"><th scope="row"><code>G84</code></th><td>攻丝循环</td><td>主轴正转攻丝到深度 Z，在孔底反转退出。进给 F = 转速 × 螺距。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g84" aria-label="播放 G84 示例">播放</a></td></tr>
+<tr id="G85"><th scope="row"><code>G85</code></th><td>镗孔循环（进给退出）</td><td>以进给切入到深度 Z，再以进给退出。用于铰孔和镗孔。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g85" aria-label="播放 G85 示例">播放</a></td></tr>
+<tr id="G86"><th scope="row"><code>G86</code></th><td>镗孔循环（主轴停止后快速退出）</td><td>在深度 Z 停止主轴后快速退出。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g86" aria-label="播放 G86 示例">播放</a></td></tr>
+<tr id="G87"><th scope="row"><code>G87</code></th><td>反镗循环</td><td>主轴定向停止并偏移后，下降到孔下方的 R 点，撤回偏移，再从下往上切削到 Z。<span class="gc-note">退让方向由机床参数决定。查看器按平面第一轴的 + 方向绘制 Q，并给出提示。</span></td><td></td></tr>
+<tr id="G88"><th scope="row"><code>G88</code></th><td>镗孔循环（手动退出）</td><td>在孔底暂停后停止主轴，用手动（手轮）操作退出后再继续。<span class="gc-note">查看器把手动退出绘制为快速退出，并给出提示。</span></td><td></td></tr>
+<tr id="G89"><th scope="row"><code>G89</code></th><td>镗孔循环（暂停后进给退出）</td><td>与 G85 相同，但在孔底暂停 P。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g89" aria-label="播放 G89 示例">播放</a></td></tr>
+<tr id="G98"><th scope="row"><code>G98</code></th><td>返回初始平面</td><td>固定循环钻完孔后返回循环开始时的高度（初始平面）。孔与孔之间有压板等障碍物时使用。<span class="gc-note">在 Fanuc 车床（G 代码体系 A）中，G98 是每分钟进给。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g98-g99" aria-label="播放 G98 示例">播放</a></td></tr>
+<tr id="G99"><th scope="row"><code>G99</code></th><td>返回 R 点平面</td><td>每个孔只退回 R 点高度再移到下一个孔。移动距离短，节省时间。<span class="gc-note">在 Fanuc 车床（G 代码体系 A）中，G99 是每转进给。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g98-g99" aria-label="播放 G99 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-modes" aria-labelledby="cat-iso-modes-title">
+<h4 id="cat-iso-modes-title">指令方式与进给 <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-modes-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="G90"><th scope="row"><code>G90</code></th><td>绝对值编程</td><td>将坐标值读作从工件原点量起的位置。<span class="gc-note">在 Fanuc 车床（G 代码体系 A）中，G90 是外径/内径切削循环，增量值用 U、W 指令。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g90-g91" aria-label="播放 G90 示例">播放</a></td></tr>
+<tr id="G91"><th scope="row"><code>G91</code></th><td>增量值编程</td><td>将坐标值读作从当前位置移动的距离。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g90-g91" aria-label="播放 G91 示例">播放</a></td></tr>
+<tr id="G90.1"><th scope="row"><code>G90.1</code></th><td>圆弧中心绝对值方式</td><td>将圆弧的 I、J、K 读作工件坐标中的圆心位置，而不是相对起点的距离（LinuxCNC、Mach3 等）。</td><td></td></tr>
+<tr id="G91.1"><th scope="row"><code>G91.1</code></th><td>圆弧中心增量方式</td><td>将圆弧的 I、J、K 读作起点到圆心的距离（LinuxCNC、Mach3 等的默认方式）。</td><td></td></tr>
+<tr id="G93"><th scope="row"><code>G93</code></th><td>反比时间进给</td><td>将 F 读作完成该程序段所需时间（分钟）的倒数。用于旋转轴参与的联动加工。</td><td></td></tr>
+<tr id="G94"><th scope="row"><code>G94</code></th><td>每分钟进给</td><td>将 F 读作每分钟移动的距离（mm/min、inch/min）。</td><td></td></tr>
+<tr id="G95"><th scope="row"><code>G95</code></th><td>每转进给</td><td>将 F 读作主轴每转一圈的移动距离（mm/rev）。</td><td></td></tr>
+<tr id="F"><th scope="row"><code>F</code></th><td>进给速度</td><td>指定切削进给速度。G94 时为每分钟值，G95 时为每转值。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-spindle" aria-labelledby="cat-iso-spindle-title">
+<h4 id="cat-iso-spindle-title">主轴 <span class="gc-n">4</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-spindle-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="M03" data-keys="M3"><th scope="row"><code>M03</code></th><td>主轴正转（CW）</td><td>使主轴顺时针旋转。转速用 S 指定。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M03 示例">播放</a></td></tr>
+<tr id="M04" data-keys="M4"><th scope="row"><code>M04</code></th><td>主轴反转（CCW）</td><td>使主轴逆时针旋转。用于左旋攻丝（G74）等。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g74" aria-label="播放 M04 示例">播放</a></td></tr>
+<tr id="M05" data-keys="M5"><th scope="row"><code>M05</code></th><td>主轴停止</td><td>停止主轴旋转。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M05 示例">播放</a></td></tr>
+<tr id="S"><th scope="row"><code>S</code></th><td>主轴转速</td><td>指定主轴转速（rpm）。恒线速控制（G96）时为切削速度（m/min）。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-tool" aria-labelledby="cat-iso-tool-title">
+<h4 id="cat-iso-tool-title">刀具 <span class="gc-n">2</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-tool-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="T"><th scope="row"><code>T</code></th><td>选择刀具</td><td>用 T 号选择下一把刀具。加工中心用 M06 换刀。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 T 示例">播放</a></td></tr>
+<tr id="M06" data-keys="M6"><th scope="row"><code>M06</code></th><td>换刀</td><td>将用 T 选择的刀具装到主轴上。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M06 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-coolant" aria-labelledby="cat-iso-coolant-title">
+<h4 id="cat-iso-coolant-title">切削液 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-coolant-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="M07" data-keys="M7"><th scope="row"><code>M07</code></th><td>切削液开（雾状）</td><td>打开雾状切削液。</td><td></td></tr>
+<tr id="M08" data-keys="M8"><th scope="row"><code>M08</code></th><td>切削液开</td><td>打开切削液（浇注）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M08 示例">播放</a></td></tr>
+<tr id="M09" data-keys="M9"><th scope="row"><code>M09</code></th><td>切削液关</td><td>关闭 M07/M08 切削液。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m06" aria-label="播放 M09 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-iso-flow" aria-labelledby="cat-iso-flow-title">
+<h4 id="cat-iso-flow-title">程序流程 <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-iso-flow-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="M00" data-keys="M0"><th scope="row"><code>M00</code></th><td>程序停止</td><td>停止执行。按循环启动后从下一程序段继续。用于测量和清除切屑。<span class="gc-note">查看器不会停下，而是继续绘制。</span></td><td></td></tr>
+<tr id="M01" data-keys="M1"><th scope="row"><code>M01</code></th><td>选择停止</td><td>仅在机床的选择停止开关打开时，才像 M00 一样停止。<span class="gc-note">查看器不会停下，而是继续绘制。</span></td><td></td></tr>
+<tr id="M02" data-keys="M2"><th scope="row"><code>M02</code></th><td>程序结束</td><td>结束程序。<span class="gc-note">查看器不绘制 M02、M30 之后的程序段。</span></td><td></td></tr>
+<tr id="M30"><th scope="row"><code>M30</code></th><td>程序结束并返回开头</td><td>结束程序并返回程序开头。<span class="gc-note">查看器不绘制 M02、M30 之后的程序段。</span></td><td></td></tr>
+<tr id="M98"><th scope="row"><code>M98</code></th><td>子程序调用</td><td>用 M98 P（程序号）调用子程序。重复次数用 L 指定，或写在 P 的高位（M98 P30010 = O0010 执行 3 次）。<span class="gc-note">其他文件中的子程序须一起打开才能读取。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m98-m99" aria-label="播放 M98 示例">播放</a></td></tr>
+<tr id="M99"><th scope="row"><code>M99</code></th><td>子程序结束（返回）</td><td>结束子程序并返回调用程序。在主程序中使用时返回开头重复执行。<span class="gc-note">主程序中的 M99，查看器只绘制一遍并给出提示。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=m98-m99" aria-label="播放 M99 示例">播放</a></td></tr>
+<tr id="M97"><th scope="row"><code>M97</code></th><td>本地子程序调用（Haas）</td><td>用 M97 P（N 号）将同一程序内从 N 程序段开始的部分作为子程序调用。这是 Haas 系统的代码。</td><td></td></tr>
+<tr id="G65"><th scope="row"><code>G65</code></th><td>宏程序调用</td><td>用 G65 P（程序号）和自变量（A、B、C…）调用宏程序。自变量传给局部变量（#1、#2…）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=g65" aria-label="播放 G65 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-hh" aria-labelledby="ctrl-hh-title">
+<h3 id="ctrl-hh-title">Heidenhain 对话式（Klartext）</h3>
+<p class="gc-lead">Heidenhain TNC 对话式程序（.h）中使用的程序段。M 功能（M3、M5、M8、M30 等）与 ISO 相同，但 M99 是循环调用。</p>
+<section class="gc-cat" id="cat-hh-program" aria-labelledby="cat-hh-program-title">
+<h4 id="cat-hh-program-title">程序与刀具 <span class="gc-n">5</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-program-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="hh-BEGIN-PGM"><th scope="row"><code>BEGIN PGM</code></th><td>程序开始</td><td>BEGIN PGM 名称 MM（或 INCH）：指定程序名称和单位。以同名的 END PGM 结束。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 BEGIN PGM 示例">播放</a></td></tr>
+<tr id="hh-END-PGM"><th scope="row"><code>END PGM</code></th><td>程序结束</td><td>程序的最后一个程序段。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 END PGM 示例">播放</a></td></tr>
+<tr id="hh-BLK-FORM"><th scope="row"><code>BLK FORM</code></th><td>毛坯定义</td><td>用 BLK FORM 0.1 Z（刀具轴）和最小点、BLK FORM 0.2 和最大点定义长方体毛坯。用于图形仿真。<span class="gc-note">查看器将此长方体读作毛坯范围。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 BLK FORM 示例">播放</a></td></tr>
+<tr id="hh-TOOL-DEF"><th scope="row"><code>TOOL DEF</code></th><td>刀具定义</td><td>TOOL DEF 编号 L（长度）R（半径）：在程序内定义刀具尺寸。<span class="gc-note">查看器将 R 用作半径补偿和型腔循环的刀具半径。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 TOOL DEF 示例">播放</a></td></tr>
+<tr id="hh-TOOL-CALL"><th scope="row"><code>TOOL CALL</code></th><td>刀具调用</td><td>TOOL CALL 编号（或 &quot;名称&quot;）Z S F：换刀并指定刀具轴、主轴转速 S 和进给速度 F。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 TOOL CALL 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-path" aria-labelledby="cat-hh-path-title">
+<h4 id="cat-hh-path-title">直线与圆弧 <span class="gc-n">10</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-path-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="hh-L"><th scope="row"><code>L</code></th><td>直线</td><td>L X Y Z：直线移动到终点。半径补偿（R0、RL、RR）、进给（F 或 FMAX）和 M 功能写在同一程序段中。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 L 示例">播放</a></td></tr>
+<tr id="hh-FMAX"><th scope="row"><code>FMAX</code></th><td>快速进给</td><td>仅该程序段快速移动（L Z+100 R0 FMAX）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 FMAX 示例">播放</a></td></tr>
+<tr id="hh-CC"><th scope="row"><code>CC</code></th><td>圆心（极点）</td><td>CC X Y：指定 C、CP 圆弧的圆心和极坐标（LP、CP）的极点。不产生移动。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 CC 示例">播放</a></td></tr>
+<tr id="hh-C"><th scope="row"><code>C</code></th><td>圆弧（圆心 CC）</td><td>C X Y DR±：以 CC 为圆心沿圆弧移动到终点。DR+ 为逆时针，DR− 为顺时针。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 C 示例">播放</a></td></tr>
+<tr id="hh-CR"><th scope="row"><code>CR</code></th><td>圆弧（半径）</td><td>CR X Y R± DR±：以半径 R 沿圆弧移动到终点。大于 180° 的圆弧用 R− 指定。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 CR 示例">播放</a></td></tr>
+<tr id="hh-CT"><th scope="row"><code>CT</code></th><td>相切圆弧</td><td>CT X Y：沿与前一轮廓要素相切的圆弧移动到终点。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-ct" aria-label="播放 CT 示例">播放</a></td></tr>
+<tr id="hh-RND"><th scope="row"><code>RND</code></th><td>倒圆角</td><td>RND R：用半径 R 的圆弧将两个轮廓要素之间的拐角倒圆。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 RND 示例">播放</a></td></tr>
+<tr id="hh-CHF"><th scope="row"><code>CHF</code></th><td>倒角</td><td>CHF 长度：对两条直线之间的拐角倒角。<span class="gc-note">与圆弧相接的拐角，查看器不倒角，按原样绘制并给出提示。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 CHF 示例">播放</a></td></tr>
+<tr id="hh-LP"><th scope="row"><code>LP</code></th><td>极坐标直线</td><td>LP PR PA：以 CC 为极点，直线移动到半径 PR、角度 PA 的点。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-polar" aria-label="播放 LP 示例">播放</a></td></tr>
+<tr id="hh-CP"><th scope="row"><code>CP</code></th><td>极坐标圆弧</td><td>CP PA DR±：以 CC 为中心沿圆弧移动到极角 PA。同时指令刀具轴增量（IZ）即为螺旋线。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-polar" aria-label="播放 CP 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-radius" aria-labelledby="cat-hh-radius-title">
+<h4 id="cat-hh-radius-title">半径补偿 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-radius-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="hh-RL"><th scope="row"><code>RL</code></th><td>半径补偿 — 左</td><td>沿刀具前进方向看，刀具偏到轮廓左侧，偏移量为刀具半径。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 RL 示例">播放</a></td></tr>
+<tr id="hh-RR"><th scope="row"><code>RR</code></th><td>半径补偿 — 右</td><td>沿刀具前进方向看，刀具偏到轮廓右侧，偏移量为刀具半径。</td><td></td></tr>
+<tr id="hh-R0"><th scope="row"><code>R0</code></th><td>无半径补偿</td><td>刀具中心按编程路径移动。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-contour" aria-label="播放 R0 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-flow" aria-labelledby="cat-hh-flow-title">
+<h4 id="cat-hh-flow-title">程序流程与变量 <span class="gc-n">3</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-flow-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="hh-LBL"><th scope="row"><code>LBL</code></th><td>标记</td><td>LBL 编号（或 &quot;名称&quot;）：标记程序段重复和子程序的开始。子程序以 LBL 0 结束。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-lbl" aria-label="播放 LBL 示例">播放</a></td></tr>
+<tr id="hh-CALL-LBL"><th scope="row"><code>CALL LBL</code></th><td>调用标记</td><td>CALL LBL 编号：调用该标记的子程序。加上 REP n 时，从标记到本程序段的部分再重复 n 次。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-lbl" aria-label="播放 CALL LBL 示例">播放</a></td></tr>
+<tr id="hh-Q"><th scope="row"><code>Q</code></th><td>Q 参数</td><td>如 Q1 = 20 计算数值，用于坐标和进给（包括 FN 0~8 的四则运算和函数）。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-hh-cycles" aria-labelledby="cat-hh-cycles-title">
+<h4 id="cat-hh-cycles-title">循环（CYCL DEF） <span class="gc-n">24</span></h4>
+<table class="gc-table" aria-labelledby="cat-hh-cycles-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="hh-200"><th scope="row"><code>CYCL DEF 200</code></th><td>钻孔</td><td>按切深（Q202）分次钻到深度（Q201），每次切入后退回到安全距离（Q200）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-200" aria-label="播放 CYCL DEF 200 示例">播放</a></td></tr>
+<tr id="hh-201"><th scope="row"><code>CYCL DEF 201</code></th><td>铰孔</td><td>以进给（Q206）切入到深度，在孔底暂停（Q211）后以退刀进给（Q208）退出。</td><td></td></tr>
+<tr id="hh-202"><th scope="row"><code>CYCL DEF 202</code></th><td>镗孔</td><td>在孔底主轴定向（Q336），沿 Q214 方向使刀具离开孔壁后退出。</td><td></td></tr>
+<tr id="hh-203"><th scope="row"><code>CYCL DEF 203</code></th><td>通用钻孔</td><td>每次切深减少 Q212 进行钻孔，并结合断屑（Q213 次）与退刀。</td><td></td></tr>
+<tr id="hh-205"><th scope="row"><code>CYCL DEF 205</code></th><td>通用啄钻</td><td>以递减的切深钻深孔，同时使用断屑和退刀。</td><td></td></tr>
+<tr id="hh-206"><th scope="row"><code>CYCL DEF 206</code></th><td>攻丝（浮动攻丝夹头）</td><td>使用浮动攻丝夹头攻丝到深度，主轴反转退出。进给 = 转速 × 螺距。</td><td></td></tr>
+<tr id="hh-207"><th scope="row"><code>CYCL DEF 207</code></th><td>刚性攻丝</td><td>无需浮动夹头，主轴与进给同步，按螺距（Q239）攻丝。</td><td></td></tr>
+<tr id="hh-208"><th scope="row"><code>CYCL DEF 208</code></th><td>螺旋铣孔</td><td>沿螺旋线下降，铣削直径为 Q335 的孔。</td><td></td></tr>
+<tr id="hh-240"><th scope="row"><code>CYCL DEF 240</code></th><td>定心钻</td><td>按指定直径（Q344）或深度（Q201）加工中心孔。</td><td></td></tr>
+<tr id="hh-251"><th scope="row"><code>CYCL DEF 251</code></th><td>矩形型腔</td><td>粗加工和精加工矩形型腔（边长 Q218、Q219，拐角半径 Q220，深度 Q201）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-251" aria-label="播放 CYCL DEF 251 示例">播放</a></td></tr>
+<tr id="hh-252"><th scope="row"><code>CYCL DEF 252</code></th><td>圆形型腔</td><td>粗加工和精加工圆形型腔（直径 Q223，深度 Q201）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-252" aria-label="播放 CYCL DEF 252 示例">播放</a></td></tr>
+<tr id="hh-253"><th scope="row"><code>CYCL DEF 253</code></th><td>键槽铣削</td><td>加工直线键槽（长度 Q218，宽度 Q219）。</td><td></td></tr>
+<tr id="hh-256"><th scope="row"><code>CYCL DEF 256</code></th><td>矩形凸台</td><td>加工矩形凸台外侧（成品尺寸 Q218、Q219，毛坯尺寸 Q424、Q425）。</td><td></td></tr>
+<tr id="hh-257"><th scope="row"><code>CYCL DEF 257</code></th><td>圆形凸台</td><td>加工圆形凸台外侧（成品直径 Q223，毛坯直径 Q222）。</td><td></td></tr>
+<tr id="hh-232"><th scope="row"><code>CYCL DEF 232</code></th><td>端面铣削</td><td>按起点（Q225、Q226）和边长（Q218、Q219）确定的面分多次端面铣削。</td><td></td></tr>
+<tr id="hh-262"><th scope="row"><code>CYCL DEF 262</code></th><td>螺纹铣削</td><td>沿螺旋线铣削公称直径 Q335、螺距 Q239 的内螺纹。</td><td></td></tr>
+<tr id="hh-7"><th scope="row"><code>CYCL DEF 7</code></th><td>原点平移</td><td>用 CYCL DEF 7.0 DATUM SHIFT 和 7.1~7.3 中的 X、Y、Z 平移后续指令的原点。</td><td></td></tr>
+<tr id="hh-8"><th scope="row"><code>CYCL DEF 8</code></th><td>镜像</td><td>沿指定的轴方向镜像翻转后续轮廓。</td><td></td></tr>
+<tr id="hh-10"><th scope="row"><code>CYCL DEF 10</code></th><td>坐标旋转</td><td>用 CYCL DEF 10.1 ROT 将后续指令在加工平面内旋转该角度。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-10" aria-label="播放 CYCL DEF 10 示例">播放</a></td></tr>
+<tr id="hh-11"><th scope="row"><code>CYCL DEF 11</code></th><td>比例缩放</td><td>用 CYCL DEF 11.1 SCL 以原点为基准放大或缩小后续轮廓。</td><td></td></tr>
+<tr id="hh-CYCL-CALL"><th scope="row"><code>CYCL CALL</code></th><td>循环调用</td><td>CYCL CALL：在当前位置执行最后定义的循环。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-251" aria-label="播放 CYCL CALL 示例">播放</a></td></tr>
+<tr id="hh-M99"><th scope="row"><code>M99</code></th><td>循环调用（逐程序段）</td><td>在定位程序段末尾写 M99，即在该位置执行一次已定义的循环（与 ISO 的 M99 含义不同）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-200" aria-label="播放 M99 示例">播放</a></td></tr>
+<tr id="hh-PATTERN-DEF"><th scope="row"><code>PATTERN DEF</code></th><td>加工位置阵列</td><td>定义加工位置阵列，如点（POS）、行（ROW）、面（PAT）、圆（CIRC）或节圆（PITCHCIRC）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-pattern" aria-label="播放 PATTERN DEF 示例">播放</a></td></tr>
+<tr id="hh-CYCL-CALL-PAT"><th scope="row"><code>CYCL CALL PAT</code></th><td>在阵列位置调用循环</td><td>CYCL CALL PAT：在 PATTERN DEF 的所有位置依次执行循环。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=hh-pattern" aria-label="播放 CYCL CALL PAT 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+<section class="gc-ctrl" id="ctrl-sie" aria-labelledby="ctrl-sie-title">
+<h3 id="ctrl-sie-title">Siemens Sinumerik</h3>
+<p class="gc-lead">Sinumerik 840D sl、828D 系列 G 代码程序（.mpf、.spf）中 Siemens 特有的指令和循环。G0~G3、G17~G19、G40~G42、G90、G91 和 M 功能与 ISO 含义相同。</p>
+<section class="gc-cat" id="cat-sie-contour" aria-labelledby="cat-sie-contour-title">
+<h4 id="cat-sie-contour-title">圆弧与拐角 <span class="gc-n">8</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-contour-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-CR"><th scope="row"><code>CR=</code></th><td>半径编程圆弧</td><td>G2/G3 X Y CR=：用半径编程圆弧。大于 180° 的圆弧用负的 CR。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-arcs" aria-label="播放 CR= 示例">播放</a></td></tr>
+<tr id="sie-AR"><th scope="row"><code>AR=</code></th><td>张角编程圆弧</td><td>用 G2/G3 和 AR=（张角，度）加上终点或圆心编程圆弧。</td><td></td></tr>
+<tr id="sie-CIP"><th scope="row"><code>CIP</code></th><td>经中间点的圆弧</td><td>CIP X Y Z I1= J1= K1=：沿经过中间点（I1、J1、K1）的圆弧移动到终点。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-arcs" aria-label="播放 CIP 示例">播放</a></td></tr>
+<tr id="sie-CT"><th scope="row"><code>CT</code></th><td>相切圆弧</td><td>CT X Y：沿与前一轮廓要素相切的圆弧移动到终点。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-arcs" aria-label="播放 CT 示例">播放</a></td></tr>
+<tr id="sie-TURN"><th scope="row"><code>TURN=</code></th><td>螺旋插补圈数</td><td>G2/G3 中指令刀具轴移动和 TURN=n，即沿多转 n 整圈的螺旋线移动。</td><td></td></tr>
+<tr id="sie-RND"><th scope="row"><code>RND=</code></th><td>倒圆角</td><td>RND=半径：将本程序段与下一程序段之间的拐角倒圆。<span class="gc-note">只处理前后均为直线的拐角，与圆弧相接的拐角查看器按原样绘制并给出提示。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-corners" aria-label="播放 RND= 示例">播放</a></td></tr>
+<tr id="sie-CHF"><th scope="row"><code>CHF=</code></th><td>倒角（斜边长度）</td><td>CHF=长度：对拐角倒角。数值为倒角斜边的长度。<span class="gc-note">只处理前后均为直线的拐角，与圆弧相接的拐角查看器按原样绘制并给出提示。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-corners" aria-label="播放 CHF= 示例">播放</a></td></tr>
+<tr id="sie-CHR"><th scope="row"><code>CHR=</code></th><td>倒角（边长）</td><td>CHR=长度：对拐角倒角。数值为沿移动方向测量的倒角边长。<span class="gc-note">只处理前后均为直线的拐角，与圆弧相接的拐角查看器按原样绘制并给出提示。</span></td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-corners" aria-label="播放 CHR= 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-coordinates" aria-labelledby="cat-sie-coordinates-title">
+<h4 id="cat-sie-coordinates-title">坐标指令与单位 <span class="gc-n">6</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-coordinates-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-AC"><th scope="row"><code>AC()</code></th><td>单轴绝对值</td><td>如 X=AC(10)，仅将该值读作绝对坐标（G91 下也是如此）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-acic" aria-label="播放 AC() 示例">播放</a></td></tr>
+<tr id="sie-IC"><th scope="row"><code>IC()</code></th><td>单轴增量值</td><td>如 X=IC(10)，仅将该值读作增量（G90 下也是如此）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-acic" aria-label="播放 IC() 示例">播放</a></td></tr>
+<tr id="sie-G111"><th scope="row"><code>G110·G111·G112</code></th><td>极点指定</td><td>指定极坐标的极点。G110 以最后编程位置为基准，G111 以工件坐标系原点为基准，G112 以前一个极点为基准。</td><td></td></tr>
+<tr id="sie-AP"><th scope="row"><code>AP=·RP=</code></th><td>极坐标（角度、半径）</td><td>用 G0/G1 和 AP=（极角）、RP=（极半径）以极点为基准移动。<span class="gc-note">极坐标圆弧（G2/G3 AP=），查看器按直线绘制并给出提示。</span></td><td></td></tr>
+<tr id="sie-G70"><th scope="row"><code>G70·G71</code></th><td>英制 / 公制输入</td><td>G70 以英寸、G71 以毫米读取几何值（坐标等）。</td><td></td></tr>
+<tr id="sie-G700"><th scope="row"><code>G700·G710</code></th><td>英制 / 公制输入（含进给）</td><td>G700 以英寸、G710 以毫米同时读取几何值和进给等工艺值。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-frames" aria-labelledby="cat-sie-frames-title">
+<h4 id="cat-sie-frames-title">零点与框架 <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-frames-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-G54" data-keys="G54 G55 G56 G57"><th scope="row"><code>G54~G57</code></th><td>可设定零点偏移</td><td>选择零点偏移表中登记的工件原点。</td><td></td></tr>
+<tr id="sie-G505"><th scope="row"><code>G505~G599</code></th><td>附加零点偏移</td><td>选择 G54~G57 以外的附加零点偏移。</td><td></td></tr>
+<tr id="sie-G500"><th scope="row"><code>G500</code></th><td>取消零点偏移</td><td>取消可设定零点偏移（G54 等）。<span class="gc-note">查看器按第一个工件坐标系的原点绘制并给出提示。</span></td><td></td></tr>
+<tr id="sie-SUPA"><th scope="row"><code>SUPA</code></th><td>抑制框架的机床坐标移动</td><td>仅在该程序段中抑制所有零点偏移和框架，按机床坐标移动。<span class="gc-note">如果不知道工件原点的机床坐标，查看器会把刀具轴移到估计的安全高度（路径最高点加余量），以虚线绘制并给出提示。</span></td><td></td></tr>
+<tr id="sie-TRANS"><th scope="row"><code>TRANS</code></th><td>可编程零点偏移</td><td>TRANS X Y Z：平移原点，并清除之前编程的可编程框架（旋转、缩放、镜像）。只写 TRANS 时全部取消。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-frames" aria-label="播放 TRANS 示例">播放</a></td></tr>
+<tr id="sie-ATRANS"><th scope="row"><code>ATRANS</code></th><td>可编程零点偏移（附加）</td><td>在当前框架上附加平移。</td><td></td></tr>
+<tr id="sie-ROT"><th scope="row"><code>ROT</code></th><td>坐标旋转</td><td>ROT RPL=角度：在加工平面内旋转坐标，并清除之前的可编程框架。</td><td></td></tr>
+<tr id="sie-AROT"><th scope="row"><code>AROT</code></th><td>坐标旋转（附加）</td><td>在当前框架上附加旋转。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-frames" aria-label="播放 AROT 示例">播放</a></td></tr>
+<tr id="sie-SCALE"><th scope="row"><code>SCALE</code></th><td>比例缩放</td><td>SCALE X Y Z：逐轴指定比例，并清除之前的可编程框架。</td><td></td></tr>
+<tr id="sie-ASCALE"><th scope="row"><code>ASCALE</code></th><td>比例缩放（附加）</td><td>在当前框架上附加比例缩放。</td><td></td></tr>
+<tr id="sie-MIRROR"><th scope="row"><code>MIRROR</code></th><td>镜像</td><td>MIRROR X0：沿指定轴方向镜像，并清除之前的可编程框架。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-mirror" aria-label="播放 MIRROR 示例">播放</a></td></tr>
+<tr id="sie-AMIRROR"><th scope="row"><code>AMIRROR</code></th><td>镜像（附加）</td><td>在当前框架上附加镜像。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-program" aria-labelledby="cat-sie-program-title">
+<h4 id="cat-sie-program-title">刀具、流程与变量 <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-program-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-T"><th scope="row"><code>T</code></th><td>选择刀具</td><td>用 T=&quot;名称&quot; 或 T 号选择刀具，用 M6 换刀。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-arcs" aria-label="播放 T 示例">播放</a></td></tr>
+<tr id="sie-D"><th scope="row"><code>D</code></th><td>刀沿号（补偿）</td><td>如 D1 选择刀具的刀沿（补偿值）号。用于半径和长度补偿。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-arcs" aria-label="播放 D 示例">播放</a></td></tr>
+<tr id="sie-L"><th scope="row"><code>L</code></th><td>子程序调用</td><td>如 L100 P3 调用子程序 P 次。也可以按名称调用。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-sub" aria-label="播放 L 示例">播放</a></td></tr>
+<tr id="sie-RET"><th scope="row"><code>RET·M17</code></th><td>子程序结束</td><td>结束子程序并返回调用处。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-sub" aria-label="播放 RET·M17 示例">播放</a></td></tr>
+<tr id="sie-R"><th scope="row"><code>R</code></th><td>R 参数</td><td>如 R1=20 存放数值，并如 X=R1 用于地址。</td><td></td></tr>
+<tr id="sie-DEF"><th scope="row"><code>DEF</code></th><td>用户变量定义</td><td>用 DEF REAL、INT、BOOL 定义具名变量。</td><td></td></tr>
+<tr id="sie-GOTOF"><th scope="row"><code>IF·GOTOF·GOTOB</code></th><td>条件跳转</td><td>用 IF 条件 GOTOF 标记（向前）或 GOTOB 标记（向后）改变程序流程。</td><td></td></tr>
+<tr id="sie-MCALL"><th scope="row"><code>MCALL</code></th><td>模态循环调用</td><td>MCALL 循环(…) 之后，每个定位程序段都执行该循环。只写 MCALL 时取消。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-81" aria-label="播放 MCALL 示例">播放</a></td></tr>
+<tr id="sie-G4"><th scope="row"><code>G4</code></th><td>暂停</td><td>等待 G4 F（秒）或 G4 S（主轴转数）。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-drilling" aria-labelledby="cat-sie-drilling-title">
+<h4 id="cat-sie-drilling-title">钻孔与镗孔循环 <span class="gc-n">12</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-drilling-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-CYCLE81"><th scope="row"><code>CYCLE81</code></th><td>钻孔、定心</td><td>CYCLE81(RTP, RFP, SDIS, DP, DPR)：钻到最终深度后快速退出。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-81" aria-label="播放 CYCLE81 示例">播放</a></td></tr>
+<tr id="sie-CYCLE82"><th scope="row"><code>CYCLE82</code></th><td>钻孔、锪孔</td><td>在最终深度暂停 DTB 秒后退出。</td><td></td></tr>
+<tr id="sie-CYCLE83"><th scope="row"><code>CYCLE83</code></th><td>深孔钻削</td><td>每次切入后排屑（退刀）或断屑（用 VARI 选择），钻削深孔。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-83" aria-label="播放 CYCLE83 示例">播放</a></td></tr>
+<tr id="sie-CYCLE84"><th scope="row"><code>CYCLE84</code></th><td>刚性攻丝</td><td>无需补偿夹头，主轴与进给同步，按螺距（MPIT、PIT）攻丝。</td><td></td></tr>
+<tr id="sie-CYCLE840"><th scope="row"><code>CYCLE840</code></th><td>攻丝（补偿夹头）</td><td>使用补偿夹头（浮动攻丝夹头）攻丝。</td><td></td></tr>
+<tr id="sie-CYCLE85"><th scope="row"><code>CYCLE85</code></th><td>镗孔 1</td><td>以进给切入，再以进给退出。</td><td></td></tr>
+<tr id="sie-CYCLE86"><th scope="row"><code>CYCLE86</code></th><td>镗孔 2</td><td>在孔底主轴定向，使刀具离开孔壁后快速退出。</td><td></td></tr>
+<tr id="sie-CYCLE87"><th scope="row"><code>CYCLE87</code></th><td>镗孔 3</td><td>在孔底停止主轴，程序停止（M0）后退出。</td><td></td></tr>
+<tr id="sie-CYCLE88"><th scope="row"><code>CYCLE88</code></th><td>镗孔 4</td><td>在孔底暂停后停止主轴，程序停止（M0）后退出。<span class="gc-note">查看器把手动退出绘制为快速退出，并给出提示。</span></td><td></td></tr>
+<tr id="sie-CYCLE89"><th scope="row"><code>CYCLE89</code></th><td>镗孔 5</td><td>在孔底暂停后以进给退出。</td><td></td></tr>
+<tr id="sie-HOLES1"><th scope="row"><code>HOLES1</code></th><td>直线孔阵列</td><td>在沿直线等距排列的每个孔位执行 MCALL 调用的循环。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-81" aria-label="播放 HOLES1 示例">播放</a></td></tr>
+<tr id="sie-HOLES2"><th scope="row"><code>HOLES2</code></th><td>圆周孔阵列</td><td>在沿圆周排列的每个孔位执行 MCALL 调用的循环。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-holes2" aria-label="播放 HOLES2 示例">播放</a></td></tr>
+</tbody>
+</table>
+</section>
+<section class="gc-cat" id="cat-sie-milling" aria-labelledby="cat-sie-milling-title">
+<h4 id="cat-sie-milling-title">铣削循环 <span class="gc-n">9</span></h4>
+<table class="gc-table" aria-labelledby="cat-sie-milling-title">
+<thead><tr><th scope="col">代码</th><th scope="col">名称</th><th scope="col">作用</th><th scope="col">播放</th></tr></thead>
+<tbody>
+<tr id="sie-POCKET3"><th scope="row"><code>POCKET3</code></th><td>矩形型腔铣削</td><td>逐层铣削矩形型腔（长、宽、拐角半径、深度）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-pocket3" aria-label="播放 POCKET3 示例">播放</a></td></tr>
+<tr id="sie-POCKET4"><th scope="row"><code>POCKET4</code></th><td>圆形型腔铣削</td><td>逐层铣削圆形型腔（半径、深度）。</td><td><a class="gc-play" href="https://gyutae-kim.github.io/opencad-nc/zh-CN/?demo=sie-pocket4" aria-label="播放 POCKET4 示例">播放</a></td></tr>
+<tr id="sie-SLOT1"><th scope="row"><code>SLOT1</code></th><td>圆周上的直线槽</td><td>铣削沿圆周排列的直线槽。</td><td></td></tr>
+<tr id="sie-SLOT2"><th scope="row"><code>SLOT2</code></th><td>圆周槽</td><td>铣削沿圆周排列的圆弧形槽。</td><td></td></tr>
+<tr id="sie-LONGHOLE"><th scope="row"><code>LONGHOLE</code></th><td>圆周上的长孔</td><td>铣削沿圆周排列的长孔。孔宽等于刀具直径。</td><td></td></tr>
+<tr id="sie-CYCLE71"><th scope="row"><code>CYCLE71</code></th><td>端面铣削</td><td>分多次端面铣削矩形面。</td><td></td></tr>
+<tr id="sie-CYCLE76"><th scope="row"><code>CYCLE76</code></th><td>矩形凸台铣削</td><td>逐层铣削矩形凸台外侧。</td><td></td></tr>
+<tr id="sie-CYCLE77"><th scope="row"><code>CYCLE77</code></th><td>圆形凸台铣削</td><td>逐层铣削圆形凸台外侧。</td><td></td></tr>
+<tr id="sie-CYCLE90"><th scope="row"><code>CYCLE90</code></th><td>螺纹铣削</td><td>沿螺旋线铣削内螺纹或外螺纹。</td><td></td></tr>
+</tbody>
+</table>
+</section>
+</section>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-play-title">
+          <h2 id="gc-play-title">在查看器中播放</h2>
+          <p>“播放”会在 NC 查看器中打开为本大全准备的简短示例程序并开始播放刀具路径。不能通过地址传入其他程序打开。</p>
+          <p>如果设备开启了减少动态效果，则只打开示例，播放需用查看器的播放按钮开始。示例程序可在查看器的代码列表中逐行查看。</p>
+        </section>
+
+        <section class="gc-guide" aria-labelledby="gc-faq-title">
+          <h2 id="gc-faq-title">常见问题</h2>
+          <details>
+            <summary>G代码和 M代码有什么区别？</summary>
+            <p>G代码决定刀具的运动方式，如移动、插补、坐标系和固定循环；M代码开关机床的辅助功能，如主轴、切削液、换刀和程序停止。</p>
+          </details>
+          <details>
+            <summary>G00 和 G01 有什么区别？</summary>
+            <p>G00 以机床的快速移动速度进行不切削的移动；G01 以指定的进给速度 (F) 直线切削。</p>
+          </details>
+          <details>
+            <summary>G02 和 G03 的方向如何确定？</summary>
+            <p>从垂直于该平面的轴的 + 侧观察，G02 为顺时针，G03 为逆时针。G17（XY 平面）时即从 +Z 向下看的方向。</p>
+          </details>
+          <details>
+            <summary>什么是模态代码？</summary>
+            <p>像 G01、G90、G43 这样，一经指令就一直有效，直到同组的其他代码出现。像 G04、G28、G53 这样只在本程序段有效的代码是非模态（一次性）代码。</p>
+          </details>
+          <details>
+            <summary>Heidenhain 和 Siemens 也使用 G代码吗？</summary>
+            <p>Siemens Sinumerik 在 G代码之外还使用 CR=、CYCLE81 等特有指令。Heidenhain TNC 主要使用 L、C、CYCL DEF 等对话式（Klartext）编程，也能读取 ISO（G代码）程序。</p>
+          </details>
+          <details>
+            <summary>OpenCAD NC 查看器能打开哪些文件？</summary>
+            <p>可打开 G-code（.nc、.tap、.gcode 等）、Heidenhain 对话式（.h）、Siemens（.mpf、.spf）、woodWOP MPR、WangShi PGI 和 XML 文件，并以 3D 刀具路径显示。</p>
+          </details>
+          <details>
+            <summary>NC 程序文件会上传到服务器吗？</summary>
+            <p>不会。NC 查看器不会把打开的文件发送到服务器，只在本浏览器中读取。</p>
+          </details>
+        </section>
+      </main>
+      <footer class="gc-foot">
+        <nav aria-label="网站导航"><a href="https://gyutae-kim.github.io/opencad-nc/zh-CN/">打开 NC 查看器</a> · <a href="https://gyutae-kim.github.io/zh-CN/opencad">OpenCAD 工具列表</a> · <a href="https://gyutae-kim.github.io/zh-CN/">开发者作品集</a> · <a href="https://github.com/GyuTae-Kim/opencad-nc" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+        <p>这是一个个人开源项目（MIT 许可证）。</p>
+      </footer>
+    </div>
+  </body>
+</html>
