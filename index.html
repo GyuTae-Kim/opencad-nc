@@ -24,6 +24,7 @@
       })();
     </script>
     <script type="module" src="./src/app/main.ts"></script>
+    <style>.site-intro h2{font-size:20px;line-height:1.4;margin-top:32px}.site-intro h3{font-size:17px;margin-top:24px}.site-intro figure{margin:16px 0}.site-intro img{max-width:100%;height:auto;border-radius:8px}.site-intro figcaption{font-size:14px;opacity:.75}</style>
   </head>
   <body>
     <div id="app">
@@ -32,6 +33,8 @@
         <h1>OpenCAD NC 뷰어</h1>
         <p>G-code·Heidenhain 대화식·woodWOP MPR·WangShi PGI·XML 프로그램을 브라우저에서 열어 3D 공구 경로로 보는 무료 뷰어입니다. 파일은 서버로 보내지 않고 이 기기 안에서 읽습니다.</p>
         <noscript><p>이 뷰어는 JavaScript와 WebGL2가 필요합니다. 브라우저에서 JavaScript를 켜 주십시오.</p></noscript>
+        <!-- 시작 페이지 안내(예제로 따라 하기 — site/start-guide.html): 빌드가 이 자리에 넣고 앱은 이 절을 시작 화면으로 옮긴다 -->
+        <!-- start-guide -->
       <p><a href="https://gyutae-kim.github.io/opencad/projects/nc-viewer">OpenCAD NC 뷰어 사용법·지원 범위</a> · <a href="https://gyutae-kim.github.io/">개발자 포트폴리오</a></p>
       <p><a href="https://gyutae-kim.github.io/opencad">OpenCAD 도구 목록</a> · <a href="https://gyutae-kim.github.io/opencad/guides/check-nc-toolpath">무료 NC·G-code 뷰어로 공구 경로와 단위 확인하기</a> · <a href="https://gyutae-kim.github.io/opencad-dwgdxf/">OpenCAD 무료 DWG·DXF 캐드</a></p>
         <!-- 앱 안 도구 쪽(site/pages.mjs). 앱 뿌리 기준 주소라 빌드 번역기가 언어 쪽마다 그 언어 도구 주소(gcode-dictionary/en/ …)로 바꾼다 -->
