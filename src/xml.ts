@@ -38,9 +38,12 @@ export class XmlError extends Error {
   }
 }
 
+/**
+ * 546차: 요소 수 한도(기본 20만 — 넘으면 파일을 통째로 열지 않음)를 거뒀다. 요소 수는 글 길이를 넘지 못해(요소 하나에 「<a/>」 넉 자 이상) 값 하나로 불어나는
+ * 쓰레기 길이가 아니고, 구멍 20만 개 PGI(18.5 MB)가 0.7초에 읽히는데 요소가 하나 더 많으면 「XML을 읽지 못했습니다」였다 — 크기로 거절하지 않는다(사용자 원칙
+ * 2026-11-02, 기기가 담지 못하면 메모리 부족 알림). 깊이 한도는 그대로 둔다 — PGI·KDT XML은 네 겹 안팎이라 256겹 넘는 겹침은 망가진 글뿐이다
+ */
 export interface XmlParseOptions {
-  /** 요소 수 한도(기본 20만) */
-  maxElements?: number;
   /** 중첩 깊이 한도(기본 256) */
   maxDepth?: number;
 }
@@ -90,12 +93,10 @@ const ATTR_RE = /\s*([A-Za-z_:À-￿][-A-Za-z0-9_:.·À-￿]*)\s*(?:=\s*(?:"([^"
 
 /** XML 글을 읽어 첫 뿌리 요소를 돌려준다. 뿌리가 없으면 XmlError */
 export function parseXml(text: string, opts: XmlParseOptions = {}): { root: XmlElement; problems: XmlProblem[] } {
-  const maxElements = opts.maxElements ?? 200_000;
   const maxDepth = opts.maxDepth ?? 256;
   const problems: XmlProblem[] = [];
   const stack: XmlElement[] = [];
   let root: XmlElement | null = null;
-  let elements = 0;
   let line = 0;
   let pos = 0;
   const n = text.length;
@@ -212,7 +213,6 @@ export function parseXml(text: string, opts: XmlParseOptions = {}): { root: XmlE
       continue;
     }
     skipTo(i);
-    if (++elements > maxElements) throw new XmlError(`XML 요소가 ${maxElements}개를 넘음`, startLine);
     if (stack.length >= maxDepth) throw new XmlError(`XML 요소가 ${maxDepth}단보다 깊게 겹침`, startLine);
     const el: XmlElement = { name, attrs, children: [], text: '', line: startLine, endLine: selfClose ? startLine : -1 };
     const parent = stack[stack.length - 1];

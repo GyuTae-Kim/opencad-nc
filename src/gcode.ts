@@ -170,6 +170,8 @@ export class Block {
   corner: { r: boolean; v: number; dot: boolean } | null = null;
   /** 543차: LinuxCNC 주축 고르기 `$n`의 n(없으면 NaN — 주축 0) */
   spindleSel = NaN;
+  /** 546차: 줄 첫 Siemens 시스템 변수 대입(`$A_OUT[1]=1`)의 변수 이름 — 읽지 않고 알린다(없으면 '') */
+  sysVar = '';
   blockDelete = false;
   percent = false;
   words = 0;
@@ -189,6 +191,7 @@ export class Block {
     if (this.comments.length) this.comments = [];
     this.corner = null;
     this.spindleSel = NaN;
+    this.sysVar = '';
     this.blockDelete = false;
     this.percent = false;
     this.words = 0;
@@ -452,6 +455,14 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     code = code.slice(/^\/[1-9]/.test(code) ? 2 : 1);
   }
   if (code.startsWith(':')) code = 'O' + code.slice(1);
+  // 546차: Siemens 시스템 변수 대입($ + 글자 한둘 + _ — 542차 표지 꼴, GRBL 명령에는 없는 꼴)은 O 번호 줄·o-코드 표지로 Fanuc·LinuxCNC로 읽힌 글에서도
+  // Siemens 해석기처럼 읽지 않고 「시스템 변수 … 대입은 무시함」으로 알린다(exec). 전에는 줄 첫 $면 GRBL 명령처럼 말없이 건너뛰고(출력·타이머 대입이 빠진 줄 모름),
+  // 블록 번호가 앞에 있으면 「읽을 수 없는 블록 — 알 수 없는 글자 '$'」였다
+  const sysVar = /^(?:N\d+)?(\$\$?[A-Z]{1,2}_[A-Z][A-Z0-9_]*)(?:\[[^\]]*\])?=/.exec(code);
+  if (sysVar) {
+    blk.sysVar = sysVar[1]!;
+    return;
+  }
   // GRBL 설정·명령($H, $X, $J=…)은 이동이 아니다. 544차: LinuxCNC의 줄 첫 주축 고르기 `$0 M3 S1000`(LINUXCNC_SPINDLE)은 읽는다 — 전에는 줄째 말없이 빠졌다
   if (code.startsWith('$') && !(env.linuxcnc && /^\$\s*-?\d/.test(code))) return;
   if (code === '%' || code === '') {
@@ -1962,6 +1973,7 @@ export class Runner extends NcEmitter {
       return;
     }
     if (blk.comments.length) this.onComments(blk, line);
+    if (blk.sysVar) this.w.add(`시스템 변수 ${blk.sysVar} 대입은 무시함`, line);
     if (blk.ctrl) {
       for (const [r, v] of blk.assigns) this.setVar(r, v);
       this.control(blk.ctrl, line);
