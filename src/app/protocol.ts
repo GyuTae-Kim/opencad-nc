@@ -96,8 +96,11 @@ export interface NcPayload {
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   /** 이동마다 끝난 시각(초, 누적) */
   timeline: Float64Array;
-  /** 줄 → 이동(CSR). 549차: moves가 없으면 이동 번호 = 자리(줄 번호가 이동 차례대로 늘기만 하는 글 — model.ts ncLineMoves, 읽기는 doc.ts lineMoveAt) */
-  lineMoves: { offsets: Uint32Array; moves?: Uint32Array };
+  /**
+   * 줄 → 이동(CSR). 549·550차: 둘 다 없으면 줄 번호가 이동 차례대로 늘기만 하는 글 — 자리 = 이동 번호, 줄의 자리는 moves.line 이분 탐색
+   * (model.ts ncLineMoves, 읽기는 doc.ts lineMoveRange·lineMoveAt)
+   */
+  lineMoves: { offsets?: Uint32Array; moves?: Uint32Array };
   tools: NcTool[];
   stats: NcStats;
   /** 절삭(이송·호·드릴) 범위 — 급속·기계 좌표 쪽 추정 이동 빼고 */

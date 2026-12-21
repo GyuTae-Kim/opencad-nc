@@ -6,7 +6,7 @@ import type { MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
 import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
 import type { NcCompRunMeta } from '../scene';
-import { moveEndTime, playbackAt } from '../view/playback';
+import { idRange, moveEndTime, playbackAt } from '../view/playback';
 import { filePrefix, fileText, mix, type FileText, type Mixed } from './filetext';
 import { fmtCount, fmtFeed, fmtInt, formatBytes, formatMs } from './format';
 import type { TrackMark } from './measure';
@@ -266,11 +266,19 @@ export function mprOpAtLine(ops: readonly MprOpRow[], line: number): number {
 }
 
 /** 줄 line이 만든 이동 번호들. 520차: 모두 — 전에는 5,000개에서 멈춰 되풀이(WHILE·M98 L) 속 한 줄의 강조와 「이동 N」이 모자랐다 */
-export function lineMoveList(nc: Pick<NcPayload, 'lineMoves'>, line: number): number[] {
-  const lm = nc.lineMoves;
-  if (line < 0 || line + 1 >= lm.offsets.length) return [];
-  const lo = lm.offsets[line]!;
-  return Array.from({ length: lm.offsets[line + 1]! - lo }, (_, k) => lineMoveAt(lm, lo + k));
+export function lineMoveList(nc: Pick<NcPayload, 'lineMoves' | 'moves'>, line: number): number[] {
+  const [lo, hi] = lineMoveRange(nc, line);
+  return Array.from({ length: hi - lo }, (_, k) => lineMoveAt(nc.lineMoves, lo + k));
+}
+
+/**
+ * 550차: 줄 line의 이동이 줄 → 이동 표에서 차지하는 자리 [lo, hi)(이동 번호는 lineMoveAt). 자리 표가 없으면(줄 번호가 이동 차례대로 늘기만 하는 글 —
+ * model.ts ncLineMoves) 이동 표의 줄 번호에서 그 줄의 구간(playback.ts idRange 이분 탐색) — 자리가 곧 이동 번호. 없는 줄이면 빈 자리(lo = hi)
+ */
+export function lineMoveRange(nc: Pick<NcPayload, 'lineMoves' | 'moves'>, line: number): [number, number] {
+  const o = nc.lineMoves.offsets;
+  if (!o) return idRange(nc.moves.line, line);
+  return line >= 0 && line + 1 < o.length ? [o[line]!, o[line + 1]!] : [0, 0];
 }
 
 /** 549차: 줄 → 이동 표의 자리 k에 든 이동 번호 — 목록이 없으면(줄 번호가 이동 차례대로 늘기만 하는 글, model.ts ncLineMoves) 자리 그대로 */

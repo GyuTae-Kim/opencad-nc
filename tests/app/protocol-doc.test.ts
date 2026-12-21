@@ -8,6 +8,7 @@ import {
   createDoc,
   docLabel,
   lineMoveList,
+  lineMoveRange,
   moveEndPoint,
   moveSummary as moveSummaryMixed,
   mprOpAtLine,
@@ -261,8 +262,23 @@ describe('줄 → 이동 표(549차)', () => {
     expect(lineMoveList(nc, -1)).toEqual([]);
     expect(lineMoveList(nc, nc.source.lineCount)).toEqual([]);
     if (name === 'while1.nc') expect(lineMoveList(nc, 5)).toHaveLength(3);
-    // 목록이 없으면 이전 목록에도 그 버퍼가 없다
-    expect(collectTransfers(nc.lineMoves).length).toBe(ordered ? 1 : 2);
+    // 목록이 없으면 이전 목록에도 그 버퍼가 없다. 550차: 차례대로 느는 글은 자리 표(줄당 4 B)도 없다 — 이전할 버퍼 0
+    expect(nc.lineMoves.offsets === undefined).toBe(ordered);
+    expect(collectTransfers(nc.lineMoves).length).toBe(ordered ? 0 : 2);
+  });
+
+  // 550차: 자리 표가 없는 글의 줄 자리 [lo, hi)는 이동 표 줄 번호의 이분 탐색 — 옛 자리 표(줄마다 이동 수를 센 누적)와 같고, 없는 줄(-1·줄 수·그 너머)은 빈 자리
+  it.each(cases)('550차 자리 %s', (name, text) => {
+    const nc = parse(name, text).nc!;
+    const lc = nc.source.lineCount;
+    const old = new Uint32Array(lc + 1);
+    for (let i = 0; i < nc.moves.count; i++) old[nc.moves.line[i]! + 1]!++;
+    for (let i = 0; i < lc; i++) old[i + 1]! += old[i]!;
+    for (let l = 0; l < lc; l++) expect([l, ...lineMoveRange(nc, l)]).toEqual([l, old[l], old[l + 1]]);
+    for (const l of [-1, lc, lc + 5]) {
+      const [lo, hi] = lineMoveRange(nc, l);
+      expect([l, hi - lo]).toEqual([l, 0]);
+    }
   });
 });
 
