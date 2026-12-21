@@ -3081,6 +3081,8 @@ export class NcViewerApp implements PanelHost {
   private renderToolbar(): void {
     const has = !!this.doc && !!this.viewer;
     for (const t of Object.values(this.tools)) t.el.disabled = t.needsDoc && !has;
+    // 551차(WAI-ARIA 1.2 aria-disabled true 「its value cannot be changed by the user」 — 꺼져도 값은 그대로, aria-pressed가 없으면 토글이 아님):
+    // 문서가 없어 꺼진 토글(시작 화면·WebGL2 없음)도 aria-pressed를 두고 제 값(다음 문서에 쓰일 켜짐)을 알린다
     const pressed = (key: string, on: boolean): void => this.tools[key]?.el.setAttribute('aria-pressed', String(on));
     const v = this.viewer;
     pressed('grid', v?.gridVisible ?? true);
@@ -3091,7 +3093,8 @@ export class NcViewerApp implements PanelHost {
     const mb = this.tools.measure?.el;
     if (this.measureFirstUse.wanted) mb?.setAttribute('aria-busy', 'true');
     else mb?.removeAttribute('aria-busy');
-    pressed('panel', this.panelOpen && !!this.doc);
+    // 551차: 패널도 제 값(panelOpen — 문서를 열면 이대로 열림). 전에는 문서가 없으면 「안 눌림」이라 넓은 화면 시작 화면에서 격자 등(눌림)과 갈리고 열면 누르지 않아도 「눌림」으로 바뀌었다
+    pressed('panel', this.panelOpen);
     const persp = this.projection === 'perspective';
     this.projBtn.innerHTML = `${icon(persp ? 'perspective' : 'ortho')}<span class="lbl">${persp ? '원근' : '평행'}</span>`;
     this.projBtn.title = persp ? '지금 원근 투영 — 누르면 평행 투영' : '지금 평행 투영 — 누르면 원근 투영';

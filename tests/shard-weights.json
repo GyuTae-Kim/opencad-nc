@@ -222,6 +222,7 @@
   "tests/app/timing230.test.ts": 87,
   "tests/app/title-lang235.test.ts": 3763,
   "tests/app/toast.test.ts": 62,
+  "tests/app/toggles551.test.ts": 3850,
   "tests/app/transfer340.test.ts": 1447,
   "tests/app/twotabs273.test.ts": 1423,
   "tests/app/uicontrast315.test.ts": 22,
