@@ -13,7 +13,7 @@ import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, NC_DIALECT_NAMES, PLANE_AXES, emptyBox, extendBox, boxOf, ncPathSetId, type NcProgram, type PathPoint } from './model';
 import { compPathSegments, ncCompPath, type CompPathOptions, type NcCompPath } from './comp';
 import { MeshAccum, TOOL_COLORS, cylinderAxes, rampColor, type TriRange } from './mesh';
-import { pathPolyline, type MprEdgeOp, type MprHole, type MprPart, type MprWorkpiece, type PanelFace, type PrismArcs } from './mpr';
+import { drillByTool, pathPolyline, type MprEdgeOp, type MprHole, type MprPart, type MprWorkpiece, type PanelFace, type PrismArcs } from './mpr';
 
 export interface NcSceneOptions {
   /** 원호를 나눌 최대 각도(라디안, 기본 5도). 선분 예산을 넘으면 자동으로 키운다 */
@@ -708,7 +708,34 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
     switch (op.kind) {
       case 'drillV':
       case 'drillH': {
-        if (!op.holes.length || !(op.diameter > 0)) return;
+        if (!op.holes.length) return;
+        if (!(op.diameter > 0)) {
+          // 554차: 지름(DU) 대신 공구 번호로 뚫는 구멍(drillByTool)은 지름을 몰라 원기둥 대신 구멍 축(들어가는 점 → 깊이)을 선으로, 들어가는 점을 구멍 중심으로 —
+          // 전에는 지름 0 구멍처럼 통째로 빠졌다. 공구 번호도 없는 지름 0은 그대로 그리지 않는다(알림은 해석기)
+          if (!drillByTool(op)) return;
+          const seg: number[] = [];
+          for (const h of op.holes) {
+            const [x, y, z] = h.start;
+            centers.push(x, y, z);
+            centerIds.push(oi);
+            extendBox(box, x, y, z);
+            if (!(h.depth > 0)) continue;
+            const e = [x + h.dir[0] * h.depth, y + h.dir[1] * h.depth, z + h.dir[2] * h.depth] as const;
+            seg.push(x, y, z, e[0], e[1], e[2]);
+            extendBox(box, e[0], e[1], e[2]);
+          }
+          if (seg.length)
+            lines.push({
+              id: `mpr-op-${oi}`,
+              name: op.label,
+              positions: new Float32Array(seg),
+              color: op.kind === 'drillV' ? DRILL_V_COLOR : DRILL_H_COLOR,
+              group,
+              segmentIds: new Uint32Array(seg.length / 6).fill(oi),
+              width: 2,
+            });
+          return;
+        }
         const acc = new MeshAccum();
         const r = op.diameter / 2;
         const seg = Math.max(12, Math.min(32, Math.round(op.diameter * 2)));
