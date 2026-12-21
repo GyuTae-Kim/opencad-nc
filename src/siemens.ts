@@ -168,7 +168,8 @@ class Scan {
   }
   ident(): string {
     this.ws();
-    const m = /^[A-Z_$][A-Z0-9_]*/.exec(this.s.slice(this.i));
+    // 542차: 본 실행 때 읽는 기계·설정 자료는 $ 둘($$SA_… — 840D sl 프로그래밍 설명서 03/2013 1.1절 18쪽)이라 한 이름으로(전에는 '$'와 $SA_…로 갈려 「Siemens 낱말 '$'」이 더 났다)
+    const m = /^\$?[A-Z_$][A-Z0-9_]*/.exec(this.s.slice(this.i));
     if (!m) return '';
     this.i += m[0].length;
     return m[0];
@@ -1274,10 +1275,13 @@ class SiemensRunner extends Runner {
         if (sc.peek() === '[') {
           // FA[X]=… 꼴: 값을 읽고 버린다.
           // 538차: 주축 위치 SPOS[n]=·SPOSA[n]=(n = 주축 번호)는 SPOS=·SPOSA=처럼 말없이 — 주축 정위치는 길을 바꾸지 않는다(M19와 같음). 전에는 이 꼴만 「무시함」
+          // 542차: 배열 꼴 시스템 변수 대입($A_DBB[1]=1·$AC_MARKER[2]=…)은 $A_OUT=1처럼 「시스템 변수 … 대입은 무시함」(assignOrAddr — 전에는 「Siemens 낱말」)
           const e = sc.s.indexOf(']', sc.i);
           sc.i = e < 0 ? sc.s.length : e + 1;
-          if (sc.eat('=')) this.skipValue(sc);
-          if (id !== 'SPOS' && id !== 'SPOSA') this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
+          const set = sc.eat('=');
+          if (set) this.skipValue(sc);
+          if (set && id.startsWith('$')) this.w.add(`시스템 변수 ${id} 대입은 무시함`, line);
+          else if (id !== 'SPOS' && id !== 'SPOSA') this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
           continue;
         }
         idents.push(id);

@@ -66,6 +66,9 @@
  *
  * 539차: ㉒에 그 틀로 고친 것 — 같은 Siemens 낱말·사이클을 두 곳에 쓴 글의 「무시함」·「지원하지 않음」 알림이 난 줄마다(= ISO 「읽을 수 없는 블록」 꼴),
  * 다른 확장자의 SPOS=(Siemens 표지 — 같은 블록의 이동이 빠지지 않음)
+ *
+ * 542차: ㉓에 그 틀로 고친 것 — 줄 첫 시스템 변수 대입($A_OUT[1]=1 등 — $ + 접두 글자 한둘 + _)이 든 Sinumerik 글(GRBL로 읽힘 → Siemens 표지),
+ * 배열 꼴 시스템 변수 대입의 알림(「Siemens 낱말」 → 「시스템 변수 … 대입은 무시함」)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -1905,5 +1908,48 @@ describe('㉒-2 다른 확장자의 Sinumerik 주축 위치 SPOS=', () => {
       ['iso', 'iso'],
       ['iso', 'iso'],
     ]);
+  });
+});
+
+// ───────────────────────── ㉓ 542차에 찾아 고친 해석 ─────────────────────────
+describe('㉓-1 Sinumerik 시스템 변수 줄($A_OUT[1]=1·$AC_TIMER[1]=0 — $ + 접두 글자 + _)', () => {
+  const body = (pre: string, units = 'G71'): string => `G17 G90 ${units}\nT1 D1\nM6\nS1000 M3\n${pre}G0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nG4 F2\nM30\n`;
+  const CASES: [string, string][] = [
+    ['$A_OUT[1]=1', '$A_OUT'],
+    ['N5 $A_OUT[1]=1', '$A_OUT'],
+    ['$AC_TIMER[1]=0', '$AC_TIMER'],
+    ['$A_DBB[1]=1', '$A_DBB'],
+    ['$A_OUT=1', '$A_OUT'],
+    ['$$SA_OSCILL_REVERSE_POS2[Z]=10', '$$SA_OSCILL_REVERSE_POS2'],
+  ];
+  it.each(CASES)('%s가 든 .nc·.txt·PART.MPF는 Siemens — G71·G70 단위, G4 F2 휴지가 R 변수 표지를 단 글과 같고 알림은 「시스템 변수 … 대입은 무시함」 하나(전에는 줄 첫 $를 GRBL 명령으로 보아 GRBL — 「지원하지 않는 G71」, G70 인치를 mm로, 휴지 0초)', (w, v) => {
+    for (const units of ['G71', 'G70'])
+      for (const n of ['a.nc', 'a.txt', 'PART.MPF']) {
+        const p = program(body(`${w}\n`, units), n);
+        expect([w, units, n, p.dialect, p.units, warns(p)]).toEqual([w, units, n, 'siemens', units === 'G70' ? 'inch' : 'mm', [`시스템 변수 ${v} 대입은 무시함`]]);
+        expect({ ...timed(p), warnings: [] }).toEqual({ ...timed(program(`R1=0\n${body('', units)}`, n)), warnings: [] });
+      }
+  });
+  it('GRBL 명령($H·$X·$J=…·$32=1·$$·$#·$G·$I·$N0=…·$C·$RST=$·$SLP — 밑줄 없음)이 든 글은 전과 같이 GRBL, O 번호 줄(Fanuc 표지)이 든 글의 $A_OUT[1]=1은 표지 하나라 GRBL이 아닌 Fanuc(가드)', () => {
+    const g = 'G21 G90\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n';
+    for (const c of ['$H', '$X', '$J=G91 X10 F100', '$32=1', '$$', '$#', '$G', '$I', '$N0=G21', '$C', '$RST=$', '$SLP']) expect([c, program(`${c}\n${g}`).dialect]).toEqual([c, 'grbl']);
+    expect(program(`O1\n$A_OUT[1]=1\n${g}`).dialect).toBe('fanuc');
+  });
+});
+
+describe('㉓-2 배열 꼴 시스템 변수 대입의 알림', () => {
+  const two = (w: string): string => `R1=0\nG17 G90 G71\nT1 D1\nM6\nS1000 M3\nG0 X0 Y0 Z5\n${w}\nG1 Z-1 F100\nX10\n${w}\nX20\nM30\n`;
+  it.each([
+    ['$A_DBB[1]=1', '$A_DBB'],
+    ['$AC_MARKER[2]=$AC_MARKER[2]+1', '$AC_MARKER'],
+    ['$A_OUT[R1+1]=0', '$A_OUT'],
+  ])('%s: 배열 꼴이 아닌 $A_OUT=1과 같은 「시스템 변수 … 대입은 무시함」(난 줄 둘·모두 2번 — 전에는 「Siemens 낱말 \'…\'은(는) 무시함」), 길·시간은 그 줄 없는 글과 같음', (w, v) => {
+    const p = program(two(w));
+    expect([p.dialect, p.warningItems!.map((x) => [x.text, x.lines, x.count])]).toEqual(['siemens', [[`시스템 변수 ${v} 대입은 무시함`, [6, 9], 2]]]);
+    expect({ ...timed(p), warnings: [] }).toEqual({ ...timed(program(two(w).split(`${w}\n`).join(''))), warnings: [] });
+  });
+  it('$가 아닌 배열 꼴 FA[X]=100은 전과 같이 「Siemens 낱말 \'FA\'은(는) 무시함」, SPOS[1]=90은 말없이(가드)', () => {
+    expect(warns(program(two('FA[X]=100')))).toEqual(["Siemens 낱말 'FA'은(는) 무시함"]);
+    expect(warns(program(two('SPOS[1]=90')))).toEqual([]);
   });
 });

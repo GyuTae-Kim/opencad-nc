@@ -100,7 +100,8 @@ const HEAD_PTS = [0, 0, 5, 0, 0, 0];
 const DRAWN = [...HEAD_PTS, 10, 20, 0, 40, 10, 0];
 const FA = "Siemens 낱말 'FA'은(는) 무시함";
 const TCDP = '$TC_DP6: 첨자가 [공구 번호, 날 번호] 꼴이 아님 — 무시함';
-const UIFR = "Siemens 낱말 '$P_UIFR'은(는) 무시함";
+// 542차: 배열 꼴 시스템 변수 대입도 $MN_FOO=와 같은 글(전에는 「Siemens 낱말 '$P_UIFR'은(는) 무시함」)
+const UIFR = '시스템 변수 $P_UIFR 대입은 무시함';
 const MN = '시스템 변수 $MN_FOO 대입은 무시함';
 
 describe('415차 (나) Siemens 무시하는 값을 못 읽어도 같은 블록의 뒤 낱말을 그린다', () => {
