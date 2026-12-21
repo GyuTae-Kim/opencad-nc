@@ -16,7 +16,7 @@
  * (tests/app/core-split.test.ts가 본다).
  */
 export { MeasureLock, trackDirNames } from './measure-lock';
-export { arcCenters, moveSnapPoints, panelCenters, panelSnapPoints } from './snap';
+export { arcCenters, arcCentersNotice, moveSnapPoints, panelCenters, panelSnapPoints } from './snap';
 export { TouchAim } from './aim';
 export { TrackPick } from './measure-track';
 export { ArcTangents } from './tangent';

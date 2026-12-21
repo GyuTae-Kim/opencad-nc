@@ -441,6 +441,47 @@ describe('깎기 탭', () => {
     ]);
   });
 
+  it('547차: 고른 해상도가 격자 마디 한도(220만)를 넘어 칸을 줄이면 「격자」 줄 밑에 까닭과 실제 긴 변 칸 수 — 줄이지 않은 해상도·자동은 글 없음', async () => {
+    const { app, root } = makeApp();
+    // 정사각에 가까운 소재(절삭 범위 0~40 + 공구 반지름·여유)
+    await open(app, 'square.nc', ['G21 G90 G17', 'T1 M6 (D=6)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G1 Y40', 'G1 X0', 'G1 Y0', 'G0 Z5', 'M30'].join('\n'));
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await until(() => !!root.querySelector('.panel-body .sim-status'));
+    const cutHint = (): string[] => [...root.querySelectorAll('.panel-body p.hint')].map((p) => p.textContent!).filter((t) => t.includes('격자 마디 한도'));
+    const res = (): HTMLSelectElement => root.querySelector<HTMLSelectElement>('select[aria-label="해상도(긴 변 칸)"]')!;
+    // 자동(넓은 화면 1024칸 이하): 줄이지 않음
+    await api.setSim(true);
+    await until(settled);
+    expect(cutHint()).toEqual([]);
+    // 2048칸을 고르면 마디가 한도를 넘어 칸을 키운다(정사각 소재 1,399 × 1,399칸) — 고른 값은 그대로 2048
+    const longSide = (): number => Math.max(...api.state.sim!.grid!) - 1;
+    const auto = longSide();
+    res().value = '2048';
+    res().dispatchEvent(new Event('change'));
+    await until(() => settled() && longSide() !== auto, 60_000);
+    const [nx, ny] = api.state.sim!.grid!;
+    expect(nx * ny).toBeLessThanOrEqual(2_200_000);
+    const long = Math.max(nx, ny) - 1;
+    expect(long).toBe(1399);
+    expect(res().value).toBe('2048');
+    const text = '해상도 2,048칸은 격자 마디 한도(2,200,000개 — 메모리)를 넘어 긴 변을 1,399칸으로 계산합니다.';
+    expect(cutHint()).toEqual([text]);
+    // 그 힌트는 「격자」 줄 바로 밑
+    const hint = [...root.querySelectorAll('.panel-body p.hint')].find((p) => p.textContent === text)!;
+    expect(hint.previousElementSibling!.querySelector('.k')!.textContent).toBe('격자');
+    expect(hint.previousElementSibling!.textContent).toContain('1,399 × 1,399칸');
+    // 1024칸: 한도 안 — 글 없음
+    res().value = '1024';
+    res().dispatchEvent(new Event('change'));
+    await until(() => settled() && longSide() === 1024);
+    expect(cutHint()).toEqual([]);
+    // 네 언어
+    for (const lang of ['en', 'ja', 'zh-CN', 'de']) expect(translate(text, lang), lang).not.toMatch(/[가-힣]/);
+    expect(translate(text, 'en')).toBe('Resolution 2,048 cells exceeds the grid node limit (2,200,000 — memory); the long side is computed with 1,399 cells.');
+  }, 90_000);
+
   it('121차: 키보드로 바꾼 상자·숫자 칸·고르기·버튼 때문에 깎기 탭을 다시 그려도 초점은 새로 그린 같은 칸에(막혔으면 같은 묶음의 앞 칸, 탭 밖 초점은 그대로)', async () => {
     const { app, root } = makeApp();
     await open(app, 'opencad-sample.nc', ncSampleProgram());

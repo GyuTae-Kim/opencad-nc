@@ -25,7 +25,7 @@ import { composing } from './keys';
 import { errorText, rawParts, workerFault } from './protocol';
 import { plain, saveValue, storedObject } from './settings';
 import { sourceLine, sourceText } from '../text';
-import { gridFor, type GridSpec } from '../sim/grid';
+import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
 import type { SimEvent, SimMoves, SimPosition } from '../sim/engine';
 import {
@@ -444,6 +444,8 @@ export class SimView {
   private worker: Worker | null = null;
   private gen = 0;
   private spec: GridSpec | null = null;
+  /** 547차: 그 격자를 고를 때 바란 긴 변 칸 수(해상도·자동) — 마디 한도로 칸을 키웠으면 깎기 탭이 까닭을 적는다 */
+  private specCells = 0;
   private origin: [number, number, number] = [0, 0, 0];
   private tiles: (Mesh3d | null)[] = [];
   private tilesX = 0;
@@ -743,8 +745,10 @@ export class SimView {
       this.showError();
       return;
     }
-    const spec = gridFor(box, this.longCells(d, box));
+    const cells = this.longCells(d, box);
+    const spec = gridFor(box, cells);
     this.spec = spec;
+    this.specCells = cells;
     if (prev.live && prev.spec && sameGrid(prev.spec, spec)) this.live = prev.live;
     this.origin = [spec.x0 + ((spec.nx - 1) * spec.dx) / 2, spec.y0 + ((spec.ny - 1) * spec.dy) / 2, spec.top];
     this.tilesX = Math.ceil((spec.nx - 1) / 64);
@@ -1288,6 +1292,10 @@ export class SimView {
         '격자·색',
         h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, '해상도(긴 변 칸)'), res),
         s ? row('격자', `${fmtInt(s.nx - 1)} × ${fmtInt(s.ny - 1)}칸 · 칸 ${fmtNum(Math.max(s.dx, s.dy), 3)} ${u}`) : null,
+        // 547차: 바란 칸 수(고른 2048 등)로는 마디가 한도(gridFor MAX_GRID_NODES — 메모리)를 넘어 칸을 키웠으면 그 까닭과 실제 긴 변 칸 수 — 전에는 줄였다는 글이 없었다
+        s && this.specCells > Math.max(s.nx, s.ny) - 1
+          ? h('p', { class: 'hint' }, `해상도 ${fmtInt(this.specCells)}칸은 격자 마디 한도(${fmtInt(MAX_GRID_NODES)}개 — 메모리)를 넘어 긴 변을 ${fmtInt(Math.max(s.nx, s.ny) - 1)}칸으로 계산합니다.`)
+          : null,
         h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, '색'), color),
         h('p', { class: 'hint' }, '자동은 기기(휴대폰은 낮게)와 프로그램 크기로 정합니다. 칸이 많을수록 또렷하지만 계산과 메모리가 늘어납니다.'),
       ),
