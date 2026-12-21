@@ -32,6 +32,19 @@ describe('안전 확인 경고', () => {
     expect(has(G(`G1 Z-1 F100\nX10`).warnings, '주축')).toBe(false);
   });
 
+  it('544차: 주축을 켜기 전 공중 접근 이송(G01 G43 Z50. — 그 공구가 주축을 켜고 한 이송보다 위)은 세지 않고, 그 아래·같은 높이의 절삭은 그 줄에서 알림', () => {
+    // 실제 CAM 출력 꼴: 공구 교환 → G01 F3000 G43 Z50. H2(주축 멈춤) → S… M03 → Z6. → 절삭. 전에는 Z50 줄에 「주축이 멈춘 채 절삭 이동」
+    const air = (rest: string) => parseGcode(`O1\nG21 G90 G17\nG91 G30 Z0\nT2 M6\nG90 G0 G54 X0 Y0\nG1 F3000 G43 Z50. H2\n${rest}`);
+    const spin = (p: { warnings: string[] }): string[] => p.warnings.filter((w) => w.includes('주축이 멈춘 채'));
+    expect(spin(air(`S1000 M3\nZ6.\nG1 Z-1 F500\nX20\nG0 Z50\nM5\nG91 G28 Z0\nM30`))).toEqual([]);
+    // 공중 접근 뒤 주축을 켜기 전에 절삭 깊이로 내린 이송(같은 높이 Z-1에서 깎음) · 주축을 멈춘 뒤의 절삭은 그 줄에서
+    expect(spin(air(`G1 Z-1\nS1000 M3\nX20\nG0 Z50\nM30`))).toEqual(['7번 줄: T2: 주축이 멈춘 채(M5·S0) 절삭 이동']);
+    expect(spin(air(`S1000 M3\nZ6.\nG1 Z-1 F500\nX20\nM5\nX40\nG0 Z50\nM30`))).toEqual(['12번 줄: T2: 주축이 멈춘 채(M5·S0) 절삭 이동']);
+    // 그 공구가 주축을 켜고 이송한 적이 없으면 비교할 높이가 없어 전처럼 첫 이송에서(다른 공구가 주축을 켬)
+    const t2 = parseGcode(`G21 G90 G17\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F100\nX10\nM5\nG0 Z100\nT2 M6\nG1 F3000 G43 Z50. H2\nG1 Z-1\nX20\nM30`);
+    expect(spin(t2)).toEqual(['10번 줄: T2: 주축이 멈춘 채(M5·S0) 절삭 이동']);
+  });
+
   it('급속이 가장 깊은 절삭보다 아래로', () => {
     const p = G(`S1000 M3\nG0 X0 Y0 Z5\nG1 Z-2 F100\nX10\nG0 Z-6\nG0 Z20`);
     expect(p.warnings.filter((w) => w.includes('급속 이동이 가장 깊은 절삭'))).toEqual(['6번 줄: 급속 이동이 가장 깊은 절삭(Z-2)보다 아래로 내려감']);

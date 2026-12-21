@@ -452,8 +452,8 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     code = code.slice(/^\/[1-9]/.test(code) ? 2 : 1);
   }
   if (code.startsWith(':')) code = 'O' + code.slice(1);
-  // GRBL 설정·명령($H, $X, $J=…)은 이동이 아니다
-  if (code.startsWith('$')) return;
+  // GRBL 설정·명령($H, $X, $J=…)은 이동이 아니다. 544차: LinuxCNC의 줄 첫 주축 고르기 `$0 M3 S1000`(LINUXCNC_SPINDLE)은 읽는다 — 전에는 줄째 말없이 빠졌다
+  if (code.startsWith('$') && !(env.linuxcnc && /^\$\s*-?\d/.test(code))) return;
   if (code === '%' || code === '') {
     if (code === '%') blk.percent = true;
     return;
@@ -863,9 +863,11 @@ const SIEMENS_MARKS: RegExp[] = [
 /**
  * 543차: LinuxCNC 주축 고르기 낱말 `$n` — 앞 낱말 뒤(같은 줄)의 $ + 정수(M3 $0 S1000·S1000 M3 $0·M5 $-1). LinuxCNC 설명서 M-code 「M3, M4, M5 Spindle Control」:
  * 「Use $ to operate on specific spindles」, $가 없으면 주축 0, $-1은 켜진 주축 모두(M19도 `[$-]`). 다른 방언의 $는 줄 첫 GRBL 명령($H·$0=10 — 줄 처음)과
- * Siemens 시스템 변수($A_OUT·$AA_IM[X] — $ 뒤 글자)뿐이라 이 꼴이 아니다. 전에는 ISO로 읽혀 그 블록이 「읽을 수 없는 블록 — 알 수 없는 글자 '$'」라 M3·S가 빠졌다(이동의 회전수 0)
+ * Siemens 시스템 변수($A_OUT·$AA_IM[X] — $ 뒤 글자)뿐이라 이 꼴이 아니다. 전에는 ISO로 읽혀 그 블록이 「읽을 수 없는 블록 — 알 수 없는 글자 '$'」라 M3·S가 빠졌다(이동의 회전수 0).
+ * 544차: 줄 첫 `$0 M3 S1000`도 — LinuxCNC 설명서 G-code 개요 10절 — 줄의 낱말은 「may be reordered in any way without changing the meaning of the line」.
+ * $ + 정수 뒤에 = 없이 낱말(글자 + 수)이 오는 꼴이라 GRBL 설정($0=10·$100=250)·명령($H·$J=…·$N0=…)과 다르다. 전에는 줄 첫 $라 GRBL로 읽혀 그 줄이 말없이 빠졌다
  */
-const LINUXCNC_SPINDLE = /[A-Z0-9.\]][ \t]*\$[ \t]*-?\d/i;
+const LINUXCNC_SPINDLE = /[A-Z0-9.\]][ \t]*\$[ \t]*-?\d|^[ \t]*\$[ \t]*-?\d+[ \t]*[A-Z][ \t]*[-+.\d#[]/im;
 
 /**
  * 536차: 표지는 아니지만 ISO로 읽으면 틀리는 Siemens 꼴(.MPF·.SPF 파일에서만 본다 — detectGcodeDialect): 낱말 없는 G70·G71(인치·mm — Fanuc 선반 사이클은 P·Q·U·W·R이 붙는다),
@@ -935,7 +937,7 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   const fanucStrong = /^\s*(?:N\d+\s*)?O\d{1,8}(?!\d)/im.test(code) || /#\d/.test(code) || /(?:^|[^A-Z0-9.#])(?:M\s*98|G\s*65)\s*P/im.test(code);
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
-  // 543차: 블록 가운데의 주축 고르기 낱말 `$n`(M3 $0 S1000·M5 $-1 — LINUXCNC_SPINDLE)도 LinuxCNC. Siemens 판단 뒤라 Siemens 알림 글 안의 $는 보지 않는다
+  // 543차: 블록 가운데의 주축 고르기 낱말 `$n`(M3 $0 S1000·M5 $-1 — LINUXCNC_SPINDLE)도 LinuxCNC(544차: 줄 첫 `$0 M3 S1000`도). Siemens 판단 뒤라 Siemens 알림 글 안의 $는 보지 않는다
   if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head) || LINUXCNC_SPINDLE.test(code)) return 'linuxcnc';
   // 542차: 줄 첫 $라도 Siemens 시스템 변수 꼴($ + 글자 한둘 + _ — SIEMENS_MARKS)은 GRBL 명령이 아니다(O 번호 줄이 있어 Siemens로 보지 않은 글도)
   if (/\bgrbl\b/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
