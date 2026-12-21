@@ -832,6 +832,9 @@ const SIEMENS_MARKS: RegExp[] = [
   /^\s*(?:N\d+\s+)?R\d+\s*=/im,
   // 47차: 공구 데이터 시스템 변수 대입 $TC_DP6[1,1]= 꼴(설명서 예는 프로그램 머리에 이것만 둔다)
   /\$TC_[A-Z]+\d*\s*\[/i,
+  // 542차: 그 밖의 시스템 변수 — $(본 실행이면 $$) + 접두 글자 한둘 + _ + 이름($A_OUT[1]=1·$AC_TIMER[1]=0·$$SA_…, $TC_…[는 위 표지라 뺌). 전에는 이 줄만 있는 글이
+  // 줄 첫 $를 GRBL 명령으로 보아(.MPF도) GRBL로 읽혀 「지원하지 않는 G71」, G70 인치를 mm로, G4 F 휴지를 0초로 셌다(GRBL 명령은 밑줄이 없다 — 아래 detectGcodeDialect)
+  /\$\$?(?!TC_)[A-Z]{1,2}_[A-Z]/i,
   // 523차: 극좌표 AP=·RP= — 다른 표지가 없는 글은 G111을 Haas 좌표계(G154 P2)로 읽어 AP=·RP= 블록이 모두 「읽을 수 없는 블록」이었다
   /\b[AR]P\s*=/i,
   // 524차: 선반의 지름·반지름 지정 DIAMON·DIAM90·DIAMOF·DIAMCYCOF와 G96 최고 회전수 LIMS= — 다른 표지가 없는 선반 프로그램이 ISO 밀링으로 읽혀
@@ -882,7 +885,7 @@ function siemensMarks(code: string): number {
 /**
  * Siemens Sinumerik 표지: %_N_…_MPF/SPF 머리·$PATH, MCALL, CYCLE8x(…)·HOLES·CYCLE800, T="이름", CR=, =AC(…)·=IC(…)·=DAC(…) 등(537차),
  * GOTOF/GOTOB, DEF REAL/INT, SUPA, TRANS/ATRANS/AROT/AMIRROR, G64x, G700/G710, R 변수 대입, $TC_…[…] 공구 데이터 대입, 극좌표 AP=·RP=,
- * 선반의 DIAMON 등·LIMS=(524차), 알림 MSG("…")(538차), 주축 위치 SPOS=(539차). 주석(; …·괄호 주석)은 떼고 본다
+ * 선반의 DIAMON 등·LIMS=(524차), 알림 MSG("…")(538차), 주축 위치 SPOS=(539차), 시스템 변수 $A_…·$AC_… 등(542차). 주석(; …·괄호 주석)은 떼고 본다
  */
 export function looksSiemens(head: string): boolean {
   return siemensHeader(head) || siemensMarks(detectCode(head)) > 0;
@@ -914,7 +917,8 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
   if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head)) return 'linuxcnc';
-  if (/\bgrbl\b/i.test(head) || /^\s*\$[A-Z0-9$#]/m.test(head)) return 'grbl';
+  // 542차: 줄 첫 $라도 Siemens 시스템 변수 꼴($ + 글자 한둘 + _ — SIEMENS_MARKS)은 GRBL 명령이 아니다(O 번호 줄이 있어 Siemens로 보지 않은 글도)
+  if (/\bgrbl\b/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
   if (/\bmach\s*[34]\b/i.test(head)) return 'mach3';
   // Haas: 주석의 "HAAS"(Fusion·Mastercam 포스트 머리), Haas만 쓰는 코드 G187·G103·G154·G110~G129·G150·M130.
   // 선반 프로그램의 G112·G113(극좌표 보간)은 빼고, M97(Haas 지역 부프로그램)은 다른 기계도 쓸 수 있어 표지로 보지 않는다(어느 방언이든 읽는다)

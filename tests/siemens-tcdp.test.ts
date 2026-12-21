@@ -22,8 +22,9 @@ describe('Siemens $TC_DP 공구 데이터 대입(47차)', () => {
     expect(p.compRuns).toEqual([expect.objectContaining({ radius: 6, source: '$TC_DP6 T1 D1', side: 1 })]);
     const w = warns(p);
     expect(w.filter((x) => x.includes('$TC_DP6'))).toEqual([]);
-    expect(w).toContain("Siemens 낱말 '$TC_DP1'은(는) 무시함");
-    expect(w).toContain("Siemens 낱말 '$TC_DP3'은(는) 무시함");
+    // 542차: 배열 꼴 시스템 변수 대입의 글(전에는 「Siemens 낱말 '$TC_DP1'은(는) 무시함」)
+    expect(w).toContain('시스템 변수 $TC_DP1 대입은 무시함');
+    expect(w).toContain('시스템 변수 $TC_DP3 대입은 무시함');
     expect(ncCompPath(p).runs[0]!.used).toBe(6);
   });
 
