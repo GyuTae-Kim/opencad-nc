@@ -32,7 +32,7 @@ import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 
 import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
-import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveAt, lineMoveList, moveEndPoint, mprOpAtLine, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
+import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveAt, lineMoveList, lineMoveRange, moveEndPoint, mprOpAtLine, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
 import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileList, fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
@@ -2920,7 +2920,7 @@ export class NcViewerApp implements PanelHost {
   drawToLine(line = this.doc?.selLine ?? -1): void {
     const d = this.doc;
     if (!d?.nc || line < 0) return;
-    const [lo, hi] = [d.nc.lineMoves.offsets[line]!, d.nc.lineMoves.offsets[line + 1]!];
+    const [lo, hi] = lineMoveRange(d.nc, line);
     if (hi <= lo) {
       toast('이 줄은 이동을 만들지 않습니다.', 'info', 2500);
       return;

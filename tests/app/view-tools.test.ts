@@ -664,8 +664,8 @@ describe('블록 걷기·여기까지 그리기·코드 찾기', () => {
     toHere.click();
     // 12번째 줄(G1 Z-7)이 끝난 시각 = 마지막 이동 전
     expect(api.state.playSec).toBeGreaterThan(0);
-    // 549차: 줄 번호가 차례대로 느는 글은 줄 → 이동 목록이 없다(자리 = 이동 번호) — 그 줄의 첫 이동을 이동 표에서 찾는다
-    expect(app.doc!.nc!.lineMoves.moves).toBeUndefined();
+    // 549차: 줄 번호가 차례대로 느는 글은 줄 → 이동 목록이 없다(자리 = 이동 번호) — 그 줄의 첫 이동을 이동 표에서 찾는다. 550차: 자리 표도 없다(이동 표 줄 번호 이분 탐색)
+    expect(app.doc!.nc!.lineMoves).toEqual({});
     expect(fake.FakeViewer.last!.limit).toBe(app.doc!.nc!.moves.line.indexOf(11));
     // 재생 속도에 ×1000
     expect([...root.querySelectorAll('.play-row select option')].map((o) => o.textContent)).toEqual(['×1', '×10', '×100', '×1000']);

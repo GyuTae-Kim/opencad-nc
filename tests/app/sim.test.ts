@@ -1427,6 +1427,44 @@ describe('깎기 탭', () => {
     expect(simMeshes()).toEqual([]);
     expect(FakeWorker.made).toBeGreaterThanOrEqual(0);
   });
+
+  /**
+   * 550차: 깎기를 켠 채 시뮬레이션하지 않는 문서(기울인 평면·판 윗면 가공 없음)를 열거나 선반으로 다시 읽으면 「소재 깎기」 메뉴는 체크된 채 깎은 모양이 없고
+   * 알림도 없었다(까닭은 패널을 열어 깎기 탭으로 가야 보임) — 켤 때(setOn)와 같은 알림 「시뮬레이션하지 않음 — 까닭」. 깎는 문서·꺼진 깎기는 알림 없음
+   */
+  it('550차: 깎기를 켠 채 시뮬레이션하지 않는 문서를 열거나 다시 읽으면 켤 때와 같은 까닭 알림 — 메뉴 체크는 그대로(켜짐), 깎는 문서·꺼진 깎기는 알림 없음', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'a.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    await api.setSim(true);
+    await until(settled);
+    const said = (): unknown[] =>
+      vi
+        .mocked(toast)
+        .mock.calls.map(([m]) => toastText(m))
+        .filter((m) => typeof m === 'string' && m.startsWith('시뮬레이션하지 않음'));
+    const checked = (): (string | null)[] => simItems(root).map((b) => b.getAttribute('aria-checked'));
+    vi.mocked(toast).mockClear();
+    // 기울인 평면(G68.2) — 연 문서
+    expect(await open(app, 't.nc', 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG1 X10\nM30\n')).toBe(true);
+    expect([said(), api.state.sim!.on, api.state.sim!.blocked, checked()]).toEqual([[`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.tilt}`], true, SIM_BLOCK_TEXT.tilt, ['true', 'true']]);
+    // 판 윗면 가공이 없는 판재
+    expect(await open(app, 's.mpr', '[H\nVERSION="4.0 Alpha"\n_BSX=600\n_BSY=400\n_BSZ=19\n\n<103 \\BohrHoriz\\\nXA="0"\nYA="100"\nZA="9.5"\nDU="8"\nTI="30"\nBM="XP"\n!\n')).toBe(true);
+    expect(said()).toEqual([`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.tilt}`, `시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT['panel-none']}`]);
+    // 깎는 문서로 돌아오면 알림 없이 다시 깎음
+    vi.mocked(toast).mockClear();
+    await open(app, 'a.nc', ncSampleProgram());
+    await until(settled);
+    expect(said()).toEqual([]);
+    // 같은 문서를 선반으로 다시 읽음(정보 탭 기계 설정·판단 띠 — reparse)
+    await app.reparse({ lathe: true });
+    expect([said(), api.state.sim!.blocked, checked()]).toEqual([[`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.lathe}`], SIM_BLOCK_TEXT.lathe, ['true', 'true']]);
+    // 꺼진 깎기는 알리지 않음
+    await api.setSim(false);
+    vi.mocked(toast).mockClear();
+    await open(app, 't2.nc', 'G21 G90\nG0 X0 Y0 Z5\nG0 X20 Y10\nM30\n');
+    expect([said(), api.state.sim!.on]).toEqual([[], false]);
+  });
 });
 
 describe('판 너머 고르기에서 멈출 포켓·홈 메시(27차 — 코어 0.24.0 setItemPickOpaque)', () => {

@@ -529,10 +529,9 @@ export class SimView {
     this.step = null;
     // 272차: 조각 삼각형 번호(소재 크기별 — 조각 하나 최대 약 98 KB)도 놓는다 — 전에는 문서마다 그 소재 크기의 배열이 늘었다(다음 장면은 stop이 live를 비워 어차피 통째로 올린다)
     this.indexCache.clear();
-    if (d && this.on) {
-      this.prepare(d);
-      this.start();
-    }
+    // 550차: 켜진 채 새 문서·다시 읽은 결과도 켜기(setOn)와 같은 start(d) — 시뮬레이션하지 않는 문서(선반·회전축·기울인 평면·깎기 없음·판 윗면 가공 없음)면
+    // 「시뮬레이션하지 않음 — 까닭」 알림. 전에는 메뉴 체크만 남고 깎은 모양도 알림도 없었다(까닭은 깎기 탭에만). 문서 값 정하기(prepare)도 start의 try 안(274차 setOn 꼴)
+    if (d && this.on) this.start(d);
     this.refreshStrip();
   }
 
