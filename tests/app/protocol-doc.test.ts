@@ -234,6 +234,38 @@ describe('G-code 문서', () => {
   });
 });
 
+// 549차: 줄 번호가 이동 차례대로 늘기만 하는 글은 줄 → 이동 목록(이동당 4 B)을 만들지 않는다(목록이 0, 1, 2, …와 같았다). 읽은 이동은 목록이 있을 때와 같다
+describe('줄 → 이동 표(549차)', () => {
+  const cases: [name: string, text: string, ordered: boolean][] = [
+    ['drill.nc', 'G21 G90 G17\nT1 M6\nG0 X0 Y0 Z5\nG81 X10 Y10 Z-5 R2 F100\nX20\nG80\n(주석)\n\nG0 Z30\nM30', true],
+    ['sub.nc', 'G21 G90\nT1 M6\nG0 X0 Y0 Z5\nM98 P100 L2\nG0 Z30\nM30\nO100\nG91 G1 X10 F100\nY10\nG90\nM99', false],
+    ['while.nc', 'G21 G90\nT1 M6\nG0 X0 Y0 Z5\n#1=0\nWHILE[#1LT3]DO1\nG91 G1 X1 F100\nY1\nG90\n#1=#1+1\nEND1\nG0 Z30\nM30', false],
+    // 이동 줄 하나만 되풀이하면 같은 줄이 잇달아 나와 차례대로 늘기만 한다(목록 없음 — 그 줄의 이동이 여럿)
+    ['while1.nc', 'G21 G90\nT1 M6\nG0 X0 Y0 Z5\n#1=0\nWHILE[#1LT3]DO1\nG91 G1 X1 F100\nG90\n#1=#1+1\nEND1\nG0 Z30\nM30', true],
+    ['rep.h', '0 BEGIN PGM T MM\n1 TOOL CALL 1 Z S1000\n2 L X+0 Y+0 Z+5 R0 FMAX\n3 LBL 1\n4 L IX+5 F100\n5 L IY+5\n6 LBL 0\n7 CALL LBL 1 REP 2\n8 END PGM T MM', false],
+    ['none.nc', 'G21 G90\nM30', true],
+    [NC_SAMPLE_NAME, ncSampleProgram(), true],
+  ];
+  it.each(cases)('%s', (name, text, ordered) => {
+    const nc = parse(name, text).nc!;
+    const line = nc.moves.line;
+    expect(Array.from(line).every((l, i) => !i || l >= line[i - 1]!)).toBe(ordered);
+    expect(nc.lineMoves.moves === undefined).toBe(ordered);
+    if (!ordered) expect(nc.lineMoves.moves!.length).toBe(nc.moves.count);
+    // 줄마다 그 줄이 만든 이동(오름차순)이 이동 표에서 센 것과 같다
+    for (let l = 0; l < nc.source.lineCount; l++) {
+      const want: number[] = [];
+      line.forEach((x, i) => x === l && want.push(i));
+      expect(lineMoveList(nc, l)).toEqual(want);
+    }
+    expect(lineMoveList(nc, -1)).toEqual([]);
+    expect(lineMoveList(nc, nc.source.lineCount)).toEqual([]);
+    if (name === 'while1.nc') expect(lineMoveList(nc, 5)).toHaveLength(3);
+    // 목록이 없으면 이전 목록에도 그 버퍼가 없다
+    expect(collectTransfers(nc.lineMoves).length).toBe(ordered ? 1 : 2);
+  });
+});
+
 describe('MPR 문서', () => {
   const res = parse('board.mpr', MPR);
   it('가공·변수·탭·요약', () => {

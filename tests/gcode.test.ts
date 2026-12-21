@@ -423,7 +423,9 @@ G91 Y1
 G90
 M99`);
     const { offsets, moves } = ncLineMoves(p);
-    const of = (l: number): number[] => Array.from(moves.slice(offsets[l]!, offsets[l + 1]!));
+    // 549차: 부프로그램으로 줄 번호가 뒤로 가는 글이라 이동 목록이 있다(차례대로 느는 글은 없음 — tests/app/protocol-doc.test.ts)
+    expect(moves).toBeDefined();
+    const of = (l: number): number[] => Array.from(moves!.slice(offsets[l]!, offsets[l + 1]!));
     expect(of(0)).toEqual([0]);
     expect(of(6)).toEqual([1, 2]);
     expect(of(3)).toEqual([3]);

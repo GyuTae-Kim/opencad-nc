@@ -692,13 +692,21 @@ export class MoveBuilder {
 /**
  * 줄 → 이동 목록(CSR): 줄 i의 이동 번호는 moves[offsets[i]..offsets[i+1]).
  * 부프로그램·반복으로 한 줄이 여러 이동을 만들 수 있다. 코드 보기에서 줄을 고르면 이동을 강조할 때 쓴다.
+ * 549차: 이동의 줄 번호가 차례대로 늘기만 하면(부프로그램·되풀이·뒤로 가는 줄이 없는 글) 목록은 0, 1, 2, …라 만들지 않는다 —
+ * moves가 없으면 줄 i의 이동 번호는 offsets[i]..offsets[i+1] 그대로(doc.ts lineMoveAt). 전에는 이동당 4 B를 워커와 메인에 한 벌씩 더 들었다
  */
-export function ncLineMoves(p: NcProgram): { offsets: Uint32Array; moves: Uint32Array } {
+export function ncLineMoves(p: NcProgram): { offsets: Uint32Array; moves?: Uint32Array } {
   const lc = p.source.lineCount;
   const m = p.moves;
   const offsets = new Uint32Array(lc + 1);
-  for (let i = 0; i < m.count; i++) offsets[m.line[i]! + 1]!++;
+  let ordered = true;
+  for (let i = 0; i < m.count; i++) {
+    const l = m.line[i]!;
+    offsets[l + 1]!++;
+    if (i && l < m.line[i - 1]!) ordered = false;
+  }
   for (let i = 0; i < lc; i++) offsets[i + 1]! += offsets[i]!;
+  if (ordered && (!m.count || m.line[m.count - 1]! < lc)) return { offsets };
   const fill = offsets.slice(0, lc);
   const moves = new Uint32Array(m.count);
   for (let i = 0; i < m.count; i++) moves[fill[m.line[i]!]!++] = i;
