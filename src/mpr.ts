@@ -85,6 +85,12 @@ export interface MprDrillOp extends OpBase {
   mode?: string;
 }
 
+/**
+ * 554차: 지름(DU) 대신 공구 번호(TNO)로 뚫는 구멍 — 지름은 기계의 공구 자료에 있어 파일로는 모른다(실제 파일 훑기: DU 없는 BohrVert 6개는 모두 TNO가 있고,
+ * 나머지 드릴 29,943개는 DU가 있고 TNO가 없음). 장면은 크기를 지어내지 않고 구멍 축만 선으로 그린다(541차 113 아래쪽 윤곽 「TNO만이면 선」과 같은 원칙)
+ */
+export const drillByTool = (op: Pick<MprDrillOp, 'diameter' | 'tool'>): boolean => !(op.diameter > 0) && op.tool !== undefined && op.tool > 0;
+
 export interface MprContourOp extends OpBase {
   kind: 'contour';
   contour?: number;
@@ -632,6 +638,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
     const kind = macro === 'block' ? (BLOCK_IDENTITY.every(([key, v]) => num(key, v) === v) ? 'comment' : undefined) : macro;
     const label = p.MNM || m.comments.join(' ') || m.name;
     const tno = num('TNO');
+    // 554차: 지름(DU) 대신 공구 번호로 뚫는 구멍의 알림(drillByTool) — 장면이 그 뜻대로 구멍 축만 선으로 그린다
+    const byTool = (name: string): string => `${name}: 지름(DU) 대신 공구 T${tno} — 공구 지름을 몰라 구멍 축만 선으로 그림`;
     const base: OpBase = { macroId: m.id, macro: m.name, label, line: m.line, endLine: m.endLine, enabled, params: p };
     if (tno !== undefined) base.tool = tno;
     if (!enabled) stats.disabled++;
@@ -657,7 +665,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
           const d = shift + k * ab;
           holes.push({ start: [x0 + d * Math.cos(wi), y0 + d * Math.sin(wi), fromBottom ? 0 : thick], dir: [0, 0, fromBottom ? 1 : -1], depth });
         }
-        if (!(du > 0)) w.add(fromBottom ? 'UfluBohr 지름(DU)이 0' : 'BohrVert 지름(DU)이 0', m.line);
+        if (!(du > 0)) w.add(drillByTool({ diameter: du, tool: tno }) ? byTool(fromBottom ? 'UfluBohr' : 'BohrVert') : fromBottom ? 'UfluBohr 지름(DU)이 0' : 'BohrVert 지름(DU)이 0', m.line);
         operations.push({ ...base, kind: 'drillV', holes, diameter: du, depth: ti, through: thick > 0 && ti >= thick - 1e-9, mode: p.BM });
         if (enabled) {
           stats.drillOps++;
@@ -698,6 +706,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         const depth = Math.min(ti, lim);
         const count = holeCount(an, m.line, enabled);
         for (let k = 0; k < count; k++) holes.push({ start: [x0 + step[0] * k * ab, y0 + step[1] * k * ab, z0], dir, depth });
+        // 554차: 전에는 DU가 0(없음 포함)이어도 알림 없이 장면에서 빠졌다 — BohrVert와 같은 두 글
+        if (!(du > 0)) w.add(drillByTool({ diameter: du, tool: tno }) ? byTool('BohrHoriz') : 'BohrHoriz 지름(DU)이 0', m.line);
         operations.push({ ...base, kind: 'drillH', holes, diameter: du, depth: ti, through: depth < ti, mode: p.BM });
         if (enabled) {
           stats.drillOps++;
