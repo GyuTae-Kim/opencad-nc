@@ -164,6 +164,17 @@ describe('원호 중심 스냅 점', () => {
   it('너무 많으면 limit까지', () => {
     expect(arcCenters(nc, 2).points.length).toBe(2);
   });
+
+  it('547차: limit 뒤에 다른 중심이 남았는지(more) — 딱 limit개이거나 뒤가 같은 자리 중심뿐이면 false', () => {
+    expect(arcCenters(nc).more).toBe(false);
+    expect(arcCenters(nc, 5).more).toBe(false);
+    expect(arcCenters(nc, 4).more).toBe(true);
+    expect(arcCenters(nc, 2).more).toBe(true);
+    // 넷째 뒤는 이미 본 중심(나선 첫 바퀴)을 다시 도는 원호뿐 — 다섯째(G18 호)를 빼면 limit 4에서 뒤에 새 중심이 없다
+    const dup = load(PROGRAM.replace('G2 X10 Z0 I10 K0', 'G1 X10').replace('G2 X20 Y30 I8 J0 Z-6\n', 'G2 X20 Y30 I8 J0 Z-6\nG0 Z-2\nG2 X20 Y30 I8 J0 Z-4\n'));
+    expect(arcCenters(dup.nc).points.length).toBe(4);
+    expect(arcCenters(dup.nc, 4).more).toBe(false);
+  });
 });
 
 describe('선분 묶음 id 규칙(장면과 같음)', () => {
@@ -316,6 +327,34 @@ describe('앱: 측정 중에만 스냅을 켜고 결과에 종류를 보인다',
     measureBtn(root).click();
     expect(v.snaps.at(-1)).toBeNull();
   });
+
+  it('547차: 원호 중심이 붙잡기 한도(20만)를 넘으면 측정을 처음 켤 때 알린다(문서마다 한 번) — 넘지 않으면 알림 없음', async () => {
+    const CUT = '원호 중심이 200,000개를 넘어 그 뒤 원호의 중심에는 측정이 붙지 않을 수 있습니다(메모리 보호).';
+    const toasts = (): string => document.querySelector('.toasts')?.textContent ?? '';
+    const { app, root } = makeApp();
+    // 넘지 않는 문서: 알림 없음
+    await app.openBuffer('snap-test.nc', new TextEncoder().encode(PROGRAM).buffer as ArrayBuffer);
+    measureBtn(root).click();
+    expect((fake.FakeViewer.last!.snaps.at(-1) as Snap)!.points.length).toBe(5);
+    expect(toasts()).not.toContain('원호 중심이');
+    measureBtn(root).click();
+    // 증분 꼴 아주 작은 원호 200,001개(중심이 모두 다른 자리) — 중심 200,000개까지만 늘 후보
+    const arcs = ['G21 G17 G90', 'T1 M6', 'G0 X0 Y0 Z5', 'G1 Z-1 F500', 'G91', ...Array<string>(200_001).fill('G2 X0.01 Y0 I0.005 J-1'), 'G90', 'G0 Z5', 'M30'].join('\n');
+    expect(await app.openBuffer('many-arcs.nc', new TextEncoder().encode(arcs).buffer as ArrayBuffer)).toBe(true);
+    expect(toasts()).not.toContain('원호 중심이');
+    measureBtn(root).click();
+    expect((fake.FakeViewer.last!.snaps.at(-1) as Snap)!.points.length).toBe(200_000);
+    expect(toasts()).toContain(CUT);
+    expect(toasts().split('원호 중심이').length - 1).toBe(1);
+    // 같은 문서에서 측정을 껐다 다시 켜면 다시 알리지 않는다(알림을 지운 뒤에도)
+    measureBtn(root).click();
+    document.querySelector('.toasts')!.replaceChildren();
+    measureBtn(root).click();
+    expect(toasts()).not.toContain('원호 중심이');
+    // 네 언어
+    for (const lang of ['en', 'ja', 'zh-CN', 'de']) expect(translate(CUT, lang), lang).not.toMatch(/[가-힣]/);
+    expect(translate(CUT, 'en')).toBe('More than 200,000 arc centers — measuring may not snap to the centers of later arcs (memory protection).');
+  }, 60_000);
 
   it('재생 중에는 그린 이동까지의 중심만(코어 스냅 한도 — 점 목록은 다시 주지 않는다), 재생을 끝내면 모두', async () => {
     const { app, root } = makeApp();

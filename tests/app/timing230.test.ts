@@ -57,6 +57,8 @@ const SITES: readonly Site[] = [
   { row: '491', file: 'src/app/app.ts', call: 'toast', n: 1, what: '저장 공간이 차서 오래된 최근 문서를 지웠다는 안내(5초 — 나: 멈춤)', judge: '지킴' },
   // 509차: 60 MB보다 큰 파일은 최근 문서에 두지 않는다는 안내(넣기마다 한 번 — 5초, 알림 상자라 멈춤 도우미로 닫는다)
   { row: '509', file: 'src/app/app.ts', call: 'toast', n: 1, what: '60 MB보다 큰 파일은 최근 문서에 두지 않는다는 안내(5초 — 나: 멈춤)', judge: '지킴' },
+  // 547차: 원호 중심이 측정 붙잡기 늘 후보 한도(20만)를 넘었다는 안내(문서마다 한 번 — 6초, 알림 상자라 멈춤 도우미로 닫는다)
+  { row: '547', file: 'src/app/app.ts', call: 'toast', n: 1, what: '원호 중심이 붙잡기 한도를 넘어 뒤 원호의 중심에 붙지 않을 수 있다는 안내(6초 — 나: 멈춤)', judge: '지킴' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'showFlash', n: 2, what: '띠 위 알림 띄우기(선언·잠글 방향 없음 noLock)', judge: '고침' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'holdOpen', n: 2, what: '띠 위 알림 거두기를 멈춤 도우미로 걸고(showFlash) 거둔다(dropFlash)', judge: '고침' },
   { row: '20~22', file: 'src/app/app.ts', call: 'showFlash', n: 1, what: '끌어온 점 버튼이 쓰는 띠 위 알림(measure-track host.flash)', judge: '고침' },

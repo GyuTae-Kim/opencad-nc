@@ -130,6 +130,8 @@ const MIN2: Record<string, readonly [string, string]> = {
   '수평 드릴 Ø{0} × {1} ({2}개) (왼쪽면)': ['src/wangs.ts', "const row = positions.length > 1 ? ` (${positions.length}개)` : '';"],
   '이 줄의 이동 {0}개를 강조했습니다(첫 이동의 상태).': ['src/app/doc-late.ts', 'if (picked < 0 && d.selMoves.length > 1) lines.push('],
   '{0} × {1}칸 · 칸 {2}': ['src/sim/grid.ts', 'const n = Math.max(8, Math.round(longCells));'],
+  // 547차: 마디 한도로 칸을 키웠을 때만(바란 칸 > 실제 긴 변 칸 — 마디가 220만을 넘는 바란 칸은 1,483 이상, 줄인 긴 변도 수백 칸 이상)
+  '해상도 {0}칸은 격자 마디 한도({1}개 — 메모리)를 넘어 긴 변을 {2}칸으로 계산합니다.': ['src/app/sim.ts', 's && this.specCells > Math.max(s.nx, s.ny) - 1'],
   '파일 {0}개 작업': ['src/app/app.ts', "e.files! > 1 ? h('span', { class: 'recent-files' }, `파일 ${fmtInt(e.files!)}개 작업`)"],
   // 조정점 수는 지금 자리를 넣어 센다 — 2 밑은 앞 줄이 「조정점이 없음」으로 가름(nurbs 시험 「기본 L3에 조정점 둘」)
   'G5.2 NURBS: 조정점 {0}개가 계수 L{1}보다 적음 — 조정점을 직선으로 이음': ['src/gcode.ts', "if (!n.bad && cnt < 2) n.bad = '조정점이 없음';"],

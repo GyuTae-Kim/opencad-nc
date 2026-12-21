@@ -3029,7 +3029,12 @@ export class NcViewerApp implements PanelHost {
     }
     if (!nc) return;
     let c = this.snapCenters.get(nc);
-    if (!c) this.snapCenters.set(nc, (c = m.arcCenters(nc)));
+    if (!c) {
+      this.snapCenters.set(nc, (c = m.arcCenters(nc)));
+      // 547차: 늘 후보 한도(snap.ts arcCenters 20만 — 메모리)를 넘으면 문서마다 한 번 알린다(전에는 말없이 거기까지라 뒤 원호의 중심에 왜 붙지 않는지 몰랐다)
+      const note = m.arcCentersNotice(c);
+      if (note) toast(note, 'info', 6000);
+    }
     const pos = d.playSec === null ? null : playPosition(d);
     // 재생 중에는 그린 이동까지의 중심(차례 = 처음 그린 이동 번호 < 한도). 점 목록·색인은 문서마다 한 번만 주고 한도만 바꾼다(코어 0.10.0)
     const limit = pos && pos.move >= 0 ? pos.move + 1 : null;

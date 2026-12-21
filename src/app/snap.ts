@@ -19,6 +19,7 @@
 import type { Pick3d, SnapPoint } from 'opencad-viewer3d/types';
 import { MOVE_ARC, PLANE_AXES, ncPathSetId, type NcSplines } from '../model';
 import type { PanelSnapTable } from '../scene';
+import { fmtInt } from './format';
 import type { NcCompSnap } from './protocol';
 import { splineCurve, splineMidParam, splineOfMove } from './spline';
 
@@ -76,6 +77,8 @@ function elementDistance(p: ArrayLike<number>, s: ArrayLike<number>, e: ArrayLik
 export interface ArcCenters {
   points: SnapPoint[];
   moves: Uint32Array;
+  /** 547차: limit 뒤에 다른 자리 중심이 남았는지(늘 후보에서 빠진 중심이 있다 — 앱이 측정을 켤 때 알린다) */
+  more: boolean;
 }
 
 /**
@@ -87,7 +90,8 @@ export const PATH_SET = /^nc-(?:cut|drill)-|^nc-(?:rapid|machine)$/;
 /**
  * 모든 원호 이동의 중심 → 붙잡기 점(kind 'center', id = 그 호의 선분 묶음, order = 처음 그린 이동 번호). 같은 묶음 안 같은 자리 중심(여러 바퀴 나선·나눈 원 등)은
  * 처음 것 하나로. limit을 넘으면 거기까지(코어 0.9.0은 512개 이상이면 점 범위 나무로 커서 둘레만 보므로 마우스 이동은 빠르지만,
- * 점 목록·나무의 메모리를 아주 큰 프로그램에서 묶는다 — 고른 호의 중심은 pointsFor가 준다)
+ * 점 목록·나무의 메모리를 아주 큰 프로그램에서 묶는다 — 고른 호의 중심은 pointsFor가 준다).
+ * 547차: 넘었는지(more — limit개를 채운 뒤 다른 자리 중심이 하나라도 더 있는지)도 준다. 전에는 거기서 말없이 멈춰 뒤 원호의 중심에 왜 붙지 않는지 알 길이 없었다
  */
 export function arcCenters(nc: SnapMoves, limit = 200_000): ArcCenters {
   const m = nc.moves;
@@ -95,7 +99,8 @@ export function arcCenters(nc: SnapMoves, limit = 200_000): ArcCenters {
   const points: SnapPoint[] = [];
   const at: number[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < m.count && points.length < limit; i++) {
+  let more = false;
+  for (let i = 0; i < m.count; i++) {
     if (m.kind[i] !== MOVE_ARC) continue;
     const ai = m.arc[i]!;
     if (ai < 0 || ai * 3 + 2 >= c.length) continue;
@@ -107,12 +112,24 @@ export function arcCenters(nc: SnapMoves, limit = 200_000): ArcCenters {
     // 1e-6 단위 안이면 같은 중심
     const key = `${id}|${Math.round(x * 1e6)}|${Math.round(y * 1e6)}|${Math.round(z * 1e6)}`;
     if (seen.has(key)) continue;
+    if (points.length >= limit) {
+      more = true;
+      break;
+    }
     seen.add(key);
     // 차례 = 그 중심을 처음 그린 이동 번호(재생 중 코어 붙잡기 한도로 거른다)
     points.push({ point: [x, y, z], kind: 'center', id, order: i });
     at.push(i);
   }
-  return { points, moves: Uint32Array.from(at) };
+  return { points, moves: Uint32Array.from(at), more };
+}
+
+/**
+ * 547차: 늘 후보 한도를 넘었을 때(more) 앱이 측정을 켜며 문서마다 한 번 띄우는 알림 글, 넘지 않았으면 null.
+ * 글은 측정 도구 조각에 둔다(app.ts에 두면 첫 화면 JS가 그 글만큼 컸다 — 모바일 성능 예산)
+ */
+export function arcCentersNotice(c: ArcCenters): string | null {
+  return c.more ? `원호 중심이 ${fmtInt(c.points.length)}개를 넘어 그 뒤 원호의 중심에는 측정이 붙지 않을 수 있습니다(메모리 보호).` : null;
 }
 
 /** 재생 중 그린 이동이 lastMove까지일 때 붙잡는 중심 수(그 이동까지 처음 나온 중심 — 코어 한도 lastMove + 1로 거른 것과 같다). lastMove가 없으면 모두 */
