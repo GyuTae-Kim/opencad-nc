@@ -146,21 +146,32 @@ function unescapeName(s: string, keep = s): string {
 
 /**
  * 341차(주소로 열기 응답): 받은 파일의 이름 — 머리 Content-Disposition의 filename*(UTF-8 %인코딩)>filename, 없으면 주소들을 앞에서부터 끝 마디(쿼리·조각 뺌)를
- * %인코딩을 풀어(깨진 꼴은 그대로). 서버 이름은 마지막 마디만(경로 나눔 / \ 앞을 버림)·제어 글자(C0·DEL·C1)를 걷는다. 모두 비면 ''.
+ * %인코딩을 풀어(깨진 꼴은 그대로). 풀어 낸 이름은 마지막 마디만(경로 나눔 / \ 앞을 버림)·제어 글자(C0·DEL·C1)와 앞뒤 빈칸을 걷는다(cleanName). 모두 비면 ''.
  * 전에는 이름 없이 부른 주소 열기(자동화 API openUrl)가 주소 끝을 풀지 않아 「%ED%95%9C%EA%B8%80.nc」가 문서 이름·제목에 그대로 나왔고, 서버가 준 이름은 읽지 않았다
  */
 export function downloadName(disposition: string | null | undefined, ...urls: (string | null | undefined)[]): string {
   const d = disposition ?? '';
   // filename*(UTF-8 %꼴)가 앞, 없으면 filename(따옴표 안 또는 날 값)
   const m = /(?:^|;)\s*filename\*\s*=\s*[\w-]*'[^']*'([^;\s]+)/i.exec(d) ?? /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(d);
-  // %꼴을 풀고, 머리 값(바이트 하나가 글자 하나)에 날 UTF-8 바이트로 온 한글 이름은 UTF-8로 다시 읽는다(escape 뒤 풀기 — UTF-8이 아니면 그대로).
-  // 서버 이름은 마지막 마디만(RFC 6266 — 경로 정보는 버림)·제어 글자를 걷는다
+  // %꼴을 풀고, 머리 값(바이트 하나가 글자 하나)에 날 UTF-8 바이트로 온 한글 이름은 UTF-8로 다시 읽는다(escape 뒤 풀기 — UTF-8이 아니면 그대로)
   const v = m ? unescapeName(m[1] ?? m[2] ?? '') : '';
-  const n = unescapeName(escape(v), v).split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
+  const n = cleanName(unescapeName(escape(v), v));
   if (n) return n;
-  // 주소 끝 마디는 사용자 자료라 풀기만(267차 — 다듬기는 내보낼 때 safeFileName)
-  for (const u of urls) if (u && fileBaseName(u)) return unescapeName(fileBaseName(u));
+  // 545차: 주소 끝 마디도 푼 뒤 서버 이름과 같은 다듬기(SKP 524·IFC 1과 같은 판단) — 전에는 풀기만 해(267차) ?open= 끝의 %2F·%5C·%0A가
+  // 문서 이름·제목에 「a/b.nc」·줄 바꿈으로 남았다. 다듬어 비면(끝이 %2F) 다음 주소로. 내려받기 이름 다듬기는 그대로 safeFileName
+  for (const u of urls) {
+    const t = u ? cleanName(unescapeName(fileBaseName(u))) : '';
+    if (t) return t;
+  }
   return '';
+}
+
+/**
+ * 545차: 받은 이름 다듬기(RFC 6266 §4.3 — 경로는 「the components of the field value delimited by the path separator characters "\" and "/"」의
+ * 마지막 마디만, 「control characters and leading and trailing whitespace」는 걷는다): 서버 이름·주소 끝 마디가 함께 쓴다
+ */
+function cleanName(s: string): string {
+  return s.split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
 }
 
 /** 글이 아닌 파일일 때 */

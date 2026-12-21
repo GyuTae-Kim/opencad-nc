@@ -42,8 +42,9 @@ function runSw(network: (url: string) => Response | Promise<Response>) {
     keys: async () => [...stores.keys()],
     delete: async (n: string) => stores.delete(n),
   };
-  // 아주 작은 IndexedDB: 저장소 하나(열쇠 밖), put·delete(열쇠·범위)·getAll(범위)
+  // 아주 작은 IndexedDB: 저장소 하나(열쇠 밖), put·delete(열쇠·범위)·getAll(범위). failPut을 두면 put이 그 오류를 던진다(545차 — 저장 공간 모자람)
   const db = new Map<string, unknown>();
+  const ctl: { failPut: Error | null } = { failPut: null };
   const opened: { name: string; version: number }[] = [];
   let created = false;
   const IDBKeyRange = { bound: (lo: string, hi: string): Range => ({ lo, hi }) };
@@ -53,7 +54,10 @@ function runSw(network: (url: string) => Response | Promise<Response>) {
       const req: Record<string, unknown> & { result?: unknown } = {};
       setTimeout(() => {
         const store = {
-          put: (v: unknown, k: string) => void db.set(k, v),
+          put: (v: unknown, k: string) => {
+            if (ctl.failPut) throw ctl.failPut;
+            db.set(k, v);
+          },
           delete: (k: string | Range) => {
             if (typeof k === 'string') db.delete(k);
             else for (const x of [...db.keys()]) if (inRange(x, k)) db.delete(x);
@@ -103,7 +107,16 @@ function runSw(network: (url: string) => Response | Promise<Response>) {
     listeners.get('fetch')!({ request, respondWith: (x: Promise<Response>) => (p = x) });
     return p ? await p : undefined;
   };
-  return { listeners, stores, db, opened, fire };
+  return {
+    listeners,
+    stores,
+    db,
+    opened,
+    fire,
+    set failPut(e: Error | null) {
+      ctl.failPut = e;
+    },
+  };
 }
 
 const req = (url: string, extra: Record<string, unknown> = {}) => ({ url, method: 'GET', mode: 'no-cors', headers: new Headers(), ...extra });
@@ -196,7 +209,7 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(sw.db.has('data:old0.nc:1')).toBe(false);
   });
 
-  it('공유 받기(여러 파일·큰 파일): 한 번 쓸 자리(share:)에 두고 ?share=<열쇠>로, 파일이 없거나 너무 크면 까닭을 붙인다', async () => {
+  it('공유 받기(여러 파일·큰 파일): 한 번 쓸 자리(share:)에 두고 ?share=<열쇠>로, 파일이 없으면 까닭을 붙이고 크기로는 거절하지 않는다(545차)', async () => {
     const sw = runSw(() => new Response(''));
     const res = (await sw.fire(share('https://x.test/app/de/share-target', [new File(['O1000\nM98 P1001\nM30'], 'main.nc'), new File(['O1001\nM99'], 'C:\\job\\O1001.nc')])))!;
     const loc = new URL(res.headers.get('location')!);
@@ -212,8 +225,25 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(new URL(res2.headers.get('location')!).searchParams.has('share')).toBe(true);
     const none = (await sw.fire(share('https://x.test/app/share-target', [])))!;
     expect(none.headers.get('location')).toBe('https://x.test/app/?share-error=no-file');
+    // 545차: 크기로 거절하지 않는다(사용자 원칙 2026-11-02 — 다른 여는 길처럼, 기기가 못 담으면 그 까닭). 전에는 모두 합쳐 512MB를 넘으면 받지 않았다
     const huge = (await sw.fire(share('https://x.test/app/share-target', [{ size: 600 * 1024 * 1024, name: 'huge.nc' }])))!;
-    expect(huge.headers.get('location')).toBe('https://x.test/app/?share-error=too-big');
+    const hugeKey = new URL(huge.headers.get('location')!).searchParams.get('share')!;
+    expect((sw.db.get('share:' + hugeKey) as { files: { name: string }[] }).files.map((f) => f.name)).toEqual(['huge.nc']);
+    const many = (await sw.fire(share('https://x.test/app/share-target', [{ size: 400 * 1024 * 1024, name: 'a.nc' }, { size: 400 * 1024 * 1024, name: 'b.nc' }])))!;
+    expect(new URL(many.headers.get('location')!).searchParams.has('share')).toBe(true);
+  });
+
+  it('545차 공유 받기: 저장소가 담지 못하면(QuotaExceededError) 크기 까닭(too-big), 그 밖의 저장 실패는 store', async () => {
+    const sw = runSw(() => new Response(''));
+    const quota = Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+    sw.failPut = quota;
+    const big = (await sw.fire(share('https://x.test/app/share-target', [{ size: 900 * 1024 * 1024, name: 'big.nc' }])))!;
+    expect(big.headers.get('location')).toBe('https://x.test/app/?share-error=too-big');
+    const one = (await sw.fire(share('https://x.test/app/share-target', [new File(['G1'], 'one.nc')])))!;
+    expect(one.headers.get('location')).toBe('https://x.test/app/?share-error=too-big');
+    sw.failPut = new Error('closed');
+    const other = (await sw.fire(share('https://x.test/app/share-target', [new File(['G1'], 'two.nc')])))!;
+    expect(other.headers.get('location')).toBe('https://x.test/app/?share-error=store');
   });
 });
 

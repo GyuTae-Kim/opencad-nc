@@ -27,8 +27,6 @@ const RECENT_DB = ${JSON.stringify(recent.db)};
 const RECENT_STORE = ${JSON.stringify(recent.store)};
 const RECENT_MAX = ${Number(recent.max)};
 const RECENT_MAX_SIZE = ${Number(recent.maxSize)};
-/** 한 번 쓸 자리(여러 파일·큰 파일)의 모두 합친 크기 한도 */
-const SHARE_MAX_SIZE = 512 * 1024 * 1024;
 
 // 289차: 맡은 판이 있는 채 새 판이 거듭 오면(A가 맡고 B가 기다리는데 C — 기다리던 B는 버려진다) 판마다 캐시가 activate까지 쌓였다(열어 둔 탭·홈 화면 앱).
 // 다 담은 뒤 opencad-nc- 캐시 가운데 이 판과 맡은 판(가장 먼저 만든 것 — 옛 탭이 쓴다)만 남긴다. 맡은 판이 넘겨받는 중이면 그 activate가 지우니 두고,
@@ -122,19 +120,21 @@ async function putShare(files) {
   }
 }
 
-/** 공유 받기: 파일을 최근 문서(하나)나 한 번 쓸 자리(여럿·큰 파일)에 넣고 그 언어 페이지에서 연다(실패하면 까닭을 붙여 페이지로) */
+/**
+ * 공유 받기: 파일을 최근 문서(하나)나 한 번 쓸 자리(여럿·큰 파일)에 넣고 그 언어 페이지에서 연다(실패하면 까닭을 붙여 페이지로).
+ * 545차: 크기로 거절하지 않는다(사용자 원칙 2026-11-02 — 고르기·끌어 놓기·연결 프로그램·넣은 화면·주소처럼). 전에는 모두 합쳐 512MB를 넘으면 too-big이었다.
+ * 저장소가 담지 못하면(QuotaExceededError — 기기 저장 공간) too-big(「너무 커서 받지 못했습니다」), 그 밖의 실패는 store
+ */
 async function shareTarget(request) {
   const page = new URL('./', request.url);
   try {
     const form = await request.formData();
     const files = form.getAll('file').filter((f) => f && typeof f === 'object' && typeof f.size === 'number');
-    const total = files.reduce((n, f) => n + f.size, 0);
     if (!files.length) page.searchParams.set('share-error', 'no-file');
-    else if (total > SHARE_MAX_SIZE) page.searchParams.set('share-error', 'too-big');
     else if (files.length === 1 && files[0].size > 0 && files[0].size <= RECENT_MAX_SIZE) page.searchParams.set('recent', await putRecent(files[0]));
     else page.searchParams.set('share', await putShare(files));
   } catch (e) {
-    page.searchParams.set('share-error', 'store');
+    page.searchParams.set('share-error', e && e.name === 'QuotaExceededError' ? 'too-big' : 'store');
   }
   return Response.redirect(page.href, 303);
 }
