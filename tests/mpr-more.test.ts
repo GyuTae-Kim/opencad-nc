@@ -376,4 +376,67 @@ ZA="7"
     ]);
     expect(src.items.map((it) => it.op)).toEqual([3, 4]);
   });
+
+  // 543차: 152 Grafischer Kommentar(그림 주석 — 값은 MPR 밖 그림 파일 NM·위치 XA·YA·크기 BR·HE·색 ROT·GRUEN·BLAU·선 굵기 WIDTH뿐)와 그것을 묶는
+  // 121 Block(KAT="BlockMakro" — 뒤따르는 DP개)은 실제 파일 14개(그림 주석 37 · Block 9)에서 「지원하지 않는 매크로」 알림과 「지원하지 않는 가공 위치」 점,
+  // 깎기 「지원하지 않음」 건너뜀이었다. Block의 옮김·배율 값은 9개 모두 바꾸지 않는 값(XP·YP·ZP·RX·RY·CS·OC 0, AX·AY 1)이었다
+  const block = (vals: string): string => `<121 \\Block\\\n${vals}KAT="BlockMakro"\nMNM="graphic"\nNM=""\nDP="2"\nKO="00"\n\n`;
+  const BLOCK_VALS: [string, string][] = [
+    ['XP', '0'],
+    ['YP', '0'],
+    ['ZP', '0'],
+    ['AX', '1'],
+    ['AY', '1'],
+    ['RX', '0'],
+    ['RY', '0'],
+    ['CS', '0'],
+    ['OC', '0'],
+  ];
+  const vals = (over: Record<string, string> = {}): string => BLOCK_VALS.map(([k, v]) => `${k}="${over[k] ?? v}"\n`).join('');
+  const graphic = (n: number, xa: string, ya: string): string =>
+    `<152 \\Grafischer Kommentar\\\nNM="_s${n}.ply"\nLOCAL="0"\nMD="0"\nXA="${xa}"\nYA="${ya}"\nBR="17.45"\nHE="50"\nWI="0"\nROT="0"\nGRUEN="0"\nBLAU="255"\nSTYLE="0"\nWIDTH="1"\nKAT="Grafischer Kommentar"\nMNM="${n}"\nORI=""\nKO="00"\n\n`;
+
+  it('543차: 152 Grafischer Kommentar와 옮김·배율 없는 121 Block은 가공이 아닌 주석 — 알림·「지원하지 않는 가공 위치」 점·깎기 건너뜀 없이 목록에만', () => {
+    const p = parseMpr(`${head}${board}${block(vals())}${graphic(1, '91.275', '+20')}${graphic(2, '20+0', '100/2')}<102 \\BohrVert\\\nXA="40"\nYA="30"\nTI="12"\nDU="5"\n!\n`);
+    expect(p.warnings).toEqual([]);
+    expect(p.operations.map((o) => [o.macroId, o.macro, o.kind, o.label])).toEqual([
+      [121, 'Block', 'comment', 'graphic'],
+      [152, 'Grafischer Kommentar', 'comment', '1'],
+      [152, 'Grafischer Kommentar', 'comment', '2'],
+      [102, 'BohrVert', 'drillV', 'BohrVert'],
+    ]);
+    expect(p.stats).toMatchObject({ drillOps: 1, holes: 1, other: 0 });
+    // 장면: 「지원하지 않는 가공 위치」 점 없음(구멍만), 깎기: 주석은 건너뜀 목록에 없음
+    const s = mprToScene(p);
+    expect((s.points ?? []).some((q) => q.id === 'mpr-other-pos')).toBe(false);
+    const src = panelSimSource(p);
+    expect([src.skipped, src.items.map((it) => it.op)]).toEqual([[], [3]]);
+  });
+
+  it('543차 가드: 옮김·배율·회전 값(XP·YP·ZP·AX·AY·RX·RY·CS·OC)이 바뀌지 않는 값이 아닌 121 Block은 전과 같이 「지원하지 않는 매크로 — 목록에만 넣음」(묶은 매크로에 적용하는 법을 모름)', () => {
+    for (const [k, v] of [
+      ['XP', '10'],
+      ['YP', '-5'],
+      ['ZP', '1'],
+      ['AX', '2'],
+      ['AY', '3'],
+      ['RX', '90'],
+      ['RY', '15'],
+      ['CS', '1'],
+      ['OC', '1'],
+    ] as const) {
+      const p = parseMpr(`${head}${board}${block(vals({ [k]: v }))}${graphic(1, '91.275', '+20')}!\n`);
+      expect([k, p.operations.map((o) => [o.macroId, o.kind]), p.warnings.map((w) => w.replace(/^\d+번 줄: /, ''))]).toEqual([
+        k,
+        [
+          [121, 'other'],
+          [152, 'comment'],
+        ],
+        ['지원하지 않는 매크로 <121 \\Block\\ — 목록에만 넣음'],
+      ]);
+    }
+    // 값이 빠진 Block도 바꾸지 않는 값(XP 등 0, AX·AY 1)으로 봄 — 식 값도 계산
+    const p = parseMpr(`${head}${board}<121 \\Block\\\nXP="2-2"\nAX="3/3"\nDP="1"\n\n${graphic(1, '91.275', '+20')}!\n`);
+    expect([p.operations.map((o) => o.kind), p.warnings]).toEqual([['comment', 'comment'], []]);
+  });
 });

@@ -7,7 +7,7 @@
  * - `[K` 좌표계(읽지 않음 — 경고)
  * - `]n` 윤곽 n: `$Em` 요소 머리 + 종류 줄(KP 점·KL 선·KA 호·KR 둥글리기·KF 모따기·KSL/KSA 나눔) + `X=…` 값.
  *   `.X=` 처럼 점으로 시작하는 값은 woodWOP가 계산해 둔 값(외부 프로그램이 쓴 파일은 틀릴 수 있어 검산에만 쓴다)
- * - `<번호 \이름\` 가공 매크로: 100 WerkStck(LA·BR·DI), 101 Kommentar, 102 BohrVert, 103 BohrHoriz,
+ * - `<번호 \이름\` 가공 매크로: 100 WerkStck(LA·BR·DI), 101 Kommentar·152 Grafischer Kommentar(그림 주석 — 543차), 102 BohrVert, 103 BohrHoriz,
  *   105 Konturfraesen, 109 Nuten, 112 Tasche(사각 포켓 — XA·YA 중심, LA·BR 크기, WI 각, RD 모서리 반지름: 실제 파일로 확인),
  *   113 Unterflur-Fraesen(아래쪽 윤곽 — 105와 같은 값으로 아랫면에서 위로 ZA: 실제 파일로 추정), 131 UfluBohr(아래쪽 드릴 장치 — 아랫면에서 위로),
  *   181 FreiFormTasche(자유 형상 포켓 — EA가 가리키는 닫힌 윤곽 안을 깊이 |TI|로. TI가 음수면 아랫면에서 위로: 실제 파일로 추정),
@@ -247,8 +247,11 @@ const MACRO_KIND: Record<string, MprOperation['kind'] | 'workpiece' | 'freePocke
  * 번호 100으로도 찾던 것과 같은 판단. 전에는 「지원하지 않는 매크로」로 목록에만 넣어 윤곽 가공을 그리지 않았다.
  * 541차: 113(Unterflur-Fraesen·Router from below — 아래쪽 장치의 윤곽 가공)도 윤곽 가공으로 읽는다. 값 이름이 105와 같고(EA·EE·ZA·RK·TNO·MDA·MDE, Router from below는
  * KAT="Contour Fraesen"), 실제 파일의 ZA는 판 두께 이하(두께와 같으면 관통)라 UfluBohr의 TI처럼 아랫면(Z 0)에서 위로 잰 깊이로 본다(63차는 근거가 없어 그리지 않았다)
+ * 543차: 152 Grafischer Kommentar(그림 주석)는 가공이 아닌 주석으로 읽는다. 실제 파일 14개(37개)의 값은 그림 파일 이름 NM(`_s1.ply` 등 — MPR 밖 파일)·위치 XA·YA·크기 BR·HE·
+ * 색 ROT·GRUEN·BLAU·선 굵기 WIDTH뿐이고(KAT="Grafischer Kommentar"), 그림 파일이 MPR 안에 없어 그릴 것이 없다. 전에는 「지원하지 않는 매크로」 알림과 「지원하지 않는 가공 위치」 점,
+ * 깎기의 「지원하지 않음」 건너뜀이었다. 121 Block(KAT="BlockMakro" — 뒤따르는 매크로 DP개를 묶음)은 BLOCK_IDENTITY
  */
-const MACRO_KIND_BY_ID = new Map<number, MprOperation['kind'] | 'workpiece' | 'freePocket'>([
+const MACRO_KIND_BY_ID = new Map<number, MprOperation['kind'] | 'workpiece' | 'freePocket' | 'block'>([
   [100, 'workpiece'],
   [101, 'comment'],
   [102, 'drillV'],
@@ -257,13 +260,32 @@ const MACRO_KIND_BY_ID = new Map<number, MprOperation['kind'] | 'workpiece' | 'f
   [109, 'groove'],
   [112, 'pocket'],
   [113, 'contour'],
+  [121, 'block'],
   [131, 'drillV'],
+  [152, 'comment'],
   [181, 'freePocket'],
   [188, 'edge'],
 ]);
 
+/**
+ * 543차: 121 Block의 옮김·배율 값과 바꾸지 않는 값. 실제 파일 9개의 Block은 모두 이 값(XP·YP·ZP·RX·RY·CS·OC 0, AX·AY 1)이고 묶은 매크로는 모두 그림 주석이었다.
+ * 값의 뜻(AX·AY가 배율·대칭인지 되풀이 수인지 등)을 밝힌 공개 자료는 찾지 못했다(검색 하나·읽기 하나 — HOMAG woodWOP 판 안내는 「Block macro matrix function」 등 이름만).
+ * 어느 뜻이든 이 값이면 묶은 매크로가 그대로이므로 가공이 아닌 주석으로 목록에만 넣고, 하나라도 다르면 묶은 매크로에 적용하는 법을 몰라 전과 같이 「지원하지 않는 매크로」
+ */
+const BLOCK_IDENTITY: [string, number][] = [
+  ['XP', 0],
+  ['YP', 0],
+  ['ZP', 0],
+  ['RX', 0],
+  ['RY', 0],
+  ['CS', 0],
+  ['OC', 0],
+  ['AX', 1],
+  ['AY', 1],
+];
+
 /** 매크로의 갈래와 아랫면에서 하는 가공인지: 이름이 표에 있으면 이름으로(전과 같음), 없으면 번호로(540차 — 131이면 아랫면, 541차 — 113도) */
-function macroKind(m: { id: number; name: string }): { kind: MprOperation['kind'] | 'workpiece' | 'freePocket' | undefined; fromBottom: boolean } {
+function macroKind(m: { id: number; name: string }): { kind: MprOperation['kind'] | 'workpiece' | 'freePocket' | 'block' | undefined; fromBottom: boolean } {
   const name = m.name.toLowerCase();
   const byName = MACRO_KIND[name];
   if (byName) return { kind: byName, fromBottom: name === 'uflubohr' };
@@ -586,8 +608,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
     return n;
   };
   for (const m of macros) {
-    const { kind, fromBottom } = macroKind(m);
-    if (kind === 'workpiece') continue;
+    const { kind: macro, fromBottom } = macroKind(m);
+    if (macro === 'workpiece') continue;
     const p = m.params;
     const num = (key: string, dflt?: number): number | undefined => {
       const v = p[key];
@@ -606,6 +628,8 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
     let enabled = true;
     if (p['??'] !== undefined && num('??', 1) === 0) enabled = false;
     if (p.EN !== undefined && num('EN', 1) === 0) enabled = false;
+    // 543차: 121 Block은 옮김·배율 값이 바꾸지 않는 값이면 주석, 아니면 모르는 매크로(BLOCK_IDENTITY)
+    const kind = macro === 'block' ? (BLOCK_IDENTITY.every(([key, v]) => num(key, v) === v) ? 'comment' : undefined) : macro;
     const label = p.MNM || m.comments.join(' ') || m.name;
     const tno = num('TNO');
     const base: OpBase = { macroId: m.id, macro: m.name, label, line: m.line, endLine: m.endLine, enabled, params: p };

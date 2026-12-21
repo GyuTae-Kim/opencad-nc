@@ -168,6 +168,8 @@ export class Block {
   comments: string[] = [];
   /** 522차: 블록 끝의 `,R`(둥글리기 반지름)·`,C`(모서리에서 자르는 길이) — 값과 소수점이 있었는지 */
   corner: { r: boolean; v: number; dot: boolean } | null = null;
+  /** 543차: LinuxCNC 주축 고르기 `$n`의 n(없으면 NaN — 주축 0) */
+  spindleSel = NaN;
   blockDelete = false;
   percent = false;
   words = 0;
@@ -186,6 +188,7 @@ export class Block {
     this.mCount = 0;
     if (this.comments.length) this.comments = [];
     this.corner = null;
+    this.spindleSel = NaN;
     this.blockDelete = false;
     this.percent = false;
     this.words = 0;
@@ -337,6 +340,8 @@ interface SlowEnv {
   readonly fanucRounding?: boolean;
   /** 532차: Okuma OSP 프로그램(looksOkuma) — 변수 이름·글자 블록 이름을 읽는다(okumaNames) */
   readonly okuma?: boolean;
+  /** 543차: LinuxCNC 방언 — 주축 고르기 낱말 `$n`을 읽는다(Block.spindleSel) */
+  readonly linuxcnc?: boolean;
 }
 
 /** 소수점 없는 수 낱말 값(부호 + 숫자, 뒤에 숫자·소수점이 더 없음) — lastIndex에서 맞춘다 */
@@ -654,6 +659,13 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       if (v !== undefined) blk.corner = { r, v: finite(v), dot };
       continue;
     }
+    // 543차: LinuxCNC 주축 고르기 `$n`(LINUXCNC_SPINDLE) — 낱말 수에 넣지 않는다(이 낱말만 있는 블록은 하는 일이 없다)
+    if (c === '$' && env.linuxcnc) {
+      ex.pos++;
+      const v = ex.unary();
+      if (v !== undefined) blk.spindleSel = Math.round(finite(v));
+      continue;
+    }
     if (c === '%') return;
     throw new ExprError(`알 수 없는 글자 '${c}'`);
   }
@@ -849,6 +861,13 @@ const SIEMENS_MARKS: RegExp[] = [
 ];
 
 /**
+ * 543차: LinuxCNC 주축 고르기 낱말 `$n` — 앞 낱말 뒤(같은 줄)의 $ + 정수(M3 $0 S1000·S1000 M3 $0·M5 $-1). LinuxCNC 설명서 M-code 「M3, M4, M5 Spindle Control」:
+ * 「Use $ to operate on specific spindles」, $가 없으면 주축 0, $-1은 켜진 주축 모두(M19도 `[$-]`). 다른 방언의 $는 줄 첫 GRBL 명령($H·$0=10 — 줄 처음)과
+ * Siemens 시스템 변수($A_OUT·$AA_IM[X] — $ 뒤 글자)뿐이라 이 꼴이 아니다. 전에는 ISO로 읽혀 그 블록이 「읽을 수 없는 블록 — 알 수 없는 글자 '$'」라 M3·S가 빠졌다(이동의 회전수 0)
+ */
+const LINUXCNC_SPINDLE = /[A-Z0-9.\]][ \t]*\$[ \t]*-?\d/i;
+
+/**
  * 536차: 표지는 아니지만 ISO로 읽으면 틀리는 Siemens 꼴(.MPF·.SPF 파일에서만 본다 — detectGcodeDialect): 낱말 없는 G70·G71(인치·mm — Fanuc 선반 사이클은 P·Q·U·W·R이 붙는다),
  * G4 F(초)·S(회전) 휴지(Fanuc 계열은 X·P·U), 줄에 홀로 선 L 번호 부르기(L10·L10 P3).
  * 537차: 알림 MSG("…")·MSG ("…")와 주축 위치 SPOS=·SPOS[n]=·SPOSA=(ISO로 읽으면 그 블록이 「읽을 수 없는 블록」 — Siemens 해석기는 둘 다 그리지 않고 넘김).
@@ -916,7 +935,8 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   const fanucStrong = /^\s*(?:N\d+\s*)?O\d{1,8}(?!\d)/im.test(code) || /#\d/.test(code) || /(?:^|[^A-Z0-9.#])(?:M\s*98|G\s*65)\s*P/im.test(code);
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
-  if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head)) return 'linuxcnc';
+  // 543차: 블록 가운데의 주축 고르기 낱말 `$n`(M3 $0 S1000·M5 $-1 — LINUXCNC_SPINDLE)도 LinuxCNC. Siemens 판단 뒤라 Siemens 알림 글 안의 $는 보지 않는다
+  if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head) || LINUXCNC_SPINDLE.test(code)) return 'linuxcnc';
   // 542차: 줄 첫 $라도 Siemens 시스템 변수 꼴($ + 글자 한둘 + _ — SIEMENS_MARKS)은 GRBL 명령이 아니다(O 번호 줄이 있어 Siemens로 보지 않은 글도)
   if (/\bgrbl\b/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
   if (/\bmach\s*[34]\b/i.test(head)) return 'mach3';
@@ -1583,6 +1603,10 @@ export class Runner extends NcEmitter {
   get fanucRounding(): boolean {
     return this.dialect === 'fanuc' || this.dialect === 'iso' || this.dialect === 'haas';
   }
+  /** 543차: 주축 고르기 낱말 `$n`을 읽는 방언(SlowEnv) */
+  get linuxcnc(): boolean {
+    return this.dialect === 'linuxcnc';
+  }
 
   // ── 변수 ──
   /**
@@ -1949,6 +1973,11 @@ export class Runner extends NcEmitter {
       return;
     }
     this.started = true;
+    // 543차: 이 해석기의 주축은 하나 — 주축 0($가 없을 때와 같음)·켜진 주축 모두($-1) 밖의 주축을 고른 S·M3·M4·M5도 그 주축으로 센다
+    if (!Number.isNaN(blk.spindleSel) && blk.spindleSel !== 0 && blk.spindleSel !== -1) {
+      const sel = `$${blk.spindleSel}`;
+      this.w.add(`주축 고르기 ${sel}은(는) 무시함 — S·M3·M4·M5를 한 주축으로 셈`, line);
+    }
     // 537차: 줄에 L(N·P와)만 있는 블록은 Siemens 부프로그램 부르기 꼴(L10·L10 P3) — 이 방언에는 하는 일이 없어 전에는 경고 없이 넘어가 부프로그램 경로가 말없이 빠졌다.
     // 부르지는 않고 알린다(.MPF·.SPF면 detectGcodeDialect가 이 꼴로 Siemens로 읽음 — 536차)
     if (blk.has[LL] && blk.words === 1 + blk.has[LN]! + blk.has[LP]!)
