@@ -8,7 +8,11 @@
  * - V 다른 파일을 읽는 동안 누른 표준 뷰·확대·모형 옮기기(눌림 없는 보기 명령)는 덮개 밑에 비치는 열린 문서(읽기를 멈추면 남는 문서)에 바로 든다.
  *   새 문서는 언제 눌렀든 코어 새 장면 규칙(남동 등각 + 전체 보기 — setScene keepView 없음)으로 시작하고, 투영(뷰어 설정)만 이어진다 — 결정(551차): 그대로
  *   (읽는 동안 누른 것만 새 문서로 옮기면 읽기 시작 바로 앞에 누른 것과 결과가 갈린다). 같은 좌표로 다시 읽기는 읽은 뒤 카메라를 잡아 읽는 동안 누른 보기가 남고,
- *   단위·선반·회전축 등을 바꾼 다시 읽기는 모양이 바뀌어 새로 맞춘다(앱 reparse 설계 그대로).
+ *   단위·선반·회전축 등을 바꾼 다시 읽기는 모양이 바뀌어 새로 맞춘다(앱 reparse 설계 그대로 — 552차: 선반 모드가 그대로면 보던 방향으로, 아래 R).
+ * - R(552차) 모양이 바뀐 다시 읽기(단위·회전축·정수 단위·선반 체계·주 프로그램)는 남동 등각(선반은 앞)으로 돌아갔다 — 위·옆에서 보다가 단위를 바꾸면 보던 방향을 잃었다.
+ *   결정(552차 — 원칙: 다시 읽기는 같은 문서라 사용자가 맞춘 보기(투영·방향)는 지키고 좌표에 매인 것(거리·대상점·단면 자리)만 새로 맞춘다 — 같은 좌표 다시 읽기가
+ *   카메라를 통째로 두고 투영은 늘 이어지는 지금 설계와 같은 쪽): 선반 모드가 그대로면 보던 방위각·앙각으로 전체 보기, 선반 모드가 바뀌면(보는 평면이 다른 모드)
+ *   그 모드의 처음 보기(선반 앞·밀링 남동 등각 — 연 때와 같음). 다른 NC 뷰어의 다시 읽기 카메라 규칙은 찾지 못함(검색 둘·읽기 하나).
  * 움직임 줄이기(코어 animate 'auto' — 카메라를 곧바로)라 카메라 기다림 0, 읽기는 손으로 푸는 문(gate). 파일 끝: 가짜 GL·전역·창 크기를 되돌린다(ci-guard 18·19번).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,8 +24,9 @@ const gate = vi.hoisted(() => ({ hold: null as null | Promise<void> }));
 vi.mock('../../src/app/client', async () => {
   const { parseForView } = await import('../../src/app/payload');
   class ParseWorkerClient {
-    async open(name: string, data: ArrayBuffer, opts: unknown) {
-      const res = parseForView(name, new Uint8Array(data), (opts ?? {}) as object);
+    // 552차: 여러 파일 작업(함께 여는 파일 — 다섯째 인자)도 워커와 같은 길로
+    async open(name: string, data: ArrayBuffer, opts: unknown, _progress?: unknown, extra: { name: string; bytes: ArrayBuffer }[] = []) {
+      const res = parseForView(name, new Uint8Array(data), (opts ?? {}) as object, () => {}, extra.map((f) => ({ name: f.name, bytes: new Uint8Array(f.bytes) })));
       if (gate.hold) await gate.hold;
       return res;
     }
@@ -175,10 +180,78 @@ describe('551차 V 다른 파일·다시 읽기 동안 누른 보기 명령(결�
     expect([r.busy, r.mid.projection, r.end.projection]).toEqual([true, 'orthographic', 'orthographic']);
   });
 
-  it('V3 같은 좌표로 다시 읽기는 읽는 동안 누른 「위」가 남고, 단위를 바꾼 다시 읽기는 새로 맞춤(남동 등각)', async () => {
+  it('V3 같은 좌표로 다시 읽기는 읽는 동안 누른 「위」가 남고, 단위를 바꾼 다시 읽기는 그 「위」 방향으로 새로 맞춤(552차 — 전에는 남동 등각)', async () => {
     const same = await during((app) => app.reparse({ ...app.doc!.ncOptions }), () => press(VIEW_LABELS.top));
     const inch = await during((app) => app.reparse({ ...app.doc!.ncOptions, units: 'inch' }), () => press(VIEW_LABELS.top));
-    expect([same.busy, Math.round(same.end.pitch * 1e6) / 1e6, JSON.stringify(round(same.end)) === JSON.stringify(round(same.mid))]).toEqual([true, Math.round((Math.PI / 2) * 1e6) / 1e6, true]);
-    expect([inch.busy, Math.round(inch.mid.pitch * 1e6) / 1e6, Math.round(inch.end.yaw * 1e6) / 1e6]).toEqual([true, Math.round((Math.PI / 2) * 1e6) / 1e6, Math.round(SE_YAW * 1e6) / 1e6]);
+    const r = (x: number): number => Math.round(x * 1e6) / 1e6;
+    expect([same.busy, r(same.end.pitch), JSON.stringify(round(same.end)) === JSON.stringify(round(same.mid))]).toEqual([true, r(Math.PI / 2), true]);
+    // G21이 있는 글이라 단위 고르기는 모양을 바꾸지 않지만 다시 읽기는 「단위를 바꿈」 길(앱 reparse unitsChanged) — 방향은 그대로, 맞춤은 새로
+    expect([inch.busy, r(inch.mid.pitch), r(inch.end.pitch), r(inch.end.yaw), fitted(inch.app)]).toEqual([true, r(Math.PI / 2), r(Math.PI / 2), r(inch.mid.yaw), true]);
+  });
+});
+
+/** 다시 읽은 뒤 카메라가 그 방향의 전체 보기인가(맞춤을 한 번 더 해도 거리·대상점이 그대로 — 되돌려 둔다) */
+function fitted(app: NcViewerApp): boolean {
+  const v = app.viewer!;
+  const a = v.getCamera();
+  void v.fit(false);
+  const b = v.getCamera();
+  v.setCamera(a);
+  return Math.abs(a.distance - b.distance) <= 1e-6 * b.distance && a.target.every((t, i) => Math.abs(t - b.target[i]!) <= 1e-6 * b.distance);
+}
+
+describe('552차 R 모양이 바뀐 다시 읽기 — 선반 모드가 그대로면 보던 방향으로 전체 보기(결정 552차)', () => {
+  const NOUNIT = 'G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X30 Y10\nG1 X0 Y10\nM30\n';
+  const LATHE = 'G18 G21 G90 G40\nT0101\nG96 S200 M3\nG0 X50 Z2\nG1 X20 F0.2\nG1 Z-20\nX30 Z-30\nX50\nG0 X100 Z100\nM30\n';
+  const ROT = 'G21 G90\nG0 X0 Y0 Z25 A0\nG1 Z20 F100\nG1 X40 A90\nG1 X80 A180\nM30\n';
+  const INT = 'G21 G90\nG0 X0 Y0 Z5000\nG1 Z-1000 F100\nG1 X30000 Y10000\nG1 X0 Y10000\nM30\n';
+  const MAIN1 = 'O0001\nG21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X10 Y10\nM30\n';
+  const MAIN2 = 'O0002\nG21 G90\nG0 X100 Y0 Z5\nG1 Z-1 F100\nG1 X400 Y200\nM30\n';
+  /** 바이트만 쥔 파일(filenames.test 꼴 — jsdom File에는 arrayBuffer가 없을 수 있다) */
+  const file = (name: string, text: string): File => {
+    const bytes = new TextEncoder().encode(text);
+    return { name, size: bytes.length, slice: () => ({ arrayBuffer: async () => bytes.slice().buffer }), arrayBuffer: async () => bytes.slice().buffer } as unknown as File;
+  };
+  type Open = (app: NcViewerApp) => Promise<boolean>;
+  type Re = (app: NcViewerApp) => Promise<unknown>;
+  const openText = (name: string, text: string): Open => (app) => app.openBuffer(name, enc(text));
+  /** 연 뒤 「위」(view 'top') 또는 돌린 방향(방위각 2·앙각 0.3), 평행 투영으로 두고 다시 읽는다 — 앞·뒤 카메라와 뒤가 전체 보기인가 */
+  async function reread(open: Open, re: Re, view: 'top' | 'orbit'): Promise<{ before: CameraState; end: CameraState; fit: boolean }> {
+    const app = makeApp(false);
+    expect(await open(app)).toBe(true);
+    const v = app.viewer!;
+    if (view === 'top') await v.setView('top', false);
+    else v.setCamera({ ...v.getCamera(), yaw: 2, pitch: 0.3 });
+    app.setProjection('orthographic');
+    const before = camOf(app);
+    await re(app);
+    return { before, end: camOf(app), fit: fitted(app) };
+  }
+  const r = (x: number): number => Math.round(x * 1e6) / 1e6;
+
+  it('R1 단위·회전축·정수 단위·선반 체계·주 프로그램: 위·돌린 방향 모두 보던 방위각·앙각·투영 그대로, 그 방향의 전체 보기(고치기 전 열 모두 남동 등각·앞)', async () => {
+    const cases: [string, Open, Re][] = [
+      ['단위 inch', openText('u.nc', NOUNIT), (a) => a.reparse({ ...a.doc!.ncOptions, units: 'inch' })],
+      ['회전축 감기', openText('r.nc', ROT), (a) => a.reparse({ ...a.doc!.ncOptions, rotary: true })],
+      ['정수 단위', openText('i.nc', INT), (a) => a.reparse({ ...a.doc!.ncOptions, integerUnits: true })],
+      ['선반 체계 B(선반 그대로)', openText('l.nc', LATHE), (a) => a.reparse({ ...a.doc!.ncOptions, latheSystem: 'B' })],
+      ['주 프로그램', (a) => a.openFiles([file('a.nc', MAIN1), file('b.nc', MAIN2)]), (a) => a.reparse({ ...a.doc!.ncOptions, jobMain: a.doc!.job!.main === 'a.nc' ? 'b.nc' : 'a.nc' })],
+    ];
+    const bad: string[] = [];
+    for (const [name, open, re] of cases)
+      for (const view of ['top', 'orbit'] as const) {
+        const { before, end, fit } = await reread(open, re, view);
+        if (r(end.yaw) !== r(before.yaw) || r(end.pitch) !== r(before.pitch)) bad.push(`${name} · ${view}: 방향 ${r(end.yaw)}/${r(end.pitch)}(보던 ${r(before.yaw)}/${r(before.pitch)}여야)`);
+        if (end.projection !== 'orthographic') bad.push(`${name} · ${view}: 투영 ${end.projection}`);
+        if (!fit) bad.push(`${name} · ${view}: 전체 보기가 아님`);
+      }
+    expect(bad, `어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('R2 선반 모드가 바뀌면 그 모드의 처음 보기(연 때와 같음): 선반 켬 → 앞, 밀링으로 읽기 → 남동 등각 — 모두 전체 보기', async () => {
+    const on = await reread(openText('m.nc', NC_A), (a) => a.reparse({ ...a.doc!.ncOptions, lathe: true }), 'top');
+    const off = await reread(openText('l.nc', LATHE), (a) => a.reparse({ ...a.doc!.ncOptions, lathe: false }), 'top');
+    expect([r(on.end.yaw), r(on.end.pitch), on.fit]).toEqual([0, 0, true]);
+    expect([r(off.end.yaw), r(off.end.pitch), off.fit]).toEqual([r(SE_YAW), r(Math.atan(1 / Math.SQRT2)), true]);
   });
 });
