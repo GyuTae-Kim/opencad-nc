@@ -267,8 +267,15 @@ export function mprOpAtLine(ops: readonly MprOpRow[], line: number): number {
 
 /** 줄 line이 만든 이동 번호들. 520차: 모두 — 전에는 5,000개에서 멈춰 되풀이(WHILE·M98 L) 속 한 줄의 강조와 「이동 N」이 모자랐다 */
 export function lineMoveList(nc: Pick<NcPayload, 'lineMoves'>, line: number): number[] {
-  const { offsets, moves } = nc.lineMoves;
-  return line < 0 || line + 1 >= offsets.length ? [] : [...moves.subarray(offsets[line]!, offsets[line + 1]!)];
+  const lm = nc.lineMoves;
+  if (line < 0 || line + 1 >= lm.offsets.length) return [];
+  const lo = lm.offsets[line]!;
+  return Array.from({ length: lm.offsets[line + 1]! - lo }, (_, k) => lineMoveAt(lm, lo + k));
+}
+
+/** 549차: 줄 → 이동 표의 자리 k에 든 이동 번호 — 목록이 없으면(줄 번호가 이동 차례대로 늘기만 하는 글, model.ts ncLineMoves) 자리 그대로 */
+export function lineMoveAt(lm: NcPayload['lineMoves'], k: number): number {
+  return lm.moves ? lm.moves[k]! : k;
 }
 
 /** 251차: 공구 경로 묶음의 원점(원점에서 먼 프로그램만 — scene.ts farOrigin, 없으면 undefined). moveSegments(258차 doc-late.ts)가 돌려주는 선분은 이 점 기준이다 */

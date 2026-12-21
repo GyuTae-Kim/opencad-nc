@@ -664,9 +664,25 @@ describe('블록 걷기·여기까지 그리기·코드 찾기', () => {
     toHere.click();
     // 12번째 줄(G1 Z-7)이 끝난 시각 = 마지막 이동 전
     expect(api.state.playSec).toBeGreaterThan(0);
-    expect(fake.FakeViewer.last!.limit).toBe(app.doc!.nc!.lineMoves.moves[app.doc!.nc!.lineMoves.offsets[11]!]);
+    // 549차: 줄 번호가 차례대로 느는 글은 줄 → 이동 목록이 없다(자리 = 이동 번호) — 그 줄의 첫 이동을 이동 표에서 찾는다
+    expect(app.doc!.nc!.lineMoves.moves).toBeUndefined();
+    expect(fake.FakeViewer.last!.limit).toBe(app.doc!.nc!.moves.line.indexOf(11));
     // 재생 속도에 ×1000
     expect([...root.querySelectorAll('.play-row select option')].map((o) => o.textContent)).toEqual(['×1', '×10', '×100', '×1000']);
+  });
+
+  it('549차: 부프로그램을 두 번 부르는 글(줄 → 이동 목록이 있음)도 "여기까지"는 고른 줄의 첫 실행이 끝난 자리까지', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'sub.nc', 'G21 G90 G17\nT1 M6\nG0 X0 Y0 Z5\nM98 P100 L2\nG0 Z30\nM30\nO100\nG91 G1 X10 F100\nY10\nG90\nM99');
+    const nc = app.doc!.nc!;
+    expect(nc.lineMoves.moves).toBeDefined();
+    // 줄 8(Y10)은 두 번 실행된다 — 첫 실행의 이동
+    const first = nc.moves.line.indexOf(8);
+    expect(first).toBeGreaterThan(0);
+    expect(nc.moves.line.lastIndexOf(8)).toBeGreaterThan(first);
+    window.opencadApp!.selectLine(8);
+    root.querySelector<HTMLButtonElement>('button[aria-label="여기까지 그리기"]')!.click();
+    expect(fake.FakeViewer.last!.limit).toBe(first);
   });
 
   it('Ctrl+F는 코드 찾기 칸: 글·N 번호·":줄"로 가기, Enter 다음·Shift+Enter 이전', async () => {
