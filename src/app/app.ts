@@ -1853,12 +1853,15 @@ export class NcViewerApp implements PanelHost {
       // 552차: 모양이 바뀐 다시 읽기도 선반 모드가 그대로면 보던 방향(방위각·앙각)은 지키고 그 방향으로 전체 보기 — 전에는 위·옆에서 보다가 단위·회전축·정수 단위·
       // 선반 체계·주 프로그램을 바꾸면 남동 등각(선반은 앞)으로 돌아갔다. 선반 모드가 바뀌면 보는 평면이 다른 모드라 그 모드의 처음 보기(선반 앞·밀링 남동 등각)
       const lathe = sceneFeatures(d.scene).lathe;
+      // 553차: 카메라를 두는 다시 읽기(형식·기계 설정)도 경로 범위가 바뀌면 보던 방향으로 전체 보기(doc-late.ts keepFit — 아래 refit)
+      const refit = docLate().keepFit(this.viewer, d.ncOptions, opts);
       docLate().replaceResult(d, res, opts);
       const dir = !cam && sceneFeatures(d.scene).lathe === lathe ? seen : null;
       // 265차(WCAG 3.3.7): 좌표 꼴이 그대로인 다시 읽기(카메라를 두는 때와 같음)면 깎기 탭에 직접 넣은 소재 범위를 둔다
       this.sim?.docChanged(d, !unitsChanged);
       this.error = null;
       this.applyDoc(d, cam ?? null, dir);
+      if (cam) refit();
       this.panel.show(d);
       this.panel.setOpen(this.panelOpen);
       this.renderToolbar();

@@ -13,6 +13,9 @@
  *   결정(552차 — 원칙: 다시 읽기는 같은 문서라 사용자가 맞춘 보기(투영·방향)는 지키고 좌표에 매인 것(거리·대상점·단면 자리)만 새로 맞춘다 — 같은 좌표 다시 읽기가
  *   카메라를 통째로 두고 투영은 늘 이어지는 지금 설계와 같은 쪽): 선반 모드가 그대로면 보던 방위각·앙각으로 전체 보기, 선반 모드가 바뀌면(보는 평면이 다른 모드)
  *   그 모드의 처음 보기(선반 앞·밀링 남동 등각 — 연 때와 같음). 다른 NC 뷰어의 다시 읽기 카메라 규칙은 찾지 못함(검색 둘·읽기 하나).
+ * - F(553차) 형식(방언)·기계·읽기 설정을 바꾼 다시 읽기는 같은 좌표 길이라 카메라를 통째로 두었다 — 그 바꿈이 경로 범위를 바꾸면(Haas 볼트 구멍·LinuxCNC 선반 반지름·
+ *   작업 원점으로 G28·G53·읽지 않는 Siemens 낱말·블록 건너뛰기) 모형이 화면 밖으로 나가거나 한 점만큼 작게 남았다(선반 자동 판별은 형식과 무관 — 바뀌지 않음).
+ *   이제 범위가 바뀌면 552차 결정대로 보던 투영·방향 그대로 전체 보기, 범위가 그대로거나 「보기 선택」(반경 보정 경로·꺼진 가공 — 묶음 켜고 끄기처럼)이면 카메라 그대로.
  * 움직임 줄이기(코어 animate 'auto' — 카메라를 곧바로)라 카메라 기다림 0, 읽기는 손으로 푸는 문(gate). 파일 끝: 가짜 GL·전역·창 크기를 되돌린다(ci-guard 18·19번).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -36,7 +39,10 @@ vi.mock('../../src/app/client', async () => {
 });
 
 import { NcViewerApp } from '../../src/app/app';
+import { sceneFeatures } from '../../src/app/doc';
 import { RecentStore } from '../../src/app/recent';
+import { defaultSettings, type NcSettings } from '../../src/app/settings';
+import type { NcDialect } from '../../src/model';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
 
@@ -253,5 +259,94 @@ describe('552차 R 모양이 바뀐 다시 읽기 — 선반 모드가 그대로
     const off = await reread(openText('l.nc', LATHE), (a) => a.reparse({ ...a.doc!.ncOptions, lathe: false }), 'top');
     expect([r(on.end.yaw), r(on.end.pitch), on.fit]).toEqual([0, 0, true]);
     expect([r(off.end.yaw), r(off.end.pitch), off.fit]).toEqual([r(SE_YAW), r(Math.atan(1 / Math.SQRT2)), true]);
+  });
+});
+
+describe('553차 F 형식(방언)·기계 설정을 바꾼 다시 읽기 — 경로 범위가 바뀌면 보던 투영·방향 그대로 전체 보기(552차 결정과 같게)', () => {
+  const LATHE = 'G18 G21 G90 G40\nT0101\nG96 S200 M3\nG0 X50 Z2\nG1 X20 F0.2\nG1 Z-20\nX30 Z-30\nX50\nG0 X100 Z100\nM30\n';
+  const HAAS = 'G21 G90 G17\nG0 X0 Y0 Z5\nG81 Z-5 R2 F100\nG70 I100 J0 L6\nG80\nG0 Z5\nM30\n';
+  const SIEM = '; siemens\nG71 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X=IC(80) Y20\nG1 X=AC(0) Y=AC(90)\nM30\n';
+  const MILL28 = 'G21 G90 G54\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X30 Y10\nG1 X0 Y10\nG0 Z5\nG91 G28 Z0\nG90\nM30\n';
+  const MILL53 = 'G21 G90 G54\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X30 Y10\nG1 X0 Y10\nG53 G0 Z0\nG53 G0 X0 Y0\nM30\n';
+  const SKIP = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X30 Y10\n/G1 X300 Y200\n/G1 X300 Y-200\nG1 X0 Y10\nM30\n';
+  const DOGLEG = 'G21 G90\nG0 X0 Y0 Z50\nG1 Z-1 F100\nG1 X30 Y10\nG0 Z50\nG0 X200 Y20\nG1 Z-1\nM30\n';
+  const COMP = 'G21 G90 G17\nT1 M6 (D=20)\nG0 X0 Y-20 Z5\nG1 Z-1 F100\nG42 D1 G1 X0 Y0 F300\nG1 X50\nG1 Y30\nG1 X0\nG1 Y0\nG40 G1 X0 Y-20\nM30\n';
+  const MPR = '[H\nVERSION="4.0 Alpha"\n_BSX=600\n_BSY=400\n_BSZ=19\n\n<102 \\BohrVert\\\nXA="100"\nYA="100"\nTI="5"\nDU="8"\n<102 \\BohrVert\\\nXA="900"\nYA="700"\nTI="5"\nDU="8"\nEN="0"\n!\n';
+  type Re = (app: NcViewerApp) => Promise<unknown>;
+  const dialect = (x: NcDialect): Re => (a) => a.reparse({ ...a.doc!.ncOptions, dialect: x });
+  /**
+   * 기계·읽기 설정을 바꾼다 — 앱이 기다리지 않고 지금 프로그램을 다시 읽는다(가짜 워커는 마이크로태스크로 끝남). 장면이 바뀔 때까지(횟수 마감 안) 마이크로태스크만 비운다 —
+   * 시계를 돌리면 연 때 걸린 맞춤(두 프레임 뒤)이 다시 읽은 뒤에 울려 고친 것처럼 보인다
+   */
+  const settings = (f: (s: NcSettings) => void): Re => async (a) => {
+    const s = defaultSettings();
+    f(s);
+    const old = a.doc!.scene;
+    a.setSettings(s);
+    for (let n = 0; a.doc!.scene === old && n < 1000; n++) await Promise.resolve();
+    expect(a.doc!.scene, '설정을 바꾼 다시 읽기').not.toBe(old);
+  };
+  const origin = settings((s) => ((s.offsetMm = [-400, -250, -500]), (s.referenceMm = [0, 0, 0])));
+  /**
+   * 열고 「위」·돌린 방향(방위각 2·앙각 0.3)·당겨 본 것(거리 0.4배)으로, 평행 투영으로 두고 다시 읽는다(그 사이 시계를 돌리지 않음 — 위 settings) —
+   * 앞·뒤 카메라, 뒤가 전체 보기인가, 맞춤 범위가 바뀌었나, 선반 모드 앞·뒤. 설정은 경우마다 비운다
+   */
+  async function reread(name: string, text: string, re: Re, view: 'top' | 'orbit' | 'zoom') {
+    localStorage.clear();
+    const app = makeApp(false);
+    try {
+      expect(await app.openBuffer(name, enc(text))).toBe(true);
+      const v = app.viewer!;
+      if (view === 'top') await v.setView('top', false);
+      else if (view === 'orbit') v.setCamera({ ...v.getCamera(), yaw: 2, pitch: 0.3 });
+      else v.setCamera({ ...v.getCamera(), distance: v.getCamera().distance * 0.4 });
+      app.setProjection('orthographic');
+      const before = camOf(app);
+      const box = JSON.stringify(v.fitBounds);
+      const lathe = sceneFeatures(app.doc!.scene).lathe;
+      await re(app);
+      return { before, end: camOf(app), fit: fitted(app), moved: JSON.stringify(v.fitBounds) !== box, lathe: [lathe, sceneFeatures(app.doc!.scene).lathe] };
+    } finally {
+      localStorage.clear();
+    }
+  }
+  const r = (x: number): number => Math.round(x * 1e6) / 1e6;
+
+  it('F1 경로 범위를 바꾸는 형식·기계 설정: 위·돌린 방향 모두 선반 모드·방위각·앙각·투영 그대로, 그 방향의 전체 보기(고치기 전 카메라를 통째로 두어 화면 밖·아주 작게)', async () => {
+    const cases: [string, string, string, Re][] = [
+      ['선반 → LinuxCNC(X 반지름 — 두 배)', 'l.nc', LATHE, dialect('linuxcnc')],
+      ['밀링 → Haas(G70 볼트 구멍)', 'h.nc', HAAS, dialect('haas')],
+      ['Siemens → Fanuc(=IC·=AC를 읽지 않아 작아짐)', 's.mpf', SIEM, dialect('fanuc')],
+      ['G28 + 작업 원점·기준점', 'g.nc', MILL28, origin],
+      ['G53 + 작업 원점', 'k.nc', MILL53, origin],
+      ['블록 건너뛰기(작아짐)', 'b.nc', SKIP, settings((s) => (s.blockDelete = true))],
+    ];
+    const bad: string[] = [];
+    for (const [name, file, text, re] of cases)
+      for (const view of ['top', 'orbit'] as const) {
+        const { before, end, fit, moved, lathe } = await reread(file, text, re, view);
+        if (!moved) bad.push(`${name} · ${view}: 맞춤 범위가 그대로(셈 입력이 틀림)`);
+        if (lathe[0] !== lathe[1]) bad.push(`${name} · ${view}: 선반 모드 ${lathe[0]} → ${lathe[1]}`);
+        if (r(end.yaw) !== r(before.yaw) || r(end.pitch) !== r(before.pitch)) bad.push(`${name} · ${view}: 방향 ${r(end.yaw)}/${r(end.pitch)}(보던 ${r(before.yaw)}/${r(before.pitch)}여야)`);
+        if (end.projection !== 'orthographic') bad.push(`${name} · ${view}: 투영 ${end.projection}`);
+        if (!fit) bad.push(`${name} · ${view}: 전체 보기가 아님`);
+      }
+    expect(bad, `어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('F2 범위가 그대로인 형식·설정과 「보기 선택」(반경 보정 경로·꺼진 가공 — 같은 좌표에 더 그림, 묶음 켜고 끄기처럼)은 당겨 본 카메라를 통째로 둠', async () => {
+    const cases: [string, string, string, Re, boolean][] = [
+      ['밀링 → Fanuc(범위 그대로)', 'm.nc', MILL28, dialect('fanuc'), false],
+      ['도그레그(범위 그대로)', 'd.nc', DOGLEG, settings((s) => (s.dogleg = true)), false],
+      ['반경 보정 경로', 'p.nc', COMP, (a) => a.reparse({ ...a.doc!.ncOptions, comp: true }), true],
+      ['꺼진 가공 그리기', 'w.mpr', MPR, (a) => a.reparse({ ...a.doc!.ncOptions, mprDisabled: true }), true],
+    ];
+    const bad: string[] = [];
+    for (const [name, file, text, re, grows] of cases) {
+      const { before, end, moved } = await reread(file, text, re, 'zoom');
+      if (moved !== grows) bad.push(`${name}: 맞춤 범위 바뀜 ${moved}(${grows}여야 — 셈 입력이 틀림)`);
+      if (JSON.stringify(round(end)) !== JSON.stringify(round(before))) bad.push(`${name}: 카메라 ${JSON.stringify(round(end))}(보던 ${JSON.stringify(round(before))}여야)`);
+    }
+    expect(bad, `어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
   });
 });

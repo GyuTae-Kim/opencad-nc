@@ -58,6 +58,20 @@ export function panView(c: CameraState, dx: number, dy: number): CameraState {
 }
 
 /**
+ * 553차: 카메라를 통째로 두는 다시 읽기(형식(방언)·기계·읽기 설정 — app.ts reparse)도 경로 범위가 바뀌면 552차 결정대로(사용자가 맞춘 투영·방향은 지키고
+ * 좌표에 매인 거리·대상점만 새로) 그 방향으로 전체 보기. 다시 읽기 앞에 불러 지금 맞춤 범위(코어 fitBounds)를 잡고, 돌려준 함수를 카메라를 둔 뒤에 부른다 —
+ * 범위가 그대로면 아무것도 하지 않는다(당겨 본 카메라 그대로). 전에는 Haas 볼트 구멍·LinuxCNC 선반 반지름·작업 원점(G28·G53)으로 범위가 커지면 화면 밖으로,
+ * 읽지 않는 Siemens 낱말·블록 건너뛰기로 작아지면 화면 한 점으로 남았다. 「보기 선택」(반경 보정 경로·꺼진 가공 그리기)은 같은 좌표에 더 그리는 것이라
+ * 묶음 켜고 끄기(카메라를 둠)처럼 보지 않는다(범위가 넓어져도 그대로)
+ */
+export function keepFit(v: Viewer3d | null, was: NcOpenOptions, opts: NcOpenOptions): () => void {
+  const box = v && !was.comp === !opts.comp && !was.mprDisabled === !opts.mprDisabled ? JSON.stringify(v.fitBounds) : '';
+  return () => {
+    if (v && box && JSON.stringify(v.fitBounds) !== box) v.fit(false);
+  };
+}
+
+/**
  * 다시 읽은 결과를 같은 문서에 바꿔 끼운다(고른 것·재생 위치는 지운다).
  * 307차(WCAG 3.3.7): 숨긴 묶음(정보 탭 묶음 상자·공구 탭 눈 단추)은 둔다 — 전에는 해석 설정·기계·읽기 설정을 바꿔 다시 읽을 때마다 모두 다시 보여 다시 골라야 했다.
  * 묶음 이름은 결과가 바뀌어도 뜻이 같고 앱이 새 장면에 다시 건다(app.ts applyDoc — 이번 결과에 없는 이름은 코어가 아무것도 하지 않음). 새 문서는 빈 묶음(createDoc)
