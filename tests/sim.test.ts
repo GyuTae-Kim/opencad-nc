@@ -49,6 +49,33 @@ describe('격자', () => {
     const big = gridFor(box(0, 0, -1, 1000, 1000, 0), 2048, 1_000_000);
     expect(big.nx * big.ny).toBeLessThanOrEqual(1_000_000);
   });
+
+  it('548차: 마디 한도를 넘으면 한도 안에서 바란 칸 수에 가장 가까운(가장 많은) 긴 변 칸 수 — 1.1배씩 키워 칸을 더 거칠게 하지 않음', () => {
+    // 정사각 소재 2048칸: 한도 220만 안의 가장 큰 긴 변 칸 수는 1,482(1,483² = 2,199,289 · 1,484² = 2,202,256 — 전에는 1,399)
+    const sq = gridFor(box(0, 0, -1, 100, 100, 0), 2048);
+    expect([sq.nx - 1, sq.ny - 1, sq.nx * sq.ny]).toEqual([1482, 1482, 1483 * 1483]);
+    // 긴 변 한 칸 더면 한도를 넘는다(꼴이 정사각이 아니어도 — 2:1·3:1·긴 변이 Y)
+    for (const [w, l, n, max] of [
+      [100, 100, 2048, 2_200_000],
+      [200, 100, 4096, 2_200_000],
+      [90, 270, 3000, 2_200_000],
+      [1000, 1000, 2048, 1_000_000],
+      [37.3, 11.9, 800, 20_000],
+    ] as const) {
+      const g = gridFor(box(0, 0, -1, w, l, 0), n, max);
+      const long = Math.max(g.nx, g.ny) - 1;
+      expect(g.nx * g.ny, `${w}×${l}`).toBeLessThanOrEqual(max);
+      expect(long, `${w}×${l}`).toBeLessThan(n);
+      // 한 칸 더 고르면(한도 없이 같은 꼴) 마디가 한도를 넘는다
+      const next = gridFor(box(0, 0, -1, w, l, 0), long + 1, Infinity);
+      expect(next.nx * next.ny, `${w}×${l} 다음`).toBeGreaterThan(max);
+      // 칸 정하기는 그대로(긴 변 칸 크기 = 긴 변 / 칸 수)
+      expect(w >= l ? g.dx : g.dy, `${w}×${l} 칸`).toBeCloseTo(Math.max(w, l) / long, 9);
+    }
+    // 한도 안이면 바란 칸 수 그대로(전과 같음)
+    const ok = gridFor(box(0, 0, -1, 100, 50, 0), 1024);
+    expect([ok.nx - 1, ok.ny - 1]).toEqual([1024, 512]);
+  });
 });
 
 describe('평 엔드밀 직선 홈', () => {
