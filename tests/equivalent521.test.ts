@@ -71,6 +71,8 @@
  * 배열 꼴 시스템 변수 대입의 알림(「Siemens 낱말」 → 「시스템 변수 … 대입은 무시함」)
  *
  * 543차: ㉔에 그 틀로 고친 것 — LinuxCNC 주축 고르기 낱말 $n(M3 $0 S1000 — ISO로 읽혀 그 블록이 「읽을 수 없는 블록」 → LinuxCNC 표지·낱말)
+ *
+ * 544차: ㉕에 그 틀로 고친 것 — 줄 첫 주축 고르기 낱말($0 M3 S1000 — GRBL로 읽혀 그 줄이 말없이 빠짐 → LinuxCNC 표지·낱말)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -1996,5 +1998,47 @@ describe('㉔-1 LinuxCNC 주축 고르기 낱말 $n(M3 $0 S1000)', () => {
     expect(program(`(M3 $0 S1000)\n${g}`).dialect).toBe('iso');
     expect(program(`G17 G90 G71\nR1=$AA_IM[X]\n${g}`).dialect).toBe('siemens');
     expect(program(`G17 G90 G71\nMSG("PART $1")\n${g}`).dialect).toBe('siemens');
+  });
+});
+
+// ───────────────────────── ㉕ 544차에 찾아 고친 해석 ─────────────────────────
+describe('㉕-1 LinuxCNC 줄 첫 주축 고르기 낱말 $n($0 M3 S1000)', () => {
+  // LinuxCNC 설명서 G-code 개요 10절 — 줄의 낱말은 순서를 바꿔도 뜻이 같다. 전에는 줄 첫 $라 GRBL로 읽히거나(LinuxCNC로 읽혀도) 그 줄이 말없이 빠져
+  // 같은 줄의 M3·S가 없어졌다(뒤 이동의 회전수 0, 알림 없음)
+  const emc = (spin: string, stop: string): string => `G21 G90 G17\nT1 M6\n${spin}\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\n${stop}\nG0 Z5\nM2\n`;
+  const pathOf = (p: NcProgram): Record<string, unknown> => {
+    const m = p.moves;
+    const n = m.count;
+    return { kind: Array.from(m.kind.subarray(0, n)), points: list(m.points, 3 * (n + 1), 1e5), ...Object.fromEntries((['feed', 'spindle', 'tool', 'time'] as const).map((k) => [k, list(m[k], n, 1e3)])), warnings: warns(p) };
+  };
+  const CASES: [string, string][] = [
+    ['$0 M3 S1000', 'M5'],
+    ['$0 M3 S1000', 'M5 $0'],
+    ['$-1 M3 S1000', '$-1 M5'],
+    ['$0M3S1000', '$0M5'],
+    ['$0 S1000 M4', '$0 M5'],
+  ];
+  it.each(CASES)('%s … %s가 든 .ngc·.nc·.txt는 LinuxCNC — $ 없이 (LINUXCNC) 표지를 단 글과 같은 길·회전수·시간이고 알림 없음', (spin, stop) => {
+    const plainOf = (s: string): string => s.replace(/\s*\$-?\d+\s*/g, ' ').trim();
+    for (const n of ['a.ngc', 'a.nc', 'a.txt']) {
+      const p = program(emc(spin, stop), n);
+      const base = program(`(LINUXCNC)\n${emc(plainOf(spin), plainOf(stop))}`, n);
+      expect([spin, n, p.dialect, pathOf(p)]).toEqual([spin, n, 'linuxcnc', pathOf(base)]);
+      expect(Math.abs(p.moves.spindle[1]!)).toBe(1000);
+    }
+  });
+  it('줄 첫 $1은 한 주축으로 세고 「주축 고르기 $1은(는) 무시함」(543차 글 — 길·시간은 $ 없는 글과 같음)', () => {
+    const p = program(emc('$1 M3 S1000', '$1 M5'));
+    const base = program(`(LINUXCNC)\n${emc('M3 S1000', 'M5')}`);
+    expect([p.dialect, p.warningItems!.map((x) => [x.text, x.lines])]).toEqual(['linuxcnc', [['주축 고르기 $1은(는) 무시함 — S·M3·M4·M5를 한 주축으로 셈', [2, 6]]]]);
+    expect({ ...pathOf(p), warnings: [] }).toEqual({ ...pathOf(base), warnings: [] });
+  });
+  it('GRBL 설정·명령($0=10·$100=250·$N0=…·$J=…·$H·$$ — 줄 첫 $ 뒤 = 또는 글자)은 그대로 GRBL이고 그 줄은 건너뜀(가드)', () => {
+    const g = 'G21 G90\nM3 S1000\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n';
+    const ref = pathOf(program(`(GRBL)\n${g}`));
+    for (const c of ['$0=10', '$100=250', '$N0=G20 G90', '$J=G91 X10 F100', '$H', '$$']) {
+      const p = program(`${c}\n${g}`);
+      expect([c, p.dialect, pathOf(p)]).toEqual([c, 'grbl', ref]);
+    }
   });
 });

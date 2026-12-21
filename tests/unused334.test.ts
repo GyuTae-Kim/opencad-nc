@@ -75,7 +75,8 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/index.ts', ['NcParsed'], PUBLIC],
   ['src/job.ts', ['JobKind'], PUBLIC],
   ['src/lathe-g7x.ts', ['G7xMove', 'C95Kind'], PUBLIC],
-  ['src/model.ts', ['NcMoveKindName', 'NcMoves', 'NcArcs', 'NcHoles'], PUBLIC],
+  // NcMoves는 544차부터 emitter.ts(stoppedCutLines — 주축이 멈춘 채 한 이송의 공중 접근 가리기)가 쓴다
+  ['src/model.ts', ['NcMoveKindName', 'NcArcs', 'NcHoles'], PUBLIC],
   ['src/scene.ts', ['edgeBandSegments'], PUBLIC],
   // slLoopDist는 353차부터 gcode.ts G150 거친 깎기 길(윤곽 위 판정)이, slStartNear는 354차부터 G150 K 안쪽 거친 윤곽의 시작 자리가 쓴다
   ['src/view/vlist.ts', ['ListWindow', 'LIST_MAX_PX', 'scrollTopForTop', 'VirtualListOptions'], PUBLIC],

@@ -37,6 +37,7 @@ import {
   type NcCompRun,
   type NcDialect,
   type NcMachineOptions,
+  type NcMoves,
   type NcNotice,
   type NcPlane,
   type NcProgram,
@@ -368,9 +369,55 @@ export class NcEmitter {
   }
 
   /** 끝에서: 모아 둔 안전 확인 경고 */
-  private safetyFinish(): void {
+  private safetyFinish(moves: NcMoves): void {
     if (this.tlcAny) for (const [t, line] of this.noTlcCut) this.w.add(`T${t}: 공구 교환 뒤 공구 길이 보정(G43 H) 없이 절삭`, line);
-    if (this.spindleSeen) for (const [t, line] of this.stoppedCut) this.w.add(`${t >= 0 && t < 100000 ? `T${t}: ` : ''}주축이 멈춘 채(M5·S0) 절삭 이동`, line);
+    if (this.spindleSeen)
+      for (const [t, line] of this.stoppedCutLines(moves)) if (line >= 0) this.w.add(`${t >= 0 && t < 100000 ? `T${t}: ` : ''}주축이 멈춘 채(M5·S0) 절삭 이동`, line);
+  }
+
+  /**
+   * 544차: 주축이 멈춘 채 한 이송 가운데 공중 접근은 빼고 공구마다 경고할 줄을 고른다(-1 = 모두 공중이라 경고 없음). 실제 CAM 출력 넷이 공구 교환 뒤
+   * 주축을 켜기(S… M03) 전에 공구 길이 보정 이송 `G01 F3000 G43 Z50. H02`로 공구를 내려 그 줄에 「주축이 멈춘 채 절삭 이동」이 났다 — 그 공구의 절삭은 모두
+   * Z6 아래라 아무것도 깎지 않는다. 공중 접근 = 직선 이송(G1)이 평면 G17(공구 축 Z)에서 그 공구가 주축을 켜고 한 이송이 지나는 가장 높은 곳(출발점 포함 — 보통
+   * 접근 높이) 이상이고, 주축을 켜고 이송해 닿는 가장 높은 끝점보다 위에 머무는 것. 같은 높이에서 깎는 이송(Z-1까지 내린 뒤 M3로 Z-1 절삭)·주축을 켠 이송이
+   * 없는 공구·선반·원호와 드릴은 전처럼 첫 이송에서 알린다
+   */
+  private stoppedCutLines(moves: NcMoves): Map<number, number> {
+    const out = new Map(this.stoppedCut);
+    if (this.latheMode || !out.size) return out;
+    const tol = this.displayInch ? 0.0005 : 0.01;
+    const pts = moves.points;
+    const real = (i: number): boolean => moves.kind[i] !== MOVE_RAPID && !(moves.flags[i]! & FLAG_MACHINE_EST);
+    const on = (i: number): boolean => Math.abs(moves.spindle[i]!) > 0;
+    // 출발점이 추정 안전 높이인 이동은 끝점만 본다
+    const z0 = (i: number): number => pts[i * 3 + (moves.flags[i]! & FLAG_START_EST ? 5 : 2)]!;
+    // 공구마다 주축을 켜고 한 이송의 [가장 높은 점(출발점 포함), 가장 높은 끝점]
+    const top = new Map<number, [number, number]>();
+    for (let i = 0; i < moves.count; i++) {
+      const t = moves.tool[i]!;
+      if (!real(i) || !on(i) || !out.has(t)) continue;
+      const z1 = pts[i * 3 + 5]!;
+      const v = top.get(t);
+      if (!v) top.set(t, [Math.max(z0(i), z1), z1]);
+      else {
+        v[0] = Math.max(v[0], z0(i), z1);
+        v[1] = Math.max(v[1], z1);
+      }
+    }
+    if (!top.size) return out;
+    for (const t of top.keys()) out.set(t, -1);
+    const left = new Set(top.keys());
+    for (let i = 0; i < moves.count && left.size; i++) {
+      const t = moves.tool[i]!;
+      if (!real(i) || on(i) || !left.has(t)) continue;
+      const v = top.get(t)!;
+      const low = Math.min(z0(i), pts[i * 3 + 5]!);
+      const plane = this.toolAxisByPlane && (moves.modal[i]! & MODAL_PLANE) !== 0;
+      if (moves.kind[i] === MOVE_FEED && !plane && low >= v[0] - tol && low > v[1] + tol) continue;
+      out.set(t, moves.line[i]!);
+      left.delete(t);
+    }
+    return out;
   }
   /** 선반 모드로 읽음(build에서 NcProgram.lathe) */
   protected latheMode = false;
@@ -1609,7 +1656,7 @@ export class NcEmitter {
       }
     }
     // 안전 확인: 공구 길이 보정·주축(모아 둔 것), 급속이 가장 깊은 절삭보다 아래로·공작물 윗면 아래 급속 수평 이동
-    this.safetyFinish();
+    this.safetyFinish(moves);
     if (!this.latheMode && down[2]! <= down[5]!) {
       const tol = this.displayInch ? 0.0005 : 0.01;
       const minCut = down[2]!;
