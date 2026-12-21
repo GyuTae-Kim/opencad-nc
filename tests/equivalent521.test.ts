@@ -73,6 +73,8 @@
  * 543차: ㉔에 그 틀로 고친 것 — LinuxCNC 주축 고르기 낱말 $n(M3 $0 S1000 — ISO로 읽혀 그 블록이 「읽을 수 없는 블록」 → LinuxCNC 표지·낱말)
  *
  * 544차: ㉕에 그 틀로 고친 것 — 줄 첫 주축 고르기 낱말($0 M3 S1000 — GRBL로 읽혀 그 줄이 말없이 빠짐 → LinuxCNC 표지·낱말)
+ *
+ * 546차: ㉖에 그 틀로 고친 것 — O 번호 줄·o-코드가 든 글(Fanuc·LinuxCNC로 읽힘)의 줄 첫 시스템 변수 대입($A_OUT[1]=1 — 말없이 건너뜀 → 「시스템 변수 … 대입은 무시함」)
  */
 import { describe, expect, it } from 'vitest';
 import { checkNcInput, parseForView, parseOptions } from '../src/app/payload';
@@ -2040,5 +2042,41 @@ describe('㉕-1 LinuxCNC 줄 첫 주축 고르기 낱말 $n($0 M3 S1000)', () =>
       const p = program(`${c}\n${g}`);
       expect([c, p.dialect, pathOf(p)]).toEqual([c, 'grbl', ref]);
     }
+  });
+});
+
+// ───────────────────────── ㉖ 546차에 찾아 고친 해석 ─────────────────────────
+describe('㉖-1 Siemens로 읽지 않는 글의 줄 첫 시스템 변수 대입($A_OUT[1]=1 — O 번호 줄·o-코드가 든 글)', () => {
+  // 542차는 그런 줄이 든 표지 없는 글을 Siemens로 읽었다. O 번호 줄(Fanuc)·o-코드(LinuxCNC) 표지가 함께 있으면 표지 하나라 그 방언으로 읽고(542차 가드),
+  // 그 줄은 GRBL 명령처럼 말없이 건너뛰었다 — 출력·타이머 대입이 빠진 줄 몰랐다. 이제 Siemens 해석기와 같은 「시스템 변수 … 대입은 무시함」(그 줄마다)
+  const g = 'G21 G90\nT1 M6\nS1000 M3\nG0 X10 Y0 Z5\nG1 Z-1 F100\nX20\nM30\n';
+  const O = 'O1000\n';
+  const CASES: [string, string, string, string][] = [
+    ['O 번호 줄', '$A_OUT[1]=1', '$A_OUT', O],
+    ['O 번호 줄', 'N5 $A_OUT[1]=1', '$A_OUT', O],
+    ['O 번호 줄', '$AC_TIMER[1]=0', '$AC_TIMER', O],
+    ['O 번호 줄', '$a_out[1] = 1', '$A_OUT', O],
+    ['O 번호 줄', '$A_OUT=1', '$A_OUT', O],
+    ['O 번호 줄', '$$SA_OSCILL_REVERSE_POS2[Z]=10', '$$SA_OSCILL_REVERSE_POS2', O],
+    ['o-코드 부프로그램', '$A_OUT[1]=1', '$A_OUT', 'o100 sub\no100 endsub\n'],
+  ];
+  it.each(CASES)('%s가 든 글의 %s: 그 줄에 「시스템 변수 %s 대입은 무시함」 하나, 길·시간은 그 줄 없는 글과 같음(전에는 알림 0 — 블록 번호가 앞이면 「읽을 수 없는 블록 — 알 수 없는 글자 \'$\'」)', (_label, w, v, head) => {
+    const p = program(`${head}${w}\n${g}`);
+    const line = head.split('\n').length - 1;
+    expect([w, p.dialect === 'fanuc' || p.dialect === 'linuxcnc', p.warningItems!.map((x) => [x.text, x.lines])]).toEqual([w, true, [[`시스템 변수 ${v} 대입은 무시함`, [line]]]]);
+    expect({ ...timed(p), warnings: [] }).toEqual({ ...timed(program(`${head}${g}`)), warnings: [] });
+  });
+  it('되풀이 안의 줄은 난 줄 하나로 모아 「모두 N번」, 네 사전에 글이 있음', () => {
+    const p = program(`O1000\n#1=0\nWHILE [#1 LT 3] DO1\n$A_OUT[1]=#1\n#1=#1+1\nEND1\n${g}`);
+    expect([p.dialect, p.warningItems!.map((x) => [x.text, x.lines, x.count])]).toEqual(['fanuc', [['시스템 변수 $A_OUT 대입은 무시함', [3], 3]]]);
+    const W = '시스템 변수 $A_OUT 대입은 무시함';
+    for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) expect(translate(W, code), `${code}: ${W}`).not.toMatch(/[가-힣]/);
+  });
+  it('GRBL 설정·명령($H·$J=…·$N0=…·$RST=$ — 밑줄 꼴 아님)과 LinuxCNC $0 M3은 전과 같이 알림 없음(가드)', () => {
+    for (const c of ['$H', '$X', '$J=G91 X10 F100', '$32=1', '$$', '$N0=G21', '$RST=$', '$SLP']) {
+      const p = program(`(GRBL)\n${c}\n${g}`);
+      expect([c, p.dialect, warns(p)]).toEqual([c, 'grbl', []]);
+    }
+    expect(warns(program(`O1000\n$0 M3 S1000\n${g}`)).filter((w) => w.includes('시스템 변수'))).toEqual([]);
   });
 });

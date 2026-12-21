@@ -216,7 +216,6 @@
   "WangShi XML 읽는 중": "Reading WangShi XML",
   "WangShi XML 파일에 판(<PANEL>)이 없습니다.": "The WangShi XML file has no panel (<PANEL>).",
   "WangShi XML 파일의 뿌리 요소가 <KDTPanelFormat>이 아닙니다(<{0}>).": "The root element of the WangShi XML file is not <KDTPanelFormat> (<{0}>).",
-  "XML을 읽지 못했습니다: XML 요소가 {0}개를 넘음": "Could not read the XML: more than {0} XML elements",
   "XML을 읽지 못했습니다: XML 요소가 {0}단보다 깊게 겹침": "Could not read the XML: XML elements nested deeper than {0} levels",
   "XML을 읽지 못했습니다: XML 요소가 없음": "Could not read the XML: no XML element",
   "X축 방향": "On X axis",

@@ -8,6 +8,7 @@
  *    같은 측정 결과·고른 점을 넣고 자리마다 글을 모아 수 값을 견준다(가)(다)(마). 캔버스 글상자는 앱이 코어에 넘긴 글 꼴(setMeasureFormat)을
  *    코어와 같은 둘째 인자(코어 셈 measureDigits·measureNumber — 코어 README 0.31.0 절의 기본 줄 꼴)로 불러 얻는다.
  *    1e21 거리·고른 점·S1e21 주축(나), 59.97초 프로그램의 정보 탭·재생 띠 시간(G4)
+ * N3(546차 — IFC 6차 꼴): 큰 좌표(1234567·25억)·이송 F12345.6·3천 시간 넘는 예상 시간이 자리마다 같은 수인지(유효 자릿수로 줄인 1234570·지수 꼴 2.5e+9 없음) — 첫 셈 0(가드)
  * 어긴 것은 목록 전체를 메시지로 낸다. 전역 가짜(matchMedia·ResizeObserver·rAF)는 시험마다, 오류 듣개는 파일 끝에 되돌린다(파일 끝 시계는 setupFiles — 19번).
  * 깎기 탭은 켜지 않는다(18번). 기다림은 조건과 마감 시간으로(13번).
  */
@@ -151,6 +152,8 @@ const BIG = 'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F1000\nG1 X2000 Y0\nG1 X2000 Y12.3
 const INCH = 'G20 G90 G17\nG0 X0 Y0 Z0.1\nG1 Z0 F10\nG1 X1.23456 Y0\nG1 X1.23456 Y0.5\nM30\n';
 const HUGE_S = 'G21 G90 G17\nS1000000000000000000000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X10\nM30\n';
 const TIME = 'G21 G90 G94\nG0 X0 Y0 Z0\nG1 X999.5 F1000\nM30\n';
+/** 546차(IFC 6차 꼴 — 속성 칸 toPrecision(6)이 1234567을 1234570·25억을 2.500e+9로): 큰 좌표 X1234567·Y25억, 이송 F12345.6, 3천 시간 넘는 예상 시간 */
+const FAR546 = 'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F12345.6\nG1 X1234567 Y2500000000\nM30\n';
 
 /**
  * 측정 결과 m을 넣고 자리마다 [거리, dx, dy, dz] 글을 모은다: 측정 띠(aria-live 칸)·상태 막대·패널 아래 띠·캔버스 글상자(앱 글 꼴 + 코어 둘째 인자)·
@@ -334,5 +337,37 @@ describe('294차 치수·숫자 표시 일관성', () => {
 
     expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
     expect(performance.now() - t0).toBeLessThan(5000);
+  });
+
+  it('N3 실제 앱(546차) — 큰 좌표 1234567·2500000000·이송 F12345.6·긴 시간이 정보 탭·상태 막대·패널 아래 띠·고르기 알림·재생 띠에서 같은 수(유효 자릿수로 줄이거나 지수 꼴 없음)', async () => {
+    const bad: string[] = [];
+    const app = makeApp();
+    expect(await app.openBuffer('far.nc', bytes(FAR546))).toBe(true);
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => !!props()['예상 시간']);
+    const info = props();
+    window.opencadApp!.setPanelTab('code');
+    const line = (viewer().current as Scene3d).lines.find((l) => l.id.startsWith('nc-'))!;
+    const pick = { kind: 'line', id: line.id, index: 1, point: [1234567, 2500000000, -1] };
+    viewer().picks[0]!(pick, { front: pick, clicks: 1, button: 0, pointerType: 'mouse' });
+    await until(() => /2,500,000,000/.test(text('.st-sel')));
+    viewer().keySnap!.announce!({ mode: 'pick', reason: 'move', pick, index: 0, count: 1, snap: null, text: '' });
+    const foot = [...document.querySelectorAll<HTMLElement>('.panel-foot div')].map((d) => d.textContent ?? '').find((t) => t.includes('2,500,000,000')) ?? '(패널 아래 띠 없음)';
+    const pts: Record<string, string> = { '정보 탭 최대': info['최대'] ?? '(없음)', '상태 막대 고른 점': text('.st-sel'), '패널 아래 띠': foot, '고르기 알림(aria-live)': text('.key-live') };
+    for (const [where, t] of Object.entries(pts)) {
+      const n = nums(t);
+      if (BAD.test(t) || /1234570|1\.23457|2\.5e|2\.500e/.test(t)) bad.push(`좌표 ${where}: 꼴 「${t}」`);
+      if (!n.includes(1234567) || !n.includes(2500000000)) bad.push(`좌표 ${where}: 「${t}」 → [${n.join(', ')}]에 1234567·2500000000이 없음`);
+    }
+    app.togglePanel(false);
+    app.seek(app.playbackInfo()!.total);
+    await until(() => !!text('.ps-state'));
+    const feeds: Record<string, string> = { '상태 막대': text('.st-sel'), '재생 띠 이동 상태': text('.ps-state') };
+    for (const [where, t] of Object.entries(feeds)) if (!/F12,345\.6(?![\d])/.test(t)) bad.push(`이송 ${where}: 「${t}」(F12,345.6이어야)`);
+    // 예상 시간(3천 시간 넘음): 정보 탭과 재생 띠 전체 시간이 같은 글(formatDuration — 시:분:초)
+    const total = text('.ps-time').split(' / ')[1] ?? '';
+    if (!/^\d{4,}:\d\d:\d\d$/.test(total) || total !== info['예상 시간']) bad.push(`예상 시간: 정보 탭 「${info['예상 시간']}」 · 재생 띠 「${total}」`);
+    expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
   });
 });

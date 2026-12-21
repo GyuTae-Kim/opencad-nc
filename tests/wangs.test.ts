@@ -478,3 +478,27 @@ describe('판별·장면·화면', () => {
     expect(translate('반매립 손잡이 홈 (미지원)', 'de')).toBe('Griffmulde, halbversenkt (nicht unterstützt)');
   });
 });
+
+describe('546차 요소 수로 거절하지 않음(사용자 원칙 2026-11-02 — 크기로 거절하지 않고 기기가 담지 못하면 메모리 부족으로 알림)', () => {
+  // 전에는 XML 요소가 20만 개를 넘으면 「XML을 읽지 못했습니다: XML 요소가 200000개를 넘음」으로 파일을 통째로 열지 않았다(구멍 199,000개 판은 열림).
+  // 요소 수는 글 길이를 넘지 못해(요소 하나에 넉 자 이상) 값 하나로 불어나는 쓰레기 길이가 아니다
+  it('구멍 20만 개 판(요소 200,002개)의 구멍을 모두 읽음(마지막 구멍 자리까지), 알림 없음', () => {
+    const N = 200_000;
+    const holes = Array.from({ length: N }, (_, i) => `<hole x="${5 + (i % 590)}" y="${5 + (Math.floor(i / 590) % 390)}" z="0" diameter="3" depth="2" direction="z-" enable="1"/>`);
+    const p = parsePgi(`<pgi><panel length="600" width="400" thickness="18">\n${holes.join('\n')}\n</panel></pgi>\n`);
+    const last = p.operations[N - 1] as MprDrillOp;
+    expect([p.operations.length, p.operations.every((o) => o.kind === 'drillV'), last.line, last.holes[0]!.start, p.warnings]).toEqual([N, true, N, [5 + ((N - 1) % 590), 5 + (Math.floor((N - 1) / 590) % 390), 18], []]);
+  });
+
+  it('화면 길(parseForView): 요소가 20만 개를 넘는 PGI(읽지 않는 뿌리 자식 20만 개)도 판재로 열림', () => {
+    const text = `<pgi><panel length="600" width="400" thickness="18">\n<hole x="300" y="200" z="0" diameter="8" depth="10" direction="z-" enable="1"/>\n</panel>\n<log>${'<e/>'.repeat(200_000)}</log></pgi>\n`;
+    const r = parseForView('log.pgi', enc.encode(text));
+    expect([r.kind, mprOps(r.scene).map((o) => [o.kind, o.line]), r.mpr!.warnItems ?? []]).toEqual(['pgi', [['drillV', 1]], []]);
+  });
+
+  it('XML 읽기: 요소 25만 개도 모두 읽고, 깊이 한도 256겹(망가진 글 — PGI·KDT XML은 네 겹 안팎)은 그대로(가드)', () => {
+    expect(parseXml(`<r>${'<a/>'.repeat(250_000)}</r>`).root.children.length).toBe(250_000);
+    expect(() => parseXml(`${'<a>'.repeat(257)}${'</a>'.repeat(257)}`)).toThrow('XML 요소가 256단보다 깊게 겹침');
+    expect(parseXml(`${'<a>'.repeat(256)}${'</a>'.repeat(256)}`).problems).toEqual([]);
+  });
+});
