@@ -1826,7 +1826,7 @@ export class NcViewerApp implements PanelHost {
   async reparse(opts: NcOpenOptions): Promise<void> {
     const d = this.doc;
     if (!d?.nc && !d?.mpr) return;
-    // 단위·선반·회전축을 바꾸면 모양이 달라지므로 카메라를 새로 맞춘다
+    // 단위·선반·회전축을 바꾸면 모양이 달라지므로 카메라를 새로 맞춘다(552차: 선반 모드가 그대로면 보던 방향으로 — 아래 dir)
     const unitsChanged =
       (opts.units ?? 'mm') !== (d.ncOptions.units ?? 'mm') ||
       opts.lathe !== d.ncOptions.lathe ||
@@ -1848,12 +1848,17 @@ export class NcViewerApp implements PanelHost {
       // 182차: 결과를 넣기 전에 덮개를 걷는다(openBuffer와 같음) — 패널 칸(137차)·판단 띠(176차) 초점 되살림이 inert에 막히지 않게
       this.setBusy(null);
       this.stopPlay();
-      const cam = !unitsChanged ? this.viewer?.getCamera() : null;
+      const seen = this.viewer?.getCamera() ?? null;
+      const cam = !unitsChanged ? seen : null;
+      // 552차: 모양이 바뀐 다시 읽기도 선반 모드가 그대로면 보던 방향(방위각·앙각)은 지키고 그 방향으로 전체 보기 — 전에는 위·옆에서 보다가 단위·회전축·정수 단위·
+      // 선반 체계·주 프로그램을 바꾸면 남동 등각(선반은 앞)으로 돌아갔다. 선반 모드가 바뀌면 보는 평면이 다른 모드라 그 모드의 처음 보기(선반 앞·밀링 남동 등각)
+      const lathe = sceneFeatures(d.scene).lathe;
       docLate().replaceResult(d, res, opts);
+      const dir = !cam && sceneFeatures(d.scene).lathe === lathe ? seen : null;
       // 265차(WCAG 3.3.7): 좌표 꼴이 그대로인 다시 읽기(카메라를 두는 때와 같음)면 깎기 탭에 직접 넣은 소재 범위를 둔다
       this.sim?.docChanged(d, !unitsChanged);
       this.error = null;
-      this.applyDoc(d, cam ?? null);
+      this.applyDoc(d, cam ?? null, dir);
       this.panel.show(d);
       this.panel.setOpen(this.panelOpen);
       this.renderToolbar();
@@ -2411,8 +2416,8 @@ export class NcViewerApp implements PanelHost {
     }));
   }
 
-  /** 문서의 장면과 보기 상태를 뷰어에 올린다(cam을 주면 그 카메라를 지킨다) */
-  private applyDoc(d: NcDoc, cam: ReturnType<Viewer3d['getCamera']> | null): void {
+  /** 문서의 장면과 보기 상태를 뷰어에 올린다(cam을 주면 그 카메라를 지킨다, 552차: dir만 주면 그 방향으로 전체 보기) */
+  private applyDoc(d: NcDoc, cam: ReturnType<Viewer3d['getCamera']> | null, dir: ReturnType<Viewer3d['getCamera']> | null = null): void {
     const v = this.viewer;
     if (!v) return;
     // 깎기 시뮬레이션이 켜져 있으면 문서 장면 + 소재 그물(sim.ts)
@@ -2430,6 +2435,11 @@ export class NcViewerApp implements PanelHost {
     this.pickThrough = !!through;
     this.keySnap?.sync();
     if (cam) v.setCamera(cam);
+    // 552차: 새 장면 맞춤(남동 등각 + 전체 보기) 뒤 보던 방위각·앙각으로 돌려 그 방향으로 맞춘다(투영·굴림은 코어가 이미 이음 — fit은 거절하지 않음)
+    else if (dir) {
+      v.setCamera({ ...v.getCamera(), yaw: dir.yaw, pitch: dir.pitch });
+      v.fit(false);
+    }
     // 선반: XZ 단면이 보이게 앞에서
     else if (sceneFeatures(d.scene).lathe) v.setView('front', false);
     for (const g of d.hiddenGroups) v.setGroupVisible(g, false);
