@@ -1739,7 +1739,9 @@ export class Runner extends NcEmitter {
    * mask = 주어진 축 비트. what = 경고에 쓰는 코드 이름
    */
   protected machineEstimate(mask: number, line: number, what: string, kind = MOVE_RAPID): void {
-    this.w.add(`${what} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
+    // 545차: 공구 축이 든 블록만 — X·Y만 준 줄(포스트 끝 「G28 G91 X0. Y0.」)은 공구 축을 옮기지 않는다(전에는 그 줄에도 이 글이 나 그리지 않은 일을 말했다)
+    if (mask & this.machSafeAxes)
+      this.w.add(`${what} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
     const rest = this.machineRetract(mask, line, kind);
     if (rest) this.w.add(`${what} X·Y 기계 위치를 몰라 그 축은 제자리에 둠`, line);
   }
@@ -2467,7 +2469,9 @@ export class Runner extends NcEmitter {
         const mid = this.targets(blk, false);
         this.emit(MOVE_RAPID, mid[0]!, mid[1]!, mid[2]!, line);
         const home = this.homeFor(nonModal);
-        const all = !axisGiven;
+        // 545차: 회전축만 준 G28 A0. C0.은 그 축만(LinuxCNC G28 「Any axis not specified will not move.」) — 전에는 축 낱말이 없는 G28처럼 X·Y·Z 모두로 보아
+        // 공구 축을 안전 높이로 올렸고 뒤 절삭이 공중에 그려졌다
+        const all = !axisGiven && !rotGiven;
         const given = (a: number): boolean => all || !!blk.has[AXIS_LETTER[a]!] || (a === 0 && !!uw && !!blk.has[LU]) || (a === 2 && !!uw && !!blk.has[LW]);
         if (home) {
           const t = [0, 1, 2].map((a) => (given(a) ? home[a]! : this.pos[a]!));

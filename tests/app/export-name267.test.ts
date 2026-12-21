@@ -292,10 +292,12 @@ describe('safeFileName — 순수 함수(doc-late.ts)', () => {
 });
 
 describe('실제 앱 — 그림 저장의 <a download> 이름(문서 이름이 온 길마다)', () => {
-  // [줄 이름, 문서 이름, 바랄 내려받기 이름]
-  const viaUrl: [string, string, string][] = [
-    ['U1 금지 글자', 'a<b>:c"d|e?f*g\\h/i.nc', 'a_b__c_d_e_f_g_h_i.png'],
-    ['U2 제어 글자', 'a\u0000b\u001fc\u007fd\te.nc', 'a_b_c_d_e.png'],
+  // [줄 이름, 주소 끝 이름(고른 파일은 문서 이름), 바랄 내려받기 이름, 바랄 문서 이름(없으면 둘째 칸 그대로)]
+  // 545차: 주소 끝 마디는 문서 이름이 될 때 경로 나눔 앞·제어 글자를 걷는다(format.ts downloadName — RFC 6266 §4.3) — 경로 나눔이 든 금지 글자 이름은
+  // 고른 파일 이름(F11)으로 옮겼고, 주소의 제어 글자는 문서 이름에서 이미 빠진다(U2)
+  const viaUrl: [string, string, string, string?][] = [
+    ['U1 금지 글자', 'a<b>:c"d|e?f*g.nc', 'a_b__c_d_e_f_g.png'],
+    ['U2 제어 글자(문서 이름에서 걷음 — 545차)', 'a\u0000b\u001fc\u007fd\te.nc', 'abcde.png', 'abcde.nc'],
     ['U3 RLO로 확장자 속이기', 'O1234\u202Egnp.exe.nc', 'O1234_gnp.exe.png'],
     ['U4 가둠·표시 글자', 'a\u2066b\u2067c\u2068d\u2069e\u200Ef\u200Fg\u061Ch\u202Ai.nc', 'a_b_c_d_e_f_g_h_i.png'],
     ['U5 한글 100자(300바이트)', `${'가'.repeat(100)}.nc`, `${'가'.repeat(83)}.png`],
@@ -314,16 +316,18 @@ describe('실제 앱 — 그림 저장의 <a download> 이름(문서 이름이 �
     ['F8 앞 점(숨은 파일)', '.hidden.nc', 'hidden.png'],
     ['F9 줄기 끝 점·빈칸', 'part. .nc', 'part.png'],
     ['F10 보통 이름', 'O1234.nc', 'O1234.png'],
+    ['F11 금지 글자·경로 나눔', 'a<b>:c"d|e?f*g\\h/i.nc', 'a_b__c_d_e_f_g_h_i.png'],
+    ['F12 제어 글자', 'a\u0000b\u001fc\u007fd\te.nc', 'a_b_c_d_e.png'],
   ];
 
   it('주소 ?open= 끝 마디(아무 글자 — 퍼센트 꼴) · 고른 파일 이름 — 이름마다 (가)~(라)를 어기지 않고 바랄 이름 그대로', async () => {
     const bad: string[] = [];
-    for (const [label, name, want] of viaUrl) {
+    for (const [label, name, want, doc = name] of viaUrl) {
       // 물음 값은 한 번 풀린다(URLSearchParams) — 경로 안 글자로 남게 두 번 싼다
       const app = makeApp(`/opencad-nc/?open=${encodeURIComponent(`/files/${encodeURIComponent(name)}`)}`);
       const opened = await until(() => app.state().docName !== null && idle(app));
       const got = opened ? await saved(app) : null;
-      if (!opened || app.state().docName !== name) bad.push(`${label}: 열리지 않음(문서 이름 ${show(String(app.state().docName))})`);
+      if (!opened || app.state().docName !== doc) bad.push(`${label}: 열리지 않음(문서 이름 ${show(String(app.state().docName))})`);
       else if (got === null) bad.push(`${label}: 저장되지 않음`);
       else {
         const v = violations(got);

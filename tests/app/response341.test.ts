@@ -166,8 +166,9 @@ const NAMES: Row[] = [
     want: { doc: '한글 도면.nc' },
   },
   { id: 'N3 filename에 경로 나눔·탭', via: 'api', url: '/files/get?id=8', answer: () => res(PROG, { headers: named('attachment; filename="..\\\\up/x\tpart.nc"') }), want: { doc: 'xpart.nc' } },
-  // 주소 끝 마디는 사용자 자료 — 풀기만 하고 글자 그대로(?open=과 같음 — 267차 export-name267 U1·U2: 다듬기는 그림 저장 이름 safeFileName)
-  { id: 'N4 주소 끝에 %2F(풀면 / — 글자 그대로)', via: 'api', url: '/files/a%2Fb.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'a/b.nc' } },
+  // 545차: 주소 끝 마디도 풀고 나서 서버 이름과 같은 다듬기 — 경로 나눔(%2F·%5C) 앞을 버리고 제어 글자·앞뒤 빈칸을 걷는다(RFC 6266 §4.3 —
+  // SKP 524·IFC 1과 같은 판단). 전에는 풀기만 해 「a/b.nc」·줄 바꿈이 든 이름이 문서 이름·제목에 남았다(내려받기 이름 다듬기는 그대로 safeFileName — 267차)
+  { id: 'N4 주소 끝에 %2F(풀면 / — 마지막 마디만)', via: 'api', url: '/files/a%2Fb.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'b.nc' } },
   { id: 'N5 filename 날 UTF-8 바이트', via: 'api', url: '/files/get?id=9', answer: () => res(PROG, { headers: named(`attachment; filename="${RAW_UTF8}.nc"`) }), want: { doc: '한글.nc' } },
   { id: 'N6 끝이 빈 경로 /raw/', via: 'api', url: '/files/raw/', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'program.nc' } },
   { id: 'N7 확장자 없음(내용으로 G-code — 로컬 열기와 같은 길)', via: 'api', url: '/files/download', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'download' } },
@@ -182,6 +183,12 @@ const NAMES: Row[] = [
   { id: 'N10 ?open= 링크 + filename*', via: 'link', url: '/files/get%3Fid%3D10', answer: () => res(PROG, { headers: named(`attachment; filename*=utf-8''%EB%A7%81%ED%81%AC.nc`) }), want: { doc: '링크.nc' } },
   { id: 'N11 준 이름보다 서버 이름(HTML download 속성 꼴)', via: 'api', url: '/files/get?id=11', name: 'mine.nc', answer: () => res(PROG, { headers: named('attachment; filename="server.nc"') }), want: { doc: 'server.nc' } },
   { id: 'N12 준 이름(서버 이름 없음)', via: 'api', url: '/files/x%20y.nc', name: 'mine.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'mine.nc' } },
+  // 545차: ?open= 링크(물음 값은 한 번 풀린다 — 경로 안 %꼴로 남게 %25로 싼다)
+  { id: 'N13 ?open= 끝에 %2F..%2F 경로', via: 'link', url: '/files/x%252F..%252Fpart.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'part.nc' } },
+  { id: 'N14 ?open= 끝에 %5C 경로', via: 'link', url: '/files/C%253A%255Cjobs%255Cpart.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'part.nc' } },
+  { id: 'N15 ?open= 끝에 제어 글자(LF·TAB·DEL·C1 NEL)', via: 'link', url: '/files/a%250Ab%2509c%257Fd%25C2%2585.nc', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'abcd.nc' } },
+  { id: 'N16 ?open= 끝 앞뒤 빈칸', via: 'link', url: '/files/%2520part.nc%2520', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'part.nc' } },
+  { id: 'N17 ?open= 끝이 경로 나눔뿐(%2F)', via: 'link', url: '/files/dir%252F', answer: () => res(PROG, { headers: TEXT }), want: { doc: 'program.nc' } },
 ];
 
 const PAGES: Row[] = [
@@ -327,7 +334,7 @@ afterEach(() => {
 });
 
 describe('341차 (A) 주소로 열기 응답 — 실제 앱', () => {
-  it('N ① 파일 이름: 서버 이름(filename*>filename — 경로 나눔·제어 글자 걷음)>준 이름>되돌린 뒤·연 주소 끝(%인코딩 풀기만)', async () => {
+  it('N ① 파일 이름: 서버 이름(filename*>filename — 경로 나눔·제어 글자 걷음)>준 이름>되돌린 뒤·연 주소 끝(%인코딩을 풀고 마지막 마디만·제어 글자 걷음 — 545차)', async () => {
     const bad = await runAll(NAMES);
     expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
   });
@@ -356,6 +363,10 @@ describe('341차 (A) downloadName 순수 함수 표', () => {
       [null, ['http://localhost:3000/files/'], ''],
       [null, [undefined, '', 'C:\\jobs\\PART.NC'], 'PART.NC'],
       [null, ['/files/%ED%95%9C%EA%B8%80.nc?v=2#top'], '한글.nc'],
+      // 545차: 주소 끝도 마지막 마디만·제어 글자 걷음, 다듬어 비면 다음 주소로
+      [null, ['/files/a%2F..%2Fb.nc'], 'b.nc'],
+      [null, ['/files/a%0D%0Ab%00.nc'], 'ab.nc'],
+      [null, ['/files/dir%2F', '/files/next.nc'], 'next.nc'],
     ];
     const bad = cases.flatMap(([cd, urls, want]) => {
       const got = downloadName(cd, ...urls);

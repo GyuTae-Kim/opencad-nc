@@ -2024,7 +2024,8 @@ class HRunner extends NcEmitter {
         const mask = (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
         this.machSafeAxes = 1 << PLANE_AXES[this.plane]![2];
         if (note) this.w.add(note, line);
-        this.w.add(`M${machine} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
+        // 545차: 공구 축이 든 블록만(G-code machineEstimate와 같음 — X·Y만 준 M91은 공구 축을 옮기지 않는다)
+        if (mask & this.machSafeAxes) this.w.add(`M${machine} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
         if (this.machineRetract(mask, line, rapid ? MOVE_RAPID : MOVE_FEED)) this.w.add(`M${machine} X·Y 기계 위치를 몰라 그 축은 제자리에 둠`, line);
         return this.afterMove(m99, line);
       }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
 import { parseHeidenhain } from '../src/heidenhain';
+import { parseSiemens } from '../src/siemens';
+import { makeSource } from '../src/text';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_FEED, moveEnd, type NcProgram } from '../src/model';
 import { ncToScene } from '../src/scene';
 
@@ -185,5 +187,41 @@ describe('기계 좌표 쪽 이동(G53·G28·M91)', () => {
     expect(moveEnd(p.moves, i)[2]).toBe(-10);
     expect(p.bounds!.min[2]).toBe(-10);
     expect(p.warnings.some((w) => w.startsWith('13번 줄: 급속 이동이 가장 깊은 절삭(Z-5)보다 아래로 내려감'))).toBe(true);
+  });
+
+  /**
+   * 545차: 공구 축 낱말이 없는 기계 좌표 쪽 이동(Fusion·Fanuc 포스트 끝 「G28 G91 X0. Y0.」·G53 X·Y·M91 X·Y·G74 X1= Y1=)은 공구 축을 옮기지 않는다 —
+   * 「공구 축을 안전 높이로 그림」은 공구 축이 든 블록에만(전에는 X·Y만 준 줄에도 나 그 줄 경고가 그리지 않은 일을 말했다).
+   * 회전축만 준 G28 A0. C0.은 그 축만 기준점으로 — LinuxCNC G28: 「Any axis not specified will not move.」(전에는 축 낱말이 없는 G28처럼 X·Y·Z 모두로 보아
+   * 공구 축을 안전 높이로 올리고 「X·Y 기계 위치를 몰라」까지 냈다)
+   */
+  it('545차: 공구 축이 없는 기계 좌표 쪽 이동은 「공구 축을 안전 높이로」를 내지 않고, 회전축만 준 G28은 X·Y·Z를 옮기지 않는다', () => {
+    const tool = (p: NcProgram): number[] => (p.warningItems ?? []).filter((w) => w.text.includes('공구 축을 안전 높이')).flatMap((w) => w.lines);
+    const xy = (p: NcProgram): number[] => (p.warningItems ?? []).filter((w) => w.text.includes('X·Y 기계 위치를 몰라')).flatMap((w) => w.lines);
+    // 시작·끝 G28(5번 줄 Z, 6번 줄 X·Y — 줄 번호는 0부터)
+    const p = parseGcode(`G21 G90 G17\nG0 G54 X10 Y10 Z5\nG1 Z-1 F100\nX20\nG0 Z5\nG91 G28 Z0.\nG28 X0. Y0.\nG90\nM30`);
+    expect([tool(p), xy(p)]).toEqual([[5], [6]]);
+    expect(ends(p).slice(-1)).toEqual([[20, 10, 30]]);
+    // G53 X·Y만(공구 축은 제자리 — 경고는 X·Y만)
+    const g53 = parseGcode(`G21 G90 G54 G0 X10 Y10 Z5\nG1 Z-1 F100\nG53 G0 X0 Y0`);
+    expect([tool(g53), xy(g53), ends(g53).slice(-1)]).toEqual([[], [2], [[10, 10, -1]]]);
+    // 회전축만 준 G28(공구 축 Z를 올리지 않고 X·Y 경고도 없음 — 회전축 무시 경고만)
+    const rot = parseGcode(`G21 G90 G17\nG0 G54 X10 Y10 Z5\nG1 Z-1 F100\nG91 G28 A0. C0.\nG90\nG1 X20.\nM30`);
+    // (전: [10, 10, -1] → [10, 10, 30] → [20, 10, 30] — 절삭 X20이 공중에)
+    expect(ends(rot)).toEqual([
+      [10, 10, -1],
+      [20, 10, -1],
+    ]);
+    expect(est(rot).some(Boolean)).toBe(false);
+    expect(rot.warnings).toEqual(['4번 줄: 회전축(A·B·C)은 무시함']);
+    // 축 낱말이 하나도 없는 G28은 전처럼 모든 축(LinuxCNC: 「G28 - makes a rapid move … to the absolute position of the values in parameters 5161-5166」)
+    const all = parseGcode(`G21 G90 G17\nG0 G54 X10 Y10 Z5\nG1 Z-1 F100\nG28\nM30`);
+    expect([tool(all), xy(all)]).toEqual([[3], [3]]);
+    // Heidenhain M91 X·Y만
+    const hh = parseHeidenhain(`0 BEGIN PGM T MM\n1 TOOL CALL 5 Z S3000\n2 L X+20 Y+20 Z+2 R0 FMAX\n3 L Z-3 F200\n4 L X+0 Y+0 R0 FMAX M91\n5 END PGM T MM`);
+    expect([tool(hh), xy(hh), ends(hh).slice(-1)]).toEqual([[], [4], [[20, 20, -3]]]);
+    // Siemens G74 X1=0 Y1=0
+    const sie = parseSiemens(makeSource('G71 G90 G0 X10 Y10 Z5\nG1 Z-1 F100\nG74 X1=0 Y1=0\nM30'));
+    expect([tool(sie), xy(sie)]).toEqual([[], [2]]);
   });
 });
