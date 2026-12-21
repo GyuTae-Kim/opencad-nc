@@ -441,9 +441,22 @@ export class NcWarnings {
 
 // ───────────────────────── 이동 쌓기 ─────────────────────────
 
+/** ES2024 `ArrayBuffer.prototype.transfer`(tsconfig lib가 ES2023이라 형을 따로 — 2024년 3월 앞의 브라우저에는 없다, MDN Baseline) */
+type MovableBuffer = ArrayBuffer & { transfer?: (byteLength: number) => ArrayBuffer };
+
+/**
+ * 형식 배열을 길이 n으로(늘리면 뒤는 0, 줄이면 앞 n개). 548차: 버퍼를 혼자 차지한 배열(쌓는 배열)은 옛 버퍼를 `transfer`로 떼어(길이 0)
+ * 그 자리에서 놓아준다 — 줄이면 앞 n개를 옮기고, 늘리면 새 배열에 복사한 뒤 `transfer(0)`(늘리기를 transfer로 하면 0으로 채운 뒤쪽까지
+ * 메모리를 실제로 잡는다). 전에는 복사한 옛 배열이 쓰레기 수거까지 남아, 마무리(finish)에서 쌓던 배열과 자른 사본이 함께 있었다. `transfer`가 없으면 전처럼 복사
+ */
 function grow<T extends Float64Array | Float32Array | Uint32Array | Int32Array | Uint8Array | Uint16Array | Int16Array>(a: T, n: number): T {
-  const b = new (a.constructor as new (n: number) => T)(n);
+  const buf = a.buffer as MovableBuffer;
+  const C = a.constructor as { new (n: number): T; new (b: ArrayBuffer): T };
+  const own = typeof buf.transfer === 'function' && a.byteOffset === 0 && a.byteLength === buf.byteLength;
+  if (n <= a.length) return own ? new C(buf.transfer!(n * a.BYTES_PER_ELEMENT)) : (a.slice(0, n) as T);
+  const b = new C(n);
   b.set(a);
+  if (own) buf.transfer!(0);
   return b;
 }
 
@@ -632,37 +645,43 @@ export class MoveBuilder {
     this.holeMove[i] = move;
   }
 
-  /** 꼭 맞는 크기로 잘라 모델 배열로 */
+  /**
+   * 꼭 맞는 크기로 잘라 모델 배열로. 548차: 쌓던 배열을 grow로 옮겨(옛 버퍼는 그 자리에서 놓아줌) 빌더도 그 배열을 그대로 든다 —
+   * 마무리 뒤에는 쌓지 않는다(쌓으면 결과 배열이 옮겨져 빈다)
+   */
   finish(): { moves: NcMoves; arcs: NcArcs; holes: NcHoles } {
     const n = this.count;
     const a = this.arcCount;
     const h = this.holeCount;
+    this.cap = n;
+    this.arcCap = a;
+    this.holeCap = h;
     return {
       moves: {
         count: n,
-        kind: this.kind.slice(0, n),
-        points: this.points.slice(0, (n + 1) * 3),
-        line: this.line.slice(0, n),
-        tool: this.tool.slice(0, n),
-        feed: this.feed.slice(0, n),
-        spindle: this.spindle.slice(0, n),
-        arc: this.arc.slice(0, n),
-        flags: this.flags.slice(0, n),
-        wcs: this.wcs.slice(0, n),
-        time: this.time.slice(0, n),
-        modal: this.modal.slice(0, n),
-        hNum: this.hNum.slice(0, n),
-        dNum: this.dNum.slice(0, n),
+        kind: (this.kind = grow(this.kind, n)),
+        points: (this.points = grow(this.points, (n + 1) * 3)),
+        line: (this.line = grow(this.line, n)),
+        tool: (this.tool = grow(this.tool, n)),
+        feed: (this.feed = grow(this.feed, n)),
+        spindle: (this.spindle = grow(this.spindle, n)),
+        arc: (this.arc = grow(this.arc, n)),
+        flags: (this.flags = grow(this.flags, n)),
+        wcs: (this.wcs = grow(this.wcs, n)),
+        time: (this.time = grow(this.time, n)),
+        modal: (this.modal = grow(this.modal, n)),
+        hNum: (this.hNum = grow(this.hNum, n)),
+        dNum: (this.dNum = grow(this.dNum, n)),
       },
-      arcs: { count: a, center: this.arcCenter.slice(0, a * 3), plane: this.arcPlane.slice(0, a), sweep: this.arcSweep.slice(0, a) },
+      arcs: { count: a, center: (this.arcCenter = grow(this.arcCenter, a * 3)), plane: (this.arcPlane = grow(this.arcPlane, a)), sweep: (this.arcSweep = grow(this.arcSweep, a)) },
       holes: {
         count: h,
-        top: this.holeTop.slice(0, h * 3),
-        bottom: this.holeBottom.slice(0, h * 3),
-        line: this.holeLine.slice(0, h),
-        tool: this.holeTool.slice(0, h),
-        cycle: this.holeCycle.slice(0, h),
-        move: this.holeMove.slice(0, h),
+        top: (this.holeTop = grow(this.holeTop, h * 3)),
+        bottom: (this.holeBottom = grow(this.holeBottom, h * 3)),
+        line: (this.holeLine = grow(this.holeLine, h)),
+        tool: (this.holeTool = grow(this.holeTool, h)),
+        cycle: (this.holeCycle = grow(this.holeCycle, h)),
+        move: (this.holeMove = grow(this.holeMove, h)),
       },
     };
   }

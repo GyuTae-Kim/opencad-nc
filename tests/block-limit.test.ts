@@ -496,6 +496,49 @@ describe('이동을 쌓는 자리의 한도', () => {
     expect(b.overflow).toBe(true);
     expect(b.lastX()).toBe(3);
   });
+
+  it('548차: MoveBuilder가 늘리고 마무리할 때 옛 배열을 그 자리에서 놓아준다(ArrayBuffer transfer — 없으면 복사), 결과 값은 같다', () => {
+    const fill = (b: MoveBuilder, n: number): void => {
+      for (let i = 0; i < n; i++) {
+        const a = i % 7 === 6 ? b.pushArc(i, 1, -1, 0, 0.5) : -1;
+        b.push(a >= 0 ? 2 : i % 3, i * 0.5, -i, i % 11, i, i % 4, 100 + i, 1000 + i, i & 3, i % 6, a, i & 7, i % 5, (i % 9) - 1);
+        b.time[i] = i * 0.25;
+        if (i % 50 === 0) b.pushHole([i, 0, 1], [i, 0, -1], i, 1, 81, i);
+      }
+    };
+    const arrays = (r: ReturnType<MoveBuilder['finish']>): number[][] =>
+      [...Object.values(r.moves), ...Object.values(r.arcs), ...Object.values(r.holes)].map((v) => (typeof v === 'number' ? [v] : Array.from(v as ArrayLike<number>)));
+    const N = 1000;
+    // transfer가 있는 엔진(Node 22·24, 요즘 브라우저): 늘릴 때 앞 배열, 마무리할 때 쌓던 배열이 떼어져(길이 0) 수거를 기다리지 않는다
+    const b = new MoveBuilder([0, 0, 0], 4);
+    const first = b.points;
+    fill(b, N);
+    expect(first.length).toBe(0);
+    const held = [b.kind, b.points, b.line, b.tool, b.feed, b.spindle, b.arc, b.flags, b.wcs, b.time, b.modal, b.hNum, b.dNum, b.arcCenter, b.holeTop];
+    expect(held.every((a) => a.length > 0)).toBe(true);
+    const r = b.finish();
+    expect(held.map((a) => a.length)).toEqual(held.map(() => 0));
+    // 결과는 꼭 맞는 길이이고 버퍼도 그만큼(남는 자리 없음)
+    expect([r.moves.count, r.moves.kind.length, r.moves.points.length, r.moves.time.length, r.arcs.count, r.arcs.sweep.length, r.holes.count, r.holes.top.length]).toEqual([N, N, (N + 1) * 3, N, 142, 142, 20, 60]);
+    expect([r.moves.points.buffer.byteLength, r.moves.hNum.buffer.byteLength, r.arcs.center.buffer.byteLength]).toEqual([(N + 1) * 24, N * 2, 142 * 24]);
+    // transfer가 없는 엔진(옛 브라우저)은 전처럼 복사 — 값은 같다
+    const desc = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transfer');
+    expect(desc).toBeDefined();
+    let copied: ReturnType<MoveBuilder['finish']>;
+    try {
+      delete (ArrayBuffer.prototype as { transfer?: unknown }).transfer;
+      const c = new MoveBuilder([0, 0, 0], 4);
+      const p0 = c.points;
+      fill(c, N);
+      expect(p0.length).toBe(15);
+      copied = c.finish();
+    } finally {
+      Object.defineProperty(ArrayBuffer.prototype, 'transfer', desc!);
+    }
+    expect(arrays(copied)).toEqual(arrays(r));
+    expect(r.moves.points[N * 3]).toBe((N - 1) * 0.5);
+    expect(r.moves.dNum[N - 1]).toBe(((N - 1) % 9) - 1);
+  });
 });
 
 /**

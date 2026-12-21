@@ -37,20 +37,33 @@ export const MAX_GRID_NODES = 2_200_000;
 const BLOCK = 8;
 
 /**
- * 소재 상자와 긴 변 칸 수 → 격자. 칸은 정사각형에 가깝게(긴 변 기준), 마디 수가 한도를 넘으면 칸을 키운다
+ * 소재 상자와 긴 변 칸 수 → 격자. 칸은 정사각형에 가깝게(긴 변 기준), 마디 수가 한도를 넘으면 칸을 키운다.
+ * 548차: 키울 때는 한도 안에서 바란 칸 수에 가장 가까운(가장 많은) 긴 변 칸 수로 — 긴 변 칸 수가 늘면 짧은 변 칸 수도 줄지 않아 마디 수가
+ * 함께 늘므로 이분 탐색. 전에는 칸을 1.1배씩 키워, 2048칸을 고른 정사각 소재가 한도 220만 안의 가장 큰 1,482칸이 아니라 1,399칸(약 6% 거침)이었다
  */
 export function gridFor(box: { min: readonly number[]; max: readonly number[] }, longCells: number, maxNodes = MAX_GRID_NODES): GridSpec {
   const w = Math.max(1e-6, box.max[0]! - box.min[0]!);
   const l = Math.max(1e-6, box.max[1]! - box.min[1]!);
+  const long = Math.max(w, l);
   const n = Math.max(8, Math.round(longCells));
-  let cell = Math.max(w, l) / n;
-  let cx = Math.max(1, Math.round(w / cell));
-  let cy = Math.max(1, Math.round(l / cell));
-  while ((cx + 1) * (cy + 1) > maxNodes) {
-    cell *= 1.1;
-    cx = Math.max(1, Math.round(w / cell));
-    cy = Math.max(1, Math.round(l / cell));
+  const cells = (k: number): [number, number] => {
+    const cell = long / k;
+    return [Math.max(1, Math.round(w / cell)), Math.max(1, Math.round(l / cell))];
+  };
+  const fits = ([cx, cy]: [number, number]): boolean => (cx + 1) * (cy + 1) <= maxNodes;
+  let c = cells(n);
+  if (!fits(c)) {
+    // 맞는 가장 큰 긴 변 칸 수 k(lo는 맞고 hi는 넘는다 — 칸 하나면 마디 넷)
+    let lo = 1;
+    let hi = n;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (fits(cells(mid))) lo = mid;
+      else hi = mid;
+    }
+    c = cells(lo);
   }
+  const [cx, cy] = c;
   return { x0: box.min[0]!, y0: box.min[1]!, nx: cx + 1, ny: cy + 1, dx: w / cx, dy: l / cy, top: box.max[2]!, bottom: box.min[2]! };
 }
 
