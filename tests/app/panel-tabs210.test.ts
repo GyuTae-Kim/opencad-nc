@@ -95,7 +95,7 @@ describe('코드 탭 밖 탭 몸통은 정보 탭 조각에서 그린다(210차)
     expect(varRows(p)).toHaveLength(2);
     p.el.querySelector<HTMLButtonElement>('.panel-tab[data-tab="info"]')!.click();
     expect(d.panelTab).toBe('info');
-    expect([...p.body.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['문서', '가공 요약', '보기 선택', '묶음(켜고 끄기)', '해석 경고']);
+    expect([...p.body.querySelectorAll('h3')].map((x) => x.textContent)).toEqual(['문서', '작업 시트', '견주기', '가공 요약', '보기 선택', '묶음(켜고 끄기)', '해석 경고']);
     expect(p.body.querySelector('#panel-groups-title')?.textContent).toBe('묶음(켜고 끄기)');
     expect([...p.body.querySelectorAll('.groups .group-item .name')].map((x) => x.textContent)).toEqual(['구멍']);
     const opt = p.body.querySelector<HTMLInputElement>('label.group-item.opt input')!;
