@@ -203,4 +203,16 @@ describe('571차 회전축 감기 — 손셈', () => {
     expect(plane(-4)).toEqual([]);
     expect(plane(-6)).toEqual(['10번 줄: 급속 이동이 가장 깊은 절삭(Z-5)보다 아래로 내려감']);
   });
+
+  it('573차: LinuxCNC 번호 변수 — 지금 자리 #5420~#5425, 작업 좌표계의 회전축 원점 #5224(G55 #5244), G92의 #5214', () => {
+    const at = (b: string, opts = {}): number[] => last(parseGcode(`G21 G90 G17 G94\n${b}\nM2`, { dialect: 'linuxcnc', initialPosition: [0, 0, 10], rotary: true, ...opts }));
+    // 적어 둔 Z로 돌아감(전에는 빈 값이라 제자리)
+    expect(at('G0 X5 Z20\n#1=#5422\nG0 Z3\nG0 Z#1', { rotary: undefined })).toEqual([5, 0, 20]);
+    expect(at('G0 A90\nG0 X#5423')).toEqual([90, -10, 0]);
+    expect(at('G10 L2 P2 A90\nG0 Z10\nG0 X#5244')).toEqual([90, 0, 10]);
+    expect(at('G10 L2 P2 A30\nG0 Z10\n#5244=[#5244+60]\nG55\nG0 A0')).toEqual([0, -10, 0]);
+    expect(at('G0 A90\nG92 A0\nG0 X#5214 A0')).toEqual([90, -10, 0]);
+    // 감지 않으면 회전축 원점은 전처럼 보통 변수
+    expect(at('#5244=7\nG0 X#5244', { rotary: undefined })).toEqual([7, 0, 10]);
+  });
 });

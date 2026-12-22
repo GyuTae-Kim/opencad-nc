@@ -186,3 +186,34 @@ describe('572차 기울인 작업 평면의 보정 경로', () => {
     expect([Math.max(...xs.map((v) => v[0]!)), Math.min(...xs.map((v) => v[0]!))]).toEqual([5, -35]);
   });
 });
+
+describe('573차 회전축을 감은 각의 보정 경로', () => {
+  const box = 'G0 X-20. Y-20. Z20.\nG1 Z10. F100\nG41 D1 G1 X0 Y-10.\nY30.\nX40.\nY0\nX-10.\nG40 X-20. Y-20.\nG0 Z20.';
+  const run = (b: string): NcProgram => parseGcode(`%\nO1\nG21 G90 G17 G94\nT1 M6\nS1000 M3\n${b}\nM30`, { initialPosition: [0, 0, 50], toolTable: { 1: { radius: 5 } }, rotary: true });
+  /** 보정 경로의 끝점들 — 화면 좌표를 각만큼 거꾸로 돌려 프로그램 좌표로 */
+  const ends = (p: NcProgram, axis = 0, deg = 0): number[][] => {
+    const [i, j, t] = [(axis + 1) % 3, (axis + 2) % 3, (-deg * Math.PI) / 180];
+    return pieces(ncCompPath(p)).map((q) => {
+      const v = [...q.e] as number[];
+      const [a, b] = [v[i]!, v[j]!];
+      v[i] = a * Math.cos(t) - b * Math.sin(t);
+      v[j] = a * Math.sin(t) + b * Math.cos(t);
+      return v;
+    });
+  };
+  const near = (a: number[][], b: number[][]): boolean => b.every((v) => a.some((q) => Math.hypot(...q.map((x, k) => x - v[k]!)) < 1e-6));
+
+  it('A30·A90·A180·A-90·B90에서 각 0의 경로를 그대로 돌린 것과 같다(전에는 화면 XY로 셈해 옆면은 납작하고 밑면은 반대쪽이었다)', () => {
+    const want = ends(run(box));
+    expect(want.length).toBeGreaterThan(6);
+    for (const [w, axis, deg] of [['A30.', 0, 30], ['A90.', 0, 90], ['A180.', 0, 180], ['A-90.', 0, -90], ['B90.', 1, 90], ['C90.', 2, 90]] as const) expect(near(ends(run(`G0 ${w}\n${box}`), axis, deg), want), w).toBe(true);
+  });
+
+  it('면마다 따로 켠 보정은 각각, 보정을 켠 채 돌리면 각이 멈춘 첫 이동부터 새 구간, 돌면서 깎는 동안은 앞 구간 그대로', () => {
+    const c = ncCompPath(run(`${box}\nG0 A90.\n${box}\nG0 A0\n${box}`));
+    expect(c.runs.map((r) => !!r.frame)).toEqual([false, true, false]);
+    const held = ncCompPath(run('G0 X-20. Y-20. Z10.\nG41 D1 G1 X0 Y-10. F100\nY30.\nG0 Z20.\nG0 A90.\nG1 Z10.\nX40.\nG0 A0\nY0\nG40 X-20.'));
+    expect(held.runs.map((r) => !!r.frame)).toEqual([false, true, false]);
+    expect(ncCompPath(run('G0 X-20. Y-20. Z10.\nG41 D1 G1 X0 Y-10. F100\nY30. A10.\nX40. A20.\nG40 X-20. A30.')).runs.map((r) => !!r.frame)).toEqual([false]);
+  });
+});

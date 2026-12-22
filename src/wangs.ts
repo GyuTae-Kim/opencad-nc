@@ -237,7 +237,34 @@ class Values {
   }
 }
 
-function readVariables(entries: { key: string; value: string; comment?: string; line: number }[], nums: Numbers, w?: NcWarnings): MprVariable[] {
+/** 573차: 못 푼 변수 식(뒤에 정의된 변수·판 크기 L·W·T를 씀)을 더 풀리지 않을 때까지 다시 푼다 — 하나라도 풀렸으면 참 */
+function settleVariables(vars: readonly MprVariable[], nums: Numbers): boolean {
+  let any = false;
+  for (let more = true; more; ) {
+    more = false;
+    for (const v of vars) {
+      if (v.value !== undefined) continue;
+      const value = nums.value(v.expr);
+      if (value === undefined) continue;
+      v.value = value;
+      if (nums.get(v.name) === undefined) nums.set(v.name, value);
+      more = any = true;
+    }
+  }
+  return any;
+}
+
+/** 573차: 판 크기까지 안 뒤에 한 번 더 풀고, 그래도 못 푼 것 가운데 판재 값 한도를 넘는 변수를 알린다(380차) */
+function finishVariables(vars: readonly MprVariable[], nums: Numbers, w: NcWarnings): void {
+  settleVariables(vars, nums);
+  for (const v of vars) {
+    // 380차: 판재 값 한도를 넘는 변수는 MPR처럼 「변수 {0} 식 …」으로 알림(그 변수를 쓰는 구멍이 왜 빠지는지)
+    const big = v.value === undefined && nums.tooBig(`변수 ${v.name}`, v.expr);
+    if (big) w.add(big, v.line);
+  }
+}
+
+function readVariables(entries: { key: string; value: string; comment?: string; line: number }[], nums: Numbers, w: NcWarnings): MprVariable[] {
   const out: MprVariable[] = [];
   for (const e of entries) {
     const name = e.key.trim();
@@ -247,14 +274,11 @@ function readVariables(entries: { key: string; value: string; comment?: string; 
     if (value !== undefined) {
       v.value = value;
       nums.set(name, value);
-    } else {
-      // 380차: 판재 값 한도를 넘는 변수는 MPR처럼 「변수 {0} 식 …」으로 알림(그 변수를 쓰는 구멍이 왜 빠지는지)
-      const big = w && nums.tooBig(`변수 ${name}`, e.value);
-      if (big) w.add(big, e.line);
     }
     if (e.comment) v.comment = e.comment;
     out.push(v);
   }
+  if (settleVariables(out, nums)) w.add('뒤에 정의된 변수를 쓰는 변수 식이 있음 — 정의 차례와 상관없이 풀어 계산함');
   return out;
 }
 
@@ -889,6 +913,7 @@ export function parsePgi(input: Uint8Array | ArrayBuffer | string, opts: PanelRe
   nums.set('L', L);
   nums.set('W', W);
   nums.set('T', T);
+  finishVariables(variables, nums, w);
   const outlineEl = xmlChild(panel, 'outlines');
   const corners: { x: number; y: number; bulge: number }[] = [];
   for (const o of outlineEl ? xmlChildren(outlineEl, 'outline') : []) {
@@ -1107,6 +1132,7 @@ export function parseKdtXml(input: Uint8Array | ArrayBuffer | string, opts: Pane
   const variables = readVariables(
     (paramsEl ? xmlChildren(paramsEl, 'Param') : []).map((p) => ({ key: xmlAttr(p, 'Key') ?? '', value: xmlAttr(p, 'Value') ?? '', comment: xmlAttr(p, 'Comment'), line: p.line })),
     nums,
+    w,
   );
   const L = dimension(nums, xmlField(panel, 'PanelLength'), 'L', 'PanelLength');
   const W = dimension(nums, xmlField(panel, 'PanelWidth'), 'W', 'PanelWidth');
@@ -1114,6 +1140,7 @@ export function parseKdtXml(input: Uint8Array | ArrayBuffer | string, opts: Pane
   nums.set('L', L);
   nums.set('W', W);
   nums.set('T', T);
+  finishVariables(variables, nums, w);
   const outlineEl = xmlChild(panel, 'PanelOutline');
   const corners: { x: number; y: number; bulge: number }[] = [];
   for (const o of outlineEl ? xmlChildren(outlineEl, 'Vertex') : []) {

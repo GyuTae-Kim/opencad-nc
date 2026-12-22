@@ -115,7 +115,7 @@ export function pickTarget(d: NcDoc, p: Pick3d): { key: string; label: Mixed } {
     const m = /^mpr-op-(\d+)$/.exec(p.id);
     const i = m ? Number(m[1]) : p.id === 'mpr-hole-centers' || p.id === 'mpr-other-pos' ? p.index : -1;
     const op = i >= 0 ? mprOps(d.scene)[i] : undefined;
-    if (op) return { key: `op:${i}`, label: mix`가공 ${op.index + 1} · ${opLabel(d, op)}${op.enabled ? '' : ' · 꺼짐'}` };
+    if (op) return { key: `op:${i}`, label: mix`가공 ${op.index + 1} · ${op.side ? `${op.side} · ` : ''}${opLabel(d, op)}${op.enabled ? '' : ' · 꺼짐'}` };
   }
   const item = p.kind === 'mesh' || p.kind === 'edge' ? d.scene.meshes.find((x) => x.id === p.id) : p.kind === 'line' ? d.scene.lines.find((x) => x.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
   const name = itemName(d, p.id, item?.name, item?.group);

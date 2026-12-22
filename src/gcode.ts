@@ -19,7 +19,7 @@
  * Fanuc G 코드 체계 B·C는 latheSysCode가 A 체계 코드로 바꿔 읽음, LinuxCNC G70·G71·G72(.1·.2)는 o-코드 윤곽 Q — lathe-g7x.ts),
  * 회전축 감기(rotary — A·B·C를 축 둘레로 감아 공구 끝 경로).
  */
-import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
+import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip } from './emitter';
 import {
@@ -1830,6 +1830,10 @@ export class Runner extends NcEmitter {
     if (ref >= 5041 && ref <= 5043) return this.progCoord(ref - 5041);
     // 570차: LinuxCNC G92·G52의 켜짐과 값(설명서 「Numbered Parameters」) — 전에는 늘 0
     if (ref >= 5210 && ref <= 5213 && this.linuxcnc) return ref === 5210 ? +this.g92On : this.g92Par[ref - 5211]! / this.axScale[ref - 5211]!;
+    if (ref >= 5214 && ref <= 5425 && this.linuxcnc) {
+      const v = this.lcncVar(ref);
+      if (v !== undefined) return v;
+    }
     // 569차: Fanuc의 모달 정보(시스템 변수 표 — #4001 이동·#4002 평면·#4007 보정·#4009 고정 사이클·#4010 복귀·#4107 D·#4109 F·#4111 H·#4119 S). 다른 매크로 판은 지금 블록 값이 200 뒤다.
     // 전에는 #4109·#4119가 빈 값이라 매크로가 되돌리는 `F#12`가 F0이 되었고, 고정 사이클 중의 #4001이 81이었다. G 묶음 번호는 밀링 표라 선반에서는 F·S만
     if (this.dialect === 'fanuc' || this.dialect === 'iso') {
@@ -1878,9 +1882,42 @@ export class Runner extends NcEmitter {
     }
     if (ref <= 0) return;
     if (ref >= 5211 && ref <= 5213 && this.linuxcnc) this.g92Par[ref - 5211] = (v ?? 0) * this.axScale[ref - 5211]!;
+    const ar = v === undefined ? null : this.angRef(ref);
+    if (ar) return this.putAng(ar[1], ar[0], v!, this.pc - 1);
     const m = ref <= 33 ? (f.locals ??= new Map()) : this.globals;
     if (v === undefined) m.delete(ref);
     else m.set(ref, v);
+  }
+
+  /**
+   * 573차: LinuxCNC 번호 변수(설명서 「Numbered Parameters」 — 읽음, 축 차례 X Y Z A B C) — #5420~#5425 지금 좌표계의 지금 자리, #5214~#5216 G92·G52의 회전축 몫,
+   * #5224~#5226(G55 #5244~ …) 작업 좌표계의 회전축 원점. 회전축 값은 감는 동안만 안다. 전에는 빈 값이라 `#1=#5422` 뒤 `G0 Z#1`이 0으로 갔다
+   */
+  private lcncVar(ref: number): number | undefined {
+    if (ref >= 5420 && ref <= 5422) return this.progCoord(ref - 5420);
+    if (!this.rotAxis) return undefined;
+    if (ref >= 5423) return this.ang[ref - 5423]! - this.angOff(ref - 5423);
+    if (ref <= 5216) return this.rot92Par[ref - 5214];
+    const ar = this.angRef(ref);
+    if (!ar) return undefined;
+    // 적지 않은 축은 기준 좌표계와 같다(NaN)
+    const v = this.wcsAng.get(ar[1])?.[ar[0]] ?? NaN;
+    return Number.isNaN(v) ? this.angBase(ar[0]) : v;
+  }
+
+  /** 573차: 작업 좌표계의 회전축 원점 변수 → [A·B·C 차례, 좌표계 번호](LinuxCNC에서 감는 동안만), 아니면 null */
+  private angRef(ref: number): [number, number] | null {
+    if (!this.rotAxis || !this.linuxcnc || ref < 5221 || ref > 5390) return null;
+    const k = ((ref - 5221) % 20) - 3;
+    return k >= 0 && k < 3 ? [k, Math.floor((ref - 5221) / 20)] : null;
+  }
+
+  /** 작업 좌표계 idx의 회전축 k 원점을 deg로. 기준 좌표계의 각은 X·Y·Z처럼(putWcs) 첫 이동 뒤에 바뀌면 옮기지 않고 알린다 */
+  private putAng(idx: number, k: number, deg: number, line: number): void {
+    const at = this.wcsAng.get(idx)?.slice() ?? [NaN, NaN, NaN];
+    if (idx === this.baseIdx() && this.mb.count > 0 && deg !== (at[k]! || 0)) this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
+    at[k] = deg;
+    this.wcsAng.set(idx, at);
   }
 
   protected progCoord(a: number): number {
@@ -2112,7 +2149,7 @@ export class Runner extends NcEmitter {
   }
 
   protected override compFrame(plane: number): number[] | null {
-    return planeFrame(this.xf, plane);
+    return super.compFrame(plane, this.xf);
   }
 
   /**
@@ -3328,12 +3365,8 @@ export class Runner extends NcEmitter {
     if (this.rotAxis)
       for (let k = 0; k < 3; k++) {
         if (!blk.has[k]) continue;
-        const at = this.wcsAng.get(idx)?.slice() ?? [NaN, NaN, NaN];
-        const was = at[k]! || 0;
-        at[k] = l === 2 || far ? blk.val[k]! + (flat ? 0 : was) : this.ang[k]! + this.angBase(k) - this.rot92[k]! - this.rot52[k]! - blk.val[k]!;
-        // 기준 좌표계의 각은 X·Y·Z처럼(putWcs) 첫 이동 뒤에 바뀌면 옮기지 않고 알린다
-        if (isBase && this.mb.count > 0 && at[k] !== was) this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
-        this.wcsAng.set(idx, at);
+        const was = this.wcsAng.get(idx)?.[k] || 0;
+        this.putAng(idx, k, l === 2 || far ? blk.val[k]! + (flat ? 0 : was) : this.ang[k]! + this.angBase(k) - this.rot92[k]! - this.rot52[k]! - blk.val[k]!, line);
       }
     for (let a = 0; a < 3; a++) {
       const L = AXIS_LETTER[a]!;

@@ -515,6 +515,48 @@ describe('판별·장면·화면', () => {
   });
 });
 
+describe('573차 판재 값 손셈', () => {
+  const pgi = (params: string, body: string, attr = 'length="600" width="400" thickness="18"'): string => `<pgi><params>${params}</params><panel ${attr}>${body}</panel></pgi>`;
+  const param = (k: string, v: string): string => `<param key="${k}" value="${v}" description=""/>`;
+  const hole = (x: string, y: string): string => `<hole enable="1" no="1" x="${x}" y="${y}" z="0" xi="0" yi="0" zi="0" direction="z-" diameter="5" depth="13"/>`;
+  const kdt = (params: string, x: string): string =>
+    `<KDTPanelFormat><PANEL><PanelLength>600</PanelLength><PanelWidth>400</PanelWidth><PanelThickness>18</PanelThickness><Params>${params}</Params></PANEL><CAD><TypeNo>1</TypeNo><TypeName>Vertical Hole</TypeName><X1>${x}</X1><Y1>50</Y1><Depth>13</Depth><Diameter>5</Diameter><Enable>1</Enable></CAD></KDTPanelFormat>`;
+  const at = (p: MprPart): number[][] => p.operations.flatMap((o) => (o as MprDrillOp).holes ?? []).map((h) => [h.start[0], h.start[1]]);
+
+  it('PGI·XML 변수: 뒤에 정의된 변수와 판 크기 L·W·T를 쓰는 식도 풀린다(전에는 그 구멍이 해석 실패)', () => {
+    const late = parsePgi(pgi(param('A', 'B*2') + param('B', '25'), hole('A', 'B')));
+    expect(at(late)).toEqual([[50, 25]]);
+    expect(late.warnings).toEqual(['뒤에 정의된 변수를 쓰는 변수 식이 있음 — 정의 차례와 상관없이 풀어 계산함']);
+    const size = parsePgi(pgi(param('S', 'L/6') + param('R', 'S+W/4'), hole('S', 'R')));
+    expect([at(size), size.warnings]).toEqual([[[100, 200]], []]);
+    const xml = parseKdtXml(kdt('<Param Key="S" Value="L/6" Comment=""/>', 'S'));
+    expect([at(xml), xml.warnings]).toEqual([[[100, 50]], []]);
+    // 판 크기 자체가 뒤에 정의된 변수여도, 서로를 부르는 두 식은 풀지 않고 끝난다
+    const own = parsePgi(pgi(param('L', 'K*2') + param('K', '300') + param('P', 'Q') + param('Q', 'P'), hole('K', '50'), 'width="400" thickness="18"'));
+    expect([own.workpiece!.length, at(own), own.variables.map((v) => v.value)]).toEqual([600, [[300, 50]], [600, 300, undefined, undefined]]);
+  });
+
+  it('판재 값 한도를 넘는 변수는 PGI·XML 모두 한 번 알린다(380차 — 전에는 XML만 말없이)', () => {
+    const one = [expect.stringContaining('변수 S 식')];
+    expect(parsePgi(pgi(param('S', '1e300'), hole('10', '10'))).warnings).toEqual(one);
+    expect(parseKdtXml(kdt('<Param Key="S" Value="1e300" Comment=""/>', '10')).warnings).toEqual(one);
+  });
+
+  it('MPR 옆면·아랫면 구멍의 면 이름이 가공 자료와 고른 가공 요약에(PGI·XML은 이름에 이미 있음)', () => {
+    const drill = (id: number, name: string, v: string): string => `<${id} \\${name}\\\nDU="8"\nTI="12"\n${v}\n`;
+    const h = (xa: number, ya: number, bm: string): string => drill(103, 'BohrHoriz', `XA="${xa}"\nYA="${ya}"\nZA="9"\nBM="${bm}"`);
+    const mpr = `[H\nVERSION="4.0"\nINCH="0"\n<100 \\WerkStck\\\nLA="600"\nBR="400"\nDI="18"\n${drill(102, 'BohrVert', 'XA="50"\nYA="50"\nBM="LS"')}${h(0, 50, 'XP')}${h(600, 50, 'XM')}${h(50, 0, 'YP')}${h(50, 400, 'YM')}${drill(131, 'UfluBohr', 'XA="50"\nYA="50"')}!\n`;
+    const d = createDoc('a.mpr', 1, parseForView('a.mpr', enc.encode(mpr)));
+    const sides = [undefined, '왼쪽면', '오른쪽면', '앞면', '뒷면', '아랫면'];
+    expect(mprOps(d.scene).map((o) => o.side)).toEqual(sides);
+    d.selKey = '1';
+    expect(plainText(selectionSummary(d))).toBe('가공 2 · 왼쪽면 · BohrHoriz');
+    for (const lang of ['en', 'ja', 'zh-CN', 'de']) for (const s of sides.slice(1)) expect(translate(`가공 2 · ${s}`, lang)).not.toMatch(/[가-힣]/);
+    // PGI는 앱이 지은 이름에 면이 있어 거듭 적지 않는다
+    expect(mprOps(createDoc('b.pgi', 1, parseForView('b.pgi', enc.encode(PGI))).scene).every((o) => o.side === undefined)).toBe(true);
+  });
+});
+
 describe('546차 요소 수로 거절하지 않음(사용자 원칙 2026-11-02 — 크기로 거절하지 않고 기기가 담지 못하면 메모리 부족으로 알림)', () => {
   // 전에는 XML 요소가 20만 개를 넘으면 「XML을 읽지 못했습니다: XML 요소가 200000개를 넘음」으로 파일을 통째로 열지 않았다(구멍 199,000개 판은 열림).
   // 요소 수는 글 길이를 넘지 못해(요소 하나에 넉 자 이상) 값 하나로 불어나는 쓰레기 길이가 아니다

@@ -103,11 +103,12 @@ export function affinePlane(m: Affine | null, plane: number): { keeps: boolean; 
 
 /**
  * 572차: 변환 m이 평면 plane을 기울이면 그 기운 평면의 축(3×3 행 우선, 열 = 프로그램 x·y·z 축이 화면에서 가는 쪽 — 길이 1, 서로 수직), 기울이지 않으면 null.
- * 평면 안 두 축은 대칭이 섞여도 프로그램 축 그대로라, 이 축으로 읽은 좌표에서는 왼쪽·오른쪽이 프로그램과 같다
+ * 평면 안 두 축은 대칭이 섞여도 프로그램 축 그대로라, 이 축으로 읽은 좌표에서는 왼쪽·오른쪽이 프로그램과 같다.
+ * 573차: turned = 회전축이 감긴 변환 — 밑으로 뒤집힌 자리(A180)도 평면은 그대로이지만 공구가 아래에서 보므로 축을 준다
  */
-export function planeFrame(m: Affine | null, plane: number): number[] | null {
-  if (!m || affinePlane(m, plane).keeps) return null;
+export function planeFrame(m: Affine | null, plane: number, turned = false): number[] | null {
   const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
+  if (!m || (affinePlane(m, plane).keeps && !(turned && m[a2 * 4]! < 0))) return null;
   const u = [m[a0]!, m[3 + a0]!, m[6 + a0]!];
   const v = [m[a1]!, m[3 + a1]!, m[6 + a1]!];
   const unit = (q: number[]): void => {
