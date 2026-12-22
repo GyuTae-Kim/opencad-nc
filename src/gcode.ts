@@ -4788,6 +4788,15 @@ export class Runner extends NcEmitter {
     return (blk.dot[L] ? v : v / (this.blockInch ? 10000 : 1000)) * this.scale;
   }
 
+  /**
+   * 568차: 선반 복합 사이클의 절입·비키기·테이퍼(G71·G72 첫 블록 U/W·R, G74·G75 R, G76 둘째 블록 R)의 크기 — 소수점 없이 100 이상이면 P·Q처럼 최소 입력 단위다
+   * (100 mm를 비키는 일은 없다). 전에는 `G74 R1000`이 1000 mm를 물러났다
+   */
+  protected stepVal(blk: Block, L: number): number {
+    const v = Math.abs(blk.val[L]!);
+    return !blk.dot[L] && v >= 100 ? this.incVal(blk, L) : v * this.scale;
+  }
+
   /** 선반 복합 사이클·좌표 설정 */
   protected latheCmd(c: number, blk: Block, line: number): void {
     if (!this.fanucLathe && c >= 700 && c < 730) return this.linuxG7x(c, blk, line);
@@ -5206,8 +5215,8 @@ export class Runner extends NcEmitter {
         this.g73 = [blk.has[LU] ? blk.val[LU]! * this.scale : this.g73[0], blk.has[LW] ? blk.val[LW]! * this.scale : this.g73[1], blk.has[LR] ? Math.max(1, Math.round(blk.val[LR]!)) : this.g73[2]];
       } else {
         const dL = code === 710 ? LU : LW;
-        if (blk.has[dL]) this.roughD = Math.abs(blk.val[dL]!) * this.scale;
-        if (blk.has[LR]) this.roughE = Math.abs(blk.val[LR]!) * this.scale;
+        if (blk.has[dL]) this.roughD = this.stepVal(blk, dL);
+        if (blk.has[LR]) this.roughE = this.stepVal(blk, LR);
       }
       return;
     }
@@ -5352,7 +5361,7 @@ export class Runner extends NcEmitter {
   protected peckCycle(code: number, blk: Block, line: number): void {
     const hasT = blk.has[LX] || blk.has[LU] || blk.has[LZ] || blk.has[LW];
     if (!hasT) {
-      if (blk.has[LR]) this.peckE = Math.abs(blk.val[LR]!) * this.scale;
+      if (blk.has[LR]) this.peckE = this.stepVal(blk, LR);
       return;
     }
     const t = this.targets(blk, false);
@@ -5366,7 +5375,7 @@ export class Runner extends NcEmitter {
     const pD = blk.has[pL] ? this.incVal(blk, pL) : 0;
     const qD = blk.has[qL] ? this.incVal(blk, qL) : 0;
     const e = one ? this.peckE || this.peck : this.peckE;
-    const relief = one ? this.peckD : blk.has[LR] ? Math.abs(blk.val[LR]!) * this.scale : 0;
+    const relief = one ? this.peckD : blk.has[LR] ? this.stepVal(blk, LR) : 0;
     // 쪼는 축(G74 = Z, G75 = X)과 옮기는 축
     const zPeck = code === 740;
     const step = zPeck ? qD : pD;
@@ -5454,7 +5463,8 @@ export class Runner extends NcEmitter {
           this.thread.a = p % 100;
         }
         if (blk.has[LQ]) this.thread.dmin = this.incVal(blk, LQ);
-        if (blk.has[LR]) this.thread.d = Math.abs(blk.val[LR]!) * this.scale;
+        // 568차: 소수점 없는 R도 Q처럼 최소 입력 단위(R50 = 0.05) — 전에는 50 mm로 읽어 거친 절입이 모두 사라지고 끝 깊이를 한 번에 깎았다
+        if (blk.has[LR]) this.thread.d = this.incVal(blk, LR);
         return;
       }
       // 한 블록 꼴(Haas·Fanuc 10/11): 좌표 블록에 K(나사 높이)나 D(첫 절입) — 두 블록 꼴 둘째 블록은 K·D를 쓰지 않는다
@@ -5462,7 +5472,7 @@ export class Runner extends NcEmitter {
       const t = this.targets(blk, false);
       xt = t[0]!;
       zt = t[2]!;
-      taper = blk.has[LR] ? blk.val[LR]! * this.scale : 0;
+      taper = blk.has[LR] ? Math.sign(blk.val[LR]!) * this.stepVal(blk, LR) : 0;
       k = blk.has[LP] ? this.incVal(blk, LP) : 0;
       const d1 = blk.has[LQ] ? this.incVal(blk, LQ) : k;
       sg = xt < xs ? 1 : -1; // 바깥나사면 산(xt + k)에서 안쪽으로

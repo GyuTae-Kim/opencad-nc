@@ -302,6 +302,24 @@ describe('선반 나사·황삭 사이클의 값(566차 — 손셈)', () => {
     expect(starts('G76 P010060 Q100 R0', 'G76 X16. Z-20. R-1. P2000 Q500 F2.')[2]).toBe('급7.048,2.845');
   });
 
+  it('소수점 없는 R·U는 P·Q처럼 최소 입력 단위: G76 R50 = 0.05, G74·G75·G71의 R500 = 0.5 — 전에는 50 mm·500 mm로 읽어 거친 절입이 사라지고 수백 mm를 물러났다(568차 검토)', () => {
+    const same = (a: string, b: string, at = 'X24. Z4.'): void => {
+      const [p, q] = [a, b].map((t) => lathe(`O1\nG21 G97 G99 S500 M3\nT0101\nG0 ${at}\n${t}\nM30`)) as [NcProgram, NcProgram];
+      expect(p.moves.count, a).toBeGreaterThan(5);
+      expect([a, xz(p)]).toEqual([a, xz(q)]);
+    };
+    const t2 = 'G76 X16. Z-20. P2000 Q500 F2.';
+    expect(depth(two('G76 P020060 Q100 R50', t2), 6, 10)).toEqual(depth(two('G76 P020060 Q100 R0.05', t2), 6, 10));
+    expect(depth(two('G76 P020060 Q100 R50', t2), 6, 10).length).toBe(16);
+    same(`G76 P010060 Q100 R0\n${t2.replace('P2000', 'R-1000 P2000')}`, `G76 P010060 Q100 R0\n${t2.replace('P2000', 'R-1. P2000')}`);
+    same('G74 R1000\nG74 Z-20. Q8000 F0.1', 'G74 R1.\nG74 Z-20. Q8000 F0.1', 'X0 Z2.');
+    same('G75 R500\nG75 X10. Z-4. P2000 Q3000 R200 F0.1', 'G75 R0.5\nG75 X10. Z-4. P2000 Q3000 R0.2 F0.1');
+    const n = 'G71 P1 Q2 U0.5 W0.1 F0.2\nN1 G0 X10.\nG1 Z-10.\nN2 X24.';
+    same(`G71 U2000 R500\n${n}`, `G71 U2. R0.5\n${n}`);
+    // 100보다 작은 정수는 전처럼 mm(전자계산기 꼴 입력)
+    same(`G71 U2 R1\n${n}`, `G71 U2. R1.\n${n}`);
+  });
+
   it('G71·G72 I형: 첫 층은 시작점에서 다듬질 여유만큼 옮긴 자리에서 재고, 절입은 ns 블록이 G0이면 급속·G1이면 이송 — 전에는 시작점에서 재고 늘 급속', () => {
     const g71 = (ns: string): string[] => mv(lathe(`O1\nG21 G97 G99 S500 M3\nT0101\nG0 X42. Z2.\nG71 U4. R0.5\nG71 P1 Q2 U0.4 W0.1 F0.2\nN1 ${ns} X20.\nG1 Z-20.\nN2 X42.\nM30`), 6);
     // Ø42 + 0.4 → 42.4에서 8씩: Ø34.4·Ø26.4, 그 뒤 윤곽 Ø20.4
