@@ -72,6 +72,12 @@ export interface NcCompPath {
 }
 
 const EPS = 1e-7;
+/**
+ * 575차: 좌표를 소수 셋째 자리(인치는 넷째)로 적은 것이 만드는 어긋남의 한도(mm) — 끝점과 중심이 저마다 반 자리씩 어긋난 만큼(mm 0.0014, 인치 0.0036).
+ * 이만큼은 윤곽의 뜻이 아니라 적은 자리다: 접한 이음의 틈 · 공구와 같은 반지름 · 옮긴 뒤 길이가 0이 된 직선을 이 안에서 본다.
+ * 전에는 1e-7이라, 반지름이 공구와 같은 모서리를 소수 셋째 자리로 적으면 놓인 각에 따라 「간섭 가능」이 뜨기도 뜨지 않기도 했다
+ */
+const ROUNDING = 0.004;
 const TAU = Math.PI * 2;
 
 interface El {
@@ -240,6 +246,17 @@ function intersect(A: El, B: El, sr: number, P: P2): P2 | null {
   return best;
 }
 
+/**
+ * 옮긴 두 끝이 만나지 않는 것이 좌표를 적은 자리(ROUNDING) 때문인지: 벌어진 틈이 그 안이거나, 이미 「작거나 같음」으로 알린 원호의 접한 이음이다.
+ * 짧은 직선을 이은 오목한 곡선은 꺾임이 작아도 틈이 커서 여기 들지 않는다(진짜 간섭)
+ */
+function written(A: El, B: El, sr: number, gap: number, cross: number, dot: number): boolean {
+  if (gap <= ROUNDING) return true;
+  if (!((A.arc && reach(A, true, sr) <= ROUNDING) || (B.arc && reach(B, false, sr) <= ROUNDING))) return false;
+  const span = (el: El, end: boolean): number => (el.arc ? Math.hypot((end ? el.eu : el.su) - el.cu, (end ? el.ev : el.sv) - el.cv) : Math.hypot(el.eu - el.su, el.ev - el.sv));
+  return dot > 0 && Math.abs(cross) <= ROUNDING * (1 / span(A, true) + 1 / span(B, false));
+}
+
 type Join = { arc: true; cu: number; cv: number; sweep: number } | { arc: false } | null;
 
 /** 모서리 처리: A의 새 끝, B의 새 시작, 둘 사이를 잇는 것 */
@@ -258,7 +275,7 @@ function corner(A: El, B: El, sr: number, sigma: number): { aEnd: P2; bStart: P2
   }
   const x = intersect(A, B, sr, [A.eu, A.ev]);
   if (x) return { aEnd: x, bStart: x, join: null, gouge: false };
-  return { aEnd: oa, bStart: ob, join: { arc: false }, gouge: true };
+  return { aEnd: oa, bStart: ob, join: { arc: false }, gouge: !written(A, B, sr, Math.hypot(oa[0] - ob[0], oa[1] - ob[1]), cross, dot) };
 }
 
 class PieceBuf {
@@ -440,7 +457,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
       if (el.arc) {
         const R = Math.hypot(el.su - el.cu, el.sv - el.cv);
         const k2 = el.sweep > 0 ? 1 : -1;
-        if (R - sigma * r * k2 <= EPS) W(`안쪽 원호 반지름(${round(R)})이 공구 반지름(${round(r)})보다 작거나 같음 — 보정 경로가 뒤집힘`, m.line[el.m]!);
+        if (R - sigma * r * k2 <= ROUNDING) W(`안쪽 원호 반지름(${round(Math.min(R, r))})이 공구 반지름(${round(r)})보다 작거나 같음 — 보정 경로가 뒤집힘`, m.line[el.m]!);
       }
       els.push(el);
     }
@@ -516,7 +533,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
       if (!el.arc) {
         const dx = end[0] - start[0];
         const dy = end[1] - start[1];
-        if (dx * (el.eu - el.su) + dy * (el.ev - el.sv) < -EPS) {
+        if (dx * (el.eu - el.su) + dy * (el.ev - el.sv) < -ROUNDING * Math.hypot(el.eu - el.su, el.ev - el.sv)) {
           gouges++;
           W('보정한 직선이 거꾸로 됨(요소가 공구 지름보다 짧음) — 간섭 가능', m.line[el.m]!);
         }
@@ -526,7 +543,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
         const s0 = change && !q ? sigma * Math.abs(radiusOf(carry!.run)) : sr;
         const half = reach(el, false, s0) < 0 === reach(el, true, sr) < 0 ? 0 : Math.PI;
         const sw = el.sweep + turned(el, true, end, sr) - turned(el, false, start, s0) + Math.sign(el.sweep) * half;
-        const gone = Math.max(Math.hypot(start[0] - el.cu, start[1] - el.cv), Math.hypot(end[0] - el.cu, end[1] - el.cv)) <= EPS;
+        const gone = Math.max(Math.hypot(start[0] - el.cu, start[1] - el.cv), Math.hypot(end[0] - el.cu, end[1] - el.cv)) <= ROUNDING;
         // 반지름이 공구와 같은 안쪽 원호는 중심 한 점으로 줄어든다(위의 「작거나 같음」 알림만)
         if (gone) buf.line(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew);
         else if (Math.sign(sw) !== Math.sign(el.sweep) || Math.abs(sw) < 1e-9) {

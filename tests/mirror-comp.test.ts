@@ -377,22 +377,27 @@ describe('공구보다 작은 안쪽 원호(575차): 답이 놓인 각에 따라
   };
   type Seg = [g: number, x: number, y: number, cx?: number, cy?: number];
   /** 윤곽을 d도 돌려 적고(중심은 IJ) 보정 경로의 알림과 호의 중심각을 읽는다 */
-  const at = (side: 41 | 42, segs: Seg[], d: number, r = 4): string => {
+  const comp = (side: 41 | 42, segs: Seg[], d: number, r = 4, dig = 9): NcCompPath => {
+    const f = (v: number): string => v.toFixed(dig);
     let [px, py] = rot(-40, 0, d);
-    const out = [`G0 X${px.toFixed(9)} Y${py.toFixed(9)}`];
+    const out = [`G0 X${f(px)} Y${f(py)}`];
     segs.forEach(([g, x, y, cx, cy], k) => {
       const e = rot(x, y, d);
-      let l = `${k ? '' : `G${side} D1 F100 `}G${g} X${e[0].toFixed(9)} Y${e[1].toFixed(9)}`;
+      let l = `${k ? '' : `G${side} D1 F100 `}G${g} X${f(e[0])} Y${f(e[1])}`;
       if (cx !== undefined) {
         const c = rot(cx, cy!, d);
-        l += ` I${(c[0] - px).toFixed(9)} J${(c[1] - py).toFixed(9)}`;
+        l += ` I${f(c[0] - px)} J${f(c[1] - py)}`;
       }
       out.push(l);
       [px, py] = e;
     });
     const e = rot(0, 80, d);
-    const c = ncCompPath(parseGcode(makeSource(`G21 G90 G17\nT1 M6\nS1000 M3\n${out.join('\n')}\nG40 G1 X${e[0].toFixed(9)} Y${e[1].toFixed(9)}\nM30`), { toolTable: { 1: { radius: r } } }));
-    return JSON.stringify([c.warnings.map((w) => w.replace(/^\d+번 줄: /, '')).sort(), Array.from(c.sweep).filter(Boolean).map(deg)]);
+    return ncCompPath(parseGcode(makeSource(`G21 G90 G17\nT1 M6\nS1000 M3\n${out.join('\n')}\nG40 G1 X${f(e[0])} Y${f(e[1])}\nM30`), { toolTable: { 1: { radius: r } } }));
+  };
+  const said = (c: NcCompPath): string[] => c.warnings.map((w) => w.replace(/^\d+번 줄: /, '')).sort();
+  const at = (side: 41 | 42, segs: Seg[], d: number): string => {
+    const c = comp(side, segs, d);
+    return JSON.stringify([said(c), Array.from(c.sweep).filter(Boolean).map(deg)]);
   };
   const SHAPES: Record<string, [41 | 42, Seg[]]> = {
     접함: [41, [[1, -20, 20], [1, 20, 20], [3, 23, 23, 20, 23], [1, 23, 40]]],
@@ -408,5 +413,26 @@ describe('공구보다 작은 안쪽 원호(575차): 답이 놓인 각에 따라
       answers.set(a, [...(answers.get(a) ?? []), d]);
     }
     expect([...answers.values()].map((v) => v.length)).toEqual([24]);
+  });
+  // 실제 프로그램은 소수 셋째 자리로 적는다. 접한 모서리도 0.001 mm쯤 어긋나, 반지름이 공구와 같은 모서리가 각에 따라 「간섭 가능」이 되었다
+  const pocket = (r: number): Seg[] => [[1, 30 - r, 0], [3, 30, r, 30 - r, r], [1, 30, 20 - r], [3, 30 - r, 20, 30 - r, 20 - r], [1, r, 20], [3, 0, 20 - r, r, 20 - r], [1, 0, r], [3, r, 0, r, r], [1, 15, 0]];
+  const kinds = (side: 41 | 42, segs: Seg[], dig: number, r = 4): string[] => {
+    const all = new Set<string>();
+    for (let d = 0.37; d < 360; d += 7) all.add([...new Set(said(comp(side, segs, d, r, dig)).map((w) => w.replace(/\([\d.]+\)/g, '')))].join('|'));
+    return [...all];
+  };
+  const SMALL = '안쪽 원호 반지름이 공구 반지름보다 작거나 같음 — 보정 경로가 뒤집힘';
+  it.each([[3, 1], [3, 3], [3, 4], [4, 4], [6, 4]])('소수 %i자리로 적은 주머니(모서리 반지름 %i, 공구 4)는 어느 각에서나 「작거나 같음」만', (dig, r) => {
+    expect(kinds(41, pocket(r), dig)).toEqual([SMALL]);
+  });
+  it('공구보다 큰 모서리는 소수 셋째 자리로 적어도 어느 각에서나 알림이 없다', () => {
+    expect(kinds(41, pocket(5), 3)).toEqual(['']);
+  });
+  it('짧은 직선을 이은 오목한 곡선과 공구보다 좁은 홈은 셋째 자리로 적어도 늘 간섭으로 알린다', () => {
+    const curve: Seg[] = [[1, 0, 0], [1, 20, 0]];
+    for (let k = 1; k <= 30; k++) curve.push([1, 20 + 2 * Math.sin((k * Math.PI) / 60), 2 - 2 * Math.cos((k * Math.PI) / 60)]);
+    curve.push([1, 22, 30]);
+    for (const said of kinds(41, curve, 3)) expect(said).toMatch(/간섭/);
+    for (const said of kinds(41, [[1, 0, 0], [1, 20, 0], [1, 20, 2], [1, 0, 2]], 3)) expect(said).toMatch(/간섭/);
   });
 });
