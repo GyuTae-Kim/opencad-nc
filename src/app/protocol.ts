@@ -94,6 +94,8 @@ export interface NcPayload {
     dNum: Int16Array;
     arc: Int32Array;
   };
+  /** 프로그램이 값을 준 공구 길이 보정 — [이동 번호, H 번호, 길이]를 이어 적음(model.ts hLengths) */
+  hLengths?: number[];
   /** 호 표(중심·평면·중심각) */
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   /** 이동마다 끝난 시각(초, 누적) */

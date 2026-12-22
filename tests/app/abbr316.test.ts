@@ -112,7 +112,7 @@ const ABBR: readonly Abbr[] = [
   ['A1', 'F(이송 속도)', 'src/app/doc-late.ts', 'parts.push(`F${fmtFeed(m.feed[i]!)}', '고침 — 상태 줄 풍선 글 K1'],
   ['A2', 'S·M3·M4(주축 회전수)', 'src/app/doc-late.ts', 'parts.push(sp > 0 ? `S${rpm} M3`', '고침 — K1'],
   ['A3', 'T(공구) — 상태 줄', 'src/app/doc.ts', '`T${t}`', '고침 — K1(공구 표·깎기 표는 열 머리 「번호」 둘레 글로 지킴)'],
-  ['A4', 'G43 H(공구 길이 보정)', 'src/app/doc-late.ts', '`G43${h >= 0 ? ` H${h}`', '고침 — K1'],
+  ['A4', 'G43 H(공구 길이 보정)', 'src/app/doc-late.ts', '`G43${h >= 0 ? ` H${h}${hl}`', '고침 — K1'],
   ['A5', 'G41/G42 D(반경 보정)', 'src/app/doc-late.ts', '`G41${dd >= 0 ? ` D${dd}`', '고침 — K1'],
   ['A6', 'G54~G59(작업 좌표계)', 'src/app/doc-late.ts', 'if (idx <= 5) return `G${54 + idx}`', '고침 — K1'],
   ['A7', 'G90/G91(절대/증분)', 'src/app/doc-late.ts', "md & MODAL_INC ? 'G91' : 'G90'", '고침 — K1'],

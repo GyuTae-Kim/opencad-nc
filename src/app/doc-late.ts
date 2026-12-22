@@ -234,7 +234,12 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   const t = m.tool[i]!;
   const h = m.hNum[i]!;
   const dd = m.dNum[i]!;
-  const tl = [t >= 0 ? toolLabel(nc, t) : '공구 없음', fl & FLAG_TOOL_LENGTH ? `G43${h >= 0 ? ` H${h}` : ''}` : '', fl & FLAG_COMP_LEFT ? `G41${dd >= 0 ? ` D${dd}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${dd >= 0 ? ` D${dd}` : ''}` : ''].filter(Boolean);
+  // 567차: 글이 G10으로 그 H의 길이를 적었으면 값도 — 「G43 H1(120.5)」(이송의 「F0.1(G95)」 꼴)
+  const hs = nc.hLengths ?? [];
+  let hAt = hs.length - 3;
+  while (hAt >= 0 && hs[hAt]! > i) hAt -= 3;
+  const hl = hAt >= 0 && hs[hAt + 1] === h ? `(${fmtNum(hs[hAt + 2]!)})` : '';
+  const tl = [t >= 0 ? toolLabel(nc, t) : '공구 없음', fl & FLAG_TOOL_LENGTH ? `G43${h >= 0 ? ` H${h}${hl}` : ''}` : '', fl & FLAG_COMP_LEFT ? `G41${dd >= 0 ? ` D${dd}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${dd >= 0 ? ` D${dd}` : ''}` : ''].filter(Boolean);
   const md = m.modal[i]!;
   const g: string[] = [wcsLabel(m.wcs[i]!, nc.dialect), md & MODAL_INC ? 'G91' : 'G90', ['G17', 'G18', 'G19'][md & MODAL_PLANE] ?? 'G17'];
   if (md & MODAL_POLAR) g.push('G16');

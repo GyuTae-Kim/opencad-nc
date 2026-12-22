@@ -385,6 +385,8 @@ export interface NcProgram {
   latheSystem?: NcLatheSystem;
   /** 회전축(A·B·C) 낱말이 있었는지 */
   rotaryAxes?: boolean;
+  /** 프로그램이 G10으로 값을 준 공구 길이 보정을 켠 자리: [이동 번호, H 번호, 길이(표시 단위)]를 이어 적음(567차) */
+  hLengths?: number[];
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */

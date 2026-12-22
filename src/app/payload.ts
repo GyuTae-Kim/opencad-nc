@@ -72,6 +72,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     units: p.units,
     ...(p.latheSystem ? { latheSystem: p.latheSystem } : {}),
     ...(p.lathe ? { lathe: true } : {}),
+    ...(p.hLengths ? { hLengths: p.hLengths } : {}),
     source: p.source,
     moves: { count: m.count, kind: m.kind, points: m.points, line: m.line, tool: m.tool, feed: m.feed, spindle: m.spindle, flags: m.flags, wcs: m.wcs, modal: m.modal, hNum: m.hNum, dNum: m.dNum, arc: m.arc },
     arcs: { center: p.arcs.center, plane: p.arcs.plane, sweep: p.arcs.sweep },

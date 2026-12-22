@@ -1010,6 +1010,43 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
 }
 
 /**
+ * 567차: Fanuc 계열 선반만의 꼴에 더하는 점수. 전에는 G96~G99·G18·U·W·G71 P Q가 없는 짧은 선반 글(T0101과 G76·G92·G90·G94·G74·G75·G32만)이 밀링으로 읽혀 X 지름이
+ * 두 배였고, 나사가 보링 구멍으로 그려지거나 빠졌다. 공구 교환 M6·길이 보정 G43·G44가 있으면 밀링이라 0(Y 낱말·G17은 부른 쪽이 빼고, G90·G94·G74·G75의 뜻이 다른 Sinumerik 글은 부른 쪽이 보지 않는다). 이동 G0~G3이 함께 있는 줄은 보지 않는다
+ * - 4: 좌표 없는 G76 P######(두 블록 꼴 첫 블록)·R 없는 G76 X Z K D(한 블록 꼴 — 밀링 G76은 R 점을 적고 D가 없다), G75와 P·Q·I·K, G32 Z F, R 없는 G74 Z Q·K(소수점)나
+ *   좌표 없는 G74 R 뒤의 G74 Z, G92 X Z F(리드 25까지 — 좌표 설정에는 F가 없다), G90·G94 X Z F(1 밑 — 회전당 이송)
+ * - 2: 공구대 자리와 보정 번호를 함께 적은 T0101·T0303·T0100(T 네 자리의 2에 더해 그것만으로 선반 — 밀링 드릴 사이클 G73·G81~G89가 있으면 아님), 최고 회전수 G50 S
+ */
+function turningMarks(code: string): number {
+  if (/(?:^|[^A-Z0-9.#])(?:M\s*0?6|G\s*4[34])(?![\d.])/im.test(code)) return 0;
+  let score = 0;
+  let peckR = false;
+  for (const [t] of code.matchAll(/^.*G\s*(?:32|50|7[456]|9[024])(?![\d.]).*$/gim)) {
+    const codes = new Set(Array.from(t.matchAll(/(?:^|[^A-Z0-9.#])G\s*(\d+)(?![\d.])/gi), (m) => +m[1]!));
+    const g = (n: number): boolean => codes.has(n);
+    if (g(0) || g(1) || g(2) || g(3)) continue;
+    // 낱말 → 값(같은 글자는 처음 것, 변수·식은 없는 것으로)
+    const words = new Map(Array.from(t.matchAll(/(?:^|\s)([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))/gi), (m) => [m[1]!.toUpperCase(), +m[2]!] as const).reverse());
+    const has = (L: string): boolean => words.has(L);
+    const x = has('X') || has('U');
+    const z = has('Z') || has('W');
+    const f = words.get('F') ?? 0;
+    if (g(50) && has('S')) score = Math.max(score, 2);
+    if (g(74) && !x && !z && has('R')) peckR = true;
+    if (
+      (g(76) && (x || z ? x && z && has('K') && has('D') && !has('R') : (words.get('P') ?? 0) >= 10000)) ||
+      (g(75) && (x || z) && ['P', 'Q', 'I', 'K'].some(has)) ||
+      (g(74) && z && (peckR || (!has('R') && (has('Q') || /\sK\s*[-+]?\d*\.\d*/i.test(t))))) ||
+      (g(32) && z && f > 0) ||
+      (g(92) && x && z && words.get('X') !== 0 && f > 0 && f <= 25) ||
+      ((g(90) || g(94)) && x && z && f > 0 && f < 1)
+    )
+      return 4;
+  }
+  if (/(?:^|[^A-Z])T\s*(?:0[1-9]\d\d|(?!00)(\d\d)(?:\1|00))(?!\d)/im.test(code) && !/(?:^|[^A-Z0-9.])G\s*(?:73|8[1-9])(?![\d.])/im.test(code)) score = 2;
+  return score;
+}
+
+/**
  * 선반(턴닝) 프로그램처럼 보이는지 점수로 판별한다(Y 낱말이 없고 T0101·G96·G71 P Q·U/W·G18 같은 표지).
  * 선택(lathe: 'auto')과 밀링으로 읽을 때의 안내 경고에 쓴다.
  */
@@ -1025,6 +1062,7 @@ export function detectLathe(head: string): boolean {
   if (/(?:^|[^A-Z0-9.])G\s*0?96[12]?(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[^A-Z0-9.])G\s*7[0-3](?![\d.])[^\n]*\bP\s*\d+[^\n]*\bQ\s*\d+/im.test(code)) score += 3;
   if (linuxLathe(code)) score += 4;
+  if (!siemensHeader(head) && !siemensMarks(code)) score += turningMarks(code);
   if (/(?:^|[^A-Z0-9.])G\s*0?7(?![\d.])/im.test(code)) score += 1;
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
   if (/(?:^|[\s\d.])[UW]\s*[-+]?\.?\d/im.test(code)) score += 1;
@@ -1404,6 +1442,9 @@ export class Runner extends NcEmitter {
   protected dDirect: number | undefined;
   protected radiusGeo = new Map<number, number>();
   protected radiusWear = new Map<number, number>();
+  /** 567차: 프로그램이 G10으로 적은 공구 길이 값(H 번호 → 형상, 마모) — 그림은 바뀌지 않고 이동 상태의 「G43 H1(120.5)」에만 */
+  protected lenGeo = new Map<number, number>();
+  protected lenWear = new Map<number, number>();
   /** LinuxCNC G10 L1·L10·L11 Q: 공구 번호 → 선반 공구 방향(0~9) */
   protected orientGeo = new Map<number, number>();
   /** LinuxCNC G41.1/G42.1 L: 선반 공구 방향(없으면 0) */
@@ -1450,6 +1491,8 @@ export class Runner extends NcEmitter {
   /** 566차: 한 블록 꼴 G73(Haas·Fanuc 10/11)의 D = 패스 수(0 = 두 블록 꼴) */
   protected g73D = 0;
   protected peckE = 0;
+  /** 567차: 한 블록 꼴 G74·G75(Haas·Fanuc 10/11)의 D = 바닥에서 비키는 양(보정 번호로 읽기 전에 떼어 둔 값) */
+  protected peckD = 0;
   protected thread: { m: number; dmin: number; d: number; r: number } = { m: 1, dmin: 0, d: 0, r: 0 };
   /** 한 블록 꼴 G76(Haas·Fanuc 10/11)의 D = 첫 절입(보정 번호로 읽기 전에 떼어 둔 값, 없으면 NaN — 351차) */
   protected threadD = NaN;
@@ -2505,6 +2548,10 @@ export class Runner extends NcEmitter {
     // 안전 확인: 공구 길이 보정 번호(H)·반경 보정 번호(D)가 공구 번호와 다른지(공구 교환 뒤에 본다)
     // 566차: 혼자 적은 H0도 길이 보정을 푼다(Haas 「H0, M30, and RESET will also cancel G43 or G44」 — 검색 요지)
     if (tlcOn || (this.tlc && this.h0Zero && blk.has[7] && blk.val[7] === 0)) this.noteToolLength(blk.has[7] ? Math.round(blk.val[7]!) : undefined, line);
+    if (tlcOn && blk.has[7] && (this.lenGeo.size || this.lenWear.size)) {
+      const h = Math.round(blk.val[7]!);
+      if (this.lenGeo.has(h) || this.lenWear.has(h)) this.hLengths.push(this.mb.count, h, (this.lenGeo.get(h) ?? 0) + (this.lenWear.get(h) ?? 0));
+    }
     if ((this.comp === 1 || this.comp === 2) && blk.has[LD] && !compDirect && this.dialect !== 'siemens') this.checkToolNumber('D', Math.round(blk.val[LD]!), line);
     // 현재 블록 표시용 D 번호(Siemens는 날 번호 그대로)
     if (blk.has[LD] && !compDirect) this.dNum = Math.round(blk.val[LD]!);
@@ -3024,7 +3071,12 @@ export class Runner extends NcEmitter {
         // 566차: Haas 선반은 L10(형상)·L11(마모)의 R이 노즈 반지름이다(검색 요지 — 전에는 말없이 버려 「반지름 모름」이었다)
         const map = nist ? (l === 13 ? null : this.radiusGeo) : l === 12 || (haasLathe && l === 10) ? this.radiusGeo : l === 13 || (haasLathe && l === 11) ? this.radiusWear : null;
         if (map && p >= 0) map.set(p, this.absolute ? v : (map.get(p) ?? 0) + v);
+        // 567차: 밀링 Fanuc 계열 L10(형상)·L11(마모)의 R = 공구 길이(H)
+        const len = nist || this.lathe ? null : l === 10 ? this.lenGeo : l === 11 ? this.lenWear : null;
+        if (len && p >= 0) len.set(p, this.absolute ? v : (len.get(p) ?? 0) + v);
       }
+      // LinuxCNC G10 L1 P Z = 공구 표의 길이
+      if (l === 1 && blk.has[LZ] && blk.has[LP] && this.dialect === 'linuxcnc' && !this.lathe) this.lenGeo.set(Math.round(blk.val[LP]!), blk.val[LZ]! * this.scale);
       // LinuxCNC 선반 공구 방향 Q(설명서 "G10 L1 Set Tool Table" — 0~9, 예 G10 L1 P2 R0.015 Q3). 선반 반경 보정이 쓴다
       // 566차: Haas 선반 G10 L10·L11의 Q(공구 끝 방향)도 — 번호가 달라 LinuxCNC 번호로 바꿔 둔다(fanucTip)
       if (blk.has[LQ] && ((this.dialect === 'linuxcnc' && l >= 1 && l <= 11) || (haasLathe && (l === 10 || l === 11)))) {
@@ -4579,6 +4631,7 @@ export class Runner extends NcEmitter {
         if (blk.has[LD] && (g === 710 || g === 720)) this.roughD = this.incVal(blk, LD);
         // 566차: 한 블록 꼴 G73 … D는 패스 수(Haas 「In G73 D indicates the number of passes to remove a set amount of stock」)
         this.g73D = blk.has[LD] && g === 730 ? Math.max(1, Math.round(blk.val[LD]!)) : 0;
+        this.peckD = blk.has[LD] && (g === 740 || g === 750) ? this.incVal(blk, LD) : 0;
         // 한 블록 꼴 G76 … D(첫 절입)도 같다
         this.threadD = blk.has[LD] && g === 760 ? this.incVal(blk, LD) : NaN;
         blk.has[LD] = 0;
@@ -5270,7 +5323,12 @@ export class Runner extends NcEmitter {
     if (r[1] >= line && r[0] > line) this.pc = r[1] + 1;
   }
 
-  /** G74(Z 방향 쪼아 드릴·정면 홈)·G75(X 방향 홈): 첫 블록 R = 물러남, 둘째 블록 X(U) Z(W) P Q */
+  /**
+   * G74(Z 방향 쪼아 드릴·정면 홈)·G75(X 방향 홈). 두 블록 꼴: 첫 블록 R = 물러남, 둘째 블록 X(U) Z(W) P(X 쪽 양, 반지름) Q(Z 쪽 양) R(바닥에서 비키는 양).
+   * 한 블록 꼴(Haas·Fanuc 10/11): X Z I(= P) K(= Q) D(= 둘째 블록 R). 566차까지는 I·K·D를 말없이 버려 끝 자리 한 곳만 한 번에 깎았다.
+   * 물러남은 두 블록 꼴이면 적은 R(없으면 물러나지 않음), 한 블록 꼴이면 기계 설정(Haas Setting 22)이라 G73과 같은 틈.
+   * 바닥 비키기는 쪼는 축 끝에서 옮겨 가는 쪽의 반대로 급속(옮기는 축을 적지 않았으면 음의 쪽), 비킨 채 처음 높이로 — GSK 988TA 설명서(Fanuc 호환) 111·113~115쪽
+   */
   protected peckCycle(code: number, blk: Block, line: number): void {
     const hasT = blk.has[LX] || blk.has[LU] || blk.has[LZ] || blk.has[LW];
     if (!hasT) {
@@ -5282,9 +5340,13 @@ export class Runner extends NcEmitter {
     const zs = this.pos[2]!;
     const xt = t[0]!;
     const zt = t[2]!;
-    const pD = blk.has[LP] ? this.incVal(blk, LP) : 0;
-    const qD = blk.has[LQ] ? this.incVal(blk, LQ) : 0;
-    const e = this.peckE;
+    const one = !blk.has[LP] && !blk.has[LQ] && !!(blk.has[LI] || blk.has[LK]);
+    const pL = one ? LI : LP;
+    const qL = one ? LK : LQ;
+    const pD = blk.has[pL] ? this.incVal(blk, pL) : 0;
+    const qD = blk.has[qL] ? this.incVal(blk, qL) : 0;
+    const e = one ? this.peckE || this.peck : this.peckE;
+    const relief = one ? this.peckD : blk.has[LR] ? Math.abs(blk.val[LR]!) * this.scale : 0;
     // 쪼는 축(G74 = Z, G75 = X)과 옮기는 축
     const zPeck = code === 740;
     const step = zPeck ? qD : pD;
@@ -5295,6 +5357,7 @@ export class Runner extends NcEmitter {
     const m1 = zPeck ? xt : zt;
     const at = (peck: number, move: number): [number, number] => (zPeck ? [move, peck] : [peck, move]);
     const dir = Math.sign(s1 - s0) || -1;
+    const aside = relief * (m1 < m0 ? 1 : -1);
     /** 옮긴 자리 mv 하나를 쫀다 */
     const peckAt = (mv: number): void => {
       let p = at(s0, mv);
@@ -5313,6 +5376,11 @@ export class Runner extends NcEmitter {
       }
       // 안전장치에 닿아 끝 앞에서 멈췄다(그 자리에서 시작 쪽으로 물러나는 그대로 그린다)
       if (dir * (s1 - d) > 1e-9) this.guardStop(`G${code / 10}: 쪼기가 ${PECK_MAX}번을 넘어 바닥에 닿기 전에 멈춤`, line);
+      else if (aside) {
+        mv += aside;
+        p = at(s1, mv);
+        this.lgo(MOVE_RAPID, p[0], p[1], line);
+      }
       p = at(s0, mv);
       this.lgo(MOVE_RAPID, p[0], p[1], line);
     };

@@ -193,3 +193,51 @@ describe('LinuxCNC 선반 사이클만 있는 글(566차)', () => {
     expect(both('o100 sub\nG1 X1 Y1 F100\no100 endsub\nG17 G90\nG0 X0 Y0\no100 call\nM2')).toEqual(['linuxcnc', false]);
   });
 });
+
+describe('짧은 Fanuc 선반 글(567차)', () => {
+  const T = 'O1\nG21\nT0101\nS500 M3\nG0 X24. Z4.\n';
+  const N = 'G21\nT1\nS500 M3\nG0 X24. Z4.\n';
+
+  it('G96~G99·G18·U·W 없이 선반 사이클이나 T0101만 있는 글도 선반 — 전에는 모두 밀링이라 X 지름이 두 배이고 나사가 보링 구멍', () => {
+    for (const t of [
+      `${T}G76 X16. Z-20. K2. D0.5 F2.\nM30`,
+      `${N}G76 X16. Z-20. K2. D0.5 F2.\nM30`,
+      `${N}G76 P021060 Q100 R0.05\nG76 X17.4 Z-20. P1300 Q400 F2.\nM30`,
+      `${N}G92 X19. Z-20. F2.\nX18.4\nM30`,
+      `${N}G90 X22. Z-20. F0.2\nX20.\nM30`,
+      `${N}G94 X0 Z-1. F0.2\nZ-2.\nM30`,
+      `${N}G32 Z-20. F2.\nM30`,
+      `${N}G75 R0.5\nG75 X16. Z-9. P3000 Q3000 F0.1\nM30`,
+      `${N}G75 X16. I3. F0.1\nM30`,
+      `${N}G74 R1.\nG74 Z-20. Q8000 F0.1\nM30`,
+      `${N}G74 Z-20. K8. F0.1\nM30`,
+      `${T}G1 Z-30. F0.2\nG0 X50. T0100\nM30`,
+      `G21\nG50 S2000\nT0202\nM3 S500\nG1 X20. Z-30. F0.2\nM30`,
+      'O1\nG21\nT0101\nG0X24.Z4.\nG76X16.Z-20.K2.D0.5F2.\nM30',
+    ])
+      expect([t, detectLathe(t)]).toEqual([t, true]);
+  });
+
+  it('밀링은 그대로 밀링: M6·G43·Y 낱말·G17, 밀링 G73·G74·G76, 좌표 설정 G92, 분당 이송을 이어 쓴 G90·G94, Sinumerik G75', () => {
+    for (const t of [
+      'O1\nG21 G90 G54\nT0101 M06\nS500 M3\nG0 X24. Z4.\nG1 Z-1. F100\nX50.\nM30',
+      'O1\nG21\nT0101\nG43 H1 Z5.\nS500 M3\nG1 Z-1. F100\nX50.\nM30',
+      'O1\nG21\nT0101\nS500 M3\nG0 X24. Y3. Z4.\nG1 Z-1. F100\nX50.\nM30',
+      'O1\nG21 G17\nT0101\nS500 M3\nG0 X24. Z4.\nG1 Z-1. F100\nX50.\nM30',
+      'O1\nG21 G90\nT0101\nS1000 M3\nG0 X0 Z5\nG98 G81 X10 Z-5 R2 F100\nG80\nM30',
+      `${N}G76 X30. Z-20. R2. Q0.1 K1 F50.\nX50.\nG80\nM30`,
+      `${N}G98 G76 Z-10. R2. I0.1 J0.1 P500 K1 F100.\nM30`,
+      `${N}G73 X30. Z-20. R2. Q3. K2 F50.\nM30`,
+      `${N}G74 X30. Z-20. R2. P500 K2 F500.\nM30`,
+      `${N}G92 X0 Z0 F20\nG1 X10. Z-1.\nM30`,
+      `${N}G92 X5. Z10.\nG1 X10. Z-1. F100\nM30`,
+      `${N}G90 X10. Z5. F100\nG1 Z-1.\nM30`,
+      `${N}G90 G1 X10. Z-1. F0.5\nM30`,
+      `${N}G94 X10. Z5. F100\nG1 Z-1.\nM30`,
+      `${N}G50\nS2000 M3\nG1 X10. Z-1. F100\nM30`,
+      'O1\nT1234\nS500 M3\nG0 X24. Z5.\nG1 Z-1. F100\nM30',
+      '%_N_A_MPF\nG71 G95\nT1 D1\nS1000 M3\nG90 X10 Z5 F0.2\nG75 X1=0 Z1=0\nM30',
+    ])
+      expect([t, detectLathe(t)]).toEqual([t, false]);
+  });
+});
