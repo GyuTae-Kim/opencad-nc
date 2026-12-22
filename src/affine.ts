@@ -97,7 +97,8 @@ export function affinePlane(m: Affine | null, plane: number): { keeps: boolean; 
   // 572차: 기운 평면의 배율은 평면 안 축의 길이 그대로 — 전에는 화면 평면에 비친 길이라 G268 아래 G12·G13·G150의 공구 반지름이 틀린 배율로 나뉘었다
   const c0 = keeps ? Math.hypot(e(a0, a0), e(a1, a0)) : Math.hypot(e(a0, a0), e(a1, a0), e(a2, a0));
   const c1 = keeps ? Math.hypot(e(a0, a1), e(a1, a1)) : Math.hypot(e(a0, a1), e(a1, a1), e(a2, a1));
-  const dotc = e(a0, a0) * e(a0, a1) + e(a1, a0) * e(a1, a1);
+  // 574차: 두 축이 직각인지는 세 성분으로 — 전에는 평면 안 두 성분만 보아 기울인 채 돌린 평면(ROT X30 뒤 AROT Z20)을 배율이 다른 것으로 봤다
+  const dotc = e(a0, a0) * e(a0, a1) + e(a1, a0) * e(a1, a1) + e(a2, a0) * e(a2, a1);
   return { keeps, sign: det < 0 ? -1 : 1, uniform: Math.abs(c0 - c1) < 1e-9 * Math.max(1, c0) && Math.abs(dotc) < 1e-9, scale: (c0 + c1) / 2 };
 }
 
@@ -126,4 +127,10 @@ export function planeFrame(m: Affine | null, plane: number, turned = false): num
     f[i * 3 + a2] = u[(i + 1) % 3]! * v[(i + 2) % 3]! - u[(i + 2) % 3]! * v[(i + 1) % 3]!;
   }
   return f;
+}
+
+/** 572차: 기운 평면의 축 f(planeFrame)로 — back이면 화면 → 평면 좌표, 아니면 평면 → 화면(f가 없으면 그대로) */
+export function toFrame(f: readonly number[] | null | undefined, p: readonly number[], back: boolean): readonly number[] {
+  if (!f) return p;
+  return [0, 1, 2].map((i) => (back ? f[i]! * p[0]! + f[3 + i]! * p[1]! + f[6 + i]! * p[2]! : f[i * 3]! * p[0]! + f[i * 3 + 1]! * p[1]! + f[i * 3 + 2]! * p[2]!));
 }

@@ -345,9 +345,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 473차 app.ts 19 → 21: 「읽지 않은 파일」 알림의 까닭 두 줄(unreadWhy — 이진 글·읽기 실패 글, 머리와 같은 mixSpan 마디라 파일 글 칸 CSS가 가둠)
  * 유입 ④-1 app.ts 21 → 22: 링크 복사 실패 알림(링크 글 — mixSpan 마디, 파일 글 칸 CSS가 가둠). url-dialog.ts 2: 다른 사이트 확인 창 본문(사이트 이름 — mixSpan 마디)·
  *   주소 전체 칸(code translate=no — 주소는 왼쪽 글자뿐인 URL 꼴, 칸이 따로 줄). 유입 ④-2 share-file.ts 1: 공유용 HTML 저장 실패 알림(까닭 — mixSpan 마디)
+ * 574차 export-data.ts 1: 표 CSV·깎은 모양 STL 저장 실패 알림(까닭 — mixSpan 마디, 공유용 HTML 꼴)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'doc-late.ts': 3, 'dom.ts': 5, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sim.ts': 8, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 1, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sim.ts': 8, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

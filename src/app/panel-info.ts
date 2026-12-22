@@ -17,6 +17,7 @@ import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, fmtPt, fmtX, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
+import type { TableKind } from './export-data';
 import type { PanelHost } from './panel';
 import type { NcJobInfo, NcPayload } from './protocol';
 import { cleanLatheTool, defaultSettings, type NcSettings } from './settings';
@@ -175,6 +176,17 @@ function textPicked(el: Element): boolean {
   return !!s && !s.isCollapsed && el.contains(s.anchorNode);
 }
 
+/** 574차: 표 밑의 저장 단추 줄 — 그 표와, 구멍이 있으면 구멍 자리 표 */
+function tableButtons(d: NcDoc, kind: TableKind): HTMLElement {
+  const holes = d.nc ? d.nc.holes : d.scene.points?.some((x) => x.id === 'mpr-hole-centers');
+  const save = (k: TableKind, label: string): HTMLElement => {
+    const b = h('button', { class: 'btn small', type: 'button', 'data-key': 'csv-' + k }, label);
+    b.addEventListener('click', () => docLate().withExport(label, (m) => m.saveTable(d, k)));
+    return b;
+  };
+  return h('div', { class: 'share-actions' }, save(kind, kind === 'tools' ? '공구 표 CSV로 저장' : '가공 표 CSV로 저장'), holes && save('holes', '구멍 표 CSV로 저장'));
+}
+
 function renderTools(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc;
   if (!nc) return;
@@ -264,6 +276,7 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
         tbody,
       ),
     ),
+    tableButtons(d, 'tools'),
     h('p', { class: 'hint' }, '줄을 누르면 그 공구의 경로를 강조하고 첫 이동 줄로 갑니다. 두 번 누르면 그 경로에 맞춰 봅니다. 눈 버튼으로 켜고 끕니다. Z 최저를 누르면 가장 깊은 절삭 줄로 갑니다(줄에 마우스를 올리면 절삭 범위).'),
   );
 }
@@ -340,7 +353,7 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
     tr.addEventListener('click', () => void (textPicked(tr) || p.host.selectMprOp(o.index)));
     tbody.append(tr);
   }
-  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid', 'aria-labelledby': `panel-tab-${d.panelTab}` }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, '가공'), h('th', {}, '종류'), h('th', {}, '값'), h('th', {}, '상태'))), tbody)));
+  p.body.append(h('div', { class: 'table-wrap' }, h('table', { class: 'grid', 'aria-labelledby': `panel-tab-${d.panelTab}` }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, '가공'), h('th', {}, '종류'), h('th', {}, '값'), h('th', {}, '상태'))), tbody)), tableButtons(d, 'operations'));
 }
 
 function renderVars(p: InfoPanel, d: NcDoc): void {

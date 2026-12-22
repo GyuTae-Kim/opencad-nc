@@ -17,7 +17,7 @@
  * - 추론 붙잡기(코어 0.9.0 inference — 교차점·수직 발·축 방향)는 코어가 장면 선분으로 찾는다. 축 방향의 축은 코어 결과의 axisA·axisB(0.9.1)를 쓴다.
  */
 import type { Pick3d, SnapPoint } from 'opencad-viewer3d/types';
-import { MOVE_ARC, PLANE_AXES, ncPathSetId, type NcSplines } from '../model';
+import { MOVE_ARC, PLANE_AXES, bentArcOf, ncPathSetId, type NcBentArcs, type NcSplines } from '../model';
 import type { PanelSnapTable } from '../scene';
 import { fmtInt } from './format';
 import type { NcCompSnap } from './protocol';
@@ -31,6 +31,8 @@ export interface SnapMoves {
   comp?: NcCompSnap;
   /** 스플라인 곡선 정의(있을 때만 — 조각의 가운데 점·접선·다듬기를 곡선 위로) */
   splines?: NcSplines;
+  /** 조각으로 나눈 원호의 처음 모습(감긴 각·기울인 평면 — 있을 때만) */
+  bentArcs?: NcBentArcs;
 }
 
 type V3 = [number, number, number];
@@ -100,15 +102,20 @@ export function arcCenters(nc: SnapMoves, limit = 200_000): ArcCenters {
   const at: number[] = [];
   const seen = new Set<string>();
   let more = false;
+  // 574차: 조각으로 나눈 원호(감긴 각·기울인 평면)의 중심도 — 첫 조각의 자리에서
+  const bent = nc.bentArcs;
+  let b = 0;
   for (let i = 0; i < m.count; i++) {
-    if (m.kind[i] !== MOVE_ARC) continue;
-    const ai = m.arc[i]!;
-    if (ai < 0 || ai * 3 + 2 >= c.length) continue;
-    const x = c[ai * 3]!;
-    const y = c[ai * 3 + 1]!;
-    const z = c[ai * 3 + 2]!;
+    const split = !!bent && b < bent.count && bent.move[b] === i;
+    if (!split && m.kind[i] !== MOVE_ARC) continue;
+    const ai = split ? b++ : m.arc[i]!;
+    const from = split ? bent.center : c;
+    if (ai < 0 || ai * 3 + 2 >= from.length) continue;
+    const x = from[ai * 3]!;
+    const y = from[ai * 3 + 1]!;
+    const z = from[ai * 3 + 2]!;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-    const id = ncPathSetId(MOVE_ARC, m.flags[i]!, m.tool[i]!);
+    const id = ncPathSetId(m.kind[i]!, m.flags[i]!, m.tool[i]!);
     // 1e-6 단위 안이면 같은 중심
     const key = `${id}|${Math.round(x * 1e6)}|${Math.round(y * 1e6)}|${Math.round(z * 1e6)}`;
     if (seen.has(key)) continue;
@@ -264,6 +271,25 @@ export function panelSnapPoints(pick: Pick3d, t: PanelSnapTable): SnapPoint[] | 
   return out;
 }
 
+/** 574차: 조각으로 나눈 원호 b의 가운데 점(시작점을 법선 둘레로 중심각의 반만큼 — 나선이면 높이도 반)과 중심 */
+function bentSnap(t: NcBentArcs, b: number, p: Float64Array): SnapPoint[] {
+  const at = (a: Float64Array, i: number): V3 => [a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!];
+  const [s, e, c, n] = [at(p, t.move[b]!), at(p, t.move[b]! + t.moves[b]!), at(t.center, b), at(t.normal, b)];
+  const v = s.map((x, k) => x - c[k]!);
+  const half = t.sweep[b]! / 2;
+  const up = e.reduce((h, x, k) => h + (x - s[k]!) * n[k]!, 0) / 2;
+  // 반지름이 끝에서 다르면(소용돌이꼴) 그 사이 — arcPoints와 같은 식
+  const grow = (1 + Math.hypot(...e.map((x, k) => x - c[k]! - 2 * up * n[k]!)) / (Math.hypot(...v) || 1)) / 2;
+  const mid = c.map((x, k) => {
+    const [i, j] = [(k + 1) % 3, (k + 2) % 3];
+    return x + (v[k]! * Math.cos(half) + (n[i]! * v[j]! - n[j]! * v[i]!) * Math.sin(half)) * grow + n[k]! * up;
+  }) as V3;
+  return [
+    { point: mid, kind: 'midpoint' },
+    { point: c, kind: 'center' },
+  ];
+}
+
 /**
  * 고른 것(Pick3d)에서 더할 붙잡기 점: NC 공구 경로 선분이면 그 이동의 가운데 점(원호는 호 위), 원호면 중심도.
  * 보정 경로('nc-comp')는 보정 조각에서(compSnapPoints). 길이가 없는 이동이나 공구 경로가 아닌 것(회전축·공작물·구멍 점 등)은 null
@@ -282,6 +308,9 @@ export function moveSnapPoints(pick: Pick3d, nc: SnapMoves): SnapPoint[] | null 
   const k = arc ? -1 : splineOfMove(nc.splines, i);
   const sc = k >= 0 ? splineCurve(nc.splines!, k, p) : null;
   if (sc) return [{ point: sc.at(splineMidParam(nc.splines!, sc)), kind: 'midpoint' }];
+  // 574차: 나눈 원호의 조각 — 조각이 아니라 처음 원호의 가운데 점(호 위)과 중심
+  const b = bentArcOf(nc.bentArcs, i);
+  if (b >= 0) return bentSnap(nc.bentArcs!, b, p);
   const len = Math.hypot(p[o + 3]! - p[o]!, p[o + 4]! - p[o + 1]!, p[o + 5]! - p[o + 2]!);
   // 시작·끝이 같은 원호(한 바퀴)는 가운데 점이 반대편에 있다 — 길이 0인 직선만 뺀다
   if (arc || len > 1e-9) {

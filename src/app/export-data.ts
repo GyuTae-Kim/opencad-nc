@@ -1,0 +1,261 @@
+/**
+ * 574차: 표(공구·가공·구멍)를 CSV로, 깎은 모양을 이진 STL로 내려받기 — 버튼을 누를 때 받는 조각(doc-late.ts withExport, 첫 화면 JS 밖).
+ *
+ * CSV 규칙은 같은 저작자의 SKP·STEP 뷰어 것을 그대로 옮겼다(opencad-skp partscsv.ts · opencad-step bom.ts):
+ * - 글 앞 BOM(엑셀이 UTF-8을 알아봄), 줄 끝 CRLF, 글 칸은 모두 큰따옴표로 싸고 안의 큰따옴표는 두 번(RFC 4180 꼴)
+ * - 파일이 적은 이름이 수식으로 읽히지 않게(OWASP CSV Injection): `=`·`+`·`-`·`@`(전각 포함)나 탭·줄 바꿈으로 시작하는 글 칸은 앞에 작은따옴표
+ * - 화면 언어가 소수점으로 쉼표를 쓰면(독일어) 엑셀 관례대로 칸은 `;`로 나누고 소수점도 쉼표로. 단위는 따로 한 칸(수 칸을 그대로 더할 수 있게)
+ * 수는 화면에 보이는 자리(format.ts fmtNum) 그대로, 천 단위 쉼표만 뺀다
+ */
+import type { Mesh3d } from 'opencad-viewer3d';
+import { isFramed } from 'opencad-site-kit/embed/app';
+import { trackExport } from 'opencad-site-kit/analytics';
+import { formatDuration } from '../view/playback';
+import { MPR_KIND, jobLineOf, mprOps, unitLabel, type MprOpRow, type NcDoc } from './doc';
+import { safeFileName } from './doc-late';
+import { mixSpan, toast } from './dom';
+import { mix } from './filetext';
+import { fmtInt, fmtNum, screenLanguage } from './format';
+import { uiText } from './i18n';
+import { errorParts } from './protocol';
+
+export type TableKind = 'tools' | 'operations' | 'holes';
+type TableDoc = Pick<NcDoc, 'kind' | 'nc' | 'scene' | 'job'>;
+
+/** 수식으로 읽힐 글머리(빈칸 뒤 포함) */
+const FORMULA = /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/;
+const text = (s: string): string => (s ? `"${FORMULA.test(s) ? "'" : ''}${s.replace(/"/g, '""')}"` : '');
+const FACE = new Map([['top', '윗면'], ['bottom', '아랫면'], ['left', '왼쪽면'], ['right', '오른쪽면'], ['front', '앞면'], ['back', '뒷면']]);
+
+/** 줄 번호(여러 파일 작업이면 「파일 · 그 파일 안 줄」 — 코드 탭·풍선 글과 같은 셈) */
+function lineCell(d: TableDoc, line: number | undefined): string {
+  if (line === undefined || line < 0) return '';
+  const at = jobLineOf(d.job, line);
+  return at ? text(`${at.file} · ${at.local}`) : String(line + 1);
+}
+
+/** 가공이 들어가는 면: MPR은 해석기가 적은 이름(윗면이면 없음), PGI·XML은 파일이 적은 면 */
+function faceOf(o: MprOpRow): string {
+  return o.side ?? FACE.get(o.face ?? (/^(?:drill|contour|groove|pocket)/.test(o.kind) ? 'top' : '')) ?? '';
+}
+
+/** 표 하나의 CSV 글. 보이는 표(공구·가공 탭)와 같은 차례·같은 값이고, 구멍은 자리마다 한 줄 */
+export function tableCsv(d: TableDoc, kind: TableKind, lang: string): string {
+  const comma = (0.5).toLocaleString(lang)[1] === ',';
+  const u = unitLabel(d.scene.units);
+  const unit = text(u);
+  const num = (v: number | undefined, digits?: number): string => {
+    if (v === undefined || !Number.isFinite(v)) return '';
+    const s = fmtNum(v, digits).replace(/,/g, '');
+    return comma ? s.replace('.', ',') : s;
+  };
+  /** 길이 합(이송 길이·윤곽 길이)의 자리 — 공구 탭과 같게(mm 첫째, 인치 둘째) */
+  const sum = (v: number): string => num(v, u === 'in' ? 2 : 1);
+  const ui = (s: string): string => text(uiText(s));
+  const tools = d.nc?.tools ?? [];
+  const toolName = (n: number): string => (n >= 100000 ? '' : n >= 0 ? text(`T${n}`) : ui('공구 없음'));
+  let head: string[];
+  let rows: string[][];
+  if (kind === 'tools') {
+    head = ['번호', '이름', '지름', '반지름', 'Z 최저', '시간', '시간(초)', '이송 길이', '단위'];
+    rows = tools.map((t) => [toolName(t.number), text(t.name ?? ''), num(t.diameter || undefined), num(t.diameter ? t.diameter / 2 : undefined), num(t.cutMin?.[2]), text(formatDuration(t.time)), num(t.time, 1), sum(t.feedLength), unit]);
+  } else if (kind === 'operations') {
+    head = ['번호', '가공', '면', '종류', '지름', '깊이', '관통', '길이', '폭', '두께', '개수', '공구', '상태', '줄', '단위'];
+    rows = mprOps(d.scene).map((o) => [
+      String(o.index + 1),
+      // MPR 가공 이름은 파일 글, PGI·XML은 앱이 지은 이름(옮긴다 — 가공 탭과 같게)
+      o.label && d.kind === 'mpr' ? text(o.label) : ui(o.label || (MPR_KIND[o.kind] ?? o.kind)),
+      ui(faceOf(o)),
+      ui(MPR_KIND[o.kind] ?? o.kind),
+      num(o.diameter || undefined),
+      num(o.depth),
+      o.through ? ui('관통') : '',
+      num(o.length || undefined),
+      num(o.width || undefined),
+      num(o.thickness),
+      o.holeCount ? String(o.holeCount) : '',
+      o.tool === undefined ? '' : text(`T${o.tool}`),
+      ui(o.enabled ? '켜짐' : '꺼짐'),
+      lineCell(d, o.line),
+      unit,
+    ]);
+  } else {
+    const same = new Map<string, number>();
+    /** 지름·깊이 따위가 같은 구멍 수(열쇠 = 그 칸들의 글) */
+    const counted = (list: { key: string; cells: (n: string) => string[] }[]): string[][] => {
+      for (const x of list) same.set(x.key, (same.get(x.key) ?? 0) + 1);
+      return list.map((x) => x.cells(String(same.get(x.key))));
+    };
+    const h = d.nc?.holes;
+    if (h) {
+      const byNumber = new Map(tools.map((t) => [t.number, t]));
+      head = ['번호', '공구', '이름', '지름', '깊이(R 점부터)', '같은 구멍 수', 'X', 'Y', 'Z(R 점)', '바닥 X', '바닥 Y', '바닥 Z', '줄', '단위'];
+      rows = counted(
+        Array.from({ length: h.count }, (_, i) => {
+          const a = Array.from(h.top.subarray(i * 3, i * 3 + 3));
+          const b = Array.from(h.bottom.subarray(i * 3, i * 3 + 3));
+          const t = byNumber.get(h.tool[i]!);
+          const cut = [toolName(h.tool[i]!), text(t?.name ?? ''), num(t?.diameter || undefined), num(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!))];
+          return { key: cut.join(), cells: (n) => [String(i + 1), ...cut, n, ...[...a, ...b].map((v) => num(v)), lineCell(d, h.line[i]), unit] };
+        }),
+      );
+    } else {
+      const ops = mprOps(d.scene);
+      const p = d.scene.points?.find((x) => x.id === 'mpr-hole-centers');
+      head = ['번호', '가공', '면', '지름', '깊이', '관통', '같은 구멍 수', 'X', 'Y', 'Z', '줄', '단위'];
+      rows = counted(
+        Array.from(p?.pointIds ?? [], (oi, i) => {
+          const o = ops[oi]!;
+          const cut = [ui(faceOf(o)), num(o.diameter || undefined), num(o.depth), o.through ? ui('관통') : ''];
+          const at = Array.from(p!.positions.subarray(i * 3, i * 3 + 3));
+          return { key: cut.join(), cells: (n) => [String(i + 1), String(o.index + 1), ...cut, n, ...at.map((v) => num(v)), lineCell(d, o.line), unit] };
+        }),
+      );
+    }
+  }
+  return '\ufeff' + [head.map(ui), ...rows].map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
+}
+
+/** 내려받기 이름의 꼬리 */
+const TAIL: Record<TableKind, string> = { tools: '-tools.csv', operations: '-operations.csv', holes: '-holes.csv' };
+
+/**
+ * 내려받기. 이름은 문서 이름의 줄기 + 꼬리(그림 저장과 같은 267차 다듬기 — safeFileName).
+ * 다른 웹페이지에 넣은 화면(iframe)은 그 페이지가 내려받기를 막았어도(sandbox에 allow-downloads 없음) 브라우저가 앱에 알려 주지 않아, 저장했다고 단정하지 않고 푸는 길을 함께 적는다
+ */
+function download(b: Blob, docName: string, tail: string, format: 'csv' | 'stl', done: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = safeFileName(docName.replace(/\.[^.]+$/, ''), tail);
+  a.click();
+  trackExport(format);
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  if (isFramed()) toast([done, ' ', '내려받은 파일이 없으면 이 화면을 넣은 웹페이지가 저장을 막은 것이니, 새 창에서 열어 저장하십시오.'], 'info', 10_000);
+  else toast(done, 'info', 4000);
+}
+
+/** 저장하지 못한 까닭(메모리 부족 등) — 그림 저장과 같은 꼴 */
+function attempt(run: () => void): void {
+  try {
+    run();
+  } catch (e) {
+    toast([mixSpan(mix`파일을 저장하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error');
+  }
+}
+
+export function saveTable(d: NcDoc, kind: TableKind): void {
+  attempt(() => download(new Blob([tableCsv(d, kind, screenLanguage())], { type: 'text/csv;charset=utf-8' }), d.name, TAIL[kind], 'csv', '표를 CSV로 저장했습니다.'));
+}
+
+// ───────────────────────── 깎은 모양 STL ─────────────────────────
+
+interface StockStl {
+  data: ArrayBuffer;
+  triangles: number;
+  /** 닫힌 입체의 부피(장면 단위의 세제곱) */
+  volume: number;
+  /** 원점에서 먼 소재라 뺀 거리(장면 단위) */
+  shift: number[];
+}
+
+/**
+ * 깎기 탭이 3D 보기에 올린 그물(윗면 조각·옆면 — src/sim/mesh.ts)을 이진 STL로. 다시 깎지 않는다.
+ * 화면의 바닥은 넓은 사각형으로 묶여 옆면·구멍 벽의 마디와 이어지지 않으므로(T자 이음매 — 닫힌 입체로 읽지 못하는 프로그램이 있음) 바닥만 윗면 조각에서 만든다:
+ * 관통한 곳(세 마디가 모두 바닥 높이)이 없는 조각은 가장자리 마디 고리의 부채꼴, 있으면 남은 윗면 삼각형을 바닥에 비춘 것. 두께 없는 곳(관통·판 밖)은 뺀다.
+ * 좌표는 장면 좌표. STL은 32비트 수라 축마다 소재가 원점에서 1 km보다 멀면 1,000의 배수를 빼고 알린다(STEP 뷰어 515차 farShift와 같은 규칙)
+ */
+export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string): StockStl {
+  const org = walls.origin ?? [0, 0, 0];
+  const w = walls.positions;
+  const low = w[2]!;
+  const floor = low + 3e-7 * (Math.abs(org[2]!) + Math.abs(low));
+  /** 바닥 높이(32비트 반올림 차 안)는 옆면의 바닥 값 하나로 */
+  const zOf = (z: number): number => (z <= floor ? low : z);
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < w.length; i++) {
+    const v = w[i]! + org[i % 3]!;
+    if (v < lo[i % 3]!) lo[i % 3] = v;
+    if (v > hi[i % 3]!) hi[i % 3] = v;
+  }
+  const far = units === 'inch' ? 1e6 / 25.4 : 1e6;
+  const shift = lo.map((v, a) => (v > far || hi[a]! < -far ? Math.floor(v / 1000) * 1000 : 0));
+
+  type Put = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void;
+  const each = (put: Put): void => {
+    for (const m of tiles) {
+      const p = m.positions;
+      const I = m.indices!;
+      let through = false;
+      for (let k = 0; k < I.length; k += 3) {
+        const [a, b, c] = [I[k]! * 3, I[k + 1]! * 3, I[k + 2]! * 3];
+        const [za, zb, zc] = [zOf(p[a + 2]!), zOf(p[b + 2]!), zOf(p[c + 2]!)];
+        if (za === low && zb === low && zc === low) through = true;
+        else put(p[a]!, p[a + 1]!, za, p[b]!, p[b + 1]!, zb, p[c]!, p[c + 1]!, zc);
+      }
+      // 줄 우선 격자면 첫 줄의 마디 수(깎이지 않은 조각은 가운데 점이 앞이라 1 — 이미 부채꼴)
+      const n = p.length / 3;
+      let cols = 1;
+      while (cols < n && p[cols * 3 + 1] === p[1]) cols++;
+      through ||= I.length !== (cols - 1) * (n / cols - 1) * 6;
+      if (cols < 2 || through) {
+        for (let k = 0; k < I.length; k += 3) {
+          const [a, b, c] = [I[k]! * 3, I[k + 1]! * 3, I[k + 2]! * 3];
+          if (zOf(p[a + 2]!) === low && zOf(p[b + 2]!) === low && zOf(p[c + 2]!) === low) continue;
+          put(p[a]!, p[a + 1]!, low, p[c]!, p[c + 1]!, low, p[b]!, p[b + 1]!, low);
+        }
+        continue;
+      }
+      const ring: number[] = [];
+      for (let i = 0; i < cols; i++) ring.push(i);
+      for (let i = cols * 2 - 1; i < n; i += cols) ring.push(i);
+      for (let i = n - 2; i >= n - cols; i--) ring.push(i);
+      for (let i = n - 2 * cols; i > 0; i -= cols) ring.push(i);
+      const [mx, my] = [(p[0]! + p[(n - 1) * 3]!) / 2, (p[1]! + p[(n - 1) * 3 + 1]!) / 2];
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k]! * 3;
+        const b = ring[(k + 1) % ring.length]! * 3;
+        put(mx, my, low, p[b]!, p[b + 1]!, low, p[a]!, p[a + 1]!, low);
+      }
+    }
+    const I = walls.indices!;
+    for (let k = 0; k < I.length; k += 3) {
+      const [a, b, c] = [I[k]! * 3, I[k + 1]! * 3, I[k + 2]! * 3];
+      const [za, zb, zc] = [zOf(w[a + 2]!), zOf(w[b + 2]!), zOf(w[c + 2]!)];
+      const at = (i: number, j: number, zi: number, zj: number): boolean => w[i] === w[j] && w[i + 1] === w[j + 1] && zi === zj;
+      if (!at(a, b, za, zb) && !at(b, c, zb, zc) && !at(c, a, zc, za)) put(w[a]!, w[a + 1]!, za, w[b]!, w[b + 1]!, zb, w[c]!, w[c + 1]!, zc);
+    }
+  };
+
+  let triangles = 0;
+  each(() => triangles++);
+  const data = new ArrayBuffer(84 + triangles * 50);
+  const dv = new DataView(data);
+  new Uint8Array(data).set(new TextEncoder().encode(`OpenCAD NC viewer - stock (${unitLabel(units as NcDoc['scene']['units'])})`));
+  dv.setUint32(80, triangles, true);
+  const [ox, oy, oz] = [org[0]! - shift[0]!, org[1]! - shift[1]!, org[2]! - shift[2]!];
+  let off = 84;
+  let six = 0;
+  each((ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    const [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    six += ax * n[0]! + ay * n[1]! + az * n[2]!;
+    const l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+    for (const v of [n[0]! / l, n[1]! / l, n[2]! / l, ax + ox, ay + oy, az + oz, bx + ox, by + oy, bz + oz, cx + ox, cy + oy, cz + oz]) {
+      dv.setFloat32(off, v, true);
+      off += 4;
+    }
+    off += 2;
+  });
+  return { data, triangles, volume: six / 6, shift };
+}
+
+export function saveStock(d: NcDoc, tiles: readonly Mesh3d[], walls: Mesh3d): void {
+  attempt(() => {
+    const s = stockStl(tiles, walls, d.scene.units);
+    const u = unitLabel(d.scene.units);
+    download(new Blob([s.data], { type: 'model/stl' }), d.name, '-stock.stl', 'stl', `깎은 모양을 STL로 저장했습니다(삼각형 ${fmtInt(s.triangles)}개 · 부피 ${fmtNum(s.volume, 1)} ${u}³).`);
+    if (s.shift.some((v) => v))
+      toast(`원점에서 먼 소재라 STL은 원점 가까이로 옮겨 담았습니다(X ${fmtInt(0 - s.shift[0]!)} · Y ${fmtInt(0 - s.shift[1]!)} · Z ${fmtInt(0 - s.shift[2]!)}만큼).`, 'info', 10_000);
+  });
+}

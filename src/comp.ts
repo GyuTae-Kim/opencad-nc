@@ -18,9 +18,12 @@
  * - 보정 중에 D만 바꿈(566차 — LinuxCNC는 오류라 뺌): 앞 구간의 끝 모서리는 옛 반지름으로 잇고, 새 D를 적은 블록 전체에 걸쳐 옛 거리에서 새 거리로 비스듬히 옮겨 간다
  *   (원호면 나선). 근거: SINUMERIK 840D sl 기초 설명서(255·256쪽 「A modified tool radius is active with effect from the block in which the new D number is programmed」,
  *   새 등거리는 끝점에서 닿음 — 직선은 inclined path, 원은 나선). Fanuc 계열도 같은 뜻으로 정함. 반지름 0(D0)으로 바꾸거나 0에서 바꾸는 것도 같다
+ * - 감긴 회전축·기울인 평면의 원호(574차): 이동은 짧은 직선 조각이지만 보정은 처음 원호 하나로 셈한다(NcProgram.bentArcs) — 전에는 조각마다 옮겨,
+ *   모서리에서 첫 조각이 공구보다 짧다며 거짓 간섭을 알리고 모서리가 1 mm 넘게 튀었다. 그린 조각에는 지나는 자리의 이동 번호를 차례로 붙인다
  * 조각마다 원래 이동 번호를 붙인다(재생·고르기에서 같은 줄로 이어진다). 다른 NC 해석기 코드를 보지 않고 일반 기하로 짰다.
  */
-import { MOVE_ARC, MOVE_RAPID, PLANE_AXES, usesFanucTip, type NcCompRun, type NcProgram } from './model';
+import { toFrame } from './affine';
+import { MOVE_ARC, MOVE_RAPID, PLANE_AXES, bentArcOf, usesFanucTip, type NcCompRun, type NcProgram } from './model';
 
 /**
  * LinuxCNC 선반 공구 방향(설명서 Lathe User Information의 "Tool Positions" 그림 — 0°는 Z+, 시계 방향 90°가 X+):
@@ -73,6 +76,8 @@ const TAU = Math.PI * 2;
 
 interface El {
   m: number;
+  /** 이 요소를 이루는 이동 수 - 1(나눈 원호만 — 그 밖은 0) */
+  n: number;
   arc: boolean;
   su: number;
   sv: number;
@@ -245,6 +250,8 @@ class PieceBuf {
   ctr: number[] = [];
   sweep: number[] = [];
   plane: number[] = [];
+  /** 지금 호를 이루는 이동 수 - 1(El.n) — 그 호의 조각에 이동 번호를 차례로 나눠 붙인다 */
+  n = 0;
   /** 평면 좌표(u, v, w) → xyz */
   ax: readonly [number, number, number] = [0, 1, 2];
   pl = 0;
@@ -274,9 +281,11 @@ class PieceBuf {
   }
   arc(m: number, su: number, sv: number, sw: number, eu: number, ev: number, ew: number, cu: number, cv: number, sweep: number): void {
     if (Math.abs(sweep) < 1e-12) return this.line(m, su, sv, sw, eu, ev, ew);
-    if (this.frame) {
-      // 기운 평면의 호는 화면 평면의 호가 아니라 직선 조각(5도)으로
-      const n = Math.ceil(Math.abs(sweep) / (Math.PI / 36) - 1e-9);
+    if (this.frame || this.n) {
+      // 기운 평면의 호는 화면 평면의 호가 아니라 직선 조각(5도)으로. 574차: 화면 평면에서 도는 각(C축)의 나눈 원호는 이동마다 호 하나로
+      const parts = this.n + 1;
+      const n = this.frame ? Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 36) - 1e-9)) : parts;
+      this.n = 0;
       const r = Math.hypot(su - cu, sv - cv);
       const t = Math.atan2(sv - cv, su - cu);
       let [u, v, w] = [su, sv, sw];
@@ -284,7 +293,9 @@ class PieceBuf {
         const last = k === n;
         const g = t + (sweep * k) / n;
         const [x, y, z] = last ? [eu, ev, ew] : [cu + r * Math.cos(g), cv + r * Math.sin(g), sw + ((ew - sw) * k) / n];
-        this.line(m, u, v, w, x!, y!, z!);
+        const id = m + Math.floor(((k - 1) * parts) / n);
+        if (this.frame) this.line(id, u, v, w, x!, y!, z!);
+        else this.arc(id, u, v, w, x!, y!, z!, cu, cv, sweep / n);
         [u, v, w] = [x!, y!, z!];
       }
       return;
@@ -309,17 +320,14 @@ class PieceBuf {
   }
 }
 
-/** 572차: 기운 평면의 축 f로 — back이면 화면 → 평면 좌표, 아니면 평면 → 화면(f가 없으면 그대로) */
-function toFrame(f: readonly number[] | undefined, p: readonly number[], back: boolean): readonly number[] {
-  if (!f) return p;
-  return [0, 1, 2].map((i) => (back ? f[i]! * p[0]! + f[3 + i]! * p[1]! + f[6 + i]! * p[2]! : f[i * 3]! * p[0]! + f[i * 3 + 1]! * p[1]! + f[i * 3 + 2]! * p[2]!));
-}
+const vec = (a: Float64Array, i: number): number[] => [a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!];
 const sameFrame = (a: NcCompRun, b: NcCompRun): boolean => String(a.frame) === String(b.frame);
 
 /** 보정 경로를 계산한다(보정 구간이 없으면 빈 결과) */
 export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath {
   const m = p.moves;
   const pts = m.points;
+  const bent = p.bentArcs;
   const warn = new Map<string, number>();
   const W = (msg: string, line: number): void => {
     if (!warn.has(msg)) warn.set(msg, line);
@@ -337,14 +345,26 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
     const k = i * 3;
     const s = toFrame(frame, [pts[k]!, pts[k + 1]!, pts[k + 2]!], true);
-    const e = toFrame(frame, [pts[k + 3]!, pts[k + 4]!, pts[k + 5]!], true);
-    const el: El = { m: i, arc: false, su: s[a0]!, sv: s[a1]!, eu: e[a0]!, ev: e[a1]!, sw: s[a2]!, ew: e[a2]!, cu: 0, cv: 0, sweep: 0, planar: false };
+    // 574차: 나눈 원호 — 그 평면이 보정 평면일 때만 하나로 본다(아니면 전처럼 조각마다)
+    const b = bentArcOf(bent, i);
+    const flip = b >= 0 && bent!.move[b] === i ? toFrame(frame, vec(bent!.normal, b), true)[a2]! : 0;
+    const whole = 1 - Math.abs(flip) < 1e-9;
+    const n = whole ? bent!.moves[b]! - 1 : 0;
+    const j = k + n * 3;
+    const e = toFrame(frame, [pts[j + 3]!, pts[j + 4]!, pts[j + 5]!], true);
+    const el: El = { m: i, n, arc: false, su: s[a0]!, sv: s[a1]!, eu: e[a0]!, ev: e[a1]!, sw: s[a2]!, ew: e[a2]!, cu: 0, cv: 0, sweep: 0, planar: false };
     const ai = m.arc[i]!;
     if (!frame && m.kind[i] === MOVE_ARC && p.arcs.plane[ai] === plane) {
       el.arc = true;
       el.cu = p.arcs.center[ai * 3 + a0]!;
       el.cv = p.arcs.center[ai * 3 + a1]!;
       el.sweep = p.arcs.sweep[ai]!;
+    } else if (whole) {
+      const c = toFrame(frame, vec(bent!.center, b), true);
+      el.arc = true;
+      el.cu = c[a0]!;
+      el.cv = c[a1]!;
+      el.sweep = bent!.sweep[b]! * Math.sign(flip);
     }
     el.planar = el.arc ? Math.hypot(el.su - el.cu, el.sv - el.cv) > EPS && Math.abs(el.sweep) > 1e-9 : Math.hypot(el.eu - el.su, el.ev - el.sv) > EPS;
     return el;
@@ -357,6 +377,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     for (let i = next.first; i < next.end && i < m.count; i++) {
       const el = elOf(i, next);
       if (el.planar) return el;
+      i += el.n;
     }
     return null;
   };
@@ -396,11 +417,12 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     const els: El[] = [];
     for (let i = run.first; i < run.end && i < m.count; i++) {
       const el = elOf(i, run);
-      if (m.kind[i] === MOVE_ARC && !el.arc) W('보정 평면 밖의 원호는 현(직선)으로 보고 보정함', m.line[i]!);
+      i += el.n;
+      if (m.kind[el.m] === MOVE_ARC && !el.arc) W('보정 평면 밖의 원호는 현(직선)으로 보고 보정함', m.line[el.m]!);
       if (el.arc) {
         const R = Math.hypot(el.su - el.cu, el.sv - el.cv);
         const k2 = el.sweep > 0 ? 1 : -1;
-        if (R - sigma * r * k2 <= EPS) W(`안쪽 원호 반지름(${round(R)})이 공구 반지름(${round(r)})보다 작거나 같음 — 보정 경로가 뒤집힘`, m.line[i]!);
+        if (R - sigma * r * k2 <= EPS) W(`안쪽 원호 반지름(${round(R)})이 공구 반지름(${round(r)})보다 작거나 같음 — 보정 경로가 뒤집힘`, m.line[el.m]!);
       }
       els.push(el);
     }
@@ -491,12 +513,15 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
           gouges++;
           W('보정한 원호가 남지 않음(모서리 교점이 원호를 넘음) — 간섭 가능, 직선으로 이음', m.line[el.m]!);
           buf.line(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew);
-        } else buf.arc(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew, el.cu, el.cv, sw);
+        } else {
+          buf.n = el.n;
+          buf.arc(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew, el.cu, el.cv, sw);
+        }
       }
       cur = end;
       if (join && next) {
-        if (join.arc) buf.arc(el.m, end[0], end[1], el.ew, next[0], next[1], el.ew, join.cu, join.cv, join.sweep);
-        else buf.line(el.m, end[0], end[1], el.ew, next[0], next[1], el.ew);
+        if (join.arc) buf.arc(el.m + el.n, end[0], end[1], el.ew, next[0], next[1], el.ew, join.cu, join.cv, join.sweep);
+        else buf.line(el.m + el.n, end[0], end[1], el.ew, next[0], next[1], el.ew);
         cur = next;
       }
       start = next ?? end;
@@ -512,9 +537,10 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     const nextRun = srcRuns[ri + 1];
     if (run.end < m.count && !(nextRun && nextRun.first === run.end)) {
       const ex = run.end;
+      const out = elOf(ex, run);
       // LinuxCNC(설명서 G40): 보정을 끈 다음 이동은 공구 지름보다 긴 직선이어야 하고, 원호이거나 더 짧으면 오류로 멈춘다 — 보정 평면 안 길이로 보고
       // 평면에 수직인 이동(Z만)은 설명서가 길이를 어떻게 재는지 정하지 않아 보지 않는다
-      if (m.kind[ex] === MOVE_ARC) W(lcnc ? '보정을 끈 첫 이동이 원호 — LinuxCNC는 오류로 멈춤(현(직선)으로 그림)' : '보정을 끈 첫 이동이 원호 — 현(직선)으로 나옴', m.line[ex]!);
+      if (m.kind[ex] === MOVE_ARC || out.arc) W(lcnc ? '보정을 끈 첫 이동이 원호 — LinuxCNC는 오류로 멈춤(현(직선)으로 그림)' : '보정을 끈 첫 이동이 원호 — 현(직선)으로 나옴', m.line[ex]!);
       else if (lcnc) {
         const k = ex * 3;
         const len = Math.hypot(pts[k + 3 + a0]! - pts[k + a0]!, pts[k + 3 + a1]! - pts[k + a1]!);
@@ -524,7 +550,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
       s3[a0] = endU;
       s3[a1] = endV;
       s3[a2] = lastW;
-      const k = (ex + 1) * 3;
+      const k = (ex + out.n + 1) * 3;
       buf.line3(ex, toFrame(run.frame, s3, false) as number[], [pts[k]!, pts[k + 1]!, pts[k + 2]!]);
       carry = null;
     }

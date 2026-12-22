@@ -386,6 +386,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)
       'app.ts this.openUrl': 1,
       'app.ts Promise.resolve': 1,
+      // 574차: 내보내기 조각 받기(withExport — 실패는 둘째 인자가 받아 다시 시도 알림, 저장 실패는 export-data.ts attempt가 잡음)
+      'doc-late.ts import': 1,
       'i18n.ts changeLanguage': 1,
       'main.ts installLocalization': 1,
       'notices.ts host.reparse': 1,

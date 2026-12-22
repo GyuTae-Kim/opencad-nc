@@ -121,6 +121,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     './shortcuts': 'shortcuts',
   },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
+  // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
+  'src/app/doc-late.ts': { './export-data': 'export-data' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
 };

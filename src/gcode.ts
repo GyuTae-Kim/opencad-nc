@@ -19,7 +19,7 @@
  * Fanuc G 코드 체계 B·C는 latheSysCode가 A 체계 코드로 바꿔 읽음, LinuxCNC G70·G71·G72(.1·.2)는 o-코드 윤곽 Q — lathe-g7x.ts),
  * 회전축 감기(rotary — A·B·C를 축 둘레로 감아 공구 끝 경로).
  */
-import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
+import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip } from './emitter';
 import {
@@ -1882,6 +1882,9 @@ export class Runner extends NcEmitter {
     }
     if (ref <= 0) return;
     if (ref >= 5211 && ref <= 5213 && this.linuxcnc) this.g92Par[ref - 5211] = (v ?? 0) * this.axScale[ref - 5211]!;
+    // 574차: #5230= … 은 원점 변수 #5221=처럼 그 좌표계의 G10 L2 R과 같게(전에는 보통 변수라 회전 없이 그렸다)
+    const rr = v === undefined ? -1 : this.rotRef(ref);
+    if (rr >= 0) return this.putRot(rr, v!);
     const ar = v === undefined ? null : this.angRef(ref);
     if (ar) return this.putAng(ar[1], ar[0], v!, this.pc - 1);
     const m = ref <= 33 ? (f.locals ??= new Map()) : this.globals;
@@ -1895,6 +1898,8 @@ export class Runner extends NcEmitter {
    */
   private lcncVar(ref: number): number | undefined {
     if (ref >= 5420 && ref <= 5422) return this.progCoord(ref - 5420);
+    const rr = this.rotRef(ref);
+    if (rr >= 0) return this.wcsRot.get(rr) ?? 0;
     if (!this.rotAxis) return undefined;
     if (ref >= 5423) return this.ang[ref - 5423]! - this.angOff(ref - 5423);
     if (ref <= 5216) return this.rot92Par[ref - 5214];
@@ -1903,6 +1908,19 @@ export class Runner extends NcEmitter {
     // 적지 않은 축은 기준 좌표계와 같다(NaN)
     const v = this.wcsAng.get(ar[1])?.[ar[0]] ?? NaN;
     return Number.isNaN(v) ? this.angBase(ar[0]) : v;
+  }
+
+  /** 574차: LinuxCNC 좌표계 회전 변수 #5230(G54 — G55 #5250 … G59.3 #5390) → 좌표계 번호, 아니면 -1(설명서 「Numbered Parameters」 — 읽음, 「R denotes the XY rotation angle around the Z axis」) */
+  private rotRef(ref: number): number {
+    return this.linuxcnc && ref >= 5230 && ref <= 5390 && ref % 20 === 10 ? (ref - 5230) / 20 : -1;
+  }
+
+  /** 작업 좌표계 idx의 XY 회전(LinuxCNC G10 L2 R·#5230) */
+  private putRot(idx: number, deg: number): void {
+    this.wcsRot.set(idx, deg);
+    if (idx !== this.wcs) return;
+    this.updateOff();
+    this.rebuildXf();
   }
 
   /** 573차: 작업 좌표계의 회전축 원점 변수 → [A·B·C 차례, 좌표계 번호](LinuxCNC에서 감는 동안만), 아니면 null */
@@ -2146,6 +2164,10 @@ export class Runner extends NcEmitter {
     }
     this.tiltView(this.xf, this.xfInv, this.off);
     this.compXfChanged();
+  }
+
+  protected override tiltFrame(plane: number): number[] | null {
+    return planeFrame(this.xf, plane);
   }
 
   protected override compFrame(plane: number): number[] | null {
@@ -3348,11 +3370,7 @@ export class Runner extends NcEmitter {
     const idx = p === 0 ? (l === 2 && blk.has[LP] && (this.dialect === 'fanuc' || this.dialect === 'haas') ? -1 : this.wcs) : far ? 5 + p : p - 1;
     if (blk.has[LR]) {
       // LinuxCNC: 좌표계 회전(XY, 도)
-      this.wcsRot.set(idx, blk.val[LR]!);
-      if (idx === this.wcs) {
-        this.updateOff();
-        this.rebuildXf();
-      }
+      this.putRot(idx, blk.val[LR]!);
     }
     const cur = this.wcsCopy(idx);
     let set = 0;
@@ -3730,6 +3748,9 @@ export class Runner extends NcEmitter {
     if (g && (g.half || g.spiral) && this.arcFits(plane, c, sweep * info.sign, e[0]!, e[1]!, e[2]!)) this.arcNotes(g, line);
     if (!info.keeps) {
       // 회전 평면과 원호 평면이 다르면 원호가 기울어진다 — 잘게 나눈 직선으로
+      const rest = this.cornerBefore(e, c, plane, sweep, flags);
+      if (rest !== sweep) sP = Array.from(this.progPos());
+      sweep = rest;
       const pts: number[] = [];
       const n = arcPoints(sP, eP, cP, plane, sweep, Math.PI / 36, pts);
       const q: number[] = [];
@@ -3742,7 +3763,9 @@ export class Runner extends NcEmitter {
       let fits = false;
       for (let k = 0; k < n && !fits; k++) fits = this.lineFits(q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!);
       if (fits) this.w.add('좌표 회전 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
+      const done = this.bentArc(c, this.xf, plane, sweep, info.uniform);
       for (let k = 0; k < n; k++) this.emit(MOVE_FEED, q[k * 3]!, q[k * 3 + 1]!, q[k * 3 + 2]!, line, flags);
+      done();
       return;
     }
     // 420차: 그릴 호(arcFits)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만

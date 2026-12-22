@@ -217,3 +217,153 @@ describe('573차 회전축을 감은 각의 보정 경로', () => {
     expect(ncCompPath(run('G0 X-20. Y-20. Z10.\nG41 D1 G1 X0 Y-10. F100\nY30. A10.\nX40. A20.\nG40 X-20. A30.')).runs.map((r) => !!r.frame)).toEqual([false]);
   });
 });
+
+/**
+ * 574차: 감긴 각·기운 평면의 원호는 이미 짧은 직선 조각이라, 보정·모서리 다듬기가 조각마다 셈해 거짓 간섭 알림과 튀는 모서리가 났다 — 원래 원호 하나로.
+ * 견주는 답은 같은 프로그램의 각 0(원호 그대로) 결과이고, 화면 좌표를 각만큼 거꾸로 돌려 프로그램 좌표에서 본다
+ */
+describe('574차 감긴 각·기운 평면의 원호는 하나로 셈한다', () => {
+  const T4 = { 1: { radius: 4 } };
+  const at = { initialPosition: [0, 0, 50] as [number, number, number], toolTable: T4 };
+  const g = (on: string, b: string): NcProgram => parseGcode(`%\nO1\nG21 G90 G17 G94\nT1 M6\nS1000 M3\n${on}\n${b}\nM30`, { ...at, rotary: true });
+  const s = (on: string, b: string): NcProgram => parseSiemens(makeSource(`G71 G17 G90 G94\nT1 D1\nM6\nS1000 M3\n${on}\n${b}\nM30`), { ...at, rotary: true });
+  const tnc = (on: string, b: string): NcProgram => parseHeidenhain(`0 BEGIN PGM C MM\n1 TOOL DEF 1 L+0 R+4\n2 TOOL CALL 1 Z S1000 F100\n${on}\n${b}\n99 END PGM C MM`);
+  const back = (v: readonly number[], axis: number, deg: number): number[] => {
+    const [i, j, t] = [(axis + 1) % 3, (axis + 2) % 3, (-deg * Math.PI) / 180];
+    const q = [...v];
+    q[i] = v[i]! * Math.cos(t) - v[j]! * Math.sin(t);
+    q[j] = v[i]! * Math.sin(t) + v[j]! * Math.cos(t);
+    return q;
+  };
+  /** 점에서 각 0 조각들(XY 평면의 직선·원호, 나선은 높이도)까지 */
+  const away = (v: number[], ps: Piece[]): number =>
+    Math.min(
+      ...ps.map((p) => {
+        let f: number;
+        const at = (k: number): number[] => {
+          if (!p.arc) return p.s.map((x, a) => x + (p.e[a]! - x) * k);
+          const [r, t] = [Math.hypot(p.s[0]! - p.c[0]!, p.s[1]! - p.c[1]!), Math.atan2(p.s[1]! - p.c[1]!, p.s[0]! - p.c[0]!) + p.sw * k];
+          return [p.c[0]! + r * Math.cos(t), p.c[1]! + r * Math.sin(t), p.s[2]! + (p.e[2]! - p.s[2]!) * k];
+        };
+        if (p.arc) {
+          const a = (Math.atan2(v[1]! - p.c[1]!, v[0]! - p.c[0]!) - Math.atan2(p.s[1]! - p.c[1]!, p.s[0]! - p.c[0]!)) * Math.sign(p.sw);
+          f = (((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / Math.abs(p.sw);
+        } else {
+          const d = p.e.map((x, a) => x - p.s[a]!);
+          const l = d.reduce((q, x) => q + x * x, 0);
+          f = l ? d.reduce((q, x, a) => q + x * (v[a]! - p.s[a]!), 0) / l : 0;
+        }
+        return Math.min(...[f, 0, 1].filter((k) => k >= 0 && k <= 1).map((k) => Math.hypot(...at(k).map((x, a) => x - v[a]!))));
+      }),
+    );
+  const same = (p: NcProgram, p0: NcProgram, axis: number, deg: number, what: string): void => {
+    const [c, c0] = [ncCompPath(p), ncCompPath(p0)];
+    const [q, q0] = [pieces(c), pieces(c0)];
+    const ends = q.flatMap((x) => [x.s, x.e]).map((v) => back(v, axis, deg));
+    // 조각의 끝점은 모두 각 0의 경로 위에 있고, 각 0의 끝점은 모두 조각의 끝점이다
+    expect(Math.max(...ends.map((v) => away(v, q0))), what).toBeLessThan(1e-4);
+    for (const w of q0) expect(Math.min(...ends.map((v) => Math.hypot(...v.map((x, a) => x - w.e[a]!)))), `${what} ${w.e.join()}`).toBeLessThan(1e-4);
+    const said = (w: string[]): string[] => w.map((x) => x.replace(/^\d+번 줄: /, ''));
+    expect(said(c.warnings), what).toEqual(said(c0.warnings));
+    // 조각의 이동 번호는 그 줄의 이동(차례대로)
+    expect(q.every((x, k) => !k || x.m >= q[k - 1]!.m), what).toBe(true);
+  };
+  const ANGLES = [['A30.', 0, 30], ['A90.', 0, 90], ['A180.', 0, 180], ['B-35.', 1, -35], ['C40.', 2, 40]] as const;
+  const path = (cut: string): string => `G0 X-30. Y0\nG1 Z10. F100\n${cut}\nG0 Z30.`;
+
+  const SHAPES: Record<string, string> = {
+    '바깥 원호(리드의 예)': 'G41 D1 G1 X-20. Y20.\nG1 X20. Y20.\nG2 X40. Y20. R12.\nG1 X60. Y20.\nG40 G1 X80. Y0',
+    '접하는 둥글리기': 'G41 D1 G1 X-20. Y20.\nG1 X20.\nG2 X30. Y10. R10.\nG1 Y-20.\nG3 X40. Y-30. R10.\nG1 X60.\nG40 G1 X80. Y0',
+    '온 원 바깥': 'G41 D1 G1 X-20. Y0\nG2 X-20. Y0 I20. J0\nG40 G1 X-40. Y0',
+    '온 원 안': 'G41 D1 G1 X-20. Y0\nG3 X-20. Y0 I20. J0\nG40 G1 X-10. Y0',
+    나선: 'G41 D1 G1 X-20. Y0\nG2 X20. Y0 I20. J0 Z5.\nG2 X-20. Y0 I-20. J0 Z0\nG40 G1 X-40. Y0',
+    '반지름이 공구보다 작은 안쪽 원호': 'G41 D1 G1 X-20. Y20.\nG1 X20.\nG3 X23. Y23. R3.\nG1 Y40.\nG40 G1 X0 Y60.',
+    '원호로 들어가고 나오기': 'G41 D1 G1 X-20. Y-10.\nG3 X-10. Y0 R10.\nG1 X20.\nG3 X30. Y10. R10.\nG40 G1 X40. Y30.',
+  };
+  it.each(Object.entries(SHAPES))('%s — 다섯 각과 G68.2·ROT X·ROT X + AROT Z가 각 0과 같은 경로·같은 알림', (name, cut) => {
+    const p0 = g('G54', path(cut));
+    for (const [w, axis, deg] of ANGLES) same(g(`G0 ${w}`, path(cut)), p0, axis, deg, `${name} ${w}`);
+    same(g('G68.2 X0 Y0 Z0 I0 J30. K0', path(cut)), p0, 0, 30, `${name} G68.2`);
+    const cs = path(cut).replace(/\bR(\d+)\./g, 'CR=$1');
+    same(s('ROT X30', cs), s('', cs), 0, 30, `${name} ROT X30`);
+    same(s('ROT X30\nAROT Z20', cs), s('ROT Z20', cs), 0, 30, `${name} ROT X30 AROT Z20`);
+  });
+
+  it('리드의 예는 어느 각에서나 알림이 없고, 반지름이 공구보다 작은 원호의 진짜 알림은 그대로 뜬다', () => {
+    for (const on of ['G54', 'G0 A30.', 'G0 A90.', 'G68.2 X0 Y0 Z0 I0 J30. K0']) {
+      expect(ncCompPath(g(on, path(SHAPES['바깥 원호(리드의 예)']!))).warnings, on).toEqual([]);
+      expect(ncCompPath(g(on, path(SHAPES['반지름이 공구보다 작은 안쪽 원호']!))).warnings.map((w) => w.includes('안쪽 원호 반지름(3)이 공구 반지름(4)보다 작거나 같음')), on).toEqual([true]);
+    }
+  });
+
+  it('거울: 감긴 각의 G51.1, 기울인 프레임의 AMIRROR, Heidenhain 사이클 8 + PLANE도 각 0의 거울과 같다', () => {
+    const cut = path(SHAPES['접하는 둥글리기']!);
+    same(g('G0 A30.\nG51.1 X0', cut), g('G51.1 X0', cut), 0, 30, 'G51.1');
+    const cs = cut.replace(/\bR(\d+)\./g, 'CR=$1');
+    same(s('ROT X30\nAMIRROR X0', cs), s('MIRROR X0', cs), 0, 30, 'AMIRROR');
+    const h = 'L X-30 Y+0 Z+0 R0 FMAX M3\nL X-20 Y+20 RL F100\nL X+20\nCR X+30 Y+10 R+10 DR-\nL Y-20\nCR X+40 Y-30 R+10 DR+\nL X+60\nL X+80 Y+0 R0';
+    const mir = 'CYCL DEF 8.0\nCYCL DEF 8.1 X';
+    same(tnc('PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY', h), tnc('* - 0', h), 0, 30, 'PLANE');
+    same(tnc(`PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY\n${mir}`, h), tnc(mir, h), 0, 30, 'PLANE + 사이클 8');
+  });
+
+  /** 이송으로 깎은 이동만: 끝점들(거꾸로 돌려), 길이, 시간 */
+  const cuts = (p: NcProgram, axis = 0, deg = 0): { ends: number[][]; len: number; time: number } => {
+    const m = p.moves;
+    const out = { ends: [] as number[][], len: p.stats.feedLength, time: p.stats.feedTime };
+    for (let i = 0; i < m.count; i++) if (m.kind[i] === 1 || m.kind[i] === 2) out.ends.push(back(Array.from(m.points.slice(i * 3 + 3, i * 3 + 6)), axis, deg));
+    return out;
+  };
+  const sameCuts = (p: NcProgram, p0: NcProgram, what: string): void => {
+    const [a, b] = [cuts(p, 0, 30), cuts(p0)];
+    for (const v of b.ends) expect(Math.min(...a.ends.map((q) => Math.hypot(...q.map((x, k) => x - v[k]!)))), `${what} ${v.map((x) => x.toFixed(3)).join()}`).toBeLessThan(1e-6);
+    // 원호를 5도 조각으로 그려 길이는 만분의 몇 짧다
+    expect(Math.abs(a.len / b.len - 1), what).toBeLessThan(5e-4);
+    expect(Math.abs(a.time / b.time - 1), what).toBeLessThan(5e-4);
+    const said = (q: NcProgram): string[] => q.warnings.filter((w) => !w.includes('PLANE') && !w.includes('직선 조각으로 그림')).map((w) => w.replace(/^\d+번 줄: /, ''));
+    expect(said(p), what).toEqual(said(p0));
+  };
+
+  it('모서리 다듬기(,R ,C RND CHR CHF)도 감긴 각·기운 평면에서 각 0과 같은 접점·길이·시간(전에는 빠지거나 마지막 조각하고만 다듬었다)', () => {
+    const line = 'G0 X0 Y0 Z0\nG1 X20. Y0 F100 ,R3.\nG1 X20. Y20. ,C2.\nG1 X40. Y20.';
+    const arc = 'G0 X0 Y0 Z0\nG1 X20. Y0 F100 ,R3.\nG3 X20. Y30. R40. ,R2.\nG1 X50. ,C2.\nG2 X60. Y0 R30.';
+    for (const b of [line, arc]) {
+      sameCuts(g('G0 A30.', b), g('', b), `A30 ${b}`);
+      sameCuts(g('G68.2 X0 Y0 Z0 I0 J30. K0', b), g('', b), `G68.2 ${b}`);
+    }
+    const sie = 'G0 X0 Y0 Z0\nG1 X20 Y0 F100 RND=3\nG3 X20 Y30 CR=40 CHR=2\nG1 X50 CHF=2\nG1 Y60 RNDM=2\nX80\nY80\nRNDM=0';
+    sameCuts(s('G0 A30', sie), s('', sie), 'Siemens A30');
+    sameCuts(s('ROT X30', sie), s('', sie), 'ROT X30');
+    const h = 'L X+0 Y+0 Z+0 R0 FMAX M3\nL X+20 F100\nRND R3\nCR X+20 Y+30 R+40 DR+\nRND R2\nL X+50\nCHF 2\nL Y+60';
+    sameCuts(tnc('PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY', h), tnc('* - 0', h), 'PLANE');
+  });
+
+  it('다듬지 못하는 모서리의 까닭도 각 0과 같고, 각이 바뀌는 이동과 만나는 모서리만 따로 알린다', () => {
+    const b = 'G0 X0 Y0 Z0\nG1 X20. Y0 F100 ,R3.\nG0 X30. Y10.\nG1 X40. ,C3.\nG1 Z5.\nG1 X60. ,R50.\nG1 Y40.\nG1 X50. ,R1.\nG1 X80.';
+    expect(g('', b).warnings).toHaveLength(4);
+    for (const on of ['G0 A30.', 'G68.2 X0 Y0 Z0 I0 J30. K0']) sameCuts(g(on, b), g('', b), on);
+    expect(g('G0 A30.', 'G0 X0 Y0 Z0\nG1 X20. F100 ,R3.\nG1 Y20. A40.').warnings.some((w) => w.includes(',R: 회전축을 감는 동안의 모서리는 그대로 그림'))).toBe(true);
+  });
+
+  it('보정을 켠 모서리 다듬기, 접선 원호(CT), G93 시간도 같다', () => {
+    const b = path('G41 D1 G1 X20. Y0\nG3 X20. Y40. R20. ,R5.\nG1 X0 Y60. ,C3.\nG1 Y80.\nG40 G1 X-30.');
+    same(g('G0 A30.', b), g('', b), 0, 30, 'A30');
+    same(g('G68.2 X0 Y0 Z0 I0 J30. K0', b), g('', b), 0, 30, 'G68.2');
+    const ct = 'G0 X0 Y0 Z0\nG1 X20 Y0 F100\nCT X30 Y10\nCT X50 Y10\nG1 X60 Y10';
+    for (const on of ['G0 A30', 'ROT X30']) sameCuts(s(on, ct), s('', ct), on);
+    const g93 = 'G0 X0 Y0 Z0\nG93\nG1 X20. F2. ,R3.\nG3 X30. Y10. R40. F3.\nG1 X60. F2.\nG94';
+    for (const on of ['G0 A30.', 'G68.2 X0 Y0 Z0 I0 J30. K0']) sameCuts(g(on, g93), g('', g93), on);
+  });
+
+  it('나눈 원호의 표: 조각 수·중심·법선·부호 있는 중심각, 그리는 이동 조각은 그대로', () => {
+    const p = g('G0 A90.', 'G0 X-20. Y0\nG1 Z10. F100\nG2 X20. Y0 I20. J0\nG3 X-20. Y0 I-20. J0');
+    const t = p.bentArcs!;
+    expect([t.count, [...t.moves]]).toEqual([2, [36, 36]]);
+    expect(Array.from(t.center, r6)).toEqual([0, -10, 0, 0, -10, 0]);
+    expect(Array.from(t.normal, r6)).toEqual([0, -1, 0, 0, -1, 0]);
+    expect(Array.from(t.sweep, r6)).toEqual([-3.141593, 3.141593]);
+    // 각 0이거나 돌면서 가는 원호는 적지 않는다(원호 그대로거나 호가 아님)
+    expect(g('G0 A0', 'G0 X-20. Y0\nG2 X20. Y0 I20. J0 F100').bentArcs).toBeUndefined();
+    expect(g('G0 A10.', 'G0 X-20. Y0\nG2 X20. Y0 I20. J0 A50. F100').bentArcs).toBeUndefined();
+  });
+});

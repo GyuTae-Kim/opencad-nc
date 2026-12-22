@@ -30,11 +30,12 @@ import {
   MODAL_XF,
   MOVE_KIND_NAMES,
   PLANE_AXES,
+  bentArcOf,
 } from '../model';
 import { sourceLine } from '../text';
 import { idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
-import { fileSpan, h, mixSpan } from './dom';
+import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX } from './format';
 import { uiText } from './i18n';
@@ -250,14 +251,20 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   else if (fl & FLAG_START_EST) g.push('출발 높이 추정(기계 좌표 쪽)');
   let arc = '';
   const ai = m.arc[i]!;
-  if (kind === 'arc' && ai >= 0) {
+  // 574차: 감긴 각·기울인 평면의 원호는 직선 조각이라 이 줄이 비었다 — 나누기 앞 호의 것
+  const b = bentArcOf(nc.bentArcs, i);
+  const text = (c: number[], r: number, sweep: number): string => `중심 ${fmtPt(c, nc.lathe)} · R ${fmtNum(r)} · ${sweep < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs((sweep * 180) / Math.PI), 1)}°`;
+  if (b >= 0) {
+    const t = nc.bentArcs!;
+    const c = Array.from(t.center.subarray(b * 3, b * 3 + 3));
+    arc = text(c, Math.hypot(...c.map((v, a) => m.points[t.move[b]! * 3 + a]! - v)), t.sweep[b]!);
+  } else if (kind === 'arc' && ai >= 0) {
     const a = nc.arcs;
     const plane = a.plane[ai]!;
     const [a0, a1] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
     const c = [a.center[ai * 3]!, a.center[ai * 3 + 1]!, a.center[ai * 3 + 2]!];
     const r = Math.hypot(m.points[i * 3 + a0]! - c[a0]!, m.points[i * 3 + a1]! - c[a1]!);
-    const sw = (a.sweep[ai]! * 180) / Math.PI;
-    arc = `중심 ${fmtPt(c, nc.lathe)} · R ${fmtNum(r)} · ${sw < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs(sw), 1)}°`;
+    arc = text(c, r, a.sweep[ai]!);
   }
   // 공구 이름(이름만 있는 공구)은 파일 글
   return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) };
@@ -468,4 +475,19 @@ export function safeFileName(stem: string, ext: string): string {
   }
   // 518차: 보이는 글자가 없는 이름(U+200B 등뿐)도 빈 이름과 같게(SKP 501차와 같은 꼴 — 보이는 글자가 있으면 속의 보이지 않는 글자는 그대로)
   return (s.replace(/\p{Default_Ignorable_Code_Point}/gu, '') ? s : 'opencad-nc') + ext;
+}
+
+/** 574차: 내보내기 조각(export-data.ts — 누를 때 받는다, 첫 화면 JS 밖)을 받아 run. 받지 못하면 공유용 HTML과 같은 실패 알림(다시 시도) */
+export function withExport(label: string, run: (m: typeof import('./export-data')) => void): void {
+  oneShot();
+  void import('./export-data').then(
+    (m) => {
+      loadDone(label);
+      run(m);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(label, () => withExport(label, run));
+    },
+  );
 }

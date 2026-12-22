@@ -204,6 +204,34 @@ export class SplineBuilder {
   }
 }
 
+/**
+ * 574차: 직선 조각으로 나눠 쌓은 원호의 처음 모습(감긴 회전축·기울인 작업 평면 — 화면 평면의 호가 아니라 호 표에 넣지 못함). 이동 move … move + moves − 1이 그 조각이다.
+ * 반경 보정은 조각이 아니라 이 호 하나로 셈하고(comp.ts), 이동 상태의 「중심 · R · 방향」과 측정의 중심도 여기서 읽는다. 도는 동안 각이 바뀌거나 축마다 배율이 다르면 호가 아니라 넣지 않는다
+ */
+export interface NcBentArcs {
+  count: number;
+  /** 호마다 첫 이동 번호(오름차순)와 이동 수 */
+  move: Uint32Array;
+  moves: Uint32Array;
+  /** 중심 xyz(표시 좌표 — 시작점의 높이)와 법선 xyz(길이 1) */
+  center: Float64Array;
+  normal: Float64Array;
+  /** 법선 둘레 부호 있는 중심각(라디안, 반시계 +) */
+  sweep: Float64Array;
+}
+
+/** 이동 i가 든 호의 번호(없으면 -1) */
+export function bentArcOf(t: NcBentArcs | undefined, i: number): number {
+  let lo = 0;
+  let hi = t ? t.count : 0;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t!.move[mid]! <= i) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 && i < t!.move[lo - 1]! + t!.moves[lo - 1]! ? lo - 1 : -1;
+}
+
 /** 드릴 구멍(고정 사이클 한 번 = 구멍 하나) */
 export interface NcHoles {
   count: number;
@@ -385,6 +413,8 @@ export interface NcProgram {
   compRuns?: NcCompRun[];
   /** 스플라인(G5·G5.1·G5.2/G5.3) 곡선 정의와 그것을 나눈 이동(곡선이 있을 때만 — 측정이 쓴다) */
   splines?: NcSplines;
+  /** 직선 조각으로 나눈 원호(감긴 각·기울인 평면에 원호가 있을 때만 — 574차) */
+  bentArcs?: NcBentArcs;
   /** 선반 모드로 읽었으면 true(X = 반지름 값, XZ 평면 단면 경로, 회전축 = Z) */
   lathe?: boolean;
   /** Fanuc 계열 선반으로 읽었으면 그 G 코드 체계 */

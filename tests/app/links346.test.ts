@@ -92,7 +92,7 @@ const NAV: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   // N4 한 번 쓰는 물음 걷기 · N5 언어 바꿈 · N6 다른 사이트 확인 창 취소의 ?open 걷기(유입 ④-1) — 탐색 아님(연 문서·시작 화면 그대로)
   // N7 다른 문서를 연 뒤 시작 인자(open·demo·sample) 걷기(500차 syncStartArgs — 지금 기록 항목만 고침, 탐색 아님) 2 → 3
   'history.replaceState(': { 'app.ts': 3, 'i18n.ts': 1 },
-  '.download =': { 'app.ts': 1, 'share-file.ts': 1 }, // D1 그림 저장(267차 safeFileName) · D2 공유용 HTML 저장(유입 ④-2 — 같은 다듬기)
+  '.download =': { 'app.ts': 1, 'export-data.ts': 1, 'share-file.ts': 1 }, // D1 그림 저장(267차 safeFileName) · D2 공유용 HTML 저장(유입 ④-2 — 같은 다듬기) · D3 표 CSV·STL(574차 — 같은 다듬기)
   'window.open(': { 'app.ts': 1 }, // L4(위 '_blank')
   'location.assign(': {},
   'location.replace(': {},

@@ -74,6 +74,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { NcViewerApp } from '../../src/app/app';
 import { arcCenterCount, arcCenters, movePointAt, moveSnapPoints, snapLabel, snapPair } from '../../src/app/snap';
+import { moveState } from '../../src/app/doc-late';
 import { ncPayload } from '../../src/app/payload';
 import { loadNcFile, ncPathSetId, MOVE_ARC } from '../../src/index';
 import { catalogs, translate } from '../../site/i18n.mjs';
@@ -118,6 +119,43 @@ function load(text = PROGRAM) {
 }
 
 const linePick = (id: string, index: number): Pick3d => ({ kind: 'line', id, index, raw: 0, point: [0, 0, 0] }) as unknown as Pick3d;
+
+describe('574차: 감긴 각·기울인 평면의 원호(직선 조각)도 원호로 읽는다', () => {
+  const body = 'G0 X-20 Y0\nG1 Z10 F200\nG2 X20 Y0 I20 J0\nG2 X0 Y20 I-20 J0 Z4\nG0 Z30';
+  const r = (p: readonly number[]): number[] => p.map((v) => Math.round(v * 1e4) / 1e4 + 0);
+  /** 각 0의 답을 X축 둘레로 돌린 것 */
+  const turn = (p: readonly number[], deg: number): number[] => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return r([p[0]!, p[1]! * c - p[2]! * s, p[1]! * s + p[2]! * c]);
+  };
+  const nc = (on: string) => {
+    const { parsed } = loadNcFile('bent.nc', `G21 G17 G90 G54\nT1 M6\nS900 M3\n${on}\n${body}\nM30\n`, { gcode: { rotary: true, initialPosition: [0, 0, 50] } } as never);
+    if ('part' in parsed) throw new Error('not nc');
+    return ncPayload(parsed.program);
+  };
+
+  it.each([['G0 A30.', 30], ['G0 A90.', 90], ['G68.2 X0 Y0 Z0 I0 J30. K0', 30]])('%s: 늘 후보의 중심, 누른 조각의 가운데 점(호 위)·중심이 각 0의 답을 돌린 것(전에는 중심이 없고 조각의 가운데였다)', (on, deg) => {
+    const [a, b] = [nc('G0 A0'), nc(on)];
+    const want = arcCenters(a).points;
+    // 두 원호의 중심이 같은 자리라 하나
+    expect(want).toHaveLength(1);
+    expect(arcCenters(b).points.map((p) => r(p.point))).toEqual(want.map((p) => turn(p.point, deg)));
+    for (const line of [6, 7]) {
+      const i = a.moves.line.indexOf(line);
+      const w = moveSnapPoints(linePick('nc-cut-1', i), a)!;
+      const parts = Array.from({ length: b.moves.count }, (_, k) => k).filter((k) => b.moves.line[k] === line);
+      expect(parts.length).toBeGreaterThan(20);
+      for (const k of [parts[0]!, parts[9]!, parts.at(-1)!]) {
+        const got = moveSnapPoints(linePick('nc-cut-1', k), b)!;
+        expect(got.map((p) => [p.kind, ...r(p.point)])).toEqual(w.map((p) => [p.kind, ...turn(p.point, deg)]));
+      }
+      // 이동 상태 줄: 반지름·도는 쪽은 각 0과 같고 중심은 화면 좌표
+      const text = (n: typeof a, k: number): string => moveState(n, k, 'mm')!.arc;
+      expect(text(b, parts[5]!).replace(/중심 [^·]+/, '')).toBe(text(a, i).replace(/중심 [^·]+/, ''));
+      expect(text(b, parts[5]!)).toMatch(/ · R 20 · 시계 (180|270)°$/);
+    }
+  });
+});
 
 describe('원호 중심 스냅 점', () => {
   const { nc, scene } = load();

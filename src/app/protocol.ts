@@ -9,7 +9,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
+import type { NcBentArcs, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
 import type { NcSource } from '../text';
@@ -119,6 +119,10 @@ export interface NcPayload {
   comp?: NcCompSnap;
   /** 스플라인(G5·NURBS) 곡선 정의와 그것을 나눈 이동(있을 때만 — 측정 접선 잠금·붙잡기 다듬기) */
   splines?: NcSplines;
+  /** 직선 조각으로 나눈 원호의 처음 모습(감긴 각·기울인 평면 — 574차: 이동 상태의 중심·반지름, 측정의 중심) */
+  bentArcs?: NcBentArcs;
+  /** 드릴 구멍(하나라도 있을 때만 — 574차: 구멍 표 CSV) */
+  holes?: NcHoles;
 }
 
 /** 보정 경로 조각(comp.ts NcCompPath에서 측정 붙잡기에 쓰는 것만) */

@@ -1194,6 +1194,16 @@ export class SimView {
         ),
       );
     else head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양, 공구 아래로 파인 곳(언더컷), 공구 홀더·자루 충돌은 보지 않습니다.'));
+    if (this.on && !this.block && !err) {
+      // 574차: 지금까지 깎은 모양(재생 자리·따라가기 가공까지)을 STL로 — 3D 보기에 올린 그물 그대로(다시 깎지 않음)
+      const save = h('button', { class: 'btn small', type: 'button' }, '깎은 모양 STL로 저장');
+      save.addEventListener('click', () => {
+        const [tiles, walls] = [this.tiles.slice() as Mesh3d[], this.walls];
+        if (!walls || !this.ready() || this.computing()) toast('소재를 깎는 중입니다. 계산이 끝난 뒤 저장하십시오.');
+        else docLate().withExport('깎은 모양 STL로 저장', (m) => m.saveStock(d, tiles, walls));
+      });
+      head.push(h('div', { class: 'share-actions' }, save));
+    }
     body.append(fields('소재 깎기 시뮬레이션', ...head));
     if (panel && this.on && !this.block && this.opSteps().length) {
       this.stepTab = this.buildSteps(false);
