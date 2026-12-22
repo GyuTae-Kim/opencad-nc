@@ -179,6 +179,40 @@ describe('정보 탭: 선반 X의 지름·인치 길이 자리(562차)', () => {
     const inch = await rows('i.nc', 'G20 G90 G17\nG0 X0 Y0 Z0.16\nG1 Z0 F10.\nM30\n', {});
     expect([inch['이송 길이'], inch['최대']]).toEqual(['0.16 in', '0, 0, 0.16']);
   });
+
+  it('563차: 선반이면 기계 좌표·허용 범위 네 줄 바로 위에 X가 지름이라는 줄이 늘 보이고 X 칸 설명에도 — X를 넣어 두었으면 반지름이던 값을 고치라는 말까지(고치기 전 화면 어디에도 없음), 밀링은 없음', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    new NcViewerApp(root);
+    const api = window.opencadApp!;
+    const note = (): HTMLElement | undefined => [...root.querySelectorAll<HTMLElement>('.panel-body p.hint')].find((p) => p.textContent!.startsWith('선반에서는'));
+    const x = (name: string): HTMLInputElement => root.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+    await api.open('l.nc', LATHE, { lathe: true });
+    await until(() => api.state.parsed);
+    api.setPanelTab('info');
+    await until(() => !!note());
+    const p = note()!;
+    expect([p.className, p.textContent, p.nextElementSibling?.textContent?.startsWith('G54 원점의 기계 좌표')]).toEqual(['hint', '선반에서는 아래 네 줄의 X를 지름으로 읽습니다.', true]);
+    const described = (el: HTMLElement): boolean => (el.getAttribute('aria-describedby') ?? '').split(' ').includes(note()!.id);
+    expect(['G54 원점의 기계 좌표(mm) — X', 'G28 기준점 기계 좌표(mm) — X', '허용 범위 최소(mm) — X', '허용 범위 최대(mm) — X', '허용 범위 최대(mm) — Z'].map((n) => described(x(n)))).toEqual([true, true, true, true, false]);
+    // 틀린 값의 오류 글이 붙었다 거두면 설명이 돌아온다
+    const max = x('허용 범위 최대(mm) — X');
+    const put = (v: string): void => {
+      max.value = v;
+      max.dispatchEvent(new Event('change'));
+    };
+    put('1e39');
+    expect([max.getAttribute('aria-invalid'), described(max)]).toEqual(['true', false]);
+    put('120');
+    await until(() => !!note()?.textContent!.includes('두 배'));
+    expect(note()!.textContent).toBe('선반에서는 아래 네 줄의 X를 지름으로 읽습니다. 반지름으로 넣어 둔 값이면 두 배로 고치십시오.');
+    for (const l of ['en', 'ja', 'de', 'zh-CN']) for (const t of [p.textContent!, note()!.textContent!]) expect(translate(t, l), l).not.toMatch(/[가-힣]/);
+    await api.open('m.nc', MILL, {});
+    await until(() => api.state.docName === 'm.nc' && api.state.parsed);
+    api.setPanelTab('info');
+    await until(() => !!x('허용 범위 최대(mm) — X'));
+    expect(note()).toBeUndefined();
+  });
 });
 
 /**

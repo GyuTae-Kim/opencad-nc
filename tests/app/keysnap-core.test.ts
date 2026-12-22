@@ -162,6 +162,14 @@ describe('키보드 붙잡기 키(56차 — 앱 화살표와 가상 커서)', ()
     expect(app.state().selLine).toBe(-1);
   });
 
+  it('563차: 선반 프로그램은 읽어 주는 X에 지름도(고치기 전 X50. 줄이 「X 25」)', async () => {
+    const { center, key, live } = await open('l.nc', 'O1000\nG18 G21 G40 G99\nT0101\nG0 X50. Z2.\nG1 Z-40. F0.2\nX60.\nG0 X80. Z5.\nM30\n');
+    center([25, 0, -20], 10);
+    key('Enter');
+    expect(live()).toMatch(/: X 25\(지름 50\), Y 0, Z -?\d/);
+    key('Escape');
+  });
+
   it('앱이 쓰지 않는 캔버스 화살표(재생할 수 없는 판재)도 커서를 켜지 않는다 — 켜는 키는 Enter뿐', async () => {
     const { v, key } = await open('p.pgi', PANEL);
     for (const k of ['ArrowLeft', 'ArrowRight']) {

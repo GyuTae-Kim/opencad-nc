@@ -2000,7 +2000,15 @@ export class NcViewerApp implements PanelHost {
     d.panelTab = 'info';
     this.panel.show(d);
     this.togglePanel(true);
-    requestAnimationFrame(() => this.panel.el.querySelector('.warn-list')?.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => this.toWarnings());
+  }
+
+  /** 563차: 초점도 경고 목록으로 — 갔다 온 경고가 있으면 그 칸, 없으면 첫 경고(전에는 「경고 N개」 단추에 남아 키보드로 목록까지 Tab 마흔 번 남짓) */
+  private toWarnings(): void {
+    const q = (s: string): HTMLElement | null => this.panel.el.querySelector(s);
+    const back = q('.warn-item[data-back]');
+    (back ?? q('.warn-list'))?.scrollIntoView({ block: 'nearest' });
+    (back ?? q('.warn-item'))?.focus({ preventScroll: true });
   }
 
   private setBusy(stage: string | null, fraction = 0, name = ''): void {

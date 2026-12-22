@@ -100,7 +100,7 @@ const REF_SITES = [
   'app.ts aria-labelledby 2',
   'dom.ts aria-describedby 2',
   'notices.ts aria-describedby 1',
-  'panel-info.ts aria-describedby 2',
+  'panel-info.ts aria-describedby 3',
   'panel-info.ts aria-labelledby 6',
   'panel.ts aria-controls 1',
   'panel.ts aria-labelledby 1',
@@ -341,11 +341,11 @@ afterAll(() => {
 });
 
 describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①~⑥', () => {
-  it('id 참조 표(정적 grep 셈): 가리키는 자리 26·만드는 자리 25가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
+  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 25가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([26, 25]);
+    expect([sum(refs), sum(ids)]).toEqual([27, 25]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {

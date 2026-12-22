@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
 import { parseHeidenhain } from '../src/heidenhain';
+import '../src/siemens';
 import { FLAG_MACHINE_EST, MOVE_RAPID, type NcProgram } from '../src/model';
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
@@ -60,14 +61,29 @@ describe('허용 범위', () => {
     expect(zMin?.lines).toEqual([2]);
     expect(items.find((w) => w.text.includes('X가 허용 범위 최댓값 500보다 큰 곳으로 이동'))?.lines).toEqual([4]);
     const inch = parseGcode(`G20 G90\nG0 X0 Y0 Z1\nG1 Z-1 F10`, { machine: { limitsMm: { min: [null, null, -12.7], max: [null, null, null] } } });
-    expect(inch.warnings.some((w) => w.includes('Z가 허용 범위 최솟값 -0.5보다'))).toBe(true);
+    expect(inch.warnings.some((w) => w.includes('Z가 허용 범위 최솟값 -0.5(-12.7 mm)보다'))).toBe(true);
   });
 
-  it('562차: 선반의 X 허용 범위는 프로그램 X와 같은 지름으로(고치기 전 반지름과 견주어 X150이 최댓값 100을 넘는데 경고가 없었다), 반지름으로 적는 방언은 그 값 그대로', () => {
-    const over = (text: string, dialect: 'fanuc' | 'linuxcnc'): number[] | undefined =>
-      parseGcode(text, { dialect, lathe: true, machine: { limitsMm: { min: [null, null, null], max: [100, null, null] } } }).warningItems?.find((w) => w.text.includes('X가 허용 범위 최댓값 100보다 큰 곳으로 이동'))?.lines;
+  it('562차: 선반의 X 허용 범위는 프로그램 X와 같은 지름으로(고치기 전 반지름과 견주어 X150이 최댓값 100을 넘는데 경고가 없었다). 563차: 반지름으로 적는 방언·프로그램 가운데서 바꿔도 늘 지름', () => {
+    const over = (text: string, dialect: 'fanuc' | 'linuxcnc' | 'siemens'): number[] | undefined =>
+      parseGcode(text, { dialect, lathe: true, machine: { limitsMm: { min: [null, null, null], max: [100, null, null] } } }).warningItems?.find((w) => w.text.includes('X가 허용 범위 최댓값 Ø100보다 큰 곳으로 이동'))?.lines;
     const text = `G21 G18\nG0 X90. Z5.\nG0 X150.\nG0 X40.`;
     expect([over(text, 'fanuc'), over(text, 'linuxcnc'), over(`G7\n${text}`, 'linuxcnc'), over(text.replace('X150.', 'X100.'), 'fanuc')]).toEqual([[2], [2], [3], undefined]);
+    // 563차: 가운데의 DIAMOF·G8 뒤에도 지름끼리(고치기 전 반지름 75와 100을 견주어 알림 없음), 반지름 40(지름 80)은 안
+    expect(over(`G71 G90 G18 DIAMON\nG0 X90 Z5\nDIAMOF\nG0 X75\nG0 X40`, 'siemens')).toEqual([3]);
+    expect(over(`G7\nG21 G18\nG0 X90 Z5\nG8\nG0 X75\nG0 X40`, 'linuxcnc')).toEqual([4]);
+  });
+
+  it('563차: 원호는 끝점이 아니라 지나는 곳까지 견준다(고치기 전 X40까지 도는 온 원이 최댓값 30에서 알림 없음)', () => {
+    const over = (body: string, max: [number | null, number | null, number | null], units = 'G21'): string[] =>
+      parseGcode(`${units} G90 G17\nG0 X0 Y0 Z5\n${body}`, { dialect: 'fanuc', machine: { limitsMm: { min: [null, null, null], max } } }).warnings.filter((w) => w.includes('허용 범위'));
+    expect(over('G2 I20 F100', [30, null, null])).toEqual(['3번 줄: X가 허용 범위 최댓값 30보다 큰 곳으로 이동']);
+    expect(over('G2 I20 F100', [40, null, null])).toEqual([]);
+    // 위로 도는 반원의 꼭대기 Y5
+    expect(over('G2 X10 I5 F100', [null, 4, null])).toEqual(['3번 줄: Y가 허용 범위 최댓값 4보다 큰 곳으로 이동']);
+    expect(over('G3 X10 I5 F100', [null, 4, null])).toEqual([]);
+    // 인치 문서는 넷째 자리와 칸에 넣은 mm 값(고치기 전 「1.181」 — 30 mm를 넣었는데)
+    expect(over('G1 X2 F10', [30, null, null], 'G20')).toEqual(['3번 줄: X가 허용 범위 최댓값 1.1811(30 mm)보다 큰 곳으로 이동']);
   });
 });
 
@@ -89,6 +105,8 @@ describe('기계 오프셋·기준점(mm 설정)', () => {
     expect(at('G53 X0', { offsetMm: [-300, 0, -200] })).toEqual([150, 0, 5]);
     expect(at('G10 L2 P1 X-300. Z-200.\nG53 X0')).toEqual([150, 0, 5]);
     expect(at('G28 U0', { offsetMm: [-300, 0, -200], referenceMm: [200, 0, 0] })).toEqual([250, 0, 5]);
+    // 563차: 반지름으로 시작하는 LinuxCNC(G8)에서도 칸의 값은 지름 — 앱에 기억하는 설정은 어느 파일에서든 한 뜻
+    expect(pts(parseGcode(`G21 G18\nG0 X25. Z5.\nG53 G0 X0`, { dialect: 'linuxcnc', lathe: true, machine: { offsetMm: [-300, 0, -200] } })).at(-1)).toEqual([150, 0, 5]);
   });
 
   it('Heidenhain M91도 같은 설정으로', () => {

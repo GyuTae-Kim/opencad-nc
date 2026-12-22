@@ -2132,12 +2132,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .toolbar > .tgl .lbl { display: none; }
 }
 /* 562차: 그 셋을 접어도 독일어 1184·영어 1060px이 들어 1180·1100 폭 독일어와 1024 폭 영어가 두 줄이었다 — 글은 그대로 두고 단추 열둘의 안쪽 여백만 줄인다(9 → 5px, 모두 96px).
-   독일어는 1090px까지만 한 줄(1024 폭은 글을 더 접어야 해 두 줄 그대로) */
+   독일어는 1090px까지만 한 줄 — 563차: 그 아래(1024 폭)는 휴대폰에서 없어지는 두 단추(원근·PNG 저장 — wide-only)의 글도 접는다(이름은 aria-label·풍선 글에) */
 @media (min-width: 1000px) and (max-width: 1189.98px) {
   .toolbar:lang(de) .tbtn { padding-inline: 5px; }
 }
 @media (min-width: 1000px) and (max-width: 1069.98px) {
   .toolbar:lang(en) .tbtn { padding-inline: 5px; }
+}
+@media (max-width: 1089.98px) {
+  .toolbar:lang(de) > .wide-only .lbl { display: none; }
 }
 
 /* 기계·읽기 설정: 숫자 칸(축 셋은 한 줄) */

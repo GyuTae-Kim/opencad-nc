@@ -704,6 +704,9 @@ function finite(v: number): number {
 /** Fanuc 제어 낱말(이 뒤의 괄호는 식이 아니라 주석): GOTO10(…)·DO1(…)·END1(…)·THEN(…) */
 const FANUC_WORD_BEFORE_PAREN = /^(?:GOTO|DO|END|THEN|EQ|NE|GT|LT|GE|LE|AND|OR|XOR)\d*$/i;
 
+/** 563차: 이 해석기가 읽지만 GRBL 1.1 표에는 없는 G 코드(×10 — grblMissing) */
+const GRBL_MISSING_G = [50, 51, 52, 53, 120, 130, 150, 160, 330, 331, 410, 411, 420, 421, 430, 432, 440, 500, 510, 520, 611, 640, 650, 680, 690, 730, 740, 760, 810, 820, 830, 840, 850, 860, 870, 880, 890, 950, 960, 970, 980, 990];
+
 /**
  * 469차: 고정 사이클 시작·끄기 G(×10 — G73·G74·G76·G80~G89·G84.2·G84.3, Haas 밀링이면 G77 뒤 보링도). 블록의 G 낱말을 고르는 자리와
  * 읽을 수 없는 블록 잡기(그 줄이 이 G를 들면 앞 모달 사이클을 끔)가 같이 쓴다
@@ -1494,8 +1497,9 @@ export class Runner extends NcEmitter {
     this.rapidFeed = this.displayInch ? 400 : 10000;
     if (opts.machine) {
       const mc = this.applyMachine(opts.machine);
-      // 562차: 앱 설정의 G54 원점·G28 기준점 X도 프로그램의 `G10 L2 P1 X`·`G53 X`와 같은 뜻(선반은 지름)으로 — 전에는 같은 값을 넣어도 설정만 두 배 먼 곳이었다
-      for (const v of [mc.offset, mc.reference]) if (v) v[0] *= this.xMul;
+      // 562차: 앱 설정의 G54 원점·G28 기준점 X도 선반은 지름으로 — 전에는 프로그램의 `G10 L2 P1 X`와 같은 값을 넣어도 설정만 두 배 먼 곳이었다.
+      // 563차: 반지름으로 시작하는 방언(LinuxCNC G8)·옵션도 — 앱에 기억하는 설정은 어느 파일에서든 한 뜻(칸 밑 글 「선반의 X는 지름」)
+      if (this.lathe) for (const v of [mc.offset, mc.reference]) if (v) v[0] /= 2;
       this.o = { ...opts, machineOffset: opts.machineOffset ?? mc.offset, referencePoint: opts.referencePoint ?? mc.reference };
     }
     if (opts.rapidFeed) this.rapidFeed = opts.rapidFeed;
@@ -1503,6 +1507,7 @@ export class Runner extends NcEmitter {
     this.checkNumbers = opts.checkToolNumbers !== false;
     this.checkTlc = !this.lathe && dialect !== 'grbl' && dialect !== 'siemens';
     this.checkSpindle = dialect !== 'grbl';
+    this.grbl11 = dialect === 'grbl' && !this.lathe && (src.lineCount === 0 || !/grblhal/i.test(head()));
     this.peck = opts.peckClearance ?? (this.displayInch ? 0.02 : 0.5);
     this.arcAbs = !!opts.arcCenterAbsolute;
     this.maxBlocks = opts.maxBlocks ?? Math.max(src.lineCount * 20, 5_000_000);
@@ -2001,6 +2006,19 @@ export class Runner extends NcEmitter {
     return v;
   }
 
+  /** 563차: GRBL 1.1로 보아 그 표에 없는 코드를 알리는지(grblMissing) */
+  private grbl11 = false;
+  /**
+   * 563차: GRBL로 읽는 글에서 GRBL 1.1이 받지 않는 코드(공개 저장소 README의 「Supported G-Codes in v1.1」 표에 없는 것 — 읽음). 그리기는 전처럼 하고 알리기만 한다 —
+   * 전에는 G43 H1·G81·G41이 든 글도 아무 말 없이 그려 기계에서야 오류를 만났다. M6은 보내는 프로그램이 받아 공구를 바꾸게 하는 일이 흔해(표에는 없음) 알리지 않고,
+   * 사이클·공구 길이를 받는 grblHAL(글에 적혔거나 선반)도 보지 않는다
+   */
+  private grblMissing(blk: Block, line: number): void {
+    const add = (c: string): void => this.w.add(`GRBL 1.1이 받지 않는 ${c}`, line);
+    for (const g of GRBL_MISSING_G) if (blk.hasG(g)) add(`G${g / 10}`);
+    for (const m of [98, 99]) if (blk.hasM(m)) add(`M${m}`);
+  }
+
   // ── 블록 실행 ──
   protected exec(blk: Block, line: number): void {
     if (blk.percent) {
@@ -2061,6 +2079,9 @@ export class Runner extends NcEmitter {
     let pocket = -1;
     /** LinuxCNC G33.1 강성 탭(들어갔다 나온다) */
     let tapOneShot = false;
+    /** 563차: 프로브 이동(G31·G38.x) 블록인지 */
+    let probe = false;
+    if (this.grbl11) this.grblMissing(blk, line);
     /** 이 블록에 G43·G44·G43.4/5(공구 길이 보정)가 있음 */
     let tlcOn = false;
     /** Haas 볼트 구멍 패턴(G70·G71·G72) */
@@ -2099,7 +2120,10 @@ export class Runner extends NcEmitter {
       // 471차: 끝점까지 이송 직선으로 바꿔 그리는 G(프로브 G31·G38.x, 밀링 G33 — 나사 이송은 리드 F)도 표 하나(straightWord — 읽을 수 없는 블록 잡기도 같이 씀)
       if (straightWord(g)) {
         if (g === 330) this.lineNotes.push('나사 깎기(G33)는 끝점까지 이송 직선으로 그림');
-        else this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
+        else {
+          this.lineNotes.push('프로브(G38·G31) 이동은 끝점까지 직선으로 그림');
+          probe = true;
+        }
         motionG = 10;
         this.leadMove = g === 330;
         continue;
@@ -2231,6 +2255,7 @@ export class Runner extends NcEmitter {
           this.tlc = false;
           this.rotOff = false;
           this.hNum = -1;
+          this.noteToolLengthOff();
           break;
         case 540:
         case 550:
@@ -2403,10 +2428,14 @@ export class Runner extends NcEmitter {
       }
     }
     let m6 = false;
+    let spinOn = false;
     for (let k = 0; k < blk.mCount; k++) {
       const m = blk.m[k]!;
       if (m === 6) m6 = true;
-      else if (m === 3 || m === 4) this.spindleDir = m;
+      else if (m === 3 || m === 4) {
+        this.spindleDir = m;
+        spinOn = true;
+      }
       else if (m === 5) this.spindleDir = 0;
       else if (m === 7 || m === 8) this.coolant = true;
       else if (m === 9) this.coolant = false;
@@ -2419,6 +2448,8 @@ export class Runner extends NcEmitter {
     }
     if (m6) {
       this.seenM6 = true;
+      // 563차: 교환이 주축을 세운다(같은 블록의 M3는 교환 뒤에). 선반 공구대의 M6은 주축을 두고 돈다
+      if (!this.lathe && !spinOn && this.selTool >= 0 && this.selTool !== this.tool) this.spindleStopAtChange();
       if (this.selTool >= 0) this.changeTool(this.selTool, line);
     }
     // 안전 확인: 공구 길이 보정 번호(H)·반경 보정 번호(D)가 공구 번호와 다른지(공구 교환 뒤에 본다)
@@ -2651,12 +2682,22 @@ export class Runner extends NcEmitter {
       // G5가 I·J 없이 앞 스플라인을 이어 쓰는 것은 G5끼리만(다른 이동이 끼면 끊긴다)
       if (this.motion !== 50) this.splinePQ = null;
       if (this.css) this.cssSpeed(this.pos[0]!, x);
+      // 563차: 역시간 이송은 F가 그 이동 하나의 시간이라 블록마다 적는다(LinuxCNC 설명서 G93 — 「an F word must appear on every line which has a G1, G2, or G3 motion」).
+      // 전에는 앞 F로 말없이 셌다. Siemens는 F가 이어져 보지 않는다
+      if (this.feedMode === 93 && !blk.has[LF] && this.motion !== 0 && this.motion < 900 && this.feed > 0 && this.dialect !== 'siemens')
+        this.w.add('G93(역시간 이송)에서 F가 없는 이동 — 앞 F로 셈(LinuxCNC는 오류)', line);
       if (this.motion >= 900) this.latheBox(this.motion, x, z, blk, line);
       else if (this.motion === 20 || this.motion === 30) this.arc(blk, line, x, y, z);
       else if ((this.motion === 50 || this.motion === 51) && !machine) this.spline(blk, line, x, y, z);
       else if (this.tangentArc && this.motion === 10 && !machine) this.emitTangentArc(this.plane, x, y, z, line, 'CT');
-      else if (this.leadMove && this.motion === 10) this.atLead(this.threadLead(blk), () => this.emit(MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0));
-      else this.emit(this.motion === 0 ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
+      else {
+        // 563차: 프로브(G31·G38)는 주축을 세우고 하고, Siemens G331·G332 강성 탭은 제어기가 주축을 돌린다 — 「주축이 멈춘 채」로 세지 않는다
+        if (probe && this.tool >= 0) this.probeTools.add(this.tool);
+        this.noSpin = probe || (this.leadMove && this.rigidTap);
+        if (this.leadMove && this.motion === 10) this.atLead(this.threadLead(blk), () => this.emit(MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0));
+        else this.emit(this.motion === 0 ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
+        this.noSpin = false;
+      }
       if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label);
       else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
       this.known |= (blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0);
@@ -3650,11 +3691,14 @@ export class Runner extends NcEmitter {
       case 740:
       case 850:
       case 890:
+        // 563차: 강성 탭은 제어기가 주축을 돌린다(M3 없이 M29 S500 → G84, CYCLE84 — 전에는 「주축이 멈춘 채 절삭 이동」). LinuxCNC·Mach3 G84는 M3가 있어야 한다
+        this.noSpin = code < 850 && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
         go(MOVE_DRILL, zD);
         if (code === 890 || code === 840 || code === 740) this.dwell(this.cp);
         if (this.tapOut > 0) this.speed = this.tapOut;
         if (this.outFeed > 0) this.feed = this.outFeed;
         go(MOVE_FEED, rD);
+        this.noSpin = false;
         if (clear !== rD) go(MOVE_RAPID, clear);
         break;
       case 760:

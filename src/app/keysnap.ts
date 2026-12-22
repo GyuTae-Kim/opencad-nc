@@ -29,7 +29,7 @@ import { h } from './dom';
 import { mix, type Mixed } from './filetext';
 // 264차: 알림 사전의 언어는 번역층이 정한 화면 언어(브라우저 쪽 번역이 바꾸는 <html lang>이 아님)
 import { fmtNum, screenLanguage } from './format';
-import { mixText } from './i18n';
+import { mixText, uiText } from './i18n';
 
 /** 코어 입구 모듈(앱이 core.ts loadViewerCore로 받은 것) */
 type Core = typeof import('opencad-viewer3d');
@@ -142,16 +142,22 @@ const num = (v: number): string => fmtNum(v).replace(/,/g, '');
 
 /**
  * 측정 모드 알림의 점 좌표·거리 글(61차 — 코어 0.56.0 formatNumber): 코어 기본(장면 크기를 따라 자릿수가 바뀌는 측정 글 자릿수) 대신 제어기 위치 표시처럼
- * 고정 소수 셋째 자리(인치 넷째)로. 고르기 모드는 앱 글(pickSpeech)이 그대로 num을 쓴다. 코어는 formatNumber를 주면 거리에 단위를 붙이지 않아 코어 단위 글을 잇는다
+ * 고정 소수 셋째 자리(인치 넷째)로. 고르기 모드는 앱 글(pickSpeech)이 그대로 num을 쓴다. 코어는 formatNumber를 주면 거리에 단위를 붙이지 않아 코어 단위 글을 잇는다.
+ * 563차: 선반(lathe)은 점의 X에 지름도(화면 글 「25(Ø50)」 — format.ts fmtX. 읽는 글이라 기호 대신 낱말로) — 전에는 반지름만 읽어 X50. 자리가 「X 25」였다
  */
-export function keySnapNumber(units: string | undefined): KeySnapNumberFn {
+const withDia = (r: string, d: string): string => `${r}(${uiText('지름')} ${d})`;
+export function keySnapNumber(units: string | undefined, lathe = false): KeySnapNumberFn {
   const digits = units === 'inch' ? 4 : 3;
   const zero = `-${(0).toFixed(digits)}`;
-  return (v, core) => {
-    if (!Number.isFinite(v)) return core.text;
+  const fixed = (v: number): string => {
     // 294차: toFixed는 1e21부터 지수 꼴(「1e+21」)이라 그 값만 쉼표 없는 고정 소수 글로(화면 글 fmtNum과 같은 수)
     const s = Math.abs(v) < 1e21 ? v.toFixed(digits) : v.toLocaleString('en', { useGrouping: false, minimumFractionDigits: digits });
-    const t = s === zero ? s.slice(1) : s;
+    return s === zero ? s.slice(1) : s;
+  };
+  return (v, core) => {
+    if (!Number.isFinite(v)) return core.text;
+    const t = fixed(v);
+    if (lathe && core.kind === 'x') return withDia(t, fixed(v * 2));
     return core.kind === 'distance' && core.unit ? `${t} ${core.unit}` : t;
   };
 }
@@ -214,7 +220,7 @@ export class KeySnap {
     const messages = keySnapMessageFn(this.core, lookup);
     this.msgs = messages;
     this.perpName = keySnapPerpName(lookup);
-    v.setKeyboardSnap({ pickCycle: { throughTranslucent: this.through, group: this.group }, messages, formatNumber: keySnapNumber(this.host.doc?.scene.units), announce: (a) => this.announce(a) });
+    v.setKeyboardSnap({ pickCycle: { throughTranslucent: this.through, group: this.group }, messages, formatNumber: keySnapNumber(this.host.doc?.scene.units, this.host.doc?.nc?.lathe), announce: (a) => this.announce(a) });
   }
 
   /** 가상 커서(켜져 있지 않으면 null — 가짜 뷰어의 값도 null) */
@@ -247,7 +253,7 @@ export class KeySnap {
     // 559차: 같은 줄의 급속과 겹친 드릴·이송은 고르면 그 선이 되므로(app.ts onPick) 이름도 그것으로
     const name = (p: Pick3d): string => mixText(pickTarget(d!, docLate().drawnPick(d!, this.host.viewer!, p, true)).label);
     if (a.reason === 'commit') return a.pick && d ? k.keySnapText(M, 'picked', [name(a.pick)]) : k.keySnapText(M, 'pickedNothing');
-    const body = a.pick && d ? k.orderedText(name(a.pick), a.index, Math.max(1, a.count), k.pointText(a.pick.point, num, M), null, M) : k.keySnapText(M, 'noPick');
+    const body = a.pick && d ? k.orderedText(name(a.pick), a.index, Math.max(1, a.count), k.pointText(a.pick.point, (v, kind) => (d.nc?.lathe && kind === 'x' ? withDia(num(v), num(v * 2)) : num(v)), M), null, M) : k.keySnapText(M, 'noPick');
     if (a.reason === 'start') {
       const keys = this.host.viewer?.keyboardSnap?.keys;
       return keys ? k.keySnapText(M, 'start', [body, k.keySnapHint(keys, 'pick', true, M)]) : body;

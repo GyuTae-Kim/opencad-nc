@@ -464,6 +464,19 @@ describe('깎기 탭', () => {
     ]);
   });
 
+  it('563차: 인치 문서의 격자 칸은 다른 인치 길이처럼 소수 넷째 자리(고치기 전 셋째 자리로 뭉개 「0.002 in」)', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'inch.nc', ['G20 G90 G17', 'T1 M6 (D=0.25)', 'G0 X0 Y0 Z0.2', 'G1 Z-0.04 F12', 'G1 X2', 'G1 Y1', 'G0 Z0.2', 'M30'].join('\n'));
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await until(() => !!root.querySelector('.panel-body .sim-status'));
+    await api.setSim(true);
+    await until(settled);
+    const row = [...root.querySelectorAll('.panel-body .prop-row')].find((r) => r.querySelector('.k')?.textContent === '격자')!;
+    expect(row.querySelector('.v')!.textContent).toMatch(/칸 0\.\d{4} in$/);
+  });
+
   it('547차: 고른 해상도가 격자 마디 한도(220만)를 넘어 칸을 줄이면 「격자」 줄 밑에 까닭과 실제 긴 변 칸 수 — 줄이지 않은 해상도·자동은 글 없음', async () => {
     const { app, root } = makeApp();
     // 정사각에 가까운 소재(절삭 범위 0~40 + 공구 반지름·여유)
