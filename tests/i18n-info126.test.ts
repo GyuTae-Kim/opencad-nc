@@ -72,7 +72,7 @@ describe('정보 탭·설정·시작 화면·상태 줄·해석 경고 번역(12
     expect(dict('ja')['이송 · 급속 · 휴지']).toMatch(/^送り/);
     // G51 배율: 영어 scale(「G51 배율이 0」)·독일어 Skalierung(「좌표 회전·배율·거울」)
     expect(dict('en')[G51_ZERO()]).toContain('G51 scale is 0');
-    expect(dict('en')[G51_NONE()]).toBe('There is no scale (P or I·J·K) in G51, so it is assumed to be 1.');
+    expect(dict('en')[G51_NONE()]).toBe('There is no scale (P or I·J·K) in G51, so it is assumed to be 1');
     expect(dict('de')[G51_ZERO()]).toMatch(/^G51-Skalierung ist 0 /);
     expect(dict('de')[G51_NONE()]).toContain('keine Skalierung (P oder I');
     expect(dict('de')[keyOf('ISO·Fanuc·LinuxCNC')]).toContain('Skalierung');
@@ -87,9 +87,9 @@ describe('정보 탭·설정·시작 화면·상태 줄·해석 경고 번역(12
     expect(tabs).toContain('코드');
     expect(LANGS.map((lang) => translate('코드', lang))).toEqual(['Code', 'コード', '代码', 'Code']);
     const codeTab = '누르면 코드 탭에서 이 파일이 시작하는 줄로';
-    expect(LANGS.map((lang) => dict(lang)[codeTab]!.includes(['Code tab', 'コードタブ', '代码标签', 'Code-Tab'][LANGS.indexOf(lang)]!))).toEqual([true, true, true, true]);
+    expect(LANGS.map((lang) => dict(lang)[codeTab]!.includes(['Code tab', 'コードタブ', '“代码”选项卡', 'Reiter „Code“'][LANGS.indexOf(lang)]!))).toEqual([true, true, true, true]);
     // 공구 묶음의 드릴 이동 선(scene.ts `${group} 드릴`)은 「{0} 이송」의 짝 — 드릴 가공
-    expect(LANGS.map((lang) => translate('T1 드릴', lang))).toEqual(['T1 Drill', 'T1ドリル', 'T1 钻孔', 'T1 Bohren']);
+    expect(LANGS.map((lang) => translate('T1 드릴', lang))).toEqual(['T1 drill', 'T1ドリル', 'T1 钻孔', 'T1 Bohren']);
     expect(LANGS.map((lang) => translate('T1 이송', lang))).toEqual(['T1 feed', 'T1 送り', 'T1 进给', 'T1 Vorschub']);
     // 정보 탭 보정 반지름 출처(gcode.ts `공구 표 ${name}`)·상태 줄 이동 설명(doc.ts)
     expect(translate('공구 표 T3', 'zh-CN')).toBe('刀具表 T3');

@@ -78,7 +78,7 @@ describe('도구 막대 묶음 번역(195차)', () => {
       en: {
         '전체 보기 (F)': 'Fit to view (F)',
         // 204차: 키 안내 줄 통째(영어는 「키 - 기능」 꼴 — 「방향 잠금」 Direction lock, coarse 줄 「측정 중」 While measuring)
-        [KEYS_LINE]: 'Keys: F - Fit to View · 1–7 - Standard Views · F7 - Grid · Space - Play/Pause · Enter - Virtual Cursor · Esc - Deselect · Shift - Direction Lock While Measuring · Ctrl+O - Open',
+        [KEYS_LINE]: 'Keys: F - Fit to view · 1–7 - Standard views · F7 - Grid · Space - Play/Pause · Enter - Virtual cursor · Esc - Deselect · Shift - Direction lock while measuring · Ctrl+O - Open',
         [RENDER_TIP]: 'Drawing modes: Shaded · Shaded with edges · Wireframe · X-ray',
         '자를 축': 'Cutting axis',
         '(뒤집음)': '(flipped)',

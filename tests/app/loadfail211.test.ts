@@ -600,7 +600,7 @@ describe('213차: 같은 글 알림 견주기 — mixSpan·문자열 밖 조각'
       expect(await app.openBuffer('empty.MPF', enc('G90\nM30\n'))).toBe(false);
       await vi.waitFor(() => expect(errs()[0]).not.toBe(first), WAIT);
       expect(errs()).toHaveLength(1);
-      expect(errs()[0]!.firstElementChild!.textContent).toMatch(/^empty\.MPF: No tool path/);
+      expect(errs()[0]!.firstElementChild!.textContent).toMatch(/^empty\.MPF: No toolpath/);
     } finally {
       dispose();
       document.documentElement.lang = lang0;

@@ -68,7 +68,7 @@ describe('424차 DIN/ISO G73·G72의 값 낱말 없음 — 그림(풂)은 그대
     const msgs = view(['G73 G90', 'G72']).warns;
     expect(msgs).toEqual([ROT0, SCL1]);
     for (const l of LANGS) for (const m of msgs) expect(translate(m, l), `${l}: ${m}`).not.toMatch(/[가-힣]/);
-    expect(translate(ROT0, 'en')).toBe('There is no H in G73 (rotation), so it is assumed to be 0 degrees.');
-    expect(translate(SCL1, 'en')).toBe('There is no F in G72 (scaling), so it is assumed to be 1.');
+    expect(translate(ROT0, 'en')).toBe('There is no H in G73 (rotation), so it is assumed to be 0 degrees');
+    expect(translate(SCL1, 'en')).toBe('There is no F in G72 (scaling), so it is assumed to be 1');
   });
 });
