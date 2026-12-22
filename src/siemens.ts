@@ -29,7 +29,7 @@
  * 선반 언더컷 CYCLE94(DIN 509 E·F)는 시작점 → 언더컷 윤곽 → 시작점(360차 — undercut94 참고).
  * 나사 언더컷 CYCLE96(DIN 76)은 꼴 A(바깥나사·보통 꼴)·C(안나사·보통 꼴)를 CYCLE94와 같은 길로(495·496차 — undercut96 참고), 짧은 꼴 B·D는 알림만.
  * 기울인 평면 CYCLE800의 축별 각·입체 각(G17)은 기준점 이동 → 회전 → 원점 이동을 프로그램 프레임 바깥 스윙 프레임으로, CYCLE800()은 지움(361차 — cycle800 참고).
- * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE950 등), 시스템 변수($…), 배열 변수, 축별 지름 지정(DIAMONA 등).
+ * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE950 등), 시스템 변수($… — 이동만 적은 설정 원점 $P_UIFR는 556차부터 읽음), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
 import { rotAxis, translateAffine } from './affine';
 import { maxOf, minOf, pushAll } from './arrays';
@@ -132,6 +132,9 @@ function splitLine(raw: string): { code: string; comment: string } {
   return { code, comment: '' };
 }
 
+/** $P_UIFR의 축 이름 → 0~2(X·Y·Z), 그 밖의 축은 3(556차) */
+const uifrAxis = (name: string): number => (/^[XYZ]$/.test(name) ? AX.indexOf(name) : 3);
+
 /** 식·낱말 읽기 */
 class Scan {
   i = 0;
@@ -228,6 +231,13 @@ interface Section {
   params: string[];
 }
 
+/** 설정 원점(556차): X·Y·Z의 굵은 이동·미세 이동, 굵은 값을 적은 축(비트 — 프레임째 적으면 모두) */
+interface Uifr {
+  tr: number[];
+  fi: number[];
+  known: number;
+}
+
 type ModalCall = { kind: 'cycle'; name: string; args: (number | undefined)[] } | { kind: 'sub'; name: string } | null;
 
 class SiemensRunner extends Runner {
@@ -264,6 +274,10 @@ class SiemensRunner extends Runner {
   private zsd = this.vmap<number, number>();
   /** 47차: 공구 데이터 $TC_DP6(r)·$TC_DP15(w) — 열쇠 "공구,날", 프로그램이 대입한 것만(표시 단위) */
   private tcdp = this.vmap<string, { r?: number; w?: number }>();
+  /** 556차: 프로그램이 $P_UIFR로 적은 설정 원점(좌표계 번호 → 굵은 값 TR·미세 값 FI, 표시 단위) — 그 좌표계를 다음에 고를 때 든다(selectWcs) */
+  private uifr = this.vmap<number, Uifr>();
+  /** 556차: 축마다($P_UIFR[n,X,TR]) 적어 값을 모르는 축(비트)이 남은 채 든 좌표계 */
+  private uifrMiss = new Map<number, number>();
   /** DEF STRING 변수의 글 값(44차 — CYCLE95 윤곽 이름 NPP에만 쓴다) */
   private strVars = this.vmap<string, string>();
   /** 포켓 사이클이 만드는 이동인지(고정 사이클 표시 FLAG_CYCLE) */
@@ -762,6 +776,10 @@ class SiemensRunner extends Runner {
     if (c === '"') throw new ExprError('글 값은 식에 쓸 수 없음');
     const id = sc.ident();
     if (!id) throw new ExprError(`알 수 없는 글자 '${c}'`);
+    // 556차: 프로그램이 적은 설정 원점의 굵은 값은 읽는다($P_UIFR[2,X,TR]=$P_UIFR[1,X,TR]+100) — 적은 적이 없으면 전처럼 읽지 않음
+    const u = id === '$P_UIFR' ? this.uifrRef(sc) : null;
+    const f = u?.of === 'TR' ? this.uifr.get(u.idx) : undefined;
+    if (f && u!.a < 3 && f.known & (1 << u!.a)) return f.tr[u!.a]! / this.scale;
     if (id.startsWith('$')) throw new ExprError(`시스템 변수 ${id}는 읽지 않음`);
     if (id === 'TRUE') return 1;
     if (id === 'FALSE') return 0;
@@ -1259,6 +1277,7 @@ class SiemensRunner extends Runner {
           this.tcdpAssign(id, sc, line);
           continue;
         }
+        if (id === '$P_UIFR' && this.uifrAssign(sc)) continue;
         const po = id === 'PO' ? PO_HEAD.exec(sc.s.slice(sc.i)) : null;
         if (po) {
           // 다항식 보간 PO[축]=(끝점, a2, a3, …)(414차): 첫 값은 그 축의 끝점이라 축 좌표로 읽고(곧은 선), 계수 a2~는 읽고 버린다.
@@ -1735,6 +1754,121 @@ class SiemensRunner extends Runner {
     if (id === '$TC_DP6') e.r = v;
     else e.w = v;
     this.tcdp.set(k, e);
+  }
+
+  // ───────────────────── 설정 원점 $P_UIFR(556차) ─────────────────────
+  // $P_UIFR[1]~[4] = G54~G57, [5]~[99] = G505~G599(840D sl G 기능 8군 표 — G54는 $P_UIFR[1], G505는 $P_UIFR[5]; CTRANS의 굵은 값과 CFINE의 미세 값은 더함 — 검색 요지).
+  // $P_UIFR[1,Z,TR]=223은 G54의 Z 굵은 값, FI는 미세 값이고, 적은 값은 뒤에 G54를 프로그램해야 든다(industrialmonitordirect 「Configuring Sinumerik 840D sl Programmed Work
+  // Offset」 — 읽음). 값은 $TC_DP처럼 지금 프로그램 단위로, 선반 X는 TRANS처럼 반지름으로 본다. 그리는 원점은 G10 L2와 같은 길(gcode.ts putWcs — 처음 고른 좌표계가 기준).
+  // 회전·배율·대칭(CROT·RT 등)이 바꾸지 않는 값(0·배율 1)이 아니거나, 회전축 값·DEF FRAME 변수·G500([0])이면 통째로 읽지 않고 전처럼 「대입은 무시함」
+
+  /** `[n]`(a = -1) 또는 `[n,축,성분]`(a = 0~2, X·Y·Z가 아니면 3) → 좌표계 번호·축·성분. 그 꼴이 아니면 null */
+  private uifrRef(sc: Scan): { idx: number; a: number; of: string } | null {
+    if (!sc.eat('[')) return null;
+    const n = this.expr(sc);
+    let a = -1;
+    let of = '';
+    if (sc.eat(',')) {
+      a = uifrAxis(sc.ident());
+      if (!sc.eat(',')) return null;
+      of = sc.ident();
+    }
+    return sc.eat(']') && Number.isInteger(n) && n >= 1 && n <= 99 ? { idx: n <= 4 ? n - 1 : n + 1, a, of } : null;
+  }
+
+  /** 프레임 값 CTRANS(X,10,…):CFINE(…)·$P_UIFR[n](적은 것만) — 이동만. 이동이 아닌 것이 있으면 null */
+  private uifrFrame(sc: Scan): Uifr | null {
+    const f: Uifr = { tr: [0, 0, 0], fi: [0, 0, 0], known: 7 };
+    do {
+      const fn = sc.ident();
+      if (fn === '$P_UIFR') {
+        const r = this.uifrRef(sc);
+        const g = r && r.a < 0 ? this.uifr.get(r.idx) : undefined;
+        if (!g) return null;
+        for (let a = 0; a < 3; a++) (f.tr[a]! += g.tr[a]!), (f.fi[a]! += g.fi[a]!);
+        f.known &= g.known;
+        continue;
+      }
+      const to = fn === 'CTRANS' ? f.tr : fn === 'CFINE' ? f.fi : null;
+      if ((!to && fn !== 'CROT' && fn !== 'CSCALE') || !sc.eat('(')) return null;
+      if (sc.eat(')')) continue;
+      do {
+        const a = uifrAxis(sc.ident());
+        if (!sc.eat(',')) return null;
+        const v = this.expr(sc);
+        if (to && a < 3) to[a]! += v * this.scale;
+        else if (v !== (fn === 'CSCALE' ? 1 : 0)) return null;
+      } while (sc.eat(','));
+      if (!sc.eat(')')) return null;
+    } while (sc.eat(':'));
+    return f;
+  }
+
+  /** $P_UIFR[…] = 값을 적어 둔다. 읽지 못하는 꼴이면 제자리로 돌리고 false(부른 쪽이 전처럼 값을 건너뛰고 알린다) */
+  private uifrAssign(sc: Scan): boolean {
+    const start = sc.i;
+    try {
+      const r = this.uifrRef(sc);
+      if (r && sc.eat('=')) {
+        const old = this.uifr.get(r.idx);
+        let f: Uifr | null = { tr: [...(old?.tr ?? ZERO3)], fi: [...(old?.fi ?? ZERO3)], known: old?.known ?? 0 };
+        if (r.a < 0) f = this.uifrFrame(sc);
+        else {
+          const v = this.expr(sc);
+          const to = r.a > 2 ? null : r.of === 'TR' ? f.tr : r.of === 'FI' ? f.fi : null;
+          if (to) {
+            to[r.a] = v * this.scale;
+            if (to === f.tr) f.known |= 1 << r.a;
+          } else if (!/^(?:TR|FI|RT|SC|MI)$/.test(r.of) || v !== (r.of === 'SC' ? 1 : 0)) f = null;
+        }
+        if (f) {
+          this.uifr.set(r.idx, f);
+          return true;
+        }
+      }
+    } catch (e) {
+      if (!(e instanceof ExprError)) throw e;
+    }
+    sc.i = start;
+    return false;
+  }
+
+  /**
+   * 556차: 고르는 좌표계에 프로그램이 적은 설정 원점을 먼저 든다(처음 고르는 것이면 그 값이 기준 — 바뀐 것이 아니라 알리지 않음).
+   * 축마다 적어 값을 모르는 축은 기준과 같은 원점, 기준 쪽을 모르면 0(noteWcs와 같은 규칙·같은 글에 축 이름)
+   */
+  protected override selectWcs(idx: number, line: number): void {
+    const f = this.uifr.get(idx);
+    const first = this.baseWcs < 0;
+    if (f?.known) {
+      const own = this.wcsOff.get(idx);
+      const b = this.wcsOff.get(first ? idx : this.baseWcs) ?? this.o.machineOffset;
+      const cur = [0, 1, 2].map((a) => (f.known & (1 << a) ? f.tr[a]! + f.fi[a]! : (own ?? b)?.[a] ?? 0)) as [number, number, number];
+      // 앱 설정·선택 사항이 이미 아는 값이면 모르는 축이 없다
+      if (!own || this.uifrMiss.has(idx)) this.uifrMiss.set(idx, (first || idx === this.baseWcs) && this.o.machineOffset ? 0 : 7 & ~f.known);
+      const note = !first && idx !== this.baseWcs && (idx !== this.wcs || cur.some((v, a) => v !== own?.[a]));
+      if (first) {
+        this.wcsOff.set(idx, cur);
+        this.wcsKnown.add(idx);
+      } else this.putWcs(idx, cur, own ?? ZERO3, line, false);
+      if (note) this.noteUifrMiss(idx, line);
+    }
+    super.selectWcs(idx, line);
+  }
+
+  private noteUifrMiss(idx: number, line: number): void {
+    const names = (m: number): string => AX.filter((_n, a) => m & (1 << a)).join('·');
+    const here = this.wcsLabel(idx);
+    const base = this.wcsLabel(this.baseWcs);
+    const m = this.uifrMiss.get(idx) ?? 0;
+    const bm = (this.uifrMiss.get(this.baseWcs) ?? 0) & ~m;
+    if (m) this.w.add(`${here} ${names(m)} 오프셋 값을 몰라 ${base}와(과) 같은 원점으로 그림`, line);
+    if (bm) this.w.add(`${base} ${names(bm)} 오프셋 값을 몰라 0으로 보고 ${here} ${names(bm)} 값만큼 옮겨 그림`, line);
+  }
+
+  /** 556차: 기준 좌표계의 축마다 적은 값이 모자라면 기계 위치를 모르는 것이다 — SUPA·G53을 0으로 지어낸 축에 맞춰 내리지 않고 전처럼 안전 높이로 */
+  protected override machineBase(): readonly number[] | null {
+    return this.uifrMiss.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ? (this.o.machineOffset ?? null) : super.machineBase();
   }
 
   /** 프로그램이 $TC_DP6(+ $TC_DP15)로 준 지금 공구·날 d의 반지름(표시 단위)과 출처. 날을 모르거나(D 없음) 대입이 없으면 undefined */

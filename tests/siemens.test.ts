@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { detectGcodeDialect, looksSiemens } from '../src/gcode';
+import { detectGcodeDialect, looksSiemens, parseGcode } from '../src/gcode';
 import { parseNcFile } from '../src/index';
 import { parseSiemens } from '../src/siemens';
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_DRILL, moveEnd, type NcProgram } from '../src/model';
 import { makeSource } from '../src/text';
+import { translate } from '../site/i18n.mjs';
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 const ends = (p: NcProgram): number[][] => {
@@ -255,5 +256,104 @@ G0 X2`);
       [25, 0, 100],
     ]);
     expect(p.latheSystem).toBeUndefined();
+  });
+});
+
+/**
+ * 556차: 프로그램이 적은 설정 원점 $P_UIFR([1]~[4] = G54~G57, [5]~ = G505~). 전에는 「대입은 무시함」이라 두 자리(G54·G55)에 나눠 깎는 글을 「G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림」으로 겹쳐 그렸다.
+ * 같은 값을 적은 Fanuc G10 L2 글과 같은 길이어야 한다. 이동만 읽는다(회전·배율·대칭이 있으면 통째로 전처럼 무시하고 알림)
+ */
+describe('556차 — Sinumerik 설정 원점 $P_UIFR', () => {
+  const part = (g: string): string[] => [`${g} G0 X0 Y0 Z5`, 'G1 Z-1 F100', 'X10', 'G2 X10 Y10 I0 J5', 'G0 Z5'];
+  const strip = (w: string): string => w.replace(/^\d+번 줄: /, '').replace(/ \(모두 \d+번\)$/, '');
+  const sie = (lines: string[], opts: object = {}) => {
+    const p = parseSiemens(makeSource(['G71 G17 G90', ...lines, 'M30'].join('\n')), { initialPosition: [0, 0, 50], ...opts });
+    return { ends: ends(p), warns: p.warnings.map(strip) };
+  };
+  const fanuc = (lines: string[]) => ends(parseGcode(['G21 G17 G90', ...lines, 'M30'].join('\n'), { dialect: 'fanuc', initialPosition: [0, 0, 50] }));
+  const IGNORED = '시스템 변수 $P_UIFR 대입은 무시함';
+  const UNKNOWN = 'G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림';
+  const G54 = '$P_UIFR[1]=CTRANS(X,-300,Y,-200,Z,-400)';
+  const WANT = fanuc(['G10 L2 P1 X-300 Y-200 Z-400', 'G10 L2 P2 X-180 Y-150 Z-390', ...part('G54'), ...part('G55')]);
+
+  it.each<[string, string[]]>([
+    ['CTRANS', [G54, '$P_UIFR[2]=CTRANS(X,-180,Y,-150,Z,-390)']],
+    ['축·성분 하나씩(빈칸·식)', [G54, 'R1=2', '$P_UIFR[R1,X,TR]=-180', '$P_UIFR[ 2 , Y , TR ] = -(100+50)', '$P_UIFR[2,Z,TR]=-390 $P_UIFR[2,Z,RT]=0']],
+    ['굵은 값 + 미세 값', [G54, '$P_UIFR[2]=CTRANS(X,-181,Y,-150):CFINE(X,1)', '$P_UIFR[2,Z,TR]=-391', '$P_UIFR[2,Z,FI]=1']],
+    ['적은 값을 읽어 옮김', [G54, '$P_UIFR[2]=$P_UIFR[1]:CTRANS(X,120)', '$P_UIFR[2,Y,TR]=$P_UIFR[1,Y,TR]+50', '$P_UIFR[2,Z,TR]=$P_UIFR[2,Z,TR]+10']],
+    ['바꾸지 않는 회전·배율·회전축 0', [G54, '$P_UIFR[2]=CTRANS(X,-180,Y,-150,Z,-390,C,0):CROT(Z,0):CSCALE(X,1)', '$P_UIFR[2,X,SC]=1', '$P_UIFR[2,X,MI]=0', '$P_UIFR[2,C,TR]=0']],
+  ])('%s: G55 자리가 Fanuc G10 L2와 같은 곳, 알림 없음', (_n, head) => {
+    const p = sie([...head, ...part('G54'), ...part('G55')]);
+    expect(p.warns).toEqual([]);
+    expect(p.ends).toEqual(WANT);
+    // 둘째 자리는 두 값의 차이(120, 50, 10)만큼 옮겨짐
+    expect(p.ends.slice(-1)[0]).toEqual([130, 60, 15]);
+  });
+
+  it('[5]는 G505, 자동 판별(.nc·앱 길)로도, 같은 블록의 뒤 낱말도 읽음', () => {
+    const p = sie([G54, '$P_UIFR[5]=CTRANS(X,-180,Y,-150,Z,-390)', ...part('G54'), ...part('G505')]);
+    expect([p.ends, p.warns]).toEqual([WANT, []]);
+    const f = parseNcFile('two.nc', ['G71 G17 G90', G54, '$P_UIFR[2]=CTRANS(X,-180)', ...part('G54'), ...part('G55'), 'M30'].join('\n'));
+    if (!('program' in f)) throw new Error('프로그램이 아님');
+    expect(f.program.dialect).toBe('siemens');
+    expect(ends(f.program).slice(-1)[0]).toEqual([130, 210, 405]);
+    expect(sie(['X1 $P_UIFR[2]=CTRANS(X,-180) Y2'])).toEqual({ ends: [[1, 2, 50]], warns: [] });
+  });
+
+  it('적은 값은 그 좌표계를 다음에 고를 때 듦', () => {
+    const p = sie([G54, '$P_UIFR[2]=CTRANS(X,-180,Y,-200,Z,-400)', 'G54 G0 X0 Y0 Z5', 'G55 X0', '$P_UIFR[2,X,TR]=-100', 'X1', 'G55 X1', 'G54 X1']);
+    expect(p.ends.map((e) => e[0])).toEqual([0, 120, 121, 201, 1]);
+    expect(p.warns).toEqual([]);
+  });
+
+  it('첫 이동 뒤 처음 고르는 G54의 값은 알리지 않고, 그리는 기준이 된 뒤 바꾸면 G10 L2처럼 알림(옮기지 않음)', () => {
+    expect(sie(['G0 X0 Y0 Z20', G54, ...part('G54')]).warns).toEqual([]);
+    const p = sie([G54, 'G54 G0 X0 Y0 Z5', '$P_UIFR[1,X,TR]=-250', 'G54 X10']);
+    expect([p.ends.slice(-1)[0], p.warns]).toEqual([[10, 0, 5], ['G54 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림']]);
+  });
+
+  it.each<[string, string[], number[], string[]]>([
+    ['둘 다 X만', ['$P_UIFR[1,X,TR]=-300', '$P_UIFR[2,X,TR]=-180'], [130, 10, 5], ['G55 Y·Z 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림']],
+    ['G55만 X만', [G54, '$P_UIFR[2,X,TR]=-180'], [130, 10, 5], ['G55 Y·Z 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림']],
+    ['G54만 X만', ['$P_UIFR[1,X,TR]=-300', '$P_UIFR[2]=CTRANS(X,-180,Y,50)'], [130, 60, 5], ['G54 Y·Z 오프셋 값을 몰라 0으로 보고 G55 Y·Z 값만큼 옮겨 그림']],
+    ['G54는 적지 않음', ['$P_UIFR[2]=CTRANS(X,120)'], [130, 10, 5], ['G54 오프셋 값을 몰라 0으로 보고 G55 값만큼 옮겨 그림']],
+  ])('적지 않은 축은 같은 원점으로 보고 그 축을 알림: %s', (_n, head, last, warns) => {
+    const p = sie([...head, ...part('G54'), ...part('G55')]);
+    expect([p.ends.slice(-1)[0], p.warns]).toEqual([last, warns]);
+    for (const w of warns) for (const l of ['en', 'de', 'ja', 'zh-CN']) expect(translate(w, l), l).not.toMatch(/[가-힣]/);
+  });
+
+  it('SUPA(기계 좌표): 모든 축을 적었으면 그 자리로, X만 적었으면 Z를 0으로 지어내지 않고 전처럼 안전 높이로', () => {
+    const back = (head: string[]) => sie([...head, ...part('G54'), 'SUPA G0 Z0']);
+    const full = back([G54]);
+    expect([full.ends.slice(-1)[0], full.warns]).toEqual([[10, 10, 400], []]);
+    const none = back([]);
+    expect(none.warns.join()).toContain('안전 높이');
+    expect(back(['$P_UIFR[1,X,TR]=-300'])).toEqual(none);
+  });
+
+  it('인치 글의 값은 인치, 선반 X는 TRANS처럼 반지름', () => {
+    const inch = parseSiemens(makeSource('G70 G17 G90\n$P_UIFR[1]=CTRANS(X,0)\n$P_UIFR[2]=CTRANS(X,2)\nG54 G0 X0 Y0 Z1\nG55 X1\nM30'), { initialPosition: [0, 0, 2] });
+    expect([inch.units, ends(inch).slice(-1)[0]]).toEqual(['inch', [3, 0, 1]]);
+    const turn = (shift: string[]): number[][] => sie(['DIAMON', '$P_UIFR[1]=CTRANS(X,0)', 'G54 G0 X40 Z5', ...shift, 'X30 Z0'], { lathe: true }).ends;
+    expect(turn(['$P_UIFR[2]=CTRANS(X,5,Z,-100)', 'G55'])).toEqual(turn(['TRANS X5 Z-100']));
+    expect(turn(['TRANS X5 Z-100']).slice(-1)[0]).toEqual([20, 0, -100]);
+  });
+
+  it.each([
+    '$P_UIFR[2]=CTRANS(X,-180):CROT(Z,30)',
+    '$P_UIFR[2]=CTRANS(X,-180):CMIRROR(X)',
+    '$P_UIFR[2]=CTRANS(X,-180,C,90)',
+    '$P_UIFR[2]=FRAME1',
+    '$P_UIFR[2]=$P_UIFR[3]',
+    '$P_UIFR[2,Z,RT]=30',
+    '$P_UIFR[2,X,TR]=$AA_IW[X]',
+    '$P_UIFR[2,X,TR]=$P_UIFR[3,X,TR]',
+    '$P_UIFR[0]=CTRANS(X,-180)',
+    '$P_UIFR[100]=CTRANS(X,-180)',
+  ])('이동만이 아니거나 값을 모르면 통째로 전처럼 무시하고 알림: %s', (line) => {
+    const p = sie([line, ...part('G54'), ...part('G55')]);
+    expect(p.warns).toEqual([IGNORED, UNKNOWN]);
+    expect(p.ends).toEqual(sie([...part('G54'), ...part('G55')]).ends);
   });
 });

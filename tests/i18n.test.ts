@@ -416,6 +416,21 @@ describe('language URLs and UI presentation', () => {
     }
     dispose();dispose=undefined;dom.window.close();
   });
+  it('알림 상자 시계는 심은 문서를 거둔 뒤에 울려도 부르지 않는다(556차 — 이 파일은 node 환경이라 문서를 직접 심음)', async () => {
+    // 전에는 앞의 PNG 저장 실패 알림(4초 — dom.ts holdOpen)이 부하로 늦어진 이 파일이 도는 동안 울려 「document is not defined」 처리 안 된 오류로 실행이 실패했다(555차 — tests/file-end-timers.ts)
+    const dom = new JSDOM('<!doctype html><html><body></body></html>');
+    for (const name of ['window','document','Node','Element']) vi.stubGlobal(name,(dom.window as unknown as Record<string,unknown>)[name]);
+    const { toast } = await import('../src/app/dom');
+    toast('닫기', 'error', 0);
+    expect(document.querySelector('.toast.error')!.textContent).toContain('닫기');
+    let late = 0;
+    setTimeout(() => late++, 0);
+    vi.unstubAllGlobals();
+    // 문서 없이 건 시계는 그대로 울린다 — 같은 시간으로 뒤에 걸어 위 둘이 울린 뒤다
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(late).toBe(0);
+    dom.window.close();
+  });
 
 });
 
