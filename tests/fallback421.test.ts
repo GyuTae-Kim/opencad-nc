@@ -113,7 +113,7 @@ const later: Array<Case & { now: number }> = [
     note: APPR,
     now: 0,
     over: () => heid(['L X+0 Y+0 R0 FMAX', `APPR LT X+${E16} Y+0 LEN5 RL F100`, 'L X+0 Y+10']),
-    ok: () => heid(['L X+0 Y+0 R0 FMAX', 'APPR LT X+10 Y+0 LEN5 RL F100', 'L X+0 Y+10']),
+    ok: () => heid(['L X+0 Y+0 R0 FMAX', 'APPR LT X+10 Y+0 LEN5 RL F100']) /* 568차: 뒤에 윤곽 요소가 없어야 전처럼 곧게 그리고 알린다 */,
   },
 ];
 

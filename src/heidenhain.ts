@@ -12,14 +12,14 @@
  * FK 자유 윤곽(FPOL·FL·FLT·FC·FCT — 한 블록 안 자료로 정해지는 경우), RL/RR 반경 보정 구간 기록,
  * LBL·CALL LBL REP(구간 반복·부프로그램, 앞쪽 표지 + LBL 0이면 부프로그램), FN 9~12 조건 점프,
  * PATTERN DEF(POS·ROW·PAT·CIRC·PITCHCIRC — 34차, 숨긴 자리 /POS — 36차)와 CYCL CALL PAT(200번대 사이클을 가공 위치마다, GLOBAL DEF 125의 Q345).
- * 근사: RND는 작업 평면 안의 직선·원호 모서리를 접하는 호로, CHF는 두 직선 사이 모서리만 다듬고(원호와 만나면 모서리 그대로, 경고), APPR·DEP는 끝점까지 직선(경고), 포켓 사이클은 동심 윤곽으로 깎는 길(공구 반지름은 TOOL DEF).
+ * 근사: RND는 작업 평면 안의 직선·원호 모서리를 접하는 호로, CHF는 두 직선 사이 모서리만 다듬고(원호와 만나면 모서리 그대로, 경고), APPR·DEP는 LT·LN·CT·LCT대로(568차 — 다음 윤곽 요소나 보정 쪽을 모르면 끝점까지 직선과 경고), 포켓 사이클은 동심 윤곽으로 깎는 길(공구 반지름은 TOOL DEF).
  * 좌표 변환: 7 원점 이동·TRANS DATUM AXIS/RESET, 8 대칭, 10 회전, 11 배율, 26 축별 배율(원점 둘레, 출력 변환 — 원호·사이클도 함께).
  * 지원하지 않음: PLANE·19 기울인 평면, OCM(27x)·윤곽 공식 등 다른 윤곽 사이클, 다음 블록 자료가 필요한 FK, PATTERN DEF FRAME·SEL PATTERN 점 표(경고).
  */
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, translateAffine, ZERO3, type Affine } from './affine';
 import { COORD_MAX, NcEmitter } from './emitter';
 import { ExprError, TNC_FUNCS, evalMprExpr } from './expr';
-import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
+import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, NcWarnings, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
 
 const TAU = Math.PI * 2;
 import type { Box3 } from 'opencad-viewer3d/types';
@@ -220,6 +220,8 @@ class HRunner extends NcEmitter {
    * (423차 평문 APPR·DEP와 같은 길). 블록마다 isoBlock 첫머리에서 비운다
    */
   private isoNote = '';
+  /** 568차: 바로 앞 위치 결정 블록이 FMAX였는지 — 뒤 APPR LT·LN·CT가 보조점 PH까지 급속으로 간다(apprDep) */
+  private fmaxLast = false;
   // ── SL 사이클(48차) ──
   /** 사이클 14의 윤곽 표지(정의 전이면 null) */
   private slLabels: string[] | null = null;
@@ -903,6 +905,7 @@ class HRunner extends NcEmitter {
     if (t0 === 'TRANS') return this.transDatum(T, line);
     if (t0 === 'RND' || t0 === 'CHF') return this.cornerBlock(t0, T, line);
     if (t0.startsWith('APPR') || t0.startsWith('DEP')) {
+      if (this.apprDep(T, line)) return;
       // 423차: 알림은 linear가 끝점을 셈한 뒤 그 직선이 한도 안일 때만 — 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
       return this.linear(T, line, 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림');
     }
@@ -2072,6 +2075,7 @@ class HRunner extends NcEmitter {
     }
     // 윤곽 부프로그램(SL 사이클): 보정은 윤곽의 쪽을 정할 뿐이고 이송·M 기능은 읽지 않는다(설명서 9.1절 266쪽)
     if (this.cap) return { rapid, m99: false, machine: 0 };
+    this.fmaxLast = rapid;
     if (this.comp !== compBefore) this.compNote(line);
     const { m99 } = this.mWords(T, line, false);
     return { rapid, m99, machine };
@@ -2120,6 +2124,214 @@ class HRunner extends NcEmitter {
       this.setDir(s0, s1, this.pos[a0]!, this.pos[a1]!);
     }
     this.afterMove(m99, line);
+  }
+
+  /**
+   * 568차: 윤곽 접근 APPR·이탈 DEP(LT 접선 직선·LN 수직 직선·CT 접선 원호·LCT 접선 원호와 직선, 극좌표 PLT·PLN·PCT·PLCT) — iTNC 530 사용 설명서
+   * (340 422, manualsdir 798663) 191~197·207~208쪽. 전에는 끝점까지 곧게 이어, 길이·각만 적는 이탈(DEP LT·LN·CT)은 아예 그려지지 않았다.
+   * - PA = 첫 윤곽점(적은 좌표), PH = 셈한 보조점: LT는 첫 요소의 접선 뒤로 LEN, LN은 보정 쪽 수직으로 LEN + 공구 반지름, CT는 반지름 R·중심각 CCA,
+   *   LCT는 PS에서 곧게 와서 첫 요소에 접하는 반지름 R의 호로. 이탈은 마지막 요소에서 거꾸로. R은 공구 중심 길의 반지름이라(207쪽 프로그램이 공구 반지름 10에 R5)
+   *   윤곽 좌표의 호는 R + 공구 반지름으로 그린다 — 보정 경로(comp.ts)가 반지름만큼 옮기면 R이 된다. CT의 R이 음수면 보정 반대쪽 호.
+   * - 이송: LT·LN·CT는 PS → PH를 앞 이송으로(앞 위치 결정이 FMAX면 급속 — TNC 640 사용 설명서 291쪽), LCT는 블록의 F로. 공구 축 좌표가 있으면 평면으로 PH에 간 뒤 축으로.
+   * - 보정은 APPR에서 켜지고 DEP에서 꺼진다.
+   * 정하지 못하면(다음 요소 방향·보정 쪽·값·앞 자리를 모름, 윤곽 부프로그램 안, 셈이 서지 않는 반지름) false — 부르는 쪽이 전처럼 직선과 알림으로
+   */
+  private apprDep(T: string[], line: number): boolean {
+    if (this.cap || this.iso) return false;
+    const dep = /^DEP$/i.test(T[0]!);
+    const m = /^(P?)(LT|LN|CT|LCT)$/i.exec(T[1] ?? '');
+    if (!m || (!dep && !/^APPR$/i.test(T[0]!))) return false;
+    const kind = m[2]!.toUpperCase();
+    const [a0, a1, a2] = PLANE_AXES[this.plane]!;
+    const both = (1 << a0) | (1 << a1);
+    if ((this.known & both) !== both) return false;
+    /** 'LEN15'·'LEN 15'·'CCA+180'·'R+8' 꼴의 값(R0은 보정 낱말) */
+    const val = (key: string): number | undefined => {
+      for (let i = 2; i < T.length; i++) {
+        const u = T[i]!.toUpperCase();
+        if (u === 'R0' || !u.startsWith(key)) continue;
+        const v = u === key ? (T[i + 1] ?? '') : u.slice(key.length);
+        if (/^[+-]?(?:[\d.]+|Q[LRS]?\d+)$/i.test(v)) return this.value(v);
+      }
+      return undefined;
+    };
+    let side = this.comp;
+    if (!dep) for (const w of T) side = /^RL$/i.test(w) ? 1 : /^RR$/i.test(w) ? 2 : /^R0$/i.test(w) ? 0 : side;
+    // 보정 쪽(왼쪽 +1·오른쪽 -1) — 곧은 접선(LT) 말고는 이것이 호·수직의 쪽을 정한다
+    const sg = side === 1 ? 1 : side === 2 ? -1 : 0;
+    if (!sg && kind !== 'LT') return false;
+    const P = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    let c = this.coords(T, line);
+    if (m[1] && (!dep || kind === 'LCT')) {
+      if (!this.cc) return false;
+      c = this.polarEnd(T, c, this.cc);
+    }
+    const axis = c[a2] !== undefined && Math.abs(c[a2]! - P[a2]!) > 1e-12;
+    const s: [number, number] = [P[a0]!, P[a1]!];
+    /** 적은 끝점(APPR는 PA, DEP LCT는 PN) */
+    const e: [number, number] = [c[a0] ?? s[0], c[a1] ?? s[1]];
+    // 윤곽점과 그 자리의 윤곽 방향
+    const A = dep ? s : e;
+    const t = dep ? this.lastDir : this.nextDir(e, c[a2] ?? P[a2]!);
+    if (!t) return false;
+    const n: [number, number] = [-t[1] * sg, t[0] * sg];
+    const dia = this.toolInfo.get(this.tool)?.diameter;
+    const scale = this.outXf ? affinePlane(this.outXf, this.plane).scale : 1;
+    const r = !sg ? 0 : (this.toolRadius() ?? (dia !== undefined ? dia / 2 : 0)) / (scale > 0 ? scale : 1);
+    /** 보조점 PH(DEP LT·LN·CT는 끝점 PN)와 호 */
+    let H: [number, number];
+    let arc: { c: [number, number]; sweep: number } | null = null;
+    if (kind === 'LT' || kind === 'LN') {
+      const len = val('LEN');
+      if (len === undefined || !(len >= 0)) return false;
+      const d = kind === 'LN' ? n : dep ? t : [-t[0], -t[1]];
+      const l = kind === 'LN' ? len + r : len;
+      H = [A[0] + d[0]! * l, A[1] + d[1]! * l];
+    } else {
+      const R = kind === 'CT' ? val('R') : Math.abs(val('R') ?? 0);
+      if (!R) return false;
+      // 보정 쪽으로 잰 윤곽 좌표의 호 반지름(R이 음수면 반대쪽) — 공구 반지름보다 작은 반대쪽 호는 윤곽 좌표로 적을 수 없다
+      const rho = R + r;
+      if (!(rho * R > 0)) return false;
+      const C: [number, number] = [A[0] + n[0] * rho, A[1] + n[1] * rho];
+      const dir = sg * R > 0 ? 1 : -1;
+      const spin = (a: number): [number, number] => {
+        const x = A[0] - C[0];
+        const y = A[1] - C[1];
+        return [C[0] + x * Math.cos(a) - y * Math.sin(a), C[1] + x * Math.sin(a) + y * Math.cos(a)];
+      };
+      let ang: number;
+      if (kind === 'CT') {
+        const cca = val('CCA');
+        if (cca === undefined || !(cca > 0)) return false;
+        ang = (Math.min(cca, 360) * Math.PI) / 180;
+      } else {
+        // 공구 중심 원(반지름 R)에 PS(이탈은 PN)에서 그은 접선 — 도는 쪽으로 이어지는 하나
+        const du = C[0] - (dep ? e[0] : s[0]);
+        const dv = C[1] - (dep ? e[1] : s[1]);
+        const D = Math.hypot(du, dv);
+        if (!(D > R * (1 + 1e-9))) return false;
+        const g = Math.atan2(dv, du) + (dep ? dir : -dir) * Math.asin(R / D);
+        const l = Math.sqrt(D * D - R * R);
+        const tu = (dep ? e[0] : s[0]) + Math.cos(g) * l;
+        const tv = (dep ? e[1] : s[1]) + Math.sin(g) * l;
+        ang = (Math.atan2(tv - C[1], tu - C[0]) - Math.atan2(A[1] - C[1], A[0] - C[0])) * (dep ? dir : -dir);
+        ang = ((ang % TAU) + TAU) % TAU;
+        if (ang > TAU - 1e-9) ang = 0;
+      }
+      H = spin((dep ? dir : -dir) * ang);
+      if (ang > 1e-9) arc = { c: C, sweep: dir * ang };
+      const b = Math.abs(rho);
+      if (!this.lineFits(...this.at3(C[0] - b, C[1] - b, P[a2]!)) || !this.lineFits(...this.at3(C[0] + b, C[1] + b, P[a2]!))) return false;
+    }
+    const wEnd = c[a2] ?? P[a2]!;
+    if (![A, H, e].every((q) => this.lineFits(...this.at3(q[0], q[1], wEnd)))) return false;
+    const fast = this.fmaxLast;
+    const fPrev = this.feed;
+    const { rapid, m99 } = this.modal(
+      T.filter((w) => !/^R[LR0]$/i.test(w)),
+      line,
+    );
+    const feed = this.feed;
+    const K = rapid ? MOVE_RAPID : MOVE_FEED;
+    let w = P[a2]!;
+    const go = (k: number, q: readonly [number, number]): void => {
+      this.emit(k, ...this.at3(q[0], q[1], w), line);
+    };
+    const comp = (v: number): void => {
+      if (this.comp === v) return;
+      this.comp = v;
+      this.compNote(line);
+    };
+    const down = (): void => {
+      if (!axis) return;
+      w = wEnd;
+      this.emit(K, ...this.at3(this.pos[a0]!, this.pos[a1]!, w), line);
+    };
+    const turn = (q: readonly [number, number]): void => {
+      if (arc) this.emitArc(this.plane, this.at3(arc.c[0], arc.c[1], w), arc.sweep, ...this.at3(q[0], q[1], w), line);
+    };
+    if (!dep) {
+      if (kind !== 'LN') comp(side);
+      if (kind !== 'LCT' && fPrev > 0) this.feed = fPrev;
+      go(kind !== 'LCT' && fast ? MOVE_RAPID : K, H);
+      this.feed = feed;
+      down();
+      comp(side);
+      if (kind === 'LT' || kind === 'LN') go(K, A);
+      else turn(A);
+      this.lastDir = [t[0], t[1]];
+    } else {
+      if (kind === 'LN') comp(0);
+      if (kind === 'LT' || kind === 'LN') {
+        go(K, H);
+        this.lastDir = kind === 'LN' ? n : [t[0], t[1]];
+      } else {
+        turn(H);
+        const a = arc ? arc.sweep : 0;
+        this.lastDir = [t[0] * Math.cos(a) - t[1] * Math.sin(a), t[0] * Math.sin(a) + t[1] * Math.cos(a)];
+      }
+      comp(0);
+      down();
+      if (kind === 'LCT') {
+        go(K, e);
+        this.setDir(H[0], H[1], e[0], e[1]);
+      }
+    }
+    if (c[a2] !== undefined) this.known |= 1 << a2;
+    this.afterMove(m99, line);
+    return true;
+  }
+
+  /** 작업 평면 좌표(u, v)와 공구 축 w → X·Y·Z */
+  private at3(u: number, v: number, w: number): [number, number, number] {
+    const [a0, a1, a2] = PLANE_AXES[this.plane]!;
+    const p: [number, number, number] = [0, 0, 0];
+    p[a0] = u;
+    p[a1] = v;
+    p[a2] = w;
+    return p;
+  }
+
+  /**
+   * 568차: APPR 뒤 첫 윤곽 요소가 PA(at, 공구 축 w)에서 떠나는 방향 — 뒤 블록을 그리지 않고 미리 읽는다(윤곽 부프로그램을 모으는 capMove 길). 표지·주석·극(CC)·
+   * M 기능·평면에서 움직이지 않는 이동은 지나가고, 그 밖의 블록(부르기·사이클·공구·Q 대입 등)을 만나거나 방향이 없으면 null
+   */
+  private nextDir(at: readonly [number, number], w: number): [number, number] | null {
+    const { pc, blocks, known, comp, feed, fw, cc, lastDir, dr, fkPole, stateVer, w: warn } = this;
+    const pos = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    const cap: SlCapture = { els: [], corners: [], comp: 0, start: [at[0], at[1]], axis: false, skipped: new Set(), xf0: this.outXf, mFor: null, toCall: null, oval: false, line: pc, use3d: false, zs: [], ze: [] };
+    try {
+      this.cap = cap;
+      this.w = new NcWarnings();
+      this.lastDir = null;
+      const p = this.at3(at[0], at[1], w);
+      for (let a = 0; a < 3; a++) this.pos[a] = p[a]!;
+      for (let i = 0; i < APPR_LOOK && this.pc < this.src.lineCount && !cap.els.length; i++) {
+        const b = this.readBlock(this.pc);
+        this.pc = b.next;
+        const t0 = (b.toks[0] ?? '*').toUpperCase();
+        if (t0.startsWith('*') || /^M\d+$/.test(t0) || (t0 === 'LBL' && !/^"?0"?$/.test(b.toks[1] ?? ''))) continue;
+        if (!APPR_NEXT.has(t0)) return null;
+        this.exec(b);
+        // 다음 블록 자료가 있어야 풀리는 FK
+        if (/^F[LC]$/.test(t0) && !cap.els.length) return null;
+      }
+    } catch (err) {
+      if (!(err instanceof ExprError)) throw err;
+      return null;
+    } finally {
+      this.cap = null;
+      this.w = warn;
+      for (let a = 0; a < 3; a++) this.pos[a] = pos[a]!;
+      Object.assign(this, { pc, blocks, known, comp, feed, fw, cc, lastDir, dr, fkPole, stateVer });
+    }
+    const el = cap.els[0];
+    if (!el) return null;
+    const du = el.arc ? (el.sweep > 0 ? el.cv - el.sv : el.sv - el.cv) : el.eu - el.su;
+    const dv = el.arc ? (el.sweep > 0 ? el.su - el.cu : el.cu - el.su) : el.ev - el.sv;
+    const l = Math.hypot(du, dv);
+    return l > 1e-12 ? [du / l, dv / l] : null;
   }
 
   private pole(T: string[]): void {
@@ -2668,18 +2880,31 @@ class HRunner extends NcEmitter {
       this.w.add(`CYCL DEF ${n}: 깊이가 0`, line);
       return;
     }
+    // 568차: 포켓·홈(251~254)의 가공 범위 Q215(0 거친 깎기 + 다듬질·1 거친 깎기만·2 다듬질만)와 바닥 여유 Q369 — 다듬질은 여유를 적은 벽(Q368)·바닥(Q369)만
+    // (iTNC 530 사용 설명서 340 422, 251 330·331쪽). 거친 깎기는 바닥 여유만큼 위에서 멈춘다. 전에는 늘 끝 깊이까지 거칠게 깎고, 다듬질만(2)인데도 거친 깎기를 다 그렸다
+    const inner = n >= 251 && n <= 254;
+    const op = inner ? Math.round(Q('Q215')) : 0;
+    const floorQ = inner ? Q('Q369') : 0;
+    if (floorQ < 0) this.w.add(`CYCL DEF ${n}: 바닥 여유 Q369가 음수(${Math.round(floorQ * 1000) / 1000})여서 0으로 읽음`, line);
+    const finFloor = floorQ > 0 && op !== 1;
+    if (op === 2 && !finFloor && !(Q('Q368') > 0)) {
+      this.w.add(`CYCL DEF ${n}: 다듬질 여유(Q368·Q369)가 없어 그리지 않음`, line);
+      return;
+    }
+    const zRough = zEnd + up * Math.max(0, floorQ);
+    const rough = op !== 2 && up * (surface - zRough) > 1e-9;
     // 깊이 단계(윗면부터)
     const levels: number[] = [];
     if (plungeStep > 0) {
       for (let k = 1; k <= MILL_LEVEL_MAX; k++) {
         const d = surface - up * k * plungeStep;
-        if (up * (d - zEnd) <= 1e-9) break;
+        if (up * (d - zRough) <= 1e-9) break;
         levels.push(d);
       }
     }
     // 안전장치: 층이 더 남았으면 그 뒤 층은 건너뛰고 바닥 층으로 간다(그대로 그리고, 그린 뒤 이동 한도에 닿지 않았으면 알린다). 층은 k마다 단조라 다음 층 하나만 본다
-    const levelCap = plungeStep > 0 && up * (surface - up * (MILL_LEVEL_MAX + 1) * plungeStep - zEnd) > 1e-9;
-    levels.push(zEnd);
+    const levelCap = plungeStep > 0 && up * (surface - up * (MILL_LEVEL_MAX + 1) * plungeStep - zRough) > 1e-9;
+    levels.push(zRough);
     // 이동 한도: 층 × 고리는 한 블록 안에서 돌아 run의 블록 사이 검사가 닿지 않는다(겹침 Q370·공구 반지름이 아주 작으면 고리가 아주 많다).
     // 고리·줄 목록도 남은 이동 수까지만 모은다(고리 하나는 이동 하나 이상이라 그만큼이면 한도에 닿는다)
     const more = this.blockLoop();
@@ -2733,6 +2958,41 @@ class HRunner extends NcEmitter {
       goL(F, rr, 0);
       if (rr > 1e-9) arcL(0, 0, ccw ? TAU : -TAU, rr, 0);
     };
+    /**
+     * 568차: 포켓·홈의 다듬질 — 벽을 Q338씩(0이면 한 번에 — 331쪽) 끝 깊이까지, 그다음 바닥을 거친 깎기와 같은 고리로 한 번. 이송 Q385(없으면 Q207).
+     * home = 거친 깎기가 끝난 자리(지역 좌표)로, 높이를 바꿀 때 돌아가 절입하는 곳. 벽을 바닥보다 먼저 하는 것과 절입 자리는 정해 그린 것(설명서 쪽에 셈이 없음)
+     */
+    const finish = (home: readonly [number, number], wall: (() => void) | null, floor: () => void): void => {
+      const to = (z: number): void => {
+        if (Math.abs(z - w) <= 1e-9) return;
+        if (up * (z - w) > 0) {
+          goL(F, home[0], home[1]);
+          go(Rp, ...P(home[0], home[1]), z);
+          return;
+        }
+        goL(F, home[0], home[1]);
+        this.feed = fPlunge;
+        go(F, ...P(home[0], home[1]), z);
+      };
+      const fFin = Q('Q385') > 0 ? Q('Q385') : fMill;
+      if (!rough) {
+        go(Rp, ...P(home[0], home[1]), clear);
+        go(Rp, ...P(home[0], home[1]), safe);
+      }
+      if (wall)
+        for (const z of this.slPasses(`CYCL DEF ${n}`, line, surface, up, zEnd, Math.abs(Q('Q338')), 12)) {
+          if (!more()) return;
+          to(z);
+          this.feed = fFin;
+          wall();
+        }
+      if (finFloor && more()) {
+        to(zEnd);
+        this.feed = fFin;
+        floor();
+      }
+      this.feed = fMill;
+    };
     this.feed = fMill;
     const drawnBefore = this.mb.count;
     switch (n) {
@@ -2764,31 +3024,37 @@ class HRunner extends NcEmitter {
           const loops: number[] = [];
           for (let e = 0; e < m - 1e-9 && loops.length < room; e += step0) loops.push(e);
           loops.push(m);
-          go(Rp, ...P(0, 0), clear);
-          go(Rp, ...P(0, 0), safe);
-          for (let l = 0; l < levels.length && more(); l++) {
-            const d = levels[l]!;
-            goL(F, 0, 0);
-            this.feed = fPlunge;
-            go(F, ...P(0, 0), d);
-            this.feed = fMill;
+          const rings = (): void => {
             for (let k = 0; k < loops.length && more(); k++) {
               const e = loops[k]!;
               const last = k === loops.length - 1;
               rectLoop(hx - m + e, hy - m + e, last ? rc - r - al : 0, climb);
             }
+          };
+          if (rough) {
+            go(Rp, ...P(0, 0), clear);
+            go(Rp, ...P(0, 0), safe);
+            for (let l = 0; l < levels.length && more(); l++) {
+              const d = levels[l]!;
+              goL(F, 0, 0);
+              this.feed = fPlunge;
+              go(F, ...P(0, 0), d);
+              this.feed = fMill;
+              rings();
+            }
           }
-          if (al > 0 && Q('Q215') !== 1) rectLoop(Lx / 2 - r, Wy / 2 - r, rc - r, climb);
+          if (op !== 1) finish([0, 0], al > 0 ? () => rectLoop(Lx / 2 - r, Wy / 2 - r, rc - r, climb) : null, rings);
           goL(F, 0, 0);
         } else {
-          // 보스: 바깥에서 안쪽으로(블랭크 Q424·Q425 → 완성 크기 + 여유)
+          // 보스: 바깥에서 안쪽으로(블랭크 Q424·Q425 → 완성 크기 + 여유). 568차: 첫 바퀴는 블랭크를 넘김 간격만큼 문 자리부터 —
+          // 전에는 블랭크에 닿기만 하는(공구 중심 = 블랭크 + 반지름) 아무것도 깎지 않는 바퀴를 층마다 하나 더 돌았다
           const hx = Lx / 2 + r + al;
           const hy = Wy / 2 + r + al;
           const bx = Math.max(Q('Q424', Lx), Lx) / 2 + r;
           const by = Math.max(Q('Q425', Wy), Wy) / 2 + r;
           const span = Math.max(bx - hx, by - hy, 0);
           const loops: number[] = [];
-          for (let e = span; e > 1e-9 && loops.length < room; e -= step0) loops.push(e);
+          for (let e = span - step0; e > 1e-9 && loops.length < room; e -= step0) loops.push(e);
           loops.push(0);
           go(Rp, ...P(bx + r + setup, 0), clear);
           go(Rp, ...P(bx + r + setup, 0), safe);
@@ -2849,23 +3115,29 @@ class HRunner extends NcEmitter {
           const radii: number[] = [];
           for (let e = step0; e < rr - 1e-9 && radii.length < room; e += step0) radii.push(e);
           radii.push(Math.max(0, rr));
-          go(Rp, cu, cv, clear);
-          go(Rp, cu, cv, safe);
-          for (let l = 0; l < levels.length && more(); l++) {
-            const d = levels[l]!;
-            goL(F, 0, 0);
-            this.feed = fPlunge;
-            go(F, cu, cv, d);
-            this.feed = fMill;
+          const rings = (): void => {
             for (let k = 0; k < radii.length && more(); k++) circleLoop(radii[k]!, climb);
+          };
+          if (rough) {
+            go(Rp, cu, cv, clear);
+            go(Rp, cu, cv, safe);
+            for (let l = 0; l < levels.length && more(); l++) {
+              const d = levels[l]!;
+              goL(F, 0, 0);
+              this.feed = fPlunge;
+              go(F, cu, cv, d);
+              this.feed = fMill;
+              rings();
+            }
           }
-          if (al > 0 && Q('Q215') !== 1) circleLoop(D / 2 - r, climb);
+          if (op !== 1) finish([0, 0], al > 0 ? () => circleLoop(D / 2 - r, climb) : null, rings);
           goL(F, 0, 0);
         } else {
           const rf = D / 2 + r + al;
           const rb = Math.max(Q('Q222', D), D) / 2 + r;
           const radii: number[] = [];
-          for (let e = rb; e > rf + 1e-9 && radii.length < room; e -= step0) radii.push(e);
+          // 568차: 첫 바퀴는 블랭크를 넘김 간격만큼 문 자리부터(256과 같음)
+          for (let e = rb - step0; e > rf + 1e-9 && radii.length < room; e -= step0) radii.push(e);
           radii.push(rf);
           const start = rb + r + setup;
           go(Rp, cu + start, cv, clear);
@@ -2902,25 +3174,41 @@ class HRunner extends NcEmitter {
         for (let e = step0 / 2; e < rr - 1e-9 && widths.length < room; e += step0) widths.push(e);
         if (rr > 1e-9) widths.push(rr);
         const s = climb ? 1 : -1;
-        go(Rp, ...P(-half, 0), clear);
-        go(Rp, ...P(-half, 0), safe);
-        for (let l = 0; l < levels.length && more(); l++) {
-          const d = levels[l]!;
-          goL(F, -half, 0);
-          this.feed = fPlunge;
-          go(F, ...P(-half, 0), d);
-          this.feed = fMill;
+        const ring = (e: number): void => {
+          // 경기장 꼴: 오른쪽 반원 → 위 직선 → 왼쪽 반원 → 아래 직선
+          goL(F, half, -s * e);
+          arcL(half, 0, s * Math.PI, half, s * e);
+          goL(F, -half, s * e);
+          arcL(-half, 0, s * Math.PI, -half, -s * e);
+          goL(F, half, -s * e);
+        };
+        const rings = (): void => {
           goL(F, half, 0);
-          for (let k = 0; k < widths.length && more(); k++) {
-            const e = widths[k]!;
-            // 경기장 꼴: 오른쪽 반원 → 위 직선 → 왼쪽 반원 → 아래 직선
-            goL(F, half, -s * e);
-            arcL(half, 0, s * Math.PI, half, s * e);
-            goL(F, -half, s * e);
-            arcL(-half, 0, s * Math.PI, -half, -s * e);
-            goL(F, half, -s * e);
+          for (let k = 0; k < widths.length && more(); k++) ring(widths[k]!);
+          goL(F, half, 0);
+        };
+        if (rough) {
+          go(Rp, ...P(-half, 0), clear);
+          go(Rp, ...P(-half, 0), safe);
+          for (let l = 0; l < levels.length && more(); l++) {
+            const d = levels[l]!;
+            goL(F, -half, 0);
+            this.feed = fPlunge;
+            go(F, ...P(-half, 0), d);
+            this.feed = fMill;
+            rings();
           }
-          goL(F, half, 0);
+        }
+        // 568차: 옆 여유를 남기고 끝나 홈이 Q368만큼 좁게 남았다 — 벽 다듬질(Q215 ≠ 1)과 바닥 다듬질
+        if (op !== 1) {
+          const wall = (): void => {
+            ring(Ws / 2 - r);
+            goL(F, half, 0);
+          };
+          finish([half, 0], al > 0 && Ws / 2 - r > 1e-9 ? wall : null, () => {
+            goL(F, -half, 0);
+            rings();
+          });
         }
         break;
       }
@@ -2975,9 +3263,11 @@ class HRunner extends NcEmitter {
             if (sw > 1e-12) arcL(0, 0, sw, ...on(tb, R + s * e));
           };
           go(Rp, this.pos[a0]!, this.pos[a1]!, clear);
-          go(Rp, ...P(A[0], A[1]), clear);
-          go(Rp, ...P(A[0], A[1]), safe);
-          for (let l = 0; l < levels.length && more(); l++) {
+          if (rough) {
+            go(Rp, ...P(A[0], A[1]), clear);
+            go(Rp, ...P(A[0], A[1]), safe);
+          }
+          for (let l = 0; rough && l < levels.length && more(); l++) {
             // 다음 층은 가운데 선으로 시작 끝에 돌아와 절입(253의 직선 되돌아옴과 같은 꼴)
             if (l > 0 && sw > 1e-12) arcL(0, 0, -sw, A[0], A[1]);
             this.feed = fPlunge;
@@ -2987,9 +3277,20 @@ class HRunner extends NcEmitter {
             for (let j = 0; j < widths.length && more(); j++) loop(widths[j]!);
             goL(F, B[0], B[1]);
           }
-          if (al > 0 && Q('Q215') !== 1) {
-            loop(Ws / 2 - r);
-            goL(F, B[0], B[1]);
+          if (op !== 1) {
+            const wall = (): void => {
+              loop(Ws / 2 - r);
+              goL(F, B[0], B[1]);
+            };
+            // 568차: 바닥은 가운데 선으로 시작 끝에 갔다 돌아오며 거친 깎기와 같은 고리
+            finish([B[0], B[1]], al > 0 ? wall : null, () => {
+              if (sw > 1e-12) {
+                arcL(0, 0, -sw, A[0], A[1]);
+                arcL(0, 0, sw, B[0], B[1]);
+              }
+              for (let j = 0; j < widths.length && more(); j++) loop(widths[j]!);
+              goL(F, B[0], B[1]);
+            });
           }
         }
         break;
@@ -4412,6 +4713,9 @@ function indexOutsideQuotes(s: string, ch: string): number {
 
 /** 윤곽 부프로그램(SL 사이클)에서 읽는 블록(경로 요소·모서리·Q 계산) — 48차 */
 const SL_CAP_WORDS = new Set(['L', 'C', 'CR', 'CT', 'CTP', 'CC', 'LP', 'CP', 'FPOL', 'FL', 'FLT', 'FC', 'FCT', 'FSELECT', 'RND', 'CHF', 'FN']);
+/** 568차: APPR 뒤 첫 윤곽 요소를 미리 읽을 때 실행하는 블록(앞 방향이 있어야 하는 CT·FLT·FCT는 뺀다)과 볼 블록 수 */
+const APPR_NEXT = new Set(['L', 'C', 'CR', 'CC', 'LP', 'CP', 'FPOL', 'FL', 'FC']);
+const APPR_LOOK = 20;
 /** 윤곽 부프로그램에서 읽는 좌표 변환 사이클(49차): 7 원점 이동·8 대칭·10 회전·11 배율·26 축별 배율 */
 const SL_CAP_XF = new Set([7, 8, 10, 11, 26]);
 

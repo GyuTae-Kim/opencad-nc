@@ -573,6 +573,39 @@ describe('측정 띠(휴대폰·터치)', () => {
   });
 });
 
+describe('휴대폰 아래 띠의 차례(568차)', () => {
+  it('코드 탭은 이동 상태 두 줄이 고른 줄 원문보다 먼저(전에는 공구·보정 줄이 굴려야 보였다) — 다른 탭과 넓은 화면은 원문이 먼저, 폭이 바뀌면 곧바로', async () => {
+    let narrow = true;
+    const changes: (() => void)[] = [];
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      media: q,
+      get matches() {
+        return narrow && q.includes('max-width');
+      },
+      addEventListener: (_type: string, cb: () => void) => {
+        if (q.includes('max-height')) changes.push(cb);
+      },
+      removeEventListener: () => {},
+    }));
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    const app = new NcViewerApp(root);
+    expect(await app.openFile(textFile('a.nc', PROGRAM))).toBe(true);
+    const api = window.opencadApp!;
+    const foot = (): string[] => [...root.querySelectorAll('.panel-foot > div')].map((d) => d.textContent!.split(' · ')[0]!);
+    api.togglePanel(true);
+    api.setPanelTab('code');
+    api.selectLine(3);
+    expect(foot()).toEqual(['직선 이송', '공구 없음', '줄 4 G1 X20 Y10', '끝점 X 20']);
+    api.setPanelTab('info');
+    expect(foot()).toEqual(['줄 4 G1 X20 Y10', '직선 이송', '공구 없음', '끝점 X 20']);
+    api.setPanelTab('code');
+    narrow = false;
+    changes.forEach((cb) => cb());
+    expect(foot()).toEqual(['줄 4 G1 X20 Y10', '직선 이송', '공구 없음', '끝점 X 20']);
+  });
+});
+
 describe('화면 폭 바뀜 초점(153차)', () => {
   it('153차: 화면 폭이 바뀌어(넓은 화면 ↔ 휴대폰) 닫는 메뉴·단면 상자, 그 폭에서 숨는 막대 버튼·측정 띠에 있던 초점은 연 버튼(보이면)이나 3D 보기로 — 초점이 그 밖이거나 칸이 남으면 그대로', async () => {
     // 화면 흉내를 바꿀 수 있게(조건은 media()와 같게 보고 matches는 읽을 때마다 다시 본다) 휴대폰 질의의 change 듣기를 모아, 폭을 바꾼 뒤 부른다

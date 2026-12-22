@@ -333,9 +333,10 @@ export function selectedLineText(d: NcDoc, max = 120): string {
 
 /**
  * 패널 아래 띠의 줄: 고른 줄(이름·원문)과 그 이동 상태, 고른 것, 측정 결과(측정 중 결과가 없으면 안내). 보일 줄이 없으면 빈 배열(띠를 숨긴다).
- * 258차: panel.ts renderFoot이 문서가 있을 때 부른다(그 몸통을 그대로 옮겼다 — measuring·touch는 패널 host의 값)
+ * 258차: panel.ts renderFoot이 문서가 있을 때 부른다(그 몸통을 그대로 옮겼다 — measuring·touch·phone은 패널 host의 값).
+ * 568차: 휴대폰의 코드 탭은 이동 상태 두 줄을 고른 줄 원문보다 먼저 — 줄어든 띠에 두 줄만 보이는데 첫 줄이 바로 위 목록에서 강조된 원문의 되풀이라 공구·보정 줄은 굴려야 보였다
  */
-export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLElement[] {
+export function footLines(d: NcDoc, measuring: boolean, touch: boolean, phone = false): HTMLElement[] {
   const lines: HTMLElement[] = [];
   const u = unitLabel(d.scene.units);
   const p = d.pick;
@@ -351,6 +352,7 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
         // 316차: 약어가 든 줄(이동·모달·원호)의 풍선 글·설명 = 약어 풀이(원문 — 이 띠는 번역층이 옮기는 칸)
         lines.push(h('div', { class: 'state', title: STATE_KEY }, st.motion));
         lines.push(h('div', { class: 'state', title: STATE_KEY }, mixSpan(st.modal)));
+        if (phone && d.panelTab === 'code') lines.push(lines.shift()!);
         lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point, d.nc.lathe)}` : ''}`));
         if (st.arc) lines.push(h('div', { class: 'dim', title: STATE_KEY }, st.arc));
         if (picked < 0 && d.selMoves.length > 1) lines.push(h('div', { class: 'dim' }, `이 줄의 이동 ${fmtInt(d.selMoves.length)}개를 강조했습니다(첫 이동의 상태).`));

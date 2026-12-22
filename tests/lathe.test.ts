@@ -277,12 +277,47 @@ describe('선반 나사·황삭 사이클의 값(566차 — 손셈)', () => {
 
   it('두 블록 G76의 P 가운데 두 자리: 끝 Z 앞 0.1 × 리드 × rr에서 나사를 깎으며 물러나 끝 Z에서 끝난다 — 전에는 읽지 않아 끝까지 골 깊이', () => {
     const p = two('G76 P011060 Q100 R0', 'G76 X17. Z-20. P1500 Q1500 F2.');
-    expect(mv(p, 6)).toEqual(['급8.5,4', '절8.5,-18', '절10.5,-20', '급12,-20', '급12,4']);
-    // 나사 이송 그대로(리드 2 × 500rpm = 1000 mm/분): 22 mm + 2.828 mm
-    expect(p.moves.time[2]! + p.moves.time[3]!).toBeCloseTo(((22 + 2 * Math.SQRT2) / 1000) * 60, 2);
+    expect(mv(p, 6)).toEqual(['급8.5,3.134', '절8.5,-18', '절10.5,-20', '급12,-20', '급12,4']);
+    // 나사 이송 그대로(리드 2 × 500rpm = 1000 mm/분): 21.134 mm + 2.828 mm(568차: 60° 공구라 깊이 1.5에서 시작 Z가 1.5 × tan 30°만큼 들어감)
+    expect(p.moves.time[2]! + p.moves.time[3]!).toBeCloseTo(((22 - 1.5 * Math.tan(Math.PI / 6) + 2 * Math.SQRT2) / 1000) * 60, 2);
     // 안나사 테이퍼: 물러나는 쪽이 반대이고 구동선(시작 X)을 넘지 않는다
     const inner = lathe('O1\nG21 G97 G99 S500 M3\nT0101\nG0 X18. Z4.\nG76 P010560 Q100 R0\nG76 X20. Z-20. R-1. P1000 Q1000 F2.\nM30');
-    expect(mv(inner, 6)).toEqual(['절9.958,-19', '절9,-20', '급9,4']);
+    expect(mv(inner, 6)).toEqual(['급9.024,3.423', '절9.958,-19', '절9,-20', '급9,4']);
+  });
+
+  it('두 블록 G76의 P 끝 두 자리(공구 끝 각): 깊이 d의 절입은 시작 Z에서 d × tan(각/2)만큼 들어가 시작한다 — 전에는 각을 버려 모두 같은 Z(568차)', () => {
+    /** 첫·둘째·마지막 절입의 시작 */
+    const starts = (first: string, second = 'G76 X16. Z-20. P2000 Q500 F2.'): string[] => {
+      const m = mv(two(first, second), 6);
+      const at = m.flatMap((t, i) => (t[0] === '절' && m[i - 1]![0] === '급' ? [m[i - 1]!] : []));
+      return [at[0]!, at[1]!, at[at.length - 1]!];
+    };
+    expect(starts('G76 P010000 Q100 R0')).toEqual(['급9.5,4', '급9.293,4', '급8,4']);
+    expect(starts('G76 P010029 Q100 R0')).toEqual(['급9.5,3.871', '급9.293,3.817', '급8,3.483']);
+    expect(starts('G76 P010030 Q100 R0')).toEqual(['급9.5,3.866', '급9.293,3.811', '급8,3.464']);
+    expect(starts('G76 P010055 Q100 R0')).toEqual(['급9.5,3.74', '급9.293,3.632', '급8,2.959']);
+    expect(starts('G76 P010060 Q100 R0')).toEqual(['급9.5,3.711', '급9.293,3.592', '급8,2.845']);
+    expect(starts('G76 P010080 Q100 R0')).toEqual(['급9.5,3.58', '급9.293,3.407', '급8,2.322']);
+    // 테이퍼(시작 반지름이 1 작음)면 시작 X도 같은 빗면 위: 8 − 1 × (1 − 1.155 / 24)
+    expect(starts('G76 P010060 Q100 R0', 'G76 X16. Z-20. R-1. P2000 Q500 F2.')[2]).toBe('급7.048,2.845');
+  });
+
+  it('소수점 없는 R·U는 P·Q처럼 최소 입력 단위: G76 R50 = 0.05, G74·G75·G71의 R500 = 0.5 — 전에는 50 mm·500 mm로 읽어 거친 절입이 사라지고 수백 mm를 물러났다(568차 검토)', () => {
+    const same = (a: string, b: string, at = 'X24. Z4.'): void => {
+      const [p, q] = [a, b].map((t) => lathe(`O1\nG21 G97 G99 S500 M3\nT0101\nG0 ${at}\n${t}\nM30`)) as [NcProgram, NcProgram];
+      expect(p.moves.count, a).toBeGreaterThan(5);
+      expect([a, xz(p)]).toEqual([a, xz(q)]);
+    };
+    const t2 = 'G76 X16. Z-20. P2000 Q500 F2.';
+    expect(depth(two('G76 P020060 Q100 R50', t2), 6, 10)).toEqual(depth(two('G76 P020060 Q100 R0.05', t2), 6, 10));
+    expect(depth(two('G76 P020060 Q100 R50', t2), 6, 10).length).toBe(16);
+    same(`G76 P010060 Q100 R0\n${t2.replace('P2000', 'R-1000 P2000')}`, `G76 P010060 Q100 R0\n${t2.replace('P2000', 'R-1. P2000')}`);
+    same('G74 R1000\nG74 Z-20. Q8000 F0.1', 'G74 R1.\nG74 Z-20. Q8000 F0.1', 'X0 Z2.');
+    same('G75 R500\nG75 X10. Z-4. P2000 Q3000 R200 F0.1', 'G75 R0.5\nG75 X10. Z-4. P2000 Q3000 R0.2 F0.1');
+    const n = 'G71 P1 Q2 U0.5 W0.1 F0.2\nN1 G0 X10.\nG1 Z-10.\nN2 X24.';
+    same(`G71 U2000 R500\n${n}`, `G71 U2. R0.5\n${n}`);
+    // 100보다 작은 정수는 전처럼 mm(전자계산기 꼴 입력)
+    same(`G71 U2 R1\n${n}`, `G71 U2. R1.\n${n}`);
   });
 
   it('G71·G72 I형: 첫 층은 시작점에서 다듬질 여유만큼 옮긴 자리에서 재고, 절입은 ns 블록이 G0이면 급속·G1이면 이송 — 전에는 시작점에서 재고 늘 급속', () => {
