@@ -136,7 +136,7 @@ const FLOAT: readonly Float[] = [
   // 560차: 시트를 굴려도 맨 위에 붙음 — 투명한 14px에 보이는 것은 4px 막대뿐이라 밑을 지나는 칸을 가리지 않는다
   { row: 30, ...S('.panel-grip', NARROW), verdict: '없음', what: '시트 손잡이 — 굴려도 시트 맨 위(투명)', ev: [{ css: ['position', /^sticky$/] }, { css: ['background', null] }, { css: ['margin-bottom', /^-14px$/] }] },
   // 575차: 견주기 탭의 차이 오가기 줄 — 몸통을 굴려도 위에 붙어 두 프로그램의 줄이 보인다. 그 밑 단추는 붙은 줄 높이만큼 띄워 굴린다(높이는 앱이 재어 --cmp-nav로), 휴대폰 시트와 낮은 창에서는 붙지 않는다(두 프로그램의 줄이 목록을 다 덮는다)
-  { row: 31, ...S('.cmp-nav', '(min-width: 760px) and (min-height: 500px)'), verdict: '없음', what: '차이 오가기 줄(sticky) — 뒤 단추의 scroll-margin-top이 그 높이', ev: [{ css: ['position', /^sticky$/] }, { css: ['scroll-margin-top', /^var\(--cmp-nav, 0px\)$/], at: S('.cmp-nav ~ .prop-group button', '(min-width: 760px) and (min-height: 500px)') }, { src: 'src/app/compare-ui.ts', re: /setProperty\('--cmp-nav', `\$\{here\.parentElement!\.offsetHeight \+ 4\}px`\)/ }] },
+  { row: 31, ...S('.cmp-nav', '(min-width: 760px) and (min-height: 500px)'), verdict: '없음', what: '차이 오가기 줄(sticky) — 뒤 단추의 scroll-margin-top이 그 높이', ev: [{ css: ['position', /^sticky$/] }, { css: ['scroll-margin-top', /^var\(--cmp-nav, 0px\)$/], at: S('.cmp-list button', '(min-width: 760px) and (min-height: 500px)') }, { src: 'src/app/compare-ui.ts', re: /setProperty\('--cmp-nav', `\$\{here\.parentElement!\.offsetHeight \+ 4\}px`\)/ }] },
 ];
 
 /** 표 줄 근거 가운데 맞지 않는 것 */

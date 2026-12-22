@@ -9,7 +9,8 @@
  */
 import { asciiHas, sourceLine } from '../text';
 import { PLAY_SPEEDS, formatDuration, type PlaySpeed } from '../view/playback';
-import { VirtualList } from '../view/vlist';
+// 575차: 코드 목록은 문서가 있을 때만 만들어 판단 띠 조각(doc-late.ts가 다시 내보냄)에서 docLate()로 — 첫 화면 JS에서 vlist.ts를 뺌(모바일 성능 예산 jsBytes)
+import type { VirtualList } from '../view/vlist';
 import { jobLineOf, jobLineToGlobal, lineLabel, lineNumberText, panelTabs, unitLabel, type NcDoc } from './doc';
 // 258차: 이동 상태(moveState)·아래 띠 줄 짓기(footLines — renderFoot 몸통)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts)으로 옮겼다 — docLate()로 부른다
 import { docLate, onceImport } from './core';
@@ -537,6 +538,7 @@ export class NcPanel {
   private ensureCode(): VirtualList {
     if (this.code) return this.code;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const { VirtualList } = docLate();
     this.code = new VirtualList({
       rowHeight: coarse ? 24 : 18,
       className: 'code-list',

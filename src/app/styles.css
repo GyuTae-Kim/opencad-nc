@@ -1817,7 +1817,7 @@ tr.off td:not(:first-child) {
     top: -4px;
     z-index: 1;
   }
-  .cmp-nav ~ .prop-group button {
+  .cmp-list button {
     scroll-margin-top: var(--cmp-nav, 0px);
   }
 }

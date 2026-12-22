@@ -45,6 +45,8 @@ import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
 // 값으로 가져오지 않아 measure.ts가 첫 화면 JS에서 빠진다(모바일 성능 예산 jsBytes; 함수·값은 같음 — 동작 바뀜 0)
 export { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+// 575차: 코드 목록(panel.ts ensureCode — 문서가 있을 때만)도 같은 까닭으로 여기서 다시 내보낸다
+export { VirtualList } from '../view/vlist';
 
 /**
  * 510차(WCAG 2.5.7 — STEP 501차 viewhelp panView와 같은 셈): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.

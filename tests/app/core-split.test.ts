@@ -91,6 +91,8 @@ describe('코어 나눠 받기', () => {
     // 501차 ⓪: 측정 글 함수(measure.ts)도 문서가 있을 때만 쓰여 판단 띠 조각(doc-late.ts 다시 내보내기 — app.ts는 docLate()로)에 든다 — 첫 화면 그래프에 다시
     // 들어오면 첫 화면 JS가 501차 빌드만큼 커져 모바일 성능 예산(jsBytes)을 넘는다(500차 PR CI validate-mobile 60.1 KiB > 60.0 KiB). 전에는 이 자리가 그래프를 따라갔는지 보는 줄이었다
     expect(rel).not.toContain('src/app/measure.ts');
+    // 575차: 코드 목록(vlist.ts)도 문서가 있을 때만 만든다 — 다시 들어오면 첫 화면 JS가 약 1.4 kB 커진다(PR 624 CI validate-mobile 60.1 KiB > 60.0 KiB)
+    expect(rel).not.toContain('src/view/vlist.ts');
     // 해석기 입구·워커는 첫 화면 그래프에 없다
     expect(rel.filter((f) => f === 'src/index.ts' || f.includes('/worker/'))).toEqual([]);
     expect([...core].filter((n) => !SMALL.has(n)).sort()).toEqual([]);

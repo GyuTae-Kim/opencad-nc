@@ -374,7 +374,7 @@ export class CompareView {
       };
       body.append(
         h('div', { class: 'cmp-nav', role: 'group', 'aria-label': '차이 오가기' }, step('stepBack', '이전 차이', -1), step('stepFwd', '다음 차이', 1), h('span', { id: 'cmp-at', class: 'mono-dim', role: 'status' }), h('div', { id: 'cmp-here' })),
-        group('차이', ...docLate().moreList(d, 'cmp', h('ul', { class: 'warn-list' }), c.count, 100, li)),
+        h('div', { class: 'cmp-list' }, group('차이', ...docLate().moreList(d, 'cmp', h('ul', { class: 'warn-list' }), c.count, 100, li))),
       );
     }
     const rows = this.sumRows();
