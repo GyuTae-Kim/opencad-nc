@@ -285,7 +285,7 @@ describe('글 간격 감사(225차 — WCAG 1.4.12)', () => {
     expect([decl('styles', '.prop-row .v').get('text-overflow'), decl('styles', '.prop-row .sim-v').get('white-space')]).toEqual(['ellipsis', 'normal']);
     // title 없는 값 칸 둘: 보정 구간 출처(30차 — 출처를 따로 옮기려고 title을 뺌)·공구 방향 줄(title 없음)
     const info = read('src/app/panel-info.ts');
-    expect([info.includes("ve.removeAttribute('title')"), info.includes("h('span', { class: 'v' }, String(r.orientation)")]).toEqual([true, true]);
+    expect([info.includes("ve.removeAttribute('title')"), info.includes("h('span', { class: 'v' }, tipLabel(r.orientation")]).toEqual([true, true]);
   });
 
   it('손셈: 고친 셋은 보통 간격에서 칸에 들고, 글 간격을 넓히면 칸을 넘어 말줄임이면 잘렸다', () => {

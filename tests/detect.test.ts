@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectGcodeDialect, looksSiemens, stripParenComments } from '../src/gcode';
+import { detectGcodeDialect, detectLathe, looksSiemens, stripParenComments } from '../src/gcode';
 import { parseNcFile } from '../src/index';
 import { moveEnd, type NcProgram } from '../src/model';
 
@@ -167,5 +167,29 @@ M99
     expect(detectGcodeDialect('O1\nT="DRILL" D1\nMCALL CYCLE81(10,0,2,-5,)\nX10 Y10\nMCALL')).toBe('siemens');
     expect(looksSiemens('G0 X0 (CR=1)')).toBe(false);
     expect(looksSiemens('G1 X=AC(10)')).toBe(true);
+  });
+});
+
+describe('LinuxCNC 선반 사이클만 있는 글(566차)', () => {
+  const both = (t: string): [string, boolean] => [detectGcodeDialect(t), detectLathe(t)];
+
+  it('G76 P Z I J K와 o-코드 윤곽을 부르는 G71 Q는 LinuxCNC 선반 — 전에는 ISO 밀링이라 「고정 사이클에 깊이(Z)가 없음」·그림 없음', () => {
+    const g76 = 'G18 G21 G8\nT1 M6\nS500 M3\nG0 X15 Z4\nG76 P2 Z-20 I-2 J0.5 K1.2 R1\nM2';
+    expect(both(g76)).toEqual(['linuxcnc', true]);
+    expect(both('G20\nS500 M3\nG0 X1.5 Z.4\nG76P.05Z-1I-.075J.008K.045Q29.5L2E.045\nM2')).toEqual(['linuxcnc', true]);
+    expect(both('G18 G21 G7\no100 sub\nG0 X10\nG1 Z-10\nX20\no100 endsub\nG0 X42 Z2\nG71 Q100 D0.2 I2 R0.5\nG70 Q100\nM2')).toEqual(['linuxcnc', true]);
+    const r = parseNcFile('t.nc', g76, { gcode: { lathe: 'auto' } });
+    if ('part' in r) throw new Error('panel');
+    const p = r.program;
+    expect([p.lathe, p.moves.count, p.warnings]).toEqual([true, 11, []]);
+  });
+
+  it('밀링 G76(정밀 보링)과 Fanuc·Haas 선반 G76은 전과 같다', () => {
+    const mill = (g: string): [string, boolean] => both(`G21 G17 G90\nT1 M6\nG0 X0 Y0 Z10\n${g}\nG80\nM30`);
+    for (const g of ['G76 X0 Y0 Z-10 R2 Q0.1 P500 F100', 'G98 G76 Z-10. R2. I0.1 J0.1 P500 K1 F100.', 'G76 X5 Y5 Z-10 R2 I0.1 J0 K0 P500']) expect([g, mill(g)]).toEqual([g, ['iso', false]]);
+    expect(both('O1\nG21 G99\nT0101\nG97 S500 M3\nG0 X24. Z4.\nG76 P010060 Q100 R0.05\nG76 X17.4 Z-20. P1300 Q400 F2.\nM30')).toEqual(['fanuc', true]);
+    expect(both('(HAAS)\nT0101\nG97 S500 M3\nG76 X.913 Z-1. I0. K.0422 D.012 F.0833\nM30')).toEqual(['haas', true]);
+    // o-코드 부프로그램이 있어도 Q 없는 볼트 구멍·P Q 황삭은 이 꼴이 아니다
+    expect(both('o100 sub\nG1 X1 Y1 F100\no100 endsub\nG17 G90\nG0 X0 Y0\no100 call\nM2')).toEqual(['linuxcnc', false]);
   });
 });

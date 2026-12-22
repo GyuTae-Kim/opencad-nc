@@ -6,7 +6,7 @@
  *   글로만 보이고(태그 요소·on* 속성·javascript: 링크 0, alert 0), Object.prototype에 새 열쇠 0.
  * - ② 프로그램 이름·주석·공구 이름·LBL·이름 변수에 같은 글을 넣은 G-code·Heidenhain·Siemens 조각 → 코드·공구·가공·변수·정보 탭과 찾기 칸(정규식 꼴 글 — 한도 안 시간).
  * - ③ 판재 파일(XML 개체 참조 이름·PGI direction·KDT Quadrant·MPR 매크로·인자·머리 이름)에 Object.prototype 이름 → 글 그대로·면 여섯 가운데 하나·구조 복제(워커 → 화면) 됨.
- * (가) 정적 표: src HTML 자리(33줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 4(파일 글 0),
+ * (가) 정적 표: src HTML 자리(33줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 5(파일 글 0),
  *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 23의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
  * 뷰어 코어(WebGL)는 가짜, 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜. 기다림은 마감 시간 안 조건으로(ci-guard 13번).
  */
@@ -521,7 +521,8 @@ const HREFS: readonly (readonly [string, string])[] = [
 /** ④ 정규식 생성 — 넣는 값은 수·숫자 글·고정 글자뿐(파일 글 0). 찾기 칸 글은 정규식이 아니라 글 견줌(toUpperCase·includes) */
 const REGEXES: Record<string, readonly string[]> = {
   'src/app/panel.ts': ['N0*${nm[1]}'],
-  'src/gcode.ts': ['END${m}'],
+  // 566차: LinuxCNC 선반 판별의 낱말 글자(고정 — P Z I J K X Y F U W Q)
+  'src/gcode.ts': ['END${m}', '${L}'],
   'src/heidenhain.ts': ['P0?${k}', '^${letter}'],
 };
 /** ④ 글을 코드로 돌리는 꼴·마크업 해석기 — 0 */
@@ -553,7 +554,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 8자리, 정규식 생성 4(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 8자리, 정규식 생성 5(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

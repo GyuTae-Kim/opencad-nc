@@ -117,8 +117,8 @@ describe('한 블록 꼴 G76(Haas·Fanuc 10/11 테이프 꼴)', () => {
     expect(thread(two)).toEqual([]);
     const f: number[] = [];
     for (let i = 0; i < two.moves.count; i++) if (two.moves.line[i] === 3 && two.moves.kind[i] === F) f.push(r3(moveEnd(two.moves, i)[0]));
-    // 최소 절입 Q100(0.1)이 열째 패스에서 나사 높이에 닿게 함(0.1 × 10) — 350차와 같은 10패스
-    expect(f).toEqual([...AREA.slice(0, 9), 13]);
+    // 566차: 거친 절입은 K − 여유(1 − 0.05)까지이고 절입의 하한이 Q100(0.1)이다 — 0.3·0.424 뒤로는 0.1씩, 그 뒤 나사 높이에서 다듬질 한 번
+    expect(f).toEqual([13.7, 13.576, 13.476, 13.376, 13.276, 13.176, 13.076, 13.05, 13]);
   });
 
   it('새 경고가 네 언어에서 한국어 없이 옮겨진다', () => {

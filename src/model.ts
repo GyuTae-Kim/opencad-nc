@@ -58,6 +58,15 @@ export const jobMarkName = (s: string): string => s.replace(/%(0A|0D|25|28|29)/g
 export type NcPlane = 0 | 1 | 2;
 
 export type NcDialect = 'iso' | 'fanuc' | 'haas' | 'siemens' | 'linuxcnc' | 'grbl' | 'mach3' | 'heidenhain';
+/**
+ * 566차: 선반 공구 끝 방향 번호 — Fanuc·Haas 번호(1 X+Z+ · 2 X+Z− · 3 X−Z− · 4 X−Z+ · 5 Z+ · 6 X+ · 7 Z− · 8 X−)와 LinuxCNC 번호(comp.ts LATHE_TIP)를 서로 바꾼다
+ * (같은 표로 두 쪽 다). Haas 선반 프로그래밍 설명서의 공구 끝 방향표(읽음). 해석기·설정은 LinuxCNC 번호로 두고, 파일의 값을 읽을 때와 화면에 보일 때 바꾼다
+ */
+export const fanucTip = (n: number): number => [0, 2, 1, 4, 3, 7, 6, 5][n] ?? n;
+
+/** Fanuc 공구 끝 방향 번호를 쓰는 방언(표지 없는 ISO 선반도 — U·W 증분·G71 P Q를 Fanuc처럼 읽는다) */
+export const usesFanucTip = (d: NcDialect): boolean => d === 'fanuc' || d === 'haas' || d === 'iso';
+
 export const NC_DIALECT_NAMES: Record<NcDialect, string> = {
   iso: '일반 ISO',
   fanuc: 'Fanuc',

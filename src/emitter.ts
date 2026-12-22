@@ -258,6 +258,12 @@ export class NcEmitter {
   private tlcOff = false;
   /** 563차: 공구 길이 보정을 끈 채 절삭한 공구(첫 줄) */
   private tlcOffCut = new Map<number, number>();
+  /** 566차: 길이 보정 번호 H0이 보정값 0인지(Fanuc 계열 — LinuxCNC는 주축에 있는 공구의 값) */
+  protected h0Zero = false;
+  /** 566차: 지금 공구가 H0으로 길이 보정을 풀었는지·그 채 절삭한 공구(첫 줄)·0 아닌 H를 쓴 글인지 */
+  private tlcH0 = false;
+  private h0Cut = new Map<number, number>();
+  private hUsed = false;
   private warnedNumber = new Set<string>();
 
   // ── 기계 설정(급속 속도·공구 교환 시간·도그레그·허용 범위) ──
@@ -377,13 +383,18 @@ export class NcEmitter {
     this.tlcAny = true;
     this.tlcTool = true;
     this.tlcOff = false;
-    if (h !== undefined) this.hNum = h;
+    if (h !== undefined) {
+      this.hNum = h;
+      this.tlcH0 = h === 0 && this.h0Zero;
+      if (h > 0) this.hUsed = true;
+    }
     if (h !== undefined && h !== 0) this.checkToolNumber('H', h, line);
   }
 
   /** 563차: G49 — 그 공구가 다시 G43을 하기 전의 절삭을 알린다(전에는 공구 교환 뒤 한 번 했으면 끈 뒤의 절삭이 말없이 지나갔다) */
   protected noteToolLengthOff(): void {
     if (this.tlcTool) this.tlcOff = true;
+    this.tlcH0 = false;
   }
 
   /**
@@ -411,6 +422,7 @@ export class NcEmitter {
     const t = this.tool;
     if (this.checkTlc && !this.tlcTool && t >= 0 && !this.noTlcCut.has(t)) this.noTlcCut.set(t, line);
     if (this.checkTlc && this.tlcOff && t >= 0 && !this.tlcOffCut.has(t)) this.tlcOffCut.set(t, line);
+    if (this.checkTlc && this.tlcH0 && t >= 0 && !this.h0Cut.has(t)) this.h0Cut.set(t, line);
     if (this.noSpin) this.tapTools.add(t);
     else if (this.checkSpindle && (this.spindleDir === 0 || !(this.speed > 0)) && !this.stoppedCut.has(t)) this.stoppedCut.set(t, line);
   }
@@ -419,6 +431,8 @@ export class NcEmitter {
   private safetyFinish(moves: NcMoves): void {
     if (this.tlcAny) for (const [t, line] of this.noTlcCut) this.w.add(`T${t}: 공구 교환 뒤 공구 길이 보정(G43 H) 없이 절삭`, line);
     for (const [t, line] of this.tlcOffCut) this.w.add(`T${t}: 공구 길이 보정을 끈(G49) 뒤 다시 켜지 않고 절삭`, line);
+    // 566차: H0만 쓰는 글(보정값을 작업 원점에 넣어 쓰는 기계)은 알리지 않는다
+    if (this.hUsed) for (const [t, line] of this.h0Cut) this.w.add(`T${t}: 공구 길이 보정이 H0(보정값 0)인 채 절삭`, line);
     if (this.spindleSeen)
       for (const [t, line] of this.stoppedCutLines(moves)) if (line >= 0) this.w.add(`${t >= 0 && t < 100000 ? `T${t}: ` : ''}주축이 멈춘 채(M5·M6·S0) 절삭 이동`, line);
   }
@@ -1556,6 +1570,7 @@ export class NcEmitter {
     this.tool = t;
     this.tlcTool = false;
     this.tlcOff = false;
+    this.tlcH0 = false;
     this.toolChanges++;
     if (this.toolChangeSec > 0) {
       this.changeTime += this.toolChangeSec;

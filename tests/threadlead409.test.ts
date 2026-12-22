@@ -49,7 +49,7 @@ N99999999 %T G71 *
 const FEED_LEAD: [string, (f: string) => P, number][] = [
   ['Fanuc 선반 G32', (f) => lathe('fanuc', ['G0 X19', `G32 Z-20 F${f}`, 'G0 X30']), 4],
   ['Fanuc 선반 G92 나사 단순 사이클', (f) => lathe('fanuc', [`G92 X19 Z-20 F${f}`]), 5],
-  ['Fanuc 선반 G76 두 블록', (f) => lathe('fanuc', ['G76 P010060 Q100 R0.05', `G76 X17.4 Z-20 P1300 Q400 F${f}`]), 45],
+  ['Fanuc 선반 G76 두 블록', (f) => lathe('fanuc', ['G76 P010060 Q100 R0.05', `G76 X17.4 Z-20 P1300 Q400 F${f}`]), 41],
   ['Haas 선반 G76 한 블록', (f) => lathe('haas', [`G76 X17.4 Z-20 K1.3 D0.4 F${f}`]), 45],
   ['Fanuc 밀링 G33', (f) => mill('fanuc', [`G33 Z-20 F${f}`]), 2],
 ];

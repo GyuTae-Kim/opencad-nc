@@ -4,6 +4,7 @@
 // "Depth: according to the value for the relative depth"와 같은 꼴). 그래서 둘 다 있으면 상대 값 FDPR로 그리고, FDEP와 다르면 알린다.
 // 빠진 매개변수는 0(1.2절 17쪽)이라 FDPR = 0은 적지 않은 것과 같다(FDEP)
 import { describe, expect, it } from 'vitest';
+import { parseGcode } from '../src/gcode';
 import { parseSiemens } from '../src/siemens';
 import { moveEnd, type NcProgram } from '../src/model';
 import { makeSource } from '../src/text';
@@ -123,5 +124,29 @@ describe('CYCLE83의 휴지·되돌림·감소량(565차 — 840D/840Di/810D 사
     expect(wait(run(head + 'CYCLE85(20, 0, 2, -10, , 0.5, 100, 300)'))).toBe(0.5);
     expect(wait(run(head + 'CYCLE86(20, 0, 2, -10, , 0.7, 3, -1, 0, 1, 0)'))).toBe(0.7);
     expect(wait(run(head + 'CYCLE87(20, 0, 2, -10, , 3)'))).toBe(0);
+  });
+});
+
+describe('CYCLE86의 비키기와 LinuxCNC 쪼기 틈(566차)', () => {
+  const at = (p: NcProgram): string => path(p).map((m) => `${'급절호드'[m[0]!]}${m[1]},${m[2]},${m[3]}`).join(' ');
+
+  it('CYCLE86: 바닥 휴지 뒤 RPA·RPO·RPAP만큼 급속으로 비켜 올라간 뒤 구멍 자리로 — 전에는 구멍 가운데로 곧게', () => {
+    expect(at(run(head + 'CYCLE86(20, 0, 2, -10, , 0.7, 3, -1, 0.5, 1, 0)'))).toBe('급0,0,2 드0,0,-10 급-1,0.5,-9 급-1,0.5,20 급0,0,20');
+    // 프레임을 돌리면 비키는 쪽도, 값이 없으면 전과 같다. CYCLE87은 비키지 않는다
+    expect(at(run(head + 'ROT RPL=90\nCYCLE86(20, 0, 2, -10, , 0, 3, -1, 0, 0, 0)'))).toContain('급0,-1,-10 급0,-1,20 급0,0,20');
+    expect(at(run(head + 'CYCLE86(20, 0, 2, -10, , 0, 3)'))).toBe('급0,0,2 드0,0,-10 급0,0,20');
+    expect(at(run(head + 'CYCLE87(20, 0, 2, -10, , 3)\nCYCLE86(20, 0, 2, -10, , 0, 3, -1)\nCYCLE81(20, 0, 2, -5)'))).toBe('급0,0,2 드0,0,-10 급0,0,20 급0,0,2 드0,0,-10 급-1,0,-10 급-1,0,20 급0,0,20 급0,0,2 드0,0,-5 급0,0,20');
+  });
+
+  it('LinuxCNC G83·G73의 틈은 0.254 mm(0.010 inch) — 전에는 0.5 mm. 다른 방언과 고른 값은 그대로', () => {
+    const z = (dialect: string, unit: string, opts = {}): number[] => {
+      const p = parseGcode(`${unit} G17 G90 G98\nS1000 M3\nG0 X0 Y0 Z1\nG83 Z-1 R0.1 Q0.6 F10\nG73 X1 Z-1 R0.1 Q0.6\nM2`, { dialect: dialect as 'iso', initialPosition: [0, 0, 1], ...opts });
+      // 첫 바닥 -0.5 바로 위로 급속하는 자리(G83 다시 들어가기·G73 되돌리기)
+      return path(p).filter((m) => m[0] === 0 && m[3]! < 0).map((m) => m[3]!);
+    };
+    expect(z('linuxcnc', 'G20')).toEqual([-0.49, -0.49]);
+    expect(z('linuxcnc', 'G21')).toEqual([-0.246, -0.246]);
+    expect(z('iso', 'G20')).toEqual([-0.48, -0.48]);
+    expect(z('linuxcnc', 'G20', { peckClearance: 0.1 })).toEqual([-0.4, -0.4]);
   });
 });

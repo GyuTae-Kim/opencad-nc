@@ -4,7 +4,7 @@ import { parseGcode } from '../src/gcode';
 import { parseHeidenhain } from '../src/heidenhain';
 import { ncToScene } from '../src/scene';
 // 133차: 장면 meta.compRuns 한 구간 형식을 공개 입구에서 가져온다(README 라이브러리 절이 meta.compRuns를 약속 — 입구에 없으면 tsc가 막음)
-import type { NcCompRunMeta } from '../src/index';
+import { parseNcFile, type NcCompRunMeta } from '../src/index';
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** 조각 시작·끝(xy, 소수 3자리) */
@@ -195,5 +195,70 @@ G40 X-10 Y30`));
     const seg = compPathSegments(ncCompPath(p), Math.PI / 4);
     // 직선 6 + 90도 호 3개 × 2조각
     expect(seg.ids.length).toBe(6 + 3 * 2);
+  });
+});
+
+describe('보정 중에 D를 바꿈(566차 — SINUMERIK 840D sl 기초 설명서 255·256쪽: 새 D를 적은 블록 전체에 걸쳐 옮겨 가 끝점에서 새 거리)', () => {
+  const HEAD = 'G21 G90 G17\nT1 M6\nS1000 M3\nG10 L12 P1 R5.\nG10 L12 P2 R3.\nG0 X-20 Y-20 Z5\n';
+  const path = (body: string, opts = {}) => ncCompPath(run(`${HEAD}${body}\nM30`, opts));
+
+  it('바깥 모서리: 옛 반지름의 호 뒤 비스듬히 새 거리로 — 전에는 (-5,40)에서 (43,40)으로 윤곽 위를 지나 파고들었다', () => {
+    const c = path('G41 D1 G1 X0 Y0 F500\nY40\nD2 X40\nY0\nG40 X60');
+    expect(pieces(c)).toEqual([
+      [-20, -20, -5, 0],
+      [-5, 0, -5, 40],
+      [-5, 40, 0, 45],
+      [0, 45, 40, 43],
+      [40, 43, 43, 40],
+      [43, 40, 43, 0],
+      [43, 0, 60, 0],
+    ]);
+    expect(Array.from(c.kind)).toEqual([0, 0, 1, 0, 1, 0, 0]);
+    expect(c.warnings).toEqual([]);
+  });
+
+  it('안쪽 모서리는 옛 반지름끼리의 교점에서, 원호 블록은 나선으로', () => {
+    expect(pieces(path('G41 D1 G1 X0 Y0 F500\nY40\nD2 X-40\nY80\nG40 X-60'))).toEqual([
+      [-20, -20, -5, 0],
+      [-5, 0, -5, 35],
+      [-5, 35, -40, 37],
+      [-40, 37, -43, 40],
+      [-43, 40, -43, 80],
+      [-43, 80, -60, 80],
+    ]);
+    // 왼쪽 접선으로 이어지는 G2(중심 (20,40), R20): 반지름 25에서 23으로
+    const c = path('G41 D1 G1 X0 Y0 F500\nY40\nD2 G2 X20 Y60 I20 J0\nG1 X60\nG40 Y90');
+    expect(pieces(c)[2]).toEqual([-5, 40, 20, 63]);
+    expect([c.kind[2], r3(c.sweep[2]!), r3(c.center[6]!), r3(c.center[7]!)]).toEqual([1, r3(-Math.PI / 2), 20, 40]);
+  });
+
+  it('D0(반지름 0)으로 바꾸거나 D0에서 바꿔도 이어 그린다 — 전에는 그 뒤 보정 경로가 통째로 빠졌다. Siemens D0도 반지름 0', () => {
+    expect(pieces(path('G41 D1 G1 X0 Y0 F500\nY40\nD0 X40\nY0\nG40 X60')).slice(2)).toEqual([
+      [-5, 40, 0, 45],
+      [0, 45, 40, 40],
+      [40, 40, 40, 0],
+      [40, 0, 60, 0],
+    ]);
+    expect(pieces(path('G41 D0 G1 X0 Y0 F500\nY40\nD2 X40\nY0\nG40 X60')).slice(1, 3)).toEqual([
+      [0, 0, 0, 40],
+      [0, 40, 40, 43],
+    ]);
+    const sie = parseNcFile('a.mpf', 'G71 G17 G90\n$TC_DP6[1,1]=5\nT1 D1 M6\nS1000 M3 F500\nG0 X-20 Y-20 Z5\nG41 G1 X0 Y0\nY40\nD0 X40\nY0\nG40 X60\nM30');
+    if ('part' in sie) throw new Error('panel');
+    expect(sie.program.compRuns!.map((r) => [r.radius, r.source])).toEqual([[5, '$TC_DP6 T1 D1'], [0, 'D0']]);
+    // 보정 없이 D0만인 구간은 전처럼 그리지 않는다
+    expect(path('G41 D0 G1 X0 Y0 F500\nY40\nG40 X60').count).toBe(0);
+  });
+
+  it('쪽을 바꾸거나(G41 → G42) 공구를 바꾼 구간, 반지름을 모르는 D는 전과 같다', () => {
+    const side = path('G41 D1 G1 X0 Y0 F500\nY40\nG42 D2 X40\nY0\nG40 X60');
+    expect(pieces(side).slice(1, 4)).toEqual([
+      [-5, 0, -5, 40],
+      [-5, 40, 37, 40],
+      [37, 40, 37, 0],
+    ]);
+    const lost = path('G41 D1 G1 X0 Y0 F500\nY40\nD9 X40\nY0\nG40 X60');
+    expect(lost.warnings.some((w) => w.includes('공구 반지름을 몰라'))).toBe(true);
+    expect(lost.runs.map((r) => r.computed)).toEqual([true, false]);
   });
 });

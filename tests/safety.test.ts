@@ -113,6 +113,22 @@ describe('563차: 답을 아는 작은 프로그램으로 견준 안전 경고(�
     expect(of(run('fanuc', 'G21 G90 G49\nT1 M6\nS1000 M3\nG0 Z5.\nG1 Z-1. F100\nM30'), OFF)).toEqual([]);
   });
 
+  it('H0(보정값 0)으로 길이 보정을 푼 채 깎으면 — 0 아닌 H를 쓰는 글에서만, LinuxCNC의 H0은 주축 공구의 값이라 빼고(566차 — 고치기 전 알림 없음)', () => {
+    const H0 = '보정이 H0(보정값 0)인 채 절삭';
+    const w = (d: D, body: string): string[] => of(run(d, `${head}${body}\nM30`), H0);
+    expect(w('fanuc', 'G43 H0 Z20.\nG1 Z-1. F100\nX0')).toEqual(['10번 줄: T1: 공구 길이 보정이 H0(보정값 0)인 채 절삭']);
+    // 혼자 적은 H0도 푼다. 다시 켜거나 급속만이면 알리지 않음
+    expect(w('haas', 'G0 Z20. H0\nG1 Z-1. F100')).toHaveLength(1);
+    expect(w('fanuc', 'G43 H0 Z20.\nG43 H1 Z20.\nG1 Z-1. F100')).toEqual([]);
+    expect(w('fanuc', 'G43 H0 Z20.\nG0 Z50.')).toEqual([]);
+    expect(w('linuxcnc', 'G43 H0 Z20.\nG1 Z-1. F100')).toEqual([]);
+    // H0만 쓰는 글
+    expect(of(run('fanuc', 'G21 G90 G17\nT1 M6\nS1000 M3\nG43 H0 Z20.\nG1 Z-1. F100\nM30'), H0)).toEqual([]);
+    // 전에 알리던 진짜는 그대로: H0 뒤 공구를 바꾸고 G43 없이, H0 뒤 G49
+    expect(of(run('fanuc', `${head}G43 H0 Z20.\nT2 M6\nM3\nG1 Z-1. F100\nM30`), '공구 길이 보정(G43 H) 없이')).toHaveLength(1);
+    expect(of(run('fanuc', `${head}G43 H0 Z20.\nG49\nG1 Z-1. F100\nM30`), '공구 길이 보정을 끈(G49)')).toHaveLength(1);
+  });
+
   it('G93(역시간)에서 F가 없는 이동은 그 줄마다 — Siemens는 F가 이어져 보지 않음(고치기 전 앞 F로 말없이 셈)', () => {
     const p = run('linuxcnc', 'G21 G90 G17\nS1000 M3\nG0 X0 Y0 Z5\nG93 G1 X10 F2\nX20\nX30 F4\nG0 X40\nG94 G1 X50 F100\nX60\nM2');
     expect(of(p, 'G93(역시간')).toEqual(['5번 줄: G93(역시간 이송)에서 F가 없는 이동 — 앞 F로 셈(LinuxCNC는 오류)']);
