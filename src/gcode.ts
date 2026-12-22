@@ -19,7 +19,7 @@
  * Fanuc G 코드 체계 B·C는 latheSysCode가 A 체계 코드로 바꿔 읽음, LinuxCNC G70·G71·G72(.1·.2)는 o-코드 윤곽 Q — lathe-g7x.ts),
  * 회전축 감기(rotary — A·B·C를 축 둘레로 감아 공구 끝 경로).
  */
-import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
+import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip } from './emitter';
 import {
@@ -1913,6 +1913,21 @@ export class Runner extends NcEmitter {
       applyAffine(rotAbout(ZERO3, wr, 0), l, d);
       for (let a = 0; a < 2; a++) this.off[a] = this.off[a]! - l[a]! + d[a]!;
     }
+    if (this.xf) this.tiltView(this.xf, this.xfInv, this.off);
+  }
+
+  /**
+   * 572차: 작업 좌표계마다의 회전축 원점(도 — `G10 L2 P2 A90`). LinuxCNC 설명서(G10 L2 — 모든 축 낱말)와 같이 X·Y·Z처럼 기준 좌표계와의 차이만큼 돌린다 —
+   * 전에는 A 낱말을 버려 G55에서 90도를 0으로 쓰는 글이 G54와 같은 각에 겹쳐 감겼다. 적지 않은 축은 기준과 같다(NaN)
+   */
+  private wcsAng = new Map<number, number[]>();
+  private angBase(k: number): number {
+    return this.wcsAng.get(this.baseIdx())?.[k] || 0;
+  }
+  /** 프로그램 각 → 감는 각에 더할 값(좌표계·G92·G52) */
+  private angOff(k: number): number {
+    const v = this.wcsAng.get(this.wcs)?.[k] ?? NaN;
+    return (Number.isNaN(v) ? 0 : v - this.angBase(k)) + this.rot92[k]! + this.rot52[k]!;
   }
 
   /**
@@ -1944,7 +1959,7 @@ export class Runner extends NcEmitter {
 
   /** 571차: G92 A0 — 지금 회전 각이 그 값이 되도록 회전축 원점을 옮긴다(감는 동안). 전에는 건너뛰어 A720 뒤 `G92 A0`·`A90`이 720에서 90으로 되감겼다 */
   private rotPreset(blk: Block): void {
-    if (this.rotAxis) for (let k = 0; k < 3; k++) if (blk.has[k]) this.rot92[k] = this.ang[k]! - this.rot52[k]! - blk.val[k]!;
+    if (this.rotAxis) for (let k = 0; k < 3; k++) if (blk.has[k]) this.rot92[k]! += this.ang[k]! - this.angOff(k) - blk.val[k]!;
     this.rot92Par = this.rot92.slice();
   }
 
@@ -2092,7 +2107,12 @@ export class Runner extends NcEmitter {
       this.w.add('배율이 0인 좌표 변환 — 변환을 끔');
       this.xf = null;
     }
+    this.tiltView(this.xf, this.xfInv, this.off);
     this.compXfChanged();
+  }
+
+  protected override compFrame(plane: number): number[] | null {
+    return planeFrame(this.xf, plane);
   }
 
   /**
@@ -2587,9 +2607,11 @@ export class Runner extends NcEmitter {
             const [u0, u1] = PLANE_AXES[this.plane]!;
             this.polar = true;
             // 571차: Mach3의 극 중심은 G16을 켤 때의 자리다(설명서 「The current coordinates of the controlled point are the temporary center」) — 전에는 작업 원점이었다
-            this.polarC = this.dialect === 'mach3' ? [q[u0]!, q[u1]!] : [0, 0];
+            // 572차: 그래서 켤 때의 반지름은 0이다 — 전에는 작업 원점에서 잰 거리라, 각만 적은 첫 이동(`G16`·`Y90`)이 있지도 않은 반지름만큼 뛰었다
+            const here = this.dialect === 'mach3';
+            this.polarC = here ? [q[u0]!, q[u1]!] : [0, 0];
             this.polarO = this.polarC;
-            this.polarR = Math.hypot(q[u0]!, q[u1]!);
+            this.polarR = here ? 0 : Math.hypot(q[u0]!, q[u1]!);
             this.polarA = (Math.atan2(q[u1]!, q[u0]!) * 180) / Math.PI;
           }
           break;
@@ -2808,7 +2830,7 @@ export class Runner extends NcEmitter {
         const all = !axisGiven && !rotGiven;
         const given = (a: number): boolean => all || !!blk.has[AXIS_LETTER[a]!] || (a === 0 && !!uw && !!blk.has[LU]) || (a === 2 && !!uw && !!blk.has[LW]);
         // 571차: 회전축도 중간점을 거쳐 기준점(0도, G28.1이 적어 둔 각)으로 돈다 — 전에는 G28 A0 뒤에도 앞 각으로 계속 감겼다
-        if (this.rotAxis) this.angTo = this.ang.map((v, k) => (all || blk.has[k] ? (this.rotHome[nonModal]?.[k] ?? 0) : v));
+        if (this.rotAxis) this.angTo = this.ang.map((v, k) => (all || blk.has[k] ? (this.rotHome[nonModal]?.[k] ?? -this.angBase(k)) : v));
         if (home) {
           const t = [0, 1, 2].map((a) => (given(a) ? home[a]! : this.pos[a]!));
           this.emit(MOVE_RAPID, t[0]!, t[1]!, t[2]!, line, FLAG_MACHINE);
@@ -3048,8 +3070,8 @@ export class Runner extends NcEmitter {
     if (!this.rotAxis || !(blk.has[0] || blk.has[1] || blk.has[2])) return null;
     return this.ang.map((v, k) => {
       if (!blk.has[k]) return v;
-      if (machine) return blk.val[k]!;
-      return blk.val[k]! + (this.absolute || blk.axAbs & (8 << k) ? this.rot92[k]! + this.rot52[k]! : v);
+      if (machine) return blk.val[k]! - this.angBase(k);
+      return blk.val[k]! + (this.absolute || blk.axAbs & (8 << k) ? this.angOff(k) : v);
     });
   }
 
@@ -3300,6 +3322,19 @@ export class Runner extends NcEmitter {
     let soft = 0;
     let rel = 0;
     const isBase = idx === this.baseIdx();
+    // 570차: LinuxCNC의 G10 L2는 G91에서도 절대 값이다(「Being in incremental distance mode (G91) has no effect on G10 L2」) — 전에는 앞 값에 더했다
+    // 571차: GRBL(「Sets the offset for a saved origin using absolute machine coordinates」)·Mach3도 같다
+    const flat = this.absolute || this.dialect === 'linuxcnc' || this.dialect === 'grbl' || this.dialect === 'mach3';
+    if (this.rotAxis)
+      for (let k = 0; k < 3; k++) {
+        if (!blk.has[k]) continue;
+        const at = this.wcsAng.get(idx)?.slice() ?? [NaN, NaN, NaN];
+        const was = at[k]! || 0;
+        at[k] = l === 2 || far ? blk.val[k]! + (flat ? 0 : was) : this.ang[k]! + this.angBase(k) - this.rot92[k]! - this.rot52[k]! - blk.val[k]!;
+        // 기준 좌표계의 각은 X·Y·Z처럼(putWcs) 첫 이동 뒤에 바뀌면 옮기지 않고 알린다
+        if (isBase && this.mb.count > 0 && at[k] !== was) this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
+        this.wcsAng.set(idx, at);
+      }
     for (let a = 0; a < 3; a++) {
       const L = AXIS_LETTER[a]!;
       if (!blk.has[L]) continue;
@@ -3313,9 +3348,7 @@ export class Runner extends NcEmitter {
       if (unsure) soft |= bit;
       if (l === 2 || far) {
         // 557차: 증분(G91)은 앞 값을 모르면 바뀐 값도 모른다(0에서 잰 것으로 지어내지 않음 — 좌표계끼리의 차이에만 쓴다)
-        // 570차: LinuxCNC의 G10 L2는 G91에서도 절대 값이다(「Being in incremental distance mode (G91) has no effect on G10 L2」) — 전에는 앞 값에 더했다
-        // 571차: GRBL(「Sets the offset for a saved origin using absolute machine coordinates」)·Mach3도 같다
-        if (this.absolute || this.dialect === 'linuxcnc' || this.dialect === 'grbl' || this.dialect === 'mach3') cur[a] = v;
+        if (flat) cur[a] = v;
         else if (isBase ? this.baseSure(a) : this.wcsSure(idx, a)) cur[a] = (isBase ? this.baseOff(a)! : cur[a]!) + v - cut;
         else {
           soft |= bit;

@@ -149,3 +149,40 @@ describe('대칭 아래 반경 보정 쪽(47차)', () => {
     expect(noMove(pieces(c))).toEqual(flip(pieces(base), [-1, 1, 1], -1));
   });
 });
+
+describe('572차 기울인 작업 평면의 보정 경로', () => {
+  // 네모를 왼쪽 보정으로 돌고 X축 둘레 30도 기울인 평면: 화면 = (x, y·cos30, y·sin30) — 기울이지 않은 같은 프로그램의 보정 경로를 그대로 돌린 것이어야 한다
+  const box = 'G0 X-20 Y-20 Z0\nG41 D1 G1 X0 Y0 F100\nY30\nX30\nY0\nX0\nG40 X-20 Y-20';
+  const s = Math.sin(Math.PI / 6);
+  const c = Math.cos(Math.PI / 6);
+  /** 1 mm 넘는 곧은 조각만(기운 평면의 모서리 호는 5도 조각) */
+  const long = (p: NcProgram, turn = false): string[] =>
+    pieces(ncCompPath(p, { defaultRadius: 5 }))
+      .filter((q) => !q.arc && Math.hypot(...q.e.map((v, a) => v - q.s[a]!)) > 1)
+      .map((q) => [q.s, q.e].map(([x, y, z]) => (turn ? [x!, y! * c - z! * s, y! * s + z! * c] : [x!, y!, z!]).map((v) => (Math.round(v * 1e4) / 1e4 + 0).toFixed(4)).join()).join(' → '));
+  const mill = (on: string, off: string): NcProgram => parseGcode(`%\nO1\nG21 G90 G17 G94\nT1 M6\nS1000 M3\n${on}\n${box}\n${off}\nM30`, { initialPosition: [0, 0, 0], toolTable: T5 });
+  const frame = (on: string): NcProgram => parseSiemens(makeSource(`G71 G17 G90 G94\nT1 D1\nM6\nS1000 M3\n${on}\n${box}\nM30`), { initialPosition: [0, 0, 0], toolTable: T5 });
+  const tnc = (on: string): NcProgram =>
+    parseHeidenhain(`0 BEGIN PGM C MM\n1 TOOL DEF 1 L+0 R+5\n2 TOOL CALL 1 Z S1000 F100\n${on}\nL X-20 Y-20 Z+0 R0 FMAX M3\nL X+0 Y+0 RL\nL Y+30\nL X+30\nL Y+0\nL X+0\nL X-20 Y-20 R0\n9 END PGM C MM`);
+
+  it('G68.2·ROT X·PLANE 모두 기운 평면 안에서 옮긴다(전에는 화면 XY에 비친 길로 셈해 옆면이 엉뚱했다)', () => {
+    const want = long(mill('G54', 'G54'), true);
+    expect(want).toHaveLength(6);
+    expect(want[1]).toBe('-5.0000,0.0000,0.0000 → -5.0000,25.9808,15.0000');
+    expect(long(mill('G68.2 X0 Y0 Z0 I0 J30. K0', 'G69'))).toEqual(want);
+    expect(long(frame('ROT X30'))).toEqual(want);
+    expect(long(tnc('PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY'))).toEqual(want);
+    // 모서리 호: 반지름 5로 이어진다(기운 평면 안)
+    const p = pieces(ncCompPath(tnc('PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY')));
+    const round = p.filter((q) => q.e[0]! > -4.99 && q.e[0]! < 0 && q.e[1]! > 30 * c);
+    expect(round.length).toBeGreaterThan(10);
+    for (const q of round) expect(Math.hypot(q.e[0]!, q.e[1]! / c - 30)).toBeCloseTo(5, 4);
+  });
+
+  it('기운 평면 안의 한 축 대칭은 그 안에서 뒤집힌다 — 프로그램의 왼쪽은 그대로 윤곽 바깥(전에는 비친 넓이의 부호로 정함)', () => {
+    const p = tnc('PLANE SPATIAL SPA+90 SPB+0 SPC+0 STAY\nCYCL DEF 8.0\nCYCL DEF 8.1 X');
+    const xs = pieces(ncCompPath(p)).flatMap((q) => [q.s, q.e]).filter((v) => v[2]! >= 0 && v[2]! <= 30);
+    // 프로그램 X-5와 X35가 화면 X 5와 -35로
+    expect([Math.max(...xs.map((v) => v[0]!)), Math.min(...xs.map((v) => v[0]!))]).toEqual([5, -35]);
+  });
+});

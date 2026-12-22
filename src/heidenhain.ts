@@ -13,10 +13,11 @@
  * LBL·CALL LBL REP(구간 반복·부프로그램, 앞쪽 표지 + LBL 0이면 부프로그램), FN 9~12 조건 점프,
  * PATTERN DEF(POS·ROW·PAT·CIRC·PITCHCIRC — 34차, 숨긴 자리 /POS — 36차)와 CYCL CALL PAT(200번대 사이클을 가공 위치마다, GLOBAL DEF 125의 Q345).
  * 근사: RND는 작업 평면 안의 직선·원호 모서리를 접하는 호로, CHF는 두 직선 사이 모서리만 다듬고(원호와 만나면 모서리 그대로, 경고), APPR·DEP는 LT·LN·CT·LCT대로(568차 — 다음 윤곽 요소나 보정 쪽을 모르면 끝점까지 직선과 경고), 포켓 사이클은 동심 윤곽으로 깎는 길(공구 반지름은 TOOL DEF).
- * 좌표 변환: 7 원점 이동·TRANS DATUM AXIS/RESET, 8 대칭, 10 회전, 11 배율, 26 축별 배율(원점 둘레, 출력 변환 — 원호·사이클도 함께).
- * 지원하지 않음: PLANE·19 기울인 평면, OCM(27x)·윤곽 공식 등 다른 윤곽 사이클, 다음 블록 자료가 필요한 FK, PATTERN DEF FRAME·SEL PATTERN 점 표(경고).
+ * 좌표 변환: 7 원점 이동·TRANS DATUM AXIS/RESET, 8 대칭, 10 회전, 11 배율, 26 축별 배율(원점 둘레, 출력 변환 — 원호·사이클도 함께),
+ * 기울인 작업 평면 PLANE SPATIAL·EULER·VECTOR·POINTS·RELATIVE·RESET과 19(DIN/ISO G80) — 작업 좌표만 기울임(572차, 회전축 움직임은 그리지 않음).
+ * 지원하지 않음: PLANE AXIAL(기계 회전축 각)·PROJECTED, OCM(27x)·윤곽 공식 등 다른 윤곽 사이클, 다음 블록 자료가 필요한 FK, PATTERN DEF FRAME·SEL PATTERN 점 표(경고).
  */
-import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, translateAffine, ZERO3, type Affine } from './affine';
+import { affine, affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { COORD_MAX, NcEmitter } from './emitter';
 import { ExprError, TNC_FUNCS, evalMprExpr } from './expr';
 import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, NcWarnings, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
@@ -167,6 +168,11 @@ class HRunner extends NcEmitter {
   private scaleF = 1;
   private scale26 = [1, 1, 1];
   private center26 = [0, 0, 0];
+  /**
+   * 572차: 기울인 작업 평면(PLANE·사이클 19) — r = 기울기(기계 고정 축 기준), at = 기울일 때 활성 원점이 있던 화면 자리(그 둘레로 기운다),
+   * was = 기울이기 전 원점 이동. 켜진 동안 shift·대칭·회전·배율은 기운 좌표계 안의 것이다
+   */
+  private tilt: { r: Affine; at: number[]; was: number[] } | null = null;
   private cc: [number, number] | null = null;
   private lastDir: [number, number] | null = null;
   private dr = 1;
@@ -450,7 +456,7 @@ class HRunner extends NcEmitter {
    * DIN/ISO 블록 하나를 평문 블록 글(하나 이상)로 옮긴다:
    * G00/G01 → L(FMAX), G02/G03 → C·CR(R), G05 → C(방향 그대로), G06 → CT, G10/G11 R H → LP, G12/G13/G15 H → CP, G16 R H → CTP(526차), I·J·K → CC(절대 원 중심),
    * G29 → CC(마지막 자리), G40/G41/G42 → R0/RL/RR, G90/G91 → I 붙임, G30/G31 → BLK FORM, G99 T L R → TOOL DEF, T G17 S → TOOL CALL,
-   * G2xx → CYCL DEF, G79 → CYCL CALL, G83 P01… → 옛 쪼기 사이클 1, G54 → 사이클 7, G28 → 8, G73 H → 10, G72 F → 11,
+   * G2xx → CYCL DEF, G79 → CYCL CALL, G83 P01… → 옛 쪼기 사이클 1, G54 → 사이클 7, G28 → 8, G73 H → 10, G72 F → 11, G80 A B C → 19,
    * G98 L n → LBL n, L n,m → CALL LBL n REP m, D00~D13 → FN, G04 F → 휴지, G38 → STOP, %이름 → 시작·끝(다른 이름이면 CALL PGM)
    */
   private isoBlock(text: string, line: number): string[] {
@@ -469,8 +475,8 @@ class HRunner extends NcEmitter {
       const here = this.pgmIndex()[this.sectionAt(line)];
       return (here ? here.names.includes(nm) : nm === pgmBase(this.name)) ? ['END PGM'] : [`CALL PGM ${m[1]}`];
     }
-    // Q 공식(Q1 = …)은 그대로
-    if (/^Q[LRS]?\d+\s*=/i.test(t)) return [t];
+    // Q 공식(Q1 = …)·PLANE(572차 — 전에는 말없이 빠짐)은 그대로
+    if (/^(?:Q[LRS]?\d+\s*=|PLANE\s)/i.test(t)) return [t];
     // D 함수: D00 Q1 P01 +5 / D01 Q1 P01 Q2 P02 +3 / D09 P01 +Q1 P02 +10 P03 5
     if ((m = /^D(\d+)\s+(.*)$/i.exec(t))) return [this.isoFn(+m[1]!, m[2]!, line)];
     // 낱말: 글자 + 값(+5·-2.5·Q3·+Q3), L n,m(부르기)
@@ -615,10 +621,8 @@ class HRunner extends NcEmitter {
       if (!has('F')) this.w.add('G72(배율)에 F가 없어 1로 봄', line);
       return ['CYCL DEF 11.0', `CYCL DEF 11.1 SCL${word('F') ?? '1'}`];
     }
-    if (g(80)) {
-      this.w.add('DIN/ISO G80(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)', line);
-      return [];
-    }
+    // 572차: G80 A B C = 사이클 19(각이 없으면 끔) — 전에는 「지원하지 않음」
+    if (g(80)) return [`CYCL DEF 19.1 ${['A', 'B', 'C'].filter(word).map((a) => `${a}${sgn(word(a)!)}`).join(' ')}`.trim()];
     if (g(53)) {
       this.w.add('DIN/ISO G53(원점 표)는 읽지 않음', line);
       return [];
@@ -798,7 +802,8 @@ class HRunner extends NcEmitter {
 
   // ── 실행 ──
   private exec(b: HBlock): void {
-    const T = b.toks;
+    const T = /\bM140\b/i.test(b.text) ? this.toolBack(b) : b.toks;
+    if (!T.length) return;
     const t0 = T[0]!.toUpperCase();
     const t1 = (T[1] ?? '').toUpperCase();
     const line = b.line;
@@ -828,7 +833,13 @@ class HRunner extends NcEmitter {
       return;
     }
     if (t0 === 'TOOL' && t1 === 'CALL') return this.toolCall(T, line);
-    if (t0 === 'CYCL' && t1 === 'DEF') return this.cyclDef(T, line);
+    if (t0 === 'CYCL' && t1 === 'DEF') {
+      const c = this.cycle;
+      this.cyclDef(T, line);
+      // 572차: 새 가공 사이클을 정의하면 M89가 꺼진다(afterMove)
+      if (this.cycle !== c) this.modalCall = false;
+      return;
+    }
     if (t0 === 'PATTERN' && t1 === 'DEF') return this.patternDef(b.text, line, false);
     if (t0 === 'SEL' && t1 === 'PATTERN') {
       // 점 표를 고르면 PATTERN DEF 패턴은 끝난다(점 표 파일은 읽지 않는다 — 경고는 34차 전과 같다)
@@ -903,13 +914,18 @@ class HRunner extends NcEmitter {
       return;
     }
     if (t0 === 'TRANS') return this.transDatum(T, line);
+    if (t0 === 'PLANE') {
+      this.planeDef(b.text, line);
+      this.mWords(T, line, false);
+      return;
+    }
     if (t0 === 'RND' || t0 === 'CHF') return this.cornerBlock(t0, T, line);
     if (t0.startsWith('APPR') || t0.startsWith('DEP')) {
       if (this.apprDep(T, line)) return;
       // 423차: 알림은 linear가 끝점을 셈한 뒤 그 직선이 한도 안일 때만 — 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
       return this.linear(T, line, 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림');
     }
-    if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'PLANE' || t0 === 'SEL' || t0 === 'DECLARE') {
+    if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'SEL' || t0 === 'DECLARE') {
       if (t0 !== 'STOP') this.w.add(`${t0} 블록은 지원하지 않음`, line);
       this.mWords(T, line, false);
       return;
@@ -919,6 +935,38 @@ class HRunner extends NcEmitter {
       return;
     }
     this.w.add(`알 수 없는 블록 '${t0}'`, line);
+  }
+
+  /**
+   * 572차: M140 MB… F…(공구 축 방향 물러나기) — 블록 처음에 듣고 그 블록에만(iTNC 530 사용 설명서 253쪽 「M140 becomes effective at the start of the block」).
+   * 이송은 MB 뒤의 F, 없으면 급속이고 기운 평면이면 그 공구 축으로, MB MAX는 이동 한계까지(M91처럼 안전 높이로 추정). 전에는 그리지 않은 채
+   * 뒤의 F가 다음 이동의 이송까지 바꿨다. 읽은 낱말을 뺀 블록을 돌려준다 — 값을 읽지 못하면 그대로(mWords가 알림)
+   */
+  private toolBack(b: HBlock): string[] {
+    const T = b.toks;
+    const i = T.findIndex((w) => /^M140$/i.test(w));
+    const mb = /^MB(.*)$/i.exec(T[i + 1] ?? '');
+    let n = i + 2;
+    const v = mb ? mb[1] || (T[n++] ?? '') : '';
+    const max = /^MAX$/i.test(v);
+    if (i < 0 || this.cap || !(max || /^[+-]?(?:[\d.]+|Q[LR]?\d+)$/i.test(v))) return T;
+    const f = this.feedWord(T[n] ?? '', b.line);
+    if (f || /^FMAX$/i.test(T[n] ?? '')) n++;
+    const kind = f ? MOVE_FEED : MOVE_RAPID;
+    const a = PLANE_AXES[this.plane]![2];
+    const feed = this.feed;
+    if (f) this.feed = f.feed;
+    if (max) {
+      this.machSafeAxes = 1 << a;
+      this.w.add('M140 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림', b.line);
+      this.machineRetract(1 << a, b.line, kind);
+    } else if (this.known & (1 << a)) {
+      const to = Array.from(this.pos);
+      to[a] = to[a]! + this.value(v);
+      this.emit(kind, to[0]!, to[1]!, to[2]!, b.line);
+    }
+    this.feed = feed;
+    return [...T.slice(0, i), ...T.slice(n)];
   }
 
   /**
@@ -1069,9 +1117,12 @@ class HRunner extends NcEmitter {
     return !!this.outXf && affinePlane(this.outXf, plane).sign < 0;
   }
 
-  /** 48차: 지금 작업 평면이 한 축 대칭(좌표 변환의 평면 안 행렬식 < 0)인지 — 고정·SL 사이클의 가공 방향을 지키는 데 쓴다 */
+  /**
+   * 48차: 지금 작업 평면이 한 축 대칭(좌표 변환의 평면 안 행렬식 < 0)인지 — 고정·SL 사이클의 가공 방향을 지키는 데 쓴다.
+   * 572차: 기울기는 공구에서 본 방향을 바꾸지 않으므로 기운 좌표계 안의 변환만 본다
+   */
   private cycleMirrored(): boolean {
-    return !!this.outXf && affinePlane(this.outXf, this.plane).sign < 0;
+    return affinePlane(this.flatXf(), this.plane).sign < 0;
   }
 
   private cyclDef(T: string[], line: number): void {
@@ -1193,7 +1244,15 @@ class HRunner extends NcEmitter {
         return;
       }
       if (major === 19) {
-        if (sub === 0) this.w.add('CYCL DEF 19(기울인 작업 평면)은 지원하지 않음(변환 없이 그림)', line);
+        // 572차: 기울인 작업 평면 19.1 A+0 B+45 C+0 — 활성 원점 둘레로 A → B → C(iTNC 530 사이클 설명서 296쪽), 각이 없으면(NO ENT) 끔(297쪽)
+        if (sub === 1) {
+          const a = [0, 0, 0];
+          for (const w of T.slice(3)) {
+            const m = /^([ABC])(.+)$/i.exec(w);
+            if (m) a['ABC'.indexOf(m[1]!.toUpperCase())] = this.value(m[2]!);
+          }
+          this.setTilt(spatial(a), 'CYCL DEF 19', line);
+        }
         return;
       }
       if (major === 14) {
@@ -1258,14 +1317,82 @@ class HRunner extends NcEmitter {
    */
   private updateXf(): void {
     const sh = this.shift;
+    const L = this.flatXf();
+    let m = isIdentityAffine(L) ? null : composeAffine(composeAffine(translateAffine(sh), L), translateAffine([-sh[0]!, -sh[1]!, -sh[2]!]));
+    // 572차: 가장 바깥 — 기울인 작업 평면(활성 원점의 화면 자리 둘레)
+    const t = this.tilt;
+    if (t) m = composeAffine(composeAffine(translateAffine(t.at), t.r), m ?? translateAffine(ZERO3));
+    this.setOutXf(m);
+    this.tiltView(this.outXf, m && invertAffine(m), ZERO3, sh[2]);
+  }
+
+  /** 대칭·회전·배율(원점 둘레 — 원점 이동과 기울기는 빼고) */
+  private flatXf(): Affine {
     const s = this.scaleF;
-    let L = composeAffine(diagAbout(ZERO3, this.mirror), rotAbout(ZERO3, this.rotDeg, this.plane));
-    L = composeAffine(L, composeAffine(diagAbout(ZERO3, [s, s, s]), diagAbout(this.center26, this.scale26)));
-    if (isIdentityAffine(L)) {
-      this.setOutXf(null);
+    return composeAffine(
+      composeAffine(diagAbout(ZERO3, this.mirror), rotAbout(ZERO3, this.rotDeg, this.plane)),
+      composeAffine(diagAbout(ZERO3, [s, s, s]), diagAbout(this.center26, this.scale26)),
+    );
+  }
+
+  /**
+   * 572차: 작업 평면을 r로 기울인다(null이나 기울기 없음 = 끔). 공구의 화면 자리와 활성 원점의 자리는 그대로이고(iTNC 530 사용 설명서 468쪽
+   * 「The position of the active datum is not changed by the TNC」), 그 뒤 원점 이동은 기운 좌표계의 것이다(사이클 설명서 301쪽). 끄면 기울이기 전 원점 이동으로.
+   * 이미 기운 채 다시 정의하면 앞 기울기를 대신한다(더하는 것은 RELATIVE뿐 — planeDef)
+   */
+  private setTilt(r: Affine | null, what: string, line: number): void {
+    const was = this.tilt;
+    if (!r || isIdentityAffine(r, 1e-9)) {
+      this.tilt = null;
+      if (was) this.shift = was.was;
+    } else {
+      const at = this.shift.slice();
+      if (was) {
+        applyAffine(was.r, at, at);
+        for (let a = 0; a < 3; a++) at[a] = at[a]! + was.at[a]!;
+      }
+      this.tilt = { r, at, was: was ? was.was : this.shift };
+      this.shift = [0, 0, 0];
+      this.w.add(`${what}: 작업 좌표만 기울여 그림 — 회전축이 도는 움직임(MOVE·TURN)은 그리지 않음`, line);
+    }
+    this.updateXf();
+  }
+
+  /**
+   * 572차: PLANE 블록 — iTNC 530 사용 설명서(340 422) 459~471쪽(읽음). 각은 기계 고정 축 기준이고 공구 축과 상관없다.
+   * - SPATIAL SPA·SPB·SPC: A → B → C 차례, EULER EULPR·EULNU·EULROT: Z → 돌아간 X → 기운 Z, VECTOR B·N: 기운 X축과 법선,
+   *   POINTS P1~P3: P1 → P2가 X축·P3이 +Y 쪽, RELATIVE: 지금 기운 평면에서 더.
+   * PROJECTED(비친 각의 + 쪽이 그림에만 있음)·AXIAL(기계 회전축 각이라 기계 구조를 알아야 함)은 그리지 않고 알린다. 값이 빠지거나 평면이 서지 않아도 같다
+   */
+  private planeDef(text: string, line: number): void {
+    const kind = /^PLANE\s+([A-Z]+)/i.exec(text)?.[1]?.toUpperCase() ?? '';
+    if (kind === 'RESET') return this.setTilt(null, '', line);
+    const get = (k: string): number => {
+      const m = new RegExp(`(?:^|\\s)${k}\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+|Q[LR]?\\d+))(?=\\s|$)`, 'i').exec(text);
+      return m ? this.value(m[1]!) : NaN;
+    };
+    const all = (keys: string[]): number[] => keys.map(get);
+    let r: Affine | null = null;
+    if (kind === 'SPATIAL') r = spatial(all(['SPA', 'SPB', 'SPC']));
+    else if (kind === 'EULER') {
+      const [pr, nu, rot] = all(['EULPR', 'EULNU', 'EULROT']);
+      r = composeAffine(composeAffine(rotAxis(2, pr!), rotAxis(0, nu!)), rotAxis(2, rot!));
+    } else if (/^RELATIVE?$/.test(kind)) {
+      // 한 축만 적는다(예 `PLANE RELATIVE SPB-45`)
+      const a = all(['SPA', 'SPB', 'SPC']);
+      if (a.some((v) => !Number.isNaN(v))) r = spatial(a.map((v) => v || 0));
+      if (r && this.tilt) r = composeAffine(this.tilt.r, r);
+    } else if (kind === 'VECTOR') r = planeAxes(all(['BX', 'BY', 'BZ']), all(['NX', 'NY', 'NZ']));
+    else if (kind === 'POINTS') {
+      const [p1, p2, p3] = [1, 2, 3].map((k) => all(['X', 'Y', 'Z'].map((x) => `P${k}${x}`)));
+      const u = p2!.map((v, i) => v - p1![i]!);
+      r = planeAxes(u, cross(u, p3!.map((v, i) => v - p1![i]!)));
+    }
+    if (!r || r.some(Number.isNaN)) {
+      this.w.add(`PLANE ${kind} 블록은 지원하지 않음`, line);
       return;
     }
-    this.setOutXf(composeAffine(composeAffine(translateAffine(sh), L), translateAffine([-sh[0]!, -sh[1]!, -sh[2]!])));
+    this.setTilt(r, `PLANE ${kind}`, line);
   }
 
   /** TRANS DATUM AXIS X… Y…(원점 이동)·TRANS DATUM RESET */
@@ -1495,6 +1622,7 @@ class HRunner extends NcEmitter {
     if (!feed) this.feed = this.autoFeed;
     const { rapid } = this.modal(T, line);
     const c = this.cycle;
+    this.modalCall = false;
     // 사이클이 없거나 그리지 않는 것이면 CYCL CALL과 같은 길(알림)
     if (!c?.ok) {
       this.feed = feed;
@@ -2084,6 +2212,8 @@ class HRunner extends NcEmitter {
   private afterMove(m99: boolean, line: number): void {
     if (this.cap) return;
     if (m99 || this.modalCall) this.cycleCall(line);
+    // 572차: M89는 M99가 든 블록·CYCL CALL POS·새 가공 사이클 정의에서 꺼진다(iTNC 530 사이클 설명서 56쪽) — 전에는 M99 뒤의 이동마다 구멍이 더 생겼다
+    if (m99) this.modalCall = false;
   }
 
   private setDir(x0: number, y0: number, x1: number, y1: number): void {
@@ -2103,6 +2233,13 @@ class HRunner extends NcEmitter {
       if (machine === 91 && mo) {
         // M91 값은 기계 원점 기준: 공작물 원점의 기계 좌표를 알면 실제 위치로
         for (let a = 0; a < 3; a++) if (c[a] !== undefined) c[a] = c[a]! - this.shift[a]! - mo[a]!;
+        // 572차: 기계 좌표는 좌표 변환·기울인 평면 밖이다 — 화면 자리에서 그 축만 바꾸고 변환 전 좌표로 되돌린다(전에는 기계 Z로 가는 이동도 함께 돌아 옆으로 갔다)
+        const inv = this.outXf && invertAffine(this.outXf);
+        if (inv) {
+          const d = this.outPoint(this.pos).map((v, a) => c[a] ?? v);
+          applyAffine(inv, d, d);
+          for (let a = 0; a < 3; a++) c[a] = d[a]!;
+        }
       } else {
         const mask = (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
         this.machSafeAxes = 1 << PLANE_AXES[this.plane]![2];
@@ -4731,6 +4868,25 @@ function tokenize(text: string): string[] {
   while ((m = re.exec(text))) out.push(m[0]);
   // "Q1 = 5" 꼴을 한 낱말로 붙이지는 않는다(qAssign은 글 전체를 본다)
   return out;
+}
+
+/** 572차: 공간각 A → B → C(기계 고정 축 둘레 차례) */
+function spatial(a: number[]): Affine {
+  return composeAffine(composeAffine(rotAxis(2, a[2]!), rotAxis(1, a[1]!)), rotAxis(0, a[0]!));
+}
+
+function cross(a: number[], b: number[]): number[] {
+  return [0, 1, 2].map((i) => a[(i + 1) % 3]! * b[(i + 2) % 3]! - a[(i + 2) % 3]! * b[(i + 1) % 3]!);
+}
+
+/** 572차: X축 쪽 u와 법선 n의 평면(길이는 상관없음) — 서지 않으면 null */
+function planeAxes(u: number[], n: number[]): Affine | null {
+  const unit = (q: number[]): number[] => q.map((v) => v / Math.hypot(...q));
+  const z = unit(n);
+  const y = unit(cross(z, u));
+  const x = cross(y, z);
+  const m = [0, 1, 2].flatMap((i) => [x[i]!, y[i]!, z[i]!]);
+  return m.every(Number.isFinite) ? affine(m, [0, 0, 0]) : null;
 }
 
 /** 'R+5', 'S3000' 꼴에서 글자 뒤 값 */

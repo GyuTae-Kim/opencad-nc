@@ -1,6 +1,6 @@
 /**
  * 397차: 참조를 `findIndex`로 찾고 못 찾으면(`< 0`) 기본 차례로 돌리는 자리 — 396차(MPR EA·EE 요소 번호가 윤곽에 없으면
- * 경고 없이 윤곽 처음·끝으로 그리던 것)와 같은 꼴을 src 전체에서 셌다. src의 `findIndex(` 12곳 가운데 파일이 가리킨 참조
+ * 경고 없이 윤곽 처음·끝으로 그리던 것)와 같은 꼴을 src 전체에서 셌다. src의 `findIndex(` 13곳(572차에 M140 낱말 찾기 하나) 가운데 파일이 가리킨 참조
  * (MPR 윤곽 요소 번호·Heidenhain CALL PGM 이름·Siemens 홈 바닥 요소)를 찾는 넷은 못 찾으면 모두 경고가 뒤따르고,
  * 나머지 여덟은 파일 참조가 아니다(낱말 찾기·셈한 기하·화면 초점·화면이 고른 이름) — 고칠 것 0.
  * 새 `findIndex(` 자리가 생기면 이 표에 들어와 「경고가 뒤따르는가 / 왜 참조가 아닌가」 판단을 받도록 정적 셈으로 굳힌다.
@@ -18,6 +18,7 @@ const SITES: readonly Site[] = [
   { file: 'heidenhain.ts', call: 'p.findIndex((s, k) => k !== cur && s.names.includes(want))', warn: true },
   { file: 'siemens.ts', call: 'els.findIndex((el) => onBase(el, dg))', warn: true },
   { file: 'heidenhain.ts', call: 'T.findIndex((x) => /^REP/i.test(x))', why: 'REP 낱말 찾기 — 없으면 반복 0(394차가 읽지 못한 값만 알림)' },
+  { file: 'heidenhain.ts', call: 'T.findIndex((w) => /^M140$/i.test(w))', why: 'M140 낱말 찾기(572차) — 없으면 블록을 그대로 돌려줌' },
   { file: 'siemens.ts', call: 'rough.findIndex((el) => onBase(el, nb))', why: '셈한 거친 윤곽의 바닥 요소 — 없으면 옆면 한 번에 깎기만 건너뜀' },
   { file: 'mesh.ts', call: 'idx.findIndex((i1, k) => Math.abs(cross(', why: '삼각 나누기의 일직선 꼭짓점 — 기하 셈' },
   { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
@@ -63,12 +64,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 열둘은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 열셋은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(12);
+    expect(count).toBe(13);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

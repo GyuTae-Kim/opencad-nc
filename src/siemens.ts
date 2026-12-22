@@ -37,7 +37,7 @@ import { maxOf, minOf, pushAll } from './arrays';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
-import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, PLANE_AXES, type NcProgram } from './model';
+import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcProgram } from './model';
 import { sourceLine, type NcSource } from './text';
 
 const DEG = Math.PI / 180;
@@ -1491,12 +1491,22 @@ class SiemensRunner extends Runner {
       return;
     }
 
+    // 572차: 기계 회전축 주소 A1·B1·C1은 감는 동안의 G74에서만 읽는다
+    if (refApproach !== 'G74' || !this.rotAxis) for (const { name } of words) if (/^[ABC]1$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
     // 기계 원점·고정점 접근(G74·G75): 기계 좌표 쪽 이동 규칙
     if (refApproach) {
       let mask = 0;
       for (let a = 0; a < 3; a++) if (word(`${AX[a]}1`) || word(AX[a]!)) mask |= 1 << a;
-      if (!mask) mask = 7;
-      this.machineEstimate(mask, line, refApproach);
+      // 572차: 회전축 기준점(828D 프로그래밍 설명서 G74 — 「A1, B1, C1 … Search for reference for rotary axes」, `G74 X1=0 … A1=0`)은 0도로 돈다.
+      // 전에는 A1=0만 적은 줄이 축 낱말 없는 줄처럼 공구 축을 안전 높이로 올리고 각은 그대로였다
+      const turn = [0, 1, 2].map((k) => !!(word(`${'ABC'[k]}1`) || word('ABC'[k]!)));
+      if (!mask && !turn.includes(true)) mask = 7;
+      if (mask) this.machineEstimate(mask, line, refApproach);
+      if (refApproach === 'G74' && this.rotAxis && turn.includes(true)) {
+        this.angTo = this.ang.map((v, k) => (turn[k] ? 0 : v));
+        this.emit(MOVE_RAPID, this.pos[0]!, this.pos[1]!, this.pos[2]!, line);
+        this.finishAng();
+      }
       return;
     }
 
@@ -2075,7 +2085,7 @@ class SiemensRunner extends Runner {
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM)$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC]1)$/.test(name)) {
       words.push({ name, value: v, mode, dia, way });
       return;
     }

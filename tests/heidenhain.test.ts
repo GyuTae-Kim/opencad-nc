@@ -266,3 +266,37 @@ describe('드릴 사이클의 쪼기 차례(565차 — iTNC 530 설명서 281·2
     for (const d of ['', 'CYCL DEF 1.2 DEPTH', 'CYCL DEF 1.2 DEPTH0', 'CYCL DEF 1.2 DEPTH +0']) expect(cyc(`CYCL DEF 1.0 PECKING\nCYCL DEF 1.1 SET UP2\n${d}`).warnings.join(), d).toContain('드릴 사이클 깊이(Q201)가 0');
   });
 });
+
+describe('572차 Heidenhain M89·M140 — 손셈', () => {
+  const D = (z: number): string => `CYCL DEF 200 DRILLING Q200=2 Q201=${z} Q206=100 Q202=10 Q210=0 Q203=+0 Q204=20 Q211=0`;
+  const run = (body: string): NcProgram => parseHeidenhain(`0 BEGIN PGM M MM\n1 TOOL CALL 1 Z S1000 F100\n2 L X+0 Y+0 Z+50 R0 FMAX M3\n${body}\n99 END PGM M MM`);
+  const at = (p: NcProgram): number[] => Array.from({ length: p.holes.count }, (_, i) => p.holes.top[i * 3]!);
+
+  it('M89는 M99 블록·CYCL CALL POS·새 가공 사이클에서 꺼진다(전에는 뒤의 이동마다 구멍)', () => {
+    expect(at(run(`${D(-10)}\nL X+10 FMAX M89\nL X+20 FMAX\nL X+30 FMAX M99\nL X+40 FMAX`))).toEqual([10, 20, 30]);
+    expect(at(run(`${D(-10)}\nL X+10 FMAX M89\nCYCL CALL POS X+20 Y+0 Z+0 FMAX\nL X+30 FMAX`))).toEqual([10, 20]);
+    expect(at(run(`${D(-10)}\nL X+10 FMAX M89\n${D(-5)}\nL X+20 FMAX\nL X+30 FMAX M99`))).toEqual([10, 30]);
+    // 좌표 변환 정의는 가공 사이클이 아니라 그대로 켜져 있다
+    expect(at(run(`${D(-10)}\nL X+10 FMAX M89\nCYCL DEF 7.0\nCYCL DEF 7.1 X+5\nL X+20 FMAX`))).toEqual([10, 25]);
+  });
+
+  it('M140 MB는 블록 처음에 공구 축으로 물러나고 뒤의 F는 그 이동에만(전에는 그리지 않고 다음 이송까지 바꿈). 기운 평면이면 그 공구 축으로', () => {
+    const p = run('L Z+0 F100\nL X+10 F125 M140 MB 50 F750\nL X+20\nL X+30 M140 MB+5\nL X+40 M140 MB2 FMAX');
+    expect(ends(p)).toEqual([[0, 0, 0], [0, 0, 50], [10, 0, 50], [20, 0, 50], [20, 0, 55], [30, 0, 55], [30, 0, 57], [40, 0, 57]]);
+    expect(Array.from(p.moves.kind.slice(0, 8))).toEqual([1, 1, 1, 1, 0, 1, 0, 1]);
+    expect(Array.from(p.moves.feed.slice(1, 4))).toEqual([750, 125, 125]);
+    expect(p.warnings).toEqual([]);
+    expect(ends(run('PLANE SPATIAL SPA+90 SPB+0 SPC+0 STAY\nL X+0 Y+0 Z+0 FMAX\nL M140 MB+10 F100')).slice(-1)).toEqual([[0, -10, 0]]);
+    // 이동 한도까지(MB MAX)는 M91처럼 안전 높이, 값이 없으면 전처럼 알리기만
+    const m = run('L Z+0 F100\nL M140 MB MAX\nL X+10 M140');
+    expect(ends(m).map((e) => e[2])).toEqual([0, 75, 75]);
+    expect(m.warnings.map((w) => w.split(':')[1]!.slice(0, 6))).toEqual([' M140 ', ' M140(']);
+  });
+
+  it('M91은 회전·기울인 평면 밖의 기계 축으로 간다(전에는 기계 Z로 올라가는 이동도 함께 돌아 옆으로 감)', () => {
+    const go = (def: string): number[][] => ends(parseHeidenhain(`0 BEGIN PGM M MM\n1 TOOL CALL 1 Z S1000 F100\n2 L X+0 Y+0 Z+50 R0 FMAX M3\n${def}\nL X+10 Y+20 Z+0 FMAX\nL Z-5 R0 FMAX M91\nL X+30 FMAX M91\n9 END PGM M MM`, { machineOffset: [-100, -50, -200] }));
+    expect(go('')).toEqual([[10, 20, 0], [10, 20, 195], [130, 20, 195]]);
+    expect(go('CYCL DEF 10.0\nCYCL DEF 10.1 ROT+90')).toEqual([[-20, 10, 0], [-20, 10, 195], [130, 10, 195]]);
+    expect(go('PLANE SPATIAL SPA+90 SPB+0 SPC+0 STAY')).toEqual([[10, 0, 20], [10, 0, 195], [130, 0, 195]]);
+  });
+});

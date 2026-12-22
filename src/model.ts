@@ -275,6 +275,11 @@ export interface NcCompRun {
    * 표시 좌표의 이동은 이미 대칭된 것이라 보정 경로는 side의 반대쪽으로 계산한다(프로그램 좌표에서 계산해 대칭한 것과 같음)
    */
   mirror?: true;
+  /**
+   * 572차: 기울인 작업 평면(G68.2·CYCLE800·ROT X/Y·PLANE) 아래의 구간 — 그 평면의 축(3×3 행 우선, 열 = 프로그램 x·y·z 축이 화면에서 가는 쪽).
+   * 보정 경로를 이 축으로 읽은 좌표에서 셈한다(없으면 화면 평면)
+   */
+  frame?: number[];
   plane: NcPlane;
   /** 공구 반지름(표시 단위, 모르면 NaN) */
   radius: number;

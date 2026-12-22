@@ -214,6 +214,7 @@ function spreadSites(): string[] {
 const FIXED: [string, string, string][] = [
   ['app/refine.ts', 'if (Math.max(...ds) - Math.min(...ds)', '[lo, 가운데, hi] 셋'],
   ['emitter.ts', 'Math.min(...mags)', '축 셋 이하'],
+  ['heidenhain.ts', 'Math.hypot(...q)', '축 셋(PLANE 방향 — 572차)'],
   ['gcode.ts', 'String.fromCharCode(...b.subarray(n0, Math.min(i, n0 + 64)))', '수 글자 64 이하'],
   ['gcode.ts', 'els.push(...arc)', 'pocketArc — 원호 조각 둘 이하'],
   ['gcode.ts', 'out.push(...slAt(e, k / n))', '점 하나 [u, v]'],

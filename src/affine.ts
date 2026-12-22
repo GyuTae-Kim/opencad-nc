@@ -94,8 +94,35 @@ export function affinePlane(m: Affine | null, plane: number): { keeps: boolean; 
   const e = (i: number, j: number): number => m[i * 3 + j]!;
   const keeps = Math.abs(e(a2, a0)) < 1e-12 && Math.abs(e(a2, a1)) < 1e-12 && Math.abs(e(a0, a2)) < 1e-12 && Math.abs(e(a1, a2)) < 1e-12;
   const det = e(a0, a0) * e(a1, a1) - e(a0, a1) * e(a1, a0);
-  const c0 = Math.hypot(e(a0, a0), e(a1, a0));
-  const c1 = Math.hypot(e(a0, a1), e(a1, a1));
+  // 572차: 기운 평면의 배율은 평면 안 축의 길이 그대로 — 전에는 화면 평면에 비친 길이라 G268 아래 G12·G13·G150의 공구 반지름이 틀린 배율로 나뉘었다
+  const c0 = keeps ? Math.hypot(e(a0, a0), e(a1, a0)) : Math.hypot(e(a0, a0), e(a1, a0), e(a2, a0));
+  const c1 = keeps ? Math.hypot(e(a0, a1), e(a1, a1)) : Math.hypot(e(a0, a1), e(a1, a1), e(a2, a1));
   const dotc = e(a0, a0) * e(a0, a1) + e(a1, a0) * e(a1, a1);
   return { keeps, sign: det < 0 ? -1 : 1, uniform: Math.abs(c0 - c1) < 1e-9 * Math.max(1, c0) && Math.abs(dotc) < 1e-9, scale: (c0 + c1) / 2 };
+}
+
+/**
+ * 572차: 변환 m이 평면 plane을 기울이면 그 기운 평면의 축(3×3 행 우선, 열 = 프로그램 x·y·z 축이 화면에서 가는 쪽 — 길이 1, 서로 수직), 기울이지 않으면 null.
+ * 평면 안 두 축은 대칭이 섞여도 프로그램 축 그대로라, 이 축으로 읽은 좌표에서는 왼쪽·오른쪽이 프로그램과 같다
+ */
+export function planeFrame(m: Affine | null, plane: number): number[] | null {
+  if (!m || affinePlane(m, plane).keeps) return null;
+  const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
+  const u = [m[a0]!, m[3 + a0]!, m[6 + a0]!];
+  const v = [m[a1]!, m[3 + a1]!, m[6 + a1]!];
+  const unit = (q: number[]): void => {
+    const l = Math.hypot(q[0]!, q[1]!, q[2]!) || 1;
+    for (let i = 0; i < 3; i++) q[i] = q[i]! / l;
+  };
+  unit(u);
+  const d = u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+  for (let i = 0; i < 3; i++) v[i] = v[i]! - d * u[i]!;
+  unit(v);
+  const f = new Array<number>(9);
+  for (let i = 0; i < 3; i++) {
+    f[i * 3 + a0] = u[i]!;
+    f[i * 3 + a1] = v[i]!;
+    f[i * 3 + a2] = u[(i + 1) % 3]! * v[(i + 2) % 3]! - u[(i + 2) % 3]! * v[(i + 1) % 3]!;
+  }
+  return f;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
 import { MOVE_FEED, moveEnd, type NcProgram } from '../src/model';
 import { ncToScene } from '../src/scene';
+import { parseHeidenhain } from '../src/heidenhain';
 import { parseSiemens } from '../src/siemens';
 import { makeSource } from '../src/text';
 
@@ -157,5 +158,49 @@ describe('571차 회전축 감기 — 손셈', () => {
     expect(sec(S(`G0 A=DC(350)\n${f}A=ACP(10)`))[1]).toBe(12);
     expect(sec(S(`G0 A10\n${f}A=ACN(300)`))[1]).toBe(42);
     expect(at(S(`G0 A10\n${f}G91 A=AC(30)`))[1]).toEqual([0, -5, 8.66]);
+  });
+
+  it('572차: 작업 좌표계의 회전축 원점(G10 L2 P2 A90)은 기준 좌표계와의 차이만큼 돈다(전에는 버려 G54와 같은 각)', () => {
+    const set = 'G10 L2 P1 X0 Y0 Z0 A0\nG10 L2 P2 X0 Y0 Z0 A90.\n';
+    for (const d of ['fanuc', 'linuxcnc']) expect(at(W(d, `G90 G54\n${set}G0 X10. A0\nG55\nG0 X20. A0\nG54 G0 A0`)), d).toEqual([[10, 0, 10], [20, -10, 0], [20, 0, 10]]);
+    // G92 A·G53 A·G28 A와 함께: G53 A90은 G55의 0도, 기준 G54의 원점이 30도면 기계 0도는 -30도
+    expect(at(W('fanuc', `G54\n${set}G55 G0 A0\nG92 A10.\nG0 X1. A10.\nG0 X2. A0`))).toEqual([[0, -10, 0], [1, -10, 0], [2, -9.848, 1.736]]);
+    expect(at(W('fanuc', 'G54\nG10 L2 P1 X0 Y0 Z0 A30.\nG0 A90.\nG53 G0 A30.\nG0 X1.\nG91 G28 A0\nG90 G0 X2.'))).toEqual([[0, -10, 0], [0, 0, 10], [1, 0, 10], [1, 5, 8.66], [2, 5, 8.66]]);
+    // 지금 각이 0이 되게(G10 L20)
+    expect(at(W('linuxcnc', 'G54\nG0 A90\nG10 L20 P2 A0\nG55\nG0 A0 X5\nG0 A90'))).toEqual([[0, -10, 0], [5, -10, 0], [5, 0, -10]]);
+    // 각을 적지 않은 좌표계는 기준과 같다
+    expect(at(W('fanuc', 'G54\nG0 A90.\nG55 G0 X5.'))).toEqual([[0, -10, 0], [5, -10, 0]]);
+  });
+
+  it('572차: Sinumerik G74 A1=0은 그 축만 0도로(전에는 「낱말 무시함」과 함께 공구 축을 안전 높이로). 감기를 끄면 알리고 움직이지 않는다', () => {
+    const p = S('G0 A90\nG74 A1=0\nG0 X10');
+    expect(at(p)).toEqual([[0, -10, 0], [0, 0, 10], [10, 0, 10]]);
+    expect(p.warnings).toEqual([]);
+    const off = parseSiemens(makeSource('G71 G90 G17\nG74 A1=0\nG0 X10\nM30'), { initialPosition: [0, 0, 10] });
+    expect(at(off)).toEqual([[10, 0, 10]]);
+    expect(off.warnings).toEqual(["2번 줄: Siemens 낱말 'A1'은(는) 무시함"]);
+    // 축 낱말이 없거나 직선 축이 있으면 전처럼 공구 축을 올린다
+    expect(at(S('G74\nG0 X10'))[0]![2]).toBeGreaterThan(30);
+    expect(at(S('G0 A90\nG74 Z1=0 A1=0\nG0 X10')).slice(-1)[0]![0]).toBe(10);
+  });
+
+  it('572차: 감긴 각·기울인 평면의 급속은 같은 자리에서 깎은 것끼리 프로그램 Z로 본다(감긴 자리는 보지 않고, 기운 평면은 화면 Z로 재어 헛경고이던 것)', () => {
+    const deep = (p: NcProgram): string[] => p.warnings.filter((x) => x.includes('가장 깊은 절삭'));
+    const cut = (tail: string): string[] => deep(W('fanuc', `S1000 M3\nG0 Z20.\nG0 A90.\nG1 Z5. F100\nG0 Z20.\nG0 X10.\n${tail}`));
+    expect(cut('G0 Z6.')).toEqual([]);
+    expect(cut('G0 Z3.')).toEqual(['10번 줄: 급속 이동이 가장 깊은 절삭(Z5)보다 아래로 내려감']);
+    // 더 깊이 깎고 옆으로 빠지는 급속(끝 Z는 같음)도, 다른 각에서 깎지 않은 급속은 아님
+    expect(cut('G1 Z4. F100\nG0 Z4. X30.')).toEqual([]);
+    expect(cut('G0 Z20.\nG0 A180.\nG0 Z1.')).toEqual([]);
+    // 뒤에서 더 깊이 깎으면 앞 급속은 걸리지 않는다
+    expect(cut('G0 Z3.\nG1 Z1. F100')).toEqual([]);
+    const tilt = (z: string): string[] => deep(W('fanuc', `S1000 M3\nG68.2 X0 Y0 Z0 I0 J90. K0\nG53.1\nG0 X0 Y0 Z20.\nG1 Z-5. F100\nG0 Z20.\nG0 X10. Y-30.\nG0 Z${z}\nG0 Z20.\nG69`, { rotary: undefined }));
+    expect(tilt('2.')).toEqual([]);
+    expect(tilt('-8.')).toEqual(['11번 줄: 급속 이동이 가장 깊은 절삭(Z-5)보다 아래로 내려감']);
+    // Sinumerik 프레임·Heidenhain PLANE도 같은 길
+    expect(deep(S('S1000 M3\nROT X90\nG0 X0 Y0 Z20\nG1 Z-5 F100\nG0 Z20\nG0 X10 Y-30\nG0 Z-6'))).toEqual(['8번 줄: 급속 이동이 가장 깊은 절삭(Z-5)보다 아래로 내려감']);
+    const plane = (z: number): string[] => deep(parseHeidenhain(`0 BEGIN PGM S MM\n1 TOOL CALL 1 Z S1000 F100\n2 CYCL DEF 7.0\n3 CYCL DEF 7.1 Z+7\n4 PLANE SPATIAL SPA+90 SPB+0 SPC+0 STAY\n5 L X+0 Y+0 Z+20 FMAX M3\n6 L Z-5\n7 L Z+20 FMAX\n8 L X+10 Y-30 FMAX\n9 L Z${z} FMAX\n10 END PGM S MM`));
+    expect(plane(-4)).toEqual([]);
+    expect(plane(-6)).toEqual(['10번 줄: 급속 이동이 가장 깊은 절삭(Z-5)보다 아래로 내려감']);
   });
 });
