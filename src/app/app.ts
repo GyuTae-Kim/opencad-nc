@@ -576,9 +576,9 @@ export class NcViewerApp implements PanelHost {
         'wide-only',
       ),
     );
-    add('grid', tbtn('grid', '격자', '바닥 격자 (F7)', 'wide-only'), () => this.toggleGrid());
-    add('cube', tbtn('cube', '뷰 큐브', '뷰 큐브 보이기', 'wide-only'), () => this.toggleCube());
-    add('axes', tbtn('axes', '좌표축', '좌표축 보이기', 'wide-only'), () => this.toggleAxes());
+    add('grid', tbtn('grid', '격자', '바닥 격자 (F7)', 'wide-only tgl'), () => this.toggleGrid());
+    add('cube', tbtn('cube', '뷰 큐브', '뷰 큐브 보이기', 'wide-only tgl'), () => this.toggleCube());
+    add('axes', tbtn('axes', '좌표축', '좌표축 보이기', 'wide-only tgl'), () => this.toggleAxes());
     toolbar.append(this.sectionControl());
     sep();
     add('measure', tbtn('measure', '측정', '두 점 거리·dx·dy·dz (Esc로 지우기)'), () => this.toggleMeasure());
@@ -1683,7 +1683,7 @@ export class NcViewerApp implements PanelHost {
       .then(
         (m) => {
           loadDone('공유용 HTML로 저장');
-          return m.saveShareFile(d, () => this.doc === d);
+          return m.saveShareFile(d, () => this.doc === d, this.settings);
         },
         (e: unknown) => {
           console.error(e);

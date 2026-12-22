@@ -47,7 +47,7 @@ const SITES: readonly Site[] = [
   // 유입 ④-1: 정보 탭 「링크 복사」 — 복사함 안내(기본 4초)·클립보드를 쓰지 못한 오류(직접 복사할 링크 글을 품어 15초), 알림 상자라 멈춤 도우미로 닫는다(단추를 다시 누르면 다시)
   { row: '④-1', file: 'src/app/app.ts', call: 'toast', n: 2, what: '링크 복사 안내·실패 오류(링크 글 — 15초, 나: 멈춤·같은 단추 다시)', judge: '지킴' },
   // 유입 ④-2: 공유용 HTML 저장 — 저장함 안내(2.5초 — 그림 저장 꼴)·만들지 못한 오류(기본 시간), 알림 상자라 멈춤 도우미로 닫는다(같은 단추를 다시 누르면 다시)
-  { row: '④-2', file: 'src/app/share-file.ts', call: 'toast', n: 2, what: '공유용 HTML 저장 안내·실패 오류(나: 멈춤·같은 단추 다시)', judge: '지킴' },
+  { row: '④-2', file: 'src/app/share-file.ts', call: 'toast', n: 3, what: '공유용 HTML 저장 안내·실패 오류(나: 멈춤·같은 단추 다시), 561차: 해석 설정이 담기지 않음을 덧붙인 안내(10초 — 긴 글이라 길게, 같은 멈춤)', judge: '지킴' },
   { row: '④-2', file: 'src/app/share-file.ts', call: 'setTimeout', n: 1, what: '내려받기 주소 거두기(그림 저장과 같은 4초)', judge: '셈 밖' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 2, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },

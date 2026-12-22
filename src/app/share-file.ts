@@ -7,16 +7,20 @@
  * - 언어: 지금 화면 언어(번역층이 정한 언어 — 다섯 언어 밖이면 한국어), base는 주지 않는다(기본 gyutae-kim.github.io)
  * - 내려받기: 그림 저장(app.ts savePng)과 같은 꼴(임시 주소 + <a download>, 4초 뒤 거둠). 마치면 trackExport('html')와 안내 알림
  * - 오류: 빈 파일·200 MB 넘음은 그 글(site-kit ShareHtmlError code), 그 밖은 저장 실패 글(그림 저장 꼴 「…저장하지 못했습니다: 까닭」 — 날 글은 lang="en" 자리)
+ * - 561차: 품는 이름에 앱이 아는 확장자가 없으면(`O5611`·`SLOT.TXT` — 앱은 내용으로 열지만 받는 쪽의 넣은 화면은 알린 확장자만 받아 「파일을 열지 못했습니다」만 보였다)
+ *   그 형식의 확장자를 붙인다(shareInnerName — 바이트와 내려받기 이름은 그대로). 해석 설정을 바꿔 보던 중이면 파일에 담기지 않음을 저장 알림에 함께 적는다(notCarried)
  * 기다리는 사이 다른 파일을 열었으면(still이 거짓) 떠난 문서의 파일·알림을 버린다(350차 그림 저장 꼴). 이 함수는 거절하지 않는다(app.ts가 버리는 약속)
  */
 import { trackExport } from 'opencad-site-kit/analytics';
 import { shareHtml, shareHtmlName, ShareHtmlError, type ShareLanguage } from 'opencad-site-kit/share-html';
+import { isPanelKind } from '../extensions';
 import type { NcDoc } from './doc';
 import { safeFileName } from './doc-late';
 import { mixSpan, toast } from './dom';
 import { mix } from './filetext';
-import { screenLanguage } from './format';
-import { errorParts } from './protocol';
+import { isNcFileName, screenLanguage } from './format';
+import { errorParts, type NcOpenOptions } from './protocol';
+import { defaultSettings, settingsNeedReparse, type NcSettings } from './settings';
 
 const LANGS: readonly string[] = ['ko', 'en', 'ja', 'zh-CN', 'de'];
 
@@ -34,13 +38,37 @@ export function shareRefusal(e: unknown): string | null {
   return e.code === 'empty' ? '빈 파일은 공유용 HTML로 만들 수 없습니다.' : '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.';
 }
 
+/**
+ * 561차: 공유 파일이 품는 이름 — 아는 확장자가 없으면 그 형식의 것을 붙인다. 형식은 글로 먼저 가리므로(index.ts detectNcFormat) 붙여도 읽는 형식은 같다.
+ * 넣은 화면이 알리는 확장자(app.ts EMBED_ACCEPT)는 바꾸지 않는다 — 다른 웹페이지와의 약속이라 사용자 결정 거리(README 291차 남은 일)
+ */
+export function shareInnerName(d: Pick<NcDoc, 'name'> & Partial<Pick<NcDoc, 'kind'>>): string {
+  if (isNcFileName(d.name)) return d.name;
+  return `${d.name}.${isPanelKind(d.kind) ? d.kind : d.kind === 'heidenhain' ? 'h' : 'nc'}`;
+}
+
+/** 561차: 공유 파일에 담기지 않는 해석 설정을 바꿔 보고 있는지 — 받는 쪽은 기본 설정으로 읽는다(단위를 inch로 바꿔 보던 파일이 25.4배 작게 열렸는데 알림이 없었다) */
+export function notCarried(o: NcOpenOptions = {}, s: NcSettings = defaultSettings()): boolean {
+  return (
+    (o.dialect ?? 'auto') !== 'auto' ||
+    o.units === 'inch' ||
+    o.lathe !== undefined ||
+    !!(o.latheSystem || o.integerUnits || o.rotary || o.jobMain) ||
+    settingsNeedReparse(s, defaultSettings())
+  );
+}
+
 /** 문서의 원본 파일로 공유용 HTML을 만들어 내려받는다(원본이 없으면 아무것도 하지 않음). 끝나면 true */
-export async function saveShareFile(d: Pick<NcDoc, 'name' | 'original'>, still: () => boolean = () => true): Promise<boolean> {
+export async function saveShareFile(
+  d: Pick<NcDoc, 'name' | 'original'> & Partial<Pick<NcDoc, 'kind' | 'ncOptions'>>,
+  still: () => boolean = () => true,
+  settings?: NcSettings,
+): Promise<boolean> {
   const data = d.original;
   if (!data) return false;
   const lang = screenLanguage();
   try {
-    const blob = await shareHtml({ app: 'nc', name: d.name, data, lang: (LANGS.includes(lang) ? lang : 'ko') as ShareLanguage });
+    const blob = await shareHtml({ app: 'nc', name: shareInnerName(d), data, lang: (LANGS.includes(lang) ? lang : 'ko') as ShareLanguage });
     if (!still()) return false;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -49,7 +77,9 @@ export async function saveShareFile(d: Pick<NcDoc, 'name' | 'original'>, still: 
     a.click();
     trackExport('html');
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('공유용 HTML로 저장했습니다.', 'info', 2500);
+    if (notCarried(d.ncOptions, settings))
+      toast('공유용 HTML로 저장했습니다. 바꾼 해석 설정(형식·단위·선반·기계 등)은 담기지 않아, 받는 사람에게는 기본 설정으로 열립니다.', 'info', 10_000);
+    else toast('공유용 HTML로 저장했습니다.', 'info', 2500);
     return true;
   } catch (e) {
     if (!still()) return false;

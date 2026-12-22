@@ -827,6 +827,14 @@ table.grid button.linkish {
   body:has(.play-strip:not([hidden], .sim-steps)) .toasts {
     bottom: max(calc(118px + env(safe-area-inset-bottom, 0px)), var(--toast-clear, 0px));
   }
+  /* 561차: 전체 보기(코어)는 3D 보기 칸 전체에 맞춰 경로 아래쪽 74px이 띠 밑에 있었다 — 띠가 떠 있는 동안 그림 칸을 띠 위까지로 줄여 전체 보기·F·표준 뷰·뷰 큐브·첫 맞춤이
+     모두 보이는 자리에 맞는다(시트가 열릴 때와 같은 길). 코어가 칸에 inset: 0을 직접 적어 !important */
+  .view:has(> .play-strip:not([hidden])) > .v3d {
+    bottom: 84px !important;
+  }
+  .view:has(> .sim-steps:not([hidden])) > .v3d {
+    bottom: 112px !important;
+  }
 }
 
 /* 판재 가공 하나씩 따라가기(깎기 탭 — 패널을 닫으면 3D 보기 아래 .play-strip 띠로 같은 단추). 단추는 측정 띠와 같은 38px */
@@ -2106,6 +2114,18 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (max-width: 1000px) {
   .titlebar .tbtn .lbl { display: none; }
+}
+
+/* 561차: 켜고 끄는 보기 단추 셋(격자·뷰 큐브·좌표축 — app.ts tgl)은 그림이 뜻을 말하고 이름은 aria-label·풍선 글에 있다 — 도구 막대가 두 줄이 되는 폭에서는 그 셋의 글만 접어 한 줄로(독일어 1388·영어 1244·
+   일본어 1186px 필요 — 1280 폭 독일어가 두 줄이라 3D 보기가 34px 낮았다) */
+@media (max-width: 1399.98px) {
+  .toolbar:lang(de) > .tgl .lbl { display: none; }
+}
+@media (max-width: 1249.98px) {
+  .toolbar:is(:lang(en), :lang(ja)) > .tgl .lbl { display: none; }
+}
+@media (max-width: 1109.98px) {
+  .toolbar > .tgl .lbl { display: none; }
 }
 
 /* 기계·읽기 설정: 숫자 칸(축 셋은 한 줄) */
