@@ -260,6 +260,8 @@ export class NcEmitter {
   /** 시간 계산에 쓸 길이(도그레그: 가장 긴 축 이동, -1 = 이동 길이) */
   private timeLen = -1;
   private limits: { min: (number | null)[]; max: (number | null)[] } | null = null;
+  /** 프로그램 X에 곱해 표시 좌표로(선반의 지름 X = 0.5 — gcode.ts, Siemens DIAMON·LinuxCNC G7이 바꿈) */
+  protected xMul = 1;
   /** 앱 선반 공구 표(표시 단위 — 공구 번호 → 노즈 반지름·공구 방향). 선반 반경 보정에서 파일에 값이 없을 때만 */
   protected latheTools: Map<number, { radius?: number; orientation?: number }> | null = null;
 
@@ -291,11 +293,12 @@ export class NcEmitter {
     return { offset: conv(m.offsetMm), reference: conv(m.referenceMm) };
   }
 
-  /** 축별 허용 범위(표시 좌표) 밖으로 가는 이동을 경고(축·방향마다 한 문구, 줄은 모두 남긴다). 기계 좌표 쪽 추정 이동은 빼고 */
+  /** 축별 허용 범위(작업 좌표) 밖으로 가는 이동을 경고(축·방향마다 한 문구, 줄은 모두 남긴다). 기계 좌표 쪽 추정 이동은 빼고 */
   private checkLimits(x: number, y: number, z: number, line: number, extraFlags: number): void {
     const lim = this.limits!;
     if (this.machHigh !== 0 || extraFlags & FLAG_MACHINE_EST) return;
-    const v = [x, y, z];
+    // 562차: 허용 범위는 작업 좌표(프로그램의 X) 기준이라 선반의 지름 X는 지름끼리 — 전에는 반지름(표시 좌표)과 견줘 최댓값 100에서 X150이 경고 없이 지나갔다
+    const v = [x / this.xMul, y, z];
     const fmt = (n: number): string => String(Math.round(n * 1000) / 1000);
     for (let a = 0; a < 3; a++) {
       const lo = lim.min[a];

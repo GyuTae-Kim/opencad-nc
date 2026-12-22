@@ -73,6 +73,8 @@ export interface NcPayload {
   units: 'mm' | 'inch';
   /** Fanuc 계열 선반으로 읽었으면 그 G 코드 체계 */
   latheSystem?: NcLatheSystem;
+  /** 선반 모드로 읽음(이동의 X가 반지름) */
+  lathe?: boolean;
   /** 원본 글(줄 글은 sourceLine(source, i)) */
   source: NcSource;
   moves: {

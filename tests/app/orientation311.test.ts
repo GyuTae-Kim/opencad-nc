@@ -281,7 +281,9 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
     const strip = '.play-strip:not(.sim-steps)';
     expect([val(SIDE, strip, 'flex-flow'), val(SIDE, `${strip} .ps-info`, 'flex'), val(SIDE, `${strip} .ps-info`, 'flex-wrap'), val(SIDE, `${strip} input[type='range']`, 'flex')]).toEqual(['row wrap', '1 1 100%', 'nowrap', '1 1 0']);
     // 561차: 전체 보기는 그림 칸(코어 .v3d — inset: 0을 직접 적음)에 맞추므로 띠가 떠 있는 동안 칸을 띠 위까지로(띠 74·102px + 아래 10px) — 전에는 844×390 예제 경로 아래쪽 74px이 띠 밑
-    expect([val(SIDE, '.view:has(> .play-strip:not([hidden])) > .v3d', 'bottom'), val(SIDE, '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['84px !important', '112px !important']);
+    expect([val(SIDE, '.view:has(> .play-strip:not(.sim-steps):not([hidden])) > .v3d', 'bottom'), val(SIDE, '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['84px !important', undefined]);
+    // 562차: 그 밖의 폭도(재생 띠 118px·따라가기 띠 102px + 아래 10px) — 전에는 세로로 긴 경로(선반)의 아래 100px쯤이 390×844와 1280 폭에서 띠 밑. 낮은 창 규칙은 따라가기 띠를 덮지 않는다
+    expect([val('', '.view:has(> .play-strip:not([hidden])) > .v3d', 'bottom'), val('', '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['128px !important', '112px !important']);
   });
 });
 
@@ -292,6 +294,14 @@ describe('561차 넓은 창 도구 막대 — 두 줄이 되던 폭에서는 켜
       ['(max-width: 1399.98px)', '.toolbar:lang(de) > .tgl .lbl'],
       ['(max-width: 1249.98px)', '.toolbar:is(:lang(en), :lang(ja)) > .tgl .lbl'],
       ['(max-width: 1109.98px)', '.toolbar > .tgl .lbl'],
+    ]);
+  });
+
+  it('562차: 독일어 1190 미만·영어 1070 미만은 글을 더 접지 않고 단추 안쪽 여백만 줄인다(고치기 전 1180 폭 독일어·1024 폭 영어가 두 줄)', () => {
+    const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.d['padding-inline'] && r.sels.some((s) => s.startsWith('.toolbar:lang(')));
+    expect(rules.map((r) => [r.media, r.sels.join(', '), r.d['padding-inline']])).toEqual([
+      ['(min-width: 1000px) and (max-width: 1189.98px)', '.toolbar:lang(de) .tbtn', '5px'],
+      ['(min-width: 1000px) and (max-width: 1069.98px)', '.toolbar:lang(en) .tbtn', '5px'],
     ]);
   });
 });

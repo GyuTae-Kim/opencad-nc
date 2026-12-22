@@ -14,7 +14,7 @@ import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, undoToast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
-import { fmtInt, fmtNum, fmtPt, formatBytes, formatMs, rgbCss } from './format';
+import { fmtInt, fmtNum, fmtPt, fmtX, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
 import type { PanelHost } from './panel';
@@ -23,10 +23,13 @@ import { cleanLatheTool, defaultSettings, type NcSettings } from './settings';
 
 // 216차: 아래 여섯(절삭 범위 글·판재 변수·공구 줄 고르기·공구 묶음·공구 항목)은 이 탭 몸통만 써 doc.ts(첫 화면 조각)에서 옮겼다 — 시험은 이 모듈에서 가져온다
 
-/** 절삭 범위 글 "X 0 ~ 50 · Y -10 ~ 10 · Z -5 ~ 2 mm" */
-export function cutRangeText(min: readonly number[], max: readonly number[], unit: string): string {
-  return `X ${fmtNum(min[0])} ~ ${fmtNum(max[0])} · Y ${fmtNum(min[1])} ~ ${fmtNum(max[1])} · Z ${fmtNum(min[2])} ~ ${fmtNum(max[2])}${unit ? ` ${unit}` : ''}`;
+/** 절삭 범위 글 "X 0 ~ 50 · Y -10 ~ 10 · Z -5 ~ 2 mm"(선반은 X에 지름도 — fmtX) */
+export function cutRangeText(min: readonly number[], max: readonly number[], unit: string, lathe?: boolean): string {
+  return `X ${fmtX(min[0], lathe)} ~ ${fmtX(max[0], lathe)} · Y ${fmtNum(min[1])} ~ ${fmtNum(max[1])} · Z ${fmtNum(min[2])} ~ ${fmtNum(max[2])}${unit ? ` ${unit}` : ''}`;
 }
+
+/** 562차: 길이 합(이송·급속 길이) — mm 첫째, 인치는 한 자리 더(길이 글이 mm 셋째·인치 넷째인 것과 같은 차이). 전에는 인치도 첫째 자리라 0.16 in이 「0.2 in」 */
+const sumText = (v: number, u: string): string => fmtNum(v, u === 'in' ? 2 : 1);
 
 /** 판재 가공 변수(scene.meta.variables) */
 export interface MprVarRow {
@@ -217,9 +220,9 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
       h('td', { class: 'num' }, t.diameter ? `Ø${fmtNum(t.diameter)}` : ''),
       minZCell(p, t, `tw${t.number}`),
       h('td', { class: 'num' }, formatDuration(t.time)),
-      h('td', { class: 'num' }, `${fmtNum(t.feedLength, 1)}${u}`),
+      h('td', { class: 'num' }, `${sumText(t.feedLength, u)}${u}`),
     );
-    if (t.cutMin && t.cutMax) tr.title = `${tr.title} · ${cutRangeText(t.cutMin, t.cutMax, u)}`;
+    if (t.cutMin && t.cutMax) tr.title = `${tr.title} · ${cutRangeText(t.cutMin, t.cutMax, u, nc.lathe)}`;
     tr.addEventListener('click', (ev) => {
       // 269차: 줄 안 글을 골라 둔 한 번 누름은 줄 누름으로 치지 않는다(textPicked) — 두 번 누르기(브라우저가 낱말을 고른다)는 그대로 맞춰 보기.
       // 297차: 갈 줄이 없는 공구 줄(위)은 누름·두 번 누름 모두 받지 않는다
@@ -409,7 +412,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (b) {
     // 장면 범위 = 급속·공작물 포함(기계 좌표 쪽 추정 이동은 뺌). 절삭만의 범위는 아래 "절삭 범위"
     rows.push(row('범위 크기(급속 포함)', `${fmtNum(b.max[0] - b.min[0])} × ${fmtNum(b.max[1] - b.min[1])} × ${fmtNum(b.max[2] - b.min[2])} ${u}`));
-    rows.push(row('최소', fmtPt(b.min)), row('최대', fmtPt(b.max)));
+    rows.push(row('최소', fmtPt(b.min, d.nc?.lathe)), row('최대', fmtPt(b.max, d.nc?.lathe)));
   }
   if (c.segments) rows.push(row('선분', fmtInt(c.segments)));
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
@@ -422,8 +425,8 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
       group(
         '절삭 범위(이송·호·드릴)',
         row('크기', `${fmtNum(cb.max[0] - cb.min[0])} × ${fmtNum(cb.max[1] - cb.min[1])} × ${fmtNum(cb.max[2] - cb.min[2])} ${u}`),
-        row('최소', fmtPt(cb.min)),
-        row('최대', fmtPt(cb.max)),
+        row('최소', fmtPt(cb.min, d.nc!.lathe)),
+        row('최대', fmtPt(cb.max, d.nc!.lathe)),
         row('가장 깊은 Z', `${fmtNum(cb.min[2])} ${u}`),
       ),
     );
@@ -663,8 +666,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('G-code 형식 · 단위', `${nc.kind === 'heidenhain' ? 'Heidenhain 대화식' : NC_DIALECT_NAMES[nc.dialect]}${f.lathe ? ' · 선반' : ''} · ${nc.units}`),
       row('줄 · 실행 블록', `${fmtInt(nc.source.lineCount)} · ${fmtInt(st.blocks)}`),
       row('이동', fmtInt(st.moveCount)),
-      row('이송 길이', `${fmtNum(st.feedLength, 1)} ${u}`),
-      row('급속 길이', `${fmtNum(st.rapidLength, 1)} ${u}`),
+      row('이송 길이', `${sumText(st.feedLength, u)} ${u}`),
+      row('급속 길이', `${sumText(st.rapidLength, u)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
       // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」

@@ -62,6 +62,13 @@ describe('허용 범위', () => {
     const inch = parseGcode(`G20 G90\nG0 X0 Y0 Z1\nG1 Z-1 F10`, { machine: { limitsMm: { min: [null, null, -12.7], max: [null, null, null] } } });
     expect(inch.warnings.some((w) => w.includes('Z가 허용 범위 최솟값 -0.5보다'))).toBe(true);
   });
+
+  it('562차: 선반의 X 허용 범위는 프로그램 X와 같은 지름으로(고치기 전 반지름과 견주어 X150이 최댓값 100을 넘는데 경고가 없었다), 반지름으로 적는 방언은 그 값 그대로', () => {
+    const over = (text: string, dialect: 'fanuc' | 'linuxcnc'): number[] | undefined =>
+      parseGcode(text, { dialect, lathe: true, machine: { limitsMm: { min: [null, null, null], max: [100, null, null] } } }).warningItems?.find((w) => w.text.includes('X가 허용 범위 최댓값 100보다 큰 곳으로 이동'))?.lines;
+    const text = `G21 G18\nG0 X90. Z5.\nG0 X150.\nG0 X40.`;
+    expect([over(text, 'fanuc'), over(text, 'linuxcnc'), over(`G7\n${text}`, 'linuxcnc'), over(text.replace('X150.', 'X100.'), 'fanuc')]).toEqual([[2], [2], [3], undefined]);
+  });
 });
 
 describe('기계 오프셋·기준점(mm 설정)', () => {
@@ -75,6 +82,13 @@ describe('기계 오프셋·기준점(mm 설정)', () => {
     for (let i = 0; i < p.moves.count; i++) expect(p.moves.flags[i]! & FLAG_MACHINE_EST).toBe(0);
     const inch = parseGcode(`G20 G90 G54\nG0 X0 Y0 Z1\nG53 Z0`, { dialect: 'fanuc', machine: { offsetMm: [0, 0, -254] } });
     expect(pts(inch).at(-1)).toEqual([0, 0, 10]);
+  });
+
+  it('562차: 선반의 X 원점·기준점도 지름으로 — 같은 값을 글로 적은 G10 L2 P1과 같은 자리(고치기 전 원점 X-300의 G53 X0이 반지름 300, 글은 150)', () => {
+    const at = (text: string, machine?: { offsetMm?: [number, number, number]; referenceMm?: [number, number, number] }): number[] => pts(parseGcode(`G21 G18\nG0 X50. Z5.\n${text}`, { dialect: 'fanuc', lathe: true, ...(machine ? { machine } : {}) })).at(-1)!;
+    expect(at('G53 X0', { offsetMm: [-300, 0, -200] })).toEqual([150, 0, 5]);
+    expect(at('G10 L2 P1 X-300. Z-200.\nG53 X0')).toEqual([150, 0, 5]);
+    expect(at('G28 U0', { offsetMm: [-300, 0, -200], referenceMm: [200, 0, 0] })).toEqual([250, 0, 5]);
   });
 
   it('Heidenhain M91도 같은 설정으로', () => {

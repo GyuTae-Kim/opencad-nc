@@ -31,6 +31,8 @@ describe('크기·시간·숫자 글', () => {
     expect(fmtNum(Number.NaN)).toBe('—');
     expect(fmtPt([1, -2.5, 0])).toBe('1, -2.5, 0');
     expect(fmtPt(null)).toBe('—');
+    // 562차: 선반은 X(반지름)에 프로그램 값인 지름도
+    expect([fmtPt([25, 0, -30], true), fmtPt([0, 0, 1.5], true), fmtPt([25, 0, -30], false)]).toEqual(['25(Ø50), 0, -30', '0(Ø0), 0, 1.5', '25, 0, -30']);
     expect(fmtCount(12345)).toBe('12,345개');
     expect(fmtCount(3, '줄')).toBe('3줄');
     expect(rgbCss([1, 0.5, 0, 1])).toBe('rgb(255,128,0)');

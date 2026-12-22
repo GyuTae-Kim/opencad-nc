@@ -539,7 +539,7 @@ const SITES: readonly { readonly what: string; readonly files: Readonly<Record<s
   { what: '.terminate()', files: { 'src/app/client.ts': 2, 'src/app/sim.ts': 1 }, row: 'W1 취소·오류 · W2 stop(새 문서·끄기·오류)' },
   { what: 'URL.createObjectURL(', files: { 'src/app/app.ts': 1, 'src/app/share-file.ts': 1 }, row: 'U1 그림 저장 · U2 공유용 HTML 저장(유입 ④-2)' },
   { what: 'URL.revokeObjectURL(', files: { 'src/app/app.ts': 1, 'src/app/share-file.ts': 1 }, row: 'U1·U2 4초 뒤 거둠' },
-  { what: 'new ResizeObserver(', files: { 'src/app/app.ts': 1, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/view/vlist.ts': 1 }, row: 'O1~O4 앱 평생·처음 한 번' },
+  { what: 'new ResizeObserver(', files: { 'src/app/app.ts': 1, 'src/app/doc-late.ts': 1, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/view/vlist.ts': 1 }, row: 'O1~O4 앱 평생·처음 한 번 · 562차 재생 띠 맞춤(doc-late.ts — 첫 알림에서 뗌)' },
   { what: 'new MutationObserver(', files: { 'src/app/i18n.ts': 2 }, row: 'O5 번역층 — 앱 평생(dispose가 끊음)' },
   { what: 'Viewer3d(this.viewEl', files: { 'src/app/app.ts': 1 }, row: 'C1 뷰어는 앱에 하나(ensureViewer 가드)' },
 ];

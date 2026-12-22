@@ -51,6 +51,16 @@ describe('현재 블록 상태(이동마다 모달)', () => {
     expect(moveState(nc, -1, 'mm')).toBeNull();
   });
 
+  it('562차: 선반은 끝점·중심 X에 프로그램 값인 지름도(고치기 전 X50. 줄이 「끝점 X 25」) — 지름 모드가 아닌 밀링은 그대로', () => {
+    const open = (lathe: boolean): string[] => {
+      const p = parseForView('l.nc', new TextEncoder().encode('G21 G18 G99\nT0101\nS500 M3\nG0 X50. Z2.\nG1 Z-30. F0.2\nG2 X60. Z-35. R5.'), { dialect: 'fanuc', lathe }).nc!;
+      const s = moveState(p, p.moves.count - 1, 'mm')!;
+      return [s.pos, s.arc];
+    };
+    expect(open(true)).toEqual(['X 30(Ø60) · Y 0 · Z -35 mm', '중심 30(Ø60), 0, -30 · R 5 · 시계 90°']);
+    expect(open(false)[0]).toBe('X 60 · Y 0 · Z -35 mm');
+  });
+
   it('좌표계 이름(Siemens G505~, 기계 좌표)', () => {
     expect(wcsLabel(0, 'fanuc')).toBe('G54');
     expect(wcsLabel(6, 'fanuc')).toBe('G54.1 P1');

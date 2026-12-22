@@ -409,6 +409,9 @@ const SITES: readonly Site[] = [
   { row: 'S1', file: `${A}app.ts`, line: 'const ac = (this.fetchAbort = new AbortController());', when: '듣기 없음(주소 열기마다 새로 — cancelLoad가 끊음)' },
   // 262차: 브라우저 인쇄 동안 3D 보기를 떠 둔 그림으로(printShot — beforeprint·afterprint 고리, 줄 하나·창 듣개 둘)
   { row: 'W10', file: `${A}doc-late.ts`, line: 'window.addEventListener(type, () => {', when: '처음 한 번(뷰어 만들 때 — 뷰어는 하나)' },
+  // 562차: 재생 띠가 뜨고 질 때 바뀐 칸에 한 번 다시 맞춤(showStrip) — 첫 알림에서 스스로 뗀다(쌓이지 않음)
+  { row: 'R5', file: `${A}doc-late.ts`, line: 'const ro = new ResizeObserver(() => {', when: '띠가 뜨고 질 때마다(전체 보기일 때만) — 첫 알림에서 뗌' },
+  { row: 'R5', file: `${A}doc-late.ts`, line: 'ro.disconnect();', when: '떼기(첫 알림)' },
   { row: 'D2', file: `${A}dom.ts`, line: "if (!watching) document.addEventListener('focusin', unhide);", when: '모듈 한 번(watching 깃발)' },
   // 282차: 한 번만 할 일(oneShot)의 두 번 누름 — 둘째·셋째 click(detail ≥ 2)을 받지 않는 click 잡기 단계 듣개(tests/app/doubletap282)
   { row: 'D8', file: `${A}dom.ts`, line: "document.addEventListener('click', clickGate, true);", when: '모듈 한 번(guarded 깃발 — 앱 생성자 guardClicks)' },
@@ -545,9 +548,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     expect(adds).toBe(158);
     expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(158);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 4, 1, 9]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 5, 2, 9]);
+    // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글)
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(46);
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(47);
   });
 });

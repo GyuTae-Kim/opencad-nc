@@ -417,17 +417,6 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
   to.addEventListener('blur', end);
 }
 
-/** 561차: 지금 카메라가 전체 보기(코어 fit) 그대로인지 — 같은 방향으로 맞춰 본 카메라와 대상점·거리가 같은가. 카메라는 그대로 돌려놓는다 */
-function atFit(v: Pick<Viewer3d, 'getCamera' | 'setCamera' | 'fit'>): boolean {
-  const c = v.getCamera();
-  if (!c) return false;
-  v.fit(false);
-  const f = v.getCamera();
-  v.setCamera(c);
-  const near = (a: number, b: number): boolean => Math.abs(a - b) <= c.distance * 1e-6;
-  return near(f.distance, c.distance) && f.target.every((x, i) => near(x, c.target[i]!));
-}
-
 export class SimView {
   on = false;
   private prefs: Prefs = readPrefs();
@@ -1003,7 +992,7 @@ export class SimView {
           // 561차: 깎기를 켠 채 새 문서를 열면 경로만으로 전체 보기를 맞춘 뒤 소재가 올라와 소재 모서리가 화면 밖이었다 — 처음 올라온 소재에 한 번만,
           // 지금 화면이 전체 보기 그대로일 때만(사용자가 돌리거나 당겨 봤으면 그 카메라 그대로) 같은 방향으로 소재까지 다시 맞춘다
           const v = this.host.viewer;
-          const whole = this.fresh && this.on && !!v && atFit(v);
+          const whole = this.fresh && this.on && !!v && docLate().atFit(v);
           this.host.refreshScene();
           if (this.fresh && this.shown) {
             this.fresh = false;
@@ -1500,17 +1489,18 @@ export class SimView {
       const s = this.stepStrip;
       if (s) {
         const had = document.activeElement;
-        s.el.hidden = true;
+        docLate().showStrip(this.host.viewer, s.el, false);
         if (s.el.contains(had)) this.host.viewer?.canvas.focus({ preventScroll: true });
       }
       return;
     }
     if (!this.stepStrip) {
       this.stepStrip = this.buildSteps(true);
+      this.stepStrip.el.hidden = true;
       this.host.viewLayer.append(this.stepStrip.el);
       this.host.stripAdded?.(this.stepStrip.el);
     }
-    this.stepStrip.el.hidden = false;
+    docLate().showStrip(this.host.viewer, this.stepStrip.el, true);
     this.fillSteps(this.stepStrip);
   }
 
