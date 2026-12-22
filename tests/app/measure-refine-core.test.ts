@@ -166,7 +166,7 @@ describe('반원 위 수직 발(실제 코어 0.14.0 refine)', () => {
 });
 
 describe('판재 윤곽 호 위로 다듬은 측정 점(실제 코어 0.14.0 refine)', () => {
-  const MPR = ['[H', 'VERSION="4.0 Alpha"', '_BSX=300.000000', '_BSY=200.000000', '_BSZ=19.000000', '', ']1', '$E0', 'KP', 'X=20', 'Y=20', 'Z=19', '', '$E1', 'KL', 'X=80', 'Y=20', '', '$E2', 'KA', 'X=100', 'Y=40', 'DS=1', 'R=20', '', '$E3', 'KL', 'X=100', 'Y=80', '', '<100 \\WerkStck\\', 'LA="300"', 'BR="200"', 'DI="19"', '', '<105 \\Konturfraesen\\', 'EA="1:0"', 'EE="1:3"', 'TNO="101"', 'ZA="5"', '!', ''].join('\n');
+  const MPR = ['[H', 'VERSION="4.0 Alpha"', '_BSX=300.000000', '_BSY=200.000000', '_BSZ=19.000000', '', ']1', '$E0', 'KP', 'X=20', 'Y=20', 'Z=19', '', '$E1', 'KL', 'X=80', 'Y=20', '', '$E2', 'KA', 'X=100', 'Y=40', 'DS=1', 'R=20', '', '$E3', 'KL', 'X=100', 'Y=80', '', '<100 \\WerkStck\\', 'LA="300"', 'BR="200"', 'DI="19"', '', '<105 \\Konturfraesen\\', 'EA="1:0"', 'EE="1:3"', 'TNO="101"', 'ZA="14"', '!', ''].join('\n');
   const r = parseForView('tan.mpr', enc(MPR));
   const src = { panel: r.mpr!.snap!, scene: r.scene };
   const z = r.scene.lines.find((l) => /^mpr-op-/.test(l.id))!.positions[2]!;

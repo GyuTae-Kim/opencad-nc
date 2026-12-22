@@ -314,6 +314,8 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
     const detail = [
       o.diameter ? `Ø${fmtNum(o.diameter)}` : '',
       o.depth !== undefined ? `깊이 ${fmtNum(o.depth)}` : '',
+      // 564차: MPR 홈은 폭, 포켓은 길이 × 폭(이름이 파일 글이라 크기가 없었다)
+      o.width ? (o.kind === 'groove' ? `폭 ${fmtNum(o.width)}` : o.length ? `${fmtNum(o.length)} × ${fmtNum(o.width)}` : '') : '',
       o.thickness !== undefined ? `두께 ${fmtNum(o.thickness)}` : '',
       o.holeCount ? `${fmtInt(o.holeCount)}개` : '',
       o.tool !== undefined ? `T${o.tool}` : '',

@@ -9,7 +9,7 @@
 import type { MeasureResult } from 'opencad-viewer3d';
 import type { SnapAxis } from 'opencad-viewer3d/inference';
 import type { SnapKind } from 'opencad-viewer3d/types';
-import { fmtNum } from './format';
+import { fmtNum, fmtX } from './format';
 
 /** 측정 도구 조각을 받기 전에 측정을 켰을 때(받는 동안) 상태 줄 글 */
 export const MEASURE_LOADING = '측정 도구를 받는 중…';
@@ -170,7 +170,7 @@ export function statusMeasureHint(touch = false): string {
   return touch ? '측정: 두 점을 누르십시오' : '측정: 두 점을 누르십시오(Esc = 지우기)';
 }
 
-/** 측정 결과 글: 거리(굵게)와 축별 길이(패널 아래 띠와 같은 꼴) */
-export function measureLines(m: Pick<MeasureResult, 'distance' | 'dx' | 'dy' | 'dz'>, u: string): { value: string; axes: string } {
-  return { value: `${fmtNum(m.distance)}${u ? ` ${u}` : ''}`, axes: `dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}` };
+/** 측정 결과 글: 거리(굵게)와 축별 길이(패널 아래 띠와 같은 꼴). 564차: 선반은 dx에 지름 차도(「5(Ø10)」 — fmtX, 좌표 글과 같은 꼴) */
+export function measureLines(m: Pick<MeasureResult, 'distance' | 'dx' | 'dy' | 'dz'>, u: string, lathe?: boolean): { value: string; axes: string } {
+  return { value: `${fmtNum(m.distance)}${u ? ` ${u}` : ''}`, axes: `dx ${fmtX(m.dx, lathe)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}` };
 }

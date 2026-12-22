@@ -172,6 +172,8 @@ function media(q: string, f: Form): boolean {
       const k = m[1]!;
       const v = m[2]!;
       if (k === 'max-width') return f.w <= parseFloat(v);
+      // 564차: 760~999 폭 도구 막대의 글 접기
+      if (k === 'min-width') return f.w >= parseFloat(v);
       if (k === 'max-height') return f.h <= parseFloat(v);
       if (k === 'pointer') return (v === 'coarse') === f.coarse;
       if (/^(display-mode|prefers-color-scheme|prefers-reduced-motion|prefers-contrast|forced-colors)$/.test(k)) return false;

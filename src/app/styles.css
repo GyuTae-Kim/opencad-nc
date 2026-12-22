@@ -804,6 +804,13 @@ table.grid button.linkish {
 /* 561차: 전체 보기(코어)는 3D 보기 칸 전체에 맞춰 휴대폰 가로에서 경로 아래쪽 74px이 띠 밑에 있었다 — 띠가 떠 있는 동안 그림 칸을 띠 위까지로 줄여 전체 보기·F·표준 뷰·뷰 큐브·
    첫 맞춤이 모두 보이는 자리에 맞는다(시트가 열릴 때와 같은 길). 코어가 칸에 inset: 0을 직접 적어 !important.
    562차: 모든 폭에서 — 세로로 긴 경로(선반)는 세로 휴대폰과 넓은 화면(패널을 닫고 재생)에서도 아래 100px쯤이 띠(118px·판재 102px) 밑이었다. 전체 보기를 보던 중이면 다시 맞춘다(doc-late.ts showStrip) */
+/* 564차: 측정 띠도(좁은 화면·터치에서만 보인다) — 844×390에서 전체 보기로 맞춘 선반 경로의 아래 52px이 띠 밑이라 그 점을 누를 수 없었다. 안내 한 줄 높이(52px + 틈)만큼.
+   재생 띠가 함께 뜨면 아래 규칙이 이긴다 */
+@media (max-width: 759.98px), (pointer: coarse) {
+  .view:has(> .measure-bar:not([hidden])) > .v3d {
+    bottom: 70px !important;
+  }
+}
 .view:has(> .play-strip:not([hidden])) > .v3d {
   bottom: 128px !important;
 }
@@ -2141,6 +2148,18 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (max-width: 1089.98px) {
   .toolbar:lang(de) > .wide-only .lbl { display: none; }
+}
+/* 564차: 760~999 폭(태블릿 세로·반쪽 창)도 같은 두 방법으로 — 영어 984·일본어 912·독일어 896·한국어 841px(틈 빼고)이 들어 네 언어 모두 두 줄이었다.
+   안쪽 여백은 모두, 원근·그리기·PNG 저장의 글은 영어·일본어는 999, 중국어는 879, 그 밖은 819px부터 접고, 묶음 사이 세로줄은 819(독일어 879)px부터 뺀다. 독일어 830px 아래는 두 줄 그대로(남은 글은 「전체 보기」처럼 이름이 보여야 하는 단추) */
+@media (min-width: 760px) and (max-width: 999.98px) {
+  .toolbar .tbtn { padding-inline: 5px; }
+  .toolbar:is(:lang(en), :lang(ja)) > .wide-only .lbl { display: none; }
+}
+@media (min-width: 760px) and (max-width: 879.98px) {
+  .toolbar:lang(de) > .tb-sep, .toolbar:lang(zh) > .wide-only .lbl { display: none; }
+}
+@media (min-width: 760px) and (max-width: 819.98px) {
+  .toolbar > .wide-only .lbl, .toolbar > .tb-sep { display: none; }
 }
 
 /* 기계·읽기 설정: 숫자 칸(축 셋은 한 줄) */

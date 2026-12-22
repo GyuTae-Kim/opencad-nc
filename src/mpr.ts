@@ -8,7 +8,7 @@
  * - `]n` 윤곽 n: `$Em` 요소 머리 + 종류 줄(KP 점·KL 선·KA 호·KR 둥글리기·KF 모따기·KSL/KSA 나눔) + `X=…` 값.
  *   `.X=` 처럼 점으로 시작하는 값은 woodWOP가 계산해 둔 값(외부 프로그램이 쓴 파일은 틀릴 수 있어 검산에만 쓴다)
  * - `<번호 \이름\` 가공 매크로: 100 WerkStck(LA·BR·DI), 101 Kommentar·152 Grafischer Kommentar(그림 주석 — 543차), 102 BohrVert, 103 BohrHoriz,
- *   105 Konturfraesen, 109 Nuten, 112 Tasche(사각 포켓 — XA·YA 중심, LA·BR 크기, WI 각, RD 모서리 반지름: 실제 파일로 확인),
+ *   105 Konturfraesen(깊이 ZA는 판 아랫면에서 잰 높이, SM=1이면 윗면에서 잰 깊이 — 564차), 109 Nuten, 112 Tasche(사각 포켓 — XA·YA 중심, LA·BR 크기, WI 각, RD 모서리 반지름: 실제 파일로 확인),
  *   113 Unterflur-Fraesen(아래쪽 윤곽 — 105와 같은 값으로 아랫면에서 위로 ZA: 실제 파일로 추정), 131 UfluBohr(아래쪽 드릴 장치 — 아랫면에서 위로),
  *   181 FreiFormTasche(자유 형상 포켓 — EA가 가리키는 닫힌 윤곽 안을 깊이 |TI|로. TI가 음수면 아랫면에서 위로: 실제 파일로 추정),
  *   188 Easyedge(엣지 밴딩 — 공개 명세가 없어 실제 파일로 추정: 윤곽 구간 EA..EE의 판 옆면에 두께 DK의 띠) …
@@ -1206,7 +1206,9 @@ function contourOp(
   op.startElement = c.elements[i0]!.index;
   op.endElement = c.elements[i1]!.index;
   const path = sectionPath(c, i0, i1);
-  // 깊이: ZA="@d" → 윤곽 Z에서 d 더 깊게, ZA·TI 수 → 윗면에서 그만큼 아래(평면 윤곽)
+  // 깊이: ZA="@d" → 윤곽 Z에서 d 더 깊게, TI 수 → 윗면에서 그만큼 아래(평면 윤곽)
+  // 564차: ZA 수는 판 아랫면(Z 0)에서 잰 높이다 — 0이면 관통, 음수는 아랫면 밑까지. SM="1"일 때만 윗면에서 잰 깊이. 전에는 늘 윗면에서 잰 깊이로 읽어
+  // 관통(ZA=0)이 판 윗면에, 두께 18에 높이 10(깊이 8)이 깊이 10에 그려졌다. 공개 설명서는 못 찾았고 실제 파일로 정했다(README 「woodWOP MPR」 564차)
   // d도 다른 값처럼 식으로 계산(변수·식·판 한도) — 못 읽으면 경고하고 윤곽 Z 그대로(393차: 전에는 경고 없이 0·무한)
   // 541차: 아래쪽 윤곽(113)은 아랫면(Z 0)에서 위로 — 수는 아랫면에서 그만큼 위, "@d"는 윤곽 Z에서 d 위(더 깊게)
   const za = (p.ZA ?? '').trim();
@@ -1214,14 +1216,19 @@ function contourOp(
     const d = expr(za.slice(1), `${base.macro} ZA`);
     if (d !== undefined) for (const q of path) q.z += fromBottom ? d : -d;
   } else {
-    const depth = za !== '' ? num('ZA') : num('TI');
-    if (depth !== undefined) for (const q of path) q.z = fromBottom ? depth : thick - depth;
+    const v = za !== '' ? num('ZA') : num('TI');
+    const up = fromBottom || (za !== '' && (p.SM ?? '').trim() !== '1');
+    if (v !== undefined) for (const q of path) q.z = up ? v : thick - v;
   }
   op.path = path;
   // 아랫면 가공: 면을 적어 장면은 아랫면에서 경로까지 깊이 표시를 긋고 깎기는 「아랫면 가공」으로 빼며, 가공 탭에 깊이를 보인다
   if (fromBottom) {
     op.face = 'bottom';
     if (path[0]!.z > 0) op.depth = path[0]!.z;
+  } else {
+    // 564차: 윗면 윤곽도 가공 탭에 깊이(윗면에서 가장 낮은 경로까지). 면(face)은 적지 않는다 — 장면은 전처럼 윗면에서 깊이 표시를 긋는다
+    const deep = thick - minOf(path.map((q) => q.z));
+    if (thick > 0 && deep > 1e-9) op.depth = deep;
   }
   return op;
 }

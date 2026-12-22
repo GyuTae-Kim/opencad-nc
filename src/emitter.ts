@@ -305,9 +305,10 @@ export class NcEmitter {
 
   /**
    * 축별 허용 범위(작업 좌표) 밖으로 가는 이동을 경고(축·방향마다 한 문구, 줄은 모두 남긴다). 기계 좌표 쪽 추정 이동은 빼고.
-   * 563차: 원호는 끝점만이 아니라 지나는 곳까지(arcIdx) — 전에는 끝점만 보아 최댓값 30에서 X40까지 도는 온 원이 경고 없이 지나갔다
+   * 563차: 원호는 끝점만이 아니라 지나는 곳까지(arcIdx) — 전에는 끝점만 보아 최댓값 30에서 X40까지 도는 온 원이 경고 없이 지나갔다.
+   * 564차: 첫 위치 결정은 값이 정해진 축(axes)만 — 전에는 그리지 않는 이동이라 첫 `G0 X600`이 최댓값 500을 넘어도 그 줄에서 알리지 않고 그 자리에 머무는 다음 줄에서 알렸다
    */
-  private checkLimits(x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number): void {
+  private checkLimits(x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number, axes = 7): void {
     const lim = this.limits!;
     if (this.machHigh !== 0 || extraFlags & FLAG_MACHINE_EST) return;
     const e = [x, y, z];
@@ -320,6 +321,7 @@ export class NcEmitter {
     const tol = this.displayInch ? 0.0005 : 0.01;
     const k = this.displayInch ? 25.4 : 1;
     for (let a = 0; a < 3; a++) {
+      if (!(axes & (1 << a))) continue;
       // 562차: 선반의 X는 지름끼리(전에는 반지름과 견줘 최댓값 100에서 X150이 경고 없이 지나갔다). 563차: 늘 지름으로 — 프로그램 가운데의 DIAMOF·G8로 설정 값의 뜻이 바뀌지 않게.
       // 글에도 지름 기호를 붙이고(좌표 글 「25(Ø50)」과 같은 꼴), 인치 문서는 칸에 넣은 mm 값을 함께 적는다
       const dia = this.latheMode && a === 0;
@@ -704,7 +706,10 @@ export class NcEmitter {
       if (d.length >= 2 && new Set(d.map((v) => Math.abs(v).toFixed(9))).size > 1) return this.emitDogleg(x, y, z, line, extraFlags);
     }
     const p = this.pos;
+    // 564차: 첫 위치 결정에서 값이 정해진 축(앞 자리를 몰라 그리지 않는 이동도 끝점은 안다 — 아래에서 허용 범위를 본다)
+    let set = 0;
     if (this.known !== 7 && this.mb.count === 0) {
+      if (this.limits) set = ((x !== p[0] ? 1 : 0) | (y !== p[1] ? 2 : 0) | (z !== p[2] ? 4 : 0)) & ~this.known;
       if (!(this.known & 1)) p[0] = x;
       if (!(this.known & 2)) p[1] = y;
       if (!(this.known & 4)) p[2] = z;
@@ -720,7 +725,10 @@ export class NcEmitter {
     p[0] = x;
     p[1] = y;
     p[2] = z;
-    if (len < 1e-12) return false;
+    if (len < 1e-12) {
+      if (set) this.checkLimits(x, y, z, line, extraFlags, arcIdx, set);
+      return false;
+    }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
     const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags, wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
@@ -1436,10 +1444,12 @@ export class NcEmitter {
 
   /**
    * 563차: 반경 보정을 켜는 첫 평면 이동이나 끄는 블록의 이동이 원호인 곳을 알린다. Fanuc 알람 034(「ONLY G00/G01 ALLOWED IN STUP/EXT BLK」 — 검색 요지)라
-   * 그 줄에서 멈추는데, 전에는 보정 경로를 켜 보지 않으면 말이 없었다. LinuxCNC는 원호로 들어가기를 받고 다른 방언은 접근 원호 명령(G247·APPR CT)이 따로 있어 보지 않는다
+   * 그 줄에서 멈추는데, 전에는 보정 경로를 켜 보지 않으면 말이 없었다. LinuxCNC는 원호로 들어가기를 받고 Heidenhain은 APPR CT가 따로 있고 원호 블록을 막는다는 글을 못 찾아 보지 않는다.
+   * 564차: Siemens도 — 기능 설명서 W1 「selection … only permitted in a program block with G0 … or G1」(직접 읽음), 해제도 같은 규칙(검색 요지). 접근 명령(G247 등)은 직선으로 그려 걸리지 않는다
    */
   private compArcEnds(moves: NcMoves, dialect: NcDialect): void {
-    if (dialect !== 'fanuc' && dialect !== 'haas' && dialect !== 'iso') return;
+    const sie = dialect === 'siemens';
+    if (!sie && dialect !== 'fanuc' && dialect !== 'haas' && dialect !== 'iso') return;
     const evs = this.compEvents;
     const on = (e: CompEvent | undefined): boolean => e?.side === 1 || e?.side === 2;
     const arc = (i: number): boolean => i < moves.count && moves.kind[i] === MOVE_ARC && !(moves.flags[i]! & FLAG_CYCLE);
@@ -1447,7 +1457,7 @@ export class NcEmitter {
       const ev = evs[j]!;
       let i = ev.move;
       if (!on(ev)) {
-        if (on(evs[j - 1]) && arc(i) && moves.line[i] === ev.line) this.w.add('반경 보정을 끄는(G40) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', ev.line);
+        if (on(evs[j - 1]) && arc(i) && moves.line[i] === ev.line) this.w.add(sie ? '반경 보정을 끄는(G40) 이동이 원호 — Siemens는 직선(G0·G1)이 아니면 알람' : '반경 보정을 끄는(G40) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', ev.line);
         continue;
       }
       if (on(evs[j - 1])) continue;
@@ -1456,7 +1466,7 @@ export class NcEmitter {
       const p = moves.points;
       // 평면 안에서 움직이지 않는 이동(Z만)은 건너뛴다
       while (i < end && moves.kind[i] !== MOVE_ARC && Math.hypot(p[i * 3 + 3 + a0]! - p[i * 3 + a0]!, p[i * 3 + 3 + a1]! - p[i * 3 + a1]!) < 1e-9) i++;
-      if (i < end && arc(i)) this.w.add('반경 보정을 켜는(G41·G42) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', moves.line[i]!);
+      if (i < end && arc(i)) this.w.add(sie ? '반경 보정을 켜는(G41·G42) 이동이 원호 — Siemens는 직선(G0·G1)이 아니면 알람' : '반경 보정을 켜는(G41·G42) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', moves.line[i]!);
     }
   }
 

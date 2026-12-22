@@ -36,6 +36,8 @@ describe('측정 안내(휴대폰·터치)', () => {
   it('결과 글: 거리(단위)와 dx·dy·dz', () => {
     expect(measureLines({ distance: 50, dx: 30, dy: -40, dz: 0 }, 'mm')).toEqual({ value: '50 mm', axes: 'dx 30 · dy -40 · dz 0' });
     expect(measureLines({ distance: 1.23456, dx: 1.23456, dy: 0, dz: 0 }, '')).toEqual({ value: '1.235', axes: 'dx 1.235 · dy 0 · dz 0' });
+    // 564차: 선반은 dx에 지름 차도(좌표 글 「10(Ø20)」과 같은 꼴 — Ø20 → Ø30이 「dx 5」였다)
+    expect(measureLines({ distance: 5, dx: 5, dy: 0, dz: 0 }, 'mm', true)).toEqual({ value: '5 mm', axes: 'dx 5(Ø10) · dy 0 · dz 0' });
   });
 
   it('새 안내 글은 네 언어 모두 번역이 있다', () => {

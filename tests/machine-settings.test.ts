@@ -68,7 +68,7 @@ describe('허용 범위', () => {
     const over = (text: string, dialect: 'fanuc' | 'linuxcnc' | 'siemens'): number[] | undefined =>
       parseGcode(text, { dialect, lathe: true, machine: { limitsMm: { min: [null, null, null], max: [100, null, null] } } }).warningItems?.find((w) => w.text.includes('X가 허용 범위 최댓값 Ø100보다 큰 곳으로 이동'))?.lines;
     const text = `G21 G18\nG0 X90. Z5.\nG0 X150.\nG0 X40.`;
-    expect([over(text, 'fanuc'), over(text, 'linuxcnc'), over(`G7\n${text}`, 'linuxcnc'), over(text.replace('X150.', 'X100.'), 'fanuc')]).toEqual([[2], [2], [3], undefined]);
+    expect([over(text, 'fanuc'), over(text, 'linuxcnc'), over(`G7\n${text}`, 'linuxcnc'), over(text.replace('X150.', 'X100.'), 'fanuc')]).toEqual([[2], [1, 2], [3], undefined]);
     // 563차: 가운데의 DIAMOF·G8 뒤에도 지름끼리(고치기 전 반지름 75와 100을 견주어 알림 없음), 반지름 40(지름 80)은 안
     expect(over(`G71 G90 G18 DIAMON\nG0 X90 Z5\nDIAMOF\nG0 X75\nG0 X40`, 'siemens')).toEqual([3]);
     expect(over(`G7\nG21 G18\nG0 X90 Z5\nG8\nG0 X75\nG0 X40`, 'linuxcnc')).toEqual([4]);
@@ -84,6 +84,22 @@ describe('허용 범위', () => {
     expect(over('G3 X10 I5 F100', [null, 4, null])).toEqual([]);
     // 인치 문서는 넷째 자리와 칸에 넣은 mm 값(고치기 전 「1.181」 — 30 mm를 넣었는데)
     expect(over('G1 X2 F10', [30, null, null], 'G20')).toEqual(['3번 줄: X가 허용 범위 최댓값 1.1811(30 mm)보다 큰 곳으로 이동']);
+  });
+});
+
+describe('첫 위치 결정의 허용 범위(564차)', () => {
+  const over = (body: string, max: [number | null, number | null, number | null], min: [number | null, number | null, number | null] = [null, null, null], dialect: 'fanuc' | 'siemens' = 'fanuc') =>
+    (parseGcode(`G21 G90 G17\n${body}`, { dialect, machine: { limitsMm: { min, max } } }).warningItems ?? []).filter((w) => w.text.includes('허용 범위')).map((w) => [w.text.slice(0, 1), w.lines]);
+  it('앞 자리를 모르는 첫 G0의 끝점이 범위 밖이면 그 줄에서 알린다(고치기 전 셋째 줄부터)', () => {
+    expect(over('G0 X600 Y10\nG0 Z5\nG1 Z-1 F100', [500, null, null])).toEqual([['X', [1, 3]]]);
+    expect(over('G0 X10\nG0 Y600\nG0 Z600', [null, 500, 500])).toEqual([['Y', [2]], ['Z', [3]]]);
+    expect(over('G0 X-20 Y0 Z5', [null, null, null], [-10, null, null], 'siemens')).toEqual([['X', [1]]]);
+    // 전에 찾던 것(둘째 이동부터)은 그대로
+    expect(over('G0 X0 Y0 Z5\nG1 X600 F100', [500, null, null])).toEqual([['X', [2]]]);
+  });
+  it('가드: 적지 않은 축은 모르는 자리라 알리지 않고(최솟값 10에 Z를 안 적은 첫 줄), 범위 안이면 없음', () => {
+    expect(over('G0 X50 Y50', [500, 500, 500], [10, 10, 10])).toEqual([]);
+    expect(over('G0 X50 Y50 Z50\nG1 X60 F100', [500, 500, 500], [10, 10, 10])).toEqual([]);
   });
 });
 

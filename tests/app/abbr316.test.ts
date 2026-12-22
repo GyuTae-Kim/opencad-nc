@@ -97,7 +97,11 @@ const LWT = '판 정보(길이·폭·두께)';
 const PROG = ['G21 G17 G90 G55', 'T7 M6 (T7 D=6. FLAT END MILL)','S2500 M3', 'M8', 'G0 X0 Y0 Z10', 'G43 H7 Z5', 'G1 Z-1 F300', 'G41 D7 X10 Y0', 'G2 X20 Y10 I0 J10', 'G40 G1 X30', 'G91 G1 X5', 'G90', 'M5', 'M30'].join('\n');
 const ARC_LINE = 8;
 /** 판재 하나(공작물 600 × 400 × 19)·수직 구멍 하나 — buttons286 표본 꼴 */
-const MPR = ['[H', 'VERSION="4.0 Alpha"', '_BSX=600', '_BSY=400', '_BSZ=19', '', '<100 \\WerkStck\\', 'LA="600"', 'BR="400"', 'DI="19"', '', '<102 \\BohrVert\\', 'XA="100"', 'YA="100"', 'TI="10"', 'DU="8"', ''].join('\n');
+const MPR = ['[H', 'VERSION="4.0 Alpha"', '_BSX=600', '_BSY=400', '_BSZ=19', '', '<100 \\WerkStck\\', 'LA="600"', 'BR="400"', 'DI="19"', '', '<102 \\BohrVert\\', 'XA="100"', 'YA="100"', 'TI="10"', 'DU="8"', '',
+  // 564차: 홈(폭)·포켓(크기)·윤곽(깊이 — ZA는 아랫면에서 잰 높이라 19 − 7 = 12)의 값 칸
+  '<109 \\Nuten\\', 'XA="0"', 'YA="200"', 'XE="600"', 'YE="200"', 'NB="4"', 'TI="8"', '',
+  '<112 \\Tasche\\', 'XA="300"', 'YA="300"', 'LA="100"', 'BR="50"', 'TI="6"', '',
+  '<105 \\Konturfraesen\\', 'EA="1:0"', 'EE="1:1"', 'ZA="7"', 'TNO="101"', ''].join('\n').replace('<100', ']1\n$E0\nKP\nX=20\nY=20\nZ=0\n\n$E1\nKL\nX=500\nY=20\n\n<100');
 
 // ───────────────────────── 소스 글 표 ─────────────────────────
 
@@ -122,7 +126,7 @@ const ABBR: readonly Abbr[] = [
   ['A15', 'BLK FORM·TOOL CALL·L·C·CR·CT·FK·Q', 'src/app/app.ts', "'BLK FORM 공작물, TOOL CALL", '셈 밖 — Heidenhain 낱말'],
   ['A16', '노즈 R', 'src/app/panel-info.ts', '노즈 R(mm)`', '지킴 — 묶음 풀이 줄 「노즈 반지름」'],
   ['A17', '모서리 R', 'src/app/sim.ts', "label(isBull ? '모서리 R'", '둠 — 한국 현장 표기(다른 언어는 풀어 씀)'],
-  ['A18', 'dx·dy·dz', 'src/app/doc-late.ts', '· dx ${fmtNum(m.dx)}', '둠 — 수학 표기, 둘레 글 「거리」'],
+  ['A18', 'dx·dy·dz', 'src/app/doc-late.ts', '· dx ${fmtX(m.dx, d.nc?.lathe)}', '둠 — 수학 표기, 둘레 글 「거리」'],
   ['A19', 'H·D(번호 확인)', 'src/app/panel-info.ts', "check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D", '지킴 — 칸 풍선 글'],
   ['A20', 'G54·G28·G53·M91(설정 칸 이름)', 'src/app/panel-info.ts', "tri('G54 원점의 기계 좌표(mm)'", '지킴 — 칸 이름 자체'],
   ['A21', '선반 G 코드 체계 A/B/C', 'src/app/panel-info.ts', "'Fanuc 선반 G 코드 체계 — A:", '지킴 — 고르기 풍선 글'],
@@ -349,6 +353,8 @@ describe('316차 약어·전문 용어 풀이(WCAG 3.1.4·3.1.3 — AAA 판단 �
     api.setPanelTab('ops');
     await until(() => [...root.querySelectorAll('.panel-body .prop-row .k')].some((k) => k.textContent === '크기(L × W × T)'));
     audit('판재 · 가공 탭', bad, seen);
+    // 564차: 전에는 홈 폭·포켓 크기·윗면 윤곽 깊이가 어디에도 없었다(「깊이 8」·「깊이 6」·「T101」)
+    expect([...root.querySelectorAll('.panel-body table.grid tbody tr')].map((tr) => tr.children[3]!.textContent)).toEqual(['Ø8 · 깊이 10 · 1개', '깊이 8 · 폭 4', '깊이 6 · 100 × 50', '깊이 12 · T101']);
     const lwt = [...root.querySelectorAll('.panel-body .prop-row .k')].find((k) => k.textContent === '크기(L × W × T)')!;
     if (lwt.getAttribute('title') !== LWT) bad.push(`가공 탭: 「크기(L × W × T)」 칸 이름 풍선 글 「${lwt.getAttribute('title')}」(기대 「${LWT}」)`);
 

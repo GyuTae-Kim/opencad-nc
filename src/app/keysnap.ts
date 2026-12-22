@@ -143,7 +143,8 @@ const num = (v: number): string => fmtNum(v).replace(/,/g, '');
 /**
  * 측정 모드 알림의 점 좌표·거리 글(61차 — 코어 0.56.0 formatNumber): 코어 기본(장면 크기를 따라 자릿수가 바뀌는 측정 글 자릿수) 대신 제어기 위치 표시처럼
  * 고정 소수 셋째 자리(인치 넷째)로. 고르기 모드는 앱 글(pickSpeech)이 그대로 num을 쓴다. 코어는 formatNumber를 주면 거리에 단위를 붙이지 않아 코어 단위 글을 잇는다.
- * 563차: 선반(lathe)은 점의 X에 지름도(화면 글 「25(Ø50)」 — format.ts fmtX. 읽는 글이라 기호 대신 낱말로) — 전에는 반지름만 읽어 X50. 자리가 「X 25」였다
+ * 563차: 선반(lathe)은 점의 X에 지름도(화면 글 「25(Ø50)」 — format.ts fmtX. 읽는 글이라 기호 대신 낱말로) — 전에는 반지름만 읽어 X50. 자리가 「X 25」였다.
+ * 564차: 두 점의 X 차(dx)도 같은 꼴 — 화면 측정 글 「dx 5(Ø10)」과 같게
  */
 const withDia = (r: string, d: string): string => `${r}(${uiText('지름')} ${d})`;
 export function keySnapNumber(units: string | undefined, lathe = false): KeySnapNumberFn {
@@ -157,7 +158,7 @@ export function keySnapNumber(units: string | undefined, lathe = false): KeySnap
   return (v, core) => {
     if (!Number.isFinite(v)) return core.text;
     const t = fixed(v);
-    if (lathe && core.kind === 'x') return withDia(t, fixed(v * 2));
+    if (lathe && (core.kind === 'x' || core.kind === 'dx')) return withDia(t, fixed(v * 2));
     return core.kind === 'distance' && core.unit ? `${t} ${core.unit}` : t;
   };
 }

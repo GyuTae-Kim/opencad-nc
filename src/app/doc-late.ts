@@ -286,7 +286,7 @@ export function selectionSummary(d: NcDoc | null, measuring = false, touch = fal
   const u = unitLabel(d.scene.units);
   if (d.measure) {
     const m = d.measure;
-    return [`거리 ${fmtNum(m.distance)}${u ? ` ${u}` : ''} · dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`];
+    return [`거리 ${fmtNum(m.distance)}${u ? ` ${u}` : ''} · dx ${fmtX(m.dx, d.nc?.lathe)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`];
   }
   if (measuring) return [statusMeasureHint(touch)];
   const p = d.pick;
@@ -360,7 +360,7 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
   }
   if (d.measure) {
     const m = d.measure;
-    lines.push(h('div', {}, h('b', {}, '거리 '), `${fmtNum(m.distance)} ${u}`, h('span', { class: 'dim' }, ` · dx ${fmtNum(m.dx)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`)));
+    lines.push(h('div', {}, h('b', {}, '거리 '), `${fmtNum(m.distance)} ${u}`, h('span', { class: 'dim' }, ` · dx ${fmtX(m.dx, d.nc?.lathe)} · dy ${fmtNum(m.dy)} · dz ${fmtNum(m.dz)}`)));
     // 붙잡은 종류(이름마다 따로 번역되게 조각으로)
     const sp = snapPair(m);
     if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1]), ...(sp[2] ? [' · ', h('span', {}, '잠금')] : [])));
