@@ -8,7 +8,8 @@
  */
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_FEED, type NcTool } from '../model';
 import type { PanelSimSource } from './panel';
-import { resolveTool, fileTool, toolHintsFromSource, type SimToolRow, type SimToolTable } from './tool';
+import type { SimHits } from './protocol';
+import { bodySeen, resolveTool, fileTool, toolBodies, toolHintsFromSource, type SimToolRow, type SimToolTable } from './tool';
 
 export type SimBlockCode = 'panel' | 'panel-none' | 'lathe' | 'rotary' | 'tilt' | 'tool-axis' | 'no-cut';
 
@@ -219,6 +220,46 @@ export function rapidEventRows(
   for (const e of events) add(e.move, e.depth);
   if (more) for (let i = 0; i < more.move.length; i++) add(more.move[i]!, more.depth[i]!);
   return { rows: [...byLine.values()], skipped: skipped.size };
+}
+
+/** 576차: 자루(0)·홀더(1)가 소재에 닿은 줄 — 같은 줄·공구·쪽은 한 줄로(처음 이동, 가장 깊은 깊이와 그 자리) */
+export interface BodyHitRow {
+  move: number;
+  line: number;
+  tool: number;
+  part: 0 | 1;
+  depth: number;
+  at: [number, number, number];
+}
+
+/** 576차: 닿은 이동 → 줄(이동 차례) */
+export function bodyHitRows(hits: SimHits | null, lineOfMove: ArrayLike<number>, toolOfMove: ArrayLike<number>): BodyHitRow[] {
+  const by = new Map<string, BodyHitRow>();
+  for (let i = 0; i < (hits?.move.length ?? 0); i++) {
+    const move = hits!.move[i]!;
+    const part = hits!.part[i] as 0 | 1;
+    const depth = hits!.depth[i]!;
+    const at: BodyHitRow['at'] = [hits!.at[i * 3]!, hits!.at[i * 3 + 1]!, hits!.at[i * 3 + 2]!];
+    const [line, tool] = [lineOfMove[move] ?? -1, toolOfMove[move] ?? -1];
+    const key = `${line}/${tool}/${part}`;
+    const cur = by.get(key);
+    if (!cur) by.set(key, { move, line, tool, part, depth, at });
+    else if (depth > cur.depth) Object.assign(cur, { depth, at });
+  }
+  return [...by.values()];
+}
+
+/** 576차: 자루·홀더마다 — 보는 공구 수, 치수가 없어 보지 않는 공구 수, 칸(cell)이 커서 보지 못하는 공구 수 */
+export function bodyCoverage(rows: readonly SimToolRow[], cell: number): Record<'seen' | 'blank' | 'coarse', [number, number]> {
+  const out = { seen: [0, 0], blank: [0, 0], coarse: [0, 0] } as Record<'seen' | 'blank' | 'coarse', [number, number]>;
+  for (const r of rows) {
+    const bodies = toolBodies(r.tool);
+    for (const part of [0, 1] as const) {
+      const b = bodies.find((x) => x.part === part);
+      out[!b ? 'blank' : bodySeen(b.r, cell) ? 'seen' : 'coarse'][part]++;
+    }
+  }
+  return out;
 }
 
 /** 이동이 쓰는 공구 번호(처음 나온 차례, -1 = 공구 없음) */

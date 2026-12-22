@@ -215,6 +215,7 @@ const FIXED: [string, string, string][] = [
   ['app/doc-late.ts', 'Math.hypot(...c.map((v, a) => m.points[t.move[b]!', '축 셋(나눈 원호의 반지름 — 574차)'],
   ['app/compare-ui.ts', 'Math.max(...all.max.map((m, a) =>', '축 셋(575차)'],
   ['app/compare-ui.ts', 'parts.push(...this.valueParts(', '값 다섯 이하(이송·회전수·보정·길이 번호·냉각 — 575차)'],
+  ['app/compare-ui.ts', "'그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, a), this.lineList(1, b)]", '목록 둘 이하(두 프로그램 — 576차)'],
   ['app/tangent.ts', 'const l = Math.hypot(...u);', '축 셋(나눈 원호의 반지름 — 575차)'],
   ['app/snap.ts', 'const grow = (1 + Math.hypot(...e.map(', '축 셋(나눈 원호의 끝 반지름 비 — 574차)'],
   ['app/refine.ts', 'if (Math.max(...ds) - Math.min(...ds)', '[lo, 가운데, hi] 셋'],

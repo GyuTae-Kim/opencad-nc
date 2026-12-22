@@ -31,6 +31,8 @@ export interface NcOpenOptions {
   integerUnits?: boolean;
   /** 회전축 A·B·C 감기(G-code) */
   rotary?: boolean;
+  /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
+  turns?: boolean;
   /** 꺼진 가공도 그리기(MPR·PGI·XML) */
   mprDisabled?: boolean;
   /** 기계·읽기 설정(앱 설정에서 덧붙인다): '/' 블록 건너뛰기, H·D 번호 확인, 기계 설정(mm) */
@@ -96,6 +98,8 @@ export interface NcPayload {
   };
   /** 프로그램이 값을 준 공구 길이 보정 — [이동 번호, H 번호, 길이]를 이어 적음(model.ts hLengths) */
   hLengths?: number[];
+  /** 회전축 낱말(model.ts NcProgram.turns — NcOpenOptions.turns로 읽을 때만) */
+  turns?: Float64Array;
   /** 호 표(중심·평면·중심각) */
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   /** 이동마다 끝난 시각(초, 누적) */

@@ -306,6 +306,12 @@ const SITES: readonly Site[] = [
     render: (v) => TRACK.filter((_t, i) => !(i === 0 && v === '끌어온 점 나란한 선')).map((t) => `${t} · ${v} 위`),
   },
   {
+    file: 'app/sim.ts',
+    template: '{0}({1})',
+    why: '576차 — 깎기 탭 자루·홀더 치수 표 머리(칸마다 번역층 통째). 값마다 틀 열쇠 「날 길이({0})」 …',
+    render: (v) => [`${v}(mm)`, `${v}(inch)`],
+  },
+  {
     file: 'app/compare-ui.ts',
     template: '{0} · {1}',
     why: '575차 — 견주기 탭 「G-code 형식 · 단위」 두 값(칸마다 번역층 통째 — change). 나눔 글 조각 통째 열쇠',
@@ -339,7 +345,7 @@ const SIDES = [' (뒷면)', ' (앞면)', ' (오른쪽면)', ' (왼쪽면)'];
 describe('템플릿에 끼운 한국어 이름 표 값(376차)', () => {
   const all = nameSlots(ALL);
 
-  it('셈: 날 이름 표 값 자리 19는 SITES와 같다 — 새 자리는 uiText로 옮겨 끼우거나 통째 열쇠와 함께 SITES에', () => {
+  it('셈: 날 이름 표 값 자리 20은 SITES와 같다 — 새 자리는 uiText로 옮겨 끼우거나 통째 열쇠와 함께 SITES에', () => {
     const raw = all.filter((s) => !s.wrapped);
     const found = new Map<string, number>();
     for (const s of raw) found.set(key(s.file, s.template), (found.get(key(s.file, s.template)) ?? 0) + 1);
@@ -348,7 +354,7 @@ describe('템플릿에 끼운 한국어 이름 표 값(376차)', () => {
     const count = [...listed].filter(([k, n]) => (found.get(k) ?? 0) !== n).map(([k, n]) => `${k}: ${found.get(k) ?? 0}(기대 ${n})`);
     expect(bad, `SITES 밖 날 이름 표 값 자리 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
     expect(count, `자리 수가 다른 SITES 줄 ${count.length}\n${count.join('\n')}`).toEqual([]);
-    expect(raw.length).toBe(19);
+    expect(raw.length).toBe(20);
   });
 
   it('SITES: 닿는 값마다 실제 길(번역층 글 통째)로 영어·독일어 한글 0 — 리드 grep 넷은 고치기 전에도 0, 판재 옆면 꼬리는 376차 통째 열쇠로 0', () => {

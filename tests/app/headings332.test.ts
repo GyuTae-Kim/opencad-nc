@@ -114,7 +114,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
   'src/app/panel-info.ts': ['h3'],
   'src/app/shortcuts.ts': ['h3', 'h2'],
-  'src/app/sim.ts': ['h3', 'h3', 'h4'],
+  // 576차: 자루·홀더가 닿은 줄 묶음 제목 하나 더
+  'src/app/sim.ts': ['h3', 'h3', 'h3', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -152,9 +153,9 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S5 패널 · 코드 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S6 패널 · 깎기 탭(끈 채)': {
-    heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」`,
-    // 공구 표(table.grid.sim-tools)는 이름을 묶음 제목 h3 「공구」에서 받는다
-    by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」'],
+    heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」 → h3 「자루·홀더 치수」`,
+    // 공구 표(table.grid.sim-tools)는 이름을 묶음 제목 h3 「공구」에서, 자루·홀더 치수 표(576차 table.grid.sim-bodies)는 h3 「자루·홀더 치수」에서 받는다
+    by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」', 'table.grid → h3 「자루·홀더 치수」'],
   },
   'S7 설정 메뉴(펼침)': { heads: H1, by: [] },
   'S8 단면 상자(비모달)': { heads: H1, by: [] },
@@ -312,7 +313,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 10·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 11·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

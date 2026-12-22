@@ -100,6 +100,8 @@ export interface GcodeOptions {
   latheSystem?: 'A' | 'B' | 'C' | 'auto';
   /** 회전축 감기(기본 꺼짐 — A·B·C는 무시하고 경고). true면 A→X, B→Y, C→Z 축 둘레 */
   rotary?: boolean | NcRotaryOptions;
+  /** 회전축 낱말을 NcProgram.turns에 적기(기본 false — 576차) */
+  turns?: boolean;
   /**
    * 소수점 없는 좌표 값을 최소 입력 단위로(Fanuc 매개변수 3401#0 DPI = 0 꼴, 기본 false): X·Y·Z·U·V·W·I·J·K·R·Q는
    * mm 0.001·inch 0.0001, A·B·C는 0.001도. 끄면 소수점 없는 큰 좌표가 많을 때 notices에 'integer-units'를 단다
@@ -1635,6 +1637,7 @@ export class Runner extends NcEmitter {
       this.w.add('선반 프로그램으로 보임 — 선반 모드로 읽으면 X를 지름으로 보고 선반 사이클을 그림');
     this.rotFeedLin = dialect === 'linuxcnc';
     if (opts.rotary) this.setRotary(opts.rotary === true ? {} : opts.rotary);
+    if (opts.turns) this.turnLog = [];
     // C 체계 선반은 G70/G71이 inch/mm(G20/G21은 단순 사이클)
     const unitsC = dialect === 'siemens' || this.latheSys === 'C';
     const pre = dialect === 'siemens' ? prescanSiemensUnits(src) : prescanUnits(src, this.latheSys === 'C');
@@ -2798,6 +2801,13 @@ export class Runner extends NcEmitter {
     if (rotGiven) {
       this.sawRotary = true;
       if (!this.rotAxis && !(nonModal === 680 && this.dialect === 'mach3')) this.w.add('회전축(A·B·C)은 무시함', line);
+    }
+    if (this.turnLog) {
+      const home = nonModal === 280 || nonModal === 300;
+      const code = home || nonModal < 0 || nonModal === 530 ? 0 : Math.floor(nonModal / 10);
+      if (rotGiven) this.logTurn([0, 1, 2].map((k) => (blk.has[k] ? blk.val[k]! + (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k) ? 0 : this.turnAt[k]!) : undefined)), code);
+      // 기준점으로: 적은 축은 중간점 각을 거쳐 0도로, 축을 하나도 적지 않으면 모든 축이
+      if (home && (rotGiven || (!axisGiven && this.turnAt.some((v) => v)))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)));
     }
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 

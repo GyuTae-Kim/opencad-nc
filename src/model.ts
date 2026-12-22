@@ -423,6 +423,11 @@ export interface NcProgram {
   rotaryAxes?: boolean;
   /** 프로그램이 G10으로 값을 준 공구 길이 보정을 켠 자리: [이동 번호, H 번호, 길이(표시 단위)]를 이어 적음(567차) */
   hLengths?: number[];
+  /**
+   * 회전축 낱말이 있는 블록마다 [이동 번호, A, B, C, 코드]를 이어 적음(576차 — 옵션 turns로 읽을 때만, 견주기가 쓴다). 각은 증분을 더한 프로그램 값(도, 적지 않은 축은 NaN),
+   * 이동 번호는 그 블록이 만들 이동(이동이 없으면 다음 이동), 코드는 0 = 그 각으로 돎 · 그 밖은 돌지 않고 값만 바꾸는 G 코드(92·52·10 …)
+   */
+  turns?: Float64Array;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
@@ -911,31 +916,133 @@ export function boxOf(b: Float64Array): Box3 | undefined {
   return { min: [b[0]!, b[1]!, b[2]!], max: [b[3]!, b[4]!, b[5]!] };
 }
 
-/** 주석에서 공구 지름·이름을 읽는다(예: "T1 D=6. CR=0. - FLAT END MILL", "6mm endmill", "1/4\" DRILL") */
+/** 공구 종류 낱말(수 바로 뒤에 오면 그 수가 공구 지름) */
+const TOOL_KIND = String.raw`(?:FLAT|BALL|BULL|END|E\/?M\b|DRILL|TAP|REAM|MILL|SPOT|CHAMF|CENTER|BORE|CUTTER|BIT|SLOT|FACE)`;
+/** 날 수("4 FLUTE" · "4FL" · "3-FLUTE") */
+const FLUTES = String.raw`\d+\s*-?\s*(?:FL|FLT|FLUTES?|Z|TEETH|TOOTH)\b`;
+/** 유니파이 나사의 산 수와 계열("-20 UNC", "-28 UNF 2B") */
+const UNIFIED = String.raw`-\d+\s*(?:UN[CFS]?|UNEF|N[CF])\b(?:[\s-]*\d[AB]\b)?`;
+const re = (s: string): RegExp => new RegExp(s, 'i');
+const KIND_NEXT = re(`^[\\s-]*(?:${FLUTES}[\\s.-]*)?(?:DIA|Ø|⌀|${TOOL_KIND})`);
+/** 인치 프로그램의 단위 없는 분수 뒤 공구 이름("1/2 ENDMILL" · "1/4-20 TAP") */
+const FRACTION_NEXT = re(`^[\\s-]*(?:${FLUTES}[\\s.-]*|\\d+\\s+)?${TOOL_KIND}`);
+const UNIFIED_NEXT = re(`^${UNIFIED}`);
+const FLUTES_LEFT = re(`^${FLUTES}`);
+const HAS_KIND = re(TOOL_KIND);
+const DIA_KEY = /(?:^|[^A-Z])(?:D|DIA|DIAM|DIAMETER|Ø|⌀)\s*[=:]?\s*$/i;
+/** "DIA. 10 ENDMILL" — 공구 낱말이 함께 있을 때만(프로그램 제목 "FLANGE DIA. 100"은 전처럼) */
+const DIA_DOT = /(?:^|[^A-Z])DIA\.\s+$/i;
+/** "TOOL - 1 DIA. OFF. - 41 LEN. - 1 DIA. - 10." — 칸마다 「이름 - 값」으로 적는 꼴의 지름(공구라는 글이 있을 때만) */
+const DIA_DASH = /(?:^|[^A-Z])DIA(?:M|METER)?\.?\s+-\s+$/i;
+
+/** 공구 주석 속 길이 하나: 값(적힌 단위), 단위, 분수인지, 자리와 앞·뒤 글(가까운 60자 — 수가 아주 많은 긴 주석도 한 번 훑는 일로) */
+interface CommentLength {
+  at: number;
+  end: number;
+  v: number;
+  unit?: 'mm' | 'inch';
+  frac: boolean;
+  before: string;
+  after: string;
+}
+
+/**
+ * 576차: 주석 속 수를 모두 — 대분수(1-1/2 · 1 1/2: 분모가 2·4·8…64이고 앞 수가 공구 번호가 아닐 때), 분수, 쉼표 소수(8,5 — 글자 바로 뒤(T1,5MM)나 날 수 앞(10,3 FLUTE)은
+ * 쉼표로 나눈 두 수)를 한 수로 읽고 바로 뒤 단위를 붙인다. 빈칸 뒤 따옴표가 이름을 열면("DRILL") 인치 표시가 아니다 — 분수 뒤와 인치 프로그램은 어느 쪽이든 인치라 그대로 둔다
+ */
+function commentLengths(t: string, mm: boolean): CommentLength[] {
+  const out: CommentLength[] = [];
+  const near = (i: number): string => t.slice(Math.max(0, i - 60), i);
+  const num = /(?:(\d+)(-|\s+))?(\d+)\s*\/\s*(\d+)|\d+(?:\.\d*)?|\.\d+/g;
+  for (let m = num.exec(t); m; m = num.exec(t)) {
+    let at = m.index;
+    let v: number;
+    const frac = m[4] !== undefined;
+    if (frac) {
+      v = +m[3]! / +m[4]!;
+      const whole = +(m[1] ?? 0);
+      const mixed = whole > 0 && v < 1 && [2, 4, 8, 16, 32, 64].includes(+m[4]!) && (m[2] === '-' || whole < 5) && !/(?:[A-Z#.]|\bNO\.?\s*|\bTOOL\s*|\d[-/])$/i.test(near(at));
+      if (mixed) v += whole;
+      else if (m[1]) at += m[1].length + m[2]!.length;
+      // 날짜(12/23/2026)·0으로 나누기
+      if (!Number.isFinite(v) || /[\d./]$/.test(near(at)) || t[num.lastIndex] === '/') continue;
+    } else {
+      v = parseFloat(m[0]);
+      const comma = /^,\d+/.exec(t.slice(num.lastIndex, num.lastIndex + 60));
+      const before = near(at);
+      if (comma && !m[0].includes('.') && (!/[A-Z#]\s*$/i.test(before) || DIA_KEY.test(before)) && !FLUTES_LEFT.test(t.slice(num.lastIndex + 1, num.lastIndex + 61))) {
+        v = parseFloat(`${m[0]}.${comma[0].slice(1)}`);
+        num.lastIndex += comma[0].length;
+      }
+    }
+    const rest = t.slice(num.lastIndex, num.lastIndex + 80);
+    const u = /^\s*(mm|in(?:ch(?:es)?)?(?![A-Z])|")/i.exec(rest);
+    const opens = mm && !!u && !frac && /^\s+"[A-Z가-힣][^"]*[A-Z가-힣][^"]*"/i.test(rest);
+    const unit = !u || opens ? undefined : u[1]!.toLowerCase() === 'mm' ? 'mm' : 'inch';
+    const skip = unit ? u![0].length : 0;
+    out.push({ at, end: num.lastIndex + skip, v, ...(unit ? { unit } : {}), frac, before: near(at), after: rest.slice(skip) });
+  }
+  return out;
+}
+
+/**
+ * 576차: 지름이 아닌 길이의 이름 — 2 = 지름일 수 없음(전체 길이 OAL · 날 길이 LOC · 모서리 CR …), 1 = 다른 길이가 지름으로 분명할 때만 물러남
+ * ("75MM LONG 10MM DRILL"의 75. "10MM LONG DRILL"은 10이 지름), 0 = 이름 없음. 이름이 두 수 사이에 있으면("1" LOC 1/2" EM") 어느 쪽 것인지 몰라 0
+ */
+function lengthName(c: CommentLength): 0 | 1 | 2 {
+  const b = /(?:^|[^A-Z])(OAL|LOC|LENGTH|LEN|L|STICK\s*-?\s*OUT|DEPTH|CR|CRAD|RAD|RADIUS|R|SHANK|SHK)(\s*[=:]\s*|\s*)$/i.exec(c.before);
+  if (b && (/[=:]/.test(b[2]!) || !/(?:\d|MM|IN|")\s*$/i.test(c.before.slice(0, b.index + b[0].indexOf(b[1]!))))) return /^SH/i.test(b[1]!) ? 1 : 2;
+  const a = /^\s*-?\s*(?:(LONG|LG|DEEP(?!\s*HOLE))\b|(REACH|SHANK|SHK)\b|(OAL|LOC|LENGTH|FLUTE\s+LENGTH)\b)(\s*[=:]?\s*[\d.])?/i.exec(c.after);
+  if (!a || (a[4] && !a[1])) return 0;
+  return a[3] ? 2 : 1;
+}
+
+/**
+ * 주석에서 공구 지름·이름을 읽는다(예: "T1 D=6. CR=0. - FLAT END MILL", "6mm endmill", "1/4\" DRILL").
+ * 576차: 지름은 차례로 — D=·DIA가 붙은 수 → 미터 나사 탭의 호칭(M8x1.25) → 볼의 R(지름의 반) → 인치 분수 → (인치 프로그램) 단위 없는 분수 + 공구 이름 →
+ * 단위가 붙은 첫 길이(전체 길이·자루처럼 다른 이름이 붙은 것은 뺀다) → "10.2 DIA DRILL". 뜻이 둘인 꼴은 전 답을 둔다
+ */
 export function toolInfoFromComment(text: string, units: 'mm' | 'inch'): { diameter?: number; name?: string } {
   const t = text.trim();
   if (!t) return {};
-  let diameter: number | undefined;
-  const conv = (v: number, u: string | undefined): number => {
-    const uu = (u ?? '').toLowerCase();
-    if (uu === 'mm' && units === 'inch') return v / 25.4;
-    if ((uu === '"' || uu === 'in' || uu === 'inch') && units === 'mm') return v * 25.4;
-    return v;
+  const all = commentLengths(t, units === 'mm');
+  const conv = (c: CommentLength): number => {
+    const u = c.frac ? 'inch' : c.unit;
+    return u === 'mm' && units === 'inch' ? c.v / 25.4 : u === 'inch' && units === 'mm' ? c.v * 25.4 : c.v;
   };
-  let m = /(?:^|[^A-Z])(?:D|DIA|DIAM|DIAMETER|Ø|⌀)\s*[=:]?\s*(\d+(?:\.\d*)?|\.\d+)\s*(mm|in|inch|")?/i.exec(t);
-  if (m) diameter = conv(parseFloat(m[1]!), m[2]);
-  if (diameter === undefined) {
-    m = /(\d+)\s*\/\s*(\d+)\s*("|in\b|inch)/i.exec(t);
-    if (m && +m[2]! !== 0) diameter = conv(+m[1]! / +m[2]!, m[3]);
+  let diameter: number | undefined;
+  const tool = HAS_KIND.test(t);
+  // T5 H5 D5의 D5는 보정 번호(셋이 같은 수이고 다른 길이가 있을 때만)
+  const offset = /(?:^|[^A-Z])T0*(\d+)\s*[,;]?\s*H0*\1\s*[,;]?\s*D0*\1(?![\d.,/])/i.exec(t);
+  const isOffset = (c: CommentLength): boolean => !!offset && c.at >= offset.index && c.at < offset.index + offset[0].length;
+  const keyed = all.findIndex((c) => (DIA_KEY.test(c.before) || (tool && DIA_DOT.test(c.before)) || ((tool || /\bTOOL\b/i.test(t)) && DIA_DASH.test(c.before))) && !isOffset(c));
+  if (keyed >= 0) {
+    const c = all[keyed]!;
+    const prev = all[keyed - 1];
+    // "10.2 DIA 3 FLUTE"의 지름은 앞 수, 뒤 수는 날 수(뒤가 날 수가 아니면 뒤 수 — "TOOL 1 DIA 10")
+    const flip = prev && !c.unit && !c.frac && FLUTES_LEFT.test(`${c.v}${c.after}`) && /^\s*(?:DIA(?:M|METER)?\.?|Ø|⌀)\s*$/i.test(t.slice(prev.end, Math.min(c.at, prev.end + 60)));
+    diameter = conv(flip ? prev : c);
   }
-  if (diameter === undefined && units === 'inch') {
-    // inch 프로그램의 단위 없는 분수 + 공구 이름("1/2 ENDMILL", "3/8 DRILL", "1/4-20 TAP")
-    m = /(?:^|[^\d./])(\d+)\s*\/\s*(\d+)(?=[\s-]*(?:\d+\s+)?(?:FLAT|BALL|BULL|END|E\/?M\b|DRILL|TAP|REAM|MILL|SPOT|CHAMF|CENTER|BORE|CUTTER|BIT|SLOT|FACE))/i.exec(t);
-    if (m && +m[2]! !== 0) diameter = +m[1]! / +m[2]!;
+  const tap = /\bTAP\b|GEWINDEBOHR/i.test(t) && !/DRILL|MILL|KERNLOCH/i.test(t);
+  if (diameter === undefined && tap) {
+    // T5 M6 TAP의 M6은 공구 교환일 수 있어 읽지 않는다
+    const m = /(?:^|[^A-Z0-9])M(\d+(?:[.,]\d+)?)(?![\d.])/i.exec(t.replace(/T\d+\s+M0?6(?![\d.,]|\s*[X×*])/gi, ''));
+    if (m) diameter = parseFloat(m[1]!.replace(',', '.')) / (units === 'inch' ? 25.4 : 1);
+  }
+  if (diameter === undefined && /BALL|KUGEL|SPHER|볼/i.test(t)) {
+    const c = all.find((x) => /(?:^|[^A-Z])R\s*[=:]?\s*$/i.test(x.before));
+    if (c) diameter = 2 * conv(c);
   }
   if (diameter === undefined) {
-    m = /(\d+(?:\.\d*)?|\.\d+)\s*(mm|"|in\b|inch)/i.exec(t);
-    if (m) diameter = conv(parseFloat(m[1]!), m[2]);
+    const inch = all.filter((c) => c.frac && (c.unit === 'inch' || (tap && UNIFIED_NEXT.test(c.after))));
+    const bare = units === 'inch' ? all.find((c) => c.frac && !c.unit && FRACTION_NEXT.test(c.after)) : undefined;
+    const list = [...inch, ...(bare && !inch.includes(bare) ? [bare] : []), ...all.filter((c) => !c.frac && c.unit)].map((c) => ({ c, name: lengthName(c) })).filter((x) => x.name < 2);
+    const first = list[0];
+    // "T3 | 6. BALL ENDMILL | H3" — 칸 처음의 소수점 있는 수 바로 뒤가 공구 이름이면 프로그램 단위의 지름
+    const cell = first ? undefined : all.find((x) => /\|\s*$/.test(x.before) && t.slice(x.at, x.end).includes('.') && KIND_NEXT.test(x.after));
+    const sure = first && (first.name || /^\s*-?\s*(?:SHANK|SHK)\b/i.test(first.c.after)) ? list.find((x) => !x.name && KIND_NEXT.test(x.c.after)) : undefined;
+    const c = (sure ?? first)?.c ?? cell ?? (tool ? all.find((x) => /^\s*(?:DIA(?:M|METER)?|Ø|⌀)(?![A-Z]|\.?\s*-?\s*OFF)/i.test(x.after) && !/(?:[A-Z#=]|\bNO\.?\s*|\bTOOL\s*-?\s*)$/i.test(x.before)) : undefined) ?? all.find((x) => DIA_KEY.test(x.before));
+    if (c) diameter = conv(c);
   }
   // 이름: 공구 번호·'키=값' 표기(D=6. CR=0. ZMIN=-5.)를 빼고 남은 글
   let name = t
@@ -946,8 +1053,8 @@ export function toolInfoFromComment(text: string, units: 'mm' | 'inch'): { diame
     .trim();
   if (name.length > 80) name = name.slice(0, 80);
   // "T13 : 3.0"(CamBam)처럼 수만 남으면 지름으로 본다
-  if (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(name)) {
-    if (diameter === undefined) diameter = parseFloat(name);
+  if (/^(?:\d+(?:[.,]\d*)?|\.\d+)$/.test(name)) {
+    if (diameter === undefined) diameter = parseFloat(name.replace(',', '.'));
     name = '';
   }
   const out: { diameter?: number; name?: string } = {};

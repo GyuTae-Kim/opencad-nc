@@ -6,7 +6,7 @@
 import { SimEngine, comparePosition, type SimPosition } from './engine';
 import { HeightGrid } from './grid';
 import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type SimColorMode } from './mesh';
-import type { SimRequest, SimResponse, SimUpdate } from './protocol';
+import type { SimHits, SimRequest, SimResponse, SimUpdate } from './protocol';
 import { prepareTool, type PreparedTool } from './tool';
 
 /** 급속 사건을 객체로 보내는 수(그 뒤는 SimUpdate.moreEvents) */
@@ -27,10 +27,14 @@ interface State {
   /** 조각마다 관통해 뺀 삼각형의 서명(바뀌면 바닥을 다시 만든다 — TileArrays.holes) */
   holes: Int32Array;
   sentEvents: number;
+  /** 576차: 보낸 자루·홀더 닿음(수와 마지막 깊이) */
+  sentHits: string;
   lastPost: number;
   /** 지금 목표에 닿았다고 이미 알렸는지 */
   told: boolean;
 }
+
+const hitsKey = ({ hits }: SimEngine): string => `${hits.length}:${hits[hits.length - 1]?.depth}`;
 
 export class SimRunner {
   private st: State | null = null;
@@ -55,7 +59,7 @@ export class SimRunner {
         const nodes = req.grid.nx * req.grid.ny;
         const maxCheckpoints = Math.max(2, Math.min(48, Math.floor(req.checkpointBytes / Math.max(1, nodes * 5))));
         const engine = new SimEngine(req.moves, grid, (n) => prepared.get(n) ?? fallback, { rapidTol: req.rapidTol, maxCheckpoints });
-        this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, lastPost: 0, told: false };
+        this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, sentHits: hitsKey(engine), lastPost: 0, told: false };
         this.schedule();
       } catch (e) {
         this.st = null;
@@ -94,7 +98,7 @@ export class SimRunner {
       const reached = s.engine.advance(s.target, this.sliceMs);
       const t1 = performance.now();
       s.computeMs += t1 - t0;
-      const changed = s.grid.wallDirty || !s.sentBottom || s.grid.dirty.includes(1) || s.engine.events.length !== s.sentEvents;
+      const changed = s.grid.wallDirty || !s.sentBottom || s.grid.dirty.includes(1) || s.engine.events.length !== s.sentEvents || hitsKey(s.engine) !== s.sentHits;
       if ((reached && (!s.told || changed)) || (changed && t1 - s.lastPost > 250)) this.send(s, reached);
       if (!reached) this.schedule();
     } catch (e) {
@@ -131,6 +135,13 @@ export class SimRunner {
         more.depth[i] = ev[EVENT_OBJECTS + i]!.depth;
       }
     }
+    const hk = hitsKey(s.engine);
+    let hits: SimHits | undefined;
+    if (hk !== s.sentHits) {
+      const l = s.engine.hits;
+      hits = { move: Int32Array.from(l, (o) => o.move), part: Uint8Array.from(l, (o) => o.part), depth: Float64Array.from(l, (o) => o.depth), at: Float64Array.from(l.flatMap((o) => [o.x, o.y, o.z])) };
+      s.sentHits = hk;
+    }
     const msg: SimUpdate = {
       type: 'update',
       gen: s.gen,
@@ -142,6 +153,7 @@ export class SimRunner {
       ...(bottom ? { bottom } : {}),
       events: ev.slice(0, EVENT_OBJECTS),
       ...(more ? { moreEvents: more } : {}),
+      ...(hits ? { hits } : {}),
       stats: { computeMs: s.computeMs, meshMs: s.meshMs, work: s.engine.work, checkpoints: cp.count, checkpointBytes: cp.bytes, rewinds: s.engine.rewinds },
     };
     s.sentEvents = s.engine.events.length;
@@ -151,6 +163,7 @@ export class SimRunner {
     for (const t of tiles) transfer.push(t.positions.buffer, t.colors.buffer, ...(t.normals ? [t.normals.buffer] : []), ...(t.indices ? [t.indices.buffer] : []));
     for (const p of [walls, bottom]) if (p) transfer.push(p.positions.buffer, p.colors.buffer, p.indices.buffer);
     if (more) transfer.push(more.move.buffer, more.depth.buffer);
+    if (hits) transfer.push(hits.move.buffer, hits.part.buffer, hits.depth.buffer, hits.at.buffer);
     this.post(msg, transfer);
   }
 }

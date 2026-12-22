@@ -104,6 +104,15 @@ export interface StampResult {
   rapidDepth: number;
 }
 
+/** 576차: 자루·홀더가 소재에 파고든 가장 깊은 곳(depth 0이면 닿지 않음): 깊이, 이동 안 자리, 그 마디의 xy와 소재 높이 */
+export interface BodyTouch {
+  depth: number;
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 const GOLD = (Math.sqrt(5) - 1) / 2;
 
 /** 공구 단면 높이(끝 위로, 0 ≤ d ≤ r) */
@@ -240,33 +249,11 @@ export class HeightGrid {
     if (i0 <= 1 || j0 <= 1 || i1 >= nx - 2 || j1 >= ny - 2) this.wallDirty = true;
   }
 
-  /**
-   * 공구 끝이 (ax,ay,az) → (bx,by,bz)로 지나간 자리를 내린다. rapid면 깎은 마디를 표시하고 가장 깊게 깎은 깊이를 돌려준다.
-   * 격자 밖은 무시한다(일부만 걸치면 걸친 부분만)
-   */
-  stampSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: PreparedTool, rapid = false): StampResult {
-    const res: StampResult = { visited: 0, changed: 0, rapidDepth: 0 };
-    if (!(Number.isFinite(ax) && Number.isFinite(ay) && Number.isFinite(az) && Number.isFinite(bx) && Number.isFinite(by) && Number.isFinite(bz))) return res;
+  /** 줄 j0…j1마다 캡슐(xy 선분 a → b + 반지름 R)과 만나는 마디 구간을 rowA·rowB에(L = 선분 길이, 0이면 점). 만나지 않는 줄은 [1, 0] */
+  private capsuleRows(ax: number, ay: number, bx: number, by: number, R: number, L: number, i0: number, i1: number, j0: number, j1: number): void {
     const s = this.spec;
-    const zLow = Math.min(az, bz);
-    // 공구 끝이 소재 윗면보다 높으면 닿지 않는다(날 높이 profile ≥ 0)
-    if (zLow >= s.top) return res;
-    const R = t.r;
     const R2 = R * R;
-    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - R - s.x0) / s.dx - 1e-9));
-    const i1 = Math.min(s.nx - 1, Math.floor((Math.max(ax, bx) + R - s.x0) / s.dx + 1e-9));
-    const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - R - s.y0) / s.dy - 1e-9));
-    const j1 = Math.min(s.ny - 1, Math.floor((Math.max(ay, by) + R - s.y0) / s.dy + 1e-9));
-    if (i0 > i1 || j0 > j1) return res;
-    const ddx = bx - ax;
-    const ddy = by - ay;
-    const ddz = bz - az;
-    const L2 = ddx * ddx + ddy * ddy;
-    const L = Math.sqrt(L2);
-    const scale = Math.max(1, Math.abs(ax), Math.abs(ay), Math.abs(az), Math.abs(bx), Math.abs(by), Math.abs(bz));
-    const vertical = L <= 1e-9 * scale;
-    const horizontal = !vertical && Math.abs(ddz) <= 1e-9 * scale;
-    // 줄마다 캡슐(선분 + 반지름 R)과 만나는 마디 구간
+    const vertical = L === 0;
     const nRows = j1 - j0 + 1;
     if (this.rowA.length < nRows) {
       this.rowA = new Int32Array(nRows * 2);
@@ -274,8 +261,8 @@ export class HeightGrid {
     }
     const rowA = this.rowA;
     const rowB = this.rowB;
-    const ux = vertical ? 1 : ddx / L;
-    const uy = vertical ? 0 : ddy / L;
+    const ux = vertical ? 1 : (bx - ax) / L;
+    const uy = vertical ? 0 : (by - ay) / L;
     for (let j = j0; j <= j1; j++) {
       const y = s.y0 + j * s.dy;
       let xa = Infinity;
@@ -327,6 +314,121 @@ export class HeightGrid {
       rowA[r] = Math.max(i0, Math.ceil((xa - s.x0) / s.dx - 1e-9));
       rowB[r] = Math.min(i1, Math.floor((xb - s.x0) / s.dx + 1e-9));
     }
+  }
+
+  /**
+   * 576차: 공구 끝이 (ax,ay,az) → (bx,by,bz)로 갈 때 날 위쪽의 둥근 몸통(자루·홀더 — 반지름 R, 아랫면은 공구 끝에서 up 위, 위로는 끝없음)이
+   * **그 순간의** 남은 소재에 파고드는 가장 깊은 곳을 out에 적는다(out.depth보다 깊을 때만). 살펴본 마디 수를 돌려준다.
+   *
+   * 마디마다 자리 t(0…1)로 푼다: 몸통이 덮는 동안 [t1, t2], 날(반지름 cut)이 덮는 동안 [c1, c2]. 높이는 t에 고르게 바뀌므로 끝만 보면 된다.
+   * - 날이 지나지 않는 마디(벽): 덮는 동안 가장 낮은 공구 높이로 잰다.
+   * - 몸통이 날보다 굵음: 날이 닿기 전(t1…c1)만 처음 높이로 잰다. 날이 지나간 뒤(c2…t2)의 낮아진 높이는 깎은 다음 after로 한 번 더 본다.
+   * - 몸통이 날보다 굵지 않음: 날이 먼저 온다. 날 길이 안의 소재는 날이 깎으므로, 날이 닿을 때(c1) 이미 날 길이보다 높이 솟은 소재만 자루에 닿는다.
+   * 움직임을 시작할 때 이미 닿아 있던 마디는 더 깊어질 때만 센다 — 앞 이동이 알린 자리에서 물러나는 이동을 또 알리지 않게.
+   */
+  touchSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cut: number, R: number, up: number, tol: number, after: boolean, out: BodyTouch): number {
+    const s = this.spec;
+    const zLow = Math.min(az, bz) + up + tol;
+    if (!(zLow < s.top) || !(R > 0) || !Number.isFinite(ax + ay + az + bx + by + bz)) return 0;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - R - s.x0) / s.dx));
+    const i1 = Math.min(s.nx - 1, Math.floor((Math.max(ax, bx) + R - s.x0) / s.dx));
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - R - s.y0) / s.dy));
+    const j1 = Math.min(s.ny - 1, Math.floor((Math.max(ay, by) + R - s.y0) / s.dy));
+    if (i0 > i1 || j0 > j1) return 0;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const L2 = dx * dx + dy * dy;
+    const L = Math.sqrt(L2);
+    const point = L <= 1e-9 * Math.max(1, Math.abs(ax), Math.abs(ay), Math.abs(bx), Math.abs(by));
+    this.capsuleRows(ax, ay, bx, by, R, point ? 0 : L, i0, i1, j0, j1);
+    const R2 = R * R;
+    const C2 = cut * cut * (1 + 1e-9);
+    let visited = 0;
+    for (let bj = Math.floor(j0 / BLOCK); bj <= Math.floor(j1 / BLOCK); bj++)
+      for (let bi = Math.floor(i0 / BLOCK); bi <= Math.floor(i1 / BLOCK); bi++) {
+        if (this.bmax[bj * this.bw + bi]! <= zLow) continue;
+        for (let j = Math.max(j0, bj * BLOCK); j <= Math.min(j1, bj * BLOCK + BLOCK - 1); j++) {
+          const y = s.y0 + j * s.dy;
+          const wy = y - ay;
+          const ib = Math.min(this.rowB[j - j0]!, bi * BLOCK + BLOCK - 1);
+          for (let i = Math.max(this.rowA[j - j0]!, bi * BLOCK); i <= ib; i++) {
+            const h = this.h[j * s.nx + i]!;
+            if (h <= zLow) continue;
+            visited++;
+            const x = s.x0 + i * s.dx;
+            const wx = x - ax;
+            const ww = wx * wx + wy * wy;
+            // 덮는 동안: |w − t·d|² ≤ ρ² (점이면 늘 또는 전혀)
+            let t1 = 0;
+            let t2 = 1;
+            let c1 = 0;
+            let c2 = ww <= C2 ? 1 : -1;
+            if (point) {
+              if (ww > R2) continue;
+            } else {
+              const kk = wx * dx + wy * dy;
+              const q = kk * kk - L2 * (ww - R2);
+              if (q < 0) continue;
+              t1 = Math.max(0, (kk - Math.sqrt(q)) / L2);
+              t2 = Math.min(1, (kk + Math.sqrt(q)) / L2);
+              if (t1 > t2) continue;
+              const p = kk * kk - L2 * (ww - C2);
+              c1 = p < 0 ? 2 : Math.max(0, (kk - Math.sqrt(p)) / L2);
+              c2 = p < 0 ? -1 : Math.min(1, (kk + Math.sqrt(p)) / L2);
+            }
+            const cuts = c1 <= c2;
+            let at: number;
+            if (after) {
+              if (!cuts || t2 <= c2) continue;
+              at = t2;
+            } else at = dz < 0 ? (cuts ? c1 : t2) : t1;
+            const over = h - (az + dz * at) - up;
+            if (over <= tol) continue;
+            // 처음부터 닿아 있던 마디는 더 깊어질 때만
+            if (!after && t1 === 0 && over <= Math.max(0, h - az - up) + tol && h - az - up > tol) continue;
+            if (over > out.depth + 1e-6 || (over > out.depth - 1e-6 && at < out.t)) {
+              out.depth = over;
+              out.t = at;
+              out.x = x;
+              out.y = y;
+              out.z = h;
+            }
+          }
+        }
+      }
+    return visited;
+  }
+
+  /**
+   * 공구 끝이 (ax,ay,az) → (bx,by,bz)로 지나간 자리를 내린다. rapid면 깎은 마디를 표시하고 가장 깊게 깎은 깊이를 돌려준다.
+   * 격자 밖은 무시한다(일부만 걸치면 걸친 부분만)
+   */
+  stampSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: PreparedTool, rapid = false): StampResult {
+    const res: StampResult = { visited: 0, changed: 0, rapidDepth: 0 };
+    if (!(Number.isFinite(ax) && Number.isFinite(ay) && Number.isFinite(az) && Number.isFinite(bx) && Number.isFinite(by) && Number.isFinite(bz))) return res;
+    const s = this.spec;
+    const zLow = Math.min(az, bz);
+    // 공구 끝이 소재 윗면보다 높으면 닿지 않는다(날 높이 profile ≥ 0)
+    if (zLow >= s.top) return res;
+    const R = t.r;
+    const R2 = R * R;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - R - s.x0) / s.dx - 1e-9));
+    const i1 = Math.min(s.nx - 1, Math.floor((Math.max(ax, bx) + R - s.x0) / s.dx + 1e-9));
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - R - s.y0) / s.dy - 1e-9));
+    const j1 = Math.min(s.ny - 1, Math.floor((Math.max(ay, by) + R - s.y0) / s.dy + 1e-9));
+    if (i0 > i1 || j0 > j1) return res;
+    const ddx = bx - ax;
+    const ddy = by - ay;
+    const ddz = bz - az;
+    const L2 = ddx * ddx + ddy * ddy;
+    const L = Math.sqrt(L2);
+    const scale = Math.max(1, Math.abs(ax), Math.abs(ay), Math.abs(az), Math.abs(bx), Math.abs(by), Math.abs(bz));
+    const vertical = L <= 1e-9 * scale;
+    const horizontal = !vertical && Math.abs(ddz) <= 1e-9 * scale;
+    this.capsuleRows(ax, ay, bx, by, R, vertical ? 0 : L, i0, i1, j0, j1);
+    const rowA = this.rowA;
+    const rowB = this.rowB;
     const h = this.h;
     const nx = s.nx;
     const bottom = s.bottom;

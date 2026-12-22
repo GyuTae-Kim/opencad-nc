@@ -73,6 +73,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.latheSystem ? { latheSystem: p.latheSystem } : {}),
     ...(p.lathe ? { lathe: true } : {}),
     ...(p.hLengths ? { hLengths: p.hLengths } : {}),
+    ...(p.turns ? { turns: p.turns } : {}),
     source: p.source,
     moves: { count: m.count, kind: m.kind, points: m.points, line: m.line, tool: m.tool, feed: m.feed, spindle: m.spindle, flags: m.flags, wcs: m.wcs, modal: m.modal, hNum: m.hNum, dNum: m.dNum, arc: m.arc },
     arcs: { center: p.arcs.center, plane: p.arcs.plane, sweep: p.arcs.sweep },
@@ -101,12 +102,13 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       lathe: o.lathe === undefined ? 'auto' : o.lathe,
       ...(o.latheSystem ? { latheSystem: o.latheSystem } : {}),
       ...(o.rotary ? { rotary: true } : {}),
+      ...(o.turns ? { turns: true } : {}),
       ...(o.integerUnits ? { integerUnits: true } : {}),
       ...(o.blockDelete ? { blockDelete: true } : {}),
       ...(o.checkToolNumbers === false ? { checkToolNumbers: false } : {}),
       ...(o.machine ? { machine: o.machine } : {}),
     },
-    ...(o.machine || o.blockDelete ? { heidenhain: { ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
+    ...(o.machine || o.blockDelete || o.turns ? { heidenhain: { ...(o.turns ? { turns: true } : {}), ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
   };
 }
 

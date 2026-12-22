@@ -1754,7 +1754,7 @@ class SiemensRunner extends Runner {
           // 571차: 회전축의 IC는 지금 각에서, 나머지는 G90·G91과 상관없이 절대 각 — DC 가까운 쪽·ACP + 쪽·ACN - 쪽으로 돌아 그 각에 선다. 전에는 함수를 버려
           // `A=IC(-45)`가 -45도로, `A=DC(350)`이 350도를 다 돌아 갔다
           const k = LET(n);
-          const now = this.ang[k]!;
+          const now = (this.rotAxis ? this.ang : this.turnAt)[k]!;
           const d = (((v - now) % 360) + 360) % 360;
           if (w0.mode === 'IC') v += now;
           else if (/^C?DC$/.test(w0.way!)) v = now + (d > 180 ? d - 360 : d);

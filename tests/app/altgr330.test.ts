@@ -144,7 +144,8 @@ const HANDLERS: Record<string, number> = {
   'src/app/measure-lock.ts': 2,
   'src/app/panel.ts': 3,
   'src/app/shortcuts.ts': 1,
-  'src/app/sim.ts': 1,
+  // 576차: 깎기 탭 숫자 칸에서 Tab으로 나가는지 적기(글자를 맞추지 않음 — 막지도 않음) 1 → 2
+  'src/app/sim.ts': 2,
   // 유입 ④-1: 주소로 열기 상자 keydown(Esc·Tab만 — 글자 키를 맞추지 않음, 칸 글은 브라우저 몫)
   'src/app/url-dialog.ts': 1,
 };
