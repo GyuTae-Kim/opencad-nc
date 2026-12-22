@@ -152,7 +152,8 @@ describe('562차 재생 띠가 뜨고 질 때의 전체 보기', () => {
       const { app, v } = await open('fanuc.nc', FANUC);
       const size = async (h: number): Promise<number> => {
         SizeObserver.fire(390, h);
-        await wait(20);
+        // 고정 대기 대신 바뀐 칸 크기로 그릴 때까지(336차 — 고정 대기 합 예산)
+        await vi.waitFor(() => expect(v.canvas.width / v.canvas.height).toBeCloseTo(390 / h, 2), { interval: 1 });
         return v.getCamera().distance;
       };
       const want = (h: number): number => fitCamera(v.getCamera(), v.fitBounds, 390 / h).distance;
