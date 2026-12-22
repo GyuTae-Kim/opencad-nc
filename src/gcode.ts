@@ -175,6 +175,8 @@ export class Block {
   sysVar = '';
   blockDelete = false;
   percent = false;
+  /** 571차: GRBL 조그 `$J=…` 줄(jogBlock) */
+  jog = false;
   words = 0;
   /** 569차: G65·G66·G66.1 블록의 G 뒤 낱말 차례 [글자, 값, 소수점, …] — 인수 지정 II(되풀이한 I·J·K)와 M 인수(macroArgs). 다른 블록은 비어 있다 */
   args: number[] = [];
@@ -200,6 +202,7 @@ export class Block {
     this.sysVar = '';
     this.blockDelete = false;
     this.percent = false;
+    this.jog = false;
     this.words = 0;
     if (this.macro) this.args = [];
     this.macro = false;
@@ -475,7 +478,12 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     blk.sysVar = sysVar[1]!;
     return;
   }
-  // GRBL 설정·명령($H, $X, $J=…)은 이동이 아니다. 544차: LinuxCNC의 줄 첫 주축 고르기 `$0 M3 S1000`(LINUXCNC_SPINDLE)은 읽는다 — 전에는 줄째 말없이 빠졌다
+  // 571차: GRBL 조그 `$J=X10 F500`은 G1처럼 움직인다(jogBlock — 이동 꼴·G90/G91·단위·F는 그 줄에만). 전에는 말없이 빠져 뒤의 한 축 이동이 다른 자리에서 나갔다
+  if (/^\$J=/.test(code)) {
+    code = code.slice(3);
+    blk.jog = true;
+  }
+  // GRBL 설정·명령($H, $X 등)은 이동이 아니다. 544차: LinuxCNC의 줄 첫 주축 고르기 `$0 M3 S1000`(LINUXCNC_SPINDLE)은 읽는다 — 전에는 줄째 말없이 빠졌다
   if (code.startsWith('$') && !(env.linuxcnc && /^\$\s*-?\d/.test(code))) return;
   if (code === '%' || code === '') {
     if (code === '%') blk.percent = true;
@@ -1371,6 +1379,8 @@ export class Runner extends NcEmitter {
   protected polar = false;
   /** 극 원점(평면 두 축, 프로그램 좌표)·반지름·각(도) */
   protected polarO: [number, number] = [0, 0];
+  /** 571차: G90 반지름의 극 중심(작업 원점, Mach3은 G16을 켠 자리) */
+  private polarC: [number, number] = [0, 0];
   protected polarR = 0;
   protected polarA = 0;
 
@@ -1393,7 +1403,7 @@ export class Runner extends NcEmitter {
       const q = this.progPos();
       if (hasR) {
         this.polarR = rv * this.axScale[a0]!;
-        this.polarO = abs ? [0, 0] : [q[a0]!, q[a1]!];
+        this.polarO = abs ? this.polarC : [q[a0]!, q[a1]!];
       }
       if (hasA) this.polarA = abs ? av : this.polarA + av;
       const t = (this.polarA * Math.PI) / 180;
@@ -1482,6 +1492,12 @@ export class Runner extends NcEmitter {
   /** 570차: G92가 적어 둔 값(LinuxCNC 변수 5211~5213 — G92.2는 끄기만 하고 값은 남아 G92.3이 다시 건다)과 켜짐(5210) */
   private g92Par = [0, 0, 0];
   private g92On = false;
+  /** 571차: 회전축 A·B·C의 원점 옮김(도) — G92(적어 둔 값과 함께)·G52 */
+  private rot92 = [0, 0, 0];
+  private rot92Par = [0, 0, 0];
+  private rot52 = [0, 0, 0];
+  /** 571차: LinuxCNC G28.1·G30.1이 적어 둔 회전 각 */
+  private rotHome: Record<number, number[]> = {};
   protected off = [0, 0, 0];
   protected stored28: [number, number, number] | null = null;
   protected stored30: [number, number, number] | null = null;
@@ -1617,6 +1633,7 @@ export class Runner extends NcEmitter {
       }
     } else if (opts.lathe === undefined && src.lineCount > 0 && detectLathe(head()))
       this.w.add('선반 프로그램으로 보임 — 선반 모드로 읽으면 X를 지름으로 보고 선반 사이클을 그림');
+    this.rotFeedLin = dialect === 'linuxcnc';
     if (opts.rotary) this.setRotary(opts.rotary === true ? {} : opts.rotary);
     // C 체계 선반은 G70/G71이 inch/mm(G20/G21은 단순 사이클)
     const unitsC = dialect === 'siemens' || this.latheSys === 'C';
@@ -1903,6 +1920,7 @@ export class Runner extends NcEmitter {
    * 전에는 적은 값을 변환 없이 빼 `G10 L2 P1 R90` 뒤 (10, 0)에서 `G92 X5 Y0`을 주면 뒤 경로가 (-5, 5) 어긋났다. 다른 방언의 회전·배율·거울 아래 G92는 글을 읽지 못해 전과 같다
    */
   private preset(blk: Block, axes: readonly number[]): void {
+    this.rotPreset(blk);
     const given = axes.filter((a) => blk.has[AXIS_LETTER[a]!]);
     if (this.xf && this.linuxcnc) {
       const q = Array.from(this.progPos());
@@ -1922,6 +1940,12 @@ export class Runner extends NcEmitter {
     this.g92Par = this.g92.slice();
     this.g92On = true;
     this.updateOff();
+  }
+
+  /** 571차: G92 A0 — 지금 회전 각이 그 값이 되도록 회전축 원점을 옮긴다(감는 동안). 전에는 건너뛰어 A720 뒤 `G92 A0`·`A90`이 720에서 90으로 되감겼다 */
+  private rotPreset(blk: Block): void {
+    if (this.rotAxis) for (let k = 0; k < 3; k++) if (blk.has[k]) this.rot92[k] = this.ang[k]! - this.rot52[k]! - blk.val[k]!;
+    this.rot92Par = this.rot92.slice();
   }
 
   /** 기준 작업 좌표계: 처음 고른 것 — 아직 없으면 지금 것 */
@@ -2166,7 +2190,8 @@ export class Runner extends NcEmitter {
       // 569차: 소수점 없이 한 바퀴를 넘는 각은 0.001도 단위다(568차 R과 같은 원칙) — 전에는 `R45000`·`R-90000`이 125바퀴·250바퀴라 회전이 없었다
       if (this.fanucRounding && !blk.dot[LR] && Math.abs(deg) > 360) deg /= 1000;
     } else this.w.add('G68에 각도 R이 없어 0도로 봄', line);
-    if (!this.absolute && this.rotXf && this.rotXf.plane === plane) deg += this.rotXf.deg;
+    // 571차: Mach3은 G90·G91이 아니라 I 낱말이 있을 때 앞 회전에 더한다(설명서 G68 「If I~ is present it causes the given R value to be added to any existing rotation set by G68」)
+    if ((this.dialect === 'mach3' ? !!blk.has[LI] : !this.absolute) && this.rotXf && this.rotXf.plane === plane) deg += this.rotXf.deg;
     this.rotXf = deg === 0 ? null : { c, deg, plane };
     this.rebuildXf();
   }
@@ -2190,6 +2215,8 @@ export class Runner extends NcEmitter {
       return;
     }
     this.tiltXf = composeAffine(translateAffine(o), r);
+    // 571차: 좌표가 이미 기운 면 위라 회전축 각으로 또 감지 않는다 — 전에는 A30에서 J30 평면의 구멍이 두 배로 기울었다
+    this.holdRot(2, true);
     this.rebuildXf();
   }
 
@@ -2268,6 +2295,8 @@ export class Runner extends NcEmitter {
       blk.val[LF] = blk.val[LE]!;
       blk.has[LE] = 0;
     }
+
+    if (blk.jog) return this.jogBlock(blk, line);
 
     let motionG = -1;
     let cycleG = -1;
@@ -2380,12 +2409,14 @@ export class Runner extends NcEmitter {
           if (this.rotXf || this.tiltXf) {
             this.rotXf = null;
             this.tiltXf = null;
+            this.holdRot(2, false);
             this.rebuildXf();
           }
           break;
         case 2690:
           if (this.dialect === 'haas' && this.tiltXf) {
             this.tiltXf = null;
+            this.holdRot(2, false);
             this.rebuildXf();
           }
           break;
@@ -2435,7 +2466,7 @@ export class Runner extends NcEmitter {
           tlcOn = true;
           if (g === 434 || g === 435) {
             if (this.rotAxis) {
-              this.rotOff = true;
+              this.holdRot(1, true);
               this.w.add(`G${g / 10} 공구 끝점 제어: 프로그램 좌표를 공구 끝 경로로 그대로 그림(공구 방향은 그리지 않음)`, line);
             } else if (g === 434) this.w.add('G43.4 공구 끝점 제어는 위치만 그림(회전축 무시)', line);
           }
@@ -2451,13 +2482,13 @@ export class Runner extends NcEmitter {
           this.tlc = true;
           tlcOn = true;
           if (g === 2340 && this.rotAxis) {
-            this.rotOff = true;
+            this.holdRot(1, true);
             this.w.add(`G${g / 10} 공구 끝점 제어: 프로그램 좌표를 공구 끝 경로로 그대로 그림(공구 방향은 그리지 않음)`, line);
           }
           break;
         case 490:
           this.tlc = false;
-          this.rotOff = false;
+          this.holdRot(1, false);
           this.hNum = -1;
           this.noteToolLengthOff();
           break;
@@ -2555,7 +2586,9 @@ export class Runner extends NcEmitter {
             const q = this.progPos();
             const [u0, u1] = PLANE_AXES[this.plane]!;
             this.polar = true;
-            this.polarO = [0, 0];
+            // 571차: Mach3의 극 중심은 G16을 켤 때의 자리다(설명서 「The current coordinates of the controlled point are the temporary center」) — 전에는 작업 원점이었다
+            this.polarC = this.dialect === 'mach3' ? [q[u0]!, q[u1]!] : [0, 0];
+            this.polarO = this.polarC;
             this.polarR = Math.hypot(q[u0]!, q[u1]!);
             this.polarA = (Math.atan2(q[u1]!, q[u0]!) * 180) / Math.PI;
           }
@@ -2687,6 +2720,13 @@ export class Runner extends NcEmitter {
     }
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 
+    // 571차: GRBL·LinuxCNC의 G43.1은 적은 축만큼 공구 길이를 바꾸는 것이고 이동이 아니다(「Dynamic Tool length offset, offsets Z end of tool position for subsequent moves」).
+    // 전에는 `G43.1 Z-5`를 Z-5까지 내려가는 이동으로 그렸다. Fanuc의 G43.1은 이동과 함께 적는 다른 기능이라 그대로다
+    if (blk.hasG(431) && (this.dialect === 'grbl' || this.dialect === 'linuxcnc')) {
+      this.modalOnly(motionG, cycleG);
+      return this.endBlock(blk, line);
+    }
+
     // 523차: 작업 좌표의 절대 값으로 자리를 잡음(증분·G53·G28은 아님) — 작업 좌표계를 고르기 전이면 G54의 자리다(selectWcs)
     if (nonModal < 0 && this.absolute && !machine && (blk.has[LX] || blk.has[LY] || blk.has[LZ])) this.placed = true;
 
@@ -2705,9 +2745,10 @@ export class Runner extends NcEmitter {
       case 921:
       case 922:
       case 923:
-        if (nonModal === 921) this.g92Par = [0, 0, 0];
+        if (nonModal === 921) this.g92Par = this.rot92Par = [0, 0, 0];
         this.g92On = nonModal === 923;
         this.g92 = this.g92On ? this.g92Par.slice() : [0, 0, 0];
+        this.rot92 = this.g92On ? this.rot92Par.slice() : [0, 0, 0];
         this.updateOff();
         return this.endBlock(blk, line);
       case 520: {
@@ -2717,9 +2758,11 @@ export class Runner extends NcEmitter {
         for (let a = 0; a < 3; a++) {
           const L = AXIS_LETTER[a]!;
           if (blk.has[L]) to[a] = blk.val[L]! * this.axScale[a]!;
+          if (blk.has[a]) (shared ? this.rot92 : this.rot52)[a] = blk.val[a]!;
         }
         if (shared) {
           this.g92Par = to.slice();
+          this.rot92Par = this.rot92.slice();
           this.g92On = true;
         }
         this.updateOff();
@@ -2756,23 +2799,32 @@ export class Runner extends NcEmitter {
       case 300: {
         // 중간점 → 기준점
         const mid = this.targets(blk, false);
+        this.angTo = this.angOf(blk, false);
         this.emit(MOVE_RAPID, mid[0]!, mid[1]!, mid[2]!, line);
+        this.finishAng();
         const home = this.homeFor(nonModal);
         // 545차: 회전축만 준 G28 A0. C0.은 그 축만(LinuxCNC G28 「Any axis not specified will not move.」) — 전에는 축 낱말이 없는 G28처럼 X·Y·Z 모두로 보아
         // 공구 축을 안전 높이로 올렸고 뒤 절삭이 공중에 그려졌다
         const all = !axisGiven && !rotGiven;
         const given = (a: number): boolean => all || !!blk.has[AXIS_LETTER[a]!] || (a === 0 && !!uw && !!blk.has[LU]) || (a === 2 && !!uw && !!blk.has[LW]);
+        // 571차: 회전축도 중간점을 거쳐 기준점(0도, G28.1이 적어 둔 각)으로 돈다 — 전에는 G28 A0 뒤에도 앞 각으로 계속 감겼다
+        if (this.rotAxis) this.angTo = this.ang.map((v, k) => (all || blk.has[k] ? (this.rotHome[nonModal]?.[k] ?? 0) : v));
         if (home) {
           const t = [0, 1, 2].map((a) => (given(a) ? home[a]! : this.pos[a]!));
           this.emit(MOVE_RAPID, t[0]!, t[1]!, t[2]!, line, FLAG_MACHINE);
         } else this.machineEstimate((given(0) ? 1 : 0) | (given(1) ? 2 : 0) | (given(2) ? 4 : 0), line, `G${nonModal / 10}`);
+        // 직선 축이 움직이지 않았으면 회전만
+        if (this.angTo) this.emit(MOVE_RAPID, this.pos[0]!, this.pos[1]!, this.pos[2]!, line);
+        this.finishAng();
         return this.endBlock(blk, line);
       }
       case 281:
         this.stored28 = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+        this.rotHome[280] = [...this.ang];
         return this.endBlock(blk, line);
       case 301:
         this.stored30 = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+        this.rotHome[300] = [...this.ang];
         return this.endBlock(blk, line);
     }
 
@@ -2805,11 +2857,7 @@ export class Runner extends NcEmitter {
     }
 
     // 회전축 각(감기를 켰을 때) — 이번 블록의 이동이 이 각까지 고르게 돈다
-    if (rotGiven && this.rotAxis) {
-      const t = new Float64Array(this.ang);
-      for (let k = 0; k < 3; k++) if (blk.has[k]) t[k] = this.absolute ? blk.val[k]! : t[k]! + blk.val[k]!;
-      this.angTo = t;
-    }
+    if (rotGiven) this.angTo = this.angOf(blk, machine);
 
     // 선반 복합 사이클·좌표 설정
     if (this.lcmd) {
@@ -2878,8 +2926,10 @@ export class Runner extends NcEmitter {
     // 전에는 529차가 근거 없이(검색 요지) 고정 사이클 블록을 빼 매크로가 말없이 빠졌다
     let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || !!this.angTo || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
     if (this.cycle && motionG < 0) {
-      if (axisGiven || blk.has[LR] || cycleG > 0) {
-        if (!this.doCycle(blk, line) || !axisGiven) callG66 = false;
+      // 571차: 회전축만 적은 블록도 구멍이다(감는 동안 — Fanuc 계열은 축 낱말이 하나라도 있으면 뚫는다, 검색 요지). LinuxCNC·Mach3은 사이클 중 회전축을 받지 않아 전과 같다
+      const turn = !!this.angTo && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
+      if (axisGiven || blk.has[LR] || cycleG > 0 || turn) {
+        if (!this.doCycle(blk, line) || !(axisGiven || turn)) callG66 = false;
       } else callG66 = false;
     } else if (axisGiven && machine && !this.g53Sure(blk)) {
       this.g53Unsure(blk, line);
@@ -2923,6 +2973,21 @@ export class Runner extends NcEmitter {
     this.finishAng();
     this.endBlock(blk, line);
     if (callG66 && !this.ended && this.stack.length === this.g66!.depth) this.modalMacroCall(line);
+  }
+
+  /**
+   * 571차: GRBL 조그 `$J=X10 F500` — G1처럼 분당 이송으로 움직이고 그 줄의 G20·G21·G90·G91·F는 남지 않는다(GRBL 위키 Jogging 「works like a normal G1 command」·F는 꼭 적음).
+   * F 없는 조그는 GRBL이 받지 않아 움직이지 않는다
+   */
+  private jogBlock(blk: Block, line: number): void {
+    blk.jog = false;
+    if (!blk.has[LF]) return;
+    const { motion, absolute, blockInch, feed, feedMode, cycle, retractR } = this;
+    blk.set(6, 1, false);
+    this.feedMode = 94;
+    this.exec(blk, line);
+    Object.assign(this, { motion, absolute, blockInch, feed, feedMode, cycle, retractR });
+    this.updateScale();
   }
 
   /**
@@ -2973,6 +3038,19 @@ export class Runner extends NcEmitter {
       if (!this.cycle) this.cycleFresh = true;
       this.cycle = cycleG;
     }
+  }
+
+  /**
+   * 571차: 이 블록의 회전축 낱말이 가리키는 각(감기를 껐거나 낱말이 없으면 null). 절대 값에는 G92·G52로 옮긴 원점을 더하고(기계 좌표 G53은 빼고),
+   * axAbs의 비트 3~5는 G91이어도 절대인 낱말이다(Siemens AC·DC·ACP·ACN — siemens.ts)
+   */
+  protected angOf(blk: Block, machine: boolean): Float64Array | null {
+    if (!this.rotAxis || !(blk.has[0] || blk.has[1] || blk.has[2])) return null;
+    return this.ang.map((v, k) => {
+      if (!blk.has[k]) return v;
+      if (machine) return blk.val[k]!;
+      return blk.val[k]! + (this.absolute || blk.axAbs & (8 << k) ? this.rot92[k]! + this.rot52[k]! : v);
+    });
   }
 
   /** 블록에서 쓰지 않은 회전 각을 지금 각으로 */
@@ -3236,7 +3314,8 @@ export class Runner extends NcEmitter {
       if (l === 2 || far) {
         // 557차: 증분(G91)은 앞 값을 모르면 바뀐 값도 모른다(0에서 잰 것으로 지어내지 않음 — 좌표계끼리의 차이에만 쓴다)
         // 570차: LinuxCNC의 G10 L2는 G91에서도 절대 값이다(「Being in incremental distance mode (G91) has no effect on G10 L2」) — 전에는 앞 값에 더했다
-        if (this.absolute || this.dialect === 'linuxcnc') cur[a] = v;
+        // 571차: GRBL(「Sets the offset for a saved origin using absolute machine coordinates」)·Mach3도 같다
+        if (this.absolute || this.dialect === 'linuxcnc' || this.dialect === 'grbl' || this.dialect === 'mach3') cur[a] = v;
         else if (isBase ? this.baseSure(a) : this.wcsSure(idx, a)) cur[a] = (isBase ? this.baseOff(a)! : cur[a]!) + v - cut;
         else {
           soft |= bit;
@@ -3793,7 +3872,7 @@ export class Runner extends NcEmitter {
     let posOnly = false;
     if (reps <= 0) {
       const lu = this.fanucLathe && ((p0 === 0 && blk.has[LU]) || (p1 === 2 && blk.has[LW]));
-      if (this.dialect === 'linuxcnc' || !(blk.has[L0] || blk.has[L1] || lu)) return false;
+      if (this.dialect === 'linuxcnc' || !(blk.has[L0] || blk.has[L1] || lu || this.angTo)) return false;
       posOnly = true;
       reps = 1;
     }
@@ -3810,7 +3889,7 @@ export class Runner extends NcEmitter {
       const tilted = !this.xfPlane(cp).keeps;
       const map = (v: number[]): void => this.toDisplay(v, v);
       for (let k = 0; k < reps && more(); k++) {
-        if (k > 0 && this.polarAgain) this.polarAgain();
+        if (k > 0) this.cycleAgain(blk);
         const q = Array.from(this.progPos());
         if (blk.has[L0]) q[p0] = this.incAxis(blk, p0) ? q[p0]! + blk.val[L0]! * s0 : blk.val[L0]! * s0;
         if (blk.has[L1]) q[p1] = this.incAxis(blk, p1) ? q[p1]! + blk.val[L1]! * s1 : blk.val[L1]! * s1;
@@ -3830,7 +3909,7 @@ export class Runner extends NcEmitter {
     const rD = this.crInc ? this.initLevel + this.cr : this.cr + this.off[da]!;
     const zD = this.czInc ? rD + this.cz : this.cz + this.off[da]!;
     for (let k = 0; k < reps && more(); k++) {
-      if (k > 0 && this.polarAgain) this.polarAgain();
+      if (k > 0) this.cycleAgain(blk);
       let x = this.pos[p0]!;
       let y = this.pos[p1]!;
       if (blk.has[L0]) x = this.incAxis(blk, p0) ? x + blk.val[L0]! * s0 : blk.val[L0]! * s0 + this.off[p0]!;
@@ -3843,6 +3922,13 @@ export class Runner extends NcEmitter {
     }
     this.known = 7;
     return !posOnly;
+  }
+
+  /** 고정 사이클 되풀이(K·L)는 같은 낱말을 다시 준 것 — 극좌표 각과, 571차: 회전축 증분(`G91 A30. K11`은 30도마다 하나. 전에는 구멍 하나만 뚫었다) */
+  private cycleAgain(blk: Block): void {
+    this.polarAgain?.();
+    this.finishAng();
+    this.angTo = this.angOf(blk, false);
   }
 
   /**
@@ -6201,6 +6287,13 @@ export class Runner extends NcEmitter {
   protected m99(blk: Block, line: number): void {
     const f = this.stack[this.stack.length - 1]!;
     if (f.kind === 'main') {
+      // 571차: 주 프로그램의 M99 P…는 그 N으로 뛴다(검색 요지 — Haas·Fanuc). 뒤쪽 줄이면 이어 그리고, 앞쪽이면 되풀이라 한 번만 그린다 —
+      // 전에는 뒤쪽이어도 거기서 멈춰 나머지 경로가 말없이 빠졌다
+      const t = blk.has[LP] ? this.findN(Math.round(blk.val[LP]!)) : -1;
+      if (t > line) {
+        this.pc = t;
+        return;
+      }
       if (this.started) this.w.add('주 프로그램의 M99(처음부터 반복) — 한 번만 그림', line);
       this.ended = true;
       return;
