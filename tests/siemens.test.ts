@@ -360,3 +360,93 @@ describe('556차 — Sinumerik 설정 원점 $P_UIFR', () => {
     expect(p.ends).toEqual(sie([...part('G54'), ...part('G55')]).ends);
   });
 });
+
+describe('569차 — Sinumerik 각·모서리 이송·점 패턴·식', () => {
+  const S = (b: string, sub = ''): string => `%_N_TEST_MPF\nG17 G90 G71 G94\nT1 D1 M6\nS1000 M3\nG0 X0 Y0 Z10\n${b}\nM30\n${sub}`;
+  const go = (b: string, sub = ''): NcProgram => parseSiemens(makeSource(S(b, sub)), { initialPosition: [0, 0, 10] });
+  /** 머리의 첫 급속 뒤 끝점들 */
+  const pts = (b: string, sub = ''): number[][] => ends(go(b, sub)).filter((_, i, a) => i > 0 || a[0]!.some((v, k) => v !== [0, 0, 10][k]));
+
+  it('ANG= 각으로 준 직선: 한 좌표와 평면 첫 축에서 잰 각 — 전에는 ANG을 말없이 버려 적은 축만 움직였다', () => {
+    expect(pts('G1 X10 F100\nX20 ANG=45')).toEqual([[10, 0, 10], [20, 10, 10]]);
+    expect(pts('G1 X10 F100\nY10 ANG=45')).toEqual([[10, 0, 10], [20, 10, 10]]);
+    expect(pts('G1 X10 F100\nG91 X10 ANG=135')).toEqual([[10, 0, 10], [20, -10, 10]]);
+    expect(pts('G1 X10 F100\nX20 ANG=45 RND=2\nX40').length).toBe(4);
+    // 선반(G18)은 첫 축이 Z — 설명서 꼴 X88.8 ANG=110: Z는 반지름 차 / tan(110°)
+    const t = parseSiemens(makeSource('G18 G90 G95 DIAMON\nT1 D1\nS500 M3\nG0 X40 Z0\nG1 X88.8 ANG=110 F0.2\nM30'), { lathe: true, initialPosition: [0, 0, 0] });
+    const [x, , z] = moveEnd(t.moves, t.moves.count - 1);
+    expect([x, z]).toEqual([expect.closeTo(44.4, 6), expect.closeTo(24.4 / Math.tan((110 * Math.PI) / 180), 6)]);
+  });
+
+  it('ANG을 쓸 수 없는 블록은 알리고 좌표만, DEF로 만든 ANG은 전처럼 변수', () => {
+    const p = go('G1 X20 Y20 ANG=45 F100');
+    expect(p.warnings).toEqual(['6번 줄: ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함']);
+    expect(ends(p).at(-1)).toEqual([20, 20, 10]);
+    const q = go('DEF REAL ANG\nANG=30\nG1 X=ANG F100');
+    expect([ends(q).at(-1), q.warnings]).toEqual([[30, 0, 10], []]);
+  });
+
+  it('FRC는 그 모서리만, FRCM은 FRCM=0까지 모서리마다의 이송 — 길은 같고 시간만', () => {
+    const feeds = (b: string): number[] => {
+      const p = go(b);
+      return Array.from({ length: p.moves.count }, (_, i) => i).filter((i) => p.moves.kind[i] === MOVE_ARC).map((i) => p.moves.feed[i]!);
+    };
+    expect(feeds('G1 X20 F100 RND=5 FRC=50\nY20 RND=5\nX0')).toEqual([50, 100]);
+    expect(feeds('G1 X20 F100 RND=5 FRCM=50\nY20 RND=5\nX0 RND=5 FRCM=0\nY0')).toEqual([50, 50, 100]);
+    expect(feeds('RNDM=5 FRCM=50\nG1 X20 F100\nY20 FRC=20\nX0')).toEqual([50, 20]);
+    expect(pts('G1 X20 F100 RND=5 FRC=50\nY20\nX0')).toEqual(pts('G1 X20 F100 RND=5\nY20\nX0'));
+  });
+
+  it('CYCLE801 격자·틀: 자리마다 MCALL 사이클 — 손셈 자리(바탕 각 0·90도), 틀은 둘레만', () => {
+    const drill = (c: string): string[] => holes(go(`F100\nMCALL CYCLE81(5,0,2,-3)\n${c}\nMCALL`)).map(([x, y]) => `${x},${y}`).sort();
+    expect(drill('CYCLE801(10,20,0,10,5,3,2,0)')).toEqual(['10,20', '10,25', '20,20', '20,25', '30,20', '30,25']);
+    expect(drill('CYCLE801(10,20,90,10,5,3,2,0,0,0,0,"",0,1)')).toEqual(['10,20', '10,30', '10,40', '5,20', '5,30', '5,40']);
+    const frame = drill('CYCLE801(0,0,0,10,10,4,3,1)');
+    expect(frame).toHaveLength(10);
+    expect(new Set(frame).size).toBe(10);
+    expect(frame.filter((s) => s === '10,10' || s === '20,10')).toEqual([]);
+    expect(drill('CYCLE801(0,0,0,10,10,2,3,1)')).toHaveLength(6);
+  });
+
+  it('CYCLE801의 읽지 않는 값: 기울임 각이면 그리지 않고, 숨긴 자리는 그리고 알림', () => {
+    const skew = go('MCALL CYCLE81(5,0,2,-3)\nCYCLE801(0,0,0,10,10,2,1,0,0,30,0)\nMCALL');
+    expect([skew.holes.count, skew.warnings]).toEqual([0, ['7번 줄: CYCLE801: 기울임 각(_ANG1·_ANG2)은 읽지 않음 — 그리지 않음']]);
+    const hide = go('F100\nMCALL CYCLE81(5,0,2,-3)\nCYCLE801(0,0,0,10,10,2,1,0,0,0,0,"1",0,0)\nMCALL');
+    expect([hide.holes.count, hide.warnings]).toEqual([2, ['8번 줄: CYCLE801: 숨긴 자리(_HIDE)도 그림']]);
+  });
+
+  it('MCALL 부프로그램은 HOLES1·HOLES2·CYCLE801의 자리마다 부르고, 다 돌면 다음 줄로 — 전에는 자리만 지나갔다', () => {
+    const sub = '%_N_PRB_SPF\nG1 Z-1 F100\nG0 Z10\nRET\n';
+    for (const c of ['HOLES1(0,0,0,10,10,3)', 'HOLES2(20,0,10,0,90,3)', 'CYCLE801(10,0,0,10,10,3,1,0)']) {
+      const p = go(`MCALL PRB\n${c}\nMCALL\nG0 X99`, sub);
+      expect(ends(p).filter((e) => e[2] === -1), c).toHaveLength(3);
+      expect([ends(p).at(-1)![0], p.warnings], c).toEqual([99, []]);
+    }
+    const one = go('MCALL PRB\nHOLES1(0,0,0,10,10,3)\nMCALL', sub);
+    expect(ends(one).filter((e) => e[2] === -1).map((e) => e[0])).toEqual([10, 20, 30]);
+    const lost = go('MCALL PRQ\nHOLES1(0,0,0,10,10,2)\nMCALL\nG0 X99');
+    expect([ends(lost).at(-1)![0], lost.warnings.length]).toEqual([99, 1]);
+  });
+
+  it('ROTS 둘은 알리고 움직이지 않으며(전에는 각을 좌표로 읽어 X45 Y30으로 급속), 하나면 ROT·AROT와 같다', () => {
+    const p = go('ROTS X45 Y30\nG1 X10 F100');
+    expect([ends(p).slice(-1), p.moves.count, p.warnings]).toEqual([[[10, 0, 10]], go('G1 X10 F100').moves.count, ['6번 줄: ROTS 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)']]);
+    expect(pts('ROTS Z90\nG1 X10 F100')).toEqual(pts('ROT Z90\nG1 X10 F100'));
+    expect(pts('TRANS X5\nAROTS Z90\nG1 X10 F100')).toEqual(pts('TRANS X5\nAROT Z90\nG1 X10 F100'));
+  });
+
+  it('식: MINVAL·MAXVAL과 비트 연산 B_AND·B_OR·B_XOR·B_NOT — 전에는 읽을 수 없는 블록', () => {
+    const x = (e: string): number => ends(go(`G1 X=${e} F100`)).at(-1)![0]!;
+    expect(['MINVAL(3,5)', 'MAXVAL(3,5)', '12 B_AND 10', '12 B_OR 3', '12 B_XOR 10', '(B_NOT 5)+7', '1+4 B_AND 4'].map(x)).toEqual([3, 5, 8, 15, 6, 1, 4]);
+  });
+
+  it('PROC의 VAR 매개변수는 값만 넘김을 알린다 — VAR 없는 매개변수는 알리지 않는다', () => {
+    const w = (v: string): string[] => go('DEF REAL WERT=1\nSUBV(WERT)\nG1 X=WERT F100', `%_N_SUBV_SPF\nPROC SUBV(${v}REAL PAR)\nPAR=PAR+4\nRET\n`).warnings;
+    expect([w('VAR '), w('')]).toEqual([['7번 줄: SUBV의 VAR 매개변수는 값만 넘김 — 부른 쪽 변수는 바뀌지 않음'], []]);
+  });
+
+  it('새 알림은 네 언어 사전에 있다', () => {
+    const msgs = ['ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함', 'CYCLE801: 숨긴 자리(_HIDE)도 그림', 'ROTS 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)', 'SUBV의 VAR 매개변수는 값만 넘김 — 부른 쪽 변수는 바뀌지 않음', '#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림'];
+    for (const l of ['en', 'de', 'ja', 'zh-CN']) for (const m of msgs) expect(translate(m, l), `${l} ${m}`).not.toMatch(/[가-힣]/);
+  });
+});

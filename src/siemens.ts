@@ -61,14 +61,14 @@ const IGNORE_WORDS = new Set([
 /** 무시하는 주소(값을 읽고 버린다) */
 const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
-const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR']);
+const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR', 'ROTS', 'AROTS', 'CROTS']);
 /** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
 const HEAD = /^(\/\d?)?\s*(?:N(\d+)\s*)?/;
 /** 다항식 보간 계수 머리 `PO[축]=(`(414차 — 축 이름을 잡는다. 이 꼴이 아니면 다른 `이름[…]=` 꼴처럼 값을 버린다) */
 const PO_HEAD = /^\[\s*([A-Z][A-Z0-9]*)\s*\]\s*=\s*\(/;
 
 /** 지원하지 않는 사이클(그리지 않음) */
-const UNSUPPORTED_CYCLE = /^(?:POCKET\d|SLOT\d|LONGHOLE|CYCLE7\d|CYCLE9\d|CYCLE6\d+|CYCLE899|CYCLE952|CYCLE930|CYCLE940|CYCLE951|CYCLE99|CYCLE98|CYCLE97|CYCLE96|CYCLE95|CYCLE92|CYCLE90|CYCLE802|CYCLE801|CYCLE90\d?|E_\w+|F_\w+)$/;
+const UNSUPPORTED_CYCLE = /^(?:POCKET\d|SLOT\d|LONGHOLE|CYCLE7\d|CYCLE9\d|CYCLE6\d+|CYCLE899|CYCLE952|CYCLE930|CYCLE940|CYCLE951|CYCLE99|CYCLE98|CYCLE97|CYCLE96|CYCLE95|CYCLE92|CYCLE90|CYCLE802|CYCLE90\d?|E_\w+|F_\w+)$/;
 
 /** 낱말: mode = 축별 절대·증분(AC·IC), dia = 낱말이 정한 지름(true)·반지름(false — 선반 모드 X·I의 DAC·DIC·RAC·RIC, 45차) */
 type Word = { name: string; value?: number; str?: string; mode?: 'AC' | 'IC'; dia?: boolean };
@@ -223,6 +223,8 @@ interface SFrame {
   locals: Map<string, number> | null;
   /** 모달 호출(MCALL)로 들어왔으면 true(안에서 다시 부르지 않는다) */
   modal?: boolean;
+  /** 569차: 이 부르기가 끝나 돌아온 뒤 할 일(점 패턴의 다음 자리 — pattern) */
+  after?: () => void;
 }
 
 interface Section {
@@ -230,6 +232,8 @@ interface Section {
   /** 머리 줄(본문은 다음 줄부터) */
   line: number;
   params: string[];
+  /** 569차: PROC 머리에 VAR 매개변수가 있음 */
+  byRef?: boolean;
 }
 
 /** 설정 원점(556차): X·Y·Z의 굵은 이동·미세 이동, 굵은 값을 적은 축(비트 — 프레임째 적으면 모두) */
@@ -263,6 +267,8 @@ class SiemensRunner extends Runner {
   private sCt = false;
   /** RNDM(모달 둥글리기 반지름, 0 = 끔) */
   private sRndm = 0;
+  /** 569차: 모서리(RND·CHF·CHR)의 모달 이송 FRCM(0 = 없음 — 그 이동의 F) */
+  private sFrcm = 0;
   private pole = [0, 0];
   private ap = 0;
   private rp = 0;
@@ -359,7 +365,7 @@ class SiemensRunner extends Runner {
       let m: RegExpExecArray | null;
       if ((m = /^%_N_(\w+?)_(?:MPF|SPF)\b/.exec(t))) sec = { name: m[1]!, line: i, params: [] };
       else if ((m = /^(?:N\d+\s+)?PROC\s+([A-Z_][A-Z0-9_]*)\s*(?:\(([^)]*)\))?/.exec(t)))
-        sec = { name: m[1]!, line: i, params: (m[2] ?? '').split(',').map((p) => (/([A-Z_][A-Z0-9_]*)\s*(?:\[[^\]]*\])?\s*$/.exec(p.trim().replace(/^VAR\s+/, ''))?.[1] ?? '')).filter(Boolean) };
+        sec = { name: m[1]!, line: i, params: (m[2] ?? '').split(',').map((p) => (/([A-Z_][A-Z0-9_]*)\s*(?:\[[^\]]*\])?\s*$/.exec(p.trim().replace(/^VAR\s+/, ''))?.[1] ?? '')).filter(Boolean), byRef: /(?:^|,)\s*VAR\s/.test(m[2] ?? '') };
       else if (!t && comment.startsWith(JOB_FILE_MARK)) {
         const name = jobMarkName(comment.slice(JOB_FILE_MARK.length).trim()).replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').toUpperCase();
         sec = { name, line: i, params: [] };
@@ -625,6 +631,17 @@ class SiemensRunner extends Runner {
       case 'AMIRROR':
         sc.eatWord(kw);
         return this.sFrame(kw, sc);
+      // 569차: 입체 각 회전 — 각 하나면 ROT·AROT와 같다(기능 설명서 01/2015판 K2절 — 검색 요지). 둘이면 각의 뜻을 읽지 못해 알리기만 한다.
+      // 전에는 낱말만 무시하고 `ROTS X45 Y30`의 각을 좌표로 읽어 (45, 30)으로 가는 이동을 그렸다
+      case 'ROTS':
+      case 'AROTS':
+      case 'CROTS': {
+        sc.eatWord(kw);
+        const axes = sc.s.slice(sc.i).match(/[XYZ](?=\s*[-+.\d=])/g)?.length ?? 0;
+        if (axes < 2 && kw !== 'CROTS') return this.sFrame(kw.slice(0, -1), sc);
+        this.w.add(`${kw} 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)`, line);
+        return;
+      }
       case 'MCALL':
         sc.eatWord('MCALL');
         return this.sMcall(sc, line);
@@ -713,16 +730,26 @@ class SiemensRunner extends Runner {
     return v;
   }
   private cmpExpr(sc: Scan): number {
-    const a = this.addExpr(sc);
+    const a = this.bitExpr(sc, 2);
     for (const op of ['==', '<>', '>=', '<=', '>', '<']) {
       if (sc.eat(op)) {
-        const b = this.addExpr(sc);
+        const b = this.bitExpr(sc, 2);
         const eq = Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
         const r = op === '==' ? eq : op === '<>' ? !eq : op === '>=' ? a >= b || eq : op === '<=' ? a <= b || eq : op === '>' ? a > b && !eq : a < b && !eq;
         return r ? 1 : 0;
       }
     }
     return a;
+  }
+  /** 569차: 비트 연산 B_AND·B_XOR·B_OR(840D sl 프로그래밍 설명서의 연산자 표 — 검색 요지). 사칙보다 늦고 비교보다 먼저이며 B_AND·B_XOR·B_OR 차례(결정) */
+  private bitExpr(sc: Scan, k: number): number {
+    const next = (): number => (k > 0 ? this.bitExpr(sc, k - 1) : this.addExpr(sc));
+    let v = next();
+    while (sc.eatWord(['B_AND', 'B_XOR', 'B_OR'][k]!)) {
+      const b = next();
+      v = k === 0 ? v & b : k === 1 ? v ^ b : v | b;
+    }
+    return v;
   }
   private addExpr(sc: Scan): number {
     let v = this.mulExpr(sc);
@@ -759,6 +786,7 @@ class SiemensRunner extends Runner {
     try {
       if (sc.eat('-')) return -this.unary(sc);
       if (sc.eat('+')) return this.unary(sc);
+      if (sc.eatWord('B_NOT')) return ~this.unary(sc);
       return this.primary(sc);
     } finally {
       sc.depth--;
@@ -842,8 +870,10 @@ class SiemensRunner extends Runner {
         return Math.ceil(x);
       // 390차: 인자 수는 프로그램 글이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
       case 'MIN':
+      case 'MINVAL': // 569차: 840D sl의 이름(MINVAL·MAXVAL — BOUND와 한 묶음)
         return minOf(a);
       case 'MAX':
+      case 'MAXVAL':
         return maxOf(a);
       case 'LN':
         return Math.log(x);
@@ -1000,6 +1030,8 @@ class SiemensRunner extends Runner {
       this.ended = true;
       return;
     }
+    // 569차: 전에는 부른 쪽 변수가 그대로인 것을 말하지 않았다
+    if (sec.byRef) this.w.add(`${name}의 VAR 매개변수는 값만 넘김 — 부른 쪽 변수는 바뀌지 않음`, line);
     const locals = this.vmap<string, number>();
     sec.params.forEach((p, k) => locals.set(p, args[k] ?? 0));
     this.sStack.push({ kind: 'sub', ret: this.pc, start: sec.line + 1, reps, locals, modal });
@@ -1023,6 +1055,7 @@ class SiemensRunner extends Runner {
     }
     this.sStack.pop();
     this.pc = f.ret;
+    f.after?.();
   }
 
   private inModalCall(): boolean {
@@ -1269,7 +1302,7 @@ class SiemensRunner extends Runner {
         }
         if (sc.peek() === '(') {
           const strs: (string | undefined)[] = [];
-          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' || id === 'CYCLE96' || id === 'CYCLE800' ? strs : undefined), strs });
+          calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' || id === 'CYCLE96' || id === 'CYCLE800' || id === 'CYCLE801' ? strs : undefined), strs });
           continue;
         }
         if (id === '_ZSD' && sc.peek() === '[') {
@@ -1498,6 +1531,20 @@ class SiemensRunner extends Runner {
       end[a1] = this.pole[1]! + this.rp * Math.sin(this.ap * DEG);
       moveAxes |= (1 << a0) | (1 << a1);
     }
+    // 569차: 각으로 준 직선 — 「The end point is defined through specification of the angle ANG and one of the two coordinates X2 or Z2」(840Di sl 프로그래밍 설명서 11/2006판 159쪽).
+    // 각은 평면 첫 축에서 잰다(CYCLE72·95 윤곽의 ANG와 같게). 전에는 ANG을 모르는 변수로 보고 말없이 버려 적은 축만 움직였다
+    const wAng = word('ANG');
+    if (wAng?.value !== undefined) {
+      const cs = Math.cos(wAng.value * DEG);
+      const sn = Math.sin(wAng.value * DEG);
+      const has = (moveAxes >> a0) & 1;
+      const line1 = (this.sMotion === 0 || this.sMotion === 10) && !this.sCip && !this.sCt && !idents.includes('CIP') && !idents.includes('CT');
+      if (line1 && has !== ((moveAxes >> a1) & 1) && !wAp && !wRp && Math.abs(has ? cs : sn) > 1e-9) {
+        if (has) end[a1] = cur[a1]! + ((end[a0]! - cur[a0]!) * sn) / cs;
+        else end[a0] = cur[a0]! + ((end[a1]! - cur[a1]!) * cs) / sn;
+        moveAxes |= (1 << a0) | (1 << a1);
+      } else this.w.add('ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함', line);
+    }
     // 475차: 부드러운 접근·이탈(G140~G143·G147·G148·G247·G248·G347·G348) 알림은 목표점을 안 뒤 그 직선이 한도 안일 때만
     // (421차 CIP 꼴 — 화면 끝점으로 lineFits, emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만.
     // (539차부터 줄마다 — 넘친 블록은 알리지 않고 한도 안 블록마다)
@@ -1664,22 +1711,27 @@ class SiemensRunner extends Runner {
     if (b.words > 0 || b.comments.length) this.exec(b, line);
     this.tangentArc = false;
     if (this.ended) return;
+    // 569차: 모서리의 이송 — FRC는 그 모서리만, FRCM은 모달(0이면 끔). 둘 다 없으면 그 이동의 F(840D sl 설명서의 「Feedrate for radius and chamfer (modal)」 — 검색 요지).
+    // 전에는 모르는 변수로 보고 말없이 버려 모서리를 F로 셌다
+    const wFrcm = word('FRCM')?.value;
+    if (wFrcm !== undefined) this.sFrcm = Math.max(0, wFrcm);
+    const cornerF = (word('FRC')?.value || this.sFrcm) * (this.feedMode === 93 ? 1 : this.scale);
     // 이 블록 끝 모서리 다듬기(다음 직선·원호 이송과, 어느 조합이든): RND = 둥글리기 반지름, CHF = 모따기 선 길이,
     // CHR = 모서리에서 자르는 길이(원호 위는 현 길이), RNDM = 모달 둥글리기(직선·원호·CIP·CT 블록 모두)
     if (moveAxes !== 0) {
       const wRnd = word('RND');
       const wChf = word('CHF');
       const wChr = word('CHR');
-      if (wRnd?.value !== undefined) this.requestCorner('round', wRnd.value * this.scale, line, this.plane, 'RND');
-      else if (wChf?.value !== undefined) this.requestCorner('chamferHyp', wChf.value * this.scale, line, this.plane, 'CHF');
-      else if (wChr?.value !== undefined) this.requestCorner('chamferLeg', wChr.value * this.scale, line, this.plane, 'CHR');
+      if (wRnd?.value !== undefined) this.requestCorner('round', wRnd.value * this.scale, line, this.plane, 'RND', cornerF);
+      else if (wChf?.value !== undefined) this.requestCorner('chamferHyp', wChf.value * this.scale, line, this.plane, 'CHF', cornerF);
+      else if (wChr?.value !== undefined) this.requestCorner('chamferLeg', wChr.value * this.scale, line, this.plane, 'CHR', cornerF);
       else if (
         this.sRndm > 0 &&
         (this.sMotion === 10 || this.sMotion === 20 || this.sMotion === 30 || this.sMotion === 25) &&
         this.lastSeg?.i === this.mb.count - 1 &&
         (this.lastSeg.kind === MOVE_FEED || this.lastSeg.kind === MOVE_ARC)
       )
-        this.requestCorner('round', this.sRndm * this.scale, line, this.plane, 'RNDM');
+        this.requestCorner('round', this.sRndm * this.scale, line, this.plane, 'RNDM', cornerF);
     }
 
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
@@ -1689,7 +1741,7 @@ class SiemensRunner extends Runner {
     for (const c of calls) {
       // 445차: 바로 부름도 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 `8\d`가 표에 없는 CYCLE80도 받아 알림 없이 CYCLE81 드릴로 그렸다(이제 아래 「지원하지 않음」 알림 길)
       if (/^CYCLE8[1-9]$|^CYCLE840$/.test(c.name)) this.sCycle(c.name, c.args, line);
-      else if (c.name === 'HOLES1' || c.name === 'HOLES2') this.holes(c.name, c.args, line);
+      else if (c.name === 'HOLES1' || c.name === 'HOLES2' || c.name === 'CYCLE801') this.holes(c.name, c.args, line, c.strs[11]);
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
       } else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
@@ -1945,7 +1997,7 @@ class SiemensRunner extends Runner {
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR)$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG|FRC|FRCM)$/.test(name)) {
       words.push({ name, value: v, mode, dia });
       return;
     }
@@ -2151,42 +2203,100 @@ class SiemensRunner extends Runner {
     this.known = 7;
   }
 
-  /** HOLES1(SPCA, SPCO, STA1, FDIS, DBH, NUM)·HOLES2(CPA, CPO, RAD, STA1, INDA, NUM): 자리마다 모달 사이클 */
-  private holes(name: string, a: (number | undefined)[], line: number): void {
-    const mc = this.modalCall;
-    if (!mc || mc.kind !== 'cycle') {
-      this.w.add(`${name} 앞에 MCALL 드릴 사이클이 없음 — 자리만 지나감`, line);
-    }
+  /**
+   * HOLES1(SPCA, SPCO, STA1, FDIS, DBH, NUM)·HOLES2(CPA, CPO, RAD, STA1, INDA, NUM): 자리마다 모달 사이클·부프로그램.
+   * 569차: CYCLE801(_SPCA, _SPCO, _STA, _DIS1, _DIS2, _NUM1, _NUM2, _VARI, _UMODE, _ANG1, _ANG2, _HIDE, _NSP, _DMODE) 격자·틀 — 기준점, 바탕 각(시계 방향이 음수),
+   * 열·행 간격(부호 없음), 열·행 수, _VARI 일의 자리 0 격자·1 틀(840D sl 프로그래밍 설명서 「Grid or frame - CYCLE801」 761쪽 — 쪽은 열리지 않아 검색 요지).
+   * 열은 평면 첫 축, 행은 둘째 축 쪽이고, 격자는 행마다 방향을 바꿔 가며, 틀은 둘레를 따라 돈다(결정 — 차례를 적은 글을 읽지 못함. 구멍 자리는 같다).
+   * 기울임 각 _ANG1·_ANG2는 뜻을 읽지 못해 그리지 않고, 숨긴 자리 _HIDE는 빼지 않고 알린다
+   */
+  private holes(name: string, a: (number | undefined)[], line: number, hide?: string): void {
     const s = this.scale;
-    const num = Math.max(0, Math.round(a[5] ?? 0));
     const p0 = (a[0] ?? 0) * s;
     const p1 = (a[1] ?? 0) * s;
+    if (name === 'CYCLE801') {
+      const rot = (a[2] ?? 0) * DEG;
+      const d1 = Math.abs(a[3] ?? 0) * s;
+      const d2 = Math.abs(a[4] ?? 0) * s;
+      const n1 = Math.max(0, Math.round(a[5] ?? 0));
+      const n2 = Math.max(0, Math.round(a[6] ?? 0));
+      const frame = Math.abs(Math.round(a[7] ?? 0)) % 10 === 1 && n1 > 2 && n2 > 2;
+      if (a[9] || a[10]) {
+        this.w.add('CYCLE801: 기울임 각(_ANG1·_ANG2)은 읽지 않음 — 그리지 않음', line);
+        return;
+      }
+      if (hide) this.w.add('CYCLE801: 숨긴 자리(_HIDE)도 그림', line);
+      const cell = (k: number): [number, number] => {
+        if (!frame) {
+          const row = Math.floor(k / n1);
+          return [row % 2 ? n1 - 1 - (k % n1) : k % n1, row];
+        }
+        if (k < n1) return [k, 0];
+        if ((k -= n1 - 1) < n2) return [n1 - 1, k];
+        if ((k -= n2 - 1) < n1) return [n1 - 1 - k, n2 - 1];
+        return [0, n2 - 1 - (k - n1 + 1)];
+      };
+      this.pattern(name, frame ? 2 * (n1 + n2) - 4 : n1 * n2, (k) => {
+        const [i, j] = cell(k);
+        return [p0 + i * d1 * Math.cos(rot) - j * d2 * Math.sin(rot), p1 + i * d1 * Math.sin(rot) + j * d2 * Math.cos(rot)];
+      }, line);
+      return;
+    }
+    const num = Math.max(0, Math.round(a[5] ?? 0));
     const ang = (a[2] ?? 0) * DEG;
     const fdis = (a[3] ?? 0) * s;
     const dbh = (a[4] ?? 0) * s;
     const r = (a[2] ?? 0) * s;
     const sta = a[3] ?? 0;
     const inda = a[4] ? a[4] : num > 0 ? 360 / num : 0;
+    this.pattern(
+      name,
+      num,
+      (k) =>
+        name === 'HOLES1'
+          ? [p0 + (fdis + k * dbh) * Math.cos(ang), p1 + (fdis + k * dbh) * Math.sin(ang)]
+          : [p0 + r * Math.cos((sta + k * inda) * DEG), p1 + r * Math.sin((sta + k * inda) * DEG)],
+      line,
+    );
+  }
+
+  /**
+   * 자리 num개(at — 평면 두 축의 프로그램 좌표)를 지금 높이에서 급속으로 찾아가 모달 부르기를 한다. 569차: MCALL 부프로그램도 자리마다 부른다 —
+   * 돌아온 뒤(subReturn) 다음 자리로 간다. 전에는 「앞에 MCALL 드릴 사이클이 없음 — 자리만 지나감」이라 부프로그램의 가공이 모두 빠졌다
+   */
+  private pattern(name: string, num: number, at: (k: number) => [number, number], line: number): void {
+    const mc = this.modalCall?.kind === 'sub' && this.inModalCall() ? null : this.modalCall;
+    if (!mc) this.w.add(`${name} 앞에 MCALL 드릴 사이클이 없음 — 자리만 지나감`, line);
     const [a0, a1] = PLANE_AXES[this.plane]!;
     const b = new Block();
-    // NUM이 아주 크면 이동 한도에서 멈추도록 자리를 모아 두지 않는다
-    const more = this.blockLoop();
-    for (let k = 0; k < num && more(); k++) {
-      const u = name === 'HOLES1' ? p0 + (fdis + k * dbh) * Math.cos(ang) : p0 + r * Math.cos((sta + k * inda) * DEG);
-      const v = name === 'HOLES1' ? p1 + (fdis + k * dbh) * Math.sin(ang) : p1 + r * Math.sin((sta + k * inda) * DEG);
-      // 지금 높이에서 급속으로 자리 잡고 사이클
-      b.reset();
-      b.set(6, 0, true);
-      b.set(LET(AX[a0]!), u / this.axScale[a0]!, true);
-      b.set(LET(AX[a1]!), v / this.axScale[a1]!, true);
-      b.axAbs = (1 << a0) | (1 << a1);
-      const first = this.mb.count;
-      this.exec(b, line);
-      this.sMotion = 0;
-      // 자리 잡기 급속도 패턴 사이클의 몫(위로 뚫는 사이클이면 급속 안전 검사에서 함께 뺀다 — markIfFromBelow)
-      if (mc && mc.kind === 'cycle') this.sCycle(mc.name, mc.args, line, first);
-    }
-
+    const from = (k0: number): void => {
+      // NUM이 아주 크면 이동 한도에서 멈추도록 자리를 모아 두지 않는다
+      const more = this.blockLoop();
+      for (let k = k0; k < num && more(); k++) {
+        const [u, v] = at(k);
+        // 지금 높이에서 급속으로 자리 잡고 사이클
+        b.reset();
+        b.set(6, 0, true);
+        b.set(LET(AX[a0]!), u / this.axScale[a0]!, true);
+        b.set(LET(AX[a1]!), v / this.axScale[a1]!, true);
+        b.axAbs = (1 << a0) | (1 << a1);
+        const first = this.mb.count;
+        this.exec(b, line);
+        this.sMotion = 0;
+        // 자리 잡기 급속도 패턴 사이클의 몫(위로 뚫는 사이클이면 급속 안전 검사에서 함께 뺀다 — markIfFromBelow)
+        if (mc?.kind === 'cycle') this.sCycle(mc.name, mc.args, line, first);
+        else if (mc) {
+          const n = this.sStack.length;
+          this.callSub(mc.name, 1, [], line, true);
+          const f = this.sStack[n];
+          if (f) {
+            f.after = () => from(k + 1);
+            return;
+          }
+        }
+      }
+    };
+    from(0);
   }
 
   // ── 포켓 사이클 ──

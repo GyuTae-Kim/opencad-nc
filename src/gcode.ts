@@ -176,6 +176,9 @@ export class Block {
   blockDelete = false;
   percent = false;
   words = 0;
+  /** 569차: G65·G66·G66.1 블록의 G 뒤 낱말 차례 [글자, 값, 소수점, …] — 인수 지정 II(되풀이한 I·J·K)와 M 인수(macroArgs). 다른 블록은 비어 있다 */
+  args: number[] = [];
+  private macro = false;
   assigns: [GVarRef, number | undefined][] = [];
   ctrl: Ctrl | null = null;
   // ── Siemens 꼴(siemens.ts가 채운다. G-code 해석은 늘 0·null) ──
@@ -198,12 +201,16 @@ export class Block {
     this.blockDelete = false;
     this.percent = false;
     this.words = 0;
+    if (this.macro) this.args = [];
+    this.macro = false;
     if (this.assigns.length) this.assigns = [];
     this.ctrl = null;
     this.axAbs = this.axInc = this.cAbs = this.unsure = 0;
   }
   set(letter: number, v: number, dot: boolean): void {
+    if (this.macro) this.args.push(letter, v, dot ? 1 : 0);
     if (letter === 6) {
+      if (v === 65 || v === 66 || v === 66.1) this.macro = true;
       if (this.gCount < this.g.length) this.g[this.gCount++] = Math.round(v * 10);
     } else if (letter === 12) {
       if (this.mCount < this.m.length) this.m[this.mCount++] = Math.round(v);
@@ -487,8 +494,13 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
     if (s[ex.pos] !== '=') throw new ExprError('= 없음');
     ex.pos++;
     let v: number | undefined;
-    if (/^#0(?![0-9])/.test(s.slice(ex.pos, ex.pos + 3))) ex.pos += 2;
-    else v = finite(ex.expr());
+    if (/^#0(?![-+*/0-9])/.test(s.slice(ex.pos, ex.pos + 3))) ex.pos += 2;
+    else {
+      const p = ex.pos;
+      v = finite(ex.expr());
+      // 569차: 빈 변수 하나만 대입하면 빈 값 그대로(Fanuc 계열 — #0 대입과 같은 꼴). 전에는 0이 되어 `F#12`가 F0이었다
+      if (ex.vacant(p)) v = undefined;
+    }
     return [ref, v];
   };
   // 530차: Okuma OSP 부프로그램 부르기 `CALL O이름 Q되풀이`와 끝 `RTS`(CALL 다음 줄로 돌아감).
@@ -969,7 +981,8 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   if (/^\s*%[^\s*;(]+[ \t]+G7[01]\b/im.test(head) || /^\s*N\d+\s+G3[01]\b[^\n]*\*\s*$/im.test(head)) return 'heidenhain';
   if (siemensHeader(head)) return 'siemens';
   const code = detectCode(head);
-  const linuxSub = /^\s*o(?:\d+|<[^>]+>)\s*(?:sub|call|if|while|do|repeat)\b/im.test(code) || /#<[_a-z]/i.test(code);
+  // 569차: O 번호와 낱말은 한 줄에 — \s*가 줄을 넘어, `O9100` 바로 다음 줄이 `IF [`·`WHILE [`인 Fanuc 매크로가 LinuxCNC로 읽혔다
+  const linuxSub = /^\s*o(?:\d+|<[^>]+>)[ \t]*(?:sub|call|if|while|do|repeat)\b/im.test(code) || /#<[_a-z]/i.test(code);
   const fanucStrong = /^\s*(?:N\d+\s*)?O\d{1,8}(?!\d)/im.test(code) || /#\d/.test(code) || /(?:^|[^A-Z0-9.#])(?:M\s*98|G\s*65)\s*P/im.test(code);
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
@@ -1292,6 +1305,8 @@ export class Runner extends NcEmitter {
   protected cpCode = 0;
   /** 565차: 소수점 없이 적은 큰 Q(100 이상)를 최소 입력 단위로 읽을 때의 나눗수(1이면 적힌 그대로) */
   protected cqDiv = 1;
+  /** 569차: 쪼기 I·J·K도 같게(Haas) — 소수점 없는 큰 I가 적힌 그대로면 구멍보다 깊을 때 쓰는 나눗수 셋 */
+  protected cqDivs = [1, 1, 1];
   // ── 소수점 없는 좌표(최소 입력 단위) ──
   /** 0이 아닌 X·Y·Z 낱말 수와 그 가운데 소수점 없이 100 이상인 것 */
   protected axisWords = 0;
@@ -1307,19 +1322,32 @@ export class Runner extends NcEmitter {
         // 반복 횟수 K(Fanuc 계열 고정 사이클·M98)는 길이가 아니다
         if (L === LK && this.kIsCount(blk)) continue;
         if (!blk.dot[L]) {
-          blk.val[L] = blk.val[L]! / (L <= 2 ? 1000 : this.blockInch ? 10000 : 1000);
+          blk.val[L] = blk.val[L]! / (L <= 2 || this.notLength(blk, L) ? 1000 : this.blockInch ? 10000 : 1000);
           blk.dot[L] = 1;
         }
         continue;
       }
       if (L >= LX && L <= LZ) {
         const v = blk.val[L]!;
-        if (v !== 0) {
+        if (v !== 0 && !this.notLength(blk, L)) {
           this.axisWords++;
           if (!blk.dot[L] && Math.abs(v) >= 100) this.intBig++;
         }
       }
     }
+  }
+
+  /**
+   * 569차: 길이가 아닌 낱말(각·배율·시간) — 인치 프로그램에서도 최소 단위가 0.001이다: G4 X·U(초), G68 R·G68.2 I·J·K(도), G51 I·J·K(배율), G16의 각(평면 둘째 축).
+   * 전에는 길이처럼 0.0001이라 인치에서 `G4 X1500`이 0.15초, `G68 R45000`이 4.5도, `G51 I2000`이 0.2배였다
+   */
+  private notLength(blk: Block, L: number): boolean {
+    if (L === LX || L === LU) return blk.hasG(40);
+    if (L === LR) return blk.hasG(680);
+    if (L >= LI && L <= LK) return blk.hasG(682) || blk.hasG(510);
+    if (L !== LY && L !== LZ) return false;
+    const plane = blk.hasG(170) ? 0 : blk.hasG(180) ? 1 : blk.hasG(190) ? 2 : this.plane;
+    return L === AXIS_LETTER[PLANE_AXES[plane]![1]] && (blk.hasG(160) || (this.polar && !blk.hasG(150)));
   }
 
   /**
@@ -1780,6 +1808,22 @@ export class Runner extends NcEmitter {
     if (ref >= 5001 && ref <= 5003) return this.progCoord(ref - 5001);
     if (ref >= 5021 && ref <= 5023) return this.pos[ref - 5021];
     if (ref >= 5041 && ref <= 5043) return this.progCoord(ref - 5041);
+    // 569차: Fanuc의 모달 정보(시스템 변수 표 — #4001 이동·#4002 평면·#4007 보정·#4009 고정 사이클·#4010 복귀·#4107 D·#4109 F·#4111 H·#4119 S). 다른 매크로 판은 지금 블록 값이 200 뒤다.
+    // 전에는 #4109·#4119가 빈 값이라 매크로가 되돌리는 `F#12`가 F0이 되었고, 고정 사이클 중의 #4001이 81이었다. G 묶음 번호는 밀링 표라 선반에서는 F·S만
+    if (this.dialect === 'fanuc' || this.dialect === 'iso') {
+      if (ref >= 4201 && ref <= 4320) ref -= 200;
+      if (ref === 4109) return this.feedMode === 93 ? this.feed : this.feed / this.scale;
+      if (ref === 4119) return this.css ? this.cssV : this.speed;
+      if (!this.lathe) {
+        if (ref === 4001) return this.motion / 10;
+        if (ref === 4002) return 17 + this.plane;
+        if (ref === 4007) return 40 + this.comp;
+        if (ref === 4009) return this.cycle ? this.cycle / 10 : 80;
+        if (ref === 4010) return this.retractR ? 99 : 98;
+        if (ref === 4107) return Math.max(0, this.dNum);
+        if (ref === 4111) return Math.max(0, this.hNum);
+      }
+    }
     if (ref === 4001) return this.cycle ? this.cycle / 10 : this.motion / 10;
     if (ref === 4003) return this.absolute ? 90 : 91;
     if (ref === 4006) return this.blockInch ? 20 : 21;
@@ -1788,6 +1832,8 @@ export class Runner extends NcEmitter {
     return this.globals.get(ref);
   }
   protected setVar(ref: GVarRef, v: number | undefined): void {
+    // 569차: #3000 = n(글)은 알람으로 멈춘다(MachMotion 「Generates alarm. Gcode will be stop」 — Fanuc·Haas 매크로) — 전에는 말없이 지나갔다. 앱이 모르는 값 때문에 온 자리일 수 있어 그리기는 잇는다
+    if (ref === 3000 && v && this.fanucRounding) this.w.add('#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림', this.pc - 1);
     // 54차: 변수 대입은 고리 상태를 바꾼다(repeatStop)
     this.stateVer++;
     const f = this.stack[this.stack.length - 1]!;
@@ -2074,8 +2120,11 @@ export class Runner extends NcEmitter {
       else if (this.dialect === 'mach3' && blk.has[alt]) c[a] = blk.val[alt]! * this.axScale[a]!;
     }
     let deg = 0;
-    if (blk.has[LR]) deg = blk.val[LR]!;
-    else this.w.add('G68에 각도 R이 없어 0도로 봄', line);
+    if (blk.has[LR]) {
+      deg = blk.val[LR]!;
+      // 569차: 소수점 없이 한 바퀴를 넘는 각은 0.001도 단위다(568차 R과 같은 원칙) — 전에는 `R45000`·`R-90000`이 125바퀴·250바퀴라 회전이 없었다
+      if (this.fanucRounding && !blk.dot[LR] && Math.abs(deg) > 360) deg /= 1000;
+    } else this.w.add('G68에 각도 R이 없어 0도로 봄', line);
     if (!this.absolute && this.rotXf && this.rotXf.plane === plane) deg += this.rotXf.deg;
     this.rotXf = deg === 0 ? null : { c, deg, plane };
     this.rebuildXf();
@@ -2106,7 +2155,8 @@ export class Runner extends NcEmitter {
   /** P 낱말을 초로(Fanuc·ISO: 소수점 없는 P는 ms) */
   protected dwellSeconds(blk: Block, letter: number): number {
     const v = blk.val[letter]!;
-    if (letter === LX) return v;
+    // 569차: X·U도 소수점 없이 100 이상이면 0.001초 단위(568차와 같은 원칙) — 전에는 `G4 X1500`이 1500초(P1500은 1.5초)
+    if (letter !== LP) return this.fanucRounding && !blk.dot[letter] && v >= 100 ? v / 1000 : v;
     if ((this.dialect === 'fanuc' || this.dialect === 'iso' || this.dialect === 'haas') && !blk.dot[letter]) return v / 1000;
     return v;
   }
@@ -2579,8 +2629,8 @@ export class Runner extends NcEmitter {
     // 휴지
     if (nonModal === 40) {
       if (blk.has[LP]) this.dwell(this.dwellSeconds(blk, LP));
-      else if (blk.has[LX]) this.dwell(blk.val[LX]!);
-      else if (blk.has[20]) this.dwell(blk.val[20]!); // U
+      else if (blk.has[LX]) this.dwell(this.dwellSeconds(blk, LX));
+      else if (blk.has[LU]) this.dwell(this.dwellSeconds(blk, LU));
       return this.endBlock(blk, line);
     }
 
@@ -2817,7 +2867,7 @@ export class Runner extends NcEmitter {
         else this.emit(this.motion === 0 ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
         this.noSpin = false;
       }
-      if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label);
+      if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label, undefined, false, corner.alt);
       else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
       this.known |= (blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0);
     } else if ((motionG === 20 || motionG === 30) && (blk.has[LI] || blk.has[LJ] || blk.has[LK])) {
@@ -2837,16 +2887,21 @@ export class Runner extends NcEmitter {
    * - `,R`(두 요소에 접하는 반지름)·`,C`(모서리에서 앞뒤로 자르는 길이): Fanuc·Haas의 G01~G03
    * - Fanuc 계열 선반의 쉼표 없는 꼴: 한 축 G01의 R·C와, X로 갈 때 K·Z로 갈 때 I(값은 늘 반지름 값, 부호는 다음 블록의 방향이라 크기만 — 다음 블록이 정함).
    *   C는 C축(회전)을 쓰는 프로그램이면 축이다(cIsAxis)
+   * 569차: 소수점 없는 큰 값(`,R2000`)이 적힌 그대로면 앞뒤 요소보다 클 때는 최소 입력 단위로 본다(alt)
    */
-  protected cornerOf(blk: Block, mot: number): { kind: 'round' | 'chamferLeg'; size: number; label: string } | null {
+  protected cornerOf(blk: Block, mot: number): { kind: 'round' | 'chamferLeg'; size: number; label: string; alt?: number } | null {
     if (mot !== 10 && mot !== 20 && mot !== 30) return null;
     const c = blk.corner;
-    if (c) return { kind: c.r ? 'round' : 'chamferLeg', size: Math.abs(c.v) * this.scale, label: c.r ? ',R' : ',C' };
+    const of = (v: number, dot: boolean): { size: number; alt?: number } => {
+      const size = Math.abs(v) * this.scale;
+      return dot || Math.abs(v) < 100 ? { size } : { size, alt: size / (this.blockInch ? 10000 : 1000) };
+    };
+    if (c) return { kind: c.r ? 'round' : 'chamferLeg', ...of(c.v, c.dot), label: c.r ? ',R' : ',C' };
     if (!this.fanucLathe || mot !== 10 || blk.hasG(320) || blk.hasG(330)) return null;
     const x = !!(blk.has[LX] || blk.has[LU]);
     if (x === !!(blk.has[LZ] || blk.has[LW])) return null;
     const L = blk.has[LR] ? LR : blk.has[x ? LK : LI] ? (x ? LK : LI) : blk.has[LC] && !this.rotAxis && !this.cIsAxis() ? LC : -1;
-    return L < 0 ? null : { kind: L === LR ? 'round' : 'chamferLeg', size: Math.abs(blk.val[L]!) * this.scale, label: String.fromCharCode(A + L) };
+    return L < 0 ? null : { kind: L === LR ? 'round' : 'chamferLeg', ...of(blk.val[L]!, !!blk.dot[L]), label: String.fromCharCode(A + L) };
   }
 
   /** 522차: 선반 프로그램이 C를 축(회전)으로 쓰는지 — X·Z 없이 C만 있거나 두 축과 함께 있는 블록, G0·G28·G30의 C, 극좌표·원통 보간(G12.1·G112·G7.1·G107)이 있으면 축 */
@@ -3086,7 +3141,8 @@ export class Runner extends NcEmitter {
       else if (blk.has[LR]) {
         // 공구 반지름: Fanuc 계열 L12(형상)·L13(마모), LinuxCNC·Mach3 L1·L10·L11
         const p = blk.has[LP] ? Math.round(blk.val[LP]!) : -1;
-        const v = blk.val[LR]! * this.scale;
+        // 569차: 소수점 없는 큰 반지름(L12·L13 `R5000`)은 최소 입력 단위. 길이(L10·L11)는 100이 넘는 공구가 흔해 적힌 그대로 둔다
+        const v = this.fanucRounding && (l === 12 || l === 13) ? Math.sign(blk.val[LR]!) * this.stepVal(blk, LR) : blk.val[LR]! * this.scale;
         const nist = this.dialect === 'linuxcnc' || this.dialect === 'mach3';
         // 566차: Haas 선반은 L10(형상)·L11(마모)의 R이 노즈 반지름이다(검색 요지 — 전에는 말없이 버려 「반지름 모름」이었다)
         const map = nist ? (l === 13 ? null : this.radiusGeo) : l === 12 || (haasLathe && l === 10) ? this.radiusGeo : l === 13 || (haasLathe && l === 11) ? this.radiusWear : null;
@@ -3430,6 +3486,7 @@ export class Runner extends NcEmitter {
     this.cr = undefined;
     this.cq = 0;
     this.cqDiv = 1;
+    this.cqDivs = [1, 1, 1];
     this.cp = 0;
     this.cpCode = 0;
     this.cqI = 0;
@@ -3647,6 +3704,7 @@ export class Runner extends NcEmitter {
       if (blk.has[LI]) this.cqI = Math.abs(blk.val[LI]!) * sc;
       if (blk.has[LJ]) this.cqJ = Math.abs(blk.val[LJ]!) * sc;
       if (blk.has[LK]) this.cqK = Math.abs(blk.val[LK]!) * sc;
+      for (const [k, L] of [LI, LJ, LK].entries()) if (blk.has[L]) this.cqDivs[k] = blk.dot[L] || (L === LI && Math.abs(blk.val[L]!) < 100) ? 1 : this.blockInch ? 10000 : 1000;
     }
     // 보링 시프트: Haas는 I·J(방향과 양), Fanuc은 Q(양, 소수점 없으면 최소 입력 단위)를 평면 첫 축 + 방향으로
     if (!this.lathe && (code === 760 || code === 870 || code === 770)) {
@@ -3785,6 +3843,9 @@ export class Runner extends NcEmitter {
     bottom[da] = zD;
     // Haas I·J·K 쪼기(첫 절입 I, 매번 J만큼 줄여 K까지)가 있으면 그것을, 없으면 일정한 Q
     const haasPeck = this.cqI > 0;
+    // 569차: 소수점 없는 `I8000 J2000 K4000`도 565차 Q와 같게 — 적힌 그대로면 첫 절입이 구멍보다 깊을 때만 최소 입력 단위로. 전에는 쪼기 없이 한 번에 내려갔다
+    const big = this.cqDivs[0]! > 1 && this.cqI >= Math.abs(rD - zD);
+    const [cqI, cqJ, cqK] = big ? [this.cqI / this.cqDivs[0]!, this.cqJ / this.cqDivs[1]!, this.cqK / this.cqDivs[2]!] : [this.cqI, this.cqJ, this.cqK];
     // 565차: Fanuc 선반의 측면 사이클은 정면 사이클과 같은 움직임이다 — G87 측면 드릴 = G83, G88 측면 탭 = G84(0i-TD 설명서의 G 코드 표와 차례 4.3.1·4.3.2절 — 본문은 읽지 못함).
     // 전에는 밀링의 수동 복귀 보링으로 읽어 쪼기가 없고 탭이 급속으로 빠졌다. Haas 선반의 G87·G88은 수동 복귀 그대로
     const as = this.lathe && (this.dialect === 'fanuc' || this.dialect === 'iso') ? (code === 870 ? 830 : code === 880 ? 840 : code) : code;
@@ -3793,10 +3854,10 @@ export class Runner extends NcEmitter {
     const sie = this.peckSie;
     // 565차: 쪼기 끝의 바닥 휴지 — Haas G73·G83 P, 선반 G83·G87 P. Fanuc 밀링 G73·G83은 P가 있는 꼴의 글을 찾지 못해 전처럼 세지 않는다
     const lastDwell = sie ? sie.last : (this.dialect === 'haas' || this.fanucLathe) && this.cpCode === code ? this.cp : 0;
-    let qb = haasPeck ? this.cqI : qv;
+    let qb = haasPeck ? cqI : qv;
     // 첫 절입은 R 점이 아니라 기준면에서 재는 꼴(Siemens CYCLE83)이면 그만큼 더
     let q = haasPeck ? qb + this.peckFirstExtra : qb;
-    const qMin = haasPeck ? (this.cqK > 0 ? this.cqK : this.cqJ > 0 ? Math.min(this.cqI, this.cqJ) : this.cqI) : q;
+    const qMin = haasPeck ? (cqK > 0 ? cqK : cqJ > 0 ? Math.min(cqI, cqJ) : cqI) : q;
     switch (as) {
       case 830:
       case 730:
@@ -3820,7 +3881,7 @@ export class Runner extends NcEmitter {
             d = next;
             if (sie && sie.factor > 0) q = qb = Math.max(sie.min, qb * sie.factor);
             else if (haasPeck) {
-              qb = Math.max(qMin, qb - this.cqJ);
+              qb = Math.max(qMin, qb - cqJ);
               q = qb;
               // CYCLE83: 남은 깊이가 감소량의 두 배 안이면 마지막 두 절입을 똑같이 나눈다
               const rest = up * (d - zD);
@@ -4766,7 +4827,8 @@ export class Runner extends NcEmitter {
     else if (Number.isFinite(this.boxX)) xt = this.boxX;
     if (blk.has[LZ] || blk.has[LW]) this.boxZ = zt;
     else if (Number.isFinite(this.boxZ)) zt = this.boxZ;
-    const r = blk.has[LR] ? blk.val[LR]! * this.scale : 0;
+    // 569차: 테이퍼 R도 stepVal(소수점 없는 `R-500`은 0.5 mm)
+    const r = blk.has[LR] ? Math.sign(blk.val[LR]!) * this.stepVal(blk, LR) : 0;
     if (code === 940) {
       this.lgo(MOVE_RAPID, xs, zt + r, line);
       this.lgo(MOVE_FEED, xt, zt, line);
@@ -6171,11 +6233,39 @@ export class Runner extends NcEmitter {
     this.pc = m.start + 1;
   }
 
-  /** G65·G66 인수 지정 I: A=1 B=2 C=3 I=4 J=5 K=6 D=7 E=8 F=9 H=11 M=13 Q=17 R=18 S=19 T=20 U=21 V=22 W=23 X=24 Y=25 Z=26 */
+  /**
+   * G65·G66 인수 지정 I: A=1 B=2 C=3 I=4 J=5 K=6 D=7 E=8 F=9 H=11 M=13 Q=17 R=18 S=19 T=20 U=21 V=22 W=23 X=24 Y=25 Z=26.
+   * 569차: I·J·K를 되풀이하면 인수 지정 II — 둘째 묶음이 #7·#8·#9, 셋째가 #10~#12(열 묶음, MMS 글·설명서 조각 검색 요지)이고 같은 변수에 온 두 인수는
+   * 뒤의 것이 남는다(`I-3. I4. D5.`면 #7 = 5). 묶음은 I·J·K 차례가 되돌아갈 때 바뀐다. 전에는 마지막 I·J·K가 #4~#6을 덮었고, M 인수(#13)는 빠졌다
+   */
   protected macroArgs(blk: Block): Map<number, number> {
     const map: Record<number, number> = { 0: 1, 1: 2, 2: 3, 8: 4, 9: 5, 10: 6, 3: 7, 4: 8, 5: 9, 7: 11, 12: 13, 16: 17, 17: 18, 18: 19, 19: 20, 20: 21, 21: 22, 22: 23, 23: 24, 24: 25, 25: 26 };
     const locals = new Map<number, number>();
-    for (const [l, v] of Object.entries(map)) if (blk.has[+l] && +l !== LP && +l !== LL) locals.set(v, blk.val[+l]!);
+    const w = blk.args;
+    // G66.1 모드의 블록에는 G65·G66이 없다
+    if (!w.length) {
+      for (const [l, v] of Object.entries(map)) if (blk.has[+l]) locals.set(v, blk.val[+l]!);
+      if (blk.mCount) locals.set(13, blk.m[blk.mCount - 1]!);
+      return locals;
+    }
+    const ijk: number[] = [];
+    for (let i = 0; i < w.length; i += 3) if (w[i]! >= LI && w[i]! <= LK) ijk.push(w[i]!);
+    const second = new Set(ijk).size < ijk.length;
+    let group = 0;
+    let last = -1;
+    for (let i = 0; i < w.length; i += 3) {
+      const L = w[i]!;
+      let to = map[L];
+      if (to === undefined) continue;
+      if (second && L >= LI && L <= LK) {
+        if (L <= last) group++;
+        last = L;
+        to += group * 3;
+      }
+      if (to > 33) continue;
+      const least = this.o.integerUnits && !w[i + 2] && INT_LETTERS.includes(L);
+      locals.set(to, least ? w[i + 1]! / (L <= 2 || !this.blockInch ? 1000 : 10000) : w[i + 1]!);
+    }
     return locals;
   }
 

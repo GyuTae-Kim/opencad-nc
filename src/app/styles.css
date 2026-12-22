@@ -1958,14 +1958,40 @@ tr.off td:not(:first-child) {
   .panel-body.code {
     min-height: 121px;
   }
+  /* 569차: 좁은 패널(안쪽 363~374px)에서 독일어·일본어·중국어의 재생 단추가 두 줄(18px 더)이라 아래 띠가 패널 밖으로 밀렸다 — 글 단추의 옆 여백을 줄이고, 그래도 넘치는 독일어(397px)는 첫 단추의 글만 접는다(이름은 title) */
+  .play-row > .btn.small:not(.icon-only) {
+    min-width: 32px;
+    padding-inline: 5px;
+    justify-content: center;
+  }
+  .play-row:lang(de) > .btn.small:first-child > span {
+    display: none;
+  }
 }
 @media (max-width: 759.98px) {
   .panel {
     overflow-y: auto;
   }
+  /* 569차: 줄어도 이동 상태 두 줄은 온전히(테두리 1 + 18 × 2 + 여백 5) — 32px이라 낮은 세로(390×664)의 코드 탭은 공구·보정 줄이 반만 보였다. 여백을 줄여 코드 세 줄(121)은 그대로 */
   .panel-foot {
     flex: 0 1 auto;
-    min-height: 32px;
+    min-height: 42px;
+    padding-block: 3px 2px;
+  }
+}
+/* 569차: 옆 패널(휴대폰 가로 844×390)의 코드 탭은 머리·재생 칸·코드 세 줄을 빼면 26px이 남는다 — 아래 띠가 줄고, 이동 상태 두 줄을 한 줄로 이어 그 안에 보인다.
+   전에는 띠가 줄지 않아 첫 줄만 보이고 공구·보정은 패널을 굴려야 했다 */
+@media (min-width: 760px) and (pointer: coarse) and (max-height: 499.98px) {
+  .panel-body.code + .panel-foot {
+    flex: 0 1 auto;
+    min-height: 26px;
+    padding-block: 4px 3px;
+  }
+  .panel-body.code + .panel-foot .state {
+    display: inline;
+  }
+  .panel-body.code + .panel-foot .state + .state::before {
+    content: ' · ';
   }
 }
 /* 560차: 주소 막대가 보이는 휴대폰(390×664 — 작업 영역 547)의 46%는 252px이라 재생 상태까지 보이면 코드가 한 줄(28px)뿐 — 기본 시트를 300px까지(작업 영역의 60%를 넘지 않게).

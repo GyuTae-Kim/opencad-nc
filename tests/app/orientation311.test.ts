@@ -238,9 +238,11 @@ describe('311차 소스 글 — 방향 잠금 0·방향 미디어 조건 0·높�
       [PHONE_BAR]: '휴대폰 막대(세로·가로 같은 꼴): 숨김은 막대 글·넓은 전용 단추(「보기 설정」 메뉴가 같은 일)·문서 없는 막대(쓸 수 없는 단추뿐)',
       [LOW311]: '낮은 창(186차 좁은 시트 + 311차 휴대폰 가로 옆 패널): 숨김 0 — 패널째 굴림·몸통 96px·손잡이 안쪽',
       '(min-width: 480px) and (max-height: 499.98px)': '휴대폰 가로 재생 띠(560차): 숨김 0 — 시각·줄·상태 한 줄, 시간 막대를 단추 옆으로(3D 보기를 덜 덮음). 561차: 띠가 뜬 동안 그림 칸은 띠 위까지',
+      '(min-width: 760px) and (pointer: coarse) and (max-height: 499.98px)': '휴대폰 가로 옆 패널의 코드 탭 아래 띠(569차): 숨김 0 — 줄어든 띠에서 굴리고, 이동 상태 두 줄을 한 줄로 이음',
       '(max-width: 759.98px) and (min-height: 500px)': '휴대폰 세로 기본 시트(560차): 숨김 0 — 작업 영역이 낮으면 300px까지(60% 안)',
     };
-    const MAY_HIDE = ['.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar'];
+    // 569차: 독일어 재생 단추 줄의 첫 단추 「Anfang」의 글(그림은 그대로, 이름은 title 「Zum Anfang」)
+    const MAY_HIDE = ['.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar', '.play-row:lang(de) > .btn.small:first-child > span'];
     const seen = new Set<string>();
     for (const f of files('src', /\.css$/))
       for (const r of rulesOf(f, read(f))) {
@@ -263,7 +265,7 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
   const PHONE = '(max-width: 759.98px)';
 
   it('고른 줄 띠가 먼저 줄고 찾기 줄·코드 세 줄은 남으며, 모자라면 시트째 굴린다 — 390×844·412×780·390×664에서 코드가 둘 넘게(고치기 전 2~7px)', () => {
-    expect([val(PHONE, '.panel', 'overflow-y'), val(PHONE, '.panel-foot', 'flex'), val(PHONE, '.panel-foot', 'min-height')]).toEqual(['auto', '0 1 auto', '32px']);
+    expect([val(PHONE, '.panel', 'overflow-y'), val(PHONE, '.panel-foot', 'flex'), val(PHONE, '.panel-foot', 'min-height')]).toEqual(['auto', '0 1 auto', '42px']);
     expect(val(PHONE_BAR, '.panel-body.code', 'min-height')).toBe('121px');
     // 시트를 굴려도 손잡이는 맨 위에(자리는 높이만큼 당겨 차지하지 않음)
     expect(['position', 'flex', 'margin-bottom'].map((k) => val(PHONE, '.panel-grip', k))).toEqual(['sticky', 'none', '-14px']);
@@ -274,6 +276,25 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
       return Math.min(121 - 47, Math.max(area * 0.46, Math.min(300, area * 0.6)) - 1 - 47 - 129 - 47) / 24;
     };
     for (const vh of [844, 780, 664]) expect(lines(vh), `높이 ${vh}`).toBeGreaterThan(2);
+  });
+
+  it('569차: 코드 탭의 이동 상태(이송·주축 줄과 공구·보정 줄)가 굴리지 않고 다 보인다 — 390×664는 두 줄, 844×390은 이은 한 줄(고치기 전 둘 다 첫 줄만)', () => {
+    const px = (v: string | undefined): number[] => (v ?? '').split(' ').map((s) => parseFloat(s));
+    // 띠 = 테두리 1 + 위아래 여백 + 글 줄(12px × 1.5)
+    const rows = (media: string, sel: string): number => {
+      const [top = 0, bottom = top] = px(val(media, sel, 'padding-block'));
+      return (px(val(media, sel, 'min-height'))[0]! - 1 - top - bottom) / 18;
+    };
+    expect(rows(PHONE, '.panel-foot')).toBe(2);
+    // 390×664: 시트 300 = 테두리 1 + 머리 47 + 재생 칸 89 + 찾기 줄·코드 세 줄 121 + 띠
+    expect(1 + 47 + 89 + 121 + px(val(PHONE, '.panel-foot', 'min-height'))[0]!).toBeLessThanOrEqual(300);
+    // 844×390 옆 패널 273 = 머리 37 + 재생 칸 89 + 121 + 띠
+    const SIDE = '(min-width: 760px) and (pointer: coarse) and (max-height: 499.98px)';
+    const foot = '.panel-body.code + .panel-foot';
+    expect([val(SIDE, foot, 'flex'), rows(SIDE, foot), val(SIDE, `${foot} .state`, 'display'), val(SIDE, `${foot} .state + .state::before`, 'content')]).toEqual(['0 1 auto', 1, 'inline', "' · '"]);
+    expect(37 + 89 + 121 + px(val(SIDE, foot, 'min-height'))[0]!).toBeLessThanOrEqual(273);
+    // 재생 단추 일곱이 한 줄이어야 재생 칸이 89(두 줄이면 107 — 고치기 전 독일어·일본어·중국어). 폭 = 안쪽 363, 잰 글 단추 폭에서 옆 여백 16 → 10
+    expect([val(PHONE_BAR, '.play-row > .btn.small:not(.icon-only)', 'padding-inline'), val(PHONE_BAR, '.play-row:lang(de) > .btn.small:first-child > span', 'display')]).toEqual(['5px', 'none']);
   });
 
   it('낮은 창의 재생 띠(판재 따라가기 띠는 빼고)는 시각·줄·상태 한 줄 + 단추와 시간 막대 한 줄(고치기 전 네 줄 118px — 844×390 3D 보기 274px의 아래 절반 가까이)', () => {
