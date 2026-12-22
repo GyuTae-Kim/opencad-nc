@@ -330,6 +330,9 @@ describe('556차 — Sinumerik 설정 원점 $P_UIFR', () => {
     const none = back([]);
     expect(none.warns.join()).toContain('안전 높이');
     expect(back(['$P_UIFR[1,X,TR]=-300'])).toEqual(none);
+    // 557차: 아는 축만 적은 SUPA는 그 자리로(전에는 한 축이라도 모르면 X·Y도 제자리)
+    const x = sie(['$P_UIFR[1,X,TR]=-300', ...part('G54'), 'SUPA G0 X-280']);
+    expect([x.ends.slice(-1)[0], x.warns]).toEqual([[20, 10, 5], []]);
   });
 
   it('인치 글의 값은 인치, 선반 X는 TRANS처럼 반지름', () => {

@@ -997,8 +997,9 @@ export class NcEmitter {
    * (machSafeAxes — 밀링 Z, 선반 X·Z)은 "안전 높이"(경로의 그 축 최댓값 + 여유, build에서 정한다)로 옮기고,
    * 나머지 축(밀링 X·Y — 기계 원점 방향을 알 수 없다)은 제자리에 둔다. 옮기지 않은 축 비트를 돌려준다.
    * 위치를 아직 모르는 첫 이동 전이면 이동 없이 시작점을 안전 높이로 둔다(뒤의 첫 진입이 위에서 내려오게).
+   * to(557차) = 같은 블록에서 기계 위치를 아는 축이 가는 자리 — 안전 높이로 가는 이동의 끝점에 함께 쓴다(기본 제자리. 출력 변환 아래에서는 쓰지 않음)
    */
-  protected machineRetract(mask: number, line: number, kind = MOVE_RAPID): number {
+  protected machineRetract(mask: number, line: number, kind = MOVE_RAPID, to: ArrayLike<number> = this.pos): number {
     const safe = mask & this.machSafeAxes;
     if (!safe) return mask;
     if (this.outXf) {
@@ -1012,7 +1013,7 @@ export class NcEmitter {
       applyAffine(inv, this.pos, this.pos);
       return r;
     }
-    const t = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    const t = [to[0]!, to[1]!, to[2]!];
     const margin = this.displayInch ? 1 : 25;
     for (let a = 0; a < 3; a++) {
       if (!(safe & (1 << a))) continue;

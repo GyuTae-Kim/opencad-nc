@@ -55,6 +55,7 @@ describe('현재 블록 상태(이동마다 모달)', () => {
     expect(wcsLabel(0, 'fanuc')).toBe('G54');
     expect(wcsLabel(6, 'fanuc')).toBe('G54.1 P1');
     expect(wcsLabel(6, 'siemens')).toBe('G505');
+    expect(wcsLabel(6, 'linuxcnc')).toBe('G59.1'); // 557차 — 전에는 글에 없는 「G54.1 P1」
     expect(wcsLabel(255, 'fanuc')).toBe('기계 좌표(G53)');
   });
 });
