@@ -1310,7 +1310,7 @@ export class SimView {
       fields(
         '격자·색',
         h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, '해상도(긴 변 칸)'), res),
-        s ? row('격자', `${fmtInt(s.nx - 1)} × ${fmtInt(s.ny - 1)}칸 · 칸 ${fmtNum(Math.max(s.dx, s.dy), 3)} ${u}`) : null,
+        s ? row('격자', `${fmtInt(s.nx - 1)} × ${fmtInt(s.ny - 1)}칸 · 칸 ${fmtNum(Math.max(s.dx, s.dy))} ${u}`) : null,
         // 547차: 바란 칸 수(고른 2048 등)로는 마디가 한도(gridFor MAX_GRID_NODES — 메모리)를 넘어 칸을 키웠으면 그 까닭과 실제 긴 변 칸 수 — 전에는 줄였다는 글이 없었다
         s && this.specCells > Math.max(s.nx, s.ny) - 1
           ? h('p', { class: 'hint' }, `해상도 ${fmtInt(this.specCells)}칸은 격자 마디 한도(${fmtInt(MAX_GRID_NODES)}개 — 메모리)를 넘어 긴 변을 ${fmtInt(Math.max(s.nx, s.ny) - 1)}칸으로 계산합니다.`)

@@ -248,6 +248,16 @@ export class NcEmitter {
   private spindleSeen = false;
   /** 주축 확인을 할지(GRBL 레이저 M3 S0 등은 끔) */
   protected checkSpindle = true;
+  /** 563차: 지금 그리는 이동이 주축을 켜지 않아도 되는 것인지 — 제어기가 주축을 직접 돌리는 강성 탭(M29 G84·CYCLE84·207)과 멈춘 채 하는 프로브(G31·G38) */
+  protected noSpin = false;
+  /** 563차: 프로브 이동을 한 공구(주축 확인을 하지 않는다) */
+  protected probeTools = new Set<number>();
+  /** 563차: 제어기가 주축을 돌리는 강성 탭을 한 공구(그 사이클의 이동은 주축이 도는 것으로 본다 — stoppedCutLines) */
+  private tapTools = new Set<number>();
+  /** 563차: 지금 공구가 공구 길이 보정을 했다가 G49로 껐는지 */
+  private tlcOff = false;
+  /** 563차: 공구 길이 보정을 끈 채 절삭한 공구(첫 줄) */
+  private tlcOffCut = new Map<number, number>();
   private warnedNumber = new Set<string>();
 
   // ── 기계 설정(급속 속도·공구 교환 시간·도그레그·허용 범위) ──
@@ -293,19 +303,33 @@ export class NcEmitter {
     return { offset: conv(m.offsetMm), reference: conv(m.referenceMm) };
   }
 
-  /** 축별 허용 범위(작업 좌표) 밖으로 가는 이동을 경고(축·방향마다 한 문구, 줄은 모두 남긴다). 기계 좌표 쪽 추정 이동은 빼고 */
-  private checkLimits(x: number, y: number, z: number, line: number, extraFlags: number): void {
+  /**
+   * 축별 허용 범위(작업 좌표) 밖으로 가는 이동을 경고(축·방향마다 한 문구, 줄은 모두 남긴다). 기계 좌표 쪽 추정 이동은 빼고.
+   * 563차: 원호는 끝점만이 아니라 지나는 곳까지(arcIdx) — 전에는 끝점만 보아 최댓값 30에서 X40까지 도는 온 원이 경고 없이 지나갔다
+   */
+  private checkLimits(x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number): void {
     const lim = this.limits!;
     if (this.machHigh !== 0 || extraFlags & FLAG_MACHINE_EST) return;
-    // 562차: 허용 범위는 작업 좌표(프로그램의 X) 기준이라 선반의 지름 X는 지름끼리 — 전에는 반지름(표시 좌표)과 견줘 최댓값 100에서 X150이 경고 없이 지나갔다
-    const v = [x / this.xMul, y, z];
-    const fmt = (n: number): string => String(Math.round(n * 1000) / 1000);
+    const e = [x, y, z];
+    const box = emptyBox();
+    if (arcIdx >= 0) {
+      const mb = this.mb;
+      arcExtend(this.lastSeg!.s, e, mb.arcCenter.subarray(arcIdx * 3, arcIdx * 3 + 3), mb.arcPlane[arcIdx]!, mb.arcSweep[arcIdx]!, box);
+    }
+    // 지나는 곳은 중심 반올림(소수 셋째 자리)만큼은 넘은 것으로 보지 않는다
+    const tol = this.displayInch ? 0.0005 : 0.01;
+    const k = this.displayInch ? 25.4 : 1;
     for (let a = 0; a < 3; a++) {
-      const lo = lim.min[a];
-      const hi = lim.max[a];
+      // 562차: 선반의 X는 지름끼리(전에는 반지름과 견줘 최댓값 100에서 X150이 경고 없이 지나갔다). 563차: 늘 지름으로 — 프로그램 가운데의 DIAMOF·G8로 설정 값의 뜻이 바뀌지 않게.
+      // 글에도 지름 기호를 붙이고(좌표 글 「25(Ø50)」과 같은 꼴), 인치 문서는 칸에 넣은 mm 값을 함께 적는다
+      const dia = this.latheMode && a === 0;
+      const m = dia ? 2 : 1;
+      const at = (n: number): string => (dia ? 'Ø' : '') + String(Number(n.toFixed(k > 1 ? 4 : 3))) + (k > 1 ? `(${Number((n * k).toFixed(3))} mm)` : '');
+      const lo = lim.min[a] ?? -Infinity;
+      const hi = lim.max[a] ?? Infinity;
       const ax = 'XYZ'[a]!;
-      if (lo !== null && lo !== undefined && v[a]! < lo - 1e-9) this.w.add(`${ax}가 허용 범위 최솟값 ${fmt(lo)}보다 작은 곳으로 이동`, line);
-      if (hi !== null && hi !== undefined && v[a]! > hi + 1e-9) this.w.add(`${ax}가 허용 범위 최댓값 ${fmt(hi)}보다 큰 곳으로 이동`, line);
+      if (e[a]! * m < lo - 1e-9 || box[a]! * m < lo - tol) this.w.add(`${ax}가 허용 범위 최솟값 ${at(lo)}보다 작은 곳으로 이동`, line);
+      if (e[a]! * m > hi + 1e-9 || box[a + 3]! * m > hi + tol) this.w.add(`${ax}가 허용 범위 최댓값 ${at(hi)}보다 큰 곳으로 이동`, line);
     }
   }
 
@@ -350,8 +374,24 @@ export class NcEmitter {
   protected noteToolLength(h: number | undefined, line: number): void {
     this.tlcAny = true;
     this.tlcTool = true;
+    this.tlcOff = false;
     if (h !== undefined) this.hNum = h;
     if (h !== undefined && h !== 0) this.checkToolNumber('H', h, line);
+  }
+
+  /** 563차: G49 — 그 공구가 다시 G43을 하기 전의 절삭을 알린다(전에는 공구 교환 뒤 한 번 했으면 끈 뒤의 절삭이 말없이 지나갔다) */
+  protected noteToolLengthOff(): void {
+    if (this.tlcTool) this.tlcOff = true;
+  }
+
+  /**
+   * 563차: M6 공구 교환은 주축을 세운다(LinuxCNC 설명서 M6 「The spindle will be stopped」, Haas M06도 같음 — 검색 요지). 전에는 앞 공구의 M3가 이어진다고 보아
+   * 교환 뒤 M3를 빠뜨린 절삭이 경고 없이 지나갔고 이동 상태에도 앞 회전수가 보였다
+   */
+  protected spindleStopAtChange(): void {
+    if (this.spindleDir === 0) return;
+    this.spindleSeen = true;
+    this.spindleDir = 0;
   }
 
   /** H·D 번호 ≠ 공구 번호면 경고(공구마다 한 번) */
@@ -368,14 +408,17 @@ export class NcEmitter {
   private safetyCut(line: number): void {
     const t = this.tool;
     if (this.checkTlc && !this.tlcTool && t >= 0 && !this.noTlcCut.has(t)) this.noTlcCut.set(t, line);
-    if (this.checkSpindle && (this.spindleDir === 0 || !(this.speed > 0)) && !this.stoppedCut.has(t)) this.stoppedCut.set(t, line);
+    if (this.checkTlc && this.tlcOff && t >= 0 && !this.tlcOffCut.has(t)) this.tlcOffCut.set(t, line);
+    if (this.noSpin) this.tapTools.add(t);
+    else if (this.checkSpindle && (this.spindleDir === 0 || !(this.speed > 0)) && !this.stoppedCut.has(t)) this.stoppedCut.set(t, line);
   }
 
   /** 끝에서: 모아 둔 안전 확인 경고 */
   private safetyFinish(moves: NcMoves): void {
     if (this.tlcAny) for (const [t, line] of this.noTlcCut) this.w.add(`T${t}: 공구 교환 뒤 공구 길이 보정(G43 H) 없이 절삭`, line);
+    for (const [t, line] of this.tlcOffCut) this.w.add(`T${t}: 공구 길이 보정을 끈(G49) 뒤 다시 켜지 않고 절삭`, line);
     if (this.spindleSeen)
-      for (const [t, line] of this.stoppedCutLines(moves)) if (line >= 0) this.w.add(`${t >= 0 && t < 100000 ? `T${t}: ` : ''}주축이 멈춘 채(M5·S0) 절삭 이동`, line);
+      for (const [t, line] of this.stoppedCutLines(moves)) if (line >= 0) this.w.add(`${t >= 0 && t < 100000 ? `T${t}: ` : ''}주축이 멈춘 채(M5·M6·S0) 절삭 이동`, line);
   }
 
   /**
@@ -387,11 +430,12 @@ export class NcEmitter {
    */
   private stoppedCutLines(moves: NcMoves): Map<number, number> {
     const out = new Map(this.stoppedCut);
+    for (const t of this.probeTools) out.delete(t);
     if (this.latheMode || !out.size) return out;
     const tol = this.displayInch ? 0.0005 : 0.01;
     const pts = moves.points;
     const real = (i: number): boolean => moves.kind[i] !== MOVE_RAPID && !(moves.flags[i]! & FLAG_MACHINE_EST);
-    const on = (i: number): boolean => Math.abs(moves.spindle[i]!) > 0;
+    const on = (i: number): boolean => Math.abs(moves.spindle[i]!) > 0 || ((moves.flags[i]! & FLAG_CYCLE) !== 0 && this.tapTools.has(moves.tool[i]!));
     // 출발점이 추정 안전 높이인 이동은 끝점만 본다
     const z0 = (i: number): number => pts[i * 3 + (moves.flags[i]! & FLAG_START_EST ? 5 : 2)]!;
     // 공구마다 주축을 켜고 한 이송의 [가장 높은 점(출발점 포함), 가장 높은 끝점]
@@ -734,7 +778,7 @@ export class NcEmitter {
     ls.e[2] = z;
     ls.arc = arcIdx;
     ls.t = t;
-    if (this.limits) this.checkLimits(x, y, z, line, extraFlags);
+    if (this.limits) this.checkLimits(x, y, z, line, extraFlags, arcIdx);
     return true;
   }
 
@@ -1367,6 +1411,55 @@ export class NcEmitter {
     else evs.push(ev);
   }
 
+  /**
+   * 563차: 급속(점 k부터의 직선)이 위에서 보아 공작물 상자를 지나는지 — 공구 지름을 알면 반지름만큼 넓혀, 모르면 공구 중심으로.
+   * 전에는 높이만 보아, 공작물 옆(X-20)으로 나와 다음 줄로 옮기는 흔한 급속에도 「윗면보다 낮은 높이에서 급속 수평 이동」이 났다
+   */
+  private overStock(b: Box3, pts: ArrayLike<number>, k: number, tool: number): boolean {
+    const r = (this.toolInfo.get(tool)?.diameter ?? 0) / 2;
+    let t0 = 0;
+    let t1 = 1;
+    for (let a = 0; a < 2; a++) {
+      const p = pts[k + a]!;
+      const d = pts[k + 3 + a]! - p;
+      const lo = b.min[a]! - r - p;
+      const hi = b.max[a]! + r - p;
+      if (Math.abs(d) < 1e-9) {
+        if (lo >= 0 || hi <= 0) return false;
+        continue;
+      }
+      t0 = Math.max(t0, Math.min(lo / d, hi / d));
+      t1 = Math.min(t1, Math.max(lo / d, hi / d));
+    }
+    return t1 - t0 > 1e-9;
+  }
+
+  /**
+   * 563차: 반경 보정을 켜는 첫 평면 이동이나 끄는 블록의 이동이 원호인 곳을 알린다. Fanuc 알람 034(「ONLY G00/G01 ALLOWED IN STUP/EXT BLK」 — 검색 요지)라
+   * 그 줄에서 멈추는데, 전에는 보정 경로를 켜 보지 않으면 말이 없었다. LinuxCNC는 원호로 들어가기를 받고 다른 방언은 접근 원호 명령(G247·APPR CT)이 따로 있어 보지 않는다
+   */
+  private compArcEnds(moves: NcMoves, dialect: NcDialect): void {
+    if (dialect !== 'fanuc' && dialect !== 'haas' && dialect !== 'iso') return;
+    const evs = this.compEvents;
+    const on = (e: CompEvent | undefined): boolean => e?.side === 1 || e?.side === 2;
+    const arc = (i: number): boolean => i < moves.count && moves.kind[i] === MOVE_ARC && !(moves.flags[i]! & FLAG_CYCLE);
+    for (let j = 0; j < evs.length; j++) {
+      const ev = evs[j]!;
+      let i = ev.move;
+      if (!on(ev)) {
+        if (on(evs[j - 1]) && arc(i) && moves.line[i] === ev.line) this.w.add('반경 보정을 끄는(G40) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', ev.line);
+        continue;
+      }
+      if (on(evs[j - 1])) continue;
+      const end = evs[j + 1]?.move ?? moves.count;
+      const [a0, a1] = PLANE_AXES[ev.plane] ?? PLANE_AXES[0]!;
+      const p = moves.points;
+      // 평면 안에서 움직이지 않는 이동(Z만)은 건너뛴다
+      while (i < end && moves.kind[i] !== MOVE_ARC && Math.hypot(p[i * 3 + 3 + a0]! - p[i * 3 + a0]!, p[i * 3 + 3 + a1]! - p[i * 3 + a1]!) < 1e-9) i++;
+      if (i < end && arc(i)) this.w.add('반경 보정을 켜는(G41·G42) 이동이 원호 — Fanuc은 직선(G0·G1)이 아니면 알람', moves.line[i]!);
+    }
+  }
+
   /** 보정 사건 → 구간 */
   private compRuns(moveCount: number): NcCompRun[] {
     const out: NcCompRun[] = [];
@@ -1452,6 +1545,7 @@ export class NcEmitter {
     if (t === this.tool) return;
     this.tool = t;
     this.tlcTool = false;
+    this.tlcOff = false;
     this.toolChanges++;
     if (this.toolChangeSec > 0) {
       this.changeTime += this.toolChangeSec;
@@ -1661,6 +1755,7 @@ export class NcEmitter {
     }
     // 안전 확인: 공구 길이 보정·주축(모아 둔 것), 급속이 가장 깊은 절삭보다 아래로·공작물 윗면 아래 급속 수평 이동
     this.safetyFinish(moves);
+    if (o.format === 'gcode') this.compArcEnds(moves, o.dialect);
     if (!this.latheMode && down[2]! <= down[5]!) {
       const tol = this.displayInch ? 0.0005 : 0.01;
       const minCut = down[2]!;
@@ -1684,7 +1779,7 @@ export class NcEmitter {
         const xy = Math.hypot(pts[k + 3]! - pts[k]!, pts[k + 4]! - pts[k + 1]!) > tol;
         // 끝이 가장 깊은 절삭보다 아래거나, 그 아래에서 옆으로 움직이는 급속(곧장 올라오는 것은 앞 이동의 결과라 세지 않음)
         if (z1 < minCut - tol || (z0 < minCut - tol && xy)) this.w.add(`급속 이동이 가장 깊은 절삭(Z${fz(minCut)})보다 아래로 내려감`, line);
-        else if (top !== undefined && !(moves.flags[i]! & FLAG_CYCLE) && Math.max(z0, z1) < top - tol && xy) this.w.add(`공작물 윗면(Z${fz(top)})보다 낮은 높이에서 급속 수평 이동`, line);
+        else if (top !== undefined && !(moves.flags[i]! & FLAG_CYCLE) && Math.max(z0, z1) < top - tol && xy && this.overStock(o.stock!, pts, k, moves.tool[i]!)) this.w.add(`공작물 윗면(Z${fz(top)})보다 낮은 높이에서 급속 수평 이동`, line);
       }
     }
     const tools: NcTool[] = [];

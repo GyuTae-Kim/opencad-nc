@@ -989,6 +989,42 @@ describe('경고 → 줄', () => {
     expect(rows).toEqual(expect.arrayContaining(['5', '8']));
   });
 
+  it('563차: 경고 줄에 갔다 돌아오면 정보 탭이 떠날 때 자리로 열리고, 상태 막대 「경고 N개」는 갔던 경고(없으면 첫 경고)에 초점(고치기 전 맨 위·단추에 남아 목록까지 Tab 마흔 번 남짓)', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'w.nc', `G21 G90 G17\nT1 M6\nG0 X0 Y0 Z10\nG1 Z-1 F100\nG150 X1\nG151\nG53 G0 Z0\nM30`);
+    const api = window.opencadApp!;
+    const body = root.querySelector<HTMLElement>('.panel-body')!;
+    const items = (): HTMLButtonElement[] => [...root.querySelectorAll<HTMLButtonElement>('.warn-list .warn-item')];
+    const status = root.querySelector<HTMLButtonElement>('.st-warn')!;
+    // jsdom에는 scrollIntoView가 없다
+    const seen: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    api.setPanelTab('code');
+    status.focus();
+    status.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[0]));
+    expect(items().length).toBeGreaterThan(1);
+    body.scrollTop = 321;
+    const last = items().at(-1)!;
+    const text = last.textContent;
+    last.focus();
+    last.click();
+    expect([api.state.panelTab, body.scrollTop === 321]).toEqual(['code', true]);
+    body.scrollTop = 0;
+    root.querySelector<HTMLButtonElement>('#panel-tab-info')!.click();
+    expect(body.scrollTop).toBe(321);
+    api.setPanelTab('code');
+    status.focus();
+    status.click();
+    await vi.waitFor(() => expect((document.activeElement as HTMLElement).textContent).toBe(text));
+    expect(document.activeElement).toBe(items().at(-1));
+    // 굴려 보이는 것도 첫 번은 목록, 다음은 갔던 경고
+    expect(seen.map((e) => e.className)).toEqual(['warn-list', 'warn-item']);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it('판재 파일(MPR) 경고도 줄 번호·글·횟수를 따로 보이고(조각마다 번역), 누르면 코드 탭의 그 줄로', async () => {
     const { app, root } = makeApp();
     const mpr = `[H\nVERSION="4.0 Alpha"\nINCH="0"\n[001\nA="Q*2"\nKM="a"\n<100 \\WerkStck\\\nLA="200"\nBR="100"\nDI="19"\n<139 \\Komponente\\\nXA="50"\nYA="20"\n<139 \\Komponente\\\nXA="60"\nYA="20"\n<140 \\Etwas\\\nIN="1"\n!\n`;

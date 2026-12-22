@@ -331,11 +331,11 @@ export interface NcMachineOptions {
   rapidFeedMm?: number;
   /** 공구 교환 한 번에 걸리는 시간(초, 두 번째 공구부터) */
   toolChangeSec?: number;
-  /** 첫 작업 좌표계 원점의 기계 좌표(mm) — 주면 G53·M91 값과 G28 기준점을 실제 위치로 */
+  /** 첫 작업 좌표계 원점의 기계 좌표(mm) — 주면 G53·M91 값과 G28 기준점을 실제 위치로. 선반의 X는 지름(referenceMm·limitsMm도 — 562·563차) */
   offsetMm?: [number, number, number];
   /** G28·G30 기준점의 기계 좌표(mm, 기본 0,0,0 — offsetMm과 함께) */
   referenceMm?: [number, number, number];
-  /** 작업 좌표로 허용하는 범위(mm, 축마다 null이면 보지 않음) — 넘으면 경고 */
+  /** 작업 좌표로 허용하는 범위(mm, 축마다 null이면 보지 않음) — 넘으면 경고(원호는 지나는 곳까지) */
   limitsMm?: { min: (number | null)[]; max: (number | null)[] };
   /** 급속을 축마다 따로 움직이는 꺾인 길(도그레그)로 그리고 시간도 가장 긴 축으로 */
   dogleg?: boolean;

@@ -287,7 +287,7 @@ const SITES: readonly Site[] = [
   { row: 'T1', file: `${A}aim.ts`, line: 'this.timer = setTimeout(() => this.start(id), AIM_HOLD_MS);', guard: '거둠' },
   { row: 'T1', file: `${A}aim.ts`, line: 'clearTimeout(this.timer);', guard: '거둠' },
   { row: 'T2', file: `${A}app.ts`, line: 'return Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer));', guard: '거둠' },
-  { row: 'R1', file: `${A}app.ts`, line: "requestAnimationFrame(() => this.panel.el.querySelector('.warn-list')?.scrollIntoView({ block: 'nearest' }));", guard: '해 없음' },
+  { row: 'R1', file: `${A}app.ts`, line: "requestAnimationFrame(() => this.toWarnings());", guard: '해 없음' },
   { row: 'R2', file: `${A}app.ts`, line: 'requestAnimationFrame(() =>', guard: '살아 있음' },
   { row: 'T3', file: `${A}app.ts`, line: 'setTimeout(() => {', guard: '살아 있음' },
   { row: 'R3', file: `${A}app.ts`, line: 'requestAnimationFrame(() => requestAnimationFrame(() => {', guard: '살아 있음' },

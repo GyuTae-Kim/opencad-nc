@@ -135,6 +135,10 @@ function fieldGroup(sec: HTMLElement): HTMLElement {
   return sec;
 }
 
+/** 563차: 경고를 눌러 코드 탭으로 떠날 때의 정보 탭 굴림 자리와, 누른 경고의 차례(하단 「경고 N개」가 그 칸에 초점을 되돌린다 — data-back) */
+const warnTop = new WeakMap<NcDoc, number>();
+const warnBack = new WeakMap<object, number>();
+
 /**
  * 코드 탭 밖 탭 몸통(공구·가공·변수·정보 — 깎기 탭은 앱이 그린다). panel.ts render가 몸통을 비운 뒤 부른다.
  * 307차: 그 문서의 받지 않은 글(아래 typed)을 다시 그린 같은 이름 숫자 칸에 오류 글과 함께 되놓는다(걸지 않음 — 값 읽기를 부르지 않는다)
@@ -144,7 +148,13 @@ export function renderTab(p: InfoPanel, d: NcDoc): void {
   if (d.panelTab === 'tools') renderTools(p, d);
   else if (d.panelTab === 'ops') renderOps(p, d);
   else if (d.panelTab === 'vars') renderVars(p, d);
-  else renderInfo(p, d);
+  else {
+    renderInfo(p, d);
+    // 563차: 경고를 눌러 그 줄로 갔다 돌아오면 목록이 맨 위라 다음 경고까지 다시 굴려 내려가야 했다 — 떠날 때 보던 자리로(한 번만)
+    const top = warnTop.get(d);
+    if (top !== undefined) p.body.scrollTop = top;
+    warnTop.delete(d);
+  }
   for (const el of p.body.querySelectorAll('input')) {
     const t = typed.get(numName.get(el) ?? '');
     if (t) {
@@ -466,7 +476,12 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
       h('span', { class: 'msg' }, it.text),
       it.count > 1 ? h('span', { class: 'cnt' }, `모두 ${fmtInt(it.count)}번`) : null,
     );
-    btn.addEventListener('click', () => p.gotoWarning(it));
+    if (warnBack.get(items) === i) btn.dataset.back = '';
+    btn.addEventListener('click', () => {
+      warnTop.set(d, p.body.scrollTop);
+      warnBack.set(items, i);
+      p.gotoWarning(it);
+    });
     return h('li', {}, btn);
   };
   p.body.append(
@@ -678,7 +693,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
     ),
   );
   // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
-  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select')));
+  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe));
 }
 
 /**
@@ -722,6 +737,8 @@ const NUM_NOSE = '0~100 사이의 수를 넣으십시오.';
 const COORD_RANGE: NumRange = [-1e5, 1e5, NUM_COORD];
 const NOSE_RANGE: NumRange = [0, 100, NUM_NOSE];
 let errN = 0;
+/** 563차: 칸의 늘 있는 설명(aria-describedby — 선반 X의 지름 줄). 오류 글이 붙어 있는 동안만 그 글로 바꾸고, 거두면 되돌린다 */
+const baseDesc = new WeakMap<Element, string>();
 /** 502차: 풀이 줄(num-err)이 지금 보이는 원문 */
 const errMsg = new WeakMap<Element, string>();
 
@@ -754,13 +771,20 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
     return;
   }
   el.removeAttribute('aria-invalid');
-  el.removeAttribute('aria-describedby');
+  const base = baseDesc.get(el);
+  if (base) el.setAttribute('aria-describedby', base);
+  else el.removeAttribute('aria-describedby');
   if (p && !row.querySelector('[aria-invalid]')) p.remove();
 }
 
 /** 기계·읽기 설정(앱 전체, 이 브라우저에 기억): 바꾸면 지금 프로그램을 다시 읽는다. 305차: also = 이 설정에 기억하고 다시 읽는 다른 묶음의 칸(선반 공구 방향) */
-function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLElement {
+function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = false): HTMLElement {
   const s = host.settings;
+  // 563차: 562차부터 기계 좌표·허용 범위의 X를 선반에서 지름으로 읽는데 칸 어디에도 그 말이 없었다 — 선반 문서면 네 줄 바로 위에 늘 보이는 줄로(풍선 글은 손가락 기기에서 볼 수 없다).
+  // X를 넣어 둔 사람(562차 전에는 반지름이었다)에게는 고칠 길도 한 줄 안에
+  const diaNote = lathe
+    ? h('p', { class: 'hint' }, [s.offsetMm, s.referenceMm, s.limitMin, s.limitMax].some((v) => v[0]) ? '선반에서는 아래 네 줄의 X를 지름으로 읽습니다. 반지름으로 넣어 둔 값이면 두 배로 고치십시오.' : '선반에서는 아래 네 줄의 X를 지름으로 읽습니다.')
+    : null;
   // 305차: 다시 읽는 상자(공구 크기 표시는 해석 옵션이 아니라 다시 읽지 않음 — settings.ts settingsOpenOptions)
   const rereads: Element[] = [...also];
   const set = (patch: Partial<NcSettings>): void => host.setSettings({ ...host.settings, ...patch });
@@ -831,6 +855,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
       check('블록 건너뛰기(/) 켬', '"/"로 시작하는 블록을 실행하지 않습니다(기계의 블록 건너뛰기 스위치를 켠 것과 같음).', 'blockDelete'),
       check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고합니다.', 'checkToolNumbers'),
       check('도그레그 급속', '여러 축 급속을 축마다 같은 속도로 함께 가다 짧은 축부터 멈추는 꺾인 길로 그리고, 가장 긴 축 이동으로 시간을 셉니다.', 'dogleg'),
+      diaNote,
       tri('G54 원점의 기계 좌표(mm)', '세 축을 모두 넣으면 G53·M91 값과 G28·G30 기준점을 실제 위치로 그립니다(없으면 공구 축만 안전 높이로 추정).', 'offsetMm'),
       tri('G28 기준점 기계 좌표(mm)', 'G54 원점의 기계 좌표와 함께 씁니다. 빈 칸은 0.', 'referenceMm'),
       tri('허용 범위 최소(mm)', '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.', 'limitMin'),
@@ -842,6 +867,11 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = []): HTMLEleme
   );
   // 305차: 다시 읽는 상자·고르기의 설명에 예고 줄(숫자 칸은 쳐 넣고 Enter·떠남에 걸고, 설명 칸은 229차 오류 글이 쓴다 — 둠)
   rereadNote(note, ...rereads);
+  if (diaNote) {
+    const xs = [...g.querySelectorAll('.xyz-input > :first-child')];
+    rereadNote(diaNote, ...xs);
+    for (const el of xs) baseDesc.set(el, el.getAttribute('aria-describedby')!);
+  }
   // 306차: 칸 묶음(이름 = 묶음 제목)
   return fieldGroup(g);
 }

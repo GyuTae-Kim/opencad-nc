@@ -1607,6 +1607,8 @@ class HRunner extends NcEmitter {
     this.feed = lead ? lead * this.feedDiv : feed;
     const mode = this.feedMode;
     if (lead) this.feedMode = 95;
+    // 563차: 동기 탭은 제어기가 주축을 돌린다(M3 없이 — 전에는 「주축이 멈춘 채 절삭 이동」)
+    this.noSpin = lead > 0;
     const first = this.mb.count;
     if (peck > 0) {
       // 절입 깊이는 공작물 윗면(Q203)부터 잰다
@@ -1665,6 +1667,7 @@ class HRunner extends NcEmitter {
     }
     this.feed = saveFeed;
     this.feedMode = mode;
+    this.noSpin = false;
   }
 
   /** CYCL DEF 220(원 패턴)·221(격자 패턴): 점마다 두 번째 안전 높이로 옮겨 앞 사이클을 부른다 */

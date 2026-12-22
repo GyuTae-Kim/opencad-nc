@@ -297,6 +297,11 @@ describe('561차 넓은 창 도구 막대 — 두 줄이 되던 폭에서는 켜
     ]);
   });
 
+  it('563차: 독일어 1090 미만은 휴대폰에서 없어지는 두 단추(원근·PNG 저장)의 글도 접는다(고치기 전 1024 폭 독일어가 두 줄 — 1088px 필요). 접힌 단추의 이름은 aria-label에', () => {
+    const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.d.display === 'none' && r.sels.some((s) => s.startsWith('.toolbar:lang(') && s.includes('.wide-only')));
+    expect(rules.map((r) => [r.media, r.sels.join(', ')])).toEqual([['(max-width: 1089.98px)', '.toolbar:lang(de) > .wide-only .lbl']]);
+  });
+
   it('562차: 독일어 1190 미만·영어 1070 미만은 글을 더 접지 않고 단추 안쪽 여백만 줄인다(고치기 전 1180 폭 독일어·1024 폭 영어가 두 줄)', () => {
     const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.d['padding-inline'] && r.sels.some((s) => s.startsWith('.toolbar:lang(')));
     expect(rules.map((r) => [r.media, r.sels.join(', '), r.d['padding-inline']])).toEqual([
