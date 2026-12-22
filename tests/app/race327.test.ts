@@ -266,7 +266,8 @@ afterEach(() => {
 // 491차: 최근 문서 넣기가 저장 공간 부족으로 거절되면 가장 오래된 것을 지우고 다시 넣음(add 안 목록 읽기·지우기 둘 — 한 넣기 안 차례 일, 다른 탭과는 252차 꼴 그대로 넣은 뒤 다시 읽음) recent.ts 12 → 14 — tests/app/recentquota491
 // 574차: 표 CSV·STL 내보내기 조각 받기 then(doc-late.ts withExport — 누를 때의 문서·그물을 잡아 그 파일로 저장할 뿐 화면·문서를 바꾸지 않음) doc-late.ts 0 → 1
 // 575차: 견주기 조각 받기 then(panel-info.ts — 받는 사이 다른 문서를 열었으면 compare-ui.ts startCompare가 버림)·견줄 파일을 읽는 단계 이음(client.open 뒤 alive로 견줌 — GUARDS)
-const SITES: Record<string, number> = { 'doc-late.ts': 1, 'compare-ui.ts': 1, 'panel-info.ts': 1, 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 577차: 견주는 일을 갈래(경로·판재)로 나눠 부름(compare-ui.ts work — 갈래도 쉴 때마다 alive로 견줌) 1 → 2, 작업 시트 조각 받기 then(panel-info.ts — 그림을 뜨는 사이 다른 문서면 sheet.ts가 버림) 1 → 2
+const SITES: Record<string, number> = { 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -274,7 +275,8 @@ const GUARDS: [string, string, number][] = [
   // G코드 사전 「재생」 openDemo: openSample과 같은 받기 실패 앞·받은 뒤 견줌 둘 14 → 16, 12 → 14(받는 사이 다른 열기·Esc면 예제를 열지 않고 실패도 알리지 않음)
   // 유입 ④-1: openStartUrl의 moved(확인 창 조각을 받는 사이·묻는 사이 다른 열기·Esc면 받지 않음) 16 → 17, 14 → 15
   ['app.ts', 'seq !== this.loadSeq', 17],
-  ['app.ts', 'seq === this.loadSeq', 7],
+  // 577차: 뒤에 온 다시 읽기에 밀려난 다시 읽기는 탭을 다시 그리지 않음 7 → 8
+  ['app.ts', 'seq === this.loadSeq', 8],
   ['app.ts', 'turn !== this.openTurn', 15],
   // 364차: 탭 복귀 다시 읽기(reloadRecent)도 그사이 그린 목록이 있으면 버린다 1 → 2
   ['app.ts', 'seq !== this.recentSeq', 2],
@@ -295,7 +297,9 @@ const GUARDS: [string, string, number][] = [
   ['core.ts', 'if (pending === p) pending = null;', 1],
   ['panel.ts', 'if (this.loads.get(load)) return;', 1],
   // 575차: 견줄 파일을 읽거나 견주는 사이 끄거나 다시 시작하거나 다른 문서를 열면 결과를 버린다
-  ['compare-ui.ts', 'if (!this.alive(run)) return', 4],
+  // 577차: 갈래(work)로 옮긴 견줌은 같은 alive(run)를 받아 null로 끝냄 4 → 3
+  ['compare-ui.ts', 'if (!this.alive(run)) return', 3],
+  ['sheet.ts', 'if (p.doc !== d) {', 1],
   ['compare-ui.ts', 'if (p.doc !== d) return;', 1],
   ['client.ts', 'if (this.worker !== w) return;', 1],
   ['sim.ts', 'if (msg.gen !== this.gen) return;', 1],

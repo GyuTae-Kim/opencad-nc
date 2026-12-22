@@ -58,6 +58,10 @@ const MIXED_TOL = 0.0013;
 const ARC_TOL = 0.0005;
 /** 회전축 각(도): 셋째 자리로 반올림한 값까지 */
 const TURN_TOL = 0.00051;
+/** 공구 방향 벡터(길이 1)의 성분: 셋째 자리로 반올림한 벡터까지 — 성분마다 0.0005 어긋나면 길이 1로 맞춘 뒤 많아야 0.0005·√3 = 0.00087(약 0.05도) */
+const DIR_TOL = 0.0009;
+/** NcProgram.turns의 코드: 각이 아니라 공구 방향 벡터 */
+const DIR = 3;
 /** NcProgram.turns의 칸 수 */
 const TURN_ROW = 5;
 /** 한 직선으로 이어졌는지(mm — 셈 오차만) */
@@ -100,7 +104,8 @@ export class Points {
     this.table[s] = id + 1;
   }
 
-  id(x: number, y: number, z: number): number {
+  /** 허용치 안에 있는 점의 번호(없으면 −1 — 새로 넣지 않는다) */
+  find(x: number, y: number, z: number): number {
     const c = this.cell;
     const v = [x, y, z];
     const lo = [0, 0, 0];
@@ -115,13 +120,19 @@ export class Points {
           const i = this.look(a, b, d, x, y, z);
           if (i >= 0) return i;
         }
+    return -1;
+  }
+
+  id(x: number, y: number, z: number): number {
+    const was = this.find(x, y, z);
+    if (was >= 0) return was;
     const id = this.n++;
     if (id * 3 + 3 > this.xyz.length) {
       const q = new Float64Array(this.xyz.length * 2);
       q.set(this.xyz);
       this.xyz = q;
     }
-    this.xyz.set(v, id * 3);
+    this.xyz.set([x, y, z], id * 3);
     if (this.n * 2 > this.table.length) {
       this.table = new Int32Array(this.table.length * 2);
       for (let i = 0; i < this.n; i++) this.put(i);
@@ -259,14 +270,17 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
   // 576차: 회전축이 도는 자리에서는 이어진 절삭도 나눈다(걸음마다 각이 하나 — 같은 직선이라도 도는 자리가 다르면 다른 가공이다)
   const t = p.turns;
   const now = [0, 0, 0];
+  const dir = [0, 0, 1];
   let ti = 0;
   const turned = (i: number): boolean => {
     let r = false;
     for (; t && ti < t.length && t[ti]! <= i; ti += TURN_ROW)
       for (let k = 0; k < 3; k++) {
         const v = t[ti + 1 + k]!;
-        if (Number.isNaN(v) || (!t[ti + 4] && Math.abs(v - now[k]!) <= 1e-9)) continue;
-        now[k] = v;
+        const code = t[ti + 4]!;
+        const was = code === DIR ? dir : now;
+        if (Number.isNaN(v) || ((!code || code === DIR) && Math.abs(v - was[k]!) <= 1e-9)) continue;
+        was[k] = v;
         r = true;
       }
     return r;
@@ -351,9 +365,10 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
 /**
  * 576차: 걸음마다 회전축 각. 처음 각은 0도로 본다(감기와 같게 — 정한 것). 돌지 않는 G92·G52·G10의 회전축 값은 거친 것에 글로 넣는다.
  * 각만 도는 블록은 이동이 아니라 다음 절삭 걸음에(뒤에 절삭이 없으면 마지막 걸음에) 붙는다. 한 방향으로 나눠 돈 것(A45 뒤 A90)은 한 번에 돈 것과 같다.
- * 마지막 걸음이 절삭이고 그 뒤에 더 돌면 깎은 각을 거친 각으로 남긴다 — 끝 각만 보면 다른 각에서 깎은 것이 같다고 나온다
+ * 마지막 걸음이 절삭이고 그 뒤에 더 돌면 깎은 각을 거친 각으로 남긴다 — 끝 각만 보면 다른 각에서 깎은 것이 같다고 나온다.
+ * 577차: 벡터로 적은 공구 방향은 벡터끼리 견준다(번호 = −1 − dirs의 번호). 벡터를 각으로 바꾸는 것은 기계마다 달라 하지 않되, 똑바로 선 벡터(0, 0, 1)는 모든 각이 0인 것과 같다고 본다(정한 것)
  */
-function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId: Map<string, number>): Generator<void> {
+function* turnsOf(p: ComparePath, s: Steps, angles: Points, dirs: Points, via: string[], viaId: Map<string, number>): Generator<void> {
   const t = p.turns ?? new Float64Array(0);
   const turn = (s.turn = new Int32Array(s.n));
   const past = (s.via = new Int32Array(s.n));
@@ -367,6 +382,14 @@ function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId
     for (; q < t.length && t[q]! <= end; q += TURN_ROW) {
       const v = [t[q + 1]!, t[q + 2]!, t[q + 3]!];
       const code = t[q + 4]!;
+      if (code === DIR) {
+        const up = Math.abs(v[0]!) <= DIR_TOL && Math.abs(v[1]!) <= DIR_TOL && v[2]! > 0;
+        if (up) now.fill(0);
+        const to = up ? angles.id(0, 0, 0) : -1 - dirs.id(v[0]!, v[1]!, v[2]!);
+        if (to !== id) seen.push((was = to));
+        id = to;
+        continue;
+      }
       if (code) seen.push(`G${code}${v.map((x, k) => (Number.isNaN(x) ? '' : ` ${'ABC'[k]}${deg(x)}`)).join('')}`);
       if (code === 10 || code === 52) continue;
       for (let k = 0; k < 3; k++) if (!Number.isNaN(v[k]!)) now[k] = v[k]!;
@@ -409,6 +432,7 @@ function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId
 }
 /** a → b → c가 한 방향으로 곧게 도는가 */
 function along(p: Float64Array, a: number, b: number, c: number): boolean {
+  if (a < 0 || b < 0 || c < 0) return false;
   const u = [0, 1, 2].map((k) => p[b * 3 + k]! - p[a * 3 + k]!);
   const v = [0, 1, 2].map((k) => p[c * 3 + k]! - p[b * 3 + k]!);
   const n = Math.hypot(u[0]!, u[1]!, u[2]!) * Math.hypot(v[0]!, v[1]!, v[2]!);
@@ -421,10 +445,12 @@ export function turnText(c: PathCompare, side: 0 | 1, i: number, end = false): s
   const s = side ? c.b : c.a;
   if (!s.turn) return '';
   const p = c.angles.xyz;
-  const at = (id: number): string => ['A', 'B', 'C'].flatMap((n, k) => (c.axes & (1 << k) ? [n + deg(p[id * 3 + k]!)] : [])).join(' ');
+  const dir = (v: ArrayLike<number>, o = 0): string => `(${[0, 1, 2].map((k) => String(+v[o + k]!.toFixed(4) || 0)).join(', ')})`;
+  const at = (id: number): string => (id < 0 ? dir(c.dirs.xyz, (-1 - id) * 3) : !c.axes ? dir([0, 0, 1]) : angleText(id));
+  const angleText = (id: number): string => ['A', 'B', 'C'].flatMap((n, k) => (c.axes & (1 << k) ? [n + deg(p[id * 3 + k]!)] : [])).join(' ');
   if (end) return at(s.turn[i]!);
   // 거친 각은 번호(숫자)나 G 코드 글(G92 A0) — 많으면 처음과 끝만
-  const list = (c.via[s.via![i]!]!.match(/G\d+(?: [ABC]-?[\d.]+)*|\d+/g) ?? []).map((w) => (w[0] === 'G' ? w : at(+w)));
+  const list = (c.via[s.via![i]!]!.match(/G\d+(?: [ABC]-?[\d.]+)*|-?\d+/g) ?? []).map((w) => (w[0] === 'G' ? w : at(+w)));
   if (list.length > 3) list.splice(1, list.length - 2, '…');
   return [...list, at(s.turn[i]!)].join(', ');
 }
@@ -639,8 +665,9 @@ export interface PathCompare {
   tools: ToolDiff[];
   /** 끝점 허용치(mm) */
   tol: number;
-  /** 회전축 각의 표(A·B·C 도), 거친 각들의 글(0 = 없음), 나온 축 비트(turnText) */
+  /** 회전축 각의 표(A·B·C 도), 공구 방향 벡터의 표(길이 1), 거친 각들의 글(0 = 없음), 나온 축 비트(turnText) */
   angles: Points;
+  dirs: Points;
   via: string[];
   axes: number;
 }
@@ -688,14 +715,15 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
     return out;
   };
   const angles = new Points(TURN_TOL);
+  const dirs = new Points(DIR_TOL);
   const via = [''];
   let axes = 0;
   if (pa.turns || pb.turns) {
     const ids = new Map([['', 0]]);
     for (const [p, s] of [[pa, a], [pb, b]] as const) {
-      yield* turnsOf(p, s, angles, via, ids);
+      yield* turnsOf(p, s, angles, dirs, via, ids);
       const t = p.turns;
-      for (let q = 0; t && q < t.length; q += TURN_ROW) for (let k = 0; k < 3; k++) if (!Number.isNaN(t[q + 1 + k]!)) axes |= 1 << k;
+      for (let q = 0; t && q < t.length; q += TURN_ROW) for (let k = 0; k < 3; k++) if (t[q + 4] !== DIR && !Number.isNaN(t[q + 1 + k]!)) axes |= 1 << k;
     }
   }
   const ka = yield* number(pa, a);
@@ -724,7 +752,7 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
   }
   yield;
 
-  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol, angles, via, axes };
+  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol, angles, dirs, via, axes };
   const add = (r: readonly number[]): number => {
     const at = res.count++ * PLACE_ROW;
     if (at + PLACE_ROW > res.places.length) {
@@ -953,11 +981,17 @@ function toolDiffs(pa: ComparePath, pb: ComparePath): ToolDiff[] {
 /** 견줄 때 글이 같은지(줄 번호·빈칸·주석·소수점 꼴·낱말 차례는 보지 않는다). 부르기의 괄호(CYCLE800(…))는 주석이 아니다 */
 export function plainLine(text: string): string {
   const t = text.toUpperCase().replace(/;.*$/, '').replace(/([A-Z_]{2,}\d*)?\([^)]*\)/g, (m, call?: string) => (call ? m : '')).replace(/^\s*\/?\s*N?\d+(?=\s|[A-Z])/, '');
-  return (t.match(/[A-Z_"$#]+[^A-Z_"$#]*/g) ?? []).map((w) => w.replace(/\s+/g, '').replace(/\+?(-?)(\d*\.\d*|\d+)/g, (m, s: string, n: string) => (n === '.' ? m : s + Number(n)))).sort().join(' ').trim();
+  return (t.match(/[A-Z_"$#]+[^A-Z_"$#]*/g) ?? []).map((w) => w.replace(/\s+/g, '').replace(/\+?(-?)(\d*\.\d*|\d+)/g, (m, s: string, n: string) => (n === '.' ? m : (Number(n) ? s : '') + Number(n)))).sort().join(' ').trim();
 }
 
 /** 해석이 「회전축은 무시함」이라고 알린 줄은 각을 따로 견주므로 뺀다 */
 const TURN_NOTE = '회전축(A·B·C)은 무시함';
+/** 577차: 공구 방향 벡터(A3= B3= C3= 가운데 둘 이상 — siemens.ts와 같은 조건)도 따로 견준다. 하나뿐이면 셋째 C축처럼 축 이름일 수도 있어 글로 견준다 */
+const DIR_NOTE = /^Siemens 낱말 '[ABC]3'/;
+const isDir = (t: string): boolean => (t.match(/\b[ABC]3\s*=/gi)?.length ?? 0) > 1;
+/** 577차: LN 줄은 끝점·공구 방향을 따로 견주므로 남은 법선(NX NY NZ)만 글로 견준다 */
+const LN_LINE = /^\s*\d*\s*LN\b/i;
+const normals = (t: string): string => (t.match(/\bN[XYZ]\s*[-+\dQ.]+/gi) ?? []).join(' ');
 
 /**
  * 576차: 그리지 않거나 어림했다고 해석이 알린 줄 가운데 한쪽에만 있는 것(plainLine으로 견주어, 같은 글이 여러 줄이면 줄 수까지). 길에 들지 않아 「같음」으로 보이던 차이다.
@@ -969,10 +1003,11 @@ export function* unreadLines(warn: readonly [readonly NcWarningItem[], readonly 
   let n = 0;
   for (const side of [0, 1] as const) {
     const lines = new Set<number>();
-    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) lines.add(l);
+    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) if (!DIR_NOTE.test(w.text) || !isDir(line(side, l))) lines.add(l);
     for (const l of [...lines].sort((x, y) => x - y)) {
       if (!(++n % 1024)) yield;
-      const t = plainLine(line(side, l));
+      const s = line(side, l);
+      const t = LN_LINE.test(s) ? `LN ${plainLine(normals(s))}` : plainLine(s);
       texts[side]!.push([l, t]);
       count.set(t, (count.get(t) ?? 0) + (side ? -1 : 1));
     }

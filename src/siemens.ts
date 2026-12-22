@@ -1492,7 +1492,11 @@ class SiemensRunner extends Runner {
     }
 
     // 572차: 기계 회전축 주소 A1·B1·C1은 감는 동안의 G74에서만 읽는다
-    if (refApproach !== 'G74' || !this.rotAxis) for (const { name } of words) if (/^[ABC]1$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+    // 577차: 공구 방향 벡터 A3·B3·C3은 그리는 데 쓰지 않고 견주기만 쓴다(적지 않은 성분은 0 — 840D sl 프로그래밍 설명서의 검색 요지).
+    // 하나만 적었으면 셋째 C축(C3=90)처럼 축 이름일 수도 있어 벡터로 보지 않는다(정한 것)
+    for (const { name } of words) if (/^[ABC]3$/.test(name) || (/^[ABC]1$/.test(name) && (refApproach !== 'G74' || !this.rotAxis))) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+    const dir = this.turnLog && ['A3', 'B3', 'C3'].map((n) => word(n)?.value);
+    if (dir && dir.filter((v) => v !== undefined).length > 1) this.logDir(dir);
     // 기계 원점·고정점 접근(G74·G75): 기계 좌표 쪽 이동 규칙
     if (refApproach) {
       let mask = 0;
@@ -2085,7 +2089,7 @@ class SiemensRunner extends Runner {
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC]1)$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][13])$/.test(name)) {
       words.push({ name, value: v, mode, dia, way });
       return;
     }

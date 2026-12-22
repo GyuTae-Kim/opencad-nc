@@ -96,6 +96,8 @@ const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
 /** PATTERN DEF 요소의 낱말 이름(405차 — 긴 것부터: 낱말이 어느 이름인지 가장 긴 이름으로 가린다) */
+/** LN을 그린 꼴(577차). 견주기는 이 줄에서 견주지 못한 것(법선)만 글로 견준다 — compare.ts unreadLines */
+const LN_NOTE = 'LN의 3차원 공구 보정(법선·델타 값)과 공구 방향은 그리지 않고 끝점까지 직선으로 그림';
 const PATTERN_WORDS = ['NUMX', 'NUMY', 'START', 'STEP', 'ROTX', 'ROTY', 'NUM', 'ROT', 'IX', 'IY', 'IZ', 'DX', 'DY', 'D', 'X', 'Y', 'Z'];
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
 const MILL_CYCLES = new Set([208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215, 262, 263, 264, 265, 267]);
@@ -902,6 +904,9 @@ class HRunner extends NcEmitter {
       this.isoNote = '';
       return this.linear(T, line, note);
     }
+    // 577차: 3차원 공구 보정이 있는 직선 LN X Y Z NX NY NZ TX TY TZ — iTNC 530 사용 설명서(340 422, manualsdir 798663) 174쪽의 예
+    // 「LN X+31.737 Y+21.954 Z+33.165 NX+0.2637581 … F1000 M128」, 델타 값의 합만큼 법선 쪽으로 옮긴다. 전에는 「알 수 없는 블록」으로 건너뛰어 그 길이 통째로 없었다
+    if (t0 === 'LN') return this.linear(T, line, LN_NOTE);
     // 'L' 없이 좌표로 시작하는 블록(예: "8 A+180 R0 FMAX")도 직선으로
     if (/^I?[XYZABCUVW][+-]/.test(t0)) return this.linear(['L', ...T], line);
     if (t0 === 'CC') return this.pole(T);
@@ -2193,6 +2198,14 @@ class HRunner extends NcEmitter {
         t[k] = this.value(m[3]!) + (m[1] ? this.turnAt[k]! : 0);
       }
       if (t.some((v) => v !== undefined)) this.logTurn(t);
+      if (T[0]!.toUpperCase() === 'LN') {
+        const d = [0, 0, 0];
+        for (const w of T.slice(1)) {
+          const m = /^T([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
+          if (m?.[2]) d[AXES.indexOf(m[1]!.toUpperCase())] = this.value(m[2]);
+        }
+        this.logDir(d);
+      }
     }
     return out;
   }

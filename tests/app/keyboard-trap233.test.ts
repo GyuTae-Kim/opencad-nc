@@ -44,6 +44,8 @@ const TAB_SITES: readonly Site[] = [
   // 유입 ④-1: 주소로 열기 상자 둘(모달) 안 돌기 — 상자 안 단추·칸만, Esc·「취소」·뒤로 단추·바깥 누르기로 나옴
   // 576차: 적기만(preventDefault 없음 — Tab은 브라우저가 그대로 옮김)
   { row: 'T5', file: 'src/app/sim.ts', line: "this.leave = (key ? (e as KeyboardEvent).key === 'Tab' : e.target !== el) && el instanceof HTMLInputElement && el.type === 'number' && [...this.tabEls.values()].includes(el);", what: '깎기 탭 숫자 칸을 Tab으로 나가는지 적기 — 탭 다시 그리기를 초점이 옮겨진 뒤로 미룸(막지 않음)', judge: '통과' },
+  // 577차: 정보 탭 숫자 칸도 같은 적기
+  { row: 'T6', file: 'src/app/panel-info.ts', line: "leaving = (key ? (e as KeyboardEvent).key === 'Tab' : e.target !== el) && !!el && numName.has(el);", what: '정보 탭 숫자 칸에서 Tab으로 나가는 중인지 적기만(막지 않음)', judge: '통과' },
   { row: 'T4', file: 'src/app/url-dialog.ts', line: "} else if (e.key === 'Tab') {", what: '주소로 열기 상자(모달) 안 돌기 — Esc·취소·바깥 누르기로 나옴', judge: '통과' },
 ];
 
@@ -129,10 +131,10 @@ function compare(re: RegExp, table: readonly Site[]): { outside: string[]; stale
 const judged = (t: readonly Site[]): Record<Judge, string[]> => ({ 통과: t.filter((s) => s.judge === '통과').map((s) => s.row), '셈 밖': t.filter((s) => s.judge === '셈 밖').map((s) => s.row) });
 
 describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
-  it('Tab을 보는 키 처리는 5곳·5파일 모두 표에 — 메뉴 닫기·같은 누름 Shift+Tab 되돌리기·모달 돌기 둘·나감 적기(576차 — 막지 않음), 실패 0', () => {
+  it('Tab을 보는 키 처리는 6곳·6파일 모두 표에 — 메뉴 닫기·같은 누름 Shift+Tab 되돌리기·모달 돌기 둘·나감 적기 둘(576·577차 — 막지 않음), 실패 0', () => {
     expect(compare(TAB, TAB_SITES)).toEqual({ outside: [], stale: [] });
-    expect(new Set(TAB_SITES.map((s) => s.file)).size).toBe(5);
-    expect(judged(TAB_SITES)).toEqual({ 통과: ['T1', 'T2', 'T3', 'T5', 'T4'], '셈 밖': [] });
+    expect(new Set(TAB_SITES.map((s) => s.file)).size).toBe(6);
+    expect(judged(TAB_SITES)).toEqual({ 통과: ['T1', 'T2', 'T3', 'T5', 'T6', 'T4'], '셈 밖': [] });
   });
 
   it('초점 사건(blur 2·focusout 2·focusin 2)은 6곳 모두 표에 — 초점을 도로 가져오는 줄 0', () => {

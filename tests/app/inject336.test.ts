@@ -7,7 +7,7 @@
  * - ② 프로그램 이름·주석·공구 이름·LBL·이름 변수에 같은 글을 넣은 G-code·Heidenhain·Siemens 조각 → 코드·공구·가공·변수·정보 탭과 찾기 칸(정규식 꼴 글 — 한도 안 시간).
  * - ③ 판재 파일(XML 개체 참조 이름·PGI direction·KDT Quadrant·MPR 매크로·인자·머리 이름)에 Object.prototype 이름 → 글 그대로·면 여섯 가운데 하나·구조 복제(워커 → 화면) 됨.
  * (가) 정적 표: src HTML 자리(33줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 6(파일 글 0),
- *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 23의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
+ *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 24의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
  * 뷰어 코어(WebGL)는 가짜, 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜. 기다림은 마감 시간 안 조건으로(ci-guard 13번).
  */
 import { File as NodeFile } from 'node:buffer';
@@ -543,6 +543,8 @@ const TABLES: Record<string, string> = {
   'src/app/app.ts tools': '앱 단추 이름',
   'src/app/doc.ts KIND_LABEL': '앱 이동 종류',
   'src/app/doc.ts MPR_KIND': '앱 작업 종류',
+  // 577차: 작업 시트의 면 이름 — 해석기가 정한 여섯 면 이름(FACES)뿐, 파일 글이 아님
+  'src/app/sheet.ts FACE': '앱 면 이름',
   'src/app/i18n.ts loaders': '언어 코드(지원 언어·언어 고르기 — 파일 글 아님)',
   'src/app/keys.ts LOCK_KEYS': '키 이름(KeyboardEvent.key)',
   'src/app/notices.ts DIALECT_NOTICE': '해석기 방언 이름(앱 열거)',
@@ -561,7 +563,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 7(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 7(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 24 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

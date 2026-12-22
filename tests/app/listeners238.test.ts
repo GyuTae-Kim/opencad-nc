@@ -409,6 +409,8 @@ const SITES: readonly Site[] = [
   { row: 'S1', file: `${A}app.ts`, line: 'const ac = (this.fetchAbort = new AbortController());', when: '듣기 없음(주소 열기마다 새로 — cancelLoad가 끊음)' },
   // 262차: 브라우저 인쇄 동안 3D 보기를 떠 둔 그림으로(printShot — beforeprint·afterprint 고리, 줄 하나·창 듣개 둘)
   { row: 'W10', file: `${A}doc-late.ts`, line: 'window.addEventListener(type, () => {', when: '처음 한 번(뷰어 만들 때 — 뷰어는 하나)' },
+  // 577차: 작업 시트 — 브라우저 메뉴로 인쇄하면 시트를 걷고 화면을 찍는다(누를 때 받는 조각이 처음 실릴 때 한 번)
+  { row: 'W13', file: `${A}sheet.ts`, line: "window.addEventListener('beforeprint', () => {", when: '조각마다 한 번(모듈 맨 위)' },
   // 562차: 재생 띠가 뜨고 질 때 바뀐 칸에 한 번 다시 맞춤(showStrip) — 첫 알림에서 스스로 뗀다(쌓이지 않음)
   { row: 'R5', file: `${A}doc-late.ts`, line: 'const ro = new ResizeObserver(() => {', when: '띠가 뜨고 질 때마다(전체 보기일 때만) — 첫 알림에서 뗌' },
   { row: 'R5', file: `${A}doc-late.ts`, line: 'ro.disconnect();', when: '떼기(첫 알림)' },
@@ -467,6 +469,8 @@ const SITES: readonly Site[] = [
   { row: 'D7', file: `${A}sim.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', this.resume, { once: true });", when: '숨은 동안 시간이 된 기다림만(once — 같은 함수 resume)' },
   // 576차: 깎기 탭 숫자 칸을 나가는 중인지(키·누름·떼기 — 잡기 단계, 적기만). SimView는 앱에 하나(한 번 만들고 지우지 않음)
   { row: 'D10', file: `${A}sim.ts`, line: "for (const t of ['keydown', 'pointerdown', 'pointerup', 'pointercancel']) document.addEventListener(t, this.leaving, true);", when: '앱 한 번(SimView 생성자)' },
+  // 577차: 정보 탭 기계·읽기 설정·선반 노즈 R 숫자 칸도 같은 처리. 칸을 만들 때마다 부르지만 같은 함수·같은 잡기 단계라 브라우저가 하나만 둔다(쌓이지 않음)
+  { row: 'D11', file: `${A}panel-info.ts`, line: "const watchLeave = (): void => ['keydown', 'pointerdown', 'pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, leave, true));", when: '문서에 하나(같은 함수를 다시 달아도 늘지 않음)' },
   // 273차: 다른 탭이 바꾼 기계·읽기 설정·깎기 공구 표·보기 설정을 따라가는 storage 듣기(tests/app/twotabs273)
   { row: 'W11', file: `${A}app.ts`, line: "window.addEventListener('storage', (e) => {", when: '앱 한 번(생성자)' },
   // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(stampRecent — 줄은 그대로, tests/app/recenttime362)
@@ -486,7 +490,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
   // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
   // 575차: 견주기 — 정보 탭 단추 click·숨은 파일 칸 change(부를 때 만든 칸) 21 → 23, 견주기 탭 단추 넷(탭을 그릴 때 새로 만든 칸)
-  [`${A}panel-info.ts`]: 23,
+  // 577차: 「작업 시트 인쇄…」 click(탭 몸통과 함께 사라짐) 23 → 24
+  [`${A}panel-info.ts`]: 24,
   [`${A}compare-ui.ts`]: 4,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
@@ -555,13 +560,14 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (574차: 표 CSV·깎은 모양 STL 저장 단추 — 그 밖 panel-info.ts 하나·sim.ts 하나, 158 → 160)
     // (575차: 견주기 — 그 밖 panel-info.ts 둘·compare-ui.ts 넷, 160 → 166)
     // (576차: 깎기 탭 — 문서 듣개 한 줄 D10·그 밖 sim.ts 둘, 166 → 169·문서 9 → 10)
-    expect(adds).toBe(169);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(169);
+    // (577차: 정보 탭 숫자 칸 나감 D11·작업 시트 beforeprint W13·그 단추 — 그 밖 panel-info.ts 하나, 169 → 172·창 12 → 13·문서 10 → 11)
+    expect(adds).toBe(172);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(172);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 10, 8, 2, 5, 2, 9]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글)
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(48);
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(50);
   });
 });

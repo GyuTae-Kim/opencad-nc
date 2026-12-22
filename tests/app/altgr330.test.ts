@@ -143,6 +143,8 @@ const HANDLERS: Record<string, number> = {
   'src/app/app.ts': 4,
   'src/app/measure-lock.ts': 2,
   'src/app/panel.ts': 3,
+  // 577차: 정보 탭 숫자 칸에서 Tab으로 나가는지 적기(576차 sim.ts와 같은 꼴 — 글자를 맞추지 않음)
+  'src/app/panel-info.ts': 1,
   'src/app/shortcuts.ts': 1,
   // 576차: 깎기 탭 숫자 칸에서 Tab으로 나가는지 적기(글자를 맞추지 않음 — 막지도 않음) 1 → 2
   'src/app/sim.ts': 2,

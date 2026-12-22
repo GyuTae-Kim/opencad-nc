@@ -55,6 +55,10 @@ const SITES: readonly Site[] = [
   // 575차: 견주기 — 다른 탭을 보는 동안 끝난 결과 안내(6초, 「견주기」 단추 — 같은 글이 견주기 탭에 남음)·읽지 못한 오류(8초 — 탭에도 남음), 알림 상자라 멈춤 도우미로 닫는다
   { row: '575', file: 'src/app/compare-ui.ts', call: 'toast', n: 2, what: '견주기 결과·읽지 못함(탭이 안 보일 때 — 탭에 같은 글, 나: 멈춤)', judge: '지킴' },
   { row: '575', file: 'src/app/compare-ui.ts', call: 'setTimeout', n: 1, what: '견주기를 12 ms씩 나눠 돌리는 쉼', judge: '셈 밖' },
+  // 577차: 작업 시트 — 만들지 못한 오류·iframe이 인쇄 창을 막은 안내(긴 글이라 10초), 알림 상자라 멈춤 도우미로 닫는다. 정보 탭 숫자 칸을 나간 다음 차례에 값을 거는 한 차례
+  { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
+  { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
+  { row: '577', file: 'src/app/panel-info.ts', call: 'setTimeout', n: 1, what: '숫자 칸을 나간 다음 차례에 친 값 걸기', judge: '셈 밖' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 3, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다

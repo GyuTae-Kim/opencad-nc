@@ -273,6 +273,8 @@ export class NcViewerApp implements PanelHost {
   private busyHold: object | null = null;
   /** 182차: 덮개가 뜰 때 덮는 자리(inert)에 있어 「취소」로 옮긴 초점 칸 — 걷히면 돌려준다 */
   private busyFrom: HTMLElement | null = null;
+  /** 577차: 마지막 다시 읽기의 loadSeq */
+  private reread = 0;
   /** 317차: 덮개가 뜰 때 초점이 있던 칸(setDoc — 읽는 동안 사용자가 옮겼는지) */
   private busyHad: Element | null = null;
   /** 275차: 덮개의 닫기 요청 받기(dom.ts watchClose)를 거두는 함수 */
@@ -1837,6 +1839,7 @@ export class NcViewerApp implements PanelHost {
       !!opts.integerUnits !== !!d.ncOptions.integerUnits ||
       (opts.jobMain ?? d.name) !== (d.ncOptions.jobMain ?? d.name);
     const seq = ++this.loadSeq;
+    this.reread = seq;
     this.setBusy('다시 읽는 중', 0.05, d.name);
     let done = false;
     try {
@@ -1881,7 +1884,8 @@ export class NcViewerApp implements PanelHost {
       // 257차: 멈춘(Esc·「취소」) 다시 읽기면 문서는 앞 값이니 패널(정보 탭 형식·단위·켜고 끄기·주 프로그램 칸)도 문서 값으로 다시 그린다 — 전에는 고른 값이 보이는 채 남아
       // 같은 값을 다시 고를 수 없었다(바뀜 사건 없음). 초점은 그 칸 열쇠로 같은 칸(137차 — 덮개가 걷히며 돌려준 뒤).
       // 274차: 실패한 다시 읽기도(그릴 경로 없음·해석 오류·워커 멈춤·메모리 — 덮개를 걷은 뒤) — 전에는 알림만 뜨고 고른 값이 남았다
-      if (!done && this.doc === d) this.panel.refresh();
+      // 577차: 뒤에 온 다시 읽기에 밀려났으면 그쪽이 그린다 — 덮개 밑에서 다시 그리면 돌아갈 칸(busyFrom)이 떼어져 초점이 3D 보기로 갔다
+      if (!done && this.doc === d && (seq === this.loadSeq || this.reread !== this.loadSeq)) this.panel.refresh();
     }
   }
 
