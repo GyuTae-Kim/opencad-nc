@@ -146,7 +146,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「견주기」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },

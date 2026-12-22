@@ -124,6 +124,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
   'src/app/doc-late.ts': { './export-data': 'export-data' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
+  // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
+  'src/app/panel-info.ts': { './compare-ui': 'compare-ui' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
 };
 /** 워커 자리(G5·N9·N10) */

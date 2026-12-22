@@ -448,3 +448,73 @@ describe('스플라인 접선(끝·가운데·위 아무 점, 커서 쪽)', () =
     expect(dot(T(0), [0, 1, 0])).toBeCloseTo(1, 12);
   });
 });
+
+describe('575차: 감긴 각·기울인 평면의 원호(직선 조각)도 조각이 아니라 그 원호 위 점·접선', () => {
+  // 반지름 20 반원(중심 0,0)과 나선, 그 반원을 가로지르는 직선 — 각 0의 답을 X축 둘레로 돌린 것이 맞는 답이다
+  const body = 'G0 X-20 Y0\nG1 Z0 F200\nG2 X20 Y0 I20 J0\nG2 X-20 Y0 I-20 J0 Z6\nG0 X-5 Y0 Z0\nG1 Y40\nG1 X30';
+  const nc = (on: string): NcProgram => parseGcode(`G21 G17 G90 G54\nT1 M6\nS900 M3\n${on}\n${body}\nM30\n`, { rotary: true, initialPosition: [0, 0, 50] });
+  const turn = (p: readonly number[], deg: number): number[] => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return [p[0]!, p[1]! * c - p[2]! * s, p[1]! * s + p[2]! * c];
+  };
+  /** 그 줄의 토막 k(5도)의 두 끝과 이동 번호: 각 0은 원호 이동 하나, 감긴 각은 이동마다 토막 하나 */
+  const chord = (p: NcProgram, line: number, k: number, deg: number): { i: number; e: number[][] } => {
+    const first = [...p.moves.line].indexOf(line);
+    if (p.moves.kind[first] !== MOVE_ARC) return { i: first + k, e: ends(p, first + k) };
+    const z = (j: number): number => (line === 7 ? (6 * j) / 36 : 0);
+    const at = (j: number): number[] => turn([(line === 7 ? 20 : -20) * Math.cos((j * Math.PI) / 36), (line === 7 ? -20 : 20) * Math.sin((j * Math.PI) / 36), z(j)], deg);
+    return { i: first, e: [at(k), at(k + 1)] };
+  };
+  const mid = (e: number[][]): number[] => e[0]!.map((v, a) => (v + e[1]![a]!) / 2);
+  const flat = nc('G0 A0');
+
+  it.each([['G0 A30.', 30], ['G0 A90.', 90], ['G68.2 X0 Y0 Z0 I0 J30. K0', 30]])('%s: 수직 발·토막 위 점·교차점·접선이 각 0의 답을 돌린 것', (on, deg) => {
+    const p = nc(on);
+    expect(p.bentArcs!.count).toBe(2);
+    for (const line of [6, 7]) {
+      for (const k of [2, 17, 30]) {
+        const [a, b] = [chord(flat, line, k, 0), chord(p, line, k, deg)];
+        expect(dist(turn(a.e[0]!, deg), b.e[0]!)).toBeLessThan(1e-9);
+        // 원의 바깥 한 점에서 내린 수직 발
+        const far = [3, 71 * Math.sign(mid(a.e)[1]!), 1];
+        const foot = refineSnap(input('perpendicular', 'nc-cut-1', a.i, a.e, mid(a.e), mid(a.e).map((v, x) => v * 3 + far[x]! * 0.01)), flat);
+        const got = refineSnap(input('perpendicular', 'nc-cut-1', b.i, b.e, mid(b.e), turn(mid(a.e).map((v, x) => v * 3 + far[x]! * 0.01), deg)), p);
+        expect(foot && got, `${line} ${k}`).toBeTruthy();
+        expect(dist(turn(foot!, deg), got!)).toBeLessThan(1e-7);
+        // 커서 광선이 지나는 토막 위 점: 호 위(중심에서 20)
+        const ray = (e: number[][], d: number): { origin: number[]; dir: number[] } => ({ origin: mid(e).map((v, x) => v + turn([0, 0, 100], d)[x]!), dir: turn([0, 0, -1], d) });
+        const [on0, on1] = [refineSnap(input('onEdge', 'nc-cut-1', a.i, a.e, mid(a.e), null, ray(a.e, 0)), flat)!, refineSnap(input('onEdge', 'nc-cut-1', b.i, b.e, mid(b.e), null, ray(b.e, deg)), p)!];
+        expect(Math.abs(Math.hypot(on0[0], on0[1]) - 20)).toBeLessThan(1e-9);
+        expect(dist(turn(on0, deg), on1)).toBeLessThan(1e-7);
+        // 접선: 토막 가운데가 첫 점, 커서는 같은 원호의 다른 토막
+        const seg = (i: number) => ({ kind: 'line' as const, id: 'nc-cut-1', index: i, raw: 0, ends: [[0, 0, 0], [0, 0, 0]] as [[number, number, number], [number, number, number]] });
+        for (const to of [k - 2, k + 4]) {
+          const [ca, cb] = [mid(chord(flat, line, to, 0).e), mid(chord(p, line, to, deg).e)];
+          const want = new ArcTangents().at(flat, { point: mid(a.e), segment: seg(a.i) }, ca)!;
+          for (const first of [{ point: mid(b.e), segment: seg(b.i) }, { point: mid(b.e) }]) {
+            const t = new ArcTangents();
+            expect(dist(turn(want, deg), t.at(p, first, cb)!)).toBeLessThan(1e-6);
+            expect(t.by).toBe(first.segment ? 'segment' : 'coords');
+          }
+          // 조각끼리 만나는 점(이동이 바뀌는 꼭짓점이 아님)도 그 원호의 접선
+          expect(dist(turn(new ArcTangents().at(flat, a.e[0]!, ca)!, deg), new ArcTangents().at(p, { point: b.e[0]!, segment: seg(b.i) }, cb)!)).toBeLessThan(1e-6);
+        }
+      }
+    }
+    // 반원의 처음 끝: 접선은 원호 쪽(+Y), 커서가 다른 원호 위면 없음
+    expect(dist(turn([0, 1, 0], deg), new ArcTangents().at(p, turn([-20, 0, 0], deg), mid(chord(p, 6, 4, deg).e))!)).toBeLessThan(1e-9);
+    // 직선 X-5와 반원의 교차점: Y = √(400 − 25)
+    const i = [...p.moves.line].indexOf(9);
+    const k = Math.floor((Math.acos(5 / 20) * 36) / Math.PI);
+    const c = chord(p, 6, k, deg);
+    const near = turn([-5, 19.35, 0], deg);
+    const x = refineSnap({ ...input('intersection', 'nc-cut-1', c.i, c.e, near), other: { kind: 'line', id: 'nc-cut-1', index: i, raw: 0, ends: ends(p, i).map(f32) } } as unknown as SnapRefineInput, p);
+    expect(dist(x!, turn([-5, Math.sqrt(375), 0], deg))).toBeLessThan(1e-7);
+  });
+
+  it('도는 동안 각이 바뀌는 원호(호가 아님)와 곧은 이동은 전처럼 다듬지 않는다', () => {
+    const p = parseGcode('G21 G17 G90\nT1 M6\nG0 X-20 Y0 Z0 A0\nG2 X20 Y0 I20 J0 A40 F100\nG1 X50\nM30\n', { rotary: true, initialPosition: [0, 0, 0] });
+    expect(p.bentArcs).toBeUndefined();
+    for (const i of [2, p.moves.count - 1]) expect(refineSnap(input('onEdge', 'nc-cut-1', i, ends(p, i), mid(ends(p, i))), p)).toBeNull();
+  });
+});

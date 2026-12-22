@@ -387,6 +387,11 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts this.openUrl': 1,
       'app.ts Promise.resolve': 1,
       // 574차: 내보내기 조각 받기(withExport — 실패는 둘째 인자가 받아 다시 시도 알림, 저장 실패는 export-data.ts attempt가 잡음)
+      // 575차: 견주기 — start는 안을 try로 다 잡아 거절 없음(켤 때·다시 읽은 뒤), 조각 받기 실패는 둘째 then 인자가 다시 시도 알림, 카메라 옮기기(코어 flyTo — 실패하지 않고 닿지 못하면 false)
+      'compare-ui.ts c.start': 1,
+      'compare-ui.ts v.flyTo': 1,
+      'doc-late.ts d.compare?.start': 1,
+      'panel-info.ts import': 1,
       'doc-late.ts import': 1,
       'i18n.ts changeLanguage': 1,
       'main.ts installLocalization': 1,

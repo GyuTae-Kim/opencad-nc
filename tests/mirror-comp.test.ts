@@ -367,3 +367,46 @@ describe('574차 감긴 각·기운 평면의 원호는 하나로 셈한다', ()
     expect(g('G0 A10.', 'G0 X-20. Y0\nG2 X20. Y0 I20. J0 A50. F100').bentArcs).toBeUndefined();
   });
 });
+
+describe('공구보다 작은 안쪽 원호(575차): 답이 놓인 각에 따라 갈리지 않는다', () => {
+  // 옮긴 호가 중심 반대쪽으로 뒤집히면 처음 자리에서 딱 ±180도라 반올림이 부호를 갈랐다 — 같은 윤곽이 각에 따라 「원호가 남지 않음」이 되거나 한 바퀴를 더 돌았다
+  const deg = (v: number): number => Math.round((v * 180) / Math.PI * 100) / 100 + 0;
+  const rot = (x: number, y: number, d: number): [number, number] => {
+    const [c, s] = [Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)];
+    return [x * c - y * s, x * s + y * c];
+  };
+  type Seg = [g: number, x: number, y: number, cx?: number, cy?: number];
+  /** 윤곽을 d도 돌려 적고(중심은 IJ) 보정 경로의 알림과 호의 중심각을 읽는다 */
+  const at = (side: 41 | 42, segs: Seg[], d: number, r = 4): string => {
+    let [px, py] = rot(-40, 0, d);
+    const out = [`G0 X${px.toFixed(9)} Y${py.toFixed(9)}`];
+    segs.forEach(([g, x, y, cx, cy], k) => {
+      const e = rot(x, y, d);
+      let l = `${k ? '' : `G${side} D1 F100 `}G${g} X${e[0].toFixed(9)} Y${e[1].toFixed(9)}`;
+      if (cx !== undefined) {
+        const c = rot(cx, cy!, d);
+        l += ` I${(c[0] - px).toFixed(9)} J${(c[1] - py).toFixed(9)}`;
+      }
+      out.push(l);
+      [px, py] = e;
+    });
+    const e = rot(0, 80, d);
+    const c = ncCompPath(parseGcode(makeSource(`G21 G90 G17\nT1 M6\nS1000 M3\n${out.join('\n')}\nG40 G1 X${e[0].toFixed(9)} Y${e[1].toFixed(9)}\nM30`), { toolTable: { 1: { radius: r } } }));
+    return JSON.stringify([c.warnings.map((w) => w.replace(/^\d+번 줄: /, '')).sort(), Array.from(c.sweep).filter(Boolean).map(deg)]);
+  };
+  const SHAPES: Record<string, [41 | 42, Seg[]]> = {
+    접함: [41, [[1, -20, 20], [1, 20, 20], [3, 23, 23, 20, 23], [1, 23, 40]]],
+    반원: [41, [[1, -20, 20], [1, 20, 20], [3, 20, 26, 20, 23], [1, -10, 26]]],
+    '반지름 = 공구': [41, [[1, -20, 20], [1, 20, 20], [3, 24, 24, 20, 24], [1, 24, 40]]],
+    '모난 모서리': [41, [[1, -20, 20], [1, 20, 20], [3, 20, 24, 18.5, 22], [1, 40, 40]]],
+    'G2 안쪽': [42, [[1, -20, -20], [1, 20, -20], [2, 23, -23, 20, -23], [1, 23, -40]]],
+  };
+  it.each(Object.entries(SHAPES))('%s', (_, [side, segs]) => {
+    const answers = new Map<string, number[]>();
+    for (let d = 0; d < 360; d += 15) {
+      const a = at(side, segs, d);
+      answers.set(a, [...(answers.get(a) ?? []), d]);
+    }
+    expect([...answers.values()].map((v) => v.length)).toEqual([24]);
+  });
+});

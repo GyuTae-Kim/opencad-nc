@@ -1,0 +1,854 @@
+/**
+ * 575차: 두 프로그램을 **공구가 지나는 길**로 견준다(순수 셈 — DOM 없음). 글이 아니라 해석한 이동을 견주므로 줄 번호·빈칸·주석·소수점 꼴·절대/증분·방언만
+ * 다르게 적은 같은 길은 같다고 나온다.
+ *
+ * 1. 걸음(`Steps`): 이동을 길의 조각으로 — 움직이지 않는 이동은 빼고, 한 직선으로 이어진 이동은 하나로(점을 하나 더 적은 직선), 같은 원을 이어 도는 호는 한 바퀴까지
+ *    하나로(반원 둘 = 온 원), 여러 바퀴 나선은 한 바퀴씩 나눈다. 직선 조각으로 나눈 원호(bentArcs)는 처음 원호 하나다.
+ * 2. 열쇠: 공구 · 급속/절삭 · 시작점 · 끝점 · 호면 1/2·1/4 자리의 점(원 하나가 정해진다)과 바퀴 수. 점은 mm로 바꿔 허용치 안이면 같은 번호(`Points`).
+ * 3. 차례 맞춤(`align`): 공통 앞뒤를 자르고, 한 번씩만 나오는 열쇠로 나누고(가장 긴 늘어나는 차례), 작은 자리는 최소 편집(Myers O(ND)).
+ * 4. 남은 것끼리 한 번 더 맞춰 자리만 옮긴 이동을 가르고, 맞은 걸음은 이송·회전수·보정·냉각을 견준다.
+ *
+ * 셈의 크기: 이동 수를 n = nA + nB라 하면 점·열쇠 번호 매기기 O(n)(해시), 차례 맞춤 O(n log n)(나누기 한 겹마다 O(n), 겹은 `DEPTH`까지),
+ * 나눌 열쇠가 없는 자리(같은 길을 되풀이하는 프로그램)는 길이 m인 자리에 O(m · `CAP`). 기억은 이동마다 O(1). 잘라 내거나 거절하는 크기는 없다 —
+ * 제너레이터가 `CHUNK` 걸음마다 쉬어 부르는 쪽(app/compare-ui.ts)이 화면을 막지 않게 나눠 돌린다.
+ */
+import type { NcBentArcs, NcTool } from './model';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_CSS, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from './model';
+
+/** 견줄 한쪽(app/protocol.ts NcPayload가 이 꼴이다) */
+interface ComparePath {
+  kind: string;
+  dialect: string;
+  units: 'mm' | 'inch';
+  moves: {
+    count: number;
+    kind: Uint8Array;
+    points: Float64Array;
+    line: Uint32Array;
+    tool: Int32Array;
+    feed: Float32Array;
+    spindle: Float32Array;
+    flags: Uint16Array;
+    modal: Uint16Array;
+    hNum: Int16Array;
+    dNum: Int16Array;
+    arc: Int32Array;
+  };
+  arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
+  bentArcs?: NcBentArcs;
+  tools: readonly NcTool[];
+}
+
+/** 쉬는 걸음(이만큼 돌 때마다 yield) */
+const CHUNK = 1 << 14;
+/** 최소 편집을 찾는 차이 수의 끝 — 넘으면 가장 멀리 간 길을 받고 그 자리부터 다시(셈 크기의 자리표: 되풀이만 있는 자리 O(m · CAP)) */
+const CAP = 256;
+/** 한 번씩만 나오는 열쇠로 나누는 겹 */
+const DEPTH = 40;
+const TAU = Math.PI * 2;
+
+/** 끝점 허용치(mm): 가장 잔 입력 단위(0.0001 mm)의 반. 한쪽만 인치면 인치 넷째 자리 반올림(0.00005 in) */
+const POINT_TOL = 0.00005;
+const MIXED_TOL = 0.0013;
+/** 호가 벌어진 거리 허용치(mm): R로 적은 호와 I·J로 적은 호의 중심 반올림(0.001 mm의 반) */
+const ARC_TOL = 0.0005;
+/** 한 직선으로 이어졌는지(mm — 셈 오차만) */
+const LINE_TOL = 1e-6;
+
+const mixHash = (h: number, v: number): number => {
+  h = Math.imul(h ^ (v | 0), 0x9e3779b1);
+  return h ^ (h >>> 15);
+};
+
+/** 점(mm) → 번호. 허용치 안이면 앞에 온 점의 번호(칸 해시 — 칸 경계 가까이면 옆 칸도 본다) */
+export class Points {
+  n = 0;
+  xyz = new Float64Array(3 * 1024);
+  private table = new Int32Array(4096);
+  private readonly cell: number;
+  constructor(private readonly tol: number) {
+    this.cell = tol * 8;
+  }
+
+  private slot(a: number, b: number, c: number): number {
+    return mixHash(mixHash(mixHash(0x51ed270b, a), b), c) & (this.table.length - 1);
+  }
+
+  private look(a: number, b: number, c: number, x: number, y: number, z: number): number {
+    const t = this.table;
+    const p = this.xyz;
+    const e = this.tol;
+    for (let s = this.slot(a, b, c); t[s]; s = (s + 1) & (t.length - 1)) {
+      const k = (t[s]! - 1) * 3;
+      if (Math.abs(p[k]! - x) <= e && Math.abs(p[k + 1]! - y) <= e && Math.abs(p[k + 2]! - z) <= e) return t[s]! - 1;
+    }
+    return -1;
+  }
+
+  private put(id: number): void {
+    const g = (v: number): number => Math.floor(v / this.cell);
+    let s = this.slot(g(this.xyz[id * 3]!), g(this.xyz[id * 3 + 1]!), g(this.xyz[id * 3 + 2]!));
+    while (this.table[s]) s = (s + 1) & (this.table.length - 1);
+    this.table[s] = id + 1;
+  }
+
+  id(x: number, y: number, z: number): number {
+    const c = this.cell;
+    const v = [x, y, z];
+    const lo = [0, 0, 0];
+    const hi = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.floor((v[k]! - this.tol) / c);
+      hi[k] = Math.floor((v[k]! + this.tol) / c);
+    }
+    for (let a = lo[0]!; a <= hi[0]!; a++)
+      for (let b = lo[1]!; b <= hi[1]!; b++)
+        for (let d = lo[2]!; d <= hi[2]!; d++) {
+          const i = this.look(a, b, d, x, y, z);
+          if (i >= 0) return i;
+        }
+    const id = this.n++;
+    if (id * 3 + 3 > this.xyz.length) {
+      const q = new Float64Array(this.xyz.length * 2);
+      q.set(this.xyz);
+      this.xyz = q;
+    }
+    this.xyz.set(v, id * 3);
+    if (this.n * 2 > this.table.length) {
+      this.table = new Int32Array(this.table.length * 2);
+      for (let i = 0; i < this.n; i++) this.put(i);
+    } else this.put(id);
+    return id;
+  }
+}
+
+/** 정수 묶음(7칸) → 번호 */
+class Keys {
+  n = 0;
+  private rows = new Int32Array(7 * 1024);
+  private table = new Int32Array(4096);
+
+  private slot(r: ArrayLike<number>, at: number): number {
+    let h = 0x2545f491;
+    for (let k = 0; k < 7; k++) h = mixHash(h, r[at + k]!);
+    return h & (this.table.length - 1);
+  }
+
+  id(r: ArrayLike<number>): number {
+    let s = this.slot(r, 0);
+    for (; this.table[s]; s = (s + 1) & (this.table.length - 1)) {
+      const at = (this.table[s]! - 1) * 7;
+      let k = 0;
+      while (k < 7 && this.rows[at + k] === r[k]) k++;
+      if (k === 7) return this.table[s]! - 1;
+    }
+    const id = this.n++;
+    if (id * 7 + 7 > this.rows.length) {
+      const q = new Int32Array(this.rows.length * 2);
+      q.set(this.rows);
+      this.rows = q;
+    }
+    this.rows.set(r, id * 7);
+    this.table[s] = id + 1;
+    if (this.n * 2 > this.table.length) {
+      this.table = new Int32Array(this.table.length * 2);
+      for (let i = 0; i < this.n; i++) {
+        let q = this.slot(this.rows, i * 7);
+        while (this.table[q]) q = (q + 1) & (this.table.length - 1);
+        this.table[q] = i + 1;
+      }
+    }
+    return id;
+  }
+}
+
+/** 한 프로그램의 걸음들. 좌표는 mm(인치 프로그램도) */
+export interface Steps {
+  n: number;
+  /** 걸음이 덮는 이동 [first, last] */
+  first: Int32Array;
+  last: Int32Array;
+  /** 1 = 절삭(이송·호·드릴), 0 = 급속 */
+  cut: Uint8Array;
+  /** 시작·끝 xyz */
+  ends: Float64Array;
+  /** 호면 호 번호, 아니면 -1. 호마다 중심 xyz·법선 xyz·부호 있는 중심각(법선 둘레 반시계 +) */
+  arc: Int32Array;
+  arcs: Float64Array;
+  /** 길이(mm) */
+  length: Float64Array;
+}
+
+const ARC_ROW = 7;
+
+/** 호 위의 점(t = 0…1): 반지름과 높이는 시작에서 끝으로 고르게 바뀐다(나선·끝점 오차) */
+function arcAt(s: ArrayLike<number>, si: number, arcs: ArrayLike<number>, ai: number, t: number, out: number[]): number {
+  const c = [arcs[ai]!, arcs[ai + 1]!, arcs[ai + 2]!];
+  const n = [arcs[ai + 3]!, arcs[ai + 4]!, arcs[ai + 5]!];
+  const sweep = arcs[ai + 6]!;
+  const u = [s[si]! - c[0]!, s[si + 1]! - c[1]!, s[si + 2]! - c[2]!];
+  const w = [s[si + 3]! - c[0]!, s[si + 4]! - c[1]!, s[si + 5]! - c[2]!];
+  const hs = u[0]! * n[0]! + u[1]! * n[1]! + u[2]! * n[2]!;
+  const he = w[0]! * n[0]! + w[1]! * n[1]! + w[2]! * n[2]!;
+  for (let k = 0; k < 3; k++) {
+    u[k]! -= hs * n[k]!;
+    w[k]! -= he * n[k]!;
+  }
+  const rs = Math.hypot(u[0]!, u[1]!, u[2]!);
+  const re = Math.hypot(w[0]!, w[1]!, w[2]!);
+  const v = [n[1]! * u[2]! - n[2]! * u[1]!, n[2]! * u[0]! - n[0]! * u[2]!, n[0]! * u[1]! - n[1]! * u[0]!];
+  const g = rs > 0 ? (rs + (re - rs) * t) / rs : 0;
+  const cs = Math.cos(sweep * t) * g;
+  const sn = Math.sin(sweep * t) * g;
+  const h = hs + (he - hs) * t;
+  for (let k = 0; k < 3; k++) out[k] = c[k]! + u[k]! * cs + v[k]! * sn + n[k]! * h;
+  return rs;
+}
+
+/** 이동 → 걸음 */
+function* pathSteps(p: ComparePath): Generator<void, Steps> {
+  const m = p.moves;
+  const mm = p.units === 'inch' ? 25.4 : 1;
+  const at = (i: number, k: number): number => m.points[i * 3 + k]! * mm;
+  let cap = Math.max(16, m.count);
+  const s: Steps = { n: 0, first: new Int32Array(cap), last: new Int32Array(cap), cut: new Uint8Array(cap), ends: new Float64Array(cap * 6), arc: new Int32Array(cap), arcs: new Float64Array(ARC_ROW * 256), length: new Float64Array(cap) };
+  let arcN = 0;
+  const grow = <T extends Int32Array | Uint8Array | Float64Array>(a: T, len: number): T => {
+    const b = new (a.constructor as new (n: number) => T)(len);
+    b.set(a as never);
+    return b;
+  };
+  /** 걸음 하나를 더한다 */
+  const push = (first: number, last: number, cut: number, e: readonly number[], arc: readonly number[] | null, length: number): void => {
+    if (s.n === cap) {
+      cap *= 2;
+      s.first = grow(s.first, cap);
+      s.last = grow(s.last, cap);
+      s.cut = grow(s.cut, cap);
+      s.arc = grow(s.arc, cap);
+      s.length = grow(s.length, cap);
+      s.ends = grow(s.ends, cap * 6);
+    }
+    const i = s.n++;
+    s.first[i] = first;
+    s.last[i] = last;
+    s.cut[i] = cut;
+    s.ends.set(e, i * 6);
+    s.length[i] = length;
+    s.arc[i] = -1;
+    if (arc) {
+      if ((arcN + 1) * ARC_ROW > s.arcs.length) s.arcs = grow(s.arcs, s.arcs.length * 2);
+      s.arcs.set(arc, arcN * ARC_ROW);
+      s.arc[i] = arcN++;
+    }
+  };
+  const bent = p.bentArcs;
+  let bi = 0;
+  const q = [0, 0, 0];
+  for (let i = 0; i < m.count; i++) {
+    if (!(i % CHUNK)) yield;
+    const cut = m.kind[i] === MOVE_RAPID ? 0 : 1;
+    let last = i;
+    let c: number[] | null = null;
+    while (bent && bi < bent.count && bent.move[bi]! < i) bi++;
+    if (bent && bi < bent.count && bent.move[bi] === i) {
+      last = i + bent.moves[bi]! - 1;
+      c = [bent.center[bi * 3]! * mm, bent.center[bi * 3 + 1]! * mm, bent.center[bi * 3 + 2]! * mm, bent.normal[bi * 3]!, bent.normal[bi * 3 + 1]!, bent.normal[bi * 3 + 2]!, bent.sweep[bi]!];
+    } else if (m.kind[i] === MOVE_ARC && m.arc[i]! >= 0) {
+      const a = m.arc[i]!;
+      const n = [0, 0, 0];
+      n[(PLANE_AXES[p.arcs.plane[a]!] ?? PLANE_AXES[0]!)[2]] = 1;
+      c = [p.arcs.center[a * 3]! * mm, p.arcs.center[a * 3 + 1]! * mm, p.arcs.center[a * 3 + 2]! * mm, ...n, p.arcs.sweep[a]!];
+    }
+    const e = [at(i, 0), at(i, 1), at(i, 2), at(last + 1, 0), at(last + 1, 1), at(last + 1, 2)];
+    const chord = Math.hypot(e[3]! - e[0]!, e[4]! - e[1]!, e[5]! - e[2]!);
+    const k = s.n - 1;
+    const tool = k >= 0 && m.tool[s.last[k]!] === m.tool[i] && s.cut[k] === cut;
+    if (c && c[6]) {
+      const r = arcAt(e, 0, c, 0, 0, q);
+      const rise = (e[3]! - e[0]!) * c[3]! + (e[4]! - e[1]!) * c[4]! + (e[5]! - e[2]!) * c[5]!;
+      const len = Math.hypot(r * c[6]!, rise);
+      // 같은 원을 같은 쪽·같은 오름으로 이어 도는 호는 한 바퀴까지 하나로
+      if (tool && s.arc[k]! >= 0) {
+        const w = s.arc[k]! * ARC_ROW;
+        const g = s.arcs;
+        const sum = g[w + 6]! + c[6]!;
+        const h = (c[0]! - g[w]!) * c[3]! + (c[1]! - g[w + 1]!) * c[4]! + (c[2]! - g[w + 2]!) * c[5]!;
+        const off = Math.hypot(c[0]! - g[w]! - h * c[3]!, c[1]! - g[w + 1]! - h * c[4]!, c[2]! - g[w + 2]! - h * c[5]!);
+        const prev = s.ends;
+        const rise0 = (prev[k * 6 + 3]! - prev[k * 6]!) * c[3]! + (prev[k * 6 + 4]! - prev[k * 6 + 1]!) * c[4]! + (prev[k * 6 + 5]! - prev[k * 6 + 2]!) * c[5]!;
+        const same = Math.hypot(c[3]! - g[w + 3]!, c[4]! - g[w + 4]!, c[5]! - g[w + 5]!) < 1e-9;
+        if (same && off <= ARC_TOL && g[w + 6]! * c[6]! > 0 && Math.abs(sum) <= TAU + 1e-9 && Math.abs(rise * g[w + 6]! - rise0 * c[6]!) <= LINE_TOL * TAU) {
+          g[w + 6] = sum;
+          s.ends.set(e.slice(3), k * 6 + 3);
+          s.last[k] = last;
+          s.length[k]! += len;
+          i = last;
+          continue;
+        }
+      }
+      // 여러 바퀴 나선은 한 바퀴씩
+      const turns = Math.max(1, Math.ceil(Math.abs(c[6]!) / TAU - 1e-9));
+      let from = e.slice(0, 3);
+      for (let t = 1; t <= turns; t++) {
+        const t1 = Math.min(1, (t * TAU) / Math.abs(c[6]!));
+        const t0 = Math.min(1, ((t - 1) * TAU) / Math.abs(c[6]!));
+        if (t < turns) arcAt(e, 0, c, 0, t1, q);
+        const to = t < turns ? [...q] : e.slice(3);
+        push(i, last, cut, [...from, ...to], [...c.slice(0, 6), turns > 1 ? c[6]! * ((t < turns ? t1 : 1) - t0) : c[6]!], len / turns);
+        from = to;
+      }
+      i = last;
+      continue;
+    }
+    if (chord <= LINE_TOL) continue;
+    // 한 직선으로 이어진 이동은 하나로: 앞 끝점이 처음 점 → 새 끝점의 직선 위에 있고 앞으로 간다
+    if (tool && s.arc[k]! < 0) {
+      const o = k * 6;
+      const g = s.ends;
+      const d = [e[3]! - g[o]!, e[4]! - g[o + 1]!, e[5]! - g[o + 2]!];
+      const f = [e[0]! - g[o]!, e[1]! - g[o + 1]!, e[2]! - g[o + 2]!];
+      const l2 = d[0]! * d[0]! + d[1]! * d[1]! + d[2]! * d[2]!;
+      const t = l2 > 0 ? (f[0]! * d[0]! + f[1]! * d[1]! + f[2]! * d[2]!) / l2 : -1;
+      if (t > 0 && t < 1 && Math.hypot(f[0]! - d[0]! * t, f[1]! - d[1]! * t, f[2]! - d[2]! * t) <= LINE_TOL) {
+        s.ends.set(e.slice(3), o + 3);
+        s.last[k] = last;
+        s.length[k]! += chord;
+        continue;
+      }
+    }
+    push(i, last, cut, e, null, chord);
+  }
+  return s;
+}
+
+/** 0 … n − 1 가운데 keep인 자리 */
+function seats(n: number, keep?: (i: number) => boolean): Int32Array {
+  const q = new Int32Array(n);
+  let k = 0;
+  for (let i = 0; i < n; i++) if (!keep || keep(i)) q[k++] = i;
+  return k < n ? q.slice(0, k) : q;
+}
+
+/** 두 차례(열쇠 번호)를 맞춘다: out[a 자리] = b 자리(-1 = 짝 없음). ia·ib를 주면 그 자리들만(오름차순) */
+export function* align(a: Int32Array, b: Int32Array, keys: number, out: Int32Array, ia?: Int32Array, ib?: Int32Array): Generator<void> {
+  const ca = new Int32Array(keys);
+  const cb = new Int32Array(keys);
+  const where = new Int32Array(keys);
+  const stack: [Int32Array, Int32Array, number][] = [[ia ?? seats(a.length), ib ?? seats(b.length), 0]];
+  let work = 0;
+  while (stack.length) {
+    if (work > CHUNK) {
+      work = 0;
+      yield;
+    }
+    let [x, y, depth] = stack.pop()!;
+    // 공통 앞뒤
+    let lo = 0;
+    while (lo < x.length && lo < y.length && a[x[lo]!] === b[y[lo]!]) {
+      out[x[lo]!] = y[lo]!;
+      if (!(++lo % CHUNK)) yield;
+    }
+    let hx = x.length;
+    let hy = y.length;
+    while (hx > lo && hy > lo && a[x[hx - 1]!] === b[y[hy - 1]!]) {
+      out[x[--hx]!] = y[--hy]!;
+      if (!(hx % CHUNK)) yield;
+    }
+    work += x.length - (hx - lo);
+    x = x.subarray(lo, hx);
+    y = y.subarray(lo, hy);
+    if (!x.length || !y.length) continue;
+    // 저쪽에 없는 열쇠는 짝이 없다 — 덜고 본다
+    for (let i = 0; i < x.length; i++) {
+      ca[a[x[i]!]!]!++;
+      if (!(i % CHUNK)) yield;
+    }
+    for (let j = 0; j < y.length; j++) {
+      cb[b[y[j]!]!]!++;
+      if (!(j % CHUNK)) yield;
+    }
+    const fx = x.filter((i) => cb[a[i]!]! > 0);
+    const fy = y.filter((j) => ca[b[j]!]! > 0);
+    yield;
+    const anchors: [Int32Array, Int32Array] | null = fx.length + fy.length > CAP && depth < DEPTH ? yield* uniquePairs(a, b, fx, fy, ca, cb, where) : null;
+    for (const i of x) ca[a[i]!] = 0;
+    for (const j of y) cb[b[j]!] = 0;
+    work += 2 * (x.length + y.length);
+    if (!fx.length || !fy.length) continue;
+    if (anchors?.[0].length) {
+      const [pa, pb] = anchors;
+      let i0 = 0;
+      let j0 = 0;
+      for (let k = 0; k <= pa.length; k++) {
+        const i1 = k < pa.length ? pa[k]! : fx.length;
+        const j1 = k < pa.length ? pb[k]! : fy.length;
+        if (i1 > i0 && j1 > j0) stack.push([fx.subarray(i0, i1), fy.subarray(j0, j1), depth + 1]);
+        if (k < pa.length) out[fx[i1]!] = fy[j1]!;
+        i0 = i1 + 1;
+        j0 = j1 + 1;
+      }
+      continue;
+    }
+    // 최소 편집(차이가 CAP를 넘으면 가장 멀리 간 길을 받고 이어서)
+    let at: [number, number] = [0, 0];
+    while (at[0] < fx.length && at[1] < fy.length) {
+      at = shortest(a, b, fx, fy, at[0], at[1], out);
+      yield;
+    }
+  }
+}
+
+/** 이쪽저쪽에 한 번씩만 나오는 열쇠의 짝 가운데 차례가 함께 늘어나는 가장 긴 것(fx·fy의 자리) */
+function* uniquePairs(a: Int32Array, b: Int32Array, fx: Int32Array, fy: Int32Array, ca: Int32Array, cb: Int32Array, where: Int32Array): Generator<void, [Int32Array, Int32Array]> {
+  for (let j = 0; j < fy.length; j++) {
+    where[b[fy[j]!]!] = j;
+    if (!(j % CHUNK)) yield;
+  }
+  const px: number[] = [];
+  for (let i = 0; i < fx.length; i++) {
+    const k = a[fx[i]!]!;
+    if (ca[k] === 1 && cb[k] === 1) px.push(i);
+    if (!(i % CHUNK)) yield;
+  }
+  const py = Int32Array.from(px, (i) => where[a[fx[i]!]!]!);
+  // 가장 긴 늘어나는 차례(끝값 이분 탐색)
+  const tail = new Int32Array(px.length);
+  const prev = new Int32Array(px.length);
+  let n = 0;
+  for (let i = 0; i < py.length; i++) {
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (py[tail[mid]!]! < py[i]!) lo = mid + 1;
+      else hi = mid;
+    }
+    prev[i] = lo ? tail[lo - 1]! : -1;
+    tail[lo] = i;
+    if (lo === n) n++;
+    if (!(i % CHUNK)) yield;
+  }
+  const outX = new Int32Array(n);
+  const outY = new Int32Array(n);
+  for (let k = n - 1, i = n ? tail[n - 1]! : -1; k >= 0; k--, i = prev[i]!) {
+    outX[k] = px[i]!;
+    outY[k] = py[i]!;
+  }
+  return [outX, outY];
+}
+
+/** Myers의 앞으로 가는 최소 편집: (x0, y0)부터 끝까지(또는 차이 CAP에서 가장 멀리 간 곳까지) 맞추고 간 곳을 돌려준다 */
+function shortest(a: Int32Array, b: Int32Array, fx: Int32Array, fy: Int32Array, x0: number, y0: number, out: Int32Array): [number, number] {
+  const n = fx.length - x0;
+  const m = fy.length - y0;
+  const NONE = -(1 << 30);
+  const trace: Int32Array[] = [];
+  let end: [number, number, number] = [0, 0, 0];
+  const pick = (d: number, k: number): [number, number] => {
+    // [시작 x, 앞 대각선] — 오른쪽(a 하나를 뺌)이 더 멀면 오른쪽
+    const v = trace[d - 1]!;
+    const get = (q: number): number => (q >= -(d - 1) && q <= d - 1 ? v[q + d - 1]! : NONE);
+    const right = get(k - 1) + 1;
+    const down = get(k + 1);
+    const r = right >= 0 && right <= n ? right : NONE;
+    const w = down >= 0 && down - k <= m ? down : NONE;
+    return r > w ? [r, k - 1] : [w, k + 1];
+  };
+  done: for (let d = 0; ; d++) {
+    const v = new Int32Array(2 * d + 1).fill(NONE);
+    trace.push(v);
+    let best = -1;
+    for (let k = -d; k <= d; k += 2) {
+      let x = d ? pick(d, k)[0] : 0;
+      if (x < 0) continue;
+      while (x < n && x - k < m && a[fx[x0 + x]!] === b[fy[y0 + x - k]!]) x++;
+      v[k + d] = x;
+      if (2 * x - k > best) {
+        best = 2 * x - k;
+        end = [d, k, x];
+      }
+      if (x >= n && x - k >= m) break done;
+    }
+    if (d === CAP) break;
+  }
+  let [d, k, x] = end;
+  const to: [number, number] = [x0 + x, y0 + x - k];
+  for (; ; d--) {
+    const [s, pk] = d ? pick(d, k) : [0, 0];
+    while (x > s) {
+      x--;
+      out[fx[x0 + x]!] = fy[y0 + x - k]!;
+    }
+    if (!d) return to;
+    x = trace[d - 1]![pk + d - 1]!;
+    k = pk;
+  }
+}
+
+/** 걸음의 판정 */
+export const SAME = 0;
+/** 이쪽에만(A면 빠진 길, B면 더해진 길) */
+export const ONLY = 1;
+/** 자리(차례)만 다름 */
+export const MOVED = 2;
+/** 길은 같고 값(이송·회전수·보정·냉각)이 다름 */
+export const CHANGED = 3;
+
+/** 다른 값(비트) */
+export const DIFF_FEED = 1;
+export const DIFF_SPINDLE = 2;
+export const DIFF_COMP = 4;
+export const DIFF_LENGTH = 8;
+export const DIFF_COOLANT = 16;
+
+/** 차이 하나의 칸: 종류(ONLY·MOVED·CHANGED), A 걸음 [a0, a1), B 걸음 [b0, b1), 그 안 A·B의 걸음 수, 다른 값, 그 값을 처음 본 이동(A·B) */
+export const PLACE_ROW = 10;
+
+interface ToolDiff {
+  a?: NcTool;
+  b?: NcTool;
+}
+
+export interface PathCompare {
+  a: Steps;
+  b: Steps;
+  /** 걸음마다 판정 */
+  stateA: Uint8Array;
+  stateB: Uint8Array;
+  /** 차이들(PLACE_ROW 칸씩 — A의 차례대로) */
+  count: number;
+  places: Int32Array;
+  /** 걸음 수와 길이(mm) */
+  removed: number;
+  added: number;
+  moved: number;
+  changed: number;
+  removedLength: number;
+  addedLength: number;
+  /** 다른 공구(한쪽에만 있거나 지름·이송 길이·절삭 범위가 다름) */
+  tools: ToolDiff[];
+  /** 끝점 허용치(mm) */
+  tol: number;
+}
+
+/** 공구의 열쇠: 이름만 있는 공구(Heidenhain·Siemens의 100000번부터 — 나온 차례로 매긴 번호)는 이름 */
+const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.name}"` : `T${t.number}`);
+
+/** 두 프로그램을 견준다. 나눠 돌리는 제너레이터 — 다 돌면 결과 */
+export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void, PathCompare> {
+  const tol = pa.units === pb.units ? POINT_TOL : MIXED_TOL;
+  const arcTol = Math.max(ARC_TOL, tol);
+  const a = yield* pathSteps(pa);
+  const b = yield* pathSteps(pb);
+  const points = new Points(tol);
+  const mids = new Points(arcTol);
+  const keys = new Keys();
+  const names = new Map<string, number>();
+  const row = new Int32Array(7);
+  const q = [0, 0, 0];
+  const number = function* (p: ComparePath, s: Steps): Generator<void, Int32Array> {
+    const byTool = new Map<number, number>();
+    for (const t of p.tools) {
+      const k = toolKey(t);
+      if (!names.has(k)) names.set(k, names.size);
+      byTool.set(t.number, names.get(k)!);
+    }
+    const out = new Int32Array(s.n);
+    for (let i = 0; i < s.n; i++) {
+      if (!(i % CHUNK)) yield;
+      const o = i * 6;
+      row[0] = (byTool.get(p.moves.tool[s.first[i]!]!) ?? -1) * 2 + s.cut[i]!;
+      row[1] = points.id(s.ends[o]!, s.ends[o + 1]!, s.ends[o + 2]!);
+      row[2] = points.id(s.ends[o + 3]!, s.ends[o + 4]!, s.ends[o + 5]!);
+      row[3] = row[4] = -1;
+      row[5] = row[6] = 0;
+      if (s.arc[i]! >= 0) {
+        const g = s.arc[i]! * ARC_ROW;
+        arcAt(s.ends, o, s.arcs, g, 0.5, q);
+        row[3] = mids.id(q[0]!, q[1]!, q[2]!);
+        arcAt(s.ends, o, s.arcs, g, 0.25, q);
+        row[4] = mids.id(q[0]!, q[1]!, q[2]!);
+      }
+      out[i] = keys.id(row);
+    }
+    return out;
+  };
+  const ka = yield* number(pa, a);
+  const kb = yield* number(pb, b);
+  const match = new Int32Array(a.n).fill(-1);
+  yield* align(ka, kb, keys.n, match);
+
+  const back = new Int32Array(b.n).fill(-1);
+  for (let i = 0; i < a.n; i++) if (match[i]! >= 0) back[match[i]!] = i;
+  // 남은 것끼리 한 번 더: 같은 길인데 차례만 다른 이동
+  const again = new Int32Array(a.n).fill(-1);
+  yield* align(
+    ka,
+    kb,
+    keys.n,
+    again,
+    seats(a.n, (i) => match[i]! < 0),
+    seats(b.n, (j) => back[j]! < 0),
+  );
+  const stateA = new Uint8Array(a.n);
+  const stateB = new Uint8Array(b.n).fill(ONLY);
+  for (let i = 0; i < a.n; i++) {
+    if (match[i]! >= 0) stateB[match[i]!] = SAME;
+    else if (again[i]! >= 0) stateA[i] = stateB[again[i]!] = MOVED;
+    else stateA[i] = ONLY;
+  }
+  yield;
+
+  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol };
+  const add = (r: readonly number[]): number => {
+    const at = res.count++ * PLACE_ROW;
+    if (at + PLACE_ROW > res.places.length) {
+      const g = new Int32Array(res.places.length * 2);
+      g.set(res.places);
+      res.places = g;
+    }
+    res.places.set(r, at);
+    return at;
+  };
+  const diff = attributes(pa, pb);
+  const hit: [number, number, number] = [0, -1, -1];
+
+  /** 짝이 없는 자리 하나(A [i0, i1) · B [j0, j1)): 공구마다 나눠 적고, 차례만 다른 토막은 따로 */
+  const hunk = (i0: number, i1: number, j0: number, j1: number): void => {
+    const runs = (s: Steps, p: ComparePath, st: Uint8Array, from: number, to: number): [string, number, number, number][] => {
+      const list: [string, number, number, number][] = [];
+      let was = NaN;
+      for (let i = from; i < to; i++) {
+        const t = p.moves.tool[s.first[i]!]!;
+        if (t !== was) {
+          const tool = p.tools.find((o) => o.number === t);
+          list.push([tool ? toolKey(tool) : `T${t}`, i, i, 0]);
+          was = t;
+        }
+        const r = list[list.length - 1]!;
+        r[2] = i + 1;
+        if (st[i] === ONLY) r[3]++;
+      }
+      return list;
+    };
+    const ra = runs(a, pa, stateA, i0, i1);
+    const rb = runs(b, pb, stateB, j0, j1);
+    const lastB = new Map(rb.map((r, k) => [r[0], k]));
+    let x = 0;
+    let y = 0;
+    while (x < ra.length || y < rb.length) {
+      const p = ra[x];
+      const r = rb[y];
+      const both = p && r && p[0] === r[0];
+      const useA = both || (p && !(r && (lastB.get(p[0]) ?? -1) >= y));
+      const useB = both || !useA;
+      const at = [useA ? p![1] : x < ra.length ? ra[x]![1] : i1, useA ? p![2] : x < ra.length ? ra[x]![1] : i1, useB ? r![1] : y < rb.length ? rb[y]![1] : j1, useB ? r![2] : y < rb.length ? rb[y]![1] : j1];
+      const na = useA ? p![3] : 0;
+      const nb = useB ? r![3] : 0;
+      if (na || nb) add([ONLY, at[0]!, at[1]!, at[2]!, at[3]!, na, nb, 0, -1, -1]);
+      if (useA) {
+        for (let i = p![1]; i < p![2]; ) {
+          if (stateA[i] !== MOVED) {
+            i++;
+            continue;
+          }
+          const from = i;
+          const to = again[i]!;
+          const v: [number, number, number] = [0, -1, -1];
+          while (i < p![2] && stateA[i] === MOVED && again[i] === to + i - from) {
+            diff(a, i, b, again[i]!, hit);
+            if (hit[0]) {
+              if (!v[0]) (v[1] = hit[1]), (v[2] = hit[2]);
+              v[0] |= hit[0];
+            }
+            i++;
+          }
+          add([MOVED, from, i, to, to + i - from, i - from, i - from, ...v]);
+        }
+        x++;
+      }
+      if (useB) y++;
+    }
+  };
+
+  let j = 0;
+  /** 이어지는 값 차이의 자리(places 자리)와 그 꼴 */
+  let open = -1;
+  let sign = '';
+  for (let i = 0; i <= a.n; ) {
+    if (!(i % CHUNK)) yield;
+    const i0 = i;
+    while (i < a.n && match[i]! < 0) i++;
+    const to = i < a.n ? match[i]! : b.n;
+    if (i > i0 || to > j) {
+      hunk(i0, i, j, to);
+      open = -1;
+    }
+    if (i >= a.n) break;
+    j = to + 1;
+    if (diff(a, i, b, to, hit)) {
+      stateA[i] = stateB[to] = CHANGED;
+      res.changed++;
+      const s = signature(pa, pb, hit);
+      if (open >= 0 && s === sign) {
+        res.places[open + 2] = i + 1;
+        res.places[open + 4] = to + 1;
+        res.places[open + 5]!++;
+        res.places[open + 6]!++;
+      } else {
+        open = add([CHANGED, i, i + 1, to, to + 1, 1, 1, ...hit]);
+        sign = s;
+      }
+    } else if (a.cut[i]) open = -1;
+    i++;
+  }
+  for (let i = 0; i < a.n; i++) {
+    if (stateA[i] === ONLY) {
+      res.removed++;
+      res.removedLength += a.length[i]!;
+    } else if (stateA[i] === MOVED) res.moved++;
+  }
+  for (let i = 0; i < b.n; i++)
+    if (stateB[i] === ONLY) {
+      res.added++;
+      res.addedLength += b.length[i]!;
+    }
+  return res;
+}
+
+/**
+ * 같은 길을 지나는 두 걸음의 값 견주기(절삭만 — 급속은 이송이 없다). 한 걸음에 이동이 여럿이면(한 직선을 나눠 적음) 같은 자리의 이동끼리 견준다.
+ * H·D 번호는 방언이 같을 때만(다른 방언이면 같은 값도 다른 번호로 적는다). 다르면 out = [비트, 처음 다른 이동 A, B]
+ */
+function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: Steps, j: number, out: [number, number, number]) => number {
+  const ma = pa.moves;
+  const mb = pb.moves;
+  const fa = pa.units === 'inch' ? 25.4 : 1;
+  const fb = pb.units === 'inch' ? 25.4 : 1;
+  const numbers = pa.kind === pb.kind && pa.dialect === pb.dialect;
+  // 이송·회전수는 float32 — 인치 이송을 mm로 바꾼 값의 끝자리까지. 적지 않은 값(NaN)끼리는 같다
+  const near = (x: number, y: number): boolean => Object.is(x, y) || Math.abs(x - y) <= 1e-6 * Math.max(Math.abs(x), Math.abs(y));
+  const MODE = FLAG_INVERSE_TIME | FLAG_PER_REV;
+  const bits = (x: number, y: number): number => {
+    const u = ma.flags[x]!;
+    const v = mb.flags[y]!;
+    let r = 0;
+    const inv = u & FLAG_INVERSE_TIME;
+    if ((u ^ v) & MODE || !near(ma.feed[x]! * (inv ? 1 : fa), mb.feed[y]! * (inv ? 1 : fb))) r |= DIFF_FEED;
+    if (!near(ma.spindle[x]!, mb.spindle[y]!)) r |= DIFF_SPINDLE;
+    if ((u ^ v) & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT) || (numbers && u & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT) && ma.dNum[x] !== mb.dNum[y])) r |= DIFF_COMP;
+    if (numbers && ((u ^ v) & FLAG_TOOL_LENGTH || (u & FLAG_TOOL_LENGTH && ma.hNum[x] !== mb.hNum[y]))) r |= DIFF_LENGTH;
+    if ((u ^ v) & FLAG_COOLANT) r |= DIFF_COOLANT;
+    return r;
+  };
+  /** 이동 x가 걸음에서 차지하는 길이(움직이지 않으면 0) */
+  const len = (p: ComparePath, x: number): number => {
+    const m = p.moves;
+    if (m.kind[x] === MOVE_ARC && m.arc[x]! >= 0) return Math.abs(p.arcs.sweep[m.arc[x]!]!);
+    return Math.hypot(m.points[x * 3 + 3]! - m.points[x * 3]!, m.points[x * 3 + 4]! - m.points[x * 3 + 1]!, m.points[x * 3 + 5]! - m.points[x * 3 + 2]!);
+  };
+  return (a, i, b, j, out) => {
+    out[0] = 0;
+    if (!a.cut[i]) return 0;
+    const x1 = a.last[i]!;
+    const y1 = b.last[j]!;
+    let x = a.first[i]!;
+    let y = b.first[j]!;
+    if (x === x1 && y === y1) {
+      out[0] = bits(x, y);
+      out[1] = x;
+      out[2] = y;
+      return out[0];
+    }
+    let ta = 0;
+    let tb = 0;
+    for (let k = x; k <= x1; k++) ta += len(pa, k);
+    for (let k = y; k <= y1; k++) tb += len(pb, k);
+    // 걸음 안 자리(0…1)로 두 이동을 나란히
+    let ea = len(pa, x) / ta;
+    let eb = len(pb, y) / tb;
+    let at = 0;
+    for (;;) {
+      const to = Math.min(ea, eb);
+      if (to - at > 1e-9) {
+        const r = bits(x, y);
+        if (r && !out[0]) (out[1] = x), (out[2] = y);
+        out[0] |= r;
+        at = to;
+      }
+      if (ea <= eb + 1e-12 && x < x1) ea += len(pa, ++x) / ta;
+      else if (y < y1) eb += len(pb, ++y) / tb;
+      else if (x < x1) ea += len(pa, ++x) / ta;
+      else return out[0];
+    }
+  };
+}
+
+/** 이어진 값 차이를 한 자리로 묶는 꼴: 같은 값에서 같은 값으로 바뀐 것(주속 일정(G96)의 회전수는 이동마다 다르므로 값은 빼고) */
+function signature(pa: ComparePath, pb: ComparePath, [bits, x, y]: readonly number[]): string {
+  const of = (m: ComparePath['moves'], i: number): string =>
+    [
+      m.tool[i],
+      bits! & DIFF_FEED ? m.feed[i] : '',
+      bits! & DIFF_SPINDLE ? (m.modal[i]! & MODAL_CSS ? 'css' : m.spindle[i]) : '',
+      bits! & DIFF_COMP ? `${m.flags[i]! & 3}|${m.dNum[i]}` : '',
+      bits! & DIFF_LENGTH ? `${m.flags[i]! & FLAG_TOOL_LENGTH}|${m.hNum[i]}` : '',
+      bits! & DIFF_COOLANT ? m.flags[i]! & FLAG_COOLANT : '',
+    ].join(',');
+  return `${bits};${of(pa.moves, x!)};${of(pb.moves, y!)}`;
+}
+
+/** 공구 표의 차이(번호 차례 — 연 문서의 것 먼저) */
+function toolDiffs(pa: ComparePath, pb: ComparePath): ToolDiff[] {
+  const fa = pa.units === 'inch' ? 25.4 : 1;
+  const fb = pb.units === 'inch' ? 25.4 : 1;
+  const other = new Map(pb.tools.map((t) => [toolKey(t), t]));
+  const near = (x: number | undefined, y: number | undefined, tol: number): boolean => (x === undefined || y === undefined ? x === y : Math.abs(x * fa - y * fb) <= tol);
+  const out: ToolDiff[] = [];
+  for (const t of pa.tools) {
+    const u = other.get(toolKey(t));
+    other.delete(toolKey(t));
+    if (!u) {
+      if (t.moveCount) out.push({ a: t });
+      continue;
+    }
+    const long = 1e-6 * Math.max(t.feedLength * fa, u.feedLength * fb) + 0.01;
+    const box = [0, 1, 2].every((k) => near(t.cutMin?.[k], u.cutMin?.[k], 0.002) && near(t.cutMax?.[k], u.cutMax?.[k], 0.002));
+    // 이름은 주석에서 읽은 것이라 보지 않는다(주석만 다른 글은 같다)
+    if (!near(t.diameter, u.diameter, 0.002) || !near(t.feedLength, u.feedLength, long) || !box) out.push({ a: t, b: u });
+  }
+  for (const u of other.values()) if (u.moveCount) out.push({ b: u });
+  return out;
+}
+
+/** 걸음의 선분(그리기)을 out에 이어 적는다 — 호는 각도 5도보다 잘게(큰 호는 벌어짐 0.02 mm 안) */
+export function stepLine(s: Steps, i: number, out: number[], scale = 1, origin: readonly number[] = [0, 0, 0]): void {
+  const o = i * 6;
+  const put = (x: number, y: number, z: number): void => void out.push(x * scale - origin[0]!, y * scale - origin[1]!, z * scale - origin[2]!);
+  const e = s.ends;
+  if (s.arc[i]! < 0) {
+    put(e[o]!, e[o + 1]!, e[o + 2]!);
+    put(e[o + 3]!, e[o + 4]!, e[o + 5]!);
+    return;
+  }
+  const g = s.arc[i]! * ARC_ROW;
+  const q = [0, 0, 0];
+  const r = arcAt(e, o, s.arcs, g, 0, q);
+  const step = Math.min(Math.PI / 36, r > 0.02 ? 2 * Math.acos(1 - 0.02 / r) : Math.PI / 36);
+  const n = Math.max(1, Math.ceil(Math.abs(s.arcs[g + 6]!) / step));
+  for (let k = 1; k <= n; k++) {
+    put(q[0]!, q[1]!, q[2]!);
+    if (k < n) arcAt(e, o, s.arcs, g, k / n, q);
+    else (q[0] = e[o + 3]!), (q[1] = e[o + 4]!), (q[2] = e[o + 5]!);
+    put(q[0]!, q[1]!, q[2]!);
+  }
+}
+
+/** 제너레이터를 끝까지(시험·작은 입력) */
+export function runAll<T>(g: Generator<void, T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}

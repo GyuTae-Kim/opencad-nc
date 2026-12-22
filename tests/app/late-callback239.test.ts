@@ -297,6 +297,8 @@ const SITES: readonly Site[] = [
   { row: 'T4', file: `${A}share-file.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
   // 574차: 표 CSV·깎은 모양 STL 내려받기 주소 거두기(같은 꼴)
   { row: 'T4', file: `${A}export-data.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
+  // 575차: 견주기를 나눠 돌리는 쉼 — 깨어나면 그 견주기가 아직 이 문서 것인지 보고 아니면 그만둔다(sliced의 alive)
+  { row: 'T15', file: `${A}compare-ui.ts`, line: 'await new Promise((r) => setTimeout(r));', guard: '차례' },
   { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
   { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
@@ -382,13 +384,14 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 276차: dom.ts calm(T13) 시계 하나·거두기 하나 — setTimeout 12 → 13·clearTimeout 4 → 5. 288차: panel.ts findScan 거두기 하나(T6) — clearTimeout 5 → 6
     // 유입 ④-2: share-file.ts 공유용 HTML 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 13 → 14
     // 574차: export-data.ts 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 15 → 16
+    // 575차: compare-ui.ts 나눠 돌리는 쉼(T15 — 차례) setTimeout 16 → 17
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([16, 7, 13, 1, 2, 3, 1]);
-    // 짝 없는 시계·rAF 21(거둠 1·살아 있음 5·차례 4·해 없음 11 — 574차 export-data.ts 하나) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([17, 7, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 22(거둠 1·살아 있음 5·차례 5 — 575차 compare-ui.ts 하나·해 없음 11 — 574차 export-data.ts 하나) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 4, 11]);
+    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 5, 11]);
   });
 
   it('파일을 여는 길: 함수마다 기다림 앞에 차례를 잡고(const seq = …this.loadSeq) 기다림 뒤에 견준다(seq !== this.loadSeq) — 표 2 A1~A10', () => {

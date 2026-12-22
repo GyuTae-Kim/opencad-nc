@@ -133,6 +133,8 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
   d.playSec = null;
   d.playMove = -1;
   if (!panelTabs(d).some(([k]) => k === d.panelTab)) d.panelTab = panelTabs(d)[0]![0];
+  // 575차: 견주던 것은 새 결과·새 설정으로 다시(앞 결과는 바로 놓는다)
+  void d.compare?.start();
 }
 
 /**
@@ -347,7 +349,8 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean, phone = 
   const lines: HTMLElement[] = [];
   const u = unitLabel(d.scene.units);
   const p = d.pick;
-  if (d.selLine >= 0 && (d.nc || d.mpr)) {
+  // 575차: 휴대폰의 견주기 탭은 같은 줄을 탭 몸통에 두 프로그램 함께 보인다 — 띠까지 뜨면 낮은 시트에서 그 줄들이 가려졌다(3D에서 누른 것은 그대로)
+  if (d.selLine >= 0 && (d.nc || d.mpr) && !(phone && d.panelTab === 'cmp' && !p)) {
     // 줄 이름(작업 파일 이름)과 줄 원문은 파일 글
     lines.push(h('div', {}, h('b', {}, mixSpan(lineLabel(d, d.selLine))), ' ', fileSpan(selectedLineText(d, 80))));
     if (d.nc) {

@@ -52,6 +52,9 @@ const SITES: readonly Site[] = [
   // 574차: 표 CSV·깎은 모양 STL — 저장함 안내(4초)·iframe 안내(긴 글이라 10초)·만들지 못한 오류(기본 시간)·먼 소재를 옮겨 담음(10초), 알림 상자라 멈춤 도우미로 닫는다(같은 단추를 다시 누르면 다시)
   { row: '574', file: 'src/app/export-data.ts', call: 'toast', n: 4, what: '표·STL 저장 안내·실패 오류·먼 소재 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '574', file: 'src/app/export-data.ts', call: 'setTimeout', n: 1, what: '내려받기 주소 거두기(그림 저장과 같은 4초)', judge: '셈 밖' },
+  // 575차: 견주기 — 다른 탭을 보는 동안 끝난 결과 안내(6초, 「견주기」 단추 — 같은 글이 견주기 탭에 남음)·읽지 못한 오류(8초 — 탭에도 남음), 알림 상자라 멈춤 도우미로 닫는다
+  { row: '575', file: 'src/app/compare-ui.ts', call: 'toast', n: 2, what: '견주기 결과·읽지 못함(탭이 안 보일 때 — 탭에 같은 글, 나: 멈춤)', judge: '지킴' },
+  { row: '575', file: 'src/app/compare-ui.ts', call: 'setTimeout', n: 1, what: '견주기를 12 ms씩 나눠 돌리는 쉼', judge: '셈 밖' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 3, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다

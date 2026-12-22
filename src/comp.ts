@@ -122,10 +122,28 @@ function offAt(el: El, end: boolean, sr: number): P2 {
   return [pu - t[1] * sr, pv + t[0] * sr];
 }
 
-/** 호 요소의 각 범위 안인지 */
-function inArc(el: El, u: number, v: number): boolean {
+/**
+ * 575차: 옮긴 호의 끝(end)·시작이 중심에서 떨어진 부호 있는 거리 — 안쪽 원호가 공구보다 작으면 음수(중심 반대쪽으로 뒤집힘).
+ * 뒤집힌 호의 각은 처음 자리에서 반 바퀴 돌아간 쪽을 기준으로 잰다: 처음 자리에서 재면 딱 ±180도라 반올림이 부호를 갈라, 같은 윤곽이 놓인 각에 따라
+ * 「원호가 남지 않음」이 되거나 한 바퀴를 더 돌았다
+ */
+function reach(el: El, end: boolean, sr: number): number {
+  return Math.hypot((end ? el.eu : el.su) - el.cu, (end ? el.ev : el.sv) - el.cv) - (el.sweep > 0 ? sr : -sr);
+}
+
+/** 옮긴 끝(end)·시작 x가 처음 자리(뒤집혔으면 그 반대쪽)에서 돌아간 각. 중심에 닿은 점은 각이 없어 0 */
+function turned(el: El, end: boolean, x: P2, sr: number): number {
+  const [dx, dy] = [x[0] - el.cu, x[1] - el.cv];
+  if (Math.hypot(dx, dy) <= EPS) return 0;
+  const s = reach(el, end, sr) < 0 ? -1 : 1;
+  return wrapPi(Math.atan2(s * dy, s * dx) - Math.atan2((end ? el.ev : el.sv) - el.cv, (end ? el.eu : el.su) - el.cu));
+}
+
+/** 옮긴 호(sr)의 각 범위 안인지 */
+function inArc(el: El, u: number, v: number, sr: number): boolean {
   if (Math.abs(el.sweep) >= TAU - 1e-9) return true;
-  const t0 = Math.atan2(el.sv - el.cv, el.su - el.cu);
+  const s = reach(el, false, sr) < 0 ? -1 : 1;
+  const t0 = Math.atan2(s * (el.sv - el.cv), s * (el.su - el.cu));
   const t = Math.atan2(v - el.cv, u - el.cu);
   let d = el.sweep > 0 ? t - t0 : t0 - t;
   d = ((d % TAU) + TAU) % TAU;
@@ -208,11 +226,11 @@ function intersect(A: El, B: El, sr: number, P: P2): P2 | null {
     if (ga.line) {
       const t = lineParam(ga, x);
       if (t < -tl || t > 1 + tl) continue;
-    } else if (!inArc(A, x[0], x[1])) continue;
+    } else if (!inArc(A, x[0], x[1], sr)) continue;
     if (gb.line) {
       const t = lineParam(gb, x);
       if (t < -tl || t > 1 + tl) continue;
-    } else if (!inArc(B, x[0], x[1])) continue;
+    } else if (!inArc(B, x[0], x[1], sr)) continue;
     const d = Math.hypot(x[0] - P[0], x[1] - P[1]);
     if (d < bd) {
       bd = d;
@@ -504,12 +522,14 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
         }
         buf.line(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew);
       } else {
-        const ts = Math.atan2(el.sv - el.cv, el.su - el.cu);
-        const te = Math.atan2(el.ev - el.cv, el.eu - el.cu);
-        const ts2 = Math.atan2(start[1] - el.cv, start[0] - el.cu);
-        const te2 = Math.atan2(end[1] - el.cv, end[0] - el.cu);
-        const sw = el.sweep + wrapPi(te2 - te) - wrapPi(ts2 - ts);
-        if (Math.sign(sw) !== Math.sign(el.sweep) || Math.abs(sw) < 1e-9) {
+        // D만 바뀐 첫 요소의 시작은 옛 거리로 옮긴 자리다. 한쪽 끝만 뒤집혔으면 도는 쪽으로 반 바퀴를 더 돈다
+        const s0 = change && !q ? sigma * Math.abs(radiusOf(carry!.run)) : sr;
+        const half = reach(el, false, s0) < 0 === reach(el, true, sr) < 0 ? 0 : Math.PI;
+        const sw = el.sweep + turned(el, true, end, sr) - turned(el, false, start, s0) + Math.sign(el.sweep) * half;
+        const gone = Math.max(Math.hypot(start[0] - el.cu, start[1] - el.cv), Math.hypot(end[0] - el.cu, end[1] - el.cv)) <= EPS;
+        // 반지름이 공구와 같은 안쪽 원호는 중심 한 점으로 줄어든다(위의 「작거나 같음」 알림만)
+        if (gone) buf.line(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew);
+        else if (Math.sign(sw) !== Math.sign(el.sweep) || Math.abs(sw) < 1e-9) {
           gouges++;
           W('보정한 원호가 남지 않음(모서리 교점이 원호를 넘음) — 간섭 가능, 직선으로 이음', m.line[el.m]!);
           buf.line(el.m, start[0], start[1], el.sw, end[0], end[1], el.ew);

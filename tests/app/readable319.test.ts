@@ -73,7 +73,7 @@ function len(v: string | undefined, base: number, fs: number): number {
   if ((m = /^([\d.]+)px$/.exec(v))) return Number(m[1]);
   if ((m = /^([\d.]+)em$/.exec(v))) return Number(m[1]) * fs;
   if ((m = /^calc\(100% - ([\d.]+)px\)$/.exec(v))) return base - Number(m[1]);
-  if ((m = /^calc\(100vw - ([\d.]+)px\)$/.exec(v))) return SCREEN - Number(m[1]);
+  if ((m = /^calc\((?:100vw|var\(--toast-w, 100vw\)) - ([\d.]+)px\)$/.exec(v))) return SCREEN - Number(m[1]);
   if ((m = /^min\(([\d.]+)rem, 100%\)$/.exec(v))) return Math.min(Number(m[1]) * REM, base);
   if ((m = /^var\(--[\w-]+, ([\d.]+)px\)$/.exec(v))) return Number(m[1]);
   return NaN;

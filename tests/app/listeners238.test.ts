@@ -483,7 +483,9 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}notices.ts`]: 4,
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
   // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
-  [`${A}panel-info.ts`]: 21,
+  // 575차: 견주기 — 정보 탭 단추 click·숨은 파일 칸 change(부를 때 만든 칸) 21 → 23, 견주기 탭 단추 넷(탭을 그릴 때 새로 만든 칸)
+  [`${A}panel-info.ts`]: 23,
+  [`${A}compare-ui.ts`]: 4,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
@@ -548,8 +550,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (520차: 긴 목록의 「… n개 더 보기」 — 그 밖 doc-late.ts 하나, 157 → 158)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     // (574차: 표 CSV·깎은 모양 STL 저장 단추 — 그 밖 panel-info.ts 하나·sim.ts 하나, 158 → 160)
-    expect(adds).toBe(160);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(160);
+    // (575차: 견주기 — 그 밖 panel-info.ts 둘·compare-ui.ts 넷, 160 → 166)
+    expect(adds).toBe(166);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(166);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

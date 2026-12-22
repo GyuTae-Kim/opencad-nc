@@ -19,7 +19,7 @@ import { mixNodes } from './i18n';
 import { fmtInt } from './format';
 import { icon } from './icons';
 import { composing, tabMove } from './keys';
-import type { SceneIssue } from 'opencad-viewer3d';
+import type { CameraState, SceneIssue, Viewer3d } from 'opencad-viewer3d';
 import type { NcOpenOptions } from './protocol';
 import type { NcSettings } from './settings';
 
@@ -85,6 +85,9 @@ export interface PanelHost {
   copyLink?(): void;
   /** 유입 ④-2: 연 원본 파일(NcDoc.original)을 품은 공유용 HTML 한 파일을 내려받는다(정보 탭 「공유용 HTML로 저장」) */
   saveShareHtml?(): void;
+  /** 575차: 견주기 탭(compare-ui.ts)이 3D 보기를 쓴다 — 장면을 다시 올리기는 문서 장면·깎기·덧그림을 함께(app.ts applyDoc) */
+  readonly viewer?: Viewer3d | null;
+  applyDoc?(d: NcDoc, cam: CameraState | null): void;
 }
 
 function safeGet(key: string): string | null {

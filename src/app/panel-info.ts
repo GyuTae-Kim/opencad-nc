@@ -12,9 +12,9 @@ import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheS
 import { formatDuration } from '../view/playback';
 import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { h, mixSpan, undoToast } from './dom';
+import { h, loadDone, loadFailed, mixSpan, undoToast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
-import { fmtInt, fmtNum, fmtPt, fmtX, formatBytes, formatMs, rgbCss } from './format';
+import { fileAccept, fmtInt, fmtNum, fmtPt, fmtX, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
 import type { TableKind } from './export-data';
@@ -93,9 +93,9 @@ export interface InfoPanel {
 }
 
 /** 이름·값 줄(이름이 섞은 글이면 지금 언어로 옮겨 담고, file이면 값은 파일 글 — 번역하지 않는다). 306차: 이름 칸·값 칸을 짝으로(pair) */
-const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
+export const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
   pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
-const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+export const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
 /**
  * 385차: 0보다 클 때만 그리는 시간 행의 글 — formatDuration은 0.1초로 반올림해 0.05초 밑의 합(설정 공구 교환 시간 0.02초 × 1번)이 「0:00.0」이었다
  * (행은 있는데 0으로 보임). 그런 값만 첫 유효 자리까지 소수를 늘리고(0.02 → 「0:00.02」, 0.004 → 「0:00.004」), 아홉째 자리 밑은 그 자리 미만으로 적는다
@@ -149,6 +149,7 @@ export function renderTab(p: InfoPanel, d: NcDoc): void {
   if (d.panelTab === 'tools') renderTools(p, d);
   else if (d.panelTab === 'ops') renderOps(p, d);
   else if (d.panelTab === 'vars') renderVars(p, d);
+  else if (d.panelTab === 'cmp') d.compare?.render(p.body);
   else {
     renderInfo(p, d);
     // 563차: 경고를 눌러 그 줄로 갔다 돌아오면 목록이 맨 위라 다음 경고까지 다시 굴려 내려가야 했다 — 떠날 때 보던 자리로(한 번만)
@@ -431,6 +432,41 @@ function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
   return out;
 }
 
+/** 575차: 견줄 파일 하나를 고르고(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두) 견주기 조각을 받아 켠다 */
+export function pickCompareFile(p: InfoPanel, d: NcDoc): void {
+  const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: p.host.touch ? null : fileAccept() });
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    input.remove();
+    if (f) startCompare(p, d, f);
+  });
+  // iOS는 문서에 붙지 않은 칸의 고르기 결과를 놓칠 수 있다
+  p.body.append(input);
+  input.click();
+}
+
+const COMPARE = '다른 프로그램과 견주기';
+
+function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
+  void import('./compare-ui').then(
+    (m) => {
+      loadDone(COMPARE);
+      m.startCompare(p, d, file);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(COMPARE, () => startCompare(p, d, file));
+    },
+  );
+}
+
+/** 575차: 공구 경로가 있는 문서만(판재 가공은 이동이 아니라 가공 목록이라 견줄 길이 없다) */
+function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const b = h('button', { class: 'btn small', type: 'button' }, `${COMPARE}…`);
+  b.addEventListener('click', () => pickCompareFile(p, d));
+  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, '파일 하나를 골라 이 문서와 공구가 지나는 길을 견줍니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.'));
+}
+
 function renderInfo(p: InfoPanel, d: NcDoc): void {
   const s = d.scene;
   const u = unitLabel(s.units);
@@ -446,6 +482,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
   p.body.append(group('문서', ...rows, ...shareParts(p, d)));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
+  if (d.nc) p.body.append(compareGroup(p, d));
 
   const cb = d.nc?.cutBounds;
   if (cb)

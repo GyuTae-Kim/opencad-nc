@@ -220,12 +220,14 @@ const STATES: readonly State[] = [
   { row: 35, sheet: 'shortcuts', media: '', sel: ".ud-input[aria-invalid='true']", verdict: '남음', what: '받지 않는 주소 — 테두리 2px(30과 같은 꼴) · 칸 밑 오류 글' },
   // 497차: 도구 막대 재생은 이름이 바뀌어 aria-pressed를 쓰지 않으므로(APG 토글 단추) 켬 모양을 class on으로 — 2와 같은 규칙(보통·강제 색)
   S(36, '.tbtn.on', '고침', '재생 중 도구 막대 재생 단추 — 2와 같은 덩이 → Highlight'),
+  S(37, ".warn-item[aria-current='true']", '고침', '575차 견주기 목록의 지금 차이 — 바탕만 → Highlight(줄 번호 글도)'),
 ];
 /** 강제 색 덩이에서 상태 열쇠가 아닌 칸(표 C): 바탕만으로 그린 칸·색을 그대로 둘 칸 */
 const EXTRA: Readonly<Record<string, string>> = {
   '.progress .bar': '읽는 중 진척 채움(aria-hidden, 단계 글에 %가 없음) — 바탕만',
   '.panel-grip::after': '좁은 화면 시트 크기 손잡이 막대(손잡이는 tabindex 0) — 바탕만',
   '.swatch': '공구 색 견본 — 3D 보기 공구 경로 색(캔버스 — 강제 색에도 그대로)과 잇는 뜻',
+  '.cmp-key': '견주기 탭의 빠진 길·더해진 길 견본 — 3D 보기의 두 길 색(캔버스)과 잇는 뜻, 점선·실선으로도 갈림(575차)',
   '.aim-reticle': '3D 보기 위 바탕 없는 정밀 조준 십자선(흰 테두리 + 조준 색)',
   '.sec-handle': '3D 보기 위 바탕 없는 단면 손잡이',
 };
@@ -250,8 +252,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     const unknown = STATE_RULES.flatMap((r) => r.d.filter(([k, v]) => kept(k, v) === null).map(([k]) => `${where(r)} ${k}`));
     expect(unknown).toEqual([]);
     const count = (v: Verdict): number => STATES.filter((s) => s.verdict === v).length;
-    // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양)
-    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([13, 17, 4, 1, 1]);
+    // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양), 열넷: 575차 37줄(견주기 목록의 지금 차이)
+    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([14, 17, 4, 1, 1]);
   });
 
   it('(가) 강제 색에도 남는 표시가 없는 상태는 강제 색 덩이가 덮는다 — 어긴 선택자 0', () => {
@@ -309,7 +311,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
 
   it('(다)(라) 공구 색 견본·캔버스 위 바탕 없는 십자선·단면 손잡이는 색 그대로, 바탕만으로 그린 채움·손잡이 막대는 시스템 색, 아이콘은 currentColor', () => {
     const f = (sel: string): Rule | undefined => FORCED_RULES.find((r) => r.sel === sel);
-    for (const sel of ['.swatch', '.aim-reticle', '.sec-handle']) expect(val(f(sel), 'forced-color-adjust'), sel).toBe('none');
+    for (const sel of ['.swatch', '.cmp-key', '.aim-reticle', '.sec-handle']) expect(val(f(sel), 'forced-color-adjust'), sel).toBe('none');
     for (const sel of ['.progress .bar', '.panel-grip::after']) {
       expect(SYSTEM.has(val(f(sel), 'background') ?? ''), sel).toBe(true);
       // 보통 규칙은 바탕만으로 그린다(테두리·글 없음)
@@ -320,9 +322,9 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     // 견본은 공구 표 줄에 — 같은 줄에 공구 번호 글(1.4.1 — 색만이 아님). 302차: 번호 칸에 id(Z 최저 단추 이름이 가리킴)가 붙어 속성 상자는 비지 않을 수 있다
     // 312차(WCAG 1.1.1): 견본은 그림 역할과 그 색 값 이름(rgb — 바탕과 같은 값)을 갖는다(nontext312)
     expect(read('src/app/panel-info.ts')).toMatch(/const rgb = rgbCss\(t\.color[^\n]*\);[\s\S]*?h\('td', \{\}, h\('span', \{ class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:\$\{rgb\}` \}\)\),\n\s*h\('td', \{[^\n]*\}, label\),/);
-    // src 인라인 고정 색은 견본(바탕)·십자선 흰 테두리 둘뿐 — 새 고정 색 덧그림은 이 셈에서 실패
+    // src 인라인 고정 색은 견본(공구 색 바탕·575차 견주기 두 길의 선)·십자선 흰 테두리 둘뿐 — 새 고정 색 덧그림은 이 셈에서 실패
     const fixed = SRC.flatMap(([p, t]) => [...t.matchAll(/(?:stroke|fill)="#[0-9a-fA-F]{3,8}"|style: `[^`]*(?:background|color)|\.style\.(?:background|color|borderColor|fill|stroke)(?![\w-])/g)].map(() => p));
-    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/panel-info.ts']);
+    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/compare-ui.ts', 'src/app/panel-info.ts']);
     // 아이콘은 글 색을 따름
     const icons = read('src/app/icons.ts');
     expect(icons.match(/<svg /g)).toHaveLength(1);
@@ -351,8 +353,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(bad).toEqual([]);
     // 고친 열쇠마다 덩이 규칙이 하나 넘게(열한 열쇠 — #12·13은 한 열쇠)
     const fixedKeys = new Set(STATES.filter((s) => s.verdict === '고침').map((s) => keyOf(s.sel)!));
-    // 열두 열쇠: 497차 .tbtn.on(재생 켬 모양 — 새 열쇠)
-    expect(fixedKeys.size).toBe(12);
+    // 열두 열쇠: 497차 .tbtn.on(재생 켬 모양 — 새 열쇠), 열셋: 575차 .warn-item[aria-current]
+    expect(fixedKeys.size).toBe(13);
     expect([...fixedKeys].filter((k) => !FORCED_RULES.some((f) => keyOf(f.sel) === k))).toEqual([]);
   });
 });
