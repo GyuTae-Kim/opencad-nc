@@ -811,6 +811,13 @@ table.grid button.linkish {
     bottom: 70px !important;
   }
 }
+/* 565차: 재는 동안에는 판단 띠를 접는다 — 390×844에서 선반 파일을 열고 재면 「선반 모드로 읽었습니다」가 측정 띠 위에 얹혀 그림 아래쪽 53px(경로 끝)을 덮어 그 점을 누를 수 없었다.
+   잴 때를 마치면 그대로 돌아온다. 키보드 초점이 안에 있으면 접지 않는다(초점을 잃지 않게) */
+@media (max-width: 759.98px), (pointer: coarse) {
+  .view:has(> .measure-bar:not([hidden])) > .notice-bar:not(:focus-within) {
+    display: none;
+  }
+}
 .view:has(> .play-strip:not([hidden])) > .v3d {
   bottom: 128px !important;
 }
@@ -2150,7 +2157,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .toolbar:lang(de) > .wide-only .lbl { display: none; }
 }
 /* 564차: 760~999 폭(태블릿 세로·반쪽 창)도 같은 두 방법으로 — 영어 984·일본어 912·독일어 896·한국어 841px(틈 빼고)이 들어 네 언어 모두 두 줄이었다.
-   안쪽 여백은 모두, 원근·그리기·PNG 저장의 글은 영어·일본어는 999, 중국어는 879, 그 밖은 819px부터 접고, 묶음 사이 세로줄은 819(독일어 879)px부터 뺀다. 독일어 830px 아래는 두 줄 그대로(남은 글은 「전체 보기」처럼 이름이 보여야 하는 단추) */
+   안쪽 여백은 모두, 원근·그리기·PNG 저장의 글은 영어·일본어는 999, 중국어는 879, 그 밖은 819px부터 접고, 묶음 사이 세로줄은 819(독일어 879)px부터 뺀다. 독일어 830px 아래는 565차(아래) */
 @media (min-width: 760px) and (max-width: 999.98px) {
   .toolbar .tbtn { padding-inline: 5px; }
   .toolbar:is(:lang(en), :lang(ja)) > .wide-only .lbl { display: none; }
@@ -2160,6 +2167,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (min-width: 760px) and (max-width: 819.98px) {
   .toolbar > .wide-only .lbl, .toolbar > .tb-sep { display: none; }
+}
+/* 565차: 독일어 830px 아래(768·820 태블릿 세로)도 한 줄로 — 이름은 그대로 두고 이름이 보이는 여섯 단추의 그림만 뺀다(뜻은 글에 있다) */
+@media (min-width: 760px) and (max-width: 833.98px) {
+  .toolbar:lang(de) > :not(.tgl, .wide-only) svg:has(+ .lbl) { display: none; }
 }
 
 /* 기계·읽기 설정: 숫자 칸(축 셋은 한 줄) */

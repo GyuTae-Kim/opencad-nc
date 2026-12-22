@@ -1209,8 +1209,17 @@ export class Runner extends NcEmitter {
   protected cqK = 0;
   /** 첫 절입에 더할 길이(Siemens CYCLE83은 첫 깊이를 기준면에서 잰다 — R 점까지의 안전 거리) */
   protected peckFirstExtra = 0;
-  /** 쪼기 안전장치 경고에 쓸 사이클 이름(Siemens CYCLE83 — 없으면 G73·G83) */
+  /** Siemens 드릴 사이클 이름(sCycle이 부르는 동안만 — 쪼기 안전장치 경고, CYCLE85·86의 바닥 휴지. 없으면 G 코드 사이클) */
   protected peckName: string | undefined;
+  /**
+   * 565차: Siemens CYCLE83의 쪼기 값 — 깊이마다의 휴지 DTB·물러난 자리의 휴지 DTS·마지막 깊이의 휴지 _DTD(초), 첫 깊이 이송 계수 FRF,
+   * 감소량 DAM(음수면 계수 factor와 가장 작은 절입 min), 칩 끊기 물러남 back, 다시 들어갈 때의 틈 gap
+   */
+  protected peckSie: { every: number; top: number; last: number; frf: number; dam: number; factor: number; min: number; back: number; gap: number } | undefined;
+  /** 휴지 P를 적은 사이클(565차 — G82 P 뒤의 G83이 그 휴지를 이어받지 않게) */
+  protected cpCode = 0;
+  /** 565차: 소수점 없이 적은 큰 Q(100 이상)를 최소 입력 단위로 읽을 때의 나눗수(1이면 적힌 그대로) */
+  protected cqDiv = 1;
   // ── 소수점 없는 좌표(최소 입력 단위) ──
   /** 0이 아닌 X·Y·Z 낱말 수와 그 가운데 소수점 없이 100 이상인 것 */
   protected axisWords = 0;
@@ -3300,7 +3309,9 @@ export class Runner extends NcEmitter {
     this.cz = undefined;
     this.cr = undefined;
     this.cq = 0;
+    this.cqDiv = 1;
     this.cp = 0;
+    this.cpCode = 0;
     this.cqI = 0;
     this.cqJ = 0;
     this.cqK = 0;
@@ -3491,8 +3502,21 @@ export class Runner extends NcEmitter {
     if (blk.has[LR] || sticky) this.crInc = !this.absolute;
     if (blk.has[DL]) this.cz = blk.val[DL]! * dsc;
     if (blk.has[LR]) this.cr = blk.val[LR]! * sc;
-    if (blk.has[LQ]) this.cq = Math.abs(blk.val[LQ]!) * sc;
-    if (blk.has[LP]) this.cp = this.dwellSeconds(blk, LP);
+    const fanucIso = this.dialect === 'fanuc' || this.dialect === 'iso';
+    // 565차: Fanuc 선반 드릴 사이클의 R은 처음 높이에서 R 점까지의 증분 거리다 — 16i·18i·21i-TA의 G87 안내 글 「Incremental distance from starting point of cycle to
+    // starting point of hole」(G83 등 같은 묶음에도 넓힘, 측면 R은 전처럼 반지름 값 — 결정). 전에는 G90처럼 절대 좌표로 읽어 `Z5.`에서 `G83 Z-20. R-3.`이 급속으로 Z-3까지 파고들었고, 측면 `R-5.`는 회전축을 넘어갔다.
+    // 바닥 쪽이 아닌 R(절대로 적은 `R2.`)은 증분이면 멀어지기만 하므로 전처럼 절대 좌표다
+    if (this.lathe && fanucIso && blk.has[LR] && !this.crInc && this.cz !== undefined && !this.czInc && this.cr! * Math.sign(this.cz + this.off[da]! - this.initLevel) >= 0) this.crInc = true;
+    if (blk.has[LQ]) {
+      const v = Math.abs(blk.val[LQ]!);
+      this.cq = v * sc;
+      // 소수점 없는 Q3000은 3 mm(최소 입력 단위) — 선반 G74·G75와 같게. 적힌 그대로도 쪼기가 되는 값은 그대로 둔다(drillAt)
+      this.cqDiv = !blk.dot[LQ] && v >= 100 && (fanucIso || this.dialect === 'haas') ? (this.blockInch ? 10000 : 1000) : 1;
+    }
+    if (blk.has[LP]) {
+      this.cp = this.dwellSeconds(blk, LP);
+      this.cpCode = code;
+    }
     // 쪼기 사이클(G73·G83)의 I·J·K: Haas는 첫 절입·줄이는 양·최소 절입(반복은 L). Fanuc 계열도 I·J가 있거나
     // K가 정수가 아니면 Haas 꼴로 본다(K .05를 반복 0번으로 읽어 구멍이 사라지지 않게)
     const peck = code === 730 || code === 830;
@@ -3647,33 +3671,56 @@ export class Runner extends NcEmitter {
     bottom[da] = zD;
     // Haas I·J·K 쪼기(첫 절입 I, 매번 J만큼 줄여 K까지)가 있으면 그것을, 없으면 일정한 Q
     const haasPeck = this.cqI > 0;
-    let qb = haasPeck ? this.cqI : this.cq;
+    // 565차: Fanuc 선반의 측면 사이클은 정면 사이클과 같은 움직임이다 — G87 측면 드릴 = G83, G88 측면 탭 = G84(0i-TD 설명서의 G 코드 표와 차례 4.3.1·4.3.2절 — 본문은 읽지 못함).
+    // 전에는 밀링의 수동 복귀 보링으로 읽어 쪼기가 없고 탭이 급속으로 빠졌다. Haas 선반의 G87·G88은 수동 복귀 그대로
+    const as = this.lathe && (this.dialect === 'fanuc' || this.dialect === 'iso') ? (code === 870 ? 830 : code === 880 ? 840 : code) : code;
+    // 565차: 소수점 없는 큰 Q가 적힌 그대로면 구멍보다 깊어 쪼기가 아니게 될 때만 최소 입력 단위로 읽는다
+    const qv = this.cqDiv > 1 && this.cq >= Math.abs(rD - zD) ? this.cq / this.cqDiv : this.cq;
+    const sie = this.peckSie;
+    // 565차: 쪼기 끝의 바닥 휴지 — Haas G73·G83 P, 선반 G83·G87 P. Fanuc 밀링 G73·G83은 P가 있는 꼴의 글을 찾지 못해 전처럼 세지 않는다
+    const lastDwell = sie ? sie.last : (this.dialect === 'haas' || this.fanucLathe) && this.cpCode === code ? this.cp : 0;
+    let qb = haasPeck ? this.cqI : qv;
     // 첫 절입은 R 점이 아니라 기준면에서 재는 꼴(Siemens CYCLE83)이면 그만큼 더
     let q = haasPeck ? qb + this.peckFirstExtra : qb;
     const qMin = haasPeck ? (this.cqK > 0 ? this.cqK : this.cqJ > 0 ? Math.min(this.cqI, this.cqJ) : this.cqI) : q;
-    switch (code) {
+    switch (as) {
       case 830:
       case 730:
         if (q > 0) {
           let d = rD;
           let guard = 0;
+          const feed = this.feed;
+          if (sie) this.feed = feed * sie.frf;
           while (up * (d - zD) > 1e-9 && guard++ < PECK_MAX) {
             const next = up > 0 ? Math.max(zD, d - q) : Math.min(zD, d + q);
-            if (code === 830 && d !== rD) go(MOVE_RAPID, d + up * this.peck);
+            if (as === 830 && d !== rD) go(MOVE_RAPID, d + up * (sie ? sie.gap : this.peck));
             go(MOVE_DRILL, next);
-            if (next !== zD) go(MOVE_RAPID, code === 830 ? rD : next + up * this.peck);
+            this.feed = feed;
+            if (next !== zD) {
+              if (sie) this.dwell(sie.every);
+              // CYCLE83 칩 끊기는 이송으로 물러난다(「Retraction by 1 mm from the current drilling depth with G1」)
+              if (sie && as === 730) go(MOVE_FEED, next + up * sie.back);
+              else go(MOVE_RAPID, as === 830 ? rD : next + up * this.peck);
+              if (sie && as === 830) this.dwell(sie.top);
+            }
             d = next;
-            if (haasPeck) {
+            if (sie && sie.factor > 0) q = qb = Math.max(sie.min, qb * sie.factor);
+            else if (haasPeck) {
               qb = Math.max(qMin, qb - this.cqJ);
               q = qb;
+              // CYCLE83: 남은 깊이가 감소량의 두 배 안이면 마지막 두 절입을 똑같이 나눈다
+              const rest = up * (d - zD);
+              if (sie && sie.dam > 0 && q <= sie.dam && rest > sie.dam + 1e-9 && rest <= 2 * sie.dam + 1e-9) q = rest / 2;
             }
           }
           // 안전장치에 닿아 바닥 앞에서 멈췄다(그 깊이에서 물러나는 그대로 그린다)
           if (up * (d - zD) > 1e-9) this.guardStop(`${this.peckName ?? `G${code / 10}`}: 쪼기가 ${PECK_MAX}번을 넘어 바닥에 닿기 전에 멈춤`, line);
+          else this.dwell(lastDwell);
           go(MOVE_RAPID, clear);
           break;
         }
         go(MOVE_DRILL, zD);
+        this.dwell(lastDwell);
         go(MOVE_RAPID, clear);
         break;
       case 810:
@@ -3692,9 +3739,10 @@ export class Runner extends NcEmitter {
       case 850:
       case 890:
         // 563차: 강성 탭은 제어기가 주축을 돌린다(M3 없이 M29 S500 → G84, CYCLE84 — 전에는 「주축이 멈춘 채 절삭 이동」). LinuxCNC·Mach3 G84는 M3가 있어야 한다
-        this.noSpin = code < 850 && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
+        this.noSpin = as < 850 && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
         go(MOVE_DRILL, zD);
-        if (code === 890 || code === 840 || code === 740) this.dwell(this.cp);
+        // 565차: Siemens CYCLE85의 DTB도(전에는 G85처럼 세지 않음)
+        if (as === 890 || as === 840 || as === 740 || this.peckName) this.dwell(this.cp);
         if (this.tapOut > 0) this.speed = this.tapOut;
         if (this.outFeed > 0) this.feed = this.outFeed;
         go(MOVE_FEED, rD);
@@ -3734,7 +3782,8 @@ export class Runner extends NcEmitter {
       case 880:
         if (code === 880) this.w.add('G88 사이클(바닥 휴지 뒤 수동 복귀)은 급속 복귀로 그림', line);
         go(MOVE_DRILL, zD);
-        if (code === 880) this.dwell(this.cp);
+        // 565차: Siemens CYCLE86의 DTB와 LinuxCNC G86의 P도(「Dwell for the P number of seconds」 — 같은 뿌리인 Mach3도)
+        if (code === 880 || this.peckName || this.dialect === 'linuxcnc' || this.dialect === 'mach3') this.dwell(this.cp);
         go(MOVE_RAPID, clear);
         break;
       default:

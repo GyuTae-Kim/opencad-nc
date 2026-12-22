@@ -1206,7 +1206,8 @@ class HRunner extends NcEmitter {
       }
       if (major === 1 || major === 2 || major === 17) {
         if (sub === 0) this.cycle = { n: major, ok: true };
-        const v = val();
+        // 565차: 이름과 값을 붙여 쓴 꼴도(`DEPTH-20`·`SET UP2`·`DWELL0.5` — 전에는 값을 읽지 못해 「깊이(Q201)가 0」으로 구멍이 빠졌다)
+        const v = val() ?? (sub > 0 && /^[A-Z.]*[A-Z]([+-]?(?:\d+\.?\d*|\.\d+))$/i.test(last) ? parseFloat(last.replace(/^[A-Z.]*[A-Z]/i, '')) : undefined);
         if (v !== undefined) {
           const key = ['', 'O1', 'O2', 'O3', 'O4', 'O5'][sub];
           if (key) this.q.set('OLD' + key, v);
@@ -1555,6 +1556,16 @@ class HRunner extends NcEmitter {
     let second: number;
     let feed: number;
     let dwellBottom = 0;
+    // 565차: 200·203·205의 쪼기 값(iTNC 530 설명서 281·286~287·291~293쪽) — 물러난 자리의 휴지 Q210, 절입마다 줄이는 양 Q212와 가장 작은 절입 Q205, 물러나는 이송, 칩 끊기
+    let dwellTop = 0;
+    let less = 0;
+    let least = 0;
+    /** 칩 끊기: 이 깊이마다(0이면 절입마다) 이만큼 물러나고, 밖으로 나오기 전까지의 횟수 */
+    let brk = 0;
+    let brkBack = 0;
+    let brkCount = 0;
+    /** 물러나는 이송(0이면 급속) */
+    let out = 0;
     // 523차: 동기(강성) 탭 207·209(Q239)·17(PITCH)은 이송 값이 없고 피치 × 회전수로 움직인다 — 전에는 앞 이송이나 앞 사이클의 Q206으로 셌다
     const lead = Math.abs(c.n === 207 || c.n === 209 ? Q('Q239', 0) : c.n === 17 ? Q('OLDO3', 0) : 0);
     if (c.n === 1 || c.n === 2 || c.n === 17) {
@@ -1562,8 +1573,9 @@ class HRunner extends NcEmitter {
       setup = Math.abs(Q('OLDO1', 2));
       depth = Q('OLDO2', 0);
       peck = c.n === 1 ? Math.abs(Q('OLDO3', 0)) : 0;
-      dwellBottom = Q('OLDO4', 0);
-      feed = Q('OLDO5', this.feed);
+      // 565차: 2(TAPPING)는 2.3이 휴지, 2.4가 이송이다 — 전에는 1(PECKING)의 자리(1.4 휴지·1.5 이송)로 읽어 F1000이 휴지 1,000초가 되었다. 17(강성 탭)은 둘 다 없음
+      dwellBottom = c.n === 17 ? 0 : Q(c.n === 1 ? 'OLDO4' : 'OLDO3', 0);
+      feed = Q(c.n === 1 ? 'OLDO5' : 'OLDO4', this.feed);
       surface = this.pos[da]! - setup;
       second = setup;
     } else {
@@ -1575,6 +1587,24 @@ class HRunner extends NcEmitter {
       feed = Q('Q206', this.feed || this.autoFeed);
       dwellBottom = Q('Q211', 0);
       if (c.n === 240) depth = Q('Q201', depth);
+      if (c.n === 200 || c.n === 203) dwellTop = Q('Q210', 0);
+      if (c.n === 203 || c.n === 205) {
+        less = Math.max(0, Q('Q212', 0));
+        least = Math.abs(Q('Q205', 0));
+      }
+      if (c.n === 203) {
+        // Q208 = 0이면 들어가는 이송(287쪽), 99999 이상이면 급속(201·241과 같음)
+        const r = Q('Q208', 0);
+        out = r >= 99999 ? 0 : r > 0 ? r : feed;
+        // Q213번은 Q256만큼 물러나 칩을 끊고 그다음은 밖으로. Q256이 없는 옛 판(TNC 410 — 130쪽)은 안전 거리만큼
+        brkCount = Math.max(0, Math.round(Q('Q213', 0)));
+        brkBack = Math.abs(Q('Q256', setup));
+      }
+      if (c.n === 205 || c.n === 209) {
+        // Q257 깊이마다 칩을 끊는다(0이면 끊지 않음). 209는 피치 × Q256만큼, 그 값이 0이면 밖으로(300·301쪽)
+        brk = Math.abs(Q('Q257', 0));
+        brkBack = Math.abs(Q('Q256', 0)) * (c.n === 209 ? lead : 1);
+      }
     }
     if (depth === 0) {
       this.w.add('드릴 사이클 깊이(Q201)가 0', line);
@@ -1593,11 +1623,14 @@ class HRunner extends NcEmitter {
       this.emit(kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
     };
     go(MOVE_RAPID, rD);
-    if (c.n === 241) {
+    /** 565차: 205의 깊어진 시작점(293쪽 Q379 — 절입은 거기서부터 재고 물러남은 윗면 기준 그대로) */
+    let start = 0;
+    if (c.n === 241 || c.n === 205) {
       // 367차 사이클 241(iTNC 530 사이클 설명서 670388-25 3.10절 98쪽 차례 2·99쪽 Q379·Q253): 깊어진 시작점 Q379(윗면 기준)가 있으면
       // 위치 잡기 이송 Q253(0·99999 이상이면 급속)으로 그 위 안전 거리까지 내려가 거기서 뚫는다 — 바닥보다 깊으면 바닥에서 멈춤
       const deep = Math.abs(Q('Q379', 0));
-      if (deep > 0) {
+      if (deep > 0 && (c.n === 241 || deep < Math.abs(depth))) {
+        if (c.n === 205) start = deep;
         const pre = Q('Q253', 0);
         const z = surface + up * (setup - deep);
         this.feed = pre;
@@ -1610,23 +1643,66 @@ class HRunner extends NcEmitter {
     // 563차: 동기 탭은 제어기가 주축을 돌린다(M3 없이 — 전에는 「주축이 멈춘 채 절삭 이동」)
     this.noSpin = lead > 0;
     const first = this.mb.count;
-    if (peck > 0) {
+    const down = this.feed;
+    /** 이송 f(0이면 급속)로 물러난다 */
+    const leave = (d: number, f: number): void => {
+      this.feed = f || down;
+      go(f ? MOVE_FEED : MOVE_RAPID, d);
+      this.feed = down;
+    };
+    if (peck > 0 || brk > 0) {
       // 절입 깊이는 공작물 윗면(Q203)부터 잰다
-      let d = surface;
-      let first = true;
+      let d = surface - up * start;
       let guard = 0;
+      let p = peck || Math.abs(depth);
+      const shrink = (v: number): number => (less > 0 ? Math.max(Math.min(least, v), v - less) || v : v);
+      // 다시 들어갈 때 앞 깊이 위에서 멈추는 틈: 200·203은 안전 거리 Q200(차례 3), 205는 Q258(첫 절입)에서 Q259(마지막)까지 고르게(292쪽), 옛 1은 글을 읽지 못해 전처럼 0.5
+      let gap = c.n === 1 ? Math.min(setup, 0.5) : setup;
+      let gapStep = 0;
+      if (c.n === 205) {
+        gap = Math.abs(Q('Q258', Math.min(setup, 0.5)));
+        let n = 0;
+        for (let z = Math.abs(depth) - start, v = p; z > 1e-9 && n < PECK_MAX; n++) {
+          z -= v;
+          v = shrink(v);
+        }
+        if (n > 2) gapStep = (Math.abs(Q('Q259', gap)) - gap) / (n - 2);
+      }
+      let cuts = 0;
+      let inside = true;
       while (up * (d - zD) > 1e-9 && guard++ < PECK_MAX) {
-        const next = up > 0 ? Math.max(zD, d - peck) : Math.min(zD, d + peck);
-        if (!first) go(MOVE_RAPID, d + up * Math.min(setup, 0.5));
+        const next = up > 0 ? Math.max(zD, d - p) : Math.min(zD, d + p);
+        if (!inside) {
+          go(MOVE_RAPID, d + up * gap);
+          gap += gapStep;
+        }
+        // 205·209: 이 절입 안에서 Q257 깊이마다 칩을 끊는다. 물러나는 이송은 탭이면 피치대로, 드릴은 글이 없어 급속(264와 같음)
+        for (let b = d - up * brk; brk > 0 && up * (b - next) > 1e-9 && guard++ < PECK_MAX; b -= up * brk) {
+          go(MOVE_DRILL, b);
+          if (brkBack > 0) leave(b + up * brkBack, lead ? down : 0);
+          else if (lead) leave(rD, down);
+        }
         go(MOVE_DRILL, next);
-        if (next !== zD) go(MOVE_RAPID, rD);
+        if (next !== zD) {
+          // 203: Q213번까지는 칩만 끊고, 그다음은 물러남 이송으로 밖에 나와 쉰다
+          inside = cuts < brkCount;
+          if (inside) {
+            cuts++;
+            leave(next + up * brkBack, 0);
+          } else {
+            cuts = 0;
+            leave(rD, out);
+            this.dwell(dwellTop);
+          }
+        }
         d = next;
-        first = false;
+        p = shrink(p);
       }
       // 안전장치에 닿아 바닥 앞에서 멈췄다(그 깊이에서 물러나는 그대로 그린다)
       if (up * (d - zD) > 1e-9) this.guardStop(`CYCL DEF ${c.n}: 쪼기가 ${PECK_MAX}번을 넘어 바닥에 닿기 전에 멈춤`, line);
     } else go(MOVE_DRILL, zD);
     this.dwell(dwellBottom);
+    if (c.n === 203 && out > 0) leave(rD, out);
     // 구멍 가운데(202가 벽에서 비킨 뒤에도 구멍 표는 가운데)
     const hu = this.pos[p0]!;
     const hv = this.pos[p1]!;

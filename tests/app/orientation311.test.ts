@@ -316,6 +316,8 @@ describe('561차 넓은 창 도구 막대 — 두 줄이 되던 폭에서는 켜
       ['999.98px)', '.toolbar:is(:lang(en), :lang(ja)) > .wide-only .lbl', 'none'],
       ['879.98px)', '.toolbar:lang(de) > .tb-sep, .toolbar:lang(zh) > .wide-only .lbl', 'none'],
       ['819.98px)', '.toolbar > .wide-only .lbl, .toolbar > .tb-sep', 'none'],
+      // 565차: 독일어 830 아래도 한 줄(고치기 전 768·820 폭 75px) — 이름은 두고 이름이 보이는 단추의 그림만
+      ['833.98px)', '.toolbar:lang(de) > :not(.tgl, .wide-only) svg:has(+ .lbl)', 'none'],
     ]);
   });
 

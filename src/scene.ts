@@ -13,7 +13,7 @@ import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, NC_DIALECT_NAMES, PLANE_AXES, emptyBox, extendBox, boxOf, ncPathSetId, type NcProgram, type PathPoint } from './model';
 import { compPathSegments, ncCompPath, type CompPathOptions, type NcCompPath } from './comp';
 import { MeshAccum, TOOL_COLORS, cylinderAxes, rampColor, type TriRange } from './mesh';
-import { drillByTool, pathPolyline, type MprEdgeOp, type MprHole, type MprPart, type MprWorkpiece, type PanelFace, type PrismArcs } from './mpr';
+import { drillByTool, pathPolyline, type MprEdgeOp, type MprHole, type MprOperation, type MprPart, type MprWorkpiece, type PanelFace, type PrismArcs } from './mpr';
 
 export interface NcSceneOptions {
   /** 원호를 나눌 최대 각도(라디안, 기본 5도). 선분 예산을 넘으면 자동으로 키운다 */
@@ -912,6 +912,9 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         holeCount: 'holes' in o ? o.holes.length : undefined,
         // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
         ...(part.format === 'mpr' && (o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
+        // 565차: 판을 뚫는 가공(세 형식이 같은 잣대 — 전에는 판 두께 18에 「깊이 23」만 보였다)과 윤곽 길이
+        ...(passesBoard(o, wp?.thickness ?? 0) ? { through: true } : {}),
+        ...(o.kind === 'contour' && o.path ? { length: pathLength(o.path) } : {}),
         ...(o.kind === 'edge' && o.thickness !== undefined ? { thickness: o.thickness } : {}),
       })),
       contourCount: part.contours.length,
@@ -925,6 +928,25 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
   if (bb) scene.bounds = bb;
   if (snap) opts.onSnapTable!(snap.table());
   return scene;
+}
+
+/** 판을 뚫는 가공인지: 구멍은 해석기가 본 대로(벽까지의 거리), 윗면·아랫면의 홈·포켓·윤곽은 깊이가 판 두께 이상 */
+function passesBoard(o: MprOperation, thickness: number): boolean {
+  if ('through' in o) return o.through;
+  const broad = !('face' in o) || o.face === undefined || o.face === 'top' || o.face === 'bottom';
+  return broad && thickness > 0 && 'depth' in o && o.depth !== undefined && o.depth >= thickness - 1e-9;
+}
+
+/** 경로 길이(호는 반지름 × 중심각, 높이가 바뀌면 나선) */
+function pathLength(path: readonly PathPoint[]): number {
+  let sum = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const flat = b.arc ? Math.hypot(b.x - b.arc.cx, b.y - b.arc.cy) * Math.abs(b.arc.sweep) : Math.hypot(b.x - a.x, b.y - a.y);
+    sum += Math.hypot(flat, b.z - a.z);
+  }
+  return sum;
 }
 
 function opGroup(kind: string): string {
