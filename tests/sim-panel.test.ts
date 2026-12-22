@@ -308,3 +308,51 @@ describe('판을 모르는 MPR', () => {
     expect(box.max[0]).toBeGreaterThan(304);
   });
 });
+
+/**
+ * 555차: 지름(DU) 대신 공구 번호(TNO)로 뚫는 BohrVert(554차 — 3D 보기는 구멍 축 선). 전에는 깎기가 「모양 값이 모자람」으로 빼 지름을 넣을 공구 줄도 없었고,
+ * 깎을 것이 그런 드릴뿐인 파일(실제 파일 훑기에서 이 꼴이 든 2개 파일 모두)은 「판 윗면에서 위→아래로 깎는 가공이 없어 시뮬레이션할 것이 없습니다」로 통째로 막혔다.
+ * 윤곽 가공(공구 번호만 — 지름은 깎기 탭 공구 표, 모르면 기본값)과 같은 길로 깎는다
+ */
+describe('공구 번호로 뚫는 MPR 드릴(555차)', () => {
+  const DRILL = `<102 \\BohrVert\\\nXA="100"\nYA="100"\nBM="LS"\nTI="7"\nAN="2"\nAB="32"\nTNO="11"\n`;
+  const BOARD = `<100 \\WerkStck\\\nLA="600"\nBR="400"\nDI="19"\n`;
+  const src = (...m: string[]): PanelSimSource => panelSimSource(parseMpr(`${HEAD}${CONTOURS}${[BOARD, ...m].join('\n')}!\n`));
+
+  it('공구 번호 줄(panel:T11)로 재료에 들고 막히지 않는다 — 지름은 기본값, 사용자 표의 지름을 넣으면 그 값', () => {
+    const s = src(DRILL);
+    expect(s.skipped).toEqual([]);
+    expect(panelBlocker(s)).toBeNull();
+    expect(s.tools).toEqual([{ key: 'T11', type: 'drill', tno: 11 }]);
+    expect(s.items).toEqual([{ op: 0, type: 'drill', tool: 0, holes: [100, 100, 19, 12, 132, 100, 19, 12] }]);
+    expect(panelToolRows(s, {}).map((r) => [r.key, r.tool.diameter, r.diameterFrom])).toEqual([['panel:T11', 6, 'default']]);
+    const d = simulate(s);
+    expect([d.at(100, 100), d.at(103, 100), d.at(104, 100), d.at(132, 100)]).toEqual([12, 12, 19, 12]);
+    const u = simulate(s, { 'panel:T11': { diameter: 10 } });
+    expect([u.at(100, 100), u.at(105, 100), u.at(106, 100), u.at(137, 100)]).toEqual([12, 12, 19, 12]);
+  });
+
+  it('같은 공구 번호의 윤곽과 한 줄을 쓴다(차례와 상관없이)', () => {
+    const contour = `<105 \\Konturfraesen\\\nEA="4:0"\nEE="4:1"\nRK="NOWRK"\nTNO="11"\nZA="3"\n`;
+    for (const s of [src(DRILL, contour), src(contour, DRILL)]) {
+      expect(s.tools.map((t) => [t.key, t.tno])).toEqual([['T11', 11]]);
+      expect(s.items.map((i) => (i.type === 'region' ? -1 : i.tool))).toEqual([0, 0]);
+      const u = simulate(s, { 'panel:T11': { diameter: 10 } });
+      expect([u.at(105, 100), u.at(106, 100), u.at(475, 125), u.at(475, 126)]).toEqual([12, 19, 16, 19]);
+    }
+  });
+
+  it('가드: DU가 있으면 TNO가 있어도 지름 줄(D8), TNO가 없거나 STANDARD·깊이 0이면 전처럼 「모양 값이 모자람」, 아랫면·옆면은 그 까닭 그대로', () => {
+    expect(src(DRILL.replace('TNO=', 'DU="8"\nTNO=')).tools).toEqual([{ key: 'D8', type: 'drill', diameter: 8 }]);
+    const s = src(
+      DRILL.replace('TNO="11"\n', ''),
+      DRILL.replace('"11"', '"STANDARD"'),
+      DRILL.replace('TI="7"', 'TI="0"'),
+      `<131 \\UfluBohr\\\nXA="500"\nYA="300"\nTI="10"\nTNO="28"\n`,
+      `<103 \\BohrHoriz\\\nXA="0"\nYA="100"\nZA="9.5"\nTI="30"\nBM="XP"\nTNO="5"\n`,
+    );
+    expect(s.items).toEqual([]);
+    expect(s.tools).toEqual([]);
+    expect(s.skipped.map((k) => k.code)).toEqual(['no-shape', 'no-shape', 'no-shape', 'bottom', 'side']);
+  });
+});

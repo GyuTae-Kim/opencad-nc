@@ -1201,7 +1201,7 @@
   "판 정보(길이·폭·두께)": "Plattendaten (Länge · Breite · Dicke)",
   "가공 범위에서 추정": "Aus dem Bearbeitungsbereich geschätzt",
   "자동은 판 크기(원점 = 판 왼쪽 앞 아래 모서리)입니다. 직사각형이 아닌 판은 외곽선 밖을 바닥 색으로 그립니다. 바꾸면 처음부터 다시 계산합니다.": "Automatisch verwendet das Plattenmaß (Ursprung = linke vordere untere Ecke der Platte). Bei nicht rechteckigen Platten wird der Bereich außerhalb der Kontur in Bodenfarbe gezeichnet. Eine Änderung berechnet alles neu.",
-  "구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.": "Bohrungen nutzen den Bohrungsdurchmesser aus der Datei, Pfade die Werkzeugbreite aus der Datei (PGI · XML). Ist der Durchmesser unbekannt, wie bei MPR-Konturen mit nur einer Werkzeugnummer, gilt der Standard (Schaftfräser Ø6 mm · 0,25 inch) – bitte den Durchmesser eingeben. Nuten und Taschen werden ohne Werkzeug genau in der Form der Datei zerspant. Geänderte Werte werden in diesem Browser gespeichert.",
+  "구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽·드릴처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.": "Bohrungen nutzen den Bohrungsdurchmesser aus der Datei, Pfade die Werkzeugbreite aus der Datei (PGI · XML). Ist der Durchmesser unbekannt, wie bei MPR-Konturen und -Bohrungen mit nur einer Werkzeugnummer, gilt der Standard (Schaftfräser Ø6 mm · 0,25 inch) – bitte den Durchmesser eingeben. Nuten und Taschen werden ohne Werkzeug genau in der Form der Datei zerspant. Geänderte Werte werden in diesem Browser gespeichert.",
   "누르면 그 가공을 고릅니다": "Klicken wählt diese Bearbeitung aus",
   "경로(지름 모름)": "Pfad (Durchmesser unbekannt)",
   "시뮬레이션하지 않은 가공 {0}개": "Nicht simulierte Bearbeitungen: {0}",

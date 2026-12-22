@@ -1362,6 +1362,37 @@ describe('깎기 탭', () => {
     expect(ids.every((id) => id.startsWith('sim-'))).toBe(true);
   });
 
+  it('555차: 공구 번호(TNO)로 뚫는 드릴뿐인 MPR도 깎고, 깎기 탭 공구 행 T11에 넣은 지름으로 다시 깎는다(기억) — 가공 탭·따라가기는 구멍 축 선을 강조', async () => {
+    const { app, root } = makeApp();
+    await open(app, 't.mpr', PANEL_MPR.replace(/<112[^]*$/, '!\n').replace('DU="8"', 'TNO="11"'));
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    // 가공 탭 줄을 누르면 554차 구멍 축 선(원기둥 그물 없음)을 강조한다
+    api.setPanelTab('ops');
+    const row = root.querySelector<HTMLTableRowElement>('.panel-body table tbody tr')!;
+    row.click();
+    expect(app.doc!.scene.meshes.some((m) => m.id === 'mpr-op-0')).toBe(false);
+    expect(app.doc!.selKey).toBe('0');
+    expect(app.doc!.highlight).toEqual(['mpr-op-0']);
+    api.setPanelTab('sim');
+    await api.setSim(true);
+    await until(settled);
+    expect(api.state.sim!.blocked).toBeNull();
+    expect(api.state.sim!.panel).toEqual({ items: 1, skipped: {}, disabled: 0 });
+    await until(() => !!root.querySelector('.panel-body table.sim-tools tbody tr'));
+    expect(root.querySelector('.panel-body table.sim-tools tbody td')!.textContent).toBe('T11');
+    expect(sourceCells(root)).toEqual([['기본값', null, null]]);
+    const inits = FakeWorker.inits.length;
+    const dia = root.querySelector<HTMLInputElement>('.panel-body input[aria-label="T11 지름"]')!;
+    expect(dia.value).toBe('6');
+    dia.value = '10';
+    dia.dispatchEvent(new Event('change'));
+    await until(settled);
+    expect(FakeWorker.inits.length).toBe(inits + 1);
+    expect(JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!)).toEqual({ 'panel:T11': { diameter: 10 } });
+    expect(sourceCells(root)).toEqual([['사용자 값', null, null]]);
+  });
+
   it('163차: 시뮬레이션하지 않은 가공의 까닭 머리(굵은 까닭 글 — 바로 밑 그 까닭의 가공 목록 머리)는 글 모양만이 아니라 제목 요소 — 묶음 제목(h3) 밑 단계 4(h4), 모양(여백·굵은 까닭 글·흐린 수)은 그대로', async () => {
     const { app, root } = makeApp();
     await open(app, 'p.mpr', PANEL_MPR);
@@ -1951,6 +1982,8 @@ describe('장면 합치기·번역', () => {
   it('판재 공구 이름: 구멍 지름, 공구 번호, 경로 폭', () => {
     expect(panelToolLabel({ key: 'D8', type: 'drill', diameter: 8 })).toBe('구멍 Ø8');
     expect(panelToolLabel({ key: 'T101', type: 'router', tno: 101 })).toBe('T101');
+    // 555차: 지름 없이 공구 번호로 뚫는 구멍 — 전에는 「구멍 Ø」
+    expect(panelToolLabel({ key: 'T11', type: 'drill', tno: 11 })).toBe('T11');
     expect(panelToolLabel({ key: 'T101', type: 'router', tno: 101, diameter: 12 })).toBe('T101 Ø12');
     expect(panelToolLabel({ key: 'R12', type: 'router', diameter: 12 })).toBe('경로 Ø12');
     expect(panelToolLabel({ key: 'R', type: 'router' })).toBe('경로(지름 모름)');
@@ -2011,7 +2044,7 @@ describe('장면 합치기·번역', () => {
       '가공 범위에서 추정',
       '자동은 판 크기(원점 = 판 왼쪽 앞 아래 모서리)입니다. 직사각형이 아닌 판은 외곽선 밖을 바닥 색으로 그립니다. 바꾸면 처음부터 다시 계산합니다.',
       '공구',
-      '구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.',
+      '구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽·드릴처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.',
       '누르면 그 가공을 고릅니다',
       '경로(지름 모름)',
       // 판재 가공 하나씩 따라가기(13차)

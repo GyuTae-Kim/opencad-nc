@@ -6,7 +6,7 @@
  * 자유 형상 포켓(TI > 0), 윤곽·경로. 들어가는 면이 없는 MPR은 모양으로 정한다(구멍 방향 +Z = 아랫면 UfluBohr, 기둥 방향 +Z = 아랫면 포켓 — 113 아래쪽 윤곽은 면이 bottom).
  * 그 밖(옆면·아랫면, 엣지 밴딩, 모르는 매크로, 모양 값이 모자란 가공)은 까닭과 함께 skipped로, 꺼진 가공은 수만 센다. 주석은 뺀다.
  */
-import { pathPolyline, type MprBoxOp, type MprOperation, type MprPart } from '../mpr';
+import { drillByTool, pathPolyline, type MprBoxOp, type MprOperation, type MprPart } from '../mpr';
 import type { PanelSimItem, PanelSimSkip, PanelSimSource, PanelSimTool } from './panel';
 
 const EPS = 1e-6;
@@ -84,8 +84,11 @@ export function panelSimSource(part: MprPart): PanelSimSource {
       case 'drillV': {
         const holes: number[] = [];
         for (const h of op.holes) if (h.depth > 0) holes.push(h.start[0], h.start[1], h.start[2], h.start[2] - h.depth);
-        if (!(op.diameter > 0) || !holes.length) return skip('no-shape');
-        items.push({ op: i, type: 'drill', tool: toolOf({ key: `D${keyNum(op.diameter)}`, type: 'drill', diameter: op.diameter }), holes });
+        // 555차: 지름(DU) 대신 공구 번호로 뚫는 구멍(drillByTool)은 윤곽처럼 공구 번호 줄(T11 — 같은 번호 윤곽과 한 줄)로: 지름은 깎기 탭 공구 표(모르면 기본값) —
+        // 전에는 「모양 값이 모자람」으로 빠져 지름을 넣을 줄도 없었다
+        const byTool = drillByTool(op);
+        if (!(op.diameter > 0 || byTool) || !holes.length) return skip('no-shape');
+        items.push({ op: i, type: 'drill', tool: toolOf(byTool ? { key: `T${op.tool}`, type: 'drill', tno: op.tool! } : { key: `D${keyNum(op.diameter)}`, type: 'drill', diameter: op.diameter }), holes });
         return;
       }
       case 'groove':

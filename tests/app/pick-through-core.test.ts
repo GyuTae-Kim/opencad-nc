@@ -157,6 +157,46 @@ describe('보기에서 반투명 판 너머 가공 누르기(27차, 실제 코�
     expect(app.doc!.pick).toEqual(plain[0]);
   });
 
+  it('555차: 지름(DU) 대신 공구 번호(TNO)로 뚫는 MPR 드릴(554차 — 원기둥 없이 구멍 축 선)도 판 너머 축 선·들어가는 점을 누르면 그 가공을 고르고 선을 강조한다', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const app = new NcViewerApp(document.getElementById('app')!);
+    const mpr = '[H\nVERSION="4.0 Alpha"\nINCH="0"\n\n<100 \\WerkStck\\\nLA="400"\nBR="300"\nDI="18"\n\n<102 \\BohrVert\\\nXA="150"\nYA="22"\nBM="LS"\nTI="12"\nTNO="11"\n!\n';
+    expect(await app.openBuffer('t.mpr', new TextEncoder().encode(mpr).buffer as ArrayBuffer)).toBe(true);
+    const v = app.viewer!;
+    expect(app.doc!.scene.meshes.map((m) => m.id)).toEqual(['mpr-board']);
+    const click = (p: readonly number[]): void => {
+      const s = v.project(p)!;
+      expect(s.onScreen).toBe(true);
+      for (const type of ['pointerdown', 'pointerup']) {
+        const e = new MouseEvent(type, { clientX: s.x, clientY: s.y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0 });
+        Object.defineProperty(e, 'pointerId', { value: 1 });
+        Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+        v.canvas.dispatchEvent(e);
+      }
+    };
+    // 앞에서: 판 앞면(y 0) 너머 축 선(y 22, z 18 → 6)의 가운데 쪽
+    v.setView('front', false);
+    v.fit(false);
+    const a = v.project([135, 22, 20])!;
+    const b = v.project([165, 22, 0])!;
+    v.zoomToRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), false);
+    v.renderNow();
+    click([150, 22, 11]);
+    expect(app.doc!.pick).toMatchObject({ kind: 'line', id: 'mpr-op-0' });
+    expect(app.doc!.selKey).toBe('0');
+    expect(app.doc!.highlight).toEqual(['mpr-op-0']);
+    expect(document.querySelector('.st-sel')?.textContent ?? '').toMatch(/^가공 1 · /);
+    // 위에서: 들어가는 점(구멍 중심)
+    v.setView('top', false);
+    v.fit(false);
+    v.renderNow();
+    click([300.4, 200.3, 18]);
+    expect(app.doc!.selKey).toBeNull();
+    click([150, 22, 18]);
+    expect(app.doc!.selKey).toBe('0');
+    expect(app.doc!.highlight).toEqual(['mpr-op-0']);
+  });
+
   it('측정 중 누르기는 고르지 않는다(코어가 알리지 않는다 — 예전 그대로)', async () => {
     const { app, v, click } = await openPanel();
     const measureBtn = [...document.querySelectorAll<HTMLButtonElement>('.toolbar .tbtn')].find((b) => b.getAttribute('aria-label') === '측정')!;
