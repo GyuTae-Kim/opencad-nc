@@ -95,9 +95,9 @@ const AXES = 'XYZ';
 const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
-/** PATTERN DEF 요소의 낱말 이름(405차 — 긴 것부터: 낱말이 어느 이름인지 가장 긴 이름으로 가린다) */
 /** LN을 그린 꼴(577차). 견주기는 이 줄에서 견주지 못한 것(법선)만 글로 견준다 — compare.ts unreadLines */
 const LN_NOTE = 'LN의 3차원 공구 보정(법선·델타 값)과 공구 방향은 그리지 않고 끝점까지 직선으로 그림';
+/** PATTERN DEF 요소의 낱말 이름(405차 — 긴 것부터: 낱말이 어느 이름인지 가장 긴 이름으로 가린다) */
 const PATTERN_WORDS = ['NUMX', 'NUMY', 'START', 'STEP', 'ROTX', 'ROTY', 'NUM', 'ROT', 'IX', 'IY', 'IZ', 'DX', 'DY', 'D', 'X', 'Y', 'Z'];
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
 const MILL_CYCLES = new Set([208, 251, 252, 253, 254, 256, 257, 232, 212, 213, 214, 215, 262, 263, 264, 265, 267]);
