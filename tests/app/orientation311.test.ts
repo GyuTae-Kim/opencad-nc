@@ -237,6 +237,8 @@ describe('311차 소스 글 — 방향 잠금 0·방향 미디어 조건 0·높�
     const HEIGHT_MEDIA: Readonly<Record<string, string>> = {
       [PHONE_BAR]: '휴대폰 막대(세로·가로 같은 꼴): 숨김은 막대 글·넓은 전용 단추(「보기 설정」 메뉴가 같은 일)·문서 없는 막대(쓸 수 없는 단추뿐)',
       [LOW311]: '낮은 창(186차 좁은 시트 + 311차 휴대폰 가로 옆 패널): 숨김 0 — 패널째 굴림·몸통 96px·손잡이 안쪽',
+      '(min-width: 480px) and (max-height: 499.98px)': '휴대폰 가로 재생 띠(560차): 숨김 0 — 시각·줄·상태 한 줄, 시간 막대를 단추 옆으로(3D 보기를 덜 덮음)',
+      '(max-width: 759.98px) and (min-height: 500px)': '휴대폰 세로 기본 시트(560차): 숨김 0 — 작업 영역이 낮으면 300px까지(60% 안)',
     };
     const MAY_HIDE = ['.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar'];
     const seen = new Set<string>();
@@ -251,6 +253,33 @@ describe('311차 소스 글 — 방향 잠금 0·방향 미디어 조건 0·높�
       }
     for (const k of Object.keys(HEIGHT_MEDIA)) if (!seen.has(k)) bad.push(`표의 높이 조건 덩이가 없음: @media ${k}`);
     expect(bad, `방향 소스 글 어김 ${bad.length}`).toEqual([]);
+  });
+});
+
+describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인다, 휴대폰 가로 — 재생 띠는 두 줄', () => {
+  const rules = rulesOf(STYLES, read(STYLES));
+  /** 조건 글이 같은 덩이들에서 그 선택자 칸의 마지막 값 */
+  const val = (media: string, sel: string, prop: string): string | undefined => rules.filter((r) => r.media === media && r.sels.includes(sel) && r.d[prop] !== undefined).at(-1)?.d[prop];
+  const PHONE = '(max-width: 759.98px)';
+
+  it('고른 줄 띠가 먼저 줄고 찾기 줄·코드 세 줄은 남으며, 모자라면 시트째 굴린다 — 390×844·412×780·390×664에서 코드가 둘 넘게(고치기 전 2~7px)', () => {
+    expect([val(PHONE, '.panel', 'overflow-y'), val(PHONE, '.panel-foot', 'flex'), val(PHONE, '.panel-foot', 'min-height')]).toEqual(['auto', '0 1 auto', '32px']);
+    expect(val(PHONE_BAR, '.panel-body.code', 'min-height')).toBe('121px');
+    // 시트를 굴려도 손잡이는 맨 위에(자리는 높이만큼 당겨 차지하지 않음)
+    expect(['position', 'flex', 'margin-bottom'].map((k) => val(PHONE, '.panel-grip', k))).toEqual(['sticky', 'none', '-14px']);
+    expect(val(`${PHONE} and (min-height: 500px)`, '.panel', 'height')).toBe('var(--sheet-h, max(46%, min(300px, 60%)))');
+    // 실제 브라우저로 잰 칸(손가락): 시트 테두리 1 · 머리 47 · 재생 막대와 두 줄 상태 129 · 찾기 줄 47 · 코드 줄 24. 작업 영역 = 창 − 위 막대 91 − 상태 막대 26
+    const lines = (vh: number): number => {
+      const area = vh - 91 - 26;
+      return Math.min(121 - 47, Math.max(area * 0.46, Math.min(300, area * 0.6)) - 1 - 47 - 129 - 47) / 24;
+    };
+    for (const vh of [844, 780, 664]) expect(lines(vh), `높이 ${vh}`).toBeGreaterThan(2);
+  });
+
+  it('낮은 창의 재생 띠(판재 따라가기 띠는 빼고)는 시각·줄·상태 한 줄 + 단추와 시간 막대 한 줄(고치기 전 네 줄 118px — 844×390 3D 보기 274px의 아래 절반 가까이)', () => {
+    const SIDE = '(min-width: 480px) and (max-height: 499.98px)';
+    const strip = '.play-strip:not(.sim-steps)';
+    expect([val(SIDE, strip, 'flex-flow'), val(SIDE, `${strip} .ps-info`, 'flex'), val(SIDE, `${strip} .ps-info`, 'flex-wrap'), val(SIDE, `${strip} input[type='range']`, 'flex')]).toEqual(['row wrap', '1 1 100%', 'nowrap', '1 1 0']);
   });
 });
 

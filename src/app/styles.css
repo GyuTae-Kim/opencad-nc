@@ -801,6 +801,33 @@ table.grid button.linkish {
 .play-strip input[type='range'] {
   width: 100%;
 }
+/* 560차: 휴대폰 가로(844×390)에서는 네 줄 띠(118px)가 3D 보기(274px)의 아래 절반 가까이를 덮어 경로가 띠 밑에 있었다 — 시각·줄·상태를 한 줄로, 시간 막대를 단추 옆으로(74px) */
+@media (min-width: 480px) and (max-height: 499.98px) {
+  .play-strip:not(.sim-steps) {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .play-strip:not(.sim-steps) .ps-info {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .play-strip:not(.sim-steps) .ps-time {
+    flex: none;
+  }
+  .play-strip:not(.sim-steps) .ps-state {
+    flex: 1 1 0;
+    min-width: 40%;
+  }
+  .play-strip:not(.sim-steps) input[type='range'] {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  body:has(.play-strip:not([hidden], .sim-steps)) .toasts {
+    bottom: max(calc(118px + env(safe-area-inset-bottom, 0px)), var(--toast-clear, 0px));
+  }
+}
 
 /* 판재 가공 하나씩 따라가기(깎기 탭 — 패널을 닫으면 3D 보기 아래 .play-strip 띠로 같은 단추). 단추는 측정 띠와 같은 38px */
 .sim-steps {
@@ -1839,7 +1866,11 @@ tr.off td:not(:first-child) {
     border-radius: 12px 12px 0 0;
     box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.18);
   }
+  /* 560차: 시트를 굴려도 손잡이는 맨 위에(자리는 차지하지 않게 높이만큼 당김) — 아니면 작게(22%) 둔 시트를 굴린 뒤 다시 키울 곳이 위로 사라진다 */
   .panel-grip {
+    position: sticky;
+    flex: none;
+    margin-bottom: -14px;
     top: 0;
     right: 0;
     bottom: auto;
@@ -1893,6 +1924,29 @@ tr.off td:not(:first-child) {
   }
   .panel-grip {
     left: 0;
+  }
+}
+/* 560차: 휴대폰 세로(390×844·412×780·390×664)에서도 한 이동씩 가면(재생 상태 두 줄 + 고른 줄 띠 85~103px) 코드 목록이 2~7px — 온전한 줄이 0이었다.
+   고른 줄 띠가 먼저 줄어(그 안에서 굴림) 찾기 줄과 코드 세 줄(47 + 74)은 남고, 그래도 모자라면 186차처럼 시트째 굴린다. 옆 패널(휴대폰 가로)의 코드 탭도 세 줄 */
+@media (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) {
+  .panel-body.code {
+    min-height: 121px;
+  }
+}
+@media (max-width: 759.98px) {
+  .panel {
+    overflow-y: auto;
+  }
+  .panel-foot {
+    flex: 0 1 auto;
+    min-height: 32px;
+  }
+}
+/* 560차: 주소 막대가 보이는 휴대폰(390×664 — 작업 영역 547)의 46%는 252px이라 재생 상태까지 보이면 코드가 한 줄(28px)뿐 — 기본 시트를 300px까지(작업 영역의 60%를 넘지 않게).
+   작업 영역 652px 이상은 46% 그대로, 낮은 창(500 미만)은 186차 규칙 그대로 */
+@media (max-width: 759.98px) and (min-height: 500px) {
+  .panel {
+    height: var(--sheet-h, max(46%, min(300px, 60%)));
   }
 }
 
@@ -2165,6 +2219,13 @@ table.sim-tools .sim-num .num-input {
   width: 100%;
   min-width: 4.6em;
   max-width: 5.2em;
+}
+/* 560차: 받지 않은 값의 글(num-err)이 한 줄로 칸을 넓혀 출처 칸이 접히거나 패널 밖으로 나갔다 — 열 폭에 들지 않게(폭 0, 칸만큼 늘림) 칸 안에서 줄을 바꾼다 */
+table.sim-tools .num-err {
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 296차(WCAG 2.3.3 — 움직임 줄이기): OS·브라우저의 「동작 줄이기」(prefers-reduced-motion: reduce)를 켠 사용자에게도 읽는 중 진행 막대가 0.18초씩 미끄러졌다 —

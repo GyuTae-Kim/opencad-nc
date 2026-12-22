@@ -259,12 +259,15 @@ let toastSeq = 0;
 
 /**
  * 잠깐 보이는 알림(오류는 role=alert). 글 조각 목록이면 조각마다 글 마디 하나(번역층이 따로 옮긴다). action을 주면 단추 하나(누르면 실행하고 닫는다).
+ * 560차: doc이면 지금 문서 이야기(해석·3D 보기 경고 수, 다시 읽음·읽지 못함, 이동 없는 줄, 시뮬레이션하지 않음·계산 오류, 멈춘 읽기의 「열린 문서는 그대로」) — 새 문서를 넣거나
+ * 다시 읽으면 dropDocToasts가 걷는다. 전에는 제 시간(2.5~8초)까지 남아 경고 없는 새 문서 위에 앞 문서의 「해석 경고 1개」가 떠 있었다. 저장·지우기·되돌리기·새 버전·
+ * 다른 파일의 열기 오류처럼 문서가 바뀌어도 맞는 알림은 그대로 제 시간까지
  * 302차(WCAG 2.4.6·4.1.2): 알림이 여럿이면 「알림 닫기」·「다시 시도」가 같은 이름으로 여럿 보여 무엇을 닫고 다시 하는지 몰랐다 — 두 단추의 설명(aria-describedby)이 그 알림 상자(글)
  */
-export function toast(message: string | readonly (string | Node)[], kind: 'info' | 'error' = 'info', ms = 4000, action?: { label: string; run: () => void }): void {
+export function toast(message: string | readonly (string | Node)[], kind: 'info' | 'error' = 'info', ms = 4000, action?: { label: string; run: () => void }, doc = false): void {
   const host = toastArea();
   const parts = [message].flat();
-  const el = h('div', { class: `toast ${kind}`, id: `toast-${++toastSeq}`, role: kind === 'error' ? 'alert' : 'status' }, ...parts);
+  const el = h('div', { class: `toast ${kind}`, id: `toast-${++toastSeq}`, 'data-doc': doc, role: kind === 'error' ? 'alert' : 'status' }, ...parts);
   // 282차: ✕·동작 버튼으로 빠지면 위 알림이 그 자리로 내려온다 — 두 번 누름의 둘째 click이 그 알림을 닫거나 그 동작을 하지 않게(oneShot)
   const drop = (): void => {
     oneShot();
@@ -293,6 +296,11 @@ export function toast(message: string | readonly (string | Node)[], kind: 'info'
   // 147차: 넷을 넘으면 가장 오래된 안내(info)부터 뺀다 — 가벼운 안내가 오류(문서가 열린 동안은 다시 볼 곳이 없다)를 밀어내지 않게.
   // 모두 오류면 가장 오래된 것(한도는 늘 지킨다). 오류가 없으면 전과 같다. 209차: 초점이 빼는 알림 안이면 남은 알림의 같은 자리로(dropToast)
   while (host.childElementCount > 4) dropToast((host.querySelector(':scope>.info') ?? host.firstElementChild)!);
+}
+
+/** 560차: 지금 문서 이야기인 알림을 걷는다(위 doc — 초점이 그 안이면 dropToast가 옮김) */
+export function dropDocToasts(): void {
+  for (const c of toastArea().querySelectorAll('[data-doc]')) dropToast(c);
 }
 
 /**

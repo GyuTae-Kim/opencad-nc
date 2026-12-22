@@ -19,7 +19,7 @@
  * 움직임 줄이기(코어 animate 'auto' — 카메라를 곧바로)라 카메라 기다림 0, 읽기는 손으로 푸는 문(gate). 파일 끝: 가짜 GL·전역·창 크기를 되돌린다(ci-guard 18·19번).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CameraState } from 'opencad-viewer3d';
+import type { CameraState, Scene3d } from 'opencad-viewer3d';
 import { VIEW_LABELS } from 'opencad-viewer3d/camera';
 import { installCanvasFakes } from './fake-webgl';
 
@@ -40,6 +40,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { NcViewerApp } from '../../src/app/app';
 import { sceneFeatures } from '../../src/app/doc';
+import { composeSimScene } from '../../src/app/sim';
 import { RecentStore } from '../../src/app/recent';
 import { defaultSettings, type NcSettings } from '../../src/app/settings';
 import type { NcDialect } from '../../src/model';
@@ -348,5 +349,26 @@ describe('553차 F 형식(방언)·기계 설정을 바꾼 다시 읽기 — 경
       if (JSON.stringify(round(end)) !== JSON.stringify(round(before))) bad.push(`${name}: 카메라 ${JSON.stringify(round(end))}(보던 ${JSON.stringify(round(before))}여야)`);
     }
     expect(bad, `어김 ${bad.length}건:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('F3(560차) 깎은 소재가 보이는 동안: 범위가 그대로인 형식 바꿈은 당겨 본 카메라를 통째로 둠, 경로 범위가 바뀌면 전체 보기(고치기 전 늘 소재 없는 전체 보기로 뜀)', async () => {
+    const cam = (a: NcViewerApp): string => JSON.stringify(round(camOf(a)));
+    for (const [text, to, jumps] of [[MILL28, 'fanuc', false], [HAAS, 'haas', true]] as const) {
+      const app = makeApp(false);
+      expect(await app.openBuffer('s.nc', enc(text))).toBe(true);
+      const v = app.viewer!;
+      // 깎기 조각 자리: 경로보다 큰 소재 상자가 보이고, 다시 읽으면(docChanged) 새 계산이 닿기 전까지 문서 장면뿐
+      let on = true;
+      const b = app.doc!.scene.bounds!;
+      const box = { min: b.min.map((x) => x - 5), max: b.max.map((x) => x + 5) } as never;
+      const sim = { state: () => ({ shown: on }), docChanged: () => void (on = false), sceneFor: (d: { scene: Scene3d }) => (on ? composeSimScene(d.scene, [], true, box) : d.scene) };
+      Object.assign(app, { sim: new Proxy(sim, { get: (t, p) => (p in t ? t[p as keyof typeof t] : () => undefined) }) });
+      v.setScene(sim.sceneFor(app.doc!), { keepView: true });
+      v.setCamera({ ...v.getCamera(), distance: v.getCamera().distance * 0.4 });
+      const before = cam(app);
+      await dialect(to)(app);
+      expect(on).toBe(false);
+      expect([cam(app) !== before, fitted(app)], to).toEqual([jumps, jumps]);
+    }
   });
 });

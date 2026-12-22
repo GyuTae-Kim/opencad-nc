@@ -105,6 +105,7 @@ vi.mock('../../src/app/client', async () => {
 });
 
 import { NcViewerApp } from '../../src/app/app';
+import { toast } from '../../src/app/dom';
 import { RecentStore } from '../../src/app/recent';
 import { memoryBackend } from './recent-memory';
 
@@ -286,5 +287,44 @@ describe('486차 파일을 바꿀 때 문서마다 상태(485차가 보지 못�
     const after = await c.see(app);
     expect(after, 'A의 상태가 B에 걸리지 않음(상태 없이 연 B와 같음)').toEqual(plain);
     expect(uncaught).toEqual([]);
+  });
+});
+
+describe('560차 앞 문서 이야기인 알림은 새 문서를 열거나 다시 읽으면 걷고, 문서와 상관없는 알림은 둔다', () => {
+  const said = (): string[] => [...document.querySelectorAll('.toast')].map((e) => (e.firstChild?.textContent ?? '').trim());
+  const WARN = /^해석 경고 \d+개/;
+  const NONE = '이 줄은 이동을 만들지 않습니다.';
+
+  it('경고 있는 문서 → 경고 없는 문서: 「해석 경고」·「이 줄은 이동을 만들지 않습니다.」는 사라지고 링크 복사 알림은 남는다', async () => {
+    const app = makeApp();
+    expect(await open(app, 'w.nc', WARN_A)).toBe(true);
+    app.drawToLine(0);
+    toast('링크를 복사했습니다.', 'info');
+    expect(said()).toEqual([expect.stringMatching(WARN), NONE, '링크를 복사했습니다.']);
+    expect(await open(app, 'b.nc', PROGRAM_B)).toBe(true);
+    expect(said()).toEqual(['링크를 복사했습니다.']);
+    // 새 문서의 경고는 그대로 뜬다(하나만)
+    expect(await open(app, 'w2.nc', WARN_B)).toBe(true);
+    expect(said()).toEqual(['링크를 복사했습니다.', expect.stringMatching(WARN)]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('다시 읽기: 앞 결과의 알림은 걷고 「다시 읽었습니다」만, 그 알림도 새 문서를 열면 걷는다', async () => {
+    const app = makeApp();
+    expect(await open(app, 'w.nc', WARN_A)).toBe(true);
+    await app.reparse({ ...app.doc!.ncOptions, dialect: 'haas' });
+    expect(said()).toEqual(['w.nc: 다시 읽었습니다.']);
+    expect(await open(app, 'b.nc', PROGRAM_B)).toBe(true);
+    expect(said()).toEqual([]);
+  });
+
+  it('다른 파일을 열지 못한 오류는 그 뒤 새 문서를 열어도 남는다(다시 볼 곳이 없음 — 147차)', async () => {
+    const app = makeApp();
+    expect(await open(app, 'a.nc', PROGRAM_A)).toBe(true);
+    expect(await open(app, 'x.nc', '')).toBe(false);
+    const err = said();
+    expect(err).toEqual([expect.stringMatching(/^x\.nc/)]);
+    expect(await open(app, 'b.nc', PROGRAM_B)).toBe(true);
+    expect(said()).toEqual(err);
   });
 });

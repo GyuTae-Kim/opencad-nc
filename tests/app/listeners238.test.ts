@@ -439,7 +439,7 @@ const SITES: readonly Site[] = [
   { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointercancel', up);", when: '누름마다 — 짝 떼기 있음' },
   { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('keydown', (e) => {", when: '앱 한 번' },
   { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('focus', sync);", when: '앱 한 번' },
-  { row: 'R3', file: `${A}panel.ts`, line: "if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(this.workspace);", when: '앱 한 번' },
+  { row: 'R3', file: `${A}panel.ts`, line: "const ro = typeof ResizeObserver !== 'undefined' && new ResizeObserver(sync);", when: '앱 한 번(560차: 관찰자 하나로 작업 영역과 패널을 봄)' },
   { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },

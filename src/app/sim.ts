@@ -726,7 +726,7 @@ export class SimView {
       // 전에는 켜기가 그 예외로 끊겨(메뉴의 거절은 버려짐) 켜짐만 남고 알림·메뉴 맞춤이 없었다
       if (d) {
         this.prepare(d);
-        if (this.block) toast(`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT[this.block.code]}`, 'info', 5000);
+        if (this.block) toast(`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT[this.block.code]}`, 'info', 5000, undefined, true);
       }
       this.begin();
     } catch (e) {
@@ -851,7 +851,7 @@ export class SimView {
     redrawTab(this.host, this, keep);
     const el = this.statusEl;
     // 325차: 까닭의 날 글(워커·실행기가 넘긴 영어)은 lang="en" 자리(protocol.ts rawParts — 상태 줄 statusNodes와 같음)
-    if (this.error && !(el?.isConnected && !el.closest('[hidden]'))) toast([mixSpan(rawParts(this.error), undefined, true)], 'error');
+    if (this.error && !(el?.isConnected && !el.closest('[hidden]'))) toast([mixSpan(rawParts(this.error), undefined, true)], 'error', undefined, undefined, true);
   }
 
   private post(msg: SimRequest): void {

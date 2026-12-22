@@ -1652,6 +1652,8 @@ describe('낮은 창의 패널 시트(186차)', () => {
       'border-top': '1px solid var(--border)',
       'border-radius': '12px 12px 0 0',
       'box-shadow': '0 -6px 18px rgba(0, 0, 0, 0.18)',
+      // 560차: 휴대폰 세로도 모자라면 시트째 굴린다(코드 세 줄이 남게 — tests/app/orientation311 560차 시험)
+      'overflow-y': 'auto',
     });
     expect([o('.panel').width, o('.panel')['max-width'], o('.panel').overflow, o('.panel')['overflow-y']]).toEqual(['var(--panel-w, 380px)', '60%', undefined, undefined]);
     expect(o('.panel-body')).toEqual({ flex: '1 1 auto', 'min-height': '0', padding: '4px 10px 12px', overflow: 'auto', 'overscroll-behavior': 'contain' });

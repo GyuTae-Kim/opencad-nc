@@ -62,12 +62,16 @@ export function panView(c: CameraState, dx: number, dy: number): CameraState {
  * 좌표에 매인 거리·대상점만 새로) 그 방향으로 전체 보기. 다시 읽기 앞에 불러 지금 맞춤 범위(코어 fitBounds)를 잡고, 돌려준 함수를 카메라를 둔 뒤에 부른다 —
  * 범위가 그대로면 아무것도 하지 않는다(당겨 본 카메라 그대로). 전에는 Haas 볼트 구멍·LinuxCNC 선반 반지름·작업 원점(G28·G53)으로 범위가 커지면 화면 밖으로,
  * 읽지 않는 Siemens 낱말·블록 건너뛰기로 작아지면 화면 한 점으로 남았다. 「보기 선택」(반경 보정 경로·꺼진 가공 그리기)은 같은 좌표에 더 그리는 것이라
- * 묶음 켜고 끄기(카메라를 둠)처럼 보지 않는다(범위가 넓어져도 그대로)
+ * 묶음 켜고 끄기(카메라를 둠)처럼 보지 않는다(범위가 넓어져도 그대로).
+ * 560차: 깎은 소재가 보이는 동안(stock)은 맞춤 범위에 소재가 들고 다시 읽은 바로 뒤에는 아직 없어 늘 달랐다 — 형식·기계 설정을 바꿀 때마다 당겨 본 화면이
+ * 소재를 뺀 경로만의 전체 보기로 뛰었다. 그때는 문서 장면의 경로 범위(Scene3d.bounds)끼리 견준다
  */
-export function keepFit(v: Viewer3d | null, was: NcOpenOptions, opts: NcOpenOptions): () => void {
-  const box = v && !was.comp === !opts.comp && !was.mprDisabled === !opts.mprDisabled ? JSON.stringify(v.fitBounds) : '';
+export function keepFit(v: Viewer3d | null, d: NcDoc, opts: NcOpenOptions, stock: boolean): () => void {
+  const was = d.ncOptions;
+  const at = (): string => JSON.stringify(stock ? d.scene.bounds : v!.fitBounds) ?? '';
+  const box = v && !was.comp === !opts.comp && !was.mprDisabled === !opts.mprDisabled ? at() : '';
   return () => {
-    if (v && box && JSON.stringify(v.fitBounds) !== box) v.fit(false);
+    if (box && at() !== box) v!.fit(false);
   };
 }
 

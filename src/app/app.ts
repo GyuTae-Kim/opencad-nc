@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveAt, lineMoveList, lineMoveRange, moveEndPoint, mprOpAtLine, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { calm, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
+import { calm, dropDocToasts, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileList, fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, withoutStartParams, type OpenTarget } from './format';
@@ -1854,10 +1854,11 @@ export class NcViewerApp implements PanelHost {
       // 선반 체계·주 프로그램을 바꾸면 남동 등각(선반은 앞)으로 돌아갔다. 선반 모드가 바뀌면 보는 평면이 다른 모드라 그 모드의 처음 보기(선반 앞·밀링 남동 등각)
       const lathe = sceneFeatures(d.scene).lathe;
       // 553차: 카메라를 두는 다시 읽기(형식·기계 설정)도 경로 범위가 바뀌면 보던 방향으로 전체 보기(doc-late.ts keepFit — 아래 refit)
-      const refit = docLate().keepFit(this.viewer, d.ncOptions, opts);
+      const refit = docLate().keepFit(this.viewer, d, opts, !!this.sim?.state().shown);
       docLate().replaceResult(d, res, opts);
       const dir = !cam && sceneFeatures(d.scene).lathe === lathe ? seen : null;
       // 265차(WCAG 3.3.7): 좌표 꼴이 그대로인 다시 읽기(카메라를 두는 때와 같음)면 깎기 탭에 직접 넣은 소재 범위를 둔다
+      dropDocToasts();
       this.sim?.docChanged(d, !unitsChanged);
       this.error = null;
       this.applyDoc(d, cam ?? null, dir);
@@ -1870,9 +1871,9 @@ export class NcViewerApp implements PanelHost {
       // 178차: 다시 읽으면 재생을 멈추고 재생 자리를 지운다(replaceResult) — 재생 띠도 맞춘다
       this.refreshPlayStrip();
       done = true;
-      toast([mixSpan(mix`${fileText(d.name)}: 다시 읽었습니다.`)], 'info', 2500);
+      toast([mixSpan(mix`${fileText(d.name)}: 다시 읽었습니다.`)], 'info', 2500, undefined, true);
     } catch (e) {
-      if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorParts(e)}`);
+      if (seq === this.loadSeq) this.showError(mix`${fileText(d.name)}: 다시 읽지 못했습니다 — ${errorParts(e)}`, undefined, true);
     } finally {
       if (seq === this.loadSeq) this.setBusy(null);
       // 257차: 멈춘(Esc·「취소」) 다시 읽기면 문서는 앞 값이니 패널(정보 탭 형식·단위·켜고 끄기·주 프로그램 칸)도 문서 값으로 다시 그린다 — 전에는 고른 값이 보이는 채 남아
@@ -1988,7 +1989,7 @@ export class NcViewerApp implements PanelHost {
     this.fetchAbort = null;
     this.client.cancel();
     this.setBusy(null);
-    toast(this.doc ? '읽기를 멈췄습니다 — 열린 문서는 그대로 둡니다.' : '읽기를 멈췄습니다.', 'info', 3000);
+    toast(this.doc ? '읽기를 멈췄습니다 — 열린 문서는 그대로 둡니다.' : '읽기를 멈췄습니다.', 'info', 3000, undefined, true);
     return true;
   }
 
@@ -2077,16 +2078,17 @@ export class NcViewerApp implements PanelHost {
    * 오류 알림(문서가 있으면 알림 상자, 없으면 시작 화면). 글·섞은 글은 한 칸에 통째로 지금 언어로 옮기고(파일 이름 자리는 그대로 — 54차) 틀이 잡은 앱 글(까닭)도 옮긴다
    * (199차 — mixSpan ui, 언어를 바꾸면 다시 그리고 알림 상자는 relangToasts). 218차: 「이름: 까닭」(openUrl·openBuffer의 열기 오류)의 까닭도 그렇게 — 전에는 글 마디라
    * ensureViewer의 「3D 보기를 만들지 못했습니다: {0}」이 잡은 코어·앱 글을 번역층이 옮기지 않아 언어를 바꾸면 앞 언어·한국어 까닭이 남았다(WCAG 3.1.2).
+   * 560차: own이면 지금 문서의 오류(다시 읽지 못함) — 새 문서를 열면 걷는다(dom.ts toast doc)
    * 224차: 31·218차의 조각 갈래(글 마디마다 — 사이 글 「: 」·「 (」·「)」는 번역층이 옮기지 않아 중국어에서도 반각)를 거두고 틀 열쇠로 잇는다(「{0}: {1}」 — 중국어 「：」, doc.ts emptyProgramParts)
    */
-  private showError(msg: string | Mixed, act?: { label: string; run: () => void }): void {
+  private showError(msg: string | Mixed, act?: { label: string; run: () => void }, own = false): void {
     const m = typeof msg === 'string' ? [msg] : msg;
     this.error = plainText(m);
     this.errorMsg = m;
     this.errorAct = act ?? null;
     this.startFail = null;
     if (this.doc) {
-      toast(this.errorNodes(), 'error', 8000, act);
+      toast(this.errorNodes(), 'error', 8000, act, own);
       return;
     }
     this.startError.replaceChildren(...this.errorNodes(), ...actionNodes(this.errorAct));
@@ -2377,6 +2379,7 @@ export class NcViewerApp implements PanelHost {
 
   private setDoc(d: NcDoc): void {
     this.stopPlay();
+    dropDocToasts();
     this.doc = d;
     // 294차: 길이 글 자리(인치 문서 넷째 — 화면 글을 키보드 알림·제어기 관례와 같게)는 그리기 전에
     setLengthUnits(d.scene.units);
@@ -2400,7 +2403,7 @@ export class NcViewerApp implements PanelHost {
     this.renderNotices(false);
     // 178차: 새 문서는 재생을 멈추고 재생 자리가 없다 — 재생 띠도 맞춘다(패널을 닫고 재생하던 띠가 옛 시간·줄 글로 남았다)
     this.refreshPlayStrip();
-    if (w) toast(`해석 경고 ${fmtInt(w)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, 'info', 4500);
+    if (w) toast(`해석 경고 ${fmtInt(w)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, 'info', 4500, undefined, true);
     // 코어 0.9.0부터 캔버스는 키보드 초점(:focus-visible)에 테두리를 그린다. 스크립트 초점은 브라우저가 입력 없이 연 경우(?sample·
     // 공유·파일 연결로 연 첫 화면)에도 테두리를 보이므로, 앞서 초점을 가진 것이 키보드 초점이었을 때만(열기 단추·최근 문서를 키보드로) 보인다
     const prev = document.activeElement;
@@ -2549,7 +2552,7 @@ export class NcViewerApp implements PanelHost {
     const fresh = s.doc !== this.doc || !s.key;
     this.sceneIssueState = { doc: this.doc, key };
     if (this.doc?.panelTab === 'info' && (s.key || key)) this.panel.refresh();
-    if (list.length && fresh) toast(`3D 보기 경고 ${fmtInt(list.length)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, 'info', 4500);
+    if (list.length && fresh) toast(`3D 보기 경고 ${fmtInt(list.length)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, 'info', 4500, undefined, true);
   }
 
   setHighlight(ids: string[]): void {
@@ -2938,7 +2941,7 @@ export class NcViewerApp implements PanelHost {
     if (!d?.nc || line < 0) return;
     const [lo, hi] = lineMoveRange(d.nc, line);
     if (hi <= lo) {
-      toast('이 줄은 이동을 만들지 않습니다.', 'info', 2500);
+      toast('이 줄은 이동을 만들지 않습니다.', 'info', 2500, undefined, true);
       return;
     }
     this.seekMove(lastMoveOfLine(d.nc.moves.line, lineMoveAt(d.nc.lineMoves, lo)));
@@ -3049,7 +3052,7 @@ export class NcViewerApp implements PanelHost {
       this.snapCenters.set(nc, (c = m.arcCenters(nc)));
       // 547차: 늘 후보 한도(snap.ts arcCenters 20만 — 메모리)를 넘으면 문서마다 한 번 알린다(전에는 말없이 거기까지라 뒤 원호의 중심에 왜 붙지 않는지 몰랐다)
       const note = m.arcCentersNotice(c);
-      if (note) toast(note, 'info', 6000);
+      if (note) toast(note, 'info', 6000, undefined, true);
     }
     const pos = d.playSec === null ? null : playPosition(d);
     // 재생 중에는 그린 이동까지의 중심(차례 = 처음 그린 이동 번호 < 한도). 점 목록·색인은 문서마다 한 번만 주고 한도만 바꾼다(코어 0.10.0)

@@ -577,8 +577,9 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
     const phone = blocks('@media (max-width: 759.98px)').join('\n');
     if (!decl(phone, '.workspace').some((d) => /flex-direction: column/.test(d))) bad.push('휴대폰 작업 영역 column 아님');
     if (!decl(phone, '.panel').some((d) => /height: var\(--sheet-h, 46%\)/.test(d))) bad.push('휴대폰 시트 높이 없음');
+    // 560차: 시트 손잡이(칸 아님 — 투명한 14px, 자리 0)는 시트를 굴려도 시트 맨 위에 붙는다(화면이 아니라 시트 안이라 자판과 상관없음)
     for (const [sel, d] of rules(css))
-      if (/position:\s*(fixed|sticky)/.test(d) && /\.panel|\.code-search|\.num-input|\.sim-pair|\.prop-row/.test(sel)) bad.push(`칸·시트가 ${d.match(/position:\s*\w+/)![0]} — ${sel}`);
+      if (sel !== '.panel-grip' && /position:\s*(fixed|sticky)/.test(d) && /\.panel|\.code-search|\.num-input|\.sim-pair|\.prop-row/.test(sel)) bad.push(`칸·시트가 ${d.match(/position:\s*\w+/)![0]} — ${sel}`);
     for (const [sel, d] of rules(css)) if (/position:\s*absolute/.test(d) && /^\.panel(-body)?$|\.code-search$|\.num-input$/.test(sel)) bad.push(`칸·시트가 absolute — ${sel}`);
     // 굴림 상자: 탭 몸통(정보·공구·깎기)은 굴림, 코드 탭은 찾기 막대(줄지 않음) + 코드 목록
     if (!decl(css, '.panel-body').some((d) => /overflow: auto/.test(d))) bad.push('탭 몸통 굴림 상자 아님');
