@@ -124,6 +124,28 @@ describe('선반 자동 판별 띠', () => {
     expect(noticeViews(d)).toEqual([]);
   });
 
+  it("568차: 문턱 바로 밑인 글(T0101 + 드릴 사이클)은 밀링 그대로 읽고 'lathe-maybe' 띠로 「선반으로 읽기」를 준다 — 전에는 아무 말이 없었다", () => {
+    const drill = 'O1\nG21\nT0101\nS800 M3\nG0 X0 Z5.\nG83 Z-20. R2. Q5. F0.1\nG80\nG0 Z50.\nM30';
+    const d = createDoc('d.nc', 1, parseForView('d.nc', enc.encode(drill)));
+    expect(d.nc!.lathe).toBeFalsy();
+    const v = noticeViews(d);
+    expect(v.map((n) => [n.key, n.action?.label, n.action?.opts])).toEqual([['lathe-maybe', '선반으로 읽기', { lathe: true }]]);
+    expect(parseForView('d.nc', enc.encode(drill), { lathe: true }).nc!.notices).toEqual([]);
+    expect(parseForView('d.nc', enc.encode(drill), { lathe: false }).nc!.notices).toEqual([]);
+    // 밀링이라 말하는 글에는 뜨지 않는다: 공구 교환 M6·길이 보정·G17·Y 낱말(붙여 쓴 X10Y5도), T 네 자리가 없는 드릴
+    for (const [a, b] of [
+      ['T0101', 'T0101 M6'],
+      ['S800 M3', 'G43 H1 S800 M3'],
+      ['G21', 'G21 G17'],
+      ['X0 Z5.', 'X0 Y5. Z5.'],
+      ['X0 Z5.', 'X10Y5Z5.'],
+      ['T0101', 'T1'],
+    ] as const)
+      expect(parseForView('d.nc', enc.encode(drill.replace(a, b))).nc!.notices, b).toEqual([]);
+    expect(parseGcode(LATHE, { lathe: 'auto' }).notices).toEqual([{ kind: 'lathe-auto' }]);
+    expect(parseGcode(drill).notices).toBeUndefined();
+  });
+
   it('화면: 소수점 없는 좌표 띠는 최소 단위로 다시 읽기, Siemens는 판별 띠', () => {
     const d = createDoc('a.nc', 1, parseForView('a.nc', enc.encode(NODOT)));
     expect(noticeViews(d).map((n) => [n.key, n.action?.opts])).toEqual([['integer-units', { integerUnits: true }]]);

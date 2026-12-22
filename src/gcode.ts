@@ -1051,7 +1051,26 @@ function turningMarks(code: string): number {
  * 선택(lathe: 'auto')과 밀링으로 읽을 때의 안내 경고에 쓴다.
  */
 export function detectLathe(head: string): boolean {
+  return latheScore(head, detectCode(head)) >= LATHE_MIN;
+}
+
+/**
+ * 568차: 밀링으로 읽었지만 선반일 수도 있는 글 — 선반 점수가 문턱 바로 밑(2·3 — T0101 꼴 공구에 드릴 사이클만 있는 센터 작업 등)이고, 밀링이라 말하는 낱말(Y·G17·공구 교환 M6·
+ * 길이 보정 G43·G44)이 없으며 X·Z를 쓴다. 판별은 바꾸지 않고 화면이 「선반으로 읽기」 띠만 보인다
+ */
+function maybeLathe(head: string): boolean {
   const code = detectCode(head);
+  if (/(?:^|[^A-Z#_])(?:Y\s*[-+=[#]?\.?\d|(?:G\s*17|M\s*0?6|G\s*4[34])(?![\d.]))/im.test(code)) return false;
+  if (!/(?:^|[^A-Z#_])X\s*[-+=[#]?\.?\d/im.test(code) || !/(?:^|[^A-Z#_])Z\s*[-+=[#]?\.?\d/im.test(code)) return false;
+  const n = latheScore(head, code);
+  return n >= 2 && n < LATHE_MIN;
+}
+
+/** 선반으로 읽는 점수 문턱 */
+const LATHE_MIN = 4;
+
+/** 선반 표지 점수(code = detectCode(head)) */
+function latheScore(head: string, code: string): number {
   let score = 0;
   if (/(?:^|[^A-Z])T\s*\d{4}(?!\d)/im.test(code)) score += 2;
   // 528차: Sinumerik의 같은 무리 G961·G962(주속 일정 + 분당·그대로 이송)·G971~G973(끄기)도 — 전에는 G961만 쓴 선반이 밀링으로 읽혀 X 지름이 두 배였다
@@ -1078,7 +1097,7 @@ export function detectLathe(head: string): boolean {
   if (/(?:^|[^A-Z0-9.])G\s*9[89](?![\d.])/im.test(code) && !/(?:^|[^A-Z0-9.])G\s*(?:73|8[1-9])(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)) score -= 4;
   if (/(?:^|[^A-Z0-9.])G\s*17(?!\d)/im.test(code)) score -= 2;
-  return score >= 4;
+  return score;
 }
 
 /** detectLatheSystem 결과: 체계와(정하지 못했을 때) B·C 체계일 수 있는 표지 코드 */
@@ -1493,7 +1512,7 @@ export class Runner extends NcEmitter {
   protected peckE = 0;
   /** 567차: 한 블록 꼴 G74·G75(Haas·Fanuc 10/11)의 D = 바닥에서 비키는 양(보정 번호로 읽기 전에 떼어 둔 값) */
   protected peckD = 0;
-  protected thread: { m: number; dmin: number; d: number; r: number } = { m: 1, dmin: 0, d: 0, r: 0 };
+  protected thread: { m: number; dmin: number; d: number; r: number; a: number } = { m: 1, dmin: 0, d: 0, r: 0, a: 0 };
   /** 한 블록 꼴 G76(Haas·Fanuc 10/11)의 D = 첫 절입(보정 번호로 읽기 전에 떼어 둔 값, 없으면 NaN — 351차) */
   protected threadD = NaN;
 
@@ -1537,6 +1556,7 @@ export class Runner extends NcEmitter {
     }
     const latheAuto = opts.lathe === 'auto' && detectLathe(head());
     if (latheAuto) this.notices.push({ kind: 'lathe-auto' });
+    else if (opts.lathe === 'auto' && src.lineCount > 0 && maybeLathe(head())) this.notices.push({ kind: 'lathe-maybe' });
     if (opts.lathe === true || latheAuto) {
       this.lathe = true;
       this.latheMode = true;
@@ -5407,7 +5427,7 @@ export class Runner extends NcEmitter {
   protected threadCycle(blk: Block, line: number): void {
     const xs = this.pos[0]!;
     const zs = this.pos[2]!;
-    const passes: number[] = [];
+    const depths: number[] = [];
     // 절입 수 안전장치(THREAD_PASS_MAX)에 닿았는지 — 아주 작은 첫 절입이면 나사 높이에 닿기 전에 멈춘다
     let passCap = false;
     // 절입이 끝난 뒤 같은 깊이로 되풀이하는 다듬질 횟수(Fanuc 첫 블록 P의 m)
@@ -5416,6 +5436,7 @@ export class Runner extends NcEmitter {
     let zt: number;
     let taper = 0;
     let sg = 1;
+    let k = 0;
     if (!this.fanucLathe) {
       if (!blk.has[LZ]) {
         this.w.add('G76에 끝 Z가 없음', line);
@@ -5425,11 +5446,12 @@ export class Runner extends NcEmitter {
     } else {
       const hasT = blk.has[LX] || blk.has[LU] || blk.has[LZ] || blk.has[LW];
       if (!hasT) {
-        // 첫 블록: P(다듬질 횟수 m·모따기 r·각 a 두 자리씩) Q(최소 절입) R(다듬질 여유)
+        // 첫 블록: P(다듬질 횟수 m·모따기 r·공구 끝 각 a 두 자리씩) Q(최소 절입) R(다듬질 여유)
         if (blk.has[LP]) {
           const p = Math.round(Math.abs(blk.val[LP]!));
           this.thread.m = Math.max(1, Math.floor(p / 10000));
           this.thread.r = (Math.floor(p / 100) % 100) / 10;
+          this.thread.a = p % 100;
         }
         if (blk.has[LQ]) this.thread.dmin = this.incVal(blk, LQ);
         if (blk.has[LR]) this.thread.d = Math.abs(blk.val[LR]!) * this.scale;
@@ -5441,7 +5463,7 @@ export class Runner extends NcEmitter {
       xt = t[0]!;
       zt = t[2]!;
       taper = blk.has[LR] ? blk.val[LR]! * this.scale : 0;
-      const k = blk.has[LP] ? this.incVal(blk, LP) : 0;
+      k = blk.has[LP] ? this.incVal(blk, LP) : 0;
       const d1 = blk.has[LQ] ? this.incVal(blk, LQ) : k;
       sg = xt < xs ? 1 : -1; // 바깥나사면 산(xt + k)에서 안쪽으로
       // 566차: 거친 절입은 k − d(첫 블록 R = 다듬질 여유)까지, 그 뒤 k에서 다듬질 m번(첫 번째가 d를 깎고 나머지는 0) — GSK 988TA 설명서(Fanuc 호환) 124~126쪽. n번째 깊이는
@@ -5451,19 +5473,24 @@ export class Runner extends NcEmitter {
       let d = 0;
       for (let n = 1; n <= THREAD_PASS_MAX && d1 > 0 && d < kr; n++) {
         d = Math.min(kr, Math.max(d1 * Math.sqrt(n), n > 1 ? d + this.thread.dmin : 0));
-        passes.push(xt + sg * (k - d));
+        depths.push(d);
       }
-      passCap = passes.length >= THREAD_PASS_MAX && d < kr;
+      passCap = depths.length >= THREAD_PASS_MAX && d < kr;
       // 여유가 0이면 마지막 거친 절입이 첫 다듬질이다(결정 566차 — 기계의 매개변수 5141은 글에 없다)
       again = this.thread.d > 0 ? this.thread.m : Math.max(0, this.thread.m - 1);
-      if (!passes.length && !again) passes.push(xt);
+      if (!depths.length && !again) depths.push(k);
     }
     // 566차: 첫 블록 P 가운데 두 자리(0.1 × 리드)는 나사 빠짐 폭 — 끝 Z 앞 그만큼에서 나사를 깎으며 물러나 끝 Z에서 끝난다(같은 설명서). 45°는 정한 것. 전에는 읽지 않아
     // 끝 Z까지 골 깊이로 깎았다
     const len = Math.abs(zt - zs);
     const out = Math.min(this.thread.r * this.feed, len);
-    const pass = (x: number): void => {
-      this.lgo(MOVE_RAPID, x + taper, zs, line);
+    // 568차: 첫 블록 P 끝 두 자리 = 공구 끝 각 a — 한쪽 날로 깎게 깊이 d의 절입은 시작 Z에서 깎는 방향으로 d × tan(a/2)만큼 가서 시작한다(깊이 0이 시작 Z; GSK 988TA
+    // 설명서(Fanuc 호환) 125·128쪽 — a = 0이면 X로만, 아니면 X·Z로 함께 들어감). 테이퍼면 시작 X도 같은 빗면 위. 전에는 각을 버려 모든 절입이 같은 Z에서 곧게 들어갔다
+    const lean = Math.tan((Math.min(this.thread.a, 99) * Math.PI) / 360);
+    const pass = (d: number): void => {
+      const x = xt + sg * (k - d);
+      const off = Math.min(d * lean, len - out);
+      this.lgo(MOVE_RAPID, x + (len > 0 ? taper * (1 - off / len) : taper), zs + (zt < zs ? -off : off), line);
       if (out > 0) {
         const x1 = x + (taper * out) / len;
         this.tgo(x1, zt + (zt < zs ? out : -out), line);
@@ -5472,10 +5499,10 @@ export class Runner extends NcEmitter {
       this.lgo(MOVE_RAPID, xs, zt, line);
       this.lgo(MOVE_RAPID, xs, zs, line);
     };
-    for (const x of passes) pass(x);
+    for (const d of depths) pass(d);
     if (passCap) this.guardStop(`G76: 나사 절입이 ${THREAD_PASS_MAX}번을 넘어 그 뒤 절입은 건너뜀`, line);
     const more = this.blockLoop();
-    for (let m = 0; m < again && more(); m++) pass(xt);
+    for (let m = 0; m < again && more(); m++) pass(k);
     this.known = 7;
   }
 

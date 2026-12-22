@@ -854,7 +854,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   const g = withTips(
     group(
       '기계·읽기 설정',
-      one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
+      one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분). 비스듬한 급속은 움직인 거리를 이 속도로 나눕니다(축마다 따로 가는 기계면 도그레그 급속을 켬).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
       one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG, [0, 3600, NUM_CHANGE]),
       check('블록 건너뛰기(/) 켬', '"/"로 시작하는 블록을 실행하지 않습니다(기계의 블록 건너뛰기 스위치를 켠 것과 같음).', 'blockDelete'),
       check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고합니다.', 'checkToolNumbers'),

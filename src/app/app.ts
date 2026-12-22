@@ -729,6 +729,8 @@ export class NcViewerApp implements PanelHost {
         else if (btn || had?.closest(gone)) this.viewer?.canvas.focus({ preventScroll: true });
         this.viewer?.setViewCubeSize(this.cubeSizeFor());
         this.mlock?.schedule();
+        // 568차: 아래 띠의 줄 차례가 휴대폰에서 다르다
+        this.panel.onMeasure();
       });
       // 마우스를 잇거나 뗀 태블릿: 파일 고르기와 안내 글을 다시 맞춘다
       this.coarse?.addEventListener('change', () => {
@@ -2687,6 +2689,10 @@ export class NcViewerApp implements PanelHost {
   /** 손가락이 주인 기기인지: 안내에서 키(Esc) 설명을 빼고 길게 누르기(정밀 조준)를 알린다 */
   get touch(): boolean {
     return !!this.coarse?.matches;
+  }
+
+  get phone(): boolean {
+    return isPhone();
   }
 
   /**

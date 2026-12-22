@@ -51,6 +51,8 @@ export interface PanelHost {
   readonly measuring: boolean;
   /** 손가락이 주인 기기인지(안내에서 키 설명을 빼고 길게 누르기를 알린다) */
   readonly touch: boolean;
+  /** 휴대폰 화면인지(app.ts PHONE_QUERY) */
+  readonly phone: boolean;
   playbackInfo(): { move: number; frac: number; line: number; sec: number; total: number } | null;
   seek(sec: number | null): void;
   togglePlay(): void;
@@ -824,7 +826,7 @@ export class NcPanel {
       return;
     }
     // 258차: 줄 짓기(고른 줄·이동 상태·고른 것·측정)는 문서를 연 뒤에만 쓰여 판단 띠 조각(doc-late.ts footLines — 이 몸통을 그대로 옮김)에 — 문서가 있으면 늘 받아 있다
-    const lines = docLate().footLines(d, this.host.measuring, this.host.touch);
+    const lines = docLate().footLines(d, this.host.measuring, this.host.touch, this.host.phone);
     f.hidden = !lines.length;
     putLive(f, ...lines);
   }

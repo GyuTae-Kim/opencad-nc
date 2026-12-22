@@ -39,6 +39,7 @@ const HEAD = ['G90 G17 G21', 'G0 X0 Y0 Z10'];
 const TAIL = ['G1 X0 Y10', 'M30'];
 const H0 = 'L X+0 Y+0 R0 FMAX';
 
+// 568차: APPR·DEP는 이제 꼴대로 그린다 — 대조는 전처럼 곧게 그리고 알리는 꼴(뒤에 윤곽 요소가 없는 접근, R이 없는 LCT)
 const cases: Case[] = [
   {
     name: 'Fanuc G31 프로브',
@@ -69,19 +70,19 @@ const cases: Case[] = [
     name: 'Heidenhain APPR LT',
     note: APPR,
     over: () => heid([H0, `APPR LT X+${E16} Y+0 LEN5 RL F100`, 'L X+0 Y+10']),
-    ok: () => heid([H0, 'APPR LT X+10 Y+0 LEN5 RL F100', 'L X+0 Y+10']),
+    ok: () => heid([H0, 'APPR LT X+10 Y+0 LEN5 RL F100']),
   },
   {
     name: 'Heidenhain APPR LN',
     note: APPR,
     over: () => heid([H0, `APPR LN X+${E16} Y+0 LEN15 RL F100`, 'L X+0 Y+10']),
-    ok: () => heid([H0, 'APPR LN X+10 Y+0 LEN15 RL F100', 'L X+0 Y+10']),
+    ok: () => heid([H0, 'APPR LN X+10 Y+0 LEN15 RL F100']),
   },
   {
     name: 'Heidenhain DEP LCT',
     note: APPR,
     over: () => heid([H0, 'L X+10 Y+0 RL F100', `DEP LCT X+${E16} Y+0 R5 F100`, 'L X+0 Y+10 R0']),
-    ok: () => heid([H0, 'L X+10 Y+0 RL F100', 'DEP LCT X+20 Y+0 R5 F100', 'L X+0 Y+10 R0']),
+    ok: () => heid([H0, 'L X+10 Y+0 RL F100', 'DEP LCT X+20 Y+0 F100', 'L X+0 Y+10 R0']),
   },
 ];
 

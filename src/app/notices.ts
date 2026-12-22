@@ -52,6 +52,8 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
   for (const n of d.nc?.notices ?? []) {
     let v: NoticeView | null = null;
     if (n.kind === 'lathe-auto') v = { key: 'lathe-auto', text: ['선반 프로그램으로 보여 선반 모드(X 지름·선반 사이클·XZ 단면)로 읽었습니다.'], action: { label: '밀링으로 읽기', opts: { ...d.ncOptions, lathe: false } } };
+    // 568차: 문턱 바로 밑인 글 — X를 지름으로 봐야 하는데 밀링으로 읽었으면 여기서 바로 바꾼다
+    else if (n.kind === 'lathe-maybe') v = { key: 'lathe-maybe', text: ['선반 프로그램일 수도 있습니다(T0101 꼴 공구 등) — 밀링으로 읽었습니다.'], action: { label: '선반으로 읽기', opts: { ...d.ncOptions, lathe: true } } };
     else if (n.kind === 'integer-units')
       v = { key: 'integer-units', text: ['소수점 없는 큰 좌표가 많습니다 — 최소 입력 단위(0.001 mm·0.0001 inch)로 쓴 Fanuc 프로그램일 수 있습니다.'], action: { label: '최소 단위로 읽기', opts: { ...d.ncOptions, integerUnits: true } } };
     else if (n.kind === 'dialect' && n.dialect && DIALECT_NOTICE[n.dialect]) v = { key: `dialect-${n.dialect}`, text: [DIALECT_NOTICE[n.dialect]!], action: { label: 'G-code 형식 바꾸기', tab: 'info' } };

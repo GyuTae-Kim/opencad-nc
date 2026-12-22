@@ -313,13 +313,13 @@ export interface NcRotaryOptions {
 
 /**
  * 화면이 띠로 알릴 해석 판단(경고와 따로 — 사용자가 바로 바꿀 수 있는 것):
- * 'lathe-auto' 선반 프로그램으로 보여 선반 모드로 읽음, 'integer-units' 소수점 없는 큰 좌표가 많음(최소 입력 단위일 수 있음),
+ * 'lathe-auto' 선반 프로그램으로 보여 선반 모드로 읽음, 'lathe-maybe' 밀링으로 읽었지만 선반일 수도 있음(568차), 'integer-units' 소수점 없는 큰 좌표가 많음(최소 입력 단위일 수 있음),
  * 'dialect' 글로 판별한 방언(dialect)으로 읽음, 'lathe-system' Fanuc 선반 G 코드 체계를 B·C로 판별함(system) 또는
  * A로 읽었지만 B·C 체계일 수 있음(system 'A' + hints)
  */
 export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
-  kind: 'lathe-auto' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system';
+  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system';
   dialect?: NcDialect | 'heidenhain-iso' | 'okuma';
   /** 찾지 못한 프로그램 이름·번호(O1001·SUB1·L100 — 처음 나온 차례, 520차부터 모두) */
   programs?: string[];
