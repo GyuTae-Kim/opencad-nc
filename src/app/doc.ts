@@ -216,6 +216,8 @@ export interface MprOpRow {
   /** 판을 뚫음(565차) */
   through?: boolean;
   holeCount?: number;
+  /** 들어가는 면이 윗면이 아닌 MPR 가공의 면 이름(573차) */
+  side?: string;
 }
 
 /** 판재 가공 종류 이름(가공 탭·깎기 탭의 가공 하나씩 따라가기) */

@@ -910,6 +910,8 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         diameter: 'diameter' in o ? o.diameter : undefined,
         depth: 'depth' in o ? o.depth : undefined,
         holeCount: 'holes' in o ? o.holes.length : undefined,
+        // 573차: MPR 가공 이름은 파일 글이라 옆면·아랫면 구멍이 어느 면의 것인지 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
+        ...(part.format === 'mpr' ? sideOf(o) : {}),
         // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
         ...(part.format === 'mpr' && (o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
         // 565차: 판을 뚫는 가공(세 형식이 같은 잣대 — 전에는 판 두께 18에 「깊이 23」만 보였다)과 윤곽 길이
@@ -928,6 +930,14 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
   if (bb) scene.bounds = bb;
   if (snap) opts.onSnapTable!(snap.table());
   return scene;
+}
+
+/** 573차: MPR 가공이 들어가는 면이 윗면이 아니면 그 이름(구멍은 나아가는 쪽으로) */
+function sideOf(o: MprOperation): { side?: string } {
+  const d = 'holes' in o ? o.holes[0]?.dir : undefined;
+  if (o.face === 'bottom' || (d && d[2] > 0)) return { side: '아랫면' };
+  if (!d || (!d[0] && !d[1])) return {};
+  return { side: d[0] ? (d[0] > 0 ? '왼쪽면' : '오른쪽면') : d[1] > 0 ? '앞면' : '뒷면' };
 }
 
 /** 판을 뚫는 가공인지: 구멍은 해석기가 본 대로(벽까지의 거리), 윗면·아랫면의 홈·포켓·윤곽은 깊이가 판 두께 이상 */

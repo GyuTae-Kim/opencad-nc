@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMpr, type MprOtherOp } from '../src/mpr';
+import { parseMpr, type MprDrillOp, type MprOtherOp } from '../src/mpr';
 import { mprToScene } from '../src/scene';
 import { panelSimSource } from '../src/sim/panel-source';
 
@@ -438,5 +438,38 @@ ZA="7"
     // 값이 빠진 Block도 바꾸지 않는 값(XP 등 0, AX·AY 1)으로 봄 — 식 값도 계산
     const p = parseMpr(`${head}${board}<121 \\Block\\\nXP="2-2"\nAX="3/3"\nDP="1"\n\n${graphic(1, '91.275', '+20')}!\n`);
     expect([p.operations.map((o) => o.kind), p.warnings]).toEqual([['comment', 'comment'], []]);
+  });
+
+  it('573차: 셈해 둔 값이 비어 있는(.R=0) 호 — .I·.J의 0을 중심으로 읽지 않고, 온 원의 중심은 시작점의 각(.WI)으로(실제 파일 꼴)', () => {
+    const empty = '.X=0.000000\n.Y=0.000000\n.I=0.000000\n.J=0.000000\n.DS=0\n.R=0.000000\n.WI=4.712389\n.WO=4.712389\n';
+    const arc = (from: string, to: string, ds: number, r: string, calc: string) => {
+      const p = parseMpr(`${head}]1\n$E0\nKP\n${from}\nZ=0\n$E1\nKA\n${to}\nDS=${ds}\nR=${r}\n${calc}\n${board}!\n`);
+      const e = p.contours[0]!.elements[1]!;
+      return e.arc ? [e.arc.cx, e.arc.cy, (e.arc.sweep * 180) / Math.PI, e.radius!].map(r3) : p.warnings;
+    };
+    // 원점 모서리의 둥글리기: 중심 (20, 20)의 90도(전에는 (0, 0) 둘레 270도)
+    expect(arc('X=20\nY=0', 'X=0\nY=20', 0, '20', empty)).toEqual([20, 20, -90, 20]);
+    // 온 원: 중심 (100, 23) 반지름 17.5(전에는 (0, 0) 둘레 반지름 100)
+    expect(arc('X=100\nY=23-17.5', 'X=100\nY=23-17.5', 1, '17.5', empty)).toEqual([100, 23, 360, 17.5]);
+    // 셈해 둔 값이 있는 온 원은 그 중심(각 0도 값이다), 각도 중심도 모르면 전과 같이 알림
+    expect(arc('X=40\nY=50', 'X=40\nY=50', 0, '17.5', '.I=22.5\n.J=50\n.R=17.5\n.WI=0\n.WO=0\n')).toEqual([22.5, 50, -360, 17.5]);
+    expect(arc('X=40\nY=50', 'X=40\nY=50', 0, '17.5', '')).toEqual([expect.stringContaining('호 중심을 정할 수 없어')]);
+    expect(arc('X=40\nY=50', 'X=40\nY=50', 0, '17.5', empty.replace(/4\.712389/g, '0.000000'))).toEqual([expect.stringContaining('호 중심을 정할 수 없어')]);
+    // 가드: 셈해 둔 중심으로 큰 호를 고르던 것은 그대로
+    expect(arc('X=20\nY=0', 'X=0\nY=20', 0, '20', '.I=0\n.J=0\n.R=20\n')).toEqual([0, 0, -270, 20]);
+  });
+
+  it('573차: 수평 구멍 줄의 가운데 맞춤(MI)은 수직 구멍과 같은 뜻, 판 크기 이름(_BSX)을 쓰는 변수 식도 풀림', () => {
+    const rowOf = (bm: string, mi: string): number[][] => {
+      const p = parseMpr(`${head}${board}<103 \\BohrHoriz\\\nXA="${bm === 'XP' ? 0 : 100}"\nYA="${bm === 'XP' ? 50 : 0}"\nZA="9"\nDU="8"\nTI="30"\nAN="3"\nAB="32"\nBM="${bm}"\n${mi}!\n`);
+      return (p.operations[0] as MprDrillOp).holes.map((h) => h.start);
+    };
+    expect(rowOf('XP', 'MI="1"\n')).toEqual([[0, 18, 9], [0, 50, 9], [0, 82, 9]]);
+    expect(rowOf('YP', 'MI="1"\n')).toEqual([[68, 0, 9], [100, 0, 9], [132, 0, 9]]);
+    expect(rowOf('XP', 'MI="0"\n')).toEqual([[0, 50, 9], [0, 82, 9], [0, 114, 9]]);
+    expect(rowOf('XP', '')).toEqual(rowOf('XP', 'MI="0"\n'));
+    const v = parseMpr(`${head}[001\na="_BSX/2+b"\nKM=""\nb="_BSZ"\nKM=""\nc="nope+1"\nKM=""\n${board}!\n`);
+    expect(v.variables.map((x) => x.value)).toEqual([119, 19, undefined]);
+    expect(v.warnings).toEqual([expect.stringContaining('변수 c 식 "nope+1"')]);
   });
 });

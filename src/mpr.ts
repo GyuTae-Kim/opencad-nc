@@ -455,21 +455,29 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       setEnv(v.name, val);
     } else pending.push(v);
   }
-  let late = false;
-  for (let guard = 0; pending.length && guard < 50; guard++) {
-    const next: MprVariable[] = [];
-    for (const v of pending) {
-      const val = quiet(v.expr);
-      if (val !== undefined) {
-        v.value = val;
-        setEnv(v.name, val);
-        late = true;
-      } else next.push(v);
+  const settle = (): boolean => {
+    const before = pending.length;
+    for (let guard = 0; pending.length && guard < 50; guard++) {
+      const next: MprVariable[] = [];
+      for (const v of pending) {
+        const val = quiet(v.expr);
+        if (val !== undefined) {
+          v.value = val;
+          setEnv(v.name, val);
+        } else next.push(v);
+      }
+      if (next.length === pending.length) break;
+      pending = next;
     }
-    if (next.length === pending.length) break;
-    pending = next;
-  }
-  for (const v of pending) evalExpr(v.expr, v.line, `변수 ${v.name}`);
+    return pending.length < before;
+  };
+  const late = settle();
+  // 573차: 판 크기 이름(_BSX 등)을 쓰는 변수는 아래에서 공작물을 읽은 뒤 풀린다 — 그런 것이 없으면 전처럼 여기서 알린다
+  const sizes = pending.some((v) => /_BS[XYZ]/i.test(v.expr));
+  const unsolved = (): void => {
+    for (const v of pending) evalExpr(v.expr, v.line, `변수 ${v.name}`);
+  };
+  if (!sizes) unsolved();
   if (late) w.add('뒤에 정의된 변수를 쓰는 변수 식이 있음 — 정의 차례와 상관없이 풀어 계산함');
 
   const units: 'mm' | 'inch' = header.INCH === '1' ? 'inch' : 'mm';
@@ -500,6 +508,10 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
       ['_BSZ', workpiece.thickness],
     ] as const)
       if (!env.has(k)) setEnv(k, v);
+  }
+  if (sizes) {
+    settle();
+    unsolved();
   }
 
   // 윤곽 요소 계산
@@ -705,7 +717,12 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         const lim = workpiece ? (dir[0] !== 0 ? workpiece.length : workpiece.width) : Infinity;
         const depth = Math.min(ti, lim);
         const count = holeCount(an, m.line, enabled);
-        for (let k = 0; k < count; k++) holes.push({ start: [x0 + step[0] * k * ab, y0 + step[1] * k * ab, z0], dir, depth });
+        // 573차: 줄 가운데 맞춤(MI)은 BohrVert와 같은 뜻으로 — 전에는 알림 없이 버려 줄이 절반만큼 옆에 그려졌다
+        const shift = num('MI', 0) === 1 ? -((an - 1) * ab) / 2 : 0;
+        for (let k = 0; k < count; k++) {
+          const d = shift + k * ab;
+          holes.push({ start: [x0 + step[0] * d, y0 + step[1] * d, z0], dir, depth });
+        }
         // 554차: 전에는 DU가 0(없음 포함)이어도 알림 없이 장면에서 빠졌다 — BohrVert와 같은 두 글
         if (!(du > 0)) w.add(drillByTool({ diameter: du, tool: tno }) ? byTool('BohrHoriz') : 'BohrHoriz 지름(DU)이 0', m.line);
         operations.push({ ...base, kind: 'drillH', holes, diameter: du, depth: ti, through: ti >= lim - 1e-9, mode: p.BM });
@@ -892,8 +909,11 @@ function arcFrom(
     cy = J;
   }
   const R = num('R');
-  const dI = vals['.I'] !== undefined ? Number(vals['.I']) : undefined;
-  const dJ = vals['.J'] !== undefined ? Number(vals['.J']) : undefined;
+  // 573차: 반지름을 적었는데 셈해 둔 반지름(.R)이 0이면 셈하지 않은 파일이라 .I·.J의 0도 중심이 아니다(실제 파일 셋) — 전에는 원점 모서리의 둥글리기를
+  // (0, 0) 둘레 270도로 그렸다
+  const calc = !(R && vals['.R'] !== undefined && Number(vals['.R']) === 0);
+  const dI = calc && vals['.I'] !== undefined ? Number(vals['.I']) : undefined;
+  const dJ = calc && vals['.J'] !== undefined ? Number(vals['.J']) : undefined;
   if (cx === undefined && R !== undefined && R !== 0) {
     const dx = ex - sx;
     const dy = ey - sy;
@@ -917,13 +937,22 @@ function arcFrom(
       cy = pick[1];
     }
   }
+  const same = Math.hypot(ex - sx, ey - sy) < 1e-9;
+  if (cx === undefined && same && R) {
+    // 573차: 온 원은 반지름만으로 중심의 쪽을 모른다 — .WI가 중심에서 본 시작점의 각(라디안)이다(셈해 둔 호 30개가 모두 그 각). 셈하지 않은 파일의 0은 값이 아니다.
+    // 전에는 .I·.J의 0을 중심으로 읽어 지름 113인 원을 반지름 190으로 그렸다
+    const wi = Number(vals['.WI'] ?? NaN);
+    if (Number.isFinite(wi) && (calc || wi !== 0)) {
+      cx = sx - Math.abs(R) * Math.cos(wi);
+      cy = sy - Math.abs(R) * Math.sin(wi);
+    }
+  }
   if (cx === undefined && dI !== undefined && dJ !== undefined && Number.isFinite(dI) && Number.isFinite(dJ) && ok(dI, dJ)) {
     cx = dI;
     cy = dJ;
   }
   if (cx === undefined || cy === undefined) return null;
   const TAU = Math.PI * 2;
-  const same = Math.hypot(ex - sx, ey - sy) < 1e-9;
   let sweep = Math.atan2(ey - cy, ex - cx) - Math.atan2(sy - cy, sx - cx);
   if (ccw) {
     if (same) sweep = TAU;

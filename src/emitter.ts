@@ -755,7 +755,10 @@ export class NcEmitter {
       const l = this.applyCorner(kind, x, y, z, extraFlags, arcIdx);
       if (l >= 0) arcLen = l;
     }
-    if (this.rotAxis !== null && !this.rotOff && this.rotActive()) return this.emitRot(kind, x, y, z, line, extraFlags, arcIdx, arcLen);
+    if (this.rotAxis !== null && !this.rotOff) {
+      if (!this.angTo) this.compTurned();
+      if (this.rotActive()) return this.emitRot(kind, x, y, z, line, extraFlags, arcIdx, arcLen);
+    }
     // 도그레그 급속(여러 축이 함께 움직이는 급속, 위치를 알 때만)
     if (this.dogleg && !this.inDogleg && kind === MOVE_RAPID && arcIdx < 0 && this.known === 7 && this.machHigh === 0 && this.machPending === 0 && !(extraFlags & FLAG_MACHINE)) {
       const d = [x - this.pos[0]!, y - this.pos[1]!, z - this.pos[2]!].filter((v) => Math.abs(v) > 1e-9);
@@ -1534,6 +1537,7 @@ export class NcEmitter {
     if (!last && this.comp === 0) return;
     const ev: CompEvent = { move: this.mb.count, side: this.comp, plane, radius, source, d, tool: this.tool, line, ...(tip ? { tip } : {}) };
     if (this.comp === 1 || this.comp === 2) {
+      this.compAng = [this.ang[0]!, this.ang[1]!, this.ang[2]!];
       const f = this.compFrame(plane);
       if (f) ev.frame = f;
       else if (this.compMirrored(plane, line)) ev.mirror = true;
@@ -1552,9 +1556,28 @@ export class NcEmitter {
     return false;
   }
 
-  /** 572차: 보정 평면이 기울었으면 그 평면의 축(planeFrame) — G-code 해석기는 자기 변환으로 덮어쓴다 */
-  protected compFrame(plane: number): number[] | null {
-    return planeFrame(this.outXf, plane);
+  /** 572차: 보정 평면이 기울었으면 그 평면의 축(planeFrame) — G-code 해석기는 자기 변환으로 부른다. 573차: 회전축이 감겨 있으면 그 각만큼 더 돈 축 */
+  protected compFrame(plane: number, xf: Affine | null = this.outXf): number[] | null {
+    if (this.rotAxis === null || this.rotOff || !this.rotActive()) return planeFrame(xf, plane);
+    const o = [0, 0, 0];
+    this.wrapPoint(0, 0, 0, this.ang, o);
+    const m = new Float64Array(12);
+    for (let j = 0; j < 3; j++) {
+      const q = [0, 0, 0];
+      if (xf) this.wrapPoint(xf[j]!, xf[3 + j]!, xf[6 + j]!, this.ang, q);
+      else this.wrapPoint(+(j === 0), +(j === 1), +(j === 2), this.ang, q);
+      for (let i = 0; i < 3; i++) m[i * 3 + j] = q[i]! - o[i]!;
+    }
+    return planeFrame(m, plane, true);
+  }
+
+  /** 573차: 보정 축을 셈한 각 — 각이 달라진 뒤 각을 그대로 둔 첫 이동부터 보정 구간을 새로 잇는다(각이 바뀌는 동안은 앞 구간 그대로) */
+  private compAng = [0, 0, 0];
+  private compTurned(): void {
+    const [a, g] = [this.ang, this.compAng];
+    if ((this.comp !== 1 && this.comp !== 2) || (a[0] === g[0] && a[1] === g[1] && a[2] === g[2])) return;
+    this.compAng = [a[0]!, a[1]!, a[2]!];
+    this.compXfChanged();
   }
 
   /**

@@ -315,6 +315,7 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
       o.diameter ? `Ø${fmtNum(o.diameter)}` : '',
       o.depth !== undefined ? `깊이 ${fmtNum(o.depth)}` : '',
       o.through ? '관통' : '',
+      o.side ?? '',
       o.kind === 'contour' && o.length ? `길이 ${fmtNum(o.length)}` : '',
       // 564차: MPR 홈은 폭, 포켓은 길이 × 폭(이름이 파일 글이라 크기가 없었다)
       o.width ? (o.kind === 'groove' ? `폭 ${fmtNum(o.width)}` : o.length ? `${fmtNum(o.length)} × ${fmtNum(o.width)}` : '') : '',
