@@ -41,5 +41,7 @@ describe('공구별·전체 절삭 범위', () => {
     const r = parseForView('a.nc', new TextEncoder().encode(PROG));
     expect(r.nc!.cutBounds!.min[2]).toBe(-12);
     expect(cutRangeText([0, 0, -2], [60, 20, 5], 'mm')).toBe('X 0 ~ 60 · Y 0 ~ 20 · Z -2 ~ 5 mm');
+    // 562차: 선반은 X에 지름도
+    expect(cutRangeText([0, 0, -35], [35, 0, 4], 'mm', true)).toBe('X 0(Ø0) ~ 35(Ø70) · Y 0 ~ 0 · Z -35 ~ 4 mm');
   });
 });

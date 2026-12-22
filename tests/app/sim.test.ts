@@ -888,6 +888,9 @@ describe('깎기 탭', () => {
     let cam: CameraState = { target: [0, 0, 0], distance: 1, yaw: Math.PI / 4, pitch: 0.6, projection: 'perspective', fovY: 0.6 };
     let fits = 0;
     Object.assign(v, { getCamera: () => ({ ...cam }), setCamera: (c: CameraState) => void (cam = { ...c }), fit: () => ((cam = fitted()), fits++, Promise.resolve(true)) });
+    // 562차: 전체 보기 판정은 코어 fit을 부르지 않고 맞춤 범위·캔버스 크기로 센다(doc-late.ts atFit)
+    Object.defineProperty(v, 'fitBounds', { get: () => v.current!.bounds });
+    Object.assign(v.canvas, { width: 900, height: 689 });
     cam = fitted();
     const paths = cam.distance;
     await api.setSim(true);

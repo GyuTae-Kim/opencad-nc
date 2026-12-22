@@ -161,6 +161,26 @@ describe('정보 탭: 음수를 쳐 넣는 숫자 칸(119차)', () => {
   });
 });
 
+describe('정보 탭: 선반 X의 지름·인치 길이 자리(562차)', () => {
+  it('선반은 절삭 범위 X에 지름도 적고, 인치 문서의 이송·급속 길이는 소수 둘째 자리까지(고치기 전 0.16 in이 「0.2 in」) — mm는 첫째 자리 그대로', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    new NcViewerApp(root);
+    const api = window.opencadApp!;
+    const rows = async (name: string, text: string, opts: object): Promise<Record<string, string>> => {
+      await api.open(name, text, opts);
+      await until(() => api.state.parsed);
+      api.setPanelTab('info');
+      return Object.fromEntries([...root.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')?.textContent ?? '', r.querySelector('.v')?.textContent ?? '']));
+    };
+    // 이송: X80 → 40(반지름 20)·Z5 → 2 = 20.224, Z 22, 반지름 10 = 52.224 mm
+    const lathe = await rows('l.nc', LATHE, { lathe: true });
+    expect([lathe['최소'], lathe['최대'], lathe['이송 길이']]).toEqual(['20(Ø40), 0, -20', '40(Ø80), 0, 5', '52.2 mm']);
+    const inch = await rows('i.nc', 'G20 G90 G17\nG0 X0 Y0 Z0.16\nG1 Z0 F10.\nM30\n', {});
+    expect([inch['이송 길이'], inch['최대']]).toEqual(['0.16 in', '0, 0, 0.16']);
+  });
+});
+
 /**
  * 127차: 정보 탭 칸 풀이는 title(마우스를 올려야 뜨는 풍선 글)뿐이라 휴대폰·태블릿(손가락 기기)에서 볼 수 없었다(HTML 표준 title 절 — 풍선 글에 포인터 기기가 필요해
  * 손가락만 쓰는 사용자가 빠진다). 해석 설정·보기 선택·기계·읽기 설정 묶음 바로 아래 칸 가운데 풀이가 있는 칸마다 같은 글의 안내 줄(coarse-only — 마우스 기기는 CSS가 감춤,

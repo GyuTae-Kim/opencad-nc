@@ -99,10 +99,16 @@ export function fmtFeed(v: number): string {
   return d > 9 ? '<0.000000001' : fmtNum(x, d);
 }
 
-/** 점 → "x, y, z" */
-export function fmtPt(p: readonly number[] | undefined | null): string {
+/**
+ * 562차: X 글. 선반(lathe)은 단면을 그리려고 X를 반지름으로 두는데(프로그램·제어기 위치 표시는 지름) 화면 어디에도 그 말이 없어 `X50.` 줄의 끝점이 「X 25」였다 —
+ * 지름을 함께 적는다(「25(Ø50)」. 3D 보기·측정 거리는 반지름 그대로)
+ */
+export const fmtX = (x: number | undefined, lathe?: boolean): string => fmtNum(x) + (lathe ? `(Ø${fmtNum(x! * 2)})` : '');
+
+/** 점 → "x, y, z"(선반은 X에 지름도 — fmtX) */
+export function fmtPt(p: readonly number[] | undefined | null, lathe?: boolean): string {
   if (!p) return '—';
-  return `${fmtNum(p[0])}, ${fmtNum(p[1])}, ${fmtNum(p[2])}`;
+  return `${fmtX(p[0], lathe)}, ${fmtNum(p[1])}, ${fmtNum(p[2])}`;
 }
 
 /** 개수 글 "1,234개"(221차: 천 단위는 화면 언어 — fmtInt) */

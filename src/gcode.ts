@@ -1393,7 +1393,6 @@ export class Runner extends NcEmitter {
   protected fanucLathe = false;
   /** Fanuc 선반 G 코드 체계(B·C는 latheSysCode가 A 체계 뜻으로 바꾼다) */
   protected latheSys: 'A' | 'B' | 'C' = 'A';
-  protected xMul = 1;
   protected css = false;
   protected cssV = 0;
   /** 383차: this.speed가 G96 주속 일정이 셈한 회전수인지(G96 밖에서 S를 받으면 끔) — 이동의 MODAL_CSS(상태 줄은 셈 회전수만 정수 글) */
@@ -1495,6 +1494,8 @@ export class Runner extends NcEmitter {
     this.rapidFeed = this.displayInch ? 400 : 10000;
     if (opts.machine) {
       const mc = this.applyMachine(opts.machine);
+      // 562차: 앱 설정의 G54 원점·G28 기준점 X도 프로그램의 `G10 L2 P1 X`·`G53 X`와 같은 뜻(선반은 지름)으로 — 전에는 같은 값을 넣어도 설정만 두 배 먼 곳이었다
+      for (const v of [mc.offset, mc.reference]) if (v) v[0] *= this.xMul;
       this.o = { ...opts, machineOffset: opts.machineOffset ?? mc.offset, referencePoint: opts.referencePoint ?? mc.reference };
     }
     if (opts.rapidFeed) this.rapidFeed = opts.rapidFeed;

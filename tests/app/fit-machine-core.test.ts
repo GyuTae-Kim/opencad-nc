@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d';
+import { fitCamera } from 'opencad-viewer3d/camera';
 import { installCanvasFakes } from './fake-webgl';
 
 vi.mock('../../src/app/client', async () => {
@@ -119,4 +120,65 @@ describe('기계 좌표 쪽 추정 이동·회전축은 화면 맞춤에서 뺀�
       v.fit(false);
       expect(v.getCamera()).not.toEqual(cam);
     });
+});
+
+/** 3D 보기 칸 크기를 바꾼다 — 관찰자를 만든 차례대로 한 번씩(브라우저 차례: 코어가 먼저) */
+class SizeObserver {
+  static all: SizeObserver[] = [];
+  on = false;
+  constructor(readonly cb: (e: { contentRect: { width: number; height: number } }[]) => void) {
+    SizeObserver.all.push(this);
+  }
+  observe(): void {
+    this.on = true;
+  }
+  unobserve(): void {}
+  disconnect(): void {
+    this.on = false;
+  }
+  static fire(width: number, height: number): void {
+    for (const o of [...SizeObserver.all]) if (o.on) o.cb([{ contentRect: { width, height } }]);
+  }
+}
+
+describe('562차 재생 띠가 뜨고 질 때의 전체 보기', () => {
+  it('전체 보기를 보던 중이면 띠 위까지로 바뀐 칸에 다시 맞추고 끄면 처음 그대로, 당겨 본 카메라와 옮기던 카메라는 건드리지 않는다', async () => {
+    const had = globalThis.ResizeObserver;
+    const raf = globalThis.requestAnimationFrame;
+    vi.stubGlobal('ResizeObserver', SizeObserver);
+    // 카메라 움직임이 끝까지 가게 흐르는 시각으로
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
+    try {
+      const { app, v } = await open('fanuc.nc', FANUC);
+      const size = async (h: number): Promise<number> => {
+        SizeObserver.fire(390, h);
+        await wait(20);
+        return v.getCamera().distance;
+      };
+      const want = (h: number): number => fitCamera(v.getCamera(), v.fitBounds, 390 / h).distance;
+      app.togglePanel(false);
+      await size(727);
+      v.fit(false);
+      const full = v.getCamera().distance;
+      app.seek(1);
+      expect(document.querySelector<HTMLElement>('.play-strip:not(.sim-steps)')!.hidden).toBe(false);
+      const short = await size(599);
+      expect([short, short < full]).toEqual([want(599), true]);
+      app.seek(null);
+      expect(await size(727)).toBe(full);
+      // 당겨 본 카메라: 띠가 뜨고 져도 그대로
+      v.setCamera({ ...v.getCamera(), distance: full / 2 });
+      app.seek(1);
+      expect(await size(599)).toBe(full / 2);
+      app.seek(null);
+      expect(await size(727)).toBe(full / 2);
+      // 옮기던 카메라(표준 뷰): 끝까지 옮긴다
+      const done = v.setView('top', true);
+      app.seek(1);
+      expect(await done).toBe(true);
+    } finally {
+      vi.stubGlobal('ResizeObserver', had);
+      vi.stubGlobal('requestAnimationFrame', raf);
+    }
+  });
 });

@@ -214,7 +214,7 @@ describe('510차 사전·소스 글', () => {
     expect([
       /^import \{ VIEW_LABELS \} from 'opencad-viewer3d\/camera';$/m.test(APP),
       (APP.match(/^import [^;]*from 'opencad-viewer3d\/[a-z]+';$/gm) ?? []).length,
-      /^import \{ cameraBasis \} from 'opencad-viewer3d\/camera';$/m.test(LATE) && /^export function panView\(c: CameraState, dx: number, dy: number\): CameraState \{$/m.test(LATE),
+      /^import \{ cameraBasis, fitCamera \} from 'opencad-viewer3d\/camera';$/m.test(LATE) && /^export function panView\(c: CameraState, dx: number, dy: number\): CameraState \{$/m.test(LATE),
       (APP.match(/docLate\(\)\.panView\(/g) ?? []).length,
       (APP.match(/this\.panBy\(/g) ?? []).length,
     ]).toEqual([true, 1, true, 1, 4]);

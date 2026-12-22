@@ -11,7 +11,7 @@
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖·notices.ts 그래프 안이고, 옮긴 이름이 첫 화면 모듈로 돌아오지 않는지 본다)
  */
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
-import { cameraBasis } from 'opencad-viewer3d/camera';
+import { cameraBasis, fitCamera } from 'opencad-viewer3d/camera';
 import { isPanelKind } from '../extensions';
 import {
   FLAG_COMP_LEFT,
@@ -36,7 +36,7 @@ import { idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
-import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt } from './format';
+import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX } from './format';
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
@@ -73,6 +73,37 @@ export function keepFit(v: Viewer3d | null, d: NcDoc, opts: NcOpenOptions, stock
   return () => {
     if (box && at() !== box) v!.fit(false);
   };
+}
+
+/**
+ * 561차: 지금 카메라가 전체 보기(코어 fit) 그대로인지 — 같은 방향으로 맞춘 카메라와 대상점·거리가 같은가.
+ * 562차: 코어 fit을 불러 보고 되돌리는 대신 같은 셈(fitCamera)만 한다 — 되돌리기가 옮기던 카메라를 그 자리에 세웠다.
+ * 폭:높이는 마지막에 그린 캔버스의 것(화소로 반올림한 값)이라 0.5%까지는 같은 것으로 본다
+ */
+export function atFit(v: Pick<Viewer3d, 'getCamera' | 'fitBounds' | 'canvas'>): boolean {
+  const c = v.getCamera();
+  if (!c?.target) return false;
+  const f = fitCamera(c, v.fitBounds, v.canvas.width / v.canvas.height);
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= c.distance * 0.005;
+  return near(f.distance, c.distance) && f.target.every((x, i) => near(x, c.target[i]!));
+}
+
+/**
+ * 562차: 3D 보기 아래 띠(재생·판재 따라가기)를 보이거나 숨긴다. 전체 보기가 그림 칸 전체에 맞아 세로로 긴 경로(선반)의 아래 100px쯤이 띠 밑에 있었다 —
+ * 띠가 떠 있는 동안 그림 칸은 띠 위까지이고(styles.css), 전체 보기 그대로 보고 있었으면 바뀐 칸에 같은 방향으로 다시 맞춘다(폭에 맞은 그림은 줄지 않는다).
+ * 돌리거나 당겨 본 카메라는 그대로 — 보던 그림이 칸 높이만큼 줄었다가 띠가 닫히면 돌아온다.
+ * 맞춤은 칸 크기가 바뀐 그 프레임에(코어의 크기 관찰이 먼저 만들어져 먼저 불린다)
+ */
+export function showStrip(v: Viewer3d | null, el: HTMLElement, on: boolean): void {
+  if (el.hidden !== on) return;
+  const fit = v && atFit(v);
+  el.hidden = !on;
+  if (!fit) return;
+  const ro = new ResizeObserver(() => {
+    ro.disconnect();
+    v.fit(false);
+  });
+  ro.observe(v.canvas);
 }
 
 /**
@@ -187,7 +218,7 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   if (i < 0 || i >= m.count) return null;
   const k = (i + 1) * 3;
   const u = units ? ` ${units}` : '';
-  const pos = `X ${fmtNum(m.points[k]!)} · Y ${fmtNum(m.points[k + 1]!)} · Z ${fmtNum(m.points[k + 2]!)}${u}`;
+  const pos = `X ${fmtX(m.points[k]!, nc.lathe)} · Y ${fmtNum(m.points[k + 1]!)} · Z ${fmtNum(m.points[k + 2]!)}${u}`;
   const fl = m.flags[i]!;
   const kind = MOVE_KIND_NAMES[m.kind[i]!] ?? 'feed';
   const sp = m.spindle[i]!;
@@ -221,7 +252,7 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
     const c = [a.center[ai * 3]!, a.center[ai * 3 + 1]!, a.center[ai * 3 + 2]!];
     const r = Math.hypot(m.points[i * 3 + a0]! - c[a0]!, m.points[i * 3 + a1]! - c[a1]!);
     const sw = (a.sweep[ai]! * 180) / Math.PI;
-    arc = `중심 ${fmtPt(c)} · R ${fmtNum(r)} · ${sw < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs(sw), 1)}°`;
+    arc = `중심 ${fmtPt(c, nc.lathe)} · R ${fmtNum(r)} · ${sw < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs(sw), 1)}°`;
   }
   // 공구 이름(이름만 있는 공구)은 파일 글
   return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) };
@@ -261,7 +292,7 @@ export function selectionSummary(d: NcDoc | null, measuring = false, touch = fal
   const p = d.pick;
   if (d.nc && d.selLine >= 0) {
     const head = lineLabel(d, d.selLine);
-    if (p && (p.kind === 'line' || p.kind === 'point') && p.id.startsWith('nc-') && p.index >= 0 && p.index < d.nc.moves.count) return mix`${head} · ${moveSummary(d.nc, p.index)} · ${fmtPt(p.point)}`;
+    if (p && (p.kind === 'line' || p.kind === 'point') && p.id.startsWith('nc-') && p.index >= 0 && p.index < d.nc.moves.count) return mix`${head} · ${moveSummary(d.nc, p.index)} · ${fmtPt(p.point, d.nc.lathe)}`;
     const n = d.selMoves.length;
     return n ? mix`${head} · 이동 ${fmtCount(n)}` : mix`${head} · 이동 없음`;
   }
@@ -272,7 +303,7 @@ export function selectionSummary(d: NcDoc | null, measuring = false, touch = fal
   }
   if (p) {
     const item = p.kind === 'mesh' ? d.scene.meshes.find((m) => m.id === p.id) : p.kind === 'line' ? d.scene.lines.find((l) => l.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
-    return mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt(p.point)}`;
+    return mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt(p.point, d.nc?.lathe)}`;
   }
   return [];
 }
@@ -315,7 +346,7 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
         // 316차: 약어가 든 줄(이동·모달·원호)의 풍선 글·설명 = 약어 풀이(원문 — 이 띠는 번역층이 옮기는 칸)
         lines.push(h('div', { class: 'state', title: STATE_KEY }, st.motion));
         lines.push(h('div', { class: 'state', title: STATE_KEY }, mixSpan(st.modal)));
-        lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point)}` : ''}`));
+        lines.push(h('div', { class: 'dim' }, `끝점 ${st.pos}${picked >= 0 ? ` · 고른 점 ${fmtPt(p!.point, d.nc.lathe)}` : ''}`));
         if (st.arc) lines.push(h('div', { class: 'dim', title: STATE_KEY }, st.arc));
         if (picked < 0 && d.selMoves.length > 1) lines.push(h('div', { class: 'dim' }, `이 줄의 이동 ${fmtInt(d.selMoves.length)}개를 강조했습니다(첫 이동의 상태).`));
       } else lines.push(h('div', { class: 'dim' }, '이 줄은 이동을 만들지 않습니다.'));
@@ -325,7 +356,7 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean): HTMLEle
     // 이름 붙은 공구의 경로·MPR 가공 이름은 파일 글
     const name = item?.name ?? (p.id.startsWith('sim-') ? '깎인 소재' : p.id);
     lines.push(h('div', {}, h('b', {}, '고른 것 '), mixSpan(itemName(d, p.id, item?.name, item?.group)), item?.group && item.group !== name ? mixSpan(mix` · ${itemName(d, '', item.group, item.group)}`, 'dim') : null));
-    lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(p.point)}`));
+    lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(p.point, d.nc?.lathe)}`));
   }
   if (d.measure) {
     const m = d.measure;

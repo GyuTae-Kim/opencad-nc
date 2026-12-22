@@ -801,6 +801,15 @@ table.grid button.linkish {
 .play-strip input[type='range'] {
   width: 100%;
 }
+/* 561차: 전체 보기(코어)는 3D 보기 칸 전체에 맞춰 휴대폰 가로에서 경로 아래쪽 74px이 띠 밑에 있었다 — 띠가 떠 있는 동안 그림 칸을 띠 위까지로 줄여 전체 보기·F·표준 뷰·뷰 큐브·
+   첫 맞춤이 모두 보이는 자리에 맞는다(시트가 열릴 때와 같은 길). 코어가 칸에 inset: 0을 직접 적어 !important.
+   562차: 모든 폭에서 — 세로로 긴 경로(선반)는 세로 휴대폰과 넓은 화면(패널을 닫고 재생)에서도 아래 100px쯤이 띠(118px·판재 102px) 밑이었다. 전체 보기를 보던 중이면 다시 맞춘다(doc-late.ts showStrip) */
+.view:has(> .play-strip:not([hidden])) > .v3d {
+  bottom: 128px !important;
+}
+.view:has(> .sim-steps:not([hidden])) > .v3d {
+  bottom: 112px !important;
+}
 /* 560차: 휴대폰 가로(844×390)에서는 네 줄 띠(118px)가 3D 보기(274px)의 아래 절반 가까이를 덮어 경로가 띠 밑에 있었다 — 시각·줄·상태를 한 줄로, 시간 막대를 단추 옆으로(74px) */
 @media (min-width: 480px) and (max-height: 499.98px) {
   .play-strip:not(.sim-steps) {
@@ -827,13 +836,8 @@ table.grid button.linkish {
   body:has(.play-strip:not([hidden], .sim-steps)) .toasts {
     bottom: max(calc(118px + env(safe-area-inset-bottom, 0px)), var(--toast-clear, 0px));
   }
-  /* 561차: 전체 보기(코어)는 3D 보기 칸 전체에 맞춰 경로 아래쪽 74px이 띠 밑에 있었다 — 띠가 떠 있는 동안 그림 칸을 띠 위까지로 줄여 전체 보기·F·표준 뷰·뷰 큐브·첫 맞춤이
-     모두 보이는 자리에 맞는다(시트가 열릴 때와 같은 길). 코어가 칸에 inset: 0을 직접 적어 !important */
-  .view:has(> .play-strip:not([hidden])) > .v3d {
+  .view:has(> .play-strip:not(.sim-steps):not([hidden])) > .v3d {
     bottom: 84px !important;
-  }
-  .view:has(> .sim-steps:not([hidden])) > .v3d {
-    bottom: 112px !important;
   }
 }
 
@@ -2126,6 +2130,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (max-width: 1109.98px) {
   .toolbar > .tgl .lbl { display: none; }
+}
+/* 562차: 그 셋을 접어도 독일어 1184·영어 1060px이 들어 1180·1100 폭 독일어와 1024 폭 영어가 두 줄이었다 — 글은 그대로 두고 단추 열둘의 안쪽 여백만 줄인다(9 → 5px, 모두 96px).
+   독일어는 1090px까지만 한 줄(1024 폭은 글을 더 접어야 해 두 줄 그대로) */
+@media (min-width: 1000px) and (max-width: 1189.98px) {
+  .toolbar:lang(de) .tbtn { padding-inline: 5px; }
+}
+@media (min-width: 1000px) and (max-width: 1069.98px) {
+  .toolbar:lang(en) .tbtn { padding-inline: 5px; }
 }
 
 /* 기계·읽기 설정: 숫자 칸(축 셋은 한 줄) */

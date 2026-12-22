@@ -78,13 +78,13 @@ const BETWEENS: Row[] = [
   // 342차: 줄 번호는 fmtInt(셈 수 꼴 — lineLabel 「줄 N」과 같은 글)
   ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${fmtInt(j.local)}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
   // 258차: 이동 상태(원호 글)·고른 것 요약(selectionSummary)은 doc.ts에서 판단 띠 조각의 doc-late.ts로 옮겼다(글자 그대로)
-  ['src/app/doc-late.ts', 'arc = `중심 ${fmtPt(c)} · R', 1, '둠 — 원호 「중심 · R · 방향」'],
+  ['src/app/doc-late.ts', 'arc = `중심 ${fmtPt(c, nc.lathe)} · R', 1, '둠 — 원호 「중심 · R · 방향」'],
   ['src/app/doc-late.ts', 'return mix`${head} · ${moveSummary', 1, '둠 — 고른 것 요약'],
   ['src/app/doc-late.ts', 'mix`가공 ${op.index + 1} · ${opLabel(d, op)}', 1, '둠 — 고른 가공 요약'],
   ['src/app/doc-late.ts', 'mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt', 1, '둠 — 고른 것 요약'],
   ['src/app/keysnap.ts', 'mix`${lineLabel(d, line)} · ${moveSummary', 1, '둠 — 가상 커서 고르기 이름'],
   ['src/app/keysnap.ts', 'mix`가공 ${op.index + 1} · ${opLabel(d, op)}', 1, '둠 — 가상 커서 고르기 이름'],
-  ['src/app/format.ts', '`${fmtNum(p[0])}, ${fmtNum(p[1])}', 1, '뺌 — 좌표 수(숫자 단위)'],
+  ['src/app/format.ts', '`${fmtX(p[0], lathe)}, ${fmtNum(p[1])}', 1, '뺌 — 좌표 수(숫자 단위)'],
   ['src/app/measure.ts', '`잠근 ${base} · ${t === ', 1, '둠 — 측정 잠금 이름'],
   ['src/app/measure.ts', 'return `${a} · ${tracked === ', 1, '둠 — 측정 끌어온 점 이름'],
   ['src/app/measure.ts', '`끌어온 점에서 ${a} · ${tracked === ', 1, '둠 — 측정 끌어온 점 이름'],
