@@ -392,6 +392,27 @@ describe('CSS(소스 글): 파일 글 칸마다 말줄임 또는 줄바꿈 — 3
   });
 });
 
+describe('CSS(소스 글): 한국어보다 긴 언어에서 화면 밖으로 나가거나 잘리던 앱 글(558차 — 실제 브라우저로 재어 고친 자리)', () => {
+  // 고치기 전: 1280 폭 공구 표 끝 칸 en 31·de 70 px, 깎기 탭 공구 표 끝 칸 en 89·de 178·ja 87·zh-CN 26 px가 패널 밖, 390 폭에서 앱 이름(네 언어)·측정 안내·찾기 칸 자리 글(다섯 언어)이 잘림
+  const last = (sel: string, prop: string, media?: RegExp): string | undefined =>
+    ALL.filter((r) => r.sel === sel && (media ? media.test(r.media) : !r.media))
+      .flatMap((r) => r.d.filter(([k]) => k === prop).map(([, v]) => v))
+      .at(-1);
+
+  it('표 머리 글은 한 줄로 고집하지 않고 낱말(독일어 긴 낱말은 붙임표)에서 바꾸며, 깎기 탭 표의 끝 칸(출처)도 줄을 바꾼다', () => {
+    expect([last('table.grid th', 'white-space'), last('table.grid th', 'word-break'), last('table.grid th', 'hyphens')]).toEqual([undefined, 'keep-all', 'auto']);
+    expect(last('table.sim-tools td.dim', 'white-space')).toBe('normal');
+    // 일본어 「フラットエンドミル」(108px)와 화살표가 드는 칸 폭, 그만큼 줄어들 수 있는 수 칸
+    expect([last('table.sim-tools .select.small', 'max-width'), last('table.sim-tools .sim-num .num-input', 'min-width')]).toEqual(['11.5em', '4.6em']);
+  });
+
+  it('휴대폰: 앱 이름은 두 줄까지, 측정 안내(.st-sel)는 파일 요약보다 먼저 다 보이고, 찾기 칸은 글 16px(확대 막음)·자리 글은 더 작게', () => {
+    expect([last('.titlebar .brand', 'white-space', /767px/), last('.titlebar .brand', 'line-height', /767px/)]).toEqual(['normal', '1.15']);
+    expect([last('.st-sel', 'flex-shrink', /759\.98px/), last('.st-sel', 'max-width', /759\.98px/)]).toEqual(['0', '70%']);
+    expect([last('.code-search input', 'font-size', /coarse/), last('.code-search input::placeholder', 'font-size', /coarse/)]).toEqual(['16px', '13px']);
+  });
+});
+
 describe('실제 앱(jsdom): 아주 긴 이름의 파일을 열어 칸마다 전체 글 길과 글 틀 뒤 글', () => {
   it('(나)(다) 파일 하나(경로 꼴 이름·한중일 300자 머리 주석·결합 문자 공구 이름·3천 자 코드 줄) — 덮개·제목 막대·최근 문서·정보 탭의 말줄임 칸은 title에 이름 전부', async () => {
     const app = makeApp();

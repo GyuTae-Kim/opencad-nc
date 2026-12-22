@@ -144,7 +144,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
   ['src/app/panel.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
   // 503차: 맨 바깥 자리 글 규칙이 하나 더(보통 화면 1.4.3 — 흐린 글 색·불투명, tests/app/evidence503) — 1 → 2
-  ['src/app/styles.css', '::placeholder {', 2, 'P10 셈 밖(301·503차) — 대비 높이기 덩이·맨 바깥의 자리 글 색·불투명(CSS 꾸밈 — 입력 칸 아님, a11yprefs301 C10)'],
+  ['src/app/styles.css', '::placeholder {', 3, 'P10 셈 밖(301·503·558차) — 대비 높이기 덩이·맨 바깥의 자리 글 색·불투명, 손가락 기기 찾기 칸 자리 글 크기(CSS 꾸밈 — 입력 칸 아님, a11yprefs301 C10)'],
 ];
 /** src 전체(하위 폴더 포함 .ts·.css)의 re에 걸리는 줄 — 주석 줄도(지시문 git grep과 같게) */
 function grepSrc(re: RegExp): { file: string; line: string }[] {

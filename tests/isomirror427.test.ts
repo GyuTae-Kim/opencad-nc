@@ -88,6 +88,6 @@ describe('427차 대칭(사이클 8)의 X·Y·Z 아닌 축 낱말 — 그림은 
     for (const l of LANGS) for (const m of msgs) expect(translate(m, l), `${l}: ${m}`).not.toMatch(/[가-힣]/);
     expect(translate(ISO('A'), 'en')).toBe("Word 'A' in DIN/ISO G28 (mirror image) is ignored");
     expect(translate(PLAIN('A'), 'en')).toBe("Word 'A' in CYCL DEF 8.1 (mirror image) is ignored");
-    expect(translate(DWELL, 'en')).toBe('There is no F in G04 (dwell), so it is assumed to be 0 seconds.');
+    expect(translate(DWELL, 'en')).toBe('There is no F in G04 (dwell), so it is assumed to be 0 seconds');
   });
 });

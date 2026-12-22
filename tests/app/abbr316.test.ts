@@ -153,7 +153,7 @@ const WORDS: Record<string, readonly string[]> = {
   en: ['feed rate', 'spindle speed', 'tool length offset', 'radius compensation', 'work coordinate system', 'absolute', 'incremental', 'plane', 'polar', 'radius'],
   de: ['Vorschub', 'Spindeldrehzahl', 'Werkzeuglängenkorrektur', 'Werkzeugradiuskorrektur', 'Werkstückkoordinatensystem', 'absolut', 'inkremental', 'Ebene', 'Polarkoordinaten', 'Radius'],
   ja: ['送り速度', '主軸回転数', '工具長補正', '工具径補正', 'ワーク座標系', 'アブソリュート', 'インクレメンタル', '平面', '極座標', '半径'],
-  'zh-CN': ['进给率', '主轴转速', '刀具长度补偿', '刀具半径补偿', '工件坐标系', '绝对', '增量', '平面', '极坐标', '半径'],
+  'zh-CN': ['进给速度', '主轴转速', '刀具长度补偿', '刀具半径补偿', '工件坐标系', '绝对', '增量', '平面', '极坐标', '半径'],
 };
 /** 「판 정보(길이·폭·두께)」 값이 품는 길이·폭·두께 낱말 */
 const LWT_WORDS: Record<string, readonly string[]> = { en: ['length', 'width', 'thickness'], de: ['Länge', 'Breite', 'Dicke'], ja: ['長さ', '幅', '厚さ'], 'zh-CN': ['长度', '宽度', '厚度'] };

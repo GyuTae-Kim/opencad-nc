@@ -688,6 +688,10 @@ body:has(.play-strip:not([hidden])) .toasts {
     height: 38px;
     font-size: 16px;
   }
+  /* 558차: 칸 글 16px(iOS 확대 막음)는 그대로 두고 자리 글만 줄인다 — 390 폭에서 다섯 언어 모두 끝의 「(줄로 가기)」가 잘렸다 */
+  .code-search input::placeholder {
+    font-size: 13px;
+  }
 }
 .code-search .find-count {
   flex: none;
@@ -1594,16 +1598,19 @@ table.grid th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 5px 6px;
+  padding: 5px 4px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
   color: var(--text-dim);
   font-weight: 600;
   text-align: left;
-  white-space: nowrap;
+  /* 558차: 머리 글은 모자랄 때만 낱말에서(독일어 긴 낱말은 붙임표로) 줄을 바꾼다 — 한 줄로 고집해 「Corner radius · tip angle」·「Vorschublänge」 표가
+     패널보다 넓어져 끝 칸(이송 길이·출처)이 화면 밖으로 밀렸다. 칸 좌우 여백도 6 → 4px(td 함께) */
+  word-break: keep-all;
+  hyphens: auto;
 }
 table.grid td {
-  padding: 3px 6px;
+  padding: 3px 4px;
   border-bottom: 1px solid var(--border-faint);
   white-space: nowrap;
   vertical-align: middle;
@@ -1863,8 +1870,10 @@ tr.off td:not(:first-child) {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
+  /* 558차: 측정을 켰을 때의 안내(「측정: 두 점을 누르십시오」)가 다섯 언어 모두 잘렸다 — 할 일을 말하는 칸을 먼저 다 보이고 파일 요약(st-main)이 줄어든다 */
   .st-sel {
-    max-width: 50%;
+    flex-shrink: 0;
+    max-width: 70%;
   }
 }
 /* 186차(WCAG 1.4.10): 낮은 창에서는 시트 머리(47)와 재생 막대(320 폭 95~135)가 시트(256 높이 46% = 51)를 다 써 몸통이 0이었다 — 시트째 굴리고 몸통은 96px에서 멈춘다.
@@ -2029,7 +2038,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .titlebar { flex-wrap: nowrap; height: 44px; min-height: 44px; padding-block: 0; }
   .language-control { flex-basis: 36px; width: 36px; margin-left: 0; }
   .language-trigger { width: 36px; height: 36px; }
-  .titlebar .brand { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+  /* 558차: 390 폭에서 네 언어의 앱 이름(「NC Viewer」·「NCビューア」)이 말줄임표로 잘렸다 — 모자라면 두 줄로(15px × 1.15 × 2 = 34.5 < 44) */
+  .titlebar .brand { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: normal; line-height: 1.15; text-wrap: balance; }
   .titlebar .title-actions { flex-shrink: 0; }
 }
 @media (max-width: 767px) {
@@ -2134,11 +2144,22 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   overflow-wrap: anywhere;
   font-weight: inherit;
 }
+/* 558차: 일본어 「フラットエンドミル」의 끝 글자가 고름 칸 화살표에 가렸다(9.5em) — 칸을 넓힌 만큼 여백 3px와 수 칸의 줄어듦(5.2 → 4.6em까지)으로 표 폭을 지킨다 */
+table.sim-tools th,
+table.sim-tools td {
+  padding-inline: 3px;
+}
 table.sim-tools .select.small {
-  max-width: 9.5em;
+  max-width: 11.5em;
+}
+/* 558차: 출처(「From file」·「ファイルの値」)는 모자라면 줄을 바꾼다 — 끝 칸이라 표가 넓으면 먼저 화면 밖으로 나갔다 */
+table.sim-tools td.dim {
+  white-space: normal;
 }
 table.sim-tools .sim-num .num-input {
-  width: 5.2em;
+  width: 100%;
+  min-width: 4.6em;
+  max-width: 5.2em;
 }
 
 /* 296차(WCAG 2.3.3 — 움직임 줄이기): OS·브라우저의 「동작 줄이기」(prefers-reduced-motion: reduce)를 켠 사용자에게도 읽는 중 진행 막대가 0.18초씩 미끄러졌다 —

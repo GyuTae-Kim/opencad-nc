@@ -67,7 +67,7 @@ describe('language URLs and UI presentation', () => {
     }
     expect(translate('G-code 읽는 중', 'de')).not.toMatch(/^Reading/);
     // 도구 모음(OpenCAD 도구를 모은 쪽)을 도구 막대(toolbar)로 옮긴 말 — 제목 줄 단추 설명(다른 OpenCAD 앱과 같은 말)
-    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('OpenCAD 도구 모음', code))).toEqual(['OpenCAD Tool List', 'OpenCADツールのリスト', 'OpenCAD 工具列表', 'OpenCAD-Toolliste']);
+    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('OpenCAD 도구 모음', code))).toEqual(['OpenCAD tool list', 'OpenCADツールのリスト', 'OpenCAD 工具列表', 'OpenCAD-Toolliste']);
   });
   it('keeps NC homonyms, statements, code words and one term per concept in every catalog (52nd review)', () => {
     const codes = ['en', 'ja', 'zh-CN', 'de'];
@@ -149,13 +149,79 @@ describe('language URLs and UI presentation', () => {
       ['{0}{1} (모두 {2}번)', ['{0}{1} ({2} times in total)', '{0}{1}（全 {2} 回）', '{0}{1}（共 {2} 次）', '{0}{1} (insgesamt {2}-mal)']],
       ['식이 끝났다', ['Unexpected end of expression', '式が途中で終わった', '表达式意外结束', 'Ausdruck endet unerwartet']],
       ['G43.4 공구 끝점 제어는 위치만 그림(회전축 무시)', ['G43.4 tool center point control: only positions are drawn (rotary axes ignored)', 'G43.4 工具先端点制御は位置のみ描画（回転軸は無視）', 'G43.4 刀尖点控制仅绘制位置（忽略旋转轴）', 'G43.4 TCP-Steuerung: nur die Position wird gezeichnet (Drehachsen ignoriert)']],
-      ['열 파일 주소(?open=)가 비어 있습니다.', ['The address of the file to open (?open=) is empty.', '開くファイルのアドレス（?open=）が空です。', '要打开的文件地址（?open=）为空。', 'Die Adresse der zu öffnenden Datei (?open=) ist leer.']],
+      ['열 파일 주소(?open=)가 비어 있습니다.', ['The address of the file to open (?open=) is empty.', '開くファイルのURL（?open=）が空です。', '要打开的文件地址（?open=）为空。', 'Die Adresse der zu öffnenden Datei (?open=) ist leer.']],
     ];
     for (const [ko, values] of want) expect(codes.map((code) => translate(ko, code)), ko).toEqual(values);
     // 경고 글 안에 끼워 쓴 꼴: 실제 해석 경고(경고 되풀이 수·멈춤·1인칭이던 오프셋 경고)
     expect(translate('GOTO 10: N20 블록이 없음 — 멈춤', 'en')).toBe('GOTO 10: no N20 block — stopped');
     expect(translate('G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림', 'de')).toBe('G55-Versatzwert unbekannt — mit demselben Nullpunkt wie G54 gezeichnet');
     expect(translate('THEN 없음', 'zh-CN')).toBe('缺少 THEN');
+  });
+  it('같은 NC 낱말은 자리마다 같은 말로 옮기고, 값에만 붙은 끝점·제목 꼴 대문자가 없다(558차)', () => {
+    // 고치기 전(네 언어 사전 2,101줄씩을 낱말로 훑음): 공구 경로 Werkzeugbahn·ツールパス·tool path, 원형 포켓 Rundtasche·Round pocket, 아랫면 裏面(「뒷면」 背面과 헷갈림 — 가공 쪽은 下面),
+    // 회전축 감기 Drehachsen abwickeln(펴기 — 반대 뜻), 해석을 멈췄습니다 Analyse beendet(끝남), 해석 실패 解釈, 급속 快移·快速移动, 이송 속도 进给率·进给速度, 재생 回放·播放 …
+    // 한 줄: [원문이 이 꼴이면, 언어, 값에 있어야 할 말(null = 보지 않음), 값에 없어야 할 말]
+    const rules: [RegExp, string, RegExp | null, RegExp][] = [
+      [/공구 경로/, 'en', /toolpath/i, /tool path/i],
+      [/공구 경로/, 'de', /Werkzeugweg/, /Werkzeugbahn|Werkzeugpfad/],
+      [/공구 경로/, 'ja', /工具経路/, /ツールパス|ツール経路/],
+      [/공구 경로/, 'zh-CN', /刀具路径|刀具轨迹|路径/, /工具路径/],
+      [/원형 포켓/, 'en', /circular pocket/i, /round pocket/i],
+      [/원형 포켓/, 'de', /Kreistasche|kreisförmige|runde Tasche/, /Rundtasche/],
+      [/아랫면/, 'ja', /下面/, /裏面/],
+      [/뒷면/, 'ja', /背面/, /裏面/],
+      [/회전축.{0,2}감|감기/, 'de', null, /[Aa]bwickel|Rundachse/],
+      [/(?:해석을|읽기를) 멈췄/, 'de', /abgebrochen/, /beendet|angehalten/],
+      [/해석/, 'ja', null, /解釈/],
+      [/해석 경고/, 'en', /analysis warning/i, /pars(?:e|ing)/i],
+      [/해석 경고/, 'ja', /解析の警告/, /解析警告/],
+      [/선반 모드/, 'de', /Drehmodus/, /Drehmaschinenmodus/],
+      [/수직 구멍|수평 구멍|구멍 위치|구멍 중심/, 'de', /[Bb]ohrung/, /Loch(?!kreis|reihe|bild|anzahl)/],
+      [/패널|탭에서|탭의|탭으로/, 'de', null, /Bedienfeld|Registerkarte|-Tab\b/],
+      [/선분/, 'de', null, /Liniensegment/],
+      [/절삭유/, 'de', null, /Kühlschmierstoff/],
+      [/공작물/, 'ja', null, /工作物/],
+      [/공구 호출/, 'ja', null, /工具呼出し/],
+      [/꺼진 가공/, 'ja', /オフの加工/, /オフ加工/],
+      [/급속/, 'zh-CN', null, /快移/],
+      [/이송 속도/, 'zh-CN', null, /进给率/],
+      [/재생/, 'zh-CN', null, /回放/],
+      [/회전축/, 'zh-CN', null, /回转轴/],
+      [/단면/, 'zh-CN', null, /截面/],
+      [/원호|호로/, 'zh-CN', null, /(?<!圆)弧/],
+      [/절삭유|냉각/, 'zh-CN', /切削液/, /冷却液/],
+      [/기울인 작업 평면/, 'zh-CN', null, /倾斜工作平面/],
+      [/컨트롤러|제어기/, 'zh-CN', null, /控制器|控制系统/],
+      [/G-code 형식/, 'ja', /方言/, /形式/],
+      [/G-code 형식/, 'zh-CN', /方言/, /格式/],
+    ];
+    const bad: string[] = [];
+    for (const [term, lang, need, ban] of rules) {
+      const hit = Object.entries(catalogs[lang]!).filter(([key]) => term.test(key) && !key.startsWith('OpenCAD 무료 NC·G-code 뷰어 |'));
+      expect(hit.length, `${lang} ${term}: 걸리는 원문이 없음`).toBeGreaterThan(0);
+      for (const [key, value] of hit) if (ban.test(value) || (need && !need.test(value))) bad.push(`${lang} ${term}: ${key} → ${value}`);
+    }
+    for (const lang of ['en', 'de', 'ja', 'zh-CN'])
+      for (const [key, value] of Object.entries(catalogs[lang]!)) {
+        // 원문에 끝점이 없으면 값에도 없다(줄임말 「Z min.」·「Stk.」·「Nr.」·「No.」 빼고) — 경고 목록에서 끝점 있는 줄과 없는 줄이 섞이던 것
+        if (/[.。]$/.test(value) && !/[.。!?)]$/.test(key) && !/\b(?:min|Stk|Nr|No)\.$/.test(value)) bad.push(`${lang} 끝점: ${key} → ${value}`);
+        // 중국어 글의 가운뎃점은 「·」(일본어 「・」이 섞이던 19줄), 글 속 쉼표는 전각
+        if (lang === 'zh-CN' && /・|[一-鿿],[一-鿿]/.test(value)) bad.push(`zh-CN 문장 부호: ${key} → ${value}`);
+      }
+    // 영어 이름표는 문장 꼴(첫 낱말만 대문자) — 이름(고유 이름·코드·기능 이름 View Cube)은 뺀다
+    const NAME = /\b(?:View Cube|JavaScript|WebGL\d?|WangShi|PGI|XML|Heidenhain|Klartext|Siemens|Sinumerik|Fanuc|Haas|LinuxCNC|OpenCAD|GitHub|Google|Analytics|Sean|Kim|Nuten|Tasche|Code|Tab|Mach|NURBS|Viewer)\b/g;
+    for (const [key, value] of Object.entries(catalogs.en!)) {
+      const rest = value.replace(NAME, '').split(' ').slice(1);
+      if (value.length < 40 && !/[.:—(“"·|]/.test(value) && rest.some((w) => /^[A-Z][a-z]{2,}$/.test(w))) bad.push(`en 제목 꼴: ${key} → ${value}`);
+    }
+    expect(bad).toEqual([]);
+    // 뜻이 거꾸로이던 둘과 화면에서 짝을 이루는 말
+    expect(['회전축 감기', '해석을 멈췄습니다'].map((k) => translate(k, 'de'))).toEqual(['Um Drehachsen wickeln', 'Analyse abgebrochen']);
+    expect(['켜짐', '꺼짐'].map((k) => translate(k, 'zh-CN'))).toEqual(['开启', '关闭']);
+    expect(['원근 투영(누르면 평행)', '평행 투영(누르면 원근)'].map((k) => translate(k, 'zh-CN'))).toEqual(['透视投影（点击切换为平行投影）', '平行投影（点击切换为透视投影）']);
+    // 안내 쪽이 부른 알림 이름은 화면 알림 그대로(영어·일본어 — 숫자 자리만 N)
+    const guide = '예제에는 해석 경고가 없습니다. 경고가 있는 파일은 「해석 경고 N개」 알림이 뜨고, 「정보」 탭의 경고 줄을 누르면 그 코드 줄로 갑니다.';
+    for (const lang of ['en', 'ja']) expect(catalogs[lang]![guide], lang).toContain(catalogs[lang]!['해석 경고 {0}개']!.replace('{0}', 'N'));
   });
   it('translates every piece of a " · "-joined sentence, even when a short pattern would swallow the rest', () => {
     const hangul = /[가-힣]/;
@@ -459,7 +525,7 @@ describe('203~216차 원문의 네 언어 꼴(217차)', () => {
     const fullKeys = new RegExp(`（${KEY}(?: · ${KEY})*）`);
     for (const [key, value] of Object.entries(dict('zh-CN'))) expect(value, key).not.toMatch(fullKeys);
     // 키 줄(시작 화면): 「키 + 기능」마다 기능은 그 원문을 홀로 옮긴 값 그대로(독일어 「Enter virtueller Cursor」만 단축키 창 묶음 제목 Virtueller Cursor와 갈렸다 —
-    // 나머지 일곱은 Gesamtansicht·…·Öffnen). 영어는 줄 전체가 제목 꼴(Fit to View)이라 대소문자만 무시한다
+    // 나머지 일곱은 Gesamtansicht·…·Öffnen). 영어는 대소문자만 무시한다(558차부터 줄도 문장 꼴 — Fit to view)
     const items = KEYS_LINE.split(' · ').map((p) => p.replace(/^(?:키: )?\S+ /, ''));
     expect(items).toEqual(['전체 보기', '표준 뷰', '격자', '재생/멈춤', '가상 커서', '고른 것 지우기', '측정 중 방향 잠금', '열기']);
     for (const code of ['en', 'ja', 'zh-CN', 'de']) {

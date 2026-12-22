@@ -294,7 +294,7 @@ describe('201차: 언어를 바꾼 뒤 알림 영역의 앞 언어 글·열기 �
     const ZH: Record<string, string> = { ': ': '：', ' (': '（', ')': '）' };
     // 224차 앞 꼴(조각마다 번역층이 옮김)과 같은 글 — 중국어만 사이 글 「: 」·「 (」·「)」가 사전 다수 꼴
     expect(cell()).toEqual([parts.map((p) => (lang === 'zh-CN' && ZH[p] ? ZH[p] : translate(p, lang))).join(''), 'sub.h', 1]);
-    if (lang === 'en') expect(err.textContent).toBe(`sub.h: No tool path to draw was found. The program may have no motion commands (G0·G1·L, etc.). (Analysis Warning: Line 3: ${translate(WARN, 'en')})`);
+    if (lang === 'en') expect(err.textContent).toBe(`sub.h: No toolpath to draw was found. The program may have no motion commands (G0·G1·L, etc.). (Analysis warnings: Line 3: ${translate(WARN, 'en')})`);
     expect(HANGUL.test(err.textContent!)).toBe(lang === 'ko');
     if (lang !== 'zh-CN') return;
     // 문서가 열린 뒤의 열기 오류(알림 상자 — 같은 칸): 중국어 → 영어로 바꾸면 원문에서 새 언어로 다시 옮긴다(dom.ts relangToasts — 사이 글도 「：」 → 「: 」)

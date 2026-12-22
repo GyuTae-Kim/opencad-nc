@@ -79,7 +79,7 @@ describe('426차 DIN/ISO D 함수의 빠진 P·G99의 빠진 L·R — 그림(0)�
   it('새 알림 둘은 네 언어로 옮겨진다(한글 0)', () => {
     const msgs = [DMISS('01', 'P02'), TMISS('L·R')];
     for (const l of LANGS) for (const m of msgs) expect(translate(m, l), `${l}: ${m}`).not.toMatch(/[가-힣]/);
-    expect(translate(DMISS('01', 'P02'), 'en')).toBe('There is no P02 value in function D01, so it is assumed to be 0.');
-    expect(translate(TMISS('R'), 'en')).toBe('There is no R value in G99 (tool definition), so it is assumed to be 0.');
+    expect(translate(DMISS('01', 'P02'), 'en')).toBe('There is no P02 value in function D01, so it is assumed to be 0');
+    expect(translate(TMISS('R'), 'en')).toBe('There is no R value in G99 (tool definition), so it is assumed to be 0');
   });
 });
