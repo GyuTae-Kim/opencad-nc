@@ -292,6 +292,10 @@ describe('선반 나사·황삭 사이클의 값(566차 — 손셈)', () => {
     expect(g71('G1').slice(0, 6)).toEqual(['급21.2,2.1', '절17.2,2.1', '절17.2,-19.9', '절17.7,-19.4', '급17.7,2.1', '절13.2,2.1']);
     const g72 = mv(lathe('O1\nG21 G97 G99 S500 M3\nT0101\nG0 X42. Z2.\nG72 W3. R0.5\nG72 P1 Q2 U0.4 W0.1 F0.2\nN1 G0 Z-10.\nG1 X20.\nN2 Z2.\nM30'), 6);
     expect(g72.slice(0, 3)).toEqual(['급21.2,2.1', '급21.2,-0.9', '절10.2,-0.9']);
+    // II형(윤곽 첫 블록에 X·Z 둘 다)도 같은 점에서 잰다 — 층이 I형과 같은 X17.2·13.2
+    const levels = (ns: string): string[] => mv(lathe(`O1\nG21 G97 G99 S500 M3\nT0101\nG0 X42. Z2.\nG71 U4. R0.5\nG71 P1 Q2 U0.4 W0. F0.2\nN1 ${ns}\nG1 Z-20.\nN2 X42.\nM30`), 6).filter((t) => /^급1[37]\.2,2$/.test(t));
+    expect(levels('G0 X20. W0.')).toEqual(['급17.2,2', '급13.2,2']);
+    expect(levels('G0 X20.')).toEqual(['급17.2,2', '급13.2,2']);
     // 여유가 없으면 전과 같은 이동
     const plain = mv(lathe('O1\nG21 G97 G99 S500 M3\nT0101\nG0 X42. Z2.\nG71 U4. R0.5\nG71 P1 Q2 F0.2\nN1 G0 X20.\nG1 Z-20.\nN2 X42.\nM30'), 6);
     expect(plain.slice(0, 2)).toEqual(['급17,2', '절17,-20']);
@@ -314,6 +318,15 @@ describe('선반 나사·황삭 사이클의 값(566차 — 손셈)', () => {
     // F가 함께 있으면 F, 다른 방언의 E는 그대로 읽지 않는다
     expect(h('G92 X.95 Z-1. F.05 E.1').stats.time).toBe(h('G92 X.95 Z-1. F.05').stats.time);
     expect(mv(h('G92 X.95 Z-1. E.0625', 'fanuc'), 5)).toEqual([]);
+  });
+
+  it('Haas 선반이라도 매크로 인수의 E(#8)와 G187의 E(모서리 둥글기 한도)는 이송이 아니다', () => {
+    const h = (body: string): NcProgram => lathe(`(HAAS)\nG21 G97 G99 S500 M3\nT0101\nG0 X50. Z5.\n${body}\nM30\nO9001\nG1 X[#8+10.] Z-1. F0.3\nM99`, { dialect: 'haas' });
+    // #8 = 12 → X22(반지름 11). 이송으로 옮기면 #8이 비어 X10이 된다
+    expect(xz(h('G65 P9001 E12.'))[1]).toEqual([11, -1]);
+    expect(xz(h('G66 P9001 E12.\nG0 X60.\nG67')).slice(-1)).toEqual([[11, -1]]);
+    const t = (body: string): number => h(body).stats.time;
+    expect(t('G1 Z0. F0.2\nG187 P1 E0.01\nG1 Z-10.')).toBe(t('G1 Z0. F0.2\nG1 Z-10.'));
   });
 
   it('G76 A(공구 끝 각)는 회전축이 아니다 — 다른 블록의 A와 B·C는 전처럼 알림', () => {

@@ -2095,13 +2095,6 @@ export class Runner extends NcEmitter {
     if (blk.has[LL] && blk.words === 1 + blk.has[LN]! + blk.has[LP]!)
       this.w.add(`L${fmtWord(blk.val[LL]!)}만 있는 블록은 읽지 않음 — Siemens 부프로그램 부르기 꼴(Siemens 글이면 G-code 형식을 Siemens로 바꿔 읽음)`, line);
     this.integerWords(blk);
-    // 566차: Haas 선반의 E는 F와 같은 이송이다(Haas 선반 프로그래밍 설명서의 주소 낱말 「E FEED RATE, 6 PLACE PRECISION (SAME AS F)」·「Code E and F are equivalent」) —
-    // 전에는 `G92 X Z E.0625`가 F 없는 좌표 설정으로 읽혀 나사가 빠지고 뒤 좌표가 밀렸고, `G32`·`G76 … E`는 앞 이송으로 세거나 시간 0이었다
-    if (blk.has[LE] && !blk.has[LF] && this.lathe && this.dialect === 'haas') {
-      blk.has[LF] = 1;
-      blk.val[LF] = blk.val[LE]!;
-      blk.has[LE] = 0;
-    }
     if (blk.hasG(650) || blk.hasG(660) || blk.hasG(661)) {
       // G65·G66·G66.1 블록의 낱말은 모두 인수(이송·공구로 보지 않는다)
       this.endBlock(blk, line, true);
@@ -2112,6 +2105,14 @@ export class Runner extends NcEmitter {
     if (this.g66?.each && this.stack.length === this.g66.depth && !blk.hasG(670) && !blk.hasM(2) && !blk.hasM(30)) {
       this.endBlock(blk, line, true);
       return this.modalMacroCall(line, this.macroArgs(blk));
+    }
+    // 566차: Haas 선반의 E는 F와 같은 이송이다(Haas 선반 프로그래밍 설명서의 주소 낱말 「E FEED RATE, 6 PLACE PRECISION (SAME AS F)」·「Code E and F are equivalent」) —
+    // 전에는 `G92 X Z E.0625`가 F 없는 좌표 설정으로 읽혀 나사가 빠지고 뒤 좌표가 밀렸고, `G32`·`G76 … E`는 앞 이송으로 세거나 시간 0이었다.
+    // 매크로 인수(G65·G66·G66.1 — 위)와 G187의 E(모서리 둥글기 한도)는 이송이 아니다
+    if (blk.has[LE] && !blk.has[LF] && this.lathe && this.dialect === 'haas' && !blk.hasG(1870)) {
+      blk.has[LF] = 1;
+      blk.val[LF] = blk.val[LE]!;
+      blk.has[LE] = 0;
     }
 
     let motionG = -1;
@@ -5201,7 +5202,8 @@ export class Runner extends NcEmitter {
       } else if (type2) {
         // 단계 축 s(G71 = X → v, G72 = Z → u), 시작점에서 윤곽 시작(A')으로 가는 단계 방향 — I형과 같은 셈
         const s = code === 710 ? 1 : 0;
-        const S: [number, number] = [zs, xs];
+        // 층은 I형과 같이 다듬질 여유만큼 옮긴 점에서 잰다(566차)
+        const S: [number, number] = [zs + dw, xs + du];
         const dir = Math.sign(pts[s]! - S[s]) || -1;
         const plan = g71Type2(pts, S, s, dir, d, e, LATHE_LAYER_MAX, (rapid, u, v) => {
           this.lgo(rapid ? R : F, v, u, line);
