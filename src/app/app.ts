@@ -2224,7 +2224,7 @@ export class NcViewerApp implements PanelHost {
     // 가공 목록에서 고른 것과 같다), 뒤에 없으면 판).
     // 29차(코어 0.26.0 front): 알림 하나가 한 누르기의 판 너머 고르기(첫 인자)와 가장 앞 고르기(e.front)를 함께 받는다 — 판이 있는 장면이면 판 너머,
     // 아니면 가장 앞 면(예전 그대로). 판 너머 고르기는 포켓·홈 뚜껑을 지나간다(applyDoc — 코어 0.27.0 setItemPickThrough)
-    v.onPick((p, e) => this.onPick(this.pickThrough ? p : (e.front ?? null)), { throughTranslucent: true, front: true });
+    v.onPick((p, e) => this.onPick(this.pickThrough ? p : (e.front ?? null), e.pointerType === 'keyboard'), { throughTranslucent: true, front: true });
     v.onMeasure((m) => this.onMeasure(m));
     // 단면 손잡이·키보드 붙잡기(56차 viewer-ui.ts — 코어와 함께 받았다. 받지 못했으면 그것만 없이).
     // 212차: 받지 못했으면 알림 상자에 「가상 커서을(를) 불러오지 못했습니다.」와 「다시 시도」(그 조각만 다시 받아 붙인다 — core.ts loadViewerUi; 전에는 글 없이 빠지고
@@ -2473,9 +2473,11 @@ export class NcViewerApp implements PanelHost {
 
   // ───────────────────────── 고르기·강조 ─────────────────────────
 
-  private onPick(p: Pick3d | null): void {
+  private onPick(p: Pick3d | null, key = false): void {
     const d = this.doc;
     if (!d) return;
+    // 559차: 이송·드릴 선과 겹친 급속을 고르면 그 위에 그려 보이는 선으로(doc-late.ts)
+    if (p) p = docLate().drawnPick(d, this.viewer!, p, key);
     d.pick = p;
     if (!p) {
       this.clearSelection();
@@ -2565,7 +2567,8 @@ export class NcViewerApp implements PanelHost {
     if (d.mpr && !moves) this.selectMprOp(mprOpAtLine(mprOps(d.scene), line));
     d.selLine = line;
     d.selMoves = moves ?? (d.nc && line >= 0 ? lineMoveList(d.nc, line) : []);
-    if (moves === undefined) d.pick = null;
+    // 559차: 3D에서 누른 것(pick)은 고른 이동이 바로 그 이동일 때만 남긴다 — 이동 걷기(← →)·급속 사건 목록은 이동을 주어, 앞에서 누른 급속의 상태·좌표가 새 줄 이름과 함께 남았다
+    if (!moves || (moves.length && moves[0] !== d.pick?.index)) d.pick = null;
     this.updateSegHighlight();
     this.panel.onSelectLine(reveal);
     this.renderStatus();

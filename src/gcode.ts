@@ -2411,9 +2411,7 @@ export class Runner extends NcEmitter {
       else if (m === 9) this.coolant = false;
     }
     if (blk.has[LT]) {
-      this.selTool = Math.round(blk.val[LT]!);
-      // 선반 T0101 = 공구 01·보정 01
-      if (this.lathe && this.selTool >= 100) this.selTool = Math.floor(this.selTool / 100);
+      this.selTool = this.toolOf(Math.round(blk.val[LT]!));
       const tInfo = blk.comments.length ? blk.comments.join(' ') : '';
       if (tInfo) this.addToolInfo(this.selTool, tInfo);
       if (!this.seenM6 && !m6) this.changeTool(this.selTool, line);
@@ -2828,6 +2826,11 @@ export class Runner extends NcEmitter {
     }
   }
 
+  /** 선반 T0101 = 공구 01·보정 01. 559차: 주석의 공구 번호도 같은 셈으로(onComments) */
+  private toolOf(t: number): number {
+    return this.lathe && t >= 100 ? Math.floor(t / 100) : t;
+  }
+
   protected onComments(blk: Block, line: number): void {
     const text = blk.comments.join(' ').trim();
     if (!text) return;
@@ -2840,7 +2843,8 @@ export class Runner extends NcEmitter {
     }
     // 머리말의 공구 목록: (T1 D=6 ...) (TOOL 2 - ...)
     const m = /^\s*(?:T|TOOL)\s*#?\s*(\d+)\b/i.exec(text);
-    if (m && !blk.has[LT]) this.addToolInfo(+m[1]!, text);
+    // 559차: 선반 글의 (T0101 - OD ROUGHING)은 공구 1 — 전에는 T1 옆에 쓰이지 않은 T101이 하나 더 공구 표에 들었다
+    if (m && !blk.has[LT]) this.addToolInfo(this.toolOf(+m[1]!), text);
     this.lastComment = header ? null : { text, line };
   }
 

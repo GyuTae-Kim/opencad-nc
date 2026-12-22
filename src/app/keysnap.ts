@@ -23,6 +23,7 @@
 import type { KeyboardCursorState, KeyboardSnapAnnouncement, KeySnapMessageFn, KeySnapNumberFn, KeySnapText, MeasureHoverSnap, MeasurePoint, Pick3d, Viewer3d } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
 import { translate } from '../../site/i18n-core.mjs';
+import { docLate } from './core';
 import { itemName, lineLabel, moveSummary, mprOps, opLabel, type NcDoc } from './doc';
 import { h } from './dom';
 import { mix, type Mixed } from './filetext';
@@ -243,8 +244,10 @@ export class KeySnap {
     const k = this.core;
     const M = this.msgs;
     const d = this.host.doc;
-    if (a.reason === 'commit') return a.pick && d ? k.keySnapText(M, 'picked', [mixText(pickTarget(d, a.pick).label)]) : k.keySnapText(M, 'pickedNothing');
-    const body = a.pick && d ? k.orderedText(mixText(pickTarget(d, a.pick).label), a.index, Math.max(1, a.count), k.pointText(a.pick.point, num, M), null, M) : k.keySnapText(M, 'noPick');
+    // 559차: 같은 줄의 급속과 겹친 드릴·이송은 고르면 그 선이 되므로(app.ts onPick) 이름도 그것으로
+    const name = (p: Pick3d): string => mixText(pickTarget(d!, docLate().drawnPick(d!, this.host.viewer!, p, true)).label);
+    if (a.reason === 'commit') return a.pick && d ? k.keySnapText(M, 'picked', [name(a.pick)]) : k.keySnapText(M, 'pickedNothing');
+    const body = a.pick && d ? k.orderedText(name(a.pick), a.index, Math.max(1, a.count), k.pointText(a.pick.point, num, M), null, M) : k.keySnapText(M, 'noPick');
     if (a.reason === 'start') {
       const keys = this.host.viewer?.keyboardSnap?.keys;
       return keys ? k.keySnapText(M, 'start', [body, k.keySnapHint(keys, 'pick', true, M)]) : body;

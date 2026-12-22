@@ -503,6 +503,11 @@ export class SimView {
       this.step = null;
       this.stop();
       this.hush();
+      // 559차: 고른 것이 깎인 소재였으면 함께 지운다 — 소재가 사라진 뒤에도 상태 막대·패널 아래 띠에 「깎인 소재 · 좌표」가 남았다
+      if (d?.pick?.id.startsWith('sim-')) {
+        d.pick = null;
+        this.host.selectLine(-1, []);
+      }
     }
     this.host.renderToolbar();
     redrawTab(this.host, this);
@@ -999,6 +1004,10 @@ export class SimView {
     const u = this.last;
     const t = this.sent;
     if (!this.computing() || !t) return null;
+    // 559차: 재생·막대 끌기는 프레임마다 목표를 조금씩 옮겨 늘 「계산 중」이었다 — 소재가 한 프레임 뒤로 따라가는데도 재생 내내 「소재 계산 중 99%」 칩이 떠 있고 깎기 탭 상태 줄은
+    // 「이동 N / M까지 깎았습니다」 대신 「계산하는 중… 99%」였다. 마지막 결과가 그때 목표에 닿았으면 따라가는 중이라 진행을 보이지 않는다. 계산이 밀리면 워커가 닿지 못한 결과를
+    // 0.25초마다 보내므로(runner.ts — reached 거짓) 그때부터 보인다
+    if (u?.reached) return null;
     const goal = t.move + t.frac;
     // 339차(진행 표시): 재생 자리를 앞 계산 자리보다 뒤로 옮기면(뒤로 감기) 워커가 앞 저장점으로 되감아 다시 깎는다 — 옛 결과 자리(새 목표 너머)로 세면 99%를
     // 보였다가 새 첫 결과(저장점부터)에 내려갔다. 새 목표 너머의 옛 자리는 0부터

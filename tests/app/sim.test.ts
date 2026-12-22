@@ -288,6 +288,27 @@ describe('깎기 시뮬레이션 켜고 끄기', () => {
     expect(btn.getAttribute('aria-checked')).toBe('false');
   });
 
+  it('559차: 깎인 소재를 누른 뒤 깎기를 끄면 고른 것도 지운다(사라진 소재의 좌표가 상태 막대에 남지 않게) — 누른 것이 공구 경로면 그대로', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'opencad-sample.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    const sel = (): string => root.querySelector('.st-sel')!.textContent!;
+    const mesh = { kind: 'mesh', id: 'sim-top', index: -1, point: [1, 2, 0] };
+    const move = { kind: 'line', id: 'nc-feed-1', index: 12, point: [1, 2, 0] };
+    for (const [pick, on, off] of [
+      [mesh, /^깎인 소재 · 1, 2, 0$/, /^$/],
+      [move, /^줄 \d+ · .+ · 1, 2, 0$/, /^줄 \d+ · .+ · 1, 2, 0$/],
+    ] as const) {
+      await api.setSim(true);
+      await until(settled);
+      FakeViewer().click(pick, pick);
+      expect(sel()).toMatch(on);
+      await api.setSim(false);
+      expect(sel()).toMatch(off);
+      expect(app.doc!.pick?.id ?? null).toBe(pick === move ? move.id : null);
+    }
+  });
+
   it('재생 자리를 따라 깎고(되감으면 다시), 새 문서를 열면 그 문서로 다시 계산', async () => {
     const { app } = makeApp();
     await open(app, 'opencad-sample.nc', ncSampleProgram());
@@ -969,10 +990,15 @@ describe('깎기 탭', () => {
     const t1 = api.state.sim!.target!;
     reply(null);
     expect([take(), chip()]).toEqual([[s1, upTo(t1)], null]);
-    // ④ 닿은 뒤 목표만 바뀐 계산(재생·한 이동씩): 칩은 전처럼 보이고 알림은 없음
-    app.seekMove(5);
-    expect(chip()?.slice(1)).toEqual([null, null, 'true']);
-    reply(0.5);
+    // ④ 닿은 뒤 목표만 바뀐 계산(재생·한 이동씩): 알림은 없음. 559차: 칩도 소재가 목표마다 바로 닿는 동안은 없고(전에는 재생 내내 「소재 계산 중 99%」),
+    // 밀려서 닿지 못한 결과(워커가 0.25초마다)가 오면 그때 보였다가 닿으면 걷는다
+    for (const k of [3, 4, 5]) {
+      app.seekMove(k);
+      expect([api.state.sim!.computing, chip()]).toEqual([true, null]);
+      if (k < 5) reply(null);
+    }
+    const p5 = reply(0.5);
+    expect(chip()).toEqual([p5, null, null, 'true']);
     reply(null);
     expect([take(), chip()]).toEqual([[s1, upTo(t1)], null]);
     // ⑤ 새 계산(해상도 바꿈): 시작·끝 — 끝나기 전 다시 시작(또 바꿈)은 시작을 다시 내지 않는다

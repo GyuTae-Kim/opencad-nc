@@ -60,6 +60,9 @@ const PANEL = `<?xml version="1.0" encoding="utf-8"?>
  </panel>
 </pgi>`;
 
+// 559차: 고정 사이클 구멍(줄 6 — 드릴 Z2→-10, 급속으로 Z20까지 되돌림)과 같은 자리로 되돌리는 이송(줄 9 → 줄 10 급속)
+const OVERLAP = ['G21 G90 G17', 'T3 M6', 'G0 X0 Y0 Z20', 'G0 X20 Y15', 'S1000 M3', 'G98 G81 X20 Y15 Z-10 R2 F250', 'G80', 'G0 X60 Y15 Z5', 'G1 Z-4 F400', 'G0 Z30', 'M2'].join('\n');
+
 /** 앱 하나를 시험 사이에 다시 쓴다(앱은 창 키 듣기를 떼지 않아, 앱을 새로 만들면 앞 앱도 같은 키를 받아 막는다) */
 let shared: { app: NcViewerApp; root: HTMLElement } | null = null;
 
@@ -624,5 +627,83 @@ describe('204차: 가상 커서가 켜진 동안 L로 지금 방향을 잠그고
     expect(lock()).toBeNull();
     v.canvas.focus();
     v.clearMeasure();
+  });
+});
+
+describe('559차: 겹친 선 고르기와 이동 걷기 — 누른 선·상태 글·코드 줄이 같은 이동', () => {
+  /** 세계 점 p를 옆에서 본 화면에서 마우스로 누른다 */
+  const click = (v: NonNullable<NcViewerApp['viewer']>, p: readonly [number, number, number]): void => {
+    v.setView('front', false);
+    v.fit(false);
+    v.renderNow();
+    const s = v.project(p)!;
+    for (const type of ['pointerdown', 'pointerup']) {
+      const e = new MouseEvent(type, { clientX: s.x, clientY: s.y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerdown' ? 1 : 0 });
+      Object.assign(e, { pointerId: 1, pointerType: 'mouse', isPrimary: true });
+      v.canvas.dispatchEvent(e);
+    }
+  };
+  const status = (root: HTMLElement): string => root.querySelector('.st-sel')!.textContent!;
+
+  it('드릴 선·내려가는 이송을 누르면 겹친 되돌림 급속이 아니라 그 선, 급속만 있는 자리는 급속', async () => {
+    const { app, root, v } = await open('o.nc', OVERLAP);
+    click(v, [20, 15, -5]);
+    expect([app.state().selLine, status(root)]).toEqual([5, '줄 6 · 드릴 · T3 · F250 · 20, 15, -5']);
+    click(v, [20, 15, 10]);
+    expect([app.state().selLine, status(root)]).toEqual([5, '줄 6 · 급속 · T3 · 20, 15, 10']);
+    click(v, [60, 15, 0]);
+    expect([app.state().selLine, status(root)]).toEqual([8, '줄 9 · 직선 이송 · T3 · F400 · 60, 15, 0']);
+    click(v, [60, 15, 20]);
+    expect([app.state().selLine, status(root)]).toEqual([9, '줄 10 · 급속 · T3 · 60, 15, 20']);
+  });
+
+  it('가상 커서: 같은 줄의 드릴·급속은 드릴로 읽고 고르며, Tab으로 돌려 고른 다른 줄의 급속은 그대로', async () => {
+    const { app, root, v, key, live } = await open('o.nc', OVERLAP);
+    const at = (p: readonly number[]): void => {
+      v.setView('front', false);
+      const a = v.project([p[0]! - 8, p[1]!, p[2]! - 6])!;
+      const b = v.project([p[0]! + 8, p[1]!, p[2]! + 6])!;
+      v.zoomToRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), false);
+      v.renderNow();
+      v.canvas.focus();
+    };
+    at([20, 15, -5]);
+    key('Enter');
+    expect(live()).toContain('줄 6 · 드릴 · T3 · F250');
+    key('Enter');
+    expect(live()).toMatch(/^골랐습니다: 줄 6 · 드릴 · T3 · F250$/);
+    expect(status(root)).toMatch(/^줄 6 · 드릴 · T3/);
+    key('Escape');
+    v.fit(false);
+    at([60, 15, 0]);
+    key('Enter');
+    const seen = new Set<string>();
+    for (let i = 0; i < 2; i++) {
+      const line = /줄 (\d+) · (급속|직선 이송)/.exec(live())!;
+      seen.add(line[0]);
+      key('Enter');
+      expect(app.state().selLine).toBe(Number(line[1]) - 1);
+      expect(status(root)).toContain(line[0]);
+      key('Tab');
+    }
+    expect([...seen].sort()).toEqual(['줄 10 · 급속', '줄 9 · 직선 이송']);
+  });
+
+  it('3D에서 선을 누른 뒤 다음·이전 이동을 누르면 상태 막대·패널 아래 띠도 그 이동(앞에 누른 이동의 종류·좌표가 남지 않게)', async () => {
+    const { app, root, v } = await open('o.nc', OVERLAP);
+    click(v, [60, 15, 20]);
+    expect(status(root)).toContain('줄 10 · 급속');
+    app.seekMove(1);
+    app.stepMove(1);
+    const line = app.state().selLine;
+    expect(line).not.toBe(9);
+    expect(app.doc!.pick).toBeNull();
+    expect(status(root)).toMatch(new RegExp(`^줄 ${line + 1} · 이동 \\d+개$`));
+    expect(root.querySelector('.panel')!.textContent).not.toContain('고른 점');
+    // 경로를 다 보이고 다시 누르면 고른 점도 보인다
+    app.seek(null);
+    click(v, [60, 15, 20]);
+    expect(app.doc!.pick?.id).toBe('nc-rapid');
+    expect(root.querySelector('.panel')!.textContent).toContain('고른 점');
   });
 });

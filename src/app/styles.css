@@ -1427,6 +1427,11 @@ table.grid button.linkish {
   cursor: pointer;
   white-space: nowrap;
 }
+/* 559차: 판재 문서의 다섯 탭은 영어·독일어에서 기본 패널 폭(380px)·휴대폰(390px)을 9~34px 넘쳐 마지막 「깎기」 탭 이름이 잘렸다 — 탭이 다섯이면 옆 여백만 줄인다 */
+.panel-tab:nth-child(1):nth-last-child(5),
+.panel-tab:nth-child(1):nth-last-child(5) ~ .panel-tab {
+  padding: 0 9px;
+}
 .panel-tab:hover {
   color: var(--text);
 }
