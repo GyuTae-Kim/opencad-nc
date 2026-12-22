@@ -279,18 +279,18 @@ describe('MPR 해석', () => {
     expect(h[2]!.holes[0]!.dir).toEqual([0, -1, 0]);
   });
 
-  it('윤곽 가공: 요소 범위·깊이(ZA 수 = 윗면에서, @ = 윤곽 Z에서)·보정·거꾸로', () => {
+  it('윤곽 가공: 요소 범위·깊이(ZA 수 = 아랫면에서 잰 높이, @ = 윤곽 Z에서)·보정·거꾸로', () => {
     const k = ops.filter((o) => o.kind === 'contour') as MprContourOp[];
     expect(k[0]!.contour).toBe(1);
     expect(k[0]!.comp).toBe('left');
     expect(k[0]!.tool).toBe(101);
     expect(k[0]!.feed).toBe(5);
     expect(k[0]!.path!.map((p) => [p.x, p.y, p.z])).toEqual([
-      [50, 50, 14],
-      [550, 50, 14],
-      [570, 70, 14],
-      [570, 350, 14],
-      [550, 370, 14],
+      [50, 50, 5],
+      [550, 50, 5],
+      [570, 70, 5],
+      [570, 350, 5],
+      [550, 370, 5],
     ]);
     expect(k[0]!.path![2]!.arc).toBeDefined();
     expect(k[1]!.path!.map((p) => p.z)).toEqual([-2, -2, -2]);

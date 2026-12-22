@@ -2382,7 +2382,7 @@ export class NcViewerApp implements PanelHost {
    * 33차: 수·자릿수·단위 글은 코어가 글 꼴의 둘째 인자로 넘긴다(코어 0.31.0 — 장면을 몰라도 된다)
    */
   private labelFormat(): void {
-    if (this.viewer && this.measureTools) this.viewer.setMeasureFormat(this.measureTools.measureLabelFormat());
+    if (this.viewer && this.measureTools) this.viewer.setMeasureFormat(this.measureTools.measureLabelFormat(undefined, () => !!this.doc?.nc?.lathe));
   }
 
   private setDoc(d: NcDoc): void {
@@ -3309,13 +3309,15 @@ export class NcViewerApp implements PanelHost {
     const d = this.doc;
     const v = this.viewer;
     const on = !!d && !!v && v.measureMode && !this.busy;
-    this.measureBar.hidden = !on;
+    // 564차: 띠가 뜨고 질 때 전체 보기를 다시 맞춘다(재생 띠와 같은 길 — 그림 칸이 띠 위까지로 줄어든다)
+    if (d) docLate().showStrip(v, this.measureBar, on);
+    else this.measureBar.hidden = true;
     if (!on || !d || !v) return;
     // 231차: 조각에 모아 알림 칸(mb-text)에는 바뀐 마디만(putLive — 포인터가 바꾼 MeasureLock 열쇠마다 같은 안내를 다시 넣었다)
     const t = document.createDocumentFragment();
     const late = docLate();
     if (d.measure) {
-      const m = late.measureLines(d.measure, unitLabel(d.scene.units));
+      const m = late.measureLines(d.measure, unitLabel(d.scene.units), d.nc?.lathe);
       t.append(h('b', { class: 'mb-value' }, m.value), h('span', { class: 'mb-sub' }, m.axes));
       // 붙잡은 종류(끝점·가운데 점·중심 — 이름마다 따로 번역되게 조각으로)
       const sp = late.snapPair(d.measure);

@@ -91,7 +91,9 @@ const ARC_STEP = Math.PI / 36;
 const EPS = 1e-9;
 
 const broad = (f: PanelFace): boolean => f === 'top' || f === 'bottom';
-const fmt = (v: number): string => String(Math.round(v * 1000) / 1000 + 0);
+/** 이름·알림에 넣는 길이의 자리(mm 1000 = 셋째, 인치 10000 = 넷째 — 564차, 가공 탭 값 글 fmtNum과 같게). 읽기 시작할 때 파일 단위로 정한다 */
+let nameUnit = 1000;
+const fmt = (v: number): string => String(Math.round(v * nameUnit) / nameUnit + 0);
 const disabledFlag = (v: string | undefined): boolean => ['0', 'false', 'no'].includes((v ?? '').trim().toLowerCase());
 
 /** 한 요소를 해석하지 못함 — 목록에 '해석 실패'로 남긴다 */
@@ -868,6 +870,7 @@ function basePart(format: MprPart['format'], name: string, b: PanelBuilder, head
 
 /** WangShi PGI 글·바이트를 읽는다 */
 export function parsePgi(input: Uint8Array | ArrayBuffer | string, opts: PanelReadOptions = {}): MprPart {
+  nameUnit = 1000;
   const { root, lines, w } = readDocument(input);
   if (root.name.toLowerCase() !== 'pgi') throw new Error(`WangShi PGI 파일의 뿌리 요소가 <pgi>가 아닙니다(<${root.name}>).`);
   const panels = xmlChildren(root, 'panel');
@@ -1098,6 +1101,7 @@ export function parseKdtXml(input: Uint8Array | ArrayBuffer | string, opts: Pane
   const panel = panels[0];
   if (!panel) throw new Error('WangShi XML 파일에 판(<PANEL>)이 없습니다.');
   const inch = !['', '0'].includes((xmlField(panel, 'Inch') ?? '0').trim());
+  nameUnit = inch ? 10000 : 1000;
   const paramsEl = xmlChild(panel, 'Params');
   const nums = new Numbers();
   const variables = readVariables(

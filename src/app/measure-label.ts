@@ -15,16 +15,17 @@
  */
 import type { MeasureFormat } from 'opencad-viewer3d';
 import { translate } from '../../site/i18n-core.mjs';
-import { fmtNum, screenLanguage } from './format';
+import { fmtNum, fmtX, screenLanguage } from './format';
 
 /**
  * 코어 setMeasureFormat에 줄 글 꼴: 화면 언어로 이름표를 옮기고 단위는 코어 단위 글.
  * 294차: 거리·ΔX·ΔY·ΔZ 수는 측정 띠·상태 막대와 같은 앱 수 꼴(fmtNum — mm 셋째·인치 넷째 자리, 끝 0 없음). 전에는 코어 수 꼴(c.num — 장면 크기로 0~6자리,
  * 판재처럼 대각선 1 m 넘는 장면은 둘째 자리)이라 같은 측정이 글상자·그림 저장은 「12.35」, 띠는 「12.345」였고 1e21 넘는 값은 「1e+21」
+ * 564차: 선반 문서(lathe)는 ΔX에 지름 차도(「5(Ø10)」 — 측정 띠·상태 막대와 같게)
  */
-export function measureLabelFormat(lang: () => string = screenLanguage): MeasureFormat {
+export function measureLabelFormat(lang: () => string = screenLanguage, lathe: () => boolean = () => false): MeasureFormat {
   return (m, c) =>
     c.source === 'measure'
-      ? [`${translate('거리', lang())} ${fmtNum(m.distance)}${c.unit ? ` ${c.unit}` : ''}`, ...c.lines.slice(1).map((l) => (l.startsWith('ΔX ') ? `ΔX ${fmtNum(m.dx)}  ΔY ${fmtNum(m.dy)}  ΔZ ${fmtNum(m.dz)}` : l))]
+      ? [`${translate('거리', lang())} ${fmtNum(m.distance)}${c.unit ? ` ${c.unit}` : ''}`, ...c.lines.slice(1).map((l) => (l.startsWith('ΔX ') ? `ΔX ${fmtX(m.dx, lathe())}  ΔY ${fmtNum(m.dy)}  ΔZ ${fmtNum(m.dz)}` : l))]
       : c.lines;
 }

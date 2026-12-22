@@ -128,6 +128,16 @@ describe('563차: 답을 아는 작은 프로그램으로 견준 안전 경고(�
     expect([w('linuxcnc', on), w('fanuc', 'G41 D1\nG1 X10\nG2 X20 I5\nG1 X30\nG40\nG1 Y20')]).toEqual([[], []]);
   });
 
+  it('564차: Siemens도 반경 보정을 원호로 켜거나 끄면 알림(고치기 전 없음) — 직선으로 켜고 끄면 가운데 원호·접근 명령(G247)은 알리지 않음', () => {
+    const w = (body: string): string[] => of(run('siemens', `G71 G90 G17\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5\nG1 Z-1 F100\n${body}\nM30`), 'Siemens는 직선');
+    const on = '6번 줄: 반경 보정을 켜는(G41·G42) 이동이 원호 — Siemens는 직선(G0·G1)이 아니면 알람';
+    expect(w('G41 D1 G2 X10 Y10 I10 J0\nG1 X20\nG40 X30')).toEqual([on]);
+    expect(w('G42 D1 G3 X10 Y10 CR=10\nG1 X20\nG40 X30')).toEqual([on]);
+    expect(w('G41 D1 G1 X10\nX20\nG40 G2 X30 Y-10 I0 J-10')).toEqual(['8번 줄: 반경 보정을 끄는(G40) 이동이 원호 — Siemens는 직선(G0·G1)이 아니면 알람']);
+    expect(w('G41 D1 G1 X10\nG2 X20 I5 J0\nG1 X30\nG40 X40')).toEqual([]);
+    expect(w('G41 D1 G247 DISR=5 DISCL=2 X20 Y10 F100\nG1 X30\nG40 X40')).toEqual([]);
+  });
+
   it('GRBL로 읽는 글의 GRBL 1.1 표에 없는 코드(고치기 전 말없이 그림) — 다른 방언·grblHAL·보내는 프로그램이 받는 M6은 알리지 않음', () => {
     const body = 'G21 G90 G17 G94 G54 G40 G49\nT1 M6\nM3 S1000\nG43 H1 G0 Z5\nG99 G81 X5 Y5 Z-3 R1 F100\nG80\nG0 Z5\nM5\nM30';
     expect(of(run('grbl', `(GRBL)\n${body}`), 'GRBL 1.1')).toEqual(['5번 줄: GRBL 1.1이 받지 않는 G43', '6번 줄: GRBL 1.1이 받지 않는 G81', '6번 줄: GRBL 1.1이 받지 않는 G99']);

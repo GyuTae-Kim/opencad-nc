@@ -51,6 +51,14 @@ describe('측정 글상자 글(순수 — 코어 인자 흉내)', () => {
     expect(measureLabelFormat(() => 'ja')(m, core(0, 'mm', ['거리 50 mm', 'a', 'b']))).toEqual(['距離 50 mm', 'a', 'b']);
   });
 
+  it('564차: 선반 문서는 ΔX에 지름 차도 — 문서를 바꾸면 그릴 때 읽는다, 거리·ΔY·ΔZ는 그대로', () => {
+    let lathe = true;
+    const f = measureLabelFormat(() => 'ko', () => lathe);
+    expect(f(m, core(3, 'mm', LINES))).toEqual(['거리 50 mm', 'ΔX 40(Ø80)  ΔY -30  ΔZ 0']);
+    lathe = false;
+    expect(f(m, core(3, 'mm', LINES))).toEqual(APP);
+  });
+
   it('글을 주지 않은 거리 덧그림(annotation)은 코어 줄 그대로', () => {
     expect(measureLabelFormat(() => 'en')(m, core(3, 'mm', ['50.000 mm'], 'annotation'))).toEqual(['50.000 mm']);
   });

@@ -284,6 +284,10 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
     expect([val(SIDE, '.view:has(> .play-strip:not(.sim-steps):not([hidden])) > .v3d', 'bottom'), val(SIDE, '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['84px !important', undefined]);
     // 562차: 그 밖의 폭도(재생 띠 118px·따라가기 띠 102px + 아래 10px) — 전에는 세로로 긴 경로(선반)의 아래 100px쯤이 390×844와 1280 폭에서 띠 밑. 낮은 창 규칙은 따라가기 띠를 덮지 않는다
     expect([val('', '.view:has(> .play-strip:not([hidden])) > .v3d', 'bottom'), val('', '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['128px !important', '112px !important']);
+    // 564차: 측정 띠도(좁은 화면·터치에서만 보임 — 안내 52px + 아래 10px + 틈) — 전에는 844×390에서 전체 보기로 맞춘 선반 경로의 아래 52px이 띠 밑이라 누를 수 없었다. 재생 띠가 함께면 뒤에 적힌 재생 띠 규칙이 이긴다
+    const at = (s: string): number => rules.findIndex((r) => r.sels.includes(s) && r.d.bottom !== undefined);
+    expect(val('(max-width: 759.98px), (pointer: coarse)', '.view:has(> .measure-bar:not([hidden])) > .v3d', 'bottom')).toBe('70px !important');
+    expect(at('.view:has(> .measure-bar:not([hidden])) > .v3d')).toBeLessThan(at('.view:has(> .play-strip:not([hidden])) > .v3d'));
   });
 });
 
@@ -299,7 +303,20 @@ describe('561차 넓은 창 도구 막대 — 두 줄이 되던 폭에서는 켜
 
   it('563차: 독일어 1090 미만은 휴대폰에서 없어지는 두 단추(원근·PNG 저장)의 글도 접는다(고치기 전 1024 폭 독일어가 두 줄 — 1088px 필요). 접힌 단추의 이름은 aria-label에', () => {
     const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.d.display === 'none' && r.sels.some((s) => s.startsWith('.toolbar:lang(') && s.includes('.wide-only')));
-    expect(rules.map((r) => [r.media, r.sels.join(', ')])).toEqual([['(max-width: 1089.98px)', '.toolbar:lang(de) > .wide-only .lbl']]);
+    expect(rules.map((r) => [r.media, r.sels.join(', ')])).toEqual([
+      ['(max-width: 1089.98px)', '.toolbar:lang(de) > .wide-only .lbl'],
+      ['(min-width: 760px) and (max-width: 879.98px)', '.toolbar:lang(de) > .tb-sep, .toolbar:lang(zh) > .wide-only .lbl'],
+    ]);
+  });
+
+  it('564차: 760~999 폭도 한 줄 — 안쪽 여백은 모든 언어, 글·세로줄은 언어마다 모자란 폭부터(고치기 전 영어는 이 폭 모두, 한국어는 940 아래에서 두 줄 75px — 실제 브라우저로 잼, 834 미만 독일어만 남음)', () => {
+    const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.media.startsWith('(min-width: 760px) and (max-width: ') && r.sels.some((s) => s.startsWith('.toolbar')));
+    expect(rules.map((r) => [r.media.slice(35), r.sels.join(', '), r.d.display ?? r.d['padding-inline']])).toEqual([
+      ['999.98px)', '.toolbar .tbtn', '5px'],
+      ['999.98px)', '.toolbar:is(:lang(en), :lang(ja)) > .wide-only .lbl', 'none'],
+      ['879.98px)', '.toolbar:lang(de) > .tb-sep, .toolbar:lang(zh) > .wide-only .lbl', 'none'],
+      ['819.98px)', '.toolbar > .wide-only .lbl, .toolbar > .tb-sep', 'none'],
+    ]);
   });
 
   it('562차: 독일어 1190 미만·영어 1070 미만은 글을 더 접지 않고 단추 안쪽 여백만 줄인다(고치기 전 1180 폭 독일어·1024 폭 영어가 두 줄)', () => {

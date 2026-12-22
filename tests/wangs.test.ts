@@ -345,6 +345,15 @@ describe('WangShi KDT XML', () => {
   it('인치 판은 단위를 inch로', () => {
     const q = parseKdtXml('<KDTPanelFormat><PANEL><PanelLength>24</PanelLength><PanelWidth>12</PanelWidth><PanelThickness>0.75</PanelThickness><Inch>1</Inch></PANEL></KDTPanelFormat>');
     expect([q.units, q.workpiece!.thickness]).toEqual(['inch', 0.75]);
+    // 564차: 가공 이름의 길이도 인치는 넷째 자리(값 칸은 Ø0.1969인데 이름은 Ø0.197이었다). 판 이름도. 다음에 읽은 mm 파일은 다시 셋째 자리
+    const one = (inch: string): string =>
+      `<KDTPanelFormat><PANEL><PanelLength>24.1875</PanelLength><PanelWidth>12</PanelWidth><PanelThickness>0.7188</PanelThickness><Inch>${inch}</Inch></PANEL><CAD><TypeNo>1</TypeNo><TypeName>Vertical Hole</TypeName><X1>1</X1><Y1>1</Y1><Diameter>0.19685</Diameter><Depth>0.3125</Depth><Enable>1</Enable></CAD></KDTPanelFormat>`;
+    const names = (inch: string): string[] => {
+      const part = parseKdtXml(one(inch));
+      return [part.operations[0]!.label, mprToScene(part).meshes[0]!.name ?? ''];
+    };
+    expect(names('1')).toEqual(['수직 드릴 Ø0.1969 × 0.3125', '판 24.1875×12×0.7188']);
+    expect(names('0')).toEqual(['수직 드릴 Ø0.197 × 0.313', '판 24.188×12×0.719']);
   });
 });
 

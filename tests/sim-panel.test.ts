@@ -40,8 +40,8 @@ const MACROS = [
   `<181 \\FreiFormTasche\\\nEA="2:0"\nTI="6"\n`,
   `<181 \\FreiFormTasche\\\nEA="3:0"\nTI="-5"\n`,
   // 윤곽: 왼쪽 보정(T101 — 지름 모름 → 기본 Ø6), 보정 없음(T102)
-  `<105 \\Konturfraesen\\\nEA="1:0"\nEE="1:1"\nRK="WRKL"\nTNO="101"\nZA="5"\n`,
-  `<105 \\Konturfraesen\\\nEA="4:0"\nEE="4:1"\nRK="NOWRK"\nTNO="102"\nZA="3"\n`,
+  `<105 \\Konturfraesen\\\nEA="1:0"\nEE="1:1"\nRK="WRKL"\nTNO="101"\nZA="14"\n`,
+  `<105 \\Konturfraesen\\\nEA="4:0"\nEE="4:1"\nRK="NOWRK"\nTNO="102"\nZA="16"\n`,
   // 옆면 구멍, 아랫면 구멍(UfluBohr), 엣지 밴딩, 모르는 매크로, 꺼진 구멍
   `<103 \\BohrHoriz\\\nXA="0"\nYA="100"\nZA="9.5"\nDU="8"\nTI="30"\nBM="XP"\n`,
   `<131 \\UfluBohr\\\nXA="500"\nYA="300"\nTI="10"\nDU="15"\n`,
@@ -172,6 +172,16 @@ describe('판재 깎기 — 깊이·폭', () => {
     expect(r.at(475, 120)).toBe(16);
     expect(r.at(475, 123)).toBe(16);
     expect(r.at(475, 124)).toBe(19);
+  });
+
+  it('564차: ZA=0·음수는 관통 — 지나간 자리가 판 바닥까지 깎인다(전에는 윗면 그대로 19), SM="1"은 윗면에서 잰 깊이', () => {
+    const cut = (za: string): number[] => {
+      const g = simulate(panelSimSource(parseMpr(MPR.replace('TNO="102"\nZA="16"', `TNO="102"\n${za}`))));
+      return [g.at(475, 116), g.at(475, 120)];
+    };
+    expect(cut('ZA="0"')).toEqual([19, 0]);
+    expect(cut('ZA="-1"')).toEqual([19, 0]);
+    expect(cut('ZA="3"\nSM="1"')).toEqual([19, 16]);
   });
 
   it('사용자 표로 공구 지름을 바꾸면 보정 거리도 바뀐다(T101 Ø12 → 띠 50 … 62)', () => {
@@ -333,7 +343,7 @@ describe('공구 번호로 뚫는 MPR 드릴(555차)', () => {
   });
 
   it('같은 공구 번호의 윤곽과 한 줄을 쓴다(차례와 상관없이)', () => {
-    const contour = `<105 \\Konturfraesen\\\nEA="4:0"\nEE="4:1"\nRK="NOWRK"\nTNO="11"\nZA="3"\n`;
+    const contour = `<105 \\Konturfraesen\\\nEA="4:0"\nEE="4:1"\nRK="NOWRK"\nTNO="11"\nZA="16"\n`;
     for (const s of [src(DRILL, contour), src(contour, DRILL)]) {
       expect(s.tools.map((t) => [t.key, t.tno])).toEqual([['T11', 11]]);
       expect(s.items.map((i) => (i.type === 'region' ? -1 : i.tool))).toEqual([0, 0]);

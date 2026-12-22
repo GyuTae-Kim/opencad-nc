@@ -173,6 +173,15 @@ describe('562차 재생 띠가 뜨고 질 때의 전체 보기', () => {
       expect(await size(599)).toBe(full / 2);
       app.seek(null);
       expect(await size(727)).toBe(full / 2);
+      // 564차: 측정 띠가 뜨고 질 때도(고치기 전 844×390에서 경로 아래쪽이 띠 밑 — 전체 보기를 눌러도 그대로였다)
+      v.fit(false);
+      app.toggleMeasure(true);
+      const bar = document.querySelector<HTMLElement>('.measure-bar')!;
+      await vi.waitFor(() => expect(bar.hidden).toBe(false), { interval: 1 });
+      expect(await size(657)).toBe(want(657));
+      app.toggleMeasure(false);
+      expect(bar.hidden).toBe(true);
+      expect(await size(727)).toBe(full);
       // 옮기던 카메라(표준 뷰): 끝까지 옮긴다
       const done = v.setView('top', true);
       app.seek(1);

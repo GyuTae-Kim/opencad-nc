@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('측정 알림 수 꼴(61차 — 코어 0.56.0 formatNumber)', () => {
-  const core = (kind: 'x' | 'z' | 'distance' | 'dz', unit: string) => ({ kind, text: '코어 글', digits: 2, unit });
+  const core = (kind: 'x' | 'z' | 'distance' | 'dx' | 'dy' | 'dz', unit: string) => ({ kind, text: '코어 글', digits: 2, unit });
   it('mm는 고정 소수 셋째 자리, 인치는 넷째 — 자리 나눔 쉼표 없이, 작은 음수의 -0은 0', () => {
     const mm = keySnapNumber('mm');
     expect(mm(12.3456, core('x', 'mm'))).toBe('12.346');
@@ -52,6 +52,9 @@ describe('측정 알림 수 꼴(61차 — 코어 0.56.0 formatNumber)', () => {
     const lathe = keySnapNumber('mm', true);
     expect((['x', 'z', 'dz'] as const).map((k) => lathe(25, core(k, 'mm')))).toEqual(['25.000(지름 50.000)', '25.000', '25.000']);
     expect(lathe(25, core('distance', 'mm'))).toBe('25.000 mm');
+    // 564차: 두 점의 X 차에도(Ø20 → Ø30이 「5.000」이었다) — 밀링은 그대로
+    expect((['dx', 'dy'] as const).map((k) => lathe(5, core(k, 'mm')))).toEqual(['5.000(지름 10.000)', '5.000']);
+    expect(keySnapNumber('mm')(5, core('dx', 'mm'))).toBe('5.000');
   });
 });
 

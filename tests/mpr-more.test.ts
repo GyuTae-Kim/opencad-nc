@@ -254,13 +254,13 @@ DU="5"
       [131, 'Drilling from below', 'drillV'],
     ]);
     const [, router, outer, pocket, drill] = p.operations as [unknown, import('../src/mpr').MprContourOp, import('../src/mpr').MprContourOp, import('../src/mpr').MprBoxOp, import('../src/mpr').MprDrillOp];
-    // Router: ZA 수 → 윗면에서 14 아래(Z 5), 보정 없음 / Aussenkonturfraesen: ZA="@0" → 윤곽 Z 그대로, WRKL → 왼쪽 보정
+    // Router: ZA 수 → 아랫면에서 14 높이(564차), 보정 없음 / Aussenkonturfraesen: ZA="@0" → 윤곽 Z 그대로, WRKL → 왼쪽 보정
     expect(router.path!.map((q) => [q.x, q.y, q.z])).toEqual([
-      [20, 20, 5],
-      [60, 20, 5],
-      [60, 60, 5],
-      [20, 60, 5],
-      [20, 20, 5],
+      [20, 20, 14],
+      [60, 20, 14],
+      [60, 60, 14],
+      [20, 60, 14],
+      [20, 20, 14],
     ]);
     expect(router.comp).toBe('none');
     expect(router.tool).toBe(600);
@@ -335,7 +335,7 @@ ZA="7"
       [113, 'Unterflur-Fraesen', 'contour', 'bottom'],
       [113, 'Router from below', 'contour', 'bottom'],
       [113, 'Unterflur-Fraesen', 'contour', 'bottom'],
-      // 가드: 이름이 표에 있으면 번호 113이어도 이름대로(윗면), 105는 전과 같이 윗면에서 아래로
+      // 가드: 이름이 표에 있으면 번호 113이어도 이름대로(윗면에서 내려감 — 면 없음), 105도 같다(ZA는 둘 다 아랫면에서 잰 높이 — 564차)
       [113, 'Konturfraesen', 'contour', undefined],
       [105, 'Router', 'contour', undefined],
     ]);
@@ -350,7 +350,7 @@ ZA="7"
     expect([below!.path!.length, below!.path!.every((q) => q.z === 19), below!.depth, below!.comp, below!.tool, below!.label]).toEqual([5, true, 19, 'left', 800, 'Routing']);
     // "@d" → 윤곽 Z(0)에서 d 위
     expect([at!.path!.every((q) => q.z === 3), at!.depth]).toEqual([true, 3]);
-    expect([named!.path!.every((q) => q.z === 12), named!.depth, top!.path!.every((q) => q.z === 12), top!.depth]).toEqual([true, undefined, true, undefined]);
+    expect([named!.path!.every((q) => q.z === 7), named!.depth, top!.path!.every((q) => q.z === 7), top!.depth]).toEqual([true, 12, true, 12]);
     expect(p.stats).toMatchObject({ contourOps: 5, other: 0 });
     // 장면: 윤곽 가공 선 다섯(쓰지 않은 「윤곽」 선 없음), 아래쪽 윤곽의 깊이 표시는 아랫면(Z 0)에서 경로까지
     const s = mprToScene(p);
@@ -366,7 +366,7 @@ ZA="7"
     // 경로 한 조각(7 → 7)과 깊이 표시(0 → 7)
     expect(zs('mpr-op-0')).toEqual([7, 7, 0, 7]);
     // 윗면 윤곽의 깊이 표시는 전과 같이 윗면(19)에서
-    expect(zs('mpr-op-4')).toEqual([12, 12, 19, 12]);
+    expect(zs('mpr-op-4')).toEqual([7, 7, 19, 7]);
     // 깎기: 아래쪽 윤곽 셋은 「아랫면 가공」으로 빼고 윗면 윤곽 둘만 깎는다
     const src = panelSimSource(p);
     expect(src.skipped.map((k) => [k.op, k.code])).toEqual([

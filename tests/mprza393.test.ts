@@ -79,8 +79,41 @@ describe('MPR 윤곽 깎기 ZA="@d" 깊이 값(393차)', () => {
     expect(read('@')).toEqual({ zs: [19, 19, 19], bad: [] });
   });
 
-  it('가드: @ 없는 ZA(윗면에서 깊이)는 그대로', () => {
-    expect(read('5')).toEqual({ zs: [14, 14, 14], bad: [] });
-    expect(read('T')).toEqual({ zs: [16, 16, 16], bad: [] });
+  it('가드: @ 없는 ZA도 식을 읽는다(564차부터 판 아랫면에서 잰 높이)', () => {
+    expect(read('5')).toEqual({ zs: [5, 5, 5], bad: [] });
+    expect(read('T')).toEqual({ zs: [3, 3, 3], bad: [] });
+  });
+});
+
+// 564차: @ 없는 ZA는 판 아랫면(Z 0)에서 잰 높이(SM="1"이면 윗면에서 잰 깊이). 전에는 늘 윗면에서 잰 깊이로 읽어 관통(ZA=0)이 판 윗면에 그려졌다.
+describe('MPR 윤곽 깎기 ZA의 기준(564차)', () => {
+  const op = (za: string, extra = ''): MprContourOp => {
+    const text = mpr(za).replace(/ZA="[^"]*"\n!/, `${za === '' ? '' : `ZA="${za}"\n`}${extra}!`);
+    return parseMpr(text).operations.find((o) => o.kind === 'contour') as MprContourOp;
+  };
+  const at = (za: string, extra = ''): [number | undefined, number | undefined] => [op(za, extra).path![0]!.z, op(za, extra).depth];
+
+  it('여러 번에 나눠 내려가는 차례(두께 19에 13 → 7 → 1 → -1)가 높이 그대로이고 깊이는 윗면에서', () => {
+    expect(['13', '7', '1', '-1'].map((v) => at(v))).toEqual([
+      [13, 6],
+      [7, 12],
+      [1, 18],
+      [-1, 20],
+    ]);
+  });
+
+  it('ZA=0은 관통(아랫면), 두께와 같으면 윗면(깊이 없음)', () => {
+    expect(at('0', 'SM="0"\n')).toEqual([0, 19]);
+    expect(at('D')).toEqual([19, undefined]);
+  });
+
+  it('SM="1"은 윗면에서 잰 깊이 — 두께 + 10이면 아랫면 밑 10', () => {
+    expect(at('D+10', 'SM="1"\n')).toEqual([-10, 29]);
+    expect(at('5', 'SM="1"\n')).toEqual([14, 5]);
+  });
+
+  it('가드: ZA 없이 TI만 있으면 전처럼 윗면에서 잰 깊이, "@d"는 윤곽 Z에서', () => {
+    expect(at('', 'TI="5"\n')).toEqual([14, 5]);
+    expect(at('@2')).toEqual([17, 2]);
   });
 });

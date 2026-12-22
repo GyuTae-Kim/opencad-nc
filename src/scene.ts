@@ -681,7 +681,7 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
       acc.aabb([0, 0, 0], [wp.length, wp.width, wp.thickness]);
       snap?.straight('mpr-board');
     }
-    meshes.push({ id: 'mpr-board', name: `판 ${fmt(wp.length)}×${fmt(wp.width)}×${fmt(wp.thickness)}`, ...acc.arrays(), color: BOARD_COLOR, group: '공작물', doubleSided: true });
+    meshes.push({ id: 'mpr-board', name: `판 ${fmt(wp.length, part.units)}×${fmt(wp.width, part.units)}×${fmt(wp.thickness, part.units)}`, ...acc.arrays(), color: BOARD_COLOR, group: '공작물', doubleSided: true });
     extendBox(box, 0, 0, 0);
     extendBox(box, wp.length, wp.width, wp.thickness);
   }
@@ -751,7 +751,7 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         meshes.push({
           id: `mpr-op-${oi}`,
           // PGI·XML 이름에는 지름·깊이가 이미 들어 있다
-          name: op.face ? op.label : `${op.label} Ø${fmt(op.diameter)} 깊이 ${fmt(op.depth)}`,
+          name: op.face ? op.label : `${op.label} Ø${fmt(op.diameter, part.units)} 깊이 ${fmt(op.depth, part.units)}`,
           ...acc.arrays(),
           color: op.kind === 'drillV' ? DRILL_V_COLOR : DRILL_H_COLOR,
           group,
@@ -910,6 +910,8 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         diameter: 'diameter' in o ? o.diameter : undefined,
         depth: 'depth' in o ? o.depth : undefined,
         holeCount: 'holes' in o ? o.holes.length : undefined,
+        // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
+        ...(part.format === 'mpr' && (o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
         ...(o.kind === 'edge' && o.thickness !== undefined ? { thickness: o.thickness } : {}),
       })),
       contourCount: part.contours.length,
@@ -984,8 +986,10 @@ export function edgeBandSegments(op: MprEdgeOp, wp: MprWorkpiece | undefined): n
   return out;
 }
 
-function fmt(v: number): string {
-  return String(Math.round(v * 1000) / 1000);
+/** 이름에 넣는 길이(mm 셋째·인치 넷째 자리 — 564차, 화면 글 fmtNum과 같게) */
+function fmt(v: number, units?: string): string {
+  const k = units === 'inch' ? 10000 : 1000;
+  return String(Math.round(v * k) / k);
 }
 
 /** 윤곽 점열(선·호)을 선분 쌍으로 */
