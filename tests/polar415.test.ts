@@ -110,8 +110,9 @@ describe('415차 (나) Siemens 무시하는 값을 못 읽어도 같은 블록�
     ['FA[X]=FOO(3) X10 Y20', FA],
     ['X10 FA[X]=(1,2) Y20', FA],
     ['$TC_DP6[1]=(1,2) X10 Y20', TCDP],
-    ['$P_UIFR[1]=CTRANS(X,10) X10 Y20', UIFR],
-    ['$P_UIFR[1]=CTRANS(X, 10) X10 Y20', UIFR],
+    // 556차: 이동만 적은 `$P_UIFR[1]=CTRANS(X,10)`은 읽게 되어(tests/siemens.test.ts) 회전이 든 꼴로
+    ['$P_UIFR[1]=CTRANS(X,10):CROT(Z,45) X10 Y20', UIFR],
+    ['$P_UIFR[1]=CTRANS(X, 10):CROT(Z, 45) X10 Y20', UIFR],
     ['$MN_FOO=(1,2) X10 Y20', MN],
     ['$MN_FOO=CTRANS(X,10) X10 Y20', MN],
     ['$MN_FOO=CTRANS(X,10):CROT(Z,45) X10 Y20', MN],
