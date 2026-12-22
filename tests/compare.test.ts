@@ -304,6 +304,15 @@ describe('576차: 길은 같고 회전축 각만 다른 프로그램은 같지 �
     expect(places(runAll(comparePaths(read(a, name), read(b, name))))).toEqual([]);
   });
 
+  it('마지막 이동이 절삭이고 그 뒤에 돌기만 하면 — 깎은 각과 끝 각을 모두 본다', () => {
+    const p = (a: number, ...end: string[]): string => text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G1 Z-1. F100', `G0 A${a}.`, 'G1 X13. Y-1.', ...end, 'M30']);
+    expect(turns(cmp(p(0, 'G0 A30.'), p(10, 'G0 A30.')))).toEqual(['A0, A30 → A10, A30']);
+    expect(turns(cmp(p(10, 'G0 A30.'), p(10)))).toEqual(['A10, A30 → A10']);
+    expect(turns(cmp(p(10, 'G0 A30.', 'A10.'), p(10)))).toEqual(['A10, A30, A10 → A10']);
+    // 끝에서 한 방향으로 나눠 돈 것은 같다
+    expect(places(cmp(p(10, 'G0 A20.', 'A30.'), p(10, 'G0 A30.')))).toEqual([]);
+  });
+
   it('공구 끝점 제어(G43.4) 동안 기울기만 다른 동시 가공 — 감기를 켜도, 이어진 자리는 한 곳', () => {
     const p = (k: number): string => text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G43.4 H1', 'G1 Z0 F100', ...[1, 2, 3, 4, 5].map((i) => `X${i * 10}. A${i * 2 + k}. C${i}.`), 'G0 A0 C0', 'G49', 'G0 Z50.', 'M30']);
     const r = runAll(comparePaths(read(p(0), 'a.nc', true), read(p(1), 'a.nc', true)));

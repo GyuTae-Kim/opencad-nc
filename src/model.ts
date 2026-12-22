@@ -925,13 +925,15 @@ const UNIFIED = String.raw`-\d+\s*(?:UN[CFS]?|UNEF|N[CF])\b(?:[\s-]*\d[AB]\b)?`;
 const re = (s: string): RegExp => new RegExp(s, 'i');
 const KIND_NEXT = re(`^[\\s-]*(?:${FLUTES}[\\s.-]*)?(?:DIA|Ø|⌀|${TOOL_KIND})`);
 /** 인치 프로그램의 단위 없는 분수 뒤 공구 이름("1/2 ENDMILL" · "1/4-20 TAP") */
-const FRACTION_NEXT = re(`^[\\s-]*(?:\\d+\\s+)?${TOOL_KIND}`);
+const FRACTION_NEXT = re(`^[\\s-]*(?:${FLUTES}[\\s.-]*|\\d+\\s+)?${TOOL_KIND}`);
 const UNIFIED_NEXT = re(`^${UNIFIED}`);
 const FLUTES_LEFT = re(`^${FLUTES}`);
 const HAS_KIND = re(TOOL_KIND);
 const DIA_KEY = /(?:^|[^A-Z])(?:D|DIA|DIAM|DIAMETER|Ø|⌀)\s*[=:]?\s*$/i;
 /** "DIA. 10 ENDMILL" — 공구 낱말이 함께 있을 때만(프로그램 제목 "FLANGE DIA. 100"은 전처럼) */
 const DIA_DOT = /(?:^|[^A-Z])DIA\.\s+$/i;
+/** "TOOL - 1 DIA. OFF. - 41 LEN. - 1 DIA. - 10." — 칸마다 「이름 - 값」으로 적는 꼴의 지름(공구라는 글이 있을 때만) */
+const DIA_DASH = /(?:^|[^A-Z])DIA(?:M|METER)?\.?\s+-\s+$/i;
 
 /** 공구 주석 속 길이 하나: 값(적힌 단위), 단위, 분수인지, 자리와 앞·뒤 글(가까운 60자 — 수가 아주 많은 긴 주석도 한 번 훑는 일로) */
 interface CommentLength {
@@ -1013,7 +1015,7 @@ export function toolInfoFromComment(text: string, units: 'mm' | 'inch'): { diame
   // T5 H5 D5의 D5는 보정 번호(셋이 같은 수이고 다른 길이가 있을 때만)
   const offset = /(?:^|[^A-Z])T0*(\d+)\s*[,;]?\s*H0*\1\s*[,;]?\s*D0*\1(?![\d.,/])/i.exec(t);
   const isOffset = (c: CommentLength): boolean => !!offset && c.at >= offset.index && c.at < offset.index + offset[0].length;
-  const keyed = all.findIndex((c) => (DIA_KEY.test(c.before) || (tool && DIA_DOT.test(c.before))) && !isOffset(c));
+  const keyed = all.findIndex((c) => (DIA_KEY.test(c.before) || (tool && DIA_DOT.test(c.before)) || ((tool || /\bTOOL\b/i.test(t)) && DIA_DASH.test(c.before))) && !isOffset(c));
   if (keyed >= 0) {
     const c = all[keyed]!;
     const prev = all[keyed - 1];
@@ -1036,8 +1038,10 @@ export function toolInfoFromComment(text: string, units: 'mm' | 'inch'): { diame
     const bare = units === 'inch' ? all.find((c) => c.frac && !c.unit && FRACTION_NEXT.test(c.after)) : undefined;
     const list = [...inch, ...(bare && !inch.includes(bare) ? [bare] : []), ...all.filter((c) => !c.frac && c.unit)].map((c) => ({ c, name: lengthName(c) })).filter((x) => x.name < 2);
     const first = list[0];
-    const sure = first?.name ? list.find((x) => !x.name && KIND_NEXT.test(x.c.after)) : undefined;
-    const c = (sure ?? first)?.c ?? (tool ? all.find((x) => /^\s*(?:DIA(?:M|METER)?|Ø|⌀)(?![A-Z])/i.test(x.after) && !/(?:[A-Z#=]|\bNO\.?\s*|\bTOOL\s*)$/i.test(x.before)) : undefined) ?? all.find((x) => DIA_KEY.test(x.before));
+    // "T3 | 6. BALL ENDMILL | H3" — 칸 처음의 소수점 있는 수 바로 뒤가 공구 이름이면 프로그램 단위의 지름
+    const cell = first ? undefined : all.find((x) => /\|\s*$/.test(x.before) && t.slice(x.at, x.end).includes('.') && KIND_NEXT.test(x.after));
+    const sure = first && (first.name || /^\s*-?\s*(?:SHANK|SHK)\b/i.test(first.c.after)) ? list.find((x) => !x.name && KIND_NEXT.test(x.c.after)) : undefined;
+    const c = (sure ?? first)?.c ?? cell ?? (tool ? all.find((x) => /^\s*(?:DIA(?:M|METER)?|Ø|⌀)(?![A-Z]|\.?\s*-?\s*OFF)/i.test(x.after) && !/(?:[A-Z#=]|\bNO\.?\s*|\bTOOL\s*-?\s*)$/i.test(x.before)) : undefined) ?? all.find((x) => DIA_KEY.test(x.before));
     if (c) diameter = conv(c);
   }
   // 이름: 공구 번호·'키=값' 표기(D=6. CR=0. ZMIN=-5.)를 빼고 남은 글

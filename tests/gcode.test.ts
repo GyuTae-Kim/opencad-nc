@@ -142,6 +142,16 @@ G1 X3`);
       ['10MM DIA 3 FLUTE', 10],
       ['DIA. 10 ENDMILL', 10],
       ['T5 H5 D5 10MM ENDMILL', 10],
+      // 리드 검토: 칸마다 「이름 - 값」으로 적는 꼴(TOOL - 1의 1을 지름으로 읽었다)과 칸을 |로 나눈 꼴
+      ['10. FLAT ENDMILL   TOOL - 1 DIA. OFF. - 41 LEN. - 1 DIA. - 10.', 10],
+      ['TOOL - 1 DIA. OFF. - 41 LEN. - 1 DIA. - 10.', 10],
+      ['TOOL - 1 | 6. BALL ENDMILL | TOOL DIA. - 6.', 6],
+      ['TOOL - 3 DIA. OFF. - 43 LEN. - 3', null],
+      ['T3 | 6. BALL ENDMILL | H3', 6],
+      ['T3 | 2 FLUTE | H3', null],
+      ['T12|8.5 DRILL|H12', 8.5],
+      ['FLANGE DIA. - 100', null],
+      ['6MM SHANK 3MM ENDMILL', 3],
     ];
     const inch: [string, number | null][] = [
       ['1-1/2" FACE MILL', 1.5],
@@ -164,6 +174,11 @@ G1 X3`);
       ['1/2 DIA 4 FL ENDMILL', 0.5],
       ['1/2 DIA. ENDMILL', 0.5],
       ['T05 H05 D05 - 1/2" ENDMILL', 0.5],
+      ['1/2 FLAT ENDMILL TOOL - 1 DIA. OFF. - 41 LEN. - 1 DIA. - .5', 0.5],
+      ['T4 | .201 DRILL | H4', 0.201],
+      ['1/2 4 FLUTE ENDMILL', 0.5],
+      ['3/16 2 FLUTE BALL', 0.1875],
+      ['1/2" SHANK 3/8" DRILL', 0.375],
     ];
     const read = (rows: typeof mm, u: 'mm' | 'inch'): typeof mm =>
       rows.map(([t]) => {
@@ -267,7 +282,6 @@ G1 X3`);
       ['1/4-20 TAP', 0.25],
       ['#10-32 UNF TAP', null],
       ['4" LONG 1/2" DRILL', 0.5],
-      ['1/2" SHANK 3/8" DRILL', 0.5],
       ['1" LOC 1/2" EM', 0.5],
       ['1/2" SHANK DRILL', 0.5],
       ['1/2" LONG DRILL', 0.5],
@@ -280,7 +294,7 @@ G1 X3`);
       ['6mm FLAT ENDMILL', 0.23622],
       ['1/2 ENDMILL', 0.5],
       ['3/8 DRILL', 0.375],
-      ['3/16 2 FLUTE BALL', null],
+      ['3/16 2 FLUTE', null],
       ['T12 D=0.25 - BIT', 0.25],
       ['12/23/2026', null],
       ['12/23/2026 DRILL', null],

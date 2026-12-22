@@ -350,7 +350,8 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
 
 /**
  * 576차: 걸음마다 회전축 각. 처음 각은 0도로 본다(감기와 같게 — 정한 것). 돌지 않는 G92·G52·G10의 회전축 값은 거친 것에 글로 넣는다.
- * 각만 도는 블록은 이동이 아니라 다음 절삭 걸음에(뒤에 절삭이 없으면 마지막 걸음에) 붙는다. 한 방향으로 나눠 돈 것(A45 뒤 A90)은 한 번에 돈 것과 같다
+ * 각만 도는 블록은 이동이 아니라 다음 절삭 걸음에(뒤에 절삭이 없으면 마지막 걸음에) 붙는다. 한 방향으로 나눠 돈 것(A45 뒤 A90)은 한 번에 돈 것과 같다.
+ * 마지막 걸음이 절삭이고 그 뒤에 더 돌면 깎은 각을 거친 각으로 남긴다 — 끝 각만 보면 다른 각에서 깎은 것이 같다고 나온다
  */
 function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId: Map<string, number>): Generator<void> {
   const t = p.turns ?? new Float64Array(0);
@@ -362,9 +363,7 @@ function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId
   let was = id;
   let seen: (number | string)[] = [];
   let q = 0;
-  for (let i = 0; i < s.n; i++) {
-    if (!(i % CHUNK)) yield;
-    const end = i === s.n - 1 ? Infinity : s.last[i]!;
+  const take = (end: number): void => {
     for (; q < t.length && t[q]! <= end; q += TURN_ROW) {
       const v = [t[q + 1]!, t[q + 2]!, t[q + 3]!];
       const code = t[q + 4]!;
@@ -379,15 +378,33 @@ function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId
       }
       id = to;
     }
-    turn[i] = id;
-    if (!s.cut[i] && i < s.n - 1) continue;
+  };
+  /** 지금 각에 이르기까지 거친 것(비운다) */
+  const passed = (): (number | string)[] => {
     if (seen[seen.length - 1] === id) seen.pop();
-    if (seen.length) {
-      const key = seen.join(' ');
-      if (!viaId.has(key)) viaId.set(key, via.push(key) - 1);
-      past[i] = viaId.get(key)!;
-      seen = [];
+    const l = seen;
+    seen = [];
+    return l;
+  };
+  for (let i = 0; i < s.n; i++) {
+    if (!(i % CHUNK)) yield;
+    const cut = s.cut[i];
+    const end = i === s.n - 1;
+    take(end && !cut ? Infinity : s.last[i]!);
+    const at = (turn[i] = id);
+    if (!cut && !end) continue;
+    const list = passed();
+    if (end && cut) {
+      take(Infinity);
+      const more = passed();
+      if (id !== at || more.length) list.push(at);
+      for (const v of more) list.push(v);
+      turn[i] = id;
     }
+    if (!list.length) continue;
+    const key = list.join(' ');
+    if (!viaId.has(key)) viaId.set(key, via.push(key) - 1);
+    past[i] = viaId.get(key)!;
   }
 }
 /** a → b → c가 한 방향으로 곧게 도는가 */
