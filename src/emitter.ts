@@ -495,8 +495,10 @@ export class NcEmitter {
   private rotSign = 1;
   private rotCenter = [0, 0, 0];
   private rotStep = 2;
-  /** 감기를 잠시 끈다(공구 끝점 제어 G43.4 등 — 프로그램 좌표가 이미 공구 끝) */
-  protected rotOff = false;
+  /** 감기를 잠시 끄는 까닭 비트(0 = 감음): 1 공구 끝점 제어(G43.4·TRAORI 등 — 프로그램 좌표가 이미 공구 끝), 2 기울인 작업 평면(G68.2·CYCLE800 — 좌표가 이미 기운 면 위). holdRot */
+  protected rotOff = 0;
+  /** 571차: 직선 축이 움직이는 이송의 F는 직선 길이만 잰다(LinuxCNC) */
+  protected rotFeedLin = false;
   /** 지금 회전 각(도, A·B·C) */
   protected ang = new Float64Array(3);
   /** 다음 이동이 끝날 때의 각(블록에서 정한다. 이동이 쓰면 지운다) */
@@ -1252,15 +1254,33 @@ export class NcEmitter {
     return a[0] !== 0 || a[1] !== 0 || a[2] !== 0;
   }
 
-  /** 직선 축 좌표 p를 각 ang(도)만큼 감는다(out에). C → B → A 차례로 돈다(R = R_A·R_B·R_C) */
-  protected wrapPoint(px: number, py: number, pz: number, ang: ArrayLike<number>, out: number[]): void {
+  /**
+   * 571차: 감기를 끄거나(on) 다시 켠다. 감는 동안의 자리는 직선 축 값이고 끈 동안의 자리는 공작물 위의 점이라, 바뀌는 그때 지금 자리를 옮겨 적는다 —
+   * 전에는 A90에서 G49를 지나면 뒤의 한 축만 적은 이동이 다른 곳으로 뛰었다. 공구는 움직이지 않으므로 이동은 없다
+   */
+  protected holdRot(bit: number, on: boolean): void {
+    const was = this.rotOff;
+    this.rotOff = on ? was | bit : was & ~bit;
+    if (!was === !this.rotOff || !this.rotAxis || this.known !== 7) return;
+    const w = [0, 0, 0];
+    this.wrapPoint(this.pos[0]!, this.pos[1]!, this.pos[2]!, this.ang, w, !!was);
+    for (let a = 0; a < 3; a++) this.pos[a] = w[a]!;
+  }
+
+  /**
+   * 직선 축 좌표 p를 각 ang(도)만큼 감는다(out에). back이면 거꾸로 푼다.
+   * 571차: A → B → C 차례로 돈다(R = R_C·R_B·R_A) — 두 축을 함께 쓰는 흔한 기계는 C 회전 판이 기우는 A(B) 판 위에 있고 공작물은 C 위에 있어, 공작물에서 본 공구는
+   * 기울기가 먼저이고 회전이 나중이다. 전에는 거꾸로(C → B → A)라 A90 C90의 X10 Z10이 (0,-10,10)이었다(그 기계에서는 (10,10,0))
+   */
+  protected wrapPoint(px: number, py: number, pz: number, ang: ArrayLike<number>, out: number[], back = false): void {
     const c = this.rotCenter;
     const q = [px - c[0]!, py - c[1]!, pz - c[2]!];
     const axes = this.rotAxis;
     if (axes)
-      for (let k = 2; k >= 0; k--) {
+      for (let n = 0; n < 3; n++) {
+        const k = back ? 2 - n : n;
         const ax = axes[k]!;
-        const deg = ang[k]!;
+        const deg = back ? -ang[k]! : ang[k]!;
         if (ax < 0 || deg === 0) continue;
         const t = ((this.rotSign * deg) / 180) * Math.PI;
         const cs = Math.cos(t);
@@ -1277,7 +1297,10 @@ export class NcEmitter {
     out[2] = q[2]! + c[2]!;
   }
 
-  /** 회전축이 감긴 이동: 직선 축·각을 함께 고르게 바꾸며 잘게 나눠 넣는다. 시간은 (직선 길이, 각) 합성 길이로 */
+  /**
+   * 회전축이 감긴 이동: 직선 축·각을 함께 고르게 바꾸며 잘게 나눠 넣는다. 시간은 (직선 길이, 각) 합성 길이로 — LinuxCNC 이송은 직선 축이 움직이면 그 길이만
+   * (571차: 「If any of XYZ are moving, F is in units per minute in the XYZ cartesian system」 — 전에는 30 × 40도를 50으로 셌다)
+   */
   private emitRot(kind: number, x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number, arcLen: number): boolean {
     const p = this.pos;
     const a0 = [this.ang[0]!, this.ang[1]!, this.ang[2]!];
@@ -1328,9 +1351,10 @@ export class NcEmitter {
     if (kind === MOVE_RAPID) t = (combined / this.rapidFeed) * 60;
     else {
       const f = this.feed / this.feedDiv;
+      const way = this.rotFeedLin && dlin > 1e-12 ? dlin : combined;
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
-      else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (combined / (f * this.speed)) * 60 : 0;
-      else t = f > 0 ? (combined / f) * 60 : 0;
+      else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (way / (f * this.speed)) * 60 : 0;
+      else t = f > 0 ? (way / f) * 60 : 0;
       if (!(f > 0)) this.noFeed(line);
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
@@ -1348,6 +1372,7 @@ export class NcEmitter {
     let lz = this.mb.lastZ();
     let len = 0;
     let done = 0;
+    const first = this.mb.count;
     const ang = [0, 0, 0];
     for (let k = 1; k <= n; k++) {
       const f = k / n;
@@ -1383,6 +1408,9 @@ export class NcEmitter {
       acc.moveCount++;
       done = k;
     }
+    // 571차: 옆이나 밑에서 본 이동은 화면 Z가 공구 축이 아니라 급속 안전 검사에서 뺀다(43차와 같은 길) — 전에는 축 둘레를 도는 급속마다
+    // 「가장 깊은 절삭보다 아래로 내려감」이 나왔다. Z 둘레만 도는 각은 높이가 그대로라 전처럼 본다
+    if (this.rotAxis!.some((ax, k) => (ax === 0 || ax === 1) && (a0[k] !== 0 || a1[k] !== 0))) this.markFromBelow(first);
     // 이동 한도에 막혔으면 쌓은 조각만큼만 센다(그 뒤로는 이 자리를 읽는 블록이 없다)
     if (done < n) t = (t * done) / n;
     if (kind === MOVE_RAPID) {

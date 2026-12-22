@@ -70,8 +70,8 @@ const PO_HEAD = /^\[\s*([A-Z][A-Z0-9]*)\s*\]\s*=\s*\(/;
 /** 지원하지 않는 사이클(그리지 않음) */
 const UNSUPPORTED_CYCLE = /^(?:POCKET\d|SLOT\d|LONGHOLE|CYCLE7\d|CYCLE9\d|CYCLE6\d+|CYCLE899|CYCLE952|CYCLE930|CYCLE940|CYCLE951|CYCLE99|CYCLE98|CYCLE97|CYCLE96|CYCLE95|CYCLE92|CYCLE90|CYCLE802|CYCLE90\d?|E_\w+|F_\w+)$/;
 
-/** 낱말: mode = 축별 절대·증분(AC·IC), dia = 낱말이 정한 지름(true)·반지름(false — 선반 모드 X·I의 DAC·DIC·RAC·RIC, 45차) */
-type Word = { name: string; value?: number; str?: string; mode?: 'AC' | 'IC'; dia?: boolean };
+/** 낱말: mode = 축별 절대·증분(AC·IC), dia = 낱말이 정한 지름(true)·반지름(false — 선반 모드 X·I의 DAC·DIC·RAC·RIC, 45차), way = 축 값 함수 이름(회전축의 DC·ACP·ACN — 571차) */
+type Word = { name: string; value?: number; str?: string; mode?: 'AC' | 'IC'; dia?: boolean; way?: string };
 /** 29군 지름·반지름 지정(Fundamentals 설명서 6FC5398-1BP40-3BA1, 2013-03 — 8.3.6절 168~170쪽, 표 16-28 500쪽) */
 type Diam = 'DIAMON' | 'DIAM90' | 'DIAMOF' | 'DIAMCYCOF';
 const DIAM_WORDS: ReadonlySet<string> = new Set(['DIAMON', 'DIAM90', 'DIAMOF', 'DIAMCYCOF']);
@@ -643,8 +643,11 @@ class SiemensRunner extends Runner {
       case 'DISPLON':
       case 'GETD':
       case 'RELEASE':
+        return;
       case 'TRAFOOF':
       case 'TRAORI':
+        // 571차: TRAORI 동안의 좌표는 공구 끝이라 회전축으로 감지 않는다(G43.4와 같은 길 — 전에는 그대로 감았다)
+        if (this.rotAxis) this.holdRot(1, kw === 'TRAORI');
         return;
       case 'TRANS':
       case 'ATRANS':
@@ -1140,6 +1143,8 @@ class SiemensRunner extends Runner {
   // ── 프레임 ──
   private setFrame(m: Affine | null): void {
     this.frame = m;
+    // 571차: CYCLE800 동안의 좌표는 기운 면 위라 회전축으로 또 감지 않는다(gcode.ts g682와 같음)
+    this.holdRot(2, !!this.swivel);
     // 361차: CYCLE800 스윙 프레임은 시스템 프레임이라 프로그램 프레임 바깥(사이클 설명서 04/2006판 3-110쪽 — 회전 앞 기준점 = TRANS 꼴)
     const t = this.swivel ? (m ? composeAffine(this.swivel, m) : this.swivel) : m;
     this.progXf = t && !isIdentity(t) ? t : null;
@@ -1733,7 +1738,21 @@ class SiemensRunner extends Runner {
       }
       for (const n of ['A', 'B', 'C']) {
         const w0 = word(n);
-        if (w0?.value !== undefined) b.set(LET(n), w0.value, true);
+        if (w0?.value === undefined) continue;
+        let v = w0.value;
+        if (w0.mode) {
+          // 571차: 회전축의 IC는 지금 각에서, 나머지는 G90·G91과 상관없이 절대 각 — DC 가까운 쪽·ACP + 쪽·ACN - 쪽으로 돌아 그 각에 선다. 전에는 함수를 버려
+          // `A=IC(-45)`가 -45도로, `A=DC(350)`이 350도를 다 돌아 갔다
+          const k = LET(n);
+          const now = this.ang[k]!;
+          const d = (((v - now) % 360) + 360) % 360;
+          if (w0.mode === 'IC') v += now;
+          else if (/^C?DC$/.test(w0.way!)) v = now + (d > 180 ? d - 360 : d);
+          else if (/P$/.test(w0.way!)) v = now + d;
+          else if (/N$/.test(w0.way!)) v = now + (d ? d - 360 : 0);
+          b.axAbs |= 8 << k;
+        }
+        b.set(LET(n), v, true);
       }
       const turn = word('TURN');
       if (turn?.value !== undefined && isArc) b.set(LET('P'), turn.value + 1, true);
@@ -1791,7 +1810,8 @@ class SiemensRunner extends Runner {
     }
 
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
-    const moved = moveAxes !== 0;
+    // 571차: 회전축만 돌아도 이동 블록이다(감는 동안 — MCALL 뒤 `A90`마다 구멍)
+    const moved = moveAxes !== 0 || (!!this.rotAxis && ['A', 'B', 'C'].some((n) => word(n)?.value !== undefined));
     // 528차: 부프로그램 되풀이 P(1~9999 — 검색 요지)는 인수를 넘기는 꼴(PROC_A(5) P3)에도 — 전에는 인수 없는 이름·L 꼴만 P를 읽고 괄호 꼴은 한 번만 했다
     const reps = Math.max(1, Math.round(pRep ?? 1));
     for (const c of calls) {
@@ -2028,6 +2048,7 @@ class SiemensRunner extends Runner {
     }
     let mode: 'AC' | 'IC' | undefined;
     let dia: boolean | undefined;
+    let way: string | undefined;
     const m = (this.lathe ? AXFN_LATHE : AXFN).exec(sc.s.slice(sc.i));
     let v: number;
     if (m) {
@@ -2035,6 +2056,7 @@ class SiemensRunner extends Runner {
       v = this.expr(sc);
       if (!sc.eat(')')) throw new ExprError(') 없음');
       const fn = m[1]!;
+      way = fn;
       mode = fn === 'IC' || fn === 'CIC' || fn === 'DIC' || fn === 'RIC' ? 'IC' : 'AC';
       if (fn === 'DAC' || fn === 'DIC' || fn === 'RAC' || fn === 'RIC') {
         // 블록만의 지름·반지름(174쪽: 축 자리·원호 중심 I·J·K) — 가로 축 X와 그 중심 I·중간점 I1만, 다른 축은 절대·증분으로만
@@ -2054,7 +2076,7 @@ class SiemensRunner extends Runner {
     }
     if (IGNORE_ADDR.has(name)) return;
     if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM)$/.test(name)) {
-      words.push({ name, value: v, mode, dia });
+      words.push({ name, value: v, mode, dia, way });
       return;
     }
     // 처음 보는 이름 = 대입(정의 없이 쓰는 변수로 본다)

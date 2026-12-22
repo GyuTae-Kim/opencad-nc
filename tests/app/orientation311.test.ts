@@ -304,6 +304,10 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
     expect(rules.find((r) => r.media === SIDE && r.sels.join(', ') === `${foot} .state:is(:lang(ja), :lang(zh))`)?.d['font-family']).toBe('Helvetica, Roboto, Arial, var(--font)');
   });
 
+  it('571차: 코드 탭에서 이동 상태 다음 줄(고른 줄)은 5px 내려 둔다 — 고치기 전에는 줄어든 띠 끝에 그 줄 글자의 윗부분만 걸쳐 보였다(844×390은 띠 26, 390×844는 띠 47에 상태 두 줄 40)', () => {
+    expect(val(PHONE_BAR, '.panel-body.code + .panel-foot .state + :not(.state)', 'margin-top')).toBe('5px');
+  });
+
   it('낮은 창의 재생 띠(판재 따라가기 띠는 빼고)는 시각·줄·상태 한 줄 + 단추와 시간 막대 한 줄(고치기 전 네 줄 118px — 844×390 3D 보기 274px의 아래 절반 가까이)', () => {
     const SIDE = '(min-width: 480px) and (max-height: 499.98px)';
     const strip = '.play-strip:not(.sim-steps)';

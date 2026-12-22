@@ -1967,6 +1967,10 @@ tr.off td:not(:first-child) {
   .play-row:lang(de) > .btn.small:first-child > span {
     display: none;
   }
+  /* 571차: 줄어든 아래 띠(844×390은 한 줄, 390×844는 두 줄 남짓) 끝에 다음 줄(고른 줄) 글자의 윗부분만 걸쳐 보였다 — 그 줄을 조금 내려, 굴리면 온전히 보인다 */
+  .panel-body.code + .panel-foot .state + :not(.state) {
+    margin-top: 5px;
+  }
 }
 @media (max-width: 759.98px) {
   .panel {

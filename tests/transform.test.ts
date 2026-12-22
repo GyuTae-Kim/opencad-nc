@@ -198,3 +198,47 @@ describe('570차 LinuxCNC 좌표계 — 설명서 글과 손셈', () => {
     expect(a).toEqual(F('G42 D1 G1 X0 Y-10. F100\nX-30. Y-10.\nX-30. Y-30.\nG40 X-40. Y-40.'));
   });
 });
+
+describe('571차 GRBL·Mach3·Haas에서 뜻이 다른 코드 — 설명서 글과 손셈', () => {
+  const D = (dialect: 'grbl' | 'mach3' | 'haas' | 'fanuc' | 'linuxcnc', b: string): number[][] =>
+    ends(run(`${dialect === 'fanuc' || dialect === 'haas' ? '%\nO1\n' : ''}G21 G90 G17 G94\nG0 X0 Y0\nF100\n${b}\nM30`, { dialect }));
+  const xy = (d: Parameters<typeof D>[0], b: string): number[][] => D(d, b).map((e) => e.slice(0, 2));
+
+  it('G43.1 Z는 GRBL·LinuxCNC에서 공구 길이 값이고 이동이 아니다(전에는 Z-5까지 급속). Fanuc G43.1은 전처럼 이동과 함께', () => {
+    for (const d of ['grbl', 'linuxcnc'] as const) expect(D(d, 'G43.1 Z-5\nG1 X10')).toEqual([[10, 0, 0]]);
+    expect(D('fanuc', 'G43.1 H1 Z-5.\nG1 X10.')).toEqual([[0, 0, -5], [10, 0, -5]]);
+  });
+
+  it('GRBL 조그 $J=는 G1처럼 움직이고 G91·G20·F는 그 줄에만(전에는 말없이 빠져 뒤 이동이 다른 자리에서). F 없는 조그와 $H·$X는 전처럼 넘긴다', () => {
+    const p = run('G21 G90 G17 G94\nG1 X10 F100\n$J=G91 X5 Y5 F500\nX20\n$J=G20 X1 F10\nG1 X0\n$J=X50\n$H\n$X', { dialect: 'grbl' });
+    expect(ends(p).map((e) => e.slice(0, 2))).toEqual([[10, 0], [15, 5], [20, 5], [25.4, 5], [0, 5]]);
+    expect(Array.from(p.moves.feed, r3)).toEqual([100, 500, 100, 254, 100]);
+  });
+
+  it('G10 L2는 GRBL·Mach3에서 G91이어도 절대 값(전에는 앞 값에 더해 X150). Haas는 전처럼 증분', () => {
+    const b = 'G10 L2 P1 X0 Y0\nG10 L2 P2 X100. Y0\nG91\nG10 L2 P2 X50.\nG90\nG55 G1 X0 Y0';
+    expect([xy('grbl', b), xy('mach3', b), xy('haas', b)]).toEqual([[[50, 0]], [[50, 0]], [[150, 0]]]);
+  });
+
+  it('Mach3 G16의 극 중심은 켤 때의 자리(전에는 작업 원점). Fanuc은 전처럼 작업 원점', () => {
+    const b = 'G0 X10. Y10.\nG16\nG1 X10. Y45.\nX10. Y90.\nG15';
+    expect(xy('mach3', b)).toEqual([[10, 10], [17.071, 17.071], [10, 20]]);
+    expect(xy('fanuc', b)).toEqual([[10, 10], [7.071, 7.071], [0, 10]]);
+  });
+
+  it('Mach3 G68은 I가 있을 때만 앞 회전에 더한다(전에는 G91일 때). Fanuc은 전처럼 G91', () => {
+    const b = (g: string): string => `G68 X0 Y0 R30.\n${g}\nG90 G1 X10. Y0`;
+    expect(xy('mach3', b('G68 X0 Y0 I1 R30.'))).toEqual([[5, 8.66]]);
+    expect(xy('mach3', b('G91 G68 X0 Y0 R30.'))).toEqual([[8.66, 5]]);
+    expect(xy('fanuc', b('G91 G68 X0 Y0 R30.'))).toEqual([[5, 8.66]]);
+  });
+
+  it('주 프로그램의 M99 P…는 뒤쪽 N으로 뛰어 이어 그린다(전에는 거기서 끝). 앞쪽 N이거나 P가 없으면 전처럼 한 번만 그리고 알린다', () => {
+    const p = (b: string): NcProgram => run(`%\nO1\nG21 G90\nG1 X5. F100\n${b}\nN70 G1 X0\nM30\n%`, { dialect: 'haas' });
+    const j = p('M99 P70\nG1 X99.');
+    expect([ends(j).map((e) => e[0]), j.warnings.filter((w) => w.includes('M99'))]).toEqual([[5, 0], []]);
+    const back = run('%\nO1\nG21 G90\nN10 G1 X5. F100\nX0\nM99 P10\nG1 X99.\nM30\n%', { dialect: 'haas' });
+    expect([ends(back).map((e) => e[0]), back.warnings.some((w) => w.includes('주 프로그램의 M99'))]).toEqual([[5, 0], true]);
+    expect(p('M99').warnings.some((w) => w.includes('주 프로그램의 M99'))).toBe(true);
+  });
+});
