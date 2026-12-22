@@ -128,17 +128,36 @@ export class GExpr {
   expr(): number {
     let v = this.compare();
     for (;;) {
-      if (this.eat('AND')) v = v !== 0 && this.compare() !== 0 ? 1 : 0;
-      else if (this.eat('OR')) {
-        const b = this.compare();
-        v = v !== 0 || b !== 0 ? 1 : 0;
-      } else if (this.eat('XOR')) v = (v !== 0) !== (this.compare() !== 0) ? 1 : 0;
-      else return v;
+      const op = this.eat('AND') ? 1 : this.eat('OR') ? 2 : this.eat('XOR') ? 3 : 0;
+      if (!op) return v;
+      // 569차: 앞이 거짓이어도 뒤를 읽는다 — 전에는 AND 앞이 거짓이면 뒤 조건을 읽지 않고 남겨 `IF [[거짓] AND [조건]]`이 「읽을 수 없는 블록 — ] 없음」이었다
+      v = this.logic(op, v, this.compare());
     }
   }
 
+  /**
+   * AND(1)·OR(2)·XOR(3). 569차: Fanuc 계열은 32비트 이진수의 비트마다 셈한다(MachMotion 「Macro B Reference Guide」 3.2절 — `12 AND 10` = 8).
+   * 비교 결과(1·0)끼리는 참·거짓 셈과 같은 값이고, LinuxCNC는 전처럼 0이 아니면 참
+   */
+  private logic(op: number, a: number, b: number): number {
+    if (this.env.fanucRounding && Number.isFinite(a) && Number.isFinite(b)) return op === 1 ? a & b : op === 2 ? a | b : a ^ b;
+    const x = a !== 0;
+    const y = b !== 0;
+    return (op === 1 ? x && y : op === 2 ? x || y : x !== y) ? 1 : 0;
+  }
+
+  /** 569차: 마지막으로 읽은 빈 매크로 변수의 글 자리([처음, 끝)) */
+  private vacS = -1;
+  private vacE = -1;
+  /** 569차: p부터 지금 자리까지가 빈 변수(#0 포함) 하나뿐인가 — Fanuc 계열만. 시스템 변수(#1000~)는 앱이 모를 뿐 빈 값이 아니다 */
+  vacant(p: number): boolean {
+    return !!this.env.fanucRounding && this.vacS === p && this.vacE === this.pos;
+  }
+
   private compare(): number {
+    const p = this.pos;
     let v = this.additive();
+    let va = this.vacant(p);
     for (;;) {
       const op = this.s.slice(this.pos, this.pos + 2);
       if (op === 'EQ' || op === 'NE' || op === 'GT' || op === 'GE' || op === 'LT' || op === 'LE') {
@@ -146,9 +165,13 @@ export class GExpr {
         const c = this.s[this.pos + 2];
         if (c === undefined || c === ']') return v;
         this.pos += 2;
+        const q = this.pos;
         const b = this.additive();
         const e = Math.abs(v - b) < 1e-9;
-        v = (op === 'EQ' ? e : op === 'NE' ? !e : op === 'GT' ? v > b : op === 'GE' ? v >= b || e : op === 'LT' ? v < b : v <= b || e) ? 1 : 0;
+        // 569차: Fanuc 매크로 B는 EQ·NE에서만 빈 값과 0을 가른다(#1 = 0이면 `#1 EQ #0`은 거짓 — 설명서 표, 검색 요지). 크고 작음은 빈 값 = 0
+        const same = e && va === this.vacant(q);
+        va = false;
+        v = (op === 'EQ' ? same : op === 'NE' ? !same : op === 'GT' ? v > b : op === 'GE' ? v >= b || e : op === 'LT' ? v < b : v <= b || e) ? 1 : 0;
       } else return v;
     }
   }
@@ -219,8 +242,14 @@ export class GExpr {
       return v;
     }
     if (c === '#') {
-      this.pos++;
-      return this.env.get(this.varRef());
+      const p = this.pos++;
+      const ref = this.varRef();
+      const v = this.env.get(ref);
+      if (v === undefined && typeof ref === 'number' && ref < 1000) {
+        this.vacS = p;
+        this.vacE = this.pos;
+      }
+      return v;
     }
     if ((c >= '0' && c <= '9') || c === '.') return this.number();
     // 함수

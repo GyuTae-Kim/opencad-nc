@@ -106,6 +106,7 @@ const WARN_MARK = '해석 경고';
 /** (마) CSS 가상 요소 글(빈 글 밖) — 「파일 선택자 '글'」: 판정. 표 밖 새 글·표에 있는데 사라진 글은 어김 */
 const CSS_CONTENT: Readonly<Record<string, string>> = {
   "styles .docname:not(:empty)::before '— '": 'G9 꾸밈 — 문서 이름 앞 문장 부호',
+  "styles .panel-body.code + .panel-foot .state + .state::before ' · '": 'G9 꾸밈 — 휴대폰 가로에서 한 줄로 이은 이동 상태 두 토막 사이 문장 부호(569차)',
   "styles .menu button[role='menuitemcheckbox'][aria-checked='true']::before '✓'": 'G8 상태 — 같은 뜻이 항목의 aria-checked',
   "styles .vlist-row.warn .ln::before '▲'": 'G7 뜻 — 같은 칸 맨 앞 그림 칸(role=img) 이름 「해석 경고」(312차 — 아래 상태 셈이 DOM으로 본다)',
   'styles .language-list button[aria-checked="true"]::after \'✓\'': 'G10 site-kit 언어 메뉴 상태 — aria-checked',

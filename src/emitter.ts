@@ -811,7 +811,7 @@ export class NcEmitter {
   /** 마지막으로 넣은 이동(출력 좌표) */
   protected lastSeg: LastSeg | null = null;
   /** 예약한 모서리 다듬기: 앞 이동(i)의 끝 모서리를 다음 직선·원호 이송과 잇는다 */
-  private corner: { kind: CornerKind; size: number; line: number; plane: number; i: number; feed?: number; label: string; linesOnly: boolean } | null = null;
+  private corner: { kind: CornerKind; size: number; line: number; plane: number; i: number; feed?: number; label: string; linesOnly: boolean; alt?: number } | null = null;
 
   /**
    * 바로 앞 이동(직선·원호 이송)의 끝 모서리를 다음 직선·원호 이송과 둥글리기·모따기로 잇게 예약한다. 다음 이동을 넣을 때 앞 이동 끝을
@@ -819,8 +819,9 @@ export class NcEmitter {
    * 증분 좌표의 기준이 바뀌지 않는다. 원호의 중심도 그대로). size는 프로그램 단위(좌표 변환의 배율을 곱한다), 0이면 모서리 그대로.
    * linesOnly(Heidenhain CHF·DIN/ISO G24 — 두 직선 사이에만 쓰는 모따기)면 원호와 만나는 모서리는 그대로 둔다.
    * 작업 평면 밖으로 움직이는 모서리(나선 포함)·앞뒤 요소보다 큰 값은 경고하고 모서리 그대로 둔다.
+   * alt(569차): size가 앞뒤 요소보다 클 때 대신 쓰는 값(소수점 없는 G-code 값의 최소 입력 단위)
    */
-  protected requestCorner(kind: CornerKind, size: number, line: number, plane: number, label: string, feed?: number, linesOnly = false): void {
+  protected requestCorner(kind: CornerKind, size: number, line: number, plane: number, label: string, feed?: number, linesOnly = false, alt?: number): void {
     this.corner = null;
     if (!(size > 0)) return;
     const seg = this.lastSeg;
@@ -838,7 +839,7 @@ export class NcEmitter {
       return;
     }
     const scale = this.outXf ? affinePlane(this.outXf, plane).scale : 1;
-    this.corner = { kind, size: size * scale, line, plane, i: seg.i, label, linesOnly, ...(feed !== undefined && feed > 0 ? { feed } : {}) };
+    this.corner = { kind, size: size * scale, line, plane, i: seg.i, label, linesOnly, ...(feed !== undefined && feed > 0 ? { feed } : {}), ...(alt !== undefined ? { alt: alt * scale } : {}) };
   }
 
   /**
@@ -892,8 +893,12 @@ export class NcEmitter {
       this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
       return -1;
     }
-    const d = c.kind === 'round' ? c.size * Math.tan(th / 2) : c.kind === 'chamferLeg' ? c.size : c.size / (2 * Math.cos(th / 2));
-    if (d > l1 * (1 + 1e-9) + 1e-9 || d > l2 * (1 + 1e-9) + 1e-9) {
+    // 모서리에서 접점까지 = 값 × 이 비율
+    const per = c.kind === 'round' ? Math.tan(th / 2) : c.kind === 'chamferLeg' ? 1 : 1 / (2 * Math.cos(th / 2));
+    const big = (q: number): boolean => q > l1 * (1 + 1e-9) + 1e-9 || q > l2 * (1 + 1e-9) + 1e-9;
+    if (c.alt !== undefined && big(c.size * per)) c.size = c.alt;
+    const d = c.size * per;
+    if (big(d)) {
       this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);
       return -1;
     }
@@ -932,7 +937,8 @@ export class NcEmitter {
     const A = cornerElem(seg.s[a0]!, seg.s[a1]!, P[a0]!, P[a1]!, arcOf(seg.arc));
     const B = cornerElem(P[a0]!, P[a1]!, E[a0]!, E[a1]!, arcOf(arcIdx));
     if (!A || !B) return -1;
-    const cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, c.size);
+    let cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, c.size);
+    if (!cut.ok && cut.reason === 'too-big' && c.alt !== undefined) cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, (c.size = c.alt));
     if (!cut.ok) {
       if (cut.reason === 'reverse') this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
       else if (cut.reason === 'too-big') this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);

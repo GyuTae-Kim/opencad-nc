@@ -126,6 +126,7 @@ const HIDE: Readonly<Record<string, readonly [media: string, other: string]>> = 
   '.coarse-only': [NOT_COARSE, '손가락 안내 줄 — 같은 글이 풍선 글(title)·aria-describedby'],
   '.tbtn .lbl': [PHONE_BAR, '휴대폰 막대 글 — aria-label·풍선 글'],
   '.toolbar .wide-only': [PHONE_BAR, '넓은 전용 단추 — 「보기 설정」 메뉴(311차)·키(F7 등)'],
+  '.play-row:lang(de) > .btn.small:first-child > span': [PHONE_BAR, '독일어 재생 단추 줄의 첫 단추 글 「Anfang」(569차 — 단추가 두 줄이 되던 것) — 그림은 그대로, 이름은 풍선 글(title) 「Zum Anfang」'],
   '.view:has(> .measure-bar:not([hidden])) > .notice-bar:not(:focus-within)': ['(max-width: 759.98px), (pointer: coarse)', '재는 동안의 판단 띠(565차 — 그림 아래쪽 53px을 덮었다) — 측정을 마치면 그대로 돌아오고, 같은 선택은 정보 탭 「기계·읽기 설정」. 초점이 안에 있으면 접지 않음'],
   '#app.no-doc .toolbar': [PHONE_BAR, '문서 없는 막대 — 쓸 수 없는 단추뿐'],
 };
