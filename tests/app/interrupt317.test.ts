@@ -136,6 +136,9 @@ const LIVE_SITES: readonly Site[] = [
   ['I21', 'src/app/measure-lock.ts', "h('span', { 'aria-live': 'off' }, t)", 'off', '가상 커서가 켜진 동안 잠금 글 조각(두 번 읽지 않게)', '지킴'],
   // 유입 ④-1: 「주소로 열기」 상자의 받지 않는 주소 글(사용자가 「열기」를 누른 그때만)
   ['I22', 'src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 'alert', '주소로 열기 실패(넣은 주소를 받지 않음 — 빈 값·깨진 주소·http 다른 사이트) · 주소를 고쳐 다시 열기·취소', '지킴 — 하던 일 실패(사용자가 누른 그때)'],
+  // 575차: 견주기 탭 — 사용자가 고른 파일을 읽고 견주는 단계·결과(탭을 그릴 때 한 번)와 오가는 차이의 차례
+  ['I23', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 'alert', '견줄 파일 읽기 실패(사용자가 고른 그때)만 alert, 단계·결과는 status · 그만두기·견주기 끄기·다른 파일', '지킴 — 하던 일 실패'],
+  ['I24', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 'status', '몇째 차이인지(이전·다음·목록을 누른 그때)', '지킴'],
 ];
 /** 알림 칸 꼴이 든 코드 줄 */
 const LIVE_LINE = /aria-live|'alert'|role: 'status'/;

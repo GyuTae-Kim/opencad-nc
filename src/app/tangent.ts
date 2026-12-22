@@ -27,7 +27,8 @@
  */
 import type { SnapSegment } from 'opencad-viewer3d';
 import { pushAll } from '../arrays';
-import { MOVE_ARC, PLANE_AXES, type NcSplines } from '../model';
+import { toFrame } from '../affine';
+import { MOVE_ARC, PLANE_AXES, bentArcOf, type NcBentArcs, type NcSplines } from '../model';
 import type { OutlineForm, PanelSnapTable } from '../scene';
 import { playPosition, type NcDoc } from './doc';
 import type { NcCompSnap } from './protocol';
@@ -121,6 +122,8 @@ export interface ArcShape {
   sweep: number;
   /** 장면이 이 호를 나눈 각(라디안 — 토막 하나가 도는 각). 없으면 문서의 나누기 각(판재 구멍 테두리·둥근 사각 포켓 모서리처럼 다를 때 — 17차) */
   step?: number;
+  /** 575차: 기운 평면의 호(감긴 각·기울인 작업 평면 — bentShape)의 평면 축. 있으면 s·e·cu·cv가 그 축으로 읽은 좌표다(affine.ts toFrame) */
+  frame?: readonly number[];
 }
 
 /** 시작·끝·평면 축·중심·중심각으로 모양을 만든다. 중심각이 없으면(직선) null */
@@ -131,10 +134,53 @@ export function shapeOf(s: readonly number[], e: readonly number[], a0: number, 
   return { s, e, a0, a1, a2, cu, cv, r0, r1, t0: Math.atan2(s[a1]! - cv, s[a0]! - cu), sweep };
 }
 
-/** 원호 이동 i의 모양. 원호가 아니거나 중심각이 없으면 null */
+/** 호 모양 g의 좌표 → 화면 좌표 */
+export const arcWorld = (g: ArcShape, q: V3): V3 => (g.frame ? ([...toFrame(g.frame, q, false)] as V3) : q);
+/** 화면 좌표 → 호 모양 g의 좌표 */
+const local = (g: ArcShape, p: ArrayLike<number>): ArrayLike<number> => (g.frame ? toFrame(g.frame, [p[0]!, p[1]!, p[2]!], true) : p);
+
+const bentCache = new WeakMap<NcBentArcs, (ArcShape | null)[]>();
+
+/**
+ * 575차: 직선 조각으로 나눈 원호(감긴 각·기울인 평면 — NcBentArcs) b의 처음 모양. 평면 축은 중심 → 시작점, 법선, 그 둘에 수직인 쪽이라
+ * 그 좌표에서는 G17 원호와 같다. 토막은 이동 하나씩이다(step)
+ */
+function bentShape(nc: SnapMoves, b: number): ArcShape | null {
+  const t = nc.bentArcs!;
+  let all = bentCache.get(t);
+  if (!all) bentCache.set(t, (all = []));
+  const had = all[b];
+  if (had !== undefined) return had;
+  const at = (a: Float64Array, i: number): V3 => [a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!];
+  const n = t.moves[b]!;
+  const [s, e, c, z] = [at(nc.moves.points, t.move[b]!), at(nc.moves.points, t.move[b]! + n), at(t.center, b), at(t.normal, b)];
+  const v = s.map((x, k) => x - c[k]!);
+  const h = v.reduce((q, x, k) => q + x * z[k]!, 0);
+  const u = v.map((x, k) => x - h * z[k]!);
+  const l = Math.hypot(...u);
+  let g: ArcShape | null = null;
+  if (l > 0) {
+    const [x, y, w] = u.map((q) => q / l) as V3;
+    const frame = [x, z[1] * w - z[2] * y, z[0], y, z[2] * x - z[0] * w, z[1], w, z[0] * y - z[1] * x, z[2]];
+    const [ls, le, lc] = [s, e, c].map((p) => toFrame(frame, p, true));
+    g = shapeOf(ls!, le!, 0, 1, 2, lc![0]!, lc![1]!, t.sweep[b]!);
+    if (g) {
+      g.step = Math.abs(g.sweep) / n;
+      g.frame = frame;
+    }
+  }
+  all[b] = g;
+  return g;
+}
+
+/** 원호 이동 i의 모양(575차: 나눈 원호의 조각이면 그 처음 원호). 원호가 아니거나 중심각이 없으면 null */
 export function arcShape(nc: SnapMoves, i: number): ArcShape | null {
   const m = nc.moves;
-  if (!(i >= 0 && i < m.count) || m.kind[i] !== MOVE_ARC) return null;
+  if (!(i >= 0 && i < m.count)) return null;
+  if (m.kind[i] !== MOVE_ARC) {
+    const b = bentArcOf(nc.bentArcs, i);
+    return b < 0 ? null : bentShape(nc, b);
+  }
   const ai = m.arc[i]!;
   const a = nc.arcs;
   if (ai < 0 || ai >= a.sweep.length) return null;
@@ -152,7 +198,7 @@ export function shapeAt(g: ArcShape, f: number): V3 {
   q[g.a0] = g.cu + r * Math.cos(t);
   q[g.a1] = g.cv + r * Math.sin(t);
   q[g.a2] = g.s[g.a2]! + (g.e[g.a2]! - g.s[g.a2]!) * f;
-  return q;
+  return arcWorld(g, q);
 }
 
 /**
@@ -174,7 +220,7 @@ export function arcCurve(g: ArcShape): Curve {
       d[g.a0] = dr * Math.cos(t) - r * sw * Math.sin(t);
       d[g.a1] = dr * Math.sin(t) + r * sw * Math.cos(t);
       d[g.a2] = dz;
-      return d;
+      return arcWorld(g, d);
     },
     d2: (f) => {
       const t = g.t0 + sw * f;
@@ -182,7 +228,7 @@ export function arcCurve(g: ArcShape): Curve {
       const d: V3 = [0, 0, 0];
       d[g.a0] = -2 * dr * sw * Math.sin(t) - r * sw * sw * Math.cos(t);
       d[g.a1] = 2 * dr * sw * Math.cos(t) - r * sw * sw * Math.sin(t);
-      return d;
+      return arcWorld(g, d);
     },
   };
 }
@@ -198,13 +244,14 @@ function shapeTangent(g: ArcShape, f: number): V3 | null {
   d[g.a2] = g.e[g.a2]! - g.s[g.a2]!;
   const l = Math.hypot(d[0], d[1], d[2]);
   if (!(l > 1e-12)) return null;
-  return [d[0] / l, d[1] / l, d[2] / l];
+  return arcWorld(g, [d[0] / l, d[1] / l, d[2] / l]);
 }
 
 /** 점 p에서 원호까지 가장 가까운 자리(f)와 거리: 각으로 f를 구하되 여러 바퀴(중심각 2π 넘음 — 나선)면 바퀴마다 보고, 두 끝도 본다 */
 export function shapeNearest(g: ArcShape, p: ArrayLike<number>): { f: number; dist: number } {
   const sw = Math.abs(g.sweep);
-  const ang = Math.atan2(p[g.a1]! - g.cv, p[g.a0]! - g.cu) - g.t0;
+  const at = local(g, p);
+  const ang = Math.atan2(at[g.a1]! - g.cv, at[g.a0]! - g.cu) - g.t0;
   const d = (((g.sweep >= 0 ? ang : -ang) % TAU) + TAU) % TAU;
   const fs = [0, 1];
   const turns = Math.min(4096, Math.ceil(sw / TAU));
@@ -393,11 +440,12 @@ export function panelArcsAt(arcs: readonly (ArcShape | null)[], a: ArrayLike<num
   for (let i = 0; i < arcs.length && out.length < limit; i++) {
     const g = arcs[i];
     if (!g) continue;
+    const q = local(g, a);
     const z0 = g.s[g.a2]!;
     const z1 = g.e[g.a2]!;
-    if (a[g.a2]! < Math.min(z0, z1) - 4 * tol || a[g.a2]! > Math.max(z0, z1) + 4 * tol) continue;
-    const s = near(g.s, a, tol);
-    const e = near(g.e, a, tol);
+    if (q[g.a2]! < Math.min(z0, z1) - 4 * tol || q[g.a2]! > Math.max(z0, z1) + 4 * tol) continue;
+    const s = near(g.s, q, tol);
+    const e = near(g.e, q, tol);
     if (s) out.push({ move: i, end: 0 });
     if (e) out.push({ move: i, end: 1 });
     if (s || e) continue;
@@ -408,6 +456,13 @@ export function panelArcsAt(arcs: readonly (ArcShape | null)[], a: ArrayLike<num
     }
   }
   return out;
+}
+
+/** 575차: 첫 점 a에 닿는 나눈 원호(감긴 각·기울인 평면) — 원호 번호는 첫 조각의 이동 번호(재생 한도도 그 번호로) */
+function bentArcsAt(nc: SnapMoves, a: ArrayLike<number>, maxAngle: number): ArcEnd[] {
+  const t = nc.bentArcs;
+  if (!t) return [];
+  return panelArcsAt(Array.from({ length: t.count }, (_, b) => bentShape(nc, b)), a, maxAngle).map((e) => ({ ...e, move: t.move[e.move]! }));
 }
 
 /** 접선과 커서 아래 점에서 그 곡선까지 거리(원호·스플라인 가운데 가까운 곡선을 고른다) */
@@ -600,11 +655,11 @@ function segmentMove(nc: SnapMoves, s: SnapSegment): number {
   return s.kind === 'line' && PATH_SET.test(s.id) && s.index >= 0 && s.index < nc.moves.count ? s.index : -1;
 }
 
-/** NC 이동 i의 시작이나 끝이 a인지(축마다 tol 안) */
-function atMoveEnd(nc: SnapMoves, i: number, a: ArrayLike<number>, tol: number): boolean {
+/** NC 이동 i(나눈 원호면 이어진 n개)의 시작이나 끝이 a인지(축마다 tol 안) */
+function atMoveEnd(nc: SnapMoves, i: number, a: ArrayLike<number>, tol: number, n = 1): boolean {
   const p = nc.moves.points;
   const o = i * 3;
-  return near(p.subarray(o, o + 3), a, tol) || near(p.subarray(o + 3, o + 6), a, tol);
+  return near(p.subarray(o, o + 3), a, tol) || near(p.subarray(o + 3 * n, o + 3 * n + 3), a, tol);
 }
 
 /** 원호 모양 g(번호 i)가 첫 점 a를 끝이 아닌 자리로 지나면 그 자리(가운데 점 0.5, 그 밖 'on'과 가장 가까운 f), 아니면 null */
@@ -636,14 +691,18 @@ function ncFirstCurves(nc: SnapMoves, f: FirstPoint, maxAngle: number): FirstCur
       for (const e of ce) if (!ends.some((o) => o.move === e.move)) ends.push(e);
       continue;
     }
-    const i = segmentMove(nc, s);
-    if (i < 0 || atMoveEnd(nc, i, a, tol)) return null;
+    let i = segmentMove(nc, s);
+    // 575차: 나눈 원호의 조각이면 그 원호 — 조각끼리 만나는 점은 이동이 바뀌는 꼭짓점이 아니다
+    const b = bentArcOf(nc.bentArcs, i);
+    if (b >= 0) i = nc.bentArcs!.move[b]!;
+    if (i < 0 || atMoveEnd(nc, i, a, tol, b < 0 ? 1 : nc.bentArcs!.moves[b])) return null;
     moves.add(i);
   }
   const splines: SplineHit[] = [];
   for (const i of moves) {
-    if (nc.moves.kind[i] === MOVE_ARC) {
-      const e = innerEnd(arcShape(nc, i), i, a, maxAngle, tol);
+    const g = arcShape(nc, i);
+    if (g) {
+      const e = innerEnd(g, i, a, maxAngle, tol);
       if (e) ends.push(e);
       continue;
     }
@@ -702,7 +761,7 @@ function firstCurves(src: SnapMoves | PanelSnapTable, first: ArrayLike<number> |
     const known = [...arcEndsAt(src, a), ...arcMidsAt(src, a)];
     const n = src.moves.count;
     const comp = src.comp ? panelArcsAt(compArcs(src.comp), a, maxAngle).map((e) => ({ ...e, move: n + e.move })) : [];
-    return { ends: [...known, ...arcsOnAt(src, a, maxAngle, new Set(known.map((e) => e.move))), ...comp], shape: ncShape(src), order: ncOrder(src), splines: splinesAt(src, a), by: 'coords' };
+    return { ends: [...known, ...arcsOnAt(src, a, maxAngle, new Set(known.map((e) => e.move))), ...bentArcsAt(src, a, maxAngle), ...comp], shape: ncShape(src), order: ncOrder(src), splines: splinesAt(src, a), by: 'coords' };
   }
   const bySeg = f && panelFirstCurves(src, f, maxAngle);
   if (bySeg) return bySeg;

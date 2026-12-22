@@ -71,6 +71,9 @@ const BETWEENS: Row[] = [
   // 574차: 표 CSV의 줄 칸(파일 글 · 수 — 코드 탭과 같은 꼴)·STL 머리 80바이트(파일 속 영어 글 — 화면 글 아님)
   ['src/app/export-data.ts', '`${at.file} · ${at.local}`', 1, '둠 — CSV 줄 칸 「파일 · 줄」'],
   ['src/app/export-data.ts', '`OpenCAD NC viewer - stock (${unitLabel(', 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
+  // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
+  ['src/app/compare-ui.ts', '${fileText(this.file.name)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
+  ['src/app/compare-ui.ts', '`${NC_DIALECT_NAMES[nc.dialect]} · ${nc.units}`', 1, '둠 — 형식 · 단위(정보 탭 꼴)'],
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
   // 473차: 셋째 — 「읽지 않은 파일」 알림의 이진 까닭(unreadWhy — 같은 사전 틀)
   ['src/app/app.ts', '}: ${BINARY_MESSAGE}`', 3, '사전 틀 — 「{0}: 글 파일이 아닌 …」(값이 꼴을 정함)'],
@@ -147,14 +150,15 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 14줄·두 보간 사이 38줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 14줄·두 보간 사이 40줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
     // 473차: 조각 글 19 → 20·두 보간 사이 34 → 35(app.ts unreadWhy 이진 까닭 한 줄 — 「bin.join(', ')」·「{0}: 글 파일이 아닌 …」)
     // 517차: 조각 글 20 → 14(이름 목록 일곱 줄이 filetext.ts fileList 한 줄로)
     // 574차: 두 보간 사이 36 → 38(export-data.ts CSV 줄 칸·STL 머리)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([14, 38]);
+    // 575차: 두 보간 사이 38 → 40(compare-ui.ts 오류·형식 줄)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([14, 40]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

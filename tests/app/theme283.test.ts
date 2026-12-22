@@ -437,7 +437,7 @@ describe('(마) 고른 테마·시스템 테마·다른 탭', () => {
 });
 
 describe('정적 글 — 테마 바뀜 길 한 곳·쥔 색 0', () => {
-  it('뷰어에 테마를 넘기는 곳 applyThemeUi 하나, 시스템 테마 듣개 하나, storage 듣개가 테마 열쇠를 읽음, 앱 JS가 고대비·대비 질의·계산된 색을 쥐지 않음, 인라인 색은 공구 견본뿐', () => {
+  it('뷰어에 테마를 넘기는 곳 applyThemeUi 하나, 시스템 테마 듣개 하나, storage 듣개가 테마 열쇠를 읽음, 앱 JS가 고대비·대비 질의·계산된 색을 쥐지 않음, 인라인 색은 공구·견주기 견본뿐', () => {
     const bad: string[] = [];
     const app = read('src/app/app.ts');
     if ((app.match(/viewer\?\.setTheme\(/g) ?? []).length !== 1) bad.push('app.ts viewer?.setTheme( 부르는 곳이 하나가 아님');
@@ -455,7 +455,8 @@ describe('정적 글 — 테마 바뀜 길 한 곳·쥔 색 0', () => {
       if (/getComputedStyle\([^)]*\)\.(color|backgroundColor|borderColor|fill|stroke)\b/.test(src)) bad.push(`${f} 계산된 색을 읽어 쥠`);
       if (/\.style\.(color|background|backgroundColor|borderColor)\s*=/.test(src)) bad.push(`${f} 인라인 색을 씀`);
       const inl = (src.match(/style: `[^`]*(background|color)/g) ?? []).length;
-      if (inl !== (f === 'src/app/panel-info.ts' ? 1 : 0)) bad.push(`${f} h() 인라인 색 ${inl}곳`);
+      // 575차: compare-ui.ts 하나 = 빠진 길·더해진 길 견본(3D 보기의 두 길과 같은 색 — 테마와 무관)
+      if (inl !== (f === 'src/app/panel-info.ts' || f === 'src/app/compare-ui.ts' ? 1 : 0)) bad.push(`${f} h() 인라인 색 ${inl}곳`);
     }
     const css = read('src/app/styles.css');
     if (/prefers-color-scheme/.test(css)) bad.push('styles.css가 prefers-color-scheme 미디어를 씀(테마는 data-theme 하나로)');

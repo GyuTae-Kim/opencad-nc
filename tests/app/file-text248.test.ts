@@ -517,6 +517,8 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/aim.ts': 1,
     // 유입 ④-1: 시작 화면 「주소로 열기」 단추(아이콘 + 앱 원문 — 파일 열기·예제 열기와 같은 꼴) 18 → 19
     'src/app/app.ts': 19,
+    // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘)
+    'src/app/compare-ui.ts': 1,
     'src/app/dom.ts': 2,
     'src/app/measure-lock.ts': 1,
     'src/app/measure-track.ts': 1,
@@ -526,7 +528,7 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/sim.ts': 1,
   };
 
-  it('HTML로 넣는 자리 33줄(9파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
+  it('HTML로 넣는 자리 34줄(10파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
     const seen: Record<string, number> = {};
     const bad: string[] = [];
     for (const p of tsFiles('src'))

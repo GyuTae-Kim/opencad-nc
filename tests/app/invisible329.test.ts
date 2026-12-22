@@ -405,7 +405,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 유입 ④-1: 다른 사이트 받기 실패의 날 글(화면에는 사이트 이름 든 원문)·주소로 열기 상자 조각 받기 실패(단축키 창 꼴) — 날 오류 값 그대로 3 → 5
   // 유입 ④-2: 공유용 HTML 조각 받기 실패(단축키 창 꼴) 5 → 6
   // 574차: 내보내기 조각 받기 실패(같은 꼴) doc-late.ts 0 → 1
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'doc-late.ts': 1, 'panel.ts': 1, 'protocol.ts': 1 }],
+  // 575차: 견주기 조각 받기 실패(같은 꼴) panel-info.ts 0 → 1
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'doc-late.ts': 1, 'panel-info.ts': 1, 'panel.ts': 1, 'protocol.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

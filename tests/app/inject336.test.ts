@@ -490,6 +490,8 @@ const SINKS: Record<string, number> = {
   'src/app/aim.ts': 1,
   // 유입 ④-1: 시작 화면 「주소로 열기」 단추(고정 아이콘 link + 앱 원문) 18 → 19
   'src/app/app.ts': 19,
+  // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘 — icon(ic), 부르는 곳 둘이 글자 그대로)
+  'src/app/compare-ui.ts': 1,
   'src/app/dom.ts': 2,
   'src/app/measure-lock.ts': 1,
   'src/app/measure-track.ts': 1,
@@ -557,7 +559,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 33줄(9파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 6(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 6(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

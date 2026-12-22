@@ -2390,6 +2390,8 @@ export class NcViewerApp implements PanelHost {
   private setDoc(d: NcDoc): void {
     this.stopPlay();
     dropDocToasts();
+    // 575차: 앞 문서를 견주던 해석 워커도 끝낸다
+    if (d !== this.doc) this.doc?.compare?.drop();
     this.doc = d;
     // 294차: 길이 글 자리(인치 문서 넷째 — 화면 글을 키보드 알림·제어기 관례와 같게)는 그리기 전에
     setLengthUnits(d.scene.units);
@@ -2433,11 +2435,13 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 문서의 장면과 보기 상태를 뷰어에 올린다(cam을 주면 그 카메라를 지킨다, 552차: dir만 주면 그 방향으로 전체 보기) */
-  private applyDoc(d: NcDoc, cam: ReturnType<Viewer3d['getCamera']> | null, dir: ReturnType<Viewer3d['getCamera']> | null = null): void {
+  applyDoc(d: NcDoc, cam: ReturnType<Viewer3d['getCamera']> | null, dir: ReturnType<Viewer3d['getCamera']> | null = null): void {
     const v = this.viewer;
     if (!v) return;
     // 깎기 시뮬레이션이 켜져 있으면 문서 장면 + 소재 그물(sim.ts)
-    const scene = this.sim?.sceneFor(d) ?? d.scene;
+    const base = this.sim?.sceneFor(d) ?? d.scene;
+    // 575차: 견주는 동안은 빠진 길·더해진 길을 덧그린다(compare-ui.ts)
+    const scene = d.compare?.overlay(base) ?? base;
     v.setScene(scene, { keepView: !!cam });
     this.syncSceneIssues();
     // 판재: 반투명 판 너머 고르기(측정·누르기)가 판 안 포켓·홈 그물에서 멈추게(코어 0.24.0 — 그림은 그대로, setScene이 겉모습을 비우므로 장면마다).
@@ -2496,6 +2500,7 @@ export class NcViewerApp implements PanelHost {
       this.clearSelection();
       return;
     }
+    if (d.compare?.pick(p)) return;
     if (p.section || p.id.startsWith('sim-')) {
       // 단면 잘린 면(원본 번호 −1)·깎인 소재 그물: 줄 고르기·강조는 하지 않는다
       this.setHighlight([]);
@@ -3288,18 +3293,30 @@ export class NcViewerApp implements PanelHost {
    * 판단 띠 자신은 넣지 않아 고리가 없고(옮겨도 크기는 그대로), 판단 띠는 옮긴 자리를 재어 알림은 그 위로.
    * 189차: 깎기 조각이 붙인 판재 따라가기 띠(simStrip — 붙기 전 null)도 재생 띠와 같은 자리로 잰다
    * 193차: 측정 띠 위 잠깐 알림(띠 상자 밖 — 띠 rect에 들지 않아 판단 띠가 알림 글을 덮었다)도 글이 있을 때만 측정 띠 다음에(빈 알림은 1화소 클립)
+   * 575차: 알림은 창이 아니라 3D 보기의 아래 가운데에 — 휴대폰에서 창 아래에 떠 시트(가로는 옆 패널)의 「CSV로 저장」 같은 단추를 여러 초 덮었다. 시트를 끝까지 키워
+   * 3D 보기가 거의 없으면(96px 밑) 전처럼 창 아래
    */
   private liftToasts(): void {
     const vh = window.innerHeight;
     const f = this.mlock?.flash;
+    const v = this.viewEl.getBoundingClientRect();
+    const put = (k: string, x: number, none = '0px'): void => document.body.style.setProperty(k, x > 0 && x < Infinity ? `${Math.round(x)}px` : none);
+    const room = v.height >= 96;
+    // 시트 위의 3D 보기에서는 띠도 창 가운데보다 위에 있을 수 있다
+    const mid = (room ? Math.min(vh, v.top + v.bottom) : vh) / 2;
+    // 문서가 없으면(3D 보기가 숨어 폭 0) 창 가운데
+    put('--toast-x', v.width && v.left + v.width / 2, '50%');
+    put('--toast-w', v.width, '100vw');
     let top = Infinity;
     for (const el of [this.playStrip.el, this.simStrip, this.measureBar, f?.textContent ? f : null, this.noticeBar]) {
-      if (el === this.noticeBar) this.viewEl.style.setProperty('--notice-clear', Number.isFinite(top) ? `${Math.max(0, Math.round(this.viewEl.getBoundingClientRect().bottom - top + 10))}px` : '0px');
+      if (el === this.noticeBar) this.viewEl.style.setProperty('--notice-clear', Number.isFinite(top) ? `${Math.max(0, Math.round(v.bottom - top + 10))}px` : '0px');
       if (!el || el.hidden) continue;
       const r = el.getBoundingClientRect();
-      if (r.height > 0 && r.bottom > vh / 2 && r.top < top) top = r.top;
+      if (r.height > 0 && r.bottom > mid && r.top < top) top = r.top;
     }
-    document.body.style.setProperty('--toast-clear', Number.isFinite(top) ? `${Math.max(0, Math.round(vh - top + 8))}px` : '0px');
+    // 3D 보기 아래에 상태 막대(60px 안쪽)보다 큰 것 = 시트
+    if (room && vh - v.bottom > 60) top = Math.min(top, v.bottom);
+    put('--toast-clear', vh - top + 8);
   }
 
   /**

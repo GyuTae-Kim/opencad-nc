@@ -1373,9 +1373,10 @@ table.grid button.linkish {
   font-size: 17px;
   font-weight: 700;
 }
+/* 575차: 가로로는 3D 보기의 가운데(앱이 잰 --toast-x)에, 그 폭(--toast-w) 안에 — 옆 패널의 단추를 덮지 않게 */
 .toasts {
   position: fixed;
-  left: 50%;
+  left: var(--toast-x, 50%);
   bottom: max(calc(38px + env(safe-area-inset-bottom, 0px)), var(--toast-clear, 0px));
   z-index: 80;
   display: flex;
@@ -1383,7 +1384,7 @@ table.grid button.linkish {
   align-items: center;
   gap: 6px;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(var(--toast-w, 100vw) - 24px);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -1789,6 +1790,63 @@ tr.off td:not(:first-child) {
 .warn-list.job-files {
   padding-left: 0;
   list-style: none;
+}
+/* 575차 견주기 탭. 견본은 3D 보기의 두 길과 같은 색·선 꼴(compare-ui.ts) */
+.cmp-key {
+  display: inline-block;
+  width: 26px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.cmp-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 8px -10px 0;
+  padding: 6px 10px;
+  border: solid var(--border);
+  border-width: 1px 0;
+  background: var(--bg-toolbar);
+}
+/* 575차: 차이를 오가는 줄은 목록을 굴려도 보이게 붙이고, 키보드 초점을 덮지 않게 그 높이(앱이 잰다)만큼 띄워 굴린다.
+   휴대폰 시트(몸통 200px쯤)와 낮은 창에서는 두 프로그램의 줄(226px까지)이 목록을 다 덮으므로 붙이지 않는다 */
+@media (min-width: 760px) and (min-height: 500px) {
+  .cmp-nav {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+  }
+  .cmp-list button {
+    scroll-margin-top: var(--cmp-nav, 0px);
+  }
+}
+#cmp-here {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.cmp-what {
+  margin: 0;
+}
+.cmp-lines {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.cmp-sign {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: 700;
+}
+.cmp-lines .ln {
+  color: var(--text-dim);
+}
+.cmp-lines .tx {
+  font-family: var(--mono);
+}
+.warn-item[aria-current='true'] {
+  background: var(--accent-soft);
 }
 /* 260차(WCAG 1.4.10): 안내 줄의 파일 이름(잇지 않은 파일·찾지 못한 프로그램)이 길면 패널 몸통이 가로로 굴렀다 — 낱말이 줄보다 길 때만 끊는다 */
 .hint {
@@ -2488,7 +2546,9 @@ table.sim-tools .num-err {
   .panel-tab.active,
   .vlist-row.sel,
   .vlist-row.sel .ln,
-  .vlist-row.sel .tx {
+  .vlist-row.sel .tx,
+  .warn-item[aria-current='true'],
+  .warn-item[aria-current='true'] .ln {
     background: Highlight;
     color: HighlightText;
   }
@@ -2508,6 +2568,7 @@ table.sim-tools .num-err {
     text-decoration: underline;
   }
   .swatch,
+  .cmp-key,
   .aim-reticle,
   .sec-handle {
     forced-color-adjust: none;

@@ -14,7 +14,21 @@ import type { TrackMark } from './measure';
 // doc-late.ts로 옮겼다(판단 띠 조각 — 첫 화면 JS에서 뺌, 앱·패널은 core.ts docLate()로 부른다)
 import type { MprPayload, NcJobInfo, NcKind, NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
-export type PanelTab = 'code' | 'tools' | 'info' | 'ops' | 'vars' | 'sim';
+export type PanelTab = 'code' | 'tools' | 'info' | 'ops' | 'vars' | 'sim' | 'cmp';
+
+/** 575차: 다른 프로그램과 견주기(compare-ui.ts CompareView — 켤 때 받는 조각). 켠 동안만 문서에 붙는다 */
+interface DocCompare {
+  /** 장면에 빠진 길·더해진 길을 덧그린다(app.ts applyDoc) */
+  overlay(s: Scene3d): Scene3d;
+  /** 덧그린 길을 눌렀으면 그 차이로 가고 참 */
+  pick(p: Pick3d): boolean;
+  /** 탭 몸통 */
+  render(body: HTMLElement): void;
+  /** 읽고 견준다(다시 읽은 뒤에도) */
+  start(): Promise<void>;
+  /** 도는 일을 멈추고 결과를 놓는다 */
+  drop(): void;
+}
 
 export interface NcDoc {
   /** 파일 이름 */
@@ -58,6 +72,8 @@ export interface NcDoc {
   panelTab: PanelTab;
   /** 520차: 정보·깎기 탭의 긴 목록마다 「… n개 더 보기」로 이어 보인 수(doc-late.ts moreList — 탭을 다시 그려도 그대로) */
   shown?: Record<string, number>;
+  /** 575차: 켠 견주기(없으면 탭도 덧그림도 없다) */
+  compare?: DocCompare;
 }
 
 export function createDoc(name: string, size: number, res: ParseResult, ncOptions: NcOpenOptions = {}): NcDoc {
@@ -153,7 +169,7 @@ export function emptyProgramParts(res: Pick<ParseResult, 'scene' | 'job' | 'nc' 
 }
 
 /** 문서 종류별 패널 탭 */
-export function panelTabs(d: Pick<NcDoc, 'kind'>): [PanelTab, string][] {
+export function panelTabs(d: Pick<NcDoc, 'kind' | 'compare'>): [PanelTab, string][] {
   if (isPanelKind(d.kind))
     return [
       ['ops', '가공'],
@@ -167,6 +183,7 @@ export function panelTabs(d: Pick<NcDoc, 'kind'>): [PanelTab, string][] {
     ['tools', '공구'],
     ['info', '정보'],
     ['sim', '깎기'],
+    ...(d.compare ? ([['cmp', '견주기']] as [PanelTab, string][]) : []),
   ];
 }
 

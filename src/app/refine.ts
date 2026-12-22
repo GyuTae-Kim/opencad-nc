@@ -30,12 +30,12 @@
  */
 import type { MeasureSnapOptions, SnapRefineFaceInput, SnapRefineInput, SnapSegment } from 'opencad-viewer3d';
 import { maxOf, minOf } from '../arrays';
-import { MOVE_ARC, ncPathSetId } from '../model';
+import { MOVE_ARC, bentArcOf, ncPathSetId } from '../model';
 import type { PanelSnapTable } from '../scene';
 import { closestToRay, footsFrom, nearestOn, type Curve, type V3 } from './curve';
 import { dist3, intersectSides, lineSide, type Side } from './intersect';
 import { g1CurvePieces } from './g1curve';
-import { arcCurve, arcShape, compArcs, compPiecesOf, panelArcsOf, pointTol, shapeChords, shapeNearest, shapeOf, type ArcShape } from './tangent';
+import { arcCurve, arcShape, arcWorld, compArcs, compPiecesOf, panelArcsOf, pointTol, shapeChords, shapeNearest, shapeOf, type ArcShape } from './tangent';
 import { splineCurve, splineNearest, splineOfMove } from './spline';
 import { moveSnapPoints, panelCenters, panelSnapPoints, type ArcCenters, type SnapMoves } from './snap';
 
@@ -76,7 +76,7 @@ function arcSide(g: ArcShape, ends: Ends, point: readonly number[], maxAngle: nu
   const f0 = shapeNearest(g, point).f;
   const s: V3 = [g.s[0]!, g.s[1]!, g.s[2]!];
   const e: V3 = [g.e[0]!, g.e[1]!, g.e[2]!];
-  const side: Side = { c: arcCurve(g), lo: Math.max(0, f0 - 2 / n), hi: Math.min(1, f0 + 2 / n), key, ends: [s, e], dist: (p) => shapeNearest(g, p).dist };
+  const side: Side = { c: arcCurve(g), lo: Math.max(0, f0 - 2 / n), hi: Math.min(1, f0 + 2 / n), key, ends: [arcWorld(g, s), arcWorld(g, e)], dist: (p) => shapeNearest(g, p).dist };
   if (Math.abs(e[g.a2] - s[g.a2]) <= 1e-9 * (1 + Math.abs(s[g.a2])) && Math.abs(g.r1 - g.r0) <= 1e-9 * (1 + g.r0)) {
     const c: V3 = [0, 0, 0];
     c[g.a0] = g.cu;
@@ -84,7 +84,7 @@ function arcSide(g: ArcShape, ends: Ends, point: readonly number[], maxAngle: nu
     c[g.a2] = s[g.a2];
     const nv: V3 = [0, 0, 0];
     nv[g.a2] = 1;
-    side.circle = { c, n: nv, r: g.r0 };
+    side.circle = { c: arcWorld(g, c), n: arcWorld(g, nv), r: g.r0 };
   }
   return side;
 }
@@ -106,9 +106,11 @@ function ncSide(nc: SnapMoves, s: SnapSegment, point: readonly number[], maxAngl
   const i = s.index;
   if (!(i >= 0 && i < m.count)) return null;
   if (/^nc-cut-/.test(s.id)) {
-    if (m.kind[i] === MOVE_ARC) {
+    // 575차: 나눈 원호의 조각도 그 처음 원호(열쇠는 첫 조각 — 같은 원호의 조각끼리는 같은 요소)
+    const b = bentArcOf(nc.bentArcs, i);
+    if (m.kind[i] === MOVE_ARC || b >= 0) {
       const g = arcShape(nc, i);
-      return g && arcSide(g, s.ends, point, maxAngle, `m${i}`);
+      return g && arcSide(g, s.ends, point, maxAngle, `m${b < 0 ? i : nc.bentArcs!.move[b]}`);
     }
     const k = splineOfMove(nc.splines, i);
     if (k >= 0) {
@@ -595,7 +597,7 @@ export function trackDirEdge(src: SnapMoves | PanelSnapTable): (s: SnapSegment) 
         }
         return false;
       }
-      return m.kind[i] !== MOVE_ARC && splineOfMove(src.splines, i) < 0 && ncPathSetId(m.kind[i]!, m.flags[i]!, m.tool[i]!) === s.id;
+      return m.kind[i] !== MOVE_ARC && splineOfMove(src.splines, i) < 0 && bentArcOf(src.bentArcs, i) < 0 && ncPathSetId(m.kind[i]!, m.flags[i]!, m.tool[i]!) === s.id;
     };
   }
   const t = src;

@@ -45,6 +45,8 @@ import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
 // 값으로 가져오지 않아 measure.ts가 첫 화면 JS에서 빠진다(모바일 성능 예산 jsBytes; 함수·값은 같음 — 동작 바뀜 0)
 export { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
+// 575차: 코드 목록(panel.ts ensureCode — 문서가 있을 때만)도 같은 까닭으로 여기서 다시 내보낸다
+export { VirtualList } from '../view/vlist';
 
 /**
  * 510차(WCAG 2.5.7 — STEP 501차 viewhelp panView와 같은 셈): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.
@@ -133,6 +135,8 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
   d.playSec = null;
   d.playMove = -1;
   if (!panelTabs(d).some(([k]) => k === d.panelTab)) d.panelTab = panelTabs(d)[0]![0];
+  // 575차: 견주던 것은 새 결과·새 설정으로 다시(앞 결과는 바로 놓는다)
+  void d.compare?.start();
 }
 
 /**
@@ -347,7 +351,8 @@ export function footLines(d: NcDoc, measuring: boolean, touch: boolean, phone = 
   const lines: HTMLElement[] = [];
   const u = unitLabel(d.scene.units);
   const p = d.pick;
-  if (d.selLine >= 0 && (d.nc || d.mpr)) {
+  // 575차: 휴대폰의 견주기 탭은 같은 줄을 탭 몸통에 두 프로그램 함께 보인다 — 띠까지 뜨면 낮은 시트에서 그 줄들이 가려졌다(3D에서 누른 것은 그대로)
+  if (d.selLine >= 0 && (d.nc || d.mpr) && !(phone && d.panelTab === 'cmp' && !p)) {
     // 줄 이름(작업 파일 이름)과 줄 원문은 파일 글
     lines.push(h('div', {}, h('b', {}, mixSpan(lineLabel(d, d.selLine))), ' ', fileSpan(selectedLineText(d, 80))));
     if (d.nc) {

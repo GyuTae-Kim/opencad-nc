@@ -1286,6 +1286,38 @@ describe('해석 판단 띠', () => {
     expect(set).toHaveBeenLastCalledWith('--toast-clear', '0px');
   });
 
+  it('575차: 알림은 3D 보기의 아래 가운데에 — 시트(390×844)는 그 위로, 옆 패널(844×390)은 보기 폭 안으로, 문서가 없으면 창 가운데', async () => {
+    const cbs: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          cbs.push(cb);
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const { app, root } = makeApp();
+    await open(app, 'od.nc', LATHE);
+    const view = root.querySelector<HTMLElement>('.view')!;
+    const set = vi.spyOn(document.body.style, 'setProperty');
+    /** 3D 보기를 그 자리에 놓고 다시 재어 [가운데 x, 폭, 아래 여백] */
+    const at = (left: number, top: number, right: number, bottom: number): string[] => {
+      view.getBoundingClientRect = () => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      cbs.forEach((cb) => cb());
+      return ['--toast-x', '--toast-w', '--toast-clear'].map((k) => set.mock.calls.filter((c) => c[0] === k).at(-1)![1]!);
+    };
+    const H = innerHeight;
+    // 시트: 보기 91~484, 알림은 시트 위로 8px
+    expect(at(0, 91, 390, 484)).toEqual(['195px', '390px', `${H - 484 + 8}px`]);
+    // 옆 패널: 보기 아래는 상태 막대뿐이라 창 아래 그대로, 가로만 보기 폭 안
+    expect(at(0, 91, 464, H - 26)).toEqual(['232px', '464px', '0px']);
+    // 시트를 끝까지 키워 보기가 거의 없으면 전처럼 창 아래, 문서가 없으면(보기 숨음) 창 가운데
+    expect(at(0, 91, 390, 131)[2]).toBe('0px');
+    expect(at(0, 0, 0, 0)).toEqual(['50%', '100vw', '0px']);
+  });
+
   it('185차: 폭 320px(WCAG 1.4.10 — 1280 화면 400% 확대)에서 동작 버튼은 줄을 바꾸지 않아 긴 버튼 글(독일어 「Als kleinstes Inkrement lesen」 등)이면 글 칸만 몇 글자 폭으로 줄던 것을 — 좁은 화면 규칙에서만 줄을 감싸 글 칸이 8em보다 좁아지면 버튼을 다음 줄로(✕도 정한 32px), 넓은 화면 규칙은 그대로', async () => {
     const { app, root } = makeApp();
     await open(app, 'od.nc', LATHE);
