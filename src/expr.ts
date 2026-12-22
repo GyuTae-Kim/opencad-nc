@@ -86,6 +86,8 @@ export interface GExprEnv {
    * 없거나 false면 LinuxCNC처럼 FIX = floor, FUP = ceil
    */
   readonly fanucRounding?: boolean;
+  /** 570차: LinuxCNC — 이어진 `**`를 왼쪽부터 */
+  readonly linuxcnc?: boolean;
 }
 
 /** Fanuc FIX·FUP(음수도 절댓값 기준) */
@@ -199,12 +201,16 @@ export class GExpr {
     }
   }
 
-  /** a ** b ** c = a ** (b ** c)(오른쪽부터). 53차: 되부름 대신 값을 모아 오른쪽부터 — 같은 차례로 읽고 같은 값(긴 ** 사슬도 쌓기를 넘지 않음) */
+  /**
+   * a ** b ** c = a ** (b ** c)(오른쪽부터). 53차: 되부름 대신 값을 모아 오른쪽부터 — 같은 차례로 읽고 같은 값(긴 ** 사슬도 쌓기를 넘지 않음).
+   * 570차: LinuxCNC는 왼쪽부터(설명서 「Binary Operators」 — 같은 무리의 셈이 이어지면 왼쪽 것을 먼저) — 전에는 `[2 ** 3 ** 2]`가 64가 아니라 512
+   */
   private power(): number {
     const v = this.unaryNum();
     if (!this.s.startsWith('**', this.pos)) return v;
     const vs = [v];
     while (this.eat('**')) vs.push(this.unaryNum());
+    if (this.env.linuxcnc) return vs.reduce((x, y) => Math.pow(x, y));
     let r = vs[vs.length - 1]!;
     for (let k = vs.length - 2; k >= 0; k--) r = Math.pow(vs[k]!, r);
     return r;
