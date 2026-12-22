@@ -353,9 +353,79 @@ describe('575차 견주기 탭', () => {
     await until(() => status() === '차이 1곳' && button('다음 차이') && !why().length);
     expect(body().querySelector('.warn-item')!.textContent).toMatch(/빠진 이동 4 · 더해진 이동 4 · A0 → A90$/);
   });
+});
 
-  it('판재 가공(이동이 아니라 가공 목록)에는 견주기 단추가 없다', async () => {
-    await openDoc('[H\nVERSION="4.0"\n_BSX=600\n_BSY=400\n_BSZ=18\n[001\nL="600"\nB="400"\nD="18"\n<100 \\WerkStck\\\nLA="L"\nBR="B"\nDI="D"\n<102 \\BohrVert\\\nXA="100"\nYA="100"\nTI="12"\nDU="8"\n!\n', 'p.mpr');
-    expect(button('다른 프로그램과 견주기…')).toBeUndefined();
+describe('577차 판재 가공 견주기', () => {
+  const mpr = (body: string, size = 600): string => `[H\nVERSION="4.0 Alpha"\n[001\nL="${size}"\n<100 \\WerkStck\\\nLA="L"\nBR="400"\nDI="18"\n${body}!\n`;
+  const drill = (x: number, y: number, more = ''): string => `<102 \\BohrVert\\\nXA="${x}"\nYA="${y}"\nTI="10"\nDU="5"\n${more}`;
+  const pocket = (la: number): string => `<112 \\Tasche\\\nXA="300"\nYA="200"\nLA="${la}"\nBR="40"\nTI="6"\n`;
+  const P = mpr(`${drill(50, 50, 'AN="5"\nAB="32"\n')}${pocket(80)}${drill(500, 300, 'TNO="142"\n')}`);
+  // 줄의 셋째 구멍만 깊이 12, 포켓 90, 공구 143, 구멍 하나 더(멀리)
+  const Q = mpr(`${drill(50, 50, 'AN="2"\n')}${drill(114, 50).replace('"10"', '"12"')}${drill(146, 50, 'AN="2"\n')}${pocket(90)}${drill(500, 300, 'TNO="143"\n')}${drill(500, 100)}`);
+
+  it('정보 탭에서 켜고, 차이 수·3D 두 모양·오가기·두 파일의 줄을 보이고, 끄면 문서 장면 그대로다', async () => {
+    await openDoc(P, 'a.mpr');
+    const plain = last();
+    choose(Q, 'b.mpr');
+    await settled();
+    // 연 문서도 가공의 모양까지 한 번 더 읽는다(워커는 하나)
+    expect([fake.state.opened, fake.state.disposed]).toEqual([['a.mpr', 'b.mpr', 'a.mpr'], 1]);
+    expect(tabs()).toEqual(['가공', '변수', '코드', '정보', '깎기', '견주기']);
+    expect(status()).toBe('차이 4곳');
+    expect([...body().querySelectorAll('.warn-item')].map((b) => b.textContent)).toEqual([
+      '줄 9수직 구멍 · 윗면 · Ø5 · X 114 Y 50 · 바뀐 가공 1 · 깊이 10 → 12',
+      '줄 16포켓 · 윗면 · 깊이 6 · X 300 Y 200 · 바뀐 가공 1 · 길이 80 → 90',
+      '줄 22수직 구멍 · 윗면 · Ø5 · 깊이 10 · X 500 Y 300 · 바뀐 가공 1 · 쓰는 공구 T142 → T143',
+      '+ 줄 38수직 구멍 · 윗면 · Ø5 · 깊이 10 · X 500 Y 100 · 더해진 가공 1',
+    ]);
+    const [gone, fresh] = [line('cmp-old-cut')!, line('cmp-new-cut')!];
+    expect([gone.group, gone.dashed, fresh.group, fresh.dashed]).toEqual(['빠진 가공·바뀌기 전', true, '더해진 가공·바뀐 뒤', false]);
+    // 구멍은 원 24 + 축 1, 포켓은 네 변. 공구만 바뀐 구멍은 덧그리지 않는다
+    expect([gone.positions.length / 6, fresh.positions.length / 6]).toEqual([25 + 4, 25 + 4 + 25]);
+    const mesh = (s: Scene3d): number[] => s.meshes.filter((m) => m.id.startsWith('mpr-op-')).map((m) => m.color[3]);
+    expect(mesh(last()).every((v, i) => v < mesh(plain)[i]!)).toBe(true);
+    button('다음 차이')!.click();
+    expect([$('#cmp-at')!.textContent, window.opencadApp!.state.selLine, fake.state.light.at(-1), fake.state.flown.length]).toEqual(['1 / 4', 8, 50, 1]);
+    expect([...$('#cmp-here')!.querySelectorAll('.cmp-lines .tx')].map((e) => e.textContent)).toEqual(['<102 \\BohrVert\\ XA="50" YA="50" TI="10" DU="5" AN="5" AB="32"', '<102 \\BohrVert\\ XA="114" YA="50" TI="12" DU="5"']);
+    // 3D에서 누른 더해진 구멍으로
+    fake.state.onPick!({ kind: 'line', id: 'cmp-new-cut', index: 0, raw: 40, point: [500, 100, 18] });
+    expect([$('#cmp-at')!.textContent, window.opencadApp!.state.selLine]).toEqual(['4 / 4', -1]);
+    button('견주기 끄기')!.click();
+    expect([last() === plain, tabs().includes('견주기'), window.opencadApp!.state.panelTab]).toEqual([true, false, 'info']);
   });
+
+  it('같은 판, 판 값만 다름, 한쪽에만 있는 모르는 가공, 차례만 다름을 갈라 말한다', async () => {
+    await openDoc(P, 'a.mpr');
+    choose(P, 'b.mpr');
+    await settled();
+    expect(status()).toBe('판과 가공이 같습니다.');
+    const again = async (text: string, done: string): Promise<void> => {
+      choose(text, 'c.mpr', '다른 파일 고르기');
+      await until(() => status() === done);
+    };
+    await again(P.replace('L="600"', 'L="650"'), '가공은 같고 판 값이 다릅니다.');
+    expect(body().textContent).toContain('길이600 → 650 mm');
+    await again(P.replace('\n!', '\n<130 \\Mystery\\\nXA="5"\nYA="6"\n!'), '읽은 가공은 같습니다. 견주지 못한 부분이 있습니다.');
+    expect([...body().querySelectorAll('.cmp-lines li')].map((e) => e.textContent)).toEqual(['+줄 28 <130 \\Mystery\\ XA="5" YA="6"']);
+    await again(mpr(`${drill(500, 300, 'TNO="142"\n')}${drill(50, 50, 'AN="5"\nAB="32"\n')}${pocket(80)}`), '가공은 같고 차례가 다릅니다.');
+    expect(body().textContent).toContain('차례가 다른 가공1');
+  });
+
+  it('판재 파일과 공구 경로, MPR과 PGI는 견주지 않고 까닭을 말한다', async () => {
+    await openDoc(P, 'a.mpr');
+    choose(A);
+    await settled();
+    expect([$('#cmp-status')!.getAttribute('role'), status()]).toEqual(['alert', 'b.nc: 공구 경로가 있는 프로그램(G-code·Heidenhain)은 그런 프로그램과, 판재 가공 파일(MPR·PGI·XML)은 판재 가공 파일과 견줍니다.']);
+    choose('<pgi><panel length="600" width="400" thickness="18"><hole x="50" y="50" z="0" diameter="5" depth="10" direction="z-"/></panel></pgi>', 'b.pgi', '다른 파일 고르기');
+    await until(() => status().startsWith('b.pgi: MPR과 PGI·XML은 견주지 않습니다.'));
+  });
+});
+
+it('577차: 이어 붙이는 줄 이름·새 글은 한 글로 네 사전에 있다 — 「+ 」와 「줄 N」을 따로 이으면 사전에서 찾지 못해 한국어로 남았다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  for (const l of ['en', 'de', 'ja', 'zh-CN']) {
+    const d = JSON.parse(readFileSync(resolve(__dirname, `../../site/locales/${l}.json`), 'utf8')) as Record<string, string>;
+    expect([l, d['+ 줄 {0}']]).toEqual([l, expect.stringMatching(/^\+ [^가-힣]*\{0\}[^가-힣]*$/)]);
+  }
 });

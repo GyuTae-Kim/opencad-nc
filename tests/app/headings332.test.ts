@@ -113,6 +113,8 @@ const HEAD_CLASS = /head|title|caption|legend|label|brand/;
 const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
   'src/app/panel-info.ts': ['h3'],
+  // 577차: 작업 시트(인쇄 때만 보임 — 화면에서는 display: none이라 머리글 목록에 없음): 문서 이름 h1, 공구·가공 표 h2, 경고 h2
+  'src/app/sheet.ts': ['h1', 'h2', 'h2'],
   'src/app/shortcuts.ts': ['h3', 'h2'],
   // 576차: 자루·홀더가 닿은 줄 묶음 제목 하나 더
   'src/app/sim.ts': ['h3', 'h3', 'h3', 'h4'],
@@ -147,7 +149,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「견주기」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },
@@ -313,7 +315,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 11·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 14·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

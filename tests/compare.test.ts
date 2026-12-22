@@ -322,6 +322,45 @@ describe('576차: 길은 같고 회전축 각만 다른 프로그램은 같지 �
     expect(places(f).map((x) => x[3])).toEqual([DIFF_FEED, DIFF_FEED | DIFF_TURN]);
   });
 
+  /** 577차: 5축 한 줄 — 벡터마다 X를 10씩(Sinumerik A3= B3= C3=, Heidenhain LN의 TX TY TZ) */
+  const S3 = (...v: string[]): string => text(['G90 G71 G17', 'T1 D1 M6', 'TRAORI', 'G0 X0 Y0 Z50', 'G1 Z0 F500', ...v.map((w, i) => `G1 X${i * 10 + 10} Y${(i % 2) * 3} ${w}`), 'G0 Z50', 'M30']);
+  const L3 = (...v: string[]): string => text(['0 BEGIN PGM A MM', '1 TOOL CALL 1 Z S1000', '2 L X+0 Y+0 Z+50 R0 FMAX', '3 L Z+0 F500', ...v.map((w, i) => `${i + 4} LN X+${i * 10 + 10} Y+${(i % 2) * 3} Z+0 NX+0 NY+0 NZ+1 ${w}`), '9 L Z+50 FMAX', '10 END PGM A MM']);
+  const V = [[0.099504, 0, 0.995037], [0.195, -0.3, 0.9338], [0.6, 0, 0.8]] as const;
+  const s3 = (k = 1, f = 6, v: readonly (readonly number[])[] = V): string => S3(...v.map((d) => ['A3', 'B3', 'C3'].map((n, i) => `${n}=${(d[i]! * k).toFixed(f)}`).join(' ')));
+  const l3 = (k = 1, f = 6, v: readonly (readonly number[])[] = V): string => L3(...v.map((d) => ['TX', 'TY', 'TZ'].map((n, i) => `${n}${d[i]! * k < 0 ? '' : '+'}${(d[i]! * k).toFixed(f)}`).join(' ')));
+
+  it.each([
+    ['Sinumerik A3= B3= C3=', s3, 'a.mpf'],
+    ['Heidenhain LN의 TX TY TZ', l3, 'a.h'],
+  ])('577차: 방향 벡터는 벡터끼리 — 길이·반올림만 다르면 같고, 방향이 다르면 그 자리: %s', (_, p, name) => {
+    const at = (a: string, b: string): string[] => turns(runAll(comparePaths(read(a, name), read(b, name))));
+    expect(read(p(), name).moves.count).toBeGreaterThanOrEqual(5);
+    // 길이만 다름, 셋째·넷째·다섯째 자리 반올림
+    for (const b of [p(10), p(0.5), p(1, 3), p(1, 4), p(1, 5), p(25, 3)]) expect(at(p(), b)).toEqual([]);
+    // 0.1도 기운 것도 다르다(반올림 셋째 자리로는 0.05도까지 같다고 볼 수밖에 없다)
+    const tilt = (deg: number): (readonly number[])[] => [V[0], [0.195 * Math.cos((deg * Math.PI) / 180) + 0.9338 * Math.sin((deg * Math.PI) / 180), -0.3, 0.9338 * Math.cos((deg * Math.PI) / 180) - 0.195 * Math.sin((deg * Math.PI) / 180)], V[2]];
+    expect(at(p(), p(1, 6, tilt(0.02)))).toEqual([]);
+    for (const d of [0.2, -0.2, 5]) expect(at(p(), p(1, 6, tilt(d))), String(d)).toHaveLength(1);
+    // 거꾸로 된 방향, 성분의 자리가 바뀐 방향
+    expect(at(p(), p(-1))[0]).toBe('(0.0995, 0, 0.995) → (-0.0995, 0, -0.995)');
+    expect(at(p(), p(1, 6, [V[0], V[1], [0, 0.6, 0.8]]))[0]).toBe('(0.6, 0, 0.8) → (0, 0.6, 0.8)');
+  });
+
+  it('577차: 적지 않은 성분은 0, 똑바로 선 벡터는 각을 적지 않은 것과 같고, 각과 벡터는 다르다고 한다', () => {
+    const at = (a: string, b: string): string[] => turns(runAll(comparePaths(read(a, 'a.mpf'), read(b, 'a.mpf'))));
+    expect(at(S3('A3=0 B3=0 C3=1', 'X20'), S3('B3=0 C3=5', 'X20'))).toEqual([]);
+    // 이동 없는 블록에 적은 벡터는 다음 이동부터
+    const alone = (v: string): string => S3('', '').replace('G1 X20', `${v}\nG1 X20`);
+    expect(read(alone('A3=1 C3=1'), 'a.mpf').moves.count).toBe(read(S3('', ''), 'a.mpf').moves.count);
+    expect(at(alone('A3=1 C3=1'), S3('', 'A3=2 C3=2'))).toEqual([]);
+    expect(at(S3('A3=0 B3=0 C3=1'), S3(''))).toEqual([]);
+    expect(at(S3('A3=0 B3=0 C3=0'), S3(''))).toEqual([]);
+    expect(at(S3('A3=1 C3=1'), S3(''))).toEqual(['(0.7071, 0, 0.7071) → (0, 0, 1)']);
+    expect(at(S3('A3=1 C3=1'), S3('B=45'))).toEqual(['(0.7071, 0, 0.7071) → B45']);
+    // 벡터가 있어도 각은 전처럼
+    expect(at(S3('A3=1 C3=1', 'B=30'), S3('A3=1 C3=1', 'B=45'))).toEqual(['B30 → B45']);
+  });
+
   it('각을 적지 않고 읽으면(보통 열기) 표가 없고, 견줄 때도 각은 보지 않는다', () => {
     const plain = (t: string) => parseForView('a.nc', new TextEncoder().encode(t), {}).nc!;
     expect([plain(hole('G0 A90.')).turns, [...read(hole('G0 A90. C5.')).turns!]]).toEqual([undefined, [0, 90, NaN, 5, 0]]);
@@ -344,14 +383,26 @@ describe('576차: 길에 들지 않는 줄과 까닭', () => {
     expect(unread(p('G12.3 X5.', 'G12.3 X5.'), p('X5.0 G12.3'))).toEqual([[6], []]);
     // 회전축을 무시한다는 알림은 각으로 따로 견준다
     expect(unread(p('G0 A90.'), p('G0 A0.'))).toEqual([[], []]);
-    // Siemens 공구 방향 벡터·기계 축 이름, Heidenhain LN 벡터
-    expect(unread(p('G1 A3=0 B3=0 C3=1'), p('G1 A3=0 B3=1 C3=0'), 'a.mpf')).toEqual([[5], [5]]);
+    // 577차: Siemens 공구 방향 벡터도 따로 견준다. Euler 각 A2=는 뜻이 기계 설정에 달려 전처럼 글로
+    const q = (l: string): string => text(['G90 G71 G17', 'T1 D1 M6', 'G0 X0 Y0 Z5', 'G1 Z-1 F100', l, 'M30']);
+    expect(unread(q('G1 A3=0 B3=0 C3=1'), q('G1 A3=0 B3=1 C3=0'), 'a.mpf')).toEqual([[], []]);
+    // 하나뿐이면 셋째 C축 이름일 수도 있다 — 글로
+    expect(unread(q('G1 C3=90'), q('G1 C3=0'), 'a.mpf')).toEqual([[5], [5]]);
+    expect(runAll(comparePaths(read(q('G1 C3=90'), 'a.mpf'), read(q('G1 C3=0'), 'a.mpf'))).count).toBe(0);
+    expect(unread(q('G1 A2=0 B2=0 C2=1'), q('G1 A2=0 B2=1 C2=0'), 'a.mpf')).toEqual([[5], [5]]);
+    // Heidenhain LN: 끝점과 공구 방향은 걸음으로 견주고, 견주지 않는 법선만 글로
+    const ln = (n: string, t: string, x = 10): string => text(['0 BEGIN PGM A MM', '1 TOOL CALL 1 Z S1000', '2 L X+0 Y+0 Z+5 R0 FMAX', `3 LN X+${x} Y+0 Z+0 ${n} ${t} F500 M128`, '4 END PGM A MM']);
+    const [n1, t1] = ['NX+0 NY+0 NZ+1', 'TX+0 TY+0 TZ+1'];
+    expect(unread(ln(n1, t1), ln('NZ+1.0 NX+0.0 NY-0', 'TX+0.1 TY+0 TZ+0.995', 12), 'a.h')).toEqual([[], []]);
+    expect(unread(ln(n1, t1), ln('NX+0.1 NY+0 NZ+0.995', t1), 'a.h')).toEqual([[4], [4]]);
   });
 
   it('plainLine: 줄 번호·주석·빈칸·소수점 꼴·낱말 차례는 지우고, 부르기의 괄호와 값·부호는 남긴다', () => {
     const same = ['N10 G28 G91 Z0.', 'G91 G28 Z0 (HOME)', '/N5 G28G91Z0.000', '/ N5 G91 G28 Z+0'];
     expect(new Set(same.map(plainLine)).size).toBe(1);
     expect(plainLine('12 L X-.50 Y+1 FMAX ; A')).toBe(plainLine('L X-0.5 Y1.0 FMAX'));
+    // 577차: −0은 0이다
+    expect(plainLine('G0 X-0.000 Y-1.')).toBe(plainLine('G0 X0 Y-1'));
     for (const [a, b] of [['CYCLE800(0,"X",5)', 'CYCLE800(0,"X",6)'], ['X1', 'X-1'], ['X10', 'X1'], ['CALL "SUB1"', 'CALL "SUB2"'], ['A=IC(45)', 'A=IC(30)']]) expect(plainLine(a!), a).not.toBe(plainLine(b!));
   });
 

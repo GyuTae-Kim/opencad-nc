@@ -125,7 +125,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/doc-late.ts': { './export-data': 'export-data' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
-  'src/app/panel-info.ts': { './compare-ui': 'compare-ui' },
+  // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
+  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
 };
 /** 워커 자리(G5·N9·N10) */

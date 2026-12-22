@@ -6,6 +6,7 @@
  * - 3D 보기: 문서의 공구 경로는 옅게, 빠진 길(연 문서에만)은 굵은 주황 점선, 더해진 길(견준 파일에만)은 굵은 파란 실선 — 색을 못 갈라도 선 꼴로 갈린다.
  *   급속은 같은 꼴의 가는 선. 장면은 app.ts applyDoc이 NcDoc.compare.overlay로 덧그리고, 끄면 문서 장면을 그대로 다시 올린다
  * - 차이는 이어진 자리마다 하나(「곳」) — 앞뒤로 오가면 그 자리를 강조하고 그리로 카메라를 옮기고, 두 프로그램의 그 줄들을 함께 보인다
+ * - 577차: 읽기·덧그림·오가기·탭의 틀은 CompareBase — 판재 가공(MPR·PGI·XML)끼리는 compare-panel.ts가 같은 틀로 가공을 하나하나 짝지어 견준다
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
@@ -21,7 +22,7 @@ import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtFeed, fmtInt, fmtNum } from './format';
 import { icon } from './icons';
 import { group, pickCompareFile, row, type InfoPanel } from './panel-info';
-import { errorParts, type NcPayload } from './protocol';
+import { errorParts, type NcOpenOptions, type NcPayload, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
 
 /** 묶음 이름(정보 탭 「묶음(켜고 끄기)」에도 나온다)과 색(주황 ↔ 파랑 — 적록 색각에도 갈린다) */
@@ -37,7 +38,7 @@ const SLICE = 12;
 const css = (c: Rgba): string => `rgb(${c.slice(0, 3).map((v) => Math.round(v * 255)).join(' ')})`;
 
 /** 제너레이터를 SLICE씩 나눠 끝까지. alive가 거짓이면 그만두고 null */
-async function sliced<T>(g: Generator<void, T>, alive: () => boolean): Promise<T | null> {
+export async function sliced<T>(g: Generator<void, T>, alive: () => boolean): Promise<T | null> {
   for (;;) {
     const end = performance.now() + SLICE;
     do {
@@ -49,13 +50,14 @@ async function sliced<T>(g: Generator<void, T>, alive: () => boolean): Promise<T
   }
 }
 
-/** 글에 회전축 낱말(A90 · C#1 · IA+90)이 있을 만한가 — 있으면 연 문서도 각을 적으며 한 번 더 읽는다 */
+/** 글에 회전축 낱말(A90 · C#1 · IA+90)이나 공구 방향 벡터(A3= · TX+0.1)가 있을 만한가 — 있으면 연 문서도 각을 적으며 한 번 더 읽는다 */
 function* mayTurn(bytes: Uint8Array): Generator<void, boolean> {
   for (let i = 0; i + 1 < bytes.length; i++) {
     if (!(i % (1 << 20))) yield;
     const c = bytes[i]! | 32;
-    if (c < 97 || c > 99) continue;
     let k = i + 1;
+    if (c === 116 && (bytes[k]! | 32) >= 120 && (bytes[k]! | 32) <= 122) k++;
+    else if (c < 97 || c > 99) continue;
     while (bytes[k] === 32) k++;
     const v = bytes[k]!;
     // 숫자 + - . = # [ Q
@@ -64,8 +66,8 @@ function* mayTurn(bytes: Uint8Array): Generator<void, boolean> {
   return false;
 }
 
-/** 자리마다 선분을 모은다: 빠진 길·더해진 길 × 절삭·급속, 선분마다 자리 번호 */
-interface Part {
+/** 덧그릴 선분: 빠진 길·더해진 길 × 절삭·급속(판재는 급속 없음), 선분마다 자리 번호 */
+export interface Part {
   pos: Float32Array;
   place: Int32Array;
   box: number[];
@@ -119,18 +121,26 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
   });
 }
 
-/** 견주기 하나(NcDoc.compare) */
-export class CompareView {
+/** 읽은 견준 파일과 그 워커(연 문서를 한 번 더 읽을 때도 쓴다) */
+export interface CompareRead {
+  res: ParseResult;
+  /** 연 문서와 같은 읽기 설정 */
+  options: NcOpenOptions;
+  /** 같은 설정으로 바이트를 읽는다(그만두었으면 null) */
+  open(name: string, data: ArrayBuffer, options: NcOpenOptions): Promise<ParseResult | null>;
+  /** 다 읽었으면 워커를 끝낸다 */
+  close(): void;
+  alive(): boolean;
+}
+
+/** 견주기 하나(NcDoc.compare)의 틀 */
+export abstract class CompareBase {
   private client: ParseWorkerClient | null = null;
   private run = 0;
   /** 진행 글(다 됐거나 실패면 null) */
   private busy: string | null = null;
   private error: Mixed | null = null;
-  private other: NcPayload | null = null;
-  /** 576차: 그리지 않거나 어림한 줄 가운데 한쪽에만 있는 것(연 문서·견준 파일) */
-  private unread: [number[], number[]] = [[], []];
-  result: PathCompare | null = null;
-  private lines: LineSet3d[] = [];
+  protected lines: LineSet3d[] = [];
   /** 덧그린 선 꾸러미 이름 → 선분마다의 자리 번호 */
   private readonly places = new Map<string, Int32Array>();
   private box: number[] = [];
@@ -141,10 +151,41 @@ export class CompareView {
   private gone: CameraState | null = null;
 
   constructor(
-    private readonly p: InfoPanel,
-    private readonly d: NcDoc,
-    private readonly file: File,
+    protected readonly p: InfoPanel,
+    protected readonly d: NcDoc,
+    protected readonly file: File,
   ) {}
+
+  /** 견줄 파일을 읽을 때 더할 설정 */
+  protected abstract readonly extra: NcOpenOptions;
+  /** 덧그림 묶음 이름(연 문서에만·견준 파일에만) */
+  protected abstract readonly groups: readonly [string, string];
+  /** 견준다: 결과를 두고 덧그릴 선분과 기준점을 준다. 그만두었으면 null */
+  protected abstract work(r: CompareRead): Promise<[Part[], readonly number[]] | null>;
+  /** 결과를 놓는다 */
+  protected abstract reset(): void;
+  /** 차이 수(결과가 없으면 −1) */
+  protected abstract get count(): number;
+  protected abstract summary(): Mixed;
+  /** 자리 k의 줄을 고른다(코드 탭·상태 막대) */
+  protected abstract select(k: number): void;
+  /** 고른 것을 지운다 */
+  protected abstract clear(): void;
+  /** 자리 k의 강조 선분 */
+  protected abstract segments(k: number, origin: readonly number[]): number[];
+  /** 옅게 할 문서 장면 */
+  protected abstract fade(s: Scene3d): Scene3d;
+  /** 「견주기」 묶음의 수 줄 */
+  protected abstract counts(): (HTMLElement | null)[];
+  protected abstract gaps(): HTMLElement[];
+  /** 차이 목록 앞·뒤의 묶음 */
+  protected abstract more(body: HTMLElement, after: boolean): void;
+  protected abstract placeLine(k: number): Mixed;
+  abstract placeText(k: number): Mixed;
+  /** 지금 자리 아래에 보일 것(두 파일의 줄 등) */
+  protected abstract here(k: number): (HTMLElement | null)[];
+  /** 견준 파일(1)·연 문서(0)의 줄 글 */
+  protected abstract source(side: 0 | 1, line: number): string;
 
   private alive(run: number): boolean {
     return this.run === run && this.d.compare === this && this.p.doc === this.d;
@@ -161,40 +202,24 @@ export class CompareView {
       if (!this.alive(run)) return;
       const client = (this.client = new ParseWorkerClient());
       const { comp: _c, jobMain: _j, ...opts } = d.ncOptions;
-      const read = { ...opts, ...settingsOpenOptions(p.host.settings), turns: true };
-      const res = await client.open(this.file.name, data, read, (_, stage) => this.say(run, stage));
-      if (!this.alive(run)) return client.dispose();
+      const options = { ...opts, ...settingsOpenOptions(p.host.settings), ...this.extra };
       const alive = (): boolean => this.alive(run);
-      if (!res.nc || !d.nc) throw new Error('견줄 수 있는 것은 공구 경로가 있는 프로그램(G-code·Heidenhain)입니다.');
-      if (!res.nc.moves.count) throw new Error('이 설정으로는 그릴 공구 경로가 없습니다.');
-      this.say(run, '공구가 지나는 길을 견주는 중');
-      // 576차: 회전축 각은 보통 열기에서 적어 두지 않는다 — 어느 쪽이든 회전축 낱말이 있을 때만 연 문서를 각과 함께 한 번 더 읽는다
-      let turns: Float64Array | undefined;
-      const turning = res.nc.turns ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
-      if (!alive()) return client.dispose();
-      if (turning) {
-        turns = (await client.open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...read, ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) }, (_, stage) => this.say(run, stage))).nc?.turns;
-        if (!alive()) return client.dispose();
-      }
-      client.dispose();
-      this.client = null;
-      const nc = [d.nc, res.nc] as const;
-      const c = await sliced(comparePaths({ ...d.nc, ...(turns ? { turns } : {}) }, res.nc), alive);
-      if (!c) return;
-      const unread = await sliced(
-        unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l)),
-        alive,
-      );
-      if (!unread) return;
-      const scale = d.nc.units === 'inch' ? 1 / 25.4 : 1;
-      const origin = pathOrigin(d.scene) ?? pathOrigin(res.scene)?.map((v) => (v * (res.nc!.units === 'inch' ? 25.4 : 1)) * scale) ?? [0, 0, 0];
-      const parts = await sliced(overlayParts(c, [d.nc, res.nc], scale, origin), alive);
-      if (!parts) return;
-      this.other = res.nc;
-      this.result = c;
-      this.unread = unread;
+      const open = async (name: string, bytes: ArrayBuffer, o: NcOpenOptions): Promise<ParseResult | null> => {
+        const got = await client.open(name, bytes, o, (_, stage) => this.say(run, stage));
+        if (alive()) return got;
+        client.dispose();
+        return null;
+      };
+      const res = await open(this.file.name, data, options);
+      if (!res) return;
+      const close = (): void => {
+        client.dispose();
+        this.client = null;
+      };
+      const done = await this.work({ res, options, open, close, alive });
+      if (!done || !alive()) return;
       this.busy = null;
-      this.fill(parts, origin);
+      this.fill(...done);
       const v = p.host.viewer;
       if (v) p.host.applyDoc?.(d, v.getCamera());
       if (d.panelTab === 'cmp') p.render();
@@ -216,12 +241,13 @@ export class CompareView {
       if (!q.pos.length) return;
       const fresh = k > 1;
       const cut = !(k % 2);
+      const name = this.groups[fresh ? 1 : 0];
       const box = q.box[0]! <= q.box[3]! ? { min: q.box.slice(0, 3) as [number, number, number], max: q.box.slice(3) as [number, number, number] } : null;
       const id = `cmp-${fresh ? 'new' : 'old'}-${cut ? 'cut' : 'rapid'}`;
       this.lines.push({
         id,
-        name: fresh ? NEW_GROUP : GONE_GROUP,
-        group: fresh ? NEW_GROUP : GONE_GROUP,
+        name,
+        group: name,
         positions: q.pos,
         color: fresh ? FRESH : GONE,
         dashed: !fresh,
@@ -239,9 +265,9 @@ export class CompareView {
     this.run++;
     this.client?.dispose();
     this.client = null;
-    this.busy = this.error = this.result = this.other = null;
+    this.busy = this.error = null;
+    this.reset();
     this.lines = [];
-    this.unread = [[], []];
     this.places.clear();
     this.at = -1;
     delete this.d.shown?.cmp;
@@ -256,16 +282,20 @@ export class CompareView {
     const walked = this.at >= 0;
     this.drop();
     delete d.compare;
-    d.hiddenGroups.delete(GONE_GROUP);
-    d.hiddenGroups.delete(NEW_GROUP);
+    for (const g of this.groups) d.hiddenGroups.delete(g);
     if (d.panelTab === 'cmp') d.panelTab = 'info';
-    if (walked) p.host.selectLine(-1, []);
+    if (walked) this.clear();
     if (v) p.host.applyDoc?.(d, back);
     p.render();
   }
 
   private say(run: number, text: string): void {
     if (!this.alive(run)) return this.client?.dispose();
+    this.stage(text);
+  }
+
+  /** 진행 글 */
+  protected stage(text: string): void {
     this.busy = text;
     const el = this.d.panelTab === 'cmp' && this.p.body.querySelector('#cmp-status');
     if (el) el.textContent = text;
@@ -281,12 +311,13 @@ export class CompareView {
 
   /** 문서 장면에 두 길을 덧그린다(결과가 없으면 그대로) */
   overlay(s: Scene3d): Scene3d {
-    if (!this.result) return s;
+    if (this.count < 0) return s;
     const b = s.bounds;
     const q = this.box;
+    const f = this.fade(s);
     return {
-      ...s,
-      lines: [...s.lines.map((l) => (/^nc-/.test(l.id) && l.color ? { ...l, color: [l.color[0], l.color[1], l.color[2], l.color[3] * FADE] as Rgba } : l)), ...this.lines],
+      ...f,
+      lines: [...f.lines, ...this.lines],
       ...(b && q.length ? { bounds: { min: b.min.map((v, a) => Math.min(v, q[a]!)) as typeof b.min, max: b.max.map((v, a) => Math.max(v, q[a + 3]!)) as typeof b.max } } : {}),
     };
   }
@@ -303,26 +334,14 @@ export class CompareView {
 
   /** 자리 k로: 그 자리의 길을 강조하고(양쪽 모두), 줄을 고르고, 카메라를 옮긴다 */
   go(k: number, fly = true): void {
-    const c = this.result;
     const { d, p } = this;
-    if (!c || !d.nc || !c.count) return;
-    this.at = k = (k + c.count) % c.count;
-    const r = k * PLACE_ROW;
-    const steps = [0, 1].map((side) => this.steps(k, side as 0 | 1));
-    const s0 = steps[0]![0];
-    const first = s0 === undefined ? undefined : c.a.first[s0]!;
-    const line = first === undefined ? -1 : d.nc.moves.line[first]!;
-    // 코드 탭·상태 막대도 그 줄로(강조는 아래에서 그 자리 모두로 바꾼다)
-    p.host.selectLine(line, first === undefined ? [] : [first]);
+    if (this.count < 1) return;
+    this.at = k = (k + this.count) % this.count;
+    this.select(k);
     const v = p.host.viewer;
     if (v) {
-      const out: number[] = [];
       const origin = this.lines[0]?.origin ?? pathOrigin(d.scene) ?? [0, 0, 0];
-      const scale = d.nc.units === 'inch' ? 1 / 25.4 : 1;
-      steps.forEach((list, side) => {
-        // 차례·값만 다른 자리는 두 길이 같아 한쪽만
-        if (!side || c.places[r] === ONLY) for (const i of list) stepLine(side ? c.b : c.a, i, out, scale, origin);
-      });
+      const out = this.segments(k, origin);
       v.setHighlightSegments(out.length ? Float32Array.from(out) : null, { width: 12, hidden: 0.2, color: [1, 0.78, 0.1, 0.38], origin });
       if (fly && out.length) this.fly(out, origin);
     }
@@ -332,15 +351,6 @@ export class CompareView {
     if (!nav) return;
     const [n, b] = [nav.getBoundingClientRect(), p.body.getBoundingClientRect()];
     if (n.bottom > b.bottom || n.top < b.top - 5) nav.scrollIntoView({ block: 'start' });
-  }
-
-  private steps(k: number, side: 0 | 1): number[] {
-    const c = this.result!;
-    const r = k * PLACE_ROW;
-    const st = side ? c.stateB : c.stateA;
-    const out: number[] = [];
-    for (let i = c.places[r + 1 + side * 2]!; i < c.places[r + 2 + side * 2]!; i++) if (st[i] === c.places[r]) out.push(i);
-    return out;
   }
 
   private fly(seg: readonly number[], origin: readonly number[]): void {
@@ -364,13 +374,182 @@ export class CompareView {
 
   // ───────────────────────── 탭 ─────────────────────────
 
-  private summary(): Mixed {
+  render(body: HTMLElement): void {
+    const { d, p } = this;
+    const other = h('button', { class: 'btn small', type: 'button' }, '다른 파일 고르기');
+    other.addEventListener('click', () => pickCompareFile(p, d));
+    const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
+    off.addEventListener('click', () => this.stop());
+    const status = h('p', { class: 'hint', id: 'cmp-status', role: this.error ? 'alert' : 'status' }, this.error ? mixSpan(this.error, undefined, true) : this.busy ? this.busy : mixSpan(this.summary()));
+    const names = group('견주기', row('연 문서', d.name, true), row('견준 파일', this.file.name, true), status);
+    if (this.count < 0) {
+      names.append(h('div', { class: 'share-actions' }, this.busy ? null : other, off));
+      body.append(names);
+      return;
+    }
+    for (const el of this.counts()) if (el) names.append(el);
+    names.append(h('div', { class: 'share-actions' }, other, off));
+    body.append(names);
+    const gaps = this.gaps();
+    if (gaps.length) body.append(group('견주지 못한 부분', ...gaps));
+    this.more(body, false);
+    if (this.count) {
+      const step = (ic: 'stepBack' | 'stepFwd', label: string, by: number): HTMLButtonElement => {
+        const b = h('button', { class: 'btn small icon-only walk', type: 'button', title: label, 'aria-label': label, html: icon(ic) });
+        b.addEventListener('click', () => this.go(this.at < 0 ? (by > 0 ? 0 : -1) : this.at + by));
+        return b;
+      };
+      const li = (k: number): HTMLElement => {
+        const b = h('button', { class: 'warn-item', type: 'button', 'data-place': k }, mixSpan(this.placeLine(k), 'ln'), mixSpan(this.placeText(k), 'msg'));
+        b.addEventListener('click', () => this.go(k));
+        return h('li', {}, b);
+      };
+      body.append(
+        h('div', { class: 'cmp-nav', role: 'group', 'aria-label': '차이 오가기' }, step('stepBack', '이전 차이', -1), step('stepFwd', '다음 차이', 1), h('span', { id: 'cmp-at', class: 'mono-dim', role: 'status' }), h('div', { id: 'cmp-here' })),
+        h('div', { class: 'cmp-list' }, group('차이', ...docLate().moreList(d, 'cmp', h('ul', { class: 'warn-list' }), this.count, 100, li))),
+      );
+    }
+    this.more(body, true);
+    this.paint();
+  }
+
+  /** 지금 자리만 다시 그린다(목록·초점은 그대로) */
+  private paint(): void {
+    const body = this.p.body;
+    const at = this.d.panelTab === 'cmp' && body.querySelector('#cmp-at');
+    const here = body.querySelector('#cmp-here');
+    if (!at || !here || this.count < 0) return;
+    const k = this.at;
+    at.textContent = k < 0 ? `차이 ${fmtInt(this.count)}곳` : `${fmtInt(k + 1)} / ${fmtInt(this.count)}`;
+    here.textContent = '';
+    for (const el of body.querySelectorAll('[data-place]')) {
+      if (Number((el as HTMLElement).dataset.place) === k) el.setAttribute('aria-current', 'true');
+      else el.removeAttribute('aria-current');
+    }
+    if (k < 0) return;
+    here.append(h('p', { class: 'cmp-what' }, mixSpan(this.placeText(k))));
+    for (const el of this.here(k)) if (el) here.append(el);
+    body.style.setProperty('--cmp-nav', `${here.parentElement!.offsetHeight + 4}px`);
+  }
+
+  /** 한 프로그램의 줄들(처음 4줄과 남은 수) */
+  protected lineList(side: 0 | 1, list: readonly number[]): HTMLElement | null {
+    if (!list.length) return null;
+    const ul = h('ul', { class: 'cmp-lines', 'aria-label': side ? '견준 파일' : '연 문서' });
+    for (const l of list.slice(0, 4))
+      ul.append(
+        h('li', {}, h('span', { class: 'cmp-sign', 'aria-hidden': 'true' }, side ? '+' : '−'), mixSpan(side ? [`줄 ${fmtInt(l + 1)}`] : lineLabel(this.d, l), 'ln'), ' ', fileSpan(this.source(side, l).trim(), 'tx')),
+      );
+    if (list.length > 4) ul.append(h('li', { class: 'dim' }, `… 외 ${fmtInt(list.length - 4)}줄`));
+    return ul;
+  }
+
+  /** 「연 문서에만」·「견준 파일에만」 수 줄(3D 보기와 같은 색·선 꼴 견본) */
+  protected legend(side: 0 | 1, n: number, label = this.groups[side]): HTMLElement | null {
+    if (!n) return null;
+    const r = row(label, fmtInt(n));
+    const color = side ? FRESH : GONE;
+    r.firstElementChild!.prepend(h('span', { class: 'cmp-key', 'aria-hidden': 'true', style: `border-top: 4px ${side ? 'solid' : 'dashed'} ${css(color)}` }));
+    return r;
+  }
+}
+
+/** 공구 경로(G-code·Heidenhain) 견주기 */
+export class CompareView extends CompareBase {
+  protected readonly extra = { turns: true };
+  protected readonly groups = [GONE_GROUP, NEW_GROUP] as const;
+  private other: NcPayload | null = null;
+  /** 576차: 그리지 않거나 어림한 줄 가운데 한쪽에만 있는 것(연 문서·견준 파일) */
+  private unread: [number[], number[]] = [[], []];
+  result: PathCompare | null = null;
+
+  protected get count(): number {
+    return this.result && this.other && this.d.nc ? this.result.count : -1;
+  }
+
+  protected reset(): void {
+    this.result = this.other = null;
+    this.unread = [[], []];
+  }
+
+  protected async work({ res, options, open, close, alive }: CompareRead): Promise<[Part[], readonly number[]] | null> {
+    const { d } = this;
+    if (!res.nc || !d.nc) throw new Error(MISMATCH);
+    if (!res.nc.moves.count) throw new Error('이 설정으로는 그릴 공구 경로가 없습니다.');
+    this.stage('공구가 지나는 길을 견주는 중');
+    // 576차: 회전축 각은 보통 열기에서 적어 두지 않는다 — 어느 쪽이든 회전축 낱말이 있을 때만 연 문서를 각과 함께 한 번 더 읽는다
+    let turns: Float64Array | undefined;
+    const turning = res.nc.turns ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
+    if (!alive()) return close(), null;
+    if (turning) {
+      const own = await open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...options, ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) });
+      if (!own) return null;
+      turns = own.nc?.turns;
+    }
+    close();
+    const nc = [d.nc, res.nc] as const;
+    const c = await sliced(comparePaths({ ...d.nc, ...(turns ? { turns } : {}) }, res.nc), alive);
+    if (!c) return null;
+    const unread = await sliced(
+      unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l)),
+      alive,
+    );
+    if (!unread) return null;
+    const scale = d.nc.units === 'inch' ? 1 / 25.4 : 1;
+    const origin = pathOrigin(d.scene) ?? pathOrigin(res.scene)?.map((v) => v * (res.nc!.units === 'inch' ? 25.4 : 1) * scale) ?? [0, 0, 0];
+    const parts = await sliced(overlayParts(c, [d.nc, res.nc], scale, origin), alive);
+    if (!parts) return null;
+    this.other = res.nc;
+    this.result = c;
+    this.unread = unread;
+    return [parts, origin];
+  }
+
+  protected select(k: number): void {
+    const s0 = this.steps(k, 0)[0];
+    const first = s0 === undefined ? undefined : this.result!.a.first[s0]!;
+    const line = first === undefined ? -1 : this.d.nc!.moves.line[first]!;
+    // 코드 탭·상태 막대도 그 줄로(강조는 그 자리 모두로 바꾼다)
+    this.p.host.selectLine(line, first === undefined ? [] : [first]);
+  }
+
+  protected clear(): void {
+    this.p.host.selectLine(-1, []);
+  }
+
+  /** 자리 k의 길(양쪽 모두 — 차례·값만 다른 자리는 두 길이 같아 한쪽만) */
+  protected segments(k: number, origin: readonly number[]): number[] {
+    const c = this.result!;
+    const out: number[] = [];
+    const scale = this.d.nc!.units === 'inch' ? 1 / 25.4 : 1;
+    for (const side of [0, 1] as const) if (!side || c.places[k * PLACE_ROW] === ONLY) for (const i of this.steps(k, side)) stepLine(side ? c.b : c.a, i, out, scale, origin);
+    return out;
+  }
+
+  protected fade(s: Scene3d): Scene3d {
+    return { ...s, lines: s.lines.map((l) => (/^nc-/.test(l.id) && l.color ? { ...l, color: faded(l.color) } : l)) };
+  }
+
+  protected source(side: 0 | 1, line: number): string {
+    return sourceLine((side ? this.other! : this.d.nc!).source, line);
+  }
+
+  private steps(k: number, side: 0 | 1): number[] {
+    const c = this.result!;
+    const r = k * PLACE_ROW;
+    const st = side ? c.stateB : c.stateA;
+    const out: number[] = [];
+    for (let i = c.places[r + 1 + side * 2]!; i < c.places[r + 2 + side * 2]!; i++) if (st[i] === c.places[r]) out.push(i);
+    return out;
+  }
+
+  protected summary(): Mixed {
     const c = this.result!;
     return [c.count ? `차이 ${fmtInt(c.count)}곳` : this.gaps().length ? '읽은 길은 같습니다. 견주지 못한 부분이 있습니다.' : '공구가 지나는 길이 같습니다.'];
   }
 
   /** 576차: 길에 들지 않아 같은지 알 수 없는 것 — 찾지 못한 프로그램, 한도에서 멈춘 읽기, 그리지 않거나 어림한 줄이 다름 */
-  private gaps(): HTMLElement[] {
+  protected gaps(): HTMLElement[] {
     const both = [this.d.nc!, this.other!];
     const out: HTMLElement[] = [];
     const side = (k: number): string => (k ? '견준 파일' : '연 문서');
@@ -385,50 +564,14 @@ export class CompareView {
     return out;
   }
 
-  render(body: HTMLElement): void {
-    const { d, p } = this;
-    const c = this.result;
-    const other = h('button', { class: 'btn small', type: 'button' }, '다른 파일 고르기');
-    other.addEventListener('click', () => pickCompareFile(p, d));
-    const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
-    off.addEventListener('click', () => this.stop());
-    const status = h('p', { class: 'hint', id: 'cmp-status', role: this.error ? 'alert' : 'status' }, this.error ? mixSpan(this.error, undefined, true) : this.busy ? this.busy : mixSpan(this.summary()));
-    const names = group('견주기', row('연 문서', d.name, true), row('견준 파일', this.file.name, true), status);
-    if (!c || !d.nc || !this.other) {
-      names.append(h('div', { class: 'share-actions' }, this.busy ? null : other, off));
-      body.append(names);
-      return;
-    }
-    if (c.count) {
-      const legend = (label: string, n: number, color: Rgba, dash: boolean): HTMLElement | null => {
-        if (!n) return null;
-        const r = row(label, fmtInt(n));
-        r.firstElementChild!.prepend(h('span', { class: 'cmp-key', 'aria-hidden': 'true', style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` }));
-        return r;
-      };
-      const plain = (label: string, n: number): HTMLElement | null => (n ? row(label, fmtInt(n)) : null);
-      for (const el of [legend(GONE_GROUP, c.removed, GONE, true), legend(NEW_GROUP, c.added, FRESH, false), plain('값만 바뀐 이동', c.changed), plain('차례만 다른 이동', c.moved)]) if (el) names.append(el);
-    }
-    names.append(h('div', { class: 'share-actions' }, other, off));
-    body.append(names);
-    const gaps = this.gaps();
-    if (gaps.length) body.append(group('견주지 못한 부분', ...gaps));
-    if (c.count) {
-      const step = (ic: 'stepBack' | 'stepFwd', label: string, by: number): HTMLButtonElement => {
-        const b = h('button', { class: 'btn small icon-only walk', type: 'button', title: label, 'aria-label': label, html: icon(ic) });
-        b.addEventListener('click', () => this.go(this.at < 0 ? (by > 0 ? 0 : -1) : this.at + by));
-        return b;
-      };
-      const li = (k: number): HTMLElement => {
-        const b = h('button', { class: 'warn-item', type: 'button', 'data-place': k }, mixSpan(this.placeLine(k), 'ln'), mixSpan(this.placeText(k), 'msg'));
-        b.addEventListener('click', () => this.go(k));
-        return h('li', {}, b);
-      };
-      body.append(
-        h('div', { class: 'cmp-nav', role: 'group', 'aria-label': '차이 오가기' }, step('stepBack', '이전 차이', -1), step('stepFwd', '다음 차이', 1), h('span', { id: 'cmp-at', class: 'mono-dim', role: 'status' }), h('div', { id: 'cmp-here' })),
-        h('div', { class: 'cmp-list' }, group('차이', ...docLate().moreList(d, 'cmp', h('ul', { class: 'warn-list' }), c.count, 100, li))),
-      );
-    }
+  protected counts(): (HTMLElement | null)[] {
+    const c = this.result!;
+    const plain = (label: string, n: number): HTMLElement | null => (n ? row(label, fmtInt(n)) : null);
+    return [this.legend(0, c.removed), this.legend(1, c.added), plain('값만 바뀐 이동', c.changed), plain('차례만 다른 이동', c.moved)];
+  }
+
+  protected more(body: HTMLElement, after: boolean): void {
+    if (!after) return;
     const rows = this.sumRows();
     if (rows.length) body.append(group('범위와 시간', ...rows));
     const tools = this.toolRows();
@@ -437,33 +580,13 @@ export class CompareView {
       h(
         'p',
         { class: 'hint' },
-        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축(A·B·C)은 절삭할 때의 각을 견줍니다. 그 밖의 M 코드는 견주지 않습니다.',
+        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축(A·B·C)은 절삭할 때의 각을, 벡터로 적은 공구 방향은 벡터끼리(길이는 보지 않음) 견줍니다. 그 밖의 M 코드는 견주지 않습니다.',
       ),
     );
-    this.paint();
   }
 
-  /** 지금 자리만 다시 그린다(목록·초점은 그대로) */
-  private paint(): void {
-    const body = this.p.body;
-    const at = this.d.panelTab === 'cmp' && body.querySelector('#cmp-at');
-    const here = body.querySelector('#cmp-here');
-    if (!at || !here || !this.result) return;
-    const k = this.at;
-    at.textContent = k < 0 ? `차이 ${fmtInt(this.result.count)}곳` : `${fmtInt(k + 1)} / ${fmtInt(this.result.count)}`;
-    here.textContent = '';
-    for (const el of body.querySelectorAll('[data-place]')) {
-      if (Number((el as HTMLElement).dataset.place) === k) el.setAttribute('aria-current', 'true');
-      else el.removeAttribute('aria-current');
-    }
-    if (k < 0) return;
-    here.append(h('p', { class: 'cmp-what' }, mixSpan(this.placeText(k))));
-    for (const side of [0, 1] as const) {
-      const el = this.lineList(side, this.sourceRows(k, side));
-      if (el) here.append(el);
-    }
-    for (const t of this.whyRows(k)) here.append(h('p', { class: 'hint cmp-why' }, mixSpan(t)));
-    body.style.setProperty('--cmp-nav', `${here.parentElement!.offsetHeight + 4}px`);
+  protected here(k: number): (HTMLElement | null)[] {
+    return [...([0, 1] as const).map((side) => this.lineList(side, this.sourceRows(k, side))), ...this.whyRows(k).map((t) => h('p', { class: 'hint cmp-why' }, mixSpan(t)))];
   }
 
   /** 자리의 그 프로그램 줄들(차례대로) */
@@ -528,25 +651,12 @@ export class CompareView {
     return [...out.values()].map(([at, rest]) => joinMixed([at, ...rest]));
   }
 
-  /** 한 프로그램의 줄들(처음 4줄과 남은 수) */
-  private lineList(side: 0 | 1, list: readonly number[]): HTMLElement | null {
-    if (!list.length) return null;
-    const nc = side ? this.other! : this.d.nc!;
-    const ul = h('ul', { class: 'cmp-lines', 'aria-label': side ? '견준 파일' : '연 문서' });
-    for (const l of list.slice(0, 4))
-      ul.append(
-        h('li', {}, h('span', { class: 'cmp-sign', 'aria-hidden': 'true' }, side ? '+' : '−'), mixSpan(side ? [`줄 ${fmtInt(l + 1)}`] : lineLabel(this.d, l), 'ln'), ' ', fileSpan(sourceLine(nc.source, l).trim(), 'tx')),
-      );
-    if (list.length > 4) ul.append(h('li', { class: 'dim' }, `… 외 ${fmtInt(list.length - 4)}줄`));
-    return ul;
-  }
-
   /** 목록의 줄 이름: 연 문서의 줄(더해진 길뿐이면 견준 파일의 줄 — 앞에 +) */
-  private placeLine(k: number): Mixed {
+  protected placeLine(k: number): Mixed {
     const c = this.result!;
     const a = this.steps(k, 0)[0];
     if (a !== undefined) return lineLabel(this.d, this.d.nc!.moves.line[c.a.first[a]!]!);
-    return ['+ ', `줄 ${fmtInt(this.other!.moves.line[c.b.first[this.steps(k, 1)[0]!]!]! + 1)}`];
+    return [`+ 줄 ${fmtInt(this.other!.moves.line[c.b.first[this.steps(k, 1)[0]!]!]! + 1)}`];
   }
 
   /** 자리 하나의 설명 */
@@ -641,12 +751,19 @@ export class CompareView {
   }
 }
 
+/** 견줄 수 없는 꼴의 짝 */
+export const MISMATCH = '공구 경로가 있는 프로그램(G-code·Heidenhain)은 그런 프로그램과, 판재 가공 파일(MPR·PGI·XML)은 판재 가공 파일과 견줍니다.';
+
+/** 문서 색을 옅게 */
+export const faded = (c: Rgba): Rgba => [c[0], c[1], c[2], c[3] * FADE];
+
 /** 「앞 → 뒤」 줄. 두 값은 칸을 따로(번역층이 칸마다 통째로 옮긴다 — 「일반 ISO · mm」) */
-function change(name: string | Mixed, x: string, y: string): HTMLElement {
+export function change(name: string | Mixed, x: string | Mixed, y: string | Mixed): HTMLElement {
   const r = row(name, '');
   const v = r.lastElementChild!;
   v.removeAttribute('title');
-  v.append(h('span', {}, x), ' → ', h('span', {}, y));
+  const cell = (t: string | Mixed): HTMLElement => (typeof t === 'string' ? h('span', {}, t) : mixSpan(t));
+  v.append(cell(x), ' → ', cell(y));
   return r;
 }
 
@@ -657,12 +774,13 @@ function same(a: CameraState, b: CameraState): boolean {
 }
 
 /** 견주기를 켠다(정보 탭 버튼 — panel-info.ts pickCompareFile) */
-export function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
+export const startCompare = (p: InfoPanel, d: NcDoc, file: File): void => begin(p, d, () => new CompareView(p, d, file));
+
+export function begin(p: InfoPanel, d: NcDoc, make: () => CompareBase): void {
   if (p.doc !== d) return;
   const was = d.compare;
   was?.drop();
-  const c = new CompareView(p, d, file);
-  d.compare = c;
+  const c = (d.compare = make());
   d.panelTab = 'cmp';
   // 앞 견주기의 덧그림은 바로 거둔다
   const v = p.host.viewer;

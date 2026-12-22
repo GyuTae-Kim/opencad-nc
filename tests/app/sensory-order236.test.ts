@@ -90,6 +90,9 @@ const CODES: readonly Code[] = [
   { row: 'C17', file: 'src/scene.ts', part: "'왼쪽면' : '오른쪽면'", judge: '셈 밖' },
   // 574차: 가공·구멍 표 CSV의 면 칸(PGI·XML — 파일이 적은 면의 이름)
   { row: 'C18', file: 'src/app/export-data.ts', part: "['left', '왼쪽면']", judge: '셈 밖' },
+  // 577차: 판재 견주기 목록·작업 시트 가공 표의 면 이름(위와 같음)
+  { row: 'C19', file: 'src/app/compare-panel.ts', part: "left: '왼쪽면'", judge: '셈 밖' },
+  { row: 'C20', file: 'src/app/sheet.ts', part: "left: '왼쪽면'", judge: '셈 밖' },
 ];
 
 interface Rule {
@@ -171,7 +174,7 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });
 
-  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 18줄(510차 화면 이동 둘·573차 옆면 이름·574차 CSV 면 칸 더함) 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
+  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 20줄(510차 화면 이동 둘·573차 옆면 이름·574차 CSV 면 칸·577차 면 이름 둘 더함) 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
     const outside: string[] = [];
     const used = new Map<Code, number>();
     for (const f of srcFiles('src', '.ts')) {

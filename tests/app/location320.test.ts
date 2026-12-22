@@ -140,6 +140,8 @@ const LOC_SITES: readonly Site[] = [
   // 576차: 글이 같은데 길이 다른 까닭 줄 앞의 줄 이름(같은 까닭은 「줄 3, 줄 4」로 묶음)
   ['L8', 'src/app/compare-ui.ts', "if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];", 1, '견주기 까닭 줄 — 같은 까닭의 다음 줄'],
   ['L8', 'src/app/compare-ui.ts', 'else out.set(key, [lineLabel(this.d, la),', 1, '견주기 까닭 줄'],
+  // 577차: 판재 견주기 목록의 줄(더해진 가공은 견준 파일의 줄 — 앞에 +)
+  ['L8', 'src/app/compare-panel.ts', 'return p.a.length ? lineLabel(this.d, c.a[p.a[0]!]!.line)', 1, '판재 견주기 목록의 줄'],
   ['L8', 'src/app/keysnap.ts', 'lineLabel(d, line)', 1, '가상 커서 알림의 줄'],
   ['D1', 'src/app/doc.ts', 'export function lineLabel(', 1, '줄 글 — 여러 파일 작업이면 「파일 · 줄 N」, 아니면 「줄 N」(깊이 없음)'],
 ];

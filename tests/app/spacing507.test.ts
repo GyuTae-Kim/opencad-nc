@@ -21,6 +21,8 @@ const TS = SRC.filter((f) => f.endsWith('.ts')).sort();
 const noComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const CSS_TEXT = new Map(CSS.map((f) => [f, noComments(read(f))] as const));
 const DICT_CSS = 'src/dictionary/dictionary.css';
+/** 577차: 작업 시트 — 화면에서는 늘 숨기고 종이에만 찍는다(1.4.12는 화면 글). 글을 자르는 꼴 0·고정 높이는 그림뿐인지는 아래에서 */
+const PRINT_CSS = 'src/app/sheet.css';
 const DICT_HTML = read('gcode-dictionary/index.html');
 const SPACING225 = read('tests/app/text-spacing225.test.ts');
 const RECENT = read('src/app/recent.ts');
@@ -30,15 +32,21 @@ const rules = (css: string): { sel: string; body: string }[] =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
 
 describe('507차 — 글 간격(1.4.12)·최근 문서 저장 꼴(3.3.7) 가드', () => {
-  it('① src의 CSS 파일은 넷 — text-spacing225가 셈하는 앱 셋과 사전 쪽 하나(새 CSS 파일이 생기면 글 간격 셈을 다시)', () => {
+  it('① src의 CSS 파일은 다섯 — text-spacing225가 셈하는 앱 셋·사전 쪽 하나·인쇄에만 쓰는 작업 시트 하나(새 CSS 파일이 생기면 글 간격 셈을 다시)', () => {
     const line = SPACING225.match(/const SHEETS = \{([^}]*)\}/);
     expect(line).not.toBeNull();
     const sheets = [...(line?.[1] ?? '').matchAll(/'(src\/[^']+\.css)'/g)].map((m) => m[1]).sort();
     expect(sheets).toEqual(['src/app/shortcuts.css', 'src/app/styles.css', 'src/view/vlist.css']);
-    expect(CSS).toEqual([...sheets, DICT_CSS].sort());
+    expect(CSS).toEqual([...sheets, DICT_CSS, PRINT_CSS].sort());
+    const sheet = CSS_TEXT.get(PRINT_CSS) ?? '';
+    const screen = sheet.slice(0, sheet.indexOf('@media print'));
+    expect(rules(screen).filter((r) => r.sel.endsWith('.sheet')).map((r) => r.body.replace(/\s+/g, ''))).toEqual(['display:none;']);
+    const print = rules(sheet.slice(sheet.indexOf('{', sheet.indexOf('@media print')) + 1));
+    expect(print.filter((r) => /text-overflow:\s*ellipsis|line-clamp|overflow:\s*hidden/.test(r.body)).map((r) => r.sel)).toEqual([]);
+    expect(print.filter((r) => /(?:^|[;\s])(?:height|max-height):\s*[0-9.]+[a-z]/.test(r.body)).map((r) => r.sel)).toEqual(['.sheet img']);
   });
 
-  it('① 사용자의 글 간격 덮어쓰기를 막는 자리 0 — CSS 넷의 글 간격 속성 !important 0, src TS의 인라인 글 간격 설정 0', () => {
+  it('① 사용자의 글 간격 덮어쓰기를 막는 자리 0 — CSS 다섯의 글 간격 속성 !important 0, src TS의 인라인 글 간격 설정 0', () => {
     const SPACING = /^(?:line-height|letter-spacing|word-spacing|margin(?:-[a-z-]+)?|font)$/;
     const important = CSS.flatMap((f) =>
       [...(CSS_TEXT.get(f) ?? '').matchAll(/([a-z-]+)\s*:[^;{}]*!important/g)].filter((m) => SPACING.test(m[1])).map((m) => `${f}: ${m[1]}`),

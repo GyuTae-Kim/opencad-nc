@@ -392,6 +392,9 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'compare-ui.ts v.flyTo': 1,
       'doc-late.ts d.compare?.start': 1,
       'panel-info.ts import': 1,
+      // 577차: 견주기 조각을 문서 갈래로 고름(위와 같은 둘째 then 인자)·작업 시트(printSheet는 안을 try로 다 잡아 알림 — 거절 없음, 조각 받기 실패는 둘째 then 인자)
+      'panel-info.ts (d.nc': 1,
+      'panel-info.ts m.printSheet': 1,
       'doc-late.ts import': 1,
       'i18n.ts changeLanguage': 1,
       'main.ts installLocalization': 1,

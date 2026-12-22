@@ -23,6 +23,7 @@ const SITES: readonly Site[] = [
   { file: 'mesh.ts', call: 'idx.findIndex((i1, k) => Math.abs(cross(', why: '삼각 나누기의 일직선 꼭짓점 — 기하 셈' },
   { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
+  { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
   { file: 'app/compare-ui.ts', call: 'left.findIndex(([lb]) => plain && plainLine(', why: '견주기에서 글이 같은 줄 찾기(576차) — 없으면 까닭 줄이 없음' },
   { file: 'app/panel.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
   { file: 'app/app.ts', call: '[...this.recentList.children].findIndex((li) => li.contains(document.activeElement))', why: '최근 목록 초점 자리' },
@@ -66,12 +67,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 열다섯은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 열여섯은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(15);
+    expect(count).toBe(16);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

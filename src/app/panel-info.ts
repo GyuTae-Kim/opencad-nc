@@ -448,7 +448,7 @@ export function pickCompareFile(p: InfoPanel, d: NcDoc): void {
 const COMPARE = '다른 프로그램과 견주기';
 
 function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
-  void import('./compare-ui').then(
+  void (d.nc ? import('./compare-ui') : import('./compare-panel')).then(
     (m) => {
       loadDone(COMPARE);
       m.startCompare(p, d, file);
@@ -460,11 +460,32 @@ function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
   );
 }
 
-/** 575차: 공구 경로가 있는 문서만(판재 가공은 이동이 아니라 가공 목록이라 견줄 길이 없다) */
+/** 575차: 공구가 지나는 길을 견준다. 577차: 판재 가공은 이동이 아니라 가공 목록이라 가공을 하나하나 짝지어(compare-panel.ts) */
 function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${COMPARE}…`);
   b.addEventListener('click', () => pickCompareFile(p, d));
-  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, '파일 하나를 골라 이 문서와 공구가 지나는 길을 견줍니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.'));
+  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '파일 하나를 골라 이 문서와 공구가 지나는 길을 견줍니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '파일 하나를 골라 이 문서와 가공을 하나하나 견줍니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'));
+}
+
+const SHEET = '작업 시트 인쇄';
+
+/** 577차: 시트는 누를 때 받는 조각(sheet.ts) */
+function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const b = h('button', { class: 'btn small', type: 'button' }, `${SHEET}…`);
+  const run = (): void => {
+    void import('./sheet').then(
+      (m) => {
+        loadDone(SHEET);
+        void m.printSheet(p, d);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(SHEET, run);
+      },
+    );
+  };
+  b.addEventListener('click', run);
+  return group('작업 시트', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '프로그램 정보, 공구 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.' : '판 정보, 가공 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.'));
 }
 
 function renderInfo(p: InfoPanel, d: NcDoc): void {
@@ -482,7 +503,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
   p.body.append(group('문서', ...rows, ...shareParts(p, d)));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
-  if (d.nc) p.body.append(compareGroup(p, d));
+  p.body.append(sheetGroup(p, d), compareGroup(p, d));
 
   const cb = d.nc?.cutBounds;
   if (cb)
@@ -604,7 +625,10 @@ function optToggle(p: InfoPanel, d: NcDoc, key: OptKey, label: string, hint: str
   const cb = h('input', { type: 'checkbox', title: hint });
   // 선반 모드는 고르지 않았으면 글로 판별한다 — 실제로 읽은 모드를 보인다
   cb.checked = key === 'lathe' ? sceneFeatures(d.scene).lathe : !!d.ncOptions[key];
-  cb.addEventListener('change', () => p.host.reparse({ ...d.ncOptions, [key]: cb.checked }));
+  cb.addEventListener('change', () => {
+    flush();
+    p.host.reparse({ ...d.ncOptions, [key]: cb.checked });
+  });
   return h('label', { class: 'group-item opt', title: hint }, cb, h('span', { class: 'name' }, label), h('span', { class: 'hint inline' }, '다시 읽음'));
 }
 
@@ -808,6 +832,47 @@ const typedOf = new WeakMap<NcDoc, Map<string, [string, string]>>();
 let typed = new Map<string, [string, string]>();
 
 /**
+ * 577차(576차 깎기 탭 — sim.ts leaving과 같은 꼴): 숫자 칸에 값을 치고 Tab·다른 칸 누름으로 나가면 브라우저가 초점을 옮기기 전에 change를 낸다. 그 자리에서 값을 걸면
+ * 다시 읽어 탭을 새로 그려, 옮겨 가려던 칸이 떼어져 초점이 문서로 빠지고 누른 상자·버튼의 click은 오지 않았다. 나가는 중이면 초점이 옮겨 간 다음 차례에,
+ * 누르고 있으면 뗀(click까지) 다음 차례에 건다 — 그 사이 누른 설정 상자와 한 번에(다시 읽기가 둘이 되지 않게). Enter처럼 칸에 머무는 change는 전처럼 바로
+ */
+let leaving = false;
+let press = false;
+let later: ((s: NcSettings) => NcSettings)[] = [];
+let laterHost: PanelHost | null = null;
+/** 기다리던 값을 지금 건다(「기본값으로」·다시 읽는 상자처럼 값보다 뒤에 걸려야 하는 누름이 먼저 부른다) */
+function flush(): void {
+  const runs = later;
+  later = [];
+  leaving = false;
+  if (runs.length) laterHost!.setSettings(runs.reduce((s, f) => f(s), laterHost!.settings));
+  laterHost = null;
+}
+function settle(): void {
+  if (!press && later.length)
+    window.setTimeout(() => {
+      if (!press) flush();
+    });
+}
+function commit(host: PanelHost, change: (s: NcSettings) => NcSettings): void {
+  if (!leaving) return host.setSettings(change(host.settings));
+  later.push(change);
+  laterHost = host;
+  settle();
+}
+const leave = (e: Event): void => {
+  const key = e.type === 'keydown';
+  press = e.type === 'pointerdown' && !(e as PointerEvent).button;
+  if (key || e.type === 'pointerdown') {
+    const el = document.activeElement;
+    leaving = (key ? (e as KeyboardEvent).key === 'Tab' : e.target !== el) && !!el && numName.has(el);
+  }
+  settle();
+};
+/** 숫자 칸을 만들 때마다 — 같은 듣개라 문서에는 하나만 남는다 */
+const watchLeave = (): void => ['keydown', 'pointerdown', 'pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, leave, true));
+
+/**
  * 229차: 칸의 오류 글 줄 — msg면 aria-invalid와 함께 그 칸이 든 설정 줄(.prop-row) 바로 밑에 보이는 풀이 줄(원문 — 화면 번역층이 옮긴다)을 두고 aria-describedby로 잇는다.
  * 한 줄의 여러 칸(G54 원점 X·Y·Z)은 한 줄을 함께 쓴다. 받는 값이면 그 칸의 aria-invalid·aria-describedby를 거두고, 줄의 칸이 모두 받는 값이면 줄도 거둔다.
  * 알림 역할은 두지 않는다 — 원문을 넣은 뒤 번역층이 옮기면 한국어가 먼저 읽힌다(칸으로 돌아오면 이름·틀림·받는 꼴이 읽힘)
@@ -842,12 +907,13 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
     : null;
   // 305차: 다시 읽는 상자(공구 크기 표시는 해석 옵션이 아니라 다시 읽지 않음 — settings.ts settingsOpenOptions)
   const rereads: Element[] = [...also];
-  const set = (patch: Partial<NcSettings>): void => host.setSettings({ ...host.settings, ...patch });
+  const set = (patch: Partial<NcSettings> | ((s: NcSettings) => Partial<NcSettings>)): void => commit(host, (was) => ({ ...was, ...(typeof patch === 'function' ? patch(was) : patch) }));
   // signed(119차 — 기계 좌표·허용 범위): 음수를 쳐 넣으므로 소수 자판(inputmode="decimal" — 음수 기호를 약속하지 않음)을 두지 않고
   // type="number"에 맞춰 브라우저가 자판을 고르게 한다. 0보다 큰 값만 쓰는 칸은 소수 자판 그대로. ok = 받는 수(168차 readNum)
   const numIn = (v: number | null, label: string, onSet: (n: number | null) => void, placeholder = '', signed = false, ok?: (n: number) => boolean, msg = NUM_ANY, range?: NumRange): HTMLInputElement => {
     const el = h('input', { type: 'number', step: 'any', inputmode: signed ? null : 'decimal', class: 'num-input', 'aria-label': label, placeholder, min: range ? String(range[0]) : null, max: range ? String(range[1]) : null });
     numName.set(el, label);
+    watchLeave();
     el.value = v === null ? '' : String(v);
     el.addEventListener('change', () => {
       const n = readNum(el, msg, ok, range);
@@ -869,11 +935,12 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
           numIn(
             s[key][a]!,
             `${label} — ${'XYZ'[a]}`,
-            (n) => {
-              const v = [...host.settings[key]] as NcSettings[typeof key];
-              v[a] = n;
-              set({ [key]: v });
-            },
+            (n) =>
+              set((was) => {
+                const v = [...was[key]] as NcSettings[typeof key];
+                v[a] = n;
+                return { [key]: v };
+              }),
             'XYZ'[a]!,
             true,
             undefined,
@@ -895,6 +962,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   // 303차(실수 회복): 잘못 누른 한 번이 넣어 둔 원점·기준점·허용 범위·선반 공구 표를 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 기본값과 달랐던 칸만
   // 지금 설정 위에 되돌린다(그 사이 다른 탭이 바꾼 다른 칸은 둠 — 252차 바꾼 칸만 기억). 이미 기본값이면 잃은 것이 없어 알리지 않는다
   reset.addEventListener('click', () => {
+    flush();
     typed.clear();
     const d = defaultSettings();
     const back = Object.entries(host.settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k as keyof NcSettings]));
@@ -945,18 +1013,20 @@ function tipLabel(n: number, dialect: NcDialect): string {
 function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[], dialect: NcDialect): HTMLElement[] {
   const keys = [...new Set(runs.map((r) => r.tool).filter((t): t is number => t !== undefined && t >= 0))].sort((a, b) => a - b);
   if (!keys.length) return [];
-  const save = (key: number, radiusMm: number | null, orientation: number | null): void => {
-    const all = { ...host.settings.latheTools };
-    const c = cleanLatheTool({ radiusMm, orientation });
-    if (c) all[key] = c;
-    else delete all[key];
-    host.setSettings({ ...host.settings, latheTools: all });
-  };
+  const save = (key: number, radiusMm: number | undefined | null, orientation: number | null): void =>
+    commit(host, (s) => {
+      const all = { ...s.latheTools };
+      const c = cleanLatheTool({ radiusMm: radiusMm === undefined ? (all[key]?.radiusMm ?? null) : radiusMm, orientation });
+      if (c) all[key] = c;
+      else delete all[key];
+      return { ...s, latheTools: all };
+    });
   const rows = keys.map((key) => {
     const cur = host.settings.latheTools[key];
     // 183차(WCAG 2.5.3): 이름은 보이는 줄 이름의 앞 조각 그대로(「노즈 반지름」이면 보이는 「R」을 품지 않아 음성 입력으로 부를 수 없었다)
     const r = h('input', { type: 'number', step: 'any', min: '0', max: String(NOSE_RANGE[1]), inputmode: 'decimal', class: 'num-input', 'aria-label': `T${key} 노즈 R(mm)`, placeholder: 'R' });
     numName.set(r, `T${key} 노즈 R(mm)`);
+    watchLeave();
     r.value = cur?.radiusMm != null ? String(cur.radiusMm) : '';
     const q = h('select', { class: 'select', 'aria-label': `T${key} 공구 방향` });
     q.append(h('option', { value: '' }, '—'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => (usesFanucTip(dialect) ? fanucTip(k) : k)).map((n) => h('option', { value: String(n) }, tipLabel(n, dialect))));
@@ -965,7 +1035,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[], dial
     const apply = (fromRadius: boolean): void => {
       const n = readNum(r, NUM_POS, (x) => x > 0, NOSE_RANGE);
       if (n === undefined && fromRadius) return;
-      save(key, n === undefined ? (host.settings.latheTools[key]?.radiusMm ?? null) : n, q.value ? Number(q.value) : null);
+      save(key, n, q.value ? Number(q.value) : null);
     };
     r.addEventListener('change', () => apply(true));
     q.addEventListener('change', () => apply(false));

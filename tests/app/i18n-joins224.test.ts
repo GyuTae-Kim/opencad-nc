@@ -72,6 +72,13 @@ const PIECES: Row[] = [
   // 576차: 까닭 줄의 줄 목록 「줄 3, 줄 4」와 바뀐 값 「G54 → G55, G90 → G91」(G 코드)
   ['src/app/compare-ui.ts', "[`${v} → ${q[n]}`])).join(', ')", 1, '뺌 — 바뀐 G 코드 목록(파일 글 칸 — 옮기지 않음)'],
   ['src/app/compare-ui.ts', "if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];", 1, '둠 — 줄 이름 목록 나눔'],
+  // 577차: 판재 견주지 못한 부분 「연 문서 · 까닭」, 고른 가공의 자리 목록(좌표 — 파일 글 칸), 작업 시트의 수·G 코드 목록과 경고 「줄 N · 까닭 · 모두 N번」(조각마다 통째 열쇠)
+  ['src/app/compare-panel.ts', "k ? '견준 파일' : '연 문서'), ' · ', mixSpan(what)", 1, '둠 — 「쪽 · 알림」(compare-ui.ts와 같은 꼴)'],
+  ['src/app/sheet.ts', "sort((a, b) => a - b).join(', ')", 1, '뺌 — H·D 번호 목록(수)'],
+  ['src/app/sheet.ts', "k & FLAG_INVERSE_TIME ? 'G93'", 1, '뺌 — 이송 범위 목록(수·G 코드)'],
+  ['src/app/sheet.ts', "k === 2 ? 'G96'", 1, '뺌 — 회전수 범위 목록(수·G 코드)'],
+  ['src/app/sheet.ts', "wcsLabel(i, nc.dialect)).join(', ')", 1, '뺌 — 작업 좌표계 목록(G 코드)'],
+  ['src/app/sheet.ts', "it.line >= 0 ? ' · ' : null, h('span', {}, it.text)", 1, '둠 — 경고 「줄 · 까닭 · 모두 N번」'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
@@ -157,7 +164,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 19줄·두 보간 사이 40줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 25줄·두 보간 사이 40줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -166,7 +173,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 574차: 두 보간 사이 36 → 38(export-data.ts CSV 줄 칸·STL 머리)
     // 575차: 두 보간 사이 38 → 40(compare-ui.ts 오류·형식 줄)
     // 576차: 조각 글 14 → 19(compare-ui.ts 견주지 못한 부분 둘·까닭 줄 둘, sim.ts 자루·홀더가 닿은 줄 하나)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([19, 40]);
+    // 577차: 조각 글 19 → 25(compare-panel.ts 하나·sheet.ts 다섯)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([25, 40]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

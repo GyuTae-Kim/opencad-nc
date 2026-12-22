@@ -10,6 +10,7 @@
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
 import type { NcBentArcs, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
+import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
 import type { NcSource } from '../text';
@@ -33,6 +34,8 @@ export interface NcOpenOptions {
   rotary?: boolean;
   /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
   turns?: boolean;
+  /** 판재 가공의 모양까지 싣기(견주기만 — 보통 열기의 화면은 장면과 가공 요약만 쓴다) */
+  part?: boolean;
   /** 꺼진 가공도 그리기(MPR·PGI·XML) */
   mprDisabled?: boolean;
   /** 기계·읽기 설정(앱 설정에서 덧붙인다): '/' 블록 건너뛰기, H·D 번호 확인, 기계 설정(mm) */
@@ -154,6 +157,8 @@ export interface MprPayload {
   snap?: PanelSnapTable;
   /** 깎기 시뮬레이션 재료(윗면 가공의 구멍·경로·영역, 시뮬레이션하지 않는 가공과 까닭 — src/sim/panel-source.ts) */
   sim?: PanelSimSource;
+  /** 읽은 가공 모두(NcOpenOptions.part로 읽을 때만) */
+  part?: MprPart;
 }
 
 export type NcKind = 'gcode' | 'heidenhain' | PanelFileKind;

@@ -16,7 +16,7 @@ import type { MprPayload, NcJobInfo, NcKind, NcOpenOptions, NcPayload, ParseResu
 
 export type PanelTab = 'code' | 'tools' | 'info' | 'ops' | 'vars' | 'sim' | 'cmp';
 
-/** 575차: 다른 프로그램과 견주기(compare-ui.ts CompareView — 켤 때 받는 조각). 켠 동안만 문서에 붙는다 */
+/** 575차: 다른 프로그램과 견주기(compare-ui.ts CompareView, 판재는 compare-panel.ts — 켤 때 받는 조각). 켠 동안만 문서에 붙는다 */
 interface DocCompare {
   /** 장면에 빠진 길·더해진 길을 덧그린다(app.ts applyDoc) */
   overlay(s: Scene3d): Scene3d;
@@ -170,6 +170,7 @@ export function emptyProgramParts(res: Pick<ParseResult, 'scene' | 'job' | 'nc' 
 
 /** 문서 종류별 패널 탭 */
 export function panelTabs(d: Pick<NcDoc, 'kind' | 'compare'>): [PanelTab, string][] {
+  const compare: [PanelTab, string][] = d.compare ? [['cmp', '견주기']] : [];
   if (isPanelKind(d.kind))
     return [
       ['ops', '가공'],
@@ -177,13 +178,14 @@ export function panelTabs(d: Pick<NcDoc, 'kind' | 'compare'>): [PanelTab, string
       ['code', '코드'],
       ['info', '정보'],
       ['sim', '깎기'],
+      ...compare,
     ];
   return [
     ['code', '코드'],
     ['tools', '공구'],
     ['info', '정보'],
     ['sim', '깎기'],
-    ...(d.compare ? ([['cmp', '견주기']] as [PanelTab, string][]) : []),
+    ...compare,
   ];
 }
 

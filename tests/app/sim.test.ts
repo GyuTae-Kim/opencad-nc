@@ -1512,6 +1512,52 @@ describe('깎기 탭', () => {
     expect([from.isConnected, name(), cell('T3 지름').value]).toEqual([false, 'T3 지름', '7']);
   });
 
+  it('577차: 정보 탭 기계·읽기 설정의 숫자 칸도 — 값을 치고 Tab·다른 칸 누름으로 나가면 초점은 옮겨 간 칸이고, 누른 상자의 click과 친 값이 함께 걸린다(고치기 전 문서로 빠지고 click이 사라짐)', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'opencad-sample.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('info');
+    const cell = (l: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('.panel-body input')].find((i) => i.getAttribute('aria-label') === l || i.closest('label')?.querySelector('.name')?.textContent === l)!;
+    const [MIN_X, MIN_Y, TIME, BOX] = ['허용 범위 최소(mm) — X', '허용 범위 최소(mm) — Y', '공구 교환 시간(초)', '블록 건너뛰기(/) 켬'];
+    await until(() => !!cell(MIN_X));
+    const ev = (el: EventTarget, type: string, C: typeof Event = Event, o: object = {}): boolean => el.dispatchEvent(new C(type, { bubbles: true, ...o }));
+    const kept = (): { limitMin: unknown; toolChangeSec: unknown; blockDelete: unknown } => JSON.parse(localStorage.getItem('opencad-nc.settings') ?? '{}');
+    let from = cell(MIN_X);
+    from.focus();
+    from.value = '-12.5';
+    ev(from, 'keydown', KeyboardEvent as never, { key: 'Tab' });
+    ev(from, 'change');
+    expect(from.isConnected).toBe(true);
+    cell(MIN_Y).focus();
+    await until(() => !from.isConnected);
+    expect([document.activeElement === cell(MIN_Y), cell(MIN_X).value, kept().limitMin]).toEqual([true, '-12.5', [-12.5, null, null]]);
+    // 다시 읽는 상자를 누름: 떼고 click까지 난 뒤에 친 값과 상자가 한 번에
+    from = cell(TIME);
+    from.focus();
+    from.value = '9';
+    const box = cell(BOX);
+    ev(box, 'pointerdown', MouseEvent as never, { button: 0 });
+    ev(from, 'change');
+    box.focus();
+    await new Promise((r) => setTimeout(r));
+    expect([from.isConnected, kept().toolChangeSec]).toEqual([true, null]);
+    ev(box, 'pointerup', MouseEvent as never);
+    box.click();
+    await until(() => !from.isConnected);
+    await until(() => !app.state().busy);
+    expect([cell(TIME).value, cell(BOX).checked, kept().toolChangeSec, kept().blockDelete]).toEqual(['9', true, 9, true]);
+    expect(document.activeElement).toBe(cell(BOX));
+    // 칸에 머무는 change(Enter)는 전처럼 바로
+    from = cell(TIME);
+    from.focus();
+    from.value = '4';
+    ev(from, 'keydown', KeyboardEvent as never, { key: 'Enter' });
+    ev(from, 'change');
+    expect(kept().toolChangeSec).toBe(4);
+    localStorage.removeItem('opencad-nc.settings');
+  });
+
   it('576차: 파일이 적은 날 길이·자루 지름·홀더까지(`TOOL T1 … D= FL= SD= SO=` 꼴)는 칸에 미리 들고, 사용자가 적은 값이 먼저다. 다른 주석의 FL=은 읽지 않는다', async () => {
     const { app, root } = makeApp();
     const text = ['(TOOL T1 TYPE=FLAT D=6.35 CR=0 FL=19. SD=8. SO=32.)', '(TOOL T2 TYPE=BALL D=6 FL=12)', '(T3 D=8. FL=4 END MILL)', 'G21 G90 G17', ...[1, 2, 3].flatMap((t) => [`T${t} M6`, `G0 X${t * 10} Y0 Z5`, 'G1 Z-3 F100', 'Y20', 'G0 Z5']), 'M30'].join('\n');

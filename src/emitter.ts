@@ -1464,6 +1464,13 @@ export class NcEmitter {
 
   // ───────────────────────── 회전축 감기 ─────────────────────────
 
+  /** 577차: 공구 방향 벡터(적지 않은 성분은 0)를 길이 1로 적는다. 길이가 없으면 방향이 아니다 */
+  protected logDir(v: readonly (number | undefined)[]): void {
+    const [x = 0, y = 0, z = 0] = v;
+    const l = Math.hypot(x, y, z);
+    if (this.turnLog && l > 0 && l < Infinity) this.turnLog.push(this.mb.count, x / l, y / l, z / l, 3);
+  }
+
   /** 회전축 낱말 하나 이상을 적는다: v = 축마다 새 각(적지 않은 축은 undefined). 코드 10·52는 원점만 바꿔 지금 각은 그대로 */
   protected logTurn(v: readonly (number | undefined)[], code = 0): void {
     this.turnLog!.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);

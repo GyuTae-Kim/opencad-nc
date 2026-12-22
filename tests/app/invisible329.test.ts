@@ -391,7 +391,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 유입 ④-2: 공유용 HTML 내려받기(share-file.ts — 이름은 shareFileName(문서 이름) — 그림 저장과 같은 safeFileName 다듬기, 값은 원본 바이트를 품은 HTML)
   // 574차: 표 CSV·깎은 모양 STL(export-data.ts — 이름은 같은 safeFileName, 값은 파일 글과 사전 글 그대로)
   ['내려받기 이름', /\.download\s*=/, { 'app.ts': 1, 'export-data.ts': 1, 'share-file.ts': 1 }],
-  ['임시 주소', /createObjectURL\(/, { 'app.ts': 1, 'export-data.ts': 1, 'share-file.ts': 1 }],
+  // 577차: 작업 시트의 3D 그림(sheet.ts — 캔버스 PNG, 글 없음)
+  ['임시 주소', /createObjectURL\(/, { 'app.ts': 1, 'export-data.ts': 1, 'share-file.ts': 1, 'sheet.ts': 1 }],
   // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
   ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1 }],
   // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
@@ -406,7 +407,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 유입 ④-2: 공유용 HTML 조각 받기 실패(단축키 창 꼴) 5 → 6
   // 574차: 내보내기 조각 받기 실패(같은 꼴) doc-late.ts 0 → 1
   // 575차: 견주기 조각 받기 실패(같은 꼴) panel-info.ts 0 → 1
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'doc-late.ts': 1, 'panel-info.ts': 1, 'panel.ts': 1, 'protocol.ts': 1 }],
+  // 577차: 작업 시트 조각 받기 실패(같은 꼴) panel-info.ts 1 → 2, 작업 시트 sheet.ts 2(3D 그림을 뜨지 못한 까닭 — 그림 없이 인쇄·시트를 만들지 못한 까닭 — 알림은 정한 글뿐)
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'doc-late.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

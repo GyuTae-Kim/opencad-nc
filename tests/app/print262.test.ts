@@ -373,7 +373,7 @@ describe('262차 인쇄 — 실제 앱(beforeprint·afterprint)', () => {
     expect(uncaught).toEqual([]);
   });
 
-  it('소스 글: 인쇄 사건 듣기는 doc-late.ts printShot 한 줄(beforeprint·afterprint 고리), 앱은 뷰어를 만들 때 한 번 부르고, window.print·matchMedia 인쇄 질의는 없다', () => {
+  it('소스 글: 인쇄 사건 듣기는 doc-late.ts printShot 한 줄(beforeprint·afterprint 고리), 앱은 뷰어를 만들 때 한 번 부르고, window.print는 작업 시트 하나, matchMedia 인쇄 질의는 없다', () => {
     function files(dir: string): string[] {
       return readdirSync(join(ROOT, dir)).flatMap((n) => (statSync(join(ROOT, dir, n)).isDirectory() ? files(`${dir}/${n}`) : n.endsWith('.ts') ? [`${dir}/${n}`] : []));
     }
@@ -389,6 +389,9 @@ describe('262차 인쇄 — 실제 앱(beforeprint·afterprint)', () => {
       "src/app/doc-late.ts export function printShot(v: Pick<Viewer3d, 'canvas' | 'renderNow'>): void {",
       "src/app/doc-late.ts for (const type of ['beforeprint', 'afterprint'] as const)",
       "src/app/doc-late.ts if (type === 'afterprint' || !c.isConnected) return;",
+      // 577차: 작업 시트 단추(누를 때 받는 조각) — 단추로 부른 인쇄가 아니면 시트를 걷어 지금 화면을 찍는다
+      "src/app/sheet.ts window.addEventListener('beforeprint', () => {",
+      'src/app/sheet.ts window.print();',
     ]);
   });
 });
