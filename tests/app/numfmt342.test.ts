@@ -112,9 +112,7 @@ const STR_KEEP: readonly string[] = [
   'measure-track.ts: String(n)',
   // 판재 가공 번호 「#」 칸 — 「가공 N」 다섯 자리(상태 막대·가상 커서·깎기 띠·안 깎은 가공)와 같은 날 번호(번호 꼴 — T 번호처럼)
   'panel-info.ts: String(o.index + 1)',
-  // 선반 공구 방향 1~9(칸 값·고르기 항목)
-  'panel-info.ts: String(r.orientation)',
-  'panel-info.ts: String(n)',
+  // 선반 공구 방향 1~9(칸 값·고르기 항목)는 566차부터 tipLabel이 「번호 · 쪽」으로 짓는다(셈 밖)
 ];
 
 // ───────────────────────── A 실제 앱 ─────────────────────────

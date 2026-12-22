@@ -62,7 +62,7 @@ const PIECES: Row[] = [
   ['src/app/doc-late.ts', "if (sp) lines.push(h('div', { class: 'dim' }, h('span', {}, sp[0])", 1, '둠 — 패널 측정 스냅 짝'],
   ['src/app/panel-info.ts', "detail.flatMap((t, i) => [i ? ' · ' : null", 1, '둠 — 판재 가공 표 상세 칸'],
   ['src/app/panel-info.ts', 've.replaceChildren(`반지름', 1, '둠 — 보정 구간 「반지름 (출처)」 괄호, 정보·공구 탭 묶음 반반(220차 16 : 14)'],
-  ['src/app/panel-info.ts', "String(r.orientation), ' · '", 1, '둠 — 선반 공구 방향 「번호 · 출처」'],
+  ['src/app/panel-info.ts', "tipLabel(r.orientation, nc.dialect), ' · '", 1, '둠 — 선반 공구 방향 「번호 · 쪽 · 출처」(566차: 번호와 쪽은 글자·기호뿐이라 옮길 것이 없다)'],
   ['src/app/measure-lock.ts', "this.tip.replaceChildren(h('span', {}, tip.name)", 1, '둠 — 측정 툴팁 「이름 · 잠금」'],
   ['src/app/notices.ts', "(n.hints ?? []).join(' · ')", 1, '뺌 — G 코드(사전 틀이 잡은 값)'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
@@ -96,6 +96,7 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`${fmtInt(st.grooves ?? 0)} · ${fmtInt(st.pockets ?? 0)}`', 1, '둠 — 정보 탭 셈 줄(수 — 342차 fmtInt)'],
   ['src/app/panel-info.ts', '`자동 (${NC_DIALECT_NAMES[nc.dialect]})`', 1, '사전 틀 — 「자동 ({0})」'],
   ['src/app/panel-info.ts', 'r.source ? ` (${r.source})`', 1, '둠 — 보정 구간 반지름(그린 뒤 조각으로 바뀜 — 정보·공구 탭 괄호 반반)'],
+  ['src/app/panel-info.ts', '`${no} · ${TIP_SIDE[n]}`', 1, '둠 — 선반 공구 방향 번호와 쪽 「3 · X− Z−」(566차 — 글자·기호뿐)'],
   ['src/app/panel-info.ts', "row('G-code 형식 · 단위'", 1, '둠 — 정보 탭 셈 줄'],
   ['src/app/panel-info.ts', "row('줄 · 실행 블록'", 1, '둠 — 정보 탭 셈 줄(수)'],
   ['src/app/panel-info.ts', "row('이송 · 급속 · 휴지'", 1, '둠 — 정보 탭 셈 줄(시간)'],
@@ -142,13 +143,13 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 14줄·두 보간 사이 35줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 14줄·두 보간 사이 36줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
     // 473차: 조각 글 19 → 20·두 보간 사이 34 → 35(app.ts unreadWhy 이진 까닭 한 줄 — 「bin.join(', ')」·「{0}: 글 파일이 아닌 …」)
     // 517차: 조각 글 20 → 14(이름 목록 일곱 줄이 filetext.ts fileList 한 줄로)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([14, 35]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([14, 36]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

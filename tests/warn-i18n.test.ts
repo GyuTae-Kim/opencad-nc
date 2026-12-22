@@ -100,6 +100,12 @@ describe('이유 글을 끼운 해석 경고(정보 탭 — 줄 번호와 따로
     expect(translate('종류', 'zh-CN')).toBe('类型');
   });
 
+  it('566차: H0인 채 절삭·L 없는 G10·Haas 선반의 마모 반지름만', () => {
+    for (const t of ['T2: 공구 길이 보정이 H0(보정값 0)인 채 절삭', 'L이 없는 G10(공구 보정 값)은 읽지 않음', 'T1: G10 형상 반지름(L10)이 없어 마모 값(L11)만으로 공구 반지름을 봄'])
+      for (const code of codes) expect(translate(t, code), `${code}: ${t}`).not.toMatch(hangul);
+    expect(translate('T2: 공구 길이 보정이 H0(보정값 0)인 채 절삭', 'en')).toBe('T2: cutting with tool length offset H0 (offset value 0)');
+  });
+
   it('뜻이 틀렸던 옛 번역', () => {
     expect(translate('뒤에 정의된 변수를 쓰는 변수 식이 있음 — 정의 차례와 상관없이 풀어 계산함', 'en')).toBe('Some variable expressions use variables defined later — solved regardless of definition order');
     expect(translate('뒤에 요소가 없음', 'en')).toBe('No element follows');

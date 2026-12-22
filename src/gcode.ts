@@ -36,6 +36,7 @@ import {
   MOVE_RAPID,
   PLANE_AXES,
   arcPoints,
+  fanucTip,
   toolInfoFromComment,
   type NcDialect,
   type NcMachineOptions,
@@ -941,6 +942,19 @@ export function looksOkuma(head: string): boolean {
 }
 
 /**
+ * 566차: LinuxCNC 선반 사이클 꼴 — 나사 `G76 P Z I J K`(X·Y·F 없이 — LinuxCNC 설명서 「G76 P- Z- I- J- R- K- Q- H- E- L-」, 이름이 「Multi-pass Threading Cycle (Lathe)」)와
+ * o-코드 부프로그램 윤곽을 부르는 `G70`~`G72 Q번호`(P 없이). Fanuc·Haas 선반의 G76은 X(U)·Z와 F·K·D나 P Q R이고, 밀링 G76은 X Y Z R Q(I J) F라 이 꼴이 아니다.
+ * 전에는 G96·T 네 자리 없는 LinuxCNC 선반 글이 ISO 밀링으로 읽혀 「고정 사이클에 깊이(Z)가 없음」이고 그림이 없었다
+ */
+function linuxLathe(code: string): boolean {
+  const has = (t: string, L: string): boolean => new RegExp(`(?:^|\\s)${L}\\s*[-+.\\d#[]`, 'i').test(t);
+  for (const m of code.matchAll(/(?:^|[^A-Z0-9.])G\s*76(?![\d.])([^\n]*)/gim)) if ([...'PZIJK'].every((L) => has(m[1]!, L)) && ![...'XYFUW'].some((L) => has(m[1]!, L))) return true;
+  if (/^\s*o\d+\s*sub\b/im.test(code))
+    for (const m of code.matchAll(/(?:^|[^A-Z0-9.])G\s*7[0-2](?:\.[12])?(?![\d.])([^\n]*)/gim)) if (has(m[1]!, 'Q') && !has(m[1]!, 'P')) return true;
+  return false;
+}
+
+/**
  * 글 앞부분으로 방언을 판별한다.
  * Siemens 표지가 하나뿐이면 Fanuc·LinuxCNC의 뚜렷한 표지(O 번호 줄, # 변수, M98·G65 P 부르기, o-코드 부프로그램)가 없을 때만
  * Siemens로 본다(표지가 둘 넘으면 Siemens). Haas는 주석의 HAAS나 Haas만 쓰는 코드로 본다.
@@ -960,7 +974,7 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
   // 543차: 블록 가운데의 주축 고르기 낱말 `$n`(M3 $0 S1000·M5 $-1 — LINUXCNC_SPINDLE)도 LinuxCNC(544차: 줄 첫 `$0 M3 S1000`도). Siemens 판단 뒤라 Siemens 알림 글 안의 $는 보지 않는다
-  if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head) || LINUXCNC_SPINDLE.test(code)) return 'linuxcnc';
+  if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head) || LINUXCNC_SPINDLE.test(code) || linuxLathe(code)) return 'linuxcnc';
   // 542차: 줄 첫 $라도 Siemens 시스템 변수 꼴($ + 글자 한둘 + _ — SIEMENS_MARKS)은 GRBL 명령이 아니다(O 번호 줄이 있어 Siemens로 보지 않은 글도)
   if (/\bgrbl\b/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
   if (/\bmach\s*[34]\b/i.test(head)) return 'mach3';
@@ -1010,6 +1024,7 @@ export function detectLathe(head: string): boolean {
   // X 지름을 반지름으로(두 배) 그리고 G96 S200을 200rpm으로 셌다(지름 50 → 22 mm를 F0.2로 5.2초 — 33초)
   if (/(?:^|[^A-Z0-9.])G\s*0?96[12]?(?![\d.])/im.test(code)) score += 2;
   if (/(?:^|[^A-Z0-9.])G\s*7[0-3](?![\d.])[^\n]*\bP\s*\d+[^\n]*\bQ\s*\d+/im.test(code)) score += 3;
+  if (linuxLathe(code)) score += 4;
   if (/(?:^|[^A-Z0-9.])G\s*0?7(?![\d.])/im.test(code)) score += 1;
   if (/(?:^|[^A-Z0-9.])G\s*18(?!\d)/im.test(code)) score += 1;
   if (/(?:^|[\s\d.])[UW]\s*[-+]?\.?\d/im.test(code)) score += 1;
@@ -1331,6 +1346,19 @@ export class Runner extends NcEmitter {
   protected cShiftD: [number, number] = [0, 0];
   protected cShiftQ = false;
 
+  /** 566차: 보링 뒤 비키기(Siemens CYCLE86 RPA·RPO·RPAP) — 평면 두 축·공구 축의 증분, 프로그램 좌표(p)와 표시 좌표(d) */
+  protected boreOut: { p: number[]; d: number[] } | null = null;
+
+  /** 프로그램 좌표의 증분 xyz → 표시 좌표 방향(좌표 회전·거울이 있으면 함께 돌린다) */
+  protected shownShift(v: number[]): number[] {
+    if (!this.xf) return v;
+    const o = [0, 0, 0];
+    const z = [0, 0, 0];
+    applyAffine(this.xf, v, o);
+    applyAffine(this.xf, ZERO3, z);
+    return o.map((n, a) => n - z[a]!);
+  }
+
   /** 보링 시프트 안내(한 번) */
   protected noteShift(line: number): void {
     if (this.cShiftQ) this.w.add('보링 사이클 시프트 Q는 평면 첫 축 + 방향으로 봄(기계 매개변수에 따라 다름)', line);
@@ -1419,8 +1447,10 @@ export class Runner extends NcEmitter {
   /** LinuxCNC G70~G72 블록의 D(보정 번호로 읽기 전에 떼어 둔 값, 없으면 NaN) */
   protected g7xD = NaN;
   protected g73: [number, number, number] = [0, 0, 1];
+  /** 566차: 한 블록 꼴 G73(Haas·Fanuc 10/11)의 D = 패스 수(0 = 두 블록 꼴) */
+  protected g73D = 0;
   protected peckE = 0;
-  protected thread: { m: number; dmin: number; d: number } = { m: 1, dmin: 0, d: 0 };
+  protected thread: { m: number; dmin: number; d: number; r: number } = { m: 1, dmin: 0, d: 0, r: 0 };
   /** 한 블록 꼴 G76(Haas·Fanuc 10/11)의 D = 첫 절입(보정 번호로 읽기 전에 떼어 둔 값, 없으면 NaN — 351차) */
   protected threadD = NaN;
 
@@ -1515,9 +1545,12 @@ export class Runner extends NcEmitter {
     // 안전 확인: 공구 길이 보정(G43)은 밀링 Fanuc 계열에서, 주축은 GRBL(레이저 M3 S0)이 아니면
     this.checkNumbers = opts.checkToolNumbers !== false;
     this.checkTlc = !this.lathe && dialect !== 'grbl' && dialect !== 'siemens';
+    this.h0Zero = dialect === 'fanuc' || dialect === 'haas' || dialect === 'iso';
     this.checkSpindle = dialect !== 'grbl';
     this.grbl11 = dialect === 'grbl' && !this.lathe && (src.lineCount === 0 || !/grblhal/i.test(head()));
-    this.peck = opts.peckClearance ?? (this.displayInch ? 0.02 : 0.5);
+    // 566차: LinuxCNC G73·G83의 틈은 0.010 inch(0.254 mm) — 설명서 G83 「Rapid move back down to the current hole bottom, less .010 of an inch or 0.254 mm」,
+    // G73 「Rapid up .010 of an inch or 0.254 mm」(전에는 다른 방언처럼 정한 값 0.5 mm)
+    this.peck = opts.peckClearance ?? (dialect === 'linuxcnc' ? (this.displayInch ? 0.01 : 0.254) : this.displayInch ? 0.02 : 0.5);
     this.arcAbs = !!opts.arcCenterAbsolute;
     this.maxBlocks = opts.maxBlocks ?? Math.max(src.lineCount * 20, 5_000_000);
     if (opts.workOffsets)
@@ -2073,6 +2106,14 @@ export class Runner extends NcEmitter {
       this.endBlock(blk, line, true);
       return this.modalMacroCall(line, this.macroArgs(blk));
     }
+    // 566차: Haas 선반의 E는 F와 같은 이송이다(Haas 선반 프로그래밍 설명서의 주소 낱말 「E FEED RATE, 6 PLACE PRECISION (SAME AS F)」·「Code E and F are equivalent」) —
+    // 전에는 `G92 X Z E.0625`가 F 없는 좌표 설정으로 읽혀 나사가 빠지고 뒤 좌표가 밀렸고, `G32`·`G76 … E`는 앞 이송으로 세거나 시간 0이었다.
+    // 매크로 인수(G65·G66·G66.1 — 위)와 G187의 E(모서리 둥글기 한도)는 이송이 아니다
+    if (blk.has[LE] && !blk.has[LF] && this.lathe && this.dialect === 'haas' && !blk.hasG(1870)) {
+      blk.has[LF] = 1;
+      blk.val[LF] = blk.val[LE]!;
+      blk.has[LE] = 0;
+    }
 
     let motionG = -1;
     let cycleG = -1;
@@ -2462,7 +2503,8 @@ export class Runner extends NcEmitter {
       if (this.selTool >= 0) this.changeTool(this.selTool, line);
     }
     // 안전 확인: 공구 길이 보정 번호(H)·반경 보정 번호(D)가 공구 번호와 다른지(공구 교환 뒤에 본다)
-    if (tlcOn) this.noteToolLength(blk.has[7] ? Math.round(blk.val[7]!) : undefined, line);
+    // 566차: 혼자 적은 H0도 길이 보정을 푼다(Haas 「H0, M30, and RESET will also cancel G43 or G44」 — 검색 요지)
+    if (tlcOn || (this.tlc && this.h0Zero && blk.has[7] && blk.val[7] === 0)) this.noteToolLength(blk.has[7] ? Math.round(blk.val[7]!) : undefined, line);
     if ((this.comp === 1 || this.comp === 2) && blk.has[LD] && !compDirect && this.dialect !== 'siemens') this.checkToolNumber('D', Math.round(blk.val[LD]!), line);
     // 현재 블록 표시용 D 번호(Siemens는 날 번호 그대로)
     if (blk.has[LD] && !compDirect) this.dNum = Math.round(blk.val[LD]!);
@@ -2479,7 +2521,8 @@ export class Runner extends NcEmitter {
     const axisGiven = blk.has[LX] || blk.has[LY] || blk.has[LZ] || uw;
     const corner = this.cornerOf(blk, motionG >= 0 ? motionG : this.motion);
     if (corner?.label === 'C') blk.has[LC] = 0;
-    const rotGiven = blk.has[0] || blk.has[1] || blk.has[2];
+    // 566차: 선반 한 블록 꼴 G76의 A는 공구 끝 각이다(oneBlockThread — 전에는 「회전축(A·B·C)은 무시함」이 함께 나왔다)
+    const rotGiven = (blk.has[0] && !(this.fanucLathe && this.lcmd === 760)) || blk.has[1] || blk.has[2];
     if (rotGiven) {
       this.sawRotary = true;
       if (!this.rotAxis && !(nonModal === 680 && this.dialect === 'mach3')) this.w.add('회전축(A·B·C)은 무시함', line);
@@ -2969,20 +3012,25 @@ export class Runner extends NcEmitter {
   protected g10(blk: Block, line: number): void {
     const l = blk.has[LL] ? Math.round(blk.val[LL]!) : -1;
     if (l !== 2 && l !== 20) {
-      if (l !== 1 && l !== 10 && l !== 11 && l !== 12 && l !== 13) this.w.add(`G10 L${l}은(는) 무시함`, line);
+      const haasLathe = this.lathe && this.dialect === 'haas';
+      // 566차: L이 없는 G10(Fanuc 선반의 공구 보정 `G10 P X Z R Q`)은 전에 「G10 L-1은(는) 무시함」이라는 없는 낱말로 알렸다. P의 형상·마모 나눔은 글을 찾지 못해 읽지 않는다
+      if (l < 0) this.w.add('L이 없는 G10(공구 보정 값)은 읽지 않음', line);
+      else if (l !== 1 && l !== 10 && l !== 11 && l !== 12 && l !== 13) this.w.add(`G10 L${l}은(는) 무시함`, line);
       else if (blk.has[LR]) {
         // 공구 반지름: Fanuc 계열 L12(형상)·L13(마모), LinuxCNC·Mach3 L1·L10·L11
         const p = blk.has[LP] ? Math.round(blk.val[LP]!) : -1;
         const v = blk.val[LR]! * this.scale;
         const nist = this.dialect === 'linuxcnc' || this.dialect === 'mach3';
-        const map = nist ? (l === 13 ? null : this.radiusGeo) : l === 12 ? this.radiusGeo : l === 13 ? this.radiusWear : null;
+        // 566차: Haas 선반은 L10(형상)·L11(마모)의 R이 노즈 반지름이다(검색 요지 — 전에는 말없이 버려 「반지름 모름」이었다)
+        const map = nist ? (l === 13 ? null : this.radiusGeo) : l === 12 || (haasLathe && l === 10) ? this.radiusGeo : l === 13 || (haasLathe && l === 11) ? this.radiusWear : null;
         if (map && p >= 0) map.set(p, this.absolute ? v : (map.get(p) ?? 0) + v);
       }
       // LinuxCNC 선반 공구 방향 Q(설명서 "G10 L1 Set Tool Table" — 0~9, 예 G10 L1 P2 R0.015 Q3). 선반 반경 보정이 쓴다
-      if (blk.has[LQ] && this.dialect === 'linuxcnc' && l >= 1 && l <= 11) {
+      // 566차: Haas 선반 G10 L10·L11의 Q(공구 끝 방향)도 — 번호가 달라 LinuxCNC 번호로 바꿔 둔다(fanucTip)
+      if (blk.has[LQ] && ((this.dialect === 'linuxcnc' && l >= 1 && l <= 11) || (haasLathe && (l === 10 || l === 11)))) {
         const p = blk.has[LP] ? Math.round(blk.val[LP]!) : -1;
         const q = blk.val[LQ]!;
-        if (p >= 0 && Number.isInteger(q) && q >= 0 && q <= 9) this.orientGeo.set(p, q);
+        if (p >= 0 && Number.isInteger(q) && q >= 0 && q <= 9) this.orientGeo.set(p, haasLathe ? fanucTip(q) : q);
         else this.w.add('G10 공구 방향 Q는 0~9의 정수 — 무시함', line);
       }
       return;
@@ -3541,17 +3589,11 @@ export class Runner extends NcEmitter {
         this.cShift = [(fanucInt ? v / (this.blockInch ? 10000 : 1000) : v) * sc, 0];
         this.cShiftQ = true;
       }
-      // 표시 좌표 방향(좌표 회전·거울이 있으면 함께 돌린다)
       const v3 = [0, 0, 0];
       v3[p0] = this.cShift[0];
       v3[p1] = this.cShift[1];
-      if (this.xf) {
-        const o = [0, 0, 0];
-        const z = [0, 0, 0];
-        applyAffine(this.xf, v3, o);
-        applyAffine(this.xf, ZERO3, z);
-        this.cShiftD = [o[p0]! - z[p0]!, o[p1]! - z[p1]!];
-      } else this.cShiftD = [this.cShift[0], this.cShift[1]];
+      const o = this.shownShift(v3);
+      this.cShiftD = [o[p0]!, o[p1]!];
     }
     let reps = 1;
     if (blk.has[LL]) reps = Math.round(blk.val[LL]!);
@@ -3784,7 +3826,12 @@ export class Runner extends NcEmitter {
         go(MOVE_DRILL, zD);
         // 565차: Siemens CYCLE86의 DTB와 LinuxCNC G86의 P도(「Dwell for the P number of seconds」 — 같은 뿌리인 Mach3도)
         if (code === 880 || this.peckName || this.dialect === 'linuxcnc' || this.dialect === 'mach3') this.dwell(this.cp);
-        go(MOVE_RAPID, clear);
+        if (this.boreOut) {
+          const b = map ? this.boreOut.p : this.boreOut.d;
+          go(MOVE_RAPID, zD + b[da]!, x + b[p0]!, y + b[p1]!);
+          go(MOVE_RAPID, clear, x + b[p0]!, y + b[p1]!);
+          go(MOVE_RAPID, clear, x, y);
+        } else go(MOVE_RAPID, clear);
         break;
       default:
         go(MOVE_DRILL, zD);
@@ -3866,7 +3913,9 @@ export class Runner extends NcEmitter {
     const k = `${line}:${key}`;
     if (this.wearOnlySeen.has(k)) return;
     this.wearOnlySeen.add(k);
-    this.w.add(`${name}: G10 형상 반지름(L12)이 없어 마모 값(L13)만으로 공구 반지름을 봄`, line);
+    // 566차: Haas 선반의 노즈 반지름은 L10·L11
+    if (this.lathe && this.dialect === 'haas') this.w.add(`${name}: G10 형상 반지름(L10)이 없어 마모 값(L11)만으로 공구 반지름을 봄`, line);
+    else this.w.add(`${name}: G10 형상 반지름(L12)이 없어 마모 값(L13)만으로 공구 반지름을 봄`, line);
   }
 
   /** 지금 공구 반지름(D 번호 → G10 L12/L13·공구 표, 없으면 지금 공구의 공구 표·주석 지름). 모르면 undefined. line을 주면 마모만 꼴을 알림(464차) */
@@ -4528,6 +4577,8 @@ export class Runner extends NcEmitter {
         this.lcmd = g;
         // 한 블록 꼴 G71/G72 … D(절입)는 보정 번호가 아니다
         if (blk.has[LD] && (g === 710 || g === 720)) this.roughD = this.incVal(blk, LD);
+        // 566차: 한 블록 꼴 G73 … D는 패스 수(Haas 「In G73 D indicates the number of passes to remove a set amount of stock」)
+        this.g73D = blk.has[LD] && g === 730 ? Math.max(1, Math.round(blk.val[LD]!)) : 0;
         // 한 블록 꼴 G76 … D(첫 절입)도 같다
         this.threadD = blk.has[LD] && g === 760 ? this.incVal(blk, LD) : NaN;
         blk.has[LD] = 0;
@@ -4976,7 +5027,7 @@ export class Runner extends NcEmitter {
    * 윤곽 블록(줄 s~e)을 상태를 건드리지 않고 읽어 XZ 점열(표시 좌표, X = 반지름)로. 원호는 5도로 나눈다.
    * first를 주면 첫 블록(줄 s — 윤곽 시작 블록 ns)에 X(U)·Z(W)가 있는지 적는다(Fanuc G71·G72 I형·II형 고르기, 43차)
    */
-  protected profile(s: number, e: number, first?: { x: boolean; z: boolean }): number[] {
+  protected profile(s: number, e: number, first?: { x: boolean; z: boolean; feed: boolean }): number[] {
     const b = new Block();
     const bytes = this.src.bytes;
     let x = this.pos[0]!;
@@ -5010,6 +5061,7 @@ export class Runner extends NcEmitter {
       if (first && i === s) {
         first.x = !!hx;
         first.z = !!hz;
+        first.feed = mot !== 0;
       }
       if (!hx && !hz) continue;
       const started = pts.length > 0;
@@ -5088,7 +5140,7 @@ export class Runner extends NcEmitter {
     }
     const r = this.profileRange(blk, line, name);
     if (!r) return;
-    const first = { x: false, z: false };
+    const first = { x: false, z: false, feed: false };
     const prof = this.profile(r[0], r[1], first);
     if (prof.length < 4) {
       this.w.add(`${name}: 윤곽 점이 모자람`, line);
@@ -5112,7 +5164,10 @@ export class Runner extends NcEmitter {
       for (let k = 1; k < n; k++) this.lgo(F, sh[k * 2]! + ox, sh[k * 2 + 1]! + oz, line);
     };
     if (code === 730) {
-      const [ri, rk, nd] = this.g73;
+      // 566차: 한 블록 꼴은 I·K가 첫 패스에서 마지막 패스까지의 X(반지름)·Z 거리, D가 패스 수 — 전에는 셋 다 말없이 버려 다듬질 윤곽만 한 번 그렸다.
+      // I·K의 뜻은 두 블록 꼴 첫 블록의 U·W와 같게 정함(566차 — 원칙: 같은 사이클의 두 꼴은 같은 그림. Haas 설명서의 I·K 글은 읽지 못함)
+      const val = (L: number): number => (blk.has[L] ? blk.val[L]! * this.scale : 0);
+      const [ri, rk, nd] = this.g73D ? [val(LI), val(LK), this.g73D] : this.g73;
       const more = this.blockLoop();
       for (let k = 1; k <= nd && more(); k++) {
         const f = nd > 1 ? (nd - k) / (nd - 1) : 0;
@@ -5147,7 +5202,8 @@ export class Runner extends NcEmitter {
       } else if (type2) {
         // 단계 축 s(G71 = X → v, G72 = Z → u), 시작점에서 윤곽 시작(A')으로 가는 단계 방향 — I형과 같은 셈
         const s = code === 710 ? 1 : 0;
-        const S: [number, number] = [zs, xs];
+        // 층은 I형과 같이 다듬질 여유만큼 옮긴 점에서 잰다(566차)
+        const S: [number, number] = [zs + dw, xs + du];
         const dir = Math.sign(pts[s]! - S[s]) || -1;
         const plan = g71Type2(pts, S, s, dir, d, e, LATHE_LAYER_MAX, (rapid, u, v) => {
           this.lgo(rapid ? R : F, v, u, line);
@@ -5169,12 +5225,17 @@ export class Runner extends NcEmitter {
         // 단계 축 s(G71 = X, G72 = Z)와 절삭 축 c
         const si = code === 710 ? 0 : 1;
         const ci = 1 - si;
-        const start = [xs, zs];
+        // 566차: 층은 시작점 A가 아니라 다듬질 여유(ΔU/2, ΔW)만큼 옮긴 A'에서 잰다 — GSK 988TA 설명서(Fanuc 호환) 95쪽 「Rapidly traverses to A' from A point, the travel in X
+        // direction is Δu/2, and the travel in Z direction is Δw」. 전에는 A에서 재서 U0.4면 층마다 지름이 0.4 작았다(X42·U1.0(절입)·U0.4 → 첫 층 Ø40이 아니라 Ø40.4).
+        // 절입 이동은 ns 블록을 따라 G0이면 급속, G1이면 이송(같은 쪽)
+        const start = [xs + du, zs + dw];
         const sv = start[si]!;
         const cv0 = start[ci]!;
         const A = [sh[0]!, sh[1]!];
         const dir = Math.sign(A[si]! - sv) || -1;
         const at = (sVal: number, cVal: number): [number, number] => (si === 0 ? [sVal, cVal] : [cVal, sVal]);
+        const infeed = first.feed ? F : R;
+        if ((du || dw) && dir * (sv + dir * d - A[si]!) < -1e-9) this.lgo(R, start[0]!, start[1]!, line);
         for (let k = 1; k <= LATHE_LAYER_MAX; k++) {
           const lev = sv + dir * k * d;
           if (dir * (lev - A[si]!) >= -1e-9) break;
@@ -5190,7 +5251,7 @@ export class Runner extends NcEmitter {
           }
           const bk = Math.sign(cv0 - cEnd) || 1;
           let p = at(lev, cv0);
-          this.lgo(R, p[0], p[1], line);
+          this.lgo(infeed, p[0], p[1], line);
           p = at(lev, cEnd);
           this.lgo(F, p[0], p[1], line);
           p = at(lev - dir * e, cEnd + bk * e);
@@ -5286,6 +5347,7 @@ export class Runner extends NcEmitter {
     let xt: number;
     let zt: number;
     let taper = 0;
+    let sg = 1;
     if (!this.fanucLathe) {
       if (!blk.has[LZ]) {
         this.w.add('G76에 끝 Z가 없음', line);
@@ -5296,7 +5358,11 @@ export class Runner extends NcEmitter {
       const hasT = blk.has[LX] || blk.has[LU] || blk.has[LZ] || blk.has[LW];
       if (!hasT) {
         // 첫 블록: P(다듬질 횟수 m·모따기 r·각 a 두 자리씩) Q(최소 절입) R(다듬질 여유)
-        if (blk.has[LP]) this.thread.m = Math.max(1, Math.floor(Math.abs(blk.val[LP]!) / 10000));
+        if (blk.has[LP]) {
+          const p = Math.round(Math.abs(blk.val[LP]!));
+          this.thread.m = Math.max(1, Math.floor(p / 10000));
+          this.thread.r = (Math.floor(p / 100) % 100) / 10;
+        }
         if (blk.has[LQ]) this.thread.dmin = this.incVal(blk, LQ);
         if (blk.has[LR]) this.thread.d = Math.abs(blk.val[LR]!) * this.scale;
         return;
@@ -5309,20 +5375,32 @@ export class Runner extends NcEmitter {
       taper = blk.has[LR] ? blk.val[LR]! * this.scale : 0;
       const k = blk.has[LP] ? this.incVal(blk, LP) : 0;
       const d1 = blk.has[LQ] ? this.incVal(blk, LQ) : k;
-      const sg = xt < xs ? 1 : -1; // 바깥나사면 산(xt + k)에서 안쪽으로
+      sg = xt < xs ? 1 : -1; // 바깥나사면 산(xt + k)에서 안쪽으로
+      // 566차: 거친 절입은 k − d(첫 블록 R = 다듬질 여유)까지, 그 뒤 k에서 다듬질 m번(첫 번째가 d를 깎고 나머지는 0) — GSK 988TA 설명서(Fanuc 호환) 124~126쪽. n번째 깊이는
+      // Δd√n이고 앞 깊이에서 는 양이 Δdmin보다 작으면 Δdmin. 전에는 k까지 거칠게 깎아 여유가 없었고, Δdmin을 n번째 절입의 하한이 아니라 깊이 Δdmin × n의 하한으로 봐
+      // 절입이 거의 줄지 않는 끝 쪽의 횟수가 많았다(k 2·Δd 0.5·Δdmin 0.1 → 16번이 아니라 14번)
+      const kr = Math.max(0, k - this.thread.d);
       let d = 0;
-      for (let n = 1; n <= THREAD_PASS_MAX && d1 > 0; n++) {
-        d = Math.min(k, Math.max(d1 * Math.sqrt(n), n > 1 ? this.thread.dmin * n : 0));
+      for (let n = 1; n <= THREAD_PASS_MAX && d1 > 0 && d < kr; n++) {
+        d = Math.min(kr, Math.max(d1 * Math.sqrt(n), n > 1 ? d + this.thread.dmin : 0));
         passes.push(xt + sg * (k - d));
-        if (d >= k) break;
       }
-      passCap = passes.length >= THREAD_PASS_MAX && d < k;
-      again = Math.max(0, this.thread.m - 1);
+      passCap = passes.length >= THREAD_PASS_MAX && d < kr;
+      // 여유가 0이면 마지막 거친 절입이 첫 다듬질이다(결정 566차 — 기계의 매개변수 5141은 글에 없다)
+      again = this.thread.d > 0 ? this.thread.m : Math.max(0, this.thread.m - 1);
       if (!passes.length && !again) passes.push(xt);
     }
+    // 566차: 첫 블록 P 가운데 두 자리(0.1 × 리드)는 나사 빠짐 폭 — 끝 Z 앞 그만큼에서 나사를 깎으며 물러나 끝 Z에서 끝난다(같은 설명서). 45°는 정한 것. 전에는 읽지 않아
+    // 끝 Z까지 골 깊이로 깎았다
+    const len = Math.abs(zt - zs);
+    const out = Math.min(this.thread.r * this.feed, len);
     const pass = (x: number): void => {
       this.lgo(MOVE_RAPID, x + taper, zs, line);
-      this.tgo(x, zt, line);
+      if (out > 0) {
+        const x1 = x + (taper * out) / len;
+        this.tgo(x1, zt + (zt < zs ? out : -out), line);
+        this.tgo(sg > 0 ? Math.min(xs, x1 + out) : Math.max(xs, x1 - out), zt, line);
+      } else this.tgo(x, zt, line);
       this.lgo(MOVE_RAPID, xs, zt, line);
       this.lgo(MOVE_RAPID, xs, zs, line);
     };

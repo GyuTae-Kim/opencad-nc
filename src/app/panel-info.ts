@@ -8,7 +8,7 @@
  */
 import type { Scene3d, SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
-import { NC_DIALECT_NAMES, type NcDialect, type NcLatheSystem } from '../model';
+import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheSystem } from '../model';
 import { formatDuration } from '../view/playback';
 import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -663,7 +663,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
               { class: 'prop-row' },
               h('span', { class: 'k' }, '공구 방향'),
               r.orientation !== undefined && r.orientation > 0
-                ? h('span', { class: 'v' }, String(r.orientation), ' · ', h('span', {}, r.orientationSource ?? ''))
+                ? h('span', { class: 'v' }, tipLabel(r.orientation, nc.dialect), ' · ', h('span', {}, r.orientationSource ?? ''))
                 : h('span', { class: 'v' }, '모름 — 노즈 중심'),
             )),
           );
@@ -671,7 +671,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       };
       for (const el of docLate().moreList(d, 'comp', h('div', { role: 'list' }), runs.length, 20, run)) if (el) opts.push(el);
     }
-    if (f.lathe && runs) for (const el of latheToolRows(p.host, runs)) opts.push(el);
+    if (f.lathe && runs) for (const el of latheToolRows(p.host, runs, nc.dialect)) opts.push(el);
   }
   if (nc.kind === 'gcode') {
     opts.push(optToggle(p, d, 'lathe', '선반 모드', 'G18 평면, X를 지름으로(LinuxCNC는 G7부터), U·W 증분, G90/G94·G70~G76 선반 사이클로 읽고 XZ 단면(회전축 Z)으로 그립니다.'));
@@ -880,11 +880,18 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   return fieldGroup(g);
 }
 
+/** 566차: 공구 끝 방향(LinuxCNC 번호 1~9) → 그 컨트롤러의 번호와 공구 끝이 향한 쪽(「3 · X− Z−」 — 컨트롤러마다 번호가 달라 쪽을 함께 적는다. 9는 노즈 중심이라 번호만) */
+const TIP_SIDE = ['', 'X+ Z−', 'X+ Z+', 'X− Z+', 'X− Z−', 'Z−', 'X+', 'Z+', 'X−'];
+function tipLabel(n: number, dialect: NcDialect): string {
+  const no = usesFanucTip(dialect) ? fanucTip(n) : n;
+  return TIP_SIDE[n] ? `${no} · ${TIP_SIDE[n]}` : String(no);
+}
+
 /**
  * 선반 공구 표(보정 구간이 쓰는 공구마다 노즈 반지름 mm·LinuxCNC 공구 방향) — 파일에 값이 없을 때 쓴다.
  * 기계·읽기 설정에 기억하고, 바꾸면 다시 읽는다. 520차: 공구 12개 한도를 거뒀다(13번째 공구부터 값을 넣을 칸이 없었다)
  */
-function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTMLElement[] {
+function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[], dialect: NcDialect): HTMLElement[] {
   const keys = [...new Set(runs.map((r) => r.tool).filter((t): t is number => t !== undefined && t >= 0))].sort((a, b) => a - b);
   if (!keys.length) return [];
   const save = (key: number, radiusMm: number | null, orientation: number | null): void => {
@@ -901,7 +908,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTM
     numName.set(r, `T${key} 노즈 R(mm)`);
     r.value = cur?.radiusMm != null ? String(cur.radiusMm) : '';
     const q = h('select', { class: 'select', 'aria-label': `T${key} 공구 방향` });
-    q.append(h('option', { value: '' }, '—'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h('option', { value: String(n) }, String(n))));
+    q.append(h('option', { value: '' }, '—'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => (usesFanucTip(dialect) ? fanucTip(k) : k)).map((n) => h('option', { value: String(n) }, tipLabel(n, dialect))));
     q.value = cur?.orientation != null ? String(cur.orientation) : '';
     // 168차: 노즈 R의 0·음수·읽지 못한 글은 기억한 반지름을 지우지 않고 칸에 aria-invalid(readNum). 그런 칸인 채 방향을 고르면 반지름은 기억한 값으로
     const apply = (fromRadius: boolean): void => {
@@ -915,7 +922,7 @@ function latheToolRows(host: PanelHost, runs: readonly { tool?: number }[]): HTM
   });
   return [
     ...rows,
-    h('p', { class: 'hint' }, '선반 공구 표: 파일에 노즈 반지름(G10 L1 R·G41.1 D)이나 공구 방향(G10 L1 Q·G41.1 L)이 없을 때 씁니다. 방향은 LinuxCNC 설명서의 공구 방향 번호입니다(1~8 가상 공구 끝, 9 노즈 중심). 이 브라우저에 기억합니다.'),
+    h('p', { class: 'hint' }, '선반 공구 표: 파일에 노즈 반지름(G10 R·G41.1 D)이나 공구 방향(G10 Q·G41.1 L)이 없을 때 씁니다. 방향은 공구 끝이 향한 쪽으로 고릅니다(번호는 Fanuc·Haas·ISO 파일이면 Fanuc 번호, 그 밖은 LinuxCNC 번호, 9는 노즈 중심). 이 브라우저에 기억합니다.'),
   ];
 }
 

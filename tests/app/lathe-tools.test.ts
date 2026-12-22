@@ -103,14 +103,15 @@ describe('정보 탭: 선반 공구 표', () => {
     await until(() => fake.opens.length === 2 && api.state.parsed);
     await tick();
     const sel = root.querySelector<HTMLSelectElement>('select[aria-label="T1 공구 방향"]')!;
-    expect([...sel.options].map((o) => o.value)).toEqual(['', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    // 566차: 보이는 번호는 이 파일 컨트롤러(Fanuc)의 것이고 공구 끝이 향한 쪽을 함께, 기억하는 값은 전과 같은 LinuxCNC 번호
+    expect([...sel.options].map((o) => `${o.value}=${o.textContent}`)).toEqual(['=—', '2=1 · X+ Z+', '1=2 · X+ Z−', '4=3 · X− Z−', '3=4 · X− Z+', '7=5 · Z+', '6=6 · X+', '5=7 · Z−', '8=8 · X−', '9=9']);
     sel.value = '3';
     sel.dispatchEvent(new Event('change'));
     await until(() => fake.opens.length === 3 && api.state.parsed);
     await tick();
     expect(fake.opens[2]!.opts).toMatchObject({ comp: true, machine: { latheToolsMm: { 1: { radiusMm: 0.4, orientation: 3 } } } });
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).latheTools).toEqual({ 1: { radiusMm: 0.4, orientation: 3 } });
-    expect(dirRow()).toBe('3 · 선반 공구 표 T1');
+    expect(dirRow()).toBe('4 · X− Z+ · 선반 공구 표 T1');
     // 보정 구간 줄: 반지름과 출처를 조각으로(출처가 따로 옮겨지게) — 통째로 옮겨질 풍선 글은 두지 않는다(30차)
     const runRow = [...root.querySelectorAll('.prop-row')].find((e) => /번 줄 오른쪽$/.test(e.querySelector('.k')?.textContent ?? ''))!;
     expect(runRow.querySelector('.v')!.textContent).toBe('반지름 0.4 mm (선반 공구 표 T1)');
@@ -125,6 +126,22 @@ describe('정보 탭: 선반 공구 표', () => {
     await until(() => fake.opens.length === 4 && api.state.parsed);
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!).latheTools).toEqual({});
     expect(dirRow()).toBe('모름 — 노즈 중심');
+  });
+});
+
+describe('정보 탭: LinuxCNC 선반의 공구 방향(566차)', () => {
+  it('LinuxCNC 파일은 LinuxCNC 번호 그대로에 쪽을 붙인다', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    new NcViewerApp(root);
+    const api = window.opencadApp!;
+    await api.open('l.ngc', LATHE.replace('O1000', '(LinuxCNC)').replace('T0101', 'T1 M6\nG10 L1 P1 R0.4 Q3'), { lathe: true, comp: true });
+    await until(() => api.state.parsed);
+    api.setPanelTab('info');
+    const row = [...root.querySelectorAll('.prop-row')].find((e) => e.querySelector('.k')?.textContent === '공구 방향')!;
+    expect(row.querySelector('.v')!.textContent).toBe('3 · X− Z+ · G10 T1 Q');
+    const sel = root.querySelector<HTMLSelectElement>('select[aria-label="T1 공구 방향"]')!;
+    expect([...sel.options].slice(1, 5).map((o) => o.textContent)).toEqual(['1 · X+ Z−', '2 · X+ Z+', '3 · X− Z+', '4 · X− Z−']);
   });
 });
 

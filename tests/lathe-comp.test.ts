@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { LATHE_TIP, ncCompPath, type NcCompPath } from '../src/comp';
 import { parseGcode, type GcodeOptions } from '../src/gcode';
+import { fanucTip } from '../src/model';
 import { ncToScene } from '../src/scene';
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4 + 0;
@@ -136,8 +137,10 @@ describe('선반 공구 끝 R 보정(G41/G42 노즈 R)', () => {
     expect(f.compRuns![0]).toMatchObject({ radius: 0.4, source: '선반 공구 표 T1', tool: 1, orientation: 3, orientationSource: '선반 공구 표 T1' });
     const fc = ncCompPath(f);
     expect(fc.runs[0]!.tip).toBe(true);
-    // 번호 체계는 LinuxCNC 그림 — 다른 컨트롤러는 경고
-    expect(fc.warnings).toContain('선반 공구 방향 번호는 LinuxCNC 설명서의 그림대로 읽음 — 다른 컨트롤러는 번호가 다를 수 있음');
+    // 566차: Fanuc·Haas·ISO는 번호를 바꿔 보이므로 알리지 않고, 번호의 글을 찾지 못한 컨트롤러(Siemens·Mach3)만 알린다
+    const other = '선반 공구 방향 번호는 LinuxCNC 설명서의 그림대로 읽음 — 다른 컨트롤러는 번호가 다를 수 있음';
+    expect(fc.warnings).toEqual([]);
+    expect(ncCompPath(lathe(fanuc, { machine: table, dialect: 'mach3' })).warnings).toContain(other);
     // 표가 없으면 반지름을 몰라 그리지 않는다(예전과 같음)
     const none = lathe(fanuc);
     expect(none.compRuns![0]).toMatchObject({ tool: 1 });
@@ -152,6 +155,33 @@ describe('선반 공구 끝 R 보정(G41/G42 노즈 R)', () => {
     // inch 프로그램: 0.508 mm = 0.02 inch
     const inch = lathe(fanuc.replace('G21', 'G20'), { machine: { latheToolsMm: { 1: { radiusMm: 0.508, orientation: 3 } } } });
     expect(inch.compRuns![0]!.radius).toBeCloseTo(0.02, 12);
+  });
+
+  it('Fanuc·Haas 공구 끝 방향 번호와 LinuxCNC 번호를 서로 바꾼다(566차 — Haas 설명서 표: 1 X+Z+ · 2 X+Z− · 3 X−Z− · 4 X−Z+ · 5 Z+ · 6 X+ · 7 Z− · 8 X−)', () => {
+    const haas: Record<number, readonly [number, number]> = { 1: [1, 1], 2: [-1, 1], 3: [-1, -1], 4: [1, -1], 5: [1, 0], 6: [0, 1], 7: [-1, 0], 8: [0, -1], 9: [0, 0] };
+    for (const [n, dir] of Object.entries(haas)) {
+      expect([n, LATHE_TIP[fanucTip(+n)]]).toEqual([n, dir]);
+      expect(fanucTip(fanucTip(+n))).toBe(+n);
+    }
+  });
+
+  it('Haas 선반 G10 L10(형상)·L11(마모)의 R은 노즈 반지름, Q는 Haas 번호의 공구 끝 방향(566차 — 전에는 말없이 버려 「반지름 모름」)', () => {
+    const prog = (g10: string): string => `(HAAS)\nG18 G21 G40 G99\nT0101\n${g10}\nG0 X80. Z5.\nG42 G1 X40. Z2. F0.2\nG1 Z-30.\nX60.\nG40 G0 X80.\nM30`;
+    const p = lathe(prog('G10 L10 P1 X0 Z0 R0.8 Q3'), { dialect: 'haas' });
+    expect(p.compRuns![0]).toMatchObject({ radius: 0.8, source: 'G10 T1 반지름', orientation: 4, orientationSource: 'G10 T1 Q' });
+    // 바깥지름을 척 쪽으로 깎는 3번(X−Z−): 공구 끝이 Ø40·어깨 Z−30 위를 지난다(LinuxCNC 3번으로 읽으면 어깨가 노즈 지름만큼 어긋난다)
+    const z = zx(ncCompPath(p));
+    expect(z[1]!.slice(2)).toEqual([-30, 20]);
+    // 어깨 끝에서는 노즈 중심이 X30에 수직으로 선다(공구 끝은 0.8 안쪽)
+    expect(z[2]).toEqual([-30, 20, -30, 29.2]);
+    expect(lathe(prog('G10 L10 P1 R0.8 Q3\nG10 L11 P1 R0.05'), { dialect: 'haas' }).compRuns![0]!.radius).toBeCloseTo(0.85, 12);
+    expect(lathe(prog('G10 L11 P1 R0.05'), { dialect: 'haas' }).warnings.some((w) => w.includes('형상 반지름(L10)이 없어 마모 값(L11)만으로'))).toBe(true);
+  });
+
+  it('L이 없는 G10(Fanuc 선반 공구 보정)은 읽지 않는다고 알린다(566차 — 전에는 없는 낱말 「G10 L-1은(는) 무시함」)', () => {
+    const w = lathe('O1\nG21 G99\nT0101\nG10 P1 X0. Z0. R0.8 Q3\nG0 X60. Z5.\nM30').warnings;
+    expect(w).toContain('4번 줄: L이 없는 G10(공구 보정 값)은 읽지 않음');
+    expect(lathe('O1\nG10 L3 P1\nM30').warnings.some((x) => x.includes('G10 L3은(는) 무시함'))).toBe(true);
   });
 
   it('장면: 공구 방향으로 옮긴 구간이 있으면 묶음 이름이 가상 공구 끝, meta에 공구 방향과 표 열쇠', () => {

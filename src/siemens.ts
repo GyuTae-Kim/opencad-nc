@@ -1856,7 +1856,8 @@ class SiemensRunner extends Runner {
 
   /** 반경 보정 반지름: 옵션 공구 표 다음에 $TC_DP(gcode.ts compChange) */
   protected override programRadius(d: number | undefined): { r: number; src: string } | undefined {
-    return this.tcRadius(d);
+    // 566차: D0은 보정이 없는 것(반지름 0)이다 — 전에는 날을 모르는 것으로 보아 「공구 반지름을 몰라」 그 뒤 보정 경로가 끊겼다
+    return d === 0 ? { r: 0, src: 'D0' } : this.tcRadius(d);
   }
 
   /** 사이클의 공구 반지름: 옵션 공구 표가 없으면 $TC_DP, 그다음 공구 주석 지름(gcode.ts) */
@@ -2079,6 +2080,15 @@ class SiemensRunner extends Runner {
       if (f(a[6]) > 0) this.feed = f(a[6]);
       this.outFeed = f(a[7]);
     }
+    // 566차: CYCLE86은 바닥 휴지·주축 정위치 뒤 RPA(평면 첫 축)·RPO(둘째 축)·RPAP(공구 축)만큼 급속으로 비켜 벽에서 떨어진 채 올라간 뒤 구멍 자리로 돌아간다
+    // (840D/840Di/810D 사이클 설명서 04.00판 2.1.7절 — 전에는 세 값을 읽지 않고 구멍 가운데로 곧게 올라갔다)
+    if (name === 'CYCLE86' && (a[7] || a[8] || a[9])) {
+      const v = [0, 0, 0];
+      v[p0] = (a[7] ?? 0) * s;
+      v[p1] = (a[8] ?? 0) * s;
+      v[da] = (a[9] ?? 0) * s;
+      this.boreOut = { p: v, d: this.shownShift(v) };
+    }
     const draw = (): void => {
       if (!this.xfPlane(this.plane).keeps) {
         // 기울인 프레임(ROT X/Y): 프로그램 좌표에서 구멍 길을 만들고 점마다 옮긴다(공구 축도 기운다)
@@ -2097,6 +2107,7 @@ class SiemensRunner extends Runner {
     this.atLead(pit * s, draw, rigid ? Math.abs(a[10] ?? 0) : 0);
     this.tapOut = 0;
     this.outFeed = 0;
+    this.boreOut = null;
     this.feed = feed0;
     this.markIfFromBelow(first, rfp, dp, da);
     this.peckFirstExtra = 0;
