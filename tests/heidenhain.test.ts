@@ -96,8 +96,8 @@ describe('Heidenhain 평문', () => {
     const z = ends(p)
       .slice(i0 - 1, i0 + 8)
       .map((v) => v[2]);
-    // R(2) → -5 → R → -4.5 → -10 → R → -9.5 → -15 → 50
-    expect(z).toEqual([2, -5, 2, -4.5, -10, 2, -9.5, -15, 50]);
+    // R(2) → -5 → R → 앞 깊이 위 Q200(-3) → -10 → R → -8 → -15 → 50 (565차: 전에는 0.5 위 — TNC 410 설명서 126쪽 차례 3)
+    expect(z).toEqual([2, -5, 2, -3, -10, 2, -8, -15, 50]);
     expect(p.moves.kind[i0]).toBe(MOVE_DRILL);
     expect(p.moves.feed[i0]).toBe(150);
   });
@@ -201,5 +201,68 @@ describe('Heidenhain 평문', () => {
     expect(Array.from(q.holes.bottom.filter((_, i) => i % 3 === 2))).toEqual(Array(8).fill(-5));
     // 좌표로 시작하는 블록도 직선(마지막 이동)
     expect(moveEnd(q.moves, q.moves.count - 1).map((v) => Math.round(v * 1000) / 1000)).toEqual([0, 0, 20]);
+  });
+});
+
+describe('드릴 사이클의 쪼기 차례(565차 — iTNC 530 설명서 281·286~287·291~293·300~301쪽, TNC 410 설명서 126·129~130쪽)', () => {
+  const cyc = (def: string, tool = 'S1000 F500'): NcProgram =>
+    parseHeidenhain(`0 BEGIN PGM A MM\n1 TOOL CALL 1 Z ${tool}\n2 L X+0 Y+0 Z+100 R0 FMAX M3\n${def}\nL X+10 Y+0 Z+2 FMAX M99\nEND PGM A MM`);
+  /** 구멍 이동 차례와 이송: 급2 드-8@150 … */
+  const seq = (p: NcProgram): string =>
+    ends(p)
+      .map((e, i) => `${'급절호드'[p.moves.kind[i]!]}${e[2]}${p.moves.kind[i] === MOVE_RAPID ? '' : `@${Math.round(p.moves.feed[i]! * 1000) / 1000}`}`)
+      .slice(1)
+      .join(' ');
+  const q = (n: number, name: string, v: Record<string, number>): string => `CYCL DEF ${n} ${name} ${Object.entries(v).map(([k, x]) => `${k}=${x}`).join(' ')}`;
+  const base = { Q200: 2, Q201: -20, Q206: 150, Q202: 8, Q203: 0, Q204: 50 };
+
+  it('200: 위 휴지 Q210은 물러난 자리마다 — 전에는 시간에서 빠졌다', () => {
+    const p = cyc(q(200, 'DRILLING', { ...base, Q210: 1, Q211: 0.5 }));
+    expect(seq(p)).toBe('드-8@150 급2 급-6 드-16@150 급2 급-14 드-20@150 급50');
+    expect(p.stats.dwellTime).toBeCloseTo(2.5, 9);
+  });
+
+  it('203: Q213번 칩을 끊고(Q256) 밖으로, 절입은 Q212씩 줄되 Q205 이상, 물러남은 Q208 — 전에는 넷 다 읽지 않음', () => {
+    const v = { ...base, Q202: 5, Q210: 1, Q211: 0.25, Q208: 500, Q256: 0.2 };
+    expect(seq(cyc(q(203, 'UNIVERSAL DRILLING', { ...v, Q212: 0, Q213: 3, Q205: 0 })))).toBe('드-5@150 급-4.8 드-10@150 급-9.8 드-15@150 급-14.8 드-20@150 절2@500 급50');
+    const p = cyc(q(203, 'UNIVERSAL DRILLING', { ...v, Q202: 8, Q212: 2, Q213: 0, Q205: 5 }));
+    expect(seq(p)).toBe('드-8@150 절2@500 급-6 드-14@150 절2@500 급-12 드-19@150 절2@500 급-17 드-20@150 절2@500 급50');
+    expect(p.stats.dwellTime).toBeCloseTo(3.25, 9);
+    // Q208 = 0이면 들어가는 이송
+    expect(seq(cyc(q(203, 'UNIVERSAL DRILLING', { ...base, Q202: 20, Q208: 0 })))).toBe('드-20@150 절2@150 급50');
+  });
+
+  it('205: 절입 감소 Q212·Q205, 다시 들어가는 틈 Q258 → Q259, 칩 끊기 Q257·Q256', () => {
+    const p = cyc(q(205, 'UNIVERSAL PECKING', { ...base, Q212: 0.5, Q205: 3, Q258: 0.5, Q259: 1, Q257: 0, Q256: 0.2, Q211: 0.25 }));
+    expect(seq(p)).toBe('드-8@150 급2 급-7.5 드-15.5@150 급2 급-14.5 드-20@150 급50');
+    expect(seq(cyc(q(205, 'UNIVERSAL PECKING', { ...base, Q202: 10, Q212: 0, Q205: 0, Q258: 0.5, Q259: 0.5, Q257: 5, Q256: 0.2 })))).toBe('드-5@150 급-4.8 드-10@150 급2 급-9.5 드-15@150 급-14.8 드-20@150 급50');
+  });
+
+  it('205의 깊어진 시작점 Q379: Q253으로 그 위 안전 거리까지 가서 거기서부터 절입을 잰다 — 전에는 윗면부터', () => {
+    const v = { ...base, Q212: 0, Q205: 0, Q258: 0.5, Q259: 0.5, Q257: 0, Q256: 0.2, Q253: 750 };
+    expect(seq(cyc(q(205, 'UNIVERSAL PECKING', { ...v, Q379: 6 })))).toBe('절-4@750 드-14@150 급2 급-13.5 드-20@150 급50');
+    // 바닥보다 깊은 값은 쓰지 않는다
+    expect(seq(cyc(q(205, 'UNIVERSAL PECKING', { ...v, Q379: 25 })))).toBe('드-8@150 급2 급-7.5 드-16@150 급2 급-15.5 드-20@150 급50');
+  });
+
+  it('209: Q257마다 피치 × Q256만큼 물러나며 탭 — 전에는 한 번에 내려갔다', () => {
+    const p = cyc(q(209, 'TAPPING W/ CHIP BRKG', { Q200: 2, Q239: 1, Q201: -15, Q203: 0, Q204: 50, Q257: 5, Q256: 1 }));
+    expect(seq(p)).toBe('드-5@1 절-4@1 드-10@1 절-9@1 드-15@1 절2@1 급50');
+    // 가드: 207(칩 끊기 없음)은 그대로
+    expect(seq(cyc(q(207, 'RIGID TAPPING NEW', { Q200: 2, Q239: 1, Q201: -15, Q203: 0, Q204: 50 })))).toBe('드-15@1 절2@1 급50');
+  });
+
+  it('옛 사이클 1·2·17: 이름과 값을 붙여 써도 읽고, 2의 F는 이송이다(전에는 깊이 0으로 구멍이 없고, F1000이 휴지 1,000초)', () => {
+    const old = (sp: string): string => `CYCL DEF 1.0 PECKING\nCYCL DEF 1.1 SET UP${sp}2\nCYCL DEF 1.2 DEPTH${sp}-20\nCYCL DEF 1.3 PECKG${sp}8\nCYCL DEF 1.4 DWELL${sp}0.5\nCYCL DEF 1.5 F150`;
+    for (const sp of ['', ' ']) {
+      const p = cyc(old(sp));
+      expect(seq(p), sp).toBe('드-8@150 급2 급-7.5 드-16@150 급2 급-15.5 드-20@150 급2');
+      expect(p.stats.dwellTime, sp).toBeCloseTo(0.5, 9);
+      const t = cyc(`CYCL DEF 2.0 TAPPING\nCYCL DEF 2.1 SET UP${sp}2\nCYCL DEF 2.2 DEPTH${sp}-20\nCYCL DEF 2.3 DWELL${sp}0.5\nCYCL DEF 2.4 F1000`);
+      expect([seq(t), t.stats.dwellTime], sp).toEqual(['드-20@1000 절2@1000', 0.5]);
+      expect(seq(cyc(`CYCL DEF 17.0 RIGID TAPPING\nCYCL DEF 17.1 SET UP${sp}2\nCYCL DEF 17.2 DEPTH${sp}-20\nCYCL DEF 17.3 PITCH${sp}+1`)), sp).toBe('드-20@1 절2@1');
+    }
+    // 전에 알리던 진짜: 깊이가 정말 없거나 0이면 여전히 알린다
+    for (const d of ['', 'CYCL DEF 1.2 DEPTH', 'CYCL DEF 1.2 DEPTH0', 'CYCL DEF 1.2 DEPTH +0']) expect(cyc(`CYCL DEF 1.0 PECKING\nCYCL DEF 1.1 SET UP2\n${d}`).warnings.join(), d).toContain('드릴 사이클 깊이(Q201)가 0');
   });
 });

@@ -2033,8 +2033,27 @@ class SiemensRunner extends Runner {
         first = fdpr;
         this.w.add(`${name}: FDEP와 FDPR이 달라 FDPR 첫 깊이로 그림`, line);
       }
-      const dam = Math.abs(a[7] ?? 0) * s;
-      this.cp = dtb(8);
+      // 565차: 840D/840Di/810D 사이클 설명서(04.00판 — manualslib 1286281) 2.1.4절 57~63쪽. DTB는 깊이마다의 휴지, DTS는 칩 빼기(VARI = 1)에서 물러난 자리의 휴지,
+      // _DTD(15)는 마지막 깊이의 휴지(0이면 DTB) — 셋 다 음수면 주축 회전수. FRF(10)는 첫 깊이에만 드는 이송 계수, _VRT(14)는 칩 끊기 물러남(0이면 1 mm), _DIS1(16)은
+      // 다시 들어갈 때의 틈(0이면 사이클이 셈 — 그 셈은 읽지 못해 전처럼 0.5 mm). DAM이 -0.001~-1이면 감소량이 아니라 앞 절입에 곱하는 계수이고 _MDEP(13)보다 작아지지 않는다.
+      // 전에는 휴지가 모두 시간에서 빠지고 FRF·_VRT를 읽지 않았으며, 음수 DAM을 감소량으로 읽었다
+      const damV = a[7] ?? 0;
+      const factor = damV < 0 && damV >= -1 ? -damV : 0;
+      const dam = factor ? 0 : Math.abs(damV) * s;
+      const wait = (v = 0): number => (v >= 0 ? v : this.speed > 0 ? (-v / this.speed) * 60 : 0);
+      const frf = a[10] ?? 0;
+      this.peckSie = {
+        every: wait(a[8]),
+        top: wait(a[9]),
+        last: wait(a[15] || a[8]),
+        frf: frf > 0 && frf < 1 ? frf : 1,
+        dam,
+        factor,
+        // 결정(565차 — 원칙: 끝나지 않는 절입을 만들지 않음): _MDEP가 없으면 첫 절입의 10분의 1
+        min: Math.abs(a[13] ?? 0) * s || first / 10,
+        back: Math.abs(a[14] ?? 0) * s || (this.displayInch ? 1 / 25.4 : 1),
+        gap: Math.abs(a[16] ?? 0) * s || this.peck,
+      };
       if (first > 0) {
         this.cqI = first;
         this.cqJ = dam;
@@ -2082,6 +2101,7 @@ class SiemensRunner extends Runner {
     this.markIfFromBelow(first, rfp, dp, da);
     this.peckFirstExtra = 0;
     this.peckName = undefined;
+    this.peckSie = undefined;
     [this.cq, this.cp, this.cqI, this.cqJ, this.cqK] = [saveQ[0], saveQ[1], saveQ[2], saveQ[3], saveQ[4]];
     this.retractR = !!saveQ[5];
     this.initLevel = saveQ[6];

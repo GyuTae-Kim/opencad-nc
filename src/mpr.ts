@@ -708,7 +708,7 @@ export function parseMpr(input: Uint8Array | ArrayBuffer | string, opts: MprOpti
         for (let k = 0; k < count; k++) holes.push({ start: [x0 + step[0] * k * ab, y0 + step[1] * k * ab, z0], dir, depth });
         // 554차: 전에는 DU가 0(없음 포함)이어도 알림 없이 장면에서 빠졌다 — BohrVert와 같은 두 글
         if (!(du > 0)) w.add(drillByTool({ diameter: du, tool: tno }) ? byTool('BohrHoriz') : 'BohrHoriz 지름(DU)이 0', m.line);
-        operations.push({ ...base, kind: 'drillH', holes, diameter: du, depth: ti, through: depth < ti, mode: p.BM });
+        operations.push({ ...base, kind: 'drillH', holes, diameter: du, depth: ti, through: ti >= lim - 1e-9, mode: p.BM });
         if (enabled) {
           stats.drillOps++;
           stats.holes += holes.length;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectNcFormat, loadNcFile, parseKdtXml, parseNcFile, parsePgi, type MprBoxOp, type MprContourOp, type MprDrillOp, type MprOtherOp } from '../src/index';
+import { detectNcFormat, loadNcFile, parseKdtXml, parseMpr, parseNcFile, parsePgi, type MprBoxOp, type MprContourOp, type MprDrillOp, type MprOtherOp, type MprPart } from '../src/index';
 import { earClip } from '../src/mesh';
 import { mprToScene } from '../src/scene';
 import { decodeXmlBytes, parseXml, xmlRootName } from '../src/xml';
@@ -354,6 +354,33 @@ describe('WangShi KDT XML', () => {
     };
     expect(names('1')).toEqual(['수직 드릴 Ø0.1969 × 0.3125', '판 24.1875×12×0.7188']);
     expect(names('0')).toEqual(['수직 드릴 Ø0.197 × 0.313', '판 24.188×12×0.719']);
+  });
+});
+
+describe('관통과 윤곽 길이(565차)', () => {
+  const ops = (part: MprPart): unknown[] => (mprToScene(part).meta as { operations: { kind: string; depth?: number; through?: boolean; length?: number }[] }).operations.map((o) => [o.kind, o.depth, !!o.through, o.length === undefined ? undefined : Math.round(o.length * 1000) / 1000]);
+  it('세 형식이 같은 잣대 — 구멍·홈·포켓·윤곽의 깊이가 판 두께 이상이면 관통, 윤곽은 경로 길이(호 포함)', () => {
+    const mpr = (ops: string): MprPart => parseMpr(`[H\nVERSION="4.0 Alpha"\n_BSX=600\n_BSY=400\n_BSZ=18\n\n]1\n$E0\nKP\nX=20\nY=20\nZ=0\n\n$E1\nKL\nX=500\nY=20\n\n$E2\nKA\nX=520\nY=40\nR=20\nDS=1\n\n<100 \\WerkStck\\\nLA="600"\nBR="400"\nDI="18"\n\n${ops}`);
+    const hole = (ti: number): string => `<102 \\BohrVert\\\nXA="100"\nYA="100"\nTI="${ti}"\nDU="8"\n\n`;
+    const groove = (ti: number): string => `<109 \\Nuten\\\nXA="0"\nYA="200"\nXE="600"\nYE="200"\nNB="4"\nTI="${ti}"\n\n`;
+    const cut = (za: string): string => `<105 \\Konturfraesen\\\nEA="1:0"\nEE="1:2"\nZA="${za}"\nTNO="101"\n`;
+    expect(ops(mpr(hole(23) + hole(18) + hole(10) + groove(18) + groove(8) + cut('0') + cut('7')))).toEqual([
+      ['drillV', 23, true, undefined],
+      ['drillV', 18, true, undefined],
+      ['drillV', 10, false, undefined],
+      ['groove', 18, true, 600],
+      ['groove', 8, false, 600],
+      ['contour', 18, true, 511.416], // 480 + 반지름 20의 사분원
+      ['contour', 11, false, 511.416],
+    ]);
+    const xml = (type: number, name: string, body: string): string => `<CAD><TypeNo>${type}</TypeNo><TypeName>${name}</TypeName>${body}<Enable>1</Enable></CAD>`;
+    const kdt = parseKdtXml(
+      `<KDTPanelFormat><PANEL><PanelLength>600</PanelLength><PanelWidth>400</PanelWidth><PanelThickness>18</PanelThickness></PANEL>${xml(1, 'Vertical Hole', '<X1>10</X1><Y1>10</Y1><Diameter>5</Diameter><Depth>20</Depth>')}${xml(1, 'Vertical Hole', '<X1>10</X1><Y1>50</Y1><Diameter>5</Diameter><Depth>13</Depth>')}</KDTPanelFormat>`,
+    );
+    expect(ops(kdt)).toEqual([
+      ['drillV', 20, true, undefined],
+      ['drillV', 13, false, undefined],
+    ]);
   });
 });
 

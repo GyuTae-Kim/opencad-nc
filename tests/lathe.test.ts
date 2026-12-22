@@ -230,3 +230,31 @@ M30`;
     expect(ncToScene(parseGcode('G1 X1 F1')).lines.some((l) => l.id === 'lathe-axis')).toBe(false);
   });
 });
+
+describe('Fanuc 선반 드릴 사이클의 R·Q·P와 측면 G87·G88(565차)', () => {
+  const mv = (cyc: string, opts = {}, at = 'G0 X0 Z5'): string => {
+    const p = lathe(`G21 G18 G98\nG97 S1000 M3\n${at}\n${cyc} F100\nG80`, opts);
+    const e = xz(p);
+    const side = at !== 'G0 X0 Z5';
+    return [...e.map((v, i) => `${'급절호드'[p.moves.kind[i]!]}${v[side ? 0 : 1]}`).slice(1), `휴지${r3(p.stats.dwellTime)}`].join(' ');
+  };
+
+  it('정면 G83: 바닥 쪽 R은 처음 높이에서 잰 증분, 소수점 없는 Q8000은 8 mm, P는 바닥 휴지 — 전에는 Z-3까지 급속으로 파고들고 쪼기·휴지가 없었다', () => {
+    const want = '급2 드-6 급2 급-5.5 드-14 급2 급-13.5 드-20 급5 휴지0.5';
+    expect(mv('G83 Z-20. R-3. Q8000 P500')).toBe(want);
+    // 절대로 적은 R(처음 높이에서 멀어지는 쪽이라 증분일 수 없음)과 소수점 있는 Q는 전과 같은 자리
+    expect(mv('G83 Z-20. R2. Q8. P500')).toBe(want);
+    // Haas 선반의 R은 절대 좌표 그대로
+    expect(mv('G83 Z-20. R-3. Q8.', { dialect: 'haas' })).toMatch(/^급-3 /);
+  });
+
+  it('측면 G87은 G83처럼 쪼고 G88은 G84처럼 이송으로 나온다 — 전에는 밀링의 수동 복귀 보링으로 읽어 R-5가 회전축을 넘고 탭이 급속으로 빠졌다', () => {
+    const at = 'G0 X60. Z-10.';
+    expect(mv('G87 X40. R-5. Q3000 P500', {}, at)).toBe('급25 드22 급25 급22.5 드20 급30 휴지0.5');
+    expect(mv('G88 X40. R-5.', {}, at)).toBe('급25 드20 절25 급30 휴지0');
+    const by = (dialect: string): string => lathe(`G21 G18 G98\nG97 S1000 M3\n${at}\nG87 X40. R50. F100\nG80`, { dialect }).warnings.join();
+    expect(by('fanuc')).not.toContain('수동 복귀');
+    // 전에 알리던 진짜: Haas 선반의 G87은 수동 복귀
+    expect(by('haas')).toContain('G87 사이클(수동 복귀)');
+  });
+});

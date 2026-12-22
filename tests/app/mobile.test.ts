@@ -475,7 +475,9 @@ describe('측정 띠(휴대폰·터치)', () => {
     expect(o('.mb-btn')).toMatchObject({ gap: '5px', padding: '0 12px', border: '1px solid var(--border-soft)', 'font-size': '13px', 'white-space': 'nowrap' });
     expect([o('.mb-btn.icon'), o('.mb-btn svg').width, o('.measure-flash').position]).toEqual([{ width: '38px', padding: '0' }, '16px', 'absolute']);
     // 띠를 보이는 덩어리(좁은 화면·손가락)는 그대로(564차: 띠가 떠 있는 동안 그림 칸을 띠 위까지로) — 넓은 손가락 화면(태블릿)에는 새 규칙이 걸리지 않는다
-    expect(shown.map((r) => r.sels)).toEqual([['.measure-bar:not([hidden])'], ['body:has(.measure-bar:not([hidden])) .toasts'], ['.view:has(> .measure-bar:not([hidden])) > .v3d']]);
+    expect(shown.map((r) => r.sels)).toEqual([['.measure-bar:not([hidden])'], ['body:has(.measure-bar:not([hidden])) .toasts'], ['.view:has(> .measure-bar:not([hidden])) > .v3d'], ['.view:has(> .measure-bar:not([hidden])) > .notice-bar:not(:focus-within)']]);
+    // 565차: 재는 동안 판단 띠를 접는다(고치기 전 390×844에서 선반 경로 끝 53px이 그 밑) — 키보드 초점이 안에 있으면 그대로
+    expect(shown[3]!.body).toEqual({ display: 'none' });
     // 폭 손셈(어림 — 185차와 같음): 한글·가나·한자 1em, 빈칸 0.3em, 그 밖(라틴·숫자·기호) 0.6em. 띠 글은 body 13px을 물려받아 8em = 104px
     const em = parseFloat(o('body').font!);
     const width = (s: string, px: number): number =>

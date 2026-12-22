@@ -90,3 +90,38 @@ describe('번역', () => {
     expect(translate(MSG, 'en')).toBe('CYCLE83: FDEP and FDPR differ — first drilling depth drawn from FDPR');
   });
 });
+
+/** 이동 차례를 종류와 Z로(565차 손셈 견줌용) */
+const down = (p: NcProgram): string => path(p).map(([k, , , z]) => `${'급절호드'[k!]}${z}`).join(' ');
+const wait = (p: NcProgram): number => r6(p.stats.dwellTime);
+
+describe('CYCLE83의 휴지·되돌림·감소량(565차 — 840D/840Di/810D 사이클 설명서 04.00판 57~63쪽)', () => {
+  it('칩 빼기: DTB는 깊이마다, DTS는 물러난 자리마다, 마지막 두 절입은 똑같이 — 전에는 휴지 0초, 깊이 -8·-13·-16·-19·-20', () => {
+    const p = run(head + 'CYCLE83(20, 0, 2, -20, , -8, , 3, 0.5, 1, 1, 1)');
+    expect(down(p)).toBe('급2 드-8 급2 급-7.5 드-13 급2 급-12.5 드-16 급2 급-15.5 드-18 급2 급-17.5 드-20 급20');
+    expect(wait(p)).toBe(6.5); // 0.5 × 5 + 1 × 4
+    expect(wait(run(head + 'CYCLE83(20, 0, 2, -20, , -8, , 3, 0.5, 1, 1, 1, , , , 2)'))).toBe(8); // _DTD 2초가 마지막 DTB 대신
+    expect(wait(run(head + 'CYCLE83(20, 0, 2, -20, , -8, , 3, -10, 0, 1, 1)'))).toBe(3); // 음수는 회전수: 10회전 ÷ 1000 × 60 × 5
+  });
+
+  it('칩 끊기: 1 mm(_VRT가 있으면 그만큼)를 이송으로 물러나고 DTS는 쓰지 않는다 — 전에는 0.5 mm 급속', () => {
+    const p = run(head + 'CYCLE83(20, 0, 2, -20, , -8, , 3, 0.5, 1, 1, 0)');
+    expect(down(p)).toBe('급2 드-8 절-7 드-13 절-12 드-16 절-15 드-18 절-17 드-20 급20');
+    expect(wait(p)).toBe(2.5);
+    expect(down(run(head + 'CYCLE83(20, 0, 2, -16, , -8, , 0, 0, 0, 1, 0, , , 0.3)'))).toBe('급2 드-8 절-7.7 드-16 급20');
+  });
+
+  it('첫 깊이만 FRF 배, 다시 들어가는 틈은 _DIS1, 음수 DAM은 앞 절입에 곱하는 계수(_MDEP보다 작아지지 않음)', () => {
+    const p = run(head + 'CYCLE83(20, 0, 2, -20, , -8, , 0, 0, 0, 0.5, 1, , , , , 1.5)');
+    expect(down(p)).toBe('급2 드-8 급2 급-6.5 드-16 급2 급-14.5 드-20 급20');
+    expect(path(p).filter((m) => m[0] === 3).map((m) => m[4])).toEqual([50, 100, 100]);
+    const f = run(head + 'CYCLE83(20, 0, 2, -20, , -8, , -0.5, 0, 0, 1, 1, , 3)');
+    expect(path(f).filter((m) => m[0] === 3).map((m) => m[3])).toEqual([-8, -12, -15, -18, -20]);
+  });
+
+  it('CYCLE85·CYCLE86의 DTB도 바닥 휴지 — 전에는 0초. CYCLE87은 휴지가 없다', () => {
+    expect(wait(run(head + 'CYCLE85(20, 0, 2, -10, , 0.5, 100, 300)'))).toBe(0.5);
+    expect(wait(run(head + 'CYCLE86(20, 0, 2, -10, , 0.7, 3, -1, 0, 1, 0)'))).toBe(0.7);
+    expect(wait(run(head + 'CYCLE87(20, 0, 2, -10, , 3)'))).toBe(0);
+  });
+});

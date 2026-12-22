@@ -120,3 +120,26 @@ M30
     expect(f.warnings.some((w) => w.includes('G143 블록의 좌표는 이동으로 그리지 않음'))).toBe(true);
   });
 });
+
+describe('쪼기 사이클의 Q 단위와 바닥 휴지 P(565차)', () => {
+  const one = (cyc: string, dialect: string, unit = 'G21'): NcProgram => parseGcode(`${unit} G90 G17 G54\nT1 M6\nS1000 M3\nG0 X0 Y0 Z20.\nG99 ${cyc} F100\nG80\nM30`, { dialect: dialect as 'haas' });
+
+  it('소수점 없는 Q3000은 3 mm(인치 Q1000은 0.1) — 전에는 3,000 mm로 읽어 쪼기 없이 한 번에 내려갔다', () => {
+    for (const d of ['fanuc', 'iso', 'haas']) {
+      expect(pecks(one('G83 Z-10. R2. Q3000', d), 0), d).toEqual([-1, -4, -7, -10]);
+      expect(pecks(one('G73 Z-0.3 R0.1 Q1000', d, 'G20'), 0), d).toEqual([0, -0.1, -0.2, -0.3]);
+    }
+    // 적힌 그대로도 쪼기가 되는 값·소수점이 있는 값·작은 수는 그대로
+    expect(pecks(one('G83 Z-150. R2. Q100', 'fanuc'), 0)).toEqual([-98, -150]);
+    expect(pecks(one('G83 Z-10. R2. Q3000.', 'fanuc'), 0)).toEqual([-10]);
+    expect(pecks(one('G83 Z-10. R2. Q5', 'fanuc'), 0)).toEqual([-3, -8, -10]);
+    expect(pecks(one('G83 Z-10. R2. Q3000', 'linuxcnc'), 0)).toEqual([-10]);
+  });
+
+  it('Haas G73·G83 P는 바닥 휴지, LinuxCNC·Mach3 G86 P도 — 전에는 시간에서 빠졌다. 앞 G82의 P는 이어받지 않는다', () => {
+    const wait = (cyc: string, d: string): number => Math.round(one(cyc, d).stats.dwellTime * 1e6) / 1e6;
+    expect([wait('G83 Z-10. R2. Q3. P500', 'haas'), wait('G73 Z-10. R2. Q3. P500', 'haas'), wait('G83 Z-10. R2. P500', 'haas')]).toEqual([0.5, 0.5, 0.5]);
+    expect([wait('G86 Z-10. R2. P0.5', 'linuxcnc'), wait('G86 Z-10. R2. P500', 'fanuc')]).toEqual([0.5, 0]);
+    expect(wait('G82 Z-10. R2. P500 F100\nG83 X10. Q3.', 'haas')).toBe(0.5);
+  });
+});

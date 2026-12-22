@@ -210,9 +210,11 @@ export interface MprOpRow {
   depth?: number;
   /** 엣지 밴딩 띠 두께 */
   thickness?: number;
-  /** 홈 폭·포켓 크기(MPR — 564차) */
+  /** 홈 폭·포켓 크기(MPR — 564차), 윤곽은 경로 길이(565차) */
   width?: number;
   length?: number;
+  /** 판을 뚫음(565차) */
+  through?: boolean;
   holeCount?: number;
 }
 

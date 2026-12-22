@@ -214,6 +214,7 @@ const FOCUS_OTHER: Readonly<Record<string, string>> = {
   'styles .skip-link:not(:focus)': '초점이 없을 때 1화소로 자름(309차) — 초점이면 2px 강조 테두리(F1) + 맨 바깥 고리(R1)',
   'styles .warn-list .warn-item:focus-visible': '바탕 soft를 더함 — 고리는 맨 바깥 규칙(R1)',
   'styles .notice:has(:focus-visible) .nt-text': '띠 글 펼침(223차) — 고리 아님',
+  'styles .view:has(> .measure-bar:not([hidden])) > .notice-bar:not(:focus-within)': '재는 동안 접는 판단 띠(565차 — 초점이 안에 있으면 그대로) — 고리 아님',
   'styles .dropzone:focus-visible': '점선 테두리 강조색(167차, F2) — 고리는 맨 바깥 규칙(R1)',
   'styles .toast-act:focus-visible': '바탕 강조 — 고리는 맨 바깥 규칙(R1)',
   'styles .language-trigger:focus-visible': 'site-kit 언어 메뉴 — 시스템 색 Highlight(셈 밖)',

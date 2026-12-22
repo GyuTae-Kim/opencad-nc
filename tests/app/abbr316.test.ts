@@ -354,7 +354,7 @@ describe('316차 약어·전문 용어 풀이(WCAG 3.1.4·3.1.3 — AAA 판단 �
     await until(() => [...root.querySelectorAll('.panel-body .prop-row .k')].some((k) => k.textContent === '크기(L × W × T)'));
     audit('판재 · 가공 탭', bad, seen);
     // 564차: 전에는 홈 폭·포켓 크기·윗면 윤곽 깊이가 어디에도 없었다(「깊이 8」·「깊이 6」·「T101」)
-    expect([...root.querySelectorAll('.panel-body table.grid tbody tr')].map((tr) => tr.children[3]!.textContent)).toEqual(['Ø8 · 깊이 10 · 1개', '깊이 8 · 폭 4', '깊이 6 · 100 × 50', '깊이 12 · T101']);
+    expect([...root.querySelectorAll('.panel-body table.grid tbody tr')].map((tr) => tr.children[3]!.textContent)).toEqual(['Ø8 · 깊이 10 · 1개', '깊이 8 · 폭 4', '깊이 6 · 100 × 50', '깊이 12 · 길이 480 · T101']);
     const lwt = [...root.querySelectorAll('.panel-body .prop-row .k')].find((k) => k.textContent === '크기(L × W × T)')!;
     if (lwt.getAttribute('title') !== LWT) bad.push(`가공 탭: 「크기(L × W × T)」 칸 이름 풍선 글 「${lwt.getAttribute('title')}」(기대 「${LWT}」)`);
 
