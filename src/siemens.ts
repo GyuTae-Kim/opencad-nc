@@ -276,8 +276,6 @@ class SiemensRunner extends Runner {
   private tcdp = this.vmap<string, { r?: number; w?: number }>();
   /** 556차: 프로그램이 $P_UIFR로 적은 설정 원점(좌표계 번호 → 굵은 값 TR·미세 값 FI, 표시 단위) — 그 좌표계를 다음에 고를 때 든다(selectWcs) */
   private uifr = this.vmap<number, Uifr>();
-  /** 556차: 축마다($P_UIFR[n,X,TR]) 적어 값을 모르는 축(비트)이 남은 채 든 좌표계 */
-  private uifrMiss = new Map<number, number>();
   /** DEF STRING 변수의 글 값(44차 — CYCLE95 윤곽 이름 NPP에만 쓴다) */
   private strVars = this.vmap<string, string>();
   /** 포켓 사이클이 만드는 이동인지(고정 사이클 표시 FLAG_CYCLE) */
@@ -1835,40 +1833,17 @@ class SiemensRunner extends Runner {
 
   /**
    * 556차: 고르는 좌표계에 프로그램이 적은 설정 원점을 먼저 든다(처음 고르는 것이면 그 값이 기준 — 바뀐 것이 아니라 알리지 않음).
-   * 축마다 적어 값을 모르는 축은 기준과 같은 원점, 기준 쪽을 모르면 0(noteWcs와 같은 규칙·같은 글에 축 이름)
+   * 축마다 적어 값을 모르는 축은 NaN — 그 축의 원점·알림·SUPA는 G10 L2와 같은 길(gcode.ts updateOff·noteWcs·machineBase — 557차에 합침)
    */
   protected override selectWcs(idx: number, line: number): void {
     const f = this.uifr.get(idx);
-    const first = this.baseWcs < 0;
     if (f?.known) {
-      const own = this.wcsOff.get(idx);
-      const b = this.wcsOff.get(first ? idx : this.baseWcs) ?? this.o.machineOffset;
-      const cur = [0, 1, 2].map((a) => (f.known & (1 << a) ? f.tr[a]! + f.fi[a]! : (own ?? b)?.[a] ?? 0)) as [number, number, number];
-      // 앱 설정·선택 사항이 이미 아는 값이면 모르는 축이 없다
-      if (!own || this.uifrMiss.has(idx)) this.uifrMiss.set(idx, (first || idx === this.baseWcs) && this.o.machineOffset ? 0 : 7 & ~f.known);
-      const note = !first && idx !== this.baseWcs && (idx !== this.wcs || cur.some((v, a) => v !== own?.[a]));
-      if (first) {
-        this.wcsOff.set(idx, cur);
-        this.wcsKnown.add(idx);
-      } else this.putWcs(idx, cur, own ?? ZERO3, line, false);
-      if (note) this.noteUifrMiss(idx, line);
+      const own = this.wcsCopy(idx);
+      const cur = own.map((v, a) => (f.known & (1 << a) ? f.tr[a]! + f.fi[a]! : v)) as [number, number, number];
+      if (this.baseWcs < 0) this.wcsOff.set(idx, cur);
+      else if (cur.some((v, a) => !Object.is(v, own[a]))) this.putWcs(idx, cur, line, f.known);
     }
     super.selectWcs(idx, line);
-  }
-
-  private noteUifrMiss(idx: number, line: number): void {
-    const names = (m: number): string => AX.filter((_n, a) => m & (1 << a)).join('·');
-    const here = this.wcsLabel(idx);
-    const base = this.wcsLabel(this.baseWcs);
-    const m = this.uifrMiss.get(idx) ?? 0;
-    const bm = (this.uifrMiss.get(this.baseWcs) ?? 0) & ~m;
-    if (m) this.w.add(`${here} ${names(m)} 오프셋 값을 몰라 ${base}와(과) 같은 원점으로 그림`, line);
-    if (bm) this.w.add(`${base} ${names(bm)} 오프셋 값을 몰라 0으로 보고 ${here} ${names(bm)} 값만큼 옮겨 그림`, line);
-  }
-
-  /** 556차: 기준 좌표계의 축마다 적은 값이 모자라면 기계 위치를 모르는 것이다 — SUPA·G53을 0으로 지어낸 축에 맞춰 내리지 않고 전처럼 안전 높이로 */
-  protected override machineBase(): readonly number[] | null {
-    return this.uifrMiss.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ? (this.o.machineOffset ?? null) : super.machineBase();
   }
 
   /** 프로그램이 $TC_DP6(+ $TC_DP15)로 준 지금 공구·날 d의 반지름(표시 단위)과 출처. 날을 모르거나(D 없음) 대입이 없으면 undefined */

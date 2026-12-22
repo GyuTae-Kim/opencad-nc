@@ -183,6 +183,8 @@ export class Block {
   axInc = 0;
   /** 원호 중심 I·J·K 절대(AC) 비트(1 I, 2 J, 4 K) */
   cAbs = 0;
+  /** 557차: 식이 모르는 원점 변수(#5221~)를 읽은 낱말(글자 비트 — `G10 L2 P1 Z[#5223-5.]`) */
+  unsure = 0;
   /** 낱말이 아닌 것만 있는 줄(빈 줄·주석) */
   reset(): void {
     this.has.fill(0);
@@ -197,7 +199,7 @@ export class Block {
     this.words = 0;
     if (this.assigns.length) this.assigns = [];
     this.ctrl = null;
-    this.axAbs = this.axInc = this.cAbs = 0;
+    this.axAbs = this.axInc = this.cAbs = this.unsure = 0;
   }
   set(letter: number, v: number, dot: boolean): void {
     if (letter === 6) {
@@ -345,6 +347,8 @@ interface SlowEnv {
   readonly okuma?: boolean;
   /** 543차: LinuxCNC 방언 — 주축 고르기 낱말 `$n`을 읽는다(Block.spindleSel) */
   readonly linuxcnc?: boolean;
+  /** 557차: 식이 모르는 원점 변수를 읽으면 켜진다(Block.unsure) */
+  zeroUnsure: boolean;
 }
 
 /** 소수점 없는 수 낱말 값(부호 + 숫자, 뒤에 숫자·소수점이 더 없음) — lastIndex에서 맞춘다 */
@@ -647,6 +651,8 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       ex.pos++;
       // Siemens 꼴 X=식
       let v: number | undefined;
+      const seen = env.zeroUnsure;
+      env.zeroUnsure = false;
       // 소수점 없는 수 그대로(X20000)인지 — 최소 입력 단위 읽기에 쓴다. 변수·식 값은 소수점이 있는 것으로 본다
       let dot = true;
       if (s[ex.pos] === '=') {
@@ -658,6 +664,8 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
         v = ex.unary();
       }
       if (v !== undefined) blk.set(c.charCodeAt(0) - A, finite(v), dot);
+      if (env.zeroUnsure) blk.unsure |= 1 << (c.charCodeAt(0) - A);
+      else env.zeroUnsure = seen;
       continue;
     }
     // 522차: 모서리 낱말 `,R2.`·`,C3.`(Fanuc·Haas — cornerOf). 전에는 쉼표에서 블록 전체를 읽지 못해 그 이동이 빠졌다
@@ -1325,10 +1333,14 @@ export class Runner extends NcEmitter {
   protected selTool = -1;
   protected seenM6 = false;
   protected baseWcs = -1;
+  /** 작업 좌표계 번호 → 원점의 기계 좌표(표시 단위). 557차: 적지 않은 축은 NaN(모름 — 0으로 지어내지 않는다). -1 = Fanuc·Haas의 밖(공통) 원점 G10 L2 P0·#5201~ */
   protected wcsOff = new Map<number, [number, number, number]>();
-  protected wcsKnown = new Set<number>();
-  /** 523차: G10 L20으로 지금 자리에서 잰 좌표계 — 기준 좌표계 값을 몰라도 둘의 차이는 안다 */
-  private wcsRel = new Set<number>();
+  /** 557차: 모르는 값에서 잰 축(비트) — `G91 G10 L2`의 증분, 기준을 모르는 L20. 좌표계끼리의 차이에는 쓰고 기계 자리(G53)에는 쓰지 않는다 */
+  private wcsSoft = new Map<number, number>();
+  /** 523차: G10 L20으로 지금 자리에서 잰 축(비트 — 557차) — 기준 좌표계 값을 몰라도 둘의 차이는 안다 */
+  private wcsRel = new Map<number, number>();
+  /** 557차: 이 블록의 식이 모르는 원점 변수를 읽음(#5221=#5221+10 — 증분과 같게). 느린 길로 읽는 블록에서만 새로 시작하므로 낱말은 Block.unsure로 본다 */
+  zeroUnsure = false;
   /** 523차: 작업 좌표계를 고르기 전에 절대 좌표로 자리를 잡았는지(전원을 켠 그대로의 G54) */
   private placed = false;
   /** 523차: 지금 모달 이동이 나사 이동(G32·G33, Siemens G34·G35·G331·G332)인지와 K로 받은 리드(표시 단위) */
@@ -1498,7 +1510,6 @@ export class Runner extends NcEmitter {
         const idx = wcsIndexFromName(k);
         if (idx >= 0) {
           this.wcsOff.set(idx, [v[0], v[1], v[2]]);
-          this.wcsKnown.add(idx);
         }
       }
     this.jobLines = jobFileLines(src);
@@ -1561,6 +1572,7 @@ export class Runner extends NcEmitter {
       if (ok) for (let k = 0; k < cm.length; k += 2) blk.comments.push(decodeRange(src, cm[k]!, cm[k + 1]!));
       if (!ok) {
         blk.reset();
+        this.zeroUnsure = false;
         try {
           parseSlow(decodeRange(src, s, e), blk, this);
           ok = true;
@@ -1639,12 +1651,14 @@ export class Runner extends NcEmitter {
   }
   protected lookup(ref: GVarRef): number | undefined {
     const f = this.stack[this.stack.length - 1]!;
+    const zo = this.zeroRef(ref);
+    if (zo) {
+      this.stateVer++;
+      const o = this.wcsOff.get(zo[1])?.[zo[0]] ?? NaN;
+      if (!this.wcsSure(zo[1], zo[0])) this.zeroUnsure = true;
+      return Number.isNaN(o) ? undefined : o / this.axScale[zo[0]]!;
+    }
     if (typeof ref === 'string') {
-      const zo = this.okumaZeroRef(ref);
-      if (zo) {
-        const o = this.wcsOff.get(zo[1]);
-        return o ? o[zo[0]]! / this.axScale[zo[0]]! : undefined;
-      }
       if (ref.startsWith('_')) return this.namedGlobals.get(ref);
       return f.named?.get(ref) ?? this.namedGlobals.get(ref);
     }
@@ -1666,18 +1680,18 @@ export class Runner extends NcEmitter {
     // 54차: 변수 대입은 고리 상태를 바꾼다(repeatStop)
     this.stateVer++;
     const f = this.stack[this.stack.length - 1]!;
-    if (typeof ref === 'string') {
-      const zo = this.okumaZeroRef(ref);
-      if (zo) {
-        // 533차: Okuma VZOFX·VZOFY·VZOFZ = 그 좌표계의 G10 L2 그 축(빈 값은 그대로)
-        if (v !== undefined) {
-          const old = this.wcsOff.get(zo[1]) ?? [0, 0, 0];
-          const cur: [number, number, number] = [old[0], old[1], old[2]];
-          cur[zo[0]] = v * this.axScale[zo[0]]!;
-          this.putWcs(zo[1], cur, old, this.pc - 1, false);
-        }
-        return;
+    const zo = this.zeroRef(ref);
+    if (zo) {
+      // 533차: Okuma VZOFX·VZOFY·VZOFZ, 557차: #5221~ = 그 좌표계의 G10 L2 그 축(빈 값은 그대로)
+      if (v !== undefined) {
+        const cur = this.wcsCopy(zo[1]);
+        const bit = 1 << zo[0];
+        cur[zo[0]] = v * this.axScale[zo[0]]!;
+        this.putWcs(zo[1], cur, this.pc - 1, bit, this.zeroUnsure ? bit : 0);
       }
+      return;
+    }
+    if (typeof ref === 'string') {
       const m = ref.startsWith('_') ? this.namedGlobals : (f.named ??= new Map());
       if (v === undefined) m.delete(ref);
       else m.set(ref, v);
@@ -1702,15 +1716,36 @@ export class Runner extends NcEmitter {
     this.axScale[2] = this.scale;
   }
   protected updateOff(): void {
-    const b = this.baseOff() ?? [0, 0, 0];
-    // 523차: 값을 모르는 좌표계는 기준과 같은 원점(selectWcs 알림 글 그대로) — 전에는 0으로 봐, 기준 값만 적힌 프로그램이 그 값만큼 거꾸로 옮겨졌다
-    const w = this.wcsOff.get(this.wcs) ?? b;
-    for (let a = 0; a < 3; a++) this.off[a] = w[a]! - b[a]! + this.g92[a]! + this.g52[a]!;
+    // 523차: 값을 모르는 좌표계는 기준과 같은 원점(selectWcs 알림 글 그대로) — 전에는 0으로 봐, 기준 값만 적힌 프로그램이 그 값만큼 거꾸로 옮겨졌다.
+    // 557차: 축마다 — 적지 않은 축은 기준과 같은 원점, 모르는 값에서 잰 축은 기준 값을 알아도 잰 몫만큼만(G54를 모두 적고 G55는 X만 적은 글이 Y·Z까지 G54 값만큼 옮겨졌다)
+    const w = this.wcs === this.baseIdx() ? undefined : this.wcsOff.get(this.wcs);
+    for (let a = 0; a < 3; a++) {
+      const v = w?.[a] ?? NaN;
+      const shift = Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
+      this.off[a] = shift + this.g92[a]! + this.g52[a]!;
+    }
   }
 
-  /** 523차: 기준 작업 좌표계(처음 고른 것 — 아직 없으면 지금 것)의 값: 프로그램이 적은 값, 없으면 앱 설정 G54 원점(machineOffset). 모르면 undefined */
-  private baseOff(): readonly number[] | undefined {
-    return this.wcsOff.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ?? this.o.machineOffset;
+  /** 기준 작업 좌표계: 처음 고른 것 — 아직 없으면 지금 것 */
+  private baseIdx(): number {
+    return this.baseWcs < 0 ? this.wcs : this.baseWcs;
+  }
+
+  /** 523차: 기준 작업 좌표계의 a축 값: 프로그램이 적은 값, 없으면 앱 설정 G54 원점(machineOffset — 557차부터 축마다). 모르면 undefined */
+  private baseOff(a: number): number | undefined {
+    const v = this.wcsOff.get(this.baseIdx())?.[a] ?? NaN;
+    return Number.isNaN(v) ? this.o.machineOffset?.[a] : v;
+  }
+
+  /** 557차: 좌표계 idx의 a축 원점(기계 좌표)을 아는가 — 글이 적었고, 모르는 값에서 잰 것이 아님 */
+  private wcsSure(idx: number, a: number): boolean {
+    return !Number.isNaN(this.wcsOff.get(idx)?.[a] ?? NaN) && !((this.wcsSoft.get(idx) ?? 0) & (1 << a));
+  }
+
+  /** 557차: 기준 좌표계의 a축 값을 아는가(글이 적었거나, 적지 않은 축이면 앱 설정) */
+  private baseSure(a: number): boolean {
+    const b = this.baseIdx();
+    return this.wcsSure(b, a) || (!!this.o.machineOffset && Number.isNaN(this.wcsOff.get(b)?.[a] ?? NaN));
   }
 
   /** 낱말 값을 표시 좌표로(절대·증분, G53) */
@@ -1720,16 +1755,16 @@ export class Runner extends NcEmitter {
     const v = blk.val[L]! * this.axScale[a]!;
     if (blk.axInc & (1 << a)) inc = true;
     else if (blk.axAbs & (1 << a)) inc = false;
-    if (machine) {
-      const b = this.machineBase();
-      return v - (b ? b[a]! : 0);
-    }
+    if (machine) return v - (this.machineBase(a) ?? 0);
     return inc ? this.pos[a]! + v : v + this.off[a]!;
   }
 
-  /** 첫 작업 좌표계 원점의 기계 좌표(모르면 null) */
-  protected machineBase(): readonly number[] | null {
-    return this.o.machineOffset ?? this.wcsOff.get(this.baseWcs < 0 ? this.wcs : this.baseWcs) ?? null;
+  /**
+   * 첫 작업 좌표계 원점의 기계 좌표 a축(모르면 undefined). 557차: 축마다 — `G10 L2 P1 X-300`만 적은 글의 Z를 0으로 지어내면 `G53 G0 Z0`이 작업물 Z0까지
+   * 급속으로 내려 그려진다(알림도 없이). 프로그램이 적은 값에는 밖(공통) 원점을 더한다
+   */
+  protected machineBase(a: number): number | undefined {
+    return this.o.machineOffset?.[a] ?? (this.baseSure(a) ? this.baseOff(a)! + (this.wcsOff.get(-1)?.[a] || 0) : undefined);
   }
 
   /** G28·G30 기준점(표시 좌표, 모르면 null) */
@@ -1747,14 +1782,14 @@ export class Runner extends NcEmitter {
 
   /**
    * 기계 위치를 모르는 기계 좌표 쪽 이동(G53·G28·G30 기준점): 공구 축(선반은 X·Z)을 안전 높이로, 나머지 축은 제자리에 두고 경고
-   * mask = 주어진 축 비트. what = 경고에 쓰는 코드 이름
+   * mask = 주어진 축 비트. what = 경고에 쓰는 코드 이름. 557차: who = 모르는 축 이름(X·Y 가운데 하나만 모르면 그 축만), to = 아는 축이 가는 자리
    */
-  protected machineEstimate(mask: number, line: number, what: string, kind = MOVE_RAPID): void {
+  protected machineEstimate(mask: number, line: number, what: string, kind = MOVE_RAPID, who = 'X·Y', to?: readonly number[]): void {
     // 545차: 공구 축이 든 블록만 — X·Y만 준 줄(포스트 끝 「G28 G91 X0. Y0.」)은 공구 축을 옮기지 않는다(전에는 그 줄에도 이 글이 나 그리지 않은 일을 말했다)
     if (mask & this.machSafeAxes)
       this.w.add(`${what} 기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라 공구 축을 안전 높이(경로 맨 위 + 여유)로 그림`, line);
-    const rest = this.machineRetract(mask, line, kind);
-    if (rest) this.w.add(`${what} X·Y 기계 위치를 몰라 그 축은 제자리에 둠`, line);
+    const rest = this.machineRetract(mask, line, kind, to);
+    if (rest) this.w.add(`${what} ${who} 기계 위치를 몰라 그 축은 제자리에 둠`, line);
   }
 
   /** 블록의 끝점(표시 좌표) — 좌표 변환·선반 U/W를 함께 본다. 돌려주는 배열은 다음 부름에서 다시 쓴다 */
@@ -2604,10 +2639,8 @@ export class Runner extends NcEmitter {
       if (axisGiven || blk.has[LR] || cycleG > 0) {
         if (!this.doCycle(blk, line) || !axisGiven) callG66 = false;
       } else callG66 = false;
-    } else if (axisGiven && machine && !this.machineBase()) {
-      // G53인데 작업 원점의 기계 위치를 모른다: 공구 축만 안전 높이로(추정)
-      const mask = (blk.has[LX] ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] ? 4 : 0);
-      this.machineEstimate(mask, line, 'G53', this.motion === 0 ? MOVE_RAPID : MOVE_FEED);
+    } else if (axisGiven && machine && !this.g53Sure(blk)) {
+      this.g53Unsure(blk, line);
     } else if (axisGiven) {
       if (machine && this.motion > 10) this.w.add('G53과 원호는 함께 쓸 수 없음', line);
       const t = this.targets(blk, machine);
@@ -2813,7 +2846,8 @@ export class Runner extends NcEmitter {
 
   /** 작업 좌표계 번호 → 이름(경고 글) */
   protected wcsLabel(idx: number): string {
-    return wcsName(idx);
+    // 557차: LinuxCNC의 일곱째~아홉째는 G59.1~G59.3(전에는 「G54.1 P1 오프셋 값을 몰라 …」 — 글에 없는 이름)
+    return this.dialect === 'linuxcnc' && idx > 5 ? `G59.${idx - 5}` : wcsName(idx);
   }
 
   protected selectWcs(idx: number, line: number): void {
@@ -2827,12 +2861,54 @@ export class Runner extends NcEmitter {
     if (rotChanged) this.rebuildXf();
   }
 
-  /** 기준이 아닌 좌표계를 고를 때 값을 모르는 쪽을 알린다(updateOff — 고른 쪽을 모르면 기준과 같은 원점, 523차: 기준을 모르면 0) */
+  /**
+   * 기준이 아닌 좌표계를 고를 때 값을 모르는 쪽을 알린다(updateOff — 고른 쪽을 모르면 기준과 같은 원점, 523차: 기준을 모르면 0).
+   * 557차: 축마다 — 일부 축만 모르면 그 축 이름과 함께(556차 Sinumerik $P_UIFR의 글과 같은 꼴). 모르는 값에서 잰 축은 잰 몫만큼 옮긴 것을 알린다. 선반은 Y를 보지 않는다
+   */
   private noteWcs(idx: number, line: number): void {
     const base = this.baseWcs;
     if (idx === base) return;
-    if (!this.wcsKnown.has(idx)) this.w.add(`${this.wcsLabel(idx)} 오프셋 값을 몰라 ${this.wcsLabel(base)}와(과) 같은 원점으로 그림`, line);
-    else if (!this.baseOff() && !this.wcsRel.has(idx)) this.w.add(`${this.wcsLabel(base)} 오프셋 값을 몰라 0으로 보고 ${this.wcsLabel(idx)} 값만큼 옮겨 그림`, line);
+    const axes = this.lathe ? [0, 2] : [0, 1, 2];
+    const miss: number[] = [];
+    const step: number[] = [];
+    const from: number[] = [];
+    for (const a of axes) {
+      if ((this.wcsRel.get(idx) ?? 0) & (1 << a)) continue;
+      if (!this.wcsSure(idx, a)) (Number.isNaN(this.wcsOff.get(idx)?.[a] ?? NaN) ? miss : step).push(a);
+      else if (!this.baseSure(a)) from.push(a);
+    }
+    const names = (m: number[], all = m.length === axes.length): string => (all ? '' : ` ${m.map((a) => 'XYZ'[a]).join('·')}`);
+    const here = this.wcsLabel(idx);
+    const there = this.wcsLabel(base);
+    const n = names(from, !axes.some((a) => this.baseSure(a)));
+    if (miss.length) this.w.add(`${here}${names(miss)} 오프셋 값을 몰라 ${there}와(과) 같은 원점으로 그림`, line);
+    if (step.length) this.w.add(`${here}${names(step)} 오프셋 값을 몰라 ${there} 원점에서 적은 증분만큼 옮겨 그림`, line);
+    if (from.length) this.w.add(`${there}${n} 오프셋 값을 몰라 0으로 보고 ${here}${n} 값만큼 옮겨 그림`, line);
+  }
+
+  /** 557차: G53 블록을 적은 그대로 그릴 수 있는가 — 적은 X·Y·Z의 기계 위치를 모두 안다. X·Y·Z 없이 선반 U·W만 적은 블록은 전과 같다(원점을 하나도 모르면 그리지 않음) */
+  private g53Sure(blk: Block): boolean {
+    const sure = (a: number): boolean => this.machineBase(a) !== undefined;
+    const given = [0, 1, 2].filter((a) => blk.has[AXIS_LETTER[a]!]);
+    return given.length ? given.every(sure) : [0, 1, 2].some(sure);
+  }
+
+  /** 557차: 적은 축 가운데 기계 위치를 모르는 축이 든 G53 — 모르는 축은 전처럼 안전 높이 추정(공구 축)·제자리(X·Y), 아는 축은 그 자리로(한 이동) */
+  private g53Unsure(blk: Block, line: number): void {
+    const kind = this.motion === 0 ? MOVE_RAPID : MOVE_FEED;
+    const gone = (a: number): boolean => this.machineBase(a) === undefined;
+    const has = (a: number): boolean => !!blk.has[AXIS_LETTER[a]!];
+    const to = Array.from(this.targets(blk, true), (v, a) => (has(a) && !gone(a) ? v : this.pos[a]!));
+    const bits = (f: (a: number) => boolean): number => (f(0) ? 1 : 0) | (f(1) ? 2 : 0) | (f(2) ? 4 : 0);
+    const who = gone(0) === gone(1) ? 'X·Y' : gone(0) ? 'X' : 'Y';
+    this.machineEstimate(bits((a) => has(a) && gone(a)), line, 'G53', kind, who, to);
+    // 공구 축을 옮기지 않은 블록(또는 첫 이동 전)이면 아는 축의 이동이 남아 있다
+    const own = bits((a) => has(a) && !gone(a));
+    if (own) {
+      const t = to.map((v, a) => (own & (1 << a) ? v : this.pos[a]!));
+      if (t.some((v, a) => v !== this.pos[a]) || (this.known & own) !== own) this.emit(kind, t[0]!, t[1]!, t[2]!, line, FLAG_MACHINE);
+      this.known |= own;
+    }
   }
 
   protected g10(blk: Block, line: number): void {
@@ -2856,41 +2932,89 @@ export class Runner extends NcEmitter {
       }
       return;
     }
-    let p = blk.has[LP] ? Math.round(blk.val[LP]!) : 0;
-    if (p === 0) p = this.wcs + 1;
-    const idx = p - 1;
+    const p = blk.has[LP] ? Math.round(blk.val[LP]!) : 0;
+    const far = l === 20 && this.farL20();
+    const idx = p === 0 ? (l === 2 && blk.has[LP] && (this.dialect === 'fanuc' || this.dialect === 'haas') ? -1 : this.wcs) : far ? 5 + p : p - 1;
     if (blk.has[LR]) {
       // LinuxCNC: 좌표계 회전(XY, 도)
       this.wcsRot.set(idx, blk.val[LR]!);
       if (idx === this.wcs) this.rebuildXf();
     }
-    const cur = this.wcsOff.get(idx) ?? [0, 0, 0];
-    const old = [cur[0]!, cur[1]!, cur[2]!];
+    const cur = this.wcsCopy(idx);
+    let set = 0;
+    let soft = 0;
+    let rel = 0;
+    const isBase = idx === this.baseIdx();
     for (let a = 0; a < 3; a++) {
       const L = AXIS_LETTER[a]!;
       if (!blk.has[L]) continue;
       const v = blk.val[L]! * this.axScale[a]!;
-      if (l === 2) cur[a] = this.absolute ? v : cur[a]! + v;
-      else {
+      const bit = 1 << a;
+      set |= bit;
+      // 식이 모르는 원점 변수를 읽은 낱말(`Z[#5223-5.]` — 빈 값이라 -5)은 증분처럼 모르는 값에서 잰 것이다. 그런 축의 값은 기준 값을 알면 기준에서 잰 몫이라(updateOff)
+      // 아는 값에 더해 셈한 것(L20·앞 값을 아는 G91)에서는 기준 값을 뺀다
+      const unsure = !!(blk.unsure & (1 << L));
+      const cut = unsure && !isBase && this.baseSure(a) ? this.baseOff(a)! : 0;
+      if (unsure) soft |= bit;
+      if (l === 2 || far) {
+        // 557차: 증분(G91)은 앞 값을 모르면 바뀐 값도 모른다(0에서 잰 것으로 지어내지 않음 — 좌표계끼리의 차이에만 쓴다)
+        if (this.absolute) cur[a] = v;
+        else if (isBase ? this.baseSure(a) : this.wcsSure(idx, a)) cur[a] = (isBase ? this.baseOff(a)! : cur[a]!) + v - cut;
+        else {
+          soft |= bit;
+          cur[a] = ((isBase ? this.baseOff(a) : cur[a]) || 0) + v;
+        }
+      } else {
         // L20: 지금 위치가 v가 되게
-        const machinePos = this.pos[a]! + (this.baseOff()?.[a] ?? 0) - this.g92[a]! - this.g52[a]!;
-        cur[a] = machinePos - v;
+        const machinePos = this.pos[a]! + (this.baseOff(a) ?? 0) - this.g92[a]! - this.g52[a]!;
+        cur[a] = machinePos - v - cut;
+        if (!this.baseSure(a)) soft |= bit;
+        if (!unsure) rel |= bit;
       }
     }
-    this.putWcs(idx, cur, old, line, l === 20);
+    // LinuxCNC의 R만 적은 `G10 L2 P1 R30`은 원점을 적은 것이 아니다
+    if (set) this.putWcs(idx, cur, line, set, soft, rel);
   }
 
-  /** 작업 좌표계 idx의 값을 cur로(G10 L2·L20, 533차: Okuma VZOFX·VZOFY·VZOFZ). old = 바꾸기 전 값, rel = L20(지금 위치 기준) */
-  protected putWcs(idx: number, cur: [number, number, number], old: readonly number[], line: number, rel: boolean): void {
+  /** 557차: 좌표계 idx의 지금 값(고칠 사본) — 적지 않은 축은 NaN */
+  protected wcsCopy(idx: number): [number, number, number] {
+    const v = this.wcsOff.get(idx);
+    return v ? [v[0], v[1], v[2]] : [NaN, NaN, NaN];
+  }
+
+  /**
+   * 557차: 이 글의 `G10 L20 Pn`이 확장 작업 좌표계 G54.1 Pn(Haas G154 Pn)의 값인지. Fanuc 계열은 L20이 확장 원점에 쓰는 것이고(cnccookbook 「G10 L20 P.. X.. Y.. Z..」 —
+   * 「P can be used to select G54.1P1 through G54.1 P48」, 읽음), LinuxCNC·GRBL·Mach3은 지금 위치가 값이 되게 하는 것이다. 표지 없는 글은 LinuxCNC 글일 수 있어
+   * Haas이거나 글이 G54.1·G154를 고를 때만(LinuxCNC에는 없는 G) — 전에는 늘 LinuxCNC 뜻이라 G54.1 P1에 적은 값이 G54를 지금 자리에서 잰 값으로 바꿨다
+   */
+  private farL20(): boolean {
+    if (this.dialect !== 'fanuc' && this.dialect !== 'iso') return this.dialect === 'haas';
+    if (this.farWcs === undefined) {
+      this.farWcs = false;
+      for (let i = 0; i < this.src.lineCount && !this.farWcs; i++) {
+        const t = sourceLine(this.src, i);
+        if (/G *(?:0?54\.1|154)(?!\d)/i.test(t)) this.farWcs = /G(?:0?54\.1|154)(?!\d)/.test(splitComments(t, null));
+      }
+    }
+    return this.farWcs;
+  }
+  private farWcs: boolean | undefined;
+
+  /**
+   * 작업 좌표계 idx의 값을 cur로(G10 L2·L20, 533차: Okuma VZOFX·VZOFY·VZOFZ, 557차: #5221~).
+   * 557차: set = 이번에 적은 축, soft = 그 가운데 모르는 값에서 잰 축, rel = L20(지금 위치 기준)으로 잰 축(비트)
+   */
+  protected putWcs(idx: number, cur: [number, number, number], line: number, set: number, soft = 0, rel = 0): void {
+    const old = this.wcsOff.get(idx);
     // 410차: 그림 좌표는 기준 좌표계(처음 고른 것 — 아직 없으면 지금 것)의 좌표라(updateOff — 지금 값 − 기준 값), 첫 이동 뒤 기준 값을
     // 바꾸면 바뀐 몫이 그림에 들지 않아 뒤 길이 옛 원점에 그려진다. 옮길지는 사용자 결정 거리라 그림은 그대로 두고 알리기만 한다
     // (첫 이동 전 값 정하기·기준이 아닌 좌표계·같은 값은 옛 동작이 맞아 알리지 않음)
-    if (this.mb.count > 0 && idx === (this.baseWcs < 0 ? this.wcs : this.baseWcs) && cur.some((v, a) => v !== old[a]))
-      this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
+    // 557차: 밖(공통) 원점은 모든 좌표계를 함께 옮기므로 기준과 같다(모르는 앞 값은 전처럼 0으로 견줌)
+    if (this.mb.count > 0 && (idx < 0 || idx === this.baseIdx()) && cur.some((v, a) => (v || 0) !== (old?.[a] || 0)))
+      this.w.add(`${idx < 0 ? 'EXT' : this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
     this.wcsOff.set(idx, cur);
-    this.wcsKnown.add(idx);
-    if (rel) this.wcsRel.add(idx);
-    else this.wcsRel.delete(idx);
+    this.wcsSoft.set(idx, ((this.wcsSoft.get(idx) ?? 0) & ~set) | soft);
+    this.wcsRel.set(idx, ((this.wcsRel.get(idx) ?? 0) & ~set) | rel);
     if (idx === this.wcs && this.baseWcs >= 0) this.noteWcs(idx, line);
     this.updateOff();
   }
@@ -2902,8 +3026,27 @@ export class Runner extends NcEmitter {
    * 예 `VZOFZ=652.9658`, Fanuc에서는 「#2601 … [#_WKSFTZ]」. `VZOFZ[n]` 꼴(n번 작업 원점)은 검색 요지. 전에는 「읽을 수 없는 블록」이라 다른 좌표계 값을 적고 고르면 경로가 옮겨지지 않았다
    */
   private okumaZeroRef(ref: string): [number, number] | null {
+    if (!ref.startsWith('_vzof')) return null;
     const m = this.okuma ? /^_vzof([xyz])(?:\[(\d+)\])?$/.exec(ref) : null;
     return m ? ['xyz'.indexOf(m[1]!), m[2] ? +m[2] - 1 : this.wcs] : null;
+  }
+
+  /**
+   * 557차: 작업 원점을 읽고 쓰는 변수 → [축, 좌표계 번호], 아니면 null. #5221~#5223 = G54의 X·Y·Z이고 좌표계마다 20씩(G55 #5241~ … G59 #5321~, LinuxCNC G59.1~G59.3 #5341~) —
+   * LinuxCNC 설명서 「Numbered Parameters」(읽음), Fanuc 계열도 같은 번호(「G10 L2 P1 X13.2726」 = 「#5221 = 13.2726」 — 검색 요지). Fanuc·Haas의 밖(공통) 원점은 #5201~,
+   * G54.1 P1~P48은 #7001~#7948(20씩 — 검색 요지의 범위). Fanuc 계열 선반은 둘째 축이 Z다(#5222 — 검색 요지, 셋째 축은 기계마다 달라 보지 않음).
+   * 전에는 보통 변수로만 두어 `#5221=-300.`·`#5241=-180.`으로 두 자리를 적은 글을 「G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림」으로 겹쳐 그렸다
+   */
+  private zeroRef(ref: GVarRef): [number, number] | null {
+    if (typeof ref === 'string') return this.okumaZeroRef(ref);
+    if (ref < 5201 || ref > 7960 || this.dialect === 'siemens') return null;
+    const nist = this.dialect === 'linuxcnc' || this.dialect === 'mach3' || this.dialect === 'grbl';
+    const far = ref >= 7001;
+    const k = ref - (far ? 7001 : 5221);
+    const a = [0, 1, 2][k < 0 ? k + 20 : k % 20];
+    const idx = Math.floor(k / 20) + (far ? 6 : 0);
+    if (a === undefined || (nist && (far || k < 0)) || (!far && idx > (this.dialect === 'linuxcnc' ? 8 : 5))) return null;
+    return !this.fanucLathe || a === 0 ? [a, idx] : a === 1 ? [2, idx] : null;
   }
 
   /** 이 블록의 이송 직선을 앞 요소에 접하는 원호로(Siemens CT — 방언이 블록마다 켠다) */

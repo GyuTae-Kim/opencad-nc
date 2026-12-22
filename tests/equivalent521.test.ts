@@ -1037,21 +1037,25 @@ describe('⑥-1 작업 좌표계를 고르기 전의 자리는 G54', () => {
   const go = (pre: string, g10: string, post = ''): string => `O1\nG21 G17 G90\nS1000 M3\n${pre}G0 X1 Y0 Z5\nG1 X2 F100\n${g10}G55 X3\n${post}M30\n`;
   const SAME_AS = 'G55 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림';
   const ZERO = 'G54 오프셋 값을 몰라 0으로 보고 G55 값만큼 옮겨 그림';
+  const SAME_YZ = 'G55 Y·Z 오프셋 값을 몰라 G54와(과) 같은 원점으로 그림';
   it('값이 하나도 없으면 같은 원점으로 그리고 알린다 — `G54`를 적은 것과 같게(전에는 알림 없이 겹침)', () => {
     for (const pre of ['', 'G54\n']) expect(X(go(pre, ''))).toEqual([[1, 2, 3], [SAME_AS]]);
   });
   it('둘 다 있으면 차이만큼(알림 0), 하나만 있으면 모르는 쪽을 알린다', () => {
     for (const pre of ['', 'G54\n']) {
-      expect(X(go(`G10 L2 P1 X10\nG10 L2 P2 X110\n${pre}`, ''))).toEqual([[1, 2, 103], []]);
-      expect(X(go(pre, 'G10 L2 P2 X100\n'))).toEqual([[1, 2, 103], [ZERO]]);
+      expect(X(go(`G10 L2 P1 X10 Y0 Z0\nG10 L2 P2 X110 Y0 Z0\n${pre}`, ''))).toEqual([[1, 2, 103], []]);
+      expect(X(go(pre, 'G10 L2 P2 X100 Y0 Z0\n'))).toEqual([[1, 2, 103], [ZERO]]);
+      // 557차: 적지 않은 축은 그 축 이름과 함께 알린다(전에는 0으로 보고 말없이)
+      expect(X(go(`G10 L2 P1 X10\nG10 L2 P2 X110\n${pre}`, ''))).toEqual([[1, 2, 103], [SAME_YZ]]);
+      expect(X(go(pre, 'G10 L2 P2 X100\n'))).toEqual([[1, 2, 103], [SAME_YZ, ZERO]]);
       // 기준(G54) 값만 있으면 알림 글대로 같은 원점 — 전에는 그 값만큼 거꾸로 옮겨졌다(3 → -7)
       expect(X(go(`G10 L2 P1 X10\n${pre}`, ''))).toEqual([[1, 2, 3], [SAME_AS]]);
     }
     // 지금 자리에서 잰 값(L20)은 G54를 몰라도 차이를 안다
-    expect(X(go('', 'G10 L20 P2 X0\n'))).toEqual([[1, 2, 5], []]);
+    expect(X(go('', 'G10 L20 P2 X0 Y0 Z5\n'))).toEqual([[1, 2, 5], []]);
     // 고른 뒤에 적어도, 앱 설정의 G54 원점도
-    expect(X(go('', '', 'G10 L2 P2 X100\nX3\n'))).toEqual([[1, 2, 3, 103], [SAME_AS, ZERO]]);
-    expect(X(go('', 'G10 L2 P2 X100\n'), { machine: { offsetMm: [40, 0, 0] } })).toEqual([[1, 2, 63], []]);
+    expect(X(go('', '', 'G10 L2 P2 X100 Y0 Z0\nX3\n'))).toEqual([[1, 2, 3, 103], [SAME_AS, ZERO]]);
+    expect(X(go('', 'G10 L2 P2 X100 Y0 Z0\n'), { machine: { offsetMm: [40, 0, 0] } })).toEqual([[1, 2, 63], []]);
   });
   it('고르기 전에 기계 좌표·증분·G28만 있으면 처음 고른 좌표계가 기준 그대로, Sinumerik도', () => {
     const first = (pre: string): [number[], string[]] => X(`O1\nG21 G17 G90\nS1000 M3\n${pre}G90 G55 G0 X1 Y0 Z5\nG1 X2 F100\nM30\n`, { machine: { offsetMm: [0, 0, -100] } });

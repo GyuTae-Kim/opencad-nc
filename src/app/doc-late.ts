@@ -163,7 +163,7 @@ export function toolMarker(nc: Pick<NcPayload, 'moves' | 'tools'>, move: number,
 export function wcsLabel(idx: number, dialect: string): string {
   if (idx === 255) return '기계 좌표(G53)';
   if (idx <= 5) return `G${54 + idx}`;
-  return dialect === 'siemens' ? `G${505 + idx - 6}` : `G54.1 P${idx - 5}`;
+  return dialect === 'siemens' ? `G${505 + idx - 6}` : dialect === 'linuxcnc' ? `G59.${idx - 5}` : `G54.1 P${idx - 5}`;
 }
 
 /**
