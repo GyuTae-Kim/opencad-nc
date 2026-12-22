@@ -373,6 +373,8 @@ export class NcEmitter {
   protected hNum = -1;
   /** 켜진 반경 보정 D 번호(-1 = 없음) */
   protected dNum = -1;
+  /** 567차: 글이 값을 준 H를 켠 자리마다 [그때까지의 이동 수, H 번호, 길이] */
+  protected hLengths: number[] = [];
   /** 모달 상태 비트(MODAL_* + 위 8비트 사이클 G 번호) — 해석기가 덮어쓴다 */
   protected modalState(): number {
     return 0;
@@ -1864,6 +1866,7 @@ export class NcEmitter {
       const runs = this.compRuns(moves.count);
       if (runs.length) prog.compRuns = runs;
     }
+    if (this.hLengths.length) prog.hLengths = this.hLengths;
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });

@@ -25,6 +25,7 @@
  * 윤곽 밀링 CYCLE72는 CYCLE95와 같은 윤곽 찾기로 층마다 접근 → 윤곽 → 물러남을 그리고, 반경 보정은 사이클이 낸 G41·G42·G40 블록으로 보정 구간에 적는다(46차 — cycle72 참고).
  * 기둥 밀링 CYCLE76(사각)·CYCLE77(원)은 층마다 반원 접근 → 기둥 둘레 한 바퀴 → 반원 물러남(356차 — spigot 참고).
  * 나사 밀링 CYCLE90은 사분원으로 들어가 나선 → 사분원으로 나옴(358차 — thread90 참고).
+ * 선반 자르기 CYCLE92는 선반 모드에서만 — 줄인 이송 깊이까지, 이어 줄인 이송·회전수로 끝 깊이까지(567차 — cutOff92 참고).
  * 선반 홈 깎기 CYCLE93은 자리마다 축과 나란한 절입(칩 끊기) → 옆면 → 두 가장자리에서 가운데로 다듬질(359차 — groove93 참고).
  * 선반 언더컷 CYCLE94(DIN 509 E·F)는 시작점 → 언더컷 윤곽 → 시작점(360차 — undercut94 참고).
  * 나사 언더컷 CYCLE96(DIN 76)은 꼴 A(바깥나사·보통 꼴)·C(안나사·보통 꼴)를 CYCLE94와 같은 길로(495·496차 — undercut96 참고), 짧은 꼴 B·D는 알림만.
@@ -308,6 +309,14 @@ class SiemensRunner extends Runner {
     this.diamSet = true;
     this.xMul = d === 'DIAMON' || d === 'DIAM90' ? 0.5 : 1;
     this.updateScale();
+  }
+
+  /** 567차: 주축 최고 회전수 LIMS=(G96에서만)와 G26 S(모든 이송 방식 — 0 = 적지 않음), G25 S 최저 회전수 */
+  private lims = 0;
+  private g26 = 0;
+  private g25 = 0;
+  private capRpm(): void {
+    this.maxRpm = this.lims > 0 && this.g26 > 0 ? Math.min(this.lims, this.g26) : this.lims || this.g26;
   }
 
   /** X(가로 축) 값의 배율: 낱말이 정한 지름·반지름(dia), 아니면 29군 — DIAM90의 증분만 반지름. 밀링 모드는 그대로 */
@@ -1323,6 +1332,7 @@ class SiemensRunner extends Runner {
     let refApproach = '';
     let poleMode = -1;
     let noMove = false;
+    let spinLimit = false;
     let frameShift = -1;
     /** 475차: 이 블록의 부드러운 접근·이탈 G(없으면 -1) — 알림은 목표점을 셈한 뒤 */
     let smoothG = -1;
@@ -1339,7 +1349,18 @@ class SiemensRunner extends Runner {
       else if (gi === 710 || gi === 7100) pass.push(21);
       else if (gi === 740 || gi === 750) refApproach = `G${g}`;
       else if (gi === 1100 || gi === 1110 || gi === 1120) poleMode = gi;
-      else if (gi === 250 || gi === 260) noMove = true;
+      else if (gi === 250 || gi === 260) {
+        // 567차: G25·G26의 S는 주축 회전수가 아니라 최저·최고 회전수다(840D sl 설명서 「Programmable spindle speed limits」 — G26 S1400, 작업 영역 G25 X…의 X처럼 움직이지 않음).
+        // 전에는 `G26 S3000`이 S1000을 3000으로(주속 일정이면 S200 m/분을 3000으로) 바꿔 그 뒤 회전당 이송의 시간이 셋으로 나뉘었다
+        noMove = true;
+        const s = words.find((w) => w.name === 'S')?.value;
+        if (s !== undefined) {
+          if (gi === 260) this.g26 = Math.abs(s);
+          else this.g25 = Math.abs(s);
+          this.capRpm();
+          spinLimit = true;
+        }
+      }
       else if (gi === 580 || gi === 590) frameShift = gi;
       else if (gi === 1530) pass.push(53);
       else if (gi >= 5050 && gi <= 5990 && gi % 10 === 0) this.selectWcs(6 + (gi / 10 - 505), line);
@@ -1615,8 +1636,17 @@ class SiemensRunner extends Runner {
       if (turn?.value !== undefined && isArc) b.set(LET('P'), turn.value + 1, true);
     }
     for (const n of ['F', 'S', 'D']) {
-      const w0 = word(n);
-      if (w0?.value !== undefined) b.set(LET(n), w0.value, true);
+      let v = word(n)?.value;
+      if (n === 'S') {
+        if (spinLimit) continue;
+        // 회전수로 읽는 S는 G25·G26 사이로(주속 일정의 S는 m/분)
+        const css = pass.includes(96) || (this.css && !pass.includes(97));
+        if (v !== undefined && !css && v !== 0) {
+          if (this.g26 > 0) v = Math.min(v, this.g26);
+          v = Math.max(v, this.g25);
+        }
+      }
+      if (v !== undefined) b.set(LET(n), v, true);
     }
     const t = word('T');
     if (t) b.set(LET('T'), t.str !== undefined ? this.toolNumber(t.str) : (t.value ?? 0), true);
@@ -1674,6 +1704,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'CYCLE76' || c.name === 'CYCLE77') this.spigot(c.name, c.args, line);
       else if (c.name === 'CYCLE90') this.thread90(c.args, line);
       else if (c.name === 'CYCLE93') this.groove93(c.args, line);
+      else if (c.name === 'CYCLE92' && this.lathe) this.cutOff92(c.args, line);
       else if (c.name === 'CYCLE94') this.undercut94(c.args, c.strs[2], line);
       else if (c.name === 'CYCLE96') this.undercut96(c.args, c.strs[2], line);
       else if (UNSUPPORTED_CYCLE.test(c.name) || /^CYCLE/.test(c.name)) this.w.add(`Siemens 사이클 ${c.name}은(는) 지원하지 않음(그리지 않음)`, line);
@@ -1909,7 +1940,8 @@ class SiemensRunner extends Runner {
     }
     if (name === 'LIMS') {
       // 524차: G96·G961의 최고 회전수(rpm — Fundamentals 7.3절 예 「G96 S100 LIMS=2500」). 전에는 버려 10000rpm으로 잘랐다
-      this.maxRpm = Math.abs(v);
+      this.lims = Math.abs(v);
+      this.capRpm();
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
@@ -4123,6 +4155,75 @@ class SiemensRunner extends Runner {
       this.feed = save.feed;
     }
     this.w.add(`${C}: 공구 폭을 몰라 폭 절입은 IDEP 이하의 같은 몫으로, 가공 꼴(VARI 일의 자리)·물러나는 길은 설명서 그림으로 정해 그림`, line);
+    if (stopped()) this.mb.overflow = true;
+    this.known = 7;
+  }
+
+  // ── 자르기 CYCLE92(567차) ──
+  /**
+   * CYCLE92(_SPD, _SPL, _DIAG1, _DIAG2, _RC, _SDIS, _SV1, _SV2, _SDAC, _FF1, _FF2, _SS2, _DIAGM, _VARI, _DN, _DMODE, _AMODE) — SINUMERIK 840D sl 설명서
+   * 「Programming cycles externally」의 표(manualslib 1804200 705~706쪽): 기준점 (_SPL, _SPD — 늘 지름), _DIAG1 = 이송을 줄이기 시작하는 깊이, _DIAG2 = 끝 깊이
+   * (_AMODE 일·십의 자리 0이면 절대 지름, 1이면 기준점에서 증분 반지름), _SDIS = 기준점에 더하는 안전 거리, _FF1·_FF2 = 그 두 깊이까지의 이송, _SS2 = 끝 깊이까지 줄인 회전수,
+   * _SDAC = 3·4(M3·M4), _AMODE 만의 자리 0이면 _SV1 회전수·1이면 _SV2 주속(_SV1은 최고 회전수), _VARI 일의 자리 1이면 끝나고 물러나지 않음.
+   * 정한 것: 긴 축을 먼저 맞추고 안전 거리로 급속, 끝나면 안전 거리로 급속. 모서리 둥글리기·모따기(_RC)는 공구 폭과 쪽을 몰라 그리지 않음(알림)
+   */
+  private cutOff92(a: (number | undefined)[], line: number): void {
+    const C = 'CYCLE92';
+    const at = (k: number): number => a[k] ?? 0;
+    const digit = (v: number, n: number): number => Math.floor(Math.abs(Math.round(v)) / 10 ** n) % 10;
+    const [a0, a1] = PLANE_AXES[1]!;
+    const s = this.scale;
+    const z = at(1) * this.axScale[a0]!;
+    const x0 = (at(0) * s) / 2;
+    const am = at(16);
+    const x2 = digit(am, 1) ? x0 - Math.abs(at(3)) * s : (at(3) * s) / 2;
+    if (a[3] === undefined || Math.abs(x2 - x0) < 1e-9) {
+      this.w.add(`${C}: 끝 깊이(_DIAG2)가 없거나 기준점과 같음 — 그리지 않음`, line);
+      return;
+    }
+    const dir = Math.sign(x2 - x0);
+    const x1 = a[2] === undefined ? x2 : digit(am, 0) ? x0 + dir * Math.abs(at(2)) * s : (at(2) * s) / 2;
+    const safe = x0 - dir * Math.abs(at(5)) * s;
+    const save = { plane: this.plane, motion: this.motion, sMotion: this.sMotion, feed: this.feed, speed: this.speed, css: this.css, cssV: this.cssV, cssRpm: this.cssRpm, maxRpm: this.maxRpm, dir: this.spindleDir };
+    this.plane = 1;
+    const { move, stopped } = this.cycleMover(line);
+    const put = (g: 0 | 1, x: number, f = 0): void => move(g, [z / this.axScale[a0]!, x / this.axScale[a1]!], null, f);
+    this.inCycle = true;
+    try {
+      put(0, this.progPos()[a1]!);
+      put(0, safe);
+      this.css = digit(am, 4) === 1;
+      if (this.css) {
+        if (at(7) > 0) this.cssV = at(7);
+        if (at(6) > 0) this.maxRpm = this.maxRpm > 0 ? Math.min(this.maxRpm, at(6)) : at(6);
+      } else if (at(6) > 0) {
+        this.speed = at(6);
+        this.cssRpm = false;
+      }
+      const m = Math.round(at(8));
+      if (m === 3 || m === 4) this.spindleDir = m;
+      if (dir * (x1 - x0) > 1e-9 && dir * (x2 - x1) > 1e-9) put(1, x1, at(9));
+      if (at(11) > 0) {
+        this.css = false;
+        this.speed = at(11);
+        this.cssRpm = false;
+      }
+      put(1, x2, at(10) || at(9));
+      if (digit(at(13), 0) !== 1) put(0, safe);
+    } finally {
+      this.inCycle = false;
+      this.plane = save.plane;
+      this.motion = save.motion;
+      this.sMotion = save.sMotion;
+      this.feed = save.feed;
+      this.speed = save.speed;
+      this.css = save.css;
+      this.cssV = save.cssV;
+      this.cssRpm = save.cssRpm;
+      this.maxRpm = save.maxRpm;
+      this.spindleDir = save.dir;
+    }
+    this.w.add(at(4) ? `${C}: 모서리 둥글리기·모따기(_RC)는 그리지 않고, 들어가고 나오는 길은 정해 그림` : `${C}: 들어가고 나오는 길은 정해 그림`, line);
     if (stopped()) this.mb.overflow = true;
     this.known = 7;
   }

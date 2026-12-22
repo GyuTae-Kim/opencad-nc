@@ -61,6 +61,17 @@ describe('현재 블록 상태(이동마다 모달)', () => {
     expect(open(false)[0]).toBe('X 60 · Y 0 · Z -35 mm');
   });
 
+  it('567차: 글이 G10으로 준 공구 길이는 이동 상태의 H 번호 옆에 — 켤 때의 값(형상 + 마모), 값이 없는 H는 번호만', () => {
+    const open = (t: string): string[] => {
+      const p = parseForView('h.nc', new TextEncoder().encode(t), {}).nc!;
+      return Array.from({ length: p.moves.count }, (_, i) => /G43[^·]*/.exec(moveState(p, i, 'mm')!.modal)?.[0].trim() ?? '');
+    };
+    const body = 'T1 M6\nS1000 M3\nG43 H1 Z5.\nG1 Z-1. F100\nG10 L11 P1 R-0.1\nX5. Y1.\nG43 H1 Z2.\nG43 H2 Z3.\nG49 Z9.\nM30';
+    expect(open(`O1\nG21 G90 G17\nG10 L10 P1 R120.5\nG10 L11 P1 R-0.05\n${body}`)).toEqual(['G43 H1(120.45)', 'G43 H1(120.45)', 'G43 H1(120.4)', 'G43 H2', '']);
+    expect(open(`O1\nG21 G90 G17\n${body.replace(/G10.*\n/, '')}`)).toEqual(['G43 H1', 'G43 H1', 'G43 H1', 'G43 H2', '']);
+    expect(open('(linuxcnc)\nG20 G90 G17\nG10 L1 P1 Z4.5 R.25\nT1 M6\nS1000 M3\nG43 H1 Z5.\nG1 X1. Y1. F10\nX2.\nM2')).toEqual(['G43 H1(4.5)']);
+  });
+
   it('좌표계 이름(Siemens G505~, 기계 좌표)', () => {
     expect(wcsLabel(0, 'fanuc')).toBe('G54');
     expect(wcsLabel(6, 'fanuc')).toBe('G54.1 P1');

@@ -335,3 +335,33 @@ describe('선반 나사·황삭 사이클의 값(566차 — 손셈)', () => {
     for (const g of ['G1 X.95 A60. F.01', 'G76 X.95 Z-1. K.04 D.02 C90. F.05', 'G76 X.95 Z-1. K.04 D.02 F.05\nG0 A30.', 'G92 X.95 Z-1. A5. F.05']) expect([g, rot(g)]).toEqual([g, 1]);
   });
 });
+
+describe('홈 사이클 G74·G75(567차)', () => {
+  const kinds = '급절호드';
+  /** 사이클 줄의 이동(X는 반지름) */
+  const cyc = (g: string, at = 'X42. Z-10.', dialect = 'haas'): string => {
+    const p = lathe(`(HAAS)\nG21 G97 G99 S500 M3\nT0101\nG0 ${at}\n${g}\nM30`, { dialect });
+    const line = 4 + g.split('\n').length - 1;
+    return xz(p).map(([x, z], i) => `${kinds[p.moves.kind[i]!]}${x},${z}`).filter((_, i) => p.moves.line[i] === line).join(' ');
+  };
+
+  it('한 블록 꼴의 I(X 쪽)·K(Z 쪽)는 두 블록 꼴의 P·Q — 전에는 말없이 버려 끝 자리 한 곳만 한 번에 깎음', () => {
+    const two = cyc('G75 R0.5\nG75 X30. Z-16. P3000 Q3000 F0.1');
+    expect(two).toBe('절18,-10 급18.5,-10 절15,-10 급21,-10 급21,-13 절18,-13 급18.5,-13 절15,-13 급21,-13 급21,-16 절18,-16 급18.5,-16 절15,-16 급21,-16 급21,-10');
+    for (const d of ['haas', 'fanuc']) for (const g of ['G75 X30. Z-16. I3. K3. F0.1', 'G75 U-12. W-6. I3000 K3000 F0.1']) expect([d, g, cyc(g, undefined, d)]).toEqual([d, g, two]);
+    expect(cyc('G74 X30. Z-6. I2.5 K3. F0.1', 'X40. Z2.')).toBe(cyc('G74 R0.5\nG74 X30. Z-6. P2500 Q3000 F0.1', 'X40. Z2.'));
+    // Z만: 정면 쪼아 드릴, X만: 자르기
+    expect(cyc('G74 Z-20. K8. F0.1', 'X0 Z5.')).toBe('절0,-3 급0,-2.5 절0,-11 급0,-10.5 절0,-19 급0,-18.5 절0,-20 급0,5');
+    expect(cyc('G75 X0 I10. F0.1', 'X42. Z-30.')).toBe('절11,-30 급11.5,-30 절1,-30 급1.5,-30 절0,-30 급21,-30');
+  });
+
+  it('둘째 블록 R·한 블록 D는 바닥에서 옮겨 가는 쪽의 반대로 비키는 양 — 비킨 채 처음 높이로. 전에는 버림', () => {
+    const want = '절18,-10 급18,-9.8 급21,-9.8 급21,-13 절18,-13 급18,-12.8 급21,-12.8 급21,-10';
+    expect(cyc('G75 R0.5\nG75 X36. Z-13. P3000 Q3000 R0.2 F0.1')).toBe(want);
+    expect(cyc('G75 X36. Z-13. I3. K3. D0.2 F0.1')).toBe(want);
+    // Z + 쪽으로 옮기면 − 쪽으로, 옮기지 않으면(Z 없음) − 쪽으로, G74는 X(반지름)로
+    expect(cyc('G75 R0.5\nG75 X36. Z-7. P3000 Q3000 R0.2 F0.1')).toContain('절18,-7 급18,-7.2 급21,-7.2');
+    expect(cyc('G75 R0.5\nG75 X36. P3000 R0.2 F0.1')).toBe('절18,-10 급18,-10.2 급21,-10.2 급21,-10');
+    expect(cyc('G74 R0.5\nG74 X30. Z-1. P5000 Q3000 R0.3 F0.1', 'X40. Z2.')).toBe('절20,-1 급20.3,-1 급20.3,2 급15,2 절15,-1 급15.3,-1 급15.3,2 급20,2');
+  });
+});

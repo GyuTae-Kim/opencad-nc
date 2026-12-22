@@ -215,6 +215,50 @@ N230 M02
   });
 });
 
+describe('주축 한도 G25·G26과 자르기 CYCLE92(567차)', () => {
+  const H = 'G18 G71 G90 G95 DIAMON\nT1 D1\n';
+  const times = (p: NcProgram, line: number): number[] => Array.from(p.moves.time).filter((t, i) => p.moves.line[i] === line && t > 0).map((t) => Math.round(t * 1e3) / 1e3);
+
+  it('G26 S·G25 S는 최고·최저 회전수 — 전에는 회전수(주속 일정이면 m/분)를 그 값으로 바꿈', () => {
+    const p = run(`${H}S1000 M3\nG0 X20 Z0\nG26 S3000\nG1 Z-100 F0.1\nG1 Z-200 S4000\nG25 S500\nG1 Z-300 S200\nM30`);
+    // 100 mm ÷ (0.1 × 1000·3000·500 rpm)
+    expect([times(p, 5), times(p, 6), times(p, 8)]).toEqual([[60], [20], [120]]);
+    // 주속 200 m/분으로 Ø100 → 0: 최고 회전수 1500(LIMS=2000보다 낮음)에 닿는 반지름 21.22 밖은 주속, 안은 1500 rpm
+    const face = (lim: string): number[] => times(run(`${H}${lim}\nG96 S200 M4\nG0 X100 Z0\nG1 X0 F0.2\nM30`), 5);
+    expect(face('LIMS=2000 G26 S1500')).toEqual([13.903]);
+    expect(face('G26 S1500')).toEqual([13.903]);
+    expect(face('LIMS=1500')).toEqual([13.903]);
+    // 밀링의 G26도, 작업 영역 G25 X…는 전처럼 움직이지 않음
+    const mill = run('G17 G71 G90 G95\nT1 D1\nS1000 M3\nG0 X0 Y0 Z0\nG26 S3000\nG25 X-50 Y-50\nG1 X100 F0.1\nM30', { lathe: false });
+    expect([times(mill, 6), Array.from(mill.moves.spindle).at(-1), ends(mill).at(-1)]).toEqual([[60], 1000, [100, 0, 0]]);
+  });
+
+  it('CYCLE92: 안전 거리 → 이송을 줄이는 깊이 → 줄인 이송·회전수로 끝 깊이 → 안전 거리', () => {
+    const cut = (args: string): NcProgram => run(`${H}G0 X60 Z10\nCYCLE92(${args})\nM30`);
+    const path = (p: NcProgram): number[][] => ends(p).filter((_, i) => p.moves.line[i] === 3).map(([x, , z]) => [x!, z!]);
+    const p = cut('40,-30,10,-1,0,2,1000,0,3,0.1,0.05,500,0,0,1,0,0');
+    expect(path(p)).toEqual([[30, -30], [22, -30], [5, -30], [-0.5, -30], [22, -30]]);
+    // 17 ÷ (0.1 × 1000)분, 5.5 ÷ (0.05 × 500)분
+    const feed = (q: NcProgram): number[] => Array.from(q.moves.time).filter((_, i) => q.moves.kind[i] === MOVE_FEED).map((t) => Math.round(t * 1e3) / 1e3);
+    expect(feed(p)).toEqual([10.2, 13.2]);
+    expect(plain(p)).toEqual(['CYCLE92: 들어가고 나오는 길은 정해 그림']);
+    // _AMODE 일·십의 자리 1 = 기준점에서 증분(반지름), 만의 자리 1 = _SV2 주속·_SV1 최고 회전수, _VARI 일의 자리 1 = 물러나지 않음
+    expect(path(cut('40,-30,15,20,0,2,1000,0,3,0.1,0.05,0,0,0,1,0,11'))).toEqual([[30, -30], [22, -30], [5, -30], [0, -30], [22, -30]]);
+    const css = cut('40,-30,10,0,0.5,2,2000,120,4,0.1,0.05,0,0,1,1,0,10000');
+    expect(path(css)).toEqual([[30, -30], [22, -30], [5, -30], [0, -30]]);
+    expect(feed(css)).toEqual([7.535, 3]);
+    expect(plain(css)).toEqual(['CYCLE92: 모서리 둥글리기·모따기(_RC)는 그리지 않고, 들어가고 나오는 길은 정해 그림']);
+    // 끝나면 앞 회전수·이송으로, 끝 깊이가 없으면 그리지 않음
+    const after = run(`${H}S800 M3\nG0 X60 Z10\nCYCLE92(40,-30,10,-1,0,2,1000,0,4,0.1,0.05,500,0,0,1,0,0)\nG1 X50 F0.2\nM30`);
+    expect([Array.from(after.moves.spindle).at(-1), r4(after.moves.feed[after.moves.count - 1]!)]).toEqual([800, 0.2]);
+    const none = cut('40,-30');
+    expect([path(none), plain(none)]).toEqual([[], ['CYCLE92: 끝 깊이(_DIAG2)가 없거나 기준점과 같음 — 그리지 않음']]);
+    for (const w of [...plain(p), ...plain(css), ...plain(none)]) for (const { code } of languages.filter((l: { code: string }) => l.code !== 'ko')) expect(translate(w, code), `${code}: ${w}`).not.toMatch(/[가-힣]/);
+    // 밀링 모드는 전처럼 알림만
+    expect(plain(run('G17 G71 G90\nT1 D1\nCYCLE92(40,-30,10,-1,0,2)\nM30', { lathe: false }))).toEqual(['Siemens 사이클 CYCLE92은(는) 지원하지 않음(그리지 않음)']);
+  });
+});
+
 describe('Siemens 지름·반지름 지정 — 경고 글', () => {
   it('새 경고가 네 언어로 한국어 없이 옮겨진다', () => {
     // 화면은 줄 번호와 글을 따로 옮긴다(warningItems)
