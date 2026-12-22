@@ -43,3 +43,12 @@ describe('G16 극좌표(Fanuc)', () => {
     ]);
   });
 });
+
+describe('572차 Mach3 G16', () => {
+  it('켠 자리가 극 원점이라 반지름은 0에서 — 각만 적은 첫 이동은 제자리(전에는 작업 원점에서 잰 10만큼 뜀)', () => {
+    const p = parseGcode('G21 G17 G90\nG0 X10 Y0\nG16\nG1 Y90 F100\nX5\nG15', { dialect: 'mach3', initialPosition: [0, 0, 10] });
+    expect(Array.from({ length: p.moves.count }, (_, i) => moveEnd(p.moves, i).map(r3))).toEqual([[10, 0, 10], [10, 5, 10]]);
+    // Fanuc은 작업 원점이 극이라 전과 같다
+    expect(moveEnd(run('G0 X10 Y0\nG16\nG1 Y90 F100').moves, 1).map(r3)).toEqual([0, 10, 10]);
+  });
+});

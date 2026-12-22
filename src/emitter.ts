@@ -7,7 +7,7 @@
  * - 회전축 감기(setRotary): A·B·C 각을 축 둘레로 감아 공작물 기준 공구 끝 경로를 만든다(각이 바뀌는 이동은 잘게 나눈다).
  */
 import type { Box3 } from 'opencad-viewer3d/types';
-import { affinePlane, applyAffine, invertAffine, isIdentityAffine, type Affine } from './affine';
+import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, ZERO3, type Affine } from './affine';
 import {
   FLAG_COMP_LEFT,
   FLAG_COMP_RIGHT,
@@ -66,6 +66,8 @@ interface CompEvent {
   tip?: CompTip;
   /** 47차: 한 축 대칭(평면 안 방향이 바뀐 변환)이라 표시 좌표에서 프로그램의 반대쪽으로 보정(compMirrored) */
   mirror?: true;
+  /** 572차: 기울인 작업 평면의 축(planeFrame) */
+  frame?: number[];
 }
 
 /** 선반 반경 보정의 공구 끝: 앱 선반 공구 표 열쇠(공구 번호)와 공구 방향(LinuxCNC 0~9, 모르면 없음) */
@@ -223,6 +225,41 @@ export class NcEmitter {
     // 바로 앞 구간에 이어지면 늘린다(MCALL·HOLES로 구멍마다 부를 때)
     if (n && this.fromBelow[n - 1] === first) this.fromBelow[n - 1] = end;
     else this.fromBelow.push(first, end);
+  }
+
+  /**
+   * 572차: 공구 축이 화면 Z가 아닌 이동(감긴 각·기울인 작업 평면)의 급속 안전 검사. 위 markFromBelow로 화면 Z 검사에서는 빼고, 같은 각(같은 평면)에서
+   * 가공한 것끼리만 프로그램 Z로 견준다 — 전에는 감긴 자리는 아예 보지 않았고(571차), 기운 평면은 화면 Z로 재어 멀쩡한 급속에도 알렸다.
+   * sideCut = 자리 번호 → 가장 낮은 절삭 Z, sideRapid = [번호, 시작 Z, 끝 Z, 옆으로 가는지, 줄]의 나열
+   */
+  private sideIds = new Map<string, number>();
+  private sideCut: number[] = [];
+  private sideRapid: number[] = [];
+  /** 마지막으로 본 각과 그 번호(이동마다 글자를 만들지 않게) */
+  private sideAng = [0, 0, 0, -1];
+  /** 기울인 평면이면 화면 좌표 → 프로그램 Z(넷째는 상수)와 그 번호 */
+  private tiltZ: number[] | null = null;
+  private tiltId = 0;
+
+  private sideId(key: string): number {
+    let id = this.sideIds.get(key);
+    if (id === undefined) this.sideIds.set(key, (id = this.sideIds.size));
+    return id;
+  }
+
+  private sideMove(id: number, kind: number, z0: number, z1: number, across: boolean, line: number): void {
+    const cut = this.sideCut[id] ?? Infinity;
+    if (kind !== MOVE_RAPID) this.sideCut[id] = Math.min(cut, z0, z1);
+    // 지금까지의 가장 낮은 절삭보다 높으면 끝까지 걸리지 않는다
+    else if (z1 < cut || (across && z0 < cut)) this.sideRapid.push(id, z0, z1, across ? 1 : 0, line);
+  }
+
+  /** 572차: 좌표 변환이 바뀔 때 해석기가 부른다 — inv = 화면(off만큼 뺀) → 프로그램 좌표(Z에서 z만큼 뺀다). 공구 축(Z)이 화면 Z에서 벗어나면 그 평면의 높이로 급속을 본다 */
+  protected tiltView(m: Affine | null, inv: Affine | null, off: ArrayLike<number> = ZERO3, z = 0): void {
+    this.tiltZ = null;
+    if (!m || !inv || affinePlane(m, 0).keeps) return;
+    this.tiltZ = [inv[6]!, inv[7]!, inv[8]!, inv[11]! - inv[6]! * off[0]! - inv[7]! * off[1]! - inv[8]! * off[2]! - z];
+    this.tiltId = this.sideId(Array.from(m, (v) => v.toFixed(6)).join());
   }
 
   /** 부른 프로그램을 찾지 못함: 경고(줄과 함께)를 남기고 이름을 모아 화면 띠로 알린다 */
@@ -574,6 +611,7 @@ export class NcEmitter {
   /** 출력 변환 중의 이동: 화면 좌표로 바꿔 보통 길로 쌓고, 지금 자리는 변환 전 좌표로 둔다 */
   private emitOut(kind: number, x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number, arcLen: number): boolean {
     const xf = this.outXf!;
+    if (this.corner && kind === MOVE_FEED && !(extraFlags & (FLAG_MACHINE | FLAG_CYCLE)) && !affinePlane(xf, this.corner.plane).keeps) this.cornerTilted([x, y, z]);
     const prog = [x, y, z];
     const p = this.pos;
     const first = this.known !== 7 && this.mb.count === 0;
@@ -755,6 +793,14 @@ export class NcEmitter {
       return false;
     }
     const endHigh = this.machHigh;
+    if (this.tiltZ) {
+      this.markFromBelow(i);
+      const q = this.tiltZ;
+      const at = (u: number, v: number, n: number): number => q[0]! * u + q[1]! * v + q[2]! * n + q[3]!;
+      const z0 = at(sx, sy, sz);
+      const z1 = at(x, y, z);
+      if (endHigh === 0 && this.machLast === 0 && !(this.toolAxisByPlane && this.modalState() & MODAL_PLANE)) this.sideMove(this.tiltId, kind, z0, z1, len - Math.abs(z1 - z0) > 1e-6 * Math.max(1, len), line);
+    }
     let est = false;
     if (endHigh !== 0 || this.machLast !== 0) {
       // 추정 높이에 닿거나 머무는 이동·거기서 출발한 급속은 추정 이동. 거기서 출발한 이송·호·드릴은 보통 이동(출발점만 추정)
@@ -840,7 +886,8 @@ export class NcEmitter {
       this.w.add(`${label}: 두 직선 사이에만 쓰는 모따기라 원호와 만나는 모서리는 그대로 그림`, line);
       return;
     }
-    const scale = this.outXf ? affinePlane(this.outXf, plane).scale : 1;
+    const xp = affinePlane(this.outXf, plane);
+    const scale = xp.keeps ? xp.scale : 1;
     this.corner = { kind, size: size * scale, line, plane, i: seg.i, label, linesOnly, ...(feed !== undefined && feed > 0 ? { feed } : {}), ...(alt !== undefined ? { alt: alt * scale } : {}) };
   }
 
@@ -923,6 +970,47 @@ export class NcEmitter {
     } else this.emit(MOVE_FEED, t2[0]!, t2[1]!, t2[2]!, c.line);
     this.feed = feed0;
     return -1;
+  }
+
+  /**
+   * 572차: 기울인 작업 평면(출력 변환이 평면을 벗어남) 안의 모서리 — applyCorner는 화면 평면만 보므로 프로그램 좌표에서 다듬어 옮긴다.
+   * 기운 평면의 원호는 직선 조각이라 직선끼리의 모서리로 본다. 평면 밖으로 가는 모서리는 예약을 남겨 applyCorner가 알린다
+   */
+  private cornerTilted(E: readonly number[]): void {
+    const c = this.corner!;
+    const seg = this.lastSeg;
+    if (!seg || seg.i !== c.i || seg.i !== this.mb.count - 1 || this.mb.tool[seg.i] !== this.tool) return;
+    const [a0, a1, a2] = PLANE_AXES[c.plane] ?? PLANE_AXES[0]!;
+    const S = [0, 0, 0];
+    applyAffine(this.outInv!, seg.s, S);
+    const P = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
+    const tol = 1e-7 * Math.max(1, Math.abs(P[a2]!));
+    if (Math.abs(P[a2]! - S[a2]!) > tol || Math.abs(E[a2]! - P[a2]!) > tol) return;
+    this.corner = null;
+    const A = cornerElem(S[a0]!, S[a1]!, P[a0]!, P[a1]!, null);
+    const B = cornerElem(P[a0]!, P[a1]!, E[a0]!, E[a1]!, null);
+    if (!A || !B) return;
+    const cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, c.size);
+    if (!cut.ok) {
+      if (cut.reason === 'reverse') this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
+      else if (cut.reason === 'too-big') this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);
+      return;
+    }
+    const to3 = (q: readonly number[]): number[] => {
+      const v = P.slice();
+      v[a0] = q[0]!;
+      v[a1] = q[1]!;
+      return v;
+    };
+    const t1 = to3(cut.t1);
+    const t2 = to3(cut.t2);
+    this.trimLast(this.outPoint(t1));
+    this.pos.set(t1);
+    const feed0 = this.feed;
+    if (c.feed !== undefined) this.feed = c.feed;
+    if (cut.fillet) this.emitArc(c.plane, to3([cut.fillet.cx, cut.fillet.cy]), cut.fillet.sweep, t2[0]!, t2[1]!, t2[2]!, c.line);
+    else this.emit(MOVE_FEED, t2[0]!, t2[1]!, t2[2]!, c.line);
+    this.feed = feed0;
   }
 
   /**
@@ -1410,7 +1498,15 @@ export class NcEmitter {
     }
     // 571차: 옆이나 밑에서 본 이동은 화면 Z가 공구 축이 아니라 급속 안전 검사에서 뺀다(43차와 같은 길) — 전에는 축 둘레를 도는 급속마다
     // 「가장 깊은 절삭보다 아래로 내려감」이 나왔다. Z 둘레만 도는 각은 높이가 그대로라 전처럼 본다
-    if (this.rotAxis!.some((ax, k) => (ax === 0 || ax === 1) && (a0[k] !== 0 || a1[k] !== 0))) this.markFromBelow(first);
+    if (this.rotAxis!.some((ax, k) => (ax === 0 || ax === 1) && (a0[k] !== 0 || a1[k] !== 0))) {
+      this.markFromBelow(first);
+      // 572차: 각이 그대로인 이동은 같은 각에서 깎은 것과 프로그램 Z로 견준다(도는 급속은 전처럼 보지 않음)
+      if (!dA[0] && !dA[1] && !dA[2] && this.machHigh === 0 && !startEst && !(this.toolAxisByPlane && modal & MODAL_PLANE)) {
+        const g = this.sideAng;
+        if (g[3]! < 0 || g[0] !== a0[0] || g[1] !== a0[1] || g[2] !== a0[2]) this.sideAng = [a0[0]!, a0[1]!, a0[2]!, this.sideId(a0.map((v) => v.toFixed(6)).join())];
+        this.sideMove(this.sideAng[3]!, kind, s[2]!, z, dlin - Math.abs(z - s[2]!) > 1e-6 * Math.max(1, dlin), line);
+      }
+    }
     // 이동 한도에 막혔으면 쌓은 조각만큼만 센다(그 뒤로는 이 자리를 읽는 블록이 없다)
     if (done < n) t = (t * done) / n;
     if (kind === MOVE_RAPID) {
@@ -1437,9 +1533,13 @@ export class NcEmitter {
     const last = evs[evs.length - 1];
     if (!last && this.comp === 0) return;
     const ev: CompEvent = { move: this.mb.count, side: this.comp, plane, radius, source, d, tool: this.tool, line, ...(tip ? { tip } : {}) };
-    if ((this.comp === 1 || this.comp === 2) && this.compMirrored(plane, line)) ev.mirror = true;
+    if (this.comp === 1 || this.comp === 2) {
+      const f = this.compFrame(plane);
+      if (f) ev.frame = f;
+      else if (this.compMirrored(plane, line)) ev.mirror = true;
+    }
     const sameTip = (a?: CompTip, b?: CompTip): boolean => a?.tool === b?.tool && a?.orientation === b?.orientation && a?.source === b?.source;
-    if (last && last.side === ev.side && last.plane === ev.plane && last.radius === ev.radius && last.d === ev.d && last.tool === ev.tool && sameTip(last.tip, ev.tip) && last.mirror === ev.mirror) return;
+    if (last && last.side === ev.side && last.plane === ev.plane && last.radius === ev.radius && last.d === ev.d && last.tool === ev.tool && sameTip(last.tip, ev.tip) && last.mirror === ev.mirror && String(last.frame) === String(ev.frame)) return;
     if (last && last.move === ev.move) evs[evs.length - 1] = ev;
     else evs.push(ev);
   }
@@ -1452,6 +1552,11 @@ export class NcEmitter {
     return false;
   }
 
+  /** 572차: 보정 평면이 기울었으면 그 평면의 축(planeFrame) — G-code 해석기는 자기 변환으로 덮어쓴다 */
+  protected compFrame(plane: number): number[] | null {
+    return planeFrame(this.outXf, plane);
+  }
+
   /**
    * 47차: 좌표 변환을 바꾼 뒤 해석기가 부른다. 보정이 켜진 채 대칭 여부가 바뀌었으면 다음 이동부터 쪽을 바꾼 보정 구간을 잇는다
    * (보정 경로는 앞 구간이 끝난 자리에서 이어진다 — comp.ts의 이어지는 구간)
@@ -1460,11 +1565,14 @@ export class NcEmitter {
     const evs = this.compEvents;
     const last = evs[evs.length - 1];
     if (!last || (last.side !== 1 && last.side !== 2)) return;
-    const mirror = this.compMirrored(last.plane, last.line);
-    if (!!last.mirror === mirror) return;
+    const frame = this.compFrame(last.plane);
+    const mirror = !frame && this.compMirrored(last.plane, last.line);
+    if (!!last.mirror === mirror && String(last.frame ?? '') === String(frame ?? '')) return;
     const ev: CompEvent = { ...last, move: this.mb.count };
     if (mirror) ev.mirror = true;
     else delete ev.mirror;
+    if (frame) ev.frame = frame;
+    else delete ev.frame;
     if (last.move === ev.move) evs[evs.length - 1] = ev;
     else evs.push(ev);
   }
@@ -1543,6 +1651,7 @@ export class NcEmitter {
       }
       const run: NcCompRun = { first: ev.move, end, side: ev.side, plane: (ev.plane as NcPlane) ?? 0, radius: radius ?? NaN, source: radius === undefined ? '' : source, line: ev.line };
       if (ev.mirror) run.mirror = true;
+      if (ev.frame) run.frame = ev.frame;
       if (ev.tip) {
         run.tool = ev.tip.tool;
         if (ev.tip.orientation !== undefined) {
@@ -1841,6 +1950,16 @@ export class NcEmitter {
         // 끝이 가장 깊은 절삭보다 아래거나, 그 아래에서 옆으로 움직이는 급속(곧장 올라오는 것은 앞 이동의 결과라 세지 않음)
         if (z1 < minCut - tol || (z0 < minCut - tol && xy)) this.w.add(`급속 이동이 가장 깊은 절삭(Z${fz(minCut)})보다 아래로 내려감`, line);
         else if (top !== undefined && !(moves.flags[i]! & FLAG_CYCLE) && Math.max(z0, z1) < top - tol && xy && this.overStock(o.stock!, pts, k, moves.tool[i]!)) this.w.add(`공작물 윗면(Z${fz(top)})보다 낮은 높이에서 급속 수평 이동`, line);
+      }
+    }
+    // 572차: 감긴 각·기울인 평면은 같은 자리에서 깎은 것끼리 프로그램 Z로(sideMove)
+    if (!this.latheMode) {
+      const tol = this.displayInch ? 0.0005 : 0.01;
+      const sr = this.sideRapid;
+      for (let j = 0; j < sr.length; j += 5) {
+        const cutZ = this.sideCut[sr[j]!];
+        if (cutZ === undefined || !(sr[j + 2]! < cutZ - tol || (sr[j + 3] && sr[j + 1]! < cutZ - tol))) continue;
+        this.w.add(`급속 이동이 가장 깊은 절삭(Z${String(Number(cutZ.toFixed(this.displayInch ? 4 : 3)))})보다 아래로 내려감`, sr[j + 4]!);
       }
     }
     const tools: NcTool[] = [];
