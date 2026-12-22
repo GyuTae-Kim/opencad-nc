@@ -243,7 +243,9 @@ export class NcPanel {
     });
     grip.addEventListener('focus', sync);
     // 224차: 창 폭만 바뀌어도(초점 없이 — 화면 읽기 탐색 모드) 방향·값을 맞춘다 — 작업 영역 크기가 바뀌면(223차는 다음 초점까지 앞 값). 앱의 띠 감시와 같은 가드
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(this.workspace);
+    // 560차: 패널이 보이거나 크기가 바뀔 때도 — 기본 시트가 46%보다 높은 창(390×664 — 55%)에서 숨은 동안의 어림(46)이 초점까지 남았다
+    const ro = typeof ResizeObserver !== 'undefined' && new ResizeObserver(sync);
+    if (ro) for (const e of [this.workspace, this.el]) ro.observe(e);
     sync();
   }
 

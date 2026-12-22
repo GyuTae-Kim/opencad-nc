@@ -187,6 +187,31 @@ describe('패널 크기 손잡이의 한 점 대안(172차 — WCAG 2.5.7)', () 
     }
   });
 
+  it('560차: 숨은 채 만든 패널이 보이면 초점 없이도 값을 그린 높이로 맞춘다(390×664 — 작업 영역 547의 기본 시트 300px = 55%, 전에는 어림 46이 남음)', () => {
+    const watch = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly cb: ResizeObserverCallback) {}
+        observe(e: Element): void {
+          watch.set(e, this.cb);
+        }
+        disconnect(): void {}
+      },
+    );
+    try {
+      make(390, rect(0, 0, 0, 0));
+      workspace.getBoundingClientRect = () => rect(0, 91, 390, 547);
+      const panel = workspace.querySelector<HTMLElement>('.panel')!;
+      expect(grip.getAttribute('aria-valuenow')).toBe('46');
+      panel.getBoundingClientRect = () => rect(0, 338, 390, 300);
+      watch.get(panel)?.([], {} as ResizeObserver);
+      expect([watch.has(workspace), document.activeElement === grip, grip.getAttribute('aria-valuenow')]).toEqual([true, false, '55']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('손잡이 풍선 글은 누르기도 알리고 네 언어로 옮긴다', () => {
     make(1200, rect(820, 0, 380, 800));
     expect(grip.title).toBe(TITLE);

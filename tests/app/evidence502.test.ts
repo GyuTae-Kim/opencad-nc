@@ -5,7 +5,7 @@
  *   바탕만으로 다른 칸도 3:1(Figure 34). 이 앱 칸 바탕은 패널과 1.03~1.28이라 테두리가 칸을 알린다 → 숫자·찾기·고르기 칸 테두리를
  *   네 꼴(어두움·밝음 × 보통·대비 높이기) 모두 패널·칸 바탕과 3:1 이상. 다른 꾸밈 테두리(--border-soft)는 보통 화면 그대로.
  * - B ② 휴대폰 기본 시트 46%(311차): Apple HIG 「Sheets」 중간 멈춤은 「about half」, 손잡이로 키움(끌기·누르면 멈춤 돌기·화면 읽기) —
- *   기본 46%·돌기 22·46·85%를 가드로 굳힘(앱 코드 0 — 어김 아님).
+ *   기본 46%·돌기 22·46·85%를 가드로 굳힘(앱 코드 0 — 어김 아님). 560차: 작업 영역이 낮은 휴대폰 세로(주소 막대가 보이는 390×664)만 300px까지(60% 안 — 390×664에서 55%)
  * - C ③ 칸의 뜻 있는 범위(280차): HTML number min·max(rangeUnderflow·rangeOverflow)·WCAG 3.3.1 이해 문서(범위에 묶어도 오류는 알림)·3.3.3 —
  *   급속 속도 1~1,000,000 mm/분·공구 교환 시간 0~3,600초 밖은 틀림 표시와 범위 글(0 이하·음수는 지금 글 그대로).
  * 소스 글은 파일 머리에서 한 번씩 읽고, 앱은 beforeAll에서 한 번 띄운다(가짜 코어·해석은 parseForView — lathe-tools 틀).
@@ -173,6 +173,10 @@ describe('502차 ② 휴대폰 기본 시트 — HIG 중간 멈춤(about half)·
   it('B CSS 기본 46% 하나(40~55% 안)·panel.ts 돌기 단계 22·46·85%·없을 때 0.46', () => {
     const sheet = [...CSS.matchAll(/height:\s*var\(--sheet-h,\s*([\d.]+)%\)/g)].map((m) => Number(m[1]) / 100);
     expect([sheet, sheet.every((p) => p >= 0.4 && p <= 0.55), PANEL.includes('[0.22, 0.46, 0.85]'), /: 0\.46\)/.test(PANEL)]).toEqual([[0.46], true, true, true]);
+    // 560차: 낮은 작업 영역의 기본 시트 — 390×664(작업 영역 547)에서 300px = 55%, 652px 이상은 46% 그대로
+    expect([...CSS.matchAll(/height:\s*var\(--sheet-h,\s*max\(([^;]*)\)\);/g)].map((m) => m[1])).toEqual(['46%, min(300px, 60%)']);
+    const h = (area: number): number => Math.max(area * 0.46, Math.min(300, area * 0.6));
+    expect([h(547) / 547 <= 0.55, h(652) === 300, h(727) === 727 * 0.46]).toEqual([true, true, true]);
   });
 });
 

@@ -133,6 +133,8 @@ const FLOAT: readonly Float[] = [
   // 309차(WCAG 2.4.1): 쪽 맨 앞 건너뛰기 링크 — 초점을 받은 동안만 제목 막대 왼쪽 위(앱 이름 위)에 보이고 초점이 떠나면 1화소(다른 초점 칸을 덮지 않음), 그 동안은 z 60으로
   // 제목 막대·펼친 메뉴(40) 위(단축키 창 덮개 75·알림 상자 80 아래 — 창이 열린 동안 링크는 inert, shortcuts.test 206차 층 차례)
   { row: 29, ...S('.skip-link'), verdict: '없음', what: '본문으로 건너뛰기 링크 — 초점을 받은 동안만 보임', ev: [{ css: ['clip', /^rect\(0 0 0 0\)$/], at: S('.skip-link:not(:focus)') }, { css: ['z-index', /^60$/] }] },
+  // 560차: 시트를 굴려도 맨 위에 붙음 — 투명한 14px에 보이는 것은 4px 막대뿐이라 밑을 지나는 칸을 가리지 않는다
+  { row: 30, ...S('.panel-grip', NARROW), verdict: '없음', what: '시트 손잡이 — 굴려도 시트 맨 위(투명)', ev: [{ css: ['position', /^sticky$/] }, { css: ['background', null] }, { css: ['margin-bottom', /^-14px$/] }] },
 ];
 
 /** 표 줄 근거 가운데 맞지 않는 것 */
@@ -186,8 +188,8 @@ describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
     const keys = FLOAT.map(where);
     expect({ outside: seen.filter((k) => !keys.includes(k)), stale: keys.filter((k) => !seen.includes(k)), twice: keys.filter((k, i) => keys.indexOf(k) !== i) }).toEqual({ outside: [], stale: [], twice: [] });
     const count = (v: Verdict): number => FLOAT.filter((f) => f.verdict === v).length;
-    // 309차: 건너뛰기 링크(29 — 없음) 28 → 29
-    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([29, 1, 10, 14, 4]);
+    // 309차: 건너뛰기 링크(29 — 없음) 28 → 29, 560차: 굴려도 붙는 시트 손잡이(30 — 없음) 29 → 30
+    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([30, 1, 10, 15, 4]);
     // 줄 번호는 progress.md 표 차례(1~29 — 겹치지 않음)
     expect(FLOAT.map((f) => f.row)).toEqual(FLOAT.map((_, i) => i + 1));
   });
@@ -217,6 +219,9 @@ describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
       [NARROW, '-'],
       // 311차: 낮은 창 덩이에 손가락 낮은 창(휴대폰 가로 옆 패널) 갈래 — 굴림만, 떠 있지 않음
       ['(max-width: 759.98px) and (max-height: 499.98px), (pointer: coarse) and (max-height: 499.98px)', '-'],
+      // 560차: 휴대폰 세로도 모자라면 시트째 굴림, 기본 시트 300px까지 — 둘 다 떠 있지 않음
+      [NARROW, '-'],
+      ['(max-width: 759.98px) and (min-height: 500px)', '-'],
     ]);
     // 코어 캔버스 초점 테두리는 안쪽(outline-offset −2px) — 양옆에 남는 캔버스에 세로 테두리가 보인다
     expect(read('node_modules/opencad-viewer3d/src/theme.ts')).toMatch(/:where\(canvas\.v3d-gl\):focus-visible\{outline:2px solid [^;]+;outline-offset:-2px\}/);

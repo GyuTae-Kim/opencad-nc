@@ -406,6 +406,11 @@ describe('CSS(소스 글): 한국어보다 긴 언어에서 화면 밖으로 나
     expect([last('table.sim-tools .select.small', 'max-width'), last('table.sim-tools .sim-num .num-input', 'min-width')]).toEqual(['11.5em', '4.6em']);
   });
 
+  it('560차: 깎기 탭 공구 표에 받지 않는 지름을 넣어도 오류 글이 열을 넓히지 않고 칸 안에서 줄을 바꾼다(고치기 전 표가 다섯 언어에서 최대 147px 넘침)', () => {
+    const e = 'table.sim-tools .num-err';
+    expect([last(e, 'width'), last(e, 'min-width'), last(e, 'white-space'), last(e, 'overflow-wrap')]).toEqual(['0', '100%', 'normal', 'anywhere']);
+  });
+
   it('559차: 판재 문서의 다섯 탭(가공·변수·코드·정보·깎기)은 옆 여백을 줄여 영어·독일어에서도 기본 패널 폭·휴대폰 폭에 다 들고(고치기 전 9~34px 넘침), 네 탭은 그대로', () => {
     const five = ['.panel-tab:nth-child(1):nth-last-child(5)', '.panel-tab:nth-child(1):nth-last-child(5) ~ .panel-tab'];
     expect([last('.panel-tab', 'padding'), ...five.map((s) => last(s, 'padding'))]).toEqual(['0 14px', '0 9px', '0 9px']);

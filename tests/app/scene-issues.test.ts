@@ -211,7 +211,8 @@ describe('앱이 코어 장면 알림을 정보 탭에 잇는다(app.ts syncScen
     // 알림이 있는 새 문서는 다시 알린다(문서마다 한 번)
     v.issues = ALL.slice(3, 4);
     expect(await open('b.nc')).toBe(true);
-    expect(toasts()).toHaveLength(2);
+    // 560차: 앞 문서의 「2개」 알림은 걷히고 새 문서의 것만(전에는 둘이 함께 떠 있었다)
+    expect(toasts()).toEqual(['3D 보기 경고 1개 — 패널의 "정보" 탭에서 볼 수 있습니다.']);
     expect(app.state().sceneIssues).toBe(1);
   });
 });
