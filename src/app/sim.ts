@@ -264,12 +264,12 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
   if (p && !row.querySelector('[aria-invalid]')) p.remove();
 }
 
-/** 판재 공구 이름: 구멍은 지름, 경로는 공구 번호(MPR TNO)나 공구 폭 */
+/** 판재 공구 이름: 구멍은 지름, 경로와 지름 없이 공구 번호로 뚫는 구멍(555차)은 공구 번호(MPR TNO), 그 밖 경로는 공구 폭 */
 export function panelToolLabel(t: PanelSimTool | undefined): string {
   if (!t) return '—';
   const d = t.diameter !== undefined ? fmtNum(t.diameter) : '';
-  if (t.type === 'drill') return `구멍 Ø${d}`;
   if (t.tno !== undefined) return d ? `T${t.tno} Ø${d}` : `T${t.tno}`;
+  if (t.type === 'drill') return `구멍 Ø${d}`;
   return d ? `경로 Ø${d}` : '경로(지름 모름)';
 }
 
@@ -1379,7 +1379,7 @@ export class SimView {
           ? h(
               'p',
               { class: 'hint' },
-              '구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.',
+              '구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽·드릴처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.',
             )
           : h('p', { class: 'hint' }, '파일(공구 주석·공구 정의)에서 알 수 없는 값은 기본값(평 엔드밀 Ø6 mm · 0.25 inch)입니다. 바꾼 값은 공구 번호별로 이 브라우저에 기억하고 파일 값보다 먼저 씁니다.'),
         forget,

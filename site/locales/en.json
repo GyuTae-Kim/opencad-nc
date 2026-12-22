@@ -1201,7 +1201,7 @@
   "판 정보(길이·폭·두께)": "Panel data (length · width · thickness)",
   "가공 범위에서 추정": "Estimated from the machining extents",
   "자동은 판 크기(원점 = 판 왼쪽 앞 아래 모서리)입니다. 직사각형이 아닌 판은 외곽선 밖을 바닥 색으로 그립니다. 바꾸면 처음부터 다시 계산합니다.": "Automatic uses the panel size (origin = bottom front left corner of the panel). For a non-rectangular panel, the area outside the outline is drawn in the floor color. Changing it recomputes from the start.",
-  "구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.": "Holes use the hole diameter from the file and paths use the tool width from the file (PGI · XML). When the diameter is unknown, as for MPR contours that only give a tool number, the default (flat end mill Ø6 mm · 0.25 inch) is used, so enter the diameter. Grooves and pockets are cut exactly in the file's shape without a tool. Values you change are remembered in this browser.",
+  "구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽·드릴처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.": "Holes use the hole diameter from the file and paths use the tool width from the file (PGI · XML). When the diameter is unknown, as for MPR contours and drilling that only give a tool number, the default (flat end mill Ø6 mm · 0.25 inch) is used, so enter the diameter. Grooves and pockets are cut exactly in the file's shape without a tool. Values you change are remembered in this browser.",
   "누르면 그 가공을 고릅니다": "Click to select that operation",
   "경로(지름 모름)": "Path (diameter unknown)",
   "시뮬레이션하지 않은 가공 {0}개": "Operations not simulated: {0}",

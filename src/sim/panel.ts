@@ -37,7 +37,7 @@ export interface PanelSimSkip {
   line: number;
 }
 
-/** 판재 공구: 구멍은 지름별, 윤곽은 공구 번호(MPR TNO)나 공구 폭(PGI width·XML Width)별 */
+/** 판재 공구: 구멍은 지름별(지름 없이 공구 번호로 뚫는 MPR 구멍은 공구 번호별 — 555차), 윤곽은 공구 번호(MPR TNO)나 공구 폭(PGI width·XML Width)별 */
 export interface PanelSimTool {
   /** 사용자 표 열쇠 조각(D8 = 지름 8 구멍, T101 = 공구 번호, R12 = 폭 12 경로, R = 지름 모르는 경로) */
   key: string;
