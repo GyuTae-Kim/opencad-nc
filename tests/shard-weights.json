@@ -38,6 +38,7 @@
   "tests/app/evidence502.test.ts": 2141,
   "tests/app/evidence503.test.ts": 1063,
   "tests/app/expiry321.test.ts": 713,
+  "tests/app/export-data574.test.ts": 1500,
   "tests/app/export-name267.test.ts": 1759,
   "tests/app/extreme-values251.test.ts": 2006,
   "tests/app/fastclosest355.test.ts": 188,

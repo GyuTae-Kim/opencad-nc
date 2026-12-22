@@ -1445,6 +1445,51 @@ describe('깎기 탭', () => {
     expect(ids.every((id) => id.startsWith('sim-'))).toBe(true);
   });
 
+  it('574차: 표 밑·깎기 상태 밑의 저장 단추 — 가공·구멍 표 CSV, 깎은 모양 STL(계산 중이면 받지 않고 알린다, 끄면 없음)', async () => {
+    const start = (['createObjectURL', 'revokeObjectURL'] as const).map((k) => [k, Object.getOwnPropertyDescriptor(URL, k)] as const);
+    const made: Blob[] = [];
+    const saved: [string, number][] = [];
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: (b: Blob) => `blob:x/${made.push(b)}` });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push([this.download, made.at(-1)!.size]);
+    });
+    onTestFinished(() => {
+      click.mockRestore();
+      for (const [k, d] of start) d ? Object.defineProperty(URL, k, d) : delete (URL as unknown as Record<string, unknown>)[k];
+    });
+    const { app, root } = makeApp();
+    await open(app, 'p.mpr', PANEL_MPR);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    const btn = (label: string): HTMLButtonElement | undefined => [...root.querySelectorAll<HTMLButtonElement>('.panel-body .share-actions button')].find((b) => b.textContent === label);
+    api.setPanelTab('ops');
+    await until(() => !!btn('가공 표 CSV로 저장'));
+    btn('가공 표 CSV로 저장')!.click();
+    await until(() => saved.length === 1);
+    btn('구멍 표 CSV로 저장')!.click();
+    await until(() => saved.length === 2);
+    api.setPanelTab('sim');
+    await until(() => !!root.querySelector('.panel-body .sim-status'));
+    expect(btn('깎은 모양 STL로 저장')).toBeUndefined();
+    const on = api.setSim(true);
+    await until(() => !!btn('깎은 모양 STL로 저장'));
+    if (!settled()) {
+      btn('깎은 모양 STL로 저장')!.click();
+      expect(vi.mocked(toast).mock.calls.map((c) => toastText(c[0]))).toContain('소재를 깎는 중입니다. 계산이 끝난 뒤 저장하십시오.');
+    }
+    await on;
+    await until(settled);
+    btn('깎은 모양 STL로 저장')!.click();
+    await until(() => saved.length === 3);
+    expect(saved.map((x) => x[0])).toEqual(['p-operations.csv', 'p-holes.csv', 'p-stock.stl']);
+    // 판 600 × 400 × 19에서 구멍 Ø8 × 10과 포켓 100 × 50 × 10을 뺀 부피(칸 크기만큼의 차 안)
+    const said = vi.mocked(toast).mock.calls.map((c) => String(toastText(c[0]))).find((t) => t.startsWith('깎은 모양을 STL로'))!;
+    const volume = Number(/부피 ([\d,.]+) mm³/.exec(said)![1]!.replaceAll(',', ''));
+    expect(Math.abs(volume - (600 * 400 * 19 - Math.PI * 160 - 50_000))).toBeLessThan(4000);
+    expect(saved[2]![1]).toBe(84 + 50 * Number(/삼각형 ([\d,]+)개/.exec(said)![1]!.replaceAll(',', '')));
+  });
+
   it('555차: 공구 번호(TNO)로 뚫는 드릴뿐인 MPR도 깎고, 깎기 탭 공구 행 T11에 넣은 지름으로 다시 깎는다(기억) — 가공 탭·따라가기는 구멍 축 선을 강조', async () => {
     const { app, root } = makeApp();
     await open(app, 't.mpr', PANEL_MPR.replace(/<112[^]*$/, '!\n').replace('DU="8"', 'TNO="11"'));
@@ -1987,6 +2032,10 @@ describe('판재 가공 하나씩 따라가기', () => {
     view.getBoundingClientRect = () => box(VB - 400, 400);
     const setView = vi.spyOn(view.style, 'setProperty');
     const setBody = vi.spyOn(document.body.style, 'setProperty');
+    onTestFinished(() => {
+      setView.mockRestore();
+      setBody.mockRestore();
+    });
     const last = (spy: typeof setView, name: string): string | undefined => spy.mock.calls.filter((c) => c[0] === name).at(-1)?.[1] as string | undefined;
     // 판단 띠(한 줄 — 띠가 보이면 글을 한 줄로 접음: 버튼 32 + 여백 10 + 테두리 2)는 그때까지 넣은 --notice-clear로 놓인 자리를 잰다
     const NH = 44;

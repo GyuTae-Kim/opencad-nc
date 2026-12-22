@@ -482,12 +482,14 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}doc-late.ts`]: 1,
   [`${A}notices.ts`]: 4,
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
-  [`${A}panel-info.ts`]: 20,
+  // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
+  [`${A}panel-info.ts`]: 21,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
   // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
-  [`${A}sim.ts`]: 21,
+  // 574차: 「깎은 모양 STL로 저장」 click(탭 몸통과 함께 사라짐) 21 → 22
+  [`${A}sim.ts`]: 22,
   // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
   [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
@@ -545,8 +547,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (유입 ④-1 파일 주소로 열기: 그 밖 app.ts 둘·panel-info.ts 하나·url-dialog.ts 여덟, 145 → 156 · ④-2 공유용 HTML: panel-info.ts 하나, 156 → 157)
     // (520차: 긴 목록의 「… n개 더 보기」 — 그 밖 doc-late.ts 하나, 157 → 158)
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect(adds).toBe(158);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(158);
+    // (574차: 표 CSV·깎은 모양 STL 저장 단추 — 그 밖 panel-info.ts 하나·sim.ts 하나, 158 → 160)
+    expect(adds).toBe(160);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(160);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

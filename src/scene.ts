@@ -911,7 +911,7 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         depth: 'depth' in o ? o.depth : undefined,
         holeCount: 'holes' in o ? o.holes.length : undefined,
         // 573차: MPR 가공 이름은 파일 글이라 옆면·아랫면 구멍이 어느 면의 것인지 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
-        ...(part.format === 'mpr' ? sideOf(o) : {}),
+        ...(part.format === 'mpr' ? sideOf(o) : o.face ? { face: o.face } : {}),
         // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
         ...(part.format === 'mpr' && (o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
         // 565차: 판을 뚫는 가공(세 형식이 같은 잣대 — 전에는 판 두께 18에 「깊이 23」만 보였다)과 윤곽 길이

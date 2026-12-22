@@ -41,7 +41,6 @@ const SPY_KEEP: Readonly<Record<string, string>> = {
   'tests/clock328.test.ts': '글 속 낱말(판정 메시지의 「vi.spyOn(performance, …)」) — spy 없음',
   'tests/app/job.test.ts': '그 시험이 만든 앱의 파일 칸 click(다음 시험은 새 앱·새 칸) — 섞기 통과',
   'tests/app/measure-track-pick-core.test.ts': '그 시험이 만든 뷰어의 setMeasureTrackPoints 감시(부르면 그대로 — 다음 시험은 새 뷰어)',
-  'tests/app/sim.test.ts': '189차 시험의 3D 보기·body style.setProperty 감시(부르면 그대로, 이름으로 거른 마지막 값만 읽음) — 섞기·-t 단독 통과',
   'tests/app/view-tools.test.ts': '띠 시험(185·188·193차)의 style.setProperty 감시(부르면 그대로, 이름으로 거른 마지막 값만 읽음) — 섞기·-t 단독 통과',
 };
 

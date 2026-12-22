@@ -215,4 +215,17 @@ describe('571차 회전축 감기 — 손셈', () => {
     // 감지 않으면 회전축 원점은 전처럼 보통 변수
     expect(at('#5244=7\nG0 X#5244', { rotary: undefined })).toEqual([7, 0, 10]);
   });
+
+  it('574차: LinuxCNC 좌표계 회전 변수 #5230(G55 #5250) — 쓰면 그 좌표계의 G10 L2 R과 같고, 읽으면 그 각', () => {
+    const at = (b: string, dialect: 'linuxcnc' | 'fanuc' = 'linuxcnc'): number[] => last(parseGcode(`G21 G90 G17 G94\n${b}\nM2`, { dialect, initialPosition: [0, 0, 10] }));
+    expect(at('G10 L2 P1 R90\nG0 X10')).toEqual([0, 10, 10]);
+    expect(at('#5230=90\nG0 X10')).toEqual([0, 10, 10]);
+    expect(at('#5230=60\n#5230=[#5230+30]\nG0 X10')).toEqual([0, 10, 10]);
+    // 고르지 않은 좌표계에 적으면 고른 뒤부터
+    expect(at('#5250=90\nG0 X5\nG55\nG0 X10 Y0')).toEqual([0, 10, 10]);
+    expect(at('G10 L2 P2 R30\nG0 X#5250')).toEqual([30, 0, 10]);
+    // 적지 않은 좌표계는 0, 다른 방언은 전처럼 보통 변수
+    expect(at('G0 X3\nG0 X#5270')).toEqual([0, 0, 10]);
+    expect(at('#5230=90\nG0 X10', 'fanuc')).toEqual([10, 0, 10]);
+  });
 });

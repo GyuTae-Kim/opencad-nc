@@ -118,7 +118,7 @@ const ABBR: readonly Abbr[] = [
   ['A7', 'G90/G91(절대/증분)', 'src/app/doc-late.ts', "md & MODAL_INC ? 'G91' : 'G90'", '고침 — K1'],
   ['A8', 'G17~G19(평면)', 'src/app/doc-late.ts', "['G17', 'G18', 'G19'][md & MODAL_PLANE]", '고침 — K1'],
   ['A9', 'G16(극좌표)', 'src/app/doc-late.ts', "g.push('G16')", '고침 — K1(「G81 사이클」은 뒤 낱말로 지킴)'],
-  ['A10', 'R(반지름) — 원호 줄', 'src/app/doc-late.ts', 'arc = `중심 ${fmtPt(c, nc.lathe)} · R', '고침 — K1'],
+  ['A10', 'R(반지름) — 원호 줄', 'src/app/doc-late.ts', '`중심 ${fmtPt(c, nc.lathe)} · R', '고침 — K1'],
   ['A11', 'Ø(지름)', 'src/app/panel-info.ts', '`Ø${fmtNum(t.diameter)}`', '지킴 — 지름 기호, 열 머리 「지름」'],
   ['A12', 'Z 최저', 'src/app/panel-info.ts', "title: '이 공구의 절삭(이송·호·드릴) 가운데 가장 낮은 Z' }, 'Z 최저'", '지킴 — 열 머리 풍선 글'],
   ['A13', 'L × W × T', 'src/app/panel-info.ts', "row('크기(L × W × T)'", '고침 — 칸 이름 풍선 글 = 있는 원문 「판 정보(길이·폭·두께)」'],

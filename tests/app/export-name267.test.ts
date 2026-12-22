@@ -359,7 +359,7 @@ describe('실제 앱 — 그림 저장의 <a download> 이름(문서 이름이 �
         .filter(([, l]) => /\.download\s*=/.test(l)),
     );
     expect(lines.filter(([, l]) => !l.includes('safeFileName(')).map(([at, l]) => `${at} ${l.trim()}`)).toEqual([]);
-    // 그림 저장(app.ts)·공유용 HTML 저장(유입 ④-2 — share-file.ts)
-    expect(lines.map(([at]) => at)).toEqual([expect.stringMatching(/^app[\\/]app\.ts:\d+$/), expect.stringMatching(/^app[\\/]share-file\.ts:\d+$/)]);
+    // 그림 저장(app.ts)·표 CSV와 깎은 모양 STL(574차 — export-data.ts)·공유용 HTML 저장(유입 ④-2 — share-file.ts)
+    expect(lines.map(([at]) => at)).toEqual([expect.stringMatching(/^app[\\/]app\.ts:\d+$/), expect.stringMatching(/^app[\\/]export-data\.ts:\d+$/), expect.stringMatching(/^app[\\/]share-file\.ts:\d+$/)]);
   });
 });

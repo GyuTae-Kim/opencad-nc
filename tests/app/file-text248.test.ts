@@ -539,9 +539,10 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     expect([seen, bad]).toEqual([SINKS, []]);
   });
 
-  it('(다) 복사·표 꼴 복사가 없다 — 생기면 칸 머리(=·+·-·@·탭·CR)를 수식으로 풀리지 않게 하고 이 줄을 고친다(링크 복사 한 줄만 예외)', () => {
+  it('(다) 복사·표 꼴 복사는 링크 복사 한 줄과 표 CSV 한 줄뿐 — 더 생기면 칸 머리(=·+·-·@·탭·CR)를 수식으로 풀리지 않게 하고 이 줄을 고친다', () => {
     const hits = tsFiles('src').flatMap((p) => code(p).filter((l) => /navigator\.clipboard|execCommand\(\s*'copy'|text\/csv|text\/tab-separated/.test(l)).map((l) => `${p}: ${l.trim()}`));
     // 유입 ④-1: 정보 탭 「링크 복사」(app.ts copyLink) — 복사 값은 openUrlLink(이 쪽 주소, 받은 파일 주소)로 늘 「http(s)://」로 시작하는 주소 한 줄(표 꼴·칸 머리 =·+·-·@ 없음)
-    expect(hits).toEqual(['src/app/app.ts: .then(() => navigator.clipboard.writeText(link))']);
+    // 574차: 표 CSV 저장(export-data.ts) — 글 칸은 모두 큰따옴표로 싸고 수식 글머리 앞에 작은따옴표(칸마다 — tests/app/export-data574.test.ts)
+    expect(hits).toEqual(['src/app/app.ts: .then(() => navigator.clipboard.writeText(link))', expect.stringMatching(/^src\/app\/export-data\.ts: .*tableCsv\(/)]);
   });
 });

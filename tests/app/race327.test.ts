@@ -264,7 +264,8 @@ afterEach(() => {
 // 유입 ④-2: 공유용 HTML 조각 받기 then(shareBusy — 만드는 사이 다른 파일을 열었으면 share-file.ts가 떠난 문서의 파일·알림을 버림) 47 → 48
 // 유입 ⑤: 위챗 알림 띠 모듈 받기 then(띠는 시작 화면 카드 맨 위 — 문서·열기 차례와 상관없음, 닫았으면 다시 띄우지 않음 — weChatShown) 48 → 49
 // 491차: 최근 문서 넣기가 저장 공간 부족으로 거절되면 가장 오래된 것을 지우고 다시 넣음(add 안 목록 읽기·지우기 둘 — 한 넣기 안 차례 일, 다른 탭과는 252차 꼴 그대로 넣은 뒤 다시 읽음) recent.ts 12 → 14 — tests/app/recentquota491
-const SITES: Record<string, number> = { 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 574차: 표 CSV·STL 내보내기 조각 받기 then(doc-late.ts withExport — 누를 때의 문서·그물을 잡아 그 파일로 저장할 뿐 화면·문서를 바꾸지 않음) doc-late.ts 0 → 1
+const SITES: Record<string, number> = { 'doc-late.ts': 1, 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

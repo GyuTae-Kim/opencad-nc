@@ -7,7 +7,7 @@
  * - 회전축 감기(setRotary): A·B·C 각을 축 둘레로 감아 공작물 기준 공구 끝 경로를 만든다(각이 바뀌는 이동은 잘게 나눈다).
  */
 import type { Box3 } from 'opencad-viewer3d/types';
-import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, ZERO3, type Affine } from './affine';
+import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, toFrame, ZERO3, type Affine } from './affine';
 import {
   FLAG_COMP_LEFT,
   FLAG_COMP_RIGHT,
@@ -28,12 +28,14 @@ import {
   SplineBuilder,
   PLANE_AXES,
   arcExtend,
+  bentArcOf,
   arcLength,
   arcPoints,
   boxOf,
   emptyBox,
   extendBox,
   toolInfoFromComment,
+  type NcBentArcs,
   type NcCompRun,
   type NcDialect,
   type NcMachineOptions,
@@ -155,6 +157,18 @@ interface LastSeg {
   arc: number;
   /** 이 이동의 움직임 시간(공구 교환 시간 빼고) */
   t: number;
+  /** 574차: 조각으로 나눈 원호면 그 호와 조각 수·표 자리(이때 i = 마지막 조각, s = 원호의 시작) */
+  curve: (FlatArc & { n: number; row: number }) | null;
+  /** 574차: 이 이동에서 회전축이 돌았는지(s·e는 감기 앞 좌표) */
+  turn: boolean;
+}
+
+/** 평면 위의 호 하나(감기 앞 화면 좌표의 중심, 중심각). tilted = 좌표 변환으로 기운 평면의 호(중심각은 프로그램 평면 기준) */
+interface FlatArc {
+  c: readonly number[];
+  plane: number;
+  sweep: number;
+  tilted: boolean;
 }
 import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
@@ -611,7 +625,6 @@ export class NcEmitter {
   /** 출력 변환 중의 이동: 화면 좌표로 바꿔 보통 길로 쌓고, 지금 자리는 변환 전 좌표로 둔다 */
   private emitOut(kind: number, x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number, arcLen: number): boolean {
     const xf = this.outXf!;
-    if (this.corner && kind === MOVE_FEED && !(extraFlags & (FLAG_MACHINE | FLAG_CYCLE)) && !affinePlane(xf, this.corner.plane).keeps) this.cornerTilted([x, y, z]);
     const prog = [x, y, z];
     const p = this.pos;
     const first = this.known !== 7 && this.mb.count === 0;
@@ -751,9 +764,15 @@ export class NcEmitter {
     }
     if (this.outXf) return this.emitOut(kind, x, y, z, line, extraFlags, arcIdx, arcLen);
     if (this.corner) {
-      // 뒤 요소가 원호면 다듬은 만큼 줄어든 길이가 돌아온다
-      const l = this.applyCorner(kind, x, y, z, extraFlags, arcIdx);
-      if (l >= 0) arcLen = l;
+      // 뒤 요소가 원호면 다듬은 만큼 줄어든 중심각이 돌아온다
+      const mb = this.mb;
+      const e = [x, y, z];
+      const a = arcIdx < 0 ? null : { c: Array.from(mb.arcCenter.subarray(arcIdx * 3, arcIdx * 3 + 3)), plane: mb.arcPlane[arcIdx]!, sweep: mb.arcSweep[arcIdx]!, tilted: false };
+      const rest = this.applyCorner(kind, e, extraFlags, a);
+      if (a && rest !== a.sweep) {
+        mb.arcSweep[arcIdx] = rest;
+        arcLen = arcLength(this.pos, e, a.c, a.plane, rest);
+      }
     }
     if (this.rotAxis !== null && !this.rotOff) {
       if (!this.angTo) this.compTurned();
@@ -842,7 +861,7 @@ export class NcEmitter {
     this.mb.time[i] = t + this.pendingTime;
     this.pendingTime = 0;
     // 마지막 이동(모서리 다듬기·접선 원호용) — 이동마다 새 객체를 만들지 않는다(100만 줄도 빠르게)
-    const ls = this.lastSeg ?? (this.lastSeg = { i, kind, s: [0, 0, 0], e: [0, 0, 0], arc: arcIdx, t });
+    const ls = this.lastSeg ?? (this.lastSeg = { i, kind, s: [0, 0, 0], e: [0, 0, 0], arc: arcIdx, t, curve: null, turn: false });
     ls.i = i;
     ls.kind = kind;
     ls.s[0] = sx;
@@ -853,6 +872,8 @@ export class NcEmitter {
     ls.e[2] = z;
     ls.arc = arcIdx;
     ls.t = t;
+    ls.curve = null;
+    ls.turn = false;
     if (this.limits) this.checkLimits(x, y, z, line, extraFlags, arcIdx);
     return true;
   }
@@ -862,7 +883,7 @@ export class NcEmitter {
   /** 마지막으로 넣은 이동(출력 좌표) */
   protected lastSeg: LastSeg | null = null;
   /** 예약한 모서리 다듬기: 앞 이동(i)의 끝 모서리를 다음 직선·원호 이송과 잇는다 */
-  private corner: { kind: CornerKind; size: number; line: number; plane: number; i: number; feed?: number; label: string; linesOnly: boolean; alt?: number } | null = null;
+  private corner: { kind: CornerKind; size: number; line: number; plane: number; frame: number[] | null; i: number; feed?: number; label: string; linesOnly: boolean; alt?: number } | null = null;
 
   /**
    * 바로 앞 이동(직선·원호 이송)의 끝 모서리를 다음 직선·원호 이송과 둥글리기·모따기로 잇게 예약한다. 다음 이동을 넣을 때 앞 이동 끝을
@@ -880,7 +901,7 @@ export class NcEmitter {
       this.w.add(`${label}: 앞에 이동이 없어 그리지 않음`, line);
       return;
     }
-    const prevArc = seg.kind === MOVE_ARC && seg.arc >= 0;
+    const prevArc = seg.kind === MOVE_ARC && (seg.arc >= 0 || !!seg.curve);
     if (!prevArc && (seg.kind !== MOVE_FEED || seg.arc >= 0)) {
       this.w.add(`${label}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
       return;
@@ -889,61 +910,64 @@ export class NcEmitter {
       this.w.add(`${label}: 두 직선 사이에만 쓰는 모따기라 원호와 만나는 모서리는 그대로 그림`, line);
       return;
     }
-    const xp = affinePlane(this.outXf, plane);
-    const scale = xp.keeps ? xp.scale : 1;
-    this.corner = { kind, size: size * scale, line, plane, i: seg.i, label, linesOnly, ...(feed !== undefined && feed > 0 ? { feed } : {}), ...(alt !== undefined ? { alt: alt * scale } : {}) };
+    const { scale } = affinePlane(this.outXf, plane);
+    this.corner = { kind, size: size * scale, line, plane, frame: this.tiltFrame(plane), i: seg.i, label, linesOnly, ...(feed !== undefined && feed > 0 ? { feed } : {}), ...(alt !== undefined ? { alt: alt * scale } : {}) };
+  }
+
+  /** 574차: 지금 좌표 변환이 평면 plane을 기울이면 그 평면의 축(planeFrame) — G-code 해석기는 자기 변환으로 */
+  protected tiltFrame(plane: number): number[] | null {
+    return planeFrame(this.outXf, plane);
   }
 
   /**
-   * 예약한 모서리를 다음 이동(출력 좌표)과 함께 그린다 — emit의 앞머리에서 부른다. 다음 이동이 원호라 시작점을 접점으로 옮겼으면
-   * 그 원호의 새 길이를, 아니면 -1을 돌려준다
+   * 예약한 모서리를 다음 요소와 함께 그린다 — emit의 앞머리와 기운 평면의 원호를 나누기 앞(cornerBefore)에서 부른다. E = 다음 요소의 끝점, arc = 다음 요소가 원호면 그 호(감기 앞 화면 좌표).
+   * 다음 원호는 시작점을 접점으로 옮기므로 남은 중심각을 돌려준다(그대로면 받은 값, 직선이면 0).
+   * 574차: 기운 평면(c.frame)이면 그 평면의 좌표에서, 회전축이 감긴 각이면 감기 앞 좌표에서 다듬는다 — 전에는 G68.2·ROT X에서 「작업 평면 밖」, A30에서 「앞에 이동이 없어」라며
+   * 모서리를 그대로 두었고, 기운 평면의 원호는 마지막 조각하고만 다듬었다
    */
-  private applyCorner(kind: number, x: number, y: number, z: number, extraFlags: number, arcIdx: number): number {
+  private applyCorner(kind: number, E: readonly number[], extraFlags: number, arc: FlatArc | null): number {
     const c = this.corner!;
     this.corner = null;
+    const same = arc ? arc.sweep : 0;
     const seg = this.lastSeg;
-    if (!seg || seg.i !== c.i || seg.i !== this.mb.count - 1 || this.mb.tool[seg.i] !== this.tool) return -1;
-    const nextArc = kind === MOVE_ARC && arcIdx >= 0;
-    if (extraFlags & (FLAG_MACHINE | FLAG_CYCLE) || (!nextArc && (kind !== MOVE_FEED || arcIdx >= 0))) {
+    if (!seg || seg.i !== c.i || seg.i !== this.mb.count - 1 || this.mb.tool[seg.i] !== this.tool) return same;
+    if (extraFlags & (FLAG_MACHINE | FLAG_CYCLE) || (!arc && kind !== MOVE_FEED)) {
       this.w.add(`${c.label}: 뒤 요소가 직선·원호 이송이 아닌 모서리는 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
-    if (nextArc && c.linesOnly) {
+    if (arc && c.linesOnly) {
       this.w.add(`${c.label}: 두 직선 사이에만 쓰는 모따기라 원호와 만나는 모서리는 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
-    if (this.rotAxis !== null && !this.rotOff && this.rotActive()) {
+    if (seg.turn || (this.rotAxis !== null && !this.rotOff && this.angTo?.some((v, k) => v !== this.ang[k]))) {
       this.w.add(`${c.label}: 회전축을 감는 동안의 모서리는 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
     const [a0, a1, a2] = PLANE_AXES[c.plane] ?? PLANE_AXES[0]!;
-    const S = seg.s;
-    const P = seg.e;
-    const E = [x, y, z];
+    const flat = (p: readonly number[]): readonly number[] => toFrame(c.frame, p, true);
+    const S = flat(seg.s);
+    const P = flat(seg.e);
+    const T = flat(E);
+    const prev = this.segArc(seg);
+    const off = (a: FlatArc | null): boolean => !!a && (a.plane !== c.plane || a.tilted !== !!c.frame);
     const tol = 1e-7 * Math.max(1, Math.abs(P[a2]!));
-    const prevArc = seg.arc >= 0;
-    if (
-      Math.abs(P[a2]! - S[a2]!) > tol ||
-      Math.abs(E[a2]! - P[a2]!) > tol ||
-      (prevArc && this.mb.arcPlane[seg.arc] !== c.plane) ||
-      (nextArc && this.mb.arcPlane[arcIdx] !== c.plane)
-    ) {
+    if (Math.abs(P[a2]! - S[a2]!) > tol || Math.abs(T[a2]! - P[a2]!) > tol || off(prev) || off(arc)) {
       this.w.add(`${c.label}: 작업 평면 밖으로 움직이는 모서리는 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
-    if (prevArc || nextArc) return this.arcCorner(c, seg, E, arcIdx, a0, a1);
+    if (prev || arc) return this.arcCorner(c, S, P, T, prev, arc, a0, a1);
     const l1 = Math.hypot(P[a0]! - S[a0]!, P[a1]! - S[a1]!);
-    const l2 = Math.hypot(E[a0]! - P[a0]!, E[a1]! - P[a1]!);
-    if (l1 < 1e-9 || l2 < 1e-9) return -1;
+    const l2 = Math.hypot(T[a0]! - P[a0]!, T[a1]! - P[a1]!);
+    if (l1 < 1e-9 || l2 < 1e-9) return same;
     const u1 = [(P[a0]! - S[a0]!) / l1, (P[a1]! - S[a1]!) / l1];
-    const u2 = [(E[a0]! - P[a0]!) / l2, (E[a1]! - P[a1]!) / l2];
+    const u2 = [(T[a0]! - P[a0]!) / l2, (T[a1]! - P[a1]!) / l2];
     const cr = u1[0]! * u2[1]! - u1[1]! * u2[0]!;
     const th = Math.atan2(Math.abs(cr), u1[0]! * u2[0]! + u1[1]! * u2[1]!);
     // 곧게 이어지면 다듬을 모서리가 없다
-    if (th < 1e-6) return -1;
+    if (th < 1e-6) return same;
     if (Math.PI - th < 1e-6) {
       this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
     // 모서리에서 접점까지 = 값 × 이 비율
     const per = c.kind === 'round' ? Math.tan(th / 2) : c.kind === 'chamferLeg' ? 1 : 1 / (2 * Math.cos(th / 2));
@@ -952,7 +976,7 @@ export class NcEmitter {
     const d = c.size * per;
     if (big(d)) {
       this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
     const t1 = [P[0]!, P[1]!, P[2]!];
     const t2 = [P[0]!, P[1]!, P[2]!];
@@ -960,82 +984,79 @@ export class NcEmitter {
     t1[a1] = P[a1]! - u1[1]! * d;
     t2[a0] = P[a0]! + u2[0]! * d;
     t2[a1] = P[a1]! + u2[1]! * d;
-    this.trimLast(t1);
-    const feed0 = this.feed;
-    if (c.feed !== undefined) this.feed = c.feed;
+    this.trimLast(t1, c.frame);
+    let ctr: number[] | null = null;
+    // 중심: 접점에서 도는 쪽(왼쪽으로 돌면 왼쪽 법선)으로 반지름만큼
+    const sg = cr > 0 ? 1 : -1;
     if (c.kind === 'round') {
-      // 중심: 접점에서 도는 쪽(왼쪽으로 돌면 왼쪽 법선)으로 반지름만큼
-      const sg = cr > 0 ? 1 : -1;
-      const ctr = [t1[0]!, t1[1]!, t1[2]!];
+      ctr = [t1[0]!, t1[1]!, t1[2]!];
       ctr[a0] = t1[a0]! - u1[1]! * c.size * sg;
       ctr[a1] = t1[a1]! + u1[0]! * c.size * sg;
-      this.emitArc(c.plane, ctr, sg * th, t2[0]!, t2[1]!, t2[2]!, c.line);
-    } else this.emit(MOVE_FEED, t2[0]!, t2[1]!, t2[2]!, c.line);
-    this.feed = feed0;
-    return -1;
+    }
+    this.cornerPiece(c, t2, ctr, sg * th);
+    return same;
   }
 
-  /**
-   * 572차: 기울인 작업 평면(출력 변환이 평면을 벗어남) 안의 모서리 — applyCorner는 화면 평면만 보므로 프로그램 좌표에서 다듬어 옮긴다.
-   * 기운 평면의 원호는 직선 조각이라 직선끼리의 모서리로 본다. 평면 밖으로 가는 모서리는 예약을 남겨 applyCorner가 알린다
-   */
-  private cornerTilted(E: readonly number[]): void {
-    const c = this.corner!;
-    const seg = this.lastSeg;
-    if (!seg || seg.i !== c.i || seg.i !== this.mb.count - 1 || this.mb.tool[seg.i] !== this.tool) return;
-    const [a0, a1, a2] = PLANE_AXES[c.plane] ?? PLANE_AXES[0]!;
-    const S = [0, 0, 0];
-    applyAffine(this.outInv!, seg.s, S);
-    const P = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
-    const tol = 1e-7 * Math.max(1, Math.abs(P[a2]!));
-    if (Math.abs(P[a2]! - S[a2]!) > tol || Math.abs(E[a2]! - P[a2]!) > tol) return;
-    this.corner = null;
-    const A = cornerElem(S[a0]!, S[a1]!, P[a0]!, P[a1]!, null);
-    const B = cornerElem(P[a0]!, P[a1]!, E[a0]!, E[a1]!, null);
-    if (!A || !B) return;
-    const cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, c.size);
-    if (!cut.ok) {
-      if (cut.reason === 'reverse') this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
-      else if (cut.reason === 'too-big') this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);
-      return;
-    }
-    const to3 = (q: readonly number[]): number[] => {
-      const v = P.slice();
-      v[a0] = q[0]!;
-      v[a1] = q[1]!;
-      return v;
-    };
-    const t1 = to3(cut.t1);
-    const t2 = to3(cut.t2);
-    this.trimLast(this.outPoint(t1));
-    this.pos.set(t1);
+  /** 574차: 기운 평면의 원호를 조각으로 나누기 앞에 — 예약한 모서리가 있으면 그 원호와 다듬고(지금 자리는 접점으로) 남은 중심각을 돌려준다. E·c는 화면 좌표 */
+  protected cornerBefore(E: readonly number[], c: readonly number[], plane: number, sweep: number, extraFlags: number): number {
+    if (!this.corner || this.mb.full()) return sweep;
+    return this.applyCorner(MOVE_ARC, E, extraFlags, { c, plane, sweep, tilted: true });
+  }
+
+  /** 마지막 요소가 원호면 그 호(감기 앞 화면 좌표) */
+  private segArc(seg: LastSeg): FlatArc | null {
+    const a = seg.arc;
+    if (a < 0) return seg.curve;
+    return { c: Array.from(this.mb.arcCenter.subarray(a * 3, a * 3 + 3)), plane: this.mb.arcPlane[a]!, sweep: this.mb.arcSweep[a]!, tilted: false };
+  }
+
+  /** 모서리의 호(ctr = 중심, sweep)나 모따기 직선을 t2까지(모서리 평면의 좌표) */
+  private cornerPiece(c: NonNullable<NcEmitter['corner']>, t2: readonly number[], ctr: readonly number[] | null, sweep: number): void {
     const feed0 = this.feed;
     if (c.feed !== undefined) this.feed = c.feed;
-    if (cut.fillet) this.emitArc(c.plane, to3([cut.fillet.cx, cut.fillet.cy]), cut.fillet.sweep, t2[0]!, t2[1]!, t2[2]!, c.line);
-    else this.emit(MOVE_FEED, t2[0]!, t2[1]!, t2[2]!, c.line);
+    if (ctr) this.emitFlatArc(c.frame, c.plane, ctr, sweep, t2, c.line);
+    else {
+      const e = toFrame(c.frame, t2, false);
+      this.emit(MOVE_FEED, e[0]!, e[1]!, e[2]!, c.line);
+    }
     this.feed = feed0;
+  }
+
+  /** 평면 f(기운 평면의 축 — null이면 화면 평면)의 좌표로 적은 호를 쌓는다 */
+  private emitFlatArc(f: number[] | null, plane: number, c: readonly number[], sweep: number, e: readonly number[], line: number): void {
+    if (!f) return this.emitArc(plane, c, sweep, e[0]!, e[1]!, e[2]!, line);
+    const pts: number[] = [];
+    const n = arcPoints(toFrame(f, Array.from(this.pos), true), e, c, plane, sweep, Math.PI / 36, pts);
+    const done = this.bentArc(toFrame(f, c, false), f, plane, sweep);
+    for (let k = 0; k < n; k++) {
+      const q = toFrame(f, pts.slice(k * 3, k * 3 + 3), false);
+      this.emit(MOVE_FEED, q[0]!, q[1]!, q[2]!, line);
+    }
+    done();
   }
 
   /**
    * 원호가 낀 모서리(직선-원호·원호-직선·원호-원호, 작업 평면 안). Heidenhain RND·Siemens RND/RNDM은 두 요소에 접하는 원호,
    * Siemens CHR은 모서리에서 두 요소 위로 같은 거리(현 길이)인 두 점을 잇는 직선, CHF는 그 직선의 길이가 값이 되게 거리를 맞춘다.
    * 둥글리기 중심 = 두 요소를 도는 쪽으로 반지름만큼 옮긴 선·원의 교점 가운데 모서리에 가까운 것. 원호의 중심은 그대로 두고
-   * 앞 원호는 끝을, 뒤 원호는 시작을 접점으로 옮긴다(기하는 corner.ts — MPR 윤곽 KR·KF와 함께 쓴다)
+   * 앞 원호는 끝을, 뒤 원호는 시작을 접점으로 옮긴다(기하는 corner.ts — MPR 윤곽 KR·KF와 함께 쓴다). S·P·T = 앞 요소 시작·모서리·뒤 요소 끝(모서리 평면의 좌표)
    */
-  private arcCorner(c: NonNullable<NcEmitter["corner"]>, seg: LastSeg, E: readonly number[], arcIdx: number, a0: number, a1: number): number {
-    const mb = this.mb;
-    const P = seg.e;
-    const arcOf = (ai: number): { cx: number; cy: number; sweep: number } | null =>
-      ai < 0 ? null : { cx: mb.arcCenter[ai * 3 + a0]!, cy: mb.arcCenter[ai * 3 + a1]!, sweep: mb.arcSweep[ai]! };
-    const A = cornerElem(seg.s[a0]!, seg.s[a1]!, P[a0]!, P[a1]!, arcOf(seg.arc));
-    const B = cornerElem(P[a0]!, P[a1]!, E[a0]!, E[a1]!, arcOf(arcIdx));
-    if (!A || !B) return -1;
+  private arcCorner(c: NonNullable<NcEmitter['corner']>, S: readonly number[], P: readonly number[], T: readonly number[], prev: FlatArc | null, arc: FlatArc | null, a0: number, a1: number): number {
+    const same = arc ? arc.sweep : 0;
+    const arcOf = (a: FlatArc | null): { cx: number; cy: number; sweep: number } | null => {
+      if (!a) return null;
+      const q = toFrame(c.frame, a.c, true);
+      return { cx: q[a0]!, cy: q[a1]!, sweep: a.sweep };
+    };
+    const A = cornerElem(S[a0]!, S[a1]!, P[a0]!, P[a1]!, arcOf(prev));
+    const B = cornerElem(P[a0]!, P[a1]!, T[a0]!, T[a1]!, arcOf(arc));
+    if (!A || !B) return same;
     let cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, c.size);
     if (!cut.ok && cut.reason === 'too-big' && c.alt !== undefined) cut = cornerCut(A, B, P[a0]!, P[a1]!, c.kind, (c.size = c.alt));
     if (!cut.ok) {
       if (cut.reason === 'reverse') this.w.add(`${c.label}: 되돌아가는 모서리는 그대로 그림`, c.line);
       else if (cut.reason === 'too-big') this.w.add(`${c.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, c.line);
-      return -1;
+      return same;
     }
     const to3 = (q: readonly [number, number]): number[] => {
       const v = [P[0]!, P[1]!, P[2]!];
@@ -1043,28 +1064,67 @@ export class NcEmitter {
       v[a1] = q[1];
       return v;
     };
-    const t1 = to3(cut.t1);
-    const t2 = to3(cut.t2);
-    this.trimLast(t1, A.arc ? A.dir * cut.angA : undefined);
-    const feed0 = this.feed;
-    if (c.feed !== undefined) this.feed = c.feed;
-    if (cut.fillet) this.emitArc(c.plane, to3([cut.fillet.cx, cut.fillet.cy]), cut.fillet.sweep, t2[0]!, t2[1]!, t2[2]!, c.line);
-    else this.emit(MOVE_FEED, t2[0]!, t2[1]!, t2[2]!, c.line);
-    this.feed = feed0;
-    if (!B.arc) return -1;
+    this.trimLast(to3(cut.t1), c.frame, A.arc ? A.dir * cut.angA : undefined);
+    this.cornerPiece(c, to3(cut.t2), cut.fillet ? to3([cut.fillet.cx, cut.fillet.cy]) : null, cut.fillet?.sweep ?? 0);
     // 뒤 원호: 중심 그대로, 접점에서 끝까지
-    const rest = B.dir * (Math.abs(B.sweep) - cut.angB);
-    mb.arcSweep[arcIdx] = rest;
-    const ctr = [mb.arcCenter[arcIdx * 3]!, mb.arcCenter[arcIdx * 3 + 1]!, mb.arcCenter[arcIdx * 3 + 2]!];
-    return arcLength(this.pos, E, ctr, c.plane, rest);
+    return B.arc ? B.dir * (Math.abs(B.sweep) - cut.angB) : same;
   }
 
-  /** 마지막 이동의 끝을 n(출력 좌표)으로 줄인다: 길이·시간도 줄인 만큼 덜고 지금 자리를 n으로. 원호면 새 중심각(sweep)도 */
-  private trimLast(n: readonly number[], sweep?: number): void {
+  /** 감기 앞 좌표 → 쌓는 점(회전축이 감겨 있으면 그 각만큼 돌린다) */
+  private wound(p: readonly number[]): readonly number[] {
+    if (!this.rotAxis || this.rotOff) return p;
+    const w = [0, 0, 0];
+    this.wrapPoint(p[0]!, p[1]!, p[2]!, this.ang, w);
+    return w;
+  }
+
+  /**
+   * 574차: 마지막 요소가 조각으로 나눈 원호일 때 끝을 t(모서리 평면 f의 좌표)로 줄인다 — 남은 중심각을 다시 5도 안쪽으로 나누고 남는 조각은 버린다.
+   * 조각에 붙은 공구 교환·휴지 시간은 그대로 둔다. 줄인 길이를 돌려준다
+   */
+  private trimCurve(seg: LastSeg, t: readonly number[], f: number[] | null, sweep: number): number {
+    const mb = this.mb;
+    const cv = seg.curve!;
+    const first = seg.i - cv.n + 1;
+    const length = (n: number): number => {
+      let l = 0;
+      for (let k = first * 3; k < (first + n) * 3; k += 3) l += Math.hypot(mb.points[k + 3]! - mb.points[k]!, mb.points[k + 4]! - mb.points[k + 1]!, mb.points[k + 5]! - mb.points[k + 2]!);
+      return l;
+    };
+    const was = length(cv.n);
+    const n = Math.max(1, Math.min(cv.n, Math.ceil(Math.abs(sweep) / (Math.PI / 36) - 1e-9)));
+    const pts: number[] = [];
+    arcPoints(toFrame(f, seg.s, true), t, toFrame(f, cv.c, true), cv.plane, sweep, Math.abs(sweep) / n, pts);
+    let extra = -seg.t;
+    for (let k = 0; k < cv.n; k++) extra += mb.time[first + k]!;
+    for (let k = 0; k < n; k++) {
+      const q = this.wound(toFrame(f, pts.slice(k * 3, k * 3 + 3), false));
+      for (let a = 0; a < 3; a++) mb.points[(first + k + 1) * 3 + a] = q[a]!;
+      mb.time[first + k] = seg.t / n;
+    }
+    if (extra > 1e-4 * Math.max(1, seg.t)) mb.time[first] = mb.time[first]! + extra;
+    mb.count = first + n;
+    this.toolAcc().moveCount -= cv.n - n;
+    seg.i = mb.count - 1;
+    cv.n = n;
+    this.bent[cv.row + 1] = n;
+    this.bent[cv.row + 8] = cv.sweep = sweep;
+    // 버린 조각을 가리키던 자리 번호
+    for (const ev of this.compEvents) if (ev.move > mb.count) ev.move = mb.count;
+    const fb = this.fromBelow;
+    if (fb.length && fb[fb.length - 1]! > mb.count) fb[fb.length - 1] = mb.count;
+    const hl = this.hLengths;
+    if (hl.length && hl[hl.length - 3]! > mb.count) hl[hl.length - 3] = mb.count;
+    return was - length(n);
+  }
+
+  /** 마지막 요소의 끝을 t(모서리 평면 f의 좌표)로 줄인다: 길이·시간도 줄인 만큼 덜고 지금 자리를 그 점으로. 원호면 새 중심각(sweep)도 */
+  private trimLast(t: readonly number[], f: number[] | null, sweep?: number): void {
     const seg = this.lastSeg!;
-    const i = seg.i;
+    const n = toFrame(f, t, false);
     let oldLen: number;
     let newLen: number;
+    let cutLen = -1;
     if (seg.arc >= 0 && sweep !== undefined) {
       const a = seg.arc;
       const ctr = [this.mb.arcCenter[a * 3]!, this.mb.arcCenter[a * 3 + 1]!, this.mb.arcCenter[a * 3 + 2]!];
@@ -1072,15 +1132,22 @@ export class NcEmitter {
       oldLen = arcLength(seg.s, seg.e, ctr, plane, this.mb.arcSweep[a]!);
       newLen = arcLength(seg.s, n, ctr, plane, sweep);
       this.mb.arcSweep[a] = sweep;
+    } else if (seg.curve && sweep !== undefined) {
+      // 시간은 중심각의 비로
+      oldLen = Math.abs(seg.curve.sweep);
+      newLen = Math.abs(sweep);
+      cutLen = this.trimCurve(seg, t, f, sweep);
     } else {
       oldLen = Math.hypot(seg.e[0] - seg.s[0], seg.e[1] - seg.s[1], seg.e[2] - seg.s[2]);
       newLen = Math.hypot(n[0]! - seg.s[0], n[1]! - seg.s[1], n[2]! - seg.s[2]);
     }
+    const i = seg.i;
     const k = (i + 1) * 3;
-    this.mb.points[k] = n[0]!;
-    this.mb.points[k + 1] = n[1]!;
-    this.mb.points[k + 2] = n[2]!;
-    const dl = oldLen - newLen;
+    const w = this.wound(n);
+    this.mb.points[k] = w[0]!;
+    this.mb.points[k + 1] = w[1]!;
+    this.mb.points[k + 2] = w[2]!;
+    const dl = cutLen >= 0 ? cutLen : oldLen - newLen;
     const nt = this.feedMode === 93 || oldLen <= 0 ? seg.t : (seg.t * newLen) / oldLen;
     const dt = seg.t - nt;
     const acc = this.toolAcc();
@@ -1088,7 +1155,8 @@ export class NcEmitter {
     this.feedTime -= dt;
     acc.feedLength -= dl;
     acc.time -= dt;
-    this.mb.time[i] = this.mb.time[i]! - dt;
+    const parts = seg.curve ? seg.curve.n : 1;
+    for (let q = i - parts + 1; q <= i; q++) this.mb.time[q] = this.mb.time[q]! - dt / parts;
     seg.e[0] = n[0]!;
     seg.e[1] = n[1]!;
     seg.e[2] = n[2]!;
@@ -1098,34 +1166,39 @@ export class NcEmitter {
     this.pos[2] = n[2]!;
   }
 
-  /** 마지막 이동 끝의 접선(작업 평면 plane의 두 축, 출력 좌표 — 단위 벡터). 모르면 null */
-  protected lastTangent(plane: number): [number, number] | null {
+  /** 마지막 요소 끝의 접선(작업 평면 plane의 두 축 — 단위 벡터). f = 기운 평면의 축(그 좌표로), 없으면 화면 좌표. 모르면 null */
+  protected lastTangent(plane: number, f: number[] | null = null): [number, number] | null {
     const seg = this.lastSeg;
-    if (!seg || seg.i !== this.mb.count - 1) return null;
+    if (!seg || seg.i !== this.mb.count - 1 || seg.turn) return null;
     const [a0, a1] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
-    if (seg.arc >= 0) {
-      if (this.mb.arcPlane[seg.arc] !== plane) return null;
-      const du = seg.e[a0]! - this.mb.arcCenter[seg.arc * 3 + a0]!;
-      const dv = seg.e[a1]! - this.mb.arcCenter[seg.arc * 3 + a1]!;
+    const e = toFrame(f, seg.e, true);
+    const arc = this.segArc(seg);
+    if (arc) {
+      if (arc.plane !== plane || arc.tilted !== !!f) return null;
+      const c = toFrame(f, arc.c, true);
+      const du = e[a0]! - c[a0]!;
+      const dv = e[a1]! - c[a1]!;
       const l = Math.hypot(du, dv);
       if (l < 1e-12) return null;
-      return this.mb.arcSweep[seg.arc]! > 0 ? [-dv / l, du / l] : [dv / l, -du / l];
+      return arc.sweep > 0 ? [-dv / l, du / l] : [dv / l, -du / l];
     }
-    const du = seg.e[a0]! - seg.s[a0]!;
-    const dv = seg.e[a1]! - seg.s[a1]!;
+    const s = toFrame(f, seg.s, true);
+    const du = e[a0]! - s[a0]!;
+    const dv = e[a1]! - s[a1]!;
     const l = Math.hypot(du, dv);
     return l < 1e-12 ? null : [du / l, dv / l];
   }
 
   /**
    * 접선 원호(Siemens CT): 지금 자리에서 앞 요소에 접하며 (x, y, z)(출력 좌표)로 가는 원호. 앞 요소가 없거나 끝점이 접선 위면 직선.
-   * 공구 축 쪽 움직임은 나선처럼 함께 간다
+   * 공구 축 쪽 움직임은 나선처럼 함께 간다. 574차: 기운 평면이면 그 평면의 좌표에서 — 전에는 화면 XY에 비친 길로 셈해 원호가 평면을 벗어났다
    */
   protected emitTangentArc(plane: number, x: number, y: number, z: number, line: number, label: string): void {
     const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
-    const t = this.lastTangent(plane);
-    const S = this.pos;
-    const e = [x, y, z];
+    const f = this.tiltFrame(plane);
+    const t = this.lastTangent(plane, f);
+    const S = toFrame(f, Array.from(this.pos), true);
+    const e = toFrame(f, [x, y, z], true);
     if (!t) {
       // 474차: 「직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만
       if (this.lineFits(x, y, z)) this.w.add(`${label} 앞에 방향을 정할 요소가 없음 — 직선으로 그림`, line);
@@ -1152,7 +1225,7 @@ export class NcEmitter {
     c[a0] = cu;
     c[a1] = cv;
     c[a2] = S[a2]!;
-    this.emitArc(plane, c, sweep, x, y, z, line);
+    this.emitFlatArc(f, plane, c, sweep, e, line);
   }
 
   private leaveMachHigh(x: number, y: number, z: number): void {
@@ -1283,9 +1356,21 @@ export class NcEmitter {
     const e = [x, y, z];
     if (!info.keeps) {
       this.w.add('좌표 변환 평면과 다른 평면의 원호는 직선 조각으로 그림', line);
+      const cd = this.outPoint(c);
+      if (this.corner) {
+        const ed = this.outPoint(e);
+        this.pos.set(this.outPoint(s));
+        this.outXf = null;
+        sweep = this.cornerBefore(ed, cd, plane, sweep, extraFlags);
+        this.outXf = xf;
+        applyAffine(this.outInv!, this.pos, this.pos);
+        for (let a = 0; a < 3; a++) s[a] = this.pos[a]!;
+      }
       const pts: number[] = [];
       const n = arcPoints(s, e, c, plane, sweep, Math.PI / 36, pts);
+      const done = this.bentArc(cd, xf, plane, sweep, info.uniform);
       for (let k = 0; k < n; k++) this.emit(MOVE_FEED, pts[k * 3]!, pts[k * 3 + 1]!, pts[k * 3 + 2]!, line, extraFlags);
+      done();
       return;
     }
     // 420차: 그릴 호(arcFits — 아래 arcInLimit·emit과 같은 문턱)에만 — 넘쳐 그리지 않을 호에는 BAD_COORD 하나만
@@ -1319,6 +1404,59 @@ export class NcEmitter {
   /** 구멍(드릴 사이클) — 출력 변환 중이면 옮겨서 */
   protected pushHoleOut(top: ArrayLike<number>, bottom: ArrayLike<number>, line: number, cycle: number, first: number): void {
     this.mb.pushHole(this.outPoint(top), this.outPoint(bottom), line, this.tool, cycle, first);
+  }
+
+  /** 574차: 직선 조각으로 나눈 원호의 처음 모습(NcBentArcs) — [첫 이동, 이동 수, 중심 xyz, 법선 xyz, 중심각]을 이어 적음 */
+  private bent: number[] = [];
+
+  /**
+   * 원호를 조각으로 쌓기 바로 앞에 부르고, 돌려준 함수를 다 쌓은 뒤에 부른다. c = 감기 앞 화면 좌표의 중심, m = 평면을 기울인 변환(없으면 화면 평면 그대로 — emitRot),
+   * sweep = 변환 앞의 중심각, round = 축마다 배율이 같아 옮긴 뒤에도 호인지. 회전축이 감겨 있으면 그만큼 더 돌려 적는다. 이 원호에서 각이 바뀌면 호가 아니라 적지 않는다
+   */
+  protected bentArc(c: readonly number[], m: ArrayLike<number> | null, plane: number, sweep: number, round = true): () => void {
+    const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
+    const n = [0, 0, 0];
+    n[a2] = 1;
+    if (m) for (let i = 0; i < 3; i++) n[i] = m[((i + 1) % 3) * 3 + a0]! * m[((i + 2) % 3) * 3 + a1]! - m[((i + 2) % 3) * 3 + a0]! * m[((i + 1) % 3) * 3 + a1]!;
+    const l = Math.hypot(n[0]!, n[1]!, n[2]!);
+    const on = !!this.rotAxis && !this.rotOff;
+    const flat = round && l > 0 && !(on && this.angTo?.some((v, k) => v !== this.ang[k]));
+    const o = this.wound(ZERO3);
+    const w = this.wound(n);
+    const q = this.wound(c);
+    const first = this.mb.count;
+    const s = this.outPoint(this.pos);
+    const time = this.feedTime;
+    return () => {
+      const mb = this.mb;
+      const k = mb.count - first;
+      const seg = this.lastSeg;
+      if (k < 1 || !seg) return;
+      let t = m ? this.feedTime - time : seg.t;
+      if (m && this.feedMode === 93) {
+        // G93의 F는 블록 하나의 시간이다 — 조각마다 세면 조각 수만큼 길어진다(감긴 각의 원호는 emitRot이 나눠 센다)
+        const over = t - t / k;
+        t /= k;
+        this.feedTime -= over;
+        this.toolAcc().time -= over;
+        for (let i = first; i < mb.count; i++) mb.time[i] = mb.time[i]! - over / k;
+      }
+      if (!flat || mb.overflow) return;
+      const row = this.bent.length;
+      this.bent.push(first, k, q[0]!, q[1]!, q[2]!, (w[0]! - o[0]!) / l, (w[1]! - o[1]!) / l, (w[2]! - o[2]!) / l, sweep);
+      seg.kind = MOVE_ARC;
+      for (let a = 0; a < 3; a++) seg.s[a] = s[a]!;
+      seg.t = t;
+      seg.curve = { c: [c[0]!, c[1]!, c[2]!], plane, sweep, tilted: !!m, n: k, row };
+    };
+  }
+
+  /** 모은 표(없으면 undefined) */
+  private bentTable(): NcBentArcs | undefined {
+    const b = this.bent;
+    if (!b.length) return undefined;
+    const pick = (at: number, w: number): number[] => b.filter((_, i) => i % 9 >= at && i % 9 < at + w);
+    return { count: b.length / 9, move: Uint32Array.from(pick(0, 1)), moves: Uint32Array.from(pick(1, 1)), center: Float64Array.from(pick(2, 3)), normal: Float64Array.from(pick(5, 3)), sweep: Float64Array.from(pick(8, 1)) };
   }
 
   // ───────────────────────── 회전축 감기 ─────────────────────────
@@ -1396,6 +1534,7 @@ export class NcEmitter {
     const p = this.pos;
     const a0 = [this.ang[0]!, this.ang[1]!, this.ang[2]!];
     const a1 = this.angTo ? [this.angTo[0]!, this.angTo[1]!, this.angTo[2]!] : a0;
+    const bent = arcIdx < 0 ? null : this.bentArc(Array.from(this.mb.arcCenter.subarray(arcIdx * 3, arcIdx * 3 + 3)), null, this.mb.arcPlane[arcIdx]!, this.mb.arcSweep[arcIdx]!);
     this.angTo = null;
     const w = [0, 0, 0];
     if (this.known !== 7 && this.mb.count === 0) {
@@ -1522,6 +1661,11 @@ export class NcEmitter {
       acc.feedLength += len;
     }
     acc.time += t;
+    // 574차: 마지막 요소(감기 앞 좌표 — 모서리 다듬기·접선 원호용). 도는 이동은 turn
+    if (done) {
+      this.lastSeg = { i: this.mb.count - 1, kind: pieceKind, s: [s[0]!, s[1]!, s[2]!], e: [x, y, z], arc: -1, t, curve: null, turn: !!(dA[0] || dA[1] || dA[2]) };
+      bent?.();
+    }
     return true;
   }
 
@@ -1628,12 +1772,12 @@ export class NcEmitter {
    * 그 줄에서 멈추는데, 전에는 보정 경로를 켜 보지 않으면 말이 없었다. LinuxCNC는 원호로 들어가기를 받고 Heidenhain은 APPR CT가 따로 있고 원호 블록을 막는다는 글을 못 찾아 보지 않는다.
    * 564차: Siemens도 — 기능 설명서 W1 「selection … only permitted in a program block with G0 … or G1」(직접 읽음), 해제도 같은 규칙(검색 요지). 접근 명령(G247 등)은 직선으로 그려 걸리지 않는다
    */
-  private compArcEnds(moves: NcMoves, dialect: NcDialect): void {
+  private compArcEnds(moves: NcMoves, dialect: NcDialect, bent: NcBentArcs | undefined): void {
     const sie = dialect === 'siemens';
     if (!sie && dialect !== 'fanuc' && dialect !== 'haas' && dialect !== 'iso') return;
     const evs = this.compEvents;
     const on = (e: CompEvent | undefined): boolean => e?.side === 1 || e?.side === 2;
-    const arc = (i: number): boolean => i < moves.count && moves.kind[i] === MOVE_ARC && !(moves.flags[i]! & FLAG_CYCLE);
+    const arc = (i: number): boolean => i < moves.count && (moves.kind[i] === MOVE_ARC || bentArcOf(bent, i) >= 0) && !(moves.flags[i]! & FLAG_CYCLE);
     for (let j = 0; j < evs.length; j++) {
       const ev = evs[j]!;
       let i = ev.move;
@@ -1948,7 +2092,8 @@ export class NcEmitter {
     }
     // 안전 확인: 공구 길이 보정·주축(모아 둔 것), 급속이 가장 깊은 절삭보다 아래로·공작물 윗면 아래 급속 수평 이동
     this.safetyFinish(moves);
-    if (o.format === 'gcode') this.compArcEnds(moves, o.dialect);
+    const bent = this.bentTable();
+    if (o.format === 'gcode') this.compArcEnds(moves, o.dialect, bent);
     if (!this.latheMode && down[2]! <= down[5]!) {
       const tol = this.displayInch ? 0.0005 : 0.01;
       const minCut = down[2]!;
@@ -2049,6 +2194,7 @@ export class NcEmitter {
     if (this.notices.length) prog.notices = this.notices.slice();
     const splines = this.splineTable.finish();
     if (splines) prog.splines = splines;
+    if (bent) prog.bentArcs = bent;
     return prog;
   }
 }

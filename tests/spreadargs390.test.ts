@@ -212,6 +212,8 @@ function spreadSites(): string[] {
 
 /** 남겨 둔 펼침 자리 — 모두 고정 길이(파일이 크기를 정하지 않음). [파일, 줄 조각, 까닭] */
 const FIXED: [string, string, string][] = [
+  ['app/doc-late.ts', 'Math.hypot(...c.map((v, a) => m.points[t.move[b]!', '축 셋(나눈 원호의 반지름 — 574차)'],
+  ['app/snap.ts', 'const grow = (1 + Math.hypot(...e.map(', '축 셋(나눈 원호의 끝 반지름 비 — 574차)'],
   ['app/refine.ts', 'if (Math.max(...ds) - Math.min(...ds)', '[lo, 가운데, hi] 셋'],
   ['emitter.ts', 'Math.min(...mags)', '축 셋 이하'],
   ['heidenhain.ts', 'Math.hypot(...q)', '축 셋(PLANE 방향 — 572차)'],
