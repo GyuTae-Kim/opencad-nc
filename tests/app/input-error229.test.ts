@@ -120,6 +120,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "type: 'number', step: 'any', class: 'num-input', 'aria-label': label", 1, '#5 고침 — 소재 범위 최소·최대'],
   ['src/app/sim.ts', "...label('지름')", 1, '#6 고침 — 공구 지름'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#7 고침 — 모서리 R·끝 각'],
+  ['src/app/sim.ts', '...label(BODY_LABEL[k])', 1, '#6 고침 꼴 — 576차 자루·홀더 치수(지름 칸과 같은 받는 꼴 글, 빈칸은 받음)'],
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 2, '#10 셈 밖 — 묶음 눈·설정 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],

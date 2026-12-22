@@ -9,15 +9,15 @@
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
-import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, MOVED, ONLY, PLACE_ROW, comparePaths, stepLine, type PathCompare } from '../compare';
-import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, NC_DIALECT_NAMES, type NcTool } from '../model';
+import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare } from '../compare';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { docLate } from './core';
 import { lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
-import { fileText, joinMixed, mix, type Mixed } from './filetext';
+import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtFeed, fmtInt, fmtNum } from './format';
 import { icon } from './icons';
 import { group, pickCompareFile, row, type InfoPanel } from './panel-info';
@@ -47,6 +47,21 @@ async function sliced<T>(g: Generator<void, T>, alive: () => boolean): Promise<T
     await new Promise((r) => setTimeout(r));
     if (!alive()) return null;
   }
+}
+
+/** 글에 회전축 낱말(A90 · C#1 · IA+90)이 있을 만한가 — 있으면 연 문서도 각을 적으며 한 번 더 읽는다 */
+function* mayTurn(bytes: Uint8Array): Generator<void, boolean> {
+  for (let i = 0; i + 1 < bytes.length; i++) {
+    if (!(i % (1 << 20))) yield;
+    const c = bytes[i]! | 32;
+    if (c < 97 || c > 99) continue;
+    let k = i + 1;
+    while (bytes[k] === 32) k++;
+    const v = bytes[k]!;
+    // 숫자 + - . = # [ Q
+    if ((v >= 48 && v <= 57) || v === 43 || v === 45 || v === 46 || v === 61 || v === 35 || v === 91 || (v | 32) === 113) return true;
+  }
+  return false;
 }
 
 /** 자리마다 선분을 모은다: 빠진 길·더해진 길 × 절삭·급속, 선분마다 자리 번호 */
@@ -112,6 +127,8 @@ export class CompareView {
   private busy: string | null = null;
   private error: Mixed | null = null;
   private other: NcPayload | null = null;
+  /** 576차: 그리지 않거나 어림한 줄 가운데 한쪽에만 있는 것(연 문서·견준 파일) */
+  private unread: [number[], number[]] = [[], []];
   result: PathCompare | null = null;
   private lines: LineSet3d[] = [];
   /** 덧그린 선 꾸러미 이름 → 선분마다의 자리 번호 */
@@ -144,22 +161,38 @@ export class CompareView {
       if (!this.alive(run)) return;
       const client = (this.client = new ParseWorkerClient());
       const { comp: _c, jobMain: _j, ...opts } = d.ncOptions;
-      const res = await client.open(this.file.name, data, { ...opts, ...settingsOpenOptions(p.host.settings) }, (_, stage) => this.say(run, stage));
-      client.dispose();
-      if (!this.alive(run)) return;
-      this.client = null;
+      const read = { ...opts, ...settingsOpenOptions(p.host.settings), turns: true };
+      const res = await client.open(this.file.name, data, read, (_, stage) => this.say(run, stage));
+      if (!this.alive(run)) return client.dispose();
+      const alive = (): boolean => this.alive(run);
       if (!res.nc || !d.nc) throw new Error('견줄 수 있는 것은 공구 경로가 있는 프로그램(G-code·Heidenhain)입니다.');
       if (!res.nc.moves.count) throw new Error('이 설정으로는 그릴 공구 경로가 없습니다.');
       this.say(run, '공구가 지나는 길을 견주는 중');
-      const alive = (): boolean => this.alive(run);
-      const c = await sliced(comparePaths(d.nc, res.nc), alive);
+      // 576차: 회전축 각은 보통 열기에서 적어 두지 않는다 — 어느 쪽이든 회전축 낱말이 있을 때만 연 문서를 각과 함께 한 번 더 읽는다
+      let turns: Float64Array | undefined;
+      const turning = res.nc.turns ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
+      if (!alive()) return client.dispose();
+      if (turning) {
+        turns = (await client.open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...read, ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) }, (_, stage) => this.say(run, stage))).nc?.turns;
+        if (!alive()) return client.dispose();
+      }
+      client.dispose();
+      this.client = null;
+      const nc = [d.nc, res.nc] as const;
+      const c = await sliced(comparePaths({ ...d.nc, ...(turns ? { turns } : {}) }, res.nc), alive);
       if (!c) return;
+      const unread = await sliced(
+        unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l)),
+        alive,
+      );
+      if (!unread) return;
       const scale = d.nc.units === 'inch' ? 1 / 25.4 : 1;
       const origin = pathOrigin(d.scene) ?? pathOrigin(res.scene)?.map((v) => (v * (res.nc!.units === 'inch' ? 25.4 : 1)) * scale) ?? [0, 0, 0];
       const parts = await sliced(overlayParts(c, [d.nc, res.nc], scale, origin), alive);
       if (!parts) return;
       this.other = res.nc;
       this.result = c;
+      this.unread = unread;
       this.busy = null;
       this.fill(parts, origin);
       const v = p.host.viewer;
@@ -208,6 +241,7 @@ export class CompareView {
     this.client = null;
     this.busy = this.error = this.result = this.other = null;
     this.lines = [];
+    this.unread = [[], []];
     this.places.clear();
     this.at = -1;
     delete this.d.shown?.cmp;
@@ -332,7 +366,23 @@ export class CompareView {
 
   private summary(): Mixed {
     const c = this.result!;
-    return c.count ? [`차이 ${fmtInt(c.count)}곳`] : ['공구가 지나는 길이 같습니다.'];
+    return [c.count ? `차이 ${fmtInt(c.count)}곳` : this.gaps().length ? '읽은 길은 같습니다. 견주지 못한 부분이 있습니다.' : '공구가 지나는 길이 같습니다.'];
+  }
+
+  /** 576차: 길에 들지 않아 같은지 알 수 없는 것 — 찾지 못한 프로그램, 한도에서 멈춘 읽기, 그리지 않거나 어림한 줄이 다름 */
+  private gaps(): HTMLElement[] {
+    const both = [this.d.nc!, this.other!];
+    const out: HTMLElement[] = [];
+    const side = (k: number): string => (k ? '견준 파일' : '연 문서');
+    both.forEach((nc, k) => {
+      const lost = nc.notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
+      if (lost.length) out.push(h('p', { class: 'hint' }, h('span', {}, side(k)), ' · ', h('span', {}, '찾지 못한 프로그램'), ': ', mixSpan(fileList(lost))));
+      const cut = nc.warnItems.find((w) => w.text.endsWith('나머지는 읽지 않음'));
+      if (cut) out.push(h('p', { class: 'hint' }, h('span', {}, side(k)), ' · ', h('span', {}, cut.text)));
+    });
+    const [a, b] = this.unread;
+    if (a.length || b.length) out.push(h('p', { class: 'hint' }, '그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, a), this.lineList(1, b)].filter((x) => x !== null));
+    return out;
   }
 
   render(body: HTMLElement): void {
@@ -361,6 +411,8 @@ export class CompareView {
     }
     names.append(h('div', { class: 'share-actions' }, other, off));
     body.append(names);
+    const gaps = this.gaps();
+    if (gaps.length) body.append(group('견주지 못한 부분', ...gaps));
     if (c.count) {
       const step = (ic: 'stepBack' | 'stepFwd', label: string, by: number): HTMLButtonElement => {
         const b = h('button', { class: 'btn small icon-only walk', type: 'button', title: label, 'aria-label': label, html: icon(ic) });
@@ -385,7 +437,7 @@ export class CompareView {
       h(
         'p',
         { class: 'hint' },
-        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축 각은 「회전축 감기」를 켰을 때만 길에 들고, 그 밖의 M 코드는 견주지 않습니다.',
+        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축(A·B·C)은 절삭할 때의 각을 견줍니다. 그 밖의 M 코드는 견주지 않습니다.',
       ),
     );
     this.paint();
@@ -407,21 +459,79 @@ export class CompareView {
     if (k < 0) return;
     here.append(h('p', { class: 'cmp-what' }, mixSpan(this.placeText(k))));
     for (const side of [0, 1] as const) {
-      const el = this.sourceRows(k, side);
+      const el = this.lineList(side, this.sourceRows(k, side));
       if (el) here.append(el);
     }
+    for (const t of this.whyRows(k)) here.append(h('p', { class: 'hint cmp-why' }, mixSpan(t)));
     body.style.setProperty('--cmp-nav', `${here.parentElement!.offsetHeight + 4}px`);
   }
 
-  /** 자리의 그 프로그램 줄들(차례대로, 처음 4줄과 남은 수) */
-  private sourceRows(k: number, side: 0 | 1): HTMLElement | null {
+  /** 자리의 그 프로그램 줄들(차례대로) */
+  private sourceRows(k: number, side: 0 | 1): number[] {
     const c = this.result!;
     const nc = side ? this.other! : this.d.nc!;
     const s = side ? c.b : c.a;
     const lines = new Set<number>();
     for (const i of this.steps(k, side)) for (let m = s.first[i]!; m <= s.last[i]!; m++) lines.add(nc.moves.line[m]!);
-    if (!lines.size) return null;
-    const list = [...lines];
+    return [...lines];
+  }
+
+  /**
+   * 576차: 보이는 줄(양쪽 처음 4줄) 가운데 글이 같은 짝마다 길이 다른 까닭 — 전에는 똑같은 두 줄이 −·+로 나란히 보일 뿐이라 왜 다른지 알 수 없었다.
+   * 앞에서 정한 값은 두 이동의 작업 좌표계·G90/G91·평면이 다르면 그 값까지. 같은 까닭은 한 줄로 묶는다(연 문서의 줄 번호)
+   */
+  private whyRows(k: number): Mixed[] {
+    const c = this.result!;
+    if (c.places[k * PLACE_ROW] !== ONLY) return [];
+    const nc = [this.d.nc!, this.other!] as const;
+    /** 줄마다 [줄, 그 줄의 첫 이동, 마지막 이동] — 걸음은 여러 줄을 하나로 이은 것일 수 있어 이동으로 잰다 */
+    const first = ([0, 1] as const).map((side) => {
+      const s = side ? c.b : c.a;
+      const m = nc[side].moves;
+      const rows: [number, number, number][] = [];
+      for (const i of this.steps(k, side))
+        for (let x = s.first[i]!; x <= s.last[i]!; x++) {
+          const l = m.line[x]!;
+          const was = rows.find((r) => r[0] === l);
+          if (!was) {
+            if (rows.length === 4) return rows;
+            rows.push([l, x, x]);
+          } else if (was[2] === x - 1) was[2] = x;
+        }
+      return rows;
+    });
+    const ends = (side: 0 | 1, x: number, y: number): number[] => {
+      const p = nc[side].moves.points;
+      const f = nc[side].units === 'inch' ? 25.4 : 1;
+      return [x, x, x, y + 1, y + 1, y + 1].map((v, a) => p[v * 3 + (a % 3)]! * f);
+    };
+    const out = new Map<string, [Mixed, Mixed[]]>();
+    const left = first[1]!.slice();
+    for (const [la, x, x1] of first[0]!) {
+      const text = sourceLine(nc[0].source, la);
+      const plain = plainLine(text);
+      const at = left.findIndex(([lb]) => plain && plainLine(sourceLine(nc[1].source, lb)) === plain);
+      if (at < 0) continue;
+      const [, y, y1] = left.splice(0, at + 1)[at]!;
+      // 끝점이 모두 같은 호는 가운데가 다른 것이다(평면·중심을 재는 법 — 앞에서 정한 값). 끝점이 같은 직선은 그 줄이 아니라 이어진 다음 줄이 다르다
+      const why = whyMoved(ends(0, x, x1), ends(1, y, y1), c.tol, text, !!(nc[0].moves.modal[x]! & nc[1].moves.modal[y]! & MODAL_INC)) || (nc[0].moves.arc[x]! >= 0 ? WHY_MODE : 0);
+      if (!why) continue;
+      const set = (m: NcPayload['moves'], v: number, dialect: string): string[] => [docLate().wcsLabel(m.wcs[v]!, dialect), m.modal[v]! & MODAL_INC ? 'G91' : 'G90', `G${17 + (m.modal[v]! & MODAL_PLANE)}`];
+      const [p, q] = [set(nc[0].moves, x, nc[0].dialect), set(nc[1].moves, y, nc[1].dialect)];
+      const modes = p.flatMap((v, n) => (v === q[n] ? [] : [`${v} → ${q[n]}`])).join(', ');
+      const says = { [WHY_START]: '글은 같습니다. 앞 줄의 끝점이 달라져 시작점이 다릅니다.', [WHY_CARRY]: '글은 같습니다. 앞 줄의 끝점이 달라진 만큼 함께 옮겨졌습니다.', [WHY_MODE]: '글은 같습니다. 앞에서 정한 값(좌표계·G90/G91·평면 등)이 다릅니다.' }[why]!;
+      const key = why + modes;
+      const row = out.get(key);
+      if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];
+      else out.set(key, [lineLabel(this.d, la), [[says], ...(why === WHY_MODE && modes ? [[fileText(modes)] as Mixed] : [])]]);
+    }
+    return [...out.values()].map(([at, rest]) => joinMixed([at, ...rest]));
+  }
+
+  /** 한 프로그램의 줄들(처음 4줄과 남은 수) */
+  private lineList(side: 0 | 1, list: readonly number[]): HTMLElement | null {
+    if (!list.length) return null;
+    const nc = side ? this.other! : this.d.nc!;
     const ul = h('ul', { class: 'cmp-lines', 'aria-label': side ? '견준 파일' : '연 문서' });
     for (const l of list.slice(0, 4))
       ul.append(
@@ -451,9 +561,18 @@ export class CompareView {
     if (r[0] === ONLY) {
       if (r[5]) parts.push([`빠진 이동 ${fmtInt(r[5]!)}`]);
       if (r[6]) parts.push([`더해진 이동 ${fmtInt(r[6]!)}`]);
+      // 길과 함께 회전축 각도 다르면 그 각(첫 걸음끼리)
+      const [i, j] = [this.steps(k, 0)[0], this.steps(k, 1)[0]];
+      if (c.a.turn && i !== undefined && j !== undefined && c.a.turn[i] !== c.b.turn![j]) parts.push([fileText(`${turnText(c, 0, i, true)} → ${turnText(c, 1, j, true)}`)]);
     } else {
       parts.push([r[0] === MOVED ? `차례만 다른 이동 ${fmtInt(r[5]!)}` : `값만 바뀐 이동 ${fmtInt(r[5]!)}`]);
       parts.push(...this.valueParts(r[7]!, r[8]!, r[9]!));
+      if (r[7]! & DIFF_TURN) {
+        // 처음 다른 걸음(값만 바뀐 자리는 첫 걸음, 차례만 다른 자리는 그 안에서 찾는다)
+        let i = r[1]!;
+        while (i < r[2]! - 1 && c.a.last[i]! < r[8]!) i++;
+        parts.push([fileText(`${turnText(c, 0, i)} → ${turnText(c, 1, r[3]! + i - r[1]!)}`)]);
+      }
     }
     return joinMixed(parts);
   }

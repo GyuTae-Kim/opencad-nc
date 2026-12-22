@@ -131,7 +131,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/app.ts': { range: 2, valuetext: 2 },
   'src/app/panel-info.ts': { number: 2 },
   'src/app/panel.ts': { range: 1, separator: 1, valuetext: 1, valuenow: 1 },
-  'src/app/sim.ts': { range: 1, number: 3, valuetext: 1 },
+  // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4
+  'src/app/sim.ts': { range: 1, number: 4, valuetext: 1 },
 };
 const KINDS: Record<string, RegExp> = {
   range: /type: 'range'/,

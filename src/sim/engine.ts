@@ -9,11 +9,14 @@
  * - 영역 이동(SIM_MOVE_REGION — 판재의 홈·포켓처럼 파일이 모양을 정한 가공)은 공구 없이 그 영역을 바닥 높이로 한 번에 내린다(이동의 일부만
  *   해도 다 한 것으로 본다).
  * - 급속 이동이 소재를 깎으면(rapidTol보다 깊게) 그 이동을 사건으로 남긴다(마디도 표시해 빨갛게 그린다).
+ * - 576차: 치수를 적은 공구의 자루·홀더가 그 순간의 남은 소재에 닿는 이동을 hits에 남긴다(grid.ts touchSegment). 몸통의 반지름은 칸 하나만큼 줄여 본다 —
+ *   원호를 나눈 선분이 층마다 칸의 1/4까지 달라, 닿지 않는 벽을 닿았다고 할 수 있어서다. 공구마다 이동마다 드는 일은 깎기와 같은 꼴
+ *   (몸통이 쓸고 간 넓이 ÷ 칸 넓이)이고, 몸통 아랫면이 소재 윗면보다 높은 이동과 이미 그보다 낮게 깎인 덩어리는 보지 않는다. 치수가 없으면 셈이 전과 같다.
  * - 저장점: 한 일(살펴본 마디 수)이 checkpointWork를 넘을 때마다 사본을 두고, maxCheckpoints를 넘으면 하나 걸러 버리고 간격을 두 배로.
  */
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
-import type { HeightGrid, SimRegions } from './grid';
-import type { PreparedTool } from './tool';
+import type { BodyTouch, HeightGrid, SimRegions } from './grid';
+import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
 /** 엔진이 쓰는 이동 자료(NcPayload의 일부와 같은 꼴) */
 export interface SimMoves {
@@ -47,6 +50,16 @@ export interface SimEvent {
   depth: number;
 }
 
+/** 576차: 자루(0)·홀더(1)가 남은 소재에 닿은 이동 — 파고든 깊이(그만큼 날 길이·홀더까지의 길이가 모자란다)와 그 자리(소재 윗면의 점) */
+export interface SimHit {
+  move: number;
+  part: 0 | 1;
+  depth: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface SimEngineOptions {
   /** 원호를 나눌 때 현의 처짐 한도(기본: 칸 크기의 1/4) */
   chordTol?: number;
@@ -63,6 +76,7 @@ interface Checkpoint {
   h: Float32Array;
   mark: Uint8Array;
   events: number;
+  hits: number;
 }
 
 /** 자리 맞추기: frac ≥ 1이면 다음 이동의 0으로, 범위 안으로 */
@@ -90,6 +104,8 @@ export class SimEngine {
   partial = 0;
   /** 급속이 소재를 깎은 이동(이동 차례) */
   events: SimEvent[] = [];
+  /** 576차: 자루·홀더가 소재에 닿은 이동(이동 차례, 한 이동에 자루·홀더 하나씩까지) */
+  hits: SimHit[] = [];
   /** 지금까지 한 일(살펴본 마디 수, 되감아도 줄지 않음) */
   work = 0;
   /** 되감은 횟수 */
@@ -156,6 +172,7 @@ export class SimEngine {
     this.done = cp ? cp.move : 0;
     this.partial = 0;
     this.events.length = cp ? cp.events : 0;
+    this.hits.length = cp ? cp.hits : 0;
     this.sinceCp = 0;
   }
 
@@ -164,7 +181,7 @@ export class SimEngine {
     const last = this.cps.length ? this.cps[this.cps.length - 1]!.move : 0;
     if (this.sinceCp < this.cpEvery || this.done <= last) return;
     const s = this.grid.snapshot();
-    this.cps.push({ move: this.done, h: s.h, mark: s.mark, events: this.events.length });
+    this.cps.push({ move: this.done, h: s.h, mark: s.mark, events: this.events.length, hits: this.hits.length });
     this.sinceCp = 0;
     if (this.cps.length > this.maxCps) {
       // 하나 걸러 남기고 간격을 두 배로(저장점이 프로그램 전체에 고르게 남는다)
@@ -196,10 +213,23 @@ export class SimEngine {
     const g = this.grid;
     let work = 0;
     let depth = 0;
+    const cell = Math.max(g.spec.dx, g.spec.dy);
+    const bodies = t.bodies?.filter((b) => bodySeen(b.r, cell));
+    const touched = bodies?.map((): BodyTouch => ({ depth: 0, t: 0, x: 0, y: 0, z: 0 }));
+    const touch = (after: boolean, b: ToolBody, k: number, ...s: [number, number, number, number, number, number]): void => {
+      work += g.touchSegment(...s, t.r, b.r - cell, b.up, this.rapidTol, after, touched![k]!);
+    };
     const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+      bodies?.forEach((b, k) => {
+        // 앞 선분에서 닿은 자리가 먼저다(같은 깊이면 먼저 닿은 곳을 남긴다)
+        touched![k]!.t -= 1;
+        touch(false, b, k, ax, ay, az, bx, by, bz);
+      });
       const r = g.stampSegment(ax, ay, az, bx, by, bz, t, rapid);
       work += r.visited + 8;
       if (r.rapidDepth > depth) depth = r.rapidDepth;
+      // 가파르게 내려가며 옆으로 가면, 날이 막 깎고 지나온 바닥에 날보다 굵은 몸통이 내려앉을 수 있다
+      if (bz < az) bodies?.forEach((b, k) => b.r - cell > t.r && touch(true, b, k, ax, ay, az, bx, by, bz));
     };
     const a = m.arc[i]!;
     if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
@@ -251,6 +281,15 @@ export class SimEngine {
       if (last && last.move === i) last.depth = Math.max(last.depth, depth);
       else this.events.push({ move: i, depth });
     }
+    touched?.forEach((q, k) => {
+      if (!q.depth) return;
+      const { part } = bodies![k]!;
+      const hit: SimHit = { move: i, part, depth: q.depth, x: q.x, y: q.y, z: q.z };
+      // 이동을 나눠 깎을 때(재생 자리) 앞서 남긴 같은 이동의 것과 합친다
+      const was = this.hits.slice(-2).find((o) => o.move === i && o.part === part);
+      if (!was) this.hits.push(hit);
+      else if (hit.depth > was.depth + 1e-6) Object.assign(was, hit);
+    });
     this.work += work;
     return work;
   }

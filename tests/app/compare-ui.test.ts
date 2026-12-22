@@ -309,6 +309,51 @@ describe('575차 견주기 탭', () => {
     expect([$('#cmp-at')!.textContent, tabs().filter((t) => t === '견주기').length]).toEqual(['차이 3곳', 1]);
   });
 
+  it('576차: 회전축 각만 다르면 같다고 하지 않는다 — 그때만 연 문서를 각과 함께 한 번 더 읽고, 각을 「앞 → 뒤」로 보인다', async () => {
+    const rot = (a: string): string => A.replace('T2 M6', `T2 M6\nG0 ${a}`);
+    await openDoc(rot('A0.'));
+    choose(rot('A90.'));
+    await settled();
+    // T2의 절삭 둘과 마지막 걸음(끝에서도 본다)
+    expect([status(), [...body().querySelectorAll('.warn-item')].map((b) => b.textContent)]).toEqual(['차이 1곳', ['줄 17T2 · 값만 바뀐 이동 3 · A0 → A90']]);
+    expect([fake.state.opened, fake.state.disposed]).toEqual([['a.nc', 'b.nc', 'a.nc'], 1]);
+    expect(body().textContent).not.toContain('견주지 못한 부분');
+  });
+
+  it('576차: 길이 같아도 못 찾은 프로그램이나 한쪽에만 있는 그리지 않는 줄이 있으면 「같습니다」로 끝내지 않는다', async () => {
+    const call = (n: number): string => A.replace('M30', `M98 P${n}\nM30`);
+    await openDoc(call(1001));
+    choose(call(1002));
+    await settled();
+    expect(status()).toBe('읽은 길은 같습니다. 견주지 못한 부분이 있습니다.');
+    const box = [...body().querySelectorAll('.prop-group')].find((g) => g.textContent!.startsWith('견주지 못한 부분'))!;
+    expect([...box.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['연 문서 · 찾지 못한 프로그램: O1001', '견준 파일 · 찾지 못한 프로그램: O1002', '그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:']);
+    expect([...box.querySelectorAll('.cmp-lines')].map((u) => u.textContent)).toEqual(['−줄 19 M98 P1001', '+줄 19 M98 P1002']);
+    // 부르는 글이 같아도 그 안은 견주지 못했다
+    choose(call(1001), 'c.nc', '다른 파일 고르기');
+    await until(() => fake.state.opened.length === 3 && status().startsWith('읽은 길은'));
+    expect(body().querySelectorAll('.cmp-lines')).toHaveLength(0);
+  });
+
+  it('576차: 글이 같은데 길이 다른 줄은 까닭을 함께 보인다 — 앞 줄의 끝점, 앞에서 정한 좌표계·G90/G91', async () => {
+    const sq = (x: string, set = 'G54'): string => `G90 G21 G17\nT1 M6\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X5. Y0 Z0\nG54 G0 X0 Y0 Z5.\nG1 Z-1. F100\n${set}\nX${x}\nY10.\nX0\nG0 Z5.\nM30\n`;
+    await openDoc(sq('20.'));
+    choose(sq('25.'));
+    await settled();
+    button('다음 차이')!.click();
+    const why = (): string[] => [...$('#cmp-here')!.querySelectorAll('.cmp-why')].map((p) => p.textContent!);
+    expect(why()).toEqual(['줄 9 · 글은 같습니다. 앞 줄의 끝점이 달라진 만큼 함께 옮겨졌습니다.', '줄 10 · 글은 같습니다. 앞 줄의 끝점이 달라져 시작점이 다릅니다.']);
+    choose(sq('20.', 'G55'), 'b.nc', '다른 파일 고르기');
+    await until(() => status() === '차이 1곳' && button('다음 차이') && !why().length);
+    button('다음 차이')!.click();
+    // X20.·X0은 절대 좌표라 좌표계 탓, Y10.·G0 Z5.는 적지 않은 X가 앞 줄에서 이어진 것
+    expect(why()).toEqual(['줄 8, 줄 10 · 글은 같습니다. 앞에서 정한 값(좌표계·G90/G91·평면 등)이 다릅니다. · G54 → G55', '줄 9, 줄 11 · 글은 같습니다. 앞 줄의 끝점이 달라진 만큼 함께 옮겨졌습니다.']);
+    // 길과 각이 함께 다른 자리는 각도 보인다
+    choose(sq('20.', 'G55\nA90.'), 'b.nc', '다른 파일 고르기');
+    await until(() => status() === '차이 1곳' && button('다음 차이') && !why().length);
+    expect(body().querySelector('.warn-item')!.textContent).toMatch(/빠진 이동 4 · 더해진 이동 4 · A0 → A90$/);
+  });
+
   it('판재 가공(이동이 아니라 가공 목록)에는 견주기 단추가 없다', async () => {
     await openDoc('[H\nVERSION="4.0"\n_BSX=600\n_BSY=400\n_BSZ=18\n[001\nL="600"\nB="400"\nD="18"\n<100 \\WerkStck\\\nLA="L"\nBR="B"\nDI="D"\n<102 \\BohrVert\\\nXA="100"\nYA="100"\nTI="12"\nDU="8"\n!\n', 'p.mpr');
     expect(button('다른 프로그램과 견주기…')).toBeUndefined();

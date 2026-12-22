@@ -499,3 +499,209 @@ describe('131차: 실행기는 2,000개가 넘는 급속 사건도 다 보낸다
     expect(sent.at(-1)!.moreEvents).toBeUndefined();
   });
 });
+
+describe('576차: 자루·홀더가 남은 소재에 닿는 이동', () => {
+  const S = gridFor(box(0, 0, -40, 60, 40, 0), 300); // 칸 0.2
+  type Body = Pick<SimTool, 'fluteLen' | 'shankDia' | 'holderAt' | 'holderDia'>;
+  const shank = (fluteLen: number, shankDia: number): Body => ({ fluteLen, shankDia });
+  const holder = (holderAt: number, holderDia: number): Body => ({ holderAt, holderDia });
+  /** [줄 글, 자루 0·홀더 1, 깊이] — 줄은 body의 글 그대로 */
+  const hits = (body: string, tools: Record<number, SimTool>, spec = S, head = 'G21 G17 G90 G54'): [string, number, number][] => {
+    const p = parseGcode(`${head}\n${body}`, { initialPosition: [0, 0, 50] });
+    const text = body.split('\n');
+    return run(p, spec, tools).engine.hits.map((o) => [text[p.moves.line[o.move]! - 1]!.trim(), o.part, Math.round(o.depth * 1000) / 1000]);
+  };
+  const slot = (z: number): string => `T1 M6\nG0 X15 Y20 Z5\nG1 Z${z} F100\nX45 F300\nG0 Z5`;
+
+  it('날 길이보다 깊은 홈을 한 번에 — 자루가 날보다 굵으면 내려갈 때부터, 같거나 가늘면 옆으로 갈 때 닿는다. 물러나는 급속은 다시 알리지 않음', () => {
+    expect(hits(slot(-15), { 1: { ...flat(10), ...shank(10, 12) } })).toEqual([
+      ['G1 Z-15 F100', 0, 5],
+      ['X45 F300', 0, 5],
+    ]);
+    for (const d of [10, 8]) expect(hits(slot(-15), { 1: { ...flat(10), ...shank(10, d) } }), `자루 Ø${d}`).toEqual([['X45 F300', 0, 5]]);
+  });
+
+  it('닿기 직전과 직후(0.1 mm) — 날 길이와 같은 깊이는 닿지 않는다', () => {
+    for (const d of [12, 10, 8]) {
+      const tool = { 1: { ...flat(10), ...shank(10, d) } };
+      expect(hits(slot(-9.9), tool)).toEqual([]);
+      expect(hits(slot(-10), tool)).toEqual([]);
+      expect(hits(slot(-10.0004), tool)).toEqual([]);
+      expect(hits(slot(-10.1), tool).at(-1)).toEqual(['X45 F300', 0, 0.1]);
+    }
+  });
+
+  it('층을 나눠 깊어지는 홈 — 굵은 자루는 날 길이를 넘는 셋째 층부터 벽에 닿고, 같거나 가는 자루는 이미 깎은 자리만 지난다', () => {
+    const layers = `T1 M6\nG0 X15 Y20 Z5\n${[-4, -8, -12, -16].map((z, k) => `G1 Z${z} F100\nX${k % 2 ? 15 : 45} F30${k}`).join('\n')}\nG0 Z5`;
+    expect(hits(layers, { 1: { ...flat(10), ...shank(10, 12) } })).toEqual([
+      ['G1 Z-12 F100', 0, 2],
+      ['X45 F302', 0, 2],
+      ['G1 Z-16 F100', 0, 6],
+      ['X15 F303', 0, 6],
+    ]);
+    for (const d of [10, 8]) expect(hits(layers, { 1: { ...flat(10), ...shank(10, d) } })).toEqual([]);
+  });
+
+  it('홀더가 옆의 높은 턱에 닿는 계단 — 높이와 옆 거리 모두 닿기 직전·직후', () => {
+    // T1(치수 없음)이 X ≤ 30을 -20까지 낮춘 뒤, 턱에서 10 mm 떨어진 X20에 T2로 구멍
+    const step = (z: number): string => `T1 M6\nG0 X0 Y0 Z5\nG1 Z-20 F100\n${[0, 8, 16, 24, 32, 40].map((y, k) => `Y${y}\nX${k % 2 ? 0 : 25}`).join('\n')}\nG0 Z5\nT2 M6\nG0 X20 Y20\nG1 Z${z} F50\nG0 Z5`;
+    const t = (b: Body): Record<number, SimTool> => ({ 1: flat(10), 2: { ...drill(4), ...b } });
+    expect(hits(step(-30), t(holder(25, 40)))).toEqual([['G1 Z-30 F50', 1, 5]]);
+    expect(hits(step(-25), t(holder(25, 40)))).toEqual([]);
+    expect(hits(step(-25.1), t(holder(25, 40)))).toEqual([['G1 Z-25.1 F50', 1, 0.1]]);
+    // 옆으로: 턱까지 10 mm — 반지름 10은 닿지 않고, 칸 둘(0.4 mm)보다 깊은 10.5는 닿는다
+    expect(hits(step(-30), t(holder(25, 20)))).toEqual([]);
+    expect(hits(step(-30), t(holder(25, 21)))).toEqual([['G1 Z-30 F50', 1, 5]]);
+    // 자루와 홀더를 함께: 따로 센다
+    expect(hits(step(-30), t({ ...shank(6, 8), ...holder(25, 40) }))).toEqual([
+      ['G1 Z-30 F50', 0, 4],
+      ['G1 Z-30 F50', 1, 5],
+    ]);
+  });
+
+  it('드릴: 구멍이 날보다 깊어도 같은 굵기의 자루는 제 구멍에 들고, 굵은 자루는 구멍 어귀에 닿는다', () => {
+    const hole = 'T1 M6\nG0 X30 Y20 Z5\nG81 X30 Y20 Z-35 R2 F100\nG80\nG0 Z50';
+    const through = gridFor(box(0, 0, -40, 60, 40, 0), 300);
+    expect(hits(hole, { 1: { ...drill(5), ...shank(30, 5) } }, through)).toEqual([]);
+    expect(hits(hole, { 1: { ...drill(5), ...shank(30, 8) } }, through)).toEqual([['G81 X30 Y20 Z-35 R2 F100', 0, 5]]);
+    // 쪼아 뚫기는 앞서 뚫은 자리를 다시 지난다
+    expect(hits(hole.replace('G81', 'G83').replace('R2', 'R2 Q7'), { 1: { ...drill(5), ...shank(30, 5) } }, through)).toEqual([]);
+    // 날 길이를 원뿔보다 짧게 적어도 제가 깎은 비탈에 닿았다고 하지 않는다
+    expect(hits(hole, { 1: { ...drill(20, 90), ...shank(1, 20) } }, through)).toEqual([]);
+  });
+
+  it('한 이동 안의 차례: 나선·경사로 내려가며 먼저 깎은 자리를 뒤에서 지나는 것은 닿음이 아니다', () => {
+    // 한 바퀴에 10.5 mm 내려가는 나선(날 10): 가장 낮은 높이만 보면 0.5 mm 닿는다고 하지만, 어느 자리든 날이 처음 닿을 때는 10 mm 안쪽이었다
+    const helix = 'T1 M6\nG0 X33 Y20 Z5\nG1 Z0 F100\nG3 X33 Y20 I-3 J0 Z-10.5\nG3 X33 Y20 I-3 J0\nG0 Z5';
+    expect(hits(helix, { 1: { ...flat(10), ...shank(10, 10) } })).toEqual([]);
+    // 굵은 자루는 벽에 닿는다: 내려가는 바퀴와 바닥 바퀴
+    expect(hits(helix, { 1: { ...flat(10), ...shank(10, 12) } }).map((r) => r[2])).toEqual([0.5, 0.5]);
+    // 비스듬히 한 번에 -20까지: 날 앞쪽이 만나는 소재가 날 길이보다 높아지는 데서부터
+    const ramp = 'T1 M6\nG0 X15 Y20 Z0\nG1 X45 Z-20 F100\nG0 Z5';
+    expect(hits(ramp, { 1: { ...flat(10), ...shank(10, 10) } })[0]![2]).toBeCloseTo(10, 0);
+    expect(hits(ramp.replace('Z-20', 'Z-9'), { 1: { ...flat(10), ...shank(10, 10) } })).toEqual([]);
+  });
+
+  it('가파르게 내려가며 옆으로 가면 날이 막 깎고 지나온 작은 기둥에 굵은 자루가 내려앉는다(둘레는 모두 비어 있음)', () => {
+    // 가운데 3 × 2.4 기둥만 남기고 비운 소재. Ø4가 기둥을 -4까지 깎고 X24 Z-24로 — 가장 높이 남는 마디(X18.6, 옆으로 1)를 날이 떠날 때는 X = 18.6 + √3, 자루 아랫면은 -14까지 온다
+    const post = gridFor(box(10, 10, -40, 30, 30, 0), 100);
+    const prog = 'T1 M6\nG0 X13.5 Y13.8 Z5\nG1 Z-30 F100\nX26.5\nY26.2\nX13.5\nY13.8\nG0 Z5\nT2 M6\nG0 X20 Y20\nG1 Z-4 F100\nX24 Z-24\nG0 Z5';
+    const got = hits(prog, { 1: flat(10), 2: { ...flat(4), ...shank(10, 14) } }, post);
+    expect(got.map((r) => r[0])).toEqual(['X24 Z-24']);
+    expect(got[0]![2]).toBeCloseTo(14 - 4 - (20 * (18.6 + Math.sqrt(3) - 20)) / 4, 2);
+    expect(hits(prog, { 1: flat(10), 2: { ...flat(4), ...shank(20, 14) } }, post)).toEqual([]);
+  });
+
+  it('급속도 본다 · 인치 프로그램 · 치수를 적지 않으면 셈도 소재도 전과 같다', () => {
+    const low = 'T1 M6\nG0 X-20 Y20 Z-5\nG1 X5 F100\nG0 X-20\nT2 M6\nG0 X-20 Y20 Z3\nG0 X30\nG0 Z50';
+    expect(hits(low, { 1: flat(10), 2: { ...flat(6), ...holder(1, 30) } })).toEqual([]);
+    expect(hits(low.replace('Z3', 'Z-1'), { 1: flat(10), 2: { ...flat(6), ...shank(30, 6), ...holder(0.5, 30) } }).map((r) => r.slice(0, 2))).toEqual([['G0 X30', 1]]);
+    const inch = gridFor(box(0, 0, -2, 3, 2, 0), 300);
+    const prog = 'T1 M6\nG0 X.75 Y1. Z.2\nG1 Z-.6 F10\nX2.25\nG0 Z.2';
+    expect(hits(prog, { 1: { ...flat(0.5), ...shank(0.5, 0.625) } }, inch, 'G20 G17 G90 G54')).toEqual([
+      ['G1 Z-.6 F10', 0, 0.1],
+      ['X2.25', 0, 0.1],
+    ]);
+    const p = G(slot(-15));
+    const a = run(p, S, { 1: flat(10) });
+    const b = run(p, S, { 1: { ...flat(10), fluteLen: 10 } });
+    expect(a.engine.hits).toEqual([]);
+    expect([b.engine.hits, b.engine.work]).toEqual([[], a.engine.work]);
+    expect(prepareTool({ ...flat(10), fluteLen: 10, holderDia: 40 })).toEqual(prepareTool(flat(10)));
+    const c = run(p, S, { 1: { ...flat(10), ...shank(10, 12), ...holder(12, 40) } });
+    expect(c.engine.hits.length).toBe(4);
+    expect(c.grid.h).toEqual(a.grid.h);
+  });
+
+  it('놓인 각과 셋째 자리 반올림에 답이 갈리지 않는다(호·직선이 섞인 주머니를 층층이)', () => {
+    const pocket = (deg: number): string => {
+      const c = Math.cos((deg * Math.PI) / 180);
+      const s = Math.sin((deg * Math.PI) / 180);
+      const v = (x: number, y: number): [string, string] => [(x * c - y * s).toFixed(3), (x * s + y * c).toFixed(3)];
+      const at = (x: number, y: number): string => {
+        const [a, b] = v(x, y);
+        return `X${(30 + Number(a)).toFixed(3)} Y${(20 + Number(b)).toFixed(3)}`;
+      };
+      const ij = (x: number, y: number): string => v(x, y).map((q, k) => `${'IJ'[k]}${q}`).join(' ');
+      const lap = `G1 ${at(6, -4)} F300\nG3 ${at(8, -2)} ${ij(0, 2)}\nG1 ${at(8, 2)}\nG3 ${at(6, 4)} ${ij(-2, 0)}\nG1 ${at(-6, 4)}\nG3 ${at(-8, 2)} ${ij(0, -2)}\nG1 ${at(-8, -2)}\nG3 ${at(-6, -4)} ${ij(2, 0)}\nG1 ${at(0, -4)}\n${at(0, 0)}`;
+      return `T1 M6\nG0 ${at(0, 0)} Z5\n${[-5, -10, -15].map((z) => `G1 Z${z} F100\n${at(0, -4)}\n${lap}`).join('\n')}\nG0 Z5`;
+    };
+    for (const deg of [0, 7.3, 15, 30, 45, 61.7, 90, 133]) {
+      for (const d of [8, 6]) expect(hits(pocket(deg), { 1: { ...flat(8), ...shank(8, d) } }), `${deg}도 Ø${d}`).toEqual([]);
+      const thick = hits(pocket(deg), { 1: { ...flat(8), ...shank(8, 10) } });
+      // 둘째 층(-10)은 2 mm, 셋째 층(-15)은 7 mm — 첫 층은 없음
+      expect([...new Set(thick.map((r) => r[2]))], `${deg}도`).toEqual([2, 7]);
+      // 층마다 벽을 지나는 줄 아홉 · 가운데 자리의 곧은 절입은 앞 층이 넓혀 닿지 않음
+      expect(thick.length, `${deg}도`).toBe(thick.filter((r) => r[2] === 2).length * 2);
+    }
+  });
+
+  it('재생 자리로 나눠 깎거나 되감아도 처음부터 한 번에 깎은 것과 같다', () => {
+    const p = G(slot(-15));
+    const tools = { 1: { ...flat(10), ...shank(10, 12), ...holder(14, 30) } };
+    const whole = run(p, S, tools).engine.hits;
+    const grid = new HeightGrid(S);
+    const engine = new SimEngine(simMoves(p), grid, () => prepareTool(tools[1]), { maxCheckpoints: 4, checkpointWork: 1 });
+    for (const [move, frac] of [[1, 0.5], [2, 0.3], [2, 0.9], [1, 0.2], [3, 0.5], [2, 0.5], [p.moves.count, 0]] as const) engine.advance({ move, frac });
+    expect(engine.hits.map((h) => [h.move, h.part, +h.depth.toFixed(3)])).toEqual(whole.map((h) => [h.move, h.part, +h.depth.toFixed(3)]));
+    engine.advance({ move: 1, frac: 0.5 });
+    expect(engine.hits).toEqual([]);
+  });
+
+  it('이동을 잘게 나눠 걸음마다 직접 본 것과 같은 이동·같은 깊이(무작위 이동)', () => {
+    let seed = 576;
+    const rnd = (a: number, b: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return a + ((b - a) * seed) / 2147483648;
+    };
+    const spec = gridFor(box(0, 0, -40, 40, 40, 0), 40);
+    const N = 400;
+    let seen = 0;
+    for (let round = 0; round < 12; round++) {
+      const cut = rnd(2.5, 6);
+      const tool: SimTool = { ...(round % 3 ? flat(cut * 2) : ball(cut * 2)), ...shank(rnd(6.5, 14), rnd(6, 20)) };
+      const Re = tool.shankDia! / 2 - 1;
+      const up = tool.fluteLen!;
+      const pts = [[rnd(0, 40), rnd(0, 40), 2]];
+      for (let k = 0; k < 7; k++) {
+        const [x, y] = pts[pts.length - 1]!;
+        const z = -rnd(0, 6 + k * 3);
+        pts.push(k % 3 ? [rnd(0, 40), rnd(0, 40), z] : [x!, y!, z]);
+      }
+      const n = pts.length - 1;
+      const moves: SimMoves = { count: n, kind: new Uint8Array(n).fill(1), points: Float64Array.from(pts.flat()), tool: new Int32Array(n), flags: new Uint16Array(n), arc: new Int32Array(n).fill(-1), arcCenter: new Float64Array(0), arcPlane: new Uint8Array(0), arcSweep: new Float64Array(0) };
+      const engine = new SimEngine(moves, new HeightGrid(spec), () => prepareTool(tool));
+      engine.advance({ move: n, frac: 0 });
+      // 걸음마다: 자루가 덮는 마디의 남은 높이 − 자루 아랫면. 날이 덮은 뒤에는 (처음 높이 − 그때까지 가장 높이 온 날 윗면)과 (깎인 높이)로
+      const h = new Float64Array(41 * 41).fill(0);
+      const shape = prepareTool(tool);
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [pts[i]!, pts[i + 1]!];
+        const h0 = h.slice();
+        const flute = new Float64Array(h.length).fill(-Infinity);
+        let deep = 0;
+        const start = new Float64Array(h.length);
+        for (let q = 0; q <= N; q++) {
+          const [x, y, z] = [0, 1, 2].map((c) => a[c]! + ((b[c]! - a[c]!) * q) / N) as [number, number, number];
+          for (let k = 0; k < h.length; k++) {
+            const d = Math.hypot((k % 41) - x, Math.floor(k / 41) - y);
+            if (d <= cut) {
+              flute[k] = Math.max(flute[k]!, z + up);
+              h[k] = Math.min(h[k]!, Math.max(-40, z + profileAt(shape, d)));
+            }
+            if (d > Re) continue;
+            const over = flute[k] === -Infinity ? h0[k]! - z - up : Math.max(h0[k]! - flute[k]!, h[k]! - z - up);
+            if (!q) start[k] = Math.max(0, over);
+            else if (over > start[k]! + 0.01) deep = Math.max(deep, over);
+          }
+        }
+        const got = engine.hits.find((o) => o.move === i)?.depth ?? 0;
+        if (deep > 0.2 || got > 0.2) {
+          seen++;
+          expect(Math.abs(got - deep), `${round}판 이동 ${i}: ${got} ↔ ${deep}`).toBeLessThan(0.2);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+});

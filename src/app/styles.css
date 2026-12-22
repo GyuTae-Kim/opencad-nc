@@ -1810,8 +1810,8 @@ tr.off td:not(:first-child) {
   background: var(--bg-toolbar);
 }
 /* 575차: 차이를 오가는 줄은 목록을 굴려도 보이게 붙이고, 키보드 초점을 덮지 않게 그 높이(앱이 잰다)만큼 띄워 굴린다.
-   휴대폰 시트(몸통 200px쯤)와 낮은 창에서는 두 프로그램의 줄(226px까지)이 목록을 다 덮으므로 붙이지 않는다 */
-@media (min-width: 760px) and (min-height: 500px) {
+   휴대폰 시트(몸통 200px쯤)와 낮은 창에서는 두 프로그램의 줄과 까닭(300px까지 — 576차)이 목록을 다 덮으므로 붙이지 않는다 */
+@media (min-width: 760px) and (min-height: 660px) {
   .cmp-nav {
     position: sticky;
     top: -4px;
@@ -1844,6 +1844,9 @@ tr.off td:not(:first-child) {
 }
 .cmp-lines .tx {
   font-family: var(--mono);
+}
+.hint.cmp-why {
+  margin: 2px 0 0;
 }
 .warn-item[aria-current='true'] {
   background: var(--accent-soft);
@@ -2369,7 +2372,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 /* 558차: 일본어 「フラットエンドミル」의 끝 글자가 고름 칸 화살표에 가렸다(9.5em) — 칸을 넓힌 만큼 여백 3px와 수 칸의 줄어듦(5.2 → 4.6em까지)으로 표 폭을 지킨다 */
 table.sim-tools th,
-table.sim-tools td {
+table.sim-tools td,
+table.sim-bodies th,
+table.sim-bodies td {
   padding-inline: 3px;
 }
 table.sim-tools .select.small {
@@ -2379,17 +2384,29 @@ table.sim-tools .select.small {
 table.sim-tools td.dim {
   white-space: normal;
 }
-table.sim-tools .sim-num .num-input {
+table.sim-tools .sim-num .num-input,
+table.sim-bodies .sim-num .num-input {
   width: 100%;
   min-width: 4.6em;
   max-width: 5.2em;
 }
 /* 560차: 받지 않은 값의 글(num-err)이 한 줄로 칸을 넓혀 출처 칸이 접히거나 패널 밖으로 나갔다 — 열 폭에 들지 않게(폭 0, 칸만큼 늘림) 칸 안에서 줄을 바꾼다 */
-table.sim-tools .num-err {
+table.sim-tools .num-err,
+table.sim-bodies .num-err {
   width: 0;
   min-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* 576차: 자루·홀더 치수 표 — 수 칸 넷이 좁은 패널에 들게 머리 글은 줄을 바꾼다 */
+table.sim-bodies th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+table.sim-bodies th:first-child,
+table.sim-bodies td:first-child {
+  min-width: 2.8em;
 }
 
 /* 296차(WCAG 2.3.3 — 움직임 줄이기): OS·브라우저의 「동작 줄이기」(prefers-reduced-motion: reduce)를 켠 사용자에게도 읽는 중 진행 막대가 0.18초씩 미끄러졌다 —

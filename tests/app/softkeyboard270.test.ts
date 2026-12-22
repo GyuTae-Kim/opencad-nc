@@ -377,6 +377,8 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
       'T2 지름 · number · decimal · 0 · - · - · - · -',
       'T3 지름 · number · decimal · 0 · - · - · - · -',
       'T3 끝 각(도) · number · decimal · 0 · - · - · - · -',
+      // 576차: 자루·홀더 치수 표
+      ...['T1', 'T2', 'T3'].flatMap((t) => ['날 길이', '자루 지름', '홀더까지', '홀더 지름'].map((k) => `${t} ${k} · number · decimal · 0 · - · - · - · -`)),
     ]);
 
     // 자판 꼴 ↔ 받는 부호: 소수 자판 칸에 「-3」(다른 자판·붙여 넣기)은 받지 않는 값(aria-invalid·받는 꼴 글), 기본 숫자 자판 칸은 받는다
@@ -390,7 +392,7 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
       const got = inv === 'true' ? 'reject' : 'accept';
       if (got !== want || (want === 'reject' && said !== msg)) bad.push(`${label}: ${el.getAttribute('inputmode') ?? '기본'} 자판인데 -3 ${got} (${said})`);
     };
-    for (const label of ['T1 지름', 'T2 지름', 'T3 지름', 'T3 끝 각(도)']) await sign(label, 'reject', POS);
+    for (const label of ['T1 지름', 'T2 지름', 'T3 지름', 'T3 끝 각(도)', 'T1 날 길이', 'T2 홀더 지름']) await sign(label, 'reject', POS);
     await sign('X 범위 — 최소', 'accept');
     await until(() => simDone(api));
     await quiet();

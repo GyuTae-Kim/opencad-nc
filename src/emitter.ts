@@ -539,6 +539,9 @@ export class NcEmitter {
   protected latheMode = false;
   /** 회전축 낱말을 보았음 */
   protected sawRotary = false;
+  /** 576차: 회전축 낱말 기록(NcProgram.turns — 옵션 turns일 때만 배열)과 그 각. 감기를 켜지 않아도, 공구 끝점 제어 동안에도 적는다 */
+  protected turnLog: number[] | null = null;
+  protected readonly turnAt = [0, 0, 0];
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -1461,6 +1464,12 @@ export class NcEmitter {
 
   // ───────────────────────── 회전축 감기 ─────────────────────────
 
+  /** 회전축 낱말 하나 이상을 적는다: v = 축마다 새 각(적지 않은 축은 undefined). 코드 10·52는 원점만 바꿔 지금 각은 그대로 */
+  protected logTurn(v: readonly (number | undefined)[], code = 0): void {
+    this.turnLog!.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
+    if (code !== 10 && code !== 52) for (let k = 0; k < 3; k++) this.turnAt[k] = v[k] ?? this.turnAt[k]!;
+  }
+
   /** 회전축 감기를 켠다(해석 시작 전에) */
   protected setRotary(o: NcRotaryOptions): void {
     const ax = new Int8Array(3);
@@ -2190,6 +2199,7 @@ export class NcEmitter {
     if (this.hLengths.length) prog.hLengths = this.hLengths;
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
+    if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();
     const splines = this.splineTable.finish();

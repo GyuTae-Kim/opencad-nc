@@ -141,7 +141,7 @@ const TABLE: readonly Entry[] = [
   { n: 6, sel: '.code-search input', what: '코드 찾기 칸(자리 글 앞 조각 「찾기」 ⊂ 「코드에서 찾기」)', how: '담음', part: 'front' },
   { n: 7, sel: 'label.prop-row select, label.prop-row input', what: '설정 줄 고르기·숫자 칸(감싼 라벨 글)', how: '담음', part: 'whole' },
   { n: 8, sel: '.prop-row .xyz-input input, .prop-row .sim-pair input, .prop-row .sim-pair select', what: '설정 줄의 여러 칸(줄 이름의 칸 몫 조각 — 축·최소·최대·노즈 R·방향)', how: '담음', part: 'piece' },
-  { n: 9, sel: 'table.sim-tools select, table.sim-tools input', what: '깎기 공구 표 칸(열 머리 — 종류·지름·모서리 R·끝 각)', how: '담음', part: 'piece' },
+  { n: 9, sel: 'table.sim-tools select, table.sim-tools input, table.sim-bodies input', what: '깎기 공구 표 칸(열 머리 — 종류·지름·모서리 R·끝 각 · 576차 자루·홀더 치수 넷)', how: '담음', part: 'piece' },
 ];
 
 /**

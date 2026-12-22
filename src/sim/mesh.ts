@@ -82,6 +82,34 @@ export interface PlainArrays {
   indices: Uint32Array;
 }
 
+/**
+ * 576차: 자루·홀더가 닿은 자리 표시 — 꼭지가 닿은 점을 찌르는 네모뿔(높이 지도라 그 위는 늘 비어 가려지지 않는다). 색만이 아니라 모양으로도 알아보게.
+ * 가까운 자리(폭 size 안)는 가장 깊은 것 하나로 묶는다 — 닿은 줄이 아주 많아도 표시가 소재를 덮거나 끝없이 늘지 않는다
+ */
+export function hitPins(at: readonly { at: readonly [number, number, number]; depth: number }[], origin: readonly [number, number, number], size: number): { positions: Float32Array; indices: Uint32Array; edges: Float32Array } {
+  const best = new Map<string, (typeof at)[number]>();
+  for (const p of at) {
+    const k = `${Math.floor((p.at[0] - origin[0]) / size)}/${Math.floor((p.at[1] - origin[1]) / size)}`;
+    const cur = best.get(k);
+    if (!cur || p.depth > cur.depth) best.set(k, p);
+  }
+  const n = best.size;
+  const positions = new Float32Array(n * 15);
+  const indices = new Uint32Array(n * 18);
+  const edges = new Float32Array(n * 48);
+  const w = size / 2;
+  let i = 0;
+  for (const { at: p } of best.values()) {
+    const [x, y, z] = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
+    const v = [x, y, z, x - w, y - w, z + 3 * size, x + w, y - w, z + 3 * size, x + w, y + w, z + 3 * size, x - w, y + w, z + 3 * size];
+    positions.set(v, i * 15);
+    indices.set([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4, 1, 2, 3, 1, 3, 4].map((k) => k + i * 5), i * 18);
+    edges.set([0, 1, 0, 2, 0, 3, 0, 4, 1, 2, 2, 3, 3, 4, 4, 1].flatMap((k) => v.slice(k * 3, k * 3 + 3)), i * 48);
+    i++;
+  }
+  return { positions, indices, edges };
+}
+
 /** 원점: 소재 윗면 가운데 */
 export function gridOrigin(g: HeightGrid): [number, number, number] {
   const s = g.spec;

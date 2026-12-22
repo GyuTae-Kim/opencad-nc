@@ -7,12 +7,14 @@
  * 2. 열쇠: 공구 · 급속/절삭 · 시작점 · 끝점 · 호면 1/2·1/4 자리의 점(원 하나가 정해진다)과 바퀴 수. 점은 mm로 바꿔 허용치 안이면 같은 번호(`Points`).
  * 3. 차례 맞춤(`align`): 공통 앞뒤를 자르고, 한 번씩만 나오는 열쇠로 나누고(가장 긴 늘어나는 차례), 작은 자리는 최소 편집(Myers O(ND)).
  * 4. 남은 것끼리 한 번 더 맞춰 자리만 옮긴 이동을 가르고, 맞은 걸음은 이송·회전수·보정·냉각을 견준다.
+ * 5. 회전축 각(576차, `turnsOf`): 길은 직선 축만 지나므로 각만 다른 프로그램이 「같음」으로 나왔다 — 절삭 걸음마다(그리고 끝에서) 그때의 각과, 앞 절삭 뒤에 거친 각들을 견준다.
+ * 6. 길에 들지 않는 줄(`unreadLines`): 그리지 않거나 어림했다고 알린 줄 가운데 한쪽에만 있는 것 — 있으면 부르는 쪽이 「같음」이라고 하지 않는다.
  *
  * 셈의 크기: 이동 수를 n = nA + nB라 하면 점·열쇠 번호 매기기 O(n)(해시), 차례 맞춤 O(n log n)(나누기 한 겹마다 O(n), 겹은 `DEPTH`까지),
  * 나눌 열쇠가 없는 자리(같은 길을 되풀이하는 프로그램)는 길이 m인 자리에 O(m · `CAP`). 기억은 이동마다 O(1). 잘라 내거나 거절하는 크기는 없다 —
  * 제너레이터가 `CHUNK` 걸음마다 쉬어 부르는 쪽(app/compare-ui.ts)이 화면을 막지 않게 나눠 돌린다.
  */
-import type { NcBentArcs, NcTool } from './model';
+import type { NcBentArcs, NcTool, NcWarningItem } from './model';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_CSS, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from './model';
 
 /** 견줄 한쪽(app/protocol.ts NcPayload가 이 꼴이다) */
@@ -36,6 +38,8 @@ interface ComparePath {
   };
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   bentArcs?: NcBentArcs;
+  /** 회전축 낱말(NcProgram.turns). 양쪽 모두 이렇게 읽었을 때만 견준다 */
+  turns?: Float64Array;
   tools: readonly NcTool[];
 }
 
@@ -52,6 +56,10 @@ const POINT_TOL = 0.00005;
 const MIXED_TOL = 0.0013;
 /** 호가 벌어진 거리 허용치(mm): R로 적은 호와 I·J로 적은 호의 중심 반올림(0.001 mm의 반) */
 const ARC_TOL = 0.0005;
+/** 회전축 각(도): 셋째 자리로 반올림한 값까지 */
+const TURN_TOL = 0.00051;
+/** NcProgram.turns의 칸 수 */
+const TURN_ROW = 5;
 /** 한 직선으로 이어졌는지(mm — 셈 오차만) */
 const LINE_TOL = 1e-6;
 
@@ -177,6 +185,9 @@ export interface Steps {
   arcs: Float64Array;
   /** 길이(mm) */
   length: Float64Array;
+  /** 걸음이 끝날 때의 회전축 각(PathCompare.angles의 번호)과 앞 절삭 뒤에 거친 각들(PathCompare.via의 번호) — 어느 쪽이든 회전축 낱말이 있을 때만 */
+  turn?: Int32Array;
+  via?: Int32Array;
 }
 
 const ARC_ROW = 7;
@@ -245,6 +256,21 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
   const bent = p.bentArcs;
   let bi = 0;
   const q = [0, 0, 0];
+  // 576차: 회전축이 도는 자리에서는 이어진 절삭도 나눈다(걸음마다 각이 하나 — 같은 직선이라도 도는 자리가 다르면 다른 가공이다)
+  const t = p.turns;
+  const now = [0, 0, 0];
+  let ti = 0;
+  const turned = (i: number): boolean => {
+    let r = false;
+    for (; t && ti < t.length && t[ti]! <= i; ti += TURN_ROW)
+      for (let k = 0; k < 3; k++) {
+        const v = t[ti + 1 + k]!;
+        if (Number.isNaN(v) || (!t[ti + 4] && Math.abs(v - now[k]!) <= 1e-9)) continue;
+        now[k] = v;
+        r = true;
+      }
+    return r;
+  };
   for (let i = 0; i < m.count; i++) {
     if (!(i % CHUNK)) yield;
     const cut = m.kind[i] === MOVE_RAPID ? 0 : 1;
@@ -263,7 +289,7 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
     const e = [at(i, 0), at(i, 1), at(i, 2), at(last + 1, 0), at(last + 1, 1), at(last + 1, 2)];
     const chord = Math.hypot(e[3]! - e[0]!, e[4]! - e[1]!, e[5]! - e[2]!);
     const k = s.n - 1;
-    const tool = k >= 0 && m.tool[s.last[k]!] === m.tool[i] && s.cut[k] === cut;
+    const tool = !(turned(i) && cut) && k >= 0 && m.tool[s.last[k]!] === m.tool[i] && s.cut[k] === cut;
     if (c && c[6]) {
       const r = arcAt(e, 0, c, 0, 0, q);
       const rise = (e[3]! - e[0]!) * c[3]! + (e[4]! - e[1]!) * c[4]! + (e[5]! - e[2]!) * c[5]!;
@@ -320,6 +346,70 @@ function* pathSteps(p: ComparePath): Generator<void, Steps> {
     push(i, last, cut, e, null, chord);
   }
   return s;
+}
+
+/**
+ * 576차: 걸음마다 회전축 각. 처음 각은 0도로 본다(감기와 같게 — 정한 것). 돌지 않는 G92·G52·G10의 회전축 값은 거친 것에 글로 넣는다.
+ * 각만 도는 블록은 이동이 아니라 다음 절삭 걸음에(뒤에 절삭이 없으면 마지막 걸음에) 붙는다. 한 방향으로 나눠 돈 것(A45 뒤 A90)은 한 번에 돈 것과 같다
+ */
+function* turnsOf(p: ComparePath, s: Steps, angles: Points, via: string[], viaId: Map<string, number>): Generator<void> {
+  const t = p.turns ?? new Float64Array(0);
+  const turn = (s.turn = new Int32Array(s.n));
+  const past = (s.via = new Int32Array(s.n));
+  const now = [0, 0, 0];
+  let id = angles.id(0, 0, 0);
+  /** 마지막으로 방향이 바뀐 각 */
+  let was = id;
+  let seen: (number | string)[] = [];
+  let q = 0;
+  for (let i = 0; i < s.n; i++) {
+    if (!(i % CHUNK)) yield;
+    const end = i === s.n - 1 ? Infinity : s.last[i]!;
+    for (; q < t.length && t[q]! <= end; q += TURN_ROW) {
+      const v = [t[q + 1]!, t[q + 2]!, t[q + 3]!];
+      const code = t[q + 4]!;
+      if (code) seen.push(`G${code}${v.map((x, k) => (Number.isNaN(x) ? '' : ` ${'ABC'[k]}${deg(x)}`)).join('')}`);
+      if (code === 10 || code === 52) continue;
+      for (let k = 0; k < 3; k++) if (!Number.isNaN(v[k]!)) now[k] = v[k]!;
+      const to = angles.id(now[0]!, now[1]!, now[2]!);
+      if (to !== id && !code) {
+        if (seen[seen.length - 1] === id && along(angles.xyz, was, id, to)) seen.pop();
+        else was = id;
+        seen.push(to);
+      }
+      id = to;
+    }
+    turn[i] = id;
+    if (!s.cut[i] && i < s.n - 1) continue;
+    if (seen[seen.length - 1] === id) seen.pop();
+    if (seen.length) {
+      const key = seen.join(' ');
+      if (!viaId.has(key)) viaId.set(key, via.push(key) - 1);
+      past[i] = viaId.get(key)!;
+      seen = [];
+    }
+  }
+}
+/** a → b → c가 한 방향으로 곧게 도는가 */
+function along(p: Float64Array, a: number, b: number, c: number): boolean {
+  const u = [0, 1, 2].map((k) => p[b * 3 + k]! - p[a * 3 + k]!);
+  const v = [0, 1, 2].map((k) => p[c * 3 + k]! - p[b * 3 + k]!);
+  const n = Math.hypot(u[0]!, u[1]!, u[2]!) * Math.hypot(v[0]!, v[1]!, v[2]!);
+  return n > 0 && u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]! >= n * (1 - 1e-9);
+}
+const deg = (v: number): string => String(+v.toFixed(3) || 0);
+
+/** 걸음 i의 회전축 글: 거친 각들과 끝 각(「A90 C0」 — 어느 한쪽이라도 적은 축만). end면 끝 각만 */
+export function turnText(c: PathCompare, side: 0 | 1, i: number, end = false): string {
+  const s = side ? c.b : c.a;
+  if (!s.turn) return '';
+  const p = c.angles.xyz;
+  const at = (id: number): string => ['A', 'B', 'C'].flatMap((n, k) => (c.axes & (1 << k) ? [n + deg(p[id * 3 + k]!)] : [])).join(' ');
+  if (end) return at(s.turn[i]!);
+  // 거친 각은 번호(숫자)나 G 코드 글(G92 A0) — 많으면 처음과 끝만
+  const list = (c.via[s.via![i]!]!.match(/G\d+(?: [ABC]-?[\d.]+)*|\d+/g) ?? []).map((w) => (w[0] === 'G' ? w : at(+w)));
+  if (list.length > 3) list.splice(1, list.length - 2, '…');
+  return [...list, at(s.turn[i]!)].join(', ');
 }
 
 /** 0 … n − 1 가운데 keep인 자리 */
@@ -501,6 +591,8 @@ export const DIFF_SPINDLE = 2;
 export const DIFF_COMP = 4;
 export const DIFF_LENGTH = 8;
 export const DIFF_COOLANT = 16;
+/** 회전축 각(576차) */
+export const DIFF_TURN = 32;
 
 /** 차이 하나의 칸: 종류(ONLY·MOVED·CHANGED), A 걸음 [a0, a1), B 걸음 [b0, b1), 그 안 A·B의 걸음 수, 다른 값, 그 값을 처음 본 이동(A·B) */
 export const PLACE_ROW = 10;
@@ -530,6 +622,10 @@ export interface PathCompare {
   tools: ToolDiff[];
   /** 끝점 허용치(mm) */
   tol: number;
+  /** 회전축 각의 표(A·B·C 도), 거친 각들의 글(0 = 없음), 나온 축 비트(turnText) */
+  angles: Points;
+  via: string[];
+  axes: number;
 }
 
 /** 공구의 열쇠: 이름만 있는 공구(Heidenhain·Siemens의 100000번부터 — 나온 차례로 매긴 번호)는 이름 */
@@ -574,6 +670,17 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
     }
     return out;
   };
+  const angles = new Points(TURN_TOL);
+  const via = [''];
+  let axes = 0;
+  if (pa.turns || pb.turns) {
+    const ids = new Map([['', 0]]);
+    for (const [p, s] of [[pa, a], [pb, b]] as const) {
+      yield* turnsOf(p, s, angles, via, ids);
+      const t = p.turns;
+      for (let q = 0; t && q < t.length; q += TURN_ROW) for (let k = 0; k < 3; k++) if (!Number.isNaN(t[q + 1 + k]!)) axes |= 1 << k;
+    }
+  }
   const ka = yield* number(pa, a);
   const kb = yield* number(pb, b);
   const match = new Int32Array(a.n).fill(-1);
@@ -600,7 +707,7 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
   }
   yield;
 
-  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol };
+  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol, angles, via, axes };
   const add = (r: readonly number[]): number => {
     const at = res.count++ * PLACE_ROW;
     if (at + PLACE_ROW > res.places.length) {
@@ -676,6 +783,7 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
   /** 이어지는 값 차이의 자리(places 자리)와 그 꼴 */
   let open = -1;
   let sign = '';
+  let turned = '';
   for (let i = 0; i <= a.n; ) {
     if (!(i % CHUNK)) yield;
     const i0 = i;
@@ -690,7 +798,9 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
     if (diff(a, i, b, to, hit)) {
       stateA[i] = stateB[to] = CHANGED;
       res.changed++;
-      const s = signature(pa, pb, hit);
+      // 각이 이동마다 바뀌는 자리(동시 가공)는 각의 값이 달라도 한 자리로 묶는다
+      if (hit[0] & DIFF_TURN && !(open >= 0 && res.places[open + 2] === i && (a.turn![i] !== a.turn![i - 1] || b.turn![to] !== b.turn![to - 1]))) turned = `${a.turn![i]}|${b.turn![to]}|${a.via![i]}|${b.via![to]}`;
+      const s = signature(pa, pb, hit) + (hit[0] & DIFF_TURN ? turned : '');
       if (open >= 0 && s === sign) {
         res.places[open + 2] = i + 1;
         res.places[open + 4] = to + 1;
@@ -749,17 +859,18 @@ function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: 
     return Math.hypot(m.points[x * 3 + 3]! - m.points[x * 3]!, m.points[x * 3 + 4]! - m.points[x * 3 + 1]!, m.points[x * 3 + 5]! - m.points[x * 3 + 2]!);
   };
   return (a, i, b, j, out) => {
-    out[0] = 0;
-    if (!a.cut[i]) return 0;
+    // 회전축 각은 절삭 걸음과 두 프로그램의 마지막 걸음에서(급속은 도는 차례만 다를 수 있다)
+    const turn = a.turn && (a.cut[i] || (i === a.n - 1 && j === b.n - 1)) && (a.turn[i] !== b.turn![j] || a.via![i] !== b.via![j]) ? DIFF_TURN : 0;
+    out[0] = turn;
+    out[1] = a.first[i]!;
+    out[2] = b.first[j]!;
+    if (!a.cut[i]) return turn;
     const x1 = a.last[i]!;
     const y1 = b.last[j]!;
     let x = a.first[i]!;
     let y = b.first[j]!;
     if (x === x1 && y === y1) {
-      out[0] = bits(x, y);
-      out[1] = x;
-      out[2] = y;
-      return out[0];
+      return (out[0] |= bits(x, y));
     }
     let ta = 0;
     let tb = 0;
@@ -773,7 +884,7 @@ function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: 
       const to = Math.min(ea, eb);
       if (to - at > 1e-9) {
         const r = bits(x, y);
-        if (r && !out[0]) (out[1] = x), (out[2] = y);
+        if (r && out[0] === turn) (out[1] = x), (out[2] = y);
         out[0] |= r;
         at = to;
       }
@@ -820,6 +931,73 @@ function toolDiffs(pa: ComparePath, pb: ComparePath): ToolDiff[] {
   }
   for (const u of other.values()) if (u.moveCount) out.push({ b: u });
   return out;
+}
+
+/** 견줄 때 글이 같은지(줄 번호·빈칸·주석·소수점 꼴·낱말 차례는 보지 않는다). 부르기의 괄호(CYCLE800(…))는 주석이 아니다 */
+export function plainLine(text: string): string {
+  const t = text.toUpperCase().replace(/;.*$/, '').replace(/([A-Z_]{2,}\d*)?\([^)]*\)/g, (m, call?: string) => (call ? m : '')).replace(/^\s*\/?\s*N?\d+(?=\s|[A-Z])/, '');
+  return (t.match(/[A-Z_"$#]+[^A-Z_"$#]*/g) ?? []).map((w) => w.replace(/\s+/g, '').replace(/\+?(-?)(\d*\.\d*|\d+)/g, (m, s: string, n: string) => (n === '.' ? m : s + Number(n)))).sort().join(' ').trim();
+}
+
+/** 해석이 「회전축은 무시함」이라고 알린 줄은 각을 따로 견주므로 뺀다 */
+const TURN_NOTE = '회전축(A·B·C)은 무시함';
+
+/**
+ * 576차: 그리지 않거나 어림했다고 해석이 알린 줄 가운데 한쪽에만 있는 것(plainLine으로 견주어, 같은 글이 여러 줄이면 줄 수까지). 길에 들지 않아 「같음」으로 보이던 차이다.
+ * line(side, l) = 그 줄의 글. 줄이 없는 알림(파일 전체에 대한 것)은 보지 않는다. 알린 줄 수 w에 대해 O(w)
+ */
+export function* unreadLines(warn: readonly [readonly NcWarningItem[], readonly NcWarningItem[]], line: (side: 0 | 1, l: number) => string): Generator<void, [number[], number[]]> {
+  const count = new Map<string, number>();
+  const texts: [number, string][][] = [[], []];
+  let n = 0;
+  for (const side of [0, 1] as const) {
+    const lines = new Set<number>();
+    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) lines.add(l);
+    for (const l of [...lines].sort((x, y) => x - y)) {
+      if (!(++n % 1024)) yield;
+      const t = plainLine(line(side, l));
+      texts[side]!.push([l, t]);
+      count.set(t, (count.get(t) ?? 0) + (side ? -1 : 1));
+    }
+  }
+  // 한쪽에 k개 더 많으면 그쪽의 마지막 k줄
+  const only = (side: 0 | 1): number[] => {
+    const out: number[] = [];
+    for (const [l, t] of texts[side]!.reverse()) {
+      const k = (count.get(t) ?? 0) * (side ? -1 : 1);
+      if (k <= 0) continue;
+      count.set(t, (k - 1) * (side ? -1 : 1));
+      out.push(l);
+    }
+    return out.reverse();
+  };
+  return [only(0), only(1)];
+}
+
+/** 글이 같은데 길이 다른 까닭: 시작점만 다름 · 시작점이 달라진 만큼 끝점도 · 끝점이 다름(앞에서 정한 값) */
+export const WHY_START = 1;
+export const WHY_CARRY = 2;
+export const WHY_MODE = 3;
+
+/** 축 낱말(증분 IX · Siemens X=IC(…)) */
+const AXIS_WORD = [/(?:^|[^A-Z])(I?)X(?:\s*=\s*(IC)\()?/i, /(?:^|[^A-Z])(I?)Y(?:\s*=\s*(IC)\()?/i, /(?:^|[^A-Z])(I?)Z(?:\s*=\s*(IC)\()?/i];
+
+/**
+ * 576차: 글이 같은 두 줄의 끝점(시작 xyz·끝 xyz, mm)이 다른 까닭(같으면 0). 끝점이 다른 축이 모두 줄에 적지 않은 축이거나 증분(inc = 두 줄 모두 G91, 낱말로는 IX·X=IC())으로
+ * 시작점만큼 옮겨진 축이면 앞 줄에서 온 것이고, 그 밖은 앞에서 정한 값(좌표계·G90/G91·평면 …)이다 — 절대 좌표로 적은 축은 앞 줄이 달라도 같은 자리로 간다
+ */
+export function whyMoved(a: readonly number[], b: readonly number[], tol: number, text: string, inc = false): number {
+  const d = a.map((v, k) => b[k]! - v);
+  const far = (k: number): boolean => Math.abs(d[k]!) > tol;
+  const start = far(0) || far(1) || far(2);
+  if (!far(3) && !far(4) && !far(5)) return start ? WHY_START : 0;
+  if (!start) return WHY_MODE;
+  const from = [0, 1, 2].every((k) => {
+    if (!far(k + 3)) return true;
+    const w = AXIS_WORD[k]!.exec(text.replace(/;.*$/, ''));
+    return !w || ((inc || !!w[1] || !!w[2]) && Math.abs(d[k + 3]! - d[k]!) <= 2 * tol);
+  });
+  return from ? WHY_CARRY : WHY_MODE;
 }
 
 /** 걸음의 선분(그리기)을 out에 이어 적는다 — 호는 각도 5도보다 잘게(큰 호는 벌어짐 0.02 mm 안) */

@@ -529,6 +529,8 @@ const REGEXES: Record<string, readonly string[]> = {
   'src/gcode.ts': ['END${m}', '${L}'],
   // 572차: PLANE 블록의 값 이름(고정 — SPA·EULPR·BX·P1X …)
   'src/heidenhain.ts': ['P0?${k}', '|\\\\s)${k}', '^${letter}'],
+  // 576차: 공구 주석의 낱말 표를 모으는 도우미(넣는 글은 이 파일의 상수뿐 — 주석 글은 넣지 않는다)
+  'src/model.ts': ["new RegExp(s, 'i')"],
 };
 /** ④ 글을 코드로 돌리는 꼴·마크업 해석기 — 0 */
 const EXEC = /new Function\(|\beval\(|set(?:Timeout|Interval)\(\s*['"`]|srcdoc|document\.write|createContextualFragment|DOMParser/;
@@ -559,7 +561,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 6(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 7(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 23 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

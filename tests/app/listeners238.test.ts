@@ -465,6 +465,8 @@ const SITES: readonly Site[] = [
   { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.addEventListener('visibilitychange', end);", when: '누름마다 — 짝 떼기 있음(end)' },
   { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.removeEventListener('visibilitychange', end);", when: '떼기(end)' },
   { row: 'D7', file: `${A}sim.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', this.resume, { once: true });", when: '숨은 동안 시간이 된 기다림만(once — 같은 함수 resume)' },
+  // 576차: 깎기 탭 숫자 칸을 나가는 중인지(키·누름·떼기 — 잡기 단계, 적기만). SimView는 앱에 하나(한 번 만들고 지우지 않음)
+  { row: 'D10', file: `${A}sim.ts`, line: "for (const t of ['keydown', 'pointerdown', 'pointerup', 'pointercancel']) document.addEventListener(t, this.leaving, true);", when: '앱 한 번(SimView 생성자)' },
   // 273차: 다른 탭이 바꾼 기계·읽기 설정·깎기 공구 표·보기 설정을 따라가는 storage 듣기(tests/app/twotabs273)
   { row: 'W11', file: `${A}app.ts`, line: "window.addEventListener('storage', (e) => {", when: '앱 한 번(생성자)' },
   // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(stampRecent — 줄은 그대로, tests/app/recenttime362)
@@ -491,7 +493,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
   // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
   // 574차: 「깎은 모양 STL로 저장」 click(탭 몸통과 함께 사라짐) 21 → 22
-  [`${A}sim.ts`]: 22,
+  // 576차: 자루·홀더 치수 칸 change·닿은 줄 click(탭 몸통과 함께 사라짐) 22 → 24
+  [`${A}sim.ts`]: 24,
   // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
   [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
@@ -551,13 +554,14 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     const count = (re: RegExp): number => SITES.filter((s) => re.test(s.line)).reduce((a, s) => a + (s.n ?? 1), 0);
     // (574차: 표 CSV·깎은 모양 STL 저장 단추 — 그 밖 panel-info.ts 하나·sim.ts 하나, 158 → 160)
     // (575차: 견주기 — 그 밖 panel-info.ts 둘·compare-ui.ts 넷, 160 → 166)
-    expect(adds).toBe(166);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(166);
+    // (576차: 깎기 탭 — 문서 듣개 한 줄 D10·그 밖 sim.ts 둘, 166 → 169·문서 9 → 10)
+    expect(adds).toBe(169);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(169);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 9, 8, 2, 5, 2, 9]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([12, 10, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글)
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(47);
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(48);
   });
 });

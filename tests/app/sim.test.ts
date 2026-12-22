@@ -74,6 +74,13 @@ const fake = vi.hoisted(() => {
       this.meshEdits.push(m);
       return true;
     }
+    /** 코어 removeMesh처럼: 그 그물만 뺀 새 장면 객체 */
+    removeMesh(id: string): boolean {
+      const s = this.current;
+      if (!s?.meshes.some((m) => m.id === id)) return false;
+      this.current = { ...s, meshes: s.meshes.filter((m) => m.id !== id) };
+      return true;
+    }
     getCamera(): object {
       return { cam: 1 };
     }
@@ -1392,6 +1399,145 @@ describe('깎기 탭', () => {
     expect(root.querySelector('.panel-body')!.textContent).toContain('… 1,805개 더 보기');
   });
 
+  it('576차: 자루·홀더 치수를 적은 공구만 닿는 줄을 알리고(누르면 그 줄로) 3D에 뿔을 세운다 — 지우면 줄·뿔이 사라지고, 기억은 mm라 인치 문서에서 환산', async () => {
+    const { app, root } = makeApp();
+    const text = ['G21 G90 G17', 'T1 M6 (T1 D=10. FLAT END MILL)', 'G0 X-20 Y0 Z5', 'G1 Z-8 F100', 'G1 X20', 'G1 Z-16', 'G1 X-20', 'G0 Z5', 'T2 M6 (T2 D=6. FLAT END MILL)', 'G0 X0 Y12', 'G1 Z-2', 'G0 Z5', 'M30'].join('\n');
+    await open(app, 'deep.nc', text);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await api.setSim(true, { stock: { min: [-40, -30, -30], max: [40, 30, 0] } });
+    await until(settled);
+    const panel = (): HTMLElement => root.querySelector('.panel-body')!;
+    const cell = (l: string): HTMLInputElement => panel().querySelector(`table.sim-bodies input[aria-label="${l}"]`)!;
+    const put = async (l: string, v: string): Promise<void> => {
+      const el = cell(l);
+      el.value = v;
+      el.dispatchEvent(new Event('change'));
+      await until(settled);
+    };
+    const heads = (): (string | null)[] => [...panel().querySelectorAll('h3')].map((e) => e.textContent).filter((t) => t!.startsWith('자루·홀더가'));
+    const items = (): string[] => [...panel().querySelectorAll('.warn-item')].map((e) => e.textContent!);
+    const pins = (): boolean => (FakeViewer().current?.meshes ?? []).some((m) => m.id === 'sim-hits');
+    // 치수가 없으면 칸은 모두 비고(짐작한 값 없음) 묶음도 뿔도 없다
+    expect([...panel().querySelectorAll('table.sim-bodies thead th')].map((e) => e.textContent)).toEqual(['번호', '날 길이(mm)', '자루 지름(mm)', '홀더까지(mm)', '홀더 지름(mm)']);
+    expect([...panel().querySelectorAll<HTMLInputElement>('table.sim-bodies input')].map((e) => e.value)).toEqual(Array(8).fill(''));
+    expect([heads(), pins(), api.state.sim!.bodyHits]).toEqual([[], false, 0]);
+    // 짝의 하나만으로는 보지 않는다
+    await put('T1 날 길이', '12');
+    expect(heads()).toEqual([]);
+    await put('T1 자루 지름', '14');
+    await until(() => pins() && items().length === 2);
+    expect(heads()).toEqual(['자루·홀더가 소재에 닿음 2곳']);
+    expect(items()).toEqual(['6번 줄T1 자루 · 깊이 4 mm', '7번 줄T1 자루 · 깊이 4 mm']);
+    expect(panel().textContent).toContain('자루 치수를 적지 않은 공구 1개는 자루를 보지 않았습니다.');
+    expect(panel().textContent).toContain('홀더 치수를 적지 않은 공구 2개는 홀더를 보지 않았습니다.');
+    expect(api.state.sim!.bodyHits).toBe(2);
+    panel().querySelectorAll<HTMLButtonElement>('.warn-item')[1]!.click();
+    expect(api.state.selLine).toBe(6);
+    api.setPanelTab('sim');
+    expect(JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!)).toEqual({ 1: { fluteLen: 12, shankDia: 14 } });
+    // 받지 않는 값은 걸지 않고 그 칸에 알리고, 빈칸은 받는 값(지움)
+    await put('T1 자루 지름', '-1');
+    expect([cell('T1 자루 지름').getAttribute('aria-invalid'), items().length]).toEqual(['true', 2]);
+    await put('T1 자루 지름', '');
+    expect(cell('T1 자루 지름').getAttribute('aria-invalid')).toBeNull();
+    await until(() => !pins());
+    expect([heads(), items(), api.state.sim!.bodyHits]).toEqual([[], [], 0]);
+    expect(JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!)).toEqual({ 1: { fluteLen: 12 } });
+    // 닿지 않으면 「찾지 못했습니다」와 보지 않은 것
+    await put('T1 자루 지름', '10');
+    expect([heads(), pins()]).toEqual([['자루·홀더가 소재에 닿음 0곳'], false]);
+    expect(panel().textContent).toContain('지금 재생 자리까지 닿는 곳을 찾지 못했습니다.');
+    // 인치 문서: 같은 T1의 12 mm = 0.472441 inch, 넣은 1 inch = 25.4 mm
+    await open(app, 'inch.nc', 'G20 G90 G17\nT1 M6 (T1 D=.5 FLAT END MILL)\nG0 X-1 Y0 Z.2\nG1 Z-.3 F10\nX1\nG0 Z.2\nM30');
+    await until(settled);
+    api.setPanelTab('sim');
+    expect([cell('T1 날 길이').value, cell('T1 자루 지름').value]).toEqual(['0.472441', '0.393701']);
+    await put('T1 홀더까지', '1');
+    expect(JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!)).toEqual({ 1: { fluteLen: 12, shankDia: 10, holderAt: 25.4 } });
+  });
+
+  it('576차: 숫자 칸에 값을 치고 Tab·다른 칸 누름으로 나가면 탭을 새로 그려도 초점은 옮겨 간 칸(고치기 전 옮겨 가려던 칸이 떼어져 문서로 빠짐), 누른 버튼도 그대로 눌린다', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'opencad-sample.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    const cell = (l: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('.panel-body input')].find((i) => i.getAttribute('aria-label') === l)!;
+    await until(() => !!cell('T1 날 길이'));
+    const name = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
+    const ev = (el: EventTarget, type: string, C: typeof Event = Event, o: object = {}): boolean => el.dispatchEvent(new C(type, { bubbles: true, ...o }));
+    // Tab: keydown → (브라우저) change·초점 옮김 → 다음 차례에 다시 그림
+    let from = cell('T1 날 길이');
+    from.focus();
+    from.value = '12';
+    ev(from, 'keydown', KeyboardEvent as never, { key: 'Tab' });
+    ev(from, 'change');
+    expect(from.isConnected).toBe(true);
+    cell('T1 자루 지름').focus();
+    await until(() => !from.isConnected);
+    expect([name(), document.activeElement!.isConnected, cell('T1 날 길이').value]).toEqual(['T1 자루 지름', true, '12']);
+    // 누름: 떼고 click까지 난 뒤에
+    from = cell('T1 자루 지름');
+    from.value = '14';
+    const to = cell('T2 지름');
+    ev(to, 'pointerdown', MouseEvent as never, { button: 0 });
+    ev(from, 'change');
+    to.focus();
+    await new Promise((r) => setTimeout(r));
+    expect(from.isConnected).toBe(true);
+    ev(to, 'pointerup', MouseEvent as never);
+    await until(() => !from.isConnected);
+    expect([name(), cell('T1 자루 지름').value]).toEqual(['T2 지름', '14']);
+    // 손가락: 뗀 뒤에야 change가 오고 초점이 옮겨진다 — 그 차례가 끝난 뒤에
+    from = cell('T2 지름');
+    from.value = '8';
+    const next = cell('T3 지름');
+    ev(next, 'pointerdown', MouseEvent as never, { button: 0 });
+    ev(next, 'pointerup', MouseEvent as never);
+    await new Promise((r) => setTimeout(r));
+    ev(from, 'change');
+    expect(from.isConnected).toBe(true);
+    next.focus();
+    await until(() => !from.isConnected);
+    expect([name(), cell('T2 지름').value]).toEqual(['T3 지름', '8']);
+    // 나가는 중이 아니면(Enter) 전처럼 곧바로 다시 그리고 같은 칸 — 앞서 칸 밖을 눌렀다 떼기만 했어도(나가지 않음)
+    from = cell('T3 지름');
+    ev(document.body, 'pointerdown', MouseEvent as never, { button: 0 });
+    ev(document.body, 'pointercancel', MouseEvent as never);
+    from.value = '7';
+    ev(from, 'keydown', KeyboardEvent as never, { key: 'Enter' });
+    ev(from, 'change');
+    expect([from.isConnected, name(), cell('T3 지름').value]).toEqual([false, 'T3 지름', '7']);
+  });
+
+  it('576차: 파일이 적은 날 길이·자루 지름·홀더까지(`TOOL T1 … D= FL= SD= SO=` 꼴)는 칸에 미리 들고, 사용자가 적은 값이 먼저다. 다른 주석의 FL=은 읽지 않는다', async () => {
+    const { app, root } = makeApp();
+    const text = ['(TOOL T1 TYPE=FLAT D=6.35 CR=0 FL=19. SD=8. SO=32.)', '(TOOL T2 TYPE=BALL D=6 FL=12)', '(T3 D=8. FL=4 END MILL)', 'G21 G90 G17', ...[1, 2, 3].flatMap((t) => [`T${t} M6`, `G0 X${t * 10} Y0 Z5`, 'G1 Z-3 F100', 'Y20', 'G0 Z5']), 'M30'].join('\n');
+    await open(app, 'fl.nc', text);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await until(() => !!root.querySelector('table.sim-bodies'));
+    const rows = (): string[][] => [...root.querySelectorAll('table.sim-bodies tbody tr')].map((r) => [...r.querySelectorAll('input')].map((e) => e.value));
+    expect(rows()).toEqual([
+      ['19', '8', '32', ''],
+      ['12', '6', '', ''],
+      ['', '', '', ''],
+    ]);
+    const el = root.querySelector<HTMLInputElement>('table.sim-bodies input[aria-label="T1 날 길이"]')!;
+    expect(el.title).toBe('파일 값');
+    el.value = '25';
+    el.dispatchEvent(new Event('change'));
+    expect(rows()[0]).toEqual(['25', '8', '32', '']);
+    const now = root.querySelector<HTMLInputElement>('table.sim-bodies input[aria-label="T1 날 길이"]')!;
+    expect(now.title).toBe('');
+    now.value = '';
+    now.dispatchEvent(new Event('change'));
+    expect(rows()[0]).toEqual(['19', '8', '32', '']);
+  });
+
   it('판재 파일: 깎기 메뉴·탭이 있고 판 윗면 가공만 깎으며, 시뮬레이션하지 않은 가공은 까닭별로(누르면 그 가공)', async () => {
     const { app, root } = makeApp();
     await open(app, 'p.mpr', PANEL_MPR);
@@ -2133,7 +2279,32 @@ describe('장면 합치기·번역', () => {
       '재생 막대를 따라 공구가 소재를 깎은 모양을 그립니다(앞으로 감기는 이어서, 되감기는 저장점에서 다시 계산).',
       '꺼져 있습니다 — 켜면 재생 막대를 따라 소재를 깎아 보입니다.',
       '시뮬레이션하지 않음',
-      '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양, 공구 아래로 파인 곳(언더컷), 공구 홀더·자루 충돌은 보지 않습니다.',
+      '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.',
+      '자루·홀더 치수',
+      '자루',
+      '홀더',
+      '자루·홀더가 닿은 곳',
+      '자루·홀더가 소재에 닿음 {0}곳',
+      '{0} 날 길이',
+      '{0} 자루 지름',
+      '{0} 홀더까지',
+      '{0} 홀더 지름',
+      '공구 없음 날 길이',
+      '공구 없음 자루 지름',
+      '공구 없음 홀더까지',
+      '공구 없음 홀더 지름',
+      '날 길이({0})',
+      '자루 지름({0})',
+      '홀더까지({0})',
+      '홀더 지름({0})',
+      '적은 공구만 자루와 홀더가 남은 소재에 닿는지 봅니다(급속 포함). 자루는 날 길이와 자루 지름, 홀더는 공구 끝에서 홀더 아랫면까지의 길이와 홀더 지름을 둘 다 적어야 봅니다. 빈칸이면 보지 않습니다. 공구 번호별로 이 브라우저에 기억합니다.',
+      '깊이는 그 순간의 소재에 파고든 길이로, 그만큼 길이가 모자랍니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다(지금 재생 자리까지).',
+      '지금 재생 자리까지 닿는 곳을 찾지 못했습니다.',
+      '자루 치수를 적지 않은 공구 {0}개는 자루를 보지 않았습니다.',
+      '홀더 치수를 적지 않은 공구 {0}개는 홀더를 보지 않았습니다.',
+      '공구 {0}개는 자루가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.',
+      '공구 {0}개는 홀더가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.',
+      '닿지 않는데 알리지 않도록 옆으로 {0} {1}(칸 두 개)보다 얕게 닿는 곳은 놓칠 수 있습니다. 소재 상자가 실제와 같아야 맞고, 바이스·고정구는 보지 않습니다.',
       '급속이 깎은 자리는 빨갛게 그립니다(지금 재생 자리까지).',
       '소재',
       'X 범위',

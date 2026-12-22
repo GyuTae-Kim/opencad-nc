@@ -66,6 +66,8 @@ export interface HeidenhainOptions {
   machine?: NcMachineOptions;
   /** '/' 블록을 건너뛸지(기본 false = 실행 — GcodeOptions.blockDelete와 같음) */
   blockDelete?: boolean;
+  /** 회전축 낱말을 NcProgram.turns에 적기(기본 false — GcodeOptions.turns와 같음) */
+  turns?: boolean;
 }
 
 /**
@@ -245,6 +247,7 @@ class HRunner extends NcEmitter {
   constructor(src: NcSource, opts: HeidenhainOptions) {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
+    if (opts.turns) this.turnLog = [];
     // 47차: TOOL CALL 축이 공구 축(작업 평면) — 공구 축 Y·X 구간의 급속은 안전 검사에서 뺀다(emitter.ts)
     this.toolAxisByPlane = true;
     this.maxBlocks = opts.maxBlocks ?? Math.max(src.lineCount * 20, 2_000_000);
@@ -2180,6 +2183,16 @@ class HRunner extends NcEmitter {
       const a = AXES.indexOf(m[2]!.toUpperCase());
       const v = this.value(m[3]!);
       out[a] = m[1] ? this.pos[a]! + v : v + this.shift[a]!;
+    }
+    if (this.turnLog) {
+      const t: (number | undefined)[] = [undefined, undefined, undefined];
+      for (const w of T.slice(1)) {
+        const m = /^(I?)([ABC])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
+        if (!m || m[3] === '') continue;
+        const k = 'ABC'.indexOf(m[2]!.toUpperCase());
+        t[k] = this.value(m[3]!) + (m[1] ? this.turnAt[k]! : 0);
+      }
+      if (t.some((v) => v !== undefined)) this.logTurn(t);
     }
     return out;
   }

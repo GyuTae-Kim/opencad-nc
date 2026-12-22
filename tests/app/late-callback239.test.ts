@@ -323,7 +323,8 @@ const SITES: readonly Site[] = [
   { row: 'R10', file: `${A}shortcuts.ts`, line: 'requestAnimationFrame(() =>', guard: '차례' },
   { row: 'T7', file: `${A}shortcuts.ts`, line: 'setTimeout(() => {', guard: '차례' },
   { row: 'T8', file: `${A}shortcuts.ts`, line: 'setTimeout(() => me === turn && say.replaceChildren(), 5000);', guard: '차례' },
-  { row: 'T9', file: `${A}sim.ts`, line: 'window.setTimeout(() => {', guard: '살아 있음' },
+  // 576차: 숫자 칸을 나간 다음 차례에 탭 다시 그리기(지금 문서의 지금 탭을 그림 — 미룬 것이 없으면 아무것도 안 함) — 둘
+  { row: 'T9', file: `${A}sim.ts`, line: 'window.setTimeout(() => {', n: 2, guard: '살아 있음' },
   { row: 'X2', file: `${A}sim.ts`, line: "w = new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });", guard: '차례' },
   { row: 'X2', file: `${A}sim.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
   { row: 'Q1', file: `${A}sim.ts`, line: 'queueMicrotask(() => (this.errorNew = false));', guard: '해 없음' },
@@ -385,13 +386,14 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 유입 ④-2: share-file.ts 공유용 HTML 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 13 → 14
     // 574차: export-data.ts 내려받기 주소 거두기(T4 꼴 — 해 없음) setTimeout 15 → 16
     // 575차: compare-ui.ts 나눠 돌리는 쉼(T15 — 차례) setTimeout 16 → 17
+    // 576차: sim.ts 숫자 칸을 나간 다음 차례 다시 그리기(T9 꼴 — 살아 있음) setTimeout 17 → 18
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([17, 7, 13, 1, 2, 3, 1]);
-    // 짝 없는 시계·rAF 22(거둠 1·살아 있음 5·차례 5 — 575차 compare-ui.ts 하나·해 없음 11 — 574차 export-data.ts 하나) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([18, 7, 13, 1, 2, 3, 1]);
+    // 짝 없는 시계·rAF 23(거둠 1·살아 있음 6 — 576차 sim.ts 하나·차례 5 — 575차 compare-ui.ts 하나·해 없음 11 — 574차 export-data.ts 하나) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 5, 5, 11]);
+    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 6, 5, 11]);
   });
 
   it('파일을 여는 길: 함수마다 기다림 앞에 차례를 잡고(const seq = …this.loadSeq) 기다림 뒤에 견준다(seq !== this.loadSeq) — 표 2 A1~A10', () => {

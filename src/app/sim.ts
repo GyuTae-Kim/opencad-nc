@@ -26,7 +26,7 @@ import { errorText, rawParts, workerFault } from './protocol';
 import { plain, saveValue, storedObject } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
-import { STOCK_RGB, fanIndices, gridIndices, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
+import { STOCK_RGB, fanIndices, gridIndices, hitPins, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
 import type { SimEvent, SimMoves, SimPosition } from '../sim/engine';
 import {
   PANEL_SKIP_TEXT,
@@ -41,11 +41,13 @@ import {
   type PanelSimTool,
   type PanelSkipCode,
 } from '../sim/panel';
-import type { SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
+import type { SimHits, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
 import {
   SIM_BLOCK_TEXT,
   SIM_RESOLUTIONS,
   autoLongCells,
+  bodyCoverage,
+  bodyHitRows,
   defaultStock,
   hasCutMoves,
   longCellsFor,
@@ -56,11 +58,12 @@ import {
   simToolRows,
   sweepArea,
   usedTools,
+  type BodyHitRow,
   type SimBlock,
   type SimBox,
   type SimResolution,
 } from '../sim/setup';
-import { SIM_TOOL_KINDS, type SimTool, type SimToolKind, type SimToolRow, type SimToolTable } from '../sim/tool';
+import { BODY_KEYS, SIM_TOOL_KINDS, type SimTool, type SimToolKind, type SimToolRow, type SimToolTable } from '../sim/tool';
 
 /** 앱이 시뮬레이션 화면에 주는 것 */
 export interface SimHost {
@@ -105,6 +108,8 @@ export interface SimState {
   shown: boolean;
   /** 급속이 소재를 지난 이동 수 */
   rapidEvents: number;
+  /** 576차: 자루·홀더가 소재에 닿은 줄 수(치수를 적은 공구만) */
+  bodyHits: number;
   stats: SimStats | null;
   /** 판재 파일: 시뮬레이션하는 가공 수와 하지 않는 가공(까닭별 수). G-code·Heidenhain이면 null */
   panel: { items: number; skipped: Partial<Record<PanelSkipCode, number>>; disabled: number } | null;
@@ -132,6 +137,12 @@ const TOOLS_KEY = 'opencad-nc.sim.tools';
 export const SIM_GROUP = '깎인 소재';
 const KIND_LABEL: Record<SimToolKind, string> = { flat: '평 엔드밀', ball: '볼 엔드밀', bull: '불 노즈', drill: '드릴·V 날' };
 const FROM_LABEL = { file: '파일 값', user: '사용자 값', default: '기본값' } as const;
+/** 576차: 자루·홀더 치수 칸 이름(BODY_KEYS 차례) · 닿은 쪽 */
+const BODY_LABEL = { fluteLen: '날 길이', shankDia: '자루 지름', holderAt: '홀더까지', holderDia: '홀더 지름' } as const;
+const PART_LABEL = ['자루', '홀더'] as const;
+/** 576차: 닿은 자리 표시의 색 — 깊이 색(하늘~남색)·급속(빨강)·소재(회색)와 다른 자홍 */
+const PIN_RGBA: Mesh3d['color'] = [0.9, 0.1, 0.72, 1];
+const PIN_ID = 'sim-hits';
 
 interface Prefs {
   res: SimResolution;
@@ -273,6 +284,12 @@ export function panelToolLabel(t: PanelSimTool | undefined): string {
   return d ? `경로 Ø${d}` : '경로(지름 모름)';
 }
 
+/** 공구 이름과, 그것이 파일 글이면(이름으로 부른 공구 — 번호 100000부터) 한 번 더 */
+function toolName(d: NcDoc, n: number): [name: string, named?: string] {
+  const named = n >= 100000 ? d.nc?.tools.find((x) => x.number === n)?.name || undefined : undefined;
+  return [named ?? (n >= 100000 ? '—' : n >= 0 ? `T${n}` : '공구 없음'), named];
+}
+
 /** 시뮬레이션하지 않은 가공 → 까닭별 수 */
 function skipCounts(list: readonly PanelSimSkip[]): Partial<Record<PanelSkipCode, number>> {
   const out: Partial<Record<PanelSkipCode, number>> = {};
@@ -371,8 +388,15 @@ function tabControls(body: ParentNode): Map<string, TabControl> {
  * 다시 그린 탭의 같은 열쇠 칸으로 옮기고, 그 칸이 막혔으면(누른 자동으로·기억 지우기) 같은 묶음에서 그 앞의 막히지 않은 칸으로.
  * 초점이 탭 밖이거나 칸이 그대로 있으면(다른 탭을 보는 중) 아무것도 하지 않는다. 시험의 가짜 this(tabEls 없음)는 다시 그리기만.
  * 196차: keep(사용자 change가 아닌 앱 쪽 까닭 — 계산 결과의 급속 목록·계산 오류)이면 같은 칸으로 간 때 친 글도 되살린다(keepTyped — 읽지 못한 글 badInput은 빼고)
+ * 576차: 숫자 칸에서 나가는 중(leave — SimView.leaving)이면 초점이 옮겨 간 뒤로 미룬다(later = 미룬 것의 keep). 전에는 값을 치고 Tab·다른 칸 누름으로 나가면
+ * 브라우저가 change를 낸 자리에서 탭을 새로 그려, 옮겨 가려던 칸이 떼어지고 초점이 문서로 빠졌다(칸마다 다시 눌러야 했다)
  */
-function redrawTab(host: Pick<SimHost, 'refreshPanel'>, sim: { tabEls?: Map<string, TabControl> }, keep = false): void {
+function redrawTab(host: Pick<SimHost, 'refreshPanel'>, sim: { tabEls?: Map<string, TabControl>; leave?: boolean; later?: boolean; settle?: () => void }, keep = false): void {
+  if (sim.leave) {
+    sim.later = keep && sim.later !== false;
+    sim.settle!();
+    return;
+  }
   const had = document.activeElement;
   let key: string | undefined;
   if (sim.tabEls) for (const [k, el] of sim.tabEls) if (el === had) key = k;
@@ -440,6 +464,11 @@ export class SimView {
   private stepStrip: StepEls | null = null;
   /** 121차: 지금 깎기 탭의 칸(열쇠 → 칸 — renderTab이 다 그린 뒤 정하고 redrawTab이 다시 그린 뒤 초점을 옮길 때 쓴다) */
   tabEls = new Map<string, TabControl>();
+  /** 576차: 깎기 탭 숫자 칸에서 Tab·누름으로 나가는 중(redrawTab이 기다린다)과 기다리는 다시 그리기 */
+  leave = false;
+  later: boolean | undefined;
+  /** 누르고 있는 중(주 단추·손가락·펜) */
+  private press = false;
   // ── 계산 ──
   private worker: Worker | null = null;
   private gen = 0;
@@ -453,6 +482,9 @@ export class SimView {
   private bottom: Mesh3d | null = null;
   private sent: SimPosition | null = null;
   private last: SimUpdate | null = null;
+  /** 576차: 자루·홀더가 닿은 줄(워커가 바뀔 때만 보낸다)과 그 자리 표시 그물 */
+  private hits: BodyHitRow[] = [];
+  private pins: Mesh3d | null = null;
   private error: string | null = null;
   /** 221차: 이 차례에 새로 난 오류(showError가 세우고 마이크로태스크에서 거둔다 — fillTab이 같은 글이어도 alert로 그린다) */
   private errorNew = false;
@@ -487,6 +519,30 @@ export class SimView {
     // 197차: 첫 계산 글보다 먼저 있게 조각을 처음 쓸 때 3D 보기(앱이 한 번 만들고 지우지 않음)에 빈 채로 붙여 둔다
     host.viewLayer.append((this.said = h('div', { class: 'sim-live', role: 'status', 'aria-live': 'polite', style: LIVE_HIDDEN })));
     typed.clear();
+    for (const t of ['keydown', 'pointerdown', 'pointerup', 'pointercancel']) document.addEventListener(t, this.leaving, true);
+  }
+
+  /** 576차: 숫자 칸에 초점을 둔 채 Tab을 치거나 그 칸 밖을 눌렀으면 나가는 중 — 초점이 옮겨 간 다음 차례에, 누르고 있으면 뗀(그 버튼·상자의 click까지) 다음 차례에 다시 그린다.
+   * 손가락은 뗀 뒤에야 초점이 옮겨지고 change가 오므로 떼어도 나가는 중으로 두고, 다음 누름·키가 새로 정한다 */
+  private readonly leaving = (e: Event): void => {
+    const key = e.type === 'keydown';
+    this.press = e.type === 'pointerdown' && !(e as PointerEvent).button;
+    if (key || e.type === 'pointerdown') {
+      const el = document.activeElement;
+      this.leave = (key ? (e as KeyboardEvent).key === 'Tab' : e.target !== el) && el instanceof HTMLInputElement && el.type === 'number' && [...this.tabEls.values()].includes(el);
+    }
+    this.settle();
+  };
+  /** 미룬 다시 그리기를 다음 차례에(누르고 있으면 뗄 때) */
+  settle(): void {
+    if (this.press || this.later === undefined) return;
+    window.setTimeout(() => {
+      const keep = this.later;
+      if (this.press || keep === undefined) return;
+      this.leave = false;
+      this.later = undefined;
+      redrawTab(this.host, this, keep);
+    });
   }
 
   get paths(): boolean {
@@ -562,7 +618,7 @@ export class SimView {
       return d.scene;
     }
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
-      const meshes = [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!];
+      const meshes = [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])];
       this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.stockBox());
       this.composedFor = d.scene;
       this.dirtyScene = false;
@@ -586,6 +642,7 @@ export class SimView {
       grid: this.spec ? [this.spec.nx, this.spec.ny] : null,
       shown: this.shown,
       rapidEvents: u ? u.events.length + (u.moreEvents?.move.length ?? 0) : 0,
+      bodyHits: this.hits.length,
       stats: u ? { ...u.stats } : null,
       panel: this.panel ? { items: this.panel.items.length, skipped: skipCounts(this.panel.skipped), disabled: this.panel.disabled } : null,
       uploads: { ...this.uploads },
@@ -820,6 +877,8 @@ export class SimView {
     this.bottom = null;
     this.spec = null;
     this.last = null;
+    this.hits = [];
+    this.pins = null;
     this.sent = null;
     this.composed = null;
     // 246차: 소재 장면을 지은 문서 장면도 놓는다 — 전에는 끄거나 새 문서를 열어도 다음 소재 장면을 지을 때까지(깎기를 끈 채·막힌 문서·계산 실패면 끝까지)
@@ -925,7 +984,8 @@ export class SimView {
     if (msg.walls) changed.push((this.walls = this.mesh('sim-walls', msg.walls, msg.walls.indices)));
     if (msg.bottom) changed.push((this.bottom = this.mesh('sim-bottom', msg.bottom, msg.bottom.indices)));
     this.last = msg;
-    if (changed.length) {
+    if (msg.hits) this.setHits(msg.hits, changed);
+    if (changed.length || msg.hits) {
       // 다음에 장면 전체를 만들 일이 있으면(공구 경로 보이기 등) 지금 그물로
       this.dirtyScene = true;
       // 소재 장면이 이미 올라가 있으면 바뀐 그물만, 아니면(처음 다 모였을 때) 장면 전체를 한 번
@@ -935,11 +995,23 @@ export class SimView {
     // 131차: 2,000개 뒤 사건(moreEvents)까지 — 예전에는 2,000개에서 수·마지막 이동이 멈춰 더 온 사건에 탭을 다시 그리지 않았다
     const more = msg.moreEvents?.move;
     const ek = more?.length ? `${msg.events.length + more.length}:${more[more.length - 1]}` : `${msg.events.length}:${msg.events[msg.events.length - 1]?.move ?? -1}`;
-    if (ek !== this.eventsKey) {
+    // 576차: 닿은 줄이 바뀌어도(워커가 바뀔 때만 보낸다)
+    if (ek !== this.eventsKey || msg.hits) {
       this.eventsKey = ek;
       // 196차: 계산이 보낸 결과로 다시 그린다(사용자 change가 아님) — 숫자 칸에 쳐 넣던 글은 남긴다
       redrawTab(this.host, this, true);
     }
+  }
+
+  /** 576차: 닿은 줄을 묶고 그 자리 표시 그물을 만든다(없어졌으면 patch가 장면에서 뺀다) */
+  private setHits(h: SimHits, changed: Mesh3d[]): void {
+    const m = this.host.doc?.nc?.moves;
+    this.hits = m ? bodyHitRows(h, m.line, m.tool) : [];
+    const s = this.spec!;
+    this.pins = this.hits.length
+      ? { id: PIN_ID, name: '자루·홀더가 닿은 곳', group: SIM_GROUP, ...hitPins(this.hits, this.origin, Math.max((s.nx - 1) * s.dx, (s.ny - 1) * s.dy) / 60), color: PIN_RGBA, origin: this.origin }
+      : null;
+    if (this.pins) changed.push(this.pins);
   }
 
   /**
@@ -954,6 +1026,8 @@ export class SimView {
     }
     // 조각 거의 모두가 바뀌었고(색·공구를 바꿔 다시 계산) 공구 경로가 작으면 장면 전체 한 번이 더 싸다 — 측정 중이면 그래도 그물만(측정을 지킨다)
     if (!this.host.holdScene() && fullSceneCheaper(sumBytes(changed), this.restBytes, sumBytes([...this.tiles, this.walls, this.bottom].filter((m): m is Mesh3d => !!m)))) return false;
+    // 576차: 닿은 곳이 없어졌으면(되감기·치수를 지우고 다시 계산) 앞 표시를 뺀다
+    if (!this.pins && this.live.meshes.some((m) => m.id === PIN_ID)) v.removeMesh(PIN_ID);
     for (const m of changed) {
       if (!v.setMesh(m)) {
         this.live = null;
@@ -1193,7 +1267,7 @@ export class SimView {
           '판 윗면에서 위→아래로 하는 가공(수직 구멍·홈·포켓·자유 형상 포켓·윤곽)을 3축 높이 지도로 깎은 근사 결과입니다. 구멍은 구멍 지름의 평 끝 공구로, 홈·포켓은 파일이 정한 모양 그대로(공구 모서리 R 없이), 윤곽은 공구 보정(왼쪽·오른쪽)을 넣어 깎습니다. 칸보다 작은 모양은 보지 않습니다.',
         ),
       );
-    else head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양, 공구 아래로 파인 곳(언더컷), 공구 홀더·자루 충돌은 보지 않습니다.'));
+    else head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
     if (this.on && !this.block && !err) {
       // 574차: 지금까지 깎은 모양(재생 자리·따라가기 가공까지)을 STL로 — 3D 보기에 올린 그물 그대로(다시 깎지 않음)
       const save = h('button', { class: 'btn small', type: 'button' }, '깎은 모양 STL로 저장');
@@ -1239,6 +1313,8 @@ export class SimView {
         ),
       );
     }
+
+    if (this.on && this.last && !this.block && !err && d.nc) this.renderHits(body, d, u);
 
     // 소재 상자
     const box = this.stockBox();
@@ -1332,12 +1408,12 @@ export class SimView {
 
     // 공구 표(322차: tips = 표에 든 모서리 R·끝 각 칸의 풀이 — 표 밑 손가락 기기 안내 줄)
     const tbody = h('tbody');
+    const bodies = h('tbody');
     const tips = new Set<string>();
     for (const r of this.rows) {
       // 123차: 이름으로 부른 공구(Heidenhain TOOL CALL "이름"·Siemens T="이름" — 해석기가 번호 100000부터 붙임)는 정보 탭·재생 띠·3D 묶음처럼 그 이름(파일 글).
       // 이름이 비었거나 없으면 「—」 그대로
-      const named = !panel && r.number >= 100000 ? d.nc?.tools.find((x) => x.number === r.number)?.name || undefined : undefined;
-      const name = panel ? panelToolLabel(panel.tools[r.number]) : (named ?? (r.number >= 100000 ? '—' : r.number >= 0 ? `T${r.number}` : '공구 없음'));
+      const [name, named] = panel ? [panelToolLabel(panel.tools[r.number])] : toolName(d, r.number);
       // 칸 이름: 이름이 든 것은 지금 언어 틀에 이름을 그대로 끼워 넣고 번역층은 건너뛴다(54차 mixText — 날 글로 이으면 이름의 「 · 」·사전 낱말까지 옮겨졌다).
       // 121차 초점 열쇠도 공구마다 갈린다(전에는 이름 공구 칸이 모두 「— 지름」 꼴). 섞은 글은 mix`${fileText(이름)} 지름`과 같은 꼴을 글자 그대로 쓴다 —
       // fileText를 가져오면 첫 화면 조각이 그 함수를 새로 내보내 커졌다(+13바이트)
@@ -1382,6 +1458,32 @@ export class SimView {
           h('td', { class: 'dim', title: fileNote || null }, FROM_LABEL[from], fileNote ? h('p', { class: 'hint coarse-only' }, fileNote) : null),
         ),
       );
+      // 576차: 자루·홀더 치수(G-code·Heidenhain만) — 짐작한 기본값 없이 빈 칸이면 보지 않는다. 화면은 문서 단위, 기억은 mm(같은 번호의 공구를 인치 프로그램에서 열어도 같은 길이)
+      const mm = d.nc?.units === 'inch' ? 25.4 : 1;
+      bodies.append(
+        h(
+          'tr',
+          {},
+          h('td', { class: 'wrap', translate: named !== undefined ? 'no' : null }, name),
+          ...BODY_KEYS.map((k) => {
+            const v = r.tool[k];
+            const file = v !== undefined && v === r.file[k];
+            const el = h('input', { type: 'number', step: 'any', min: 0, max: DIA_RANGE[1], inputmode: 'decimal', class: 'num-input', title: file ? FROM_LABEL.file : null, ...label(BODY_LABEL[k]) });
+            el.value = v === undefined ? '' : String(Math.round(v * 1e6) / 1e6);
+            el.addEventListener('change', () => {
+              // 빈 칸은 받는 값 — 그 치수를 지운다(파일이 적은 값이 있으면 그 값으로 돌아간다)
+              const blank = !el.value.trim() && !el.validity.badInput;
+              const n = blank ? undefined : readNum(el, NUM_POS, (x) => x > 0, DIA_RANGE);
+              if (blank) {
+                fieldError(el, null);
+                typed.delete(numName.get(el) ?? '');
+              }
+              if (blank || n !== undefined) this.setTool(r, { [k]: n === undefined ? undefined : n * mm });
+            });
+            return h('td', { class: 'sim-num' }, el);
+          }),
+        ),
+      );
     }
     const forget = h('button', { class: 'btn small', type: 'button', disabled: !Object.keys(this.userTools).length }, '기억 지우기');
     // 303차(실수 회복): 잘못 누른 한 번이 공구마다 넣어 둔 값(모든 파일에 쓰는 기억)을 말없이 지웠다 — 「되돌리기」(dom.ts undoToast)는 지운 공구를
@@ -1416,8 +1518,57 @@ export class SimView {
       ),
     );
     // 306차(WCAG 1.3.1): 공구 표 이름 = 방금 붙인 묶음의 제목 「공구」(칸 이름은 공구마다 aria-label이고 표가 그 칸들의 묶음 — 묶음 역할은 두지 않는다)
-    const tools = body.lastElementChild!;
-    nameBy(tools.querySelector('table')!, tools.firstElementChild!);
+    const nameTable = (): void => {
+      const sec = body.lastElementChild!;
+      nameBy(sec.querySelector('table')!, sec.firstElementChild!);
+    };
+    nameTable();
+    if (panel) return;
+    body.append(
+      group(
+        '자루·홀더 치수',
+        h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-bodies' }, h('thead', {}, h('tr', {}, h('th', {}, '번호'), ...BODY_KEYS.map((k) => h('th', {}, `${BODY_LABEL[k]}(${u || '단위'})`)))), bodies)),
+        h('p', { class: 'hint' }, '적은 공구만 자루와 홀더가 남은 소재에 닿는지 봅니다(급속 포함). 자루는 날 길이와 자루 지름, 홀더는 공구 끝에서 홀더 아랫면까지의 길이와 홀더 지름을 둘 다 적어야 봅니다. 빈칸이면 보지 않습니다. 공구 번호별로 이 브라우저에 기억합니다.'),
+      ),
+    );
+    nameTable();
+  }
+
+  /** 576차: 자루·홀더가 소재에 닿은 줄(치수를 적은 공구가 있을 때만) — 닿은 곳이 없어도 무엇을 보았고 무엇을 보지 않았는지 적는다 */
+  private renderHits(body: HTMLElement, d: NcDoc, u: string): void {
+    const s = this.spec!;
+    const cell = Math.max(s.dx, s.dy);
+    const { seen, blank, coarse } = bodyCoverage(this.rows, cell);
+    if (!(seen[0] + seen[1] + coarse[0] + coarse[1])) return;
+    const rows = this.hits;
+    const li = (i: number): HTMLElement => {
+      const r = rows[i]!;
+      const [name, named] = toolName(d, r.tool);
+      const b = h(
+        'button',
+        { class: 'warn-item', type: 'button', title: '누르면 그 줄로' },
+        mixSpan(lineAtLabel(d, r.line), 'ln'),
+        h('span', { class: 'msg' }, h('span', { translate: named !== undefined ? 'no' : null }, name), ' ', h('b', {}, PART_LABEL[r.part]), ' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)),
+      );
+      b.addEventListener('click', () => this.host.selectLine(r.line, [r.move], true));
+      return h('li', {}, b);
+    };
+    const note = (n: number, text: string): HTMLElement[] => (n ? [h('p', { class: 'hint' }, text)] : []);
+    body.append(
+      h(
+        'section',
+        { class: 'prop-group' },
+        h('h3', {}, `자루·홀더가 소재에 닿음 ${fmtInt(rows.length)}곳`),
+        ...(rows.length
+          ? [...docLate().moreList(d, 'body', h('ul', { class: 'warn-list' }), rows.length, 200, li), h('p', { class: 'hint' }, '깊이는 그 순간의 소재에 파고든 길이로, 그만큼 길이가 모자랍니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다(지금 재생 자리까지).')]
+          : [h('p', { class: 'hint' }, '지금 재생 자리까지 닿는 곳을 찾지 못했습니다.')]),
+        ...note(blank[0], `자루 치수를 적지 않은 공구 ${fmtInt(blank[0])}개는 자루를 보지 않았습니다.`),
+        ...note(blank[1], `홀더 치수를 적지 않은 공구 ${fmtInt(blank[1])}개는 홀더를 보지 않았습니다.`),
+        ...note(coarse[0], `공구 ${fmtInt(coarse[0])}개는 자루가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
+        ...note(coarse[1], `공구 ${fmtInt(coarse[1])}개는 홀더가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
+        h('p', { class: 'hint' }, `닿지 않는데 알리지 않도록 옆으로 ${fmtNum(2 * cell)} ${u}(칸 두 개)보다 얕게 닿는 곳은 놓칠 수 있습니다. 소재 상자가 실제와 같아야 맞고, 바이스·고정구는 보지 않습니다.`),
+      ),
+    );
   }
 
   // ───────────────────────── 판재 가공 하나씩 따라가기 ─────────────────────────

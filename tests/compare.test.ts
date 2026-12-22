@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
-import { CHANGED, DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, MOVED, ONLY, PLACE_ROW, Points, align, comparePaths, runAll, stepLine, type PathCompare } from '../src/compare';
+import { CHANGED, DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, MOVED, ONLY, PLACE_ROW, Points, WHY_CARRY, WHY_MODE, WHY_START, align, comparePaths, plainLine, runAll, stepLine, turnText, unreadLines, whyMoved, type PathCompare } from '../src/compare';
+import { sourceLine } from '../src/text';
 
-const read = (text: string, name = 'a.nc') => parseForView(name, new TextEncoder().encode(text), {}).nc!;
+const read = (text: string, name = 'a.nc', rotary = false) => parseForView(name, new TextEncoder().encode(text), { turns: true, rotary }).nc!;
 const cmp = (a: string, b: string, na = 'a.nc', nb = 'b.nc'): PathCompare => runAll(comparePaths(read(a, na), read(b, nb)));
 /** 차이마다 [종류, A 걸음 수, B 걸음 수, 값 비트] */
 const places = (r: PathCompare): number[][] => Array.from({ length: r.count }, (_, k) => [0, 5, 6, 7].map((c) => r.places[k * PLACE_ROW + c]!));
@@ -258,4 +259,109 @@ it('그릴 선분: 호는 끝점이 딱 맞고 원에서 0.02 mm 안', () => {
   }
   expect(off).toBeLessThan(0.0201);
   expect(off).toBeGreaterThan(0);
+});
+
+describe('576차: 길은 같고 회전축 각만 다른 프로그램은 같지 않다', () => {
+  /** 구멍 하나: 앞에서 rot 블록들을 하고 (10, 5)에 내려간다 */
+  const hole = (...rot: string[]): string => text(['G90 G21 G17', 'T1 M6', 'G0 X0 Y0 Z50.', ...rot, 'G0 X10. Y5.', 'G1 Z-5. F100', 'G0 Z50.', 'M30']);
+  const hh = (...rot: string[]): string => text(['0 BEGIN PGM A MM', '1 TOOL CALL 1 Z S1000', '2 L X+0 Y+0 Z+50 R0 FMAX', ...rot, '7 L X+10 Y+5 FMAX', '8 L Z-5 F100', '9 L Z+50 FMAX', '10 END PGM A MM']);
+  const sie = (...rot: string[]): string => text(['G90 G71 G17', 'T1 D1 M6', 'G0 X0 Y0 Z50', ...rot, 'G0 X10 Y5', 'G1 Z-5 F100', 'G0 Z50', 'M30']);
+  /** 다른 자리마다 「앞 → 뒤」 */
+  const turns = (r: PathCompare): string[] => places(r).map((p, k) => (expect(p[3]! & DIFF_TURN, String(p)).toBe(DIFF_TURN), `${turnText(r, 0, r.places[k * PLACE_ROW + 1]!)} → ${turnText(r, 1, r.places[k * PLACE_ROW + 3]!)}`));
+
+  it.each([
+    ['A0 ↔ A90', hole('G0 A0.'), hole('G0 A90.'), 'a.nc', ['A0 → A90']],
+    ['B 색인', hole('G0 B0.'), hole('G0 B180.'), 'a.nc', ['B0 → B180']],
+    ['두 축 가운데 하나', hole('G0 A30. C0.'), hole('G0 A30. C90.'), 'a.nc', ['A30 C0 → A30 C90']],
+    ['각만 도는 절삭', text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G1 Z-1. F100', 'G1 A360. F500', 'G0 Z5.', 'M30']), text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G1 Z-1. F100', 'G0 Z5.', 'M30']), 'a.nc', ['A360 → A0']],
+    ['끝에서만 돎', hole().replace('M30', 'G0 A90.\nM30'), hole(), 'a.nc', ['A90 → A0']],
+    ['돌고 되돌아옴', hole('G1 A90. F500', 'A0.'), hole('G0 A0.'), 'a.nc', ['A90, A0 → A0']],
+    ['G92로 각을 바꿔 적음', hole('G0 A90.', 'G92 A0.', 'G0 A90.'), hole('G0 A90.'), 'a.nc', ['A90, G92 A0, A90 → A90']],
+    ['G28 A0', hole('G0 A90.', 'G91 G28 A0.', 'G90'), hole('G0 A90.'), 'a.nc', ['A90, A0 → A90']],
+    ['Heidenhain', hh('3 L A+0 FMAX'), hh('3 L A+90 FMAX'), 'a.h', ['A0 → A90']],
+    ['Siemens DC()', sie('G0 A=DC(0)'), sie('G0 A=DC(90)'), 'a.mpf', ['A0 → A90']],
+  ])('%s', (_, a, b, name, want) => {
+    const [x, y] = [read(a, name), read(b, name)];
+    // 직선 축이 지나는 길은 같다(전에는 그래서 「같음」이었다)
+    expect([x.moves.count, [...x.moves.points]]).toEqual([y.moves.count, [...y.moves.points]]);
+    const r = runAll(comparePaths(x, y));
+    expect(turns(r).slice(0, 1)).toEqual(want);
+    expect(sums(r).slice(0, 3)).toEqual([0, 0, 0]);
+    // 제 자신과는 같다
+    expect(places(runAll(comparePaths(x, read(a, name))))).toEqual([]);
+  });
+
+  it.each([
+    ['절대·증분', hole('G0 A90.'), hole('G91 G0 A90.', 'G90'), 'a.nc'],
+    ['소수 셋째 자리 반올림', hole('G0 A12.3456'), hole('G0 A12.346'), 'a.nc'],
+    ['한 방향으로 나눠 돎', hole('G0 A45.', 'A90.'), hole('G0 A90.'), 'a.nc'],
+    ['같은 각을 다시 적음', hole('G0 A90.', 'A90.'), hole('G0 A90.'), 'a.nc'],
+    ['0도를 적음', hole('G0 A0.'), hole(), 'a.nc'],
+    ['급속과 도는 차례', hole('G0 A90.'), hole().replace('G0 X10. Y5.', 'G0 X10. Y5.\nA90.'), 'a.nc'],
+    ['Heidenhain 증분', hh('3 L IA+45 FMAX', '4 L IA+45 FMAX'), hh('3 L A+90 FMAX'), 'a.h'],
+    ['Siemens IC()', sie('G0 A=IC(45)', 'A=IC(45)'), sie('G0 A90'), 'a.mpf'],
+  ])('같은 각을 달리 적은 것은 같다: %s', (_, a, b, name) => {
+    expect(places(runAll(comparePaths(read(a, name), read(b, name))))).toEqual([]);
+  });
+
+  it('공구 끝점 제어(G43.4) 동안 기울기만 다른 동시 가공 — 감기를 켜도, 이어진 자리는 한 곳', () => {
+    const p = (k: number): string => text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G43.4 H1', 'G1 Z0 F100', ...[1, 2, 3, 4, 5].map((i) => `X${i * 10}. A${i * 2 + k}. C${i}.`), 'G0 A0 C0', 'G49', 'G0 Z50.', 'M30']);
+    const r = runAll(comparePaths(read(p(0), 'a.nc', true), read(p(1), 'a.nc', true)));
+    expect([places(r), turns(r)]).toEqual([[[CHANGED, 5, 5, DIFF_TURN]], ['A2 C1 → A3 C1']]);
+    // 이송도 함께 바뀌면 두 비트
+    const f = runAll(comparePaths(read(p(0)), read(p(1).replace('F100', 'F200'))));
+    expect(places(f).map((x) => x[3])).toEqual([DIFF_FEED, DIFF_FEED | DIFF_TURN]);
+  });
+
+  it('각을 적지 않고 읽으면(보통 열기) 표가 없고, 견줄 때도 각은 보지 않는다', () => {
+    const plain = (t: string) => parseForView('a.nc', new TextEncoder().encode(t), {}).nc!;
+    expect([plain(hole('G0 A90.')).turns, [...read(hole('G0 A90. C5.')).turns!]]).toEqual([undefined, [0, 90, NaN, 5, 0]]);
+    expect(runAll(comparePaths(plain(hole('G0 A0.')), plain(hole('G0 A90.')))).count).toBe(0);
+  });
+});
+
+describe('576차: 길에 들지 않는 줄과 까닭', () => {
+  const unread = (a: string, b: string, na = 'a.nc'): number[][] => {
+    const n = [read(a, na), read(b, na)];
+    return runAll(unreadLines([n[0]!.warnItems, n[1]!.warnItems], (side, l) => sourceLine(n[side]!.source, l))).map((x) => x.map((l) => l + 1));
+  };
+
+  it('그리지 않는 줄·없는 하위 프로그램이 한쪽에만 있으면 그 줄, 글이 같으면(줄 번호·빈칸·차례·주석) 없음', () => {
+    const p = (...l: string[]): string => text(['G90 G21', 'T1 M6', 'G0 X0 Y0 Z5.', 'G1 Z-1. F100', ...l, 'M30']);
+    expect(cmp(p('M98 P1001'), p('M98 P1002')).count).toBe(0);
+    expect(unread(p('M98 P1001'), p('M98 P1002'))).toEqual([[5], [5]]);
+    expect(unread(p('M98 P1001'), p('N7 M98P1001 (SUB)'))).toEqual([[], []]);
+    expect(unread(p('G12.3 X5.'), p())).toEqual([[5], []]);
+    expect(unread(p('G12.3 X5.', 'G12.3 X5.'), p('X5.0 G12.3'))).toEqual([[6], []]);
+    // 회전축을 무시한다는 알림은 각으로 따로 견준다
+    expect(unread(p('G0 A90.'), p('G0 A0.'))).toEqual([[], []]);
+    // Siemens 공구 방향 벡터·기계 축 이름, Heidenhain LN 벡터
+    expect(unread(p('G1 A3=0 B3=0 C3=1'), p('G1 A3=0 B3=1 C3=0'), 'a.mpf')).toEqual([[5], [5]]);
+  });
+
+  it('plainLine: 줄 번호·주석·빈칸·소수점 꼴·낱말 차례는 지우고, 부르기의 괄호와 값·부호는 남긴다', () => {
+    const same = ['N10 G28 G91 Z0.', 'G91 G28 Z0 (HOME)', '/N5 G28G91Z0.000', '/ N5 G91 G28 Z+0'];
+    expect(new Set(same.map(plainLine)).size).toBe(1);
+    expect(plainLine('12 L X-.50 Y+1 FMAX ; A')).toBe(plainLine('L X-0.5 Y1.0 FMAX'));
+    for (const [a, b] of [['CYCLE800(0,"X",5)', 'CYCLE800(0,"X",6)'], ['X1', 'X-1'], ['X10', 'X1'], ['CALL "SUB1"', 'CALL "SUB2"'], ['A=IC(45)', 'A=IC(30)']]) expect(plainLine(a!), a).not.toBe(plainLine(b!));
+  });
+
+  it('글이 같은 두 줄의 끝점이 다른 까닭', () => {
+    const why = (a: number[], b: number[], t: string, inc = false): number => whyMoved(a, b, 0.00005, t, inc);
+    // X20 → X25로 바뀐 뒤의 Y10.: 적지 않은 X가 따라 옮겨짐, 그다음 X0: 시작점만 다름
+    expect(why([20, 0, 0, 20, 10, 0], [25, 0, 0, 25, 10, 0], 'Y10.')).toBe(WHY_CARRY);
+    expect(why([20, 10, 0, 0, 10, 0], [25, 10, 0, 0, 10, 0], 'X0')).toBe(WHY_START);
+    // 증분: 적은 축도 같은 만큼
+    expect(why([20, 0, 0, 25, 0, 0], [21, 0, 0, 26, 0, 0], 'X5.', true)).toBe(WHY_CARRY);
+    expect(why([20, 0, 0, 25, 0, 0], [21, 0, 0, 26, 0, 0], 'L IX+5 FMAX')).toBe(WHY_CARRY);
+    expect(why([20, 0, 0, 25, 0, 0], [21, 0, 0, 26, 0, 0], 'G1 X=IC(5)')).toBe(WHY_CARRY);
+    // 절대 좌표로 적은 축이 시작점만큼 옮겨졌으면 앞 줄이 아니라 좌표계가 다르다(G54 → G55)
+    expect(why([20, 0, 0, 25, 0, 0], [21, 0, 0, 26, 0, 0], 'X25.')).toBe(WHY_MODE);
+    // 적지 않은 X만 이어지고 Y는 새로 적음(시작의 X·Y가 다름)
+    expect(why([20, 3, 0, 20, 10, 0], [25, 4, 0, 25, 10, 0], 'G1 Y10.')).toBe(WHY_CARRY);
+    // 시작이 같은데 끝이 다름(G90 ↔ G91), 적은 축이 다른 만큼 옮겨짐
+    expect(why([20, 0, 0, 5, 0, 0], [20, 0, 0, 25, 0, 0], 'X5.')).toBe(WHY_MODE);
+    expect(why([20, 0, 0, 5, 0, 0], [21, 0, 0, 9, 0, 0], 'X5.')).toBe(WHY_MODE);
+    expect(why([20, 0, 0, 5, 0, 0], [20, 0, 0, 5, 0, 0], 'X5.')).toBe(0);
+  });
 });
