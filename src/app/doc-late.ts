@@ -10,7 +10,7 @@
  * panel.ts(renderFoot 몸통 → footLines)에서 그대로 옮겼다.
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖·notices.ts 그래프 안이고, 옮긴 이름이 첫 화면 모듈로 돌아오지 않는지 본다)
  */
-import type { CameraState, Scene3d, Viewer3d } from 'opencad-viewer3d';
+import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { cameraBasis } from 'opencad-viewer3d/camera';
 import { isPanelKind } from '../extensions';
 import {
@@ -221,6 +221,25 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   }
   // 공구 이름(이름만 있는 공구)은 파일 글
   return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) };
+}
+
+/**
+ * 559차: 3D에서 누른 것이 급속인데 같은 자리에 이송·드릴 선이 겹쳐 있으면 그 선으로. 코어 고르기는 화면 거리·깊이가 같으면 묶음 차례의 앞(급속 — scene.ts가 먼저 넣음)을 고르는데
+ * 화면에는 뒤에 그린 이송·드릴 선만 보인다 — 고정 사이클 구멍(바닥에서 급속으로 되돌림)의 초록 선을 누르면 어디서나 「급속 · 끝점 Z10」이고, 내려가는 이송을 누르면 되돌리는 급속 줄이 골라졌다.
+ * 후보는 코어 pickCandidates(보이는 묶음·재생 한도·단면은 누르기와 같은 규칙)에서 묶음마다 하나씩 보고, 급속과 같은 점을 지나는 것만(가까운 다른 선은 아님).
+ * key = 가상 커서(키보드): 겹친 줄은 Tab으로 돌려 고르므로 같은 줄 안에서만 바꾼다(급속 줄을 돌려 고른 것을 다른 줄로 바꾸지 않게 — keysnap.ts 알림 이름도 이 함수로)
+ */
+export function drawnPick(d: NcDoc, v: Pick<Viewer3d, 'project' | 'pickCandidates'>, p: Pick3d, key = false): Pick3d {
+  const line = d.nc?.moves.line;
+  if (!line || p.kind !== 'line' || (p.id !== 'nc-rapid' && p.id !== 'nc-machine')) return p;
+  const at = v.project(p.point);
+  if (!at) return p;
+  const same = (x: number, k: number): boolean => Math.abs(x - p.point[k]!) <= 1e-5 * Math.max(1, Math.abs(x));
+  return (
+    v
+      .pickCandidates(at.x, at.y, { group: (c) => c.id, max: 8 })
+      .find((c) => c.kind === 'line' && /^nc-(?!rapid|machine|comp)/.test(c.id) && (!key || line[c.index] === line[p.index]) && c.point.every(same)) ?? p
+  );
 }
 
 /**

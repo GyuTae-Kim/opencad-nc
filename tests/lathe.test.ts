@@ -17,6 +17,16 @@ const xz = (p: NcProgram): number[][] => {
 const lathe = (text: string, opts = {}): NcProgram => parseGcode(text, { initialPosition: [50, 0, 50], lathe: true, ...opts });
 
 describe('선반 모드', () => {
+  it('559차: 주석의 공구 번호 T0101도 공구 1(보정 1) — 이름은 T1에 붙고 쓰이지 않은 T101이 공구 표에 생기지 않는다(밀링의 T101은 그대로 101)', () => {
+    const src = '(T0101 - OD ROUGHING CNMG)\n(T0303 - THREADING)\nG21 G18\nT0101\nG0 X40 Z2\nG1 Z-20 F0.2\nT0303\nG0 X30 Z2\nG1 Z-5\nM30';
+    const list = (p: NcProgram): unknown[] => p.tools.map((t) => [t.number, t.name, t.moveCount > 0]);
+    expect(list(lathe(src))).toEqual([
+      [1, 'OD ROUGHING CNMG', true],
+      [3, 'THREADING', true],
+    ]);
+    expect(list(parseGcode('(T101 - FLAT END MILL)\nG21 G90\nT101 M6\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30'))).toEqual([[101, 'FLAT END MILL', true]]);
+  });
+
   it('Fanuc: X는 지름(반지름으로 그림), U·W 증분, G18 원호(I·K), T0101 = 공구 1, Y는 0', () => {
     const p = lathe(`O0001
 G21 G18 G99

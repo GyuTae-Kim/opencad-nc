@@ -406,6 +406,11 @@ describe('CSS(소스 글): 한국어보다 긴 언어에서 화면 밖으로 나
     expect([last('table.sim-tools .select.small', 'max-width'), last('table.sim-tools .sim-num .num-input', 'min-width')]).toEqual(['11.5em', '4.6em']);
   });
 
+  it('559차: 판재 문서의 다섯 탭(가공·변수·코드·정보·깎기)은 옆 여백을 줄여 영어·독일어에서도 기본 패널 폭·휴대폰 폭에 다 들고(고치기 전 9~34px 넘침), 네 탭은 그대로', () => {
+    const five = ['.panel-tab:nth-child(1):nth-last-child(5)', '.panel-tab:nth-child(1):nth-last-child(5) ~ .panel-tab'];
+    expect([last('.panel-tab', 'padding'), ...five.map((s) => last(s, 'padding'))]).toEqual(['0 14px', '0 9px', '0 9px']);
+  });
+
   it('휴대폰: 앱 이름은 두 줄까지, 측정 안내(.st-sel)는 파일 요약보다 먼저 다 보이고, 찾기 칸은 글 16px(확대 막음)·자리 글은 더 작게', () => {
     expect([last('.titlebar .brand', 'white-space', /767px/), last('.titlebar .brand', 'line-height', /767px/)]).toEqual(['normal', '1.15']);
     expect([last('.st-sel', 'flex-shrink', /759\.98px/), last('.st-sel', 'max-width', /759\.98px/)]).toEqual(['0', '70%']);
