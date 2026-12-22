@@ -107,6 +107,8 @@ vi.mock('../../src/app/dom', async (importOriginal) => {
   return { ...m, toast: vi.fn(m.toast) };
 });
 
+import { fitCamera, type CameraState } from 'opencad-viewer3d/camera';
+import type { Box3 } from 'opencad-viewer3d/types';
 import { catalogs, translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
 import { mprOps } from '../../src/app/doc';
@@ -874,6 +876,45 @@ describe('깎기 탭', () => {
     expect(said()).toHaveLength(1);
     // 다른 언어 화면: 앞머리 틀만 옮기고 브라우저 글은 원문
     expect(translate(ERR, 'en', true)).toBe(`Could not compute the simulation: ${WHY}`);
+  });
+
+  it('561차: 전체 보기 그대로인 문서에 소재가 처음 올라오면 한 번만 소재까지 다시 맞추고(고치기 전 경로만 맞춰 소재 모서리가 화면 밖), 돌리거나 당겨 본 화면은 그대로 둔다', async () => {
+    const { app } = makeApp();
+    await open(app, 'opencad-sample.nc', ncSampleProgram());
+    const api = window.opencadApp!;
+    // 가짜 뷰어에 코어와 같은 맞춤 셈(fitCamera — 폭 900 × 높이 689)
+    const v = FakeViewer();
+    const fitted = (): CameraState => fitCamera(cam, v.current!.bounds as Box3, 900 / 689);
+    let cam: CameraState = { target: [0, 0, 0], distance: 1, yaw: Math.PI / 4, pitch: 0.6, projection: 'perspective', fovY: 0.6 };
+    let fits = 0;
+    Object.assign(v, { getCamera: () => ({ ...cam }), setCamera: (c: CameraState) => void (cam = { ...c }), fit: () => ((cam = fitted()), fits++, Promise.resolve(true)) });
+    cam = fitted();
+    const paths = cam.distance;
+    await api.setSim(true);
+    await until(settled);
+    expect([JSON.stringify(cam) === JSON.stringify(fitted()), cam.distance > paths]).toEqual([true, true]);
+    // 끄고 다시 켜면 이 문서의 소재는 이미 본 것 — 전체 보기여도 맞추지 않는다
+    await api.setSim(false);
+    await until(() => !api.state.sim!.shown);
+    cam = fitted();
+    fits = 0;
+    const alone = JSON.stringify(cam);
+    await api.setSim(true);
+    await until(settled);
+    expect([fits, JSON.stringify(cam)]).toEqual([0, alone]);
+    // 새 문서: 소재가 올라오기 앞에 돌린 화면·당긴 화면은 그대로
+    for (const move of [{ yaw: 1.2 }, { distance: 20 }]) {
+      await api.setSim(false);
+      fits = 0;
+      await open(app, 'opencad-sample.nc', ncSampleProgram());
+      // 새 문서의 전체 보기(두 그림 뒤)가 끝난 다음에 사용자가 움직인다
+      await until(() => fits > 0);
+      cam = { ...fitted(), ...move };
+      const seen = JSON.stringify(cam);
+      await api.setSim(true);
+      await until(settled);
+      expect(JSON.stringify(cam), JSON.stringify(move)).toBe(seen);
+    }
   });
 
   /**

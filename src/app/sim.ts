@@ -417,6 +417,17 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
   to.addEventListener('blur', end);
 }
 
+/** 561차: 지금 카메라가 전체 보기(코어 fit) 그대로인지 — 같은 방향으로 맞춰 본 카메라와 대상점·거리가 같은가. 카메라는 그대로 돌려놓는다 */
+function atFit(v: Pick<Viewer3d, 'getCamera' | 'setCamera' | 'fit'>): boolean {
+  const c = v.getCamera();
+  if (!c) return false;
+  v.fit(false);
+  const f = v.getCamera();
+  v.setCamera(c);
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= c.distance * 1e-6;
+  return near(f.distance, c.distance) && f.target.every((x, i) => near(x, c.target[i]!));
+}
+
 export class SimView {
   on = false;
   private prefs: Prefs = readPrefs();
@@ -472,6 +483,8 @@ export class SimView {
   /** 장면에서 소재 그물 밖(공구 경로·가공 그림 등)의 배열 바이트 */
   private restBytes = 0;
   private uploads = { scenes: 0, meshes: 0 };
+  /** 561차: 이 문서(다시 읽은 결과)의 소재가 아직 3D 보기에 올라온 적 없음 — 처음 올라올 때 한 번만 다시 맞춘다(scheduleRefresh) */
+  private fresh = true;
   // ── 화면 ──
   private chip: HTMLDivElement | null = null;
   /** 197차: 계산 알림 영역(진행 칩과 뗀 빈 칸 — 계산 시작·끝만) */
@@ -523,6 +536,7 @@ export class SimView {
     this.stop(false);
     this.hush();
     this.key = null;
+    this.fresh = true;
     if (!keepStock) {
       this.userStock = null;
       typed.clear();
@@ -986,7 +1000,15 @@ export class SimView {
         const revive = this.reviving;
         this.reviving = false;
         try {
+          // 561차: 깎기를 켠 채 새 문서를 열면 경로만으로 전체 보기를 맞춘 뒤 소재가 올라와 소재 모서리가 화면 밖이었다 — 처음 올라온 소재에 한 번만,
+          // 지금 화면이 전체 보기 그대로일 때만(사용자가 돌리거나 당겨 봤으면 그 카메라 그대로) 같은 방향으로 소재까지 다시 맞춘다
+          const v = this.host.viewer;
+          const whole = this.fresh && this.on && !!v && atFit(v);
           this.host.refreshScene();
+          if (this.fresh && this.shown) {
+            this.fresh = false;
+            if (whole) v.fit(false);
+          }
         } catch (e) {
           if (revive) return;
           this.fail(e);

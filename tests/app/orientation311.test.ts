@@ -237,7 +237,7 @@ describe('311차 소스 글 — 방향 잠금 0·방향 미디어 조건 0·높�
     const HEIGHT_MEDIA: Readonly<Record<string, string>> = {
       [PHONE_BAR]: '휴대폰 막대(세로·가로 같은 꼴): 숨김은 막대 글·넓은 전용 단추(「보기 설정」 메뉴가 같은 일)·문서 없는 막대(쓸 수 없는 단추뿐)',
       [LOW311]: '낮은 창(186차 좁은 시트 + 311차 휴대폰 가로 옆 패널): 숨김 0 — 패널째 굴림·몸통 96px·손잡이 안쪽',
-      '(min-width: 480px) and (max-height: 499.98px)': '휴대폰 가로 재생 띠(560차): 숨김 0 — 시각·줄·상태 한 줄, 시간 막대를 단추 옆으로(3D 보기를 덜 덮음)',
+      '(min-width: 480px) and (max-height: 499.98px)': '휴대폰 가로 재생 띠(560차): 숨김 0 — 시각·줄·상태 한 줄, 시간 막대를 단추 옆으로(3D 보기를 덜 덮음). 561차: 띠가 뜬 동안 그림 칸은 띠 위까지',
       '(max-width: 759.98px) and (min-height: 500px)': '휴대폰 세로 기본 시트(560차): 숨김 0 — 작업 영역이 낮으면 300px까지(60% 안)',
     };
     const MAY_HIDE = ['.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar'];
@@ -280,6 +280,19 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
     const SIDE = '(min-width: 480px) and (max-height: 499.98px)';
     const strip = '.play-strip:not(.sim-steps)';
     expect([val(SIDE, strip, 'flex-flow'), val(SIDE, `${strip} .ps-info`, 'flex'), val(SIDE, `${strip} .ps-info`, 'flex-wrap'), val(SIDE, `${strip} input[type='range']`, 'flex')]).toEqual(['row wrap', '1 1 100%', 'nowrap', '1 1 0']);
+    // 561차: 전체 보기는 그림 칸(코어 .v3d — inset: 0을 직접 적음)에 맞추므로 띠가 떠 있는 동안 칸을 띠 위까지로(띠 74·102px + 아래 10px) — 전에는 844×390 예제 경로 아래쪽 74px이 띠 밑
+    expect([val(SIDE, '.view:has(> .play-strip:not([hidden])) > .v3d', 'bottom'), val(SIDE, '.view:has(> .sim-steps:not([hidden])) > .v3d', 'bottom')]).toEqual(['84px !important', '112px !important']);
+  });
+});
+
+describe('561차 넓은 창 도구 막대 — 두 줄이 되던 폭에서는 켜고 끄는 보기 단추 셋(격자·뷰 큐브·좌표축)의 글만 접는다', () => {
+  it('독일어 1400 미만·영어와 일본어 1250 미만·그 밖 1110 미만(고치기 전 1280 폭 독일어가 두 줄 — 글 폭 1388px), 휴대폰 막대(760 미만)는 이미 모든 글을 접음', () => {
+    const rules = rulesOf(STYLES, read(STYLES)).filter((r) => r.d.display === 'none' && r.sels.some((s) => s.includes('.tgl .lbl')));
+    expect(rules.map((r) => [r.media, r.sels.join(', ')])).toEqual([
+      ['(max-width: 1399.98px)', '.toolbar:lang(de) > .tgl .lbl'],
+      ['(max-width: 1249.98px)', '.toolbar:is(:lang(en), :lang(ja)) > .tgl .lbl'],
+      ['(max-width: 1109.98px)', '.toolbar > .tgl .lbl'],
+    ]);
   });
 });
 

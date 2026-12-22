@@ -7,6 +7,7 @@
  * A2 고른 파일(UTF-16 BOM — 문서 글은 UTF-8로 바뀌지만) — 품은 바이트는 고른 파일 그대로
  * A3 G코드 사전 「재생」 예제·주소(?open=)로 연 파일 — 품은 바이트 = 그 프로그램·받은 바이트
  * A4 숨김 — 문서 없음(누르기 길도 아무 일 없음)·여러 파일을 처음 이은 작업(하나로 품을 원본 없음)
+ * A6·A7(561차) — 앱은 열지만 받는 쪽이 거르던 이름(확장자 없음·모르는 확장자), 담기지 않는 해석 설정을 저장 알림에 적음
  * A5 오류 — 빈 파일·200 MB 넘음·읽기 실패는 알림 글, 통계·내려받기 없음
  * 받기는 가짜 fetch, 3D 보기 코어·워커는 가짜(openlink290 꼴). jsdom 22의 Blob·File에는 arrayBuffer·text가 없어 Node 것으로(url-png243 꼴 — 시험마다 되돌림).
  * 기다림은 마감 시간 안 조건(ci-guard 13번), 가짜는 시험마다·파일 끝에 되돌린다.
@@ -72,9 +73,10 @@ vi.mock('opencad-site-kit/analytics', async (importOriginal) => {
 });
 
 import { ShareHtmlError } from 'opencad-site-kit/share-html';
-import { NcViewerApp } from '../../src/app/app';
+import { EMBED_ACCEPT, NcViewerApp } from '../../src/app/app';
 import { RecentStore } from '../../src/app/recent';
-import { saveShareFile, shareFileName, shareRefusal } from '../../src/app/share-file';
+import { notCarried, saveShareFile, shareFileName, shareInnerName, shareRefusal } from '../../src/app/share-file';
+import { defaultSettings } from '../../src/app/settings';
 import { demoProgram } from '../../src/view/demos';
 import { NC_SAMPLE_NAME, ncSampleProgram } from '../../src/view/sample';
 import { memoryBackend } from './recent-memory';
@@ -83,6 +85,7 @@ const enc = new TextEncoder();
 const SAMPLE = enc.encode(ncSampleProgram());
 const HINT = '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다. 파일이 그대로 들어 있어 받는 사람이 원본 파일도 꺼낼 수 있습니다.';
 const SAVED = '공유용 HTML로 저장했습니다.';
+const SAVED_BARE = `${SAVED} 바꾼 해석 설정(형식·단위·선반·기계 등)은 담기지 않아, 받는 사람에게는 기본 설정으로 열립니다.`;
 const EMPTY = '빈 파일은 공유용 HTML로 만들 수 없습니다.';
 const BIG = '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.';
 
@@ -273,6 +276,11 @@ describe('P. 순수 함수 — 내려받기 이름·받지 않는 까닭 글', (
       'opencad-share.html',
       'ガイド.h.html',
     ]);
+    // 561차: 품는 이름은 받는 쪽이 아는 확장자로 — 이미 알면 그대로
+    const inner = (name: string, kind?: 'gcode' | 'heidenhain' | 'mpr' | 'pgi' | 'xml'): string => shareInnerName({ name, kind });
+    expect([inner('part.NC', 'gcode'), inner('a.mpf'), inner('O5611', 'gcode'), inner('SLOT.TXT'), inner('T1', 'heidenhain'), inner('판', 'mpr'), inner('판', 'pgi'), inner('판.txt', 'xml')]).toEqual([
+      'part.NC', 'a.mpf', 'O5611.nc', 'SLOT.TXT.nc', 'T1.h', '판.mpr', '판.pgi', '판.txt.xml',
+    ]);
     expect([shareRefusal(new ShareHtmlError('empty')), shareRefusal(new ShareHtmlError('too-large')), shareRefusal(new Error('x')), shareRefusal('x')]).toEqual([EMPTY, BIG, null, null]);
   });
 });
@@ -345,6 +353,34 @@ describe('A. 실제 앱 — 공유용 HTML로 저장', () => {
       expect([got.download, got.name, got.bytes]).toEqual(['part.nc.html', 'part.nc', [...new Uint8Array(await nc.arrayBuffer())]]);
     }
     expect(uncaught).toEqual([]);
+  });
+
+  it('A6(561차) 확장자가 없거나 모르는 확장자인 파일 — 앱은 내용으로 열지만 넣은 화면은 알린 확장자만 받아 받는 사람이 「열지 못했습니다」만 봤다: 품는 이름에 형식 확장자, 내려받기 이름·바이트는 그대로', async () => {
+    const G = 'O5611\nG21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n';
+    const H = 'BEGIN PGM T1 MM\nTOOL CALL 1 Z S2000\nL X+10 Y+20 Z+5 R0 FMAX M3\nL Z-3 F200\nL X+50 F400\nEND PGM T1 MM\n';
+    for (const [name, text, inner] of [['O5611', G, 'O5611.nc'], ['SLOT.TXT', G, 'SLOT.TXT.nc'], ['T1', H, 'T1.h']] as const) {
+      const app = makeApp();
+      expect(await app.openFile(new NodeFile([enc.encode(text)], name) as unknown as File)).toBe(true);
+      const got = await press(infoShare().button!);
+      expect([app.state().docName, got.download, got.name, got.bytes]).toEqual([name, `${name}.html`, inner, [...enc.encode(text)]]);
+      expect(EMBED_ACCEPT).toContain(inner.slice(inner.lastIndexOf('.')));
+    }
+  });
+
+  it('A7(561차) 단위 없는 파일을 inch로 바꿔 보다가 저장하면 받는 쪽은 mm로 연다 — 해석 설정이 담기지 않음을 알림에 적고, 바꾸지 않았으면 짧은 알림 그대로', async () => {
+    const app = makeApp();
+    expect(await app.openFile(new NodeFile([enc.encode('G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X20 Y10\nM30\n')], 'nounit.nc') as unknown as File)).toBe(true);
+    await press(infoShare().button!);
+    expect(await until(() => toasts('info').includes(SAVED))).toBe(true);
+    await app.reparse({ ...app.doc!.ncOptions, units: 'inch' });
+    expect(app.state().units).toBe('inch');
+    await press(infoShare().button!);
+    expect(await until(() => toasts('info').includes(SAVED_BARE)), toasts('info').join(' | ')).toBe(true);
+    // 알리는 것: 형식·단위·선반·정수 단위·회전축·주 프로그램·기계 설정. 알리지 않는 것: 기본값 그대로, 보기 선택(보정 경로·꺼진 가공 — 숨긴 묶음처럼 보기 상태), 다시 읽지 않는 설정
+    const d = defaultSettings();
+    const yes: Parameters<typeof notCarried>[] = [[{ dialect: 'haas' }], [{ units: 'inch' }], [{ lathe: false }], [{ latheSystem: 'B' }], [{ integerUnits: true }], [{ rotary: true }], [{ jobMain: 'O1.nc' }], [{}, { ...d, blockDelete: true }], [{}, { ...d, rapidFeedMm: 5000 }]];
+    const no: Parameters<typeof notCarried>[] = [[], [{}], [{ dialect: 'auto', units: 'mm', integerUnits: false, rotary: false }], [{ comp: true, mprDisabled: true }, d], [{}, { ...d, toolSize: true }]];
+    expect([yes.map((a) => notCarried(...a)), no.map((a) => notCarried(...a))]).toEqual([yes.map(() => true), no.map(() => false)]);
   });
 
   it('A5 오류 — 빈 파일·200 MB 넘음·읽기 실패는 알림 글, 통계·내려받기 없음', async () => {
