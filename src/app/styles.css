@@ -1986,9 +1986,16 @@ tr.off td:not(:first-child) {
     flex: 0 1 auto;
     min-height: 26px;
     padding-block: 4px 3px;
+    padding-inline: 6px;
   }
+  /* 570차: 359px 칸에 독일어 386px·일본어 411px·중국어 400px이라 끝의 G17이 다음 줄로 넘어가 잘렸다 — 낱말 사이를 조금 좁히고, 일본어·중국어는 가운뎃점이 한 글자 폭인 글꼴 대신 라틴 글꼴을 먼저 쓴다 */
   .panel-body.code + .panel-foot .state {
     display: inline;
+    letter-spacing: -0.01em;
+    word-spacing: -1.5px;
+  }
+  .panel-body.code + .panel-foot .state:is(:lang(ja), :lang(zh)) {
+    font-family: Helvetica, Roboto, Arial, var(--font);
   }
   .panel-body.code + .panel-foot .state + .state::before {
     content: ' · ';

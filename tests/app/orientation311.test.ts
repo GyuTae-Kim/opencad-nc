@@ -297,6 +297,13 @@ describe('560차 휴대폰 세로 — 한 이동씩 가도 코드 줄이 보인�
     expect([val(PHONE_BAR, '.play-row > .btn.small:not(.icon-only)', 'padding-inline'), val(PHONE_BAR, '.play-row:lang(de) > .btn.small:first-child > span', 'display')]).toEqual(['5px', 'none']);
   });
 
+  it('570차: 이은 한 줄은 낱말 사이를 좁히고 일본어·중국어는 라틴 글꼴을 먼저 쓴다 — 칸 367px에 잰 글 폭 독일어 349·일본어·중국어 339(고치기 전 칸 359에 386·411·400이라 끝의 G17이 잘림)', () => {
+    const SIDE = '(min-width: 760px) and (pointer: coarse) and (max-height: 499.98px)';
+    const foot = '.panel-body.code + .panel-foot';
+    expect([val(SIDE, foot, 'padding-inline'), val(SIDE, `${foot} .state`, 'word-spacing'), val(SIDE, `${foot} .state`, 'letter-spacing')]).toEqual(['6px', '-1.5px', '-0.01em']);
+    expect(rules.find((r) => r.media === SIDE && r.sels.join(', ') === `${foot} .state:is(:lang(ja), :lang(zh))`)?.d['font-family']).toBe('Helvetica, Roboto, Arial, var(--font)');
+  });
+
   it('낮은 창의 재생 띠(판재 따라가기 띠는 빼고)는 시각·줄·상태 한 줄 + 단추와 시간 막대 한 줄(고치기 전 네 줄 118px — 844×390 3D 보기 274px의 아래 절반 가까이)', () => {
     const SIDE = '(min-width: 480px) and (max-height: 499.98px)';
     const strip = '.play-strip:not(.sim-steps)';

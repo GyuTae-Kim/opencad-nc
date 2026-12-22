@@ -1479,6 +1479,9 @@ export class Runner extends NcEmitter {
   protected outFeed = 0;
   protected g92 = [0, 0, 0];
   protected g52 = [0, 0, 0];
+  /** 570차: G92가 적어 둔 값(LinuxCNC 변수 5211~5213 — G92.2는 끄기만 하고 값은 남아 G92.3이 다시 건다)과 켜짐(5210) */
+  private g92Par = [0, 0, 0];
+  private g92On = false;
   protected off = [0, 0, 0];
   protected stored28: [number, number, number] | null = null;
   protected stored30: [number, number, number] | null = null;
@@ -1808,6 +1811,8 @@ export class Runner extends NcEmitter {
     if (ref >= 5001 && ref <= 5003) return this.progCoord(ref - 5001);
     if (ref >= 5021 && ref <= 5023) return this.pos[ref - 5021];
     if (ref >= 5041 && ref <= 5043) return this.progCoord(ref - 5041);
+    // 570차: LinuxCNC G92·G52의 켜짐과 값(설명서 「Numbered Parameters」) — 전에는 늘 0
+    if (ref >= 5210 && ref <= 5213 && this.linuxcnc) return ref === 5210 ? +this.g92On : this.g92Par[ref - 5211]! / this.axScale[ref - 5211]!;
     // 569차: Fanuc의 모달 정보(시스템 변수 표 — #4001 이동·#4002 평면·#4007 보정·#4009 고정 사이클·#4010 복귀·#4107 D·#4109 F·#4111 H·#4119 S). 다른 매크로 판은 지금 블록 값이 200 뒤다.
     // 전에는 #4109·#4119가 빈 값이라 매크로가 되돌리는 `F#12`가 F0이 되었고, 고정 사이클 중의 #4001이 81이었다. G 묶음 번호는 밀링 표라 선반에서는 F·S만
     if (this.dialect === 'fanuc' || this.dialect === 'iso') {
@@ -1855,6 +1860,7 @@ export class Runner extends NcEmitter {
       return;
     }
     if (ref <= 0) return;
+    if (ref >= 5211 && ref <= 5213 && this.linuxcnc) this.g92Par[ref - 5211] = (v ?? 0) * this.axScale[ref - 5211]!;
     const m = ref <= 33 ? (f.locals ??= new Map()) : this.globals;
     if (v === undefined) m.delete(ref);
     else m.set(ref, v);
@@ -1881,6 +1887,41 @@ export class Runner extends NcEmitter {
       const shift = Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
       this.off[a] = shift + this.g92[a]! + this.g52[a]!;
     }
+    // 570차: 돌린 작업 좌표계(LinuxCNC G10 L2 R)에서 G92·G52는 돌린 축을 따른다(설명서 「When programming a coordinate system with R, any G52 or G92 will be applied after the rotation」).
+    // 전에는 돌리지 않은 축으로 옮겨 `G10 L2 P1 R90` 뒤 `G52 X10`이 Y가 아니라 X로 갔다
+    const wr = this.wcsRot.get(this.wcs);
+    if (wr) {
+      const l = [this.g92[0]! + this.g52[0]!, this.g92[1]! + this.g52[1]!, 0];
+      const d = [0, 0, 0];
+      applyAffine(rotAbout(ZERO3, wr, 0), l, d);
+      for (let a = 0; a < 2; a++) this.off[a] = this.off[a]! - l[a]! + d[a]!;
+    }
+  }
+
+  /**
+   * 지금 자리의 프로그램 좌표가 블록에 적은 값이 되게(G92, 선반 G50). 570차: 돌린 작업 좌표계(LinuxCNC G10 L2 R)에서는 변환을 거친 자리끼리 견준다 —
+   * 전에는 적은 값을 변환 없이 빼 `G10 L2 P1 R90` 뒤 (10, 0)에서 `G92 X5 Y0`을 주면 뒤 경로가 (-5, 5) 어긋났다. 다른 방언의 회전·배율·거울 아래 G92는 글을 읽지 못해 전과 같다
+   */
+  private preset(blk: Block, axes: readonly number[]): void {
+    const given = axes.filter((a) => blk.has[AXIS_LETTER[a]!]);
+    if (this.xf && this.linuxcnc) {
+      const q = Array.from(this.progPos());
+      for (const a of given) q[a] = blk.val[AXIS_LETTER[a]!]! * this.axScale[a]!;
+      const d = [0, 0, 0];
+      this.toDisplay(q, d);
+      for (let a = 0; a < 3; a++) d[a] = this.pos[a]! - d[a]!;
+      const wr = this.wcsRot.get(this.wcs);
+      if (wr) applyAffine(rotAbout(ZERO3, -wr, 0), d, d);
+      for (let a = 0; a < 3; a++) this.g92[a]! += d[a]!;
+    } else
+      for (const a of given) {
+        this.g92[a] = 0;
+        this.updateOff();
+        this.g92[a] = this.pos[a]! - blk.val[AXIS_LETTER[a]!]! * this.axScale[a]! - this.off[a]!;
+      }
+    this.g92Par = this.g92.slice();
+    this.g92On = true;
+    this.updateOff();
   }
 
   /** 기준 작업 좌표계: 처음 고른 것 — 아직 없으면 지금 것 */
@@ -2656,32 +2697,34 @@ export class Runner extends NcEmitter {
         return this.endBlock(blk, line);
       case 110:
         return this.endBlock(blk, line);
-      case 920: {
+      case 920:
+        this.preset(blk, [0, 1, 2]);
+        return this.endBlock(blk, line);
+      // 570차: G92.1은 값을 0으로, G92.2는 끄기만, G92.3은 적어 둔 값을 다시 건다(LinuxCNC 설명서 「suspends but does not zero out the G92 variables」·
+      // 「applies offset values that have been suspended」). 전에는 G92.3이 아무 일도 하지 않아 뒤 경로가 G92 앞 원점에 그려졌다
+      case 921:
+      case 922:
+      case 923:
+        if (nonModal === 921) this.g92Par = [0, 0, 0];
+        this.g92On = nonModal === 923;
+        this.g92 = this.g92On ? this.g92Par.slice() : [0, 0, 0];
+        this.updateOff();
+        return this.endBlock(blk, line);
+      case 520: {
+        // 570차: LinuxCNC의 G52는 G92와 같은 칸이다(「G52 and G92 share the same offset registers. Therefore, setting G52 will override any earlier G92 setting」) — 전에는 둘을 더했다
+        const shared = this.dialect === 'linuxcnc';
+        const to = shared ? this.g92 : this.g52;
         for (let a = 0; a < 3; a++) {
           const L = AXIS_LETTER[a]!;
-          if (!blk.has[L]) continue;
-          // 지금 위치의 프로그램 좌표가 주어진 값이 되게
-          this.g92[a] = 0;
-          this.updateOff();
-          this.g92[a] = this.pos[a]! - blk.val[L]! * this.axScale[a]! - this.off[a]!;
+          if (blk.has[L]) to[a] = blk.val[L]! * this.axScale[a]!;
+        }
+        if (shared) {
+          this.g92Par = to.slice();
+          this.g92On = true;
         }
         this.updateOff();
         return this.endBlock(blk, line);
       }
-      case 921:
-      case 922:
-        this.g92 = [0, 0, 0];
-        this.updateOff();
-        return this.endBlock(blk, line);
-      case 923:
-        return this.endBlock(blk, line);
-      case 520:
-        for (let a = 0; a < 3; a++) {
-          const L = AXIS_LETTER[a]!;
-          if (blk.has[L]) this.g52[a] = blk.val[L]! * this.axScale[a]!;
-        }
-        this.updateOff();
-        return this.endBlock(blk, line);
       case 510:
         this.g51(blk, line);
         return this.endBlock(blk, line);
@@ -3169,7 +3212,10 @@ export class Runner extends NcEmitter {
     if (blk.has[LR]) {
       // LinuxCNC: 좌표계 회전(XY, 도)
       this.wcsRot.set(idx, blk.val[LR]!);
-      if (idx === this.wcs) this.rebuildXf();
+      if (idx === this.wcs) {
+        this.updateOff();
+        this.rebuildXf();
+      }
     }
     const cur = this.wcsCopy(idx);
     let set = 0;
@@ -3189,7 +3235,8 @@ export class Runner extends NcEmitter {
       if (unsure) soft |= bit;
       if (l === 2 || far) {
         // 557차: 증분(G91)은 앞 값을 모르면 바뀐 값도 모른다(0에서 잰 것으로 지어내지 않음 — 좌표계끼리의 차이에만 쓴다)
-        if (this.absolute) cur[a] = v;
+        // 570차: LinuxCNC의 G10 L2는 G91에서도 절대 값이다(「Being in incremental distance mode (G91) has no effect on G10 L2」) — 전에는 앞 값에 더했다
+        if (this.absolute || this.dialect === 'linuxcnc') cur[a] = v;
         else if (isBase ? this.baseSure(a) : this.wcsSure(idx, a)) cur[a] = (isBase ? this.baseOff(a)! : cur[a]!) + v - cut;
         else {
           soft |= bit;
@@ -4865,16 +4912,7 @@ export class Runner extends NcEmitter {
     switch (c) {
       case 500: {
         // G50 X Z: 지금 위치의 좌표를 주어진 값으로(G92와 같음)
-        for (const [a, L] of [
-          [0, LX],
-          [2, LZ],
-        ] as const) {
-          if (!blk.has[L]) continue;
-          this.g92[a] = 0;
-          this.updateOff();
-          this.g92[a] = this.pos[a]! - blk.val[L]! * this.axScale[a]! - this.off[a]!;
-        }
-        this.updateOff();
+        this.preset(blk, [0, 2]);
         return;
       }
       case 700:

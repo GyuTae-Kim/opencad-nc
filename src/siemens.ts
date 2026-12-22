@@ -32,7 +32,7 @@
  * 기울인 평면 CYCLE800의 축별 각·입체 각(G17)은 기준점 이동 → 회전 → 원점 이동을 프로그램 프레임 바깥 스윙 프레임으로, CYCLE800()은 지움(361차 — cycle800 참고).
  * 그리지 않는 것(경고): CYCLE800의 투영 각·회전축 직접·공구 세우기, 그 밖의 밀링·선반 사이클(CYCLE950 등), 시스템 변수($… — 이동만 적은 설정 원점 $P_UIFR는 556차부터 읽음), 배열 변수, 축별 지름 지정(DIAMONA 등).
  */
-import { rotAxis, translateAffine } from './affine';
+import { applyAffine, rotAxis, translateAffine } from './affine';
 import { maxOf, minOf, pushAll } from './arrays';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
@@ -118,6 +118,31 @@ interface CycleMover {
   go(): boolean;
   move(g: 0 | 1 | 2 | 3, p: P2 | null, w: number | null, f: number, c?: P2, comp?: 40 | 41 | 42): void;
   stopped(): boolean;
+}
+
+/**
+ * 570차: 입체 각 둘로 준 평면(ROTS·AROTS X Y·Z X·Y Z). 입체 각은 「the angles formed by the intersections of the plane rotated in space with the main planes of the not yet
+ * rotated WCS」이고, 첫 축은 처음의 첫 축과 셋째 축의 평면에 있다(「X' is in the original X/Z plane」 — SINUMERIK 840D sl 프로그래밍 설명서 323쪽, 짝마다의 축은 840Di sl 11/2006판 251쪽).
+ * 그래서 X Y면 새 X축은 Y 둘레로 Y각만큼, YZ 평면과 만나는 선은 X 둘레로 X각만큼 기운다. 각 하나면 ROT와 같다
+ */
+function solidRot(vals: readonly (number | undefined)[]): Affine {
+  const p = vals[2] === undefined ? 0 : vals[1] === undefined ? 2 : 1;
+  const q = (p + 1) % 3;
+  const r = (p + 2) % 3;
+  const turned = (axis: number, deg: number, of: number): number[] => {
+    const v = [0, 0, 0];
+    applyAffine(rotAxis(axis, deg), [0, 1, 2].map((a) => +(a === of)), v);
+    return v;
+  };
+  const cross = (a: number[], b: number[]): number[] => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+  const e = [[0], [0], [0]] as number[][];
+  e[p] = turned(q, vals[q]!, p);
+  const n = cross(e[p]!, turned(p, vals[p]!, q));
+  const len = Math.hypot(n[0]!, n[1]!, n[2]!);
+  if (!(len > 1e-9)) throw new ExprError('두 입체 각이 평면을 정하지 못함');
+  e[r] = n.map((v) => v / len);
+  e[q] = cross(e[r]!, e[p]!);
+  return affine([0, 1, 2].flatMap((i) => [e[0]![i]!, e[1]![i]!, e[2]![i]!]), [0, 0, 0]);
 }
 
 /** 줄 글을 주석과 코드로(따옴표 밖 ;부터 주석, 코드는 따옴표 밖만 대문자) */
@@ -631,14 +656,14 @@ class SiemensRunner extends Runner {
       case 'AMIRROR':
         sc.eatWord(kw);
         return this.sFrame(kw, sc);
-      // 569차: 입체 각 회전 — 각 하나면 ROT·AROT와 같다(기능 설명서 01/2015판 K2절 — 검색 요지). 둘이면 각의 뜻을 읽지 못해 알리기만 한다.
-      // 전에는 낱말만 무시하고 `ROTS X45 Y30`의 각을 좌표로 읽어 (45, 30)으로 가는 이동을 그렸다
+      // 569차: 입체 각 회전 — 각 하나면 ROT·AROT와 같다(기능 설명서 01/2015판 K2절 — 검색 요지). 570차: 둘이면 solidRot. 셋은 쓸 수 없고(「A maximum of two solid angles
+      // may be specified」) CROTS는 자료 관리의 프레임을 바꾸는 것이라 알리기만 한다. 전에는 낱말만 무시하고 `ROTS X45 Y30`의 각을 좌표로 읽어 (45, 30)으로 가는 이동을 그렸다
       case 'ROTS':
       case 'AROTS':
       case 'CROTS': {
         sc.eatWord(kw);
         const axes = sc.s.slice(sc.i).match(/[XYZ](?=\s*[-+.\d=])/g)?.length ?? 0;
-        if (axes < 2 && kw !== 'CROTS') return this.sFrame(kw.slice(0, -1), sc);
+        if (axes < 3 && kw !== 'CROTS') return this.sFrame(axes < 2 ? kw.slice(0, -1) : kw, sc);
         this.w.add(`${kw} 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)`, line);
         return;
       }
@@ -1215,6 +1240,10 @@ class SiemensRunner extends Runner {
         }
         break;
       }
+      case 'ROTS':
+      case 'AROTS':
+        m = solidRot(vals);
+        break;
       case 'SCALE':
       case 'ASCALE':
         m = diagAbout(ZERO3, vals.map((v) => v ?? 1));
@@ -1533,17 +1562,44 @@ class SiemensRunner extends Runner {
     }
     // 569차: 각으로 준 직선 — 「The end point is defined through specification of the angle ANG and one of the two coordinates X2 or Z2」(840Di sl 프로그래밍 설명서 11/2006판 159쪽).
     // 각은 평면 첫 축에서 잰다(CYCLE72·95 윤곽의 ANG와 같게). 전에는 ANG을 모르는 변수로 보고 말없이 버려 적은 축만 움직였다
-    const wAng = word('ANG');
+    const wAng = word('ANG') ?? word('ANG1') ?? word('ANG2');
     if (wAng?.value !== undefined) {
       const cs = Math.cos(wAng.value * DEG);
       const sn = Math.sin(wAng.value * DEG);
       const has = (moveAxes >> a0) & 1;
+      const has1 = (moveAxes >> a1) & 1;
       const line1 = (this.sMotion === 0 || this.sMotion === 10) && !this.sCip && !this.sCt && !idents.includes('CIP') && !idents.includes('CT');
-      if (line1 && has !== ((moveAxes >> a1) & 1) && !wAp && !wRp && Math.abs(has ? cs : sn) > 1e-9) {
-        if (has) end[a1] = cur[a1]! + ((end[a0]! - cur[a0]!) * sn) / cs;
-        else end[a0] = cur[a0]! + ((end[a1]! - cur[a1]!) * cs) / sn;
-        moveAxes |= (1 << a0) | (1 << a1);
-      } else this.w.add('ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함', line);
+      let ok = line1 && !wAp && !wRp;
+      if (ok && has !== has1) {
+        if ((ok = Math.abs(has ? cs : sn) > 1e-9)) {
+          if (has) end[a1] = cur[a1]! + ((end[a0]! - cur[a0]!) * sn) / cs;
+          else end[a0] = cur[a0]! + ((end[a1]! - cur[a1]!) * cs) / sn;
+        }
+      } else if (ok && has) {
+        // 두 직선의 둘째 블록(X Z ANG): 앞 블록이 만나는 점까지 갔으면 각은 이미 맞다
+        const du = end[a0]! - cur[a0]!;
+        const dv = end[a1]! - cur[a1]!;
+        ok = Math.abs(du * sn - dv * cs) <= 1e-3 * Math.hypot(du, dv) && du * cs + dv * sn > 0;
+      } else if (ok) {
+        // 570차: 두 직선 — 첫 블록은 각만, 끝점은 다음 블록에 각과 함께(840Di sl 프로그래밍 설명서 11/2006판 160·161쪽 「N20 ANG1=148.65 CHR=5.5 / N30 X85 Z40 ANG2=100」 — 이름은 ANG=이거나 이 예처럼 ANG1=·ANG2=).
+        // 첫 직선의 끝은 두 직선이 만나는 점이다. 전에는 알리고 첫 블록을 버려 모서리 없이 끝점으로 곧게 갔다
+        const nx = this.angNext(line, a0, a1);
+        const c2 = nx ? Math.cos(nx[2] * DEG) : 0;
+        const s2 = nx ? Math.sin(nx[2] * DEG) : 0;
+        const det = cs * s2 - c2 * sn;
+        const du = nx ? nx[0] - cur[a0]! : 0;
+        const dv = nx ? nx[1] - cur[a1]! : 0;
+        const s = (du * s2 - c2 * dv) / det;
+        ok = Math.abs(det) > 1e-9 && s > 0 && (cs * dv - sn * du) / det > 0;
+        if (ok) {
+          end[a0] = cur[a0]! + s * cs;
+          end[a1] = cur[a1]! + s * sn;
+        }
+      }
+      if (ok) moveAxes |= (1 << a0) | (1 << a1);
+      // ANG1·ANG2는 다른 파일에서 정의한 변수일 수도 있다 — 두 직선이 아니고 축도 없으면 전처럼 대입
+      else if (wAng.name !== 'ANG' && !has && !has1) this.vars.set(wAng.name, wAng.value);
+      else this.w.add('ANG은 한 축만 적은 직선이나, 다음 블록에 끝점과 각이 있는 두 직선에서만 읽음 — 무시함', line);
     }
     // 475차: 부드러운 접근·이탈(G140~G143·G147·G148·G247·G248·G347·G348) 알림은 목표점을 안 뒤 그 직선이 한도 안일 때만
     // (421차 CIP 꼴 — 화면 끝점으로 lineFits, emit과 같은 문턱) — 넘쳐 그리지 않으면 BAD_COORD 하나만.
@@ -1997,7 +2053,7 @@ class SiemensRunner extends Runner {
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG|FRC|FRCM)$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM)$/.test(name)) {
       words.push({ name, value: v, mode, dia });
       return;
     }
@@ -2007,6 +2063,48 @@ class SiemensRunner extends Runner {
       return;
     }
     this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+  }
+
+  /**
+   * 570차: 다음 블록이 두 직선의 둘째(평면 두 축의 절대 좌표 + ANG)면 [첫 축, 둘째 축(프로그램 좌표), 각], 아니면 null. 낱말만 읽고 아무것도 바꾸지 않는다 —
+   * 모르는 낱말·부르기·증분이 있으면 첫 직선의 끝을 정할 수 없어 null
+   */
+  private angNext(line: number, a0: number, a1: number): [number, number, number] | null {
+    for (let i = line + 1; i < this.src.lineCount && !this.sectionLines.has(i); i++) {
+      let t = splitLine(sourceLine(this.src, i)).code.trim();
+      const hd = HEAD.exec(t)!;
+      if (hd[1] && this.o.blockDelete) continue;
+      t = t.slice(hd[0].length);
+      if (!t) continue;
+      const got = new Map<string, number>();
+      let abs = this.absolute;
+      const sc = new Scan(t);
+      try {
+        while (!sc.end()) {
+          const m = /^(?:([A-Z])(?=[-+.\d])(?!\d+\s*=)|(ANG2|[A-Z]+)\s*=\s*(?:(AC|DAC|RAC)(?=\())?)/.exec(sc.s.slice(sc.i));
+          if (!m) return null;
+          sc.i += m[0].length;
+          const name = m[1] ?? m[2]!;
+          const v = m[1] ? sc.number() : this.expr(sc);
+          if (v === undefined) return null;
+          if (name === 'G') {
+            if (v === 91 || v === 2 || v === 3) return null;
+            if (v === 90) abs = true;
+          }
+          const a = AX.indexOf(name);
+          if (a >= 0 && !m[3] && !abs) return null;
+          got.set(name, a < 0 ? v : v * (a ? this.axScale[a]! : this.xs(m[3] === 'DAC' ? true : m[3] === 'RAC' ? false : undefined, false)));
+        }
+      } catch (err) {
+        if (err instanceof ExprError) return null;
+        throw err;
+      }
+      const u = got.get(AX[a0]!);
+      const v = got.get(AX[a1]!);
+      const w = got.get('ANG') ?? got.get('ANG2');
+      return u === undefined || v === undefined || w === undefined ? null : [u, v, w];
+    }
+    return null;
   }
 
   // ── 드릴 사이클·점 패턴 ──

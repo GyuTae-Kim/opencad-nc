@@ -379,8 +379,8 @@ describe('569차 — Sinumerik 각·모서리 이송·점 패턴·식', () => {
   });
 
   it('ANG을 쓸 수 없는 블록은 알리고 좌표만, DEF로 만든 ANG은 전처럼 변수', () => {
-    const p = go('G1 X20 Y20 ANG=45 F100');
-    expect(p.warnings).toEqual(['6번 줄: ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함']);
+    const p = go('G1 X20 Y20 ANG=30 F100');
+    expect(p.warnings).toEqual(['6번 줄: ANG은 한 축만 적은 직선이나, 다음 블록에 끝점과 각이 있는 두 직선에서만 읽음 — 무시함']);
     expect(ends(p).at(-1)).toEqual([20, 20, 10]);
     const q = go('DEF REAL ANG\nANG=30\nG1 X=ANG F100');
     expect([ends(q).at(-1), q.warnings]).toEqual([[30, 0, 10], []]);
@@ -428,9 +428,11 @@ describe('569차 — Sinumerik 각·모서리 이송·점 패턴·식', () => {
     expect([ends(lost).at(-1)![0], lost.warnings.length]).toEqual([99, 1]);
   });
 
-  it('ROTS 둘은 알리고 움직이지 않으며(전에는 각을 좌표로 읽어 X45 Y30으로 급속), 하나면 ROT·AROT와 같다', () => {
-    const p = go('ROTS X45 Y30\nG1 X10 F100');
-    expect([ends(p).slice(-1), p.moves.count, p.warnings]).toEqual([[[10, 0, 10]], go('G1 X10 F100').moves.count, ['6번 줄: ROTS 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)']]);
+  it('ROTS 셋과 CROTS는 알리고 움직이지 않으며(전에는 각을 좌표로 읽어 급속), 하나면 ROT·AROT와 같다', () => {
+    for (const [k, b] of [['ROTS', 'ROTS X45 Y30 Z10'], ['CROTS', 'CROTS X45 Y30']] as const) {
+      const p = go(`${b}\nG1 X10 F100`);
+      expect([ends(p).slice(-1), p.moves.count, p.warnings]).toEqual([[[10, 0, 10]], go('G1 X10 F100').moves.count, [`6번 줄: ${k} 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)`]]);
+    }
     expect(pts('ROTS Z90\nG1 X10 F100')).toEqual(pts('ROT Z90\nG1 X10 F100'));
     expect(pts('TRANS X5\nAROTS Z90\nG1 X10 F100')).toEqual(pts('TRANS X5\nAROT Z90\nG1 X10 F100'));
   });
@@ -446,7 +448,77 @@ describe('569차 — Sinumerik 각·모서리 이송·점 패턴·식', () => {
   });
 
   it('새 알림은 네 언어 사전에 있다', () => {
-    const msgs = ['ANG은 평면의 한 축만 적은 직선 블록에서만 읽음 — 무시함', 'CYCLE801: 숨긴 자리(_HIDE)도 그림', 'ROTS 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)', 'SUBV의 VAR 매개변수는 값만 넘김 — 부른 쪽 변수는 바뀌지 않음', '#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림'];
+    const msgs = ['ANG은 한 축만 적은 직선이나, 다음 블록에 끝점과 각이 있는 두 직선에서만 읽음 — 무시함', '읽을 수 없는 블록 — 두 입체 각이 평면을 정하지 못함', 'CYCLE801: 숨긴 자리(_HIDE)도 그림', 'ROTS 입체 각 회전은 지원하지 않음(앞 프레임 그대로 그림)', 'SUBV의 VAR 매개변수는 값만 넘김 — 부른 쪽 변수는 바뀌지 않음', '#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림'];
     for (const l of ['en', 'de', 'ja', 'zh-CN']) for (const m of msgs) expect(translate(m, l), `${l} ${m}`).not.toMatch(/[가-힣]/);
+  });
+});
+
+describe('570차 — Sinumerik 입체 각 둘·두 직선의 각', () => {
+  const S = (b: string): string => `%_N_TEST_MPF\nG17 G90 G71 G94\nT1 D1 M6\nS1000 M3\nG0 X0 Y0 Z0\n${b}\nM30\n`;
+  const go = (b: string): NcProgram => parseSiemens(makeSource(S(b)), { initialPosition: [0, 0, 0] });
+  const D = Math.PI / 180;
+  /** 프레임 아래 길이 10의 새 축 끝점(그 축만 움직인다) */
+  const axis = (frame: string, a: string): number[] => moveEnd(go(`${frame}\nG1 ${a}10 F100`).moves, 0);
+  const near = (got: number[], want: number[]): void => got.forEach((v, k) => expect(v, `${got.map(r3)} ≠ ${want.map(r3)}`).toBeCloseTo(want[k]!, 6));
+
+  it('ROTS X·Y: 새 X축은 처음의 XZ 평면에서 Y각만큼, 새 평면은 YZ 평면과 X각인 선에서 만난다 — 전에는 알리고 기울이지 않았다', () => {
+    const x = axis('ROTS X45 Y30', 'X');
+    near(x, [10 * Math.cos(30 * D), 0, -10 * Math.sin(30 * D)]);
+    const y = axis('ROTS X45 Y30', 'Y');
+    const z = axis('ROTS X45 Y30', 'Z');
+    // YZ 평면의 X45도 선은 새 평면 안 — 새 Z축과 직각. 세 축은 서로 직각이고 길이 10
+    expect(z[1]! * Math.cos(45 * D) + z[2]! * Math.sin(45 * D)).toBeCloseTo(0, 6);
+    for (const [u, v] of [[x, y], [y, z], [z, x]] as const) expect(u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!).toBeCloseTo(0, 6);
+    for (const u of [x, y, z]) expect(Math.hypot(...u)).toBeCloseTo(10, 6);
+    expect(go('ROTS X45 Y30\nG1 X10 F100').warnings).toEqual([]);
+  });
+
+  it('짝마다의 첫 축: Z·X는 새 Z축이 YZ 평면에서 X각, Y·Z는 새 Y축이 XY 평면에서 Z각. 한 각이 0이면 ROT와 같다', () => {
+    near(axis('ROTS Z45 X30', 'Z'), [0, -10 * Math.sin(30 * D), 10 * Math.cos(30 * D)]);
+    near(axis('ROTS Y45 Z30', 'Y'), [-10 * Math.sin(30 * D), 10 * Math.cos(30 * D), 0]);
+    for (const a of ['X', 'Y', 'Z']) {
+      near(axis('ROTS X45 Y0', a), axis('ROT X45', a));
+      near(axis('ROTS X0 Y30', a), axis('ROT Y30', a));
+    }
+  });
+
+  it('AROTS는 앞 프레임에 더하고 ROTS는 새로 놓는다. 평면이 서지 않는 두 각은 읽을 수 없는 블록', () => {
+    const [ax, ay, az] = axis('ROTS X45 Y30', 'X');
+    near(moveEnd(go('TRANS X5 Y6\nAROTS X45 Y30\nG1 X10 Y0 Z0 F100').moves, 0), [5 + ax!, 6 + ay!, az!]);
+    near(moveEnd(go('TRANS X5 Y6\nROTS X45 Y30\nG1 X10 Y0 Z0 F100').moves, 0), [ax!, ay!, az!]);
+    expect(go('ROTS X90 Y90\nG1 X10 F100').warnings).toEqual(['6번 줄: 읽을 수 없는 블록 — 두 입체 각이 평면을 정하지 못함']);
+  });
+
+  it('두 직선: 각만 적은 블록은 다음 블록의 끝점·각과 만나는 점까지 — 전에는 알리고 끝점으로 곧게 갔다', () => {
+    const want = [[10, 10, 0], [20, 0, 0]];
+    for (const [a, b] of [['ANG=45', 'ANG=-45'], ['ANG1=45', 'ANG2=-45'], ['ANG1=45', 'ANG2=315']] as const) {
+      const p = go(`G1 F100 ${a}\n; 주석\n\nN30 X20 Y0 ${b}`);
+      expect([ends(p), p.warnings], a).toEqual([want, []]);
+    }
+    // 모서리 모따기 CHF(선 길이)도 만나는 점에서 — 90도 모서리의 5는 두 변을 5/√2씩
+    const c = ends(go('G1 F100 ANG=45 CHF=5\nX20 Y0 ANG=-45'));
+    expect(c).toEqual([[7.5, 7.5, 0], [12.5, 7.5, 0], [20, 0, 0]]);
+  });
+
+  it('두 직선(선반 G18): 각은 Z에서 — 설명서 예 (Z80, X10) 148.65도, 끝점 X85 Z40 100도', () => {
+    const p = parseSiemens(makeSource('G18 G90 G95 G71 DIAMOF\nT1 D1\nS500 M3\nG0 X10 Z80\nG1 F0.2\nN20 ANG1=148.65\nN30 X85 Z40 ANG2=100\nM30'), { lathe: true, initialPosition: [10, 0, 80] });
+    const m = p.moves.count;
+    const [x, , z] = moveEnd(p.moves, m - 2);
+    // 두 직선 위에 있는 점: 첫 직선의 기울기 tan 148.65도, 둘째 직선의 기울기 tan 100도
+    expect((x! - 10) / (z! - 80)).toBeCloseTo(Math.tan(148.65 * D), 6);
+    expect((85 - x!) / (40 - z!)).toBeCloseTo(Math.tan(100 * D), 6);
+    expect([moveEnd(p.moves, m - 1).map(r3), p.warnings]).toEqual([[85, 0, 40], []]);
+  });
+
+  it('만나는 점을 정할 수 없으면 알리고 그 블록만 버린다: 나란한 두 직선·증분 끝점·각 없는 다음 블록·뒤쪽에서 만남. 축도 각도 뜻이 없는 ANG1=은 전처럼 변수', () => {
+    for (const b of ['ANG=0\nX20 Y0 ANG=0', 'ANG=45\nG91 X20 Y0 ANG=-45', 'ANG=45\nX20 Y0', 'ANG=225\nX20 Y0 ANG=-45']) {
+      const p = go(`G1 F100\n${b}`);
+      expect(ends(p), b).toEqual([[20, 0, 0]]);
+      expect(p.warnings[0], b).toMatch(/^7번 줄: ANG은 한 축만 적은 직선이나, 다음 블록에 끝점과 각이 있는 두 직선에서만 읽음 — 무시함(?: \(모두 2번\))?$/);
+    }
+    for (const d of ['', 'DEF REAL ANG1\n']) {
+      const v = go(`${d}ANG1=30\nG1 X=ANG1 F100`);
+      expect([ends(v), v.warnings]).toEqual([[[30, 0, 0]], []]);
+    }
   });
 });

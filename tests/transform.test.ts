@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
+import { ncCompPath } from '../src/index';
 import { MOVE_ARC, moveEnd, type NcProgram } from '../src/model';
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
@@ -148,5 +149,52 @@ G1 X10 Y0 F100
 G3 X0 Y10 I-10 J0`);
     expect(p.warnings.some((w) => w.includes('축마다 다른 배율'))).toBe(true);
     expect(ends(p)[1]).toEqual([0, 10, 0]);
+  });
+});
+
+describe('570차 LinuxCNC 좌표계 — 설명서 글과 손셈', () => {
+  /** 머리의 첫 급속(움직임 없음) 뒤 끝점들의 X·Y */
+  const L = (b: string): NcProgram => run(`G21 G90 G17 G94\nG0 X0 Y0\n${b}\nM2`, { dialect: 'linuxcnc' });
+  const xy = (b: string): number[][] => ends(L(b)).map((e) => e.slice(0, 2));
+
+  it('G92.2는 끄기만, G92.3은 적어 둔 값을 다시 건다. G92.1은 값도 지운다 — 전에는 G92.3 뒤가 G92 앞 원점', () => {
+    const b = 'G1 X5 F100\nG92 X0\nG1 X10\n';
+    expect(xy(`${b}G92.2\nG1 X10\nG92.3\nG1 X10`)).toEqual([[5, 0], [15, 0], [10, 0], [15, 0]]);
+    expect(xy(`${b}G92.1\nG92.3\nG1 X10`)).toEqual([[5, 0], [15, 0], [10, 0]]);
+  });
+
+  it('변수 5210(켜짐)·5211~5213(값)을 읽고, 5211에 넣은 값은 G92.3이 건다 — 전에는 늘 0', () => {
+    expect(xy('G1 X5 F100\nG92 X0\nG1 X#5211\nG92.2\nG1 X[#5211*2]\nG1 X[#5210+1]')).toEqual([[5, 0], [10, 0], [1, 0]]);
+    expect(xy('#5211=7\n#5212=3\nG92.3\nG1 X0 Y0 F100')).toEqual([[7, 3]]);
+  });
+
+  it('G52는 G92와 같은 칸이라 덮어쓴다 — 전에는 더했다. Fanuc은 전처럼 따로', () => {
+    const b = 'G1 X5 F100\nG92 X0\nG52 X10\nG1 X0';
+    expect(xy(b)).toEqual([[5, 0], [10, 0]]);
+    expect(ends(run(`%\nO1\nG21 G90\n${b}\nM30\n%`)).map((e) => e[0])).toEqual([5, 15]);
+  });
+
+  it('G10 L2는 G91에서도 절대 값 — 전에는 앞 값에 더해 X150. Fanuc은 전처럼 증분', () => {
+    const b = 'G10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X100. Y0 Z0\nG54 G0 X0 Y0\nG91\nG10 L2 P2 X50.\nG90\nG55\nG1 X0 Y0 F100';
+    expect(xy(b)).toEqual([[50, 0]]);
+    expect(ends(run(`%\nO1\nG21 G90\n${b}\nM30\n%`)).map((e) => e[0])).toEqual([150]);
+  });
+
+  it('G10 L2 R로 돌린 좌표계에서 G52·G92는 돌린 축을 따른다 — 전에는 돌리지 않은 축', () => {
+    const r = 'G10 L2 P1 X0 Y0 Z0 R90\n';
+    expect(xy(`${r}G52 X10\nG1 X0 Y0 F100\nG52 X0\nG1 X5 Y0`)).toEqual([[0, 10], [0, 5]]);
+    expect(xy(`${r}G1 X10 Y0 F100\nG92 X5 Y0\nG1 X10\nG92.1\nG1 X20`)).toEqual([[0, 10], [0, 15], [0, 20]]);
+    expect(xy(`${r}G1 X10 Y0 F100\nG92 X0 Y0\nG1 X10 Y0`)).toEqual([[0, 10], [0, 20]]);
+  });
+
+  it('이어진 **는 왼쪽부터: 2**3**2 = 64 — 전에는 512', () => {
+    expect(xy('G1 X[2 ** 3 ** 2] F100')).toEqual([[64, 0]]);
+  });
+
+  it('겹친 틀에서 맞던 것은 그대로: 거울 + 회전의 보정 쪽은 손으로 뒤집은 글과 같다', () => {
+    const F = (b: string): number[] => Array.from(ncCompPath(run(`%\nO1\nG21 G90 G17\nT1 M6 (D10 END MILL)\nG0 X0 Y0\n${b}\nM30\n%`))!.points, r3);
+    const a = F('G51.1 X0\nG68 X0 Y0 R90.\nG41 D1 G1 X10. Y0 F100\nX10. Y30.\nX30. Y30.\nG40 X40. Y40.');
+    expect(a.length).toBeGreaterThan(12);
+    expect(a).toEqual(F('G42 D1 G1 X0 Y-10. F100\nX-30. Y-10.\nX-30. Y-30.\nG40 X-40. Y-40.'));
   });
 });
