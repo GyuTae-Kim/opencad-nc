@@ -232,7 +232,6 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
     mountSelector();
   });
   metadata(); update(presentationRoot); mountSelector();
-  root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   const title = document.querySelector('title');
   // 235차: 제목 마디 글(쓴 그대로 — 제목 읽기는 빈칸을 모은다)이 지금 원문의 옮김이면 번역층이 쓴 글이라 그대로, 아니면 그 글을 원문으로 받아 원문의 옮김을 한 번 쓴다.
   // 전에는 원문을 통째로 옮긴 글과 견주어, 사전에 없는 문서 제목(옮겨도 원문 그대로)은 다른 언어 화면에서 같은 이름의 문서를 다시 열면 앱이 쓴 한국어 꼬리가 남았고,
@@ -245,6 +244,8 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
   });
   if (title) titleObserver.observe(title,{childList:true,subtree:true,characterData:true});
   observer.observe(presentationRoot,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']});
+  // 591차: 감시를 켠 뒤에 알린다 — 사전을 받기 전에 문서를 열었으면 앱이 이때 패널을 한국어 원문으로 다시 그리는데, 전에는 감시가 그 뒤에 켜져 그 글이 한국어로 남았다
+  root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   if (language !== first) failed(first);
   return () => {
     setNumberLanguage((active = 'ko')); setScreenLanguage('');

@@ -217,6 +217,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/url-dialog.ts', "class: 'sc-box ud-box', role: 'dialog'", 1, '주소로 열기 상자 둘(대화 상자 — 이름 = 보이는 제목)'],
   ['src/app/sim.ts', "getAttribute('aria-label') ?? el.closest('label')", 1, '읽기 — 초점 열쇠'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#8'],
+  // 591차: 옮길 값 셋 — 보이는 줄 이름 「X · Y · Z 옮길 거리(mm)」는 칸 셋에 함께라 칸마다 축을 이름에
+  ['src/app/target-ui.ts', "class: 'num-input stl-move', 'aria-label'", 1, '#8'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],

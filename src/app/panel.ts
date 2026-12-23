@@ -83,8 +83,8 @@ export interface PanelHost {
   setSettings(s: NcSettings, all?: boolean): void;
   /** "깎기" 탭(소재 깎기 시뮬레이션 — 앱이 나눠 받은 모듈로 그린다). 221차: was는 같은 탭을 다시 그릴 때 그리기 전 몸통의 오류 글 열쇠(220차 failWas) */
   renderSimTab(body: HTMLElement, d: NcDoc, was?: string): void;
-  /** 590차: 깎기 탭에서 그 면에 정한 소재(깎은 모양 견주기 — shape-ui.ts) */
-  simStock?(face: string): SimBox | null;
+  /** 깎은 모양 견주기(shape-ui.ts)가 따르는 깎기 탭의 값 — 590차: 그 면에 정한 소재, 591차: 고른 면을 알아보는 글(고르지 않았으면 null) */
+  simPick?(): { readonly want: string | null; ownStock(face: string): SimBox | null } | null;
   /** 3D 보기 코어가 지금 장면 입력에서 빼거나 고친 것(55차 — 코어 0.50.0, 정보 탭 "3D 보기 경고") */
   sceneIssues?(): readonly SceneIssue[];
   /** 유입 ④-1: 주소로 연 문서(NcDoc.source)를 이 앱으로 여는 공유 링크를 클립보드에(정보 탭 「링크 복사」) */

@@ -399,12 +399,18 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'compare-set.ts this.restore': 1,
       // 588차: 한꺼번에 인쇄·저장(gather — 안을 try로 다 잡아 알림, 조각 받기 실패는 다시 시도 알림 — 거절 없음): 인쇄·저장 버튼과 다시 시도
       'compare-set.ts this.gather': 3,
-      'compare-ui.ts c.start': 1,
+      // 591차: 견주기를 켜는 일과 차이로 가는 일을 compare-frame.ts로 옮김(목표 모양과 함께 씀)
+      'compare-frame.ts c.start': 1,
       // 590차: 깎은 모양 견주기(begin — 쉼 뒤를 try로 다 잡아 상태 글로 알림, 거절 없음): 켤 때·다시 시도·공구 표를 고치고 돌아온 때·셈하는 동안 고친 때
       'shape-ui.ts this.begin': 4,
-      'compare-ui.ts v.flyTo': 1,
+      'compare-frame.ts v.flyTo': 1,
+      // 591차: 목표 모양과 견주기 — begin은 위와 같은 함수, 놓는 자리를 고친 뒤도(거절 없음). shape-setup.ts의 것은 배열에 넣은 수를 버리는 줄(약속 아님)
+      'target-ui.ts this.begin': 1,
+      'target-ui.ts this.shape.begin': 1,
+      'shape-setup.ts out.doubts.push': 1,
       'doc-late.ts d.compare?.start': 1,
-      'panel-info.ts import': 1,
+      // 591차: 목표 모양 조각 받기(같은 둘째 then 인자가 다시 시도 알림) 1 → 2
+      'panel-info.ts import': 2,
       // 577차: 견주기 조각을 문서 갈래로 고름(위와 같은 둘째 then 인자)·작업 시트(printSheet는 안을 try로 다 잡아 알림 — 거절 없음, 조각 받기 실패는 둘째 then 인자)
       'panel-info.ts (d.nc': 1,
       'panel-info.ts m.printSheet': 1,

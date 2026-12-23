@@ -10,8 +10,7 @@
  * - 580차: 독립한 프로그램이 여럿이면(폴더째) 이름이 같은 짝마다 견줘 다른 것만 추린다 — 묶음 화면은 compare-set.ts(판재 여러 장과 함께 쓴다)
  * - 577차: 읽기·덧그림·오가기·탭의 틀은 CompareBase — 판재 가공(MPR·PGI·XML)끼리는 compare-panel.ts가 같은 틀로 가공을 하나하나 짝지어 견준다
  */
-import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
-import { fitCamera } from 'opencad-viewer3d/camera';
+import type { LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, DIFF_WCS, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type MoveValues, type PathCompare, type Steps } from '../compare';
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
@@ -20,6 +19,7 @@ import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
+import { begin, Spot } from './compare-frame';
 import { CHAIN_NOTE, openSet, setActions, type FileSet, type SetFile, type SetKind, type SetSide } from './compare-set';
 import { docLate } from './core';
 import { jobLineOf, lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
@@ -180,9 +180,7 @@ export abstract class CompareBase {
   at = -1;
   /** 590차: 깎은 모양 견주기(결과가 있을 때) */
   protected shape: ShapeView | null = null;
-  /** 자리를 오가기 전 화면과 마지막으로 옮겨 놓은 카메라(끌 때 되돌린다) */
-  private before: CameraState | null = null;
-  private gone: CameraState | null = null;
+  private readonly aim: Spot;
 
   constructor(
     protected readonly p: InfoPanel,
@@ -192,6 +190,7 @@ export abstract class CompareBase {
     protected readonly set: FileSet | null = null,
   ) {
     this.title = files[0]!.name;
+    this.aim = new Spot(p);
   }
 
   /** 견준 파일의 이름(여러 파일을 이은 작업이면 주 프로그램) */
@@ -292,7 +291,7 @@ export abstract class CompareBase {
         gaps: () => this.blind(),
         show: (seg, origin, fly) => {
           this.at = -1;
-          this.light(seg, origin, fly);
+          this.aim.light(seg, origin, fly);
           this.paint();
         },
         redraw: () => v && p.host.applyDoc?.(d, v.getCamera()),
@@ -406,8 +405,7 @@ export abstract class CompareBase {
   stop(): void {
     const { d, p } = this;
     const v = p.host.viewer;
-    const cam = v?.getCamera() ?? null;
-    const back = this.before && this.gone && cam && same(cam, this.gone) ? this.before : cam;
+    const back = this.aim.back();
     const walked = this.at >= 0 || (this.shape?.at ?? -1) >= 0;
     this.drop();
     delete d.compare;
@@ -477,40 +475,13 @@ export abstract class CompareBase {
     this.shape?.leave();
     this.select(k);
     const origin = this.lines[0]?.origin ?? pathOrigin(d.scene) ?? [0, 0, 0];
-    this.light(this.segments(k, origin), origin, fly);
+    this.aim.light(this.segments(k, origin), origin, fly);
     this.paint();
     // 양쪽 줄이 시트 밖이면 그 줄이 보이게만 굴린다(보이면 그대로 — 목록을 보던 자리를 지킨다)
     const nav = p.body.querySelector('.cmp-nav');
     if (!nav) return;
     const [n, b] = [nav.getBoundingClientRect(), p.body.getBoundingClientRect()];
     if (n.bottom > b.bottom || n.top < b.top - 5) nav.scrollIntoView({ block: 'start' });
-  }
-
-  /** 선분을 강조하고(없으면 지우고) 그리로 카메라를 옮긴다 */
-  private light(seg: readonly number[], origin: readonly number[], fly: boolean): void {
-    const v = this.p.host.viewer;
-    if (!v) return;
-    v.setHighlightSegments(seg.length ? Float32Array.from(seg) : null, { width: 12, hidden: 0.2, color: [1, 0.78, 0.1, 0.38], origin: [...origin] as [number, number, number] });
-    if (fly && seg.length) this.fly(seg, origin);
-  }
-
-  private fly(seg: readonly number[], origin: readonly number[]): void {
-    const v = this.p.host.viewer!;
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    seg.forEach((x, i) => {
-      const a = i % 3;
-      lo[a] = Math.min(lo[a]!, x + origin[a]!);
-      hi[a] = Math.max(hi[a]!, x + origin[a]!);
-    });
-    // 아주 작은 차이도 둘레가 보이게(전체의 1/8 밑으로 당기지 않는다)
-    const all = v.fitBounds;
-    const pad = Math.max(...all.max.map((m, a) => m - all.min[a]!)) / 16;
-    const box = { min: lo.map((x, a) => Math.min(x, (x + hi[a]!) / 2 - pad)), max: hi.map((x, a) => Math.max(x, (lo[a]! + x) / 2 + pad)) } as typeof all;
-    const cam = v.getCamera();
-    this.before ??= cam;
-    this.gone = fitCamera(cam, box, v.canvas.width / v.canvas.height);
-    void v.flyTo(this.gone);
   }
 
   // ───────────────────────── 탭 ─────────────────────────
@@ -1034,11 +1005,6 @@ export function change(name: string | Mixed, x: string | Mixed, y?: string | Mix
 }
 
 /** 같은 카메라인가(옮겨 놓은 뒤 사용자가 돌리지 않았는가) */
-function same(a: CameraState, b: CameraState): boolean {
-  const near = (x: number, y: number): boolean => Math.abs(x - y) <= 1e-4 * (1 + Math.abs(y));
-  return near(a.distance, b.distance) && near(a.yaw, b.yaw) && near(a.pitch, b.pitch) && a.target.every((v, i) => near(v, b.target[i]!));
-}
-
 /** 580차: 프로그램 여러 개(주 프로그램과 그것이 부르는 파일이 한 줄) */
 export const PROGRAMS: SetKind = {
   title: '여러 프로그램 견주기',
@@ -1095,16 +1061,3 @@ export const startCompare = (p: InfoPanel, d: NcDoc, after: SetSide): void =>
 
 /** 583차: 함께 끌어 놓은 두 폴더(folder.ts — 문서는 바꾸기 전 폴더의 첫 프로그램) */
 export const openFolders = (p: InfoPanel, d: NcDoc, before: SetSide, after: SetSide): void => begin(p, d, () => openSet(p, d, PROGRAMS, before, after, true));
-
-export function begin(p: InfoPanel, d: NcDoc, make: () => NonNullable<NcDoc['compare']>): void {
-  if (p.doc !== d) return;
-  const was = d.compare;
-  was?.drop();
-  const c = (d.compare = make());
-  d.panelTab = 'cmp';
-  // 앞 견주기의 덧그림은 바로 거둔다
-  const v = p.host.viewer;
-  if (was && v) p.host.applyDoc?.(d, v.getCamera());
-  void c.start();
-  p.render();
-}

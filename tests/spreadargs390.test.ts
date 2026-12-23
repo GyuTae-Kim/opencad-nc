@@ -213,7 +213,11 @@ function spreadSites(): string[] {
 /** 남겨 둔 펼침 자리 — 모두 고정 길이(파일이 크기를 정하지 않음). [파일, 줄 조각, 까닭] */
 const FIXED: [string, string, string][] = [
   ['app/doc-late.ts', 'Math.hypot(...c.map((v, a) => m.points[t.move[b]!', '축 셋(나눈 원호의 반지름 — 574차)'],
-  ['app/compare-ui.ts', 'Math.max(...all.max.map((m, a) =>', '축 셋(575차)'],
+  ['app/compare-frame.ts', 'Math.max(...all.max.map((m, a) =>', '축 셋(575차, 591차에 옮김)'],
+  ['app/shape-setup.ts', 'Math.max(...all.min.map((v, a) =>', '축 셋(목표 모양이 소재 밖으로 나간 거리 — 591차)'],
+  ['app/shape-ui.ts', 'out.push(...this.method(', '문단 셋 이하(견준 방법 — 591차)'],
+  ['sim/target.ts', 'String.fromCharCode(...new Uint8Array(data, 0, 80))', 'STL 머리글 80바이트(591차)'],
+  ['sim/target.ts', 'String.fromCharCode(...b.subarray(s, Math.min(i, s + 64)))', '글 STL의 수 하나, 64글자까지(591차)'],
   ['app/compare-ui.ts', 'parts.push(...valueParts(', '값 여섯 이하(작업 좌표계·이송·회전수·보정·길이 번호·냉각 — 575차)'],
   ['compare.ts', 'Math.hypot(...[0, 1, 2].map((a) => u.ends[', '축 셋(기울인 평면에서 옆으로 간 거리 — 587차)'],
   ['app/compare-ui.ts', "'그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, a), this.lineList(1, b)]", '목록 둘 이하(두 프로그램 — 576차)'],

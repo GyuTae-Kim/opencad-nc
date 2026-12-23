@@ -133,6 +133,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/panel.ts': { range: 1, separator: 1, valuetext: 1, valuenow: 1 },
   // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4
   'src/app/sim.ts': { range: 1, number: 4, valuetext: 1 },
+  // 591차: 목표 모양을 옮길 값 셋(한 줄이 만든다)
+  'src/app/target-ui.ts': { number: 1 },
 };
 const KINDS: Record<string, RegExp> = {
   range: /type: 'range'/,

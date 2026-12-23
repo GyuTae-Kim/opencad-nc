@@ -415,7 +415,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 587차: 옮긴 가공을 모으다가(compare-ui.ts 1)·찾다가(compare-set.ts 2 → 3) 메모리가 모자람(날 오류 값 그대로, 화면에는 정한 안내 글)
   // 588차: 한꺼번에 인쇄·저장 조각 받기 실패와 만들지 못함 compare-set.ts 3 → 5, 3D 보기를 만들지 못함·그림을 뜨지 못함 set-sheet.ts 2(날 오류 값 그대로, 화면에는 errorParts나 그림 없는 시트)
   // 589차: 짝이 없는 파일의 절삭을 모으다가 메모리가 모자람 compare-ui.ts 1 → 2(587차와 같음 — 화면에는 정한 안내 글)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
+  // 591차: 목표 모양 조각 받기 실패 panel-info.ts 2 → 3(날 오류 값 그대로, 화면에는 다시 시도 알림)
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;
