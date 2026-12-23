@@ -690,7 +690,7 @@ class SetView {
                 const o = h('option', { value: String(at[s]!.get(k)!), translate: 'no' }, name);
                 el.append(o);
                 both();
-                ((list.querySelectorAll('button')[Math.min(n, queue[s]!.length - 1)] as HTMLElement | undefined) ?? join).focus();
+                ((list.querySelectorAll('button')[Math.min(n, queue[s]!.length - 1)] as HTMLElement | undefined) ?? join).focus({ preventScroll: true });
               });
               return h('li', {}, h('span', { class: 'ln' }, fmtInt(n + 1)), ' ', fileSpan(name, 'msg'), ' ', off);
             }),
@@ -705,7 +705,7 @@ class SetView {
           o.remove();
           if (next) (next as HTMLOptionElement).selected = true;
           both();
-          if (join.disabled) (list.querySelector('button:last-of-type') as HTMLElement | null)?.focus();
+          if (join.disabled) (list.querySelector('button:last-of-type') as HTMLElement | null)?.focus({ preventScroll: true });
         });
         box.append(row, ...(programs ? [h('div', { class: 'share-actions' }, join), list] : []));
         return { el, box, redraw };

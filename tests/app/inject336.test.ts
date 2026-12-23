@@ -525,6 +525,8 @@ const HREFS: readonly (readonly [string, string])[] = [
 /** ④ 정규식 생성 — 넣는 값은 수·숫자 글·고정 글자뿐(파일 글 0). 찾기 칸 글은 정규식이 아니라 글 견줌(toUpperCase·includes) */
 const REGEXES: Record<string, readonly string[]> = {
   'src/app/panel.ts': ['N0*${nm[1]}'],
+  // 585차: 차례로 이은 글의 끝줄 표지(model.ts의 상수)
+  'src/chain.ts': ['${JOB_CHAIN_MARK}'],
   // 566차: LinuxCNC 선반 판별의 낱말 글자(고정 — P Z I J K X Y F U W Q)
   'src/gcode.ts': ['END${m}', '${L}'],
   // 572차: PLANE 블록의 값 이름(고정 — SPA·EULPR·BX·P1X …)
@@ -563,7 +565,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 7(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 24 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 34줄(10파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 9자리, 정규식 생성 8(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 24 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);
