@@ -437,8 +437,8 @@ function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
 }
 
 /** 575차: 견줄 파일을 고른다(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두). 578차: 여럿을 함께 — 부프로그램이 있는 작업, 판재 여러 장 */
-export function pickFiles(p: InfoPanel, run: (files: File[]) => void, folder = false): void {
-  const input = h('input', { type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: folder || p.host.touch ? null : fileAccept() });
+export function pickFiles(p: InfoPanel, run: (files: File[]) => void, folder = false, accept = fileAccept()): void {
+  const input = h('input', { type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: folder || p.host.touch ? null : accept });
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
     input.remove();

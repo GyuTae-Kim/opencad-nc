@@ -476,7 +476,9 @@ describe('584차 짝 고치기', () => {
     press('짝 끊기');
     await until(() => status() === CUT);
     expect([fake.state.opened, rowsOf('짝이 없는 파일'), document.activeElement!.textContent]).toEqual([[], ['바꾸기 전에만 arm.nc', '바뀐 뒤에만 arm-r2.nc'], '짝 끊기']);
-    expect((await csv()).map((l) => l.replace(/^\uFEFF/, '').split(/[;,]/).slice(0, 3).join('|')).sort()).toEqual(['A/main.nc||같음', 'B/main.nc||다름', 'arm-r2.nc||바뀐 뒤에만', 'arm.nc||바꾸기 전에만', 'gone.nc|fresh.nc|다름', 'lid.nc|top/lid.nc|다름']);
+    expect((await csv()).map((l) => l.replace(/^\uFEFF/, '').split(/[;,]/).slice(0, 3).join('|')).sort()).toEqual(['A/main.nc||같음', 'B/main.nc||다름', 'arm-r2.nc||바뀐 뒤에만', 'arm.nc||바꾸기 전에만', 'gone.nc|fresh.nc|다름', 'lid.nc|top/lid.nc|다름',
+      // 586차: 고친 짝(차례는 이은 것, 끊은 것)
+      'gone.nc|fresh.nc|직접 이은 짝', 'arm.nc|arm-r2.nc|직접 끊은 짝'].sort());
     // 앞뒤를 바꾸면 고친 짝도 뒤집힌다
     button('앞뒤 바꾸기')!.click();
     await until(() => status() === CUT);
@@ -623,6 +625,63 @@ describe('585차 나눈 프로그램과 합친 프로그램', () => {
     await until(() => status().includes('짝이 없는 파일 4개'));
     press('고친 짝 모두 되돌리기');
     await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 1개');
+  });
+
+  it('586차 다르게 나눈 것끼리: 저절로 이어 한 줄로 적고, 열면 양쪽 모두 파일마다의 차이가 있다', async () => {
+    const [x, y] = [[[10, 30], [50, 70]], [[10], [30, 50], [70]]].map((l) => Object.fromEntries(l.map((ys, k): [string, string] => [`OP${(k + 1) * 10}.nc`, nc((k + 1) * 10, ...ys.flatMap(cut))])));
+    const app = await open2({ ...x, 'same.nc': prog(1, 90) }, { ...y, 'same.nc': prog(1, 90) });
+    const [one, two] = ['OP10.nc + OP20.nc', 'OP10.nc + OP20.nc + OP30.nc'];
+    expect([status(), rowsOf('차례로 이어 견준 프로그램'), rowsOf('짝이 없는 파일'), rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual(['다른 프로그램 0개 · 같은 프로그램 2개', [`${one} → ${two}같음 · 세지 않은 이은 자리 3곳`], undefined, undefined]);
+    // 셋째 공정에서 한 줄이 빠졌다
+    choose('바뀐 뒤 폴더 고르기', picked('v3', { ...y, 'OP30.nc': y!['OP30.nc']!.replace('X42. Y76.\n', ''), 'same.nc': prog(1, 90) }));
+    await until(() => status() === '다른 프로그램 1개 · 같은 프로그램 1개');
+    [...body().querySelectorAll<HTMLButtonElement>('.warn-item')].find((b) => b.textContent!.startsWith(one))!.click();
+    await until(() => app.doc!.name === one && status().startsWith('차이'));
+    const files = rowsOf('파일')!;
+    expect(files.map((t) => t.replace(/ \d+/g, ' n'))).toEqual(['연 문서 · OP10.nc 경로가 같음', expect.stringMatching(/^연 문서 · OP20\.nc 빠진 이동 n/), '견준 파일 · OP10.nc 경로가 같음', '견준 파일 · OP20.nc 경로가 같음', expect.stringMatching(/^견준 파일 · OP30\.nc 더해진 이동 n/)]);
+  });
+
+  it('586차 직접 잇기와 되살리기: 양쪽을 저마다 차례로 골라 잇고, 저장한 표로 다음에 다시 얹는다', async () => {
+    const [a, b] = [{ ...PARTS, 'x.nc': prog(1, 90) }, { 'B1.nc': nc(1, ...cut(100)), 'B2.nc': nc(2, ...cut(200)), 'x.nc': prog(1, 90) }];
+    const joins = (): HTMLButtonElement[] => [...body().querySelectorAll('button')].filter((t) => t.textContent === '차례에 더하기');
+    const CSV = '저장한 CSV에서 고친 짝 불러오기';
+    const JOINED = '다른 프로그램 1개 · 같은 프로그램 1개';
+    const CHAIN = `${ALL} → B1.nc + B2.nc`;
+    const table = async (): Promise<string> => {
+      let got: Blob | null = null;
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (t: Blob) => ((got = t), 'blob:x'), revokeObjectURL: () => {} }));
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      button('결과 CSV로 저장')!.click();
+      await until(() => got);
+      return new TextDecoder().decode(await new File([got!], 'r.csv').arrayBuffer());
+    };
+    await open2(a, b);
+    expect([status(), joins().length]).toEqual(['다른 프로그램 0개 · 같은 프로그램 1개 · 짝이 없는 파일 5개', 2]);
+    for (const [k, n] of [[0, 3], [1, 2]] as const) for (let i = 0; i < n; i++) joins()[k]!.click();
+    expect(order()).toEqual(['OP10.nc', 'OP20.nc', 'OP30.nc', 'B1.nc', 'B2.nc']);
+    press('짝으로 잇기');
+    await until(() => status() === JOINED);
+    expect(rowsOf('차례로 이어 견준 프로그램')![0]).toMatch(`${CHAIN}차이`);
+    const text = await table();
+    expect(text.split('\r\n').at(-2)).toBe('"OP10.nc + OP20.nc + OP30.nc","B1.nc + B2.nc","직접 이은 짝",,,');
+    vi.restoreAllMocks();
+
+    // 다음 날: 폴더 둘을 다시 열고 그 표를 고른다. 기기에 남은 것은 없다
+    await open2(a, b);
+    expect([status().endsWith('짝이 없는 파일 5개'), localStorage.length ? Object.keys(localStorage).filter((k) => /cmp|compare|fix|mend/.test(k)) : []]).toEqual([true, []]);
+    choose(CSV, [fileOf('r.csv', text)]);
+    await until(() => status() === JOINED);
+    expect([rowsOf('차례로 이어 견준 프로그램')![0]!.startsWith(CHAIN), document.querySelector('.toasts')!.textContent]).toEqual([true, expect.stringContaining('되살린 짝 1개')]);
+    // 한 파일이 없어졌으면 얹지 않고 몇 개인지와 이름을 말한다. 다시 견주지 않는다
+    const { 'B2.nc': _b, ...less } = b;
+    await open2(a, less);
+    fake.state.opened = [];
+    choose(CSV, [fileOf('r.csv', text)]);
+    await until(() => body().textContent!.includes('얹지 않은 고친 짝'));
+    expect([document.querySelector('.toasts')!.textContent, rowsOf('짝 고치기')!.at(-1), status(), fake.state.opened]).toEqual([expect.stringContaining('파일이 없거나 이름이 바뀌어 얹지 않은 짝 1개'), `얹지 않은 고친 짝 ${CHAIN}`, '다른 프로그램 0개 · 같은 프로그램 1개 · 짝이 없는 파일 4개', []]);
+    // 고친 짝이 없는 표
+    choose(CSV, [fileOf('n.csv', '이름,상태\r\n')]);
+    await until(() => document.querySelector('.toasts')!.textContent!.includes('고친 짝이 적혀 있지 않은 파일입니다.'));
   });
 
   it('독립한 프로그램 여럿을 함께 연 작업에 합친 파일 하나를 고르면 이어서 견주고, 합친 것이 아니면 전처럼 그 파일과 견준다', async () => {

@@ -708,11 +708,13 @@ const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.nam
  * - 이쪽도 보통 높이로 건너가면 그 높이보다 낮지 않아야 한다
  * - 이쪽이 기계 원점 쪽으로 물러나 건너가면(추정 안전 높이) 이은 자리에 적은 가장 높은 Z까지는 된다. 그 Z가 다음 절삭을 시작하는 높이보다 높을 때만(접근 높이가 따로 없으면 그 원점 높이여야 한다)
  * 선반과, 회전축이나 기울인 평면으로 좌표가 달라진 자리, 회전축 각이 바뀌는 자리는 보지 않는다(모두 보통 차이)
+ * 586차: 저쪽도 차례로 이은 것이면 한쪽만 덜어 낸 것이 아니다 — 어느 쪽도 다른 쪽보다 낮지 않아야 한다. 같은 자리에서 프로그램이 바뀌면 두 번 부르는 가운데 앞에서만(turn 0) 적는다
  */
-function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [Steps, Steps], match: Int32Array, tol: number): number[][] {
+function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [Steps, Steps], match: Int32Array, tol: number, turn: 0 | 1): number[][] {
   const out: number[][] = [];
   if (!p.seams || p.lathe || q.lathe) return out;
   let i = 0;
+  let w = 0;
   let last = -1;
   for (const seam of p.seams) {
     while (i < s.n && s.first[i]! < seam) i++;
@@ -744,9 +746,18 @@ function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [
     if (i1 - i0 === j1 - j0 && Array.from({ length: i1 - i0 - 1 }, (_, k) => match[i0 + 1 + k]).every((v, k) => v === j0 + 1 + k)) continue;
     const [own, other] = [look(p, s, i0 + 1, i1), look(q, t, j0 + 1, j1)];
     if (!own.ok || !other.ok) continue;
-    const floor = own.high && own.top > s.ends[i1 * 6 + 2]! + tol ? Math.min(own.low, own.top) : own.low;
-    // 이쪽이 옆으로 움직이지 않으면(같은 X·Y에서 잇는다) 저쪽도 옆으로 움직이지 않아야 한다
-    if (other.low < (floor === Infinity ? Infinity : floor - tol)) continue;
+    /** y가 x(다음 절삭을 시작하는 높이 z)보다 낮게 건너가는가. x가 옆으로 움직이지 않으면(같은 X·Y에서 잇는다) y도 옆으로 움직이지 않아야 한다 */
+    const lower = (x: typeof own, z: number, y: typeof own): boolean => {
+      const floor = x.high && x.top > z + tol ? Math.min(x.low, x.top) : x.low;
+      return y.low < (floor === Infinity ? Infinity : floor - tol);
+    };
+    if (lower(own, s.ends[i1 * 6 + 2]!, other)) continue;
+    if (q.seams) {
+      if (lower(other, t.ends[j1 * 6 + 2]!, own)) continue;
+      // 짝은 양쪽의 차례대로라 저쪽의 이은 자리도 앞으로만 간다
+      while (q.seams[w]! <= t.first[j0]!) w++;
+      if (turn && q.seams[w]! <= t.first[j1]!) continue;
+    }
     out.push([i0 + 1, i1, j0 + 1, j1]);
   }
   return out;
@@ -821,7 +832,7 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
         if (!((i - 2) % (CHUNK * 3))) yield;
         if (s.ends[i] === high) s.ends[i] = za;
       }
-  const seams = [...seamsOf([pa, pb], [a, b], match, tol), ...seamsOf([pb, pa], [b, a], back, tol).map((r) => [r[2]!, r[3]!, r[0]!, r[1]!])];
+  const seams = [...seamsOf([pa, pb], [a, b], match, tol, 0), ...seamsOf([pb, pa], [b, a], back, tol, 1).map((r) => [r[2]!, r[3]!, r[0]!, r[1]!])];
   const calm = [new Uint8Array(a.n), new Uint8Array(b.n)] as const;
   for (const r of seams) {
     calm[0].fill(1, r[0], r[1]);

@@ -410,7 +410,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 575차: 견주기 조각 받기 실패(같은 꼴) panel-info.ts 0 → 1
   // 577차: 작업 시트 조각 받기 실패(같은 꼴) panel-info.ts 1 → 2, 작업 시트 sheet.ts 2(3D 그림을 뜨지 못한 까닭 — 그림 없이 인쇄·시트를 만들지 못한 까닭 — 알림은 정한 글뿐)
   // 583차: 폴더 열기 조각 받기 실패(같은 꼴) app.ts 6 → 7, 짝짓기 실패 compare-set.ts 1·놓은 폴더를 열지 못함 folder.ts 1(날 오류 값 그대로, 화면에는 errorParts)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-set.ts': 1, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'sheet.ts': 2 }],
+  // 586차: 고친 짝을 되살릴 표를 읽지 못함 compare-set.ts 1 → 2(날 오류 값 그대로, 화면에는 errorParts)
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-set.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

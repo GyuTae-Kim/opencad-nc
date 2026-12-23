@@ -10,6 +10,8 @@
  * 여러 파일에 함께 나오는 줄(안전 높이·원점 자리·같은 부품의 구멍)은 그 파일 수만큼 가볍게 센다.
  *
  * 585차 하나와 여럿: 공정마다 나눈 프로그램 여럿을 이으면 저쪽의 한 프로그램과 거의 같은 것(guessChains → chainOrder → pickChains). 손자국은 고르는 데만 쓰고 글을 다시 읽어 확인한다.
+ * 586차 여럿과 여럿: 공정 셋을 둘로 다시 나눈 것처럼 양쪽 다 여럿인 것(regroup). 묶음을 이것저것 지어 보지 않는다: 이미 지은 덩이마다 짝을 찾지 못하고
+ * 남은 줄이 저쪽 어느 덩이의 남은 줄인지를 따라 이어지는 것끼리 한 번 묶고, 그 묶음 하나만 글로 확인한다
  */
 import { MPR_EXTENSIONS, PGI_EXTENSIONS, XML_EXTENSIONS } from './extensions';
 
@@ -366,6 +368,21 @@ const countOf = (list: readonly Uint32Array[]): Map<number, number> => {
   return m;
 };
 
+/** 거의 줄지 않는 차례인가: 어긋난 몫 = 1 − (가장 길게 줄지 않는 부분 차례 ÷ 전체)이 열에 하나까지 */
+function climbs(seen: readonly number[]): boolean {
+  const ends: number[] = [];
+  for (const r of seen) {
+    let [lo, hi] = [0, ends.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ends[mid]! > r) hi = mid;
+      else lo = mid + 1;
+    }
+    ends[lo] = r;
+  }
+  return ends.length >= seen.length * 0.9;
+}
+
 /**
  * 조각들을 차례로 이으면 합친 프로그램과 거의 같은가: 이을 차례(parts의 차례 번호 — 들지 않는 조각은 뺀다)와 겹친 몫, 아니면 null. 인수는 좌표 줄(cutLines). 아주 다르거나 분명하지 않으면 잇지 않는다:
  * - 조각마다 줄의 절반 넘게(셋 이상) 합친 것에 있고, 합친 것과 조각 모두의 줄이 저마다 열에 일곱 넘게 서로 있다(같은 줄은 수만큼만 센다)
@@ -401,21 +418,9 @@ export function chainOrder(whole: Uint32Array, parts: readonly Uint32Array[]): {
   const owner = new Map<number, number>();
   for (const k of take) for (const h of new Set(parts[k]!)) owner.set(h, owner.has(h) ? -1 : k);
   const seen = [...whole].map((h) => owner.get(h) ?? -1).filter((k) => k >= 0);
-  /** 이 차례에서 어긋난 줄의 몫 = 1 − (가장 길게 줄지 않는 부분 차례 ÷ 전체) */
   const fits = (order: readonly number[]): boolean => {
     const rank = new Map(order.map((k, r) => [k, r]));
-    const ends: number[] = [];
-    for (const k of seen) {
-      const r = rank.get(k)!;
-      let [lo, hi] = [0, ends.length];
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (ends[mid]! > r) hi = mid;
-        else lo = mid + 1;
-      }
-      ends[lo] = r;
-    }
-    return ends.length >= seen.length * 0.9;
+    return climbs(seen.map((k) => rank.get(k)!));
   };
   const score = (2 * both) / (whole.length + total);
   if (fits(take)) return { order: take, score };
@@ -442,6 +447,257 @@ export function pickChains(list: readonly (Chain & { score: number })[]): Chain[
       return c.score === top && (!next || clear(top, next));
     }),
   );
+}
+
+/** 덩이(586차): 짝 하나, 585차의 하나와 여럿, 또는 짝이 없는 프로그램 하나 — [바꾸기 전 차례 번호들, 바뀐 뒤 차례 번호들] */
+export type Block = readonly [readonly number[], readonly number[]];
+/** 파일의 좌표 줄: 다른 해시를 작은 것부터, 다 담지 못했으면 마지막 해시(Sketch와 같다) */
+type Lines = Pick<Sketch, 'lines' | 'top'>;
+
+/** 정렬한 해시에서 top까지의 수 */
+const upTo = (l: Uint32Array, top: number): number => {
+  let [lo, hi] = [0, l.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (l[mid]! <= top) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+/** 쪽과 차례 번호로 파일의 좌표 줄(cutLines)을 준다 */
+type Cuts = (side: 0 | 1, i: number) => Uint32Array;
+
+/**
+ * 여럿과 여럿의 후보: 덩이 안에서 짝을 찾지 못한 줄이 저쪽 어느 덩이의 짝을 찾지 못한 줄인지를 따라 덩이를 묶는다. 한 덩이는 많아야 한 묶음에 든다 — 묶음의 조합을 지어 보지 않으므로 파일이 늘어도
+ * 줄의 수만큼만 본다. 줄마다 그 줄이 있는 저쪽 덩이 가운데 가장 많이 겹치는 것 하나로 세어(비슷한 부품이 여럿인 폴더에서 부품끼리 묶이지 않게), 셋 이상이고 두 덩이의 남은 줄 가운데 적은 쪽의
+ * 열에 셋 이상이면 잇는다. 양쪽 다 둘 이상이고, 이름·내용으로 짝지은 것만으로 된 묶음이 아닌 것만 준다(그런 묶음은 사용자가 이름으로 정한 짝이라 풀지 않는다)
+ */
+function linkBlocks(blocks: readonly Block[], of: (side: 0 | 1, i: number) => Lines): Block[][] {
+  const rests = blocks.map((b) => {
+    const files = [0, 1].map((s) => b[s as 0 | 1].map((i) => of(s as 0 | 1, i)));
+    const top = files.flat().reduce((t, f) => Math.min(t, f.top), Infinity);
+    const all = files.map((l) => new Set(l.flatMap((f) => [...f.lines.subarray(0, upTo(f.lines, top))])));
+    return { top, side: all.map((x, s) => Uint32Array.from([...x].filter((h) => !all[1 - s]!.has(h))).sort()) };
+  });
+  // 줄 → 그 줄이 남은 덩이들
+  const at = [0, 1].map((s) => {
+    const m = new Map<number, number[]>();
+    rests.forEach((r, k) => {
+      for (const h of r.side[s]!) {
+        const v = m.get(h);
+        if (!v) m.set(h, [k]);
+        else if (v.length <= RARE) v.push(k);
+      }
+    });
+    return m;
+  });
+  const root = blocks.map((_, k) => k);
+  const find = (k: number): number => {
+    while (root[k] !== k) k = root[k] = root[root[k]!]!;
+    return k;
+  };
+  rests.forEach((r, k) => {
+    for (const s of [0, 1]) {
+      const who = (h: number): readonly number[] => {
+        const v = at[1 - s]!.get(h);
+        return v && v.length <= RARE ? v : [];
+      };
+      const votes = new Map<number, number>();
+      for (const h of r.side[s]!) for (const c of who(h)) votes.set(c, (votes.get(c) ?? 0) + 1);
+      const won = new Map<number, number>();
+      for (const h of r.side[s]!) {
+        const v = who(h);
+        if (!v.length) continue;
+        const c = v.reduce((x, y) => (votes.get(y)! > votes.get(x)! ? y : x));
+        won.set(c, (won.get(c) ?? 0) + 1);
+      }
+      for (const [c, n] of won) {
+        const top = Math.min(r.top, rests[c]!.top);
+        if (n >= 3 && n >= 0.3 * Math.min(upTo(r.side[s]!, top), upTo(rests[c]!.side[1 - s]!, top))) root[find(k)] = find(c);
+      }
+    }
+  });
+  const out = new Map<number, Block[]>();
+  blocks.forEach((b, k) => {
+    const g = out.get(find(k));
+    if (g) g.push(b);
+    else out.set(find(k), [b]);
+  });
+  const size = (g: readonly Block[], s: 0 | 1): number => g.reduce((n, b) => n + b[s].length, 0);
+  return [...out.values()].filter((g) => g.length > 1 && size(g, 0) > 1 && size(g, 1) > 1 && g.some((b) => b[0].length !== 1 || b[1].length !== 1));
+}
+
+/** 묶음의 줄: 쪽마다 줄마다의 수 */
+const sums = (group: readonly Block[], cut: Cuts): [Map<number, number>, Map<number, number>] => [countOf(group.flatMap((b) => b[0].map((i) => cut(0, i)))), countOf(group.flatMap((b) => b[1].map((j) => cut(1, j))))];
+
+/** 묶음에서 덩이 하나를 빼면 서로 짝을 잃는 줄의 수(그 덩이 안의 짝은 빼고) */
+function held(b: Block, [x, y]: readonly [Map<number, number>, Map<number, number>], cut: Cuts): number {
+  const [p, q] = sums([b], cut);
+  let n = 0;
+  for (const h of new Set([...p.keys(), ...q.keys()])) {
+    const [a, c, u, v] = [x.get(h) ?? 0, y.get(h) ?? 0, p.get(h) ?? 0, q.get(h) ?? 0];
+    n += Math.min(a, c) - Math.min(a - u, c - v) - Math.min(u, v);
+  }
+  return n;
+}
+
+/** 그 파일의 줄 가운데 저쪽에 있는 것이 셋 이상이고 절반 이상인가 */
+const inside = (p: Uint32Array, other: ReadonlyMap<number, number>): boolean => {
+  let n = 0;
+  for (const [h, k] of countOf([p])) n += Math.min(k, other.get(h) ?? 0);
+  return n >= 3 && n >= p.length / 2;
+};
+
+/** 손자국으로 묶은 것에서 우연히 딸려 온 덩이를 뺀 나머지: 줄의 절반이 저쪽에 없는 파일이 있거나, 빼도 다른 덩이가 잃는 줄이 셋이 안 되는 짝. 글 전부(cut — 쪽과 차례 번호의 좌표 줄)로 본다 */
+function loosen(group: readonly Block[], cut: Cuts): Block[] {
+  const all = sums(group, cut);
+  return group.filter((b) => ([0, 1] as const).every((s) => b[s].every((i) => inside(cut(s, i), all[1 - s]!))) && (!b[0].length || !b[1].length || held(b, all, cut) >= 3));
+}
+
+/** 같은 쪽에 거의 같은 파일이 둘인가(서로 다른 줄의 열에 일곱이 같음 — 사본, 같은 구멍을 두 번 도는 두 공정). 어느 것이 저쪽의 어느 것인지 모른다. 파일의 쌍을 모두 대보지 않고 드문 줄로만 센다 */
+function twins(texts: readonly Uint32Array[]): boolean {
+  const sets = texts.map((t) => new Set(t));
+  const at = new Map<number, number[]>();
+  sets.forEach((l, k) => {
+    for (const h of l) {
+      const v = at.get(h);
+      if (!v) at.set(h, [k]);
+      else if (v.length <= RARE) v.push(k);
+    }
+  });
+  return sets.some((l, k) => {
+    const votes = new Map<number, number>();
+    for (const h of l) {
+      const v = at.get(h)!;
+      if (v.length > 1 && v.length <= RARE) for (const o of v) if (o !== k) votes.set(o, (votes.get(o) ?? 0) + 1);
+    }
+    return [...votes].some(([o, n]) => n >= 0.7 * Math.max(l.size, sets[o]!.size));
+  });
+}
+
+/**
+ * 양쪽을 저마다 차례로 이으면 거의 같은가: 이을 차례, 아니면 null. names = 이름의 차례(그 쪽 파일의 차례 번호들). 문턱은 하나와 여럿(chainOrder)의 것과 같다 —
+ * 모든 파일의 줄 절반이 저쪽에 있고, 양쪽 모두 줄의 열에 일곱이 서로 있고, 어느 파일을 빼도 그 줄 절반이 짝을 잃는다. 같은 쪽에 사본이 있으면 짓지 않는다(양쪽에 둘씩이면 줄의 수로는 가릴 수 없다).
+ * 차례는 이름의 차례가 맞으면 그대로, 아니면 저쪽의 한 파일 안에 함께 나오는 것끼리의 앞뒤를 이어 하나로 정해질 때만
+ */
+function groupOrder(group: readonly Block[], names: Block, cut: Cuts): Block | null {
+  const all = sums(group, cut);
+  if (loosen(group, cut).length < group.length) return null;
+  const files = names.map((l) => l.map((_, k) => k));
+  const text = names.map((l, s) => l.map((i) => cut(s as 0 | 1, i)));
+  if (text.some(twins)) return null;
+  const total = text.map((l) => l.reduce((n, t) => n + t.length, 0));
+  let both = 0;
+  for (const [h, n] of all[0]) both += Math.min(n, all[1].get(h) ?? 0);
+  if (total.some((n) => both < n * 0.7)) return null;
+  for (const s of [0, 1])
+    for (const t of text[s]!) {
+      let own = 0;
+      for (const [h, n] of countOf([t])) {
+        const [x, y] = [all[1 - s]!.get(h) ?? 0, all[s]!.get(h)!];
+        own += Math.min(x, y) - Math.min(x, y - n);
+      }
+      if (own < t.length / 2) return null;
+    }
+  // 한 파일에만 있는 줄 → 그 파일
+  const owner = text.map((l) => {
+    const m = new Map<number, number>();
+    l.forEach((t, k) => {
+      for (const h of new Set(t)) m.set(h, m.has(h) ? -1 : k);
+    });
+    return m;
+  });
+  const fits = (order: readonly number[][]): boolean =>
+    order.every((mine, s) => {
+      const rank = new Map(order[1 - s]!.map((k, r) => [k, r]));
+      const seen: number[] = [];
+      for (const k of mine)
+        for (const h of text[s]![k]!) {
+          const r = rank.get(owner[1 - s]!.get(h) ?? -1);
+          if (r !== undefined) seen.push(r);
+        }
+      return climbs(seen);
+    });
+  const give = (order: readonly number[][]): Block => [order[0]!.map((k) => names[0][k]!), order[1]!.map((k) => names[1][k]!)];
+  if (fits(files)) return give(files);
+  const order = files.map((l, s) => threaded(l.length, text[1 - s]!, owner[s]!) ?? l);
+  return fits(order) ? give(order) : null;
+}
+
+/** 저쪽 파일(theirs)마다 그 안에 줄이 셋 이상 나오는 이쪽 파일들의 앞뒤(가운데 줄의 자리)를 이어 이쪽 n개의 차례를 정한다. 하나로 정해지지 않으면 null */
+function threaded(n: number, theirs: readonly Uint32Array[], owner: ReadonlyMap<number, number>): number[] | null {
+  const next: Set<number>[] = Array.from({ length: n }, () => new Set());
+  const before = new Array<number>(n).fill(0);
+  for (const t of theirs) {
+    const spots = new Map<number, number[]>();
+    t.forEach((h, i) => {
+      const k = owner.get(h) ?? -1;
+      if (k < 0) return;
+      const v = spots.get(k);
+      if (v) v.push(i);
+      else spots.set(k, [i]);
+    });
+    const line = [...spots].filter(([, v]) => v.length > 2).map(([k, v]) => [k, v[v.length >> 1]!] as const).sort((x, y) => x[1] - y[1]);
+    line.slice(1).forEach(([k], i) => {
+      const from = next[line[i]![0]]!;
+      if (from.has(k)) return;
+      from.add(k);
+      before[k]!++;
+    });
+  }
+  const out: number[] = [];
+  let free = before.flatMap((v, k) => (v ? [] : [k]));
+  while (free.length === 1) {
+    const k = free[0]!;
+    out.push(k);
+    free = [...next[k]!].filter((j) => !--before[j]!);
+  }
+  return out.length === n ? out : null;
+}
+
+/**
+ * 이미 지은 덩이들(blocks — 짝, 하나와 여럿, 짝이 없는 프로그램)에서 양쪽 다 여럿인 짝을 짓는다. 지은 것이 든 덩이는 그것으로 바뀌고 나머지는 그대로 준다. load = 그 파일의 좌표 줄을 읽는다(그만두었으면 null),
+ * named = 이름의 차례로. 손자국에 다 담지 못한 긴 파일은 읽고 나서야 짧은 파일과 이어질 수 있어 한 번 더 본다
+ */
+export async function regroup(
+  blocks: readonly Block[],
+  sketch: (side: 0 | 1, i: number) => Sketch,
+  load: (side: 0 | 1, i: number) => Promise<Uint32Array | null>,
+  named: (side: 0 | 1, files: readonly number[]) => number[],
+): Promise<Block[] | null> {
+  const read = [new Map<number, Uint32Array>(), new Map<number, Uint32Array>()] as const;
+  const cut: Cuts = (s, i) => read[s].get(i)!;
+  const full = (s: 0 | 1, i: number): Lines => ({ lines: new Uint32Array(new Set(cut(s, i))).sort(), top: Infinity });
+  let now = blocks.slice();
+  for (let turn = 0; turn < 2; turn++) {
+    const made: Block[] = [];
+    for (const g of linkBlocks(now, (s, i) => (read[s].has(i) ? full(s, i) : sketch(s, i)))) {
+      for (const s of [0, 1] as const)
+        for (const i of g.flatMap((b) => b[s])) {
+          const c = read[s].get(i) ?? (await load(s, i));
+          if (!c) return null;
+          read[s].set(i, c);
+        }
+      const sure = loosen(g, cut);
+      for (const h of sure.length === g.length ? [g] : linkBlocks(sure, full)) {
+        const t = groupOrder(h, [named(0, h.flatMap((b) => b[0])), named(1, h.flatMap((b) => b[1]))], cut);
+        if (t) made.push(t);
+      }
+    }
+    if (!made.length) break;
+    const into = [0, 1].map((s) => new Set(made.flatMap((t) => t[s as 0 | 1])));
+    now = [...now.filter((b) => !b[0].some((i) => into[0]!.has(i)) && !b[1].some((j) => into[1]!.has(j))), ...made];
+  }
+  return now;
+}
+
+/**
+ * 폴더만 바뀐 것으로 본 짝 가운데 내용이 서로 거의 다른 것의 차례(586차): 다시 나눈 두 부품의 폴더에서 OP40이 저마다 하나씩만 남으면 다른 부품끼리 이름으로 짝지어진다. 나눈 것을 이을 때는 짝이 없는 파일로 본다
+ */
+export function strangers(sketches: readonly [readonly Sketch[], readonly Sketch[]], pairs: readonly (readonly [number, number])[]): boolean[] {
+  const { share } = shares(sketches);
+  return pairs.map(([i, j]) => sketches[0][i]!.same !== sketches[1][j]!.same && share(sketches[0][i]!, sketches[1][j]!) < 0.1);
 }
 
 /** 이름이 같은 옮긴 짝에 같은 좌표 줄이 거의 없는가(무게로 열에 하나도 안 됨. 둘 다 좌표 줄이 넉넉할 때 — 다른 부품의 같은 이름일 수 있다) */

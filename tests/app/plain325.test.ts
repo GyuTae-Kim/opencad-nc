@@ -131,6 +131,8 @@ const RAW_SITES: Row[] = [
   // 575차: 견줄 파일을 읽지 못함(열기 오류와 같은 「파일: 까닭」)
   // 583차: 폴더의 파일을 짝짓지 못함(탭 상태 글·알림 상자)·놓은 폴더를 열지 못함(알림 상자)
   ['src/app/compare-set.ts', 'this.error = errorParts(e, true, true);', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
+  // 586차: 고친 짝을 되살릴 표(사용자가 고른 CSV)를 읽지 못함
+  ['src/app/compare-set.ts', 'toast([mixSpan(errorParts(e, true, true), undefined, true)]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/folder.ts', 'toast([mixSpan(errorParts(e, true, true))]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
   ['src/app/compare-set.ts', 'r.text = errorParts(e, true, true)', 1, '보임 — 판·프로그램 여러 개 견주기의 「견주지 못한 파일」 줄(원문 있음)'],
@@ -428,7 +430,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 575차: 35 → 36(compare-ui.ts 견줄 파일을 읽지 못함 — 원문 있음)
     // 578차: 36 → 37(compare-panel.ts 여러 장 가운데 견주지 못한 파일 — 원문 있음)
     // 583차: 37 → 39(compare-set.ts 짝짓기 실패·folder.ts 놓은 폴더를 열지 못함 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([39, 39]);
+    // 586차: 39 → 40(compare-set.ts 고친 짝을 되살릴 표를 읽지 못함 — 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([40, 40]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {
