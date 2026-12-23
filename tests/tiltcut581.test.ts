@@ -9,12 +9,16 @@ import type { NcPayload } from '../src/app/protocol';
 import { comparePaths } from '../src/compare';
 import { FLAG_OFF_WORK, FLAG_TOOL_TILT, MOVE_RAPID } from '../src/model';
 import { SimEngine } from '../src/sim/engine';
+import { faceMoves } from '../src/sim/face';
 import { HeightGrid, MARK_RAPID, gridFor, type GridSpec } from '../src/sim/grid';
-import { bodyHitRows, cutBox, cutSplit, defaultStock, rapidEventRows, simBlocker, skippedCuts, uprightFlags } from '../src/sim/setup';
+import { bodyHitRows, cutBox, cutSplit, defaultStock, rapidEventRows, simBlocker } from '../src/sim/setup';
 import { prepareTool } from '../src/sim/tool';
 import { dirAt, isUpright } from '../src/tooldir';
 
 const view = (name: string, text: string, o: object = {}): NcPayload => parseForView(name, new TextEncoder().encode(text), o).nc!;
+
+/** 똑바로 선 면을 고른 때의 표시와 깎지 않은 절삭(582차부터 면 기록으로) */
+const upright = (nc: NcPayload): ReturnType<typeof faceMoves> => (nc.faces ? faceMoves(nc.moves, nc.faces, 0) : { flags: nc.moves.flags, skip: null });
 
 /** 방언 하나: 프로그램 틀과 같은 뜻의 줄 */
 interface Lang {
@@ -63,9 +67,9 @@ const SPEC: GridSpec = gridFor(BOX, 200);
 /** 깎기 화면(app/sim.ts)과 같은 표시로 끝까지 깎는다. T1 = D8, T2 = D4 */
 function carve(nc: NcPayload, spec = SPEC, bodies = false): { grid: HeightGrid; engine: SimEngine } {
   const m = nc.moves;
-  const skip = skippedCuts(m);
+  const { flags, skip } = upright(nc);
   const grid = new HeightGrid(spec);
-  const engine = new SimEngine({ count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: uprightFlags(m), arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(skip ? { doubt: skip.move } : {}) }, grid, (n) =>
+  const engine = new SimEngine({ count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(skip ? { doubt: skip.move } : {}) }, grid, (n) =>
     prepareTool({ kind: 'flat', diameter: n === 2 ? 4 : 8, corner: 0, angle: 118, ...(bodies ? { fluteLen: 3, shankDia: 20 } : {}) }),
   );
   engine.advance({ move: m.count, frac: 0 });
@@ -73,7 +77,7 @@ function carve(nc: NcPayload, spec = SPEC, bodies = false): { grid: HeightGrid; 
 }
 const same = (a: Float32Array, b: Float32Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 const volume = (g: HeightGrid): number => g.h.reduce((s, z) => s + (g.spec.top - z), 0) * g.spec.dx * g.spec.dy;
-const why = (nc: NcPayload, text: string, rotaryAxes = true): ReturnType<typeof simBlocker> => simBlocker({ kind: nc.kind, lathe: false, rotaryAxes: rotaryAxes && nc.kind === 'gcode', text, hasCut: true, ...(nc.dirs ? { dirs: nc.dirs } : {}), moves: nc.moves });
+const why = (nc: NcPayload, text: string, rotaryAxes = true): ReturnType<typeof simBlocker> => simBlocker({ kind: nc.kind, lathe: false, rotaryAxes: rotaryAxes && nc.kind === 'gcode', text, hasCut: true, ...(nc.dirs ? { dirs: nc.dirs } : {}), ...(nc.faces ? { faces: nc.faces } : {}), moves: nc.moves });
 /** 깎는 이동 수 [똑바로, 기움·모름, 자리 모름] */
 const split = (nc: NcPayload): number[] => {
   const { up, tilt, off } = cutSplit(nc.moves);
@@ -99,7 +103,7 @@ describe('상자 위 홈 하나 + 기운 구간의 홈', () => {
       for (const l of [[t, one, two], [one, t, two], [one, two, t], [t, one, t, two, t]]) {
         const nc = run(...l);
         expect([split(nc)[0], split(nc)[2], same(carve(nc).grid.h, plain.h)], `${kind} ${l.length}`).toEqual([4, 0, true]);
-        expect(skippedCuts(nc.moves)!.count).toBe(2 * l.filter((x) => x === t).length);
+        expect(upright(nc).skip!.count).toBe(2 * l.filter((x) => x === t).length);
       }
     }
   });
@@ -119,7 +123,7 @@ describe('상자 위 홈 하나 + 기운 구간의 홈', () => {
     const run = (...l: string[]): NcPayload => view(g.file, g.wrap([...g.tool(1), g.g0(0, 0, 50), ...l]));
     const zero = run(...g.plane(20, 0), ...slot(g, 10, 50, 0, 4), ...g.home, ...slot(g, 10, 50, 20, 6), ...g.tcp(0), ...slot(g, 60, 80, -20, 2), ...g.tcpEnd);
     const plain = run(...slot(g, 30, 70, 0, 4), ...slot(g, 10, 50, 20, 6), ...slot(g, 60, 80, -20, 2));
-    expect([split(zero), skippedCuts(zero.moves), why(zero, g.wrap(g.plane(20, 0)))]).toEqual([[6, 0, 0], null, null]);
+    expect([split(zero), upright(zero).skip, why(zero, g.wrap(g.plane(20, 0)))]).toEqual([[6, 0, 0], null, null]);
     expect(same(carve(zero).grid.h, carve(plain).grid.h)).toBe(true);
   });
 });
@@ -129,9 +133,13 @@ describe('깎을 수 있는지와 까닭', () => {
     const text = LANGS[0]!.wrap(['T1 M6', 'S5000 M3', 'G0 X0 Y0 Z50', ...l]);
     return { nc: view('a.nc', text), text };
   };
-  it('회전축만 돌고 좌표계가 따라가지 않는 프로그램은 전처럼 하지 않되 그 줄을 말하고, 0도 머리말만 있는 프로그램은 깎는다', () => {
+  it('회전축만 돌고 좌표계가 따라가지 않는 이동은 똑바로 선 면에 넣지 않고(582차부터 따로 한 면), 0도 머리말만 있는 프로그램은 깎는다', () => {
     const table = fan('G0 A0 C0', 'G1 X10 Z-1 F500', 'G0 Z50', 'G0 A90', 'G1 X20 Z-1', 'G0 Z50 A0', 'G1 X30 Z-1');
-    expect([split(table.nc), why(table.nc, table.text)]).toEqual([[2, 0, 1], { code: 'rotary', line: 10 }]);
+    expect([split(table.nc), why(table.nc, table.text)]).toEqual([[2, 0, 1], null]);
+    expect([upright(table.nc).skip, table.nc.faces!.list.map((f) => f.turn)]).toEqual([{ count: 1, move: expect.any(Number) as number, line: 10 }, [undefined, [90, 0, 0]]]);
+    // 회전축이 함께 도는 절삭뿐이면 면이 없다
+    const spin = fan('G1 X10 A90 F500', 'X20 A180');
+    expect(why(spin.nc, spin.text)).toEqual({ code: 'rotary', line: 6 });
     // 공구가 선 채 C만 돌아도 X·Y는 공작물 위의 자리가 아니다. 도는 블록 자체도(C0 → C360)
     expect(split(fan('G0 C90', 'G1 X10 Z-1 F500', 'G0 C0', 'X20', 'G1 X30 C360', 'X40').nc)).toEqual([1, 0, 2]);
     const head = fan('G0 A0. B0. C0.', 'G1 X10 Z-1 F500', 'G28 A0 C0', 'G1 X20');
@@ -184,9 +192,10 @@ describe('깎을 수 있는지와 까닭', () => {
     const nc = view(file, text);
     const n = split(nc);
     expect([n[0], n[1]! >= 2, n[2], why(nc, text, false)]).toEqual([2, true, 0, null]);
-    // 똑바로 선 절삭이 없으면 통째로 하지 않고 까닭을 말한다
+    // 깎을 수 있는 면이 없으면 통째로 하지 않고 까닭을 말한다(582차: 벡터로 방향을 아는 채 멈춘 이동은 한 면이다)
     const rest = view(file, g.wrap([...g.tool(1), g.g0(0, 0, 50), ...on.split('\n'), g.g1(30, 5, 0), g.g1(40, 5, 0)]));
-    expect(['tilt', 'vector']).toContain(why(rest, text, false)?.code);
+    expect(['tilt', 'vector', ...(on.includes('A3=') ? [undefined] : [])]).toContain(why(rest, text, false)?.code);
+    expect(rest.faces!.list.length).toBe(on.includes('A3=') ? 2 : 1);
   });
 
   it('0도로 되돌린 뒤에야 다시 깎는다: 평면만 끄면 아직 기울었고, 비스듬한 평면 뒤에는 C도 적어야 한다', () => {
@@ -248,7 +257,7 @@ describe('소재 상자와 기운 구간 뒤의 닿음', () => {
     // X 둘레 90도: 평면의 (20, 10, -50) → 공작물의 (20, 50, 10)
     expect([cutBounds.max.map((v) => +v.toFixed(6)), upBounds]).toEqual([[40, expect.any(Number), expect.any(Number)], { min: [0, 0, 30], max: [40, 0, 32] }]);
     expect(cutBounds.max[1]).toBeCloseTo(50, 6);
-    const box = defaultStock({ cutBounds, upBounds, units: 'mm', moves: { ...m, flags: uprightFlags(m) } }, 4)!;
+    const box = defaultStock({ cutBounds, upBounds, units: 'mm', moves: { ...m, flags: upright(nc).flags } }, 4)!;
     expect(box.max[2]).toBe(30);
     expect([box.max[1] > 50, box.min[2] < 10]).toEqual([true, true]);
     // 기운 절삭이 없는 프로그램의 범위는 해석기가 준 것과 같다(호·추정 이동까지)
@@ -262,7 +271,7 @@ describe('소재 상자와 기운 구간 뒤의 닿음', () => {
     const nc = view(g.file, g.wrap(lines));
     const { grid, engine } = carve(nc, SPEC, true);
     const m = nc.moves;
-    const skip = skippedCuts(m)!;
+    const skip = upright(nc).skip!;
     const { rows, unsure } = rapidEventRows(engine.events, m.line, [], undefined, skip.move);
     const text = (l: number): string => g.wrap(lines).split('\n')[l]!;
     expect([rows.length, unsure.length]).toEqual([2, 2]);
@@ -325,7 +334,7 @@ describe('무작위로 섞은 프로그램', () => {
           }
         }
         const [a, b] = [view(g.file, g.wrap(all)), view(g.file, g.wrap(up))];
-        const got = skippedCuts(a.moves)?.count ?? 0;
+        const got = upright(a).skip?.count ?? 0;
         expect([got, same(carve(a, spec).grid.h, carve(b, spec).grid.h)], `${g.name}\n${all.join('\n')}`).toEqual([want, true]);
         n++;
         skipped += got;
@@ -406,9 +415,10 @@ describe('DIN/ISO의 회전축 낱말', () => {
     }
   });
 
-  it('전에는 말없이 빠져 똑바로 선 채 깎았다: 이제 까닭과 줄을 말하고, 이동 상태와 견주기가 각을 안다', () => {
+  it('전에는 말없이 빠져 똑바로 선 채 깎았다: 이제 다른 면으로 나누고, 이동 상태와 견주기가 각을 안다', () => {
     const [a] = pair(['G01 X+10 Z-1 F500', 'G00 B+90 C+0', 'G01 X+20'], []);
-    expect([split(a), why(a, '', false)]).toEqual([[1, 0, 1], { code: 'rotary', line: 5 }]);
+    expect([split(a), why(a, '', false)]).toEqual([[1, 0, 1], null]);
+    expect([upright(a).skip!.line, a.faces!.list[1]!.turn]).toEqual([5, [0, 90, 0]]);
     const [k] = pair(['M128', 'G01 X+10 F500', 'G01 B+90 C+0', 'G01 X+20'], [], { machine: { axes5: 'head-CB' } });
     expect(dirAt(k.dirs!, k.timeline, k.moves.count - 1, 1)!.map((v) => Math.round(v * 1e6) / 1e6 || 0)).toEqual([1, 0, 0]);
     expect(a.warnItems).toEqual([]);

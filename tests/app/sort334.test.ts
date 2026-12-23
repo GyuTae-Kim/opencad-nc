@@ -101,6 +101,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
   ['src/app/sheet.ts', 1, '작업 시트 — H·D 번호(수, 577차)'],
+  ['src/app/sim.ts', 1, '깎을 면 — 목록에 담을 200개를 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 582차)'],
   ['src/compare.ts', 2, '견주기 — 글이 같은지 볼 때 낱말 차례 맞춤(내부 — 보이지 않음)·알린 줄 번호(수, 576차)'],
   ['src/emitter.ts', 1, '정보 탭 공구 표 — 처음 쓴 줄·번호(수)'],
   ['src/gcode.ts', 2, 'G150 거친 깎기 패스 — 변 차례·패스와 만나는 자리(내부 — 수, 353차)'],

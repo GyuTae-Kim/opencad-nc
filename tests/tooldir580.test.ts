@@ -8,7 +8,8 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { comparePaths, turnText, type PathCompare } from '../src/compare';
 import { loadNcFile } from '../src/index';
-import { simBlocker, skippedCuts } from '../src/sim/setup';
+import { faceMoves } from '../src/sim/face';
+import { simBlocker } from '../src/sim/setup';
 import { dirAt, planeNormal, tiltedCuts } from '../src/tooldir';
 
 const view = (name: string, text: string, axes5?: string, turns = false): NcPayload => parseForView(name, new TextEncoder().encode(text), { ...(axes5 ? { machine: { axes5 } } : {}), ...(turns ? { turns } : {}) }).nc!;
@@ -357,7 +358,7 @@ describe('함께 쓰는 곳', () => {
     const nc = view('a.nc', text);
     expect(tiltedCuts(nc.dirs!, nc.moves)).toEqual({ count: 2, first: of(fanuc, nc, 3), unknown: -1 });
     const why = (n: NcPayload, t: string): ReturnType<typeof simBlocker> => simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: false, text: t, hasCut: true, dirs: n.dirs!, moves: n.moves });
-    expect([why(nc, text), skippedCuts(nc.moves)]).toEqual([null, { count: 2, move: of(fanuc, nc, 3), line: 9 }]);
+    expect([why(nc, text), faceMoves(nc.moves, nc.faces!, 0).skip]).toEqual([null, { count: 2, move: of(fanuc, nc, 3), line: 9 }]);
     const only = FAN('G68.2 X0. Y0. Z0. I0. J30. K0.', 'G53.1', 'G1 X30. F500', 'Y40.', 'G69');
     expect(why(view('a.nc', only), only)).toEqual({ code: 'tilt', token: 'G68.2', line: 6, tilted: 2 });
   });

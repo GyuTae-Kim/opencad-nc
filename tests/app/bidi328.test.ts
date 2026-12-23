@@ -353,9 +353,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 578차 compare-ui.ts 9 → 10: 견준 쪽에서 잇지 않은 파일 이름. compare-panel.ts 2 → 6: 여러 장 견주기의 상태 글·결과 알림·다른 판 줄·견주지 못한 파일 줄(모두 mixSpan 마디)
  * 580차 여러 장 견주기의 넷을 compare-set.ts로 옮김(compare-panel.ts 6 → 2) — 프로그램 여러 개도 같은 자리
  * 581차 export-data.ts 1 → 2: 견준 결과 CSV의 내용 칸(표 칸도 CSS가 없으니 속성처럼 mixText가 FSI…PDI로 가둠 — 오른쪽 글자·방향 글자가 든 파일 글에만 붙는다)
+ * 582차 sim.ts 11 → 12: 깎기를 켤 때의 「고른 면 하나만 …」 알림(mixSpan 마디 — 앱 글과 수뿐이라 가둘 파일 글이 없음)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 4, 'compare-ui.ts': 10, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 2, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 4, 'sim.ts': 11, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 4, 'compare-ui.ts': 10, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 2, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 4, 'sim.ts': 12, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

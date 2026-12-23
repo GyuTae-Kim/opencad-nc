@@ -16,6 +16,7 @@
  */
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
+import { toFacePoint } from './face';
 import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
 /** 엔진이 쓰는 이동 자료(NcPayload의 일부와 같은 꼴) */
@@ -34,6 +35,8 @@ export interface SimMoves {
   regions?: SimRegions;
   /** 581차: 깎지 않은(기운) 첫 절삭 이동 — 그 뒤의 급속이 지난 살은 이미 없을 수 있어 빨갛게 칠하지 않는다(사건은 그대로 남긴다) */
   doubt?: number;
+  /** 582차: 화면 → 고른 면의 좌표(affine.ts 꼴). 격자는 그 면의 좌표에 있고, 자리는 셈할 때마다 옮긴다(점 배열을 베끼지 않는다) */
+  back?: Float64Array;
 }
 
 /** 시뮬레이션만 쓰는 이동 종류: 영역을 바닥 높이로(model.ts의 MOVE_* 다음 번호) */
@@ -222,7 +225,7 @@ export class SimEngine {
     const touch = (after: boolean, b: ToolBody, k: number, ...s: [number, number, number, number, number, number]): void => {
       work += g.touchSegment(...s, t.r, b.r - cell, b.up, this.rapidTol, after, touched![k]!);
     };
-    const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+    const stamp = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
       bodies?.forEach((b, k) => {
         // 앞 선분에서 닿은 자리가 먼저다(같은 깊이면 먼저 닿은 곳을 남긴다)
         touched![k]!.t -= 1;
@@ -234,6 +237,15 @@ export class SimEngine {
       // 가파르게 내려가며 옆으로 가면, 날이 막 깎고 지나온 바닥에 날보다 굵은 몸통이 내려앉을 수 있다
       if (bz < az) bodies?.forEach((b, k) => b.r - cell > t.r && touch(true, b, k, ax, ay, az, bx, by, bz));
     };
+    const { back } = m;
+    const w = [0, 0, 0, 0, 0, 0];
+    const seg = !back
+      ? stamp
+      : (...p: Parameters<typeof stamp>): void => {
+          toFacePoint(back, p[0], p[1], p[2], w);
+          toFacePoint(back, p[3], p[4], p[5], w, 3);
+          stamp(w[0]!, w[1]!, w[2]!, w[3]!, w[4]!, w[5]!);
+        };
     const a = m.arc[i]!;
     if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
       const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];

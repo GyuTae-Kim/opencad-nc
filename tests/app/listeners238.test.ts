@@ -504,7 +504,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
   // 574차: 「깎은 모양 STL로 저장」 click(탭 몸통과 함께 사라짐) 21 → 22
   // 576차: 자루·홀더 치수 칸 change·닿은 줄 click(탭 몸통과 함께 사라짐) 22 → 24
-  [`${A}sim.ts`]: 24,
+  [`${A}sim.ts`]: 25,
   // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
   [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
@@ -569,8 +569,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (578차: 판 여러 장 견주기 — 그 밖 compare-panel.ts 다섯, 172 → 177)
     // (579차: 5축 기계 구조 — 그 밖 panel-info.ts 둘, 177 → 179)
     // (581차: 견준 결과 CSV 저장 — 그 밖 compare-set.ts 하나, 179 → 180)
-    expect(adds).toBe(180);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(180);
+    // (582차: 깎을 면 고르기 — 그 밖 sim.ts 하나, 180 → 181)
+    expect(adds).toBe(181);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(181);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

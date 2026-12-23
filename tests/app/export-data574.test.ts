@@ -272,6 +272,22 @@ describe('깎은 모양 STL', () => {
     const xs = readStl(s.data).tris.flatMap((t) => [t[3]!, t[6]!, t[9]!]);
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([300, 340]);
   });
+
+  it('582차: 고른 면의 그물(행렬이 붙음)은 3D에서 보이는 공작물 자리로 담고, 머리글에 면 하나만 깎은 것임을 적는다', () => {
+    const { grid, tiles, walls } = cut('G0 X-5 Y10 Z5\nG1 Z-3 F100\nX30\nG0 Z5', gridFor(box(0, 0, -10, 40, 20, 0), 60), flat(4));
+    // X 둘레로 90° 선 면, 원점 (3000000, 5, 7): 면의 (x, y, z) → (3000000 + x, 5 - z, 7 + y)
+    const matrix = Float64Array.from([1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 3_000_000, 5, 7, 1]);
+    const put = (m: Mesh3d): Mesh3d => ({ ...m, matrix });
+    const s = stockStl(tiles.map(put), put(walls), 'mm', true);
+    const r = readStl(s.data);
+    expect([r.head, r.open, r.badNormals, s.shift]).toEqual(['OpenCAD NC viewer - stock, one face only (mm)', 0, 0, [3_000_000, 0, 0]]);
+    expect(Math.abs(r.volume / heightVolume(grid) - 1)).toBeLessThan(1e-4);
+    const range = (a: number): number[] => {
+      const v = r.tris.flatMap((t) => [t[3 + a]!, t[6 + a]!, t[9 + a]!]);
+      return [Math.min(...v), Math.max(...v)].map((x) => Math.round(x * 1e3) / 1e3);
+    };
+    expect([range(0), range(1), range(2)]).toEqual([[0, 40], [5, 15], [7, 27]]);
+  });
 });
 
 describe('내려받기', () => {

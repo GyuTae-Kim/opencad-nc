@@ -86,7 +86,7 @@ const PIECES: Row[] = [
 const BETWEENS: Row[] = [
   // 574차: 표 CSV의 줄 칸(파일 글 · 수 — 코드 탭과 같은 꼴)·STL 머리 80바이트(파일 속 영어 글 — 화면 글 아님)
   ['src/app/export-data.ts', '`${at.file} · ${at.local}`', 1, '둠 — CSV 줄 칸 「파일 · 줄」'],
-  ['src/app/export-data.ts', '`OpenCAD NC viewer - stock (${unitLabel(', 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
+  ['src/app/export-data.ts', "`OpenCAD NC viewer - stock${face ? ', one face only' : ''} (${unitLabel(", 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
@@ -132,6 +132,9 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`자동 (${read} 체계)`', 1, '사전 틀 — 「자동 (A 체계)」 등'],
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
+  // 582차: 깎을 면의 이름 — 사전 틀이 「공구 기움 …」을 줄째 옮기고, 좌표계는 「 · G55」(G 코드)로 잇는다
+  ['src/app/sim.ts', '`공구 기움 ${fmtNum(tiltOf(f.dir), 1)}° (${fmtPt(f.dir)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
+  ['src/app/sim.ts', '`${name} · ${docLate().wcsLabel(', 1, '둠 — 면 이름 · 작업 좌표계(G 코드)'],
 ];
 
 /** 그 꼴에 걸리는 src 줄(주석 줄 뺌) */
@@ -171,7 +174,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 26줄·두 보간 사이 43줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 26줄·두 보간 사이 45줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -184,7 +187,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 578차: 두 보간 사이 40 → 42(doc-late.ts 공구 기움·compare-panel.ts 견주지 못한 파일)
     // 579차: 42 → 43(panel-info.ts 기계 구조의 보기)
     // 581차: 조각 글 25 → 26(export-data.ts 견준 결과 CSV의 함께 읽은 파일)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([26, 43]);
+    // 582차: 두 보간 사이 43 → 45(sim.ts 깎을 면의 이름 둘)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([26, 45]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
