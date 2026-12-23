@@ -259,7 +259,7 @@
   "tests/blkread388.test.ts": 60,
   "tests/blkzero399.test.ts": 51,
   "tests/block-limit-g7x-cap.test.ts": 74,
-  "tests/block-limit.test.ts": 21637,
+  "tests/block-limit.test.ts": 9500,
   "tests/bore.test.ts": 29,
   "tests/build-repro324.test.ts": 9,
   "tests/cancelset471.test.ts": 64,

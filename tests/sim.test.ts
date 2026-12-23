@@ -152,7 +152,11 @@ describe('볼 엔드밀 홈 단면은 원호', () => {
           const x = X(spec, i);
           const y = Y(spec, j);
           let best = Infinity;
-          for (let k = 0; k <= N; k++) {
+          // 공구가 닿는 표본만 본다: 이 점의 발에서 반지름보다 먼 표본은 d > r이라 어차피 버려진다
+          const [dx, dy] = [seg[3] - seg[0], seg[4] - seg[1]];
+          const foot = ((x - seg[0]) * dx + (y - seg[1]) * dy) / (dx * dx + dy * dy);
+          const reach = t.r / Math.hypot(dx, dy);
+          for (let k = Math.max(0, Math.floor((foot - reach) * N) - 1); k <= Math.min(N, Math.ceil((foot + reach) * N) + 1); k++) {
             const u = k / N;
             const px = seg[0] + (seg[3] - seg[0]) * u;
             const py = seg[1] + (seg[4] - seg[1]) * u;
@@ -181,10 +185,11 @@ describe('원형 포켓', () => {
       for (let i = 0; i < spec.nx; i++) {
         const r = Math.hypot(X(spec, i), Y(spec, j));
         const z = heightAt(grid, i, j);
+        // 마디가 16만 개라 expect는 어긋난 마디에서만 만든다(아래 수가 본 마디를 센다)
         if (r <= 13.95) {
-          expect(z, `r=${r}`).toBe(-2);
+          if (z !== -2) expect(z, `r=${r}`).toBe(-2);
           inside++;
-        } else if (r >= 14.05) expect(z, `r=${r}`).toBe(0);
+        } else if (r >= 14.05 && z !== 0) expect(z, `r=${r}`).toBe(0);
       }
     expect(inside).toBeGreaterThan(Math.PI * 13.9 * 13.9 * 90);
   });
@@ -211,17 +216,20 @@ describe('드릴 사이클 구멍', () => {
     const tool = resolveTool(4, { kind: 'drill', diameter: 8, angle: 118 }, undefined, 'mm').tool;
     const { grid, engine } = run(p, spec, { 4: tool });
     const cot = 1 / Math.tan((59 * Math.PI) / 180);
+    let seen = 0;
     for (const cx of [10, 30]) {
       for (let j = 0; j < spec.ny; j++)
         for (let i = 0; i < spec.nx; i++) {
           const r = Math.hypot(X(spec, i) - cx, Y(spec, j) - 10);
           if (r > 6) continue;
           const z = heightAt(grid, i, j);
-          if (r <= 3.98) expect(z).toBeCloseTo(-15 + r * cot, 4);
-          else if (r >= 4.02) expect(z).toBe(0);
+          const want = r <= 3.98 ? -15 + r * cot : r >= 4.02 ? 0 : z;
+          if (r <= 3.98 ? !(Math.abs(z - want) < 5e-5) : z !== want) expect(z, `r=${r}`).toBeCloseTo(want, r <= 3.98 ? 4 : 12);
+          seen++;
         }
       expect(heightAt(grid, Math.round((cx - spec.x0) / spec.dx), Math.round((10 - spec.y0) / spec.dy))).toBeCloseTo(-15, 5);
     }
+    expect(seen).toBeGreaterThan(2 * Math.PI * 5.9 * 5.9 * 90);
     // 구멍 사이 급속 복귀·이동은 소재를 지나지 않는다(복귀가 소수점 끝만 다르게 같은 자리를 지나도 빨갛게 표시하지 않는다)
     expect(engine.events).toEqual([]);
     expect(grid.mark.includes(1)).toBe(false);
@@ -393,7 +401,9 @@ describe('관통한 곳은 구멍으로(13차)', () => {
     expect(removed).toBeGreaterThan(30 * 9 * 2);
     // 남은 삼각형은 세 마디가 모두 바닥이 아니다(구멍 벽 칸은 남는다)
     const z = (v: number): number => t.positions[v * 3 + 2]! + o[2]!;
-    for (let k = 0; k < t.indices!.length; k += 3) expect([t.indices![k]!, t.indices![k + 1]!, t.indices![k + 2]!].every((v) => z(v) <= bz)).toBe(false);
+    let through = 0;
+    for (let k = 0; k < t.indices!.length; k += 3) if (z(t.indices![k]!) <= bz && z(t.indices![k + 1]!) <= bz && z(t.indices![k + 2]!) <= bz) through++;
+    expect(through).toBe(0);
     // 남은 번호 = gridIndices에서 세 마디가 모두 관통한 삼각형만 뺀 것(차례 그대로), 워커가 넘기는 버퍼는 꼭 맞는 크기
     const thr = (v: number): boolean => {
       const k = Math.floor(v / t.cols) * spec.nx + (v % t.cols);
@@ -661,6 +671,7 @@ describe('576차: 자루·홀더가 남은 소재에 닿는 이동', () => {
       const cut = rnd(2.5, 6);
       const tool: SimTool = { ...(round % 3 ? flat(cut * 2) : ball(cut * 2)), ...shank(rnd(6.5, 14), rnd(6, 20)) };
       const Re = tool.shankDia! / 2 - 1;
+      const R = Math.max(cut, Re);
       const up = tool.fluteLen!;
       const pts = [[rnd(0, 40), rnd(0, 40), 2]];
       for (let k = 0; k < 7; k++) {
@@ -683,17 +694,20 @@ describe('576차: 자루·홀더가 남은 소재에 닿는 이동', () => {
         const start = new Float64Array(h.length);
         for (let q = 0; q <= N; q++) {
           const [x, y, z] = [0, 1, 2].map((c) => a[c]! + ((b[c]! - a[c]!) * q) / N) as [number, number, number];
-          for (let k = 0; k < h.length; k++) {
-            const d = Math.hypot((k % 41) - x, Math.floor(k / 41) - y);
-            if (d <= cut) {
-              flute[k] = Math.max(flute[k]!, z + up);
-              h[k] = Math.min(h[k]!, Math.max(-40, z + profileAt(shape, d)));
+          // 날도 자루도 닿지 않는 마디는 아무것도 바꾸지 않으므로 닿는 네모만 본다
+          for (let v = Math.max(0, Math.floor(y - R)); v <= Math.min(40, Math.ceil(y + R)); v++)
+            for (let u = Math.max(0, Math.floor(x - R)); u <= Math.min(40, Math.ceil(x + R)); u++) {
+              const k = v * 41 + u;
+              const d = Math.hypot(u - x, v - y);
+              if (d <= cut) {
+                flute[k] = Math.max(flute[k]!, z + up);
+                h[k] = Math.min(h[k]!, Math.max(-40, z + profileAt(shape, d)));
+              }
+              if (d > Re) continue;
+              const over = flute[k] === -Infinity ? h0[k]! - z - up : Math.max(h0[k]! - flute[k]!, h[k]! - z - up);
+              if (!q) start[k] = Math.max(0, over);
+              else if (over > start[k]! + 0.01) deep = Math.max(deep, over);
             }
-            if (d > Re) continue;
-            const over = flute[k] === -Infinity ? h0[k]! - z - up : Math.max(h0[k]! - flute[k]!, h[k]! - z - up);
-            if (!q) start[k] = Math.max(0, over);
-            else if (over > start[k]! + 0.01) deep = Math.max(deep, over);
-          }
         }
         const got = engine.hits.find((o) => o.move === i)?.depth ?? 0;
         if (deep > 0.2 || got > 0.2) {
