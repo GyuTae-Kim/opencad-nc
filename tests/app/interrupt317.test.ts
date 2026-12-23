@@ -140,6 +140,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I23', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 'alert', '견줄 파일 읽기 실패(사용자가 고른 그때)만 alert, 단계·결과는 status · 그만두기·견주기 끄기·다른 파일', '지킴 — 하던 일 실패'],
   ['I24', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 'status', '몇째 차이인지(이전·다음·목록을 누른 그때)', '지킴'],
   ['I25', 'src/app/compare-set.ts', "id: 'cmp-status', role: 'status'", 'status', '판·프로그램 여러 개 견주기의 몇째 짝·결과(578차 — 사용자가 파일을 고른 그때) · 그만두기·견주기 끄기', '지킴'],
+  ['I26', 'src/app/compare-set.ts', "id: 'cmp-batch', role: 'status'", 'status', '짝마다 인쇄·CSV로 저장의 몇째 짝과 담을 짝의 수(588차 — 사용자가 누르거나 고른 그때) · 그만두기', '지킴'],
 ];
 /** 알림 칸 꼴이 든 코드 줄 */
 const LIVE_LINE = /aria-live|'alert'|role: 'status'/;

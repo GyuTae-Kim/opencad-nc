@@ -127,6 +127,8 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
   });
 }
 
+const GAPS = '견주지 못한 부분';
+
 /** 고른 파일의 이름과 바이트 */
 interface PickedFile {
   name: string;
@@ -268,13 +270,11 @@ export abstract class CompareBase {
       };
       const res = await open(head!.name, head!.bytes, { ...options, ...(jobMain ? { jobMain } : {}) }, more);
       if (!res) return;
-      this.otherJob = res.job ?? null;
-      this.title = res.job?.main ?? this.title;
       const close = (): void => {
         client.dispose();
         this.client = null;
       };
-      const done = await this.work({ res, options, open, close, alive });
+      const done = await this.judge({ res, options, open, close, alive });
       if (!done || !alive()) return;
       this.busy = null;
       this.fill(...done);
@@ -295,6 +295,49 @@ export abstract class CompareBase {
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.error, undefined, true)], 'error', 8000, undefined, true);
     }
+  }
+
+  private judge(r: CompareRead): Promise<[Part[], readonly number[]] | null> {
+    this.otherJob = r.res.job ?? null;
+    this.title = r.res.job?.main ?? this.title;
+    return this.work(r);
+  }
+
+  // ── 588차: 화면 없이 견주고, 탭에 보이는 것을 그대로 종이·표에(여러 짝을 한꺼번에 — set-sheet.ts) ──
+
+  /** 이미 읽은 두 결과를 견준다(own = 문서를 extra까지 넣어 읽은 것). 그만두었으면 거짓 */
+  async settle(own: ParseResult, res: ParseResult, options: NcOpenOptions, alive: () => boolean): Promise<boolean> {
+    return !!(await this.judge({ res, options, open: async () => own, close: () => {}, alive }));
+  }
+  get doc(): NcDoc {
+    return this.d;
+  }
+  /** 차이마다의 글(목록의 줄 이름 · 설명) */
+  *each(): Generator<void, Mixed[]> {
+    const out: Mixed[] = [];
+    for (let k = 0; k < this.count; k++) {
+      out.push(joinMixed([this.placeLine(k), this.placeText(k)]));
+      if (!(k % 256)) yield;
+    }
+    return out;
+  }
+  /** 탭의 글에서 버튼과 고른 자리의 줄을 뺀 것. 차이는 처음 most곳까지 적고 rest(남은 수)를 잇는다 */
+  printed(most: number, rest: (n: number) => HTMLElement): HTMLElement[] {
+    const body = h('div');
+    body.append(group('견주기', ...this.pairRows(), h('p', { class: 'hint' }, mixSpan(this.summary())), ...this.counts()));
+    const gaps = this.gaps();
+    if (gaps.length) body.append(group(GAPS, ...gaps));
+    this.more(body, false);
+    if (this.count) {
+      const list = h('ol');
+      for (let k = 0; k < Math.min(most, this.count); k++) list.append(h('li', {}, mixSpan(this.placeLine(k), 'ln'), ' ', mixSpan(this.placeText(k), 'msg')));
+      body.append(group('차이', list, this.count > most ? rest(this.count - most) : null));
+    }
+    this.more(body, true);
+    return [...body.children] as HTMLElement[];
+  }
+  private pairRows(): HTMLElement[] {
+    return [row('연 문서', this.d.name, true), row('견준 파일', this.title, true)];
   }
 
   private fill(parts: Part[], origin: readonly number[]): void {
@@ -446,7 +489,7 @@ export abstract class CompareBase {
     const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
     off.addEventListener('click', () => this.stop());
     const status = h('p', { class: 'hint', id: 'cmp-status', role: this.error ? 'alert' : 'status' }, this.error ? mixSpan(this.error, undefined, true) : this.busy ? this.busy : mixSpan(this.summary()));
-    const top = group('견주기', row('연 문서', d.name, true), row('견준 파일', this.title, true), status);
+    const top = group('견주기', ...this.pairRows(), status);
     if (this.count < 0) {
       top.append(h('div', { class: 'share-actions' }, this.busy ? null : other, ...this.actions(), off));
       body.append(top);
@@ -456,7 +499,7 @@ export abstract class CompareBase {
     top.append(h('div', { class: 'share-actions' }, other, ...this.actions(), off));
     body.append(top);
     const gaps = this.gaps();
-    if (gaps.length) body.append(group('견주지 못한 부분', ...gaps));
+    if (gaps.length) body.append(group(GAPS, ...gaps));
     this.more(body, false);
     if (this.count) {
       const step = (ic: 'stepBack' | 'stepFwd', label: string, by: number): HTMLButtonElement => {

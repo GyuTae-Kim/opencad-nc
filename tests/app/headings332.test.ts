@@ -115,6 +115,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/panel-info.ts': ['h3'],
   // 577차: 작업 시트(인쇄 때만 보임 — 화면에서는 display: none이라 머리글 목록에 없음): 문서 이름 h1, 공구·가공 표 h2, 경고 h2. 584차: 면마다의 가공 h2(소스에서는 맨 앞)
   'src/app/sheet.ts': ['h2', 'h1', 'h2', 'h2'],
+  // 588차: 여러 짝을 담은 종이(위와 같이 인쇄 때만 보임) — 첫 쪽의 제목 h1, 짝마다의 차이표 h1(그 뒤 작업 시트의 h1과 같은 단계)
+  'src/app/set-sheet.ts': ['h1', 'h1'],
   'src/app/shortcuts.ts': ['h3', 'h2'],
   // 576차: 자루·홀더가 닿은 줄 묶음 제목 하나 더
   // 581차: 확실하지 않은 닿음 묶음 제목 하나 더(깎지 않은 이동이 있을 때만)
@@ -316,7 +318,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 16·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 19·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

@@ -20,7 +20,7 @@ interface MovedSource {
   loose?: LoosePair;
   jobs?: readonly [NcJobInfo | null, NcJobInfo | null];
 }
-/** 줄 하나: 양쪽의 파일들(CSV의 이름 칸), 자리의 글, 무엇인가. row = 빠진 쪽의 짝, line = 그 줄 */
+/** 줄 하나: 양쪽의 파일들(CSV의 이름 칸), 자리의 글, 무엇인가. row = 빠진 쪽의 짝, line = 그 줄, rows = 빠지거나 더해진 짝 모두(588차 — 짝마다의 인쇄) */
 export interface MovedLine<R> {
   sure: boolean;
   names: readonly [string, string];
@@ -28,6 +28,7 @@ export interface MovedLine<R> {
   text: Mixed;
   row: R;
   line: number;
+  rows: ReadonlySet<R>;
 }
 export interface MovedResult<R> {
   lines: MovedLine<R>[];
@@ -63,7 +64,7 @@ function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly
     const [p, q] = [from.map((x) => place(0, x)), to.map((x) => place(1, x))];
     const names = (l: readonly [string, number][]): string => [...new Set(l.map((x) => x[0]))].join(', ');
     const row = rows[from[0]![0]]!.row;
-    return { sure, names: [names(p), names(q)], where: mix`${spots(p)} → ${spots(q)}`, text, row, line: loose(0, from[0]!).line[from[0]![1]]! };
+    return { sure, names: [names(p), names(q)], where: mix`${spots(p)} → ${spots(q)}`, text, row, line: loose(0, from[0]!).line[from[0]![1]]!, rows: new Set([...from, ...to].map((x) => rows[x[0]]!.row)) };
   };
   const tool = (l: Loose, i: number): Mixed => [l.tool[i]! < 0 ? 'T?' : toolLabel({ tools: [...l.tools] }, l.tool[i]!)];
   const cuts = (n: number): Mixed => [`절삭 이동 ${fmtInt(n)}`];

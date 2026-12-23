@@ -114,4 +114,76 @@
     font-size: 8pt;
     color: #333;
   }
+  /* 588차: 여러 짝 — 첫 쪽은 짝 목록, 그 뒤는 짝마다 차이표와 작업 시트를 새 쪽에(set-sheet.ts). 차이표의 칸은 견주기 탭의 것 그대로라 종이 모양만 입힌다 */
+  .sheet-set > * + * {
+    break-before: page;
+  }
+  /* 짝 목록: 긴 까닭이 이름 칸을 밀지 않게 폭을 정한다 */
+  .sheet .set-list table {
+    table-layout: fixed;
+  }
+  .sheet .set-list th:nth-child(1) {
+    width: 6%;
+  }
+  .sheet .set-list th:nth-child(2) {
+    width: 24%;
+  }
+  .sheet .set-list th:nth-child(3) {
+    width: 17%;
+  }
+  .sheet .set-list th:nth-child(5) {
+    width: 13%;
+  }
+  .sheet .set-list th:nth-child(6) {
+    width: 13%;
+  }
+  .sheet .set-of {
+    margin: 0 0 2mm;
+    padding-bottom: 1mm;
+    border-bottom: 0.3mm solid #000;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .sheet .prop-group h3 {
+    margin: 4mm 0 1mm;
+    color: #000;
+    font-size: 10.5pt;
+    break-after: avoid;
+  }
+  .sheet .prop-row {
+    grid-template-columns: 52mm minmax(0, 1fr);
+    align-items: start;
+    gap: 3mm;
+    min-height: 0;
+    padding: 0.4mm 0;
+    break-inside: avoid;
+  }
+  .sheet .prop-row .k {
+    color: #333;
+  }
+  .sheet .prop-row .v {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sheet .hint {
+    margin: 1mm 0;
+    color: #333;
+    font-size: 8pt;
+  }
+  .sheet .cmp-lines .ln {
+    color: #333;
+  }
+  .sheet .warn-list {
+    padding-left: 4mm;
+    color: #000;
+  }
+  .sheet ol {
+    margin: 0;
+    padding-left: 8mm;
+  }
+  .sheet li .ln {
+    margin-right: 1.5mm;
+    font-weight: 600;
+  }
 }

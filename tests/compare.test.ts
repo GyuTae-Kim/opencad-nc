@@ -173,10 +173,10 @@ it('마구 고친 프로그램: 짝은 모두 같은 자리를 지나고, 남은
     // 차례대로 맞은 것은 k째끼리 짝이다
     const [a, b] = [pick(r.stateA, 0, CHANGED), pick(r.stateB, 0, CHANGED)];
     expect(a.length).toBe(b.length);
-    a.forEach((i, k) => expect(gap(r, i, b[k]!)).toBeLessThan(0.0001));
+    expect(a.filter((i, k) => !(gap(r, i, b[k]!) < 0.0001))).toEqual([]);
     expect(pick(r.stateA, MOVED).length).toBe(pick(r.stateB, MOVED).length);
     const [x, y] = [pick(r.stateA, ONLY), pick(r.stateB, ONLY)];
-    for (const i of x) for (const j of y) expect(gap(r, i, j)).toBeGreaterThan(0.00005);
+    expect(x.flatMap((i) => y.filter((j) => !(gap(r, i, j) > 0.00005)).map((j) => [i, j]))).toEqual([]);
     // 차이 표의 셈 = 판정의 셈
     const sum = (k: number): number => places(r).filter((p) => p[0] === ONLY).reduce((n, p) => n + p[k]!, 0);
     expect([sum(1), sum(2)]).toEqual([x.length, y.length]);

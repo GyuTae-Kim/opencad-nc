@@ -96,6 +96,18 @@ describe('돌려 세운 자리의 이은 자리', () => {
     }
   });
 
+  // 588차: 평면 안의 높이는 도는 순간의 X·Y와 기계의 꼴(머리가 도는가, 테이블이 도는가)에 달렸는데 파일에는 없다 — 같다고 할 수 있는 것은 같은 X·Y에서 들어갈 때뿐이다
+  it('원점에서 다른 평면으로 바로 들어가면: 같은 X·Y에서 들어간 것은 차이가 없고, 다른 X·Y에서 들어간 것과 길이 보정이 남은 것은 차이로 둔다', () => {
+    const [t, u] = [STANCES['평면']!, { on: ['G68.2 X5. Y5. Z0 I0. J45. K0', 'G53.1'], off: ['G69'], rest: ['G0 A0 B0 C0'] }];
+    const got = Object.entries({ ...STANCES, 다른평면: u }).filter(([, s]) => s !== t).map(([name, s]) => {
+      const files = [file(0, s, true), file(1, t, true)];
+      const to = (...pre: string[]): [number, number] => told(files, joined(s, ['G0 Z50.', ...(s.off ?? []), ...HOME, ...s.rest, ...pre, ...t.on, AT[1]!, down(t)], t, true));
+      return [name, to('G49', 'G0 X0 Y0'), to('G49'), to('G49', 'G0 Y20.'), to('G0 X0 Y0')];
+    });
+    // 평면에서 온 것은 G43을 켠 적이 없어 남은 길이 보정도 없다
+    expect(got).toEqual(['위', 'B', 'A', 'C', '다른평면'].map((name) => [name, [0, 0], [1, 0], [1, 0], [name === '다른평면' ? 0 : 1, 0]]));
+  });
+
   it('추정 안전 높이가 달라도 기울인 평면에 들어가는 급속은 같다', () => {
     const { 평면: s } = STANCES;
     // 앞에서 높은 구멍 하나를 뚫었으면 G28의 추정 높이가 달라진다. 구멍을 빼도 그 뒤의 평면은 그대로다

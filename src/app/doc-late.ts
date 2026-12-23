@@ -38,7 +38,7 @@ import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTab
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { dirAt, dirWhy, tiltOf } from '../tooldir';
-import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX } from './format';
+import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX, setLengthUnits } from './format';
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
@@ -118,6 +118,8 @@ export function showStrip(v: Viewer3d | null, el: HTMLElement, on: boolean): voi
 export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): void {
   d.kind = res.kind;
   d.scene = res.scene;
+  // 588차: 기본 단위를 바꿔 다시 읽으면 길이 글의 자리도 그 단위로(인치 넷째 — 전에는 열 때의 자리로 남았다)
+  setLengthUnits(d.scene.units);
   d.nc = res.nc ?? null;
   d.mpr = res.mpr ?? null;
   d.ms = res.ms;

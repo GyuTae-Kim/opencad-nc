@@ -99,7 +99,8 @@ const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is
 // 577차 has-sheet: 작업 시트가 문서에 있는 동안(body) — 인쇄에서만 앱을 숨기는 표지(sheet.css @media print), 화면 모양 없음
 const OTHER_CLASS = ['clickable', 'code', 'has-sheet', 'icon', 'language-control-floating', 'play-btn', 'unknown', 'walk'] as const;
 /** 상태 aria 속성과 상태가 아닌 aria 속성(이름·풀이·관계·알림 영역·값 글) */
-const STATE_ARIA = ['busy', 'checked', 'current', 'expanded', 'invalid', 'pressed', 'selected'] as const;
+// 588차 disabled: 여러 짝을 만드는 동안 막은 두 버튼(초점이 남게 disabled 대신)
+const STATE_ARIA = ['busy', 'checked', 'current', 'disabled', 'expanded', 'invalid', 'pressed', 'selected'] as const;
 // 338차 posinset·setsize: 가상 목록 줄(vlist.ts)·잘라 보이는 보정 구간 항목(panel-info.ts)의 자리·전체 수 — 상태가 아니고 꾸미는 선택자 0
 const OTHER_ARIA = ['atomic', 'controls', 'describedby', 'description', 'haspopup', 'hidden', 'label', 'labelledby', 'live', 'modal', 'orientation', 'posinset', 'setsize', 'valuenow', 'valuetext'] as const;
 
@@ -222,6 +223,7 @@ const STATES: readonly State[] = [
   // 497차: 도구 막대 재생은 이름이 바뀌어 aria-pressed를 쓰지 않으므로(APG 토글 단추) 켬 모양을 class on으로 — 2와 같은 규칙(보통·강제 색)
   S(36, '.tbtn.on', '고침', '재생 중 도구 막대 재생 단추 — 2와 같은 덩이 → Highlight'),
   S(37, ".warn-item[aria-current='true']", '고침', '575차 견주기 목록의 지금 차이 — 바탕만 → Highlight(줄 번호 글도)'),
+  S(38, ".btn[aria-disabled='true']", '남음', '588차 여러 짝을 만드는 동안 막은 버튼 — 불투명도(진행 글도 곁에)'),
 ];
 /** 강제 색 덩이에서 상태 열쇠가 아닌 칸(표 C): 바탕만으로 그린 칸·색을 그대로 둘 칸 */
 const EXTRA: Readonly<Record<string, string>> = {
@@ -244,7 +246,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(SRC.filter(([, t]) => /\.aria[A-Z][a-z]+ =/.test(t)).map(([p]) => p)).toEqual([]);
   });
 
-  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(35) — 속성은 모두 판정할 수 있다', () => {
+  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(38) — 속성은 모두 판정할 수 있다', () => {
     const got = STATE_RULES.map(where);
     const want = STATES.map(where);
     expect(got.filter((w) => !want.includes(w))).toEqual([]);
@@ -254,7 +256,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(unknown).toEqual([]);
     const count = (v: Verdict): number => STATES.filter((s) => s.verdict === v).length;
     // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양), 열넷: 575차 37줄(견주기 목록의 지금 차이)
-    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([14, 17, 4, 1, 1]);
+    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([14, 18, 4, 1, 1]);
   });
 
   it('(가) 강제 색에도 남는 표시가 없는 상태는 강제 색 덩이가 덮는다 — 어긴 선택자 0', () => {

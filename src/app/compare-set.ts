@@ -11,10 +11,10 @@
  */
 import type { Scene3d } from 'opencad-viewer3d';
 import { ParseWorkerClient } from './client';
-import { MISMATCH, PROGRAMS, begin, change, names, sliced } from './compare-ui';
+import { MISMATCH, PROGRAMS, begin, change, names, sliced, type CompareBase } from './compare-ui';
 import { docLate } from './core';
 import type { NcDoc } from './doc';
-import { fileSpan, h, mixSpan, toast } from './dom';
+import { fileSpan, h, loadDone, loadFailed, mixSpan, toast } from './dom';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { PLUS, readFixes } from './fix-csv';
 import { clashes, pathOf, samePath, sayUnread } from './folder';
@@ -62,7 +62,7 @@ export interface Fixes {
   link: readonly (readonly [string, string])[];
   cut: readonly (readonly [string, string])[];
 }
-interface SetRow {
+export interface SetRow {
   kind: SetKind;
   /** 짝의 두 쪽(먼저 것이 주 프로그램이거나 판, 나머지는 그것이 부르는 파일) */
   a: readonly SetFile[];
@@ -102,7 +102,7 @@ export interface SetKind {
   /** 다른 점의 글(같으면 null)과 차이 수, 세지 않은 이은 자리의 수, 짝이 없는 절삭. 그만두었으면 undefined */
   compare(a: ParseResult, b: ParseResult, alive: () => boolean): Promise<readonly [Mixed | null, number, number?, LoosePair?] | undefined>;
   /** 한 짝의 견주기 */
-  view(p: InfoPanel, d: NcDoc, files: readonly SetFile[], set: FileSet | null): NonNullable<NcDoc['compare']>;
+  view(p: InfoPanel, d: NcDoc, files: readonly SetFile[], set: FileSet | null): CompareBase;
 }
 
 /** 고른 두 묶음과 결과. 하나씩 여는 동안 문서를 갈아타며 넘겨진다 */
@@ -132,13 +132,21 @@ export interface FileSet {
   pairs: [number, number][];
   many?: Tie[];
   how?: string;
+  /** 588차: 한꺼번에 인쇄·저장할 것 */
+  batch?: Batch;
+}
+/** 어느 짝(바뀐 것 · 고른 것 · 모두)의 어느 쪽 작업 시트를 담는가 */
+export interface Batch {
+  which: 'changed' | 'picked' | 'all';
+  sheet: 'after' | 'both' | 'none';
+  picked: Set<SetRow>;
 }
 /** 하나와 여럿의 짝(585차)·여럿과 여럿의 짝(586차): [바꾸기 전 파일들, 바뀐 뒤 파일들] — 저마다 돌리는 차례 */
 type Tie = Block;
 
 /** 짝의 이름: 옮기거나 이름을 바꿨으면 「앞 → 뒤」 */
 const pairName = (x: SetFile, y: SetFile): Mixed => (samePath(x, y) ? [fileText(pathOf(x))] : mix`${fileText(pathOf(x))} → ${fileText(pathOf(y))}`);
-const rowName = (r: SetRow): Mixed => pairName(r.a[0]!, r.b[0]!);
+export const rowName = (r: SetRow): Mixed => pairName(r.a[0]!, r.b[0]!);
 
 /**
  * 묶음의 파일을 하나씩 한 번 읽어 부르는 관계(links)와 손자국(sketches)을 side에 둔다. 읽은 글은 바로 놓는다. 그만두었으면 거짓.
@@ -385,15 +393,23 @@ export function mendPairs(auto: Paired, before: SetSide, after: SetSide, fix: Fi
 }
 
 /** 차례로 이은 프로그램이 든 줄인가 */
-const isChain = (r: Pick<SetRow, 'a' | 'b'>): boolean => !!(r.a[0]!.parts ?? r.b[0]!.parts);
+export const isChain = (r: Pick<SetRow, 'a' | 'b'>): boolean => !!(r.a[0]!.parts ?? r.b[0]!.parts);
 const CHAINS = '차례로 이어 견준 프로그램';
-const MOVED_CUTS = '다른 파일로 옮긴 가공';
+export const MOVED_CUTS = '다른 파일로 옮긴 가공';
+export const MAYBE_CUTS = '옮겼는지 살필 가공';
+export const MOVED_LOST = '메모리가 모자라 다른 파일로 옮긴 가공은 찾지 못했습니다. 짝마다의 차이는 그대로입니다.';
+const PRINT_PAIRS = '짝마다 인쇄';
+const SAVE_PAIRS = '짝마다 CSV로 저장';
 /** 이어 견줄 때 정한 것과 보지 않는 것(견주기 하나의 탭에도 — compare-ui.ts) */
 export const CHAIN_NOTE =
   '나눈 프로그램은 앞 프로그램이 끝난 자리와 공구, 작업 원점, 변수를 이어받아 차례로 읽고, G90·평면·이송·보정은 프로그램마다 새로 시작합니다. 프로그램이 바뀌는 곳에서 물러났다가 다시 다가가는 급속은 다른 쪽이 더 낮게 지나가지 않으면 차이로 세지 않습니다. 회전축을 돌린 곳과 기울인 평면에서는 같은 각에서 공구 방향으로 높이를 보고, 선반에서는 다른 쪽이 새 길로 지나가면 셉니다. 각이 분명하지 않으면 모두 셉니다.';
 
 /** 다른 짝(견주지 못한 것은 뺀다) */
 const differing = (set: FileSet): SetRow[] => set.rows.filter((r) => r.text && !r.failed);
+/** 줄의 결과 글(이은 줄은 세지 않은 자리까지) */
+export const rowText = (r: SetRow): Mixed => joinMixed([r.text ?? ['같음'], ...(r.seams ? [[`세지 않은 이은 자리 ${fmtInt(r.seams)}곳`]] : [])]);
+/** 한꺼번에 담을 짝. 견주지 못한 것은 바뀐 짝에도 든다(말없이 빠지지 않게) */
+export const chosen = ({ rows, batch }: FileSet): SetRow[] => (batch?.which === 'all' ? [...rows] : rows.filter((r) => (batch?.which === 'picked' ? batch.picked.has(r) : r.text)));
 
 const same = (x: readonly unknown[], y: readonly unknown[]): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
 
@@ -409,6 +425,10 @@ function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
   return true;
 }
+
+/** 짝 한쪽을 읽는 함수(첫 파일이 주 프로그램) */
+export type OpenSide = (k: SetKind, files: readonly SetFile[], bytes: readonly ArrayBuffer[]) => Promise<ParseResult>;
+export const loadSide = (files: readonly SetFile[]): Promise<ArrayBuffer[]> => Promise.all(files.map((f) => f.arrayBuffer()));
 
 /** 문서 → 그 문서로 연 묶음의 파일들 */
 const ownFiles = new WeakMap<NcDoc, readonly SetFile[]>();
@@ -453,6 +473,32 @@ export function openSet(p: InfoPanel, d: NcDoc, kind: SetKind, before: SetSide, 
   return new SetView(p, d, { kind, before, after, own: !swap, swap, options, rows: [], renamed: [], only: [[], []], done: false, fix: { link: [], cut: [] }, pairs: [] });
 }
 
+/** 묶음 한 줄의 결과 */
+export function summaryOf(set: FileSet): Mixed {
+  const { rows, only, kind, renamed, moved } = set;
+  const failed = rows.filter((r) => r.failed).length;
+  const other = differing(set).length;
+  const alone = only[0].length + only[1].length;
+  const out: Mixed[] = [[kind.differ(other)], [kind.same(rows.length - other - failed)]];
+  if (failed) out.push([`견주지 못한 파일 ${fmtInt(failed)}개`]);
+  if (renamed.length) out.push([`옮기거나 이름이 바뀐 파일 ${fmtInt(renamed.length)}개`]);
+  if (alone) out.push([`짝이 없는 파일 ${fmtInt(alone)}개`]);
+  if (moved && moved !== 'lost') {
+    const doubt = moved.lines.length - moved.sure;
+    if (moved.sure) out.push([`다른 파일로 옮긴 가공 ${fmtInt(moved.sure)}곳`]);
+    if (doubt) out.push([`옮겼는지 살필 가공 ${fmtInt(doubt)}곳`]);
+  }
+  return joinMixed(out);
+}
+
+/** 쪽마다 고른 파일의 수(폴더째면 폴더 이름도)와 폴더에서 읽지 못한 것 */
+export function sideRows({ before, after }: FileSet): HTMLElement[] {
+  const size = (label: string, side: SetSide): HTMLElement => (side.folder ? change(label, mix`${fmtCount(side.files.length)} · ${fileList(side.folder)}`) : row(label, fmtCount(side.files.length)));
+  return [size('바꾸기 전 파일', before), size('바뀐 뒤 파일', after)];
+}
+/** 짝이 없는 파일의 줄들 */
+export const onlyRows = ({ only }: FileSet): HTMLElement[] => only.flatMap((l, k) => (l.length ? [names(k ? '바뀐 뒤에만' : '바꾸기 전에만', l)] : []));
+
 class SetView {
   private client: ParseWorkerClient | null = null;
   private run = 0;
@@ -475,7 +521,7 @@ class SetView {
     this.run++;
     this.client?.dispose();
     this.client = null;
-    this.busy = this.error = null;
+    this.busy = this.error = this.batch = null;
   }
 
   private stage(text: string): void {
@@ -505,8 +551,15 @@ class SetView {
     return [...out].sort((p, q) => p[0] - q[0]).map((r) => r[1]);
   }
 
+  /** 줄을 읽는 설정 */
+  private how(): string {
+    return JSON.stringify([this.set.options, settingsOpenOptions(this.p.host.settings)]);
+  }
+
   async start(): Promise<void> {
-    if (this.set.done) return;
+    // 588차: 기계·읽기 설정을 바꿨으면 다시 견준다(전에는 앞 설정으로 견준 목록이 남아, 짝을 연 값과 어긋났다)
+    if (this.set.done && this.set.how === this.how()) return;
+    this.set.done = false;
     this.drop();
     const run = this.run;
     const alive = (): boolean => this.run === run && this.d.compare === this && this.p.doc === this.d;
@@ -523,6 +576,17 @@ class SetView {
       if (this.d.panelTab === 'cmp') this.p.render();
       else toast([mixSpan(this.error, undefined, true)], 'error', 8000, undefined, true);
     }
+  }
+
+  private opener(client: ParseWorkerClient): OpenSide {
+    const base = { ...this.set.options, ...settingsOpenOptions(this.p.host.settings) };
+    return async (k, files, bytes) => {
+      const options = { ...base, ...k.extra };
+      const rest = files.slice(1).map((f, i) => ({ name: f.name, bytes: bytes[i + 1]! }));
+      const res = await client.open(files[0]!.name, bytes[0]!, { ...options, ...(rest.length ? { jobMain: files[0]!.name } : {}) }, undefined, rest);
+      if (!k.has(res)) throw new Error(MISMATCH);
+      return res;
+    };
   }
 
   private async compare(alive: () => boolean): Promise<void> {
@@ -550,7 +614,7 @@ class SetView {
       return begin(p, d, () => kind.view(p, d, after.files, null));
     }
     // 584차: 짝을 고치면 바뀐 줄만 다시 견준다(파일·짝·읽기 설정이 모두 그대로인 줄은 둔다)
-    const how = JSON.stringify([set.options, settingsOpenOptions(p.host.settings)]);
+    const how = this.how();
     const kept = new Map(set.how === how ? set.rows.map((r): [SetFile, SetRow] => [r.a[0]!, r]) : []);
     set.how = how;
     set.rows = [];
@@ -559,13 +623,7 @@ class SetView {
     const partner = new Map(pairs);
     const units = this.units(pairs, many, x, y);
     const files = (side: SetSide, u: number[][]): readonly SetFile[] => (u.length > 1 ? [joined(side, u)] : u[0]!.map((i) => side.files[i]!));
-    const open = async (k: SetKind, files: readonly SetFile[], bytes: ArrayBuffer[]): Promise<ParseResult> => {
-      const options = { ...set.options, ...settingsOpenOptions(p.host.settings), ...k.extra };
-      const rest = files.slice(1).map((f, i) => ({ name: f.name, bytes: bytes[i + 1]! }));
-      const res = await client.open(files[0]!.name, bytes[0]!, { ...options, ...(rest.length ? { jobMain: files[0]!.name } : {}) }, undefined, rest);
-      if (!k.has(res)) throw new Error(MISMATCH);
-      return res;
-    };
+    const open = this.opener(client);
     for (const [u, v] of units) {
       this.stage(`견주는 중 ${fmtInt(set.rows.length + 1)} / ${fmtInt(units.length)}`);
       const [a, b] = [files(before, u), files(after, v)];
@@ -577,7 +635,7 @@ class SetView {
       }
       const r: SetRow = { kind: [a, b].every((l) => isPanelName(l[0]!.name)) ? panels : kind, a, b, text: null, count: 0, mates };
       try {
-        const [x, y] = [await Promise.all(r.a.map((f) => f.arrayBuffer())), await Promise.all(r.b.map((f) => f.arrayBuffer()))];
+        const [x, y] = [await loadSide(r.a), await loadSide(r.b)];
         if (a.length !== b.length || mates.some((m, k) => m < 0 || !sameBytes(x[k]!, y[m]!))) {
           // 그만두었으면 끝낸 워커를 다시 만들지 않는다
           const own = alive() ? await open(r.kind, r.a, x) : null;
@@ -611,9 +669,11 @@ class SetView {
     }
     this.busy = null;
     set.done = true;
+    // 고른 짝은 다시 견주지 않은 줄에서만 남는다
+    if (set.batch) set.batch = { ...set.batch, picked: new Set(set.rows.filter((r) => set.batch!.picked.has(r))) };
     if (d.panelTab === 'cmp') p.render();
     else
-      toast([mixSpan(this.summary())], 'info', 6000, {
+      toast([mixSpan(summaryOf(set))], 'info', 6000, {
         label: '견주기',
         run: () => {
           d.panelTab = 'cmp';
@@ -621,24 +681,6 @@ class SetView {
           p.render();
         },
       }, true);
-  }
-
-  private summary(): Mixed {
-    const { rows, only, kind, renamed } = this.set;
-    const failed = rows.filter((r) => r.failed).length;
-    const other = differing(this.set).length;
-    const alone = only[0].length + only[1].length;
-    const out: Mixed[] = [[kind.differ(other)], [kind.same(rows.length - other - failed)]];
-    if (failed) out.push([`견주지 못한 파일 ${fmtInt(failed)}개`]);
-    if (renamed.length) out.push([`옮기거나 이름이 바뀐 파일 ${fmtInt(renamed.length)}개`]);
-    if (alone) out.push([`짝이 없는 파일 ${fmtInt(alone)}개`]);
-    const { moved } = this.set;
-    if (moved && moved !== 'lost') {
-      const doubt = moved.lines.length - moved.sure;
-      if (moved.sure) out.push([`다른 파일로 옮긴 가공 ${fmtInt(moved.sure)}곳`]);
-      if (doubt) out.push([`옮겼는지 살필 가공 ${fmtInt(doubt)}곳`]);
-    }
-    return joinMixed(out);
   }
 
   render(body: HTMLElement): void {
@@ -652,8 +694,6 @@ class SetView {
     };
     const pick = (label: string, side: 'before' | 'after'): HTMLElement => button(label, () => pickFiles(p, (files) => again({ [side]: { files }, swap: false })));
     const folder = (label: string, side: 'before' | 'after'): HTMLElement | null => (canPickFolder(p) ? button(label, () => pickFolder(p, (to) => again({ [side]: to, swap: false }))) : null);
-    // 폴더째 고른 쪽은 폴더 이름도
-    const size = (label: string, side: SetSide): HTMLElement => (side.folder ? change(label, mix`${fmtCount(side.files.length)} · ${fileList(side.folder)}`) : row(label, fmtCount(side.files.length)));
     const [m, n] = [set.before.other ?? 0, set.after.other ?? 0];
     const unread = [...(set.before.unread ?? []), ...(set.after.unread ?? [])];
     const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
@@ -670,9 +710,8 @@ class SetView {
     body.append(
       group(
         kind.title,
-        size('바꾸기 전 파일', set.before),
-        size('바뀐 뒤 파일', set.after),
-        h('p', { class: 'hint', id: 'cmp-status', role: 'status' }, this.busy ?? mixSpan(this.error ?? this.summary())),
+        ...sideRows(set),
+        h('p', { class: 'hint', id: 'cmp-status', role: 'status' }, this.busy ?? mixSpan(this.error ?? summaryOf(set))),
         m + n ? h('p', { class: 'hint' }, `NC 파일이 아니라 읽지 않은 파일: 바꾸기 전 ${fmtInt(m)}개, 바뀐 뒤 ${fmtInt(n)}개`) : null,
         unread.length ? names('폴더에서 읽지 못한 것', unread) : null,
         h('p', { class: 'hint' }, kind.hint),
@@ -700,14 +739,14 @@ class SetView {
     };
     // 585차: 나눈 프로그램을 이은 줄은 같아도 적는다(무엇을 이었고 무엇을 세지 않았는지)
     const chains = set.rows.filter((r) => !r.failed && isChain(r));
-    list(CHAINS, 'cmpchain', chains, (r) => open(r, joinMixed([r.text ?? ['같음'], ...(r.seams ? [[`세지 않은 이은 자리 ${fmtInt(r.seams)}곳`]] : [])])));
+    list(CHAINS, 'cmpchain', chains, (r) => open(r, rowText(r)));
     if (chains.length) body.lastElementChild!.append(h('p', { class: 'hint' }, CHAIN_NOTE));
     list(kind.heading, 'cmpset', differing(set).filter((r) => !isChain(r)), (r) => open(r, r.text!));
     const { moved } = set;
-    if (moved === 'lost') body.append(group(MOVED_CUTS, h('p', { class: 'hint' }, '메모리가 모자라 다른 파일로 옮긴 가공은 찾지 못했습니다. 짝마다의 차이는 그대로입니다.')));
+    if (moved === 'lost') body.append(group(MOVED_CUTS, h('p', { class: 'hint' }, MOVED_LOST)));
     else if (moved) {
       for (const sure of [true, false])
-        list(sure ? MOVED_CUTS : '옮겼는지 살필 가공', sure ? 'cmpmoved' : 'cmpmaybe', moved.lines.filter((l) => l.sure === sure), (l) => {
+        list(sure ? MOVED_CUTS : MAYBE_CUTS, sure ? 'cmpmoved' : 'cmpmaybe', moved.lines.filter((l) => l.sure === sure), (l) => {
           const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 빠진 자리를 열어 보입니다' }, mixSpan(l.where, 'ln'), mixSpan(l.text, 'msg'));
           b.addEventListener('click', () => void openPair(p, d, set, l.row, l.line));
           return b;
@@ -718,11 +757,110 @@ class SetView {
         h('p', { class: 'hint' }, '한 파일에서 빠진 절삭이 다른 파일에 공구·작업 좌표계·좌표·이송·회전수까지 똑같이 더해졌고 그런 곳이 하나뿐이면 옮긴 것으로 봅니다. 하나라도 다르거나 여럿이면 살필 가공입니다. 짝마다의 차이 수에서는 빼지 않습니다. 서로 다른 부품의 파일인지는 가리지 못하고, 짝이 없거나 견주지 못한 파일로 옮긴 것은 찾지 않습니다.'),
       );
     }
-    list('견주지 못한 파일', 'cmpbad', set.rows.filter((r) => r.failed), (r) => mixSpan(mix`${rowName(r)}: ${r.text!}`));
+    list('견주지 못한 파일', 'cmpbad', set.rows.filter((r) => r.failed), (r) => mixSpan(mix`${rowName(r)}: ${r.text!}`, undefined, true));
     list('옮기거나 이름이 바뀐 파일', 'cmpname', set.renamed, (r) => h('span', {}, mixSpan(pairName(r.a, r.b)), ': ', h('span', {}, r.text)));
-    if (set.only[0].length + set.only[1].length)
-      body.append(group('짝이 없는 파일', set.only[0].length ? names('바꾸기 전에만', set.only[0]) : null, set.only[1].length ? names('바뀐 뒤에만', set.only[1]) : null));
+    const only = onlyRows(set);
+    if (only.length) body.append(group('짝이 없는 파일', ...only));
+    if (set.rows.length) body.append(this.batching());
     this.mending(body);
+  }
+
+  /** 588차: 한꺼번에 담는 일의 진행 글(하고 있지 않으면 null)과, 마지막에 그린 그 칸을 맞추는 함수 */
+  private batch: string | null = null;
+  private paint: () => void = () => {};
+
+  /** 588차: 고른 짝마다의 차이표와 작업 시트를 한 문서로 인쇄하거나 표 하나로 저장한다(만들기는 누를 때 받는 set-sheet.ts) */
+  private batching(): HTMLElement {
+    const { d, set } = this;
+    const b = (set.batch ??= { which: 'changed', sheet: 'after', picked: new Set() });
+    const status = h('p', { class: 'hint', id: 'cmp-batch', role: 'status' });
+    const picks = h('div', { role: 'group', 'aria-label': '담을 짝 고르기' }, ...docLate().moreList(d, 'cmppick', h('ul', { class: 'warn-list job-files', role: 'list' }), set.rows.length, 100, (i) => {
+      const r = set.rows[i]!;
+      const cb = h('input', { type: 'checkbox' });
+      cb.checked = b.picked.has(r);
+      cb.addEventListener('change', () => {
+        b.picked[cb.checked ? 'add' : 'delete'](r);
+        this.paint();
+      });
+      return h('li', {}, h('label', { class: 'group-item' }, cb, h('span', { class: 'name' }, mixSpan(rowName(r)), ' · ', mixSpan(rowText(r), undefined, r.failed))));
+    }));
+    const print = h('button', { class: 'btn small', type: 'button' }, `${PRINT_PAIRS}…`);
+    const save = h('button', { class: 'btn small', type: 'button' }, SAVE_PAIRS);
+    const stop = h('button', { class: 'btn small', type: 'button' }, '그만두기');
+    this.paint = () => {
+      const n = chosen(set).length;
+      status.textContent = this.batch ?? `담을 짝 ${fmtInt(n)}개`;
+      picks.hidden = b.which !== 'picked';
+      print.disabled = save.disabled = !n;
+      // 만드는 동안에도 누른 버튼에 초점이 남게 막지 않고 흐리게만
+      for (const el of [print, save]) el.setAttribute('aria-disabled', String(!!this.batch));
+      if (!this.batch && document.activeElement === stop) print.focus({ preventScroll: true });
+      stop.hidden = !this.batch;
+    };
+    const choose = <K extends 'which' | 'sheet'>(label: string, key: K, of: readonly (readonly [Batch[K], string])[]): HTMLElement => {
+      const s = h('select', { class: 'select', 'aria-label': label }, ...of.map(([v, t]) => h('option', { value: v }, t)));
+      s.value = b[key];
+      s.addEventListener('change', () => {
+        b[key] = s.value as Batch[K];
+        this.paint();
+      });
+      return h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), s);
+    };
+    print.addEventListener('click', () => void this.gather(false));
+    save.addEventListener('click', () => void this.gather(true));
+    stop.addEventListener('click', () => {
+      this.drop();
+      this.paint();
+    });
+    this.paint();
+    return group(
+      '한꺼번에 인쇄·저장',
+      h('p', { class: 'hint' }, '첫 쪽에 짝 목록을, 그 뒤에 짝마다 차이표와 작업 시트를 새 쪽에 담습니다. 바뀐 짝에는 견주지 못한 짝도 들어갑니다. CSV에는 차이마다 한 줄과 공구 표(판재는 가공 표)를 표 하나에 담습니다.'),
+      choose('담을 짝', 'which', [['changed', '바뀐 짝만'], ['picked', '고른 짝'], ['all', '모두']]),
+      picks,
+      choose('작업 시트', 'sheet', [['after', '바뀐 뒤 파일'], ['both', '두 파일 모두'], ['none', '넣지 않음']]),
+      status,
+      h('div', { class: 'share-actions' }, print, save, stop),
+    );
+  }
+
+  private async gather(csv: boolean): Promise<void> {
+    const { p, d, set, run } = this;
+    const alive = (): boolean => this.run === run && d.compare === this && p.doc === d;
+    if (this.batch !== null || !alive()) return;
+    const rows = chosen(set);
+    const { sheet } = set.batch!;
+    const say = (n: number): void => {
+      this.batch = `견주는 중 ${fmtInt(n)} / ${fmtInt(rows.length)}`;
+      this.paint();
+    };
+    say(1);
+    const name = csv ? SAVE_PAIRS : PRINT_PAIRS;
+    try {
+      const m = await import('./set-sheet').catch((e: unknown) => {
+        console.error(e);
+        if (alive()) loadFailed(name, () => void this.gather(csv));
+      });
+      if (!m || !alive()) return;
+      loadDone(name);
+      const client = (this.client = new ParseWorkerClient());
+      try {
+        await (csv ? m.savePairs : m.printPairs)({ p, d, set, rows, sheet, open: this.opener(client), alive, say });
+      } finally {
+        client.dispose();
+      }
+    } catch (e) {
+      // 워커를 끝내면 기다리던 읽기가 실패로 온다 — 그만둔 것이라 말하지 않는다
+      if (!alive()) return;
+      console.error(e);
+      const why = errorParts(e, true, true);
+      toast([mixSpan(csv ? mix`파일을 저장하지 못했습니다: ${why}` : mix`작업 시트를 만들지 못했습니다: ${why}`, undefined, true)], 'error', 8000);
+    } finally {
+      if (this.run === run) {
+        this.batch = this.client = null;
+        this.paint();
+      }
+    }
   }
 
   /** 585차: 「차례에 더하기」로 고른 파일(열쇠) — 쪽마다. 잇거나 짝을 고치면 비운다 */
