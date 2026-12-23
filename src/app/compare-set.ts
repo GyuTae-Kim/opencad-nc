@@ -11,7 +11,8 @@
  */
 import type { Scene3d } from 'opencad-viewer3d';
 import { ParseWorkerClient } from './client';
-import { MISMATCH, PROGRAMS, begin, change, names, sliced, type CompareBase } from './compare-ui';
+import { begin } from './compare-frame';
+import { MISMATCH, PROGRAMS, change, names, sliced, type CompareBase } from './compare-ui';
 import { docLate } from './core';
 import type { NcDoc } from './doc';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, toast } from './dom';

@@ -101,7 +101,7 @@ const FIND = '찾기 — T5 · G43 · N100 · :120(줄로 가기)';
  * 새 자리가 생기면 판정(보이는 이름표·받는 꼴 안내)과 함께 여기에
  */
 const SITES: readonly (readonly [string, string, number, string])[] = [
-  ['src/app/panel-info.ts', "type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
+  ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],
   ['src/app/app.ts', "'aria-label': '재생 속도'", 1, '#3 통과 — 재생 띠 속도(배속 글 「×1」 흔한 꼴·풍선 글)'],
@@ -128,6 +128,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/compare-set.ts', "'aria-label': label }, ...of.map(", 1, '#24 통과 — 588차 담을 짝·작업 시트 고르기 둘(보이는 줄 이름)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 588차 담을 짝 고르기 상자(감싼 label 이름 = 짝 이름과 결과)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 통과 — 590차 깎은 소재에 칠하기 상자(감싼 label 이름)'],
+  // 591차: 목표 모양을 놓는 자리
+  ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-unit' }", 1, '#24 통과 — 591차 STL의 단위(감싼 label의 줄 이름)'],
+  ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-tol' }", 1, '#24 통과 — 591차 허용치(감싼 label의 줄 이름, 고를 것마다 단위)'],
+  ['src/app/target-ui.ts', "class: 'num-input stl-move', 'aria-label'", 1, '#22 통과 — 591차 옮길 값 셋(줄 이름의 단위, 칸마다 축)'],
   ['src/app/sim.ts', "type: 'checkbox', title: hint || null", 1, '#21 통과 — 깎기 탭 상자(감싼 label 이름)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#22 고침 — 소재 범위 최소·최대(줄 이름, 단위 줄)'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#23 통과 — 설정 줄 이름'],
@@ -296,7 +300,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(38);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(41);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

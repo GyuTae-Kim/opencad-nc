@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Viewer3d } from 'opencad-viewer3d';
+import { DWELL_MS } from './clock';
 import { installCanvasFakes } from './fake-webgl';
 
 vi.mock('../../src/app/client', async () => {
@@ -54,7 +55,6 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const frames = async (n = 8): Promise<void> => {
   for (let i = 0; i < n; i++) await tick();
 };
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 type Inner = { mlock: MeasureLock; measureClear: HTMLButtonElement; measureBar: HTMLElement; mtrack: { count: number } };
 const inner = (app: NcViewerApp): Inner => app as unknown as Inner;
@@ -114,26 +114,31 @@ describe('101차: 포인터 길 없이 코어 미리 보기 알림(0.107.0 끌�
   it('머무르기 끝: 끝점에 멈춰 끌어온 점이 생기면 포인터 사건 없이 측정 띠의 끌어온 점 수와 다시 재기 버튼이 맞는다', async () => {
     const { app, v } = await measuring();
     const { measureClear, mtrack } = inner(app);
-    await hover(v, [40, 0, 0]);
-    expect(v.measureHoverSnap).not.toBeNull();
-    expect(v.measureTrackPoints.length).toBe(0);
-    expect(measureClear.disabled).toBe(true);
-    expect(mtrack.count).toBe(0);
-    const hv = JSON.stringify([v.measureHoverSnap, v.measureHoverLock]);
     const update = vi.spyOn(inner(app).mlock, 'update');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      // 머무르기는 코어의 setTimeout(0.5초)이라 시간으로 기다린다 — 그동안 포인터 사건은 없다
-      await wait(700);
-      await frames();
+      // 멈춘 뒤에는 포인터 사건이 없다. 0.5초에서 1 ms 모자란 때까지는 기억하지 않고 그 그림의 알림도 다 지나간다 — 그다음에 오는 알림은 머무르기의 것뿐이다
+      // (이 파일의 그림 틀은 setTimeout이라 가짜 시계와 함께 돈다)
+      ptr(v, 'pointermove', [40, 0, 0]);
+      v.renderNow();
+      await vi.advanceTimersByTimeAsync(DWELL_MS - 1);
+      expect(v.measureHoverSnap).not.toBeNull();
+      expect(v.measureTrackPoints.length).toBe(0);
+      expect(measureClear.disabled).toBe(true);
+      expect(mtrack.count).toBe(0);
+      const hv = JSON.stringify([v.measureHoverSnap, v.measureHoverLock]);
+      update.mockClear();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(update).toHaveBeenCalled();
       expect(v.measureTrackPoints.length).toBe(1);
       // 미리 보기 값은 그대로(0.106.0까지는 알림이 없던 그림)
       expect(JSON.stringify([v.measureHoverSnap, v.measureHoverLock])).toBe(hv);
-      expect(update).toHaveBeenCalled();
       // fresh(update)를 부르기 전에 본다 — 알림이 이미 측정 띠를 다시 그렸다
       expect(measureClear.disabled).toBe(false);
       expect(mtrack.count).toBe(1);
       expect(app.state().measureLock).toEqual(fresh(app));
     } finally {
+      vi.useRealTimers();
       update.mockRestore();
     }
   });

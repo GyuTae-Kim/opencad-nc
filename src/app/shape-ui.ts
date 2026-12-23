@@ -5,6 +5,7 @@
  * - 판정: 다른 곳이 없고 모르는 것도 없을 때만 「같습니다」. 모르는 것이 하나라도 있으면 그 까닭을 적고 같다고 하지 않는다
  * - 자리마다 한 줄(부피가 큰 것부터, 칸보다 좁은 띠는 따로) — 누르면 둘레 상자를 그리고 카메라를 옮긴다. 3D 칠하기는 연 문서가 깎은 소재에 더 깎인 곳(파랑)과 덜 깎인 곳(주황)
  * - 깎기 탭의 공구 표나 소재를 고친 뒤 견주기 탭으로 오면 새 값으로 다시 셈한다
+ * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
 import { applyAffine, invertAffine } from '../affine';
@@ -12,22 +13,23 @@ import { faceMatrix } from '../sim/face';
 import { LESS_RGB, MORE_RGB, STOCK_RGB, fanIndices, gridIndices } from '../sim/mesh';
 import type { ShapePlace, ShapeResult } from '../sim/shape';
 import type { ShapeMesh, ShapeReply } from '../sim/shape-protocol';
+import type { StlLook } from '../sim/target';
 import { docLate } from './core';
 import { unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { TOOLS_KEY, readJson } from './faces';
 import { fileText, joinMixed, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
-import { group, row, type InfoPanel } from './panel-info';
+import { group, row, wrapped, type InfoPanel } from './panel-info';
 import { errorText, rawParts, workerFault } from './protocol';
-import { shapeSetup, type ShapeDoc, type ShapeReady } from './shape-setup';
+import { shapeSetup, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
 
 const SHAPE_GROUP = '깎은 모양 견주기';
 /** 두 쪽의 이동이 이보다 많으면 저절로 셈하지 않고 누를 때 셈한다(막지 않는다) */
 const AUTO_MOVES = 300_000;
 
 /** 견주기 틀(compare-ui.ts)이 해 주는 것 */
-interface ShapeHooks {
+export interface ShapeHooks {
   /** 길을 견줄 때 견주지 못한 부분이 있나 */
   gaps(): boolean;
   /** 선분을 강조하고 카메라를 옮긴다 */
@@ -39,19 +41,19 @@ interface ShapeHooks {
 type State = 'idle' | 'busy' | 'done' | 'blocked' | 'error' | 'stopped';
 
 /** 유효 숫자 셋: 부피는 고르게 흩은 점으로 센 어림이다 */
-const about = (v: number): string => fmtNum(v, Math.max(0, 2 - Math.floor(Math.log10(Math.max(v, 1e-6)))));
+export const about = (v: number): string => fmtNum(v, Math.max(0, 2 - Math.floor(Math.log10(Math.max(v, 1e-6)))));
 const css = (c: readonly number[]): string => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`;
 
 export class ShapeView {
   private state: State = 'busy';
   private worker: Worker | null = null;
   private run = 0;
-  private done = 0;
+  protected done = 0;
   private why: Mixed = [];
-  private ready: ShapeReady | null = null;
+  protected ready: ShapeReady | null = null;
   result: ShapeResult | null = null;
   private meshes: Mesh3d[] | null = null;
-  private sig = '';
+  protected sig = '';
   private box: HTMLElement | null = null;
   /** 3D에 칠하는 중 */
   painted = false;
@@ -59,15 +61,15 @@ export class ShapeView {
   at = -1;
 
   constructor(
-    private readonly p: InfoPanel,
-    private readonly d: NcDoc,
-    private readonly other: ShapeDoc,
+    protected readonly p: InfoPanel,
+    protected readonly d: NcDoc,
+    private readonly other: ShapeDoc | null,
     private readonly hooks: ShapeHooks,
   ) {}
 
   /** 견주기를 연 때: 이동이 아주 많으면 누를 때까지 기다린다 */
   start(): void {
-    const n = (this.d.nc?.moves.count ?? 0) + (this.other.nc?.moves.count ?? 0);
+    const n = (this.d.nc?.moves.count ?? 0) + (this.other?.nc?.moves.count ?? 0);
     if (n <= AUTO_MOVES) return void this.begin();
     this.state = 'idle';
     this.why = [`두 파일의 이동이 ${fmtInt(n)}개라 시간이 걸립니다.`];
@@ -86,16 +88,17 @@ export class ShapeView {
     delete this.d.shown?.thin;
   }
 
-  /** 깎기 탭의 공구 표와 소재 — 바뀌면 다시 셈한다 */
-  private now(): string {
-    return JSON.stringify([readJson(TOOLS_KEY, {}), this.p.host.simStock?.(this.ready?.face ?? 'up') ?? null]);
+  /** 깎기 탭의 공구 표와 고른 면과 소재 — 바뀌면 다시 셈한다 */
+  protected now(): string {
+    const pick = this.p.host.simPick?.();
+    return JSON.stringify([readJson(TOOLS_KEY, {}), pick?.want ?? null, pick?.ownStock(this.ready?.face ?? 'up') ?? null]);
   }
 
   async begin(): Promise<void> {
     const was = this.painted;
     this.drop();
     if (was) this.hooks.redraw();
-    const { run, p, d } = this;
+    const { run } = this;
     this.state = 'busy';
     this.done = 0;
     this.fill();
@@ -103,46 +106,78 @@ export class ShapeView {
     await new Promise((r) => setTimeout(r));
     if (run !== this.run) return;
     try {
-      const ready = shapeSetup(d, this.other, {
-        tools: readJson(TOOLS_KEY, {}),
-        stock: (face) => p.host.simStock?.(face) ?? null,
-        wcs: (v, dialect) => docLate().wcsLabel(v, dialect as never),
-        phone: p.host.phone,
-        memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
-      });
-      if (!('input' in ready)) {
-        this.why = ready;
-        this.end('blocked');
-        return;
-      }
-      if (this.hooks.gaps()) ready.doubts.push({ text: ['견주지 못한 부분에 적은 것이 있습니다.'] });
-      this.ready = ready;
-      this.sig = this.now();
-      const w = (this.worker = new Worker(new URL('../worker/shape.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-shape' }));
-      w.onmessage = (ev: MessageEvent<ShapeReply>) => {
-        if (this.worker !== w) return;
-        const m = ev.data;
-        if (m.type === 'progress') {
-          this.done = m.done;
-          const el = this.box?.querySelector('#shape-status');
-          if (el) el.textContent = this.progress();
-          return;
-        }
-        // 셈하는 동안 공구 표나 소재를 고쳤으면 새 값으로
-        if (this.sig !== this.now()) return void this.begin();
-        this.result = m.result;
-        this.meshes = m.mesh && this.meshesOf(m.mesh, ready);
-        this.end('done');
-      };
-      w.onerror = w.onmessageerror = (ev: Event) => {
-        ev.preventDefault();
-        if (this.worker === w) this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
-      };
-      w.postMessage(ready.input);
+      this.prepare();
     } catch (e) {
       if (run === this.run) this.fail(e);
     }
   }
+
+  protected options(): ShapeOptions {
+    const { host } = this.p;
+    return {
+      tools: readJson(TOOLS_KEY, {}),
+      face: host.simPick?.()?.want ?? null,
+      stock: (face) => host.simPick?.()?.ownStock(face) ?? null,
+      wcs: (v, dialect) => docLate().wcsLabel(v, dialect as never),
+      phone: host.phone,
+      memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+    };
+  }
+
+  /** 두 쪽을 같은 조건으로 준비해 맡긴다 */
+  protected prepare(): void {
+    this.launch(shapeSetup(this.d, this.other!, this.options()));
+  }
+
+  protected launch(ready: ShapeReady | Mixed): void {
+    if (!('input' in ready)) {
+      this.why = ready;
+      this.end('blocked');
+      return;
+    }
+    if (this.hooks.gaps()) ready.doubts.push({ text: ['견주지 못한 부분에 적은 것이 있습니다.'] });
+    this.ready = ready;
+    this.sig = this.now();
+    this.spawn().postMessage(ready.input);
+  }
+
+  /** 이번 셈의 워커(이미 있으면 그것) */
+  protected spawn(): Worker {
+    if (this.worker) return this.worker;
+    const w = (this.worker = new Worker(new URL('../worker/shape.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-shape' }));
+    w.onmessage = (ev: MessageEvent<ShapeReply>) => {
+      if (this.worker !== w) return;
+      const m = ev.data;
+      if (m.type === 'progress') {
+        this.done = m.done;
+        const el = this.box?.querySelector('#shape-status');
+        if (el) el.textContent = this.progress();
+        return;
+      }
+      if (m.type === 'failed') return this.fail(new Error(m.why));
+      if (m.type === 'stl') {
+        try {
+          this.looked(m.look);
+        } catch (e) {
+          this.fail(e);
+        }
+        return;
+      }
+      // 셈하는 동안 공구 표나 소재를 고쳤으면 새 값으로
+      if (this.sig !== this.now()) return void this.begin();
+      this.result = m.result;
+      this.meshes = m.mesh && this.meshesOf(m.mesh, this.ready!);
+      this.end('done');
+    };
+    w.onerror = w.onmessageerror = (ev: Event) => {
+      ev.preventDefault();
+      if (this.worker === w) this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+    };
+    return w;
+  }
+
+  /** 목표 모양을 읽었다(target-ui.ts) */
+  protected looked(_look: StlLook): void {}
 
   private end(state: State): void {
     this.worker?.terminate();
@@ -158,7 +193,7 @@ export class ShapeView {
     this.end('error');
   }
 
-  private progress(): string {
+  protected progress(): string {
     return this.done ? `두 프로그램을 끝까지 깎아 견주는 중… ${fmtInt(Math.min(99, Math.floor(this.done * 100)))}%` : '깎은 모양을 견주려고 준비하는 중…';
   }
 
@@ -196,6 +231,8 @@ export class ShapeView {
   /** 칠한 소재를 눌렀으면 그 자리의 줄로. 참 = 이 그물이다 */
   pick(p: Pick3d): boolean {
     if (!p.id.startsWith('shape-')) return false;
+    // 고른 자리는 줄이 말한다 — 칠한 것을 거둔 뒤에도 아래 띠에 「고른 것」이 남았다(591차)
+    this.d.pick = null;
     const { ready, result } = this;
     if (!ready || !result) return true;
     const q = [...p.point];
@@ -307,12 +344,30 @@ export class ShapeView {
     return unsure ? '찾은 차이는 없지만, 아래 까닭으로 같다고 하지는 않습니다.' : '깎은 모양이 같습니다.';
   }
 
+  /** 둘째 쪽이 더 깎은 부피와 덜 깎은 부피의 이름, 자리 목록의 이름 */
+  protected names(): [string, string, string] {
+    return ['견준 파일이 더 깎은 부피', '견준 파일이 덜 깎은 부피', '깎은 모양이 다른 곳'];
+  }
+
   /** 자리의 설명 */
   placeText(k: number): Mixed {
     const g = this.result!.places[k]!;
     const u = unitLabel(this.d.scene.units);
     const deep = fmtNum(g.depth);
     return joinMixed([[g.more ? `견준 파일이 ${deep} ${u} 더 깊음` : `견준 파일이 ${deep} ${u} 덜 깊음`], [`부피 약 ${about(g.volume)} ${u}³`], [fileText(`X ${fmtNum(g.at[0])} Y ${fmtNum(g.at[1])} Z ${fmtNum(g.at[2])} → ${fmtNum(g.at[3])}`)]]);
+  }
+
+  /** 무엇을 어떻게 견줬나 */
+  protected method(tol: string, cell: string): (HTMLElement | null)[] {
+    return [
+      h(
+        'p',
+        { class: 'hint' },
+        this.result!.identical
+          ? '소재를 깎는 이동이 두 파일에서 똑같습니다(차례와 방향은 보지 않음).'
+          : `두 파일을 같은 소재에서 끝까지 깎아, 깎인 면이 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 길의 가운데와 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`,
+      ),
+    ];
   }
 
   private report(says: (t: string) => HTMLElement): (HTMLElement | null)[] {
@@ -333,7 +388,8 @@ export class ShapeView {
       r.firstElementChild!.prepend(h('span', { class: 'cmp-key shape-key', 'aria-hidden': 'true', style: `background: ${css(side ? MORE_RGB : LESS_RGB)}` }));
       return r;
     };
-    out.push(key('견준 파일이 더 깎은 부피', more, true), key('견준 파일이 덜 깎은 부피', less, false));
+    const [deeper, higher, list0] = this.names();
+    out.push(key(deeper, more, true), key(higher, less, false));
     if (places.length) {
       const top = places.reduce((a, g) => (g.depth > a.depth ? g : a));
       out.push(row('가장 큰 깊이 차이', `${fmtNum(top.depth)} ${u}`));
@@ -353,7 +409,7 @@ export class ShapeView {
       const list = (key: 'shape' | 'thin', label: string, at: number[]): void => {
         for (const el of docLate().moreList(d, key, h('ul', { class: 'warn-list', 'aria-label': label }), at.length, 10, (i) => li(at[i]!))) out.push(el);
       };
-      if (wide.length) list('shape', '깎은 모양이 다른 곳', wide);
+      if (wide.length) list('shape', list0, wide);
       if (thin.length) {
         const name = `칸보다 좁은 곳 ${fmtInt(thin.length)}곳`;
         out.push(h('p', { class: 'hint' }, name));
@@ -362,18 +418,11 @@ export class ShapeView {
     }
     for (const t of ready!.notes) out.push(h('p', { class: 'hint' }, mixSpan(t)));
     if (ready!.faceName) out.push(row('깎은 면', ready!.faceName));
-    out.push(row('소재', `${sizeOf(ready!)} ${u}`), row('소재를 정한 것', ready!.from));
+    if (ready!.many) out.push(h('p', { class: 'hint' }, '「깎기」 탭에서 깎을 면을 고른 뒤 이 탭으로 돌아오면 그 면을 견줍니다.'));
+    out.push(row('소재', `${sizeOf(ready!)} ${u}`), wrapped(row('소재를 정한 것', ready!.from)));
     const cut = result!.rapid.some((r) => r[0]);
     if (cut) out.push(h('p', { class: 'hint' }, '급속이 소재를 지난 곳도 깎은 것으로 셌습니다.'));
-    out.push(
-      h(
-        'p',
-        { class: 'hint' },
-        identical
-          ? '소재를 깎는 이동이 두 파일에서 똑같습니다(차례와 방향은 보지 않음).'
-          : `두 파일을 같은 소재에서 끝까지 깎아, 깎인 면이 ${fmtNum(ready!.input.tol, 4)} ${u} 넘게 떨어진 곳만 다르다고 봅니다. 길의 가운데와 벽과 모서리는 칸(${fmtNum(Math.max(spec.dx, spec.dy))} ${u})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`,
-      ),
-    );
+    out.push(...this.method(`${fmtNum(ready!.input.tol, 4)} ${u}`, `${fmtNum(Math.max(spec.dx, spec.dy))} ${u}`));
     return out;
   }
 }

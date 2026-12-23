@@ -98,6 +98,11 @@ export interface InfoPanel {
 /** 이름·값 줄(이름이 섞은 글이면 지금 언어로 옮겨 담고, file이면 값은 파일 글 — 번역하지 않는다). 306차: 이름 칸·값 칸을 짝으로(pair) */
 export const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
   pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
+/** 591차: 긴 값을 「…」로 자르지 않고 줄을 바꾸는 줄(터치 기기에서는 풍선 글을 볼 길이 없다) */
+export const wrapped = (r: HTMLElement): HTMLElement => {
+  r.lastElementChild!.removeAttribute('title');
+  return r;
+};
 export const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
 /**
  * 385차: 0보다 클 때만 그리는 시간 행의 글 — formatDuration은 0.1초로 반올림해 0.05초 밑의 합(설정 공구 교환 시간 0.02초 × 1번)이 「0:00.0」이었다
@@ -437,8 +442,8 @@ function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
 }
 
 /** 575차: 견줄 파일을 고른다(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두). 578차: 여럿을 함께 — 부프로그램이 있는 작업, 판재 여러 장 */
-export function pickFiles(p: InfoPanel, run: (files: File[]) => void, folder = false, accept = fileAccept()): void {
-  const input = h('input', { type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: folder || p.host.touch ? null : accept });
+export function pickFiles(p: InfoPanel, run: (files: File[]) => void, folder = false, accept = fileAccept(), multiple = true): void {
+  const input = h('input', { type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: folder || p.host.touch ? null : accept });
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
     input.remove();
@@ -484,6 +489,24 @@ function startCompare(p: InfoPanel, d: NcDoc, after: SetSide): void {
   );
 }
 
+export const TARGET = '목표 모양(STL)과 견주기';
+
+/** 591차: 목표 모양 하나를 골라 깎은 모양과 견준다 */
+export const pickTarget = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startTarget(p, d, files[0]!), false, '.stl', false);
+
+function startTarget(p: InfoPanel, d: NcDoc, file: File): void {
+  void import('./target-ui').then(
+    (m) => {
+      loadDone(TARGET);
+      m.startTarget(p, d, file);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(TARGET, () => startTarget(p, d, file));
+    },
+  );
+}
+
 /** 575차: 공구가 지나는 길을 견준다. 577차: 판재 가공은 이동이 아니라 가공 목록이라 가공을 하나하나 짝지어(compare-panel.ts) */
 function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${COMPARE}…`);
@@ -491,7 +514,9 @@ function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const f = canPickFolder(p) ? h('button', { class: 'btn small', type: 'button' }, '폴더와 견주기…') : null;
   f?.addEventListener('click', () => pickFolder(p, (side) => startCompare(p, d, side)));
   const more = f && h('p', { class: 'hint' }, '폴더를 고르면 하위 폴더까지 NC 파일을 모두 짝지어 견줍니다. 바꾸기 전 폴더와 바뀐 뒤 폴더를 창에 함께 끌어 놓아도 됩니다.');
-  return group('견주기', h('div', { class: 'share-actions' }, b, f), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more);
+  const stl = d.nc && h('button', { class: 'btn small', type: 'button' }, `${TARGET}…`);
+  stl?.addEventListener('click', () => pickTarget(p, d));
+  return group('견주기', h('div', { class: 'share-actions' }, b, f, stl), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more, stl && h('p', { class: 'hint' }, 'STL을 고르면 이 프로그램이 깎은 모양에서 남은 살과 파먹은 곳을 찾습니다. 파일은 이 기기에서만 읽습니다.'));
 }
 
 const SHEET = '작업 시트 인쇄';
@@ -812,7 +837,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
  * 229차(WCAG 3.3.1·3.3.3): 칸 title 풀이(142차)는 받는 꼴을 말하지 않아(「비우면 10000 mm/분」 등) 무엇이 틀렸는지 글이 없었다(눈에는 색·굵기, 화면 읽기에는 「틀림」뿐) —
  * 받지 않는 값이면 받는 꼴 글(msg — ok와 같은 말)을 그 칸이 든 설정 줄 바로 밑 풀이 줄에 두고 칸의 aria-describedby로 잇는다(fieldError)
  */
-function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true, range?: NumRange): number | null | undefined {
+export function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean = () => true, range?: NumRange): number | null | undefined {
   const t = el.value.trim();
   const n = t === '' ? null : Number(t);
   const bad = el.validity.badInput || (n !== null && !(Number.isFinite(n) && ok(n)));
@@ -828,7 +853,7 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 깎기 조각 sim.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_NONNEG = '0 이상의 수를 넣으십시오.';
-const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
+export const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 /**
  * 502차: 칸의 뜻 있는 범위(최소·최대·범위 글) — HTML number의 min·max(밖이면 rangeUnderflow·rangeOverflow)를 칸에 두고, 밖이면 틀림 표시와 받는 범위 글
  * (WCAG 3.3.1 이해 문서: 앱이 범위에 묶어도 오류는 알린다 · 3.3.3). 280차는 급속 속도 1e-39·공구 교환 1e39를 받아 시간표를 float32 끝값으로 묶었다.
@@ -843,7 +868,7 @@ const NUM_CHANGE = '0~3,600 사이의 수를 넣으십시오.';
  */
 const NUM_COORD = '-100,000~100,000 사이의 수를 넣으십시오.';
 const NUM_NOSE = '0~100 사이의 수를 넣으십시오.';
-const COORD_RANGE: NumRange = [-1e5, 1e5, NUM_COORD];
+export const COORD_RANGE: NumRange = [-1e5, 1e5, NUM_COORD];
 const NOSE_RANGE: NumRange = [0, 100, NUM_NOSE];
 let errN = 0;
 /** 563차: 칸의 늘 있는 설명(aria-describedby — 선반 X의 지름 줄). 오류 글이 붙어 있는 동안만 그 글로 바꾸고, 거두면 되돌린다 */

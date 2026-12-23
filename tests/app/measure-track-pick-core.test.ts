@@ -8,7 +8,7 @@
  * - 앱의 정밀 조준(aim.ts TouchAim)을 그대로 붙여 손가락 하나로 조준하는 동안 다른 손가락으로 누른 단추가 십자선 아래 점을 기억하고,
  *   손가락을 떼면 그 자리에 첫 점을 찍는다(기억한 점은 남는다)
  * - 머무르기로 기억한 점도 잠금 손잡이가 알려(changed) 단추 수에 든다
- * 머무르기·길게 누르기는 코어·앱의 setTimeout이라 횟수가 아니라 시간으로 기다린다. 화면 자리는 선 끝을 정확히 가리키지 않는다(조금 비켜).
+ * 머무르기는 코어의 setTimeout이라 그 시계만 넘기고(591차 — clock.ts), 길게 누르기는 시간으로 기다린다. 화면 자리는 선 끝을 정확히 가리키지 않는다(조금 비켜).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Viewer3d, type Scene3d } from 'opencad-viewer3d';
@@ -18,6 +18,7 @@ import { MeasureLock } from '../../src/app/measure-lock';
 import { MEASURE_INFERENCE } from '../../src/app/refine';
 import { NO_TRACK_MOUSE, NO_TRACK_TOUCH, TRACKED, TRACK_LABEL, TRACK_TITLE, TrackPick, trackPointOf } from '../../src/app/measure-track';
 import { catalogs, translate } from '../../site/i18n.mjs';
+import { DWELL_MS, skip } from './clock';
 import { installCanvasFakes } from './fake-webgl';
 
 let restore: () => void;
@@ -291,9 +292,10 @@ describe('끌어온 점 단추(실제 코어 판정)', () => {
   it('머무르기로 기억한 점(십자선을 멈춤)도 잠금 손잡이가 알려 단추 수에 든다', async () => {
     const w = setup();
     const { v } = w;
-    w.hover(near(P));
-    w.changed.mockClear();
-    await wait(700);
+    skip(() => {
+      w.hover(near(P));
+      w.changed.mockClear();
+    }, DWELL_MS);
     v.renderNow();
     expect(v.measureTrackPoints).toEqual([P]);
     // 코어 타이머가 기억한 뒤 다음 포인터 이동에서 잠금 손잡이가 끌어온 점 수가 바뀐 것을 알린다(앱은 측정 띠를 다시 그린다)

@@ -52,7 +52,6 @@ import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVis
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import type { WeChatLanguage } from 'opencad-site-kit/wechat';
 import { THEME_KEY, otherTheme, readThemePref, resolveTheme, safeStorage, writeThemePref, type ThemeName } from './theme';
-import type { SimBox } from '../sim/setup';
 import type { SimHost, SimState, SimView } from './sim';
 
 /** 측정 도구 조각(measure-tools.ts)의 모듈 */
@@ -2918,8 +2917,8 @@ export class NcViewerApp implements PanelHost {
    * 패널 "깎기" 탭(모듈을 받기 전이면 받은 뒤 다시 그린다 — 정보 탭 조각과 같은 panel.ts waitTab). 211차: 받지 못했으면 실패 글과 「다시 시도」 —
    * 전에는 「불러오는 중…」에 멈췄다(다른 탭에 갔다 와야 다시 받았다)
    */
-  simStock(face: string): SimBox | null {
-    return this.sim?.ownStock(face) ?? null;
+  simPick(): SimView | null {
+    return this.sim;
   }
 
   renderSimTab(body: HTMLElement, d: NcDoc, was?: string): void {

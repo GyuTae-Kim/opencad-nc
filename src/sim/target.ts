@@ -1,0 +1,445 @@
+/**
+ * 591차: 목표 모양(STL)을 깎은 모양 견주기(shape.ts)의 한쪽으로 — 파일 읽기, 삼각형을 위에서 본 높이로, 살핌 점을 놓을 자리(순수 셈, 워커와 시험이 쓴다).
+ *
+ * 꼴: 이진(머리글 80바이트 · 삼각형 수 · 삼각형마다 50바이트)은 파일 크기가 수와 맞는지로 알아본다 — 머리글이 「solid」로 시작하는 이진이 흔하다. 글은 solid로 시작하고 facet이 있는 것.
+ * 삼각형에 적힌 법선은 쓰지 않는다. 방향(꼭짓점의 차례)은 위에서 보이지 않는 면을 가릴 때만 쓰고, 통째로 뒤집혔으면 부피의 부호로 안다.
+ *
+ * 높이: 칸마다 그 자리에 놓인 삼각형 가운데 가장 높은 것. 덮은 삼각형이 없으면 소재 바닥(뚫린 곳 · 부품의 둘레 밖). 옆으로 T/2 안의 가장 높은 값과 가장 낮은 값(위 · 아래 띠)은
+ * 반지름 T/2인 원을 담는 정팔각형의 꼭짓점과 가운데, 아홉 자리에서 잰 것으로 정한다 — 평평한 바닥과 벽에서는 정확히 T, 비탈에서는 법선 거리로 T의 1.3배까지 너그럽다.
+ * 이웃한 삼각형이 나눠 쓰는 모서리는 늘 같은 차례로 셈해 같은 값이 나온다(틈으로 새는 점이 없다).
+ *
+ * 일의 크기: 삼각형 수 n, 삼각형들이 덮은 마디의 합 A일 때 O(n + A) 아홉 번. 삼각형마다 닿는 줄과 그 줄의 x 구간만 본다. 기억은 파일 바이트 그대로(글이면 삼각형마다 36바이트).
+ */
+import type { GridSpec } from './grid';
+import type { Points } from './shape';
+
+export interface Stl {
+  count: number;
+  /** 삼각형 i의 꼭짓점 셋을 파일의 수 그대로 */
+  at(i: number, out: Float64Array): void;
+  text: boolean;
+  /** 적힌 수만큼 없거나 끝맺지 않았다 */
+  cut: boolean;
+  /** 꼭짓점 셋을 다 읽지 못한 것 */
+  bad: number;
+  /** 이 앱이 저장한 「깎은 모양 STL」의 머리글이면 그 단위 */
+  own: 'mm' | 'inch' | null;
+}
+
+const HEAD = 84;
+const FACET = 50;
+const NOT_STL = 'STL 파일이 아니거나 삼각형이 없습니다';
+const OWN = /^OpenCAD NC viewer - stock\b.*\((mm|inch)\)/;
+
+export function readStl(data: ArrayBuffer): Stl {
+  const v = new DataView(data);
+  const have = Math.max(0, Math.floor((data.byteLength - HEAD) / FACET));
+  const said = data.byteLength >= HEAD ? v.getUint32(80, true) : 0;
+  if (data.byteLength !== HEAD + said * FACET || !said) {
+    const start = new TextDecoder().decode(new Uint8Array(data, 0, Math.min(4096, data.byteLength)));
+    if (/^\s*solid\b/i.test(start) && /\s(facet|endsolid)\b/i.test(start)) return readText(new Uint8Array(data));
+  }
+  const cut = !said || said > have;
+  const count = cut ? have : said;
+  // 크기와 안 맞는 수가 1억 3천만(6.7 GB)을 넘으면 잘린 STL이 아니라 다른 파일이다(글 파일이면 이 네 바이트가 글자라 늘 이보다 크다)
+  if (!count || (cut && said >= 2 ** 27)) throw new Error(NOT_STL);
+  const own = OWN.exec(String.fromCharCode(...new Uint8Array(data, 0, 80)));
+  return {
+    count,
+    // -0은 0으로(같은 꼭짓점은 같은 비트로)
+    at: (i, out) => {
+      for (let k = 0, o = HEAD + i * FACET + 12; k < 9; k++, o += 4) out[k] = v.getFloat32(o, true) + 0;
+    },
+    text: false,
+    cut,
+    bad: 0,
+    own: own ? (own[1] as 'mm' | 'inch') : null,
+  };
+}
+
+function readText(b: Uint8Array): Stl {
+  let xyz = new Float32Array(9 * 1024);
+  let count = 0;
+  let bad = 0;
+  const one = new Float64Array(9);
+  /** 이 삼각형에서 읽은 수(−1 = 삼각형 밖), 꼭짓점의 남은 수 */
+  let [n, left] = [-1, 0];
+  let ended = false;
+  const close = (): void => {
+    if (n < 0) return;
+    if (n !== 9) bad++;
+    else {
+      if (count * 9 === xyz.length) {
+        const wide = new Float32Array(xyz.length * 2);
+        wide.set(xyz);
+        xyz = wide;
+      }
+      xyz.set(one, count++ * 9);
+    }
+    n = -1;
+  };
+  for (let i = 0; i < b.length; ) {
+    while (i < b.length && b[i]! <= 32) i++;
+    const s = i;
+    while (i < b.length && b[i]! > 32) i++;
+    if (i === s) break;
+    if (left) {
+      const x = Number(String.fromCharCode(...b.subarray(s, Math.min(i, s + 64))));
+      if (n >= 0 && n < 9) one[n] = x;
+      n++;
+      left--;
+      continue;
+    }
+    // 낱말은 처음 글자와 길이로 가른다(vertex · facet · endfacet · solid · endsolid)
+    const c = b[s]! | 32;
+    const len = i - s;
+    if (c === 118 && len === 6) {
+      if (n >= 0) left = 3;
+    } else if (c === 102 && len === 5) {
+      close();
+      n = 0;
+      ended = false;
+    } else if (c === 101 && len === 8) {
+      close();
+      if ((b[s + 3]! | 32) === 115) {
+        ended = true;
+        while (i < b.length && b[i] !== 10 && b[i] !== 13) i++;
+      }
+    } else if (c === 115 && len === 5) while (i < b.length && b[i] !== 10 && b[i] !== 13) i++;
+  }
+  const cut = !ended || n >= 0;
+  if (n >= 0) bad++;
+  if (!count) throw new Error(NOT_STL);
+  return {
+    count,
+    at: (i, out) => {
+      for (let k = 0; k < 9; k++) out[k] = xyz[i * 9 + k]! + 0;
+    },
+    text: true,
+    cut,
+    bad,
+    own: null,
+  };
+}
+
+/** 이 앱이 저장한 STL의 격자(돌린 뒤 파일의 단위) */
+interface StlLattice {
+  x0: number;
+  y0: number;
+  dx: number;
+  dy: number;
+  nx: number;
+  ny: number;
+}
+
+/** 파일을 한 번 훑어 안 것 */
+export interface StlLook {
+  count: number;
+  /** 읽지 못했거나 수가 아닌 값이 든 삼각형 */
+  bad: number;
+  cut: boolean;
+  /** 모서리마다 삼각형이 짝을 이룬다 */
+  closed: boolean;
+  /** 이웃끼리 방향이 맞고 겹친 삼각형이 없다 */
+  matched: boolean;
+  /** 돌린 뒤의 상자(파일의 단위) */
+  min: number[];
+  max: number[];
+  /** 아래를 보는 면이 가장 낮은 곳에서 얼마나 위까지 있나(평평한 밑면뿐이면 0) */
+  under: number;
+  own: 'mm' | 'inch' | null;
+  lattice: StlLattice | null;
+}
+
+/** 벽을 세로로 보는 기울기(수평 성분에 대한 수직 성분) */
+const UPRIGHT = 1e-4;
+
+/** turn = 장면 → 면의 회전(3 × 3, 없으면 그대로) */
+export function lookStl(stl: Stl, turn: ArrayLike<number> | null, maxNodes: number): StlLook {
+  const m = new Float64Array([...(turn ? Array.from(turn).slice(0, 9) : [1, 0, 0, 0, 1, 0, 0, 0, 1]), 0, 0, 0]);
+  const t = new Float64Array(9);
+  const raw = new Float64Array(9);
+  const bits = new Uint32Array(new Float32Array(9).buffer);
+  const f32 = new Float32Array(bits.buffer);
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  let bad = stl.bad;
+  // 모서리(방향 없는)의 해시: 모두 짝을 이루면 xor가 0, 방향까지 짝을 이루면 부호를 붙인 합이 0
+  const xor = [0, 0];
+  const sum = [0, 0];
+  const point = (k: number, s: number): number => {
+    let h = s;
+    for (let a = 0; a < 3; a++) {
+      h = Math.imul(h ^ bits[k * 3 + a]!, 0xcc9e2d51);
+      h = Math.imul((h << 15) | (h >>> 17), 0x1b873593);
+    }
+    return h ^ (h >>> 16);
+  };
+  let six = 0;
+  const from = [NaN, 0, 0];
+  const facing = [-Infinity, -Infinity];
+  const legs: [number[], number[]] = [[], []];
+  const step = Math.max(1, Math.floor(stl.count / 200_000));
+  for (let i = 0; i < stl.count; i++) {
+    stl.at(i, raw);
+    if (!place(raw, m, t)) {
+      bad++;
+      continue;
+    }
+    f32.set(raw);
+    for (let k = 0; k < 9; k++) {
+      const a = k % 3;
+      if (t[k]! < min[a]!) min[a] = t[k]!;
+      if (t[k]! > max[a]!) max[a] = t[k]!;
+    }
+    const h = [point(0, 1), point(1, 1), point(2, 1)];
+    const g = [point(0, 7), point(1, 7), point(2, 7)];
+    for (let k = 0; k < 3; k++) {
+      const n = (k + 1) % 3;
+      if (h[k] === h[n] && g[k] === g[n]) continue;
+      const up = h[k] !== h[n] ? h[k]! < h[n]! : g[k]! < g[n]!;
+      const [p, q] = up ? [k, n] : [n, k];
+      const e0 = Math.imul(h[p]! ^ Math.imul(h[q]!, 0x9e3779b1), 0x85ebca6b);
+      const e1 = Math.imul(g[p]! ^ Math.imul(g[q]!, 0xc2b2ae35), 0x27d4eb2f);
+      const [w0, w1] = [e0 ^ (e0 >>> 15), e1 ^ (e1 >>> 13)];
+      xor[0]! ^= w0;
+      xor[1]! ^= w1;
+      sum[0] = (sum[0]! + (up ? w0 : -w0)) | 0;
+      sum[1] = (sum[1]! + (up ? w1 : -w1)) | 0;
+    }
+    if (from[0] !== from[0]) from.splice(0, 3, t[0]!, t[1]!, t[2]!);
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = Array.from(t, (v, k) => v - from[k % 3]!) as [number, number, number, number, number, number, number, number, number];
+    const [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    six += ax * nx + ay * ny + az * nz;
+    if (Math.abs(nz) > UPRIGHT * Math.hypot(nx, ny)) {
+      const s = nz > 0 ? 0 : 1;
+      facing[s] = Math.max(facing[s]!, t[2]!, t[5]!, t[8]!);
+      // 격자의 삼각형은 두 변이 축과 나란하고 그 길이가 한 칸이다
+      if (stl.own && i % step === 0) {
+        const eps = 4e-6 * Math.max(Math.abs(t[0]!), Math.abs(t[1]!), 1e-6);
+        const [lx, ly] = [span3(t, 0, eps), span3(t, 1, eps)];
+        if (lx && ly) (legs[0].push(lx), legs[1].push(ly));
+      }
+    }
+  }
+  if (bad >= stl.count + stl.bad) throw new Error(NOT_STL);
+  const down = facing[six < 0 ? 0 : 1]!;
+  const lattice = legs[0].length ? latticeOf(legs, min, max, maxNodes) : null;
+  return { count: stl.count + stl.bad, bad, cut: stl.cut, closed: !xor[0] && !xor[1], matched: !sum[0] && !sum[1], min, max, under: Math.max(0, down - min[2]!), own: stl.own, lattice };
+}
+
+/** 축 a의 값이 딱 둘이면 그 사이(아니면 0) */
+function span3(t: Float64Array, a: number, eps: number): number {
+  const [p, q, r] = [t[a]!, t[a + 3]!, t[a + 6]!];
+  const w = Math.max(p, q, r) - Math.min(p, q, r);
+  const same = (Math.abs(p - q) < eps ? 1 : 0) + (Math.abs(q - r) < eps ? 1 : 0) + (Math.abs(r - p) < eps ? 1 : 0);
+  return same === 1 && w > 4 * eps ? w : 0;
+}
+
+function latticeOf(legs: readonly number[][], min: readonly number[], max: readonly number[], maxNodes: number): StlLattice | null {
+  const [cx, cy] = legs.map((l, a) => Math.round((max[a]! - min[a]!) / l.sort((p, q) => p - q)[l.length >> 1]!)) as [number, number];
+  if (cx < 1 || cy < 1 || (cx + 1) * (cy + 1) > maxNodes) return null;
+  return { x0: min[0]!, y0: min[1]!, dx: (max[0]! - min[0]!) / cx, dy: (max[1]! - min[1]!) / cy, nx: cx + 1, ny: cy + 1 };
+}
+
+/** 삼각형을 m(3 × 3과 이동)으로 옮긴다. 수가 아닌 값이 있으면 거짓 */
+function place(raw: Float64Array, m: Float64Array, out: Float64Array): boolean {
+  let s = 0;
+  for (let k = 0; k < 9; k += 3) {
+    const [x, y, z] = [raw[k]!, raw[k + 1]!, raw[k + 2]!];
+    out[k] = m[0]! * x + m[1]! * y + m[2]! * z + m[9]!;
+    out[k + 1] = m[3]! * x + m[4]! * y + m[5]! * z + m[10]!;
+    out[k + 2] = m[6]! * x + m[7]! * y + m[8]! * z + m[11]!;
+    s += out[k]! + out[k + 1]! + out[k + 2]!;
+  }
+  return Number.isFinite(s);
+}
+
+/** 견줄 목표: 파일의 삼각형과, 격자의 좌표로 옮기는 변환 */
+export interface Goal {
+  stl: Stl;
+  m: Float64Array;
+}
+
+/** 쉬는 사이(ms) */
+const SLICE = 80;
+
+/** 삼각형마다(격자의 좌표로). 쉴 때마다 한 비율(0~1)을 준다 */
+function* each(goal: Goal, run: (t: Float64Array) => void): Generator<number> {
+  const raw = new Float64Array(9);
+  const t = new Float64Array(9);
+  let end = performance.now() + SLICE;
+  for (let i = 0; i < goal.stl.count; i++) {
+    goal.stl.at(i, raw);
+    if (place(raw, goal.m, t)) run(t);
+    if (i % 512 === 511 && performance.now() > end) {
+      yield i / goal.stl.count;
+      end = performance.now() + SLICE;
+    }
+  }
+}
+
+/** 높이 y의 가로줄이 삼각형을 지나는 x 구간(닿지 않으면 lo > hi) */
+const cross = { lo: 0, hi: 0 };
+function crossAt(t: Float64Array, y: number): void {
+  cross.lo = Infinity;
+  cross.hi = -Infinity;
+  for (let k = 0; k < 9; k += 3) {
+    const n = (k + 3) % 9;
+    // 두 삼각형이 나눠 쓰는 모서리는 어느 쪽에서 보든 같은 차례로
+    const back = t[k + 1]! > t[n + 1]! || (t[k + 1] === t[n + 1] && t[k]! > t[n]!);
+    const [p, q] = back ? [n, k] : [k, n];
+    const [py, qy] = [t[p + 1]!, t[q + 1]!];
+    if (y < py || y > qy) continue;
+    const x = y === qy ? t[q]! : t[p]! + ((y - py) * (t[q]! - t[p]!)) / (qy - py);
+    if (x < cross.lo) cross.lo = x;
+    if (x > cross.hi) cross.hi = x;
+    if (py === qy && t[p]! < cross.lo) cross.lo = t[p]!;
+  }
+}
+
+/** 삼각형의 평면: z = z0 + gx·x + gy·y. 위에서 보면 선인 것(벽)은 거짓 */
+const plane = { ax: 0, ay: 0, z: 0, gx: 0, gy: 0, lo: 0, hi: 0 };
+function planeOf(t: Float64Array): boolean {
+  const [ax, ay, az] = [t[0]!, t[1]!, t[2]!];
+  const [ux, uy, uz, vx, vy, vz] = [t[3]! - ax, t[4]! - ay, t[5]! - az, t[6]! - ax, t[7]! - ay, t[8]! - az];
+  const det = ux * vy - uy * vx;
+  if (Math.abs(det) <= 1e-12 * Math.max(ux * ux + uy * uy, vx * vx + vy * vy)) return false;
+  plane.ax = ax;
+  plane.ay = ay;
+  plane.z = az;
+  plane.gx = (uz * vy - vz * uy) / det;
+  plane.gy = (vz * ux - uz * vx) / det;
+  plane.lo = Math.min(az, t[5]!, t[8]!);
+  plane.hi = Math.max(az, t[5]!, t[8]!);
+  return true;
+}
+const heightAt = (x: number, y: number): number => Math.max(plane.lo, Math.min(plane.hi, plane.z + plane.gx * (x - plane.ax) + plane.gy * (y - plane.ay)));
+
+/** 마디마다 (ox, oy)만큼 떨어진 자리의 높이. 소재 밖으로 나간 자리는 소재의 가장자리에서 잰다(부품이 소재 끝까지인 곳) */
+export function* nodeHeights(goal: Goal, spec: GridSpec, ox: number, oy: number, h: Float32Array): Generator<number> {
+  h.fill(spec.bottom);
+  const line = (n: number, at: number, d: number, o: number): Float64Array => Float64Array.from({ length: n }, (_, i) => Math.max(at, Math.min(at + (n - 1) * d, at + i * d + o)));
+  const X = line(spec.nx, spec.x0, spec.dx, ox);
+  const Y = line(spec.ny, spec.y0, spec.dy, oy);
+  /** v보다 작지 않은 첫 번호 */
+  const first = (at: Float64Array, v: number, a: number, d: number, o: number): number => {
+    let i = Math.max(0, Math.min(at.length, Math.ceil((v - a - o) / d)));
+    while (i > 0 && at[i - 1]! >= v) i--;
+    while (i < at.length && at[i]! < v) i++;
+    return i;
+  };
+  yield* each(goal, (t) => {
+    if (!planeOf(t) || plane.hi <= spec.bottom) return;
+    const y1 = Math.max(t[1]!, t[4]!, t[7]!);
+    for (let j = first(Y, Math.min(t[1]!, t[4]!, t[7]!), spec.y0, spec.dy, oy); j < spec.ny && Y[j]! <= y1; j++) {
+      const y = Y[j]!;
+      crossAt(t, y);
+      const { lo, hi } = cross;
+      for (let i = first(X, lo, spec.x0, spec.dx, ox), k = j * spec.nx + i; i < spec.nx && X[i]! <= hi; i++, k++) {
+        const z = Math.min(spec.top, heightAt(X[i]!, y));
+        if (z > h[k]!) h[k] = z;
+      }
+    }
+  });
+}
+
+/** 꼭짓점이 마디에 놓인 STL(이 앱이 저장한 것): 마디마다 그 자리의 꼭짓점 가운데 가장 높은 것으로 올린다 */
+export function* nodeVertices(goal: Goal, spec: GridSpec, h: Float32Array): Generator<number> {
+  yield* each(goal, (t) => {
+    for (let k = 0; k < 9; k += 3) {
+      const [u, v] = [(t[k]! - spec.x0) / spec.dx, (t[k + 1]! - spec.y0) / spec.dy];
+      const [i, j] = [Math.round(u), Math.round(v)];
+      if (Math.abs(u - i) > 0.01 || Math.abs(v - j) > 0.01 || i < 0 || j < 0 || i >= spec.nx || j >= spec.ny) continue;
+      const z = Math.min(spec.top, t[k + 2]!);
+      if (z > h[j * spec.nx + i]!) h[j * spec.nx + i] = z;
+    }
+  });
+}
+
+/** 흩은 점마다 (ox, oy)만큼 떨어진 자리의 높이 */
+export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z: Float32Array): Generator<number> {
+  const { spec } = pts;
+  z.fill(spec.bottom);
+  if (!pts.count) return;
+  const [x0, y0, x1, y1] = [spec.x0, spec.y0, spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
+  const R = Math.max(Math.abs(ox), Math.abs(oy));
+  yield* each(goal, (t) => {
+    if (!planeOf(t) || plane.hi <= spec.bottom) return;
+    const [ya, yb] = [Math.min(t[1]!, t[4]!, t[7]!), Math.max(t[1]!, t[4]!, t[7]!)];
+    const [xa, xb] = [Math.min(t[0]!, t[3]!, t[6]!), Math.max(t[0]!, t[3]!, t[6]!)];
+    if (xa > x1 || xb < x0 || ya > y1 || yb < y0) return;
+    const top = Math.min(spec.top, plane.hi);
+    const j1 = pts.row(yb + R);
+    for (let j = pts.row(ya - R); j <= j1; j++) {
+      // 이 줄의 묶음들에 닿는 토막의 x 구간: 줄의 위아래 끝과 그 사이의 꼭짓점에서
+      const [p, q] = [Math.max(ya, y0 + j * pts.py - R), Math.min(yb, y0 + (j + 1) * pts.py + R)];
+      if (p > q) continue;
+      crossAt(t, p);
+      let { lo, hi } = cross;
+      crossAt(t, q);
+      lo = Math.min(lo, cross.lo);
+      hi = Math.max(hi, cross.hi);
+      for (let k = 0; k < 9; k += 3)
+        if (t[k + 1]! >= p && t[k + 1]! <= q) {
+          lo = Math.min(lo, t[k]!);
+          hi = Math.max(hi, t[k]!);
+        }
+      const c1 = pts.col(hi + R);
+      for (let c = pts.col(lo - R); c <= c1; c++)
+        for (let i = pts.start[j * pts.nx + c]!; i < pts.start[j * pts.nx + c + 1]!; i++) {
+          if (z[i]! >= top) continue;
+          const y = Math.max(y0, Math.min(y1, pts.y[i]! + oy));
+          if (y < ya || y > yb) continue;
+          const x = Math.max(x0, Math.min(x1, pts.x[i]! + ox));
+          if (x < xa || x > xb) continue;
+          crossAt(t, y);
+          if (x < cross.lo || x > cross.hi) continue;
+          const v = Math.min(spec.top, heightAt(x, y));
+          if (v > z[i]!) z[i] = v;
+        }
+    }
+  });
+}
+
+/** 위 · 아래 띠를 재는 자리: 가운데와, 반지름 e인 원을 담는 정팔각형의 꼭짓점 */
+export const ringOf = (e: number): [number, number][] => [[0, 0], ...Array.from({ length: 8 }, (_, k): [number, number] => [(e * Math.cos((k * Math.PI) / 4)) / Math.cos(Math.PI / 8), (e * Math.sin((k * Math.PI) / 4)) / Math.cos(Math.PI / 8)])];
+
+/**
+ * 살핌 점을 놓을 자리: 벽(위에서 보면 선)의 바로 안과 바로 밖(rim만큼, wall = 참), 그 밖의 삼각형은 가운데로 반만큼 줄인 둘레를 따라 — 칸보다 좁은 모따기나 작은 구멍도 걸린다.
+ * 간격은 gap이고, 한 변 gap인 칸마다 하나씩만(벽은 바라보는 쪽마다 하나) 놓는다 — 삼각형이 칸보다 훨씬 잘아도 점의 수가 넘치지 않는다. seen = 놓은 자리의 모임(이미 있으면 거짓)
+ */
+export function* goalPoints(goal: Goal, spec: GridSpec, gap: number, rim: number, seen: (x: number, y: number, kind: number) => boolean, put: (x: number, y: number, wall: boolean) => void): Generator<number> {
+  const at = (x: number, y: number, kind: number, wall: boolean): void => {
+    if (seen(Math.floor((x - spec.x0) / gap), Math.floor((y - spec.y0) / gap), kind)) put(x, y, wall);
+  };
+  yield* each(goal, (t) => {
+    if (Math.max(t[2]!, t[5]!, t[8]!) <= spec.bottom) return;
+    if (planeOf(t)) {
+      const [mx, my] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3];
+      at(mx, my, 0, false);
+      for (let k = 0; k < 9; k += 3) {
+        const n = (k + 3) % 9;
+        const [ax, ay, bx, by] = [(mx + t[k]!) / 2, (my + t[k + 1]!) / 2, (mx + t[n]!) / 2, (my + t[n + 1]!) / 2];
+        const c = Math.ceil(Math.hypot(bx - ax, by - ay) / gap);
+        if (c > 1) for (let s = 0; s <= c; s++) at(ax + ((bx - ax) * s) / c, ay + ((by - ay) * s) / c, 0, false);
+      }
+      return;
+    }
+    // 벽: 가장 긴 변을 위에서 본 선분
+    let [p, q, l] = [0, 0, 0];
+    for (let k = 0; k < 9; k += 3) {
+      const n = (k + 3) % 9;
+      const d = Math.hypot(t[n]! - t[k]!, t[n + 1]! - t[k + 1]!);
+      if (d > l) [p, q, l] = [k, n, d];
+    }
+    if (!l) return;
+    const [ux, uy] = [(t[q]! - t[p]!) / l, (t[q + 1]! - t[p + 1]!) / l];
+    const c = Math.max(1, Math.ceil(l / gap));
+    for (const s of [-1, 1]) {
+      const kind = 1 + ((Math.round((Math.atan2(ux * s, -uy * s) * 4) / Math.PI) + 8) % 8);
+      for (let k = 0; k < c; k++) at(t[p]! + ux * l * ((k + 0.5) / c) - uy * rim * s, t[p + 1]! + uy * l * ((k + 0.5) / c) + ux * rim * s, kind, true);
+    }
+  });
+}

@@ -455,7 +455,7 @@ export class SimView {
   /** 582차: 절삭이 있는 면들(어느 면에도 넣지 못한 절삭 이동 수), 고른 면, 사용자가 고른 이름(null = 처음 고르는 면), 화면 → 면 변환 */
   private faces: { rows: FaceRow[]; loose: number; many: boolean } | null = null;
   private face: FaceRow | null = null;
-  private want: string | null = null;
+  want: string | null = null;
   private back: Float64Array | null = null;
   private rows: SimToolRow[] = [];
   private auto: SimBox | null = null;

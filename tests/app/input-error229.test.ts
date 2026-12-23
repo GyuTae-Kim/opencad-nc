@@ -112,7 +112,7 @@ const OTHER = ['en', 'ja', 'zh-CN', 'de'] as const;
 const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel.ts', "type: 'range', min: 0, max: 1000, step: 1, value: 1000", 1, '#9 셈 밖 — 패널 재생 막대 재생 위치 밀대'],
   ['src/app/panel.ts', "type: 'search'", 1, '#8 맞춤 — 코드 찾기 칸(`:줄 번호`는 첫·끝 줄로, 간 줄이 고른 줄·상태 줄에 보임)'],
-  ['src/app/panel-info.ts', "type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
+  ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "type: 'file'", 1, '#11 셈 밖 — 숨은 파일 칸(쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#9 셈 밖 — 단면 위치 밀대'],
   ['src/app/app.ts', "type: 'range', min: 0, max: 1000, step: 1, value: 0,", 1, '#9 셈 밖 — 재생 띠 재생 위치 밀대'],
@@ -126,6 +126,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
+  ['src/app/target-ui.ts', "type: 'number', step: 'any', class: 'num-input stl-move'", 1, '#5 고침 꼴 — 591차 목표 모양을 옮길 값 셋(정보 탭 좌표 칸과 같은 받는 꼴·범위 글, 빈칸은 0)'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#4 고침 — 선반 노즈 R'],
   // 유입 ④-1: 「주소로 열기」 주소 칸 — 받지 않는 주소(빈 값·깨진 주소·http 다른 사이트·사용자 이름 든 주소)는 칸 밑 오류 글(role=alert)·aria-invalid·aria-describedby, 상자 그대로(openurl-share A4)

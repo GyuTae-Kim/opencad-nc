@@ -388,7 +388,7 @@ export function moveSummary(nc: Pick<NcPayload, 'moves'> & Partial<Pick<NcPayloa
 
 /** 장면 항목 이름(고른 것): 이름 붙은 공구의 경로("이름 이송")·MPR 가공 이름으로 지은 이름은 그 앞이 파일 글 */
 export function itemName(d: Pick<NcDoc, 'kind' | 'nc' | 'scene'>, id: string, name: string | undefined, group: string | undefined): Mixed {
-  if (name === undefined) return [id.startsWith('sim-') ? '깎인 소재' : id];
+  if (name === undefined) return [/^s(im|hape)-/.test(id) ? '깎인 소재' : id];
   if (d.nc && group && d.nc.tools.some((t) => t.number >= 100000 && t.name === group)) return filePrefix(name, group);
   const op = d.kind === 'mpr' && /^mpr-op-\d+$/.test(id) ? mprOps(d.scene)[Number(id.slice(7))] : undefined;
   return filePrefix(name, op?.label);
