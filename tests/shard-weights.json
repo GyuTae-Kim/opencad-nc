@@ -452,6 +452,7 @@
   "tests/threadmill373.test.ts": 86,
   "tests/toolchange385.test.ts": 1552,
   "tests/tooldir578.test.ts": 140,
+  "tests/tooldir579.test.ts": 160,
   "tests/transform-cycles.test.ts": 36,
   "tests/transform.test.ts": 38,
   "tests/triage326.test.ts": 403,

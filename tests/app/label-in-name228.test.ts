@@ -196,6 +196,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "'aria-labelledby': 'panel-groups-title'", 1, '켜고 끄는 줄 무리(이름 = 보이는 묶음 제목)'],
   ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#7'],
   ['src/app/panel-info.ts', "'aria-label': 'G-code 형식'", 1, '#7'],
+  // 579차: 기계·읽기 설정의 고르기 — 이름이 줄 이름(보이는 글)과 같음(#7과 같은 꼴)
+  ['src/app/panel-info.ts', "'aria-label': '5축 기계 구조'", 1, '#7'],
   ['src/app/panel-info.ts', "'aria-label': '기본 단위'", 1, '#7'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#7'],
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#8'],

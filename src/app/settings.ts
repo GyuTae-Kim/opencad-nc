@@ -30,6 +30,8 @@ export interface NcSettings {
   limitMax: Xyz;
   /** 재생 중 공구 표시를 실제 공구 지름 크기로(지름을 모르면 화면 크기) */
   toolSize: boolean;
+  /** 579차: 5축 기계 구조(NcMachineOptions.axes5 — '' = 정하지 않음) */
+  axes5: string;
   /** 선반 공구 표: 공구 번호 → 노즈 반지름(mm)·LinuxCNC 공구 방향(1~9). 선반 반경 보정에서 파일에 값이 없을 때 쓴다 */
   latheTools: Record<string, LatheToolSetting>;
 }
@@ -103,6 +105,7 @@ export function parseSettings(text: string | null): NcSettings {
     limitMin: xyz(o.limitMin),
     limitMax: xyz(o.limitMax),
     toolSize: o.toolSize === true,
+    axes5: typeof o.axes5 === 'string' ? o.axes5 : '',
     latheTools: latheTools(o.latheTools),
   };
 }
@@ -212,6 +215,7 @@ export function settingsOpenOptions(s: NcSettings): Pick<NcOpenOptions, 'blockDe
   if (s.rapidFeedMm) m.rapidFeedMm = s.rapidFeedMm;
   if (s.toolChangeSec) m.toolChangeSec = s.toolChangeSec;
   if (s.dogleg) m.dogleg = true;
+  if (s.axes5) m.axes5 = s.axes5;
   const off = full(s.offsetMm);
   if (off) {
     m.offsetMm = off;

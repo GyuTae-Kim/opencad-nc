@@ -245,6 +245,8 @@ class HRunner extends NcEmitter {
   private slEvals = 0;
   /** 49차: 사이클 270(윤곽 트레인 자료)을 정의했는지 — Q390~Q394는 q 표에 있다 */
   private ct270 = false;
+  /** 579차: 이 블록 끝에서 공구 끝점 제어를 끈다(M129) */
+  private tcpEnd = false;
 
   constructor(src: NcSource, opts: HeidenhainOptions) {
     super(src, opts.initialPosition, opts.maxMoves);
@@ -809,6 +811,8 @@ class HRunner extends NcEmitter {
   private exec(b: HBlock): void {
     const T = /\bM140\b/i.test(b.text) ? this.toolBack(b) : b.toks;
     if (!T.length) return;
+    // 579차: M129는 그 블록의 이동 뒤에 끈다(정한 것 — 공구를 들어 올리며 함께 적는 꼴)
+    if (this.tcpEnd) this.setTcp((this.tcpEnd = false));
     const t0 = T[0]!.toUpperCase();
     const t1 = (T[1] ?? '').toUpperCase();
     const line = b.line;
@@ -932,6 +936,11 @@ class HRunner extends NcEmitter {
       if (this.apprDep(T, line)) return;
       // 423차: 알림은 linear가 끝점을 셈한 뒤 그 직선이 한도 안일 때만 — 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
       return this.linear(T, line, 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림');
+    }
+    if (this.kin && t0 === 'FUNCTION' && /^(?:RESET\s+)?TCPM\b/i.test(T.slice(1).join(' '))) {
+      // 579차: FUNCTION TCPM … AXIS POS|SPAT PATHCTRL AXIS|VECTOR, FUNCTION RESET TCPM(iTNC 530 사용 설명서 340 49x-07, 491쪽)
+      this.setTcp(t1 === 'TCPM', /PATHCTRL\s+VECTOR/i.test(b.text), /AXIS\s+SPAT/i.test(b.text));
+      return;
     }
     if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'SEL' || t0 === 'DECLARE') {
       if (t0 !== 'STOP') this.w.add(`${t0} 블록은 지원하지 않음`, line);
@@ -1363,6 +1372,7 @@ class HRunner extends NcEmitter {
       this.shift = [0, 0, 0];
       this.w.add(`${what}: 작업 좌표만 기울여 그림 — 회전축이 도는 움직임(MOVE·TURN)은 그리지 않음`, line);
     }
+    this.setSwivel(r);
     this.updateXf();
   }
 
@@ -2162,6 +2172,8 @@ class HRunner extends NcEmitter {
       else if (n === 9) this.coolant = false;
       else if (n === 99) m99 = !inCycleCall;
       else if (n === 89) this.modalCall = true;
+      else if (n === 128) this.setTcp(true);
+      else if (n === 129) this.tcpEnd = true;
       else if (n === 2 || n === 30) {
         // 부프로그램(LBL)이 M30 뒤에 오는 것이 흔하다 — 끝
         this.ended = true;
@@ -2178,6 +2190,8 @@ class HRunner extends NcEmitter {
   private coords(T: string[], line: number): (number | undefined)[] {
     const out: (number | undefined)[] = [undefined, undefined, undefined];
     let rot = false;
+    // 579차: M128은 블록 처음부터 듣는다(mWords보다 먼저 — 이 블록의 각도 그 상태의 것이다)
+    if (this.kin && T.some((w) => /^M128$/i.test(w))) this.setTcp(true);
     for (const w of T.slice(1)) {
       const m = /^(I?)([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
       if (!m || m[3] === '') {
@@ -2197,7 +2211,13 @@ class HRunner extends NcEmitter {
         const m = /^(I?)([ABC])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
         if (!m || m[3] === '') continue;
         const k = 'ABC'.indexOf(m[2]!.toUpperCase());
+        // 579차: Q120~Q122는 PLANE이 셈해 둔 회전축 각이라 이 프로그램 글로는 모른다
+        if (this.kin && /^[+-]?Q12[012]$/i.test(m[3]!)) {
+          this.loseTurn(k);
+          continue;
+        }
         t[k] = this.value(m[3]!) + (m[1] ? this.turnAt[k]! : 0);
+        if (m[1]) this.turnRel |= 1 << k;
       }
       if (t.some((v) => v !== undefined)) this.logTurn(t, line);
       // 578차: 0도가 아닌 각으로 돈 프로그램은 G-code처럼 회전축을 쓴 것이다 — 전에는 PLANE·M128 없이 `L A+90`으로 돌려 깎는 프로그램을 깎기가 똑바로 선 채 깎았다

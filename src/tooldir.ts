@@ -6,6 +6,8 @@
  * - 한 블록 동안에는 앞 방향에서 새 방향까지 두 벡터가 놓인 평면에서 고르게 돈다. Sinumerik ORIVECT·ORIPLANE이 이 꼴이고(검색 요지), Heidenhain은 TCPM의
  *   PATHCTRL AXIS(회전축을 고르게)와 VECTOR 가운데 하나다(iTNC 530 사용 설명서 340 49x-07, 491쪽). 회전축을 고르게 돌리는 쪽은 기계 구조를 알아야 해 같은 꼴로 그린다(정한 것)
  * - 벡터 뒤에 회전축 각(A·B·C)을 적으면: A·B가 모두 0도면 똑바로 선 것으로, 아니면 기계 구조를 몰라 방향을 모르는 것으로 본다(정한 것). C만 돌면 똑바로 선 공구는 그대로다
+ *
+ * 579차: 기계 설정에서 5축 기계 구조를 고르면 공구 끝점 제어(G43.4·G234·TRAORI·M128) 동안의 각에서도 방향을 셈한다(kinOf·kinDir).
  */
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, PLANE_AXES, arcLength, type NcDirs, type NcProgram } from './model';
 
@@ -15,12 +17,53 @@ const SAME = 0.0009;
 const FLIP = 0.0025;
 
 /** 똑바로 섰는가(+Z) */
-const isUpright = (v: ArrayLike<number>, o = 0): boolean => v[o + 2]! > 0 && Math.abs(v[o]!) <= SAME && Math.abs(v[o + 1]!) <= SAME;
+export const isUpright = (v: ArrayLike<number>, o = 0): boolean => v[o + 2]! > 0 && Math.abs(v[o]!) <= SAME && Math.abs(v[o + 1]!) <= SAME;
 
 /** Z축에서 기운 각(도, 0 ~ 180) */
 export const tiltOf = (v: ArrayLike<number>): number => (Math.atan2(Math.hypot(v[0]!, v[1]!), v[2]!) * 180) / Math.PI;
 
-/** 해석하며 방향을 모은다. 첫 칸은 프로그램 처음의 방향(모르는 방향은 0,0,0) */
+/** 5축 기계 구조: 공작물에서 본 공구 방향 = R(outer)·R(inner)·Z. 축 번호는 0 A(X 둘레) · 1 B(Y) · 2 C(Z), sign은 축마다 도는 부호 */
+export interface NcKin {
+  outer: number;
+  inner: number;
+  sign: readonly number[];
+}
+
+/**
+ * 기계 구조 글(NcMachineOptions.axes5) → 셈할 꼴(모르는 글이면 null).
+ * + 각은 공작물에서 본 공구가 그 축 둘레로 오른손으로 도는 쪽이다(회전축 감기와 같음 — LinuxCNC 가공 센터 문서 「counterclockwise when viewed from the positive end」,
+ * 「from the point of view of the workpiece」). 그래서 테이블은 반대로 돌고, 공작물에서 보면 공작물에 가까운 축이 바깥 회전이 된다:
+ * - head-XY: X가 Y를 싣는 머리 → R(X)·R(Y) · table-XY: X가 Y를 싣는 테이블(공작물은 Y 위) → R(Y)·R(X) · mixed-XY: 머리 X, 테이블 Y → R(Y)·R(X)
+ * - 뒤의 -X·-XY는 + 쪽이 반대로 도는 축
+ * 안쪽이 C인 짝은 기울지 못하므로 구조가 아니다
+ */
+export function kinOf(code: string | undefined): NcKin | null {
+  const m = /^(head|table|mixed)-([ABC])([ABC])(?:-([ABC]{1,2}))?$/.exec(code ?? '');
+  if (!m) return null;
+  const [p, q] = ['ABC'.indexOf(m[2]!), 'ABC'.indexOf(m[3]!)];
+  const [outer, inner] = m[1] === 'head' ? [p, q] : [q, p];
+  if (inner === 2 || inner === outer) return null;
+  return { outer, inner, sign: ['A', 'B', 'C'].map((c) => (m[4]?.includes(c) ? -1 : 1)) };
+}
+
+/** 각 a(A·B·C, 도)에서의 공구 방향(공작물 좌표, 공구 끝 → 자루) */
+export function kinDir(k: NcKin, a: ArrayLike<number>): number[] {
+  const v = [0, 0, 1];
+  for (const x of [k.inner, k.outer]) {
+    const t = (k.sign[x]! * a[x]! * Math.PI) / 180;
+    const [i, j] = [(x + 1) % 3, (x + 2) % 3];
+    const [p, q] = [v[i]!, v[j]!];
+    v[i] = p * Math.cos(t) - q * Math.sin(t);
+    v[j] = p * Math.sin(t) + q * Math.cos(t);
+  }
+  return v;
+}
+
+/** 각에서 방향을 정한 기록의 상태(NcDirs.why): 0 각을 고르게 이음 · 1 공구 끝점 제어가 꺼짐 · 2 기울인 작업 평면 · 3 구조로 셈할 수 없는 축 · 4 각을 모름 · 5 두 방향이 놓인 평면으로 이음(PATHCTRL VECTOR) */
+export type DirWhy = 0 | 1 | 2 | 3 | 4 | 5;
+const NO_ANGLE = [NaN, NaN, NaN];
+
+/** 해석하며 방향을 모은다. 첫 칸은 프로그램 처음의 방향(모르는 방향은 0,0,0). 579차: angle(처음 각)을 주면 기록마다 각과 상태도 적는다 */
 export class DirLog {
   private n = 0;
   private move = new Uint32Array(256);
@@ -28,15 +71,19 @@ export class DirLog {
   /** 다음 기록 때의 이동 수(그 블록의 이동은 여기를 넘지 않는다) */
   private stop = new Uint32Array(256);
   private dir = new Float32Array(768);
+  /** 579차: 기계 구조를 고른 때만 — 기록마다 각 셋(벡터로 정했거나 모르면 NaN)과 상태 */
+  private ang: Float64Array | null = null;
+  private why = new Uint8Array(256);
 
-  constructor(first: readonly number[]) {
-    this.put(0, 0, first);
+  constructor(first: readonly number[], angle?: readonly number[]) {
+    if (angle) this.ang = new Float64Array(768);
+    this.put(0, 0, first, angle ?? NO_ANGLE, 0);
   }
 
-  private put(move: number, line: number, v: readonly number[]): void {
+  private put(move: number, line: number, v: readonly number[], angle: readonly number[], why: DirWhy): void {
     const n = this.n++;
     if (n === this.move.length) {
-      const more = <T extends Uint32Array | Float32Array>(a: T): T => {
+      const more = <T extends Uint32Array | Float32Array | Float64Array | Uint8Array>(a: T): T => {
         const b = new (a.constructor as new (k: number) => T)(a.length * 2);
         b.set(a);
         return b;
@@ -45,18 +92,23 @@ export class DirLog {
       this.line = more(this.line);
       this.stop = more(this.stop);
       this.dir = more(this.dir);
+      this.why = more(this.why);
+      if (this.ang) this.ang = more(this.ang);
     }
     this.move[n] = move;
     this.line[n] = line;
     this.stop[n] = 0xffffffff;
     this.dir.set(v, n * 3);
+    this.why[n] = why;
+    this.ang?.set(angle, n * 3);
   }
 
-  /** 다음 이동(move)을 만들 블록(line)의 방향. 앞과 같으면 더 적지 않는다 */
-  add(move: number, line: number, v: readonly number[]): void {
+  /** 다음 이동(move)을 만들 블록(line)의 방향. 앞과 같으면 더 적지 않는다(각을 적는 때는 각과 상태까지 같아야 — A30에서 C만 한 바퀴 돌면 끝 방향은 같다) */
+  add(move: number, line: number, v: readonly number[], angle: readonly number[] = NO_ANGLE, why: DirWhy = 0): void {
     const k = this.n - 1;
     if (this.stop[k]! > move) this.stop[k] = move;
-    if (v.some((x, a) => Math.abs(x - this.dir[k * 3 + a]!) > 1e-6)) this.put(move, line, v);
+    const turned = !!this.ang && (this.why[k] !== why || angle.some((x, a) => !Object.is(x, this.ang![k * 3 + a])));
+    if (turned || v.some((x, a) => Math.abs(x - this.dir[k * 3 + a]!) > 1e-6)) this.put(move, line, v, angle, why);
   }
 
   /** 지금 방향이 똑바로 선 것인가 */
@@ -76,7 +128,7 @@ export class DirLog {
       if (i) while (m < stop && lines[m] === this.line[i]) m++;
       end[i] = m;
     }
-    return { count: n, move, end, dir: this.dir.slice(0, n * 3) };
+    return { count: n, move, end, dir: this.dir.slice(0, n * 3), ...(this.ang ? { ang: this.ang.slice(0, n * 3), why: this.why.slice(0, n) } : {}) };
   }
 }
 
@@ -113,8 +165,23 @@ function known(d: NcDirs, r: number): number[] | null {
 function dirIn(d: NcDirs, r: number, f: number): readonly number[] | null {
   const to = known(d, r);
   const from = r > 0 ? known(d, r - 1) : null;
+  if (d.ang && r > 0 && f < 1) {
+    // 579차: 두 끝을 각으로 적었으면 각을 고르게 잇는다(축 보간). 끝점 제어가 꺼진 동안은 똑바로 선 자리만 안다
+    const a = d.ang.subarray(r * 3 - 3, r * 3 + 3);
+    const why = d.why![r]!;
+    const k = kinOf(d.kin);
+    if (k && why < 2 && !a.some(Number.isNaN)) {
+      const v = kinDir(k, [0, 1, 2].map((x) => a[x]! + (a[x + 3]! - a[x]!) * f));
+      return why && !isUpright(v) ? null : v;
+    }
+    // 모르는 방향에서 돌아오는 블록은 끝에 닿아서야 안다
+    if (!from) return null;
+  }
   return to && from ? dirMix(from, to, f) : to;
 }
+
+/** 이동 i의 방향을 모르는 까닭(NcDirs.why — 각을 적지 않은 자료면 0) */
+export const dirWhy = (d: NcDirs, i: number): number => d.why?.[recordOf(d, i)] ?? 0;
 
 /** 이동 i를 frac(0 ~ 1)만큼 지났을 때의 공구 방향(모르면 null). time = 이동마다 끝난 시각 */
 export function dirAt(d: NcDirs, time: ArrayLike<number>, i: number, frac = 1): readonly number[] | null {
@@ -136,11 +203,16 @@ export function tiltedCuts(d: NcDirs, m: { count: number; kind: ArrayLike<number
     const from = i < d.end[r]! && r > 0 ? r - 1 : r;
     if (!known(d, r)) {
       if (out.unknown < 0) out.unknown = i;
-    } else if (!isUpright(d.dir, r * 3) || (known(d, from) && !isUpright(d.dir, from * 3))) {
+    } else if (!isUpright(d.dir, r * 3) || (known(d, from) && (!isUpright(d.dir, from * 3) || (from !== r && swung(d, r))))) {
       if (!out.count++) out.first = i;
     }
   }
   return out;
+}
+
+/** 579차: 두 끝은 똑바른데 그 사이에 A·B가 도는 블록인가(A0 → A360) */
+function swung(d: NcDirs, r: number): boolean {
+  return !!d.ang && [r * 3, r * 3 + 1].some((k) => Math.abs(d.ang![k]! - d.ang![k - 3]!) > 0.05);
 }
 
 /** 방향 선의 간격: 절삭 범위 대각선의 1/TICK_SPAN, 길이는 대각선의 TICK_LENGTH. 길이 많은 프로그램(면 다듬질)도 TICK_MAX칸까지만 — 넘으면 경로를 덮는다 */

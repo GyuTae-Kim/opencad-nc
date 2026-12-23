@@ -491,7 +491,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
   // 575차: 견주기 — 정보 탭 단추 click·숨은 파일 칸 change(부를 때 만든 칸) 21 → 23, 견주기 탭 단추 넷(탭을 그릴 때 새로 만든 칸)
   // 577차: 「작업 시트 인쇄…」 click(탭 몸통과 함께 사라짐) 23 → 24
-  [`${A}panel-info.ts`]: 24,
+  // 579차: 5축 기계 구조 고르기·회전축 도는 쪽 change(탭을 그릴 때 새로 만든 칸) 24 → 26
+  [`${A}panel-info.ts`]: 26,
   [`${A}compare-ui.ts`]: 4,
   // 578차: 여러 장 견주기 — 파일 고르기 단추(둘이 한 줄)·끄기·판 줄·판 목록으로·다음 다른 판(탭을 그릴 때 새로 만든 칸)
   [`${A}compare-panel.ts`]: 5,
@@ -564,8 +565,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (576차: 깎기 탭 — 문서 듣개 한 줄 D10·그 밖 sim.ts 둘, 166 → 169·문서 9 → 10)
     // (577차: 정보 탭 숫자 칸 나감 D11·작업 시트 beforeprint W13·그 단추 — 그 밖 panel-info.ts 하나, 169 → 172·창 12 → 13·문서 10 → 11)
     // (578차: 판 여러 장 견주기 — 그 밖 compare-panel.ts 다섯, 172 → 177)
-    expect(adds).toBe(177);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(177);
+    // (579차: 5축 기계 구조 — 그 밖 panel-info.ts 둘, 177 → 179)
+    expect(adds).toBe(179);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(179);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
