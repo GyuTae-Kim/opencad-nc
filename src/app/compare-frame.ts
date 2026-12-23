@@ -1,6 +1,6 @@
 /** 591차: 견주기 탭을 쓰는 것들(프로그램 · 판재 · 묶음 · 목표 모양)이 함께 쓰는 틀 — 켜기와, 자리로 가는 강조 · 카메라 */
 import type { CameraState } from 'opencad-viewer3d';
-import { fitCamera } from 'opencad-viewer3d/camera';
+import { cameraBasis, dirToAngles, fitCamera } from 'opencad-viewer3d/camera';
 import type { NcDoc } from './doc';
 import type { InfoPanel } from './panel-info';
 
@@ -28,15 +28,15 @@ export class Spot {
   private gone: CameraState | null = null;
   constructor(private readonly p: InfoPanel) {}
 
-  /** 선분을 강조하고(없으면 지우고) 그리로 카메라를 옮긴다 */
-  light(seg: readonly number[], origin: readonly number[], fly: boolean): void {
+  /** 선분을 강조하고(없으면 지우고) 그리로 카메라를 옮긴다. from = 그쪽에서 보아야 보이는 자리(592차: 아랫면이면 아래에서) */
+  light(seg: readonly number[], origin: readonly number[], fly: boolean, from?: readonly number[] | null): void {
     const v = this.p.host.viewer;
     if (!v) return;
     v.setHighlightSegments(seg.length ? Float32Array.from(seg) : null, { width: 12, hidden: 0.2, color: [1, 0.78, 0.1, 0.38], origin: [...origin] as [number, number, number] });
-    if (fly && seg.length) this.fly(seg, origin);
+    if (fly && seg.length) this.fly(seg, origin, from);
   }
 
-  private fly(seg: readonly number[], origin: readonly number[]): void {
+  private fly(seg: readonly number[], origin: readonly number[], from?: readonly number[] | null): void {
     const v = this.p.host.viewer!;
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
@@ -49,8 +49,14 @@ export class Spot {
     const all = v.fitBounds;
     const pad = Math.max(...all.max.map((m, a) => m - all.min[a]!)) / 16;
     const box = { min: lo.map((x, a) => Math.min(x, (x + hi[a]!) / 2 - pad)), max: hi.map((x, a) => Math.max(x, (lo[a]! + x) / 2 + pad)) } as typeof all;
-    const cam = v.getCamera();
+    let cam = v.getCamera();
     this.before ??= cam;
+    if (from) {
+      const { back } = cameraBasis(cam);
+      const d = back.reduce((s, x, a) => s + x * from[a]!, 0);
+      // 면의 뒤쪽이거나 거의 옆이면 보는 방향을 그 면에 비춰 넘긴다(옆으로 돌린 것은 그대로)
+      if (d < 0.2) cam = { ...cam, ...dirToAngles(back.map((x, a) => x + (Math.max(0.5, -d) - d) * from[a]!) as typeof back) };
+    }
     this.gone = fitCamera(cam, box, v.canvas.width / v.canvas.height);
     void v.flyTo(this.gone);
   }

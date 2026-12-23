@@ -135,6 +135,8 @@ const RAW_SITES: Row[] = [
   ['src/app/compare-set.ts', 'toast([mixSpan(errorParts(e, true, true), undefined, true)]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/folder.ts', 'toast([mixSpan(errorParts(e, true, true))]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
+  // 592차: 목표 모양과 견줄 때 아래에서 깎는 프로그램을 읽지 못함
+  ['src/app/target-ui.ts', '${fileText(s.title)}: ${errorParts(e, true, true)}', 1, '보임 — 「아래에서 깎는 프로그램」 묶음의 줄(원문 있음)'],
   // 588차: 여러 짝을 한꺼번에 인쇄·저장하지 못함(알림 상자)·짝 하나를 싣지 못함(첫 쪽과 CSV의 결과 칸)
   ['src/app/compare-set.ts', 'const why = errorParts(e, true, true);', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/set-sheet.ts', 'why ??= errorParts(e, true, true);', 1, '보임 — 첫 쪽·CSV의 결과 칸(원문 있음)'],
@@ -442,7 +444,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 588차: 40 → 43(compare-set.ts 한꺼번에 인쇄·저장하지 못함·set-sheet.ts 짝 하나를 싣지 못함 둘 — 원문 있음)
     // 589차: 43 → 44(compare-set.ts 짝이 없는 파일을 읽지 못함 — 원문 있음)
     // 590차: 44 → 46(shape-ui.ts 깎은 모양을 견주지 못함 — 워커 사건과 상태 글, 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([46, 46]);
+    // 592차: 46 → 47(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함 — 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([47, 47]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

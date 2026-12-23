@@ -243,15 +243,15 @@ describe('591차 목표 모양과 견주기', () => {
     expect(await until(ready)).toBe(true);
     expect($('#stl-range .v')!.textContent).toBe('X -1.181 ~ 1.181 · Y -0.787 ~ 0.787 · Z 0 ~ 0.787 mm');
     // 소재를 파일에 적었으면 STL을 옮겨도 소재는 그대로다
-    const stockAt = $('#stock-range .v')!.textContent;
-    expect(rows($('#stock-range')!.parentNode!).at(-1)).toBe('소재의 범위 = X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm');
+    const stockAt = $('#stl-stock .v')!.textContent;
+    expect(rows($('#stl-stock')!.parentNode!).at(-1)).toBe('소재의 범위 = X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm');
     set($<HTMLSelectElement>('#stl-unit')!, 'inch');
     expect(await until(() => $('#stl-range .v')!.textContent === 'X -30 ~ 30 · Y -20 ~ 20 · Z 0 ~ 20 mm')).toBe(true);
     expect(says()).toBe('목표 모양이 소재와 겹치지 않습니다. STL의 단위와 놓는 자리를 고치십시오.');
     press('소재 윗면 가운데에 맞춤');
-    expect(moves().map((el) => el.value)).toEqual(['30', '20', '-20']);
+    expect(await until(() => moves().map((el) => el.value).join() === '30,20,-20')).toBe(true);
     expect(await until(() => says() === '목표 모양과 4곳에서 다릅니다.')).toBe(true);
-    expect([$('#stl-range .v')!.textContent, $('#stock-range .v')!.textContent]).toEqual([stockAt, stockAt]);
+    expect([$('#stl-range .v')!.textContent, $('#stl-stock .v')!.textContent]).toEqual([stockAt, stockAt]);
     const n = ShapeWorker.all.length;
     set($<HTMLSelectElement>('#stl-tol')!, '0.5');
     expect(await until(() => ShapeWorker.all.length === n + 1 && ready())).toBe(true);

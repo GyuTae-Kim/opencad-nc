@@ -105,6 +105,8 @@ const BETWEENS: Row[] = [
   ['src/app/export-data.ts', "`OpenCAD NC viewer - stock${face ? ', one face only' : ''} (${unitLabel(", 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
+  // 592차: 아래에서 깎는 프로그램을 읽지 못함
+  ['src/app/target-ui.ts', '${fileText(s.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
   ['src/app/compare-set.ts', 'mix`${rowName(r)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴, 583차: 옮긴 파일은 「앞 → 뒤: 까닭」)'],
   // 583차: 폴더째 견줄 때 파일 수와 폴더 이름
@@ -194,7 +196,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 37줄·두 보간 사이 47줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 37줄·두 보간 사이 48줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -215,7 +217,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 589차: 조각 글 33 → 34(compare-set.ts 고르는 상자의 상태 글)
     // 590차: 조각 글 34 → 36(shape-setup.ts 공구 이름 목록 둘)
     // 591차: 조각 글 36 → 37(target-ui.ts 두 범위)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([37, 47]);
+    // 592차: 두 보간 사이 47 → 48(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([37, 48]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

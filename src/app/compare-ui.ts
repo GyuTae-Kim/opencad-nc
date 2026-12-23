@@ -30,6 +30,7 @@ import { icon } from './icons';
 import { group, pickCompareFile, row, type InfoPanel } from './panel-info';
 import { errorParts, type NcJobInfo, type NcOpenOptions, type NcPayload, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
+import { TIME_NOTE, cutOf, lostOf } from './shape-setup';
 import { ShapeView } from './shape-ui';
 
 /** 묶음 이름(정보 탭 「묶음(켜고 끄기)」에도 나온다)과 색(주황 ↔ 파랑 — 적록 색각에도 갈린다) */
@@ -129,8 +130,6 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
 }
 
 const GAPS = '견주지 못한 부분';
-/** 가공 시간과 주축에 대한 알림 */
-const TIME_NOTE = /시간 계산에서 뺌$|주축이 멈춘 채|rpm으로 자름$|S를 회전수로 봄$/;
 
 /** 고른 파일의 이름과 바이트 */
 interface PickedFile {
@@ -567,10 +566,6 @@ export abstract class CompareBase {
   }
 }
 
-/** 찾지 못한 프로그램 */
-const lostOf = (nc: NcPayload): string[] => nc.notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
-/** 한도에서 멈춘 읽기 */
-const cutOf = (nc: NcPayload): NcPayload['warnItems'][0] | undefined => nc.warnItems.find((w) => w.text.endsWith('나머지는 읽지 않음'));
 /** 그릴 것이 없는 까닭 */
 const emptyWhy = (nc: NcPayload): string => (lostOf(nc).length ? '부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.' : '이 설정으로는 그릴 공구 경로가 없습니다.');
 /** 다르거나 다 견주지 못한 결과의 글. 578차: 부프로그램이 없으면 그 길이 통째로 「빠짐」·「더해짐」이 된다 — 수보다 그 사실을 먼저 */

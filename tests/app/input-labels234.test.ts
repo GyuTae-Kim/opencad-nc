@@ -131,6 +131,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   // 591차: 목표 모양을 놓는 자리
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-unit' }", 1, '#24 통과 — 591차 STL의 단위(감싼 label의 줄 이름)'],
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-tol' }", 1, '#24 통과 — 591차 허용치(감싼 label의 줄 이름, 고를 것마다 단위)'],
+  ['src/app/target-ui.ts', "h('select', { class: 'select', id: `${id}-${key}`", 1, '#24 통과 — 592차 위로 올 면·돌림(감싼 label의 줄 이름, 고를 것마다 축·각도)'],
   ['src/app/target-ui.ts', "class: 'num-input stl-move', 'aria-label'", 1, '#22 통과 — 591차 옮길 값 셋(줄 이름의 단위, 칸마다 축)'],
   ['src/app/sim.ts', "type: 'checkbox', title: hint || null", 1, '#21 통과 — 깎기 탭 상자(감싼 label 이름)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#22 고침 — 소재 범위 최소·최대(줄 이름, 단위 줄)'],
@@ -300,7 +301,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(41);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(42);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });
