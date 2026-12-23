@@ -77,15 +77,11 @@ import { loadPanelInfo } from '../../src/app/panel';
 import { RecentStore } from '../../src/app/recent';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
-import { useFastClosest } from './fast-closest';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
 
 // 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
 useSimTimers();
-
-// 262차(CI 시간): 번역층·셈이 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
-useFastClosest();
 
 /** 워커 대신: 같은 실행기를 이 스레드에서(메시지는 다음 틱에) */
 class FakeWorker {

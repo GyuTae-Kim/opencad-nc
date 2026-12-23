@@ -65,15 +65,11 @@ vi.mock('../../src/app/client', async () => {
   return { ParseWorkerClient };
 });
 
-import { useFastClosest } from './fast-closest';
 import { STILL, tour, useScreenTour } from './i18n-screens199-tour';
 import { useSimTimers } from './sim-timers';
 
 // 262차(CI): 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(환경이 닫힌 뒤 울려 처리되지 않은 오류 — sim-timers.ts)
 useSimTimers();
-
-// 261차(CI 시간): 번역층·거르개가 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(jsdom nwsapi가 부를 때마다 선택자를 다시 풂 — fast-closest.ts). 단언은 그대로
-useFastClosest();
 
 // 받을 조각 미리 받기·전역 가짜·시험 끝 거두기(옛 파일 차례 그대로 — 위 둘 뒤)
 useScreenTour();
