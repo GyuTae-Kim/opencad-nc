@@ -332,7 +332,8 @@ function renderOps(p: InfoPanel, d: NcDoc): void {
       o.side ?? '',
       o.kind === 'contour' && o.length ? `길이 ${fmtNum(o.length)}` : '',
       // 564차: MPR 홈은 폭, 포켓은 길이 × 폭(이름이 파일 글이라 크기가 없었다)
-      o.width ? (o.kind === 'groove' ? `폭 ${fmtNum(o.width)}` : o.length ? `${fmtNum(o.length)} × ${fmtNum(o.width)}` : '') : '',
+      // PGI·XML은 앱이 지은 이름에 이미 있다
+      o.width && d.kind === 'mpr' ? (o.kind === 'groove' ? `폭 ${fmtNum(o.width)}` : o.length ? `${fmtNum(o.length)} × ${fmtNum(o.width)}` : '') : '',
       o.thickness !== undefined ? `두께 ${fmtNum(o.thickness)}` : '',
       o.holeCount ? `${fmtInt(o.holeCount)}개` : '',
       o.tool !== undefined ? `T${o.tool}` : '',
@@ -432,30 +433,33 @@ function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
   return out;
 }
 
-/** 575차: 견줄 파일 하나를 고르고(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두) 견주기 조각을 받아 켠다 */
-export function pickCompareFile(p: InfoPanel, d: NcDoc): void {
-  const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: p.host.touch ? null : fileAccept() });
+/** 575차: 견줄 파일을 고른다(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두). 578차: 여럿을 함께 — 부프로그램이 있는 작업, 판재 여러 장 */
+export function pickFiles(p: InfoPanel, run: (files: File[]) => void): void {
+  const input = h('input', { type: 'file', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: p.host.touch ? null : fileAccept() });
   input.addEventListener('change', () => {
-    const f = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.remove();
-    if (f) startCompare(p, d, f);
+    if (files.length) run(files);
   });
   // iOS는 문서에 붙지 않은 칸의 고르기 결과를 놓칠 수 있다
   p.body.append(input);
   input.click();
 }
 
+/** 고르고 견주기 조각을 받아 켠다 */
+export const pickCompareFile = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startCompare(p, d, files));
+
 const COMPARE = '다른 프로그램과 견주기';
 
-function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
+function startCompare(p: InfoPanel, d: NcDoc, files: File[]): void {
   void (d.nc ? import('./compare-ui') : import('./compare-panel')).then(
     (m) => {
       loadDone(COMPARE);
-      m.startCompare(p, d, file);
+      m.startCompare(p, d, files);
     },
     (e: unknown) => {
       console.error(e);
-      loadFailed(COMPARE, () => startCompare(p, d, file));
+      loadFailed(COMPARE, () => startCompare(p, d, files));
     },
   );
 }
@@ -464,7 +468,7 @@ function startCompare(p: InfoPanel, d: NcDoc, file: File): void {
 function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${COMPARE}…`);
   b.addEventListener('click', () => pickCompareFile(p, d));
-  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '파일 하나를 골라 이 문서와 공구가 지나는 길을 견줍니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '파일 하나를 골라 이 문서와 가공을 하나하나 견줍니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'));
+  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'));
 }
 
 const SHEET = '작업 시트 인쇄';

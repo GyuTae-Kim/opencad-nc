@@ -267,7 +267,8 @@ afterEach(() => {
 // 574차: 표 CSV·STL 내보내기 조각 받기 then(doc-late.ts withExport — 누를 때의 문서·그물을 잡아 그 파일로 저장할 뿐 화면·문서를 바꾸지 않음) doc-late.ts 0 → 1
 // 575차: 견주기 조각 받기 then(panel-info.ts — 받는 사이 다른 문서를 열었으면 compare-ui.ts startCompare가 버림)·견줄 파일을 읽는 단계 이음(client.open 뒤 alive로 견줌 — GUARDS)
 // 577차: 견주는 일을 갈래(경로·판재)로 나눠 부름(compare-ui.ts work — 갈래도 쉴 때마다 alive로 견줌) 1 → 2, 작업 시트 조각 받기 then(panel-info.ts — 그림을 뜨는 사이 다른 문서면 sheet.ts가 버림) 1 → 2
-const SITES: Record<string, number> = { 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 578차: 견줄 파일이 여럿이라 하나씩 읽음(compare-ui.ts — 「await this.」 꼴이 아니게 됨, 읽을 때마다 alive로 견줌) 2 → 1. 판 여러 장(compare-panel.ts)은 아래 막는 꼴로
+const SITES: Record<string, number> = { 'doc-late.ts': 1, 'compare-ui.ts': 1, 'panel-info.ts': 2, 'app.ts': 49, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -299,6 +300,9 @@ const GUARDS: [string, string, number][] = [
   // 575차: 견줄 파일을 읽거나 견주는 사이 끄거나 다시 시작하거나 다른 문서를 열면 결과를 버린다
   // 577차: 갈래(work)로 옮긴 견줌은 같은 alive(run)를 받아 null로 끝냄 4 → 3
   ['compare-ui.ts', 'if (!this.alive(run)) return', 3],
+  // 578차: 판 여러 장을 견주는 사이 그만두거나 다른 문서를 열면 남은 파일을 읽지 않고 워커를 끝냄
+  ['compare-panel.ts', 'if (!alive()) return client.dispose();', 1],
+  ['compare-panel.ts', 'const got = alive() ?', 1],
   ['sheet.ts', 'if (p.doc !== d) {', 1],
   ['compare-ui.ts', 'if (p.doc !== d) return;', 1],
   ['client.ts', 'if (this.worker !== w) return;', 1],

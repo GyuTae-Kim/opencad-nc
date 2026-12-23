@@ -37,6 +37,7 @@ import { idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
+import { dirAt, tiltOf } from '../tooldir';
 import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX } from './format';
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
@@ -189,14 +190,16 @@ export function toolShape(name: string | undefined): 'ball' | 'cone' | 'cylinder
 }
 
 /**
- * 재생 중 공구 표시: 모양은 공구 이름(모르면 원뿔), 실제 크기(realSize)면 반지름 = 지름/2(지름을 모르면 화면 크기)
+ * 재생 중 공구 표시: 모양은 공구 이름(모르면 원뿔), 실제 크기(realSize)면 반지름 = 지름/2(지름을 모르면 화면 크기).
+ * 578차: 벡터로 적은 공구 방향이 있으면 이동을 frac만큼 지난 때의 축(모르면 똑바로 — 전과 같은 그림)
  */
-export function toolMarker(nc: Pick<NcPayload, 'moves' | 'tools'>, move: number, realSize: boolean): { kind: 'ball' | 'cone' | 'cylinder'; radius?: number } {
+export function toolMarker(nc: Pick<NcPayload, 'moves' | 'tools'> & Partial<Pick<NcPayload, 'timeline' | 'dirs'>>, move: number, realSize: boolean, frac = 1): { kind: 'ball' | 'cone' | 'cylinder'; radius?: number; axis?: readonly number[] } {
   const t = move >= 0 && move < nc.moves.count ? nc.moves.tool[move]! : -1;
   const tool = t >= 0 ? nc.tools.find((x) => x.number === t) : undefined;
   const kind = toolShape(tool?.name) ?? 'cone';
   const d = tool?.diameter;
-  return realSize && d && d > 0 ? { kind, radius: d / 2 } : { kind };
+  const axis = nc.dirs && dirAt(nc.dirs, nc.timeline ?? [], move, frac);
+  return { kind, ...(realSize && d && d > 0 ? { radius: d / 2 } : {}), ...(axis ? { axis } : {}) };
 }
 
 /** 작업 좌표계 번호 → 이름 */
@@ -213,12 +216,16 @@ export function wcsLabel(idx: number, dialect: string): string {
  */
 export const STATE_KEY = 'F 이송 속도(G93 역시간 · G95 회전당) · S 주축 회전수(M3 정회전 · M4 역회전) · T 공구 · G43 H 공구 길이 보정 · G41/G42 D 반경 보정 · G54~G59 작업 좌표계 · G90 절대 · G91 증분 · G17~G19 평면 · G16 극좌표 · R 반지름';
 
+/** 578차: 공구 방향의 풀이(벡터가 있는 문서만 STATE_KEY 뒤에) */
+const DIR_KEY = '공구 기움 Z축에서 기운 각(공구 끝에서 자루 쪽 방향 X, Y, Z)';
+
 /**
  * 현재 블록(이동 i) 상태 한 덩어리: 끝점 X·Y·Z, 이송·주축·냉각, 공구·H·D, 모달 G(좌표계·G90/G91·평면·보정·이송 꼴·극좌표·변환),
  * 고정 사이클, 원호(중심·반지름·중심각). 줄마다 하나씩(패널 아래 띠·재생 띠).
- * legend는 약어 풀이(STATE_KEY)를 지금 화면 언어로 — 번역층이 건너뛰는 상태 칸(패널 재생 칸·재생 띠 — 칸 글도 그릴 때 옮김)의 풍선 글
+ * legend는 약어 풀이(STATE_KEY)를 지금 화면 언어로 — 번역층이 건너뛰는 상태 칸(패널 재생 칸·재생 띠 — 칸 글도 그릴 때 옮김)의 풍선 글.
+ * 578차: 벡터로 적은 공구 방향이 있으면 이동을 frac만큼 지난 때(재생 — 고른 줄은 끝점)의 기운 각과 방향
  */
-export function moveState(nc: NcPayload, i: number, units: string): { pos: string; motion: string; modal: Mixed; arc: string; legend: string } | null {
+export function moveState(nc: NcPayload, i: number, units: string, frac = 1): { pos: string; motion: string; modal: Mixed; arc: string; legend: string } | null {
   const m = nc.moves;
   if (i < 0 || i >= m.count) return null;
   const k = (i + 1) * 3;
@@ -228,6 +235,10 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
   const kind = MOVE_KIND_NAMES[m.kind[i]!] ?? 'feed';
   const sp = m.spindle[i]!;
   const parts: string[] = [KIND_LABEL[kind] ?? kind];
+  if (nc.dirs) {
+    const v = dirAt(nc.dirs, nc.timeline, i, frac);
+    parts.push(v ? `공구 기움 ${fmtNum(tiltOf(v), 1)}° (${fmtPt(v)})` : '공구 축 방향 모름');
+  }
   if (kind !== 'rapid' && m.feed[i]! > 0) parts.push(`F${fmtFeed(m.feed[i]!)}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}`);
   // 294차: 회전수는 쉼표 없는 글(「S12000」 — 프로그램 글 꼴)이되 1e21 넘는 값도 지수 꼴(「S1e+21」) 없이 — 화면 수 꼴(fmtNum)에서 쉼표만 뺀다.
   // 383차: 프로그램 S(float32)는 그 값으로 돌아가는 가장 짧은 십진(fmtFeed — 이송 글과 같은 길), G96 주속 일정이 셈한 회전수(MODAL_CSS)만 정수 글 —
@@ -271,7 +282,7 @@ export function moveState(nc: NcPayload, i: number, units: string): { pos: strin
     arc = text(c, r, a.sweep[ai]!);
   }
   // 공구 이름(이름만 있는 공구)은 파일 글
-  return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) };
+  return { pos, motion: parts.join(' · '), modal: joinMixed([...tl, ...g].map((x) => [x])), arc, legend: uiText(STATE_KEY) + (nc.dirs ? ` · ${uiText(DIR_KEY)}` : '') };
 }
 
 /**

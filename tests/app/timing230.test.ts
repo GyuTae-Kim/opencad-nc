@@ -55,6 +55,8 @@ const SITES: readonly Site[] = [
   // 575차: 견주기 — 다른 탭을 보는 동안 끝난 결과 안내(6초, 「견주기」 단추 — 같은 글이 견주기 탭에 남음)·읽지 못한 오류(8초 — 탭에도 남음), 알림 상자라 멈춤 도우미로 닫는다
   { row: '575', file: 'src/app/compare-ui.ts', call: 'toast', n: 2, what: '견주기 결과·읽지 못함(탭이 안 보일 때 — 탭에 같은 글, 나: 멈춤)', judge: '지킴' },
   { row: '575', file: 'src/app/compare-ui.ts', call: 'setTimeout', n: 1, what: '견주기를 12 ms씩 나눠 돌리는 쉼', judge: '셈 밖' },
+  // 578차: 판 여러 장 — 다른 탭을 보는 동안 끝난 결과 안내(6초, 「견주기」 단추 — 같은 글이 견주기 탭에 남음)
+  { row: '578', file: 'src/app/compare-panel.ts', call: 'toast', n: 1, what: '판 여러 장 견주기 결과(탭이 안 보일 때 — 탭에 같은 글, 나: 멈춤)', judge: '지킴' },
   // 577차: 작업 시트 — 만들지 못한 오류·iframe이 인쇄 창을 막은 안내(긴 글이라 10초), 알림 상자라 멈춤 도우미로 닫는다. 정보 탭 숫자 칸을 나간 다음 차례에 값을 거는 한 차례
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },

@@ -101,7 +101,7 @@ const FIND = '찾기 — T5 · G43 · N100 · :120(줄로 가기)';
  * 새 자리가 생기면 판정(보이는 이름표·받는 꼴 안내)과 함께 여기에
  */
 const SITES: readonly (readonly [string, string, number, string])[] = [
-  ['src/app/panel-info.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일 고르기의 숨은 칸(575차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
+  ['src/app/panel-info.ts', "type: 'file', multiple: true, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일 고르기의 숨은 칸(575차, 여러 개 — 578차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],
   ['src/app/app.ts', "'aria-label': '재생 속도'", 1, '#3 통과 — 재생 띠 속도(배속 글 「×1」 흔한 꼴·풍선 글)'],

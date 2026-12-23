@@ -656,6 +656,7 @@ const BORN: readonly [file: string, snip: string, why: string][] = [
   ['src/app/app.ts', "class: 'statusbar', 'aria-live': 'polite' }, this.stMain, this.stWarn, this.stSel", 'L4 빈 칸 셋(글은 붙인 뒤 renderStatus)'],
   ['src/app/dom.ts', "role: kind === 'error' ? 'alert' : 'status' }, ...parts", 'L6 알림 하나 — 미리 붙여 둔 빈 알림 상자(.toasts — 156차) 안에 붙는다'],
   ['src/app/dom.ts', "role: fail === was ? null : 'alert', 'data-fail': fail }, ...parts", 'L7 role=alert(넣을 때 알림 — 220차)'],
+  ['src/app/compare-panel.ts', "id: 'cmp-status', role: 'status'", 'L17 판 여러 장 견주기의 상태 글(578차 — 사용자가 연 탭을 그릴 때의 글, 몇째 짝인지는 있는 칸의 글만 바꿈)'],
 ];
 
 describe('소스 글(276차)', () => {

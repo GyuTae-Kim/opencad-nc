@@ -307,7 +307,7 @@ describe('577차 Heidenhain LN — 3차원 공구 보정이 있는 직선', () =
     // 설명서 174쪽 예의 꼴
     const p = run('3 LN X+31.737 Y+21.954 Z+33.165 NX+0.2637581 NY+0.0078922 NZ-0.8764339 F1000 M128');
     expect([ends(p).at(-1), p.moves.kind[p.moves.count - 1], p.moves.feed[p.moves.count - 1]]).toEqual([[31.737, 21.954, 33.165], MOVE_FEED, 1000]);
-    expect(p.warnings.filter((w) => w.includes('LN'))).toEqual(['4번 줄: LN의 3차원 공구 보정(법선·델타 값)과 공구 방향은 그리지 않고 끝점까지 직선으로 그림']);
+    expect(p.warnings.filter((w) => w.includes('LN'))).toEqual(['4번 줄: LN의 3차원 공구 보정(법선·델타 값)은 셈하지 않고 끝점까지 직선으로 그림']);
     const body = (k: string): string[] => ['3 Q1 = 7', `4 ${k} X+Q1 Y+5 F500`, `5 ${k} IX+3 Z-1`, `6 ${k} Z+50 FMAX`];
     const [a, b] = [run(...body('LN')), run(...body('L'))];
     expect([ends(a), [...a.moves.kind], [...a.moves.feed]]).toEqual([ends(b), [...b.moves.kind], [...b.moves.feed]]);

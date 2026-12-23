@@ -135,7 +135,8 @@ const LOC_SITES: readonly Site[] = [
   // 575차 견주기 탭: 목록의 지금 차이와 줄 이름(연 문서의 줄 — 목록·두 프로그램의 줄)
   ['L10', 'src/app/compare-ui.ts', "el.setAttribute('aria-current', 'true')", 1, '견주기 목록의 지금 차이'],
   ['L10', 'src/app/compare-ui.ts', "el.removeAttribute('aria-current')", 1, '견주기 목록의 다른 차이'],
-  ['L8', 'src/app/compare-ui.ts', 'lineLabel(this.d, l)', 1, '견주기 탭 연 문서의 줄'],
+  ['L8', 'src/app/compare-ui.ts', 'lineLabel(side ? { job: this.otherJob } : this.d, l)', 1, '견주기 탭 두 프로그램의 줄(578차 — 견준 쪽도 여러 파일 작업이면 파일 이름까지)'],
+  ['L8', 'src/app/compare-ui.ts', 'lineLabel({ job: this.otherJob },', 1, '견주기 목록의 더해진 이동 줄(578차)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel(this.d, this.d.nc!.moves.line', 1, '견주기 목록의 줄'],
   // 576차: 글이 같은데 길이 다른 까닭 줄 앞의 줄 이름(같은 까닭은 「줄 3, 줄 4」로 묶음)
   ['L8', 'src/app/compare-ui.ts', "if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];", 1, '견주기 까닭 줄 — 같은 까닭의 다음 줄'],

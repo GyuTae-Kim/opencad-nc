@@ -986,9 +986,6 @@ export function plainLine(text: string): string {
 
 /** 해석이 「회전축은 무시함」이라고 알린 줄은 각을 따로 견주므로 뺀다 */
 const TURN_NOTE = '회전축(A·B·C)은 무시함';
-/** 577차: 공구 방향 벡터(A3= B3= C3= 가운데 둘 이상 — siemens.ts와 같은 조건)도 따로 견준다. 하나뿐이면 셋째 C축처럼 축 이름일 수도 있어 글로 견준다 */
-const DIR_NOTE = /^Siemens 낱말 '[ABC]3'/;
-const isDir = (t: string): boolean => (t.match(/\b[ABC]3\s*=/gi)?.length ?? 0) > 1;
 /** 577차: LN 줄은 끝점·공구 방향을 따로 견주므로 남은 법선(NX NY NZ)만 글로 견준다 */
 const LN_LINE = /^\s*\d*\s*LN\b/i;
 const normals = (t: string): string => (t.match(/\bN[XYZ]\s*[-+\dQ.]+/gi) ?? []).join(' ');
@@ -1003,7 +1000,7 @@ export function* unreadLines(warn: readonly [readonly NcWarningItem[], readonly 
   let n = 0;
   for (const side of [0, 1] as const) {
     const lines = new Set<number>();
-    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) if (!DIR_NOTE.test(w.text) || !isDir(line(side, l))) lines.add(l);
+    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) lines.add(l);
     for (const l of [...lines].sort((x, y) => x - y)) {
       if (!(++n % 1024)) yield;
       const s = line(side, l);

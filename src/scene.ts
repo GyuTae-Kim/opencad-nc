@@ -12,6 +12,7 @@
 import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, NC_DIALECT_NAMES, PLANE_AXES, emptyBox, extendBox, boxOf, ncPathSetId, type NcProgram, type PathPoint } from './model';
 import { compPathSegments, ncCompPath, type CompPathOptions, type NcCompPath } from './comp';
+import { dirTicks } from './tooldir';
 import { MeshAccum, TOOL_COLORS, cylinderAxes, rampColor, type TriRange } from './mesh';
 import { drillByTool, pathPolyline, type MprEdgeOp, type MprHole, type MprOperation, type MprPart, type MprWorkpiece, type PanelFace, type PrismArcs } from './mpr';
 
@@ -54,6 +55,7 @@ export interface NcCompRunMeta {
 const RAPID_COLOR: Rgba = [0.55, 0.55, 0.6, 1];
 const MACHINE_COLOR: Rgba = [0.85, 0.6, 0.25, 1];
 const COMP_COLOR: Rgba = [0.95, 0.3, 0.75, 1];
+const DIR_COLOR: Rgba = [0.1, 0.62, 0.66, 1];
 const AXIS_COLOR: Rgba = [0.45, 0.6, 0.85, 1];
 const STOCK_COLOR: Rgba = [0.85, 0.72, 0.5, 0.22];
 const HOLE_COLOR: Rgba = [0.9, 0.2, 0.1, 1];
@@ -373,6 +375,9 @@ export function ncToScene(p: NcProgram, opts: NcSceneOptions = {}): Scene3d {
       lines.push({ id: 'nc-comp', name, positions: q, color: COMP_COLOR, group: '보정 경로', segmentIds: seg.ids, width: 2 });
     }
   }
+  // 578차: 벡터로 적은 공구 방향 — 절삭 길을 따라 짧은 선(공구 끝 → 자루). 고르기·측정·화면 맞춤에서 뺀다(app.ts applyDoc)
+  const ticks = p.dirs && dirTicks(p, [ox, oy, oz]);
+  if (ticks) lines.push({ id: 'tool-dir', name: '공구 축 방향', positions: ticks.positions, color: DIR_COLOR, group: '공구 축 방향', segmentIds: ticks.ids, width: 1.5, fit: false });
   // 251차: 여기까지의 선분 묶음(급속·기계 쪽 추정·공구별 이송·드릴·보정 경로)은 묶음 원점 기준 좌표다(아래 회전축 보조선은 세계 좌표 그대로)
   if (O) for (const l of lines) l.origin = O;
   // 선반: 회전축(Z) 표시 — 범위 둘레로 늘인 보조선이라 Scene3d.bounds처럼 화면 맞춤에서도 뺀다(70차 — 숨김과 상관없이 같은 맞춤)
@@ -662,6 +667,8 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
   const points: PointSet3d[] = [];
   const box = emptyBox();
   const wp = part.workpiece;
+  // 578차: 머리가 적은 판 재료(MPR 머리의 …MATERIAL, PGI material, KDT XML …Material — 글 그대로)
+  const material = Object.entries(part.header).find(([k, v]) => /material$/i.test(k) && v.trim())?.[1].trim();
   const snap = opts.onSnapTable ? new SnapTableBuilder() : null;
   if (wp) {
     const acc = new MeshAccum();
@@ -896,6 +903,7 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
       version: part.version,
       units: part.units,
       workpiece: wp,
+      ...(material ? { material } : {}),
       lineCount: part.lines.length,
       tools: [...new Set(part.operations.map((o) => o.tool).filter((t): t is number => t !== undefined))].map((t) => ({ number: t, color: toolColor(t) })),
       operations: part.operations.map((o, i) => ({
@@ -912,8 +920,8 @@ export function mprToScene(part: MprPart, opts: MprSceneOptions = {}): Scene3d {
         holeCount: 'holes' in o ? o.holes.length : undefined,
         // 573차: MPR 가공 이름은 파일 글이라 옆면·아랫면 구멍이 어느 면의 것인지 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
         ...(part.format === 'mpr' ? sideOf(o) : o.face ? { face: o.face } : {}),
-        // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다(PGI·XML은 앱이 지은 이름에 이미 있다)
-        ...(part.format === 'mpr' && (o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
+        // 564차: MPR 가공 이름은 파일 글이라 홈 폭·포켓 크기가 어디에도 없었다. 578차: PGI·XML도(이름에는 있지만 작업 시트와 가공 표 CSV의 크기 칸이 비었다)
+        ...((o.kind === 'groove' || o.kind === 'pocket') && !o.diameter ? { width: o.width, length: o.length } : {}),
         // 565차: 판을 뚫는 가공(세 형식이 같은 잣대 — 전에는 판 두께 18에 「깊이 23」만 보였다)과 윤곽 길이
         ...(passesBoard(o, wp?.thickness ?? 0) ? { through: true } : {}),
         ...(o.kind === 'contour' && o.path ? { length: pathLength(o.path) } : {}),

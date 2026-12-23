@@ -6,12 +6,13 @@
  * FUNCTION TCPM·공구 축이 X·Y인 TOOL CALL). 주석 안의 낱말은 보지 않는다.
  * 판재 형식(MPR·PGI·XML)은 해석 워커가 만든 재료(src/sim/panel.ts)로 윗면 가공만 시뮬레이션한다 — 재료가 없거나 윗면 가공이 없으면 알린다.
  */
-import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_FEED, type NcTool } from '../model';
+import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_FEED, type NcDirs, type NcTool } from '../model';
+import { tiltedCuts } from '../tooldir';
 import type { PanelSimSource } from './panel';
 import type { SimHits } from './protocol';
 import { bodySeen, resolveTool, fileTool, toolBodies, toolHintsFromSource, type SimToolRow, type SimToolTable } from './tool';
 
-export type SimBlockCode = 'panel' | 'panel-none' | 'lathe' | 'rotary' | 'tilt' | 'tool-axis' | 'no-cut';
+export type SimBlockCode = 'panel' | 'panel-none' | 'lathe' | 'rotary' | 'tilt' | 'vector' | 'tool-axis' | 'no-cut';
 
 /** 시뮬레이션하지 않는 까닭 */
 export interface SimBlock {
@@ -20,6 +21,8 @@ export interface SimBlock {
   token?: string;
   /** 찾은 줄(0부터, 모르면 -1) */
   line: number;
+  /** 578차: 벡터로 적은 방향으로 공구가 기운 절삭 이동 수(있을 때만) */
+  tilted?: number;
 }
 
 /** 까닭 → 화면 글(사전에 같은 글이 있다) */
@@ -29,6 +32,7 @@ export const SIM_BLOCK_TEXT: Record<SimBlockCode, string> = {
   lathe: '선반 프로그램은 시뮬레이션하지 않습니다.',
   rotary: '회전축(A·B·C)을 쓰는 프로그램은 시뮬레이션하지 않습니다(4·5축).',
   tilt: '기울인 작업 평면·공구 끝점 제어(5축)가 있어 시뮬레이션하지 않습니다.',
+  vector: '공구를 기울여 깎는 이동이 있어 시뮬레이션하지 않습니다(똑바로 선 공구로만 셈합니다).',
   'tool-axis': '공구 축이 Z가 아닌 공구 호출이 있어 시뮬레이션하지 않습니다.',
   'no-cut': '절삭 이동(이송·원호·드릴)이 없어 시뮬레이션할 것이 없습니다.',
 };
@@ -52,14 +56,23 @@ function lineOf(text: string, index: number): number {
 }
 
 /**
- * 시뮬레이션할 수 있는지(되면 null). text는 프로그램 글(없으면 글 검사를 건너뛴다)
+ * 시뮬레이션할 수 있는지(되면 null). text는 프로그램 글(없으면 글 검사를 건너뛴다).
+ * 578차: 벡터로 적은 공구 방향(dirs)으로 기운 절삭 이동이 있으면 — TRAORI·M128을 다른 파일이나 기계 매크로가 켜는 프로그램은 똑바로 선 공구로 깎아 틀린 모양을 그렸다
  */
-export function simBlocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; text: string | null; hasCut: boolean }): SimBlock | null {
+export function simBlocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; text: string | null; hasCut: boolean; dirs?: NcDirs; moves?: SimMoveData & { line: ArrayLike<number> } }): SimBlock | null {
+  const { dirs, moves } = input;
+  const t = dirs && moves && tiltedCuts(dirs, moves);
+  const b = blocker(input);
+  if (!t?.count) return b ?? (t && t.unknown >= 0 ? { code: 'rotary', line: moves!.line[t.unknown]! } : null);
+  return { ...(b ?? { code: 'vector', line: moves!.line[t.first]! }), tilted: t.count };
+}
+
+function blocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; text: string | null; hasCut: boolean }): SimBlock | null {
   if (input.kind !== 'gcode' && input.kind !== 'heidenhain') return { code: 'panel', line: -1 };
   if (input.lathe) return { code: 'lathe', line: -1 };
-  if (input.rotaryAxes) return { code: 'rotary', line: -1 };
+  const heid = input.kind === 'heidenhain';
+  if (input.rotaryAxes && !heid) return { code: 'rotary', line: -1 };
   if (input.text) {
-    const heid = input.kind === 'heidenhain';
     const t = blankComments(input.text, true);
     const tilt = (heid ? HEID_TILT : GCODE_TILT).exec(t);
     if (tilt) return { code: 'tilt', token: tilt[1]!.replace(/\s+/g, ' ').toUpperCase(), line: lineOf(t, tilt.index) };
@@ -68,6 +81,8 @@ export function simBlocker(input: { kind: string; lathe: boolean; rotaryAxes: bo
       if (ax) return { code: 'tool-axis', token: ax[0].trim().replace(/\s+/g, ' ').toUpperCase(), line: lineOf(t, ax.index + (ax[0].length - ax[0].trimStart().length)) };
     }
   }
+  // 578차: Heidenhain은 줄을 짚어 주는 위의 까닭(PLANE·M128)이 먼저다
+  if (input.rotaryAxes) return { code: 'rotary', line: -1 };
   if (!input.hasCut) return { code: 'no-cut', line: -1 };
   return null;
 }

@@ -96,7 +96,7 @@ const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
 const PATTERN_MAX = 100_000;
 /** LN을 그린 꼴(577차). 견주기는 이 줄에서 견주지 못한 것(법선)만 글로 견준다 — compare.ts unreadLines */
-const LN_NOTE = 'LN의 3차원 공구 보정(법선·델타 값)과 공구 방향은 그리지 않고 끝점까지 직선으로 그림';
+const LN_NOTE = 'LN의 3차원 공구 보정(법선·델타 값)은 셈하지 않고 끝점까지 직선으로 그림';
 /** PATTERN DEF 요소의 낱말 이름(405차 — 긴 것부터: 낱말이 어느 이름인지 가장 긴 이름으로 가린다) */
 const PATTERN_WORDS = ['NUMX', 'NUMY', 'START', 'STEP', 'ROTX', 'ROTY', 'NUM', 'ROT', 'IX', 'IY', 'IZ', 'DX', 'DY', 'D', 'X', 'Y', 'Z'];
 /** CYCL CALL에서 밀링 길을 만드는 사이클 */
@@ -2177,19 +2177,21 @@ class HRunner extends NcEmitter {
   /** 낱말에서 좌표 읽기(I 증분, Q 변수, 원점 이동 반영). 주어지지 않은 축은 undefined */
   private coords(T: string[], line: number): (number | undefined)[] {
     const out: (number | undefined)[] = [undefined, undefined, undefined];
+    let rot = false;
     for (const w of T.slice(1)) {
       const m = /^(I?)([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
       if (!m || m[3] === '') {
         // 391차: 축 낱말 꼴(X+…·IY+…·Z1E1)인데 값을 읽지 못하면(지수 글·글자·쉼표 소수) 그 축만 경고 없이 빠졌다 — 지금처럼 빼고 그리되 알린다
         // (지수 글을 받을지는 388차 BLK FORM처럼 결정 거리). 축 글자만 있는 낱말(m[3] === '')은 그대로 둔다
         if (!m && /^I?[XYZ][-+\d.]/i.test(w)) this.w.add(`좌표 낱말 '${w}'을(를) 읽지 못해 그 축은 빼고 그림`, line);
+        rot ||= !m && /^I?[ABC]/i.test(w);
         continue;
       }
       const a = AXES.indexOf(m[2]!.toUpperCase());
       const v = this.value(m[3]!);
       out[a] = m[1] ? this.pos[a]! + v : v + this.shift[a]!;
     }
-    if (this.turnLog) {
+    if (rot) {
       const t: (number | undefined)[] = [undefined, undefined, undefined];
       for (const w of T.slice(1)) {
         const m = /^(I?)([ABC])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
@@ -2197,15 +2199,17 @@ class HRunner extends NcEmitter {
         const k = 'ABC'.indexOf(m[2]!.toUpperCase());
         t[k] = this.value(m[3]!) + (m[1] ? this.turnAt[k]! : 0);
       }
-      if (t.some((v) => v !== undefined)) this.logTurn(t);
-      if (T[0]!.toUpperCase() === 'LN') {
-        const d = [0, 0, 0];
-        for (const w of T.slice(1)) {
-          const m = /^T([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
-          if (m?.[2]) d[AXES.indexOf(m[1]!.toUpperCase())] = this.value(m[2]);
-        }
-        this.logDir(d);
+      if (t.some((v) => v !== undefined)) this.logTurn(t, line);
+      // 578차: 0도가 아닌 각으로 돈 프로그램은 G-code처럼 회전축을 쓴 것이다 — 전에는 PLANE·M128 없이 `L A+90`으로 돌려 깎는 프로그램을 깎기가 똑바로 선 채 깎았다
+      if (t.some((v) => v)) this.sawRotary = true;
+    }
+    if (T[0]!.toUpperCase() === 'LN') {
+      const d = [0, 0, 0];
+      for (const w of T.slice(1)) {
+        const m = /^T([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
+        if (m?.[2]) d[AXES.indexOf(m[1]!.toUpperCase())] = this.value(m[2]);
       }
+      this.logDir(d, line, this.outXf);
     }
     return out;
   }

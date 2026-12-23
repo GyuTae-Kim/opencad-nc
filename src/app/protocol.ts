@@ -9,7 +9,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcBentArcs, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
+import type { NcBentArcs, NcDirs, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
 import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
@@ -103,6 +103,8 @@ export interface NcPayload {
   hLengths?: number[];
   /** 회전축 낱말(model.ts NcProgram.turns — NcOpenOptions.turns로 읽을 때만) */
   turns?: Float64Array;
+  /** 공구 방향 벡터가 있을 때만(model.ts NcProgram.dirs) */
+  dirs?: NcDirs;
   /** 호 표(중심·평면·중심각) */
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   /** 이동마다 끝난 시각(초, 누적) */

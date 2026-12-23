@@ -112,7 +112,8 @@ const REF_SITES = [
   'url-dialog.ts aria-labelledby 1',
 ];
 /** [파일 수] — DOM id를 만드는 자리(`id: '…'`·`id: \`…\``·`id: who …`·`{ id }`·`x.id = …`) */
-const ID_SITES = ['app.ts 4', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3', 'url-dialog.ts 5'];
+// 578차: 여러 장 견주기의 상태 글도 id가 cmp-status다(견주기 탭은 한 번에 하나만 그린다)
+const ID_SITES = ['app.ts 4', 'compare-panel.ts 1', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3', 'url-dialog.ts 5'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 
@@ -341,11 +342,11 @@ afterAll(() => {
 });
 
 describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①~⑥', () => {
-  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 28이 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
+  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 29가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([27, 28]);
+    expect([sum(refs), sum(ids)]).toEqual([27, 29]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {
