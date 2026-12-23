@@ -1182,7 +1182,7 @@ class SiemensRunner extends Runner {
   private cycle800(a: (number | undefined)[], tc: string | undefined, line: number): void {
     if (a.length === 0) {
       this.swivel = null;
-      this.setSwivel(null);
+      this.setPlane(null, false);
       this.setFrame(this.frame);
       return;
     }
@@ -1201,8 +1201,11 @@ class SiemensRunner extends Runner {
         }
       } else if (kind === 1 && this.plane === 0) r = composeAffine(rotAxis(2, v(7)), rotAxis(1, v(8)));
     }
+    // 580차: _DIR이 0이 아니면 회전축을 돌려 공구가 새 평면의 Z로 선다(0 = 셈만 — 3-112·3-113쪽). 적지 않았거나 _ST 만의 자리(돌리지 않음)를 쓴 꼴은 모른다고 본다(정한 것)
+    const turn = a[13] === 0 ? false : a[13] === undefined || Math.floor(st / 10000) % 10 ? null : true;
     if (!r) {
       this.w.add('CYCLE800 기울인 평면은 지원하지 않음(변환 없이 그림)', line);
+      if (tc !== '0') this.setPlane(undefined, turn && null);
       return;
     }
     const s = this.scale;
@@ -1210,7 +1213,9 @@ class SiemensRunner extends Runner {
     // 더하기 = 앞 스윙 프레임 · 그 사이 프로그램 프레임 · 새 몫, 새 = 새 몫만. 프로그램 프레임은 어느 쪽이든 지운다
     const prev = st % 10 === 1 ? (this.swivel && this.frame ? composeAffine(this.swivel, this.frame) : (this.swivel ?? this.frame)) : null;
     this.swivel = prev ? composeAffine(prev, m) : m;
-    this.setSwivel(this.swivel);
+    // G18·G19의 공구 축은 Z가 아니라 법선을 읽지 않는다
+    if (this.plane) this.setPlane(undefined, turn && null);
+    else this.setPlane(this.swivel, turn);
     this.setFrame(null);
     this.w.add('CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음', line);
   }

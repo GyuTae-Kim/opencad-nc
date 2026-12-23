@@ -25,7 +25,7 @@ const SITES: readonly Site[] = [
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
   { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
   { file: 'app/compare-ui.ts', call: 'left.findIndex(([lb]) => plain && plainLine(', why: '견주기에서 글이 같은 줄 찾기(576차) — 없으면 까닭 줄이 없음' },
-  { file: 'app/compare-panel.ts', call: 'list.findIndex((r) => r.b === this.files[0])', why: '판 여러 장 견주기 — 지금 보는 판의 차례(578차 — 없으면 첫 판부터)' },
+  { file: 'app/compare-set.ts', call: 'list.findIndex((r) => r.b[0] === now)', why: '판·프로그램 여러 개 견주기 — 지금 보는 것의 차례(578차 — 없으면 첫 것부터)' },
   { file: 'app/panel.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
   { file: 'app/app.ts', call: '[...this.recentList.children].findIndex((li) => li.contains(document.activeElement))', why: '최근 목록 초점 자리' },
   { file: 'app/app.ts', call: 'this.recentMetas.findIndex(([, e]) => e.id === id)', why: '최근 목록 초점 옮기기' },

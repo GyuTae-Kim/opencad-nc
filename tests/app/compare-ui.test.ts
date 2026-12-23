@@ -151,10 +151,13 @@ function choose(text: string, name = 'b.nc', by = '다른 프로그램과 견주
   chooseAll([[name, text]], by);
 }
 /** 여러 파일을 한꺼번에 */
-function chooseAll(files: [string, string][], by = '다른 프로그램과 견주기…'): void {
+function chooseAll(files: [string, string][], by?: string): void {
+  pickAll(files.map(([name, text]) => fileOf(name, text)), by);
+}
+function pickAll(files: File[], by = '다른 프로그램과 견주기…'): void {
   button(by)!.click();
   const input = body().querySelector<HTMLInputElement>('input[type=file]')!;
-  Object.defineProperty(input, 'files', { value: files.map(([name, text]) => fileOf(name, text)) });
+  Object.defineProperty(input, 'files', { value: files });
   input.dispatchEvent(new Event('change'));
 }
 function fileOf(name: string, text: string): File {
@@ -432,6 +435,120 @@ describe('578차 여러 파일 작업 견주기', () => {
     expect(rowsOf('견주기')![1]).toBe('견준 파일 job-v2.nc');
     expect(rowsOf('파일')).toEqual(['연 문서에만 있는 파일 o1002.nc', '견준 파일에만 있는 파일 o1003.nc', '이동이 없는 파일 spare.nc', '경로가 같은 파일 1']);
     expect(body().textContent).toContain('잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): note.mpr');
+  });
+});
+
+describe('580차 폴더째 견주기(독립한 프로그램 여러 개)', () => {
+  const prog = (o: number, y: number, ...calls: string[]): string => ['%', `O${o}`, 'G21 G90 G17 G54', 'T1 M6', 'S1000 M3', `G0 X0 Y${y} Z5.`, 'G1 Z-1. F100', `X50. F${400 + o}`, 'G0 Z5.', ...calls, 'M30', '%'].join('\n');
+  const sub = (o: number, x: number): string => [`O${o}`, `G0 X${x} Y5.`, 'G1 Z-2. F200', 'G0 Z5.', 'M99'].join('\n');
+  const OLD: [string, string][] = [['op10.nc', prog(1, 10, 'M98 P1001')], ['op20.nc', prog(2, 20)], ['op30.nc', prog(3, 30, 'M98 P1001')], ['op40.nc', prog(4, 40)], ['o1001.nc', sub(1001, 5)], ['old.nc', prog(5, 50)]];
+  const NEW: [string, string][] = [['OP20.NC', prog(2, 25)], ['op10.nc', prog(1, 10, 'M98 P1001')], ['op30.nc', prog(3, 30, 'M98 P1001').replace('G0 X0', '(NEW)\nG0 X0')], ['op40.nc', prog(4, 40)], ['o1001.nc', sub(1001, 5)], ['new.nc', prog(6, 60)]];
+  // jsdom의 File에는 arrayBuffer가 없다(연 작업에서 나눈 파일을 새로 열 때)
+  let bare = false;
+  beforeEach(() => {
+    bare = !('arrayBuffer' in File.prototype);
+    if (bare)
+      Object.defineProperty(File.prototype, 'arrayBuffer', {
+        configurable: true,
+        value(this: File) {
+          return new Promise((done) => {
+            const r = new FileReader();
+            r.onload = () => done(r.result);
+            r.readAsArrayBuffer(this);
+          });
+        },
+      });
+  });
+  afterEach(() => {
+    if (bare) delete (File.prototype as Partial<File>).arrayBuffer;
+  });
+  async function openAll(files: [string, string][]): Promise<NcViewerApp> {
+    document.body.innerHTML = '<div id="app"></div>';
+    const app = new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
+    if (!(await app.openFiles(files.map(([n, t]) => fileOf(n, t))))) throw new Error(window.opencadApp!.state.error ?? '열지 못함');
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => body().querySelector('.prop-group'));
+    fake.state.opened = [];
+    return app;
+  }
+
+  it('두 폴더의 파일을 프로그램마다 짝지어 다른 것만 추리고, 줄을 누르면 그 묶음만 열어 견준다', async () => {
+    const app = await openAll(OLD);
+    chooseAll(NEW);
+    await until(() => status().startsWith('다른 프로그램'));
+    expect([status(), rowsOf('여러 프로그램 견주기'), rowsOf('다른 프로그램'), rowsOf('짝이 없는 파일')]).toEqual([
+      '다른 프로그램 1개 · 같은 프로그램 3개 · 짝이 없는 파일 2개',
+      ['바꾸기 전 파일 6개', '바뀐 뒤 파일 6개'],
+      ['op20.nc차이 1곳'],
+      ['바꾸기 전에만 old.nc', '바뀐 뒤에만 new.nc'],
+    ]);
+    // 부프로그램은 부르는 쪽과 함께 읽고, 글이 같은 op10·op40은 읽지 않는다
+    expect(fake.state.opened).toEqual(['op20.nc', 'OP20.NC', 'op30.nc + o1001.nc', 'op30.nc + o1001.nc']);
+    // 여럿이 부르는 부프로그램이 바뀌면 부르는 프로그램마다 다르다
+    chooseAll(NEW.map(([n, t]) => [n, n === 'o1001.nc' ? sub(1001, 9) : t]), '바뀐 뒤 파일 고르기');
+    await until(() => status().startsWith('다른 프로그램 3'));
+    expect(rowsOf('다른 프로그램')!.map((t) => t.split('차이')[0])).toEqual(['op10.nc', 'op20.nc', 'op30.nc']);
+    body().querySelectorAll<HTMLButtonElement>('.warn-item')[0]!.click();
+    await until(() => status().startsWith('차이'));
+    expect([app.doc!.name, app.doc!.job!.files, rowsOf('견주기')!.slice(0, 2)]).toEqual(['op10.nc', ['op10.nc', 'o1001.nc'], ['연 문서 op10.nc', '견준 파일 op10.nc']]);
+    expect(rowsOf('파일')).toEqual([expect.stringMatching(/^o1001\.nc 빠진 이동/), '경로가 같은 파일 1']);
+    button('다음 다른 프로그램')!.click();
+    await until(() => app.doc!.name === 'op20.nc' && status().startsWith('차이'));
+    expect([app.doc!.job, status()]).toEqual([null, '차이 1곳']);
+    fake.state.opened = [];
+    button('프로그램 목록으로')!.click();
+    expect([status(), fake.state.opened]).toEqual(['다른 프로그램 3개 · 같은 프로그램 1개 · 짝이 없는 파일 2개', []]);
+    button('견주기 끄기')!.click();
+    expect([tabs().includes('견주기'), app.doc!.compare]).toEqual([false, undefined]);
+  });
+
+  it('한쪽에서만 불리는 파일도, 주 프로그램 이름이 바뀌어 짝을 잃은 부프로그램도 제 줄로 견준다. 부르는 프로그램이 없거나 이동이 없으면 그렇다고 한다', async () => {
+    await openAll([['a.nc', prog(1, 10, 'M98 P1001')], ['b.nc', prog(2, 20, 'M98 P1002')], ['o1001.nc', sub(1001, 5)], ['o1002.nc', sub(1002, 5)], ['c.nc', prog(3, 30)], ['e.nc', 'O7\n#1=2\nM30']]);
+    chooseAll([['a2.nc', prog(1, 10, 'M98 P1001')], ['b.nc', prog(2, 20)], ['o1001.nc', sub(1001, 9)], ['o1002.nc', sub(1002, 8)], ['c.nc', prog(3, 30, 'M98 P77')], ['e.nc', 'O7\n#1=3\nM30']]);
+    await until(() => status().startsWith('다른 프로그램'));
+    expect(status()).toBe('다른 프로그램 4개 · 같은 프로그램 0개 · 견주지 못한 파일 1개 · 짝이 없는 파일 2개');
+    expect(rowsOf('다른 프로그램')).toEqual([expect.stringMatching(/^b\.nc차이 \d+곳$/), expect.stringMatching(/^o1001\.nc차이 \d+곳$/), expect.stringMatching(/^o1002\.nc차이 \d+곳$/), 'c.nc읽은 길은 같습니다. 견주지 못한 부분이 있습니다.']);
+    expect([rowsOf('견주지 못한 파일'), rowsOf('짝이 없는 파일')]).toEqual([['e.nc: 이 설정으로는 그릴 공구 경로가 없습니다.'], ['바꾸기 전에만 a.nc', '바뀐 뒤에만 a2.nc']]);
+  });
+
+  it('파일 하나만 열었어도 여러 프로그램을 고르면 묶음으로 견주고, 그 문서의 줄은 다시 열지 않는다. 처음 문서의 읽기 설정으로 읽고 연다', async () => {
+    const app = await openDoc(prog(2, 20), 'op20.nc');
+    await app.reparse({ units: 'inch' });
+    fake.state.opened = [];
+    chooseAll(NEW);
+    await until(() => status().startsWith('다른 프로그램'));
+    expect(status()).toBe('다른 프로그램 1개 · 같은 프로그램 0개 · 짝이 없는 파일 5개');
+    fake.state.opened = [];
+    body().querySelector<HTMLButtonElement>('.warn-item')!.click();
+    await until(() => status() === '차이 1곳');
+    expect(fake.state.opened).toEqual(['OP20.NC']);
+    button('프로그램 목록으로')!.click();
+    chooseAll(OLD, '바꾸기 전 파일 고르기');
+    await until(() => status().includes('같은 프로그램 3'));
+    body().querySelector<HTMLButtonElement>('.warn-item')!.click();
+    await until(() => status() === '차이 1곳');
+    expect([app.doc!.name, app.doc!.ncOptions.units]).toEqual(['op20.nc', 'inch']);
+  });
+
+  it('견주는 사이 그만두면 남은 파일을 읽지 않고 결과도 붙지 않는다(가르는 동안에도)', async () => {
+    await openAll(OLD);
+    let go = (): void => {};
+    fake.state.hold = new Promise<void>((r) => (go = r));
+    const slow = new File([''], 'op10.nc');
+    Object.defineProperty(slow, 'arrayBuffer', { value: () => fake.state.hold!.then(() => bytes('O1')) });
+    pickAll([slow, fileOf('op20.nc', 'O2\nM30')]);
+    await until(() => status() === '파일을 프로그램마다 가르는 중');
+    button('그만두기')!.click();
+    expect([tabs().includes('견주기'), fake.state.opened]).toEqual([false, []]);
+    chooseAll(NEW);
+    await until(() => status() === '견주는 중 2 / 4');
+    await new Promise((r) => setTimeout(r));
+    expect(fake.state.opened).toEqual(['op20.nc']);
+    button('그만두기')!.click();
+    go();
+    await new Promise((r) => setTimeout(r));
+    expect([tabs().includes('견주기'), fake.state.opened]).toEqual([false, ['op20.nc']]);
   });
 });
 

@@ -83,16 +83,16 @@ describe('이동마다의 공구 방향', () => {
     expect([10, 20, 30].map((x) => at(g52, x))).toEqual([r4(0, -0.5, c(30)), null, r4(0, -0.5, c(30))]);
   });
 
-  it('기울인 작업 평면(G68.2·CYCLE800·PLANE)은 컨트롤러가 축을 돌려 모르고, 각을 다시 적으면 안다. 각이 모두 0인 평면은 똑바로 선다', () => {
+  it('기울인 작업 평면(G68.2·CYCLE800·PLANE)에 맞춘 공구는 평면의 법선으로 서고(580차 — 전에는 모름), 각을 다시 적으면 그 각을 따른다. 각이 모두 0인 평면은 똑바로 선다', () => {
     const nc = fanuc('table-AC', 'G1 X10. F500', 'G68.2 X0. Y0. Z0. I0. J30. K0.', 'G53.1', 'X20.', 'G69', 'G0 A0. C0.', 'G1 X30.', 'G43.4 H1', 'X40. A30.');
     // 기운 평면 안의 X20은 화면에서도 X20이다(I0 J30 = X 둘레)
-    expect([10, 20, 30, 40].map((x) => at(nc, x))).toEqual([[0, 0, 1], null, [0, 0, 1], r4(0, -0.5, c(30))]);
-    expect(moveState(nc, to(nc, 20), 'mm')!.motion).toContain('공구 축 방향 모름(기울인 작업 평면)');
+    expect([10, 20, 30, 40].map((x) => at(nc, x))).toEqual([[0, 0, 1], r4(0, -0.5, c(30)), [0, 0, 1], r4(0, -0.5, c(30))]);
+    expect(moveState(nc, to(nc, 20), 'mm')!.motion).toContain('공구 기움 30°');
     const swivel = 'CYCLE800(0,"T",0,57,0,0,0,30,0,0,0,0,0,1)';
     const si = sinu('table-AC', swivel, 'G1 X10 F500', 'CYCLE800(0,"T",0,57,0,0,0,0,0,0,0,0,0,1)', 'X20', 'TRAORI', 'X30 A=30 C=0');
-    expect([10, 20, 30].map((x) => at(si, x))).toEqual([null, [0, 0, 1], r4(0, -0.5, c(30))]);
+    expect([10, 20, 30].map((x) => at(si, x))).toEqual([r4(0, -0.5, c(30)), [0, 0, 1], r4(0, -0.5, c(30))]);
     const h = heid('table-AC', '3 PLANE SPATIAL SPA+30 SPB+0 SPC+0 STAY', '4 L A+Q120 C+Q122 R0 FMAX', '5 L X+10 F500', '6 PLANE RESET STAY', '7 L A+0 C+0 R0 FMAX', '8 L X+20', '9 L X+30 A+30 M128');
-    expect([10, 20, 30].map((x) => at(h, x))).toEqual([null, [0, 0, 1], r4(0, -0.5, c(30))]);
+    expect([10, 20, 30].map((x) => at(h, x))).toEqual([r4(0, -0.5, c(30)), [0, 0, 1], r4(0, -0.5, c(30))]);
   });
 
   it('Heidenhain: M128은 그 블록부터, M129는 그 블록 뒤에. FUNCTION TCPM은 PATHCTRL VECTOR면 두 방향의 평면으로 잇고 AXIS SPAT은 모른다', () => {

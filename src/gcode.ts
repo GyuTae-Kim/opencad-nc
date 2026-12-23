@@ -2283,9 +2283,11 @@ export class Runner extends NcEmitter {
   /**
    * G68.2(Fanuc)·G268(Haas) 기울인 작업 평면: X·Y·Z = 피처 좌표계 원점(지금 프로그램 좌표), I·J·K = 오일러 각(도).
    * P0(기본)·Haas Q313 = Z-X-Z, Fanuc P1·Haas Q123 = X-Y-Z(고정 축 롤·피치·요). 그 밖은 경고하고 변환 없이.
-   * 이후 블록의 좌표(원호·고정 사이클 포함)는 이 평면에서 읽는다. G69로 끈다
+   * 이후 블록의 좌표(원호·고정 사이클 포함)는 이 평면에서 읽는다. G69로 끈다.
+   * 580차: 이 블록은 회전축을 돌리지 않는다 — 공구는 G53.1·G53.6(Haas G253)에서 평면에 맞춰 선다
    */
   protected g682(blk: Block, line: number): void {
+    const align = blk.hasG(531) || blk.hasG(536) || (blk.hasG(2530) && this.dialect === 'haas');
     const o = [0, 1, 2].map((a) => (blk.has[AXIS_LETTER[a]!] ? blk.val[AXIS_LETTER[a]!]! * this.axScale[a]! : 0));
     const ang = [LI, LJ, LK].map((L) => (blk.has[L] ? blk.val[L]! : 0));
     const haas = this.dialect === 'haas';
@@ -2296,12 +2298,14 @@ export class Runner extends NcEmitter {
     else if ((!haas && p === 1) || (haas && q === 123)) r = composeAffine(composeAffine(rotAxis(2, ang[2]!), rotAxis(1, ang[1]!)), rotAxis(0, ang[0]!));
     else {
       this.w.add(`G68.2 꼴(P${p}${haas ? ` Q${q}` : ''})은 지원하지 않음 — 변환 없이 그림`, line);
+      this.setPlane(undefined, align ? null : false);
       return;
     }
     this.tiltXf = composeAffine(translateAffine(o), r);
     // 571차: 좌표가 이미 기운 면 위라 회전축 각으로 또 감지 않는다 — 전에는 A30에서 J30 평면의 구멍이 두 배로 기울었다
     this.holdRot(2, true);
-    this.setSwivel(this.tiltXf);
+    // 580차: 각을 적지 않은 G268은 그때 주축이 보는 쪽의 평면이라 여기서 그린 평면의 법선이 아닐 수 있다
+    this.setPlane(haas && ![LI, LJ, LK].some((L) => blk.has[L]) && !this.stands ? undefined : this.tiltXf, align);
     this.rebuildXf();
   }
 
@@ -2495,21 +2499,33 @@ export class Runner extends NcEmitter {
             this.rotXf = null;
             this.tiltXf = null;
             this.holdRot(2, false);
-            this.setSwivel(null);
             this.rebuildXf();
           }
+          this.setPlane(null, false);
           break;
         case 2690:
           if (this.dialect === 'haas' && this.tiltXf) {
             this.tiltXf = null;
             this.holdRot(2, false);
-            this.setSwivel(null);
             this.rebuildXf();
           }
+          if (this.dialect === 'haas') this.setPlane(null, false);
+          break;
+        case 2530:
+          // 580차: Haas G253 = 주축을 G268 평면에 수직으로(G53.1과 같음 — 전에는 「지원하지 않는 G253」)
+          if (this.dialect !== 'haas') {
+            this.w.add('지원하지 않는 G253', line);
+            if (unknownG < 0) unknownG = g;
+            break;
+          }
+          this.alignTool();
+          break;
+        case 532:
           break;
         case 531:
-        case 532:
-          // G53.1·G53.6 공구 축을 기울인 평면에 맞춤 — 공구 끝 경로는 그대로
+        case 536:
+          // G53.1·G53.6 공구 축을 기울인 평면에 맞춤 — 공구 끝 경로는 그대로이고 공구가 평면의 법선으로 선다(580차. 같은 블록의 G68.2는 g682가 함께)
+          this.alignTool();
           break;
         case 530:
           machine = true;
@@ -2830,7 +2846,7 @@ export class Runner extends NcEmitter {
       if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
     }
     // 579차: G43.5는 직선 이동의 I J K가 공구 방향이다(검색 요지 — 빠진 칸의 뜻을 몰라 읽지 않음). 똑바로 선 것처럼 보이지 않게 모른다고 적는다
-    if (this.kin && this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) this.loseDir(line);
+    if ((this.kin || this.dirLog) && this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) this.loseDir(line);
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 
     // 571차: GRBL·LinuxCNC의 G43.1은 적은 축만큼 공구 길이를 바꾸는 것이고 이동이 아니다(「Dynamic Tool length offset, offsets Z end of tool position for subsequent moves」).

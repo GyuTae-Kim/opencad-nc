@@ -70,10 +70,10 @@ export interface PanelHost {
   fitItems(ids: string[]): void;
   setGroupVisible(g: string, on: boolean): void;
   groups(): { name: string; visible: boolean; count: number }[];
-  reparse(opts: NcOpenOptions): void;
+  reparse(opts: NcOpenOptions): void | Promise<void>;
   togglePanel(on?: boolean): void;
-  /** 578차: 파일을 새 문서로 연다(판재 여러 장 견주기 — 다른 판을 눌러 열 때) */
-  openFile?(f: File): Promise<boolean>;
+  /** 578차: 파일을 새 문서로 연다(여러 짝 견주기 — 다른 짝을 눌러 열 때. 580차: 부프로그램까지 여럿) */
+  openFiles?(files: File[]): Promise<boolean>;
   /** 파일 고르기(add = 열린 작업에 더하기) */
   chooseFile(add?: boolean): void;
   /** 기계·읽기 설정(앱 전체, 기억된다) */

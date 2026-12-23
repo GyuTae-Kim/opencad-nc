@@ -495,7 +495,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}panel-info.ts`]: 26,
   [`${A}compare-ui.ts`]: 4,
   // 578차: 여러 장 견주기 — 파일 고르기 단추(둘이 한 줄)·끄기·판 줄·판 목록으로·다음 다른 판(탭을 그릴 때 새로 만든 칸)
-  [`${A}compare-panel.ts`]: 5,
+  // 580차: compare-set.ts로 옮김(프로그램 여러 개와 함께 씀)
+  [`${A}compare-set.ts`]: 5,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19

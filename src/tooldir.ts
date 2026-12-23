@@ -8,6 +8,7 @@
  * - 벡터 뒤에 회전축 각(A·B·C)을 적으면: A·B가 모두 0도면 똑바로 선 것으로, 아니면 기계 구조를 몰라 방향을 모르는 것으로 본다(정한 것). C만 돌면 똑바로 선 공구는 그대로다
  *
  * 579차: 기계 설정에서 5축 기계 구조를 고르면 공구 끝점 제어(G43.4·G234·TRAORI·M128) 동안의 각에서도 방향을 셈한다(kinOf·kinDir).
+ * 580차: 기울인 작업 평면에 공구를 맞추는 프로그램(G53.1·CYCLE800·PLANE … TURN)은 평면의 법선이 공구 방향이라 구조를 몰라도 안다(planeNormal, emitter.ts setPlane).
  */
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, PLANE_AXES, arcLength, type NcDirs, type NcProgram } from './model';
 
@@ -18,6 +19,18 @@ const FLIP = 0.0025;
 
 /** 똑바로 섰는가(+Z) */
 export const isUpright = (v: ArrayLike<number>, o = 0): boolean => v[o + 2]! > 0 && Math.abs(v[o]!) <= SAME && Math.abs(v[o + 1]!) <= SAME;
+
+/** 같은 방향인가(길이 1끼리 — 0 0 0은 어느 것과도 같지 않다) */
+export const sameDir = (v: ArrayLike<number>, w: ArrayLike<number>): boolean =>
+  !!(v[0] || v[1] || v[2]) && !!(w[0] || w[1] || w[2]) && [0, 1, 2].every((k) => Math.abs(v[k]! - w[k]!) <= SAME);
+
+/** 580차: 작업 평면을 놓는 변환 r의 법선(옮긴 Z축, 길이 1). 거울이 든 변환은 공구가 어느 쪽에서 들어가는지 몰라 0 0 0 */
+export function planeNormal(r: ArrayLike<number>): number[] {
+  const [x, y, z] = [r[2]!, r[5]!, r[8]!];
+  const l = Math.hypot(x, y, z);
+  const side = (r[3]! * r[7]! - r[6]! * r[4]!) * x + (r[6]! * r[1]! - r[0]! * r[7]!) * y + (r[0]! * r[4]! - r[3]! * r[1]!) * z;
+  return side > 0 && l > 0 && l < Infinity ? [x / l, y / l, z / l] : [0, 0, 0];
+}
 
 /** Z축에서 기운 각(도, 0 ~ 180) */
 export const tiltOf = (v: ArrayLike<number>): number => (Math.atan2(Math.hypot(v[0]!, v[1]!), v[2]!) * 180) / Math.PI;
@@ -59,8 +72,11 @@ export function kinDir(k: NcKin, a: ArrayLike<number>): number[] {
   return v;
 }
 
-/** 각에서 방향을 정한 기록의 상태(NcDirs.why): 0 각을 고르게 이음 · 1 공구 끝점 제어가 꺼짐 · 2 기울인 작업 평면 · 3 구조로 셈할 수 없는 축 · 4 각을 모름 · 5 두 방향이 놓인 평면으로 이음(PATHCTRL VECTOR) */
-export type DirWhy = 0 | 1 | 2 | 3 | 4 | 5;
+/**
+ * 기록의 상태(NcDirs.why): 0 각을 고르게 이음 · 1 공구 끝점 제어가 꺼짐 · 2 기울인 작업 평면 · 3 구조로 셈할 수 없는 축 · 4 각을 모름 · 5 두 방향이 놓인 평면으로 이음(PATHCTRL VECTOR) ·
+ * 6 평면에 맞춰 도는 블록(580차 — 도는 동안은 모르고 닿은 뒤에 안다)
+ */
+export type DirWhy = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 const NO_ANGLE = [NaN, NaN, NaN];
 
 /** 해석하며 방향을 모은다. 첫 칸은 프로그램 처음의 방향(모르는 방향은 0,0,0). 579차: angle(처음 각)을 주면 기록마다 각과 상태도 적는다 */
@@ -107,13 +123,13 @@ export class DirLog {
   add(move: number, line: number, v: readonly number[], angle: readonly number[] = NO_ANGLE, why: DirWhy = 0): void {
     const k = this.n - 1;
     if (this.stop[k]! > move) this.stop[k] = move;
-    const turned = !!this.ang && (this.why[k] !== why || angle.some((x, a) => !Object.is(x, this.ang![k * 3 + a])));
+    const turned = this.why[k] !== why || (!!this.ang && angle.some((x, a) => !Object.is(x, this.ang![k * 3 + a])));
     if (turned || v.some((x, a) => Math.abs(x - this.dir[k * 3 + a]!) > 1e-6)) this.put(move, line, v, angle, why);
   }
 
-  /** 지금 방향이 똑바로 선 것인가 */
-  get upright(): boolean {
-    return isUpright(this.dir, (this.n - 1) * 3);
+  /** 지금 방향을 모르는가 */
+  get lost(): boolean {
+    return this.dir.subarray((this.n - 1) * 3, this.n * 3).every((x) => !x);
   }
 
   finish(lines: ArrayLike<number>, count: number): NcDirs {
@@ -128,7 +144,8 @@ export class DirLog {
       if (i) while (m < stop && lines[m] === this.line[i]) m++;
       end[i] = m;
     }
-    return { count: n, move, end, dir: this.dir.slice(0, n * 3), ...(this.ang ? { ang: this.ang.slice(0, n * 3), why: this.why.slice(0, n) } : {}) };
+    const why = this.why.slice(0, n);
+    return { count: n, move, end, dir: this.dir.slice(0, n * 3), ...(this.ang ? { ang: this.ang.slice(0, n * 3) } : {}), ...(this.ang || why.some((v) => v) ? { why } : {}) };
   }
 }
 
@@ -165,6 +182,7 @@ function known(d: NcDirs, r: number): number[] | null {
 function dirIn(d: NcDirs, r: number, f: number): readonly number[] | null {
   const to = known(d, r);
   const from = r > 0 ? known(d, r - 1) : null;
+  if (f < 1 && d.why?.[r] === 6) return null;
   if (d.ang && r > 0 && f < 1) {
     // 579차: 두 끝을 각으로 적었으면 각을 고르게 잇는다(축 보간). 끝점 제어가 꺼진 동안은 똑바로 선 자리만 안다
     const a = d.ang.subarray(r * 3 - 3, r * 3 + 3);
@@ -180,7 +198,7 @@ function dirIn(d: NcDirs, r: number, f: number): readonly number[] | null {
   return to && from ? dirMix(from, to, f) : to;
 }
 
-/** 이동 i의 방향을 모르는 까닭(NcDirs.why — 각을 적지 않은 자료면 0) */
+/** 이동 i의 방향을 모르는 까닭(NcDirs.why — 적지 않은 자료면 0) */
 export const dirWhy = (d: NcDirs, i: number): number => d.why?.[recordOf(d, i)] ?? 0;
 
 /** 이동 i를 frac(0 ~ 1)만큼 지났을 때의 공구 방향(모르면 null). time = 이동마다 끝난 시각 */

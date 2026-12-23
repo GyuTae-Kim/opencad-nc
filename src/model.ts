@@ -434,7 +434,10 @@ export interface NcProgram {
    * 값만 바꾸는 G 코드(92·52·10 …)
    */
   turns?: Float64Array;
-  /** 공구 방향 벡터(A3= B3= C3=, LN의 TX TY TZ)가 있거나 5축 기계 구조(machine.axes5)를 고르고 회전축으로 기울였을 때만 — 이동마다의 공구 방향(578·579차, tooldir.ts) */
+  /**
+   * 이동마다의 공구 방향(578·579차, tooldir.ts) — 공구 방향 벡터(A3= B3= C3=, LN의 TX TY TZ)가 있거나, 5축 기계 구조(machine.axes5)를 고르고 회전축으로 기울였거나,
+   * 기울인 작업 평면에 공구를 맞췄을 때만(580차 — G53.1·CYCLE800·PLANE … TURN)
+   */
   dirs?: NcDirs;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
@@ -453,9 +456,10 @@ export interface NcDirs {
   end: Uint32Array;
   /** 블록이 끝났을 때의 방향 xyz(공작물 좌표, 공구 끝 → 자루, 길이 1). 모르면 0, 0, 0 */
   dir: Float32Array;
-  /** 579차: 5축 기계 구조를 고른 때만 — 그 구조와 블록이 끝났을 때의 각 A·B·C(도, 벡터로 정했거나 모르면 NaN)와 상태(tooldir.ts DirWhy) */
+  /** 579차: 5축 기계 구조를 고른 때만 — 그 구조와 블록이 끝났을 때의 각 A·B·C(도, 벡터나 평면으로 정했거나 모르면 NaN) */
   kin?: string;
   ang?: Float64Array;
+  /** 구조를 골랐거나 기울인 작업 평면에 공구를 맞춘 때만(580차) — 기록마다의 상태(tooldir.ts DirWhy) */
   why?: Uint8Array;
 }
 

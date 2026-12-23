@@ -106,6 +106,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/gcode.ts', 2, 'G150 거친 깎기 패스 — 변 차례·패스와 만나는 자리(내부 — 수, 353차)'],
   ['src/lathe-g7x.ts', 4, '선반 사이클(내부 — 수)'],
   ['src/panel-compare.ts', 9, '판재 견주기(577차) — 옮김 후보의 수·거리, 줄 번호, 값 이름 맞춤(내부). 보이는 이름 차례는 한쪽에만 적은 값 이름 하나 — 파일의 영문 이름이라 글자 차례'],
+  ['src/programs.ts', 4, '폴더의 파일을 프로그램마다 가르기 — 파일의 차례 번호(수, 580차)'],
   ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],
   ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],
   ['src/sl.ts', 12, 'SL 사이클 윤곽(내부 — 수, Float64Array 수 차례 하나)'],
