@@ -10,7 +10,7 @@
  * - 나란한 방향(앱이 정한 방향)으로 잠근 선이 원호와 만나는 점·원호 평면을 뚫는 점, 원호 접선으로 잠근 선이 다른 원과 만나는 점은 원 위
  * - 기울여 잠근 선이 판 외곽선 R50 벽을 뚫는 점은 원기둥 위(refineFaceSnap — 22차에 기운 직선도 푼다)
  * - 열린 후보·축이 아닌 선을 다듬지 않으면(0.19.0이 넘기던 것만) 그 밖의 자리 미리 보기는 같다
- * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간(0.7초)으로 기다린다. 커서는 선·경로·면 경계를 정확히 가리키지 않고 몇 화소 옆을 가리킨다.
+ * 머무르기는 코어의 setTimeout(0.5초)이라 그 시계만 넘긴다(clock.ts). 커서는 선·경로·면 경계를 정확히 가리키지 않고 몇 화소 옆을 가리킨다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Viewer3d, type MeasureSnapOptions, type SnapRefineFaceInput, type SnapRefineInput } from 'opencad-viewer3d';
@@ -21,6 +21,7 @@ import { arcCenters, movePointAt } from '../../src/app/snap';
 import { ncSnapOptions, panelSnapOptions } from '../../src/app/refine';
 import { ArcTangents } from '../../src/app/tangent';
 import { MOVE_ARC } from '../../src/model';
+import { DWELL_MS, skip } from './clock';
 import { installCanvasFakes } from './fake-webgl';
 
 let restore: () => void;
@@ -30,7 +31,6 @@ beforeAll(() => {
 afterAll(() => restore());
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 
 // 반지름 25 1/4 원(중심 (0,0), 0° → 90°, 5°씩 18개 현)을 Z 0과 Z −5에서 깎고 (20,15,10)으로 — (20,15)는 36.87°(현 35°→40° 가운데쯤)
@@ -124,9 +124,8 @@ function setup(name: string, text: string, view: 'top' | 'seIso' = 'seIso', twea
     v.renderNow();
     lock.update();
   };
-  const dwell = async (p: readonly number[]): Promise<void> => {
-    hover(p, 1, 1);
-    await wait(700);
+  const dwell = (p: readonly number[]): void => {
+    skip(() => hover(p, 1, 1), DWELL_MS);
     v.renderNow();
   };
   /** 세계 상자(두 구석)가 화면을 채우게 */
@@ -157,7 +156,7 @@ describe('축이 다른 깊이의 곡선을 뚫는 점(코어 0.20.0 열린 교�
   it('두 깊이 원호: 끌어온 Z축이 위·아래 원호를 뚫는 점은 원 위 — "끌어온 점에서 Z축 · 모서리 위"', async () => {
     const w = setup('d.nc', DEPTH);
     const { v, lock } = w;
-    await w.dwell([20, 15, 10]);
+    w.dwell([20, 15, 10]);
     expect(v.measureTrackPoints).toEqual([[20, 15, 10]]);
     w.zoomBox([18, 13, -6], [22, 17, 1]);
     for (const z of [0, -5]) {
@@ -191,7 +190,7 @@ describe('축이 다른 깊이의 곡선을 뚫는 점(코어 0.20.0 열린 교�
     for (const mode of ['first', 'track', 'lock'] as const) {
       const w = setup('h.nc', HELIX);
       const { v, lock } = w;
-      if (mode === 'track') await w.dwell([20, 15, 10]);
+      if (mode === 'track') w.dwell([20, 15, 10]);
       else w.click([20, 15, 10]);
       if (mode === 'lock') lock.arrow('z');
       w.zoomBox([18, 13, ZH - 2], [22, 17, ZH + 2]);
@@ -214,7 +213,7 @@ describe('축이 다른 깊이의 곡선을 뚫는 점(코어 0.20.0 열린 교�
   it('스플라인(G5): 끌어온 Z축이 곡선을 뚫는 점은 곡선 위', async () => {
     const w = setup('s.nc', SPLINE);
     const { v, lock } = w;
-    await w.dwell([6.25, 11.25, 10]);
+    w.dwell([6.25, 11.25, 10]);
     w.zoomBox([5.75, 10.75, -0.5], [6.75, 11.75, 0.5]);
     expect(w.asked([6.25, 11.25, 0])).toEqual([{ kind: 'axisEdge', open: true, axis: 'z' }]);
     const h = v.measureHoverSnap!;

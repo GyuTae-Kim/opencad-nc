@@ -19,6 +19,7 @@ import { MeasureLock } from '../../src/app/measure-lock';
 import { arcCenters } from '../../src/app/snap';
 import { ncSnapOptions } from '../../src/app/refine';
 import { catalogs, translate } from '../../site/i18n.mjs';
+import { DWELL_MS, skip } from './clock';
 import { installCanvasFakes } from './fake-webgl';
 
 let restore: () => void;
@@ -28,7 +29,6 @@ beforeAll(() => {
 afterAll(() => restore());
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 // 1/4 원(중심 (20,20), R = 20√2 — 135°에서 45°로 위를 지남) → (60,40) → 첫 점 (60,45) → 급속 (100,60) → 기운 직선 (120,20)
 const ARC = ['G21 G90 G17', 'G0 X0 Y40 Z0', 'G2 X40 Y40 I20 J-20 F500', 'G1 X60 Y40', 'G1 X60 Y45', 'G0 X100 Y60', 'G1 X120 Y20'].join('\n');
@@ -72,9 +72,8 @@ function setup(name: string, text: string, view: 'top' | 'seIso' = 'top', tweak:
     v.renderNow();
     lock.update();
   };
-  const dwell = async (p: readonly number[]): Promise<void> => {
-    hover(p);
-    await wait(700);
+  const dwell = (p: readonly number[]): void => {
+    skip(() => hover(p), DWELL_MS);
     v.renderNow();
   };
   /** 세계 사각형(XY 두 구석)을 화면에 채운다 */
@@ -132,7 +131,7 @@ describe('첫 점 축과 경로의 교차(코어 0.18.0 axisEdges, 실제 코어
   it('끌어온 축과 원호의 교차(19차 남은 일): 첫 점 전에도 원 위 — "끌어온 점에서 X축 · 모서리 위"', async () => {
     const w = setup('a.nc', ARC);
     const { v, lock } = w;
-    await w.dwell([60.2, 45.1, 0]);
+    w.dwell([60.2, 45.1, 0]);
     expect(v.measureTrackPoints).toEqual([[60, 45, 0]]);
     w.zoomTo([29, 41], [37, 49]);
     w.hover([XA + 0.03, 45.02, 0]);

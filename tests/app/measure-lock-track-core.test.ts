@@ -8,7 +8,7 @@
  * - lockTracks를 끄면(22차와 같은 선택) 같은 자리가 커서를 잠근 선에 내린 자리('X축 방향 · 잠금')이고, 잠그지 않은 미리 보기는 켜고 끈 값이 같다
  * - 판 외곽선 R50 둥근 모서리를 붙잡기 없이 가리키면 삼각형 위가 아니라 원기둥 위 점(앱 refineFaceSnap — 'axisFace'만 받으면 22차처럼 삼각형 위)
  * - 새 이름 21개가 다섯 언어 사전에 있다
- * 머무르기는 코어의 setTimeout(0.5초)이라 횟수가 아니라 시간으로 기다린다(336차: 코어가 점을 기억할 때까지 — 마감 3초 안 조건). 커서는 선·경로 끝을 정확히 가리키지 않고 조금 옆을 가리킨다.
+ * 머무르기는 코어의 setTimeout(0.5초)이라 그 시계만 넘긴다(591차 — clock.ts). 커서는 선·경로 끝을 정확히 가리키지 않고 조금 옆을 가리킨다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Viewer3d, type MeasureSnapOptions, type Scene3d, type SnapRefineFaceInput } from 'opencad-viewer3d';
@@ -19,6 +19,7 @@ import { MeasureLock, snapTip } from '../../src/app/measure-lock';
 import { parseForView } from '../../src/app/payload';
 import { panelSnapOptions } from '../../src/app/refine';
 import { catalogs, translate } from '../../site/i18n.mjs';
+import { DWELL_MS, skip } from './clock';
 import { installCanvasFakes } from './fake-webgl';
 
 let restore: () => void;
@@ -27,7 +28,6 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 // 위에서 본 두 선분 (10,0) → (40,0), (60,30) → (80,30), 높이 5의 선분 (60,30,5) → (80,30,5)(Z 잠금에서 끌어올 점)
 const scene: Scene3d = {
   name: 'lock-track',
@@ -72,12 +72,9 @@ function setup(opts: { lockTracks?: boolean; view?: 'top' | 'seIso' } = {}) {
     v.renderNow();
     lock.update();
   };
-  /** 점 위에 머문다 — 코어 머무르기(0.5초)가 그 점을 기억할 때까지(마감 3초 안 조건 — 336차: 전에는 늘 0.7초 고정) */
-  const dwell = async (p: readonly number[]): Promise<void> => {
-    const n = v.measureTrackPoints.length;
-    hover(p, 1, 1);
-    const end = Date.now() + 3000;
-    while (v.measureTrackPoints.length === n && Date.now() < end) await wait(5);
+  /** 점 위에 0.5초 머문다 — 코어 머무르기 시계만 넘긴다(clock.ts) */
+  const dwell = (p: readonly number[]): void => {
+    skip(() => hover(p, 1, 1), DWELL_MS);
     v.renderNow();
   };
   return { v, lock, hover, click, dwell };
@@ -93,7 +90,7 @@ describe('잠근 선과 끌어온 점의 축이 만나는 점(코어 0.21.0 lock
     const { v, lock } = w;
     w.click(A);
     expect(v.measurePoints[0]).toMatchObject({ point: A, snap: 'endpoint' });
-    await w.dwell(P);
+    w.dwell(P);
     expect(v.measureTrackPoints).toEqual([P]);
     lock.arrow('x');
     expect(lock.lock).toBe('x');
@@ -116,7 +113,7 @@ describe('잠근 선과 끌어온 점의 축이 만나는 점(코어 0.21.0 lock
     const w = setup();
     const { v, lock } = w;
     w.click(A);
-    await w.dwell(P);
+    w.dwell(P);
     lock.arrow('y');
     w.hover([10, 30, 0], -3, 2);
     const h = v.measureHoverSnap!;
@@ -128,7 +125,7 @@ describe('잠근 선과 끌어온 점의 축이 만나는 점(코어 0.21.0 lock
     const w = setup({ view: 'seIso' });
     const { v, lock } = w;
     w.click(A);
-    await w.dwell([60, 30, 5]);
+    w.dwell([60, 30, 5]);
     expect(v.measureTrackPoints).toEqual([[60, 30, 5]]);
     lock.arrow('z');
     w.hover([10, 0, 5], 2, 1);
@@ -145,7 +142,7 @@ describe('잠근 선과 끌어온 점의 축이 만나는 점(코어 0.21.0 lock
       const w = setup({ lockTracks: on });
       const { v, lock } = w;
       w.click(A);
-      await w.dwell(P);
+      w.dwell(P);
       const free: unknown[] = [];
       for (const p of [[60, 0, 0], [30, 0.4, 0], [10, 30, 0], [70, 30.2, 0], [60, 12, 0]]) {
         w.hover(p, 2, -3);

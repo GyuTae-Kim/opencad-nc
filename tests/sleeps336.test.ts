@@ -28,18 +28,13 @@ const DEADLINE = /(?:Date|performance)\.now\(\)/;
 const BIG_MS = 100;
 
 /**
- * (가) 큰 고정 대기 표: 파일 → 시간들(작은 차례). 까닭: 코어 머무르기는 코어 setTimeout 0.5초(measure-*-core — 끌어온 점을 기억하지 않아야 하는 자리·한 번 머무름),
+ * (가) 큰 고정 대기 표: 파일 → 시간들(작은 차례). 까닭:
  * 카메라 움직임 0.32초 끝·없음(camera-tip), 한가한 동안 rAF 0(motion296·308 — 없음은 조건으로 못 기다림), 입력 막힘 재기(inp288 — INP288_MEASURE일 때만 돎).
- * 336차: measure-track-core(마우스·펜 머무르기 다섯 — 손가락 없음 하나만 고정)·measure-lock-track-core(머무르기 다섯)는 코어가 점을 기억할 때까지(조건)로 바꿈
+ * 591차: 코어 머무르기 0.5초(measure-*-core)와 앱이 측정 도구를 기다리는 3초(measure-split)는 그 시계만 넘긴다(tests/app/clock.ts) — 새 시험도 그렇게
  */
 const BIG: Record<string, readonly number[]> = {
   'tests/app/inp288.test.ts': [400, 400],
-  'tests/app/measure-axis-core.test.ts': [700],
   'tests/app/measure-camera-tip-core.test.ts': [600, 600],
-  'tests/app/measure-open-core.test.ts': [700],
-  'tests/app/measure-track-core.test.ts': [700],
-  'tests/app/measure-track-pick-core.test.ts': [700],
-  'tests/app/measure-track-tip-core.test.ts': [700],
   'tests/app/motion296.test.ts': [150],
   'tests/app/motion308.test.ts': [150],
 };
@@ -57,8 +52,8 @@ const LOOPS: Record<string, number> = {
   'tests/app/measure-track-tip-core.test.ts': 1,
   'tests/i18n.test.ts': 1,
 };
-/** (다) 고정 대기 정적 합 예산(ms — 336차 고친 뒤 셈) */
-const SUM_MAX = 7175;
+/** (다) 고정 대기 정적 합 예산(ms — 591차 고친 뒤 셈) */
+const SUM_MAX = 3675;
 
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const code = (p: string): string[] => read(p).split('\n').filter((l) => !COMMENT.test(l));

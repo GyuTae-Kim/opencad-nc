@@ -102,6 +102,7 @@ import { NcViewerApp } from '../../src/app/app';
 import { measureFailText } from '../../src/app/core';
 import { toast } from '../../src/app/dom';
 import { MEASURE_LOADING, statusMeasureHint } from '../../src/app/measure';
+import { skipUntil } from './clock';
 
 const PROGRAM = 'G21 G90 G17\nG0 X0 Y40 Z0\nG2 X40 Y40 I20 J-20 F500\nG1 X60 Y40\nM30\n';
 const buf = (): ArrayBuffer => new TextEncoder().encode(PROGRAM).buffer as ArrayBuffer;
@@ -148,10 +149,10 @@ describe('측정 도구는 문서를 열 때 받는다', () => {
   it('코어 뒤에도 측정 도구가 늦으면 기다리지 않고 연다 — 받는 동안 누르면 눌림·받는 중, 다시 누르면 거두고, 받기는 한 번', async () => {
     fake.ctl.mode = 'hold';
     const { app, btn, status } = makeApp();
-    const t0 = Date.now();
-    expect(await app.openBuffer('arc.nc', buf())).toBe(true);
     // 코어를 받은 뒤 3초까지만 기다린다
-    expect(Date.now() - t0).toBeLessThan(10_000);
+    const opened = await skipUntil(() => app.openBuffer('arc.nc', buf()), 10_000);
+    expect(opened.value).toBe(true);
+    expect(opened.ms).toBeGreaterThanOrEqual(3000);
     expect(app.state().measureTools).toBe(false);
     const calls = fake.ctl.calls;
     btn().click();
