@@ -73,7 +73,6 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/expr.ts', ['GExprEnv', 'MprExprEnv'], PUBLIC],
   ['src/gcode.ts', ['headText'], PUBLIC],
   ['src/index.ts', ['NcParsed'], PUBLIC],
-  ['src/job.ts', ['JobKind'], PUBLIC],
   ['src/lathe-g7x.ts', ['G7xMove', 'C95Kind'], PUBLIC],
   // NcMoves는 544차부터 emitter.ts(stoppedCutLines — 주축이 멈춘 채 한 이송의 공중 접근 가리기)가 쓴다
   ['src/model.ts', ['NcMoveKindName', 'NcArcs'], PUBLIC],

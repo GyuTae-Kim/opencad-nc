@@ -2,7 +2,7 @@
  * 워커 쪽 도움(순수 함수): 들어온 바이트가 NC 프로그램으로 읽을 만한지 보고, 해석 결과를 화면에 보낼 자료로 줄인다.
  * 해석기를 가져오므로 화면 코드(app.ts·panel.ts)에서는 부르지 않는다(워커와 시험만).
  */
-import { combineNcFiles, detectNcFormat, jobFileLines, ncParsedToScene, parseNcFile, splitNcJob, type NcCompPath, type NcFileKind, type NcParseOptions, type PanelSnapTable } from '../index';
+import { chainOf, combineNcFiles, detectNcFormat, jobFileLines, ncParsedToScene, parseNcFile, splitNcJob, type NcCompPath, type NcFileKind, type NcParseOptions, type PanelSnapTable } from '../index';
 import { NC_EXTENSIONS, XML_EXTENSIONS } from '../extensions';
 import { ncLineMoves, ncTimeline, type NcProgram } from '../model';
 import { xmlRootName } from '../xml';
@@ -74,6 +74,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.lathe ? { lathe: true } : {}),
     ...(p.hLengths ? { hLengths: p.hLengths } : {}),
     ...(p.turns ? { turns: p.turns } : {}),
+    ...(p.seams ? { seams: p.seams } : {}),
     ...(p.dirs ? { dirs: p.dirs } : {}),
     ...(p.faces ? { faces: p.faces } : {}),
     source: p.source,
@@ -144,8 +145,11 @@ export function parseForView(
   bytes = fromUtf16(bytes);
   let job: ParseResult['job'];
   // 이미 이은 작업(다시 읽기·최근 문서)이면 파일로 다시 나눈다 — 주 프로그램을 바꾸거나 파일을 더할 때 다시 잇는다
-  const parts = splitNcJob(base, bytes);
-  if (extra.length || (parts && o.jobMain && o.jobMain !== base)) {
+  const chain = chainOf(bytes);
+  if (chain && extra.length) throw new Error('차례로 이은 프로그램에는 파일을 더할 수 없습니다.');
+  const parts = chain ? null : splitNcJob(base, bytes);
+  if (chain) job = { main: base, files: chain.files, starts: chain.starts, skipped: [], chain: chain.heads };
+  else if (extra.length || (parts && o.jobMain && o.jobMain !== base)) {
     // 여러 파일을 한 작업으로: 읽을 수 없는 파일(빈·이진·NC 아님)은 빼고 주 프로그램 뒤에 잇는다
     const bad: string[] = [];
     const named = extra.map((f) => ({ name: f.name.replace(/^.*[\\/]/, ''), bytes: fromUtf16(f.bytes) }));
@@ -167,7 +171,7 @@ export function parseForView(
   const parsed = parseNcFile(base, bytes, parseOptions(check.kind, o));
   progress(0.7, '공구 경로 만드는 중');
   const info = job;
-  if (info) {
+  if (info && !chain) {
     // 파일마다 시작 줄(코드 탭에서 그 파일로 가기): 주 프로그램 0, 그다음은 표지 줄
     const marks = 'part' in parsed ? null : jobFileLines(parsed.program.source);
     info.starts = [0, ...(marks ? [...marks.keys()] : [])].slice(0, info.files.length);

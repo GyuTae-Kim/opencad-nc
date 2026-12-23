@@ -175,6 +175,32 @@ import { DirLog, isUpright, kinDir, kinOf, planeNormal, sameDir, type DirWhy, ty
 
 const UNIT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
+/**
+ * 585차: 차례로 돌리는 프로그램(chain.ts) 사이에 남는 기계의 상태. 이어 받는 것은 공구의 자리·주축의 공구·회전축의 각·작업 원점 값·변수이고,
+ * G90/G91·평면·이송·보정·사이클·G52·G68 같은 모달은 프로그램마다 새로 시작한다(정한 것 — 컨트롤러마다 다르다)
+ */
+export interface NcEnd {
+  inch: boolean;
+  pos: number[];
+  last: number[];
+  known: number;
+  high: number;
+  seenMax: number[];
+  tool: number;
+  turn: number[];
+  ang: number[];
+  /** 공구가 똑바로 섰는가, 0도의 자리를 옮긴 축, 각을 모르는 축, C를 본 적이 있는가 */
+  pose: readonly [boolean, number, number, boolean];
+  /** 해석기마다의 것 */
+  more?: unknown;
+}
+export interface NcCarry {
+  /** 방언·선반을 판별할 글: 이은 글 전체(프로그램마다 따로 판별하면 갈릴 수 있다) */
+  whole: NcSource;
+  /** 앞 프로그램이 끝난 상태(첫 프로그램이면 없음) */
+  end?: NcEnd;
+}
+
 /** 578차: 똑바로 선 공구와 모르는 방향(DirLog) */
 const UPRIGHT = [0, 0, 1];
 const NO_DIR = [0, 0, 0];
@@ -687,6 +713,44 @@ export class NcEmitter {
     }
     this.maxMoves = maxMoves ?? 8_000_000;
     this.mb = new MoveBuilder(this.pos, 1024, this.maxMoves);
+  }
+
+  /** 585차: 앞 프로그램이 끝난 자리에서 이어 간다(해석기 생성자의 끝에서 부른다) */
+  protected resume(s: NcEnd): void {
+    this.pos.set(s.pos);
+    this.known = s.known;
+    this.mb.setLast(s.last[0]!, s.last[1]!, s.last[2]!);
+    this.seenMax = s.seenMax.slice();
+    if (s.high) {
+      this.machHigh = this.machLast = s.high;
+      this.machFix.push(0, s.high);
+    }
+    this.tool = s.tool;
+    for (let k = 0; k < 3; k++) {
+      this.turnAt[k] = s.turn[k]!;
+      this.ang[k] = s.ang[k]!;
+    }
+    this.cAt = s.turn[2]!;
+    // 돌아간 채 끝났으면 다음 프로그램도 그 자세에서 시작한다(각만 받으면 회전축을 적지 않은 프로그램의 이동이 똑바로 선 것이 된다)
+    [this.poseUp, this.axMoved, this.axLost, this.cSeen] = s.pose;
+    this.setPose();
+  }
+
+  /** 585차: 프로그램이 끝난 기계의 상태(build 뒤에) */
+  protected leave(): NcEnd {
+    const { mb } = this;
+    return {
+      inch: this.displayInch,
+      pos: this.outPoint(this.pos),
+      last: [mb.lastX(), mb.lastY(), mb.lastZ()],
+      known: this.known,
+      high: this.machHigh,
+      seenMax: this.seenMax.slice(),
+      tool: this.tool,
+      turn: this.turnAt.slice(),
+      ang: Array.from(this.ang),
+      pose: [this.poseUp, this.axMoved, this.axLost, this.cSeen],
+    };
   }
 
   protected flags(): number {

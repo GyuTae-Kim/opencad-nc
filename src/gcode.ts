@@ -22,7 +22,7 @@
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { arcPoints } from './bounds';
 import { ExprError, GExpr, type GVarRef } from './expr';
-import { NcEmitter, type CompTip } from './emitter';
+import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
   FLAG_CYCLE,
   FLAG_MACHINE,
@@ -49,6 +49,8 @@ import { slArea, slAt, slContains, slLoopDist, slNearestIn, slOffset, slRegion, 
 import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcSource } from './text';
 
 export interface GcodeOptions {
+  /** 585차: 차례로 돌리는 프로그램 가운데 하나(chain.ts) — 판별할 글과 앞 프로그램이 끝난 상태 */
+  carry?: NcCarry;
   /** 프로그램 이름(보통 파일 이름) */
   name?: string;
   /** 방언(기본 'auto' — 글에서 판별) */
@@ -138,6 +140,7 @@ const LX = 23,
   LO = 14,
   LN = 13,
   LD = 3,
+  LH = 7,
   LU = 20,
   LV = 21,
   LW = 22,
@@ -1239,9 +1242,8 @@ function looksLikeTool(text: string): boolean {
  * 함께 연 파일이 시작하는 줄: "(OPENCAD-JOB-FILE 이름)" 또는 "; OPENCAD-JOB-FILE 이름"(앱이 여러 파일을 한 작업으로 이을 때 넣는다).
  * 줄 번호 → 파일 이름, 없으면 null
  */
-export function jobFileLines(src: NcSource): Map<number, string> | null {
+export function jobFileLines(src: NcSource, mark = JOB_FILE_MARK): Map<number, string> | null {
   const b = src.bytes;
-  const mark = JOB_FILE_MARK;
   let out: Map<number, string> | null = null;
   for (let i = 0; i < src.lineCount; i++) {
     const [s, e] = lineRange(src, i);
@@ -1644,10 +1646,12 @@ export class Runner extends NcEmitter {
     // C 체계 선반은 G70/G71이 inch/mm(G20/G21은 단순 사이클)
     const unitsC = dialect === 'siemens' || this.latheSys === 'C';
     const pre = dialect === 'siemens' ? prescanSiemensUnits(src) : prescanUnits(src, this.latheSys === 'C');
-    this.displayInch = pre ?? opts.units === 'inch';
-    if (pre === undefined && src.lineCount > 0)
+    // 585차: 이어 돌리는 프로그램은 첫 프로그램의 단위로 그리고, 단위 코드가 없으면 앞 프로그램이 끝난 단위 그대로다
+    const was = opts.carry?.end;
+    this.displayInch = was?.inch ?? pre ?? opts.units === 'inch';
+    if (pre === undefined && src.lineCount > 0 && !was)
       this.w.add(unitsC ? `단위 코드(G70/G71)가 없어 ${this.displayInch ? 'inch' : 'mm'}로 봄` : `단위 코드(G20/G21)가 없어 ${this.displayInch ? 'inch' : 'mm'}로 봄`);
-    this.blockInch = this.displayInch;
+    this.blockInch = was ? (pre ?? (was.more as GcodeEnd).blockInch) : this.displayInch;
     this.updateScale();
     this.tol = this.displayInch ? 0.0001 : 0.002;
     this.rapidFeed = this.displayInch ? 400 : 10000;
@@ -1679,6 +1683,36 @@ export class Runner extends NcEmitter {
       }
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
+    if (was) this.resume(was);
+  }
+
+  /** 585차: 프로그램이 끝나도 컨트롤러의 표에 남는 것(작업 원점·공구 보정·공통 변수) */
+  private kept(): Map<unknown, unknown>[] {
+    return [this.wcsOff, this.wcsSoft, this.wcsRel, this.wcsAng, this.wcsRot, this.globals, this.radiusGeo, this.radiusWear, this.lenGeo, this.lenWear, this.orientGeo];
+  }
+
+  protected override resume(s: NcEnd): void {
+    super.resume(s);
+    const m = s.more as GcodeEnd;
+    this.kept().forEach((to, k) => {
+      for (const [key, v] of m.kept[k]!) to.set(key, Array.isArray(v) ? v.slice() : v);
+    });
+    this.baseWcs = m.baseWcs;
+    this.selTool = m.selTool;
+    this.seenM6 = m.seenM6;
+    this.updateOff();
+  }
+
+  protected override leave(): NcEnd {
+    const more: GcodeEnd = {
+      kept: this.kept(),
+      // 좌표계를 고르지 않고 자리를 잡았으면 그 좌표가 기준이다(selectWcs와 같게)
+      baseWcs: this.baseWcs < 0 && this.placed && this.dialect !== 'siemens' ? this.wcs : this.baseWcs,
+      blockInch: this.blockInch,
+      selTool: this.selTool,
+      seenM6: this.seenM6,
+    };
+    return { ...super.leave(), more };
   }
 
   /** 함께 연 파일 경계에 닿음: 주 프로그램이면 끝(true), 부프로그램이 M99 없이 파일 끝에 닿았으면 M99처럼 돌아간다 */
@@ -2833,6 +2867,13 @@ export class Runner extends NcEmitter {
       return this.endBlock(blk, line);
     }
 
+    if (this.fanucLathe) {
+      const on = blk.hasG(121) || blk.hasG(1120) || blk.hasG(71) || blk.hasG(1070);
+      if (on) this.cLength = !(blk.has[LC] && blk.val[LC] === 0 && (blk.hasG(71) || blk.hasG(1070)));
+      else if (blk.hasG(131) || blk.hasG(1130)) this.cLength = false;
+      // 다른 G 코드에 딸린 H는 그 코드의 뜻이다
+      if (blk.has[LH] && !((nonModal >= 0 && nonModal !== 280 && nonModal !== 300) || unknownG >= 0 || tlcOn || this.lcmd || (motionG >= 0 ? motionG : this.motion) >= 900 || [97, 98, 198].some((m) => blk.hasM(m)))) this.latheH(blk, line);
+    }
     const uw = this.fanucLathe && (blk.has[LU] || blk.has[LW]);
     const axisGiven = blk.has[LX] || blk.has[LY] || blk.has[LZ] || uw;
     const corner = this.cornerOf(blk, motionG >= 0 ? motionG : this.motion);
@@ -3153,6 +3194,25 @@ export class Runner extends NcEmitter {
     return L < 0 ? null : { kind: L === LR ? 'round' : 'chamferLeg', ...of(blk.val[L]!, !!blk.dot[L]), label: String.fromCharCode(A + L) };
   }
 
+  /** 585차: 극좌표·원통 보간(G12.1·G112·G7.1·G107) 안 — C와 H가 각이 아니라 길이다 */
+  private cLength = false;
+  /**
+   * 585차: Fanuc 선반의 H = C축 증분. G 코드 체계 A는 절대·증분을 G90·G91이 아니라 낱말로 가른다(Fanuc 0i-TD 사용자 설명서 G 코드 표의 설명 6 — 「an address word (X/U, Z/W, C/H, Y/V)」,
+   * 직접 읽음). 전에는 읽지 않아 `G83 … H90.`이나 `H90. K3`의 구멍이 말없이 빠졌다. C의 증분으로 바꿔 두면 사이클·되풀이·감기·면·이동 상태가 모두 C와 같은 길로 간다.
+   * H의 뜻은 자리마다 다르다: 밀링은 길이 보정 번호, G65·G66은 인수, M98은 순서 번호, G43·G10·G15와 복합 사이클은 그 코드의 값(부른 쪽이 거른다). 뜻을 정하지 못하는 자리는 읽지 않고 알린다:
+   * B·C 체계(증분은 G91), Haas·Mach3·Okuma 선반(근거를 찾지 못함), 보간 안(각이 아니라 길이), C와 함께 적은 블록, 사이클이 아닐 때 M 코드와만 적은 블록(기계 제작사 M 코드의 인수일 수 있다)
+   */
+  private latheH(blk: Block, line: number): void {
+    const other = [LX, LY, LZ, LU, LV, LW, LA, LB].some((l) => blk.has[l]);
+    if (this.latheSys !== 'A' || this.dialect === 'haas' || this.dialect === 'mach3' || this.okuma || this.cLength || blk.has[LC] || (blk.mCount > 0 && !other && !blk.gCount && !this.cycle)) {
+      this.w.add('선반의 H를 C축 증분으로 읽지 않음 — 이 제어기나 이 블록에서는 다른 뜻일 수 있음', line);
+      return;
+    }
+    blk.set(LC, this.o.integerUnits && !blk.dot[LH] ? blk.val[LH]! / 1000 : blk.val[LH]!, true);
+    blk.axInc |= 8 << LC;
+    blk.has[LH] = 0;
+  }
+
   /** 522차: 선반 프로그램이 C를 축(회전)으로 쓰는지 — X·Z 없이 C만 있거나 두 축과 함께 있는 블록, G0·G28·G30의 C, 극좌표·원통 보간(G12.1·G112·G7.1·G107)이 있으면 축 */
   private cAxis: boolean | undefined;
   private cIsAxis(): boolean {
@@ -3183,14 +3243,14 @@ export class Runner extends NcEmitter {
 
   /**
    * 571차: 이 블록의 회전축 낱말이 가리키는 각(감기를 껐거나 낱말이 없으면 null). 절대 값에는 G92·G52로 옮긴 원점을 더하고(기계 좌표 G53은 빼고),
-   * axAbs의 비트 3~5는 G91이어도 절대인 낱말이다(Siemens AC·DC·ACP·ACN — siemens.ts)
+   * axAbs의 비트 3~5는 G91이어도 절대인 낱말이다(Siemens AC·DC·ACP·ACN — siemens.ts). axInc의 비트 3~5는 늘 증분(585차 선반의 H — latheH)
    */
   protected angOf(blk: Block, machine: boolean): Float64Array | null {
     if (!this.rotAxis || !(blk.has[0] || blk.has[1] || blk.has[2])) return null;
     return this.ang.map((v, k) => {
       if (!blk.has[k]) return v;
       if (machine) return blk.val[k]! - this.angBase(k);
-      return blk.val[k]! + (this.absolute || blk.axAbs & (8 << k) ? this.angOff(k) : v);
+      return blk.val[k]! + (!(blk.axInc & (8 << k)) && (this.absolute || blk.axAbs & (8 << k)) ? this.angOff(k) : v);
     });
   }
 
@@ -4080,14 +4140,14 @@ export class Runner extends NcEmitter {
     this.finishAng();
     this.angTo = this.angOf(blk, false);
     // 584차: 각의 기록도 되풀이마다 — 전에는 `G91 B30. K11`이 끝나도 30도로 적혀 이동 상태와 면이 하나였다
-    if (!this.absolute && (blk.has[0] || blk.has[1] || blk.has[2])) this.logTurn(this.turnWords(blk, false), line);
+    if ((!this.absolute || blk.axInc & 56) && (blk.has[0] || blk.has[1] || blk.has[2])) this.logTurn(this.turnWords(blk, false), line);
   }
 
   /** 이 블록의 회전축 낱말이 가리키는 프로그램 각(적지 않은 축은 undefined). 증분은 지금 각에 더하고 turnRel에 적는다 */
   private turnWords(blk: Block, asIs: boolean): (number | undefined)[] {
     return [0, 1, 2].map((k) => {
       if (!blk.has[k]) return undefined;
-      if (asIs || this.absolute || blk.axAbs & (8 << k)) return blk.val[k]!;
+      if (asIs || (!(blk.axInc & (8 << k)) && (this.absolute || blk.axAbs & (8 << k)))) return blk.val[k]!;
       this.turnRel |= 1 << k;
       return blk.val[k]! + this.turnAt[k]!;
     });
@@ -6603,8 +6663,18 @@ export class Runner extends NcEmitter {
     }
     const prog = this.build({ name: opts.name ?? (this.name || 'G-code'), format: 'gcode', dialect: this.dialect, blocks: Math.min(this.blocks, this.maxBlocks) });
     if (this.fanucLathe) prog.latheSystem = this.latheSys;
+    if (opts.carry) opts.carry.end = this.leave();
     return prog;
   }
+}
+
+/** 585차: 다음 프로그램이 이어 받는 해석기의 상태 */
+interface GcodeEnd {
+  kept: Map<unknown, unknown>[];
+  baseWcs: number;
+  blockInch: boolean;
+  selTool: number;
+  seenM6: boolean;
 }
 
 /** 낱말 값을 경고 글로(소수 6자리까지) */
@@ -6743,7 +6813,7 @@ function headText(src: NcSource): string {
 export function parseGcode(input: Uint8Array | ArrayBuffer | string | NcSource, opts: GcodeOptions = {}): NcProgram {
   const src = isSource(input) ? input : makeSource(input);
   let head: string | undefined;
-  const getHead = (): string => (head ??= headText(src));
+  const getHead = (): string => (head ??= headText(opts.carry?.whole ?? src));
   let dialect = opts.dialect && opts.dialect !== 'auto' ? opts.dialect : detectGcodeDialect(getHead(), opts.name);
   if (dialect === 'heidenhain') dialect = 'iso';
   const special = DIALECT_PARSERS[dialect];

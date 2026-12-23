@@ -356,9 +356,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 582차 sim.ts 11 → 12: 깎기를 켤 때의 「고른 면 하나만 …」 알림(mixSpan 마디 — 앱 글과 수뿐이라 가둘 파일 글이 없음)
  * 583차 compare-set.ts 4 → 6: 짝짓지 못한 오류 알림·「옮기거나 이름이 바뀐 파일」 줄. folder.ts 3: 폴더에서 읽지 못한 것·폴더를 열지 못한 까닭·한 프로그램만 열었다는 알림(모두 mixSpan 마디)
  * 584차 compare-set.ts 6 → 7: 짝 고치기 칸의 파일 이름(option translate=no — 고르기 목록은 운영체제가 줄마다 따로 그린다). sheet.ts 4 → 5: 면마다의 가공 표의 공구 이름(mixSpan 마디)
+ * 585차 compare-set.ts 7 → 9: 차례에 더한 파일의 줄(fileSpan 마디)과 「빼기」로 되돌아온 고를 것(option translate=no)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 7, 'compare-ui.ts': 10, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 2, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 9, 'compare-ui.ts': 10, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 2, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

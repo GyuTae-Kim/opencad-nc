@@ -8,6 +8,8 @@
  *
  * 3은 파일마다 손자국(Sketch — 크기가 정해져 있다) 하나로 본다. 양쪽에 드문 줄이 겹치는 것만 후보라 남은 파일이 많아도 모든 짝을 견주지 않는다.
  * 여러 파일에 함께 나오는 줄(안전 높이·원점 자리·같은 부품의 구멍)은 그 파일 수만큼 가볍게 센다.
+ *
+ * 585차 하나와 여럿: 공정마다 나눈 프로그램 여럿을 이으면 저쪽의 한 프로그램과 거의 같은 것(guessChains → chainOrder → pickChains). 손자국은 고르는 데만 쓰고 글을 다시 읽어 확인한다.
  */
 import { MPR_EXTENSIONS, PGI_EXTENSIONS, XML_EXTENSIONS } from './extensions';
 
@@ -77,6 +79,8 @@ export interface Sketch {
   same: string;
   /** 판재 가공 파일인가(프로그램과는 짝짓지 않는다) */
   panel: boolean;
+  /** 괄호가 주석인가(다시 읽을 때 같은 줄을 얻는다) */
+  parens?: boolean;
 }
 
 const PANEL = new Set([...MPR_EXTENSIONS, ...PGI_EXTENSIONS, ...XML_EXTENSIONS]);
@@ -158,11 +162,10 @@ export function wordsOf(line: string): RegExpExecArray[] {
 export function* sketchOf(name: string, bytes: Uint8Array, parens = true): Generator<void, Sketch> {
   const low = new Lowest();
   const text = new TextHash();
-  const latin = new TextDecoder('latin1');
   if (isPanelName(name)) {
     // 가공 하나가 기록 하나: MPR은 「<102 \\BohrVert\\」부터 다음 「<」까지, XML·PGI는 닫는 태그가 이어지는 곳(묶음의 끝)과 「/>」까지
     let n = 0;
-    for (const r of latin.decode(bytes).split(/\.mpr$/i.test(name) ? /^(?=[<[\]])/m : /\/>|<\/[\w:]+>\s*(?=<\/)/)) {
+    for (const r of new TextDecoder('latin1').decode(bytes).split(/\.mpr$/i.test(name) ? /^(?=[<[\]])/m : /\/>|<\/[\w:]+>\s*(?=<\/)/)) {
       const t = r.replace(/\s+/g, '');
       if (!t) continue;
       const h = hashOf(t);
@@ -172,6 +175,20 @@ export function* sketchOf(name: string, bytes: Uint8Array, parens = true): Gener
     }
     return { ...low.done(), same: text.key(), panel: true };
   }
+  yield* eachLine(bytes, parens, (h) => text.add(h), (h) => low.add(h));
+  return { ...low.done(), same: text.key(), panel: false, parens };
+}
+
+/** 좌표 줄의 해시를 나오는 차례대로(손자국의 lines와 같은 해시) */
+export function* cutLines(bytes: Uint8Array, parens = true): Generator<void, Uint32Array> {
+  const out: number[] = [];
+  yield* eachLine(bytes, parens, () => {}, (h) => out.push(h));
+  return Uint32Array.from(out);
+}
+
+/** 프로그램의 줄마다 글의 해시(text)와, 좌표 줄이면 좌표의 해시(cut). 조각마다 쉰다 */
+function* eachLine(bytes: Uint8Array, parens: boolean, text: (h: number) => void, cut: (h: number) => void): Generator<void, void> {
+  const latin = new TextDecoder('latin1');
   for (let from = 0; from < bytes.length; ) {
     let to = Math.min(bytes.length, from + CHUNK);
     if (to < bytes.length) {
@@ -182,7 +199,7 @@ export function* sketchOf(name: string, bytes: Uint8Array, parens = true): Gener
       const line = raw.replace(/\s+/g, ' ').replace(NUMBER, '$1');
       const t = line.replaceAll(' ', '').replace(/^PROC[A-Z_]\w*/, 'PROC');
       if (!t || TITLE.test(t)) continue;
-      text.add(hashOf(t));
+      text(hashOf(t));
       let h = 0x811c9dc5;
       let plane = false;
       for (const [, letter, sign, value, other] of wordsOf(line)) {
@@ -190,12 +207,11 @@ export function* sketchOf(name: string, bytes: Uint8Array, parens = true): Gener
         h = Math.imul(h ^ letter!.charCodeAt(0), 0x01000193);
         h = Math.imul(h ^ (value === undefined ? hashOf(other!.replace(' ', '')) : Math.round(+value * 1e5) * (sign === '-' ? -1 : 1)), 0x01000193);
       }
-      if (plane) low.add(mixBits(h));
+      if (plane) cut(mixBits(h));
     }
     from = to;
     yield;
   }
-  return { ...low.done(), same: text.key(), panel: false };
 }
 
 /** 이름이 다른 짝: [a, b, 같은 좌표 줄의 몫(글이 같으면 null)] */
@@ -294,6 +310,138 @@ export function pairContents(sketches: readonly [readonly Sketch[], readonly Ske
     if (k === i && s >= 0.5 && clear(s, Math.max(next, other))) out.push([i, j, s]);
   }
   return out;
+}
+
+/** 하나와 여럿(585차): 한쪽(side)의 프로그램 하나 whole과 저쪽의 프로그램들 parts */
+export interface Chain {
+  side: 0 | 1;
+  whole: number;
+  parts: number[];
+}
+
+/**
+ * 하나로 합친 것으로 보이는 프로그램과 그 조각의 후보. free = 짝이 없는 프로그램, pairs = 이미 지은 짝(합친 프로그램이 조각 하나와 짝지어졌을 수 있다 — 이름을 물려받거나 가장 큰 조각과
+ * 닮아서). 양쪽에 드문 줄이 겹치는 것만 보므로 모든 짝을 견주지 않는다
+ */
+export function guessChains(sketches: readonly [readonly Sketch[], readonly Sketch[]], free: readonly [readonly number[], readonly number[]], pairs: readonly (readonly [number, number])[]): Chain[] {
+  const out: Chain[] = [];
+  for (const side of [0, 1] as const) {
+    const other = side ? 0 : 1;
+    const [mine, theirs] = [sketches[side], sketches[other]];
+    const at = new Map<number, number[]>();
+    for (const j of free[other])
+      for (const h of theirs[j]!.lines) {
+        const v = at.get(h);
+        if (!v) at.set(h, [j]);
+        else if (v.length <= RARE) v.push(j);
+      }
+    if (!at.size) continue;
+    const mate = new Map(pairs.map((p) => [p[side], p[other]]));
+    for (const i of [...free[side], ...mate.keys()]) {
+      const w = mine[i]!;
+      const m = mate.get(i);
+      if (w.panel || (m !== undefined && theirs[m]!.same === w.same)) continue;
+      const votes = new Map<number, number>();
+      for (const h of w.lines) for (const j of at.get(h) ?? []) votes.set(j, (votes.get(j) ?? 0) + 1);
+      // 두 손자국이 함께 아는 해시 가운데 겹치는 몫(긴 파일에서는 몇 줄뿐이라 넉넉히 본다)
+      const parts = [...votes].filter(([j, n]) => {
+        const s = theirs[j]!;
+        const top = Math.min(w.top, s.top);
+        let all = 0;
+        while (all < s.lines.length && s.lines[all]! <= top) all++;
+        return n >= all * 0.3;
+      });
+      const list = parts.map(([j]) => j);
+      if (m !== undefined) list.push(m);
+      if (list.length > 1) out.push({ side, whole: i, parts: list });
+    }
+  }
+  return out;
+}
+
+/** 줄마다의 수 */
+const countOf = (list: readonly Uint32Array[]): Map<number, number> => {
+  const m = new Map<number, number>();
+  for (const l of list) for (const h of l) m.set(h, (m.get(h) ?? 0) + 1);
+  return m;
+};
+
+/**
+ * 조각들을 차례로 이으면 합친 프로그램과 거의 같은가: 이을 차례(parts의 차례 번호 — 들지 않는 조각은 뺀다)와 겹친 몫, 아니면 null. 인수는 좌표 줄(cutLines). 아주 다르거나 분명하지 않으면 잇지 않는다:
+ * - 조각마다 줄의 절반 넘게(셋 이상) 합친 것에 있고, 합친 것과 조각 모두의 줄이 저마다 열에 일곱 넘게 서로 있다(같은 줄은 수만큼만 센다)
+ * - 조각을 하나라도 빼면 그 조각의 줄 절반 넘게가 합친 것에서 짝을 잃는다(같은 조각의 사본이 둘이면 어느 것인지 모른다)
+ * - 한 조각에만 있는 줄들이 합친 것에서 조각의 차례대로 나온다(열에 하나까지 어긋남). parts의 차례(이름의 차례)가 맞으면 그대로, 아니면 그 줄들이 있는 자리의 차례
+ */
+export function chainOrder(whole: Uint32Array, parts: readonly Uint32Array[]): { order: number[]; score: number } | null {
+  const w = countOf([whole]);
+  const inside = (p: Uint32Array): number => {
+    let n = 0;
+    for (const [h, k] of countOf([p])) n += Math.min(k, w.get(h) ?? 0);
+    return n;
+  };
+  const take = parts.flatMap((p, k) => {
+    const n = inside(p);
+    return n >= 3 && n >= p.length / 2 ? [k] : [];
+  });
+  if (take.length < 2) return null;
+  const all = countOf(take.map((k) => parts[k]!));
+  let both = 0;
+  for (const [h, n] of all) both += Math.min(n, w.get(h) ?? 0);
+  const total = take.reduce((n, k) => n + parts[k]!.length, 0);
+  if (both < whole.length * 0.7 || both < total * 0.7) return null;
+  for (const k of take) {
+    let own = 0;
+    for (const [h, n] of countOf([parts[k]!])) {
+      const [x, y] = [w.get(h) ?? 0, all.get(h)!];
+      own += Math.min(x, y) - Math.min(x, y - n);
+    }
+    if (own < parts[k]!.length / 2) return null;
+  }
+  // 한 조각에만 있는 줄 → 그 조각
+  const owner = new Map<number, number>();
+  for (const k of take) for (const h of new Set(parts[k]!)) owner.set(h, owner.has(h) ? -1 : k);
+  const seen = [...whole].map((h) => owner.get(h) ?? -1).filter((k) => k >= 0);
+  /** 이 차례에서 어긋난 줄의 몫 = 1 − (가장 길게 줄지 않는 부분 차례 ÷ 전체) */
+  const fits = (order: readonly number[]): boolean => {
+    const rank = new Map(order.map((k, r) => [k, r]));
+    const ends: number[] = [];
+    for (const k of seen) {
+      const r = rank.get(k)!;
+      let [lo, hi] = [0, ends.length];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (ends[mid]! > r) hi = mid;
+        else lo = mid + 1;
+      }
+      ends[lo] = r;
+    }
+    return ends.length >= seen.length * 0.9;
+  };
+  const score = (2 * both) / (whole.length + total);
+  if (fits(take)) return { order: take, score };
+  const spots = new Map<number, number[]>(take.map((k) => [k, []]));
+  seen.forEach((k, i) => spots.get(k)!.push(i));
+  if ([...spots.values()].some((s) => s.length < 3)) return null;
+  const mid = (k: number): number => spots.get(k)![spots.get(k)!.length >> 1]!;
+  const order = [...take].sort((x, y) => mid(x) - mid(y));
+  return fits(order) ? { order, score } : null;
+}
+
+/** 확인한 것 가운데 분명한 것: 드는 파일마다 가장 가깝고 둘째보다 뚜렷이 가까운 것(비슷하게 합친 것이 둘이면 어느 것인지 모른다) */
+export function pickChains(list: readonly (Chain & { score: number })[]): Chain[] {
+  const best = new Map<string, [number, number]>();
+  const keys = (c: Chain): string[] => [`${c.side}/${c.whole}`, ...c.parts.map((j) => `${c.side ? 0 : 1}/${j}`)];
+  for (const c of list)
+    for (const k of keys(c)) {
+      const [top, next] = best.get(k) ?? [0, 0];
+      best.set(k, c.score > top ? [c.score, top] : [top, Math.max(next, c.score)]);
+    }
+  return list.filter((c) =>
+    keys(c).every((k) => {
+      const [top, next] = best.get(k)!;
+      return c.score === top && (!next || clear(top, next));
+    }),
+  );
 }
 
 /** 이름이 같은 옮긴 짝에 같은 좌표 줄이 거의 없는가(무게로 열에 하나도 안 됨. 둘 다 좌표 줄이 넉넉할 때 — 다른 부품의 같은 이름일 수 있다) */

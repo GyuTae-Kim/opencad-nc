@@ -334,7 +334,7 @@ export const PANELS: SetKind = {
     if (blank(own) && blank(other)) throw new Error('두 파일 모두 읽을 가공도 판 크기도 없어 견주지 못했습니다.');
     const c = await sliced(comparePanels(own, other), alive);
     const says = c && verdict(c);
-    return says ? [[says], c.places.length] : null;
+    return c ? [says ? [says] : null, c.places.length] : undefined;
   },
   view: (p, d, files, set) => new PanelView(p, d, files, set),
 };

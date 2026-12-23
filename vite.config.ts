@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { localWorkers } from './tests/local-workers';
 import { WeightedSequencer } from './tests/weighted-sequencer';
 import { offline, site } from './tools/site.mjs';
 import { gcodePage } from './tools/gcode-page.mjs';
@@ -44,6 +45,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 120_000,
+    // 585차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
+    ...localWorkers,
     // 266차: jsdom 시험 파일 끝에 앱이 남긴 시계를 비운다(환경을 닫은 뒤 울려 「document is not defined」로 실행이 실패 — main 배포 #310)
     setupFiles: ['./tests/file-end-timers.ts'],
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)

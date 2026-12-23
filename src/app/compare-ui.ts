@@ -12,14 +12,14 @@
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
-import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare, type Steps } from '../compare';
+import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, DIFF_WCS, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare, type Steps } from '../compare';
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
 import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
-import { openSet, setActions, type FileSet, type SetFile, type SetKind, type SetSide } from './compare-set';
+import { CHAIN_NOTE, openSet, setActions, type FileSet, type SetFile, type SetKind, type SetSide } from './compare-set';
 import { docLate } from './core';
 import { jobLineOf, lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
@@ -549,7 +549,7 @@ export class CompareView extends CompareBase {
     // 583차: 묶음의 짝은 첫 파일이 주 프로그램이다(이름이 바뀐 짝도)
     if (this.set) return read.length > 1 ? { files: read, jobMain: read[0]!.name } : { files: read };
     const main = read.find((f) => nameKey(f.name) === nameKey(d.name));
-    if (main) return read.length > 1 ? { files: read, jobMain: main.name } : { files: read };
+    if (main || d.job?.chain) return read.length > 1 && main ? { files: read, jobMain: main.name } : { files: read };
     const got = new Set(read.map((f) => nameKey(f.name)));
     const names = new Set(d.job?.files.map(nameKey));
     const own = [...got].every((n) => names.has(n)) ? splitNcJob(d.name, d.nc!.source.bytes) : null;
@@ -579,7 +579,7 @@ export class CompareView extends CompareBase {
     const c = await sliced(comparePaths({ ...d.nc, ...(turns ? { turns } : {}) }, res.nc), alive);
     if (!c) return null;
     const unread = await sliced(
-      unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l)),
+      unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l), !!(d.nc.seams ?? res.nc.seams)),
       alive,
     );
     if (!unread) return null;
@@ -675,6 +675,7 @@ export class CompareView extends CompareBase {
       this.legend(1, c.added),
       plain('값만 바뀐 이동', c.changed),
       plain('차례만 다른 이동', c.moved),
+      plain('세지 않은 이은 자리', c.seams.length / 4),
     ];
   }
 
@@ -682,6 +683,19 @@ export class CompareView extends CompareBase {
   private fileRows(): HTMLElement[] {
     if (!this.byFile) return [];
     const list = [this.d.job?.files ?? [this.d.name], this.otherJob?.files ?? [this.title]] as const;
+    const sum = (p: number[], q: number[]): Mixed[] =>
+      ([['빠진 이동', p[ONLY]!], ['더해진 이동', q[ONLY]!], ['값만 바뀐 이동', p[CHANGED]!], ['차례만 다른 이동', p[MOVED]!]] as const).filter(([, n]) => n).map(([t, n]): Mixed => [`${t} ${fmtInt(n)}`]);
+    // 585차: 차례로 이은 쪽은 파일마다 모두 적는다(합친 쪽의 어느 자리에 견줬는지는 이름으로 알 수 없다)
+    if (this.d.job?.chain || this.otherJob?.chain) {
+      const none = [0, 0, 0, 0];
+      return this.byFile.flatMap((rows, k) =>
+        rows.map((r, i) => {
+          const says = k ? sum(none, r) : sum(r, none);
+          if (k) for (const [t, n] of [['값만 바뀐 이동', r[CHANGED]!], ['차례만 다른 이동', r[MOVED]!]] as const) if (n) says.push([`${t} ${fmtInt(n)}`]);
+          return change([fileText(list[k]![i]!)], says.length ? joinMixed(says) : r[0] ? '경로가 같음' : '이동 없음');
+        }),
+      );
+    }
     const { pairs, a, b } = pairNames(list[0].slice(1), list[1].slice(1));
     const out: HTMLElement[] = [];
     const idle: string[] = [];
@@ -689,7 +703,7 @@ export class CompareView extends CompareBase {
     for (const [x, y] of [[-1, -1], ...pairs] as [number, number][]) {
       const [p, q] = [this.byFile[0][x + 1]!, this.byFile[1][y + 1]!];
       const name = list[0][x + 1]!;
-      const says = ([['빠진 이동', p[ONLY]!], ['더해진 이동', q[ONLY]!], ['값만 바뀐 이동', p[CHANGED]!], ['차례만 다른 이동', p[MOVED]!]] as const).filter(([, n]) => n).map(([t, n]): Mixed => [`${t} ${fmtInt(n)}`]);
+      const says = sum(p, q);
       if (says.length) out.push(change([fileText(name)], joinMixed(says)));
       else if (p[0] || q[0]) same++;
       else if (x >= 0) idle.push(name);
@@ -711,11 +725,12 @@ export class CompareView extends CompareBase {
     if (rows.length) body.append(group('범위와 시간', ...rows));
     const tools = this.toolRows();
     if (tools.length) body.append(group('공구', ...tools));
+    if (this.d.job?.chain || this.otherJob?.chain) body.append(h('p', { class: 'hint' }, CHAIN_NOTE));
     body.append(
       h(
         'p',
         { class: 'hint' },
-        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축(A·B·C)은 절삭할 때의 각을, 벡터로 적은 공구 방향은 벡터끼리(길이는 보지 않음) 견줍니다. 그 밖의 M 코드는 견주지 않습니다.',
+        '연 문서와 같은 읽기 설정으로 읽어 이동마다 끝점·원호·공구·작업 좌표계·이송·회전수·보정·냉각을 견줍니다. 한 직선으로 이어진 이동은 하나로 셉니다. 회전축(A·B·C)은 절삭할 때의 각을, 벡터로 적은 공구 방향은 벡터끼리(길이는 보지 않음) 견줍니다. 그 밖의 M 코드는 견주지 않습니다.',
       ),
     );
   }
@@ -835,10 +850,11 @@ export class CompareView extends CompareBase {
       if (bit === DIFF_FEED) return `F${m.feed[i]! > 0 ? fmtFeed(m.feed[i]!) : '?'}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}${unit(nc)}`;
       if (bit === DIFF_SPINDLE) return sp ? `S${fmtFeed(Math.abs(sp)).replace(/,/g, '')} ${sp > 0 ? 'M3' : 'M4'}` : 'M5';
       if (bit === DIFF_COMP) return fl & FLAG_COMP_LEFT ? `G41${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : 'G40';
+      if (bit === DIFF_WCS) return docLate().wcsLabel(m.wcs[i]!, nc.dialect);
       if (bit === DIFF_LENGTH) return fl & FLAG_TOOL_LENGTH ? `G43${m.hNum[i]! >= 0 ? ` H${m.hNum[i]}` : ''}` : 'G49';
       return fl & FLAG_COOLANT ? 'M8' : 'M9';
     };
-    return [DIFF_FEED, DIFF_SPINDLE, DIFF_COMP, DIFF_LENGTH, DIFF_COOLANT].filter((bit) => bits & bit).map((bit) => [fileText(`${of(a, x, bit)} → ${of(b, y, bit)}`)]);
+    return [DIFF_WCS, DIFF_FEED, DIFF_SPINDLE, DIFF_COMP, DIFF_LENGTH, DIFF_COOLANT].filter((bit) => bits & bit).map((bit) => [fileText(`${of(a, x, bit)} → ${of(b, y, bit)}`)]);
   }
 
   /** 「연 문서 → 견준 파일」 줄(보이는 글이 같으면 없음). 길이는 연 문서의 단위로 */
@@ -917,7 +933,7 @@ function same(a: CameraState, b: CameraState): boolean {
 /** 580차: 프로그램 여러 개(주 프로그램과 그것이 부르는 파일이 한 줄) */
 export const PROGRAMS: SetKind = {
   title: '여러 프로그램 견주기',
-  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 공정마다 나눈 프로그램 여럿이 다른 쪽의 한 프로그램과 거의 같으면 차례로 이어 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
   heading: '다른 프로그램',
   tip: '누르면 이 프로그램을 열어 견줍니다',
   back: '프로그램 목록으로',
@@ -931,10 +947,10 @@ export const PROGRAMS: SetKind = {
     const [a, b] = [x.nc!, y.nc!];
     for (const nc of [a, b]) if (!nc.moves.count) throw new Error(emptyWhy(nc));
     const c = await sliced(comparePaths(a, b), alive);
-    const unread = c && (await sliced(unreadLines([a.warnItems, b.warnItems], (side, l) => sourceLine((side ? b : a).source, l)), alive));
+    const unread = c && (await sliced(unreadLines([a.warnItems, b.warnItems], (side, l) => sourceLine((side ? b : a).source, l), !!(a.seams ?? b.seams)), alive));
     if (!unread) return undefined;
     const lost = lostOf(a).length + lostOf(b).length;
-    return c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? [says(c.count, lost), c.count] : null;
+    return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4];
   },
   view: (p, d, files, set) => new CompareView(p, d, files, set),
 };
@@ -942,9 +958,11 @@ export const PROGRAMS: SetKind = {
 /** 견주기를 켠다(정보 탭 버튼 — panel-info.ts pickCompareFile) */
 export const startCompare = (p: InfoPanel, d: NcDoc, after: SetSide): void =>
   begin(p, d, () => {
-    if (after.files.length < 2 && after.folder === undefined) return new CompareView(p, d, after.files);
+    // 585차: 독립한 프로그램 여럿을 함께 연 작업이면 고른 하나가 그것들을 합친 것일 수 있다(아니면 compare-set.ts가 CompareView로 되돌린다)
+    const files = new Set(d.job?.chain ? [] : d.job?.files.map(nameKey));
+    if (after.files.length < 2 && after.folder === undefined && (files.size < 2 || files.has(nameKey(after.files[0]?.name ?? '')))) return new CompareView(p, d, after.files);
     const { bytes } = d.nc!.source;
-    const own = (): SetFile[] => (splitNcJob(d.name, bytes) ?? [{ name: d.name, bytes }]).map((f): SetFile => ({ name: f.name, arrayBuffer: async () => f.bytes.slice().buffer as ArrayBuffer }));
+    const own = (): SetFile[] => ((d.job?.chain ? null : splitNcJob(d.name, bytes)) ?? [{ name: d.name, bytes }]).map((f): SetFile => ({ name: f.name, arrayBuffer: async () => f.bytes.slice().buffer as ArrayBuffer }));
     return openSet(p, d, PROGRAMS, (after.folder !== undefined && d.folder?.side) || { files: own() }, after);
   });
 

@@ -34,6 +34,7 @@
  */
 import { applyAffine, rotAxis, translateAffine } from './affine';
 import { maxOf, minOf, pushAll } from './arrays';
+import type { NcEnd } from './emitter';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
@@ -281,6 +282,11 @@ interface Uifr {
   known: number;
 }
 
+/** 585차: 다음 프로그램이 이어 받는 것 */
+interface SiemensEnd {
+  stays: Map<unknown, unknown>[];
+}
+
 type ModalCall = { kind: 'cycle'; name: string; args: (number | undefined)[] } | { kind: 'sub'; name: string } | null;
 
 class SiemensRunner extends Runner {
@@ -339,6 +345,18 @@ class SiemensRunner extends Runner {
     // 47차: 작업 평면이 진입 방향(공구 축)을 정한다 — Fundamentals(6FC5398-1BP40-3BA1) 8.2절 154쪽 G17 Z·G18 Y·G19 X,
     // 155쪽 공구 길이 보정은 프레임으로 돌리지 않은 평면 기준(급속 안전 검사 — emitter.ts)
     this.toolAxisByPlane = true;
+    // 585차: 이어 돌리는 프로그램 — R 변수·공구 데이터·설정 원점과 이름 공구의 번호가 남는다(밑 생성자가 부르는 resume 때는 아직 이 필드들이 없다)
+    const was = opts.carry?.end?.more as SiemensEnd | undefined;
+    if (was) this.stays().forEach((to, k) => was.stays[k]!.forEach((v, key) => to.set(key, v)));
+  }
+
+  private stays(): Map<unknown, unknown>[] {
+    return [this.r, this.tcdp, this.uifr, this.toolByName];
+  }
+
+  protected override leave(): NcEnd {
+    const e = super.leave();
+    return { ...e, more: { ...(e.more as object), stays: this.stays() } };
   }
 
   // ───────────────────── 지름·반지름 지정(45차) ─────────────────────
