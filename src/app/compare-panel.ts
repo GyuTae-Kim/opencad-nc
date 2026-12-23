@@ -2,18 +2,21 @@
  * 577차: 판재 가공 파일(MPR·PGI·KDT XML)끼리 견주는 「견주기」 탭 — 정보 탭의 버튼을 누를 때 받는 조각(panel-info.ts compareGroup). 틀(읽기·덧그림·오가기·탭)은 compare-ui.ts의
  * CompareBase, 짝짓기와 규칙은 src/panel-compare.ts.
  * 578차: 파일을 여럿 고르면 바꾸기 전 묶음과 바뀐 뒤 묶음에서 이름이 같은 짝끼리 견줘 다른 판만 추리고(compare-set.ts), 다른 판을 누르면 그 판을 열어 하나씩 본다.
+ * 593차: 다른 판으로 옮겨 간 가공은 다 견준 뒤 src/panel-moved.ts가 잇고, 여기서 줄로 짓는다(movedOf).
  * 보통 열기의 화면은 가공의 요약만 받으므로(protocol.ts MprPayload), 견줄 파일과 함께 연 문서도 가공의 모양까지(NcOpenOptions.part) 한 번 더 읽는다.
  */
 import type { Scene3d } from 'opencad-viewer3d';
 import type { MprPart } from '../mpr';
 import { ADDED, CHANGED, GONE, comparePanels, dimsOf, featureLines, samePanelFamily, type PanelChange, type PanelCompare, type PanelFeature, type PanelPlace, type SizeName } from '../panel-compare';
-import { openSet, type SetFile, type SetKind, type SetSide } from './compare-set';
+import { findPanelMoved, panelLooseOf, panelStrayOf, type PanelDoubt, type PanelLoose, type PanelLoosePair, type PanelShift, type PanelSpot } from '../panel-moved';
+import { openSet, type SetFile, type SetKind, type SetRow, type SetSide } from './compare-set';
 import { begin } from './compare-frame';
 import { CompareBase, MISMATCH, change, faded, sliced, type CompareRead, type Part } from './compare-ui';
 import { MPR_KIND, lineLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
+import { liner, manyText, type MovedLine, type MovedResult } from './moved-ui';
 import { group, row, type InfoPanel } from './panel-info';
 
 const FACE: Record<PanelFeature['face'], string> = { top: '윗면', bottom: '아랫면', left: '왼쪽면', right: '오른쪽면', front: '앞면', back: '뒷면' };
@@ -91,6 +94,73 @@ function verdict(c: PanelCompare): string | null {
   if (c.rows.length) return '가공은 같고 판 값이 다릅니다.';
   if ([...c.lines, ...c.notes, ...c.keys].some((x) => x.length)) return '읽은 가공은 같습니다. 견주지 못한 부분이 있습니다.';
   return c.order.length ? '가공은 같고 차례가 다릅니다.' : null;
+}
+
+/** 면 안 자리·옮긴 만큼의 글: X 50 Y 60. num = mm → 그 문서의 단위 */
+function spotText(f: PanelFeature['face'], v: readonly [number, number, number], num: (v: number) => string, move = false): string {
+  const [a, b, n, way] = AXES[f];
+  const out: string[] = [];
+  [[a, v[0]], [b, v[1]], [n, v[2] * way]].forEach(([name, x], i) => {
+    const t = num(x as number);
+    if (move ? t !== num(0) : i < 2) out.push(`${name as string} ${move && !t.startsWith('-') ? '+' : ''}${t}`);
+  });
+  return out.join(' ');
+}
+
+/** 가공의 종류·면·치수(바뀐 치수는 뺀다) */
+function featureText(f: PanelFeature, changes: readonly PanelChange[], num: (v: number) => string): Mixed[] {
+  const moved = new Set(changes.map((x) => x.name));
+  const size = (name: SizeName, make: (v: string) => string): Mixed[] => (f.size[name] && !moved.has(name) ? [[fileText(make(num(f.size[name]!)))]] : []);
+  const parts: Mixed[] = [[MPR_KIND[f.kind] ?? '기타'], [FACE[f.face]]];
+  if (f.kind !== 'pocket' || f.size.diameter) for (const s of size('diameter', (v) => `Ø${v}`)) parts.push(s);
+  if (f.kind === 'pocket' && f.size.length && !moved.has('length') && !moved.has('width')) parts.push([fileText(`${num(f.size.length)} × ${num(f.size.width!)}`)]);
+  if (f.kind === 'groove') for (const n of ['length', 'width'] as const) if (!moved.has(n)) parts.push([`${n === 'width' ? '폭' : '길이'} ${num(f.size[n]!)}`]);
+  if (f.kind === 'edge' && f.size.thickness && !moved.has('thickness')) parts.push([`두께 ${num(f.size.thickness)}`]);
+  if (f.size.depth !== undefined && !moved.has('depth')) parts.push([`깊이 ${num(f.size.depth)}`]);
+  if (!f.on) parts.push(['꺼짐']);
+  return parts;
+}
+
+/** 바뀐 값 하나의 글 */
+function changeText(x: PanelChange, num: (v: number) => string, mpr: boolean): Mixed[] {
+  const pair = (a: string, b: string): Mixed => [fileText(`${a} → ${b}`)];
+  const text = (v: unknown): string => (v as string) || '—';
+  const len = (v: unknown): string => (v ? num(v as number) : '—');
+  const [v, w] = [x.from as number | undefined, x.to as number | undefined];
+  switch (x.name) {
+    case 'diameter':
+      return [mix`지름 ${pair(len(v), len(w))}`];
+    case 'length':
+      return [mix`길이 ${pair(len(v), len(w))}`];
+    case 'width':
+      return [mix`폭 ${pair(len(v), len(w))}`];
+    case 'thickness':
+      return [mix`두께 ${pair(len(v), len(w))}`];
+    case 'radius':
+      return [mix`모서리 반지름 ${pair(len(v), len(w))}`];
+    case 'angle':
+      return [mix`각도 ${pair(fmtNum(v), fmtNum(w))}`];
+    case 'depth': {
+      const [a, b] = [num(v!), num(w!)];
+      return [a === b ? [`깊이 ${a}`] : mix`깊이 ${pair(a, b)}`, ...(x.fromThrough === x.toThrough ? [] : [[x.toThrough ? '이제 판을 뚫음' : '이제 판을 뚫지 않음'] as Mixed])];
+    }
+    case 'tool':
+      return [mix`쓰는 공구 ${pair(text(x.from), text(x.to))}`];
+    case 'comp': {
+      const side = (c: unknown): string => (mpr ? RK[c as keyof typeof RK] : (c as string));
+      return [[fileText(`${mpr ? 'RK' : 'toolOffset'} ${side(x.from)} → ${side(x.to)}`)]];
+    }
+    case 'on':
+      return [[x.to ? '꺼짐 → 켜짐' : '켜짐 → 꺼짐']];
+    case 'dir':
+      return [['가는 쪽이 반대']];
+    case 'start':
+      return [['시작점이 다름']];
+    case 'shape':
+      return [['모양이 다름']];
+    default:
+      return [[fileText(`${x.key!} ${text(x.from)} → ${text(x.to)}`)]];
+  }
 }
 
 class PanelView extends CompareBase {
@@ -193,6 +263,12 @@ class PanelView extends CompareBase {
     this.p.host.selectMprOp(-1);
   }
 
+  /** 옮긴 가공의 줄을 눌러 열면 그 줄이 빠지거나 더해진 자리부터 */
+  protected override placeAt(line: number, side: 0 | 1): number {
+    const c = this.result!;
+    return c.places.findIndex((p) => p.type === (side ? ADDED : GONE) && (side ? p.b : p.a).some((i) => (side ? c.b : c.a)[i]!.line === line));
+  }
+
   protected segments(k: number): number[] {
     const c = this.result!;
     const p = c.places[k]!;
@@ -222,15 +298,8 @@ class PanelView extends CompareBase {
     return p.a.length ? lineLabel(this.d, c.a[p.a[0]!]!.line) : [`+ 줄 ${fmtInt(c.b[p.b[0]!]!.line + 1)}`];
   }
 
-  /** 면 안 자리·옮긴 만큼의 글: X 50 Y 60 */
   private spot(f: PanelFeature['face'], v: readonly [number, number, number], move = false): string {
-    const [a, b, n, way] = AXES[f];
-    const out: string[] = [];
-    [[a, v[0]], [b, v[1]], [n, v[2] * way]].forEach(([name, x], i) => {
-      const t = this.num(x as number);
-      if (move ? t !== '0' : i < 2) out.push(`${name as string} ${move && !t.startsWith('-') ? '+' : ''}${t}`);
-    });
-    return out.join(' ');
+    return spotText(f, v, (x) => this.num(x), move);
   }
 
   /** 구멍·원은 중심, 나머지는 둘레 상자의 가운데 */
@@ -242,63 +311,14 @@ class PanelView extends CompareBase {
     const c = this.result!;
     const p = c.places[k]!;
     const f = (p.a.length ? c.a[p.a[0]!] : c.b[p.b[0]!])!;
-    const moved = new Set(p.changes.map((x) => x.name));
-    const num = (v: number | undefined): string => (v === undefined || v === 0 ? '—' : this.num(v));
-    const size = (name: SizeName, make: (v: string) => string): Mixed[] => (f.size[name] && !moved.has(name) ? [[fileText(make(this.num(f.size[name]!)))]] : []);
-    const parts: Mixed[] = [[MPR_KIND[f.kind] ?? '기타'], [FACE[f.face]]];
-    if (f.kind !== 'pocket' || f.size.diameter) for (const s of size('diameter', (v) => `Ø${v}`)) parts.push(s);
-    if (f.kind === 'pocket' && f.size.length && !moved.has('length') && !moved.has('width')) parts.push([fileText(`${this.num(f.size.length)} × ${this.num(f.size.width!)}`)]);
-    if (f.kind === 'groove') for (const n of ['length', 'width'] as const) if (!moved.has(n)) parts.push([`${n === 'width' ? '폭' : '길이'} ${this.num(f.size[n]!)}`]);
-    if (f.kind === 'edge' && f.size.thickness && !moved.has('thickness')) parts.push([`두께 ${this.num(f.size.thickness)}`]);
-    if (f.size.depth !== undefined && !moved.has('depth')) parts.push([`깊이 ${this.num(f.size.depth)}`]);
-    if (!f.on) parts.push(['꺼짐']);
+    const num = (v: number): string => this.num(v);
+    const parts = featureText(f, p.changes, num);
     const n = Math.max(p.a.length, p.b.length);
     if (n === 1 && f.kind !== 'contour') parts.push([fileText(this.spot(f.face, this.middle(f)))]);
     parts.push([`${p.type === GONE ? '빠진' : p.type === ADDED ? '더해진' : '바뀐'} 가공 ${fmtInt(n)}`]);
     if (p.move) parts.push(mix`옮김 ${fileText(this.spot(f.face, p.move, true))}`);
-    for (const x of p.changes) for (const s of this.changeText(x, num)) parts.push(s);
+    for (const x of p.changes) for (const s of changeText(x, num, this.parts![0].format === 'mpr')) parts.push(s);
     return joinMixed(parts);
-  }
-
-  private changeText(x: PanelChange, num: (v: number | undefined) => string): Mixed[] {
-    const pair = (a: string, b: string): Mixed => [fileText(`${a} → ${b}`)];
-    const text = (v: unknown): string => (v as string) || '—';
-    const [v, w] = [x.from as number | undefined, x.to as number | undefined];
-    switch (x.name) {
-      case 'diameter':
-        return [mix`지름 ${pair(num(v), num(w))}`];
-      case 'length':
-        return [mix`길이 ${pair(num(v), num(w))}`];
-      case 'width':
-        return [mix`폭 ${pair(num(v), num(w))}`];
-      case 'thickness':
-        return [mix`두께 ${pair(num(v), num(w))}`];
-      case 'radius':
-        return [mix`모서리 반지름 ${pair(num(v), num(w))}`];
-      case 'angle':
-        return [mix`각도 ${pair(fmtNum(v), fmtNum(w))}`];
-      case 'depth': {
-        const [a, b] = [this.num(v!), this.num(w!)];
-        return [a === b ? [`깊이 ${a}`] : mix`깊이 ${pair(a, b)}`, ...(x.fromThrough === x.toThrough ? [] : [[x.toThrough ? '이제 판을 뚫음' : '이제 판을 뚫지 않음'] as Mixed])];
-      }
-      case 'tool':
-        return [mix`쓰는 공구 ${pair(text(x.from), text(x.to))}`];
-      case 'comp': {
-        const mpr = this.parts![0].format === 'mpr';
-        const side = (c: unknown): string => (mpr ? RK[c as keyof typeof RK] : (c as string));
-        return [[fileText(`${mpr ? 'RK' : 'toolOffset'} ${side(x.from)} → ${side(x.to)}`)]];
-      }
-      case 'on':
-        return [[x.to ? '꺼짐 → 켜짐' : '켜짐 → 꺼짐']];
-      case 'dir':
-        return [['가는 쪽이 반대']];
-      case 'start':
-        return [['시작점이 다름']];
-      case 'shape':
-        return [['모양이 다름']];
-      default:
-        return [[fileText(`${x.key!} ${text(x.from)} → ${text(x.to)}`)]];
-    }
   }
 
   protected here(k: number): (HTMLElement | null)[] {
@@ -313,6 +333,42 @@ class PanelView extends CompareBase {
       this.lineList(1, lines(1)),
     ];
   }
+}
+
+const TURN = { mirror: '뒤집으면 자리가 맞음', half: '180° 돌리면 자리가 맞음', quarter: '90° 돌리면 자리가 맞음' } as const;
+const WHY = { slide: '밀거나 돌려도 똑같이 맞아 어느 것이 빠졌는지 정하지 못함', more: '같은 가공이 다른 데에도 남아 정하지 못함', place: '값이 같은 가공은 여기뿐이지만 자리가 다름', common: '줄 구멍처럼 흔한 꼴이고 자리가 달라, 새로 생긴 가공일 수도 있음' } as const;
+
+/** 593차: 판끼리의 짝마다 남은 가공을 다른 판의 것과 잇는다(moved-ui.ts movedOf의 판재 쪽) */
+function* movedOf(all: readonly SetRow[], apart: ReadonlyMap<SetRow, readonly SetRow[]>): Generator<void, MovedResult<SetRow> | null> {
+  const rows = all.flatMap((r) => (r.panels && r.panels !== 'lost' ? [{ row: r, loose: r.panels }] : []));
+  const at = new Map(rows.map((r, k) => [r.row, k]));
+  const found = yield* findPanelMoved(rows.map(({ row, loose }) => ({ loose, ...(apart.has(row) ? { not: new Set(apart.get(row)!.flatMap((o) => at.get(o) ?? [])) } : {}) })));
+  if (!found) return null;
+  const side = (s: 0 | 1, [r]: PanelSpot): PanelLoose => rows[r]!.loose[s]!;
+  const of = (s: 0 | 1, x: PanelSpot): PanelFeature => side(s, x).list[x[1]]!;
+  const make = liner(rows, (s, x) => of(s, x).line);
+  /** 두 파일의 단위가 다르면 mm로 적고 단위를 붙인다. 자릿수는 지금 연 문서의 단위가 아니라 이 두 파일의 것으로 */
+  const numOf = (x: PanelSpot, y: PanelSpot): ((v: number) => string) => {
+    const [p, q] = [side(0, x).units, side(1, y).units];
+    return p !== q ? (v) => `${fmtNum(v, 3)} mm` : p === 'inch' ? (v) => fmtNum(v / 25.4, 4) : (v) => fmtNum(v, 3);
+  };
+  const holes = (n: number): Mixed => [`가공 ${fmtInt(n)}개`];
+  const shift = ({ from, to, move, changes, turn, why }: PanelShift): MovedLine<SetRow> => {
+    const [x, y] = [from[0]!, to[0]!];
+    const [f, num] = [of(0, x), numOf(x, y)];
+    const parts = featureText(f, changes, num);
+    if (from.length === to.length) parts.push(holes(from.length));
+    else parts.push([`빠진 가공 ${fmtInt(from.length)}`], [`더해진 가공 ${fmtInt(to.length)}`]);
+    if (move) parts.push(mix`옮김 ${fileText(spotText(f.face, [...move, 0], num, true))}`);
+    if (turn) parts.push([TURN[turn]]);
+    for (const c of changes) for (const s of changeText(c, num, side(0, x).format === 'mpr')) parts.push(s);
+    if (why) parts.push([WHY[why]]);
+    return make([x], [y], !why && !turn && !changes.length, joinMixed(parts));
+  };
+  const unsure = ({ from, to, n }: PanelDoubt): MovedLine<SetRow> => make(from, to, false, joinMixed([...featureText(of(0, from[0]!), [], numOf(from[0]!, to[0]!)), holes(n), [manyText(from.length, to.length)]]));
+  const counts = new Map<SetRow, number>();
+  for (const { from, to } of found.moved) for (const l of [from, to]) counts.set(rows[l[0]![0]]!.row, (counts.get(rows[l[0]![0]]!.row) ?? 0) + l.length);
+  return { lines: [...found.moved.map(shift), ...found.maybe.map(shift), ...found.doubt.map(unsure)], sure: found.moved.length, left: found.left, counts };
 }
 
 /** 578차: 판재 여러 장(파일 하나가 판 하나) */
@@ -334,9 +390,35 @@ export const PANELS: SetKind = {
     // 584차: 둘 다 비면 견줄 것이 없다 — 전에는 글이 달라도 「같은 판」으로 셌다(하나씩 견줄 때는 빈 판을 열 수 없어 생기지 않는다)
     if (blank(own) && blank(other)) throw new Error('두 파일 모두 읽을 가공도 판 크기도 없어 견주지 못했습니다.');
     const c = await sliced(comparePanels(own, other), alive);
-    const says = c && verdict(c);
-    return c ? [says ? [says] : null, c.places.length] : undefined;
+    if (!c) return undefined;
+    const says = verdict(c);
+    let panels: PanelLoosePair = null;
+    try {
+      panels = panelLooseOf(c, own, other);
+    } catch (e) {
+      // 메모리가 모자라면 이 짝을 견준 결과만
+      console.error(e);
+      panels = 'lost';
+    }
+    return [says ? [says] : null, c.places.length, undefined, { panels }];
   },
+  async stray(r, s, alive) {
+    const part = r.mpr!.part!;
+    if (blank(part)) throw new Error('읽을 가공도 판 크기도 없음');
+    try {
+      const l = await sliced(panelStrayOf(part), alive);
+      return { panels: l && (s ? [null, l] : [l, null]) };
+    } catch (e) {
+      console.error(e);
+      return { panels: 'lost' };
+    }
+  },
+  moved: movedOf,
+  rules: ([gone, fresh]) => [
+    `옮긴 가공을 빼고 남은 가공: 빠진 가공 ${gone}, 더해진 가공 ${fresh}`,
+    '한 판에서 빠진 가공이 다른 판에 값과 좌표까지 똑같이 더해졌거나, 서로 떨어진 세 군데 이상이 같은 거리만큼 함께 옮겨졌고, 갈 수 있는 판이 하나뿐이면 옮긴 것으로 봅니다. 줄 구멍과 경첩 구멍은 한 군데로 셉니다. 깊이나 공구가 다르거나, 뒤집히거나 돌았거나, 갈 수 있는 판이 여럿이거나, 어느 것이 빠졌는지 정할 수 없으면 살필 가공입니다. 짝마다의 차이 수에서는 빼지 않습니다. 짝이 없는 파일로 옮긴 것도 찾지만, 짝을 끊은 두 파일끼리는 잇지 않습니다. 값과 자리가 같은 가공이 우연히 새로 생긴 것인지는 파일로 알 수 없습니다.',
+  ],
+  went: (s, n, rest) => (s ? `다른 파일에서 옮겨 온 가공 ${n}, 더해진 가공 ${rest}` : `다른 파일로 옮겨 간 가공 ${n}, 빠진 가공 ${rest}`),
   view: (p, d, files, set) => new PanelView(p, d, files, set),
 };
 

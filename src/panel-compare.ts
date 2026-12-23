@@ -16,8 +16,8 @@ import type { NcWarningItem, PathPoint } from './model';
 import type { MprOperation, MprPart, PanelFace } from './mpr';
 
 /** 같은 자리·같은 치수로 보는 거리(mm): 셋째 자리로 반올림한 값의 셈(가운데·끝점·줄 간격)까지. 인치 파일은 넷째 자리 → 셋째 자리 반올림(0.0005 in)까지 */
-const TOL_MM = 0.0051;
-const TOL_INCH = 0.013;
+export const TOL_MM = 0.0051;
+export const TOL_INCH = 0.013;
 /** 각도(도) */
 const ANGLE_TOL = 0.0051;
 /** 옮긴 것으로 보는 거리(mm) — 32 mm 줄 한 칸은 옮김, 두 칸은 빠짐과 더해짐 */
@@ -124,7 +124,7 @@ export interface PanelCompare {
 
 // ───────────────────────── 면 안 좌표 ─────────────────────────
 
-interface Dims {
+export interface Dims {
   L: number;
   W: number;
   T: number;
@@ -504,7 +504,7 @@ function samePath(p: readonly FacePoint[], q: readonly FacePoint[], closed: bool
 }
 
 /** 모양 → 번호(같은 모양이면 같은 번호)와 대표에 견준 방향. rel이면 옮긴 것도 같은 모양 */
-class Shapes {
+export class Shapes {
   /** 구멍·원의 자리와 반지름 */
   private readonly fine: Points;
   /** 경로 둘레 상자(모양은 samePath가 다시 본다) */
@@ -551,7 +551,7 @@ interface Keyed {
   way: number;
 }
 
-const majorOf = (f: PanelFeature): number => (f.kind === 'groove' ? f.size.width : f.kind === 'edge' ? f.size.thickness : f.kind === 'pocket' ? undefined : f.size.diameter) ?? 0;
+export const majorOf = (f: PanelFeature): number => (f.kind === 'groove' ? f.size.width : f.kind === 'edge' ? f.size.thickness : f.kind === 'pocket' ? undefined : f.size.diameter) ?? 0;
 
 /** 그 밖의 값에서 뺄 이름: 이미 자리·치수로 견준 값, 이름·주석·차례 */
 const KNOWN: Record<MprPart['format'], Set<string>> = {
@@ -583,6 +583,21 @@ function valueReader(part: MprPart): (raw: string | undefined, calc?: boolean) =
       }
     }
     return t;
+  };
+}
+
+/** 가공(operations 번호)마다 자리·치수에 들지 않는 파일 값(속도·들머리 등 — 식은 셈한 값) */
+export function fileValues(part: MprPart): (op: number) => ReadonlyMap<string, string> {
+  const read = valueReader(part);
+  const known = KNOWN[part.format];
+  const got = new Map<number, ReadonlyMap<string, string>>();
+  return (op) => {
+    let m = got.get(op);
+    if (!m) {
+      const o = part.operations[op]!;
+      got.set(op, (m = new Map(Object.entries(o.params).flatMap(([k, v]): [string, string][] => (k.startsWith('.') || known.has(part.format === 'mpr' ? k : k.toLowerCase()) || (k === 'BM' && o.kind === 'drillH') ? [] : [[k, read(v)]])))));
+    }
+    return m;
   };
 }
 
@@ -895,7 +910,7 @@ export function* comparePanels(pa: MprPart, pb: MprPart): Generator<void, PanelC
   }
 
   // 차이
-  const known = KNOWN[pa.format];
+  const own2 = [fileValues(pa), fileValues(pb)] as const;
   const oneSided: [Set<string>, Set<string>] = [new Set(), new Set()];
   const extras = new Map<number, PanelChange[]>();
   /** 자리·치수에 들지 않는 파일 값(속도·들머리 등). 같은 꼴의 파일끼리만 */
@@ -905,12 +920,11 @@ export function* comparePanels(pa: MprPart, pb: MprPart): Generator<void, PanelC
     let out = extras.get(at);
     if (out) return out;
     out = [];
-    const [p, q] = [pa.operations[x]!, pb.operations[y]!];
-    for (const key of new Set([...Object.keys(p.params), ...Object.keys(q.params)])) {
-      if (key.startsWith('.') || known.has(pa.format === 'mpr' ? key : key.toLowerCase()) || (key === 'BM' && p.kind === 'drillH')) continue;
-      const [v, w] = [read[0](p.params[key]), read[1](q.params[key])];
-      if (v === w) continue;
-      if (!(key in p.params) || !(key in q.params)) oneSided[key in p.params ? 0 : 1].add(key);
+    const [p, q] = [own2[0](x), own2[1](y)];
+    for (const key of new Set([...p.keys(), ...q.keys()])) {
+      const [v, w] = [p.get(key), q.get(key)];
+      if ((v ?? '') === (w ?? '')) continue;
+      if (v === undefined || w === undefined) oneSided[v === undefined ? 1 : 0].add(key);
       else out.push({ name: 'file', key, from: v, to: w });
     }
     extras.set(at, out);

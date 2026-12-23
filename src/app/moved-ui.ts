@@ -2,10 +2,12 @@
  * 587차: 「여러 프로그램 견주기」에서 다른 파일로 옮겨 간 가공의 줄(찾기는 src/moved.ts). 화면 목록과 결과 CSV가 같은 글을 쓴다.
  * 짝마다의 차이 수에서 빼지 않는다 — 옮긴 가공도 그 파일에서는 빠졌거나 더해진 것이다.
  * 589차: 짝이 없는 파일(없어지거나 새로 생긴 파일)로 옮긴 것도 — 그 파일은 한쪽이 빈 짝이다
+ * 593차: 판재 가공 파일의 것은 compare-panel.ts가 같은 꼴의 줄(MovedLine)로 짓는다 — 화면·CSV·인쇄는 하나다
  */
 import { angleText, DIFF_TURN } from '../compare';
 import { DIFF_RAPID, DIFF_TOOL, findMoved, type Doubt, type Found, type Loose, type LoosePair, type LooseRow, type Shift, type Spot } from '../moved';
 import { nameKey } from '../pairing';
+import type { PanelLoosePair } from '../panel-moved';
 import { valueParts } from './compare-ui';
 import type { SetFile } from './compare-set';
 import { jobLineOf, toolLabel } from './doc';
@@ -19,6 +21,8 @@ interface MovedSource {
   a: readonly SetFile[];
   b: readonly SetFile[];
   loose?: LoosePair;
+  /** 593차: 판재 파일이면 짝이 없는 가공 */
+  panels?: PanelLoosePair;
   jobs?: readonly [NcJobInfo | null, NcJobInfo | null];
 }
 /** 줄 하나: 양쪽의 파일들(CSV의 이름 칸), 자리의 글, 무엇인가. from·to = 빠진 쪽과 더해진 쪽의 짝과 그 줄(여럿이면 처음 것), rows = 빠지거나 더해진 짝 모두(588차 — 짝마다의 인쇄) */
@@ -69,12 +73,12 @@ export function* movedOf<R extends MovedSource>(all: readonly R[], apart: Readon
   return { lines: linesOf(rows, found), sure: found.moved.length, left: found.left, counts };
 }
 
-function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly [Loose | null, Loose | null] }[], { moved, changed, doubt }: Found): MovedLine<R>[] {
-  const loose = (s: 0 | 1, [r]: Spot): Loose => rows[r]!.loose[s]!;
+/** 줄 하나를 짓는 함수. lineOf = 자리의 파일 줄(이은 글의 줄) */
+export function liner<R extends MovedSource>(rows: readonly { row: R }[], lineOf: (s: 0 | 1, at: Spot) => number): (from: readonly Spot[], to: readonly Spot[], sure: boolean, text: Mixed) => MovedLine<R> {
   /** 자리의 파일(폴더째면 경로)과 그 파일 안의 줄 */
   const place = (s: 0 | 1, at: Spot): [string, number] => {
     const { row } = rows[at[0]]!;
-    const line = loose(s, at).line[at[1]]!;
+    const line = lineOf(s, at);
     const files = (s ? row.b : row.a).flatMap((f) => f.parts ?? [f]);
     const j = jobLineOf(row.jobs?.[s], line);
     if (!j) return [pathOf(files[0]!), line + 1];
@@ -83,12 +87,19 @@ function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly
   };
   // 옮길 때는 「 · 」마다 끊으므로 「줄 24 → 이름」·「줄 24, 이름」·「외 3곳 → 이름」이 한 조각이다(사전에 그 꼴이 있다 — 줄 번호를 뒤에서 닫는 언어)
   const spots = (l: readonly [string, number][]): Mixed => mix`${joinMixed(l.slice(0, 4).map(([f, n]) => mix`${fileText(f)} · 줄 ${fmtInt(n)}`), ', ')}${l.length > 4 ? ` · 외 ${fmtInt(l.length - 4)}곳` : ''}`;
-  const make = (from: readonly Spot[], to: readonly Spot[], sure: boolean, text: Mixed): MovedLine<R> => {
+  return (from, to, sure, text) => {
     const [p, q] = [from.map((x) => place(0, x)), to.map((x) => place(1, x))];
     const names = (l: readonly [string, number][]): string => [...new Set(l.map((x) => x[0]))].join(', ');
-    const first = (s: 0 | 1, x: Spot): readonly [R, number] => [rows[x[0]]!.row, loose(s, x).line[x[1]]!];
+    const first = (s: 0 | 1, x: Spot): readonly [R, number] => [rows[x[0]]!.row, lineOf(s, x)];
     return { sure, names: [names(p), names(q)], where: mix`${spots(p)} → ${spots(q)}`, text, from: first(0, from[0]!), to: first(1, to[0]!), rows: new Set([...from, ...to].map((x) => rows[x[0]]!.row)) };
   };
+}
+/** 갈 수 있는 곳이 여럿이라 정하지 못한 것의 글 */
+export const manyText = (from: number, to: number): string => `같은 가공이 여럿이라 정하지 못함(빠진 곳 ${fmtInt(from)}, 더해진 곳 ${fmtInt(to)})`;
+
+function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly [Loose | null, Loose | null] }[], { moved, changed, doubt }: Found): MovedLine<R>[] {
+  const loose = (s: 0 | 1, [r]: Spot): Loose => rows[r]!.loose[s]!;
+  const make = liner(rows, (s, at) => loose(s, at).line[at[1]]!);
   const tool = (l: Loose, i: number): Mixed => [l.tool[i]! < 0 ? 'T?' : toolLabel({ tools: [...l.tools] }, l.tool[i]!)];
   const cuts = (n: number): Mixed => [`절삭 이동 ${fmtInt(n)}`];
   const shift = ({ from, to, n, bits, places, parts: list }: Shift): MovedLine<R> => {
@@ -121,7 +132,7 @@ function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly
   };
   const unsure = ({ from, to, n }: Doubt): MovedLine<R> => {
     const [l, i] = [loose(0, from[0]!), from[0]![1]];
-    return make(from, to, false, joinMixed([...(l.tool[i]! >= 0 ? [tool(l, i)] : []), cuts(n), [`같은 가공이 여럿이라 정하지 못함(빠진 곳 ${fmtInt(from.length)}, 더해진 곳 ${fmtInt(to.length)})`]]));
+    return make(from, to, false, joinMixed([...(l.tool[i]! >= 0 ? [tool(l, i)] : []), cuts(n), [manyText(from.length, to.length)]]));
   };
   return [...moved.map(shift), ...changed.map(shift), ...doubt.map(unsure)];
 }
