@@ -7,7 +7,7 @@
 import type { Scene3d } from 'opencad-viewer3d';
 import type { MprPart } from '../mpr';
 import { ADDED, CHANGED, GONE, comparePanels, dimsOf, featureLines, samePanelFamily, type PanelChange, type PanelCompare, type PanelFeature, type PanelPlace, type SizeName } from '../panel-compare';
-import { openSet, type SetFile, type SetKind } from './compare-set';
+import { openSet, type SetFile, type SetKind, type SetSide } from './compare-set';
 import { CompareBase, MISMATCH, begin, change, faded, sliced, type CompareRead, type Part } from './compare-ui';
 import { MPR_KIND, lineLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
@@ -312,9 +312,9 @@ class PanelView extends CompareBase {
 }
 
 /** 578차: 판재 여러 장(파일 하나가 판 하나) */
-const PANELS: SetKind = {
+export const PANELS: SetKind = {
   title: '여러 장 견주기',
-  hint: '이름이 같은 파일끼리 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  hint: '이름이 같은 파일끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
   heading: '다른 판',
   tip: '누르면 이 판을 열어 견줍니다',
   back: '판 목록으로',
@@ -334,10 +334,13 @@ const PANELS: SetKind = {
   view: (p, d, files, set) => new PanelView(p, d, files, set),
 };
 
-export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void =>
+export const startCompare = (p: InfoPanel, d: NcDoc, after: SetSide): void =>
   begin(p, d, () => {
-    if (files.length < 2) return new PanelView(p, d, files);
+    if (after.files.length < 2 && after.folder === undefined) return new PanelView(p, d, after.files);
     // 다시 읽기(app.ts reparse)와 같은 글로
     const own: SetFile = { name: d.name, arrayBuffer: async () => new TextEncoder().encode(`${d.mpr!.lines.join('\n')}\n`).buffer as ArrayBuffer };
-    return openSet(p, d, PANELS, [own], files);
+    return openSet(p, d, PANELS, (after.folder !== undefined && d.folder?.side) || { files: [own] }, after);
   });
+
+/** 583차: 함께 끌어 놓은 두 폴더(folder.ts) */
+export const openFolders = (p: InfoPanel, d: NcDoc, before: SetSide, after: SetSide): void => begin(p, d, () => openSet(p, d, PANELS, before, after, true));

@@ -99,6 +99,10 @@ const RAW_KEEP: readonly string[] = [
   'measure-lock.ts: ${c.index + 1}/${c.count}',
   // 기억한 점 수(손으로 기억한 몇 개 — 수 칩과 같은 날 숫자)
   'measure-track.ts: ${n}개',
+  // 같은 좌표 줄의 몫(583차 — 앞에서 fmtInt로 지은 글)
+  'compare-set.ts: 줄 ${share}',
+  // 폴더 경로(583차 — 글 둘, 수 아님)
+  'folder.ts: ${path}/${x.name}',
   // 식별자 열쇠(보이지 않음)
   'tangent.ts: ${s.index}/${s.raw}',
 ];

@@ -50,6 +50,23 @@ describe('G-code', () => {
     expect(units({ 'a.nc': sub('O1', 'M98 P2'), 'b.nc': sub('O2', 'M98 P1'), 'm.nc': main('O9', 'M98 P8') })).toEqual(['a.nc+b.nc', 'm.nc']);
   });
 
+  it('583차 폴더째: 부프로그램은 부르는 파일과 같은 폴더, 그 아래, 한 폴더씩 위의 차례로 찾는다. 경로가 없으면 전과 같다', () => {
+    const files: Record<string, string> = {
+      'O5.nc': sub('O5'),
+      'A/main.nc': main('O1', 'M98 P5'),
+      'A/O5.nc': sub('O5'),
+      'B/main.nc': main('O1', 'M98 P5', 'M98 P6'),
+      'B/subs/O5.nc': sub('O5'),
+      'C/D/main.nc': main('O1', 'M98 P5'),
+      'lib/O6.nc': sub('O6'),
+    };
+    const names = Object.keys(files);
+    const links = names.map((n) => runAll(readLinks(n.split('/').pop()!, new TextEncoder().encode(files[n]!))));
+    const told = (s: ProgramSplit): string[] => s.mains.map((i) => s.files(i).map((j) => names[j]).join('+'));
+    expect(told(splitPrograms(links, names))).toEqual(['A/main.nc+A/O5.nc', 'B/main.nc+B/subs/O5.nc+lib/O6.nc', 'C/D/main.nc+O5.nc']);
+    expect(told(splitPrograms(links))).toEqual(['A/main.nc+O5.nc', 'A/O5.nc', 'B/main.nc+O5.nc+lib/O6.nc', 'B/subs/O5.nc', 'C/D/main.nc+O5.nc']);
+  });
+
   it('LinuxCNC o<이름> call과 번호, Okuma CALL O이름·MODIN', () => {
     expect(units({ 'a.ngc': 'G21\no<pocket> call [1]\no100 call\nM2', 'pocket.ngc': 'o<pocket> sub\nG1 X1\no<pocket> endsub', '100.ngc': 'o100 sub\nG1 X1\no100 endsub', 'x.ngc': 'G1 X1\nM2' })).toEqual(['a.ngc+pocket.ngc+100.ngc', 'x.ngc']);
     expect(units({ 'A.MIN': '$A.MIN%\nG15 H1\nCALL O1234 Q2\nMODIN OPKT LA=1\nM02', 'B.SUB': 'O1234\nG1 X1\nRTS', 'C.SUB': 'OPKT\nG1 X2\nRTS' })).toEqual(['A.MIN+B.SUB+C.SUB']);

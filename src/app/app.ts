@@ -2179,6 +2179,9 @@ export class NcViewerApp implements PanelHost {
       if (!take(e)) return;
       over = null;
       this.dropMask.hidden = true;
+      // 583차: 폴더가 있으면 안의 NC 파일을 모두(놓은 그때만 받을 수 있다)
+      const entries = [...(e.dataTransfer?.items ?? [])].flatMap((i) => i.webkitGetAsEntry?.() ?? []);
+      if (entries.some((x) => x.isDirectory)) return this.dropFolders(entries);
       const files = [...(e.dataTransfer?.files ?? [])];
       // 349차: Files 꼴인데 목록이 비면(메일 첨부·사진 앱처럼 파일 약속이나 폴더를 빈 목록으로 주는 브라우저) 덮개만 걷히고 알림 없이 끝났다 —
       // 공유 실패(shareErrorText) 꼴 오류 알림 하나(같은 놓기를 거듭해도 같은 글 하나 — 211차)
@@ -2190,6 +2193,23 @@ export class NcViewerApp implements PanelHost {
       if (files.length > 1) void this.openFiles(files);
       else void this.openFile(files[0]!);
     });
+  }
+
+  /** 583차: 놓은 폴더를 열거나 두 폴더를 견준다(folder.ts — 놓을 때 받는 조각) */
+  private dropFolders(entries: FileSystemEntry[]): void {
+    const turn = (): [number, number] => [this.openTurn, this.loadSeq];
+    this.openTurn++;
+    const from = turn();
+    void import('./folder').then(
+      (m) => {
+        loadDone('폴더 열기');
+        void m.dropFolders(entries, this.panel, turn, from);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed('폴더 열기', () => this.dropFolders(entries));
+      },
+    );
   }
 
   // ───────────────────────── 문서·뷰어 ─────────────────────────

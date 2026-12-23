@@ -90,7 +90,8 @@ vi.mock('../../src/app/client', async () => {
 });
 
 import { NcViewerApp } from '../../src/app/app';
-import { GONE_GROUP, NEW_GROUP, pairNames } from '../../src/app/compare-ui';
+import { GONE_GROUP, NEW_GROUP } from '../../src/app/compare-ui';
+import { pairNames } from '../../src/pairing';
 import { RecentStore } from '../../src/app/recent';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
@@ -502,7 +503,7 @@ describe('580차 폴더째 견주기(독립한 프로그램 여러 개)', () => 
       });
       expect([file, text.replace('\ufeff', '').split('\r\n')]).toEqual([
         'op10-compare.csv',
-        ['"이름","상태","차이 수","내용","함께 읽은 파일"', '"op10.nc","같음",0,,"o1001.nc"', '"op20.nc","다름",1,"차이 1곳",', '"op30.nc","같음",0,,"o1001.nc"', '"op40.nc","같음",0,,', '"old.nc","바꾸기 전에만",,,', '"new.nc","바뀐 뒤에만",,,', ''],
+        ['"이름","바뀐 뒤 이름","상태","차이 수","내용","함께 읽은 파일"', '"op10.nc",,"같음",0,,"o1001.nc"', '"op20.nc",,"다름",1,"차이 1곳",', '"op30.nc",,"같음",0,,"o1001.nc"', '"op40.nc",,"같음",0,,', '"old.nc",,"바꾸기 전에만",,,', '"new.nc",,"바뀐 뒤에만",,,', ''],
       ]);
     } finally {
       click.mockRestore();
@@ -531,7 +532,7 @@ describe('580차 폴더째 견주기(독립한 프로그램 여러 개)', () => 
 
   it('한쪽에서만 불리는 파일도, 주 프로그램 이름이 바뀌어 짝을 잃은 부프로그램도 제 줄로 견준다. 부르는 프로그램이 없거나 이동이 없으면 그렇다고 한다', async () => {
     await openAll([['a.nc', prog(1, 10, 'M98 P1001')], ['b.nc', prog(2, 20, 'M98 P1002')], ['o1001.nc', sub(1001, 5)], ['o1002.nc', sub(1002, 5)], ['c.nc', prog(3, 30)], ['e.nc', 'O7\n#1=2\nM30']]);
-    chooseAll([['a2.nc', prog(1, 10, 'M98 P1001')], ['b.nc', prog(2, 20)], ['o1001.nc', sub(1001, 9)], ['o1002.nc', sub(1002, 8)], ['c.nc', prog(3, 30, 'M98 P77')], ['e.nc', 'O7\n#1=3\nM30']]);
+    chooseAll([['a2.nc', prog(1, 12, 'M98 P1001')], ['b.nc', prog(2, 20)], ['o1001.nc', sub(1001, 9)], ['o1002.nc', sub(1002, 8)], ['c.nc', prog(3, 30, 'M98 P77')], ['e.nc', 'O7\n#1=3\nM30']]);
     await until(() => status().startsWith('다른 프로그램'));
     expect(status()).toBe('다른 프로그램 4개 · 같은 프로그램 0개 · 견주지 못한 파일 1개 · 짝이 없는 파일 2개');
     expect(rowsOf('다른 프로그램')).toEqual([expect.stringMatching(/^b\.nc차이 \d+곳$/), expect.stringMatching(/^o1001\.nc차이 \d+곳$/), expect.stringMatching(/^o1002\.nc차이 \d+곳$/), 'c.nc읽은 길은 같습니다. 견주지 못한 부분이 있습니다.']);
@@ -646,18 +647,18 @@ describe('577차 판재 가공 견주기', () => {
   it('578차: 여러 장을 고르면 이름이 같은 짝끼리 견줘 다른 판만 추리고, 다른 판을 눌러 하나씩 열어 본다', async () => {
     const app = await openDoc(P, 'a.mpr');
     const R = P.replace('L="600"', 'L="650"');
-    chooseAll([['b.mpr', R], ['A.mpr', P.replace(/\n/g, '\r\n')], ['c.mpr', Q], ['d.mpr', P], ['bad.nc', A], ['new.mpr', P]]);
+    chooseAll([['b.mpr', R], ['A.mpr', P.replace(/\n/g, '\r\n')], ['c.mpr', Q], ['d.mpr', P], ['bad.mpr', A], ['new.mpr', P]]);
     await until(() => status().startsWith('다른 판'));
     // 바꾸기 전 파일은 아직 연 문서뿐이다
-    expect([status(), rowsOf('여러 장 견주기'), rowsOf('짝이 없는 파일')]).toEqual(['다른 판 0장 · 같은 판 1장 · 짝이 없는 파일 5개', ['바꾸기 전 파일 1개', '바뀐 뒤 파일 6개'], ['바뀐 뒤에만 b.mpr, c.mpr, d.mpr, bad.nc, new.mpr']]);
+    expect([status(), rowsOf('여러 장 견주기'), rowsOf('짝이 없는 파일')]).toEqual(['다른 판 0장 · 같은 판 1장 · 짝이 없는 파일 5개', ['바꾸기 전 파일 1개', '바뀐 뒤 파일 6개'], ['바뀐 뒤에만 b.mpr, c.mpr, d.mpr, bad.mpr, new.mpr']]);
     fake.state.opened = [];
-    chooseAll([['a.mpr', P], ['b.mpr', P], ['c.mpr', P], ['d.mpr', P], ['bad.nc', B], ['old.mpr', P]], '바꾸기 전 파일 고르기');
+    chooseAll([['a.mpr', P], ['b.mpr', P], ['c.mpr', P], ['d.mpr', P], ['bad.mpr', ''], ['old.mpr', P]], '바꾸기 전 파일 고르기');
     await until(() => status().startsWith('다른 판 2'));
-    expect(status()).toBe('다른 판 2장 · 같은 판 2장 · 견주지 못한 파일 1개 · 짝이 없는 파일 2개');
-    expect([rowsOf('다른 판'), rowsOf('짝이 없는 파일')]).toEqual([['b.mpr가공은 같고 판 값이 다릅니다.', 'c.mpr차이 4곳'], ['바꾸기 전에만 old.mpr', '바뀐 뒤에만 new.mpr']]);
-    expect(rowsOf('견주지 못한 파일')![0]).toMatch(/^bad\.nc: 공구 경로가 있는 프로그램/);
-    // 글이 같은 d는 읽지 않는다(a는 줄 끝만 달라 읽는다)
-    expect(fake.state.opened).toEqual(['a.mpr', 'A.mpr', 'b.mpr', 'b.mpr', 'c.mpr', 'c.mpr', 'bad.nc']);
+    expect(status()).toBe('다른 판 2장 · 같은 판 3장 · 견주지 못한 파일 1개 · 옮기거나 이름이 바뀐 파일 1개');
+    expect([rowsOf('다른 판'), rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual([['b.mpr가공은 같고 판 값이 다릅니다.', 'c.mpr차이 4곳'], ['old.mpr → new.mpr: 이름이 바뀜 — 내용이 같음']]);
+    expect(rowsOf('견주지 못한 파일')![0]).toMatch(/^bad\.mpr: /);
+    // 583차: 이름을 바꾼 판(old → new)은 내용으로 짝짓는다. 글이 같은 d·old는 읽지 않는다(a는 줄 끝만 달라 읽는다)
+    expect(fake.state.opened).toEqual(['a.mpr', 'A.mpr', 'b.mpr', 'b.mpr', 'c.mpr', 'c.mpr', 'bad.mpr']);
     expect(tabs().filter((t) => t === '견주기')).toHaveLength(1);
     // 누르면 바꾸기 전 판이 문서로 열리고 바뀐 뒤 판과 견준다
     body().querySelectorAll<HTMLButtonElement>('.warn-item')[1]!.click();

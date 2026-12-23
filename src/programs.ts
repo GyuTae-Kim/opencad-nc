@@ -4,6 +4,7 @@
  * - 부르기는 해석기가 찾는 꼴만 읽는다: M98·M198·G65·G66 P, Okuma CALL·MODIN O이름, LinuxCNC o<이름> call, Siemens 이름·L번호·CALL·사이클의 윤곽 이름, Heidenhain CALL PGM·SEL PGM·
  *   사이클 12, DIN/ISO %이름. 주석 안의 것은 보지 않는다. L번호와 줄 첫머리의 이름은 Siemens에서만 부르기다(Fanuc의 `M98 P1 L5`·`G10 L2`가 5.nc·2.nc를 부르는 것이 아니다)
  * - 같은 이름을 자기가 정했으면 자기 안의 것이고, 여러 파일이 정했으면 그것이 첫 프로그램인 파일, 다음은 앞 파일이다. 여럿이 부르는 파일은 부르는 묶음마다 든다
+ * - 583차: 폴더째 고른 파일은 부르는 파일과 같은 폴더(그 아래까지)의 것이 먼저, 없으면 한 폴더씩 올라가며 찾는다 — 부품마다 폴더를 나눠 같은 번호의 부프로그램을 둔 작업
  * - 파일 안에 딸린 부프로그램만 불린 파일은 그 파일의 첫 프로그램이 불린 것이 아니라 여전히 주 프로그램이다
  * - 서로 부르는 고리뿐이라 부르지 않는 파일이 없으면, M30·M2로 끝나는 파일(없으면 앞 파일)이 주 프로그램이다
  */
@@ -107,19 +108,42 @@ export interface ProgramSplit {
   files(i: number): number[];
 }
 
-export function splitPrograms(links: readonly ProgramLinks[]): ProgramSplit {
-  const at = new Map<string, number>();
+/** 파일이 든 폴더부터 맨 위('')까지 */
+function dirsOf(path: string): string[] {
+  const parts = path.split('/').slice(0, -1);
+  return Array.from({ length: parts.length + 1 }, (_, k) => parts.slice(0, parts.length - k).join('/'));
+}
+
+/** paths = 폴더째 고른 파일의 상대 경로(links와 같은 차례 — 없으면 모두 한 폴더) */
+export function splitPrograms(links: readonly ProgramLinks[], paths?: readonly string[]): ProgramSplit {
+  const dirs = links.map((_, i) => dirsOf(paths?.[i] ?? ''));
+  // 이름마다: 그 폴더 바로 안의 파일(own)과 그 아래 어디든의 파일(any)
+  const own = new Map<string, number>();
+  const any = new Map<string, number>();
   for (const set of ['first', 'defs'] as const)
     links.forEach((l, i) => {
-      for (const d of l[set]) if (!at.has(`${l.kind} ${d}`)) at.set(`${l.kind} ${d}`, i);
+      for (const d of l[set])
+        dirs[i]!.forEach((dir, k) => {
+          const key = `${l.kind}\n${d}\n${dir}`;
+          if (!k && !own.has(key)) own.set(key, i);
+          if (!any.has(key)) any.set(key, i);
+        });
     });
+  const find = (kind: string, name: string, from: readonly string[]): number | undefined => {
+    for (const dir of from) {
+      const key = `${kind}\n${name}\n${dir}`;
+      const j = own.get(key) ?? any.get(key);
+      if (j !== undefined) return j;
+    }
+    return undefined;
+  };
   const called = new Set<number>();
   const next = links.map((l, i) => {
     const to = new Set<number>();
     for (const c of l.calls)
       for (const name of c.split('|')) {
         if (l.defs.has(name)) break;
-        const j = at.get(`${l.kind} ${name}`);
+        const j = find(l.kind, name, dirs[i]!);
         if (j === undefined) continue;
         to.add(j);
         if (j !== i && links[j]!.first.has(name)) called.add(j);

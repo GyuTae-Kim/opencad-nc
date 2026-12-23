@@ -66,6 +66,8 @@ const PIECES: Row[] = [
   ['src/app/measure-lock.ts', "this.tip.replaceChildren(h('span', {}, tip.name)", 1, '둠 — 측정 툴팁 「이름 · 잠금」'],
   ['src/app/notices.ts', "(n.hints ?? []).join(' · ')", 1, '뺌 — G 코드(사전 틀이 잡은 값)'],
   // 576차: 견주지 못한 부분 「연 문서 · 찾지 못한 프로그램: O1001」·「연 문서 · 까닭」, 닿은 줄 「T1 자루 · 깊이 1.2 mm」
+  // 583차: 옮기거나 이름이 바뀐 파일의 까닭 — 이름 칸과 까닭 칸을 떼어 까닭만 통째 열쇠로
+  ['src/app/compare-set.ts', "mixSpan(pairName(r.a, r.b)), ': ', h('span', {}, r.text)", 1, '둠 — 「파일: 까닭」(이름은 파일 글, 까닭은 통째 열쇠)'],
   ['src/app/compare-ui.ts', "h('span', {}, '찾지 못한 프로그램'), ': ', mixSpan(fileList(lost))", 1, '둠 — 「쪽 · 이름표: 프로그램」(이름은 파일 글, 조각마다 통째 열쇠)'],
   ['src/app/compare-ui.ts', "h('span', {}, side(k)), ' · ', h('span', {}, cut.text)", 1, '둠 — 「쪽 · 알림」'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
@@ -90,7 +92,9 @@ const BETWEENS: Row[] = [
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
-  ['src/app/compare-set.ts', 'mix`${fileText(r.a[0]!.name)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
+  ['src/app/compare-set.ts', 'mix`${rowName(r)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴, 583차: 옮긴 파일은 「앞 → 뒤: 까닭」)'],
+  // 583차: 폴더째 견줄 때 파일 수와 폴더 이름
+  ['src/app/compare-set.ts', 'mix`${fmtCount(side.files.length)} · ${fileList(side.folder)}`', 1, '둠 — 「파일 수 · 폴더 이름」(수와 파일 글)'],
   ['src/app/compare-ui.ts', '`${NC_DIALECT_NAMES[nc.dialect]} · ${nc.units}`', 1, '둠 — 형식 · 단위(정보 탭 꼴)'],
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
   // 473차: 셋째 — 「읽지 않은 파일」 알림의 이진 까닭(unreadWhy — 같은 사전 틀)
@@ -174,7 +178,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 26줄·두 보간 사이 45줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 27줄·두 보간 사이 46줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -188,7 +192,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 579차: 42 → 43(panel-info.ts 기계 구조의 보기)
     // 581차: 조각 글 25 → 26(export-data.ts 견준 결과 CSV의 함께 읽은 파일)
     // 582차: 두 보간 사이 43 → 45(sim.ts 깎을 면의 이름 둘)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([26, 45]);
+    // 583차: 조각 글 26 → 27(compare-set.ts 옮기거나 이름이 바뀐 파일)·두 보간 사이 45 → 46(compare-set.ts 파일 수와 폴더)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([27, 46]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

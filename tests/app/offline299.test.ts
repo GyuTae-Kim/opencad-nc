@@ -117,12 +117,18 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '../view/demos': 'demos',
     './url-dialog': 'url-dialog',
     './share-file': 'share-file',
+    // 583차: 놓은 폴더 열기(folder)는 폴더를 놓을 때
+    './folder': 'folder',
     './sim': 'sim',
     './shortcuts': 'shortcuts',
   },
+  // 583차: 섞인 폴더의 판끼리 줄
+  'src/app/compare-set.ts': { './compare-panel': 'compare-panel' },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
   'src/app/doc-late.ts': { './export-data': 'export-data' },
+  // 583차: 놓은 폴더 둘을 견줄 때(compare-set은 compare-ui 조각 안)
+  'src/app/folder.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './compare-set': 'compare-ui' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때

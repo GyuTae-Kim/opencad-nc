@@ -81,7 +81,7 @@ export function fitsRecent(size: number): boolean {
  * 숫자는 글자 차례(「T10.nc」가 「T2.nc」 앞)였다
  */
 const orders = new Map<string, Intl.Collator['compare']>();
-function nameOrder(lang: string): Intl.Collator['compare'] {
+export function nameOrder(lang: string): Intl.Collator['compare'] {
   let by = orders.get(lang);
   if (!by) {
     let tag: string | undefined;

@@ -15,10 +15,11 @@ import { fitCamera } from 'opencad-viewer3d/camera';
 import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare, type Steps } from '../compare';
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
+import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
-import { openSet, setActions, type FileSet, type SetFile, type SetKind } from './compare-set';
+import { openSet, setActions, type FileSet, type SetFile, type SetKind, type SetSide } from './compare-set';
 import { docLate } from './core';
 import { jobLineOf, lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
@@ -125,29 +126,6 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
   });
 }
 
-/**
- * 578차: 이름이 같은 짝(차례 번호 — 대소문자만 다른 것도, 같은 이름이 먼저)과 짝이 없는 것. 두 묶음을 한 번씩만 훑는다
- */
-export function pairNames(a: readonly string[], b: readonly string[]): { pairs: [number, number][]; a: number[]; b: number[] } {
-  const pairs: [number, number][] = [];
-  let left = a.map((_, i) => i);
-  let right = b.map((_, i) => i);
-  for (const key of [(n: string) => n, nameKey]) {
-    const at = new Map(right.map((i) => [key(b[i]!), i]));
-    const used = new Set<number>();
-    left = left.filter((i) => {
-      const j = at.get(key(a[i]!));
-      if (j === undefined || used.has(j)) return true;
-      used.add(j);
-      pairs.push([i, j]);
-      return false;
-    });
-    right = right.filter((i) => !used.has(i));
-  }
-  return { pairs: pairs.sort((x, y) => x[0] - y[0]), a: left, b: right };
-}
-const nameKey = (n: string): string => n.toLowerCase();
-
 /** 고른 파일의 이름과 바이트 */
 interface PickedFile {
   name: string;
@@ -203,7 +181,7 @@ export abstract class CompareBase {
     protected readonly d: NcDoc,
     protected readonly files: readonly SetFile[],
     /** 여러 짝 가운데 하나를 보는 중이면 그 묶음(compare-set.ts) */
-    private readonly set: FileSet | null = null,
+    protected readonly set: FileSet | null = null,
   ) {
     this.title = files[0]!.name;
   }
@@ -568,6 +546,8 @@ export class CompareView extends CompareBase {
   protected override pack(read: PickedFile[]): { files: PickedFile[]; jobMain?: string } {
     const { d } = this;
     this.borrowed = [];
+    // 583차: 묶음의 짝은 첫 파일이 주 프로그램이다(이름이 바뀐 짝도)
+    if (this.set) return read.length > 1 ? { files: read, jobMain: read[0]!.name } : { files: read };
     const main = read.find((f) => nameKey(f.name) === nameKey(d.name));
     if (main) return read.length > 1 ? { files: read, jobMain: main.name } : { files: read };
     const got = new Set(read.map((f) => nameKey(f.name)));
@@ -935,9 +915,9 @@ function same(a: CameraState, b: CameraState): boolean {
 }
 
 /** 580차: 프로그램 여러 개(주 프로그램과 그것이 부르는 파일이 한 줄) */
-const PROGRAMS: SetKind = {
+export const PROGRAMS: SetKind = {
   title: '여러 프로그램 견주기',
-  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
   heading: '다른 프로그램',
   tip: '누르면 이 프로그램을 열어 견줍니다',
   back: '프로그램 목록으로',
@@ -960,13 +940,16 @@ const PROGRAMS: SetKind = {
 };
 
 /** 견주기를 켠다(정보 탭 버튼 — panel-info.ts pickCompareFile) */
-export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void =>
+export const startCompare = (p: InfoPanel, d: NcDoc, after: SetSide): void =>
   begin(p, d, () => {
-    if (files.length < 2) return new CompareView(p, d, files);
+    if (after.files.length < 2 && after.folder === undefined) return new CompareView(p, d, after.files);
     const { bytes } = d.nc!.source;
-    const own = (splitNcJob(d.name, bytes) ?? [{ name: d.name, bytes }]).map((f): SetFile => ({ name: f.name, arrayBuffer: async () => f.bytes.slice().buffer as ArrayBuffer }));
-    return openSet(p, d, PROGRAMS, own, files);
+    const own = (): SetFile[] => (splitNcJob(d.name, bytes) ?? [{ name: d.name, bytes }]).map((f): SetFile => ({ name: f.name, arrayBuffer: async () => f.bytes.slice().buffer as ArrayBuffer }));
+    return openSet(p, d, PROGRAMS, (after.folder !== undefined && d.folder?.side) || { files: own() }, after);
   });
+
+/** 583차: 함께 끌어 놓은 두 폴더(folder.ts — 문서는 바꾸기 전 폴더의 첫 프로그램) */
+export const openFolders = (p: InfoPanel, d: NcDoc, before: SetSide, after: SetSide): void => begin(p, d, () => openSet(p, d, PROGRAMS, before, after, true));
 
 export function begin(p: InfoPanel, d: NcDoc, make: () => NonNullable<NcDoc['compare']>): void {
   if (p.doc !== d) return;
