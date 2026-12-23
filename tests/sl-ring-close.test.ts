@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { parseHeidenhain } from '../src/heidenhain';
 import { g7xLine } from '../src/lathe-g7x';
 import { moveEnd } from '../src/model';
-import { slArea, slAt, slDist, slInside, slIsPocket, slLevels, slOffset, slRegion, type SlLoop, type SlRegion } from '../src/sl';
+import { slArea, slAt, slDist, slInside, slIsPocket, slLevels, slNear, slOffset, slRegion, type SlLoop, type SlRegion } from '../src/sl';
 
 /**
  * 시계 방향 들쭉날쭉 n각형(중심 50·50, 꼭짓점 반지름 40과 40 + wob 번갈아 — RR이면 포켓). m > 0이면 k % m = off인 변을 바깥으로 볼록한
@@ -37,26 +37,39 @@ function jagged(n: number, wob: number, cr = 0, m = 0, off = 3, dp = -1): SlLoop
 }
 const pocket = (els: SlLoop): SlRegion => slRegion([{ els, pocket: slIsPocket(els, 2) }]);
 
-/** 고리들의 바름(위 머리글) — |경계 거리 − d|의 가장 큰 값을 돌려준다 */
-function check(R: SlRegion, levels: SlLoop[][], d0: number, step: number): number {
+/**
+ * 고리들의 바름(위 머리글) — |경계 거리 − d|의 가장 큰 값을 돌려준다. 요소마다 이음과 점 셋을 모두 재되 단언은 단계마다 한 번 한다
+ * (586차: 점마다 부르던 expect 34만 번이 이 파일 시간의 절반이었다).
+ * tol을 주면 거리를 재는 대신 d ± tol 안인지만 묻는다(벗어난 점이 있으면 Infinity, 없으면 tol) — 가운데 가까운 점의 거리는 모든 요소를 보아야 하지만
+ * 이 물음은 상자 나무로 답한다(slNear가 slDist와 같은 답인 것은 sl-guard.test.ts가 지킨다)
+ */
+function check(R: SlRegion, levels: SlLoop[][], d0: number, step: number, tol = 0): number {
   let worst = 0;
   let prev = Infinity;
   levels.forEach((loops, k) => {
     const d = d0 + k * step;
     let area = 0;
+    /** 이 단계에서 가장 벌어진 이음, 가공 면 밖의 점 */
+    let gap = 0;
+    const out: number[][] = [];
     expect(loops.length, `d = ${d}`).toBeGreaterThan(0);
     for (const l of loops) {
       l.forEach((a, i) => {
         const b = l[(i + 1) % l.length]!;
-        expect(Math.hypot(a.eu - b.su, a.ev - b.sv)).toBeLessThan(1e-12);
+        const g = Math.hypot(a.eu - b.su, a.ev - b.sv);
+        // 수가 아닌 값도 벌어진 것으로
+        if (!(g <= gap)) gap = g;
         for (const t of [0.25, 0.5, 0.75]) {
           const [u, v] = slAt(a, t);
-          worst = Math.max(worst, Math.abs(slDist(R, u, v) - d));
-          expect(slInside(R, u, v)).toBe(true);
+          const off = !tol ? Math.abs(slDist(R, u, v) - d) : !slNear(R, u, v, d - tol) && slNear(R, u, v, d + tol) ? tol : Infinity;
+          worst = Math.max(worst, off);
+          if (!slInside(R, u, v)) out.push([u, v]);
         }
       });
       area += slArea(l);
     }
+    expect(gap, `d = ${d}`).toBeLessThan(1e-12);
+    expect(out, `d = ${d}`).toEqual([]);
     expect(area, `d = ${d}`).toBeLessThan(prev);
     prev = area;
   });
@@ -165,7 +178,7 @@ describe('51차: 볼록한 꼭짓점의 얇은 제비꼬리 조각(끊긴 가지
       const L = slLevels(R, 0.5, 0.3, 2000);
       expect(L.capped, `${n}`).toBe(false);
       expect(L.levels, `${n}`).toHaveLength(132);
-      expect(check(R, L.levels, 0.5, 0.3)).toBeLessThan(1e-6);
+      expect(check(R, L.levels, 0.5, 0.3, 1e-6), `${n}`).toBe(1e-6);
     }
   });
   it('정 1000각형의 바깥 고리(d 0.5): 꼭짓점마다 남던 얇은 제비꼬리 없이 요소 1000개 고리 하나(50차는 길이 0.006 삼각형 하나만)', () => {

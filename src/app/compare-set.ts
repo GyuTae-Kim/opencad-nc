@@ -5,6 +5,7 @@
  * 578차 판재 여러 장(compare-panel.ts) · 580차 프로그램 여러 개(compare-ui.ts — 부르는 파일까지가 한 줄, src/programs.ts). 다른 것은 SetKind뿐이다.
  * 583차 폴더째(folder.ts가 모은 파일 — 상대 경로로 짝짓고, 남은 것은 옮긴 파일·이름을 바꾼 파일을 src/pairing.ts로): 프로그램과 판이 섞인 폴더는 줄마다 갈래가 다르다
  * 585차 나눈 것과 합친 것: 공정마다 나눈 프로그램 여럿을 차례로 이어(src/chain.ts) 하나로 합친 프로그램과 한 짝으로 견준다. 분명하면 저절로, 아니면 「짝 고치기」에서 차례를 골라
+ * 586차 다르게 나눈 것끼리: 공정 셋을 둘로 다시 나눈 것처럼 양쪽 다 여럿이면 양쪽을 저마다 이어 견준다. 고친 짝은 결과 CSV에 적고, 그 CSV를 고르면 되살린다(fix-csv.ts)
  * 584차 짝 고치기: 짝이 없는 파일을 직접 잇거나 짝을 끊는다(Fixes). 자동으로 다 짝지은 뒤에 고치므로 다른 짝은 그대로이고, 바뀐 줄만 다시 견준다
  */
 import type { Scene3d } from 'opencad-viewer3d';
@@ -14,13 +15,14 @@ import { docLate } from './core';
 import type { NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
+import { PLUS, readFixes } from './fix-csv';
 import { clashes, pathOf, samePath, sayUnread } from './folder';
 import { fmtCount, fmtInt } from './format';
 import { canPickFolder, group, pickFiles, pickFolder, row, type InfoPanel } from './panel-info';
 import { errorParts, type NcOpenOptions, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
 import { chainNcFiles } from '../index';
-import { chainOrder, cutLines, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, pickChains, sketchOf, type Chain, type Sketch } from '../pairing';
+import { chainOrder, cutLines, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, pickChains, regroup, sketchOf, strangers, type Block, type Chain, type Sketch } from '../pairing';
 import { readLinks, splitPrograms, type ProgramSplit } from '../programs';
 import { fromUtf16 } from '../text';
 
@@ -121,8 +123,8 @@ export interface FileSet {
   many?: Tie[];
   how?: string;
 }
-/** 하나와 여럿의 짝(585차): [바꾸기 전 파일들, 바뀐 뒤 파일들] — 한쪽은 하나, 다른 쪽은 돌리는 차례 */
-type Tie = readonly [readonly number[], readonly number[]];
+/** 하나와 여럿의 짝(585차)·여럿과 여럿의 짝(586차): [바꾸기 전 파일들, 바뀐 뒤 파일들] — 저마다 돌리는 차례 */
+type Tie = Block;
 
 /** 짝의 이름: 옮기거나 이름을 바꿨으면 「앞 → 뒤」 */
 const pairName = (x: SetFile, y: SetFile): Mixed => (samePath(x, y) ? [fileText(pathOf(x))] : mix`${fileText(pathOf(x))} → ${fileText(pathOf(y))}`);
@@ -164,40 +166,58 @@ interface Paired {
   a: number[];
   b: number[];
   renamed: Renamed[];
-  /** 하나와 여럿의 짝(pairs에 들지 않는다) */
+  /** 여럿이 든 짝(pairs에 들지 않는다) */
   many?: Tie[];
 }
 
 const collator = new Intl.Collator('en', { numeric: true });
 
-/** 585차: 짝이 없는 주 프로그램 가운데 나눈 것과 합친 것(src/pairing.ts guessChains). 후보만 글을 다시 읽는다 */
+/** 짝이 없는 주 프로그램 가운데 나눈 것과 합친 것(585차 — src/pairing.ts guessChains), 다르게 나눈 것끼리(586차 — regroup). 후보만 글을 다시 읽는다 */
 async function findChains(sides: readonly [SetSide, SetSide], pairs: readonly [number, number][], a: readonly number[], b: readonly number[], alive: () => boolean): Promise<Tie[] | null> {
   const main = sides.map((s) => new Set(s.split!.mains));
-  const guesses = guessChains([sides[0].sketches!, sides[1].sketches!], [a.filter((i) => main[0]!.has(i)), b.filter((j) => main[1]!.has(j))], pairs.filter(([i, j]) => main[0]!.has(i) && main[1]!.has(j)));
+  const free = [a.filter((i) => main[0]!.has(i)), b.filter((j) => main[1]!.has(j))] as const;
+  const known = pairs.filter(([i, j]) => main[0]!.has(i) && main[1]!.has(j));
+  const mates = [new Map(pairs), new Map(pairs.map(([i, j]) => [j, i]))] as const;
   const got: (Chain & { score: number })[] = [];
   /** 파일마다 한 번만 더 읽는다(한 파일이 여러 후보에 든다) */
-  const read = new Map<SetFile, Uint32Array>();
-  for (const g of guesses) {
-    const [own, other] = g.side ? [sides[1], sides[0]] : sides;
-    const parts = g.parts.sort((x, y) => collator.compare(pathOf(other.files[x]!), pathOf(other.files[y]!)));
+  const read = [new Map<number, Uint32Array>(), new Map<number, Uint32Array>()] as const;
+  const load = async (s: 0 | 1, i: number): Promise<Uint32Array | null> => {
+    let c: Uint32Array | null | undefined = read[s].get(i);
+    if (c) return c;
+    const bytes = await sides[s].files[i]!.arrayBuffer().catch(() => new ArrayBuffer(0));
+    c = alive() ? await sliced(cutLines(fromUtf16(new Uint8Array(bytes)), sides[s].sketches![i]!.parens), alive) : null;
+    if (c) read[s].set(i, c);
+    return c;
+  };
+  const named = (s: 0 | 1, l: readonly number[]): number[] => l.slice().sort((x, y) => collator.compare(pathOf(sides[s].files[x]!), pathOf(sides[s].files[y]!)));
+  for (const g of guessChains([sides[0].sketches!, sides[1].sketches!], free, known)) {
+    const other = g.side ? 0 : 1;
+    const parts = named(other, g.parts);
     const cuts: Uint32Array[] = [];
-    for (const [side, i] of [[own, g.whole], ...parts.map((j) => [other, j])] as [SetSide, number][]) {
-      const file = side.files[i]!;
-      let c = read.get(file);
-      if (!c) {
-        const bytes = await file.arrayBuffer().catch(() => new ArrayBuffer(0));
-        const lines = alive() && (await sliced(cutLines(fromUtf16(new Uint8Array(bytes)), side.sketches![i]!.parens), alive));
-        if (!lines) return null;
-        read.set(file, (c = lines));
-      }
+    for (const [s, i] of [[g.side, g.whole], ...parts.map((j) => [other, j])] as [0 | 1, number][]) {
+      const c = await load(s, i);
+      if (!c) return null;
       cuts.push(c);
     }
     const r = chainOrder(cuts[0]!, cuts.slice(1));
     // 지은 짝을 두고 다른 것들로 잇지는 않는다
-    const mate = pairs.find((p) => p[g.side] === g.whole)?.[g.side ? 0 : 1];
+    const mate = mates[g.side].get(g.whole);
     if (r && (mate === undefined || r.order.some((k) => parts[k] === mate))) got.push({ ...g, parts: r.order.map((k) => parts[k]!), score: r.score });
   }
-  return pickChains(got).map((c): Tie => (c.side ? [c.parts, [c.whole]] : [[c.whole], c.parts]));
+  const ties = pickChains(got).map((c): Tie => (c.side ? [c.parts, [c.whole]] : [[c.whole], c.parts]));
+  const used = [0, 1].map((s) => new Set(ties.flatMap((t) => t[s as 0 | 1])));
+  const all = await regroup(
+    [
+      ...ties,
+      ...known.filter(([i, j]) => !used[0]!.has(i) && !used[1]!.has(j)).map(([i, j]): Tie => [[i], [j]]),
+      ...free[0].filter((i) => !used[0]!.has(i)).map((i): Tie => [[i], []]),
+      ...free[1].filter((j) => !used[1]!.has(j)).map((j): Tie => [[], [j]]),
+    ],
+    (s, i) => sides[s].sketches![i]!,
+    load,
+    named,
+  );
+  return all && all.filter((t) => t[0].length && t[1].length && t[0].length + t[1].length > 2);
 }
 
 /** 차례로 이은 파일(chain.ts). 같은 파일들이면 같은 것을 준다 — 연 문서의 파일인지를 그것으로 안다(ownFiles) */
@@ -261,13 +281,18 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
   a = a.filter((i) => !p.has(i));
   b = b.filter((j) => !q.has(j));
   let pairs = [...first.pairs, ...moved, ...found.map(([i, j]): [number, number] => [i, j])].sort((u, v) => u[0] - v[0]);
-  const many = links && a.length + b.length ? await findChains([before, after], pairs, a, b, alive) : [];
+  // 586차: 폴더만 바뀐 짝이 이름만 같으면 이을 때는 짝이 없는 파일로 본다. 이어지지 않으면 그 짝 그대로다
+  const far = links && x && y ? strangers([x, y], moved) : [];
+  const loose = moved.filter((_, k) => far[k]);
+  const c = new Set(loose.map(([i]) => i));
+  const many = links && a.length + b.length + loose.length ? await findChains([before, after], pairs.filter(([i]) => !c.has(i)), [...a, ...c], [...b, ...loose.map(([, j]) => j)], alive) : [];
   if (!many) return null;
   const used = [new Set(many.flatMap((t) => t[0])), new Set(many.flatMap((t) => t[1]))] as const;
   pairs = pairs.filter(([i, j]) => !used[0].has(i) && !used[1].has(j));
-  const kept = new Set(pairs.map(([i]) => i));
-  const renamed = told.filter(([i]) => kept.has(i)).sort((u, v) => u[0] - v[0]).map((r) => r[1]);
-  return { pairs, a: a.filter((i) => !used[0].has(i)), b: b.filter((j) => !used[1].has(j)), renamed, ...(many.length ? { many } : {}) };
+  const kept = [new Set(pairs.map(([i]) => i)), new Set(pairs.map(([, j]) => j))] as const;
+  const alone = (files: readonly SetFile[], s: 0 | 1): number[] => files.flatMap((_, i) => (used[s].has(i) || kept[s].has(i) ? [] : [i]));
+  const renamed = told.filter(([i]) => kept[0].has(i)).sort((u, v) => u[0] - v[0]).map((r) => r[1]);
+  return { pairs, a: alone(before.files, 0), b: alone(after.files, 1), renamed, ...(many.length ? { many } : {}) };
 }
 
 /** 파일마다의 열쇠: 경로(같은 경로가 또 있으면 몇 번째인지까지) */
@@ -279,6 +304,19 @@ function fileKeys(files: readonly SetFile[]): string[] {
     seen.set(p, n + 1);
     return n ? `${p}\0${n}` : p;
   });
+}
+/** 결과 CSV에 적는 고친 짝: 이름 둘(이은 것은 「 + 」로)과 끊은 것인가 */
+export type Mended = readonly [string, string, boolean];
+/** 지금 두 쪽에 있는 파일로 고친 것만 — 이은 것은 지금 짝인 것(나중에 이은 것에 밀리지 않은 것), 끊은 것은 파일이 있는 것 */
+export function mended({ before, after, fix, pairs, many = [] }: FileSet): Mended[] {
+  const keys = [fileKeys(before.files), fileKeys(after.files)] as const;
+  const now = new Set([...pairs.map(([i, j]): Tie => [[i], [j]]), ...many].map((t) => t.map((l, s) => l.map((i) => keys[s as 0 | 1][i]!).join('\n')).join('\t')));
+  const has = keys.map((l) => new Set(l));
+  const name = (k: string): string => k.split('\n').map((n) => n.split('\0')[0]!).join(PLUS);
+  return [
+    ...fix.link.filter((k) => now.has(k.join('\t'))).map(([a, b]): Mended => [name(a), name(b), false]),
+    ...fix.cut.filter((k) => k.every((l, s) => l.split('\n').every((n) => has[s]!.has(n)))).map(([a, b]): Mended => [name(a), name(b), true]),
+  ];
 }
 const sameKey = (x: readonly [string, string], y: readonly [string, string]): boolean => x[0] === y[0] && x[1] === y[1];
 
@@ -595,7 +633,7 @@ class SetView {
     // 581차: 결과를 표로(다른 짝만 보이는 화면과 달리 같은 짝·짝이 없는 파일까지 한 줄씩)
     const label = '결과 CSV로 저장';
     const save = set.done && h('button', { class: 'btn small', type: 'button' }, label);
-    if (save) save.addEventListener('click', () => docLate().withExport(label, (m) => m.saveSet(d, set)));
+    if (save) save.addEventListener('click', () => docLate().withExport(label, (m) => m.saveSet(d, set, mended(set))));
     body.append(
       group(
         kind.title,
@@ -641,10 +679,12 @@ class SetView {
 
   /** 585차: 「차례에 더하기」로 고른 파일(열쇠) — 쪽마다. 잇거나 짝을 고치면 비운다 */
   private readonly queue: [string[], string[]] = [[], []];
+  /** 586차: 불러온 CSV에서 얹지 못한 짝(짝을 또 고치면 지운다) */
+  private left: readonly (readonly [string, string])[] = [];
 
   /**
    * 584차: 짝 고치기 — 짝이 없는 파일 둘을 골라 잇고, 이은 짝을 골라 끊는다.
-   * 585차: 한쪽에 짝이 없는 프로그램이 둘 이상이면 돌리는 차례대로 더해 다른 쪽의 하나와 잇는다
+   * 585차: 한쪽에 짝이 없는 프로그램이 둘 이상이면 돌리는 차례대로 더해 다른 쪽의 하나와, 586차부터 다른 쪽에서 같은 방법으로 고른 여럿과 잇는다
    */
   private mending(body: HTMLElement): void {
     const { set, queue } = this;
@@ -677,8 +717,7 @@ class SetView {
         const programs = set.kind.programs && alone[s]!.filter((i) => !isPanelName(side.files[i]!.name)).length > 1;
         const list = h('ol', { class: 'warn-list job-files', role: 'list', 'aria-label': s ? '바뀐 뒤 프로그램을 돌리는 차례' : '바꾸기 전 프로그램을 돌리는 차례' });
         const redraw = (): void => {
-          const other = queue[s ? 0 : 1]!;
-          join.disabled = !el.options.length || other.length > 0 || isPanelName(side.files[Number(el.value)]?.name ?? '');
+          join.disabled = !el.options.length || isPanelName(side.files[Number(el.value)]?.name ?? '');
           list.hidden = !queue[s]!.length;
           list.replaceChildren(
             ...queue[s]!.map((k, n) => {
@@ -744,16 +783,55 @@ class SetView {
         '짝 고치기',
         h('p', { class: 'hint' }, '짝이 없는 파일 둘을 직접 잇거나 잘못 지은 짝을 끊습니다. 다른 짝은 그대로이고, 파일을 다시 고르거나 앞뒤를 바꿔도 고친 짝은 남습니다.'),
         set.kind.programs && alone[0].length && alone[1].length && alone[0].length + alone[1].length > 2
-          ? h('p', { class: 'hint' }, '한 부품을 공정마다 나눈 프로그램은 돌리는 차례대로 「차례에 더하기」로 고른 뒤 합친 프로그램 하나와 이으십시오.')
+          ? h('p', { class: 'hint' }, '한 부품을 공정마다 나눈 프로그램은 돌리는 차례대로 「차례에 더하기」로 고른 뒤, 다른 쪽의 프로그램 하나나 같은 방법으로 고른 여럿과 이으십시오.')
           : null,
         ...parts,
+        act('저장한 CSV에서 고친 짝 불러오기', () => pickFiles(this.p, (files) => void this.restore(files), false, '.csv')),
+        this.left.length ? change('얹지 않은 고친 짝', joinMixed(this.left.map(([a, b]) => mix`${fileText(a)} → ${fileText(b)}`))) : null,
+        h('p', { class: 'hint' }, '고친 짝은 이 기기에 저장하지 않고 「결과 CSV로 저장」한 표에 적습니다. 같은 폴더를 다시 고른 뒤 그 표를 고르면 고친 짝만 되살립니다.'),
       ),
     );
+  }
+
+  /** 586차: 저장한 결과 CSV의 고친 짝을 지금 고친 것 위에 얹는다. 파일이 없어졌거나 이름이 바뀐 짝은 얹지 않고 몇 개인지와 이름을 말한다 */
+  private async restore(files: readonly File[]): Promise<void> {
+    const { set, run } = this;
+    const keys = [fileKeys(set.before.files), fileKeys(set.after.files)] as const;
+    const got: NonNullable<ReturnType<typeof readFixes>>[] = [];
+    try {
+      for (const f of files) {
+        const r = readFixes(new Uint8Array(await f.arrayBuffer()), keys);
+        if (r) got.push(r);
+      }
+    } catch (e) {
+      console.error(e);
+      return toast([mixSpan(errorParts(e, true, true), undefined, true)], 'error', 8000);
+    }
+    // 읽는 사이에 다시 고르거나 다른 문서를 열었으면 버린다
+    if (this.run !== run || this.d.compare !== this || this.p.doc !== this.d) return;
+    if (!got.length) return toast('고친 짝이 적혀 있지 않은 파일입니다. 짝을 고친 뒤 「결과 CSV로 저장」한 파일을 고르십시오.', 'info', 8000);
+    const fix = { link: [...set.fix.link], cut: [...set.fix.cut] };
+    let n = 0;
+    for (const r of got)
+      for (const [to, from, list] of [['cut', 'link', r.cut], ['link', 'cut', r.link]] as const)
+        for (const k of list) {
+          for (const w of [to, from]) fix[w] = fix[w].filter((c) => !sameKey(c, k));
+          fix[to].push(k);
+          n++;
+        }
+    const left = got.flatMap((r) => r.left);
+    if (n) this.mend(fix);
+    this.left = left;
+    if (!n) this.p.render();
+    const told: Mixed[] = n ? [[`되살린 짝 ${fmtInt(n)}개`]] : [];
+    if (left.length) told.push([`파일이 없거나 이름이 바뀌어 얹지 않은 짝 ${fmtInt(left.length)}개`]);
+    toast([mixSpan(joinMixed(told))], 'info', 8000);
   }
 
   /** 짝을 고치고 바뀐 줄만 다시 견준다. 다 견줄 때까지 앞 결과를 그대로 보여 초점이 버튼에 남는다(과정은 상태 줄에) */
   private mend(fix: Fixes): void {
     this.queue[0].length = this.queue[1].length = 0;
+    this.left = [];
     Object.assign(this.set, { fix, own: false, done: false });
     void this.start();
   }

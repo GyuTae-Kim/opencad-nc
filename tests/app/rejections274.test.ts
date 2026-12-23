@@ -394,6 +394,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'compare-set.ts openPair': 2,
       // 584차: 짝을 고친 뒤 다시 견주기(start는 안을 try로 다 잡아 거절 없음)
       'compare-set.ts this.start': 1,
+      // 586차: 저장한 표에서 고친 짝 되살리기(파일 읽기·풀기는 안에서 try로 잡아 알림, 뒤는 기다림 없는 그리기 — 거절 없음)
+      'compare-set.ts this.restore': 1,
       'compare-ui.ts c.start': 1,
       'compare-ui.ts v.flyTo': 1,
       'doc-late.ts d.compare?.start': 1,

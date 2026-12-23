@@ -547,6 +547,7 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     // 574차: 표 CSV 저장(export-data.ts) — 글 칸은 모두 큰따옴표로 싸고 수식 글머리 앞에 작은따옴표(칸마다 — tests/app/export-data574.test.ts)
     // 581차: 견준 결과 CSV도 같은 저장 줄(saveCsv)로 — 부르는 곳은 tableCsv·setCsv 둘뿐이고, setCsv의 글 칸도 같은 text()로 싼다(같은 시험 파일)
     expect(hits).toEqual(['src/app/app.ts: .then(() => navigator.clipboard.writeText(link))', expect.stringMatching(/^src\/app\/export-data\.ts: .*new Blob\(\[make\(/)]);
-    expect(code('src/app/export-data.ts').filter((l) => /=> saveCsv\(/.test(l)).map((l) => /=> (\w+)\(\w+, \w+(?:, lang)?\)\);/.exec(l)?.[1])).toEqual(['tableCsv', 'setCsv']);
+    // 586차: 고친 짝의 줄(mended — 파일 이름 둘)도 setCsv 안에서 text()로 싼다(fix-csv586 시험이 수식 글머리 이름으로 본다)
+    expect(code('src/app/export-data.ts').filter((l) => /=> saveCsv\(/.test(l)).map((l) => /=> (\w+)\(\w+, \w+(?:, (?:lang|mended))?\)\);/.exec(l)?.[1])).toEqual(['tableCsv', 'setCsv']);
   });
 });

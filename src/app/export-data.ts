@@ -11,7 +11,7 @@ import type { Mesh3d } from 'opencad-viewer3d';
 import { isFramed } from 'opencad-site-kit/embed/app';
 import { trackExport } from 'opencad-site-kit/analytics';
 import { formatDuration } from '../view/playback';
-import type { FileSet } from './compare-set';
+import type { FileSet, Mended } from './compare-set';
 import { pathOf, samePath } from './folder';
 import { MPR_KIND, jobLineOf, mprOps, unitLabel, type MprOpRow, type NcDoc } from './doc';
 import { safeFileName } from './doc-late';
@@ -121,9 +121,10 @@ const csvOf = (rows: string[][], comma: boolean): string => '\ufeff' + rows.map(
 
 /**
  * 581차: 여러 파일을 견준 결과(폴더째·판 여러 장) — 짝마다 한 줄(바꾸기 전 묶음의 차례), 그 뒤에 짝이 없는 파일. 화면은 다른 짝만 적지만 표에는 같은 짝도 있다(무엇을 견줬는지의 기록).
- * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩). 583차: 폴더째면 이름은 상대 경로이고, 옮기거나 이름을 바꾼 짝은 「바뀐 뒤 이름」이 따로 있다
+ * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩). 583차: 폴더째면 이름은 상대 경로이고, 옮기거나 이름을 바꾼 짝은 「바뀐 뒤 이름」이 따로 있다.
+ * 586차: 직접 고친 짝(mended — compare-set.ts)이 있으면 맨 뒤에 한 줄씩. 나중에 이 표를 골라 되살린다(fix-csv.ts)
  */
-export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSet['rows'][number], 'kind' | 'mates'>[] }, lang: string): string {
+export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSet['rows'][number], 'kind' | 'mates'>[] }, lang: string, mended: readonly Mended[] = []): string {
   const ui = (s: string): string => text(uiText(s));
   const rows = set.rows.map((r) => {
     const rest = new Set([...r.a.slice(1), ...r.b.slice(1)].map(pathOf));
@@ -132,6 +133,7 @@ export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSe
   set.only.forEach((names, k) => {
     for (const n of names) rows.push([text(n), '', ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', '', '']);
   });
+  for (const [a, b, cut] of mended) rows.push([text(a), text(b), ui(cut ? '직접 끊은 짝' : '직접 이은 짝'), '', '', '']);
   return csvOf([['이름', '바뀐 뒤 이름', '상태', '차이 수', '내용', '함께 읽은 파일'].map(ui), ...rows], (0.5).toLocaleString(lang)[1] === ',');
 }
 
@@ -165,7 +167,7 @@ function attempt(run: () => void): void {
 const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string): void =>
   attempt(() => download(new Blob([make(screenLanguage())], { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
-export const saveSet = (d: NcDoc, set: FileSet): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang));
+export const saveSet = (d: NcDoc, set: FileSet, mended: readonly Mended[]): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang, mended));
 
 // ───────────────────────── 깎은 모양 STL ─────────────────────────
 

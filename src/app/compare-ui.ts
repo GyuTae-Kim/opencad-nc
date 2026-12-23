@@ -685,14 +685,14 @@ export class CompareView extends CompareBase {
     const list = [this.d.job?.files ?? [this.d.name], this.otherJob?.files ?? [this.title]] as const;
     const sum = (p: number[], q: number[]): Mixed[] =>
       ([['빠진 이동', p[ONLY]!], ['더해진 이동', q[ONLY]!], ['값만 바뀐 이동', p[CHANGED]!], ['차례만 다른 이동', p[MOVED]!]] as const).filter(([, n]) => n).map(([t, n]): Mixed => [`${t} ${fmtInt(n)}`]);
-    // 585차: 차례로 이은 쪽은 파일마다 모두 적는다(합친 쪽의 어느 자리에 견줬는지는 이름으로 알 수 없다)
+    // 585차: 차례로 이은 쪽은 파일마다 모두 적는다(합친 쪽의 어느 자리에 견줬는지는 이름으로 알 수 없다). 586차: 양쪽 다 이은 것이면 같은 이름이 양쪽에 있기 쉬워 어느 쪽인지도 적는다
     if (this.d.job?.chain || this.otherJob?.chain) {
       const none = [0, 0, 0, 0];
       return this.byFile.flatMap((rows, k) =>
         rows.map((r, i) => {
           const says = k ? sum(none, r) : sum(r, none);
           if (k) for (const [t, n] of [['값만 바뀐 이동', r[CHANGED]!], ['차례만 다른 이동', r[MOVED]!]] as const) if (n) says.push([`${t} ${fmtInt(n)}`]);
-          return change([fileText(list[k]![i]!)], says.length ? joinMixed(says) : r[0] ? '경로가 같음' : '이동 없음');
+          return change(this.d.job?.chain && this.otherJob?.chain ? joinMixed([[k ? '견준 파일' : '연 문서'], [fileText(list[k]![i]!)]]) : [fileText(list[k]![i]!)], says.length ? joinMixed(says) : r[0] ? '경로가 같음' : '이동 없음');
         }),
       );
     }
@@ -933,7 +933,7 @@ function same(a: CameraState, b: CameraState): boolean {
 /** 580차: 프로그램 여러 개(주 프로그램과 그것이 부르는 파일이 한 줄) */
 export const PROGRAMS: SetKind = {
   title: '여러 프로그램 견주기',
-  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 공정마다 나눈 프로그램 여럿이 다른 쪽의 한 프로그램과 거의 같으면 차례로 이어 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견주고, 남은 파일은 내용이 뚜렷이 비슷한 것끼리 짝짓습니다. 공정마다 나눈 프로그램 여럿이 다른 쪽의 프로그램 하나나 다르게 나눈 여럿과 거의 같으면 차례로 이어 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
   heading: '다른 프로그램',
   tip: '누르면 이 프로그램을 열어 견줍니다',
   back: '프로그램 목록으로',

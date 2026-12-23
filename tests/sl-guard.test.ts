@@ -83,11 +83,11 @@ describe('SL 사이클 층 × 고리 이동 한도(사이클 한 번 100만 개)
 
 describe('SL 옆 간격 고리 셈의 일 한도', () => {
   it('요소가 아주 많은 원꼴 윤곽 + 작은 공구: 50차부터 일 한도에 닿지 않고, 51차부터 가운데 가까운 고리도 이어 끝까지 그린다', () => {
-    // 1600각형(반지름 40, 꼭짓점 소수 넷째 자리) · 공구 0.5 · 겹침 Q2 0.5(간격 0.25) → 고리 158개. 49차에는 가운데 가까운 고리의 버려질 조각마다
+    // 800각형(반지름 40, 꼭짓점 소수 넷째 자리 — 585차까지 1600각형. 버려질 팔을 셈하지 않으면 158겹에서 일 한도에 닿고 끊긴 가지를 빼지 않으면 154겹에서 멈추는 것은 800각형도 같다) · 공구 0.5 · 겹침 Q2 0.5(간격 0.25) → 고리 158개. 49차에는 가운데 가까운 고리의 버려질 조각마다
     // 거리를 물어 일 한도(1억)에 닿아 바깥 고리 몇 겹까지만 그렸다 — 50차는 버려질 팔·고리띠 조각으로 같은 고리를 일 몇백만으로 셈한다.
     // 꼭짓점이 반올림된 아주 잘은 원꼴 윤곽은 가운데 가까운 고리(반지름 3.5쯤)에 얇은 제비꼬리 조각이 남아 사슬이 끊겼다(50차는 그 앞 고리까지만
     // 그리고 잇지 못했다고 알림). 51차는 끊긴 가지를 빼고 다시 이어 158겹을 모두 그린다
-    const src = prog(poly(1600), 0.5, { Q1: -5, Q2: 0.5 }, rough(-5));
+    const src = prog(poly(800), 0.5, { Q1: -5, Q2: 0.5 }, rough(-5));
     const t0 = performance.now();
     const p = parseHeidenhain(src);
     const ms = performance.now() - t0;
@@ -95,14 +95,16 @@ describe('SL 옆 간격 고리 셈의 일 한도', () => {
     const rings = 158;
     // 그린 고리는 모두 벽에서 공구 반지름 이상 안쪽이고, 가장 안쪽 고리는 고리 수만큼 들어간 자리
     let rMin = Infinity;
+    let rMax = 0;
     for (let i = 0; i < p.moves.count; i++)
       if (p.moves.kind[i] === MOVE_FEED) {
         const e = moveEnd(p.moves, i);
         const rr = Math.hypot(e[0] - 50, e[1] - 50);
-        // 꼭짓점 좌표를 소수 넷째 자리로 적어 반지름이 1e-4까지 들쭉날쭉
-        expect(rr).toBeLessThanOrEqual(40 - 0.5 + 1e-4);
         rMin = Math.min(rMin, rr);
+        rMax = Math.max(rMax, rr);
       }
+    // 모든 이동에서(586차: 이동 12만 개마다 부르던 expect를 가장 바깥 것 하나로). 꼭짓점 좌표를 소수 넷째 자리로 적어 반지름이 1e-4까지 들쭉날쭉
+    expect(rMax).toBeLessThanOrEqual(40 - 0.5 + 1e-4);
     expect(rMin).toBeGreaterThan(40 - 0.5 - 0.25 * (rings - 1) - 0.01);
     expect(rMin).toBeLessThan(40 - 0.5 - 0.25 * (rings - 1) + 0.01);
     // 한도는 일(셈 수)로 정해 기계 빠르기와 상관없이 같은 결과 — 여기서는 시간이 넉넉히 짧음만 본다
@@ -168,22 +170,23 @@ describe('50차 버려질 팔·고리띠 조각은 떨어진 곡선을 바꾸지
     }
     return { fast, plainWork };
   };
-  it('원꼴 다각형(300각형): 가운데 가까운 고리와 비는 고리까지 같고, 일은 훨씬 적다', () => {
-    const els = polyEls(300);
+  // 586차: 300각형·원호 200개·120각형을 140·110·60으로(모든 조각을 묻는 쪽은 요소 수의 제곱). src/sl.ts에서 덮는 갈래는 줄이기 전과 같다
+  it('원꼴 다각형(140각형): 가운데 가까운 고리와 비는 고리까지 같고, 일은 훨씬 적다', () => {
+    const els = polyEls(140);
     const R = slRegion([{ els, pocket: slIsPocket(els, 2) }]);
-    const ap = 40 * Math.cos(Math.PI / 300);
+    const ap = 40 * Math.cos(Math.PI / 140);
     const w = both(R, [0.5, 10, 30, ap - 1, ap - 0.3, ap - 0.05, ap - 0.004, ap + 0.0005, ap + 0.01]);
     expect(slOffset(R, ap - 0.05).length).toBeGreaterThan(0);
     expect(slOffset(R, ap + 0.0005)).toEqual([]);
     expect(w.fast * 5).toBeLessThan(w.plainWork);
   });
-  it('바깥으로 볼록한 원호 200개로 된 원꼴 윤곽: 51차부터 원호 날 요소도 팔을 셈해 같은 답을 훨씬 적은 일로', () => {
-    const els = polyEls(200, 40, 300);
+  it('바깥으로 볼록한 원호 110개로 된 원꼴 윤곽: 51차부터 원호 날 요소도 팔을 셈해 같은 답을 훨씬 적은 일로', () => {
+    const els = polyEls(110, 40, 300);
     const R = slRegion([{ els, pocket: slIsPocket(els, 2) }]);
     const w = both(R, [0.5, 20, 38, 39, 39.5, 39.75, 39.9, 39.99]);
     expect(w.fast * 3).toBeLessThan(w.plainWork);
     // 반지름이 작은 볼록 원호(점으로 줄어드는 것 포함)와 오목 모서리 호가 섞인 꼴
-    const mix = polyEls(120, 40, 25).map((e, i) => (i % 3 ? g7xLine(e.su, e.sv, e.eu, e.ev) : e));
+    const mix = polyEls(60, 40, 25).map((e, i) => (i % 3 ? g7xLine(e.su, e.sv, e.eu, e.ev) : e));
     both(slRegion([{ els: mix, pocket: slIsPocket(mix, 2) }]), [0.5, 5, 15, 24.9, 25.1, 30, 39, 39.9]);
   });
   it('들쭉날쭉한 다각형 포켓 + 원호 섞인 섬, 오목한 꼭짓점이 많은 별꼴 포켓, 섬 여럿', () => {
@@ -255,11 +258,13 @@ describe('요소 상자 나무(slNear·slInside)는 모든 요소를 차례로 �
     expect(R.islandTrees?.[0]).toBeTruthy();
     expect(R.loopTree).toBeTruthy();
     let n = 0;
+    /** 차례로 본 답과 다른 점(586차: 점마다 부르던 expect 6만 번을 하나로) */
+    const wrong: number[][] = [];
     for (let u = 5; u <= 95; u += 0.731)
       for (let v = 5; v <= 95; v += 0.913) {
-        const brute = slContains(pocket, u, v) && !slContains(isl, u, v);
-        expect(slInside(R, u, v), `${u},${v}`).toBe(brute);
-        for (const t of [0.01, 0.5, 3, 12.7]) expect(slNear(R, u, v, t), `${u},${v},${t}`).toBe(slDist(R, u, v) < t);
+        if (slInside(R, u, v) !== (slContains(pocket, u, v) && !slContains(isl, u, v))) wrong.push([u, v]);
+        const d = slDist(R, u, v);
+        for (const t of [0.01, 0.5, 3, 12.7]) if (slNear(R, u, v, t) !== d < t) wrong.push([u, v, t]);
         n++;
       }
     expect(n).toBeGreaterThan(5000);
@@ -274,9 +279,10 @@ describe('요소 상자 나무(slNear·slInside)는 모든 요소를 차례로 �
         ]) {
           const u = e.su + du!;
           const v = e.sv + dv!;
-          expect(slInside(R, u, v)).toBe(slContains(pocket, u, v) && !slContains(isl, u, v));
-          for (const t of [1e-9, 1e-6, 0.3]) expect(slNear(R, u, v, t)).toBe(slDist(R, u, v) < t);
+          if (slInside(R, u, v) !== (slContains(pocket, u, v) && !slContains(isl, u, v))) wrong.push([u, v]);
+          for (const t of [1e-9, 1e-6, 0.3]) if (slNear(R, u, v, t) !== slDist(R, u, v) < t) wrong.push([u, v, t]);
         }
+    expect(wrong).toEqual([]);
   });
   it('떨어진 곡선은 나무 없이(요소를 차례로 보는 길) 셈한 것과 같다', () => {
     const off = slOffset(R, 4);
