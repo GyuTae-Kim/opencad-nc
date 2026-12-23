@@ -417,7 +417,7 @@ describe('299차 (A) 오프라인 — 실제 앱(끊긴 네트워크)', () => {
     if (actOf(t1) !== '다시 시도') bad.push(`X2 첫 버튼 「${actOf(t1)}」`);
     // 끊긴 채 누른 다시 시도(또 실패): 같은 글 하나·버튼은 「다시 시도」 그대로 — 고치기 전에는 「새로 고침」(맡지 않은 쪽은 브라우저의 연결 없음 쪽 — 연 문서를 잃음)
     t1?.querySelector<HTMLButtonElement>('.toast-act')?.click();
-    await until(() => toastsWith(OFF).length === 1 && toastsWith(OFF)[0] !== t1);
+    expect(await until(() => toastsWith(OFF).length === 1 && toastsWith(OFF)[0] !== t1)).toBe(true);
     const t2 = toastsWith(OFF)[0];
     if (!t2 || t2 === t1 || toastsWith(OFF).length !== 1) bad.push(`X3 또 실패 알림 ${toastsWith(OFF).length}개(새 알림 하나여야) — 「${allToasts()}」`);
     if (actOf(t2) !== '다시 시도') bad.push(`X3 끊긴 채 누른 다시 시도의 또 실패 버튼 「${actOf(t2)}」(다시 시도여야)`);
@@ -471,7 +471,7 @@ describe('299차 (A) 오프라인 — 실제 앱(끊긴 네트워크)', () => {
         const btn = failP()?.querySelector<HTMLButtonElement>('button');
         btn?.click();
         if (!(await until(() => seen() >= n || failP()?.querySelector('button') !== btn))) bad.push(`X3b ${n - 1}번째 누름 뒤 다시 그리지 않음`);
-        await until(() => seen() >= n, 300);
+        expect(await until(() => seen() >= n, 300)).toBe(true);
         if (failP()?.textContent !== `${OFF} 다시 시도` || seen() !== n || failP()?.getAttribute('role') !== 'alert') bad.push(`X3·X3b ${n - 1}번째 누름의 또 실패 「${failP()?.textContent}」 alert ${seen()}(${n}이어야) role ${failP()?.getAttribute('role')}`);
       }
       // 연결되고 받을 수 있게 되면 다시 시도로 깎기 탭을 그린다(끊긴 동안 글이 남지 않음)

@@ -198,7 +198,7 @@ describe('349차 Files 꼴인데 파일 목록이 빈 놓기 — 알림 하나',
     expect(await until(() => app.state().docName === 'a.nc' && !app.state().busy)).toBe(true);
     const canvas = document.querySelector<HTMLCanvasElement>('.v3d canvas')!;
     const ev = dropOn(canvas, []);
-    await until(() => errors().length > 0, 1000);
+    expect(await until(() => errors().length > 0, 1000)).toBe(true);
     expect([ev.defaultPrevented, mask().hidden, app.state().docName, app.state().error, ctl.opened, errors(), uncaught]).toEqual([true, true, 'a.nc', null, ['a.nc'], [[KO, 'alert']], []]);
   });
 
@@ -208,7 +208,7 @@ describe('349차 Files 꼴인데 파일 목록이 빈 놓기 — 알림 하나',
     document.querySelector<HTMLButtonElement>('.language-list [data-language="en"]')!.click();
     expect(await until(() => document.documentElement.lang === 'en')).toBe(true);
     dropOn(zone(), []);
-    await until(() => errors()[0]?.[0] === EN, 2000);
+    expect(await until(() => errors()[0]?.[0] === EN, 2000)).toBe(true);
     expect([errors(), /[가-힣]/.test(errors()[0]?.[0] ?? ''), uncaught]).toEqual([[[EN, 'alert']], false, []]);
   });
 });

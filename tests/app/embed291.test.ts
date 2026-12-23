@@ -327,7 +327,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     if (JSON.stringify(f.replies()) !== '["opencad:ready"]') bad.push(`처음 부모에게 보낸 글: ${JSON.stringify(f.replies())} — 기대 ["opencad:ready"]`);
     // 부모가 넘긴 파일 — 워커를 만들 수 없으니 열지 못함을 알아듣는 글로, 부모에게는 끝남(done — 실패는 앱 화면이 알린다)
     f.send(open('j1', [{ name: 'part.nc', data: new NodeBlob([SAMPLE]) }]));
-    await until(() => f.replies().length > 1 && idle(app));
+    expect(await until(() => f.replies().length > 1 && idle(app))).toBe(true);
     if (shown(app) !== `error part.nc: ${BLOCKED}`) bad.push(`부모가 넘긴 파일: ${shown(app)}`);
     if (f.replies()[1] !== 'opencad:done j1') bad.push(`부모가 받은 답: ${f.replies()[1]}`);
     // 틀 안의 예제 열기도 같은 글
@@ -350,18 +350,18 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     const answered = (id: string): boolean => f.replies().some((r) => r.endsWith(` ${id}`));
     // 0바이트
     f.send(open('z', [{ name: 'empty.nc', data: new ArrayBuffer(0) }]));
-    await until(() => answered('z') && idle(app));
+    expect(await until(() => answered('z') && idle(app))).toBe(true);
     if (shown(app) !== 'error empty.nc: 빈 파일입니다.') bad.push(`0바이트: ${shown(app)}`);
     if (!f.replies().includes('opencad:done z')) bad.push(`0바이트 답: ${JSON.stringify(f.replies())}`);
     // 아주 큼: 합 2 GiB(크기 꼬리표 — site-kit은 size로 잰다; 내용은 시험 가짜라 짧다). 크기로 거절하지 않고 독립 앱처럼 연다(2026-11-02)
     f.send(open('h', [{ name: 'huge.nc', data: { [Symbol.toStringTag]: 'Blob', size: 2 * 1024 ** 3 } }]));
-    await until(() => answered('h') && idle(app));
+    expect(await until(() => answered('h') && idle(app))).toBe(true);
     const h = f.replies().find((r) => r.endsWith(' h'));
     if (h !== 'opencad:done h') bad.push(`아주 큼: 부모가 받은 답 ${h} — 기대 opencad:done h`);
     if (!shown(app).includes('huge.nc')) bad.push(`아주 큼: 앱 화면 「${shown(app)}」 — 그 파일을 열거나 까닭을 보여야 함`);
     // 같은 파일 거듭(빠르게 셋) — 마지막 것만 열림, 답 셋, 오류 알림 0
     for (const id of ['s1', 's2', 's3']) f.send(open(id, [{ name: 'part.nc', data: bytes() }]));
-    await until(() => ['s1', 's2', 's3'].every(answered) && idle(app));
+    expect(await until(() => ['s1', 's2', 's3'].every(answered) && idle(app))).toBe(true);
     if (shown(app) !== 'doc part.nc') bad.push(`같은 파일 셋: ${shown(app)}`);
     if (!['s1', 's2', 's3'].every((id) => f.replies().includes(`opencad:done ${id}`))) bad.push(`같은 파일 셋 답: ${JSON.stringify(f.replies())}`);
     if (toasts('error').length) bad.push(`같은 파일 셋 오류 알림: ${toasts('error').join(' | ')}`);
@@ -371,7 +371,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     if (!f.replies().includes('opencad:error unsupported p')) bad.push(`NC 아닌 파일 답: ${JSON.stringify(f.replies())}`);
     if (shown(app) !== 'doc part.nc') bad.push(`NC 아닌 파일 뒤: ${shown(app)}`);
     // (바) 판단 고정: 부모가 넘긴 파일도 최근 문서에 한 줄(같은 파일 셋도 한 줄) — 지우는 길 0(progress 23번)
-    await until(() => [...recent.entries.values()].some((v) => v.entry.name === 'part.nc'));
+    expect(await until(() => [...recent.entries.values()].some((v) => v.entry.name === 'part.nc'))).toBe(true);
     const rows = [...recent.entries.values()].filter((v) => v.entry.name === 'part.nc').length;
     if (rows !== 1) bad.push(`최근 문서 part.nc ${rows}줄 — 기대 1`);
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
@@ -409,7 +409,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     if (parses || app.state().docName !== null || startError() || toasts('error').length) bad.push(`앱이 움직임: 해석 ${parses} · 문서 ${app.state().docName} · 오류 「${startError()}」 · 알림 ${toasts('error').length}`);
     // 그 뒤 바른 열기는 그대로
     f.send(open('ok', [{ name: 'part.nc', data: bytes() }]));
-    await until(() => f.replies().includes('opencad:done ok') && idle(app));
+    expect(await until(() => f.replies().includes('opencad:done ok') && idle(app))).toBe(true);
     if (shown(app) !== 'doc part.nc') bad.push(`바른 열기: ${shown(app)}`);
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
@@ -424,7 +424,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
       const { app, f } = makeApp({ framed: true });
       resized();
       f.send(open(`t${w}`, [{ name: 'part.nc', data: bytes() }]));
-      await until(() => app.state().docName === 'part.nc' && idle(app));
+      expect(await until(() => app.state().docName === 'part.nc' && idle(app))).toBe(true);
       // 설정 메뉴를 편다(펼침 상자 자리 셈 — 화면 크기로)
       document.querySelector<HTMLElement>('.theme-btn')?.click();
       resized();
@@ -450,7 +450,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
         const { app, f } = makeApp({ framed: true });
         moves.length = 0;
         f.send(open('a', [{ name: 'part.nc', data: bytes() }]));
-        await until(() => app.state().docName === 'part.nc' && idle(app));
+        expect(await until(() => app.state().docName === 'part.nc' && idle(app))).toBe(true);
         if (app.state().docName !== 'part.nc') bad.push(`a. 열리지 않음: ${shown(app)}`);
         if (moves.length) bad.push(`a. 부모 초점 · 넘긴 파일: 초점 옮김 ${moves.join(' → ')}`);
       }
@@ -460,14 +460,14 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
         document.querySelector<HTMLElement>('.dropzone')!.focus();
         moves.length = 0;
         f.send(open('b', [{ name: 'part.nc', data: bytes() }]));
-        await until(() => app.state().docName === 'part.nc' && idle(app));
+        expect(await until(() => app.state().docName === 'part.nc' && idle(app))).toBe(true);
         if (moves.length) bad.push(`b. 틀에서 부모로 간 뒤 넘긴 파일: 초점 옮김 ${moves.join(' → ')}`);
       }
       // c. ?sample로 넣은 틀(<opencad-viewer sample>) — 쪽을 열 때 부모에 초점
       {
         moves.length = 0;
         const { app } = makeApp({ framed: true, href: '/opencad-nc/?sample' });
-        await until(() => app.state().docName === NC_SAMPLE_NAME && idle(app));
+        expect(await until(() => app.state().docName === NC_SAMPLE_NAME && idle(app))).toBe(true);
         if (app.state().docName !== NC_SAMPLE_NAME) bad.push(`c. 예제가 열리지 않음: ${shown(app)}`);
         if (moves.length) bad.push(`c. ?sample 넣은 틀: 초점 옮김 ${moves.join(' → ')}`);
       }
@@ -476,7 +476,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
       {
         const { app, f } = makeApp({ framed: true });
         f.send(open('d', [{ name: 'part.nc', data: bytes() }]));
-        await until(() => app.state().docName === 'part.nc' && idle(app));
+        expect(await until(() => app.state().docName === 'part.nc' && idle(app))).toBe(true);
         if (document.activeElement !== app.viewer?.canvas) bad.push(`d. 틀에 초점: 3D 보기로 가지 않음(${document.activeElement?.className})`);
       }
       // e. 넣지 않은 화면 — 창 초점과 상관없이 그대로 3D 보기로(독립 앱은 바뀜 0)

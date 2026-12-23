@@ -310,14 +310,14 @@ describe('250차 실제 앱(jsdom)', () => {
     // 시계를 이틀 앞으로
     vi.setSystemTime(REAL + 2 * DAY);
     expect(await app.openFile(nodeFile('c.nc'))).toBe(true);
-    await until(() => rows()[0] === 'c.nc');
+    expect(await until(() => rows()[0] === 'c.nc')).toBe(true);
     const ahead = [rows(), b.entries.size];
     // 시계를 바로잡음 — 다시 그리면 이틀 뒤 날짜가 아니라 지금
     vi.setSystemTime(REAL);
     await app.renderRecent();
     const cTime = timeOf('c.nc');
     expect(await app.openFile(nodeFile('d.nc'))).toBe(true);
-    await until(() => rows().includes('d.nc'));
+    expect(await until(() => rows().includes('d.nc'))).toBe(true);
     expect([ahead, cTime, rows(), b.entries.size, stored(b).every((t) => t <= REAL), uncaught]).toEqual([
       [['c.nc', 'g1.nc', 'g2.nc', 'g3.nc', 'g4.nc', 'g5.nc', 'g6.nc', 'g7.nc'], RECENT_MAX],
       formatRecentTime(REAL, REAL, lang()),

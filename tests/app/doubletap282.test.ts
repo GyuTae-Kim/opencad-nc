@@ -319,7 +319,7 @@ describe('(가) 한 번만 할 일은 두 번·세 번 눌러도 한 번', () =>
     expect(await until(() => app.state().docName === NC_SAMPLE_NAME && idle(app))).toBe(true);
     second(titleSample);
     // 둘째 열기가 돌았으면 그 해석·덮개가 끝날 때까지(뒤 셈이 섞이지 않게)
-    if (sample.mock.calls.length > 1) await until(() => fake.parse.n > 1 && idle(app), 1500);
+    if (sample.mock.calls.length > 1) expect(await until(() => fake.parse.n > 1 && idle(app), 1500)).toBe(true);
     await tick();
     expect(await until(() => idle(app))).toBe(true);
     if (sample.mock.calls.length !== 1 || fake.parse.n !== 1) bad.push(`P4 예제 열기 두 번 누름 · 예제 열기 ${sample.mock.calls.length}번·해석 ${fake.parse.n}번(하나씩이어야)`);
@@ -385,7 +385,7 @@ describe('(마) 둘째 click이 닫히거나 지운 칸 뒤로 온 칸을 누르
     if (!app.state().busy) bad.push('P8 · 덮개가 뜨지 않음(시험 틀)');
     second(q('.busy-cancel'));
     release();
-    await until(() => app.state().docName === 'part.nc' && idle(app), 1500);
+    expect(await until(() => app.state().docName === 'part.nc' && idle(app), 1500)).toBe(true);
     if (app.state().docName !== 'part.nc' || toasts().includes(STOPPED)) bad.push(`P8 최근 문서 「열기」 두 번 누름 · 문서 ${app.state().docName}·알림 [${toasts().join(' / ')}](둘째 click이 덮개 「취소」를 눌러 읽기를 멈춤)`);
 
     const g2 = gated();
@@ -541,12 +541,12 @@ describe('(다)(나) 켜고 끄기·진행 중 또 누름(지킴)', () => {
     fake.parse.n = 0;
     const titleSample = q('.title-actions button[aria-label="예제 열기"]');
     press(titleSample, 1);
-    await until(() => fake.parse.n === 1);
+    expect(await until(() => fake.parse.n === 1)).toBe(true);
     press(titleSample, 1);
-    await until(() => fake.parse.n === 2);
+    expect(await until(() => fake.parse.n === 2)).toBe(true);
     fake.parse.gate = null;
     open();
-    await until(() => app.state().docName === NC_SAMPLE_NAME && idle(app));
+    expect(await until(() => app.state().docName === NC_SAMPLE_NAME && idle(app))).toBe(true);
     await tick();
     if (fake.parse.n !== 2 || setDoc.mock.calls.length !== 1 || !idle(app)) bad.push(`(나) 예제 여는 중 또 열기 · 해석 ${fake.parse.n}·문서 올림 ${setDoc.mock.calls.length}·덮개 ${idle(app) ? '걷힘' : '남음'}(2·1·걷힘이어야)`);
     bad.push(...uncaught);

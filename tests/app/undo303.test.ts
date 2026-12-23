@@ -231,13 +231,13 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
     }
     // 다른 탭: 지운 뒤 같은 문서를 다시 열어(맨 앞 — 시각 9000) 넣었다 → 되돌리기는 그 기록을 옛 것으로 덮지 않는다
     rowOf('b.nc')?.querySelector<HTMLButtonElement>('.recent-del')?.click();
-    await until(() => !rows().includes('b.nc'));
+    expect(await until(() => !rows().includes('b.nc'))).toBe(true);
     b.entries.set(idB, { entry: { ...entry('b.nc', B, 9000, 2) }, data: B });
     const t2 = (await until(() => !!undoOf(toastOf(removedText('b.nc'))), 1000)) ? undoOf(toastOf(removedText('b.nc'))) : null;
     if (!t2) bad.push('U1 (다) 두 탭 — 되돌리기 단추 없음');
     else {
       t2.click();
-      await until(() => rows().length === 3);
+      expect(await until(() => rows().length === 3)).toBe(true);
       if (b.entries.get(idB)?.entry.time !== 9000) bad.push(`U1 (다) 두 탭 — 되돌리기가 다른 탭이 다시 넣은 기록을 옛 시각으로 덮음(${b.entries.get(idB)?.entry.time})`);
     }
     expect([bad, uncaught], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], []]);
@@ -266,7 +266,7 @@ describe('303차 최근 문서 — 잘못 누른 ✕·모두 지우기(U1·U2)',
     }
     // 다른 탭: 모두 지운 뒤 d를 새로 넣고 b를 다시 열었다(시각 9000) → 되돌리기는 a·c를 돌리고 d·새 b는 둔다
     document.querySelector<HTMLButtonElement>('.recent-clear')?.click();
-    await until(() => !!document.querySelector<HTMLElement>('.recent')?.hidden);
+    expect(await until(() => !!document.querySelector<HTMLElement>('.recent')?.hidden)).toBe(true);
     const d = entry('d.nc', D, 4000);
     b.entries.set(d.id, { entry: { ...d }, data: D });
     b.entries.set(recentId('b.nc', B.byteLength), { entry: { ...entry('b.nc', B, 9000, 2) }, data: B });
@@ -364,7 +364,7 @@ describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」
       speaks('U3', t, undo, bad);
       expect(await until(() => idle(app))).toBe(true);
       otherTab(SETTINGS_KEY, { ...defaultSettings(), toolChangeSec: 4 });
-      await until(() => app.settings.toolChangeSec === 4);
+      expect(await until(() => app.settings.toolChangeSec === 4)).toBe(true);
       undo.click();
       const want = { ...BEFORE, toolChangeSec: 4 };
       if (!(await until(() => isDeepStrictEqual(app.settings, want)))) bad.push(`U3 (다) 되돌린 설정 ${JSON.stringify(app.settings)}(누르기 전 값 + 다른 탭 공구 교환 시간 4여야)`);
@@ -409,7 +409,7 @@ describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」
     else {
       speaks('U4', t, undo, bad);
       otherTab(TOOLS_KEY, { 5: { diameter: 3 } });
-      await until(() => !!sim.userTools[5]);
+      expect(await until(() => !!sim.userTools[5])).toBe(true);
       undo.click();
       const want = { 1: { diameter: 10 }, 2: { kind: 'ball' }, 5: { diameter: 3 } };
       if (!(await until(() => isDeepStrictEqual(sim.userTools, want)))) bad.push(`U4 (다) 되돌린 공구 ${JSON.stringify(sim.userTools)}(지운 공구 1·2 + 다른 탭 공구 5여야 — 지우기 전 ${JSON.stringify(BEFORE)})`);
@@ -417,7 +417,7 @@ describe('303차 기억한 값 — 「기본값으로」·「기억 지우기」
     }
     // 되돌리지 못했으면(고치기 전) 지울 기억이 없어 단추가 막힌다 — 다시 하나 넣고 시간 길을 본다(멈추지 않고 어긴 것을 모두 모은다)
     if (!(await until(() => !!forget() && !forget()!.disabled, 1000))) sim.setTool({ number: 1 }, { diameter: 10 });
-    await until(() => !!forget() && !forget()!.disabled);
+    expect(await until(() => !!forget() && !forget()!.disabled)).toBe(true);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     forget()!.click();
     await flush();

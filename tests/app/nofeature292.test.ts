@@ -292,9 +292,9 @@ describe('292차 브라우저 기능이 없을 때(대상: iOS Safari 15.4~17 ·
       await app.openSample();
       if (shown(app) !== `doc ${NC_SAMPLE_NAME}`) bad.push(`예제 열기: ${shown(app)}`);
       // 측정 켜기(측정 도구 조각을 받은 뒤)
-      await until(() => app.state().measureTools);
+      expect(await until(() => app.state().measureTools)).toBe(true);
       app.toggleMeasure(true);
-      await until(() => app.state().measuring);
+      expect(await until(() => app.state().measuring)).toBe(true);
       if (!app.state().measuring) bad.push('측정이 켜지지 않음');
       app.toggleMeasure(false);
       // PNG 저장 — 긴 이름은 Intl.Segmenter 없이 코드 포인트로 자른다(3번 대체 길)

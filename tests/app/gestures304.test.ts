@@ -240,7 +240,7 @@ describe('304차 (가)(라)(바) 휴대폰 실제 앱 — 몸짓 일마다 한 �
         continue;
       }
       b.click();
-      await until(() => camKey(v) !== JSON.stringify(top), 2000);
+      expect(await until(() => camKey(v) !== JSON.stringify(top), 2000)).toBe(true);
       await calm(v);
       const got = v.getCamera();
       v.setView(name, false);

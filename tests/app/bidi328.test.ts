@@ -327,7 +327,7 @@ describe('328차 (나) 실제 앱: 방향 글자·오른쪽 글자가 든 이름
         input.value = name;
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         const count = document.querySelector('.find-count');
-        await until(() => !!count?.textContent);
+        expect(await until(() => !!count?.textContent)).toBe(true);
         const shown = count?.textContent ?? '';
         if (shown.includes(name) || RTL.test(shown)) bad.push(`${label} 찾기 셈 글이 친 글을 되풀이 「${show(shown)}」`);
         if (input.value !== name) bad.push(`${label} 찾기 칸 글이 바뀜 「${show(input.value)}」`);

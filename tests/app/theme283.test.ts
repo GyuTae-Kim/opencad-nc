@@ -355,7 +355,7 @@ describe('(가)(나)(라) 문서·메뉴·알림·깎기 탭이 열린 채 시�
     const added1 = added();
     for (let i = 0; i < 3; i++) {
       expect(await app.openSample()).toBe(true);
-      await until(() => app.state().docName === NC_SAMPLE_NAME && !app.state().busy);
+      expect(await until(() => app.state().docName === NC_SAMPLE_NAME && !app.state().busy)).toBe(true);
     }
     const after = listeners();
     if (JSON.stringify(after) !== JSON.stringify(first) || added() !== added1) bad.push(`다시 열기 세 번 뒤 듣개 ${JSON.stringify(after)}(처음 ${JSON.stringify(first)})·단 수 ${added()}(${added1})`);

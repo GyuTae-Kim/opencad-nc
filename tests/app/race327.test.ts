@@ -400,7 +400,7 @@ describe('327차 (나) 실제 앱 — 늦게 끝난 앞 일이 뒤 일을 덮지
     reply(at(order[0]!), reqOf(at(order[0]!), order[0]!));
     reply(at(order[1]!), reqOf(at(order[1]!), order[1]!));
     const got = [await a, await b];
-    await until(() => recentNames().length > 0);
+    expect(await until(() => recentNames().length > 0)).toBe(true);
     await tick();
     expect([got, app.state().docName, document.title.startsWith('b.nc - '), recentNames(), location.pathname + location.search === where, app.state().busy, app.state().error, errorToasts().length, uncaught]).toEqual([
       [false, true],

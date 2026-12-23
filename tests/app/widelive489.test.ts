@@ -255,7 +255,7 @@ describe('489차 넓은 화면·마우스·패널 닫힘에서도 동작의 결�
     await c.prep?.(app);
     const before = snap(c.screen);
     expect(c.act(app), '동작의 결과 상태가 생김').toBe(true);
-    await until(() => diff(before, snap(c.screen)).length > 0, 1000);
+    expect(await until(() => diff(before, snap(c.screen)).length > 0, 1000)).toBe(true);
     const changed = diff(before, snap(c.screen));
     const where = changed.map((x) => x.where).join(', ') || '없음';
     if (c.want) {

@@ -452,7 +452,7 @@ describe('345차 (A) 오류 글의 날 원문', () => {
     const q1 = app.openFile(okFile('q1.nc'));
     if (await until(() => parseWorker()?.posted.at(-1)?.name === 'q1.nc')) reply(parseWorker()!);
     const opened = await q1;
-    await until(() => quota > 0, 2000);
+    expect(await until(() => quota > 0, 2000)).toBe(true);
     const errs = document.querySelectorAll('.toast.error').length + (root.querySelector('.start-error:not([hidden])') ? 1 : 0);
     got.Q1 = errs || !opened ? `오류 글 ${errs} · 열림 ${opened}` : `(오류 글 없음 · 문서 ${app.state().docName} · 저장 공간 거절 ${quota ? '1번 이상' : '0번'})`;
     app.togglePanel(false);
@@ -473,7 +473,7 @@ describe('345차 (A) 오류 글의 날 원문', () => {
 
     // 영어 화면: 깎기 알림 상자를 다시 옮기고(relangToasts), 실패를 다시 — 문서가 열려 있어 알림 상자
     document.querySelector<HTMLButtonElement>('.language-list [data-language="en"]')!.click();
-    await until(() => document.documentElement.lang === 'en');
+    expect(await until(() => document.documentElement.lang === 'en')).toBe(true);
     await settle();
     const s3 = lastToast();
     seen.push({ id: 'S3', lang: 'en', text: textOf(s3), live: liveOf(s3) });

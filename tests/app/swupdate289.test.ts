@@ -486,7 +486,7 @@ describe('앱 — 새 배포 뒤 열린 옛 탭', () => {
     const focused = document.activeElement;
     if (!(await until(() => toastsWith('새 버전이 있습니다.').length === 1))) bad.push('B 알림 없음');
     box.arrive('C');
-    await until(() => false, 30);
+    expect(await until(() => toastsWith('새 버전이 있습니다.').length !== 1, 30)).toBe(false);
     const notes = toastsWith('새 버전이 있습니다.');
     if (notes.length !== 1) bad.push(`(다) A→B→C 알림 ${notes.length}개`);
     if (document.activeElement !== focused) bad.push(`(다) 알림이 초점을 옮김: ${(document.activeElement as HTMLElement | null)?.className}`);
@@ -495,7 +495,7 @@ describe('앱 — 새 배포 뒤 열린 옛 탭', () => {
     box.takeOver(box.reg.waiting!);
     if (reloads.length) bad.push(`다른 탭이 고른 넘겨받기에 저절로 다시 읽음 ${reloads.length}`);
     notes[0]?.querySelector<HTMLButtonElement>('button.toast-act')?.click();
-    await until(() => reloads.length > 0, 200);
+    expect(await until(() => reloads.length > 0, 200)).toBe(true);
     if (reloads.length !== 1) bad.push(`(나) 남은 「새로 고침」 누름이 다시 읽지 않음(다시 읽기 ${reloads.length} · 보낸 것 ${box.posted.join('·') || '없음'})`);
     if (toastsWith('새 버전이 있습니다.').length) bad.push('누른 알림이 남음');
     expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
@@ -504,13 +504,13 @@ describe('앱 — 새 배포 뒤 열린 옛 탭', () => {
   it('A2 (나) 이 탭이 먼저 고르면 기다리는 판에 SKIP_WAITING → 넘겨받은 뒤 한 번 다시 읽는다(site-kit 길 그대로)', async () => {
     const bad: string[] = [];
     makeApp();
-    await until(() => toastsWith('새 버전이 있습니다.').length === 1);
+    expect(await until(() => toastsWith('새 버전이 있습니다.').length === 1)).toBe(true);
     const waiting = box.reg.waiting!;
     toastsWith('새 버전이 있습니다.')[0]?.querySelector<HTMLButtonElement>('button.toast-act')?.click();
     if (JSON.stringify(box.posted) !== JSON.stringify(['B SKIP_WAITING'])) bad.push(`보낸 것 ${box.posted.join('·')}`);
     if (reloads.length) bad.push(`넘겨받기 전 다시 읽음 ${reloads.length}`);
     box.takeOver(waiting);
-    await until(() => reloads.length > 0, 200);
+    expect(await until(() => reloads.length > 0, 200)).toBe(true);
     if (reloads.length !== 1) bad.push(`넘겨받은 뒤 다시 읽기 ${reloads.length}`);
     expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
   });
@@ -553,11 +553,11 @@ describe('앱 — 새 배포 뒤 열린 옛 탭', () => {
     const act = (): HTMLButtonElement | null => failed()[0]?.querySelector<HTMLButtonElement>('button.toast-act') ?? null;
     if (act()?.textContent !== '다시 시도') bad.push(`첫 버튼 「${act()?.textContent}」`);
     act()?.click();
-    await until(() => act()?.textContent === '새로 고침');
+    expect(await until(() => act()?.textContent === '새로 고침')).toBe(true);
     if (failed().length !== 1) bad.push(`다시 시도 뒤 알림 ${failed().length}개`);
     if (act()?.textContent !== '새로 고침') bad.push(`또 실패 뒤 버튼 「${act()?.textContent}」`);
     act()?.click();
-    await until(() => reloads.length > 0, 200);
+    expect(await until(() => reloads.length > 0, 200)).toBe(true);
     if (reloads.length !== 1) bad.push(`「새로 고침」 다시 읽기 ${reloads.length}`);
     expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
   });

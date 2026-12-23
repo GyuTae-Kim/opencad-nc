@@ -127,7 +127,7 @@ async function visit(q: string): Promise<{ app: NcViewerApp; got: string }> {
   history.replaceState(null, '', `/opencad-nc/${q}`);
   document.body.innerHTML = '<div id="app"></div>';
   const app = new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
-  await until(() => (app.state().docName !== null && !app.state().busy) || !!startError(), 3000);
+  expect(await until(() => (app.state().docName !== null && !app.state().busy) || !!startError(), 3000)).toBe(true);
   await new Promise((r) => setTimeout(r, 0));
   const s = app.state();
   return { app, got: s.docName !== null ? `doc ${s.docName}${s.playing ? ' · 재생' : ''}` : startError() ? `error ${startError()}` : '조용함' };

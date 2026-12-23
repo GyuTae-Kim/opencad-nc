@@ -74,7 +74,7 @@ async function away(tabs: Tabs, work: () => Promise<unknown>): Promise<void> {
   await work();
   const before = tabs.reads();
   setVisible(true);
-  await until(() => tabs.reads() > before);
+  expect(await until(() => tabs.reads() > before)).toBe(true);
   await drain();
 }
 

@@ -341,7 +341,7 @@ async function start(lathe: boolean): Promise<{ app: NcViewerApp; api: Api }> {
   const api = window.opencadApp!;
   if (lathe) expect(await api.open('l.nc', LATHE, { lathe: true, comp: true })).toBe(true);
   else expect(await app.openBuffer('opencad-sample.nc', enc.encode(ncSampleProgram()).buffer as ArrayBuffer)).toBe(true);
-  await until(() => !!api.state.parsed);
+  expect(await until(() => !!api.state.parsed)).toBe(true);
   api.togglePanel(true);
   return { app, api };
 }
@@ -377,7 +377,7 @@ describe('503차 ③ 정보 탭 좌표·노즈 R 칸의 뜻 있는 범위 — mi
   beforeAll(async () => {
     ({ app, api } = await start(true));
     api.setPanelTab('info');
-    await until(() => !!input(NOSE_R) && !!input(GX));
+    expect(await until(() => !!input(NOSE_R) && !!input(GX))).toBe(true);
   });
 
   it.each([
@@ -402,7 +402,7 @@ describe('503차 ③ 정보 탭 좌표·노즈 R 칸의 뜻 있는 범위 — mi
     const got = look(put(GX, v));
     // 504차: X 한 축만 바꾸면 세 축이 다 차지 않아 기계 원점이 그대로 — 다시 읽기가 없다(503차 가정 틀림 — 8초 마감을 다 씀).
     // 다시 읽기가 있으면 그것을, 없으면 설정 저장 글의 X가 넣은 값이 될 때를 기다린다(판정은 같은 단언 — 시간만 줄임)
-    if (got[0] === null) await until(() => !!input(GX) && ((fake.opens.length > n && !!api.state.parsed) || storedOffX() === Number(v)));
+    if (got[0] === null) expect(await until(() => !!input(GX) && ((fake.opens.length > n && !!api.state.parsed) || storedOffX() === Number(v)))).toBe(true);
     expect([...got, app.settings.offsetMm[0]]).toEqual(want);
   });
 
@@ -416,7 +416,7 @@ describe('503차 ③ 정보 탭 좌표·노즈 R 칸의 뜻 있는 범위 — mi
   ] as const)('C3 T1 노즈 R %s → %j(차례대로 — 0 이하는 받는 꼴 글 그대로)', async (v, want) => {
     const n = fake.opens.length;
     const got = look(put(NOSE_R, v));
-    if (got[0] === null) await until(() => fake.opens.length > n && !!api.state.parsed && !!input(NOSE_R));
+    if (got[0] === null) expect(await until(() => fake.opens.length > n && !!api.state.parsed && !!input(NOSE_R))).toBe(true);
     expect(want.length === 3 ? [...got, app.settings.latheTools[1]?.radiusMm] : got).toEqual(want);
   });
 });
@@ -427,7 +427,7 @@ describe('503차 ③ 깎기 탭 공구 지름 칸의 뜻 있는 범위(예제 �
     ({ api } = await start(false));
     api.setPanelTab('sim');
     await api.setSim(true);
-    await until(() => simDone(api) && !!input(DIA_T1));
+    expect(await until(() => simDone(api) && !!input(DIA_T1))).toBe(true);
   });
 
   it('C5 T1 지름 칸 min·max 속성 0~1000', () => {
@@ -442,7 +442,7 @@ describe('503차 ③ 깎기 탭 공구 지름 칸의 뜻 있는 범위(예제 �
     ['1000', [null, null, 1000]],
   ] as const)('C4 T1 지름 %s → %j(차례대로 한 칸 — 풀이 줄 글이 받는 꼴 → 범위로 바뀜)', async (v, want) => {
     const got = look(put(DIA_T1, v));
-    if (got[0] === null) await until(() => storedDia() === Number(v) && (simDone(api) || simFailed()) && !!input(DIA_T1));
+    if (got[0] === null) expect(await until(() => storedDia() === Number(v) && (simDone(api) || simFailed()) && !!input(DIA_T1))).toBe(true);
     expect(want.length === 3 ? [...got, storedDia()] : got).toEqual(want);
   });
 });

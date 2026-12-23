@@ -161,9 +161,9 @@ const FAR546 = 'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F12345.6\nG1 X1234567 Y25000000
  */
 async function measureTexts(app: NcViewerApp, m: M, unit: string): Promise<Record<string, string>> {
   app.toggleMeasure(true);
-  await until(() => viewer().measureMode && !!viewer().labelFormat && !!viewer().keySnap?.formatNumber);
+  expect(await until(() => viewer().measureMode && !!viewer().labelFormat && !!viewer().keySnap?.formatNumber)).toBe(true);
   viewer().measures[0]!({ a: [0, 0, 0], b: [m.distance, 0, 0], ...m });
-  await until(() => !!text('.mb-value'));
+  expect(await until(() => !!text('.mb-value'))).toBe(true);
   const box = app.doc!.scene.bounds as Box;
   const k = viewer().keySnap!.formatNumber!;
   const foot = [...document.querySelectorAll<HTMLElement>('.panel-foot div')].find((d) => d.textContent?.startsWith('거리 '))?.textContent ?? '(패널 아래 띠 없음)';
@@ -278,10 +278,10 @@ describe('294차 치수·숫자 표시 일관성', () => {
     const P: [number, number, number] = [1.23456, 0.5, 0.1];
     const pick = { kind: 'line', id: cut.id, index: 3, point: P };
     viewer().picks[0]!(pick, { front: pick, clicks: 1, button: 0, pointerType: 'mouse' });
-    await until(() => /1\.23/.test(text('.st-sel')));
+    expect(await until(() => /1\.23/.test(text('.st-sel')))).toBe(true);
     viewer().keySnap!.announce!({ mode: 'pick', reason: 'move', pick, index: 0, count: 1, snap: null, text: '' });
     window.opencadApp!.setPanelTab('info');
-    await until(() => !!document.querySelector('.panel-body .prop-row'));
+    expect(await until(() => !!document.querySelector('.panel-body .prop-row'))).toBe(true);
     const k = viewer().keySnap!.formatNumber!;
     const pts: Record<string, string> = {
       '상태 막대 고른 점': text('.st-sel'),
@@ -303,7 +303,7 @@ describe('294차 치수·숫자 표시 일관성', () => {
     expect(await app.openBuffer('huge.nc', bytes(HUGE_S))).toBe(true);
     app.togglePanel(false);
     app.seek(app.playbackInfo()!.total);
-    await until(() => !!text('.ps-state'));
+    expect(await until(() => !!text('.ps-state'))).toBe(true);
     const line = (viewer().current as Scene3d).lines.find((l) => l.id.startsWith('nc-'))!;
     const far = { kind: 'line', id: line.id, index: 2, point: [1e21, 0, 0] };
     viewer().picks[0]!(far, { front: far, clicks: 1, button: 0, pointerType: 'mouse' });
@@ -321,12 +321,12 @@ describe('294차 치수·숫자 표시 일관성', () => {
     const total = app.playbackInfo()!.total;
     app.togglePanel(true);
     window.opencadApp!.setPanelTab('info');
-    await until(() => !!props()['예상 시간']);
+    expect(await until(() => !!props()['예상 시간'])).toBe(true);
     const info = props();
     app.togglePanel(false);
     // 재생 띠: 59.97초 자리(앞 급속 시간과 상관없이 그 시각의 글)
     app.seek(59.97);
-    await until(() => !!text('.ps-time'));
+    expect(await until(() => !!text('.ps-time'))).toBe(true);
     // 이송 시간 = 999.5 mm ÷ 1000 mm/분 = 59.97초(정보 탭 「이송 · 급속 · 휴지」의 첫 칸), 예상 시간은 앞 급속까지(출발 자리에 따라 — 60초 꼴 넘김만 본다)
     const times: Record<string, string> = {
       '정보 탭 이송(이송 · 급속 · 휴지 첫 칸)': (info['이송 · 급속 · 휴지'] ?? '').split(' · ')[0]!,
@@ -345,13 +345,13 @@ describe('294차 치수·숫자 표시 일관성', () => {
     expect(await app.openBuffer('far.nc', bytes(FAR546))).toBe(true);
     app.togglePanel(true);
     window.opencadApp!.setPanelTab('info');
-    await until(() => !!props()['예상 시간']);
+    expect(await until(() => !!props()['예상 시간'])).toBe(true);
     const info = props();
     window.opencadApp!.setPanelTab('code');
     const line = (viewer().current as Scene3d).lines.find((l) => l.id.startsWith('nc-'))!;
     const pick = { kind: 'line', id: line.id, index: 1, point: [1234567, 2500000000, -1] };
     viewer().picks[0]!(pick, { front: pick, clicks: 1, button: 0, pointerType: 'mouse' });
-    await until(() => /2,500,000,000/.test(text('.st-sel')));
+    expect(await until(() => /2,500,000,000/.test(text('.st-sel')))).toBe(true);
     viewer().keySnap!.announce!({ mode: 'pick', reason: 'move', pick, index: 0, count: 1, snap: null, text: '' });
     const foot = [...document.querySelectorAll<HTMLElement>('.panel-foot div')].map((d) => d.textContent ?? '').find((t) => t.includes('2,500,000,000')) ?? '(패널 아래 띠 없음)';
     const pts: Record<string, string> = { '정보 탭 최대': info['최대'] ?? '(없음)', '상태 막대 고른 점': text('.st-sel'), '패널 아래 띠': foot, '고르기 알림(aria-live)': text('.key-live') };
@@ -362,7 +362,7 @@ describe('294차 치수·숫자 표시 일관성', () => {
     }
     app.togglePanel(false);
     app.seek(app.playbackInfo()!.total);
-    await until(() => !!text('.ps-state'));
+    expect(await until(() => !!text('.ps-state'))).toBe(true);
     const feeds: Record<string, string> = { '상태 막대': text('.st-sel'), '재생 띠 이동 상태': text('.ps-state') };
     for (const [where, t] of Object.entries(feeds)) if (!/F12,345\.6(?![\d])/.test(t)) bad.push(`이송 ${where}: 「${t}」(F12,345.6이어야)`);
     // 예상 시간(3천 시간 넘음): 정보 탭과 재생 띠 전체 시간이 같은 글(formatDuration — 시:분:초)

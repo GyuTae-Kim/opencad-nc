@@ -223,9 +223,9 @@ beforeAll(async () => {
   new NcViewerApp(document.getElementById('app')!);
   api = window.opencadApp!;
   await api.open('m.nc', MILL);
-  await until(() => api.state.parsed);
+  expect(await until(() => api.state.parsed)).toBe(true);
   api.setPanelTab('info');
-  await until(() => !!input(RAPID));
+  expect(await until(() => !!input(RAPID))).toBe(true);
 });
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -243,7 +243,7 @@ describe('502차 ③ 정보 탭 두 칸의 뜻 있는 범위 — min·max·3.3.1
     ] as const;
     for (const [label, v, key, n] of steps) {
       got.push([label, v, put(label, v).getAttribute('aria-invalid')]);
-      await until(() => fake.opens.length === n && api.state.parsed && !!input(label));
+      expect(await until(() => fake.opens.length === n && api.state.parsed && !!input(label))).toBe(true);
       got.push(saved()[key]);
     }
     expect(got).toEqual([[RAPID, '1000000', null], 1000000, [RAPID, '1', null], 1, [CHANGE, '3600', null], 3600]);
