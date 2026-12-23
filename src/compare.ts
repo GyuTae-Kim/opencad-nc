@@ -16,11 +16,11 @@
  * 나눌 열쇠가 없는 자리(같은 길을 되풀이하는 프로그램)는 길이 m인 자리에 O(m · `CAP`). 기억은 이동마다 O(1). 잘라 내거나 거절하는 크기는 없다 —
  * 제너레이터가 `CHUNK` 걸음마다 쉬어 부르는 쪽(app/compare-ui.ts)이 화면을 막지 않게 나눠 돌린다.
  */
-import type { NcBentArcs, NcTool, NcWarningItem } from './model';
+import type { NcBentArcs, NcFaces, NcTool, NcWarningItem } from './model';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_LENGTH, FLAG_TOOL_TILT, MODAL_CSS, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from './model';
 
 /** 견줄 한쪽(app/protocol.ts NcPayload가 이 꼴이다) */
-interface ComparePath {
+export interface ComparePath {
   kind: string;
   dialect: string;
   units: 'mm' | 'inch';
@@ -44,13 +44,15 @@ interface ComparePath {
   /** 회전축 낱말(NcProgram.turns). 양쪽 모두 이렇게 읽었을 때만 견준다 */
   turns?: Float64Array;
   tools: readonly NcTool[];
+  /** 이동마다의 면(NcProgram.faces) — 이은 자리가 돌려 세운 자리면 본다 */
+  faces?: NcFaces;
   lathe?: boolean;
   /** 차례로 돌리는 프로그램들을 이었으면 둘째 프로그램부터의 첫 이동(NcProgram.seams) */
   seams?: readonly number[];
 }
 
 /** 쉬는 걸음(이만큼 돌 때마다 yield) */
-const CHUNK = 1 << 14;
+export const CHUNK = 1 << 14;
 /** 최소 편집을 찾는 차이 수의 끝 — 넘으면 가장 멀리 간 길을 받고 그 자리부터 다시(셈 크기의 자리표: 되풀이만 있는 자리 O(m · CAP)) */
 const CAP = 256;
 /** 한 번씩만 나오는 열쇠로 나누는 겹 */
@@ -73,7 +75,7 @@ const TURN_ROW = 5;
 /** 한 직선으로 이어졌는지(mm — 셈 오차만) */
 const LINE_TOL = 1e-6;
 
-const mixHash = (h: number, v: number): number => {
+export const mixHash = (h: number, v: number): number => {
   h = Math.imul(h ^ (v | 0), 0x9e3779b1);
   return h ^ (h >>> 15);
 };
@@ -148,7 +150,7 @@ export class Points {
 }
 
 /** 정수 묶음(7칸) → 번호 */
-class Keys {
+export class Keys {
   n = 0;
   private rows = new Int32Array(7 * 1024);
   private table = new Int32Array(4096);
@@ -207,10 +209,10 @@ export interface Steps {
   via?: Int32Array;
 }
 
-const ARC_ROW = 7;
+export const ARC_ROW = 7;
 
 /** 호 위의 점(t = 0…1): 반지름과 높이는 시작에서 끝으로 고르게 바뀐다(나선·끝점 오차) */
-function arcAt(s: ArrayLike<number>, si: number, arcs: ArrayLike<number>, ai: number, t: number, out: number[]): number {
+export function arcAt(s: ArrayLike<number>, si: number, arcs: ArrayLike<number>, ai: number, t: number, out: number[]): number {
   const c = [arcs[ai]!, arcs[ai + 1]!, arcs[ai + 2]!];
   const n = [arcs[ai + 3]!, arcs[ai + 4]!, arcs[ai + 5]!];
   const sweep = arcs[ai + 6]!;
@@ -234,7 +236,7 @@ function arcAt(s: ArrayLike<number>, si: number, arcs: ArrayLike<number>, ai: nu
 }
 
 /** 점 i(이동 i의 출발)가 추정 안전 높이인가 */
-const isHigh = (f: Uint16Array, n: number, i: number): boolean => (i > 0 && (f[i - 1]! & (FLAG_MACHINE_EST | FLAG_START_EST)) === FLAG_MACHINE_EST) || (i < n && !!(f[i]! & FLAG_START_EST));
+export const isHigh = (f: Uint16Array, n: number, i: number): boolean => (i > 0 && (f[i - 1]! & (FLAG_MACHINE_EST | FLAG_START_EST)) === FLAG_MACHINE_EST) || (i < n && !!(f[i]! & FLAG_START_EST));
 
 /** 밀링 프로그램의 추정 안전 높이(mm — 프로그램에 한 값이다, emitter.ts fixMachine). 없으면 NaN */
 function* safeZ(p: ComparePath): Generator<void, number> {
@@ -246,14 +248,39 @@ function* safeZ(p: ComparePath): Generator<void, number> {
   return NaN;
 }
 
+/**
+ * 587차: 추정 안전 높이에서 기울인 평면에 들어온 뒤 평면의 X·Y만(또는 Z만) 적은 점 → 견줄 자리(mm). 적지 않은 축의 자리는 추정 높이에서 온 것인데, 그 높이는 그 이동까지 읽은 만큼에서 정한
+ * 임시 값이라 두 쪽이 다르다 — 그 축만 맞춘 높이의 자리로 바꾼다
+ */
+function enteredOf(p: ComparePath, at: (i: number, k: number) => number, mm: number): Map<number, number[]> | null {
+  const l = p.faces?.loose;
+  if (!l) return null;
+  const out = new Map<number, number[]>();
+  let was = -2;
+  let home: number[] | null = null;
+  for (let q = 0; q < l.length; q += 5) {
+    const [i, known] = [l[q]!, l[q + 1]!];
+    if (i !== was + 1) home = isHigh(p.moves.flags, p.moves.count, i - 1) ? [0, 1, 2].map((k) => at(i - 1, k)) : null;
+    was = i;
+    // X나 Y 하나만 적은 점은 평면의 X 쪽을 몰라 그대로 둔다
+    if (!home || (known !== 0 && known !== 3 && known !== 4)) continue;
+    const v = [0, 1, 2].map((k) => p.moves.points[i * 3 + k]! * mm);
+    const rise = [0, 1, 2].reduce((n, k) => n + (home![k]! - v[k]!) * l[q + 2 + k]!, 0);
+    out.set(i, known ? v.map((x, k) => (known === 3 ? x + rise * l[q + 2 + k]! : home![k]! - rise * l[q + 2 + k]!)) : home);
+  }
+  return out;
+}
+
 /** 이동 → 걸음. high = 이 프로그램의 추정 안전 높이와 그 대신 쓸 높이(mm) */
 function* pathSteps(p: ComparePath, high: readonly [number, number] = [NaN, NaN]): Generator<void, Steps> {
   const m = p.moves;
   const mm = p.units === 'inch' ? 25.4 : 1;
-  const at = (i: number, k: number): number => {
+  const lifted = (i: number, k: number): number => {
     const v = m.points[i * 3 + k]! * mm;
     return k === 2 && v === high[0] && isHigh(m.flags, m.count, i) ? high[1] : v;
   };
+  const inherited = enteredOf(p, lifted, mm);
+  const at = (i: number, k: number): number => inherited?.get(i)?.[k] ?? lifted(i, k);
   let cap = Math.max(16, m.count);
   const s: Steps = { n: 0, first: new Int32Array(cap), last: new Int32Array(cap), cut: new Uint8Array(cap), ends: new Float64Array(cap * 6), arc: new Int32Array(cap), arcs: new Float64Array(ARC_ROW * 256), length: new Float64Array(cap) };
   let arcN = 0;
@@ -466,15 +493,20 @@ const deg = (v: number): string => String(+v.toFixed(3) || 0);
 export function turnText(c: PathCompare, side: 0 | 1, i: number, end = false): string {
   const s = side ? c.b : c.a;
   if (!s.turn) return '';
-  const p = c.angles.xyz;
-  const dir = (v: ArrayLike<number>, o = 0): string => `(${[0, 1, 2].map((k) => String(+v[o + k]!.toFixed(4) || 0)).join(', ')})`;
-  const at = (id: number): string => (id < 0 ? dir(c.dirs.xyz, (-1 - id) * 3) : !c.axes ? dir([0, 0, 1]) : angleText(id));
-  const angleText = (id: number): string => ['A', 'B', 'C'].flatMap((n, k) => (c.axes & (1 << k) ? [n + deg(p[id * 3 + k]!)] : [])).join(' ');
+  const at = (id: number): string => angleText(c.angles.xyz, c.dirs.xyz, c.axes, id);
   if (end) return at(s.turn[i]!);
   // 거친 각은 번호(숫자)나 G 코드 글(G92 A0) — 많으면 처음과 끝만
-  const list = (c.via[s.via![i]!]!.match(/G\d+(?: [ABC]-?[\d.]+)*|-?\d+/g) ?? []).map((w) => (w[0] === 'G' ? w : at(+w)));
+  const list = viaWords(c.via[s.via![i]!]!).map((w) => (w[0] === 'G' ? w : at(+w)));
   if (list.length > 3) list.splice(1, list.length - 2, '…');
   return [...list, at(s.turn[i]!)].join(', ');
+}
+/** 거친 각들의 글(PathCompare.via) → 각의 번호나 G 코드 글마다 */
+export const viaWords = (via: string): string[] => via.match(/G\d+(?: [ABC]-?[\d.]+)*|-?\d+/g) ?? [];
+/** 각의 번호 → 「A90 C0」(axes 비트의 축만), 음수면 공구 방향 벡터 */
+export function angleText(angles: ArrayLike<number>, dirs: ArrayLike<number>, axes: number, id: number): string {
+  const dir = (v: ArrayLike<number>, o = 0): string => `(${[0, 1, 2].map((k) => String(+v[o + k]!.toFixed(4) || 0)).join(', ')})`;
+  if (id < 0) return dir(dirs, (-1 - id) * 3);
+  return axes ? ['A', 'B', 'C'].flatMap((n, k) => (axes & (1 << k) ? [n + deg(angles[id * 3 + k]!)] : [])).join(' ') : dir([0, 0, 1]);
 }
 
 /** 0 … n − 1 가운데 keep인 자리 */
@@ -699,7 +731,214 @@ export interface PathCompare {
 }
 
 /** 공구의 열쇠: 이름만 있는 공구(Heidenhain·Siemens의 100000번부터 — 나온 차례로 매긴 번호)는 이름 */
-const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.name}"` : `T${t.number}`);
+export const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.name}"` : `T${t.number}`);
+
+/** 587차: 앞뒤 절삭 사이에서 공구가 한 자세로 선 동안의 급속 */
+interface Reach {
+  /** 옆으로 움직이는 가장 낮은 높이(공구가 선 쪽으로 잰다)와, 그것이 추정 안전 높이인가, 적은 높이 가운데 가장 높은 것 */
+  low: number;
+  high: boolean;
+  top: number;
+}
+/** 587차: 앞뒤 절삭 사이의 급속(gapOf) */
+interface Gap {
+  by: Map<string, Reach>;
+  /** 앞 절삭의 끝과 다음 절삭의 처음 */
+  ends: readonly { key: string; z: number }[];
+  /** 추정 안전 높이까지 물러났는가, 그 높이로 건너가거나 그 높이에서 회전축을 돌렸는가 */
+  home: boolean;
+  far: boolean;
+  /** 각이 바뀐 이동들 */
+  spin: readonly number[];
+  /** 자세를 모르는 급속이나 추정 안전 높이가 아닌 자리에서 도는 회전축이 있다 */
+  loose: boolean;
+}
+const UP = [0, 0, 1];
+/** 이동 i의 면(NcProgram.faces) — 없으면 똑바로 선 면 */
+function faceOf({ faces: f }: ComparePath, i: number): number {
+  let [lo, hi] = [0, f ? f.move.length : 0];
+  while (lo < hi) {
+    const k = (lo + hi) >> 1;
+    if (f!.move[k]! <= i) lo = k + 1;
+    else hi = k;
+  }
+  return lo ? f!.face[lo - 1]! : 0;
+}
+/** 절삭 걸음 i0 뒤부터 i1 앞까지에서 회전축 각이 바뀐 이동들(도는 블록이 만든 이동 — 없으면 그다음 이동). 돌지 않고 값만 바꾸는 것(G92·G52)이 있으면 null */
+function spinsOf(c: ComparePath, u: Steps, i0: number, i1: number, angles: Points, dirs: Points): number[] | null {
+  const out: number[] = [];
+  const t = c.turns;
+  if (!t || !u.turn) return out;
+  let [lo, hi] = [0, t.length / TURN_ROW];
+  while (lo < hi) {
+    const k = (lo + hi) >> 1;
+    if (t[k * TURN_ROW]! <= u.last[i0]!) lo = k + 1;
+    else hi = k;
+  }
+  const id = u.turn[i0]!;
+  // 벡터(음수 번호)는 각과 견줄 수 없다: 벡터에서 각으로, 각에서 벡터로 바뀌면 돈 것으로 본다
+  let code = id < 0 ? DIR : 0;
+  const now = Array.from((code ? dirs : angles).xyz.subarray((code ? -1 - id : id) * 3, (code ? -1 - id : id) * 3 + 3));
+  for (let q = lo * TURN_ROW; q < t.length && t[q]! <= u.first[i1]!; q += TURN_ROW) {
+    if (t[q + 4] && t[q + 4] !== DIR) return null;
+    let moved = t[q + 4] !== code;
+    if (moved) now.fill((code = t[q + 4]!) ? NaN : 0);
+    for (let k = 0; k < 3; k++) {
+      const v = t[q + 1 + k]!;
+      if (Number.isNaN(v) || Math.abs(v - now[k]!) <= (code ? DIR_TOL : 1e-9)) continue;
+      now[k] = v;
+      moved = true;
+    }
+    if (moved) out.push(t[q]!);
+  }
+  return out;
+}
+
+/**
+ * 587차: 절삭 걸음 i0와 i1 사이의 급속을 공구가 선 자세마다 모은다. 자세의 열쇠:
+ * - u: 똑바로 선 자리(적은 Z가 높이 — 585차)
+ * - t + 각의 번호: 회전축을 돌려 세운 자리(faces.ts STAND_TURN — 테이블이 도는 기계로 본다). 같은 각이면 테이블이 똑같이 돌아 있어 적은 좌표가 같은 것이 곧 부품 위의 같은 자리다. 그 자세로 깎은
+ *   앞뒤 절삭에서 회전축이 더 돌지 않은 데까지만
+ * - d + 방향의 번호: 기울인 평면·벡터·끝점 제어로 공구 방향을 아는 자리(좌표가 부품의 것)
+ * - 빈 글: 회전축과 함께 도는 이동, 방향이나 출발점을 모르는 이동
+ */
+function gapOf(c: ComparePath, u: Steps, i0: number, i1: number, tol: number, angles: Points, dirs: Points): Gap | null {
+  const { flags: f, count: n, points } = c.moves;
+  const mm = c.units === 'inch' ? 25.4 : 1;
+  const TURNED = FLAG_TOOL_TILT | FLAG_OFF_WORK;
+  const spin = spinsOf(c, u, i0, i1, angles, dirs);
+  if (!spin) return null;
+  const by = new Map<string, Reach>();
+  const [last, next] = [u.last[i0]!, u.first[i1]!];
+  let [home, far, loose] = [false, false, false];
+  for (const m of spin) {
+    if (m < next && isHigh(f, n, m) && isHigh(f, n, m + 1)) far = true;
+    else loose = true;
+  }
+  /** 이동 x0 … x1의 자세와 공구가 선 쪽 */
+  const stand = (x0: number, x1: number): [string, readonly number[]] => {
+    const bits = f[x0]! & TURNED;
+    for (let x = x0 + 1; x <= x1; x++) if ((f[x]! & TURNED) !== bits) return ['', UP];
+    if (!bits) return ['u', UP];
+    if (bits & FLAG_OFF_WORK) {
+      const before = x1 < (spin[0] ?? Infinity);
+      const x = before ? last : next;
+      if (!u.turn || (!before && x0 <= spin[spin.length - 1]!) || (f[x]! & TURNED) !== bits) return ['', UP];
+      const e = c.faces?.list[faceOf(c, x)];
+      return e?.turn && !e.frame ? [`t${u.turn[before ? i0 : i1]}`, UP] : ['', UP];
+    }
+    const id = faceOf(c, x0);
+    if (id <= 0 || faceOf(c, x1) !== id) return ['', UP];
+    const { dir } = c.faces!.list[id]!;
+    return [`d${dirs.id(dir[0]!, dir[1]!, dir[2]!)}`, dir];
+  };
+  const along = (up: readonly number[], p: ArrayLike<number>, o: number): number => p[o]! * up[0]! + p[o + 1]! * up[1]! + p[o + 2]! * up[2]!;
+  let q = 0;
+  for (let k = i0 + 1; k < i1; k++) {
+    const [x0, x1, e] = [u.first[k]!, u.last[k]!, k * 6];
+    while (q < spin.length && spin[q]! < x0) q++;
+    const [key, up] = spin[q]! <= x1 ? ['', UP] : stand(x0, x1);
+    const [h0, h1] = [isHigh(f, n, x0), isHigh(f, n, x1 + 1)];
+    const [z0, z1] = [along(up, u.ends, e), along(up, u.ends, e + 3)];
+    // 똑바로 선 자리에서는 X·Y만 본다(셈 오차 없이 585차와 같게)
+    const aside = up === UP ? Math.hypot(u.ends[e + 3]! - u.ends[e]!, u.ends[e + 4]! - u.ends[e + 1]!) : Math.hypot(...[0, 1, 2].map((a) => u.ends[e + 3 + a]! - u.ends[e + a]! - (z1 - z0) * up[a]!));
+    if (h0 || h1) home = true;
+    if (h0 && h1 && aside > tol) far = true;
+    if (!key) {
+      // 평면을 끄고(G69) 회전축을 되돌리기 앞에 Z만 기계 원점 쪽으로 물러나는 것은 공구가 선 쪽으로 곧장 빠지는 것이다(테이블이 도는 기계의 공구는 늘 기계 Z로 선다)
+      const away = !h0 && h1 && aside <= tol && x1 < (spin[0] ?? Infinity) && (f[x0]! & TURNED) === TURNED;
+      if (!away && (!h0 || !h1 || (f[x0]! & TURNED) === FLAG_TOOL_TILT)) loose = true;
+      continue;
+    }
+    let r = by.get(key);
+    if (!r) by.set(key, (r = { low: Infinity, high: false, top: -Infinity }));
+    // 적은 높이는 이동마다 본다: 걸음은 한 직선으로 이어진 급속(원점 쪽 → Z50 → Z2)을 하나로 묶는다
+    for (let x = x0; x <= x1 + 1; x++) if (!isHigh(f, n, x)) r.top = Math.max(r.top, along(up, points, x * 3) * mm);
+    if (aside <= tol) continue;
+    const z = Math.min(z0, z1);
+    if (z < r.low) (r.low = z), (r.high = z0 <= z1 ? h0 : h1);
+  }
+  const [a, b] = [stand(last, last), stand(next, next)];
+  return { by, ends: [{ key: a[0], z: along(a[1], u.ends, i0 * 6 + 3) }, { key: b[0], z: along(b[1], u.ends, i1 * 6) }], home, far, spin, loose };
+}
+
+/** 587차: 같은 두 절삭 사이에서 y가 x보다 해롭지 않은가 — 자세마다 옆으로 움직이는 높이가 x보다 낮지 않다(정한 것: seamsOf) */
+function calmer(x: Gap, y: Gap, tol: number): boolean {
+  if (y.loose || x.ends.some((e, k) => e.key !== y.ends[k]!.key)) return false;
+  for (const [key, r] of y.by) {
+    const e = x.by.get(key);
+    const at = x.ends[1]!.key === key ? x.ends[1] : x.ends[0]!.key === key ? x.ends[0] : undefined;
+    // x가 가지 않은 자세
+    if (!e && !at) return false;
+    // 옆으로 움직이지 않거나, x도 추정 안전 높이로 건너간다
+    if (r.low === Infinity || (r.high && x.far)) continue;
+    if (!e || !at) return false;
+    // x가 옆으로 움직이지 않으면(같은 X·Y에서 잇는다) y도 옆으로 움직이지 않아야 한다. 돌려 세운 자리는 공구를 세운 뒤에야 자세를 알아, 원점 쪽까지 물러났으면 적은 높이로 본다
+    const up = (e.high || (key !== 'u' && e.low === Infinity && x.home)) && e.top > at.z + tol;
+    const floor = up ? Math.min(e.low, e.top) : e.low;
+    if (floor === Infinity || r.low < floor - tol) return false;
+  }
+  return true;
+}
+
+/**
+ * 587차: ends[0]에서 ends[1]로 가며 거친 각들(x)에서 몇을 덜어 낸 것이 y인가. y가 돌지 않았거나, 축 하나만 돌 때만(y가 지난 각은 x도 모두 지났다) — 두 축이 돌면 곧장 가는 길은 거쳐 가는 길과 다르다
+ */
+function fewer(ends: readonly number[], x: string, y: string, { xyz }: Points): boolean {
+  if (x.includes('G') || y.includes('G')) return false;
+  if (!y && ends[0] === ends[1]) return true;
+  const [p, q] = [viaWords(x).map(Number), viaWords(y).map(Number)];
+  const all = [...ends, ...p];
+  if (all.some((v) => v < 0) || [0, 1, 2].filter((k) => all.some((v) => Math.abs(xyz[v * 3 + k]! - xyz[all[0]! * 3 + k]!) > TURN_TOL)).length > 1) return false;
+  let k = 0;
+  for (const v of p) if (v === q[k]) k++;
+  return k === q.length;
+}
+
+/**
+ * 587차 선반: 절삭 걸음 i0와 i1 사이의 급속마다 [공구와 길, 낮은 쪽, 높은 쪽]과, 공구를 바꾼 자리들. 한 축으로만 움직인 급속은 그 줄 위의 어디서 어디까지인지, 비스듬한 급속은
+ * 시작점과 끝점(기계는 비스듬한 급속을 곧게 가지 않을 수 있어 앞뒤가 같은 것만 같은 길이다)
+ */
+function trailOf(c: ComparePath, u: Steps, i0: number, i1: number, tol: number, points: Points): { ways: [string, number, number][]; swaps: string[] } {
+  const names = new Map(c.tools.map((t) => [t.number, toolKey(t)]));
+  const tool = (k: number): string => names.get(c.moves.tool[u.first[k]!]!) ?? '';
+  const ways: [string, number, number][] = [];
+  const swaps: string[] = [];
+  for (let k = i0 + 1; k <= i1; k++) {
+    const [a, b] = [u.ends.subarray(k * 6, k * 6 + 3), u.ends.subarray(k * 6 + 3, k * 6 + 6)];
+    const from = points.id(a[0]!, a[1]!, a[2]!);
+    if (tool(k) !== tool(k - 1)) swaps.push(`${tool(k)} ${from}`);
+    if (k === i1) break;
+    const axes = [0, 1, 2].filter((q) => Math.abs(a[q]! - b[q]!) > tol);
+    const q = axes[0]!;
+    if (axes.length > 1) ways.push([`${tool(k)} ${from} ${points.id(b[0]!, b[1]!, b[2]!)}`, 0, 0]);
+    else if (axes.length) ways.push([`${tool(k)} ${'XYZ'[q]}${points.id(...([0, 1, 2].map((v) => (v === q ? 0 : a[v]!)) as [number, number, number]))}`, Math.min(a[q]!, b[q]!), Math.max(a[q]!, b[q]!)]);
+  }
+  return { ways, swaps };
+}
+/** 587차 선반: y의 급속이 모두 x도 지난 길이고 공구도 같은 자리에서 바꾸는가 — 그러면 x가 돌아온 길을 덜어 낸 것뿐이다 */
+function within(x: ReturnType<typeof trailOf>, y: ReturnType<typeof trailOf>, tol: number): boolean {
+  const swaps = new Set(x.swaps);
+  if (y.swaps.some((v) => !swaps.has(v))) return false;
+  const lanes = new Map<string, number[][]>();
+  for (const [key, lo, hi] of [...x.ways].sort((a, b) => a[1] - b[1])) {
+    const l = lanes.get(key);
+    const e = l?.[l.length - 1];
+    if (!l) lanes.set(key, [[lo, hi]]);
+    else if (lo <= e![1]! + tol) e![1] = Math.max(e![1]!, hi);
+    else l.push([lo, hi]);
+  }
+  return y.ways.every(([key, lo, hi]) => {
+    const l = lanes.get(key) ?? [];
+    let [p, q] = [0, l.length];
+    while (p < q) {
+      const k = (p + q) >> 1;
+      if (l[k]![0]! <= lo + tol) p = k + 1;
+      else q = k;
+    }
+    return p > 0 && hi <= l[p - 1]![1]! + tol;
+  });
+}
 
 /**
  * 585차: 차례로 이은 프로그램들(p)의 이은 자리마다, 앞뒤 절삭은 둘 다 저쪽(q)과 짝인데 그 사이의 급속이 다른 것 가운데 분명히 해롭지 않은 것: [p 걸음 i0, i1, q 걸음 j0, j1].
@@ -707,12 +946,15 @@ const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.nam
  * 저쪽이 옆으로 움직이는 높이가 이쪽보다 낮으면 보통 차이로 둔다(정한 것):
  * - 이쪽도 보통 높이로 건너가면 그 높이보다 낮지 않아야 한다
  * - 이쪽이 기계 원점 쪽으로 물러나 건너가면(추정 안전 높이) 이은 자리에 적은 가장 높은 Z까지는 된다. 그 Z가 다음 절삭을 시작하는 높이보다 높을 때만(접근 높이가 따로 없으면 그 원점 높이여야 한다)
- * 선반과, 회전축이나 기울인 평면으로 좌표가 달라진 자리, 회전축 각이 바뀌는 자리는 보지 않는다(모두 보통 차이)
  * 586차: 저쪽도 차례로 이은 것이면 한쪽만 덜어 낸 것이 아니다 — 어느 쪽도 다른 쪽보다 낮지 않아야 한다. 같은 자리에서 프로그램이 바뀌면 두 번 부르는 가운데 앞에서만(turn 0) 적는다
+ * 587차: 회전축을 돌려 세운 자리와 기울인 평면도 본다 — 공구가 선 자세가 같은 동안끼리 그 자세의 높이로(gapOf). 저쪽의 회전축은 추정 안전 높이에서만 돌아야 하고, 자세를 모르는 급속이 저쪽에
+ * 있으면 보통 차이다. 저쪽이 회전축을 돌리지 않고 이은 것이면 이쪽이 그 사이에 돌렸다가 돌아온 것도 세지 않는다. 선반은 높이가 없어(안쪽·앞쪽·바깥쪽 어디로도 물러난다) 저쪽의 급속이 모두 이쪽도
+ * 지난 길일 때만(trailOf)
  */
-function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [Steps, Steps], match: Int32Array, tol: number, turn: 0 | 1): number[][] {
+function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [Steps, Steps], match: Int32Array, tol: number, turn: 0 | 1, angles: Points, dirs: Points, words: readonly string[]): number[][] {
   const out: number[][] = [];
-  if (!p.seams || p.lathe || q.lathe) return out;
+  if (!p.seams || !p.lathe !== !q.lathe) return out;
+  const spots = new Points(tol);
   let i = 0;
   let w = 0;
   let last = -1;
@@ -726,38 +968,31 @@ function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [
     last = i0;
     const [j0, j1] = [match[i0]!, match[i1]!];
     if (j0 < 0 || j1 <= j0) continue;
-    /** 급속뿐인가, 옆으로 움직이는 가장 낮은 높이, 적은 Z 가운데 가장 높은 것, 추정 높이로 건너가는가 */
-    const look = (c: ComparePath, u: Steps, from: number, to: number): { ok: boolean; low: number; top: number; high: boolean } => {
-      const r = { ok: !u.turn || u.turn[from - 1] === u.turn[to], low: Infinity, top: -Infinity, high: false };
-      const f = c.moves.flags;
-      for (let k = from; k < to && r.ok; k++) {
-        const e = k * 6;
-        const [x, y] = [isHigh(f, c.moves.count, u.first[k]!), isHigh(f, c.moves.count, u.last[k]! + 1)];
-        r.ok = !u.cut[k] && !(f[u.first[k]!]! & (FLAG_TOOL_TILT | FLAG_OFF_WORK));
-        const [z0, z1] = [u.ends[e + 2]!, u.ends[e + 5]!];
-        // 적은 Z는 이동마다 본다: 걸음은 한 직선으로 이어진 급속(원점 쪽 → Z50 → Z2)을 하나로 묶는다
-        for (let m = u.first[k]!; m <= u.last[k]! + 1; m++) if (!isHigh(f, c.moves.count, m)) r.top = Math.max(r.top, c.moves.points[m * 3 + 2]! * (c.units === 'inch' ? 25.4 : 1));
-        if (Math.hypot(u.ends[e + 3]! - u.ends[e]!, u.ends[e + 4]! - u.ends[e + 1]!) <= tol) continue;
-        const z = Math.min(z0, z1);
-        if (z < r.low) (r.low = z), (r.high = z0 <= z1 ? x : y);
-      }
-      return r;
-    };
-    if (i1 - i0 === j1 - j0 && Array.from({ length: i1 - i0 - 1 }, (_, k) => match[i0 + 1 + k]).every((v, k) => v === j0 + 1 + k)) continue;
-    const [own, other] = [look(p, s, i0 + 1, i1), look(q, t, j0 + 1, j1)];
-    if (!own.ok || !other.ok) continue;
-    /** y가 x(다음 절삭을 시작하는 높이 z)보다 낮게 건너가는가. x가 옆으로 움직이지 않으면(같은 X·Y에서 잇는다) y도 옆으로 움직이지 않아야 한다 */
-    const lower = (x: typeof own, z: number, y: typeof own): boolean => {
-      const floor = x.high && x.top > z + tol ? Math.min(x.low, x.top) : x.low;
-      return y.low < (floor === Infinity ? Infinity : floor - tol);
-    };
-    if (lower(own, s.ends[i1 * 6 + 2]!, other)) continue;
-    if (q.seams) {
-      if (lower(other, t.ends[j1 * 6 + 2]!, own)) continue;
+    let cut = false;
+    for (let j = j0 + 1; j < j1; j++) if (t.cut[j]) cut = true;
+    if (cut || (s.turn && (s.turn[i0] !== t.turn![j0] || s.turn[i1] !== t.turn![j1]))) continue;
+    // 거친 각은 마지막 절삭이면 그 뒤의 것까지 들어 있다
+    const via = !!s.via && s.via[i1] !== t.via![j1] && i1 < s.n - 1 && j1 < t.n - 1 && i1 > i0 + 1 && j1 > j0 + 1;
+    let same = i1 - i0 === j1 - j0;
+    for (let k = 1; same && k < i1 - i0; k++) same = match[i0 + k] === j0 + k;
+    if (same && !via) continue;
+    const [own, other] = [gapOf(p, s, i0, i1, tol, angles, dirs), gapOf(q, t, j0, j1, tol, angles, dirs)];
+    if (!own || !other) continue;
+    const both = !!q.seams;
+    if (p.lathe) {
+      if (own.spin.length || other.spin.length || [own, other].some((g) => g.loose || g.ends.some((e) => e.key !== 'u') || [...g.by.keys()].some((k) => k !== 'u'))) continue;
+      const [x, y] = [trailOf(p, s, i0, i1, tol, spots), trailOf(q, t, j0, j1, tol, spots)];
+      if (!within(x, y, tol) || (both && !within(y, x, tol))) continue;
+    } else if (!calmer(own, other, tol) || (both && !calmer(other, own, tol))) continue;
+    if (both) {
       // 짝은 양쪽의 차례대로라 저쪽의 이은 자리도 앞으로만 간다
-      while (q.seams[w]! <= t.first[j0]!) w++;
-      if (turn && q.seams[w]! <= t.first[j1]!) continue;
+      while (q.seams![w]! <= t.first[j0]!) w++;
+      if (turn && q.seams![w]! <= t.first[j1]!) continue;
     }
+    const ends = via ? [s.turn![i0]!, s.turn![i1]!] : [];
+    const [v, r] = via ? [words[s.via![i1]!]!, words[t.via![j1]!]!] : ['', ''];
+    if (via && (fewer(ends, v, r, angles) || (both && fewer(ends, r, v, angles)))) t.via![j1] = s.via![i1]!;
+    else if (same) continue;
     out.push([i0 + 1, i1, j0 + 1, j1]);
   }
   return out;
@@ -832,7 +1067,7 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
         if (!((i - 2) % (CHUNK * 3))) yield;
         if (s.ends[i] === high) s.ends[i] = za;
       }
-  const seams = [...seamsOf([pa, pb], [a, b], match, tol, 0), ...seamsOf([pb, pa], [b, a], back, tol, 1).map((r) => [r[2]!, r[3]!, r[0]!, r[1]!])];
+  const seams = [...seamsOf([pa, pb], [a, b], match, tol, 0, angles, dirs, via), ...seamsOf([pb, pa], [b, a], back, tol, 1, angles, dirs, via).map((r) => [r[2]!, r[3]!, r[0]!, r[1]!])];
   const calm = [new Uint8Array(a.n), new Uint8Array(b.n)] as const;
   for (const r of seams) {
     calm[0].fill(1, r[0], r[1]);
@@ -978,20 +1213,19 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
   return res;
 }
 
-/**
- * 같은 길을 지나는 두 걸음의 값 견주기(절삭만 — 급속은 이송이 없다). 한 걸음에 이동이 여럿이면(한 직선을 나눠 적음) 같은 자리의 이동끼리 견준다.
- * H·D 번호는 방언이 같을 때만(다른 방언이면 같은 값도 다른 번호로 적는다). 다르면 out = [비트, 처음 다른 이동 A, B]
- */
-function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: Steps, j: number, out: [number, number, number]) => number {
-  const ma = pa.moves;
-  const mb = pb.moves;
+/** 이동마다의 값(이송·회전수·보정·냉각·작업 좌표계). NcMoves가 이 꼴이다 */
+export type MoveValues = Pick<ComparePath['moves'], 'feed' | 'spindle' | 'flags' | 'hNum' | 'dNum' | 'wcs'>;
+type Written = Pick<ComparePath, 'kind' | 'dialect' | 'units'>;
+
+/** 두 글의 이동 x·y의 값이 어디가 다른가(DIFF_* 비트). H·D·작업 좌표계의 번호는 방언이 같을 때만 */
+export function valueBits(pa: Written, ma: MoveValues, pb: Written, mb: MoveValues): (x: number, y: number) => number {
   const fa = pa.units === 'inch' ? 25.4 : 1;
   const fb = pb.units === 'inch' ? 25.4 : 1;
   const numbers = pa.kind === pb.kind && pa.dialect === pb.dialect;
   // 이송·회전수는 float32 — 인치 이송을 mm로 바꾼 값의 끝자리까지. 적지 않은 값(NaN)끼리는 같다
   const near = (x: number, y: number): boolean => Object.is(x, y) || Math.abs(x - y) <= 1e-6 * Math.max(Math.abs(x), Math.abs(y));
   const MODE = FLAG_INVERSE_TIME | FLAG_PER_REV;
-  const bits = (x: number, y: number): number => {
+  return (x, y) => {
     const u = ma.flags[x]!;
     const v = mb.flags[y]!;
     let r = 0;
@@ -1005,12 +1239,21 @@ function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: 
     if (numbers && ma.wcs[x] !== mb.wcs[y] && ma.wcs[x] !== 255 && mb.wcs[y] !== 255) r |= DIFF_WCS;
     return r;
   };
-  /** 이동 x가 걸음에서 차지하는 길이(움직이지 않으면 0) */
-  const len = (p: ComparePath, x: number): number => {
-    const m = p.moves;
-    if (m.kind[x] === MOVE_ARC && m.arc[x]! >= 0) return Math.abs(p.arcs.sweep[m.arc[x]!]!);
-    return Math.hypot(m.points[x * 3 + 3]! - m.points[x * 3]!, m.points[x * 3 + 4]! - m.points[x * 3 + 1]!, m.points[x * 3 + 5]! - m.points[x * 3 + 2]!);
-  };
+}
+/** 이동 x가 걸음에서 차지하는 길이(움직이지 않으면 0) */
+export const moveLength = (p: ComparePath, x: number): number => {
+  const m = p.moves;
+  if (m.kind[x] === MOVE_ARC && m.arc[x]! >= 0) return Math.abs(p.arcs.sweep[m.arc[x]!]!);
+  return Math.hypot(m.points[x * 3 + 3]! - m.points[x * 3]!, m.points[x * 3 + 4]! - m.points[x * 3 + 1]!, m.points[x * 3 + 5]! - m.points[x * 3 + 2]!);
+};
+
+/**
+ * 같은 길을 지나는 두 걸음의 값 견주기(절삭만 — 급속은 이송이 없다). 한 걸음에 이동이 여럿이면(한 직선을 나눠 적음) 같은 자리의 이동끼리 견준다.
+ * H·D 번호는 방언이 같을 때만(다른 방언이면 같은 값도 다른 번호로 적는다). 다르면 out = [비트, 처음 다른 이동 A, B]
+ */
+function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: Steps, j: number, out: [number, number, number]) => number {
+  const bits = valueBits(pa, pa.moves, pb, pb.moves);
+  const len = moveLength;
   return (a, i, b, j, out) => {
     // 회전축 각은 절삭 걸음과 두 프로그램의 마지막 걸음에서(급속은 도는 차례만 다를 수 있다)
     const turn = a.turn && (a.cut[i] || (i === a.n - 1 && j === b.n - 1)) && (a.turn[i] !== b.turn![j] || a.via![i] !== b.via![j]) ? DIFF_TURN : 0;

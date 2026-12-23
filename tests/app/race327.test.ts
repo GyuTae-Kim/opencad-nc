@@ -308,7 +308,8 @@ const GUARDS: [string, string, number][] = [
   ['compare-set.ts', 'const own = alive() ?', 1],
   // 583차: 파일을 읽는 일을 readSide로 옮김(그만두면 거짓). 짝짓기 실패·판 조각 받기 뒤에도 견줌. 놓은 폴더는 읽는 사이 다른 열기나 멈춤이 있으면 버림
   ['compare-set.ts', 'if (!alive()) return false;', 1],
-  ['compare-set.ts', 'if (!alive()) return;', 2],
+  // 587차: 다 견준 뒤 옮긴 가공을 찾는 동안 그만두거나 다른 문서를 열면 버림(찾은 뒤와 메모리 실패 뒤) 2 → 4
+  ['compare-set.ts', 'if (!alive()) return;', 4],
   ['folder.ts', 'if (!alive()) return;', 1],
   ['folder.ts', '|| !alive()) return null;', 1],
   ['sheet.ts', 'if (p.doc !== d) {', 1],

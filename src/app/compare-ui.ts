@@ -12,9 +12,10 @@
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
-import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, DIFF_WCS, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare, type Steps } from '../compare';
+import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, DIFF_WCS, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type MoveValues, type PathCompare, type Steps } from '../compare';
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
+import { looseOf, type LoosePair } from '../moved';
 import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
@@ -210,6 +211,10 @@ export abstract class CompareBase {
   protected abstract select(k: number): void;
   /** 고른 것을 지운다 */
   protected abstract clear(): void;
+  /** 연 문서의 줄이 든 첫 자리(없으면 −1) */
+  protected placeAt(_line: number): number {
+    return -1;
+  }
   /** 자리 k의 강조 선분 */
   protected abstract segments(k: number, origin: readonly number[]): number[];
   /** 옅게 할 문서 장면 */
@@ -277,6 +282,12 @@ export abstract class CompareBase {
       if (v) p.host.applyDoc?.(d, v.getCamera());
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.summary())], 'info', 6000, { label: '견주기', run: () => this.open() }, true);
+      // 587차: 옮긴 가공의 줄을 눌러 열었으면 그 자리부터
+      const line = this.set?.seek;
+      if (line === undefined) return;
+      delete this.set!.seek;
+      const at = this.placeAt(line);
+      if (at >= 0) this.go(at);
     } catch (e) {
       if (!this.alive(run)) return;
       this.drop();
@@ -611,6 +622,12 @@ export class CompareView extends CompareBase {
     this.p.host.selectLine(-1, []);
   }
 
+  protected override placeAt(line: number): number {
+    const { places, count } = this.result!;
+    for (let k = 0; k < count; k++) if (places[k * PLACE_ROW] === ONLY && this.sourceRows(k, 0).includes(line)) return k;
+    return -1;
+  }
+
   /** 자리 k의 길(양쪽 모두 — 차례·값만 다른 자리는 두 길이 같아 한쪽만) */
   protected segments(k: number, origin: readonly number[]): number[] {
     const c = this.result!;
@@ -828,7 +845,7 @@ export class CompareView extends CompareBase {
       if (c.a.turn && i !== undefined && j !== undefined && c.a.turn[i] !== c.b.turn![j]) parts.push([fileText(`${turnText(c, 0, i, true)} → ${turnText(c, 1, j, true)}`)]);
     } else {
       parts.push([r[0] === MOVED ? `차례만 다른 이동 ${fmtInt(r[5]!)}` : `값만 바뀐 이동 ${fmtInt(r[5]!)}`]);
-      parts.push(...this.valueParts(r[7]!, r[8]!, r[9]!));
+      parts.push(...valueParts({ ...this.d.nc!, vals: this.d.nc!.moves }, { ...this.other!, vals: this.other!.moves }, r[7]!, r[8]!, r[9]!));
       if (r[7]! & DIFF_TURN) {
         // 처음 다른 걸음(값만 바뀐 자리는 첫 걸음, 차례만 다른 자리는 그 안에서 찾는다)
         let i = r[1]!;
@@ -837,24 +854,6 @@ export class CompareView extends CompareBase {
       }
     }
     return joinMixed(parts);
-  }
-
-  /** 다른 값: 「F300 → F350」 — 프로그램에 적은 값 그대로(코드 글이라 옮기지 않는다) */
-  private valueParts(bits: number, x: number, y: number): Mixed[] {
-    const [a, b] = [this.d.nc!, this.other!];
-    const unit = (nc: NcPayload): string => (a.units === b.units ? '' : ` ${nc.units === 'inch' ? 'in' : 'mm'}`);
-    const of = (nc: NcPayload, i: number, bit: number): string => {
-      const m = nc.moves;
-      const fl = m.flags[i]!;
-      const sp = m.spindle[i]!;
-      if (bit === DIFF_FEED) return `F${m.feed[i]! > 0 ? fmtFeed(m.feed[i]!) : '?'}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}${unit(nc)}`;
-      if (bit === DIFF_SPINDLE) return sp ? `S${fmtFeed(Math.abs(sp)).replace(/,/g, '')} ${sp > 0 ? 'M3' : 'M4'}` : 'M5';
-      if (bit === DIFF_COMP) return fl & FLAG_COMP_LEFT ? `G41${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : 'G40';
-      if (bit === DIFF_WCS) return docLate().wcsLabel(m.wcs[i]!, nc.dialect);
-      if (bit === DIFF_LENGTH) return fl & FLAG_TOOL_LENGTH ? `G43${m.hNum[i]! >= 0 ? ` H${m.hNum[i]}` : ''}` : 'G49';
-      return fl & FLAG_COOLANT ? 'M8' : 'M9';
-    };
-    return [DIFF_WCS, DIFF_FEED, DIFF_SPINDLE, DIFF_COMP, DIFF_LENGTH, DIFF_COOLANT].filter((bit) => bits & bit).map((bit) => [fileText(`${of(a, x, bit)} → ${of(b, y, bit)}`)]);
   }
 
   /** 「연 문서 → 견준 파일」 줄(보이는 글이 같으면 없음). 길이는 연 문서의 단위로 */
@@ -904,6 +903,28 @@ export class CompareView extends CompareBase {
   }
 }
 
+interface Valued {
+  units: 'mm' | 'inch';
+  dialect: string;
+  vals: MoveValues;
+}
+/** 다른 값: 「F300 → F350」 — 프로그램에 적은 값 그대로(코드 글이라 옮기지 않는다) */
+export function valueParts(a: Valued, b: Valued, bits: number, x: number, y: number): Mixed[] {
+  const unit = (nc: Valued): string => (a.units === b.units ? '' : ` ${nc.units === 'inch' ? 'in' : 'mm'}`);
+  const of = (nc: Valued, i: number, bit: number): string => {
+    const m = nc.vals;
+    const fl = m.flags[i]!;
+    const sp = m.spindle[i]!;
+    if (bit === DIFF_FEED) return `F${m.feed[i]! > 0 ? fmtFeed(m.feed[i]!) : '?'}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}${unit(nc)}`;
+    if (bit === DIFF_SPINDLE) return sp ? `S${fmtFeed(Math.abs(sp)).replace(/,/g, '')} ${sp > 0 ? 'M3' : 'M4'}` : 'M5';
+    if (bit === DIFF_COMP) return fl & FLAG_COMP_LEFT ? `G41${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : fl & FLAG_COMP_RIGHT ? `G42${m.dNum[i]! >= 0 ? ` D${m.dNum[i]}` : ''}` : 'G40';
+    if (bit === DIFF_WCS) return docLate().wcsLabel(m.wcs[i]!, nc.dialect);
+    if (bit === DIFF_LENGTH) return fl & FLAG_TOOL_LENGTH ? `G43${m.hNum[i]! >= 0 ? ` H${m.hNum[i]}` : ''}` : 'G49';
+    return fl & FLAG_COOLANT ? 'M8' : 'M9';
+  };
+  return [DIFF_WCS, DIFF_FEED, DIFF_SPINDLE, DIFF_COMP, DIFF_LENGTH, DIFF_COOLANT].filter((bit) => bits & bit).map((bit) => [fileText(`${of(a, x, bit)} → ${of(b, y, bit)}`)]);
+}
+
 /** 견줄 수 없는 꼴의 짝 */
 export const MISMATCH = '공구 경로가 있는 프로그램(G-code·Heidenhain)은 그런 프로그램과, 판재 가공 파일(MPR·PGI·XML)은 판재 가공 파일과 견줍니다.';
 
@@ -950,7 +971,16 @@ export const PROGRAMS: SetKind = {
     const unread = c && (await sliced(unreadLines([a.warnItems, b.warnItems], (side, l) => sourceLine((side ? b : a).source, l), !!(a.seams ?? b.seams)), alive));
     if (!unread) return undefined;
     const lost = lostOf(a).length + lostOf(b).length;
-    return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4];
+    // 587차: 다른 짝의 것과 이어 볼 짝이 없는 절삭. 메모리가 모자라면 이것만 두고, 이 짝을 견준 결과는 그대로 적는다
+    let loose: LoosePair = null;
+    try {
+      const l = [await sliced(looseOf(c, a, 0), alive), await sliced(looseOf(c, b, 1), alive)] as const;
+      if (l[0] || l[1]) loose = l;
+    } catch (e) {
+      console.error(e);
+      loose = 'lost';
+    }
+    return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4, loose];
   },
   view: (p, d, files, set) => new CompareView(p, d, files, set),
 };

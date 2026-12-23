@@ -56,6 +56,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const until = async (ok: () => boolean): Promise<void> => {
   const end = Date.now() + 5000;
   for (let i = 0; (i < 50 || Date.now() < end) && !ok(); i++) await tick();
+  if (!ok()) throw new Error('5초 안에 참이 되지 않음');
 };
 /** 그 요소에 Space를 누른다(창 캡처 듣기가 먼저 받는다). 돌려준 사건으로 기본 동작을 막았는지 본다 */
 const space = (el: Element): KeyboardEvent => {

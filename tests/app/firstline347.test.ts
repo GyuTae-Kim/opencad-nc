@@ -84,6 +84,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
   const end = Date.now() + ms;
   while (!ok() && Date.now() < end) await tick();
+  if (!ok()) throw new Error(`${ms / 1000}초 안에 참이 되지 않음`);
 };
 const trs = (): HTMLTableRowElement[] => [...document.querySelectorAll<HTMLTableRowElement>('.panel-body table.tools tbody tr.clickable')];
 /** 공구 표 누르는 줄의 [풍선 글의 「처음 나온 줄」 몫, data-i18n-keep] — 절삭이 있는 공구는 뒤에 「 · X … mm」 절삭 범위가 붙는다(그 몫은 따로 본다) */

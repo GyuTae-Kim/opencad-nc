@@ -155,6 +155,14 @@ const stopsAtLimit = (name: string, run: Run): void => {
   if (p.moves.count) expect(moveEnd(p.moves, p.moves.count - 1)[0], name).not.toBe(99);
 };
 
+// 이동마다 견주는 자리는 수만 번 돈다 — expect와 이름표 글은 어긋났을 때만 만든다(견주는 것은 같다)
+const same = (a: unknown, b: unknown, label: () => string): void => {
+  if (!Object.is(a, b)) expect(a, label()).toBe(b);
+};
+const near = (a: number, b: number, digits: number, label: () => string): void => {
+  if (!(Math.abs(a - b) < 10 ** -digits / 2)) expect(a, label()).toBeCloseTo(b, digits);
+};
+
 describe('한 블록 안 반복의 이동 한도', () => {
   // 반복이 많은 사이클은 한도에서 멈추고 그 줄에서 한 번 경고, 다음 줄은 읽지 않는다
   it.each(MANY)('많은 반복: %s', stopsAtLimit);
@@ -357,16 +365,16 @@ describe('이동을 쌓는 자리의 한도', () => {
       const e = ends(p);
       for (let i = 0; i < m.count; i++) {
         // 뒤 블록은 실행하지 않았다: 줄·종류가 전체 경로의 앞부분 그대로
-        expect(m.line[i], `${label} 이동 ${i} 줄`).toBe(full.moves.line[i]);
-        expect(m.kind[i], `${label} 이동 ${i} 종류`).toBe(full.moves.kind[i]);
+        same(m.line[i], full.moves.line[i], () => `${label} 이동 ${i} 줄`);
+        same(m.kind[i], full.moves.kind[i], () => `${label} 이동 ${i} 종류`);
         const last = i === m.count - 1;
         if (last && cornerEnd) continue;
-        for (let a = 0; a < 3; a++) expect(e[i]![a]!, `${label} 이동 ${i} 끝점`).toBeCloseTo(fe[i]![a]!, 6);
+        for (let a = 0; a < 3; a++) near(e[i]![a]!, fe[i]![a]!, 6, () => `${label} 이동 ${i} 끝점`);
         // 호 표: 번호가 표 안이고 값이 그대로
         if (m.arc[i]! >= 0) {
           expect(m.arc[i]!, `${label} 이동 ${i} 호 번호`).toBeLessThan(p.arcs.count);
-          expect(p.arcs.sweep[m.arc[i]!]!, `${label} 이동 ${i} 중심각`).toBeCloseTo(full.arcs.sweep[full.moves.arc[i]!]!, 9);
-          for (let a = 0; a < 3; a++) expect(p.arcs.center[m.arc[i]! * 3 + a]!, `${label} 이동 ${i} 중심`).toBeCloseTo(full.arcs.center[full.moves.arc[i]! * 3 + a]!, 9);
+          near(p.arcs.sweep[m.arc[i]!]!, full.arcs.sweep[full.moves.arc[i]!]!, 9, () => `${label} 이동 ${i} 중심각`);
+          for (let a = 0; a < 3; a++) near(p.arcs.center[m.arc[i]! * 3 + a]!, full.arcs.center[full.moves.arc[i]! * 3 + a]!, 9, () => `${label} 이동 ${i} 중심`);
         }
       }
       // 쓰지 않는 호가 표에 남지 않는다
@@ -381,6 +389,7 @@ describe('이동을 쌓는 자리의 한도', () => {
       expect(p.tools.reduce((s, x) => s + x.moveCount, 0), `${label} 공구 이동 수`).toBe(m.count);
       // 범위는 쌓인 이동을 담는다
       for (const q of e) for (let a = 0; a < 3; a++) {
+        if (q[a]! >= p.bounds!.min[a]! - 1e-6 && q[a]! <= p.bounds!.max[a]! + 1e-6) continue;
         expect(q[a]!, `${label} 범위`).toBeGreaterThanOrEqual(p.bounds!.min[a]! - 1e-6);
         expect(q[a]!, `${label} 범위`).toBeLessThanOrEqual(p.bounds!.max[a]! + 1e-6);
       }
@@ -552,11 +561,12 @@ describe('선반 G71·G71.1·G71.2 한도', () => {
   const program = (code: string, I: string, R = '0.1', n = 40): string => `G18 G21 G8\nG0 X9.5 Z2\n${teeth(n)}\n${code} Q100 D0 I${I} R${R} F0.2\nG0 X99\nM2`;
   const samePrefix = (p: NcProgram, full: NcProgram, label: string): void => {
     for (let i = 0; i < p.moves.count; i++) {
-      expect(p.moves.line[i], `${label} 이동 ${i}`).toBe(full.moves.line[i]);
-      expect(p.moves.kind[i], `${label} 이동 ${i}`).toBe(full.moves.kind[i]);
+      const say = (): string => `${label} 이동 ${i}`;
+      same(p.moves.line[i], full.moves.line[i], say);
+      same(p.moves.kind[i], full.moves.kind[i], say);
       const a = moveEnd(p.moves, i);
       const b = moveEnd(full.moves, i);
-      for (let k = 0; k < 3; k++) expect(a[k], `${label} 이동 ${i}`).toBe(b[k]);
+      for (let k = 0; k < 3; k++) same(a[k], b[k], say);
     }
   };
 

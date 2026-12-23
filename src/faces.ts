@@ -60,6 +60,8 @@ export class FaceLog {
   private view = -1;
   /** 자리를 아는 축의 비트(면이 바뀌어 출발점을 모르면 0부터 다시) */
   private known: number;
+  /** 587차: NcFaces.loose */
+  private readonly loose: number[] = [];
   /** 똑바로 선 채 작업 좌표계만 바꿈: 새 좌표의 자리는 몰라도 0번 면은 581차처럼 이어서 깎는다. 면을 벗어나면 아는 축만 남는다 */
   private open: boolean;
 
@@ -130,6 +132,7 @@ export class FaceLog {
     else if (this.id === -2 || view !== this.view) this.id = this.find(s, wcs, view, frame);
     this.put(i, !turning && (this.known === 7 || this.open) ? this.id : -1);
     if (!hold) this.settle(d, set);
+    if (!hold && s[0] === STAND_DIR && s[4] === AXES_FRAME && this.known !== 7) this.loose.push(i + 1, this.known, s[1], s[2], s[3]);
   }
 
   /** 적은 축과 옮긴 축의 자리를 안다(도그레그 급속은 다 간 뒤에 부른다) */
@@ -147,6 +150,8 @@ export class FaceLog {
     while (r.length > 2 && r[r.length - 2]! >= count) r.length -= 2;
     if (r.length === 2 && r[1] === 0) return undefined;
     const pick = (k: number): Int32Array => Int32Array.from({ length: r.length / 2 }, (_, i) => r[i * 2 + k]!);
-    return { move: pick(0), face: pick(1), list: this.list };
+    const l = this.loose;
+    while (l.length && l[l.length - 5]! > count) l.length -= 5;
+    return { move: pick(0), face: pick(1), list: this.list, ...(l.length ? { loose: Float64Array.from(l) } : {}) };
   }
 }

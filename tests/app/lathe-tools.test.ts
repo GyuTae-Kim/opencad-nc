@@ -63,6 +63,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const until = async (ok: () => boolean): Promise<void> => {
   const end = Date.now() + 5000;
   for (let i = 0; (i < 50 || Date.now() < end) && !ok(); i++) await tick();
+  if (!ok()) throw new Error('5초 안에 참이 되지 않음');
 };
 
 beforeEach(() => {
