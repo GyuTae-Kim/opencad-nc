@@ -355,7 +355,7 @@ describe('(가)(나)(라) 문서·메뉴·알림·깎기 탭이 열린 채 시�
     const added1 = added();
     for (let i = 0; i < 3; i++) {
       expect(await app.openSample()).toBe(true);
-      await until(() => app.state().docName === NC_SAMPLE_NAME && !app.state().busy);
+      expect(await until(() => app.state().docName === NC_SAMPLE_NAME && !app.state().busy)).toBe(true);
     }
     const after = listeners();
     if (JSON.stringify(after) !== JSON.stringify(first) || added() !== added1) bad.push(`다시 열기 세 번 뒤 듣개 ${JSON.stringify(after)}(처음 ${JSON.stringify(first)})·단 수 ${added()}(${added1})`);
@@ -455,8 +455,8 @@ describe('정적 글 — 테마 바뀜 길 한 곳·쥔 색 0', () => {
       if (/getComputedStyle\([^)]*\)\.(color|backgroundColor|borderColor|fill|stroke)\b/.test(src)) bad.push(`${f} 계산된 색을 읽어 쥠`);
       if (/\.style\.(color|background|backgroundColor|borderColor)\s*=/.test(src)) bad.push(`${f} 인라인 색을 씀`);
       const inl = (src.match(/style: `[^`]*(background|color)/g) ?? []).length;
-      // 575차: compare-ui.ts 하나 = 빠진 길·더해진 길 견본(3D 보기의 두 길과 같은 색 — 테마와 무관)
-      if (inl !== (f === 'src/app/panel-info.ts' || f === 'src/app/compare-ui.ts' ? 1 : 0)) bad.push(`${f} h() 인라인 색 ${inl}곳`);
+      // 575차: compare-ui.ts 하나 = 빠진 길·더해진 길 견본(3D 보기의 두 길과 같은 색 — 테마와 무관). 590차: shape-ui.ts 하나 = 더 깎은·덜 깎은 부피의 견본(3D에 칠한 색)
+      if (inl !== (f === 'src/app/panel-info.ts' || f === 'src/app/compare-ui.ts' || f === 'src/app/shape-ui.ts' ? 1 : 0)) bad.push(`${f} h() 인라인 색 ${inl}곳`);
     }
     const css = read('src/app/styles.css');
     if (/prefers-color-scheme/.test(css)) bad.push('styles.css가 prefers-color-scheme 미디어를 씀(테마는 data-theme 하나로)');

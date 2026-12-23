@@ -124,6 +124,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#10 셈 밖 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
+  ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#4 고침 — 선반 노즈 R'],

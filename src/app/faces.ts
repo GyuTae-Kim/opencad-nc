@@ -25,6 +25,9 @@ export function readJson<T>(key: string, fallback: T): T {
   return fallback;
 }
 
+/** 582차: 면을 알아보는 글 — 다시 읽어도 같은 면이면 같다 */
+export const faceKey = (f: NcFace): string => (f.turn ? `turn ${f.turn.join(' ')} ${f.wcs}` : f.wcs < 0 ? 'up' : `dir ${f.dir.map((v) => Math.round(v * 1e4) / 1e4 + 0).join(' ')} ${f.wcs}`);
+
 /** 582차: 면 이름 — 회전축을 돌린 각이나 공구가 기운 각과 방향. 작업 좌표계(wcs)는 갈라 볼 것이 있을 때만 */
 export function faceName(f: NcFace, wcs: string | null): string {
   if (f.wcs < 0) return '똑바로 선 면';

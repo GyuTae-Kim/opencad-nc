@@ -297,7 +297,7 @@ async function openTour(app: NcViewerApp, name: string, text: string): Promise<{
     if (!b) continue;
     b.click();
     const body = document.getElementById('panel-body')!;
-    await until(() => body.dataset.tab === k && body.childElementCount > 0 && !(body.textContent ?? '').includes('불러오는 중…'));
+    expect(await until(() => body.dataset.tab === k && body.childElementCount > 0 && !(body.textContent ?? '').includes('불러오는 중…'))).toBe(true);
     seen += `\n${document.body.textContent ?? ''}`;
   }
   return { ok, seen };

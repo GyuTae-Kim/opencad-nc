@@ -141,6 +141,9 @@ const RAW_SITES: Row[] = [
   ['src/app/set-sheet.ts', 'why = errorParts(e, true, true);', 1, '보임 — 첫 쪽·CSV의 결과 칸(원문 있음)'],
   // 589차: 짝이 없는 파일을 읽지 못함(1 → 2)
   ['src/app/compare-set.ts', 'r.text = errorParts(e, true, true)', 2, '보임 — 판·프로그램 여러 개 견주기의 「견주지 못한 파일」·「짝이 없는 파일」 줄(원문 있음)'],
+  // 590차: 깎은 모양을 견주지 못함(묶음의 상태 글 — rawParts로 날 글은 lang="en")
+  ['src/app/shape-ui.ts', 'this.fail(workerFault(ev', 1, '넘김 — 깎은 모양 워커 error 사건 → fail(보임)'],
+  ['src/app/shape-ui.ts', '${errorText(e, false)}', 1, '보임 — 「깎은 모양을 견주지 못했습니다: {0}」 상태 글(원문 + 까닭)'],
 ];
 
 function rawSites(): { file: string; line: string }[] {
@@ -438,7 +441,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 586차: 39 → 40(compare-set.ts 고친 짝을 되살릴 표를 읽지 못함 — 원문 있음)
     // 588차: 40 → 43(compare-set.ts 한꺼번에 인쇄·저장하지 못함·set-sheet.ts 짝 하나를 싣지 못함 둘 — 원문 있음)
     // 589차: 43 → 44(compare-set.ts 짝이 없는 파일을 읽지 못함 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([44, 44]);
+    // 590차: 44 → 46(shape-ui.ts 깎은 모양을 견주지 못함 — 워커 사건과 상태 글, 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([46, 46]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

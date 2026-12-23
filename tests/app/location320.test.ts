@@ -135,6 +135,8 @@ const LOC_SITES: readonly Site[] = [
   // 575차 견주기 탭: 목록의 지금 차이와 줄 이름(연 문서의 줄 — 목록·두 프로그램의 줄)
   ['L10', 'src/app/compare-ui.ts', "el.setAttribute('aria-current', 'true')", 1, '견주기 목록의 지금 차이'],
   ['L10', 'src/app/compare-ui.ts', "el.removeAttribute('aria-current')", 1, '견주기 목록의 다른 차이'],
+  ['L10', 'src/app/shape-ui.ts', "el.setAttribute('aria-current', 'true')", 1, '깎은 모양이 다른 곳 목록의 고른 자리(590차)'],
+  ['L10', 'src/app/shape-ui.ts', "el.removeAttribute('aria-current')", 1, '깎은 모양이 다른 곳 목록의 다른 자리(590차)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel(side ? { job: this.otherJob } : this.d, l)', 1, '견주기 탭 두 프로그램의 줄(578차 — 견준 쪽도 여러 파일 작업이면 파일 이름까지)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel({ job: this.otherJob },', 1, '견주기 목록의 더해진 이동 줄(578차)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel(this.d, this.d.nc!.moves.line', 1, '견주기 목록의 줄'],

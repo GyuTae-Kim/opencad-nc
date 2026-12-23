@@ -327,7 +327,7 @@ describe('328차 (나) 실제 앱: 방향 글자·오른쪽 글자가 든 이름
         input.value = name;
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         const count = document.querySelector('.find-count');
-        await until(() => !!count?.textContent);
+        expect(await until(() => !!count?.textContent)).toBe(true);
         const shown = count?.textContent ?? '';
         if (shown.includes(name) || RTL.test(shown)) bad.push(`${label} 찾기 셈 글이 친 글을 되풀이 「${show(shown)}」`);
         if (input.value !== name) bad.push(`${label} 찾기 칸 글이 바뀜 「${show(input.value)}」`);
@@ -362,9 +362,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 588차 여러 짝을 한꺼번에 인쇄·저장: set-sheet.ts 8(첫 쪽의 짝 이름·부르는 파일·결과·싣지 못한 까닭·요약, 짝마다의 제목 둘, 옮긴 가공의 자리와 내용 — 모두 mixSpan 마디), compare-set.ts 12 → 14(고르는 상자의 짝 이름과 결과·만들지 못한 까닭의 알림), compare-ui.ts 10 → 12(인쇄하는 차이표의 요약과 차이 줄),
  *   export-data.ts 3 → 6(짝마다의 CSV — 581차와 같이 mixText가 가두고 text()가 싼다)
  * 589차 compare-set.ts 14 → 15: 짝이 없는 파일의 줄(이름은 fileSpan, 읽지 못한 까닭은 mixSpan 마디). export-data.ts 6 → 7: 그 줄의 CSV 내용 칸(581차와 같이 mixText가 가둠)
+ * 590차 shape-ui.ts 4: 깎은 모양 묶음의 상태 글(견주지 못한 까닭 — 앱 글)·모르는 것의 줄(공구 이름은 이름마다 파일 글)·자리의 줄(좌표)·알려 둘 것(모두 mixSpan 마디)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 15, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 15, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

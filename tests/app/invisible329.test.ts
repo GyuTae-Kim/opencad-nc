@@ -349,7 +349,7 @@ describe('329차 ㉡ 파일 이름의 보이지 않는 글자 — 확장자·형
     const app = makeApp();
     for (const name of RECENT_NAMES) if (!(await app.openFile(file(name, PROG)))) bad.push(`「${show(name)}」 열리지 않음`);
     const want = [...new Set(RECENT_NAMES)];
-    await until(() => backend.entries.size >= want.length);
+    expect(await until(() => backend.entries.size >= want.length)).toBe(true);
     const got = [...backend.entries.values()].map((v) => v.entry);
     const names = got.map((e) => e.name).sort();
     if (JSON.stringify(names) !== JSON.stringify([...want].sort())) bad.push(`최근 문서 이름 ${names.map(show).join(' · ')}(바람 ${want.map(show).join(' · ')})`);

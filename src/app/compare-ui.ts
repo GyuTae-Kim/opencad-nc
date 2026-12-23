@@ -30,6 +30,7 @@ import { icon } from './icons';
 import { group, pickCompareFile, row, type InfoPanel } from './panel-info';
 import { errorParts, type NcJobInfo, type NcOpenOptions, type NcPayload, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
+import { ShapeView } from './shape-ui';
 
 /** 묶음 이름(정보 탭 「묶음(켜고 끄기)」에도 나온다)과 색(주황 ↔ 파랑 — 적록 색각에도 갈린다) */
 export const GONE_GROUP = '빠진 길(연 문서에만)';
@@ -128,6 +129,8 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
 }
 
 const GAPS = '견주지 못한 부분';
+/** 가공 시간과 주축에 대한 알림 */
+const TIME_NOTE = /시간 계산에서 뺌$|주축이 멈춘 채|rpm으로 자름$|S를 회전수로 봄$/;
 
 /** 고른 파일의 이름과 바이트 */
 interface PickedFile {
@@ -175,6 +178,8 @@ export abstract class CompareBase {
   private box: number[] = [];
   /** 지금 자리(−1 = 아직) */
   at = -1;
+  /** 590차: 깎은 모양 견주기(결과가 있을 때) */
+  protected shape: ShapeView | null = null;
   /** 자리를 오가기 전 화면과 마지막으로 옮겨 놓은 카메라(끌 때 되돌린다) */
   private before: CameraState | null = null;
   private gone: CameraState | null = null;
@@ -228,6 +233,10 @@ export abstract class CompareBase {
   /** 「견주기」 묶음의 수 줄 */
   protected abstract counts(): (HTMLElement | null)[];
   protected abstract gaps(): HTMLElement[];
+  /** 590차: 깎은 모양에 닿는 것을 견주지 못했나 */
+  protected blind(): boolean {
+    return this.gaps().length > 0;
+  }
   /** 차이 목록 앞·뒤의 묶음 */
   protected abstract more(body: HTMLElement, after: boolean): void;
   protected abstract placeLine(k: number): Mixed;
@@ -279,9 +288,19 @@ export abstract class CompareBase {
       this.busy = null;
       this.fill(...done);
       const v = p.host.viewer;
+      const shape = (this.shape = new ShapeView(p, d, { nc: res.nc ?? null, mpr: res.mpr ?? null, scene: res.scene }, {
+        gaps: () => this.blind(),
+        show: (seg, origin, fly) => {
+          this.at = -1;
+          this.light(seg, origin, fly);
+          this.paint();
+        },
+        redraw: () => v && p.host.applyDoc?.(d, v.getCamera()),
+      }));
       if (v) p.host.applyDoc?.(d, v.getCamera());
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.summary())], 'info', 6000, { label: '견주기', run: () => this.open() }, true);
+      shape.start();
       // 587차: 옮긴 가공의 줄을 눌러 열었으면 그 자리부터
       const seek = this.set?.seek;
       if (!seek) return;
@@ -375,6 +394,8 @@ export abstract class CompareBase {
     this.busy = this.error = null;
     this.otherJob = null;
     this.reset();
+    this.shape?.drop();
+    this.shape = null;
     this.lines = [];
     this.places.clear();
     this.at = -1;
@@ -387,7 +408,7 @@ export abstract class CompareBase {
     const v = p.host.viewer;
     const cam = v?.getCamera() ?? null;
     const back = this.before && this.gone && cam && same(cam, this.gone) ? this.before : cam;
-    const walked = this.at >= 0;
+    const walked = this.at >= 0 || (this.shape?.at ?? -1) >= 0;
     this.drop();
     delete d.compare;
     for (const g of this.groups) d.hiddenGroups.delete(g);
@@ -420,6 +441,7 @@ export abstract class CompareBase {
   /** 문서 장면에 두 길을 덧그린다(결과가 없으면 그대로) */
   overlay(s: Scene3d): Scene3d {
     if (this.count < 0) return s;
+    if (this.shape?.painted) return this.shape.paint(s);
     const b = s.bounds;
     const q = this.box;
     const f = this.fade(s);
@@ -432,6 +454,12 @@ export abstract class CompareBase {
 
   /** 3D에서 누른 것이 덧그린 길이면 그 차이로 */
   pick(p: Pick3d): boolean {
+    if (this.shape && p.id.startsWith('shape-')) {
+      this.clear();
+      this.d.panelTab = 'cmp';
+      this.p.render();
+      return this.shape.pick(p);
+    }
     const k = this.places.get(p.id)?.[p.raw ?? -1];
     if (k === undefined) return false;
     this.d.panelTab = 'cmp';
@@ -445,20 +473,25 @@ export abstract class CompareBase {
     const { d, p } = this;
     if (this.count < 1) return;
     this.at = k = (k + this.count) % this.count;
+    // 칠한 소재는 길을 가린다
+    this.shape?.leave();
     this.select(k);
-    const v = p.host.viewer;
-    if (v) {
-      const origin = this.lines[0]?.origin ?? pathOrigin(d.scene) ?? [0, 0, 0];
-      const out = this.segments(k, origin);
-      v.setHighlightSegments(out.length ? Float32Array.from(out) : null, { width: 12, hidden: 0.2, color: [1, 0.78, 0.1, 0.38], origin });
-      if (fly && out.length) this.fly(out, origin);
-    }
+    const origin = this.lines[0]?.origin ?? pathOrigin(d.scene) ?? [0, 0, 0];
+    this.light(this.segments(k, origin), origin, fly);
     this.paint();
     // 양쪽 줄이 시트 밖이면 그 줄이 보이게만 굴린다(보이면 그대로 — 목록을 보던 자리를 지킨다)
     const nav = p.body.querySelector('.cmp-nav');
     if (!nav) return;
     const [n, b] = [nav.getBoundingClientRect(), p.body.getBoundingClientRect()];
     if (n.bottom > b.bottom || n.top < b.top - 5) nav.scrollIntoView({ block: 'start' });
+  }
+
+  /** 선분을 강조하고(없으면 지우고) 그리로 카메라를 옮긴다 */
+  private light(seg: readonly number[], origin: readonly number[], fly: boolean): void {
+    const v = this.p.host.viewer;
+    if (!v) return;
+    v.setHighlightSegments(seg.length ? Float32Array.from(seg) : null, { width: 12, hidden: 0.2, color: [1, 0.78, 0.1, 0.38], origin: [...origin] as [number, number, number] });
+    if (fly && seg.length) this.fly(seg, origin);
   }
 
   private fly(seg: readonly number[], origin: readonly number[]): void {
@@ -500,6 +533,7 @@ export abstract class CompareBase {
     body.append(top);
     const gaps = this.gaps();
     if (gaps.length) body.append(group(GAPS, ...gaps));
+    if (this.shape) body.append(this.shape.render());
     this.more(body, false);
     if (this.count) {
       const step = (ic: 'stepBack' | 'stepFwd', label: string, by: number): HTMLButtonElement => {
@@ -724,6 +758,17 @@ export class CompareView extends CompareBase {
     const [a, b] = this.unread;
     if (a.length || b.length) out.push(h('p', { class: 'hint' }, '그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, a), this.lineList(1, b)].filter((x) => x !== null));
     return out;
+  }
+
+  /** 시간과 주축에 대한 알림뿐인 줄은 깎은 모양과 상관없다 */
+  protected override blind(): boolean {
+    if (!this.gaps().length) return false;
+    if (this.otherJob?.skipped.length) return true;
+    return [this.d.nc!, this.other!].some((nc, k) => {
+      if (this.lost(k as 0 | 1).length || cutOf(nc)) return true;
+      const own = new Set(this.unread[k]);
+      return own.size > 0 && nc.warnItems.some((w) => !TIME_NOTE.test(w.text) && w.lines.some((l) => own.has(l)));
+    });
   }
 
   protected counts(): (HTMLElement | null)[] {

@@ -583,7 +583,7 @@ describe.runIf(MEASURE)('재기 — 큰 파일에서 입력마다 메인 스레�
       scans++;
       return r;
     };
-    await until(() => /개|없음/.test(findCount()), 60_000);
+    expect(await until(() => /개|없음/.test(findCount()), 60_000)).toBe(true);
     rows.push([`찾기 훑기(멈춘 뒤 — ${scans}번)`, scanMs]);
     time('Enter(찾은 줄 다시 씀)', enterFind);
     scanMs = scans = 0;

@@ -1804,6 +1804,15 @@ tr.off td:not(:first-child) {
   margin-right: 6px;
   vertical-align: middle;
 }
+/* 590차 깎은 모양: 견본은 칠한 색의 네모(길의 선 견본과 가른다) */
+.shape-key {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.shape-why {
+  padding-left: 18px;
+}
 .cmp-nav {
   display: flex;
   flex-wrap: wrap;

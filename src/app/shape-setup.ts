@@ -1,0 +1,368 @@
+/**
+ * 590차: 깎은 모양 견주기의 준비(순수 셈 — 화면은 shape-ui.ts, 견주는 셈은 src/sim/shape.ts): 두 문서에서 같은 소재 · 같은 격자 · 두 쪽의 날과 이동을 만들고, 모르는 것을 센다.
+ *
+ * 같은 조건:
+ * - 단위: 연 문서의 단위로. 다른 단위로 적은 파일은 길이에 25.4를 곱하거나 나눈다(점은 SimMoves.back, 날과 판재 재료는 값마다).
+ * - 소재: 깎기 탭에서 정한 상자가 있으면 그것. 없으면 두 쪽의 자동 소재(적은 공작물 · 판 크기 · 절삭 범위로 어림한 것)를 모두 담는 상자.
+ * - 날: 깎기 탭의 공구 표는 두 쪽에 똑같이 쓴다. 견준 파일이 같은 번호에 다른 날(지름 · 끝 모양)을 적었으면 연 문서에만 쓴다(그 값은 연 문서의 공구를 보고 정한 것이다).
+ *   한쪽만 지름을 적었으면 그 지름을 빌리되 모르는 것으로 센다.
+ * - 면: 처음 고르는 면(똑바로 선 면, 없으면 절삭이 가장 많은 면)과, 견준 파일의 같은 면.
+ *
+ * 모르는 것(doubts)이 하나라도 있으면 부르는 쪽이 「같다」고 하지 않는다.
+ */
+import type { Affine } from '../affine';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, type NcTool } from '../model';
+import type { SimMoves } from '../sim/engine';
+import { faceRows, firstFace } from '../sim/face';
+import { gridFor } from '../sim/grid';
+import { PANEL_SKIP_TEXT, panelSimMoves, panelStock, type PanelSimSource } from '../sim/panel';
+import { SHAPE_TOL, type ShapeInput, type ShapeSide } from '../sim/shape';
+import { SIM_BLOCK_TEXT, autoLongCells, defaultStock, hasCutMoves, longCellsFor, panelBlocker, panelToolRows, simBlocker, simToolRows, sweepArea, usedTools, type SimBlock, type SimBox } from '../sim/setup';
+import { prepareTool, toolHintsFromSource, type SimTool, type SimToolRow, type SimToolTable } from '../sim/tool';
+import { sourceLine, sourceText } from '../text';
+import { sceneFeatures, toolLabel, unitLabel, type NcDoc } from './doc';
+import { faceKey, faceName, faceStock, manyWcs } from './faces';
+import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
+import { fmtInt, fmtNum } from './format';
+import type { NcPayload } from './protocol';
+
+export const SIDES = ['연 문서', '견준 파일'] as const;
+
+/** 견줄 한쪽(NcDoc · ParseResult의 꼴) */
+export type ShapeDoc = Pick<NcDoc, 'nc' | 'mpr' | 'scene'>;
+
+export interface ShapeOptions {
+  /** 깎기 탭의 공구 표 */
+  tools: SimToolTable;
+  /** 깎기 탭에서 그 면에 정한 소재 */
+  stock(face: string): SimBox | null;
+  /** 작업 좌표계 번호 → 글(doc-late.ts wcsLabel) */
+  wcs(v: number, dialect: string): string;
+  phone: boolean;
+  memory?: number;
+  /** 긴 변의 칸 수를 정해 준다(시험) */
+  cells?: number;
+}
+
+export interface ShapeReady {
+  input: ShapeInput;
+  units: 'mm' | 'inch';
+  box: SimBox;
+  /** 소재를 어디서 얻었나 */
+  from: string;
+  /** 모르는 것. soft = 두 쪽의 이동이 똑같으면 상관없는 것(날의 치수 등) */
+  doubts: { text: Mixed; soft?: boolean }[];
+  /** 모르는 것은 아니지만 알려 둘 것 */
+  notes: Mixed[];
+  /** 깎기 탭의 공구 표에서 고르면 풀리는 것이 있다 */
+  fixable: boolean;
+  /** 고른 면의 좌표 → 화면(똑바로 선 면이면 null) */
+  frame: ArrayLike<number> | null;
+  /** 깎은 면을 알아보는 글(faces.ts faceKey)과, 똑바로 선 면 하나뿐인 프로그램이 아니면 그 이름 */
+  face: string;
+  faceName: string | null;
+  /** 두 쪽의 이동 수 */
+  moves: number;
+}
+
+/** 날 끝이 평평하다고 볼 이름. 볼 · 불 노즈 · 드릴이라고 적은 것은 tool.ts가 먼저 가른다 */
+const FLAT_NAME = /\bEND ?MILL|\bE\/?M\b|\bFLAT\b|\bSQUARE\b|\bFACE ?MILL|\bSHELL ?MILL|\bSLOT|SCHAFTFR|PLANFR|평|엔드밀|페이스/i;
+
+interface Side {
+  /** 연 문서의 단위로 바꾸는 수 */
+  f: number;
+  rows: SimToolRow[];
+  /** 날 끝 모양을 적지 않은 공구 */
+  blunt: Set<number>;
+  label(n: number): Mixed;
+  stock: SimBox | null;
+  /** 적은 공작물 · 판 크기가 있나 */
+  written: boolean;
+}
+
+const scaled = (t: SimTool, f: number): SimTool => ({ kind: t.kind, diameter: t.diameter * f, corner: t.corner * f, angle: t.angle });
+const boxTimes = (b: SimBox | null, f: number): SimBox | null => b && { min: b.min.map((v) => v * f) as SimBox['min'], max: b.max.map((v) => v * f) as SimBox['max'] };
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(a));
+const size = (b: SimBox, u: string): string => `${b.max.map((v, a) => fmtNum(v - b.min[a]!)).join(' × ')} ${u}`;
+
+/** 두 쪽의 날: 치수를 정하고, 모르는 것을 적는다 */
+function pairTools(sides: readonly [Side, Side], out: Pick<ShapeReady, 'doubts' | 'notes'>, units: 'mm' | 'inch'): { tools: [ShapeSide['tools'], ShapeSide['tools']]; fixable: boolean } {
+  const guessed: Mixed[][] = [[], []];
+  const lent: Mixed[][] = [[], []];
+  const blunt: Mixed[][] = [[], []];
+  let size = '';
+  const tools = sides.map((s, k) => {
+    const o = sides[1 - k]!;
+    return s.rows.map((r): ShapeSide['tools'][0] => {
+      let tool = scaled(r.tool, s.f);
+      let known = r.diameterFrom !== 'default';
+      const twin = o.rows.find((x) => (x.key ?? x.number) === (r.key ?? r.number));
+      if (!known && twin && twin.diameterFrom === 'file') {
+        tool = scaled(twin.tool, o.f);
+        lent[k]!.push(s.label(r.number));
+      } else if (!known) {
+        guessed[k]!.push(s.label(r.number));
+        size = `${fmtNum(tool.diameter)} ${unitLabel(units)}`;
+      }
+      if (s.blunt.has(r.number)) {
+        blunt[k]!.push(s.label(r.number));
+        known = false;
+      }
+      const shape = [tool.kind, tool.diameter, tool.corner, tool.kind === 'drill' ? tool.angle : 0].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) : v)).join(' ');
+      // 치수를 모르는 날은 번호까지 같아야 같은 날이다
+      const key = known ? shape : `${shape} ${r.key ?? r.number}`;
+      return { number: r.number, tool: prepareTool(tool), key };
+    });
+  }) as [ShapeSide['tools'], ShapeSide['tools']];
+  const say = (list: Mixed[][], text: (names: Mixed) => Mixed): void => {
+    for (const t of perSide(list.map((l) => (l.length ? text(joinMixed(l, ', ')) : null)))) out.doubts.push({ text: t, soft: true });
+  };
+  say(guessed, (n) => mix`지름을 몰라 기본값(${size})으로 깎은 공구: ${n}`);
+  say(lent, (n) => mix`지름을 적지 않아 다른 쪽 파일의 지름으로 깎은 공구: ${n}`);
+  say(blunt, (n) => mix`날 끝 모양을 몰라 평 엔드밀로 깎은 공구: ${n}`);
+  return { tools, fixable: [...guessed, ...lent, ...blunt].some((l) => l.length > 0) };
+}
+
+/** 쪽마다의 글: 두 쪽이 같으면 한 번만, 아니면 어느 쪽인지와 함께 */
+function perSide(list: readonly (Mixed | null)[]): Mixed[] {
+  const [a, b] = list;
+  if (a && b && JSON.stringify(a) === JSON.stringify(b)) return [a];
+  return list.flatMap((t, k) => (t ? [joinMixed([[SIDES[k]!], t])] : []));
+}
+
+/** 견준 파일에 적은 날이 연 문서의 날(적은 것, 안 적었으면 표에서 고른 것)과 어긋나나. 어느 쪽이든 모르는 값은 어긋난 것이 아니다 */
+function clash(own: Partial<SimTool>, other: Partial<SimTool>, f: number): boolean {
+  const off = (a: number | undefined, b: number | undefined): boolean => !!a && !!b && !near(a, b);
+  const len = (v: number | undefined): number | undefined => v && v * f;
+  if (off(own.diameter, len(other.diameter))) return true;
+  if (!own.kind || !other.kind) return false;
+  return own.kind !== other.kind || (own.kind === 'bull' && off(own.corner, len(other.corner))) || (own.kind === 'drill' && off(own.angle, other.angle));
+}
+
+/**
+ * 깎기 탭의 공구 표를 견준 파일에: 지름은 표를 고친 문서의 단위라 바꾸고, 견준 파일이 스스로 다른 날을 적은 번호는 뺀다(뺀 번호의 열쇠).
+ * 빼지 않으면 적은 날을 덮어 다른 두 날이 같은 날이 된다
+ */
+function tableFor(user: SimToolTable, own: readonly SimToolRow[], other: readonly SimToolRow[], f: number): [SimToolTable, Set<string>] {
+  const out: SimToolTable = {};
+  const left = new Set<string>();
+  for (const [key, v] of Object.entries(user)) {
+    const file = (rows: readonly SimToolRow[]): Partial<SimTool> => rows.find((r) => (r.key ?? String(r.number)) === key)?.file ?? {};
+    if (clash({ ...v, ...file(own) }, file(other), f)) left.add(key);
+    else out[key] = { ...v, ...(v.diameter ? { diameter: v.diameter / f } : {}), ...(v.corner ? { corner: v.corner / f } : {}) };
+  }
+  return [out, left];
+}
+
+/** 연 문서에만 쓴 표의 값을 알린다(연 문서에 그 번호가 없으면 쓴 데가 없다) */
+function ownOnly(left: ReadonlySet<string>, own: Side, out: Pick<ShapeReady, 'notes'>): void {
+  const names = own.rows.filter((r) => left.has(r.key ?? String(r.number))).map((r) => own.label(r.number));
+  if (names.length) out.notes.push(mix`파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(names, ', ')}`);
+}
+
+const COMP = FLAG_COMP_LEFT | FLAG_COMP_RIGHT;
+
+/** 절삭을 한 번 훑어 센 것 */
+interface Look {
+  /** 자리를 몰라 깎지 않은 것 · 시작점이 어림인 것 */
+  lost: number;
+  start: number;
+  /** 작업 좌표계 */
+  wcs: Set<number>;
+  /** 반지름 보정을 켠 이어진 구간(글 = 자리와 보정 번호) → 절삭 수 */
+  comp: Map<string, number>;
+}
+
+function look(nc: NcPayload, flags: Uint16Array, top: number, f: number, back: Affine | null): Look {
+  const m = nc.moves;
+  const out: Look = { lost: 0, start: 0, wcs: new Set(), comp: new Map() };
+  // 자리는 mm의 셋째 자리까지
+  const q = nc.units === 'inch' ? 25400 : 1000;
+  let [h1, h2, n, open] = [0, 0, 0, false];
+  const feed = (x: number): void => {
+    h1 = Math.imul(h1 ^ Math.round(x), 0x01000193);
+    h2 = Math.imul((h2 << 5) ^ (h2 >>> 27) ^ Math.round(x), 0x85ebca6b);
+  };
+  const close = (): void => {
+    if (open && n) out.comp.set(`${h1} ${h2}`, (out.comp.get(`${h1} ${h2}`) ?? 0) + n);
+    [h1, h2, n, open] = [0x811c9dc5, 17, 0, false];
+  };
+  close();
+  for (let i = 0; i < m.count; i++) {
+    const cut = m.kind[i] !== MOVE_RAPID;
+    if (cut && m.flags[i]! & FLAG_MACHINE_EST) out.lost++;
+    if (flags[i]! & FLAG_MACHINE_EST) continue;
+    const on = m.flags[i]! & COMP;
+    if (on) {
+      if (!open) for (const v of [on, m.tool[i]!, m.dNum[i]!, m.points[i * 3]! * q, m.points[i * 3 + 1]! * q, m.points[i * 3 + 2]! * q]) feed(v);
+      open = true;
+      for (const v of [on, m.dNum[i]!, m.arc[i]! >= 0 ? nc.arcs.sweep[m.arc[i]!]! * 1000 : 0, m.points[i * 3 + 3]! * q, m.points[i * 3 + 4]! * q, m.points[i * 3 + 5]! * q]) feed(v);
+      if (cut) n++;
+    } else close();
+    if (!cut) continue;
+    out.wcs.add(m.wcs[i]!);
+    // 소재 위 어딘가에서 곧게 내려오는 것은 어디서 오든 같은 곳을 깎는다. 기운 면은 화면의 좌표로 가릴 수 없어 모두 센다
+    const p = (k: number): number => m.points[i * 3 + k]!;
+    if (m.flags[i]! & FLAG_START_EST && (back || ((p(0) !== p(3) || p(1) !== p(4)) && Math.min(p(2), p(5)) * f < top))) out.start++;
+  }
+  close();
+  return out;
+}
+
+const blocked = (k: number, b: SimBlock): Mixed => joinMixed([[SIDES[k]!], [SIM_BLOCK_TEXT[b.code]]]);
+
+/** 준비한 것, 또는 견줄 수 없는 까닭 */
+export function shapeSetup(a: ShapeDoc, b: ShapeDoc, o: ShapeOptions): ShapeReady | Mixed {
+  return a.nc && b.nc ? ncSetup(a as ShapeDoc & { nc: NcPayload }, b as ShapeDoc & { nc: NcPayload }, o) : panelSetup(a.mpr?.sim, b.mpr?.sim, o);
+}
+
+function ncSetup(a: ShapeDoc & { nc: NcPayload }, b: ShapeDoc & { nc: NcPayload }, o: ShapeOptions): ShapeReady | Mixed {
+  const docs = [a, b] as const;
+  const { units } = a.nc;
+  const f = a.nc.units === b.nc.units ? 1 : units === 'inch' ? 1 / 25.4 : 25.4;
+  for (const [k, { nc, scene }] of docs.entries()) {
+    const { lathe, rotaryAxes } = sceneFeatures(scene);
+    const why = simBlocker({ kind: nc.kind, lathe: lathe || !!nc.lathe, rotaryAxes, text: sourceText(nc.source), hasCut: hasCutMoves(nc.moves), dirs: nc.dirs, faces: nc.faces, moves: nc.moves });
+    if (why) return blocked(k, why);
+  }
+  // 면: 연 문서가 처음 고르는 면과, 견준 파일의 같은 면(면을 나누지 않는 프로그램은 똑바로 선 면)
+  const faces = docs.map(({ nc }) => (nc.faces ? faceRows(nc.moves, nc.faces) : null));
+  const own = faces[0] ? firstFace(faces[0].rows)! : null;
+  const up = !own || own.id === 0;
+  const other = faces[1] ? faces[1].rows.find((r) => (up ? r.id === 0 : faceKey(r.face) === faceKey(own.face))) : null;
+  if (faces[1] ? !other : !up) return ['두 파일에 같은 방향에서 깎는 면이 없어 깎은 모양을 견주지 않습니다.'];
+  const picked = [own, other ?? null] as const;
+
+  const read = (nc: NcPayload, table: SimToolTable): SimToolRow[] =>
+    simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, table);
+  const rowsA = read(a.nc, o.tools);
+  const [table, left] = tableFor(o.tools, rowsA, read(b.nc, {}), f);
+  const sides = docs.map(({ nc }, k): Side & ReturnType<typeof faceStock> => {
+    const rows = k ? read(nc, table) : rowsA;
+    const maxR = rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
+    const face = picked[k];
+    const s = face ? faceStock({ ...nc, faces: nc.faces! }, face, maxR) : { flags: nc.moves.flags, skip: null, back: null, stock: defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: nc.moves }, maxR) };
+    return { ...s, f: k ? f : 1, rows, blunt: bluntOf(nc, rows), label: (n) => (n < 0 ? ['공구 없음'] : asMixed(toolLabel(nc, n))), written: !!nc.stock && !(face && face.id) };
+  }) as [Side & ReturnType<typeof faceStock>, Side & ReturnType<typeof faceStock>];
+
+  const out: Pick<ShapeReady, 'doubts' | 'notes'> = { doubts: [], notes: [] };
+  const face = own ? faceKey(own.face) : 'up';
+  const base = stockFor(sides, o.stock(face), out, units);
+  if (!base) return ['깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
+  const { tools, fixable } = pairTools(sides, out, units);
+  ownOnly(left, sides[0], out);
+
+  const looks = docs.map(({ nc }, k) => look(nc, sides[k]!.flags, base.box.max[2], sides[k]!.f, sides[k]!.back));
+  const doubt = (list: (Mixed | null)[], soft = false): void => {
+    for (const text of perSide(list)) out.doubts.push({ text, ...(soft ? { soft } : {}) });
+  };
+  doubt(sides.map((s) => s.skip && [`고른 면 밖에서 깎거나 방향을 모르는 절삭 ${fmtInt(s.skip.count)}개는 견주지 않았습니다.`]));
+  doubt(looks.map((l) => (l.lost ? [`자리를 몰라 깎지 않은 이동 ${fmtInt(l.lost)}개`] : null)));
+  doubt(looks.map((l) => (l.start ? [`시작 자리를 몰라 어림한 절삭 ${fmtInt(l.start)}개`] : null)), true);
+  // 보정: 두 쪽에 똑같이 있는 구간은 얼마를 옮기든 함께 옮긴다
+  doubt(looks.map((l, k) => {
+    let n = 0;
+    for (const [key, c] of l.comp) if (looks[1 - k]!.comp.get(key) !== c) n += c;
+    return n ? [`반지름 보정(G41/G42)을 켠 절삭 ${fmtInt(n)}개는 보정량을 몰라 적은 길로 깎았습니다.`] : null;
+  }));
+  const wcs = docs.map(({ nc }, k) => [...looks[k]!.wcs].sort((x, y) => x - y).map((v) => o.wcs(v, nc.dialect)));
+  doubt(wcs.map((l) => (l.length > 1 ? mix`작업 좌표계를 둘 이상 쓰는데(${fileList(l)}) 서로의 자리를 몰라 적은 좌표 그대로 겹쳐 깎았습니다.` : null)));
+  if (wcs[0]!.length === 1 && wcs[1]!.length === 1 && wcs[0]![0] !== wcs[1]![0]) out.notes.push(mix`작업 좌표계가 다르지만(${fileText(wcs[0]![0]!)} → ${fileText(wcs[1]![0]!)}) 원점이 같은 자리라고 보고 견줬습니다.`);
+
+  const moves = docs.map(({ nc }, k): SimMoves => {
+    const m = nc.moves;
+    const s = sides[k]!;
+    // 어디서 오는지 모르는 급속은 깎지 않는다(시작점이 화면의 원점이라 소재를 가로지른 것처럼 된다)
+    let { flags } = s;
+    if (flags === m.flags) flags = flags.slice();
+    for (let i = 0; i < m.count; i++) if (m.kind[i] === MOVE_RAPID && flags[i]! & FLAG_START_EST) flags[i] = flags[i]! | FLAG_MACHINE_EST;
+    const back = s.f === 1 ? s.back : times(s.back, s.f);
+    return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(back ? { back } : {}) };
+  });
+  const area = moves.reduce((sum, m, k) => {
+    const radius = new Map(tools[k]!.map((t) => [t.number, t.tool.r]));
+    return sum + sweepArea(m, (i) => radius.get(m.tool[i]!) ?? 0, base.box.max[2], m.back);
+  }, 0);
+  return finish(moves, tools, base, out, { units, fixable, area, f, frame: own?.face.frame ?? null, face, faceName: own && (own.id || faces[0]!.rows.length > 1) ? faceName(own.face, manyWcs(faces[0]!.rows) && own.face.wcs >= 0 ? o.wcs(own.face.wcs, a.nc.dialect) : null) : null }, o);
+}
+
+const asMixed = (t: string | Mixed[number]): Mixed => [t];
+
+/** 날 끝 모양을 적지 않은 공구: 종류를 모르고 이름과 주석에도 평 엔드밀이라는 말이 없다 */
+function bluntOf(nc: NcPayload, rows: readonly SimToolRow[]): Set<number> {
+  const hints = toolHintsFromSource((i) => sourceLine(nc.source, i), nc.source.lineCount, nc.tools);
+  return new Set(rows.filter((r) => r.kindFrom === 'default' && !FLAT_NAME.test(`${nc.tools.find((t: NcTool) => t.number === r.number)?.name ?? ''} ${hints.get(r.number)?.text ?? ''}`)).map((r) => r.number));
+}
+
+/** 변환 뒤에 f를 곱한 것(null = 그대로) */
+function times(m: Affine | null, f: number): Float64Array {
+  return Float64Array.from(m ?? [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], (v) => v * f);
+}
+
+/** 함께 쓸 소재 */
+function stockFor(sides: readonly [Side, Side], user: SimBox | null, out: Pick<ShapeReady, 'doubts'>, units: 'mm' | 'inch'): { box: SimBox; from: string } | null {
+  if (user) return { box: user, from: '깎기 탭에서 정한 소재' };
+  const [a, b] = [sides[0].stock, boxTimes(sides[1].stock, sides[1].f)];
+  if (!a || !b) return null;
+  const box: SimBox = { min: a.min.map((v, i) => Math.min(v, b.min[i]!)) as SimBox['min'], max: a.max.map((v, i) => Math.max(v, b.max[i]!)) as SimBox['max'] };
+  const [w0, w1] = [sides[0].written, sides[1].written];
+  if (w0 && w1 && !a.min.every((v, i) => near(v, b.min[i]!) && near(a.max[i]!, b.max[i]!))) {
+    const u = unitLabel(units);
+    out.doubts.push({ text: mix`파일에 적은 소재가 다릅니다(${size(a, u)} → ${size(b, u)}). 둘을 모두 담는 상자에서 깎았습니다.` });
+  }
+  return { box, from: w0 && w1 ? '파일에 적은 소재' : w0 || w1 ? '한쪽 파일에 적은 소재와 다른 쪽의 절삭 범위를 모두 담는 상자' : '두 쪽의 절삭 범위로 어림한 소재' };
+}
+
+function finish(moves: readonly SimMoves[], tools: readonly ShapeSide['tools'][], base: { box: SimBox; from: string }, out: Pick<ShapeReady, 'doubts' | 'notes'>, x: { units: 'mm' | 'inch'; fixable: boolean; area: number; f: number; frame: ArrayLike<number> | null; face: string; faceName: string | null }, o: ShapeOptions): ShapeReady {
+  const { box } = base;
+  const long = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]);
+  const spec = gridFor(box, o.cells ?? autoLongCells(longCellsFor('auto', o.phone, o.memory), long, x.area, o.phone));
+  const side = (k: 0 | 1): ShapeSide => ({ moves: moves[k]!, tools: tools[k]!, scale: k && moves[k]!.back ? x.f : 1 });
+  return { input: { spec, tol: x.units === 'inch' ? SHAPE_TOL / 25.4 : SHAPE_TOL, sides: [side(0), side(1)] }, units: x.units, ...base, ...out, fixable: x.fixable, frame: x.frame, face: x.face, faceName: x.faceName, moves: moves[0]!.count + moves[1]!.count };
+}
+
+/** 판재 재료의 길이에 f를 곱한 것 */
+function panelTimes(s: PanelSimSource, f: number): PanelSimSource {
+  if (f === 1) return s;
+  const all = (l: readonly number[]): number[] => l.map((v) => v * f);
+  return {
+    ...s,
+    board: s.board && { length: s.board.length * f, width: s.board.width * f, thickness: s.board.thickness * f },
+    outline: s.outline && all(s.outline),
+    tools: s.tools.map((t) => (t.diameter === undefined ? t : { ...t, diameter: t.diameter * f })),
+    items: s.items.map((it) =>
+      it.type === 'drill' ? { ...it, holes: all(it.holes) } : it.type === 'region' ? { ...it, rings: it.rings.map(all), z: it.z * f } : { ...it, path: it.path.map((p) => ({ x: p.x * f, y: p.y * f, z: p.z * f, ...(p.arc ? { arc: { ...p.arc, cx: p.arc.cx * f, cy: p.arc.cy * f } } : {}) })) },
+    ),
+  };
+}
+
+function panelSetup(a: PanelSimSource | undefined, b: PanelSimSource | undefined, o: ShapeOptions): ShapeReady | Mixed {
+  for (const [k, s] of [a, b].entries()) {
+    const why = panelBlocker(s);
+    // 윗면 가공이 없는 판도 견줄 수 있다(다른 쪽에만 있는 가공이 차이다) — 둘 다 없으면 깎을 것이 없다
+    if (why && (why.code === 'panel' || (!a!.items.length && !b?.items.length))) return blocked(k, why);
+  }
+  const { units } = a!;
+  const f = units === b!.units ? 1 : units === 'inch' ? 1 / 25.4 : 25.4;
+  const src = [a!, { ...panelTimes(b!, f), units }] as const;
+  const rowsA = panelToolRows(src[0], o.tools);
+  const [table, left] = tableFor(o.tools, rowsA, panelToolRows(src[1], {}), 1);
+  const sides = src.map((s, k): Side => {
+    const rows = k ? panelToolRows(s, table) : rowsA;
+    // 판재 파일은 구멍의 지름과 깊이까지만 적는다 — 날 끝 모양은 파일이 말하지 않은 것이라 모르는 것으로 세지 않는다(두 쪽을 같은 끝으로 깎는다)
+    return { f: 1, rows, blunt: new Set(), label: (n) => [fileText(rows[n]!.key!.replace('panel:', ''))], stock: panelStock(s, (t) => rows[t]!.tool.diameter / 2), written: !!s.board };
+  }) as [Side, Side];
+  const out: Pick<ShapeReady, 'doubts' | 'notes'> = { doubts: [], notes: [] };
+  const base = stockFor(sides, o.stock('up'), out, units);
+  if (!base) return ['깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
+  const { tools, fixable } = pairTools(sides, out, units);
+  ownOnly(left, sides[0], out);
+  // 엣지 밴딩은 깎기가 아니다
+  const codes = ['side', 'bottom', 'unsupported', 'no-shape'] as const;
+  for (const code of codes) for (const text of perSide(src.map((s) => {
+    const n = s.skipped.filter((x) => x.code === code).length;
+    return n ? joinMixed([[`깎아 보지 않은 가공 ${fmtInt(n)}개`], [PANEL_SKIP_TEXT[code]]]) : null;
+  }))) out.doubts.push({ text });
+  const moves = sides.map((s, k) => panelSimMoves(src[k]!, (t) => s.rows[t]!.tool.diameter / 2, base.box));
+  return finish(moves, tools, base, out, { units, fixable, area: moves[0]!.area + moves[1]!.area, f: 1, frame: null, face: 'up', faceName: null }, o);
+}

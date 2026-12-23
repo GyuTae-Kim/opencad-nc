@@ -130,7 +130,7 @@ async function start(): Promise<{ app: NcViewerApp; b: MemoryBackend }> {
   const b = seeded(Date.now());
   document.body.innerHTML = '<div id="app"></div>';
   const app = new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(b) });
-  await until(() => rows().length === NAMES.length);
+  expect(await until(() => rows().length === NAMES.length)).toBe(true);
   return { app, b };
 }
 async function openRecent(app: NcViewerApp, name: string): Promise<boolean> {

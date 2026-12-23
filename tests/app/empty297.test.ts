@@ -273,7 +273,7 @@ describe('297차 빈 상태 — 첫 화면·빈 파일', () => {
   it('E1 파일 없음: 안내 글이 보이고, 문서가 있어야 하는 일은 끔·조용한 되돌림(예외 0)이며, 문서를 열면 보통 화면으로(가)(나)(라)(마)', async () => {
     const bad: string[] = [];
     const app = makeApp();
-    await until(() => app.state().ready);
+    expect(await until(() => app.state().ready)).toBe(true);
     audit('E1 첫 화면', bad);
     // (라) 상태 막대 안내·시작 카드가 보이는 글, 최근 문서 0이면 카드째 숨김(E15 — 머리만 남지 않음)
     if (!reachable(shown('.st-main')) || text('.st-main') !== STATUS_EMPTY) bad.push(`E1 상태 막대 안내 「${text('.st-main')}」`);
@@ -362,7 +362,7 @@ describe('297차 빈 상태 — 첫 화면·빈 파일', () => {
   it('E15 최근 문서: 0이면 카드째 숨기고, 열면 보이며, 모두 지우면 다시 숨기고 알린다(가)(라)(마)', async () => {
     const bad: string[] = [];
     const app = makeApp();
-    await until(() => app.state().ready);
+    expect(await until(() => app.state().ready)).toBe(true);
     if (shown('.recent')) bad.push('E15 처음 0인데 카드가 보임');
     const f = new NodeFile([new TextEncoder().encode(NO_TOOL)], 'part.nc') as unknown as File;
     expect(await app.openFile(f)).toBe(true);
@@ -383,11 +383,11 @@ describe('297차 빈 상태 — 열린 문서의 빈 목록', () => {
     app.togglePanel(true);
     await tour('E7 공구 0', bad);
     window.opencadApp!.setPanelTab('tools');
-    await until(() => !!document.querySelector('.panel-body table.tools tbody tr'));
+    expect(await until(() => !!document.querySelector('.panel-body table.tools tbody tr'))).toBe(true);
     const label = document.querySelector('.panel-body table.tools tbody tr')?.children[2]?.textContent;
     if (label !== '공구 없음') bad.push(`E7 공구 탭 첫 줄 번호 칸 「${label}」(「공구 없음」이어야)`);
     window.opencadApp!.setPanelTab('info');
-    await until(() => /경고/.test(text('.panel-body')));
+    expect(await until(() => /경고/.test(text('.panel-body')))).toBe(true);
     if (!text('.panel-body').includes('경고가 없습니다.')) bad.push('E11 경고 0 안내 없음');
 
     // E12 찾기 0: 셈 칸(aria-live) 「없음」, 다음 찾기도 예외 없이 그대로(고른 줄 그대로), 글을 고치면 셈 글로
@@ -409,7 +409,7 @@ describe('297차 빈 상태 — 열린 문서의 빈 목록', () => {
 
     // E13 측정 점 0: 측정 띠 안내, 「다시 재기」 끔
     app.toggleMeasure(true);
-    await until(() => app.measuring && !document.querySelector<HTMLElement>('.measure-bar')!.hidden);
+    expect(await until(() => app.measuring && !document.querySelector<HTMLElement>('.measure-bar')!.hidden)).toBe(true);
     const bar = document.querySelector<HTMLElement>('.measure-bar')!;
     if (bar.hidden || !reachable(bar.querySelector('.mb-text')) || !text('.mb-text').startsWith('측정: 잴 시작점을 누르십시오')) bad.push(`E13 측정 띠 안내 「${text('.mb-text')}」`);
     // 「다시 재기」(app.ts measureClear) — 측정 도구 조각이 그 앞에 넣는 끌어온 점·방향 잠금 단추(점 0이면 숨김)가 아니라 그 단추를 고른다
@@ -430,7 +430,7 @@ describe('297차 빈 상태 — 열린 문서의 빈 목록', () => {
     await tour('E8 쓰이지 않은 공구', bad);
     window.opencadApp!.setPanelTab('tools');
     const row = (n: string): HTMLTableRowElement | undefined => [...document.querySelectorAll<HTMLTableRowElement>('.panel-body table.tools tbody tr')].find((r) => r.children[2]?.textContent === n);
-    await until(() => !!row('T9'));
+    expect(await until(() => !!row('T9'))).toBe(true);
     const t9 = row('T9');
     const t1 = row('T1');
     if (!t9 || !t1) bad.push(`E8 공구 줄 T1·T9가 없음 — ${[...document.querySelectorAll('.panel-body table.tools tbody tr')].map((r) => r.children[2]?.textContent).join(', ')}`);
@@ -474,12 +474,12 @@ describe('297차 빈 상태 — 열린 문서의 빈 목록', () => {
       await tour(`${id} ${name}`, bad);
       for (const [k, want] of Object.entries(tabs as Record<string, string>)) {
         window.opencadApp!.setPanelTab(k);
-        await until(() => text('.panel-body').includes(want));
+        expect(await until(() => text('.panel-body').includes(want))).toBe(true);
         const p = [...document.querySelectorAll('.panel-body p.empty')].find((x) => x.textContent === want) ?? null;
         if (!reachable(p)) bad.push(`${id} ${k} 탭 안내 「${want}」가 보이는 글이 아님 — 「${text('.panel-body').slice(0, 80)}」`);
       }
       window.opencadApp!.setPanelTab('sim');
-      await until(() => !!document.querySelector('.panel-body .sim-block'));
+      expect(await until(() => !!document.querySelector('.panel-body .sim-block'))).toBe(true);
       if (!text('.panel-body .sim-block').includes(why)) bad.push(`${id} 깎기 탭 까닭 「${text('.panel-body .sim-block')}」`);
       await app.setSim(true);
       if (!(await until(() => toastText().includes(`시뮬레이션하지 않음 — ${why}`)))) bad.push(`${id} 깎기를 켜도 까닭 알림 없음 「${toastText()}」`);

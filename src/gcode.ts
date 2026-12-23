@@ -3383,7 +3383,7 @@ export class Runner extends NcEmitter {
     const m = /^\s*(?:T|TOOL)\s*#?\s*(\d+)\b/i.exec(text);
     // 559차: 선반 글의 (T0101 - OD ROUGHING)은 공구 1 — 전에는 T1 옆에 쓰이지 않은 T101이 하나 더 공구 표에 들었다
     if (m && !blk.has[LT]) this.addToolInfo(this.toolOf(+m[1]!), text);
-    this.lastComment = header ? null : { text, line };
+    this.lastComment = header ? null : { text, line, ...(m ? { tool: this.toolOf(+m[1]!) } : {}) };
   }
 
   /** 작업 좌표계 번호 → 이름(경고 글) */

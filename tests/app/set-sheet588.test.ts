@@ -261,7 +261,9 @@ async function print(which: string, sheet: string): Promise<HTMLElement> {
 const tight = (e: Element): string => e.textContent!.replace(/\s+/g, '');
 /** 견주기 탭이나 차이표의 글(버튼과 지금 자리는 빼고, 옮긴 가공 앞까지) */
 const said = (root: Element): string[] => {
-  const all = [...root.querySelectorAll('h3, .prop-row, li, .hint')].filter((e) => !e.closest('.cmp-nav')).map(tight);
+  // 깎은 모양(590차)은 짝을 열었을 때만 셈하고 종이에는 싣지 않는다
+  const cut = root.querySelector('#shape-status')?.parentElement;
+  const all = [...root.querySelectorAll('h3, .prop-row, li, .hint')].filter((e) => !e.closest('.cmp-nav') && !cut?.contains(e)).map(tight);
   const end = all.findIndex((t) => t === '다른파일로옮긴가공' || t === '옮겼는지살필가공');
   return end < 0 ? all : all.slice(0, end);
 };

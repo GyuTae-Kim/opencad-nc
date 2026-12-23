@@ -23,7 +23,7 @@ import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { composing } from './keys';
 import { errorText, rawParts, workerFault } from './protocol';
-import { TOOLS_KEY, faceName, faceStock, manyWcs, readJson } from './faces';
+import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
 import { plain, saveValue } from './settings';
 import { sourceLine, sourceText } from '../text';
 import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
@@ -44,7 +44,6 @@ import {
 } from '../sim/panel';
 import type { SimHits, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
 import { applyAffine } from '../affine';
-import type { NcFace } from '../model';
 import { faceMatrix, faceRows, firstFace, type FaceRow } from '../sim/face';
 import {
   SIM_BLOCK_TEXT,
@@ -438,9 +437,6 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
   to.addEventListener('blur', end);
 }
 
-/** 582차: 면을 알아보는 글 — 다시 읽어도 같은 면이면 같다 */
-const faceKey = (f: NcFace): string => (f.turn ? `turn ${f.turn.join(' ')} ${f.wcs}` : f.wcs < 0 ? 'up' : `dir ${f.dir.map((v) => Math.round(v * 1e4) / 1e4 + 0).join(' ')} ${f.wcs}`);
-
 /** 581차: 깎지 않은 절삭 이동 알림(깎기 탭과 켤 때) */
 const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자리를 모르는 절삭 이동 ${fmtInt(s.count)}개는 깎지 않았습니다.`;
 
@@ -783,6 +779,11 @@ export class SimView {
     this.rows = src ? panelToolRows(src, this.userTools) : [];
     this.auto = src ? panelStock(src, (t) => (this.rows[t]?.tool.diameter ?? 0) / 2) : null;
     this.area = 0;
+  }
+
+  /** 590차: 사용자가 정한 소재(깎은 모양 견주기가 같은 소재를 쓴다 — shape-setup.ts) */
+  ownStock(face: string): SimBox | null {
+    return this.stocks.get(face) ?? null;
   }
 
   private stockBox(): SimBox | null {

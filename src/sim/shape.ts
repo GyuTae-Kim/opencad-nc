@@ -1,0 +1,785 @@
+/**
+ * 590차: 두 프로그램이 **깎은 모양**을 견준다(순수 셈 — DOM 없음, 워커와 시험이 쓴다). 같은 소재 · 같은 격자에서 두 쪽을 끝까지 깎아(engine.ts) 높이를 뺀다.
+ *
+ * 허용치 T(SHAPE_TOL)는 두 깎인 면 사이의 거리다. 높이만 빼면 벽은 마디 하나의 자리 차이가 깊이만큼의 차이가 되므로, 쪽마다 높이를 둘 만든다:
+ * 날을 T/2만큼 줄인 것(위 = 이보다 높지 않다)과 늘린 것(아래 = 이보다 낮지 않다). 한쪽의 위가 다른 쪽의 아래보다도 T 넘게 낮을 때만 「더 깎았다」.
+ * - 옆으로 T 안에서 어긋난 벽은 이 구간에 묻힌다. 볼은 반지름을 T/2 줄이고 늘리면 면이 법선으로 T/2씩 움직이므로(끝 자리를 맞춘 몫은 높이의 T가 갚는다) 비탈에서도 법선 거리 T.
+ *   원뿔은 r이 바뀌어도 비탈은 그대로라 남는 몫 (√(1+기울기²) − 1)·T/2를 높이로 더한다.
+ * - 그래서 원호를 T 안의 직선으로 나눈 것, 소수 셋째 자리로 자른 좌표, 인치와 mm로 적은 같은 치수는 다르다고 나오지 않는다.
+ *
+ * 칸보다 작은 다름: 마디 말고도 살핌 점을 둔다 — 절삭 선분의 가운데, 벽의 바로 안과 바로 밖(볼 · 불 노즈 · 드릴은 그 깊이에서 닿는 반지름과 그 안쪽 몇 곳), 모서리와 끝점 둘레(칸의 1/4 간격으로 — 길이 아주 길어 점이 마디보다 많아지면 벌린다). 다른 곳의 둘레는 어느 한쪽의 벽이거나
+ * 길의 가운데이므로, 큰 소재의 작은 구멍 하나나 0.1 mm 옮긴 벽도 걸린다. 두 쪽에 똑같이 있는 선분은 다름을 만들지 않으므로 한쪽에만 있는 선분이 닿는 둘레에만 둔다.
+ *
+ * 부피: 다른 칸마다 고르게 흩은 점(R2 수열)에서 줄이지도 늘리지도 않은 날로 다시 깎아 높이의 차를 잰다 — 마디 수로 세면 벽마다 칸 반만큼 틀린다.
+ *
+ * 일의 크기: 선분 수 n, 마디 수 N, 살핌 점 P(N 넘게 두지 않는다 — 넘으면 간격을 늘린다)일 때 훑기 O(n) 다섯 번 안쪽, 깎기는 깎기 시뮬레이션의 두 배 × 두 쪽,
+ * 다시 깎기는 다른 칸의 점(10만, 다른 칸이 더 많으면 칸마다 하나)에 한 번씩. 점의 높이는 그 점을 더 낮출 수 있는 선분만 셈한다(Points.stamp · lowAt).
+ * 기억은 마디마다 높이 넷, 점마다 자리와 높이 넷, 선분마다 해시 8바이트.
+ */
+import { SimEngine, type SimMoves } from './engine';
+import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
+import { profileAt, type PreparedTool } from './tool';
+
+/** 허용치(mm) = 0.0005 inch. CAM이 원호를 직선으로 나눌 때 흔히 쓰는 0.01 mm에, 소수 셋째 자리로 자른 끝점의 어긋남(0.0007)을 양쪽 몫으로 더한 값 */
+export const SHAPE_TOL = 0.0127;
+
+/** 견줄 한쪽 */
+export interface ShapeSide {
+  moves: SimMoves;
+  /** 공구 번호 → 날(격자의 단위)과 이름표(두 쪽에서 같은 날이면 같은 글) */
+  tools: { number: number; tool: PreparedTool; key: string }[];
+  /** 이동의 길이 단위 → 격자의 단위(인치 글을 mm 격자에서 = 25.4). 점은 moves.back이 옮긴다 */
+  scale: number;
+}
+export interface ShapeInput {
+  spec: GridSpec;
+  /** 허용치(격자의 단위) */
+  tol: number;
+  sides: readonly [ShapeSide, ShapeSide];
+}
+
+/** 이어진 자리 하나(길이는 격자의 단위) */
+export interface ShapePlace {
+  /** 둘째 쪽이 더 깎은 곳(거짓이면 덜 깎은 곳) */
+  more: boolean;
+  volume: number;
+  /** 가장 큰 높이 차이와 그 자리(x · y · 첫째 쪽 높이 · 둘째 쪽 높이) */
+  depth: number;
+  at: [number, number, number, number];
+  min: [number, number];
+  max: [number, number];
+  /** 마디에는 걸리지 않고 살핌 점에만 걸렸다 — 칸보다 좁다 */
+  thin: boolean;
+}
+
+export interface ShapeResult {
+  /** 부피가 큰 것부터 */
+  places: ShapePlace[];
+  /** 더 깎은 부피와 덜 깎은 부피 */
+  more: number;
+  less: number;
+  /** 소재에 닿는 이동이 두 쪽에서 똑같다(차례와 방향만 다를 수 있다) — 높이를 셈할 것도 없이 같은 모양이다 */
+  identical: boolean;
+  /** 급속이 소재를 지난 이동 수와 첫 이동(쪽마다) */
+  rapid: [number, number][];
+  /** 견준 마디 수와 살핌 점 수 */
+  nodes: number;
+  probes: number;
+}
+
+/** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */
+const SLICE = 80;
+/** 가장자리에서 살핌 점까지(T/2의 배수): 벽이 T의 1.05배 넘게 어긋나면 점이 걸린다 */
+const RIM = 1.1;
+/** 살핌 점은 칸의 1/DENSE까지 촘촘히 */
+const DENSE = 4;
+/** 살핌 점과 다시 깎는 점의 묶음 한 변(칸) */
+const PACK = 4;
+/** R2 수열(플라스틱 수의 거듭제곱 역수) */
+const R2X = 0.7548776662466927;
+const R2Y = 0.5698402909980532;
+
+interface BandTool extends PreparedTool {
+  id: number;
+  /** 줄인 날(높이의 위)과 늘린 날(아래), 원뿔이면 끝을 올리고 내리는 몫 */
+  small: PreparedTool;
+  big: PreparedTool;
+  lift: number;
+}
+
+/** 날을 e만큼 늘리거나(양수) 줄인 것 */
+function grown(t: PreparedTool, e: number): PreparedTool {
+  const r = Math.max(1e-9, t.r + e);
+  if (t.code === 1) return { code: 1, r, rc: r, flat: 0, slope: 0 };
+  if (t.code === 2 && t.rc + e > 1e-9) return { code: 2, r, rc: t.rc + e, flat: t.flat, slope: 0 };
+  if (t.code === 3) return { code: 3, r, rc: 0, flat: 0, slope: t.slope };
+  return { code: 0, r, rc: 0, flat: r, slope: 0 };
+}
+
+const bandTool = ({ bodies: _, ...t }: PreparedTool, id: number, e: number): BandTool => ({ ...t, id, small: grown(t, -e), big: grown(t, e), lift: t.code === 3 ? (Math.sqrt(1 + t.slope * t.slope) - 1) * e : 0 });
+
+/** 끝에서 h만큼 위에서 날의 반지름(profileAt의 거꾸로) */
+function radiusAt(t: PreparedTool, h: number): number {
+  if (t.code === 3) return Math.min(t.r, Math.max(0, h) / t.slope);
+  if (t.code === 0 || h >= t.rc) return t.r;
+  return t.flat + Math.sqrt(Math.max(0, t.rc * t.rc - (t.rc - h) ** 2));
+}
+
+/**
+ * 살핌 점을 놓을 반지름들: 벽의 바로 안과 밖. 볼 · 불 노즈 · 드릴은 끝이 가라앉은 만큼(h)만 소재에 닿으므로 그 높이의 반지름과,
+ * 앞서 깎인 바닥에서는 더 안쪽만 드러나므로 그 안의 몇 곳
+ */
+function rims(t: PreparedTool, h: number, e: number): number[] {
+  if (t.code === 0 || !(t.r > 0)) return [t.r - RIM * e, t.r + RIM * e];
+  const w = radiusAt(t, h);
+  return [w + RIM * e, w - 3 * e, ...(w < t.r ? [] : [w - RIM * e]), w * 0.9, w * 0.75, w * 0.5];
+}
+
+/** 32비트 둘의 모임(열린 주소) */
+class KeySet {
+  private t = new Uint32Array(1 << 12);
+  private n = 0;
+  has(a: number, b: number): boolean {
+    return this.t[this.find(a, b) + 1] !== 0;
+  }
+  add(a: number, b: number): boolean {
+    let i = this.find(a, b);
+    if (this.t[i + 1]) return false;
+    if (++this.n * 4 > this.t.length) {
+      const old = this.t;
+      this.t = new Uint32Array(old.length * 2);
+      for (let k = 0; k < old.length; k += 2)
+        if (old[k + 1]) {
+          const j = this.find(old[k]!, old[k + 1]!);
+          this.t[j] = old[k]!;
+          this.t[j + 1] = old[k + 1]!;
+        }
+      i = this.find(a, b);
+    }
+    this.t[i] = a;
+    this.t[i + 1] = b | 1;
+    return true;
+  }
+  private find(a: number, b: number): number {
+    const m = this.t.length - 2;
+    b = (b | 1) >>> 0;
+    a >>>= 0;
+    for (let i = (Math.imul(a ^ (b >>> 7), 2) >>> 0) & m; ; i = (i + 2) & m) if (!this.t[i + 1] || (this.t[i] === a && this.t[i + 1] === b)) return i;
+  }
+}
+
+/** 정수들의 해시 둘(h[0], h[1]) */
+const h = [0, 0];
+function hash(v: ArrayLike<number>): void {
+  let a = 0x9e3779b9;
+  let b = 0x85ebca6b;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i]!;
+    a = Math.imul(a ^ x, 0xcc9e2d51);
+    a = (a << 15) | (a >>> 17);
+    b = Math.imul(b ^ x ^ (a >>> 9), 0x1b873593);
+    b = (b << 13) | (b >>> 19);
+  }
+  h[0] = Math.imul(a ^ (a >>> 16), 0x85ebca6b) >>> 0;
+  h[1] = Math.imul(b ^ (b >>> 15), 0xc2b2ae35) >>> 0;
+}
+
+/** 점 (x, y)에서 선분 a → b(변위 dx · dy, 길이² l2 > 0)까지의 거리² */
+function segment2(ax: number, ay: number, dx: number, dy: number, l2: number, x: number, y: number): number {
+  const s = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+  return (x - ax - s * dx) ** 2 + (y - ay - s * dy) ** 2;
+}
+
+/**
+ * 선분이 지나간 날의 아랫면이 (x, y)에서 가장 낮은 높이. grid.ts stampSegment와 같은 셈을 점 하나에. 닿지 않거나 cur보다 낮지 않은 것이 뻔하면 Infinity —
+ * 날 끝의 가장 낮은 높이에 가장 가까운 거리의 날 높이를 더한 것보다 낮을 수는 없다(3D 정삭은 점마다 수십 번 지나가 대개 여기서 끝난다)
+ */
+export function lowAt(t: PreparedTool, ax: number, ay: number, az: number, bx: number, by: number, bz: number, x: number, y: number, cur = Infinity): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const wx = x - ax;
+  const wy = y - ay;
+  const R2 = t.r * t.r;
+  const L2 = dx * dx + dy * dy;
+  const ww = wx * wx + wy * wy;
+  if (L2 <= 1e-18 * Math.max(1, ax * ax, ay * ay, az * az, bz * bz)) return ww > R2 ? Infinity : Math.min(az, bz) + profileAt(t, Math.sqrt(ww));
+  const kk = wx * dx + wy * dy;
+  const c = kk / L2;
+  const t0 = Math.max(0, Math.min(1, c));
+  const near = Math.max(0, ww - 2 * kk * t0 + L2 * t0 * t0);
+  if (near > R2) return Infinity;
+  const least = profileAt(t, Math.sqrt(near));
+  if (Math.abs(dz) <= 1e-12) return az + dz * t0 + least;
+  if (Math.min(az, bz) + least >= cur) return Infinity;
+  const sq = Math.sqrt(Math.max(0, kk * kk - L2 * (ww - R2)));
+  let lo = Math.max(0, (kk - sq) / L2);
+  let hi = Math.min(1, (kk + sq) / L2);
+  if (lo > hi) lo = hi = t0;
+  if (t.code === 0) return az + dz * (dz > 0 ? lo : hi);
+  if (az + dz * (dz > 0 ? lo : hi) + least >= cur) return Infinity;
+  const at = (s: number): number => az + dz * s + profileAt(t, Math.min(t.r, Math.sqrt(Math.max(0, ww - 2 * kk * s + L2 * s * s))));
+  // 볼과 원뿔은 기울기가 0인 자리를 바로 푼다(길을 늘인 직선까지의 거리² = side)
+  const side = Math.max(0, ww - kk * c);
+  if (t.code === 1) return at(Math.max(lo, Math.min(hi, c - dz * Math.sqrt(Math.max(0, R2 - side) / (L2 * (L2 + dz * dz))))));
+  if (t.code === 3) {
+    const k = t.slope * t.slope * L2 - dz * dz;
+    return at(k > 0 ? Math.max(lo, Math.min(hi, c - dz * Math.sqrt(side / (L2 * k)))) : dz > 0 ? lo : hi);
+  }
+  // 불 노즈: 볼록 함수의 황금 분할
+  const G = 0.6180339887498949;
+  let best = Math.min(at(lo), at(hi));
+  let p = hi - G * (hi - lo);
+  let q = lo + G * (hi - lo);
+  let fp = at(p);
+  let fq = at(q);
+  for (let i = 0; i < 32; i++) {
+    best = Math.min(best, fp, fq);
+    if (fp <= fq) {
+      hi = q;
+      q = p;
+      fq = fp;
+      p = hi - G * (hi - lo);
+      fp = at(p);
+    } else {
+      lo = p;
+      p = q;
+      fp = fq;
+      q = lo + G * (hi - lo);
+      fq = at(q);
+    }
+  }
+  return best;
+}
+
+/** 영역 ri의 고리들에 대해 점이 안인지(짝홀)와 둘레까지의 거리 */
+function ringAt(reg: SimRegions, ri: number, x: number, y: number): [boolean, number] {
+  let inside = false;
+  let d2 = Infinity;
+  for (let r = reg.ringStart[ri]!; r < reg.ringStart[ri + 1]!; r++) {
+    const p0 = reg.pointStart[r]!;
+    const p1 = reg.pointStart[r + 1]!;
+    for (let p = p0; p < p1; p++) {
+      const q = p + 1 < p1 ? p + 1 : p0;
+      const [ax, ay, bx, by] = [reg.xy[p * 2]!, reg.xy[p * 2 + 1]!, reg.xy[q * 2]!, reg.xy[q * 2 + 1]!];
+      if (ay <= y !== by <= y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inside = !inside;
+      const [ex, ey] = [bx - ax, by - ay];
+      const l2 = ex * ex + ey * ey;
+      const s = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)) : 0;
+      d2 = Math.min(d2, (x - ax - s * ex) ** 2 + (y - ay - s * ey) ** 2);
+    }
+  }
+  return [inside, Math.sqrt(d2)];
+}
+
+/** 점마다의 높이와, 묶음마다 가장 높은 점(이보다 낮지 않은 날은 그 묶음을 건너뛴다 — grid.ts의 덩어리와 같은 꼴) */
+interface Heights {
+  z: Float32Array;
+  top: Float32Array;
+}
+
+/** 흩은 점들을 묶음(PACK × PACK칸)에 나눠 담은 것 */
+class Points {
+  readonly x: Float64Array;
+  readonly y: Float64Array;
+  private readonly start: Uint32Array;
+  private readonly nx: number;
+  private readonly ny: number;
+  private readonly px: number;
+  private readonly py: number;
+
+  /** xy의 처음 n점(격자 안의 점만 주어야 한다). order = 담은 차례 → 처음 번호 */
+  readonly order: Uint32Array;
+  constructor(readonly spec: GridSpec, xy: Float64Array, readonly count: number) {
+    this.nx = Math.ceil((spec.nx - 1) / PACK);
+    this.ny = Math.ceil((spec.ny - 1) / PACK);
+    this.px = spec.dx * PACK;
+    this.py = spec.dy * PACK;
+    const start = (this.start = new Uint32Array(this.nx * this.ny + 1));
+    const of = (k: number): number => this.col(xy[k * 2]!) + this.nx * this.row(xy[k * 2 + 1]!);
+    for (let k = 0; k < count; k++) start[of(k) + 1]!++;
+    for (let c = 0; c < this.nx * this.ny; c++) start[c + 1]! += start[c]!;
+    this.x = new Float64Array(count);
+    this.y = new Float64Array(count);
+    this.order = new Uint32Array(count);
+    const at = start.slice();
+    for (let k = 0; k < count; k++) {
+      const i = at[of(k)]!++;
+      this.x[i] = xy[k * 2]!;
+      this.y[i] = xy[k * 2 + 1]!;
+      this.order[i] = k;
+    }
+  }
+  private col(x: number): number {
+    return Math.max(0, Math.min(this.nx - 1, Math.floor((x - this.spec.x0) / this.px)));
+  }
+  private row(y: number): number {
+    return Math.max(0, Math.min(this.ny - 1, Math.floor((y - this.spec.y0) / this.py)));
+  }
+
+  /** 깎지 않은 높이 */
+  fresh(): Heights {
+    const { top } = this.spec;
+    return { z: new Float32Array(this.count).fill(top), top: Float32Array.from({ length: this.nx * this.ny }, (_, c) => (this.start[c + 1]! > this.start[c]! ? top : -Infinity)) };
+  }
+
+  /** 상자(반지름 R만큼 넓힌 선분)에 걸린 묶음마다. 줄마다 그 줄에 닿는 선분 토막의 x만 본다 */
+  private each(ax: number, ay: number, bx: number, by: number, R: number, run: (pack: number, i: number, j: number) => void): void {
+    const s = this.spec;
+    if (Math.max(ay, by) + R < s.y0 || Math.max(ax, bx) + R < s.x0 || Math.min(ay, by) - R > s.y0 + (s.ny - 1) * s.dy || Math.min(ax, bx) - R > s.x0 + (s.nx - 1) * s.dx) return;
+    const [j0, j1] = [this.row(Math.min(ay, by) - R), this.row(Math.max(ay, by) + R)];
+    const dy = by - ay;
+    for (let j = j0; j <= j1; j++) {
+      let [t0, t1] = [0, 1];
+      if (Math.abs(dy) > 1e-12) {
+        const y0 = s.y0 + j * this.py - R;
+        const [p, q] = [(y0 - ay) / dy, (y0 + this.py + 2 * R - ay) / dy];
+        t0 = Math.max(0, Math.min(p, q));
+        t1 = Math.min(1, Math.max(p, q));
+        if (t0 > t1) continue;
+      }
+      const [xa, xb] = [ax + (bx - ax) * t0, ax + (bx - ax) * t1];
+      const i1 = this.col(Math.max(xa, xb) + R);
+      for (let i = this.col(Math.min(xa, xb) - R); i <= i1; i++) run(j * this.nx + i, i, j);
+    }
+  }
+
+  /** 묶음의 점마다 높이를 낮춘다(low = 이보다 낮아지지 않는다) */
+  private lower(h: Heights, pack: number, low: number, at: (x: number, y: number, cur: number) => number): void {
+    const { z, top } = h;
+    let max = -Infinity;
+    for (let i = this.start[pack]!; i < this.start[pack + 1]!; i++) {
+      let v = z[i]!;
+      if (v > low) {
+        const w = Math.max(this.spec.bottom, at(this.x[i]!, this.y[i]!, v));
+        if (w < v) v = z[i] = w;
+      }
+      if (v > max) max = v;
+    }
+    top[pack] = max;
+  }
+
+  stamp(ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: PreparedTool, h: Heights): void {
+    const low = Math.min(az, bz);
+    const [dx, dy] = [bx - ax, by - ay];
+    const l2 = Math.max(1e-30, dx * dx + dy * dy);
+    const { x0, y0 } = this.spec;
+    const half = Math.hypot(this.px, this.py) / 2;
+    this.each(ax, ay, bx, by, t.r, (pack, i, j) => {
+      const top = h.top[pack]!;
+      if (top <= low) return;
+      // 묶음의 어느 점도 이 거리보다 가깝지 않다
+      const d = Math.sqrt(segment2(ax, ay, dx, dy, l2, x0 + (i + 0.5) * this.px, y0 + (j + 0.5) * this.py)) - half;
+      if (d > 0 && (d > t.r || top <= low + profileAt(t, d))) return;
+      this.lower(h, pack, low, (x, y, cur) => lowAt(t, ax, ay, az, bx, by, bz, x, y, cur));
+    });
+  }
+
+  /** 영역 ri를 e만큼 늘려(음수면 줄여) 바닥 높이로. outside면 밖을 */
+  region(reg: SimRegions, ri: number, e: number, h: Heights): void {
+    const s = this.spec;
+    const out = reg.outside[ri] === 1;
+    const at = Math.max(s.bottom, out ? s.bottom : reg.z[ri]!);
+    const box = out ? [s.x0, s.y0, s.x0 + (s.nx - 1) * s.dx, s.y0 + (s.ny - 1) * s.dy] : ringBox(reg, ri);
+    const my = (box[1]! + box[3]!) / 2;
+    this.each(box[0]!, my, box[2]!, my, (box[3]! - box[1]!) / 2 + Math.abs(e), (pack) => {
+      if (h.top[pack]! <= at) return;
+      this.lower(h, pack, at, (x, y) => {
+        const [inside, d] = ringAt(reg, ri, x, y);
+        return (inside !== out ? d : -d) >= -e ? at : Infinity;
+      });
+    });
+  }
+}
+
+/** 영역 ri의 상자 [x0, y0, x1, y1] */
+function ringBox(reg: SimRegions, ri: number): number[] {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let p = reg.pointStart[reg.ringStart[ri]!]!; p < reg.pointStart[reg.ringStart[ri + 1]!]!; p++)
+    for (const a of [0, 1]) {
+      b[a] = Math.min(b[a]!, reg.xy[p * 2 + a]!);
+      b[a + 2] = Math.max(b[a + 2]!, reg.xy[p * 2 + a]!);
+    }
+  return b;
+}
+
+/** 엔진이 부르는 격자의 자리 — 높이를 담지 않고 선분과 영역을 받기만 하는 것도 같은 꼴이다 */
+interface Cutter {
+  spec: GridSpec;
+  rapidTol: number;
+  paintRapid: boolean;
+  stampSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: PreparedTool, rapid?: boolean): StampResult;
+  stampRegion(reg: SimRegions, ri: number): StampResult;
+}
+const NONE: StampResult = { visited: 0, changed: 0, rapidDepth: 0 };
+type Segment = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: BandTool) => void;
+type Region = (reg: SimRegions, ri: number) => void;
+const cutter = (spec: GridSpec, seg: Segment, reg: Region): Cutter => ({
+  spec,
+  rapidTol: 0,
+  paintRapid: true,
+  stampSegment: (ax, ay, az, bx, by, bz, t) => (seg(ax, ay, az, bx, by, bz, t as BandTool), NONE),
+  stampRegion: (r, ri) => (reg(r, ri), NONE),
+});
+
+/** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래) */
+type Bands = readonly [HeightGrid, HeightGrid, HeightGrid, HeightGrid];
+
+interface ShapeOutput {
+  result: ShapeResult;
+  /** 첫째 쪽이 깎은 높이 지도 — 다른 칸의 마디에 MARK_MORE · MARK_LESS. 이동이 똑같으면 깎지 않아 없다 */
+  grid: HeightGrid | null;
+}
+
+/** 깎은 모양을 견준다. 쉴 때마다 진행(0~1)을 준다 */
+export function* compareShapes(input: ShapeInput): Generator<number, ShapeOutput> {
+  const { spec, tol, sides } = input;
+  const e = tol / 2;
+  const ids = new Map<string, number>();
+  const tools = sides.map(({ tools: list }) => {
+    const by = new Map<number, BandTool>();
+    for (const t of list) {
+      if (!ids.has(t.key)) ids.set(t.key, ids.size);
+      by.set(t.number, bandTool(t.tool, ids.get(t.key)!, e));
+    }
+    return by;
+  });
+  const none = bandTool({ code: 0, r: 1e-9, rc: 0, flat: 1e-9, slope: 0 }, -1, 0);
+  // 전체에서 이 걸음이 차지하는 몫
+  let from = 0;
+  function* run(side: 0 | 1, cut: Cutter, share: number): Generator<number, SimEngine> {
+    const { moves, scale } = sides[side];
+    // 원호는 허용치보다 훨씬 잘게 나눈다 — 나눈 몫이 허용치를 먹지 않게
+    const eng = new SimEngine(moves, cut as unknown as HeightGrid, (n) => tools[side]!.get(n) ?? none, { chordTol: tol / 16 / scale, rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity });
+    const end = { move: moves.count, frac: 0 };
+    while (!eng.advance(end, SLICE)) yield from + (share * eng.done) / Math.max(1, moves.count);
+    from += share;
+    yield from;
+    return eng;
+  }
+
+  // ── 1. 훑기: 소재에 닿는 선분을 두 쪽의 모임에 담고, 한쪽에만 있는 것이 닿는 둘레를 적는다 ──
+  const [w, d] = [(spec.nx - 1) * spec.dx, (spec.ny - 1) * spec.dy];
+  const seen = [new KeySet(), new KeySet()] as const;
+  const q = tol / 1000;
+  const v7 = new Int32Array(7);
+  const key: Segment = (ax, ay, az, bx, by, bz, t) => {
+    const [a0, a1, a2, b0, b1, b2] = [Math.round(ax / q) | 0, Math.round(ay / q) | 0, Math.round(az / q) | 0, Math.round(bx / q) | 0, Math.round(by / q) | 0, Math.round(bz / q) | 0];
+    // 방향은 보지 않는다
+    const back = a0 !== b0 ? a0 > b0 : a1 !== b1 ? a1 > b1 : a2 > b2;
+    if (back) [v7[0], v7[1], v7[2], v7[3], v7[4], v7[5]] = [b0, b1, b2, a0, a1, a2];
+    else [v7[0], v7[1], v7[2], v7[3], v7[4], v7[5]] = [a0, a1, a2, b0, b1, b2];
+    v7[6] = t.id;
+    hash(v7);
+  };
+  const regionKey = (reg: SimRegions, ri: number): void => {
+    const v = [reg.outside[ri]!, Math.round(reg.z[ri]! / q) | 0];
+    for (let r = reg.ringStart[ri]!; r < reg.ringStart[ri + 1]!; r++) {
+      v.push(-1);
+      for (let k = reg.pointStart[r]! * 2; k < reg.pointStart[r + 1]! * 2; k++) v.push(Math.round(reg.xy[k]! / q) | 0);
+    }
+    hash(v);
+  };
+  /** 소재에 닿는가(넉넉히) */
+  const hits = (x0: number, y0: number, x1: number, y1: number, z: number, r: number): boolean =>
+    z < spec.top && Math.max(x0, x1) + r >= spec.x0 && Math.min(x0, x1) - r <= spec.x0 + w && Math.max(y0, y1) + r >= spec.y0 && Math.min(y0, y1) - r <= spec.y0 + d;
+  const scan = (onSeg: Segment, onReg: Region, keys = true): Cutter =>
+    cutter(
+      spec,
+      (ax, ay, az, bx, by, bz, t) => {
+        if (!Number.isFinite(ax + ay + az + bx + by + bz) || !hits(ax, ay, bx, by, Math.min(az, bz), t.r + tol)) return;
+        // 소재 윗면 위의 토막은 보지 않는다(급속의 높이만 다른 내려가기가 다른 선분이 되지 않게)
+        const top = spec.top;
+        if (az > top || bz > top) {
+          const f = (top - Math.min(az, bz)) / Math.abs(bz - az);
+          if (az > bz) [ax, ay, az] = [bx + (ax - bx) * f, by + (ay - by) * f, top];
+          else [bx, by, bz] = [ax + (bx - ax) * f, ay + (by - ay) * f, top];
+        }
+        if (keys) key(ax, ay, az, bx, by, bz, t);
+        onSeg(ax, ay, az, bx, by, bz, t);
+      },
+      (reg, ri) => {
+        if (!(reg.z[ri]! < spec.top) && !reg.outside[ri]) return;
+        if (keys) regionKey(reg, ri);
+        onReg(reg, ri);
+      },
+    );
+  const packs = [Math.ceil((spec.nx - 1) / PACK), Math.ceil((spec.ny - 1) / PACK)] as const;
+  const near = new Uint8Array(packs[0] * packs[1]);
+  const col = (x: number): number => Math.floor((x - spec.x0) / (spec.dx * PACK));
+  const row = (y: number): number => Math.floor((y - spec.y0) / (spec.dy * PACK));
+  let only = 0;
+  const mark = (x0: number, y0: number, x1: number, y1: number, r: number): void => {
+    only++;
+    const [i0, i1] = [Math.max(0, col(Math.min(x0, x1) - r)), Math.min(packs[0] - 1, col(Math.max(x0, x1) + r))];
+    for (let j = Math.max(0, row(Math.min(y0, y1) - r)); j <= Math.min(packs[1] - 1, row(Math.max(y0, y1) + r)); j++) near.fill(1, j * packs[0] + i0, j * packs[0] + i1 + 1);
+  };
+  const lone = (other: KeySet): Cutter =>
+    scan(
+      (ax, ay, _az, bx, by, _bz, t) => {
+        if (!other.has(h[0]!, h[1]!)) mark(ax, ay, bx, by, t.r + 2 * tol);
+      },
+      (reg, ri) => {
+        const b = reg.outside[ri] ? [spec.x0, spec.y0, spec.x0 + w, spec.y0 + d] : ringBox(reg, ri);
+        if (!other.has(h[0]!, h[1]!)) mark(b[0]!, b[1]!, b[2]!, b[3]!, 2 * tol);
+      },
+    );
+  const add = (set: KeySet): Cutter => scan(() => void set.add(h[0]!, h[1]!), () => void set.add(h[0]!, h[1]!));
+  yield* run(0, add(seen[0]), 0.02);
+  yield* run(1, add(seen[1]), 0.02);
+  yield* run(0, lone(seen[1]), 0.02);
+  yield* run(1, lone(seen[0]), 0.02);
+  const nodes = spec.nx * spec.ny;
+  const both = (side: 0 | 1, pts: Points, z: readonly Heights[]): Cutter => {
+    const [up, low] = [bands[side * 2]!, bands[side * 2 + 1]!];
+    low.rapidTol = tol;
+    const thin: PreparedTool = { code: 0, r: e, rc: 0, flat: e, slope: 0 };
+    return {
+      ...cutter(spec, () => {}, () => {}),
+      stampSegment: (ax, ay, az, bx, by, bz, tool, rapid) => {
+        const t = tool as BandTool;
+        up.stampSegment(ax, ay, az + t.lift, bx, by, bz + t.lift, t.small);
+        pts.stamp(ax, ay, az + t.lift, bx, by, bz + t.lift, t.small, z[side * 2]!);
+        pts.stamp(ax, ay, az - t.lift, bx, by, bz - t.lift, t.big, z[side * 2 + 1]!);
+        return low.stampSegment(ax, ay, az - t.lift, bx, by, bz - t.lift, t.big, rapid);
+      },
+      stampRegion: (reg, ri) => {
+        up.stampRegion(reg, ri, e);
+        const r = low.stampRegion(reg, ri);
+        const at = reg.outside[ri] ? spec.bottom : reg.z[ri]!;
+        for (let k = reg.ringStart[ri]!; k < reg.ringStart[ri + 1]!; k++) {
+          const [p0, p1] = [reg.pointStart[k]!, reg.pointStart[k + 1]!];
+          for (let p = p0; p < p1; p++) {
+            const n = p + 1 < p1 ? p + 1 : p0;
+            low.stampSegment(reg.xy[p * 2]!, reg.xy[p * 2 + 1]!, at, reg.xy[n * 2]!, reg.xy[n * 2 + 1]!, at, thin);
+          }
+        }
+        pts.region(reg, ri, -e, z[side * 2]!);
+        pts.region(reg, ri, e, z[side * 2 + 1]!);
+        return r;
+      },
+    };
+  };
+  const rapidOf = (g: SimEngine): [number, number] => [g.events.length, g.events[0]?.move ?? -1];
+  // 다른 선분이 없다: 깎는 차례와 방향이 달라도 남는 높이는 같다(가장 낮은 것만 남는다)
+  if (!only) return { grid: null, result: { places: [], more: 0, less: 0, identical: true, rapid: [[0, -1], [0, -1]], nodes, probes: 0 } };
+
+  const bands = [0, 1, 2, 3].map(() => new HeightGrid(spec)) as unknown as Bands;
+
+  // ── 2. 살핌 점 ──
+  const cell = Math.max(spec.dx, spec.dy);
+  /** 길을 따라 점을 놓을 자리마다 put을 부른다(gap = 간격, 칸보다 벌리면 모서리도 그만큼 걸러서) */
+  const walk = (gap: number, put: (x: number, y: number) => void): Cutter => {
+    /** 앞 선분의 끝과 방향, 앞 점을 놓은 뒤 간 길이 */
+    let [ex, ey, ez, ux, uy, left] = [NaN, NaN, NaN, 0, 0, 0];
+    let last: BandTool | null = null;
+    const every = Math.max(1, Math.round(gap / cell));
+    // 칸보다 촘촘히 놓을 때는 둘레의 점도 그만큼 늘린다
+    const close = Math.max(1, Math.round(cell / gap));
+    let turns = 0;
+    const ring = (x: number, y: number, at: number[], a0: number, n: number): void => {
+      for (const s of at) if (s > 0) for (let k = 0; k < n; k++) put(x + s * Math.cos(a0 + (k * 2 * Math.PI) / n), y + s * Math.sin(a0 + (k * 2 * Math.PI) / n));
+    };
+    return scan(
+      (ax, ay, az, bx, by, bz, t) => {
+        const L = Math.hypot(bx - ax, by - ay);
+        const go = t === last && Math.hypot(ax - ex, ay - ey) <= tol / 100;
+        const turn = !go || Math.abs(az - ez) > tol;
+        // 이어지지 않으면 앞 길이 끝난 자리의 둘레
+        if (!go && last) ring(ex, ey, rims(last, spec.top - ez, e), 0, every > 1 ? 6 : 16 * close);
+        [ex, ey, ez] = [bx, by, bz];
+        last = t;
+        if (L <= tol / 100) {
+          put(ax, ay);
+          const at = rims(t, spec.top - Math.min(az, bz), e);
+          ring(ax, ay, [t.r / 2], 0, 6);
+          ring(ax, ay, at, 0, Math.max(every > 1 ? 6 : 16 * close, Math.min(256, Math.ceil((2 * Math.PI * t.r) / gap))));
+          [ux, uy, left] = [0, 0, 0];
+          return;
+        }
+        const [vx, vy] = [(bx - ax) / L, (by - ay) / L];
+        const corner = turn || vx * ux + vy * uy < 0.94;
+        [ux, uy] = [vx, vy];
+        if (corner && turns++ % every === 0) {
+          put(ax, ay);
+          ring(ax, ay, rims(t, spec.top - az, e), Math.atan2(vy, vx), 16 * close);
+        }
+        // 간격보다 짧은 토막이 이어지면 간 길이를 모아서, 꺾이면 그 이동의 가운데부터(짧은 이동 하나만 다를 수 있다)
+        let s = corner && every === 1 ? Math.min(gap, L) / 2 : gap - left;
+        for (; s <= L; s += gap) {
+          const [x, y] = [ax + vx * s, ay + vy * s];
+          put(x, y);
+          for (const o of rims(t, spec.top - az - ((bz - az) * s) / L, e))
+            for (const k of [-o, o])
+              if (o > 0) put(x - vy * k, y + vx * k);
+        }
+        left = L - (s - gap);
+      },
+      (reg, ri) => {
+        for (let r = reg.ringStart[ri]!; r < reg.ringStart[ri + 1]!; r++) {
+          const [p0, p1] = [reg.pointStart[r]!, reg.pointStart[r + 1]!];
+          for (let p = p0; p < p1; p++) {
+            const n = p + 1 < p1 ? p + 1 : p0;
+            const [ax, ay] = [reg.xy[p * 2]!, reg.xy[p * 2 + 1]!];
+            const [vx, vy] = [reg.xy[n * 2]! - ax, reg.xy[n * 2 + 1]! - ay];
+            const L = Math.hypot(vx, vy);
+            if (!L) continue;
+            const m = Math.max(1, Math.ceil(L / gap));
+            for (let k = 0; k < m; k++) for (const o of [-RIM * e, RIM * e]) put(ax + (vx * (k + 0.5)) / m - (vy / L) * o, ay + (vy * (k + 0.5)) / m + (vx / L) * o);
+          }
+        }
+      },
+      false,
+    );
+  };
+  const near1 = (x: number, y: number): boolean => {
+    if (!(x >= spec.x0 && y >= spec.y0 && x <= spec.x0 + w && y <= spec.y0 + d)) return false;
+    return near[Math.min(packs[0] - 1, col(x)) + packs[0] * Math.min(packs[1] - 1, row(y))] === 1;
+  };
+  // 놓을 점을 먼저 세어, 여유가 있으면 칸의 1/4까지 촘촘히 놓고(칸보다 작은 조각도 걸리게) 마디 수보다 많으면 간격을 늘린다
+  let want = 0;
+  const count = (x: number, y: number): void => void (want += near1(x, y) ? 1 : 0);
+  yield* run(0, walk(cell, count), 0.02);
+  yield* run(1, walk(cell, count), 0.02);
+  const room = Math.max(nodes, 100_000);
+  const gap = cell * Math.max(1 / DENSE, want / room);
+  let xy = new Float64Array(1 << 12);
+  let n = 0;
+  const placed = new KeySet();
+  const place = (x: number, y: number): void => {
+    if (!near1(x, y)) return;
+    // 층마다 같은 길을 도는 프로그램은 같은 자리가 되풀이된다
+    hash([Math.round(x / (e / 8)) | 0, Math.round(y / (e / 8)) | 0]);
+    if (!placed.add(h[0]!, h[1]!)) return;
+    if (n * 2 === xy.length) {
+      const wide = new Float64Array(xy.length * 2);
+      wide.set(xy);
+      xy = wide;
+    }
+    xy[n * 2] = x;
+    xy[n++ * 2 + 1] = y;
+  };
+  for (const side of [0, 1] as const) {
+    const to = walk(gap, place);
+    yield* run(side, to, 0.02);
+    // 맨 끝 길의 둘레까지: 이어지지 않는 선분 하나를 더 받게 한다
+    to.stampSegment(spec.x0, spec.y0, spec.bottom - 1, spec.x0, spec.y0, spec.bottom - 1, none);
+  }
+  const pts = new Points(spec, xy, n);
+  const cuts = [0, 1, 2, 3].map(() => pts.fresh());
+  const z = cuts.map((c) => c.z);
+
+  // ── 3. 두 쪽을 깎는다 ──
+  const a = yield* run(0, both(0, pts, cuts), 0.36);
+  const b = yield* run(1, both(1, pts, cuts), 0.36);
+
+  // ── 4. 다른 마디 · 살핌 점 → 칸 → 이어진 자리 ──
+  const [cx, cy] = [spec.nx - 1, spec.ny - 1];
+  const cells = new Uint8Array(cx * cy);
+  /** 0 = 같다, 1 = 둘째가 더 깎음, 2 = 덜 깎음 */
+  const differ = (up0: number, low0: number, up1: number, low1: number): 0 | 1 | 2 => (up1 < low0 - tol ? 1 : up0 < low1 - tol ? 2 : 0);
+  const [g0, g1, g2, g3] = bands.map((g) => g.h) as unknown as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const node = (k: number): 0 | 1 | 2 => differ(g0[k]!, g1[k]!, g2[k]!, g3[k]!);
+  const probe = (k: number): 0 | 1 | 2 => differ(z[0]![k]!, z[1]![k]!, z[2]![k]!, z[3]![k]!);
+  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy)));
+  /** 마디 (i, j)를 낀 칸들 */
+  const around = (i: number, j: number, run: (c: number) => void): void => {
+    for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) run(y * cx + x);
+  };
+  for (let j = 0, k = 0; j < spec.ny; j++)
+    for (let i = 0; i < spec.nx; i++, k++) {
+      const v = node(k);
+      if (v) around(i, j, (c) => (cells[c]! |= v));
+    }
+  for (let k = 0; k < n; k++) {
+    const v = probe(k);
+    if (v) cells[cellAt(pts.x[k]!, pts.y[k]!)]! |= v;
+  }
+  const places: ShapePlace[] = [];
+  // 살핌 점의 간격까지는 이어진 것으로 본다 — 벽을 따라 한 칸씩 걸린 띠가 한 자리가 되게
+  const reach = 1 + Math.min(4, Math.ceil(gap / Math.min(spec.dx, spec.dy)));
+  const label = [new Int32Array(cx * cy), new Int32Array(cx * cy)] as const;
+  let marked = 0;
+  for (const v of [1, 2] as const) {
+    const of = label[v - 1]!;
+    const stack: number[] = [];
+    for (let c = 0; c < cells.length; c++) {
+      if (cells[c]) marked += v === 1 ? 1 : 0;
+      if (!(cells[c]! & v) || of[c]) continue;
+      places.push({ more: v === 1, volume: 0, depth: 0, at: [0, 0, 0, 0], min: [Infinity, Infinity], max: [-Infinity, -Infinity], thin: true });
+      of[c] = places.length;
+      stack.push(c);
+      while (stack.length) {
+        const s = stack.pop()!;
+        const [i, j] = [s % cx, Math.floor(s / cx)];
+        for (let y = Math.max(0, j - reach); y <= Math.min(cy - 1, j + reach); y++)
+          for (let x = Math.max(0, i - reach); x <= Math.min(cx - 1, i + reach); x++) {
+            const t = y * cx + x;
+            if (cells[t]! & v && !of[t]) {
+              of[t] = places.length;
+              stack.push(t);
+            }
+          }
+      }
+    }
+  }
+  type Seen = (p: ShapePlace, x: number, y: number, z0: number, z1: number, thin: boolean) => void;
+  /** 다른 마디와 살핌 점을 모두 그 자리와 함께. 확실한 만큼만: 더 깎은 쪽의 위와 덜 깎은 쪽의 아래(평평한 곳에서는 둘이 같다) */
+  const each = (seen: Seen): void => {
+    const own = (v: 1 | 2, c: number): ShapePlace => places[label[v - 1]![c]! - 1]!;
+    for (let j = 0, k = 0; j < spec.ny; j++)
+      for (let i = 0; i < spec.nx; i++, k++) {
+        const v = node(k);
+        if (v) seen(own(v, cellAt(spec.x0 + (i + 0.5) * spec.dx - (i === cx ? spec.dx : 0), spec.y0 + (j + 0.5) * spec.dy - (j === cy ? spec.dy : 0))), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, v === 1 ? g1[k]! : g0[k]!, v === 1 ? g2[k]! : g3[k]!, false);
+      }
+    for (let k = 0; k < n; k++) {
+      const v = probe(k);
+      if (v) seen(own(v, cellAt(pts.x[k]!, pts.y[k]!)), pts.x[k]!, pts.y[k]!, v === 1 ? z[1]![k]! : z[0]![k]!, v === 1 ? z[2]![k]! : z[3]![k]!, true);
+    }
+  };
+  each((p, x, y, z0, z1, thin) => {
+    if (!thin) p.thin = false;
+    p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
+    p.max = [Math.max(p.max[0], x), Math.max(p.max[1], y)];
+    p.depth = Math.max(p.depth, Math.abs(z0 - z1));
+  });
+  // 적을 자리: 가장 깊은 점 가운데 그 자리의 한가운데에 가까운 것(바닥이 평평한 구멍이면 구멍의 중심)
+  const off = new Map<ShapePlace, number>();
+  each((p, x, y, z0, z1) => {
+    if (Math.abs(z0 - z1) < p.depth - tol / 10) return;
+    const far = Math.hypot(x - (p.min[0] + p.max[0]) / 2, y - (p.min[1] + p.max[1]) / 2);
+    if (far >= (off.get(p) ?? Infinity)) return;
+    off.set(p, far);
+    p.at = [x, y, z0, z1];
+  });
+
+  // ── 5. 부피: 다른 칸에 고르게 흩은 점에서 본디 날로 다시 깎는다 ──
+  if (marked) {
+    const per = Math.max(1, Math.min(1024, Math.floor(100_000 / marked)));
+    const all = marked * per;
+    const many = new Float64Array((all + places.length) * 2);
+    // 자리마다 가장 큰 차이의 점도 — 줄이고 늘린 날의 몫이 빠진 높이로 적는다
+    places.forEach((p, i) => many.set(p.at.slice(0, 2), (all + i) * 2));
+    const at = new Uint32Array(marked);
+    for (let c = 0, k = 0; c < cells.length; c++) {
+      if (!cells[c]) continue;
+      at[k] = c;
+      for (let s = k * per; s < (k + 1) * per; s++) {
+        many[s * 2] = spec.x0 + ((c % cx) + ((0.5 + s * R2X) % 1)) * spec.dx;
+        many[s * 2 + 1] = spec.y0 + (Math.floor(c / cx) + ((0.5 + s * R2Y) % 1)) * spec.dy;
+      }
+      k++;
+    }
+    const fine = new Points(spec, many, all + places.length);
+    const cut = [fine.fresh(), fine.fresh()] as const;
+    const deep = [cut[0].z, cut[1].z] as const;
+    for (const side of [0, 1] as const)
+      yield* run(side, cutter(spec, (ax, ay, az, bx, by, bz, t) => fine.stamp(ax, ay, az, bx, by, bz, t, cut[side]), (reg, ri) => fine.region(reg, ri, 0, cut[side])), 0.06);
+    const area = (spec.dx * spec.dy) / per;
+    for (let i = 0; i < fine.count; i++) {
+      const k = fine.order[i]!;
+      const v = deep[0][i]! - deep[1][i]!;
+      if (k >= all) {
+        const q = places[k - all]!;
+        q.depth = Math.abs(v);
+        [q.at[2], q.at[3]] = [deep[0][i]!, deep[1][i]!];
+        continue;
+      }
+      const c = at[Math.floor(k / per)]!;
+      const p = places[label[v > 0 ? 0 : 1]![c]! - 1];
+      if (p && v) p.volume += Math.abs(v) * area;
+    }
+  }
+  const grid = bands[0];
+  if (marked)
+    for (let j = 0, k = 0; j < spec.ny; j++)
+      for (let i = 0; i < spec.nx; i++, k++) {
+        let v = 0;
+        around(i, j, (c) => (v |= cells[c]!));
+        const own = node(k);
+        if (v) grid.mark[k] = (own || v) & 1 ? MARK_MORE : MARK_LESS;
+      }
+  places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
+  const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
+  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [rapidOf(a), rapidOf(b)], nodes, probes: n } };
+}

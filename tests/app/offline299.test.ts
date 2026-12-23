@@ -139,6 +139,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** 워커 자리(G5·N9·N10) */
 const WORKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/client.ts': { '../worker/parse.worker.ts': 'parse.worker' },
+  // 590차: 깎은 모양 견주기(견주기를 켤 때)
+  'src/app/shape-ui.ts': { '../worker/shape.worker.ts': 'shape.worker' },
   'src/app/sim.ts': { '../worker/sim.worker.ts': 'sim.worker' },
 };
 /** 처음 설치 때 담지 않는 파일(site-kit defaultPrecacheable — 앱이 쓰지 않는 것) */
@@ -215,10 +217,10 @@ describe('299차 (A) 오프라인 — 소스 글(빌드 없이)', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it('알림 자리와 글: 측정 도구는 연결 상태 글(N1), 두 워커는 workerFault(N9·N10) — 끊긴 때·연결된 때 글과 네 언어(영어 원문·한국어 남음 0)', async () => {
+  it('알림 자리와 글: 측정 도구는 연결 상태 글(N1), 세 워커는 workerFault(N9·N10·590차) — 끊긴 때·연결된 때 글과 네 언어(영어 원문·한국어 남음 0)', async () => {
     const bad: string[] = [];
     if (!read('src/app/app.ts').includes('measureFailText(navigator.onLine !== false)')) bad.push('N1 측정 도구 받기 실패 글이 연결 상태를 보지 않음');
-    for (const f of ['src/app/client.ts', 'src/app/sim.ts']) if (!read(f).includes('workerFault(ev, ')) bad.push(`${f}: 워커 받기 실패 글이 workerFault가 아님`);
+    for (const f of ['src/app/client.ts', 'src/app/shape-ui.ts', 'src/app/sim.ts']) if (!read(f).includes('workerFault(ev, ')) bad.push(`${f}: 워커 받기 실패 글이 workerFault가 아님`);
     if (!/인터넷 연결이 끊겨/.test(measureFailText(false)) || !/연결되면/.test(measureFailText(false))) bad.push(`N1 끊긴 때 글 「${measureFailText(false)}」`);
     const { translate } = await import('../../site/i18n.mjs');
     const texts = [WORKER_OFF, ...['키보드 단축키', '깎기', '정보', '예제 열기', '3D 보기', '가상 커서', '소재 깎기'].map(offText)];
@@ -417,7 +419,7 @@ describe('299차 (A) 오프라인 — 실제 앱(끊긴 네트워크)', () => {
     if (actOf(t1) !== '다시 시도') bad.push(`X2 첫 버튼 「${actOf(t1)}」`);
     // 끊긴 채 누른 다시 시도(또 실패): 같은 글 하나·버튼은 「다시 시도」 그대로 — 고치기 전에는 「새로 고침」(맡지 않은 쪽은 브라우저의 연결 없음 쪽 — 연 문서를 잃음)
     t1?.querySelector<HTMLButtonElement>('.toast-act')?.click();
-    await until(() => toastsWith(OFF).length === 1 && toastsWith(OFF)[0] !== t1);
+    expect(await until(() => toastsWith(OFF).length === 1 && toastsWith(OFF)[0] !== t1)).toBe(true);
     const t2 = toastsWith(OFF)[0];
     if (!t2 || t2 === t1 || toastsWith(OFF).length !== 1) bad.push(`X3 또 실패 알림 ${toastsWith(OFF).length}개(새 알림 하나여야) — 「${allToasts()}」`);
     if (actOf(t2) !== '다시 시도') bad.push(`X3 끊긴 채 누른 다시 시도의 또 실패 버튼 「${actOf(t2)}」(다시 시도여야)`);
@@ -471,7 +473,7 @@ describe('299차 (A) 오프라인 — 실제 앱(끊긴 네트워크)', () => {
         const btn = failP()?.querySelector<HTMLButtonElement>('button');
         btn?.click();
         if (!(await until(() => seen() >= n || failP()?.querySelector('button') !== btn))) bad.push(`X3b ${n - 1}번째 누름 뒤 다시 그리지 않음`);
-        await until(() => seen() >= n, 300);
+        expect(await until(() => seen() >= n, 300)).toBe(true);
         if (failP()?.textContent !== `${OFF} 다시 시도` || seen() !== n || failP()?.getAttribute('role') !== 'alert') bad.push(`X3·X3b ${n - 1}번째 누름의 또 실패 「${failP()?.textContent}」 alert ${seen()}(${n}이어야) role ${failP()?.getAttribute('role')}`);
       }
       // 연결되고 받을 수 있게 되면 다시 시도로 깎기 탭을 그린다(끊긴 동안 글이 남지 않음)

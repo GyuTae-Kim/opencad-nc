@@ -306,7 +306,7 @@ describe('(가)·(다) 거절될 수 있는 약속 — 고친 것', () => {
     // 다시: 끄고 켜면(이번에는 풀림) 계산을 시작한다 — 실패한 정하기가 열쇠를 남겨 막지 않음
     fake.big.on = false;
     if (app.state().sim?.on) simItems()[0]!.click();
-    await until(() => !app.state().sim?.on, 1000);
+    expect(await until(() => !app.state().sim?.on, 1000)).toBe(true);
     simItems()[0]!.click();
     if (!(await until(() => !!app.state().sim?.on && !!app.state().sim?.computing, 1500))) bad.push(`S1 다시 켜기가 계산을 시작하지 않음(켜짐 ${app.state().sim?.on}, 계산 ${app.state().sim?.computing})`);
     await tick();
@@ -400,6 +400,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 588차: 한꺼번에 인쇄·저장(gather — 안을 try로 다 잡아 알림, 조각 받기 실패는 다시 시도 알림 — 거절 없음): 인쇄·저장 버튼과 다시 시도
       'compare-set.ts this.gather': 3,
       'compare-ui.ts c.start': 1,
+      // 590차: 깎은 모양 견주기(begin — 쉼 뒤를 try로 다 잡아 상태 글로 알림, 거절 없음): 켤 때·다시 시도·공구 표를 고치고 돌아온 때·셈하는 동안 고친 때
+      'shape-ui.ts this.begin': 4,
       'compare-ui.ts v.flyTo': 1,
       'doc-late.ts d.compare?.start': 1,
       'panel-info.ts import': 1,

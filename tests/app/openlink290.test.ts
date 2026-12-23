@@ -198,7 +198,9 @@ function shown(app: NcViewerApp): string {
 /** 앱을 그 주소로 세우고 보인 것이 설 때까지(조용하면 마감까지) — 「보인 것 | 주소」 */
 async function visit(q: string, recent?: MemoryBackend, ms = 1500): Promise<{ app: NcViewerApp; got: string }> {
   const app = makeApp(`/opencad-nc/${q}`, recent);
-  await until(() => shown(app) !== '조용함' && idle(app), ms);
+  // 조용한 것이 답인 보기도 있어 여기서는 단언하지 않는다 — 보인 것을 부른 쪽이 견준다
+  const settled = await until(() => shown(app) !== '조용함' && idle(app), ms);
+  if (!settled && shown(app) !== '조용함') throw new Error(`${q}: ${ms} ms 안에 멈추지 않음`);
   await tick();
   return { app, got: `${shown(app)} | 주소 ${location.search}` };
 }
@@ -368,7 +370,7 @@ describe('A. 실제 앱 — 링크로 여는 길', () => {
     const during = [app.state().stage, document.querySelector('.busy-name')?.textContent, !document.querySelector<HTMLElement>('.busy')!.hidden, !!cancel];
     if (JSON.stringify(during) !== JSON.stringify(['파일 받는 중', 'big.nc', true, true])) bad.push(`느림: 덮개 ${JSON.stringify(during)}`);
     cancel?.click();
-    await until(() => idle(app));
+    expect(await until(() => idle(app))).toBe(true);
     await tick();
     const after = [fetched[0]?.signal?.aborted, startError(), toasts('info').includes('읽기를 멈췄습니다.'), app.state().docName, idle(app)];
     if (JSON.stringify(after) !== JSON.stringify([true, '', true, null, true])) bad.push(`느림 취소 뒤: ${JSON.stringify(after)}`);

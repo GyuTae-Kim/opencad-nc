@@ -352,7 +352,7 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
     const bad: string[] = [];
     setMode(mode);
     const app = makeApp();
-    await until(() => app.state().ready);
+    expect(await until(() => app.state().ready)).toBe(true);
     for (const [name, target, rel] of outLinks()) if (target !== '_blank' || !/\bnoopener\b/.test(rel)) bad.push(`(가) 링크 「${name}」 target ${target || '없음'} · rel ${rel || '없음'} — 같은 독립 창에서 열려 연 문서를 버림`);
     if (outLinks().length !== 2) bad.push(`바깥 링크 ${outLinks().length}개(2 — 도구·GitHub)`);
     const items = settingsItems();
@@ -360,13 +360,13 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
     if (last?.textContent !== '새로 고침' || last.getAttribute('role') !== 'menuitem') bad.push(`(마) 설정 메뉴 끝 항목 「${last?.textContent ?? '없음'}」(「새로 고침」이어야 — ${items.map((b) => b.textContent).join('·')})`);
     else {
       click(last);
-      await until(() => reloads.length > 0, 300);
+      expect(await until(() => reloads.length > 0, 300)).toBe(true);
       if (reloads.length !== 1) bad.push(`(마) 「새로 고침」 누름 다시 읽기 ${reloads.length}번(1)`);
     }
     // 첫 화면·문서를 연 화면 글에 띠에 기대는 안내 0
     bad.push(...bandTexts().map((t) => `첫 화면 띠 글 「${t}」`));
     await app.openBuffer('part.nc', new TextEncoder().encode(PROG_A).buffer as ArrayBuffer);
-    await until(() => app.state().parsed && !app.state().busy);
+    expect(await until(() => app.state().parsed && !app.state().busy)).toBe(true);
     bad.push(...bandTexts().map((t) => `문서 화면 띠 글 「${t}」`));
     expect([...bad, ...uncaught], [...bad, ...uncaught].join('\n')).toEqual([]);
   });
@@ -375,7 +375,7 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
     const bad: string[] = [];
     setMode('tab');
     const app = makeApp();
-    await until(() => app.state().ready);
+    expect(await until(() => app.state().ready)).toBe(true);
     const got = outLinks().map(([n, t, r]) => `${n}|${t}|${r}`);
     // 497차(G201 보기 1): 새 창 링크 이름 끝에 「(새 창)」 — 보통 탭은 GitHub만 새 창이라 그것만
     if (JSON.stringify(got) !== JSON.stringify(['OpenCAD 도구||', 'GitHub(새 창)|_blank|noopener'])) bad.push(`보통 탭 링크 ${JSON.stringify(got)}`);
@@ -391,7 +391,7 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
     let consumer: ((p: { files?: { getFile(): Promise<File> }[]; targetURL?: string }) => void) | null = null;
     vi.stubGlobal('launchQueue', { setConsumer: (fn: typeof consumer) => void (consumer = fn) });
     const app = makeApp();
-    await until(() => app.state().ready && consumer !== null);
+    expect(await until(() => app.state().ready && consumer !== null)).toBe(true);
     if (!consumer) bad.push('launchQueue consumer를 걸지 않음');
     else {
       const take = consumer as (p: { files?: { getFile(): Promise<File> }[]; targetURL?: string }) => void;
@@ -401,7 +401,7 @@ describe('298차 (A) 독립 창 — 실제 앱', () => {
       // 열린 창에 둘이 잇달아 — 뒤가 이긴다(앞 열기는 차례로 버림)
       take({ files: [handle('second.nc', PROG_B)] });
       take({ files: [handle('third.nc', PROG_A)] });
-      await until(() => app.state().docName === 'third.nc' && !app.state().busy);
+      expect(await until(() => app.state().docName === 'third.nc' && !app.state().busy)).toBe(true);
       await new Promise((r) => setTimeout(r, 30));
       const s = app.state();
       if (s.docName !== 'third.nc' || s.lines !== linesA || s.busy || s.error) bad.push(`F2 열린 창의 둘째·셋째: 문서 ${s.docName} · 줄 ${s.lines}(${linesA}) · 덮개 ${s.busy} · 오류 ${s.error}`);
