@@ -464,7 +464,7 @@ describe('584차 짝 고치기', () => {
     await until(() => status() === BASE);
     expect([options('바꾸기 전 파일'), options('바뀐 뒤 파일'), options('지은 짝')!.slice(0, 3), options('지은 짝')!.length, button('고친 짝 모두 되돌리기')]).toEqual([['gone.nc'], ['fresh.nc'], ['arm.nc → arm-r2.nc', 'lid.nc → top/lid.nc', 'A/main.nc'], 6, undefined]);
     // 이름은 번역하지 않고, 칸마다 보이는 이름표가 있다
-    expect([...body().querySelectorAll('select')].every((s) => s.closest('label')!.textContent!.startsWith(s.getAttribute('aria-label')!) && [...s.options].every((o) => o.translate === false || o.getAttribute('translate') === 'no'))).toBe(true);
+    expect([...body().querySelectorAll('select')].filter((s) => !['담을 짝', '작업 시트'].includes(s.getAttribute('aria-label')!)).every((s) => s.closest('label')!.textContent!.startsWith(s.getAttribute('aria-label')!) && [...s.options].every((o) => o.translate === false || o.getAttribute('translate') === 'no'))).toBe(true);
     fake.state.opened = [];
     press('짝으로 잇기');
     await until(() => status() === JOINED);

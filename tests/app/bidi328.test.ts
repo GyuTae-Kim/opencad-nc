@@ -359,9 +359,11 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 585차 compare-set.ts 7 → 9: 차례에 더한 파일의 줄(fileSpan 마디)과 「빼기」로 되돌아온 고를 것(option translate=no)
  * 586차 compare-set.ts 9 → 11: 고친 짝을 되살린 알림(앱 글과 수뿐)과 그 표를 읽지 못한 까닭의 알림(둘 다 mixSpan 마디). 얹지 않은 짝의 이름은 change 칸(이름마다 파일 글 마디)
  * 587차 compare-set.ts 11 → 12: 다른 파일로 옮긴 가공의 줄(자리와 내용 — 둘 다 mixSpan 마디, 이름마다 파일 글). export-data.ts 2 → 3: 그 줄의 CSV 내용 칸(581차와 같이 mixText가 가둠)
+ * 588차 여러 짝을 한꺼번에 인쇄·저장: set-sheet.ts 8(첫 쪽의 짝 이름·부르는 파일·결과·싣지 못한 까닭·요약, 짝마다의 제목 둘, 옮긴 가공의 자리와 내용 — 모두 mixSpan 마디), compare-set.ts 12 → 14(고르는 상자의 짝 이름과 결과·만들지 못한 까닭의 알림), compare-ui.ts 10 → 12(인쇄하는 차이표의 요약과 차이 줄),
+ *   export-data.ts 3 → 6(짝마다의 CSV — 581차와 같이 mixText가 가두고 text()가 싼다)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 12, 'compare-ui.ts': 10, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 3, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 14, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 6, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

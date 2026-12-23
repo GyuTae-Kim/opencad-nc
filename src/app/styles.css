@@ -1558,6 +1558,11 @@ table.grid button.linkish {
 .btn.small:hover {
   background: var(--bg-hover);
 }
+/* 588차: 만드는 동안 막은 버튼(초점은 그대로 둔다) */
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
 /* 226차: 단면 상자 뒤집기 버튼(aria-pressed)도 같은 눌림 꼴 — 225차까지 그 눌림은 값 글 「(뒤집음)」으로만 보였다 */
 .btn.small.on,
 .btn.small[aria-pressed='true'] {

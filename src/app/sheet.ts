@@ -97,8 +97,8 @@ function spinText(u: Used | undefined): string {
   return [...(u?.spin ?? [])].map(([k, r]) => (k === 2 ? 'G96' : `${range(r)}${k ? ' M4' : ''}`)).join(', ');
 }
 
-type Cell = string | Node | null;
-const table = (head: [string, string?][], rows: Cell[][]): HTMLElement =>
+export type Cell = string | Node | null;
+export const table = (head: [string, string?][], rows: Cell[][]): HTMLElement =>
   h('table', {}, h('thead', {}, h('tr', {}, ...head.map(([t, c]) => h('th', { class: c ?? null }, t)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c, i) => h('td', { class: head[i]![1] ?? null }, c))))));
 const file = (s: string): HTMLElement => h('span', { translate: 'no' }, s);
 
@@ -312,9 +312,13 @@ let sheet: HTMLElement | null = null;
 /** 단추로 부른 인쇄(아니면 Ctrl+P·메뉴 인쇄 — 시트를 걷고 지금 화면을 찍는다) */
 let asked = false;
 
+/** 시트가 쥔 그림을 놓는다 */
+export function free(s: ParentNode | null): void {
+  for (const img of s?.querySelectorAll('img') ?? []) URL.revokeObjectURL(img.src);
+}
+
 function clear(): void {
-  const img = sheet?.querySelector('img');
-  if (img) URL.revokeObjectURL(img.src);
+  free(sheet);
   sheet?.remove();
   sheet = null;
   document.body.classList.remove('has-sheet');
@@ -359,19 +363,21 @@ export async function printSheet(p: InfoPanel, d: NcDoc): Promise<void> {
 }
 
 async function show(p: InfoPanel, d: NcDoc): Promise<void> {
-  const src = await picture(p);
-  const next = buildSheet(d, src);
-  const img = next.querySelector('img');
+  await printNow(buildSheet(d, await picture(p)), () => p.doc === d);
+}
+
+/** 다 지은 시트(588차: 여러 짝이면 한 칸에 묶은 것 — set-sheet.ts)를 인쇄 창에 */
+export async function printNow(next: HTMLElement, alive: () => boolean): Promise<void> {
   // 그림을 읽기 전에 인쇄 창이 뜨면 그 자리가 빈다. 읽지 못하면 그림 없이
-  try {
-    await img?.decode();
-  } catch {
-    img!.remove();
+  for (const img of next.querySelectorAll('img')) {
+    try {
+      await img.decode();
+    } catch {
+      URL.revokeObjectURL(img.src);
+      img.remove();
+    }
   }
-  if (p.doc !== d) {
-    if (src) URL.revokeObjectURL(src);
-    return;
-  }
+  if (!alive()) return free(next);
   clear();
   sheet = next;
   document.body.append(next);

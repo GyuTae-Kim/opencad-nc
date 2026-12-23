@@ -130,6 +130,7 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 1, '견주기 탭 상태 글 — 읽는 단계·결과, 읽지 못했을 때만 alert', '둠'],
   ['17', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 1, '몇째 차이인지(오갈 때만 바뀜)', '둠'],
   ['17', 'src/app/compare-set.ts', "id: 'cmp-status', role: 'status'", 1, '판·프로그램 여러 개 견주기 상태 글 — 몇째 짝·결과(578차, 580차 옮김)', '둠'],
+  ['17', 'src/app/compare-set.ts', "id: 'cmp-batch', role: 'status'", 1, '한꺼번에 인쇄·저장의 담을 짝 수·몇째 짝(588차 — 만들지 못하면 알림 상자)', '둠'],
 ];
 
 function tsFiles(dir: string): string[] {

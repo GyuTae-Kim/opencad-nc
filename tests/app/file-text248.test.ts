@@ -549,6 +549,7 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     expect(hits).toEqual(['src/app/app.ts: .then(() => navigator.clipboard.writeText(link))', expect.stringMatching(/^src\/app\/export-data\.ts: .*new Blob\(\[make\(/)]);
     // 586차: 고친 짝의 줄(mended — 파일 이름 둘)도 setCsv 안에서 text()로 싼다(fix-csv586 시험이 수식 글머리 이름으로 본다)
     // 587차: 옮긴 가공의 줄(moved — 파일 이름 둘과 내용)도 setCsv 안에서 text()로 싼다(app/moved587 시험이 수식 글머리 이름으로 본다)
-    expect(code('src/app/export-data.ts').filter((l) => /=> saveCsv\(/.test(l)).map((l) => /=> (\w+)\(\w+, \w+(?:, (?:lang|mended|moved))*\)\);/.exec(l)?.[1])).toEqual(['tableCsv', 'setCsv']);
+    // 588차: 짝마다의 표(PairsCsv — 짝 이름·차이 글·파일 이름)도 담을 때 text()로 싼다(app/set-sheet588 시험이 수식 글머리 이름으로 본다)
+    expect(code('src/app/export-data.ts').filter((l) => /=> saveCsv\(/.test(l)).map((l) => /=> ([\w.]+)\(\w+(?:, \w+)?(?:, (?:lang|mended|moved))*\)\);/.exec(l)?.[1])).toEqual(['table.done', 'tableCsv', 'setCsv']);
   });
 });

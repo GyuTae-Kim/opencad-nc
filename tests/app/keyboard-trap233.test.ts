@@ -90,6 +90,14 @@ const MODAL_SITES: readonly Site[] = [
   { row: 'M9', file: 'src/app/url-dialog.ts', line: "const made = [...o.parent.children].filter((el) => !el.hasAttribute('inert'));", what: '열 때 inert 아닌 자식만 고름', judge: '통과' },
   { row: 'M10', file: 'src/app/url-dialog.ts', line: "for (const el of made) el.setAttribute('inert', '');", what: '열 때 inert — 닫을 때 풂', judge: '통과' },
   { row: 'M11', file: 'src/app/url-dialog.ts', line: "for (const el of made) el.removeAttribute('inert');", what: '닫을 때(모든 닫는 길) inert 풂 — 초점 돌려주기 전', judge: '통과' },
+  // 588차: 화면 밖에서 그림만 뜨는 3D 보기의 칸(새로 만든 칸이라 있던 칸의 초점은 그대로)
+  {
+    row: 'M12',
+    file: 'src/app/set-sheet.ts',
+    line: "const host = h('div', { inert: true, 'aria-hidden': 'true', style: `position:fixed;top:0;left:${-2 * WIDE}px;width:${WIDE}px;height:${HIGH}px` });",
+    what: '그림을 뜨는 3D 보기의 칸 — 초점이 들지 않게 inert, 다 뜨면 떼어 냄',
+    judge: '통과',
+  },
 ];
 
 function srcFiles(dir: string): string[] {
@@ -145,7 +153,7 @@ describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
     expect(judged(FOCUS_SITES)).toEqual({ 통과: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], '셈 밖': [] });
   });
 
-  it('inert·aria-modal 코드 줄은 11(app.ts 2·shortcuts.ts 5·url-dialog.ts 4) 모두 표에 — 주석 줄(keys.ts·shortcuts.css 등)은 셈 밖', () => {
+  it('inert·aria-modal 코드 줄은 12(app.ts 2·shortcuts.ts 5·url-dialog.ts 4·set-sheet.ts 1) 모두 표에 — 주석 줄(keys.ts·shortcuts.css 등)은 셈 밖', () => {
     expect(compare(MODAL, MODAL_SITES)).toEqual({ outside: [], stale: [] });
     expect(MODAL_SITES.map((s) => s.file.replace('src/app/', ''))).toEqual([
       'app.ts',
@@ -159,8 +167,9 @@ describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
       'url-dialog.ts',
       'url-dialog.ts',
       'url-dialog.ts',
+      'set-sheet.ts',
     ]);
-    expect(judged(MODAL_SITES)).toEqual({ 통과: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M9', 'M10', 'M11'], '셈 밖': ['M7'] });
+    expect(judged(MODAL_SITES)).toEqual({ 통과: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M9', 'M10', 'M11', 'M12'], '셈 밖': ['M7'] });
   });
 
   it('3D 보기가 Tab을 받는 길(가상 커서·마우스 Tab 돌리기)의 나오는 키 Esc가 안내에 남아 있다', () => {
