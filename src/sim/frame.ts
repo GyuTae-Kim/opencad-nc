@@ -1,7 +1,7 @@
 /**
  * 594차: 목표 모양과 견준 남은 살에서 탭(브리지)으로 붙은 바깥 틀을 가른다(순수 셈 — 한쪽만 깎는 shape.ts와 두 쪽을 깎는 flip.ts가 같은 규칙으로 쓴다).
  *
- * 말: 둘레 = 목표가 있는 자리의 가장자리(구멍의 벽도), d = 둘레까지의 거리, D = 둘레를 따라간 날(중심이 둘레에서 반지름의 반~한 배 반)의 지름,
+ * 말: 둘레 = 목표가 있는 자리의 가장자리(구멍의 벽도), d = 둘레까지의 거리, D = 그 둘레를 따라간 날(중심이 둘레에서 반지름의 반~한 배 반, 바깥 둘레와 구멍을 따로)의 지름,
  * W = 홈의 폭 — 홈 건너 남은 살까지의 거리 가운데 가장 좁은 뚜렷한 값(0.9 D ~ 2.15 D: 한두 번 지나간 홈, 두 칸 반보다 넓을 때만).
  *
  * | 자리 | 조건 | 이름 |
@@ -12,11 +12,11 @@
  * | | 부품에 닿지 않음 | 바깥의 것에 붙인다 |
  * | | 그 밖 | 남은 살 |
  *
- * 홈의 한가운데(W/3 ~ 2W/3)에서 이어진 몫이 40%를 넘지 않는 부품이 하나라도 있어야 가른다 — 둘레를 깎지 않았거나, 절반이 붙었거나, 바닥에 얇게 남았으면(어니언 스킨) 온통 남은 살이다.
+ * 홈의 한가운데(W/3 ~ 2W/3)에서 이어진 몫이 40%를 넘지 않는 둘레가 하나라도 있어야 가른다 — 둘레를 깎지 않았거나, 절반이 붙었거나, 바닥에 얇게 남았으면(어니언 스킨) 온통 남은 살이다.
  * 벽을 따라 남은 얇은 살이 탭과 이어졌으면 홈의 바깥 2/3에서 다시 묶어 가른다. 폭이 2 D 안이고 양옆이 뚫린 덜 깎은 곳은 탭과 모양이 같아 가를 수 없다 — 그래서 탭도 남은 살로 센다.
  *
  * 일의 크기는 곱이 아니라 합이다: 마디마다 이웃 여덟을 네 번(가장 가까운 둘레), 이어진 자리의 마디와 살핌 점마다 가까운 둘레 점 몇십 개, 프로그램 훑기 한 번. 부품에 닿은 자리가 목표 밖에 남은 것이 없으면 하지 않는다.
- * 기억은 마디마다 8바이트, 둘레 점마다 30바이트쯤, 가를 것이 있으면 칸마다 46바이트(정수 배열의 합).
+ * 기억은 마디마다 8바이트(부품과 바깥의 번호, 가까운 둘레), 둘레 점마다 30바이트쯤, 가를 것이 있으면 칸마다 46바이트(정수 배열의 합).
  */
 import type { GridSpec } from './grid';
 import type { Points } from './shape';
@@ -164,24 +164,33 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
   for (let k = 0; k < pts.count; k++) look(point[k]!, cellAt(pts.x[k]!, pts.y[k]!));
   if (!any) return null;
 
-  // ── 2. 둘레의 점: 세로 벽 바로 밖의 살핌 점과, 목표 밖에 이웃한 목표의 마디(기운 벽). 이어진 부품마다 번호 ──
+  // ── 2. 둘레의 점: 세로 벽 바로 밖의 살핌 점과, 목표 밖에 이웃한 목표의 마디(기운 벽). 이어진 부품과 그 바깥마다 번호 ──
+  /** 이어진 부품(양수)과 부품이 없는 이어진 자리(음수) */
   const partOf = new Int32Array(node.length);
-  let parts = 0;
+  let [solids, gaps] = [0, 0];
   const stack: number[] = [];
   for (let k0 = 0; k0 < node.length; k0++) {
-    if (!(node[k0]! & ON) || partOf[k0]) continue;
-    partOf[k0] = ++parts;
+    if (partOf[k0]) continue;
+    const on = node[k0]! & ON;
+    const id = (partOf[k0] = on ? ++solids : -++gaps);
     stack.push(k0);
     while (stack.length) {
       const k = stack.pop()!;
       const i = k % nx;
       for (const t of [i ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx])
-        if (t >= 0 && t < node.length && node[t]! & ON && !partOf[t]) {
-          partOf[t] = parts;
+        if (t >= 0 && t < node.length && (node[t]! & ON) === on && !partOf[t]) {
+          partOf[t] = id;
           stack.push(t);
         }
     }
   }
+  /** 둘레 하나 = 부품 하나와 그 바깥(또는 구멍) 하나: 구멍을 가는 날로 땄다고 바깥 둘레의 탭까지 그 날로 재지 않게 */
+  const rims = new Map<number, number>();
+  const rimOf = (solid: number, gap: number): number => {
+    const k = solid * (gaps + 1) + gap;
+    if (!rims.has(k)) rims.set(k, rims.size + 1);
+    return rims.get(k)!;
+  };
   const xs: number[] = [];
   const ys: number[] = [];
   const ps: number[] = [];
@@ -189,25 +198,31 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
     if (!s.wall(k) || point[k]! & ON) continue;
     const [x, y] = [pts.x[k]!, pts.y[k]!];
     const [i, j] = [Math.round((x - x0) / dx), Math.round((y - y0) / dy)];
-    let [p, far] = [0, Infinity];
+    // 가장 가까운 부품의 마디와 바깥의 마디
+    const p = [0, 0];
+    const far = [Infinity, Infinity];
     for (let b = Math.max(0, j - 1); b <= Math.min(ny - 1, j + 1); b++)
       for (let a = Math.max(0, i - 1); a <= Math.min(nx - 1, i + 1); a++) {
         const q = partOf[b * nx + a]!;
         const f = (x0 + a * dx - x) ** 2 + (y0 + b * dy - y) ** 2;
-        if (q && f < far) [p, far] = [q, f];
+        const e = q > 0 ? 0 : 1;
+        if (f < far[e]!) [p[e], far[e]] = [Math.abs(q), f];
       }
     xs.push(x);
     ys.push(y);
-    ps.push(p);
+    ps.push(rimOf(p[0]!, p[1]!));
   }
   for (let j = 0, k = 0; j < ny; j++)
     for (let i = 0; i < nx; i++, k++)
-      if (node[k]! & ON && ((i && !(node[k - 1]! & ON)) || (i < nx - 1 && !(node[k + 1]! & ON)) || (j && !(node[k - nx]! & ON)) || (j < ny - 1 && !(node[k + nx]! & ON)))) {
+      if (node[k]! & ON) {
+        const gap = Math.min(i ? partOf[k - 1]! : 0, i < nx - 1 ? partOf[k + 1]! : 0, j ? partOf[k - nx]! : 0, j < ny - 1 ? partOf[k + nx]! : 0);
+        if (gap >= 0) continue;
         xs.push(x0 + i * dx);
         ys.push(y0 + j * dy);
-        ps.push(partOf[k]!);
+        ps.push(rimOf(partOf[k]!, -gap));
       }
   if (!xs.length) return null;
+  const parts = rims.size;
 
   // ── 3. 마디마다 가장 가까운 둘레 점: 이웃의 답을 이어받으며 앞뒤로 두 번씩 ──
   const near = new Int32Array(node.length).fill(-1);
@@ -262,7 +277,8 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
   };
 
   // ── 4. 둘레를 따라간 날 ──
-  const rides = new Map<number, number>();
+  /** 둘레마다 날의 반지름 → 따라간 길이 */
+  const rides = Array.from({ length: parts + 1 }, () => new Map<number, number>());
   yield* s.paths((ax, ay, bx, by, r) => {
     const l = Math.hypot(bx - ax, by - ay);
     const n = Math.ceil(l / cell);
@@ -270,17 +286,25 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
       const [x, y] = [ax + ((bx - ax) * (i + 0.5)) / n, ay + ((by - ay) * (i + 0.5)) / n];
       if (stateAt(x, y) > 0 && stateAt(x, y) & ON) continue;
       const k = rowOf(y) * nx + colOf(x);
-      const d = Math.sqrt([k, k + 1, k + nx, k + nx + 1].reduce((a, q) => Math.min(a, far2(near[q]!, x, y)), Infinity));
-      if (Math.abs(d - r) <= r / 2) rides.set(r, (rides.get(r) ?? 0) + l / n);
+      let [t, d] = [-1, Infinity];
+      for (const q of [k, k + 1, k + nx, k + nx + 1]) {
+        const f = far2(near[q]!, x, y);
+        if (f < d) [t, d] = [near[q]!, f];
+      }
+      const ride = rides[ps[t]!]!;
+      if (Math.abs(Math.sqrt(d) - r) <= r / 2) ride.set(r, (ride.get(r) ?? 0) + l / n);
     }
   });
-  const long = [...rides.values()].reduce((a, b) => Math.max(a, b), 0);
-  const tools = [...rides].flatMap(([r, l]) => (l >= long / 20 ? [2 * r] : [])).sort((a, b) => a - b);
-  const toolFor = (w: number): number | undefined => tools.find((t) => w >= 0.9 * t && w <= 2.15 * t);
-  if (!tools.length) return null;
-  const widest = 2.15 * tools[tools.length - 1]!;
+  /** 둘레마다 날의 지름(작은 것부터) */
+  const tools = rides.map((ride) => {
+    const long = [...ride.values()].reduce((a, b) => Math.max(a, b), 0);
+    return [...ride].flatMap(([r, l]) => (l >= long / 20 ? [2 * r] : [])).sort((a, b) => a - b);
+  });
+  const toolFor = (w: number, part: number): number | undefined => tools[part]!.find((t) => w >= 0.9 * t && w <= 2.15 * t);
+  const widest = 2.15 * tools.reduce((a, l) => Math.max(a, l[l.length - 1] ?? 0), 0);
+  if (!widest) return null;
 
-  // ── 5. 홈의 폭: 부품 쪽이 뚫린 남은 살의 거리를 자리와 부품마다 모은다 ──
+  // ── 5. 홈의 폭: 부품 쪽이 뚫린 남은 살의 거리를 자리와 둘레마다 모은다 ──
   /** 목표 밖에 남은 마디와 살핌 점을 모두(k < 0이면 살핌 점 ~k) */
   const eachLeft = (run: (k: number, c: number, x: number, y: number, v: number) => void): void => {
     for (let k = 0; k < node.length; k++) if (node[k]! & LEFT) run(k, nodeCell(k), x0 + (k % nx) * dx, y0 + Math.floor(k / nx) * dy, node[k]!);
@@ -325,13 +349,13 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
     while (tight[best]! * 2 < most) best++;
     while (best + 1 < tight.length && tight[best + 1]! > tight[best]!) best++;
     const w = all[first + best + (tight[best]! >> 1)]!;
-    const tool = toolFor(w);
+    const tool = toolFor(w, at % (parts + 1));
     if (top >= 3 && w >= 2.5 * cell && tool) grooves.set(at, { w, tool, held: 0, free: 0 });
   }
 
   // ── 6. 홈의 한가운데에서 이어진 몫 ──
   const wide = [...grooves.values()].reduce((a, g) => Math.max(a, g.w), 0);
-  /** 부품마다의 홈(한 부품에 홈이 여럿인 것은 바깥 둘레와 구멍) */
+  /** 둘레마다의 홈(남은 살이 여러 자리로 나뉘었으면 여럿) */
   const byPart: [number, Groove][][] = Array.from({ length: parts + 1 }, () => []);
   for (const [at, g] of grooves) byPart[at % (parts + 1)]!.push([Math.floor(at / (parts + 1)), g]);
   for (let k = 0; k < node.length && wide; k++) {
@@ -359,7 +383,7 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
       }
     }
   }
-  /** 가를 자리 → 폭을 재지 못한 부품에 쓸 홈 */
+  /** 가를 자리 → 폭을 재지 못한 둘레에 쓸 홈 */
   const split = new Map<number, Groove>();
   for (const [at, g] of grooves) {
     const id = Math.floor(at / (parts + 1));
@@ -522,12 +546,9 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
 
   // ── 8. 틀 없이 부품에 붙은 것(소재를 몰라 홈의 바깥 벽이 소재 끝인 것, 홈 하나를 나눠 쓰는 두 부품 사이) ──
   const lone: Piece[] = touches.map(piece);
-  const tool = [...split.values()].reduce((a, g) => Math.min(a, g.tool), Infinity);
-  const own = Number.isFinite(tool) ? tool : tools[0]!;
   // 소재 끝이 날의 바깥 끝에 꼭 놓이므로 조금 넓게 본다
-  const alone: Groove = { w: Math.max(1.15 * own, [...split.values()].reduce((a, g) => Math.min(a, g.w), Infinity) || 0), tool: own, held: 0, free: 0 };
-  if (!Number.isFinite(alone.w)) alone.w = 1.15 * own;
-  survey(was, lone, false, (id) => (seek[id] && !split.has(id) ? alone : null));
+  const alone = tools.map((l): Groove | null => (l.length ? { w: 1.15 * l[l.length - 1]!, tool: l[0]!, held: 0, free: 0 } : null));
+  survey(was, lone, false, (id, t) => (seek[id] && !split.has(id) ? alone[ps[t]!]! : null));
   const tabs = lone.flatMap((p, i) => (seek[i + 1] && !split.has(i + 1) && !p.core && tabLike(p, p.w, cell) ? [i + 1] : []));
   if (!split.size && !tabs.length) return null;
 

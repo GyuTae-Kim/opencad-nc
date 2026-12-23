@@ -155,6 +155,23 @@ describe('탭으로 붙은 틀', () => {
     expect([loop.held, loop.rest]).toEqual([undefined, expect.closeTo((140 * 120 - 116 * 96 + (4 - Math.PI) * 25) * 10, -3)]);
   });
 
+  it('탭의 폭은 그 둘레를 따라간 날로 본다: 창을 가는 날로 딴 부품, 거친 날이 0.5 남긴 뒤 가는 날로 다듬은 둘레', () => {
+    // 창 20 × 20을 지름 6으로 땄고(심은 소재 끝에 닿지 않아 남은 살) 바깥은 지름 10으로 땄다: 목 14는 지름 10의 두 배 안이다
+    const holed = boxes([[0, 0, -10, 60, 40, 0, 1], [20, 10, -10, 40, 30, 0, 0]]);
+    const fine = HEAD.replace('T1 M6', 'T2 M6') + ring([20, 10, 40, 30], -3, DEEP) + 'T1 M6\n' + ring(P, 5, DEEP, [{ side: 0, at: 30, neck: 14, z: -7 }]);
+    const small = (1 - Math.PI / 4) * 9 * 10;
+    const r = compare(fine, holed, STOCK, { cells: 72 });
+    expect(says(r)).toEqual([near('+', 8 * 8 * 10, 10), near('탭', flat(14) * 3, 3), ...Array.from({ length: 4 }, () => near('+', small, 10, 0.1))]);
+    expect([r.held, r.rest]).toEqual([expect.closeTo(FRAME, -3), 0]);
+    // 소재를 몰라도: 소재의 끝은 거친 날의 바깥 끝(10.5)이다
+    const lift: Lift[] = [{ side: 0, at: 30, neck: 6, z: -7 }];
+    const rough = HEAD + ring(P, 5.5, DEEP, lift) + 'T2 M6\n' + ring(P, 3, DEEP, lift);
+    const guess = compare(rough, PART, null);
+    expect(says(guess)).toEqual([['탭', expect.any(Number), 3]]);
+    // 목 6 × 홈 10.5에 두 날의 둥근 틈
+    expect([guess.more > 6 * 10.5 * 3, guess.more < (6 * 10.5 + (4 - Math.PI) * 25) * 3]).toEqual([true, true]);
+  });
+
   it('소재를 몰라 절삭 범위로 어림하면 탭이 소재 끝에서 끝난다. 칸이 홈의 폭의 2/5보다 크면 가르지 않는다', () => {
     const nc = cut([{ side: 0, at: 30, neck: 4, z: -7 }, { side: 2, at: 20, neck: 4, z: -7 }]);
     const guess = compare(nc, PART, null);
