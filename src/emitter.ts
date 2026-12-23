@@ -189,6 +189,8 @@ export interface NcEnd {
   tool: number;
   turn: number[];
   ang: number[];
+  /** 공구가 똑바로 섰는가, 0도의 자리를 옮긴 축, 각을 모르는 축, C를 본 적이 있는가 */
+  pose: readonly [boolean, number, number, boolean];
   /** 해석기마다의 것 */
   more?: unknown;
 }
@@ -729,6 +731,9 @@ export class NcEmitter {
       this.ang[k] = s.ang[k]!;
     }
     this.cAt = s.turn[2]!;
+    // 돌아간 채 끝났으면 다음 프로그램도 그 자세에서 시작한다(각만 받으면 회전축을 적지 않은 프로그램의 이동이 똑바로 선 것이 된다)
+    [this.poseUp, this.axMoved, this.axLost, this.cSeen] = s.pose;
+    this.setPose();
   }
 
   /** 585차: 프로그램이 끝난 기계의 상태(build 뒤에) */
@@ -744,6 +749,7 @@ export class NcEmitter {
       tool: this.tool,
       turn: this.turnAt.slice(),
       ang: Array.from(this.ang),
+      pose: [this.poseUp, this.axMoved, this.axLost, this.cSeen],
     };
   }
 

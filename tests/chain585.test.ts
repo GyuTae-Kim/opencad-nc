@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import { CHANGED, DIFF_WCS, ONLY, PLACE_ROW, comparePaths, runAll, unreadLines, type PathCompare } from '../src/compare';
 import { chainNcFiles, parseNcFile, type NcProgram } from '../src/index';
+import { FLAG_OFF_WORK, FLAG_TOOL_TILT } from '../src/model';
 
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
 const nc = (lines: readonly string[], ext = 'nc', turns = true) => parseForView(`a.${ext}`, bytes(lines.join('\n') + '\n'), { turns });
@@ -328,6 +329,18 @@ describe('나눈 것과 합친 것을 견주기', () => {
     const lines = new TextDecoder().decode(res.nc!.source.bytes).split('\n');
     expect(res.job!.starts.map((s, k) => (k ? lines[s + 1] : lines[s]))).toEqual(['%', 'O1', '%', 'O1']);
     expect(lines[m.line[m.count - 1]!]).toBe('G91 G1 Y5.');
+  });
+
+  it('테이블이 돌아간 채 끝난 프로그램 다음의 이동은 회전축을 적지 않아도 돌아간 자리의 것이다', () => {
+    const op = (turn: string[], tail: string[]): string[] => ['G21 G90 G17', 'T1 M6', 'S900 M3', 'G54 G0 X0 Y0', ...turn, 'G43 H1 Z50.', 'Z2.', 'G1 Z-3. F100', 'X20.', 'G0 Z50.', ...tail];
+    const ops = [op(['B150.'], []), op([], []), op(['B0'], [])];
+    const a = chain(ops.map((l, k) => ['%', `O${k + 1}`, ...l, 'M30', '%'])).nc!;
+    const b = nc(['%', 'O1', ...ops.flat(), 'M30', '%']).nc!;
+    const mark = (p: typeof a): number[] => Array.from(p.moves.flags, (f) => f & (FLAG_TOOL_TILT | FLAG_OFF_WORK));
+    expect(mark(a)).toEqual(mark(b));
+    const [from, to] = a.seams!;
+    expect([...new Set(mark(a).slice(from, to))]).toEqual([FLAG_TOOL_TILT | FLAG_OFF_WORK]);
+    expect(mark(a).slice(-3)).toEqual([0, 0, 0]);
   });
 
   it('잇지 못하는 것은 까닭을 말한다: 형식이 다름, 단위가 다른 Heidenhain', () => {

@@ -42,6 +42,7 @@ const EXISTS: Record<string, readonly [number, string]> = {
 };
 /** 시험이 읽는 환경 변수(PATH 빼고) — 이름 → 하는 일(시험을 조용히 끄는 것 0) */
 const ENV_FLAGS: Record<string, string> = {
+  CI: '개발 컴퓨터에서만 vitest 일꾼을 하나로 — 시험을 끄지 않는다(585차 tests/local-workers.ts)',
   INP288_MEASURE: 'describe.runIf — 재기(CI skipped 2)',
   A301_TABLE: '표 찍기만',
   U315_TABLE: '표 찍기만',
