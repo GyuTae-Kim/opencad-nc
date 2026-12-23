@@ -97,15 +97,11 @@ import { loadPanelInfo } from '../../src/app/panel';
 import { RecentStore } from '../../src/app/recent';
 import { SimRunner } from '../../src/sim/runner';
 import { ncSampleProgram } from '../../src/view/sample';
-import { useFastClosest } from './fast-closest';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
 
 // 깎기 탭을 켠 앱이 기다리는 장면 올리기 시계를 시험 끝에 비우고 파일 끝 뒤에는 걸지 않는다(ci-guard 18번)
 useSimTimers();
-// 번역층·셈이 마디마다 부르는 closest를 이 파일 동안 matches 오르기로(228차 꼴 — 단언은 그대로)
-useFastClosest();
-
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const enc = new TextEncoder();

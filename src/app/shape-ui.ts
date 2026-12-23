@@ -5,7 +5,7 @@
  * - 판정: 다른 곳이 없고 모르는 것도 없을 때만 「같습니다」. 모르는 것이 하나라도 있으면 그 까닭을 적고 같다고 하지 않는다
  * - 자리마다 한 줄(부피가 큰 것부터, 칸보다 좁은 띠는 따로) — 누르면 둘레 상자를 그리고 카메라를 옮긴다. 3D 칠하기는 연 문서가 깎은 소재에 더 깎인 곳(파랑)과 덜 깎인 곳(주황)
  * - 깎기 탭의 공구 표나 소재를 고친 뒤 견주기 탭으로 오면 새 값으로 다시 셈한다
- * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다
+ * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다. 592차: 아래에서도 깎은 소재면 아래에서 본 그물을 뒤집어 함께 그린다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
 import { applyAffine, invertAffine } from '../affine';
@@ -32,8 +32,8 @@ const AUTO_MOVES = 300_000;
 export interface ShapeHooks {
   /** 길을 견줄 때 견주지 못한 부분이 있나 */
   gaps(): boolean;
-  /** 선분을 강조하고 카메라를 옮긴다 */
-  show(seg: number[], origin: readonly number[], fly: boolean): void;
+  /** 선분을 강조하고 카메라를 옮긴다(from = 그쪽에서 보아야 보이는 자리) */
+  show(seg: number[], origin: readonly number[], fly: boolean, from: readonly number[] | null): void;
   /** 장면을 다시 올린다 */
   redraw(): void;
 }
@@ -94,14 +94,19 @@ export class ShapeView {
     return JSON.stringify([readJson(TOOLS_KEY, {}), pick?.want ?? null, pick?.ownStock(this.ready?.face ?? 'up') ?? null]);
   }
 
-  async begin(): Promise<void> {
+  /** 견줄 것을 읽는 동안: 앞 결과를 놓고 기다린다 */
+  wait(): void {
     const was = this.painted;
     this.drop();
     if (was) this.hooks.redraw();
-    const { run } = this;
     this.state = 'busy';
     this.done = 0;
     this.fill();
+  }
+
+  async begin(): Promise<void> {
+    this.wait();
+    const { run } = this;
     // 탭을 먼저 그린다(준비는 이동을 몇 번 훑는다)
     await new Promise((r) => setTimeout(r));
     if (run !== this.run) return;
@@ -139,6 +144,11 @@ export class ShapeView {
     this.ready = ready;
     this.sig = this.now();
     this.spawn().postMessage(ready.input);
+  }
+
+  /** 셈하거나 견줄 것을 읽는 중인가 */
+  protected get busy(): boolean {
+    return this.state === 'busy';
   }
 
   /** 이번 셈의 워커(이미 있으면 그것) */
@@ -201,14 +211,17 @@ export class ShapeView {
 
   private meshesOf(m: ShapeMesh, ready: ShapeReady): Mesh3d[] {
     const index = new Map<string, Uint32Array>();
-    const shared = (cols: number, rows: number, flat: boolean): Uint32Array => {
-      const k = `${flat} ${cols} ${rows}`;
-      if (!index.has(k)) index.set(k, flat ? fanIndices(cols, rows) : gridIndices(cols, rows));
+    const shared = (cols: number, rows: number, flat: boolean, under = false): Uint32Array => {
+      const k = `${under} ${flat} ${cols} ${rows}`;
+      if (!index.has(k)) index.set(k, under ? shared(cols, rows, flat).slice().reverse() : flat ? fanIndices(cols, rows) : gridIndices(cols, rows));
       return index.get(k)!;
     };
+    /** 아래에서 본 것(Z의 부호를 뒤집은 좌표)을 제자리로. 부호를 뒤집으면 삼각형의 앞뒤도 뒤집힌다 */
+    const turned = (v: Float32Array): Float32Array => v.map((x, k) => (k % 3 === 2 ? 0 - x : x));
     const base = { name: SHAPE_GROUP, group: SHAPE_GROUP, color: [...STOCK_RGB, 1] as Mesh3d['color'], origin: m.origin, ...(ready.frame ? { matrix: faceMatrix(ready.frame) } : {}), doubleSided: false, triangleEdges: false, capGroup: 'shape-stock' };
     return [
       ...m.tiles.map((t) => ({ ...base, id: `shape-${t.tx}-${t.ty}`, positions: t.positions, colors: t.colors, ...(t.normals ? { normals: t.normals } : {}), indices: t.indices ?? shared(t.cols, t.rows, t.flat) })),
+      ...(m.under ?? []).map((t) => ({ ...base, id: `shape-under-${t.tx}-${t.ty}`, positions: turned(t.positions), colors: t.colors, ...(t.normals ? { normals: turned(t.normals) } : {}), indices: t.indices?.slice().reverse() ?? shared(t.cols, t.rows, t.flat, true) })),
       ...m.rest.map((a, i) => ({ ...base, id: `shape-rest-${i}`, positions: a.positions, colors: a.colors, indices: a.indices })),
     ];
   }
@@ -239,8 +252,9 @@ export class ShapeView {
     if (ready.frame) applyAffine(invertAffine(Float64Array.from(ready.frame))!, p.point, q);
     const { dx, dy } = ready.input.spec;
     const inside = (g: ShapePlace): boolean => q[0]! >= g.min[0] - dx && q[0]! <= g.max[0] + dx && q[1]! >= g.min[1] - dy && q[1]! <= g.max[1] + dy;
-    // 겹치면 가장 작은 것
-    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]);
+    // 겹치면 누른 쪽의 것, 그 가운데 가장 작은 것
+    const far = p.id.startsWith('shape-under-') ? 0 : 1;
+    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]) + (g.side === far ? 1e12 : 0);
     let k = -1;
     result.places.forEach((g, i) => {
       if (inside(g) && (k < 0 || area(g) < area(result.places[k]!))) k = i;
@@ -275,7 +289,9 @@ export class ShapeView {
       }
     // 가장 큰 차이의 자리
     line([g.at[0], g.at[1], z0], [g.at[0], g.at[1], z1]);
-    this.hooks.show(seg, origin, fly);
+    // 592차: 위에서 깎은 것은 위에서, 아래에서 깎은 것은 아래에서 본다(뚫을 곳은 어느 쪽에서든 보인다)
+    const up = this.ready!.frame ? [2, 6, 10].map((i) => this.ready!.frame![i]!) : [0, 0, 1];
+    this.hooks.show(seg, origin, fly, g.side === 0 || g.side === 1 ? up.map((v) => (g.side ? -v : v)) : null);
     this.mark();
   }
 
@@ -333,7 +349,7 @@ export class ShapeView {
   }
 
   /** 판정에 쓰는 모르는 것(소재에 닿는 이동이 똑같으면 날의 치수를 몰라도 남는 모양은 같다) */
-  private doubts(): Mixed[] {
+  protected doubts(): Mixed[] {
     return this.ready!.doubts.filter((x) => !(x.soft && this.result!.identical)).map((x) => x.text);
   }
 
@@ -355,6 +371,11 @@ export class ShapeView {
     const u = unitLabel(this.d.scene.units);
     const deep = fmtNum(g.depth);
     return joinMixed([[g.more ? `견준 파일이 ${deep} ${u} 더 깊음` : `견준 파일이 ${deep} ${u} 덜 깊음`], [`부피 약 ${about(g.volume)} ${u}³`], [fileText(`X ${fmtNum(g.at[0])} Y ${fmtNum(g.at[1])} Z ${fmtNum(g.at[2])} → ${fmtNum(g.at[3])}`)]]);
+  }
+
+  /** 공구를 고르는 법에 덧붙일 것 */
+  protected fixMore(): HTMLElement | null {
+    return null;
   }
 
   /** 무엇을 어떻게 견줬나 */
@@ -379,7 +400,7 @@ export class ShapeView {
     const doubts = this.doubts();
     if (doubts.length) {
       out.push(h('ul', { class: 'warn-list shape-why' }, ...doubts.map((t) => h('li', {}, mixSpan(t)))));
-      if (ready!.fixable && !identical) out.push(h('p', { class: 'hint' }, '「깎기」 탭의 공구 표에서 지름과 날 끝을 고른 뒤 이 탭으로 돌아오면 그 값으로 다시 견줍니다.'));
+      if (ready!.fixable && !identical) out.push(h('p', { class: 'hint' }, '「깎기」 탭의 공구 표에서 지름과 날 끝을 고른 뒤 이 탭으로 돌아오면 그 값으로 다시 견줍니다.'), this.fixMore());
     }
     const key = (label: string, volume: number, side: boolean): HTMLElement | null => {
       const n = places.filter((g) => g.more === side).length;

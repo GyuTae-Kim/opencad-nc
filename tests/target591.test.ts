@@ -7,7 +7,7 @@ import { stockStl } from '../src/app/export-data';
 import { faceKey } from '../src/app/faces';
 import { plainText } from '../src/app/filetext';
 import { parseForView } from '../src/app/payload';
-import { goalSetup, goalTurn, shapeSetup, type GoalPlace, type ShapeDoc, type ShapeOptions, type ShapeReady } from '../src/app/shape-setup';
+import { goalSetup, goalTurns, shapeSetup, type GoalPlace, type ShapeDoc, type ShapeOptions, type ShapeReady } from '../src/app/shape-setup';
 import { SimEngine } from '../src/sim/engine';
 import { faceMatrix } from '../src/sim/face';
 import { HeightGrid, MARK_LESS, MARK_MORE, MAX_GRID_NODES, gridFor } from '../src/sim/grid';
@@ -37,7 +37,7 @@ function compare(nc: string, data: ArrayBuffer, o: Options = {}): Got {
   const { unit = 'mm', shift = [0, 0, 0], tol = 0.05, stock, ...rest } = o;
   const d = read(nc);
   const stl = readStl(data);
-  const look = lookStl(stl, goalTurn(d, rest.face), MAX_GRID_NODES);
+  const look = lookStl(stl, goalTurns(d, { unit, shift, tol }, rest.face).turn, MAX_GRID_NODES);
   const g = goalSetup(d, look, { unit, shift, tol }, { tools: {}, stock: () => stock ?? null, wcs: (v) => `G${54 + v}`, phone: false, cells: 40, ...rest });
   if (!('input' in g.ready)) return { block: plainText(g.ready), look, stock: g.stock, box: g.box } as Got;
   const run = compareShapes(g.ready.input, stl);

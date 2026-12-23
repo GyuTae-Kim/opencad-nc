@@ -96,6 +96,8 @@ export const MARK_SOFT = 4;
 /** 590차 마디 표시: 견준 쪽이 더 깎은 곳 · 덜 깎은 곳(shape.ts — 깎은 모양을 견준 그물에만) */
 export const MARK_MORE = 8;
 export const MARK_LESS = 16;
+/** 592차: 위와 아래에서 깎아 뚫린 마디(높이와 상관없이 뚫린 것으로 그린다) */
+export const MARK_HOLE = 32;
 
 /** 한 번 내리기의 결과 */
 export interface StampResult {

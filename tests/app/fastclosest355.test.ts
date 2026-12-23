@@ -5,11 +5,10 @@
  * 바꾸는 꼴마다(자식 목록·보는 속성·보지 않는 속성·글 마디 값·속성 없는 상태·`:scope`·문서 밖 요소·구조 의사 클래스·틀린 선택자) 원래 closest로 고른 답과 견준다.
  */
 import { describe, expect, it } from 'vitest';
-import { useFastClosest, watchedAttributes } from './fast-closest';
+import { watchedAttributes } from './fast-closest';
 
-/** 도우미가 바꾸기 전의 원래 closest(이 모듈을 읽을 때 — beforeAll 전) */
+/** 도우미가 바꾸기 전의 원래 closest(이 모듈을 읽을 때 — beforeAll 전). 도우미는 vite.config.ts의 setupFiles가 켠다 */
 const native = Element.prototype.closest;
-useFastClosest();
 
 /** 번역층(src/app/i18n.ts)의 건너뛸 선택자 꼴(속성·class·논리 의사 클래스) */
 const SKIP = '[translate="no"], [data-i18n-skip], [contenteditable]:not([contenteditable="false"]), code, .code-list, .tree .name';
@@ -41,6 +40,8 @@ function build(): HTMLElement {
 }
 
 describe('355차 fast-closest — 기억하는 matches 오르기', () => {
+  it('부르지 않아도 모든 jsdom 시험에서 켜져 있다(592차)', () => expect(Element.prototype.closest).not.toBe(native));
+
   it('DOM을 바꾸는 꼴마다 원래 closest와 답이 같다(낡은 기억 0 — 어긴 것 전체)', () => {
     const main = build();
     const steps: [string, () => void][] = [

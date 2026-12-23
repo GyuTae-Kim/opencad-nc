@@ -19,7 +19,7 @@
  *   바닥은 그 삼각형을 뺀 나머지만 그린다(위·아래 어느 쪽에서도 뚫린 곳 너머가 보인다). 구멍 벽은 둘레 칸의 삼각형(윗면 → 바닥 높이)
  *   그대로라 닫힌 그물이다. 관통한 칸이 있는 조각만 제 삼각형 번호를 갖고(TileArrays.indices), 없으면 예전과 같은 그물이다.
  */
-import { MARK_LESS, MARK_MORE, MARK_OUTSIDE, MARK_RAPID, MARK_SOFT, type HeightGrid } from './grid';
+import { MARK_HOLE, MARK_LESS, MARK_MORE, MARK_OUTSIDE, MARK_RAPID, MARK_SOFT, type HeightGrid } from './grid';
 import type { SimTool } from './tool';
 
 export type SimColorMode = 'depth' | 'stock';
@@ -123,7 +123,7 @@ export function gridOrigin(g: HeightGrid): [number, number, number] {
 function colorAt(out: Float32Array, o: number, z: number, mark: number, top: number, depthRange: number, mode: SimColorMode): void {
   let c: Rgb;
   // 비탈 표시 비트(348차)는 색과 상관없다
-  mark &= ~MARK_SOFT;
+  mark &= ~(MARK_SOFT | MARK_HOLE);
   if (mark === MARK_RAPID) c = RAPID_RGB;
   else if (mark & MARK_MORE) c = MORE_RGB;
   else if (mark & MARK_LESS) c = LESS_RGB;
@@ -150,7 +150,7 @@ function colorAt(out: Float32Array, o: number, z: number, mark: number, top: num
 
 /** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다. 590차: 칠한 곳은 뚫렸어도 바닥에 색을 보인다 */
 function throughAt(g: HeightGrid, k: number, bz: number): boolean {
-  return g.h[k]! <= bz && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS));
+  return (g.h[k]! <= bz || (g.mark[k]! & MARK_HOLE) > 0) && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS));
 }
 
 /**
@@ -384,9 +384,10 @@ export function gridIndices(cols: number, rows: number): Uint32Array {
 }
 
 /**
- * 옆면 넷: 가장자리 마디마다 (바닥, 윗면 높이) 두 꼭짓점, 바깥에서 보아 반시계. 색은 소재 색(급속 표시는 빨강)
+ * 옆면 넷: 가장자리 마디마다 (바닥, 윗면 높이) 두 꼭짓점, 바깥에서 보아 반시계. 색은 소재 색(급속 표시는 빨강).
+ * 592차: under(아래에서 깎은 높이 지도 — Z의 부호를 뒤집은 것)가 있으면 바닥 대신 그 높이까지
  */
-export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimColorMode): PlainArrays {
+export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimColorMode, under?: HeightGrid): PlainArrays {
   const s = g.spec;
   const ox = origin[0]!;
   const oy = origin[1]!;
@@ -398,13 +399,13 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
   const indices = new Uint32Array((2 * (s.nx - 1) + 2 * (s.ny - 1)) * 6);
   let v = 0;
   let k = 0;
-  const side = (n: number, at: (q: number) => [number, number, number, number], flip: boolean): void => {
+  const side = (n: number, at: (q: number) => [number, number, number, number, number], flip: boolean): void => {
     const base = v;
     for (let q = 0; q < n; q++) {
-      const [x, y, z, mark] = at(q);
+      const [x, y, z, mark, floor] = at(q);
       positions[v * 3] = x - ox;
       positions[v * 3 + 1] = y - oy;
-      positions[v * 3 + 2] = s.bottom - oz;
+      positions[v * 3 + 2] = floor - oz;
       colorAt(colors, v * 4, s.top, 0, s.top, range, mode);
       v++;
       positions[v * 3] = x - ox;
@@ -435,9 +436,9 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
       }
     }
   };
-  const H = (i: number, j: number): [number, number, number, number] => {
+  const H = (i: number, j: number): [number, number, number, number, number] => {
     const idx = j * s.nx + i;
-    return [s.x0 + i * s.dx, s.y0 + j * s.dy, g.h[idx]!, g.mark[idx]!];
+    return [s.x0 + i * s.dx, s.y0 + j * s.dy, g.h[idx]!, g.mark[idx]!, under ? Math.min(g.h[idx]!, -under.h[idx]!) : s.bottom];
   };
   side(s.nx, (i) => H(i, 0), false); // 앞(−Y)
   side(s.nx, (i) => H(i, s.ny - 1), true); // 뒤(+Y)

@@ -86,3 +86,60 @@ export function binary(tris: readonly Tri[], head = 'part'): ArrayBuffer {
 
 export const text = (tris: readonly Tri[], name = 'part'): ArrayBuffer =>
   new TextEncoder().encode(`solid ${name}\n${tris.map((t) => `  facet normal 0 0 0\n    outer loop\n${[0, 3, 6].map((k) => `      vertex ${t.slice(k, k + 3).map((v) => v.toExponential(6)).join(' ')}\n`).join('')}    endloop\n  endfacet\n`).join('')}endsolid ${name}\n`).buffer as ArrayBuffer;
+
+/** 592차: 상자 [x0, y0, z0, x1, y1, z1, 채움(1) · 비움(0)]를 차례로 덮어쓴 모양 — 아래에서 판 곳과 옆으로 뚫은 곳도 만든다. 면은 단마다 나눠 모서리가 맞물린다 */
+export function boxes(list: readonly (readonly number[])[]): Tri[] {
+  const at = [0, 1, 2].map((a) => uniq(list.flatMap((b) => [b[a]!, b[a + 3]!])));
+  const n = at.map((v) => v.length - 1);
+  const full = (c: readonly number[]): boolean => {
+    if (c.some((i, a) => i < 0 || i >= n[a]!)) return false;
+    const m = c.map((i, a) => (at[a]![i]! + at[a]![i + 1]!) / 2);
+    return list.reduce((on, b) => (m.every((v, a) => v > b[a]! && v < b[a + 3]!) ? b[6]! > 0 : on), false);
+  };
+  const out: Tri[] = [];
+  for (let i = 0; i < n[0]!; i++)
+    for (let j = 0; j < n[1]!; j++)
+      for (let k = 0; k < n[2]!; k++) {
+        const c = [i, j, k];
+        if (!full(c)) continue;
+        for (const a of [0, 1, 2])
+          for (const s of [0, 1]) {
+            const next = c.slice();
+            next[a]! += s ? 1 : -1;
+            if (full(next)) continue;
+            // a축에 수직인 면: 나머지 두 축(b, d)으로 바깥에서 보아 반시계
+            const [b, d] = [(a + 1) % 3, (a + 2) % 3];
+            const p = (u: number, v: number): number[] => {
+              const q = [0, 0, 0];
+              q[a] = at[a]![c[a]! + s]!;
+              q[b] = at[b]![c[b]! + u]!;
+              q[d] = at[d]![c[d]! + v]!;
+              return q;
+            };
+            const r = s ? [p(0, 0), p(1, 0), p(1, 1), p(0, 1)] : [p(0, 0), p(0, 1), p(1, 1), p(1, 0)];
+            out.push([...r[0]!, ...r[1]!, ...r[2]!], [...r[0]!, ...r[2]!, ...r[3]!]);
+          }
+      }
+  return out;
+}
+
+/** 592차: 반 변 half인 사각 판(z0~z1)에 한가운데로 뚫린 둥근 구멍. wall = 구멍 벽의 [반지름, 높이](위에서 아래로) */
+export function bored(cx: number, cy: number, half: number, wall: readonly (readonly [number, number])[], n = 72): Tri[] {
+  const out: Tri[] = [];
+  const dir = (k: number): [number, number] => [Math.cos((2 * Math.PI * (k % n)) / n), Math.sin((2 * Math.PI * (k % n)) / n)];
+  const at = (i: number, k: number): number[] => [cx + wall[i]![0] * dir(k)[0], cy + wall[i]![0] * dir(k)[1], wall[i]![1]];
+  const rim = (i: number, k: number): number[] => {
+    const [c, s] = dir(k);
+    const m = half / Math.max(Math.abs(c), Math.abs(s));
+    return [cx + c * m, cy + s * m, wall[i]![1]];
+  };
+  const quad = (a: number[], b: number[], c: number[], d: number[]): void => void out.push([...a, ...b, ...c], [...a, ...c, ...d]);
+  const low = wall.length - 1;
+  for (let k = 0; k < n; k++) {
+    quad(at(0, k), rim(0, k), rim(0, k + 1), at(0, k + 1));
+    quad(at(low, k + 1), rim(low, k + 1), rim(low, k), at(low, k));
+    quad(rim(low, k), rim(low, k + 1), rim(0, k + 1), rim(0, k));
+    for (let i = 0; i < low; i++) quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k));
+  }
+  return out;
+}

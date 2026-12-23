@@ -1,0 +1,332 @@
+/**
+ * 592차: 뒤집어 두 번 물려 깎는 부품을 목표 모양(STL)과 견준다(순수 셈). 첫째 쪽은 위에서, 둘째 쪽은 아래에서 깎는 프로그램이다.
+ *
+ * 두 쪽을 한 격자(첫째 쪽의 X · Y · Z)에서 깎는다. 아래에서 깎는 쪽과 아래에서 본 목표 모양은 Z의 부호만 뒤집은 자리(w = −z)에서 셈하므로, 높이 지도 · 살핌 점 · 위아래 띠는 shape.ts의 것을 그대로 쓴다.
+ * 자리 하나에 남은 살은 [−h2, h1](h1 = 위에서 깎인 높이, h2 = 아래에서 깎인 w), 목표는 [−g2, g1]이다.
+ *
+ * | 자리 | 말하는 것 | 조건 |
+ * |---|---|---|
+ * | 목표가 있는 곳 | 위쪽에 남은 살 | h1 − max(g1, −h2) > T |
+ * | | 아래쪽에 남은 살 | h2 − max(g2, −h1) > T |
+ * | | 위에서 파먹은 곳 | g1 − max(h1, −g2) > T |
+ * | | 아래에서 파먹은 곳 | g2 − max(h2, −g1) > T |
+ * | 목표가 없는 곳 | 뚫을 곳에 남은 살 | h1 + h2 > T |
+ * | | 얇은 막(모르는 것으로 센다) | 0 < h1 + h2 ≤ T |
+ *
+ * 높이마다 확실한 쪽의 띠를 쓴다: 남은 살은 프로그램의 아래 띠와 목표의 위 띠, 파먹은 곳은 그 반대. max의 둘째 값은 반대쪽에서 이미 없앤 것을 두 번 세지 않게 한다 —
+ * 두 쪽에서 반씩 뚫은 구멍은 h1 + h2 ≤ 0이라 남은 살이 없다. 두 프로그램이 같은 살을 파먹었으면 줄마다 제 몫을 적고, 합에서는 한 번만 센다.
+ *
+ * 떼어 낸 틀: 뚫을 곳에 남은 살 가운데 소재 끝까지 이어지고 부품에 닿지 않은 것. 부품의 세로 벽 바로 밖의 점(goalPoints의 wall)이 하나라도 걸렸거나, 세로 벽이 없는 칸에 부품과 함께 있으면 닿은 것으로 본다.
+ *
+ * 위에서도 아래에서도 보이지 않는 면(옆 구멍, 옆에서 판 홈): 세로줄에서 살과 살 사이가 빈 곳(target.ts pointVoids). 마디 · 살핌 점 · 삼각형의 가운데에서 재고, 걸린 점은 옆으로 T/2 안의 여덟 자리에서도 비었을 때만 센다 —
+ * 세로 벽의 반올림이 만든 1e-6의 틈은 면이 아니다.
+ *
+ * 일의 크기: shape.ts와 같은 깎기 두 번, 목표 모양 훑기 열여덟 번(두 쪽 × 아홉 자리)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
+ */
+import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
+import { DENSE, Points, R2X, R2Y, Spread, bandCutter, cutter, emptyPlace, flood, goalAt, goalBands, once, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { midPoints, pointHeights, pointVoids, ringOf, type Goal, type Stl } from './target';
+
+/** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
+const KINDS = [
+  { more: true, side: 0 },
+  { more: true, side: 1 },
+  { more: true, side: 2 },
+  { more: false, side: 0 },
+  { more: false, side: 1 },
+] as const;
+const THROUGH = 4;
+
+/** 갈래 k의 두 높이(프로그램 → 목표, 격자의 Z)를 pair에 적고 그 차이를 돌려준다. h = 프로그램, g = 목표의 높이(둘째 쪽은 w) */
+const pair = [0, 0];
+function gap(k: number, h1: number, h2: number, g1: number, g2: number): number {
+  if (k === 0) [pair[0], pair[1]] = [h1, Math.max(g1, -h2)];
+  else if (k === 1) [pair[0], pair[1]] = [-h2, -Math.max(g2, -h1)];
+  else if (k === 2) [pair[0], pair[1]] = [h1, -h2];
+  else if (k === 3) [pair[0], pair[1]] = [Math.max(h1, -g2), g1];
+  else [pair[0], pair[1]] = [-Math.max(h2, -g1), -g2];
+  // 위쪽의 남은 살 · 뚫을 곳 · 아래에서 파먹은 곳은 앞의 것이 높다
+  return k === 0 || k === 2 || k === 4 ? pair[0]! - pair[1]! : pair[1]! - pair[0]!;
+}
+
+/** 두 쪽을 끝까지 깎아 견준다. 쉴 때마다 진행(0~1)을 준다 */
+export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, ShapeOutput> {
+  const { spec, tol, sides } = input;
+  const e = tol / 2;
+  // 아래에서 본 격자와 목표 모양
+  const below: GridSpec = { ...spec, top: -spec.bottom, bottom: -spec.top };
+  const goal: Goal = { stl, m: input.goal!.m };
+  const under: Goal = { stl, m: goal.m.map((v, k) => (k > 5 && k !== 9 && k !== 10 ? -v : v)) };
+  const views = [
+    { spec, goal },
+    { spec: below, goal: under },
+  ] as const;
+  const { run, step, none } = runner(sides, tol, e);
+  const nodes = spec.nx * spec.ny;
+  const cell = Math.max(spec.dx, spec.dy);
+
+  // ── 1. 살핌 점: 목표 모양의 벽과 면, 두 프로그램의 길 — 자리(X · Y)는 두 쪽이 함께 쓴다 ──
+  const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
+  const inside = (x: number, y: number): boolean => x >= spec.x0 && y >= spec.y0 && x <= x1 && y <= y1;
+  let want = 0;
+  const count = (x: number, y: number): void => void (want += inside(x, y) ? 1 : 0);
+  yield* step(goalAt(goal, spec, cell, e, count), 0.02);
+  for (const s of [0, 1] as const) yield* run(s, walk(views[s].spec, tol, e, cell, count), 0.02);
+  const every = cell * Math.max(1 / DENSE, want / Math.max(nodes, 100_000));
+  const spread = new Spread(e);
+  const place = (x: number, y: number): boolean => inside(x, y) && spread.put(x, y);
+  /** 부품의 벽에 붙은 점(먼저 놓아 번호가 앞이다) */
+  const walls: boolean[] = [];
+  yield* step(goalAt(goal, spec, every, e, (x, y, wall) => {
+    if (place(x, y)) walls.push(wall);
+  }), 0.02);
+  for (const s of [0, 1] as const) {
+    const v = views[s].spec;
+    const to = walk(v, tol, e, every, place);
+    yield* run(s, to, 0.02);
+    to.stampSegment(v.x0, v.y0, v.bottom - 1, v.x0, v.y0, v.bottom - 1, none);
+  }
+  const n = spread.n;
+  const pts = new Points(spec, spread.xy, n);
+
+  // ── 2. 두 쪽을 깎고, 목표 모양의 띠를 두 쪽에서 ──
+  const grids: HeightGrid[] = [];
+  const at: Float32Array[] = [];
+  const want2: Float32Array[] = [];
+  const zs: Float32Array[] = [];
+  const zg: Float32Array[] = [];
+  const rapid: [number, number][] = [];
+  for (const s of [0, 1] as const) {
+    const v = views[s];
+    const [up, low] = [new HeightGrid(v.spec), new HeightGrid(v.spec)];
+    const seen = pts.seen(v.spec);
+    const [zu, zl] = [seen.fresh(), seen.fresh()];
+    rapid.push(rapidOf(yield* run(s, bandCutter(tol, e, up, low, seen, zu, zl), 0.24)));
+    const g = [0, 1].map(() => new Float32Array(nodes)) as [Float32Array, Float32Array];
+    const z = [0, 1].map(() => new Float32Array(n)) as [Float32Array, Float32Array];
+    yield* step(goalBands(v.goal, v.spec, ringOf(e), false, g[0], g[1], seen, z[0], z[1]), 0.12);
+    grids.push(up);
+    at.push(up.h, low.h);
+    want2.push(g[0], g[1]);
+    zs.push(zu.z, zl.z);
+    zg.push(z[0], z[1]);
+  }
+
+  // ── 3. 다른 마디 · 살핌 점 → 칸 → 갈래마다 이어진 자리 ──
+  const [b1, b2] = [Math.fround(spec.bottom), Math.fround(below.bottom)];
+  const eps = tol / 50;
+  let film: ShapeResult['film'];
+  /** k째 자리의 다른 갈래(비트). some = 목표가 있는 곳인가 */
+  let some = false;
+  const kindsOf = (h: readonly Float32Array[], g: readonly Float32Array[], k: number, x: () => [number, number]): number => {
+    const [u1, l1, u2, l2] = [h[0]![k]!, h[1]![k]!, h[2]![k]!, h[3]![k]!];
+    const [gu1, gl1, gu2, gl2] = [g[0]![k]!, g[1]![k]!, g[2]![k]!, g[3]![k]!];
+    some = gu1 > b1 && gu2 > b2;
+    if (!some) {
+      const thick = l1 + l2;
+      if (thick > tol) return THROUGH;
+      if (thick > eps && thick > (film?.thick ?? 0)) film = { thick, at: x() };
+      return 0;
+    }
+    let v = (gap(0, l1, l2, gu1, gu2) > tol ? 1 : 0) | (gap(1, l1, l2, gu1, gu2) > tol ? 2 : 0);
+    if (gl1 > b1 && gl2 > b2) v |= (gap(3, u1, u2, gl1, gl2) > tol ? 8 : 0) | (gap(4, u1, u2, gl1, gl2) > tol ? 16 : 0);
+    return v;
+  };
+  /** 그 갈래의 확실한 높이들(남은 살 = 프로그램의 아래 띠와 목표의 위 띠, 파먹은 곳 = 그 반대) */
+  const depthOf = (kind: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number): number => (KINDS[kind]!.more ? gap(kind, h[1]![k]!, h[3]![k]!, g[0]![k]!, g[2]![k]!) : gap(kind, h[0]![k]!, h[2]![k]!, g[1]![k]!, g[3]![k]!));
+  const [cx, cy] = [spec.nx - 1, spec.ny - 1];
+  const cells = new Uint8Array(cx * cy);
+  /** 칸마다: 1 = 목표가 있는 자리가 있다, 2 = 세로 벽이 가깝다 */
+  const part = new Uint8Array(cx * cy);
+  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy)));
+  const around = (i: number, j: number, to: (c: number) => void): void => {
+    for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) to(y * cx + x);
+  };
+  const nodeKinds = new Uint8Array(nodes);
+  for (let j = 0, k = 0; j < spec.ny; j++)
+    for (let i = 0; i < spec.nx; i++, k++) {
+      const v = (nodeKinds[k] = kindsOf(at, want2, k, () => [spec.x0 + i * spec.dx, spec.y0 + j * spec.dy]));
+      if (v || some) around(i, j, (c) => ((cells[c]! |= v), some && (part[c]! |= 1)));
+    }
+  const wide = Math.max(1, Math.ceil(every / Math.min(spec.dx, spec.dy)));
+  const pointKinds = new Uint8Array(n);
+  for (let k = 0; k < n; k++) {
+    const c = cellAt(pts.x[k]!, pts.y[k]!);
+    cells[c]! |= pointKinds[k] = kindsOf(zs, zg, k, () => [pts.x[k]!, pts.y[k]!]);
+    if (some) part[c]! |= 1;
+    if (!walls[pts.order[k]!]) continue;
+    const [i, j] = [c % cx, Math.floor(c / cx)];
+    for (let y = Math.max(0, j - wide); y <= Math.min(cy - 1, j + wide); y++) for (let x = Math.max(0, i - wide); x <= Math.min(cx - 1, i + wide); x++) part[y * cx + x]! |= 2;
+  }
+  const reach = 1 + Math.min(4, Math.ceil(every / Math.min(spec.dx, spec.dy)));
+  let places: (ShapePlace & { edge?: boolean })[] = [];
+  const label = KINDS.map(({ more, side }, kind) => {
+    const of = new Int32Array(cx * cy);
+    flood(cells, 1 << kind, cx, cy, reach, of, () => places.push({ ...emptyPlace(more), side }), (i, j) => {
+      if (1 << kind !== THROUGH) return;
+      const p = places[places.length - 1]!;
+      if (part[j * cx + i] === 1) p.edge = false;
+      else if (!i || !j || i === cx - 1 || j === cy - 1) p.edge ??= true;
+    });
+    return of;
+  });
+  const owner = (kind: number, c: number): (typeof places)[0] | undefined => places[label[kind]![c]! - 1];
+  /** 다른 자리를 갈래마다 모두 */
+  const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall: boolean) => void): void => {
+    const all = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall: boolean): void => {
+      for (let kind = 0; v >> kind; kind++) if ((v >> kind) & 1) run(owner(kind, c)!, x, y, depthOf(kind, h, g, k), thin, wall);
+    };
+    for (let j = 0, k = 0; j < spec.ny; j++)
+      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) all(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false, false);
+    for (let k = 0; k < n; k++) if (pointKinds[k]) all(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!] ?? false);
+  };
+  eachSpot((p, x, y, depth, thin, wall) => {
+    if (!thin) p.thin = false;
+    if (wall) p.edge = false;
+    p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
+    p.max = [Math.max(p.max[0], x), Math.max(p.max[1], y)];
+    p.depth = Math.max(p.depth, depth);
+  });
+  // 적을 자리: 가장 깊은 점 가운데 그 자리의 한가운데에 가까운 것
+  const off = new Map<ShapePlace, number>();
+  eachSpot((p, x, y, depth) => {
+    if (depth < p.depth - tol / 10) return;
+    const far = Math.hypot(x - (p.min[0] + p.max[0]) / 2, y - (p.min[1] + p.max[1]) / 2);
+    if (far >= (off.get(p) ?? Infinity)) return;
+    off.set(p, far);
+    p.at = [x, y, pair[0]!, pair[1]!];
+  });
+
+  // ── 4. 부피: 다른 칸에 고르게 흩은 점에서 본디 날로 ──
+  const marked: number[] = [];
+  cells.forEach((v, c) => v && marked.push(c));
+  /** 두 프로그램이 함께 파먹은 몫 */
+  let twice = 0;
+  if (marked.length) {
+    const per = Math.max(1, Math.min(1024, Math.floor(100_000 / marked.length)));
+    const all = marked.length * per;
+    const many = new Float64Array((all + places.length) * 2);
+    places.forEach((p, i) => many.set(p.at.slice(0, 2), (all + i) * 2));
+    marked.forEach((c, k) => {
+      for (let s = k * per; s < (k + 1) * per; s++) {
+        many[s * 2] = spec.x0 + ((c % cx) + ((0.5 + s * R2X) % 1)) * spec.dx;
+        many[s * 2 + 1] = spec.y0 + (Math.floor(c / cx) + ((0.5 + s * R2Y) % 1)) * spec.dy;
+      }
+    });
+    const fine = new Points(spec, many, all + places.length);
+    const [h, g]: [Float32Array[], Float32Array[]] = [[], []];
+    for (const s of [0, 1] as const) {
+      const v = views[s];
+      const seen = fine.seen(v.spec);
+      const [cut, target] = [seen.fresh(), new Float32Array(fine.count)];
+      yield* step(pointHeights(v.goal, seen, 0, 0, target), 0.02);
+      yield* run(s, cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), 0.03);
+      h.push(cut.z);
+      g.push(target);
+    }
+    const area = (spec.dx * spec.dy) / per;
+    for (let i = 0; i < fine.count; i++) {
+      const k = fine.order[i]!;
+      const [h1, h2, g1, g2] = [h[0]![i]!, h[1]![i]!, g[0]![i]!, g[1]![i]!];
+      if (k >= all) {
+        const p = places[k - all]!;
+        const depth = gap(KINDS.findIndex((q) => q.more === p.more && q.side === p.side), h1, h2, g1, g2);
+        if (depth > 0) {
+          p.depth = depth;
+          [p.at[2], p.at[3]] = pair as [number, number];
+        }
+        continue;
+      }
+      const c = marked[Math.floor(k / per)]!;
+      const has = g1 > b1 && g2 > b2;
+      let [bites, sum] = [0, 0];
+      for (let kind = 0; kind < KINDS.length; kind++) {
+        const p = owner(kind, c);
+        if (!p || has === (1 << kind === THROUGH)) continue;
+        const dz = gap(kind, h1, h2, g1, g2);
+        if (!(dz > 0)) continue;
+        p.volume += dz * area;
+        if (dz > tol / 2) p.area += area;
+        if (!p.more) {
+          bites++;
+          sum += dz;
+        }
+      }
+      if (bites > 1) twice += Math.max(0, sum - (g1 + g2) + Math.max(0, Math.min(h1, g1) + Math.min(h2, g2))) * area;
+    }
+  }
+
+  // ── 5. 칠하기: 떼어 낸 틀은 칠하지도 세지도 않는다 ──
+  let rest = 0;
+  places.forEach((p, i) => {
+    if (!p.edge) return;
+    rest += p.volume;
+    for (let c = 0; c < cells.length; c++) if (label[2]![c] === i + 1) cells[c]! &= ~THROUGH;
+  });
+  places = places.filter((p) => !p.edge);
+  for (const p of places) delete p.edge;
+  const [top, bot] = grids as [HeightGrid, HeightGrid];
+  for (let j = 0, k = 0; j < spec.ny; j++)
+    for (let i = 0; i < spec.nx; i++, k++) {
+      let v = 0;
+      around(i, j, (c) => (v |= cells[c]!));
+      const mine = nodeKinds[k]! & v;
+      const paint = (g: HeightGrid, more: number, less: number): void => {
+        if (v & (more | less)) g.mark[k] = (mine & (more | less) ? mine : v) & more ? MARK_MORE : MARK_LESS;
+      };
+      paint(top, 1 | THROUGH, 8);
+      paint(bot, 2 | THROUGH, 16);
+      if (top.h[k]! + bot.h[k]! > eps) continue;
+      // 뚫린 곳: 두 그물이 바닥에서 만나게 하고 그 사이는 그리지 않는다. 파먹어 뚫린 곳은 바닥에 색을 보인다
+      top.h[k] = b1;
+      bot.h[k] = Math.fround(below.top);
+      top.mark[k] = mine & (8 | 16) ? MARK_LESS : MARK_HOLE;
+      bot.mark[k] = MARK_HOLE;
+    }
+
+  const hidden = input.goal!.whole ? yield* voids(goal, spec, pts, tol) : undefined;
+  places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
+  const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
+  return { grid: top, under: bot, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) } };
+}
+
+/** 위에서도 아래에서도 보이지 않는 면이 있는 자리 하나(없으면 undefined) */
+function* voids(goal: Goal, spec: GridSpec, pts: Points, tol: number): Generator<number, ShapeResult['hidden']> {
+  const mids = new Spread(tol);
+  const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
+  for (const _ of midPoints(goal, spec, once(), (x, y) => void (x >= spec.x0 && y >= spec.y0 && x <= x1 && y <= y1 && mids.put(x, y)))) yield 0.98;
+  const nodes = new Float64Array(spec.nx * spec.ny * 2);
+  for (let k = 0; k < nodes.length / 2; k++) {
+    nodes[k * 2] = spec.x0 + (k % spec.nx) * spec.dx;
+    nodes[k * 2 + 1] = spec.y0 + Math.floor(k / spec.nx) * spec.dy;
+  }
+  let overlap: ShapeResult['hidden'];
+  for (const make of [() => new Points(spec, mids.xy, mids.n), () => pts, () => new Points(spec, nodes, nodes.length / 2)]) {
+    const all = make();
+    const gaps = new Float64Array(all.count);
+    for (const _ of pointVoids(goal, all, 0, 0, gaps)) yield 0.98;
+    // 걸린 점만 옆으로 T/2 안의 여덟 자리에서 다시
+    const xy: number[] = [];
+    const sign: number[] = [];
+    gaps.forEach((v, i) => {
+      if (Math.abs(v) > tol) (xy.push(all.x[i]!, all.y[i]!), sign.push(Math.sign(v)));
+    });
+    if (!sign.length) continue;
+    const few = new Points(spec, Float64Array.from(xy), sign.length);
+    const keep = new Uint8Array(sign.length).fill(1);
+    const again = new Float64Array(sign.length);
+    for (const [ox, oy] of ringOf(tol / 2).slice(1)) {
+      for (const _ of pointVoids(goal, few, ox, oy, again)) yield 0.99;
+      again.forEach((v, i) => {
+        if (!(v * sign[few.order[i]!]! > tol)) keep[i] = 0;
+      });
+    }
+    for (let i = 0; i < keep.length; i++) {
+      if (!keep[i]) continue;
+      const found = { at: [few.x[i]!, few.y[i]!] as [number, number], overlap: sign[few.order[i]!]! < 0 };
+      if (!found.overlap) return found;
+      overlap ??= found;
+    }
+  }
+  return overlap;
+}

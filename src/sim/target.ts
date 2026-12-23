@@ -149,6 +149,8 @@ export interface StlLook {
   under: number;
   own: 'mm' | 'inch' | null;
   lattice: StlLattice | null;
+  /** 592차: 아래에서 깎는 프로그램의 면으로 돌린 뒤의 상자(파일의 단위) */
+  flip?: { min: number[]; max: number[] };
 }
 
 /** 벽을 세로로 보는 기울기(수평 성분에 대한 수직 성분) */
@@ -300,12 +302,13 @@ function crossAt(t: Float64Array, y: number): void {
 }
 
 /** 삼각형의 평면: z = z0 + gx·x + gy·y. 위에서 보면 선인 것(벽)은 거짓 */
-const plane = { ax: 0, ay: 0, z: 0, gx: 0, gy: 0, lo: 0, hi: 0 };
+const plane = { ax: 0, ay: 0, z: 0, gx: 0, gy: 0, lo: 0, hi: 0, up: true };
 function planeOf(t: Float64Array): boolean {
   const [ax, ay, az] = [t[0]!, t[1]!, t[2]!];
   const [ux, uy, uz, vx, vy, vz] = [t[3]! - ax, t[4]! - ay, t[5]! - az, t[6]! - ax, t[7]! - ay, t[8]! - az];
   const det = ux * vy - uy * vx;
   if (Math.abs(det) <= 1e-12 * Math.max(ux * ux + uy * uy, vx * vx + vy * vy)) return false;
+  plane.up = det > 0;
   plane.ax = ax;
   plane.ay = ay;
   plane.z = az;
@@ -358,19 +361,21 @@ export function* nodeVertices(goal: Goal, spec: GridSpec, h: Float32Array): Gene
   });
 }
 
-/** 흩은 점마다 (ox, oy)만큼 떨어진 자리의 높이 */
-export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z: Float32Array): Generator<number> {
+/** 위에서 본 삼각형의 상자 */
+const span = { xa: 0, xb: 0, ya: 0, yb: 0 };
+const within = (x: number, y: number): boolean => y >= span.ya && y <= span.yb && x >= span.xa && x <= span.xb;
+
+/** 삼각형마다(keep이 참인 것), 그 둘레 R 안에 걸린 묶음의 점마다 */
+function* overPoints(goal: Goal, pts: Points, R: number, keep: () => boolean, run: (i: number, t: Float64Array) => void): Generator<number> {
   const { spec } = pts;
-  z.fill(spec.bottom);
   if (!pts.count) return;
   const [x0, y0, x1, y1] = [spec.x0, spec.y0, spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
-  const R = Math.max(Math.abs(ox), Math.abs(oy));
   yield* each(goal, (t) => {
-    if (!planeOf(t) || plane.hi <= spec.bottom) return;
-    const [ya, yb] = [Math.min(t[1]!, t[4]!, t[7]!), Math.max(t[1]!, t[4]!, t[7]!)];
-    const [xa, xb] = [Math.min(t[0]!, t[3]!, t[6]!), Math.max(t[0]!, t[3]!, t[6]!)];
-    if (xa > x1 || xb < x0 || ya > y1 || yb < y0) return;
-    const top = Math.min(spec.top, plane.hi);
+    if (!planeOf(t) || !keep()) return;
+    const [ya, yb] = [(span.ya = Math.min(t[1]!, t[4]!, t[7]!)), (span.yb = Math.max(t[1]!, t[4]!, t[7]!))];
+    span.xa = Math.min(t[0]!, t[3]!, t[6]!);
+    span.xb = Math.max(t[0]!, t[3]!, t[6]!);
+    if (span.xa > x1 + R || span.xb < x0 - R || ya > y1 + R || yb < y0 - R) return;
     const j1 = pts.row(yb + R);
     for (let j = pts.row(ya - R); j <= j1; j++) {
       // 이 줄의 묶음들에 닿는 토막의 x 구간: 줄의 위아래 끝과 그 사이의 꼭짓점에서
@@ -387,20 +392,78 @@ export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z
           hi = Math.max(hi, t[k]!);
         }
       const c1 = pts.col(hi + R);
-      for (let c = pts.col(lo - R); c <= c1; c++)
-        for (let i = pts.start[j * pts.nx + c]!; i < pts.start[j * pts.nx + c + 1]!; i++) {
-          if (z[i]! >= top) continue;
-          const y = Math.max(y0, Math.min(y1, pts.y[i]! + oy));
-          if (y < ya || y > yb) continue;
-          const x = Math.max(x0, Math.min(x1, pts.x[i]! + ox));
-          if (x < xa || x > xb) continue;
-          crossAt(t, y);
-          if (x < cross.lo || x > cross.hi) continue;
-          const v = Math.min(spec.top, heightAt(x, y));
-          if (v > z[i]!) z[i] = v;
-        }
+      for (let c = pts.col(lo - R); c <= c1; c++) for (let i = pts.start[j * pts.nx + c]!; i < pts.start[j * pts.nx + c + 1]!; i++) run(i, t);
     }
   });
+}
+
+/** 흩은 점마다 (ox, oy)만큼 떨어진 자리의 높이 */
+export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z: Float32Array): Generator<number> {
+  const { spec } = pts;
+  z.fill(spec.bottom);
+  const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
+  yield* overPoints(goal, pts, Math.max(Math.abs(ox), Math.abs(oy)), () => plane.hi > spec.bottom, (i, t) => {
+    if (z[i]! >= Math.min(spec.top, plane.hi)) return;
+    const y = Math.max(spec.y0, Math.min(y1, pts.y[i]! + oy));
+    const x = Math.max(spec.x0, Math.min(x1, pts.x[i]! + ox));
+    if (!within(x, y)) return;
+    crossAt(t, y);
+    if (x < cross.lo || x > cross.hi) return;
+    const v = Math.min(spec.top, heightAt(x, y));
+    if (v > z[i]!) z[i] = v;
+  });
+}
+
+/**
+ * 592차: 점마다 (ox, oy)만큼 떨어진 자리의 세로줄에서 부품 속의 빈 높이(면이 모두 맞물린 STL만). 가장 높은 면과 가장 낮은 면의 사이에서 살의 두께(위를 보는 면의 높이 합 − 아래를 보는 면의 높이 합)를 뺀다 —
+ * 닿기만 한 덩어리는 0, 서로 파고든 덩어리는 음수다. 이웃한 삼각형이 나눠 쓰는 모서리의 점은 한쪽에서만 센다(아래 · 왼쪽 끝은 들고 위 · 오른쪽 끝은 뺀 구간)
+ */
+export function* pointVoids(goal: Goal, pts: Points, ox: number, oy: number, out: Float64Array): Generator<number> {
+  const [hi, lo] = [new Float64Array(pts.count).fill(-Infinity), new Float64Array(pts.count).fill(Infinity)];
+  out.fill(0);
+  yield* overPoints(goal, pts, Math.max(Math.abs(ox), Math.abs(oy)), () => true, (i, t) => {
+    const [x, y] = [pts.x[i]! + ox, pts.y[i]! + oy];
+    if (!within(x, y)) return;
+    let [a, b] = [Infinity, -Infinity];
+    for (let k = 0; k < 9; k += 3) {
+      const n = (k + 3) % 9;
+      const [p, q] = t[k + 1]! > t[n + 1]! ? [n, k] : [k, n];
+      if (y < t[p + 1]! || y >= t[q + 1]!) continue;
+      const v = t[p]! + ((y - t[p + 1]!) * (t[q]! - t[p]!)) / (t[q + 1]! - t[p + 1]!);
+      if (v < a) a = v;
+      if (v > b) b = v;
+    }
+    if (!(x >= a && x < b)) return;
+    const z = heightAt(x, y);
+    out[i] = out[i]! + (plane.up ? z : -z);
+    if (z > hi[i]!) hi[i] = z;
+    if (z < lo[i]!) lo[i] = z;
+  });
+  // 통째로 뒤집힌 STL은 합의 부호가 거꾸로다
+  for (let i = 0; i < pts.count; i++) out[i] = hi[i]! < lo[i]! ? 0 : hi[i]! - lo[i]! - Math.abs(out[i]!);
+}
+
+/** 위나 아래를 보는 삼각형의 가운데(칸마다 높이를 서른둘로 나눈 켜에 하나씩만 — 아주 잔 삼각형이 몰려도 점의 수가 넘치지 않는다) */
+export function* midPoints(goal: Goal, spec: GridSpec, seen: (x: number, y: number, kind: number) => boolean, put: (x: number, y: number) => void): Generator<number> {
+  const cell = Math.max(spec.dx, spec.dy);
+  yield* each(goal, (t) => {
+    if (!planeOf(t)) return;
+    const [x, y, z] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3, (t[2]! + t[5]! + t[8]!) / 3];
+    if (seen(Math.floor((x - spec.x0) / cell), Math.floor((y - spec.y0) / cell), Math.floor(((z - spec.bottom) * 32) / (spec.top - spec.bottom)) * 2 + (plane.up ? 1 : 0))) put(x, y);
+  });
+}
+
+/** 592차: 다른 쪽으로 돌려서 본 상자(파일의 단위) */
+export function boxOf(stl: Stl, turn: ArrayLike<number>): { min: number[]; max: number[] } {
+  const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  const all = each({ stl, m: Float64Array.from([...Array.from(turn).slice(0, 9), 0, 0, 0]) }, (t) => {
+    for (let k = 0; k < 9; k++) {
+      min[k % 3] = Math.min(min[k % 3]!, t[k]!);
+      max[k % 3] = Math.max(max[k % 3]!, t[k]!);
+    }
+  });
+  while (!all.next().done);
+  return { min, max };
 }
 
 /** 위 · 아래 띠를 재는 자리: 가운데와, 반지름 e인 원을 담는 정팔각형의 꼭짓점 */

@@ -10,6 +10,8 @@
  * 문서 전체를 보는 MutationObserver를 기억을 쓸 때마다 takeRecords로 그 자리에서 읽어(마이크로태스크를 기다리지 않음) 기억을 비운다. 글 마디 값(characterData)과
  * 선택자가 보지 않는 속성(번역층이 옮겨 넣는 title·aria-label 등)은 답을 바꾸지 않아 비우지 않는다. 기억하지 않는 것(원래 길 — 기억 없는 matches 오르기·`:scope`는 원래 closest):
  * 상태 의사 클래스(:checked·:focus·:hover·:disabled 등 — 속성 바뀜 없이 바뀜)·의사 요소·이스케이프(\)·이름 공간(|)이 든 선택자, 지금 문서 나무 밖(떨어진 나무·다른 문서·그림자 나무) 요소.
+ * 592차(시험 부하): 번역층을 켜는 앱 시험 45개 가운데 12개만 이 도우미를 불렀다. 새 앱 시험마다 부르기를 잊지 않게 vite.config.ts test.setupFiles로 모든 jsdom 시험 앞에서 켠다.
+ * 감시(MutationObserver)는 closest를 처음 부를 때 건다 — 쓰지 않는 파일은 DOM을 바꾸는 값을 더 치르지 않는다.
  * 재발 막기: tests/app/fastclosest355.test.ts(바꾸는 꼴마다 원래 closest와 같은 답·같은 판에서 matches를 다시 부르지 않음).
  */
 import { afterAll, beforeAll } from 'vitest';
@@ -45,8 +47,8 @@ export function watchedAttributes(selectors: string): Set<string> | null {
   return out;
 }
 
-/** 이 시험 파일의 beforeAll에서 closest를 바꾸고 afterAll에서 되돌린다(파일 맨 위에서 한 번 부른다) */
-export function useFastClosest(): void {
+/** 이 시험 파일의 beforeAll에서 closest를 바꾸고 afterAll에서 되돌린다 */
+function useFastClosest(): void {
   const proto = Element.prototype as unknown as { closest: Closest };
   let native: Closest | null = null;
   let watcher: MutationObserver | null = null;
@@ -71,13 +73,18 @@ export function useFastClosest(): void {
     }
   };
   beforeAll(() => {
+    // 시험이 만든 가짜로 바뀌기 전의 것
+    const Watcher = MutationObserver;
     const orig = (native = proto.closest);
     const climb = (from: Element, s: string): Element | null => {
       for (let el: Element | null = from; el; el = el.parentElement) if (el.matches(s)) return el;
       return null;
     };
-    const watch = (watcher = new MutationObserver(seen));
-    watch.observe(document, { subtree: true, childList: true, attributes: true });
+    const start = (): MutationObserver => {
+      watcher = new Watcher(seen);
+      watcher.observe(document, { subtree: true, childList: true, attributes: true });
+      return watcher;
+    };
     proto.closest = function closest(this: Element, selectors: string): Element | null {
       const s = String(selectors);
       if (/:scope/i.test(s)) return orig.call(this, s);
@@ -88,7 +95,7 @@ export function useFastClosest(): void {
         if (kind) for (const a of kind) looked.add(a);
       }
       if (!kind) return climb(this, s);
-      seen(watch.takeRecords());
+      seen((watcher ?? start()).takeRecords());
       const path: Element[] = [];
       let answer: Element | null = null;
       for (let el: Element | null = this; el; el = el.parentElement) {
@@ -122,3 +129,5 @@ export function useFastClosest(): void {
     if (native) proto.closest = native;
   });
 }
+
+if (typeof document !== 'undefined') useFastClosest();

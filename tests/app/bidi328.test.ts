@@ -364,8 +364,9 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 589차 compare-set.ts 14 → 15: 짝이 없는 파일의 줄(이름은 fileSpan, 읽지 못한 까닭은 mixSpan 마디). export-data.ts 6 → 7: 그 줄의 CSV 내용 칸(581차와 같이 mixText가 가둠)
  * 590차 shape-ui.ts 4: 깎은 모양 묶음의 상태 글(견주지 못한 까닭 — 앱 글)·모르는 것의 줄(공구 이름은 이름마다 파일 글)·자리의 줄(좌표)·알려 둘 것(모두 mixSpan 마디)
  * 559차 keysnap.ts 2 → 1: 가상 커서 알림의 고른 것 이름 두 줄을 한 함수로 모음(같은 mixText)
+ * 592차 target-ui.ts 1: 아래에서 깎는 프로그램을 읽지 못한 까닭(파일 이름은 파일 글, 까닭은 원문 — mixSpan 마디)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 15, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 15, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 3, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'target-ui.ts': 1, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],
