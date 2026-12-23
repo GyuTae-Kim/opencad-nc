@@ -362,6 +362,8 @@ export function* findPanelMoved(rows: readonly PanelLooseRow[]): Generator<void,
     return out;
   }
 
+  /** 하나나 둘뿐인 값이 다른 자리로 간 것 */
+  const lone: Link[][] = [];
   // ── 값이 같은 것 → 깊이·공구 등이 다른 것 ──
   for (const key of ['strict', 'weak'] as const) {
     const exact = key === 'strict';
@@ -455,13 +457,15 @@ export function* findPanelMoved(rows: readonly PanelLooseRow[]): Generator<void,
       const rivals = [...list, ...(turned.get(pair) ?? [])];
       for (;;) {
         if (!(++n % 64)) yield;
-        /** 갈 곳이 하나인 것만 남긴 무리 가운데 자리가 가장 많은 것 */
+        /** 갈 곳이 하나인 것만 남긴 무리 가운데 자리가 가장 많은 것. 옆면의 무리는 윗·아랫면의 무리를 다 본 뒤에(따라가지 못하고 흔한 꼴로 끝나지 않게 — follow) */
         let best: [Group, Link[], number] | null = null;
         for (const g of list) {
           if (exactly && !g.here) continue;
           const own = g.links.filter((l) => clear(l) && !wide.has(l[0][key]));
           const size = places(own);
-          if (size >= MANY && (!best || size > best[2] || (size === best[2] && g.here))) best = [g, own, size];
+          if (size < MANY) continue;
+          const late = best ? +!!g.links[0]![0].side - +!!best[0].links[0]![0].side : -1;
+          if (exactly ? !best || size > best[2] : late < 0 || (!late && size > best![2])) best = [g, own, size];
         }
         if (!best) break;
         const [g, own, size] = best;
@@ -518,13 +522,13 @@ export function* findPanelMoved(rows: readonly PanelLooseRow[]): Generator<void,
     }
 
     if (!exact) break;
-    // 하나나 둘뿐인 값이 다른 자리로
+    // 하나나 둘뿐인 값이 다른 자리로. 둘이면 파일에 적힌 차례가 바뀐 것도 본다. 깊이 등이 달라진 무리와 함께 갔을 수 있으므로 적는 것은 맨 뒤에
     for (const [lost, added] of bags.values()) {
       if (lost.length !== added.length || lost.length >= MANY || ![...lost, ...added].every((x) => open(x) && x.mate === -1)) continue;
-      const own = lost.map((x, i): Link => [x, added[i]!]);
       const [r, s] = [lost[0]!.row, added[0]!.row];
-      if (r === s || apart(r, s) || own.some((l) => l[0].row !== r || l[1].row !== s || shift(l).some((v, k) => Math.abs(v - shift(own[0]!)[k]!) > HERE))) continue;
-      put(own, { why: 'place' });
+      if (r === s || apart(r, s) || lost.some((x) => x.row !== r) || added.some((y) => y.row !== s)) continue;
+      const own = [added, [...added].reverse()].map((l) => lost.map((x, i): Link => [x, l[i]!])).find((l) => l.every((v) => shift(v).every((d, k) => Math.abs(d - shift(l[0]!)[k]!) <= HERE)));
+      if (own) lone.push(own);
     }
     // 갈 수 있는 판이 여럿인 것: 값마다 빠진 판과 더해진 판을 한 덩이로 묶는다
     const knot = new Map<string, string>();
@@ -554,6 +558,7 @@ export function* findPanelMoved(rows: readonly PanelLooseRow[]): Generator<void,
       }
     for (const [p, q, count, came] of knots.values()) if (count && came) res.doubt.push({ from: [...p.values()], to: [...q.values()], n: count });
   }
+  for (const own of lone) if (own.every(still)) put(own, { why: 'place' });
 
   /** 새 판의 가공이 모두 이 무리에서 왔거나, 없어진 판의 가공이 모두 이 무리로 갔는가(판을 나누거나 합친 것) */
   function filled(links: readonly Link[]): boolean {

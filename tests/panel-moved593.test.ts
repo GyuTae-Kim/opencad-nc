@@ -142,6 +142,26 @@ describe('다른 판으로 옮긴 가공 — 옮김', () => {
   });
 });
 
+describe('다른 판으로 옮긴 가공 — 적힌 차례와 함께 간 무리', () => {
+  const to = (l: string[], m: string[]): string[] => say(find([mpr([own(20), ...l]), mpr([own(20)])], [mpr([own(21)]), mpr([own(21), ...m])]));
+
+  it('둘뿐인 가공이 함께 자리를 옮겼으면 새 파일에 거꾸로 적혀 있어도 같은 말을 한다', () => {
+    const at = (dx: number): string[] => [V(80 + dx, 60, { DU: 12 }), V(150 + dx, 300, { DU: 12 })];
+    expect(to(at(0), at(40))).toEqual(['살필 것 0→1 drillV/top Ø12 2개 옮김 40,0 place', '남음 2,2']);
+    expect(to(at(0), at(40).reverse())).toEqual(to(at(0), at(40)));
+  });
+
+  it('깊이가 달라진 무리와 같은 거리만큼 간 가공 둘은 옮긴 것이다', () => {
+    const at = (dx: number, t: number): string[] => [V(80 + dx, 60, { DU: 12 }), V(150 + dx, 300, { DU: 12 }), V(200 + dx, 40, { DU: 8, TI: t }), V(330 + dx, 120, { DU: 8, TI: t }), V(420 + dx, 350, { DU: 8, TI: t })];
+    expect(to(at(0, 13), at(40, 10))).toEqual(['옮김 0→1 drillV/top Ø12 2개 옮김 40,0', '살필 것 0→1 drillV/top Ø8 3개 옮김 40,0 depth 13→10', '남음 3,3']);
+  });
+
+  it('윗면의 세 자리와 함께 간 앞면 구멍은 윗면 가공보다 많아도 옮긴 것이다', () => {
+    const at = (dx: number): string[] => [...[60, 160, 260, 360, 460].map((x) => H('YP', x + dx, 0)), V(80 + dx, 60, { DU: 12 }), V(200 + dx, 300, { DU: 10 }), V(420 + dx, 140, { DU: 6 })];
+    expect(to(at(0), at(40))).toEqual([...['drillH/front Ø8 5개', 'drillV/top Ø12 1개', 'drillV/top Ø10 1개', 'drillV/top Ø6 1개'].map((t) => `옮김 0→1 ${t} 옮김 40,0`), '남음 0,0']);
+  });
+});
+
 describe('다른 판으로 옮긴 가공 — 살필 것과 말하지 않는 것', () => {
   const set = (o: O = {}): string[] => [V(100, 60, { DU: 35, ...o }), V(109.5, 37.5, o), V(109.5, 82.5, o), V(200, 60, o)];
   const to = (after: string[]): Pair[] => [[mpr([own(20), ...set()]), mpr([own(20)])], [mpr([own(21)]), mpr([own(21), ...after])]];
