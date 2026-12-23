@@ -18,7 +18,7 @@
  * 지원하지 않음: PLANE AXIAL(기계 회전축 각)·PROJECTED, OCM(27x)·윤곽 공식 등 다른 윤곽 사이클, 다음 블록 자료가 필요한 FK, PATTERN DEF FRAME·SEL PATTERN 점 표(경고).
  */
 import { affine, affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
-import { COORD_MAX, NcEmitter } from './emitter';
+import { COORD_MAX, NcEmitter, type NcCarry, type NcEnd } from './emitter';
 import { ExprError, TNC_FUNCS, evalMprExpr } from './expr';
 import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, NcWarnings, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
 
@@ -50,6 +50,8 @@ import {
 } from './sl';
 
 export interface HeidenhainOptions {
+  /** 585차: 차례로 돌리는 프로그램 가운데 하나(chain.ts) */
+  carry?: NcCarry;
   name?: string;
   /** 급속 속도(표시 단위/분, 기본 mm 10000 · inch 400) */
   rapidFeed?: number;
@@ -284,6 +286,21 @@ class HRunner extends NcEmitter {
     }
     if (opts.rapidFeed) this.rapidFeed = opts.rapidFeed;
     this.feedMode = 94;
+    const was = opts.carry?.end;
+    if (was) {
+      if (was.inch !== this.displayInch) throw new Error('단위(MM·INCH)가 다른 Heidenhain 프로그램은 차례로 잇지 못합니다.');
+      this.resume(was);
+    }
+  }
+
+  protected override resume(s: NcEnd): void {
+    super.resume(s);
+    // 이름으로 부르는 공구는 프로그램마다 같은 번호로
+    this.toolNames = new Map(s.more as Map<string, number>);
+  }
+
+  protected override leave(): NcEnd {
+    return { ...super.leave(), more: this.toolNames };
   }
 
   /** 이동마다 남기는 모달 상태: 작업 평면·좌표 변환(사이클 번호는 200번대라 남기지 않는다) */
@@ -4934,7 +4951,9 @@ class HRunner extends NcEmitter {
   }
 
   finish(): NcProgram {
-    return this.build({ name: this.o.name ?? (this.name || 'Heidenhain'), format: 'heidenhain', dialect: 'heidenhain', blocks: this.blocks, stock: this.stock });
+    const prog = this.build({ name: this.o.name ?? (this.name || 'Heidenhain'), format: 'heidenhain', dialect: 'heidenhain', blocks: this.blocks, stock: this.stock });
+    if (this.o.carry) this.o.carry.end = this.leave();
+    return prog;
   }
 
 }

@@ -68,10 +68,13 @@ function calls(text: string): string[] {
   return out;
 }
 
+/** UTF-8 BOM을 뗀 글(이은 글의 가운데에는 두지 않는다) */
+export const bodyOf = (b: Uint8Array): Uint8Array => (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? b.subarray(3) : b);
+
 /** 주석 구분 줄(G-code는 괄호, Siemens·Heidenhain은 ;). 주석을 끝내거나 줄을 나누는 글자와 %는 %XX로(되돌리기 — model.ts jobMarkName) */
-function markLine(name: string, semicolon: boolean): string {
+export function markLine(name: string, semicolon: boolean, mark = JOB_FILE_MARK): string {
   const n = name.replace(/^.*[\\/]/, '').replace(/[()\r\n%]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
-  return semicolon ? `; ${JOB_FILE_MARK} ${n}\n` : `(${JOB_FILE_MARK} ${n})\n`;
+  return semicolon ? `; ${mark} ${n}\n` : `(${mark} ${n})\n`;
 }
 
 /**
@@ -122,7 +125,6 @@ export function combineNcJob(files: NcJobFile[], kindOf: (name: string, bytes: U
   const order: string[] = [m.f.name];
   const skipped: string[] = [];
   const enc = new TextEncoder();
-  const body = (b: Uint8Array): Uint8Array => (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? b.subarray(3) : b);
   const push = (b: Uint8Array): void => {
     parts.push(b);
     if (b.length && b[b.length - 1] !== 10) parts.push(enc.encode('\n'));
@@ -135,7 +137,7 @@ export function combineNcJob(files: NcJobFile[], kindOf: (name: string, bytes: U
       return;
     }
     parts.push(enc.encode(markLine(x.f.name, semicolon)));
-    push(body(x.f.bytes));
+    push(bodyOf(x.f.bytes));
     order.push(x.f.name);
   });
   const total = parts.reduce((s, p) => s + p.length, 0);

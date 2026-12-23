@@ -8,6 +8,8 @@
  * 3. 차례 맞춤(`align`): 공통 앞뒤를 자르고, 한 번씩만 나오는 열쇠로 나누고(가장 긴 늘어나는 차례), 작은 자리는 최소 편집(Myers O(ND)).
  * 4. 남은 것끼리 한 번 더 맞춰 자리만 옮긴 이동을 가르고, 맞은 걸음은 이송·회전수·보정·냉각을 견준다.
  * 5. 회전축 각(576차, `turnsOf`): 길은 직선 축만 지나므로 각만 다른 프로그램이 「같음」으로 나왔다 — 절삭 걸음마다(그리고 끝에서) 그때의 각과, 앞 절삭 뒤에 거친 각들을 견준다.
+ * 5-2. 이은 자리(585차, `seamsOf`): 차례로 돌리는 프로그램들을 이은 쪽(chain.ts)에서 프로그램이 바뀌는 곳의 급속만 다른 것은 차이로 세지 않고 따로 적는다 — 분명히 해롭지 않을 때만.
+ * 5-3. 추정 안전 높이(G28·G53)는 프로그램에서 가장 높은 곳 위로 정한 값이라 두 쪽이 다를 수 있다 — 같은 높이로 본다(585차).
  * 6. 길에 들지 않는 줄(`unreadLines`): 그리지 않거나 어림했다고 알린 줄 가운데 한쪽에만 있는 것 — 있으면 부르는 쪽이 「같음」이라고 하지 않는다.
  *
  * 셈의 크기: 이동 수를 n = nA + nB라 하면 점·열쇠 번호 매기기 O(n)(해시), 차례 맞춤 O(n log n)(나누기 한 겹마다 O(n), 겹은 `DEPTH`까지),
@@ -15,7 +17,7 @@
  * 제너레이터가 `CHUNK` 걸음마다 쉬어 부르는 쪽(app/compare-ui.ts)이 화면을 막지 않게 나눠 돌린다.
  */
 import type { NcBentArcs, NcTool, NcWarningItem } from './model';
-import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_CSS, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from './model';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_LENGTH, FLAG_TOOL_TILT, MODAL_CSS, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from './model';
 
 /** 견줄 한쪽(app/protocol.ts NcPayload가 이 꼴이다) */
 interface ComparePath {
@@ -35,12 +37,16 @@ interface ComparePath {
     hNum: Int16Array;
     dNum: Int16Array;
     arc: Int32Array;
+    wcs: Uint8Array;
   };
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   bentArcs?: NcBentArcs;
   /** 회전축 낱말(NcProgram.turns). 양쪽 모두 이렇게 읽었을 때만 견준다 */
   turns?: Float64Array;
   tools: readonly NcTool[];
+  lathe?: boolean;
+  /** 차례로 돌리는 프로그램들을 이었으면 둘째 프로그램부터의 첫 이동(NcProgram.seams) */
+  seams?: readonly number[];
 }
 
 /** 쉬는 걸음(이만큼 돌 때마다 yield) */
@@ -227,11 +233,27 @@ function arcAt(s: ArrayLike<number>, si: number, arcs: ArrayLike<number>, ai: nu
   return rs;
 }
 
-/** 이동 → 걸음 */
-function* pathSteps(p: ComparePath): Generator<void, Steps> {
+/** 점 i(이동 i의 출발)가 추정 안전 높이인가 */
+const isHigh = (f: Uint16Array, n: number, i: number): boolean => (i > 0 && (f[i - 1]! & (FLAG_MACHINE_EST | FLAG_START_EST)) === FLAG_MACHINE_EST) || (i < n && !!(f[i]! & FLAG_START_EST));
+
+/** 밀링 프로그램의 추정 안전 높이(mm — 프로그램에 한 값이다, emitter.ts fixMachine). 없으면 NaN */
+function* safeZ(p: ComparePath): Generator<void, number> {
+  const { count, flags, points } = p.moves;
+  for (let i = 0; !p.lathe && i <= count; i++) {
+    if (!(i % CHUNK)) yield;
+    if (isHigh(flags, count, i)) return points[i * 3 + 2]! * (p.units === 'inch' ? 25.4 : 1);
+  }
+  return NaN;
+}
+
+/** 이동 → 걸음. high = 이 프로그램의 추정 안전 높이와 그 대신 쓸 높이(mm) */
+function* pathSteps(p: ComparePath, high: readonly [number, number] = [NaN, NaN]): Generator<void, Steps> {
   const m = p.moves;
   const mm = p.units === 'inch' ? 25.4 : 1;
-  const at = (i: number, k: number): number => m.points[i * 3 + k]! * mm;
+  const at = (i: number, k: number): number => {
+    const v = m.points[i * 3 + k]! * mm;
+    return k === 2 && v === high[0] && isHigh(m.flags, m.count, i) ? high[1] : v;
+  };
   let cap = Math.max(16, m.count);
   const s: Steps = { n: 0, first: new Int32Array(cap), last: new Int32Array(cap), cut: new Uint8Array(cap), ends: new Float64Array(cap * 6), arc: new Int32Array(cap), arcs: new Float64Array(ARC_ROW * 256), length: new Float64Array(cap) };
   let arcN = 0;
@@ -636,6 +658,8 @@ export const DIFF_LENGTH = 8;
 export const DIFF_COOLANT = 16;
 /** 회전축 각(576차) */
 export const DIFF_TURN = 32;
+/** 작업 좌표계(585차 — 원점 값은 기계에 있어 그림은 같아도 다른 자리를 깎는다) */
+export const DIFF_WCS = 64;
 
 /** 차이 하나의 칸: 종류(ONLY·MOVED·CHANGED), A 걸음 [a0, a1), B 걸음 [b0, b1), 그 안 A·B의 걸음 수, 다른 값, 그 값을 처음 본 이동(A·B) */
 export const PLACE_ROW = 10;
@@ -661,6 +685,8 @@ export interface PathCompare {
   changed: number;
   removedLength: number;
   addedLength: number;
+  /** 이은 자리(585차)에서 다르지만 세지 않은 급속: [A 걸음 a0, a1, B 걸음 b0, b1]을 이어 적음 */
+  seams: number[];
   /** 다른 공구(한쪽에만 있거나 지름·이송 길이·절삭 범위가 다름) */
   tools: ToolDiff[];
   /** 끝점 허용치(mm) */
@@ -675,12 +701,67 @@ export interface PathCompare {
 /** 공구의 열쇠: 이름만 있는 공구(Heidenhain·Siemens의 100000번부터 — 나온 차례로 매긴 번호)는 이름 */
 const toolKey = (t: NcTool): string => (t.number >= 100000 && t.name ? `"${t.name}"` : `T${t.number}`);
 
+/**
+ * 585차: 차례로 이은 프로그램들(p)의 이은 자리마다, 앞뒤 절삭은 둘 다 저쪽(q)과 짝인데 그 사이의 급속이 다른 것 가운데 분명히 해롭지 않은 것: [p 걸음 i0, i1, q 걸음 j0, j1].
+ * 나눈 프로그램은 저마다 끝에서 물러나고 처음에 다시 내려오므로(G28 · G0 Z50 · X·Y로 비키기), 합치면서 그 되풀이를 덜어도 가공은 같다. 다만 덜다가 낮은 높이로 건너가게 되면 부딪칠 수 있어
+ * 저쪽이 옆으로 움직이는 높이가 이쪽보다 낮으면 보통 차이로 둔다(정한 것):
+ * - 이쪽도 보통 높이로 건너가면 그 높이보다 낮지 않아야 한다
+ * - 이쪽이 기계 원점 쪽으로 물러나 건너가면(추정 안전 높이) 이은 자리에 적은 가장 높은 Z까지는 된다. 그 Z가 다음 절삭을 시작하는 높이보다 높을 때만(접근 높이가 따로 없으면 그 원점 높이여야 한다)
+ * 선반과, 회전축이나 기울인 평면으로 좌표가 달라진 자리, 회전축 각이 바뀌는 자리는 보지 않는다(모두 보통 차이)
+ */
+function seamsOf([p, q]: readonly [ComparePath, ComparePath], [s, t]: readonly [Steps, Steps], match: Int32Array, tol: number): number[][] {
+  const out: number[][] = [];
+  if (!p.seams || p.lathe || q.lathe) return out;
+  let i = 0;
+  let last = -1;
+  for (const seam of p.seams) {
+    while (i < s.n && s.first[i]! < seam) i++;
+    let [i0, i1] = [i - 1, i];
+    while (i0 >= 0 && !s.cut[i0]) i0--;
+    while (i1 < s.n && !s.cut[i1]) i1++;
+    // 절삭이 없는 프로그램이 끼면 같은 자리를 두 번 만난다
+    if (i0 < 0 || i1 >= s.n || i0 === last) continue;
+    last = i0;
+    const [j0, j1] = [match[i0]!, match[i1]!];
+    if (j0 < 0 || j1 <= j0) continue;
+    /** 급속뿐인가, 옆으로 움직이는 가장 낮은 높이, 적은 Z 가운데 가장 높은 것, 추정 높이로 건너가는가 */
+    const look = (c: ComparePath, u: Steps, from: number, to: number): { ok: boolean; low: number; top: number; high: boolean } => {
+      const r = { ok: !u.turn || u.turn[from - 1] === u.turn[to], low: Infinity, top: -Infinity, high: false };
+      const f = c.moves.flags;
+      for (let k = from; k < to && r.ok; k++) {
+        const e = k * 6;
+        const [x, y] = [isHigh(f, c.moves.count, u.first[k]!), isHigh(f, c.moves.count, u.last[k]! + 1)];
+        r.ok = !u.cut[k] && !(f[u.first[k]!]! & (FLAG_TOOL_TILT | FLAG_OFF_WORK));
+        const [z0, z1] = [u.ends[e + 2]!, u.ends[e + 5]!];
+        // 적은 Z는 이동마다 본다: 걸음은 한 직선으로 이어진 급속(원점 쪽 → Z50 → Z2)을 하나로 묶는다
+        for (let m = u.first[k]!; m <= u.last[k]! + 1; m++) if (!isHigh(f, c.moves.count, m)) r.top = Math.max(r.top, c.moves.points[m * 3 + 2]! * (c.units === 'inch' ? 25.4 : 1));
+        if (Math.hypot(u.ends[e + 3]! - u.ends[e]!, u.ends[e + 4]! - u.ends[e + 1]!) <= tol) continue;
+        const z = Math.min(z0, z1);
+        if (z < r.low) (r.low = z), (r.high = z0 <= z1 ? x : y);
+      }
+      return r;
+    };
+    if (i1 - i0 === j1 - j0 && Array.from({ length: i1 - i0 - 1 }, (_, k) => match[i0 + 1 + k]).every((v, k) => v === j0 + 1 + k)) continue;
+    const [own, other] = [look(p, s, i0 + 1, i1), look(q, t, j0 + 1, j1)];
+    if (!own.ok || !other.ok) continue;
+    const floor = own.high && own.top > s.ends[i1 * 6 + 2]! + tol ? Math.min(own.low, own.top) : own.low;
+    // 이쪽이 옆으로 움직이지 않으면(같은 X·Y에서 잇는다) 저쪽도 옆으로 움직이지 않아야 한다
+    if (other.low < (floor === Infinity ? Infinity : floor - tol)) continue;
+    out.push([i0 + 1, i1, j0 + 1, j1]);
+  }
+  return out;
+}
+
 /** 두 프로그램을 견준다. 나눠 돌리는 제너레이터 — 다 돌면 결과 */
 export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void, PathCompare> {
   const tol = pa.units === pb.units ? POINT_TOL : MIXED_TOL;
   const arcTol = Math.max(ARC_TOL, tol);
-  const a = yield* pathSteps(pa);
-  const b = yield* pathSteps(pb);
+  // 추정 안전 높이는 둘 가운데 높은 것으로 — 낮은 것으로 맞추면 다른 쪽에서 적은 Z가 그보다 높을 수 있다(한쪽에라도 없으면 그대로 둔다)
+  const [za, zb] = [yield* safeZ(pa), yield* safeZ(pb)];
+  const high = Math.max(za, zb);
+  const lift = (z: number): [number, number] | undefined => (Number.isNaN(high) ? undefined : [z, high]);
+  const a = yield* pathSteps(pa, lift(za));
+  const b = yield* pathSteps(pb, lift(zb));
   const points = new Points(tol);
   const mids = new Points(arcTol);
   const keys = new Keys();
@@ -733,6 +814,19 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
 
   const back = new Int32Array(b.n).fill(-1);
   for (let i = 0; i < a.n; i++) if (match[i]! >= 0) back[match[i]!] = i;
+  // 견준 뒤에는 연 문서의 높이로 되돌린다(덧그리는 길이 문서의 길과 같은 높이에 있게)
+  if (high > za)
+    for (const s of [a, b])
+      for (let i = 2; i < s.n * 6; i += 3) {
+        if (!((i - 2) % (CHUNK * 3))) yield;
+        if (s.ends[i] === high) s.ends[i] = za;
+      }
+  const seams = [...seamsOf([pa, pb], [a, b], match, tol), ...seamsOf([pb, pa], [b, a], back, tol).map((r) => [r[2]!, r[3]!, r[0]!, r[1]!])];
+  const calm = [new Uint8Array(a.n), new Uint8Array(b.n)] as const;
+  for (const r of seams) {
+    calm[0].fill(1, r[0], r[1]);
+    calm[1].fill(1, r[2], r[3]);
+  }
   // 남은 것끼리 한 번 더: 같은 길인데 차례만 다른 이동
   const again = new Int32Array(a.n).fill(-1);
   yield* align(
@@ -740,19 +834,20 @@ export function* comparePaths(pa: ComparePath, pb: ComparePath): Generator<void,
     kb,
     keys.n,
     again,
-    seats(a.n, (i) => match[i]! < 0),
-    seats(b.n, (j) => back[j]! < 0),
+    seats(a.n, (i) => match[i]! < 0 && !calm[0][i]),
+    seats(b.n, (j) => back[j]! < 0 && !calm[1][j]),
   );
   const stateA = new Uint8Array(a.n);
   const stateB = new Uint8Array(b.n).fill(ONLY);
   for (let i = 0; i < a.n; i++) {
     if (match[i]! >= 0) stateB[match[i]!] = SAME;
     else if (again[i]! >= 0) stateA[i] = stateB[again[i]!] = MOVED;
-    else stateA[i] = ONLY;
+    else stateA[i] = calm[0][i] ? SAME : ONLY;
   }
+  for (let j = 0; j < b.n; j++) if (calm[1][j]) stateB[j] = SAME;
   yield;
 
-  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, tools: toolDiffs(pa, pb), tol, angles, dirs, via, axes };
+  const res: PathCompare = { a, b, stateA, stateB, count: 0, places: new Int32Array(PLACE_ROW * 64), removed: 0, added: 0, moved: 0, changed: 0, removedLength: 0, addedLength: 0, seams: seams.flat(), tools: toolDiffs(pa, pb), tol, angles, dirs, via, axes };
   const add = (r: readonly number[]): number => {
     const at = res.count++ * PLACE_ROW;
     if (at + PLACE_ROW > res.places.length) {
@@ -895,6 +990,8 @@ function attributes(pa: ComparePath, pb: ComparePath): (a: Steps, i: number, b: 
     if ((u ^ v) & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT) || (numbers && u & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT) && ma.dNum[x] !== mb.dNum[y])) r |= DIFF_COMP;
     if (numbers && ((u ^ v) & FLAG_TOOL_LENGTH || (u & FLAG_TOOL_LENGTH && ma.hNum[x] !== mb.hNum[y]))) r |= DIFF_LENGTH;
     if ((u ^ v) & FLAG_COOLANT) r |= DIFF_COOLANT;
+    // 255 = 기계 좌표(G53)로 간 이동
+    if (numbers && ma.wcs[x] !== mb.wcs[y] && ma.wcs[x] !== 255 && mb.wcs[y] !== 255) r |= DIFF_WCS;
     return r;
   };
   /** 이동 x가 걸음에서 차지하는 길이(움직이지 않으면 0) */
@@ -951,6 +1048,7 @@ function signature(pa: ComparePath, pb: ComparePath, [bits, x, y]: readonly numb
       bits! & DIFF_COMP ? `${m.flags[i]! & 3}|${m.dNum[i]}` : '',
       bits! & DIFF_LENGTH ? `${m.flags[i]! & FLAG_TOOL_LENGTH}|${m.hNum[i]}` : '',
       bits! & DIFF_COOLANT ? m.flags[i]! & FLAG_COOLANT : '',
+      bits! & DIFF_WCS ? m.wcs[i] : '',
     ].join(',');
   return `${bits};${of(pa.moves, x!)};${of(pb.moves, y!)}`;
 }
@@ -986,21 +1084,27 @@ export function plainLine(text: string): string {
 
 /** 해석이 「회전축은 무시함」이라고 알린 줄은 각을 따로 견주므로 뺀다 */
 const TURN_NOTE = '회전축(A·B·C)은 무시함';
+/**
+ * 585차: 나눈 프로그램이 머리와 꼬리마다 되풀이하는 것에 대한 알림(`G28`의 추정 높이, 원점 값을 모르는 `G55`) — 길과 좌표계 번호로 따로 견주므로,
+ * 저쪽에도 같은 알림이 있으면 줄 수는 보지 않는다. 읽지 못한 부르기 같은 그 밖의 알림은 이은 것끼리도 줄마다 센다
+ */
+const HEAD_NOTE = /기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라|오프셋 값을 몰라/;
 /** 577차: LN 줄은 끝점·공구 방향을 따로 견주므로 남은 법선(NX NY NZ)만 글로 견준다 */
 const LN_LINE = /^\s*\d*\s*LN\b/i;
 const normals = (t: string): string => (t.match(/\bN[XYZ]\s*[-+\dQ.]+/gi) ?? []).join(' ');
 
 /**
  * 576차: 그리지 않거나 어림했다고 해석이 알린 줄 가운데 한쪽에만 있는 것(plainLine으로 견주어, 같은 글이 여러 줄이면 줄 수까지). 길에 들지 않아 「같음」으로 보이던 차이다.
- * line(side, l) = 그 줄의 글. 줄이 없는 알림(파일 전체에 대한 것)은 보지 않는다. 알린 줄 수 w에 대해 O(w)
+ * chained = 한쪽이라도 차례로 이은 프로그램들인가(HEAD_NOTE). line(side, l) = 그 줄의 글. 줄이 없는 알림(파일 전체에 대한 것)은 보지 않는다. 알린 줄 수 w에 대해 O(w)
  */
-export function* unreadLines(warn: readonly [readonly NcWarningItem[], readonly NcWarningItem[]], line: (side: 0 | 1, l: number) => string): Generator<void, [number[], number[]]> {
+export function* unreadLines(warn: readonly [readonly NcWarningItem[], readonly NcWarningItem[]], line: (side: 0 | 1, l: number) => string, chained = false): Generator<void, [number[], number[]]> {
+  const known = warn.map((l) => new Set(chained ? l.map((w) => w.text) : []));
   const count = new Map<string, number>();
   const texts: [number, string][][] = [[], []];
   let n = 0;
   for (const side of [0, 1] as const) {
     const lines = new Set<number>();
-    for (const w of warn[side]) if (w.text !== TURN_NOTE) for (const l of w.lines) lines.add(l);
+    for (const w of warn[side]) if (w.text !== TURN_NOTE && !(known[1 - side]!.has(w.text) && HEAD_NOTE.test(w.text))) for (const l of w.lines) lines.add(l);
     for (const l of [...lines].sort((x, y) => x - y)) {
       if (!(++n % 1024)) yield;
       const s = line(side, l);

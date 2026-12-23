@@ -52,6 +52,9 @@ export const FLAG_OFF_WORK = 2048;
  * G-code는 "(OPENCAD-JOB-FILE 이름)", Siemens·Heidenhain은 "; OPENCAD-JOB-FILE 이름" 꼴 주석 줄이다
  */
 export const JOB_FILE_MARK = 'OPENCAD-JOB-FILE';
+/** 585차: 차례로 돌리는 프로그램들을 이은 글(chain.ts)에서 다음 프로그램이 시작하는 줄의 표지와, 그런 글임을 알리는 마지막 줄의 표지(첫 프로그램의 이름) */
+export const JOB_NEXT_MARK = 'OPENCAD-JOB-NEXT';
+export const JOB_CHAIN_MARK = 'OPENCAD-JOB-CHAIN';
 /**
  * 520차: 표지 줄에 적은 이름 → 파일 이름(job.ts markLine이 괄호·줄 바꿈·%를 %XX로 적는다). 전에는 그 글자를 「_」로 바꿔 적어, 다시 이을 때 「O1001 (1).nc」가 「O1001 _1_.nc」가 되어
  * 그 파일을 주 프로그램으로 고를 수 없었고 같은 이름을 다시 더하면 바꾸지 않고 하나 더 이었다. 우리가 적는 다섯 글자만 되돌린다(그 밖의 %는 이름 그대로)
@@ -445,6 +448,8 @@ export interface NcProgram {
   dirs?: NcDirs;
   /** 582차: 이동마다의 면(faces.ts) — 공구가 기울거나 좌표가 공작물의 것이 아닌 이동이 하나라도 있을 때만 */
   faces?: NcFaces;
+  /** 585차: 차례로 돌리는 프로그램들을 이었으면(chain.ts) 둘째 프로그램부터 저마다의 첫 이동 번호 */
+  seams?: number[];
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */

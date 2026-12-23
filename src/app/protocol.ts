@@ -52,6 +52,8 @@ export interface NcJobInfo {
   files: string[];
   starts: number[];
   skipped: string[];
+  /** 585차: 차례로 돌리는 프로그램들을 이은 글(chain.ts)이면 새 프로그램이 시작하는 파일의 차례. 주 프로그램이 나머지를 부르는 작업이면 없음 */
+  chain?: number[];
 }
 
 export interface ParseRequest {
@@ -103,6 +105,8 @@ export interface NcPayload {
   hLengths?: number[];
   /** 회전축 낱말(model.ts NcProgram.turns — NcOpenOptions.turns로 읽을 때만) */
   turns?: Float64Array;
+  /** 차례로 이은 프로그램이면 둘째부터의 첫 이동(model.ts NcProgram.seams) */
+  seams?: number[];
   /** 공구 방향 벡터가 있을 때만(model.ts NcProgram.dirs) */
   dirs?: NcDirs;
   /** 똑바로 서지 않은 이동이 있을 때만(model.ts NcProgram.faces) */

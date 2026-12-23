@@ -11,7 +11,9 @@ import type { NcProgram } from './model';
 import { looksLikeMpr, parseMpr, type MprOptions, type MprPart } from './mpr';
 import { mprToScene, ncToScene, type MprSceneOptions, type NcSceneOptions } from './scene';
 import { GCODE_EXTENSIONS, HEIDENHAIN_EXTENSIONS, MPR_EXTENSIONS, PGI_EXTENSIONS, type PanelFileKind } from './extensions';
-import { detectionHead, makeSource } from './text';
+import { detectionHead, makeSource, type NcSource } from './text';
+import { chainBytes, chainOf, parseChain } from './chain';
+import type { NcCarry } from './emitter';
 import { combineNcJob, type NcJob, type NcJobFile } from './job';
 import { looksLikeKdtXml, looksLikePgi, parseKdtXml, parsePgi, type PanelReadOptions } from './wangs';
 
@@ -26,6 +28,7 @@ export { parseXml, xmlRootName, type XmlElement } from './xml';
 export { ncToScene, mprToScene, toolColors, type NcSceneOptions, type NcCompRunMeta, type MprSceneOptions, type PanelSnapTable } from './scene';
 export { makeSource, sourceLine, splitLines, type NcSource } from './text';
 export { evalMprExpr } from './expr';
+export { chainOf, type ChainFiles } from './chain';
 export { combineNcJob, splitNcJob, type NcJob, type NcJobFile } from './job';
 
 export type NcFileKind = 'gcode' | 'heidenhain' | PanelFileKind;
@@ -65,6 +68,9 @@ export function combineNcFiles(files: NcJobFile[], main?: string): NcJob {
   return combineNcJob(files, detectNcFormat, main);
 }
 
+/** 585차: 차례로 돌리는 프로그램들을 글 하나로 잇는다(chain.ts). parts = 프로그램마다 [주 프로그램, 그것이 부르는 파일 …] */
+export const chainNcFiles = (parts: readonly (readonly NcJobFile[])[]): Uint8Array => chainBytes(parts, detectNcFormat);
+
 export type NcParsed = { kind: 'gcode' | 'heidenhain'; program: NcProgram } | { kind: PanelFileKind; part: MprPart };
 
 export interface NcParseOptions {
@@ -86,8 +92,11 @@ export function parseNcFile(name: string, data: Uint8Array | ArrayBuffer | strin
   if (kind === 'pgi') return { kind, part: parsePgi(bytes, { name: base, ...opts.panel }) };
   if (kind === 'xml') return { kind, part: parseKdtXml(bytes, { name: base, ...opts.panel }) };
   const src = makeSource(bytes);
-  if (kind === 'heidenhain') return { kind, program: parseHeidenhain(src, { name: base, ...opts.heidenhain }) };
-  return { kind: 'gcode', program: parseGcode(src, { name: base, ...opts.gcode }) };
+  const read = (part: NcSource, carry?: NcCarry): NcProgram =>
+    kind === 'heidenhain' ? parseHeidenhain(part, { name: base, ...opts.heidenhain, ...(carry ? { carry } : {}) }) : parseGcode(part, { name: base, ...opts.gcode, ...(carry ? { carry } : {}) });
+  // 585차: 차례로 이은 글이면 프로그램마다 읽어 잇는다
+  const chain = chainOf(src);
+  return { kind: kind === 'heidenhain' ? kind : 'gcode', program: chain ? parseChain(src, chain, read) : read(src) };
 }
 
 /** 해석 결과를 장면으로 */

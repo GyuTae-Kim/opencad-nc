@@ -215,7 +215,9 @@ describe('583차 폴더째 견주기의 짝', () => {
       const [before, after] = [pickedFolder(folder(`v${n}`, old, junk)), pickedFolder(folder(`v${n} neu`, now, junk.slice(2)))];
       reads.clear();
       const got = (await pairSides(before, after, true, () => true))!;
-      expect([before.folder, before.files.length, before.other, after.files.length, after.other, new Set(reads.values())]).toEqual([[`v${n}`], old.length, 3, now.length, 1, new Set([1])]);
+      expect([before.folder, before.files.length, before.other, after.files.length, after.other]).toEqual([[`v${n}`], old.length, 3, now.length, 1]);
+      // 파일마다 한 번, 나눈 것과 합친 것의 후보만 한 번 더(585차)
+      expect([reads.size, [...reads.values()].filter((k) => k > 2)]).toEqual([old.length + now.length, []]);
       const has = new Map(got.pairs.map(([i, j]) => [before.files[i]!.path!, after.files[j]!.path!]));
       for (const s of old) if (has.get(s.path) !== want.get(s.path) && (!has.has(s.path) || has.get(s.path) !== may.get(s.path))) wrong.push(`${n}: ${s.path} → ${has.get(s.path)} (바람 ${want.get(s.path)}) ${got.renamed.find((r) => r.a.path === s.path)?.text ?? ''}`);
       // 짝과 짝이 없는 것을 더하면 모든 파일이고, 이름이나 폴더가 바뀐 짝은 모두 적는다

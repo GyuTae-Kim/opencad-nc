@@ -221,6 +221,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],
   // 584차: 짝 고치기 고르기 셋(보이는 줄 이름과 같은 글)
   ['src/app/compare-set.ts', "h('select', { class: 'select', 'aria-label': label })", 1, '#7'],
+  // 585차: 차례로 이을 프로그램의 목록과 줄마다의 「빼기」(이름에 보이는 글이 든다)
+  ['src/app/compare-set.ts', "h('ol', { class: 'warn-list job-files', role: 'list', 'aria-label'", 1, '돌리는 차례의 목록(누를 칸 아님)'],
+  ['src/app/compare-set.ts', "off.setAttribute('aria-label', `${fmtInt(n + 1)}번째 빼기`)", 1, '「N번째 빼기」 — 보이는 글 「빼기」가 이름 끝에 그대로'],
   ['src/app/sim.ts', "{ 'aria-label': mixText([{ file: named }", 1, '#9'],
   ['src/app/sim.ts', "'aria-label': label, html: `${icon(ic)}${text", 1, '#5'],
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '따라가기 막대(보이는 글 없음)'],

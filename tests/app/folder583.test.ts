@@ -522,6 +522,123 @@ describe('584차 짝 고치기', () => {
   });
 });
 
+describe('585차 나눈 프로그램과 합친 프로그램', () => {
+  const HEAD = ['G21 G90 G17', 'T1 M6', 'S900 M3', 'G54 G0 X0 Y0', 'G43 H1 Z50.'];
+  const cut = (y: number): string[] => ['G0 Z2.', `X1. Y${y}.`, 'G1 Z-2. F100', `X40. Y${y + 1}.`, `X42. Y${y + 6}.`, `X3. Y${y + 7}.`, 'G0 Z50.'];
+  const nc = (o: number, ...l: string[]): string => ['%', `O${o}`, ...HEAD, ...l, 'G91 G28 Z0', 'M30', '%', ''].join('\n');
+  const PARTS: Files = { 'OP10.nc': nc(10, ...cut(10)), 'OP20.nc': nc(20, ...cut(30)), 'OP30.nc': nc(30, ...cut(50)) };
+  const ALL = 'OP10.nc + OP20.nc + OP30.nc';
+  // 이은 짝을 열 때 앱이 새로 만드는 File: jsdom에는 읽는 함수가 없다
+  const had = Object.getOwnPropertyDescriptor(File.prototype, 'arrayBuffer');
+  beforeEach(() => {
+    Object.defineProperty(File.prototype, 'arrayBuffer', {
+      configurable: true,
+      value(this: File) {
+        return new Promise((ok) => {
+          const f = new FileReader();
+          f.onload = () => ok(f.result);
+          f.readAsArrayBuffer(this);
+        });
+      },
+    });
+  });
+  afterEach(() => {
+    if (had) Object.defineProperty(File.prototype, 'arrayBuffer', had);
+    else delete (File.prototype as Partial<File>).arrayBuffer;
+  });
+  const merged = (...ys: number[]): string => nc(1, ...ys.flatMap(cut));
+  const list = (label: string): HTMLSelectElement | null => body().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  const options = (label: string): string[] => [...(list(label)?.options ?? [])].map((o) => o.textContent!);
+  const order = (): string[] => [...body().querySelectorAll('ol li .msg')].map((e) => e.textContent!);
+  const press = (label: string): void => {
+    button(label)!.focus();
+    button(label)!.click();
+  };
+  const open2 = async (a: Files, b: Files): Promise<NcViewerApp> => {
+    const app = await start();
+    drop(entryOf('v1', treeOf(a), 1000), entryOf('v2', treeOf(b), 2000));
+    await until(() => status().startsWith('다른'));
+    return app;
+  };
+
+  it('합치다 빠뜨린 가공을 저절로 찾는다: 한 줄로 적고, 눌러 열면 공정마다의 차이와 세지 않은 이은 자리가 있다', async () => {
+    const app = await open2({ ...PARTS, 'same.nc': prog(1, 90) }, { 'ALL.nc': merged(10, 30, 50), 'same.nc': prog(1, 90) });
+    expect([status(), rowsOf('차례로 이어 견준 프로그램'), rowsOf('짝이 없는 파일')]).toEqual(['다른 프로그램 0개 · 같은 프로그램 2개', [`${ALL} → ALL.nc같음 · 세지 않은 이은 자리 2곳`], undefined]);
+    // 공정 하나가 통째로 없으면 나머지를 잇고, 그 프로그램은 짝이 없는 파일로 남는다
+    choose('바뀐 뒤 폴더 고르기', picked('v3', { 'ALL.nc': merged(10, 50), 'same.nc': prog(1, 90) }));
+    await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 2개 · 짝이 없는 파일 1개');
+    expect([rowsOf('차례로 이어 견준 프로그램'), rowsOf('짝이 없는 파일')]).toEqual([['OP10.nc + OP30.nc → ALL.nc같음 · 세지 않은 이은 자리 1곳'], ['바꾸기 전에만 OP20.nc']]);
+    choose('바뀐 뒤 폴더 고르기', picked('v4', { 'ALL.nc': merged(10, 30, 50).replace('X42. Y36.\n', '').replace('G54', 'G55'), 'same.nc': prog(1, 90) }));
+    await until(() => status() === '다른 프로그램 1개 · 같은 프로그램 1개');
+    expect([rowsOf('차례로 이어 견준 프로그램')!.length, rowsOf('다른 프로그램')]).toEqual([1, undefined]);
+    [...body().querySelectorAll<HTMLButtonElement>('.warn-item')].find((b) => b.textContent!.startsWith(ALL))!.click();
+    await until(() => app.doc!.name === ALL && status().startsWith('차이'));
+    const files = rowsOf('파일')!;
+    expect([files.length, /^OP10\.nc 값만 바뀐 이동 \d+$/.test(files[0]!), /^OP20\.nc 빠진 이동 \d+/.test(files[1]!), files[3]!.startsWith('ALL.nc 더해진 이동')]).toEqual([4, true, true, true]);
+    expect([rowsOf('값만 바뀐 이동'), body().textContent!.includes('G54 → G55'), hints().some((t) => t.startsWith('나눈 프로그램은 앞 프로그램이 끝난 자리와'))]).toEqual([undefined, true, true]);
+    // 문서는 이은 것으로 읽힌다: 파일마다의 차례, 줄 이름은 저마다의 글의 줄
+    expect(app.doc!.job).toMatchObject({ files: ['OP10.nc', 'OP20.nc', 'OP30.nc'], chain: [0, 1, 2] });
+    window.opencadApp!.setPanelTab('info');
+    const job = [...body().querySelectorAll('.job-files li')].map((e) => [...e.querySelectorAll('span')].map((x) => x.textContent).join(' '));
+    expect([job, list('주 프로그램'), button('파일 더하기')]).toEqual([['1번째 프로그램 OP10.nc', '2번째 프로그램 OP20.nc', '3번째 프로그램 OP30.nc'], null, undefined]);
+    expect(await app.addFiles([fileOf('x.nc', prog(5, 5))])).toBe(false);
+    expect([app.doc!.name, app.doc!.job!.files.length]).toEqual([ALL, 3]);
+  });
+
+  it('직접 잇기: 차례에 더하고 빼며 고르고, 다시 고르기·앞뒤 바꾸기·끊기에도 남는다', async () => {
+    // 줄이 서로 달라 저절로는 잇지 않는다
+    const far = nc(1, ...[100, 200, 300].flatMap(cut));
+    await open2(PARTS, { 'ALL.nc': far });
+    expect([rowsOf('차례로 이어 견준 프로그램'), rowsOf('짝이 없는 파일')]).toEqual([undefined, ['바꾸기 전에만 OP10.nc, OP20.nc, OP30.nc', '바뀐 뒤에만 ALL.nc']]);
+    const joins = (): HTMLButtonElement[] => [...body().querySelectorAll('button')].filter((b) => b.textContent === '차례에 더하기');
+    // 여럿인 쪽에만 있다
+    expect(joins()).toHaveLength(1);
+    list('바꾸기 전 파일')!.selectedIndex = 1;
+    joins()[0]!.click();
+    joins()[0]!.click();
+    joins()[0]!.click();
+    expect([order(), options('바꾸기 전 파일'), joins()[0]!.disabled, document.activeElement!.getAttribute('aria-label')]).toEqual([['OP20.nc', 'OP30.nc', 'OP10.nc'], [], true, '1번째 빼기']);
+    // 앞의 둘을 빼고 차례대로 다시. 초점은 다음 빼기로
+    const drops = (): HTMLButtonElement[] => [...body().querySelectorAll<HTMLButtonElement>('ol button')];
+    drops()[0]!.click();
+    expect(document.activeElement).toBe(drops()[0]);
+    drops()[0]!.click();
+    joins()[0]!.click();
+    joins()[0]!.click();
+    expect(order()).toEqual(['OP10.nc', 'OP20.nc', 'OP30.nc']);
+    // 다른 탭에 다녀와도 고르던 차례가 남는다
+    window.opencadApp!.setPanelTab('info');
+    window.opencadApp!.setPanelTab('cmp');
+    expect(order()).toHaveLength(3);
+    press('짝으로 잇기');
+    await until(() => status() === '다른 프로그램 1개 · 같은 프로그램 0개');
+    expect([rowsOf('짝이 없는 파일'), options('지은 짝')]).toEqual([undefined, [`${ALL} → ALL.nc`]]);
+    button('앞뒤 바꾸기')!.click();
+    await until(() => rowsOf('차례로 이어 견준 프로그램')?.[0]?.startsWith('ALL.nc → OP10'));
+    button('앞뒤 바꾸기')!.click();
+    await until(() => rowsOf('차례로 이어 견준 프로그램')?.[0]?.startsWith('OP10.nc +'));
+    choose('바뀐 뒤 폴더 고르기', picked('v3', { 'ALL.nc': merged(10, 30, 50) }));
+    await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 1개');
+    press('짝 끊기');
+    await until(() => status().includes('짝이 없는 파일 4개'));
+    press('고친 짝 모두 되돌리기');
+    await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 1개');
+  });
+
+  it('독립한 프로그램 여럿을 함께 연 작업에 합친 파일 하나를 고르면 이어서 견주고, 합친 것이 아니면 전처럼 그 파일과 견준다', async () => {
+    for (const [text, joined] of [[merged(10, 30, 50), true], [prog(7, 77), false]] as const) {
+      const app = await start();
+      await app.openFiles(Object.entries(PARTS).map(([n, t]) => fileOf(n, t)));
+      app.togglePanel(true);
+      window.opencadApp!.setPanelTab('info');
+      await until(() => button('다른 프로그램과 견주기…') ?? button('다른 프로그램과 견주기'));
+      choose(button('다른 프로그램과 견주기…') ? '다른 프로그램과 견주기…' : '다른 프로그램과 견주기', [fileOf('ALL.nc', text)]);
+      await until(() => /^(?:다른|차이|읽은)/.test(status()));
+      expect([joined, rowsOf('차례로 이어 견준 프로그램')?.length, body().textContent!.includes('견준 파일')]).toEqual([joined, joined ? 1 : undefined, !joined]);
+    }
+  });
+});
+
 describe('584차 내용이 없는 판재', () => {
   it('읽을 가공도 판 크기도 없는 파일 둘은 「같은 판」이 아니라 견주지 못한 파일이다. 한쪽만 비었거나 판만 있으면 전처럼 견준다', async () => {
     await start();

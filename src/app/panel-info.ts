@@ -610,12 +610,13 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
   main.addEventListener('change', () => p.host.reparse({ ...d.ncOptions, jobMain: main.value }));
   // 306차(WCAG 1.3.1): 글머리표를 지운 목록(styles.css list-style: none)은 WebKit(Safari·VoiceOver)이 목록 뜻을 빼 몇 파일인지·몇째인지 듣지 못했다 — role=list를 밝힌다(모양 그대로)
   const list = h('ul', { class: 'warn-list job-files', role: 'list' });
+  const heads = new Map(job.chain?.map((k, n) => [k, n + 1]));
   job.files.forEach((f, k) => {
     const line = job.starts[k] ?? -1;
     const b = h(
       'button',
       { class: 'warn-item', type: 'button', title: '누르면 코드 탭에서 이 파일이 시작하는 줄로', disabled: line < 0 },
-      h('span', { class: 'ln' }, k === 0 ? '주 프로그램' : '함께 연 파일'),
+      h('span', { class: 'ln' }, heads.has(k) ? `${fmtInt(heads.get(k)!)}번째 프로그램` : k === 0 ? '주 프로그램' : '함께 연 파일'),
       h('span', { class: 'msg', translate: 'no' }, f),
     );
     b.addEventListener('click', () => {
@@ -625,6 +626,8 @@ function jobGroup(p: InfoPanel, d: NcDoc, job: NcJobInfo): HTMLElement {
     });
     list.append(h('li', {}, b));
   });
+  // 585차: 차례로 이은 프로그램은 주 프로그램을 바꾸거나 파일을 더하지 못한다(견주기에서 차례를 고쳐 다시 잇는다)
+  if (job.chain) return group(`작업 파일 ${fmtInt(job.files.length)}개`, h('p', { class: 'hint' }, '프로그램을 돌리는 차례대로 이어 읽은 것입니다.'), list);
   const add = h('button', { class: 'btn small', type: 'button', title: '부프로그램 파일을 골라 이 작업에 더합니다(같은 이름은 바꿉니다)' }, '파일 더하기');
   add.addEventListener('click', () => p.host.chooseFile(true));
   const missing = d.nc?.notices?.find((n) => n.kind === 'missing-program')?.programs ?? [];
