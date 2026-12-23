@@ -24,7 +24,7 @@ import { shapeSetup, type ShapeDoc, type ShapeReady } from './shape-setup';
 
 const SHAPE_GROUP = '깎은 모양 견주기';
 /** 두 쪽의 이동이 이보다 많으면 저절로 셈하지 않고 누를 때 셈한다(막지 않는다) */
-const AUTO_MOVES = 1_000_000;
+const AUTO_MOVES = 300_000;
 
 /** 견주기 틀(compare-ui.ts)이 해 주는 것 */
 interface ShapeHooks {

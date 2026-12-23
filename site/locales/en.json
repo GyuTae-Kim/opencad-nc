@@ -943,7 +943,7 @@
   "지름을 몰라 기본값({0})으로 깎은 공구: {1}": "Unknown diameter, cut with the default ({0}): {1}",
   "지름을 적지 않아 다른 쪽 파일의 지름으로 깎은 공구: {0}": "No diameter given, cut with the diameter from the other file: {0}",
   "날 끝 모양을 몰라 평 엔드밀로 깎은 공구: {0}": "Unknown tip shape, cut as a flat end mill: {0}",
-  "파일마다 지름이 달라 깎기 탭의 값을 연 문서에만 쓴 공구: {0}": "The files give different diameters, so the “Simulate” tab value was used only for the open document: {0}",
+  "파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: {0}": "The files give different tools for this number, so the “Simulate” tab value was used only for the open document: {0}",
   "고른 면 밖에서 깎거나 방향을 모르는 절삭 {0}개는 견주지 않았습니다.": "Cutting moves outside the selected face or with an unknown direction, not compared: {0}.",
   "자리를 몰라 깎지 않은 이동 {0}개": "Moves not cut because their position is unknown: {0}",
   "시작 자리를 몰라 어림한 절삭 {0}개": "Cutting moves with an estimated start point: {0}",

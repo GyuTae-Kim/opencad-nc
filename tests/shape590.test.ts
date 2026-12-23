@@ -275,6 +275,26 @@ describe('무작위 짝', () => {
     expect(n).toBeGreaterThan(500);
     expect(worst).toBeLessThan(2e-3);
   });
+  it('이미 더 깊은 점은 날 높이를 셈하지 않고 건너뛴다: 답은 같고, 0.4 옆을 지난 볼 뒤에는 대부분 건너뛴다', () => {
+    const d = dice(12);
+    const t = [prepareTool({ kind: 'ball', diameter: 6, corner: 3, angle: 118 }), prepareTool({ kind: 'bull', diameter: 10, corner: 2, angle: 118 }), prepareTool({ kind: 'drill', diameter: 7, corner: 0, angle: 118 })];
+    const [wrong, all, skipped] = [[], [0, 0, 0], [0, 0, 0]] as [number[][], number[], number[]];
+    for (let i = 0; i < 3000; i++) {
+      const k = i % 3;
+      const s = [0, 0, d.r(0, 1) - 3, 1, d.r(0, 1) - 0.5, d.r(0, 1) - 3] as const;
+      const [x, y] = [d.r(0, 11) - 5, d.r(0, 11) - 5];
+      const low = lowAt(t[k]!, ...s, x, y);
+      const cur = lowAt(t[k]!, s[0], s[1] + 0.4, s[2], s[3], s[4] + 0.4, s[5], x, y);
+      if (low === Infinity || cur === Infinity) continue;
+      const got = lowAt(t[k]!, ...s, x, y, cur);
+      all[k]!++;
+      if (got === Infinity) skipped[k]!++;
+      if (Math.min(cur, got) !== Math.min(cur, low)) wrong.push([k, x, y]);
+    }
+    expect(wrong).toEqual([]);
+    expect(Math.min(...all)).toBeGreaterThan(200);
+    expect(skipped[0]! / all[0]!).toBeGreaterThan(0.4);
+  });
 });
 
 describe('같은 조건과 모르는 것', () => {
@@ -304,13 +324,28 @@ describe('같은 조건과 모르는 것', () => {
   it('공구: 두 파일이 다르게 적은 지름은 깎기 탭의 값을 연 문서에만, 한쪽만 적었으면 빌리고 모르는 것으로', () => {
     const own = setup(slot(10), slot(12), { tools: { 1: { diameter: 11 } } }) as ShapeReady;
     expect(own.input.sides.map((s) => s.tools[0]!.tool.r)).toEqual([5.5, 6]);
-    expect(own.notes.map(plainText)).toEqual([expect.stringMatching(/^파일마다 지름이 달라 깎기 탭의 값을 연 문서에만 쓴 공구: T1/)]);
+    expect(own.notes.map(plainText)).toEqual([expect.stringMatching(/^파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: T1/)]);
     const both = setup(slot(10), slot(10), { tools: { 1: { diameter: 11 } } }) as ShapeReady;
     expect(both.input.sides.map((s) => s.tools[0]!.tool.r)).toEqual([5.5, 5.5]);
     // 깎기 탭의 지름은 연 문서의 단위(mm)다
     const mixed = setup(slot(10), inches(slot(10)), { tools: { 1: { diameter: 11 } } }) as ShapeReady;
     expect(mixed.input.sides.map((s) => s.tools[0]!.tool.r)).toEqual([5.5, expect.closeTo(5.5, 9)]);
+    // 견준 파일이 스스로 적은 날(지름 · 끝 모양)은 연 문서를 보고 고른 값으로 덮지 않는다 — 덮으면 다른 날이 같은 날이 된다
     const bare = slot(10).replace(/\(T1.*\n/, '');
+    const tip = (t: string): string => slot(10).replace(/\(T1.*\n/, `(T1 D=10. ${t})\n`);
+    const said = (a: string, b: string, t: object): unknown[] => {
+      const r = compare(a, b, { tools: { 1: t } });
+      return [r.places.length > 0, r.doubts.length, r.ready.notes.length];
+    };
+    expect([
+      said(bare, slot(10), { diameter: 8, kind: 'flat' }),
+      said(bare, slot(10), { diameter: 10, kind: 'flat' }),
+      said(slot(10), bare, { diameter: 12, kind: 'flat' }),
+      said(slot(10), tip('CR=5. - BALL END MILL'), { kind: 'flat' }),
+      said(slot(10), tip('CR=2. - BULL NOSE END MILL'), { kind: 'bull', corner: 1 }),
+      said(slot(10), tip('TAPER=118deg - DRILL'), { kind: 'flat' }),
+      said(bare, tip('TAPER=118deg - DRILL'), { diameter: 10, kind: 'drill', angle: 90 }),
+    ]).toEqual([[true, 0, 1], [false, 0, 0], [false, 0, 0], [true, 0, 1], [true, 0, 1], [true, 0, 1], [true, 0, 1]]);
     const lent = compare(slot(10), bare.replace('X80', 'X80.001'));
     expect(lent.places).toEqual([]);
     expect(lent.doubts).toEqual([expect.stringMatching(/^견준 파일 · 지름을 적지 않아 다른 쪽 파일의 지름으로 깎은 공구: T1/), expect.stringMatching(/^견준 파일 · 날 끝 모양을 몰라 평 엔드밀로 깎은 공구: T1/)]);

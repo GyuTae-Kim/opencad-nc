@@ -4,7 +4,7 @@
  * 같은 조건:
  * - 단위: 연 문서의 단위로. 다른 단위로 적은 파일은 길이에 25.4를 곱하거나 나눈다(점은 SimMoves.back, 날과 판재 재료는 값마다).
  * - 소재: 깎기 탭에서 정한 상자가 있으면 그것. 없으면 두 쪽의 자동 소재(적은 공작물 · 판 크기 · 절삭 범위로 어림한 것)를 모두 담는 상자.
- * - 날: 깎기 탭의 공구 표는 두 쪽에 똑같이 쓴다. 두 파일이 같은 번호에 다른 지름을 적었으면 연 문서에만 쓴다(그 값은 연 문서의 공구를 보고 정한 것이다).
+ * - 날: 깎기 탭의 공구 표는 두 쪽에 똑같이 쓴다. 견준 파일이 같은 번호에 다른 날(지름 · 끝 모양)을 적었으면 연 문서에만 쓴다(그 값은 연 문서의 공구를 보고 정한 것이다).
  *   한쪽만 지름을 적었으면 그 지름을 빌리되 모르는 것으로 센다.
  * - 면: 처음 고르는 면(똑바로 선 면, 없으면 절삭이 가장 많은 면)과, 견준 파일의 같은 면.
  *
@@ -130,17 +130,34 @@ function perSide(list: readonly (Mixed | null)[]): Mixed[] {
   return list.flatMap((t, k) => (t ? [joinMixed([[SIDES[k]!], t])] : []));
 }
 
-/** 깎기 탭의 공구 표를 견준 파일에: 지름은 표를 고친 문서의 단위라 바꾸고, 두 파일이 다르게 적은 번호는 뺀다(뺀 번호의 열쇠) */
+/** 견준 파일에 적은 날이 연 문서의 날(적은 것, 안 적었으면 표에서 고른 것)과 어긋나나. 어느 쪽이든 모르는 값은 어긋난 것이 아니다 */
+function clash(own: Partial<SimTool>, other: Partial<SimTool>, f: number): boolean {
+  const off = (a: number | undefined, b: number | undefined): boolean => !!a && !!b && !near(a, b);
+  const len = (v: number | undefined): number | undefined => v && v * f;
+  if (off(own.diameter, len(other.diameter))) return true;
+  if (!own.kind || !other.kind) return false;
+  return own.kind !== other.kind || (own.kind === 'bull' && off(own.corner, len(other.corner))) || (own.kind === 'drill' && off(own.angle, other.angle));
+}
+
+/**
+ * 깎기 탭의 공구 표를 견준 파일에: 지름은 표를 고친 문서의 단위라 바꾸고, 견준 파일이 스스로 다른 날을 적은 번호는 뺀다(뺀 번호의 열쇠).
+ * 빼지 않으면 적은 날을 덮어 다른 두 날이 같은 날이 된다
+ */
 function tableFor(user: SimToolTable, own: readonly SimToolRow[], other: readonly SimToolRow[], f: number): [SimToolTable, Set<string>] {
   const out: SimToolTable = {};
   const left = new Set<string>();
   for (const [key, v] of Object.entries(user)) {
-    const id = (r: SimToolRow): boolean => (r.key ?? String(r.number)) === key;
-    const [a, b] = [own.find(id)?.file.diameter, other.find(id)?.file.diameter];
-    if (a && b && !near(a, b * f)) left.add(key);
+    const file = (rows: readonly SimToolRow[]): Partial<SimTool> => rows.find((r) => (r.key ?? String(r.number)) === key)?.file ?? {};
+    if (clash({ ...v, ...file(own) }, file(other), f)) left.add(key);
     else out[key] = { ...v, ...(v.diameter ? { diameter: v.diameter / f } : {}), ...(v.corner ? { corner: v.corner / f } : {}) };
   }
   return [out, left];
+}
+
+/** 연 문서에만 쓴 표의 값을 알린다(연 문서에 그 번호가 없으면 쓴 데가 없다) */
+function ownOnly(left: ReadonlySet<string>, own: Side, out: Pick<ShapeReady, 'notes'>): void {
+  const names = own.rows.filter((r) => left.has(r.key ?? String(r.number))).map((r) => own.label(r.number));
+  if (names.length) out.notes.push(mix`파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(names, ', ')}`);
 }
 
 const COMP = FLAG_COMP_LEFT | FLAG_COMP_RIGHT;
@@ -233,7 +250,7 @@ function ncSetup(a: ShapeDoc & { nc: NcPayload }, b: ShapeDoc & { nc: NcPayload 
   const base = stockFor(sides, o.stock(face), out, units);
   if (!base) return ['깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
   const { tools, fixable } = pairTools(sides, out, units);
-  if (left.size) out.notes.push(mix`파일마다 지름이 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(rowsA.filter((r) => left.has(r.key ?? String(r.number))).map((r) => sides[0].label(r.number)), ', ')}`);
+  ownOnly(left, sides[0], out);
 
   const looks = docs.map(({ nc }, k) => look(nc, sides[k]!.flags, base.box.max[2], sides[k]!.f, sides[k]!.back));
   const doubt = (list: (Mixed | null)[], soft = false): void => {
@@ -339,7 +356,7 @@ function panelSetup(a: PanelSimSource | undefined, b: PanelSimSource | undefined
   const base = stockFor(sides, o.stock('up'), out, units);
   if (!base) return ['깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
   const { tools, fixable } = pairTools(sides, out, units);
-  if (left.size) out.notes.push(mix`파일마다 지름이 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(rowsA.filter((r) => left.has(r.key!)).map((r) => sides[0].label(r.number)), ', ')}`);
+  ownOnly(left, sides[0], out);
   // 엣지 밴딩은 깎기가 아니다
   const codes = ['side', 'bottom', 'unsupported', 'no-shape'] as const;
   for (const code of codes) for (const text of perSide(src.map((s) => {

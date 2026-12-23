@@ -943,7 +943,7 @@
   "지름을 몰라 기본값({0})으로 깎은 공구: {1}": "Durchmesser unbekannt, mit dem Standardwert ({0}) abgetragen: {1}",
   "지름을 적지 않아 다른 쪽 파일의 지름으로 깎은 공구: {0}": "Kein Durchmesser angegeben, mit dem Durchmesser aus der anderen Datei abgetragen: {0}",
   "날 끝 모양을 몰라 평 엔드밀로 깎은 공구: {0}": "Schneidenform unbekannt, als Schaftfräser abgetragen: {0}",
-  "파일마다 지름이 달라 깎기 탭의 값을 연 문서에만 쓴 공구: {0}": "Die Dateien nennen verschiedene Durchmesser, daher gilt der Wert aus dem Tab „Abtrag“ nur für das geöffnete Dokument: {0}",
+  "파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: {0}": "Die Dateien nennen unter dieser Nummer verschiedene Werkzeuge, daher gilt der Wert aus dem Tab „Abtrag“ nur für das geöffnete Dokument: {0}",
   "고른 면 밖에서 깎거나 방향을 모르는 절삭 {0}개는 견주지 않았습니다.": "Nicht verglichene Schnittbewegungen außerhalb der gewählten Fläche oder mit unbekannter Richtung: {0}.",
   "자리를 몰라 깎지 않은 이동 {0}개": "Wegen unbekannter Position nicht abgetragene Bewegungen: {0}",
   "시작 자리를 몰라 어림한 절삭 {0}개": "Schnittbewegungen mit geschätztem Startpunkt: {0}",
