@@ -699,7 +699,7 @@ export class SimView {
     const f = sceneFeatures(d.scene);
     const m = nc.moves;
     let block = this.blocks.get(nc);
-    if (block === undefined) this.blocks.set(nc, (block = simBlocker({ kind: nc.kind, lathe: f.lathe, rotaryAxes: f.rotaryAxes, text: sourceText(nc.source), hasCut: hasCutMoves(m) })));
+    if (block === undefined) this.blocks.set(nc, (block = simBlocker({ kind: nc.kind, lathe: f.lathe, rotaryAxes: f.rotaryAxes, text: sourceText(nc.source), hasCut: hasCutMoves(m), dirs: nc.dirs, moves: m })));
     this.block = block;
     this.rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, this.userTools);
     const maxR = this.rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
@@ -1258,7 +1258,7 @@ export class SimView {
         go.addEventListener('click', () => this.host.selectLine(b.line, undefined, true));
         p.append(' ', go, b.token ? h('span', { class: 'dim', translate: 'no' }, ` ${b.token}`) : '');
       }
-      head.push(p);
+      head.push(p, b.tilted ? h('p', { class: 'hint' }, `공구가 기운 절삭 이동 ${fmtInt(b.tilted)}개`) : null);
     } else if (panel)
       head.push(
         h(

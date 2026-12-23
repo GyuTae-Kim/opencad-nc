@@ -212,7 +212,8 @@ export function sceneCounts(s: Scene3d): { triangles: number; segments: number; 
   let segments = 0;
   let points = 0;
   for (const m of s.meshes) triangles += (m.indices ? m.indices.length : m.positions.length / 3) / 3;
-  for (const l of s.lines) segments += l.positions.length / 6;
+  // 578차: 공구 방향 선은 경로가 아니라 세지 않는다
+  for (const l of s.lines) if (l.id !== 'tool-dir') segments += l.positions.length / 6;
   for (const p of s.points ?? []) points += p.positions.length / 3;
   return { triangles: Math.round(triangles), segments: Math.round(segments), points: Math.round(points) };
 }

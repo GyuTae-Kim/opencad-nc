@@ -126,6 +126,8 @@ describe('language URLs and UI presentation', () => {
         for (const [key, value] of Object.entries(catalogs[code])) {
           if (!key.includes(term)) continue;
           if (need) expect(value, `${code}: ${key}`).toMatch(need);
+          // 578차: 「주 프로그램」과 「주석」이 함께 든 원문의 注释는 주석을 옮긴 말이다
+          if (term === '주 프로그램' && key.includes('주석')) continue;
           expect(value, `${code}: ${key}`).not.toMatch(ban);
         }
     // 코드 낱말(키워드·이름)은 옮기지 않는다(THEN→然后·DANN, WHILE … DO→过了一段时间就不要做, TOOL CALL→刀具调用, STEP→步骤, Tasche→塔, LinuxCNC→Linux数控)

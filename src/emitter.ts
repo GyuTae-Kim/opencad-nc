@@ -172,6 +172,11 @@ interface FlatArc {
 }
 import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
+import { DirLog } from './tooldir';
+
+/** 578차: 똑바로 선 공구와 모르는 방향(DirLog) */
+const UPRIGHT = [0, 0, 1];
+const NO_DIR = [0, 0, 0];
 
 
 export class NcEmitter {
@@ -542,6 +547,9 @@ export class NcEmitter {
   /** 576차: 회전축 낱말 기록(NcProgram.turns — 옵션 turns일 때만 배열)과 그 각. 감기를 켜지 않아도, 공구 끝점 제어 동안에도 적는다 */
   protected turnLog: number[] | null = null;
   protected readonly turnAt = [0, 0, 0];
+  /** 578차: 공구 방향 벡터 기록(NcProgram.dirs — 벡터가 나온 뒤에만 있다)과 지금 방향을 벡터로 정했는지(각은 모른다) */
+  protected dirLog: DirLog | null = null;
+  private byDir = false;
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -1464,17 +1472,35 @@ export class NcEmitter {
 
   // ───────────────────────── 회전축 감기 ─────────────────────────
 
-  /** 577차: 공구 방향 벡터(적지 않은 성분은 0)를 길이 1로 적는다. 길이가 없으면 방향이 아니다 */
-  protected logDir(v: readonly (number | undefined)[]): void {
+  /** 577차: 공구 방향 벡터(적지 않은 성분은 0)를 길이 1로 적는다. 길이가 없으면 방향이 아니다(false). 578차: 돌린 좌표계(xf) 안의 벡터는 좌표처럼 함께 돌린다 */
+  protected logDir(v: readonly (number | undefined)[], line: number, xf: Affine | null): boolean {
     const [x = 0, y = 0, z = 0] = v;
-    const l = Math.hypot(x, y, z);
-    if (this.turnLog && l > 0 && l < Infinity) this.turnLog.push(this.mb.count, x / l, y / l, z / l, 3);
+    const w = xf ? [0, 1, 2].map((k) => xf[k * 3]! * x + xf[k * 3 + 1]! * y + xf[k * 3 + 2]! * z) : [x, y, z];
+    const l = Math.hypot(w[0]!, w[1]!, w[2]!);
+    if (!(l > 0 && l < Infinity)) return false;
+    const u = w.map((k) => k / l);
+    this.turnLog?.push(this.mb.count, u[0]!, u[1]!, u[2]!, 3);
+    // 벡터가 나오기 전: A·B가 0도면(처음 각은 0도로 본다 — 576차) 똑바로 서 있었고, 아니면 모른다
+    this.dirLog ??= new DirLog(this.zeroTilt() ? UPRIGHT : NO_DIR);
+    this.dirLog.add(this.mb.count, line, u);
+    this.byDir = true;
+    return true;
+  }
+
+  private zeroTilt(): boolean {
+    return this.turnAt[0]! % 360 === 0 && this.turnAt[1]! % 360 === 0;
   }
 
   /** 회전축 낱말 하나 이상을 적는다: v = 축마다 새 각(적지 않은 축은 undefined). 코드 10·52는 원점만 바꿔 지금 각은 그대로 */
-  protected logTurn(v: readonly (number | undefined)[], code = 0): void {
-    this.turnLog!.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
+  protected logTurn(v: readonly (number | undefined)[], line: number, code = 0): void {
+    this.turnLog?.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
+    // 578차: 벡터로 정한 방향 뒤에 A·B 가운데 하나라도 적으면 적지 않은 축은 0도로 본다(정한 것 — 기우는 축이 둘인 기계는 드물다). C만 돌면 기울기는 그대로다
+    const tilts = v[0] !== undefined || v[1] !== undefined;
+    if (this.byDir && !code && tilts) this.turnAt[0] = this.turnAt[1] = 0;
     if (code !== 10 && code !== 52) for (let k = 0; k < 3; k++) this.turnAt[k] = v[k] ?? this.turnAt[k]!;
+    if (!this.dirLog || code) return;
+    if (tilts) this.byDir = false;
+    this.dirLog.add(this.mb.count, line, (this.byDir ? this.dirLog.upright : this.zeroTilt()) ? UPRIGHT : NO_DIR);
   }
 
   /** 회전축 감기를 켠다(해석 시작 전에) */
@@ -2207,6 +2233,7 @@ export class NcEmitter {
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
+    if (this.dirLog) prog.dirs = this.dirLog.finish(moves.line, moves.count);
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();
     const splines = this.splineTable.finish();

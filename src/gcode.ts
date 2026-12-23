@@ -2802,12 +2802,13 @@ export class Runner extends NcEmitter {
       this.sawRotary = true;
       if (!this.rotAxis && !(nonModal === 680 && this.dialect === 'mach3')) this.w.add('회전축(A·B·C)은 무시함', line);
     }
-    if (this.turnLog) {
+    // 578차: 각은 늘 적어 둔다(회전축 낱말이 있는 블록만) — 뒤에 공구 방향 벡터가 나오면 앞 방향을 알아야 한다
+    if (rotGiven || this.turnLog || this.dirLog) {
       const home = nonModal === 280 || nonModal === 300;
       const code = home || nonModal < 0 || nonModal === 530 ? 0 : Math.floor(nonModal / 10);
-      if (rotGiven) this.logTurn([0, 1, 2].map((k) => (blk.has[k] ? blk.val[k]! + (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k) ? 0 : this.turnAt[k]!) : undefined)), code);
+      if (rotGiven) this.logTurn([0, 1, 2].map((k) => (blk.has[k] ? blk.val[k]! + (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k) ? 0 : this.turnAt[k]!) : undefined)), line, code);
       // 기준점으로: 적은 축은 중간점 각을 거쳐 0도로, 축을 하나도 적지 않으면 모든 축이
-      if (home && (rotGiven || (!axisGiven && this.turnAt.some((v) => v)))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)));
+      if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
     }
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 

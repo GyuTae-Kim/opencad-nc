@@ -117,14 +117,14 @@ function toolTable(d: NcDoc, nc: NcPayload, used: Map<number, Used>): HTMLElemen
   );
 }
 
-/** 판재: 켜진 가공을 종류·면·지름·깊이·공구가 같은 것끼리(구멍은 자리 수) */
-export function opRows(d: NcDoc): { kind: string; face: string; count: number; diameter?: number; depth?: number; through: boolean; tool?: string }[] {
+/** 판재: 켜진 가공을 종류·면·지름·크기·깊이·공구가 같은 것끼리(구멍은 자리 수). 크기는 홈의 폭, 네모 포켓의 길이 × 폭(578차 — 모르면 빈 글) */
+export function opRows(d: NcDoc): { kind: string; face: string; count: number; diameter?: number; size: string; depth?: number; through: boolean; tool?: string }[] {
   const out = new Map<string, ReturnType<typeof opRows>[0]>();
   for (const o of mprOps(d.scene)) {
     if (!o.enabled || o.kind === 'comment') continue;
     const face = o.side ?? FACE[o.face ?? (/^(?:drill|contour|groove|pocket)/.test(o.kind) ? 'top' : '')] ?? '';
-    const r = { kind: o.kind, face, count: 0, diameter: o.diameter || undefined, depth: o.depth, through: !!o.through, tool: o.tool === undefined ? undefined : String(o.tool) };
-    const key = JSON.stringify([r.kind, face, fmtNum(r.diameter), fmtNum(r.depth), r.through, r.tool]);
+    const r = { kind: o.kind, face, count: 0, diameter: o.diameter || undefined, size: !o.width ? '' : o.kind === 'groove' ? `폭 ${fmtNum(o.width)}` : o.length ? `${fmtNum(o.length)} × ${fmtNum(o.width)}` : '', depth: o.depth, through: !!o.through, tool: o.tool === undefined ? undefined : String(o.tool) };
+    const key = JSON.stringify([r.kind, face, fmtNum(r.diameter), r.size, fmtNum(r.depth), r.through, r.tool]);
     const at = out.get(key) ?? r;
     at.count += o.holeCount || 1;
     out.set(key, at);
@@ -135,12 +135,13 @@ export function opRows(d: NcDoc): { kind: string; face: string; count: number; d
 function opTable(d: NcDoc): HTMLElement {
   const u = unitLabel(d.scene.units);
   return table(
-    [['종류'], ['면'], ['수', 'num'], [`지름(${u})`, 'num'], [`깊이(${u})`, 'num'], ['공구']],
+    [['종류'], ['면'], ['수', 'num'], [`지름(${u})`, 'num'], [`크기(${u})`, 'num nb'], [`깊이(${u})`, 'num'], ['공구']],
     opRows(d).map((r) => [
       MPR_KIND[r.kind] ?? r.kind,
       r.face,
       fmtInt(r.count),
       r.diameter ? fmtNum(r.diameter) : '',
+      r.size,
       h('span', {}, r.depth === undefined ? '' : fmtNum(r.depth), r.through ? ' ' : '', r.through ? h('span', {}, '관통') : ''),
       r.tool === undefined ? '' : file(`T${r.tool}`),
     ]),
@@ -170,11 +171,12 @@ export function buildSheet(d: NcDoc, picture: string | null): HTMLElement {
     fact('공구 수', fmtInt(nc.tools.filter((t) => t.number >= 0).length));
     fact('예상 시간(어림)', formatDuration(nc.stats.time));
   } else {
-    const meta = (scene.meta ?? {}) as { workpiece?: { length: number; width: number; thickness: number }; stats?: { disabled?: number } };
+    const meta = (scene.meta ?? {}) as { workpiece?: { length: number; width: number; thickness: number }; material?: string; stats?: { disabled?: number } };
     const w = meta.workpiece;
     fact('형식', docLabel(d));
     fact('단위', u);
     fact('크기(L × W × T)', w ? `${fmtNum(w.length)} × ${fmtNum(w.width)} × ${fmtNum(w.thickness)} ${u}` : '');
+    fact('재료', meta.material ? file(meta.material) : '');
     fact('꺼진 가공', fmtInt(meta.stats?.disabled ?? 0));
   }
   const items = nc?.warnItems ?? d.mpr?.warnItems ?? [];

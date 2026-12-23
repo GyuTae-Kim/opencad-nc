@@ -129,6 +129,7 @@ const LIVE_SITES: readonly Row[] = [
   // 575차: 견주기 탭
   ['17', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 1, '견주기 탭 상태 글 — 읽는 단계·결과, 읽지 못했을 때만 alert', '둠'],
   ['17', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 1, '몇째 차이인지(오갈 때만 바뀜)', '둠'],
+  ['17', 'src/app/compare-panel.ts', "id: 'cmp-status', role: 'status'", 1, '판 여러 장 견주기 상태 글 — 몇째 짝·결과(578차)', '둠'],
 ];
 
 function tsFiles(dir: string): string[] {

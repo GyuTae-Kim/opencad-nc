@@ -72,6 +72,8 @@ export interface PanelHost {
   groups(): { name: string; visible: boolean; count: number }[];
   reparse(opts: NcOpenOptions): void;
   togglePanel(on?: boolean): void;
+  /** 578차: 파일을 새 문서로 연다(판재 여러 장 견주기 — 다른 판을 눌러 열 때) */
+  openFile?(f: File): Promise<boolean>;
   /** 파일 고르기(add = 열린 작업에 더하기) */
   chooseFile(add?: boolean): void;
   /** 기계·읽기 설정(앱 전체, 기억된다) */
@@ -364,7 +366,7 @@ export class NcPanel {
     // 줄(작업 파일 이름)·상태(이름 붙은 공구)에 파일 글이 섞인다 — 지금 언어로 옮겨 담는다(data-i18n-skip)
     p.line.replaceChildren(...mixNodes(info.line >= 0 && this.doc ? lineLabel(this.doc, info.line) : ['전체 경로']));
     const nc = this.doc?.nc;
-    const st = nc && info.move >= 0 ? docLate().moveState(nc, info.move, unitLabel(this.doc!.scene.units)) : null;
+    const st = nc && info.move >= 0 ? docLate().moveState(nc, info.move, unitLabel(this.doc!.scene.units), info.frac) : null;
     p.state.hidden = !st;
     if (st) p.state.replaceChildren(...mixNodes(mix`${st.motion} · ${st.modal}\n${st.pos}`));
     // 316차(WCAG 3.1.4): 약어 풀이 풍선 글·설명(칸 글처럼 지금 언어로 — 번역층이 건너뛰는 칸)

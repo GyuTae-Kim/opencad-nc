@@ -425,16 +425,29 @@ export interface NcProgram {
   hLengths?: number[];
   /**
    * 회전축 낱말이 있는 블록마다 [이동 번호, A, B, C, 코드]를 이어 적음(576차 — 옵션 turns로 읽을 때만, 견주기가 쓴다). 각은 증분을 더한 프로그램 값(도, 적지 않은 축은 NaN),
-   * 이동 번호는 그 블록이 만들 이동(이동이 없으면 다음 이동), 코드는 0 = 그 각으로 돎 · 3 = 각이 아니라 공구 방향 벡터(577차 — 길이 1로: Sinumerik A3= B3= C3=, Heidenhain LN의 TX TY TZ) · 그 밖은 돌지 않고
+   * 이동 번호는 그 블록이 만들 이동(이동이 없으면 다음 이동), 코드는 0 = 그 각으로 돎 · 3 = 각이 아니라 공구 방향 벡터(577차 — 길이 1로, 578차부터 공작물 좌표로: Sinumerik A3= B3= C3=, Heidenhain LN의 TX TY TZ) · 그 밖은 돌지 않고
    * 값만 바꾸는 G 코드(92·52·10 …)
    */
   turns?: Float64Array;
+  /** 공구 방향 벡터(A3= B3= C3=, LN의 TX TY TZ)가 있을 때만 — 이동마다의 공구 방향(578차, tooldir.ts) */
+  dirs?: NcDirs;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
   warnings: string[];
   /** 같은 경고를 줄 번호와 따로(화면이 누르면 그 줄로 가게) — warnings와 같은 차례 */
   warningItems?: NcWarningItem[];
+}
+
+/** 578차: 공구 방향이 바뀐 블록마다 하나(이동 차례). 첫 칸은 벡터가 나오기 전의 방향이다 */
+export interface NcDirs {
+  count: number;
+  /** 그 블록의 첫 이동 번호(이동이 없는 블록이면 다음 이동) */
+  move: Uint32Array;
+  /** 그 블록의 이동이 끝나는 번호(그 이동은 들지 않음). move와 같으면 제자리에서 돈 것 */
+  end: Uint32Array;
+  /** 블록이 끝났을 때의 방향 xyz(공작물 좌표, 공구 끝 → 자루, 길이 1). 모르면 0, 0, 0 */
+  dir: Float32Array;
 }
 
 /** 경고 하나: 글(줄 번호 없이)·첫 줄(0부터, -1 = 줄 없음)·횟수·난 줄들(처음 난 차례) */

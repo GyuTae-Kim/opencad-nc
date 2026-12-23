@@ -129,7 +129,8 @@ const RAW_SITES: Row[] = [
   // 574차: 표 CSV·깎은 모양 STL 저장 실패(메모리 부족 등 — 그림 저장 꼴)
   ['src/app/export-data.ts', '파일을 저장하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 저장 알림 상자(원문 있음)'],
   // 575차: 견줄 파일을 읽지 못함(열기 오류와 같은 「파일: 까닭」)
-  ['src/app/compare-ui.ts', '${fileText(this.file.name)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
+  ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
+  ['src/app/compare-panel.ts', 'r.text = errorParts(e, true, true)', 1, '보임 — 판 여러 장 견주기의 「견주지 못한 파일」 줄(원문 있음)'],
 ];
 
 function rawSites(): { file: string; line: string }[] {
@@ -422,7 +423,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 유입 ④-2: 33 → 34(share-file.ts 공유용 HTML 저장 실패 — 원문 있음)
     // 574차: 34 → 35(export-data.ts 표 CSV·STL 저장 실패 — 원문 있음)
     // 575차: 35 → 36(compare-ui.ts 견줄 파일을 읽지 못함 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([36, 36]);
+    // 578차: 36 → 37(compare-panel.ts 여러 장 가운데 견주지 못한 파일 — 원문 있음)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([37, 37]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

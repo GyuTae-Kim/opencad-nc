@@ -6,23 +6,25 @@
  * - 3D 보기: 문서의 공구 경로는 옅게, 빠진 길(연 문서에만)은 굵은 주황 점선, 더해진 길(견준 파일에만)은 굵은 파란 실선 — 색을 못 갈라도 선 꼴로 갈린다.
  *   급속은 같은 꼴의 가는 선. 장면은 app.ts applyDoc이 NcDoc.compare.overlay로 덧그리고, 끄면 문서 장면을 그대로 다시 올린다
  * - 차이는 이어진 자리마다 하나(「곳」) — 앞뒤로 오가면 그 자리를 강조하고 그리로 카메라를 옮기고, 두 프로그램의 그 줄들을 함께 보인다
+ * - 578차: 파일을 여럿 고르면 한 작업으로 이어(job.ts) 연 작업과 통째로 견준다 — 파일마다의 차이, 찾지 못한 부프로그램을 먼저 말한다
  * - 577차: 읽기·덧그림·오가기·탭의 틀은 CompareBase — 판재 가공(MPR·PGI·XML)끼리는 compare-panel.ts가 같은 틀로 가공을 하나하나 짝지어 견준다
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
-import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare } from '../compare';
+import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type PathCompare, type Steps } from '../compare';
+import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { docLate } from './core';
-import { lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
+import { jobLineOf, lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtFeed, fmtInt, fmtNum } from './format';
 import { icon } from './icons';
 import { group, pickCompareFile, row, type InfoPanel } from './panel-info';
-import { errorParts, type NcOpenOptions, type NcPayload, type ParseResult } from './protocol';
+import { errorParts, type NcJobInfo, type NcOpenOptions, type NcPayload, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
 
 /** 묶음 이름(정보 탭 「묶음(켜고 끄기)」에도 나온다)과 색(주황 ↔ 파랑 — 적록 색각에도 갈린다) */
@@ -121,6 +123,50 @@ function* overlayParts(c: PathCompare, nc: [NcPayload, NcPayload], scale: number
   });
 }
 
+/**
+ * 578차: 이름이 같은 짝(차례 번호 — 대소문자만 다른 것도, 같은 이름이 먼저)과 짝이 없는 것. 두 묶음을 한 번씩만 훑는다
+ */
+export function pairNames(a: readonly string[], b: readonly string[]): { pairs: [number, number][]; a: number[]; b: number[] } {
+  const pairs: [number, number][] = [];
+  let left = a.map((_, i) => i);
+  let right = b.map((_, i) => i);
+  for (const key of [(n: string) => n, nameKey]) {
+    const at = new Map(right.map((i) => [key(b[i]!), i]));
+    const used = new Set<number>();
+    left = left.filter((i) => {
+      const j = at.get(key(a[i]!));
+      if (j === undefined || used.has(j)) return true;
+      used.add(j);
+      pairs.push([i, j]);
+      return false;
+    });
+    right = right.filter((i) => !used.has(i));
+  }
+  return { pairs: pairs.sort((x, y) => x[0] - y[0]), a: left, b: right };
+}
+const nameKey = (n: string): string => n.toLowerCase();
+
+/** 고른 파일의 이름과 바이트 */
+interface PickedFile {
+  name: string;
+  bytes: ArrayBuffer;
+}
+
+/** 파일마다 걸음 수와 판정마다의 걸음 수(ONLY·MOVED·CHANGED 자리). 이은 작업의 줄은 파일 차례라 앞 걸음의 파일 안이면 다시 찾지 않는다 */
+function* tally(s: Steps, state: Uint8Array, line: ArrayLike<number>, job: NcJobInfo | null): Generator<void, number[][]> {
+  const out = Array.from({ length: job?.files.length ?? 1 }, () => [0, 0, 0, 0]);
+  const st = out.length > 1 && job!.starts.length ? job!.starts : [0];
+  let f = 0;
+  for (let i = 0; i < s.n; i++) {
+    if (!(i % 65536)) yield;
+    const l = line[s.first[i]!]!;
+    if (l < st[f]! || l >= (st[f + 1] ?? Infinity)) f = jobLineOf(job, l)?.index ?? 0;
+    out[f]![0]!++;
+    if (state[i]) out[f]![state[i]!]!++;
+  }
+  return out;
+}
+
 /** 읽은 견준 파일과 그 워커(연 문서를 한 번 더 읽을 때도 쓴다) */
 export interface CompareRead {
   res: ParseResult;
@@ -153,8 +199,19 @@ export abstract class CompareBase {
   constructor(
     protected readonly p: InfoPanel,
     protected readonly d: NcDoc,
-    protected readonly file: File,
-  ) {}
+    protected readonly files: readonly File[],
+  ) {
+    this.title = files[0]!.name;
+  }
+
+  /** 견준 파일의 이름(여러 파일을 이은 작업이면 주 프로그램) */
+  protected title: string;
+  /** 견준 쪽이 여러 파일 작업이면 그 파일들(줄 이름을 그 파일의 줄로) */
+  protected otherJob: NcJobInfo | null = null;
+  /** 고른 파일에서 읽을 첫 파일과 함께 이을 파일들, 주 프로그램 */
+  protected pack(read: PickedFile[]): { files: PickedFile[]; jobMain?: string } {
+    return { files: read.slice(0, 1) };
+  }
 
   /** 견줄 파일을 읽을 때 더할 설정 */
   protected abstract readonly extra: NcOpenOptions;
@@ -175,6 +232,10 @@ export abstract class CompareBase {
   protected abstract segments(k: number, origin: readonly number[]): number[];
   /** 옅게 할 문서 장면 */
   protected abstract fade(s: Scene3d): Scene3d;
+  /** 「견주기」 묶음의 버튼 줄에 더할 것 */
+  protected actions(): HTMLElement[] {
+    return [];
+  }
   /** 「견주기」 묶음의 수 줄 */
   protected abstract counts(): (HTMLElement | null)[];
   protected abstract gaps(): HTMLElement[];
@@ -198,20 +259,30 @@ export abstract class CompareBase {
     const { d, p } = this;
     this.busy = '여는 중';
     try {
-      const data = await this.file.arrayBuffer();
-      if (!this.alive(run)) return;
+      const read: PickedFile[] = [];
+      for (const f of this.files) {
+        // 읽지 못하면 그 파일의 이름으로 알린다
+        this.title = f.name;
+        read.push({ name: f.name, bytes: await f.arrayBuffer() });
+        if (!this.alive(run)) return;
+      }
+      const { files, jobMain } = this.pack(read);
+      const [head, ...more] = files;
+      this.title = jobMain ?? head!.name;
       const client = (this.client = new ParseWorkerClient());
       const { comp: _c, jobMain: _j, ...opts } = d.ncOptions;
       const options = { ...opts, ...settingsOpenOptions(p.host.settings), ...this.extra };
       const alive = (): boolean => this.alive(run);
-      const open = async (name: string, bytes: ArrayBuffer, o: NcOpenOptions): Promise<ParseResult | null> => {
-        const got = await client.open(name, bytes, o, (_, stage) => this.say(run, stage));
+      const open = async (name: string, bytes: ArrayBuffer, o: NcOpenOptions, rest: PickedFile[] = []): Promise<ParseResult | null> => {
+        const got = await client.open(name, bytes, o, (_, stage) => this.say(run, stage), rest);
         if (alive()) return got;
         client.dispose();
         return null;
       };
-      const res = await open(this.file.name, data, options);
+      const res = await open(head!.name, head!.bytes, { ...options, ...(jobMain ? { jobMain } : {}) }, more);
       if (!res) return;
+      this.otherJob = res.job ?? null;
+      this.title = res.job?.main ?? this.title;
       const close = (): void => {
         client.dispose();
         this.client = null;
@@ -227,7 +298,7 @@ export abstract class CompareBase {
     } catch (e) {
       if (!this.alive(run)) return;
       this.drop();
-      this.error = mix`${fileText(this.file.name)}: ${errorParts(e, true, true)}`;
+      this.error = mix`${fileText(this.title)}: ${errorParts(e, true, true)}`;
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.error, undefined, true)], 'error', 8000, undefined, true);
     }
@@ -266,6 +337,7 @@ export abstract class CompareBase {
     this.client?.dispose();
     this.client = null;
     this.busy = this.error = null;
+    this.otherJob = null;
     this.reset();
     this.lines = [];
     this.places.clear();
@@ -381,15 +453,15 @@ export abstract class CompareBase {
     const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
     off.addEventListener('click', () => this.stop());
     const status = h('p', { class: 'hint', id: 'cmp-status', role: this.error ? 'alert' : 'status' }, this.error ? mixSpan(this.error, undefined, true) : this.busy ? this.busy : mixSpan(this.summary()));
-    const names = group('견주기', row('연 문서', d.name, true), row('견준 파일', this.file.name, true), status);
+    const top = group('견주기', row('연 문서', d.name, true), row('견준 파일', this.title, true), status);
     if (this.count < 0) {
-      names.append(h('div', { class: 'share-actions' }, this.busy ? null : other, off));
-      body.append(names);
+      top.append(h('div', { class: 'share-actions' }, this.busy ? null : other, ...this.actions(), off));
+      body.append(top);
       return;
     }
-    for (const el of this.counts()) if (el) names.append(el);
-    names.append(h('div', { class: 'share-actions' }, other, off));
-    body.append(names);
+    for (const el of this.counts()) if (el) top.append(el);
+    top.append(h('div', { class: 'share-actions' }, other, ...this.actions(), off));
+    body.append(top);
     const gaps = this.gaps();
     if (gaps.length) body.append(group('견주지 못한 부분', ...gaps));
     this.more(body, false);
@@ -438,7 +510,7 @@ export abstract class CompareBase {
     const ul = h('ul', { class: 'cmp-lines', 'aria-label': side ? '견준 파일' : '연 문서' });
     for (const l of list.slice(0, 4))
       ul.append(
-        h('li', {}, h('span', { class: 'cmp-sign', 'aria-hidden': 'true' }, side ? '+' : '−'), mixSpan(side ? [`줄 ${fmtInt(l + 1)}`] : lineLabel(this.d, l), 'ln'), ' ', fileSpan(this.source(side, l).trim(), 'tx')),
+        h('li', {}, h('span', { class: 'cmp-sign', 'aria-hidden': 'true' }, side ? '+' : '−'), mixSpan(lineLabel(side ? { job: this.otherJob } : this.d, l), 'ln'), ' ', fileSpan(this.source(side, l).trim(), 'tx')),
       );
     if (list.length > 4) ul.append(h('li', { class: 'dim' }, `… 외 ${fmtInt(list.length - 4)}줄`));
     return ul;
@@ -461,6 +533,9 @@ export class CompareView extends CompareBase {
   private other: NcPayload | null = null;
   /** 576차: 그리지 않거나 어림한 줄 가운데 한쪽에만 있는 것(연 문서·견준 파일) */
   private unread: [number[], number[]] = [[], []];
+  /** 578차: 파일마다의 걸음 수(연 문서·견준 파일 — 어느 쪽이든 여러 파일 작업일 때만)와, 고르지 않아 연 문서의 것으로 읽은 파일 */
+  private byFile: [number[][], number[][]] | null = null;
+  private borrowed: string[] = [];
   result: PathCompare | null = null;
 
   protected get count(): number {
@@ -470,12 +545,32 @@ export class CompareView extends CompareBase {
   protected reset(): void {
     this.result = this.other = null;
     this.unread = [[], []];
+    this.byFile = null;
+  }
+
+  /**
+   * 578차: 주 프로그램은 연 문서와 이름이 같은 파일(없으면 다른 파일이 부르지 않는 것 — job.ts). 고른 것이 모두 연 작업의 부프로그램이면 나머지 파일은 연 문서의 것으로 채운다 —
+   * 부프로그램 하나만 고쳐 다시 뽑은 것도 작업째 견준다(연 작업에 없는 이름이 섞이면 다른 작업이라 채우지 않는다). 주 프로그램을 골랐으면 채우지 않고, 찾지 못한 부프로그램을 말한다
+   */
+  protected override pack(read: PickedFile[]): { files: PickedFile[]; jobMain?: string } {
+    const { d } = this;
+    this.borrowed = [];
+    const main = read.find((f) => nameKey(f.name) === nameKey(d.name));
+    if (main) return read.length > 1 ? { files: read, jobMain: main.name } : { files: read };
+    const got = new Set(read.map((f) => nameKey(f.name)));
+    const names = new Set(d.job?.files.map(nameKey));
+    const own = [...got].every((n) => names.has(n)) ? splitNcJob(d.name, d.nc!.source.bytes) : null;
+    if (!own) return { files: read };
+    const rest = own.filter((f) => !got.has(nameKey(f.name)));
+    this.borrowed = rest.map((f) => f.name);
+    return { files: [...rest.map((f) => ({ name: f.name, bytes: f.bytes.slice().buffer as ArrayBuffer })), ...read], jobMain: d.name };
   }
 
   protected async work({ res, options, open, close, alive }: CompareRead): Promise<[Part[], readonly number[]] | null> {
     const { d } = this;
     if (!res.nc || !d.nc) throw new Error(MISMATCH);
-    if (!res.nc.moves.count) throw new Error('이 설정으로는 그릴 공구 경로가 없습니다.');
+    // 578차: 부르기만 있는 주 프로그램 하나를 골랐으면 그릴 것이 없는 까닭은 설정이 아니라 부프로그램이다
+    if (!res.nc.moves.count) throw new Error(res.nc.notices.some((n) => n.kind === 'missing-program') ? '부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.' : '이 설정으로는 그릴 공구 경로가 없습니다.');
     this.stage('공구가 지나는 길을 견주는 중');
     // 576차: 회전축 각은 보통 열기에서 적어 두지 않는다 — 어느 쪽이든 회전축 낱말이 있을 때만 연 문서를 각과 함께 한 번 더 읽는다
     let turns: Float64Array | undefined;
@@ -499,6 +594,12 @@ export class CompareView extends CompareBase {
     const origin = pathOrigin(d.scene) ?? pathOrigin(res.scene)?.map((v) => v * (res.nc!.units === 'inch' ? 25.4 : 1) * scale) ?? [0, 0, 0];
     const parts = await sliced(overlayParts(c, [d.nc, res.nc], scale, origin), alive);
     if (!parts) return null;
+    if ((d.job?.files.length ?? 0) > 1 || (this.otherJob?.files.length ?? 0) > 1) {
+      const a = await sliced(tally(c.a, c.stateA, d.nc.moves.line, d.job), alive);
+      const b = a && (await sliced(tally(c.b, c.stateB, res.nc.moves.line, this.otherJob), alive));
+      if (!b) return null;
+      this.byFile = [a, b];
+    }
     this.other = res.nc;
     this.result = c;
     this.unread = unread;
@@ -545,7 +646,14 @@ export class CompareView extends CompareBase {
 
   protected summary(): Mixed {
     const c = this.result!;
+    // 578차: 부프로그램이 없으면 그 길이 통째로 「빠짐」·「더해짐」이 된다 — 수보다 그 사실을 먼저
+    if (c.count && this.lost(0).length + this.lost(1).length) return [`찾지 못한 프로그램이 있어 그 길을 빼고 견줬습니다. 차이 ${fmtInt(c.count)}곳`];
     return [c.count ? `차이 ${fmtInt(c.count)}곳` : this.gaps().length ? '읽은 길은 같습니다. 견주지 못한 부분이 있습니다.' : '공구가 지나는 길이 같습니다.'];
+  }
+
+  /** 그 쪽에서 찾지 못한 프로그램 */
+  private lost(side: 0 | 1): string[] {
+    return (side ? this.other! : this.d.nc!).notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
   }
 
   /** 576차: 길에 들지 않아 같은지 알 수 없는 것 — 찾지 못한 프로그램, 한도에서 멈춘 읽기, 그리지 않거나 어림한 줄이 다름 */
@@ -554,8 +662,11 @@ export class CompareView extends CompareBase {
     const out: HTMLElement[] = [];
     const side = (k: number): string => (k ? '견준 파일' : '연 문서');
     both.forEach((nc, k) => {
-      const lost = nc.notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
+      const lost = this.lost(k as 0 | 1);
       if (lost.length) out.push(h('p', { class: 'hint' }, h('span', {}, side(k)), ' · ', h('span', {}, '찾지 못한 프로그램'), ': ', mixSpan(fileList(lost))));
+      if (k && lost.length) out.push(h('p', { class: 'hint' }, '「다른 파일 고르기」에서 주 프로그램과 부프로그램을 함께 고르면 이어서 읽습니다.'));
+      const skipped = k ? this.otherJob?.skipped : null;
+      if (skipped?.length) out.push(h('p', { class: 'hint' }, mixSpan(mix`잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): ${fileList(skipped)}`)));
       const cut = nc.warnItems.find((w) => w.text.endsWith('나머지는 읽지 않음'));
       if (cut) out.push(h('p', { class: 'hint' }, h('span', {}, side(k)), ' · ', h('span', {}, cut.text)));
     });
@@ -567,11 +678,44 @@ export class CompareView extends CompareBase {
   protected counts(): (HTMLElement | null)[] {
     const c = this.result!;
     const plain = (label: string, n: number): HTMLElement | null => (n ? row(label, fmtInt(n)) : null);
-    return [this.legend(0, c.removed), this.legend(1, c.added), plain('값만 바뀐 이동', c.changed), plain('차례만 다른 이동', c.moved)];
+    return [
+      this.borrowed.length ? names('연 문서의 것으로 읽은 파일', this.borrowed) : null,
+      this.legend(0, c.removed),
+      this.legend(1, c.added),
+      plain('값만 바뀐 이동', c.changed),
+      plain('차례만 다른 이동', c.moved),
+    ];
+  }
+
+  /** 578차: 파일마다의 차이 — 이름이 같은 짝끼리(주 프로그램은 이름이 달라도 짝), 다른 파일만 적고 같은 것은 수로 */
+  private fileRows(): HTMLElement[] {
+    if (!this.byFile) return [];
+    const list = [this.d.job?.files ?? [this.d.name], this.otherJob?.files ?? [this.title]] as const;
+    const { pairs, a, b } = pairNames(list[0].slice(1), list[1].slice(1));
+    const out: HTMLElement[] = [];
+    const idle: string[] = [];
+    let same = 0;
+    for (const [x, y] of [[-1, -1], ...pairs] as [number, number][]) {
+      const [p, q] = [this.byFile[0][x + 1]!, this.byFile[1][y + 1]!];
+      const name = list[0][x + 1]!;
+      const says = ([['빠진 이동', p[ONLY]!], ['더해진 이동', q[ONLY]!], ['값만 바뀐 이동', p[CHANGED]!], ['차례만 다른 이동', p[MOVED]!]] as const).filter(([, n]) => n).map(([t, n]): Mixed => [`${t} ${fmtInt(n)}`]);
+      if (says.length) out.push(change([fileText(name)], joinMixed(says)));
+      else if (p[0] || q[0]) same++;
+      else if (x >= 0) idle.push(name);
+    }
+    if (a.length) out.push(names('연 문서에만 있는 파일', a.map((i) => list[0][i + 1]!)));
+    if (b.length) out.push(names('견준 파일에만 있는 파일', b.map((i) => list[1][i + 1]!)));
+    if (idle.length) out.push(names('이동이 없는 파일', idle));
+    if (same) out.push(row('경로가 같은 파일', fmtInt(same)));
+    return out;
   }
 
   protected more(body: HTMLElement, after: boolean): void {
-    if (!after) return;
+    if (!after) {
+      const files = this.fileRows();
+      if (files.length) body.append(group('파일', ...files));
+      return;
+    }
     const rows = this.sumRows();
     if (rows.length) body.append(group('범위와 시간', ...rows));
     const tools = this.toolRows();
@@ -656,7 +800,9 @@ export class CompareView extends CompareBase {
     const c = this.result!;
     const a = this.steps(k, 0)[0];
     if (a !== undefined) return lineLabel(this.d, this.d.nc!.moves.line[c.a.first[a]!]!);
-    return [`+ 줄 ${fmtInt(this.other!.moves.line[c.b.first[this.steps(k, 1)[0]!]!]! + 1)}`];
+    // 「+ 줄 N」은 한 글이어야 사전 틀이 잡는다(577차)
+    const [head, ...rest] = lineLabel({ job: this.otherJob }, this.other!.moves.line[c.b.first[this.steps(k, 1)[0]!]!]!);
+    return typeof head === 'string' ? [`+ ${head}`, ...rest] : ['+ ', head!, ...rest];
   }
 
   /** 자리 하나의 설명 */
@@ -757,13 +903,17 @@ export const MISMATCH = '공구 경로가 있는 프로그램(G-code·Heidenhain
 /** 문서 색을 옅게 */
 export const faded = (c: Rgba): Rgba => [c[0], c[1], c[2], c[3] * FADE];
 
-/** 「앞 → 뒤」 줄. 두 값은 칸을 따로(번역층이 칸마다 통째로 옮긴다 — 「일반 ISO · mm」) */
-export function change(name: string | Mixed, x: string | Mixed, y: string | Mixed): HTMLElement {
+/** 이름들의 줄 */
+export const names = (label: string, list: readonly string[]): HTMLElement => change(label, fileList(list));
+
+/** 「앞 → 뒤」 줄(뒤가 없으면 값 하나). 두 값은 칸을 따로(번역층이 칸마다 통째로 옮긴다 — 「일반 ISO · mm」) */
+export function change(name: string | Mixed, x: string | Mixed, y?: string | Mixed): HTMLElement {
   const r = row(name, '');
   const v = r.lastElementChild!;
   v.removeAttribute('title');
   const cell = (t: string | Mixed): HTMLElement => (typeof t === 'string' ? h('span', {}, t) : mixSpan(t));
-  v.append(cell(x), ' → ', cell(y));
+  v.append(cell(x));
+  if (y !== undefined) v.append(' → ', cell(y));
   return r;
 }
 
@@ -774,9 +924,9 @@ function same(a: CameraState, b: CameraState): boolean {
 }
 
 /** 견주기를 켠다(정보 탭 버튼 — panel-info.ts pickCompareFile) */
-export const startCompare = (p: InfoPanel, d: NcDoc, file: File): void => begin(p, d, () => new CompareView(p, d, file));
+export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void => begin(p, d, () => new CompareView(p, d, files));
 
-export function begin(p: InfoPanel, d: NcDoc, make: () => CompareBase): void {
+export function begin(p: InfoPanel, d: NcDoc, make: () => NonNullable<NcDoc['compare']>): void {
   if (p.doc !== d) return;
   const was = d.compare;
   was?.drop();

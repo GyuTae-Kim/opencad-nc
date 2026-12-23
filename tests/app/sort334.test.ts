@@ -95,6 +95,7 @@ describe('334차 (A) 최근 문서 이름 차례', () => {
 /** [파일, 정렬 줄 수(주석 뺌), 판정] — .runtime/r334/sort-table.md */
 const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/compare-panel.ts', 1, '판재 견주기 — 고른 가공의 줄 번호(수, 577차)'],
+  ['src/app/compare-ui.ts', 1, '견주기 — 이름으로 지은 파일 짝을 앞 묶음의 차례로(수, 578차)'],
   ['src/app/doc-late.ts', 1, '이동 id(내부 — 수)'],
   ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],

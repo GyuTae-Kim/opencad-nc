@@ -2466,6 +2466,8 @@ export class NcViewerApp implements PanelHost {
     }
     // 선반: XZ 단면이 보이게 앞에서
     else if (sceneFeatures(d.scene).lathe) v.setView('front', false);
+    // 578차: 공구 방향 선은 고르기·측정에서 뺀다(그 끝점은 프로그램에 없는 점이다)
+    if (d.nc?.dirs) v.setItemOpacity('tool-dir', 1, { pickable: false });
     for (const g of d.hiddenGroups) v.setGroupVisible(g, false);
     v.highlight(d.highlight.length ? d.highlight : null);
     // 새 장면은 코어가 찍은 측정 점과 방향 잠금을 지운다(측정 모드는 그대로)
@@ -3114,8 +3116,8 @@ export class NcViewerApp implements PanelHost {
     const q = pointAlong(seg, frac);
     const o = pathOrigin(d.scene);
     const pos = (q && o ? q.map((x, k) => x + o[k]!) : q) ?? end ?? moveEndPoint(d.nc, move);
-    const mk = late.toolMarker(d.nc, move, this.settings.toolSize);
-    v.setMarker(pos, mk.kind, mk.radius ? { radius: mk.radius } : {});
+    const mk = late.toolMarker(d.nc, move, this.settings.toolSize, frac);
+    v.setMarker(pos, mk.kind, mk);
   }
 
   // ───────────────────────── 막대 그리기 ─────────────────────────
@@ -3269,7 +3271,7 @@ export class NcViewerApp implements PanelHost {
     s.time.textContent = at;
     // 줄(작업 파일 이름)·상태(이름 붙은 공구)에 파일 글이 섞인다 — 지금 언어로 옮겨 담는다(data-i18n-skip)
     s.line.replaceChildren(...mixNodes(info.line >= 0 && this.doc ? lineLabel(this.doc, info.line) : []));
-    const st = d.nc && info.move >= 0 ? docLate().moveState(d.nc, info.move, unitLabel(d.scene.units)) : null;
+    const st = d.nc && info.move >= 0 ? docLate().moveState(d.nc, info.move, unitLabel(d.scene.units), info.frac) : null;
     s.state.replaceChildren(...mixNodes(st ? mix`${st.motion} · ${st.modal}` : []));
     // 316차(WCAG 3.1.4): 약어 풀이 풍선 글·설명(칸 글처럼 지금 언어로 — 번역층이 건너뛰는 칸)
     s.state.title = st ? st.legend : '';

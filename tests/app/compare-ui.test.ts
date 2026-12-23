@@ -76,10 +76,10 @@ vi.mock('opencad-viewer3d', async (importOriginal) => {
 vi.mock('../../src/app/client', async () => {
   const { parseForView } = await import('../../src/app/payload');
   class ParseWorkerClient {
-    async open(name: string, data: ArrayBuffer, opts: unknown) {
-      fake.state.opened.push(name);
+    async open(name: string, data: ArrayBuffer, opts: unknown, _progress?: unknown, extra: { name: string; bytes: ArrayBuffer }[] = []) {
+      fake.state.opened.push([name, ...extra.map((f) => f.name)].join(' + '));
       if (fake.state.hold) await fake.state.hold;
-      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object);
+      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object, undefined, extra.map((f) => ({ name: f.name, bytes: new Uint8Array(f.bytes) })));
     }
     cancel(): void {}
     dispose(): void {
@@ -90,7 +90,7 @@ vi.mock('../../src/app/client', async () => {
 });
 
 import { NcViewerApp } from '../../src/app/app';
-import { GONE_GROUP, NEW_GROUP } from '../../src/app/compare-ui';
+import { GONE_GROUP, NEW_GROUP, pairNames } from '../../src/app/compare-ui';
 import { RecentStore } from '../../src/app/recent';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
@@ -124,7 +124,7 @@ const bytes = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as 
 async function until(ok: () => unknown, ms = 4000): Promise<void> {
   const end = performance.now() + ms;
   while (!ok()) {
-    if (performance.now() > end) throw new Error('기다림 끝');
+    if (performance.now() > end) throw new Error(`기다림 끝: ${status()}`);
     await new Promise((r) => setTimeout(r));
   }
 }
@@ -148,13 +148,25 @@ async function openDoc(text = A, name = 'a.nc'): Promise<NcViewerApp> {
 }
 /** 숨은 파일 칸에 파일을 넣는다(고르기 창 대신) */
 function choose(text: string, name = 'b.nc', by = '다른 프로그램과 견주기…'): void {
+  chooseAll([[name, text]], by);
+}
+/** 여러 파일을 한꺼번에 */
+function chooseAll(files: [string, string][], by = '다른 프로그램과 견주기…'): void {
   button(by)!.click();
   const input = body().querySelector<HTMLInputElement>('input[type=file]')!;
-  const file = new File([text], name);
-  Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes(text) });
-  Object.defineProperty(input, 'files', { value: [file] });
+  Object.defineProperty(input, 'files', { value: files.map(([name, text]) => fileOf(name, text)) });
   input.dispatchEvent(new Event('change'));
 }
+function fileOf(name: string, text: string): File {
+  const file = new File([text], name);
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes(text) });
+  return file;
+}
+/** 묶음(제목으로)의 줄마다의 글 */
+const rowsOf = (title: string): string[] | undefined => {
+  const g = [...body().querySelectorAll('.prop-group')].find((e) => e.querySelector('h3')!.textContent === title);
+  return g && [...g.querySelectorAll('.prop-row, li')].map((e) => [...e.childNodes].map((c) => c.textContent).join(' '));
+};
 const settled = (): Promise<void> => until(() => /^차이|같습니다|: /.test(status()));
 
 beforeAll(async () => {
@@ -327,7 +339,7 @@ describe('575차 견주기 탭', () => {
     await settled();
     expect(status()).toBe('읽은 길은 같습니다. 견주지 못한 부분이 있습니다.');
     const box = [...body().querySelectorAll('.prop-group')].find((g) => g.textContent!.startsWith('견주지 못한 부분'))!;
-    expect([...box.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['연 문서 · 찾지 못한 프로그램: O1001', '견준 파일 · 찾지 못한 프로그램: O1002', '그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:']);
+    expect([...box.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['연 문서 · 찾지 못한 프로그램: O1001', '견준 파일 · 찾지 못한 프로그램: O1002', '「다른 파일 고르기」에서 주 프로그램과 부프로그램을 함께 고르면 이어서 읽습니다.', '그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:']);
     expect([...box.querySelectorAll('.cmp-lines')].map((u) => u.textContent)).toEqual(['−줄 19 M98 P1001', '+줄 19 M98 P1002']);
     // 부르는 글이 같아도 그 안은 견주지 못했다
     choose(call(1001), 'c.nc', '다른 파일 고르기');
@@ -352,6 +364,74 @@ describe('575차 견주기 탭', () => {
     choose(sq('20.', 'G55\nA90.'), 'b.nc', '다른 파일 고르기');
     await until(() => status() === '차이 1곳' && button('다음 차이') && !why().length);
     expect(body().querySelector('.warn-item')!.textContent).toMatch(/빠진 이동 4 · 더해진 이동 4 · A0 → A90$/);
+  });
+});
+
+describe('578차 여러 파일 작업 견주기', () => {
+  it('이름 짝: 똑같은 이름이 먼저, 다음에 대소문자만 다른 것. 같은 이름 하나에 둘이 붙지 않는다', () => {
+    expect(pairNames(['a.nc', 'B.nc', 'c.nc', 'X.nc'], ['x.nc', 'b.nc', 'A.nc', 'a.nc', 'd.nc'])).toEqual({ pairs: [[0, 3], [1, 1], [3, 0]], a: [2], b: [2, 4] });
+    expect(pairNames(['a.nc', 'A.nc'], ['a.nc'])).toEqual({ pairs: [[0, 0]], a: [1], b: [] });
+  });
+
+  const main = (...calls: string[]): string => `%\nO1000\nG21 G90 G17\nT1 M6\nS1000 M3\nG0 X0 Y0 Z5.\n${calls.join('\n')}\nG0 Z5.\nM30\n`;
+  const sub = (o: number, x: number, f = 300): string => `O${o}\nG0 X${x}. Y0\nG1 Z-1. F100\nX${x + 20}. F${f}\nG0 Z5.\nM99\n`;
+  const M = main('M98 P1001', 'M98 P1002');
+  const OLD: [string, string][] = [['main.nc', M], ['o1001.nc', sub(1001, 0)], ['o1002.nc', sub(1002, 50)]];
+  async function openJob(files: [string, string][]): Promise<NcViewerApp> {
+    document.body.innerHTML = '<div id="app"></div>';
+    const app = new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
+    if (!(await app.openFiles(files.map(([n, t]) => fileOf(n, t))))) throw new Error(window.opencadApp!.state.error ?? '열지 못함');
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => body().querySelector('.prop-group'));
+    return app;
+  }
+
+  it('주 프로그램과 부프로그램을 함께 고르면 작업끼리 견줘 다른 파일만 적고, 줄은 그 파일의 줄로 보인다(고른 차례·대소문자는 상관없다)', async () => {
+    await openJob(OLD);
+    chooseAll([['O1002.NC', sub(1002, 55)], ['o1001.nc', sub(1001, 0)], ['MAIN.nc', M]]);
+    await settled();
+    expect(status()).toBe('차이 1곳');
+    expect(rowsOf('견주기')!.slice(0, 2)).toEqual(['연 문서 main.nc', '견준 파일 MAIN.nc']);
+    expect(rowsOf('파일')).toEqual(['o1002.nc 빠진 이동 4 · 더해진 이동 4', '경로가 같은 파일 1']);
+    expect(body().querySelector('.warn-item')!.textContent).toMatch(/^o1002\.nc · 줄 2/);
+    button('다음 차이')!.click();
+    expect([...$('#cmp-here')!.querySelectorAll('.cmp-lines')].map((u) => u.querySelector('.ln')!.textContent)).toEqual(['o1002.nc · 줄 2', 'O1002.NC · 줄 2']);
+    expect(rowsOf('견주지 못한 부분')).toBeUndefined();
+  });
+
+  it('부프로그램만 고르면 나머지는 연 문서의 것으로 채우고 그 사실을 적는다', async () => {
+    await openJob(OLD);
+    choose(sub(1001, 0, 450), 'o1001.nc');
+    await settled();
+    expect(fake.state.opened[1]).toBe('main.nc + o1002.nc + o1001.nc');
+    expect([status(), rowsOf('견주기')![2]]).toEqual(['차이 1곳', '연 문서의 것으로 읽은 파일 main.nc, o1002.nc']);
+    expect(rowsOf('파일')).toEqual(['o1001.nc 값만 바뀐 이동 1', '경로가 같은 파일 1']);
+  });
+
+  it('부프로그램 없이 주 프로그램만 고르면 차이 수보다 먼저 찾지 못했다고 말하고, 함께 고르라고 한다', async () => {
+    const cut = main('G1 X-20. F100', 'M98 P1001', 'M98 P1002');
+    await openJob([['main.nc', cut], ...OLD.slice(1)]);
+    choose(cut, 'main.nc');
+    await until(() => /차이 \d+곳$/.test(status()));
+    expect(status()).toMatch(/^찾지 못한 프로그램이 있어 그 길을 빼고 견줬습니다\. 차이 1곳$/);
+    expect(rowsOf('파일')).toEqual(['연 문서에만 있는 파일 o1001.nc, o1002.nc', '경로가 같은 파일 1']);
+    const gaps = [...body().querySelectorAll('.prop-group')].find((g) => g.textContent!.startsWith('견주지 못한 부분'))!;
+    expect([...gaps.querySelectorAll('p')].map((p) => p.textContent).slice(0, 2)).toEqual(['견준 파일 · 찾지 못한 프로그램: O1001, O1002', '「다른 파일 고르기」에서 주 프로그램과 부프로그램을 함께 고르면 이어서 읽습니다.']);
+    // 부르기만 있어 그릴 것이 없으면 설정 탓이 아니라 그 까닭으로
+    await openJob(OLD);
+    choose(M, 'main.nc');
+    await until(() => status().startsWith('main.nc: '));
+    expect(status()).toBe('main.nc: 부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.');
+  });
+
+  it('이름이 다른 작업은 다른 파일이 부르지 않는 것을 주 프로그램으로 읽고, 더하거나 뺀 부프로그램·부르지 않은 파일을 가른다', async () => {
+    await openJob([...OLD, ['spare.nc', sub(1009, 0)]]);
+    chooseAll([['o1001.nc', sub(1001, 0)], ['o1003.nc', sub(1003, 90)], ['job-v2.nc', main('M98 P1001', 'M98 P1003')], ['spare.nc', sub(1009, 5)], ['note.mpr', '[H\nVERSION="4.0 Alpha"\n!\n']]);
+    await settled();
+    expect(rowsOf('견주기')![1]).toBe('견준 파일 job-v2.nc');
+    expect(rowsOf('파일')).toEqual(['연 문서에만 있는 파일 o1002.nc', '견준 파일에만 있는 파일 o1003.nc', '이동이 없는 파일 spare.nc', '경로가 같은 파일 1']);
+    expect(body().textContent).toContain('잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): note.mpr');
   });
 });
 
@@ -418,6 +498,50 @@ describe('577차 판재 가공 견주기', () => {
     expect([$('#cmp-status')!.getAttribute('role'), status()]).toEqual(['alert', 'b.nc: 공구 경로가 있는 프로그램(G-code·Heidenhain)은 그런 프로그램과, 판재 가공 파일(MPR·PGI·XML)은 판재 가공 파일과 견줍니다.']);
     choose('<pgi><panel length="600" width="400" thickness="18"><hole x="50" y="50" z="0" diameter="5" depth="10" direction="z-"/></panel></pgi>', 'b.pgi', '다른 파일 고르기');
     await until(() => status().startsWith('b.pgi: MPR과 PGI·XML은 견주지 않습니다.'));
+  });
+
+  it('578차: 여러 장을 고르면 이름이 같은 짝끼리 견줘 다른 판만 추리고, 다른 판을 눌러 하나씩 열어 본다', async () => {
+    const app = await openDoc(P, 'a.mpr');
+    const R = P.replace('L="600"', 'L="650"');
+    chooseAll([['b.mpr', R], ['A.mpr', P.replace(/\n/g, '\r\n')], ['c.mpr', Q], ['d.mpr', P], ['bad.nc', A], ['new.mpr', P]]);
+    await until(() => status().startsWith('다른 판'));
+    // 바꾸기 전 파일은 아직 연 문서뿐이다
+    expect([status(), rowsOf('여러 장 견주기'), rowsOf('짝이 없는 파일')]).toEqual(['다른 판 0장 · 같은 판 1장 · 짝이 없는 파일 5개', ['바꾸기 전 파일 1개', '바뀐 뒤 파일 6개'], ['바뀐 뒤에만 b.mpr, c.mpr, d.mpr, bad.nc, new.mpr']]);
+    fake.state.opened = [];
+    chooseAll([['a.mpr', P], ['b.mpr', P], ['c.mpr', P], ['d.mpr', P], ['bad.nc', B], ['old.mpr', P]], '바꾸기 전 파일 고르기');
+    await until(() => status().startsWith('다른 판 2'));
+    expect(status()).toBe('다른 판 2장 · 같은 판 2장 · 견주지 못한 파일 1개 · 짝이 없는 파일 2개');
+    expect([rowsOf('다른 판'), rowsOf('짝이 없는 파일')]).toEqual([['b.mpr가공은 같고 판 값이 다릅니다.', 'c.mpr차이 4곳'], ['바꾸기 전에만 old.mpr', '바뀐 뒤에만 new.mpr']]);
+    expect(rowsOf('견주지 못한 파일')![0]).toMatch(/^bad\.nc: 공구 경로가 있는 프로그램/);
+    // 글이 같은 d는 읽지 않는다(a는 줄 끝만 달라 읽는다)
+    expect(fake.state.opened).toEqual(['a.mpr', 'A.mpr', 'b.mpr', 'b.mpr', 'c.mpr', 'c.mpr', 'bad.nc']);
+    expect(tabs().filter((t) => t === '견주기')).toHaveLength(1);
+    // 누르면 바꾸기 전 판이 문서로 열리고 바뀐 뒤 판과 견준다
+    body().querySelectorAll<HTMLButtonElement>('.warn-item')[1]!.click();
+    await until(() => status() === '차이 4곳');
+    expect([app.doc!.name, line('cmp-new-cut') !== undefined]).toEqual(['c.mpr', true]);
+    button('다음 다른 판')!.click();
+    await until(() => status() === '가공은 같고 판 값이 다릅니다.');
+    expect([app.doc!.name, line('cmp-new-cut')]).toEqual(['b.mpr', undefined]);
+    fake.state.opened = [];
+    button('판 목록으로')!.click();
+    expect([status().slice(0, 12), fake.state.opened]).toEqual(['다른 판 2장 · 같은', []]);
+    button('견주기 끄기')!.click();
+    expect([tabs().includes('견주기'), app.doc!.compare]).toEqual([false, undefined]);
+  });
+
+  it('578차: 여러 장을 견주다 그만두면 남은 파일은 읽지 않고 결과도 붙지 않는다', async () => {
+    await openDoc(P, 'a.mpr');
+    fake.state.opened = [];
+    let go = (): void => {};
+    fake.state.hold = new Promise<void>((r) => (go = r));
+    chooseAll([['a.mpr', Q], ['b.mpr', Q]]);
+    await until(() => status() === '견주는 중 1 / 1' && fake.state.opened.length);
+    button('그만두기')!.click();
+    expect([tabs().includes('견주기'), fake.state.disposed]).toEqual([false, 1]);
+    go();
+    await new Promise((r) => setTimeout(r));
+    expect([tabs().includes('견주기'), fake.state.opened]).toEqual([false, ['a.mpr']]);
   });
 });
 

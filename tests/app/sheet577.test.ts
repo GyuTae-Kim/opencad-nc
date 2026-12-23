@@ -23,6 +23,12 @@ const facts = (el: Element): Record<string, string[]> => {
   return out;
 };
 
+const KDT = `<KDTPanelFormat>
+ <PANEL><PanelLength>600</PanelLength><PanelWidth>400</PanelWidth><PanelThickness>18</PanelThickness><PanelMaterial>MDF</PanelMaterial><Params/></PANEL>
+ <CAD><TypeNo>6</TypeNo><TypeName>Rect</TypeName><X1>300</X1><Y1>100</Y1><Length>60</Length><Width>40</Width><Radius>4</Radius><Depth>5</Depth><Enable>1</Enable></CAD>
+ <CAD><TypeNo>3</TypeNo><TypeName>Vertical Line</TypeName><BeginX>10</BeginX><BeginY>380</BeginY><EndX>590</EndX><EndY>380</EndY><Width>4</Width><Depth>8</Depth><UseSaw>1</UseSaw><Enable>1</Enable></CAD>
+</KDTPanelFormat>`;
+
 const MILL = `%
 O1234 (BRACKET)
 G21 G90 G17
@@ -104,14 +110,24 @@ describe('577차 작업 시트의 값', () => {
     expect(opRows(d).map((r) => r.count)).toEqual([5, 1, 1, 1]);
     const s = buildSheet(d, null);
     expect(cells(s)).toEqual([
-      ['수직 구멍', '윗면', '5', '5', '10', ''],
-      ['수직 구멍', '윗면', '1', '5', '10', 'T7'],
-      ['포켓', '윗면', '1', '', '6', ''],
-      ['수평 구멍', '왼쪽면', '1', '8', '28', ''],
+      ['수직 구멍', '윗면', '5', '5', '', '10', ''],
+      ['수직 구멍', '윗면', '1', '5', '', '10', 'T7'],
+      ['포켓', '윗면', '1', '', '80 × 40', '6', ''],
+      ['수평 구멍', '왼쪽면', '1', '8', '', '28', ''],
     ]);
     const f = facts(s);
     expect([f['크기(L × W × T)'], f['꺼진 가공'], f['프로그램 번호']]).toEqual([['600 × 400 × 18 mm'], ['1'], undefined]);
     expect(s.querySelector('.sheet-note')!.textContent).toBe('빈칸은 파일에 없는 값입니다.');
+  });
+
+  it('578차: 크기가 다른 포켓·홈은 줄을 나누고, 판 재료는 머리의 글 그대로(없으면 빈칸). PGI·XML의 홈 폭과 포켓 크기도', () => {
+    const pocket = (x: number, w: number): string => `<112 \\Tasche\\\nXA="${x}"\nYA="200"\nLA="${w}"\nBR="40"\nTI="6"\n`;
+    const m = doc('p.mpr', `[H\nVERSION="4.0"\nMATERIAL=" Eiche 19 "\n[001\nL="600"\n<100 \\WerkStck\\\nLA="L"\nBR="400"\nDI="18"\n${pocket(100, 80)}${pocket(300, 80)}${pocket(500, 60)}<109 \\Nuten\\\nXA="50"\nYA="100"\nXE="250"\nYE="100"\nNB="4"\nTI="8"\n!\n`);
+    expect(opRows(m).map((r) => [r.kind, r.size, r.count])).toEqual([['pocket', '80 × 40', 2], ['pocket', '60 × 40', 1], ['groove', '폭 4', 1]]);
+    expect(facts(buildSheet(m, null))['재료']).toEqual(['Eiche 19']);
+    const x = doc('p.xml', KDT);
+    expect(opRows(x).map((r) => [r.kind, r.size, r.depth])).toEqual([['pocket', '60 × 40', 5], ['groove', '폭 4', 8]]);
+    expect(facts(buildSheet(x, null))['재료']).toEqual(['MDF']);
   });
 
   it('경고는 모두의 수와 처음 다섯 줄, 나머지는 몇 개 더인지', () => {

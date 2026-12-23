@@ -88,10 +88,23 @@ export function combineNcJob(files: NcJobFile[], kindOf: (name: string, bytes: U
     // 다른 파일이 부르지 않는 파일 가운데 부르기가 가장 많은 것(판재 형식 MPR·PGI·XML은 주 프로그램으로 고르지 않는다)
     let best = -1;
     let bestScore = -Infinity;
+    // 578차: 이름마다 그것을 정한 파일과 부르는 파일(다른 파일이 있는지만 보면 되어 서로 다른 둘까지) — 전에는 파일마다 모든 파일을 훑어 파일 수의 제곱이었다
+    const defined = new Map<string, number[]>();
+    const calledBy = new Map<string, number[]>();
+    const note = (m: Map<string, number[]>, c: string, i: number): void => {
+      const v = m.get(c);
+      if (!v) m.set(c, [i]);
+      else if (v.length < 2 && v[0] !== i) v.push(i);
+    };
+    info.forEach((x, i) => {
+      for (const c of x.defs) note(defined, c, i);
+      for (const c of x.calls) note(calledBy, c, i);
+    });
+    const others = (m: Map<string, number[]>, c: string, i: number): boolean => !!m.get(c)?.some((j) => j !== i);
     info.forEach((x, i) => {
       if (isPanelKind(x.kind)) return;
-      const called = info.some((y, j) => j !== i && y.calls.some((c) => x.defs.has(c)));
-      const own = x.calls.filter((c) => info.some((y, j) => j !== i && y.defs.has(c))).length;
+      const called = [...x.defs].some((c) => others(calledBy, c, i));
+      const own = x.calls.filter((c) => others(defined, c, i)).length;
       const e = ext(x.f.name);
       // 프로그램 끝(M30·M2)은 주 프로그램, 부르는 곳으로 돌아가기(M99·M17·RET)는 부프로그램 쪽
       const ends = (/\bM0?(?:30|2)\b/i.test(x.text) ? 3 : 0) - (/\b(?:M99|M17|RET)\b/i.test(x.text) ? 3 : 0);
