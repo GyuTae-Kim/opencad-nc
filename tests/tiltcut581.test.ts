@@ -205,6 +205,24 @@ describe('깎을 수 있는지와 까닭', () => {
     expect([reset('TURN FMAX'), reset('STAY')]).toEqual([[1, 1, 0], [0, 1, 1]]);
   });
 
+  it('0도 평면을 켠 채 C만 따로 돌리면 좌표가 따라가지 않는다: 깎지 않고, C0으로 돌아오거나 끝점 제어를 켜면 다시 깎는다', () => {
+    const c = (g: Lang, v: number): string => (g.name === 'heidenhain' ? `L C${v < 0 ? '' : '+'}${v} FMAX` : `G0 C${v}`);
+    for (const g of LANGS) {
+      const run = (...l: string[]): number[] => split(view(g.file, g.wrap([...g.tool(1), g.g0(0, 0, 50), ...l])));
+      const zero = g.plane(0, 0);
+      expect(run(...zero, g.g1(10), c(g, 90), g.g1(20), c(g, 0), g.g1(30)), g.name).toEqual([2, 0, 1]);
+      expect(run(...zero, c(g, 90), g.tcp(0)[0]!, g.g1(20), g.tcpEnd[1]!, g.g1(30)), g.name).toEqual([1, 0, 1]);
+      // 움직이며 C를 돌리는 블록도
+      expect(run(...zero, g.g1(10), g.name === 'heidenhain' ? 'L X+20 C+90 R0 F500' : 'G1 X20 C90 F500'), g.name).toEqual([1, 0, 1]);
+    }
+    // 맞춘 평면(G53.1)은 그때의 C를 따라간 것이고, 맞추지 않은 평면은 모른다
+    expect(split(fan('G0 C90', 'G68.2 X0 Y0 Z0 I0 J0 K0', 'G53.1', 'G1 X10 F500').nc)).toEqual([1, 0, 0]);
+    expect(split(fan('G0 C90', 'G68.2 X0 Y0 Z0 I0 J0 K0', 'G1 X10 F500').nc)).toEqual([0, 0, 1]);
+    // 똑바로 누운 벡터 뒤에도 C는 그대로라고 본다(G68.2의 90도와 같은 답)
+    const s = LANGS[2]!;
+    expect(split(view('a.mpf', s.wrap([...s.tool(1), 'G0 X0 Y0 Z50 A0 C0', 'TRAORI', 'G1 X5 A3=0 B3=1 C3=0 F500', 'G0 A0', 'TRAFOOF', 'G1 X10'])))).toEqual([1, 1, 0]);
+  });
+
   it('기운 공구에서 켠 TOROT의 좌표계는 모르고, 앞 블록의 모서리 호는 앞 방향의 것이다', () => {
     const g = LANGS[2]!;
     const run = (...l: string[]): NcPayload => view('a.mpf', g.wrap([...g.tool(1), g.g0(0, 0, 50), ...l]));

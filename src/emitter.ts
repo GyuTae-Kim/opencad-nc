@@ -611,6 +611,8 @@ export class NcEmitter {
   private frameLost = false;
   /** 벡터로 방향을 정한 뒤 공구 끝점 제어를 껐는가 */
   private vecOff = false;
+  /** 평면을 정한(공구를 맞춘) 뒤 C를 따로 돌려 그 평면의 좌표가 따라가지 않는가 */
+  private planeLoose = false;
   /** 회전축이 도는 블록: 줄 · 그 앞까지의 이동 수 · 그 블록 이동의 표시 · 그 앞 이동의 표시 · 아직 그 블록의 이동이 없는가 */
   private readonly poseTurn = { line: -1, at: -1, during: 0, before: 0, fresh: false };
 
@@ -1603,18 +1605,19 @@ export class NcEmitter {
     this.poseUp = isUpright(v);
     this.axLost &= ~3;
     const one = Math.abs(v[0]!) < 1e-6 || Math.abs(v[1]!) < 1e-6;
-    if (this.cSeen && !this.poseUp && !(one && v[2])) this.axLost |= 4;
+    if (this.cSeen && !this.poseUp && !(one && v.some((k) => k))) this.axLost |= 4;
   }
 
   /**
    * 581차: 상태가 바뀔 때마다 다음 이동의 표시를 정한다. 3축 깎기는 표시가 없는 이동만 깎는다.
    * - FLAG_TOOL_TILT: 공구가 기울었거나 모른다. 좌표계만 기울고 공구를 맞추지 않은 자리(G53.1이 없는 G68.2, ROT X)도 — 벡터로 방향을 정했으면 그 방향
    * - FLAG_OFF_WORK: 좌표가 공작물의 것이 아니다. 끝점 제어·기울인 평면·벡터·감기 가운데 하나가 있거나 A·B·C가 모두 0도일 때만 공작물의 것이다
+   *   (평면을 켠 채 C만 따로 돌리면 그 좌표도 따라가지 않는다 — 0도 평면에서 `C90`으로 돌려 깎은 면이 0도의 면 위에 겹쳤다)
    * line·turned = 회전축이 도는 블록과 그 축(0도에서 360도로 가도 도는 동안은 기운다)
    */
   private setPose(line = -1, turned = 0): void {
     const lost = this.axMoved | this.axLost;
-    const follow = this.tcp || !!this.planeN || this.frameTilt || !!this.rotAxis || (this.byVector && !this.vecOff);
+    const follow = this.tcp || (!!this.planeN && !this.planeLoose) || this.frameTilt || !!this.rotAxis || (this.byVector && !this.vecOff);
     const up = this.poseUp && !(lost & 3) && !this.frameLost && !((this.tilted || this.frameTilt) && !(this.byVector && this.frameTilt));
     const off = !!(this.axMoved & 4) || (!follow && !(up && !(lost & 4) && this.cAt % 360 === 0));
     const now = (up ? 0 : FLAG_TOOL_TILT) | (off ? FLAG_OFF_WORK : 0);
@@ -1662,6 +1665,7 @@ export class NcEmitter {
       else if (code === 10) this.axMoved |= x ? bit : 0;
       if (code) continue;
       if (Math.abs(x - was[k]!) > 1e-9) turned |= bit;
+      if (k === 2 && (turned | this.axLost) & 4) this.planeLoose = true;
       if (!(rel & bit)) this.axLost &= ~bit;
     }
     if (v[2] !== undefined && code !== 52 && code !== 10) this.cAt = v[2];
@@ -1799,6 +1803,7 @@ export class NcEmitter {
     if (this.latheMode || (r === null && !this.planeN && !turn)) return;
     this.planeN = r === null ? null : r ? planeNormal(r) : NO_DIR;
     this.planeTurned = 0;
+    this.planeLoose = this.cAt % 360 !== 0;
     if (turn) this.turnTool(this.planeN ?? UPRIGHT);
     else if (turn === null && !(this.stands && (!this.planeN || isUpright(this.planeN)))) this.turnTool(NO_DIR);
     else this.stateNote();
@@ -1822,6 +1827,7 @@ export class NcEmitter {
     this.planed = true;
     this.byVector = false;
     this.poseTo(v);
+    this.planeLoose = false;
     if (up) this.turnAt[0] = this.turnAt[1] = 0;
     if (v.some((k) => k)) this.turnLog?.push(this.mb.count, v[0]!, v[1]!, v[2]!, 3);
     if (this.kin) {
