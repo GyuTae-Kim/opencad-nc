@@ -12,6 +12,7 @@ import { isFramed } from 'opencad-site-kit/embed/app';
 import { trackExport } from 'opencad-site-kit/analytics';
 import { formatDuration } from '../view/playback';
 import type { FileSet } from './compare-set';
+import { pathOf, samePath } from './folder';
 import { MPR_KIND, jobLineOf, mprOps, unitLabel, type MprOpRow, type NcDoc } from './doc';
 import { safeFileName } from './doc-late';
 import { mixSpan, toast } from './dom';
@@ -120,18 +121,18 @@ const csvOf = (rows: string[][], comma: boolean): string => '\ufeff' + rows.map(
 
 /**
  * 581차: 여러 파일을 견준 결과(폴더째·판 여러 장) — 짝마다 한 줄(바꾸기 전 묶음의 차례), 그 뒤에 짝이 없는 파일. 화면은 다른 짝만 적지만 표에는 같은 짝도 있다(무엇을 견줬는지의 기록).
- * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩)
+ * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩). 583차: 폴더째면 이름은 상대 경로이고, 옮기거나 이름을 바꾼 짝은 「바뀐 뒤 이름」이 따로 있다
  */
-export function setCsv(set: Pick<FileSet, 'rows' | 'only'>, lang: string): string {
+export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSet['rows'][number], 'kind'>[] }, lang: string): string {
   const ui = (s: string): string => text(uiText(s));
   const rows = set.rows.map((r) => {
-    const rest = new Set([...r.a.slice(1), ...r.b.slice(1)].map((f) => f.name));
-    return [text(r.a[0]!.name), ui(r.failed ? '견주지 못함' : r.text ? '다름' : '같음'), r.failed ? '' : String(r.count), r.text ? text(mixText(r.text)) : '', text([...rest].join(', '))];
+    const rest = new Set([...r.a.slice(1), ...r.b.slice(1)].map(pathOf));
+    return [text(pathOf(r.a[0]!)), samePath(r.a[0]!, r.b[0]!) ? '' : text(pathOf(r.b[0]!)), ui(r.failed ? '견주지 못함' : r.text ? '다름' : '같음'), r.failed ? '' : String(r.count), r.text ? text(mixText(r.text)) : '', text([...rest].join(', '))];
   });
   set.only.forEach((names, k) => {
-    for (const n of names) rows.push([text(n), ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', '', '']);
+    for (const n of names) rows.push([text(n), '', ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', '', '']);
   });
-  return csvOf([['이름', '상태', '차이 수', '내용', '함께 읽은 파일'].map(ui), ...rows], (0.5).toLocaleString(lang)[1] === ',');
+  return csvOf([['이름', '바뀐 뒤 이름', '상태', '차이 수', '내용', '함께 읽은 파일'].map(ui), ...rows], (0.5).toLocaleString(lang)[1] === ',');
 }
 
 /** 내려받기 이름의 꼬리 */

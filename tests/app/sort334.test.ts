@@ -95,8 +95,9 @@ describe('334차 (A) 최근 문서 이름 차례', () => {
 /** [파일, 정렬 줄 수(주석 뺌), 판정] — .runtime/r334/sort-table.md */
 const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/compare-panel.ts', 1, '판재 견주기 — 고른 가공의 줄 번호(수, 577차)'],
-  ['src/app/compare-ui.ts', 1, '견주기 — 이름으로 지은 파일 짝을 앞 묶음의 차례로(수, 578차)'],
+  ['src/app/compare-set.ts', 2, '폴더째 견주기 — 짝과 옮긴 파일을 앞 묶음의 차례로(수, 583차)'],
   ['src/app/doc-late.ts', 1, '이동 id(내부 — 수)'],
+  ['src/app/folder.ts', 1, '폴더의 파일 — 상대 경로(nameOrder — 화면 언어 Intl.Collator numeric, 583차)'],
   ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
@@ -106,6 +107,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/emitter.ts', 1, '정보 탭 공구 표 — 처음 쓴 줄·번호(수)'],
   ['src/gcode.ts', 2, 'G150 거친 깎기 패스 — 변 차례·패스와 만나는 자리(내부 — 수, 353차)'],
   ['src/lathe-g7x.ts', 4, '선반 사이클(내부 — 수)'],
+  ['src/pairing.ts', 4, '파일 짝짓기 — 이름으로 지은 짝을 앞 묶음의 차례로(수, 578차 compare-ui.ts에서 옮김)·손자국 해시·후보의 같은 줄 수(내부, 583차)'],
   ['src/panel-compare.ts', 9, '판재 견주기(577차) — 옮김 후보의 수·거리, 줄 번호, 값 이름 맞춤(내부). 보이는 이름 차례는 한쪽에만 적은 값 이름 하나 — 파일의 영문 이름이라 글자 차례'],
   ['src/programs.ts', 4, '폴더의 파일을 프로그램마다 가르기 — 파일의 차례 번호(수, 580차)'],
   ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],

@@ -17,7 +17,9 @@ import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fileAccept, fmtInt, fmtNum, fmtPt, fmtX, formatBytes, formatMs, rgbCss } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
+import type { SetSide } from './compare-set';
 import type { TableKind } from './export-data';
+import { noPrograms, pickedFolder } from './folder';
 import type { PanelHost } from './panel';
 import type { NcJobInfo, NcPayload } from './protocol';
 import { cleanLatheTool, defaultSettings, type NcSettings } from './settings';
@@ -435,8 +437,8 @@ function shareParts(p: InfoPanel, d: NcDoc): HTMLElement[] {
 }
 
 /** 575차: 견줄 파일을 고른다(글 파일 이름은 여러 가지라 연 파일 고르기와 같은 확장자 — 손가락 기기는 모두). 578차: 여럿을 함께 — 부프로그램이 있는 작업, 판재 여러 장 */
-export function pickFiles(p: InfoPanel, run: (files: File[]) => void): void {
-  const input = h('input', { type: 'file', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: p.host.touch ? null : fileAccept() });
+export function pickFiles(p: InfoPanel, run: (files: File[]) => void, folder = false): void {
+  const input = h('input', { type: 'file', multiple: true, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: folder || p.host.touch ? null : fileAccept() });
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
     input.remove();
@@ -447,20 +449,37 @@ export function pickFiles(p: InfoPanel, run: (files: File[]) => void): void {
   input.click();
 }
 
+/**
+ * 583차: 폴더를 고를 수 있는 기기인가. 휴대폰·태블릿의 옛 브라우저(iOS 18.3까지, 옛 안드로이드 크롬·삼성 인터넷)는 속성이 있어도 파일만 고르게 해 속성으로는 가릴 수 없다 —
+ * 손가락 기기에는 단추를 두지 않는다
+ */
+export const canPickFolder = (p: InfoPanel): boolean => !p.host.touch && 'webkitdirectory' in HTMLInputElement.prototype;
+
+/** 폴더 하나를 고른다(하위 폴더까지 — folder.ts). NC 파일이 없으면 알리고 끝낸다 */
+export const pickFolder = (p: InfoPanel, run: (side: SetSide) => void): void =>
+  pickFiles(
+    p,
+    (files) => {
+      const side = pickedFolder(files);
+      if (!noPrograms(side)) run(side);
+    },
+    true,
+  );
+
 /** 고르고 견주기 조각을 받아 켠다 */
-export const pickCompareFile = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startCompare(p, d, files));
+export const pickCompareFile = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startCompare(p, d, { files }));
 
 const COMPARE = '다른 프로그램과 견주기';
 
-function startCompare(p: InfoPanel, d: NcDoc, files: File[]): void {
+function startCompare(p: InfoPanel, d: NcDoc, after: SetSide): void {
   void (d.nc ? import('./compare-ui') : import('./compare-panel')).then(
     (m) => {
       loadDone(COMPARE);
-      m.startCompare(p, d, files);
+      m.startCompare(p, d, after);
     },
     (e: unknown) => {
       console.error(e);
-      loadFailed(COMPARE, () => startCompare(p, d, files));
+      loadFailed(COMPARE, () => startCompare(p, d, after));
     },
   );
 }
@@ -469,7 +488,10 @@ function startCompare(p: InfoPanel, d: NcDoc, files: File[]): void {
 function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${COMPARE}…`);
   b.addEventListener('click', () => pickCompareFile(p, d));
-  return group('견주기', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'));
+  const f = canPickFolder(p) ? h('button', { class: 'btn small', type: 'button' }, '폴더와 견주기…') : null;
+  f?.addEventListener('click', () => pickFolder(p, (side) => startCompare(p, d, side)));
+  const more = f && h('p', { class: 'hint' }, '폴더를 고르면 하위 폴더까지 NC 파일을 모두 짝지어 견줍니다. 바꾸기 전 폴더와 바뀐 뒤 폴더를 창에 함께 끌어 놓아도 됩니다.');
+  return group('견주기', h('div', { class: 'share-actions' }, b, f), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more);
 }
 
 const SHEET = '작업 시트 인쇄';

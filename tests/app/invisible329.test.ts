@@ -401,14 +401,16 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   ['localStorage 쓰기', /\.setItem\(/, { 'keys.ts': 1, 'panel.ts': 1, 'settings.ts': 1, 'theme.ts': 1 }],
   ['최근 문서 기록', /recent\.add\(/, { 'app.ts': 3 }],
   // 334차: 이름 차례는 recent.ts nameOrder 한곳(정의·sortRecent 부름 — 화면 언어 Intl.Collator, localeCompare 0)
-  ['정렬 열쇠', /localeCompare\(|nameOrder\(/, { 'recent.ts': 2 }],
+  // 583차: 폴더의 파일 차례도 nameOrder로(folder.ts sorted — 경로를 견주기만)
+  ['정렬 열쇠', /localeCompare\(|nameOrder\(/, { 'folder.ts': 1, 'recent.ts': 2 }],
   // 345차: protocol.ts errorText — 내부 꼴뿐인 오류 값(「[object Object]」 등)은 화면에 「알 수 없는 오류」, 값은 console.warn에만
   // 유입 ④-1: 다른 사이트 받기 실패의 날 글(화면에는 사이트 이름 든 원문)·주소로 열기 상자 조각 받기 실패(단축키 창 꼴) — 날 오류 값 그대로 3 → 5
   // 유입 ④-2: 공유용 HTML 조각 받기 실패(단축키 창 꼴) 5 → 6
   // 574차: 내보내기 조각 받기 실패(같은 꼴) doc-late.ts 0 → 1
   // 575차: 견주기 조각 받기 실패(같은 꼴) panel-info.ts 0 → 1
   // 577차: 작업 시트 조각 받기 실패(같은 꼴) panel-info.ts 1 → 2, 작업 시트 sheet.ts 2(3D 그림을 뜨지 못한 까닭 — 그림 없이 인쇄·시트를 만들지 못한 까닭 — 알림은 정한 글뿐)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 6, 'doc-late.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'sheet.ts': 2 }],
+  // 583차: 폴더 열기 조각 받기 실패(같은 꼴) app.ts 6 → 7, 짝짓기 실패 compare-set.ts 1·놓은 폴더를 열지 못함 folder.ts 1(날 오류 값 그대로, 화면에는 errorParts)
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-set.ts': 1, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 2, 'panel.ts': 1, 'protocol.ts': 1, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

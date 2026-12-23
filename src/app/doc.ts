@@ -8,6 +8,7 @@ import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
 import type { NcCompRunMeta } from '../scene';
 import { idRange, moveEndTime, playbackAt } from '../view/playback';
 import { filePrefix, fileText, mix, type FileText, type Mixed } from './filetext';
+import type { DocFolder } from './folder';
 import { fmtCount, fmtFeed, fmtInt, formatBytes, formatMs } from './format';
 import type { TrackMark } from './measure';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·wcsLabel·toolShape·toolMarker·selectionSummary·moveSegments·replaceResult·selectedLineText)는
@@ -48,6 +49,8 @@ export interface NcDoc {
   source?: string;
   /** 유입 ④-2: 연 원본 파일 바이트 그대로(정보 탭 「공유용 HTML로 저장」 — app.ts openBuffer). 여러 파일을 처음 이은 작업은 없음 */
   original?: Blob;
+  /** 583차: 폴더째 열었으면 그 폴더(folder.ts — 폴더째 견줄 때 바꾸기 전 묶음) */
+  folder?: DocFolder;
   // ── 보기 상태 ──
   /** 닫은 해석 판단 띠(종류 열쇠) — 다시 읽어도 그대로 둔다 */
   dismissedNotices: Set<string>;

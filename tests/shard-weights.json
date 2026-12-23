@@ -54,6 +54,8 @@
   "tests/app/focus-obscured227.test.ts": 180,
   "tests/app/focus-paths209.test.ts": 917,
   "tests/app/focusreturn343.test.ts": 1016,
+  "tests/app/folder-pairs583.test.ts": 1725,
+  "tests/app/folder583.test.ts": 4025,
   "tests/app/fontsize284.test.ts": 139,
   "tests/app/forced-colors259.test.ts": 46,
   "tests/app/format.test.ts": 43,

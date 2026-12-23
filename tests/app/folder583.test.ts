@@ -1,0 +1,431 @@
+// @vitest-environment jsdom
+/**
+ * 583차: 폴더 하나를 통째로 골라 견주기(src/app/folder.ts · compare-set.ts · panel-info.ts 「폴더와 견주기…」 · app.ts 끌어 놓기).
+ * 고르기 단추를 두는 기기, 고른 폴더의 경로·숨은 파일·NC가 아닌 파일, 옮기거나 이름을 바꾼 짝의 줄과 결과 CSV, 폴더 하나·둘을 놓기, 100개씩 주는 readEntries,
+ * 프로그램과 판이 섞인 폴더, 읽는 사이의 다른 열기. 짝이 맞는지는 folder-pairs583.test.ts가 무작위로 본다.
+ * 뷰어 코어(WebGL)는 가짜, 해석은 워커와 같은 길(parseForView) — compare-ui.test.ts와 같다.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  const cam0 = { target: [50, 30, 0], yaw: -0.8, pitch: 0.6, distance: 300, projection: 'perspective', fovY: 0.8 };
+  const state = { scenes: [] as unknown[], cam: cam0 as unknown, flown: [] as unknown[], light: [] as (number | null)[], disposed: 0, opened: [] as string[], hold: null as Promise<void> | null, onPick: null as ((p: unknown) => void) | null };
+  class FakeViewer {
+    readonly canvas: HTMLCanvasElement;
+    measureMode = false;
+    measurePointCount = 0;
+    measurePoints: unknown[] = [];
+    measureTrackPoints: unknown[] = [];
+    scene: unknown = null;
+    fitBounds = { min: [0, 0, -5], max: [100, 60, 5] };
+    viewCubeRect = null;
+    measureLabelRect = null;
+    keyboardCursor = null;
+    measureHoverSnap = null;
+    measureHoverLock = null;
+    measureInferenceLock = null;
+    constructor(host: HTMLElement) {
+      this.canvas = document.createElement('canvas');
+      host.append(this.canvas);
+      return new Proxy(this, { get: (t, p, r) => (p in t ? Reflect.get(t, p, r) : () => null) });
+    }
+    setScene(s: unknown): void {
+      this.scene = s;
+      state.scenes.push(s);
+    }
+    onPick(cb: (p: unknown, e: object) => void): () => void {
+      state.onPick = (p) => cb(p, { front: p, pointerType: 'mouse' });
+      return () => {};
+    }
+    getCamera(): unknown {
+      return state.cam;
+    }
+    setCamera(c: unknown): void {
+      state.cam = c;
+    }
+    flyTo(c: unknown): Promise<void> {
+      state.flown.push(c);
+      state.cam = c;
+      return Promise.resolve();
+    }
+    setHighlightSegments(p: Float32Array | null): void {
+      state.light.push(p ? p.length / 6 : null);
+    }
+    handleKey(): boolean {
+      return false;
+    }
+    getProjection(): string {
+      return 'perspective';
+    }
+    getRenderMode(): string {
+      return 'shadedEdges';
+    }
+    groups(): unknown[] {
+      return [];
+    }
+  }
+  return { FakeViewer, state, cam0 };
+});
+vi.mock('opencad-viewer3d', async (importOriginal) => {
+  const core = await importOriginal<typeof import('opencad-viewer3d')>();
+  function Viewer3d(host: HTMLElement): object {
+    return new fake.FakeViewer(host);
+  }
+  return { ...core, Viewer3d };
+});
+vi.mock('../../src/app/client', async () => {
+  const { parseForView } = await import('../../src/app/payload');
+  class ParseWorkerClient {
+    async open(name: string, data: ArrayBuffer, opts: unknown, _progress?: unknown, extra: { name: string; bytes: ArrayBuffer }[] = []) {
+      fake.state.opened.push([name, ...extra.map((f) => f.name)].join(' + '));
+      if (fake.state.hold) await fake.state.hold;
+      return parseForView(name, new Uint8Array(data), (opts ?? {}) as object, undefined, extra.map((f) => ({ name: f.name, bytes: new Uint8Array(f.bytes) })));
+    }
+    cancel(): void {}
+    dispose(): void {
+      fake.state.disposed++;
+    }
+  }
+  return { ParseWorkerClient };
+});
+
+import { NcViewerApp } from '../../src/app/app';
+import { droppedFolder } from '../../src/app/folder';
+import { RecentStore } from '../../src/app/recent';
+import en from '../../site/locales/en.json';
+import { memoryBackend } from './recent-memory';
+import { useSimTimers } from './sim-timers';
+
+useSimTimers();
+
+const bytes = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as ArrayBuffer;
+const $ = <T extends HTMLElement>(q: string): T | null => document.querySelector<T>(q);
+const body = (): HTMLElement => $('.panel-body')!;
+const button = (text: string): HTMLButtonElement | undefined => [...body().querySelectorAll('button')].find((b) => b.textContent === text);
+const status = (): string => $('#cmp-status')?.textContent ?? '';
+const toasts = (): string[] => [...document.querySelectorAll('.toasts > *')].map((t) => t.textContent!.replace(/×$/, ''));
+async function until(ok: () => unknown, ms = 4000): Promise<void> {
+  const end = performance.now() + ms;
+  while (!ok()) {
+    if (performance.now() > end) throw new Error(`기다림 끝: ${status()} / ${toasts().join(' | ')}`);
+    await new Promise((r) => setTimeout(r));
+  }
+}
+/** 묶음(제목으로)의 줄마다의 글 */
+const rowsOf = (title: string): string[] | undefined => {
+  const g = [...body().querySelectorAll('.prop-group')].find((e) => e.querySelector('h3')!.textContent === title);
+  return g && [...g.querySelectorAll('.prop-row, li')].map((e) => [...e.childNodes].map((c) => c.textContent).join(' '));
+};
+const hints = (): string[] => [...body().querySelectorAll('.hint')].map((e) => e.textContent!);
+
+const prog = (o: number, y: number, ...more: string[]): string => ['%', `O${o}`, 'G21 G90 G17 G54', 'T1 M6', 'S1000 M3', `G0 X0 Y${y} Z5.`, 'G1 Z-1. F100', `X50. Y${y + 1} F${400 + o}`, `X${50 + o} Y${y + 7}`, `X${20 + o} Y${y + 9}`, 'G0 Z5.', ...more, 'M30', '%'].join('\n');
+const sub = (o: number, x: number): string => [`O${o}`, `G0 X${x} Y5.`, 'G1 Z-2. F200', 'G0 Z5.', 'M99'].join('\n');
+const panel = (...holes: [number, number][]): string => ['[H', 'VERSION="4.0 Alpha"', '_BSX=600', '_BSY=400', '_BSZ=18', '<100 \\WerkStck\\', 'LA="600"', 'BR="400"', 'DI="18"', ...holes.flatMap(([x, y]) => ['<102 \\BohrVert\\', `XA="${x}"`, `YA="${y}"`, 'TI="10"', 'DU="5"']), '!'].join('\n');
+
+type Files = Record<string, string>;
+/** 바꾸기 전 폴더와 바뀐 뒤 폴더: 부품마다 하위 폴더에 같은 이름(main.nc)과 같은 부프로그램 번호 */
+const OLD: Files = { 'A/main.nc': prog(1, 10, 'M98 P1001'), 'A/o1001.nc': sub(1001, 5), 'B/main.nc': prog(2, 20, 'M98 P1001'), 'B/o1001.nc': sub(1001, 7), 'lid.nc': prog(3, 30), 'gone.nc': prog(4, 40), 'arm.nc': prog(5, 60) };
+const NEW: Files = { 'A/main.nc': OLD['A/main.nc']!, 'A/o1001.nc': OLD['A/o1001.nc']!, 'B/main.nc': OLD['B/main.nc']!, 'B/o1001.nc': sub(1001, 9), 'top/lid.nc': prog(3, 30).replace('X53', 'X54'), 'arm-r2.nc': OLD['arm.nc']!.replace('O5', 'O77'), 'fresh.nc': prog(6, 300) };
+
+function fileOf(path: string, text: string, when = 0): File {
+  const file = new File([text], path.split('/').pop()!, { lastModified: when });
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes(text) });
+  return file;
+}
+/** 폴더 고르기 창에서 고른 것(맨 위 폴더 이름부터의 경로) */
+const picked = (top: string, files: Files): File[] =>
+  Object.entries(files).map(([path, text]) => {
+    const f = fileOf(path, text);
+    Object.defineProperty(f, 'webkitRelativePath', { value: `${top}/${path}` });
+    return f;
+  });
+/** 고르기 단추를 누르고 숨은 파일 칸에 넣는다 */
+function choose(by: string, files: File[]): HTMLInputElement {
+  button(by)!.click();
+  const input = body().querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(input, 'files', { value: files });
+  input.dispatchEvent(new Event('change'));
+  return input;
+}
+
+/** 놓은 폴더. 크롬처럼 한 번에 100개까지만 주고, 다 주면 빈 배열. bad = 읽지 못하는 이름 */
+type Tree = { [name: string]: string | Tree };
+let asked = 0;
+function entryOf(name: string, node: string | Tree, when: number, bad: readonly string[] = []): FileSystemEntry {
+  const fail = (no?: (e: DOMException) => void): void => no?.(new DOMException('x', 'NotReadableError'));
+  if (typeof node === 'string') return { name, isFile: true, isDirectory: false, file: (ok: (f: File) => void, no?: (e: DOMException) => void) => (asked++, bad.includes(name) ? fail(no) : ok(fileOf(name, node, when))) } as unknown as FileSystemEntry;
+  return {
+    name,
+    isFile: false,
+    isDirectory: true,
+    createReader: () => {
+      const all = Object.entries(node).map(([n, t]) => entryOf(n, t, when, bad));
+      return { readEntries: (ok: (l: FileSystemEntry[]) => void, no?: (e: DOMException) => void) => (bad.includes(name) ? fail(no) : ok(all.splice(0, 100))) };
+    },
+  } as unknown as FileSystemEntry;
+}
+const treeOf = (files: Files): Tree => {
+  const out: Tree = {};
+  for (const [path, text] of Object.entries(files)) {
+    const parts = path.split('/');
+    const last = parts.pop()!;
+    let at = out;
+    for (const p of parts) at = (at[p] ??= {}) as Tree;
+    at[last] = text;
+  }
+  return out;
+};
+function drop(...entries: FileSystemEntry[]): void {
+  const ev = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'dataTransfer', { value: { types: ['Files'], files: [], items: entries.map((e) => ({ kind: 'file', webkitGetAsEntry: () => e })) } });
+  window.dispatchEvent(ev);
+}
+
+let apps: AbortController[] = [];
+async function start(name?: string, text?: string): Promise<NcViewerApp> {
+  document.body.innerHTML = '<div id="app"></div>';
+  // 앞 시험의 앱이 놓기를 함께 받지 않게 창 듣개를 이 시험 것으로만
+  const own = new AbortController();
+  apps.push(own);
+  const add = window.addEventListener.bind(window) as (t: string, f: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) => void;
+  const spy = vi.spyOn(window, 'addEventListener').mockImplementation(((t: string, f: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) => add(t, f, { ...(typeof o === 'object' ? o : { capture: !!o }), signal: own.signal })) as unknown as typeof window.addEventListener);
+  const app = new NcViewerApp(document.getElementById('app')!, { recent: new RecentStore(memoryBackend()) });
+  spy.mockRestore();
+  if (name) {
+    if (!(await app.openBuffer(name, bytes(text!)))) throw new Error(window.opencadApp!.state.error ?? '열지 못함');
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => body().querySelector('.prop-group'));
+    fake.state.opened = [];
+  }
+  return app;
+}
+
+let touch = false;
+beforeAll(async () => {
+  await import('../../src/app/panel-info');
+  await import('../../src/app/sim');
+  await import('../../src/app/notices');
+  await import('../../src/app/compare-panel');
+});
+beforeEach(() => {
+  touch = false;
+  asked = 0;
+  vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: touch && q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  // jsdom에는 없다(실제 브라우저의 속성 이름)
+  Object.defineProperty(HTMLInputElement.prototype, 'webkitdirectory', { configurable: true, value: false });
+  Object.assign(fake.state, { scenes: [], cam: fake.cam0, flown: [], light: [], disposed: 0, opened: [], hold: null });
+  localStorage.clear();
+});
+afterEach(() => {
+  for (const a of apps) a.abort();
+  apps = [];
+  delete (HTMLInputElement.prototype as Partial<HTMLInputElement>).webkitdirectory;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+  localStorage.clear();
+});
+
+describe('583차 폴더 고르기', () => {
+  it('단추는 폴더를 고를 수 있는 기기에만 둔다(손가락 기기·속성이 없는 브라우저에는 없다). 파일 칸은 폴더용이고 확장자로 거르지 않는다', async () => {
+    await start('a.nc', prog(1, 10));
+    const input = choose('폴더와 견주기…', picked('v2', { 'readme.txt': 'x', '.DS_Store': 'x' }));
+    expect([input.hasAttribute('webkitdirectory'), input.accept]).toEqual([true, '']);
+    expect([toasts(), status()]).toEqual([['고른 폴더에 NC 파일이 없습니다. 다른 파일 1개는 읽지 않았습니다.'], '']);
+    choose('폴더와 견주기…', picked('v2', { '.DS_Store': 'x' }));
+    expect(toasts()).toContain('고른 폴더에 NC 파일이 없습니다.');
+    expect(hints().some((t) => t.startsWith('폴더를 고르면'))).toBe(true);
+    delete (HTMLInputElement.prototype as Partial<HTMLInputElement>).webkitdirectory;
+    await start('a.nc', prog(1, 10));
+    expect([button('다른 프로그램과 견주기…') !== undefined, button('폴더와 견주기…'), hints().some((t) => t.startsWith('폴더를 고르면'))]).toEqual([true, undefined, false]);
+    Object.defineProperty(HTMLInputElement.prototype, 'webkitdirectory', { configurable: true, value: false });
+    touch = true;
+    const app = await start('a.nc', prog(1, 10));
+    expect([app.touch, button('다른 프로그램과 견주기…') !== undefined, button('폴더와 견주기…')]).toEqual([true, true, undefined]);
+  });
+
+  it('두 폴더를 골라 견준다: 상대 경로로 짝짓고, 옮긴 것·이름을 바꾼 것·한쪽에만 있는 것을 가른다. 부프로그램은 제 폴더의 것으로 읽는다', async () => {
+    const app = await start('lid.nc', prog(3, 30));
+    choose('폴더와 견주기…', picked('part v2', { ...NEW, 'sheet.pdf': 'x', 'cad/part.dxf': 'x', 'A/.DS_Store': 'x' }));
+    await until(() => status().startsWith('다른 프로그램'));
+    // 연 문서는 파일 하나라 경로를 모른다: 이름이 하나뿐인 top/lid.nc와 짝이고 옮겼다고는 하지 않는다
+    expect([status(), rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual(['다른 프로그램 1개 · 같은 프로그램 0개 · 짝이 없는 파일 6개', undefined]);
+    choose('바꾸기 전 폴더 고르기', picked('part v1', { ...OLD, 'sheet.pdf': 'x' }));
+    await until(() => status().includes('옮기거나'));
+    expect([status(), rowsOf('여러 프로그램 견주기'), rowsOf('다른 프로그램'), rowsOf('옮기거나 이름이 바뀐 파일'), rowsOf('짝이 없는 파일')]).toEqual([
+      '다른 프로그램 2개 · 같은 프로그램 2개 · 옮기거나 이름이 바뀐 파일 2개 · 짝이 없는 파일 2개',
+      ['바꾸기 전 파일 7개 · part v1', '바뀐 뒤 파일 7개 · part v2'],
+      ['B/main.nc차이 1곳', 'lid.nc → top/lid.nc차이 1곳'],
+      ['arm.nc → arm-r2.nc: 이름이 바뀜 — 내용이 같음', 'lid.nc → top/lid.nc: 폴더가 바뀜'],
+      ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc'],
+    ]);
+    expect(hints()).toContain('NC 파일이 아니라 읽지 않은 파일: 바꾸기 전 1개, 바뀐 뒤 2개');
+    // 짝의 까닭은 파일 이름과 다른 요소라 통째로 옮겨진다(한 글로 이으면 사전에 없어 한국어가 남는다)
+    const why = [...body().querySelectorAll('li > span > span:last-child')].map((e) => e.textContent!).filter((t) => t.includes('바뀜'));
+    expect([why, why.filter((t) => !(t in en))]).toEqual([['이름이 바뀜 — 내용이 같음', '폴더가 바뀜'], []]);
+    // 두 판의 B/main.nc는 저마다 B 폴더의 부프로그램과(A의 것이 아니라)
+    expect(fake.state.opened.slice(-6)).toEqual(['arm.nc', 'arm-r2.nc', 'main.nc + o1001.nc', 'main.nc + o1001.nc', 'lid.nc', 'lid.nc']);
+    // 줄을 누르면 그 짝만 연다
+    body().querySelectorAll<HTMLButtonElement>('.warn-item')[0]!.click();
+    await until(() => app.doc!.name === 'main.nc' && status() === '차이 1곳');
+    expect([app.doc!.name, app.doc!.job!.files, rowsOf('파일')]).toEqual(['main.nc', ['main.nc', 'o1001.nc'], [expect.stringMatching(/^o1001\.nc 빠진 이동/), '경로가 같은 파일 1']]);
+    button('다음 다른 프로그램')!.click();
+    await until(() => app.doc!.name === 'lid.nc' && status() === '차이 1곳');
+    expect([app.doc!.name, app.doc!.job]).toEqual(['lid.nc', null]);
+  });
+
+  it('주 프로그램의 이름이 바뀐 작업도 부르는 파일까지 한 줄이고, 눌러 열면 그 프로그램부터 읽는다', async () => {
+    const app = await start('x.nc', prog(9, 90));
+    const main = prog(11, 100, 'M98 P1001');
+    choose('폴더와 견주기…', picked('b', { 'one.nc': main, 'o1001.nc': sub(1001, 8), 'x.nc': prog(9, 90) }));
+    await until(() => status().startsWith('다른'));
+    choose('바꾸기 전 폴더 고르기', picked('a', { 'zwei.nc': main.replace('O11', 'O12'), 'o1001.nc': sub(1001, 5), 'x.nc': prog(9, 90) }));
+    await until(() => status().includes('옮기거나'));
+    expect(rowsOf('다른 프로그램')).toEqual(['zwei.nc → one.nc차이 1곳']);
+    body().querySelector<HTMLButtonElement>('.warn-item')!.click();
+    await until(() => status() === '차이 1곳');
+    expect([app.doc!.name, rowsOf('견주기')!.slice(0, 2)]).toEqual(['zwei.nc', ['연 문서 zwei.nc', '견준 파일 one.nc']]);
+  });
+});
+
+describe('583차 묶음의 한 짝', () => {
+  it('바뀐 뒤 이름이 연 작업의 부프로그램 이름과 같아도 연 문서의 파일로 채우지 않는다', async () => {
+    const app = await start('x.nc', prog(9, 90));
+    const main = prog(11, 100, 'M98 P1001');
+    // m.nc가 O1001.nc라는 이름으로 옮겨 가고 부프로그램을 부르지 않는다. 하나만 고른 파일이면 연 작업의 부프로그램으로 보는 이름이다
+    choose('폴더와 견주기…', picked('b', { 'P/O1001.nc': sub(1001, 5), 'R/O1001.nc': main.replace('M98 P1001', 'G0 Z6.') }));
+    // 프로그램이 하나뿐인 폴더지만 같은 이름이 둘이라 한 작업으로 잇지 않는다
+    await until(() => status().startsWith('다른'));
+    choose('바꾸기 전 폴더 고르기', picked('a', { 'P/m.nc': main, 'P/O1001.nc': sub(1001, 5) }));
+    await until(() => status().includes('옮기거나'));
+    expect(rowsOf('옮기거나 이름이 바뀐 파일')).toEqual(['P/m.nc → R/O1001.nc: 이름이 바뀜 — 좌표 줄 100% 같음']);
+    const at = [...body().querySelectorAll<HTMLButtonElement>('.warn-item')].find((b) => b.textContent!.startsWith('P/m.nc'))!;
+    at.click();
+    await until(() => app.doc!.name === 'm.nc' && status().startsWith('차이'));
+    expect([rowsOf('견주기')!.slice(0, 2), rowsOf('견주기')!.some((t) => t.startsWith('연 문서의 것으로'))]).toEqual([['연 문서 m.nc', '견준 파일 O1001.nc'], false]);
+  });
+});
+
+describe('583차 폴더 끌어 놓기', () => {
+  it('읽기: 100개씩 주는 목록을 끝까지 읽고, 하위 폴더의 경로를 남기고, NC가 아닌 파일은 세기만, 읽지 못한 것은 이름을 남긴다', async () => {
+    const many: Tree = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`p${i}.nc`, 'G0 X1']));
+    const side = await droppedFolder([entryOf('jobs', { ...many, deep: { er: { 'O1234': 'G0 X1', 'x.jpg': '', 'locked.nc': '' } }, shut: { 'y.nc': '' }, '.git': { 'z.nc': '' }, '._p1.nc': '', 'Thumbs.db': '' }, 0, ['locked.nc', 'shut'])]);
+    expect([side.files.length, side.files[0]!.path, side.files.at(-1)!.path, side.folder, side.other, side.unread]).toEqual([251, 'deep/er/O1234', 'p249.nc', ['jobs'], 1, ['shut', 'deep/er/locked.nc']]);
+    // 파일 이름 차례는 수로(p2 다음 p10)
+    expect(side.files.slice(1, 13).map((f) => f.path)).toEqual(Array.from({ length: 12 }, (_, i) => `p${i}.nc`));
+    // 사진·숨은 파일은 열지도 않는다
+    expect(asked).toBe(252);
+    // 파일과 함께 놓으면 폴더 이름까지가 경로다
+    const both = await droppedFolder([entryOf('v1', { 'a.nc': 'G0 X1', '~$a.nc': '' }, 0), entryOf('b.nc', 'G0 X1', 0)]);
+    expect([both.files.map((f) => f.path), both.folder]).toEqual([['b.nc', 'v1/a.nc'], ['v1', 'b.nc']]);
+  });
+
+  it('폴더 하나를 놓으면 한 작업으로 열고, 그 폴더째로 다른 폴더와 견준다', async () => {
+    const app = await start();
+    drop(entryOf('v1', { 'main.nc': prog(1, 10, 'M98 P1001'), 'subs': { 'o1001.nc': sub(1001, 5) }, 'plan.pdf': '' }, 0));
+    await until(() => app.doc);
+    expect([app.doc!.name, app.doc!.job!.files]).toEqual(['main.nc', ['main.nc', 'o1001.nc']]);
+    await until(() => toasts().includes('NC 파일이 아닌 파일 1개는 읽지 않았습니다.'));
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => button('폴더와 견주기…'));
+    choose('폴더와 견주기…', picked('v2', { 'main.nc': prog(1, 10, 'M98 P1001'), 'subs/o1001.nc': sub(1001, 6), 'extra.nc': prog(8, 80) }));
+    await until(() => status().startsWith('다른'));
+    expect([status(), rowsOf('여러 프로그램 견주기')]).toEqual(['다른 프로그램 1개 · 같은 프로그램 0개 · 짝이 없는 파일 1개', ['바꾸기 전 파일 2개 · v1', '바뀐 뒤 파일 3개 · v2']]);
+    expect(rowsOf('짝이 없는 파일')).toEqual(['바뀐 뒤에만 extra.nc']);
+  });
+
+  it('같은 이름이 여러 폴더에 있으면 첫 프로그램 묶음만 열고 그렇다고 한다. 견줄 때는 폴더 전부다', async () => {
+    const app = await start();
+    drop(entryOf('v1', treeOf(OLD), 0));
+    await until(() => app.doc);
+    expect([app.doc!.name, app.doc!.job!.files, toasts()]).toEqual(['main.nc', ['main.nc', 'o1001.nc'], expect.arrayContaining(['같은 이름의 파일이 여러 폴더에 있어 A/main.nc만 열었습니다.'])]);
+    app.togglePanel(true);
+    window.opencadApp!.setPanelTab('info');
+    await until(() => button('폴더와 견주기…'));
+    choose('폴더와 견주기…', picked('v2', NEW));
+    await until(() => status().startsWith('다른'));
+    expect(status()).toBe('다른 프로그램 2개 · 같은 프로그램 2개 · 옮기거나 이름이 바뀐 파일 2개 · 짝이 없는 파일 2개');
+    // 파일을 골라 견줄 때는 연 문서의 파일과만
+    window.opencadApp!.setPanelTab('info');
+    await until(() => button('다른 프로그램과 견주기…'));
+    choose('다른 프로그램과 견주기…', [fileOf('main.nc', OLD['A/main.nc']!), fileOf('lid.nc', prog(3, 30))]);
+    await until(() => rowsOf('여러 프로그램 견주기')?.[1] === '바뀐 뒤 파일 2개' && status().startsWith('다른'));
+    expect([rowsOf('여러 프로그램 견주기')![0], rowsOf('짝이 없는 파일')]).toEqual(['바꾸기 전 파일 2개', ['바꾸기 전에만 o1001.nc', '바뀐 뒤에만 lid.nc']]);
+  });
+
+  it('폴더 둘을 함께 놓으면 바로 견준다: 늦게 고친 쪽이 바뀐 뒤이고, 앞뒤를 바꿀 수 있다', async () => {
+    const app = await start();
+    // 새 판을 먼저 집었다
+    drop(entryOf('v2', treeOf(NEW), 2000), entryOf('v1', treeOf(OLD), 1000));
+    await until(() => status().startsWith('다른'));
+    expect([app.doc!.name, rowsOf('여러 프로그램 견주기'), rowsOf('짝이 없는 파일')]).toEqual(['main.nc', ['바꾸기 전 파일 7개 · v1', '바뀐 뒤 파일 7개 · v2'], ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc']]);
+    asked = 0;
+    button('앞뒤 바꾸기')!.click();
+    await until(() => status().startsWith('다른'));
+    expect([rowsOf('여러 프로그램 견주기'), rowsOf('짝이 없는 파일'), rowsOf('다른 프로그램')]).toEqual([
+      ['바꾸기 전 파일 7개 · v2', '바뀐 뒤 파일 7개 · v1'],
+      ['바꾸기 전에만 fresh.nc', '바뀐 뒤에만 gone.nc'],
+      ['B/main.nc차이 1곳', 'top/lid.nc → lid.nc차이 1곳'],
+    ]);
+    // 프로그램이 하나씩뿐인 폴더 둘도 묶음으로(문서와 상관없이 고른 것이라)
+    drop(entryOf('w1', { 'a.nc': prog(1, 10) }, 1), entryOf('w2', { 'a.nc': prog(1, 12) }, 2));
+    await until(() => rowsOf('여러 프로그램 견주기')?.[1] === '바뀐 뒤 파일 1개 · w2' && status().startsWith('다른'));
+    expect(status()).toBe('다른 프로그램 1개 · 같은 프로그램 0개');
+  });
+
+  it('프로그램과 판이 섞인 폴더 둘: 줄마다 제 갈래로 견주고, 판이 먼저여도 같다', async () => {
+    const app = await start();
+    const a: Files = { 'door.mpr': panel([50, 50], [300, 200]), 'top.nc': prog(1, 10), 'side.mpr': panel([10, 10], [20, 20], [30, 30]) };
+    const b: Files = { 'door.mpr': panel([50, 50], [310, 200]), 'top.nc': prog(1, 12), 'side-new.mpr': panel([10, 10], [20, 20], [30, 30]) };
+    drop(entryOf('v1', treeOf(a), 1), entryOf('v2', treeOf(b), 2));
+    await until(() => status().startsWith('다른 프로그램'));
+    expect([app.doc!.kind, rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual(['mpr', ['side.mpr → side-new.mpr: 이름이 바뀜 — 내용이 같음']]);
+    expect([status(), rowsOf('여러 프로그램 견주기') !== undefined, rowsOf('다른 프로그램')]).toEqual(['다른 프로그램 2개 · 같은 프로그램 1개 · 옮기거나 이름이 바뀐 파일 1개', true, ['door.mpr차이 1곳', 'top.nc차이 1곳']]);
+    // 눌러 여는 화면은 저마다 판과 프로그램의 견주기다
+    body().querySelectorAll<HTMLButtonElement>('.warn-item')[1]!.click();
+    await until(() => app.doc!.name === 'top.nc' && status() === '차이 1곳');
+    expect([app.doc!.kind, rowsOf('견주기')!.some((t) => t.startsWith('빠진 길'))]).toEqual(['gcode', true]);
+    button('다음 다른 프로그램')!.click();
+    await until(() => app.doc!.name === 'door.mpr' && status() === '차이 1곳');
+    expect([app.doc!.kind, rowsOf('견주기')!.some((t) => t.startsWith('바뀐 가공 1'))]).toEqual(['mpr', true]);
+  });
+
+  it('폴더를 읽는 사이에 다른 파일을 열면 놓은 폴더는 버린다. NC 파일이 없는 폴더는 연 문서를 그대로 둔다', async () => {
+    const app = await start('a.nc', prog(1, 10));
+    drop(entryOf('v1', treeOf(OLD), 0));
+    expect(await app.openFiles([fileOf('late.nc', prog(9, 90))])).toBe(true);
+    drop(entryOf('none', { 'a.pdf': '', b: {} }, 0));
+    await until(() => toasts().includes('고른 폴더에 NC 파일이 없습니다. 다른 파일 1개는 읽지 않았습니다.'));
+    drop(entryOf('shut', { 'a.nc': '', in: {} }, 0, ['a.nc', 'in']));
+    await until(() => toasts().includes('폴더에서 읽지 못한 것: a.nc, in'));
+    // 이름마다 칸이다(쉼표는 앱 글)
+    expect([...document.querySelectorAll('.toast')].flatMap((t) => [...t.querySelectorAll('[translate="no"]')].map((e) => e.textContent)).slice(-2)).toEqual(['a.nc', 'in']);
+    expect([app.doc!.name, app.doc!.folder, fake.state.opened]).toEqual(['late.nc', undefined, ['late.nc']]);
+  });
+
+  it('기기의 메모리가 모자라면 그렇다고 알린다(조각을 받지 못했다고 하지 않는다)', async () => {
+    const app = await start();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(app, 'openFiles').mockRejectedValue(new RangeError('Array buffer allocation failed'));
+    drop(entryOf('v1', { 'a.nc': prog(1, 10) }, 1));
+    await until(() => toasts().length);
+    expect([toasts().length, toasts()[0]!.includes('메모리'), app.doc]).toEqual([1, true, null]);
+  });
+
+  it('첫 프로그램을 읽지 못하면 다음 프로그램을 열고 견준다', async () => {
+    const app = await start();
+    drop(entryOf('v1', { 'a.nc': 'O7\n#1=2\nM30', 'b.nc': prog(2, 20) }, 1), entryOf('v2', { 'a.nc': 'O7\n#1=3\nM30', 'b.nc': prog(2, 25) }, 2));
+    await until(() => status().startsWith('다른'));
+    expect([app.doc!.name, status()]).toEqual(['b.nc', '다른 프로그램 1개 · 같은 프로그램 0개 · 견주지 못한 파일 1개']);
+  });
+});
