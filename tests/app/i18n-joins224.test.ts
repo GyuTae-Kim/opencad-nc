@@ -88,7 +88,7 @@ const BETWEENS: Row[] = [
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
-  ['src/app/compare-panel.ts', 'mix`${fileText(r.a.name)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
+  ['src/app/compare-set.ts', 'mix`${fileText(r.a[0]!.name)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   ['src/app/compare-ui.ts', '`${NC_DIALECT_NAMES[nc.dialect]} · ${nc.units}`', 1, '둠 — 형식 · 단위(정보 탭 꼴)'],
   ['src/app/app.ts', '`${formatBytes(e.size)} · ${formatRecentTime', 1, '둠 — 최근 문서 크기·시각(translate="no" 칸)'],
   // 473차: 셋째 — 「읽지 않은 파일」 알림의 이진 까닭(unreadWhy — 같은 사전 틀)

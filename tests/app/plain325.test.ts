@@ -130,7 +130,7 @@ const RAW_SITES: Row[] = [
   ['src/app/export-data.ts', '파일을 저장하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 저장 알림 상자(원문 있음)'],
   // 575차: 견줄 파일을 읽지 못함(열기 오류와 같은 「파일: 까닭」)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
-  ['src/app/compare-panel.ts', 'r.text = errorParts(e, true, true)', 1, '보임 — 판 여러 장 견주기의 「견주지 못한 파일」 줄(원문 있음)'],
+  ['src/app/compare-set.ts', 'r.text = errorParts(e, true, true)', 1, '보임 — 판·프로그램 여러 개 견주기의 「견주지 못한 파일」 줄(원문 있음)'],
 ];
 
 function rawSites(): { file: string; line: string }[] {

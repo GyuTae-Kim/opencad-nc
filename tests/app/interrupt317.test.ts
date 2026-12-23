@@ -139,7 +139,7 @@ const LIVE_SITES: readonly Site[] = [
   // 575차: 견주기 탭 — 사용자가 고른 파일을 읽고 견주는 단계·결과(탭을 그릴 때 한 번)와 오가는 차이의 차례
   ['I23', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 'alert', '견줄 파일 읽기 실패(사용자가 고른 그때)만 alert, 단계·결과는 status · 그만두기·견주기 끄기·다른 파일', '지킴 — 하던 일 실패'],
   ['I24', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 'status', '몇째 차이인지(이전·다음·목록을 누른 그때)', '지킴'],
-  ['I25', 'src/app/compare-panel.ts', "id: 'cmp-status', role: 'status'", 'status', '판 여러 장 견주기의 몇째 짝·결과(578차 — 사용자가 파일을 고른 그때) · 그만두기·견주기 끄기', '지킴'],
+  ['I25', 'src/app/compare-set.ts', "id: 'cmp-status', role: 'status'", 'status', '판·프로그램 여러 개 견주기의 몇째 짝·결과(578차 — 사용자가 파일을 고른 그때) · 그만두기·견주기 끄기', '지킴'],
 ];
 /** 알림 칸 꼴이 든 코드 줄 */
 const LIVE_LINE = /aria-live|'alert'|role: 'status'/;

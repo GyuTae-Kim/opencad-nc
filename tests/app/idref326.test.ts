@@ -113,7 +113,7 @@ const REF_SITES = [
 ];
 /** [파일 수] — DOM id를 만드는 자리(`id: '…'`·`id: \`…\``·`id: who …`·`{ id }`·`x.id = …`) */
 // 578차: 여러 장 견주기의 상태 글도 id가 cmp-status다(견주기 탭은 한 번에 하나만 그린다)
-const ID_SITES = ['app.ts 4', 'compare-panel.ts 1', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3', 'url-dialog.ts 5'];
+const ID_SITES = ['app.ts 4', 'compare-set.ts 1', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'shortcuts.ts 1', 'sim.ts 3', 'url-dialog.ts 5'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 

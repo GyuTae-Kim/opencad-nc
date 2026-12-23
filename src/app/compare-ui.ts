@@ -7,6 +7,7 @@
  *   급속은 같은 꼴의 가는 선. 장면은 app.ts applyDoc이 NcDoc.compare.overlay로 덧그리고, 끄면 문서 장면을 그대로 다시 올린다
  * - 차이는 이어진 자리마다 하나(「곳」) — 앞뒤로 오가면 그 자리를 강조하고 그리로 카메라를 옮기고, 두 프로그램의 그 줄들을 함께 보인다
  * - 578차: 파일을 여럿 고르면 한 작업으로 이어(job.ts) 연 작업과 통째로 견준다 — 파일마다의 차이, 찾지 못한 부프로그램을 먼저 말한다
+ * - 580차: 독립한 프로그램이 여럿이면(폴더째) 이름이 같은 짝마다 견줘 다른 것만 추린다 — 묶음 화면은 compare-set.ts(판재 여러 장과 함께 쓴다)
  * - 577차: 읽기·덧그림·오가기·탭의 틀은 CompareBase — 판재 가공(MPR·PGI·XML)끼리는 compare-panel.ts가 같은 틀로 가공을 하나하나 짝지어 견준다
  */
 import type { CameraState, LineSet3d, Pick3d, Rgba, Scene3d } from 'opencad-viewer3d';
@@ -17,6 +18,7 @@ import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
+import { openSet, setActions, type FileSet, type SetFile, type SetKind } from './compare-set';
 import { docLate } from './core';
 import { jobLineOf, lineLabel, pathOrigin, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, mixSpan, toast } from './dom';
@@ -199,7 +201,9 @@ export abstract class CompareBase {
   constructor(
     protected readonly p: InfoPanel,
     protected readonly d: NcDoc,
-    protected readonly files: readonly File[],
+    protected readonly files: readonly SetFile[],
+    /** 여러 짝 가운데 하나를 보는 중이면 그 묶음(compare-set.ts) */
+    private readonly set: FileSet | null = null,
   ) {
     this.title = files[0]!.name;
   }
@@ -234,7 +238,7 @@ export abstract class CompareBase {
   protected abstract fade(s: Scene3d): Scene3d;
   /** 「견주기」 묶음의 버튼 줄에 더할 것 */
   protected actions(): HTMLElement[] {
-    return [];
+    return this.set ? setActions(this.p, this.d, this.set, this.files[0]!) : [];
   }
   /** 「견주기」 묶음의 수 줄 */
   protected abstract counts(): (HTMLElement | null)[];
@@ -526,6 +530,15 @@ export abstract class CompareBase {
   }
 }
 
+/** 찾지 못한 프로그램 */
+const lostOf = (nc: NcPayload): string[] => nc.notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
+/** 한도에서 멈춘 읽기 */
+const cutOf = (nc: NcPayload): NcPayload['warnItems'][0] | undefined => nc.warnItems.find((w) => w.text.endsWith('나머지는 읽지 않음'));
+/** 그릴 것이 없는 까닭 */
+const emptyWhy = (nc: NcPayload): string => (lostOf(nc).length ? '부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.' : '이 설정으로는 그릴 공구 경로가 없습니다.');
+/** 다르거나 다 견주지 못한 결과의 글. 578차: 부프로그램이 없으면 그 길이 통째로 「빠짐」·「더해짐」이 된다 — 수보다 그 사실을 먼저 */
+const says = (count: number, lost: number): Mixed => [!count ? '읽은 길은 같습니다. 견주지 못한 부분이 있습니다.' : lost ? `찾지 못한 프로그램이 있어 그 길을 빼고 견줬습니다. 차이 ${fmtInt(count)}곳` : `차이 ${fmtInt(count)}곳`];
+
 /** 공구 경로(G-code·Heidenhain) 견주기 */
 export class CompareView extends CompareBase {
   protected readonly extra = { turns: true };
@@ -570,11 +583,11 @@ export class CompareView extends CompareBase {
     const { d } = this;
     if (!res.nc || !d.nc) throw new Error(MISMATCH);
     // 578차: 부르기만 있는 주 프로그램 하나를 골랐으면 그릴 것이 없는 까닭은 설정이 아니라 부프로그램이다
-    if (!res.nc.moves.count) throw new Error(res.nc.notices.some((n) => n.kind === 'missing-program') ? '부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.' : '이 설정으로는 그릴 공구 경로가 없습니다.');
+    if (!res.nc.moves.count) throw new Error(emptyWhy(res.nc));
     this.stage('공구가 지나는 길을 견주는 중');
     // 576차: 회전축 각은 보통 열기에서 적어 두지 않는다 — 어느 쪽이든 회전축 낱말이 있을 때만 연 문서를 각과 함께 한 번 더 읽는다
     let turns: Float64Array | undefined;
-    const turning = res.nc.turns ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
+    const turning = res.nc.turns || d.nc.dirs ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
     if (!alive()) return close(), null;
     if (turning) {
       const own = await open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...options, ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) });
@@ -646,14 +659,12 @@ export class CompareView extends CompareBase {
 
   protected summary(): Mixed {
     const c = this.result!;
-    // 578차: 부프로그램이 없으면 그 길이 통째로 「빠짐」·「더해짐」이 된다 — 수보다 그 사실을 먼저
-    if (c.count && this.lost(0).length + this.lost(1).length) return [`찾지 못한 프로그램이 있어 그 길을 빼고 견줬습니다. 차이 ${fmtInt(c.count)}곳`];
-    return [c.count ? `차이 ${fmtInt(c.count)}곳` : this.gaps().length ? '읽은 길은 같습니다. 견주지 못한 부분이 있습니다.' : '공구가 지나는 길이 같습니다.'];
+    return c.count || this.gaps().length ? says(c.count, this.lost(0).length + this.lost(1).length) : ['공구가 지나는 길이 같습니다.'];
   }
 
   /** 그 쪽에서 찾지 못한 프로그램 */
   private lost(side: 0 | 1): string[] {
-    return (side ? this.other! : this.d.nc!).notices.flatMap((n) => (n.kind === 'missing-program' ? (n.programs ?? []) : []));
+    return lostOf(side ? this.other! : this.d.nc!);
   }
 
   /** 576차: 길에 들지 않아 같은지 알 수 없는 것 — 찾지 못한 프로그램, 한도에서 멈춘 읽기, 그리지 않거나 어림한 줄이 다름 */
@@ -667,7 +678,7 @@ export class CompareView extends CompareBase {
       if (k && lost.length) out.push(h('p', { class: 'hint' }, '「다른 파일 고르기」에서 주 프로그램과 부프로그램을 함께 고르면 이어서 읽습니다.'));
       const skipped = k ? this.otherJob?.skipped : null;
       if (skipped?.length) out.push(h('p', { class: 'hint' }, mixSpan(mix`잇지 않은 파일(형식이 다르거나 NC 프로그램이 아님): ${fileList(skipped)}`)));
-      const cut = nc.warnItems.find((w) => w.text.endsWith('나머지는 읽지 않음'));
+      const cut = cutOf(nc);
       if (cut) out.push(h('p', { class: 'hint' }, h('span', {}, side(k)), ' · ', h('span', {}, cut.text)));
     });
     const [a, b] = this.unread;
@@ -923,8 +934,39 @@ function same(a: CameraState, b: CameraState): boolean {
   return near(a.distance, b.distance) && near(a.yaw, b.yaw) && near(a.pitch, b.pitch) && a.target.every((v, i) => near(v, b.target[i]!));
 }
 
+/** 580차: 프로그램 여러 개(주 프로그램과 그것이 부르는 파일이 한 줄) */
+const PROGRAMS: SetKind = {
+  title: '여러 프로그램 견주기',
+  hint: '프로그램이 부르는 파일까지 한 묶음으로 읽어 이름이 같은 것끼리 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  heading: '다른 프로그램',
+  tip: '누르면 이 프로그램을 열어 견줍니다',
+  back: '프로그램 목록으로',
+  next: '다음 다른 프로그램',
+  differ: (n) => `다른 프로그램 ${fmtInt(n)}개`,
+  same: (n) => `같은 프로그램 ${fmtInt(n)}개`,
+  extra: { turns: true },
+  programs: true,
+  has: (r) => !!r.nc,
+  async compare(x, y, alive) {
+    const [a, b] = [x.nc!, y.nc!];
+    for (const nc of [a, b]) if (!nc.moves.count) throw new Error(emptyWhy(nc));
+    const c = await sliced(comparePaths(a, b), alive);
+    const unread = c && (await sliced(unreadLines([a.warnItems, b.warnItems], (side, l) => sourceLine((side ? b : a).source, l)), alive));
+    if (!unread) return undefined;
+    const lost = lostOf(a).length + lostOf(b).length;
+    return c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null;
+  },
+  view: (p, d, files, set) => new CompareView(p, d, files, set),
+};
+
 /** 견주기를 켠다(정보 탭 버튼 — panel-info.ts pickCompareFile) */
-export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void => begin(p, d, () => new CompareView(p, d, files));
+export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void =>
+  begin(p, d, () => {
+    if (files.length < 2) return new CompareView(p, d, files);
+    const { bytes } = d.nc!.source;
+    const own = (splitNcJob(d.name, bytes) ?? [{ name: d.name, bytes }]).map((f): SetFile => ({ name: f.name, arrayBuffer: async () => f.bytes.slice().buffer as ArrayBuffer }));
+    return openSet(p, d, PROGRAMS, own, files);
+  });
 
 export function begin(p: InfoPanel, d: NcDoc, make: () => NonNullable<NcDoc['compare']>): void {
   if (p.doc !== d) return;

@@ -1,22 +1,19 @@
 /**
  * 577차: 판재 가공 파일(MPR·PGI·KDT XML)끼리 견주는 「견주기」 탭 — 정보 탭의 버튼을 누를 때 받는 조각(panel-info.ts compareGroup). 틀(읽기·덧그림·오가기·탭)은 compare-ui.ts의
  * CompareBase, 짝짓기와 규칙은 src/panel-compare.ts.
- * 578차: 파일을 여럿 고르면 바꾸기 전 묶음과 바뀐 뒤 묶음에서 이름이 같은 짝끼리 견줘 다른 판만 추리고(PanelSetView), 다른 판을 누르면 그 판을 열어 하나씩 본다.
+ * 578차: 파일을 여럿 고르면 바꾸기 전 묶음과 바뀐 뒤 묶음에서 이름이 같은 짝끼리 견줘 다른 판만 추리고(compare-set.ts), 다른 판을 누르면 그 판을 열어 하나씩 본다.
  * 보통 열기의 화면은 가공의 요약만 받으므로(protocol.ts MprPayload), 견줄 파일과 함께 연 문서도 가공의 모양까지(NcOpenOptions.part) 한 번 더 읽는다.
  */
 import type { Scene3d } from 'opencad-viewer3d';
 import type { MprPart } from '../mpr';
 import { ADDED, CHANGED, GONE, comparePanels, dimsOf, featureLines, samePanelFamily, type PanelChange, type PanelCompare, type PanelFeature, type PanelPlace, type SizeName } from '../panel-compare';
-import { ParseWorkerClient } from './client';
-import { CompareBase, MISMATCH, begin, change, faded, names, pairNames, sliced, type CompareRead, type Part } from './compare-ui';
-import { docLate } from './core';
+import { openSet, type SetFile, type SetKind } from './compare-set';
+import { CompareBase, MISMATCH, begin, change, faded, sliced, type CompareRead, type Part } from './compare-ui';
 import { MPR_KIND, lineLabel, unitLabel, type NcDoc } from './doc';
-import { h, mixSpan, toast } from './dom';
+import { h, mixSpan } from './dom';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
-import { fmtCount, fmtInt, fmtNum } from './format';
-import { group, pickFiles, row, type InfoPanel } from './panel-info';
-import { errorParts } from './protocol';
-import { settingsOpenOptions } from './settings';
+import { fmtInt, fmtNum } from './format';
+import { group, row, type InfoPanel } from './panel-info';
 
 const FACE: Record<PanelFeature['face'], string> = { top: '윗면', bottom: '아랫면', left: '왼쪽면', right: '오른쪽면', front: '앞면', back: '뒷면' };
 /** 면 안 두 축과 안쪽으로 가는 축(+면 좌표가 느는 쪽) */
@@ -97,29 +94,6 @@ class PanelView extends CompareBase {
   protected readonly groups = ['빠진 가공·바뀌기 전', '더해진 가공·바뀐 뒤'] as const;
   private parts: readonly [MprPart, MprPart] | null = null;
   result: PanelCompare | null = null;
-
-  constructor(
-    p: InfoPanel,
-    d: NcDoc,
-    files: readonly File[],
-    /** 여러 장 가운데 하나를 보는 중이면 그 묶음 */
-    private readonly set: PanelSet | null = null,
-  ) {
-    super(p, d, files);
-  }
-
-  protected override actions(): HTMLElement[] {
-    const { p, d, set } = this;
-    if (!set) return [];
-    const list = differing(set);
-    const at = list.findIndex((r) => r.b === this.files[0]);
-    const back = h('button', { class: 'btn small', type: 'button' }, '판 목록으로');
-    back.addEventListener('click', () => begin(p, d, () => new PanelSetView(p, d, set)));
-    if (list.length < 2) return [back];
-    const next = h('button', { class: 'btn small', type: 'button' }, '다음 다른 판');
-    next.addEventListener('click', () => void openPair(p, d, set, list[(at + 1) % list.length]!));
-    return [next, back];
-  }
 
   protected get count(): number {
     return this.result && this.d.mpr ? this.result.places.length : -1;
@@ -337,186 +311,33 @@ class PanelView extends CompareBase {
   }
 }
 
-/** 묶음의 파일(연 문서는 다시 읽기와 같은 글로 지은 것) */
-type SetFile = Pick<File, 'name' | 'arrayBuffer'>;
-interface SetRow {
-  a: SetFile;
-  b: SetFile;
-  /** 다른 점(같으면 null) */
-  text: Mixed | null;
-  /** 견주지 못함(text는 까닭) */
-  failed?: boolean;
-}
-/** 판 여러 장: 고른 두 묶음과 결과. 다른 판을 하나씩 여는 동안 문서를 갈아타며 넘겨진다 */
-interface PanelSet {
-  before: readonly SetFile[];
-  after: readonly SetFile[];
-  rows: SetRow[];
-  /** 짝이 없는 파일 이름(바꾸기 전에만·바뀐 뒤에만) */
-  only: [string[], string[]];
-  done: boolean;
-}
-
-/** 다른 판(견주지 못한 것은 뺀다) */
-const differing = (set: PanelSet): SetRow[] => set.rows.filter((r) => r.text && !r.failed);
-
-function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  const [x, y] = [new Uint8Array(a), new Uint8Array(b)];
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
-  return true;
-}
-
-/** 다른 판 하나를 연다: 바꾸기 전 파일이 문서, 바뀐 뒤 파일이 견준 파일. 이미 연 문서면 다시 열지 않는다 */
-async function openPair(p: InfoPanel, d: NcDoc, set: PanelSet, r: SetRow): Promise<void> {
-  if (r.a !== ownFile.get(d)) {
-    const f = r.a instanceof File ? r.a : new File([await r.a.arrayBuffer()], r.a.name);
-    if (!(await p.host.openFile?.(f))) return;
-  }
-  const now = p.doc;
-  if (!now?.mpr) return;
-  ownFile.set(now, r.a);
-  p.host.togglePanel(true);
-  begin(p, now, () => new PanelView(p, now, [r.b as File], set));
-}
-/** 문서 → 그 문서로 연 묶음의 파일 */
-const ownFile = new WeakMap<NcDoc, SetFile>();
-
-/** 578차: 판재 여러 장 — 이름이 같은 짝끼리 하나씩 읽어 견주고(글이 같으면 읽지 않는다) 다른 판만 적는다. 결과는 판마다 글 하나뿐이라 장수가 많아도 메모리가 늘지 않는다 */
-class PanelSetView {
-  private client: ParseWorkerClient | null = null;
-  private run = 0;
-  private busy: string | null = null;
-
-  constructor(
-    private readonly p: InfoPanel,
-    private readonly d: NcDoc,
-    private readonly set: PanelSet,
-  ) {}
-
-  overlay(s: Scene3d): Scene3d {
-    return s;
-  }
-  pick(): boolean {
-    return false;
-  }
-  drop(): void {
-    this.run++;
-    this.client?.dispose();
-    this.client = null;
-    this.busy = null;
-  }
-
-  async start(): Promise<void> {
-    const { p, d, set } = this;
-    if (set.done) return;
-    this.drop();
-    const run = this.run;
-    const alive = (): boolean => this.run === run && d.compare === this && p.doc === d;
-    const name = (f: SetFile): string => f.name;
-    const { pairs, a, b } = pairNames(set.before.map(name), set.after.map(name));
-    set.rows = [];
-    set.only = [a.map((i) => set.before[i]!.name), b.map((i) => set.after[i]!.name)];
-    const client = (this.client = new ParseWorkerClient());
-    const options = { ...d.ncOptions, ...settingsOpenOptions(p.host.settings), part: true };
-    const part = async (f: SetFile, bytes: ArrayBuffer): Promise<MprPart> => {
-      // 그만두었으면 끝낸 워커를 다시 만들지 않는다
-      const got = alive() ? (await client.open(f.name, bytes, options)).mpr?.part : null;
-      if (!got) throw new Error(MISMATCH);
-      return got;
-    };
-    for (const [i, j] of pairs) {
-      this.busy = `견주는 중 ${fmtInt(set.rows.length + 1)} / ${fmtInt(pairs.length)}`;
-      const el = d.panelTab === 'cmp' && p.body.querySelector('#cmp-status');
-      if (el) el.textContent = this.busy;
-      const r: SetRow = { a: set.before[i]!, b: set.after[j]!, text: null };
-      try {
-        const [x, y] = [await r.a.arrayBuffer(), await r.b.arrayBuffer()];
-        if (!sameBytes(x, y)) {
-          const [own, other] = [await part(r.a, x), await part(r.b, y)];
-          if (!samePanelFamily(own.format, other.format)) throw new Error(OTHER_FAMILY);
-          const c = await sliced(comparePanels(own, other), alive);
-          const says = c && verdict(c);
-          if (says) r.text = [says];
-        }
-      } catch (e) {
-        r.text = errorParts(e, true, true);
-        r.failed = true;
-      }
-      // 워커를 끝내면 기다리던 읽기가 실패로 온다 — 그만둔 것이라 적지 않는다
-      if (!alive()) return client.dispose();
-      set.rows.push(r);
-    }
-    client.dispose();
-    this.client = this.busy = null;
-    set.done = true;
-    if (d.panelTab === 'cmp') p.render();
-    else
-      toast([mixSpan(this.summary())], 'info', 6000, {
-        label: '견주기',
-        run: () => {
-          d.panelTab = 'cmp';
-          p.host.togglePanel(true);
-          p.render();
-        },
-      }, true);
-  }
-
-  private summary(): Mixed {
-    const { rows, only } = this.set;
-    const failed = rows.filter((r) => r.failed).length;
-    const other = differing(this.set).length;
-    const alone = only[0].length + only[1].length;
-    const out: Mixed[] = [[`다른 판 ${fmtInt(other)}장`], [`같은 판 ${fmtInt(rows.length - other - failed)}장`]];
-    if (failed) out.push([`견주지 못한 파일 ${fmtInt(failed)}개`]);
-    if (alone) out.push([`짝이 없는 파일 ${fmtInt(alone)}개`]);
-    return joinMixed(out);
-  }
-
-  render(body: HTMLElement): void {
-    const { p, d, set } = this;
-    const pick = (label: string, side: 'before' | 'after'): HTMLElement => {
-      const b = h('button', { class: 'btn small', type: 'button' }, label);
-      b.addEventListener('click', () => pickFiles(p, (files) => begin(p, d, () => new PanelSetView(p, d, { ...set, [side]: files, done: false }))));
-      return b;
-    };
-    const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
-    off.addEventListener('click', () => {
-      this.drop();
-      delete d.compare;
-      d.panelTab = 'info';
-      p.render();
-    });
-    body.append(
-      group(
-        '여러 장 견주기',
-        row('바꾸기 전 파일', fmtCount(set.before.length)),
-        row('바뀐 뒤 파일', fmtCount(set.after.length)),
-        h('p', { class: 'hint', id: 'cmp-status', role: 'status' }, this.busy ?? mixSpan(this.summary())),
-        h('p', { class: 'hint' }, '이름이 같은 파일끼리 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.'),
-        h('div', { class: 'share-actions' }, pick('바꾸기 전 파일 고르기', 'before'), pick('바뀐 뒤 파일 고르기', 'after'), off),
-      ),
-    );
-    if (!set.done) return;
-    const list = (title: string, key: string, of: SetRow[], item: (r: SetRow) => HTMLElement): void => {
-      if (of.length) body.append(group(title, ...docLate().moreList(d, key, h('ul', { class: 'warn-list' }), of.length, 100, (i) => h('li', {}, item(of[i]!)))));
-    };
-    list('다른 판', 'cmpset', differing(set), (r) => {
-      const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 이 판을 열어 견줍니다' }, mixSpan([fileText(r.a.name)], 'ln'), mixSpan(r.text!, 'msg'));
-      b.addEventListener('click', () => void openPair(p, d, set, r));
-      return b;
-    });
-    list('견주지 못한 파일', 'cmpbad', set.rows.filter((r) => r.failed), (r) => mixSpan(mix`${fileText(r.a.name)}: ${r.text!}`));
-    if (set.only[0].length + set.only[1].length)
-      body.append(group('짝이 없는 파일', set.only[0].length ? names('바꾸기 전에만', set.only[0]) : null, set.only[1].length ? names('바뀐 뒤에만', set.only[1]) : null));
-  }
-}
+/** 578차: 판재 여러 장(파일 하나가 판 하나) */
+const PANELS: SetKind = {
+  title: '여러 장 견주기',
+  hint: '이름이 같은 파일끼리 견줍니다. 바꾸기 전 파일과 바뀐 뒤 파일을 저마다 한꺼번에 고르십시오.',
+  heading: '다른 판',
+  tip: '누르면 이 판을 열어 견줍니다',
+  back: '판 목록으로',
+  next: '다음 다른 판',
+  differ: (n) => `다른 판 ${fmtInt(n)}장`,
+  same: (n) => `같은 판 ${fmtInt(n)}장`,
+  extra: { part: true },
+  programs: false,
+  has: (r) => !!r.mpr?.part,
+  async compare(x, y, alive) {
+    const [own, other] = [x.mpr!.part!, y.mpr!.part!];
+    if (!samePanelFamily(own.format, other.format)) throw new Error(OTHER_FAMILY);
+    const c = await sliced(comparePanels(own, other), alive);
+    const says = c && verdict(c);
+    return says ? [says] : null;
+  },
+  view: (p, d, files, set) => new PanelView(p, d, files, set),
+};
 
 export const startCompare = (p: InfoPanel, d: NcDoc, files: File[]): void =>
   begin(p, d, () => {
     if (files.length < 2) return new PanelView(p, d, files);
     // 다시 읽기(app.ts reparse)와 같은 글로
     const own: SetFile = { name: d.name, arrayBuffer: async () => new TextEncoder().encode(`${d.mpr!.lines.join('\n')}\n`).buffer as ArrayBuffer };
-    ownFile.set(d, own);
-    return new PanelSetView(p, d, { before: [own], after: files, rows: [], only: [[], []], done: false });
+    return openSet(p, d, PANELS, [own], files);
   });

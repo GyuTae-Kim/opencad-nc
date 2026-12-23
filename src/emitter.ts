@@ -172,12 +172,12 @@ interface FlatArc {
 }
 import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
-import { DirLog, isUpright, kinDir, kinOf, type DirWhy, type NcKin } from './tooldir';
+import { DirLog, isUpright, kinDir, kinOf, planeNormal, sameDir, type DirWhy, type NcKin } from './tooldir';
 
 /** 578차: 똑바로 선 공구와 모르는 방향(DirLog) */
 const UPRIGHT = [0, 0, 1];
 const NO_DIR = [0, 0, 0];
-
+const NO_ANGLES = [NaN, NaN, NaN];
 
 export class NcEmitter {
   protected src: NcSource;
@@ -550,10 +550,11 @@ export class NcEmitter {
   /** 576차: 회전축 낱말 기록(NcProgram.turns — 옵션 turns일 때만 배열)과 그 각. 감기를 켜지 않아도, 공구 끝점 제어 동안에도 적는다 */
   protected turnLog: number[] | null = null;
   protected readonly turnAt = [0, 0, 0];
-  /** 578차: 공구 방향 벡터 기록(NcProgram.dirs — 벡터가 나온 뒤에만 있다)과 지금 방향을 벡터로 정했는지(각은 모른다) */
+  /** 578차: 공구 방향 기록(NcProgram.dirs — 벡터나 맞춘 평면이 나온 뒤에만 있다)과, 지금 방향을 각이 아닌 것으로 정했는지(각은 모른다)와 그 방향이 똑바른지 */
   protected dirLog: DirLog | null = null;
   private byDir = false;
-  /** 578차: 벡터가 나오기 전에 A·B가 0도를 벗어나거나 돌아온 자리마다 [이동 번호, 줄, 0도면 1] */
+  private dirUp = true;
+  /** 578차: 벡터가 나오기 전에 A·B가 0도를 벗어나거나 돌아온 자리마다 [이동 번호, 줄, 0도면 1(580차: 평면에 맞춘 적이 있어 가운데를 모르면 7)] */
   private readonly tiltLog: number[] = [];
 
   // ── 5축 기계 구조(579차 — 고른 때만): 회전축 각 → 공구 방향 ──
@@ -566,8 +567,6 @@ export class NcEmitter {
   private tcpPlane = false;
   /** 회전축 낱말이 기계 축의 각이 아닌가(AXIS SPAT) */
   private tcpSpatial = false;
-  /** 기울인 작업 평면이 켜져 있는가 */
-  private inPlane = false;
   /** 방향을 벡터로 정했는가 */
   private byVector = false;
   /** 프로그램 각(A·B·C)과, 지금 각을 아는 축·0도의 자리를 옮긴 축의 비트 */
@@ -578,6 +577,18 @@ export class NcEmitter {
   private kinFlat = [0, 0, 0];
   /** 다음 logTurn의 각 가운데 증분으로 적은 축의 비트 */
   protected turnRel = 0;
+
+  // ── 기울인 작업 평면에 맞춘 공구(580차 — 구조를 골랐든 아니든 같다) ──
+  /** 켜진 평면의 법선(null = 꺼짐, 0 0 0 = 읽지 못한 평면) */
+  private planeN: readonly number[] | null = null;
+  /** 컨트롤러가 평면에 맞춰 돌린 공구의 방향(0 0 0 = 모름, null = 각이나 벡터가 정함). 평면을 꺼도 축은 그 자리라 회전축 낱말이나 벡터가 다시 나올 때까지 남는다 */
+  private atPlane: readonly number[] | null = null;
+  /** 평면에 맞춘 적이 있는가 */
+  private planed = false;
+  /** 평면이 셈한 각(Q120~Q122)으로 돌린 축의 비트 */
+  private planeTurned = 0;
+  /** 지금 적는 회전축 낱말이 평면에 맞춘(각을 모르는) 자리에서 떠나는가 */
+  private leaving = false;
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -1507,40 +1518,43 @@ export class NcEmitter {
     const l = Math.hypot(w[0]!, w[1]!, w[2]!);
     if (!(l > 0 && l < Infinity)) return false;
     const u = w.map((k) => k / l);
+    const up = isUpright(u);
     this.turnLog?.push(this.mb.count, u[0]!, u[1]!, u[2]!, 3);
+    this.dirsSoFar().add(this.mb.count, line, u);
+    this.byVector = true;
+    this.atPlane = null;
     if (this.kin) {
       // 똑바로 선 벡터면 기우는 축은 0도이고, 아니면 각을 모른다(같은 방향에 각이 두 짝이다)
-      const up = isUpright(u);
       this.kinKnown = up ? (this.kinKnown & 4) | 3 : 0;
       if (up) this.kinAng[0] = this.kinAng[1] = 0;
-      this.byVector = true;
-      (this.dirLog ??= new DirLog(UPRIGHT, this.kinFlat)).add(this.mb.count, line, u);
       return true;
     }
-    this.dirsSoFar().add(this.mb.count, line, u);
     this.byDir = true;
+    this.dirUp = up;
     return true;
   }
 
-  /** 벡터가 나오기 전: A·B가 0도인 동안(처음 각은 0도로 본다 — 576차)은 똑바로 서 있었고, 아닌 동안은 모른다 */
+  /** 기록을 시작한다. 벡터나 맞춘 평면이 나오기 전: A·B가 0도인 동안(처음 각은 0도로 본다 — 576차)은 똑바로 서 있었고, 아닌 동안은 모른다 */
   private dirsSoFar(): DirLog {
     if (this.dirLog) return this.dirLog;
-    const d = (this.dirLog = new DirLog(UPRIGHT));
+    const d = (this.dirLog = new DirLog(UPRIGHT, this.kin ? this.kinFlat : undefined));
     const t = this.tiltLog;
-    for (let k = 0; k < t.length; k += 3) d.add(t[k]!, t[k + 1]!, t[k + 2] ? UPRIGHT : NO_DIR);
+    for (let k = 0; k < t.length; k += 3) d.add(t[k]!, t[k + 1]!, t[k + 2] ? UPRIGHT : NO_DIR, NO_ANGLES, t[k + 2]! > 1 ? 6 : 0);
     return d;
   }
 
   /** 579차: 이 블록에서 공구가 기울지만 그 방향을 읽지 못한다(값이 모자란 A2= B2= C2=) — 다음 벡터나 각까지 모르는 방향이다 */
   protected loseDir(line: number): void {
+    this.atPlane = null;
+    this.byVector = false;
     if (this.kin) {
       this.kinKnown = 0;
-      this.byVector = false;
       this.kinNote(line);
       return;
     }
     this.dirsSoFar().add(this.mb.count, line, NO_DIR);
     this.byDir = true;
+    this.dirUp = false;
   }
 
   private zeroTilt(): boolean {
@@ -1552,15 +1566,34 @@ export class NcEmitter {
     this.turnLog?.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
     // 578차: 벡터로 정한 방향 뒤에 A·B 가운데 하나라도 적으면 적지 않은 축은 0도로 본다(정한 것 — 기우는 축이 둘인 기계는 드물다). C만 돌면 기울기는 그대로다
     const tilts = v[0] !== undefined || v[1] !== undefined;
+    // 580차: 평면에 맞춰 돌린 축의 각은 모르므로 거기에 더한 증분도 모른다(똑바로 선 평면이면 0도부터)
+    const off = !!this.atPlane && !isUpright(this.atPlane);
+    const lost = off && !!(this.turnRel & 3);
+    // 모르는 방향에서 돌아오는 블록의 가운데는 모른다(구조를 고른 때와 같은 답 — 평면이 없는 프로그램은 578차대로 바로 선다)
+    const blind = off || (this.planed && (this.dirLog ? this.dirLog.lost : !(this.tiltLog[this.tiltLog.length - 1] ?? 1)));
+    if (!code) {
+      this.leaving = off;
+      this.atPlane = null;
+      for (let k = 0; k < 3; k++) if (v[k] !== undefined) this.planeTurned &= ~(1 << k);
+    }
     if (this.kin) this.kinTurn(v, line, code);
     this.turnRel = 0;
     if (this.byDir && !code && tilts) this.turnAt[0] = this.turnAt[1] = 0;
     if (code !== 10 && code !== 52) for (let k = 0; k < 3; k++) this.turnAt[k] = v[k] ?? this.turnAt[k]!;
     if (code || this.kin) return;
-    if (tilts) this.byDir = false;
-    const up = this.byDir ? this.dirLog!.upright : this.zeroTilt();
-    if (this.dirLog) this.dirLog.add(this.mb.count, line, up ? UPRIGHT : NO_DIR);
-    else if (up !== !!(this.tiltLog[this.tiltLog.length - 1] ?? 1)) this.tiltLog.push(this.mb.count, line, up ? 1 : 0);
+    if (tilts) this.byDir = this.byVector = false;
+    if (lost) {
+      this.byDir = true;
+      this.dirUp = false;
+    }
+    this.tiltNote(line, this.byDir ? this.dirUp : this.zeroTilt(), blind ? 6 : 0);
+  }
+
+  /** 구조를 고르지 않은 때: 이 블록에서 똑바로 섰거나(up) 모르는 방향이 됨 — 기록을 시작하지 않았으면 자리만 적어 둔다 */
+  private tiltNote(line: number, up: boolean, why: DirWhy = 0): void {
+    if (!up && this.byDir) this.dirUp = false;
+    if (this.dirLog) this.dirLog.add(this.mb.count, line, up ? UPRIGHT : NO_DIR, NO_ANGLES, up ? why : 0);
+    else if (up !== !!(this.tiltLog[this.tiltLog.length - 1] ?? 1)) this.tiltLog.push(this.mb.count, line, up ? 1 + why : 0);
   }
 
   /** 579차: 기계 구조를 고른 때의 회전축 낱말(값은 logTurn과 같음). 증분은 지금 각을 아는 축만 */
@@ -1588,6 +1621,7 @@ export class NcEmitter {
   private kinNote(line: number): void {
     const { outer, inner } = this.kin!;
     if (this.byVector) return;
+    if (this.atPlane) return this.planeNote(line);
     const at = this.kinAng;
     const whole = (k: number): boolean => at[k]! % 360 === 0;
     const both = (1 << outer) | (1 << inner);
@@ -1600,40 +1634,116 @@ export class NcEmitter {
       ang = at.slice();
       const to = kinDir(this.kin!, at);
       why = !this.tcp ? 1 : this.tcpPlane ? 5 : 0;
-      if (this.tcp || isUpright(to)) v = to;
+      // 580차: 켜진 평면의 법선과 같은 각이면 끝점 제어가 없어도 좌표가 공구 끝이다(G53.1 대신 각을 손으로 적는 꼴)
+      if (this.tcp || isUpright(to) || (this.planeN && sameDir(to, this.planeN))) v = to;
+      else if (this.tilted) why = 2;
     } else if (outer === 2 && this.kinKnown & (1 << inner) && whole(inner)) v = UPRIGHT;
-    else why = this.inPlane ? 2 : 4;
+    else why = this.tilted ? 2 : 4;
     if (!this.dirLog && full && isUpright(v)) {
       this.kinFlat = ang;
       return;
     }
+    if (this.leaving && line >= 0 && v !== NO_DIR) why = 6;
+    this.leaving = false;
     (this.dirLog ??= new DirLog(UPRIGHT, this.kinFlat)).add(this.mb.count, line, v, ang, why);
   }
 
   /** 579차: 공구 끝점 제어를 켜고 끈다. plane = PATHCTRL VECTOR, spatial = AXIS SPAT(FUNCTION TCPM만) */
   protected setTcp(on: boolean, plane = false, spatial = false): void {
-    if (!this.kin || (this.tcp === on && this.tcpPlane === plane && this.tcpSpatial === spatial)) return;
+    if (this.tcp === on && this.tcpPlane === plane && this.tcpSpatial === spatial) return;
     this.tcp = on;
     this.tcpPlane = plane;
     this.tcpSpatial = spatial;
-    this.kinNote(-1);
+    this.stateNote();
+  }
+
+  /** 돌지 않고 상태(끝점 제어·평면)만 바뀐 자리 */
+  private stateNote(): void {
+    if (this.kin) this.kinNote(-1);
+    else if (this.atPlane) this.planeNote(-1);
+  }
+
+  /** 켜진 평면이 기울었는가(읽지 못한 평면도) */
+  private get tilted(): boolean {
+    return !!this.planeN && !isUpright(this.planeN);
+  }
+
+  /** 기울인 작업 평면을 정해 두었거나 그 평면에 맞춘 채인가 */
+  protected get planeSet(): boolean {
+    return !!(this.planeN || this.atPlane);
+  }
+
+  /** 공구가 지금 똑바로 서 있다고 아는가 */
+  protected get stands(): boolean {
+    if (this.atPlane) return isUpright(this.atPlane);
+    if (!this.kin) return this.byDir ? this.dirUp : this.zeroTilt();
+    return (this.kinKnown & 3) === 3 && !(this.kinMoved & 3) && this.kinAng[0]! % 360 === 0 && this.kinAng[1]! % 360 === 0;
   }
 
   /**
-   * 579차: 작업 평면을 r로 기울인다(null = 끔 — G68.2·CYCLE800·PLANE). 회전축은 컨트롤러가 돌리므로 각을 다시 적을 때까지 방향을 모른다.
-   * 기울지 않은 평면(각이 모두 0)으로 돌리는 것은 공구를 똑바로 세우는 것으로 본다(정한 것 — 포스트가 프로그램 머리와 가공 사이에 흔히 적는다)
+   * 580차: 작업 평면을 r로 기울이거나(G68.2·CYCLE800·PLANE — undefined = 그리지 않는 꼴) 끈다(null). 끄기만 해서는 회전축이 돌지 않는다.
+   * turn = 이 블록에서 컨트롤러가 회전축도 돌리는가: true면 공구가 평면의 법선으로(끄면 똑바로) 서고, false면 공구는 그대로, null이면 돌렸는지 알 수 없다.
+   * 컨트롤러가 두 짝의 각 가운데 무엇을 고르든 방향은 법선 하나라 기계 구조가 필요 없다
    */
-  protected setSwivel(r: Affine | null): void {
-    if (!this.kin || (!r && !this.inPlane)) return;
-    const flat = !!r && isUpright([r[2]!, r[5]!, r[8]!]);
-    this.inPlane = !!r && !flat;
-    this.kinKnown = flat ? 3 : 0;
-    if (flat) this.kinAng[0] = this.kinAng[1] = 0;
-    this.byVector = false;
-    this.kinNote(-1);
+  protected setPlane(r: Affine | null | undefined, turn: boolean | null): void {
+    if (this.latheMode || (r === null && !this.planeN && !turn)) return;
+    this.planeN = r === null ? null : r ? planeNormal(r) : NO_DIR;
+    this.planeTurned = 0;
+    if (turn) this.turnTool(this.planeN ?? UPRIGHT);
+    else if (turn === null && !(this.stands && (!this.planeN || isUpright(this.planeN)))) this.turnTool(NO_DIR);
+    else this.stateNote();
   }
 
-  /** 579차: 회전축 k를 컨트롤러가 셈한 각으로 돌린다(PLANE 뒤의 `L A+Q120`) */
+  /** 580차: 켜진 평면에 공구를 맞춘다(G53.1·G53.6·Haas G253) */
+  protected alignTool(): void {
+    if (this.planeN) this.turnTool(this.planeN);
+  }
+
+  /** 컨트롤러가 회전축을 돌려 공구가 v(0 0 0 = 모름)로 선다. line = 이동과 함께 도는 줄(-1 = 제자리에서) */
+  private turnTool(v: readonly number[], line = -1): void {
+    const up = isUpright(v);
+    this.atPlane = v;
+    this.planed = true;
+    this.byVector = false;
+    if (up) this.turnAt[0] = this.turnAt[1] = 0;
+    if (v.some((k) => k)) this.turnLog?.push(this.mb.count, v[0]!, v[1]!, v[2]!, 3);
+    if (this.kin) {
+      this.kinKnown = up ? 3 : 0;
+      if (up) this.kinAng[0] = this.kinAng[1] = 0;
+    } else {
+      this.byDir = true;
+      this.dirUp = up;
+    }
+    this.planeNote(line);
+  }
+
+  /** 580차: 평면에 맞춰 선 공구를 적는다. 평면을 끄거나 다른 평면을 정하면(아직 맞추지 않음) 좌표가 공구 끝이 아닐 수 있어 끝점 제어 동안에만 안다(각으로 적은 5축과 같음) */
+  private planeNote(line: number): void {
+    const v = this.atPlane!;
+    const up = isUpright(v);
+    const known = v.some((k) => k);
+    const seen = up || (known && (this.tcp || (!!this.planeN && sameDir(v, this.planeN))));
+    if (!this.dirLog && (up || (!this.kin && !known))) {
+      if (this.kin) this.kinFlat = [0, 0, NaN];
+      else this.tiltNote(line, up);
+      return;
+    }
+    this.dirsSoFar().add(this.mb.count, line, seen ? v : NO_DIR, NO_ANGLES, seen ? (up || line < 0 ? 0 : 6) : this.planeN || !known ? 2 : 1);
+  }
+
+  /** 580차: 회전축을 평면이 셈한 각(Q120~Q122)으로 돌린다(PLANE … STAY 뒤의 `L A+Q120 C+Q122`). bits = 그렇게 적은 축, bad = 맞지 않는 짝(`A+Q122`·`A-Q120`)이 섞임 */
+  protected turnToPlane(bits: number, bad: boolean, line: number): void {
+    const n = this.planeN;
+    if (n && !bad && this.atPlane && sameDir(this.atPlane, n)) return;
+    const b = (this.planeTurned |= bits);
+    if (b === 4 && !bad && this.stands) return;
+    // 두 축을 돌렸으면 평면에 맞는다. 하나만이면 그 축이 도는 원 위에 법선이 있을 때만(4축 기계의 `L A+Q120`)
+    const one = b === 1 || b === 2 ? b - 1 : -1;
+    const done = !!n && !bad && (one < 0 ? b !== 4 : Math.abs(n[one]!) < 1e-6 && this.turnAt[2]! % 180 === 0);
+    this.turnTool(done ? n! : NO_DIR, line);
+  }
+
+  /** 579차: 회전축 k를 컨트롤러가 셈한 각으로 돌린다(이 글에 없는 PLANE의 `L A+Q120`) */
   protected loseTurn(k: number): void {
     if (!this.kin) return;
     this.kinKnown &= ~(1 << k);

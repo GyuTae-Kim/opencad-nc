@@ -655,7 +655,9 @@ class HRunner extends NcEmitter {
     if (ijk.length) out.push(`CC ${ijk.map((k) => `${inc}${'XYZ'['IJK'.indexOf(k)]}${sgn(word(k)!)}`).join(' ')}`);
     if (g(29)) out.push('CC');
     // 이동
-    const xyz = axes(['X', 'Y', 'Z']);
+    let xyz = axes(['X', 'Y', 'Z']);
+    // 580차: 기울인 평면 뒤의 회전축 낱말(`G01 F2000 A+Q120 C+Q122` — 340 49x-04, 504쪽)도 직선에 옮긴다. 평면이 없으면 전처럼 빠진다(남은 일)
+    if (this.planeSet && [0, 1, 7].includes(this.isoMot)) xyz = `${xyz} ${axes(['A', 'B', 'C'])}`.trim();
     const comp = this.isoComp === 1 ? 'RL' : this.isoComp === 2 ? 'RR' : 'R0';
     const tail = `${feed}${ms.length ? ' ' + ms.join(' ') : ''}`;
     const mot = this.isoMot;
@@ -937,10 +939,10 @@ class HRunner extends NcEmitter {
       // 423차: 알림은 linear가 끝점을 셈한 뒤 그 직선이 한도 안일 때만 — 넘쳐 그리지 않을 이동에는 BAD_COORD 하나만
       return this.linear(T, line, 'APPR·DEP(접근·이탈)는 끝점까지 직선으로 그림');
     }
-    if (this.kin && t0 === 'FUNCTION' && /^(?:RESET\s+)?TCPM\b/i.test(T.slice(1).join(' '))) {
+    if (t0 === 'FUNCTION' && /^(?:RESET\s+)?TCPM\b/i.test(T.slice(1).join(' '))) {
       // 579차: FUNCTION TCPM … AXIS POS|SPAT PATHCTRL AXIS|VECTOR, FUNCTION RESET TCPM(iTNC 530 사용 설명서 340 49x-07, 491쪽)
       this.setTcp(t1 === 'TCPM', /PATHCTRL\s+VECTOR/i.test(b.text), /AXIS\s+SPAT/i.test(b.text));
-      return;
+      if (this.kin) return;
     }
     if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'SEL' || t0 === 'DECLARE') {
       if (t0 !== 'STOP') this.w.add(`${t0} 블록은 지원하지 않음`, line);
@@ -1264,11 +1266,15 @@ class HRunner extends NcEmitter {
         // 572차: 기울인 작업 평면 19.1 A+0 B+45 C+0 — 활성 원점 둘레로 A → B → C(iTNC 530 사이클 설명서 296쪽), 각이 없으면(NO ENT) 끔(297쪽)
         if (sub === 1) {
           const a = [0, 0, 0];
+          let given = false;
           for (const w of T.slice(3)) {
             const m = /^([ABC])(.+)$/i.exec(w);
-            if (m) a['ABC'.indexOf(m[1]!.toUpperCase())] = this.value(m[2]!);
+            if (!m) continue;
+            a['ABC'.indexOf(m[1]!.toUpperCase())] = this.value(m[2]!);
+            given = true;
           }
-          this.setTilt(spatial(a), 'CYCL DEF 19', line);
+          // 580차: 이 사이클이 회전축까지 돌리는지는 기계 설정이라 모른다(뒤의 `L A+Q120 C+Q122`는 맞춘다)
+          this.setTilt(given ? spatial(a) : null, 'CYCL DEF 19', line, given ? null : false);
         }
         return;
       }
@@ -1357,7 +1363,7 @@ class HRunner extends NcEmitter {
    * 「The position of the active datum is not changed by the TNC」), 그 뒤 원점 이동은 기운 좌표계의 것이다(사이클 설명서 301쪽). 끄면 기울이기 전 원점 이동으로.
    * 이미 기운 채 다시 정의하면 앞 기울기를 대신한다(더하는 것은 RELATIVE뿐 — planeDef)
    */
-  private setTilt(r: Affine | null, what: string, line: number): void {
+  private setTilt(r: Affine | null, what: string, line: number, turn: boolean | null): void {
     const was = this.tilt;
     if (!r || isIdentityAffine(r, 1e-9)) {
       this.tilt = null;
@@ -1372,8 +1378,14 @@ class HRunner extends NcEmitter {
       this.shift = [0, 0, 0];
       this.w.add(`${what}: 작업 좌표만 기울여 그림 — 회전축이 도는 움직임(MOVE·TURN)은 그리지 않음`, line);
     }
-    this.setSwivel(r);
+    this.toolToPlane(r, turn);
     this.updateXf();
+  }
+
+  /** 580차: 평면의 법선이 공구 방향이다(emitter.ts setPlane). 공구 축이 Z가 아니면 읽지 않는다 */
+  private toolToPlane(r: Affine | null | undefined, turn: boolean | null): void {
+    if (this.plane && r !== null) this.setPlane(undefined, turn && null);
+    else this.setPlane(r, turn);
   }
 
   /**
@@ -1384,7 +1396,10 @@ class HRunner extends NcEmitter {
    */
   private planeDef(text: string, line: number): void {
     const kind = /^PLANE\s+([A-Z]+)/i.exec(text)?.[1]?.toUpperCase() ?? '';
-    if (kind === 'RESET') return this.setTilt(null, '', line);
+    // 580차: TURN·MOVE는 회전축을 평면에 맞춰 돌리고(RESET이면 0도로) STAY는 돌리지 않는다(같은 설명서 ISO판 340 49x-04, 488·502쪽). 적지 않았으면 모른다
+    const how = /\s(MOVE|TURN|STAY)\b/i.exec(text)?.[1]?.toUpperCase();
+    const turn = how ? how !== 'STAY' : null;
+    if (kind === 'RESET') return this.setTilt(null, '', line, turn);
     const get = (k: string): number => {
       const m = new RegExp(`(?:^|\\s)${k}\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+|Q[LR]?\\d+))(?=\\s|$)`, 'i').exec(text);
       return m ? this.value(m[1]!) : NaN;
@@ -1408,9 +1423,10 @@ class HRunner extends NcEmitter {
     }
     if (!r || r.some(Number.isNaN)) {
       this.w.add(`PLANE ${kind} 블록은 지원하지 않음`, line);
+      this.toolToPlane(undefined, turn && null);
       return;
     }
-    this.setTilt(r, `PLANE ${kind}`, line);
+    this.setTilt(r, `PLANE ${kind}`, line, turn);
   }
 
   /** TRANS DATUM AXIS X… Y…(원점 이동)·TRANS DATUM RESET */
@@ -2191,7 +2207,7 @@ class HRunner extends NcEmitter {
     const out: (number | undefined)[] = [undefined, undefined, undefined];
     let rot = false;
     // 579차: M128은 블록 처음부터 듣는다(mWords보다 먼저 — 이 블록의 각도 그 상태의 것이다)
-    if (this.kin && T.some((w) => /^M128$/i.test(w))) this.setTcp(true);
+    if (T.some((w) => /^M128$/i.test(w))) this.setTcp(true);
     for (const w of T.slice(1)) {
       const m = /^(I?)([XYZ])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
       if (!m || m[3] === '') {
@@ -2207,12 +2223,20 @@ class HRunner extends NcEmitter {
     }
     if (rot) {
       const t: (number | undefined)[] = [undefined, undefined, undefined];
+      let bits = 0;
+      let bad = false;
       for (const w of T.slice(1)) {
         const m = /^(I?)([ABC])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
         if (!m || m[3] === '') continue;
         const k = 'ABC'.indexOf(m[2]!.toUpperCase());
-        // 579차: Q120~Q122는 PLANE이 셈해 둔 회전축 각이라 이 프로그램 글로는 모른다
-        if (this.kin && /^[+-]?Q12[012]$/i.test(m[3]!)) {
+        // 579차: Q120~Q122는 PLANE이 셈해 둔 회전축 각이라 이 프로그램 글로는 모른다. 580차: 켜진 평면의 것이면 공구가 그 평면에 맞춰 선다
+        const q = /^([+-]?)Q12([012])$/i.exec(m[3]!);
+        if (q && this.planeSet) {
+          bits |= 1 << k;
+          bad ||= !!m[1] || q[1] === '-' || +q[2]! !== k;
+          continue;
+        }
+        if (q && this.kin) {
           this.loseTurn(k);
           continue;
         }
@@ -2220,6 +2244,7 @@ class HRunner extends NcEmitter {
         if (m[1]) this.turnRel |= 1 << k;
       }
       if (t.some((v) => v !== undefined)) this.logTurn(t, line);
+      if (bits) this.turnToPlane(bits, bad, line);
       // 578차: 0도가 아닌 각으로 돈 프로그램은 G-code처럼 회전축을 쓴 것이다 — 전에는 PLANE·M128 없이 `L A+90`으로 돌려 깎는 프로그램을 깎기가 똑바로 선 채 깎았다
       if (t.some((v) => v)) this.sawRotary = true;
     }

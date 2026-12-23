@@ -389,7 +389,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 574차: 내보내기 조각 받기(withExport — 실패는 둘째 인자가 받아 다시 시도 알림, 저장 실패는 export-data.ts attempt가 잡음)
       // 575차: 견주기 — start는 안을 try로 다 잡아 거절 없음(켤 때·다시 읽은 뒤), 조각 받기 실패는 둘째 then 인자가 다시 시도 알림, 카메라 옮기기(코어 flyTo — 실패하지 않고 닿지 못하면 false)
       // 578차: 다른 판 하나 열기(판 줄·「다음 다른 판」 — 파일을 읽지 못한 것은 openFile이 안에서 잡아 오류 글, 거절 없음)
-      'compare-panel.ts openPair': 2,
+      'compare-set.ts openPair': 2,
       'compare-ui.ts c.start': 1,
       'compare-ui.ts v.flyTo': 1,
       'doc-late.ts d.compare?.start': 1,
