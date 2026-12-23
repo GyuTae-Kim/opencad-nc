@@ -2847,15 +2847,7 @@ export class Runner extends NcEmitter {
     if (rotGiven || this.turnLog || this.dirLog) {
       const home = nonModal === 280 || nonModal === 300;
       const code = home || nonModal < 0 || nonModal === 530 ? 0 : Math.floor(nonModal / 10);
-      if (rotGiven) {
-        const v = [0, 1, 2].map((k) => {
-          if (!blk.has[k]) return undefined;
-          if (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k)) return blk.val[k]!;
-          this.turnRel |= 1 << k;
-          return blk.val[k]! + this.turnAt[k]!;
-        });
-        this.logTurn(v, line, code);
-      }
+      if (rotGiven) this.logTurn(this.turnWords(blk, code > 0 || nonModal === 530), line, code);
       // 기준점으로: 적은 축은 중간점 각을 거쳐 0도로, 축을 하나도 적지 않으면 모든 축이
       if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
     }
@@ -3070,10 +3062,11 @@ export class Runner extends NcEmitter {
     // 531차: 고정 사이클 블록(G81 X… 뒤 X·Y만 있는 블록)도 구멍을 뚫은 뒤 부른다 — 「a macro is called after a block specifying movement along axes is executed」
     // (mfgrobots 「Create a Custom G81 Drilling Cycle Using Fanuc Macro and G66 Modal Call」)에 고정 사이클 블록을 빼는 말이 없다. 되풀이 0(K0·L0)으로 움직이지 않은 블록은 빼고.
     // 전에는 529차가 근거 없이(검색 요지) 고정 사이클 블록을 빼 매크로가 말없이 빠졌다
-    let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || !!this.angTo || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
+    let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || rotGiven || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
     if (this.cycle && motionG < 0) {
-      // 571차: 회전축만 적은 블록도 구멍이다(감는 동안 — Fanuc 계열은 축 낱말이 하나라도 있으면 뚫는다, 검색 요지). LinuxCNC·Mach3은 사이클 중 회전축을 받지 않아 전과 같다
-      const turn = !!this.angTo && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
+      // 571차: 회전축만 적은 블록도 구멍이다(Fanuc 계열은 축 낱말이 하나라도 있으면 뚫는다, 검색 요지). LinuxCNC·Mach3은 사이클 중 회전축을 받지 않아 전과 같다.
+      // 584차: 회전축을 감지 않는 보통의 화면에서도 뚫는다 — 전에는 구멍 수·시간·구멍 표·고른 면 깎기에서 돌린 면의 첫 구멍이 빠졌다
+      const turn = rotGiven && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
       if (axisGiven || blk.has[LR] || cycleG > 0 || turn) {
         this.axSet |= this.setAxes(blk) & 3;
         if (!this.doCycle(blk, line) || !(axisGiven || turn)) callG66 = false;
@@ -4046,7 +4039,7 @@ export class Runner extends NcEmitter {
       const tilted = !this.xfPlane(cp).keeps;
       const map = (v: number[]): void => this.toDisplay(v, v);
       for (let k = 0; k < reps && more(); k++) {
-        if (k > 0) this.cycleAgain(blk);
+        if (k > 0) this.cycleAgain(blk, line);
         const q = Array.from(this.progPos());
         if (blk.has[L0]) q[p0] = this.incAxis(blk, p0) ? q[p0]! + blk.val[L0]! * s0 : blk.val[L0]! * s0;
         if (blk.has[L1]) q[p1] = this.incAxis(blk, p1) ? q[p1]! + blk.val[L1]! * s1 : blk.val[L1]! * s1;
@@ -4066,7 +4059,7 @@ export class Runner extends NcEmitter {
     const rD = this.crInc ? this.initLevel + this.cr : this.cr + this.off[da]!;
     const zD = this.czInc ? rD + this.cz : this.cz + this.off[da]!;
     for (let k = 0; k < reps && more(); k++) {
-      if (k > 0) this.cycleAgain(blk);
+      if (k > 0) this.cycleAgain(blk, line);
       let x = this.pos[p0]!;
       let y = this.pos[p1]!;
       if (blk.has[L0]) x = this.incAxis(blk, p0) ? x + blk.val[L0]! * s0 : blk.val[L0]! * s0 + this.off[p0]!;
@@ -4082,10 +4075,22 @@ export class Runner extends NcEmitter {
   }
 
   /** 고정 사이클 되풀이(K·L)는 같은 낱말을 다시 준 것 — 극좌표 각과, 571차: 회전축 증분(`G91 A30. K11`은 30도마다 하나. 전에는 구멍 하나만 뚫었다) */
-  private cycleAgain(blk: Block): void {
+  private cycleAgain(blk: Block, line: number): void {
     this.polarAgain?.();
     this.finishAng();
     this.angTo = this.angOf(blk, false);
+    // 584차: 각의 기록도 되풀이마다 — 전에는 `G91 B30. K11`이 끝나도 30도로 적혀 이동 상태와 면이 하나였다
+    if (!this.absolute && (blk.has[0] || blk.has[1] || blk.has[2])) this.logTurn(this.turnWords(blk, false), line);
+  }
+
+  /** 이 블록의 회전축 낱말이 가리키는 프로그램 각(적지 않은 축은 undefined). 증분은 지금 각에 더하고 turnRel에 적는다 */
+  private turnWords(blk: Block, asIs: boolean): (number | undefined)[] {
+    return [0, 1, 2].map((k) => {
+      if (!blk.has[k]) return undefined;
+      if (asIs || this.absolute || blk.axAbs & (8 << k)) return blk.val[k]!;
+      this.turnRel |= 1 << k;
+      return blk.val[k]! + this.turnAt[k]!;
+    });
   }
 
   /**
@@ -4113,6 +4118,7 @@ export class Runner extends NcEmitter {
     };
     // 컨트롤러처럼: 지금 높이에서 구멍 자리로 옮긴 뒤 R 점으로(지금 높이가 R보다 낮으면 낮은 채 옮겨 간다 — 실제 위험을 숨기지 않게)
     go(MOVE_RAPID, cur[da]!, x, y);
+    this.turnDone(line);
     // 532차: 되풀이 0(K0·L0) — 옮겨 가기만(doCycle)
     if (posOnly) return;
     // 뒤 보링(Fanuc 밀링 G87·Haas G77): 시프트한 자리에서 구멍 아래(R)로 내려간다

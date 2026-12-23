@@ -1759,15 +1759,20 @@ export class NcEmitter {
     const t = this.poseTurn;
     if (line !== t.line) return this.pose;
     // 582차: 고정 사이클 중에 회전축만 바꾼 블록(`B90.`)은 다 돈 뒤에 뚫는다 — 전에는 그 줄의 구멍까지 도는 중으로 보았다
-    if (flags & FLAG_CYCLE && kind !== MOVE_RAPID) {
-      t.during = this.pose;
-      t.turning = false;
-    }
+    if (flags & FLAG_CYCLE && kind !== MOVE_RAPID) this.turnDone(line);
     if (t.fresh) {
       t.fresh = false;
       for (let i = t.at; i < this.mb.count; i++) this.mb.flags[i] = (this.mb.flags[i]! & ~(FLAG_TOOL_TILT | FLAG_OFF_WORK)) | t.before;
     }
     return t.during;
+  }
+
+  /** 584차: 사이클이 구멍 자리로 다 옮겼다 — 회전축도 다 돌았으니 이 줄의 뒤 이동(R 점으로 가는 급속부터)은 멈춘 각의 것이다 */
+  protected turnDone(line: number): void {
+    const t = this.poseTurn;
+    if (line !== t.line) return;
+    t.during = this.pose;
+    t.turning = false;
   }
 
   /** 581차: 좌표계를 공구에 맞춰 돌린다(Siemens TOROT·TOFRAME·PAROT — 읽지 않는다). 똑바로 선 공구면 기울지 않는다 */

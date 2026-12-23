@@ -219,6 +219,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],
+  // 584차: 짝 고치기 고르기 셋(보이는 줄 이름과 같은 글)
+  ['src/app/compare-set.ts', "h('select', { class: 'select', 'aria-label': label })", 1, '#7'],
   ['src/app/sim.ts', "{ 'aria-label': mixText([{ file: named }", 1, '#9'],
   ['src/app/sim.ts', "'aria-label': label, html: `${icon(ic)}${text", 1, '#5'],
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '따라가기 막대(보이는 글 없음)'],

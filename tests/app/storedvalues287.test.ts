@@ -486,8 +486,10 @@ describe('정적 글(287차)', () => {
     const sv = set.slice(set.indexOf('export function saveValue('), set.indexOf('export function saveSettings('));
     const at = sv.indexOf('JSON.stringify(base) === JSON.stringify(now)');
     if (!(at > 0 && sv.indexOf('try {') >= 0 && sv.indexOf('try {') < at)) bad.push('saveValue 같은 값 견줌이 try 밖');
-    if (!sim.includes('return { ...fallback, ...storedObject(localStorage.getItem(key)) } as T;')) bad.push('sim.ts readJson이 storedObject로 읽지 않음');
-    if (/JSON\.parse\(/.test(sim)) bad.push('sim.ts가 저장한 글을 따로 JSON.parse');
+    // 584차: 공구 표 읽기는 작업 시트와 함께 쓰려고 faces.ts로 옮겼다(글자 그대로)
+    const faces = read('src/app/faces.ts');
+    if (!faces.includes('return { ...fallback, ...storedObject(localStorage.getItem(key)) } as T;')) bad.push('faces.ts readJson이 storedObject로 읽지 않음');
+    if (/JSON\.parse\(/.test(sim + faces)) bad.push('sim.ts·faces.ts가 저장한 글을 따로 JSON.parse');
     if (!sim.includes('[k]: { ...(plain(was[k]) ? was[k] : {}), ...patch }')) bad.push('setTool이 칸 묶음이 아닌 공구를 펼침');
     if (!sim.includes('saveValue(PREF_KEY, this.prefs, was, () => ({ ...readJson(PREF_KEY, {}), ...readPrefs() }))')) bad.push('깎기 보기 쓰기가 모르는 칸을 남기지 않음');
     if (!app.includes('Number.isSafeInteger(e.files) && e.files! > 1 ?')) bad.push('최근 문서 파일 수 줄이 이상한 값을 보임');

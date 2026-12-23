@@ -82,6 +82,7 @@ const PIECES: Row[] = [
   ['src/app/sheet.ts', "k & FLAG_INVERSE_TIME ? 'G93'", 1, '뺌 — 이송 범위 목록(수·G 코드)'],
   ['src/app/sheet.ts', "k === 2 ? 'G96'", 1, '뺌 — 회전수 범위 목록(수·G 코드)'],
   ['src/app/sheet.ts', "wcsLabel(i, nc.dialect)).join(', ')", 1, '뺌 — 작업 좌표계 목록(G 코드)'],
+  ['src/app/sheet.ts', "' (', h('span', { class: 'nb' }, fmtPt(b.min)), ' / '", 1, '둠 — 소재 상자 「길이 × 폭 × 높이 (최소 / 최대)」(수뿐)'],
   ['src/app/sheet.ts', "it.line >= 0 ? ' · ' : null, h('span', {}, it.text)", 1, '둠 — 경고 「줄 · 까닭 · 모두 N번」'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
@@ -136,9 +137,9 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`자동 (${read} 체계)`', 1, '사전 틀 — 「자동 (A 체계)」 등'],
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
-  // 582차: 깎을 면의 이름 — 사전 틀이 「공구 기움 …」을 줄째 옮기고, 좌표계는 「 · G55」(G 코드)로 잇는다
-  ['src/app/sim.ts', '`공구 기움 ${fmtNum(tiltOf(f.dir), 1)}° (${fmtPt(f.dir)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
-  ['src/app/sim.ts', '`${name} · ${docLate().wcsLabel(', 1, '둠 — 면 이름 · 작업 좌표계(G 코드)'],
+  // 582차: 깎을 면의 이름(584차: 작업 시트와 함께 쓰려고 faces.ts로) — 사전 틀이 「공구 기움 …」을 줄째 옮기고, 좌표계는 「 · G55」(G 코드)로 잇는다
+  ['src/app/faces.ts', '`공구 기움 ${fmtNum(tiltOf(f.dir), 1)}° (${fmtPt(f.dir)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
+  ['src/app/faces.ts', '`${name} · ${wcs}`', 1, '둠 — 면 이름 · 작업 좌표계(G 코드)'],
 ];
 
 /** 그 꼴에 걸리는 src 줄(주석 줄 뺌) */
@@ -178,7 +179,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 27줄·두 보간 사이 46줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 28줄·두 보간 사이 46줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -193,7 +194,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 581차: 조각 글 25 → 26(export-data.ts 견준 결과 CSV의 함께 읽은 파일)
     // 582차: 두 보간 사이 43 → 45(sim.ts 깎을 면의 이름 둘)
     // 583차: 조각 글 26 → 27(compare-set.ts 옮기거나 이름이 바뀐 파일)·두 보간 사이 45 → 46(compare-set.ts 파일 수와 폴더)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([27, 46]);
+    // 584차: 조각 글 27 → 28(sheet.ts 면마다의 소재 상자)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([28, 46]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

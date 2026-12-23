@@ -81,6 +81,9 @@ function* overlayParts(c: PanelCompare, parts: readonly [MprPart, MprPart], k: n
 
 const OTHER_FAMILY = 'MPR과 PGI·XML은 견주지 않습니다. 같은 판도 앞뒤를 뒤집어 적은 파일이 있어, 다른 가공인지 뒤집어 적은 것인지 가릴 수 없습니다.';
 
+/** 584차: 읽을 가공도 판 크기도 없는가(확장자만 판재인 글 · 알맹이가 빠진 파일). 주석은 가공이 아니다 */
+const blank = (p: MprPart): boolean => !p.workpiece && !p.contours.length && !p.operations.some((o) => o.kind !== 'comment');
+
 /** 두 판의 판정 글(모두 같으면 null) */
 function verdict(c: PanelCompare): string | null {
   if (c.places.length) return `차이 ${fmtInt(c.places.length)}곳`;
@@ -327,6 +330,8 @@ export const PANELS: SetKind = {
   async compare(x, y, alive) {
     const [own, other] = [x.mpr!.part!, y.mpr!.part!];
     if (!samePanelFamily(own.format, other.format)) throw new Error(OTHER_FAMILY);
+    // 584차: 둘 다 비면 견줄 것이 없다 — 전에는 글이 달라도 「같은 판」으로 셌다(하나씩 견줄 때는 빈 판을 열 수 없어 생기지 않는다)
+    if (blank(own) && blank(other)) throw new Error('두 파일 모두 읽을 가공도 판 크기도 없어 견주지 못했습니다.');
     const c = await sliced(comparePanels(own, other), alive);
     const says = c && verdict(c);
     return says ? [[says], c.places.length] : null;

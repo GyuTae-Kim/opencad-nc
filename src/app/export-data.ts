@@ -123,7 +123,7 @@ const csvOf = (rows: string[][], comma: boolean): string => '\ufeff' + rows.map(
  * 581차: 여러 파일을 견준 결과(폴더째·판 여러 장) — 짝마다 한 줄(바꾸기 전 묶음의 차례), 그 뒤에 짝이 없는 파일. 화면은 다른 짝만 적지만 표에는 같은 짝도 있다(무엇을 견줬는지의 기록).
  * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩). 583차: 폴더째면 이름은 상대 경로이고, 옮기거나 이름을 바꾼 짝은 「바뀐 뒤 이름」이 따로 있다
  */
-export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSet['rows'][number], 'kind'>[] }, lang: string): string {
+export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly Omit<FileSet['rows'][number], 'kind' | 'mates'>[] }, lang: string): string {
   const ui = (s: string): string => text(uiText(s));
   const rows = set.rows.map((r) => {
     const rest = new Set([...r.a.slice(1), ...r.b.slice(1)].map(pathOf));
