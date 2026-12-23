@@ -137,6 +137,11 @@
   .sheet .set-list th:nth-child(6) {
     width: 13%;
   }
+  /* 589차: 짝의 쪽으로 가는 링크(PDF) */
+  .sheet .set-list a {
+    color: inherit;
+    text-decoration: underline;
+  }
   .sheet .set-of {
     margin: 0 0 2mm;
     padding-bottom: 1mm;

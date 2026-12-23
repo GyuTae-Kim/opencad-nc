@@ -6,7 +6,7 @@
  * 짝은 하나씩 차례로 읽고, 글로 지은 뒤 바로 놓는다. 한 짝을 읽지 못해도 나머지는 나오고 까닭을 첫 쪽(표는 그 짝의 줄)에 적는다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
-import { MAYBE_CUTS, MOVED_CUTS, MOVED_LOST, isChain, loadSide, onlyRows, rowName, rowText, sideRows, summaryOf, type Batch, type FileSet, type OpenSide, type SetRow } from './compare-set';
+import { MAYBE_CUTS, MOVED_CUTS, MOVED_LOST, PLACES, isChain, loadSide, onlyRows, rowName, rowText, sideRows, strayLines, summaryOf, type Batch, type FileSet, type OpenSide, type SetRow } from './compare-set';
 import { sliced, type CompareBase } from './compare-ui';
 import { loadViewerCore } from './core';
 import { createDoc, emptyProgramParts, sceneFeatures, type NcDoc } from './doc';
@@ -33,8 +33,6 @@ interface PairsJob {
   say(n: number): void;
 }
 
-/** 종이에 적는 짝마다의 차이 수(견주기 탭이 처음 보이는 수와 같다). 나머지는 몇 곳인지 적고 표에 모두 담는다 */
-const MOST = 100;
 /** 그림의 크기(CSS 화소) — 시트의 그림 칸과 비슷한 비율 */
 const [WIDE, HIGH] = [1000, 420];
 
@@ -153,8 +151,10 @@ async function camera(): Promise<{ shot(d: NcDoc): Promise<string | null>; close
   };
 }
 
+/** 짝의 첫 쪽의 이름 — PDF로 저장하면 첫 쪽의 목록에서 누를 수 있다(589차) */
+const pageId = (i: number): string => `set-pair-${i + 1}`;
 /** 첫 쪽: 무엇을 견줬고, 짝마다 무엇이 다르며, 무엇이 이 문서에 없는가 */
-function cover({ set, rows }: PairsJob, notes: readonly (Mixed | null)[], moved: ReturnType<typeof movedBy>): HTMLElement {
+function cover({ set, rows }: PairsJob, notes: readonly (Mixed | null)[], pages: ReadonlySet<number>, moved: ReturnType<typeof movedBy>): HTMLElement {
   const why = new Map(set.renamed.map((r) => [r.a, r.text]));
   const inside = new Set(rows);
   const out = set.rows.filter((r) => !inside.has(r));
@@ -169,9 +169,12 @@ function cover({ set, rows }: PairsJob, notes: readonly (Mixed | null)[], moved:
     const sure = lines.filter((l) => l.sure).length;
     const how = why.get(r.a[0]!);
     const called = calledBy(r);
+    const name = mixSpan(rowName(r));
+    const to = h('a', { href: `#${pageId(i)}` });
+    if (pages.has(i)) to.append(name);
     return [
       fmtInt(i + 1),
-      mixSpan(rowName(r)),
+      pages.has(i) ? to : name,
       span([isChain(r) ? h('span', {}, '차례로 이음') : null, how ? h('span', {}, how) : null, called.length ? mixSpan(mix`함께 읽은 파일: ${fileList(called)}`) : null]),
       span([r.failed ? mixSpan(mix`견주지 못함: ${r.text!}`, undefined, true) : mixSpan(rowText(r)), notes[i] ? mixSpan(notes[i]!, undefined, true) : null]),
       r.failed ? '' : fmtInt(r.count),
@@ -188,6 +191,7 @@ function cover({ set, rows }: PairsJob, notes: readonly (Mixed | null)[], moved:
     table([['번호', 'num'], ['짝'], ['묶은 방법'], ['결과'], ['차이 수', 'num'], ['옮긴 가공', 'num']], list),
     set.moved === 'lost' ? h('p', { class: 'sheet-note' }, MOVED_LOST) : null,
     only.length ? group('짝이 없는 파일', ...only) : null,
+    ...movedGroups(strayLines(set)),
     h('p', { class: 'sheet-note' }, '차이표에서 「연 문서」는 바꾸기 전 파일이고 「견준 파일」은 바뀐 뒤 파일입니다. 옮긴 가공은 짝마다의 차이 수에도 들어 있습니다.'),
   );
 }
@@ -206,6 +210,7 @@ export async function printPairs(job: PairsJob): Promise<void> {
   const moved = movedBy(set);
   const all = h('div', { class: 'sheet sheet-set' });
   const notes: (Mixed | null)[] = [];
+  const pages = new Set<number>();
   const cam = job.sheet === 'none' ? null : await camera();
   let ok = false;
   try {
@@ -218,17 +223,23 @@ export async function printPairs(job: PairsJob): Promise<void> {
       const title = mix`${fmtInt(i + 1)} · ${rowName(r)}`;
       const lines = moved.get(r) ?? [];
       const { view } = got;
+      /** 그 짝의 첫 쪽에만 이름을 붙인다 */
+      const add = (page: HTMLElement): void => {
+        if (!pages.has(i)) page.id = pageId(i);
+        pages.add(i);
+        all.append(page);
+      };
       if (view) {
         const rest = (n: number): HTMLElement => h('p', { class: 'hint' }, `외 ${fmtInt(n)}곳은 「짝마다 CSV로 저장」한 표에 있습니다.`);
-        all.append(h('section', { class: 'set-diff' }, h('h1', {}, mixSpan(title)), ...inUnits(p, view.doc, () => view.printed(MOST, rest)), ...movedGroups(lines)));
+        add(h('section', { class: 'set-diff' }, h('h1', {}, mixSpan(title)), ...inUnits(p, view.doc, () => view.printed(PLACES, rest)), ...movedGroups(lines)));
       }
       for (const [s, d] of got.sheets) {
         const src = await cam!.shot(d);
-        all.append(h('section', { class: 'set-job' }, h('p', { class: 'set-of' }, mixSpan(title), ' · ', h('span', {}, SHEET_OF[s])), inUnits(p, d, () => buildSheet(d, src))));
+        add(h('section', { class: 'set-job' }, h('p', { class: 'set-of' }, mixSpan(title), ' · ', h('span', {}, SHEET_OF[s])), inUnits(p, d, () => buildSheet(d, src))));
       }
     }
     if (!alive()) return;
-    all.prepend(cover(job, notes, moved));
+    all.prepend(cover(job, notes, pages, moved));
     ok = true;
   } finally {
     cam?.close();
@@ -253,5 +264,5 @@ export async function savePairs(job: PairsJob): Promise<void> {
     if ((await sliced(csv.add(own), alive)) === null) return;
     for (const s of sheets) if ((await sliced(stepsIn(p, s[1], csv.sheet(rowName(r), s)), alive)) === null) return;
   }
-  if (alive()) saveTable(d, csv, set.only);
+  if (alive()) saveTable(d, csv, set, strayLines(set));
 }

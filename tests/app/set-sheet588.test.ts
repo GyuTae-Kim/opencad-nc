@@ -355,7 +355,7 @@ describe('588차 여러 짝의 차이표와 작업 시트를 한 번에 인쇄',
   it('첫 쪽에 짝마다의 수·묶은 방법·옮긴 가공·견주지 못한 까닭과 담지 않은 짝, 짝이 없는 파일을 적고 나머지는 새 쪽에', async () => {
     await start();
     await both(BEFORE, AFTER);
-    expect([progress(), (body().querySelector('select[aria-label="작업 시트"]') as HTMLSelectElement).value]).toEqual(['담을 짝 8개', 'after']);
+    expect([progress(), (body().querySelector('select[aria-label="작업 시트"]') as HTMLSelectElement).value]).toEqual(['담을 짝 8개 · 인쇄하면 약 15쪽', 'after']);
     const paper = await print('changed', 'after');
     expect(document.body.classList.contains('has-sheet')).toBe(true);
     const rows = cover(paper);
@@ -370,6 +370,10 @@ describe('588차 여러 짝의 차이표와 작업 시트를 한 번에 인쇄',
       ['TURN.nc', '', '1', ''],
     ]);
     expect(rows.map((r) => r[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+    // 589차: 짝 이름은 그 짝의 첫 쪽(차이표가 있으면 차이표)으로 가는 링크다. 쪽이 없는 짝(견주지 못한 것)은 링크가 아니다
+    const links = [...paper.querySelectorAll('.set-list tbody tr')].map((r) => r.children[1]!.querySelector('a')?.getAttribute('href') ?? null);
+    const goal = links.map((l) => l && paper.querySelector(l));
+    expect([links[0], goal.slice(1).map((g) => g && `${g.className} ${g.querySelector('h1')!.textContent}`), paper.querySelectorAll('[id^="set-pair-"]').length]).toEqual([null, rows.slice(1).map((r) => `set-diff ${r[0]} · ${r[1]}`), 7]);
     expect(rows[0]![3]).toBe('견주지 못함: 부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오. · 바뀐 뒤 파일의 작업 시트를 싣지 못함 · 그릴 공구 경로를 찾지 못했습니다. 이동 명령(G0·G1·L 등)이 없는 프로그램일 수 있습니다. (해석 경고: 단위 코드(G20/G21)가 없어 mm로 봄)');
     const list = paper.querySelector('.set-list')!;
     expect([...list.querySelectorAll('.prop-group > p')].map((e) => e.textContent)).toEqual([
@@ -404,7 +408,7 @@ describe('588차 여러 짝의 차이표와 작업 시트를 한 번에 인쇄',
     // 짝을 열었다 돌아와도 고른 것이 남는다
     await openRow('TURN.nc');
     await back();
-    expect([progress(), box('SAME.nc').checked, box('NEAR.nc').checked]).toEqual(['담을 짝 2개', true, false]);
+    expect([progress(), box('SAME.nc').checked, box('NEAR.nc').checked]).toEqual(['담을 짝 2개 · 인쇄하면 약 2쪽', true, false]);
   });
 
   it('짝 하나를 읽지 못해도 나머지는 나오고, 그 짝과 까닭은 첫 쪽에 남는다. 그만두면 인쇄하지 않는다', async () => {
@@ -428,7 +432,7 @@ describe('588차 여러 짝의 차이표와 작업 시트를 한 번에 인쇄',
     run!.click();
     stop!.focus();
     stop!.click();
-    expect([progress(), stop!.hidden, document.activeElement === run, run!.getAttribute('aria-disabled')]).toEqual(['담을 짝 8개', true, true, 'false']);
+    expect([progress(), stop!.hidden, document.activeElement === run, run!.getAttribute('aria-disabled')]).toEqual(['담을 짝 8개 · 인쇄하면 약 15쪽', true, true, 'false']);
     go();
     fake.state.hold = null;
     await new Promise((r) => setTimeout(r));
@@ -519,9 +523,80 @@ describe('588차 여러 짝을 표 하나로 저장', () => {
     const row = { a: [file('=A1.nc')], b: [file('=A1.nc')], text: ['차이 1곳'], count: 1 } as unknown as Parameters<PairsCsv['add']>[0]['row'];
     const name = [fileText('=A1.nc')];
     for (const g of [table.add({ name, row, note: null, places: [['+ 줄 3 · 더해진 이동 1']], moved: [] }), table.sheet(name, [1, createDoc('=A1.nc', 0, parseForView('a.nc', bytesOf(prog(1, A))))])]) while (!g.next().done);
-    const got = table.done([['x.nc'], []]).join('').split('\r\n');
+    const got = table.done({ only: [['x.nc'], []] }).join('').split('\r\n');
     expect(got.slice(1, 5)).toEqual(['"\'=A1.nc";"\'=A1.nc";;"다름";1;"차이 1곳";', '"\'=A1.nc";"\'=A1.nc";;"차이";;"\'+ 줄 3 · 더해진 이동 1";', ';"x.nc";;"바꾸기 전에만";;;', '']);
     expect(got[6]).toMatch(/^"'=A1\.nc";"바뀐 뒤";"T1";;;;-3;"0:\d+\.\d";\d+,\d;\d+(,\d)?;"mm"$/);
+  });
+});
+
+describe('589차 고른 짝과 어림 쪽 수', () => {
+  const box = (name: string): HTMLInputElement => [...body().querySelectorAll('.group-item')].find((e) => e.querySelector('.name > span')?.textContent === name)!.querySelector('input')!;
+  const picked = (): string[] => [...body().querySelectorAll('.group-item')].filter((e) => e.querySelector('input')!.checked).map((e) => e.querySelector('.name > span')!.textContent!);
+  const settled = async (n: number): Promise<void> => until(() => fake.state.opened.length >= n && $('#cmp-batch') && !status().includes('중'));
+
+  it('설정을 바꾸거나 앞뒤를 바꾸거나 폴더를 다시 골라도 고른 짝은 남고, 짝이 달라진 것만 풀며 몇 개인지 적는다', async () => {
+    const app = await start();
+    const old = { 'A.nc': prog(1, A), 'B.nc': prog(2, B), 'C.nc': prog(3, C), 'OLD.nc': prog(4, mill(57), mill(71)) };
+    const now = { 'A.nc': prog(1, A, drill(7)), 'B.nc': prog(2, B), 'C.nc': prog(3, C, drill(9)), 'NEW.nc': prog(4, mill(57), mill(71), drill(3)) };
+    await both(old, now);
+    choose('담을 짝', 'picked');
+    for (const n of ['A.nc', 'B.nc', 'OLD.nc → NEW.nc']) box(n).click();
+    const want = ['A.nc', 'B.nc', 'OLD.nc → NEW.nc'];
+    expect([picked(), progress()]).toEqual([want, '담을 짝 3개 · 인쇄하면 약 6쪽']);
+    let n = fake.state.opened.length;
+    app.setSettings({ ...app.settings, rapidFeedMm: 5000 });
+    await settled(n + 6);
+    expect([picked(), progress()]).toEqual([want, '담을 짝 3개 · 인쇄하면 약 6쪽']);
+    n = fake.state.opened.length;
+    press('앞뒤 바꾸기');
+    await settled(n + 6);
+    expect([picked(), progress()]).toEqual([['A.nc', 'B.nc', 'NEW.nc → OLD.nc'], '담을 짝 3개 · 인쇄하면 약 6쪽']);
+    // 짝을 끊으면 그 짝만 풀린다. 고르기를 바꾸면 그 말은 지운다
+    choose('지은 짝', [...body().querySelector<HTMLSelectElement>('select[aria-label="지은 짝"]')!.options].find((o) => o.text.startsWith('NEW.nc'))!.value);
+    press('짝 끊기');
+    await until(() => status().includes('짝이 없는 파일 2개') && !status().includes('중') && $('#cmp-batch'));
+    expect([picked(), progress()]).toEqual([['A.nc', 'B.nc'], '담을 짝 2개 · 짝이 달라져 고른 것에서 뺀 짝 1개 · 인쇄하면 약 4쪽']);
+    choose('담을 짝', 'all');
+    expect(progress()).toBe('담을 짝 3개 · 인쇄하면 약 6쪽');
+    choose('담을 짝', 'picked');
+    box('C.nc').click();
+    expect(progress()).toBe('담을 짝 3개 · 인쇄하면 약 6쪽');
+  });
+
+  it('어림 쪽 수는 차이 수와 공구 수로 늘고, 파일을 더 읽지 않는다', async () => {
+    await start();
+    const many = (tools: number, cuts: number, f: number): string => prog(1, ...Array.from({ length: tools }, (_, i): Op => ({ ...mill(i * 3), t: i + 1 })), ...Array.from({ length: cuts }, (_, i): Op => ({ l: [`G0 X${i}. Y${100 + i}.`, 'Z2.', `G1 Z-3. F${i % 2 ? 300 : f}`, 'G0 Z50.'] })));
+    await both({ 'FEW.nc': many(2, 2, 300), 'TOOLS.nc': many(30, 2, 300), 'CUTS.nc': many(2, 120, 300) }, { 'FEW.nc': many(2, 2, 350), 'TOOLS.nc': many(30, 2, 350), 'CUTS.nc': many(2, 120, 350) });
+    const n = fake.state.opened.length;
+    choose('담을 짝', 'picked');
+    const pages = (name: string, sheet: string): string => {
+      choose('작업 시트', sheet);
+      box(name).click();
+      const t = progress();
+      box(name).click();
+      return t.split('약 ')[1]!;
+    };
+    // 첫 쪽 하나 + 차이표(40곳까지 한 쪽) + 시트(공구 18줄까지 한 쪽)
+    expect(['FEW.nc', 'TOOLS.nc', 'CUTS.nc'].map((f) => ['none', 'after', 'both'].map((s) => pages(f, s)))).toEqual([['2쪽', '3쪽', '4쪽'], ['2쪽', '4쪽', '6쪽'], ['3쪽', '4쪽', '5쪽']]);
+    expect(fake.state.opened.length).toBe(n);
+  });
+
+  it('없어진 파일에서 새 파일로 옮긴 가공은 첫 쪽과 표의 끝에 적는다', async () => {
+    await start();
+    await both({ 'A.nc': prog(1, A), 'GONE.nc': prog(2, B, mill(41), mill(53), drill(7)) }, { 'A.nc': prog(1, A, mill(97)), 'NEW.nc': prog(3, mill(62), mill(74), mill(86), drill(7)) });
+    const line = rowsOf('다른 파일로 옮긴 가공')!;
+    expect(line.length).toBe(1);
+    const paper = await print('changed', 'none');
+    const list = [...paper.querySelectorAll('.set-list .prop-group')];
+    expect([list.at(-1)!.querySelector('h3')!.textContent, [...list.at(-1)!.querySelectorAll('li')].map((e) => e.textContent)]).toEqual(['다른 파일로 옮긴 가공', line]);
+    expect([...list.at(-2)!.querySelectorAll('li')].map((e) => e.textContent)).toEqual(['GONE.nc 다른 파일로 옮겨 간 이동 1, 빠진 이동 9', 'NEW.nc 다른 파일에서 옮겨 온 이동 1, 더해진 이동 9']);
+    const rows = await csv('changed', 'none');
+    expect(rows.slice(rows.findIndex((l) => l.startsWith(',')))).toEqual([
+      ',"GONE.nc",,"바꾸기 전에만",,"다른 파일로 옮겨 간 이동 1, 빠진 이동 9",',
+      ',"NEW.nc",,"바뀐 뒤에만",,"다른 파일에서 옮겨 온 이동 1, 더해진 이동 9",',
+      expect.stringMatching(/^,"GONE\.nc","NEW\.nc","옮긴 가공",,"GONE\.nc · 줄 \d+ → NEW\.nc · 줄 \d+ · T2 · 절삭 이동 1",$/),
+      '',
+    ]);
   });
 });
 
@@ -556,11 +631,12 @@ describe('588차 다섯 언어', () => {
     const some = (f: Files): Files => Object.fromEntries(Object.entries(f).filter(([n]) => /^(OP|BR|TURN|BAD|GONE)/.test(n)));
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
       history.replaceState(null, '', `/opencad-nc/${lang}/`);
-      await start();
+      const app = await start();
       const dispose = await installLocalization(document.getElementById('app')!);
       try {
         const say = (t: string): string => translate(t, lang);
-        await both(some(BEFORE), some(AFTER));
+        // 589차: 없어진 파일에서 새 파일로 옮긴 것과, 새 파일 가운데 읽을 수 없는 것
+        await both({ ...some(BEFORE), 'GONE.nc': prog(11, mill(97), mill(110), mill(122), mill(134)) }, { ...some(AFTER), 'NEW.nc': prog(13, mill(97), mill(150), mill(162), mill(174)), 'ODD.nc': 'O14\nM98 P7778\nM30\n' });
         const look = (root: Element): void => {
           const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
           for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -586,6 +662,11 @@ describe('588차 다섯 언어', () => {
           if (which === 'all') expect(first).toContain(translate('견주지 못함: \ue000', lang, true).replace('\ue000', ''));
         }
         await until(() => !/\d \/ \d/.test(progress()));
+        // 표의 짝이 없는 파일 줄(589차 — 옮긴 수와 읽지 못한 까닭)
+        const set = (app.doc!.compare as unknown as { set: Parameters<typeof setCsv>[0] }).set;
+        const table = setCsv(set, lang);
+        if (/[가-힣]/.test(table)) left.push(`${lang} 표: ${table}`);
+        expect(table.split('\r\n').filter((l) => /^"(GONE|NEW|ODD)/.test(l) && !/,,"",$/.test(l)).length).toBe(3);
       } finally {
         dispose();
       }

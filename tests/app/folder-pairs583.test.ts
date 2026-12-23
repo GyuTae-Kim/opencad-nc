@@ -238,7 +238,8 @@ describe('583차 폴더째 견주기의 짝', () => {
     }
     expect(wrong).toEqual([]);
     // 견준 수와, 자료에 든 것
-    expect(seen).toEqual({ files: 2911, same: 475, moved: 349, exact: 170, near: 245, alone: 411, doubt: 17, other: 28, folders: 150 });
+    // (589차: 좌표 줄 몇 개뿐인 것을 고친 짝 둘을 더 찾는다 — 두어도 되는 것이라 411에서 넷이 준다)
+    expect(seen).toEqual({ files: 2911, same: 475, moved: 349, exact: 170, near: 245, alone: 407, doubt: 17, other: 28, folders: 150 });
     expect([...used].sort().join(' · ')).toBe(
       '.nc 부프로그램 · O · h 사이클 · h 원호 · h 증분 · h 직선 · main · 같은 O번호 · 같은 이름의 다른 부품 · 고침 머리 · 고침 번호 · 고침 수의 꼴 · 고침 없음 · 고침 이송 · 고침 좌표 · 고침 줄 끝 · 그대로 · 더함 · 둘 다 · 모두 한 폴더 아래로 · 묶음 · 변수 · 보정 · 빈 파일 · 사본 · 사이클 · 원점 · 이름 · 작은 것 · 증분 · 지움 · 직선 · 폴더',
     );
@@ -271,10 +272,10 @@ describe('583차 폴더째 견주기의 짝', () => {
       only: [[], []],
     });
     // 두 폴더의 이름이 다 바뀌었다: 내용이 같은 것, 구멍 하나를 옮긴 것, 다른 부품.
-    // 몫: 같은 구멍 아홉 + 세 파일에 다 있는 X0 Y0 줄(1/3) = 28/3, 한쪽에라도 있는 것은 구멍 둘이 더 많은 34/3 → 82%
+    // 몫: 같은 구멍 아홉 + X0 Y0 줄 = 10, 한쪽에라도 있는 것은 구멍 둘이 더 많은 12 → 83%(세 파일에 다 있는 X0 Y0도 한 부품 안에서는 하나로 센다 — 589차. 전에는 1/3로 세어 28/34)
     expect(await pair({ 'A/main.nc': drill(1), 'B/main.nc': drill(2), 'C/main.nc': drill(3) }, { 'P/main.nc': drill(2).replace('X203 ', 'X203.5 '), 'Q/main.nc': drill(1), 'R/main.nc': drill(4) })).toEqual({
       pairs: ['A/main.nc = Q/main.nc', 'B/main.nc = P/main.nc'],
-      told: ['A/main.nc: 폴더가 바뀜 — 내용이 같음', 'B/main.nc: 폴더가 바뀜 — 좌표 줄 82% 같음'],
+      told: ['A/main.nc: 폴더가 바뀜 — 내용이 같음', 'B/main.nc: 폴더가 바뀜 — 좌표 줄 83% 같음'],
       only: [['C/main.nc'], ['R/main.nc']],
     });
     expect(pairMoved([['a/x/m.nc', 'b/x/m.nc', 'k.nc'], ['c/x/m.nc', 'd/K.NC']], [0, 1, 2], [0, 1])).toEqual([[2, 1]]);

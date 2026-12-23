@@ -131,9 +131,9 @@ const csvOf = (rows: string[][], comma: boolean): string => '\ufeff' + linesOf(r
  * 587차: 다른 파일로 옮긴 가공(moved — moved-ui.ts)이 있으면 그 뒤에 한 줄씩. 차이 수 칸은 비운다(짝마다의 수에 이미 들어 있다)
  * 586차: 직접 고친 짝(mended — compare-set.ts)이 있으면 맨 뒤에 한 줄씩. 나중에 이 표를 골라 되살린다(fix-csv.ts)
  */
-export function setCsv(set: Pick<FileSet, 'only'> & { rows: readonly CsvPair[] }, lang: string, mended: readonly Mended[] = [], moved: readonly CsvMoved[] = []): string {
+export function setCsv(set: Pick<FileSet, 'only' | 'about'> & { rows: readonly CsvPair[] }, lang: string, mended: readonly Mended[] = [], moved: readonly CsvMoved[] = []): string {
   const fixed = mended.map(([a, b, cut]) => [text(a), text(b), ui(cut ? '직접 끊은 짝' : '직접 이은 짝'), '', '', '']);
-  return csvOf([SET_HEAD.map(ui), ...set.rows.map(pairCells), ...onlyCells(set.only), ...moved.map(movedCells), ...fixed], commaOf(lang));
+  return csvOf([SET_HEAD.map(ui), ...set.rows.map(pairCells), ...onlyCells(set), ...moved.map(movedCells), ...fixed], commaOf(lang));
 }
 type CsvPair = Omit<FileSet['rows'][number], 'kind' | 'mates'>;
 type CsvMoved = Pick<MovedLine<unknown>, 'sure' | 'names' | 'where' | 'text'>;
@@ -143,7 +143,8 @@ const nameCells = (r: Pick<CsvPair, 'a' | 'b'>): string[] => [text(pathOf(r.a[0]
 /** 두 쪽의 주 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩) */
 export const calledBy = (r: Pick<CsvPair, 'a' | 'b'>): string[] => [...new Set([...r.a.slice(1), ...r.b.slice(1)].map(pathOf))];
 const pairCells = (r: CsvPair): string[] => [...nameCells(r), ui(r.failed ? '견주지 못함' : r.text ? '다름' : '같음'), r.failed ? '' : String(r.count), r.text ? text(mixText(r.text)) : '', text(calledBy(r).join(', '))];
-const onlyCells = (only: FileSet['only']): string[][] => only.flatMap((names, k) => names.map((n) => [text(n), '', ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', '', '']));
+const onlyCells = ({ only, about }: Pick<FileSet, 'only' | 'about'>): string[][] =>
+  only.flatMap((names, k) => names.map((n, i) => [text(n), '', ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', text(mixText(about?.[k as 0 | 1].get(i) ?? [])), '']));
 const movedCells = ({ sure, names: [a, b], where, text: what }: CsvMoved): string[] => [text(a), text(b), ui(sure ? '옮긴 가공' : '옮겼는지 살필 가공'), '', text(mixText(joinMixed([where, what]))), ''];
 
 /** 588차: 표 하나에 담는 짝: 결과 한 줄(note = 싣지 못한 것과 까닭), 차이마다의 글, 옮긴 가공 */
@@ -193,10 +194,10 @@ export class PairsCsv {
     this.put(k, name, rows.map((c) => [ui(s ? '바뀐 뒤' : '바꾸기 전'), ...c]));
   }
 
-  /** 다 담은 표의 글 조각들(짝이 없는 파일은 결과 줄의 끝에) */
-  done(only: FileSet['only']): string[] {
+  /** 다 담은 표의 글 조각들(짝이 없는 파일과 그 사이에서 옮긴 가공은 결과 줄의 끝에) */
+  done(set: Pick<FileSet, 'only' | 'about'>, moved: readonly CsvMoved[] = []): string[] {
     const { comma, parts } = this;
-    return [csvOf([[ui('짝'), ...SET_HEAD.map(ui)]], comma), ...parts[0], linesOf(onlyCells(only).map((c) => ['', ...c]), comma), ...parts[1], ...parts[2]];
+    return [csvOf([[ui('짝'), ...SET_HEAD.map(ui)]], comma), ...parts[0], linesOf([...onlyCells(set), ...moved.map(movedCells)].map((c) => ['', ...c]), comma), ...parts[1], ...parts[2]];
   }
 }
 
@@ -229,7 +230,7 @@ function attempt(run: () => void): void {
 
 const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string | string[]): void =>
   attempt(() => download(new Blob([make(screenLanguage())].flat(), { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));
-export const savePairs = (d: NcDoc, table: PairsCsv, only: FileSet['only']): void => saveCsv(d, '-pairs.csv', () => table.done(only));
+export const savePairs = (d: NcDoc, table: PairsCsv, set: Pick<FileSet, 'only' | 'about'>, moved: readonly CsvMoved[]): void => saveCsv(d, '-pairs.csv', () => table.done(set, moved));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
 export const saveSet = (d: NcDoc, set: FileSet, mended: readonly Mended[], moved: readonly MovedLine<unknown>[]): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang, mended, moved));
 

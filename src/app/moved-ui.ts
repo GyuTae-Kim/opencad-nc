@@ -1,6 +1,7 @@
 /**
  * 587차: 「여러 프로그램 견주기」에서 다른 파일로 옮겨 간 가공의 줄(찾기는 src/moved.ts). 화면 목록과 결과 CSV가 같은 글을 쓴다.
- * 짝마다의 차이 수에서 빼지 않는다 — 옮긴 가공도 그 파일에서는 빠졌거나 더해진 것이다
+ * 짝마다의 차이 수에서 빼지 않는다 — 옮긴 가공도 그 파일에서는 빠졌거나 더해진 것이다.
+ * 589차: 짝이 없는 파일(없어지거나 새로 생긴 파일)로 옮긴 것도 — 그 파일은 한쪽이 빈 짝이다
  */
 import { angleText, DIFF_TURN } from '../compare';
 import { DIFF_RAPID, DIFF_TOOL, findMoved, type Doubt, type Found, type Loose, type LoosePair, type LooseRow, type Shift, type Spot } from '../moved';
@@ -13,21 +14,21 @@ import { pathOf } from './folder';
 import { fmtInt, fmtNum } from './format';
 import type { NcJobInfo } from './protocol';
 
-/** 견준 짝 하나에서 쓰는 것(compare-set.ts SetRow) */
+/** 견준 짝 하나에서 쓰는 것(compare-set.ts SetRow). 짝이 없는 파일은 저쪽이 빈 목록이다(589차) */
 interface MovedSource {
   a: readonly SetFile[];
   b: readonly SetFile[];
   loose?: LoosePair;
   jobs?: readonly [NcJobInfo | null, NcJobInfo | null];
 }
-/** 줄 하나: 양쪽의 파일들(CSV의 이름 칸), 자리의 글, 무엇인가. row = 빠진 쪽의 짝, line = 그 줄, rows = 빠지거나 더해진 짝 모두(588차 — 짝마다의 인쇄) */
+/** 줄 하나: 양쪽의 파일들(CSV의 이름 칸), 자리의 글, 무엇인가. from·to = 빠진 쪽과 더해진 쪽의 짝과 그 줄(여럿이면 처음 것), rows = 빠지거나 더해진 짝 모두(588차 — 짝마다의 인쇄) */
 export interface MovedLine<R> {
   sure: boolean;
   names: readonly [string, string];
   where: Mixed;
   text: Mixed;
-  row: R;
-  line: number;
+  from: readonly [R, number];
+  to: readonly [R, number];
   rows: ReadonlySet<R>;
 }
 export interface MovedResult<R> {
@@ -35,15 +36,37 @@ export interface MovedResult<R> {
   sure: number;
   /** 옮긴 것을 빼고 남은 빠진 절삭·더해진 절삭 */
   left: readonly [number, number];
+  /** 589차: 짝마다 다른 파일로 옮겨 갔거나 옮겨 온 절삭의 수(옮긴 것이 있는 짝만) */
+  counts: ReadonlyMap<R, number>;
 }
 
 const folderOf = (f: SetFile): string => pathOf(f.parts?.[0] ?? f).replace(/[^/]*$/, '');
 
-/** 짝마다 남은 절삭을 잇는다. 이을 것이 없으면 null */
-export function* movedOf<R extends MovedSource>(all: readonly R[]): Generator<void, MovedResult<R> | null> {
-  const rows = all.flatMap((r) => (r.loose && r.loose !== 'lost' ? [{ row: r, loose: r.loose, folder: `${folderOf(r.a[0]!)}\n${folderOf(r.b[0]!)}` }] : []));
-  const found = yield* findMoved(rows satisfies LooseRow[]);
-  return found && { lines: linesOf(rows, found), sure: found.moved.length, left: found.left };
+/**
+ * 짝마다 남은 절삭을 잇는다. 이을 것이 없으면 null. all = 견준 짝과 짝이 없는 파일. apart = 짝이 없는 바꾸기 전 파일마다, 사용자가 짝을 끊어 잇지 않을 바뀐 뒤 파일들
+ */
+export function* movedOf<R extends MovedSource>(all: readonly R[], apart: ReadonlyMap<R, readonly R[]> = new Map()): Generator<void, MovedResult<R> | null> {
+  // 짝이 없는 파일의 폴더: 그 폴더의 짝들이 모두 한 폴더로 갔으면 그 짝들과 같은 폴더의 것이다
+  const went = [new Map<string, string | null>(), new Map<string, string | null>()] as const;
+  const both = (r: R): string => `${folderOf(r.a[0]!)}\n${folderOf(r.b[0]!)}`;
+  for (const r of all)
+    if (r.a.length && r.b.length)
+      for (const [s, m] of went.entries()) {
+        const f = folderOf((s ? r.b : r.a)[0]!);
+        m.set(f, m.has(f) && m.get(f) !== both(r) ? null : both(r));
+      }
+  const place = (r: R): string => {
+    if (r.a.length && r.b.length) return both(r);
+    const f = folderOf((r.a[0] ?? r.b[0])!);
+    return went[r.a.length ? 0 : 1].get(f) ?? `${f}\n${f}`;
+  };
+  const rows = all.flatMap((r) => (r.loose && r.loose !== 'lost' ? [{ row: r, loose: r.loose, folder: place(r) }] : []));
+  const at = new Map(rows.map((r, k) => [r.row, k]));
+  const found = yield* findMoved(rows.map((r): LooseRow => ({ ...r, ...(apart.has(r.row) ? { not: new Set(apart.get(r.row)!.flatMap((o) => at.get(o) ?? [])) } : {}) })));
+  if (!found) return null;
+  const counts = new Map<R, number>();
+  for (const { from, to, n } of found.moved) for (const [k] of [from, to]) counts.set(rows[k]!.row, (counts.get(rows[k]!.row) ?? 0) + n);
+  return { lines: linesOf(rows, found), sure: found.moved.length, left: found.left, counts };
 }
 
 function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly [Loose | null, Loose | null] }[], { moved, changed, doubt }: Found): MovedLine<R>[] {
@@ -63,8 +86,8 @@ function linesOf<R extends MovedSource>(rows: readonly { row: R; loose: readonly
   const make = (from: readonly Spot[], to: readonly Spot[], sure: boolean, text: Mixed): MovedLine<R> => {
     const [p, q] = [from.map((x) => place(0, x)), to.map((x) => place(1, x))];
     const names = (l: readonly [string, number][]): string => [...new Set(l.map((x) => x[0]))].join(', ');
-    const row = rows[from[0]![0]]!.row;
-    return { sure, names: [names(p), names(q)], where: mix`${spots(p)} → ${spots(q)}`, text, row, line: loose(0, from[0]!).line[from[0]![1]]!, rows: new Set([...from, ...to].map((x) => rows[x[0]]!.row)) };
+    const first = (s: 0 | 1, x: Spot): readonly [R, number] => [rows[x[0]]!.row, loose(s, x).line[x[1]]!];
+    return { sure, names: [names(p), names(q)], where: mix`${spots(p)} → ${spots(q)}`, text, from: first(0, from[0]!), to: first(1, to[0]!), rows: new Set([...from, ...to].map((x) => rows[x[0]]!.row)) };
   };
   const tool = (l: Loose, i: number): Mixed => [l.tool[i]! < 0 ? 'T?' : toolLabel({ tools: [...l.tools] }, l.tool[i]!)];
   const cuts = (n: number): Mixed => [`절삭 이동 ${fmtInt(n)}`];

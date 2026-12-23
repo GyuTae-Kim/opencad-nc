@@ -242,7 +242,7 @@ describe('다른 파일로 옮긴 가공의 화면', () => {
     expect(rowsOf('옮겼는지 살필 가공')!.map((r) => r.replace(/줄 \d+/g, '줄'))).toEqual(['OP10.nc · 줄 → OP20.nc · 줄, OP30.nc · 줄 T2 · 절삭 이동 1 · 같은 가공이 여럿이라 정하지 못함(빠진 곳 1, 더해진 곳 2)']);
   });
 
-  it('앞뒤를 바꾸면 옮긴 방향도 바뀌고, 짝을 끊으면 짝이 없는 파일로는 잇지 않는다', async () => {
+  it('앞뒤를 바꾸면 옮긴 방향도 바뀌고, 짝을 끊으면 짝이 없는 파일로 옮긴 것으로 적는다', async () => {
     await start();
     await both(OLD, { ...OLD, 'OP10.nc': prog(1, A), 'OP20.nc': prog(2, B, drill(7)) });
     const done = async (label: string, run: () => void): Promise<void> => {
@@ -258,7 +258,62 @@ describe('다른 파일로 옮긴 가공의 화면', () => {
       pick.dispatchEvent(new Event('change', { bubbles: true }));
       press('짝 끊기');
     });
-    expect([status(), rowsOf('다른 파일로 옮긴 가공')]).toEqual(['다른 프로그램 1개 · 같은 프로그램 1개 · 짝이 없는 파일 2개', undefined]);
+    // 589차: 끊은 OP10 둘은 저마다 짝이 없는 파일이다. 그 둘에 똑같이 든 가공(A)은 옮긴 것이 아니고, OP20에서 옮긴 것은 그대로 옮긴 것이다
+    expect([status(), rowsOf('다른 파일로 옮긴 가공')!.map((r) => r.replace(/줄 \d+/g, '줄')), rowsOf('짝이 없는 파일')]).toEqual([
+      '다른 프로그램 1개 · 같은 프로그램 1개 · 짝이 없는 파일 2개 · 다른 파일로 옮긴 가공 1곳',
+      ['OP20.nc · 줄 → OP10.nc · 줄 T2 · 절삭 이동 1'],
+      ['바꾸기 전에만 OP10.nc', '바뀐 뒤에만 OP10.nc', 'OP10.nc   다른 파일에서 옮겨 온 이동 1, 더해진 이동 3'],
+    ]);
+  });
+
+  it('589차: 새로 생기거나 없어진 파일로 옮긴 것도 적고, 그 파일마다 옮긴 수와 나머지를 적는다. 줄을 누르면 짝이 있는 쪽을, 둘 다 짝이 없으면 그 두 파일을 연다', async () => {
+    await start();
+    const before = { 'OP10.nc': prog(1, A, drill(7)), 'OP20.nc': prog(2, B), 'OP30.nc': prog(3, C, mill(40), mill(52), mill(97)), 'SAME.nc': prog(5, mill(83)) };
+    const after = { 'OP10.nc': prog(1, A), 'OP20.nc': prog(2, B, mill(40)), 'SAME.nc': prog(5, mill(83)), 'WORK.nc': prog(9, mill(71), drill(7), mill(52), mill(33), mill(62)), 'BAD.nc': 'O10\nM98 P7777\nM30\n' };
+    await both(before, after);
+    expect(status()).toBe('다른 프로그램 2개 · 같은 프로그램 1개 · 짝이 없는 파일 3개 · 다른 파일로 옮긴 가공 3곳');
+    // 줄 번호는 손으로 센 것: 머리 세 줄 뒤에 가공마다 앞머리 넷(T · S · 좌표계 · G43)과 제 줄
+    const line = (t: string, x: string, op: string): number => {
+      const l = t.split('\n');
+      const k = l.findIndex((v) => v.startsWith(`G0 X${x}. `));
+      return l.indexOf(op, k) + 1;
+    };
+    const [mills, hole] = ['G1 Z-3. F300', 'G1 Z-9. F150'];
+    const [a, b] = [before, after] as [Files, Files];
+    const want = [
+      `OP10.nc · 줄 ${line(a['OP10.nc']!, '7', hole)} → WORK.nc · 줄 ${line(b['WORK.nc']!, '7', hole)} T2 · 절삭 이동 1`,
+      `OP30.nc · 줄 ${line(a['OP30.nc']!, '40', mills)} → OP20.nc · 줄 ${line(b['OP20.nc']!, '40', mills)} T1 · 절삭 이동 3`,
+      `OP30.nc · 줄 ${line(a['OP30.nc']!, '52', mills)} → WORK.nc · 줄 ${line(b['WORK.nc']!, '52', mills)} T1 · 절삭 이동 3`,
+    ];
+    expect(rowsOf('다른 파일로 옮긴 가공')).toEqual(want);
+    expect(rowsOf('짝이 없는 파일')).toEqual([
+      '바꾸기 전에만 OP30.nc',
+      'OP30.nc   다른 파일로 옮겨 간 이동 6, 빠진 이동 6',
+      '바뀐 뒤에만 BAD.nc, WORK.nc',
+      'BAD.nc   견주지 못함 · 부르는 프로그램을 찾지 못해 그릴 공구 경로가 없습니다. 주 프로그램과 부프로그램을 함께 고르십시오.',
+      'WORK.nc   다른 파일에서 옮겨 온 이동 4, 더해진 이동 9',
+    ]);
+    // 나머지: 빠진 것은 OP30의 두 가공, 더해진 것은 WORK의 셋
+    expect(hints()).toContain('옮긴 가공을 빼고 남은 절삭 이동: 빠진 이동 6, 더해진 이동 9');
+    const press = async (k: number): Promise<string> => {
+      fake.state.opened = [];
+      const g = [...body().querySelectorAll('.prop-group')].find((e) => e.querySelector('h3')!.textContent === '다른 파일로 옮긴 가공')!;
+      const b = g.querySelectorAll('button')[k]!;
+      const title = b.title;
+      b.click();
+      await until(() => rowsOf('견주기') && !status().includes('중') && $('#cmp-at')?.textContent);
+      const got = `${title} | ${fake.state.opened.join(' · ')} | ${$('#cmp-here')!.textContent!.includes(k ? mills : hole)}`;
+      [...body().querySelectorAll('button')].find((e) => e.textContent!.endsWith('목록으로'))!.click();
+      await until(() => rowsOf('다른 파일로 옮긴 가공'));
+      return got;
+    };
+    expect([await press(0), await press(1), await press(2)]).toEqual([
+      // 열려 있던 문서는 다시 읽지 않는다
+      '누르면 빠진 자리를 열어 보입니다 | OP10.nc | true',
+      '누르면 더해진 자리를 열어 보입니다 | OP20.nc · OP20.nc | true',
+      // 두 파일을 견주면 옮긴 가공은 같은 이동이라 처음 다른 곳부터 보인다
+      '누르면 두 파일을 열어 견줍니다 | OP30.nc · WORK.nc | false',
+    ]);
   });
 
   it('메모리가 모자라 다 모으지 못했으면 찾지 못했다고 하고 짝마다의 결과는 그대로 적는다', async () => {

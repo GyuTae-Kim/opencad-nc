@@ -15,7 +15,7 @@ import { fitCamera } from 'opencad-viewer3d/camera';
 import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TURN, DIFF_WCS, CHANGED, MOVED, ONLY, PLACE_ROW, WHY_CARRY, WHY_MODE, WHY_START, comparePaths, plainLine, stepLine, turnText, unreadLines, whyMoved, type MoveValues, type PathCompare, type Steps } from '../compare';
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
-import { looseOf, type LoosePair } from '../moved';
+import { looseOf, strayOf, type LoosePair } from '../moved';
 import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
@@ -214,7 +214,7 @@ export abstract class CompareBase {
   /** 고른 것을 지운다 */
   protected abstract clear(): void;
   /** 연 문서의 줄이 든 첫 자리(없으면 −1) */
-  protected placeAt(_line: number): number {
+  protected placeAt(_line: number, _side: 0 | 1): number {
     return -1;
   }
   /** 자리 k의 강조 선분 */
@@ -283,10 +283,10 @@ export abstract class CompareBase {
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.summary())], 'info', 6000, { label: '견주기', run: () => this.open() }, true);
       // 587차: 옮긴 가공의 줄을 눌러 열었으면 그 자리부터
-      const line = this.set?.seek;
-      if (line === undefined) return;
+      const seek = this.set?.seek;
+      if (!seek) return;
       delete this.set!.seek;
-      const at = this.placeAt(line);
+      const at = this.placeAt(...seek);
       if (at >= 0) this.go(at);
     } catch (e) {
       if (!this.alive(run)) return;
@@ -665,9 +665,9 @@ export class CompareView extends CompareBase {
     this.p.host.selectLine(-1, []);
   }
 
-  protected override placeAt(line: number): number {
+  protected override placeAt(line: number, side: 0 | 1): number {
     const { places, count } = this.result!;
-    for (let k = 0; k < count; k++) if (places[k * PLACE_ROW] === ONLY && this.sourceRows(k, 0).includes(line)) return k;
+    for (let k = 0; k < count; k++) if (places[k * PLACE_ROW] === ONLY && this.sourceRows(k, side).includes(line)) return k;
     return -1;
   }
 
@@ -1024,6 +1024,15 @@ export const PROGRAMS: SetKind = {
       loose = 'lost';
     }
     return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4, loose];
+  },
+  async stray(r, alive) {
+    if (!r.nc!.moves.count) throw new Error(emptyWhy(r.nc!));
+    try {
+      return await sliced(strayOf(r.nc!), alive);
+    } catch (e) {
+      console.error(e);
+      return 'lost';
+    }
   },
   view: (p, d, files, set) => new CompareView(p, d, files, set),
 };

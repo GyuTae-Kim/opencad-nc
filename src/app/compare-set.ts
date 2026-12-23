@@ -20,12 +20,12 @@ import { PLUS, readFixes } from './fix-csv';
 import { clashes, pathOf, samePath, sayUnread } from './folder';
 import { fmtCount, fmtInt } from './format';
 import { canPickFolder, group, pickFiles, pickFolder, row, type InfoPanel } from './panel-info';
-import { movedOf, type MovedResult } from './moved-ui';
+import { movedOf, type MovedLine, type MovedResult } from './moved-ui';
 import { errorParts, type NcJobInfo, type NcOpenOptions, type ParseResult } from './protocol';
 import { settingsOpenOptions } from './settings';
 import { chainNcFiles } from '../index';
-import type { LoosePair } from '../moved';
-import { chainOrder, cutLines, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, pickChains, regroup, sketchOf, strangers, type Block, type Chain, type Sketch } from '../pairing';
+import { Ways, thin, type Loose, type LoosePair } from '../moved';
+import { chainOrder, cutMarks, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, partsOf, pickChains, regroup, sketchOf, strangers, type Block, type Chain, type Parts, type Sketch } from '../pairing';
 import { readLinks, splitPrograms, type ProgramSplit } from '../programs';
 import { fromUtf16 } from '../text';
 
@@ -62,6 +62,7 @@ export interface Fixes {
   link: readonly (readonly [string, string])[];
   cut: readonly (readonly [string, string])[];
 }
+/** 589차: 짝이 없는 파일도 한 줄로 본다(FileSet.strays) — 저쪽 목록이 비고, 절삭 모두가 loose에 있다 */
 export interface SetRow {
   kind: SetKind;
   /** 짝의 두 쪽(먼저 것이 주 프로그램이거나 판, 나머지는 그것이 부르는 파일) */
@@ -78,6 +79,8 @@ export interface SetRow {
   /** 587차: 짝이 없는 절삭(빠진 것·더해진 것)과, 그 줄이 어느 파일의 것인지 아는 작업 정보 — 다른 줄의 것과 이어 본다 */
   loose?: LoosePair;
   jobs?: readonly [NcJobInfo | null, NcJobInfo | null];
+  /** 589차: 두 파일의 작업 시트가 쓰는 줄 수의 어림(글이 같아 읽지 않았으면 없음 — 인쇄할 쪽 수) */
+  lines?: readonly [number, number];
   /** a의 파일마다 b에서 짝의 차례(없으면 -1) — 짝을 고쳤을 때 그대로인 줄을 안다 */
   mates: readonly number[];
 }
@@ -101,6 +104,8 @@ export interface SetKind {
   has(r: ParseResult): boolean;
   /** 다른 점의 글(같으면 null)과 차이 수, 세지 않은 이은 자리의 수, 짝이 없는 절삭. 그만두었으면 undefined */
   compare(a: ParseResult, b: ParseResult, alive: () => boolean): Promise<readonly [Mixed | null, number, number?, LoosePair?] | undefined>;
+  /** 589차: 짝이 없는 파일의 절삭 모두(없으면 null). 메모리가 모자라면 'lost', 그만두었으면 undefined */
+  stray?(r: ParseResult, alive: () => boolean): Promise<Loose | 'lost' | null | undefined>;
   /** 한 짝의 견주기 */
   view(p: InfoPanel, d: NcDoc, files: readonly SetFile[], set: FileSet | null): CompareBase;
 }
@@ -123,8 +128,11 @@ export interface FileSet {
   only: [string[], string[]];
   /** 587차: 다른 파일로 옮겨 간 가공(없으면 null). 'lost' = 메모리가 모자라 찾지 못함 */
   moved?: MovedResult<SetRow> | 'lost' | null;
-  /** 옮긴 가공의 줄을 눌러 연 짝에서 처음 보일 바꾸기 전 쪽의 줄(이은 글의 줄 — 보인 뒤 지운다) */
-  seek?: number;
+  /** 589차: 짝이 없는 주 프로그램들(다른 파일로 옮긴 가공을 여기서도 찾는다)과, only의 차례마다 덧붙일 글(옮겨 간 수 · 읽지 못한 까닭) */
+  strays?: SetRow[];
+  about?: readonly [ReadonlyMap<number, Mixed>, ReadonlyMap<number, Mixed>];
+  /** 옮긴 가공의 줄을 눌러 연 짝에서 처음 보일 줄(이은 글의 줄)과 그 쪽 — 보인 뒤 지운다 */
+  seek?: readonly [line: number, side: 0 | 1];
   done: boolean;
   /** 584차: 고친 짝. auto = 고치기 전의 자동 짝(두 쪽이 그대로인 동안), pairs = 고친 뒤의 짝, how = 줄을 읽은 설정 */
   fix: Fixes;
@@ -140,6 +148,8 @@ export interface Batch {
   which: 'changed' | 'picked' | 'all';
   sheet: 'after' | 'both' | 'none';
   picked: Set<SetRow>;
+  /** 589차: 다시 견주니 그 짝이 없어 고른 것에서 뺀 수(고르기를 바꾸면 지운다) */
+  dropped?: number;
 }
 /** 하나와 여럿의 짝(585차)·여럿과 여럿의 짝(586차): [바꾸기 전 파일들, 바뀐 뒤 파일들] — 저마다 돌리는 차례 */
 type Tie = Block;
@@ -191,28 +201,29 @@ interface Paired {
 const collator = new Intl.Collator('en', { numeric: true });
 
 /** 짝이 없는 주 프로그램 가운데 나눈 것과 합친 것(585차 — src/pairing.ts guessChains), 다르게 나눈 것끼리(586차 — regroup). 후보만 글을 다시 읽는다 */
-async function findChains(sides: readonly [SetSide, SetSide], pairs: readonly [number, number][], a: readonly number[], b: readonly number[], alive: () => boolean): Promise<Tie[] | null> {
+async function findChains(sides: readonly [SetSide, SetSide], parts: Parts, pairs: readonly [number, number][], a: readonly number[], b: readonly number[], alive: () => boolean): Promise<Tie[] | null> {
   const main = sides.map((s) => new Set(s.split!.mains));
   const free = [a.filter((i) => main[0]!.has(i)), b.filter((j) => main[1]!.has(j))] as const;
   const known = pairs.filter(([i, j]) => main[0]!.has(i) && main[1]!.has(j));
   const mates = [new Map(pairs), new Map(pairs.map(([i, j]) => [j, i]))] as const;
   const got: (Chain & { score: number })[] = [];
   /** 파일마다 한 번만 더 읽는다(한 파일이 여러 후보에 든다) */
-  const read = [new Map<number, Uint32Array>(), new Map<number, Uint32Array>()] as const;
-  const load = async (s: 0 | 1, i: number): Promise<Uint32Array | null> => {
-    let c: Uint32Array | null | undefined = read[s].get(i);
+  const read = [new Map<number, Float64Array>(), new Map<number, Float64Array>()] as const;
+  const load = async (s: 0 | 1, i: number): Promise<Float64Array | null> => {
+    let c: Float64Array | null | undefined = read[s].get(i);
     if (c) return c;
     const bytes = await sides[s].files[i]!.arrayBuffer().catch(() => new ArrayBuffer(0));
-    c = alive() ? await sliced(cutLines(fromUtf16(new Uint8Array(bytes)), sides[s].sketches![i]!.parens), alive) : null;
+    const lines = alive() ? await sliced(cutMarks(fromUtf16(new Uint8Array(bytes)), sides[s].sketches![i]!.parens), alive) : null;
+    c = lines && parts.mark(s, i, lines);
     if (c) read[s].set(i, c);
     return c;
   };
   const named = (s: 0 | 1, l: readonly number[]): number[] => l.slice().sort((x, y) => collator.compare(pathOf(sides[s].files[x]!), pathOf(sides[s].files[y]!)));
-  for (const g of guessChains([sides[0].sketches!, sides[1].sketches!], free, known)) {
+  for (const g of guessChains(parts.sketches, free, known)) {
     const other = g.side ? 0 : 1;
-    const parts = named(other, g.parts);
-    const cuts: Uint32Array[] = [];
-    for (const [s, i] of [[g.side, g.whole], ...parts.map((j) => [other, j])] as [0 | 1, number][]) {
+    const list = named(other, g.parts);
+    const cuts: Float64Array[] = [];
+    for (const [s, i] of [[g.side, g.whole], ...list.map((j) => [other, j])] as [0 | 1, number][]) {
       const c = await load(s, i);
       if (!c) return null;
       cuts.push(c);
@@ -220,7 +231,7 @@ async function findChains(sides: readonly [SetSide, SetSide], pairs: readonly [n
     const r = chainOrder(cuts[0]!, cuts.slice(1));
     // 지은 짝을 두고 다른 것들로 잇지는 않는다
     const mate = mates[g.side].get(g.whole);
-    if (r && (mate === undefined || r.order.some((k) => parts[k] === mate))) got.push({ ...g, parts: r.order.map((k) => parts[k]!), score: r.score });
+    if (r && (mate === undefined || r.order.some((k) => list[k] === mate))) got.push({ ...g, parts: r.order.map((k) => list[k]!), score: r.score });
   }
   const ties = pickChains(got).map((c): Tie => (c.side ? [c.parts, [c.whole]] : [[c.whole], c.parts]));
   const used = [0, 1].map((s) => new Set(ties.flatMap((t) => t[s as 0 | 1])));
@@ -231,7 +242,7 @@ async function findChains(sides: readonly [SetSide, SetSide], pairs: readonly [n
       ...free[0].filter((i) => !used[0]!.has(i)).map((i): Tie => [[i], []]),
       ...free[1].filter((j) => !used[1]!.has(j)).map((j): Tie => [[], [j]]),
     ],
-    (s, i) => sides[s].sketches![i]!,
+    (s, i) => parts.sketches[s][i]!,
     load,
     named,
   );
@@ -267,10 +278,10 @@ function joined(side: SetSide, programs: readonly (readonly number[])[]): SetFil
 export async function pairSides(before: SetSide, after: SetSide, links: boolean, alive: () => boolean, reading?: () => void): Promise<Paired | null> {
   const paths = [before.files.map(pathOf), after.files.map(pathOf)] as const;
   const first = pairNames(...paths);
-  const moved = pairMoved(paths, first.a, first.b);
-  const gone = [new Set(moved.map(([i]) => i)), new Set(moved.map(([, j]) => j))] as const;
-  let a = first.a.filter((i) => !gone[0].has(i));
-  let b = first.b.filter((j) => !gone[1].has(j));
+  let moved = pairMoved(paths, first.a, first.b);
+  let gone = [new Set(moved.map(([i]) => i)), new Set(moved.map(([, j]) => j))];
+  let a = first.a.filter((i) => !gone[0]!.has(i));
+  let b = first.b.filter((j) => !gone[1]!.has(j));
   // 한쪽이라도 폴더째 고른 것이 아니면 경로를 모르니 옮겼다고 하지 않는다
   const known = before.folder !== undefined && after.folder !== undefined;
   // 585차: 한쪽에만 남아도 저쪽의 짝지은 프로그램이 그것까지 합친 것일 수 있다
@@ -280,6 +291,15 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
     for (const side of [before, after]) if (!(await readSide(side, links, look, alive))) return null;
   }
   const [x, y] = [before.sketches, after.sketches];
+  const parts = look ? partsOf(paths, [x!, y!]) : null;
+  if (parts && moved.length) {
+    // 589차: 폴더만 바뀐 것으로 보이지만 두 폴더의 부품이 저마다 양쪽에 다 있고 내용도 거의 다르면 이름만 같은 다른 부품의 파일이다
+    const far = strangers(parts.sketches, moved);
+    moved = moved.filter(([i, j], k) => !far[k] || !parts.apart(i, j) || x![i]!.same === y![j]!.same);
+    gone = [new Set(moved.map(([i]) => i)), new Set(moved.map(([, j]) => j))];
+    a = first.a.filter((i) => !gone[0]!.has(i));
+    b = first.b.filter((j) => !gone[1]!.has(j));
+  }
   const told: [number, Renamed][] = [];
   const say = (i: number, j: number, text: string): void => {
     told.push([i, { a: before.files[i]!, b: after.files[j]!, text }]);
@@ -288,7 +308,7 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
     const other = hardlyShared([x!, y!], moved);
     moved.forEach(([i, j], k) => say(i, j, other[k] ? '이름만 같음(같은 좌표 줄이 거의 없음)' : '폴더가 바뀜'));
   }
-  const found = look ? pairContents([x!, y!], a, b) : [];
+  const found = parts ? pairContents(parts.sketches, a, b, parts) : [];
   for (const [i, j, part] of found) {
     // 같은 이름이 여러 폴더에 있어 내용으로 가린 것은 폴더만 바뀌었다
     const only = nameKey(before.files[i]!.name) === nameKey(after.files[j]!.name);
@@ -303,7 +323,7 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
   const far = links && x && y ? strangers([x, y], moved) : [];
   const loose = moved.filter((_, k) => far[k]);
   const c = new Set(loose.map(([i]) => i));
-  const many = links && a.length + b.length + loose.length ? await findChains([before, after], pairs.filter(([i]) => !c.has(i)), [...a, ...c], [...b, ...loose.map(([, j]) => j)], alive) : [];
+  const many = links && parts && a.length + b.length + loose.length ? await findChains([before, after], parts, pairs.filter(([i]) => !c.has(i)), [...a, ...c], [...b, ...loose.map(([, j]) => j)], alive) : [];
   if (!many) return null;
   const used = [new Set(many.flatMap((t) => t[0])), new Set(many.flatMap((t) => t[1]))] as const;
   pairs = pairs.filter(([i, j]) => !used[0].has(i) && !used[1].has(j));
@@ -398,6 +418,8 @@ const CHAINS = '차례로 이어 견준 프로그램';
 export const MOVED_CUTS = '다른 파일로 옮긴 가공';
 export const MAYBE_CUTS = '옮겼는지 살필 가공';
 export const MOVED_LOST = '메모리가 모자라 다른 파일로 옮긴 가공은 찾지 못했습니다. 짝마다의 차이는 그대로입니다.';
+/** 모아 둔 절삭이 이보다 많으면 짝이 없는 파일에서는 저쪽에 있는 길만 남긴다(걸음마다 35바이트쯤 — 150 MB) */
+const THIN = 4e6;
 const PRINT_PAIRS = '짝마다 인쇄';
 const SAVE_PAIRS = '짝마다 CSV로 저장';
 /** 이어 견줄 때 정한 것과 보지 않는 것(견주기 하나의 탭에도 — compare-ui.ts) */
@@ -408,8 +430,48 @@ export const CHAIN_NOTE =
 const differing = (set: FileSet): SetRow[] => set.rows.filter((r) => r.text && !r.failed);
 /** 줄의 결과 글(이은 줄은 세지 않은 자리까지) */
 export const rowText = (r: SetRow): Mixed => joinMixed([r.text ?? ['같음'], ...(r.seams ? [[`세지 않은 이은 자리 ${fmtInt(r.seams)}곳`]] : [])]);
+/** 종이에 적는 짝마다의 차이 수(견주기 탭이 처음 보이는 수와 같다). 나머지는 몇 곳인지 적고 표에 모두 담는다 */
+export const PLACES = 100;
 /** 한꺼번에 담을 짝. 견주지 못한 것은 바뀐 짝에도 든다(말없이 빠지지 않게) */
 export const chosen = ({ rows, batch }: FileSet): SetRow[] => (batch?.which === 'all' ? [...rows] : rows.filter((r) => (batch?.which === 'picked' ? batch.picked.has(r) : r.text)));
+
+/** 새로 지은 줄 가운데 앞의 줄과 같은 짝: 두 쪽의 주 프로그램이 같은 파일이거나, 파일을 다시 골랐으면 경로가 같은 것(같은 경로가 둘이면 어느 것인지 몰라 뺀다) */
+function stillThere(old: Iterable<SetRow>, rows: readonly SetRow[]): SetRow[] {
+  const key = (r: SetRow): string => `${pathOf(r.a[0]!)}\n${pathOf(r.b[0]!)}`;
+  const own = new Map(rows.map((r) => [r.a[0]!, r]));
+  const named = new Map<string, SetRow | null>();
+  for (const r of rows) named.set(key(r), named.has(key(r)) ? null : r);
+  return [...old].flatMap((r) => {
+    const x = own.get(r.a[0]!);
+    return (x?.b[0] === r.b[0] ? x : named.get(key(r))) ?? [];
+  });
+}
+
+/** 작업 시트의 표와 목록이 쓰는 줄 수(어림) — 견줄 때 읽은 것에서 바로 */
+function sheetLines({ nc, mpr }: ParseResult): number {
+  const faces = nc?.faces ? new Set(nc.faces.face).size : 0;
+  return (nc ? nc.tools.length : 4) + (faces > 1 ? faces * 2 + 6 : 0) + Math.min((nc ?? mpr)?.warnItems?.length ?? 0, 20);
+}
+/** 첫 쪽에 들어가는 줄 수와 다음 쪽부터의 줄 수로 센 쪽 수 */
+const sheetsOf = (lines: number, first: number, rest: number): number => 1 + Math.max(0, Math.ceil((lines - first) / rest));
+/**
+ * 589차: 짝마다 인쇄할 때의 쪽 수 어림. 이미 아는 차이 수·공구 수·면 수로만 센다(쪽 수를 세느라 다시 읽지 않는다). 줄 수는 A4에 찍어 잰 것이고(README 589차), 글이 두 줄로
+ * 넘어가거나 종이·여백이 다르면 달라진다
+ */
+function pagesOf(set: FileSet): number {
+  const rows = chosen(set);
+  const { sheet } = set.batch!;
+  const moved = set.moved && set.moved !== 'lost' ? set.moved.lines : [];
+  const lines = new Map<SetRow, number>();
+  for (const l of moved) for (const r of l.rows) lines.set(r, (lines.get(r) ?? 0) + 1);
+  let n = sheetsOf(rows.length + set.only.flat().length / 4 + strayLines(set).length, 32, 43);
+  for (const r of rows) {
+    if (r.text && !r.failed) n += sheetsOf(Math.min(r.count, PLACES) + (lines.get(r) ?? 0), 40, 52);
+    if (r.failed) continue;
+    for (const s of sheet === 'both' ? ([0, 1] as const) : sheet === 'after' ? ([1] as const) : []) n += sheetsOf(r.lines?.[s] ?? 0, 18, 43);
+  }
+  return n;
+}
 
 const same = (x: readonly unknown[], y: readonly unknown[]): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
 
@@ -433,9 +495,9 @@ export const loadSide = (files: readonly SetFile[]): Promise<ArrayBuffer[]> => P
 /** 문서 → 그 문서로 연 묶음의 파일들 */
 const ownFiles = new WeakMap<NcDoc, readonly SetFile[]>();
 
-/** 짝 하나를 연다: 바꾸기 전 파일이 문서, 바뀐 뒤 파일이 견준 파일. 이미 연 문서면 다시 열지 않는다. line = 견준 뒤 바로 보일 바꾸기 전 쪽의 줄 */
-async function openPair(p: InfoPanel, d: NcDoc, set: FileSet, r: SetRow, line?: number): Promise<void> {
-  set.seek = line;
+/** 짝 하나를 연다: 바꾸기 전 파일이 문서, 바뀐 뒤 파일이 견준 파일. 이미 연 문서면 다시 열지 않는다. seek = 견준 뒤 바로 보일 자리 */
+async function openPair(p: InfoPanel, d: NcDoc, set: FileSet, r: SetRow, seek?: FileSet['seek']): Promise<void> {
+  set.seek = seek;
   const own = ownFiles.get(d);
   if (own?.length !== r.a.length || r.a.some((f, i) => f !== own[i])) {
     const files = await Promise.all(r.a.map(async (f) => f.file ?? (f instanceof File ? f : new File([await f.arrayBuffer()], f.name))));
@@ -496,8 +558,19 @@ export function sideRows({ before, after }: FileSet): HTMLElement[] {
   const size = (label: string, side: SetSide): HTMLElement => (side.folder ? change(label, mix`${fmtCount(side.files.length)} · ${fileList(side.folder)}`) : row(label, fmtCount(side.files.length)));
   return [size('바꾸기 전 파일', before), size('바뀐 뒤 파일', after)];
 }
-/** 짝이 없는 파일의 줄들 */
-export const onlyRows = ({ only }: FileSet): HTMLElement[] => only.flatMap((l, k) => (l.length ? [names(k ? '바뀐 뒤에만' : '바꾸기 전에만', l)] : []));
+/** 짝이 없는 파일의 줄들(다른 파일로 옮긴 가공이 있거나 읽지 못한 것은 한 줄씩 더) */
+export const onlyRows = ({ only, about }: FileSet): HTMLElement[] =>
+  only.flatMap((l, k) => {
+    if (!l.length) return [];
+    const more = [...(about?.[k as 0 | 1] ?? [])].map(([i, t]) => h('li', {}, fileSpan(l[i]!, 'ln'), ' ', mixSpan(t, 'msg')));
+    return [names(k ? '바뀐 뒤에만' : '바꾸기 전에만', l), ...(more.length ? [h('ul', { class: 'warn-list' }, ...more)] : [])];
+  });
+/** 절삭을 빼지 않고 모두 들고 있는가(thin) */
+const isWhole = (r: SetRow): boolean => r.loose !== 'lost' && !r.loose?.some((l) => l?.gone);
+/** 짝이 없는 파일의 줄인가 */
+const isStray = (r: SetRow): boolean => !r.a.length || !r.b.length;
+/** 589차: 없어진 파일에서 새 파일로 옮긴 가공의 줄들(어느 짝에도 들지 않는다 — 인쇄의 첫 쪽과 표의 끝에) */
+export const strayLines = ({ moved }: FileSet): MovedLine<SetRow>[] => (moved && moved !== 'lost' ? moved.lines.filter((l) => [...l.rows].every(isStray)) : []);
 
 class SetView {
   private client: ParseWorkerClient | null = null;
@@ -616,8 +689,11 @@ class SetView {
     // 584차: 짝을 고치면 바뀐 줄만 다시 견준다(파일·짝·읽기 설정이 모두 그대로인 줄은 둔다)
     const how = this.how();
     const kept = new Map(set.how === how ? set.rows.map((r): [SetFile, SetRow] => [r.a[0]!, r]) : []);
+    const known = new Map(set.how === how ? (set.strays ?? []).flatMap((r): [SetFile, SetRow][] => (isWhole(r) ? [[(r.a[0] ?? r.b[0])!, r]] : [])) : []);
     set.how = how;
     set.rows = [];
+    set.strays = [];
+    set.about = undefined;
     set.only = [a.map((i) => pathOf(before.files[i]!)), b.map((i) => pathOf(after.files[i]!))];
     const client = (this.client = new ParseWorkerClient());
     const partner = new Map(pairs);
@@ -644,6 +720,7 @@ class SetView {
           if (got) {
             [r.text, r.count, r.seams, r.loose] = got;
             r.jobs = [own!.job ?? null, other.job ?? null];
+            r.lines = [sheetLines(own!), sheetLines(other)];
           }
         }
       } catch (e) {
@@ -654,12 +731,15 @@ class SetView {
       if (!alive()) return client.dispose();
       set.rows.push(r);
     }
+    const lost = (l: readonly SetRow[]): boolean => l.some((r) => r.loose === 'lost');
+    if (!lost(set.rows)) await this.stray([a, b], open, known, alive);
     client.dispose();
     this.client = null;
+    if (!alive()) return;
     set.moved = null;
     try {
       // 한 짝이라도 모으지 못했으면 하나뿐이라고 말할 수 없다
-      set.moved = set.rows.some((r) => r.loose === 'lost') ? 'lost' : await sliced(movedOf(set.rows), alive);
+      set.moved = lost([...set.rows, ...set.strays]) ? 'lost' : await sliced(movedOf([...set.rows, ...set.strays], this.parted(set.strays)), alive);
       if (!alive()) return;
     } catch (e) {
       // 메모리가 모자라면 짝마다의 결과만 적는다
@@ -667,10 +747,15 @@ class SetView {
       console.error(e);
       set.moved = 'lost';
     }
+    set.about = this.told([a, b]);
     this.busy = null;
     set.done = true;
-    // 고른 짝은 다시 견주지 않은 줄에서만 남는다
-    if (set.batch) set.batch = { ...set.batch, picked: new Set(set.rows.filter((r) => set.batch!.picked.has(r))) };
+    // 589차: 설정이나 파일을 바꿔 줄을 새로 지었어도 두 파일이 그대로인 짝은 고른 채로 둔다. 짝이 달라진 것만 풀고 몇 개인지 적는다
+    if (set.batch) {
+      const { picked, dropped = 0 } = set.batch;
+      const kept = stillThere(picked, set.rows);
+      set.batch = { ...set.batch, picked: new Set(kept), dropped: dropped + picked.size - kept.length };
+    }
     if (d.panelTab === 'cmp') p.render();
     else
       toast([mixSpan(summaryOf(set))], 'info', 6000, {
@@ -681,6 +766,94 @@ class SetView {
           p.render();
         },
       }, true);
+  }
+
+  /**
+   * 589차: 짝이 없는 주 프로그램의 절삭을 모은다. 저쪽에 빠지거나 더해진 절삭이 없으면 읽지 않는다. 파일마다 한 번만 읽으므로 파일 수만큼이고, 모은 것이 많아지면
+   * 저쪽에 같은 길이 없는 절삭은 바로 버린다(thin — 그런 것은 짝을 고쳐 다시 견줄 때 다시 읽는다)
+   */
+  private async stray(alone: readonly [readonly number[], readonly number[]], open: OpenSide, known: ReadonlyMap<SetFile, SetRow>, alive: () => boolean): Promise<void> {
+    const { set } = this;
+    const { kind } = set;
+    if (!kind.stray) return;
+    const ways = [new Ways(), new Ways()] as const;
+    let size = 0;
+    const note = (r: SetRow): void => {
+      if (r.loose && r.loose !== 'lost')
+        r.loose.forEach((l, s) => {
+          if (l) ways[s]!.add(l), (size += l.n);
+        });
+    };
+    set.rows.forEach(note);
+    const list = ([set.before, set.after] as const).map((side, s) => {
+      const mains = new Set(side.split!.mains);
+      return alone[s]!.flatMap((i) => (mains.has(i) && !isPanelName(side.files[i]!.name) ? [side.split!.files(i).map((k) => side.files[k]!)] : []));
+    });
+    let n = 0;
+    // 적은 쪽부터: 많은 쪽을 읽을 때는 저쪽의 길을 모두 안다
+    for (const [turn, s] of (list[0]!.length <= list[1]!.length ? ([0, 1] as const) : ([1, 0] as const)).entries()) {
+      const far = ways[s ? 0 : 1];
+      const all = turn > 0 || !list[s ? 0 : 1]!.length;
+      if (all && !far.any) continue;
+      for (const files of list[s]!) {
+        this.stage(`짝이 없는 파일 보는 중 ${fmtInt(++n)} / ${fmtInt(list[0]!.length + list[1]!.length)}`);
+        const old = known.get(files[0]!);
+        const r: SetRow = old && same(s ? old.b : old.a, files) ? old : { kind, a: s ? [] : files, b: s ? files : [], text: null, count: 0, mates: [] };
+        if (r !== old) {
+          try {
+            const res = await open(kind, files, await loadSide(files));
+            const l = alive() ? await kind.stray(res, alive) : null;
+            r.loose = l === 'lost' ? l : l ? (s ? [null, l] : [l, null]) : null;
+            r.jobs = s ? [null, res.job ?? null] : [res.job ?? null, null];
+          } catch (e) {
+            r.text = errorParts(e, true, true);
+            r.failed = true;
+          }
+          if (!alive()) return;
+        }
+        if (all && size > THIN && r.loose && r.loose !== 'lost') r.loose = r.loose.map((l) => l && thin(l, far)) as [Loose | null, Loose | null];
+        note(r);
+        set.strays!.push(r);
+      }
+    }
+  }
+
+  /** 사용자가 짝을 끊어 지금 둘 다 짝이 없는 파일들: 서로 옮긴 가공으로 잇지 않는다 */
+  private parted(strays: readonly SetRow[]): Map<SetRow, SetRow[]> {
+    const { before, after, fix } = this.set;
+    const at = [before, after].map((side, s) => {
+      const keys = new Map(fileKeys(side.files).map((k, i) => [side.files[i]!, k]));
+      return new Map(strays.flatMap((r) => ((s ? r.b : r.a).length ? [[keys.get((s ? r.b : r.a)[0]!)!, r] as const] : [])));
+    });
+    const out = new Map<SetRow, SetRow[]>();
+    for (const [x, y] of fix.cut)
+      for (const k of x.split('\n')) {
+        const r = at[0]!.get(k);
+        if (r) out.set(r, [...(out.get(r) ?? []), ...y.split('\n').flatMap((q) => at[1]!.get(q) ?? [])]);
+      }
+    return out;
+  }
+
+  /** 짝이 없는 파일마다 덧붙일 글: 다른 파일로 옮긴 가공이 있으면 그 수와 나머지, 읽지 못했으면 까닭 */
+  private told(alone: readonly [readonly number[], readonly number[]]): FileSet['about'] {
+    const { before, after, strays = [], moved } = this.set;
+    const counts = moved && moved !== 'lost' ? moved.counts : new Map<SetRow, number>();
+    return ([before, after] as const).map((side, s) => {
+      const at = new Map(alone[s]!.map((i, k) => [side.files[i]!, k]));
+      return new Map(
+        strays.flatMap((r): [number, Mixed][] => {
+          const file = (s ? r.b : r.a)[0];
+          if (!file) return [];
+          // 까닭을 틀에 끼우지 않고 잇는다(표의 칸에서도 까닭까지 옮겨지게)
+          if (r.failed) return [[at.get(file)!, joinMixed([['견주지 못함'], r.text!])]];
+          const n = counts.get(r);
+          const l = r.loose && r.loose !== 'lost' && r.loose[s];
+          if (!n || !l) return [];
+          const rest = fmtInt(l.n + (l.gone ?? 0) - n);
+          return [[at.get(file)!, [s ? `다른 파일에서 옮겨 온 이동 ${fmtInt(n)}, 더해진 이동 ${rest}` : `다른 파일로 옮겨 간 이동 ${fmtInt(n)}, 빠진 이동 ${rest}`]]];
+        }),
+      );
+    }) as unknown as FileSet['about'];
   }
 
   render(body: HTMLElement): void {
@@ -722,7 +895,7 @@ class SetView {
           pick('바뀐 뒤 파일 고르기', 'after'),
           folder('바꾸기 전 폴더 고르기', 'before'),
           folder('바뀐 뒤 폴더 고르기', 'after'),
-          set.swap && set.done ? button('앞뒤 바꾸기', () => again({ before: set.after, after: set.before, fix: { link: set.fix.link.map(turned), cut: set.fix.cut.map(turned) } })) : null,
+          set.swap && set.done ? button('앞뒤 바꾸기', () => again({ before: set.after, after: set.before, ...(set.batch ? { batch: { ...set.batch, picked: new Set([...set.batch.picked].map((r) => ({ ...r, a: r.b, b: r.a }))) } } : {}), fix: { link: set.fix.link.map(turned), cut: set.fix.cut.map(turned) } })) : null,
           save,
           off,
         ),
@@ -747,14 +920,21 @@ class SetView {
     else if (moved) {
       for (const sure of [true, false])
         list(sure ? MOVED_CUTS : MAYBE_CUTS, sure ? 'cmpmoved' : 'cmpmaybe', moved.lines.filter((l) => l.sure === sure), (l) => {
-          const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 빠진 자리를 열어 보입니다' }, mixSpan(l.where, 'ln'), mixSpan(l.text, 'msg'));
-          b.addEventListener('click', () => void openPair(p, d, set, l.row, l.line));
+          // 빠진 자리의 짝을 연다. 없어진 파일에서 옮긴 것은 더해진 자리의 짝을, 둘 다 짝이 없으면 그 두 파일을
+          const [[from, line], [to, other]] = [l.from, l.to];
+          const [r, seek, tip]: [SetRow, FileSet['seek'], string] = from.b.length
+            ? [from, [line, 0], '누르면 빠진 자리를 열어 보입니다']
+            : to.a.length
+              ? [to, [other, 1], '누르면 더해진 자리를 열어 보입니다']
+              : [{ ...from, b: to.b }, undefined, '누르면 두 파일을 열어 견줍니다'];
+          const b = h('button', { class: 'warn-item', type: 'button', title: tip }, mixSpan(l.where, 'ln'), mixSpan(l.text, 'msg'));
+          b.addEventListener('click', () => void openPair(p, d, set, r, seek));
           return b;
         });
       const [gone, fresh] = moved.left;
       body.lastElementChild!.append(
         h('p', { class: 'hint' }, `옮긴 가공을 빼고 남은 절삭 이동: 빠진 이동 ${fmtInt(gone)}, 더해진 이동 ${fmtInt(fresh)}`),
-        h('p', { class: 'hint' }, '한 파일에서 빠진 절삭이 다른 파일에 공구·작업 좌표계·좌표·이송·회전수까지 똑같이 더해졌고 그런 곳이 하나뿐이면 옮긴 것으로 봅니다. 하나라도 다르거나 여럿이면 살필 가공입니다. 짝마다의 차이 수에서는 빼지 않습니다. 서로 다른 부품의 파일인지는 가리지 못하고, 짝이 없거나 견주지 못한 파일로 옮긴 것은 찾지 않습니다.'),
+        h('p', { class: 'hint' }, '한 파일에서 빠진 절삭이 다른 파일에 공구·작업 좌표계·좌표·이송·회전수까지 똑같이 더해졌고 그런 곳이 하나뿐이면 옮긴 것으로 봅니다. 하나라도 다르거나 여럿이면 살필 가공입니다. 짝마다의 차이 수에서는 빼지 않습니다. 짝이 없는 파일로 옮긴 것도 찾지만, 짝을 끊은 두 파일끼리는 잇지 않습니다. 서로 다른 부품의 파일인지는 가리지 못하고, 견주지 못한 파일로 옮긴 것은 찾지 않습니다.'),
       );
     }
     list('견주지 못한 파일', 'cmpbad', set.rows.filter((r) => r.failed), (r) => mixSpan(mix`${rowName(r)}: ${r.text!}`, undefined, true));
@@ -780,6 +960,7 @@ class SetView {
       cb.checked = b.picked.has(r);
       cb.addEventListener('change', () => {
         b.picked[cb.checked ? 'add' : 'delete'](r);
+        delete b.dropped;
         this.paint();
       });
       return h('li', {}, h('label', { class: 'group-item' }, cb, h('span', { class: 'name' }, mixSpan(rowName(r)), ' · ', mixSpan(rowText(r), undefined, r.failed))));
@@ -789,7 +970,8 @@ class SetView {
     const stop = h('button', { class: 'btn small', type: 'button' }, '그만두기');
     this.paint = () => {
       const n = chosen(set).length;
-      status.textContent = this.batch ?? `담을 짝 ${fmtInt(n)}개`;
+      const lost = b.which === 'picked' && b.dropped;
+      status.textContent = this.batch ?? [`담을 짝 ${fmtInt(n)}개`, ...(lost ? [`짝이 달라져 고른 것에서 뺀 짝 ${fmtInt(lost)}개`] : []), ...(n ? [`인쇄하면 약 ${fmtInt(pagesOf(set))}쪽`] : [])].join(' · ');
       picks.hidden = b.which !== 'picked';
       print.disabled = save.disabled = !n;
       // 만드는 동안에도 누른 버튼에 초점이 남게 막지 않고 흐리게만

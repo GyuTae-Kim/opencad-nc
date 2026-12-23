@@ -271,7 +271,8 @@ afterEach(() => {
 // 580차: 판 여러 장의 화면을 compare-set.ts로 옮기고 폴더의 파일을 프로그램마다 가름(두 묶음을 차례로 — 파일마다 alive로 견줌) 0 → 2
 // 583차: 놓은 폴더 열기 조각 받기 then(app.ts 49 → 50 — 놓은 때의 차례를 넘겨 folder.ts가 견줌)·부르는 관계를 읽을 조각(folder.ts 1 — 읽은 뒤 alive)
 // 588차: 한꺼번에 인쇄·저장 조각 받기(compare-set.ts gather 2 → 3 — 받은 뒤와 짝마다 alive로 견줌)·견준 결과를 화면 없이도 매기는 judge를 나눔(compare-ui.ts 1 → 2 — start는 받은 뒤 alive, settle은 부른 쪽이 견줌)
-const SITES: Record<string, number> = { 'folder.ts': 1, 'compare-set.ts': 3, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 50, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 589차: 짝이 없는 파일을 하나씩 읽음(compare-set.ts stray 3 → 4 — 파일마다, 읽고 난 뒤에도 alive로 견줌)
+const SITES: Record<string, number> = { 'folder.ts': 1, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 50, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -311,7 +312,8 @@ const GUARDS: [string, string, number][] = [
   ['compare-set.ts', 'if (!alive()) return false;', 1],
   // 587차: 다 견준 뒤 옮긴 가공을 찾는 동안 그만두거나 다른 문서를 열면 버림(찾은 뒤와 메모리 실패 뒤) 2 → 4
   // 588차: 한꺼번에 인쇄·저장을 그만두면 실패도 알리지 않음 4 → 5. 만드는 중에는 다시 시작하지 않고, 조각을 받는 사이 그만뒀으면 워커를 띄우지 않음
-  ['compare-set.ts', 'if (!alive()) return;', 5],
+  // 589차: 짝이 없는 파일을 읽는 사이와 그 뒤 5 → 7
+  ['compare-set.ts', 'if (!alive()) return;', 7],
   ['compare-set.ts', 'if (this.batch !== null || !alive()) return;', 1],
   ['compare-set.ts', 'if (!m || !alive()) return;', 1],
   ['set-sheet.ts', 'if (!alive()) return', 4],

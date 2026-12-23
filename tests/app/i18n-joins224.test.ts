@@ -75,6 +75,8 @@ const PIECES: Row[] = [
   ['src/app/export-data.ts', "text(calledBy(r).join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
   // 588차: 한꺼번에 인쇄·저장 — 고르는 상자의 「짝 · 결과」, 첫 쪽 칸의 조각 나눔, 시트 머리의 「번호 · 짝 · 어느 쪽 파일」(조각마다 통째 열쇠)
   ['src/app/compare-set.ts', "mixSpan(rowName(r)), ' · ', mixSpan(rowText(r)", 1, '둠 — 「짝 · 결과」'],
+  // 589차: 그 상자의 상태 글 「담을 짝 N개 · 고른 것에서 뺀 짝 · 약 N쪽」(조각마다 통째 열쇠 — 사전이 「 · 」 조각을 하나씩 찾음)
+  ['src/app/compare-set.ts', "[`인쇄하면 약 ${fmtInt(pagesOf(set))}쪽`] : [])].join(' · ')", 1, '둠 — 상태 글의 조각 나눔'],
   ['src/app/set-sheet.ts', "el.append(i ? ' · ' : '', x)", 1, '둠 — 첫 쪽 칸의 조각 나눔'],
   ['src/app/set-sheet.ts', "mixSpan(title), ' · ', h('span', {}, SHEET_OF[s])", 1, '둠 — 「짝 · 어느 쪽 파일」'],
   // 576차: 까닭 줄의 줄 목록 「줄 3, 줄 4」와 바뀐 값 「G54 → G55, G90 → G91」(G 코드)
@@ -187,7 +189,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 33줄·두 보간 사이 47줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 34줄·두 보간 사이 47줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -205,7 +207,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 584차: 조각 글 27 → 28(sheet.ts 면마다의 소재 상자)
     // 587차: 조각 글 28 → 30(moved-ui.ts 옮긴 가공의 자리 목록·CSV 이름 목록)
     // 588차: 조각 글 30 → 33(compare-set.ts 고르는 상자·set-sheet.ts 첫 쪽 칸의 나눔과 시트 머리)·두 보간 사이 46 → 47(set-sheet.ts 짝 제목)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([33, 47]);
+    // 589차: 조각 글 33 → 34(compare-set.ts 고르는 상자의 상태 글)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([34, 47]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
