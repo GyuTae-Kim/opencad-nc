@@ -20,7 +20,7 @@ const isUpright = (v: ArrayLike<number>, o = 0): boolean => v[o + 2]! > 0 && Mat
 /** Z축에서 기운 각(도, 0 ~ 180) */
 export const tiltOf = (v: ArrayLike<number>): number => (Math.atan2(Math.hypot(v[0]!, v[1]!), v[2]!) * 180) / Math.PI;
 
-/** 해석하며 방향을 모은다. 첫 칸은 벡터가 나오기 전의 방향(모르면 0,0,0) */
+/** 해석하며 방향을 모은다. 첫 칸은 프로그램 처음의 방향(모르는 방향은 0,0,0) */
 export class DirLog {
   private n = 0;
   private move = new Uint32Array(256);

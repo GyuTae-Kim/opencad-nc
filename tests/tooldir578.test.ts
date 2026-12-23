@@ -81,6 +81,10 @@ describe('이동마다의 공구 방향', () => {
     // 벡터 앞의 A30은 모르는 방향이라 첫 벡터로 돌지 않고 바로 선다
     expect([10, 20, 30, 40, 50, 60].map((x) => at(nc, to(nc, x)))).toEqual([r4(S, 0, S), r4(S, 0, S), [0, 0, 1], [0, 0, 1], null, [0, 0, 1]]);
     expect([at(nc, to(nc, 10), 0), at(nc, to(nc, 30), 0)]).toEqual([r4(S, 0, S), r4(S, 0, S)]);
+    // 벡터 앞에서 기울였다 돌아온 프로그램: 기운 동안만 모르고, 그 앞뒤는 똑바로 서 있었다
+    const before = sinu('G1 X10 F500', 'X20 A=40', 'X30', 'X40 A=0', 'X50', 'X60 A3=1 C3=1');
+    expect([10, 20, 30, 40, 50, 60].map((x) => at(before, to(before, x)))).toEqual([[0, 0, 1], null, null, [0, 0, 1], [0, 0, 1], r4(S, 0, S)]);
+    expect(tiltedCuts(before.dirs!, before.moves).unknown).toBe(to(before, 20));
     const h = heid('3 L A+0 C+0 FMAX', '4 LN X+10 Y+0 Z+0 TX+1 TY+0 TZ+1 F500 M128', '5 L X+20 C+30', '6 L X+30 A+0 C+0');
     expect([at(h, to(h, 10), 0), at(h, to(h, 20)), at(h, to(h, 30))]).toEqual([[0, 0, 1], null, [0, 0, 1]]);
   });

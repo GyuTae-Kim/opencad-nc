@@ -550,6 +550,8 @@ export class NcEmitter {
   /** 578차: 공구 방향 벡터 기록(NcProgram.dirs — 벡터가 나온 뒤에만 있다)과 지금 방향을 벡터로 정했는지(각은 모른다) */
   protected dirLog: DirLog | null = null;
   private byDir = false;
+  /** 578차: 벡터가 나오기 전에 A·B가 0도를 벗어나거나 돌아온 자리마다 [이동 번호, 줄, 0도면 1] */
+  private readonly tiltLog: number[] = [];
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -1480,8 +1482,12 @@ export class NcEmitter {
     if (!(l > 0 && l < Infinity)) return false;
     const u = w.map((k) => k / l);
     this.turnLog?.push(this.mb.count, u[0]!, u[1]!, u[2]!, 3);
-    // 벡터가 나오기 전: A·B가 0도면(처음 각은 0도로 본다 — 576차) 똑바로 서 있었고, 아니면 모른다
-    this.dirLog ??= new DirLog(this.zeroTilt() ? UPRIGHT : NO_DIR);
+    // 벡터가 나오기 전: A·B가 0도인 동안(처음 각은 0도로 본다 — 576차)은 똑바로 서 있었고, 아닌 동안은 모른다
+    if (!this.dirLog) {
+      this.dirLog = new DirLog(UPRIGHT);
+      const t = this.tiltLog;
+      for (let k = 0; k < t.length; k += 3) this.dirLog.add(t[k]!, t[k + 1]!, t[k + 2] ? UPRIGHT : NO_DIR);
+    }
     this.dirLog.add(this.mb.count, line, u);
     this.byDir = true;
     return true;
@@ -1498,9 +1504,11 @@ export class NcEmitter {
     const tilts = v[0] !== undefined || v[1] !== undefined;
     if (this.byDir && !code && tilts) this.turnAt[0] = this.turnAt[1] = 0;
     if (code !== 10 && code !== 52) for (let k = 0; k < 3; k++) this.turnAt[k] = v[k] ?? this.turnAt[k]!;
-    if (!this.dirLog || code) return;
+    if (code) return;
     if (tilts) this.byDir = false;
-    this.dirLog.add(this.mb.count, line, (this.byDir ? this.dirLog.upright : this.zeroTilt()) ? UPRIGHT : NO_DIR);
+    const up = this.byDir ? this.dirLog!.upright : this.zeroTilt();
+    if (this.dirLog) this.dirLog.add(this.mb.count, line, up ? UPRIGHT : NO_DIR);
+    else if (up !== !!(this.tiltLog[this.tiltLog.length - 1] ?? 1)) this.tiltLog.push(this.mb.count, line, up ? 1 : 0);
   }
 
   /** 회전축 감기를 켠다(해석 시작 전에) */

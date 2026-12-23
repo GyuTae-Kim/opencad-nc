@@ -439,7 +439,7 @@ export interface NcProgram {
   warningItems?: NcWarningItem[];
 }
 
-/** 578차: 공구 방향이 바뀐 블록마다 하나(이동 차례). 첫 칸은 벡터가 나오기 전의 방향이다 */
+/** 578차: 공구 방향이 바뀐 블록마다 하나(이동 차례). 첫 칸은 프로그램 처음의 방향(똑바로)이고, 벡터 앞에서 A·B를 0도 밖으로 돌린 자리도 적는다 */
 export interface NcDirs {
   count: number;
   /** 그 블록의 첫 이동 번호(이동이 없는 블록이면 다음 이동) */
