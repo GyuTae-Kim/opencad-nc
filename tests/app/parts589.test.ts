@@ -122,4 +122,22 @@ describe('다른 부품의 같은 좌표(589차)', () => {
     // 놓친 것은 모두 한 부품에서 고정 구멍을 두 번 넘게 도는 것(사본처럼 어느 것이 저쪽의 어느 것인지 모른다)
     expect(seen).toEqual({ folders: 40, sets: 94, once: 98, right: 140, part: 21, missed: 51 });
   });
+
+  it('공정이나 면의 이름으로 나눈 폴더는 부품의 폴더가 아니다', async () => {
+    const two = (n: (k: 1 | 2, op: 0 | 1) => string, all: (k: 1 | 2) => string): Promise<string[]> =>
+      ask(
+        { [n(1, 0)]: program([[p, 5]]), [n(1, 1)]: program([[holes, 12]]), [n(2, 0)]: program([[q, 7]]), [n(2, 1)]: program([[holes, 12]]) },
+        { [all(1)]: program([[p, 5], [holes, 12]]), [all(2)]: program([[q, 7], [holes, 12]]) },
+      );
+    const split = [
+      ['SIDE A', 'Side B'],
+      ['TOP', 'BOTTOM'],
+      ['OP-10', 'OP 20'],
+      ['1차', '2차'],
+      ['앞면', '뒷면'],
+    ];
+    const want = (k: number, d: readonly string[]): string => `${[`${d[0]}/P${k}-x.nc`, `${d[1]}/P${k}-y.nc`].sort().join(' + ')} = ALL/P${k}-z.nc`;
+    const got = await Promise.all(split.map((d) => two((k, op) => `${d[op]}/P${k}-${'xy'[op]}.nc`, (k) => `ALL/P${k}-z.nc`)));
+    expect(got.map((l) => l.map((t) => t.replace(/^(.*) = /, (_, a: string) => `${a.split(' + ').sort().join(' + ')} = `)))).toEqual(split.map((d) => [want(1, d), want(2, d)]));
+  });
 });

@@ -324,8 +324,8 @@ export function shares(sketches: Both<Marked>): { weight(h: number): number; sha
 
 /** 이만큼 많은 줄이 겹치면 우연히 같은 좌표가 아니라 같은 가공이다(사본 · 고친 판) */
 const MANY = 12;
-/** 공정의 이름(OP10 · SETUP2 · 10)은 부품의 이름이 아니다 */
-const STEP = /^(?:OP|SETUP|STEP|공정)?\d{0,3}$/;
+/** 공정이나 면의 이름(OP10 · OP-20 · Setup 1 · SIDE A · TOP · 2차 · 뒷면)은 부품의 이름이 아니다 */
+const STEP = /^(?:(?:(?:OP|SETUP|STEP|SIDE|FACE|공정)[ _-]*)?\d{0,3}|(?:SIDE|FACE)[ _-]*[A-H]|\d{1,2} *(?:차|공정|면|工程|工序|序)|TOP|BOTTOM|FRONT|BACK|REAR|LEFT|RIGHT|[상하좌우앞뒷윗옆]면|아랫면|[正反表裏背]面)$/;
 /**
  * 파일마다 어느 부품의 것이라고 적혀 있는가(여럿이면 모두). 머리글의 부품 번호, 폴더(그 쪽의 모든 파일이 든 위 폴더는 빼고 — 한 폴더에 번호가 둘 이상 섞였으면 부품의 폴더가 아니다),
  * 둘 다 없으면 이름의 앞 낱말(P1-OP10.nc의 P1). 모르면 빈 목록
