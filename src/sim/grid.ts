@@ -93,6 +93,9 @@ export const MARK_OUTSIDE = 2;
  * 판재 벽 문턱이 드릴 끝 비탈로 낮아도 이 비트가 없는 칸(평 끝·영역 내리기)의 높이 차는 벽으로 본다(mesh.ts tileNormals)
  */
 export const MARK_SOFT = 4;
+/** 590차 마디 표시: 견준 쪽이 더 깎은 곳 · 덜 깎은 곳(shape.ts — 깎은 모양을 견준 그물에만) */
+export const MARK_MORE = 8;
+export const MARK_LESS = 16;
 
 /** 한 번 내리기의 결과 */
 export interface StampResult {
@@ -600,12 +603,35 @@ export class HeightGrid {
     return res;
   }
 
+  /** 590차: 영역 ri의 고리에서 거리 e 안에 있는 마디 */
+  private nearRings(reg: SimRegions, ri: number, e: number): Set<number> {
+    const s = this.spec;
+    const out = new Set<number>();
+    for (let r = reg.ringStart[ri]!; r < reg.ringStart[ri + 1]!; r++) {
+      const p0 = reg.pointStart[r]!;
+      const p1 = reg.pointStart[r + 1]!;
+      for (let p = p0; p < p1; p++) {
+        const q = p + 1 < p1 ? p + 1 : p0;
+        const [ax, ay, bx, by] = [reg.xy[p * 2]!, reg.xy[p * 2 + 1]!, reg.xy[q * 2]!, reg.xy[q * 2 + 1]!];
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - e - s.x0) / s.dx - 1e-9));
+        const i1 = Math.min(s.nx - 1, Math.floor((Math.max(ax, bx) + e - s.x0) / s.dx + 1e-9));
+        const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - e - s.y0) / s.dy - 1e-9));
+        const j1 = Math.min(s.ny - 1, Math.floor((Math.max(ay, by) + e - s.y0) / s.dy + 1e-9));
+        if (i0 > i1 || j0 > j1) continue;
+        this.capsuleRows(ax, ay, bx, by, e, Math.hypot(bx - ax, by - ay), i0, i1, j0, j1);
+        for (let j = j0; j <= j1; j++) for (let i = this.rowA[j - j0]!; i <= this.rowB[j - j0]!; i++) out.add(j * s.nx + i);
+      }
+    }
+    return out;
+  }
+
   /**
    * 영역 ri(바닥이 평평한 홈·포켓)를 내린다: 고리들 안(짝홀 규칙)의 마디를 바닥 높이로. 줄마다 변과 만나는 x를 구해 짝지은 구간을 채운다.
    * 줄 높이를 아주 조금 위·아래로 옮겨 두 번 재고 합친다 — 경계 위의 마디(위·아래 변 줄, 꼭짓점이 걸친 줄 포함)를 빠짐없이 안으로 본다.
-   * 판 밖 영역(outside)은 거꾸로 고리들 안이 아닌 마디(경계 위는 판 안)를 소재 바닥까지 내리고 표시 2
+   * 판 밖 영역(outside)은 거꾸로 고리들 안이 아닌 마디(경계 위는 판 안)를 소재 바닥까지 내리고 표시 2.
+   * 590차: inner > 0이면 고리에서 그 거리 안의 마디는 내리지 않는다(shape.ts — 영역을 조금 줄여 깎은 것)
    */
-  stampRegion(reg: SimRegions, ri: number): StampResult {
+  stampRegion(reg: SimRegions, ri: number, inner = 0): StampResult {
     const res: StampResult = { visited: 0, changed: 0, rapidDepth: 0 };
     if (!(ri >= 0 && ri + 1 < reg.ringStart.length)) return res;
     const s = this.spec;
@@ -626,6 +652,7 @@ export class HeightGrid {
       }
     if (!(ymin <= ymax) && !outside) return res;
     const nx = s.nx;
+    const rim = inner > 0 ? this.nearRings(reg, ri, inner) : null;
     const j0 = outside ? 0 : Math.max(0, Math.ceil((ymin - s.y0) / s.dy - 1e-9));
     const j1 = outside ? s.ny - 1 : Math.min(s.ny - 1, Math.floor((ymax - s.y0) / s.dy + 1e-9));
     const xs: number[] = [];
@@ -673,6 +700,7 @@ export class HeightGrid {
       for (let i = ia; i <= ib; i++) {
         if ((inRow[i] === 1) === outside) continue;
         const n = base + i;
+        if (rim?.has(n)) continue;
         visited++;
         if (outside) {
           if (h[n] === z && this.mark[n] === MARK_OUTSIDE) continue;

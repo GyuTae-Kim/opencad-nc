@@ -272,7 +272,8 @@ afterEach(() => {
 // 583차: 놓은 폴더 열기 조각 받기 then(app.ts 49 → 50 — 놓은 때의 차례를 넘겨 folder.ts가 견줌)·부르는 관계를 읽을 조각(folder.ts 1 — 읽은 뒤 alive)
 // 588차: 한꺼번에 인쇄·저장 조각 받기(compare-set.ts gather 2 → 3 — 받은 뒤와 짝마다 alive로 견줌)·견준 결과를 화면 없이도 매기는 judge를 나눔(compare-ui.ts 1 → 2 — start는 받은 뒤 alive, settle은 부른 쪽이 견줌)
 // 589차: 짝이 없는 파일을 하나씩 읽음(compare-set.ts stray 3 → 4 — 파일마다, 읽고 난 뒤에도 alive로 견줌)
-const SITES: Record<string, number> = { 'folder.ts': 1, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 50, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 590차: 깎은 모양 견주기(shape-ui.ts begin과 준비 앞의 쉼 — 깨어난 뒤 run, 워커의 답은 지금 워커인지 견줌 — GUARDS)
+const SITES: Record<string, number> = { 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 2, 'app.ts': 50, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -304,6 +305,11 @@ const GUARDS: [string, string, number][] = [
   // 575차: 견줄 파일을 읽거나 견주는 사이 끄거나 다시 시작하거나 다른 문서를 열면 결과를 버린다
   // 577차: 갈래(work)로 옮긴 견줌은 같은 alive(run)를 받아 null로 끝냄 4 → 3
   ['compare-ui.ts', 'if (!this.alive(run)) return', 3],
+  // 590차: 깎은 모양을 견주는 사이 끄거나 다시 시작하거나 다른 문서를 열면(drop이 run을 올리고 워커를 끝냄) 늦은 답과 실패를 버린다
+  ['shape-ui.ts', 'if (run !== this.run) return;', 1],
+  ['shape-ui.ts', 'if (this.worker !== w) return;', 1],
+  ['shape-ui.ts', 'if (this.worker === w) this.fail(', 1],
+  ['shape-ui.ts', 'if (run === this.run) this.fail(e);', 1],
   // 578차: 판 여러 장을 견주는 사이 그만두거나 다른 문서를 열면 남은 파일을 읽지 않고 워커를 끝냄
   // 580차: compare-set.ts로 옮김. 프로그램마다 가르는 동안도 파일마다
   ['compare-set.ts', 'if (!alive()) return client.dispose();', 1],

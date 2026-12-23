@@ -299,6 +299,10 @@ const SITES: readonly Site[] = [
   { row: 'T4', file: `${A}export-data.ts`, line: 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);', guard: '해 없음' },
   // 575차: 견주기를 나눠 돌리는 쉼 — 깨어나면 그 견주기가 아직 이 문서 것인지 보고 아니면 그만둔다(sliced의 alive)
   { row: 'T15', file: `${A}compare-ui.ts`, line: 'await new Promise((r) => setTimeout(r));', guard: '차례' },
+  // 590차: 깎은 모양 견주기 — 준비 앞의 쉼(깨어나면 run을 견줘 그 사이 끄거나 다시 시작했으면 그만둔다)·워커(답마다 지금 워커인지 견줌)와 끝내기 둘(끄기·다른 문서 · 끝남·오류)
+  { row: 'T18', file: `${A}shape-ui.ts`, line: 'await new Promise((r) => setTimeout(r));', guard: '차례' },
+  { row: 'X3', file: `${A}shape-ui.ts`, line: "const w = (this.worker = new Worker(new URL('../worker/shape.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-shape' }));", guard: '차례' },
+  { row: 'X3', file: `${A}shape-ui.ts`, line: 'this.worker?.terminate();', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
   { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
@@ -393,13 +397,14 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 575차: compare-ui.ts 나눠 돌리는 쉼(T15 — 차례) setTimeout 16 → 17
     // 576차: sim.ts 숫자 칸을 나간 다음 차례 다시 그리기(T9 꼴 — 살아 있음) setTimeout 17 → 18
     // 577차: panel-info.ts 값 걸기(T16)·sheet.ts 번역 한 차례와 막힌 인쇄 알림(T17) setTimeout 18 → 21
+    // 590차: shape-ui.ts 준비 앞의 쉼(T18 — 차례) setTimeout 21 → 22, 워커 하나(X3)·끝내기 둘 2 → 3 · 3 → 5
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([21, 7, 13, 1, 2, 3, 1]);
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([22, 7, 13, 1, 3, 5, 1]);
     // 짝 없는 시계·rAF 26(거둠 1·살아 있음 7 — 576차 sim.ts·577차 panel-info.ts 하나씩·차례 6 — 575차 compare-ui.ts·577차 sheet.ts 하나씩·해 없음 12 — 574차 export-data.ts·577차 sheet.ts 하나씩) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
     const by = (g: Guard): number => lone.filter((s) => s.guard === g).reduce((a, s) => a + (s.n ?? 1), 0);
-    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 7, 6, 12]);
+    expect([by('거둠'), by('살아 있음'), by('차례'), by('해 없음')]).toEqual([1, 7, 7, 12]);
   });
 
   it('파일을 여는 길: 함수마다 기다림 앞에 차례를 잡고(const seq = …this.loadSeq) 기다림 뒤에 견준다(seq !== this.loadSeq) — 표 2 A1~A10', () => {

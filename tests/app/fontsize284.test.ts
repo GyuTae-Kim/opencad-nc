@@ -145,6 +145,7 @@ const NO_TEXT: readonly string[] = [
   'styles .progress',
   'styles .btn.small svg',
   'styles .swatch',
+  'styles .shape-key',
   'styles .toggle',
   'styles .toggle svg',
   `styles ${COARSE} .toggle`,

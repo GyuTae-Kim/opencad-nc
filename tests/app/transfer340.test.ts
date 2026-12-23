@@ -520,6 +520,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/sim.ts', 'private post(msg: SimRequest): void {', 'T4 감싼 보내기'],
   ['src/app/sim.ts', 'this.worker?.postMessage(msg);', 'T4 옮김 목록 없음(S1 둠·나머지 작음)'],
   ['src/app/sim.ts', "this.post({ type: 'target', gen: this.gen, target: t });", 'T4b 재생 자리(작음 — 가공 하나씩 따라가기)'],
+  ['src/app/shape-ui.ts', 'w.postMessage(ready.input);', 'T5 깎은 모양 견주기 — 두 문서의 이동 배열 복제(문서가 계속 씀, 590차)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: req.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: s.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', 'this.post(msg, transfer);', 'T3c 결과 — 조각·옆면·바닥·뒤 사건 옮김, 사건 객체 2,000개까지 복제'],
@@ -530,9 +531,10 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'done', result }, collectTransfers(result));", 'T2c 결과 — 형식 배열 모두 옮김(판재 줄 글은 복제 — ④)'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'done', result });", 'T2d 옮김이 막힐 때만 복제(드묾)'],
   ['src/worker/sim.worker.ts', 'const runner = new SimRunner((msg, transfer) => ctx.postMessage(msg, transfer));', 'T3 옮김 목록 그대로'],
+  ['src/worker/shape.worker.ts', 'ctx.postMessage(m, transfer);', 'T5 칠한 소재의 배열은 모두 옮김(590차)'],
 ];
 /** postMessage( 자리의 옮김 목록 유무(둘째 인자) */
-const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/sim.ts': false, 'src/worker/parse.worker.ts': true, 'src/worker/sim.worker.ts': true };
+const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': false, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
 
 describe('소스 글(340차)', () => {
   it('postMessage(·감싼 post( 자리는 표 그대로(파일·줄 — 새 자리는 판정과 함께 표에), postMessage( 자리의 옮김 목록 유무도 표와 같다', () => {

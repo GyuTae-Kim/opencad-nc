@@ -19,7 +19,7 @@
  *   바닥은 그 삼각형을 뺀 나머지만 그린다(위·아래 어느 쪽에서도 뚫린 곳 너머가 보인다). 구멍 벽은 둘레 칸의 삼각형(윗면 → 바닥 높이)
  *   그대로라 닫힌 그물이다. 관통한 칸이 있는 조각만 제 삼각형 번호를 갖고(TileArrays.indices), 없으면 예전과 같은 그물이다.
  */
-import { MARK_OUTSIDE, MARK_RAPID, MARK_SOFT, type HeightGrid } from './grid';
+import { MARK_LESS, MARK_MORE, MARK_OUTSIDE, MARK_RAPID, MARK_SOFT, type HeightGrid } from './grid';
 import type { SimTool } from './tool';
 
 export type SimColorMode = 'depth' | 'stock';
@@ -28,6 +28,9 @@ type Rgb = readonly [number, number, number];
 
 export const STOCK_RGB: Rgb = [0.74, 0.76, 0.8];
 const RAPID_RGB: Rgb = [0.9, 0.22, 0.18];
+/** 590차: 견준 파일이 더 깎은 곳(파랑)과 덜 깎은 곳(주황) — 견주기의 두 길과 같은 색(compare-ui.ts NEW·GONE) */
+export const MORE_RGB: Rgb = [0.08, 0.45, 0.95];
+export const LESS_RGB: Rgb = [0.92, 0.4, 0.02];
 /** 바닥·판 밖 색 */
 const FLOOR_RGB: Rgb = [STOCK_RGB[0] * 0.8, STOCK_RGB[1] * 0.8, STOCK_RGB[2] * 0.8];
 /** 벽 문턱: 칸 둘레 높이 차가 칸 크기의 이만큼(약 68°)을 넘으면 벽으로 보고 날카롭게 */
@@ -122,6 +125,8 @@ function colorAt(out: Float32Array, o: number, z: number, mark: number, top: num
   // 비탈 표시 비트(348차)는 색과 상관없다
   mark &= ~MARK_SOFT;
   if (mark === MARK_RAPID) c = RAPID_RGB;
+  else if (mark & MARK_MORE) c = MORE_RGB;
+  else if (mark & MARK_LESS) c = LESS_RGB;
   else if (mark === MARK_OUTSIDE) c = FLOOR_RGB;
   else if (z >= top - 1e-6 * Math.max(1, Math.abs(top))) c = STOCK_RGB;
   else if (mode === 'stock') c = STOCK_CUT_RGB;
@@ -143,9 +148,9 @@ function colorAt(out: Float32Array, o: number, z: number, mark: number, top: num
   out[o + 3] = 1;
 }
 
-/** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다 */
+/** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다. 590차: 칠한 곳은 뚫렸어도 바닥에 색을 보인다 */
 function throughAt(g: HeightGrid, k: number, bz: number): boolean {
-  return g.h[k]! <= bz && g.mark[k] !== MARK_OUTSIDE;
+  return g.h[k]! <= bz && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS));
 }
 
 /**

@@ -70,6 +70,10 @@ const PIECES: Row[] = [
   ['src/app/compare-set.ts', "mixSpan(pairName(r.a, r.b)), ': ', h('span', {}, r.text)", 1, '둠 — 「파일: 까닭」(이름은 파일 글, 까닭은 통째 열쇠)'],
   ['src/app/compare-ui.ts', "h('span', {}, '찾지 못한 프로그램'), ': ', mixSpan(fileList(lost))", 1, '둠 — 「쪽 · 이름표: 프로그램」(이름은 파일 글, 조각마다 통째 열쇠)'],
   ['src/app/compare-ui.ts', "h('span', {}, side(k)), ' · ', h('span', {}, cut.text)", 1, '둠 — 「쪽 · 알림」'],
+  // 590차: 깎은 모양 견주기의 공구 이름 목록(이름마다 파일 글, 틀은 통째 열쇠)
+  ['src/app/shape-setup.ts', "text(joinMixed(l, ', ')) : null", 1, '둠 — 「…로 깎은 공구: 이름, 이름」'],
+  ['src/app/shape-setup.ts', "joinMixed(rowsA.filter((r) => left.has(r.key ?? String(r.number))).map((r) => sides[0].label(r.number)), ', ')", 1, '둠 — 연 문서에만 쓴 공구 이름 목록'],
+  ['src/app/shape-setup.ts', "joinMixed(rowsA.filter((r) => left.has(r.key!)).map((r) => sides[0].label(r.number)), ', ')", 1, '둠 — 위와 같음(판재)'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
   // 581차: 견준 결과 CSV의 「함께 읽은 파일」 칸
   ['src/app/export-data.ts', "text(calledBy(r).join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
@@ -189,7 +193,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 34줄·두 보간 사이 47줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 37줄·두 보간 사이 47줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -208,7 +212,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 587차: 조각 글 28 → 30(moved-ui.ts 옮긴 가공의 자리 목록·CSV 이름 목록)
     // 588차: 조각 글 30 → 33(compare-set.ts 고르는 상자·set-sheet.ts 첫 쪽 칸의 나눔과 시트 머리)·두 보간 사이 46 → 47(set-sheet.ts 짝 제목)
     // 589차: 조각 글 33 → 34(compare-set.ts 고르는 상자의 상태 글)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([34, 47]);
+    // 590차: 조각 글 34 → 37(shape-setup.ts 공구 이름 목록 셋)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([37, 47]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

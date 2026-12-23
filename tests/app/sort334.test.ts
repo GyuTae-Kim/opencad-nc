@@ -101,6 +101,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
+  ['src/app/shape-setup.ts', 1, '깎은 모양 견주기 — 쓴 작업 좌표계의 번호(수, 590차)'],
   ['src/app/sheet.ts', 2, '작업 시트 — H·D 번호(수, 577차)·면마다의 줄에 담을 면을 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 584차)'],
   ['src/app/sim.ts', 1, '깎을 면 — 목록에 담을 200개를 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 582차)'],
   ['src/chain.ts', 2, '차례로 이은 프로그램 — 표지 줄의 번호(수)·공구 표는 해석기와 같게 처음 쓴 줄·번호(수, 585차)'],
@@ -113,6 +114,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/programs.ts', 4, '폴더의 파일을 프로그램마다 가르기 — 파일의 차례 번호(수, 580차)'],
   ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],
   ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],
+  ['src/sim/shape.ts', 1, '깎은 모양 견주기 — 다른 곳을 부피가 큰 것부터(수, 590차)'],
   ['src/sl.ts', 12, 'SL 사이클 윤곽(내부 — 수, Float64Array 수 차례 하나)'],
   ['tools/sw-source.mjs', 1, '서비스 워커 한도 지우기 차례 — 앱과 같은 꼴(Intl.Collator ko numeric)'],
 ];

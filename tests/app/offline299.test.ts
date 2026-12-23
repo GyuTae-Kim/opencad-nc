@@ -139,6 +139,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** 워커 자리(G5·N9·N10) */
 const WORKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/client.ts': { '../worker/parse.worker.ts': 'parse.worker' },
+  // 590차: 깎은 모양 견주기(견주기를 켤 때)
+  'src/app/shape-ui.ts': { '../worker/shape.worker.ts': 'shape.worker' },
   'src/app/sim.ts': { '../worker/sim.worker.ts': 'sim.worker' },
 };
 /** 처음 설치 때 담지 않는 파일(site-kit defaultPrecacheable — 앱이 쓰지 않는 것) */
@@ -215,10 +217,10 @@ describe('299차 (A) 오프라인 — 소스 글(빌드 없이)', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it('알림 자리와 글: 측정 도구는 연결 상태 글(N1), 두 워커는 workerFault(N9·N10) — 끊긴 때·연결된 때 글과 네 언어(영어 원문·한국어 남음 0)', async () => {
+  it('알림 자리와 글: 측정 도구는 연결 상태 글(N1), 세 워커는 workerFault(N9·N10·590차) — 끊긴 때·연결된 때 글과 네 언어(영어 원문·한국어 남음 0)', async () => {
     const bad: string[] = [];
     if (!read('src/app/app.ts').includes('measureFailText(navigator.onLine !== false)')) bad.push('N1 측정 도구 받기 실패 글이 연결 상태를 보지 않음');
-    for (const f of ['src/app/client.ts', 'src/app/sim.ts']) if (!read(f).includes('workerFault(ev, ')) bad.push(`${f}: 워커 받기 실패 글이 workerFault가 아님`);
+    for (const f of ['src/app/client.ts', 'src/app/shape-ui.ts', 'src/app/sim.ts']) if (!read(f).includes('workerFault(ev, ')) bad.push(`${f}: 워커 받기 실패 글이 workerFault가 아님`);
     if (!/인터넷 연결이 끊겨/.test(measureFailText(false)) || !/연결되면/.test(measureFailText(false))) bad.push(`N1 끊긴 때 글 「${measureFailText(false)}」`);
     const { translate } = await import('../../site/i18n.mjs');
     const texts = [WORKER_OFF, ...['키보드 단축키', '깎기', '정보', '예제 열기', '3D 보기', '가상 커서', '소재 깎기'].map(offText)];

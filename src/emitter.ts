@@ -236,7 +236,8 @@ export class NcEmitter {
 
   protected tools = new Map<number, NcTool>();
   protected toolInfo = new Map<number, { diameter?: number; name?: string }>();
-  protected lastComment: { text: string; line: number } | null = null;
+  /** tool = 주석이 스스로 적은 공구 번호(「T2 D=6. - DRILL」) */
+  protected lastComment: { text: string; line: number; tool?: number } | null = null;
   protected toolChanges = 0;
   protected rapidLen = 0;
   protected feedLen = 0;
@@ -2491,6 +2492,16 @@ export class NcEmitter {
     this.setToolInfo(n, info);
   }
 
+  /**
+   * 590차: 다른 공구를 말하는 주석인가 — 목록의 마지막 줄 「(T2 D=6. - DRILL)」 바로 뒤에서 목록에 없는 T1을 부르면 T1이 6 mm 드릴이 되었다.
+   * 「(TOOL 10 MM ENDMILL)」의 10은 번호가 아니라 지름이고 「(TOOL 10 ENDMILL)」은 어느 쪽인지 모르므로, 번호와 다른 지름을 함께 적은 주석만
+   */
+  private others(c: { text: string; tool?: number }, t: number): boolean {
+    if (c.tool === undefined || c.tool === t) return false;
+    const { diameter } = toolInfoFromComment(c.text, this.displayInch ? 'inch' : 'mm');
+    return diameter !== undefined && diameter !== c.tool;
+  }
+
   protected setToolInfo(n: number, info: { diameter?: number; name?: string }): void {
     const cur = this.toolInfo.get(n) ?? {};
     if (cur.diameter === undefined && info.diameter !== undefined) cur.diameter = info.diameter;
@@ -2514,7 +2525,7 @@ export class NcEmitter {
     const acc = this.toolAcc();
     if (acc.firstLine < 0) acc.firstLine = line;
     const lc = this.lastComment;
-    if (!this.toolInfo.get(t)?.name && lc && line - lc.line <= 2 && line >= lc.line) this.addToolInfo(t, lc.text);
+    if (!this.toolInfo.get(t)?.name && lc && line - lc.line <= 2 && line >= lc.line && !this.others(lc, t)) this.addToolInfo(t, lc.text);
   }
 
   /** 이동 i의 길이(호·나선 포함) */

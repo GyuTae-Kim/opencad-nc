@@ -400,6 +400,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 588차: 한꺼번에 인쇄·저장(gather — 안을 try로 다 잡아 알림, 조각 받기 실패는 다시 시도 알림 — 거절 없음): 인쇄·저장 버튼과 다시 시도
       'compare-set.ts this.gather': 3,
       'compare-ui.ts c.start': 1,
+      // 590차: 깎은 모양 견주기(begin — 쉼 뒤를 try로 다 잡아 상태 글로 알림, 거절 없음): 켤 때·다시 시도·공구 표를 고치고 돌아온 때·셈하는 동안 고친 때
+      'shape-ui.ts this.begin': 4,
       'compare-ui.ts v.flyTo': 1,
       'doc-late.ts d.compare?.start': 1,
       'panel-info.ts import': 1,

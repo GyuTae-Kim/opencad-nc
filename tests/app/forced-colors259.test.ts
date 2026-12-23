@@ -230,7 +230,7 @@ const EXTRA: Readonly<Record<string, string>> = {
   '.progress .bar': '읽는 중 진척 채움(aria-hidden, 단계 글에 %가 없음) — 바탕만',
   '.panel-grip::after': '좁은 화면 시트 크기 손잡이 막대(손잡이는 tabindex 0) — 바탕만',
   '.swatch': '공구 색 견본 — 3D 보기 공구 경로 색(캔버스 — 강제 색에도 그대로)과 잇는 뜻',
-  '.cmp-key': '견주기 탭의 빠진 길·더해진 길 견본 — 3D 보기의 두 길 색(캔버스)과 잇는 뜻, 점선·실선으로도 갈림(575차)',
+  '.cmp-key': '견주기 탭의 빠진 길·더해진 길 견본 — 3D 보기의 두 길 색(캔버스)과 잇는 뜻, 점선·실선으로도 갈림(575차). 590차: 더 깎은·덜 깎은 부피 줄의 견본(shape-key — 3D에 칠한 색과 같고 옆 글이 뜻을 말함)',
   '.aim-reticle': '3D 보기 위 바탕 없는 정밀 조준 십자선(흰 테두리 + 조준 색)',
   '.sec-handle': '3D 보기 위 바탕 없는 단면 손잡이',
 };
@@ -327,7 +327,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(read('src/app/panel-info.ts')).toMatch(/const rgb = rgbCss\(t\.color[^\n]*\);[\s\S]*?h\('td', \{\}, h\('span', \{ class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:\$\{rgb\}` \}\)\),\n\s*h\('td', \{[^\n]*\}, label\),/);
     // src 인라인 고정 색은 견본(공구 색 바탕·575차 견주기 두 길의 선)·십자선 흰 테두리 둘뿐 — 새 고정 색 덧그림은 이 셈에서 실패
     const fixed = SRC.flatMap(([p, t]) => [...t.matchAll(/(?:stroke|fill)="#[0-9a-fA-F]{3,8}"|style: `[^`]*(?:background|color)|\.style\.(?:background|color|borderColor|fill|stroke)(?![\w-])/g)].map(() => p));
-    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/compare-ui.ts', 'src/app/panel-info.ts']);
+    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/compare-ui.ts', 'src/app/panel-info.ts', 'src/app/shape-ui.ts']);
     // 아이콘은 글 색을 따름
     const icons = read('src/app/icons.ts');
     expect(icons.match(/<svg /g)).toHaveLength(1);

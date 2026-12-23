@@ -151,6 +151,18 @@ function commentsOf(line: string): string[] {
   return out;
 }
 
+/** 주석이 말하는 공구 번호 */
+const named = (c: string): number | undefined => {
+  const m = /(?:^|[^A-Z0-9])T\s*(\d{1,6})(?![\d.])/i.exec(c);
+  return m ? Number(m[1]) : undefined;
+};
+
+/** 590차: 다른 공구를 말하는 주석인가(「T2 D=6. - DRILL」 · 「TOOL 2 - 6MM DRILL」) — 바로 뒤에서 부른 T1의 날이 드릴이 되었다 */
+const others = (c: string, t: number): boolean => {
+  const n = named(c) ?? /^\s*TOOL\s*#?\s*(\d{1,6})\s*[-:=|]/i.exec(c)?.[1];
+  return n !== undefined && Number(n) !== t;
+};
+
 /**
  * 파일 주석에서 공구마다 모서리 반지름·종류 낱말을 찾는다(해석기는 이름에서 CR= 같은 값을 뺀다).
  * 머리(처음 300줄과 그 뒤로 주석이 이어지는 동안 — 520차: 공구가 수백이면 301째 줄부터 빠져 모서리 R·종류를 잃었다)의 "T1 D=6. CR=0.5 …" 꼴 공구 목록과, 공구가 처음 나온 줄 둘레(앞 두 줄 ~ 뒤 한 줄)의 주석을 본다
@@ -169,13 +181,13 @@ export function toolHintsFromSource(lineAt: (i: number) => string, lineCount: nu
     const cs = commentsOf(lineAt(i));
     if (i >= 300 && !cs.length) break;
     for (const c of cs) {
-      const m = /(?:^|[^A-Z0-9])T\s*(\d{1,6})(?![\d.])/i.exec(c);
-      if (m) put(Number(m[1]), c);
+      const n = named(c);
+      if (n !== undefined) put(n, c);
     }
   }
   for (const t of tools) {
     if (t.number < 0 || out.has(t.number)) continue;
-    for (let i = Math.max(0, t.firstLine - 2); i <= Math.min(lineCount - 1, t.firstLine + 1); i++) for (const c of commentsOf(lineAt(i))) put(t.number, c);
+    for (let i = Math.max(0, t.firstLine - 2); i <= Math.min(lineCount - 1, t.firstLine + 1); i++) for (const c of commentsOf(lineAt(i))) if (!others(c, t.number)) put(t.number, c);
   }
   return out;
 }
