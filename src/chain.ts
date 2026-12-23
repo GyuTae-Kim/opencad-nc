@@ -261,7 +261,8 @@ function joinFaces(out: NcProgram, progs: readonly NcProgram[], at: readonly num
       face.push(id);
     }
   });
-  out.faces = { move: Int32Array.from(move), face: Int32Array.from(face), list };
+  const loose = progs.flatMap((p, k) => (p.faces?.loose ? [p.faces.loose.map((v, i) => (i % 5 ? v : v + at[k]!))] : []));
+  out.faces = { move: Int32Array.from(move), face: Int32Array.from(face), list, ...(loose.length ? { loose: cat(loose) } : {}) };
 }
 
 /**

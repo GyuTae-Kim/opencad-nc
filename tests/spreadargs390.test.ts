@@ -214,7 +214,8 @@ function spreadSites(): string[] {
 const FIXED: [string, string, string][] = [
   ['app/doc-late.ts', 'Math.hypot(...c.map((v, a) => m.points[t.move[b]!', '축 셋(나눈 원호의 반지름 — 574차)'],
   ['app/compare-ui.ts', 'Math.max(...all.max.map((m, a) =>', '축 셋(575차)'],
-  ['app/compare-ui.ts', 'parts.push(...this.valueParts(', '값 다섯 이하(이송·회전수·보정·길이 번호·냉각 — 575차)'],
+  ['app/compare-ui.ts', 'parts.push(...valueParts(', '값 여섯 이하(작업 좌표계·이송·회전수·보정·길이 번호·냉각 — 575차)'],
+  ['compare.ts', 'Math.hypot(...[0, 1, 2].map((a) => u.ends[', '축 셋(기울인 평면에서 옆으로 간 거리 — 587차)'],
   ['app/compare-ui.ts', "'그리지 않거나 어림한 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, a), this.lineList(1, b)]", '목록 둘 이하(두 프로그램 — 576차)'],
   ['app/compare-panel.ts', "어림해 읽은 줄 가운데 한쪽에만 있는 줄:'), ...[this.lineList(0, lines[0]), this.lineList(1, lines[1])]", '목록 둘 이하(두 파일 — 577차)'],
   ['panel-compare.ts', '{ length: Math.hypot(...u) * k', '축 셋(홈의 방향 — 577차)'],

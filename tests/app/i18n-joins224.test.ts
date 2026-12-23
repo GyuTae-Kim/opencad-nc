@@ -76,6 +76,8 @@ const PIECES: Row[] = [
   // 576차: 까닭 줄의 줄 목록 「줄 3, 줄 4」와 바뀐 값 「G54 → G55, G90 → G91」(G 코드)
   ['src/app/compare-ui.ts', "[`${v} → ${q[n]}`])).join(', ')", 1, '뺌 — 바뀐 G 코드 목록(파일 글 칸 — 옮기지 않음)'],
   ['src/app/compare-ui.ts', "if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];", 1, '둠 — 줄 이름 목록 나눔'],
+  ['src/app/moved-ui.ts', "=> mix`${fileText(f)} · 줄 ${fmtInt(n)}`), ', ')}", 1, '둠 — 자리 목록 나눔(쉼표·화살표를 낀 조각은 틀 열쇠 셋으로 — app/moved587 시험이 네 언어로 본다)'],
+  ['src/app/moved-ui.ts', "new Set(l.map((x) => x[0]))].join(', ')", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
   // 577차: 판재 견주지 못한 부분 「연 문서 · 까닭」, 고른 가공의 자리 목록(좌표 — 파일 글 칸), 작업 시트의 수·G 코드 목록과 경고 「줄 N · 까닭 · 모두 N번」(조각마다 통째 열쇠)
   ['src/app/compare-panel.ts', "k ? '견준 파일' : '연 문서'), ' · ', mixSpan(what)", 1, '둠 — 「쪽 · 알림」(compare-ui.ts와 같은 꼴)'],
   ['src/app/sheet.ts', "sort((a, b) => a - b).join(', ')", 1, '뺌 — H·D 번호 목록(수)'],
@@ -179,7 +181,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 28줄·두 보간 사이 46줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 30줄·두 보간 사이 46줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -195,7 +197,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 582차: 두 보간 사이 43 → 45(sim.ts 깎을 면의 이름 둘)
     // 583차: 조각 글 26 → 27(compare-set.ts 옮기거나 이름이 바뀐 파일)·두 보간 사이 45 → 46(compare-set.ts 파일 수와 폴더)
     // 584차: 조각 글 27 → 28(sheet.ts 면마다의 소재 상자)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([28, 46]);
+    // 587차: 조각 글 28 → 30(moved-ui.ts 옮긴 가공의 자리 목록·CSV 이름 목록)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([30, 46]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
