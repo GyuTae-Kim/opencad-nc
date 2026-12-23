@@ -8,7 +8,7 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { loadNcFile } from '../src/index';
 import type { NcProgram } from '../src/model';
-import { simBlocker } from '../src/sim/setup';
+import { simBlocker, skippedCuts } from '../src/sim/setup';
 import { dirAt, dirMix, tiltOf, tiltedCuts } from '../src/tooldir';
 
 const S = Math.SQRT1_2;
@@ -161,11 +161,13 @@ describe('화면에 보이는 것', () => {
 
 describe('깎기는 똑바로 선 공구로만 셈한다', () => {
   const block = (nc: NcPayload, text: string | null = null) => simBlocker({ kind: nc.kind, lathe: false, rotaryAxes: false, text, hasCut: true, ...(nc.dirs ? { dirs: nc.dirs } : {}), moves: nc.moves });
-  it('기운 절삭 이동이 있으면 깎지 않고 그 수와 처음 줄을 말한다(TRAORI·M128이 글에 없어도), 벡터가 모두 똑바르면 깎는다', () => {
+  it('기운 절삭 이동뿐이면 깎지 않고 그 수와 처음 줄을 말한다(TRAORI·M128이 글에 없어도), 벡터가 모두 똑바르면 깎는다. 섞였으면 똑바로 선 것만(581차)', () => {
     const tilted = sinu('G1 X10 F500 A3=0 B3=0 C3=1', 'X20 A3=1 C3=1', 'X30', 'X40 A3=0 B3=0 C3=1', 'X50', 'G0 X60 A3=1 C3=1');
     // X20(기우는 중)·X30·X40(돌아오는 중) — X50은 똑바르고 X60은 급속
-    expect(block(tilted)).toEqual({ code: 'vector', line: 5, tilted: 3 });
-    expect(block(tilted, 'TRAORI\n')).toEqual({ code: 'tilt', token: 'TRAORI', line: 0, tilted: 3 });
+    expect([block(tilted), skippedCuts(tilted.moves)]).toEqual([null, { count: 3, move: to(tilted, 20), line: 5 }]);
+    const only = sinu('G1 X20 F500 A3=1 C3=1', 'X30');
+    expect(block(only)).toEqual({ code: 'vector', line: 4, tilted: 2 });
+    expect(block(only, 'TRAORI\n')).toEqual({ code: 'tilt', token: 'TRAORI', line: 0, tilted: 2 });
     expect(block(sinu('G1 X10 F500 A3=0 B3=0 C3=1', 'X20 A3=0.0004 B3=0 C3=1'))).toBeNull();
     expect(block(heid('3 LN X+10 Y+0 Z+0 TX+0 TY+0.5 TZ+1 F500'))).toEqual({ code: 'vector', line: 3, tilted: 1 });
     // 벡터 뒤에 기계 각으로 기운 이동은 회전축을 쓰는 프로그램이다

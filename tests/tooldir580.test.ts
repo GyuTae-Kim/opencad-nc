@@ -8,7 +8,7 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { comparePaths, turnText, type PathCompare } from '../src/compare';
 import { loadNcFile } from '../src/index';
-import { simBlocker } from '../src/sim/setup';
+import { simBlocker, skippedCuts } from '../src/sim/setup';
 import { dirAt, planeNormal, tiltedCuts } from '../src/tooldir';
 
 const view = (name: string, text: string, axes5?: string, turns = false): NcPayload => parseForView(name, new TextEncoder().encode(text), { ...(axes5 ? { machine: { axes5 } } : {}), ...(turns ? { turns } : {}) }).nc!;
@@ -348,7 +348,7 @@ describe('무작위 견줌(작게)', () => {
 });
 
 describe('함께 쓰는 곳', () => {
-  it('방향 선이 법선으로 나오고, 깎기는 전처럼 하지 않되 기운 이동 수를 말한다', () => {
+  it('방향 선이 법선으로 나오고, 깎기는 똑바로 선 이동만 하고 기운 이동 수와 첫 줄을 말한다(581차)', () => {
     const text = FAN('G1 X30. F500', 'G68.2 X0. Y0. Z0. I0. J30. K0.', 'G53.1', 'X0.', 'Y40.', 'G69');
     const lines = loadNcFile('a.nc', text).scene.lines.find((l) => l.id === 'tool-dir')!;
     const p = [...lines.positions.slice(-6)];
@@ -356,7 +356,10 @@ describe('함께 쓰는 곳', () => {
     expect(r4(...v.map((q) => q / Math.hypot(...(v as [number, number, number]))))).toEqual(N30);
     const nc = view('a.nc', text);
     expect(tiltedCuts(nc.dirs!, nc.moves)).toEqual({ count: 2, first: of(fanuc, nc, 3), unknown: -1 });
-    expect(simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: false, text, hasCut: true, dirs: nc.dirs!, moves: nc.moves })).toEqual({ code: 'tilt', token: 'G68.2', line: 7, tilted: 2 });
+    const why = (n: NcPayload, t: string): ReturnType<typeof simBlocker> => simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: false, text: t, hasCut: true, dirs: n.dirs!, moves: n.moves });
+    expect([why(nc, text), skippedCuts(nc.moves)]).toEqual([null, { count: 2, move: of(fanuc, nc, 3), line: 9 }]);
+    const only = FAN('G68.2 X0. Y0. Z0. I0. J30. K0.', 'G53.1', 'G1 X30. F500', 'Y40.', 'G69');
+    expect(why(view('a.nc', only), only)).toEqual({ code: 'tilt', token: 'G68.2', line: 6, tilted: 2 });
   });
 
   it('견주기: 같은 자리를 깎아도 G53.1이 빠졌으면 다르고, STAY + Q와 TURN은 같다', () => {

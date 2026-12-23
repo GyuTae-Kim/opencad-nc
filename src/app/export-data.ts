@@ -11,12 +11,13 @@ import type { Mesh3d } from 'opencad-viewer3d';
 import { isFramed } from 'opencad-site-kit/embed/app';
 import { trackExport } from 'opencad-site-kit/analytics';
 import { formatDuration } from '../view/playback';
+import type { FileSet } from './compare-set';
 import { MPR_KIND, jobLineOf, mprOps, unitLabel, type MprOpRow, type NcDoc } from './doc';
 import { safeFileName } from './doc-late';
 import { mixSpan, toast } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum, screenLanguage } from './format';
-import { uiText } from './i18n';
+import { mixText, uiText } from './i18n';
 import { errorParts } from './protocol';
 
 export type TableKind = 'tools' | 'operations' | 'holes';
@@ -113,7 +114,24 @@ export function tableCsv(d: TableDoc, kind: TableKind, lang: string): string {
       );
     }
   }
-  return '\ufeff' + [head.map(ui), ...rows].map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
+  return csvOf([head.map(ui), ...rows], comma);
+}
+const csvOf = (rows: string[][], comma: boolean): string => '\ufeff' + rows.map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
+
+/**
+ * 581차: 여러 파일을 견준 결과(폴더째·판 여러 장) — 짝마다 한 줄(바꾸기 전 묶음의 차례), 그 뒤에 짝이 없는 파일. 화면은 다른 짝만 적지만 표에는 같은 짝도 있다(무엇을 견줬는지의 기록).
+ * 「함께 읽은 파일」은 그 프로그램이 부르는 파일(두 쪽을 합쳐 한 번씩)
+ */
+export function setCsv(set: Pick<FileSet, 'rows' | 'only'>, lang: string): string {
+  const ui = (s: string): string => text(uiText(s));
+  const rows = set.rows.map((r) => {
+    const rest = new Set([...r.a.slice(1), ...r.b.slice(1)].map((f) => f.name));
+    return [text(r.a[0]!.name), ui(r.failed ? '견주지 못함' : r.text ? '다름' : '같음'), r.failed ? '' : String(r.count), r.text ? text(mixText(r.text)) : '', text([...rest].join(', '))];
+  });
+  set.only.forEach((names, k) => {
+    for (const n of names) rows.push([text(n), ui(k ? '바뀐 뒤에만' : '바꾸기 전에만'), '', '', '']);
+  });
+  return csvOf([['이름', '상태', '차이 수', '내용', '함께 읽은 파일'].map(ui), ...rows], (0.5).toLocaleString(lang)[1] === ',');
 }
 
 /** 내려받기 이름의 꼬리 */
@@ -143,9 +161,10 @@ function attempt(run: () => void): void {
   }
 }
 
-export function saveTable(d: NcDoc, kind: TableKind): void {
-  attempt(() => download(new Blob([tableCsv(d, kind, screenLanguage())], { type: 'text/csv;charset=utf-8' }), d.name, TAIL[kind], 'csv', '표를 CSV로 저장했습니다.'));
-}
+const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string): void =>
+  attempt(() => download(new Blob([make(screenLanguage())], { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));
+export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
+export const saveSet = (d: NcDoc, set: FileSet): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang));
 
 // ───────────────────────── 깎은 모양 STL ─────────────────────────
 

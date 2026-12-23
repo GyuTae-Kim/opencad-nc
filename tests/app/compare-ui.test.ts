@@ -483,6 +483,32 @@ describe('580차 폴더째 견주기(독립한 프로그램 여러 개)', () => 
       ['op20.nc차이 1곳'],
       ['바꾸기 전에만 old.nc', '바뀐 뒤에만 new.nc'],
     ]);
+    // 581차: 결과 표는 같은 짝·짝이 없는 파일까지 한 줄씩(수식 글머리·따옴표는 다른 표와 같은 길)
+    const make = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const saved: Blob[] = [];
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: (b: Blob) => `blob:x/${saved.push(b)}` });
+    let file = '';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      file = this.download;
+    });
+    try {
+      button('결과 CSV로 저장')!.click();
+      await until(() => file);
+      // jsdom의 Blob에는 text가 없다. FileReader는 글 앞 BOM을 뗀다
+      const text = await new Promise<string>((done) => {
+        const r = new FileReader();
+        r.onload = () => done(r.result as string);
+        r.readAsText(saved[0]!);
+      });
+      expect([file, text.replace('\ufeff', '').split('\r\n')]).toEqual([
+        'op10-compare.csv',
+        ['"이름","상태","차이 수","내용","함께 읽은 파일"', '"op10.nc","같음",0,,"o1001.nc"', '"op20.nc","다름",1,"차이 1곳",', '"op30.nc","같음",0,,"o1001.nc"', '"op40.nc","같음",0,,', '"old.nc","바꾸기 전에만",,,', '"new.nc","바뀐 뒤에만",,,', ''],
+      ]);
+    } finally {
+      click.mockRestore();
+      if (make) Object.defineProperty(URL, 'createObjectURL', make);
+      else delete (URL as Partial<typeof URL>).createObjectURL;
+    }
     // 부프로그램은 부르는 쪽과 함께 읽고, 글이 같은 op10·op40은 읽지 않는다
     expect(fake.state.opened).toEqual(['op20.nc', 'OP20.NC', 'op30.nc + o1001.nc', 'op30.nc + o1001.nc']);
     // 여럿이 부르는 부프로그램이 바뀌면 부르는 프로그램마다 다르다

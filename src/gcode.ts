@@ -2509,7 +2509,7 @@ export class Runner extends NcEmitter {
             this.holdRot(2, false);
             this.rebuildXf();
           }
-          if (this.dialect === 'haas') this.setPlane(null, false);
+          this.setPlane(null, false);
           break;
         case 2530:
           // 580차: Haas G253 = 주축을 G268 평면에 수직으로(G53.1과 같음 — 전에는 「지원하지 않는 G253」)
@@ -2712,9 +2712,17 @@ export class Runner extends NcEmitter {
           // Haas G268(기울인 평면 — G68.2와 같은 꼴, Q는 오일러 차례)
           if (this.dialect === 'haas') nonModal = 682;
           else {
+            this.setPlane(undefined, false);
             this.w.add('지원하지 않는 G268', line);
             if (unknownG < 0) unknownG = g;
           }
+          break;
+        case 683:
+        case 684:
+          // 581차: 읽지 않는 기울인 평면(G68.3 공구 축에 맞춘 평면·G68.4 더하기) — 그 뒤 좌표는 어느 평면의 것인지 모른다(G69까지)
+          this.setPlane(undefined, false);
+          this.w.add(`지원하지 않는 G${g / 10}`, line);
+          if (unknownG < 0) unknownG = g;
           break;
         case 90:
         case 620:
@@ -2846,7 +2854,10 @@ export class Runner extends NcEmitter {
       if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
     }
     // 579차: G43.5는 직선 이동의 I J K가 공구 방향이다(검색 요지 — 빠진 칸의 뜻을 몰라 읽지 않음). 똑바로 선 것처럼 보이지 않게 모른다고 적는다
-    if ((this.kin || this.dirLog) && this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) this.loseDir(line);
+    if (this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) {
+      if (this.kin || this.dirLog) this.loseDir(line);
+      else this.losePose(line);
+    }
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 
     // 571차: GRBL·LinuxCNC의 G43.1은 적은 축만큼 공구 길이를 바꾸는 것이고 이동이 아니다(「Dynamic Tool length offset, offsets Z end of tool position for subsequent moves」).

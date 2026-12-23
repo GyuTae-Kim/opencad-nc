@@ -42,12 +42,14 @@ import {
   type PanelSkipCode,
 } from '../sim/panel';
 import type { SimHits, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
+import { FLAG_OFF_WORK, FLAG_TOOL_TILT } from '../model';
 import {
   SIM_BLOCK_TEXT,
   SIM_RESOLUTIONS,
   autoLongCells,
   bodyCoverage,
   bodyHitRows,
+  cutBox,
   defaultStock,
   hasCutMoves,
   longCellsFor,
@@ -56,12 +58,15 @@ import {
   rapidEventRows,
   simBlocker,
   simToolRows,
+  skippedCuts,
   sweepArea,
+  uprightFlags,
   usedTools,
   type BodyHitRow,
   type SimBlock,
   type SimBox,
   type SimResolution,
+  type SimSkip,
 } from '../sim/setup';
 import { BODY_KEYS, SIM_TOOL_KINDS, type SimTool, type SimToolKind, type SimToolRow, type SimToolTable } from '../sim/tool';
 
@@ -110,6 +115,8 @@ export interface SimState {
   rapidEvents: number;
   /** 576차: 자루·홀더가 소재에 닿은 줄 수(치수를 적은 공구만) */
   bodyHits: number;
+  /** 581차: 공구가 기울었거나 방향·자리를 몰라 깎지 않은 절삭 이동 수 */
+  skipped: number;
   stats: SimStats | null;
   /** 판재 파일: 시뮬레이션하는 가공 수와 하지 않는 가공(까닭별 수). G-code·Heidenhain이면 null */
   panel: { items: number; skipped: Partial<Record<PanelSkipCode, number>>; disabled: number } | null;
@@ -441,6 +448,9 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
   to.addEventListener('blur', end);
 }
 
+/** 581차: 깎지 않은 절삭 이동 알림(깎기 탭과 켤 때) */
+const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자리를 모르는 절삭 이동 ${fmtInt(s.count)}개는 깎지 않았습니다.`;
+
 export class SimView {
   on = false;
   private prefs: Prefs = readPrefs();
@@ -450,6 +460,9 @@ export class SimView {
   private block: SimBlock | null = null;
   /** 3축 확인 결과(문서 자료마다 한 번 — 큰 파일은 글 훑기에 시간이 든다) */
   private readonly blocks = new WeakMap<object, SimBlock | null>();
+  /** 581차: 깎지 않는 절삭 이동(없으면 null)과, 그 이동을 건너뛰게 한 표시 */
+  private skip: SimSkip | null = null;
+  private flags: Uint16Array | null = null;
   private rows: SimToolRow[] = [];
   private auto: SimBox | null = null;
   private userStock: SimBox | null = null;
@@ -484,6 +497,8 @@ export class SimView {
   private last: SimUpdate | null = null;
   /** 576차: 자루·홀더가 닿은 줄(워커가 바뀔 때만 보낸다)과 그 자리 표시 그물 */
   private hits: BodyHitRow[] = [];
+  /** 581차: 깎지 않은 이동 뒤에 닿은 줄(확실하지 않다) */
+  private unsure: BodyHitRow[] = [];
   private pins: Mesh3d | null = null;
   private error: string | null = null;
   /** 221차: 이 차례에 새로 난 오류(showError가 세우고 마이크로태스크에서 거둔다 — fillTab이 같은 글이어도 alert로 그린다) */
@@ -643,6 +658,7 @@ export class SimView {
       shown: this.shown,
       rapidEvents: u ? u.events.length + (u.moreEvents?.move.length ?? 0) : 0,
       bodyHits: this.hits.length,
+      skipped: this.skip?.count ?? 0,
       stats: u ? { ...u.stats } : null,
       panel: this.panel ? { items: this.panel.items.length, skipped: skipCounts(this.panel.skipped), disabled: this.panel.disabled } : null,
       uploads: { ...this.uploads },
@@ -703,12 +719,17 @@ export class SimView {
     this.block = block;
     this.rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, this.userTools);
     const maxR = this.rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
-    this.auto = defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: m }, maxR);
+    this.skip = block ? null : skippedCuts(m);
+    this.flags = this.skip ? uprightFlags(m) : m.flags;
+    // 581차: 옆과 바닥은 기운 절삭까지(자리를 아는 것만), 윗면은 똑바로 선 절삭으로
+    const bounds = this.skip ? { cutBounds: cutBox(m, nc.arcs, FLAG_OFF_WORK), upBounds: cutBox(m, nc.arcs, FLAG_OFF_WORK | FLAG_TOOL_TILT) } : { cutBounds: nc.cutBounds ?? null };
+    this.auto = defaultStock({ stock: nc.stock ?? null, ...bounds, units: nc.units, moves: { ...m, flags: this.flags } }, maxR);
     this.area = 0;
   }
 
   /** 판재 파일: 재료 확인, 공구 표, 소재 기본값(판 크기) */
   private preparePanel(d: NcDoc): void {
+    this.skip = this.flags = null;
     const mpr = d.mpr;
     if (!mpr) {
       this.key = null;
@@ -750,7 +771,7 @@ export class SimView {
     const nc = d.nc;
     if (nc) {
       const m = nc.moves;
-      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep };
+      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: this.flags!, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(this.skip ? { doubt: this.skip.move } : {}) };
     }
     return this.panelMovesFor(box);
   }
@@ -770,7 +791,7 @@ export class SimView {
       if (d.nc) {
         const m = d.nc.moves;
         const radius = new Map(this.rows.map((r) => [r.number, r.tool.diameter / 2]));
-        this.area = sweepArea(m, (i) => radius.get(m.tool[i]!) ?? 3, box.max[2]);
+        this.area = sweepArea({ ...m, flags: this.flags! }, (i) => radius.get(m.tool[i]!) ?? 3, box.max[2]);
       } else this.area = this.panelMovesFor(box)?.area ?? 0;
     }
     return autoLongCells(base, Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]), this.area, phone);
@@ -787,6 +808,8 @@ export class SimView {
       if (d) {
         this.prepare(d);
         if (this.block) toast(`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT[this.block.code]}`, 'info', 5000, undefined, true);
+        // 581차: 일부만 깎은 모양이라는 것은 패널을 열지 않아도 알아야 한다
+        else if (this.skip) toast(skipText(this.skip), 'info', 5000, undefined, true);
       }
       this.begin();
     } catch (e) {
@@ -878,6 +901,7 @@ export class SimView {
     this.spec = null;
     this.last = null;
     this.hits = [];
+    this.unsure = [];
     this.pins = null;
     this.sent = null;
     this.composed = null;
@@ -1006,7 +1030,12 @@ export class SimView {
   /** 576차: 닿은 줄을 묶고 그 자리 표시 그물을 만든다(없어졌으면 patch가 장면에서 뺀다) */
   private setHits(h: SimHits, changed: Mesh3d[]): void {
     const m = this.host.doc?.nc?.moves;
-    this.hits = m ? bodyHitRows(h, m.line, m.tool) : [];
+    const doubt = this.skip?.move ?? Infinity;
+    this.hits = m ? bodyHitRows(h, m.line, m.tool, (i) => i < doubt) : [];
+    // 581차: 깎지 않은 기운 구간 뒤의 닿음은 확실하지 않다 — 3D에 표시하지 않고 따로 적는다(같은 줄·공구·쪽이 앞에서 이미 닿았으면 그쪽만)
+    const key = (r: BodyHitRow): string => `${r.line} ${r.tool} ${r.part}`;
+    const sure = new Set(this.skip ? this.hits.map(key) : []);
+    this.unsure = m && this.skip ? bodyHitRows(h, m.line, m.tool, (i) => i > doubt).filter((r) => !sure.has(key(r))) : [];
     const s = this.spec!;
     this.pins = this.hits.length
       ? { id: PIN_ID, name: '자루·홀더가 닿은 곳', group: SIM_GROUP, ...hitPins(this.hits, this.origin, Math.max((s.nx - 1) * s.dx, (s.ny - 1) * s.dy) / 60), color: PIN_RGBA, origin: this.origin }
@@ -1254,9 +1283,7 @@ export class SimView {
       const b = this.block;
       const p = h('p', { class: 'sim-block' }, h('b', {}, '시뮬레이션하지 않음'), ' ', SIM_BLOCK_TEXT[b.code]);
       if (b.line >= 0) {
-        const go = h('button', { class: 'linkish', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, b.line)));
-        go.addEventListener('click', () => this.host.selectLine(b.line, undefined, true));
-        p.append(' ', go, b.token ? h('span', { class: 'dim', translate: 'no' }, ` ${b.token}`) : '');
+        p.append(' ', this.lineButton(d, b.line), b.token ? h('span', { class: 'dim', translate: 'no' }, ` ${b.token}`) : '');
       }
       head.push(p, b.tilted ? h('p', { class: 'hint' }, `공구가 기운 절삭 이동 ${fmtInt(b.tilted)}개`) : null);
     } else if (panel)
@@ -1267,7 +1294,14 @@ export class SimView {
           '판 윗면에서 위→아래로 하는 가공(수직 구멍·홈·포켓·자유 형상 포켓·윤곽)을 3축 높이 지도로 깎은 근사 결과입니다. 구멍은 구멍 지름의 평 끝 공구로, 홈·포켓은 파일이 정한 모양 그대로(공구 모서리 R 없이), 윤곽은 공구 보정(왼쪽·오른쪽)을 넣어 깎습니다. 칸보다 작은 모양은 보지 않습니다.',
         ),
       );
-    else head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
+    else {
+      if (this.skip)
+        head.push(
+          h('p', { class: 'sim-block' }, skipText(this.skip), ' ', this.lineButton(d, this.skip.line, this.skip.move)),
+          h('p', { class: 'hint' }, '똑바로 선 공구로 깎는 이동만 셈했습니다. 깎지 않은 자리에는 소재가 그대로 남아 보이고, 그 이동의 급속과 자루·홀더 닿음도 보지 않습니다.'),
+        );
+      head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
+    }
     if (this.on && !this.block && !err) {
       // 574차: 지금까지 깎은 모양(재생 자리·따라가기 가공까지)을 STL로 — 3D 보기에 올린 그물 그대로(다시 깎지 않음)
       const save = h('button', { class: 'btn small', type: 'button' }, '깎은 모양 STL로 저장');
@@ -1295,9 +1329,9 @@ export class SimView {
 
     // 급속이 소재를 지난 줄
     const ev: SimEvent[] = this.last?.events ?? [];
-    if (this.on && ev.length && d.nc) {
-      // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
-      const { rows, skipped } = rapidEventRows(ev, d.nc.moves.line, d.nc.warnItems, this.last?.moreEvents);
+    // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
+    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.last?.moreEvents, this.skip?.move);
+    if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;
         const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, r.line), 'ln'), h('span', { class: 'msg' }, `깊이 ${fmtNum(r.depth)} ${u}`));
@@ -1315,6 +1349,7 @@ export class SimView {
     }
 
     if (this.on && this.last && !this.block && !err && d.nc) this.renderHits(body, d, u);
+    if (this.on && !err && d.nc && this.skip) this.renderUnsure(body, d, u, unsure);
 
     // 소재 상자
     const box = this.stockBox();
@@ -1534,6 +1569,34 @@ export class SimView {
     nameTable();
   }
 
+  /** 닿은 줄 하나: 공구와 자루·홀더(급속이면 part 없음) · 깊이. 누르면 그 줄로 */
+  private hitItem(d: NcDoc, r: { move: number; line: number; depth: number; tool?: number; part?: 0 | 1 }, u: string): HTMLElement {
+    const [name, named] = r.part === undefined ? ['급속'] : toolName(d, r.tool!);
+    const b = h(
+      'button',
+      { class: 'warn-item', type: 'button', title: '누르면 그 줄로' },
+      mixSpan(lineAtLabel(d, r.line), 'ln'),
+      h('span', { class: 'msg' }, h('span', { translate: named !== undefined ? 'no' : null }, name), ...(r.part === undefined ? [] : [' ', h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)),
+    );
+    b.addEventListener('click', () => this.host.selectLine(r.line, [r.move], true));
+    return h('li', {}, b);
+  }
+
+  /** 581차: 깎지 않은 기운 구간 뒤에 급속·자루·홀더가 소재에 닿은 줄 — 기운 공구가 이미 없앤 살일 수 있다 */
+  private renderUnsure(body: HTMLElement, d: NcDoc, u: string, rapids: readonly { move: number; line: number; depth: number }[]): void {
+    const rows = [...rapids, ...this.unsure];
+    if (!rows.length) return;
+    body.append(
+      h(
+        'section',
+        { class: 'prop-group' },
+        h('h3', {}, `확실하지 않은 닿음 ${fmtInt(rows.length)}곳`),
+        ...docLate().moreList(d, 'unsure', h('ul', { class: 'warn-list' }), rows.length, 200, (i) => this.hitItem(d, rows[i]!, u)),
+        h('p', { class: 'hint' }, '깎지 않은 이동보다 뒤에서 급속이나 자루·홀더가 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적고, 3D에는 표시하지 않습니다.'),
+      ),
+    );
+  }
+
   /** 576차: 자루·홀더가 소재에 닿은 줄(치수를 적은 공구가 있을 때만) — 닿은 곳이 없어도 무엇을 보았고 무엇을 보지 않았는지 적는다 */
   private renderHits(body: HTMLElement, d: NcDoc, u: string): void {
     const s = this.spec!;
@@ -1541,18 +1604,7 @@ export class SimView {
     const { seen, blank, coarse } = bodyCoverage(this.rows, cell);
     if (!(seen[0] + seen[1] + coarse[0] + coarse[1])) return;
     const rows = this.hits;
-    const li = (i: number): HTMLElement => {
-      const r = rows[i]!;
-      const [name, named] = toolName(d, r.tool);
-      const b = h(
-        'button',
-        { class: 'warn-item', type: 'button', title: '누르면 그 줄로' },
-        mixSpan(lineAtLabel(d, r.line), 'ln'),
-        h('span', { class: 'msg' }, h('span', { translate: named !== undefined ? 'no' : null }, name), ' ', h('b', {}, PART_LABEL[r.part]), ' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)),
-      );
-      b.addEventListener('click', () => this.host.selectLine(r.line, [r.move], true));
-      return h('li', {}, b);
-    };
+    const li = (i: number): HTMLElement => this.hitItem(d, rows[i]!, u);
     const note = (n: number, text: string): HTMLElement[] => (n ? [h('p', { class: 'hint' }, text)] : []);
     body.append(
       h(
@@ -1569,6 +1621,13 @@ export class SimView {
         h('p', { class: 'hint' }, `닿지 않는데 알리지 않도록 옆으로 ${fmtNum(2 * cell)} ${u}(칸 두 개)보다 얕게 닿는 곳은 놓칠 수 있습니다. 소재 상자가 실제와 같아야 맞고, 바이스·고정구는 보지 않습니다.`),
       ),
     );
+  }
+
+  /** 그 줄로 가는 단추(문장 안) */
+  private lineButton(d: NcDoc, line: number, move?: number): HTMLElement {
+    const go = h('button', { class: 'linkish', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, line)));
+    go.addEventListener('click', () => this.host.selectLine(line, move === undefined ? undefined : [move], true));
+    return go;
   }
 
   // ───────────────────────── 판재 가공 하나씩 따라가기 ─────────────────────────

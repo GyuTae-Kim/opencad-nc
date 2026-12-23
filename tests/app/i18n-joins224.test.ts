@@ -68,7 +68,9 @@ const PIECES: Row[] = [
   // 576차: 견주지 못한 부분 「연 문서 · 찾지 못한 프로그램: O1001」·「연 문서 · 까닭」, 닿은 줄 「T1 자루 · 깊이 1.2 mm」
   ['src/app/compare-ui.ts', "h('span', {}, '찾지 못한 프로그램'), ': ', mixSpan(fileList(lost))", 1, '둠 — 「쪽 · 이름표: 프로그램」(이름은 파일 글, 조각마다 통째 열쇠)'],
   ['src/app/compare-ui.ts', "h('span', {}, side(k)), ' · ', h('span', {}, cut.text)", 1, '둠 — 「쪽 · 알림」'],
-  ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」'],
+  ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
+  // 581차: 견준 결과 CSV의 「함께 읽은 파일」 칸
+  ['src/app/export-data.ts', "text([...rest].join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
   // 576차: 까닭 줄의 줄 목록 「줄 3, 줄 4」와 바뀐 값 「G54 → G55, G90 → G91」(G 코드)
   ['src/app/compare-ui.ts', "[`${v} → ${q[n]}`])).join(', ')", 1, '뺌 — 바뀐 G 코드 목록(파일 글 칸 — 옮기지 않음)'],
   ['src/app/compare-ui.ts', "if (row) row[0] = [...row[0], ', ', ...lineLabel(this.d, la)];", 1, '둠 — 줄 이름 목록 나눔'],
@@ -169,7 +171,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 25줄·두 보간 사이 43줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 26줄·두 보간 사이 43줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -181,7 +183,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 577차: 조각 글 19 → 25(compare-panel.ts 하나·sheet.ts 다섯)
     // 578차: 두 보간 사이 40 → 42(doc-late.ts 공구 기움·compare-panel.ts 견주지 못한 파일)
     // 579차: 42 → 43(panel-info.ts 기계 구조의 보기)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([25, 43]);
+    // 581차: 조각 글 25 → 26(export-data.ts 견준 결과 CSV의 함께 읽은 파일)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([26, 43]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

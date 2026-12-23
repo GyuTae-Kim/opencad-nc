@@ -656,29 +656,42 @@ class HRunner extends NcEmitter {
     if (g(29)) out.push('CC');
     // 이동
     let xyz = axes(['X', 'Y', 'Z']);
-    // 580차: 기울인 평면 뒤의 회전축 낱말(`G01 F2000 A+Q120 C+Q122` — 340 49x-04, 504쪽)도 직선에 옮긴다. 평면이 없으면 전처럼 빠진다(남은 일)
-    if (this.planeSet && [0, 1, 7].includes(this.isoMot)) xyz = `${xyz} ${axes(['A', 'B', 'C'])}`.trim();
+    // 580차: 기울인 평면 뒤의 회전축 낱말(`G01 F2000 A+Q120 C+Q122` — 340 49x-04, 504쪽)도 직선에 옮긴다.
+    // 581차: 평면이 없어도(`G01 A+30` = `L A+30`), 원호·극좌표 이동에 함께 적어도 옮긴다 — 전에는 말없이 빠져 공구 방향·견주기·깎기가 그 회전을 몰랐다.
+    // 이동이 되지 않는 블록(원호가 켜진 채 회전축만)은 평문에 같은 꼴이 없어 알린다
+    const turn = axes(['A', 'B', 'C']);
+    const rot = turn && ` ${turn}`;
     const comp = this.isoComp === 1 ? 'RL' : this.isoComp === 2 ? 'RR' : 'R0';
     const tail = `${feed}${ms.length ? ' ' + ms.join(' ') : ''}`;
     const mot = this.isoMot;
     // 526차: G16(극좌표 접선 원호 — 끝점 R·H, 검색 요지)은 평문 CTP. 전에는 G12~G15처럼 CP로 옮겨 R을 버리고 극 둘레로 돌았다
     const lpCtp = mot === 10 || mot === 11 || mot === 16;
     const hasPolar = has('H') || (has('R') && lpCtp);
-    if (lpCtp ? hasPolar : mot >= 12 && mot <= 15 ? has('H') : !!xyz) {
-      if (mot === 0 || mot === 1 || mot === 7) out.push(`L ${xyz} ${comp}${mot === 0 ? ' FMAX' : ''}${tail}`);
+    // 극좌표 직선(G10·G11)이 켜진 채 회전축만 적은 블록도 자리가 그대로인 직선이다
+    const only = !!rot && !xyz && ([0, 1, 7].includes(mot) || ((mot === 10 || mot === 11) && !hasPolar));
+    if (only || (lpCtp ? hasPolar : mot >= 12 && mot <= 15 ? has('H') : !!xyz)) {
+      xyz = (xyz + rot).trim();
+      if (only || mot === 0 || mot === 1 || mot === 7) out.push(`L ${xyz} ${comp}${mot === 0 || mot === 10 ? ' FMAX' : ''}${tail}`);
       else if (mot === 2 || mot === 3) out.push(has('R') ? `CR ${xyz} R${sgn(word('R')!)} DR${mot === 2 ? '-' : '+'}${tail}` : `C ${xyz} DR${mot === 2 ? '-' : '+'}${tail}`);
       else if (mot === 5) out.push(`C ${xyz}${tail}`);
       else if (mot === 6) out.push(`CT ${xyz}${tail}`);
       else if (lpCtp) {
         const pr = has('R') ? ` ${this.isoAbs ? '' : 'I'}PR${sgn(word('R')!)}` : '';
         const pa = has('H') ? ` ${this.isoAbs ? '' : 'I'}PA${sgn(word('H')!)}` : '';
-        out.push(mot === 16 ? `CTP${pr}${pa}${has('Z') ? ` ${inc}Z${sgn(word('Z')!)}` : ''}${tail}` : `LP${pr}${pa} ${comp}${mot === 10 ? ' FMAX' : ''}${tail}`);
+        out.push(mot === 16 ? `CTP${pr}${pa}${has('Z') ? ` ${inc}Z${sgn(word('Z')!)}` : ''}${rot}${tail}` : `LP${pr}${pa}${rot} ${comp}${mot === 10 ? ' FMAX' : ''}${tail}`);
       } else {
         const pa = ` ${this.isoAbs ? '' : 'I'}PA${sgn(word('H')!)}`;
         const z = has('Z') ? ` ${inc}Z${sgn(word('Z')!)}` : '';
-        out.push(`CP${pa}${z}${mot === 12 ? ' DR-' : mot === 13 ? ' DR+' : ''}${tail}`);
+        out.push(`CP${pa}${z}${rot}${mot === 12 ? ' DR-' : mot === 13 ? ' DR+' : ''}${tail}`);
       }
-    } else if (feed || ms.length || gs.some((n) => n >= 40 && n <= 42)) out.push(`L ${comp}${tail}`.trim());
+    } else {
+      for (const [k, a] of ['A', 'B', 'C'].entries()) {
+        if (!has(a)) continue;
+        this.w.add(`DIN/ISO 원호 블록에 혼자 적은 회전축 낱말 '${a}${word(a)}'은(는) 무시함`, line);
+        this.loseTurn(k);
+      }
+      if (feed || ms.length || gs.some((n) => n >= 40 && n <= 42)) out.push(`L ${comp}${tail}`.trim());
+    }
     // 475차: 옮긴 줄에 직선(L)이 없으면(원호·극좌표·이동 없음) G26·G27 알림은 전과 같이 여기서
     if (this.isoNote && !out.some((s) => s.startsWith('L '))) {
       this.w.add(this.isoNote, line);
@@ -2225,8 +2238,15 @@ class HRunner extends NcEmitter {
       const t: (number | undefined)[] = [undefined, undefined, undefined];
       let bits = 0;
       let bad = false;
+      let lost = 0;
       for (const w of T.slice(1)) {
         const m = /^(I?)([ABC])([+-]?[\d.]*Q?[LRS]?\d*[\d.]*)$/i.exec(w);
+        // 581차: 값을 읽지 못한 회전축 낱말(A+1E1·A+30,5)도 X·Y·Z처럼 알린다. 그 각은 모른다
+        const no = !m && /^I?([ABC])[-+\d.]/i.exec(w);
+        if (no) {
+          this.w.add(`좌표 낱말 '${w}'을(를) 읽지 못해 그 축은 빼고 그림`, line);
+          this.loseTurn('ABC'.indexOf(no[1]!.toUpperCase()));
+        }
         if (!m || m[3] === '') continue;
         const k = 'ABC'.indexOf(m[2]!.toUpperCase());
         // 579차: Q120~Q122는 PLANE이 셈해 둔 회전축 각이라 이 프로그램 글로는 모른다. 580차: 켜진 평면의 것이면 공구가 그 평면에 맞춰 선다
@@ -2240,10 +2260,12 @@ class HRunner extends NcEmitter {
           this.loseTurn(k);
           continue;
         }
+        if (q) lost |= 1 << k;
         t[k] = this.value(m[3]!) + (m[1] ? this.turnAt[k]! : 0);
         if (m[1]) this.turnRel |= 1 << k;
       }
       if (t.some((v) => v !== undefined)) this.logTurn(t, line);
+      for (let k = 0; k < 3; k++) if (lost & (1 << k)) this.loseTurn(k);
       if (bits) this.turnToPlane(bits, bad, line);
       // 578차: 0도가 아닌 각으로 돈 프로그램은 G-code처럼 회전축을 쓴 것이다 — 전에는 PLANE·M128 없이 `L A+90`으로 돌려 깎는 프로그램을 깎기가 똑바로 선 채 깎았다
       if (t.some((v) => v)) this.sawRotary = true;

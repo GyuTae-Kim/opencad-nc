@@ -1,12 +1,13 @@
 /**
  * 깎기 시뮬레이션 준비(순수 함수 — 화면 모듈과 시험이 쓴다): 3축으로 시뮬레이션할 수 있는지, 소재 기본값, 격자 크기, 공구 표.
  *
- * 3축(공구 방향 Z)이 아닌 프로그램은 그리지 않고 까닭을 알린다: 선반, 회전축(A·B·C) 낱말, 기울인 작업 평면·공구 끝점 제어
- * (G68.2·G68.3·G68.4·G268·G43.4·G43.5·G53.1·G53.6, Siemens TRAORI·CYCLE800·ROT X/Y, Heidenhain PLANE·CYCL DEF 19·M128·
- * FUNCTION TCPM·공구 축이 X·Y인 TOOL CALL). 주석 안의 낱말은 보지 않는다.
+ * 3축(공구 방향 Z)이 아닌 프로그램은 그리지 않고 까닭을 알린다: 선반, 공구 축이 X·Y인 Heidenhain TOOL CALL, 회전축(A·B·C)만 돌고 좌표계가 따라가지 않는 프로그램.
+ * 581차: 기울인 작업 평면·공구 끝점 제어(G68.2·G43.4·TRAORI·CYCLE800·PLANE·M128 …)가 든 프로그램은 이동마다의 표시(FLAG_TOOL_TILT·FLAG_OFF_WORK —
+ * emitter.ts setPose)로 갈라 똑바로 선 이동만 깎고, 깎지 않은 이동은 세어 알린다(cutSplit). 전에는 그 낱말이 하나라도 있으면 통째로 깎지 않았다. 글에서 찾는 낱말은 이제 까닭을 말할 때만 쓴다.
  * 판재 형식(MPR·PGI·XML)은 해석 워커가 만든 재료(src/sim/panel.ts)로 윗면 가공만 시뮬레이션한다 — 재료가 없거나 윗면 가공이 없으면 알린다.
  */
-import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_FEED, type NcDirs, type NcTool } from '../model';
+import { arcExtend, boxOf, emptyBox, extendBox } from '../bounds';
+import { FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_START_EST, FLAG_TOOL_TILT, MOVE_ARC, MOVE_FEED, MOVE_RAPID, type NcDirs, type NcTool } from '../model';
 import { tiltedCuts } from '../tooldir';
 import type { PanelSimSource } from './panel';
 import type { SimHits } from './protocol';
@@ -30,9 +31,9 @@ export const SIM_BLOCK_TEXT: Record<SimBlockCode, string> = {
   panel: '판재 파일의 시뮬레이션 자료가 없습니다(파일을 다시 열어 보십시오).',
   'panel-none': '판 윗면에서 위→아래로 깎는 가공이 없어 시뮬레이션할 것이 없습니다.',
   lathe: '선반 프로그램은 시뮬레이션하지 않습니다.',
-  rotary: '회전축(A·B·C)을 쓰는 프로그램은 시뮬레이션하지 않습니다(4·5축).',
-  tilt: '기울인 작업 평면·공구 끝점 제어(5축)가 있어 시뮬레이션하지 않습니다.',
-  vector: '공구를 기울여 깎는 이동이 있어 시뮬레이션하지 않습니다(똑바로 선 공구로만 셈합니다).',
+  rotary: '회전축(A·B·C)을 돌려 깎는 프로그램은 시뮬레이션하지 않습니다(4·5축).',
+  tilt: '기울인 작업 평면·공구 끝점 제어(5축)로만 깎아 시뮬레이션하지 않습니다.',
+  vector: '공구를 기울여 깎는 이동뿐이라 시뮬레이션하지 않습니다(똑바로 선 공구로만 셈합니다).',
   'tool-axis': '공구 축이 Z가 아닌 공구 호출이 있어 시뮬레이션하지 않습니다.',
   'no-cut': '절삭 이동(이송·원호·드릴)이 없어 시뮬레이션할 것이 없습니다.',
 };
@@ -55,18 +56,95 @@ function lineOf(text: string, index: number): number {
   return n;
 }
 
+/** 3축으로 깎지 않는 이동의 표시 */
+const SKIP = FLAG_TOOL_TILT | FLAG_OFF_WORK;
+
+/** 깎지 않은 절삭 이동(581차) */
+export interface SimSkip {
+  count: number;
+  /** 처음 이동과 그 줄 */
+  move: number;
+  line: number;
+}
+
+/** 절삭 이동을 셋으로: 똑바로 선 공구로 깎는 것 · 기울었거나 방향을 모르는 것(좌표는 공작물의 것) · 좌표가 공작물의 것이 아닌 것. first = 처음으로 깎지 않는 이동(없으면 -1) */
+export function cutSplit(m: SimMoveData): { up: number; tilt: number; off: number; first: number } {
+  const out = { up: 0, tilt: 0, off: 0, first: -1 };
+  for (let i = 0; i < m.count; i++) {
+    const f = m.flags[i]!;
+    if (m.kind[i] === MOVE_RAPID || f & FLAG_MACHINE_EST) continue;
+    if (!(f & SKIP)) out.up++;
+    else {
+      if (f & FLAG_OFF_WORK) out.off++;
+      else out.tilt++;
+      if (out.first < 0) out.first = i;
+    }
+  }
+  return out;
+}
+
+/** 깎지 않은 절삭 이동(없으면 null) */
+export function skippedCuts(m: SimMoveData & { line: ArrayLike<number> }): SimSkip | null {
+  const { tilt, off, first } = cutSplit(m);
+  return first < 0 ? null : { count: tilt + off, move: first, line: m.line[first]! };
+}
+
+/** 엔진·소재·계산량 어림이 건너뛰게(기계 좌표 쪽 추정 이동처럼) 표시한 사본. 급속도 같다 — 기운 채 지나는 급속은 똑바로 선 공구로 볼 수 없다. 건너뛸 것이 없으면 그 배열 그대로 */
+export function uprightFlags(m: SimMoveData): Uint16Array {
+  let out = m.flags;
+  for (let i = 0; i < m.count; i++) {
+    if (!(m.flags[i]! & SKIP)) continue;
+    if (out === m.flags) out = m.flags.slice();
+    out[i] = out[i]! | FLAG_MACHINE_EST;
+  }
+  return out;
+}
+
+/** 표시 without가 없는 절삭 이동의 범위(호는 지나는 자리까지 — emitter.ts의 feedBounds와 같은 셈) */
+export function cutBox(m: SimMoveData & { arc: ArrayLike<number> }, arcs: { center: Float64Array; plane: ArrayLike<number>; sweep: ArrayLike<number> }, without: number): SimBox | null {
+  const b = emptyBox();
+  const at = (i: number): Float64Array => m.points.subarray(i * 3, i * 3 + 3);
+  for (let i = 0; i < m.count; i++) {
+    const f = m.flags[i]!;
+    if (m.kind[i] === MOVE_RAPID || f & (FLAG_MACHINE_EST | without)) continue;
+    const e = at(i + 1);
+    const s = f & FLAG_START_EST ? e : at(i);
+    const a = m.arc[i]!;
+    if (m.kind[i] === MOVE_ARC && a >= 0 && s !== e) arcExtend(s, e, arcs.center.subarray(a * 3, a * 3 + 3), arcs.plane[a]!, arcs.sweep[a]!, b);
+    else for (const p of [s, e]) extendBox(b, p[0]!, p[1]!, p[2]!);
+  }
+  const box = boxOf(b);
+  return box ? { min: [box.min[0], box.min[1], box.min[2]], max: [box.max[0], box.max[1], box.max[2]] } : null;
+}
+
 /**
  * 시뮬레이션할 수 있는지(되면 null). text는 프로그램 글(없으면 글 검사를 건너뛴다).
  * 578차: 벡터로 적은 공구 방향(dirs)으로 기운 절삭 이동이 있으면 — TRAORI·M128을 다른 파일이나 기계 매크로가 켜는 프로그램은 똑바로 선 공구로 깎아 틀린 모양을 그렸다
+ * 581차: 이동(moves)을 주면 이동마다의 표시로 가른다 — 똑바로 선 절삭이 하나라도 있으면 그것만 깎는다(나머지는 skippedCuts가 알린다).
+ * 회전축만 돌고 좌표계가 따라가지 않는 프로그램(기운 것은 없고 자리를 모르는 절삭만 섞임)은 전처럼 통째로 하지 않는다: 돌린 뒤의 X·Y·Z가 0도에서 깎은 면 위에 겹쳐 그려지고,
+ * 0도가 부품의 어느 면인지도 글로는 모른다(작업 좌표계마다 다를 수 있음). 부품 하나를 깎는 것처럼 보이면 안 된다
  */
 export function simBlocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; text: string | null; hasCut: boolean; dirs?: NcDirs; moves?: SimMoveData & { line: ArrayLike<number> } }): SimBlock | null {
   const { dirs, moves } = input;
-  const t = dirs && moves && tiltedCuts(dirs, moves);
   const b = blocker(input);
-  if (!t?.count) return b ?? (t && t.unknown >= 0 ? { code: 'rotary', line: moves!.line[t.unknown]! } : null);
-  return { ...(b ?? { code: 'vector', line: moves!.line[t.first]! }), tilted: t.count };
+  if (!moves || b?.code === 'panel' || b?.code === 'lathe') return b;
+  const axis = input.kind === 'heidenhain' && input.text ? toolAxis(blankComments(input.text, true)) : null;
+  if (axis) return axis;
+  if (!input.hasCut) return { code: 'no-cut', line: -1 };
+  const { up, tilt, first } = cutSplit(moves);
+  if (first < 0 || (up && tilt)) return null;
+  const line = moves.line[first]!;
+  if (!tilt) return { code: 'rotary', line };
+  const tilted = dirs ? tiltedCuts(dirs, moves).count : 0;
+  return { ...(b?.token ? b : { code: b ? 'rotary' : 'vector', line }), ...(tilted ? { tilted } : {}) };
 }
 
+function toolAxis(t: string): SimBlock | null {
+  const ax = HEID_AXIS.exec(t) ?? HEID_ISO_AXIS.exec(t);
+  return ax && { code: 'tool-axis', token: ax[0].trim().replace(/\s+/g, ' ').toUpperCase(), line: lineOf(t, ax.index + (ax[0].length - ax[0].trimStart().length)) };
+}
+
+/** 글과 회전축 낱말로 본 까닭 */
 function blocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; text: string | null; hasCut: boolean }): SimBlock | null {
   if (input.kind !== 'gcode' && input.kind !== 'heidenhain') return { code: 'panel', line: -1 };
   if (input.lathe) return { code: 'lathe', line: -1 };
@@ -77,8 +155,8 @@ function blocker(input: { kind: string; lathe: boolean; rotaryAxes: boolean; tex
     const tilt = (heid ? HEID_TILT : GCODE_TILT).exec(t);
     if (tilt) return { code: 'tilt', token: tilt[1]!.replace(/\s+/g, ' ').toUpperCase(), line: lineOf(t, tilt.index) };
     if (heid) {
-      const ax = HEID_AXIS.exec(t) ?? HEID_ISO_AXIS.exec(t);
-      if (ax) return { code: 'tool-axis', token: ax[0].trim().replace(/\s+/g, ' ').toUpperCase(), line: lineOf(t, ax.index + (ax[0].length - ax[0].trimStart().length)) };
+      const ax = toolAxis(t);
+      if (ax) return ax;
     }
   }
   // 578차: Heidenhain은 줄을 짚어 주는 위의 까닭(PLANE·M128)이 먼저다
@@ -111,10 +189,11 @@ export interface SimMoveData {
 /**
  * 소재 기본값: 프로그램의 공작물(Heidenhain BLK FORM)이 있으면 그것, 없으면 절삭 범위(공구 중심)에서 추정 —
  * 옆은 가장 큰 공구 반지름 + 여유(2 mm·0.08 inch와 크기의 4% 가운데 큰 것), 윗면은 Z0 아래를 깎으면 Z0(작업 원점 = 소재 윗면,
- * 가장 흔한 약속), 아니면 가장 높은 수평 절삭 높이, 바닥은 가장 깊은 절삭보다 여유(2 mm와 깊이의 1/4 가운데 큰 것)만큼 아래
+ * 가장 흔한 약속), 아니면 가장 높은 수평 절삭 높이, 바닥은 가장 깊은 절삭보다 여유(2 mm와 깊이의 1/4 가운데 큰 것)만큼 아래.
+ * 581차: 깎지 않는 기운 절삭이 섞였으면(upBounds) 옆과 바닥은 기운 절삭까지 담고(그 자리도 부품이다) 윗면은 똑바로 선 절삭으로만 정한다
  */
 export function defaultStock(
-  input: { stock?: SimBox | null; cutBounds?: SimBox | null; units: 'mm' | 'inch'; moves?: SimMoveData },
+  input: { stock?: SimBox | null; cutBounds?: SimBox | null; upBounds?: SimBox | null; units: 'mm' | 'inch'; moves?: SimMoveData },
   maxToolRadius: number,
 ): SimBox | null {
   if (input.stock) return { min: [...input.stock.min] as SimBox['min'], max: [...input.stock.max] as SimBox['max'] };
@@ -125,11 +204,12 @@ export function defaultStock(
   const l = cb.max[1] - cb.min[1];
   const pad = Math.max(0, maxToolRadius) + Math.max(2 * u, 0.04 * Math.max(w, l));
   const minZ = cb.min[2];
+  const up = input.upBounds ?? cb;
   let top: number;
-  if (minZ < -1e-9) top = 0;
+  if (up.min[2] < -1e-9) top = 0;
   else {
     // 작업 원점이 소재 위가 아니면: 가장 높은 수평 절삭(XY로 움직이는 이송·원호) 높이
-    top = cb.max[2];
+    top = up.max[2];
     const m = input.moves;
     if (m) {
       let best = -Infinity;
@@ -210,17 +290,20 @@ const RAPID_WARNING = /^(?:급속 이동이 가장 깊은 절삭|공작물 윗�
 /**
  * 급속 사건 → 줄마다 한 줄(가장 깊은 깊이, 처음 이동). 해석 경고에 이미 급속 경고가 있는 줄은 빼고 그 수를 센다(같은 줄을 두 번 알리지 않게).
  * 520차: 줄은 모두(전에는 200줄에서 자르고 「그 밖 N곳은 목록에 넣지 않았습니다」 — 화면이 나눠 그린다).
- * more는 워커가 객체 2,000개 뒤에 이어 보낸 사건(SimUpdate.moreEvents — 131차)이고 events 뒤 같은 차례로 센다
+ * more는 워커가 객체 2,000개 뒤에 이어 보낸 사건(SimUpdate.moreEvents — 131차)이고 events 뒤 같은 차례로 센다.
+ * 581차: doubt = 깎지 않은 첫 절삭 이동. 그 뒤의 사건은 기운 공구가 이미 깎아 낸 살일 수 있어(모형 소재가 실제보다 크거나 같다) 따로(unsure) 준다
  */
 export function rapidEventRows(
   events: readonly { move: number; depth: number }[],
   lineOfMove: ArrayLike<number>,
   warnItems: readonly { text: string; line: number; lines: readonly number[] }[],
   more?: { readonly move: ArrayLike<number>; readonly depth: ArrayLike<number> },
-): { rows: { move: number; line: number; depth: number }[]; skipped: number } {
+  doubt = Infinity,
+): { rows: { move: number; line: number; depth: number }[]; skipped: number; unsure: { move: number; line: number; depth: number }[] } {
   const warned = new Set<number>();
   for (const w of warnItems) if (RAPID_WARNING.test(w.text)) for (const l of w.lines.length ? w.lines : [w.line]) warned.add(l);
   const byLine = new Map<number, { move: number; line: number; depth: number }>();
+  const after: typeof byLine = new Map();
   const skipped = new Set<number>();
   const add = (move: number, depth: number): void => {
     const line = lineOfMove[move] ?? -1;
@@ -228,13 +311,14 @@ export function rapidEventRows(
       skipped.add(line);
       return;
     }
-    const cur = byLine.get(line);
+    const to = move > doubt ? after : byLine;
+    const cur = to.get(line);
     if (cur) cur.depth = Math.max(cur.depth, depth);
-    else byLine.set(line, { move, line, depth });
+    else to.set(line, { move, line, depth });
   };
   for (const e of events) add(e.move, e.depth);
   if (more) for (let i = 0; i < more.move.length; i++) add(more.move[i]!, more.depth[i]!);
-  return { rows: [...byLine.values()], skipped: skipped.size };
+  return { rows: [...byLine.values()], skipped: skipped.size, unsure: [...after.values()].filter((r) => !byLine.has(r.line)) };
 }
 
 /** 576차: 자루(0)·홀더(1)가 소재에 닿은 줄 — 같은 줄·공구·쪽은 한 줄로(처음 이동, 가장 깊은 깊이와 그 자리) */
@@ -247,11 +331,12 @@ export interface BodyHitRow {
   at: [number, number, number];
 }
 
-/** 576차: 닿은 이동 → 줄(이동 차례) */
-export function bodyHitRows(hits: SimHits | null, lineOfMove: ArrayLike<number>, toolOfMove: ArrayLike<number>): BodyHitRow[] {
+/** 576차: 닿은 이동 → 줄(이동 차례). 581차: pick = 볼 이동 */
+export function bodyHitRows(hits: SimHits | null, lineOfMove: ArrayLike<number>, toolOfMove: ArrayLike<number>, pick: (move: number) => boolean = () => true): BodyHitRow[] {
   const by = new Map<string, BodyHitRow>();
   for (let i = 0; i < (hits?.move.length ?? 0); i++) {
     const move = hits!.move[i]!;
+    if (!pick(move)) continue;
     const part = hits!.part[i] as 0 | 1;
     const depth = hits!.depth[i]!;
     const at: BodyHitRow['at'] = [hits!.at[i * 3]!, hits!.at[i * 3 + 1]!, hits!.at[i * 3 + 2]!];

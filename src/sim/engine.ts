@@ -32,6 +32,8 @@ export interface SimMoves {
   arcSweep: Float64Array;
   /** 영역 이동(SIM_MOVE_REGION)의 영역 표 — 그 이동의 arc 값이 영역 번호다 */
   regions?: SimRegions;
+  /** 581차: 깎지 않은(기운) 첫 절삭 이동 — 그 뒤의 급속이 지난 살은 이미 없을 수 있어 빨갛게 칠하지 않는다(사건은 그대로 남긴다) */
+  doubt?: number;
 }
 
 /** 시뮬레이션만 쓰는 이동 종류: 영역을 바닥 높이로(model.ts의 MOVE_* 다음 번호) */
@@ -211,6 +213,7 @@ export class SimEngine {
     const ey = p[k + 4]!;
     const ez = p[k + 5]!;
     const g = this.grid;
+    g.paintRapid = i < (m.doubt ?? Infinity);
     let work = 0;
     let depth = 0;
     const cell = Math.max(g.spec.dx, g.spec.dy);
