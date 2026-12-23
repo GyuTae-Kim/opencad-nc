@@ -109,7 +109,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/i18n.ts', "const SKIP = '", 1, '#5 셈 밖 — 번역층 선택자 글'],
   ['src/app/i18n.ts', "const ATTR_SELF = '", 1, '#6 셈 밖 — 번역층 선택자 글'],
   ['src/app/keys.ts', '/** 글을 넣는 곳(input·textarea·select·contenteditable)에 초점 */', 1, '#7 셈 밖 — 주석'],
-  ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 2, '#8·#14 통과 — 묶음 눈·설정 상자(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#8·#14 통과 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "'aria-label': '5축 기계 구조'", 1, '#31 통과 — 설정 줄 이름(label.prop-row, 579차)'],
   ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#9 통과 — 설정 줄 이름(label.prop-row)'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 통과 — 보기 선택 상자(감싼 label 이름)'],
   ['src/app/panel-info.ts', "'aria-label': 'G-code 형식'", 1, '#11 통과 — 설정 줄 이름'],
@@ -288,7 +289,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(31);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(33);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

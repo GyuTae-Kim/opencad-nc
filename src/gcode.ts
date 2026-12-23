@@ -1286,6 +1286,8 @@ export class Runner extends NcEmitter {
 
   // 상태
   protected motion = 0; // ×10: 0, 10, 20, 30
+  /** 579차: 켜진 공구 끝점 제어가 방향을 I J K로 적는 G43.5인가 */
+  private tcpIjk = false;
   protected cycle = 0; // ×10: 0 = 없음, 810…
   protected cycleFresh = true;
   protected initLevel = 0;
@@ -2299,6 +2301,7 @@ export class Runner extends NcEmitter {
     this.tiltXf = composeAffine(translateAffine(o), r);
     // 571차: 좌표가 이미 기운 면 위라 회전축 각으로 또 감지 않는다 — 전에는 A30에서 J30 평면의 구멍이 두 배로 기울었다
     this.holdRot(2, true);
+    this.setSwivel(this.tiltXf);
     this.rebuildXf();
   }
 
@@ -2492,6 +2495,7 @@ export class Runner extends NcEmitter {
             this.rotXf = null;
             this.tiltXf = null;
             this.holdRot(2, false);
+            this.setSwivel(null);
             this.rebuildXf();
           }
           break;
@@ -2499,6 +2503,7 @@ export class Runner extends NcEmitter {
           if (this.dialect === 'haas' && this.tiltXf) {
             this.tiltXf = null;
             this.holdRot(2, false);
+            this.setSwivel(null);
             this.rebuildXf();
           }
           break;
@@ -2546,7 +2551,11 @@ export class Runner extends NcEmitter {
         case 435:
           this.tlc = true;
           tlcOn = true;
-          if (g === 434 || g === 435) {
+          this.setTcp(g === 434 || g === 435);
+          this.tcpIjk = g === 435;
+          if (this.kin) {
+            if (this.tcp) this.holdRot(1, true);
+          } else if (g === 434 || g === 435) {
             if (this.rotAxis) {
               this.holdRot(1, true);
               this.w.add(`G${g / 10} 공구 끝점 제어: 프로그램 좌표를 공구 끝 경로로 그대로 그림(공구 방향은 그리지 않음)`, line);
@@ -2563,14 +2572,16 @@ export class Runner extends NcEmitter {
           }
           this.tlc = true;
           tlcOn = true;
+          this.setTcp(g === 2340);
           if (g === 2340 && this.rotAxis) {
             this.holdRot(1, true);
-            this.w.add(`G${g / 10} 공구 끝점 제어: 프로그램 좌표를 공구 끝 경로로 그대로 그림(공구 방향은 그리지 않음)`, line);
+            if (!this.kin) this.w.add(`G${g / 10} 공구 끝점 제어: 프로그램 좌표를 공구 끝 경로로 그대로 그림(공구 방향은 그리지 않음)`, line);
           }
           break;
         case 490:
           this.tlc = false;
           this.holdRot(1, false);
+          this.setTcp(false);
           this.hNum = -1;
           this.noteToolLengthOff();
           break;
@@ -2800,16 +2811,26 @@ export class Runner extends NcEmitter {
     const rotGiven = (blk.has[0] && !(this.fanucLathe && this.lcmd === 760)) || blk.has[1] || blk.has[2];
     if (rotGiven) {
       this.sawRotary = true;
-      if (!this.rotAxis && !(nonModal === 680 && this.dialect === 'mach3')) this.w.add('회전축(A·B·C)은 무시함', line);
+      if (!this.rotAxis && !(this.kin && this.tcp) && !(nonModal === 680 && this.dialect === 'mach3')) this.w.add('회전축(A·B·C)은 무시함', line);
     }
     // 578차: 각은 늘 적어 둔다(회전축 낱말이 있는 블록만) — 뒤에 공구 방향 벡터가 나오면 앞 방향을 알아야 한다
     if (rotGiven || this.turnLog || this.dirLog) {
       const home = nonModal === 280 || nonModal === 300;
       const code = home || nonModal < 0 || nonModal === 530 ? 0 : Math.floor(nonModal / 10);
-      if (rotGiven) this.logTurn([0, 1, 2].map((k) => (blk.has[k] ? blk.val[k]! + (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k) ? 0 : this.turnAt[k]!) : undefined)), line, code);
+      if (rotGiven) {
+        const v = [0, 1, 2].map((k) => {
+          if (!blk.has[k]) return undefined;
+          if (code || this.absolute || nonModal === 530 || blk.axAbs & (8 << k)) return blk.val[k]!;
+          this.turnRel |= 1 << k;
+          return blk.val[k]! + this.turnAt[k]!;
+        });
+        this.logTurn(v, line, code);
+      }
       // 기준점으로: 적은 축은 중간점 각을 거쳐 0도로, 축을 하나도 적지 않으면 모든 축이
       if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
     }
+    // 579차: G43.5는 직선 이동의 I J K가 공구 방향이다(검색 요지 — 빠진 칸의 뜻을 몰라 읽지 않음). 똑바로 선 것처럼 보이지 않게 모른다고 적는다
+    if (this.kin && this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) this.loseDir(line);
     if ((this.fanucLathe ? blk.has[21] : blk.has[20] || blk.has[21] || blk.has[22]) && nonModal !== 40) this.w.add('U·V·W 축은 무시함', line);
 
     // 571차: GRBL·LinuxCNC의 G43.1은 적은 축만큼 공구 길이를 바꾸는 것이고 이동이 아니다(「Dynamic Tool length offset, offsets Z end of tool position for subsequent moves」).

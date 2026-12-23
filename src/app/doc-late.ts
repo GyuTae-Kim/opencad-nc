@@ -37,7 +37,7 @@ import { idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
-import { dirAt, tiltOf } from '../tooldir';
+import { dirAt, dirWhy, tiltOf } from '../tooldir';
 import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX } from './format';
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
@@ -219,6 +219,9 @@ export const STATE_KEY = 'F 이송 속도(G93 역시간 · G95 회전당) · S �
 /** 578차: 공구 방향의 풀이(벡터가 있는 문서만 STATE_KEY 뒤에) */
 const DIR_KEY = '공구 기움 Z축에서 기운 각(공구 끝에서 자루 쪽 방향 X, Y, Z)';
 
+/** 579차: 5축 기계 구조를 골랐는데도 방향을 모르는 까닭(tooldir.ts DirWhy) */
+const DIR_WHY: Record<number, string> = { 1: '공구 축 방향 모름(공구 끝점 제어 꺼짐)', 2: '공구 축 방향 모름(기울인 작업 평면)', 3: '공구 축 방향 모름(고른 기계 구조로 셈할 수 없는 회전축)' };
+
 /**
  * 현재 블록(이동 i) 상태 한 덩어리: 끝점 X·Y·Z, 이송·주축·냉각, 공구·H·D, 모달 G(좌표계·G90/G91·평면·보정·이송 꼴·극좌표·변환),
  * 고정 사이클, 원호(중심·반지름·중심각). 줄마다 하나씩(패널 아래 띠·재생 띠).
@@ -237,7 +240,7 @@ export function moveState(nc: NcPayload, i: number, units: string, frac = 1): { 
   const parts: string[] = [KIND_LABEL[kind] ?? kind];
   if (nc.dirs) {
     const v = dirAt(nc.dirs, nc.timeline, i, frac);
-    parts.push(v ? `공구 기움 ${fmtNum(tiltOf(v), 1)}° (${fmtPt(v)})` : '공구 축 방향 모름');
+    parts.push(v ? `공구 기움 ${fmtNum(tiltOf(v), 1)}° (${fmtPt(v)})` : (DIR_WHY[dirWhy(nc.dirs, i)] ?? '공구 축 방향 모름'));
   }
   if (kind !== 'rapid' && m.feed[i]! > 0) parts.push(`F${fmtFeed(m.feed[i]!)}${fl & FLAG_INVERSE_TIME ? '(G93)' : fl & FLAG_PER_REV ? '(G95)' : ''}`);
   // 294차: 회전수는 쉼표 없는 글(「S12000」 — 프로그램 글 꼴)이되 1e21 넘는 값도 지수 꼴(「S1e+21」) 없이 — 화면 수 꼴(fmtNum)에서 쉼표만 뺀다.

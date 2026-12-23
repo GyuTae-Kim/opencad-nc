@@ -81,6 +81,65 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe('정보 탭: 5축 기계 구조(579차)', () => {
+  it('회전축 낱말이 있는 밀링 프로그램에만 나오고, 고르면 기억하고 다시 읽어 공구가 기운다. 도는 쪽을 뒤집으면 보기도 따라 바뀐다', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app')!;
+    new NcViewerApp(root);
+    const api = window.opencadApp!;
+    const sel = (): HTMLSelectElement | null => root.querySelector('select[aria-label="5축 기계 구조"]');
+    const shown = async (name: string, text: string, opts?: object): Promise<void> => {
+      const n = fake.opens.length;
+      await api.open(name, text, opts);
+      await until(() => fake.opens.length > n && api.state.parsed);
+      api.setPanelTab('info');
+    };
+    await shown('l.nc', LATHE, { lathe: true });
+    expect(sel()).toBeNull();
+    await shown('m.nc', MILL);
+    expect(sel()).toBeNull();
+    await shown('five.nc', 'G21 G17 G90 G54\nT1 M6\nG0 X0 Y0 Z5\nG43.4 H1\nG1 X10 A30 C90 F500\nM30\n');
+    expect(sel()!.value).toBe('');
+    expect(sel()!.selectedOptions[0]!.textContent).toBe('정하지 않음');
+    expect(sel()!.options.length).toBe(13);
+    const flips = (): string[] => [...root.querySelectorAll('label.opt')].map((l) => l.textContent!).filter((t) => t.includes('도는 쪽'));
+    const hint = (): string | undefined => [...root.querySelectorAll('.hint')].map((e) => e.textContent!).find((t) => t.startsWith('예: '));
+    expect([flips(), hint()]).toEqual([[], undefined]);
+    const set = async (act: () => void): Promise<unknown> => {
+      const n = fake.opens.length;
+      act();
+      await until(() => fake.opens.length > n && api.state.parsed);
+      await tick();
+      return JSON.parse(localStorage.getItem(SETTINGS_KEY)!).axes5;
+    };
+    const pick = (v: string) => (): void => {
+      sel()!.value = v;
+      sel()!.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    expect(await set(pick('table-AC'))).toBe('table-AC');
+    expect(fake.opens.at(-1)).toMatchObject({ name: 'five.nc', opts: { machine: { axes5: 'table-AC' } } });
+    expect([sel()!.value, flips(), hint()]).toEqual(['table-AC', ['A축 도는 쪽 반대로', 'C축 도는 쪽 반대로'], '예: A30 C90에서 자루 쪽은 (0.5, 0, 0.866)']);
+    const box = (t: string): HTMLInputElement => [...root.querySelectorAll('label.opt')].find((l) => l.textContent === t)!.querySelector('input')!;
+    expect(await set(() => box('C축 도는 쪽 반대로').click())).toBe('table-AC-C');
+    expect([sel()!.value, box('A축 도는 쪽 반대로').checked, box('C축 도는 쪽 반대로').checked, hint()]).toEqual(['table-AC', false, true, '예: A30 C90에서 자루 쪽은 (-0.5, 0, 0.866)']);
+    expect(await set(() => box('A축 도는 쪽 반대로').click())).toBe('table-AC-AC');
+    // 다른 구조를 고르면 뒤집기는 처음부터, 「정하지 않음」이면 처음처럼
+    expect(await set(pick('head-CB'))).toBe('head-CB');
+    expect(hint()).toBe('예: B30 C90에서 자루 쪽은 (0, 0.5, 0.866)');
+    expect(await set(pick(''))).toBe('');
+    expect([flips(), hint(), (fake.opens.at(-1)!.opts as { machine?: object }).machine]).toEqual([[], undefined, undefined]);
+  });
+
+  it('새 글은 네 언어로 옮긴다', () => {
+    const texts = [...readFileSync(join(ROOT, 'src/app/panel-info.ts'), 'utf8').matchAll(/^ {2}\['(?:(?:table|head|mixed)-[ABC]{2})?', '([^']+)'\],$/gm)].map((m) => m[1]!);
+    expect(texts.length).toBe(13);
+    texts.push('5축 기계 구조', 'A축 도는 쪽 반대로', '예: A30 C90에서 자루 쪽은 (0.5, 0, 0.866)', '공구 축 방향 모름(공구 끝점 제어 꺼짐)', '공구 축 방향 모름(기울인 작업 평면)', '공구 축 방향 모름(고른 기계 구조로 셈할 수 없는 회전축)');
+    for (const lang of ['en', 'ja', 'zh-CN', 'de']) expect(texts.filter((t) => /[가-힣]/.test(translate(t, lang)))).toEqual([]);
+    expect(translate('테이블 둘 — A가 C를 실음', 'en')).toBe('Two table axes — C on A');
+    expect(translate('예: A30 C90에서 자루 쪽은 (0.5, 0, 0.866)', 'de')).toBe('Beispiel: Bei A30 C90 zeigt der Schaft nach (0.5, 0, 0.866)');
+  });
+});
+
 describe('정보 탭: 선반 공구 표', () => {
   it('노즈 반지름·공구 방향을 고르면 기억하고 다시 읽어 보정 구간에 쓴다(공구 방향 줄에 값과 출처)', async () => {
     document.body.innerHTML = '<div id="app"></div>';

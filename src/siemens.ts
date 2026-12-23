@@ -52,7 +52,7 @@ const CENTER = ['I', 'J', 'K'];
  */
 const IGNORE_WORDS = new Set([
   'SOFT', 'BRISK', 'DRIVE', 'CFC', 'CFTCP', 'CFIN', 'FFWON', 'FFWOF', 'COMPON', 'COMPOF', 'COMPCURV', 'COMPCAD', 'UPATH', 'SPATH',
-  'BTAN', 'POLY', 'G642', 'TRAORI', 'TRAFOOF', 'ORIWKS', 'ORIMKS', 'ORIAXES', 'ORIVECT', 'CUT2D', 'CUT3DC',
+  'BTAN', 'POLY', 'G642', 'TRAORI', 'TRAFOOF', 'ORIWKS', 'ORIMKS', 'ORIAXES', 'ORIVECT', 'ORIEULER', 'ORIRPY', 'CUT2D', 'CUT3DC',
   'CUT2DF', 'CDON', 'CDOF', 'CDOF2', 'DISKUL', 'DISKUM', 'DITS', 'DITE', 'STOPRE', 'SPCON', 'SPCOF', 'SETMS', 'ACN', 'ACP', 'DC', 'FGROUP',
   'FNORM', 'FLIN', 'FCUB', 'OFFN', 'KONT', 'KONTC', 'KONTT', 'NORM', 'DIAMOF', 'DIAMON', 'DIAM90', 'DIAMCYCOF', 'PTP', 'CP', 'TCARR', 'TCOABS',
   'TCOFR', 'PAROT', 'PAROTOF', 'TOROT', 'TOROTOF', 'TOFRAME', 'TOROTZ', 'WALIMON', 'WALIMOF', 'SBLOF', 'SBLON', 'DISPLOF', 'DISPLON',
@@ -64,6 +64,19 @@ const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', '
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR', 'ROTS', 'AROTS', 'CROTS']);
 /** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
 const HEAD = /^(\/\d?)?\s*(?:N(\d+)\s*)?/;
+/**
+ * 579차: 각으로 적은 공구 방향(공구 끝 → 자루) — SINUMERIK 840D 프로그래밍 설명서 7-224·7-225쪽.
+ * ORIEULER: Z 방향 벡터를 Z축 둘레로 A2, 새 X축 둘레로 B2(C2는 뜻이 없다). ORIRPY: Z축 둘레로 C2, 새 Y축 둘레로 B2, 새 X축 둘레로 A2(셋 모두).
+ * 필요한 값이 빠졌거나 다른 규약(ORIRPY2·ORIVIRT1/2·적지 않음)이면 null
+ */
+function orientOf(mode: string, a: number | undefined, b: number | undefined, c: number | undefined): number[] | null {
+  const [sin, cos] = [(d: number): number => Math.sin((d * Math.PI) / 180), (d: number): number => Math.cos((d * Math.PI) / 180)];
+  if (a === undefined || b === undefined) return null;
+  if (mode === 'ORIEULER') return [sin(a) * sin(b), -cos(a) * sin(b), cos(b)];
+  if (mode !== 'ORIRPY' || c === undefined) return null;
+  return [cos(c) * cos(a) * sin(b) + sin(c) * sin(a), sin(c) * cos(a) * sin(b) - cos(c) * sin(a), cos(a) * cos(b)];
+}
+
 /** 다항식 보간 계수 머리 `PO[축]=(`(414차 — 축 이름을 잡는다. 이 꼴이 아니면 다른 `이름[…]=` 꼴처럼 값을 버린다) */
 const PO_HEAD = /^\[\s*([A-Z][A-Z0-9]*)\s*\]\s*=\s*\(/;
 
@@ -292,6 +305,8 @@ class SiemensRunner extends Runner {
   private sCt = false;
   /** RNDM(모달 둥글리기 반지름, 0 = 끔) */
   private sRndm = 0;
+  /** 579차: 각으로 적은 공구 방향의 규약(ORIEULER·ORIRPY … — 적지 않았으면 빈 글) */
+  private oriAngle = '';
   /** 569차: 모서리(RND·CHF·CHR)의 모달 이송 FRCM(0 = 없음 — 그 이동의 F) */
   private sFrcm = 0;
   private pole = [0, 0];
@@ -648,6 +663,7 @@ class SiemensRunner extends Runner {
       case 'TRAORI':
         // 571차: TRAORI 동안의 좌표는 공구 끝이라 회전축으로 감지 않는다(G43.4와 같은 길 — 전에는 그대로 감았다)
         if (this.rotAxis) this.holdRot(1, kw === 'TRAORI');
+        this.setTcp(kw === 'TRAORI');
         return;
       case 'TRANS':
       case 'ATRANS':
@@ -1166,6 +1182,7 @@ class SiemensRunner extends Runner {
   private cycle800(a: (number | undefined)[], tc: string | undefined, line: number): void {
     if (a.length === 0) {
       this.swivel = null;
+      this.setSwivel(null);
       this.setFrame(this.frame);
       return;
     }
@@ -1193,6 +1210,7 @@ class SiemensRunner extends Runner {
     // 더하기 = 앞 스윙 프레임 · 그 사이 프로그램 프레임 · 새 몫, 새 = 새 몫만. 프로그램 프레임은 어느 쪽이든 지운다
     const prev = st % 10 === 1 ? (this.swivel && this.frame ? composeAffine(this.swivel, this.frame) : (this.swivel ?? this.frame)) : null;
     this.swivel = prev ? composeAffine(prev, m) : m;
+    this.setSwivel(this.swivel);
     this.setFrame(null);
     this.w.add('CYCLE800: 기계 꼴(스윙 자료 _TC)을 몰라 기울인 평면은 작업 좌표만 돌려 그림 — 후퇴(_FR)·회전축 움직임은 그리지 않음', line);
   }
@@ -1495,12 +1513,24 @@ class SiemensRunner extends Runner {
     // 577차: 공구 방향 벡터 A3·B3·C3(적지 않은 성분은 0 — 840D sl 프로그래밍 설명서의 검색 요지). 578차: 재생하는 공구를 그 방향으로 기울인다.
     // 하나만 적었으면 셋째 C축(C3=90)처럼 축 이름일 수도 있어 벡터로 보지 않고 알린다(정한 것)
     let vec = 0;
+    // 579차: 각으로 적은 공구 방향 A2·B2·C2 — 오일러 각인지 RPY 각인지는 프로그램의 ORIEULER·ORIRPY(G군 50)를 따른다. 적지 않으면 기계 데이터가 정해 모른다
+    for (const id of idents) if (/^ORI(?:EULER|RPY2?|VIRT[12])$/.test(id)) this.oriAngle = id;
+    let ang2 = 0;
     for (const { name } of words) {
-      if (/^[ABC]3$/.test(name)) vec++;
+      if (/^[ABC]2$/.test(name)) ang2++;
+      else if (/^[ABC]3$/.test(name)) vec++;
       else if (/^[ABC]1$/.test(name) && (refApproach !== 'G74' || !this.rotAxis)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
     }
     if (vec && !(vec > 1 && this.logDir(['A3', 'B3', 'C3'].map((n) => word(n)?.value), line, this.xf)))
       for (const { name } of words) if (/^[ABC]3$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+    if (ang2 && !vec) {
+      const v = orientOf(this.oriAngle, word('A2')?.value, word('B2')?.value, word('C2')?.value);
+      if (v) this.logDir(v, line, this.xf);
+      else {
+        for (const { name } of words) if (/^[ABC]2$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+        if (/^ORI(?:EULER|RPY)$/.test(this.oriAngle)) this.loseDir(line);
+      }
+    }
     // 기계 원점·고정점 접근(G74·G75): 기계 좌표 쪽 이동 규칙
     if (refApproach) {
       let mask = 0;
@@ -1764,7 +1794,10 @@ class SiemensRunner extends Runner {
           const k = LET(n);
           const now = (this.rotAxis ? this.ang : this.turnAt)[k]!;
           const d = (((v - now) % 360) + 360) % 360;
-          if (w0.mode === 'IC') v += now;
+          if (w0.mode === 'IC') {
+            v += now;
+            this.turnRel |= 1 << k;
+          }
           else if (/^C?DC$/.test(w0.way!)) v = now + (d > 180 ? d - 360 : d);
           else if (/P$/.test(w0.way!)) v = now + d;
           else if (/N$/.test(w0.way!)) v = now + (d ? d - 360 : 0);
@@ -2093,7 +2126,7 @@ class SiemensRunner extends Runner {
       return;
     }
     if (IGNORE_ADDR.has(name)) return;
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][13])$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][123])$/.test(name)) {
       words.push({ name, value: v, mode, dia, way });
       return;
     }

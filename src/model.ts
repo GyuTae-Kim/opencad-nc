@@ -387,6 +387,11 @@ export interface NcMachineOptions {
    * (G41.1 D·L, 옵션 toolTable, G10 L1 R·Q 다음, 공구 주석 지름 앞) 쓴다. 밀링에는 쓰지 않는다
    */
   latheToolsMm?: Record<number, { radiusMm?: number; orientation?: number }>;
+  /**
+   * 5축 기계 구조(579차 — 밀링만): 공구 끝점 제어 동안의 회전축 각에서 공구 방향(NcProgram.dirs)을 셈한다. 'table-AC'(테이블 둘, A가 C를 싣음)·'head-CA'(머리 둘, C가 A를 싣음)·
+   * 'mixed-BC'(머리 B, 테이블 C) 꼴이고, + 쪽이 반대로 도는 축은 뒤에 붙인다('table-AC-C'). 없거나 모르는 글이면 셈하지 않는다(tooldir.ts kinOf)
+   */
+  axes5?: string;
 }
 
 /** 해석 결과 */
@@ -429,7 +434,7 @@ export interface NcProgram {
    * 값만 바꾸는 G 코드(92·52·10 …)
    */
   turns?: Float64Array;
-  /** 공구 방향 벡터(A3= B3= C3=, LN의 TX TY TZ)가 있을 때만 — 이동마다의 공구 방향(578차, tooldir.ts) */
+  /** 공구 방향 벡터(A3= B3= C3=, LN의 TX TY TZ)가 있거나 5축 기계 구조(machine.axes5)를 고르고 회전축으로 기울였을 때만 — 이동마다의 공구 방향(578·579차, tooldir.ts) */
   dirs?: NcDirs;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
@@ -448,6 +453,10 @@ export interface NcDirs {
   end: Uint32Array;
   /** 블록이 끝났을 때의 방향 xyz(공작물 좌표, 공구 끝 → 자루, 길이 1). 모르면 0, 0, 0 */
   dir: Float32Array;
+  /** 579차: 5축 기계 구조를 고른 때만 — 그 구조와 블록이 끝났을 때의 각 A·B·C(도, 벡터로 정했거나 모르면 NaN)와 상태(tooldir.ts DirWhy) */
+  kin?: string;
+  ang?: Float64Array;
+  why?: Uint8Array;
 }
 
 /** 경고 하나: 글(줄 번호 없이)·첫 줄(0부터, -1 = 줄 없음)·횟수·난 줄들(처음 난 차례) */

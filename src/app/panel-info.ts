@@ -21,6 +21,7 @@ import type { TableKind } from './export-data';
 import type { PanelHost } from './panel';
 import type { NcJobInfo, NcPayload } from './protocol';
 import { cleanLatheTool, defaultSettings, type NcSettings } from './settings';
+import { kinDir, kinOf } from '../tooldir';
 
 // 216차: 아래 여섯(절삭 범위 글·판재 변수·공구 줄 고르기·공구 묶음·공구 항목)은 이 탭 몸통만 써 doc.ts(첫 화면 조각)에서 옮겼다 — 시험은 이 모듈에서 가져온다
 
@@ -776,7 +777,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
     ),
   );
   // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
-  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe));
+  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe, f.rotaryAxes));
 }
 
 /**
@@ -901,8 +902,56 @@ function fieldError(el: HTMLInputElement, msg: string | null): void {
   if (p && !row.querySelector('[aria-invalid]')) p.remove();
 }
 
+/** 579차: 5축 기계 구조(NcMachineOptions.axes5와 고르기 글) — 흔한 꼴부터 */
+const AXES5: readonly (readonly [string, string])[] = [
+  ['', '정하지 않음'],
+  ['table-AC', '테이블 둘 — A가 C를 실음'],
+  ['table-BC', '테이블 둘 — B가 C를 실음'],
+  ['head-CA', '머리 둘 — C가 A를 실음'],
+  ['head-CB', '머리 둘 — C가 B를 실음'],
+  ['mixed-BC', '머리 B · 테이블 C'],
+  ['mixed-AC', '머리 A · 테이블 C'],
+  ['mixed-AB', '머리 A · 테이블 B'],
+  ['mixed-BA', '머리 B · 테이블 A'],
+  ['table-AB', '테이블 둘 — A가 B를 실음'],
+  ['table-BA', '테이블 둘 — B가 A를 실음'],
+  ['head-AB', '머리 둘 — A가 B를 실음'],
+  ['head-BA', '머리 둘 — B가 A를 실음'],
+];
+
+/** 579차: 5축 기계 구조 고르기와(골랐으면) 두 축의 도는 쪽·그 구조에서 A30 C90 같은 각의 공구 방향 */
+function axes5Rows(value: string, onSet: (v: string) => void): { rows: HTMLElement[]; ctls: Element[] } {
+  const kin = kinOf(value);
+  const [base, flips] = kin ? [value.replace(/^(\w+-\w+).*/, '$1'), value.split('-')[2] ?? ''] : ['', ''];
+  const sel = h('select', { class: 'select', 'aria-label': '5축 기계 구조' }, ...AXES5.map(([v, t]) => h('option', { value: v }, t)));
+  sel.value = base;
+  sel.addEventListener('change', () => onSet(sel.value));
+  const tip = '공구 끝점 제어(G43.4·G234·TRAORI·M128·TCPM) 동안 적힌 회전축 각을 이 기계의 공구 방향으로 바꿔 3D의 공구를 기울입니다. 경로는 바뀌지 않습니다. 정하지 않으면 똑바로 세워 그립니다.';
+  const rows: HTMLElement[] = [h('label', { class: 'prop-row edit', title: tip }, h('span', { class: 'k' }, '5축 기계 구조'), sel)];
+  const ctls: Element[] = [sel];
+  if (!kin) return { rows, ctls };
+  const two = [...'ABC'].filter((_, k) => k === kin.outer || k === kin.inner);
+  for (const c of two) {
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = flips.includes(c);
+    cb.addEventListener('change', () => {
+      const next = two.filter((x) => (x === c ? cb.checked : flips.includes(x))).join('');
+      onSet(next ? `${base}-${next}` : base);
+    });
+    rows.push(h('label', { class: 'group-item opt', title: '+ 각은 공작물에서 본 공구가 그 축 둘레로 오른손 방향으로 도는 쪽입니다(테이블은 그 반대로 돎). 기계가 거꾸로 돌면 켜십시오.' }, cb, h('span', { class: 'name' }, `${c}축 도는 쪽 반대로`)));
+    ctls.push(cb);
+  }
+  // 부호를 눈으로 맞춰 볼 보기 하나: 안쪽 축 30도, 바깥 축 90도
+  const at = [0, 0, 0];
+  at[kin.outer] = 90;
+  at[kin.inner] = 30;
+  const deg = two.map((c) => c + at['ABC'.indexOf(c)]).join(' ');
+  rows.push(h('p', { class: 'hint' }, `예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`));
+  return { rows, ctls };
+}
+
 /** 기계·읽기 설정(앱 전체, 이 브라우저에 기억): 바꾸면 지금 프로그램을 다시 읽는다. 305차: also = 이 설정에 기억하고 다시 읽는 다른 묶음의 칸(선반 공구 방향) */
-function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = false): HTMLElement {
+function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = false, rotary = false): HTMLElement {
   const s = host.settings;
   // 563차: 562차부터 기계 좌표·허용 범위의 X를 선반에서 지름으로 읽는데 칸 어디에도 그 말이 없었다 — 선반 문서면 네 줄 바로 위에 늘 보이는 줄로(풍선 글은 손가락 기기에서 볼 수 없다).
   // X를 넣어 둔 사람(562차 전에는 반지름이었다)에게는 고칠 길도 한 줄 안에
@@ -973,6 +1022,9 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
     host.setSettings(d, true);
     if (back.length) undoToast('기계·읽기 설정을 기본값으로 돌렸습니다.', () => host.setSettings({ ...host.settings, ...Object.fromEntries(back) }));
   });
+  // 579차: 회전축 낱말이 있는 밀링 프로그램에만(그 밖의 프로그램 화면은 그대로)
+  const five = rotary && !lathe ? axes5Rows(s.axes5, (axes5) => set({ axes5 })) : { rows: [], ctls: [] };
+  for (const c of five.ctls) rereads.push(c);
   const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다. 이 브라우저에 기억합니다.');
   const g = withTips(
     group(
@@ -982,6 +1034,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
       check('블록 건너뛰기(/) 켬', '"/"로 시작하는 블록을 실행하지 않습니다(기계의 블록 건너뛰기 스위치를 켠 것과 같음).', 'blockDelete'),
       check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고합니다.', 'checkToolNumbers'),
       check('도그레그 급속', '여러 축 급속을 축마다 같은 속도로 함께 가다 짧은 축부터 멈추는 꺾인 길로 그리고, 가장 긴 축 이동으로 시간을 셉니다.', 'dogleg'),
+      ...five.rows,
       diaNote,
       tri('G54 원점의 기계 좌표(mm)', '세 축을 모두 넣으면 G53·M91 값과 G28·G30 기준점을 실제 위치로 그립니다(없으면 공구 축만 안전 높이로 추정).', 'offsetMm'),
       tri('G28 기준점 기계 좌표(mm)', 'G54 원점의 기계 좌표와 함께 씁니다. 빈 칸은 0.', 'referenceMm'),

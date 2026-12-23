@@ -172,7 +172,7 @@ interface FlatArc {
 }
 import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
-import { DirLog } from './tooldir';
+import { DirLog, isUpright, kinDir, kinOf, type DirWhy, type NcKin } from './tooldir';
 
 /** 578차: 똑바로 선 공구와 모르는 방향(DirLog) */
 const UPRIGHT = [0, 0, 1];
@@ -347,6 +347,9 @@ export class NcEmitter {
     if (m.rapidFeedMm && m.rapidFeedMm > 0) this.rapidFeed = m.rapidFeedMm * k;
     if (m.toolChangeSec && m.toolChangeSec > 0) this.toolChangeSec = m.toolChangeSec;
     this.dogleg = !!m.dogleg;
+    // 579차: 선반의 공구 축은 Z가 아니라 셈하지 않는다
+    this.kin = this.latheMode ? null : kinOf(m.axes5);
+    this.kinCode = m.axes5 ?? '';
     if (m.limitsMm) {
       const f = (v: number | null | undefined): number | null => (v === null || v === undefined || !Number.isFinite(v) ? null : v * k);
       this.limits = { min: [0, 1, 2].map((a) => f(m.limitsMm!.min[a])), max: [0, 1, 2].map((a) => f(m.limitsMm!.max[a])) };
@@ -552,6 +555,29 @@ export class NcEmitter {
   private byDir = false;
   /** 578차: 벡터가 나오기 전에 A·B가 0도를 벗어나거나 돌아온 자리마다 [이동 번호, 줄, 0도면 1] */
   private readonly tiltLog: number[] = [];
+
+  // ── 5축 기계 구조(579차 — 고른 때만): 회전축 각 → 공구 방향 ──
+  /** 고른 구조(null = 정하지 않음 — 위의 578차 규칙 그대로) */
+  protected kin: NcKin | null = null;
+  private kinCode = '';
+  /** 공구 끝점 제어가 켜져 있는가(G43.4·G43.5·G234·TRAORI·M128) */
+  protected tcp = false;
+  /** 두 방향이 놓인 평면으로 잇는가(FUNCTION TCPM … PATHCTRL VECTOR) */
+  private tcpPlane = false;
+  /** 회전축 낱말이 기계 축의 각이 아닌가(AXIS SPAT) */
+  private tcpSpatial = false;
+  /** 기울인 작업 평면이 켜져 있는가 */
+  private inPlane = false;
+  /** 방향을 벡터로 정했는가 */
+  private byVector = false;
+  /** 프로그램 각(A·B·C)과, 지금 각을 아는 축·0도의 자리를 옮긴 축의 비트 */
+  private readonly kinAng = [0, 0, 0];
+  private kinKnown = 7;
+  private kinMoved = 0;
+  /** 지금까지 줄곧 똑바로 서 있는 동안의 각(처음 기울 때 첫 칸이 된다) */
+  private kinFlat = [0, 0, 0];
+  /** 다음 logTurn의 각 가운데 증분으로 적은 축의 비트 */
+  protected turnRel = 0;
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -1482,15 +1508,39 @@ export class NcEmitter {
     if (!(l > 0 && l < Infinity)) return false;
     const u = w.map((k) => k / l);
     this.turnLog?.push(this.mb.count, u[0]!, u[1]!, u[2]!, 3);
-    // 벡터가 나오기 전: A·B가 0도인 동안(처음 각은 0도로 본다 — 576차)은 똑바로 서 있었고, 아닌 동안은 모른다
-    if (!this.dirLog) {
-      this.dirLog = new DirLog(UPRIGHT);
-      const t = this.tiltLog;
-      for (let k = 0; k < t.length; k += 3) this.dirLog.add(t[k]!, t[k + 1]!, t[k + 2] ? UPRIGHT : NO_DIR);
+    if (this.kin) {
+      // 똑바로 선 벡터면 기우는 축은 0도이고, 아니면 각을 모른다(같은 방향에 각이 두 짝이다)
+      const up = isUpright(u);
+      this.kinKnown = up ? (this.kinKnown & 4) | 3 : 0;
+      if (up) this.kinAng[0] = this.kinAng[1] = 0;
+      this.byVector = true;
+      (this.dirLog ??= new DirLog(UPRIGHT, this.kinFlat)).add(this.mb.count, line, u);
+      return true;
     }
-    this.dirLog.add(this.mb.count, line, u);
+    this.dirsSoFar().add(this.mb.count, line, u);
     this.byDir = true;
     return true;
+  }
+
+  /** 벡터가 나오기 전: A·B가 0도인 동안(처음 각은 0도로 본다 — 576차)은 똑바로 서 있었고, 아닌 동안은 모른다 */
+  private dirsSoFar(): DirLog {
+    if (this.dirLog) return this.dirLog;
+    const d = (this.dirLog = new DirLog(UPRIGHT));
+    const t = this.tiltLog;
+    for (let k = 0; k < t.length; k += 3) d.add(t[k]!, t[k + 1]!, t[k + 2] ? UPRIGHT : NO_DIR);
+    return d;
+  }
+
+  /** 579차: 이 블록에서 공구가 기울지만 그 방향을 읽지 못한다(값이 모자란 A2= B2= C2=) — 다음 벡터나 각까지 모르는 방향이다 */
+  protected loseDir(line: number): void {
+    if (this.kin) {
+      this.kinKnown = 0;
+      this.byVector = false;
+      this.kinNote(line);
+      return;
+    }
+    this.dirsSoFar().add(this.mb.count, line, NO_DIR);
+    this.byDir = true;
   }
 
   private zeroTilt(): boolean {
@@ -1502,13 +1552,93 @@ export class NcEmitter {
     this.turnLog?.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
     // 578차: 벡터로 정한 방향 뒤에 A·B 가운데 하나라도 적으면 적지 않은 축은 0도로 본다(정한 것 — 기우는 축이 둘인 기계는 드물다). C만 돌면 기울기는 그대로다
     const tilts = v[0] !== undefined || v[1] !== undefined;
+    if (this.kin) this.kinTurn(v, line, code);
+    this.turnRel = 0;
     if (this.byDir && !code && tilts) this.turnAt[0] = this.turnAt[1] = 0;
     if (code !== 10 && code !== 52) for (let k = 0; k < 3; k++) this.turnAt[k] = v[k] ?? this.turnAt[k]!;
-    if (code) return;
+    if (code || this.kin) return;
     if (tilts) this.byDir = false;
     const up = this.byDir ? this.dirLog!.upright : this.zeroTilt();
     if (this.dirLog) this.dirLog.add(this.mb.count, line, up ? UPRIGHT : NO_DIR);
     else if (up !== !!(this.tiltLog[this.tiltLog.length - 1] ?? 1)) this.tiltLog.push(this.mb.count, line, up ? 1 : 0);
+  }
+
+  /** 579차: 기계 구조를 고른 때의 회전축 낱말(값은 logTurn과 같음). 증분은 지금 각을 아는 축만 */
+  private kinTurn(v: readonly (number | undefined)[], line: number, code: number): void {
+    for (let k = 0; k < 3; k++) {
+      const x = v[k];
+      const bit = 1 << k;
+      if (x === undefined) continue;
+      if (code === 92) {
+        // G92 C0: 공구는 그대로이고 0도의 자리만 옮긴다 — 온 바퀴를 푸는 것(C720 → C0)이 아니면 그 뒤 각으로는 방향을 셈할 수 없다
+        if (!(Math.abs(Math.sin(((x - this.kinAng[k]!) * Math.PI) / 360)) < 1e-6)) this.kinMoved |= bit;
+        this.kinAng[k] = x;
+      } else if (code === 52) this.kinMoved = x ? this.kinMoved | bit : this.kinMoved & ~bit;
+      else if (!code) {
+        const rel = this.turnRel & bit;
+        this.kinAng[k] = rel ? this.kinAng[k]! + x - this.turnAt[k]! : x;
+        if (!rel) this.kinKnown |= bit;
+        this.byVector = false;
+      }
+    }
+    this.kinNote(code ? -1 : line);
+  }
+
+  /** 579차: 지금 상태의 방향을 적는다. line = 이 블록이 도는 줄(-1 = 돌지 않고 상태만 바뀜) */
+  private kinNote(line: number): void {
+    const { outer, inner } = this.kin!;
+    if (this.byVector) return;
+    const at = this.kinAng;
+    const whole = (k: number): boolean => at[k]! % 360 === 0;
+    const both = (1 << outer) | (1 << inner);
+    const full = (this.kinKnown & both) === both;
+    let why: DirWhy = 0;
+    let ang = [NaN, NaN, NaN];
+    let v: readonly number[] = NO_DIR;
+    if (this.kinMoved || this.tcpSpatial || !whole(3 - outer - inner)) why = 3;
+    else if (full) {
+      ang = at.slice();
+      const to = kinDir(this.kin!, at);
+      why = !this.tcp ? 1 : this.tcpPlane ? 5 : 0;
+      if (this.tcp || isUpright(to)) v = to;
+    } else if (outer === 2 && this.kinKnown & (1 << inner) && whole(inner)) v = UPRIGHT;
+    else why = this.inPlane ? 2 : 4;
+    if (!this.dirLog && full && isUpright(v)) {
+      this.kinFlat = ang;
+      return;
+    }
+    (this.dirLog ??= new DirLog(UPRIGHT, this.kinFlat)).add(this.mb.count, line, v, ang, why);
+  }
+
+  /** 579차: 공구 끝점 제어를 켜고 끈다. plane = PATHCTRL VECTOR, spatial = AXIS SPAT(FUNCTION TCPM만) */
+  protected setTcp(on: boolean, plane = false, spatial = false): void {
+    if (!this.kin || (this.tcp === on && this.tcpPlane === plane && this.tcpSpatial === spatial)) return;
+    this.tcp = on;
+    this.tcpPlane = plane;
+    this.tcpSpatial = spatial;
+    this.kinNote(-1);
+  }
+
+  /**
+   * 579차: 작업 평면을 r로 기울인다(null = 끔 — G68.2·CYCLE800·PLANE). 회전축은 컨트롤러가 돌리므로 각을 다시 적을 때까지 방향을 모른다.
+   * 기울지 않은 평면(각이 모두 0)으로 돌리는 것은 공구를 똑바로 세우는 것으로 본다(정한 것 — 포스트가 프로그램 머리와 가공 사이에 흔히 적는다)
+   */
+  protected setSwivel(r: Affine | null): void {
+    if (!this.kin || (!r && !this.inPlane)) return;
+    const flat = !!r && isUpright([r[2]!, r[5]!, r[8]!]);
+    this.inPlane = !!r && !flat;
+    this.kinKnown = flat ? 3 : 0;
+    if (flat) this.kinAng[0] = this.kinAng[1] = 0;
+    this.byVector = false;
+    this.kinNote(-1);
+  }
+
+  /** 579차: 회전축 k를 컨트롤러가 셈한 각으로 돌린다(PLANE 뒤의 `L A+Q120`) */
+  protected loseTurn(k: number): void {
+    if (!this.kin) return;
+    this.kinKnown &= ~(1 << k);
+    this.byVector = false;
+    this.kinNote(-1);
   }
 
   /** 회전축 감기를 켠다(해석 시작 전에) */
@@ -2241,7 +2371,7 @@ export class NcEmitter {
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
-    if (this.dirLog) prog.dirs = this.dirLog.finish(moves.line, moves.count);
+    if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();
     const splines = this.splineTable.finish();
