@@ -8,6 +8,8 @@
  *   수가 다르면 하나는 정말 빠졌거나 더해진 것이라 고르지 않고 자리를 모두 돌려준다(`Doubt`)
  * - 값·공구·각이 다르거나 가공 사이의 급속이 다르면 옮긴 것이 아니라 살필 것이다(`Shift.bits`)
  *
+ * - 589차: 짝이 없는 파일(새로 생기거나 없어진 파일)로 옮긴 것도 — 그 파일의 절삭 모두를 한쪽만 있는 짝으로 본다(`strayOf`). 사용자가 짝을 끊은 두 파일은 서로 잇지 않는다(`LooseRow.not`)
+ *
  * 셈의 크기: 짝이 없는 절삭 걸음 수 n에 대해 O(n)(해시와 자리마다 한 번의 이어 보기), 기억은 걸음마다 35바이트쯤 — 글에서 그 줄이 차지하는 만큼이다
  */
 import {
@@ -18,6 +20,7 @@ import {
   Keys,
   ONLY,
   arcAt,
+  comparePaths,
   isHigh,
   mixHash,
   moveLength,
@@ -54,6 +57,8 @@ export interface Loose extends Pick<ComparePath, 'kind' | 'dialect' | 'units' | 
   angles: Float64Array;
   dirs: Float64Array;
   axes: number;
+  /** 589차: 저쪽 어디에도 같은 길이 없어 뺀 걸음의 수(thin) */
+  gone?: number;
 }
 
 /** 한 짝의 두 쪽(빠진 것·더해진 것). 모을 메모리가 모자랐으면 'lost' */
@@ -171,6 +176,79 @@ export function* looseOf(c: PathCompare, p: ComparePath, side: 0 | 1): Generator
   return out;
 }
 
+const NOTHING: Omit<ComparePath, 'kind' | 'dialect' | 'units'> = {
+  moves: {
+    count: 0,
+    kind: new Uint8Array(0),
+    points: new Float64Array(3),
+    line: new Uint32Array(0),
+    tool: new Int32Array(0),
+    feed: new Float32Array(0),
+    spindle: new Float32Array(0),
+    flags: new Uint16Array(0),
+    modal: new Uint16Array(0),
+    hNum: new Int16Array(0),
+    dNum: new Int16Array(0),
+    arc: new Int32Array(0),
+    wcs: new Uint8Array(0),
+  },
+  arcs: { center: new Float64Array(0), plane: new Uint8Array(0), sweep: new Float64Array(0) },
+  tools: [],
+};
+/** 589차: 짝이 없는 파일의 절삭 전부 — 아무것도 없는 프로그램과 견준 것과 같다 */
+export function* strayOf(p: ComparePath): Generator<void, Loose | null> {
+  return yield* looseOf(yield* comparePaths(p, { ...NOTHING, kind: p.kind, dialect: p.dialect, units: p.units }), p, 0);
+}
+
+/**
+ * 589차: 한쪽에 나온 길의 해시들(크기가 정해진 표 — 없는 것을 있다고 할 수는 있어도 있는 것을 없다고 하지는 않는다). 짝이 없는 파일이 많고 길 때 저쪽에 같은 길이 없는 걸음을 바로 버린다
+ */
+export class Ways {
+  private readonly bits = new Uint32Array(1 << 19);
+  any = false;
+  add(l: Loose): void {
+    this.any = true;
+    for (let i = 0; i < l.n; i++) this.bits[l.key[i * 2]! >>> 13]! |= 1 << (l.key[i * 2]! >>> 8);
+  }
+  has(key: number): boolean {
+    return !!(this.bits[key >>> 13]! & (1 << (key >>> 8)));
+  }
+}
+/** 저쪽(ways)에 같은 길이 있을 수 있는 걸음만 남긴다. 버린 것을 사이에 둔 걸음은 이어진 것으로 보지 않는다. 수는 gone에 */
+export function thin(l: Loose, ways: Ways): Loose {
+  const keep: number[] = [];
+  /** 앞 번호 → 남은 번호 */
+  const now = new Int32Array(l.n).fill(-1);
+  for (let i = 0; i < l.n; i++) if (ways.has(l.key[i * 2]!)) now[i] = keep.push(i) - 1;
+  const n = keep.length;
+  if (n === l.n) return l;
+  const from = keep.slice();
+  const more: Loose['more'] = new Map();
+  for (const [i, list] of l.more) if (now[i]! >= 0) more.set(now[i]!, list.map(([at, x]) => [at, from.push(x) - 1]));
+  const pick = <T extends Uint32Array | Int32Array | Float32Array | Uint16Array | Int16Array | Uint8Array>(a: T, of: readonly number[], wide = 1): T => {
+    const b = new (a.constructor as new (n: number) => T)(of.length * wide);
+    of.forEach((i, k) => {
+      for (let w = 0; w < wide; w++) b[k * wide + w] = a[i * wide + w]!;
+    });
+    return b;
+  };
+  const { feed, spindle, flags, hNum, dNum, wcs } = l.vals;
+  const gap = pick(l.gap, keep);
+  keep.forEach((i, k) => !(k && keep[k - 1] === i - 1) && (gap[k] = 0));
+  return {
+    ...l,
+    n,
+    key: pick(l.key, keep, 2),
+    line: pick(l.line, keep),
+    gap,
+    tool: pick(l.tool, keep),
+    vals: { feed: pick(feed, from), spindle: pick(spindle, from), flags: pick(flags, from), hNum: pick(hNum, from), dNum: pick(dNum, from), wcs: pick(wcs, from) },
+    more,
+    ...(l.turn ? { turn: pick(l.turn, keep), via: pick(l.via!, keep, 2) } : {}),
+    gone: (l.gone ?? 0) + l.n - n,
+  };
+}
+
 /** 각의 번호 → 견줄 정수들(각 셋, 또는 벡터 셋과 표지) */
 function place(l: Pick<Loose, 'angles' | 'dirs'>, id: number): number[] {
   const [t, o, fine] = id < 0 ? [l.dirs, (-1 - id) * 3, 1e4] : [l.angles, id * 3, 1e3];
@@ -209,6 +287,8 @@ export interface Found {
 export interface LooseRow {
   loose: readonly [Loose | null, Loose | null];
   folder: string;
+  /** 589차: 이 짝의 빠진 것과 잇지 않을 짝(차례 번호) — 사용자가 짝을 끊은 두 파일 */
+  not?: ReadonlySet<number>;
 }
 
 /** 한쪽을 통틀어 이은 것 */
@@ -299,6 +379,7 @@ export function* findMoved(rows: readonly LooseRow[]): Generator<void, Found | n
       }
       ids.push(id);
     }
+    unbar(rows, pools, ids as [Int32Array, Int32Array], keys.n);
     yield;
     lists = ids.map((id) => buckets(id, keys.n)) as typeof lists;
     left = [new Int32Array(keys.n), new Int32Array(keys.n)];
@@ -329,7 +410,7 @@ export function* findMoved(rows: readonly LooseRow[]): Generator<void, Found | n
   }
 
   const res: Found = { moved: [], changed: [], doubt: [], left: [0, 0] };
-  const rest = [a.n, b.n];
+  const rest = pools.map((p) => p.list.reduce((n, l) => n + (l?.gone ?? 0), p.n));
   const diffs = new Map<number, ReturnType<typeof stepBits>>();
   /** 걸음 x가 그 짝과 다른 것(이송·공구·각 …) */
   const bitsOf = (x: number, first: boolean): number => {
@@ -404,6 +485,45 @@ export function* findMoved(rows: readonly LooseRow[]): Generator<void, Found | n
   return res.moved.length + res.changed.length + res.doubt.length ? res : null;
 }
 
+/**
+ * 이을 수 있는 곳이 잇지 않기로 한 짝(LooseRow.not)뿐인 걸음을 이 단계의 셈에서 뺀다 — 나머지끼리 수가 맞으면 답은 하나다.
+ * 열쇠마다 그것이 든 짝의 수와, 그 가운데 끊은 짝의 수를 센다(끊은 짝이 없으면 아무것도 세지 않는다)
+ */
+function unbar(rows: readonly LooseRow[], pools: readonly [Pool, Pool], ids: readonly [Int32Array, Int32Array], count: number): void {
+  const not = [rows.map((r) => [...(r.not ?? [])]), rows.map((): number[] => [])] as const;
+  if (!not[0].some((l) => l.length)) return;
+  not[0].forEach((l, r) => l.forEach((t) => not[1][t]!.push(r)));
+  const seen = new Int32Array(count).fill(-1);
+  let turn = 0;
+  /** 그 짝에 든 열쇠마다 한 번씩 센다 */
+  const tally = (n: Int32Array, s: 0 | 1, r: number, by: number): void => {
+    const p = pools[s];
+    for (let x = p.at[r]!; x < p.at[r + 1]!; x++) {
+      const k = ids[s][x]!;
+      if (k < 0 || seen[k] === turn) continue;
+      seen[k] = turn;
+      n[k]! += by;
+    }
+    turn++;
+  };
+  const all = [new Int32Array(count), new Int32Array(count)] as const;
+  rows.forEach((_, r) => ([0, 1] as const).forEach((s) => tally(all[s], s, r, 1)));
+  const off: [number[], number[]] = [[], []];
+  const hit = new Int32Array(count);
+  for (const s of [0, 1] as const)
+    not[s].forEach((far, r) => {
+      if (!far.length) return;
+      const o = s ? 0 : 1;
+      for (const t of far) tally(hit, o, t, 1);
+      for (let x = pools[s].at[r]!; x < pools[s].at[r + 1]!; x++) {
+        const k = ids[s][x]!;
+        if (k >= 0 && hit[k] && hit[k] === all[o][k]) off[s].push(x);
+      }
+      for (const t of far) tally(hit, o, t, -1);
+    });
+  for (const s of [0, 1] as const) for (const x of off[s]) ids[s][x] = -1;
+}
+
 /** 달라진 값이 앞 걸음과 같은 값에서 같은 값으로인가(「F300 → F350」 한 줄로 묶는다). 회전수가 양쪽 모두 걸음마다 바뀌는 것(주속 일정 G96)과 함께 도는 각은 한 가공이다 */
 function steady(l: Loose, i: number, m: Loose, j: number, bits: number): boolean {
   if (l.more.has(i) || l.more.has(i - 1) || m.more.has(j) || m.more.has(j - 1)) return false;
@@ -435,6 +555,7 @@ function* settle([a, b]: readonly [Pool, Pool], [ia, ib]: readonly [Int32Array, 
   };
   let front: [number, number][] = [];
   const link = (x: number, y: number): void => {
+    if (rows[a.row[x]!]!.not?.has(b.row[y]!)) return;
     a.mate[x] = y;
     b.mate[y] = x;
     front.push([x, y]);

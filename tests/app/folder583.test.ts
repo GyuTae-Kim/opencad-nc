@@ -272,8 +272,8 @@ describe('583차 폴더 고르기', () => {
     // 짝의 까닭은 파일 이름과 다른 요소라 통째로 옮겨진다(한 글로 이으면 사전에 없어 한국어가 남는다)
     const why = [...body().querySelectorAll('li > span > span:last-child')].map((e) => e.textContent!).filter((t) => t.includes('바뀜'));
     expect([why, why.filter((t) => !(t in en))]).toEqual([['이름이 바뀜 — 내용이 같음', '폴더가 바뀜'], []]);
-    // 두 판의 B/main.nc는 저마다 B 폴더의 부프로그램과(A의 것이 아니라)
-    expect(fake.state.opened.slice(-6)).toEqual(['arm.nc', 'arm-r2.nc', 'main.nc + o1001.nc', 'main.nc + o1001.nc', 'lid.nc', 'lid.nc']);
+    // 두 판의 B/main.nc는 저마다 B 폴더의 부프로그램과(A의 것이 아니라). 589차: 짝이 없는 gone.nc도 읽는다(fresh.nc는 앞의 견주기에서 읽었다)
+    expect(fake.state.opened.slice(-7)).toEqual(['arm.nc', 'arm-r2.nc', 'main.nc + o1001.nc', 'main.nc + o1001.nc', 'lid.nc', 'lid.nc', 'gone.nc']);
     // 줄을 누르면 그 짝만 연다
     body().querySelectorAll<HTMLButtonElement>('.warn-item')[0]!.click();
     await until(() => app.doc!.name === 'main.nc' && status() === '차이 1곳');
@@ -475,7 +475,8 @@ describe('584차 짝 고치기', () => {
     pick('지은 짝', 'arm.nc → arm-r2.nc');
     press('짝 끊기');
     await until(() => status() === CUT);
-    expect([fake.state.opened, rowsOf('짝이 없는 파일'), document.activeElement!.textContent]).toEqual([[], ['바꾸기 전에만 arm.nc', '바뀐 뒤에만 arm-r2.nc'], '짝 끊기']);
+    // 589차: 끊은 두 파일은 다른 파일로 옮긴 가공이 있는지 보려고 읽는다
+    expect([fake.state.opened, rowsOf('짝이 없는 파일'), document.activeElement!.textContent]).toEqual([['arm.nc', 'arm-r2.nc'], ['바꾸기 전에만 arm.nc', '바뀐 뒤에만 arm-r2.nc'], '짝 끊기']);
     expect((await csv()).map((l) => l.replace(/^\uFEFF/, '').split(/[;,]/).slice(0, 3).join('|')).sort()).toEqual(['A/main.nc||같음', 'B/main.nc||다름', 'arm-r2.nc||바뀐 뒤에만', 'arm.nc||바꾸기 전에만', 'gone.nc|fresh.nc|다름', 'lid.nc|top/lid.nc|다름',
       // 586차: 고친 짝(차례는 이은 것, 끊은 것)
       'gone.nc|fresh.nc|직접 이은 짝', 'arm.nc|arm-r2.nc|직접 끊은 짝'].sort());
@@ -486,10 +487,17 @@ describe('584차 짝 고치기', () => {
     button('앞뒤 바꾸기')!.click();
     await until(() => status() === CUT && rowsOf('짝이 없는 파일')![0] === '바꾸기 전에만 arm.nc');
     // 한쪽을 다시 골라도: 그 파일이 없는 폴더면 쉬고, 다시 있으면 돌아온다
+    // 589차: 한꺼번에 담으려고 고른 짝도 경로로 맞춰 남기고, 파일이 없어진 짝만 푼다
+    pick('담을 짝', '고른 짝');
+    list('담을 짝')!.dispatchEvent(new Event('change', { bubbles: true }));
+    const ticks = (): HTMLElement[] => [...body().querySelectorAll<HTMLElement>('.group-item')].filter((e) => e.querySelector('input')!.checked);
+    for (const n of ['lid.nc', 'gone.nc']) [...body().querySelectorAll('.group-item')].find((e) => e.textContent!.startsWith(n))!.querySelector('input')!.click();
+    expect(ticks().length).toBe(2);
     const { 'fresh.nc': _f, ...less } = NEW;
     choose('바뀐 뒤 폴더 고르기', picked('v3', less));
     await until(() => status().startsWith('다른') && rowsOf('여러 프로그램 견주기')![1]!.endsWith('v3'));
     expect(rowsOf('짝이 없는 파일')).toEqual(['바꾸기 전에만 arm.nc, gone.nc', '바뀐 뒤에만 arm-r2.nc']);
+    expect([ticks().map((e) => e.querySelector('.name > span')!.textContent), $('#cmp-batch')!.textContent!.split(' · ').slice(0, 2)]).toEqual([['lid.nc → top/lid.nc'], ['담을 짝 1개', '짝이 달라져 고른 것에서 뺀 짝 1개']]);
     choose('바뀐 뒤 폴더 고르기', picked('v4', NEW));
     await until(() => status() === CUT);
     // 이은 짝도 눌러 열고, 목록으로 돌아와도 그대로다
@@ -506,7 +514,7 @@ describe('584차 짝 고치기', () => {
     fake.state.opened = [];
     press('고친 짝 모두 되돌리기');
     await until(() => status() === BASE);
-    expect([fake.state.opened, button('고친 짝 모두 되돌리기'), rowsOf('짝이 없는 파일')]).toEqual([[], undefined, ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc']]);
+    expect([fake.state.opened, button('고친 짝 모두 되돌리기'), rowsOf('짝이 없는 파일')]).toEqual([['gone.nc', 'fresh.nc'], undefined, ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc']]);
   });
 
   it('부프로그램의 짝을 끊으면 그것을 부르는 줄도 다시 견준다', async () => {

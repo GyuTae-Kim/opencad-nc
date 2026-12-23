@@ -510,8 +510,8 @@ describe('580차 폴더째 견주기(독립한 프로그램 여러 개)', () => 
       if (make) Object.defineProperty(URL, 'createObjectURL', make);
       else delete (URL as Partial<typeof URL>).createObjectURL;
     }
-    // 부프로그램은 부르는 쪽과 함께 읽고, 글이 같은 op10·op40은 읽지 않는다
-    expect(fake.state.opened).toEqual(['op20.nc', 'OP20.NC', 'op30.nc + o1001.nc', 'op30.nc + o1001.nc']);
+    // 부프로그램은 부르는 쪽과 함께 읽고, 글이 같은 op10·op40은 읽지 않는다. 짝이 없는 파일은 옮긴 가공을 찾느라 끝에 읽는다(589차)
+    expect(fake.state.opened).toEqual(['op20.nc', 'OP20.NC', 'op30.nc + o1001.nc', 'op30.nc + o1001.nc', 'old.nc', 'new.nc']);
     // 여럿이 부르는 부프로그램이 바뀌면 부르는 프로그램마다 다르다
     chooseAll(NEW.map(([n, t]) => [n, n === 'o1001.nc' ? sub(1001, 9) : t]), '바뀐 뒤 파일 고르기');
     await until(() => status().startsWith('다른 프로그램 3'));
