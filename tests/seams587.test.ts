@@ -84,6 +84,18 @@ describe('돌려 세운 자리의 이은 자리', () => {
     expect(told(files, joined(B!, ['G0 Z50.', 'G92 B90.', AT[1]!], B!, false))[1]).toBe(0);
   });
 
+  it('평면을 끄고 원점으로 곧장 물러난 뒤 다른 자세로 가면 세지 않고, 물러나기 앞에 옆으로 가거나 회전축을 돌리면 차이다', () => {
+    const { 평면: s } = STANCES;
+    for (const name of ['위', 'B', 'A', 'C']) {
+      const t = STANCES[name]!;
+      const files = [file(0, s!, true), file(1, t, true)];
+      const to = (...mid: string[]): [number, number] => told(files, joined(s!, ['G0 Z50.', ...mid, ...t.on, AT[1]!, down(t)], t, true));
+      expect([name, to('G69', ...HOME, ...s!.rest)], name).toEqual([name, [0, 1]]);
+      const bad = [to('G69', 'G0 X41. Y32.', ...HOME, ...s!.rest), to('G69', ...s!.rest, ...HOME), to('G69', ...s!.rest)];
+      expect(bad.map(([n, seams]) => [n > 0, seams]), name).toEqual([[true, 0], [true, 0], [true, 0]]);
+    }
+  });
+
   it('추정 안전 높이가 달라도 기울인 평면에 들어가는 급속은 같다', () => {
     const { 평면: s } = STANCES;
     // 앞에서 높은 구멍 하나를 뚫었으면 G28의 추정 높이가 달라진다. 구멍을 빼도 그 뒤의 평면은 그대로다

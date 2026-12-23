@@ -845,7 +845,9 @@ function gapOf(c: ComparePath, u: Steps, i0: number, i1: number, tol: number, an
     if (h0 || h1) home = true;
     if (h0 && h1 && aside > tol) far = true;
     if (!key) {
-      if (!h0 || !h1 || (f[x0]! & TURNED) === FLAG_TOOL_TILT) loose = true;
+      // 평면을 끄고(G69) 회전축을 되돌리기 앞에 Z만 기계 원점 쪽으로 물러나는 것은 공구가 선 쪽으로 곧장 빠지는 것이다(테이블이 도는 기계의 공구는 늘 기계 Z로 선다)
+      const away = !h0 && h1 && aside <= tol && x1 < (spin[0] ?? Infinity) && (f[x0]! & TURNED) === TURNED;
+      if (!away && (!h0 || !h1 || (f[x0]! & TURNED) === FLAG_TOOL_TILT)) loose = true;
       continue;
     }
     let r = by.get(key);
