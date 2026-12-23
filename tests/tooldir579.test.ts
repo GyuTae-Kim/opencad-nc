@@ -8,7 +8,8 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { defaultSettings, parseSettings, settingsNeedReparse, settingsOpenOptions } from '../src/app/settings';
 import { loadNcFile } from '../src/index';
-import { simBlocker, skippedCuts } from '../src/sim/setup';
+import { faceMoves } from '../src/sim/face';
+import { simBlocker } from '../src/sim/setup';
 import { dirAt, kinDir, kinOf, tiltOf, tiltedCuts } from '../src/tooldir';
 
 const view = (name: string, text: string, axes5?: string): NcPayload => parseForView(name, new TextEncoder().encode(text), axes5 ? { machine: { axes5 } } : {}).nc!;
@@ -308,7 +309,7 @@ describe('화면과 설정', () => {
     expect(loadNcFile('a.nc', text).scene.lines.some((x) => x.id === 'tool-dir')).toBe(false);
     const nc = view('a.nc', text, 'table-AC');
     const why = (n: NcPayload, t: string): ReturnType<typeof simBlocker> => simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: true, text: t, hasCut: true, dirs: n.dirs!, moves: n.moves });
-    expect([why(nc, text), skippedCuts(nc.moves)]).toEqual([null, { count: 2, move: to(nc, 60), line: 8 }]);
+    expect([why(nc, text), faceMoves(nc.moves, nc.faces!, 0).skip]).toEqual([null, { count: 2, move: to(nc, 60), line: 8 }]);
     const only = FAN('G43.4 H1 Z5.', 'G1 X60. A45. F500', 'Y60. C90.');
     expect(why(view('a.nc', only, 'table-AC'), only)).toEqual({ code: 'rotary', line: 7, tilted: 2 });
   });

@@ -443,6 +443,8 @@ export interface NcProgram {
    * 기울인 작업 평면에 공구를 맞췄을 때만(580차 — G53.1·CYCLE800·PLANE … TURN)
    */
   dirs?: NcDirs;
+  /** 582차: 이동마다의 면(faces.ts) — 공구가 기울거나 좌표가 공작물의 것이 아닌 이동이 하나라도 있을 때만 */
+  faces?: NcFaces;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
@@ -465,6 +467,27 @@ export interface NcDirs {
   ang?: Float64Array;
   /** 구조를 골랐거나 기울인 작업 평면에 공구를 맞춘 때만(580차) — 기록마다의 상태(tooldir.ts DirWhy) */
   why?: Uint8Array;
+}
+
+/** 582차: 이동 → 면. move[i] 이상 move[i+1] 미만인 이동의 면이 face[i]다(0 = 똑바로 선 면, -1 = 어느 면도 아님 — 회전축과 함께 도는 이동, 방향이나 출발점을 모르는 이동) */
+export interface NcFaces {
+  move: Int32Array;
+  face: Int32Array;
+  list: NcFace[];
+}
+
+/** 582차: 공구가 한 방향으로 선 면 */
+export interface NcFace {
+  /** 공구 방향(화면 좌표, 공구 끝 → 자루, 길이 1). 회전축만 돌린 면은 좌표가 따라 돌지 않아 0, 0, 1이다 */
+  dir: number[];
+  /** 회전축을 돌려 세운 면의 각 A·B·C(도, 0 이상 360 미만) */
+  turn?: number[];
+  /** 작업 좌표계 번호(NcMoves.wcs와 같음). 똑바로 선 면은 나누지 않아 -1 */
+  wcs: number;
+  /** 화면 ← 면 변환(affine.ts 꼴 12개). 없으면 적힌 좌표가 그대로 면의 좌표다 */
+  frame?: number[];
+  /** 이 면에 쓴 원점들 가운데 가장 높은 것의 면 좌표 Z(첫 원점이 0) */
+  top: number;
 }
 
 /** 경고 하나: 글(줄 번호 없이)·첫 줄(0부터, -1 = 줄 없음)·횟수·난 줄들(처음 난 차례) */
@@ -852,48 +875,6 @@ export function moveStart(m: NcMoves, i: number): [number, number, number] {
 export function moveEnd(m: NcMoves, i: number): [number, number, number] {
   const k = (i + 1) * 3;
   return [m.points[k]!, m.points[k + 1]!, m.points[k + 2]!];
-}
-
-/**
- * 호 이동 위의 점을 out에 쌓는다(시작점 제외, 끝점 포함). 각도 허용치 maxAngle(라디안)로 나눈다.
- * 반지름이 시작·끝에서 조금 다르면 그 사이를 고르게 바꾼다(나선·오차 흡수).
- */
-export function arcPoints(
-  s: ArrayLike<number>,
-  e: ArrayLike<number>,
-  center: ArrayLike<number>,
-  plane: number,
-  sweep: number,
-  maxAngle: number,
-  out: number[],
-  maxSegments = 4096,
-): number {
-  const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
-  const u0 = s[a0]! - center[a0]!;
-  const v0 = s[a1]! - center[a1]!;
-  const u1 = e[a0]! - center[a0]!;
-  const v1 = e[a1]! - center[a1]!;
-  const r0 = Math.hypot(u0, v0);
-  const r1 = Math.hypot(u1, v1);
-  const t0 = Math.atan2(v0, u0);
-  const n = Math.max(1, Math.min(maxSegments, Math.ceil(Math.abs(sweep) / Math.max(1e-4, maxAngle) - 1e-9)));
-  const l0 = s[a2]!;
-  const dl = e[a2]! - l0;
-  const p = [0, 0, 0];
-  for (let k = 1; k <= n; k++) {
-    if (k === n) {
-      out.push(e[0]!, e[1]!, e[2]!);
-      break;
-    }
-    const f = k / n;
-    const t = t0 + sweep * f;
-    const r = r0 + (r1 - r0) * f;
-    p[a0] = center[a0]! + r * Math.cos(t);
-    p[a1] = center[a1]! + r * Math.sin(t);
-    p[a2] = l0 + dl * f;
-    out.push(p[0]!, p[1]!, p[2]!);
-  }
-  return n;
 }
 
 /** 호 길이(나선 포함) */

@@ -1790,19 +1790,20 @@ describe('깎기 탭', () => {
     vi.mocked(toast).mockClear();
     await api.setSim(true);
     await until(settled);
-    const line = '공구가 기울었거나 방향·자리를 모르는 절삭 이동 2개는 깎지 않았습니다.';
-    expect(vi.mocked(toast).mock.calls.map(([m]) => toastText(m))).toEqual([line]);
+    // 582차: 기운 구간도 한 면이라 고른 면(똑바로 선 면)을 말하고, 다른 면의 이동 수는 깎기 탭에
+    const line = '고른 면 하나만 깎은 모양입니다.';
+    expect(vi.mocked(toast).mock.calls.map(([m]) => toastText(m))).toEqual(['고른 면 하나만 깎은 모양입니다: 똑바로 선 면']);
     expect([api.state.sim!.blocked, api.state.sim!.skipped, api.state.sim!.rapidEvents > 0, simMeshes().length > 0]).toEqual([null, 2, true, true]);
     const body = root.querySelector('.panel-body')!;
     await until(() => body.textContent!.includes('확실하지 않은 닿음'));
     const p = body.querySelector('.sim-block')!;
-    expect(p.textContent).toBe(`${line} 15번 줄`);
+    expect(p.textContent).toBe(`${line} 4번 줄 다른 면의 절삭 이동 2개는 깎지 않았습니다.`);
     expect(body.textContent).not.toContain('시뮬레이션하지 않음');
     const list = (title: string): string[] => [...[...body.querySelectorAll('.prop-group')].find((g) => g.querySelector('h3')!.textContent!.startsWith(title))!.querySelectorAll('.warn-item')].map((b) => `${b.querySelector('.ln')!.textContent} ${b.querySelector('.msg')!.textContent!.split(' ')[0]}`);
     // 앞의 급속은 확실하고(9·10번 줄), 기운 구간 뒤의 급속은 확실하지 않다(21·22번 줄)
     expect([list('급속 이동이 소재를 지남 2곳'), list('확실하지 않은 닿음 2곳')]).toEqual([['9번 줄 깊이', '10번 줄 깊이'], ['21번 줄 급속', '22번 줄 급속']]);
     p.querySelector('button')!.click();
-    expect(api.state.selLine).toBe(14);
+    expect(api.state.selLine).toBe(3);
     // 깎기를 끄면 줄은 남고 목록은 없다. 기운 구간이 없는 문서에서는 둘 다 없다
     await api.setSim(false);
     await until(() => !body.textContent!.includes('확실하지 않은 닿음'));
@@ -1812,6 +1813,84 @@ describe('깎기 탭', () => {
     await api.setSim(true);
     await until(settled);
     expect([api.state.sim!.skipped, body.querySelector('.sim-block'), vi.mocked(toast).mock.calls.length]).toEqual([0, null, 0]);
+  });
+
+  /**
+   * 582차: 면(공구 방향)을 골라 그 면만 깎는다. 같은 포켓을 똑바로 선 면·30° 평면·B90에 적은 프로그램이라 어느 면을 골라도 소재 상자(면의 좌표)는 같고,
+   * 그물과 자루 핀에는 그 면을 공작물 자리로 돌려 놓는 행렬이 붙는다(회전축만 돌린 면은 적힌 X·Y·Z 그대로라 없다)
+   */
+  it('582차: 깎을 면을 고르면 그 면의 이동만 처음부터 다시 깎고, 고른 면 하나라는 말과 다른 면의 이동 수를 늘 보인다. 소재 상자는 면마다 따로다', async () => {
+    const { app, root } = makeApp();
+    const pocket = 'G0 X0 Y0 Z50\nG0 Z2\nG1 Z-3 F100\nG1 X40\nG1 Y20\nG0 Z50\n';
+    const text = `G21 G90\nT1 M6 (D10)\n${pocket}G68.2 X100 Y0 Z0 I0 J30 K0\nG53.1\n${pocket}G1 X10 F100\nG69\nG0 A0 B0 C0\nG0 Z50\nG0 B90\n${pocket}G1 X50 B80\nM30\n`;
+    await open(app, 't.nc', text);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await api.setSim(true);
+    await until(settled);
+    const body = root.querySelector('.panel-body')!;
+    const pick = (): HTMLSelectElement => body.querySelector('select[aria-label="깎을 면"]')!;
+    const stock = (): string[] => ['X 범위 — 최소', 'X 범위 — 최대', 'Y 범위 — 최소', 'Y 범위 — 최대', 'Z 범위(바닥 ~ 윗면) — 최대'].map((l) => [...body.querySelectorAll('input')].find((i) => i.getAttribute('aria-label') === l)!.value);
+    const matrices = (): (number[] | null)[] =>
+      (FakeViewer().scene as unknown as { meshes: { id: string }[] }).meshes
+        .filter((m) => m.id.startsWith('sim-'))
+        .map((m) => (m as { matrix?: Float64Array }).matrix ?? null)
+        .map((m) => m && Array.from(m, (v) => Math.round(v * 1e6) / 1e6 + 0));
+    expect([...pick().options].map((o) => o.textContent)).toEqual(['똑바로 선 면 · 절삭 이동 3개 · 5번 줄', '공구 기움 30° (0, -0.5, 0.866) · 절삭 이동 4개 · 13번 줄', '회전축 B90° · 절삭 이동 3개 · 24번 줄']);
+    expect(body.querySelector('.sim-block')!.textContent).toBe('고른 면 하나만 깎은 모양입니다. 5번 줄 다른 면의 절삭 이동 7개는 깎지 않았습니다.');
+    expect(body.textContent).toContain('어느 면에도 넣지 못한 절삭 이동 1개도 깎지 않았습니다.');
+    expect([api.state.sim!.faces!.at, api.state.sim!.skipped, new Set(matrices())]).toEqual(['up', 8, new Set([null])]);
+    const own = stock().slice(4);
+
+    // 30° 평면: 소재 상자는 그 면의 좌표, 그물은 손셈한 자리(원점 100, 0, 0 · X 둘레 30°)
+    const go = async (k: number): Promise<void> => {
+      const inits = FakeWorker.inits.length;
+      pick().value = pick().options[k]!.value;
+      pick().dispatchEvent(new Event('change'));
+      expect(FakeWorker.inits.length).toBe(inits + 1);
+      await until(() => settled() && matrices().every((x) => (k === 1) === !!x));
+    };
+    await go(1);
+    const [c, s] = [Math.sqrt(3) / 2, 0.5];
+    const m = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 100, 0, 0, 1].map((v) => Math.round(v * 1e6) / 1e6 + 0);
+    expect(matrices().length).toBeGreaterThan(1);
+    for (const x of matrices()) expect(x).toEqual(m);
+    const box = stock();
+    expect([box[4], Number(box[0]) < 0 && Number(box[1]) > 40 && Number(box[1]) < 60]).toEqual([own[0], true]);
+    expect(FakeWorker.inits.at(-1)!.moves.back).toHaveLength(12);
+    expect([api.state.sim!.skipped, pick().selectedIndex, body.textContent!.includes('소재 상자의 X·Y·Z는 고른 면의 좌표입니다')]).toEqual([7, 1, true]);
+    expect(body.querySelector('.sim-block')!.textContent).toBe('고른 면 하나만 깎은 모양입니다. 13번 줄 다른 면의 절삭 이동 6개는 깎지 않았습니다.');
+
+    // 이 면에 직접 넣은 상자는 이 면의 것이다
+    const x0 = body.querySelector<HTMLInputElement>('input[aria-label="X 범위 — 최소"]')!;
+    x0.value = '-33.5';
+    x0.dispatchEvent(new Event('change'));
+    await until(settled);
+    await go(2);
+    // B90의 상자는 30° 면과 같은 이동(뒤의 X10 말고)이라 같다. 그물은 적힌 X·Y·Z 그대로
+    expect([stock(), new Set(matrices())]).toEqual([box, new Set([null])]);
+    expect(body.textContent).toContain('회전축을 돌린 면은 적힌 X·Y·Z 그대로 그립니다');
+    await go(1);
+    expect(stock()).toEqual(['-33.5', ...box.slice(1)]);
+
+    // 저장할 때도 고른 면 하나라고 말한다
+    vi.mocked(toast).mockClear();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const made = [URL.createObjectURL, URL.revokeObjectURL];
+    Object.assign(URL, { createObjectURL: () => 'blob:x/1', revokeObjectURL: () => {} });
+    try {
+      [...body.querySelectorAll('button')].find((b) => b.textContent === '깎은 모양 STL로 저장')!.click();
+      await until(() => vi.mocked(toast).mock.calls.some(([t]) => String(toastText(t)).startsWith('저장한 STL은 고른 면 하나만 깎은 모양입니다.')));
+    } finally {
+      click.mockRestore();
+      Object.assign(URL, { createObjectURL: made[0], revokeObjectURL: made[1] });
+    }
+
+    // 다른 문서를 열면 처음 고르는 면으로 돌아온다
+    await open(app, 'b.nc', text);
+    await until(settled);
+    expect([api.state.sim!.faces!.at, FakeWorker.inits.at(-1)!.moves.back]).toEqual(['up', undefined]);
   });
 
   /**
@@ -2443,8 +2522,20 @@ describe('장면 합치기·번역', () => {
       '깎은 가공 수',
       '모든 가공',
       '깎기 전',
+      // 582차 면 하나만 깎기
+      '깎을 면',
+      '똑바로 선 면',
+      '고른 면 하나만 깎은 모양입니다.',
+      '면마다 공구가 그 면에 수직이라고 보고 셈합니다. 여러 면에서 깎은 모양을 합치지 않아 다른 면에서 깎인 자리에도 소재가 남아 보입니다.',
+      '회전축을 돌린 면은 적힌 X·Y·Z 그대로 그립니다(테이블이 도는 기계).',
+      '소재 상자의 X·Y·Z는 고른 면의 좌표입니다(Z가 공구 쪽).',
+      '저장한 STL은 고른 면 하나만 깎은 모양입니다. 깎지 않은 이동의 자리에는 소재가 남아 있습니다.',
     ];
     const samples = [
+      '다른 면의 절삭 이동 1,203개는 깎지 않았습니다.',
+      '어느 면에도 넣지 못한 절삭 이동 3개도 깎지 않았습니다. 회전축과 함께 도는 이동, 방향을 모르는 이동, 면이 바뀐 뒤 출발점을 모르는 이동입니다.',
+      '절삭이 적은 면 12개는 목록에 넣지 않았습니다.',
+      '고른 면의 이동을 끝까지 깎았습니다 · 0.07초',
       '소재 계산 중 45%',
       '계산하는 중… 12%',
       '전체 프로그램을 깎았습니다 · 0.07초',
@@ -2486,12 +2577,23 @@ describe('장면 합치기·번역', () => {
       '가공 3 / 12개까지 깎았습니다 · 0.01초',
       '가공 0 / 2개까지 깎았습니다 · 0초',
     ];
+    const faces = [
+      '똑바로 선 면 · 절삭 이동 3개 · 5번 줄',
+      '회전축 A30° B-90° · 절삭 이동 1,203개 · 1,008번 줄',
+      '공구 기움 30° (0, -0.5, 0.866) · G55 · 절삭 이동 3개 · 5번 줄',
+      '회전축 B90° · G54.1 P3 · 절삭 이동 3개 · 5번 줄',
+      '고른 면 하나만 깎은 모양입니다: 똑바로 선 면',
+      '고른 면 하나만 깎은 모양입니다: 회전축 B90° · G55',
+      '고른 면 하나만 깎은 모양입니다: 공구 기움 30° (0, -0.5, 0.866) · G55',
+    ];
     for (const lang of ['en', 'ja', 'zh-CN', 'de']) {
       for (const t of texts) {
         expect(catalogs[lang]?.[t], `${lang}: ${t}`).toBeTruthy();
         expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
       }
       for (const t of samples) expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
+      // 틀이 잡은 면 이름까지(uiText)
+      for (const t of faces) expect(translate(t, lang, true), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     }
   });
 });

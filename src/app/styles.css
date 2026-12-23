@@ -1470,13 +1470,14 @@ table.grid button.linkish {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* 582차: 바탕은 탭 줄과 같은 색을 칠한다(투명이면 안 된다) — 견주기를 켜 탭이 다섯이 되면 앞 탭들이 옮겨지는데, 글꼴 높이보다 1px 솟은 일본어 글자의 윗줄이 옛 자리에 점으로 남았다 */
 .panel-tab {
   flex: none;
   min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-bottom: 2px solid transparent;
-  background: transparent;
+  background: var(--bg-toolbar);
   color: var(--text-dim);
   cursor: pointer;
   white-space: nowrap;

@@ -20,6 +20,7 @@
  * 회전축 감기(rotary — A·B·C를 축 둘레로 감아 공구 끝 경로).
  */
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
+import { arcPoints } from './bounds';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip } from './emitter';
 import {
@@ -35,7 +36,6 @@ import {
   MOVE_FEED,
   MOVE_RAPID,
   PLANE_AXES,
-  arcPoints,
   fanucTip,
   toolInfoFromComment,
   type NcDialect,
@@ -1598,6 +1598,7 @@ export class Runner extends NcEmitter {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
     this.dialect = dialect;
+    this.tiltView(null, null, this.off);
     // Okuma OSP: 시스템 변수·NLAP 등은 읽지 않으므로 띠와 경고로 알린다(G15 H는 작업 좌표계로, 530차: CALL O… Q…·RTS는 부프로그램 부르기로,
     // 532차: VC·지역 변수, CALL의 인수, IF [조건] N…·GOTO N…은 읽음, 533차: MODIN·MODOUT과 작업 원점 VZOFX·VZOFY·VZOFZ도 읽음)
     if ((dialect === 'fanuc' || dialect === 'iso') && src.lineCount > 0 && looksOkuma(head())) {
@@ -1941,6 +1942,11 @@ export class Runner extends NcEmitter {
     if (idx === this.baseIdx() && this.mb.count > 0 && deg !== (at[k]! || 0)) this.w.add(`${this.wcsLabel(idx)} 오프셋 값이 첫 이동 뒤에 바뀜 — 바뀐 몫만큼 옮기지 않고 그림`, line);
     at[k] = deg;
     this.wcsAng.set(idx, at);
+  }
+
+  /** 582차: 이 블록에 절대값으로 적은 X·Y·Z의 비트 */
+  private setAxes(blk: Block): number {
+    return (blk.has[LX] && !this.incAxis(blk, 0) ? 1 : 0) | (blk.has[LY] && !this.incAxis(blk, 1) ? 2 : 0) | (blk.has[LZ] && !this.incAxis(blk, 2) ? 4 : 0);
   }
 
   protected progCoord(a: number): number {
@@ -3069,12 +3075,14 @@ export class Runner extends NcEmitter {
       // 571차: 회전축만 적은 블록도 구멍이다(감는 동안 — Fanuc 계열은 축 낱말이 하나라도 있으면 뚫는다, 검색 요지). LinuxCNC·Mach3은 사이클 중 회전축을 받지 않아 전과 같다
       const turn = !!this.angTo && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
       if (axisGiven || blk.has[LR] || cycleG > 0 || turn) {
+        this.axSet |= this.setAxes(blk) & 3;
         if (!this.doCycle(blk, line) || !(axisGiven || turn)) callG66 = false;
       } else callG66 = false;
     } else if (axisGiven && machine && !this.g53Sure(blk)) {
       this.g53Unsure(blk, line);
     } else if (axisGiven) {
       if (machine && this.motion > 10) this.w.add('G53과 원호는 함께 쓸 수 없음', line);
+      this.axSet |= this.setAxes(blk);
       const t = this.targets(blk, machine);
       const x = t[0]!;
       const y = t[1]!;
@@ -3337,6 +3345,7 @@ export class Runner extends NcEmitter {
     if (this.baseWcs < 0) this.baseWcs = this.placed && this.dialect !== 'siemens' ? this.wcs : idx;
     if (idx !== this.wcs || this.baseWcs === idx) this.noteWcs(idx, line);
     const rotChanged = (this.wcsRot.get(this.wcs) ?? 0) !== (this.wcsRot.get(idx) ?? 0);
+    if (idx !== this.wcs) this.wcsTurned();
     this.wcs = idx;
     this.updateOff();
     if (rotChanged) this.rebuildXf();

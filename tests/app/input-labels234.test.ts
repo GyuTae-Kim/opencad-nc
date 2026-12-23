@@ -126,6 +126,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#22 고침 — 소재 범위 최소·최대(줄 이름, 단위 줄)'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#23 통과 — 설정 줄 이름'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#24 통과 — 설정 줄 이름'],
+  ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#24 통과 — 582차 줄 이름(고를 것마다 면 이름·이동 수·줄)'],
   ['src/app/sim.ts', "...label('종류')", 1, '#25 통과 — 공구 표 머리 「종류」'],
   ['src/app/sim.ts', "...label('지름')", 1, '#26 통과 — 공구 표 머리 「지름(mm)」'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#27 통과 — 공구 표 머리 「모서리 R · 끝 각」(길이는 옆 열 단위, 각은 늘 도)'],
@@ -289,7 +290,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(33);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(34);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

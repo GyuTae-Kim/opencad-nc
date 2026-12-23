@@ -183,8 +183,12 @@ interface StockStl {
  * 관통한 곳(세 마디가 모두 바닥 높이)이 없는 조각은 가장자리 마디 고리의 부채꼴, 있으면 남은 윗면 삼각형을 바닥에 비춘 것. 두께 없는 곳(관통·판 밖)은 뺀다.
  * 좌표는 장면 좌표. STL은 32비트 수라 축마다 소재가 원점에서 1 km보다 멀면 1,000의 배수를 빼고 알린다(STEP 뷰어 515차 farShift와 같은 규칙)
  */
-export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string): StockStl {
+export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string, face = false): StockStl {
   const org = walls.origin ?? [0, 0, 0];
+  const M = walls.matrix;
+  /** 582차: 고른 면의 좌표 → 장면 좌표(원점에서 뺀 자리·방향은 돌리기만) */
+  const turn = (x: number, y: number, z: number): number[] => (M ? [0, 1, 2].map((k) => M[k]! * x + M[4 + k]! * y + M[8 + k]! * z) : [x, y, z]);
+  const base = turn(org[0]!, org[1]!, org[2]!).map((v, k) => v + (M ? M[12 + k]! : 0));
   const w = walls.positions;
   const low = w[2]!;
   const floor = low + 3e-7 * (Math.abs(org[2]!) + Math.abs(low));
@@ -192,10 +196,13 @@ export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string)
   const zOf = (z: number): number => (z <= floor ? low : z);
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < w.length; i++) {
-    const v = w[i]! + org[i % 3]!;
-    if (v < lo[i % 3]!) lo[i % 3] = v;
-    if (v > hi[i % 3]!) hi[i % 3] = v;
+  for (let i = 0; i < w.length; i += 3) {
+    const q = turn(w[i]!, w[i + 1]!, w[i + 2]!);
+    for (let a = 0; a < 3; a++) {
+      const v = q[a]! + base[a]!;
+      if (v < lo[a]!) lo[a] = v;
+      if (v > hi[a]!) hi[a] = v;
+    }
   }
   const far = units === 'inch' ? 1e6 / 25.4 : 1e6;
   const shift = lo.map((v, a) => (v > far || hi[a]! < -far ? Math.floor(v / 1000) * 1000 : 0));
@@ -250,12 +257,15 @@ export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string)
   each(() => triangles++);
   const data = new ArrayBuffer(84 + triangles * 50);
   const dv = new DataView(data);
-  new Uint8Array(data).set(new TextEncoder().encode(`OpenCAD NC viewer - stock (${unitLabel(units as NcDoc['scene']['units'])})`));
+  new Uint8Array(data).set(new TextEncoder().encode(`OpenCAD NC viewer - stock${face ? ', one face only' : ''} (${unitLabel(units as NcDoc['scene']['units'])})`));
   dv.setUint32(80, triangles, true);
-  const [ox, oy, oz] = [org[0]! - shift[0]!, org[1]! - shift[1]!, org[2]! - shift[2]!];
+  const [ox, oy, oz] = [base[0]! - shift[0]!, base[1]! - shift[1]!, base[2]! - shift[2]!];
   let off = 84;
   let six = 0;
-  each((ax, ay, az, bx, by, bz, cx, cy, cz) => {
+  each((...p) => {
+    const [ax, ay, az] = turn(p[0], p[1], p[2]) as [number, number, number];
+    const [bx, by, bz] = turn(p[3], p[4], p[5]) as [number, number, number];
+    const [cx, cy, cz] = turn(p[6], p[7], p[8]) as [number, number, number];
     const [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
     const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     six += ax * n[0]! + ay * n[1]! + az * n[2]!;
@@ -269,11 +279,12 @@ export function stockStl(tiles: readonly Mesh3d[], walls: Mesh3d, units: string)
   return { data, triangles, volume: six / 6, shift };
 }
 
-export function saveStock(d: NcDoc, tiles: readonly Mesh3d[], walls: Mesh3d): void {
+export function saveStock(d: NcDoc, tiles: readonly Mesh3d[], walls: Mesh3d, face = false): void {
   attempt(() => {
-    const s = stockStl(tiles, walls, d.scene.units);
+    const s = stockStl(tiles, walls, d.scene.units, face);
     const u = unitLabel(d.scene.units);
     download(new Blob([s.data], { type: 'model/stl' }), d.name, '-stock.stl', 'stl', `깎은 모양을 STL로 저장했습니다(삼각형 ${fmtInt(s.triangles)}개 · 부피 ${fmtNum(s.volume, 1)} ${u}³).`);
+    if (face) toast('저장한 STL은 고른 면 하나만 깎은 모양입니다. 깎지 않은 이동의 자리에는 소재가 남아 있습니다.', 'info', 10_000);
     if (s.shift.some((v) => v))
       toast(`원점에서 먼 소재라 STL은 원점 가까이로 옮겨 담았습니다(X ${fmtInt(0 - s.shift[0]!)} · Y ${fmtInt(0 - s.shift[1]!)} · Z ${fmtInt(0 - s.shift[2]!)}만큼).`, 'info', 10_000);
   });

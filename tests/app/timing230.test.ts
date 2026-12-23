@@ -50,7 +50,7 @@ const SITES: readonly Site[] = [
   { row: '④-2', file: 'src/app/share-file.ts', call: 'toast', n: 3, what: '공유용 HTML 저장 안내·실패 오류(나: 멈춤·같은 단추 다시), 561차: 해석 설정이 담기지 않음을 덧붙인 안내(10초 — 긴 글이라 길게, 같은 멈춤)', judge: '지킴' },
   { row: '④-2', file: 'src/app/share-file.ts', call: 'setTimeout', n: 1, what: '내려받기 주소 거두기(그림 저장과 같은 4초)', judge: '셈 밖' },
   // 574차: 표 CSV·깎은 모양 STL — 저장함 안내(4초)·iframe 안내(긴 글이라 10초)·만들지 못한 오류(기본 시간)·먼 소재를 옮겨 담음(10초), 알림 상자라 멈춤 도우미로 닫는다(같은 단추를 다시 누르면 다시)
-  { row: '574', file: 'src/app/export-data.ts', call: 'toast', n: 4, what: '표·STL 저장 안내·실패 오류·먼 소재 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
+  { row: '574', file: 'src/app/export-data.ts', call: 'toast', n: 5, what: '표·STL 저장 안내·실패 오류·먼 소재 안내·582차 고른 면 하나만 깎은 STL이라는 안내(깎기 탭 줄에도)(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '574', file: 'src/app/export-data.ts', call: 'setTimeout', n: 1, what: '내려받기 주소 거두기(그림 저장과 같은 4초)', judge: '셈 밖' },
   // 575차: 견주기 — 다른 탭을 보는 동안 끝난 결과 안내(6초, 「견주기」 단추 — 같은 글이 견주기 탭에 남음)·읽지 못한 오류(8초 — 탭에도 남음), 알림 상자라 멈춤 도우미로 닫는다
   { row: '575', file: 'src/app/compare-ui.ts', call: 'toast', n: 2, what: '견주기 결과·읽지 못함(탭이 안 보일 때 — 탭에 같은 글, 나: 멈춤)', judge: '지킴' },

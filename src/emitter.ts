@@ -31,7 +31,6 @@ import {
   PLANE_AXES,
   bentArcOf,
   arcLength,
-  arcPoints,
   toolInfoFromComment,
   type NcBentArcs,
   type NcCompRun,
@@ -44,7 +43,8 @@ import {
   type NcRotaryOptions,
   type NcTool,
 } from './model';
-import { arcExtend, boxOf, emptyBox, extendBox } from './bounds';
+import { arcExtend, arcPoints, boxOf, emptyBox, extendBox } from './bounds';
+import { AXES_FRAME, AXES_RAW, AXES_TIP, FaceLog, STAND_DIR, STAND_LOST, STAND_TURN, STAND_UP, UP_STANCE, faceFrame, sameStand, wholeTurn, type Stance } from './faces';
 
 /** 쌓는 중인 스플라인 곡선: 첫 이동 번호, 지금까지 쌓은 조각 끝 매개변수(첫 값 = 곡선 시작), 조각을 그대로 쌓지 못했는지 */
 export interface SplineRec {
@@ -173,6 +173,8 @@ import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
 import { DirLog, isUpright, kinDir, kinOf, planeNormal, sameDir, type DirWhy, type NcKin } from './tooldir';
 
+const UNIT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
 /** 578차: 똑바로 선 공구와 모르는 방향(DirLog) */
 const UPRIGHT = [0, 0, 1];
 const NO_DIR = [0, 0, 0];
@@ -272,9 +274,16 @@ export class NcEmitter {
     else if (z1 < cut || (across && z0 < cut)) this.sideRapid.push(id, z0, z1, across ? 1 : 0, line);
   }
 
-  /** 572차: 좌표 변환이 바뀔 때 해석기가 부른다 — inv = 화면(off만큼 뺀) → 프로그램 좌표(Z에서 z만큼 뺀다). 공구 축(Z)이 화면 Z에서 벗어나면 그 평면의 높이로 급속을 본다 */
-  protected tiltView(m: Affine | null, inv: Affine | null, off: ArrayLike<number> = ZERO3, z = 0): void {
+  /** 572차: 좌표 변환이 바뀔 때 해석기가 부른다 — inv = 화면(off만큼 뺀) → 프로그램 좌표(원점은 at). 공구 축(Z)이 화면 Z에서 벗어나면 그 평면의 높이로 급속을 본다 */
+  protected tiltView(m: Affine | null, inv: Affine | null, off: ArrayLike<number> = ZERO3, at: ArrayLike<number> = ZERO3): void {
     this.tiltZ = null;
+    const o = this.view.m;
+    if ((this.faceLog || this.axSet !== 7) && [0, 1, 2, 3, 4, 5, 6, 7, 8].some((k) => Math.abs((m ?? UNIT3)[k]! - (o ?? UNIT3)[k]!) > 1e-9)) {
+      if (this.faceLog) this.faceLog.turned();
+      else this.axSet = 0;
+    }
+    this.view = { m, off, at };
+    this.viewVer++;
     // 581차: Z를 뒤집는 회전(ROT X180)도 기운 것이다. 거울(MIRROR Z)은 공구가 그대로 서 있다
     const tilt = !!m && (!affinePlane(m, 0).keeps || planeNormal(m)[2]! < 0);
     if (tilt !== this.frameTilt) {
@@ -282,7 +291,7 @@ export class NcEmitter {
       this.setPose();
     }
     if (!m || !inv || affinePlane(m, 0).keeps) return;
-    this.tiltZ = [inv[6]!, inv[7]!, inv[8]!, inv[11]! - inv[6]! * off[0]! - inv[7]! * off[1]! - inv[8]! * off[2]! - z];
+    this.tiltZ = [inv[6]!, inv[7]!, inv[8]!, inv[11]! - inv[6]! * off[0]! - inv[7]! * off[1]! - inv[8]! * off[2]! - at[2]!];
     this.tiltId = this.sideId(Array.from(m, (v) => v.toFixed(6)).join());
   }
 
@@ -355,6 +364,8 @@ export class NcEmitter {
     // 579차: 선반의 공구 축은 Z가 아니라 셈하지 않는다
     this.kin = this.latheMode ? null : kinOf(m.axes5);
     this.kinCode = m.axes5 ?? '';
+    const head = /^(?:head-([ABC])([ABC])|mixed-([ABC]))/.exec(this.kinCode);
+    this.headAxes = head ? head.slice(1).reduce((b, c) => (c ? b | (1 << 'ABC'.indexOf(c)) : b), 0) : 0;
     if (m.limitsMm) {
       const f = (v: number | null | undefined): number | null => (v === null || v === undefined || !Number.isFinite(v) ? null : v * k);
       this.limits = { min: [0, 1, 2].map((a) => f(m.limitsMm!.min[a])), max: [0, 1, 2].map((a) => f(m.limitsMm!.max[a])) };
@@ -411,6 +422,7 @@ export class NcEmitter {
     const target = [x, y, z];
     const rem = [x - p[0]!, y - p[1]!, z - p[2]!];
     const cur = [p[0]!, p[1]!, p[2]!];
+    const from = cur.slice();
     let any = false;
     this.inDogleg = true;
     for (let guard = 0; guard < 3; guard++) {
@@ -429,6 +441,8 @@ export class NcEmitter {
     }
     this.timeLen = -1;
     this.inDogleg = false;
+    this.faceLog?.settle(this.written(x - from[0]!, y - from[1]!, z - from[2]!), this.axSet);
+    this.axSet = 0;
     return any;
   }
 
@@ -614,7 +628,27 @@ export class NcEmitter {
   /** 평면을 정한(공구를 맞춘) 뒤 C를 따로 돌려 그 평면의 좌표가 따라가지 않는가 */
   private planeLoose = false;
   /** 회전축이 도는 블록: 줄 · 그 앞까지의 이동 수 · 그 블록 이동의 표시 · 그 앞 이동의 표시 · 아직 그 블록의 이동이 없는가 */
-  private readonly poseTurn = { line: -1, at: -1, during: 0, before: 0, fresh: false };
+  private readonly poseTurn = { line: -1, at: -1, during: 0, before: 0, fresh: false, turning: false, stand: UP_STANCE };
+
+  // ── 면마다의 이동(582차 — faces.ts) ──
+  /** 처음으로 똑바로 서지 않은 자리부터 적는다 */
+  private faceLog: FaceLog | null = null;
+  /** 지금 자세(같은 자세면 같은 객체) */
+  private stand: Stance = UP_STANCE;
+  /** 지금 좌표 변환(tiltView)과 바뀐 횟수 */
+  private view: { m: Affine | null; off: ArrayLike<number>; at: ArrayLike<number> } = { m: null, off: ZERO3, at: ZERO3 };
+  private viewVer = 0;
+  /** 마지막 벡터, 고른 구조로 셈한 방향(0 0 0 = 모름), 머리 쪽 축(도는 만큼 공구가 적힌 Z에서 벗어난다)의 비트 */
+  private lastVec: readonly number[] = NO_DIR;
+  private kinV: readonly number[] = NO_DIR;
+  private headAxes = 0;
+  /** 이 블록에 절대값으로 적은 축의 비트(해석기가 이동을 내기 앞에 더한다). 면을 적기 시작하기 전에는 좌표계를 바꾼 뒤로 적은 축이 모인다 */
+  protected axSet = 0;
+  /** 작업 좌표계를 바꾼 적이 있는가 */
+  private wcsMoved = false;
+  /** 변환 안의 첫 이동이라 앞 자리를 모르는가(emitOut) · 지금 쌓는 것이 앞 블록의 모서리인가 */
+  private axFresh = false;
+  private inCorner = false;
 
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
@@ -710,6 +744,7 @@ export class NcEmitter {
     applyAffine(xf, p, s);
     applyAffine(xf, prog, e);
     if (first) this.mb.setLast(s[0]!, s[1]!, s[2]!);
+    this.axFresh = first;
     const known = this.known;
     this.outXf = null;
     this.known = 7;
@@ -881,15 +916,22 @@ export class NcEmitter {
     p[2] = z;
     if (len < 1e-12) {
       if (set) this.checkLimits(x, y, z, line, extraFlags, arcIdx, set);
+      // 582차: 이미 그 자리라 이동이 없어도 적은 축은 안다
+      if (this.faceLog) {
+        this.faceLog.enter(this.stand, this.wcs);
+        this.faceLog.settle([0, 0, 0], this.axSet);
+        this.axSet = 0;
+      }
       return false;
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
-    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags | this.poseOf(line), wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
+    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags | this.poseOf(line, kind, extraFlags), wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
     if (i < 0) {
       this.movesLost = true;
       return false;
     }
+    if (this.faceLog) this.faceNote(i, line, [x - sx, y - sy, z - sz]);
     const endHigh = this.machHigh;
     if (this.tiltZ) {
       this.markFromBelow(i);
@@ -1090,11 +1132,13 @@ export class NcEmitter {
   private cornerPiece(c: NonNullable<NcEmitter['corner']>, t2: readonly number[], ctr: readonly number[] | null, sweep: number): void {
     const feed0 = this.feed;
     if (c.feed !== undefined) this.feed = c.feed;
+    this.inCorner = true;
     if (ctr) this.emitFlatArc(c.frame, c.plane, ctr, sweep, t2, c.line);
     else {
       const e = toFrame(c.frame, t2, false);
       this.emit(MOVE_FEED, e[0]!, e[1]!, e[2]!, c.line);
     }
+    this.inCorner = false;
     this.feed = feed0;
   }
 
@@ -1548,6 +1592,7 @@ export class NcEmitter {
     this.turnLog?.push(this.mb.count, u[0]!, u[1]!, u[2]!, 3);
     this.dirsSoFar().add(this.mb.count, line, u);
     this.byVector = true;
+    this.lastVec = u;
     this.atPlane = null;
     this.vecOff = false;
     this.poseTo(u);
@@ -1623,17 +1668,101 @@ export class NcEmitter {
     const now = (up ? 0 : FLAG_TOOL_TILT) | (off ? FLAG_OFF_WORK : 0);
     const t = this.poseTurn;
     const at = this.mb.count;
+    const was = this.stand;
+    const stand = this.standOf(now);
     if (line >= 0) {
-      if (line !== t.line || at !== t.at) Object.assign(t, { line, at, during: 0, before: this.pose, fresh: true });
+      if (line !== t.line || at !== t.at) Object.assign(t, { line, at, during: 0, before: this.pose, fresh: true, turning: false, stand: was });
       t.during |= t.before | now | (turned & 3 ? FLAG_TOOL_TILT : 0) | (turned && !follow ? FLAG_OFF_WORK : 0);
+      t.turning ||= turned !== 0 || !sameStand(was, stand);
     } else if (at === t.at) t.during |= now;
     this.pose = now;
+    if (!sameStand(was, stand) || was[4] !== stand[4]) this.stand = stand;
+    if (!this.faceLog && !this.latheMode && (now || (line >= 0 && t.during))) {
+      // 여기까지의 이동은 모두 똑바로 섰다
+      this.faceLog = new FaceLog(was, this.wcs, this.wcsMoved ? this.axSet : this.known);
+      this.axSet = 0;
+    }
+  }
+
+  /**
+   * 582차: 지금 자세(pose = setPose가 정한 표시). 같은 방향이면 같은 면이라 평면의 원점이나 평면 안의 회전은 보지 않는다(정한 것).
+   * - 방향을 아는 공작물 좌표: 켜진 평면에 맞춘 공구, 벡터, 끝점 제어 동안의 각(기계 구조를 고른 때)
+   * - 회전축이 멈춘 각: 평면·끝점 제어가 없는 A·B·C. 테이블이 도는 기계로 본다 — 머리가 도는 기계(구조를 고른 때)면 공구가 적힌 Z에서 벗어나 면이 아니다
+   */
+  private standOf(pose: number): Stance {
+    const tip = this.tcp || (this.byVector && !this.vecOff) || (!!this.rotAxis && !this.rotOff);
+    // 기울지 않은 평면은 원점과 Z 둘레만 달라 직선 축의 자리가 이어진다
+    const axes = tip ? AXES_TIP : (this.planeN && !isUpright(this.planeN)) || this.frameTilt ? AXES_FRAME : AXES_RAW;
+    if (!pose) return [STAND_UP, 0, 0, 1, axes];
+    const lost: Stance = [STAND_LOST, 0, 0, 0, axes];
+    // 공구가 그 평면에 수직이어도, 따라간다고 볼 수 없는 평면(planeLoose)이면 좌표를 모른다
+    if (this.axMoved || this.frameLost || (this.planeN && this.planeLoose && !this.tcp)) return lost;
+    const wound = !!this.rotAxis && !this.rotOff;
+    if (!(pose & FLAG_OFF_WORK) && !wound) {
+      const v = this.atPlane ? (this.tcp || (this.planeN && sameDir(this.atPlane, this.planeN)) ? this.atPlane : NO_DIR) : this.byVector ? this.lastVec : this.kin && (this.tcp || this.planeN) ? this.kinV : NO_DIR;
+      return v.some((k) => k) && !isUpright(v) ? [STAND_DIR, v[0]!, v[1]!, v[2]!, axes] : lost;
+    }
+    if (this.axLost || this.atPlane || this.byVector || this.tcp || this.planeN || this.frameTilt) return lost;
+    if (this.kin ? this.kinMoved || (this.kinKnown & ((1 << this.kin.outer) | (1 << this.kin.inner))) !== ((1 << this.kin.outer) | (1 << this.kin.inner)) : this.byDir && !this.dirUp) return lost;
+    const at = (this.kin ? this.kinAng : [this.turnAt[0]!, this.turnAt[1]!, this.cAt]).map(wholeTurn);
+    const free = this.kin ? this.headAxes | (7 & ~((1 << this.kin.outer) | (1 << this.kin.inner))) : 0;
+    return at.some((v) => v) && !at.some((v, k) => v && free & (1 << k)) ? [STAND_TURN, at[0]!, at[1]!, at[2]!, axes] : lost;
+  }
+
+  /** 582차: 지금 면의 좌표계(화면 ← 면). 적힌 좌표가 그대로 면의 좌표면 null */
+  private standFrame(): Affine | null {
+    const at = [0, 0, 0];
+    if (this.stand[0] === STAND_TURN) {
+      if (!this.rotAxis) return null;
+      // 감긴 각: 적힌 좌표를 그 각만큼 돌린 자리가 화면이다
+      const col = [0, 1, 2].map((k) => {
+        const w = [0, 0, 0];
+        this.wrapPoint(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0, this.ang, w);
+        return w;
+      });
+      this.wrapPoint(0, 0, 0, this.ang, at);
+      return faceFrame(col[2]!.map((v, k) => v - at[k]!), at, col[0]!.map((v, k) => v - at[k]!));
+    }
+    const { m, off, at: from } = this.view;
+    if (m) applyAffine(m, from, at);
+    else for (let k = 0; k < 3; k++) at[k] = from[k]!;
+    for (let k = 0; k < 3; k++) at[k] = at[k]! + off[k]!;
+    // 평면이 켜져 있으면 그 평면의 X를 쓴다(면의 좌표 = 평면 안에 적은 좌표)
+    const n = this.stand.slice(1, 4);
+    return faceFrame(n, at, m && sameDir(planeNormal(m), n) ? [m[0]!, m[3]!, m[6]!] : undefined);
+  }
+
+  /** 582차: 작업 좌표계가 바뀌어 앞에 적은 축의 값은 새 좌표가 아니다 */
+  protected wcsTurned(): void {
+    this.axSet = 0;
+    this.wcsMoved = true;
+  }
+
+  /** 582차: 화면 좌표로 옮긴 만큼 → 적는 좌표의 축마다 옮긴 만큼(0인지만 본다) */
+  private written(x: number, y: number, z: number): [number, number, number] {
+    const m = this.view.m;
+    return m ? [m[0]! * x + m[3]! * y + m[6]! * z, m[1]! * x + m[4]! * y + m[7]! * z, m[2]! * x + m[5]! * y + m[8]! * z] : [x, y, z];
+  }
+
+  /** 582차: 쌓은 이동 i의 면을 적는다(d = 화면 좌표로 옮긴 만큼) */
+  private faceNote(i: number, line: number, d: readonly [number, number, number]): void {
+    const t = this.poseTurn;
+    // 앞 블록의 모서리는 도는 블록을 읽을 때 들어가므로 돌기 앞의 자세다
+    const back = this.inCorner && t.fresh;
+    this.faceLog!.note(i, back ? t.stand : this.stand, this.wcs, !back && line === t.line && t.turning, this.written(...d), this.axSet, this.inDogleg, this.axFresh || (i === 0 && this.known !== 7), this.viewVer, () => this.standFrame());
+    this.axFresh = false;
+    if (!this.inDogleg) this.axSet = 0;
   }
 
   /** 581차: 이 줄의 다음 이동에 넣을 표시. 앞 블록의 모서리 호(RND)는 도는 블록의 이동을 넣을 때 먼저 들어가므로 앞 표시로 되돌린다 */
-  private poseOf(line: number): number {
+  private poseOf(line: number, kind: number, flags: number): number {
     const t = this.poseTurn;
     if (line !== t.line) return this.pose;
+    // 582차: 고정 사이클 중에 회전축만 바꾼 블록(`B90.`)은 다 돈 뒤에 뚫는다 — 전에는 그 줄의 구멍까지 도는 중으로 보았다
+    if (flags & FLAG_CYCLE && kind !== MOVE_RAPID) {
+      t.during = this.pose;
+      t.turning = false;
+    }
     if (t.fresh) {
       t.fresh = false;
       for (let i = t.at; i < this.mb.count; i++) this.mb.flags[i] = (this.mb.flags[i]! & ~(FLAG_TOOL_TILT | FLAG_OFF_WORK)) | t.before;
@@ -1751,6 +1880,7 @@ export class NcEmitter {
     } else if (outer === 2 && this.kinKnown & (1 << inner) && whole(inner)) v = UPRIGHT;
     else why = this.tilted ? 2 : 4;
     this.poseUp = isUpright(v);
+    this.kinV = v;
     if (!this.dirLog && full && isUpright(v)) {
       this.kinFlat = ang;
       return;
@@ -1801,9 +1931,11 @@ export class NcEmitter {
    */
   protected setPlane(r: Affine | null | undefined, turn: boolean | null): void {
     if (this.latheMode || (r === null && !this.planeN && !turn)) return;
+    if (this.faceLog) this.axSet = 0;
     this.planeN = r === null ? null : r ? planeNormal(r) : NO_DIR;
     this.planeTurned = 0;
-    this.planeLoose = this.cAt % 360 !== 0;
+    // 582차: C축의 각을 모를 때도(비스듬한 평면에서 돌아온 뒤) 맞추지 않은 평면은 따라간다고 볼 수 없다
+    this.planeLoose = this.cAt % 360 !== 0 || (this.axLost & 4) > 0;
     if (turn) this.turnTool(this.planeN ?? UPRIGHT);
     else if (turn === null && !(this.stands && (!this.planeN || isUpright(this.planeN)))) this.turnTool(NO_DIR);
     else this.stateNote();
@@ -1889,6 +2021,7 @@ export class NcEmitter {
     this.rotSign = o.reverse ? -1 : 1;
     if (o.center) this.rotCenter = [o.center[0], o.center[1], o.center[2]];
     this.rotStep = o.stepDeg && o.stepDeg > 0.01 ? o.stepDeg : 2;
+    this.setPose();
   }
 
   /** 감아야 하는지(각이 0이 아니거나 이번 이동에서 바뀜) */
@@ -1906,7 +2039,9 @@ export class NcEmitter {
   protected holdRot(bit: number, on: boolean): void {
     const was = this.rotOff;
     this.rotOff = on ? was | bit : was & ~bit;
-    if (!was === !this.rotOff || !this.rotAxis || this.known !== 7) return;
+    if (!was === !this.rotOff || !this.rotAxis) return;
+    this.setPose();
+    if (this.known !== 7) return;
     const w = [0, 0, 0];
     this.wrapPoint(this.pos[0]!, this.pos[1]!, this.pos[2]!, this.ang, w, !!was);
     for (let a = 0; a < 3; a++) this.pos[a] = w[a]!;
@@ -2005,7 +2140,7 @@ export class NcEmitter {
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
-    const flags = this.flags() | extraFlags | estFlag | this.poseOf(line);
+    const flags = this.flags() | extraFlags | estFlag | this.poseOf(line, kind, extraFlags);
     const modal = this.modalState();
     const hN = this.tlc ? this.hNum : -1;
     const dN = this.comp ? this.dNum : -1;
@@ -2045,6 +2180,7 @@ export class NcEmitter {
         this.movesLost = true;
         break;
       }
+      if (this.faceLog) this.faceNote(i, line, [w[0]! - lx, w[1]! - ly, w[2]! - lz]);
       len += Math.hypot(w[0]! - lx, w[1]! - ly, w[2]! - lz);
       lx = w[0]!;
       ly = w[1]!;
@@ -2607,6 +2743,8 @@ export class NcEmitter {
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
+    const faces = this.faceLog?.finish(moves.count);
+    if (faces) prog.faces = faces;
     if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();

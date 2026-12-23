@@ -1359,7 +1359,7 @@ class HRunner extends NcEmitter {
     const t = this.tilt;
     if (t) m = composeAffine(composeAffine(translateAffine(t.at), t.r), m ?? translateAffine(ZERO3));
     this.setOutXf(m);
-    this.tiltView(this.outXf, m && invertAffine(m), ZERO3, sh[2]);
+    this.tiltView(this.outXf, m && invertAffine(m), ZERO3, sh);
   }
 
   /** 대칭·회전·배율(원점 둘레 — 원점 이동과 기울기는 빼고) */
@@ -2353,8 +2353,10 @@ class HRunner extends NcEmitter {
     // 423차: 「끝점까지 직선으로 그림」은 그 직선이 한도 안일 때만(lineFits — 아래 emit과 같은 문턱)
     if (note && this.lineFits(x, y, z)) this.w.add(note, line);
     if (c.some((v) => v !== undefined)) {
+      const set = (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
+      this.axSet |= set;
       this.emit(rapid ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
-      this.known |= (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
+      this.known |= set;
       this.setDir(s0, s1, this.pos[a0]!, this.pos[a1]!);
     }
     this.afterMove(m99, line);
@@ -2772,6 +2774,7 @@ class HRunner extends NcEmitter {
     const e = this.polarEnd(T, this.coords(T, line), this.cc);
     const su = this.pos[a0]!;
     const sv = this.pos[a1]!;
+    this.axSet |= (1 << a0) | (1 << a1);
     this.emit(rapid ? MOVE_RAPID : MOVE_FEED, e[0]!, e[1]!, e[2]!, line);
     this.known = 7;
     this.setDir(su, sv, e[a0]!, e[a1]!);

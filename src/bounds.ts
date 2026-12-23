@@ -43,3 +43,45 @@ export function boxOf(b: Float64Array): Box3 | undefined {
   if (!(b[0]! <= b[3]!)) return undefined;
   return { min: [b[0]!, b[1]!, b[2]!], max: [b[3]!, b[4]!, b[5]!] };
 }
+
+/**
+ * 호 이동 위의 점을 out에 쌓는다(시작점 제외, 끝점 포함). 각도 허용치 maxAngle(라디안)로 나눈다.
+ * 반지름이 시작·끝에서 조금 다르면 그 사이를 고르게 바꾼다(나선·오차 흡수). 582차: 깎기 소재도 써서 model.ts에서 옮김
+ */
+export function arcPoints(
+  s: ArrayLike<number>,
+  e: ArrayLike<number>,
+  center: ArrayLike<number>,
+  plane: number,
+  sweep: number,
+  maxAngle: number,
+  out: number[],
+  maxSegments = 4096,
+): number {
+  const [a0, a1, a2] = PLANE_AXES[plane] ?? PLANE_AXES[0]!;
+  const u0 = s[a0]! - center[a0]!;
+  const v0 = s[a1]! - center[a1]!;
+  const u1 = e[a0]! - center[a0]!;
+  const v1 = e[a1]! - center[a1]!;
+  const r0 = Math.hypot(u0, v0);
+  const r1 = Math.hypot(u1, v1);
+  const t0 = Math.atan2(v0, u0);
+  const n = Math.max(1, Math.min(maxSegments, Math.ceil(Math.abs(sweep) / Math.max(1e-4, maxAngle) - 1e-9)));
+  const l0 = s[a2]!;
+  const dl = e[a2]! - l0;
+  const p = [0, 0, 0];
+  for (let k = 1; k <= n; k++) {
+    if (k === n) {
+      out.push(e[0]!, e[1]!, e[2]!);
+      break;
+    }
+    const f = k / n;
+    const t = t0 + sweep * f;
+    const r = r0 + (r1 - r0) * f;
+    p[a0] = center[a0]! + r * Math.cos(t);
+    p[a1] = center[a1]! + r * Math.sin(t);
+    p[a2] = l0 + dl * f;
+    out.push(p[0]!, p[1]!, p[2]!);
+  }
+  return n;
+}
