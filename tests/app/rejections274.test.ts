@@ -404,8 +404,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 590차: 깎은 모양 견주기(begin — 쉼 뒤를 try로 다 잡아 상태 글로 알림, 거절 없음): 켤 때·다시 시도·공구 표를 고치고 돌아온 때·셈하는 동안 고친 때
       'shape-ui.ts this.begin': 4,
       'compare-frame.ts v.flyTo': 1,
-      // 591차: 목표 모양과 견주기 — begin은 위와 같은 함수, 놓는 자리를 고친 뒤도(거절 없음). shape-setup.ts의 것은 배열에 넣은 수를 버리는 줄(약속 아님)
-      'target-ui.ts this.begin': 1,
+      // 591차: 목표 모양과 견주기 — begin은 위와 같은 함수, 놓는 자리를 고친 뒤와 읽는 동안 면이 바뀐 뒤도(거절 없음). shape-setup.ts의 것은 배열에 넣은 수를 버리는 줄(약속 아님)
+      'target-ui.ts this.begin': 2,
       'target-ui.ts this.shape.begin': 1,
       'shape-setup.ts out.doubts.push': 1,
       'doc-late.ts d.compare?.start': 1,

@@ -53,7 +53,7 @@ export class ShapeView {
   protected ready: ShapeReady | null = null;
   result: ShapeResult | null = null;
   private meshes: Mesh3d[] | null = null;
-  private sig = '';
+  protected sig = '';
   private box: HTMLElement | null = null;
   /** 3D에 칠하는 중 */
   painted = false;
@@ -89,7 +89,7 @@ export class ShapeView {
   }
 
   /** 깎기 탭의 공구 표와 고른 면과 소재 — 바뀌면 다시 셈한다 */
-  private now(): string {
+  protected now(): string {
     const pick = this.p.host.simPick?.();
     return JSON.stringify([readJson(TOOLS_KEY, {}), pick?.want ?? null, pick?.ownStock(this.ready?.face ?? 'up') ?? null]);
   }

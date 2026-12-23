@@ -298,7 +298,7 @@ describe('591차 목표 모양과 견주기', () => {
 
   it('깎기 탭에서 다른 면을 고르고 돌아오면 그 면을 견준다', async () => {
     const tilt = 'G0 X0 Y0 Z50\nG68.2 X0 Y0 Z0 I0 J90 K0\nG53.1\nG0 X5 Y5 Z20\nG1 Z-4 F300\nG1 X40\nG0 Z20\nG69\nM30\n';
-    await openDoc(nc(-5) + tilt);
+    const app = await openDoc(nc(-5) + tilt);
     choose(binary(part));
     expect(await until(ready)).toBe(true);
     const face = (): string => rows(box()).find((r) => r.startsWith('깎은 면'))!;
@@ -310,6 +310,25 @@ describe('591차 목표 모양과 견주기', () => {
     window.opencadApp!.setPanelTab('cmp');
     expect(await until(() => ShapeWorker.all.length === 2 && ready())).toBe(true);
     expect([ShapeWorker.all[1]!.input!.sides[0]!.moves.back !== undefined, face().includes('기움 90°')]).toEqual([true, true]);
+    // STL을 읽는 동안 다른 면을 고르면 새 면으로 다시 읽는다(앞 면으로 잰 범위를 쓰지 않는다)
+    const range = $('#stl-range .v')!.textContent;
+    window.opencadApp!.setPanelTab('sim');
+    expect(await until(() => $('[aria-label="깎을 면"]'))).toBe(true);
+    const other = app.simPick()!.want;
+    set($<HTMLSelectElement>('[aria-label="깎을 면"]')!, 'up');
+    ShapeWorker.hold = true;
+    window.opencadApp!.setPanelTab('cmp');
+    const send = ShapeWorker.prototype.postMessage;
+    let late = (): void => {};
+    ShapeWorker.prototype.postMessage = function (ask) {
+      late = () => send.call(this, ask);
+    };
+    expect(await until(() => ShapeWorker.all.length === 3)).toBe(true);
+    ShapeWorker.prototype.postMessage = send;
+    (app.simPick() as { want: string | null }).want = other;
+    late();
+    expect(await until(() => ShapeWorker.all.at(-1)!.input)).toBe(true);
+    expect([ShapeWorker.all.length, ShapeWorker.all.at(-1)!.input!.sides[0]!.moves.back !== undefined, $('#stl-range .v')!.textContent]).toEqual([4, true, range]);
   });
 
   it('네 언어의 화면에 한국어가 남지 않는다', async () => {

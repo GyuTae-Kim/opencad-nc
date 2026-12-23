@@ -40,10 +40,13 @@ class TargetShape extends ShapeView {
 
   protected override prepare(): void {
     this.reading = true;
+    this.sig = this.now();
     this.spawn().postMessage({ stl: this.file, turn: goalTurn(this.d, this.options().face) } satisfies StlAsk);
   }
 
   protected override looked(look: StlLook): void {
+    // 읽는 동안 다른 면을 골랐으면 범위와 격자를 앞 면으로 잰 것이다
+    if (this.sig !== this.now()) return void this.begin();
     this.reading = false;
     this.launch(this.place(look, this.options()).ready);
   }
