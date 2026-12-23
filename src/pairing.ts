@@ -509,8 +509,10 @@ function linkBlocks(blocks: readonly Block[], of: (side: 0 | 1, i: number) => Li
       for (const h of r.side[s]!) {
         const v = who(h);
         if (!v.length) continue;
-        const c = v.reduce((x, y) => (votes.get(y)! > votes.get(x)! ? y : x));
-        won.set(c, (won.get(c) ?? 0) + 1);
+        // 똑같이 겹치는 것이 여럿이면 어느 것인지 모르므로 세지 않는다(앞엣것을 고르면 앞뒤를 바꿨을 때 다른 답이 나온다)
+        const most = v.reduce((n, c) => Math.max(n, votes.get(c)!), 0);
+        const top = v.filter((c) => votes.get(c) === most);
+        if (top.length === 1) won.set(top[0]!, (won.get(top[0]!) ?? 0) + 1);
       }
       for (const [c, n] of won) {
         const top = Math.min(r.top, rests[c]!.top);

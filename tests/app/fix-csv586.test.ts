@@ -100,7 +100,8 @@ describe('결과 CSV의 고친 짝', () => {
     expect(readFixes(utf8(text), [to('OP10.nc', 'OP20.nc', 'arm.nc', 'arm.nc\u00001'), to('P1.nc', 'P2.nc', 'P3.nc', 'arm.nc')])!.left).toEqual([['arm.nc', 'arm.nc']]);
     // 이은 이름을 나누는 길이 둘이면 어느 것인지 모른다
     expect(readFixes(utf8(text), [to('OP10.nc', 'OP20.nc', 'OP10.nc + OP20.nc', 'arm.nc'), to('P1.nc', 'P2.nc', 'P3.nc', 'arm.nc')])!.left).toEqual([lost]);
-    // 앞뒤를 바꿔 골랐으면 뒤집는다
+    // 앞뒤를 바꿔 골랐으면 뒤집는다. 이름이 같은 짝(arm.nc)은 뒤집지 않아도 맞지만 나머지를 「파일이 없음」으로 두지 않는다
+    expect(readFixes(utf8(text), [to('P1.nc', 'P2.nc', 'P3.nc', 'arm.nc'), to('OP10.nc', 'OP20.nc', 'arm.nc')])).toEqual({ link: [[FIX.link[0]![1], FIX.link[0]![0]]], cut: [...FIX.cut], left: [] });
     expect(readFixes(utf8(text), [to('P1.nc', 'P2.nc', 'P3.nc'), to('OP10.nc', 'OP20.nc')])).toEqual({ link: [[FIX.link[0]![1], FIX.link[0]![0]]], cut: [], left: [['arm.nc', 'arm.nc']] });
   });
 

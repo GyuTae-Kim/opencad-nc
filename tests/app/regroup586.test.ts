@@ -71,6 +71,26 @@ describe('다르게 나눈 것끼리 저절로 짝짓기', () => {
     expect([seen.many > 30, seen.turned > 5, seen.long, seen.numbered > 5, seen.moved > 5]).toEqual([true, true, 4, true, true]);
   });
 
+  it('두 공정이 같은 구멍 자리를 돌아 어느 파일과 겹치는지 똑같아도, 앞뒤를 바꾸면 같은 짝이 앞뒤만 바뀐다', async () => {
+    let many = 0;
+    for (let run = 0; run < 90; run++) {
+      const [one, two]: Files[] = [{}, {}];
+      const holes = cuts(int(3, 6));
+      for (let k = int(1, 3); k; k--) {
+        const l = [...cuts(int(6, 14)), ...holes, ...cuts(int(6, 14)), ...holes, ...cuts(int(4, 9))];
+        for (const [f, c] of [[one, 'u'], [two, 'v']] as const) {
+          const at = shuffle(Array.from({ length: l.length - 7 }, (_, i) => i + 4)).slice(0, int(1, 3)).sort((x, y) => x - y);
+          slice(l, at).forEach((t, i) => (f[`${c}${k}/OP${i + 1}0.nc`] = wrap(t)));
+        }
+      }
+      const [r, back] = [await ask(one, two), await ask(two, one)];
+      const turn = (t: string, by: string): string => t.split(by).reverse().join(by);
+      expect([run, back.many.map((t) => turn(t, ' = ')).sort(), back.pairs.map((t) => turn(t, '=')).sort(), back.left]).toEqual([run, r.many, r.pairs, r.left.slice().reverse()]);
+      many += r.many.length;
+    }
+    expect(many).toBeGreaterThan(60);
+  });
+
   it('답이 하나로 정해지지 않으면 짓지 않는다', async () => {
     const l = cuts(60);
     const [x, y] = [slice(l, [20, 40]).map(wrap), slice(l, [30]).map(wrap)];

@@ -136,9 +136,10 @@ function read(text: string, find: readonly ((name: string) => string | null)[]):
       const [a, b] = [find[turn]!(names[0]), find[1 - turn]!(names[1])];
       return a === null || b === null ? null : turn ? [b, a] : [a, b];
     });
-  // 저장한 뒤 앞뒤를 바꿔 골랐으면(두 폴더를 함께 놓으면 앱이 앞뒤를 정한다) 맞는 것이 하나도 없다 — 뒤집어 본다
-  let got = on(0);
-  if (got.every((k) => !k)) got = on(1);
+  // 저장한 뒤 앞뒤를 바꿔 골랐을 수 있다(두 폴더를 함께 놓으면 앱이 앞뒤를 정한다): 더 많이 맞는 방향으로 읽는다. 이름이 같은 짝은 어느 방향으로든 맞으므로 하나라도 맞는지로는 알 수 없다
+  const [same, swapped] = [on(0), on(1)];
+  const hits = (l: readonly (Pair | null)[]): number => l.filter((k) => k).length;
+  const got = hits(swapped) > hits(same) ? swapped : same;
   const pick = (cut: boolean): Pair[] => got.filter((k, i): k is Pair => k !== null && rows[i]!.cut === cut);
   const plain = (n: string): string => n.replace(/^'(?=\s*[=+\-@＝＋－＠])/, '');
   return { link: pick(false), cut: pick(true), left: rows.filter((_, i) => !got[i]).map(({ names: [a, b] }) => [plain(a), plain(b)]) };
