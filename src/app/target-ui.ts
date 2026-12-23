@@ -4,6 +4,7 @@
  *
  * - 파일은 워커가 읽는다(기기 밖으로 보내지 않는다). 놓는 값(단위 · 옮길 거리)이나 허용치를 바꾸면 처음부터 다시 셈한다
  * - STL에는 단위가 적혀 있지 않다 — 문서의 단위로 읽고(이 앱이 저장한 것은 머리글의 단위) 두 범위를 나란히 적어 사용자가 가리게 한다
+ * - 594차: 탭으로 붙은 바깥 틀은 부피만 적고, 탭으로 보이는 곳은 따로 늘어놓는다(규칙은 src/sim/frame.ts 머리의 표)
  * - 592차: 위로 올 면과 90° 돌림을 고르고, 아래에서 깎는 프로그램을 더해 두 쪽을 함께 견준다(셈 src/sim/flip.ts). 방향을 바꾸면 그 프로그램의 소재 윗면 가운데에 맞춰 놓는다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
@@ -92,6 +93,9 @@ class TargetShape extends ShapeView {
   override verdict(): string {
     const n = this.result!.places.length;
     const unsure = this.doubts().length;
+    // 594차: 탭이 남아 있으면 같다고 하지 않는다 — 떼고 다듬어야 목표 모양이다
+    const tabs = this.result!.places.filter((g) => g.tab).length;
+    if (tabs && !unsure) return tabs === n ? `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 모두 탭(브리지)으로 보이는 곳입니다.` : `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 그 가운데 ${fmtInt(tabs)}곳은 탭(브리지)으로 보입니다.`;
     if (n) return unsure ? `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 아래 까닭으로 실제와 다를 수 있습니다.` : `목표 모양과 ${fmtInt(n)}곳에서 다릅니다.`;
     return unsure ? super.verdict() : this.ready!.flip ? '위와 아래에서 보이는 면이 목표 모양과 같습니다.' : '위에서 보이는 면이 목표 모양과 같습니다.';
   }
@@ -124,7 +128,7 @@ class TargetShape extends ShapeView {
     // 모서리에 남은 살과 이어진 얕은 바닥은 가장 깊은 값만으로 알 수 없다
     const mean = g.area > 0 ? Math.min(g.depth, g.volume / g.area) : g.depth;
     const { flip } = this.ready!;
-    const what = !flip
+    const what = g.tab ? `탭(브리지)으로 보이는 남은 살 ${deep} ${u}` : !flip
       ? g.more ? `남은 살 ${deep} ${u}` : `파먹은 곳 ${deep} ${u}`
       : g.more
         ? g.side === 2 ? `뚫을 곳에 남은 살 ${deep} ${u}` : g.side ? `아래쪽에 남은 살 ${deep} ${u}` : `위쪽에 남은 살 ${deep} ${u}`
@@ -144,11 +148,13 @@ class TargetShape extends ShapeView {
   }
 
   protected override method(tol: string, cell: string): (HTMLElement | null)[] {
-    const { rest, places } = this.result!;
+    const { rest, held, places } = this.result!;
     const u = unitLabel(this.d.scene.units);
     const { flip } = this.ready!;
     return [
       rest ? h('p', { class: 'hint' }, `목표 모양의 둘레 밖에서 소재 끝까지 이어진 남은 소재 약 ${about(rest)} ${u}³는 부품에 닿지 않아 세지 않았습니다.`) : null,
+      held ? h('p', { class: 'hint' }, `아직 부품에 붙어 있는 바깥 틀 약 ${about(held)} ${u}³는 세지 않았습니다. 부품의 둘레를 따라 난 홈의 건너편에서 소재 끝까지 이어진 소재입니다.`) : null,
+      places.some((g) => g.tab) ? h('p', { class: 'hint' }, '탭(브리지)으로 보이는 곳은 모양만 보고 고른 것입니다. 홈을 가로질러 좁게 덜 깎은 곳도 모양이 같으면 여기에 듭니다.') : null,
       places.length ? h('p', { class: 'hint' }, '줄마다 Z는 깎은 높이 → 목표 모양의 높이입니다. 안쪽 모서리에는 공구 반지름만큼 살이 남습니다.') : null,
       flip && places.length ? h('p', { class: 'hint' }, '아래쪽에 남은 살과 아래에서 파먹은 곳의 X · Y · Z는 아래에서 깎는 프로그램의 좌표입니다. 뚫을 곳에 남은 살의 Z는 그 살의 윗면 → 아랫면입니다.') : null,
       h('p', { class: 'hint' }, flip ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위와 아래에서 보이는 면만 견줍니다.` : `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`),

@@ -5,6 +5,7 @@
  * - 판정: 다른 곳이 없고 모르는 것도 없을 때만 「같습니다」. 모르는 것이 하나라도 있으면 그 까닭을 적고 같다고 하지 않는다
  * - 자리마다 한 줄(부피가 큰 것부터, 칸보다 좁은 띠는 따로) — 누르면 둘레 상자를 그리고 카메라를 옮긴다. 3D 칠하기는 연 문서가 깎은 소재에 더 깎인 곳(파랑)과 덜 깎인 곳(주황)
  * - 깎기 탭의 공구 표나 소재를 고친 뒤 견주기 탭으로 오면 새 값으로 다시 셈한다
+ * - 594차: 탭(브리지)으로 보이는 남은 살(src/sim/frame.ts)은 다른 곳과 따로 늘어놓는다(목표 모양과 견줄 때만 있다)
  * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다. 592차: 아래에서도 깎은 소재면 아래에서 본 그물을 뒤집어 함께 그린다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
@@ -86,6 +87,7 @@ export class ShapeView {
     this.at = -1;
     delete this.d.shown?.shape;
     delete this.d.shown?.thin;
+    delete this.d.shown?.tab;
   }
 
   /** 깎기 탭의 공구 표와 고른 면과 소재 — 바뀌면 다시 셈한다 */
@@ -425,9 +427,10 @@ export class ShapeView {
         b.addEventListener('click', () => this.go(k));
         return h('li', {}, b);
       };
-      const wide = places.flatMap((g, k) => (g.thin ? [] : [k]));
-      const thin = places.flatMap((g, k) => (g.thin ? [k] : []));
-      const list = (key: 'shape' | 'thin', label: string, at: number[]): void => {
+      const wide = places.flatMap((g, k) => (g.thin || g.tab ? [] : [k]));
+      const thin = places.flatMap((g, k) => (g.thin && !g.tab ? [k] : []));
+      const tabs = places.flatMap((g, k) => (g.tab ? [k] : []));
+      const list = (key: 'shape' | 'thin' | 'tab', label: string, at: number[]): void => {
         for (const el of docLate().moreList(d, key, h('ul', { class: 'warn-list', 'aria-label': label }), at.length, 10, (i) => li(at[i]!))) out.push(el);
       };
       if (wide.length) list('shape', list0, wide);
@@ -435,6 +438,12 @@ export class ShapeView {
         const name = `칸보다 좁은 곳 ${fmtInt(thin.length)}곳`;
         out.push(h('p', { class: 'hint' }, name));
         list('thin', name, thin);
+      }
+      // 594차: 탭이 스물이어도 진짜 덜 깎은 곳이 그 사이에 묻히지 않게 따로
+      if (tabs.length) {
+        const name = `탭(브리지)으로 보이는 곳 ${fmtInt(tabs.length)}곳 · 부피 약 ${about(tabs.reduce((s, k) => s + places[k]!.volume, 0))} ${u}³`;
+        out.push(h('p', { class: 'hint' }, name));
+        list('tab', name, tabs);
       }
     }
     for (const t of ready!.notes) out.push(h('p', { class: 'hint' }, mixSpan(t)));

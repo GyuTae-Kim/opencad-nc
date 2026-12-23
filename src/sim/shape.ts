@@ -21,6 +21,7 @@
  * 이 앱이 저장한 STL(own)은 마디마다 잰 높이를 이은 면이라 벽이 한 칸 비스듬하다. 참인 값은 마디에만 있으므로 그 STL의 격자에서 마디끼리만 견주고, 원호를 칸의 1/4까지 거칠게 나눠 깎은 것이라 날의 띠를 그만큼 넓힌다.
  */
 import { SimEngine, type SimMoves } from './engine';
+import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
 import { goalPoints, nodeHeights, nodeVertices, pointHeights, ringOf, type Goal, type Stl } from './target';
 import { profileAt, type PreparedTool } from './tool';
@@ -64,6 +65,8 @@ export interface ShapePlace {
   thin: boolean;
   /** 592차: 두 쪽에서 깎는 부품이면 위쪽(0) · 아래쪽(1) · 뚫을 곳(2) */
   side?: 0 | 1 | 2;
+  /** 594차: 탭(브리지)으로 보이는 남은 살(frame.ts) */
+  tab?: boolean;
 }
 
 export interface ShapeResult {
@@ -81,6 +84,8 @@ export interface ShapeResult {
   probes: number;
   /** 591차: 목표 모양의 둘레 밖에서 소재 끝까지 이어진 남은 소재의 부피 */
   rest: number;
+  /** 594차: 그 가운데 탭이나 남은 살로 부품에 아직 붙어 있는 틀의 부피(frame.ts) — rest에 들지 않는다 */
+  held?: number;
   /** 592차: 뚫을 곳에 남은 허용치보다 얇은 막(가장 두꺼운 두께와 그 자리) */
   film?: { thick: number; at: [number, number] };
   /** 592차: 위에서도 아래에서도 보이지 않는 면이 있는 자리. overlap = 덩어리끼리 파고들어 다 가리지 못했다 */
@@ -644,30 +649,6 @@ export const rapidOf = (g: SimEngine): [number, number] => [g.events.length, g.e
 
 export const emptyPlace = (more: boolean): ShapePlace => ({ more, volume: 0, area: 0, depth: 0, at: [0, 0, 0, 0], min: [Infinity, Infinity], max: [-Infinity, -Infinity], thin: true });
 
-/** 비트 v가 선 칸들을 reach칸 안에서 이어진 것끼리 묶는다: of에 open()이 준 번호(1부터)를 적고, 칸마다 seen을 부른다 */
-export function flood(cells: Uint8Array, v: number, cx: number, cy: number, reach: number, of: Int32Array, open: () => number, seen: (i: number, j: number) => void): void {
-  const stack: number[] = [];
-  for (let c = 0; c < cells.length; c++) {
-    if (!(cells[c]! & v) || of[c]) continue;
-    const id = open();
-    of[c] = id;
-    stack.push(c);
-    while (stack.length) {
-      const s = stack.pop()!;
-      const [i, j] = [s % cx, Math.floor(s / cx)];
-      seen(i, j);
-      for (let y = Math.max(0, j - reach); y <= Math.min(cy - 1, j + reach); y++)
-        for (let x = Math.max(0, i - reach); x <= Math.min(cx - 1, i + reach); x++) {
-          const t = y * cx + x;
-          if (cells[t]! & v && !of[t]) {
-            of[t] = id;
-            stack.push(t);
-          }
-        }
-    }
-  }
-}
-
 /** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래) */
 type Bands = readonly [HeightGrid, HeightGrid, HeightGrid, HeightGrid];
 
@@ -809,7 +790,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
     const v = probe(k);
     if (v) cells[cellAt(pts.x[k]!, pts.y[k]!)]! |= v;
   }
-  let places: (ShapePlace & { edge?: boolean })[] = [];
+  let places: (ShapePlace & { edge?: boolean; held?: boolean })[] = [];
   // 살핌 점의 간격까지는 이어진 것으로 본다 — 벽을 따라 한 칸씩 걸린 띠가 한 자리가 되게
   const reach = 1 + Math.min(4, Math.ceil(gap / Math.min(spec.dx, spec.dy)));
   const label = [new Int32Array(cx * cy), new Int32Array(cx * cy)] as const;
@@ -822,23 +803,50 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   }
   for (let c = 0; c < cells.length; c++) if (cells[c]) marked++;
   type Seen = (p: (typeof places)[0], x: number, y: number, z0: number, z1: number, thin: boolean, wall: boolean) => void;
+  /** 594차: 틀을 가른 뒤에는 한 칸에 두 자리가 있을 수 있다(z1 = 목표의 높이, firm = 깊이를 잴 점) */
+  let split: Split | null = null;
+  const floor = Math.fround(spec.bottom);
+  const placeAt = (v: 1 | 2, c: number, x: number, y: number, z1: number, firm: boolean): (typeof places)[0] | undefined => places[(split && v === 1 ? split.at(c, x, y, z1 > floor, firm) : label[v - 1]![c]!) - 1];
   /** 다른 마디와 살핌 점을 모두 그 자리와 함께. 확실한 만큼만: 더 깎은 쪽의 위와 덜 깎은 쪽의 아래(평평한 곳에서는 둘이 같다) */
   const each = (seen: Seen): void => {
-    const ofCell = (v: 1 | 2, c: number): (typeof places)[0] => places[label[v - 1]![c]! - 1]!;
+    const tell = (v: 1 | 2, c: number, x: number, y: number, z0: number, z1: number, thin: boolean, wall: boolean): void => {
+      const p = placeAt(v, c, x, y, z1, true);
+      if (p) seen(p, x, y, z0, z1, thin, wall);
+    };
     for (let j = 0, k = 0; j < spec.ny; j++)
       for (let i = 0; i < spec.nx; i++, k++) {
         const v = node(k);
-        if (v) seen(ofCell(v, cellAt(spec.x0 + (i + 0.5) * spec.dx - (i === cx ? spec.dx : 0), spec.y0 + (j + 0.5) * spec.dy - (j === cy ? spec.dy : 0))), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, v === 1 ? g1[k]! : g0[k]!, v === 1 ? g2[k]! : g3[k]!, false, false);
+        if (v) tell(v, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, v === 1 ? g1[k]! : g0[k]!, v === 1 ? g2[k]! : g3[k]!, false, false);
       }
     for (let k = 0; k < n; k++) {
       const v = probe(k);
-      if (v) seen(ofCell(v, cellAt(pts.x[k]!, pts.y[k]!)), pts.x[k]!, pts.y[k]!, v === 1 ? z[1]![k]! : z[0]![k]!, v === 1 ? z[2]![k]! : z[3]![k]!, true, walls[pts.order[k]!] ?? false);
+      if (v) tell(v, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, v === 1 ? z[1]![k]! : z[0]![k]!, v === 1 ? z[2]![k]! : z[3]![k]!, true, walls[pts.order[k]!] ?? false);
     }
   };
-  each((p, x, y, z0, z1, thin, wall) => {
-    if (!thin) p.thin = false;
+  each((p, _x, _y, _z0, z1, _thin, wall) => {
     // 부품에 닿았거나 부품 위에 남은 것이면 떼어 낸 틀이 아니다
     if (wall || z1 > spec.bottom + tol) p.edge = false;
+  });
+  // 594차: 부품에 닿은 것 가운데 탭으로 붙은 틀을 가른다
+  if (goal && !own && places.some((p) => p.edge === false)) {
+    const state = (v: number, high: number): number => (high > floor ? ON : 0) | (v === 1 ? LEFT : 0);
+    const top = g2.reduce((a, v) => Math.max(a, v), spec.bottom);
+    split = yield* splitFrames({
+      spec,
+      node: Uint8Array.from(g2, (v, k) => state(node(k), v)),
+      pts,
+      point: Uint8Array.from(z[2]!, (v, k) => state(probe(k), v)),
+      wall: (k) => walls[pts.order[k]!] ?? false,
+      label: label[0],
+      touches: places.map((p) => p.more && p.edge === false),
+      reach,
+      paths: (see) => run(0, cutter(spec, (ax, ay, az, bx, by, bz, t) => void (Math.min(az, bz) < top - tol && see(ax, ay, bx, by, t.r)), () => {}), 0.02),
+    });
+    if (split) for (const f of split.fresh) places.push({ ...emptyPlace(true), ...(f.frame ? { edge: true, held: f.held } : {}), ...(f.tab ? { tab: true } : {}) });
+    for (const id of split?.tabs ?? []) places[id - 1]!.tab = true;
+  }
+  each((p, x, y, z0, z1, thin) => {
+    if (!thin) p.thin = false;
     p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
     p.max = [Math.max(p.max[0], x), Math.max(p.max[1], y)];
     p.depth = Math.max(p.depth, Math.abs(z0 - z1));
@@ -905,7 +913,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
         continue;
       }
       const c = at[Math.floor(k / per)]!;
-      const p = places[label[v > 0 ? 0 : 1]![c]! - 1];
+      const p = placeAt(v > 0 ? 1 : 2, c, fine.x[i]!, fine.y[i]!, deep[1][i]!, false);
       // 마디끼리 견줄 때 가장자리의 마디는 반 칸, 모서리의 마디는 반의반 칸을 맡는다
       const half = (u: number, max: number): number => (own && (u < 0.5 || u > max - 0.5) ? 0.5 : 1);
       if (!p || !v) continue;
@@ -917,14 +925,11 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
     }
   }
   const grid = bands[0];
-  // 떼어 낸 틀은 칠하지도 세지도 않는다
-  let rest = 0;
-  for (const [i, p] of places.entries()) {
-    if (!p.edge) continue;
-    rest += p.volume;
-    for (let c = 0; c < cells.length; c++) if (label[0][c] === i + 1) cells[c]! &= ~1;
-  }
-  places = places.filter((p) => !p.edge);
+  // 틀은 칠하지도 세지도 않고 부피만 준다
+  let [rest, held] = [0, 0];
+  for (const p of places) if (p.edge) p.held ? (held += p.volume) : (rest += p.volume);
+  for (let c = 0; c < cells.length; c++) if (cells[c]! & 1 && ((split && !split.paints(c)) || places[label[0][c]! - 1]?.edge)) cells[c]! &= ~1;
+  places = places.filter((p, i) => !p.edge && !split?.gone.includes(i + 1));
   for (const p of places) delete p.edge;
   if (marked)
     for (let j = 0, k = 0; j < spec.ny; j++)
@@ -936,5 +941,5 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
       }
   places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
-  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [rapidOf(a), b ? rapidOf(b) : [0, -1]], nodes, probes: n, rest } };
+  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [rapidOf(a), b ? rapidOf(b) : [0, -1]], nodes, probes: n, rest, ...(held ? { held } : {}) } };
 }

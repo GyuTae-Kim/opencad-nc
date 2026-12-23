@@ -23,8 +23,9 @@
  *
  * 일의 크기: shape.ts와 같은 깎기 두 번, 목표 모양 훑기 열여덟 번(두 쪽 × 아홉 자리)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
  */
+import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, R2X, R2Y, Spread, bandCutter, cutter, emptyPlace, flood, goalAt, goalBands, once, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { DENSE, Points, R2X, R2Y, Spread, bandCutter, cutter, emptyPlace, goalAt, goalBands, once, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { midPoints, pointHeights, pointVoids, ringOf, type Goal, type Stl } from './target';
 
 /** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
@@ -143,23 +144,28 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) to(y * cx + x);
   };
   const nodeKinds = new Uint8Array(nodes);
+  /** 594차: 마디와 살핌 점마다 목표가 있는 자리인가 · 뚫을 곳에 남은 살이 있나(frame.ts) */
+  const nodeState = new Uint8Array(nodes);
   for (let j = 0, k = 0; j < spec.ny; j++)
     for (let i = 0; i < spec.nx; i++, k++) {
       const v = (nodeKinds[k] = kindsOf(at, want2, k, () => [spec.x0 + i * spec.dx, spec.y0 + j * spec.dy]));
+      nodeState[k] = (some ? ON : 0) | (v & THROUGH ? LEFT : 0);
       if (v || some) around(i, j, (c) => ((cells[c]! |= v), some && (part[c]! |= 1)));
     }
   const wide = Math.max(1, Math.ceil(every / Math.min(spec.dx, spec.dy)));
   const pointKinds = new Uint8Array(n);
+  const pointState = new Uint8Array(n);
   for (let k = 0; k < n; k++) {
     const c = cellAt(pts.x[k]!, pts.y[k]!);
     cells[c]! |= pointKinds[k] = kindsOf(zs, zg, k, () => [pts.x[k]!, pts.y[k]!]);
+    pointState[k] = (some ? ON : 0) | (pointKinds[k]! & THROUGH ? LEFT : 0);
     if (some) part[c]! |= 1;
     if (!walls[pts.order[k]!]) continue;
     const [i, j] = [c % cx, Math.floor(c / cx)];
     for (let y = Math.max(0, j - wide); y <= Math.min(cy - 1, j + wide); y++) for (let x = Math.max(0, i - wide); x <= Math.min(cx - 1, i + wide); x++) part[y * cx + x]! |= 2;
   }
   const reach = 1 + Math.min(4, Math.ceil(every / Math.min(spec.dx, spec.dy)));
-  let places: (ShapePlace & { edge?: boolean })[] = [];
+  let places: (ShapePlace & { edge?: boolean; held?: boolean })[] = [];
   const label = KINDS.map(({ more, side }, kind) => {
     const of = new Int32Array(cx * cy);
     flood(cells, 1 << kind, cx, cy, reach, of, () => places.push({ ...emptyPlace(more), side }), (i, j) => {
@@ -170,19 +176,44 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     });
     return of;
   });
-  const owner = (kind: number, c: number): (typeof places)[0] | undefined => places[label[kind]![c]! - 1];
+  /** 594차: 틀을 가른 뒤에는 한 칸에 두 자리가 있을 수 있다 */
+  let split: Split | null = null;
+  const owner = (kind: number, c: number, x: number, y: number, firm: boolean): (typeof places)[0] | undefined => places[(split && 1 << kind === THROUGH ? split.at(c, x, y, false, firm) : label[kind]![c]!) - 1];
   /** 다른 자리를 갈래마다 모두 */
   const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall: boolean) => void): void => {
     const all = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall: boolean): void => {
-      for (let kind = 0; v >> kind; kind++) if ((v >> kind) & 1) run(owner(kind, c)!, x, y, depthOf(kind, h, g, k), thin, wall);
+      for (let kind = 0; v >> kind; kind++) {
+        const p = (v >> kind) & 1 ? owner(kind, c, x, y, true) : undefined;
+        if (p) run(p, x, y, depthOf(kind, h, g, k), thin, wall);
+      }
     };
     for (let j = 0, k = 0; j < spec.ny; j++)
       for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) all(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false, false);
     for (let k = 0; k < n; k++) if (pointKinds[k]) all(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!] ?? false);
   };
-  eachSpot((p, x, y, depth, thin, wall) => {
-    if (!thin) p.thin = false;
+  eachSpot((p, _x, _y, _depth, _thin, wall) => {
     if (wall) p.edge = false;
+  });
+  if (places.some((p) => p.side === 2 && p.edge === false)) {
+    const tops = [want2[0]!, want2[2]!].map((g) => g.reduce((a, v) => Math.max(a, v), -Infinity));
+    split = yield* splitFrames({
+      spec,
+      node: nodeState,
+      pts,
+      point: pointState,
+      wall: (k) => walls[pts.order[k]!] ?? false,
+      label: label[2]!,
+      touches: places.map((p) => p.side === 2 && p.edge === false),
+      reach,
+      paths: function* (see) {
+        for (const s of [0, 1] as const) yield* run(s, cutter(views[s].spec, (ax, ay, az, bx, by, bz, t) => void (Math.min(az, bz) < tops[s]! - tol && see(ax, ay, bx, by, t.r)), () => {}), 0.01);
+      },
+    });
+    if (split) for (const f of split.fresh) places.push({ ...emptyPlace(true), side: 2, ...(f.frame ? { edge: true, held: f.held } : {}), ...(f.tab ? { tab: true } : {}) });
+    for (const id of split?.tabs ?? []) places[id - 1]!.tab = true;
+  }
+  eachSpot((p, x, y, depth, thin) => {
+    if (!thin) p.thin = false;
     p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
     p.max = [Math.max(p.max[0], x), Math.max(p.max[1], y)];
     p.depth = Math.max(p.depth, depth);
@@ -241,7 +272,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
       const has = g1 > b1 && g2 > b2;
       let [bites, sum] = [0, 0];
       for (let kind = 0; kind < KINDS.length; kind++) {
-        const p = owner(kind, c);
+        const p = owner(kind, c, fine.x[i]!, fine.y[i]!, false);
         if (!p || has === (1 << kind === THROUGH)) continue;
         const dz = gap(kind, h1, h2, g1, g2);
         if (!(dz > 0)) continue;
@@ -256,14 +287,11 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     }
   }
 
-  // ── 5. 칠하기: 떼어 낸 틀은 칠하지도 세지도 않는다 ──
-  let rest = 0;
-  places.forEach((p, i) => {
-    if (!p.edge) return;
-    rest += p.volume;
-    for (let c = 0; c < cells.length; c++) if (label[2]![c] === i + 1) cells[c]! &= ~THROUGH;
-  });
-  places = places.filter((p) => !p.edge);
+  // ── 5. 칠하기: 틀은 칠하지도 세지도 않고 부피만 준다 ──
+  let [rest, held] = [0, 0];
+  for (const p of places) if (p.edge) p.held ? (held += p.volume) : (rest += p.volume);
+  for (let c = 0; c < cells.length; c++) if (cells[c]! & THROUGH && ((split && !split.paints(c)) || places[label[2]![c]! - 1]?.edge)) cells[c]! &= ~THROUGH;
+  places = places.filter((p, i) => !p.edge && !split?.gone.includes(i + 1));
   for (const p of places) delete p.edge;
   const [top, bot] = grids as [HeightGrid, HeightGrid];
   for (let j = 0, k = 0; j < spec.ny; j++)
@@ -287,7 +315,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   const hidden = input.goal!.whole ? yield* voids(goal, spec, pts, tol) : undefined;
   places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
-  return { grid: top, under: bot, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) } };
+  return { grid: top, under: bot, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(held ? { held } : {}), ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) } };
 }
 
 /** 위에서도 아래에서도 보이지 않는 면이 있는 자리 하나(없으면 undefined) */

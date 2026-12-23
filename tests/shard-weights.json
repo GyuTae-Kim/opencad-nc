@@ -308,6 +308,7 @@
   "tests/finish365.test.ts": 36,
   "tests/flip592.test.ts": 7100,
   "tests/flow.test.ts": 62,
+  "tests/frame594.test.ts": 4900,
   "tests/framenum403.test.ts": 98,
   "tests/fuzz.test.ts": 6433,
   "tests/g150feed446.test.ts": 46,
