@@ -5,8 +5,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { compareMain, compareRuns, fromJsonl, isCHeader, listFiles, messageCode, parseSweepArgs, percentile, sceneSignatures, summarize, sweepItems, sweepOne, toJsonl, uniqueFiles, type SweepRecord } from '../scripts/sweep/core';
+import { main } from '../scripts/sweep/run';
 import { viteNodeCli } from '../scripts/sweep/vite-node';
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -196,27 +197,45 @@ describe('요약과 비교', () => {
   });
 });
 
-describe('CLI(npm run sweep)', () => {
-  const VITE_NODE = viteNodeCli();
-  const run = (args: string[], env: Record<string, string> = {}) => spawnSync(process.execPath, [VITE_NODE, 'scripts/sweep/sweep.ts', '--', ...args], { encoding: 'utf8', env: { ...process.env, OPENCAD_SWEEP_DIRS: '', ...env } });
+describe('훑기 명령(npm run sweep)', () => {
+  const dirs = (): string[] => ['a', 'b', 'c'].map((d) => join(root, d));
+  const strip = (d: string) => fromJsonl(readFileSync(join(d, 'records.jsonl'), 'utf8')).map((r) => ({ ...r, ms: 0 }));
+  /** 프로세스를 새로 띄우지 않고 같은 함수를 부른다 */
+  const call = async (args: string[], env: Record<string, string> = {}): Promise<{ status: number; stdout: string; stderr: string }> => {
+    const [out, err] = [vi.spyOn(console, 'log').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})];
+    try {
+      const status = await main(['--', ...args], env);
+      return { status, stdout: out.mock.calls.join('\n'), stderr: err.mock.calls.join('\n') };
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  };
 
-  it('폴더가 없으면 쓰는 법만 찍고 0, 자식 둘로 나눠 훑어 합친 결과는 한 프로세스와 같다, 기준 결과는 덮어쓰지 않는다', () => {
-    const none = run([]);
-    expect(none.status).toBe(0);
-    expect(none.stdout).toMatch(/쓰는 법: npm run sweep/);
+  it('폴더가 없으면 쓰는 법만 찍고 0, 없는 폴더·틀린 인자는 2, 기준 결과는 --force 없이 덮어쓰지 않는다', async () => {
+    expect(await call([])).toMatchObject({ status: 0, stdout: expect.stringMatching(/쓰는 법: npm run sweep/) });
+    expect((await call(['--what'])).status).toBe(2);
+    expect(await call(['--dirs', join(root, 'nowhere')])).toMatchObject({ status: 2, stderr: '폴더가 아닙니다: 1개' });
+    const out = join(root, 'out', 'keep');
+    expect((await call(['--dirs', join(root, 'a'), '--out', out])).status).toBe(0);
+    const before = readFileSync(join(out, 'records.jsonl'), 'utf8');
+    expect(await call(['--dirs', join(root, 'b'), '--out', out])).toMatchObject({ status: 2, stderr: expect.stringContaining('이미 결과가 있습니다') });
+    expect(readFileSync(join(out, 'records.jsonl'), 'utf8')).toBe(before);
+    expect((await call(['--dirs', join(root, 'b'), '--out', out, '--force'])).status).toBe(0);
+    expect(readFileSync(join(out, 'records.jsonl'), 'utf8')).not.toBe(before);
+  });
+
+  it('명령 줄에서 자식 둘로 나눠 훑어 합친 결과는 한 프로세스와 같다', async () => {
     const one = join(root, 'out', 'one');
     const two = join(root, 'out', 'two');
-    expect(run(['--dirs', join(root, 'a') + ':' + join(root, 'b') + ':' + join(root, 'c'), '--out', one]).status).toBe(0);
-    const r2 = run(['--out', two, '--jobs', '2'], { OPENCAD_SWEEP_DIRS: [join(root, 'a'), join(root, 'b'), join(root, 'c')].join(':') });
+    expect((await call(['--dirs', dirs().join(':'), '--out', one])).status).toBe(0);
+    const r2 = spawnSync(process.execPath, [viteNodeCli(), 'scripts/sweep/sweep.ts', '--', '--out', two, '--jobs', '2'], { encoding: 'utf8', env: { ...process.env, OPENCAD_SWEEP_DIRS: dirs().join(':') } });
     expect(r2.status, r2.stderr).toBe(0);
-    const strip = (d: string) => fromJsonl(readFileSync(join(d, 'records.jsonl'), 'utf8')).map((r) => ({ ...r, ms: 0 }));
     expect(strip(two)).toEqual(strip(one));
     const s = JSON.parse(readFileSync(join(two, 'summary.json'), 'utf8'));
     expect(s).toMatchObject({ done: true, dirs: 3, found: 7, duplicates: 1, unique: 5, jobs: 2 });
     // 경로는 records.jsonl(로컬 결과)에만
     expect(JSON.stringify(s)).not.toContain(root);
     expect(readFileSync(join(two, 'records.jsonl'), 'utf8')).toContain(root);
-    expect(run(['--dirs', join(root, 'a'), '--out', one]).status).toBe(2);
-    expect(run(['--dirs', join(root, 'a'), '--out', one, '--force']).status).toBe(0);
   });
 });
