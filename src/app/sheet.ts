@@ -4,12 +4,16 @@
  * 모양은 sheet.css — 화면에서는 숨긴 칸이고 인쇄할 때만 앱 대신 찍힌다. 브라우저 인쇄(Ctrl+P)는 전과 같이 지금 화면을 찍는다.
  */
 import { isFramed } from 'opencad-site-kit/embed/app';
-import { FLAG_INVERSE_TIME, FLAG_PER_REV, MODAL_CSS, MOVE_RAPID, NC_DIALECT_NAMES } from '../model';
-import { sourceLine, type NcSource } from '../text';
+import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MODAL_CSS, MOVE_RAPID, NC_DIALECT_NAMES } from '../model';
+import { faceRows, type FaceRow } from '../sim/face';
+import { hasCutMoves, simBlocker, simToolRows, usedTools } from '../sim/setup';
+import type { SimToolTable } from '../sim/tool';
+import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { wcsLabel } from './doc-late';
 import { h, mixSpan, toast } from './dom';
+import { TOOLS_KEY, faceName, faceStock, manyWcs, readJson } from './faces';
 import { fileList } from './filetext';
 import { fmtFeed, fmtInt, fmtNum, fmtPt } from './format';
 import type { InfoPanel } from './panel-info';
@@ -18,6 +22,8 @@ import './sheet.css';
 
 /** 처음 몇 줄만 적는 경고 수 */
 const WARNS = 5;
+/** 584차: 줄을 적는 면의 수(절삭이 많은 것부터) — 그 밖은 한 줄로 묶는다 */
+const FACES = 40;
 const FACE: Record<string, string> = { top: '윗면', bottom: '아랫면', left: '왼쪽면', right: '오른쪽면', front: '앞면', back: '뒷면' };
 
 /** 프로그램 번호·이름을 적은 머리 줄(O1 (이름) · :1234 · %_N_이름_MPF · BEGIN PGM 이름 · %이름 G71). 첫 이동 앞에서만 찾고, 없으면 빈 글 */
@@ -117,6 +123,107 @@ function toolTable(d: NcDoc, nc: NcPayload, used: Map<number, Used>): HTMLElemen
   );
 }
 
+/** 면 하나(row가 없으면 어느 면도 아닌 절삭)에서 쓴 공구, 절삭 시간, 온 시간(초) */
+interface FaceTime {
+  row: FaceRow | null;
+  tools: Set<number>;
+  cut: number;
+  all: number;
+}
+
+/**
+ * 584차: 면마다의 시간(처음 깎는 차례). 온 시간을 더하면 프로그램 전체 시간이다.
+ * 정한 것: 깎는 면에서 움직인 이동은 그 면에, 면과 면 사이의 이동(회전축과 함께 도는 급속, 깎지 않고 지나는 자세)은 다음에 깎는 면에, 마지막 절삭 뒤의 것은 마지막 면에 넣는다.
+ * 공구 교환 시간은 바꾸기 앞 이동에, 휴지도 앞 이동에 들어 있다(emitter.ts — 이동마다의 시간 그대로 쓴다)
+ */
+export function faceTimes(nc: Pick<NcPayload, 'moves' | 'stats' | 'timeline'>, faces: NonNullable<NcPayload['faces']>): FaceTime[] {
+  const m = nc.moves;
+  const by = new Map<number, FaceTime>(faceRows(m, faces).rows.map((row) => [row.id, { row, tools: new Set(), cut: 0, all: 0 }]));
+  const out = new Set<FaceTime>();
+  let last: FaceTime | undefined;
+  let wait = 0;
+  let was = 0;
+  let run = 0;
+  for (let i = 0; i < m.count; i++) {
+    while (run + 1 < faces.move.length && faces.move[run + 1]! <= i) run++;
+    const id = faces.face[run]!;
+    const t = nc.timeline[i]! - was;
+    was = nc.timeline[i]!;
+    const cut = m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST);
+    let g = by.get(id);
+    if (!g && cut) by.set(-1, (g = { row: null, tools: new Set(), cut: 0, all: 0 }));
+    if (!g || (!cut && !g.row)) {
+      wait += t;
+      continue;
+    }
+    g.all += wait + t;
+    wait = 0;
+    if (!cut) continue;
+    g.cut += t;
+    g.tools.add(m.tool[i]!);
+    out.add((last = g));
+  }
+  // 끝에 남은 것: 마지막 절삭 뒤의 이동, 마지막 이동 뒤의 휴지·공구 교환
+  if (last) last.all += wait + nc.stats.time - was;
+  return [...out];
+}
+
+/** 0.1초로 적은 값들을 더해도 적힌 전체와 같게, 앞에서부터 쌓은 시간을 반올림해 나눈다 */
+export function evenTenths(sec: readonly number[]): number[] {
+  let sum = 0;
+  let was = 0;
+  return sec.map((v) => {
+    const at = Number((sum += v).toFixed(1));
+    const d = at - was;
+    was = at;
+    return Math.max(0, Number(d.toFixed(1)));
+  });
+}
+
+/** 584차: 면이 둘 이상이면 면마다 공구·시간·소재 상자(깎기 탭의 자동 소재와 같은 값). 아니면 없음 */
+function faceTable(d: NcDoc, nc: NcPayload): HTMLElement[] {
+  const { faces, moves: m } = nc;
+  if (!faces) return [];
+  const { lathe, rotaryAxes } = sceneFeatures(d.scene);
+  if (simBlocker({ kind: nc.kind, lathe, rotaryAxes, text: sourceText(nc.source), hasCut: hasCutMoves(m), dirs: nc.dirs, faces, moves: m })) return [];
+  const all = faceTimes(nc, faces);
+  const own = all.flatMap((g) => g.row ?? []);
+  if (own.length < 2) return [];
+  const u = unitLabel(d.scene.units);
+  const many = manyWcs(own);
+  const tools = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, readJson<SimToolTable>(TOOLS_KEY, {}));
+  const maxR = tools.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
+  const top = new Set([...own].sort((a, b) => b.cuts - a.cuts).slice(0, FACES));
+  const rest: FaceTime = { row: null, tools: new Set(), cut: 0, all: 0 };
+  let hid = 0;
+  const list = all.filter((g) => {
+    if (!g.row || top.has(g.row)) return true;
+    hid++;
+    rest.cut += g.cut;
+    rest.all += g.all;
+    for (const t of g.tools) rest.tools.add(t);
+    return false;
+  });
+  if (hid) list.push(rest);
+  const time = evenTenths(list.map((g) => g.all));
+  const rows = list.map((g, i): Cell[] => {
+    const b = g.row && faceStock({ ...nc, faces }, g.row, maxR).stock;
+    return [
+      h('span', {}, g.row ? faceName(g.row.face, many && g.row.face.wcs >= 0 ? wcsLabel(g.row.face.wcs, nc.dialect) : null) : g === rest ? `그 밖의 면 ${fmtInt(hid)}개` : '어느 면도 아닌 이동'),
+      // 이름으로 부른 공구(100000번부터)는 이름
+      mixSpan(fileList(nc.tools.filter((t) => t.number >= 0 && g.tools.has(t.number)).map((t) => (t.number >= 100000 ? (t.name ?? '') : `T${t.number}`)))),
+      formatDuration(g.cut),
+      formatDuration(time[i]!),
+      b ? h('span', {}, h('span', { class: 'nb' }, b.max.map((v, k) => fmtNum(v - b.min[k]!)).join(' × ')), ' (', h('span', { class: 'nb' }, fmtPt(b.min)), ' / ', h('span', { class: 'nb' }, fmtPt(b.max)), ')') : '',
+    ];
+  });
+  return [
+    h('h2', {}, '면마다의 가공'),
+    table([['가공하는 면'], ['공구'], ['절삭 시간(어림)', 'num nb'], ['전체 시간(어림)', 'num nb'], [`소재 상자(${u}, 최소 / 최대)`]], rows),
+    h('p', { class: 'sheet-note' }, '면 사이의 이동은 다음 면의 시간에 넣었고, 전체 시간을 더하면 예상 시간입니다. 소재 상자는 그 면의 좌표(Z가 공구 쪽)로 절삭 범위에 여유를 더한 추정이며, 똑바로 선 면은 프로그램에 공작물이 있으면 그 값입니다.'),
+  ];
+}
+
 /** 판재: 켜진 가공을 종류·면·지름·크기·깊이·공구가 같은 것끼리(구멍은 자리 수). 크기는 홈의 폭, 네모 포켓의 길이 × 폭(578차 — 모르면 빈 글) */
 export function opRows(d: NcDoc): { kind: string; face: string; count: number; diameter?: number; size: string; depth?: number; through: boolean; tool?: string }[] {
   const out = new Map<string, ReturnType<typeof opRows>[0]>();
@@ -194,6 +301,7 @@ export function buildSheet(d: NcDoc, picture: string | null): HTMLElement {
     img,
     h('h2', {}, nc ? '공구' : '가공'),
     nc ? toolTable(d, nc, used!.tools) : opTable(d),
+    ...(nc ? faceTable(d, nc) : []),
     h('h2', {}, `해석 경고 ${fmtInt(total)}개`),
     total ? h('ul', {}, ...items.slice(0, WARNS).map(warn), total > WARNS ? h('li', {}, `… ${fmtInt(total - Math.min(WARNS, items.length))}개 더`) : null) : null,
     h('p', { class: 'sheet-note' }, nc ? `시간은 프로그램의 이송과 급속 속도 ${fmtNum(nc.stats.rapidFeed)} ${u}/분으로 셈한 어림값입니다. 빈칸은 파일에 없는 값입니다.` : '빈칸은 파일에 없는 값입니다.'),

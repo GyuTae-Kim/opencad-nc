@@ -4,6 +4,7 @@
  *
  * 578차 판재 여러 장(compare-panel.ts) · 580차 프로그램 여러 개(compare-ui.ts — 부르는 파일까지가 한 줄, src/programs.ts). 다른 것은 SetKind뿐이다.
  * 583차 폴더째(folder.ts가 모은 파일 — 상대 경로로 짝짓고, 남은 것은 옮긴 파일·이름을 바꾼 파일을 src/pairing.ts로): 프로그램과 판이 섞인 폴더는 줄마다 갈래가 다르다
+ * 584차 짝 고치기: 짝이 없는 파일을 직접 잇거나 짝을 끊는다(Fixes). 자동으로 다 짝지은 뒤에 고치므로 다른 짝은 그대로이고, 바뀐 줄만 다시 견준다
  */
 import type { Scene3d } from 'opencad-viewer3d';
 import { ParseWorkerClient } from './client';
@@ -44,6 +45,13 @@ interface Renamed {
   b: SetFile;
   text: string;
 }
+/**
+ * 584차: 사용자가 고친 짝 — [바꾸기 전 파일, 바뀐 뒤 파일]의 열쇠(fileKeys). 파일이 아니라 경로로 적어 한쪽을 다시 골라도 남는다(그 파일이 없는 동안은 쉰다)
+ */
+export interface Fixes {
+  link: readonly (readonly [string, string])[];
+  cut: readonly (readonly [string, string])[];
+}
 interface SetRow {
   kind: SetKind;
   /** 짝의 두 쪽(먼저 것이 주 프로그램이거나 판, 나머지는 그것이 부르는 파일) */
@@ -55,6 +63,8 @@ interface SetRow {
   count: number;
   /** 견주지 못함(text는 까닭) */
   failed?: boolean;
+  /** a의 파일마다 b에서 짝의 차례(없으면 -1) — 짝을 고쳤을 때 그대로인 줄을 안다 */
+  mates: readonly number[];
 }
 
 /** 묶음의 갈래: 글과 견주는 길 */
@@ -97,6 +107,11 @@ export interface FileSet {
   /** 짝이 없는 파일 이름(바꾸기 전에만·바뀐 뒤에만) */
   only: [string[], string[]];
   done: boolean;
+  /** 584차: 고친 짝. auto = 고치기 전의 자동 짝(두 쪽이 그대로인 동안), pairs = 고친 뒤의 짝, how = 줄을 읽은 설정 */
+  fix: Fixes;
+  auto?: Paired;
+  pairs: [number, number][];
+  how?: string;
 }
 
 /** 짝의 이름: 옮기거나 이름을 바꿨으면 「앞 → 뒤」 */
@@ -182,8 +197,62 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
   return { pairs: [...first.pairs, ...moved, ...found.map(([i, j]): [number, number] => [i, j])].sort((u, v) => u[0] - v[0]), a, b, renamed };
 }
 
+/** 파일마다의 열쇠: 경로(같은 경로가 또 있으면 몇 번째인지까지) */
+function fileKeys(files: readonly SetFile[]): string[] {
+  const seen = new Map<string, number>();
+  return files.map((f) => {
+    const p = pathOf(f);
+    const n = seen.get(p) ?? 0;
+    seen.set(p, n + 1);
+    return n ? `${p}\0${n}` : p;
+  });
+}
+const sameKey = (x: readonly [string, string], y: readonly [string, string]): boolean => x[0] === y[0] && x[1] === y[1];
+
+/** 584차: 자동 짝에 사용자가 고친 것을 얹는다. 끊은 짝의 두 파일은 다른 짝을 찾지 않고 짝이 없는 파일로 두고, 이은 짝은 자동 짝보다 앞선다(나중에 이은 것부터) */
+export function mendPairs(auto: Paired, before: SetSide, after: SetSide, fix: Fixes): Paired {
+  if (!fix.link.length && !fix.cut.length) return auto;
+  const keys = [fileKeys(before.files), fileKeys(after.files)] as const;
+  const at = keys.map((l) => new Map(l.map((k, i) => [k, i])));
+  const to = new Map(auto.pairs);
+  const from = new Map(auto.pairs.map(([i, j]) => [j, i]));
+  const drop = (i: number | undefined, j: number | undefined): void => {
+    if (i === undefined || j === undefined || to.get(i) !== j) return;
+    to.delete(i);
+    from.delete(j);
+  };
+  for (const [x, y] of fix.cut) drop(at[0]!.get(x), at[1]!.get(y));
+  const mine = [new Set<number>(), new Set<number>()] as const;
+  const told: [number, Renamed][] = [];
+  for (const [x, y] of [...fix.link].reverse()) {
+    const [i, j] = [at[0]!.get(x), at[1]!.get(y)];
+    if (i === undefined || j === undefined || mine[0].has(i) || mine[1].has(j)) continue;
+    mine[0].add(i);
+    mine[1].add(j);
+    if (to.get(i) === j) continue;
+    drop(i, to.get(i));
+    drop(from.get(j), j);
+    to.set(i, j);
+    from.set(j, i);
+    told.push([i, { a: before.files[i]!, b: after.files[j]!, text: '직접 이은 짝' }]);
+  }
+  const index = [new Map(before.files.map((f, i) => [f, i])), new Map(after.files.map((f, j) => [f, j]))] as const;
+  for (const r of auto.renamed) {
+    const i = index[0].get(r.a)!;
+    if (to.get(i) === index[1].get(r.b)) told.push([i, r]);
+  }
+  return {
+    pairs: [...to].sort((u, v) => u[0] - v[0]),
+    a: before.files.flatMap((_, i) => (to.has(i) ? [] : [i])),
+    b: after.files.flatMap((_, j) => (from.has(j) ? [] : [j])),
+    renamed: told.sort((u, v) => u[0] - v[0]).map((r) => r[1]),
+  };
+}
+
 /** 다른 짝(견주지 못한 것은 뺀다) */
 const differing = (set: FileSet): SetRow[] => set.rows.filter((r) => r.text && !r.failed);
+
+const same = (x: readonly unknown[], y: readonly unknown[]): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
 
 /** 글이 같은가. 맨 끝 줄바꿈은 보지 않는다(이은 작업에서 나눈 파일에는 붙어 있다 — job.ts) */
 function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
@@ -237,7 +306,7 @@ export function setActions(p: InfoPanel, d: NcDoc, set: FileSet, now: SetFile): 
 export function openSet(p: InfoPanel, d: NcDoc, kind: SetKind, before: SetSide, after: SetSide, swap = false): SetView {
   const { comp: _c, jobMain: _j, ...options } = d.ncOptions;
   ownFiles.set(d, before === d.folder?.side ? d.folder.opened : before.files);
-  return new SetView(p, d, { kind, before, after, own: !swap, swap, options, rows: [], renamed: [], only: [[], []], done: false });
+  return new SetView(p, d, { kind, before, after, own: !swap, swap, options, rows: [], renamed: [], only: [[], []], done: false, fix: { link: [], cut: [] }, pairs: [] });
 }
 
 class SetView {
@@ -316,16 +385,22 @@ class SetView {
     const { kind } = set;
     const panels = mixed ? (await import('./compare-panel')).PANELS : kind;
     if (!alive()) return;
-    const got = await pairSides(before, after, kind.programs, alive, () => this.stage('파일을 프로그램마다 가르는 중'));
-    if (!got) return;
-    const { pairs, a, b } = got;
-    set.renamed = got.renamed;
+    const auto = set.auto ?? (await pairSides(before, after, kind.programs, alive, () => this.stage('파일을 프로그램마다 가르는 중')));
+    if (!auto) return;
+    set.auto = auto;
+    const { pairs, a, b, renamed } = mendPairs(auto, before, after, set.fix);
+    set.renamed = renamed;
+    set.pairs = pairs;
     const [x, y] = kind.programs ? [before.split, after.split] : [];
     // 두 쪽 다 프로그램 하나이거나, 연 작업의 부프로그램만 고쳐 다시 뽑은 것이면 그 작업끼리 견준다(578차 — 폴더마다 같은 이름이 있으면 이을 수 없어 묶음으로)
     if (kind.programs && set.own && !mixed && !clashes(after.files) && x!.programs < 2 && (y!.programs < 2 || (!b.length && !pairs.some(([i]) => i === x!.mains[0])))) {
       sayUnread(after);
       return begin(p, d, () => kind.view(p, d, after.files, null));
     }
+    // 584차: 짝을 고치면 바뀐 줄만 다시 견준다(파일·짝·읽기 설정이 모두 그대로인 줄은 둔다)
+    const how = JSON.stringify([set.options, settingsOpenOptions(p.host.settings)]);
+    const kept = new Map(set.how === how ? set.rows.map((r): [SetFile, SetRow] => [r.a[0]!, r]) : []);
+    set.how = how;
     set.rows = [];
     set.only = [a.map((i) => pathOf(before.files[i]!)), b.map((i) => pathOf(after.files[i]!))];
     const client = (this.client = new ParseWorkerClient());
@@ -341,10 +416,16 @@ class SetView {
     for (const [u, v] of units) {
       this.stage(`견주는 중 ${fmtInt(set.rows.length + 1)} / ${fmtInt(units.length)}`);
       const [a, b] = [u.map((i) => before.files[i]!), v.map((j) => after.files[j]!)];
-      const r: SetRow = { kind: [a, b].every((l) => isPanelName(l[0]!.name)) ? panels : kind, a, b, text: null, count: 0 };
+      const mates = u.map((i) => v.indexOf(partner.get(i) ?? -1));
+      const old = kept.get(a[0]!);
+      if (old && same(old.a, a) && same(old.b, b) && same(old.mates, mates)) {
+        set.rows.push(old);
+        continue;
+      }
+      const r: SetRow = { kind: [a, b].every((l) => isPanelName(l[0]!.name)) ? panels : kind, a, b, text: null, count: 0, mates };
       try {
         const [x, y] = [await Promise.all(r.a.map((f) => f.arrayBuffer())), await Promise.all(r.b.map((f) => f.arrayBuffer()))];
-        if (u.length !== v.length || u.some((i, k) => !v.includes(partner.get(i)!) || !sameBytes(x[k]!, y[v.indexOf(partner.get(i)!)]!))) {
+        if (u.length !== v.length || mates.some((m, k) => m < 0 || !sameBytes(x[k]!, y[m]!))) {
           // 그만두었으면 끝낸 워커를 다시 만들지 않는다
           const own = alive() ? await open(r.kind, r.a, x) : null;
           const other = own && alive() ? await open(r.kind, r.b, y) : null;
@@ -389,7 +470,7 @@ class SetView {
   render(body: HTMLElement): void {
     const { p, d, set } = this;
     const { kind } = set;
-    const again = (to: Partial<FileSet>): void => begin(p, d, () => new SetView(p, d, { ...set, own: false, renamed: [], done: false, ...to }));
+    const again = (to: Partial<FileSet>): void => begin(p, d, () => new SetView(p, d, { ...set, own: false, rows: [], renamed: [], auto: undefined, done: false, ...to }));
     const button = (label: string, run: () => void): HTMLElement => {
       const b = h('button', { class: 'btn small', type: 'button' }, label);
       b.addEventListener('click', run);
@@ -428,7 +509,7 @@ class SetView {
           pick('바뀐 뒤 파일 고르기', 'after'),
           folder('바꾸기 전 폴더 고르기', 'before'),
           folder('바뀐 뒤 폴더 고르기', 'after'),
-          set.swap && set.done ? button('앞뒤 바꾸기', () => again({ before: set.after, after: set.before })) : null,
+          set.swap && set.done ? button('앞뒤 바꾸기', () => again({ before: set.after, after: set.before, fix: { link: set.fix.link.map(turned), cut: set.fix.cut.map(turned) } })) : null,
           save,
           off,
         ),
@@ -447,5 +528,60 @@ class SetView {
     list('옮기거나 이름이 바뀐 파일', 'cmpname', set.renamed, (r) => h('span', {}, mixSpan(pairName(r.a, r.b)), ': ', h('span', {}, r.text)));
     if (set.only[0].length + set.only[1].length)
       body.append(group('짝이 없는 파일', set.only[0].length ? names('바꾸기 전에만', set.only[0]) : null, set.only[1].length ? names('바뀐 뒤에만', set.only[1]) : null));
+    this.mending(body);
+  }
+
+  /** 584차: 짝 고치기 — 짝이 없는 파일 둘을 골라 잇고, 이은 짝을 골라 끊는다 */
+  private mending(body: HTMLElement): void {
+    const { set } = this;
+    const { pairs, fix } = set;
+    const [x, y] = [fileKeys(set.before.files), fileKeys(set.after.files)];
+    const paired = [new Set(pairs.map(([i]) => i)), new Set(pairs.map(([, j]) => j))] as const;
+    const alone = [x.flatMap((_, i) => (paired[0].has(i) ? [] : [i])), y.flatMap((_, j) => (paired[1].has(j) ? [] : [j]))] as const;
+    const parts: (HTMLElement | null)[] = [];
+    // 파일 이름은 옮기지 않는다
+    const choose = (label: string, of: readonly (readonly [number, string])[]): [HTMLSelectElement, HTMLElement] => {
+      const s = h('select', { class: 'select', 'aria-label': label });
+      for (const [v, t] of of) s.append(h('option', { value: String(v), translate: 'no' }, t));
+      return [s, h('label', { class: 'prop-row edit', style: 'grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 8px' }, h('span', { class: 'k' }, label), s)];
+    };
+    const act = (label: string, run: () => void, off = false): HTMLElement => {
+      const b = h('button', { class: 'btn small', type: 'button', disabled: off }, label);
+      b.addEventListener('click', run);
+      return h('div', { class: 'share-actions' }, b);
+    };
+    if (alone[0].length && alone[1].length) {
+      const [a, one] = choose('바꾸기 전 파일', alone[0].map((i) => [i, pathOf(set.before.files[i]!)]));
+      const [b, two] = choose('바뀐 뒤 파일', alone[1].map((j) => [j, pathOf(set.after.files[j]!)]));
+      parts.push(one, two, act('짝으로 잇기', () => {
+        const k = [x[Number(a.value)]!, y[Number(b.value)]!] as const;
+        this.mend({ link: [...fix.link, k], cut: fix.cut.filter((c) => !sameKey(c, k)) });
+      }));
+    }
+    if (pairs.length) {
+      const sure = new Set(set.renamed.map((r) => r.a));
+      // 짐작한 짝과 직접 이은 짝을 앞에
+      const order = [...pairs.filter(([i]) => sure.has(set.before.files[i]!)), ...pairs.filter(([i]) => !sure.has(set.before.files[i]!))];
+      const [s, el] = choose('지은 짝', order.map(([i, j]) => {
+        const [a, b] = [set.before.files[i]!, set.after.files[j]!];
+        return [i, samePath(a, b) ? pathOf(a) : `${pathOf(a)} → ${pathOf(b)}`];
+      }));
+      const to = new Map(pairs);
+      parts.push(el, act('짝 끊기', () => {
+        const i = Number(s.value);
+        const k = [x[i]!, y[to.get(i)!]!] as const;
+        this.mend({ link: fix.link.filter((c) => !sameKey(c, k)), cut: [...fix.cut.filter((c) => !sameKey(c, k)), k] });
+      }));
+    }
+    if (!parts.length) return;
+    if (fix.link.length + fix.cut.length) parts.push(act('고친 짝 모두 되돌리기', () => this.mend({ link: [], cut: [] })));
+    body.append(group('짝 고치기', h('p', { class: 'hint' }, '짝이 없는 파일 둘을 직접 잇거나 잘못 지은 짝을 끊습니다. 다른 짝은 그대로이고, 파일을 다시 고르거나 앞뒤를 바꿔도 고친 짝은 남습니다.'), ...parts));
+  }
+
+  /** 짝을 고치고 바뀐 줄만 다시 견준다. 다 견줄 때까지 앞 결과를 그대로 보여 초점이 버튼에 남는다(과정은 상태 줄에) */
+  private mend(fix: Fixes): void {
+    Object.assign(this.set, { fix, own: false, done: false });
+    void this.start();
   }
 }
+const turned = ([x, y]: readonly [string, string]): readonly [string, string] => [y, x];

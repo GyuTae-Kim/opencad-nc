@@ -111,14 +111,14 @@ describe('571차 회전축 감기 — 손셈', () => {
     expect(at(W('linuxcnc', 'G0 A90\nG92 A0\nG92.2\nG0 A0\nG92.3\nG0 A0'))).toEqual([[0, -10, 0], [0, 0, 10], [0, -10, 0]]);
   });
 
-  it('사이클 중 A만 적은 블록도 구멍, G91 A의 K는 되풀이마다 더 돈다(전에는 하나). LinuxCNC는 전처럼 뚫지 않고, 감지 않으면 전과 같다', () => {
+  it('사이클 중 A만 적은 블록도 구멍, G91 A의 K는 되풀이마다 더 돈다(전에는 하나). LinuxCNC는 전처럼 뚫지 않는다. 감지 않으면 같은 자리에 세 번(584차 — 전에는 하나)', () => {
     const three = [[10, 0, -5], [10, 5, 0], [10, 0, 5]];
     const body = 'G81 X10. Z-5. R2. F100\nA90.\nA180.\nG80';
     expect(holes(W('fanuc', body))).toEqual(three);
     expect(holes(S('F100\nMCALL CYCLE81(10,0,2,-5)\nG0 X10\nA90\nA180\nMCALL'))).toEqual(three);
     expect(holes(W('fanuc', 'G81 X10. Z-5. R2. F100\nG91 A90. K2\nG90 G80'))).toEqual(three);
     expect(holes(W('linuxcnc', body))).toHaveLength(1);
-    expect(holes(W('fanuc', body, { rotary: undefined }))).toEqual([[10, 0, -5]]);
+    expect(holes(W('fanuc', body, { rotary: undefined }))).toEqual([[10, 0, -5], [10, 0, -5], [10, 0, -5]]);
   });
 
   it('LinuxCNC의 F는 X·Y·Z가 움직이면 그 길이만(30 mm F100 = 18초 — 전에는 50으로 30초), 회전만이면 각. Fanuc은 합성', () => {

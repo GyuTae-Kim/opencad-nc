@@ -109,7 +109,7 @@ const PLACES: readonly Place[] = [
   { id: 'D3', what: '공유 받은 한 번 쓸 자리(열면 지움)', store: 'IndexedDB', key: 'share:', file: 'src/app/recent.ts', verdict: '지킴' },
   { id: 'L1', what: '기계·읽기 설정', store: 'localStorage', key: 'opencad-nc.settings', file: 'src/app/settings.ts', verdict: '판단 거리' },
   { id: 'L2', what: '깎기 보기 설정', store: 'localStorage', key: 'opencad-nc.sim', file: 'src/app/sim.ts', verdict: '판단 거리' },
-  { id: 'L3', what: '깎기 공구 값', store: 'localStorage', key: 'opencad-nc.sim.tools', file: 'src/app/sim.ts', verdict: '판단 거리' },
+  { id: 'L3', what: '깎기 공구 값', store: 'localStorage', key: 'opencad-nc.sim.tools', file: 'src/app/faces.ts', verdict: '판단 거리' },
   { id: 'L4', what: '테마', store: 'localStorage', key: 'opencad-nc.theme', file: 'src/app/theme.ts', verdict: '지킴' },
   { id: 'L5', what: '한 글자 단축키 켬', store: 'localStorage', key: 'opencad-nc.charKeys', file: 'src/app/keys.ts', verdict: '판단 거리' },
   { id: 'L6', what: '패널 폭', store: 'localStorage', key: 'opencad-nc.panel.width', file: 'src/app/panel.ts', verdict: '지킴' },

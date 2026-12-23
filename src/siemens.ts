@@ -1874,8 +1874,8 @@ class SiemensRunner extends Runner {
     }
 
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
-    // 571차: 회전축만 돌아도 이동 블록이다(감는 동안 — MCALL 뒤 `A90`마다 구멍)
-    const moved = moveAxes !== 0 || (!!this.rotAxis && ['A', 'B', 'C'].some((n) => word(n)?.value !== undefined));
+    // 571차: 회전축만 돌아도 이동 블록이다(MCALL 뒤 `A90`마다 구멍). 584차: 회전축을 감지 않아도
+    const moved = moveAxes !== 0 || ['A', 'B', 'C'].some((n) => word(n)?.value !== undefined);
     // 528차: 부프로그램 되풀이 P(1~9999 — 검색 요지)는 인수를 넘기는 꼴(PROC_A(5) P3)에도 — 전에는 인수 없는 이름·L 꼴만 P를 읽고 괄호 꼴은 한 번만 했다
     const reps = Math.max(1, Math.round(pRep ?? 1));
     for (const c of calls) {

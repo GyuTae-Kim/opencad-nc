@@ -497,7 +497,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 578차: 여러 장 견주기 — 파일 고르기 단추(둘이 한 줄)·끄기·판 줄·판 목록으로·다음 다른 판(탭을 그릴 때 새로 만든 칸)
   // 580차: compare-set.ts로 옮김(프로그램 여러 개와 함께 씀)
   // 581차: 「결과 CSV로 저장」 click(탭을 그릴 때 새로 만든 칸) 5 → 6
-  [`${A}compare-set.ts`]: 6,
+  // 584차: 짝 고치기 단추(잇기·끊기·되돌리기가 한 줄 — 탭을 그릴 때 새로 만든 칸) 6 → 7
+  [`${A}compare-set.ts`]: 7,
   [`${A}panel.ts`]: 9,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
@@ -571,8 +572,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (581차: 견준 결과 CSV 저장 — 그 밖 compare-set.ts 하나, 179 → 180)
     // (582차: 깎을 면 고르기 — 그 밖 sim.ts 하나, 180 → 181)
     // (583차: 「폴더와 견주기…」 — 그 밖 panel-info.ts 하나, 181 → 182)
-    expect(adds).toBe(182);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(182);
+    // (584차: 짝 고치기 — 그 밖 compare-set.ts 하나, 182 → 183)
+    expect(adds).toBe(183);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(183);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

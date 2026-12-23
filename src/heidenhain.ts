@@ -1720,6 +1720,7 @@ class HRunner extends NcEmitter {
       return;
     }
     if (!c.ok) return;
+    this.turnDone(line);
     if (MILL_CYCLES.has(c.n)) return this.millCycle(c.n, line);
     if (c.n === 230 || c.n === 231) return this.surfaceCycle(c.n, line);
     if (c.n >= 21 && c.n <= 24) return this.slCycle(c.n, line);

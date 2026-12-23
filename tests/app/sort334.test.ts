@@ -95,13 +95,13 @@ describe('334차 (A) 최근 문서 이름 차례', () => {
 /** [파일, 정렬 줄 수(주석 뺌), 판정] — .runtime/r334/sort-table.md */
 const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/compare-panel.ts', 1, '판재 견주기 — 고른 가공의 줄 번호(수, 577차)'],
-  ['src/app/compare-set.ts', 2, '폴더째 견주기 — 짝과 옮긴 파일을 앞 묶음의 차례로(수, 583차)'],
+  ['src/app/compare-set.ts', 4, '폴더째 견주기 — 짝과 옮긴 파일을 앞 묶음의 차례로(수, 583차)·직접 고친 뒤의 같은 둘(수, 584차)'],
   ['src/app/doc-late.ts', 1, '이동 id(내부 — 수)'],
   ['src/app/folder.ts', 1, '폴더의 파일 — 상대 경로(nameOrder — 화면 언어 Intl.Collator numeric, 583차)'],
   ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
-  ['src/app/sheet.ts', 1, '작업 시트 — H·D 번호(수, 577차)'],
+  ['src/app/sheet.ts', 2, '작업 시트 — H·D 번호(수, 577차)·면마다의 줄에 담을 면을 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 584차)'],
   ['src/app/sim.ts', 1, '깎을 면 — 목록에 담을 200개를 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 582차)'],
   ['src/compare.ts', 2, '견주기 — 글이 같은지 볼 때 낱말 차례 맞춤(내부 — 보이지 않음)·알린 줄 번호(수, 576차)'],
   ['src/emitter.ts', 1, '정보 탭 공구 표 — 처음 쓴 줄·번호(수)'],

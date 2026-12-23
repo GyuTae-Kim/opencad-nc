@@ -429,3 +429,110 @@ describe('583차 폴더 끌어 놓기', () => {
     expect([app.doc!.name, status()]).toEqual(['b.nc', '다른 프로그램 1개 · 같은 프로그램 0개 · 견주지 못한 파일 1개']);
   });
 });
+
+describe('584차 짝 고치기', () => {
+  const list = (label: string): HTMLSelectElement | null => body().querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  const options = (label: string): string[] => [...(list(label)?.options ?? [])].map((o) => o.textContent!);
+  const pick = (label: string, name: string): void => {
+    list(label)!.value = [...list(label)!.options].find((o) => o.textContent === name)!.value;
+  };
+  const press = (label: string): void => {
+    button(label)!.focus();
+    button(label)!.click();
+  };
+  /** 저장하는 CSV의 줄(머리 뺌) */
+  async function csv(): Promise<string[]> {
+    let got: Blob | null = null;
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => ((got = b), 'blob:x'), revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    button('결과 CSV로 저장')!.click();
+    await until(() => got);
+    const text = await new Promise<string>((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result as string);
+      r.readAsText(got!);
+    });
+    return text.replaceAll('"', '').trim().split('\r\n').slice(1);
+  }
+  const BASE = '다른 프로그램 2개 · 같은 프로그램 2개 · 옮기거나 이름이 바뀐 파일 2개 · 짝이 없는 파일 2개';
+  const JOINED = '다른 프로그램 3개 · 같은 프로그램 2개 · 옮기거나 이름이 바뀐 파일 3개';
+  const CUT = '다른 프로그램 3개 · 같은 프로그램 1개 · 옮기거나 이름이 바뀐 파일 2개 · 짝이 없는 파일 2개';
+
+  it('짝이 없는 둘을 잇고 짐작한 짝을 끊는다: 바뀐 줄만 다시 읽고, 다시 고르기·앞뒤 바꾸기·CSV·하나씩 보기를 지나도 남는다', async () => {
+    const app = await start();
+    drop(entryOf('v1', treeOf(OLD), 1000), entryOf('v2', treeOf(NEW), 2000));
+    await until(() => status() === BASE);
+    expect([options('바꾸기 전 파일'), options('바뀐 뒤 파일'), options('지은 짝')!.slice(0, 3), options('지은 짝')!.length, button('고친 짝 모두 되돌리기')]).toEqual([['gone.nc'], ['fresh.nc'], ['arm.nc → arm-r2.nc', 'lid.nc → top/lid.nc', 'A/main.nc'], 6, undefined]);
+    // 이름은 번역하지 않고, 칸마다 보이는 이름표가 있다
+    expect([...body().querySelectorAll('select')].every((s) => s.closest('label')!.textContent!.startsWith(s.getAttribute('aria-label')!) && [...s.options].every((o) => o.translate === false || o.getAttribute('translate') === 'no'))).toBe(true);
+    fake.state.opened = [];
+    press('짝으로 잇기');
+    await until(() => status() === JOINED);
+    expect([fake.state.opened, rowsOf('옮기거나 이름이 바뀐 파일')!.includes('gone.nc → fresh.nc: 직접 이은 짝'), rowsOf('짝이 없는 파일'), list('바꾸기 전 파일')]).toEqual([['gone.nc', 'fresh.nc'], true, undefined, null]);
+    // 이을 것이 남지 않아 버튼이 사라지면 초점은 탭으로(문서로 빠지지 않는다)
+    expect(document.activeElement!.getAttribute('role')).toBe('tab');
+    fake.state.opened = [];
+    pick('지은 짝', 'arm.nc → arm-r2.nc');
+    press('짝 끊기');
+    await until(() => status() === CUT);
+    expect([fake.state.opened, rowsOf('짝이 없는 파일'), document.activeElement!.textContent]).toEqual([[], ['바꾸기 전에만 arm.nc', '바뀐 뒤에만 arm-r2.nc'], '짝 끊기']);
+    expect((await csv()).map((l) => l.replace(/^\uFEFF/, '').split(/[;,]/).slice(0, 3).join('|')).sort()).toEqual(['A/main.nc||같음', 'B/main.nc||다름', 'arm-r2.nc||바뀐 뒤에만', 'arm.nc||바꾸기 전에만', 'gone.nc|fresh.nc|다름', 'lid.nc|top/lid.nc|다름']);
+    // 앞뒤를 바꾸면 고친 짝도 뒤집힌다
+    button('앞뒤 바꾸기')!.click();
+    await until(() => status() === CUT);
+    expect([rowsOf('짝이 없는 파일'), rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual([['바꾸기 전에만 arm-r2.nc', '바뀐 뒤에만 arm.nc'], ['fresh.nc → gone.nc: 직접 이은 짝', 'top/lid.nc → lid.nc: 폴더가 바뀜']]);
+    button('앞뒤 바꾸기')!.click();
+    await until(() => status() === CUT && rowsOf('짝이 없는 파일')![0] === '바꾸기 전에만 arm.nc');
+    // 한쪽을 다시 골라도: 그 파일이 없는 폴더면 쉬고, 다시 있으면 돌아온다
+    const { 'fresh.nc': _f, ...less } = NEW;
+    choose('바뀐 뒤 폴더 고르기', picked('v3', less));
+    await until(() => status().startsWith('다른') && rowsOf('여러 프로그램 견주기')![1]!.endsWith('v3'));
+    expect(rowsOf('짝이 없는 파일')).toEqual(['바꾸기 전에만 arm.nc, gone.nc', '바뀐 뒤에만 arm-r2.nc']);
+    choose('바뀐 뒤 폴더 고르기', picked('v4', NEW));
+    await until(() => status() === CUT);
+    // 이은 짝도 눌러 열고, 목록으로 돌아와도 그대로다
+    [...body().querySelectorAll<HTMLButtonElement>('.warn-item')].find((b) => b.textContent!.startsWith('gone.nc'))!.click();
+    await until(() => app.doc!.name === 'gone.nc' && status().startsWith('차이'));
+    button('목록으로')?.click();
+    [...body().querySelectorAll('button')].find((b) => b.textContent!.endsWith('목록으로'))?.click();
+    await until(() => status() === CUT);
+    // 끊은 짝을 다시 이으면 직접 이은 것이 아니라 처음 짐작한 짝이다
+    pick('바꾸기 전 파일', 'arm.nc');
+    press('짝으로 잇기');
+    await until(() => status() === JOINED);
+    expect(rowsOf('옮기거나 이름이 바뀐 파일')![0]).toBe('arm.nc → arm-r2.nc: 이름이 바뀜 — 내용이 같음');
+    fake.state.opened = [];
+    press('고친 짝 모두 되돌리기');
+    await until(() => status() === BASE);
+    expect([fake.state.opened, button('고친 짝 모두 되돌리기'), rowsOf('짝이 없는 파일')]).toEqual([[], undefined, ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc']]);
+  });
+
+  it('부프로그램의 짝을 끊으면 그것을 부르는 줄도 다시 견준다', async () => {
+    await start();
+    const [a, b] = [{ 'm.nc': prog(1, 10, 'M98 P1001'), 'o1001.nc': sub(1001, 5), 'x.nc': prog(2, 20) }, { 'm.nc': prog(1, 10, 'M98 P1001'), 'o1001.nc': sub(1001, 5), 'x.nc': prog(2, 20) }];
+    drop(entryOf('v1', treeOf(a), 1), entryOf('v2', treeOf(b), 2));
+    await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 2개');
+    // 글이 모두 같아 하나도 읽지 않았다(연 문서만)
+    expect(fake.state.opened).toEqual(['m.nc + o1001.nc']);
+    pick('지은 짝', 'o1001.nc');
+    press('짝 끊기');
+    await until(() => status().includes('짝이 없는 파일 2개'));
+    // 짝이 아니라고 했으니 글로 넘기지 않고 읽어 견준다(부르는 결과는 같다)
+    expect([status(), fake.state.opened.slice(1)]).toEqual(['다른 프로그램 0개 · 같은 프로그램 2개 · 짝이 없는 파일 2개', ['m.nc + o1001.nc', 'm.nc + o1001.nc']]);
+  });
+});
+
+describe('584차 내용이 없는 판재', () => {
+  it('읽을 가공도 판 크기도 없는 파일 둘은 「같은 판」이 아니라 견주지 못한 파일이다. 한쪽만 비었거나 판만 있으면 전처럼 견준다', async () => {
+    await start();
+    const bare = '[H\nVERSION="4.0 Alpha"\n!';
+    const only = ['[H', 'VERSION="4.0 Alpha"', '<100 \\WerkStck\\', 'LA="600"', 'BR="400"', 'DI="18"', '!'].join('\n');
+    const a: Files = { 'a.mpr': panel([50, 50]), 'b.mpr': bare, 'c.mpr': bare, 'd.mpr': only, 'e.mpr': bare };
+    const b: Files = { 'a.mpr': panel([50, 50]), 'b.mpr': `${bare}\n\n[001\nq="1"\n`, 'c.mpr': panel([50, 50]), 'd.mpr': `${only}\n\n[001\nq="1"\n`, 'e.mpr': bare };
+    drop(entryOf('v1', treeOf(a), 1), entryOf('v2', treeOf(b), 2));
+    await until(() => status().startsWith('다른'));
+    expect(rowsOf('견주지 못한 파일')).toEqual(['b.mpr: 두 파일 모두 읽을 가공도 판 크기도 없어 견주지 못했습니다.']);
+    expect(rowsOf('다른 판')!.some((t) => t.startsWith('c.mpr'))).toBe(true);
+    expect(rowsOf('다른 판')!.some((t) => t.startsWith('e.mpr'))).toBe(false);
+  });
+});
