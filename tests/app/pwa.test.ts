@@ -84,6 +84,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 /** 조건이 될 때까지 기다린다(틱 수가 아니라 시간으로 — 혼자 돌리면 뷰어 코어를 처음 변환하느라 틱 80번을 넘길 수 있다) */
 const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await tick();
+  if (!ok()) throw new Error(`${ms / 1000}초 안에 참이 되지 않음`);
 };
 
 function makeApp(recent: MemoryBackend, search = ''): { app: NcViewerApp; root: HTMLElement } {
