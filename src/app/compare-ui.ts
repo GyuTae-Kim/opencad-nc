@@ -15,6 +15,7 @@ import { DIFF_COMP, DIFF_COOLANT, DIFF_FEED, DIFF_LENGTH, DIFF_SPINDLE, DIFF_TUR
 import { splitNcJob } from '../job';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_TOOL_LENGTH, MODAL_INC, MODAL_PLANE, NC_DIALECT_NAMES, type NcTool } from '../model';
 import { looseOf, strayOf, type LoosePair } from '../moved';
+import { movedOf } from './moved-ui';
 import { nameKey, pairNames } from '../pairing';
 import { sourceLine } from '../text';
 import { formatDuration } from '../view/playback';
@@ -1029,17 +1030,24 @@ export const PROGRAMS: SetKind = {
       console.error(e);
       loose = 'lost';
     }
-    return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4, loose];
+    return [c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null, c.count, c.seams.length / 4, { loose }];
   },
-  async stray(r, alive) {
+  async stray(r, s, alive) {
     if (!r.nc!.moves.count) throw new Error(emptyWhy(r.nc!));
     try {
-      return await sliced(strayOf(r.nc!), alive);
+      const l = await sliced(strayOf(r.nc!), alive);
+      return { loose: l && (s ? [null, l] : [l, null]) };
     } catch (e) {
       console.error(e);
-      return 'lost';
+      return { loose: 'lost' };
     }
   },
+  moved: (rows, apart) => movedOf(rows, apart),
+  rules: ([gone, fresh]) => [
+    `옮긴 가공을 빼고 남은 절삭 이동: 빠진 이동 ${gone}, 더해진 이동 ${fresh}`,
+    '한 파일에서 빠진 절삭이 다른 파일에 공구·작업 좌표계·좌표·이송·회전수까지 똑같이 더해졌고 그런 곳이 하나뿐이면 옮긴 것으로 봅니다. 하나라도 다르거나 여럿이면 살필 가공입니다. 짝마다의 차이 수에서는 빼지 않습니다. 짝이 없는 파일로 옮긴 것도 찾지만, 짝을 끊은 두 파일끼리는 잇지 않습니다. 서로 다른 부품의 파일인지는 가리지 못하고, 견주지 못한 파일로 옮긴 것은 찾지 않습니다.',
+  ],
+  went: (s, n, rest) => (s ? `다른 파일에서 옮겨 온 이동 ${n}, 더해진 이동 ${rest}` : `다른 파일로 옮겨 간 이동 ${n}, 빠진 이동 ${rest}`),
   view: (p, d, files, set) => new CompareView(p, d, files, set),
 };
 

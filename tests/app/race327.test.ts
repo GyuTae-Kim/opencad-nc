@@ -320,7 +320,8 @@ const GUARDS: [string, string, number][] = [
   // 587차: 다 견준 뒤 옮긴 가공을 찾는 동안 그만두거나 다른 문서를 열면 버림(찾은 뒤와 메모리 실패 뒤) 2 → 4
   // 588차: 한꺼번에 인쇄·저장을 그만두면 실패도 알리지 않음 4 → 5. 만드는 중에는 다시 시작하지 않고, 조각을 받는 사이 그만뒀으면 워커를 띄우지 않음
   // 589차: 짝이 없는 파일을 읽는 사이와 그 뒤 5 → 7
-  ['compare-set.ts', 'if (!alive()) return;', 7],
+  // 593차: 갈래(프로그램·판)마다 옮긴 가공을 이은 뒤 7 → 8
+  ['compare-set.ts', 'if (!alive()) return;', 8],
   ['compare-set.ts', 'if (this.batch !== null || !alive()) return;', 1],
   ['compare-set.ts', 'if (!m || !alive()) return;', 1],
   ['set-sheet.ts', 'if (!alive()) return', 4],
