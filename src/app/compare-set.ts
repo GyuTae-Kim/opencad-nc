@@ -25,6 +25,8 @@ interface SetRow {
   b: readonly SetFile[];
   /** 다른 점(같으면 null) */
   text: Mixed | null;
+  /** 차이 수(581차 — 결과 CSV) */
+  count: number;
   /** 견주지 못함(text는 까닭) */
   failed?: boolean;
 }
@@ -46,8 +48,8 @@ export interface SetKind {
   programs: boolean;
   /** 견줄 수 있는 꼴인가 */
   has(r: ParseResult): boolean;
-  /** 다른 점의 글(같으면 null, 그만두었으면 undefined) */
-  compare(a: ParseResult, b: ParseResult, alive: () => boolean): Promise<Mixed | null | undefined>;
+  /** 다른 점의 글과 차이 수(같으면 null, 그만두었으면 undefined) */
+  compare(a: ParseResult, b: ParseResult, alive: () => boolean): Promise<readonly [Mixed, number] | null | undefined>;
   /** 한 짝의 견주기 */
   view(p: InfoPanel, d: NcDoc, files: readonly SetFile[], set: FileSet | null): NonNullable<NcDoc['compare']>;
 }
@@ -221,7 +223,7 @@ class SetView {
     };
     for (const [u, v] of units) {
       this.stage(`견주는 중 ${fmtInt(set.rows.length + 1)} / ${fmtInt(units.length)}`);
-      const r: SetRow = { a: u.map((i) => set.before[i]!), b: v.map((j) => set.after[j]!), text: null };
+      const r: SetRow = { a: u.map((i) => set.before[i]!), b: v.map((j) => set.after[j]!), text: null, count: 0 };
       try {
         const [x, y] = [await Promise.all(r.a.map((f) => f.arrayBuffer())), await Promise.all(r.b.map((f) => f.arrayBuffer()))];
         const two = pairNames(r.a.map(name), r.b.map(name));
@@ -229,7 +231,8 @@ class SetView {
           // 그만두었으면 끝낸 워커를 다시 만들지 않는다
           const own = alive() ? await open(r.a, x) : null;
           const other = own && alive() ? await open(r.b, y) : null;
-          if (other) r.text = (await kind.compare(own!, other, alive)) ?? null;
+          const got = other && (await kind.compare(own!, other, alive));
+          if (got) [r.text, r.count] = got;
         }
       } catch (e) {
         r.text = errorParts(e, true, true);
@@ -280,6 +283,10 @@ class SetView {
       d.panelTab = 'info';
       p.render();
     });
+    // 581차: 결과를 표로(다른 짝만 보이는 화면과 달리 같은 짝·짝이 없는 파일까지 한 줄씩)
+    const label = '결과 CSV로 저장';
+    const save = set.done && h('button', { class: 'btn small', type: 'button' }, label);
+    if (save) save.addEventListener('click', () => docLate().withExport(label, (m) => m.saveSet(d, set)));
     body.append(
       group(
         kind.title,
@@ -287,7 +294,7 @@ class SetView {
         row('바뀐 뒤 파일', fmtCount(set.after.length)),
         h('p', { class: 'hint', id: 'cmp-status', role: 'status' }, this.busy ?? mixSpan(this.summary())),
         h('p', { class: 'hint' }, kind.hint),
-        h('div', { class: 'share-actions' }, pick('바꾸기 전 파일 고르기', 'before'), pick('바뀐 뒤 파일 고르기', 'after'), off),
+        h('div', { class: 'share-actions' }, pick('바꾸기 전 파일 고르기', 'before'), pick('바뀐 뒤 파일 고르기', 'after'), save, off),
       ),
     );
     if (!set.done) return;

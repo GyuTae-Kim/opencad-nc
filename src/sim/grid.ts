@@ -155,6 +155,8 @@ export class HeightGrid {
   wallDirty = true;
   /** 급속이 이보다 깊게 깎은 마디만 표시한다(앞 이동과 소수점 끝만 다른 같은 자리 복귀를 빨갛게 그리지 않게) */
   rapidTol = 0;
+  /** 급속이 깎은 마디를 표시할지(engine.ts doubt) */
+  paintRapid = true;
   /** 348차: 참이면 내린 마디에 비탈 표시(MARK_SOFT)를 두고 걷는다 — 판재 실행기만 켬(G-code 격자·표시는 예전 그대로) */
   softMarks = false;
   /** 덩어리마다 가장 높은 마디 */
@@ -576,7 +578,7 @@ export class HeightGrid {
             changed++;
             if (rapid) {
               const dd = cur - z;
-              if (dd > this.rapidTol) this.mark[k] = MARK_RAPID;
+              if (dd > this.rapidTol && this.paintRapid) this.mark[k] = MARK_RAPID;
               if (dd > rapidDepth) rapidDepth = dd;
             }
             if (soft >= 0) this.mark[k] = (this.mark[k]! & ~MARK_SOFT) | soft;

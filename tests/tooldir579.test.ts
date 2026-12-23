@@ -8,7 +8,7 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { defaultSettings, parseSettings, settingsNeedReparse, settingsOpenOptions } from '../src/app/settings';
 import { loadNcFile } from '../src/index';
-import { simBlocker } from '../src/sim/setup';
+import { simBlocker, skippedCuts } from '../src/sim/setup';
 import { dirAt, kinDir, kinOf, tiltOf, tiltedCuts } from '../src/tooldir';
 
 const view = (name: string, text: string, axes5?: string): NcPayload => parseForView(name, new TextEncoder().encode(text), axes5 ? { machine: { axes5 } } : {}).nc!;
@@ -297,7 +297,7 @@ describe('무작위 견줌(작게)', () => {
 });
 
 describe('화면과 설정', () => {
-  it('방향 선이 각에서도 나오고, 깎기는 전처럼 하지 않되 기운 이동 수를 말한다', () => {
+  it('방향 선이 각에서도 나오고, 깎기는 똑바로 선 이동만 하고 기운 이동 수와 첫 줄을 말한다(581차)', () => {
     const text = FAN('G43.4 H1 Z5.', 'G1 X10. A0. F500', 'X60. A45.', 'Y60. C90.');
     const scene = loadNcFile('a.nc', text, { gcode: { machine: { axes5: 'table-AC' } } }).scene;
     const l = scene.lines.find((x) => x.id === 'tool-dir')!;
@@ -307,7 +307,10 @@ describe('화면과 설정', () => {
     expect(v[0]! / Math.hypot(v[0]!, v[1]!)).toBeCloseTo(1, 4);
     expect(loadNcFile('a.nc', text).scene.lines.some((x) => x.id === 'tool-dir')).toBe(false);
     const nc = view('a.nc', text, 'table-AC');
-    expect(simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: true, text, hasCut: true, dirs: nc.dirs!, moves: nc.moves })).toEqual({ code: 'rotary', line: -1, tilted: 2 });
+    const why = (n: NcPayload, t: string): ReturnType<typeof simBlocker> => simBlocker({ kind: 'gcode', lathe: false, rotaryAxes: true, text: t, hasCut: true, dirs: n.dirs!, moves: n.moves });
+    expect([why(nc, text), skippedCuts(nc.moves)]).toEqual([null, { count: 2, move: to(nc, 60), line: 8 }]);
+    const only = FAN('G43.4 H1 Z5.', 'G1 X60. A45. F500', 'Y60. C90.');
+    expect(why(view('a.nc', only, 'table-AC'), only)).toEqual({ code: 'rotary', line: 7, tilted: 2 });
   });
 
   it('설정은 기억되고(모르는 값은 비움) 바꾸면 다시 읽는다', () => {

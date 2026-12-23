@@ -1527,13 +1527,19 @@ class SiemensRunner extends Runner {
       else if (/^[ABC]1$/.test(name) && (refApproach !== 'G74' || !this.rotAxis)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
     }
     if (vec && !(vec > 1 && this.logDir(['A3', 'B3', 'C3'].map((n) => word(n)?.value), line, this.xf)))
-      for (const { name } of words) if (/^[ABC]3$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+      for (const { name, value } of words) {
+        if (!/^[ABC]3$/.test(name)) continue;
+        this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
+        // 581차: 벡터라면 기울었다(C3 하나는 똑바로 선 벡터이거나 축 이름이다)
+        if (name !== 'C3' && value) this.losePose(line);
+      }
     if (ang2 && !vec) {
       const v = orientOf(this.oriAngle, word('A2')?.value, word('B2')?.value, word('C2')?.value);
       if (v) this.logDir(v, line, this.xf);
       else {
         for (const { name } of words) if (/^[ABC]2$/.test(name)) this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);
         if (/^ORI(?:EULER|RPY)$/.test(this.oriAngle)) this.loseDir(line);
+        else this.losePose(line);
       }
     }
     // 기계 원점·고정점 접근(G74·G75): 기계 좌표 쪽 이동 규칙
@@ -1832,6 +1838,8 @@ class SiemensRunner extends Runner {
     if (wRndm?.value !== undefined) this.sRndm = Math.max(0, wRndm.value);
     if (idents.includes('SUPA')) b.set(6, 53, true);
     for (const id of idents) {
+      // 581차: 좌표계를 공구에 맞춰 돌리는 낱말은 그리지 않는다 — 기운 공구에서 켜면 그 좌표가 어디인지 모른다
+      if (/^(?:TOROT|TOFRAME|PAROT)/.test(id)) this.toolFrame(!id.endsWith('OF'));
       if (id === 'CIP' || id === 'CT' || id === 'SUPA' || IGNORE_WORDS.has(id)) continue;
       if (/^G\d/.test(id)) continue;
       if (this.sections.has(id)) continue;

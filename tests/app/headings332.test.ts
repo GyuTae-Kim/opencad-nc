@@ -117,7 +117,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/sheet.ts': ['h1', 'h2', 'h2'],
   'src/app/shortcuts.ts': ['h3', 'h2'],
   // 576차: 자루·홀더가 닿은 줄 묶음 제목 하나 더
-  'src/app/sim.ts': ['h3', 'h3', 'h3', 'h4'],
+  // 581차: 확실하지 않은 닿음 묶음 제목 하나 더(깎지 않은 이동이 있을 때만)
+  'src/app/sim.ts': ['h3', 'h3', 'h3', 'h3', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -315,7 +316,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 14·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 15·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

@@ -61,7 +61,7 @@ const SITES: readonly Site[] = [
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
   { row: '577', file: 'src/app/panel-info.ts', call: 'setTimeout', n: 1, what: '숫자 칸을 나간 다음 차례에 친 값 걸기', judge: '셈 밖' },
-  { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 3, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
+  { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 4, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·581차 깎지 않은 기운 이동 수(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다
   { row: '277', file: 'src/app/settings.ts', call: 'toast', n: 1, what: '바꾼 값을 이 브라우저에 기억하지 못했다는 오류(세션에 한 번 — 나: 멈춤)', judge: '지킴' },

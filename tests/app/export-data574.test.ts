@@ -10,7 +10,7 @@ const env = vi.hoisted(() => ({ framed: false, exports: [] as string[] }));
 vi.mock('opencad-site-kit/embed/app', async (importOriginal) => ({ ...(await importOriginal<object>()), isFramed: () => env.framed }));
 vi.mock('opencad-site-kit/analytics', async (importOriginal) => ({ ...(await importOriginal<object>()), trackExport: (f: string) => void env.exports.push(f) }));
 
-import { saveStock, saveTable, stockStl, tableCsv } from '../../src/app/export-data';
+import { saveStock, saveTable, setCsv, stockStl, tableCsv } from '../../src/app/export-data';
 import type { NcDoc } from '../../src/app/doc';
 import { setLengthUnits } from '../../src/app/format';
 import { parseForView } from '../../src/app/payload';
@@ -69,6 +69,28 @@ describe('표 CSV', () => {
     d.nc!.tools = [{ ...d.nc!.tools[0]!, number: 100000, name: 'FR', diameter: 12.345, feedLength: 12345.67 }];
     expect(rows(tableCsv(d, 'tools', 'de'))[1]).toMatch(/^;"FR";12,345;6,173;-2;"[\d:.]+";[\d,]+;12345,7;"mm"$/);
     expect(rows(tableCsv(d, 'tools', 'ko'))[1]).toMatch(/^,"FR",12\.345,6\.173,-2,"[\d:.]+",[\d.]+,12345\.7,"mm"$/);
+  });
+
+  it('581차 여러 파일을 견준 결과: 상태·차이 수·까닭, 이름은 글 그대로(수식 글머리만 막음), 짝이 없는 파일은 뒤에', () => {
+    const f = (...names: string[]): { name: string; arrayBuffer: () => Promise<ArrayBuffer> }[] => names.map((name) => ({ name, arrayBuffer: async () => new ArrayBuffer(0) }));
+    const set = {
+      rows: [
+        { a: f('=1.nc', 's1.nc', 's2.nc'), b: f('=1.NC', 's2.nc', 's3.nc'), text: ['차이 1,234곳'], count: 1234 },
+        { a: f('b "2".nc'), b: f('b "2".nc'), text: null, count: 0 },
+        { a: f('c.nc'), b: f('c.nc'), text: ['읽지 못함: ', { file: 'x;y' }], count: 0, failed: true },
+      ],
+      only: [['old.nc'], ['new.nc', '-1.nc']] as [string[], string[]],
+    };
+    expect(rows(setCsv(set, 'ko'))).toEqual([
+      '"이름","상태","차이 수","내용","함께 읽은 파일"',
+      '"\'=1.nc","다름",1234,"차이 1,234곳","s1.nc, s2.nc, s3.nc"',
+      '"b ""2"".nc","같음",0,,',
+      '"c.nc","견주지 못함",,"읽지 못함: x;y",',
+      '"old.nc","바꾸기 전에만",,,',
+      '"new.nc","바뀐 뒤에만",,,',
+      '"\'-1.nc","바뀐 뒤에만",,,',
+    ]);
+    expect(rows(setCsv(set, 'de'))[2]).toBe('"b ""2"".nc";"같음";0;;');
   });
 
   it('구멍 표(G-code): 자리마다 한 줄 — 공구 지름, R 점부터의 깊이, 같은 구멍 수, 위·바닥 자리와 줄', () => {

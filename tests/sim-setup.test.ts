@@ -120,6 +120,7 @@ describe('소재 기본값', () => {
         { move: 2, line: 2, depth: 2 },
       ],
       skipped: 1,
+      unsure: [],
     });
     expect(rapidEventRows(ev, line, [{ text: '공작물 윗면(Z0)보다 낮은 높이에서 급속 수평 이동', line: 2, lines: [] }]).skipped).toBe(1);
     // 520차: 줄은 자르지 않는다(전에는 200줄까지 — 나머지는 깎기 탭의 「… n개 더 보기」가 잇는다)

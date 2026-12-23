@@ -1765,7 +1765,7 @@ describe('깎기 탭', () => {
 
   it('선반·기울인 평면 프로그램은 시뮬레이션하지 않고 까닭을 보인다', async () => {
     const { app, root } = makeApp();
-    await open(app, 't.nc', 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG1 X10\nM30\n');
+    await open(app, 't.nc', 'G21 G90\nG0 X0 Y0 Z5\nG68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG1 X10 F100\nM30\n');
     const api = window.opencadApp!;
     api.togglePanel(true);
     api.setPanelTab('sim');
@@ -1773,10 +1773,45 @@ describe('깎기 탭', () => {
     await until(() => root.querySelector('.panel-body')!.textContent!.includes('시뮬레이션하지 않음'));
     const body = root.querySelector('.panel-body')!;
     expect(body.textContent).toContain(SIM_BLOCK_TEXT.tilt);
-    expect(body.querySelector('.sim-block button')!.textContent).toBe('4번 줄');
+    expect(body.querySelector('.sim-block button')!.textContent).toBe('3번 줄');
     expect(api.state.sim!.blocked).toBe(SIM_BLOCK_TEXT.tilt);
     expect(simMeshes()).toEqual([]);
     expect(FakeWorker.made).toBeGreaterThanOrEqual(0);
+  });
+
+  it('581차: 기운 구간이 섞인 프로그램은 똑바로 선 이동만 깎고, 깎지 않은 이동 수와 첫 줄을 켤 때와 깎기 탭에 늘 보인다. 그 뒤의 닿음은 따로 적는다', async () => {
+    const { app, root } = makeApp();
+    const crash = (y: number): string => `G0 X10 Y${y} Z50\nG0 Z-2\nG0 X25\nG0 Z50\n`;
+    const text = `G21 G90\nT1 M6 (D10)\nG0 X0 Y0 Z50\nG1 Z-3 F100\nG1 X40\nG1 Y30\nG0 Z50\n${crash(12)}G68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG0 X5 Y5 Z20\nG1 Z-2 F100\nG1 X10\nG0 Z60\nG69\nG0 A0 B0 C0\n${crash(24)}M30\n`;
+    await open(app, 't.nc', text);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    vi.mocked(toast).mockClear();
+    await api.setSim(true);
+    await until(settled);
+    const line = '공구가 기울었거나 방향·자리를 모르는 절삭 이동 2개는 깎지 않았습니다.';
+    expect(vi.mocked(toast).mock.calls.map(([m]) => toastText(m))).toEqual([line]);
+    expect([api.state.sim!.blocked, api.state.sim!.skipped, api.state.sim!.rapidEvents > 0, simMeshes().length > 0]).toEqual([null, 2, true, true]);
+    const body = root.querySelector('.panel-body')!;
+    await until(() => body.textContent!.includes('확실하지 않은 닿음'));
+    const p = body.querySelector('.sim-block')!;
+    expect(p.textContent).toBe(`${line} 15번 줄`);
+    expect(body.textContent).not.toContain('시뮬레이션하지 않음');
+    const list = (title: string): string[] => [...[...body.querySelectorAll('.prop-group')].find((g) => g.querySelector('h3')!.textContent!.startsWith(title))!.querySelectorAll('.warn-item')].map((b) => `${b.querySelector('.ln')!.textContent} ${b.querySelector('.msg')!.textContent!.split(' ')[0]}`);
+    // 앞의 급속은 확실하고(9·10번 줄), 기운 구간 뒤의 급속은 확실하지 않다(21·22번 줄)
+    expect([list('급속 이동이 소재를 지남 2곳'), list('확실하지 않은 닿음 2곳')]).toEqual([['9번 줄 깊이', '10번 줄 깊이'], ['21번 줄 급속', '22번 줄 급속']]);
+    p.querySelector('button')!.click();
+    expect(api.state.selLine).toBe(14);
+    // 깎기를 끄면 줄은 남고 목록은 없다. 기운 구간이 없는 문서에서는 둘 다 없다
+    await api.setSim(false);
+    await until(() => !body.textContent!.includes('확실하지 않은 닿음'));
+    expect(body.querySelector('.sim-block')!.textContent).toContain(line);
+    vi.mocked(toast).mockClear();
+    await open(app, 'a.nc', ncSampleProgram());
+    await api.setSim(true);
+    await until(settled);
+    expect([api.state.sim!.skipped, body.querySelector('.sim-block'), vi.mocked(toast).mock.calls.length]).toEqual([0, null, 0]);
   });
 
   /**
@@ -1797,7 +1832,7 @@ describe('깎기 탭', () => {
     const checked = (): (string | null)[] => simItems(root).map((b) => b.getAttribute('aria-checked'));
     vi.mocked(toast).mockClear();
     // 기울인 평면(G68.2) — 연 문서
-    expect(await open(app, 't.nc', 'G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG1 X10\nM30\n')).toBe(true);
+    expect(await open(app, 't.nc', 'G21 G90\nG0 X0 Y0 Z5\nG68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG1 X10 F100\nM30\n')).toBe(true);
     expect([said(), api.state.sim!.on, api.state.sim!.blocked, checked()]).toEqual([[`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.tilt}`], true, SIM_BLOCK_TEXT.tilt, ['true', 'true']]);
     // 판 윗면 가공이 없는 판재
     expect(await open(app, 's.mpr', '[H\nVERSION="4.0 Alpha"\n_BSX=600\n_BSY=400\n_BSZ=19\n\n<103 \\BohrHoriz\\\nXA="0"\nYA="100"\nZA="9.5"\nDU="8"\nTI="30"\nBM="XP"\n!\n')).toBe(true);

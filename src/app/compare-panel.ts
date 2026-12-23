@@ -329,7 +329,7 @@ const PANELS: SetKind = {
     if (!samePanelFamily(own.format, other.format)) throw new Error(OTHER_FAMILY);
     const c = await sliced(comparePanels(own, other), alive);
     const says = c && verdict(c);
-    return says ? [says] : null;
+    return says ? [[says], c.places.length] : null;
   },
   view: (p, d, files, set) => new PanelView(p, d, files, set),
 };

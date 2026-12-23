@@ -954,7 +954,7 @@ const PROGRAMS: SetKind = {
     const unread = c && (await sliced(unreadLines([a.warnItems, b.warnItems], (side, l) => sourceLine((side ? b : a).source, l)), alive));
     if (!unread) return undefined;
     const lost = lostOf(a).length + lostOf(b).length;
-    return c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? says(c.count, lost) : null;
+    return c.count || lost || unread[0].length || unread[1].length || cutOf(a) || cutOf(b) ? [says(c.count, lost), c.count] : null;
   },
   view: (p, d, files, set) => new CompareView(p, d, files, set),
 };

@@ -18,7 +18,9 @@ import {
   FLAG_MACHINE_EST,
   FLAG_PER_REV,
   FLAG_START_EST,
+  FLAG_OFF_WORK,
   FLAG_TOOL_LENGTH,
+  FLAG_TOOL_TILT,
   MODAL_PLANE,
   MOVE_ARC,
   MOVE_FEED,
@@ -27,13 +29,9 @@ import {
   NcWarnings,
   SplineBuilder,
   PLANE_AXES,
-  arcExtend,
   bentArcOf,
   arcLength,
   arcPoints,
-  boxOf,
-  emptyBox,
-  extendBox,
   toolInfoFromComment,
   type NcBentArcs,
   type NcCompRun,
@@ -46,6 +44,7 @@ import {
   type NcRotaryOptions,
   type NcTool,
 } from './model';
+import { arcExtend, boxOf, emptyBox, extendBox } from './bounds';
 
 /** 쌓는 중인 스플라인 곡선: 첫 이동 번호, 지금까지 쌓은 조각 끝 매개변수(첫 값 = 곡선 시작), 조각을 그대로 쌓지 못했는지 */
 export interface SplineRec {
@@ -276,6 +275,12 @@ export class NcEmitter {
   /** 572차: 좌표 변환이 바뀔 때 해석기가 부른다 — inv = 화면(off만큼 뺀) → 프로그램 좌표(Z에서 z만큼 뺀다). 공구 축(Z)이 화면 Z에서 벗어나면 그 평면의 높이로 급속을 본다 */
   protected tiltView(m: Affine | null, inv: Affine | null, off: ArrayLike<number> = ZERO3, z = 0): void {
     this.tiltZ = null;
+    // 581차: Z를 뒤집는 회전(ROT X180)도 기운 것이다. 거울(MIRROR Z)은 공구가 그대로 서 있다
+    const tilt = !!m && (!affinePlane(m, 0).keeps || planeNormal(m)[2]! < 0);
+    if (tilt !== this.frameTilt) {
+      this.frameTilt = tilt;
+      this.setPose();
+    }
     if (!m || !inv || affinePlane(m, 0).keeps) return;
     this.tiltZ = [inv[6]!, inv[7]!, inv[8]!, inv[11]! - inv[6]! * off[0]! - inv[7]! * off[1]! - inv[8]! * off[2]! - z];
     this.tiltId = this.sideId(Array.from(m, (v) => v.toFixed(6)).join());
@@ -590,6 +595,27 @@ export class NcEmitter {
   /** 지금 적는 회전축 낱말이 평면에 맞춘(각을 모르는) 자리에서 떠나는가 */
   private leaving = false;
 
+  // ── 이동마다 똑바로 선 공구로 공작물 좌표를 지나는가(581차 — setPose) ──
+  /** 다음 이동의 표시(FLAG_TOOL_TILT | FLAG_OFF_WORK) */
+  private pose = 0;
+  /** 마지막으로 적은 공구 방향이 똑바른가 */
+  private poseUp = true;
+  /** 회전축마다의 비트: 0도의 자리를 옮긴 축 · 각을 모르는 축 */
+  private axMoved = 0;
+  private axLost = 0;
+  /** C축의 각과, C 낱말을 본 적이 있는가 */
+  private cAt = 0;
+  private cSeen = false;
+  /** 좌표계가 기울었는가(기울인 평면·ROT X)와, 읽지 않는 꼴로 공구를 따라 돌았는가(TOROT) */
+  private frameTilt = false;
+  private frameLost = false;
+  /** 벡터로 방향을 정한 뒤 공구 끝점 제어를 껐는가 */
+  private vecOff = false;
+  /** 평면을 정한(공구를 맞춘) 뒤 C를 따로 돌려 그 평면의 좌표가 따라가지 않는가 */
+  private planeLoose = false;
+  /** 회전축이 도는 블록: 줄 · 그 앞까지의 이동 수 · 그 블록 이동의 표시 · 그 앞 이동의 표시 · 아직 그 블록의 이동이 없는가 */
+  private readonly poseTurn = { line: -1, at: -1, during: 0, before: 0, fresh: false };
+
   // ── 회전축 감기(선택) ──
   /** A·B·C → 도는 직선 축 번호(0 x, 1 y, 2 z, -1 무시). null이면 감기 꺼짐 */
   protected rotAxis: Int8Array | null = null;
@@ -859,7 +885,7 @@ export class NcEmitter {
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
-    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags, wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
+    const i = this.mb.push(kind, x, y, z, line, this.tool, this.feed / this.feedDiv, sp, this.flags() | extraFlags | this.poseOf(line), wcs, arcIdx, this.modalState(), this.tlc ? this.hNum : -1, this.comp ? this.dNum : -1);
     if (i < 0) {
       this.movesLost = true;
       return false;
@@ -1523,6 +1549,9 @@ export class NcEmitter {
     this.dirsSoFar().add(this.mb.count, line, u);
     this.byVector = true;
     this.atPlane = null;
+    this.vecOff = false;
+    this.poseTo(u);
+    this.setPose(line);
     if (this.kin) {
       // 똑바로 선 벡터면 기우는 축은 0도이고, 아니면 각을 모른다(같은 방향에 각이 두 짝이다)
       this.kinKnown = up ? (this.kinKnown & 4) | 3 : 0;
@@ -1547,6 +1576,7 @@ export class NcEmitter {
   protected loseDir(line: number): void {
     this.atPlane = null;
     this.byVector = false;
+    this.losePose(line);
     if (this.kin) {
       this.kinKnown = 0;
       this.kinNote(line);
@@ -1561,8 +1591,88 @@ export class NcEmitter {
     return this.turnAt[0]! % 360 === 0 && this.turnAt[1]! % 360 === 0;
   }
 
+  /** 방향을 읽지 못한다(다음 각·벡터·평면까지) */
+  protected losePose(line: number): void {
+    this.poseTo(NO_DIR);
+    this.setPose(line);
+  }
+
+  /**
+   * 581차: 공구가 각이 아닌 것(벡터·평면)으로 v를 본다. 비스듬히 기운 방향(X·Y 두 성분)에는 C축도 돌았을 것이라 C를 쓰는 프로그램이면 그 각을 모른다 —
+   * 한 축만 기운 방향은 C가 그대로라고 본다(정한 것: 4축 기계와 `G69 G0 B0`으로 돌아오는 프로그램은 C를 적지 않는다)
+   */
+  private poseTo(v: readonly number[]): void {
+    this.poseUp = isUpright(v);
+    this.axLost &= ~3;
+    const one = Math.abs(v[0]!) < 1e-6 || Math.abs(v[1]!) < 1e-6;
+    if (this.cSeen && !this.poseUp && !(one && v.some((k) => k))) this.axLost |= 4;
+  }
+
+  /**
+   * 581차: 상태가 바뀔 때마다 다음 이동의 표시를 정한다. 3축 깎기는 표시가 없는 이동만 깎는다.
+   * - FLAG_TOOL_TILT: 공구가 기울었거나 모른다. 좌표계만 기울고 공구를 맞추지 않은 자리(G53.1이 없는 G68.2, ROT X)도 — 벡터로 방향을 정했으면 그 방향
+   * - FLAG_OFF_WORK: 좌표가 공작물의 것이 아니다. 끝점 제어·기울인 평면·벡터·감기 가운데 하나가 있거나 A·B·C가 모두 0도일 때만 공작물의 것이다
+   *   (평면을 켠 채 C만 따로 돌리면 그 좌표도 따라가지 않는다 — 0도 평면에서 `C90`으로 돌려 깎은 면이 0도의 면 위에 겹쳤다)
+   * line·turned = 회전축이 도는 블록과 그 축(0도에서 360도로 가도 도는 동안은 기운다)
+   */
+  private setPose(line = -1, turned = 0): void {
+    const lost = this.axMoved | this.axLost;
+    const follow = this.tcp || (!!this.planeN && !this.planeLoose) || this.frameTilt || !!this.rotAxis || (this.byVector && !this.vecOff);
+    const up = this.poseUp && !(lost & 3) && !this.frameLost && !((this.tilted || this.frameTilt) && !(this.byVector && this.frameTilt));
+    const off = !!(this.axMoved & 4) || (!follow && !(up && !(lost & 4) && this.cAt % 360 === 0));
+    const now = (up ? 0 : FLAG_TOOL_TILT) | (off ? FLAG_OFF_WORK : 0);
+    const t = this.poseTurn;
+    const at = this.mb.count;
+    if (line >= 0) {
+      if (line !== t.line || at !== t.at) Object.assign(t, { line, at, during: 0, before: this.pose, fresh: true });
+      t.during |= t.before | now | (turned & 3 ? FLAG_TOOL_TILT : 0) | (turned && !follow ? FLAG_OFF_WORK : 0);
+    } else if (at === t.at) t.during |= now;
+    this.pose = now;
+  }
+
+  /** 581차: 이 줄의 다음 이동에 넣을 표시. 앞 블록의 모서리 호(RND)는 도는 블록의 이동을 넣을 때 먼저 들어가므로 앞 표시로 되돌린다 */
+  private poseOf(line: number): number {
+    const t = this.poseTurn;
+    if (line !== t.line) return this.pose;
+    if (t.fresh) {
+      t.fresh = false;
+      for (let i = t.at; i < this.mb.count; i++) this.mb.flags[i] = (this.mb.flags[i]! & ~(FLAG_TOOL_TILT | FLAG_OFF_WORK)) | t.before;
+    }
+    return t.during;
+  }
+
+  /** 581차: 좌표계를 공구에 맞춰 돌린다(Siemens TOROT·TOFRAME·PAROT — 읽지 않는다). 똑바로 선 공구면 기울지 않는다 */
+  protected toolFrame(on: boolean): void {
+    this.frameLost = on && this.pose !== 0;
+    this.setPose();
+  }
+
   /** 회전축 낱말 하나 이상을 적는다: v = 축마다 새 각(적지 않은 축은 undefined). 코드 10·52는 원점만 바꿔 지금 각은 그대로 */
   protected logTurn(v: readonly (number | undefined)[], line: number, code = 0): void {
+    const was = [this.turnAt[0]!, this.turnAt[1]!, this.cAt];
+    const rel = this.turnRel;
+    this.noteTurn(v, line, code);
+    let turned = 0;
+    for (let k = 0; k < 3; k++) {
+      const x = v[k];
+      const bit = 1 << k;
+      if (x === undefined) continue;
+      if (k === 2) this.cSeen = true;
+      if (code === 92) {
+        // 온 바퀴를 푸는 것(C720 → C0)이 아니면 그 뒤의 0도가 어느 쪽인지 모른다(kinTurn과 같음)
+        if (!(Math.abs(Math.sin(((x - was[k]!) * Math.PI) / 360)) < 1e-6)) this.axMoved |= bit;
+      } else if (code === 52) this.axMoved = x ? this.axMoved | bit : this.axMoved & ~bit;
+      else if (code === 10) this.axMoved |= x ? bit : 0;
+      if (code) continue;
+      if (Math.abs(x - was[k]!) > 1e-9) turned |= bit;
+      if (k === 2 && (turned | this.axLost) & 4) this.planeLoose = true;
+      if (!(rel & bit)) this.axLost &= ~bit;
+    }
+    if (v[2] !== undefined && code !== 52 && code !== 10) this.cAt = v[2];
+    this.setPose(code ? -1 : line, turned);
+  }
+
+  private noteTurn(v: readonly (number | undefined)[], line: number, code: number): void {
     this.turnLog?.push(this.mb.count, v[0] ?? NaN, v[1] ?? NaN, v[2] ?? NaN, code);
     // 578차: 벡터로 정한 방향 뒤에 A·B 가운데 하나라도 적으면 적지 않은 축은 0도로 본다(정한 것 — 기우는 축이 둘인 기계는 드물다). C만 돌면 기울기는 그대로다
     const tilts = v[0] !== undefined || v[1] !== undefined;
@@ -1591,6 +1701,7 @@ export class NcEmitter {
 
   /** 구조를 고르지 않은 때: 이 블록에서 똑바로 섰거나(up) 모르는 방향이 됨 — 기록을 시작하지 않았으면 자리만 적어 둔다 */
   private tiltNote(line: number, up: boolean, why: DirWhy = 0): void {
+    this.poseUp = up;
     if (!up && this.byDir) this.dirUp = false;
     if (this.dirLog) this.dirLog.add(this.mb.count, line, up ? UPRIGHT : NO_DIR, NO_ANGLES, up ? why : 0);
     else if (up !== !!(this.tiltLog[this.tiltLog.length - 1] ?? 1)) this.tiltLog.push(this.mb.count, line, up ? 1 + why : 0);
@@ -1639,6 +1750,7 @@ export class NcEmitter {
       else if (this.tilted) why = 2;
     } else if (outer === 2 && this.kinKnown & (1 << inner) && whole(inner)) v = UPRIGHT;
     else why = this.tilted ? 2 : 4;
+    this.poseUp = isUpright(v);
     if (!this.dirLog && full && isUpright(v)) {
       this.kinFlat = ang;
       return;
@@ -1655,6 +1767,8 @@ export class NcEmitter {
     this.tcpPlane = plane;
     this.tcpSpatial = spatial;
     this.stateNote();
+    if (!on) this.vecOff = this.byVector;
+    this.setPose();
   }
 
   /** 돌지 않고 상태(끝점 제어·평면)만 바뀐 자리 */
@@ -1689,9 +1803,16 @@ export class NcEmitter {
     if (this.latheMode || (r === null && !this.planeN && !turn)) return;
     this.planeN = r === null ? null : r ? planeNormal(r) : NO_DIR;
     this.planeTurned = 0;
+    this.planeLoose = this.cAt % 360 !== 0;
     if (turn) this.turnTool(this.planeN ?? UPRIGHT);
     else if (turn === null && !(this.stands && (!this.planeN || isUpright(this.planeN)))) this.turnTool(NO_DIR);
     else this.stateNote();
+    // 581차: 끄면서 되돌리거나(PLANE RESET TURN) 각이 모두 0인 평면으로 돌리면(CYCLE800의 기본 자리) C축도 0도로 돌아온다
+    if (turn && (!r || (Math.abs(r[0]! - 1) < 1e-9 && Math.abs(r[8]! - 1) < 1e-9)) && r !== undefined) {
+      this.cAt = 0;
+      this.axLost = 0;
+    }
+    this.setPose();
   }
 
   /** 580차: 켜진 평면에 공구를 맞춘다(G53.1·G53.6·Haas G253) */
@@ -1705,6 +1826,8 @@ export class NcEmitter {
     this.atPlane = v;
     this.planed = true;
     this.byVector = false;
+    this.poseTo(v);
+    this.planeLoose = false;
     if (up) this.turnAt[0] = this.turnAt[1] = 0;
     if (v.some((k) => k)) this.turnLog?.push(this.mb.count, v[0]!, v[1]!, v[2]!, 3);
     if (this.kin) {
@@ -1715,6 +1838,7 @@ export class NcEmitter {
       this.dirUp = up;
     }
     this.planeNote(line);
+    this.setPose(line);
   }
 
   /** 580차: 평면에 맞춰 선 공구를 적는다. 평면을 끄거나 다른 평면을 정하면(아직 맞추지 않음) 좌표가 공구 끝이 아닐 수 있어 끝점 제어 동안에만 안다(각으로 적은 5축과 같음) */
@@ -1745,6 +1869,8 @@ export class NcEmitter {
 
   /** 579차: 회전축 k를 컨트롤러가 셈한 각으로 돌린다(이 글에 없는 PLANE의 `L A+Q120`) */
   protected loseTurn(k: number): void {
+    this.axLost |= 1 << k;
+    this.setPose();
     if (!this.kin) return;
     this.kinKnown &= ~(1 << k);
     this.byVector = false;
@@ -1879,7 +2005,7 @@ export class NcEmitter {
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
-    const flags = this.flags() | extraFlags | estFlag;
+    const flags = this.flags() | extraFlags | estFlag | this.poseOf(line);
     const modal = this.modalState();
     const hN = this.tlc ? this.hNum : -1;
     const dN = this.comp ? this.dNum : -1;
