@@ -18,8 +18,8 @@
 import { applyAffine, ZERO3 } from '../affine';
 import type { GridSpec } from './grid';
 import { WALL_SLOPE } from './mesh';
-import { runner, type ShapeInput, type ShapeOutput } from './shape';
-import { nodeHeights, type Goal, type Stl } from './target';
+import { highest, runner, type ShapeInput, type ShapeOutput } from './shape';
+import { nodeHeights, type Stl } from './target';
 import { profileAt, type PreparedTool } from './tool';
 
 /** 대어 볼 자리들 */
@@ -111,23 +111,40 @@ export function* fitSeats(input: ShapeInput, stl: Stl): Generator<number, ShapeO
   const m = input.goal!.m;
   const below: GridSpec = { ...spec, top: -spec.bottom, bottom: -spec.top };
   const maps = [new Float32Array(nx * ny), new Float32Array(nx * ny)] as const;
-  const goals: Goal[] = [{ stl, m }, { stl, m: m.map((v, k) => (k > 5 && k !== 9 && k !== 10 ? -v : v)) }];
-  for (const s of [0, 1] as const) for (const f of nodeHeights(goals[s]!, s ? below : spec, 0, 0, maps[s])) yield 0.6 + 0.1 * (s + f);
+  for (const f of nodeHeights({ stl, m }, spec, 0, 0, maps[0], maps[1])) yield 0.6 + 0.2 * f;
   const tall = spec.top - spec.bottom;
   /** 가장 바깥 면의 높이 */
-  const outer = maps.map((m) => m.reduce((a, v) => Math.max(a, v), -Infinity));
+  const outer = maps.map(highest);
   // 3. 대어 본다
   const { slide } = ask;
   const out = new Float64Array((ask.to.length + slide.length) * parts * FIT);
   const drops = new Float64Array(slide.length);
   const p = [0, 0, 0];
+  /** 603차: 날마다 높이를 읽을 자리들(가운데에서 떨어진 만큼)과 거기서 날 아랫면의 높이 */
+  const feels = new Map<PreparedTool, { n: number; x: Float64Array; y: Float64Array; up: Float64Array }>();
+  const feel = (t: PreparedTool): { n: number; x: Float64Array; y: Float64Array; up: Float64Array } => {
+    const was = feels.get(t);
+    if (was) return was;
+    const rim = t.r - 1.5 * cell;
+    const n = rim > 0 ? 17 : 1;
+    const out = { n, x: new Float64Array(n), y: new Float64Array(n), up: new Float64Array(n).fill(profileAt(t, 0)) };
+    for (let k = 1; k < n; k++) {
+      const r = k > 8 ? rim : rim / 2;
+      out.x[k] = r * COS[k & 7]!;
+      out.y[k] = r * SIN[k & 7]!;
+      out.up[k] = profileAt(t, r);
+    }
+    feels.set(t, out);
+    return out;
+  };
   /** 자리 to에서 drop만큼 내려(뒤집은 물림의 위아래로) 토막마다 셈해 o부터 적는다. gaps를 주면 점마다 닿으려면 내려야 하는 만큼과 맡은 길이를 담는다 */
   const lay = (to: Float64Array, own: boolean, drop: number, o: number, gaps?: [number, number][]): void => {
     const under = to[8]! < 0;
     const map = maps[under ? 1 : 0]!;
     const none = Math.fround(under ? below.bottom : spec.bottom);
     const high = (x: number, y: number): number => {
-      const [u, v] = [Math.round((x - x0) / dx), Math.round((y - y0) / dy)];
+      const u = Math.round((x - x0) / dx);
+      const v = Math.round((y - y0) / dy);
       return u < 0 || v < 0 || u >= nx || v >= ny ? none : map[v * nx + u]!;
     };
     /** 높이 g에서 한 칸 옆까지의 비탈(벽 곁은 기운 면이 아니다) */
@@ -136,19 +153,25 @@ export function* fitSeats(input: ShapeInput, stl: Stl): Generator<number, ShapeO
       const { at, tools } = trails[k]!;
       const zero = own ? ask.zero[k]! : ZERO3;
       for (const q of at) {
-        const [w, t] = [q[3]!, tools[q[4]!]!];
+        const w = q[3]!;
+        const t = tools[q[4]!]!;
+        const { n: spots, x: ox, y: oy, up } = feel(t);
         applyAffine(to, [q[0]! - zero[0]!, q[1]! - zero[1]!, q[2]! - zero[2]!], p);
-        const [x, y, h] = [p[0]!, p[1]!, (under ? -p[2]! : p[2]!) + drop];
+        const x = p[0]!;
+        const y = p[1]!;
+        const h = (under ? -p[2]! : p[2]!) + drop;
         // 날의 가운데와, 가장자리의 한 칸 반 안쪽과 그 반에서 가장 높이 솟은 데
-        let [top, sx, sy, sg] = [-Infinity, 0, 0, 0];
-        const rim = t.r - 1.5 * cell;
-        for (let n = rim > 0 ? 16 : 0; n >= 0; n--) {
-          const r = n === 0 ? 0 : n > 8 ? rim : rim / 2;
-          const [u, v] = r ? [x + r * COS[n & 7]!, y + r * SIN[n & 7]!] : [x, y];
-          const g = high(u, v);
-          const d = g - h - profileAt(t, r);
-          if (g > none && d > top) [top, sx, sy, sg] = [d, u, v, g];
+        let top = -Infinity;
+        let from = 0;
+        for (let n = spots - 1; n >= 0; n--) {
+          const g = high(x + ox[n]!, y + oy[n]!);
+          const d = g - h - up[n]!;
+          if (!(g > none && d > top)) continue;
+          top = d;
+          from = n;
         }
+        const [sx, sy] = [x + ox[from]!, y + oy[from]!];
+        const sg = high(sx, sy);
         out[o]! += w;
         if (top === -Infinity) {
           let wall = false;

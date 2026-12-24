@@ -23,9 +23,9 @@ import { carvedMesh } from './carved';
 import { framesOf, judge, prepare, type Axis, type Bars, type Cross, type Pair } from './flip';
 import type { GridSpec, HeightGrid } from './grid';
 import { gridOrigin } from './mesh';
-import { Points, Spread, bySize, credit, cutter, emptyPlace, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { Points, Spread, bySize, credit, cutter, emptyPlace, sinker, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { clipSpots, paintOf, turnOf, type Spot } from './side-paint';
-import { midPoints, pointHeights, pointLayers, ringOf, type Stl } from './target';
+import { Grow, kept, midPoints, pointHeights, pointLayers, ringOf, type Stl } from './target';
 
 /** 한 번에 다시 깎는 점 */
 const BATCH = 200_000;
@@ -40,16 +40,18 @@ interface Way {
   s: 0 | 1;
   i: number;
   spec: GridSpec;
-  /** 마디의 높이(늘린 날)와 목표 모양의 높이, 저마다 둘레 3 × 3의 가장 높은 값과 낮은 값 */
-  h: Float32Array;
-  g: Float32Array;
-  hx: readonly [Float32Array, Float32Array];
-  gx: readonly [Float32Array, Float32Array];
+  /** X · Y · Z 가운데 이 축의 u와 v */
+  iu: number;
+  iv: number;
+  /** 마디마다 여섯(AT): 깎은 높이(늘린 날)와 목표 모양의 높이, 저마다 둘레 3 × 3의 가장 높은 값과 낮은 값. 603차: 늘 함께 읽으므로 이어 담는다 */
+  near: Float32Array;
   /** 600차: 마디 RUN개씩 묶은 것(u를 따라, v를 따라 — 쓸 때 만든다) */
   runs: [Runs | null, Runs | null];
 }
 
-/** 600차: 묶음마다 hx · gx의 가장 높은 값과 가장 낮은 값(h1 · h0 · g1 · g0)과 마디 하나의 둘레 안에서 가장 크게 갈리는 폭 */
+const AT = 6;
+
+/** 600차: 묶음마다 둘레의 가장 높은 값과 가장 낮은 값(h1 · h0 · g1 · g0)과 마디 하나의 둘레 안에서 가장 크게 갈리는 폭 */
 interface Runs {
   /** u를 따라 묶으면 줄마다의 묶음 수, v를 따라 묶으면 nx */
   n: number;
@@ -57,20 +59,26 @@ interface Runs {
 }
 /** 묶음의 마디 수 */
 const RUN = 16;
-function runsOf({ spec: { nx, ny }, hx, gx }: Way, along: 0 | 1): Runs {
+function runsOf({ spec: { nx, ny }, near }: Way, along: 0 | 1): Runs {
   const n = along ? nx : Math.ceil(nx / RUN);
   const v = new Float32Array(n * (along ? Math.ceil(ny / RUN) : ny) * 5);
-  for (let o = 0; o < v.length; o += 5) v.set([-Infinity, Infinity, -Infinity, Infinity, 0], o);
-  for (let k = 0; k < nx * ny; k++) {
-    const [i, j] = [k % nx, Math.floor(k / nx)];
-    const o = (along ? Math.floor(j / RUN) * n + i : j * n + Math.floor(i / RUN)) * 5;
-    const [h1, h0, g1, g0] = [hx[0][k]!, hx[1][k]!, gx[0][k]!, gx[1][k]!];
-    if (h1 > v[o]!) v[o] = h1;
-    if (h0 < v[o + 1]!) v[o + 1] = h0;
-    if (g1 > v[o + 2]!) v[o + 2] = g1;
-    if (g0 < v[o + 3]!) v[o + 3] = g0;
-    v[o + 4] = Math.max(v[o + 4]!, h1 - h0, g1 - g0);
+  for (let o = 0; o < v.length; o += 5) {
+    v[o] = v[o + 2] = -Infinity;
+    v[o + 1] = v[o + 3] = Infinity;
   }
+  for (let j = 0, k = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++, k += AT) {
+      const o = (along ? Math.floor(j / RUN) * n + i : j * n + Math.floor(i / RUN)) * 5;
+      const h1 = near[k + 2]!;
+      const h0 = near[k + 3]!;
+      const g1 = near[k + 4]!;
+      const g0 = near[k + 5]!;
+      if (h1 > v[o]!) v[o] = h1;
+      if (h0 < v[o + 1]!) v[o + 1] = h0;
+      if (g1 > v[o + 2]!) v[o + 2] = g1;
+      if (g0 < v[o + 3]!) v[o + 3] = g0;
+      v[o + 4] = Math.max(v[o + 4]!, h1 - h0, g1 - g0);
+    }
   return { n, v };
 }
 
@@ -82,18 +90,50 @@ export function along(a: number, u: number, v: number, w: number): [number, numb
   return q;
 }
 
-/** 마디마다 둘레 3 × 3의 가장 높은 값과 가장 낮은 값 */
-function widest({ nx, ny }: GridSpec, h: Float32Array): [Float32Array, Float32Array] {
-  return [Math.max, Math.min].map((of) => {
-    const row = new Float32Array(h.length);
-    const out = new Float32Array(h.length);
-    for (let k = 0; k < h.length; k++) {
-      const i = k % nx;
-      row[k] = of(h[k]!, h[i ? k - 1 : k]!, h[i < nx - 1 ? k + 1 : k]!);
+/** 마디마다 두 높이와 저마다 둘레 3 × 3의 가장 높은 값 · 가장 낮은 값(Way.near) */
+function nearOf({ nx, ny }: GridSpec, h: Float32Array, g: Float32Array): Float32Array {
+  const out = new Float32Array(h.length * AT);
+  for (const [c, v] of [h, g].entries()) {
+    // 옆으로 셋, 그다음 위아래로 셋
+    const [hi, lo] = [new Float32Array(v.length), new Float32Array(v.length)];
+    for (let j = 0, k = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++, k++) {
+        let p = v[k]!;
+        let q = p;
+        for (const z of [i ? v[k - 1]! : p, i < nx - 1 ? v[k + 1]! : p]) {
+          if (z > p) p = z;
+          if (z < q) q = z;
+        }
+        hi[k] = p;
+        lo[k] = q;
+      }
+    for (let k = 0; k < v.length; k++) {
+      const a = k >= nx ? k - nx : k;
+      const b = k + nx < v.length ? k + nx : k;
+      out[k * AT + c] = v[k]!;
+      out[k * AT + 2 + c * 2] = Math.max(hi[k]!, hi[a]!, hi[b]!);
+      out[k * AT + 3 + c * 2] = Math.min(lo[k]!, lo[a]!, lo[b]!);
     }
-    for (let k = 0; k < h.length; k++) out[k] = of(row[k]!, row[k >= nx ? k - nx : k]!, row[k < (ny - 1) * nx ? k + nx : k]!);
-    return out;
-  }) as [Float32Array, Float32Array];
+  }
+  return out;
+}
+
+/** 603차: 점(X · Y · Z)을 이어 담는 것. put = 축 a의 u · v · w로 */
+class Asked {
+  readonly q = new Grow(new Float64Array(3072));
+  put(a: number, u: number, v: number, w: number): void {
+    const { q } = this;
+    q.push(0);
+    q.push(0);
+    q.push(0);
+    const o = q.n - 3;
+    q.a[o + ((a + 1) % 3)] = u;
+    q.a[o + ((a + 2) % 3)] = v;
+    q.a[o + a] = w;
+  }
+  get n(): number {
+    return this.q.n / 3;
+  }
 }
 
 export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, ShapeOutput> {
@@ -110,7 +150,8 @@ export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, Sh
     }
   }
   const pairs = new Map<Axis, Pair>();
-  for (const a of axes) pairs.set(a, yield* part(a, prepare(input, stl, specs[a]!, a)));
+  const goal = kept({ stl, m: input.goal!.m });
+  for (const a of axes) pairs.set(a, yield* part(a, prepare(input, goal, specs[a]!, a)));
   const x = new Crossing(pairs, tol, !!input.goal!.whole);
   yield* part(2, x.sweep());
   x.frame = yield* part(2, framesOf(pairs.get(2)!));
@@ -181,6 +222,21 @@ function* facesOf({ axis, views, tol }: Pair, spots: readonly Spot[], to: Map<Sh
   }
 }
 
+/** 점들(X · Y · Z)에서 축 a의 u · v만 */
+function pick2(q: Float64Array, n: number, a: number): Float64Array {
+  const out = new Float64Array(n * 2);
+  const [u, v] = [(a + 1) % 3, (a + 2) % 3];
+  for (let k = 0; k < n; k++) {
+    out[k * 2] = q[k * 3 + u]!;
+    out[k * 2 + 1] = q[k * 3 + v]!;
+  }
+  return out;
+}
+/** 담은 차례의 값 v를 처음 번호의 w째 자리(점마다 all개씩)에 */
+function deal(order: Uint32Array, w: number, all: number, v: Float32Array, to: Float32Array): void {
+  for (let i = 0; i < v.length; i++) to[order[i]! * all + w] = v[i]!;
+}
+
 class Crossing implements Cross {
   /** 물림이 깎는 방향들 */
   private readonly ways: Way[] = [];
@@ -208,7 +264,7 @@ class Crossing implements Cross {
       for (const s of [0, 1] as const) {
         const { spec } = p.views[s];
         const [h, g] = [p.at[s * 2 + 1]!, p.want2[s * 2]!];
-        if (p.lists[s].length) this.ways.push({ a, s, i: a * 2 + s, spec, h, g, hx: widest(spec, h), gx: widest(spec, g), runs: [null, null] });
+        if (p.lists[s].length) this.ways.push({ a, s, i: a * 2 + s, spec, iu: (a + 1) % 3, iv: (a + 2) % 3, near: nearOf(spec, h, g), runs: [null, null] });
       }
   }
 
@@ -249,11 +305,18 @@ class Crossing implements Cross {
       // 덜 깎은 옆면은 날 끝보다 안쪽의 목표까지 옆이 맡을 수 있다
       const cut = seen.top - tol / 50;
       const near = (a === 0 ? seen.dx : seen.dy) * 1.5;
-      for (let k = 0; k < w.h.length; k++) {
-        if (!(w.hx[1][k]! < cut)) continue;
-        const c = a === 0 ? seen.x0 + (k % seen.nx) * seen.dx : seen.y0 + Math.floor(k / seen.nx) * seen.dy;
-        put(c - near, c + near, Math.min(w.gx[1][k]!, p.want2[s * 2 + 1]![k]!));
+      // 같은 줄(축 X면 세로, 축 Y면 가로)의 마디는 같은 데에 적으므로 줄마다 가장 깊은 것 하나만
+      const line = new Float32Array(a === 0 ? seen.nx : seen.ny).fill(Infinity);
+      const goal2 = p.want2[s * 2 + 1]!;
+      for (let k = 0; k < goal2.length; k++) {
+        if (!(w.near[k * AT + 3]! < cut)) continue;
+        const c = a === 0 ? k % seen.nx : Math.floor(k / seen.nx);
+        line[c] = Math.min(line[c]!, w.near[k * AT + 5]!, goal2[k]!);
       }
+      line.forEach((v, k) => {
+        const c = a === 0 ? seen.x0 + k * seen.dx : seen.y0 + k * seen.dy;
+        if (v < Infinity) put(c - near, c + near, v);
+      });
       const [low, goal] = [p.zs[s * 2 + 1]!, p.zg[s * 2 + 1]!];
       for (let k = 0; k < low.length; k++) {
         const c = a === 0 ? p.pts.x[k]! : p.pts.y[k]!;
@@ -276,8 +339,11 @@ class Crossing implements Cross {
   /** hs · gs의 점 q를 맡는 축. 목표가 없는 곳(solid = 0)은 소재의 끝까지 보인다. 비운 자리면 −1, 견준 어느 쪽에서도 보이지 않으면 3 */
   private owner(q: ArrayLike<number>): number {
     const { ways, hs, gs, solid, tol } = this;
-    let [who, best, open] = [3, Infinity, false];
-    for (const { a, s, i } of ways) {
+    let who = 3;
+    let best = Infinity;
+    let open = false;
+    for (let n = 0; n < ways.length; n++) {
+      const { a, s, i } = ways[n]!;
       const w = s ? -q[a]! : q[a]!;
       if (w > hs[i]!) return -1;
       if (a !== 2 || (solid[i] && !(w > gs[i]!))) continue;
@@ -286,34 +352,42 @@ class Crossing implements Cross {
       best = Math.min(best, hs[i]! - gs[i]!);
     }
     if (open && this.frame(q[0]!, q[1]!)) return who;
-    for (const { a, s, i, spec } of ways) {
+    for (let n = 0; n < ways.length; n++) {
+      const { a, s, i, spec } = ways[n]!;
       if (a === 2 || (solid[i] && !((s ? -q[a]! : q[a]!) > gs[i]!))) continue;
       // 위나 아래에서도 보이면 이 물림이 그 앞까지 깎은 곳만
       if (open && !(solid[i] && hs[i]! < spec.top - tol / 50)) continue;
       const deep = hs[i]! - gs[i]!;
-      if (deep < best - tol) [best, who] = [deep, a];
+      if (!(deep < best - tol)) continue;
+      best = deep;
+      who = a;
     }
     return who;
   }
 
   /** 마디의 높이를 hs · gs에(own = 이 축의 것은 그대로 둔다). 둘레가 모두 비운 자리면 참, 둘레의 마디끼리 답이 갈리면 vague */
   private near(q: ArrayLike<number>, own: number): boolean {
-    const { hs, gs, solid, tol } = this;
+    const { ways, hs, gs, solid, tol } = this;
     let gone = false;
-    this.vague = false;
-    for (const { a, s, i, spec, h, g, hx, gx } of this.ways) {
+    let vague = false;
+    for (let n = 0; n < ways.length; n++) {
+      const { a, s, i, spec, iu, iv, near } = ways[n]!;
       if (a === own) continue;
-      const col = Math.max(0, Math.min(spec.nx - 1, Math.round((q[(a + 1) % 3]! - spec.x0) / spec.dx)));
-      const row = Math.max(0, Math.min(spec.ny - 1, Math.round((q[(a + 2) % 3]! - spec.y0) / spec.dy)));
-      const k = row * spec.nx + col;
-      hs[i] = h[k]!;
-      gs[i] = g[k]!;
-      solid[i] = g[k]! > spec.bottom + 1e-6 ? 1 : 0;
+      const col = Math.max(0, Math.min(spec.nx - 1, Math.round((q[iu]! - spec.x0) / spec.dx)));
+      const row = Math.max(0, Math.min(spec.ny - 1, Math.round((q[iv]! - spec.y0) / spec.dy)));
+      const k = (row * spec.nx + col) * AT;
+      hs[i] = near[k]!;
+      gs[i] = near[k + 1]!;
+      solid[i] = near[k + 1]! > spec.bottom + 1e-6 ? 1 : 0;
       const w = s ? -q[a]! : q[a]!;
-      const [h1, h0, g1, g0] = [hx[0][k]!, hx[1][k]!, gx[0][k]!, gx[1][k]!];
+      const h1 = near[k + 2]!;
+      const h0 = near[k + 3]!;
+      const g1 = near[k + 4]!;
+      const g0 = near[k + 5]!;
       if (w > h1) gone = true;
-      else if (w > h0 || (w > g0 && (w <= g1 || h1 - h0 > tol || g1 - g0 > tol))) this.vague = true;
+      else if (w > h0 || (w > g0 && (w <= g1 || h1 - h0 > tol || g1 - g0 > tol))) vague = true;
     }
+    this.vague = vague;
     return gone;
   }
   /** 토막 k가 놓인 축의 높이: 그 토막을 만든 두 높이 그대로 */
@@ -327,45 +401,48 @@ class Crossing implements Cross {
     solid[a * 2] = solid[a * 2 + 1] = kind === 2 ? 0 : 1;
   }
 
-  /** 점들(X · Y · Z)에서 방향마다의 높이를 날로 다시 깎아: real = 본디 날, 아니면 늘린 날 */
-  private *exact(n: number, q: Float64Array, real: boolean): Generator<number, (k: number) => void> {
-    const [H, G] = [this.ways.map(() => new Float32Array(n)), this.ways.map(() => new Float32Array(n))];
+  /** 점들(X · Y · Z)에서 방향마다의 높이를 날로 다시 깎아: real = 본디 날, 아니면 늘린 날. 점마다 방향의 수만큼 이어 담은 깎은 높이와 목표 모양의 높이를 준다 */
+  private *exact(n: number, q: Float64Array, real: boolean): Generator<number, [Float32Array, Float32Array]> {
+    const all = this.ways.length;
+    const [H, G] = [new Float32Array(n * all), new Float32Array(n * all)];
     for (const [a, p] of this.pairs) {
-      const xy = new Float64Array(n * 2);
-      for (let k = 0; k < n; k++) [xy[k * 2], xy[k * 2 + 1]] = [q[k * 3 + ((a + 1) % 3)]!, q[k * 3 + ((a + 2) % 3)]!];
-      const pts = new Points(p.spec, xy, n);
-      const tmp = new Float32Array(n);
+      if (!this.ways.some((w) => w.a === a)) continue;
+      const pts = new Points(p.spec, pick2(q, n, a), n);
+      const goal = [new Float32Array(n), new Float32Array(n)] as const;
+      for (const _ of pointHeights(p.views[0].goal, pts, 0, 0, goal[0], goal[1])) yield 0;
       for (const [w, way] of this.ways.entries()) {
         if (way.a !== a) continue;
-        const { spec, goal } = p.views[way.s];
+        const { spec } = p.views[way.s];
         const seen = pts.seen(spec);
         const cut = seen.fresh();
-        yield* p.turns.near(p.lists[way.s], cutter(spec, (ax, ay, az, bx, by, bz, t) => {
+        yield* p.turns.near(p.lists[way.s], sinker(spec, (ax, ay, az, bx, by, bz, t) => {
           if (real) seen.stamp(ax, ay, az, bx, by, bz, t, cut);
           else seen.stamp(ax, ay, az - t.lift, bx, by, bz - t.lift, t.big, cut);
         }, (reg, ri) => seen.region(reg, ri, real ? 0 : this.tol / 2, cut)), pts, 0);
-        for (const _ of pointHeights(goal, seen, 0, 0, tmp)) yield 0;
-        for (let i = 0; i < n; i++) [H[w]![pts.order[i]!], G[w]![pts.order[i]!]] = [cut.z[i]!, tmp[i]!];
+        deal(pts.order, w, all, cut.z, H);
+        deal(pts.order, w, all, goal[way.s], G);
       }
     }
-    return (k) => {
-      for (const [w, { i, spec }] of this.ways.entries()) {
-        this.hs[i] = H[w]![k]!;
-        this.gs[i] = G[w]![k]!;
-        this.solid[i] = G[w]![k]! > spec.bottom + 1e-6 ? 1 : 0;
-      }
-    };
+    return [H, G];
   }
   /** 점들을 나눠서: 점마다 hs · gs를 채우고 run */
-  private *each(q: readonly number[], real: boolean, run: (k: number, at: Float64Array) => void): Generator<number> {
+  private *each({ q }: Asked, real: boolean, run: (k: number, at: Float64Array) => void): Generator<number> {
     const at = new Float64Array(3);
-    for (let from = 0; from < q.length; from += BATCH * 3) {
-      const some = Float64Array.from(q.slice(from, from + BATCH * 3));
+    const { ways, hs, gs, solid } = this;
+    for (let from = 0; from < q.n; from += BATCH * 3) {
+      const some = q.a.slice(from, Math.min(q.n, from + BATCH * 3));
       const n = some.length / 3;
-      const load = yield* this.exact(n, some, real);
-      for (let k = 0; k < n; k++) {
-        load(k);
-        for (const c of [0, 1, 2]) at[c] = some[k * 3 + c]!;
+      const [H, G] = yield* this.exact(n, some, real);
+      for (let k = 0, o = 0; k < n; k++) {
+        for (let w = 0; w < ways.length; w++, o++) {
+          const { i, spec } = ways[w]!;
+          hs[i] = H[o]!;
+          gs[i] = G[o]!;
+          solid[i] = G[o]! > spec.bottom + 1e-6 ? 1 : 0;
+        }
+        at[0] = some[k * 3]!;
+        at[1] = some[k * 3 + 1]!;
+        at[2] = some[k * 3 + 2]!;
         run(from / 3 + k, at);
       }
     }
@@ -384,16 +461,18 @@ class Crossing implements Cross {
   private leap(a: Axis, at: ArrayLike<number>, step: number, still: boolean): number {
     let least = Infinity;
     let open = false;
-    for (const way of this.ways) {
-      const { a: b, s, spec } = way;
+    for (let m = 0; m < this.ways.length; m++) {
+      const way = this.ways[m]!;
+      const { a: b, s, spec, iu, iv } = way;
       if (b === a) continue;
-      const col = Math.max(0, Math.min(spec.nx - 1, Math.round((at[(b + 1) % 3]! - spec.x0) / spec.dx)));
-      const row = Math.max(0, Math.min(spec.ny - 1, Math.round((at[(b + 2) % 3]! - spec.y0) / spec.dy)));
-      const by = (b + 1) % 3 === a ? 0 : 1;
+      const col = Math.max(0, Math.min(spec.nx - 1, Math.round((at[iu]! - spec.x0) / spec.dx)));
+      const row = Math.max(0, Math.min(spec.ny - 1, Math.round((at[iv]! - spec.y0) / spec.dy)));
+      const by = iu === a ? 0 : 1;
       const { n, v } = (way.runs[by] ??= runsOf(way, by));
       const run = Math.floor((by ? row : col) / RUN);
       const o = (by ? run * n + col : row * n + run) * 5;
-      const [from, d] = by ? [spec.y0, spec.dy] : [spec.x0, spec.dx];
+      const from = by ? spec.y0 : spec.x0;
+      const d = by ? spec.dy : spec.dx;
       const left = Math.floor((from + (run * RUN + RUN - 0.5) * d - at[a]!) / step - 1e-6);
       const w = s ? -at[b]! : at[b]!;
       if (w > v[o]!) return Math.max(0, left + 1);
@@ -403,6 +482,42 @@ class Crossing implements Cross {
       if (b === 2 && above) open = true;
     }
     return still && open ? Math.max(0, least + 1) : 0;
+  }
+  /** 603차: 지금 걷는 줄에서 다른 축의 방향마다: 그 방향이 보는 높이, 마디의 시작 · 걸음 · 끝, 걷는 쪽의 격자(처음 자리와 칸) */
+  private readonly line: { way: Way; w: number; base: number; mul: number; last: number; from: number; d: number }[] = [];
+  /** 축 a를 따라 걷기 전에: 다른 축의 방향마다 한쪽 번호와 높이는 줄 내내 그대로다 */
+  private fix(a: Axis, at: ArrayLike<number>): void {
+    this.line.length = 0;
+    for (const way of this.ways) {
+      const { a: b, s, spec, iu, iv } = way;
+      if (b === a) continue;
+      const w = s ? -at[b]! : at[b]!;
+      if (iu === a) this.line.push({ way, w, base: Math.max(0, Math.min(spec.ny - 1, Math.round((at[iv]! - spec.y0) / spec.dy))) * spec.nx * AT, mul: AT, last: spec.nx - 1, from: spec.x0, d: spec.dx });
+      else this.line.push({ way, w, base: Math.max(0, Math.min(spec.nx - 1, Math.round((at[iu]! - spec.x0) / spec.dx))) * AT, mul: spec.nx * AT, last: spec.ny - 1, from: spec.y0, d: spec.dy });
+    }
+  }
+  /** near와 같은 셈을 fix의 줄에서 — z = 걷는 축의 자리 */
+  private pass(z: number): boolean {
+    const { line, hs, gs, solid, tol } = this;
+    let gone = false;
+    let vague = false;
+    for (let n = 0; n < line.length; n++) {
+      const { way, w, base, mul, last, from, d } = line[n]!;
+      const { near, i, spec } = way;
+      const k = base + Math.max(0, Math.min(last, Math.round((z - from) / d))) * mul;
+      const g = near[k + 1]!;
+      hs[i] = near[k]!;
+      gs[i] = g;
+      solid[i] = g > spec.bottom + 1e-6 ? 1 : 0;
+      const h1 = near[k + 2]!;
+      const h0 = near[k + 3]!;
+      const g1 = near[k + 4]!;
+      const g0 = near[k + 5]!;
+      if (w > h1) gone = true;
+      else if (w > h0 || (w > g0 && (w <= g1 || h1 - h0 > tol || g1 - g0 > tol))) vague = true;
+    }
+    this.vague = vague;
+    return gone;
   }
   /** 토막 k를 한 칸씩 걸으며 맡는 축과, 짐작이 갈리는 점인가를 준다(답이 모두 이 축의 것이 아닌 걸음은 한 번만) */
   private walk(a: Axis, q: Bars, k: number, stride: number, run: (w: number, step: number, who: number, vague: boolean) => void): void {
@@ -414,6 +529,7 @@ class Crossing implements Cross {
     const p = this.pairs.get(a)!;
     // 이 축의 물림이 이 자리도 가까운 마디도 깎지 않았으면, 위아래에서 보이는 살은 위아래가 맡는다
     const still = a !== 2 && (kind === 0 ? hi >= p.spec.top : kind === 1 ? lo <= p.spec.bottom : true) && !((near) => this.shut(p, near, hi) || this.shut(p, near, lo))(this.nodeOf(p, q.u[k]!, q.v[k]!));
+    this.fix(a, at);
     let next = 0;
     for (let j = 0; j < n; j++) {
       at[a] = lo + ((j + 0.5) * (hi - lo)) / n;
@@ -426,7 +542,7 @@ class Crossing implements Cross {
         }
         next = j + RUN / 2;
       }
-      const gone = this.near(at, a);
+      const gone = this.pass(at[a]);
       run(at[a], step, this.owner(at), !gone && this.vague);
     }
   }
@@ -435,44 +551,54 @@ class Crossing implements Cross {
     return Math.round((v - spec.y0) / spec.dy) * spec.nx + Math.round((u - spec.x0) / spec.dx);
   }
 
+  /** 토막 k에서 이 축이 맡을 가장 긴 살을 짐작해 from · to에 적고, 다시 깎을 점을 ask · of에 담는다(603차: trim의 고리에서 떼어 냈다) */
+  private guess(a: Axis, q: Bars, k: number, stride: number, from: Float64Array, to: Float64Array, ask: Asked, of: number[]): void {
+    const { tol } = this;
+    const p = this.pairs.get(a)!;
+    const [u, v, lo, hi] = [q.u[k]!, q.v[k]!, q.lo[k]!, q.hi[k]!];
+    const near = this.nodeOf(p, u, v);
+    // 가장 긴 토막의 길이와 끝: 맡을 것, 위아래가 맡을 얇은 것, 짐작이 갈리는 것
+    const best = [0, 0, 0];
+    const run = [0, 0, 0];
+    const start = [NaN, NaN, NaN];
+    const stop = [0, NaN, NaN];
+    this.walk(a, q, k, stride, (w, step, who, vague) => {
+      for (let m = 0; m < 3; m++) {
+        const on = m === 2 ? vague : m ? who === 2 && a !== 2 && this.shut(p, near, w) : who === a;
+        run[m] = on ? run[m]! + step : 0;
+        if (!(run[m]! > best[m]! + step / 2)) continue;
+        best[m] = run[m]!;
+        stop[m] = w + step / 2;
+        start[m] = w + step / 2 - run[m]!;
+      }
+    });
+    const put = (w: number, m: number): void => {
+      ask.put(a, u, v, w);
+      of.push(k, m);
+    };
+    const mid = (lo + hi) / 2;
+    const m = !best[0] && best[2] ? 2 : 0;
+    from[k] = start[m]!;
+    to[k] = stop[m]!;
+    if (best[0] || best[2]) put((from[k]! + to[k]!) / 2, 0);
+    const [low, high] = [Math.min(lo + tol, mid), Math.max(hi - tol, mid)];
+    if (!this.near(along(a, u, v, low), a)) put(low, 1);
+    if (!this.near(along(a, u, v, high), a)) put(high, 2);
+    if (best[1]) put((start[1]! + stop[1]!) / 2, 3);
+  }
   *trim(a: Axis, q: Bars): Generator<number> {
     const { tol } = this;
     const stride = this.stride(a);
-    const ask: number[] = [];
+    const ask = new Asked();
     /** 다시 깎을 점의 토막과 뜻: 0 = 짐작한 살의 가운데, 1 · 2 = 아래 끝 · 위 끝, 3 = 위아래의 셈에 넘길 것 */
     const of: number[] = [];
     const [lo, hi] = [q.lo.slice(), q.hi.slice()];
+    const was = { ...q, lo, hi };
     const [from, to] = [new Float64Array(q.n).fill(NaN), new Float64Array(q.n)];
-    const p = this.pairs.get(a)!;
     for (let k = 0; k < q.n; k++) {
-      const [u, v] = [q.u[k]!, q.v[k]!];
-      if (a === 2 && !this.touched(u, v)) continue;
+      if (a === 2 && !this.touched(q.u[k]!, q.v[k]!)) continue;
       q.lo[k] = NaN;
-      // 가장 긴 토막: 맡을 것, 위아래가 맡을 얇은 것, 짐작이 갈리는 것
-      const best = [0, 0, 0];
-      const run = [0, 0, 0];
-      const thin = [NaN, NaN];
-      const maybe = [NaN, NaN];
-      const near = this.nodeOf(p, u, v);
-      this.walk(a, { ...q, lo, hi }, k, stride, (w, step, who, vague) => {
-        for (const m of [0, 1, 2] as const) {
-          const on = m === 2 ? vague : m ? who === 2 && a !== 2 && this.shut(p, near, w) : who === a;
-          run[m] = on ? run[m]! + step : 0;
-          if (!(run[m]! > best[m]! + step / 2)) continue;
-          best[m] = run[m]!;
-          if (m) [(m === 1 ? thin : maybe)[0], (m === 1 ? thin : maybe)[1]] = [w + step / 2 - run[m]!, w + step / 2];
-          else [from[k], to[k]] = [w + step / 2 - run[m]!, w + step / 2];
-        }
-      });
-      const put = (w: number, m: number): void => {
-        ask.push(...along(a, u, v, w));
-        of.push(k, m);
-      };
-      const mid = (lo[k]! + hi[k]!) / 2;
-      if (!best[0] && best[2]) [from[k], to[k]] = [maybe[0]!, maybe[1]!];
-      if (best[0] || best[2]) put((from[k]! + to[k]!) / 2, 0);
-      for (const [m, w] of [[1, Math.min(lo[k]! + tol, mid)], [2, Math.max(hi[k]! - tol, mid)]] as const) if (!this.near(along(a, u, v, w), a)) put(w, m);
-      if (best[1]) put((thin[0]! + thin[1]!) / 2, 3);
+      this.guess(a, was, k, stride, from, to, ask, of);
     }
     const seen = new Set<number>();
     yield* this.each(ask, false, (i, at) => {
@@ -499,46 +625,48 @@ class Crossing implements Cross {
     return this.used(2)[0] && at[2]! > this.gs[4]! ? 0 : 1;
   }
 
-  *weigh(a: Axis, q: Bars, len: Float64Array, some: Uint8Array): Generator<number> {
+  /** 토막 k에서 살이 있을 만한 길이를 len에 적고, 거기서 확인할 점 하나를 ask · of에 담는다(603차: weigh의 고리에서 떼어 냈다) */
+  private lot(a: Axis, q: Bars, k: number, stride: number, len: Float64Array, some: Uint8Array, ask: Asked, of: number[]): void {
     const { tol } = this;
-    const stride = this.stride(a);
-    const ask: number[] = [];
-    const of: number[] = [];
-    for (let k = 0; k < q.n; k++) {
-      const [u, v, lo, hi] = [q.u[k]!, q.v[k]!, q.lo[k]!, q.hi[k]!];
-      if (a === 2 && !this.touched(u, v)) {
-        len[k] = hi - lo;
-        some[k] = hi - lo > tol / 2 || this.touched(u, v, true) ? 1 : 0;
-        continue;
-      }
-      // 살이 있을 만한 구간들(짐작한 것을 한 칸 반씩 넓혀)에서 점 하나
-      const parts: [number, number][] = [];
-      const wide = (x: number, y: number): void => {
-        const [x0, y0] = [Math.max(lo, x - 1.5 * stride), Math.min(hi, y + 1.5 * stride)];
-        const last = parts[parts.length - 1];
-        if (last && x0 <= last[1]) last[1] = Math.max(last[1], y0);
-        else parts.push([x0, y0]);
-      };
-      this.walk(a, q, k, stride, (w, step, who, vague) => {
-        if (who !== a && !vague) return;
-        if (!vague && hi - lo > tol / 2) some[k] = 1;
-        wide(w - step / 2, w + step / 2);
-      });
-      if (!parts.length) for (const w of [lo, hi]) if (!this.near(along(a, u, v, w), a)) wide(w, w);
-      const all = parts.reduce((n, [x, y]) => n + y - x, 0);
-      if (!all) continue;
-      len[k] = all;
-      let t = ((0.5 + k * GOLD) % 1) * all;
-      for (const [x, y] of parts) {
-        if (t <= y - x) {
-          ask.push(...along(a, u, v, x + t));
-          of.push(k);
-          break;
-        }
-        t -= y - x;
-      }
-      if (of[of.length - 1] !== k) len[k] = 0;
+    const [u, v, lo, hi] = [q.u[k]!, q.v[k]!, q.lo[k]!, q.hi[k]!];
+    if (a === 2 && !this.touched(u, v)) {
+      len[k] = hi - lo;
+      some[k] = hi - lo > tol / 2 || this.touched(u, v, true) ? 1 : 0;
+      return;
     }
+    // 살이 있을 만한 구간들(짐작한 것을 한 칸 반씩 넓혀)에서 점 하나
+    const parts: [number, number][] = [];
+    const wide = (x: number, y: number): void => {
+      const [x0, y0] = [Math.max(lo, x - 1.5 * stride), Math.min(hi, y + 1.5 * stride)];
+      const last = parts[parts.length - 1];
+      if (last && x0 <= last[1]) last[1] = Math.max(last[1], y0);
+      else parts.push([x0, y0]);
+    };
+    this.walk(a, q, k, stride, (w, step, who, vague) => {
+      if (who !== a && !vague) return;
+      if (!vague && hi - lo > tol / 2) some[k] = 1;
+      wide(w - step / 2, w + step / 2);
+    });
+    if (!parts.length) for (const w of [lo, hi]) if (!this.near(along(a, u, v, w), a)) wide(w, w);
+    const all = parts.reduce((n, [x, y]) => n + y - x, 0);
+    if (!all) return;
+    len[k] = all;
+    let t = ((0.5 + k * GOLD) % 1) * all;
+    for (const [x, y] of parts) {
+      if (t <= y - x) {
+        ask.put(a, u, v, x + t);
+        of.push(k);
+        break;
+      }
+      t -= y - x;
+    }
+    if (of[of.length - 1] !== k) len[k] = 0;
+  }
+  *weigh(a: Axis, q: Bars, len: Float64Array, some: Uint8Array): Generator<number> {
+    const stride = this.stride(a);
+    const ask = new Asked();
+    const of: number[] = [];
+    for (let k = 0; k < q.n; k++) this.lot(a, q, k, stride, len, some, ask, of);
     yield* this.each(ask, true, (i, at) => {
       const k = of[i]!;
       if (this.owner(at) === a) some[k] = 1;
@@ -552,8 +680,8 @@ class Crossing implements Cross {
     // 고르게 걸어 가장 긴 토막을 찾고, 그 두 끝의 한 걸음 안을 다시 나눠 좁힌다
     const n = Math.max(16, Math.min(400, Math.floor(BATCH / on.length)));
     const [from, to, step] = [new Float64Array(q.n).fill(NaN), new Float64Array(q.n), new Float64Array(q.n)];
-    const ask: number[] = [];
-    for (const k of on) for (let j = 0; j < n; j++) ask.push(...along(a, q.u[k]!, q.v[k]!, q.lo[k]! + ((j + 0.5) * (q.hi[k]! - q.lo[k]!)) / n));
+    const ask = new Asked();
+    for (const k of on) for (let j = 0; j < n; j++) ask.put(a, q.u[k]!, q.v[k]!, q.lo[k]! + ((j + 0.5) * (q.hi[k]! - q.lo[k]!)) / n);
     let [run, best] = [0, 0];
     yield* this.each(ask, true, (i, at) => {
       const [k, j] = [on[Math.floor(i / n)]!, i % n];
@@ -563,10 +691,10 @@ class Crossing implements Cross {
       best = run;
       [from[k], to[k]] = [q.lo[k]! + (j + 1 - run) * step[k]!, q.lo[k]! + (j + 1) * step[k]!];
     });
-    const fine: number[] = [];
+    const fine = new Asked();
     const kept = on.filter((k) => to[k]! > from[k]!);
     const M = 32;
-    for (const k of kept) for (const w of [from[k]!, to[k]!]) for (let j = 0; j < M; j++) fine.push(...along(a, q.u[k]!, q.v[k]!, w + ((j + 0.5) / M - 0.5) * step[k]!));
+    for (const k of kept) for (const w of [from[k]!, to[k]!]) for (let j = 0; j < M; j++) fine.put(a, q.u[k]!, q.v[k]!, w + ((j + 0.5) / M - 0.5) * step[k]!);
     /** 끝마다 두 끝 사이에서 남은 점의 수 */
     const left = new Uint8Array(kept.length * 2);
     yield* this.each(fine, true, (i, at) => void (this.owner(at) === a && left[Math.floor(i / M)]!++));
@@ -581,9 +709,15 @@ class Crossing implements Cross {
     const p = this.pairs.get(a)!;
     const xy = new Float64Array(q.n * 2);
     /** 토막마다 점 하나의 높이와, 그 위의 면(위를 보면 +1, 아래를 보면 −1)의 합 — 0이면 살 밖이다 */
-    const w = Float64Array.from({ length: q.n }, (_, k) => q.lo[k]! + ((0.5 + k * GOLD) % 1) * (q.hi[k]! - q.lo[k]!));
+    const w = new Float64Array(q.n);
     const above = new Int8Array(q.n).fill(this.whole ? 0 : 1);
-    for (let k = 0; k < q.n; k++) [xy[k * 2], xy[k * 2 + 1], len[k]] = [q.u[k]!, q.v[k]!, this.whole ? 0 : q.hi[k]! - q.lo[k]!];
+    for (let k = 0; k < q.n; k++) {
+      const f = 0.5 + k * GOLD;
+      w[k] = q.lo[k]! + (f - Math.floor(f)) * (q.hi[k]! - q.lo[k]!);
+      xy[k * 2] = q.u[k]!;
+      xy[k * 2 + 1] = q.v[k]!;
+      len[k] = this.whole ? 0 : q.hi[k]! - q.lo[k]!;
+    }
     const pts = new Points(p.spec, xy, q.n);
     if (this.whole)
       for (const _ of pointLayers(p.views[0].goal, pts, 0, 0, (i, z, up) => {
@@ -591,12 +725,12 @@ class Crossing implements Cross {
         len[k] = len[k]! + (up ? 1 : -1) * Math.max(q.lo[k]!, Math.min(q.hi[k]!, z));
         if (z > w[k]!) above[k]! += up ? 1 : -1;
       })) yield 0;
-    const ask: number[] = [];
+    const ask = new Asked();
     const of: number[] = [];
     for (let k = 0; k < q.n; k++) {
       // 통째로 뒤집힌 STL은 부호가 거꾸로고, 파고든 덩어리는 겹쳐 센다
       len[k] = Math.min(q.hi[k]! - q.lo[k]!, Math.abs(len[k]!));
-      if (a !== 2 && above[k]) (ask.push(...along(a, q.u[k]!, q.v[k]!, w[k]!)), of.push(k));
+      if (a !== 2 && above[k]) (ask.put(a, q.u[k]!, q.v[k]!, w[k]!), of.push(k));
     }
     let sum = 0;
     yield* this.each(ask, true, (i, at) => {

@@ -34,9 +34,16 @@ interface Wall {
 
 /** 다각형을 값 d의 0에서 둘로(0인 것은 앞의 것에) */
 function split(poly: Vert[], d: (v: Vert) => number): [Vert[], Vert[]] {
-  const at = poly.map(d);
-  if (at.every((v) => v >= 0)) return [poly, []];
-  if (at.every((v) => v <= 0)) return [[], poly];
+  const at: number[] = [];
+  let [over, under] = [true, true];
+  for (const p of poly) {
+    const v = d(p);
+    at.push(v);
+    if (!(v >= 0)) over = false;
+    if (!(v <= 0)) under = false;
+  }
+  if (over) return [poly, []];
+  if (under) return [[], poly];
   const out: [Vert[], Vert[]] = [[], []];
   poly.forEach((p, k) => {
     const n = (k + 1) % poly.length;
@@ -45,7 +52,9 @@ function split(poly: Vert[], d: (v: Vert) => number): [Vert[], Vert[]] {
     if (x <= 0) out[1].push(p);
     if (!(x * y < 0)) return;
     const t = x / (x - y);
-    const v = p.map((c, i) => c + (poly[n]![i]! - c) * t);
+    const q = poly[n]!;
+    const v: Vert = [];
+    for (let c = 0; c < p.length; c++) v.push(p[c]! + (q[c]! - p[c]!) * t);
     out[0].push(v);
     out[1].push(v);
   });
@@ -164,20 +173,29 @@ class Carver {
       if (!list.length) return false;
     }
     if (!list) return true;
-    for (const poly of list) for (let k = 2; k < poly.length; k++) for (const v of [poly[0]!, poly[k - 1]!, poly[k]!]) for (const c of v) this.loose.push(c);
+    for (const poly of list)
+      for (let k = 2; k < poly.length; k++)
+        for (let e = 0; e < 3; e++) {
+          const v = poly[e ? k - 2 + e : 0]!;
+          for (let c = 0; c < SIZE; c++) this.loose.push(v[c]!);
+        }
     return false;
   }
 
   /** 모아 둔 조각을 그물로 */
   take(): PlainArrays | null {
-    const n = this.loose.length / SIZE;
+    const { loose } = this;
+    const n = loose.length / SIZE;
     if (!n) return null;
-    const out = { positions: new Float32Array(n * 3), colors: new Float32Array(n * 4), normals: new Float32Array(n * 3), indices: Uint32Array.from({ length: n }, (_, k) => k) };
-    for (let k = 0; k < n; k++) {
-      const v = this.loose.slice(k * SIZE, (k + 1) * SIZE);
-      out.positions.set(v.slice(0, 3), k * 3);
-      out.colors.set([v[3]!, v[4]!, v[5]!, 1], k * 4);
-      out.normals.set(v.slice(6), k * 3);
+    const out = { positions: new Float32Array(n * 3), colors: new Float32Array(n * 4), normals: new Float32Array(n * 3), indices: new Uint32Array(n) };
+    for (let k = 0, o = 0; k < n; k++, o += SIZE) {
+      for (let c = 0; c < 3; c++) {
+        out.positions[k * 3 + c] = loose[o + c]!;
+        out.colors[k * 4 + c] = loose[o + 3 + c]!;
+        out.normals[k * 3 + c] = loose[o + 6 + c]!;
+      }
+      out.colors[k * 4 + 3] = 1;
+      out.indices[k] = k;
     }
     this.loose.length = 0;
     return out;

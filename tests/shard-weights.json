@@ -320,6 +320,7 @@
   "tests/fuzz.test.ts": 6433,
   "tests/g150feed446.test.ts": 46,
   "tests/gcode.test.ts": 71,
+  "tests/goal-pass603.test.ts": 900,
   "tests/gotovacant462.test.ts": 20,
   "tests/groove359.test.ts": 101,
   "tests/guard-stop.test.ts": 2445,

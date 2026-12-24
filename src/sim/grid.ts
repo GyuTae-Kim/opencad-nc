@@ -448,6 +448,11 @@ export class HeightGrid {
     // 볼 캡슐: 공 중심 A' = (ax, ay, az+R) → B' = (bx, by, bz+R), 아래에서 올라오는 수직선 원점 높이 zr
     const zr = zLow - 2 * R - 1;
     const baba = L2 + ddz * ddz;
+    // 603차: 비탈 날은 선분에서 멀수록 높다. 지금 높이보다 낮아질 수 없는 거리의 마디는 거리²만으로 거른다(반올림의 몫을 넉넉히 더하므로 남은 마디의 셈과 답은 전과 같다)
+    const quick = code !== 0;
+    const inv = vertical ? 0 : 1 / L2;
+    const spare = 1e-7 * R2 + 1e-12 * R * scale;
+    const cone = code === 3 ? 1 / (slope * slope) : 0;
     let visited = 0;
     let changed = 0;
     let rapidDepth = 0;
@@ -483,6 +488,24 @@ export class HeightGrid {
             visited++;
             const x = s.x0 + i * s.dx;
             const wx = x - ax;
+            if (quick) {
+              const g = cur - zLow;
+              // 볼은 g(2R − g), 불 노즈는 평평한 데까지 더한 것, 원뿔은 (g/기울기)²보다 멀면 닿지 않는다
+              let lim = Infinity;
+              if (code === 1) lim = g < R ? g * (2 * R - g) : Infinity;
+              else if (code === 3) lim = g * g * cone;
+              else if (g < rc) {
+                const e = flatR + Math.sqrt(g * (2 * rc - g));
+                lim = e * e;
+              }
+              if (lim < R2) {
+                let tt = (wx * ddx + wy * ddy) * inv;
+                tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+                const ex = wx - tt * ddx;
+                const ey = wy - tt * ddy;
+                if (ex * ex + ey * ey > lim * (1 + 1e-9) + spare) continue;
+              }
+            }
             let z: number;
             if (horizontal) {
               if (code === 0) z = az;
