@@ -272,7 +272,8 @@ function centered(shift: readonly number[], { box, stock }: GoalSeat): number[] 
 class TargetView {
   private readonly spot: Spot;
   private readonly shape: TargetShape;
-  private readonly at: { unit: TargetUnit | null; part: number; pose: Pose; shift: number[]; tol: number; fresh: boolean };
+  /** auto = 옮길 거리를 소재 윗면 가운데에 맞춘 것이고 손대지 않았다 */
+  private readonly at: { unit: TargetUnit | null; part: number; pose: Pose; shift: number[]; tol: number; fresh: boolean; auto: boolean };
   /** 물림의 목록(깎는 차례, null = 연 문서) */
   private turns: (Setup | null)[] = [null];
   /** 597차: 목록을 폈다(아니면 아래에서 깎는 프로그램 하나까지) */
@@ -293,7 +294,7 @@ class TargetView {
     private readonly file: File,
   ) {
     this.spot = new Spot(p);
-    this.at = { unit: null, part: -1, pose: { up: 0, turn: 0 }, shift: [0, 0, 0], tol: TOLS[this.units][1], fresh: false };
+    this.at = { unit: null, part: -1, pose: { up: 0, turn: 0 }, shift: [0, 0, 0], tol: TOLS[this.units][1], fresh: false, auto: false };
     this.shape = new TargetShape(
       p,
       d,
@@ -489,6 +490,7 @@ class TargetView {
     this.client = null;
     this.reads++;
     this.first = null;
+    this.at.fresh ||= this.at.auto;
     this.redraw();
     this.again();
   }
@@ -515,6 +517,8 @@ class TargetView {
   }
 
   private renew(): void {
+    // 물림이 바뀌면 어림한 소재도 바뀐다
+    this.at.fresh ||= this.at.auto;
     if (this.many) {
       this.turns = inOrder(this.turns);
       alternate(this.turns, this.lead);
@@ -708,9 +712,10 @@ class TargetView {
           on.pose = { ...on.pose, [key]: Number(el.value) };
           on.fresh = true;
           for (const s of this.more) {
-            if (on === s) [s.follow, s.seat] = [false, false];
+            if (on === s) s.follow = false;
             else if (on === at && s.like === undefined && s.follow) [s.pose, s.fresh] = [flipped(at.pose), true];
           }
+          this.seat(on, false);
           this.facts();
           this.again();
         });
@@ -971,8 +976,9 @@ class TargetView {
     this.again();
   }
 
-  /** 더한 물림이면 옮길 거리를 사용자가 정했는지 적는다 */
+  /** 옮길 거리를 사용자가 정했는지 적는다 */
   private seat(on: object, own: boolean): void {
+    if (on === this.at) this.at.auto = this.at.fresh;
     for (const s of this.more) if (on === s) s.seat = own;
   }
 }

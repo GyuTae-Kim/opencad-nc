@@ -726,7 +726,8 @@ export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonl
           const d = Math.max(0, Math.sqrt(segment2(ax, ay, dx, dy, l2, x, y)) - t.r);
           if (d <= t.r) miss = Math.min(miss, d);
         }
-        if (!(miss <= best[k]! + eps)) return;
+        // close는 묶음째로 주므로 먼 이동도 온다(miss = 무한대)
+        if (!(miss < Infinity && miss <= best[k]! + eps)) return;
         const by1 = r.where();
         const was = p.by;
         const later = !was || by1[0] > was[0] || (by1[0] === was[0] && by1[1] >= was[1]);

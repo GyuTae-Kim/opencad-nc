@@ -189,8 +189,8 @@ function choose(open: string, ...files: [string, ArrayBuffer][]): HTMLInputEleme
   return input;
 }
 /** 문서를 열고 목표 모양을 고르고 물림의 목록을 편다 */
-async function openList(text = heid(ROUGH), app = start(), lang = 'ko'): Promise<NcViewerApp> {
-  expect(await app.openBuffer('one.h', bytes(text))).toBe(true);
+async function openList(text = heid(ROUGH), app = start(), lang = 'ko', name = 'one.h'): Promise<NcViewerApp> {
+  expect(await app.openBuffer(name, bytes(text))).toBe(true);
   app.togglePanel(true);
   window.opencadApp!.setPanelTab('info');
   const open = translate('목표 모양(STL·3MF·OBJ)과 견주기…', lang);
@@ -324,6 +324,35 @@ describe('597차 물림이 여럿인 부품', () => {
     await app.reparse({ units: 'mm' });
     await settled(3);
     expect([listed().length, says()]).toEqual([3, '목표 모양과 1곳에서 다릅니다.']);
+  });
+
+  it('연 문서의 방향을 먼저 바꾸고 나누든 나누고 바꾸든 같은 자리에 놓이고, 적은 거리는 그대로 둔다', async () => {
+    ShapeWorker.cells = 12;
+    // 소재를 적지 않아 절삭 범위로 어림한다. 위의 홈은 y 10을 지나고, 뒤집어 깎는 홈은 y -5 ~ 45라 나누면 어림의 가운데가 옮겨진다
+    const g = (x0: number, y0: number, x1: number, y1: number): string => `T2 M6\nG0 X${x0} Y${y0}\nZ5\nG1 Z-2 F200\nG1 X${x1} Y${y1}\nG0 Z5\n`;
+    await openList(`%\nO1\nG21 G90 G17 G54\n${g(-5, 10, 65, 10)}M0\n${g(20, -5, 20, 45)}M30\n%\n`, start(), 'ko', 'one.nc');
+    await settled(1);
+    const at = (): string => moves('stl').map((el) => el.value).join();
+    const turn = async (v: string, n: number): Promise<string> => (set(pickOf('stl-turn'), v), await settled(n), at());
+    const cutIt = async (n: number): Promise<string> => (spots()[0]!.click(), await settled(n), at());
+    // 60 × 40을 90° 돌리면 가운데가 (-20, 30)이다: 어림의 가운데 (30, 20)에서 나누면 (30, 10)
+    const got = [await turn('1', 1), await cutIt(2), await turn('3', 2), await turn('1', 2), await cutIt(1)];
+    expect(got).toEqual(['50,-10,0', '50,-20,0', expect.not.stringMatching(/^50,/), '50,-20,0', '50,-10,0']);
+    // 거리를 적은 뒤에는 나눠도 그대로다
+    set(moves('stl')[0]!, '48');
+    await settled(1);
+    expect([at(), await cutIt(2)]).toEqual(['48,-10,0', '48,-10,0']);
+    // 단추로 맞추면 다시 따라간다
+    $('#stl-fit')!.click();
+    expect(await until(() => at() === '50,-20,0' && ready())).toBe(true);
+    expect(await cutIt(1)).toBe('50,-10,0');
+    // 목록을 펴지 않고 나눌 때도 같다
+    press('늘어놓지 않기');
+    expect(await until(() => button('물림을 차례로 늘어놓기') && ready())).toBe(true);
+    spots()[0]!.click();
+    expect(await until(() => pickOf('stl2-up') && at() === '50,-20,0' && ready())).toBe(true);
+    press('나누지 않기');
+    expect(await until(() => !pickOf('stl2-up') && at() === '50,-10,0' && ready())).toBe(true);
   });
 
   it('여러 번 지나는 줄은 물림마다 몇 번째인지 고른다', async () => {

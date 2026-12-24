@@ -207,6 +207,9 @@ describe('셋 넘게 물려 깎는 부품', () => {
     // 깎지 않은 홈 옆을 지난 이동이 없다
     const none = asFiles([[nc(TOOLS + HEAD + ROUGH), false], [nc(TOOLS + HEAD + FINE), false], [nc(TOOLS + HEAD + STEP), true]]);
     expect(none.says.filter((r) => r[3] === '없음').map((r) => r[0])).toEqual(['+아래']);
+    // 같은 쪽을 깎았어도 남은 곳에서 먼 이동은 적지 않는다
+    const far = asFiles([[nc(TOOLS + HEAD + ROUGH), false], [nc(TOOLS + HEAD + FINE), false], [nc(TOOLS + HEAD + cut(2, -1.5, 4, 16, 16, 16)), true]]);
+    expect(far.says.filter((r) => r[0] === '+아래')).toEqual([['+아래', expect.any(Number), 4, '없음']]);
     // 물림이 위 하나와 아래 하나면 전과 같이 적지 않는다
     expect([...new Set(asFiles([[nc(TOOLS + HEAD + ROUGH + FINE), false], [nc(TOOLS + HEAD + SLOT + STEP), true]]).says.map((r) => r[3]))]).toEqual(['하나']);
   });
