@@ -93,11 +93,12 @@ import { installLocalization } from '../../src/app/i18n';
 import { RecentStore } from '../../src/app/recent';
 import { gridFor } from '../../src/sim/grid';
 import type { ShapeInput } from '../../src/sim/shape';
-import { shapeJob, type ShapeReply, type StlAsk } from '../../src/sim/shape-protocol';
+import type { ShapeReply, StlAsk } from '../../src/sim/shape-protocol';
 import { bytes, item, model, obj, solid, threemf } from '../mesh-files';
 import { binary, boxes, moved } from '../stl-parts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
+import { shapeAnswers } from './shape-answers';
 
 useSimTimers();
 
@@ -112,7 +113,7 @@ class ShapeWorker {
   dead = false;
   input: ShapeInput | null = null;
   finish: (() => void) | null = null;
-  private readonly job = shapeJob((data) => this.dead || this.onmessage?.({ data }));
+  private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
   constructor(_url: URL, o: { name: string }) {
     if (o.name === 'opencad-nc-shape') ShapeWorker.all.push(this);
     else this.dead = true;
