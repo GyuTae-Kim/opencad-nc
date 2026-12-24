@@ -466,6 +466,17 @@ export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z
 export function* pointVoids(goal: Goal, pts: Points, ox: number, oy: number, out: Float64Array): Generator<number> {
   const [hi, lo] = [new Float64Array(pts.count).fill(-Infinity), new Float64Array(pts.count).fill(Infinity)];
   out.fill(0);
+  yield* pointLayers(goal, pts, ox, oy, (i, z, up) => {
+    out[i] = out[i]! + (up ? z : -z);
+    if (z > hi[i]!) hi[i] = z;
+    if (z < lo[i]!) lo[i] = z;
+  });
+  // 통째로 뒤집힌 STL은 합의 부호가 거꾸로다
+  for (let i = 0; i < pts.count; i++) out[i] = hi[i]! < lo[i]! ? 0 : hi[i]! - lo[i]! - Math.abs(out[i]!);
+}
+
+/** 599차: 점마다 (ox, oy)만큼 떨어진 자리의 세로줄이 만나는 면의 높이와, 그 면이 위를 보는지. 이웃한 삼각형이 나눠 쓰는 모서리에서는 한쪽만 */
+export function* pointLayers(goal: Goal, pts: Points, ox: number, oy: number, run: (i: number, z: number, up: boolean) => void): Generator<number> {
   yield* overPoints(goal, pts, Math.max(Math.abs(ox), Math.abs(oy)), () => true, (i, t) => {
     const [x, y] = [pts.x[i]! + ox, pts.y[i]! + oy];
     if (!within(x, y)) return;
@@ -479,13 +490,8 @@ export function* pointVoids(goal: Goal, pts: Points, ox: number, oy: number, out
       if (v > b) b = v;
     }
     if (!(x >= a && x < b)) return;
-    const z = heightAt(x, y);
-    out[i] = out[i]! + (plane.up ? z : -z);
-    if (z > hi[i]!) hi[i] = z;
-    if (z < lo[i]!) lo[i] = z;
+    run(i, heightAt(x, y), plane.up);
   });
-  // 통째로 뒤집힌 STL은 합의 부호가 거꾸로다
-  for (let i = 0; i < pts.count; i++) out[i] = hi[i]! < lo[i]! ? 0 : hi[i]! - lo[i]! - Math.abs(out[i]!);
 }
 
 /**

@@ -246,7 +246,7 @@ describe('뒤집어 두 번 물려 깎는 부품', () => {
     const with2 = (pose: Pose, nc = under(), shift = BACK): string | undefined => compare(TOP, PART, { stock: STOCK, below: { nc, pose, shift } }).block;
     expect([with2({ up: 0, turn: 0 }), with2({ up: 2, turn: 0 }), with2({ up: 1, turn: 0 })]).toEqual([
       '더한 프로그램도 위에서 깎습니다. 두 프로그램이 서로 반대쪽에서 깎을 때만 함께 견줍니다. 위로 올 면을 고치거나 따로 견주십시오.',
-      '더한 프로그램은 아래가 아니라 다른 쪽에서 깎습니다. 두 프로그램이 서로 반대쪽에서 깎을 때만 함께 견줍니다. 위로 올 면을 고치거나 따로 견주십시오.',
+      '더한 프로그램은 아래가 아니라 옆에서 깎습니다. 위로 올 면을 고치거나, 물림을 차례로 늘어놓고 깎는 쪽을 옆으로 고르십시오.',
       undefined,
     ]);
     expect(with2({ up: 1, turn: 0 }, under(), [0, 140, -20])).toBe('목표 모양이 아래에서 깎는 프로그램의 소재와 겹치지 않습니다. 그 프로그램에서 놓는 자리를 고치십시오.');

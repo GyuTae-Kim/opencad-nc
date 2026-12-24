@@ -5,6 +5,7 @@
 import { MAX_GRID_NODES } from './grid';
 import { buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type PlainArrays, type TileArrays } from './mesh';
 import { compareFlip } from './flip';
+import { compareSides } from './sides';
 import { compareShapes, type ShapeInput, type ShapeResult } from './shape';
 import { boxOf, lookStl, type Stl, type StlLook } from './target';
 import { onlyPart, readTarget } from './target-read';
@@ -49,7 +50,7 @@ export function shapeJob(send: (m: ShapeReply) => void): (ask: ShapeInput | StlA
 
 /** 끝까지 견주며 진행과 결과를 준다 */
 export function* shapeReplies(input: ShapeInput, stl?: Stl): Generator<ShapeReply> {
-  const g = input.flip ? compareFlip(input, stl!) : compareShapes(input, stl);
+  const g = input.across ? compareSides(input, stl!) : input.flip ? compareFlip(input, stl!) : compareShapes(input, stl);
   for (;;) {
     const r = g.next();
     if (!r.done) {
