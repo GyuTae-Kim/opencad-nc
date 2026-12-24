@@ -23,7 +23,9 @@
  * 597차: 목표 모양과 견줄 때 한쪽에서 깎는 프로그램이 여럿일 수 있다(sides = 깎는 차례). 높이는 가장 낮은 것만 남으므로 같은 쪽의 것들을 한 격자에 차례로 깎으면 이어 깎은 것과 같고, 답은 차례에 기대지 않는다.
  * 여럿이면 자리마다 어느 물림의 몇째 이동인지(ShapePlace.by) 적는다 — credit의 표.
  */
-import { SimEngine, type SimMoves } from './engine';
+import { FLAG_MACHINE_EST, MOVE_ARC } from '../model';
+import { SIM_MOVE_REGION, SimEngine, type SimMoves } from './engine';
+import { toFacePoint } from './face';
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
 import type { SidePaint } from './side-paint';
@@ -57,6 +59,8 @@ export interface ShapeInput {
   flip?: boolean;
   /** 599차: 옆에서 깎는 물림이 있는 축(X · Y)마다 그 축을 위로 놓은 격자 */
   across?: readonly [GridSpec | null, GridSpec | null];
+  /** 601차: 물림이 하나나 둘이어도 파먹은 곳마다 어느 이동인지 적는다(app/turn-hint.ts가 물림이 바뀐 자리를 찾는다). 수들은 프로그램 하나를 토막 낼 이동의 번호 — 토막마다 깎은 것이 있는지도 준다(ShapeResult.idle) */
+  who?: readonly number[];
 }
 
 /** 이어진 자리 하나(길이는 격자의 단위) */
@@ -81,6 +85,8 @@ export interface ShapePlace {
   tab?: boolean;
   /** 597차: 그 자리를 그렇게 깎은 물림(sides의 번호)과 이동. 가까이 지난 이동이 없으면 없다 */
   by?: [number, number];
+  /** 601차: 파먹은 곳이면 그 자리에서 목표보다 깊이 들어간 첫 이동(by는 지금 깊이까지 처음 간 이동이라 정삭일 수 있다). ShapeInput.who일 때만 */
+  since?: [number, number];
 }
 
 export interface ShapeResult {
@@ -104,6 +110,8 @@ export interface ShapeResult {
   film?: { thick: number; at: [number, number] };
   /** 592차: 위에서도 아래에서도 보이지 않는 면이 있는 자리. overlap = 덩어리끼리 파고들어 다 가리지 못했다 */
   hidden?: { at: number[]; overlap: boolean };
+  /** 601차: who의 토막마다, 소재에서 깎아 낸 것이 하나도 없나 */
+  idle?: boolean[];
 }
 
 /** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */
@@ -114,6 +122,9 @@ export const RIM = 1.1;
 export const DENSE = 4;
 /** 살핌 점과 다시 깎는 점의 묶음 한 변(칸) */
 const PACK = 4;
+/** 601차: 이동을 이만큼씩 묶어 지나간 네모를 담고(hullsOf), 점은 한 변 COARSE칸으로 성기게 센다 */
+const HULL = 64;
+const COARSE = 64;
 /** R2 수열(플라스틱 수의 거듭제곱 역수) */
 export const R2X = 0.7548776662466927;
 export const R2Y = 0.5698402909980532;
@@ -337,6 +348,22 @@ export class Points {
     return Math.max(0, Math.min(this.ny - 1, Math.floor((y - this.spec.y0) / this.py)));
   }
 
+  /** 601차: 네모 [x0, x1] × [y0, y1]에 점이 있을 수 있나(COARSE × COARSE칸의 누적 수로 — 없다고 하면 정말로 없다) */
+  private sums: Uint32Array | null = null;
+  within(x0: number, y0: number, x1: number, y1: number): boolean {
+    const { spec } = this;
+    const bin = (v: number, from: number, width: number): number => Math.max(0, Math.min(COARSE - 1, Math.floor(((v - from) / width) * COARSE)));
+    const [w, d] = [(spec.nx - 1) * spec.dx, (spec.ny - 1) * spec.dy];
+    if (!this.sums) {
+      const s = (this.sums = new Uint32Array((COARSE + 1) ** 2));
+      for (let i = 0; i < this.count; i++) s[(bin(this.y[i]!, spec.y0, d) + 1) * (COARSE + 1) + bin(this.x[i]!, spec.x0, w) + 1]!++;
+      for (let j = 1; j <= COARSE; j++) for (let i = 1, k = j * (COARSE + 1) + 1; i <= COARSE; i++, k++) s[k]! += s[k - 1]! + s[k - COARSE - 1]! - s[k - COARSE - 2]!;
+    }
+    const s = this.sums;
+    const [i0, i1, j0, j1] = [bin(x0, spec.x0, w), bin(x1, spec.x0, w) + 1, bin(y0, spec.y0, d) * (COARSE + 1), (bin(y1, spec.y0, d) + 1) * (COARSE + 1)];
+    return s[j1 + i1]! - s[j0 + i1]! - s[j1 + i0]! + s[j0 + i0]! > 0;
+  }
+
   /** 592차: 같은 점들을 윗면과 바닥이 다른 격자로 본 것 */
   seen(spec: GridSpec): Points {
     return Object.assign(Object.create(Points.prototype) as Points, this, { spec });
@@ -454,12 +481,55 @@ export const cutter = (spec: GridSpec, seg: Segment, reg: Region): Cutter => ({
   stampRegion: (r, ri) => (reg(r, ri), NONE),
 });
 
+/** 601차: 이동 HULL개씩 묶은 네모(깎는 쪽에서 본 x0 · y0 · x1 · y1)와 그 가운데 가장 굵은 날의 반지름 */
+function hullsOf(m: SimMoves, radius: (tool: number) => number): Float64Array {
+  const out = new Float64Array(Math.ceil(m.count / HULL) * 5);
+  for (let o = 0; o < out.length; o += 5) out.set([Infinity, Infinity, -Infinity, -Infinity, 0], o);
+  const { back, points: p } = m;
+  /** 길이를 몇 배로 옮기나 */
+  const f = back ? Math.hypot(back[0]!, back[1]!, back[2]!) : 1;
+  const q = [0, 0, 0];
+  for (let i = 0; i < m.count; i++) {
+    if (m.flags[i]! & FLAG_MACHINE_EST) continue;
+    const o = Math.floor(i / HULL) * 5;
+    const put = (x: number, y: number, z: number, r: number): void => {
+      q[0] = x;
+      q[1] = y;
+      if (back) toFacePoint(back, x, y, z, q);
+      if (q[0]! - r < out[o]!) out[o] = q[0]! - r;
+      if (q[1]! - r < out[o + 1]!) out[o + 1] = q[1]! - r;
+      if (q[0]! + r > out[o + 2]!) out[o + 2] = q[0]! + r;
+      if (q[1]! + r > out[o + 3]!) out[o + 3] = q[1]! + r;
+    };
+    if (m.kind[i] === SIM_MOVE_REGION) {
+      put(0, 0, 0, Infinity);
+      continue;
+    }
+    const r = radius(m.tool[i]!);
+    if (r > out[o + 4]!) out[o + 4] = r;
+    const k = i * 3;
+    put(p[k]!, p[k + 1]!, p[k + 2]!, 0);
+    put(p[k + 3]!, p[k + 4]!, p[k + 5]!, 0);
+    const a = m.arc[i]!;
+    if (m.kind[i] !== MOVE_ARC || a < 0) continue;
+    // 원호는 두 끝을 품은 공에 담는다(나선이면 큰 쪽 반지름)
+    const [x, y, z] = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
+    put(x, y, z, f * Math.max(Math.hypot(p[k]! - x, p[k + 1]! - y, p[k + 2]! - z), Math.hypot(p[k + 3]! - x, p[k + 4]! - y, p[k + 5]! - z)));
+  }
+  return out;
+}
+
 /** 쪽마다의 날의 띠와, 이동을 끝까지 돌리며 진행(0~1)을 이어 세는 것 */
 export interface Runner {
   /** 이동을 cut에 맡긴다(share = 온 셈에서 이 걸음의 몫) */
   run(side: number, cut: Cutter, share: number): Generator<number, SimEngine>;
   /** 597차: 여러 쪽을 차례로 한 cut에(몫은 고르게) */
   all(list: readonly number[], cut: Cutter, share: number): Generator<number, SimEngine[]>;
+  /**
+   * 601차: 점들의 높이만 보는 cut에 — all과 같되 점에서 날의 반지름의 reach배 안을 지날 수 있는 이동의 묶음만 맡긴다. 건너뛴 이동은 어느 점에도 닿지 않으므로 답이 같다.
+   * 옆 물림이 있으면 위 물림의 이동을 점 몇 개 때문에 여남은 번 훑었다(sides.ts exact)
+   */
+  near(list: readonly number[], cut: Cutter, pts: Points, share: number, reach?: number): Generator<number>;
   /** 597차: 지금 돌리는 쪽과 이동 */
   where(): [number, number];
   /** 진행을 주는 다른 셈 */
@@ -482,11 +552,38 @@ export function runner(sides: readonly ShapeSide[], tol: number, e: number): Run
   // 전체에서 이 걸음이 차지하는 몫
   let from = 0;
   let now: [number, SimEngine];
-  function* run(side: number, cut: Cutter, share: number): Generator<number, SimEngine> {
+  const engine = (side: number, cut: Cutter): SimEngine => {
     const { moves, scale } = sides[side]!;
     // 원호는 허용치보다 훨씬 잘게 나눈다 — 나눈 몫이 허용치를 먹지 않게
     const eng = new SimEngine(moves, cut as unknown as HeightGrid, (n) => tools[side]!.get(n) ?? none, { chordTol: tol / 16 / scale, rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity });
     now = [side, eng];
+    return eng;
+  };
+  const hulls: Float64Array[] = [];
+  function* near(list: readonly number[], cut: Cutter, pts: Points, share: number, reach = 1): Generator<number> {
+    for (const k of list) {
+      const { count } = sides[k]!.moves;
+      const h = (hulls[k] ??= hullsOf(sides[k]!.moves, (n) => tools[k]!.get(n)?.big.r ?? 0));
+      const eng = engine(k, cut);
+      const part = share / list.length;
+      const hit = (c: number): boolean => {
+        const r = h[c * 5 + 4]! * reach + tol;
+        return pts.within(h[c * 5]! - r, h[c * 5 + 1]! - r, h[c * 5 + 2]! + r, h[c * 5 + 3]! + r);
+      };
+      for (let c = 0; c * HULL < count; c++) {
+        if (!hit(c)) continue;
+        eng.done = c * HULL;
+        while ((c + 1) * HULL < count && hit(c + 1)) c++;
+        const end = { move: Math.min(count, (c + 1) * HULL), frac: 0 };
+        while (!eng.advance(end, SLICE)) yield from + (part * eng.done) / count;
+      }
+      from += part;
+      yield from;
+    }
+  }
+  function* run(side: number, cut: Cutter, share: number): Generator<number, SimEngine> {
+    const { moves } = sides[side]!;
+    const eng = engine(side, cut);
     const end = { move: moves.count, frac: 0 };
     while (!eng.advance(end, SLICE)) yield from + (share * eng.done) / Math.max(1, moves.count);
     from += share;
@@ -503,7 +600,7 @@ export function runner(sides: readonly ShapeSide[], tol: number, e: number): Run
     from += share;
     yield from;
   }
-  return { run, all, step, none, where: () => [now[0], now[1].done] };
+  return { run, all, near, step, none, where: () => [now[0], now[1].done] };
 }
 
 /** 소재에 닿는 토막과 영역만 넘긴다 */
@@ -722,7 +819,7 @@ interface Skin {
  *
  * 뚫을 곳에 남은 살은 두 쪽을 함께 본다. 어느 물림을 먼저 넣고 돌리든 답이 같게, 같은 값은 (물림, 이동)의 차례로 가린다
  */
-export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonly Skin[], tol: number): Generator<number> {
+export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonly Skin[], tol: number, who = false): Generator<number> {
   const eps = tol / 50;
   const best = new Float64Array(places.length).fill(Infinity);
   for (const { spec, list, z, has } of skins) {
@@ -730,8 +827,10 @@ export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonl
     if (!of.length) continue;
     // 자리는 몇 개뿐이라 성긴 묶음에 담는다
     const pts = new Points({ ...spec, nx: 33, ny: 33, dx: ((spec.nx - 1) * spec.dx) / 32, dy: ((spec.ny - 1) * spec.dy) / 32 }, Float64Array.from(of.flatMap((k) => places[k]!.at.slice(0, 2))), of.length);
-    const high = of.reduce((v, k) => Math.max(v, z[k]!), -Infinity) + eps;
-    yield* r.all(list, cutter(spec, (ax, ay, az, bx, by, bz, t) => {
+    /** 파먹기 시작한 높이까지 */
+    const bite = (k: number): number => z[k]! + (who && !places[k]!.more ? places[k]!.depth - tol : 0);
+    const high = of.reduce((v, k) => Math.max(v, z[k]!, bite(k)), -Infinity) + eps;
+    yield* r.near(list, cutter(spec, (ax, ay, az, bx, by, bz, t) => {
       const low = Math.min(az, bz);
       if (!(low < high)) return;
       const [dx, dy] = [bx - ax, by - ay];
@@ -740,7 +839,10 @@ export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonl
         const k = of[pts.order[i]!]!;
         const p = places[k]!;
         const [x, y, top] = [pts.x[i]!, pts.y[i]!, z[k]!];
-        const made = top < spec.top - eps && lowAt(t, ax, ay, az, bx, by, bz, x, y) <= top + eps;
+        const cut = top < spec.top - eps ? lowAt(t, ax, ay, az, bx, by, bz, x, y) : Infinity;
+        const made = cut <= top + eps;
+        // 날의 가장자리가 스친 점은 옆의 벽을 바르게 깎은 것일 수 있다
+        if (who && !p.more && cut < bite(k) && Math.sqrt(segment2(ax, ay, dx, dy, l2, x, y)) < t.r - tol) p.since ??= r.where();
         let miss = made ? (p.more ? p.depth : 0) : Infinity;
         if (p.more && low < top - eps) {
           const d = Math.max(0, Math.sqrt(segment2(ax, ay, dx, dy, l2, x, y)) - t.r);
@@ -754,8 +856,9 @@ export function* credit(r: Runner, places: readonly ShapePlace[], skins: readonl
         if (miss < best[k]! - eps || later === p.more) p.by = by1;
         best[k] = Math.min(best[k]!, miss);
       });
-    }, () => {}), 0.02);
+    }, () => {}), pts, 0.02, 2);
   }
+  if (who) for (const p of places) if (!p.more && p.by) p.since ??= p.by;
 }
 
 /** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래) */
@@ -878,7 +981,23 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   const z = cuts.map((c) => c.z);
 
   // ── 3. 두 쪽을 깎는다 ──
-  const a = yield* all(mine, bandCutter(tol, e, bands[0], bands[1], pts, cuts[0]!, cuts[1]!), 0.36);
+  const cutting = bandCutter(tol, e, bands[0], bands[1], pts, cuts[0]!, cuts[1]!);
+  const { who } = input;
+  const idle = who && [...who, 0].map(() => true);
+  if (who) {
+    let part = 0;
+    const { stampSegment } = cutting;
+    cutting.stampSegment = (...p) => {
+      const r = stampSegment(...p);
+      if (r.changed) {
+        const [, move] = turns.where();
+        while (part < who.length && move >= who[part]!) part++;
+        idle![part] = false;
+      }
+      return r;
+    };
+  }
+  const a = yield* all(mine, cutting, 0.36);
   const b = goal ? null : yield* run(1, bandCutter(tol, e, bands[2], bands[3], pts, cuts[2]!, cuts[3]!), 0.36);
   if (goal) yield* step(goalBands(goal, spec, own ? [[0, 0]] : ringOf(e), own, bands[2].h, bands[3].h, pts, z[2]!, z[3]!), 0.36);
 
@@ -1016,7 +1135,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
     if (goal && !own) yield* step(pointHeights(goal, fine, 0, 0, deep[1]), 0.06);
     if (own) for (let i = 0; i < fine.count; i++) deep[1][i] = g2[Math.round((fine.x[i]! - spec.x0) / spec.dx) + spec.nx * Math.round((fine.y[i]! - spec.y0) / spec.dy)]!;
     for (const side of goal ? ([0] as const) : ([0, 1] as const))
-      yield* all(side ? [1] : mine, cutter(spec, (ax, ay, az, bx, by, bz, t) => fine.stamp(ax, ay, az, bx, by, bz, t, cut[side]), (reg, ri) => fine.region(reg, ri, 0, cut[side])), 0.06);
+      yield* turns.near(side ? [1] : mine, cutter(spec, (ax, ay, az, bx, by, bz, t) => fine.stamp(ax, ay, az, bx, by, bz, t, cut[side]), (reg, ri) => fine.region(reg, ri, 0, cut[side])), fine, 0.06);
     const area = (spec.dx * spec.dy) / per;
     const most = new Map(places.map((p) => [p, p.depth]));
     const skin = new Float64Array(places.length);
@@ -1041,7 +1160,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
       p.volume += dz * a;
       if (dz > tol / 2) p.area += a;
     }
-    if (mine.length > 1) yield* credit(turns, places, [{ spec, list: mine, z: skin, has: () => true }], tol);
+    if (mine.length > 1 || input.who) yield* credit(turns, places, [{ spec, list: mine, z: skin, has: () => true }], tol, !!who);
   }
   const grid = bands[0];
   // 틀은 칠하지도 세지도 않고 부피만 준다
@@ -1060,5 +1179,5 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
       }
   places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
-  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [...a.map(rapidOf), ...(b ? [rapidOf(b)] : a.length > 1 ? [] : [[0, -1] as [number, number]])], nodes, probes: n, rest, ...(held ? { held } : {}) } };
+  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [...a.map(rapidOf), ...(b ? [rapidOf(b)] : a.length > 1 ? [] : [[0, -1] as [number, number]])], nodes, probes: n, rest, ...(held ? { held } : {}), ...(idle ? { idle } : {}) } };
 }

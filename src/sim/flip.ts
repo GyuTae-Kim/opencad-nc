@@ -118,8 +118,9 @@ export interface Pair {
   zs: Float32Array[];
   zg: Float32Array[];
   rapid: [number, number][];
-  /** 자리마다 어느 물림의 것인지 적는다 */
+  /** 자리마다 어느 물림의 것인지 적는다(who = 파먹기 시작한 이동도) */
   many: boolean;
+  who?: boolean;
 }
 
 /** 두 쪽을 끝까지 깎아 견준다. 쉴 때마다 진행(0~1)을 준다 */
@@ -237,16 +238,13 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
   const rings = (n: number, xy: (k: number) => [number, number], h: readonly Float32Array[], g: readonly Float32Array[], of: readonly (0 | 1)[]): Generator<number> => step(widenBands(views, tol, ring, n, xy, h, g, of), 0.02);
   yield* rings(n, (k) => [pts.x[k]!, pts.y[k]!], zs, zg, [0, 1]);
   for (const s of [0, 1] as const) if (!lists[s].length) yield* rings(nodes, (k) => [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy], at, want2, [s]);
-  return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many: sides.length > 2 };
+  return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many: sides.length > 2 || !!input.who, ...(input.who ? { who: true } : {}) };
 }
 
-/**
- * 두 쪽의 높이에서 다른 곳을 찾아 잰다. cross가 있으면 남은 살의 토막마다 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다.
- * 옆의 축(X · Y)은 틀을 가르지 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다. 600차: 높이 지도에 칠하는 대신 자리마다의 모양(spots)을 돌려준다(side-paint.ts)
- */
-export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grids: HeightGrid[]; result: ShapeResult; spots: Spot[] }> {
-  const { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many } = of2;
-  const { all, step } = turns;
+/** 3. 다른 마디 · 살핌 점 → 칸 → 갈래마다 이어진 자리와 틀 */
+function* sort(of2: Pair, cross: Cross | null) {
+  const { axis, spec, views, lists, turns, tol, every, pts, walls, at, want2, zs, zg } = of2;
+  const { all } = turns;
   const below = views[1].spec;
   const n = pts.count;
   const nodes = spec.nx * spec.ny;
@@ -254,7 +252,6 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   /** 말하는 갈래: 깎지 않는 쪽에서 본 것은 뺀다 */
   const says = (used0 ? 1 | 8 : 0) | (used1 ? 2 | 16 : 0) | THROUGH;
 
-  // ── 3. 다른 마디 · 살핌 점 → 칸 → 갈래마다 이어진 자리 ──
   const [b1, b2] = [Math.fround(spec.bottom), Math.fround(below.bottom)];
   const eps = tol / 50;
   let film: ShapeResult['film'];
@@ -404,6 +401,29 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
     if (split) for (const f of split.fresh) places.push({ ...emptyPlace(true), side: 2, ...(f.frame ? { edge: true, held: f.held } : {}), ...(f.tab ? { tab: true } : {}) });
     for (const id of split?.tabs ?? []) places[id - 1]!.tab = true;
   }
+  return { b1, b2, eps, cells, cx, cellAt, around, label, split, owner, eachSpot, nodeKinds, film, places };
+}
+
+/** 601차: 위아래의 물림만으로 보아 떼어 냈거나 탭으로만 붙은 틀이 있는 자리인가(x · y) */
+export function* framesOf(z: Pair): Generator<number, (x: number, y: number) => boolean> {
+  const { cellAt, owner } = yield* sort(z, null);
+  return (x, y) => !!owner(2, cellAt(x, y), x, y, false)?.edge;
+}
+
+/**
+ * 두 쪽의 높이에서 다른 곳을 찾아 잰다. cross가 있으면 남은 살의 토막마다 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다.
+ * 옆의 축(X · Y)은 틀을 가르지 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다. 600차: 높이 지도에 칠하는 대신 자리마다의 모양(spots)을 돌려준다(side-paint.ts)
+ */
+export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grids: HeightGrid[]; result: ShapeResult; spots: Spot[] }> {
+  const { axis, spec, views, lists, turns, tol, pts, grids, want2, rapid, many, who: since } = of2;
+  const { step } = turns;
+  const below = views[1].spec;
+  const n = pts.count;
+  const nodes = spec.nx * spec.ny;
+  const found = yield* sort(of2, cross);
+  const { b1, b2, eps, cells, cx, around, label, split, owner, eachSpot, nodeKinds, film } = found;
+  let { places } = found;
+
   eachSpot((p, x, y, depth, thin) => {
     if (!thin) p.thin = false;
     p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
@@ -447,7 +467,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       const seen = fine.seen(v.spec);
       const [cut, target] = [seen.fresh(), new Float32Array(fine.count)];
       yield* step(pointHeights(v.goal, seen, 0, 0, target), 0.02);
-      yield* all(lists[s], cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), 0.03);
+      yield* turns.near(lists[s], cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), fine, 0.03);
       h.push(cut.z);
       g.push(target);
     }
@@ -517,7 +537,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       twice += (yield* cross.bite(axis, bites3.done(), solid)) * area;
       eaten.forEach((w, i) => (places[w]!.volume += solid[i]! * area));
     }
-    if (cross || many) yield* credit(turns, places, ([0, 1] as const).map((s) => ({ spec: views[s].spec, list: lists[s], z: skin[s], has: (p) => p.side === 2 || p.side === s })), tol);
+    if (cross || many) yield* credit(turns, places, ([0, 1] as const).map((s) => ({ spec: views[s].spec, list: lists[s], z: skin[s], has: (p) => p.side === 2 || p.side === s })), tol, since);
     if (cross) yield* cross.name(axis, places);
   }
 

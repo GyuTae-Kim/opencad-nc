@@ -7,7 +7,7 @@
  * | 토막의 점 | 하는 일 |
  * |---|---|
  * | 다른 축의 물림이 비운 자리 | 남은 살이 아니다 |
- * | 위나 아래에서 보이는 자리 | 위아래의 셈이 맡는다. 옆 물림이 그 자리 앞까지 깎았고 옆에서 재는 남은 깊이가 더 얕으면 옆이 맡는다(옆면을 덜 깎은 것) |
+ * | 위나 아래에서 보이는 자리 | 위아래의 셈이 맡는다. 옆 물림이 그 자리 앞까지 깎았고 옆에서 재는 남은 깊이가 더 얕으면 옆이 맡는다(옆면을 덜 깎은 것). 601차: 떼어 냈거나 탭으로만 붙은 틀이면 늘 위아래다 — 옆 물림은 틀의 바깥을 지나갈 뿐이다 |
  * | 옆에서만 보이는 자리(옆 구멍 · 옆 홈) | 보이는 옆이 맡는다. X와 Y에서 모두 보이면 남은 깊이가 얕은 쪽, 같으면 X |
  * | 견준 어느 쪽에서도 보이지 않는 자리 | 견주지 못한 것으로 알린다(hidden) |
  *
@@ -19,7 +19,7 @@
  *
  * 일의 크기: 축마다 flip.ts의 셈 한 번(많아야 셋) + 남은 살의 토막 수 × 토막의 칸 수의 1/16(벽 곁만 한 칸씩 — leap) + 다시 깎는 점(토막마다 셋까지)마다 가까운 이동의 수. 옆 물림이 닿지 않은 세로 토막은 다시 보지 않는다(sweep).
  */
-import { judge, prepare, type Axis, type Bars, type Cross, type Pair } from './flip';
+import { framesOf, judge, prepare, type Axis, type Bars, type Cross, type Pair } from './flip';
 import { MARK_HOLE, type GridSpec, type HeightGrid } from './grid';
 import { gridOrigin } from './mesh';
 import { Points, Spread, bySize, credit, cutter, emptyPlace, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
@@ -112,6 +112,7 @@ export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, Sh
   for (const a of axes) pairs.set(a, yield* part(a, prepare(input, stl, specs[a]!, a)));
   const x = new Crossing(pairs, tol, !!input.goal!.whole);
   yield* part(2, x.sweep());
+  x.frame = yield* part(2, framesOf(pairs.get(2)!));
   // 옆을 먼저: 옆의 살핌 점에만 걸린 것을 위아래의 셈에 넘긴다
   const out = [];
   for (const a of axes) out.push(yield* part(a, judge(pairs.get(a)!, x)));
@@ -192,6 +193,8 @@ class Crossing implements Cross {
   private readonly z: Pair;
   /** near가 본 점에서 둘레의 마디끼리 답이 갈렸나 */
   private vague = false;
+  /** 601차: 틀이 있는 자리인가(X · Y) */
+  frame: (x: number, y: number) => boolean = () => false;
 
   constructor(
     private readonly pairs: ReadonlyMap<Axis, Pair>,
@@ -281,6 +284,7 @@ class Crossing implements Cross {
       who = 2;
       best = Math.min(best, hs[i]! - gs[i]!);
     }
+    if (open && this.frame(q[0]!, q[1]!)) return who;
     for (const { a, s, i, spec } of ways) {
       if (a === 2 || (solid[i] && !((s ? -q[a]! : q[a]!) > gs[i]!))) continue;
       // 위나 아래에서도 보이면 이 물림이 그 앞까지 깎은 곳만
@@ -335,10 +339,10 @@ class Crossing implements Cross {
         const { spec, goal } = p.views[way.s];
         const seen = pts.seen(spec);
         const cut = seen.fresh();
-        yield* p.turns.all(p.lists[way.s], cutter(spec, (ax, ay, az, bx, by, bz, t) => {
+        yield* p.turns.near(p.lists[way.s], cutter(spec, (ax, ay, az, bx, by, bz, t) => {
           if (real) seen.stamp(ax, ay, az, bx, by, bz, t, cut);
           else seen.stamp(ax, ay, az - t.lift, bx, by, bz - t.lift, t.big, cut);
-        }, (reg, ri) => seen.region(reg, ri, real ? 0 : this.tol / 2, cut)), 0);
+        }, (reg, ri) => seen.region(reg, ri, real ? 0 : this.tol / 2, cut)), pts, 0);
         for (const _ of pointHeights(goal, seen, 0, 0, tmp)) yield 0;
         for (let i = 0; i < n; i++) [H[w]![pts.order[i]!], G[w]![pts.order[i]!]] = [cut.z[i]!, tmp[i]!];
       }

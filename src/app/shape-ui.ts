@@ -170,11 +170,9 @@ export class ShapeView {
       const m = ev.data;
       if (m.type === 'progress') {
         this.done = m.done;
-        const el = this.box?.querySelector('#shape-status');
-        if (el) el.textContent = this.progress();
-        return;
+        return this.tell();
       }
-      if (m.type === 'failed') return this.fail(new Error(m.why));
+      if (m.type === 'failed' && !this.held) return this.fail(new Error(m.why));
       if (m.type === 'stl') {
         try {
           this.looked(m.look);
@@ -185,18 +183,28 @@ export class ShapeView {
       }
       // 셈하는 동안 공구 표나 소재를 고쳤으면 새 값으로
       if (this.sig !== this.now()) return void this.begin();
-      const out = this.settle(m);
-      if (!out) return;
-      this.result = out.result;
-      this.meshes = out.mesh && this.meshesOf(out.mesh, this.ready!);
-      this.goal = out.mesh?.goal ? { meshes: this.goalOf(out.mesh, this.ready!), starts: out.mesh.goal.starts } : null;
-      this.end('done');
+      const out = m.type === 'failed' ? this.held : this.settle(m);
+      if (out) this.show(out);
     };
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
-      if (this.worker === w) this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+      if (this.worker !== w) return;
+      if (this.held) this.show(this.held);
+      else this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
     };
     return w;
+  }
+
+  private show(out: ShapeDone): void {
+    this.result = out.result;
+    this.meshes = out.mesh && this.meshesOf(out.mesh, this.ready!);
+    this.goal = out.mesh?.goal ? { meshes: this.goalOf(out.mesh, this.ready!), starts: out.mesh.goal.starts } : null;
+    this.end('done');
+  }
+
+  /** 이미 견준 답을 붙들고 더 깎아 보는 중이면 그 답(target-ui.ts). 더 깎아 보다가 실패하면 이것을 보인다 */
+  protected get held(): ShapeDone | null {
+    return null;
   }
 
   /** 셈이 끝났다: 쓸 답, 더 셈할 것을 맡겼으면 null(target-ui.ts) */
@@ -219,6 +227,12 @@ export class ShapeView {
     this.why = rawParts(`깎은 모양을 견주지 못했습니다: ${errorText(e, false)}`);
     this.sig = this.now();
     this.end('error');
+  }
+
+  /** 셈하는 동안의 글을 새로 적는다 */
+  protected tell(): void {
+    const el = this.box?.querySelector('#shape-status');
+    if (el) el.textContent = this.progress();
   }
 
   protected progress(): string {
@@ -426,6 +440,11 @@ export class ShapeView {
     return null;
   }
 
+  /** 판정과 그 까닭 밑에 적을 것(target-ui.ts) */
+  protected above(): HTMLElement | null {
+    return null;
+  }
+
   /** 자리의 줄 옆에 붙일 것(target-ui.ts) */
   protected beside(_k: number): HTMLElement | null {
     return null;
@@ -460,6 +479,7 @@ export class ShapeView {
       out.push(h('ul', { class: 'warn-list shape-why' }, ...doubts.map((t) => h('li', {}, mixSpan(t, undefined, true)))));
       if (ready!.fixable && !identical) out.push(h('p', { class: 'hint' }, '「깎기」 탭의 공구 표에서 지름과 날 끝을 고른 뒤 이 탭으로 돌아오면 그 값으로 다시 견줍니다.'), this.fixMore());
     }
+    out.push(this.above());
     const key = (label: string, volume: number, side: boolean): HTMLElement | null => {
       const n = places.filter((g) => g.more === side).length;
       if (!n) return null;
