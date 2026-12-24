@@ -7,7 +7,8 @@
  * - 594차: 탭으로 붙은 바깥 틀은 부피만 적고, 탭으로 보이는 곳은 따로 늘어놓는다(규칙은 src/sim/frame.ts 머리의 표)
  * - 592차: 위로 올 면과 90° 돌림을 고르고, 아래에서 깎는 프로그램을 더해 두 쪽을 함께 견준다(셈 src/sim/flip.ts). 방향을 바꾸면 그 프로그램의 소재 윗면 가운데에 맞춰 놓는다
  * - 596차: 두 물림을 한 파일에 이어 적었으면 고른 자리에서 나눠 뒤쪽을 아래에서 깎는 프로그램으로 쓴다(split.ts). 둘째 파일과 나눈 자리는 하나만 쓴다 — 하나를 고르면 다른 하나는 비운다.
- *   뒤집지 않고 멈춘 자리(공구 바꾸기 · 칩 치우기)를 골랐으면 틀린 답이 나온다: 뒤쪽이 파먹었으면 뒤집지 않고 그대로 깎아 보고, 그러면 파먹지 않을 때 답 대신 그 말을 한다
+ *   뒤집지 않고 멈춘 자리(공구 바꾸기 · 칩 치우기)를 골랐으면 틀린 답이 나온다: 뒤쪽이 파먹었으면 뒤집지 않고 그대로 깎아 보고, 그러면 파먹지 않으면서 앞쪽이 남긴 살을 걷어 낼 때 답 대신 그 말을 한다.
+ *   파먹지 않는 것만으로는 모른다: 뒤집은 물림의 원점이 다른 구석이면 그대로 깎는 길은 허공을 지나고, 뒤쪽이 파먹은 진짜 답을 가린다
  * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
@@ -63,8 +64,8 @@ class TargetShape extends ShapeView {
     private readonly part: () => number,
     /** 596차: 이 문서를 나눠 견주는 중이면 그 자리(아니면 null) */
     private readonly split: () => { sure: boolean } | null,
-    /** 뒤쪽의 첫 구간을 뒤집어 깎는 셈(뒤쪽 전부면 null)과 뒤집지 않고 깎는 셈(할 수 없으면 null). split.ts splitTrial */
-    private readonly trials: (o: ShapeOptions) => [ShapeInput | null, ShapeInput | null],
+    /** 뒤쪽의 첫 구간을 뒤집어 깎는 셈(뒤쪽 전부면 null), 뒤집지 않고 깎는 셈, 앞쪽만 깎는 셈. 할 수 없으면 null. split.ts splitTrial */
+    private readonly trials: (o: ShapeOptions) => { part: ShapeInput | null; flat: ShapeInput; top: ShapeInput } | null,
   ) {
     super(p, d, null, hooks);
   }
@@ -102,9 +103,9 @@ class TargetShape extends ShapeView {
     this.launch(this.seat(look, this.options()).ready);
   }
 
-  /** 나눈 대로 견준 답과 더 깎아 볼 것: 뒤쪽의 첫 구간을 뒤집어(뒤쪽 전부면 null), 뒤집지 않고 */
-  private trial: { held: ShapeDone; part: ShapeInput | null; flat: ShapeInput } | null = null;
-  /** 뒤집으면 파먹고 그대로면 파먹지 않는다 */
+  /** 나눈 대로 견준 답과 더 깎아 볼 것: 뒤쪽의 첫 구간을 뒤집어(뒤쪽 전부면 null), 뒤집지 않고, 앞쪽만. left = 뒤집지 않고 깎았을 때 남은 살 */
+  private trial: { held: ShapeDone; part: ShapeInput | null; flat: ShapeInput; top: ShapeInput; left?: number } | null = null;
+  /** 뒤집으면 파먹고, 그대로면 파먹지 않으면서 남은 살을 걷어 낸다 */
   private flat = false;
 
   // 새로 셈하는 길은 모두 이 자리를 지난다(wait)
@@ -113,26 +114,29 @@ class TargetShape extends ShapeView {
     super.drop();
   }
 
-  /** 596차: 뒤쪽이 파먹었으면, 뒤집지 않고 그대로 깎아도 파먹는지 */
+  /** 596차: 뒤쪽이 파먹었으면, 뒤집지 않고 그대로 깎아도 파먹는지와 그때 남은 살을 걷어 내는지 */
   protected override settle(m: ShapeDone): ShapeDone | null {
-    const under = m.result.places.some((g) => !g.more && g.side === 1);
+    const under = (r: ShapeDone): number => r.result.places.reduce((n, g) => n + (!g.more && g.side === 1 ? g.volume : 0), 0);
     const ask = (input: ShapeInput): null => (this.spawn().postMessage(input), null);
     const t = this.trial;
     if (!t) {
-      const [part, flat] = (this.split() && under && this.trials(this.options())) || [null, null];
-      if (!flat) return m;
-      this.trial = { held: m, part, flat };
-      return ask(part ?? flat);
+      const more = this.split() && under(m) ? this.trials(this.options()) : null;
+      if (!more) return m;
+      this.trial = { held: m, ...more };
+      return ask(more.part ?? more.flat);
     }
-    const { held, part, flat } = t;
-    if (part && under) {
+    const { held, left } = t;
+    if (t.part) {
       t.part = null;
-      return ask(flat);
-    }
+      if (under(m)) return ask(t.flat);
+    } else if (left === undefined) {
+      // 앞쪽이 파먹은 것은 어느 쪽으로 보든 있다
+      const above = held.result.places.reduce((n, g) => n + (g.more || g.side ? 0 : g.volume), 0);
+      t.left = m.result.more;
+      if (m.result.less <= above * 1.01 + 1e-6) return ask(t.top);
+      // 걷어 낸 살이 파먹은 것에 견줘 없는 것과 같으면(허공을 지났으면) 뒤집은 자리다
+    } else this.flat = m.result.more - left > under(held) * 0.01;
     this.trial = null;
-    // 앞쪽이 파먹은 것은 어느 쪽으로 보든 있다
-    const above = held.result.places.reduce((n, g) => n + (g.more || g.side ? 0 : g.volume), 0);
-    this.flat = !part && m.result.less <= above * 1.01 + 1e-6;
     return held;
   }
 
@@ -140,7 +144,7 @@ class TargetShape extends ShapeView {
     const at = this.split();
     if (!this.flat || !at || at.sure) return null;
     return [
-      says('뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않습니다.'),
+      says('뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않고 남은 살을 깎아 냅니다.'),
       h('p', { class: 'hint' }, '공구를 바꾸거나 칩을 치우려고 멈춘 자리였으면 뒤집어 물린 자리를 다시 고르거나 나누지 말고 견주십시오. 뒤집어 물린 자리가 맞으면 아래에서 깎는 프로그램에서 목표 모양을 놓는 자리를 고치십시오.'),
       this.button('그래도 견준 결과 보기', () => {
         at.sure = true;
@@ -312,15 +316,21 @@ class TargetView {
         const { look, second } = this;
         const at = second?.split && splitFind(d.nc!, second.split);
         // M30 뒤의 프로그램은 컨트롤러가 이어 돌리지 않는다. 기울인 면은 구간마다 고르는 면이 다를 수 있다
-        if (!at || !second.top || d.nc!.faces) return [null, null];
-        const [part, flat] = splitTrial(d.nc!, at);
+        if (!at || !second.top || d.nc!.faces) return null;
+        const [below, flat] = splitTrial(d.nc!, at);
         const place = this.place();
-        const ask = (nc: NcPayload, below: GoalPlace['second']): ShapeInput | null => {
-          const { ready } = goalSetup({ nc, mpr: null, scene: d.scene }, look!, { ...place, second: below }, o);
-          return 'input' in ready ? ready.input : null;
+        let stock: SimBox | null = null;
+        const ask = (nc: NcPayload, under: GoalPlace['second']): ShapeInput | null => {
+          const g = goalSetup({ nc, mpr: null, scene: d.scene }, look!, { ...place, second: under }, stock ? { ...o, stock: () => stock } : o);
+          if (!('input' in g.ready)) return null;
+          if (!under) stock = g.stock;
+          return g.ready.input;
         };
-        const under = part && ask(second.top.nc!, { ...place.second!, doc: { ...second.doc!, nc: part } });
-        return part && !under ? [null, null] : [under, ask(flat, null)];
+        const part = below && ask(second.top.nc!, { ...place.second!, doc: { ...second.doc!, nc: below } });
+        const whole = ask(flat, null);
+        // 두 셈의 남은 살을 견주므로 소재가 같아야 한다
+        const top = whole && ask(second.top.nc!, null);
+        return top && (part || !below) ? { part, flat: whole, top } : null;
       },
     );
   }

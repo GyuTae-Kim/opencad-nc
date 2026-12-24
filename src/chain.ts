@@ -158,7 +158,8 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
     base: list((p, k) => [...(k ? [at[k]!, 0, 0, 0, inch] : []), ...(p.breaks?.base ?? []).map((v, i) => (i % BREAK_ROW ? v : v + at[k]!))]),
     next: [],
   };
-  const stocks = list((p, k) => (p.breaks?.stock ?? []).map((v, i) => (i % 7 ? v : v + at[k]!)));
+  // 공작물을 처음에 한 번만 적은 프로그램에는 기록이 없다(heidenhain.ts) — 이으면 그것도 그 프로그램의 것이다
+  const stocks = list((p, k) => (p.breaks?.stock ?? (p.stock ? [0, ...p.stock.min, ...p.stock.max] : [])).map((v, i) => (i % 7 ? v : v + at[k]!)));
   if (stocks.length) out.breaks.stock = stocks;
   if (progs.length < 2 && !progs[0]!.breaks) delete out.breaks;
   joinTables(out, progs, at);

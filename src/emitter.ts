@@ -2872,7 +2872,7 @@ export class NcEmitter {
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
     const faces = this.faceLog?.finish(moves.count);
     if (faces) prog.faces = faces;
-    if (this.breaks.at.length || this.breaks.base.length || this.breaks.next.length) prog.breaks = this.breaks;
+    if (this.breaks.at.length || this.breaks.base.length || this.breaks.next.length || this.breaks.stock) prog.breaks = this.breaks;
     if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();

@@ -210,7 +210,7 @@ const hints = (): string[] => [...document.querySelectorAll('.panel-body .hint')
 const about = (label: string): string | undefined => [...document.querySelectorAll('.panel-body .prop-row')].find((e) => e.querySelector('.k')?.textContent === label)?.querySelector('.v')?.textContent ?? undefined;
 /** 나눈 자리에서 견준 것이 끝났다 */
 const divided = (): boolean => !!pickOf('stl2-up') && ready();
-const WRONG = '뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않습니다.';
+const WRONG = '뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않고 남은 살을 깎아 냅니다.';
 const NONE = '고른 자리에서 나눌 수 없어 견주지 않았습니다. 다른 자리를 고르거나 나누지 말고 견주십시오.';
 const korean = (): string[] => {
   const body = $('.panel-body')!;
@@ -332,6 +332,13 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
     expect(await until(() => pickOf('stl2-up') && says() === WRONG)).toBe(true);
     // 뒤집은 쪽이 0.1 더 깊다: 그대로 깎아도 파먹으므로 뒤집은 자리가 맞다
     await openPart(PART, heid(TOP, FLIP, low(-4.1)));
+    expect(await until(ready)).toBe(true);
+    spots()[0]!.click();
+    expect(await until(divided)).toBe(true);
+    expect([says(), places().map((b) => b.textContent!.split(' · ')[0])]).toEqual(['목표 모양과 1곳에서 다릅니다.', ['아래에서 파먹은 곳 0.1 mm']]);
+    // 뒤쪽의 원점이 옆에 있으면 뒤집지 않고 깎는 길은 허공을 지난다: 파먹지 않는다고 뒤집지 않은 것이 아니다
+    const aside = 'BLK FORM 0.1 Z X+100 Y+0 Z-20\nBLK FORM 0.2 X+160 Y+40 Z+0\n';
+    await openPart(PART, heid(TOP, FLIP, aside, cut(2, -4.1, 120, -5, 120, 45), cut(1, -2, 92, 1, 168, 1)));
     expect(await until(ready)).toBe(true);
     spots()[0]!.click();
     expect(await until(divided)).toBe(true);

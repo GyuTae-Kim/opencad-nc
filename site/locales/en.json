@@ -1059,7 +1059,7 @@
   "나눈 이동": "Moves after splitting",
   "앞 {0}개 · 뒤 {1}개": "{0} before · {1} after",
   "나누지 않기": "Do not split",
-  "뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않습니다.": "The comparison result is not shown because the part does not appear to be flipped here. With the part flipped, the moves after the split gouge the target shape; without flipping, they do not.",
+  "뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않고 남은 살을 깎아 냅니다.": "The comparison result is not shown because the part does not appear to be flipped here. With the part flipped, the moves after the split gouge the target shape; without flipping, they only remove material left on the part.",
   "공구를 바꾸거나 칩을 치우려고 멈춘 자리였으면 뒤집어 물린 자리를 다시 고르거나 나누지 말고 견주십시오. 뒤집어 물린 자리가 맞으면 아래에서 깎는 프로그램에서 목표 모양을 놓는 자리를 고치십시오.": "If this stop was only for changing the tool or clearing chips, choose the place where the part is flipped, or compare without splitting. If the part is flipped here, correct the placement of the target shape in the program that cuts from below.",
   "그래도 견준 결과 보기": "Show the result anyway",
   "고른 자리에서 나눌 수 없어 견주지 않았습니다. 다른 자리를 고르거나 나누지 말고 견주십시오.": "Nothing was compared because the program cannot be split at the chosen place. Choose another place or compare without splitting.",

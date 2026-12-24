@@ -73,6 +73,16 @@ const BLK = (x = 0): string => `BLK FORM 0.1 Z X+${x} Y+0 Z-20\nBLK FORM 0.2 X+$
 const hTop = `TOOL CALL 2 Z S2000\n${L('X-5 Y+10 Z+5 R0 FMAX', 'Z-3 F200', 'X+65', 'Z+50 R0 FMAX')}`;
 const hLow = (x = 0): string => `TOOL CALL 2 Z S2000\n${L(`X+${20 + x} Y-5 Z+5 R0 FMAX`, 'Z-4.1 F200', 'Y+45', 'Z+50 R0 FMAX')}TOOL CALL 1 Z S2000\n${L(`X+${x - 8} Y+1 Z+5 R0 FMAX`.replace('+-', '-'), 'Z-1.9 F200', `X+${68 + x}`, 'Z+50 R0 FMAX')}`;
 const heid = (body: string, more = ''): string => `BEGIN PGM A MM\n${body}M30\n${more}END PGM A MM\n`;
+const file = (name: string, t: string): { name: string; bytes: Uint8Array } => ({ name, bytes: new TextEncoder().encode(t) });
+/** 두 파일을 차례로 이은 글(자리는 둘째 파일의 첫 줄) */
+const chained = (upper: string, lower: string): Case => ({
+  one: new TextDecoder().decode(chainNcFiles([[file('a.h', upper)], [file('b.h', lower)]])),
+  lower,
+  upper,
+  at: 'BEGIN PGM A MM',
+  name: 'a.h',
+  free: true,
+});
 const CASES: Record<string, Case> = {
   '좌표계가 같고 공구를 바꿈': flat('M0 (FLIP)\n'),
   '좌표계만 바뀜(멈춤 없음)': { ...flat('G55\n', undefined, `G21 G90 G17 G55\n${SLOT(2)}${STEP}`), at: 'G55' },
@@ -99,6 +109,7 @@ const CASES: Record<string, Case> = {
   'Siemens': { one: `G71 G90 G17 G54\n${TOP}MSG("FLIP")\nM0\nG55\n${SLOT(2)}${STEP}M30\n`, lower: `G71 G90 G17 G55\n${SLOT(2)}${STEP}M30\n`, upper: `G71 G90 G17 G54\n${TOP}M30\n`, at: 'M0', name: 'a.mpf' },
   'Heidenhain STOP': { one: heid(BLK() + hTop + 'STOP M5\n' + hLow()), lower: heid(hLow()), upper: heid(BLK() + hTop), at: 'STOP M5', name: 'a.h', free: true },
   'Heidenhain 공작물을 두 번 적음': { one: heid(`${BLK()}${hTop}L Z+100 R0 FMAX M0\n${BLK(100)}${hLow(100)}`), lower: heid(BLK(100) + hLow(100)), upper: heid(BLK() + hTop), at: 'L Z+100 R0 FMAX M0', name: 'a.h', free: true, shift: [100, 40, -20] },
+  'Heidenhain 두 파일을 차례로 이음(저마다 공작물을 적음)': { ...chained(heid(BLK() + hTop), heid(BLK(100) + hLow(100))), shift: [100, 40, -20] },
   'Heidenhain 프리셋과 LBL': { one: heid(`${BLK()}CALL LBL 1\nCYCL DEF 247 PRESET ~ Q339=+2 ;NUMBER\nCALL LBL 2\n`, `LBL 1\n${hTop}LBL 0\nLBL 2\n${hLow()}LBL 0\n`), lower: heid(hLow()), upper: heid(BLK() + hTop), at: 'CYCL DEF 247 PRESET ~ Q339=+2 ;NUMBER', name: 'a.h', free: true },
 };
 
@@ -134,7 +145,7 @@ describe('한 파일에 이어 적은 두 물림', () => {
       if (!c.free || c.name) expect(got.says, name).toEqual(HAND);
     }
     expect(bad).toEqual([]);
-    expect(seen).toBe(22);
+    expect(seen).toBe(23);
   });
 
   it('잇는 급속은 어느 쪽도 깎지 않는다: 앞쪽이 끝난 자리에서 뒤쪽 처음까지의 곧은 길이 소재를 지나도', () => {
@@ -155,6 +166,12 @@ describe('한 파일에 이어 적은 두 물림', () => {
     const cuts = (line: number): boolean[] => splitNc(d, splitLine(d, line)!).map(hasCuts);
     expect([cuts(3), cuts(11), cuts(19)]).toEqual([[false, true], [true, true], [true, false]]);
     expect(splitLine(d, 21)).toBe(null);
+  });
+
+  it('멈춤이 없어 줄 번호로 나눠도, 두 번 적은 공작물은 저마다의 것이다', () => {
+    const d = read(heid(BLK() + hTop + BLK(100) + hLow(100)), 'a.h').nc!;
+    const [upper, lower] = splitNc(d, splitLine(d, [...sourceLines(d)].indexOf('BLK FORM 0.1 Z X+100 Y+0 Z-20'))!);
+    expect([splitRows(d), upper.stock, lower.stock]).toEqual([[], STOCK, { min: [100, 0, -20], max: [160, 40, 0] }]);
   });
 
   it('줄 번호: 이동이 없는 줄이면 다음 줄이고, 여러 번 지나는 줄이면 차례를 고른다', () => {
@@ -196,7 +213,6 @@ describe('나눌 만한 자리의 기록', () => {
   });
 
   it('차례로 이은 프로그램들은 이은 자리가 자리다. 공구 주석의 지름은 그 프로그램의 단위다', () => {
-    const file = (name: string, t: string): { name: string; bytes: Uint8Array } => ({ name, bytes: new TextEncoder().encode(t) });
     const joined = chainNcFiles([[file('a.nc', nc(`(T1 D=10. - FLAT END MILL)\n${HEAD}${cut(1, -1, 0, 0, 9, 0)}`))], [file('b.nc', nc(`(T2 D=0.25 - FLAT END MILL)\nG20 G90 G17 G54\n${inch(cut(2, -1, 0, 0, 9, 0))}`, 2))]]);
     const r = parseForView('a.nc', joined);
     const row = splitRows(r.nc!)[0]!;
