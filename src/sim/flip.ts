@@ -24,13 +24,14 @@
  *
  * 599차: 셈을 준비(prepare)와 판정(judge)으로 나눠, 옆에서 깎는 물림이 있으면 축마다 이 셈을 한 번씩 한다(sides.ts). 그때는 남은 살의 토막에서 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다(Cross).
  *
- * 일의 크기(이동은 두 쪽의 것을 모두 더한 수): shape.ts와 같은 깎기 두 번, 목표 모양 훑기 마디에서 열여덟 번(두 쪽 × 아홉 자리) · 점에서 네 번(600차 widenBands)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
+ * 일의 크기(이동은 두 쪽의 것을 모두 더한 수): shape.ts와 같은 깎기 두 번, 목표 모양 훑기 마디와 점에서 두 번씩(603차: 두 쪽을 함께 가운데에서 한 번, 답이 달라질 수 있는 자리만 둘레까지 한 번)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 옆 물림이 있으면 기운 면이 많은 부품에서만 마디를 아홉 번.
+ * 기억은 마디마다 높이 여덟, 점마다 높이 여덟, 목표 모양의 삼각형마다 72바이트(262,144개까지 — target.ts kept).
  */
-import { LEFT, ON, flood, splitFrames, type Split } from './frame';
+import { FACE, LEFT, ON, WALL, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, RIM, R2X, R2Y, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, nodeBands, rapidOf, runner, walk, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { DENSE, Points, RIM, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, highest, listed, markCells, nodeAt, nodeBands, nodesOf, rapidOf, reachTo, runner, scatter, sinker, walk, widenAt, type Bands, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { SpotMap, type Spot } from './side-paint';
-import { Grow, midPoints, pointHeights, pointRing, pointVoids, ringOf, type Goal, type Stl } from './target';
+import { Grow, midPoints, peakOf, pointHeights, pointVoids, kept, reachOf, ringOf, turned, upturned, type Goal, type Near, type Stl } from './target';
 
 /** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
 const KINDS = [
@@ -43,15 +44,17 @@ const KINDS = [
 const THROUGH = 4;
 
 /** 갈래 k의 두 높이(프로그램 → 목표, 격자의 Z)를 pair에 적고 그 차이를 돌려준다. h = 프로그램, g = 목표의 높이(둘째 쪽은 w) */
-const pair = [0, 0];
+const pair: [number, number] = [0, 0];
 function gap(k: number, h1: number, h2: number, g1: number, g2: number): number {
-  if (k === 0) [pair[0], pair[1]] = [h1, Math.max(g1, -h2)];
-  else if (k === 1) [pair[0], pair[1]] = [-h2, -Math.max(g2, -h1)];
-  else if (k === 2) [pair[0], pair[1]] = [h1, -h2];
-  else if (k === 3) [pair[0], pair[1]] = [Math.max(h1, -g2), g1];
-  else [pair[0], pair[1]] = [-Math.max(h2, -g1), -g2];
+  let [a, b] = [h1, -h2];
+  if (k === 0) b = Math.max(g1, -h2);
+  else if (k === 1) [a, b] = [-h2, -Math.max(g2, -h1)];
+  else if (k === 3) [a, b] = [Math.max(h1, -g2), g1];
+  else if (k === 4) [a, b] = [-Math.max(h2, -g1), -g2];
+  pair[0] = a;
+  pair[1] = b;
   // 위쪽의 남은 살 · 뚫을 곳 · 아래에서 파먹은 곳은 앞의 것이 높다
-  return k === 0 || k === 2 || k === 4 ? pair[0]! - pair[1]! : pair[1]! - pair[0]!;
+  return k === 0 || k === 2 || k === 4 ? a - b : b - a;
 }
 
 /** 599차: 물림이 보는 축(격자의 좌표에서 X = 0 · Y = 1 · Z = 2). 축 a의 셈은 u = (a + 1)째 · v = (a + 2)째 · w = a째 좌표로 한다 */
@@ -88,8 +91,13 @@ class BarList {
   private readonly all = [0, 1, 2, 3, 4].map(() => new Grow(new Float64Array(1024)));
   /** 토막의 번호 */
   add(u: number, v: number, a: number, b: number, kind: number): number {
-    for (const [k, x] of [u, v, Math.min(a, b), Math.max(a, b), kind].entries()) this.all[k]!.push(x);
-    return this.all[0]!.n - 1;
+    const [us, vs, los, his, kinds] = this.all;
+    us!.push(u);
+    vs!.push(v);
+    los!.push(Math.min(a, b));
+    his!.push(Math.max(a, b));
+    kinds!.push(kind);
+    return us!.n - 1;
   }
   done(): Bars {
     const { n } = this.all[0]!;
@@ -107,10 +115,10 @@ export interface Pair {
   lists: [number[], number[]];
   turns: Runner;
   tol: number;
-  /** 살핌 점의 간격, 점들, 부품의 벽에 붙은 점인가 */
+  /** 살핌 점의 간격, 점들, 점마다 부품의 벽에 붙었나(frame.ts WALL · FACE) */
   every: number;
   pts: Points;
-  walls: boolean[];
+  walls: Uint8Array;
   /** 마디 · 점의 높이: 쪽마다 위 띠와 아래 띠 */
   grids: HeightGrid[];
   at: Float32Array[];
@@ -118,6 +126,8 @@ export interface Pair {
   zs: Float32Array[];
   zg: Float32Array[];
   rapid: [number, number][];
+  /** 마디의 띠도 답이 달라질 수 있는 데에서만 둘레까지 쟀다 */
+  plain: boolean;
   /** 자리마다 어느 물림의 것인지 적는다(who = 파먹기 시작한 이동도) */
   many: boolean;
   who?: boolean;
@@ -125,55 +135,41 @@ export interface Pair {
 
 /** 두 쪽을 끝까지 깎아 견준다. 쉴 때마다 진행(0~1)을 준다 */
 export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, ShapeOutput> {
-  const p = yield* prepare(input, stl, input.spec, 2);
+  const p = yield* prepare(input, kept({ stl, m: input.goal!.m }), input.spec, 2);
   const { grids, result } = yield* judge(p, null);
   const hidden = input.goal!.whole ? yield* voids(p.views[0].goal, p.spec, p.pts, p.tol) : undefined;
   return { grid: grids[0]!, under: grids[1]!, result: { ...result, ...(hidden ? { hidden } : {}) } };
 }
 
-/** 한 번에 둘레를 재는 자리의 수 */
-const FEW = 200_000;
-
 /**
  * 600차: 가운데에서만 잰 띠(g = 쪽마다 위 띠와 아래 띠)를, 둘레 여덟 자리까지 재야 답이 정해지는 자리에서만 넓힌다(of = 넓힐 쪽).
- * 둘레까지 재면 위 띠는 오르기만 하고 아래 띠는 내리기만 하므로, 가운데로 재어 두 쪽에 모두 목표가 있고 어느 갈래로도 T 넘게 다르지 않으면 둘레까지 재어도 다르지 않다(judge kindsOf).
- * 다른 자리에서는 judge가 읽는 값이 모두 전과 같다 — 답은 같고 목표 모양을 훑는 수만 준다
+ * 둘레까지 재면 위 띠는 오르기만 하고 아래 띠는 내리기만 하므로, 가운데로 재어 두 쪽에 모두 목표가 있고 어느 갈래로도 T 넘게 다르지 않으면 둘레까지 재어도 다르지 않다(kindsOf).
+ * 다른 자리에서는 judge가 읽는 값이 모두 전과 같다 — 답은 같고 목표 모양을 훑는 수만 준다. 603차: 둘레가 가운데와 다를 수 있는 자리(near)만 본다
  */
-function* widenBands(views: Pair['views'], tol: number, ring: readonly (readonly [number, number])[], n: number, xy: (k: number) => [number, number], h: readonly Float32Array[], g: readonly Float32Array[], of: readonly (0 | 1)[]): Generator<number> {
+function* widenBands(views: Pair['views'], tol: number, ring: readonly (readonly [number, number])[], near: Uint8Array, xy: (k: number) => [number, number], h: Bands, g: Bands, of: readonly (0 | 1)[]): Generator<number> {
   const [b1, b2] = views.map((v) => Math.fround(v.spec.bottom)) as [number, number];
-  const ask: number[] = [];
-  const wide = function* (): Generator<number> {
-    const few = new Points(views[0].spec, Float64Array.from(ask.flatMap(xy)), ask.length);
-    const at = Array.from(few.order, (k) => ask[k]!);
-    ask.length = 0;
-    for (const s of of) {
-      const [up, low] = [g[s * 2]!, g[s * 2 + 1]!];
-      const [hi, lo] = [Float32Array.from(at, (k) => up[k]!), Float32Array.from(at, (k) => low[k]!)];
-      for (const _ of pointRing(views[s].goal, few.seen(views[s].spec), ring.slice(1), hi, lo)) yield 0;
-      at.forEach((k, i) => ([up[k], low[k]] = [hi[i]!, lo[i]!]));
-    }
-  };
-  for (let k = 0; k < n; k++) {
-    const [u1, l1, u2, l2] = [h[0]![k]!, h[1]![k]!, h[2]![k]!, h[3]![k]!];
-    const [g1, low1, g2, low2] = [g[0]![k]!, g[1]![k]!, g[2]![k]!, g[3]![k]!];
+  const [h1, h2, h3, h4] = h as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const [up1, low1, up2, low2] = g as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const ask = near.slice();
+  for (let k = 0; k < ask.length; k++) {
+    if (!ask[k]) continue;
+    const [g1, g2] = [up1[k]!, up2[k]!];
     // 한쪽은 이미 둘레까지 잰 것이고 그쪽에서 목표가 없다
-    if (of.length < 2 && !(of[0] ? g1 > b1 : g2 > b2)) continue;
-    if (g1 > b1 && g2 > b2 && !(gap(0, l1, l2, g1, g2) > tol || gap(1, l1, l2, g1, g2) > tol || low1 - u1 > tol || low2 - u2 > tol)) continue;
-    ask.push(k);
-    if (ask.length === FEW) yield* wide();
+    if (of.length < 2 && !(of[0] ? g1 > b1 : g2 > b2)) ask[k] = 0;
+    else if (g1 > b1 && g2 > b2 && !(gap(0, h2[k]!, h4[k]!, g1, g2) > tol || gap(1, h2[k]!, h4[k]!, g1, g2) > tol || low1[k]! - h1[k]! > tol || low2[k]! - h3[k]! > tol)) ask[k] = 0;
   }
-  if (ask.length) yield* wide();
+  const list = listed(ask);
+  yield* widenAt(views, of, ring, list, list.length, xy, g);
 }
 
-/** 축 a의 두 쪽을 끝까지 깎고 목표 모양을 두 쪽에서 본다(spec = 그 축의 격자) */
-export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis): Generator<number, Pair> {
+/** 축 a의 두 쪽을 끝까지 깎고 목표 모양을 두 쪽에서 본다(whole = 격자의 X · Y · Z로 본 목표 모양, spec = 그 축의 격자) */
+export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: Axis): Generator<number, Pair> {
   const { tol, sides } = input;
   const e = tol / 2;
   // 아래에서 본 격자와 목표 모양
   const below: GridSpec = { ...spec, top: -spec.bottom, bottom: -spec.top };
-  const { m } = input.goal!;
-  const goal: Goal = { stl, m: axis === 2 ? m : Float64Array.from({ length: 12 }, (_, k) => (k < 9 ? m[((axis + 1 + Math.floor(k / 3)) % 3) * 3 + (k % 3)]! : m[9 + ((axis + 1 + k - 9) % 3)]!)) };
-  const under: Goal = { stl, m: goal.m.map((v, k) => (k > 5 && k !== 9 && k !== 10 ? -v : v)) };
+  const goal = turned(whole, axis);
+  const under = upturned(goal);
   const views = [
     { spec, goal },
     { spec: below, goal: under },
@@ -190,15 +186,15 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
   const inside = (x: number, y: number): boolean => x >= spec.x0 && y >= spec.y0 && x <= x1 && y <= y1;
   let want = 0;
   const count = (x: number, y: number): void => void (want += inside(x, y) ? 1 : 0);
-  yield* step(goalAt(goal, spec, cell, e, count), 0.02);
+  yield* step(goalAt(goal, spec, cell, e, count, false), 0.02);
   for (const s of [0, 1] as const) yield* all(lists[s], walk(views[s].spec, tol, e, cell, count), 0.02);
   const every = cell * Math.max(1 / DENSE, want / Math.max(nodes, 100_000));
   const spread = new Spread(e);
   const place = (x: number, y: number): boolean => inside(x, y) && spread.put(x, y);
   /** 부품의 벽에 붙은 점(먼저 놓아 번호가 앞이다) */
-  const walls: boolean[] = [];
+  const told = new Grow(new Uint32Array(1 << 12));
   yield* step(goalAt(goal, spec, every, e, (x, y, wall) => {
-    if (place(x, y)) walls.push(wall);
+    if (place(x, y)) told.push(wall ? WALL : FACE);
   }), 0.02);
   for (const s of [0, 1] as const) {
     const v = views[s].spec;
@@ -208,6 +204,7 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
   }
   const n = spread.n;
   const pts = new Points(spec, spread.xy, n);
+  const walls = pts.told(told);
 
   // ── 2. 두 쪽을 깎고, 목표 모양의 띠를 두 쪽에서 ──
   const grids: HeightGrid[] = [];
@@ -223,22 +220,64 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
     const seen = pts.seen(v.spec);
     const [zu, zl] = [seen.fresh(), seen.fresh()];
     for (const [i, g] of (yield* all(lists[s], bandCutter(tol, e, up, low, seen, zu, zl), 0.24)).entries()) rapid[lists[s][i]!] = rapidOf(g);
-    const g = [0, 1].map(() => new Float32Array(nodes)) as [Float32Array, Float32Array];
-    const z = [0, 1].map(() => new Float32Array(n)) as [Float32Array, Float32Array];
-    // 600차: 점은 가운데만 재고 둘레는 아래에서 답이 달라질 수 있는 점만. 깎는 물림이 없는 쪽은 마디도 그렇게 한다
-    yield* step(nodeBands(v.goal, v.spec, lists[s].length ? ring : ring.slice(0, 1), g[0], g[1]), 0.08);
-    yield* step(pointHeights(v.goal, seen, 0, 0, z[0]), 0.02);
-    z[1].set(z[0]);
     grids.push(up);
     at.push(up.h, low.h);
-    want2.push(g[0], g[1]);
+    want2.push(new Float32Array(nodes), new Float32Array(nodes));
     zs.push(zu.z, zl.z);
-    zg.push(z[0], z[1]);
+    zg.push(new Float32Array(n), new Float32Array(n));
   }
-  const rings = (n: number, xy: (k: number) => [number, number], h: readonly Float32Array[], g: readonly Float32Array[], of: readonly (0 | 1)[]): Generator<number> => step(widenBands(views, tol, ring, n, xy, h, g, of), 0.02);
-  yield* rings(n, (k) => [pts.x[k]!, pts.y[k]!], zs, zg, [0, 1]);
-  for (const s of [0, 1] as const) if (!lists[s].length) yield* rings(nodes, (k) => [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy], at, want2, [s]);
-  return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many: sides.length > 2 || !!input.who, ...(input.who ? { who: true } : {}) };
+  // 600차: 점은 가운데만 재고 둘레는 아래에서 답이 달라질 수 있는 점만. 깎는 물림이 없는 쪽은 마디도 그렇게 한다. 603차: 두 쪽을 한 번에 훑고, 옆에서 깎는 물림이 없으면 마디도 모두 그렇게(옆의 셈은 다르지 않은 마디의 띠도 읽는다)
+  const plain = !input.across && lists.every((l) => l.length);
+  const [nodeNear, pointNear] = [nodes, n].map((m): Near => ({ r: reachOf(ring), at: new Uint8Array(m) })) as [Near, Near];
+  yield* step(nodeBands(views, ring, lists.map((l) => !plain && l.length > 0), want2, nodeNear), 0.16);
+  yield* step(pointHeights(goal, pts, 0, 0, zg[0]!, zg[2]!, pointNear), 0.04);
+  zg[1]!.set(zg[0]!);
+  zg[3]!.set(zg[2]!);
+  yield* step(widenBands(views, tol, ring, pointNear.at, (k) => [pts.x[k]!, pts.y[k]!], zs, zg, [0, 1]), 0.02);
+  for (const of of plain ? [[0, 1] as const] : ([0, 1] as const).flatMap((s) => (lists[s].length ? [] : [[s]]))) yield* step(widenBands(views, tol, ring, nodeNear.at, nodeAt(spec), at, want2, of), 0.02);
+  return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, plain, many: sides.length > 2 || !!input.who, ...(input.who ? { who: true } : {}) };
+}
+
+/** 603차: 자리마다의 다른 갈래(비트)를 kinds에, 목표가 있는 곳인가(ON)를 state에. 돌려주는 것은 목표가 없는 데에 살이 조금이라도 남았지만 T를 넘지 않는 자리들 */
+function kindsOf(kinds: Uint8Array, state: Uint8Array, h: Bands, g: Bands, b1: number, b2: number, tol: number, says: number): number[] {
+  const [hu1, hl1, hu2, hl2] = h as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const [up1, low1, up2, low2] = g as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const thin: number[] = [];
+  for (let k = 0; k < kinds.length; k++) {
+    const l1 = hl1[k]!;
+    const l2 = hl2[k]!;
+    const gu1 = up1[k]!;
+    const gu2 = up2[k]!;
+    if (!(gu1 > b1 && gu2 > b2)) {
+      if (l1 + l2 > tol) kinds[k] = THROUGH;
+      else if (l1 + l2 > 0) thin.push(k);
+      continue;
+    }
+    state[k] = ON;
+    let v = (l1 - Math.max(gu1, -l2) > tol ? 1 : 0) | (l2 - Math.max(gu2, -l1) > tol ? 2 : 0);
+    const gl1 = low1[k]!;
+    const gl2 = low2[k]!;
+    if (gl1 > b1 && gl2 > b2) v |= (gl1 - Math.max(hu1[k]!, -gl2) > tol ? 8 : 0) | (gl2 - Math.max(hu2[k]!, -gl1) > tol ? 16 : 0);
+    kinds[k] = v & says;
+  }
+  return thin;
+}
+
+/** 살핌 점의 갈래와 목표가 있나(1) · 세로 벽이 wide칸 안에 있나(2)를 그 칸에, 뚫을 곳에 남은 살이 있나(LEFT)를 state에 */
+function markPoints(spec: GridSpec, pts: Points, kinds: Uint8Array, state: Uint8Array, walls: Uint8Array, wide: number, cells: Uint8Array, part: Uint8Array): void {
+  const [cx, cy] = [spec.nx - 1, spec.ny - 1];
+  for (let k = 0; k < kinds.length; k++) {
+    const i = Math.max(0, Math.min(cx - 1, Math.floor((pts.x[k]! - spec.x0) / spec.dx + 1e-6)));
+    const j = Math.max(0, Math.min(cy - 1, Math.floor((pts.y[k]! - spec.y0) / spec.dy + 1e-6)));
+    const c = j * cx + i;
+    if (kinds[k]) cells[c]! |= kinds[k]!;
+    if (state[k]) part[c]! |= 1;
+    if (kinds[k]! & THROUGH) state[k]! |= LEFT;
+    if (walls[k] !== WALL) continue;
+    const x1 = Math.min(cx - 1, i + wide);
+    const y1 = Math.min(cy - 1, j + wide);
+    for (let y = Math.max(0, j - wide); y <= y1; y++) for (let x = Math.max(0, i - wide); x <= x1; x++) part[y * cx + x]! |= 2;
+  }
 }
 
 /** 3. 다른 마디 · 살핌 점 → 칸 → 갈래마다 이어진 자리와 틀 */
@@ -256,23 +295,6 @@ function* sort(of2: Pair, cross: Cross | null) {
   const eps = tol / 50;
   let film: ShapeResult['film'];
   const films = new BarList();
-  /** k째 자리의 다른 갈래(비트). some = 목표가 있는 곳인가 */
-  let some = false;
-  const kindsOf = (h: readonly Float32Array[], g: readonly Float32Array[], k: number, x: () => [number, number]): number => {
-    const [u1, l1, u2, l2] = [h[0]![k]!, h[1]![k]!, h[2]![k]!, h[3]![k]!];
-    const [gu1, gl1, gu2, gl2] = [g[0]![k]!, g[1]![k]!, g[2]![k]!, g[3]![k]!];
-    some = gu1 > b1 && gu2 > b2;
-    if (!some) {
-      const thick = l1 + l2;
-      if (thick > tol) return THROUGH;
-      if (thick > eps && cross) films.add(...x(), -l2, l1, 2);
-      else if (thick > eps && thick > (film?.thick ?? 0)) film = { thick, at: x() };
-      return 0;
-    }
-    let v = (gap(0, l1, l2, gu1, gu2) > tol ? 1 : 0) | (gap(1, l1, l2, gu1, gu2) > tol ? 2 : 0);
-    if (gl1 > b1 && gl2 > b2) v |= (gap(3, u1, u2, gl1, gl2) > tol ? 8 : 0) | (gap(4, u1, u2, gl1, gl2) > tol ? 16 : 0);
-    return v & says;
-  };
   /** 그 갈래의 확실한 높이들(남은 살 = 프로그램의 아래 띠와 목표의 위 띠, 파먹은 곳 = 그 반대) */
   const apart = (kind: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number): number => (KINDS[kind]!.more ? gap(kind, h[1]![k]!, h[3]![k]!, g[0]![k]!, g[2]![k]!) : gap(kind, h[0]![k]!, h[2]![k]!, g[1]![k]!, g[3]![k]!));
   const [cx, cy] = [spec.nx - 1, spec.ny - 1];
@@ -280,20 +302,19 @@ function* sort(of2: Pair, cross: Cross | null) {
   /** 칸마다: 1 = 목표가 있는 자리가 있다, 2 = 세로 벽이 가깝다 */
   const part = new Uint8Array(cx * cy);
   const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx + 1e-6))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy + 1e-6)));
-  const around = (i: number, j: number, to: (c: number) => void): void => {
-    for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) to(y * cx + x);
-  };
   const nodeKinds = new Uint8Array(nodes);
   /** 594차: 마디와 살핌 점마다 목표가 있는 자리인가 · 뚫을 곳에 남은 살이 있나(frame.ts) */
   const nodeState = new Uint8Array(nodes);
-  const nodeAt = (k: number): [number, number] => [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy];
   const pointAt = (k: number): [number, number] => [pts.x[k]!, pts.y[k]!];
   const pointKinds = new Uint8Array(n);
   const pointState = new Uint8Array(n);
-  for (const [kinds, state, h, g, xy] of [[nodeKinds, nodeState, at, want2, nodeAt], [pointKinds, pointState, zs, zg, pointAt]] as const)
-    for (let k = 0; k < kinds.length; k++) {
-      kinds[k] = kindsOf(h, g, k, () => xy(k));
-      state[k] = some ? ON : 0;
+  for (const [kinds, state, h, g, xy] of [[nodeKinds, nodeState, at, want2, nodeAt(spec)], [pointKinds, pointState, zs, zg, pointAt]] as const)
+    for (const k of kindsOf(kinds, state, h, g, b1, b2, tol, says)) {
+      const [l1, l2] = [h[1]![k]!, h[3]![k]!];
+      const thick = l1 + l2;
+      if (thick <= eps) continue;
+      if (cross) films.add(...xy(k), -l2, l1, 2);
+      else if (thick > (film?.thick ?? 0)) film = { thick, at: xy(k) };
     }
   // 599차: 남은 살의 토막마다 다른 축의 물림이 비운 몫을 뺀다. of = 마디 · 점과 갈래마다 토막의 번호 + 1
   let bars!: Bars;
@@ -302,19 +323,21 @@ function* sort(of2: Pair, cross: Cross | null) {
   const extra = cross?.extra(axis) ?? [];
   if (cross) {
     const list = new BarList();
-    for (const [kinds, h, g, xy] of [[nodeKinds, at, want2, nodeAt], [pointKinds, zs, zg, pointAt]] as const) {
+    for (const [kinds, h, g, xy] of [[nodeKinds, at, want2, nodeAt(spec)], [pointKinds, zs, zg, pointAt]] as const) {
       const of = new Int32Array(kinds.length * 3);
-      for (let k = 0; k < kinds.length; k++)
+      for (const k of listed(kinds)) {
+        const [x, y] = xy(k);
         for (let kind = 0; kind < 3; kind++)
           if ((kinds[k]! >> kind) & 1) {
             apart(kind, h, g, k);
-            of[k * 3 + kind] = list.add(...xy(k), pair[0]!, pair[1]!, kind) + 1;
+            of[k * 3 + kind] = list.add(x, y, pair[0], pair[1], kind) + 1;
           }
+      }
       barOf.set(kinds, of);
     }
     bars = list.done();
     yield* cross.trim(axis, bars);
-    for (const [kinds, of] of barOf) of.forEach((b, i) => b && !(bars.hi[b - 1]! > bars.lo[b - 1]!) && (kinds[Math.floor(i / 3)]! &= ~(1 << i % 3)));
+    for (const [kinds, of] of barOf) for (const i of listed(of)) if (!(bars.hi[of[i]! - 1]! > bars.lo[of[i]! - 1]!)) kinds[Math.floor(i / 3)]! &= ~(1 << i % 3);
     const f = films.done();
     yield* cross.trim(axis, f);
     for (let k = 0; k < f.n; k++) {
@@ -329,23 +352,11 @@ function* sort(of2: Pair, cross: Cross | null) {
     [pair[0], pair[1]] = kind === 1 ? [bars.lo[b]!, bars.hi[b]!] : [bars.hi[b]!, bars.lo[b]!];
     return bars.hi[b]! - bars.lo[b]!;
   };
-  for (let j = 0, k = 0; j < spec.ny; j++)
-    for (let i = 0; i < spec.nx; i++, k++) {
-      const [v, on] = [nodeKinds[k]!, nodeState[k]! & ON];
-      if (v & THROUGH) nodeState[k]! |= LEFT;
-      if (v || on) around(i, j, (c) => ((cells[c]! |= v), on && (part[c]! |= 1)));
-    }
+  markCells(cells, nodeKinds, spec.nx, spec.ny);
+  markCells(part, nodeState, spec.nx, spec.ny);
+  for (const k of listed(nodeKinds)) if (nodeKinds[k]! & THROUGH) nodeState[k]! |= LEFT;
   for (const [x, y, , kind] of extra) cells[cellAt(x, y)]! |= 1 << kind;
-  const wide = Math.max(1, Math.ceil(every / Math.min(spec.dx, spec.dy)));
-  for (let k = 0; k < n; k++) {
-    const c = cellAt(pts.x[k]!, pts.y[k]!);
-    cells[c]! |= pointKinds[k]!;
-    if (pointKinds[k]! & THROUGH) pointState[k]! |= LEFT;
-    if (pointState[k]! & ON) part[c]! |= 1;
-    if (!walls[pts.order[k]!]) continue;
-    const [i, j] = [c % cx, Math.floor(c / cx)];
-    for (let y = Math.max(0, j - wide); y <= Math.min(cy - 1, j + wide); y++) for (let x = Math.max(0, i - wide); x <= Math.min(cx - 1, i + wide); x++) part[y * cx + x]! |= 2;
-  }
+  markPoints(spec, pts, pointKinds, pointState, walls, Math.max(1, Math.ceil(every / Math.min(spec.dx, spec.dy))), cells, part);
   const reach = 1 + Math.min(4, Math.ceil(every / Math.min(spec.dx, spec.dy)));
   let places: (ShapePlace & { edge?: boolean; held?: boolean })[] = [];
   const label = KINDS.map(({ more, side }, kind) => {
@@ -360,36 +371,57 @@ function* sort(of2: Pair, cross: Cross | null) {
   });
   /** 594차: 틀을 가른 뒤에는 한 칸에 두 자리가 있을 수 있다 */
   let split: Split | null = null;
-  const owner = (kind: number, c: number, x: number, y: number, firm: boolean): (typeof places)[0] | undefined => places[(split && 1 << kind === THROUGH ? split.at(c, x, y, false, firm) : label[kind]![c]!) - 1];
+  const seatAt = (kind: number, c: number, x: number, y: number, firm: boolean): number => (split && 1 << kind === THROUGH ? split.at(c, x, y, false, firm) : label[kind]![c]!) - 1;
+  const owner = (kind: number, c: number, x: number, y: number, firm: boolean): (typeof places)[0] | undefined => places[seatAt(kind, c, x, y, firm)];
+  /**
+   * 603차: 다른 마디(k)와 살핌 점(~k)을 갈래마다 한 번만 모은다(odd = 번호와 갈래). 그 자리의 번호(whose)는 틀을 가르기 앞뒤에 한 번씩만 찾는다.
+   * 전에는 세 번 훑을 때마다 모든 마디와 점에서 갈래마다 다시 찾았다
+   */
+  const [odd, kindOf]: [number[], number[]] = [[], []];
+  for (const kinds of [nodeKinds, pointKinds])
+    for (const k of listed(kinds))
+      for (let v = kinds[k]!, kind = 0; v; v >>= 1, kind++)
+        if (v & 1) {
+          odd.push(kinds === nodeKinds ? k : ~k);
+          kindOf.push(kind);
+        }
+  const whose = new Int32Array(odd.length);
+  const nameAll = (): void => {
+    for (let m = 0; m < odd.length; m++) {
+      const k = odd[m]!;
+      if (k >= 0) {
+        const [i, j] = [k % spec.nx, Math.floor(k / spec.nx)];
+        whose[m] = seatAt(kindOf[m]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, true);
+      } else whose[m] = seatAt(kindOf[m]!, cellAt(pts.x[~k]!, pts.y[~k]!), pts.x[~k]!, pts.y[~k]!, true);
+    }
+  };
+  nameAll();
   /** 다른 자리를 갈래마다 모두 */
-  const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall?: boolean) => void): void => {
-    const each = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, kinds: Uint8Array, wall?: boolean): void => {
-      for (let kind = 0; v >> kind; kind++) {
-        const p = (v >> kind) & 1 ? owner(kind, c, x, y, true) : undefined;
-        if (p) run(p, x, y, depthOf(kind, h, g, k, kinds), thin, wall);
-      }
-    };
-    for (let j = 0, k = 0; j < spec.ny; j++)
-      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) each(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false, nodeKinds);
-    for (let k = 0; k < n; k++) if (pointKinds[k]) each(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, pointKinds, walls[pts.order[k]!]);
+  const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall: number) => void): void => {
+    for (let m = 0; m < odd.length; m++) {
+      const p = places[whose[m]!];
+      if (!p) continue;
+      const k = odd[m]!;
+      if (k >= 0) run(p, spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy, depthOf(kindOf[m]!, at, want2, k, nodeKinds), false, 0);
+      else run(p, pts.x[~k]!, pts.y[~k]!, depthOf(kindOf[m]!, zs, zg, ~k, pointKinds), true, walls[~k]!);
+    }
     for (const [x, y, z, kind] of extra) {
       const p = owner(kind, cellAt(x, y), x, y, true);
       if (!p) continue;
       [pair[0], pair[1]] = kind === 1 ? [z - tol / 2, z + tol / 2] : [z + tol / 2, z - tol / 2];
-      run(p, x, y, tol, true);
+      run(p, x, y, tol, true, 0);
     }
   };
-  eachSpot((p, _x, _y, _depth, _thin, wall) => {
-    if (wall) p.edge = false;
-  });
+  for (let m = 0; m < odd.length; m++) if (odd[m]! < 0 && walls[~odd[m]!] === WALL && places[whose[m]!]) places[whose[m]!]!.edge = false;
   if (axis === 2 && places.some((p) => p.side === 2 && p.edge === false)) {
-    const tops = [want2[0]!, want2[2]!].map((g) => g.reduce((a, v) => Math.max(a, v), -Infinity));
+    const tops: number[] = [];
+    for (const [s, v] of views.entries()) tops.push(of2.plain ? yield* turns.step(peakOf(v.goal, v.spec, ringOf(tol / 2)), 0) : highest(want2[s * 2]!));
     split = yield* splitFrames({
       spec,
       node: nodeState,
       pts,
       point: pointState,
-      wall: (k) => walls[pts.order[k]!] ?? false,
+      wall: walls,
       rim: (RIM * tol) / 2,
       label: label[2]!,
       touches: places.map((p) => p.side === 2 && p.edge === false),
@@ -400,8 +432,9 @@ function* sort(of2: Pair, cross: Cross | null) {
     });
     if (split) for (const f of split.fresh) places.push({ ...emptyPlace(true), side: 2, ...(f.frame ? { edge: true, held: f.held } : {}), ...(f.tab ? { tab: true } : {}) });
     for (const id of split?.tabs ?? []) places[id - 1]!.tab = true;
+    if (split) nameAll();
   }
-  return { b1, b2, eps, cells, cx, cellAt, around, label, split, owner, eachSpot, nodeKinds, film, places };
+  return { b1, b2, eps, cells, cx, cellAt, label, split, seatAt, owner, eachSpot, nodeKinds, film, places };
 }
 
 /** 601차: 위아래의 물림만으로 보아 떼어 냈거나 탭으로만 붙은 틀이 있는 자리인가(x · y) */
@@ -421,14 +454,12 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   const n = pts.count;
   const nodes = spec.nx * spec.ny;
   const found = yield* sort(of2, cross);
-  const { b1, b2, eps, cells, cx, around, label, split, owner, eachSpot, nodeKinds, film } = found;
+  const { b1, b2, eps, cells, cx, label, split, eachSpot, nodeKinds, film } = found;
   let { places } = found;
 
   eachSpot((p, x, y, depth, thin) => {
     if (!thin) p.thin = false;
-    p.min = [Math.min(p.min[0], x), Math.min(p.min[1], y)];
-    p.max = [Math.max(p.max[0], x), Math.max(p.max[1], y)];
-    p.depth = Math.max(p.depth, depth);
+    reachTo(p, x, y, depth);
   });
   // 적을 자리: 가장 깊은 점 가운데 그 자리의 한가운데에 가까운 것
   const off = new Map<ShapePlace, number>();
@@ -441,8 +472,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   });
 
   // ── 4. 부피: 다른 칸에 고르게 흩은 점에서 본디 날로(599차: 축이 둘 넘으면 점을 반씩) ──
-  const marked: number[] = [];
-  cells.forEach((v, c) => v && marked.push(c));
+  const marked = listed(cells);
   /** 두 프로그램이 함께 파먹은 몫 */
   let twice = 0;
   /** 600차: 옆의 자리의 모양 */
@@ -451,25 +481,20 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   if (marked.length) {
     const per = Math.max(1, Math.min(1024, Math.floor((cross ? 50_000 : 100_000) / marked.length)));
     const last = marked.length * per;
-    if (axis !== 2) shapes = new SpotMap(spec, marked, per, tol);
+    if (axis !== 2) shapes = new SpotMap(spec, Array.from(marked), per, tol);
     const spotsAt = new Float64Array((last + places.length) * 2);
     places.forEach((p, i) => spotsAt.set(p.at.slice(0, 2), (last + i) * 2));
-    marked.forEach((c, k) => {
-      for (let s = k * per; s < (k + 1) * per; s++) {
-        spotsAt[s * 2] = spec.x0 + ((c % cx) + ((0.5 + s * R2X) % 1)) * spec.dx;
-        spotsAt[s * 2 + 1] = spec.y0 + (Math.floor(c / cx) + ((0.5 + s * R2Y) % 1)) * spec.dy;
-      }
-    });
+    marked.forEach((c, k) => scatter(spec, c, k * per, (k + 1) * per, spotsAt));
     const fine = new Points(spec, spotsAt, last + places.length);
-    const [h, g]: [Float32Array[], Float32Array[]] = [[], []];
+    const h: Float32Array[] = [];
+    const g = [new Float32Array(fine.count), new Float32Array(fine.count)] as const;
+    yield* step(pointHeights(views[0].goal, fine, 0, 0, g[0], g[1]), 0.04);
     for (const s of [0, 1] as const) {
       const v = views[s];
       const seen = fine.seen(v.spec);
-      const [cut, target] = [seen.fresh(), new Float32Array(fine.count)];
-      yield* step(pointHeights(v.goal, seen, 0, 0, target), 0.02);
-      yield* turns.near(lists[s], cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), fine, 0.03);
+      const cut = seen.fresh();
+      yield* turns.near(lists[s], sinker(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), fine, 0.03);
       h.push(cut.z);
-      g.push(target);
     }
     const area = (spec.dx * spec.dy) / per;
     const skin = [new Float64Array(places.length), new Float64Array(places.length)] as const;
@@ -478,46 +503,22 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
     const [who, eaten, spots]: [number[], number[], number[]] = [[], [], []];
     /** 600차: 토막마다 어느 점인가 */
     const from: number[] = [];
-    for (let i = 0; i < fine.count; i++) {
-      const k = fine.order[i]!;
-      const [h1, h2, g1, g2] = [h[0]![i]!, h[1]![i]!, g[0]![i]!, g[1]![i]!];
-      if (k >= last) {
-        const p = places[k - last]!;
-        [skin[0][k - last], skin[1][k - last]] = [h1, h2];
-        const depth = gap(KINDS.findIndex((q) => q.more === p.more && q.side === p.side), h1, h2, g1, g2);
-        if (cross && p.more) {
-          if (depth > 0) (spots.push(k - last), deep3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, p.side!));
-        } else if (depth > 0) {
-          p.depth = depth;
-          [p.at[2], p.at[3]] = pair as [number, number];
-        }
-        continue;
+    for (const i of tailOf(fine.order, last)) {
+      const k = fine.order[i]! - last;
+      const p = places[k]!;
+      const [h1, h2] = [h[0]![i]!, h[1]![i]!];
+      [skin[0][k], skin[1][k]] = [h1, h2];
+      const depth = gap(KINDS.findIndex((q) => q.more === p.more && q.side === p.side), h1, h2, g[0]![i]!, g[1]![i]!);
+      if (!(depth > 0)) continue;
+      if (cross && p.more) (spots.push(k), deep3.add(fine.x[i]!, fine.y[i]!, pair[0], pair[1], p.side!));
+      else {
+        p.depth = depth;
+        [p.at[2], p.at[3]] = pair;
       }
-      const c = marked[Math.floor(k / per)]!;
-      const has = g1 > b1 && g2 > b2;
-      shapes?.see(k, fine.x[i]!, fine.y[i]!, g1, g2);
-      let [bites, sum] = [0, 0];
-      for (let kind = 0; kind < KINDS.length; kind++) {
-        const p = owner(kind, c, fine.x[i]!, fine.y[i]!, false);
-        if (!p || has === (1 << kind === THROUGH)) continue;
-        const dz = gap(kind, h1, h2, g1, g2);
-        if (!(dz > 0)) continue;
-        if (cross && p.more) {
-          who.push(seats.get(p)!);
-          from.push(k);
-          some3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, kind);
-          continue;
-        }
-        if (cross) (eaten.push(seats.get(p)!), bites3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, kind));
-        else p.volume += dz * area;
-        if (dz > tol / 2) (p.area += area), shapes?.hit(seats.get(p)!, k);
-        if (!p.more) {
-          bites++;
-          sum += dz;
-        }
-      }
-      if (bites > 1) twice += Math.max(0, sum - (g1 + g2) + Math.max(0, Math.min(h1, g1) + Math.min(h2, g2))) * area;
     }
+    const sums = { volume: new Float64Array(places.length), area: new Float64Array(places.length) };
+    twice = tally({ fine, last, per, marked, cells, h, g, b1, b2, tol, area, sums, seat: (kind, c, x, y) => found.seatAt(kind, c, x, y, false), shapes }, cross && { some: some3, who, from, bites: bites3, eaten });
+    places.forEach((p, i) => ([p.volume, p.area] = [sums.volume[i]!, sums.area[i]!]));
     if (cross) {
       const [len, has] = [new Float64Array(who.length), new Uint8Array(who.length)];
       yield* cross.weigh(axis, some3.done(), len, has);
@@ -544,27 +545,26 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   // ── 5. 칠하기: 틀은 칠하지도 세지도 않고 부피만 준다 ──
   let [rest, held] = [0, 0];
   for (const p of places) if (p.edge) p.held ? (held += p.volume) : (rest += p.volume);
-  for (let c = 0; c < cells.length; c++) if (cells[c]! & THROUGH && ((split && !split.paints(c)) || places[label[2]![c]! - 1]?.edge)) cells[c]! &= ~THROUGH;
+  for (const c of marked) if (cells[c]! & THROUGH && ((split && !split.paints(c)) || places[label[2]![c]! - 1]?.edge)) cells[c]! &= ~THROUGH;
   places = places.filter((p, i) => !p.edge && !split?.gone.includes(i + 1));
   for (const p of places) delete p.edge;
   const [top, bot] = grids as [HeightGrid, HeightGrid];
-  for (let j = 0, k = 0; j < spec.ny; j++)
-    for (let i = 0; i < spec.nx; i++, k++) {
-      let v = 0;
-      around(i, j, (c) => (v |= cells[c]!));
-      const mine = nodeKinds[k]! & v;
-      const paint = (g: HeightGrid, more: number, less: number): void => {
-        if (v & (more | less)) g.mark[k] = (mine & (more | less) ? mine : v) & more ? MARK_MORE : MARK_LESS;
-      };
-      paint(top, 1 | THROUGH, 8);
-      paint(bot, 2 | THROUGH, 16);
-      if (top.h[k]! + bot.h[k]! > eps) continue;
-      // 뚫린 곳: 두 그물이 바닥에서 만나게 하고 그 사이는 그리지 않는다. 위아래로 파먹어 뚫린 곳은 바닥에 색을 보인다(옆으로 뚫린 곳은 벽에만 — 막으면 창이 막힌 것으로 보인다)
-      top.h[k] = b1;
-      bot.h[k] = Math.fround(below.top);
-      top.mark[k] = mine & (8 | 16) ? (axis === 2 ? MARK_LESS : MARK_LESS | MARK_HOLE) : MARK_HOLE;
-      bot.mark[k] = MARK_HOLE;
-    }
+  const beside = nodesOf(cells, spec.nx, spec.ny);
+  const paint = (g: HeightGrid, k: number, mine: number, v: number, more: number, less: number): void => {
+    if (v & (more | less)) g.mark[k] = (mine & (more | less) ? mine : v) & more ? MARK_MORE : MARK_LESS;
+  };
+  for (const k of listed(beside)) {
+    const v = beside[k]!;
+    paint(top, k, nodeKinds[k]! & v, v, 1 | THROUGH, 8);
+    paint(bot, k, nodeKinds[k]! & v, v, 2 | THROUGH, 16);
+  }
+  // 뚫린 곳: 두 그물이 바닥에서 만나게 하고 그 사이는 그리지 않는다. 위아래로 파먹어 뚫린 곳은 바닥에 색을 보인다(옆으로 뚫린 곳은 벽에만 — 막으면 창이 막힌 것으로 보인다)
+  for (const k of openOf(top.h, bot.h, eps)) {
+    top.h[k] = b1;
+    bot.h[k] = Math.fround(below.top);
+    top.mark[k] = nodeKinds[k]! & beside[k]! & (8 | 16) ? (axis === 2 ? MARK_LESS : MARK_LESS | MARK_HOLE) : MARK_HOLE;
+    bot.mark[k] = MARK_HOLE;
+  }
   // 602차: 옆으로 파먹어 뚫린 구멍의 벽은 어느 쪽에서 뚫었든 한쪽 그물에 있다. 그 테두리도 칠해 벽이 끝까지 한 색이게
   if (axis !== 2)
     top.mark.forEach((m, k) => {
@@ -583,6 +583,93 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
   return { grids, spots, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(held ? { held } : {}), ...(film ? { film } : {}) } };
+}
+
+/** tally가 볼 것: 흩은 점들(last째 앞까지, 칸 marked마다 per개씩)과 쪽마다의 높이, 자리마다 모을 부피와 넓이 */
+interface Tally {
+  fine: Points;
+  last: number;
+  per: number;
+  marked: Uint32Array;
+  cells: Uint8Array;
+  h: Bands;
+  g: Bands;
+  b1: number;
+  b2: number;
+  tol: number;
+  area: number;
+  sums: { volume: Float64Array; area: Float64Array };
+  /** 그 갈래에서 점이 든 자리의 번호(없으면 −1) */
+  seat(kind: number, c: number, x: number, y: number): number;
+  shapes: SpotMap | null;
+}
+/** 다른 축과 겹치는지 볼 토막들(남은 살 · 파먹은 곳)과, 저마다의 자리 · 점 */
+interface Shared {
+  some: BarList;
+  who: number[];
+  from: number[];
+  bites: BarList;
+  eaten: number[];
+}
+/** 흩은 점마다 다른 만큼을 그 자리에 더한다. 돌려주는 것은 두 프로그램이 함께 파먹은 몫. 603차: 그 갈래가 없는 칸은 자리를 찾지 않는다 */
+function tally({ fine, last, per, marked, cells, h, g, b1, b2, tol, area, sums, seat, shapes }: Tally, cross: Shared | null): number {
+  const { order, count, x, y } = fine;
+  const [cut1, cut2, goal1, goal2] = [h[0]!, h[1]!, g[0]!, g[1]!];
+  let twice = 0;
+  for (let i = 0; i < count; i++) {
+    const k = order[i]!;
+    if (k >= last) continue;
+    const c = marked[Math.floor(k / per)]!;
+    const h1 = cut1[i]!;
+    const h2 = cut2[i]!;
+    const g1 = goal1[i]!;
+    const g2 = goal2[i]!;
+    shapes?.see(k, x[i]!, y[i]!, g1, g2);
+    let bites = 0;
+    let sum = 0;
+    const bits = cells[c]! & (g1 > b1 && g2 > b2 ? ~THROUGH : THROUGH);
+    for (let kind = 0; bits >> kind; kind++) {
+      if (!((bits >> kind) & 1)) continue;
+      const dz = gap(kind, h1, h2, g1, g2);
+      if (!(dz > 0)) continue;
+      const w = seat(kind, c, x[i]!, y[i]!);
+      if (w < 0) continue;
+      const more = kind < 3;
+      if (cross && more) {
+        cross.who.push(w);
+        cross.from.push(k);
+        cross.some.add(x[i]!, y[i]!, pair[0], pair[1], kind);
+        continue;
+      }
+      if (cross) {
+        cross.eaten.push(w);
+        cross.bites.add(x[i]!, y[i]!, pair[0], pair[1], kind);
+      } else sums.volume[w]! += dz * area;
+      if (dz > tol / 2) {
+        sums.area[w]! += area;
+        shapes?.hit(w, k);
+      }
+      if (more) continue;
+      bites++;
+      sum += dz;
+    }
+    if (bites > 1) twice += Math.max(0, sum - (g1 + g2) + Math.max(0, Math.min(h1, g1) + Math.min(h2, g2))) * area;
+  }
+  return twice;
+}
+
+/** 처음 번호가 last보다 앞이 아닌 점들(담은 차례의 번호) */
+function tailOf(order: Uint32Array, last: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < order.length; i++) if (order[i]! >= last) out.push(i);
+  return out;
+}
+
+/** 두 쪽에서 깎여 뚫린 마디들 */
+function openOf(top: Float32Array, bot: Float32Array, eps: number): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < top.length; k++) if (!(top[k]! + bot[k]! > eps)) out.push(k);
+  return out;
 }
 
 /** 위에서도 아래에서도 보이지 않는 면이 있는 자리 하나(없으면 undefined) */
