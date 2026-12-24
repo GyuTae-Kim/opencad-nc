@@ -51,6 +51,8 @@ export interface NcDoc {
   original?: Blob;
   /** 583차: 폴더째 열었으면 그 폴더(folder.ts — 폴더째 견줄 때 바꾸기 전 묶음) */
   folder?: DocFolder;
+  /** 596차: 함께 놓은 목표 모양 파일(견줄지 묻는 띠 — notices.ts) */
+  goal?: File;
   // ── 보기 상태 ──
   /** 닫은 해석 판단 띠(종류 열쇠) — 다시 읽어도 그대로 둔다 */
   dismissedNotices: Set<string>;

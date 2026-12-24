@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 595차: 목표 모양을 3MF · OBJ로 고르거나 끌어 놓는 화면(src/app/target-ui.ts · app.ts dropTarget) — 단위의 처음 값 · 견줄 부품 · 깨진 파일 · 기다리는 동안 바뀌는 입력 · 다섯 언어.
+ * 595차: 목표 모양을 3MF · OBJ로 고르거나 끌어 놓는 화면(src/app/target-ui.ts · notices.ts dropTarget) — 단위의 처음 값 · 견줄 부품 · 깨진 파일 · 기다리는 동안 바뀌는 입력 · 다섯 언어.
  * 읽기와 셈의 답은 tests/target595.test.ts · obj595.test.ts가, 고른 면은 target-ui591.test.ts가, 아래에서 깎는 프로그램의 값은 target-ui592.test.ts가 본다
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -367,21 +367,13 @@ describe('595차 3MF · OBJ를 목표 모양으로', () => {
     expect([bad.join('\n'), seen]).toEqual(['', 20]);
   }, 20_000);
 
-  it('연 프로그램이 있을 때 놓은 STL · 3MF · OBJ 하나는 견주고, 없거나 여럿이거나 판재면 전처럼 연다', async () => {
+  // 프로그램과 함께 놓은 것 · 연 프로그램이 없는 것 · 여럿을 놓은 것은 tests/app/target-ui596.test.ts
+  it('연 프로그램이 있을 때 놓은 3MF 하나는 곧바로 견준다', async () => {
     const app = await openDoc();
     app.togglePanel(false);
     drop(fileOf('part.3MF', inch));
     expect(await until(() => says() === SAME)).toBe(true);
     expect([app.state().docName, $('.panel-body')!.textContent!.includes('part.3MF')]).toEqual(['top.h', true]);
-    const opened = vi.spyOn(app, 'openFile').mockResolvedValue(false);
-    const many = vi.spyOn(app, 'openFiles').mockResolvedValue(false);
-    drop(fileOf('other.h', bytes(TOP)));
-    drop(fileOf('a.stl', binary(PART)), fileOf('b.h', bytes(TOP)));
-    expect([opened.mock.calls.length, many.mock.calls.length, says()]).toEqual([1, 1, SAME]);
-    const none = start();
-    const open = vi.spyOn(none, 'openFile').mockResolvedValue(false);
-    drop(fileOf('part.obj', bytes(obj(PART))));
-    expect(open.mock.calls.map(([f]) => (f as File).name)).toEqual(['part.obj']);
   });
 
   it('다섯 언어의 화면에 한국어가 남지 않는다: 부품 이름 · 단위 · 알림과 깨진 파일의 까닭', async () => {

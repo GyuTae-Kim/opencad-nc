@@ -450,12 +450,36 @@ export interface NcProgram {
   faces?: NcFaces;
   /** 585차: 차례로 돌리는 프로그램들을 이었으면(chain.ts) 둘째 프로그램부터 저마다의 첫 이동 번호 */
   seams?: number[];
+  /** 596차: 한 글에 이어 적은 두 물림을 나눌 만한 자리(하나라도 있을 때만) */
+  breaks?: NcBreaks;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
   warnings: string[];
   /** 같은 경고를 줄 번호와 따로(화면이 누르면 그 줄로 가게) — warnings와 같은 차례 */
   warningItems?: NcWarningItem[];
+}
+
+/** 멈춤(M0 · M1 · STOP · #3006) · 작업 좌표계가 바뀜 · 차례로 이은 다음 프로그램(NcBreaks.at의 첫 칸) */
+export const BREAK_STOP = 0;
+export const BREAK_WCS = 1;
+export const BREAK_PROGRAM = 2;
+/** NcBreaks.at · base의 한 줄에 든 수 */
+export const BREAK_ROW = 5;
+
+/** 596차: 나눌 만한 자리. 해석기는 자리만 적고 뒤집어 물렸다고 보지 않는다 — 고르는 것은 사용자다(app/split.ts) */
+export interface NcBreaks {
+  /**
+   * 실행한 차례대로 [종류 BREAK_*, 줄, 그 뒤의 첫 이동 번호, 주 프로그램에서 부른 줄(주 프로그램 안이면 -1), 그 뒤로 X · Y · Z를 모두 적은 다음의 첫 이동(다 적지 않았으면 -1)].
+   * 부프로그램이나 고리 안의 멈춤은 지날 때마다 하나다
+   */
+  at: number[];
+  /** 고른 작업 좌표계의 원점이나 단위가 바뀐 때마다 [그 뒤의 첫 이동 번호, 원점의 화면 좌표 xyz, 단위(0 mm · 1 inch)]. 첫 줄 앞은 0, 0, 0과 문서의 단위다. 원점은 아는 만큼만(G92 · G52는 넣지 않음) */
+  base: number[];
+  /** 주 프로그램이 끝난(M30 · M2 · %) 뒤에 남은, 저마다 끝나는 프로그램이 시작하는 줄 */
+  next: number[];
+  /** 공작물을 두 번 적었거나 이동 뒤에 적었을 때만(Heidenhain BLK FORM) 적은 차례대로 [그 뒤의 첫 이동 번호, 최소 xyz, 최대 xyz] */
+  stock?: number[];
 }
 
 /** 578차: 공구 방향이 바뀐 블록마다 하나(이동 차례). 첫 칸은 프로그램 처음의 방향(똑바로)이고, 벡터 앞에서 A·B를 0도 밖으로 돌린 자리도 적는다 */

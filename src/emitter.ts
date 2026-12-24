@@ -9,6 +9,7 @@
 import type { Box3 } from 'opencad-viewer3d/types';
 import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, toFrame, ZERO3, type Affine } from './affine';
 import {
+  BREAK_ROW,
   FLAG_COMP_LEFT,
   FLAG_COMP_RIGHT,
   FLAG_COOLANT,
@@ -33,6 +34,7 @@ import {
   arcLength,
   toolInfoFromComment,
   type NcBentArcs,
+  type NcBreaks,
   type NcCompRun,
   type NcDialect,
   type NcMachineOptions,
@@ -714,6 +716,41 @@ export class NcEmitter {
     }
     this.maxMoves = maxMoves ?? 8_000_000;
     this.mb = new MoveBuilder(this.pos, 1024, this.maxMoves);
+  }
+
+  // ── 나눌 만한 자리(596차 — model.ts NcBreaks) ──
+  protected readonly breaks: NcBreaks = { at: [], base: [], next: [] };
+  /** 마지막 자리 뒤로 아직 적지 않은 축의 비트 */
+  private ungiven = 0;
+
+  /** 주 프로그램에서 지금 도는 부프로그램을 부른 줄(주 프로그램 안이면 -1) */
+  protected callLine(): number {
+    return -1;
+  }
+
+  /** 멈췄거나 작업 좌표계가 바뀌었다 */
+  protected noteBreak(kind: number, line: number): void {
+    this.breaks.at.push(kind, line, this.mb.count, this.callLine(), -1);
+    this.ungiven = 7;
+  }
+
+  /** 이 블록에 적은 축(비트)의 자리를 안다(그 이동을 넣은 뒤에 부른다) */
+  protected give(bits: number): void {
+    this.known |= bits;
+    if (!this.ungiven) return;
+    this.ungiven &= ~bits;
+    const { at } = this.breaks;
+    if (!this.ungiven) for (let k = at.length - 1; k > 0 && at[k]! < 0; k -= BREAK_ROW) at[k] = this.mb.count;
+  }
+
+  /** 고른 작업 좌표계의 원점이 놓인 자리와 지금 단위 */
+  protected noteBase(origin: readonly number[], inch: boolean): void {
+    const { base } = this.breaks;
+    const now = [...origin, inch ? 1 : 0];
+    const was = base.length ? base.slice(-4) : [0, 0, 0, this.displayInch ? 1 : 0];
+    if (was.every((v, k) => v === now[k])) return;
+    if (base.length && base[base.length - BREAK_ROW] === this.mb.count) base.length -= BREAK_ROW;
+    base.push(this.mb.count, now[0]!, now[1]!, now[2]!, now[3]!);
   }
 
   /** 585차: 앞 프로그램이 끝난 자리에서 이어 간다(해석기 생성자의 끝에서 부른다) */
@@ -2487,9 +2524,19 @@ export class NcEmitter {
     if (rpm > 0) this.speed = speed;
   }
 
+  /** 공구를 적은 주석의 단위: 이 프로그램의 단위다(차례로 이은 프로그램은 문서의 단위와 다를 수 있다). 정하지 않았으면 문서의 단위 */
+  protected noteInch: boolean | null = null;
+
+  /** 공구 주석의 지름(문서의 단위로)과 이름 */
+  private toolNote(text: string): ReturnType<typeof toolInfoFromComment> {
+    const inch = this.noteInch ?? this.displayInch;
+    const info = toolInfoFromComment(text, inch ? 'inch' : 'mm');
+    if (inch !== this.displayInch && info.diameter !== undefined) info.diameter = inch ? info.diameter * 25.4 : info.diameter / 25.4;
+    return info;
+  }
+
   protected addToolInfo(n: number, text: string): void {
-    const info = toolInfoFromComment(text, this.displayInch ? 'inch' : 'mm');
-    this.setToolInfo(n, info);
+    this.setToolInfo(n, this.toolNote(text));
   }
 
   /**
@@ -2498,7 +2545,7 @@ export class NcEmitter {
    */
   private others(c: { text: string; tool?: number }, t: number): boolean {
     if (c.tool === undefined || c.tool === t) return false;
-    const { diameter } = toolInfoFromComment(c.text, this.displayInch ? 'inch' : 'mm');
+    const { diameter } = this.toolNote(c.text);
     return diameter !== undefined && diameter !== c.tool;
   }
 
@@ -2825,6 +2872,7 @@ export class NcEmitter {
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
     const faces = this.faceLog?.finish(moves.count);
     if (faces) prog.faces = faces;
+    if (this.breaks.at.length || this.breaks.base.length || this.breaks.next.length) prog.breaks = this.breaks;
     if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();

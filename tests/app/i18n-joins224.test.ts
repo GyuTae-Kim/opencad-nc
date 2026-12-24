@@ -98,6 +98,7 @@ const PIECES: Row[] = [
   // 591차: 목표 모양과 소재의 범위(축 · 수 · 단위 — 옮길 글 없음)
   ['src/app/target-ui.ts', "${fmtNum(b.max[a]!)}`).join(' · ')} ${u}`", 1, '뺌 — 「X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm」(글자와 수뿐)'],
   // 595차: 3MF · OBJ의 부품 고르기
+  ['src/app/target-ui.ts', "[i ? ' · ' : '', mixSpan(m)]", 1, '둠 — 596차 나눌 자리의 줄(줄 이름 · 그 줄의 글 · 공구 — 마디마다 따로 옮겨, 줄 이름의 틀이 프로그램 글까지 잡지 않게)'],
   ['src/app/target-ui.ts', "mixText([`부품 ${fmtInt(k + 1)}`, ' · ', fileText(q.name)])", 1, '둠 — 「부품 N · 이름」(「가공 N · 이름」 꼴)'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
@@ -108,6 +109,7 @@ const BETWEENS: Row[] = [
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 592차: 아래에서 깎는 프로그램을 읽지 못함
+  ['src/app/shape-setup.ts', '${lineAtLabel({ job: null }, w.line)}: ${w.text}', 1, '둠 — 596차 「N번 줄: 까닭」(해석 경고 꼴)'],
   ['src/app/target-ui.ts', '${fileText(s.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
   ['src/app/compare-set.ts', 'mix`${rowName(r)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴, 583차: 옮긴 파일은 「앞 → 뒤: 까닭」)'],
@@ -198,7 +200,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 38줄·두 보간 사이 48줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 39줄·두 보간 사이 49줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -221,7 +223,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 591차: 조각 글 36 → 37(target-ui.ts 두 범위)
     // 595차: 조각 글 37 → 38(target-ui.ts 부품 고르기)
     // 592차: 두 보간 사이 47 → 48(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([38, 48]);
+    // 596차: 조각 글 38 → 39(target-ui.ts 나눌 자리의 줄), 두 보간 사이 48 → 49(shape-setup.ts 다음 프로그램의 경고)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([39, 49]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

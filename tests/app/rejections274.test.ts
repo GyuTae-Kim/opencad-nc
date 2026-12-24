@@ -358,8 +358,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 491차: 저장 공간이 차서 오래된 최근 문서를 지운 뒤 목록 다시 그리기(recent.onFreed) 하나 더 — renderRecent는 list가 잡아 거절 없음(303차 꼴)
       'app.ts this.renderRecent': 5,
       'app.ts this.addFiles': 1,
-      'app.ts this.openFiles': 2,
-      'app.ts this.openFile': 2,
+      // 596차: 한 개를 고르거나 놓아도 openFiles로(목표 모양인지 그 안에서 가른다 — 한 개면 그 안에서 openFile, 둘 다 안을 try로 다 잡아 거절 없음) 2 → 3, openFile 2 → 0, 앱으로 연 파일의 (files.length 1 → 0
+      'app.ts this.openFiles': 3,
       'app.ts this.openSample': 2,
       'app.ts this.savePng': 2,
       'app.ts this.startFromUrl': 1,
@@ -376,7 +376,6 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts this.ensureMeasureTools': 1,
       'app.ts this.reparse': 1,
       'app.ts registerServiceWorker': 1,
-      'app.ts (files.length': 1,
       'app.ts (await': 2,
       'app.ts loadViewerUi': 1,
       // 유입 ④-1: 「주소로 열기」 상자 조각 받기(.catch가 실패 알림 — 단축키 창과 같은 꼴) 1 → 2
@@ -385,8 +384,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 583차: 놓은 폴더 열기 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, dropFolders는 안을 try로 다 잡아 알림 — 거절 없음) 4 → 5
       'app.ts import': 5,
       'app.ts m.dropFolders': 1,
-      // 595차: 놓은 목표 모양 파일 — 정보 탭 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, startTarget은 기다림 없음)
-      'app.ts loadPanelInfo': 1,
+      // 595차(596차에 app.ts에서 옮김): 놓은 목표 모양 파일 — 정보 탭 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, startTarget은 기다림 없음)
+      'notices.ts loadPanelInfo': 1,
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)
       'app.ts this.openUrl': 1,
       'app.ts Promise.resolve': 1,
@@ -409,7 +408,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 591차: 목표 모양과 견주기 — begin은 위와 같은 함수, 놓는 자리를 고친 뒤와 읽는 동안 면이 바뀐 뒤도(거절 없음). shape-setup.ts의 것은 배열에 넣은 수를 버리는 줄(약속 아님)
       // 592차: 아래에서 깎는 프로그램을 다 읽은 뒤(resume) 2 → 3. 그 파일 읽기(open)는 읽기·풀기를 try로 다 잡아 그 묶음의 줄로 알리고 뒤는 기다림 없는 그리기(거절 없음)
       'target-ui.ts this.begin': 3,
-      'target-ui.ts this.open': 1,
+      // 596차: 나눌 자리를 고른 것도 같은 open(다시 읽기의 거절도 그 안의 try가 잡음) 1 → 2
+      'target-ui.ts this.open': 2,
       'target-ui.ts this.shape.begin': 1,
       'shape-setup.ts out.doubts.push': 1,
       'doc-late.ts d.compare?.start': 1,

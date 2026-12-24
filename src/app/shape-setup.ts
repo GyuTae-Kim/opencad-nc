@@ -28,7 +28,7 @@ import type { StlLook, TargetUnit } from '../sim/target';
 import { SIM_BLOCK_TEXT, autoLongCells, defaultStock, hasCutMoves, longCellsFor, panelBlocker, panelToolRows, simBlocker, simToolRows, sweepArea, usedTools, type SimBlock, type SimBox } from '../sim/setup';
 import { prepareTool, toolHintsFromSource, type SimTool, type SimToolRow, type SimToolTable } from '../sim/tool';
 import { sourceLine, sourceText } from '../text';
-import { sceneFeatures, toolLabel, unitLabel, type NcDoc } from './doc';
+import { lineAtLabel, sceneFeatures, toolLabel, unitLabel, type NcDoc } from './doc';
 import { faceKey, faceName, faceStock, manyWcs } from './faces';
 import { fileList, fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
@@ -271,6 +271,8 @@ export function flipped(p: Pose): Pose {
 
 /** 591차: 목표 모양(STL)을 놓는 값 */
 export interface GoalPlace {
+  /** 596차: 위에서 깎는 쪽이 문서 전부가 아니라 앞부분이면 그것 */
+  first?: ShapeDoc | null;
   /** 목표 모양 파일의 단위 */
   unit: TargetUnit;
   /** 세우는 방향(없으면 STL의 +Z가 위) */
@@ -280,7 +282,7 @@ export interface GoalPlace {
   /** 허용치(문서 단위) */
   tol: number;
   /** 592차: 아래에서 깎는 프로그램과, 그 프로그램의 좌표에서 STL을 놓는 값(그 문서의 단위) */
-  second?: { doc: ShapeDoc; pose: Pose; shift: readonly number[] } | null;
+  second?: { doc: ShapeDoc; pose: Pose; shift: readonly number[]; /** 596차: 이 파일에 든 다음 프로그램 */ here?: boolean } | null;
 }
 
 /** 놓은 STL의 상자와 견줄 소재(고른 면의 좌표, 문서 단위) */
@@ -545,8 +547,13 @@ function ncSetup(docs: readonly MillDoc[], o: ShapeOptions, goal?: GoalIn): Shap
   }
   // 더한 프로그램의 알림은 다른 데서 볼 수 없다
   if (below) {
-    const lines = new Set(b!.nc.warnItems.flatMap((w) => (TIME_NOTE.test(w.text) ? [] : w.lines))).size;
-    if (lines) doubt([null, [`그리지 않거나 어림한 줄이 ${fmtInt(lines)}개 있습니다. 그 파일을 열면 줄마다 볼 수 있습니다.`]]);
+    const items = b!.nc.warnItems.filter((w) => w.lines.length && !TIME_NOTE.test(w.text));
+    const lines = new Set(items.flatMap((w) => w.lines)).size;
+    // 596차: 같은 파일의 다음 프로그램이면 열어 볼 파일이 따로 없다
+    if (goal!.second!.here) {
+      for (const w of items.slice(0, 5)) doubt([null, mix`${lineAtLabel({ job: null }, w.line)}: ${w.text}`]);
+      if (items.length > 5) doubt([null, [`그리지 않거나 어림한 줄이 모두 ${fmtInt(lines)}개입니다.`]]);
+    } else if (lines) doubt([null, [`그리지 않거나 어림한 줄이 ${fmtInt(lines)}개 있습니다. 그 파일을 열면 줄마다 볼 수 있습니다.`]]);
   }
   doubt(sides.map((s) => s.skip && [`고른 면 밖에서 깎거나 방향을 모르는 절삭 ${fmtInt(s.skip.count)}개는 견주지 않았습니다.`]));
   doubt(looks.map((l) => (l.lost ? [`자리를 몰라 깎지 않은 이동 ${fmtInt(l.lost)}개`] : null)));

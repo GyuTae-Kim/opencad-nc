@@ -1414,9 +1414,9 @@ describe('해석 판단 띠', () => {
       const fits = lines.every((l) => l.reduce((a, it) => a + sizes.get(it)!, 0) + gap * (l.length - 1) <= inner + 1e-9);
       return { text: sizes.get(items[0]!)!, x: sizes.get(items[2]!)!, lines: lines.length, fits };
     };
-    // 동작 버튼 글 일곱(notices.ts noticeViews — 216차에 doc.ts에서 판단 띠 조각으로 옮김)과 판단 글 둘: 이 띠의 선반 판단(긴 글)·Siemens 판별(짧은 글 — 그래도 8em의 두 배 넘음)
+    // 동작 버튼 글 여덟(596차 「견주기」 — 함께 놓은 목표 모양. notices.ts noticeViews — 216차에 doc.ts에서 판단 띠 조각으로 옮김)과 판단 글 둘: 이 띠의 선반 판단(긴 글)·Siemens 판별(짧은 글 — 그래도 8em의 두 배 넘음)
     const labels = [...readFileSync(join(ROOT, 'src/app/notices.ts'), 'utf8').matchAll(/action: \{ label: '([^']+)'/g)].map((m) => m[1]!);
-    expect(labels).toEqual(['작업 파일', '밀링으로 읽기', '선반으로 읽기', '최소 단위로 읽기', 'G-code 형식 바꾸기', '체계 바꾸기', '파일 더하기']);
+    expect(labels).toEqual(['견주기', '작업 파일', '밀링으로 읽기', '선반으로 읽기', '최소 단위로 읽기', 'G-code 형식 바꾸기', '체계 바꾸기', '파일 더하기']);
     const notes = [text!.textContent!, 'Siemens Sinumerik 프로그램으로 읽었습니다(판별).'];
     const least = 8 * em;
     const bad: string[] = [];

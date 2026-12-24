@@ -127,6 +127,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
   ['src/app/target-ui.ts', "type: 'number', step: 'any', class: 'num-input stl-move'", 1, '#5 고침 꼴 — 591차 목표 모양을 옮길 값 셋(정보 탭 좌표 칸과 같은 받는 꼴·범위 글, 빈칸은 0)'],
+  ['src/app/target-ui.ts', "h('input', { type: 'number', min: '1', step: '1', class: 'num-input', id, value })", 1, '#5 고침 꼴 — 596차 나눌 줄 번호와 몇 번째 지날 때(받는 꼴·범위 글, 그 뒤에 이동이 없는 줄도 칸 옆의 글로, 빈칸은 아무 일 없음)'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#4 고침 — 선반 노즈 R'],
   // 유입 ④-1: 「주소로 열기」 주소 칸 — 받지 않는 주소(빈 값·깨진 주소·http 다른 사이트·사용자 이름 든 주소)는 칸 밑 오류 글(role=alert)·aria-invalid·aria-describedby, 상자 그대로(openurl-share A4)

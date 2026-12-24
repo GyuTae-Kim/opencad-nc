@@ -9,7 +9,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcBentArcs, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
+import type { NcBentArcs, NcBreaks, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
 import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
@@ -44,6 +44,8 @@ export interface NcOpenOptions {
   machine?: NcMachineOptions;
   /** 여러 파일을 한 작업으로 열 때 주 프로그램 파일 이름(없으면 해석기가 고른다) */
   jobMain?: string;
+  /** 596차: 한 파일에 든 다음 프로그램이 시작하는 줄(NcBreaks.next) — 앞 프로그램이 끝난 상태에서 그 프로그램만 읽는다(G-code) */
+  from?: number;
 }
 
 /** 여러 파일 작업: 주 프로그램, 이은 차례(주 프로그램 먼저), 파일마다 이은 글에서 시작하는 줄(0부터 — 둘째부터는 표지 줄), 잇지 않은 파일(형식이 다르거나 NC가 아님) */
@@ -107,6 +109,8 @@ export interface NcPayload {
   turns?: Float64Array;
   /** 차례로 이은 프로그램이면 둘째부터의 첫 이동(model.ts NcProgram.seams) */
   seams?: number[];
+  /** 두 물림을 나눌 만한 자리(model.ts NcProgram.breaks) */
+  breaks?: NcBreaks;
   /** 공구 방향 벡터가 있을 때만(model.ts NcProgram.dirs) */
   dirs?: NcDirs;
   /** 똑바로 서지 않은 이동이 있을 때만(model.ts NcProgram.faces) */

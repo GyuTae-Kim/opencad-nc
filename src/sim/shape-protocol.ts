@@ -29,7 +29,8 @@ export interface StlAsk {
 }
 
 /** mesh = 칠한 소재(다른 곳이 없으면 null), why = 읽거나 견주지 못한 까닭의 글 */
-export type ShapeReply = { type: 'stl'; look: StlLook } | { type: 'progress'; done: number } | { type: 'done'; result: ShapeResult; mesh: ShapeMesh | null } | { type: 'failed'; why: string };
+export type ShapeDone = { type: 'done'; result: ShapeResult; mesh: ShapeMesh | null };
+export type ShapeReply = { type: 'stl'; look: StlLook } | { type: 'progress'; done: number } | ShapeDone | { type: 'failed'; why: string };
 
 /** 요청 하나씩: 파일이면 읽어 두고, 견주기면 끝까지. 답을 보낸다(거절된 약속은 부르는 쪽의 onerror로 가지 않아 실패도 답으로 보낸다) */
 export function shapeJob(send: (m: ShapeReply) => void): (ask: ShapeInput | StlAsk) => Promise<void> {

@@ -186,6 +186,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/compare-ui.ts', "'aria-label': label, html: icon(ic)", 1, '이전·다음 차이 단추(그림만)'],
   ['src/app/compare-ui.ts', "class: 'cmp-nav', role: 'group'", 1, '차이 오가기 단추 무리(누를 칸 아님)'],
   ['src/app/compare-ui.ts', "class: 'cmp-lines', 'aria-label'", 1, '두 프로그램의 줄 목록(누를 칸 아님)'],
+  ['src/app/target-ui.ts', "id: 'split-spots', 'aria-label': '나눌 자리'", 1, '596차 나눌 자리의 목록(누를 칸 아님 — 줄마다의 단추는 보이는 글이 이름)'],
   ['src/app/shape-ui.ts', "h('ul', { class: 'warn-list', 'aria-label': label })", 1, '590차 깎은 모양이 다른 곳의 목록(누를 칸 아님)'],
   ['src/app/panel-info.ts', "const eye = h('button'", 1, '공구 표 눈(그림만)'],
   ['src/app/panel-info.ts', "class: 'linkish', type: 'button', title: '가장 깊은 절삭 줄로'", 1, '공구 표 Z 최저(302차 — 이름 = 보이는 수 + 공구 칸 글, 수가 앞; 이 시험 걸음 밖 공구 탭 — names302가 셈)'],

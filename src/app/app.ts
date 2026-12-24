@@ -464,8 +464,7 @@ export class NcViewerApp implements PanelHost {
       this.fileInput.value = '';
       if (!files.length) return;
       if (add && this.doc?.nc) void this.addFiles(files);
-      else if (files.length > 1) void this.openFiles(files);
-      else void this.openFile(files[0]!);
+      else void this.openFiles(files);
     });
 
     // ── 제목 막대 ──
@@ -1243,6 +1242,9 @@ export class NcViewerApp implements PanelHost {
    * 나머지 파일을 잇고, M98·G65 P·CALL PGM·Siemens 이름 부르기를 함께 연 파일에서 찾는다. 최근 문서에는 이은 글을 둔다
    */
   async openFiles(files: File[]): Promise<boolean> {
+    // 595차: 목표 모양 파일은 여는 형식이 아니라 연 프로그램과 견줄 것이다
+    const goals = files.filter((f) => /\.(stl|3mf|obj)$/i.test(f.name));
+    if (goals.length) return this.openGoals(goals, files.filter((f) => !goals.includes(f)));
     if (files.length === 1) return this.openFile(files[0]!);
     const attempt = beginOpen('local', files[0]!.name.split('.').pop() ?? 'other');
     // 239차: 읽는 사이(덮개 없음) 다른 열기가 시작했거나 Esc로 멈췄으면 버린다(openRecent 꼴) — 늦게 끝난 읽기가 새 열기를 버리고 이 작업을 열었다
@@ -1269,6 +1271,15 @@ export class NcViewerApp implements PanelHost {
     );
     if (opened) this.rememberDoc(ok.map((f) => f.file));
     return opened;
+  }
+
+  /** 596차: 목표 모양(goals)과 함께 놓은 프로그램(rest). 프로그램을 열고 견줄지 띠로 묻는다. 목표 모양만 놓았으면 연 문서와 곧바로 견준다 */
+  private async openGoals(goals: File[], rest: File[]): Promise<boolean> {
+    if (rest.length && !(await this.openFiles(rest))) return false;
+    const d = this.doc;
+    if (d?.nc) docLate().takeGoals(this, d, goals, !!rest.length);
+    else this.showError(mix`${fileList(goals.map((f) => f.name))}: 목표 모양 파일입니다. 이 모양을 깎는 G-code나 Heidenhain 프로그램을 먼저 열거나 함께 놓으십시오.`);
+    return !!d?.nc;
   }
 
   /** 열린 작업(또는 파일 하나)에 파일을 더해 다시 잇는다 — 주 프로그램은 그대로, 같은 이름은 새 파일로 바꾼다 */
@@ -1922,10 +1933,10 @@ export class NcViewerApp implements PanelHost {
     } catch {
       /* 위 — 오프라인·새 판 알림 없이 */
     }
-    consumeLaunchFiles((files) => void (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)));
+    consumeLaunchFiles((files) => void this.openFiles(files));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다.
     // 291차: 크기로 거절하지 않는다(2026-11-02 — 독립 앱의 파일 열기처럼, 메모리 부족은 열기 오류 글). 전에는 site-kit 기본 1 GiB를 넘으면 부모에게 too-large만 가고 틀은 아무 일 없었다
-    acceptEmbeddedFiles((files) => (files.length > 1 ? this.openFiles(files) : this.openFile(files[0]!)), { accept: EMBED_ACCEPT, maxBytes: Infinity });
+    acceptEmbeddedFiles((files) => this.openFiles(files), { accept: EMBED_ACCEPT, maxBytes: Infinity });
     // 공유 받기(?recent=·?share=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게).
     // 290차: 빈 값('')도 있는 것 — 조용히 넘기지 않고 「찾지 못했습니다」·받기 실패 글로 알린다
     const once = parseOnceParams(location.search);
@@ -1982,7 +1993,7 @@ export class NcViewerApp implements PanelHost {
       this.showError(r.kind === 'missing' ? '공유한 파일을 이 브라우저에서 찾지 못했습니다. 열기로 직접 여십시오.' : '공유한 파일을 읽지 못했습니다. 열기로 직접 여십시오.');
       return false;
     }
-    return r.files.length > 1 ? this.openFiles(r.files) : this.openFile(r.files[0]!);
+    return this.openFiles(r.files);
   }
 
   /** 읽기(받기·해석)를 멈춘다: 워커를 끝내고 앞 문서는 그대로 둔다 */
@@ -2190,29 +2201,8 @@ export class NcViewerApp implements PanelHost {
         return;
       }
       // 여러 파일은 한 작업(주 프로그램 + 부프로그램 파일)으로
-      if (files.length > 1) void this.openFiles(files);
-      // 595차: 목표 모양 파일은 여는 형식이 아니라 연 프로그램과 견줄 것이다
-      else if (this.doc?.nc && /\.(stl|3mf|obj)$/i.test(files[0]!.name)) this.dropTarget(files[0]!);
-      else void this.openFile(files[0]!);
+      void this.openFiles(files);
     });
-  }
-
-  /** 595차: 놓은 목표 모양과 견준다(정보 탭의 단추와 같은 길) */
-  private dropTarget(f: File): void {
-    const d = this.doc;
-    if (!d) return;
-    void loadPanelInfo().then(
-      (m) => {
-        // 받는 동안 다른 파일을 열었다
-        if (this.doc !== d) return;
-        this.togglePanel(true);
-        m.startTarget(this.panel, d, f);
-      },
-      (e: unknown) => {
-        console.error(e);
-        loadFailed('견주기', () => this.dropTarget(f));
-      },
-    );
   }
 
   /** 583차: 놓은 폴더를 열거나 두 폴더를 견준다(folder.ts — 놓을 때 받는 조각) */

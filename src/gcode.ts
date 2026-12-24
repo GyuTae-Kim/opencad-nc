@@ -24,6 +24,8 @@ import { arcPoints } from './bounds';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
+  BREAK_STOP,
+  BREAK_WCS,
   FLAG_CYCLE,
   FLAG_MACHINE,
   JOB_FILE_MARK,
@@ -51,6 +53,8 @@ import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcS
 export interface GcodeOptions {
   /** 585차: 차례로 돌리는 프로그램 가운데 하나(chain.ts) — 판별할 글과 앞 프로그램이 끝난 상태 */
   carry?: NcCarry;
+  /** 596차: 이 줄에서 시작하는 프로그램을 읽는다(NcBreaks.next의 줄). 앞 프로그램을 먼저 읽어 그 끝을 이어받는다(index.ts parseNcFile) */
+  from?: number;
   /** 프로그램 이름(보통 파일 이름) */
   name?: string;
   /** 방언(기본 'auto' — 글에서 판별) */
@@ -1263,12 +1267,12 @@ export function jobFileLines(src: NcSource, mark = JOB_FILE_MARK): Map<number, s
 }
 
 /** 앞쪽 줄에서 처음 나오는 G20/G21(Fanuc 선반 C 체계는 G70/G71)로 표시 단위를 정한다(true = inch) */
-function prescanUnits(src: NcSource, systemC = false): boolean | undefined {
+function prescanUnits(src: NcSource, systemC = false, from = 0): boolean | undefined {
   const b = new Block();
-  const n = Math.min(src.lineCount, 5000);
+  const n = Math.min(src.lineCount, from + 5000);
   const inch = systemC ? 700 : 200;
   const mm = systemC ? 710 : 210;
-  for (let i = 0; i < n; i++) {
+  for (let i = from; i < n; i++) {
     b.reset();
     const [s, e] = lineRange(src, i);
     if (!parseFast(src.bytes, s, e, b, () => {})) continue;
@@ -1645,13 +1649,14 @@ export class Runner extends NcEmitter {
     if (opts.turns) this.turnLog = [];
     // C 체계 선반은 G70/G71이 inch/mm(G20/G21은 단순 사이클)
     const unitsC = dialect === 'siemens' || this.latheSys === 'C';
-    const pre = dialect === 'siemens' ? prescanSiemensUnits(src) : prescanUnits(src, this.latheSys === 'C');
+    const pre = dialect === 'siemens' ? prescanSiemensUnits(src) : prescanUnits(src, this.latheSys === 'C', opts.from);
     // 585차: 이어 돌리는 프로그램은 첫 프로그램의 단위로 그리고, 단위 코드가 없으면 앞 프로그램이 끝난 단위 그대로다
     const was = opts.carry?.end;
     this.displayInch = was?.inch ?? pre ?? opts.units === 'inch';
     if (pre === undefined && src.lineCount > 0 && !was)
       this.w.add(unitsC ? `단위 코드(G70/G71)가 없어 ${this.displayInch ? 'inch' : 'mm'}로 봄` : `단위 코드(G20/G21)가 없어 ${this.displayInch ? 'inch' : 'mm'}로 봄`);
     this.blockInch = was ? (pre ?? (was.more as GcodeEnd).blockInch) : this.displayInch;
+    this.noteInch = this.blockInch;
     this.updateScale();
     this.tol = this.displayInch ? 0.0001 : 0.002;
     this.rapidFeed = this.displayInch ? 400 : 10000;
@@ -1684,6 +1689,13 @@ export class Runner extends NcEmitter {
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
     if (was) this.resume(was);
+    if (opts.from) {
+      // 뒤집어 물렸으면 앞 프로그램이 끝난 자리는 공작물에서 본 자리가 아니고, 기준 좌표계도 이 프로그램이 처음 고르는 것이다
+      this.pc = opts.from;
+      this.known = 0;
+      this.baseWcs = -1;
+      this.updateOff();
+    }
   }
 
   /** 585차: 프로그램이 끝나도 컨트롤러의 표에 남는 것(작업 원점·공구 보정·공통 변수) */
@@ -1898,6 +1910,8 @@ export class Runner extends NcEmitter {
     return this.globals.get(ref);
   }
   protected setVar(ref: GVarRef, v: number | undefined): void {
+    // 596차: #3006 = n(글)은 글을 보이고 멈춘다
+    if (ref === 3006 && this.fanucRounding) this.noteBreak(BREAK_STOP, this.pc - 1);
     // 569차: #3000 = n(글)은 알람으로 멈춘다(MachMotion 「Generates alarm. Gcode will be stop」 — Fanuc·Haas 매크로) — 전에는 말없이 지나갔다. 앱이 모르는 값 때문에 온 자리일 수 있어 그리기는 잇는다
     if (ref === 3000 && v && this.fanucRounding) this.w.add('#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림', this.pc - 1);
     // 54차: 변수 대입은 고리 상태를 바꾼다(repeatStop)
@@ -1994,16 +2008,23 @@ export class Runner extends NcEmitter {
     this.axScale[0] = this.scale * this.xMul;
     this.axScale[1] = this.scale;
     this.axScale[2] = this.scale;
+    this.noteBase(this.origin, this.blockInch);
   }
+  /** 596차: 고른 작업 좌표계의 원점이 놓인 화면 좌표 */
+  private origin: readonly number[] = ZERO3;
   protected updateOff(): void {
     // 523차: 값을 모르는 좌표계는 기준과 같은 원점(selectWcs 알림 글 그대로) — 전에는 0으로 봐, 기준 값만 적힌 프로그램이 그 값만큼 거꾸로 옮겨졌다.
     // 557차: 축마다 — 적지 않은 축은 기준과 같은 원점, 모르는 값에서 잰 축은 기준 값을 알아도 잰 몫만큼만(G54를 모두 적고 G55는 X만 적은 글이 Y·Z까지 G54 값만큼 옮겨졌다)
     const w = this.wcs === this.baseIdx() ? undefined : this.wcsOff.get(this.wcs);
+    const at = [0, 0, 0];
     for (let a = 0; a < 3; a++) {
       const v = w?.[a] ?? NaN;
       const shift = Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
       this.off[a] = shift + this.g92[a]! + this.g52[a]!;
+      at[a] = shift;
     }
+    this.origin = at;
+    this.noteBase(at, this.blockInch);
     // 570차: 돌린 작업 좌표계(LinuxCNC G10 L2 R)에서 G92·G52는 돌린 축을 따른다(설명서 「When programming a coordinate system with R, any G52 or G92 will be applied after the rotation」).
     // 전에는 돌리지 않은 축으로 옮겨 `G10 L2 P1 R90` 뒤 `G52 X10`이 Y가 아니라 X로 갔다
     const wr = this.wcsRot.get(this.wcs);
@@ -3066,7 +3087,7 @@ export class Runner extends NcEmitter {
     if (oneShot && axisGiven) {
       const t = this.targets(blk, false);
       this.emit(MOVE_RAPID, t[0]!, t[1]!, t[2]!, line);
-      this.known |= (blk.has[LX] ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] ? 4 : 0);
+      this.give((blk.has[LX] ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] ? 4 : 0));
       this.finishAng();
       return this.endBlock(blk, line);
     }
@@ -3144,7 +3165,7 @@ export class Runner extends NcEmitter {
       }
       if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label, undefined, false, corner.alt);
       else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
-      this.known |= (blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0);
+      this.give((blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0));
     } else if ((motionG === 20 || motionG === 30) && (blk.has[LI] || blk.has[LJ] || blk.has[LK])) {
       // 끝점 없이 IJK만: 제자리 완전한 원
       this.arc(blk, line, this.pos[0]!, this.pos[1]!, this.pos[2]!, true);
@@ -3356,6 +3377,8 @@ export class Runner extends NcEmitter {
         this.ended = true;
         return;
       }
+      // 596차: LinuxCNC의 M60은 팔레트를 바꾸고 멈춘다
+      if (m === 0 || m === 1 || (m === 60 && this.linuxcnc)) this.noteBreak(BREAK_STOP, line);
       if (m === 98) return this.m98(blk, line);
       // 530차: M198(외부 기억 장치의 부프로그램 부르기)도 같은 글·함께 연 파일의 O 번호를 M98처럼 부른다(못 찾으면 알림 — 전에는 알림 없이 건너뜀)
       if (m === 198) return this.m98(blk, line, true);
@@ -3392,13 +3415,20 @@ export class Runner extends NcEmitter {
     return this.dialect === 'linuxcnc' && idx > 5 ? `G59.${idx - 5}` : wcsName(idx);
   }
 
+  protected override callLine(): number {
+    return this.stack.length > 1 ? this.stack[1]!.ret - 1 : -1;
+  }
+
   protected selectWcs(idx: number, line: number): void {
     // 523차: 고르기 전에 자리를 잡은 좌표는 전원을 켠 그대로의 G54 좌표라 기준은 G54다(LinuxCNC 설명서 「Coordinate Systems」 — 변수 5220의 기본 1, 켜면 첫 좌표계가 기본).
     // 전에는 처음 고른 G55를 기준으로 봐, 두 값을 G10 L2로 적었어도 겹쳐 그렸다. Siemens는 켠 그대로가 G54라는 근거를 읽지 못해 전처럼 처음 고른 것이 기준
     if (this.baseWcs < 0) this.baseWcs = this.placed && this.dialect !== 'siemens' ? this.wcs : idx;
     if (idx !== this.wcs || this.baseWcs === idx) this.noteWcs(idx, line);
     const rotChanged = (this.wcsRot.get(this.wcs) ?? 0) !== (this.wcsRot.get(idx) ?? 0);
-    if (idx !== this.wcs) this.wcsTurned();
+    if (idx !== this.wcs) {
+      this.wcsTurned();
+      this.noteBreak(BREAK_WCS, line);
+    }
     this.wcs = idx;
     this.updateOff();
     if (rotChanged) this.rebuildXf();
@@ -3450,7 +3480,7 @@ export class Runner extends NcEmitter {
     if (own) {
       const t = to.map((v, a) => (own & (1 << a) ? v : this.pos[a]!));
       if (t.some((v, a) => v !== this.pos[a]) || (this.known & own) !== own) this.emit(kind, t[0]!, t[1]!, t[2]!, line, FLAG_MACHINE);
-      this.known |= own;
+      this.give(own);
     }
   }
 
@@ -6661,10 +6691,57 @@ export class Runner extends NcEmitter {
       this.w.add(`소수점 없는 큰 좌표가 많음(${this.intBig}개) — Fanuc 최소 입력 단위(0.001)로 쓴 프로그램이면 "소수점 없는 값 = 최소 단위"를 켜십시오`);
       this.notices.push({ kind: 'integer-units' });
     }
+    this.breaks.next = this.nextPrograms();
     const prog = this.build({ name: opts.name ?? (this.name || 'G-code'), format: 'gcode', dialect: this.dialect, blocks: Math.min(this.blocks, this.maxBlocks) });
     if (this.fanucLathe) prog.latheSystem = this.latheSys;
     if (opts.carry) opts.carry.end = this.leave();
     return prog;
+  }
+
+  /**
+   * 596차: 주 프로그램이 끝난 뒤에 남은 글에서 저마다 끝나는(M30 · M2가 있고 M99가 없는) 프로그램이 시작하는 줄. 컨트롤러는 그 프로그램을 따로 골라 돌린다.
+   * O 번호 줄과 % 줄에서 새로 시작하고, 번호가 없으면 끝난 다음의 첫 글이다. 이름으로 부르는 방언(Siemens)과 함께 연 파일은 보지 않는다
+   */
+  private nextPrograms(): number[] {
+    const out: number[] = [];
+    if (!this.ended || this.hitLimit || this.stack.length !== 1 || this.jobLines || this.dialect === 'siemens') return out;
+    const { bytes } = this.src;
+    let [from, ends, returns] = [-1, false, false];
+    const close = (): void => {
+      if (from >= 0 && ends && !returns) out.push(from);
+      [from, ends, returns] = [-1, false, false];
+    };
+    const digit = (i: number): boolean => bytes[i]! >= 48 && bytes[i]! <= 57;
+    for (let line = this.pc; line < this.src.lineCount; line++) {
+      const [s, e] = lineRange(this.src, line);
+      let i = s;
+      while (i < e && bytes[i]! <= 32) i++;
+      if (i === e) continue;
+      const head = bytes[i]!;
+      if (head === 37) {
+        close();
+        continue;
+      }
+      if ((head | 32) === 111 || head === 58) {
+        // LinuxCNC의 o-코드는 프로그램 번호가 아니라 부프로그램과 고리다
+        if (this.linuxcnc) returns = true;
+        else if (digit(i + 1)) close();
+      }
+      if (from < 0) from = line;
+      // 괄호와 세미콜론 주석 밖의 M 낱말
+      for (let depth = 0; i < e && bytes[i] !== 59; i++) {
+        const c = bytes[i]!;
+        if (c === 40) depth++;
+        else if (c === 41) depth--;
+        if (depth > 0 || (c | 32) !== 109 || !digit(i + 1)) continue;
+        let n = 0;
+        while (digit(i + 1)) n = n * 10 + bytes[++i]! - 48;
+        if (n === 30 || n === 2) ends = true;
+        else if (n === 99) returns = true;
+      }
+    }
+    close();
+    return out;
   }
 }
 

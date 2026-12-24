@@ -8,11 +8,13 @@
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖이고 core.ts의 import() 하나로만 받는지, 옮긴 함수가 첫 화면 모듈로 돌아오지 않는지 본다)
  */
 import type { NcDoc, PanelTab } from './doc';
-import { h, mixSpan, oneShot } from './dom';
+import { h, loadFailed, mixSpan, oneShot, toast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt } from './format';
 import { mixText } from './i18n';
 import { icon } from './icons';
+import { loadPanelInfo } from './panel';
+import type { InfoPanel } from './panel-info';
 import type { NcOpenOptions } from './protocol';
 
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(doc-late.ts — 이동 상태·재생 공구 표시·고른 것 요약·선분·다시 읽은 결과·패널 아래 띠 줄)도 이 조각에 함께 든다.
@@ -24,8 +26,8 @@ export interface NoticeView {
   key: string;
   /** 글(주 프로그램·찾지 못한 프로그램 이름은 파일 글) */
   text: Mixed;
-  /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기 */
-  action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean };
+  /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기, goal = 이 목표 모양과 견주기 */
+  action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean; goal?: File };
 }
 
 const DIALECT_NOTICE: Record<string, string> = {
@@ -41,8 +43,10 @@ const LATHE_SYSTEM_NOTICE: Record<string, string> = {
 };
 
 /** 문서의 해석 판단 → 띠(닫은 것은 뺀다) */
-export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotices'> & Partial<Pick<NcDoc, 'job'>>): NoticeView[] {
+export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotices'> & Partial<Pick<NcDoc, 'job' | 'goal'>>): NoticeView[] {
   const out: NoticeView[] = [];
+  // 596차: 프로그램과 함께 놓은 목표 모양은 묻고 나서 견준다
+  if (d.goal && !d.dismissedNotices.has('goal')) out.push({ key: 'goal', text: mix`함께 놓은 ${fileText(d.goal.name)}을(를) 이 프로그램이 깎은 모양과 견줄까요?`, action: { label: '견주기', goal: d.goal } });
   const job = d.job;
   if (job && (job.files.length > 1 || job.skipped.length) && !d.dismissedNotices.has('job')) {
     // 342차: 파일 수는 셈 수 꼴(fmtInt — 정보 탭 「작업 파일 N개」·최근 문서 「파일 N개 작업」과 같은 글)
@@ -84,12 +88,41 @@ export interface NoticeHost {
   /** 지난번 그린 줄의 열쇠(같은 줄은 다시 그려도 알리지 않는다) */
   saidKeys: string[];
   readonly viewer: { readonly canvas: HTMLElement } | null;
-  readonly panel: { show(d: NcDoc): void };
+  readonly panel: InfoPanel & { show(d: NcDoc): void };
+  readonly doc: NcDoc | null;
   chooseFile(add?: boolean): void;
   reparse(opts: NcOpenOptions): Promise<void>;
   togglePanel(on?: boolean): void;
   /** 띠를 다시 그린다(✕로 닫은 뒤) */
   renderNotices(keep?: boolean): void;
+}
+
+/** 595차: 놓은 목표 모양과 견준다(정보 탭의 단추와 같은 길) */
+function dropTarget(host: NoticeHost, f: File): void {
+  const d = host.doc;
+  if (!d) return;
+  void loadPanelInfo().then(
+    (m) => {
+      // 받는 동안 다른 파일을 열었다
+      if (host.doc !== d) return;
+      host.togglePanel(true);
+      m.startTarget(host.panel, d, f);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed('견주기', () => dropTarget(host, f));
+    },
+  );
+}
+
+/** 596차: 놓은 목표 모양. 프로그램과 함께 놓았으면(asked) 견줄지 띠로 묻고, 목표 모양만 놓았으면 곧바로 견준다 */
+export function takeGoals(host: NoticeHost, d: NcDoc, goals: readonly File[], asked: boolean): void {
+  if (goals.length > 1) toast([mixSpan(mix`목표 모양은 하나씩 견줍니다. 하나만 놓으십시오: ${fileList(goals.map((f) => f.name))}`)], 'info', 8000);
+  else if (!asked) dropTarget(host, goals[0]!);
+  else {
+    d.goal = goals[0]!;
+    host.renderNotices();
+  }
 }
 
 /** 열린 문서 d의 판단 띠를 그린다(app.ts renderNotices가 문서가 있을 때 부른다 — 216차에 그 몸통을 옮김) */
@@ -129,6 +162,11 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
       const b = h('button', { class: 'mb-btn', type: 'button' }, act.label);
       b.addEventListener('click', () => {
         if (act.add) host.chooseFile(true);
+        else if (act.goal) {
+          delete d.goal;
+          host.renderNotices();
+          dropTarget(host, act.goal);
+        }
         else if (act.opts) void host.reparse(act.opts);
         else if (act.tab) {
           d.panelTab = act.tab;

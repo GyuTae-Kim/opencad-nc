@@ -13,7 +13,7 @@ import { applyAffine, invertAffine } from '../affine';
 import { faceMatrix } from '../sim/face';
 import { LESS_RGB, MORE_RGB, STOCK_RGB, fanIndices, gridIndices } from '../sim/mesh';
 import type { ShapePlace, ShapeResult } from '../sim/shape';
-import type { ShapeMesh, ShapeReply } from '../sim/shape-protocol';
+import type { ShapeDone, ShapeMesh, ShapeReply } from '../sim/shape-protocol';
 import type { StlLook } from '../sim/target';
 import { docLate } from './core';
 import { unitLabel, type NcDoc } from './doc';
@@ -177,8 +177,10 @@ export class ShapeView {
       }
       // 셈하는 동안 공구 표나 소재를 고쳤으면 새 값으로
       if (this.sig !== this.now()) return void this.begin();
-      this.result = m.result;
-      this.meshes = m.mesh && this.meshesOf(m.mesh, this.ready!);
+      const out = this.settle(m);
+      if (!out) return;
+      this.result = out.result;
+      this.meshes = out.mesh && this.meshesOf(out.mesh, this.ready!);
       this.end('done');
     };
     w.onerror = w.onmessageerror = (ev: Event) => {
@@ -186,6 +188,11 @@ export class ShapeView {
       if (this.worker === w) this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
     };
     return w;
+  }
+
+  /** 셈이 끝났다: 쓸 답, 더 셈할 것을 맡겼으면 null(target-ui.ts) */
+  protected settle(m: ShapeDone): ShapeDone | null {
+    return m;
   }
 
   /** 목표 모양을 읽었다(target-ui.ts) */
@@ -322,14 +329,14 @@ export class ShapeView {
     return this.box;
   }
 
-  private button(text: string, run: () => void): HTMLElement {
+  protected button(text: string, run: () => void): HTMLElement {
     const b = h('button', { class: 'btn small', type: 'button' }, text);
     b.addEventListener('click', run);
     return h('div', { class: 'share-actions' }, b);
   }
 
   /** 묶음 하나만 다시 그린다(차이 목록의 굴린 자리와 초점은 그대로) */
-  private fill(): void {
+  protected fill(): void {
     const { box } = this;
     if (!box) return;
     const had = box.contains(document.activeElement);
@@ -339,7 +346,7 @@ export class ShapeView {
       this.state === 'busy'
         ? [says(this.progress()), this.button('그만두기', () => (this.drop(), this.end('stopped')))]
         : this.state === 'done'
-          ? this.report(says)
+          ? (this.instead(says) ?? this.report(says))
           : this.state === 'blocked'
             ? [says(this.why)]
             : this.state === 'error'
@@ -393,6 +400,11 @@ export class ShapeView {
     ];
   }
 
+  /** 결과 대신 보일 것(답을 믿을 수 없을 때 — target-ui.ts) */
+  protected instead(_says: (t: string) => HTMLElement): HTMLElement[] | null {
+    return null;
+  }
+
   private report(says: (t: string) => HTMLElement): (HTMLElement | null)[] {
     const { result, ready, d } = this;
     const { places, more, less, identical } = result!;
@@ -401,7 +413,7 @@ export class ShapeView {
     const out: (HTMLElement | null)[] = [says(this.verdict())];
     const doubts = this.doubts();
     if (doubts.length) {
-      out.push(h('ul', { class: 'warn-list shape-why' }, ...doubts.map((t) => h('li', {}, mixSpan(t)))));
+      out.push(h('ul', { class: 'warn-list shape-why' }, ...doubts.map((t) => h('li', {}, mixSpan(t, undefined, true)))));
       if (ready!.fixable && !identical) out.push(h('p', { class: 'hint' }, '「깎기」 탭의 공구 표에서 지름과 날 끝을 고른 뒤 이 탭으로 돌아오면 그 값으로 다시 견줍니다.'), this.fixMore());
     }
     const key = (label: string, volume: number, side: boolean): HTMLElement | null => {
