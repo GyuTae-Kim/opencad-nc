@@ -30,9 +30,9 @@ const TABLE = { '1': { kind: 'flat', diameter: 10 }, '2': { kind: 'flat', diamet
 
 /** 견준 답: 자리마다 [더함(+) · 파먹음(−)과 쪽, 부피, 깊이], 그리고 자리 · 모르는 것 · 급속까지 모두 적은 글 */
 function compare(up: ShapeDoc, down: ShapeDoc, given = true, shift = [0, 40, -20]): { says: (string | number)[][]; all: string } {
-  const place: GoalPlace = { unit: 'mm', shift: [0, 0, 0], tol: 0.05, second: { doc: down, pose: { up: 1, turn: 0 }, shift: shift.map((v) => (down.nc!.units === 'inch' ? v / 25.4 : v)) } };
-  const { turn, flip } = goalTurns(up, place);
-  const g = goalSetup(up, { ...lookStl(PART, turn, MAX_GRID_NODES), flip: boxOf(PART, flip!) }, place, { tools: TABLE, stock: () => (given ? STOCK : null), wcs: (v) => `G${54 + v}`, phone: false, cells: 40 });
+  const place: GoalPlace = { unit: 'mm', shift: [0, 0, 0], tol: 0.05, more: [{ doc: down, pose: { up: 1, turn: 0 }, shift: shift.map((v) => (down.nc!.units === 'inch' ? v / 25.4 : v)) }] };
+  const { turn, more } = goalTurns(up, place);
+  const g = goalSetup(up, { ...lookStl(PART, turn, MAX_GRID_NODES), more: more!.map((m) => boxOf(PART, m)) }, place, { tools: TABLE, stock: () => (given ? STOCK : null), wcs: (v) => `G${54 + v}`, phone: false, cells: 40 });
   if (!('input' in g.ready)) return { says: [[plainText(g.ready)]], all: '' };
   const run = compareFlip(g.ready.input, PART);
   let r = run.next();
@@ -42,7 +42,7 @@ function compare(up: ShapeDoc, down: ShapeDoc, given = true, shift = [0, 40, -20
   const line = (d: ShapeDoc, i: number): string => (i < 0 ? '' : sourceLine(d.nc!.source, d.nc!.moves.line[i]!).trim());
   return {
     says: places.map((p) => [`${p.more ? '+' : '-'}${['위', '아래', '뚫을 곳'][p.side ?? 0]}`, Math.round(p.volume * 10) / 10, Math.round(p.depth * 100) / 100]),
-    all: JSON.stringify([places, rest, rapid.map(([n, i], k) => [n, line(k ? down : up, i)]), g.ready.doubts.map((x) => plainText(x.text)), g.stock, g.second!.stock, g.second!.box], round),
+    all: JSON.stringify([places, rest, rapid.map(([n, i], k) => [n, line(k ? down : up, i)]), g.ready.doubts.map((x) => plainText(x.text)), g.stock, g.more![0]!.stock, g.more![0]!.box], round),
   };
 }
 /** 홈 (4 × 34 + 4 × 6) × 0.1, 단은 홈(x 18~22)이 둘로 가른다: 6 × 38 × 0.1과 6 × 18 × 0.1 */

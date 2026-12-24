@@ -224,6 +224,7 @@ const STATES: readonly State[] = [
   S(36, '.tbtn.on', '고침', '재생 중 도구 막대 재생 단추 — 2와 같은 덩이 → Highlight'),
   S(37, ".warn-item[aria-current='true']", '고침', '575차 견주기 목록의 지금 차이 — 바탕만 → Highlight(줄 번호 글도)'),
   S(38, ".btn[aria-disabled='true']", '남음', '588차 여러 짝을 만드는 동안 막은 버튼 — 불투명도(진행 글도 곁에)'),
+  S(39, '.btn:disabled', '남음', '597차 차례를 바꿀 수 없는 물림의 「앞으로·뒤로」와 맞출 소재가 없는 맞춤 버튼 — 불투명도(1과 같은 꼴. 진짜 disabled라 강제 색에서는 브라우저가 GrayText로 그림)'),
 ];
 /** 강제 색 덩이에서 상태 열쇠가 아닌 칸(표 C): 바탕만으로 그린 칸·색을 그대로 둘 칸 */
 const EXTRA: Readonly<Record<string, string>> = {
@@ -246,7 +247,7 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     expect(SRC.filter(([, t]) => /\.aria[A-Z][a-z]+ =/.test(t)).map(([p]) => p)).toEqual([]);
   });
 
-  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(38) — 속성은 모두 판정할 수 있다', () => {
+  it('상태 선택자는 모두 표에 있고 표 줄은 모두 있다(39) — 속성은 모두 판정할 수 있다', () => {
     const got = STATE_RULES.map(where);
     const want = STATES.map(where);
     expect(got.filter((w) => !want.includes(w))).toEqual([]);
@@ -255,8 +256,8 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     const unknown = STATE_RULES.flatMap((r) => r.d.filter(([k, v]) => kept(k, v) === null).map(([k]) => `${where(r)} ${k}`));
     expect(unknown).toEqual([]);
     const count = (v: Verdict): number => STATES.filter((s) => s.verdict === v).length;
-    // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양), 열넷: 575차 37줄(견주기 목록의 지금 차이)
-    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([14, 18, 4, 1, 1]);
+    // 고침 열셋: 497차 36줄(.tbtn.on — 재생 켬 모양), 열넷: 575차 37줄(견주기 목록의 지금 차이). 남음 열아홉: 597차 39줄(꺼진 버튼)
+    expect([count('고침'), count('남음'), count('다른 길'), count('색 그대로'), count('사이트 키트')]).toEqual([14, 19, 4, 1, 1]);
   });
 
   it('(가) 강제 색에도 남는 표시가 없는 상태는 강제 색 덩이가 덮는다 — 어긴 선택자 0', () => {

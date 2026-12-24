@@ -387,6 +387,11 @@ export class ShapeView {
     return null;
   }
 
+  /** 자리의 줄 옆에 붙일 것(target-ui.ts) */
+  protected beside(_k: number): HTMLElement | null {
+    return null;
+  }
+
   /** 무엇을 어떻게 견줬나 */
   protected method(tol: string, cell: string): (HTMLElement | null)[] {
     return [
@@ -437,7 +442,7 @@ export class ShapeView {
       const li = (k: number): HTMLElement => {
         const b = h('button', { class: 'warn-item', type: 'button', 'data-shape': k }, mixSpan(this.placeText(k), 'msg'));
         b.addEventListener('click', () => this.go(k));
-        return h('li', {}, b);
+        return h('li', {}, b, this.beside(k));
       };
       const wide = places.flatMap((g, k) => (g.thin || g.tab ? [] : [k]));
       const thin = places.flatMap((g, k) => (g.thin && !g.tab ? [k] : []));

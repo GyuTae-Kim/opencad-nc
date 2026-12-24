@@ -409,7 +409,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 592차: 아래에서 깎는 프로그램을 다 읽은 뒤(resume) 2 → 3. 그 파일 읽기(open)는 읽기·풀기를 try로 다 잡아 그 묶음의 줄로 알리고 뒤는 기다림 없는 그리기(거절 없음)
       'target-ui.ts this.begin': 3,
       // 596차: 나눌 자리를 고른 것도 같은 open(다시 읽기의 거절도 그 안의 try가 잡음) 1 → 2
-      'target-ui.ts this.open': 2,
+      // 597차: 물림의 목록을 고친 뒤의 읽기를 load로 모으고 한곳(renew)에서 부름(파일 읽기와 토막 나누기를 물림마다 try로 다 잡아 그 물림의 줄로 알림 — 거절 없음) open 2 → load 1
+      'target-ui.ts this.load': 1,
       'target-ui.ts this.shape.begin': 1,
       'shape-setup.ts out.doubts.push': 1,
       'doc-late.ts d.compare?.start': 1,

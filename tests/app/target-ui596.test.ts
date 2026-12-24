@@ -490,8 +490,9 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
         expect(await until(() => button(translate('그래도 견준 결과 보기', lang)))).toBe(true);
         await check();
         seen.push(spots()[1]!.textContent!, says());
-        set(line(), '7');
-        expect(await until(() => $('#stl2-why'))).toBe(true);
+        // 줄 6이 첫 절삭이라 앞쪽이 빈다(597차: 줄 7은 앞에 절삭이 있어 스쳐 지나는 「여는 중」만 보였다)
+        set(line(), '6');
+        expect(await until(() => $('#stl2-why')?.textContent === translate('나눈 자리 앞에 깎는 이동이 없습니다. 더 뒤의 자리를 고르십시오.', lang))).toBe(true);
         await check();
         // M30 뒤의 프로그램에서 그리지 못한 줄은 그 글까지
         const next = start();

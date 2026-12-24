@@ -73,6 +73,7 @@ const PIECES: Row[] = [
   // 590차: 깎은 모양 견주기의 공구 이름 목록(이름마다 파일 글, 틀은 통째 열쇠)
   ['src/app/shape-setup.ts', "text(joinMixed(l, ', ')) : null", 1, '둠 — 「…로 깎은 공구: 이름, 이름」'],
   ['src/app/shape-setup.ts', "mix`파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 연 문서에만 쓴 공구 이름 목록'],
+  ['src/app/shape-setup.ts', "깎기 탭의 값을 쓰지 않은 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 597차 더한 물림의 공구 이름 목록(위와 같은 꼴)'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
   // 581차: 견준 결과 CSV의 「함께 읽은 파일」 칸
   ['src/app/export-data.ts', "text(calledBy(r).join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
@@ -111,6 +112,8 @@ const BETWEENS: Row[] = [
   // 592차: 아래에서 깎는 프로그램을 읽지 못함
   ['src/app/shape-setup.ts', '${lineAtLabel({ job: null }, w.line)}: ${w.text}', 1, '둠 — 596차 「N번 줄: 까닭」(해석 경고 꼴)'],
   ['src/app/target-ui.ts', '${fileText(s.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
+  // 597차: 물림이 여럿일 때 칸과 단추의 이름(한곳 named — 「{0}번째 물림: 앞으로」처럼 통째 열쇠가 사전에 있다)
+  ['src/app/target-ui.ts', '`${of}: ${text}`', 1, '둠 — 「N번째 물림: 단추 이름」(통째 열쇠)'],
   // 578차: 여러 장 견주기의 견주지 못한 파일
   ['src/app/compare-set.ts', 'mix`${rowName(r)}: ${r.text!}`', 1, '둠 — 「파일: 까닭」(열기 오류 꼴, 583차: 옮긴 파일은 「앞 → 뒤: 까닭」)'],
   // 583차: 폴더째 견줄 때 파일 수와 폴더 이름
@@ -224,7 +227,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 595차: 조각 글 37 → 38(target-ui.ts 부품 고르기)
     // 592차: 두 보간 사이 47 → 48(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함)
     // 596차: 조각 글 38 → 39(target-ui.ts 나눌 자리의 줄), 두 보간 사이 48 → 49(shape-setup.ts 다음 프로그램의 경고)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([39, 49]);
+    // 597차: 조각 글 39 → 40(shape-setup.ts 물림마다의 공구 이름 목록), 두 보간 사이 49 → 50(target-ui.ts 물림마다의 칸 이름)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([40, 50]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

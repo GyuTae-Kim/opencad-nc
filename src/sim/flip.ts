@@ -1,5 +1,6 @@
 /**
  * 592차: 뒤집어 두 번 물려 깎는 부품을 목표 모양(STL)과 견준다(순수 셈). 첫째 쪽은 위에서, 둘째 쪽은 아래에서 깎는 프로그램이다.
+ * 597차: 쪽마다 프로그램이 여럿일 수 있다(ShapeSide.under). 같은 쪽의 것들은 한 높이 지도에 차례로 깎는다 — 높이는 가장 낮은 것만 남으므로 위 → 아래 → 위로 물려도 두 쪽의 셈 그대로다.
  *
  * 두 쪽을 한 격자(첫째 쪽의 X · Y · Z)에서 깎는다. 아래에서 깎는 쪽과 아래에서 본 목표 모양은 Z의 부호만 뒤집은 자리(w = −z)에서 셈하므로, 높이 지도 · 살핌 점 · 위아래 띠는 shape.ts의 것을 그대로 쓴다.
  * 자리 하나에 남은 살은 [−h2, h1](h1 = 위에서 깎인 높이, h2 = 아래에서 깎인 w), 목표는 [−g2, g1]이다.
@@ -21,11 +22,11 @@
  * 위에서도 아래에서도 보이지 않는 면(옆 구멍, 옆에서 판 홈): 세로줄에서 살과 살 사이가 빈 곳(target.ts pointVoids). 마디 · 살핌 점 · 삼각형의 가운데에서 재고, 걸린 점은 옆으로 T/2 안의 여덟 자리에서도 비었을 때만 센다 —
  * 세로 벽의 반올림이 만든 1e-6의 틈은 면이 아니다.
  *
- * 일의 크기: shape.ts와 같은 깎기 두 번, 목표 모양 훑기 열여덟 번(두 쪽 × 아홉 자리)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
+ * 일의 크기(이동은 두 쪽의 것을 모두 더한 수): shape.ts와 같은 깎기 두 번, 목표 모양 훑기 열여덟 번(두 쪽 × 아홉 자리)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
  */
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, R2X, R2Y, Spread, bandCutter, bySize, closer, cutter, emptyPlace, farFrom, goalAt, goalBands, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { DENSE, Points, R2X, R2Y, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, goalBands, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { midPoints, pointHeights, pointVoids, ringOf, type Goal, type Stl } from './target';
 
 /** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
@@ -62,7 +63,10 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     { spec, goal },
     { spec: below, goal: under },
   ] as const;
-  const { run, step, none } = runner(sides, tol, e);
+  const turns = runner(sides, tol, e);
+  const { all, step, none } = turns;
+  /** 쪽마다 그쪽에서 깎는 프로그램들 */
+  const lists = [false, true].map((under) => sides.flatMap((s, k) => (!!s.under === under ? [k] : []))) as [number[], number[]];
   const nodes = spec.nx * spec.ny;
   const cell = Math.max(spec.dx, spec.dy);
 
@@ -72,7 +76,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   let want = 0;
   const count = (x: number, y: number): void => void (want += inside(x, y) ? 1 : 0);
   yield* step(goalAt(goal, spec, cell, e, count), 0.02);
-  for (const s of [0, 1] as const) yield* run(s, walk(views[s].spec, tol, e, cell, count), 0.02);
+  for (const s of [0, 1] as const) yield* all(lists[s], walk(views[s].spec, tol, e, cell, count), 0.02);
   const every = cell * Math.max(1 / DENSE, want / Math.max(nodes, 100_000));
   const spread = new Spread(e);
   const place = (x: number, y: number): boolean => inside(x, y) && spread.put(x, y);
@@ -84,7 +88,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   for (const s of [0, 1] as const) {
     const v = views[s].spec;
     const to = walk(v, tol, e, every, place);
-    yield* run(s, to, 0.02);
+    yield* all(lists[s], to, 0.02);
     to.stampSegment(v.x0, v.y0, v.bottom - 1, v.x0, v.y0, v.bottom - 1, none);
   }
   const n = spread.n;
@@ -102,7 +106,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     const [up, low] = [new HeightGrid(v.spec), new HeightGrid(v.spec)];
     const seen = pts.seen(v.spec);
     const [zu, zl] = [seen.fresh(), seen.fresh()];
-    rapid.push(rapidOf(yield* run(s, bandCutter(tol, e, up, low, seen, zu, zl), 0.24)));
+    for (const [i, g] of (yield* all(lists[s], bandCutter(tol, e, up, low, seen, zu, zl), 0.24)).entries()) rapid[lists[s][i]!] = rapidOf(g);
     const g = [0, 1].map(() => new Float32Array(nodes)) as [Float32Array, Float32Array];
     const z = [0, 1].map(() => new Float32Array(n)) as [Float32Array, Float32Array];
     yield* step(goalBands(v.goal, v.spec, ringOf(e), false, g[0], g[1], seen, z[0], z[1]), 0.12);
@@ -181,15 +185,15 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   const owner = (kind: number, c: number, x: number, y: number, firm: boolean): (typeof places)[0] | undefined => places[(split && 1 << kind === THROUGH ? split.at(c, x, y, false, firm) : label[kind]![c]!) - 1];
   /** 다른 자리를 갈래마다 모두 */
   const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall?: boolean) => void): void => {
-    const all = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall?: boolean): void => {
+    const each = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall?: boolean): void => {
       for (let kind = 0; v >> kind; kind++) {
         const p = (v >> kind) & 1 ? owner(kind, c, x, y, true) : undefined;
         if (p) run(p, x, y, depthOf(kind, h, g, k), thin, wall);
       }
     };
     for (let j = 0, k = 0; j < spec.ny; j++)
-      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) all(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false);
-    for (let k = 0; k < n; k++) if (pointKinds[k]) all(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!]);
+      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) each(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false);
+    for (let k = 0; k < n; k++) if (pointKinds[k]) each(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!]);
   };
   eachSpot((p, _x, _y, _depth, _thin, wall) => {
     if (wall) p.edge = false;
@@ -206,7 +210,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
       touches: places.map((p) => p.side === 2 && p.edge === false),
       reach,
       paths: function* (see) {
-        for (const s of [0, 1] as const) yield* run(s, cutter(views[s].spec, (ax, ay, az, bx, by, bz, t) => void (Math.min(az, bz) < tops[s]! - tol && see(ax, ay, bx, by, t.r)), () => {}), 0.01);
+        for (const s of [0, 1] as const) yield* all(lists[s], cutter(views[s].spec, (ax, ay, az, bx, by, bz, t) => void (Math.min(az, bz) < tops[s]! - tol && see(ax, ay, bx, by, t.r)), () => {}), 0.01);
       },
     });
     if (split) for (const f of split.fresh) places.push({ ...emptyPlace(true), side: 2, ...(f.frame ? { edge: true, held: f.held } : {}), ...(f.tab ? { tab: true } : {}) });
@@ -235,32 +239,34 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   let twice = 0;
   if (marked.length) {
     const per = Math.max(1, Math.min(1024, Math.floor(100_000 / marked.length)));
-    const all = marked.length * per;
-    const many = new Float64Array((all + places.length) * 2);
-    places.forEach((p, i) => many.set(p.at.slice(0, 2), (all + i) * 2));
+    const last = marked.length * per;
+    const many = new Float64Array((last + places.length) * 2);
+    places.forEach((p, i) => many.set(p.at.slice(0, 2), (last + i) * 2));
     marked.forEach((c, k) => {
       for (let s = k * per; s < (k + 1) * per; s++) {
         many[s * 2] = spec.x0 + ((c % cx) + ((0.5 + s * R2X) % 1)) * spec.dx;
         many[s * 2 + 1] = spec.y0 + (Math.floor(c / cx) + ((0.5 + s * R2Y) % 1)) * spec.dy;
       }
     });
-    const fine = new Points(spec, many, all + places.length);
+    const fine = new Points(spec, many, last + places.length);
     const [h, g]: [Float32Array[], Float32Array[]] = [[], []];
     for (const s of [0, 1] as const) {
       const v = views[s];
       const seen = fine.seen(v.spec);
       const [cut, target] = [seen.fresh(), new Float32Array(fine.count)];
       yield* step(pointHeights(v.goal, seen, 0, 0, target), 0.02);
-      yield* run(s, cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), 0.03);
+      yield* all(lists[s], cutter(v.spec, (ax, ay, az, bx, by, bz, t) => seen.stamp(ax, ay, az, bx, by, bz, t, cut), (reg, ri) => seen.region(reg, ri, 0, cut)), 0.03);
       h.push(cut.z);
       g.push(target);
     }
     const area = (spec.dx * spec.dy) / per;
+    const skin = [new Float64Array(places.length), new Float64Array(places.length)] as const;
     for (let i = 0; i < fine.count; i++) {
       const k = fine.order[i]!;
       const [h1, h2, g1, g2] = [h[0]![i]!, h[1]![i]!, g[0]![i]!, g[1]![i]!];
-      if (k >= all) {
-        const p = places[k - all]!;
+      if (k >= last) {
+        const p = places[k - last]!;
+        [skin[0][k - last], skin[1][k - last]] = [h1, h2];
         const depth = gap(KINDS.findIndex((q) => q.more === p.more && q.side === p.side), h1, h2, g1, g2);
         if (depth > 0) {
           p.depth = depth;
@@ -285,6 +291,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
       }
       if (bites > 1) twice += Math.max(0, sum - (g1 + g2) + Math.max(0, Math.min(h1, g1) + Math.min(h2, g2))) * area;
     }
+    if (sides.length > 2) yield* credit(turns, places, ([0, 1] as const).map((s) => ({ spec: views[s].spec, list: lists[s], z: skin[s], has: (p) => p.side === 2 || p.side === s })), tol);
   }
 
   // ── 5. 칠하기: 틀은 칠하지도 세지도 않고 부피만 준다 ──

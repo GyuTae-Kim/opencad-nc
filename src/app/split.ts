@@ -13,6 +13,9 @@
  * | 공작물 | 자리 앞에 적은 것은 앞쪽, 뒤에 적은 것은 뒤쪽의 소재다. 뒤쪽에 없으면 그 절삭 범위로 어림한다 |
  * | 한도에서 멈춘 읽기 | 글의 끝이 빠졌으므로 뒤쪽의 일이다 |
  *
+ * 597차: 자리는 여럿일 수 있다(splitMany). 뒤집지 않고 이어 깎는 토막(joined)은 잇는 급속도 그대로 깎는다 — 나누지 않은 것과 답이 같아야 한다.
+ * 토막마다 문서의 좌표에서 얼마나 옮겼는지(Piece.o · f)를 함께 주어, 그런 토막의 목표 모양을 문서에서 겹치는 자리에 놓게 한다.
+ *
  * M30 · M2 · %로 끝난 뒤의 프로그램은 이동이 없으므로(컨트롤러가 거기서 멈춘다) 그 줄부터 다시 읽어 lowerOf로 넘긴다.
  */
 import { BREAK_PROGRAM, BREAK_ROW, BREAK_STOP, BREAK_WCS, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID } from '../model';
@@ -144,33 +147,47 @@ function slice(nc: NcPayload, from: number, to: number): NcPayload {
   // 공작물: 이 구간에서 마지막으로 적은 것
   const all = breaks?.stock;
   const boxes = all ? Array.from({ length: all.length / 7 }, (_, k) => all.slice(k * 7, k * 7 + 7)) : [];
-  const box = boxes.filter((b) => (from ? b[0]! >= from : b[0]! < to)).pop();
+  const box = boxes.filter((b) => b[0]! >= from && (b[0]! < to || to === m.count)).pop();
   if (box) out.stock = { min: box.slice(1, 4) as SimBox['min'], max: box.slice(4) as SimBox['max'] };
   else if (stock && !all && !from) out.stock = stock;
   return out;
 }
 
-/** 뒤집어 물린 쪽: 잇는 급속을 깎지 않게 하고, 첫 절삭의 좌표계와 단위로 옮긴다. at = 문서에서 이 구간의 첫 이동 */
-function lower(nc: NcPayload, whole: NcPayload, at: number, clear: number): NcPayload {
+/** 597차: 나눈 토막. 토막의 좌표 = (문서의 좌표 − o) × f */
+export interface Piece {
+  nc: NcPayload;
+  o: readonly number[];
+  f: number;
+}
+const HERE = { o: [0, 0, 0], f: 1 } as const;
+
+/** 이동 at부터의 첫 절삭이 쓰는 좌표계의 원점(화면의 좌표)과 단위. 적어 둔 것이 없으면 null */
+export function originOf(nc: NcPayload, at = 0): { o: number[]; units: 'mm' | 'inch' } | null {
+  const m = nc.moves;
+  let first = at;
+  while (first < m.count && !cuts(m, first)) first++;
+  const base = nc.breaks?.base ?? [];
+  let k = base.length - BREAK_ROW;
+  while (k >= 0 && base[k]! > first) k -= BREAK_ROW;
+  return k < 0 ? null : { o: base.slice(k + 1, k + 4), units: base[k + 4] ? 'inch' : 'mm' };
+}
+
+/** 뒤집어 물린 쪽: 잇는 급속을 깎지 않게 하고(joined = 뒤집지 않고 이어 깎으므로 그대로), 첫 절삭의 좌표계와 단위로 옮긴다. at = 문서에서 이 구간의 첫 이동 */
+function lower(nc: NcPayload, whole: NcPayload, at: number, clear: number, joined = false): Piece {
   const m = nc.moves;
   const flags = m.flags.slice();
   const p = m.points;
-  let left = 7;
-  for (let i = 0; i < m.count && m.kind[i] === MOVE_RAPID && (clear < 0 ? left : i < clear - at); i++) {
+  let left = joined ? 0 : 7;
+  for (let i = 0; i < m.count && !joined && m.kind[i] === MOVE_RAPID && (clear < 0 ? left : i < clear - at); i++) {
     flags[i] = flags[i]! | FLAG_START_EST;
     for (let a = 0; a < 3; a++) if (p[i * 3 + a] !== p[i * 3 + 3 + a]) left &= ~(1 << a);
   }
   const out: NcPayload = { ...nc, moves: { ...m, flags } };
-  let first = 0;
-  while (first < m.count && !cuts(m, first)) first++;
-  const base = whole.breaks?.base ?? [];
-  let k = base.length - BREAK_ROW;
-  while (k >= 0 && base[k]! > at + first) k -= BREAK_ROW;
-  if (k < 0) return out;
-  const units = base[k + 4] ? 'inch' : 'mm';
+  const base = originOf(whole, at);
+  if (!base) return { nc: out, ...HERE };
+  const { o, units } = base;
   const f = units === nc.units ? 1 : units === 'inch' ? 1 / 25.4 : 25.4;
-  const o = base.slice(k + 1, k + 4);
-  if (f === 1 && !o.some((v) => v)) return out;
+  if (f === 1 && !o.some((v) => v)) return { nc: out, ...HERE };
   // 옮기며 생긴 1e-14의 어긋남이 칸 가장자리를 바꾸지 않게 적은 값으로 다듬는다(sim/face.ts toFacePoint와 같게)
   const put = (v: number, a: number): number => Math.round((v - o[a]!) * f * 1e9) / 1e9;
   const points = (list: Float64Array): Float64Array => list.map((v, i) => put(v, i % 3));
@@ -182,20 +199,22 @@ function lower(nc: NcPayload, whole: NcPayload, at: number, clear: number): NcPa
   if (nc.cutBounds) out.cutBounds = box(nc.cutBounds);
   if (nc.stock) out.stock = box(nc.stock);
   if (nc.faces) out.faces = { ...nc.faces, list: nc.faces.list.map((x) => ({ ...x, top: x.top * f, ...(x.frame ? { frame: x.frame.map((v, i) => (i < 9 ? v : put(v, i - 9))) } : {}) })) };
-  return out;
+  return { nc: out, o, f };
+}
+
+/** 597차: 자리들(지나는 차례)에서 나눈 토막들(end를 주면 그 이동 앞까지). joined = 앞 토막에 뒤집지 않고 이어 깎는다 */
+export function splitMany(nc: NcPayload, at: readonly (Pick<SplitRow, 'move' | 'clear'> & { joined?: boolean })[], end = nc.moves.count): Piece[] {
+  const cut = cutOf(nc);
+  const list = at.map(({ move, clear, joined }, k) => lower(slice(nc, move, at[k + 1]?.move ?? end), nc, move, clear, joined));
+  // 줄마다의 알림은 이 문서의 정보 탭에 있다
+  list.forEach((x, k) => (x.nc.warnItems = cut && k === at.length - 1 ? [{ ...cut, lines: [] }] : []));
+  const upper = slice(nc, 0, at[0]!.move);
+  upper.warnItems = nc.warnItems.filter((w) => w !== cut);
+  return [{ nc: upper, ...HERE }, ...list];
 }
 
 /** 자리의 앞쪽과 뒤쪽(end를 주면 그 이동 앞까지) */
-export function splitNc(nc: NcPayload, at: Pick<SplitRow, 'move' | 'clear'>, end = nc.moves.count): [NcPayload, NcPayload] {
-  const { move } = at;
-  const cut = cutOf(nc);
-  const upper = slice(nc, 0, move);
-  const below = lower(slice(nc, move, end), nc, move, at.clear);
-  upper.warnItems = nc.warnItems.filter((w) => w !== cut);
-  // 줄마다의 알림은 이 문서의 정보 탭에 있다
-  below.warnItems = cut ? [{ ...cut, lines: [] }] : [];
-  return [upper, below];
-}
+export const splitNc = (nc: NcPayload, at: Pick<SplitRow, 'move' | 'clear'>, end?: number): [NcPayload, NcPayload] => splitMany(nc, [at], end).map((x) => x.nc) as [NcPayload, NcPayload];
 
 /**
  * 고른 자리에서 다음 자리까지만 깎아 본다: [뒤집어 깎을 뒤쪽(끝까지면 null — 이미 견줬다), 뒤집지 않고 이어 깎은 것].
@@ -212,7 +231,7 @@ export function lowerOf(nc: NcPayload, doc: NcPayload): NcPayload {
     const was = doc.tools.find((x) => x.number === t.number);
     return t.diameter !== undefined || was?.diameter === undefined ? t : { ...was, ...t, diameter: was.diameter };
   });
-  return lower({ ...nc, tools }, nc, 0, 0);
+  return lower({ ...nc, tools }, nc, 0, 0).nc;
 }
 
 /** 절삭이 있나 */

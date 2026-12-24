@@ -101,6 +101,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/intersect.ts', 1, '교차 후보 거리(내부 — 수)'],
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
+  ['src/app/setups.ts', 1, '이 문서를 나눈 토막을 지나는 차례로(이동의 번호 — 수, 597차)'],
   ['src/app/shape-setup.ts', 1, '깎은 모양 견주기 — 쓴 작업 좌표계의 번호(수, 590차)'],
   ['src/app/sheet.ts', 2, '작업 시트 — H·D 번호(수, 577차)·면마다의 줄에 담을 면을 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 584차)'],
   ['src/app/sim.ts', 1, '깎을 면 — 목록에 담을 200개를 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 582차)'],

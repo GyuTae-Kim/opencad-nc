@@ -1558,7 +1558,8 @@ table.grid button.linkish {
 .btn.small:hover {
   background: var(--bg-hover);
 }
-/* 588차: 만드는 동안 막은 버튼(초점은 그대로 둔다) */
+/* 588차: 만드는 동안 막은 버튼(초점은 그대로 둔다). 597차: 꺼진 버튼도 같은 모양 */
+.btn:disabled,
 .btn[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
