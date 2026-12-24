@@ -110,6 +110,8 @@ class ShapeWorker {
   onerror: ((ev: Event) => void) | null = null;
   dead = false;
   input: ShapeInput | null = null;
+  /** 처음 맡은 견주기(601차: 나누지 않은 답이 파먹었으면 그 뒤에 나눠 깎아 볼 것이 더 온다) */
+  first: ShapeInput | null = null;
   finish: (() => void) | null = null;
   private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
   constructor(_url: URL, o: { name: string }) {
@@ -125,7 +127,7 @@ class ShapeWorker {
       const s = ask.spec;
       void this.job({ ...ask, spec: gridFor({ min: [s.x0, s.y0, s.bottom], max: [s.x0 + (s.nx - 1) * s.dx, s.y0 + (s.ny - 1) * s.dy, s.top] }, ShapeWorker.cells) });
     };
-    if (!('stl' in ask)) this.input = ask;
+    if (!('stl' in ask)) (this.input = ask), (this.first ??= ask);
     this.finish = run;
     if (ShapeWorker.hold !== ('stl' in ask ? 'stl' : 'cut')) run();
   }
@@ -275,7 +277,7 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
     expect([about('파일'), about('나눈 자리'), button('이 프로그램 빼기'), button(ADD) !== undefined]).toEqual([undefined, '줄 9 · STOP M5 ; FLIP', undefined, true]);
     press('나누지 않기');
     expect(await until(() => ready() && !pickOf('stl2-up'))).toBe(true);
-    expect([about('나눈 자리'), newest().input!.flip, chosen()]).toEqual([undefined, undefined, [null]]);
+    expect([about('나눈 자리'), newest().first!.flip, chosen()]).toEqual([undefined, undefined, [null]]);
   });
 
   it('줄 번호로 나누고, 이동이 없는 줄 · 여러 번 지나는 줄 · 빈 쪽 · 받지 않는 값은 그렇다고 말한다', async () => {
@@ -437,7 +439,7 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
     ShapeWorker.hold = null;
     old.finish!();
     expect(await until(() => about('목표 모양') === 'top.stl' && ready())).toBe(true);
-    expect([about('나눈 자리'), newest().input!.flip]).toEqual([undefined, undefined]);
+    expect([about('나눈 자리'), newest().first!.flip]).toEqual([undefined, undefined]);
   }, 20_000);
 
   it('둘째 프로그램을 다시 읽는 동안 다른 자리를 고르거나 끄거나 다른 문서를 열면 늦게 온 답을 버린다', async () => {
@@ -462,7 +464,7 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
     press('나누지 않기');
     open();
     expect(await until(ready)).toBe(true);
-    expect([pickOf('stl2-up'), newest().input!.flip]).toEqual([null, undefined]);
+    expect([pickOf('stl2-up'), newest().first!.flip]).toEqual([null, undefined]);
     await hold();
     const made = ShapeWorker.all.length;
     const next = app.openBuffer('c.h', bytes(ONE));

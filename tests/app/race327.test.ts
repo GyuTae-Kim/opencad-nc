@@ -277,7 +277,8 @@ afterEach(() => {
 // 595차: 놓은 목표 모양 파일(app.ts 50 → 51 — 정보 탭 조각을 받은 뒤 startTarget. 받는 사이 다른 문서를 열었으면 패널도 열지 않음 — GUARDS 「this.doc !== d」 3 → 4)
 // 596차: 595차의 조각 받기 then을 notices.ts로(app.ts 51 → 50, notices.ts 1 — 막는 꼴도 함께). 프로그램과 함께 놓은 목표 모양(app.ts openGoals 50 → 51 — openFiles가 참이면 그 프로그램을 막 연 때이고 그 뒤로는 쉼이 없어 this.doc이 그 문서다. 버린 열기는 거짓이라 끝냄). 이 파일을 나눠 읽는 일(target-ui.ts 1 → 2 — 읽은 뒤 open의 alive로 견줌)과 뒤집은 자리인지 더 깎아 보는 셈(2 → 3 — 답은 shape-ui.ts와 같은 워커 듣개라 떠난 셈의 답은 버림)
 // 597차: 더한 물림들을 차례로 읽는 일(target-ui.ts load — 파일과 다음 프로그램의 기다림 줄 3 → 4. 읽는 사이 물림을 바꾸거나 떠나면 alive가 거짓이라 버림 — GUARDS)
-const SITES: Record<string, number> = { 'target-ui.ts': 4, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 601차: 물림이 바뀐 자리를 찾는 셈(target-ui.ts step 4 → 5 — 답은 shape-ui.ts와 같은 워커 듣개라 떠난 셈의 답은 버리고, 새로 셈하는 길은 모두 drop을 지나 찾던 것을 버린다)
+const SITES: Record<string, number> = { 'target-ui.ts': 5, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -312,8 +313,8 @@ const GUARDS: [string, string, number][] = [
   ['compare-ui.ts', 'if (!this.alive(run)) return', 3],
   // 590차: 깎은 모양을 견주는 사이 끄거나 다시 시작하거나 다른 문서를 열면(drop이 run을 올리고 워커를 끝냄) 늦은 답과 실패를 버린다
   ['shape-ui.ts', 'if (run !== this.run) return;', 1],
-  ['shape-ui.ts', 'if (this.worker !== w) return;', 1],
-  ['shape-ui.ts', 'if (this.worker === w) this.fail(', 1],
+  // 601차: 워커가 멈춘 것도 같은 꼴로 가른다(이미 견준 답을 붙들고 있으면 그것을 보인다) — 1 → 2
+  ['shape-ui.ts', 'if (this.worker !== w) return;', 2],
   ['shape-ui.ts', 'if (run === this.run) this.fail(e);', 1],
   // 578차: 판 여러 장을 견주는 사이 그만두거나 다른 문서를 열면 남은 파일을 읽지 않고 워커를 끝냄
   // 580차: compare-set.ts로 옮김. 프로그램마다 가르는 동안도 파일마다

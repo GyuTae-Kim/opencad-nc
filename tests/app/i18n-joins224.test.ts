@@ -102,6 +102,7 @@ const PIECES: Row[] = [
   ['src/app/target-ui.ts', "${fmtNum(b.max[a]!)}`).join(' · ')} ${u}`", 1, '뺌 — 「X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm」(글자와 수뿐)'],
   // 595차: 3MF · OBJ의 부품 고르기
   ['src/app/target-ui.ts', "[i ? ' · ' : '', mixSpan(m)]", 1, '둠 — 596차 나눌 자리의 줄(줄 이름 · 그 줄의 글 · 공구 — 마디마다 따로 옮겨, 줄 이름의 틀이 프로그램 글까지 잡지 않게)'],
+  ['src/app/target-ui.ts', "mixText([fileText(d.name), ' · ', '나눌 자리'])", 1, '둠 — 601차 더한 파일의 나눌 자리 목록의 이름 「파일 · 나눌 자리」'],
   ['src/app/target-ui.ts', "mixText([`부품 ${fmtInt(k + 1)}`, ' · ', fileText(q.name)])", 1, '둠 — 「부품 N · 이름」(「가공 N · 이름」 꼴)'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
@@ -233,7 +234,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 596차: 조각 글 38 → 39(target-ui.ts 나눌 자리의 줄), 두 보간 사이 48 → 49(shape-setup.ts 다음 프로그램의 경고)
     // 597차: 조각 글 39 → 40(shape-setup.ts 물림마다의 공구 이름 목록), 두 보간 사이 49 → 50(target-ui.ts 물림마다의 칸 이름)
     // 598차: 조각 글 40 → 41·두 보간 사이 50 → 51(compare-set.ts 정하지 못한 짝의 까닭)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([41, 51]);
+    // 601차: 조각 글 41 → 42(target-ui.ts 더한 파일의 나눌 자리)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([42, 51]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

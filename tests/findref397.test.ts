@@ -30,6 +30,7 @@ const SITES: readonly Site[] = [
   { file: 'app/shape-setup.ts', call: '[0, 1, 2].findIndex((c) => Math.abs(Math.abs(g.m[', why: '목표 모양을 세울 STL의 축(592차) — 축과 나란하지 않으면 알림을 내지 않음' },
   { file: 'app/shape-setup.ts', call: 'dir.findIndex((v) => Math.abs(v) > 1 - 1e-9)', why: '물림이 깎는 방향과 나란한 축(599차) — 없으면 비스듬한 물림이라 견주지 않고 그렇게 말함' },
   { file: 'sim/flip.ts', call: 'KINDS.findIndex((q) => q.more === p.more && q.side === p.side)', why: '자리의 갈래(592차) — 자리는 그 표의 갈래로만 만들어 늘 있음' },
+  { file: 'app/turn-hint.ts', call: 'bad.findIndex((v, k) => k > 0 && v > 0)', why: '처음 파먹거나 깎아 낸 것이 없는 토막(601차) — 바로 위에서 있는지 보고 들어와 늘 있음' },
   { file: 'part-name.ts', call: 'l[0]?.slice(0, depth[s]).findIndex((p) => p.some(real)', why: '폴더 이름에서 부품을 말하는 위 폴더 찾기(598차) — 없으면 그 폴더들은 아무것도 가리지 않음' },
   { file: 'part-name.ts', call: '[p.findIndex(real), p.findIndex(firm)]', why: '파일 이름에서 부품의 말과 공정의 말 찾기(598차) — 부품의 말이 없으면 묻지 않음' },
   { file: 'part-name.ts', call: 'const end = p.findIndex(firm);', why: '이름 조각에서 공정의 말 찾기(598차) — 없으면 조각의 모든 말을 봄' },
@@ -75,12 +76,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 스물넷은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 스물다섯은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(24);
+    expect(count).toBe(25);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

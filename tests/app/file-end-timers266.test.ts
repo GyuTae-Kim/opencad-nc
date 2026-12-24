@@ -15,7 +15,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
 describe('jsdom 시험 파일 끝 시계 비우기(266차 — main 배포 #310)', () => {
   it('설정이 모든 시험 파일 앞에서 읽고, 파일 끝 고리로 비운다', () => {
-    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/file-end-timers\.ts', '\.\/tests\/idle-wait\.ts', '\.\/tests\/app\/fast-closest\.ts'\],$/m);
+    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/compile-cache\.ts', '\.\/tests\/file-end-timers\.ts', '\.\/tests\/idle-wait\.ts', '\.\/tests\/app\/fast-closest\.ts', '\.\/tests\/fast-dom\.ts'\],$/m);
     const src = read('tests/file-end-timers.ts');
     // 556차: 환경을 가리지 않고(머리 단에서) 비운다 — jsdom 환경일 때만 걸면 직접 심은 JSDOM의 시계가 다시 샌다
     expect(src).toMatch(/^const s = install\(\);$/m);

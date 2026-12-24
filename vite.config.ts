@@ -49,7 +49,7 @@ export default defineConfig({
     ...localWorkers,
     // 266차: jsdom 시험 파일 끝에 앱이 남긴 시계를 비운다(환경을 닫은 뒤 울려 「document is not defined」로 실행이 실패 — main 배포 #310)
     // 587차: 아무 일 없이 오래 기다리는 시험을 알리고 막는다(tests/idle-wait.ts)
-    setupFiles: ['./tests/file-end-timers.ts', './tests/idle-wait.ts', './tests/app/fast-closest.ts'],
+    setupFiles: ['./tests/compile-cache.ts', './tests/file-end-timers.ts', './tests/idle-wait.ts', './tests/app/fast-closest.ts', './tests/fast-dom.ts'],
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)
     sequence: { sequencer: WeightedSequencer },
   },
