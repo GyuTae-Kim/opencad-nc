@@ -115,6 +115,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/programs.ts', 4, '폴더의 파일을 프로그램마다 가르기 — 파일의 차례 번호(수, 580차)'],
   ['src/siemens.ts', 1, '패턴 각(내부 — 수)'],
   ['src/sim/flip.ts', 1, '목표 모양과 두 쪽에서 견주기 — 다른 곳을 부피가 큰 것부터(수, 592차)'],
+  ['src/sim/frame.ts', 2, '탭으로 붙은 틀 가르기 — 둘레를 따라간 날의 지름 · 홈 건너까지의 거리(내부 — 수, 594차)'],
   ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],
   ['src/sim/shape.ts', 1, '깎은 모양 견주기 — 다른 곳을 부피가 큰 것부터(수, 590차)'],
   ['src/sim/target.ts', 1, '목표 모양 — 이 앱이 저장한 STL의 칸 너비(삼각형 변의 가운데값 — 내부, 수, 591차)'],

@@ -482,3 +482,82 @@ const RARE = [
   '더한 프로그램은 아래가 아니라 다른 쪽에서 깎습니다. 두 프로그램이 서로 반대쪽에서 깎을 때만 함께 견줍니다. 위로 올 면을 고치거나 따로 견주십시오.',
   '그리지 않거나 어림한 줄이 12개 있습니다. 그 파일을 열면 줄마다 볼 수 있습니다.',
 ];
+
+describe('594차 탭(브리지)으로 붙은 바깥 틀', () => {
+  /** 40 × 30 × 8 부품과 사방으로 25 큰 소재: 지름 10 날로 둘레를 돌며 앞 변의 가운데(목 4 · 높이 3)와 왼쪽 변의 가운데(온 높이)를 남긴다. deep = 윗면 한가운데에 파야 할 10 × 10 포켓의 깊이(프로그램은 파지 않는다) */
+  const TAB_PART = (deep: number): Tri[] => boxes([[0, 0, -8, 40, 30, 0, 1], ...(deep ? [[15, 10, -deep, 25, 20, 0, 0]] : [])]);
+  const go = (...p: string[]): string => p.map((l) => `L ${l}\n`).join('');
+  const TABS = `BEGIN PGM A MM\nBLK FORM 0.1 Z X-25 Y-25 Z-8\nBLK FORM 0.2 X+65 Y+55 Z+0\nTOOL CALL 1 Z S2000\n${go('X-5 Y-5 Z+5 R0 FMAX', 'Z-8.2 F200', 'X+13', 'Z-5', 'X+27', 'Z-8.2', 'X+45', 'Y+35', 'X-5', 'Y+22', 'Z+3', 'Y+8', 'Z-8.2', 'Y-5', 'Z+50 R0 FMAX')}M30\nEND PGM A MM\n`;
+  const hints = (): string[] => [...document.querySelectorAll('#cmp-shape .hint')].map((e) => e.textContent!);
+  const rows = (label: string): string[] => [...document.querySelectorAll(`#cmp-shape ul[aria-label^="${label}"] [data-shape]`)].map((e) => e.textContent!);
+
+  it('탭은 다른 남은 살과 따로 늘어놓고, 틀은 부피만 적는다. 탭만 남아도 같다고 하지 않는다', async () => {
+    await openPart(TAB_PART(2), TABS);
+    expect(await until(ready)).toBe(true);
+    expect(says()).toBe('목표 모양과 3곳에서 다릅니다. 그 가운데 2곳은 탭(브리지)으로 보입니다.');
+    // 포켓 10 × 10 × 2, 탭 (4 · 10 + (4 − π) · 25) × 3과 × 8
+    expect(rows('목표 모양과 다른 곳').map((t) => t.split(' · ').slice(0, 2))).toEqual([['남은 살 2 mm', '부피 약 200 mm³']]);
+    const tabs = rows('탭(브리지)으로 보이는 곳 2곳');
+    expect(tabs.map((t) => t.split(' · ')[0])).toEqual(['탭(브리지)으로 보이는 남은 살 8 mm', '탭(브리지)으로 보이는 남은 살 3 mm']);
+    const volume = (t: string): number => Number(/약 ([\d,.]+)/.exec(t)![1]!.replace(/,/g, ''));
+    expect(tabs.map(volume)).toEqual([expect.closeTo(492, -2), expect.closeTo(184, -1.3)]);
+    // 틀: 90 × 80에서 60 × 50(바깥 모서리는 반지름 5)을 뺀 것 × 8
+    const frame = hints().find((t) => t.startsWith('아직 부품에 붙어 있는 바깥 틀'))!;
+    expect(volume(frame)).toBeCloseTo((90 * 80 - 60 * 50 + (4 - Math.PI) * 25) * 8, -3);
+    expect(hints().filter((t) => t.startsWith('탭(브리지)으로 보이는 곳은 모양만 보고'))).toHaveLength(1);
+    // 줄을 누르면 그 탭으로 — 칠한 소재의 틀을 눌러도 탭 줄로 가지 않는다
+    const row = places().find((b) => b.textContent!.includes('보이는 남은 살 3 mm'))!;
+    row.click();
+    expect([row.getAttribute('aria-current'), last().meshes.some((m) => m.id.startsWith('shape-'))]).toEqual(['true', true]);
+    fake.state.onPick!({ id: 'shape-0-0', point: [-20, -20, 0] });
+    expect(row.getAttribute('aria-current')).toBe('true');
+    fake.state.onPick!({ id: 'shape-0-0', point: [-5, 15, 0] });
+    expect(places().find((b) => b.getAttribute('aria-current'))!.textContent).toContain('보이는 남은 살 8 mm');
+  });
+
+  it('탭만 남은 부품과, 견주는 동안 허용치를 바꾼 뒤의 답', async () => {
+    await openPart(TAB_PART(0), TABS);
+    expect(await until(ready)).toBe(true);
+    const all = '목표 모양과 2곳에서 다릅니다. 모두 탭(브리지)으로 보이는 곳입니다.';
+    expect([says(), rows('목표 모양과 다른 곳'), rows('탭(브리지)').length]).toEqual([all, [], 2]);
+    ShapeWorker.hold = 'cut';
+    set(pickOf('stl-tol'), '0.1');
+    expect(await until(() => newest().finish && newest().input)).toBe(true);
+    const held = newest();
+    // 붙들어 둔 동안 부품을 밀면 앞 셈은 멈추고, 옮긴 자리로 다시 가른다
+    set(moves('stl')[0]!, '0.3');
+    ShapeWorker.hold = null;
+    expect(held.dead).toBe(true);
+    expect(await until(() => newest() !== held && ready())).toBe(true);
+    expect(rows('탭(브리지)').length).toBeGreaterThan(0);
+    expect(says()).not.toBe(all);
+  });
+
+  it('네 언어의 화면에 한국어가 남지 않는다', async () => {
+    const left: string[] = [];
+    const heads: string[] = [];
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      history.replaceState(null, '', `/opencad-nc/${lang}/`);
+      const app = start();
+      const dispose = await installLocalization(document.getElementById('app')!);
+      try {
+        await openPart(TAB_PART(2), TABS, app, lang);
+        expect(await until(() => places().length === 3)).toBe(true);
+        const box = $('#cmp-shape')!;
+        const korean = (): string[] => [box.textContent!, ...[...box.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')!)].filter((t) => /[가-힣]/.test(t));
+        await vi.waitFor(() => expect(korean()).toEqual([])).catch(() => left.push(...korean().map((t) => `${lang}: ${t}`)));
+        heads.push(says());
+      } finally {
+        dispose();
+      }
+    }
+    const all = ['en', 'de', 'ja', 'zh-CN'].map((l) => translate('목표 모양과 2곳에서 다릅니다. 모두 탭(브리지)으로 보이는 곳입니다.', l, true)).filter((t) => /[가-힣]/.test(t));
+    expect([left, all]).toEqual([[], []]);
+    expect(heads).toEqual([
+      'Places that differ from the target shape: 3. Of these, places that look like holding tabs (bridges): 2.',
+      'Stellen, die von der Zielform abweichen: 3. Davon Stellen, die wie Haltestege aussehen: 2.',
+      '目標形状と 3 か所で違います。そのうち 2 か所はタブ（ブリッジ）と見られます。',
+      '与目标形状有 3 处不同，其中 2 处看起来是连接桥。',
+    ]);
+  });
+});
