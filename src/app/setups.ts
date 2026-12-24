@@ -8,13 +8,14 @@
  * | 아래에서 깎는 것 가운데 처음 놓은 것 | 연 문서의 방향을 X축으로 뒤집어 그 프로그램의 소재 윗면 가운데(592차) |
  * | 연 문서와 같은 쪽 | 연 문서와 같은 자리 — 저마다 첫 절삭이 쓰는 작업 좌표계의 좌표로. 같은 쪽을 나눠 저장한 파일은 원점이 같다 |
  * | 아래의 둘째부터 | 처음 놓은 아래쪽 물림과 같은 자리(위와 같은 뜻으로) |
+ * | 옆에서 깎는 것(599차) | 연 문서의 방향을 X축을 축으로 앞면이 위로 오게 세워 그 프로그램의 소재 윗면 가운데. 옆은 넷이라 같은 자리에 놓을 것은 사용자가 고른다(sameWay) |
  * | 앞 토막에서 뒤집지 않고 이어 깎는 토막 | 문서에서 겹치는 자리 — 좌표계가 바뀌었어도 그 원점의 차이를 안다. 나누지 않은 것과 답이 같다 |
  */
 import type { SimBox } from '../sim/setup';
 import type { NcDoc } from './doc';
 import type { Mixed } from './filetext';
 import type { NcPayload } from './protocol';
-import { flipped, roughStock, type GoalPlace, type GoalSeat, type Pose, type Rough, type ShapeDoc } from './shape-setup';
+import { flipped, roughStock, tipped, type GoalPlace, type GoalSeat, type Pose, type Rough, type ShapeDoc } from './shape-setup';
 import { originOf, splitFind, splitMany, type Piece, type SplitAt, type SplitRow } from './split';
 
 /** 이 문서를 나눈 자리와 그 줄의 글(다시 읽은 문서에서 같은 자리인지 본다), 줄 번호로 골랐으면 그 줄. sure = 뒤집지 않은 자리로 보여도 결과를 본다 */
@@ -39,6 +40,8 @@ export interface Setup {
   error: Mixed | null;
   /** 아래에서 깎는다 */
   under: boolean;
+  /** 599차: 옆에서 깎는다(under는 거짓). 어느 옆인지는 방향이 말한다 */
+  across?: boolean;
   /** 깎는 쪽을 사용자가 정했다 */
   side?: boolean;
   /** 나눈 토막이 문서에서 옮겨진 것 */
@@ -64,7 +67,10 @@ export interface Lead {
 
 /** 연 문서의 토막인가(다음 프로그램으로 다시 읽은 것은 아니다) */
 const part = (s: Setup | null): boolean => !s || (!!s.split && s.split.move >= 0);
-const sameSide = (a: Setup | null, b: Setup | null): boolean => !!a?.under === !!b?.under;
+/** 따라가는 물림의 처음 */
+const rootOf = (s: Setup | null): Setup | null => (s?.like ? rootOf(s.like) : s);
+/** 같은 쪽에서 깎는다. 옆끼리는 같은 자리에 놓기로 한 것만 */
+const sameSide = (a: Setup | null, b: Setup | null): boolean => (a?.across || b?.across ? !!a?.across && !!b?.across && rootOf(a) === rootOf(b) : !!a?.under === !!b?.under);
 
 /** 뒤집지 않고 이어 깎는 앞 토막(null = 연 문서의 첫 토막). 사이에 다른 쪽 물림이 끼었거나 토막이 아니면 undefined */
 export function joinedTo(turns: Turns, s: Setup): Setup | null | undefined {
@@ -107,18 +113,35 @@ function datum(turns: Turns, s: Setup): { z0?: number } {
 export function placed(turns: Turns, lead: Lead): Required<Pick<GoalPlace, 'more' | 'seq'>> {
   const read = turns.filter((s): s is Setup => !!s?.doc);
   return {
-    more: read.map((s) => ({ doc: s.doc!, ...placeOf(turns, s, lead), same: !s.under, here: !!s.split && s.split.move < 0, ...datum(turns, s) })),
+    more: read.map((s) => ({ doc: s.doc!, ...placeOf(turns, s, lead), same: !s.under, ...(s.across ? { across: true } : {}), here: !!s.split && s.split.move < 0, ...datum(turns, s) })),
     seq: turns.flatMap((s) => (!s ? [0] : s.doc ? [read.indexOf(s) + 1] : [])),
   };
 }
 
 /** 물림 s의 놓는 자리를 손대지 않은 것으로: 같은 쪽에 이미 놓은 것이 있으면 그것을 따라간다 */
 export function settleIn(turns: Turns, s: Setup, lead: Pose): void {
-  const root = s.under ? turns.find((x) => x && x !== s && x.under && x.like === undefined) : null;
+  const root = s.across ? undefined : s.under ? turns.find((x) => x && x !== s && x.under && x.like === undefined) : null;
   s.like = root;
   s.seat = false;
   if (root !== undefined) return;
-  [s.pose, s.follow, s.shift, s.fresh] = [flipped(lead), true, [0, 0, 0], true];
+  [s.pose, s.follow, s.shift, s.fresh] = [turnedFrom(lead, s), true, [0, 0, 0], true];
+}
+
+/** 연 문서의 방향에서 물림 s의 처음 방향 */
+export const turnedFrom = (lead: Pose, s: Setup): Pose => (s.across ? tipped(lead) : flipped(lead));
+
+/** 599차: 물림 s와 같은 자리에 놓을 수 있는 것(null = 연 문서, 없으면 undefined). 옆이면 같은 면을 위로 올린, 제 자리에 놓인 것 */
+export function sameWay(turns: Turns, s: Setup): Setup | null | undefined {
+  if (s.across) return turns.find((x) => x !== s && x?.across && x.like === undefined && x.pose.up === s.pose.up);
+  return turns.find((x) => x !== s && !x?.across && (x ? x.under && s.under && x.like === undefined : !s.under));
+}
+
+/** 물림 s를 그것과 같은 자리에 */
+export function joinWay(turns: Turns, s: Setup, lead: Lead): void {
+  const root = sameWay(turns, s);
+  release(turns, s, lead);
+  settleIn(turns, s, lead.pose);
+  if (s.across && root) [s.like, s.seat] = [root, false];
 }
 
 /** 따라가던 자리를 제 값으로 */
@@ -172,7 +195,8 @@ export function inOrder(turns: Turns): (Setup | null)[] {
 export function alternate(turns: Turns, lead: Lead): void {
   let under = false;
   for (const s of turns) {
-    if (!s?.split) continue;
+    // 옆에서 깎는 토막은 위와 아래의 차례를 바꾸지 않는다
+    if (!s?.split || s.across) continue;
     if (!s.side && !s.seat && (s.follow || s.like !== undefined) && s.under === under) {
       release(turns, s, lead);
       s.under = !under;

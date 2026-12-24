@@ -11,9 +11,11 @@
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
 import { applyAffine, invertAffine } from '../affine';
 import { faceMatrix } from '../sim/face';
+import type { GridSpec } from '../sim/grid';
 import { LESS_RGB, MORE_RGB, STOCK_RGB, fanIndices, gridIndices } from '../sim/mesh';
 import type { ShapePlace, ShapeResult } from '../sim/shape';
 import type { ShapeDone, ShapeMesh, ShapeReply } from '../sim/shape-protocol';
+import { across, along } from '../sim/sides';
 import type { StlLook } from '../sim/target';
 import { docLate } from './core';
 import { unitLabel, type NcDoc } from './doc';
@@ -259,11 +261,15 @@ export class ShapeView {
     if (!ready || !result) return true;
     const q = [...p.point];
     if (ready.frame) applyAffine(invertAffine(Float64Array.from(ready.frame))!, p.point, q);
-    const { dx, dy } = ready.input.spec;
-    const inside = (g: ShapePlace): boolean => q[0]! >= g.min[0] - dx && q[0]! <= g.max[0] + dx && q[1]! >= g.min[1] - dy && q[1]! <= g.max[1] + dy;
+    // 599차: 옆의 자리는 그 축에서 본 좌표다. 칠하지 않은 것이라 깊이까지 맞을 때만
+    const inside = (g: ShapePlace): boolean => {
+      const { dx, dy } = specOf(ready, g);
+      const [x, y, z] = across(g.across ?? 2, q);
+      return x >= g.min[0] - dx && x <= g.max[0] + dx && y >= g.min[1] - dy && y <= g.max[1] + dy && (g.across === undefined || (z >= Math.min(g.at[2], g.at[3]) - dx && z <= Math.max(g.at[2], g.at[3]) + dx));
+    };
     // 겹치면 누른 쪽의 것, 그 가운데 가장 작은 것
     const far = p.id.startsWith('shape-under-') ? 0 : 1;
-    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]) + (g.side === far ? 1e12 : 0);
+    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]) + (g.across !== undefined ? 2e12 : g.side === far ? 1e12 : 0);
     let k = -1;
     result.places.forEach((g, i) => {
       if (inside(g) && (k < 0 || area(g) < area(result.places[k]!))) k = i;
@@ -277,10 +283,10 @@ export class ShapeView {
     const g = this.result!.places[k]!;
     this.setPaint(true);
     this.at = k;
-    const { dx, dy } = this.ready!.input.spec;
+    const { dx, dy } = specOf(this.ready!, g);
     const [z0, z1] = [Math.min(g.at[2], g.at[3]), Math.max(g.at[2], g.at[3])];
     const at = (x: number, y: number, z: number): number[] => {
-      const o = [x, y, z];
+      const o: number[] = along(g.across ?? 2, x, y, z);
       if (this.ready!.frame) applyAffine(Float64Array.from(this.ready!.frame), o.slice(), o);
       return o;
     };
@@ -299,8 +305,12 @@ export class ShapeView {
     // 가장 큰 차이의 자리
     line([g.at[0], g.at[1], z0], [g.at[0], g.at[1], z1]);
     // 592차: 위에서 깎은 것은 위에서, 아래에서 깎은 것은 아래에서 본다(뚫을 곳은 어느 쪽에서든 보인다)
-    const up = this.ready!.frame ? [2, 6, 10].map((i) => this.ready!.frame![i]!) : [0, 0, 1];
-    this.hooks.show(seg, origin, fly, g.side === 0 || g.side === 1 ? up.map((v) => (g.side ? -v : v)) : null);
+    const { frame, setups } = this.ready!;
+    const a = g.across ?? 2;
+    const up = frame ? [a, a + 4, a + 8].map((i) => frame[i]!) : [0, 1, 2].map((i) => (i === a ? 1 : 0));
+    // 옆의 뚫을 곳은 물림이 있는 쪽에서
+    const from = g.side === 2 && a !== 2 ? (setups!.some((s) => s.way.axis === a && !s.way.under) ? 0 : 1) : g.side;
+    this.hooks.show(seg, origin, fly, from === 0 || from === 1 ? up.map((v) => (from ? -v : v)) : null);
     this.mark();
   }
 
@@ -414,7 +424,7 @@ export class ShapeView {
     const { result, ready, d } = this;
     const { places, more, less, identical } = result!;
     const u = unitLabel(d.scene.units);
-    const spec = ready!.input.spec;
+    const specs = [ready!.input.spec, ...(ready!.input.across ?? [])].flatMap((s) => s ?? []);
     const out: (HTMLElement | null)[] = [says(this.verdict())];
     const doubts = this.doubts();
     if (doubts.length) {
@@ -469,10 +479,12 @@ export class ShapeView {
     out.push(row('소재', `${sizeOf(ready!)} ${u}`), wrapped(row('소재를 정한 것', ready!.from)));
     const cut = result!.rapid.some((r) => r[0]);
     if (cut) out.push(h('p', { class: 'hint' }, '급속이 소재를 지난 곳도 깎은 것으로 셌습니다.'));
-    out.push(...this.method(`${fmtNum(ready!.input.tol, 4)} ${u}`, `${fmtNum(Math.max(spec.dx, spec.dy))} ${u}`));
+    out.push(...this.method(`${fmtNum(ready!.input.tol, 4)} ${u}`, `${fmtNum(Math.max(...specs.map((s) => Math.max(s.dx, s.dy))))} ${u}`));
     return out;
   }
 }
 
+/** 자리 g를 잰 격자 */
+const specOf = ({ input }: ShapeReady, g: ShapePlace): GridSpec => (g.across === undefined ? input.spec : input.across![g.across]!);
 /** 소재의 크기 글 */
 const sizeOf = ({ box }: ShapeReady): string => box.max.map((v, a) => fmtNum(v - box.min[a]!)).join(' × ');

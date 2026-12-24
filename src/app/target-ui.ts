@@ -11,6 +11,7 @@
  *   파먹지 않는 것만으로는 모른다: 뒤집은 물림의 원점이 다른 구석이면 그대로 깎는 길은 허공을 지나고, 뒤쪽이 파먹은 진짜 답을 가린다
  * - 597차: 물림이 셋 이상이거나 같은 쪽을 여러 파일로 나눴으면 「물림을 차례로 늘어놓기」로 목록을 펴고(setups.ts), 자리마다 어느 물림의 몇째 줄인지 적는다. 펴지 않으면 화면과 답이 전과 같다.
  *   줄로 가는 단추는 연 문서를 깎는 물림에만 있다 — 다른 파일이면 파일 이름 · 줄 번호 · 그 줄의 글을 적는다. 뒤집지 않은 자리인지의 판정(596차)은 펴지 않았을 때만 한다(쪽을 스스로 고른다)
+ * - 599차: 옆에서 깎는 물림도 목록에 넣는다(셈 src/sim/sides.ts). 옆의 자리는 그 물림의 좌표로 적고, 높이 지도에 칠할 수 없어 상자로만 보인다
  * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
@@ -29,6 +30,7 @@ import type { ShapeInput } from '../sim/shape';
 import type { ShapeDone, StlAsk } from '../sim/shape-protocol';
 import type { StlLook, TargetUnit } from '../sim/target';
 import type { SimBox } from '../sim/setup';
+import { along } from '../sim/sides';
 import { applyAffine } from '../affine';
 import { ParseWorkerClient } from './client';
 import { Spot, begin } from './compare-frame';
@@ -43,7 +45,7 @@ import { sourceLine } from '../text';
 import { blankComments } from '../sim/setup';
 import { errorParts, type NcOpenOptions, type NcPayload } from './protocol';
 import { settingsOpenOptions } from './settings';
-import { alternate, canSwap, carve, inOrder, joinedTo, placeOf, placed, refit, release, seatOf, settleIn, takePlace, type CutAt, type Lead, type Setup } from './setups';
+import { alternate, canSwap, carve, inOrder, joinWay, joinedTo, placeOf, placed, refit, release, sameWay, seatOf, settleIn, takePlace, turnedFrom, type CutAt, type Lead, type Setup } from './setups';
 import { UNIT_NAMES, UPS, flipped, goalSetup, goalTurns, setupName, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions } from './shape-setup';
 import { ShapeView, about, type ShapeHooks } from './shape-ui';
 import { hasCuts, lowerOf, splitFind, splitLine, splitMove, splitRows, splitTrial, type SplitAt, type SplitRow } from './split';
@@ -172,6 +174,7 @@ class TargetShape extends ShapeView {
     const tabs = this.result!.places.filter((g) => g.tab).length;
     if (tabs && !unsure) return tabs === n ? `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 모두 탭(브리지)으로 보이는 곳입니다.` : `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 그 가운데 ${fmtInt(tabs)}곳은 탭(브리지)으로 보입니다.`;
     if (n) return unsure ? `목표 모양과 ${fmtInt(n)}곳에서 다릅니다. 아래 까닭으로 실제와 다를 수 있습니다.` : `목표 모양과 ${fmtInt(n)}곳에서 다릅니다.`;
+    if (!unsure && this.ready!.input.across) return this.ready!.flip ? '위와 아래와 옆에서 보이는 면이 목표 모양과 같습니다.' : '위와 옆에서 보이는 면이 목표 모양과 같습니다.';
     return unsure ? super.verdict() : this.ready!.flip ? '위와 아래에서 보이는 면이 목표 모양과 같습니다.' : '위에서 보이는 면이 목표 모양과 같습니다.';
   }
 
@@ -179,11 +182,11 @@ class TargetShape extends ShapeView {
   protected override doubts(): Mixed[] {
     const { film, hidden } = this.result!;
     const u = unitLabel(this.d.scene.units);
-    const near = (at: readonly number[]): Mixed => [fileText(`X ${fmtNum(at[0]!)} Y ${fmtNum(at[1]!)}`)];
+    const near = (at: readonly number[]): Mixed => [fileText(at.map((v, a) => `${'XYZ'[a]!} ${fmtNum(v)}`).join(' '))];
     return [
       ...super.doubts(),
       ...(film ? [joinMixed([[`뚫을 곳에 허용치보다 얇은 막이 남습니다(두께 ${fmtNum(film.thick, 4)} ${u}).`], near(film.at)])] : []),
-      ...(hidden ? [joinMixed([[hidden.overlap ? '목표 모양에 서로 파고든 덩어리가 있어, 위에서도 아래에서도 보이지 않는 면이 있는지 다 가리지 못했습니다.' : '목표 모양에 위에서도 아래에서도 보이지 않는 면이 있습니다(옆 구멍이나 옆에서 판 홈). 그 면은 견주지 않았습니다.'], near(hidden.at)])] : []),
+      ...(hidden ? [joinMixed([[this.ready!.input.across ? '목표 모양에 물림들이 깎는 어느 쪽에서도 보이지 않는 면이 있습니다(물림을 더하지 않은 옆의 구멍이나 안에서 넓어지는 곳). 그 면은 견주지 않았습니다.' : hidden.overlap ? '목표 모양에 서로 파고든 덩어리가 있어, 위에서도 아래에서도 보이지 않는 면이 있는지 다 가리지 못했습니다.' : '목표 모양에 위에서도 아래에서도 보이지 않는 면이 있습니다(옆 구멍이나 옆에서 판 홈). 그 면은 견주지 않았습니다.'], near(hidden.at)])] : []),
     ];
   }
 
@@ -203,27 +206,31 @@ class TargetShape extends ShapeView {
     const deep = fmtNum(g.depth);
     // 모서리에 남은 살과 이어진 얕은 바닥은 가장 깊은 값만으로 알 수 없다
     const mean = g.area > 0 ? Math.min(g.depth, g.volume / g.area) : g.depth;
-    const { flip, setups } = this.ready!;
-    const what = g.tab ? `탭(브리지)으로 보이는 남은 살 ${deep} ${u}` : !flip
+    const { flip, setups, input } = this.ready!;
+    const side = g.across !== undefined;
+    const what = g.tab ? `탭(브리지)으로 보이는 남은 살 ${deep} ${u}` : side && g.side !== 2
+      ? g.more ? `옆에 남은 살 ${deep} ${u}` : `옆에서 파먹은 곳 ${deep} ${u}`
+      : !flip && !input.across
       ? g.more ? `남은 살 ${deep} ${u}` : `파먹은 곳 ${deep} ${u}`
       : g.more
         ? g.side === 2 ? `뚫을 곳에 남은 살 ${deep} ${u}` : g.side ? `아래쪽에 남은 살 ${deep} ${u}` : `위쪽에 남은 살 ${deep} ${u}`
         : g.side ? `아래에서 파먹은 곳 ${deep} ${u}` : `위에서 파먹은 곳 ${deep} ${u}`;
     // 아래쪽의 자리는 그 프로그램의 좌표로(그 줄을 찾아 고칠 수 있게). 597차: 어느 물림인지 적은 줄은 그 물림의 좌표로
-    let [x, y, z0, z1] = g.at;
     let unit = '';
     const by = setups && g.by && setups[g.by[0]]!;
-    const seen = g.side === 2 ? null : (by ?? (g.side === 1 ? flip : null));
+    const own = side && g.side !== 2 ? setups!.find((s) => s.way.axis === g.across && s.way.under === (g.side === 1))! : null;
+    const seen = g.side === 2 ? null : (by ?? own ?? (g.side === 1 ? flip : null));
+    const ends = [g.at[2], g.at[3]].map((w) => along(g.across ?? 2, g.at[0], g.at[1], w) as number[]) as [number[], number[]];
     if (seen) {
-      const p = [0, 0, 0];
-      applyAffine(seen.to, [x, y, z1], p);
-      z1 = p[2]!;
-      applyAffine(seen.to, [x, y, z0], p);
-      [x, y, z0] = p as [number, number, number];
+      for (const p of ends) applyAffine(seen.to, p.slice(), p);
       if (seen.units !== this.d.nc!.units) unit = ` ${unitLabel(seen.units)}`;
     }
-    const who: Mixed[] = !setups ? [] : by ? [[by.name], ...this.source(by.of, g.by![1]).text] : [['가까이 지난 이동 없음']];
-    return joinMixed([[what], ...(mean < 0.9 * g.depth ? [[`평균 ${about(mean)} ${u}`]] : []), [`부피 약 ${about(g.volume)} ${u}³`], [fileText(`X ${fmtNum(x)} Y ${fmtNum(y)} Z ${fmtNum(z0)} → ${fmtNum(z1)}${unit}`)], ...who]);
+    // 깊이를 잰 쪽(적힌 물림의 공구 방향이 아닐 수 있다)만 두 값이다
+    const wide = ends[0].map((v, a) => Math.abs(v - ends[1][a]!));
+    const deepest = wide[2]! >= Math.max(wide[0]!, wide[1]!) ? 2 : wide[0]! > wide[1]! ? 0 : 1;
+    const xyz = ends[0].map((v, a) => `${'XYZ'[a]!} ${fmtNum(v)}${a === deepest ? ` → ${fmtNum(ends[1][a]!)}` : ''}`).join(' ');
+    const who: Mixed[] = !setups ? [] : by ? [[by.name], ...this.source(by.of, g.by![1]).text] : [...(own ? [[own.name]] : []), ['가까이 지난 이동 없음']];
+    return joinMixed([[what], ...(mean < 0.9 * g.depth ? [[`평균 ${about(mean)} ${u}`]] : []), [`부피 약 ${about(g.volume)} ${u}³`], [fileText(xyz + unit)], ...who]);
   }
 
   protected override beside(k: number): HTMLElement | null {
@@ -236,16 +243,18 @@ class TargetShape extends ShapeView {
   protected override method(tol: string, cell: string): (HTMLElement | null)[] {
     const { rest, held, places } = this.result!;
     const u = unitLabel(this.d.scene.units);
-    const { flip, setups } = this.ready!;
+    const { flip, setups, input } = this.ready!;
     return [
       rest ? h('p', { class: 'hint' }, `목표 모양의 둘레 밖에서 소재 끝까지 이어진 남은 소재 약 ${about(rest)} ${u}³는 부품에 닿지 않아 세지 않았습니다.`) : null,
       held ? h('p', { class: 'hint' }, `아직 부품에 붙어 있는 바깥 틀 약 ${about(held)} ${u}³는 세지 않았습니다. 부품의 둘레를 따라 난 홈의 건너편에서 소재 끝까지 이어진 소재입니다.`) : null,
       places.some((g) => g.tab) ? h('p', { class: 'hint' }, '탭(브리지)으로 보이는 곳은 모양만 보고 고른 것입니다. 홈을 가로질러 좁게 덜 깎은 곳도 모양이 같으면 여기에 듭니다.') : null,
       places.length ? h('p', { class: 'hint' }, '줄마다 Z는 깎은 높이 → 목표 모양의 높이입니다. 안쪽 모서리에는 공구 반지름만큼 살이 남습니다.') : null,
-      setups && places.length ? h('p', { class: 'hint' }, '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고 그 Z는 살의 윗면 → 아랫면입니다.') : null,
+      setups && places.length ? h('p', { class: 'hint' }, input.across ? '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고, 화살표(→)는 그 살의 한쪽 끝 → 다른 쪽 끝입니다.' : '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고 그 Z는 살의 윗면 → 아랫면입니다.') : null,
+      input.across ? h('p', { class: 'hint' }, '3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.') : null,
+      places.some((g) => g.across !== undefined) ? h('p', { class: 'hint' }, '옆에서 본 차이는 3D에 칠하지 않습니다. 줄을 누르면 그 자리를 둘러싼 상자가 보입니다.') : null,
       setups && places.length ? h('p', { class: 'hint' }, '파먹은 곳에는 그곳을 깎은 물림과 줄을, 남은 살에는 그 면을 마지막으로 깎았거나 바로 옆을 지난 물림과 줄을 적었습니다.') : null,
       !setups && flip && places.length ? h('p', { class: 'hint' }, '아래쪽에 남은 살과 아래에서 파먹은 곳의 X · Y · Z는 아래에서 깎는 프로그램의 좌표입니다. 뚫을 곳에 남은 살의 Z는 그 살의 윗면 → 아랫면입니다.') : null,
-      h('p', { class: 'hint' }, flip ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위와 아래에서 보이는 면만 견줍니다.` : `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`),
+      h('p', { class: 'hint' }, input.across ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 물림마다 깎는 쪽에서 보이는 면만 견줍니다.` : flip ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위와 아래에서 보이는 면만 견줍니다.` : `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`),
     ];
   }
 }
@@ -305,7 +314,7 @@ class TargetView {
       },
       file,
       () => this.place(),
-      () => JSON.stringify([this.at.unit, this.at.part, this.at.pose, this.at.shift, this.at.tol, this.turns.map((s) => s && [s.no, s.under, placeOf(this.turns, s, this.lead)])]),
+      () => JSON.stringify([this.at.unit, this.at.part, this.at.pose, this.at.shift, this.at.tol, this.turns.map((s) => s && [s.no, s.across ? 2 : s.under, placeOf(this.turns, s, this.lead)])]),
       (look, o) => {
         this.look = look;
         const setup = (): GoalReady => goalSetup(this.first ?? d, look, this.place(), o);
@@ -386,7 +395,7 @@ class TargetView {
     return { nc: this.d.nc!, pose: this.at.pose, shift: this.at.shift };
   }
   private nameOf(s: Setup | null): string {
-    return setupName(this.turns.indexOf(s), !!s?.under);
+    return setupName(this.turns.indexOf(s), !!s?.under, !!s?.across);
   }
 
   /** 문서의 단위 */
@@ -502,11 +511,11 @@ class TargetView {
   }
 
   /** 597차: 목록에 파일을 더하거나(was가 있으면 그 물림의 파일을 바꾼다) */
-  private put(under: boolean, was?: Setup): void {
+  private put(under: boolean, was?: Setup, across = false): void {
     pickFiles(this.p, (files) => {
       // 고르는 사이에 뺐으면 그만둔다
       if (was && !this.turns.includes(was)) return;
-      const s = was ?? this.fresh({ under });
+      const s = was ?? this.fresh({ under, across });
       [s.files, s.title, s.job, s.doc, s.error] = [files, files[0]!.name, null, null, null];
       if (!was) {
         this.turns = [...this.turns, s];
@@ -713,10 +722,12 @@ class TargetView {
           on.fresh = true;
           for (const s of this.more) {
             if (on === s) s.follow = false;
-            else if (on === at && s.like === undefined && s.follow) [s.pose, s.fresh] = [flipped(at.pose), true];
+            else if (on === at && s.like === undefined && s.follow) [s.pose, s.fresh] = [turnedFrom(at.pose, s), true];
           }
           this.seat(on, false);
-          this.facts();
+          // 옆 물림은 위로 올 면이 같은 것끼리만 같은 자리에 놓는다 — 단추가 생기거나 없어진다
+          if (this.more.some((s) => s.across)) this.redraw();
+          else this.facts();
           this.again();
         });
         return label(text, el);
@@ -785,7 +796,7 @@ class TargetView {
       this.splitting(label),
       group(
         '물림이 여럿인 부품',
-        h('p', { class: 'hint' }, '위와 아래에서 셋 넘게 물려 깎거나 같은 쪽을 황삭과 정삭처럼 여러 파일로 나눠 저장했으면, 물림을 깎는 차례로 늘어놓고 함께 견주십시오.'),
+        h('p', { class: 'hint' }, '위와 아래에서 셋 넘게 물려 깎거나, 옆면도 따로 물려 깎거나, 같은 쪽을 황삭과 정삭처럼 여러 파일로 나눠 저장했으면, 물림을 깎는 차례로 늘어놓고 함께 견주십시오.'),
         h('div', { class: 'share-actions' }, button('물림을 차례로 늘어놓기', () => this.spread(true), 'stl-many')),
       ),
     );
@@ -812,18 +823,18 @@ class TargetView {
     };
     const blocks = turns.map((s, k) => {
       const nth = `${fmtInt(k + 1)}번째 물림`;
-      const side = h('select', { class: 'select', 'aria-label': named(nth, '깎는 쪽') }, h('option', { value: '0' }, '위'), h('option', { value: '1' }, '아래'));
-      side.value = s?.under ? '1' : '0';
+      const side = h('select', { class: 'select', 'aria-label': named(nth, '깎는 쪽') }, h('option', { value: '0' }, '위'), h('option', { value: '1' }, '아래'), h('option', { value: '2' }, '옆'));
+      side.value = s?.across ? '2' : s?.under ? '1' : '0';
       side.disabled = !s;
       side.addEventListener('change', () => {
         release(turns, s!, this.lead);
-        [s!.under, s!.side] = [side.value === '1', true];
+        [s!.under, s!.across, s!.side] = [side.value === '1', side.value === '2', true];
         settleIn(turns, s!, this.at.pose);
         this.renew();
       });
       const units = s?.doc?.nc?.units;
       const like = s && (s.like === undefined ? undefined : (joinedTo(turns, s) ?? s.like));
-      const root = s && turns.find((x) => x !== s && (x ? x.under && s.under && x.like === undefined : !s.under));
+      const root = s && sameWay(turns, s);
       return group(
         nth,
         row(s && !s.split ? '파일' : '연 문서', s && !s.split ? s.title : d.name, true),
@@ -837,7 +848,7 @@ class TargetView {
                 wrapped(row('목표 모양을 놓는 자리', joinedTo(turns, s) !== undefined ? `${fmtInt(turns.indexOf(like) + 1)}번째 물림에서 뒤집지 않고 이어 깎음` : `${fmtInt(turns.indexOf(like) + 1)}번째 물림과 같음`)),
                 h('div', { class: 'share-actions' }, button('따로 놓기', () => (takePlace(turns, s, this.lead), this.renew()), null, nth)),
               ]
-            : placing(this.idOf(s), s, unitLabel(units), (text) => named(nth, text), root === undefined ? null : button('같은 쪽 물림과 같게 놓기', () => (release(turns, s, this.lead), settleIn(turns, s, this.at.pose), this.renew()), null, nth), nth)),
+            : placing(this.idOf(s), s, unitLabel(units), (text) => named(nth, text), root === undefined ? null : button('같은 쪽 물림과 같게 놓기', () => (joinWay(turns, s, this.lead), this.renew()), null, nth), nth)),
         h(
           'div',
           { class: 'share-actions' },
@@ -851,9 +862,10 @@ class TargetView {
     return [
       group(
         '물림의 차례',
-        h('p', { class: 'hint' }, '깎는 차례로 늘어놓은 것입니다. 연 문서가 깎는 쪽이 위입니다. 옆에서 깎는 물림은 함께 견줄 수 없습니다.'),
+        h('p', { class: 'hint' }, '깎는 차례로 늘어놓은 것입니다. 연 문서가 깎는 쪽이 위입니다.'),
         h('p', { class: 'hint' }, '같은 쪽에서 깎는 물림은 원점이 같다고 보고 목표 모양을 같은 자리에 놓습니다. 원점이 다르면 그 물림만 따로 놓으십시오.'),
-        h('div', { class: 'share-actions' }, button('위에서 깎는 프로그램 더하기…', () => this.put(false)), button('아래에서 깎는 프로그램 더하기…', () => this.put(true)), turns.length < 3 && !turns[0] && turns[1]?.under !== false ? button('늘어놓지 않기', () => this.spread(false)) : null),
+        turns.some((s) => s?.across) ? h('p', { class: 'hint' }, '옆에서 깎는 물림은 처음에 X축을 축으로 90° 세워 앞면(−Y 쪽)이 위로 오게 물렸다고 봅니다. 다른 옆면을 깎았으면 그 물림의 「위로 올 면」과 돌림을 고르십시오. 비스듬히 세워 깎는 물림은 함께 견줄 수 없습니다.') : null,
+        h('div', { class: 'share-actions' }, button('위에서 깎는 프로그램 더하기…', () => this.put(false)), button('아래에서 깎는 프로그램 더하기…', () => this.put(true)), button('옆에서 깎는 프로그램 더하기…', () => this.put(false, undefined, true)), turns.length < 3 && !turns[0] && turns[1]?.under !== false ? button('늘어놓지 않기', () => this.spread(false)) : null),
       ),
       ...blocks,
     ];

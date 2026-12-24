@@ -41,6 +41,8 @@ export interface ShapeSide {
   scale: number;
   /** 592차: 아래에서 깎는다(flip.ts). moves.back은 격자의 좌표에서 Z의 부호를 뒤집은 자리로 옮긴다 */
   under?: boolean;
+  /** 599차: 옆에서 깎는다(sides.ts) — 공구가 격자의 X축(0)이나 Y축(1)과 나란하다. moves.back은 그 축이 위인 좌표로 옮긴다(under면 그 축의 −쪽에서) */
+  across?: 0 | 1;
 }
 export interface ShapeInput {
   spec: GridSpec;
@@ -52,6 +54,8 @@ export interface ShapeInput {
   goal?: { m: Float64Array; own: boolean; whole?: boolean };
   /** 592차: 아래에서 깎는 프로그램이 있다(flip.ts) */
   flip?: boolean;
+  /** 599차: 옆에서 깎는 물림이 있는 축(X · Y)마다 그 축을 위로 놓은 격자 */
+  across?: readonly [GridSpec | null, GridSpec | null];
 }
 
 /** 이어진 자리 하나(길이는 격자의 단위) */
@@ -70,6 +74,8 @@ export interface ShapePlace {
   thin: boolean;
   /** 592차: 두 쪽에서 깎는 부품이면 위쪽(0) · 아래쪽(1) · 뚫을 곳(2) */
   side?: 0 | 1 | 2;
+  /** 599차: 옆에서 본 자리면 그 축(X = 0 · Y = 1). 넓이 · at · min · max는 그 축이 위인 좌표(flip.ts Axis)이고 side의 위 · 아래는 그 축의 + · −다 */
+  across?: 0 | 1;
   /** 594차: 탭(브리지)으로 보이는 남은 살(frame.ts) */
   tab?: boolean;
   /** 597차: 그 자리를 그렇게 깎은 물림(sides의 번호)과 이동. 가까이 지난 이동이 없으면 없다 */
@@ -96,7 +102,7 @@ export interface ShapeResult {
   /** 592차: 뚫을 곳에 남은 허용치보다 얇은 막(가장 두꺼운 두께와 그 자리) */
   film?: { thick: number; at: [number, number] };
   /** 592차: 위에서도 아래에서도 보이지 않는 면이 있는 자리. overlap = 덩어리끼리 파고들어 다 가리지 못했다 */
-  hidden?: { at: [number, number]; overlap: boolean };
+  hidden?: { at: number[]; overlap: boolean };
 }
 
 /** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */

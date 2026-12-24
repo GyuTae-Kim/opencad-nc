@@ -120,6 +120,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/sim/frame.ts', 2, '탭으로 붙은 틀 가르기 — 둘레를 따라간 날의 지름 · 홈 건너까지의 거리(내부 — 수, 594차)'],
   ['src/sim/grid.ts', 1, '깎기 격자(내부 — 수)'],
   ['src/sim/shape.ts', 1, '깎은 모양 견주기 — 다른 곳을 부피가 큰 것부터(수, 590차)'],
+  ['src/sim/sides.ts', 3, '옆에서 깎는 물림이 든 부품 — 다른 곳을 부피가 큰 것부터 · 막을 두꺼운 것부터 · 세로줄의 면을 높이 차례로(내부 — 모두 수, 599차)'],
   ['src/sim/target.ts', 3, '목표 모양 — 이 앱이 저장한 STL의 칸 너비(삼각형 변의 가운데값 — 내부, 수, 591차) · 칸마다 고른 점을 칸 번호 차례로 · 벽의 두 끝(내부 — 수, 595차)'],
   ['src/sl.ts', 12, 'SL 사이클 윤곽(내부 — 수, Float64Array 수 차례 하나)'],
   ['tools/sw-source.mjs', 1, '서비스 워커 한도 지우기 차례 — 앱과 같은 꼴(Intl.Collator ko numeric)'],

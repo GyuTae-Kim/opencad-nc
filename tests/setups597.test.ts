@@ -266,7 +266,7 @@ describe('셋 넘게 물려 깎는 부품', () => {
       [s.like, s.pose, s.shift] = [undefined, { up: 2, turn: 0 }, [0, 0, 0]];
       return judge(read(files[0]![0]), turns).why;
     };
-    const WHY = '위나 아래가 아니라 옆에서 깎습니다. 옆에서 깎는 물림은 함께 견줄 수 없습니다. 위로 올 면을 고치거나 이 물림을 빼십시오.';
+    const WHY = '위나 아래가 아니라 옆에서 깎습니다. 깎는 쪽을 옆으로 고르거나 위로 올 면을 고치십시오.';
     expect([aside(false), aside(true)]).toEqual([`3번째 물림(위) · ${WHY}`, `3번째 물림(아래) · ${WHY}`]);
     // 아래에서 깎는다고 골라 놓고 위로 올 면은 위에서 깎는 것과 같다
     const d = read(files[0]![0]);

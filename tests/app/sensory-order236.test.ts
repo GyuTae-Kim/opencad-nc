@@ -46,6 +46,8 @@ const TEXTS: readonly Text[] = [
   // 592차: 목표 모양과 두 쪽에서 견주기 — 깎은 면이 부품의 위인지 아래인지(면 이름)
   { row: 'A18', text: '위쪽에 남은 살', keys: 1, what: '남은 살이 붙은 부품의 면 이름', judge: '셈 밖' },
   { row: 'A18', text: '아래쪽에 남은 살', keys: 2, what: '남은 살이 붙은 부품의 면 이름(줄과 그 좌표의 설명)', judge: '셈 밖' },
+  // 599차: 옆에서 깎는 물림 — 견주지 못한 면이 공작물의 어디인지(부품의 면 이름)
+  { row: 'A19', text: '물림을 더하지 않은 옆의 구멍', keys: 1, what: '견주지 못한 면이 있는 부품의 자리(좌표가 함께)', judge: '셈 밖' },
   { row: 'A5', text: '(원점 = 판 왼쪽 앞 아래 모서리)', keys: 1, what: '깎기 탭 소재 범위 안내 — 좌표 원점이 놓인 소재 모서리·칠하는 색', judge: '셈 밖' },
   { row: 'A6', text: '공구 보정(왼쪽·오른쪽)', keys: 1, what: '깎기 탭 판재 안내 — 가공 방향·보정 쪽', judge: '셈 밖' },
   { row: 'A7', text: '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽', keys: 1, what: '표준 뷰 버튼 풍선 글 — 보기 이름', judge: '셈 밖' },
@@ -99,6 +101,8 @@ const CODES: readonly Code[] = [
   // 592차: 두 쪽에서 견준 자리의 줄과 그 좌표의 설명(부품의 면 이름)
   { row: 'C21', file: 'src/app/target-ui.ts', part: '`아래쪽에 남은 살 ${deep} ${u}`', judge: '셈 밖' },
   { row: 'C22', file: 'src/app/target-ui.ts', part: "'아래쪽에 남은 살과 아래에서 파먹은 곳의", judge: '셈 밖' },
+  // 599차: 견주지 못한 면이 부품의 어디인지
+  { row: 'C23', file: 'src/app/target-ui.ts', part: '물림을 더하지 않은 옆의 구멍', judge: '셈 밖' },
 ];
 
 interface Rule {
@@ -162,7 +166,7 @@ const rowsOf = (t: readonly { row: string; judge: Judge }[], j: Judge): string[]
 const MOVE = /^(?:order\s*:|(?:flex-direction|flex-flow)\s*:.*-reverse|grid-(?:area|row|column)(?:-start|-end)?\s*:|position\s*:\s*(?:absolute|fixed)\b)/;
 
 describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)', () => {
-  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 67(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
+  it('(가) 자리·모양·색 낱말이 든 사전 원문 열쇠 68(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함)는 표의 조각마다 한 번씩 — 실패 0, 이름이 함께인 통과 둘(따라가기 띠·보정 경로 색)', () => {
     const keys = Object.keys(JSON.parse(read('site/locales/en.json')) as Record<string, string>).filter(sensory);
     const outside: string[] = [];
     const used = new Map<Text, number>();
@@ -173,14 +177,14 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     }
     expect(outside).toEqual([]);
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
-    expect(keys.length).toBe(67);
-    // 리드 낱말만으로는 61열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(61);
+    expect(keys.length).toBe(68);
+    // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(62);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });
 
-  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 22줄(510차 화면 이동 둘·573차 옆면 이름·574차 CSV 면 칸·577차 면 이름 둘·592차 남은 살의 쪽 둘 더함) 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
+  it('(가) 같은 낱말이 든 src 코드 줄(.ts — 주석 줄 뺌)은 23줄(510차 화면 이동 둘·573차 옆면 이름·574차 CSV 면 칸·577차 면 이름 둘·592차 남은 살의 쪽 둘·599차 보이지 않는 면 더함) 모두 표에 — 원문을 쓰는 자리가 표 밖에 새로 생기면 실패', () => {
     const outside: string[] = [];
     const used = new Map<Code, number>();
     for (const f of srcFiles('src', '.ts')) {
