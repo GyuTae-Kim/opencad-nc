@@ -26,6 +26,7 @@
 import { SimEngine, type SimMoves } from './engine';
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
+import type { SidePaint } from './side-paint';
 import { goalPoints, nodeHeights, nodeVertices, pointHeights, ringOf, type Goal, type Stl } from './target';
 import { profileAt, type PreparedTool } from './tool';
 
@@ -108,7 +109,7 @@ export interface ShapeResult {
 /** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */
 const SLICE = 80;
 /** 가장자리에서 살핌 점까지(T/2의 배수): 벽이 T의 1.05배 넘게 어긋나면 점이 걸린다 */
-const RIM = 1.1;
+export const RIM = 1.1;
 /** 살핌 점은 칸의 1/DENSE까지 촘촘히 */
 export const DENSE = 4;
 /** 살핌 점과 다시 깎는 점의 묶음 한 변(칸) */
@@ -654,19 +655,32 @@ export function bandCutter(tol: number, e: number, up: HeightGrid, low: HeightGr
   };
 }
 
+/** 높이 v의 가장 높은 값과 가장 낮은 값을 hi · lo에(first = 처음 것) */
+function widen(first: boolean, v: Float32Array, hi: Float32Array, lo: Float32Array): void {
+  for (let i = 0; i < v.length; i++) {
+    if (first || v[i]! > hi[i]!) hi[i] = v[i]!;
+    if (first || v[i]! < lo[i]!) lo[i] = v[i]!;
+  }
+}
+
 /** 목표 모양의 띠: 자리들(at)에서 잰 가장 높은 값과 가장 낮은 값을 마디와 살핌 점에. own = 꼭짓점이 마디에 놓인 STL */
-export function* goalBands(goal: Goal, spec: GridSpec, at: readonly (readonly [number, number])[], own: boolean, up: Float32Array, low: Float32Array, pts: Points, zu: Float32Array, zl: Float32Array): Generator<number> {
+function* goalBands(goal: Goal, spec: GridSpec, at: readonly (readonly [number, number])[], own: boolean, up: Float32Array, low: Float32Array, pts: Points, zu: Float32Array, zl: Float32Array): Generator<number> {
   const t = at.length > 1 ? new Float32Array(up.length) : up;
   const tp = new Float32Array(pts.count);
   for (const [k, [ox, oy]] of at.entries()) {
     for (const f of nodeHeights(goal, spec, ox, oy, t)) yield (k + f / 2) / at.length;
     if (own) yield* nodeVertices(goal, spec, t);
     for (const f of pointHeights(goal, pts, ox, oy, tp)) yield (k + (1 + f) / 2) / at.length;
-    for (const [v, hi, lo] of [[t, up, low], [tp, zu, zl]] as const)
-      for (let i = 0; i < v.length; i++) {
-        if (!k || v[i]! > hi[i]!) hi[i] = v[i]!;
-        if (!k || v[i]! < lo[i]!) lo[i] = v[i]!;
-      }
+    widen(!k, t, up, low);
+    widen(!k, tp, zu, zl);
+  }
+}
+/** 600차: 마디의 띠만 */
+export function* nodeBands(goal: Goal, spec: GridSpec, at: readonly (readonly [number, number])[], up: Float32Array, low: Float32Array): Generator<number> {
+  const t = new Float32Array(up.length);
+  for (const [k, [ox, oy]] of at.entries()) {
+    for (const f of nodeHeights(goal, spec, ox, oy, t)) yield (k + f) / at.length;
+    widen(!k, t, up, low);
   }
 }
 
@@ -753,6 +767,8 @@ export interface ShapeOutput {
   grid: HeightGrid | null;
   /** 592차: 아래에서 깎은 높이 지도(Z의 부호를 뒤집은 것) */
   under?: HeightGrid;
+  /** 600차: 옆의 자리가 있으면 그것을 칠한 목표 모양 */
+  paint?: SidePaint;
 }
 
 /** 깎은 모양을 견준다(stl = 목표 모양). 쉴 때마다 진행(0~1)을 준다 */
@@ -936,6 +952,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
       pts,
       point: Uint8Array.from(z[2]!, (v, k) => state(probe(k), v)),
       wall: (k) => walls[pts.order[k]!] ?? false,
+      rim: RIM * e,
       label: label[0],
       touches: places.map((p) => p.more && p.edge === false),
       reach,

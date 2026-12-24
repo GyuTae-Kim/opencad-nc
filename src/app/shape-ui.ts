@@ -6,6 +6,7 @@
  * - 자리마다 한 줄(부피가 큰 것부터, 칸보다 좁은 띠는 따로) — 누르면 둘레 상자를 그리고 카메라를 옮긴다. 3D 칠하기는 연 문서가 깎은 소재에 더 깎인 곳(파랑)과 덜 깎인 곳(주황)
  * - 깎기 탭의 공구 표나 소재를 고친 뒤 견주기 탭으로 오면 새 값으로 다시 셈한다
  * - 594차: 탭(브리지)으로 보이는 남은 살(src/sim/frame.ts)은 다른 곳과 따로 늘어놓는다(목표 모양과 견줄 때만 있다)
+ * - 600차: 옆에서 본 자리는 소재의 그림에 없어, 고르면 그것을 칠한 목표 모양(src/sim/side-paint.ts)으로 그림을 바꾼다. 한 번에 하나만 그린다(두 덩어리의 면이 거의 겹친다)
  * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다. 592차: 아래에서도 깎은 소재면 아래에서 본 그물을 뒤집어 함께 그린다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
@@ -28,6 +29,7 @@ import { errorText, rawParts, workerFault } from './protocol';
 import { shapeSetup, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
 
 const SHAPE_GROUP = '깎은 모양 견주기';
+const GOAL_GROUP = '목표 모양';
 /** 두 쪽의 이동이 이보다 많으면 저절로 셈하지 않고 누를 때 셈한다(막지 않는다) */
 const AUTO_MOVES = 300_000;
 
@@ -35,8 +37,8 @@ const AUTO_MOVES = 300_000;
 export interface ShapeHooks {
   /** 길을 견줄 때 견주지 못한 부분이 있나 */
   gaps(): boolean;
-  /** 선분을 강조하고 카메라를 옮긴다(from = 그쪽에서 보아야 보이는 자리) */
-  show(seg: number[], origin: readonly number[], fly: boolean, from: readonly number[] | null): void;
+  /** 선분을 강조하고 카메라를 옮긴다(from = 그쪽에서 보아야 보이는 자리, lean = 그 방향에서 비스듬히 봐도 되는 만큼) */
+  show(seg: number[], origin: readonly number[], fly: boolean, from: readonly number[] | null, lean?: number): void;
   /** 장면을 다시 올린다 */
   redraw(): void;
 }
@@ -56,10 +58,14 @@ export class ShapeView {
   protected ready: ShapeReady | null = null;
   result: ShapeResult | null = null;
   private meshes: Mesh3d[] | null = null;
+  /** 600차: 옆의 자리를 칠한 목표 모양과, 자리마다의 첫 삼각형(옆의 자리가 없으면 null) */
+  private goal: { meshes: Mesh3d[]; starts: Uint32Array } | null = null;
   protected sig = '';
   private box: HTMLElement | null = null;
   /** 3D에 칠하는 중 */
   painted = false;
+  /** 그 그림이 목표 모양인가(아니면 깎은 소재) */
+  private onGoal = false;
   /** 고른 자리(−1 = 없음) */
   at = -1;
 
@@ -84,8 +90,8 @@ export class ShapeView {
     this.run++;
     this.worker?.terminate();
     this.worker = null;
-    this.ready = this.result = this.meshes = null;
-    this.painted = false;
+    this.ready = this.result = this.meshes = this.goal = null;
+    this.painted = this.onGoal = false;
     this.at = -1;
     delete this.d.shown?.shape;
     delete this.d.shown?.thin;
@@ -183,6 +189,7 @@ export class ShapeView {
       if (!out) return;
       this.result = out.result;
       this.meshes = out.mesh && this.meshesOf(out.mesh, this.ready!);
+      this.goal = out.mesh?.goal ? { meshes: this.goalOf(out.mesh, this.ready!), starts: out.mesh.goal.starts } : null;
       this.end('done');
     };
     w.onerror = w.onmessageerror = (ev: Event) => {
@@ -237,19 +244,31 @@ export class ShapeView {
     ];
   }
 
-  /** 칠한 소재만 둔 장면: 길과 문서의 공작물 · 가공 그물, 깎기 탭의 소재는 뺀다(칠한 면을 가린다) */
-  paint(s: Scene3d): Scene3d {
-    return { ...s, meshes: [...s.meshes.filter((m) => !/^(nc-stock|mpr-|sim-)/.test(m.id)), ...this.meshes!], lines: [], points: [] };
+  /** 600차: 목표 모양과, 옆의 자리에 칠한 조각 */
+  private goalOf({ goal, origin }: ShapeMesh, { frame, input }: ShapeReady): Mesh3d[] {
+    const base = { name: GOAL_GROUP, group: GOAL_GROUP, color: [...STOCK_RGB, 1] as Mesh3d['color'], origin, ...(frame ? { matrix: faceMatrix(frame) } : {}), triangleEdges: false };
+    return [
+      { ...base, id: 'shape-goal', positions: goal!.goal, ...(input.goal!.whole ? { closed: true } : {}) },
+      { ...base, id: 'shape-spot', positions: goal!.spots, colors: goal!.colors },
+    ];
   }
 
-  /** 칠하기를 켜고 끈다(칠할 그물이 없으면 그대로) */
-  setPaint(on: boolean): void {
-    if (on === this.painted || (on && !this.meshes)) return;
-    this.painted = on;
-    this.d.hiddenGroups.delete(SHAPE_GROUP);
+  /** 칠한 소재만 둔 장면: 길과 문서의 공작물 · 가공 그물, 깎기 탭의 소재는 뺀다(칠한 면을 가린다) */
+  paint(s: Scene3d): Scene3d {
+    return { ...s, meshes: [...s.meshes.filter((m) => !/^(nc-stock|mpr-|sim-)/.test(m.id)), ...(this.onGoal ? this.goal!.meshes : this.meshes!)], lines: [], points: [] };
+  }
+
+  /** 칠하기를 켜고 끈다(칠할 그물이 없으면 그대로). goal = 깎은 소재가 아니라 목표 모양에 */
+  setPaint(on: boolean, goal = false): void {
+    if ((on === this.painted && (!on || goal === this.onGoal)) || (on && !(goal ? this.goal : this.meshes))) return;
+    [this.painted, this.onGoal] = [on, on && goal];
+    this.d.hiddenGroups.delete(goal ? GOAL_GROUP : SHAPE_GROUP);
     this.hooks.redraw();
-    const cb = this.box?.querySelector<HTMLInputElement>('#shape-paint');
-    if (cb) cb.checked = on;
+    for (const cb of this.box?.querySelectorAll<HTMLInputElement>('#shape-paint, #shape-paint-goal') ?? []) cb.checked = this.shows(cb.id === 'shape-paint-goal');
+  }
+  /** 그 그림을 보이는 중인가 */
+  private shows(goal: boolean): boolean {
+    return this.painted && this.onGoal === goal;
   }
 
   /** 칠한 소재를 눌렀으면 그 자리의 줄로. 참 = 이 그물이다 */
@@ -259,6 +278,12 @@ export class ShapeView {
     this.d.pick = null;
     const { ready, result } = this;
     if (!ready || !result) return true;
+    if (this.onGoal) {
+      // 칠한 조각이면 그 자리로. 칠하지 않은 면에는 말할 것이 없다
+      const k = p.id === 'shape-spot' ? this.goal!.starts.filter((v) => v <= p.index).length - 1 : -1;
+      if (k >= 0 && k < result.places.length) this.go(k, false);
+      return true;
+    }
     const q = [...p.point];
     if (ready.frame) applyAffine(invertAffine(Float64Array.from(ready.frame))!, p.point, q);
     // 599차: 옆의 자리는 그 축에서 본 좌표다. 칠하지 않은 것이라 깊이까지 맞을 때만
@@ -281,7 +306,7 @@ export class ShapeView {
   /** 자리 k로: 칠하고, 둘레 상자를 그리고, 카메라를 옮긴다 */
   go(k: number, fly = true): void {
     const g = this.result!.places[k]!;
-    this.setPaint(true);
+    this.setPaint(true, g.across !== undefined && !!this.goal);
     this.at = k;
     const { dx, dy } = specOf(this.ready!, g);
     const [z0, z1] = [Math.min(g.at[2], g.at[3]), Math.max(g.at[2], g.at[3])];
@@ -310,7 +335,11 @@ export class ShapeView {
     const up = frame ? [a, a + 4, a + 8].map((i) => frame[i]!) : [0, 1, 2].map((i) => (i === a ? 1 : 0));
     // 옆의 뚫을 곳은 물림이 있는 쪽에서
     const from = g.side === 2 && a !== 2 ? (setups!.some((s) => s.way.axis === a && !s.way.under) ? 0 : 1) : g.side;
-    this.hooks.show(seg, origin, fly, from === 0 || from === 1 ? up.map((v) => (from ? -v : v)) : null);
+    // 600차: 옆의 자리는 홈이나 구멍의 바닥이다 — 소재의 옆면에서 그 깊이까지 들여다보이게
+    const { top, bottom } = specOf(this.ready!, g);
+    const deep = from ? z1 - bottom : top - z0;
+    const lean = a === 2 ? undefined : Math.min(0.5, (0.35 * Math.min(xs[1]! - xs[0]!, ys[1]! - ys[0]!)) / Math.max(deep, 1e-9));
+    this.hooks.show(seg, origin, fly, from === 0 || from === 1 ? up.map((v) => (from ? -v : v)) : null, lean);
     this.mark();
   }
 
@@ -444,10 +473,12 @@ export class ShapeView {
       const top = places.reduce((a, g) => (g.depth > a.depth ? g : a));
       out.push(row('가장 큰 깊이 차이', `${fmtNum(top.depth)} ${u}`));
       if (this.meshes) {
-        const cb = h('input', { type: 'checkbox', id: 'shape-paint' });
-        cb.checked = this.painted;
-        cb.addEventListener('change', () => this.setPaint(cb.checked));
-        out.push(h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, '깎은 소재에 칠하기')));
+        for (const goal of this.goal ? [false, true] : [false]) {
+          const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });
+          cb.checked = this.shows(goal);
+          cb.addEventListener('change', () => this.setPaint(cb.checked, goal));
+          out.push(h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, goal ? '목표 모양의 옆면에 칠하기' : '깎은 소재에 칠하기')));
+        }
       }
       const li = (k: number): HTMLElement => {
         const b = h('button', { class: 'warn-item', type: 'button', 'data-shape': k }, mixSpan(this.placeText(k), 'msg'));

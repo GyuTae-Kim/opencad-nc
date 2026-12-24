@@ -24,12 +24,13 @@
  *
  * 599차: 셈을 준비(prepare)와 판정(judge)으로 나눠, 옆에서 깎는 물림이 있으면 축마다 이 셈을 한 번씩 한다(sides.ts). 그때는 남은 살의 토막에서 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다(Cross).
  *
- * 일의 크기(이동은 두 쪽의 것을 모두 더한 수): shape.ts와 같은 깎기 두 번, 목표 모양 훑기 열여덟 번(두 쪽 × 아홉 자리)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
+ * 일의 크기(이동은 두 쪽의 것을 모두 더한 수): shape.ts와 같은 깎기 두 번, 목표 모양 훑기 마디에서 열여덟 번(두 쪽 × 아홉 자리) · 점에서 네 번(600차 widenBands)과 빈 곳 훑기 두 번(걸린 점이 있으면 여덟 번 더). 기억은 마디마다 높이 여덟, 점마다 높이 여덟.
  */
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, R2X, R2Y, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, goalBands, rapidOf, runner, walk, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
-import { Grow, midPoints, pointHeights, pointVoids, ringOf, type Goal, type Stl } from './target';
+import { DENSE, Points, RIM, R2X, R2Y, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, nodeBands, rapidOf, runner, walk, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { SpotMap, type Spot } from './side-paint';
+import { Grow, midPoints, pointHeights, pointRing, pointVoids, ringOf, type Goal, type Stl } from './target';
 
 /** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
 const KINDS = [
@@ -129,6 +130,40 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   return { grid: grids[0]!, under: grids[1]!, result: { ...result, ...(hidden ? { hidden } : {}) } };
 }
 
+/** 한 번에 둘레를 재는 자리의 수 */
+const FEW = 200_000;
+
+/**
+ * 600차: 가운데에서만 잰 띠(g = 쪽마다 위 띠와 아래 띠)를, 둘레 여덟 자리까지 재야 답이 정해지는 자리에서만 넓힌다(of = 넓힐 쪽).
+ * 둘레까지 재면 위 띠는 오르기만 하고 아래 띠는 내리기만 하므로, 가운데로 재어 두 쪽에 모두 목표가 있고 어느 갈래로도 T 넘게 다르지 않으면 둘레까지 재어도 다르지 않다(judge kindsOf).
+ * 다른 자리에서는 judge가 읽는 값이 모두 전과 같다 — 답은 같고 목표 모양을 훑는 수만 준다
+ */
+function* widenBands(views: Pair['views'], tol: number, ring: readonly (readonly [number, number])[], n: number, xy: (k: number) => [number, number], h: readonly Float32Array[], g: readonly Float32Array[], of: readonly (0 | 1)[]): Generator<number> {
+  const [b1, b2] = views.map((v) => Math.fround(v.spec.bottom)) as [number, number];
+  const ask: number[] = [];
+  const wide = function* (): Generator<number> {
+    const few = new Points(views[0].spec, Float64Array.from(ask.flatMap(xy)), ask.length);
+    const at = Array.from(few.order, (k) => ask[k]!);
+    ask.length = 0;
+    for (const s of of) {
+      const [up, low] = [g[s * 2]!, g[s * 2 + 1]!];
+      const [hi, lo] = [Float32Array.from(at, (k) => up[k]!), Float32Array.from(at, (k) => low[k]!)];
+      for (const _ of pointRing(views[s].goal, few.seen(views[s].spec), ring.slice(1), hi, lo)) yield 0;
+      at.forEach((k, i) => ([up[k], low[k]] = [hi[i]!, lo[i]!]));
+    }
+  };
+  for (let k = 0; k < n; k++) {
+    const [u1, l1, u2, l2] = [h[0]![k]!, h[1]![k]!, h[2]![k]!, h[3]![k]!];
+    const [g1, low1, g2, low2] = [g[0]![k]!, g[1]![k]!, g[2]![k]!, g[3]![k]!];
+    // 한쪽은 이미 둘레까지 잰 것이고 그쪽에서 목표가 없다
+    if (of.length < 2 && !(of[0] ? g1 > b1 : g2 > b2)) continue;
+    if (g1 > b1 && g2 > b2 && !(gap(0, l1, l2, g1, g2) > tol || gap(1, l1, l2, g1, g2) > tol || low1 - u1 > tol || low2 - u2 > tol)) continue;
+    ask.push(k);
+    if (ask.length === FEW) yield* wide();
+  }
+  if (ask.length) yield* wide();
+}
+
 /** 축 a의 두 쪽을 끝까지 깎고 목표 모양을 두 쪽에서 본다(spec = 그 축의 격자) */
 export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis): Generator<number, Pair> {
   const { tol, sides } = input;
@@ -180,6 +215,7 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
   const zs: Float32Array[] = [];
   const zg: Float32Array[] = [];
   const rapid: [number, number][] = [];
+  const ring = ringOf(e);
   for (const s of [0, 1] as const) {
     const v = views[s];
     const [up, low] = [new HeightGrid(v.spec), new HeightGrid(v.spec)];
@@ -188,21 +224,27 @@ export function* prepare(input: ShapeInput, stl: Stl, spec: GridSpec, axis: Axis
     for (const [i, g] of (yield* all(lists[s], bandCutter(tol, e, up, low, seen, zu, zl), 0.24)).entries()) rapid[lists[s][i]!] = rapidOf(g);
     const g = [0, 1].map(() => new Float32Array(nodes)) as [Float32Array, Float32Array];
     const z = [0, 1].map(() => new Float32Array(n)) as [Float32Array, Float32Array];
-    yield* step(goalBands(v.goal, v.spec, ringOf(e), false, g[0], g[1], seen, z[0], z[1]), 0.12);
+    // 600차: 점은 가운데만 재고 둘레는 아래에서 답이 달라질 수 있는 점만. 깎는 물림이 없는 쪽은 마디도 그렇게 한다
+    yield* step(nodeBands(v.goal, v.spec, lists[s].length ? ring : ring.slice(0, 1), g[0], g[1]), 0.08);
+    yield* step(pointHeights(v.goal, seen, 0, 0, z[0]), 0.02);
+    z[1].set(z[0]);
     grids.push(up);
     at.push(up.h, low.h);
     want2.push(g[0], g[1]);
     zs.push(zu.z, zl.z);
     zg.push(z[0], z[1]);
   }
+  const rings = (n: number, xy: (k: number) => [number, number], h: readonly Float32Array[], g: readonly Float32Array[], of: readonly (0 | 1)[]): Generator<number> => step(widenBands(views, tol, ring, n, xy, h, g, of), 0.02);
+  yield* rings(n, (k) => [pts.x[k]!, pts.y[k]!], zs, zg, [0, 1]);
+  for (const s of [0, 1] as const) if (!lists[s].length) yield* rings(nodes, (k) => [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy], at, want2, [s]);
   return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many: sides.length > 2 };
 }
 
 /**
  * 두 쪽의 높이에서 다른 곳을 찾아 잰다. cross가 있으면 남은 살의 토막마다 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다.
- * 옆의 축(X · Y)은 틀을 가르지 않고 칠하지도 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다
+ * 옆의 축(X · Y)은 틀을 가르지 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다. 600차: 높이 지도에 칠하는 대신 자리마다의 모양(spots)을 돌려준다(side-paint.ts)
  */
-export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grids: HeightGrid[]; result: ShapeResult }> {
+export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grids: HeightGrid[]; result: ShapeResult; spots: Spot[] }> {
   const { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, many } = of2;
   const { all, step } = turns;
   const below = views[1].spec;
@@ -351,6 +393,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       pts,
       point: pointState,
       wall: (k) => walls[pts.order[k]!] ?? false,
+      rim: (RIM * tol) / 2,
       label: label[2]!,
       touches: places.map((p) => p.side === 2 && p.edge === false),
       reach,
@@ -382,9 +425,13 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   cells.forEach((v, c) => v && marked.push(c));
   /** 두 프로그램이 함께 파먹은 몫 */
   let twice = 0;
+  /** 600차: 옆의 자리의 모양 */
+  let shapes: SpotMap | null = null;
+  const seats = new Map(places.map((p, i) => [p, i]));
   if (marked.length) {
     const per = Math.max(1, Math.min(1024, Math.floor((cross ? 50_000 : 100_000) / marked.length)));
     const last = marked.length * per;
+    if (axis !== 2) shapes = new SpotMap(spec, marked, per, tol);
     const spotsAt = new Float64Array((last + places.length) * 2);
     places.forEach((p, i) => spotsAt.set(p.at.slice(0, 2), (last + i) * 2));
     marked.forEach((c, k) => {
@@ -409,7 +456,8 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
     /** 599차: 다른 축과 겹치는지 볼 토막과 그 자리 */
     const [some3, deep3, bites3] = [new BarList(), new BarList(), new BarList()];
     const [who, eaten, spots]: [number[], number[], number[]] = [[], [], []];
-    const index = new Map(places.map((p, i) => [p, i]));
+    /** 600차: 토막마다 어느 점인가 */
+    const from: number[] = [];
     for (let i = 0; i < fine.count; i++) {
       const k = fine.order[i]!;
       const [h1, h2, g1, g2] = [h[0]![i]!, h[1]![i]!, g[0]![i]!, g[1]![i]!];
@@ -427,6 +475,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       }
       const c = marked[Math.floor(k / per)]!;
       const has = g1 > b1 && g2 > b2;
+      shapes?.see(k, fine.x[i]!, fine.y[i]!, g1, g2);
       let [bites, sum] = [0, 0];
       for (let kind = 0; kind < KINDS.length; kind++) {
         const p = owner(kind, c, fine.x[i]!, fine.y[i]!, false);
@@ -434,13 +483,14 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
         const dz = gap(kind, h1, h2, g1, g2);
         if (!(dz > 0)) continue;
         if (cross && p.more) {
-          who.push(index.get(p)!);
+          who.push(seats.get(p)!);
+          from.push(k);
           some3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, kind);
           continue;
         }
-        if (cross) (eaten.push(index.get(p)!), bites3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, kind));
+        if (cross) (eaten.push(seats.get(p)!), bites3.add(fine.x[i]!, fine.y[i]!, pair[0]!, pair[1]!, kind));
         else p.volume += dz * area;
-        if (dz > tol / 2) p.area += area;
+        if (dz > tol / 2) (p.area += area), shapes?.hit(seats.get(p)!, k);
         if (!p.more) {
           bites++;
           sum += dz;
@@ -453,7 +503,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       yield* cross.weigh(axis, some3.done(), len, has);
       who.forEach((w, i) => {
         places[w]!.volume += len[i]! * area;
-        if (has[i]) places[w]!.area += area;
+        if (has[i]) (places[w]!.area += area), shapes?.hit(w, from[i]!);
       });
       const deep = deep3.done();
       yield* cross.measure(axis, deep);
@@ -496,9 +546,16 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       bot.mark[k] = MARK_HOLE;
     }
 
+  /** 칸의 네 마디에서 그쪽에서 본 목표 모양이 평평한가 */
+  const flat = (s: 0 | 1) => (c: number): boolean => {
+    const k = Math.floor(c / cx) * spec.nx + (c % cx);
+    const [hi, lo] = [Math.max, Math.min].map((of, i) => of(...[k, k + 1, k + spec.nx, k + spec.nx + 1].map((n) => want2[s * 2 + i]![n]!))) as [number, number];
+    return hi - lo <= tol / 4 && lo > views[s].spec.bottom;
+  };
+  const spots = !shapes ? [] : places.map((p): Spot => ({ place: p, rects: shapes!.rects(seats.get(p)!, p.side!, p.side === 2 ? () => true : flat(p.side!)) }));
   places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
-  return { grids, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(held ? { held } : {}), ...(film ? { film } : {}) } };
+  return { grids, spots, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(held ? { held } : {}), ...(film ? { film } : {}) } };
 }
 
 /** 위에서도 아래에서도 보이지 않는 면이 있는 자리 하나(없으면 undefined) */

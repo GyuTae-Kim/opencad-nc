@@ -127,7 +127,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   // 588차: 한꺼번에 인쇄·저장
   ['src/app/compare-set.ts', "'aria-label': label }, ...of.map(", 1, '#24 통과 — 588차 담을 짝·작업 시트 고르기 둘(보이는 줄 이름)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 588차 담을 짝 고르기 상자(감싼 label 이름 = 짝 이름과 결과)'],
-  ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 통과 — 590차 깎은 소재에 칠하기 상자(감싼 label 이름)'],
+  ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 통과 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자(감싼 label 이름)'],
   // 591차: 목표 모양을 놓는 자리
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-unit' }", 1, '#24 통과 — 591차 파일의 단위(감싼 label의 줄 이름)'],
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-part' }", 1, '#24 통과 — 595차 견줄 부품(감싼 label의 줄 이름, 고를 것마다 번호와 이름)'],

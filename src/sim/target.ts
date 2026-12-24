@@ -313,7 +313,7 @@ export interface Goal {
 const SLICE = 80;
 
 /** 삼각형마다(격자의 좌표로). 쉴 때마다 한 비율(0~1)을 준다 */
-function* each(goal: Goal, run: (t: Float64Array) => void): Generator<number> {
+export function* eachTriangle(goal: Goal, run: (t: Float64Array) => void): Generator<number> {
   const raw = new Float64Array(9);
   const t = new Float64Array(9);
   let end = performance.now() + SLICE;
@@ -378,7 +378,7 @@ export function* nodeHeights(goal: Goal, spec: GridSpec, ox: number, oy: number,
     while (i < at.length && at[i]! < v) i++;
     return i;
   };
-  yield* each(goal, (t) => {
+  yield* eachTriangle(goal, (t) => {
     if (!planeOf(t) || plane.hi <= spec.bottom) return;
     const y1 = Math.max(t[1]!, t[4]!, t[7]!);
     for (let j = first(Y, Math.min(t[1]!, t[4]!, t[7]!), spec.y0, spec.dy, oy); j < spec.ny && Y[j]! <= y1; j++) {
@@ -395,7 +395,7 @@ export function* nodeHeights(goal: Goal, spec: GridSpec, ox: number, oy: number,
 
 /** 꼭짓점이 마디에 놓인 STL(이 앱이 저장한 것): 마디마다 그 자리의 꼭짓점 가운데 가장 높은 것으로 올린다 */
 export function* nodeVertices(goal: Goal, spec: GridSpec, h: Float32Array): Generator<number> {
-  yield* each(goal, (t) => {
+  yield* eachTriangle(goal, (t) => {
     for (let k = 0; k < 9; k += 3) {
       const [u, v] = [(t[k]! - spec.x0) / spec.dx, (t[k + 1]! - spec.y0) / spec.dy];
       const [i, j] = [Math.round(u), Math.round(v)];
@@ -411,11 +411,11 @@ const span = { xa: 0, xb: 0, ya: 0, yb: 0 };
 const within = (x: number, y: number): boolean => y >= span.ya && y <= span.yb && x >= span.xa && x <= span.xb;
 
 /** 삼각형마다(keep이 참인 것), 그 둘레 R 안에 걸린 묶음의 점마다 */
-function* overPoints(goal: Goal, pts: Points, R: number, keep: () => boolean, run: (i: number, t: Float64Array) => void): Generator<number> {
+export function* overPoints(goal: Goal, pts: Points, R: number, keep: () => boolean, run: (i: number, t: Float64Array) => void): Generator<number> {
   const { spec } = pts;
   if (!pts.count) return;
   const [x0, y0, x1, y1] = [spec.x0, spec.y0, spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
-  yield* each(goal, (t) => {
+  yield* eachTriangle(goal, (t) => {
     if (!planeOf(t) || !keep()) return;
     const [ya, yb] = [(span.ya = Math.min(t[1]!, t[4]!, t[7]!)), (span.yb = Math.max(t[1]!, t[4]!, t[7]!))];
     span.xa = Math.min(t[0]!, t[3]!, t[6]!);
@@ -457,6 +457,33 @@ export function* pointHeights(goal: Goal, pts: Points, ox: number, oy: number, z
     const v = Math.min(spec.top, heightAt(x, y));
     if (v > z[i]!) z[i] = v;
   });
+}
+
+/** 600차: 흩은 점마다 자리들(at)에서 잰 높이의 가장 높은 값과 가장 낮은 값을 한 번 훑어 up · low에 넓힌다. pointHeights를 자리마다 부른 것과 같은 값이다(점마다 자리 수만큼 기억하므로 점을 나눠 부른다) */
+export function* pointRing(goal: Goal, pts: Points, at: readonly (readonly [number, number])[], up: Float32Array, low: Float32Array): Generator<number> {
+  const { spec } = pts;
+  const m = at.length;
+  const z = new Float32Array(pts.count * m).fill(spec.bottom);
+  const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
+  const R = at.reduce((r, [ox, oy]) => Math.max(r, Math.abs(ox), Math.abs(oy)), 0);
+  yield* overPoints(goal, pts, R, () => plane.hi > spec.bottom, (i, t) => {
+    const high = Math.min(spec.top, plane.hi);
+    for (let k = 0; k < m; k++) {
+      if (z[i * m + k]! >= high) continue;
+      const y = Math.max(spec.y0, Math.min(y1, pts.y[i]! + at[k]![1]));
+      const x = Math.max(spec.x0, Math.min(x1, pts.x[i]! + at[k]![0]));
+      if (!within(x, y)) continue;
+      crossAt(t, y);
+      if (x < cross.lo || x > cross.hi) continue;
+      const v = Math.min(spec.top, heightAt(x, y));
+      if (v > z[i * m + k]!) z[i * m + k] = v;
+    }
+  });
+  for (let i = 0; i < pts.count; i++)
+    for (let k = i * m; k < (i + 1) * m; k++) {
+      if (z[k]! > up[i]!) up[i] = z[k]!;
+      if (z[k]! < low[i]!) low[i] = z[k]!;
+    }
 }
 
 /**
@@ -534,7 +561,7 @@ const near = (d: number, gap: number): number => (Math.abs(d) < gap * 1e-6 ? 0 :
 /** 위나 아래를 보는 삼각형의 가운데(칸마다 높이를 서른둘로 나눈 켜에 하나씩만 — 아주 잔 삼각형이 몰려도 점의 수가 넘치지 않는다) */
 export function* midPoints(goal: Goal, spec: GridSpec, put: (x: number, y: number) => void): Generator<number> {
   const pick = new OnePerCell(spec, Math.max(spec.dx, spec.dy));
-  yield* each(goal, (t) => {
+  yield* eachTriangle(goal, (t) => {
     if (!planeOf(t)) return;
     const [x, y, z] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3, (t[2]! + t[5]! + t[8]!) / 3];
     pick.add(x, y, Math.max(0, Math.min(32, Math.floor(((z - spec.bottom) * 32) / (spec.top - spec.bottom) + 1e-6))) * 2 + (plane.up ? 1 : 0), 0);
@@ -545,7 +572,7 @@ export function* midPoints(goal: Goal, spec: GridSpec, put: (x: number, y: numbe
 /** 592차: 다른 쪽으로 돌려서 본 상자(파일의 단위) */
 export function boxOf(stl: Stl, turn: ArrayLike<number>): { min: number[]; max: number[] } {
   const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-  const all = each({ stl, m: Float64Array.from([...Array.from(turn).slice(0, 9), 0, 0, 0]) }, (t) => {
+  const all = eachTriangle({ stl, m: Float64Array.from([...Array.from(turn).slice(0, 9), 0, 0, 0]) }, (t) => {
     for (let k = 0; k < 9; k++) {
       min[k % 3] = Math.min(min[k % 3]!, t[k]!);
       max[k % 3] = Math.max(max[k % 3]!, t[k]!);
@@ -565,7 +592,7 @@ export const ringOf = (e: number): [number, number][] => [[0, 0], ...Array.from(
  */
 export function* goalPoints(goal: Goal, spec: GridSpec, gap: number, rim: number, put: (x: number, y: number, wall: boolean) => void): Generator<number> {
   const pick = new OnePerCell(spec, gap);
-  yield* each(goal, (t) => {
+  yield* eachTriangle(goal, (t) => {
     if (Math.max(t[2]!, t[5]!, t[8]!) <= spec.bottom) return;
     if (planeOf(t)) {
       const [mx, my] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3];

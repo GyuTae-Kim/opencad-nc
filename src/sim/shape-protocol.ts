@@ -7,6 +7,7 @@ import { buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type PlainArrays, 
 import { compareFlip } from './flip';
 import { compareSides } from './sides';
 import { compareShapes, type ShapeInput, type ShapeResult } from './shape';
+import type { SidePaint } from './side-paint';
 import { boxOf, lookStl, type Stl, type StlLook } from './target';
 import { onlyPart, readTarget } from './target-read';
 
@@ -17,6 +18,8 @@ export interface ShapeMesh {
   rest: PlainArrays[];
   /** 592차: 바닥 대신 아래에서 깎은 면(아래에서 본 좌표 그대로 — Z의 부호를 뒤집어 놓는다) */
   under?: TileArrays[];
+  /** 600차: 옆의 자리가 있으면 그것을 칠한 목표 모양(원점은 같다) */
+  goal?: SidePaint;
 }
 
 /** 목표 모양 파일과, 견줄 면으로 돌리는 회전(장면 → 면의 3 × 3, 똑바로 선 면이면 null) */
@@ -57,14 +60,14 @@ export function* shapeReplies(input: ShapeInput, stl?: Stl): Generator<ShapeRepl
       yield { type: 'progress', done: r.value };
       continue;
     }
-    const { result, grid, under } = r.value;
+    const { result, grid, under, paint } = r.value;
     let mesh: ShapeMesh | null = null;
     if (grid && result.places.length) {
       const origin = gridOrigin(grid);
       grid.dirty.fill(1);
       const tiles = takeDirtyTiles(grid, origin, 'stock');
       under?.dirty.fill(1);
-      mesh = under ? { origin, tiles, rest: [buildWalls(grid, origin, 'stock', under)], under: takeDirtyTiles(under, [origin[0], origin[1], -origin[2]], 'stock') } : { origin, tiles, rest: [buildWalls(grid, origin, 'stock'), buildBottom(grid, origin)] };
+      mesh = under ? { ...(paint ? { goal: paint } : {}), origin, tiles, rest: [buildWalls(grid, origin, 'stock', under)], under: takeDirtyTiles(under, [origin[0], origin[1], -origin[2]], 'stock') } : { origin, tiles, rest: [buildWalls(grid, origin, 'stock'), buildBottom(grid, origin)] };
     }
     yield { type: 'done', result, mesh };
     return;

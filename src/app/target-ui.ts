@@ -11,7 +11,7 @@
  *   파먹지 않는 것만으로는 모른다: 뒤집은 물림의 원점이 다른 구석이면 그대로 깎는 길은 허공을 지나고, 뒤쪽이 파먹은 진짜 답을 가린다
  * - 597차: 물림이 셋 이상이거나 같은 쪽을 여러 파일로 나눴으면 「물림을 차례로 늘어놓기」로 목록을 펴고(setups.ts), 자리마다 어느 물림의 몇째 줄인지 적는다. 펴지 않으면 화면과 답이 전과 같다.
  *   줄로 가는 단추는 연 문서를 깎는 물림에만 있다 — 다른 파일이면 파일 이름 · 줄 번호 · 그 줄의 글을 적는다. 뒤집지 않은 자리인지의 판정(596차)은 펴지 않았을 때만 한다(쪽을 스스로 고른다)
- * - 599차: 옆에서 깎는 물림도 목록에 넣는다(셈 src/sim/sides.ts). 옆의 자리는 그 물림의 좌표로 적고, 높이 지도에 칠할 수 없어 상자로만 보인다
+ * - 599차: 옆에서 깎는 물림도 목록에 넣는다(셈 src/sim/sides.ts). 옆의 자리는 그 물림의 좌표로 적는다. 600차: 높이 지도에는 칠할 데가 없어 목표 모양에 칠해 보인다
  * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
@@ -251,7 +251,7 @@ class TargetShape extends ShapeView {
       places.length ? h('p', { class: 'hint' }, '줄마다 Z는 깎은 높이 → 목표 모양의 높이입니다. 안쪽 모서리에는 공구 반지름만큼 살이 남습니다.') : null,
       setups && places.length ? h('p', { class: 'hint' }, input.across ? '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고, 화살표(→)는 그 살의 한쪽 끝 → 다른 쪽 끝입니다.' : '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고 그 Z는 살의 윗면 → 아랫면입니다.') : null,
       input.across ? h('p', { class: 'hint' }, '3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.') : null,
-      places.some((g) => g.across !== undefined) ? h('p', { class: 'hint' }, '옆에서 본 차이는 3D에 칠하지 않습니다. 줄을 누르면 그 자리를 둘러싼 상자가 보입니다.') : null,
+      places.some((g) => g.across !== undefined) ? h('p', { class: 'hint' }, '옆에서 본 차이는 깎은 소재가 아니라 목표 모양에 칠합니다. 그 줄을 누르면 목표 모양을 그 옆에서 봅니다. 목표 모양이 없는 자리에 남은 살은 덩어리로 보입니다.') : null,
       setups && places.length ? h('p', { class: 'hint' }, '파먹은 곳에는 그곳을 깎은 물림과 줄을, 남은 살에는 그 면을 마지막으로 깎았거나 바로 옆을 지난 물림과 줄을 적었습니다.') : null,
       !setups && flip && places.length ? h('p', { class: 'hint' }, '아래쪽에 남은 살과 아래에서 파먹은 곳의 X · Y · Z는 아래에서 깎는 프로그램의 좌표입니다. 뚫을 곳에 남은 살의 Z는 그 살의 윗면 → 아랫면입니다.') : null,
       h('p', { class: 'hint' }, input.across ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 물림마다 깎는 쪽에서 보이는 면만 견줍니다.` : flip ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위와 아래에서 보이는 면만 견줍니다.` : `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`),
@@ -309,7 +309,7 @@ class TargetView {
       d,
       {
         gaps: () => false,
-        show: (seg, origin, fly, from) => this.spot.light(seg, origin, fly, from),
+        show: (seg, origin, fly, from, lean) => this.spot.light(seg, origin, fly, from, lean),
         redraw: () => p.host.viewer && p.host.applyDoc?.(d, p.host.viewer.getCamera()),
       },
       file,

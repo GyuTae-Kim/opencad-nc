@@ -58,6 +58,8 @@ interface Leftover {
   /** 살핌 점마다의 상태와, 세로 벽에 붙은 점인가 */
   point: Uint8Array;
   wall(k: number): boolean;
+  /** 600차: 길의 벽에서 그 바로 밖의 살핌 점까지의 거리 — 홈의 폭은 그 점에서 재므로 이만큼 넓다 */
+  rim: number;
   /** 남은 살의 칸 → 자리 번호(1부터). 가른 것은 새 번호로 고쳐 쓴다 */
   label: Int32Array;
   /** 자리마다: 부품에 닿았나 */
@@ -572,7 +574,8 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
       find(x, y);
       const { t, d } = hit;
       const { w } = grooveOf(was[c]!, t);
-      if (d >= w * (firm ? LIP : 1)) return b;
+      // 600차: 부피는 벽의 참 자리에서 나눈다 — 살핌 점까지로 나누면 그 틈의 온 높이 틀이 낮은 탭에 들어 1 mm 탭이 7~20% 크게 나왔다
+      if (d >= (firm ? w * LIP : w - s.rim)) return b;
       // 바깥 벽의 여유 띠: 홈을 가로질러 바로 안쪽에 있는 것의 끝이다
       const f = (LIP * w - cell / 2) / d;
       return a || label[cellAt(xs[t]! + (x - xs[t]!) * f, ys[t]! + (y - ys[t]!) * f)]! || b;
