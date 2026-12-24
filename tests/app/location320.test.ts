@@ -148,9 +148,10 @@ const LOC_SITES: readonly Site[] = [
   // 596차: 두 물림을 나눌 자리의 목록(고른 자리는 aria-current)과 나눈 자리의 줄
   ['L10', 'src/app/target-ui.ts', "b.setAttribute('aria-current', 'true')", 1, '나눌 자리 목록의 고른 자리'],
   ['L8', 'src/app/target-ui.ts', 'apart([lineLabel(this.d, at.line),', 1, '나눈 자리의 줄'],
+  ['L8', 'src/app/target-ui.ts', 'lineLabel(own ? d : { job: s.job }, line)', 1, '597차 다른 자리를 깎은 물림의 줄(더한 파일이면 그 파일의 줄 번호)'],
   ['L8', 'src/app/target-ui.ts', 'lineLabel(d, r.line),', 1, '나눌 자리 목록의 줄'],
   ['L8', 'src/app/target-ui.ts', '부른 곳: ${lineLabel(d, r.call)}', 1, '나눌 자리가 부프로그램 안이면 부른 줄'],
-  ['L8', 'src/app/target-ui.ts', 'byLine && at.typed !== at.line', 1, '이동이 없는 줄을 적었을 때 실제로 나눈 줄'],
+  ['L8', 'src/app/target-ui.ts', 'at.typed !== at.line ?', 1, '이동이 없는 줄을 적었을 때 실제로 나눈 줄'],
   ['L8', 'src/app/keysnap.ts', 'lineLabel(d, line)', 1, '가상 커서 알림의 줄'],
   ['D1', 'src/app/doc.ts', 'export function lineLabel(', 1, '줄 글 — 여러 파일 작업이면 「파일 · 줄 N」, 아니면 「줄 N」(깊이 없음)'],
 ];

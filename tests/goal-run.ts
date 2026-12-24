@@ -27,9 +27,9 @@ export interface Got {
 /** 프로그램을 끝까지 깎아 목표와 견준 말: 부피 넷과 자리마다의 줄(소수 다섯째 자리까지) */
 export function compare(nc: string, stl: Stl, stock: readonly number[], { unit = 'mm', cells = 40, shift = [0, 0, 0], below }: Options = {}): Got {
   const d = read(nc);
-  const at: GoalPlace = { unit, shift, tol: d.nc!.units === 'mm' ? 0.05 : 0.002, ...(below ? { second: { doc: read(below), pose: { up: 1, turn: 0 }, shift: [0, 30, -6] } } : {}) };
-  const { turn, flip } = goalTurns(d, at);
-  const look = { ...lookStl(stl, turn, MAX_GRID_NODES), ...(flip ? { flip: boxOf(stl, flip) } : {}) };
+  const at: GoalPlace = { unit, shift, tol: d.nc!.units === 'mm' ? 0.05 : 0.002, ...(below ? { more: [{ doc: read(below), pose: { up: 1, turn: 0 }, shift: [0, 30, -6] }] } : {}) };
+  const { turn, more } = goalTurns(d, at);
+  const look = { ...lookStl(stl, turn, MAX_GRID_NODES), ...(more ? { more: more.map((m) => boxOf(stl, m)) } : {}) };
   const { ready } = goalSetup(d, look, at, { tools: {}, stock: () => ({ min: stock.slice(0, 3), max: stock.slice(3) }) as never, wcs: String, phone: false, cells });
   if (!('input' in ready)) return { said: plainText(ready), result: null, doubts: [], notes: [] };
   const run = (ready.input.flip ? compareFlip : compareShapes)(ready.input, stl);

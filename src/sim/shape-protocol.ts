@@ -22,8 +22,8 @@ export interface ShapeMesh {
 export interface StlAsk {
   stl: Blob;
   turn: ArrayLike<number> | null;
-  /** 592차: 아래에서 깎는 프로그램의 면으로 돌리는 회전 */
-  flip?: ArrayLike<number>;
+  /** 592차: 더한 프로그램마다 그 면으로 돌리는 회전 */
+  more?: ArrayLike<number>[];
   /** 595차: 여럿 든 부품 가운데 하나만(번호). 없으면 모두 */
   part?: number;
 }
@@ -39,7 +39,7 @@ export function shapeJob(send: (m: ShapeReply) => void): (ask: ShapeInput | StlA
     try {
       if ('stl' in ask) {
         stl = onlyPart(await readTarget(await ask.stl.arrayBuffer()), ask.part ?? -1);
-        send({ type: 'stl', look: { ...lookStl(stl, ask.turn, MAX_GRID_NODES), ...(ask.flip ? { flip: boxOf(stl, ask.flip) } : {}) } });
+        send({ type: 'stl', look: { ...lookStl(stl, ask.turn, MAX_GRID_NODES), ...(ask.more ? { more: ask.more.map((m) => boxOf(stl!, m)) } : {}) } });
       } else for (const m of shapeReplies(ask, stl)) send(m);
     } catch (e) {
       send({ type: 'failed', why: e instanceof Error ? e.message || e.name : String(e) });

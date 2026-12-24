@@ -21,10 +21,10 @@ type Got = ShapeResult & { grid: HeightGrid | null };
 function compare(nc: string, tris: readonly Tri[], stock: SimBox | null, o: { cells?: number; below?: string } = {}): Got {
   const d = read(nc);
   // 아래에서 깎는 프로그램은 X축을 축으로 뒤집은 물림: (x, 40 − y, −z − 10)
-  const at: GoalPlace = { unit: 'mm', shift: [0, 0, 0], tol: 0.05, ...(o.below ? { second: { doc: read(o.below), pose: { up: 1, turn: 0 }, shift: [0, 40, -10] } } : {}) };
+  const at: GoalPlace = { unit: 'mm', shift: [0, 0, 0], tol: 0.05, ...(o.below ? { more: [{ doc: read(o.below), pose: { up: 1, turn: 0 }, shift: [0, 40, -10] }] } : {}) };
   const stl = readStl(binary(tris));
-  const { turn, flip } = goalTurns(d, at);
-  const g = goalSetup(d, { ...lookStl(stl, turn, MAX_GRID_NODES), ...(flip ? { flip: boxOf(stl, flip) } : {}) }, at, { tools: {}, stock: () => stock, wcs: String, phone: false, cells: o.cells ?? 48 });
+  const { turn, more } = goalTurns(d, at);
+  const g = goalSetup(d, { ...lookStl(stl, turn, MAX_GRID_NODES), ...(more ? { more: more.map((m) => boxOf(stl, m)) } : {}) }, at, { tools: {}, stock: () => stock, wcs: String, phone: false, cells: o.cells ?? 48 });
   if (!('input' in g.ready)) throw new Error(JSON.stringify(g.ready));
   const run = (g.ready.input.flip ? compareFlip : compareShapes)(g.ready.input, stl);
   for (;;) {

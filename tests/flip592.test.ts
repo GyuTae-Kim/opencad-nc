@@ -29,19 +29,19 @@ interface Got extends ShapeResult {
   first: GoalSeat;
   second?: GoalSeat;
 }
-type Options = Partial<Omit<GoalPlace, 'second'>> & Partial<Omit<ShapeOptions, 'stock'>> & { stock?: SimBox; below?: { nc: string; pose?: Pose; shift?: number[] } };
+type Options = Partial<Omit<GoalPlace, 'more'>> & Partial<Omit<ShapeOptions, 'stock'>> & { stock?: SimBox; below?: { nc: string; pose?: Pose; shift?: number[] } };
 function compare(nc: string, tris: readonly Tri[], o: Options = {}): Got {
   const { unit = 'mm', pose, shift = [0, 0, 0], tol = 0.05, stock, below, ...rest } = o;
   const d = read(nc);
-  const at: GoalPlace = { unit, shift, tol, ...(pose ? { pose } : {}), ...(below ? { second: { doc: read(below.nc), pose: below.pose ?? { up: 1, turn: 0 }, shift: below.shift ?? BACK } } : {}) };
+  const at: GoalPlace = { unit, shift, tol, ...(pose ? { pose } : {}), ...(below ? { more: [{ doc: read(below.nc), pose: below.pose ?? { up: 1, turn: 0 }, shift: below.shift ?? BACK }] } : {}) };
   const stl = readStl(binary(tris));
-  const { turn, flip } = goalTurns(d, at, rest.face);
-  const g = goalSetup(d, { ...lookStl(stl, turn, MAX_GRID_NODES), ...(flip ? { flip: boxOf(stl, flip) } : {}) }, at, { tools: {}, stock: () => stock ?? null, wcs: (v) => `G${54 + v}`, phone: false, cells: 40, ...rest });
-  if (!('input' in g.ready)) return { block: plainText(g.ready), first: g, second: g.second } as unknown as Got;
+  const { turn, more } = goalTurns(d, at, rest.face);
+  const g = goalSetup(d, { ...lookStl(stl, turn, MAX_GRID_NODES), ...(more ? { more: more.map((m) => boxOf(stl, m)) } : {}) }, at, { tools: {}, stock: () => stock ?? null, wcs: (v) => `G${54 + v}`, phone: false, cells: 40, ...rest });
+  if (!('input' in g.ready)) return { block: plainText(g.ready), first: g, second: g.more?.[0] } as unknown as Got;
   const run = (g.ready.input.flip ? compareFlip : compareShapes)(g.ready.input, stl);
   for (;;) {
     const r = run.next();
-    if (r.done) return { ...r.value.result, grid: r.value.grid, under: r.value.under, ready: g.ready, doubts: g.ready.doubts.map((x) => plainText(x.text)), notes: g.ready.notes.map(plainText), first: g, second: g.second };
+    if (r.done) return { ...r.value.result, grid: r.value.grid, under: r.value.under, ready: g.ready, doubts: g.ready.doubts.map((x) => plainText(x.text)), notes: g.ready.notes.map(plainText), first: g, second: g.more?.[0] };
   }
 }
 const box = (...v: number[]): SimBox => ({ min: v.slice(0, 3), max: v.slice(3) }) as unknown as SimBox;

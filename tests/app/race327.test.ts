@@ -276,7 +276,8 @@ afterEach(() => {
 // 591차: 목표 모양 조각 받기 then(panel-info.ts 2 → 3 — 받는 사이 다른 문서를 열었으면 compare-frame.ts begin이 버림). 목표 모양의 start(target-ui.ts)는 begin을 부르기만 해 깨어난 뒤 할 일이 없다
 // 595차: 놓은 목표 모양 파일(app.ts 50 → 51 — 정보 탭 조각을 받은 뒤 startTarget. 받는 사이 다른 문서를 열었으면 패널도 열지 않음 — GUARDS 「this.doc !== d」 3 → 4)
 // 596차: 595차의 조각 받기 then을 notices.ts로(app.ts 51 → 50, notices.ts 1 — 막는 꼴도 함께). 프로그램과 함께 놓은 목표 모양(app.ts openGoals 50 → 51 — openFiles가 참이면 그 프로그램을 막 연 때이고 그 뒤로는 쉼이 없어 this.doc이 그 문서다. 버린 열기는 거짓이라 끝냄). 이 파일을 나눠 읽는 일(target-ui.ts 1 → 2 — 읽은 뒤 open의 alive로 견줌)과 뒤집은 자리인지 더 깎아 보는 셈(2 → 3 — 답은 shape-ui.ts와 같은 워커 듣개라 떠난 셈의 답은 버림)
-const SITES: Record<string, number> = { 'target-ui.ts': 3, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 597차: 더한 물림들을 차례로 읽는 일(target-ui.ts load — 파일과 다음 프로그램의 기다림 줄 3 → 4. 읽는 사이 물림을 바꾸거나 떠나면 alive가 거짓이라 버림 — GUARDS)
+const SITES: Record<string, number> = { 'target-ui.ts': 4, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -331,6 +332,8 @@ const GUARDS: [string, string, number][] = [
   ['set-sheet.ts', 'if (alive()) save', 1],
   ['folder.ts', 'if (!alive()) return;', 1],
   ['folder.ts', '|| !alive()) return null;', 1],
+  // 597차: 물림을 읽는 사이 목록을 바꾸거나 다른 문서를 열면 읽은 것을 버림(파일을 읽은 뒤 · 풀고 난 뒤 · 다음 프로그램 · 물림마다)
+  ['target-ui.ts', 'if (!alive()) return;', 4],
   // 588차: 여러 짝도 쓰는 printNow로 옮김 — 그림을 푸는 사이 떠난 문서면 그림을 놓고 버림
   ['sheet.ts', '() => p.doc === d', 1],
   ['sheet.ts', 'if (!alive()) return free(next);', 1],

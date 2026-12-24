@@ -218,6 +218,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/target-ui.ts', "class: 'num-input stl-move', 'aria-label'", 1, '#8'],
   // 592차: 위로 올 면·돌림 — 이름은 보이는 줄 이름 그대로, 아래에서 깎는 쪽은 앞에 묶음 제목을 더해 그 줄 이름을 품는다
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: `${id}-${key}`", 1, '#7'],
+  // 597차: 물림마다의 칸 — 묶음 제목 「N번째 물림」을 앞에 붙이고 보이는 글을 그대로 품는다(같은 이름의 단추가 물림마다 있다. 이 시험 걸음 밖 — target-ui597이 다섯 언어로)
+  ['src/app/target-ui.ts', "h('select', { class: 'select', 'aria-label': named(nth, '깎는 쪽') }", 1, '#7'],
+  ['src/app/target-ui.ts', "'aria-label': of ? named(of, text) : null }", 1, '597차 물림마다의 단추(이름 = 몇 번째 물림: 보이는 글 — target-ui597)'],
+  ['src/app/target-ui.ts', "nth.setAttribute('aria-label', named(of, text))", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],

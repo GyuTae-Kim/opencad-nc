@@ -194,8 +194,8 @@ export interface StlLook {
   own: 'mm' | 'inch' | null;
   lattice: StlLattice | null;
   file?: TargetFile;
-  /** 592차: 아래에서 깎는 프로그램의 면으로 돌린 뒤의 상자(파일의 단위) */
-  flip?: { min: number[]; max: number[] };
+  /** 592차: 더한 프로그램마다 그 면으로 돌린 뒤의 상자(파일의 단위) */
+  more?: { min: number[]; max: number[] }[];
 }
 
 /** 벽을 세로로 보는 기울기(수평 성분에 대한 수직 성분) */

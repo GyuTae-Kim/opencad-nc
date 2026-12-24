@@ -496,7 +496,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}panel-info.ts`]: 28,
   // 592차: 위로 올 면 · 돌림 고르기 change(탭을 그릴 때 새로 만든 칸) 4 → 5
   // 595차: 견줄 부품 고르기 change(탭을 그릴 때 새로 만든 칸) 5 → 6
-  [`${A}target-ui.ts`]: 10,
+  [`${A}target-ui.ts`]: 11,
   [`${A}compare-ui.ts`]: 4,
   // 590차: 깎은 모양 묶음 — 버튼(그만두기·다시 시도가 한 줄)·칠하기 상자 change·자리의 줄 click(묶음을 그릴 때 새로 만든 칸)
   [`${A}shape-ui.ts`]: 3,
@@ -590,8 +590,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (592차: 목표 모양의 방향 고르기 — 그 밖 target-ui.ts 하나, 200 → 201)
     // (595차: 견줄 부품 고르기 — 그 밖 target-ui.ts 하나, 201 → 202)
     // (596차: 두 물림을 나눌 자리 고르기 — 그 밖 target-ui.ts 넷, 202 → 206)
-    expect(adds).toBe(206);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(206);
+    // (597차: 물림의 깎는 쪽 고르기 — 그 밖 target-ui.ts 하나, 206 → 207)
+    expect(adds).toBe(207);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(207);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
