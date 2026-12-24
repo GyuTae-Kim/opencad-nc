@@ -12,7 +12,7 @@ import { applyAffine, invertAffine } from './affine';
 import type { NcCarry } from './emitter';
 import { detectGcodeDialect, jobFileLines } from './gcode';
 import { bodyOf, combineNcJob, markLine, type JobKind, type NcJobFile } from './job';
-import { arcLength, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, jobMarkName, MOVE_ARC, MOVE_RAPID, type NcFace, type NcMoves, type NcNotice, type NcProgram, type NcTool, type NcWarningItem } from './model';
+import { arcLength, BREAK_PROGRAM, BREAK_ROW, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, jobMarkName, MOVE_ARC, MOVE_RAPID, type NcFace, type NcMoves, type NcNotice, type NcProgram, type NcTool, type NcWarningItem } from './model';
 import { detectionHead, makeSource, type NcSource } from './text';
 
 /** 이은 글 하나로. parts = 프로그램마다 [주 프로그램 파일, 그것이 부르는 파일 …]을 돌리는 차례대로 */
@@ -151,6 +151,17 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
   const lengths = list((p, k) => (p.hLengths ?? []).map((v, i) => (i % 3 ? v : v + at[k]!)));
   if (lengths.length) out.hLengths = lengths;
   if (progs.some((p) => p.turns)) out.turns = cat(progs.map((p, k) => (p.turns ?? new Float64Array(0)).map((v, i) => (i % 5 ? v : v + at[k]!))));
+  // 596차: 이은 자리도 나눌 만한 자리다. 원점 기록은 프로그램마다 처음 값에서 시작한다
+  const inch = head.units === 'inch' ? 1 : 0;
+  out.breaks = {
+    at: list((p, k) => [...(k ? [BREAK_PROGRAM, line[k]!, at[k]!, -1, -1] : []), ...(p.breaks?.at ?? []).map((v, i) => (i % BREAK_ROW === 1 || (i % BREAK_ROW === 3 && v >= 0) ? v + line[k]! : i % BREAK_ROW === 2 || (i % BREAK_ROW === 4 && v >= 0) ? v + at[k]! : v))]),
+    base: list((p, k) => [...(k ? [at[k]!, 0, 0, 0, inch] : []), ...(p.breaks?.base ?? []).map((v, i) => (i % BREAK_ROW ? v : v + at[k]!))]),
+    next: [],
+  };
+  // 공작물을 처음에 한 번만 적은 프로그램에는 기록이 없다(heidenhain.ts) — 이으면 그것도 그 프로그램의 것이다
+  const stocks = list((p, k) => (p.breaks?.stock ?? (p.stock ? [0, ...p.stock.min, ...p.stock.max] : [])).map((v, i) => (i % 7 ? v : v + at[k]!)));
+  if (stocks.length) out.breaks.stock = stocks;
+  if (progs.length < 2 && !progs[0]!.breaks) delete out.breaks;
   joinTables(out, progs, at);
   joinFaces(out, progs, at);
   joinNotes(out, progs, line);

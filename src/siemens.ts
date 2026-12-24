@@ -295,6 +295,10 @@ class SiemensRunner extends Runner {
   private r = this.vmap<number, number>();
   private vars = this.vmap<string, number>();
   private sStack: SFrame[] = [];
+  protected override callLine(): number {
+    const f = this.sStack.find((x) => x.kind === 'sub');
+    return f ? f.ret - 1 : -1;
+  }
   private sections = new Map<string, Section>();
   private sectionLines = new Map<number, Section>();
   private mainHeader = -1;

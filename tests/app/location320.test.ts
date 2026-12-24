@@ -145,6 +145,12 @@ const LOC_SITES: readonly Site[] = [
   ['L8', 'src/app/compare-ui.ts', 'else out.set(key, [lineLabel(this.d, la),', 1, '견주기 까닭 줄'],
   // 577차: 판재 견주기 목록의 줄(더해진 가공은 견준 파일의 줄 — 앞에 +)
   ['L8', 'src/app/compare-panel.ts', 'return p.a.length ? lineLabel(this.d, c.a[p.a[0]!]!.line)', 1, '판재 견주기 목록의 줄'],
+  // 596차: 두 물림을 나눌 자리의 목록(고른 자리는 aria-current)과 나눈 자리의 줄
+  ['L10', 'src/app/target-ui.ts', "b.setAttribute('aria-current', 'true')", 1, '나눌 자리 목록의 고른 자리'],
+  ['L8', 'src/app/target-ui.ts', 'apart([lineLabel(this.d, at.line),', 1, '나눈 자리의 줄'],
+  ['L8', 'src/app/target-ui.ts', 'lineLabel(d, r.line),', 1, '나눌 자리 목록의 줄'],
+  ['L8', 'src/app/target-ui.ts', '부른 곳: ${lineLabel(d, r.call)}', 1, '나눌 자리가 부프로그램 안이면 부른 줄'],
+  ['L8', 'src/app/target-ui.ts', 'byLine && at.typed !== at.line', 1, '이동이 없는 줄을 적었을 때 실제로 나눈 줄'],
   ['L8', 'src/app/keysnap.ts', 'lineLabel(d, line)', 1, '가상 커서 알림의 줄'],
   ['D1', 'src/app/doc.ts', 'export function lineLabel(', 1, '줄 글 — 여러 파일 작업이면 「파일 · 줄 N」, 아니면 「줄 N」(깊이 없음)'],
 ];

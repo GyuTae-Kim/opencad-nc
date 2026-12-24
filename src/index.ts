@@ -96,6 +96,13 @@ export function parseNcFile(name: string, data: Uint8Array | ArrayBuffer | strin
     kind === 'heidenhain' ? parseHeidenhain(part, { name: base, ...opts.heidenhain, ...(carry ? { carry } : {}) }) : parseGcode(part, { name: base, ...opts.gcode, ...(carry ? { carry } : {}) });
   // 585차: 차례로 이은 글이면 프로그램마다 읽어 잇는다
   const chain = chainOf(src);
+  const from = kind !== 'heidenhain' && !chain && opts.gcode?.from;
+  if (from) {
+    // 596차: 앞 프로그램이 끝난 상태에서 그 줄의 프로그램을
+    const carry: NcCarry = { whole: src };
+    parseGcode(src, { ...opts.gcode, from: 0, carry });
+    return { kind: 'gcode', program: parseGcode(src, { name: base, ...opts.gcode, carry }) };
+  }
   return { kind: kind === 'heidenhain' ? kind : 'gcode', program: chain ? parseChain(src, chain, read) : read(src) };
 }
 

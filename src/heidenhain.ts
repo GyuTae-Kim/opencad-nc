@@ -20,7 +20,7 @@
 import { affine, affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, isIdentityAffine, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { COORD_MAX, NcEmitter, type NcCarry, type NcEnd } from './emitter';
 import { ExprError, TNC_FUNCS, evalMprExpr } from './expr';
-import { FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, NcWarnings, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
+import { BREAK_STOP, BREAK_WCS, FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, PLANE_AXES, NcWarnings, type NcMachineOptions, type NcPlane, type NcProgram } from './model';
 
 const TAU = Math.PI * 2;
 import type { Box3 } from 'opencad-viewer3d/types';
@@ -448,6 +448,9 @@ class HRunner extends NcEmitter {
             if (this.ended || this.pc !== b.next) break;
           }
         } else this.exec(b);
+        // 596차: 멈춤은 그 블록의 이동 뒤다
+        if (this.halted) this.noteBreak(BREAK_STOP, b.line);
+        this.halted = false;
       } catch (err) {
         if (!(err instanceof ExprError)) throw err;
         this.w.add(`읽을 수 없는 블록 — ${err.message}`, b.line);
@@ -976,6 +979,7 @@ class HRunner extends NcEmitter {
     }
     if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'SEL' || t0 === 'DECLARE') {
       if (t0 !== 'STOP') this.w.add(`${t0} 블록은 지원하지 않음`, line);
+      else this.halted = true;
       this.mWords(T, line, false);
       return;
     }
@@ -1112,7 +1116,18 @@ class HRunner extends NcEmitter {
       return false;
     }
     this.stock = box;
+    const { min: p, max: q } = box;
+    this.stocks.push(this.mb.count, p[0]!, p[1]!, p[2]!, q[0]!, q[1]!, q[2]!);
+    if (this.stocks.length > 7 || this.mb.count) this.breaks.stock = this.stocks;
     return true;
+  }
+
+  /** 596차: 적은 공작물마다(model.ts NcBreaks.stock) */
+  private readonly stocks: number[] = [];
+  /** 이 블록에 멈춤(STOP · M0 · M1)이 있다 */
+  private halted = false;
+  protected override callLine(): number {
+    return this.stack.length ? this.stack[0]!.ret - 1 : -1;
   }
 
   private toolCall(T: string[], line: number): void {
@@ -1354,6 +1369,8 @@ class HRunner extends NcEmitter {
       this.cycle = { n: major, ok: true };
       return;
     }
+    // 596차: 프리셋 번호를 바꾼다(다음 원점의 자리는 기계의 표에 있다)
+    if (major === 247) this.noteBreak(BREAK_WCS, line);
     this.cycle = { n: major, ok: false };
     this.w.add(`CYCL DEF ${num}은(는) 지원하지 않음(호출해도 그리지 않음)`, line);
   }
@@ -2215,6 +2232,7 @@ class HRunner extends NcEmitter {
       if (n === 3 || n === 13) this.spindleDir = 3;
       else if (n === 4 || n === 14) this.spindleDir = 4;
       else if (n === 5 || n === 0) this.spindleDir = 0;
+      if (n === 0 || n === 1) this.halted = true;
       if (n === 7 || n === 8 || n === 13 || n === 14) this.coolant = true;
       else if (n === 9) this.coolant = false;
       else if (n === 99) m99 = !inCycleCall;
@@ -2374,7 +2392,7 @@ class HRunner extends NcEmitter {
       const set = (c[0] !== undefined ? 1 : 0) | (c[1] !== undefined ? 2 : 0) | (c[2] !== undefined ? 4 : 0);
       this.axSet |= set;
       this.emit(rapid ? MOVE_RAPID : MOVE_FEED, x, y, z, line, machine ? FLAG_MACHINE : 0);
-      this.known |= set;
+      this.give(set);
       this.setDir(s0, s1, this.pos[a0]!, this.pos[a1]!);
     }
     this.afterMove(m99, line);
@@ -2532,7 +2550,7 @@ class HRunner extends NcEmitter {
         this.setDir(H[0], H[1], e[0], e[1]);
       }
     }
-    if (c[a2] !== undefined) this.known |= 1 << a2;
+    if (c[a2] !== undefined) this.give(1 << a2);
     this.afterMove(m99, line);
     return true;
   }
