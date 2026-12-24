@@ -107,6 +107,13 @@ describe('595차: 3MF', () => {
     expect(got.doubts).toEqual(['3MF가 가리키는 물체 3개를 읽지 못해 뺐습니다.', '3MF에 이 앱이 읽지 않는 확장이 쓰여, 그 확장으로 적은 모양은 빠졌습니다: beamlattice']);
   });
 
+  it('그물도 구성 요소도 없는 물체(꼭 필요하다고 적지 않은 확장의 모양)도 빠졌다고 알린다', async () => {
+    const cut = '<object id="2" xmlns:x="http://a.test/shape"><x:shape objectid="1"/></object>';
+    const s = await readTarget(threemf(model(solid(1, PART) + cut, item(1) + item(2))));
+    expect([listed(s), s.file!.lost]).toEqual([truth(PART), 1]);
+    expect(compare(NC, s, STOCK).doubts).toEqual(['3MF가 가리키는 물체 1개를 읽지 못해 뺐습니다.']);
+  });
+
   it('깨진 파일은 무엇이 잘못됐는지 말한다', async () => {
     const good = model(solid(1, PART), item(1));
     const CUT = '3MF 파일이 끝맺지 않았습니다. 다시 저장하거나 다시 받으십시오';

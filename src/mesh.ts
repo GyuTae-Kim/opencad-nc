@@ -260,7 +260,8 @@ export function earClip(pts: readonly (readonly [number, number])[]): number[] {
       let inside = false;
       for (const j of idx) {
         if (j === i0 || j === i1 || j === i2) continue;
-        if (cross(i0, i1, j) >= -eps && cross(i1, i2, j) >= -eps && cross(i2, i0, j) >= -eps) {
+        // 구멍을 다리로 이은 고리에는 같은 자리의 꼭짓점이 둘씩 있다: 귀의 꼭짓점과 같은 자리면 막는 것이 아니다
+        if (cross(i0, i1, j) >= -eps && cross(i1, i2, j) >= -eps && cross(i2, i0, j) >= -eps && ![i0, i1, i2].some((i) => pts[i]![0] === pts[j]![0] && pts[i]![1] === pts[j]![1])) {
           inside = true;
           break;
         }

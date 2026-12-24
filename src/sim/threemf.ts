@@ -14,7 +14,7 @@
  * | support · solidsupport · other | 부품이 아니라 뺀다(수를 준다) |
  * | build에 없는 물체 | 쓰지 않는다 |
  * | 다른 모델 파일에 든 물체(production 확장의 path) | 그 파일을 읽는다. 단위가 다르면 뿌리의 단위로 바꾼다 |
- * | 없는 물체를 가리킴 · 저를 품음 · 변환이 수 열둘이 아님 | 빼고 수를 준다(lost) |
+ * | 없는 물체를 가리킴 · 저를 품음 · 변환이 수 열둘이 아님 · 그물도 구성 요소도 없음 | 빼고 수를 준다(lost) |
  * | 모양을 바꾸는 확장이 꼭 필요하다고 적힘 | 이름을 준다(unread) — 그 모양은 빠졌다 |
  *
  * 일의 크기: 푼 바이트 수 + 놓인 물체 수. 기억은 푼 모델 글, 꼭짓점마다 24바이트, 삼각형마다 12바이트, 놓인 물체마다 96바이트(같은 물체를 여러 번 놓아도 삼각형은 한 벌).
@@ -438,6 +438,8 @@ export async function read3mf(b: Uint8Array): Promise<Stl> {
     const [thing, path] = find(r, home);
     if (!thing || !r.m || up.includes(thing)) return void lost++;
     if (thing.type !== 'model' && thing.type !== 'surface') return void spare++;
+    // 그물도 구성 요소도 없으면 이 앱이 모르는 확장으로 적은 모양이다
+    if (!thing.mesh && !thing.kids.length) return void lost++;
     let m = composeAffine(outer, r.m);
     // 물체는 제 파일의 단위로 적혀 있고, 변환은 가리킨 파일의 단위다
     const f = PER[models.get(path)!.unit] / PER[models.get(home)!.unit];

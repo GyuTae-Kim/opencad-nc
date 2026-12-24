@@ -175,7 +175,9 @@ function polygon(p: Float64Array, end: number, face: Uint32Array, out: Grow<Uint
   const drop = [2, 0, 1].reduce((m, a) => (Math.abs(nor[a]!) > Math.abs(nor[m]!) ? a : m), 2);
   if (!nor[drop]) return 0;
   const [u, w] = nor[drop]! > 0 ? [(drop + 1) % 3, (drop + 2) % 3] : [(drop + 2) % 3, (drop + 1) % 3];
-  const cut = earClip(c.map((v) => [at(v, u) - at(c[0]!, u), at(v, w) - at(c[0]!, w)] as const));
+  // 크기를 1쯤으로: 일직선으로 볼 만큼이 단위(m로 적은 작은 부품)에 달리지 않게
+  const f = 2 ** -Math.ceil(Math.log2(c.reduce((m, v) => Math.max(m, Math.abs(at(v, u) - at(c[0]!, u)), Math.abs(at(v, w) - at(c[0]!, w))), 0)));
+  const cut = earClip(c.map((v) => [(at(v, u) - at(c[0]!, u)) * f, (at(v, w) - at(c[0]!, w)) * f] as const));
   for (const k of cut) out.push(c[k]!);
   return c.length - 2 - cut.length / 3;
 }

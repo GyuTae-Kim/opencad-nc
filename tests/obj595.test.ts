@@ -69,6 +69,39 @@ describe('595차: OBJ', () => {
     expect(compare(NC, all[3]!, STOCK).said).toBe(compare(NC, same, STOCK).said);
   });
 
+  it('구멍을 다리로 이어 한 고리로 적은 면과 변 가운데에 점이 있는 면도, 어느 단위로 적었든 빈틈없이 나눈다', async () => {
+    const ring = (n: number, r: number): [number, number][] => Array.from({ length: n }, (_, k) => [20 + r * Math.cos((2 * Math.PI * k) / n), 15 + r * Math.sin((2 * Math.PI * k) / n)]);
+    const box: [number, number][] = [[0, 0], [20, 0], [40, 0], [40, 15], [40, 30], [20, 30], [0, 30], [0, 15]];
+    const area = (l: readonly [number, number][]): number => l.reduce((v, [x, y], k) => v + (x * l[(k + 1) % l.length]![1] - y * l[(k + 1) % l.length]![0]) / 2, 0);
+    // 바깥 고리의 둘레에서 구멍의 둘레로 건너갔다가(다리의 두 끝이 두 번 나온다) 구멍을 거꾸로 돌아 온다
+    const SHAPES: [string, [number, number][], [number, number][]][] = [['네모 구멍', box, [[12, 11], [28, 11], [28, 19], [12, 19]]], ['둥근 구멍', box, ring(24, 6)], ['잔 각이 많은 작은 구멍', box, ring(360, 0.6)], ['고리', ring(72, 12), ring(72, 8)], ['구멍 없음', box, []]];
+    const off: string[] = [];
+    for (const [name, outer, hole] of SHAPES)
+      for (const f of [1, 0.001])
+        for (const turn of [0, 5, 11]) {
+          const back = hole.slice().reverse();
+          const near = (k: number): number => Math.hypot(back[k]![0] - outer[0]![0], back[k]![1] - outer[0]![1]);
+          const j = back.reduce((m, _, k) => (near(k) < near(m) ? k : m), 0);
+          const top = hole.length ? [outer[0]!, ...back.slice(j), ...back.slice(0, j + 1), ...outer] : outer;
+          const v: string[] = [];
+          const id = ([x, y]: readonly [number, number], z: number): number => v.push(`v ${x * f} ${y * f} ${z * f}`);
+          const n = top.length;
+          const faces = [top.map((_, k) => id(top[(k + turn) % n]!, 0)), top.map((_, k) => id(top[(2 * n - 1 - k + turn) % n]!, -6))];
+          for (const l of [outer, back]) l.forEach((p, k) => faces.push([id(p, -6), id(l[(k + 1) % l.length]!, -6), id(l[(k + 1) % l.length]!, 0), id(p, 0)]));
+          const s = await readTarget(bytes([...v, ...faces.map((c) => `f ${c.join(' ')}`)].join('\n')));
+          const look = lookStl(s, null, MAX_GRID_NODES);
+          let volume = 0;
+          const t = new Float64Array(9);
+          for (let i = 0; i < s.count; i++) {
+            s.at(i, t);
+            volume += (t[0]! * (t[4]! * t[8]! - t[5]! * t[7]!) - t[1]! * (t[3]! * t[8]! - t[5]! * t[6]!) + t[2]! * (t[3]! * t[7]! - t[4]! * t[6]!)) / 6;
+          }
+          const want = (area(outer) - area(hole)) * 6 * f ** 3;
+          if (look.bad || !look.closed || !look.matched || Math.abs(volume / want - 1) > 1e-9) off.push(`${name} ×${f} ${turn}: 뺀 것 ${look.bad}, 부피 ${volume / want}`);
+        }
+    expect(off).toEqual([]);
+  });
+
   it('물체(o)가 여럿이면 부품으로, 묶음(g)은 부품이 아니다. 읽지 못한 면과 자유 곡면은 수로 알린다', async () => {
     const other = boxes([[60, 0, -6, 80, 10, 0, 1]]);
     const two = (word: string): string => {
