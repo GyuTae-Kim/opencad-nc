@@ -120,6 +120,7 @@ const keyOf = (path: string): string => path.normalize('NFC').toLowerCase();
 describe('583차 폴더째 견주기의 짝', () => {
   it('무작위 폴더 둘: 만들 때 적어 둔 짝과 같다(지어낸 짝 0, 놓친 짝 0)', async () => {
     const wrong: string[] = [];
+    const unsureSeen: string[] = [];
     const seen = { files: 0, same: 0, moved: 0, exact: 0, near: 0, alone: 0, doubt: 0, other: 0, folders: 0 };
     for (let n = 0; n < 150; n++) {
       // ── 바꾸기 전 폴더
@@ -194,6 +195,11 @@ describe('583차 폴더째 견주기의 짝', () => {
             break;
           }
       }
+      // 598차: 폴더의 파일이 모두 main이나 O 번호면 폴더 이름이 부품이다(P1/main.nc). 거기서 나간 파일은 이름이 같아도 어느 부품의 것인지 몰라, 짓지 않고 까닭을 적어도 된다
+      const unsure = new Set<string>();
+      const inFolder = (s: Spot): Spot[] => old.filter((q) => q !== s && s.path.includes('/') && q.path.slice(0, -baseOf(q.path).length) === s.path.slice(0, -baseOf(s.path).length));
+      const bare = (s: Spot): boolean => /^(?:main\.|O\d+$)/i.test(baseOf(s.path));
+      for (const s of old) if (/^jobs/.test(s.path) && bare(s) && inFolder(s).every(bare)) unsure.add(s.path);
       // 좌표 줄이 몇 개뿐인 것을 고쳤으면 짝지어도 되고 두어도 된다(짝짓는다면 온 곳과)
       const may = new Map<string, string>();
       for (const exact of [true, false]) {
@@ -219,7 +225,8 @@ describe('583차 폴더째 견주기의 짝', () => {
       // 파일마다 한 번, 나눈 것과 합친 것의 후보만 한 번 더(585차)
       expect([reads.size, [...reads.values()].filter((k) => k > 2)]).toEqual([old.length + now.length, []]);
       const has = new Map(got.pairs.map(([i, j]) => [before.files[i]!.path!, after.files[j]!.path!]));
-      for (const s of old) if (has.get(s.path) !== want.get(s.path) && (!has.has(s.path) || has.get(s.path) !== may.get(s.path))) wrong.push(`${n}: ${s.path} → ${has.get(s.path)} (바람 ${want.get(s.path)}) ${got.renamed.find((r) => r.a.path === s.path)?.text ?? ''}`);
+      for (const s of old) if (!has.has(s.path) && want.has(s.path) && unsure.has(s.path)) unsureSeen.push(`${n}: ${s.path} → ${want.get(s.path)}`);
+      else if (has.get(s.path) !== want.get(s.path) && (!has.has(s.path) || has.get(s.path) !== may.get(s.path))) wrong.push(`${n}: ${s.path} → ${has.get(s.path)} (바람 ${want.get(s.path)}) ${got.renamed.find((r) => r.a.path === s.path)?.text ?? ''}`);
       // 짝과 짝이 없는 것을 더하면 모든 파일이고, 이름이나 폴더가 바뀐 짝은 모두 적는다
       expect([got.pairs.length + got.a.length, got.pairs.length + got.b.length]).toEqual([old.length, now.length]);
       const told = [got.renamed.length, [...has].filter(([a, b]) => keyOf(a) !== keyOf(b)).length];
@@ -237,9 +244,11 @@ describe('583차 폴더째 견주기의 짝', () => {
       seen.folders++;
     }
     expect(wrong).toEqual([]);
+    expect(unsureSeen).toEqual(['3: jobs/A/main.mpr → zz/main.mpr', '3: jobs/A/main.nc → zz/main.nc', '43: jobs/A/main.h → zz/main.h', '77: jobs/A/main.nc → zz/main.nc', '144: jobs/A/O2576 → new/O2581']);
     // 견준 수와, 자료에 든 것
     // (589차: 좌표 줄 몇 개뿐인 것을 고친 짝 둘을 더 찾는다 — 두어도 되는 것이라 411에서 넷이 준다)
-    expect(seen).toEqual({ files: 2911, same: 475, moved: 349, exact: 170, near: 245, alone: 407, doubt: 17, other: 28, folders: 150 });
+    // (598차: 짓지 않은 다섯의 두 쪽만큼 alone이 늘고, 이름만 같던 넷이 준다)
+    expect(seen).toEqual({ files: 2911, same: 475, moved: 349, exact: 170, near: 245, alone: 417, doubt: 17, other: 24, folders: 150 });
     expect([...used].sort().join(' · ')).toBe(
       '.nc 부프로그램 · O · h 사이클 · h 원호 · h 증분 · h 직선 · main · 같은 O번호 · 같은 이름의 다른 부품 · 고침 머리 · 고침 번호 · 고침 수의 꼴 · 고침 없음 · 고침 이송 · 고침 좌표 · 고침 줄 끝 · 그대로 · 더함 · 둘 다 · 모두 한 폴더 아래로 · 묶음 · 변수 · 보정 · 빈 파일 · 사본 · 사이클 · 원점 · 이름 · 작은 것 · 증분 · 지움 · 직선 · 폴더',
     );

@@ -88,10 +88,11 @@ import { installLocalization } from '../../src/app/i18n';
 import { RecentStore } from '../../src/app/recent';
 import { gridFor } from '../../src/sim/grid';
 import type { ShapeInput } from '../../src/sim/shape';
-import { shapeJob, type ShapeReply, type StlAsk } from '../../src/sim/shape-protocol';
+import type { ShapeReply, StlAsk } from '../../src/sim/shape-protocol';
 import { binary, moved, steps } from '../stl-parts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
+import { shapeAnswers } from './shape-answers';
 
 useSimTimers();
 
@@ -103,7 +104,7 @@ class ShapeWorker {
   onerror: ((ev: Event) => void) | null = null;
   dead = false;
   input: ShapeInput | null = null;
-  private readonly job = shapeJob((data) => this.dead || this.onmessage?.({ data }));
+  private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
   constructor(_url: URL, o: { name: string }) {
     // 깎기 탭의 워커는 답하지 않는다
     if (o.name === 'opencad-nc-shape') ShapeWorker.all.push(this);
