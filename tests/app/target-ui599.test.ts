@@ -271,7 +271,7 @@ describe('599차 옆에서 깎는 물림', () => {
     expect(why()).toHaveLength(1);
     set(pickOf('stl3-up'), '4');
     await settled(3);
-    expect([says(), why(), hints().filter((t) => /3D의 소재는|목표 모양에 칠합니다/.test(t)), listed()]).toEqual(['위와 옆에서 보이는 면이 목표 모양과 같습니다.', [], ['3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.'], ['위 / 연 문서', '옆 / front.h', '옆 / back.h']]);
+    expect([says(), why(), hints().filter((t) => t.startsWith('옆에서 본 차이')), listed()]).toEqual(['위와 옆에서 보이는 면이 목표 모양과 같습니다.', [], [], ['위 / 연 문서', '옆 / front.h', '옆 / back.h']]);
     // 같은 면을 위로 올린 것이 없으면 같게 놓을 것도 없다
     const JOIN = (n: number): HTMLButtonElement => named(`${n}번째 물림: 같은 쪽 물림과 같게 놓기`);
     expect([JOIN(2), JOIN(3)]).toEqual([null, null]);
@@ -302,8 +302,8 @@ describe('599차 옆에서 깎는 물림', () => {
     await settled(3);
     // 남은 살은 60 × 4 × 1. 그 물림의 홈 가운데 y 10, 깎은 바닥 −5에서 목표 −6까지
     expect(rowsOf()).toEqual([expect.stringMatching(/^옆에 남은 살 1 mm · 부피 약 240 mm³ · X (29|30|31)(\.\d+)? Y 10 Z -5 → -6 · 2번째 물림\(옆\) · front\.h · 줄 7 · L X65 Y10$/)]);
-    expect(hints().filter((t) => /목표 모양에 칠합니다|3D의 소재는|화살표|물림마다 깎는 쪽/.test(t))).toHaveLength(4);
-    // 600차: 소재의 그림에는 옆의 홈이 없으니 그 바닥(y 6, 면에서 0.05 띄움)을 칠한 목표 모양을 따로 본다
+    expect(hints().filter((t) => /^옆에서 본 차이의 줄|화살표|물림마다 깎는 쪽/.test(t))).toHaveLength(3);
+    // 600차: 그 바닥(y 6, 면에서 0.05 띄움)을 칠한 목표 모양을 본다
     const last = (): Scene3d => fake.state.scenes.at(-1) as Scene3d;
     const shown = (): string[] => [...new Set(last().meshes.flatMap((m) => (m.id.startsWith('shape-') ? [m.id.replace(/-[\d-]+$/, '')] : [])))];
     const checks = (): boolean[] => ['shape-paint', 'shape-paint-goal'].map((id) => $<HTMLInputElement>(`#${id}`)!.checked);
@@ -335,6 +335,15 @@ describe('599차 옆에서 깎는 물림', () => {
     places()[0]!.removeAttribute('aria-current');
     fake.state.onPick!({ id: 'shape-rest-0', point: [30, 5, -10] });
     expect(await until(() => places()[0]?.getAttribute('aria-current') === 'true')).toBe(true);
+    // 602차: 바로 위의 윗면(y 3 ~ 7)을 파먹은 자리가 겹쳐도, 옆 홈의 바닥을 누르면 옆의 줄이고 윗면을 누르면 위의 줄이다
+    choose('위에서 깎는 프로그램 더하기…', ['deep.h', bytes(heid(60, 40, 20, cut(2, -1, -5, 5, 65, 5)))]);
+    await settled(4);
+    $('#shape-paint')!.click();
+    const chosen = (): string | undefined => places().find((b) => b.getAttribute('aria-current') === 'true')?.textContent!.slice(0, 5);
+    fake.state.onPick!({ id: 'shape-rest-0', point: [30, 5, -10] });
+    expect([await until(() => chosen() === '옆에 남은'), checks()]).toEqual([true, [true, false]]);
+    fake.state.onPick!({ id: 'shape-0-0', point: [30, 5, -1] });
+    expect(await until(() => chosen() === '위에서 파')).toBe(true);
   });
 
   it('깎는 쪽을 잘못 고르면 고칠 것을 말한다', async () => {

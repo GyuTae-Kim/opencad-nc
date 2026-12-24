@@ -412,7 +412,7 @@ export function* framesOf(z: Pair): Generator<number, (x: number, y: number) => 
 
 /**
  * 두 쪽의 높이에서 다른 곳을 찾아 잰다. cross가 있으면 남은 살의 토막마다 다른 축의 물림이 비운 몫과 다른 축이 맡은 몫을 뺀다.
- * 옆의 축(X · Y)은 틀을 가르지 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다. 600차: 높이 지도에 칠하는 대신 자리마다의 모양(spots)을 돌려준다(side-paint.ts)
+ * 옆의 축(X · Y)은 틀을 가르지 않는다 — 맡은 것이 옆에서만 보이는 살과 그 물림이 지난 자리뿐이다. 600차: 옆의 축은 자리마다의 모양(spots)도 돌려준다(목표 모양에 칠한다 — side-paint.ts)
  */
 export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grids: HeightGrid[]; result: ShapeResult; spots: Spot[] }> {
   const { axis, spec, views, lists, turns, tol, pts, grids, want2, rapid, many, who: since } = of2;
@@ -548,7 +548,7 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
   places = places.filter((p, i) => !p.edge && !split?.gone.includes(i + 1));
   for (const p of places) delete p.edge;
   const [top, bot] = grids as [HeightGrid, HeightGrid];
-  for (let j = 0, k = 0; axis === 2 && j < spec.ny; j++)
+  for (let j = 0, k = 0; j < spec.ny; j++)
     for (let i = 0; i < spec.nx; i++, k++) {
       let v = 0;
       around(i, j, (c) => (v |= cells[c]!));
@@ -559,12 +559,19 @@ export function* judge(of2: Pair, cross: Cross | null): Generator<number, { grid
       paint(top, 1 | THROUGH, 8);
       paint(bot, 2 | THROUGH, 16);
       if (top.h[k]! + bot.h[k]! > eps) continue;
-      // 뚫린 곳: 두 그물이 바닥에서 만나게 하고 그 사이는 그리지 않는다. 파먹어 뚫린 곳은 바닥에 색을 보인다
+      // 뚫린 곳: 두 그물이 바닥에서 만나게 하고 그 사이는 그리지 않는다. 위아래로 파먹어 뚫린 곳은 바닥에 색을 보인다(옆으로 뚫린 곳은 벽에만 — 막으면 창이 막힌 것으로 보인다)
       top.h[k] = b1;
       bot.h[k] = Math.fround(below.top);
-      top.mark[k] = mine & (8 | 16) ? MARK_LESS : MARK_HOLE;
+      top.mark[k] = mine & (8 | 16) ? (axis === 2 ? MARK_LESS : MARK_LESS | MARK_HOLE) : MARK_HOLE;
       bot.mark[k] = MARK_HOLE;
     }
+  // 602차: 옆으로 파먹어 뚫린 구멍의 벽은 어느 쪽에서 뚫었든 한쪽 그물에 있다. 그 테두리도 칠해 벽이 끝까지 한 색이게
+  if (axis !== 2)
+    top.mark.forEach((m, k) => {
+      if (m !== (MARK_LESS | MARK_HOLE)) return;
+      const [i, j] = [k % spec.nx, Math.floor(k / spec.nx)];
+      for (let y = Math.max(0, j - 1); y <= Math.min(spec.ny - 1, j + 1); y++) for (let x = Math.max(0, i - 1); x <= Math.min(spec.nx - 1, i + 1); x++) if (!(top.mark[y * spec.nx + x]! & MARK_HOLE)) top.mark[y * spec.nx + x] = MARK_LESS;
+    });
 
   /** 칸의 네 마디에서 그쪽에서 본 목표 모양이 평평한가 */
   const flat = (s: 0 | 1) => (c: number): boolean => {

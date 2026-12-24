@@ -28,6 +28,8 @@ import { SIM_MOVE_REGION, SimEngine, type SimMoves } from './engine';
 import { toFacePoint } from './face';
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
+import type { SeatAsk } from './seat-fit';
+import type { ShapeMesh } from './shape-protocol';
 import type { SidePaint } from './side-paint';
 import { goalPoints, nodeHeights, nodeVertices, pointHeights, ringOf, type Goal, type Stl } from './target';
 import { profileAt, type PreparedTool } from './tool';
@@ -61,6 +63,8 @@ export interface ShapeInput {
   across?: readonly [GridSpec | null, GridSpec | null];
   /** 601차: 물림이 하나나 둘이어도 파먹은 곳마다 어느 이동인지 적는다(app/turn-hint.ts가 물림이 바뀐 자리를 찾는다). 수들은 프로그램 하나를 토막 낼 이동의 번호 — 토막마다 깎은 것이 있는지도 준다(ShapeResult.idle) */
   who?: readonly number[];
+  /** 602차: 깎지 않고, 뒤집은 부품이 놓였을 만한 자리들에 who로 토막 낸 프로그램을 대어만 본다(seat-fit.ts). 답은 ShapeResult.fits */
+  seats?: SeatAsk;
 }
 
 /** 이어진 자리 하나(길이는 격자의 단위) */
@@ -112,6 +116,10 @@ export interface ShapeResult {
   hidden?: { at: number[]; overlap: boolean };
   /** 601차: who의 토막마다, 소재에서 깎아 낸 것이 하나도 없나 */
   idle?: boolean[];
+  /** 602차: 자리 · 토막마다 seat-fit.ts FIT개씩의 수 */
+  fits?: Float64Array;
+  /** SeatAsk.slide의 자리마다 내린 만큼 */
+  drops?: Float64Array;
 }
 
 /** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */
@@ -870,6 +878,8 @@ export interface ShapeOutput {
   grid: HeightGrid | null;
   /** 592차: 아래에서 깎은 높이 지도(Z의 부호를 뒤집은 것) */
   under?: HeightGrid;
+  /** 602차: 옆에서 깎는 물림이 있으면 소재의 그물(carved.ts) */
+  mesh?: Pick<ShapeMesh, 'tiles' | 'rest' | 'under'>;
   /** 600차: 옆의 자리가 있으면 그것을 칠한 목표 모양 */
   paint?: SidePaint;
 }

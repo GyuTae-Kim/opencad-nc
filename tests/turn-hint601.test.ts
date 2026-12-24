@@ -7,12 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import { plainText } from '../src/app/filetext';
 import { parseForView } from '../src/app/payload';
-import { inAir, seatAll, tryCuts, type LeadSeat } from '../src/app/setups';
+import { inAir, seatAll, tryCuts, trySeats, type LeadSeat } from '../src/app/setups';
 import type { ShapeDoc, ShapeOptions } from '../src/app/shape-setup';
 import { splitRows } from '../src/app/split';
 import { seekTurns, type TurnHint } from '../src/app/turn-hint';
 import { compareFlip } from '../src/sim/flip';
 import { MAX_GRID_NODES } from '../src/sim/grid';
+import { fitSeats } from '../src/sim/seat-fit';
 import { compareShapes, type ShapeInput, type ShapeResult } from '../src/sim/shape';
 import { lookStl, readStl } from '../src/sim/target';
 import { sourceLine } from '../src/text';
@@ -32,7 +33,7 @@ const LOW = slot() + step();
 const STOCK = { min: [0, 0, -20], max: [60, 40, 0] };
 
 const run = (input: ShapeInput): ShapeResult => {
-  const g = (input.flip ? compareFlip : compareShapes)(input, PART);
+  const g = (input.seats ? fitSeats : input.flip ? compareFlip : compareShapes)(input, PART);
   let r = g.next();
   while (!r.done) r = g.next();
   return r.value.result;
@@ -54,12 +55,16 @@ function seek(text: string, given: boolean | number, seat: Partial<LeadSeat> = {
   const g = seatAll(d, null, [null], at, look, o);
   if (!('input' in g.ready)) throw new Error(plainText(g.ready));
   const line = (l: number): string => sourceLine(d.nc!.source, l).trim();
-  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).flatMap((r) => (r.move < 0 ? [] : [r.move])) }), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, size: 48_000, plan: (rows, how, to) => tryCuts(d, rows, how, to, at, look, o) });
+  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).flatMap((r) => (r.move < 0 ? [] : [r.move])) }), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, at), plan: (rows, how) => tryCuts(d, rows, how, at, look, o) });
   let r = steps.next();
   let runs = 0;
-  for (; !r.done; runs++) r = steps.next(run(r.value));
+  while (!r.done) {
+    // 대어 보기만 한 것은 깎지 않는다
+    if (!r.value.seats) runs++;
+    r = steps.next(run(r.value));
+  }
   const h = r.value;
-  return { hint: h, text: h ? [h.why, ...h.at.map((x) => line(x.line)), ...(h.how.turn ? ['180°'] : []), ...(h.how.corner ? ['구석'] : [])].join(' ') : '', runs };
+  return { hint: h, text: h ? [h.why, ...h.at.map((x) => line(x.line)), ...(h.how.turn ? ['180°'] : [])].join(' ') : '', runs };
 }
 /** [이름, 글, 소재를 아나(수면 아래에 그만큼 더 있다), 답] */
 type Case = [string, string, boolean | number, string, Partial<LeadSeat>?];
@@ -92,7 +97,7 @@ describe('물림이 바뀐 자리 찾기', () => {
       wrong([
         ['Y축', nc(TOP, 'M0\n', cut(2, -4, 40, -5, 40, 45), cut(1, -2, -8, 39, 68, 39)), true, 'seen M0 180°'],
         // 단 하나만 깎으면 절삭 범위의 가운데는 부품의 가운데가 아니다: 앞쪽과 같은 구석으로 본다
-        ['단 하나, 소재를 모름', nc(TOP, 'M0\n', step()), false, 'seen M0 구석'],
+        ['단 하나, 소재를 모름', nc(TOP, 'M0\n', step()), false, 'seen M0'],
         // 위에서 깎은 것으로 보면 부품을 지나지 않는다
         ['원점이 가운데', nc(TOP, 'M0\n', slot(half), step(half)), true, 'idle M0'],
         ['바닥이 원점', nc(TOP, 'M0\n', slot(floor), step(floor)), true, 'idle M0'],
