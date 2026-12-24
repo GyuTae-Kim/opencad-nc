@@ -96,7 +96,7 @@ describe('방향', () => {
     expect(off.map((r) => r.places.length > 0)).toEqual([true, true]);
     // 크기로 알 수 있는 것은 어느 축이 위아래인지까지다
     expect([compare(nc, lying, { stock: STOCK, shift: [0, 20, 0] }).notes, compare(nc, turned, { stock: STOCK, shift: [0, 60, -3] }).notes, compare(nc, flat, { stock: STOCK }).notes]).toEqual([
-      ['목표 모양이 소재보다 크지만, STL의 Y축을 위아래로 세우면 들어갑니다. 어느 쪽이 위인지는 크기로 알 수 없습니다.'],
+      ['목표 모양이 소재보다 크지만, 목표 모양의 Y축을 위아래로 세우면 들어갑니다. 어느 쪽이 위인지는 크기로 알 수 없습니다.'],
       ['목표 모양이 소재보다 크지만, 위에서 보아 90° 돌리면 들어갑니다.'],
       [],
     ]);
@@ -132,7 +132,9 @@ describe('뒤집어 두 번 물려 깎는 부품', () => {
     const gone = compare(TOP, PART, { stock: STOCK, below: { nc: HEAD + line(1, -2, [-8, 1], [68, 1]) } });
     expect(says(gone)).toEqual([['+아래', expect.closeTo(4 * (4 * 34 + 2 * 6), -1), 4]]);
     // 자리는 격자(위에서 깎는 프로그램)의 좌표: 소재가 Z −20부터 남았고 목표는 −16이다
-    expect(gone.places[0]!.at).toEqual([expect.closeTo(20, 0), expect.any(Number), -20, -16]);
+    // 595차: 파일이 면을 어떻게 나눴는지에 달린 점은 적을 자리로 쓰지 않는다 — 폭 4인 홈의 한가운데(20)에서 반 칸 안의 마디
+    expect(gone.places[0]!.at).toEqual([19.5, expect.any(Number), -20, -16]);
+    expect(gone.grid!.spec.dx).toBe(1.5);
     // 허용치 안의 어긋남은 다르다고 하지 않는다
     expect(see(TOP, under({ slot: -4.04, x: 20.04 }))).toEqual([]);
   });

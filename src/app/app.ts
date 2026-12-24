@@ -2191,8 +2191,28 @@ export class NcViewerApp implements PanelHost {
       }
       // 여러 파일은 한 작업(주 프로그램 + 부프로그램 파일)으로
       if (files.length > 1) void this.openFiles(files);
+      // 595차: 목표 모양 파일은 여는 형식이 아니라 연 프로그램과 견줄 것이다
+      else if (this.doc?.nc && /\.(stl|3mf|obj)$/i.test(files[0]!.name)) this.dropTarget(files[0]!);
       else void this.openFile(files[0]!);
     });
+  }
+
+  /** 595차: 놓은 목표 모양과 견준다(정보 탭의 단추와 같은 길) */
+  private dropTarget(f: File): void {
+    const d = this.doc;
+    if (!d) return;
+    void loadPanelInfo().then(
+      (m) => {
+        // 받는 동안 다른 파일을 열었다
+        if (this.doc !== d) return;
+        this.togglePanel(true);
+        m.startTarget(this.panel, d, f);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed('견주기', () => this.dropTarget(f));
+      },
+    );
   }
 
   /** 583차: 놓은 폴더를 열거나 두 폴더를 견준다(folder.ts — 놓을 때 받는 조각) */

@@ -189,12 +189,6 @@ function hash(v: ArrayLike<number>): void {
   h[1] = Math.imul(b ^ (b >>> 15), 0xc2b2ae35) >>> 0;
 }
 
-/** 처음 보는 자리(정수 셋)인가 */
-export function once(): (x: number, y: number, kind: number) => boolean {
-  const taken = new KeySet();
-  return (x, y, kind) => (hash([x, y, kind]), taken.add(h[0]!, h[1]!));
-}
-
 /** 점 (x, y)에서 선분 a → b(변위 dx · dy, 길이² l2 > 0)까지의 거리² */
 function segment2(ax: number, ay: number, dx: number, dy: number, l2: number, x: number, y: number): number {
   const s = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
@@ -573,7 +567,7 @@ export function walk(spec: GridSpec, tol: number, e: number, gap: number, put: (
 }
 
 /** 목표 모양의 살핌 점을 한 변 g인 칸마다 하나씩 */
-export const goalAt = (goal: Goal, spec: GridSpec, g: number, e: number, put: (x: number, y: number, wall: boolean) => void): Generator<number> => goalPoints(goal, spec, g, RIM * e, once(), put);
+export const goalAt = (goal: Goal, spec: GridSpec, g: number, e: number, put: (x: number, y: number, wall: boolean) => void): Generator<number> => goalPoints(goal, spec, g, RIM * e, put);
 
 /** 놓은 살핌 점. 층마다 같은 길을 도는 프로그램은 같은 자리가 되풀이되므로 겹치는 것은 놓지 않는다 */
 export class Spread {
@@ -648,6 +642,21 @@ export function* goalBands(goal: Goal, spec: GridSpec, at: readonly (readonly [n
 export const rapidOf = (g: SimEngine): [number, number] => [g.events.length, g.events[0]?.move ?? -1];
 
 export const emptyPlace = (more: boolean): ShapePlace => ({ more, volume: 0, area: 0, depth: 0, at: [0, 0, 0, 0], min: [Infinity, Infinity], max: [-Infinity, -Infinity], thin: true });
+
+/** 595차: 적을 자리를 고를 때의 거리 — 자리의 한가운데까지. 목표 모양의 삼각형 안에 놓은 점은 면을 어떻게 나눴는지에 달려 있어, 그만큼 깊은 다른 점이 없을 때만 */
+export const farFrom = (p: ShapePlace, x: number, y: number, wall?: boolean): number => Math.hypot(x - (p.min[0] + p.max[0]) / 2, y - (p.min[1] + p.max[1]) / 2) + (wall === false ? 1e12 : 0);
+
+/** 595차: 적을 자리를 (x, y)로 바꿀까 — 한가운데에 더 가까우면. 같은 거리면 왼쪽, 그다음 아래(점이 어느 차례로 오든 같은 자리) */
+export function closer(p: ShapePlace, was: number | undefined, far: number, x: number, y: number, tol: number): boolean {
+  const near = (d: number): number => (Math.abs(d) < tol / 100 ? 0 : d);
+  return was === undefined || (near(far - was) || near(x - p.at[0]) || near(y - p.at[1])) < 0;
+}
+
+/** 595차: 부피가 큰 것부터. 끝자리만 다르면 깊은 것, 그다음 아래 · 왼쪽부터 */
+export function bySize(p: ShapePlace, r: ShapePlace): number {
+  const off = (a: number, b: number): number => (Math.abs(a - b) <= 1e-6 * Math.max(Math.abs(a), Math.abs(b)) ? 0 : a - b);
+  return off(r.volume, p.volume) || off(r.depth, p.depth) || off(p.at[1], r.at[1]) || off(p.at[0], r.at[0]);
+}
 
 /** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래) */
 type Bands = readonly [HeightGrid, HeightGrid, HeightGrid, HeightGrid];
@@ -776,7 +785,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   const [g0, g1, g2, g3] = bands.map((g) => g.h) as unknown as [Float32Array, Float32Array, Float32Array, Float32Array];
   const node = (k: number): 0 | 1 | 2 => differ(g0[k]!, g1[k]!, g2[k]!, g3[k]!);
   const probe = (k: number): 0 | 1 | 2 => differ(z[0]![k]!, z[1]![k]!, z[2]![k]!, z[3]![k]!);
-  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy)));
+  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx + 1e-6))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy + 1e-6)));
   /** 마디 (i, j)를 낀 칸들 */
   const around = (i: number, j: number, run: (c: number) => void): void => {
     for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) run(y * cx + x);
@@ -802,25 +811,26 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
     });
   }
   for (let c = 0; c < cells.length; c++) if (cells[c]) marked++;
-  type Seen = (p: (typeof places)[0], x: number, y: number, z0: number, z1: number, thin: boolean, wall: boolean) => void;
+  /** wall: 부품의 벽에 붙은 점(참) · 목표 모양의 삼각형 안에 놓은 점(거짓) · 그 밖 */
+  type Seen = (p: (typeof places)[0], x: number, y: number, z0: number, z1: number, thin: boolean, wall?: boolean) => void;
   /** 594차: 틀을 가른 뒤에는 한 칸에 두 자리가 있을 수 있다(z1 = 목표의 높이, firm = 깊이를 잴 점) */
   let split: Split | null = null;
   const floor = Math.fround(spec.bottom);
   const placeAt = (v: 1 | 2, c: number, x: number, y: number, z1: number, firm: boolean): (typeof places)[0] | undefined => places[(split && v === 1 ? split.at(c, x, y, z1 > floor, firm) : label[v - 1]![c]!) - 1];
   /** 다른 마디와 살핌 점을 모두 그 자리와 함께. 확실한 만큼만: 더 깎은 쪽의 위와 덜 깎은 쪽의 아래(평평한 곳에서는 둘이 같다) */
   const each = (seen: Seen): void => {
-    const tell = (v: 1 | 2, c: number, x: number, y: number, z0: number, z1: number, thin: boolean, wall: boolean): void => {
+    const tell = (v: 1 | 2, c: number, x: number, y: number, z0: number, z1: number, thin: boolean, wall?: boolean): void => {
       const p = placeAt(v, c, x, y, z1, true);
       if (p) seen(p, x, y, z0, z1, thin, wall);
     };
     for (let j = 0, k = 0; j < spec.ny; j++)
       for (let i = 0; i < spec.nx; i++, k++) {
         const v = node(k);
-        if (v) tell(v, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, v === 1 ? g1[k]! : g0[k]!, v === 1 ? g2[k]! : g3[k]!, false, false);
+        if (v) tell(v, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, v === 1 ? g1[k]! : g0[k]!, v === 1 ? g2[k]! : g3[k]!, false);
       }
     for (let k = 0; k < n; k++) {
       const v = probe(k);
-      if (v) tell(v, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, v === 1 ? z[1]![k]! : z[0]![k]!, v === 1 ? z[2]![k]! : z[3]![k]!, true, walls[pts.order[k]!] ?? false);
+      if (v) tell(v, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, v === 1 ? z[1]![k]! : z[0]![k]!, v === 1 ? z[2]![k]! : z[3]![k]!, true, walls[pts.order[k]!]);
     }
   };
   each((p, _x, _y, _z0, z1, _thin, wall) => {
@@ -853,10 +863,10 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   });
   // 적을 자리: 가장 깊은 점 가운데 그 자리의 한가운데에 가까운 것(바닥이 평평한 구멍이면 구멍의 중심)
   const off = new Map<ShapePlace, number>();
-  each((p, x, y, z0, z1) => {
+  each((p, x, y, z0, z1, _thin, wall) => {
     if (Math.abs(z0 - z1) < p.depth - tol / 10) return;
-    const far = Math.hypot(x - (p.min[0] + p.max[0]) / 2, y - (p.min[1] + p.max[1]) / 2);
-    if (far >= (off.get(p) ?? Infinity)) return;
+    const far = farFrom(p, x, y, wall);
+    if (!closer(p, off.get(p), far, x, y, tol)) return;
     off.set(p, far);
     p.at = [x, y, z0, z1];
   });
@@ -939,7 +949,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
         const mine = node(k);
         if (v) grid.mark[k] = (mine || v) & 1 ? MARK_MORE : MARK_LESS;
       }
-  places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
+  places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
   return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [rapidOf(a), b ? rapidOf(b) : [0, -1]], nodes, probes: n, rest, ...(held ? { held } : {}) } };
 }

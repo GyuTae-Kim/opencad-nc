@@ -10,7 +10,7 @@
  *
  * 모르는 것(doubts)이 하나라도 있으면 부르는 쪽이 「같다」고 하지 않는다.
  *
- * 591차: 목표 모양(STL)과 견줄 때(goalSetup)는 프로그램 하나다. STL은 고른 단위로 읽어 프로그램의 좌표 그대로 놓고(기운 면이면 그 면의 좌표로 돌리고) 고른 면의 좌표에서 옮길 값을 더한다.
+ * 591차: 목표 모양(STL — 595차부터 3MF · OBJ도. 아래의 STL은 셋 모두다)과 견줄 때(goalSetup)는 프로그램 하나다. STL은 고른 단위로 읽어 프로그램의 좌표 그대로 놓고(기운 면이면 그 면의 좌표로 돌리고) 고른 면의 좌표에서 옮길 값을 더한다.
  * 소재를 정했거나 파일에 적었으면 그 상자, 아니면 어림한 소재와 STL을 모두 담는 상자. 격자의 바닥은 STL의 가장 낮은 곳까지다 — 아랫면 밑에 남은 것은 뒤집어 깎을 몫이라 견주지 않는다.
  *
  * 592차: STL을 90°씩 돌려 놓을 수 있고(Pose — 돌린 다음 옮긴다), 아래에서 깎는 프로그램을 더하면(GoalPlace.second) 두 쪽을 함께 견준다(flip.ts).
@@ -24,7 +24,7 @@ import { faceBack, faceRows, firstFace, type FaceRow } from '../sim/face';
 import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
 import { PANEL_SKIP_TEXT, panelSimMoves, panelStock, type PanelSimSource } from '../sim/panel';
 import { SHAPE_TOL, type ShapeInput, type ShapeSide } from '../sim/shape';
-import type { StlLook } from '../sim/target';
+import type { StlLook, TargetUnit } from '../sim/target';
 import { SIM_BLOCK_TEXT, autoLongCells, defaultStock, hasCutMoves, longCellsFor, panelBlocker, panelToolRows, simBlocker, simToolRows, sweepArea, usedTools, type SimBlock, type SimBox } from '../sim/setup';
 import { prepareTool, toolHintsFromSource, type SimTool, type SimToolRow, type SimToolTable } from '../sim/tool';
 import { sourceLine, sourceText } from '../text';
@@ -271,8 +271,8 @@ export function flipped(p: Pose): Pose {
 
 /** 591차: 목표 모양(STL)을 놓는 값 */
 export interface GoalPlace {
-  /** STL의 단위 */
-  unit: 'mm' | 'inch';
+  /** 목표 모양 파일의 단위 */
+  unit: TargetUnit;
   /** 세우는 방향(없으면 STL의 +Z가 위) */
   pose?: Pose;
   /** 고른 면의 좌표에서 옮길 값(문서 단위) */
@@ -303,10 +303,14 @@ const pickFace = (rows: readonly FaceRow[], want?: string | null): FaceRow | und
 const faceOf = (nc: NcPayload, want?: string | null): FaceRow | null => ((nc.faces && pickFace(faceRows(nc.moves, nc.faces).rows, want)) ?? null);
 
 const ID: readonly number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-const inUnits = (from: 'mm' | 'inch', to: 'mm' | 'inch'): number => (from === to ? 1 : from === 'inch' ? 25.4 : 1 / 25.4);
+/** 단위마다의 mm(3MF Core 명세의 여섯 가지) */
+const MM: Readonly<Record<TargetUnit, number>> = { mm: 1, inch: 25.4, cm: 10, m: 1000, micron: 0.001, ft: 304.8 };
+const inUnits = (from: TargetUnit, to: 'mm' | 'inch'): number => (from === to ? 1 : MM[from] / MM[to]);
+/** 고를 단위와 그 글(흔한 것부터) */
+export const UNIT_NAMES: Readonly<Record<TargetUnit, string>> = { mm: 'mm', inch: 'inch', cm: 'cm', m: 'm', micron: 'µm', ft: 'ft' };
 
 /** STL의 수 → 그 프로그램에서 고른 면의 좌표(문서 단위) */
-function seat(nc: NcPayload, face: FaceRow | null, unit: 'mm' | 'inch', pose: Pose | undefined, shift: readonly number[]): Affine {
+function seat(nc: NcPayload, face: FaceRow | null, unit: TargetUnit, pose: Pose | undefined, shift: readonly number[]): Affine {
   const back = face && faceBack(face.face);
   const f = inUnits(unit, nc.units);
   const m = composeAffine(back ?? Float64Array.from(ID), Float64Array.from([...poseOf(pose ?? { up: 0, turn: 0 }), 0, 0, 0]));
@@ -368,7 +372,7 @@ export function goalSetup(d: ShapeDoc, stl: StlLook, at: GoalPlace, o: ShapeOpti
   const { second } = at;
   if (!second) return said(ncSetup([d as MillDoc], o, goal));
   if (!second.doc.nc) return said(['아래에서 깎는 프로그램으로는 G-code나 Heidenhain 프로그램만 더할 수 있습니다.']);
-  if (stl.own) return said(['이 앱이 저장한 STL은 한쪽에서 깎은 모양이라 두 프로그램과 함께 견줄 수 없습니다. 설계 프로그램에서 저장한 STL을 고르십시오.']);
+  if (stl.own) return said(['이 앱이 저장한 STL은 한쪽에서 깎은 모양이라 두 프로그램과 함께 견줄 수 없습니다. 설계 프로그램에서 저장한 파일을 고르십시오.']);
   // 깎아 볼 수 없는 까닭이 먼저다(면을 모르는 프로그램은 어느 쪽에서 깎는지도 모른다)
   const why = uncut([d as MillDoc, second.doc as MillDoc], FLIP_SIDES);
   if (why) return said(why);
@@ -401,7 +405,7 @@ function poseHint(g: GoalIn, own: SimBox): Mixed | null {
   if (axes[0] === 2) return ['목표 모양이 소재보다 크지만, 위에서 보아 90° 돌리면 들어갑니다.'];
   // 기운 면이면 STL의 축과 나란하지 않다
   const axis = 'XYZ'[[0, 1, 2].findIndex((c) => Math.abs(Math.abs(g.m[axes[0]! * 3 + c]! / g.f) - 1) < 1e-9)];
-  return axis ? [`목표 모양이 소재보다 크지만, STL의 ${axis}축을 위아래로 세우면 들어갑니다. 어느 쪽이 위인지는 크기로 알 수 없습니다.`] : null;
+  return axis ? [`목표 모양이 소재보다 크지만, 목표 모양의 ${axis}축을 위아래로 세우면 들어갑니다. 어느 쪽이 위인지는 크기로 알 수 없습니다.`] : null;
 }
 
 /** 목표 모양의 모르는 것을 적고, 소재와 격자의 상자를 정한다(겹치지 않으면 그 까닭) */
@@ -418,15 +422,22 @@ function goalStock(g: GoalIn, side: Side, user: SimBox | null, out: Pick<ShapeRe
     below.given = other!.written;
   }
   const hint = g.given ? poseHint(g, own) : null;
-  if (apart(box, own)) return '목표 모양이 소재와 겹치지 않습니다. STL의 단위와 놓는 자리를 고치십시오.';
+  if (apart(box, own)) return '목표 모양이 소재와 겹치지 않습니다. 파일의 단위와 놓는 자리를 고치십시오.';
   // 어림한 소재의 윗면은 가장 높은 절삭일 뿐이다: 꿰뚫어 지나가기만 하는 프로그램은 부품보다 밑에서만 깎는다(공구가 지나간 위는 모두 깎인다)
   if (below && apart(below.box, below.given ? below.stock! : { min: below.stock!.min, max: [below.stock!.max[0], below.stock!.max[1], Infinity] })) return '목표 모양이 아래에서 깎는 프로그램의 소재와 겹치지 않습니다. 그 프로그램에서 놓는 자리를 고치십시오.';
   if (hint) out.notes.push(hint);
   if (stl.cut) doubt([`STL 파일이 끝맺지 않아 읽은 삼각형 ${fmtInt(stl.count - stl.bad)}개만 견줬습니다.`]);
-  if (stl.bad) doubt([`STL에서 읽지 못한 삼각형 ${fmtInt(stl.bad)}개를 뺐습니다.`]);
+  if (stl.bad) doubt([`파일에서 읽지 못한 삼각형 ${fmtInt(stl.bad)}개를 뺐습니다.`]);
+  // 595차: 3MF · OBJ에서 빠진 모양
+  const { file } = stl;
+  if (file?.lost) doubt([`3MF가 가리키는 물체 ${fmtInt(file.lost)}개를 읽지 못해 뺐습니다.`]);
+  if (file?.unread.length) doubt(mix`3MF에 이 앱이 읽지 않는 확장이 쓰여, 그 확장으로 적은 모양은 빠졌습니다: ${fileList(file.unread)}`);
+  if (file?.curves) doubt([`OBJ의 자유 곡면 ${fmtInt(file.curves)}개는 읽지 않았습니다. 곡면을 삼각형으로 나눠 저장한 파일을 고르십시오.`]);
+  if (file?.spare) out.notes.push([`3MF에서 부품이 아닌 물체(지지대 등) ${fmtInt(file.spare)}개는 뺐습니다.`]);
+  if (file?.unit && file.unit !== g.unit) out.notes.push([`3MF에 적힌 단위(${UNIT_NAMES[file.unit]}) 대신 고른 단위(${UNIT_NAMES[g.unit]})로 견줬습니다.`]);
   if (stl.own) doubt(['이 앱이 저장한 깎은 모양이라 칸마다 잰 높이끼리만 견줬습니다. 칸보다 작은 차이는 알 수 없습니다.']);
   else {
-    if (!stl.closed || !stl.matched) doubt(['STL의 면이 서로 맞물리지 않습니다(빈틈, 겹친 면이나 뒤집힌 면). 빈틈은 뚫린 곳으로 봤고, 위에서 보이지 않는 면이 있는지는 다 가리지 못했습니다.']);
+    if (!stl.closed || !stl.matched) doubt(['목표 모양의 면이 서로 맞물리지 않습니다(빈틈, 겹친 면이나 뒤집힌 면). 빈틈은 뚫린 곳으로 봤고, 위에서 보이지 않는 면이 있는지는 다 가리지 못했습니다.']);
     if (!below && stl.under * g.f > g.tol) doubt(['목표 모양에 위에서 보이지 않는 면이 있습니다(옆에서 판 곳이나 아랫면의 모양). 그 면은 견주지 않았습니다.']);
   }
   const fixed = g.given;

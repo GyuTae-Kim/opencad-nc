@@ -118,7 +118,8 @@ const REF_SITES = [
 // 590차: 깎은 모양 묶음(shape-ui.ts — 그 칸 cmp-shape, 상태 글 shape-status, 칠하기 상자 shape-paint. 나머지 둘은 3D 그물의 id라 DOM이 아니다. 견주기 탭에 묶음 하나, 가리키는 곳 없음)
 // 591차: 목표 모양을 놓는 자리(target-ui.ts — 단위 stl-unit·허용치 stl-tol, 나머지 하나는 두 범위의 줄과 「가운데에 맞춤」에 다는 이름. 견주기 탭에 하나, 가리키는 곳 없음)
 // 592차: 아래에서도 깎은 소재의 3D 그물(shape-under-… — DOM이 아님) 하나. 놓는 자리는 두 묶음(stl · stl2)이 같은 함수라 이름마다 갈래가 붙는다(up·turn·move·range·stock·fit), 읽는 중이거나 읽지 못한 까닭 stl2-why
-const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 6', 'shortcuts.ts 1', 'sim.ts 3', 'target-ui.ts 6', 'url-dialog.ts 5'];
+// 595차: 견줄 부품 고르기 stl-part(목표 모양을 놓는 자리에 하나, 가리키는 곳 없음)
+const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 6', 'shortcuts.ts 1', 'sim.ts 3', 'target-ui.ts 7', 'url-dialog.ts 5'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 
@@ -347,11 +348,11 @@ afterAll(() => {
 });
 
 describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①~⑥', () => {
-  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 43이 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
+  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 44가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([27, 43]);
+    expect([sum(refs), sum(ids)]).toEqual([27, 44]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {

@@ -94,7 +94,7 @@ describe('STL 읽기', () => {
         return (e as Error).message;
       }
     });
-    expect(bad).toEqual(Array(5).fill('STL 파일이 아니거나 삼각형이 없습니다'));
+    expect(bad).toEqual(Array(5).fill('STL·3MF·OBJ 파일이 아니거나 삼각형이 없습니다'));
   });
 });
 
@@ -201,12 +201,12 @@ describe('같은 모양을 다르게 적은 STL', () => {
     // 파먹은 벽: 1.5 × (20 − 모서리) × 5
     expect(r.less).toBeCloseTo(1.5 * 15 * 5, -1);
     const away = compare(HEAD + pocket(-5), binary(part), { stock: PLATE, shift: [0, 0, 20] });
-    expect([away.block, away.stock, away.box.min]).toEqual(['목표 모양이 소재와 겹치지 않습니다. STL의 단위와 놓는 자리를 고치십시오.', PLATE, [0, 0, 0]]);
+    expect([away.block, away.stock, away.box.min]).toEqual(['목표 모양이 소재와 겹치지 않습니다. 파일의 단위와 놓는 자리를 고치십시오.', PLATE, [0, 0, 0]]);
   });
 });
 
 describe('같다고 하지 않는 까닭', () => {
-  const JOINT = 'STL의 면이 서로 맞물리지 않습니다(빈틈, 겹친 면이나 뒤집힌 면). 빈틈은 뚫린 곳으로 봤고, 위에서 보이지 않는 면이 있는지는 다 가리지 못했습니다.';
+  const JOINT = '목표 모양의 면이 서로 맞물리지 않습니다(빈틈, 겹친 면이나 뒤집힌 면). 빈틈은 뚫린 곳으로 봤고, 위에서 보이지 않는 면이 있는지는 다 가리지 못했습니다.';
   const HIDDEN = '목표 모양에 위에서 보이지 않는 면이 있습니다(옆에서 판 곳이나 아랫면의 모양). 그 면은 견주지 않았습니다.';
   const doubts = (t: readonly Tri[], nc = HEAD + pocket(-5)): string[] => compare(nc, binary(t), { stock: PLATE }).doubts;
   it('열린 STL, 겹친 면, 한 장만 뒤집힌 면', () => {

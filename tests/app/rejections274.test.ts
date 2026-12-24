@@ -385,6 +385,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 583차: 놓은 폴더 열기 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, dropFolders는 안을 try로 다 잡아 알림 — 거절 없음) 4 → 5
       'app.ts import': 5,
       'app.ts m.dropFolders': 1,
+      // 595차: 놓은 목표 모양 파일 — 정보 탭 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, startTarget은 기다림 없음)
+      'app.ts loadPanelInfo': 1,
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)
       'app.ts this.openUrl': 1,
       'app.ts Promise.resolve': 1,

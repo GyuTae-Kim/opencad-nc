@@ -143,8 +143,8 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
   const { nx, ny, dx, dy, x0, y0 } = spec;
   const [cx, cy] = [nx - 1, ny - 1];
   const cell = Math.max(dx, dy);
-  const colOf = (x: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - x0) / dx)));
-  const rowOf = (y: number): number => Math.max(0, Math.min(cy - 1, Math.floor((y - y0) / dy)));
+  const colOf = (x: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - x0) / dx + 1e-6)));
+  const rowOf = (y: number): number => Math.max(0, Math.min(cy - 1, Math.floor((y - y0) / dy + 1e-6)));
   const cellAt = (x: number, y: number): number => rowOf(y) * cx + colOf(x);
   const nodeCell = (k: number): number => Math.min(cy - 1, Math.floor(k / nx)) * cx + Math.min(cx - 1, k % nx);
   /** 가장 가까운 마디의 상태(격자 밖이면 −1) */
@@ -257,14 +257,23 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
   const list = new Uint32Array(xs.length);
   const fill = start.slice();
   for (let t = 0; t < xs.length; t++) list[fill[cellAt(xs[t]!, ys[t]!)]!++] = t;
-  /** 찾은 둘레 점과 그 거리 */
+  /**
+   * 찾은 둘레 점과 그 거리. 595차: 거리는 칸의 백만분의 일로 자르고 그 반을 더한다 — 홈의 폭이 딱 두 칸 반이거나 마디가 폭의 딱 1/3 · 2/3에 놓이면,
+   * 좌표의 끝자리 반올림(단위를 바꿔 저장한 같은 부품)만으로 틀이 온통 남은 살이 되곤 했다
+   */
+  const grain = cell * 1e-6;
   const hit = { t: -1, d: 0 };
   const find = (x: number, y: number): void => {
     const k = rowOf(y) * nx + colOf(x);
     let [t, d] = [-1, Infinity];
+    // 칸의 한가운데는 벽을 따라 놓은 두 점에서 똑같이 멀다: 그때는 왼쪽, 그다음 아래의 것으로(거리는 줄기만 하고, 같으면 자리가 앞으로만 간다 — 돌지 않는다)
     const see = (q: number): void => {
       const f = far2(q, x, y);
-      if (f < d) [t, d] = [q, f];
+      const tie = 1e-6 * (f + cell * cell);
+      if (f >= d + tie) return;
+      const [u, v] = t < 0 || f < d - tie ? [-1, 0] : [xs[q]! - xs[t]!, ys[q]! - ys[t]!];
+      if (u < -grain || (u <= grain && v < -grain)) t = q;
+      d = Math.min(d, f);
     };
     for (const q of [k, k + 1, k + nx, k + nx + 1]) see(near[q]!);
     for (let was = -1; was !== t; ) {
@@ -273,7 +282,7 @@ export function* splitFrames(s: Leftover): Generator<number, Split | null> {
       for (let b = Math.max(0, j - 1); b <= Math.min(cy - 1, j + 1); b++) for (let q = start[b * cx + Math.max(0, i - 1)]!; q < start[b * cx + Math.min(cx - 1, i + 1) + 1]!; q++) see(list[q]!);
     }
     hit.t = t;
-    hit.d = Math.sqrt(d);
+    hit.d = (Math.round(Math.sqrt(d) / grain) + 0.5) * grain;
   };
 
   // ── 4. 둘레를 따라간 날 ──

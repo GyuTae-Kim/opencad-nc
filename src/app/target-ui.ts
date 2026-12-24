@@ -1,23 +1,25 @@
 /**
- * 591차: 프로그램이 깎은 모양을 목표 모양(STL)과 견주는 「견주기」 탭 — 정보 탭의 단추를 누를 때 받는 조각.
+ * 591차: 프로그램이 깎은 모양을 목표 모양(STL · 3MF · OBJ)과 견주는 「견주기」 탭 — 정보 탭의 단추를 누를 때 받는 조각.
  * 준비는 shape-setup.ts goalSetup, 셈은 src/sim/shape.ts · target.ts(워커), 판정 · 자리 · 3D 칠하기는 shape-ui.ts의 것을 물려받는다.
  *
  * - 파일은 워커가 읽는다(기기 밖으로 보내지 않는다). 놓는 값(단위 · 옮길 거리)이나 허용치를 바꾸면 처음부터 다시 셈한다
  * - STL에는 단위가 적혀 있지 않다 — 문서의 단위로 읽고(이 앱이 저장한 것은 머리글의 단위) 두 범위를 나란히 적어 사용자가 가리게 한다
  * - 594차: 탭으로 붙은 바깥 틀은 부피만 적고, 탭으로 보이는 곳은 따로 늘어놓는다(규칙은 src/sim/frame.ts 머리의 표)
  * - 592차: 위로 올 면과 90° 돌림을 고르고, 아래에서 깎는 프로그램을 더해 두 쪽을 함께 견준다(셈 src/sim/flip.ts). 방향을 바꾸면 그 프로그램의 소재 윗면 가운데에 맞춰 놓는다
+ * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
  * | 입력 | 고치는 곳 | 하는 일 |
  * |---|---|---|
  * | 고른 면 · 소재 · 공구 표 | 깎기 탭 | now()가 달라 이 탭으로 오거나 답이 오면 처음부터 |
- * | 단위 · 방향 · 옮김 · 허용치 | 이 탭 | 바로 처음부터(again) |
+ * | 단위 · 견줄 부품 · 방향 · 옮김 · 허용치 | 이 탭 | 바로 처음부터(again). 파일도 다시 읽는다 |
+ * | 목표 파일 | 정보 탭 · 이 탭 · 끌어 놓기 | 새 TargetView로 바꾸고 앞 워커를 끝낸다(늦은 답은 받지 않는다) |
  * | 아래에서 깎는 프로그램 | 이 탭 | 읽고 나서 · 빼면 바로 처음부터 |
  * | 문서(읽는 설정) | 정보 탭 | start()가 불려 아래 프로그램도 새 설정으로 읽고 처음부터 |
  */
 import type { Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { StlAsk } from '../sim/shape-protocol';
-import type { StlLook } from '../sim/target';
+import type { StlLook, TargetUnit } from '../sim/target';
 import type { SimBox } from '../sim/setup';
 import { applyAffine } from '../affine';
 import { ParseWorkerClient } from './client';
@@ -25,11 +27,12 @@ import { Spot, begin } from './compare-frame';
 import { unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { fileText, joinMixed, mix, type Mixed } from './filetext';
+import { mixText } from './i18n';
 import { fmtInt, fmtNum } from './format';
 import { COORD_RANGE, NUM_ANY, TARGET, group, pickFiles, pickTarget, readNum, row, wrapped, type InfoPanel } from './panel-info';
 import { errorParts } from './protocol';
 import { settingsOpenOptions } from './settings';
-import { UPS, flipped, goalSetup, goalTurns, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions } from './shape-setup';
+import { UNIT_NAMES, UPS, flipped, goalSetup, goalTurns, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions } from './shape-setup';
 import { ShapeView, about, type ShapeHooks } from './shape-ui';
 
 /** 고를 허용치 — 둘째가 처음 값. CAD가 곡면을 삼각형으로 나누는 허용차(0.01~0.05 mm)보다 작게 고르면 곡면이 온통 다르다고 나온다 */
@@ -48,6 +51,8 @@ class TargetShape extends ShapeView {
     private readonly seat: (look: StlLook, o: ShapeOptions) => GoalReady,
     /** 아래에서 깎는 프로그램을 아직 읽는 중인가 */
     private readonly late: () => boolean,
+    /** 견줄 부품(-1 = 모두) */
+    private readonly part: () => number,
   ) {
     super(p, d, null, hooks);
   }
@@ -75,7 +80,7 @@ class TargetShape extends ShapeView {
     if (this.late()) return;
     this.reading = true;
     this.sig = this.now();
-    this.spawn().postMessage({ stl: this.file, ...goalTurns(this.d, this.place(), this.options().face) } satisfies StlAsk);
+    this.spawn().postMessage({ stl: this.file, ...goalTurns(this.d, this.place(), this.options().face), part: this.part() } satisfies StlAsk);
   }
 
   protected override looked(look: StlLook): void {
@@ -86,7 +91,7 @@ class TargetShape extends ShapeView {
   }
 
   protected override progress(): string {
-    if (this.reading) return 'STL 파일을 읽는 중…';
+    if (this.reading) return '목표 모양 파일을 읽는 중…';
     return this.done ? `프로그램을 끝까지 깎아 목표 모양과 견주는 중… ${fmtInt(Math.min(99, Math.floor(this.done * 100)))}%` : super.progress();
   }
 
@@ -108,7 +113,7 @@ class TargetShape extends ShapeView {
     return [
       ...super.doubts(),
       ...(film ? [joinMixed([[`뚫을 곳에 허용치보다 얇은 막이 남습니다(두께 ${fmtNum(film.thick, 4)} ${u}).`], near(film.at)])] : []),
-      ...(hidden ? [joinMixed([[hidden.overlap ? 'STL에 서로 파고든 덩어리가 있어, 위에서도 아래에서도 보이지 않는 면이 있는지 다 가리지 못했습니다.' : '목표 모양에 위에서도 아래에서도 보이지 않는 면이 있습니다(옆 구멍이나 옆에서 판 홈). 그 면은 견주지 않았습니다.'], near(hidden.at)])] : []),
+      ...(hidden ? [joinMixed([[hidden.overlap ? '목표 모양에 서로 파고든 덩어리가 있어, 위에서도 아래에서도 보이지 않는 면이 있는지 다 가리지 못했습니다.' : '목표 모양에 위에서도 아래에서도 보이지 않는 면이 있습니다(옆 구멍이나 옆에서 판 홈). 그 면은 견주지 않았습니다.'], near(hidden.at)])] : []),
     ];
   }
 
@@ -188,7 +193,7 @@ function centered(shift: readonly number[], { box, stock }: GoalSeat): number[] 
 class TargetView {
   private readonly spot: Spot;
   private readonly shape: TargetShape;
-  private readonly at: { unit: GoalPlace['unit'] | null; pose: Pose; shift: number[]; tol: number; fresh: boolean };
+  private readonly at: { unit: TargetUnit | null; part: number; pose: Pose; shift: number[]; tol: number; fresh: boolean };
   private second: Second | null = null;
   private reads = 0;
   private client: ParseWorkerClient | null = null;
@@ -202,7 +207,7 @@ class TargetView {
     private readonly file: File,
   ) {
     this.spot = new Spot(p);
-    this.at = { unit: null, pose: { up: 0, turn: 0 }, shift: [0, 0, 0], tol: TOLS[this.units][1], fresh: false };
+    this.at = { unit: null, part: -1, pose: { up: 0, turn: 0 }, shift: [0, 0, 0], tol: TOLS[this.units][1], fresh: false };
     this.shape = new TargetShape(
       p,
       d,
@@ -213,7 +218,7 @@ class TargetView {
       },
       file,
       () => this.place(),
-      () => JSON.stringify([this.at.unit, this.at.pose, this.at.shift, this.at.tol, this.second && [this.second.no, this.second.pose, this.second.shift]]),
+      () => JSON.stringify([this.at.unit, this.at.part, this.at.pose, this.at.shift, this.at.tol, this.second && [this.second.no, this.second.pose, this.second.shift]]),
       (look, o) => {
         this.look = look;
         let ready = goalSetup(d, look, this.place(), o);
@@ -230,6 +235,7 @@ class TargetView {
         return ready;
       },
       () => !!this.second && !this.second.doc && !this.second.error,
+      () => this.at.part,
     );
   }
 
@@ -237,9 +243,9 @@ class TargetView {
   private get units(): 'mm' | 'inch' {
     return this.d.nc!.units;
   }
-  /** STL의 단위: 고른 것, 이 앱이 저장한 것이면 적힌 것, 아니면 문서의 단위 */
-  private get unit(): 'mm' | 'inch' {
-    return this.at.unit ?? this.look?.own ?? this.units;
+  /** 파일의 단위: 고른 것, 적힌 것(3MF와 이 앱이 저장한 STL), 아니면 문서의 단위 */
+  private get unit(): TargetUnit {
+    return this.at.unit ?? this.look?.own ?? this.look?.file?.unit ?? this.units;
   }
   private place(): GoalPlace {
     const { at, second } = this;
@@ -363,6 +369,14 @@ class TargetView {
     const { second } = this;
     if (second) put('stl2', this.ready?.second, second.doc?.nc?.units ?? 'mm', second.shift);
     body.querySelector<HTMLSelectElement>('#stl-unit')!.value = this.unit;
+    // 부품은 파일을 읽어야 안다
+    const part = body.querySelector<HTMLSelectElement>('#stl-part')!;
+    const parts = this.look?.file?.parts ?? [];
+    if (part.options.length !== parts.length + 1) {
+      part.replaceChildren(h('option', { value: '-1' }, `모두(${fmtInt(parts.length)}개)`), ...parts.map((q, k) => h('option', { value: String(k), 'data-i18n-skip': true }, q.name ? mixText([`부품 ${fmtInt(k + 1)}`, ' · ', fileText(q.name)]) : mixText([`부품 ${fmtInt(k + 1)}`]))));
+      part.parentElement!.hidden = !parts.length;
+    }
+    part.value = String(this.at.part);
   }
 
   private again(): void {
@@ -391,20 +405,25 @@ class TargetView {
         TARGET,
         row('연 문서', d.name, true),
         row('목표 모양', this.file.name, true),
-        h('div', { class: 'share-actions' }, button('다른 STL 고르기', () => pickTarget(p, d)), button('견주기 끄기', () => this.stop())),
+        h('div', { class: 'share-actions' }, button('다른 목표 모양 고르기', () => pickTarget(p, d)), button('견주기 끄기', () => this.stop())),
       ),
       this.shape.render(),
     );
     const u = unitLabel(this.units);
-    const unit = h('select', { class: 'select', id: 'stl-unit' }, h('option', { value: 'mm' }, 'mm'), h('option', { value: 'inch' }, 'inch'));
+    const unit = h('select', { class: 'select', id: 'stl-unit' }, ...Object.entries(UNIT_NAMES).map(([value, text]) => h('option', { value }, text)));
     unit.addEventListener('change', () => {
-      at.unit = unit.value as 'mm' | 'inch';
+      at.unit = unit.value as TargetUnit;
       this.again();
     });
     const tol = h('select', { class: 'select', id: 'stl-tol' }, ...TOLS[this.units].map((v) => h('option', { value: String(v) }, `${fmtNum(v, 4)} ${u}`)));
     tol.value = String(at.tol);
     tol.addEventListener('change', () => {
       at.tol = Number(tol.value);
+      this.again();
+    });
+    const part = h('select', { class: 'select', id: 'stl-part' });
+    part.addEventListener('change', () => {
+      at.part = Number(part.value);
       this.again();
     });
     const label = (text: string, el: HTMLElement): HTMLElement => h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, text), el);
@@ -453,18 +472,21 @@ class TargetView {
         h('div', { class: 'prop-row edit', id: `${id}-move` }, h('span', { class: 'k' }, `X · Y · Z 옮길 거리(${units})`), h('span', { class: 'sim-pair', style: 'grid-template-columns: repeat(3, minmax(0, 1fr))' }, ...moves)),
         range(`${id}-range`, '목표 모양의 범위'),
         range(`${id}-stock`, '소재의 범위'),
-        // 방향이나 단위를 막 바꿨으면 재 둔 범위가 옛것이라, STL을 다시 재고 나서 맞춘다
+        // 방향이나 단위를 막 바꿨으면 재 둔 범위가 옛것이라, 파일을 다시 재고 나서 맞춘다
         h('div', { class: 'share-actions' }, reset, button('소재 윗면 가운데에 맞춤', () => this.move(id, on, on.shift, true), `${id}-fit`)),
       ];
     };
+    const parts = label('견줄 부품', part);
+    parts.hidden = true;
     body.append(
       group(
         '목표 모양을 놓는 자리',
-        label('STL의 단위', unit),
+        parts,
+        label('파일의 단위', unit),
         label('허용치', tol),
-        ...placing('stl', at, u, (text) => text, button('STL 좌표 그대로', () => this.move('stl', at, [0, 0, 0]))),
-        h('p', { class: 'hint' }, 'STL에는 단위와 원점의 뜻, 어느 쪽이 위인지가 적혀 있지 않습니다. 처음에는 STL의 좌표를 프로그램의 좌표로 보고 +Z를 위로 봅니다. 두 범위가 어긋나 있으면 단위나 위로 올 면을 고르거나 옮기십시오. 방향을 바꾸면 소재 윗면 가운데에 맞춰 놓습니다.'),
-        h('p', { class: 'hint' }, 'STL은 곡면을 삼각형으로 나눈 것이라, 저장할 때의 허용차보다 작은 허용치를 고르면 곡면이 다르다고 나옵니다.'),
+        ...placing('stl', at, u, (text) => text, button('파일 좌표 그대로', () => this.move('stl', at, [0, 0, 0]))),
+        h('p', { class: 'hint' }, 'STL과 OBJ에는 단위가 적혀 있지 않아 이 문서의 단위로 읽고, 3MF는 적힌 단위로 읽습니다. 원점의 뜻과 깎을 때 어느 쪽이 위인지는 어느 파일에도 없습니다. 처음에는 파일의 좌표를 프로그램의 좌표로 보고 +Z를 위로 봅니다. 두 범위가 어긋나 있으면 단위나 위로 올 면을 고르거나 옮기십시오. 방향을 바꾸면 소재 윗면 가운데에 맞춰 놓습니다.'),
+        h('p', { class: 'hint' }, '목표 모양 파일은 곡면을 삼각형으로 나눈 것이라, 저장할 때의 허용차보다 작은 허용치를 고르면 곡면이 다르다고 나옵니다.'),
       ),
     );
     const adds = button(second ? '다른 프로그램 고르기' : '아래에서 깎는 프로그램 더하기…', () => this.add());
@@ -477,7 +499,7 @@ class TargetView {
         ...(second && u2 ? placing('stl2', second, unitLabel(u2), (text) => `아래에서 깎는 프로그램: ${text}`, null) : []),
         h('div', { class: 'share-actions' }, adds, second && button('이 프로그램 빼기', () => this.remove())),
         u2
-          ? h('p', { class: 'hint' }, '이 묶음의 방향과 옮길 거리는 아래에서 깎는 프로그램의 좌표에서 STL을 놓는 값입니다. 처음에는 X축을 축으로 뒤집어 그 프로그램의 소재 윗면 가운데에 놓습니다. Y축을 축으로 뒤집어 물렸으면 180° 돌리십시오.')
+          ? h('p', { class: 'hint' }, '이 묶음의 방향과 옮길 거리는 아래에서 깎는 프로그램의 좌표에서 목표 모양을 놓는 값입니다. 처음에는 X축을 축으로 뒤집어 그 프로그램의 소재 윗면 가운데에 놓습니다. Y축을 축으로 뒤집어 물렸으면 180° 돌리십시오.')
           : second
             ? null
             : h('p', { class: 'hint' }, '뒤집어 두 번 물려 깎는 부품이면 아래에서 깎는 프로그램을 더하십시오. 두 쪽에서 모두 깎은 뒤에도 남은 살과, 어느 쪽에서든 파먹은 곳을 함께 찾습니다.'),

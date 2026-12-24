@@ -417,7 +417,7 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 589차: 짝이 없는 파일의 절삭을 모으다가 메모리가 모자람 compare-ui.ts 1 → 2(587차와 같음 — 화면에는 정한 안내 글)
   // 591차: 목표 모양 조각 받기 실패 panel-info.ts 2 → 3(날 오류 값 그대로, 화면에는 다시 시도 알림)
   // 593차: 판의 옮긴 가공을 모으다가 메모리가 모자람 compare-panel.ts 2(견준 짝·짝이 없는 판 — 587차와 같은 꼴)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 8, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

@@ -39,7 +39,9 @@ const PUBLIC: Readonly<Record<string, string>> = {
   'gyutae-kim.github.io': '언어 주소·og 그림 주소 글과 JSDOM url 옵션(resources 없음 — 받지 않음) — i18n·format 시험',
   'github.com': '배포 실패 경고 글의 실행 주소 자료(readable319 — 글로 견줌)·공개 G코드 파일의 GitHub 파일 쪽 주소 글(openurl-share — 원본 주소로 바꾸는 규칙, fetch 대역)',
   // 유입 ④-1: GitHub 파일 쪽 주소를 바꾼 원본 파일 주소(site-kit githubRawUrl)는 이 이름이어야 해 예약 이름으로 바꿀 수 없다 — 받기는 fetch 대역(받지 않음)
-  'raw.githubusercontent.com': '공개 G코드 파일의 원본 파일 주소 글(openurl-share — 다른 사이트 확인 창·받기 설정 견줌, fetch 대역)',
+  'raw.githubusercontent.com': '공개 G코드 파일의 원본 파일 주소 글(openurl-share — 다른 사이트 확인 창·받기 설정 견줌, fetch 대역)',  // 595차: 3MF의 이름공간 · 관계 형식의 이름(공개 명세가 정한 글)이라 예약 이름으로 바꿀 수 없다
+  'schemas.microsoft.com': '3MF 모델의 이름공간 · 관계 형식 글(mesh-files · target595 — 글로 견줌, 받지 않음)',
+  'schemas.openxmlformats.org': 'zip 꾸러미의 관계 파일 이름공간 글(mesh-files — 받지 않음)',
 };
 const host = (h: string): string => h.replace(/^.*@/, '').replace(/:\d+$/, '');
 

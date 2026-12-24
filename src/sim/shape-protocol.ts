@@ -1,12 +1,13 @@
 /**
  * 590차: 깎은 모양 견주기 워커(src/worker/shape.worker.ts)의 일과 돌려주는 것.
- * 591차: 두 프로그램이면 요청은 ShapeInput 하나다. 목표 모양(STL)이면 먼저 파일(StlAsk)을 보내 읽은 것(stl)을 받고, 그것으로 소재와 격자를 정해 ShapeInput을 보낸다. 삼각형은 워커에만 둔다
+ * 591차: 두 프로그램이면 요청은 ShapeInput 하나다. 목표 모양(STL · 3MF · OBJ)이면 먼저 파일(StlAsk)을 보내 읽은 것(stl)을 받고, 그것으로 소재와 격자를 정해 ShapeInput을 보낸다. 삼각형은 워커에만 둔다
  */
 import { MAX_GRID_NODES } from './grid';
 import { buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type PlainArrays, type TileArrays } from './mesh';
 import { compareFlip } from './flip';
 import { compareShapes, type ShapeInput, type ShapeResult } from './shape';
-import { boxOf, lookStl, readStl, type Stl, type StlLook } from './target';
+import { boxOf, lookStl, type Stl, type StlLook } from './target';
+import { onlyPart, readTarget } from './target-read';
 
 export interface ShapeMesh {
   origin: [number, number, number];
@@ -23,6 +24,8 @@ export interface StlAsk {
   turn: ArrayLike<number> | null;
   /** 592차: 아래에서 깎는 프로그램의 면으로 돌리는 회전 */
   flip?: ArrayLike<number>;
+  /** 595차: 여럿 든 부품 가운데 하나만(번호). 없으면 모두 */
+  part?: number;
 }
 
 /** mesh = 칠한 소재(다른 곳이 없으면 null), why = 읽거나 견주지 못한 까닭의 글 */
@@ -34,7 +37,7 @@ export function shapeJob(send: (m: ShapeReply) => void): (ask: ShapeInput | StlA
   return async (ask) => {
     try {
       if ('stl' in ask) {
-        stl = readStl(await ask.stl.arrayBuffer());
+        stl = onlyPart(await readTarget(await ask.stl.arrayBuffer()), ask.part ?? -1);
         send({ type: 'stl', look: { ...lookStl(stl, ask.turn, MAX_GRID_NODES), ...(ask.flip ? { flip: boxOf(stl, ask.flip) } : {}) } });
       } else for (const m of shapeReplies(ask, stl)) send(m);
     } catch (e) {

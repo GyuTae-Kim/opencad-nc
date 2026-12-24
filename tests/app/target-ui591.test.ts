@@ -163,7 +163,7 @@ async function openDoc(text = nc(-5), name = 'a.nc', app = start()): Promise<NcV
   expect(await until(() => $('.panel-body .prop-group'))).toBe(true);
   return app;
 }
-function choose(data: ArrayBuffer, name = 'part.stl', open = '목표 모양(STL)과 견주기…'): HTMLInputElement {
+function choose(data: ArrayBuffer, name = 'part.stl', open = '목표 모양(STL·3MF·OBJ)과 견주기…'): HTMLInputElement {
   const file = new File([], name);
   Object.defineProperty(file, 'arrayBuffer', { value: async () => data });
   press(open);
@@ -208,7 +208,7 @@ describe('591차 목표 모양과 견주기', () => {
     await openDoc(nc(-5.2));
     const plain = last();
     const input = choose(binary(part));
-    expect([input.accept, input.multiple]).toEqual(['.stl', false]);
+    expect([input.accept, input.multiple]).toEqual(['.stl,.3mf,.obj', false]);
     expect(await until(ready)).toBe(true);
     // 모서리 (1 − π/4) · 25 × 5 넷 = 107.3, 바닥 (600 − 21.5) × 0.2 = 115.7
     expect(says()).toBe('목표 모양과 5곳에서 다릅니다.');
@@ -247,7 +247,7 @@ describe('591차 목표 모양과 견주기', () => {
     expect(rows($('#stl-stock')!.parentNode!).at(-1)).toBe('소재의 범위 = X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm');
     set($<HTMLSelectElement>('#stl-unit')!, 'inch');
     expect(await until(() => $('#stl-range .v')!.textContent === 'X -30 ~ 30 · Y -20 ~ 20 · Z 0 ~ 20 mm')).toBe(true);
-    expect(says()).toBe('목표 모양이 소재와 겹치지 않습니다. STL의 단위와 놓는 자리를 고치십시오.');
+    expect(says()).toBe('목표 모양이 소재와 겹치지 않습니다. 파일의 단위와 놓는 자리를 고치십시오.');
     press('소재 윗면 가운데에 맞춤');
     expect(await until(() => moves().map((el) => el.value).join() === '30,20,-20')).toBe(true);
     expect(await until(() => says() === '목표 모양과 4곳에서 다릅니다.')).toBe(true);
@@ -268,7 +268,7 @@ describe('591차 목표 모양과 견주기', () => {
     expect([moves()[1]!.value, moves()[0]!.getAttribute('aria-invalid')]).toEqual(['0', 'true']);
     expect(await until(() => ShapeWorker.all.length === made + 1 && ready())).toBe(true);
     expect($('#stl-range .v')!.textContent).toBe('X 0 ~ 60 · Y -20 ~ 20 · Z -20 ~ 0 mm');
-    press('STL 좌표 그대로');
+    press('파일 좌표 그대로');
     expect([moves().map((el) => el.value), moves()[0]!.getAttribute('aria-invalid')]).toEqual([['0', '0', '0'], null]);
     expect($('.num-err')).toBeNull();
     expect(await until(() => $('#stl-range .v')!.textContent!.startsWith('X -30') && says().startsWith('목표 모양이 소재와'))).toBe(true);
@@ -287,10 +287,10 @@ describe('591차 목표 모양과 견주기', () => {
     expect(await until(() => ShapeWorker.all[1]?.input)).toBe(true);
     ShapeWorker.all[1]!.onmessage!({ data: { type: 'failed', why: 'Array buffer allocation failed' } });
     expect([says(), $('#shape-status')!.getAttribute('role'), ShapeWorker.all[1]!.dead]).toEqual(['깎은 모양을 견주지 못했습니다: 메모리가 모자랍니다.', 'alert', true]);
-    choose(bytes(nc(-5)), 'b.stl', '다른 STL 고르기');
-    expect(await until(() => says() === '깎은 모양을 견주지 못했습니다: STL 파일이 아니거나 삼각형이 없습니다')).toBe(true);
+    choose(bytes(nc(-5)), 'b.stl', '다른 목표 모양 고르기');
+    expect(await until(() => says() === '깎은 모양을 견주지 못했습니다: STL·3MF·OBJ 파일이 아니거나 삼각형이 없습니다')).toBe(true);
     expect(rows(document)).toContain('목표 모양 = b.stl');
-    choose(binary(part), 'c.stl', '다른 STL 고르기');
+    choose(binary(part), 'c.stl', '다른 목표 모양 고르기');
     expect(await until(() => ShapeWorker.all[3]?.input)).toBe(true);
     expect(await app.openBuffer('c.nc', bytes(nc(-5)))).toBe(true);
     expect(ShapeWorker.all[3]!.dead).toBe(true);
@@ -340,8 +340,8 @@ describe('591차 목표 모양과 견주기', () => {
       const dispose = await installLocalization(document.getElementById('app')!);
       try {
         await openDoc(nc(-4.8, HEAD.replace(/\(T1.*\n/, '')), 'a.nc', app);
-        expect(await until(() => button(translate('목표 모양(STL)과 견주기…', lang)))).toBe(true);
-        choose(binary(part.slice(1)), 'part.stl', translate('목표 모양(STL)과 견주기…', lang));
+        expect(await until(() => button(translate('목표 모양(STL·3MF·OBJ)과 견주기…', lang)))).toBe(true);
+        choose(binary(part.slice(1)), 'part.stl', translate('목표 모양(STL·3MF·OBJ)과 견주기…', lang));
         expect(await until(() => $('#shape-paint'))).toBe(true);
         places()[0]!.click();
         const body = $('.panel-body')!;
@@ -369,7 +369,7 @@ describe('591차 목표 모양과 견주기', () => {
 const RARE = [
   '「깎기」 탭에서 깎을 면을 고른 뒤 이 탭으로 돌아오면 그 면을 견줍니다.',
   '깎기 탭에서 고른 면을 견준 파일에서는 깎지 않아 깎은 모양을 견주지 않습니다.',
-  'STL 파일을 읽는 중…',
+  '목표 모양 파일을 읽는 중…',
   '프로그램을 끝까지 깎아 목표 모양과 견주는 중… 42%',
   '목표 모양과 12곳에서 다릅니다.',
   '목표 모양과 1,234곳에서 다릅니다. 아래 까닭으로 실제와 다를 수 있습니다.',
@@ -378,15 +378,15 @@ const RARE = [
   '파먹은 곳 0.2 mm',
   '평균 0.35 mm',
   '목표 모양의 둘레 밖에서 소재 끝까지 이어진 남은 소재 약 42,000 mm³는 부품에 닿지 않아 세지 않았습니다.',
-  '깎은 모양을 견주지 못했습니다: STL 파일이 아니거나 삼각형이 없습니다',
+  '깎은 모양을 견주지 못했습니다: STL·3MF·OBJ 파일이 아니거나 삼각형이 없습니다',
   'STL 파일이 끝맺지 않아 읽은 삼각형 1,234개만 견줬습니다.',
-  'STL에서 읽지 못한 삼각형 3개를 뺐습니다.',
+  '파일에서 읽지 못한 삼각형 3개를 뺐습니다.',
   '이 앱이 저장한 깎은 모양이라 칸마다 잰 높이끼리만 견줬습니다. 칸보다 작은 차이는 알 수 없습니다.',
   '목표 모양에 위에서 보이지 않는 면이 있습니다(옆에서 판 곳이나 아랫면의 모양). 그 면은 견주지 않았습니다.',
   '목표 모양이 소재 밖으로 1.5 mm 나갑니다. 소재 안만 견줬습니다.',
   '목표 모양의 아랫면(Z -10) 밑에 남은 소재는 견주지 않았습니다.',
-  '목표 모양이 소재와 겹치지 않습니다. STL의 단위와 놓는 자리를 고치십시오.',
+  '목표 모양이 소재와 겹치지 않습니다. 파일의 단위와 놓는 자리를 고치십시오.',
   '회전축을 돌려 깎는 면은 목표 모양이 어느 쪽으로 도는지 알 수 없어 견주지 않습니다.',
-  '목표 모양(STL)과 견주기',
+  '목표 모양(STL·3MF·OBJ)과 견주기',
   'X · Y · Z 옮길 거리(inch)',
 ];
