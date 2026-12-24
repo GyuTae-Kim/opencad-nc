@@ -575,7 +575,7 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
     tie: (i, j) => {
       const [x, y] = [i, j + n];
       if (clash(x, y)) return 'clash';
-      if ((said[x] && said[x] === said[y]) || (noted[x] && noted[x] === noted[y])) return 'same';
+      if (told.mate(0, i) === j || (said[x] && said[x] === said[y]) || (noted[x] && noted[x] === noted[y])) return 'same';
       return said[x] && said[y] ? 'free' : '';
     },
     told,
@@ -778,7 +778,7 @@ export function pairContents(sketches: Both<Marked>, a: readonly number[], b: re
   }
   if (!names || !parts) return out;
   // 그 부품의 다른 파일이 그 부품에만 있는 줄로 이미 짝이면, 이름이 맞는 나머지는 어느 부품에나 있는 줄이 절반만 같아도 짝이다
-  const settled = new Set([...names.known, ...out].flatMap(([i, j]) => (parts.tie(i, j) === 'same' && parts.proof(i, j) > 2 && close(i, j) >= 0.5 ? [parts.told.part(0, i)] : [])));
+  const settled = new Set([...names.known, ...out].flatMap(([i, j]) => (parts.tie(i, j) === 'same' && parts.proof(i, j) > 2 && close(i, j) >= 0.5 && parts.told.part(0, i) ? [parts.told.part(0, i)] : [])));
   for (const i of a) {
     const j = mateOf(0, i);
     if (j < 0 || !open(i, j) || parts.tie(i, j) !== 'same' || parts.odd(i, j) || !settled.has(parts.told.part(0, i))) continue;
@@ -808,7 +808,9 @@ export function pairContents(sketches: Both<Marked>, a: readonly number[], b: re
   }
   // 이름이 바뀐 부품이면 그 파일들이 한 부품으로 옮겨 간다. 파일 여럿 가운데 하나만 맞거나 두 부품으로 갈리면 베낀 파일일 수 있다
   const renamed = out.filter((t): t is [number, number, number | null] => parts.tie(t[0], t[1]) === 'free' && !parts.sworn(t[0], t[1]));
-  const moves = count(renamed.map(([i, j]) => `${partOf(0, i)}\n${partOf(1, j)}`));
+  // 부품은 정하지 못했어도 경로의 말이 모두 맞는 짝(P1과 P1A가 다 부품일 때의 P1B/OP30 → P1C/OP30)도 함께 옮겨 간 것으로 센다
+  const along = [...names.known, ...out].filter(([i, j]) => parts.told.mate(0, i) === j && partOf(0, i) && partOf(1, j) && partOf(0, i) !== partOf(1, j));
+  const moves = count([...renamed, ...along].map(([i, j]) => `${partOf(0, i)}\n${partOf(1, j)}`));
   const rival = (s: 0 | 1, p: string, q: string): number => [...moves].reduce((m, [k, c]) => (k.split('\n')[s] === p && k.split('\n')[s ? 0 : 1] !== q ? Math.max(m, c) : m), 0);
   for (const pair of renamed) {
     const [i, j, share] = pair;

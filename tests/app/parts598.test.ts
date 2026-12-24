@@ -204,6 +204,24 @@ describe('598차 무작위 폴더', () => {
       kinds.add(mark).add(place);
     }
     expect({ wrong, turned, silent }).toEqual({ wrong: [], turned: [], silent: [] });
-    expect([seen, kinds.size]).toEqual([{ folders: 60, right: 278, unsure: 55, anew: 2 }, 10]);
+    expect([seen, kinds.size]).toEqual([{ folders: 60, right: 278, unsure: 56, anew: 1 }, 10]);
+  });
+});
+
+// 난수의 차례를 바꾸지 않게 무작위 폴더 뒤에 둔다
+describe('598차 검토: 공정이나 판 번호처럼 생긴 이름의 부품', () => {
+  it('이름과 내용으로 가린다. 한쪽에 판이 둘이면 고르지 않고 까닭을 적는다', async () => {
+    // 두 부품의 같은 공정은 줄 하나만 다르고, 새 판에서는 서로 상대 부품의 그 줄 쪽으로 고쳤다
+    const base = spots(12);
+    const like = (p: string): string[] => [...base.slice(0, 11), p];
+    const wrong: string[] = [];
+    for (const [p, q] of [['Top', 'Bottom'], ['Ring-R10', 'Ring-R12'], ['101', '102'], ['A-101', 'B-101'], ['두산-1234', '화천-1234']]) {
+      const got = await ask({ [`${p}/OP10.nc`]: nc(like('X1. Y1.')), [`${q}/OP10.nc`]: nc(like('X2. Y2.')) }, { [`${p}_RevB/OP10.nc`]: nc(like('X2. Y2.')), [`${q}_RevB/OP10.nc`]: nc(like('X1. Y1.')) });
+      if (got.pairs.some((t) => t.split('/')[0] !== t.split(' = ')[1]!.split('_RevB')[0]) || got.left.length !== 4 - got.pairs.length * 2) wrong.push(mixed(got));
+      if (!got.pairs.length && Object.keys(got.doubt).length < 4) wrong.push(mixed(got));
+    }
+    expect(wrong).toEqual([]);
+    const two = await ask({ 'P1_v1/OP10.nc': nc(like('X1. Y1.')), 'P1_v2/OP10.nc': nc(like('X2. Y2.')) }, { 'P1_v3/OP10.nc': nc(like('X3. Y3.')) });
+    expect([two.pairs, Object.keys(two.doubt).includes('P1_v3/OP10.nc')]).toEqual([[], true]);
   });
 });
