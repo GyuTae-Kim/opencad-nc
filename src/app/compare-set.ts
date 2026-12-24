@@ -28,7 +28,7 @@ import { errorParts, type NcJobInfo, type NcOpenOptions, type ParseResult } from
 import { settingsOpenOptions } from './settings';
 import { chainNcFiles } from '../index';
 import { Ways, thin, type Loose, type LoosePair } from '../moved';
-import { chainOrder, cutMarks, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, partsOf, pickChains, regroup, sketchOf, strangers, type Block, type Chain, type Parts, type Sketch } from '../pairing';
+import { chainOrder, cutMarks, guessChains, hardlyShared, isPanelName, nameKey, pairContents, pairMoved, pairNames, partsOf, pickChains, regroup, sketchOf, strangers, type Block, type Chain, type Doubt, type Parts, type Sketch } from '../pairing';
 import type { PanelLoose, PanelLoosePair } from '../panel-moved';
 import { readLinks, splitPrograms, type ProgramSplit } from '../programs';
 import { fromUtf16 } from '../text';
@@ -143,6 +143,9 @@ export interface FileSet {
   /** 589차: 짝이 없는 주 프로그램들(다른 파일로 옮긴 가공을 여기서도 찾는다)과, only의 차례마다 덧붙일 글(옮겨 간 수 · 읽지 못한 까닭) */
   strays?: SetRow[];
   about?: readonly [ReadonlyMap<number, Mixed>, ReadonlyMap<number, Mixed>];
+  /** 598차: 정하지 못한 짝 — 한 줄에 하나(두 쪽의 파일이 서로 가리키면 한 번). about에는 파일마다 들어 있고, 화면의 목록은 went(옮겨 간 수만)를 쓴다 */
+  unsure?: readonly Unsure[];
+  went?: FileSet['about'];
   /** 옮긴 가공의 줄을 눌러 연 짝에서 처음 보일 줄(이은 글의 줄)과 그 쪽 — 보인 뒤 지운다 */
   seek?: readonly [line: number, side: 0 | 1];
   done: boolean;
@@ -154,6 +157,13 @@ export interface FileSet {
   how?: string;
   /** 588차: 한꺼번에 인쇄·저장할 것 */
   batch?: Batch;
+}
+/** 정하지 못한 짝 한 줄: 누르면 골라 둘 두 파일(차례 번호)과 화면의 글. byName = 이름이 맞아 「모두 잇기」에 드는가 */
+interface Unsure {
+  pick: readonly [number, number];
+  who: Mixed;
+  text: Mixed;
+  byName: boolean;
 }
 /** 어느 짝(바뀐 것 · 고른 것 · 모두)의 어느 쪽 작업 시트를 담는가 */
 export interface Batch {
@@ -208,6 +218,8 @@ interface Paired {
   renamed: Renamed[];
   /** 여럿이 든 짝(pairs에 들지 않는다) */
   many?: Tie[];
+  /** 598차: 짝이 없는 파일 가운데 어느 것인지 정하지 못한 것과 그 까닭(쪽마다 — 저쪽 파일의 차례 번호로) */
+  doubt?: readonly [ReadonlyMap<number, Doubt>, ReadonlyMap<number, Doubt>];
 }
 
 const collator = new Intl.Collator('en', { numeric: true });
@@ -304,10 +316,20 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
   }
   const [x, y] = [before.sketches, after.sketches];
   const parts = look ? partsOf(paths, [x!, y!]) : null;
+  /** 파일 이름은 같은데 내용이 거의 다른 것(598차 — pairing.ts Names) */
+  const weak = new Map<number, readonly [number, boolean]>();
   if (parts && moved.length) {
     // 589차: 폴더만 바뀐 것으로 보이지만 두 폴더의 부품이 저마다 양쪽에 다 있고 내용도 거의 다르면 이름만 같은 다른 부품의 파일이다
     const far = strangers(parts.sketches, moved);
-    moved = moved.filter(([i, j], k) => !far[k] || !parts.apart(i, j) || x![i]!.same === y![j]!.same);
+    moved = moved.filter(([i, j], k) => {
+      const tie = parts.tie(i, j);
+      if (tie === 'clash') return false;
+      // 598차: 파일 이름이 공정뿐이거나 폴더마다 되풀이되면(OP10.nc) 이름이 같다고 같은 파일이 아니다. 폴더가 말하는 부품과 내용을 함께 본다
+      const plain = parts.told.plain(0, i) && parts.told.plain(1, j) && tie !== '';
+      if (x![i]!.same === y![j]!.same) return !plain || tie === 'same';
+      if (far[k]) weak.set(i, [j, !plain && !parts.apart(i, j)]);
+      return !far[k] && !plain;
+    });
     gone = [new Set(moved.map(([i]) => i)), new Set(moved.map(([, j]) => j))];
     a = first.a.filter((i) => !gone[0]!.has(i));
     b = first.b.filter((j) => !gone[1]!.has(j));
@@ -320,8 +342,13 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
     const other = hardlyShared([x!, y!], moved);
     moved.forEach(([i, j], k) => say(i, j, other[k] ? '이름만 같음(같은 좌표 줄이 거의 없음)' : '폴더가 바뀜'));
   }
-  const found = parts ? pairContents(parts.sketches, a, b, parts) : [];
+  const doubt = [new Map<number, Doubt>(), new Map<number, Doubt>()] as const;
+  const found = parts ? pairContents(parts.sketches, a, b, { parts, known: [...first.pairs, ...moved], weak, doubt }) : [];
   for (const [i, j, part] of found) {
+    if (part === 'name') {
+      say(i, j, '이름만 같음(같은 좌표 줄이 거의 없음)');
+      continue;
+    }
     // 같은 이름이 여러 폴더에 있어 내용으로 가린 것은 폴더만 바뀌었다
     const only = nameKey(before.files[i]!.name) === nameKey(after.files[j]!.name);
     const share = part === null ? '' : fmtInt(Math.floor(part * 100));
@@ -342,7 +369,8 @@ export async function pairSides(before: SetSide, after: SetSide, links: boolean,
   const kept = [new Set(pairs.map(([i]) => i)), new Set(pairs.map(([, j]) => j))] as const;
   const alone = (files: readonly SetFile[], s: 0 | 1): number[] => files.flatMap((_, i) => (used[s].has(i) || kept[s].has(i) ? [] : [i]));
   const renamed = told.filter(([i]) => kept[0].has(i)).sort((u, v) => u[0] - v[0]).map((r) => r[1]);
-  return { pairs, a: alone(before.files, 0), b: alone(after.files, 1), renamed, ...(many.length ? { many } : {}) };
+  const rest = [alone(before.files, 0), alone(after.files, 1)] as const;
+  return { pairs, a: rest[0], b: rest[1], renamed, ...(many.length ? { many } : {}), ...trimAll(doubt, rest) };
 }
 
 /** 파일마다의 열쇠: 경로(같은 경로가 또 있으면 몇 번째인지까지) */
@@ -369,6 +397,60 @@ export function mended({ before, after, fix, pairs, many = [] }: FileSet): Mende
   ];
 }
 const sameKey = (x: readonly [string, string], y: readonly [string, string]): boolean => x[0] === y[0] && x[1] === y[1];
+
+/** 정하지 못한 까닭의 글. 파일 이름은 이름과 내용이 두 파일로 갈릴 때와 비슷한 것이 둘일 때만 든다 */
+export function whyText({ why, to, shares }: Doubt, name: (i: number) => Mixed): Mixed {
+  // 같은 좌표 줄의 몫(%). 글이 같으면 -1
+  const share = shares[shares.length - 1]!;
+  const n = share === null ? -1 : Math.floor(share * 100);
+  const same = n < 0 ? '내용이 같음' : `좌표 줄 ${fmtInt(n)}% 같음`;
+  if (why === 'split') return joinMixed([mix`이름은 ${name(to[0]!)}에 맞지만 내용은 ${name(to[1]!)}에 더 가까움`, [same]]);
+  if (why === 'twin') return joinMixed([mix`${name(to[0]!)}, ${name(to[1]!)} 가운데 어느 것인지 알 수 없음`, [same]]);
+  if (why === 'near') return ['이름은 맞지만 이미 짝지은 다른 파일과 더 비슷함'];
+  if (why === 'number') return ['이름은 맞지만 머리글의 부품 번호가 다름'];
+  if (why === 'content') return [n < 0 ? '내용은 같지만 이름이 다른 부품임' : `좌표 줄은 ${fmtInt(n)}% 같지만 이름이 다른 부품임`];
+  if (why === 'rival' && n >= 0 && n < 50) return [`좌표 줄이 ${fmtInt(n)}%만 같음`];
+  if (why === 'rival') return [n < 0 ? '내용은 같지만 그만큼 비슷한 파일이 또 있음' : `좌표 줄은 ${fmtInt(n)}% 같지만 그만큼 비슷한 파일이 또 있음`];
+  if (n >= 0 && n < 10) return ['이름은 맞지만 같은 좌표 줄이 거의 없음'];
+  return [n >= 0 && n < 50 ? `이름은 맞지만 좌표 줄이 ${fmtInt(n)}%만 같음` : '이름은 맞지만 같은 좌표 줄이 다른 부품에도 있는 것뿐임'];
+}
+/** 저쪽 파일이 다른 짝에 들어(gone) 없어진 까닭을 뺀 것(남은 것이 없으면 null) */
+function trim(d: Doubt, gone: (i: number) => boolean): Doubt | null {
+  const left = d.to.flatMap((i, k) => (gone(i) ? [] : [k]));
+  if (left.length === d.to.length || !left.length) return left.length ? d : null;
+  const why = d.why === 'split' ? (left[0] ? 'content' : 'name') : 'rival';
+  return { why, to: left.map((k) => d.to[k]!), shares: left.map((k) => d.shares[k]!) };
+}
+/** 짝이 없는 파일(alone)끼리만 남긴 까닭. no = 사용자가 끊은 짝인가 */
+function trimAll(doubt: NonNullable<Paired['doubt']>, alone: readonly [readonly number[], readonly number[]], no: (i: number, j: number) => boolean = () => false): Pick<Paired, 'doubt'> {
+  const free = alone.map((l) => new Set(l));
+  const out = ([0, 1] as const).map((s) => {
+    const m = new Map<number, Doubt>();
+    // 파일의 차례대로
+    for (const i of alone[s]!) {
+      const d = doubt[s].get(i);
+      const left = d && trim(d, (k) => !free[s ? 0 : 1]!.has(k) || (s ? no(k, i) : no(i, k)));
+      if (left) m.set(i, left);
+    }
+    return m;
+  }) as [Map<number, Doubt>, Map<number, Doubt>];
+  return out[0].size + out[1].size ? { doubt: out } : {};
+}
+/** 화면의 줄들: 바꾸기 전 파일의 것부터, 이미 나온 두 파일은 다시 적지 않는다 */
+function unsureRows(doubt: Paired['doubt'], sides: readonly [readonly SetFile[], readonly SetFile[]]): Unsure[] {
+  const seen = new Set<string>();
+  return ([0, 1] as const).flatMap((s) =>
+    [...(doubt?.[s] ?? [])].flatMap(([i, d]): Unsure[] => {
+      const ties = d.to.map((k): [number, number] => (s ? [k, i] : [i, k]));
+      if (s && ties.every((t) => seen.has(t.join()))) return [];
+      for (const t of ties) seen.add(t.join());
+      const [a, b] = ties[0]!;
+      const name = (k: number): Mixed => [fileText(pathOf(sides[s ? 0 : 1][k]!))];
+      const own = fileText(pathOf(sides[s][i]!));
+      return [{ pick: [a, b], who: d.to.length < 2 ? pairName(sides[0][a]!, sides[1][b]!) : s ? ['? → ', own] : [own, ' → ?'], text: whyText(d, name), byName: d.why === 'name' }];
+    }),
+  );
+}
 
 /**
  * 584차: 자동 짝에 사용자가 고친 것을 얹는다. 끊은 짝의 두 파일은 다른 짝을 찾지 않고 짝이 없는 파일로 두고, 이은 짝은 자동 짝보다 앞선다(나중에 이은 것부터).
@@ -415,12 +497,15 @@ export function mendPairs(auto: Paired, before: SetSide, after: SetSide, fix: Fi
   }
   const ties = [...new Set(of[0].values())];
   const many = ties.filter((t) => t[0].length + t[1].length > 2);
+  const alone = [before.files.flatMap((_, i) => (of[0].has(i) ? [] : [i])), after.files.flatMap((_, j) => (of[1].has(j) ? [] : [j]))] as const;
+  const cut = new Set(fix.cut.map((k) => k.join('\t')));
   return {
     pairs: ties.flatMap((t): [number, number][] => (t[0].length + t[1].length > 2 ? [] : [[t[0][0]!, t[1][0]!]])).sort((u, v) => u[0] - v[0]),
-    a: before.files.flatMap((_, i) => (of[0].has(i) ? [] : [i])),
-    b: after.files.flatMap((_, j) => (of[1].has(j) ? [] : [j])),
+    a: alone[0],
+    b: alone[1],
     renamed: told.sort((u, v) => u[0] - v[0]).map((r) => r[1]),
     ...(many.length ? { many } : {}),
+    ...(auto.doubt ? trimAll(auto.doubt, alone, (i, j) => cut.has(`${keys[0][i]!}\t${keys[1][j]!}`)) : {}),
   };
 }
 
@@ -432,6 +517,7 @@ export const MAYBE_CUTS = '옮겼는지 살필 가공';
 export const MOVED_LOST = '메모리가 모자라 다른 파일로 옮긴 가공은 찾지 못했습니다. 짝마다의 차이는 그대로입니다.';
 /** 모아 둔 절삭이 이보다 많으면 짝이 없는 파일에서는 저쪽에 있는 길만 남긴다(걸음마다 35바이트쯤 — 150 MB) */
 const THIN = 4e6;
+export const UNSURE = '정하지 못한 짝';
 const PRINT_PAIRS = '짝마다 인쇄';
 const SAVE_PAIRS = '짝마다 CSV로 저장';
 /** 이어 견줄 때 정한 것과 보지 않는 것(견주기 하나의 탭에도 — compare-ui.ts) */
@@ -557,6 +643,7 @@ export function summaryOf(set: FileSet): Mixed {
   if (failed) out.push([`견주지 못한 파일 ${fmtInt(failed)}개`]);
   if (renamed.length) out.push([`옮기거나 이름이 바뀐 파일 ${fmtInt(renamed.length)}개`]);
   if (alone) out.push([`짝이 없는 파일 ${fmtInt(alone)}개`]);
+  if (set.unsure?.length) out.push([`정하지 못한 짝 ${fmtInt(set.unsure.length)}개`]);
   if (moved && moved !== 'lost') {
     const doubt = moved.lines.length - moved.sure;
     if (moved.sure) out.push([`다른 파일로 옮긴 가공 ${fmtInt(moved.sure)}곳`]);
@@ -690,7 +777,7 @@ class SetView {
     const auto = set.auto ?? (await pairSides(before, after, kind.programs, alive, () => this.stage('파일을 프로그램마다 가르는 중')));
     if (!auto) return;
     set.auto = auto;
-    const { pairs, a, b, renamed, many = [] } = mendPairs(auto, before, after, set.fix);
+    const { pairs, a, b, renamed, many = [], doubt } = mendPairs(auto, before, after, set.fix);
     set.renamed = renamed;
     set.pairs = pairs;
     set.many = many;
@@ -709,7 +796,8 @@ class SetView {
     set.how = how;
     set.rows = [];
     set.strays = [];
-    set.about = undefined;
+    set.about = set.went = undefined;
+    set.unsure = unsureRows(doubt, [before.files, after.files]);
     set.only = [a.map((i) => pathOf(before.files[i]!)), b.map((i) => pathOf(after.files[i]!))];
     const client = (this.client = new ParseWorkerClient());
     const partner = new Map(pairs);
@@ -780,7 +868,8 @@ class SetView {
       console.error(e);
       set.moved = 'lost';
     }
-    set.about = this.told([a, b]);
+    set.went = this.told([a, b]);
+    set.about = this.doubted([a, b], doubt);
     this.busy = null;
     set.done = true;
     // 589차: 설정이나 파일을 바꿔 줄을 새로 지었어도 두 파일이 그대로인 짝은 고른 채로 둔다. 짝이 달라진 것만 풀고 몇 개인지 적는다
@@ -896,6 +985,21 @@ class SetView {
     }) as unknown as FileSet['about'];
   }
 
+  /** 거기에 정하지 못한 짝의 까닭까지(표와 인쇄 — 화면에는 따로 적는다) */
+  private doubted(alone: readonly [readonly number[], readonly number[]], doubt: Paired['doubt']): FileSet['about'] {
+    const { before, after, went } = this.set;
+    return ([before, after] as const).map((_, s) => {
+      const name = (k: number): Mixed => [fileText(pathOf((s ? before : after).files[k]!))];
+      return new Map(
+        alone[s]!.flatMap((i, k): [number, Mixed][] => {
+          const d = doubt?.[s as 0 | 1].get(i);
+          const l = [...(d ? [d.to.length < 2 ? joinMixed([name(d.to[0]!), whyText(d, name)], ' — ') : whyText(d, name)] : []), ...(went?.[s as 0 | 1].has(k) ? [went[s as 0 | 1].get(k)!] : [])];
+          return l.length ? [[k, joinMixed(l)]] : [];
+        }),
+      );
+    }) as unknown as FileSet['about'];
+  }
+
   render(body: HTMLElement): void {
     const { p, d, set } = this;
     const { kind } = set;
@@ -975,7 +1079,23 @@ class SetView {
     }
     list('견주지 못한 파일', 'cmpbad', set.rows.filter((r) => r.failed), (r) => mixSpan(mix`${rowName(r)}: ${r.text!}`, undefined, true));
     list('옮기거나 이름이 바뀐 파일', 'cmpname', set.renamed, (r) => h('span', {}, mixSpan(pairName(r.a, r.b)), ': ', h('span', {}, r.text)));
-    const only = onlyRows(set);
+    // 598차: 이름과 내용이 어긋나 짓지 않은 짝. 누르면 「짝 고치기」에 그 두 파일을 골라 둔다
+    const unsure = set.unsure ?? [];
+    list(UNSURE, 'cmpunsure', unsure, (u) => {
+      const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 「짝 고치기」에 두 파일을 골라 둡니다' }, mixSpan(u.who, 'ln'), mixSpan(u.text, 'msg'));
+      b.addEventListener('click', () => this.aim(u.pick));
+      return b;
+    });
+    if (unsure.length) {
+      const once = [new Set<number>(), new Set<number>()] as const;
+      const named = unsure.filter(({ byName, pick: [i, j] }) => byName && !once[0].has(i) && !once[1].has(j) && once[0].add(i) && once[1].add(j));
+      const all = named.length > 1 && button(`이름이 맞는 ${fmtInt(named.length)}쌍 모두 잇기`, () => this.linkAll(named));
+      body.lastElementChild!.append(
+        ...(all ? [h('div', { class: 'share-actions' }, all)] : []),
+        h('p', { class: 'hint' }, '이름과 내용이 서로 다르게 말하거나 근거가 모자라 짓지 않은 짝입니다. 맞는 짝이면 눌러서 「짝 고치기」에서 이으십시오.'),
+      );
+    }
+    const only = onlyRows({ ...set, about: set.went });
     if (only.length) body.append(group('짝이 없는 파일', ...only));
     if (set.rows.length) body.append(this.batching());
     this.mending(body);
@@ -1081,6 +1201,16 @@ class SetView {
     }
   }
 
+  /** 598차: 「짝 고치기」의 두 고르개에 그 파일들을 골라 두고 「짝으로 잇기」로 데려간다(고르개를 그릴 때 채운다) */
+  private aim: (pick: Unsure['pick']) => void = () => {};
+  /** 이름이 맞는 쌍을 한꺼번에 잇는다(다 견줄 때까지 버튼이 남아 있어 두 번 눌러도 한 번만) */
+  private linkAll(list: readonly Unsure[]): void {
+    const { before, after, fix } = this.set;
+    const [x, y] = [fileKeys(before.files), fileKeys(after.files)];
+    const link = list.map(({ pick: [i, j] }) => [x[i]!, y[j]!] as const).filter((k) => !fix.link.some((l) => sameKey(l, k)));
+    if (link.length) this.mend({ link: [...fix.link, ...link], cut: fix.cut });
+  }
+
   /** 585차: 「차례에 더하기」로 고른 파일(열쇠) — 쪽마다. 잇거나 짝을 고치면 비운다 */
   private readonly queue: [string[], string[]] = [[], []];
   /** 586차: 불러온 CSV에서 얹지 못한 짝(짝을 또 고치면 지운다) */
@@ -1156,7 +1286,8 @@ class SetView {
       const link = act('짝으로 잇기', () => {
         // 차례에 더한 것이 있으면 그것들, 없으면 고른 하나
         const k = [0, 1].map((s) => (queue[s]!.length ? queue[s]!.join('\n') : keys[s]![Number(pick[s]!.el.value)]!)) as [string, string];
-        this.mend({ link: [...fix.link, k], cut: fix.cut.filter((c) => !sameKey(c, k)) });
+        // 598차: 다시 견주는 동안에도 누를 수 있으므로, 그릴 때가 아니라 지금의 고친 짝에 더한다(앞에 이은 것을 잃었다)
+        this.mend({ link: [...set.fix.link.filter((c) => !sameKey(c, k)), k], cut: set.fix.cut.filter((c) => !sameKey(c, k)) });
       });
       const both = (): void => {
         for (const q of pick) q.redraw();
@@ -1165,6 +1296,18 @@ class SetView {
       both();
       for (const q of pick) parts.push(q.box);
       parts.push(link);
+      this.aim = (to) => {
+        // 차례에 더해 둔 것이 고른 것보다 앞서므로 되돌린다
+        pick.forEach(({ el }, s) => {
+          for (const k of queue[s]!.splice(0)) el.append(h('option', { value: String(at[s]!.get(k)!), translate: 'no' }, pathOf(sides[s]!.files[at[s]!.get(k)!]!)));
+          el.value = String(to[s]);
+        });
+        both();
+        const b = link.firstElementChild as HTMLElement;
+        // 버튼을 아래에 두어 고른 두 파일이 그 위로 보이게
+        b.scrollIntoView({ block: 'end' });
+        b.focus({ preventScroll: true });
+      };
     }
     if (pairs.length + many.length) {
       const sure = new Set(set.renamed.map((r) => r.a));
@@ -1177,7 +1320,7 @@ class SetView {
       parts.push(el, act('짝 끊기', () => {
         const t = order[Number(s.value)]!;
         const k = t.map((l, n) => l.map((i) => keys[n]![i]!).join('\n')) as [string, string];
-        this.mend({ link: fix.link.filter((c) => !sameKey(c, k)), cut: [...fix.cut.filter((c) => !sameKey(c, k)), k] });
+        this.mend({ link: set.fix.link.filter((c) => !sameKey(c, k)), cut: [...set.fix.cut.filter((c) => !sameKey(c, k)), k] });
       }));
     }
     if (!parts.length) return;

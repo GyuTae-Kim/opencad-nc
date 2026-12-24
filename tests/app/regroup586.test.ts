@@ -112,7 +112,7 @@ describe('다르게 나눈 것끼리 저절로 짝짓기', () => {
     expect(await ask({ 'OP10.nc': wrap(l.slice(0, 20)), 'OP20.nc': wrap(l.slice(20)) }, { 'OP10.nc': y[0]!, 'OP20.nc': y[1]! })).toEqual({ many: [], pairs: ['OP10.nc=OP10.nc', 'OP20.nc=OP20.nc'], left: [[], []] });
   });
 
-  it('다시 나누며 이름만 남은 파일은 폴더만 바뀐 짝으로 두지 않는다. 이어지지 않으면 전처럼 이름의 짝이다', async () => {
+  it('다시 나누며 이름만 남은 파일은 폴더만 바뀐 짝으로 두지 않는다. 이어지지 않으면 이름이 부품을 가리킬 때만 이름의 짝이다', async () => {
     const l = cuts(90);
     const [x, y] = [slice(l, [30, 60]), slice(l, [15, 45])];
     const files = (dir: string, list: string[][]): Files => Object.fromEntries(list.map((t, i) => [`${dir}/OP${(i + 1) * 10}.nc`, wrap(t)]));
@@ -123,7 +123,8 @@ describe('다르게 나눈 것끼리 저절로 짝짓기', () => {
     const [p, q] = [cuts(40), cuts(48)];
     const ops = (dir: string, t: string[]): Files => files(dir, slice(t, [15, 28]));
     expect(await ask({ ...ops('P1', p), 'P2/ALL.nc': wrap(q) }, { 'P1/ALL.nc': wrap(p), ...ops('P2', q) })).toEqual({ many: ['P1/OP10.nc + P1/OP20.nc + P1/OP30.nc = P1/ALL.nc', 'P2/ALL.nc = P2/OP10.nc + P2/OP20.nc + P2/OP30.nc'], pairs: [], left: [[], []] });
-    expect(await ask({ 'A/OP10.nc': wrap(cuts(20)), 'z.nc': wrap(cuts(9)) }, { 'B/OP10.nc': wrap(cuts(20)) })).toEqual({ many: [], pairs: ['A/OP10.nc=B/OP10.nc'], left: [['z.nc'], []] });
+    // 598차: 파일 이름이 공정뿐이면(A/OP10.nc와 B/OP10.nc) 어느 부품의 것인지 몰라 짓지 않는다(parts598.test.ts)
+    expect(await ask({ 'A/lid.nc': wrap(cuts(20)), 'z.nc': wrap(cuts(9)) }, { 'B/lid.nc': wrap(cuts(20)) })).toEqual({ many: [], pairs: ['A/lid.nc=B/lid.nc'], left: [['z.nc'], []] });
   });
 });
 

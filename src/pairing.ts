@@ -12,12 +12,14 @@
  * 585차 하나와 여럿: 공정마다 나눈 프로그램 여럿을 이으면 저쪽의 한 프로그램과 거의 같은 것(guessChains → chainOrder → pickChains). 손자국은 고르는 데만 쓰고 글을 다시 읽어 확인한다.
  * 586차 여럿과 여럿: 공정 셋을 둘로 다시 나눈 것처럼 양쪽 다 여럿인 것(regroup). 묶음을 이것저것 지어 보지 않는다: 이미 지은 덩이마다 짝을 찾지 못하고
  * 남은 줄이 저쪽 어느 덩이의 남은 줄인지를 따라 이어지는 것끼리 한 번 묶고, 그 묶음 하나만 글로 확인한다
+ *
+ * 598차 이름과 내용: 2와 3은 이름이 말하는 부품과 공정(part-name.ts)과 견줘 둘이 어긋나면 짝짓지 않고 까닭(Doubt)을 남긴다. 1은 그대로다
  */
 import { guessEncoding } from './encoding';
 import { MPR_EXTENSIONS, PGI_EXTENSIONS, XML_EXTENSIONS } from './extensions';
+import { fromName, nameKey, namesOf, numbersOf, type Told } from './part-name';
 
-/** 이름 열쇠: 대소문자와 유니코드 꼴(맥에서 온 풀어쓴 한글)을 맞춘다 */
-export const nameKey = (n: string): string => n.normalize('NFC').toLowerCase();
+export { nameKey };
 
 /** 이름이 같은 짝(차례 번호 — 대소문자만 다른 것도, 같은 이름이 먼저)과 짝이 없는 것. 두 묶음을 한 번씩만 훑는다(578차) */
 export function pairNames(a: readonly string[], b: readonly string[]): { pairs: [number, number][]; a: number[]; b: number[] } {
@@ -93,6 +95,8 @@ export interface Sketch {
   parens?: boolean;
   /** 머리글에 적힌 부품·도면 번호(589차) */
   part?: string;
+  /** 598차: 프로그램이 스스로 적은 이름(O 번호 · BEGIN PGM · %_N_ · 판재 가공 파일의 이름 칸) */
+  title?: string;
 }
 
 const PANEL = new Set([...MPR_EXTENSIONS, ...PGI_EXTENSIONS, ...XML_EXTENSIONS]);
@@ -216,11 +220,12 @@ export function* sketchOf(name: string, bytes: Uint8Array, parens = true): Gener
       low.add(mixBits(h));
       if (!(++n % 1024)) yield;
     }
-    return { ...low.done(), same: text.key(), panel: true };
+    const title = titleIn(bytes);
+    return { ...low.done(), same: text.key(), panel: true, ...(title ? { title } : {}) };
   }
   yield* eachLine(bytes, parens, (h) => text.add(h), (h, z) => low.add(h, z));
-  const part = partIn(bytes);
-  return { ...low.done(), same: text.key(), panel: false, parens, ...(part ? { part } : {}) };
+  const [part, title] = [partIn(bytes), titleIn(bytes)];
+  return { ...low.done(), same: text.key(), panel: false, parens, ...(part ? { part } : {}), ...(title ? { title } : {}) };
 }
 
 /** 좌표 줄의 해시를 나오는 차례대로(손자국의 lines와 같은 해시) */
@@ -273,11 +278,18 @@ function* eachLine(bytes: Uint8Array, parens: boolean, text: (h: number) => void
 
 /** 부품·도면 번호를 적는 말(머리글의 주석 안) 뒤의 값. 숫자가 든 세 글자부터(PART OFF · PART 1 OF 2는 번호가 아니다) */
 const PART = /(?:^|[^A-Z])(?:P\/N|PART|DWG|DRAWING|품번|도번|부품|도면|品番|図番|部品|図面|零件|图号)\s*(?:NO|NUMBER|NR|번호|番号|号)?[\s.:=#-]*([^\s,;()]{3,})/;
-/** 머리글(처음 4 KB)의 주석에 적힌 부품·도면 번호 */
-function partIn(bytes: Uint8Array): string | undefined {
+/** 머리글(처음 4 KB)의 글 */
+function headOf(bytes: Uint8Array): string {
   const cap = bytes.subarray(0, 4096);
   const head = cap.subarray(0, bytes.length > cap.length ? cap.lastIndexOf(10) + 1 || cap.length : cap.length);
-  for (const [, a, b] of new TextDecoder(guessEncoding(head)).decode(head).toUpperCase().matchAll(/\(([^()\r\n]*)\)|;(.*)/g)) {
+  return new TextDecoder(guessEncoding(head)).decode(head).toUpperCase();
+}
+/** 프로그램이 스스로 적은 이름: O1234 · :1234 · BEGIN PGM 이름 · %_N_이름_MPF, 판재는 첫 설명(MPR의 KM) · PanelName(KDT XML) · frontID(PGI) */
+const OWN = /^\s*(?:N\d+\s*)?(?:([O:]\d+)|(?:\d+\s+)?BEGIN PGM (\S+)|%_N_(\w+?)_[MS]PF)|<101 [^\n]*\r?\n(?:[A-Z]+="[^"\n]*"\r?\n)*?KM="([^"\n]+)"|<PANELNAME>([^<\n]+)<|\bFRONTID="([^"\n]+)"/m;
+const titleIn = (bytes: Uint8Array): string | undefined => OWN.exec(headOf(bytes))?.slice(1).find((t) => t?.trim());
+/** 머리글의 주석에 적힌 부품·도면 번호 */
+function partIn(bytes: Uint8Array): string | undefined {
+  for (const [, a, b] of headOf(bytes).matchAll(/\(([^()\r\n]*)\)|;(.*)/g)) {
     const v = PART.exec(a ?? b!)?.[1];
     if (v && /\d/.test(v)) return v;
   }
@@ -288,8 +300,8 @@ function partIn(bytes: Uint8Array): string | undefined {
 type Marked = Pick<Sketch, 'top' | 'same' | 'panel'> & { lines: Hashes };
 type Both<T> = readonly [readonly T[], readonly T[]];
 
-/** 이름이 다른 짝: [a, b, 같은 좌표 줄의 몫(글이 같으면 null)] */
-type ContentPair = [number, number, number | null];
+/** 이름이 다른 짝: [a, b, 같은 좌표 줄의 몫(글이 같으면 null, 이름과 부품으로 정했으면 'name')] */
+type ContentPair = [number, number, number | null | 'name'];
 
 /** 두 폴더의 모든 파일에서 줄마다 그것이 든 파일의 수(두 폴더 가운데 큰 쪽)를 세어, 흔한 줄일수록 가볍게 겹침을 잰다 */
 export function shares(sketches: Both<Marked>): { weight(h: number): number; share(x: Marked, y: Marked): number } {
@@ -324,33 +336,6 @@ export function shares(sketches: Both<Marked>): { weight(h: number): number; sha
 
 /** 이만큼 많은 줄이 겹치면 우연히 같은 좌표가 아니라 같은 가공이다(사본 · 고친 판) */
 const MANY = 12;
-/** 공정이나 면의 이름(OP10 · OP-20 · Setup 1 · SIDE A · TOP · 2차 · 뒷면)은 부품의 이름이 아니다 */
-const STEP = /^(?:(?:(?:OP|SETUP|STEP|SIDE|FACE|공정)[ _-]*)?\d{0,3}|(?:SIDE|FACE)[ _-]*[A-H]|\d{1,2} *(?:차|공정|면|工程|工序|序)|TOP|BOTTOM|FRONT|BACK|REAR|LEFT|RIGHT|[상하좌우앞뒷윗옆]면|아랫면|[正反表裏背]面)$/;
-/**
- * 파일마다 어느 부품의 것이라고 적혀 있는가(여럿이면 모두). 머리글의 부품 번호, 폴더(그 쪽의 모든 파일이 든 위 폴더는 빼고 — 한 폴더에 번호가 둘 이상 섞였으면 부품의 폴더가 아니다),
- * 둘 다 없으면 이름의 앞 낱말(P1-OP10.nc의 P1). 모르면 빈 목록
- */
-function labelsOf(names: readonly string[], sketches: readonly Sketch[]): string[][] {
-  const paths = names.map((n) => nameKey(n).split('/'));
-  let common = 0;
-  while (paths.length && paths.every((p) => p.length > common + 1 && p[common] === paths[0]![common])) common++;
-  const dirs = paths.map((p) => p.slice(common, -1).filter((d) => !STEP.test(d.toUpperCase())).join('/'));
-  const inside = new Map<string, string | null>();
-  dirs.forEach((d, i) => {
-    const part = sketches[i]!.part;
-    if (part !== undefined) inside.set(d, inside.has(d) && inside.get(d) !== part ? null : part);
-  });
-  return paths.map((p, i) => {
-    const part = sketches[i]!.part;
-    const out = part === undefined ? [] : [`h/${part}`];
-    if (dirs[i] && inside.get(dirs[i]!) !== null) out.push(`d/${dirs[i]}`);
-    if (out.length) return out;
-    const words = p[p.length - 1]!.replace(/\.[^.]*$/, '').toUpperCase().split(/[-_ .+()]+/).filter((w) => w);
-    const own = words.find((w) => !STEP.test(w));
-    return words.length > 1 && own ? [`n/${own}`] : [];
-  });
-}
-
 /** partsOf를 지난 손자국: 줄에 높이와 부품을 붙인 것(작은 것부터)과 저마다 나온 수 */
 interface PartSketch extends Pick<Sketch, 'top' | 'same' | 'panel'> {
   lines: Float64Array;
@@ -367,13 +352,29 @@ export interface Parts {
   name(side: 0 | 1, i: number): string;
   /** 두 파일이 저마다 양쪽에 다 있는 다른 부품의 것인가 */
   apart(i: number, j: number): boolean;
+  /** 598차: 이름과 적힌 번호가 말하는 두 파일의 사이(Tie) */
+  tie(i: number, j: number): Bond;
+  /** 이름이 말하는 것(part-name.ts) */
+  told: Told;
+  /** 이름은 같은 부품인데 머리글의 부품 번호가 다른가(번호를 다시 쓴 다른 부품일 수 있다) */
+  odd(i: number, j: number): boolean;
+  /** 두 파일에 함께 있고 저마다 그 부품에만 있는 줄의 수 */
+  proof(i: number, j: number): number;
+  /** 이름 말고도 같은 부품이라고 하는 것: 머리글의 부품 번호나, 저마다 하나뿐인 프로그램 이름 */
+  sworn(i: number, j: number): boolean;
 }
+/**
+ * 두 파일의 이름과 적힌 번호가 말하는 것: 'same' 같은 부품, 'clash' 다른 부품(어느 하나는 양쪽에 다 있는 부품이거나, 이름과 번호가 서로 다르게 말한다),
+ * 'free' 이름이 다르지만 둘 다 한쪽에만 있음(이름을 바꾼 부품일 수 있다), '' 모름
+ */
+type Bond = 'same' | 'clash' | 'free' | '';
 /**
  * 589차: 어느 파일들이 한 부품의 것인가. 부품이 달라도 좌표가 같은 줄(고정 구멍·면취처럼 한쪽에서 두 부품 넘게 걸친 줄)은 그 부품 안에서만 같은 줄로 본다 — 전에는 그런 줄 서넛이
  * 작은 파일의 절반을 넘으면 다른 부품이 한 묶음으로 붙거나, 어느 것인지 몰라 바른 짝까지 짓지 못했다.
  *
  * - 한쪽의 여러 파일에 나오는 줄은 먼저 그때의 높이로 가른다(센터 드릴과 드릴, 두께가 다른 판). 같은 높이가 두 쪽에 다 있을 때만 — 깊이를 고친 것은 좌표로 본다
- * - 한 부품으로 보는 것: ① 적힌 부품이 같은 파일들(labelsOf — 두 쪽을 함께) ② 양쪽에 하나씩만 있는 줄이 셋 이상, 짧은 쪽의 열에 셋 이상 겹치는 두 파일 ③ 어느 쪽에 있든 줄이 열둘 이상, 짧은 쪽의 절반 넘게 겹치는 두 파일(둥근 수의 자리 몇은 우연히도 겹친다)
+ * - 한 부품으로 보는 것: ① 이름이나 머리글의 번호가 같은 부품이라고 하는 파일들(part-name.ts — 두 쪽을 함께. 한 부품에 번호가 둘 이상 섞였으면 이름은 보지 않는다) ② 양쪽에 하나씩만 있는 줄이 셋 이상, 짧은 쪽의 열에 셋 이상 겹치는 두 파일 ③ 어느 쪽에 있든 줄이 열둘 이상, 짧은 쪽의 절반 넘게 겹치는 두 파일(둥근 수의 자리 몇은 우연히도 겹친다).
+ *   ②와 ③은 이름이 다른 부품이라고 하면 하지 않는다(598차 — 다른 부품을 베껴 고친 새 부품)
  * - 그래도 저쪽이 없는 덩이는, 그 줄이 저쪽에 더 많이 나오는 부품이 하나뿐이고 그것을 바라는 덩이가 모두 들어가도 남지 않으면 그 부품의 것이다. 아니면 그런 덩이끼리만 견준다
  *
  * 적힌 것이 없고 걸친 줄도 없으면 전과 같다. 줄마다 그것이 든 파일의 수만큼만 본다
@@ -412,15 +413,33 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
   const join = (x: number, y: number): void => {
     root[find(x)] = find(y);
   };
+  // 이름과 번호가 말하는 부품(두 쪽에서 같은 부품이면 같은 글, 모르면 '')과 그것이 두 쪽에 다 있는가
+  const told = namesOf(names);
+  const number = numbersOf([0, 1].map((s) => [...new Set(sketches[s as 0 | 1].flatMap((x) => x.part ?? []))]) as [string[], string[]]);
+  const noted = all.map((x, k) => (x.part === undefined ? '' : number(sideOf(k), x.part)));
+  const said = all.map((_, k) => told.part(sideOf(k), k - sideOf(k) * n));
+  const twoSided = (list: readonly string[]): Set<string> => {
+    const old = new Set(list.slice(0, n));
+    return new Set(list.slice(n).filter((t) => t && old.has(t)));
+  };
+  const [bothNoted, bothSaid] = [twoSided(noted), twoSided(said)];
+  const differ = (list: readonly string[], both: ReadonlySet<string>, x: number, y: number): boolean => !!list[x] && !!list[y] && list[x] !== list[y] && (both.has(list[x]!) || both.has(list[y]!));
+  const clash = (x: number, y: number): boolean => differ(noted, bothNoted, x, y) || differ(said, bothSaid, x, y);
+  const inside = new Map<string, string | null>();
+  said.forEach((t, k) => {
+    if (t && noted[k]) inside.set(t, inside.has(t) && inside.get(t) !== noted[k] ? null : noted[k]!);
+  });
   const named = new Map<string, number>();
-  for (const s of [0, 1] as const)
-    labelsOf(names[s], sketches[s]).forEach((l, i) => {
-      for (const t of l) {
-        const k = named.get(t);
-        if (k === undefined) named.set(t, i + s * n);
-        else join(i + s * n, k);
-      }
-    });
+  all.forEach((_, k) => {
+    // 이름이 한쪽에만 있으면 둔 폴더로 묶는다(이름이 다른 부품이라고 하지는 않는다)
+    const folder = !noted[k] && !bothSaid.has(said[k]!) && told.folder(sideOf(k), k - sideOf(k) * n);
+    for (const t of [noted[k] && `h/${noted[k]}`, said[k] && inside.get(said[k]!) !== null && `p/${said[k]}`, folder && `d/${folder}`]) {
+      if (!t) continue;
+      const o = named.get(t);
+      if (o === undefined) named.set(t, k);
+      else join(k, o);
+    }
+  });
   // 좌표가 많이 겹치는 것: 사본이 두 폴더에 있어도 다른 부품이 아니다(어느 것인지는 pairContents가 전처럼 가린다)
   const near = new Map<number, number>();
   const where = new Map<number, number[]>();
@@ -437,7 +456,11 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
         for (const y of v.slice(k + 1)) near.set(x * all.length + y, (near.get(x * all.length + y) ?? 0) + 1);
       });
   const least = (pair: number): number => Math.min(all[Math.floor(pair / all.length)]!.lines.length, all[pair % all.length]!.lines.length);
-  for (const [pair, c] of near) if (c >= MANY && c >= least(pair) / 2) join(Math.floor(pair / all.length), pair % all.length);
+  const joinLike = (pair: number): void => {
+    const [x, y] = [Math.floor(pair / all.length), pair % all.length];
+    if (!clash(x, y)) join(x, y);
+  };
+  for (const [pair, c] of near) if (c >= MANY && c >= least(pair) / 2) joinLike(pair);
   // 줄 → 그 줄이 든 파일들
   const at = new Map<number, number[]>();
   own.forEach((c, k) => {
@@ -452,7 +475,7 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
     const pair = x * all.length + y;
     votes.set(pair, (votes.get(pair) ?? 0) + 1);
   }
-  for (const [pair, c] of votes) if (c >= 3 && c >= least(pair) * 0.3) join(Math.floor(pair / all.length), pair % all.length);
+  for (const [pair, c] of votes) if (c >= 3 && c >= least(pair) * 0.3) joinLike(pair);
 
   /** 양쪽에 다 있는 덩이 */
   const living = (): Set<number> => {
@@ -523,6 +546,20 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
     const r = find(i + side * n);
     return alive.has(r) ? r : -1;
   };
+  // 줄마다 그 쪽에서 그것이 든 부품(여러 부품이면 null), 프로그램 이름마다 그 쪽에 나온 수
+  const owners = sketches.map((l, s) => {
+    const m = new Map<number, string | null>();
+    l.forEach((x, i) => {
+      const t = said[i + s * n]!;
+      for (const h of x.lines) m.set(h, m.has(h) && m.get(h) !== t ? null : t);
+    });
+    return m;
+  });
+  const titles = sketches.map((l) => {
+    const m = new Map<string, number>();
+    for (const { title } of l) if (title) m.set(title, (m.get(title) ?? 0) + 1);
+    return m;
+  });
   const tag = (r: number, h: number): number => (r >= 0 && common.has(h) ? lineOf(h) * ROOM + small(Math.imul(h % ROOM, 31) + r) : h);
   return {
     sketches: ([0, 1] as const).map((s) =>
@@ -534,73 +571,280 @@ export function partsOf(names: Both<string>, sketches: Both<Sketch>): Parts {
     mark: (side, i, marks) => marks.map((m) => tag(home(side, i), plain(m))),
     home,
     name: (side, i) => nameKey(names[side][i]!).split('/').pop()!,
-    apart: (i, j) => home(0, i) >= 0 && home(1, j) >= 0 && home(0, i) !== home(1, j),
+    apart: (i, j) => clash(i, j + n) || (home(0, i) >= 0 && home(1, j) >= 0 && home(0, i) !== home(1, j)),
+    tie: (i, j) => {
+      const [x, y] = [i, j + n];
+      if (clash(x, y)) return 'clash';
+      if ((said[x] && said[x] === said[y]) || (noted[x] && noted[x] === noted[y])) return 'same';
+      return said[x] && said[y] ? 'free' : '';
+    },
+    told,
+    odd: (i, j) => !!noted[i] && !!noted[j + n] && noted[i] !== noted[j + n],
+    proof: (i, j) => {
+      const l = new Set(sketches[1][j]!.lines);
+      return sketches[0][i]!.lines.reduce((c, h) => c + (l.has(h) && owners[0]!.get(h) !== null && owners[1]!.get(h) !== null ? 1 : 0), 0);
+    },
+    sworn: (i, j) => {
+      const [x, y] = [i, j + n];
+      const alone = (t: string): boolean => !fromName(t, names[0][i]!) && !fromName(t, names[1][j]!);
+      if (noted[x] && noted[y]) return noted[x] === noted[y] && alone(all[x]!.part!);
+      const t = all[x]!.title;
+      return t !== undefined && t === all[y]!.title && titles[0]!.get(t) === 1 && titles[1]!.get(t) === 1 && alone(t);
+    },
   };
 }
 
 /** 둘째 후보보다 뚜렷이 가까운가(똑같이 가까운 사본 둘이면 아니다) */
 const clear = (best: number, next: number): boolean => next <= 0.6 * best || 1 - best < 0.5 * (1 - next);
 
+/** 짝을 정하지 못한 까닭(598차): 저쪽의 어느 파일들(to) 때문인가 */
+export interface Doubt {
+  /**
+   * 'name' 이름은 맞지만 내용이 다르거나 어느 부품에나 있는 줄만 같음 · 'near' 이름은 맞지만 이미 짝지은 다른 파일과 뚜렷이 더 가까움 · 'number' 이름은 맞지만 머리글의 부품 번호가 다름 ·
+   * 'content' 내용은 같지만 이름이 다른 부품 ·
+   * 'split' 이름은 앞엣것에 맞지만 내용은 뒤엣것에 더 가까움 · 'twin' 비슷하게 가까운 것이 둘 · 'rival' 저쪽 파일에 비슷하게 가까운 것이 또 있거나 절반보다 덜 같음
+   */
+  why: 'name' | 'near' | 'number' | 'content' | 'split' | 'twin' | 'rival';
+  to: readonly number[];
+  /** to마다 같은 좌표 줄의 몫(글이 같으면 null) */
+  shares: readonly (number | null)[];
+}
+/** 이름까지 맞으면 이만큼만 같아도 짝이다(그 파일을 많이 고침). 그 부품에만 있는 줄이 셋 넘을 때 */
+const SOME = 0.2;
+/** 이름이 다른 부품이 이보다 덜 같으면 다른 부품끼리도 그만큼 닮지 않았는지 본다(비슷한 부품은 절반쯤 같다) */
+const ALIKE = 0.75;
+/** 이보다 덜 같으면 내용이 아무 말도 하지 않는다 */
+const FAR = 0.1;
+/** 이름 쪽에서 짝짓기에 주는 것(598차) */
+export interface Names {
+  parts: Omit<Parts, 'sketches' | 'mark'>;
+  /** 이미 지은 짝 */
+  known: readonly (readonly [number, number])[];
+  /** 파일 이름은 같은데 내용이 거의 다른 짝(583차의 「이름만 같음」)과, 이름이 부품을 가리켜 그래도 짝으로 볼 수 있는가. 다른 파일이 내용으로 나서지 않을 때만 짝이다 */
+  weak: ReadonlyMap<number, readonly [to: number, sure: boolean]>;
+  /** 정하지 못한 까닭을 적을 곳(쪽마다) */
+  doubt: readonly [Map<number, Doubt>, Map<number, Doubt>];
+}
+
 /**
- * 내용으로 짝짓기. sketches = 두 폴더의 모든 파일(이름이 같은 짝도 — 어느 줄이 흔한지 세는 데 쓴다), a·b = 짝이 없는 파일의 차례 번호. parts = 어느 부품의 파일인가(589차)
+ * 내용으로 짝짓기. sketches = 두 폴더의 모든 파일(이름이 같은 짝도 — 어느 줄이 흔한지 세는 데 쓴다), a·b = 짝이 없는 파일의 차례 번호.
+ *
+ * 598차: names가 있으면 이름이 말하는 것(Bond · Told.mate)과 견줘 둘이 어긋나지 않을 때만 짝짓고, 정하지 못한 것은 까닭을 적는다
+ * - 이름이 다른 부품이라고 하거나 머리글의 부품 번호가 다르면 내용이 같아도 짝짓지 않는다(베껴 고친 새 부품, 어느 부품에나 있는 고정 구멍)
+ * - 부품과 공정의 이름이 모두 맞으면 열에 아홉, 그 부품에만 있는 줄이나 머리글의 번호·프로그램 이름까지 맞으면 절반(둘 다면 다섯에 하나)만 같아도 짝이다.
+ *   다른 공정이 뚜렷이 가까우면(공정 번호가 밀림) 이름을 따르지 않는다. 같은 부품의 다른 파일이 이미 짝이면(settled) 나머지는 절반만 같아도 된다
+ * - 이름만 바뀐 부품이면 그 부품에만 있는 줄이 셋 넘게 같고, 다른 부품끼리의 닮음(kin)보다 뚜렷이 가깝고, 그 부품의 파일 둘 넘게가(또는 하나뿐인 파일이) 함께 옮겨 가야 한다
+ * - 이름만 맞고 내용이 다르면(다시 짠 공정) 짝짓지 않는다. 파일 이름이 부품을 가리키고 두 폴더에 하나씩일 때만(weak) 「이름만 같음」이다
  */
-export function pairContents(sketches: Both<Marked>, a: readonly number[], b: readonly number[], parts?: Pick<Parts, 'home' | 'name' | 'apart'>): ContentPair[] {
+export function pairContents(sketches: Both<Marked>, a: readonly number[], b: readonly number[], names?: Names): ContentPair[] {
   const out: ContentPair[] = [];
   const done = [new Set<number>(), new Set<number>()] as const;
+  const parts = names?.parts;
+  const { weight, share } = shares(sketches);
+  const seen = new Map<number, number>();
+  /** 두 파일의 겹친 몫(한 번만 센다) */
+  const close = (i: number, j: number): number => {
+    const k = i * sketches[1].length + j;
+    let v = seen.get(k);
+    if (v === undefined) seen.set(k, (v = share(sketches[0][i]!, sketches[1][j]!)));
+    return v;
+  };
+  const free = [new Set(a), new Set(b)] as const;
+  const weak = [new Map([...(names?.weak ?? [])].map(([i, [j]]) => [i, j])), new Map([...(names?.weak ?? [])].map(([i, [j]]) => [j, i]))] as const;
+  /** 이름이 맞는 저쪽 파일(이미 다른 짝에 든 것은 빼고) */
+  const mateOf = (s: 0 | 1, i: number): number => {
+    const m = parts?.told.mate(s, i) ?? -1;
+    const k = m >= 0 ? m : (weak[s].get(i) ?? -1);
+    return free[s ? 0 : 1].has(k) ? k : -1;
+  };
+  const take = (i: number, j: number, s: ContentPair[2]): void => {
+    out.push([i, j, s]);
+    done[0].add(i);
+    done[1].add(j);
+  };
+  const open = (i: number, j: number): boolean => !done[0].has(i) && !done[1].has(j);
+  const equal = (i: number, j: number): boolean => !!sketches[0][i]!.same && sketches[0][i]!.same === sketches[1][j]!.same && sketches[0][i]!.panel === sketches[1][j]!.panel;
+  /** 줄마다 그것이 든 두 쪽의 파일들(열여섯까지) */
+  let held: Map<number, [side: 0 | 1, i: number][]> | null = null;
+  const holders = (): ReadonlyMap<number, readonly [side: 0 | 1, i: number][]> => {
+    if (held) return held;
+    held = new Map();
+    for (const k of [0, 1] as const)
+      sketches[k].forEach((x, q) => {
+        for (const h of x.lines) {
+          const v = held!.get(h);
+          if (!v) held!.set(h, [[k, q]]);
+          else if (v.length <= 2 * RARE) v.push([k, q]);
+        }
+      });
+    return held;
+  };
+  /** 그 파일(짝이 될 to 말고)이 두 쪽의 다른 부품과 가장 많이 겹치는 몫 */
+  const kin = (s: 0 | 1, i: number, to: number): number => {
+    const where = holders();
+    const n = sketches[0].length;
+    const [mine, theirs] = [parts!.told.part(s, i), parts!.told.part(s ? 0 : 1, to)];
+    const votes = new Map<number, number>();
+    for (const h of sketches[s][i]!.lines) {
+      const v = where.get(h)!;
+      if (v.length <= 2 * RARE) for (const [k, q] of v) if (parts!.told.part(k, q) !== mine && parts!.told.part(k, q) !== theirs) votes.set(k * n + q, (votes.get(k * n + q) ?? 0) + weight(h));
+    }
+    const top = [...votes].sort((p, q) => q[1] - p[1] || p[0] - q[0]).slice(0, RARE);
+    return top.reduce((m, [k]) => Math.max(m, share(sketches[s][i]!, k < n ? sketches[0][k]! : sketches[1][k - n]!)), 0);
+  };
+  /** 이름이 내용의 짝을 막는가 */
+  const barred = (i: number, j: number): boolean => {
+    if (!parts || (sketches[0][i]!.lines.length < 3 && equal(i, j))) return false;
+    const tie = parts.tie(i, j);
+    if (tie === 'clash' || parts.odd(i, j)) return true;
+    // 같은 줄이 어느 부품에나 있는 줄(고정 구멍 · 비슷한 부품들의 같은 자리)뿐이면 거의 다 같아야 한다. 이름이 다르면 그래도 아니다
+    if (parts.proof(i, j) < 3 && !parts.sworn(i, j) && (tie === 'free' || close(i, j) < 0.9)) return true;
+    if (tie === 'free' && close(i, j) < ALIKE && !clear(close(i, j), Math.max(kin(0, i, j), kin(1, j, i)))) return true;
+    // 이름이 맞는 파일이 따로 있고 그것과도 닮았거나, 이름의 남은 말도 부품일 수 있다
+    const [m, k] = [mateOf(0, i), mateOf(1, j)];
+    const loose = parts.told.loose(0, i) || parts.told.loose(1, j);
+    const split = (m >= 0 && m !== j) || (k >= 0 && k !== i);
+    return split && (loose || (tie === 'same' && parts.proof(i, j) < 3) || (m >= 0 && m !== j && close(i, m) >= FAR) || (k >= 0 && k !== i && close(k, j) >= FAR));
+  };
   // 글이 같은 것: 양쪽에 하나씩일 때만(사본이 여럿이면 어느 것인지 모른다). 같은 부품 안에서 이름까지 같은 것, 같은 부품 안의 것, 통틀어의 차례로 — 고정 구멍뿐인 파일은 부품이 달라도 글이 같을 수 있다
-  for (const near of parts ? [2, 1, 0] : [0]) {
+  for (const turn of parts ? [2, 1, 0] : [0]) {
     const same = [a, b].map((list, k) => {
       const m = new Map<string, number>();
       for (const i of list) {
         const s = sketches[k]![i]!;
-        const home = near ? parts!.home(k as 0 | 1, i) : 0;
-        const key = `${home} ${s.panel}${s.same}${near > 1 ? parts!.name(k as 0 | 1, i) : ''}`;
+        const home = turn ? parts!.home(k as 0 | 1, i) : 0;
+        const key = `${home} ${s.panel}${s.same}${turn > 1 ? parts!.name(k as 0 | 1, i) : ''}`;
         if (s.same && home >= 0 && !done[k]!.has(i)) m.set(key, m.has(key) ? -1 : i);
       }
       return m;
     });
     for (const [key, i] of same[0]!) {
       const j = same[1]!.get(key);
-      if (i < 0 || j === undefined || j < 0 || (sketches[0][i]!.lines.length > 2 && parts?.apart(i, j))) continue;
-      out.push([i, j, null]);
-      done[0].add(i);
-      done[1].add(j);
+      if (i < 0 || j === undefined || j < 0 || (sketches[0][i]!.lines.length > 2 && parts?.apart(i, j)) || barred(i, j)) continue;
+      take(i, j, null);
     }
   }
-  const left = a.filter((i) => !done[0].has(i));
-  const right = b.filter((j) => !done[1].has(j));
-  if (!left.length || !right.length) return out;
-  const { weight, share } = shares(sketches);
   const at = new Map<number, number[]>();
-  for (const j of right)
-    for (const h of sketches[1][j]!.lines) {
-      const v = at.get(h);
-      if (!v) at.set(h, [j]);
-      else if (v.length <= RARE) v.push(j);
-    }
-  const best = [new Map<number, [number, number, number]>(), new Map<number, [number, number, number]>()] as const;
-  const note = (side: 0 | 1, i: number, j: number, s: number): void => {
-    const [k, top, next] = best[side].get(i) ?? [-1, 0, 0];
-    best[side].set(i, s > top ? [j, s, top] : [k, top, Math.max(next, s)]);
+  for (const j of b)
+    if (!done[1].has(j))
+      for (const h of sketches[1][j]!.lines) {
+        const v = at.get(h);
+        if (!v) at.set(h, [j]);
+        else if (v.length <= RARE) v.push(j);
+      }
+  type Best = [to: number, top: number, next: number, second: number];
+  // 이름이 다른 부품이라고 하지 않는 것과, 하는 것(까닭을 적는 데만)
+  const best = [new Map<number, Best>(), new Map<number, Best>()] as const;
+  const other = [new Map<number, Best>(), new Map<number, Best>()] as const;
+  const note = (to: Map<number, Best>, i: number, j: number, s: number): void => {
+    const [k, top, next, second] = to.get(i) ?? [-1, 0, 0, -1];
+    to.set(i, s > top ? [j, s, top, k] : s > next ? [k, top, s, j] : [k, top, next, second]);
   };
-  for (const i of left) {
-    const x = sketches[0][i]!;
+  for (const i of a) {
+    if (done[0].has(i)) continue;
     const votes = new Map<number, number>();
-    for (const h of x.lines) {
+    for (const h of sketches[0][i]!.lines) {
       const v = at.get(h);
       if (v && v.length <= RARE) for (const j of v) votes.set(j, (votes.get(j) ?? 0) + weight(h));
     }
     // 판과 프로그램은 같은 줄(가공 하나와 좌표 줄)이 없어 후보가 되지 않는다
     const list = [...votes].sort((p, q) => q[1] - p[1] || p[0] - q[0]);
     for (const [j] of list.slice(0, RARE)) {
-      const s = share(x, sketches[1][j]!);
-      note(0, i, j, s);
-      note(1, j, i, s);
+      const s = close(i, j);
+      const to = parts?.tie(i, j) === 'clash' ? other : best;
+      note(to[0], i, j, s);
+      note(to[1], j, i, s);
+    }
+  }
+  // 이름이 다른 부품이라도 그것의 이름이 맞는 파일이 따로 있으면 이름이 서로 바뀐 것일 수 있다(베낀 새 부품에는 그런 파일이 없다)
+  const beaten = (side: 0 | 1, i: number, s: number): boolean =>
+    [best, other].some((to) => {
+      const [k, top] = to[side].get(i) ?? [-1, 0];
+      return top > s && top >= 0.5 && clear(top, s) && (to === best || mateOf(side ? 0 : 1, k) >= 0);
+    });
+  if (parts) {
+    // 부품과 공정의 이름이 맞는 것. 같은 부품의 다른 공정이 뚜렷이 가까우면 아래에서 내용으로 가린다
+    for (const i of a) {
+      const j = mateOf(0, i);
+      if (j < 0 || !open(i, j) || parts.tie(i, j) !== 'same') continue;
+      const s = close(i, j);
+      if (!parts.odd(i, j) && (s >= 0.9 || (s >= 0.5 && (parts.sworn(i, j) || parts.proof(i, j) > 2)) || (s >= SOME && parts.sworn(i, j) && parts.proof(i, j) > 2)) && !beaten(0, i, s) && !beaten(1, j, s)) take(i, j, s);
     }
   }
   for (const [i, [j, s, next]] of best[0]) {
-    const [k, , other] = best[1].get(j) ?? [-1, 0, 0];
-    if (k === i && s >= 0.5 && clear(s, Math.max(next, other))) out.push([i, j, s]);
+    if (!open(i, j)) continue;
+    const [k, , far] = best[1].get(j) ?? [-1, 0, 0];
+    if (k === i && s >= 0.5 && clear(s, Math.max(next, far)) && !barred(i, j)) take(i, j, s);
+  }
+  if (!names || !parts) return out;
+  // 그 부품의 다른 파일이 그 부품에만 있는 줄로 이미 짝이면, 이름이 맞는 나머지는 어느 부품에나 있는 줄이 절반만 같아도 짝이다
+  const settled = new Set([...names.known, ...out].flatMap(([i, j]) => (parts.tie(i, j) === 'same' && parts.proof(i, j) > 2 && close(i, j) >= 0.5 ? [parts.told.part(0, i)] : [])));
+  for (const i of a) {
+    const j = mateOf(0, i);
+    if (j < 0 || !open(i, j) || parts.tie(i, j) !== 'same' || parts.odd(i, j) || !settled.has(parts.told.part(0, i))) continue;
+    const s = close(i, j);
+    if ((s >= 0.5 || (s >= SOME && parts.proof(i, j) > 2)) && !beaten(0, i, s) && !beaten(1, j, s)) take(i, j, s);
+  }
+  const count = (l: readonly string[]): Map<string, number> => l.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map<string, number>());
+  const partOf = (s: 0 | 1, i: number): string => parts.told.part(s, i);
+  const files = ([0, 1] as const).map((s) => count(sketches[s].map((_, i) => partOf(s, i))));
+  /** 그 부품의 파일이 그것 하나뿐인가 */
+  const single = (s: 0 | 1, i: number): boolean => !partOf(s, i) || files[s]!.get(partOf(s, i)) === 1;
+  // 폴더 안에 사본이 있던 낱개 파일: 그 줄이 든 다른 파일이 모두 짝을 찾았으면 남은 것끼리다
+  const placed = [new Set(names.known.map(([i]) => i)), new Set(names.known.map(([, j]) => j))] as const;
+  const left = (i: number, j: number): number => {
+    const l = new Set(sketches[1][j]!.lines);
+    return sketches[0][i]!.lines.filter((h) => l.has(h) && holders().get(h)!.every(([k, q]) => q === (k ? j : i) || done[k].has(q) || placed[k].has(q))).length;
+  };
+  for (const [i, [j, s, next]] of best[0]) {
+    const back = best[1].get(j);
+    if (open(i, j) && back?.[0] === i && (s >= ALIKE || (s >= 0.5 && single(0, i) && single(1, j))) && clear(s, Math.max(next, back[2])) && parts.tie(i, j) !== 'same' && !parts.odd(i, j) && mateOf(0, i) < 0 && mateOf(1, j) < 0 && left(i, j) > 2) take(i, j, s);
+  }
+  // 양쪽에 다 있는 부품의 폴더에서 다른 곳으로 옮기며 이름까지 바꾼 파일: 이름이 맞는 파일이 어느 쪽에도 없고 거의 다 같을 때만(베껴 고친 새 부품은 덜 같다)
+  for (const [i, [j, s, next]] of other[0]) {
+    const back = other[1].get(j);
+    const rest = Math.max(next, back?.[2] ?? 0, best[0].get(i)?.[1] ?? 0, best[1].get(j)?.[1] ?? 0);
+    if (open(i, j) && back?.[0] === i && (s >= 0.9 || equal(i, j)) && clear(s, rest) && !parts.odd(i, j) && (single(0, i) || single(1, j)) && parts.told.mate(0, i) < 0 && parts.told.mate(1, j) < 0 && parts.proof(i, j) > 2) take(i, j, equal(i, j) ? null : s);
+  }
+  // 이름이 바뀐 부품이면 그 파일들이 한 부품으로 옮겨 간다. 파일 여럿 가운데 하나만 맞거나 두 부품으로 갈리면 베낀 파일일 수 있다
+  const renamed = out.filter((t): t is [number, number, number | null] => parts.tie(t[0], t[1]) === 'free' && !parts.sworn(t[0], t[1]));
+  const moves = count(renamed.map(([i, j]) => `${partOf(0, i)}\n${partOf(1, j)}`));
+  const rival = (s: 0 | 1, p: string, q: string): number => [...moves].reduce((m, [k, c]) => (k.split('\n')[s] === p && k.split('\n')[s ? 0 : 1] !== q ? Math.max(m, c) : m), 0);
+  for (const pair of renamed) {
+    const [i, j, share] = pair;
+    const [p, q] = [partOf(0, i), partOf(1, j)];
+    const c = moves.get(`${p}\n${q}`)!;
+    if ((c > 1 || (single(0, i) && single(1, j))) && c > rival(0, p, q) && c > rival(1, q, p)) continue;
+    out.splice(out.indexOf(pair), 1);
+    done[0].delete(i);
+    done[1].delete(j);
+    names.doubt[0].set(i, { why: 'content', to: [j], shares: [share] });
+    names.doubt[1].set(j, { why: 'content', to: [i], shares: [share] });
+  }
+  // 부품을 가리키는 파일 이름이 두 폴더에 하나씩이면, 내용이 거의 달라도 짝이 없는 다른 파일이 내용으로 나서지 않는 한 그 짝이다
+  const claimed = (s: 0 | 1, i: number, not: number): boolean =>
+    [best[s].get(i), other[s].get(i)].some((l) => !!l && [[l[0], l[1]], [l[3], l[2]]].some(([k, v]) => k! >= 0 && k !== not && v! >= FAR && !done[s ? 0 : 1].has(k!) && (v! >= 0.5 || parts.proof(s ? k! : i, s ? i : k!) > 2)));
+  for (const [i, [j, sure]] of names.weak) if (sure && open(i, j) && free[0].has(i) && free[1].has(j) && !names.doubt[0].has(i) && !names.doubt[1].has(j) && !claimed(0, i, j) && !claimed(1, j, i)) take(i, j, 'name');
+  for (const s of [0, 1] as const) {
+    const o = s ? 0 : 1;
+    for (const i of s ? b : a) {
+      if (done[s].has(i) || names.doubt[s].has(i)) continue;
+      const m = mateOf(s, i);
+      const pair = (j: number): [number, number] => (s ? [j, i] : [i, j]);
+      const name = m >= 0 && !done[o].has(m) ? m : -1;
+      const l = [best[s].get(i), other[s].get(i)]
+        .flatMap((v): [number, number][] => (v ? [[v[0], v[1]], [v[3], v[2]]] : []))
+        // 절반보다 덜 같으면 그 부품에만 있는 줄이 셋 넘을 때만(많이 고친 것일 수 있다)
+        .filter(([k, v]) => k >= 0 && !done[o].has(k) && (v >= 0.5 || (v >= SOME && parts.proof(...pair(k)) > 2)))
+        .sort((x, y) => y[1] - x[1]);
+      const [k, top] = l[0] ?? [-1, 0];
+      const same = (j: number): number | null => (equal(...pair(j)) ? null : close(...pair(j)));
+      const tell = (why: Doubt['why'], ...to: number[]): void => void names.doubt[s].set(i, { why, to, shares: to.map(same) });
+      if (name >= 0 && k >= 0 && k !== name) tell('split', name, k);
+      else if (name >= 0) tell(parts.odd(...pair(name)) ? 'number' : close(...pair(name)) >= 0.5 && (parts.proof(...pair(name)) > 2 || parts.sworn(...pair(name))) ? 'near' : 'name', name);
+      else if (l.length > 1 && !clear(top, l[1]![1])) tell('twin', k, l[1]![0]);
+      else if (k >= 0) tell(['clash', 'free'].includes(parts.tie(...pair(k))) ? 'content' : 'rival', k);
+    }
   }
   return out;
 }

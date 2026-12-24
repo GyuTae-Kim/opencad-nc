@@ -59,13 +59,13 @@ describe('다른 부품의 같은 좌표(589차)', () => {
   it('부품 하나가 사라지고 하나가 생기면 고정 구멍만으로 다른 부품과 묶지 않는다', async () => {
     const old = { 'P1/OP10.nc': program([[p, 5]]), 'P1/OP20.nc': program([[holes, 12]]), 'P2/OP10.nc': program([[q, 7]]), 'P2/OP20.nc': program([[holes, 12]]) };
     const now = { 'P2/ALL.nc': program([[q, 7], [holes, 12]]), 'P3/A1.nc': program([[spots(5), 4]]), 'P3/A2.nc': program([[holes, 12]]) };
-    // 남은 P1/OP20과 P3/A2는 글까지 같다: 583차부터 이름이 바뀐 것으로 본다
-    expect(await ask(old, now)).toEqual(['P1/OP20.nc = P3/A2.nc', 'P2/OP10.nc + P2/OP20.nc = P2/ALL.nc']);
-    // 두 폴더가 양쪽에 다 있는데 이름만 같은 것: 내용이 다르면 옮긴 것이 아니다(내용이 같으면 옮긴 것이다)
+    // 남은 P1/OP20과 P3/A2는 글까지 같지만 두 부품의 다른 파일은 하나도 맞지 않는다: 583차에는 이름이 바뀐 것으로 보았고, 598차부터 짓지 않고 까닭을 적는다
+    expect(await ask(old, now)).toEqual(['P2/OP10.nc + P2/OP20.nc = P2/ALL.nc']);
+    // 두 폴더가 양쪽에 다 있는데 이름만 같은 것은 옮긴 것이 아니다. 내용까지 같아도 598차부터 짓지 않고 까닭을 적는다(다른 부품의 공정을 베낀 것일 수 있다)
     const [far, near] = [program([[spots(8), 3]]), program([[spots(8), 6]])];
     const both = (more: Files, x: Files): Files => ({ 'P1/OP10.nc': program([[p, 5]]), 'P2/OP10.nc': program([[q, 7]]), ...more, ...x });
     expect(await ask(both({ 'P1/OP30.nc': far }, {}), both({ 'P2/OP30.nc': near }, {}))).toEqual(['P1/OP10.nc = P1/OP10.nc', 'P2/OP10.nc = P2/OP10.nc']);
-    expect(await ask(both({ 'P1/OP30.nc': far }, {}), both({ 'P2/OP30.nc': far }, {}))).toEqual(['P1/OP10.nc = P1/OP10.nc', 'P1/OP30.nc = P2/OP30.nc', 'P2/OP10.nc = P2/OP10.nc']);
+    expect(await ask(both({ 'P1/OP30.nc': far }, {}), both({ 'P2/OP30.nc': far }, {}))).toEqual(['P1/OP10.nc = P1/OP10.nc', 'P2/OP10.nc = P2/OP10.nc']);
   });
 
   it('무작위 폴더: 부품이 섞인 묶음이 없고, 앞뒤를 바꿔도 같다', async () => {
@@ -120,7 +120,8 @@ describe('다른 부품의 같은 좌표(589차)', () => {
     // 하나는 두 파일씩이 저마다 절반 넘게 같아 내용의 짝 둘로 남는다(586차의 규칙 — 내용으로 지은 짝은 풀지 않는다)
     expect({ mixed, turned, lost }).toEqual({ mixed: [], turned: [], lost: ['14: A002.nc + A012.nc = B002.nc + B012.nc'] });
     // 놓친 것은 모두 한 부품에서 고정 구멍을 두 번 넘게 도는 것(사본처럼 어느 것이 저쪽의 어느 것인지 모른다)
-    expect(seen).toEqual({ folders: 40, sets: 94, once: 98, right: 140, part: 21, missed: 51 });
+    // (598차: 이름이 다른 부품끼리 좌표 몇 개로 붙지 않아, 사본인 공정 하나만 빼고 이은 것이 둘 는다)
+    expect(seen).toEqual({ folders: 40, sets: 94, once: 98, right: 140, part: 23, missed: 51 });
   });
 
   it('공정이나 면의 이름으로 나눈 폴더는 부품의 폴더가 아니다', async () => {

@@ -201,6 +201,9 @@ async function start(name?: string, text?: string): Promise<NcViewerApp> {
   return app;
 }
 
+// jsdom에는 없다. 무엇을 보이게 했는지 적는다
+const scroll = (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+let shown: (string | null)[] = [];
 let touch = false;
 beforeAll(async () => {
   await import('../../src/app/panel-info');
@@ -211,6 +214,10 @@ beforeAll(async () => {
 beforeEach(() => {
   touch = false;
   asked = 0;
+  shown = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    shown.push(this.textContent);
+  };
   vi.stubGlobal('matchMedia', (q: string) => ({ media: q, matches: touch && q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal(
     'ResizeObserver',
@@ -229,6 +236,7 @@ afterEach(() => {
   for (const a of apps) a.abort();
   apps = [];
   delete (HTMLInputElement.prototype as Partial<HTMLInputElement>).webkitdirectory;
+  (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = scroll;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
@@ -515,6 +523,142 @@ describe('584차 짝 고치기', () => {
     press('고친 짝 모두 되돌리기');
     await until(() => status() === BASE);
     expect([fake.state.opened, button('고친 짝 모두 되돌리기'), rowsOf('짝이 없는 파일')]).toEqual([['gone.nc', 'fresh.nc'], undefined, ['바꾸기 전에만 gone.nc', '바뀐 뒤에만 fresh.nc']]);
+  });
+
+  // 598차: 이름과 내용이 어긋나 짓지 않은 짝. P1의 2차와 P2의 1차·2차를 다시 짰고, P9는 P2의 1차를 베낀 새 부품이다
+  const REV_A: Files = { 'P1_RevA/OP10.nc': prog(1, 10), 'P1_RevA/OP20.nc': prog(2, 20), 'P2_RevA/OP10.nc': prog(3, 30), 'P2_RevA/OP20.nc': prog(4, 40) };
+  const REV_B: Files = { 'Weeke/P1_RevB/OP10.nc': prog(1, 10), 'Weeke/P1_RevB/OP20.nc': prog(12, 220), 'Weeke/P2_RevB/OP10.nc': prog(13, 230), 'Weeke/P2_RevB/OP20.nc': prog(14, 240), 'Weeke/P9/OP10.nc': prog(3, 30) };
+  const UNSURE = '정하지 못한 짝';
+  const row = (start: string): HTMLButtonElement => [...body().querySelectorAll<HTMLButtonElement>('.warn-item')].find((b) => b.title.includes('짝 고치기') && b.textContent!.startsWith(start))!;
+  const picks = (): string[] => ['바꾸기 전 파일', '바뀐 뒤 파일'].map((l) => list(l)?.selectedOptions[0]?.textContent ?? '');
+
+  it('598차 정하지 못한 짝: 까닭을 적고, 누르면 「짝 고치기」에 두 파일을 골라 둔다. 이은 짝은 폴더를 다시 골라도 남고, CSV에도 까닭이 있다', async () => {
+    await start();
+    drop(entryOf('v1', treeOf(REV_A), 1000), entryOf('v2', treeOf(REV_B), 2000));
+    await until(() => status().includes(UNSURE));
+    const first = '다른 프로그램 0개 · 같은 프로그램 1개 · 옮기거나 이름이 바뀐 파일 1개 · 짝이 없는 파일 7개 · 정하지 못한 짝 3개 · 다른 파일로 옮긴 가공 1곳';
+    expect([status(), rowsOf(UNSURE)]).toEqual([
+      first,
+      [
+        'P1_RevA/OP20.nc → Weeke/P1_RevB/OP20.nc이름은 맞지만 같은 좌표 줄이 거의 없음',
+        'P2_RevA/OP10.nc → ?이름은 Weeke/P2_RevB/OP10.nc에 맞지만 내용은 Weeke/P9/OP10.nc에 더 가까움 · 내용이 같음',
+        'P2_RevA/OP20.nc → Weeke/P2_RevB/OP20.nc이름은 맞지만 같은 좌표 줄이 거의 없음',
+      ],
+    ]);
+    // 짝이 없는 파일의 묶음에는 까닭을 겹쳐 적지 않는다(옮겨 간 이동의 수만)
+    expect(rowsOf('짝이 없는 파일')!.map((t) => t.replace(/\s+/g, ' '))).toEqual([
+      '바꾸기 전에만 P1_RevA/OP20.nc, P2_RevA/OP10.nc, P2_RevA/OP20.nc',
+      'P2_RevA/OP10.nc 다른 파일로 옮겨 간 이동 4, 빠진 이동 0',
+      '바뀐 뒤에만 Weeke/P1_RevB/OP20.nc, Weeke/P2_RevB/OP10.nc, Weeke/P2_RevB/OP20.nc, Weeke/P9/OP10.nc',
+      'Weeke/P9/OP10.nc 다른 파일에서 옮겨 온 이동 4, 더해진 이동 0',
+    ]);
+    // 결과 CSV의 짝이 없는 파일 줄에는 파일마다
+    expect((await csv()).filter((l) => l.includes('에만'))).toEqual([
+      'P1_RevA/OP20.nc,,바꾸기 전에만,,Weeke/P1_RevB/OP20.nc — 이름은 맞지만 같은 좌표 줄이 거의 없음,',
+      'P2_RevA/OP10.nc,,바꾸기 전에만,,이름은 Weeke/P2_RevB/OP10.nc에 맞지만 내용은 Weeke/P9/OP10.nc에 더 가까움 · 내용이 같음 · 다른 파일로 옮겨 간 이동 4, 빠진 이동 0,',
+      'P2_RevA/OP20.nc,,바꾸기 전에만,,Weeke/P2_RevB/OP20.nc — 이름은 맞지만 같은 좌표 줄이 거의 없음,',
+      'Weeke/P1_RevB/OP20.nc,,바뀐 뒤에만,,P1_RevA/OP20.nc — 이름은 맞지만 같은 좌표 줄이 거의 없음,',
+      'Weeke/P2_RevB/OP10.nc,,바뀐 뒤에만,,P2_RevA/OP10.nc — 이름은 맞지만 같은 좌표 줄이 거의 없음,',
+      'Weeke/P2_RevB/OP20.nc,,바뀐 뒤에만,,P2_RevA/OP20.nc — 이름은 맞지만 같은 좌표 줄이 거의 없음,',
+      'Weeke/P9/OP10.nc,,바뀐 뒤에만,,P2_RevA/OP10.nc — 내용은 같지만 이름이 다른 부품임 · 다른 파일에서 옮겨 온 이동 4, 더해진 이동 0,',
+    ]);
+    // 누르면 골라 두고 「짝으로 잇기」에 초점이 간다. 차례에 더해 둔 파일은 되돌린다
+    pick('바꾸기 전 파일', 'P2_RevA/OP20.nc');
+    button('차례에 더하기')!.click();
+    row('P2_RevA/OP20.nc').click();
+    expect([picks(), document.activeElement!.textContent, shown, options('바꾸기 전 파일').length]).toEqual([['P2_RevA/OP20.nc', 'Weeke/P2_RevB/OP20.nc'], '짝으로 잇기', ['짝으로 잇기'], 3]);
+    fake.state.opened = [];
+    button('짝으로 잇기')!.click();
+    await until(() => status().includes('짝이 없는 파일 5개'));
+    expect([rowsOf('옮기거나 이름이 바뀐 파일')!.at(-1), rowsOf(UNSURE)!.length, rowsOf(UNSURE)!.some((t) => t.startsWith('P2_RevA/OP20.nc'))]).toEqual(['P2_RevA/OP20.nc → Weeke/P2_RevB/OP20.nc: 직접 이은 짝', 2, false]);
+    // 다른 부품을 더해 다시 골라도 이은 짝은 그대로고, 까닭은 새로 짝지은 것으로 적는다
+    choose('바뀐 뒤 폴더 고르기', picked('v3', { ...REV_B, 'Weeke/P3_RevB/OP10.nc': prog(20, 330) }));
+    await until(() => status().includes('짝이 없는 파일 6개'));
+    expect([rowsOf('옮기거나 이름이 바뀐 파일')!.at(-1), rowsOf(UNSURE)!.length]).toEqual(['P2_RevA/OP20.nc → Weeke/P2_RevB/OP20.nc: 직접 이은 짝', 2]);
+    // 끊으면 그 짝의 까닭도 다시 적지 않는다(아니라고 한 짝이다)
+    pick('지은 짝', 'P2_RevA/OP20.nc → Weeke/P2_RevB/OP20.nc');
+    press('짝 끊기');
+    await until(() => status().includes('짝이 없는 파일 8개'));
+    expect(rowsOf(UNSURE)!.some((t) => t.startsWith('P2_RevA/OP20.nc'))).toBe(false);
+    press('고친 짝 모두 되돌리기');
+    await until(() => status().includes('정하지 못한 짝 3개'));
+  });
+
+  it('598차 이름이 맞는 쌍 모두 잇기: 견주는 사이에 겹쳐 누르거나 줄을 눌러도 한 번씩만 잇고, 다른 폴더를 고르면 옛 목록이 남지 않는다', async () => {
+    await start();
+    drop(entryOf('v1', treeOf(REV_A), 1000), entryOf('v2', treeOf({ ...REV_B, 'Weeke/P9/OP10.nc': prog(9, 90) }), 2000));
+    await until(() => status().includes(UNSURE));
+    const all = button('이름이 맞는 3쌍 모두 잇기')!;
+    let go = (): void => {};
+    fake.state.hold = new Promise((ok) => (go = ok));
+    all.click();
+    all.click();
+    row('P1_RevA/OP20.nc').click();
+    expect(status()).toMatch(/^견주는 중/);
+    go();
+    fake.state.hold = null;
+    await until(() => status().startsWith('다른 프로그램 3개'));
+    expect([status(), rowsOf(UNSURE), button('이름이 맞는 3쌍 모두 잇기'), rowsOf('옮기거나 이름이 바뀐 파일')]).toEqual([
+      '다른 프로그램 3개 · 같은 프로그램 1개 · 옮기거나 이름이 바뀐 파일 4개 · 짝이 없는 파일 1개',
+      undefined,
+      undefined,
+      ['P1_RevA/OP10.nc → Weeke/P1_RevB/OP10.nc: 폴더가 바뀜 — 내용이 같음', ...['P1_RevA/OP20.nc → Weeke/P1_RevB/OP20.nc', 'P2_RevA/OP10.nc → Weeke/P2_RevB/OP10.nc', 'P2_RevA/OP20.nc → Weeke/P2_RevB/OP20.nc'].map((t) => `${t}: 직접 이은 짝`)],
+    ]);
+    expect((await csv()).filter((l) => l.includes('직접 이은 짝')).length).toBe(3);
+    // 다시 고르는 동안과 그 뒤: 옛 폴더의 까닭이 남지 않는다
+    press('고친 짝 모두 되돌리기');
+    await until(() => status().includes(UNSURE));
+    fake.state.hold = new Promise((ok) => (go = ok));
+    choose('바뀐 뒤 폴더 고르기', picked('v4', REV_A));
+    expect(rowsOf(UNSURE)).toBeUndefined();
+    go();
+    fake.state.hold = null;
+    await until(() => status() === '다른 프로그램 0개 · 같은 프로그램 4개');
+    expect(rowsOf(UNSURE)).toBeUndefined();
+  });
+
+  /**
+   * 모두 잇기를 누르고 다시 견주는 동안 바뀔 수 있는 것. 앞 결과의 버튼이 그대로 남아 있으므로, 기다리는 동안 누른 것과 다 끝난 뒤 누른 것의 끝이 같아야 한다
+   * | 바뀌는 것 | 하는 일 |
+   * |---|---|
+   * | 견주는 폴더 | 바뀐 뒤 폴더를 다시 고름 · 앞뒤 바꾸기 |
+   * | 사람이 고친 짝 | 지은 짝을 끊음 · 다른 까닭의 줄을 눌러 이음 · 고친 짝 모두 되돌리기 |
+   * | 언어 | 화면을 다시 그림(languagechange) |
+   */
+  it('598차 다시 견주는 동안 폴더·고친 짝·언어를 바꿔도 다 끝난 뒤 바꾼 것과 같다', async () => {
+    const acts: [string, () => void][] = [
+      ['폴더', () => choose('바뀐 뒤 폴더 고르기', picked('v5', { ...REV_B, 'Weeke/P2_RevB/OP20.nc': prog(4, 40), 'Weeke/P4/OP10.nc': prog(21, 350) }))],
+      ['앞뒤', () => button('앞뒤 바꾸기')!.click()],
+      ['끊기', () => (pick('지은 짝', 'P1_RevA/OP10.nc → Weeke/P1_RevB/OP10.nc'), press('짝 끊기'))],
+      ['줄', () => (row('P2_RevA/OP10.nc').click(), press('짝으로 잇기'))],
+      ['되돌리기', () => press('고친 짝 모두 되돌리기')],
+      ['언어', () => window.dispatchEvent(new Event('languagechange'))],
+    ];
+    const ends: Record<string, unknown[]> = {};
+    for (const [name, act] of acts)
+      for (const wait of [false, true]) {
+        await start();
+        drop(entryOf('v1', treeOf(REV_A), 1000), entryOf('v2', treeOf(REV_B), 2000));
+        await until(() => status().includes('정하지 못한 짝 3개'));
+        // 되돌릴 것이 있게 하나를 먼저 잇는다
+        row('P2_RevA/OP20.nc').click();
+        press('짝으로 잇기');
+        await until(() => status().includes('정하지 못한 짝 2개'));
+        let go = (): void => {};
+        if (wait) fake.state.hold = new Promise((ok) => (go = ok));
+        row('P1_RevA/OP20.nc').click();
+        press('짝으로 잇기');
+        if (wait) expect(status()).toMatch(/^견주는 중/);
+        else await until(() => status().includes('정하지 못한 짝 1개'));
+        act();
+        go();
+        fake.state.hold = null;
+        await until(() => body().querySelector('#cmp-batch') && /^다른 프로그램/.test(status()) && (name !== '폴더' || rowsOf('여러 프로그램 견주기')![1]!.endsWith('v5')) && (name !== '앞뒤' || rowsOf('여러 프로그램 견주기')![0]!.endsWith('v2')));
+        (ends[name] ??= []).push([status(), rowsOf(UNSURE), rowsOf('옮기거나 이름이 바뀐 파일'), rowsOf('짝이 없는 파일')]);
+      }
+    expect(Object.fromEntries(Object.entries(ends).map(([k, [, late]]) => [k, late]))).toEqual(Object.fromEntries(Object.entries(ends).map(([k, [plain]]) => [k, plain])));
+    // 저마다 다른 끝이다(누른 것이 듣지 않은 것이 아니다)
+    expect(new Set(Object.values(ends).map(([plain]) => JSON.stringify(plain))).size).toBe(acts.length);
   });
 
   it('부프로그램의 짝을 끊으면 그것을 부르는 줄도 다시 견준다', async () => {
