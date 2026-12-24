@@ -25,7 +25,11 @@ import type { SimBox } from '../sim/setup';
 import type { NcDoc } from './doc';
 import type { Mixed } from './filetext';
 import type { NcPayload } from './protocol';
-import type { How, Trial } from './turn-hint';
+import { seatsOf, shiftOf, turnedPose, type How } from './seats';
+import { CELLS, type Trial } from './turn-hint';
+import { affine, ZERO3 } from '../affine';
+import { gridFor } from '../sim/grid';
+import type { ShapeInput } from '../sim/shape';
 import type { StlLook } from '../sim/target';
 import { sourceLine } from '../text';
 import { flipped, goalSetup, poseOf, roughStock, tipped, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type Rough, type ShapeDoc, type ShapeOptions } from './shape-setup';
@@ -285,19 +289,15 @@ function centered(shift: readonly number[], { box, stock }: GoalSeat): number[] 
   const mid = (b: SimBox, a: number): number => (a < 2 ? (b.min[a]! + b.max[a]!) / 2 : b.max[2]);
   return shift.map((v, a) => Math.round((v + mid(stock!, a) - mid(box, a)) * 1e6) / 1e6);
 }
-/** 601차: 물림 s에서 목표 모양을 옮길 거리. lead · on = 연 문서와, 거기서 놓은 목표 모양과 소재 */
-function seated(s: Setup, own: GoalSeat, lead: NcPayload, { box, stock, given }: GoalSeat): number[] {
-  const { corner = false, raw = false } = s.how ?? {};
-  const [f, o] = [inches(lead) / inches(s.doc!.nc), originOf(lead)?.o ?? [0, 0, 0]];
-  const of = (b: SimBox, a: number): number => (a < 2 ? b.min : b.max)[a]!;
-  const to = corner ? s.shift.map((v, a) => v + (of(box, a) - o[a]!) * f - of(own.box, a)) : centered(s.shift, own);
-  // 부품 높이의 1/4보다 위에서만 깎으면 Z0은 부품을 올려 놓은 바닥이다(윗면이 Z0이면 덜 깎은 면만 0보다 조금 높다)
-  const low = s.doc!.nc!.cutBounds?.min[2] ?? 0;
-  if (s.how && !own.given && low > (own.box.max[2] - own.box.min[2]) / 4) to[2] = s.shift[2]! - own.box.min[2];
-  // 아랫면에 남긴 살만큼 내린다(구석의 높이에는 윗면에 남긴 살이 이미 들었다)
-  else if (raw && given) to[2] = to[2]! - (box.min[2] - stock!.min[2] - (corner ? stock!.max[2] - box.max[2] : 0)) * f;
-  return to.map((v) => Math.round(v * 1e6) / 1e6);
+/** 601차: 물림 s에서 목표 모양을 옮길 거리. lead = 연 문서, front = 거기서 놓은 목표 모양과 소재 */
+function seated(s: Setup, own: GoalSeat, lead: NcPayload, at: LeadSeat, front: GoalSeat): number[] {
+  const f = inches(lead) / inches(s.doc!.nc);
+  const to = s.how ? shiftOf(frontOf(lead, at, front), s.pose, s.how).map((v) => v * f) : [NaN];
+  // 소재로 잡은 원점인데 그사이 소재를 지웠으면 모른다
+  return to.some(Number.isNaN) ? centered(s.shift, own) : to.map((v) => Math.round(v * 1e6) / 1e6);
 }
+/** 602차: 연 문서에 놓인 것(seats.ts) */
+const frontOf = (nc: NcPayload, { pose, shift }: LeadSeat, { box, stock, given }: GoalSeat): Parameters<typeof shiftOf>[0] => ({ pose, shift, box, stock, given, zero: originOf(nc)?.o ?? ZERO3 });
 
 /** 물림마다 목표 모양을 놓고 견줄 준비를 한다. 방향을 바꿨거나 새로 더한 것(fresh)은 소재 윗면 가운데에 놓고 그 값을 적는다. first = 연 문서를 나눴으면 첫 토막 */
 export function seatAll(d: ShapeDoc, first: ShapeDoc | null, turns: Turns, at: LeadSeat, look: StlLook, o: ShapeOptions): GoalReady {
@@ -306,8 +306,12 @@ export function seatAll(d: ShapeDoc, first: ShapeDoc | null, turns: Turns, at: L
   const lead = at.fresh && ready.stock;
   const read = turns.filter((s): s is Setup => !!s?.doc);
   const loose = read.flatMap((s, k) => ((g) => (s.fresh && s.like === undefined && g?.stock ? [[s, seatOf(turns, s, ready.more!)] as const] : []))(ready.more?.[k]));
+  const was = at.shift;
   if (lead) [at.shift, at.fresh] = [centered(at.shift, ready), false];
-  for (const [s, g] of loose) [s.shift, s.fresh] = [seated(s, g, d.nc!, ready), false];
+  /** 연 문서에서 목표 모양을 옮긴 만큼 그 상자도 */
+  const by = (v: number, a: number): number => v + at.shift[a]! - was[a]!;
+  const front = lead ? { ...ready, box: { min: ready.box.min.map(by), max: ready.box.max.map(by) } as SimBox } : ready;
+  for (const [s, g] of loose) [s.shift, s.fresh] = [seated(s, g, d.nc!, at, front), false];
   return lead || loose.length ? setup() : ready;
 }
 
@@ -321,16 +325,27 @@ export function cutTurns(nc: NcPayload, at: readonly SplitRow[], how: How, lead:
   }
   alternate(turns, lead);
   const [, low] = turns;
-  if (low && how.turn) [low.pose, low.follow] = [{ ...low.pose, turn: (low.pose.turn + how.turn) % 4 }, false];
+  if (low && how.turn) [low.pose, low.follow] = [turnedPose(lead.pose, how.turn), false];
   if (low) low.how = how;
   return turns;
 }
 
+/** 602차: 연 문서를 자리들(rows)에서 토막 내, 뒤집은 부품이 놓였을 만한 자리들에 대어 볼 것과 그 놓는 법들. 기울인 면이 있으면 토막마다 고르는 면이 다를 수 있어 null */
+export function trySeats(nc: NcPayload, rows: readonly SplitRow[], g: GoalReady, seat: LeadSeat): { input: ShapeInput; hows: How[] } | null {
+  if (nc.faces || !('input' in g.ready)) return null;
+  const list = seatsOf(frontOf(nc, seat, g));
+  const who = rows.map((r) => r.move);
+  // 소재를 모르면 그 윗면이 원점일 수 있다. 앞쪽과 같은 높이에 놓은 것과 부품의 윗면에서 내려 본다. 드문 자리(변의 가운데)까지 내려 보면 우연히 맞는 것이 는다
+  const slide = g.given ? [] : list.flatMap(({ how: { at: [x, y, z] } }, i) => ((z[0] === 'lead' || z[0] === 'part') && z[1] && (x[1] === 0.5) === (y[1] === 0.5) ? [i + 1] : []));
+  const seats = { slide, zero: [0, ...who].map((m) => originOf(nc, m)?.o ?? ZERO3), to: [affine([1, 0, 0, 0, 1, 0, 0, 0, 1], ZERO3), ...list.map((x) => x.to)] };
+  return { input: { ...g.ready.input, spec: gridFor(g.box, CELLS), who, seats }, hows: [...list, ...slide.map((i) => list[i - 1]!)].map((x) => x.how) };
+}
+
 /**
- * 601차: 그렇게 나눴을 때 첫 자리 뒤의 물림들만 이동 to 앞까지 깎아 볼 것과, 셈의 쪽마다 문서에서의 첫 이동. 나눌 수 없거나 견줄 수 없으면 null.
+ * 601차: 그렇게 나눴을 때 첫 자리 뒤의 물림들만 깎아 볼 것. 나눌 수 없거나 견줄 수 없으면 null.
  * 첫 토막이 파먹은 것은 이미 견준 답에 있고, 토막이 파먹는 부피는 다른 토막과 상관없다. 놓는 자리는 모두 넣고 정한다
  */
-export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, to: number, seat: LeadSeat, look: StlLook, o: ShapeOptions): Trial | null {
+export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, seat: LeadSeat, look: StlLook, o: ShapeOptions): Trial | null {
   // 기울인 면이 있으면 토막마다 고르는 면이 다를 수 있다
   if (d.nc!.faces) return null;
   const on = { ...seat, shift: [...seat.shift], fresh: seat.fresh || seat.auto };
@@ -342,14 +357,8 @@ export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, to: numb
   const of = ready.setups?.map((x) => x.of) ?? [0, 1];
   const [low] = more;
   const { input } = ready;
-  const from: number[] = [];
-  const sides = input.sides.flatMap((s, k) => {
-    const start = of[k] ? more[of[k]! - 1]!.split!.move : Infinity;
-    if (start >= to) return [];
-    from.push(start);
-    return [{ ...s, moves: { ...s.moves, count: Math.min(s.moves.count, to - start) } }];
-  });
-  return { input: { ...input, sides, who: [] }, from, seat: [low!.pose.up, low!.pose.turn, ...low!.shift.map((v) => Math.round(v * 1e3))].join() };
+  const sides = input.sides.filter((_, k) => of[k]);
+  return { input: { ...input, sides }, seat: [low!.pose.up, low!.pose.turn, ...low!.shift.map((v) => Math.round(v * 1e3))].join() };
 }
 
 /** 601차: 연 문서의 이동 from부터 to 앞까지에 소재(정했거나 적은 것, 모르면 목표 모양의 둘레)를 깎을 만한 것이 하나도 없나(이동마다 담는 상자로 — 닿을 수도 있으면 닿은 것으로 본다. 목표 모양의 둘레는 날의 반지름만큼 더 떨어져야 한다: 외곽은 둘레를 스쳐 지난다) */

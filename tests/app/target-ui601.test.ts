@@ -308,7 +308,8 @@ describe('601차 나누기로 데려가기', () => {
     const told: unknown[] = [];
     const forms: [string, string, number][] = [
       ['멈춤이 없음', heid(TOP, cut(2, -3.4, -5, 10, 65, 10)), 1],
-      ['파먹지 않음', heid(ROUGH, 'STOP M5 ; CHIPS\n', TOP), 1],
+      // 602차: 파먹지 않아도 뒤집은 자리에 한 번 대어 본다. 깎아 보지는 않는다
+      ['파먹지 않음', heid(ROUGH, 'STOP M5 ; CHIPS\n', TOP), 2],
       ['칩을 치운 뒤 정말로 파먹음', heid(ROUGH, 'STOP M5 ; CHIPS\n', cut(2, -3.4, -5, 10, 65, 10)), 5],
     ];
     for (const [name, text, most] of forms) {
@@ -344,12 +345,14 @@ describe('601차 나누기로 데려가기', () => {
       return w;
     };
     const w = await next();
-    expect([says(), hint(), w.input!.flip]).toEqual(['이 파일 안에서 물림이 바뀌었는지 보는 중…', null, true]);
+    expect([says(), hint(), !!w.input!.seats]).toEqual(['이 파일 안에서 물림이 바뀌었는지 보는 중…', null, true]);
     set(pickOf('stl-tol'), '0.2');
     expect(w.dead).toBe(true);
-    // 워커가 실패를 알리거나 멈춰도 앞의 답은 맞다
+    // 워커가 실패를 알리거나 멈춰도 앞의 답은 맞다(602차: 자리에 대어 보다가, 그 자리에서 깎아 보다가)
     for (const how of ['알림', '멈춤']) {
-      const again = await next();
+      let again = await next();
+      if (how === '멈춤') again = await next();
+      expect(!!again.input!.seats).toBe(how === '알림');
       if (how === '알림') again.onmessage!({ data: { type: 'failed', why: '메모리가 모자랍니다' } });
       else again.onerror!(new Event('error', { cancelable: true }));
       expect(await until(ready)).toBe(true);

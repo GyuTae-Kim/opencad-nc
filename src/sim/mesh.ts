@@ -82,6 +82,8 @@ export interface TileArrays {
 export interface PlainArrays {
   positions: Float32Array;
   colors: Float32Array;
+  /** 602차: 꼭짓점의 법선(없거나 셋 다 0이면 면 법선) */
+  normals?: Float32Array;
   indices: Uint32Array;
 }
 
@@ -148,9 +150,9 @@ function colorAt(out: Float32Array, o: number, z: number, mark: number, top: num
   out[o + 3] = 1;
 }
 
-/** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다. 590차: 칠한 곳은 뚫렸어도 바닥에 색을 보인다 */
+/** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다. 590차: 칠한 곳은 뚫렸어도 바닥에 색을 보인다(MARK_HOLE도 적었으면 벽만 칠하고 바닥은 그리지 않는다 — 602차) */
 function throughAt(g: HeightGrid, k: number, bz: number): boolean {
-  return (g.h[k]! <= bz || (g.mark[k]! & MARK_HOLE) > 0) && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS));
+  return (g.mark[k]! & MARK_HOLE) > 0 || (g.h[k]! <= bz && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS)));
 }
 
 /**
@@ -219,8 +221,8 @@ function tileUntouched(g: HeightGrid, i0: number, i1: number, j0: number, j1: nu
   return true;
 }
 
-/** 조각 (tx, ty)의 그물 배열 */
-export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonly number[], mode: SimColorMode, slope = WALL_SLOPE): TileArrays {
+/** 조각 (tx, ty)의 그물 배열(full = 깎이지 않은 조각도 마디마다 — 602차: 자를 것) */
+export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonly number[], mode: SimColorMode, slope = WALL_SLOPE, full = false): TileArrays {
   const s = g.spec;
   const T = g.tile;
   const i0 = tx * T;
@@ -233,7 +235,7 @@ export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonl
   const range = Math.max(1e-9, s.top - s.bottom);
   const cols = i1 - i0 + 1;
   const rows = j1 - j0 + 1;
-  if (tileUntouched(g, i0, i1, j0, j1)) {
+  if (!full && tileUntouched(g, i0, i1, j0, j1)) {
     // 가운데 점 + 가장자리 마디 고리(반시계) — 이웃 조각·옆면과 같은 마디를 써서 T자 이음매 틈이 생기지 않게
     const ring = 2 * (cols - 1) + 2 * (rows - 1);
     const positions = new Float32Array((ring + 1) * 3);

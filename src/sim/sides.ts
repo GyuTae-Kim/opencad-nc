@@ -19,8 +19,9 @@
  *
  * 일의 크기: 축마다 flip.ts의 셈 한 번(많아야 셋) + 남은 살의 토막 수 × 토막의 칸 수의 1/16(벽 곁만 한 칸씩 — leap) + 다시 깎는 점(토막마다 셋까지)마다 가까운 이동의 수. 옆 물림이 닿지 않은 세로 토막은 다시 보지 않는다(sweep).
  */
+import { carvedMesh } from './carved';
 import { framesOf, judge, prepare, type Axis, type Bars, type Cross, type Pair } from './flip';
-import { MARK_HOLE, type GridSpec, type HeightGrid } from './grid';
+import type { GridSpec, HeightGrid } from './grid';
 import { gridOrigin } from './mesh';
 import { Points, Spread, bySize, credit, cutter, emptyPlace, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { clipSpots, paintOf, turnOf, type Spot } from './side-paint';
@@ -117,7 +118,6 @@ export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, Sh
   const out = [];
   for (const a of axes) out.push(yield* part(a, judge(pairs.get(a)!, x)));
   const [top, under] = out[out.length - 1]!.grids as [HeightGrid, HeightGrid];
-  x.shave(top, under);
   const hidden = input.goal!.whole ? yield* x.unseen() : undefined;
   const spots = new Map<ShapePlace, number[][]>();
   for (const [i, a] of axes.entries()) if (out[i]!.spots.length) yield* facesOf(pairs.get(a)!, out[i]!.spots, spots);
@@ -131,6 +131,7 @@ export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, Sh
   return {
     grid: top,
     under,
+    mesh: carvedMesh(pairs, gridOrigin(top)),
     ...(spots.size ? { paint: paintOf(pairs.get(2)!.views[0].goal, gridOrigin(top), places, spots) } : {}),
     result: { places, more: sum((r) => r.more), less: sum((r) => r.less), identical: false, rapid, nodes: sum((r) => r.nodes), probes: sum((r) => r.probes), rest, ...(held ? { held } : {}), ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) },
   };
@@ -616,29 +617,6 @@ class Crossing implements Cross {
       });
       yield* credit(p.turns, seen, ([0, 1] as const).map((s) => ({ spec: p.views[s].spec, list: p.lists[s], z: seen.map((g) => (s ? -g.at[2] : g.at[2])), has: () => true })), this.tol);
       seen.forEach((g, k) => g.by && (lone[k]!.by = g.by));
-    }
-  }
-
-  /** 그림: 옆 물림이 위나 아래에서부터 비운 만큼 윗면과 아랫면을 깎는다(마디의 높이로 — 셈에는 쓰지 않는다) */
-  shave(top: HeightGrid, under: HeightGrid): void {
-    const { spec } = this.z;
-    const stride = this.stride(2);
-    const gone = (x: number, y: number, z: number): boolean => {
-      this.near([x, y, z], 2);
-      return this.ways.some(({ a, s, i }) => a !== 2 && (s ? -[x, y, z][a]! : [x, y, z][a]!) > this.hs[i]!);
-    };
-    for (let k = 0; k < top.h.length; k++) {
-      const [x, y] = [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy];
-      let [z0, z1] = [-under.h[k]!, top.h[k]!];
-      if (z1 <= z0 || !this.touched(x, y)) continue;
-      while (z1 > z0 && gone(x, y, Math.max(z0, z1 - stride / 2))) z1 -= stride;
-      while (z0 < z1 && gone(x, y, Math.min(z1, z0 + stride / 2))) z0 += stride;
-      if (z1 > z0) {
-        [top.h[k], under.h[k]] = [z1, -z0];
-        continue;
-      }
-      [top.h[k], under.h[k]] = [spec.bottom, -spec.top];
-      top.mark[k] = under.mark[k] = MARK_HOLE;
     }
   }
 

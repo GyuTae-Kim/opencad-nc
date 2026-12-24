@@ -254,7 +254,7 @@ export class ShapeView {
     return [
       ...m.tiles.map((t) => ({ ...base, id: `shape-${t.tx}-${t.ty}`, positions: t.positions, colors: t.colors, ...(t.normals ? { normals: t.normals } : {}), indices: t.indices ?? shared(t.cols, t.rows, t.flat) })),
       ...(m.under ?? []).map((t) => ({ ...base, id: `shape-under-${t.tx}-${t.ty}`, positions: turned(t.positions), colors: t.colors, ...(t.normals ? { normals: turned(t.normals) } : {}), indices: t.indices?.slice().reverse() ?? shared(t.cols, t.rows, t.flat, true) })),
-      ...m.rest.map((a, i) => ({ ...base, id: `shape-rest-${i}`, positions: a.positions, colors: a.colors, indices: a.indices })),
+      ...m.rest.map((a, i) => ({ ...base, id: `shape-rest-${i}`, positions: a.positions, colors: a.colors, ...(a.normals ? { normals: a.normals } : {}), indices: a.indices })),
     ];
   }
 
@@ -306,21 +306,21 @@ export class ShapeView {
       const [x, y, z] = across(g.across ?? 2, q);
       return x >= g.min[0] - dx && x <= g.max[0] + dx && y >= g.min[1] - dy && y <= g.max[1] + dy && (g.across === undefined || (z >= Math.min(g.at[2], g.at[3]) - dx && z <= Math.max(g.at[2], g.at[3]) + dx));
     };
-    // 겹치면 누른 쪽의 것, 그 가운데 가장 작은 것
+    // 겹치면 누른 쪽의 것, 그 가운데 가장 작은 것. 602차: 옆면이나 옆에서 판 데를 눌렀고 깊이까지 맞으면 옆의 것이 먼저다
     const far = p.id.startsWith('shape-under-') ? 0 : 1;
-    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]) + (g.across !== undefined ? 2e12 : g.side === far ? 1e12 : 0);
+    const area = (g: ShapePlace): number => (g.max[0] - g.min[0]) * (g.max[1] - g.min[1]) + (g.across !== undefined ? (p.id.startsWith('shape-rest-') ? -2e12 : 2e12) : g.side === far ? 1e12 : 0);
     let k = -1;
     result.places.forEach((g, i) => {
       if (inside(g) && (k < 0 || area(g) < area(result.places[k]!))) k = i;
     });
-    if (k >= 0) this.go(k, false);
+    if (k >= 0) this.go(k, false, false);
     return true;
   }
 
-  /** 자리 k로: 칠하고, 둘레 상자를 그리고, 카메라를 옮긴다 */
-  go(k: number, fly = true): void {
+  /** 자리 k로: 칠하고, 둘레 상자를 그리고, 카메라를 옮긴다. goal = 옆의 자리면 목표 모양에(깎은 소재에서 눌렀으면 보던 그림 그대로) */
+  go(k: number, fly = true, goal = true): void {
     const g = this.result!.places[k]!;
-    this.setPaint(true, g.across !== undefined && !!this.goal);
+    this.setPaint(true, goal && g.across !== undefined && !!this.goal);
     this.at = k;
     const { dx, dy } = specOf(this.ready!, g);
     const [z0, z1] = [Math.min(g.at[2], g.at[3]), Math.max(g.at[2], g.at[3])];

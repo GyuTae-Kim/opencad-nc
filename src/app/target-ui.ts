@@ -11,8 +11,8 @@
  *   파먹지 않는 것만으로는 모른다: 뒤집은 물림의 원점이 다른 구석이면 그대로 깎는 길은 허공을 지나고, 뒤쪽이 파먹은 진짜 답을 가린다
  * - 597차: 물림이 셋 이상이거나 같은 쪽을 여러 파일로 나눴으면 「물림을 차례로 늘어놓기」로 목록을 펴고(setups.ts), 자리마다 어느 물림의 몇째 줄인지 적는다. 펴지 않으면 화면과 답이 전과 같다.
  *   줄로 가는 단추는 연 문서를 깎는 물림에만 있다 — 다른 파일이면 파일 이름 · 줄 번호 · 그 줄의 글을 적는다. 뒤집지 않은 자리인지의 판정(596차)은 펴지 않았을 때만 한다(쪽을 스스로 고른다)
- * - 599차: 옆에서 깎는 물림도 목록에 넣는다(셈 src/sim/sides.ts). 옆의 자리는 그 물림의 좌표로 적는다. 600차: 높이 지도에는 칠할 데가 없어 목표 모양에 칠해 보인다
- * - 601차: 나누지 않고 견준 답이 파먹었고 물림이 바뀐 것으로 보이는 자리가 있으면(turn-hint.ts), 답을 붙들고 깎아 본 뒤 답 위에 그렇게 적고 누르면 거기서 나눈다. 더한 파일도 그 안의 자리에서 나눈다(setups.ts sourceOf)
+ * - 599차: 옆에서 깎는 물림도 목록에 넣는다(셈 src/sim/sides.ts). 옆의 자리는 그 물림의 좌표로 적는다. 600차: 누르면 목표 모양에 칠해 보인다. 602차: 깎은 소재의 그림에도 옆에서 판 홈과 구멍이 있고 같은 자리를 칠한다(src/sim/carved.ts)
+ * - 601차: 나누지 않고 견준 답이 파먹었고 물림이 바뀐 것으로 보이는 자리가 있으면(turn-hint.ts), 답을 붙들고 부품이 놓였을 만한 자리들에 대어 보고(602차, seats.ts) 맞는 몇 곳만 깎아 본 뒤 답 위에 그렇게 적고 누르면 거기서 나눈다. 더한 파일도 그 안의 자리에서 나눈다(setups.ts sourceOf)
  * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
@@ -46,7 +46,7 @@ import { sourceLine } from '../text';
 import { blankComments } from '../sim/setup';
 import { errorParts, type NcOpenOptions, type NcPayload } from './protocol';
 import { settingsOpenOptions } from './settings';
-import { alternate, canSwap, carve, cutOn, cutTurns, inAir, inOrder, joinWay, joinedTo, newSetup, placeOf, placed, refit, release, sameWay, seatAll, settleIn, sourceOf, takePlace, tryCuts, turnedFrom, type CutAt, type Lead, type LeadSeat, type Setup } from './setups';
+import { alternate, canSwap, carve, cutOn, cutTurns, inAir, inOrder, joinWay, joinedTo, newSetup, placeOf, placed, refit, release, sameWay, seatAll, settleIn, sourceOf, takePlace, tryCuts, trySeats, turnedFrom, type CutAt, type Lead, type LeadSeat, type Setup } from './setups';
 import { UNIT_NAMES, UPS, flipped, goalSetup, goalTurns, setupName, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
 import { ShapeView, about, type ShapeHooks } from './shape-ui';
 import { hasCuts, lowerOf, splitFind, splitLine, splitMove, splitRows, splitTrial, type SplitRow } from './split';
@@ -293,8 +293,7 @@ class TargetShape extends ShapeView {
       places.some((g) => g.tab) ? h('p', { class: 'hint' }, '탭(브리지)으로 보이는 곳은 모양만 보고 고른 것입니다. 홈을 가로질러 좁게 덜 깎은 곳도 모양이 같으면 여기에 듭니다.') : null,
       places.length ? h('p', { class: 'hint' }, '줄마다 Z는 깎은 높이 → 목표 모양의 높이입니다. 안쪽 모서리에는 공구 반지름만큼 살이 남습니다.') : null,
       setups && places.length ? h('p', { class: 'hint' }, input.across ? '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고, 화살표(→)는 그 살의 한쪽 끝 → 다른 쪽 끝입니다.' : '줄마다 X · Y · Z는 그 줄에 적은 물림의 좌표입니다. 뚫을 곳에 남은 살은 연 문서의 좌표이고 그 Z는 살의 윗면 → 아랫면입니다.') : null,
-      input.across ? h('p', { class: 'hint' }, '3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.') : null,
-      places.some((g) => g.across !== undefined) ? h('p', { class: 'hint' }, '옆에서 본 차이는 깎은 소재가 아니라 목표 모양에 칠합니다. 그 줄을 누르면 목표 모양을 그 옆에서 봅니다. 목표 모양이 없는 자리에 남은 살은 덩어리로 보입니다.') : null,
+      places.some((g) => g.across !== undefined) ? h('p', { class: 'hint' }, '옆에서 본 차이의 줄을 누르면 목표 모양을 그 옆에서 보고 그 자리를 칠합니다. 목표 모양이 없는 자리에 남은 살은 덩어리로 보입니다. 「깎은 소재에 칠하기」를 켜면 옆에서 판 홈과 구멍까지 깎고 남은 소재에서 같은 자리를 봅니다.') : null,
       setups && places.length ? h('p', { class: 'hint' }, '파먹은 곳에는 그곳을 깎은 물림과 줄을, 남은 살에는 그 면을 마지막으로 깎았거나 바로 옆을 지난 물림과 줄을 적었습니다.') : null,
       !setups && flip && places.length ? h('p', { class: 'hint' }, '아래쪽에 남은 살과 아래에서 파먹은 곳의 X · Y · Z는 아래에서 깎는 프로그램의 좌표입니다. 뚫을 곳에 남은 살의 Z는 그 살의 윗면 → 아랫면입니다.') : null,
       h('p', { class: 'hint' }, input.across ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 물림마다 깎는 쪽에서 보이는 면만 견줍니다.` : flip ? `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위와 아래에서 보이는 면만 견줍니다.` : `깎인 면이 목표 모양에서 ${tol} 넘게 떨어진 곳만 다르다고 봅니다. 벽과 모서리는 칸(${cell})보다 촘촘히 봅니다. 위에서 보이는 면만 견줍니다.`),
@@ -418,8 +417,8 @@ class TargetView {
             // 기울인 면의 이동은 화면의 좌표라 고른 면의 소재와 견줄 수 없다
             air: d.nc!.faces ? () => false : inAir(d.nc!, this.ready!),
             given: this.ready!.given,
-            size: this.ready!.box.max.reduce((n, v, a) => n * (v - this.ready!.box.min[a]!), 1),
-            plan: (rows, how, to) => tryCuts(d, rows, how, to, this.on, look, { ...o, cells: CELLS }),
+            seats: (rows) => trySeats(d.nc!, rows, this.ready!, this.on),
+            plan: (rows, how) => tryCuts(d, rows, how, this.on, look, { ...o, cells: CELLS }),
           });
       },
       () => this.rowsOf(null).flatMap((r) => (r.move < 0 ? [] : [r.move])),
@@ -1023,13 +1022,16 @@ class TargetView {
         { class: 'hint' },
         x.why === 'seen'
           ? '이 파일 안에서 공작물을 뒤집어 다시 물린 것으로 보입니다. 아래 자리에서 나눠 저마다 앞부분의 반대쪽에서 깎은 것으로 보면 파먹은 곳이 없어지거나 크게 줄어듭니다.'
-          : x.why === 'idle'
+          : x.why === 'fits'
+            ? '이 파일 안에서 공작물을 뒤집어 다시 물린 것으로 보입니다. 아래 자리에서 나눠 저마다 앞부분의 반대쪽에서 깎은 것으로 보면 날이 목표 모양의 면을 따라 지나갑니다.'
+            : x.why === 'idle'
             ? '아래 자리 뒤의 이동은 이 부품에서 깎아 내는 것이 없습니다. 거기서 공작물을 뒤집어 물렸으면 나눠 함께 견주십시오.'
             : '이 프로그램이 끝난 뒤에 다른 프로그램이 더 적혀 있고, 견준 결과에는 들지 않았습니다. 공작물을 뒤집어 물려 이어 깎는 프로그램이면 거기서 나눠 함께 견주십시오.',
       ),
       h('ul', { class: 'warn-list', 'aria-label': '물림이 바뀐 것으로 보이는 자리' }, ...x.at.map((r) => h('li', {}, apart(this.spotText(r), 'msg')))),
       h('div', { class: 'share-actions' }, b),
-      x.why === 'next' ? null : h('p', { class: 'hint' }, x.how.turn ? '뒤집은 물림에서는 Y축을 축으로 뒤집은 것으로 보고(180° 돌림) 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.' : '뒤집은 물림에서는 X축을 축으로 뒤집은 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.'),
+      x.why === 'next' ? null : h('p', { class: 'hint' }, x.how.turn % 2 ? `뒤집은 물림에서는 X축을 축으로 뒤집고 위에서 보아 반시계 방향으로 ${fmtInt(x.how.turn * 90)}° 돌린 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.` : x.how.turn ? '뒤집은 물림에서는 Y축을 축으로 뒤집은 것으로 보고(180° 돌림) 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.' : '뒤집은 물림에서는 X축을 축으로 뒤집은 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.'),
+      x.how.drop ? h('p', { class: 'hint' }, `뒤집은 물림의 원점은 적혀 있지 않은 소재의 윗면이고, 부품의 윗면은 그보다 ${fmtNum(x.how.drop)} ${unitLabel(this.units)} 낮다고 봅니다.`) : null,
     );
   }
 
