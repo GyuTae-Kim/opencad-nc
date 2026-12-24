@@ -274,7 +274,8 @@ afterEach(() => {
 // 589차: 짝이 없는 파일을 하나씩 읽음(compare-set.ts stray 3 → 4 — 파일마다, 읽고 난 뒤에도 alive로 견줌)
 // 590차: 깎은 모양 견주기(shape-ui.ts begin과 준비 앞의 쉼 — 깨어난 뒤 run, 워커의 답은 지금 워커인지 견줌 — GUARDS)
 // 591차: 목표 모양 조각 받기 then(panel-info.ts 2 → 3 — 받는 사이 다른 문서를 열었으면 compare-frame.ts begin이 버림). 목표 모양의 start(target-ui.ts)는 begin을 부르기만 해 깨어난 뒤 할 일이 없다
-const SITES: Record<string, number> = { 'target-ui.ts': 1, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 50, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+// 595차: 놓은 목표 모양 파일(app.ts 50 → 51 — 정보 탭 조각을 받은 뒤 startTarget. 받는 사이 다른 문서를 열었으면 패널도 열지 않음 — GUARDS 「this.doc !== d」 3 → 4)
+const SITES: Record<string, number> = { 'target-ui.ts': 1, 'folder.ts': 1, 'shape-ui.ts': 3, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -288,7 +289,7 @@ const GUARDS: [string, string, number][] = [
   // 364차: 탭 복귀 다시 읽기(reloadRecent)도 그사이 그린 목록이 있으면 버린다 1 → 2
   ['app.ts', 'seq !== this.recentSeq', 2],
   // 350차: PNG 저장도 그림을 기다린 뒤 떠난 문서면 버린다(성공·실패 길 둘 — 다시 읽기 하나와 셋)
-  ['app.ts', 'this.doc !== d', 3],
+  ['app.ts', 'this.doc !== d', 4],
   // 335차: openBuffer도 앞 주소 받기를 끊는다(덮개 밖 다른 파일 열기 — cancelLoad와 둘)
   ['app.ts', 'this.fetchAbort?.abort()', 2],
   ['app.ts', 'this.pngBusy) return', 1],

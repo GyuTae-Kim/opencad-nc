@@ -79,7 +79,7 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/scene.ts', ['edgeBandSegments'], PUBLIC],
   // slLoopDist는 353차부터 gcode.ts G150 거친 깎기 길(윤곽 위 판정)이, slStartNear는 354차부터 G150 K 안쪽 거친 윤곽의 시작 자리가 쓴다
   ['src/view/vlist.ts', ['ListWindow', 'LIST_MAX_PX', 'scrollTopForTop', 'VirtualListOptions'], PUBLIC],
-  ['src/xml.ts', ['XmlProblem', 'XmlParseOptions', 'decodeXmlEntities'], PUBLIC],
+  ['src/xml.ts', ['XmlProblem', 'XmlParseOptions'], PUBLIC],
   ['src/app/aim.ts', ['AimOptions'], TYPE],
   ['src/app/app.ts', ['AppState', 'OpencadAppApi', 'NcViewerAppOptions'], TYPE],
   ['src/app/app.ts', ['matchesFocusVisible'], LOCAL_FN],

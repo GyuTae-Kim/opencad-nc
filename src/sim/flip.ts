@@ -25,7 +25,7 @@
  */
 import { LEFT, ON, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, R2X, R2Y, Spread, bandCutter, cutter, emptyPlace, goalAt, goalBands, once, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import { DENSE, Points, R2X, R2Y, Spread, bandCutter, bySize, closer, cutter, emptyPlace, farFrom, goalAt, goalBands, rapidOf, runner, walk, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { midPoints, pointHeights, pointVoids, ringOf, type Goal, type Stl } from './target';
 
 /** 다른 것의 갈래(비트): 위쪽 · 아래쪽 · 뚫을 곳에 남은 살, 위에서 · 아래에서 파먹은 곳 */
@@ -139,7 +139,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   const cells = new Uint8Array(cx * cy);
   /** 칸마다: 1 = 목표가 있는 자리가 있다, 2 = 세로 벽이 가깝다 */
   const part = new Uint8Array(cx * cy);
-  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy)));
+  const cellAt = (x: number, y: number): number => Math.max(0, Math.min(cx - 1, Math.floor((x - spec.x0) / spec.dx + 1e-6))) + cx * Math.max(0, Math.min(cy - 1, Math.floor((y - spec.y0) / spec.dy + 1e-6)));
   const around = (i: number, j: number, to: (c: number) => void): void => {
     for (let y = Math.max(0, j - 1); y <= Math.min(cy - 1, j); y++) for (let x = Math.max(0, i - 1); x <= Math.min(cx - 1, i); x++) to(y * cx + x);
   };
@@ -180,16 +180,16 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   let split: Split | null = null;
   const owner = (kind: number, c: number, x: number, y: number, firm: boolean): (typeof places)[0] | undefined => places[(split && 1 << kind === THROUGH ? split.at(c, x, y, false, firm) : label[kind]![c]!) - 1];
   /** 다른 자리를 갈래마다 모두 */
-  const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall: boolean) => void): void => {
-    const all = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall: boolean): void => {
+  const eachSpot = (run: (p: (typeof places)[0], x: number, y: number, depth: number, thin: boolean, wall?: boolean) => void): void => {
+    const all = (v: number, c: number, x: number, y: number, h: readonly Float32Array[], g: readonly Float32Array[], k: number, thin: boolean, wall?: boolean): void => {
       for (let kind = 0; v >> kind; kind++) {
         const p = (v >> kind) & 1 ? owner(kind, c, x, y, true) : undefined;
         if (p) run(p, x, y, depthOf(kind, h, g, k), thin, wall);
       }
     };
     for (let j = 0, k = 0; j < spec.ny; j++)
-      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) all(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false, false);
-    for (let k = 0; k < n; k++) if (pointKinds[k]) all(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!] ?? false);
+      for (let i = 0; i < spec.nx; i++, k++) if (nodeKinds[k]) all(nodeKinds[k]!, Math.min(i, cx - 1) + cx * Math.min(j, cy - 1), spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, at, want2, k, false);
+    for (let k = 0; k < n; k++) if (pointKinds[k]) all(pointKinds[k]!, cellAt(pts.x[k]!, pts.y[k]!), pts.x[k]!, pts.y[k]!, zs, zg, k, true, walls[pts.order[k]!]);
   };
   eachSpot((p, _x, _y, _depth, _thin, wall) => {
     if (wall) p.edge = false;
@@ -220,10 +220,10 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
   });
   // 적을 자리: 가장 깊은 점 가운데 그 자리의 한가운데에 가까운 것
   const off = new Map<ShapePlace, number>();
-  eachSpot((p, x, y, depth) => {
+  eachSpot((p, x, y, depth, _thin, wall) => {
     if (depth < p.depth - tol / 10) return;
-    const far = Math.hypot(x - (p.min[0] + p.max[0]) / 2, y - (p.min[1] + p.max[1]) / 2);
-    if (far >= (off.get(p) ?? Infinity)) return;
+    const far = farFrom(p, x, y, wall);
+    if (!closer(p, off.get(p), far, x, y, tol)) return;
     off.set(p, far);
     p.at = [x, y, pair[0]!, pair[1]!];
   });
@@ -313,7 +313,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
     }
 
   const hidden = input.goal!.whole ? yield* voids(goal, spec, pts, tol) : undefined;
-  places.sort((p, r) => r.volume - p.volume || r.depth - p.depth);
+  places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
   return { grid: top, under: bot, result: { places, more: sum(true), less: Math.max(0, sum(false) - twice), identical: false, rapid, nodes, probes: n, rest, ...(held ? { held } : {}), ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) } };
 }
@@ -321,8 +321,7 @@ export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, Sha
 /** 위에서도 아래에서도 보이지 않는 면이 있는 자리 하나(없으면 undefined) */
 function* voids(goal: Goal, spec: GridSpec, pts: Points, tol: number): Generator<number, ShapeResult['hidden']> {
   const mids = new Spread(tol);
-  const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
-  for (const _ of midPoints(goal, spec, once(), (x, y) => void (x >= spec.x0 && y >= spec.y0 && x <= x1 && y <= y1 && mids.put(x, y)))) yield 0.98;
+  for (const _ of midPoints(goal, spec, (x, y) => void mids.put(x, y))) yield 0.98;
   const nodes = new Float64Array(spec.nx * spec.ny * 2);
   for (let k = 0; k < nodes.length / 2; k++) {
     nodes[k * 2] = spec.x0 + (k % spec.nx) * spec.dx;

@@ -97,6 +97,8 @@ const PIECES: Row[] = [
   ['src/app/sheet.ts', "it.line >= 0 ? ' · ' : null, h('span', {}, it.text)", 1, '둠 — 경고 「줄 · 까닭 · 모두 N번」'],
   // 591차: 목표 모양과 소재의 범위(축 · 수 · 단위 — 옮길 글 없음)
   ['src/app/target-ui.ts', "${fmtNum(b.max[a]!)}`).join(' · ')} ${u}`", 1, '뺌 — 「X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm」(글자와 수뿐)'],
+  // 595차: 3MF · OBJ의 부품 고르기
+  ['src/app/target-ui.ts', "mixText([`부품 ${fmtInt(k + 1)}`, ' · ', fileText(q.name)])", 1, '둠 — 「부품 N · 이름」(「가공 N · 이름」 꼴)'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
@@ -196,7 +198,7 @@ async function at(lang: string): Promise<void> {
 const shown = (m: Mixed): string => mixSpan(m, undefined, true).textContent ?? '';
 
 describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사전 다수 꼴', () => {
-  it('src의 두 grep 꼴(문장부호만 든 조각 글 37줄·두 보간 사이 48줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
+  it('src의 두 grep 꼴(문장부호만 든 조각 글 38줄·두 보간 사이 48줄)이 표와 같다 — 새 자리는 판정과 함께 표에(갈리면 틀 열쇠로)', () => {
     checkTable(PIECE, PIECES);
     checkTable(BETWEEN, BETWEENS);
     // 274차: 두 보간 사이 33 → 34(app.ts addFiles 사본 실패 「{0}: {1}」 한 줄)
@@ -217,8 +219,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 589차: 조각 글 33 → 34(compare-set.ts 고르는 상자의 상태 글)
     // 590차: 조각 글 34 → 36(shape-setup.ts 공구 이름 목록 둘)
     // 591차: 조각 글 36 → 37(target-ui.ts 두 범위)
+    // 595차: 조각 글 37 → 38(target-ui.ts 부품 고르기)
     // 592차: 두 보간 사이 47 → 48(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([37, 48]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([38, 48]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

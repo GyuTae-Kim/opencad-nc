@@ -520,7 +520,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/sim.ts', 'private post(msg: SimRequest): void {', 'T4 감싼 보내기'],
   ['src/app/sim.ts', 'this.worker?.postMessage(msg);', 'T4 옮김 목록 없음(S1 둠·나머지 작음)'],
   ['src/app/sim.ts', "this.post({ type: 'target', gen: this.gen, target: t });", 'T4b 재생 자리(작음 — 가공 하나씩 따라가기)'],
-  ['src/app/target-ui.ts', 'this.spawn().postMessage({ stl: this.file, ...goalTurns(this.d, this.place(), this.options().face) } satisfies StlAsk);', 'T6 목표 모양 — 파일 손잡이와 수 아홉이나 열여덟(내용은 워커가 읽음, 591차 — 592차에 아래에서 깎는 쪽의 회전도)'],
+  ['src/app/target-ui.ts', 'this.spawn().postMessage({ stl: this.file, ...goalTurns(this.d, this.place(), this.options().face), part: this.part() } satisfies StlAsk);', 'T6 목표 모양 — 파일 손잡이와 수 열이나 열아홉(내용은 워커가 읽음, 591차 — 592차에 아래에서 깎는 쪽의 회전도)'],
   ['src/app/shape-ui.ts', 'this.spawn().postMessage(ready.input);', 'T5 깎은 모양 견주기 — 두 문서의 이동 배열 복제(문서가 계속 씀, 590차)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: req.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: s.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],

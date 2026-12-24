@@ -489,12 +489,12 @@ function startCompare(p: InfoPanel, d: NcDoc, after: SetSide): void {
   );
 }
 
-export const TARGET = '목표 모양(STL)과 견주기';
+export const TARGET = '목표 모양(STL·3MF·OBJ)과 견주기';
 
 /** 591차: 목표 모양 하나를 골라 깎은 모양과 견준다 */
-export const pickTarget = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startTarget(p, d, files[0]!), false, '.stl', false);
+export const pickTarget = (p: InfoPanel, d: NcDoc): void => pickFiles(p, (files) => startTarget(p, d, files[0]!), false, '.stl,.3mf,.obj', false);
 
-function startTarget(p: InfoPanel, d: NcDoc, file: File): void {
+export function startTarget(p: InfoPanel, d: NcDoc, file: File): void {
   void import('./target-ui').then(
     (m) => {
       loadDone(TARGET);
@@ -516,7 +516,7 @@ function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const more = f && h('p', { class: 'hint' }, '폴더를 고르면 하위 폴더까지 NC 파일을 모두 짝지어 견줍니다. 바꾸기 전 폴더와 바뀐 뒤 폴더를 창에 함께 끌어 놓아도 됩니다.');
   const stl = d.nc && h('button', { class: 'btn small', type: 'button' }, `${TARGET}…`);
   stl?.addEventListener('click', () => pickTarget(p, d));
-  return group('견주기', h('div', { class: 'share-actions' }, b, f, stl), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more, stl && h('p', { class: 'hint' }, 'STL을 고르면 이 프로그램이 깎은 모양에서 남은 살과 파먹은 곳을 찾습니다. 파일은 이 기기에서만 읽습니다.'));
+  return group('견주기', h('div', { class: 'share-actions' }, b, f, stl), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more, stl && h('p', { class: 'hint' }, 'STL·3MF·OBJ 파일을 고르면 이 프로그램이 깎은 모양에서 남은 살과 파먹은 곳을 찾습니다. 파일은 이 기기에서만 읽습니다.', ...(p.host.touch ? [] : [' ', '이 문서를 연 채 창에 끌어 놓아도 됩니다.'])));
 }
 
 const SHEET = '작업 시트 인쇄';

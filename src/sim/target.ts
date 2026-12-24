@@ -8,10 +8,39 @@
  * 반지름 T/2인 원을 담는 정팔각형의 꼭짓점과 가운데, 아홉 자리에서 잰 것으로 정한다 — 평평한 바닥과 벽에서는 정확히 T, 비탈에서는 법선 거리로 T의 1.3배까지 너그럽다.
  * 이웃한 삼각형이 나눠 쓰는 모서리는 늘 같은 차례로 셈해 같은 값이 나온다(틈으로 새는 점이 없다).
  *
+ * 595차: 3MF(threemf.ts)와 OBJ(target-read.ts)도 같은 Stl 꼴로 읽어 그 뒤는 모두 이 파일의 셈을 쓴다. 파일이 말한 단위 · 부품 · 읽지 않은 것은 Stl.file에 담는다.
+ *
  * 일의 크기: 삼각형 수 n, 삼각형들이 덮은 마디의 합 A일 때 O(n + A) 아홉 번. 삼각형마다 닿는 줄과 그 줄의 x 구간만 본다. 기억은 파일 바이트 그대로(글이면 삼각형마다 36바이트).
  */
 import type { GridSpec } from './grid';
 import type { Points } from './shape';
+
+/** 목표 모양 파일의 길이 단위(앞의 것은 3MF가 적는 여섯 가지) */
+export type TargetUnit = 'mm' | 'inch' | 'cm' | 'm' | 'micron' | 'ft';
+
+/** 부품 하나의 삼각형 구간 */
+export interface TargetPart {
+  name: string;
+  start: number;
+  count: number;
+}
+
+/** 595차: 3MF · OBJ가 말한 것(STL에는 없다) */
+interface TargetFile {
+  kind: '3mf' | 'obj';
+  /** 적힌 단위(OBJ에는 없다) */
+  unit: TargetUnit | null;
+  /** 부품이 둘 이상일 때만 */
+  parts: TargetPart[];
+  /** 가리키는 물체를 찾지 못했거나 변환을 읽지 못해 뺀 것 */
+  lost: number;
+  /** 부품이 아니라 뺀 것(3D 프린터의 지지대 등) */
+  spare: number;
+  /** 읽지 않은 자유 곡면(OBJ) */
+  curves: number;
+  /** 모양을 바꾸는데 읽지 않은 확장(3MF)의 이름 */
+  unread: string[];
+}
 
 export interface Stl {
   count: number;
@@ -24,11 +53,26 @@ export interface Stl {
   bad: number;
   /** 이 앱이 저장한 「깎은 모양 STL」의 머리글이면 그 단위 */
   own: 'mm' | 'inch' | null;
+  file?: TargetFile;
+}
+
+/** 늘어나는 수의 줄 */
+export class Grow<T extends Float64Array | Uint32Array> {
+  n = 0;
+  constructor(public a: T) {}
+  push(v: number): void {
+    if (this.n === this.a.length) {
+      const wide = new (this.a.constructor as new (n: number) => T)(this.n * 2);
+      wide.set(this.a);
+      this.a = wide;
+    }
+    this.a[this.n++] = v;
+  }
 }
 
 const HEAD = 84;
 const FACET = 50;
-const NOT_STL = 'STL 파일이 아니거나 삼각형이 없습니다';
+export const NOT_TARGET = 'STL·3MF·OBJ 파일이 아니거나 삼각형이 없습니다';
 const OWN = /^OpenCAD NC viewer - stock\b.*\((mm|inch)\)/;
 
 export function readStl(data: ArrayBuffer): Stl {
@@ -42,7 +86,7 @@ export function readStl(data: ArrayBuffer): Stl {
   const cut = !said || said > have;
   const count = cut ? have : said;
   // 크기와 안 맞는 수가 1억 3천만(6.7 GB)을 넘으면 잘린 STL이 아니라 다른 파일이다(글 파일이면 이 네 바이트가 글자라 늘 이보다 크다)
-  if (!count || (cut && said >= 2 ** 27)) throw new Error(NOT_STL);
+  if (!count || (cut && said >= 2 ** 27)) throw new Error(NOT_TARGET);
   const own = OWN.exec(String.fromCharCode(...new Uint8Array(data, 0, 80)));
   return {
     count,
@@ -109,7 +153,7 @@ function readText(b: Uint8Array): Stl {
   }
   const cut = !ended || n >= 0;
   if (n >= 0) bad++;
-  if (!count) throw new Error(NOT_STL);
+  if (!count) throw new Error(NOT_TARGET);
   return {
     count,
     at: (i, out) => {
@@ -149,6 +193,7 @@ export interface StlLook {
   under: number;
   own: 'mm' | 'inch' | null;
   lattice: StlLattice | null;
+  file?: TargetFile;
   /** 592차: 아래에서 깎는 프로그램의 면으로 돌린 뒤의 상자(파일의 단위) */
   flip?: { min: number[]; max: number[] };
 }
@@ -225,10 +270,10 @@ export function lookStl(stl: Stl, turn: ArrayLike<number> | null, maxNodes: numb
       }
     }
   }
-  if (bad >= stl.count + stl.bad) throw new Error(NOT_STL);
+  if (bad >= stl.count + stl.bad) throw new Error(NOT_TARGET);
   const down = facing[six < 0 ? 0 : 1]!;
   const lattice = legs[0].length ? latticeOf(legs, min, max, maxNodes) : null;
-  return { count: stl.count + stl.bad, bad, cut: stl.cut, closed: !xor[0] && !xor[1], matched: !sum[0] && !sum[1], min, max, under: Math.max(0, down - min[2]!), own: stl.own, lattice };
+  return { count: stl.count + stl.bad, bad, cut: stl.cut, closed: !xor[0] && !xor[1], matched: !sum[0] && !sum[1], min, max, under: Math.max(0, down - min[2]!), own: stl.own, lattice, ...(stl.file ? { file: stl.file } : {}) };
 }
 
 /** 축 a의 값이 딱 둘이면 그 사이(아니면 0) */
@@ -443,14 +488,52 @@ export function* pointVoids(goal: Goal, pts: Points, ox: number, oy: number, out
   for (let i = 0; i < pts.count; i++) out[i] = hi[i]! < lo[i]! ? 0 : hi[i]! - lo[i]! - Math.abs(out[i]!);
 }
 
+/**
+ * 595차: 한 변 gap인 칸과 갈래마다 점 하나. 삼각형이 어느 차례로 오든, 어느 꼭짓점부터 적혔든 같은 점이 남는다 — rank가 작은 것, 그다음 왼쪽, 그다음 아래. 소재 밖의 점은 받지 않는다.
+ * 전에는 먼저 온 점이 남아, 같은 부품을 삼각형의 차례만 바꿔 저장해도 적는 자리와 부피의 끝자리가 달랐다
+ */
+class OnePerCell {
+  private readonly at = new Map<number, number>();
+  private readonly v = new Grow(new Float64Array(3072));
+  constructor(
+    private readonly spec: GridSpec,
+    private readonly gap: number,
+  ) {}
+  add(x: number, y: number, kind: number, rank: number): void {
+    const { spec, gap } = this;
+    const [u, w] = [x - spec.x0, y - spec.y0];
+    if (!(u >= 0 && w >= 0 && u <= (spec.nx - 1) * spec.dx && w <= (spec.ny - 1) * spec.dy)) return;
+    // 끝자리의 반올림으로 칸이 바뀌지 않게
+    const key = (Math.floor(w / gap + 1e-6) * 2 ** 24 + Math.floor(u / gap + 1e-6)) * 128 + kind;
+    const k = this.at.get(key);
+    if (k === undefined) {
+      this.at.set(key, this.v.n);
+      for (const n of [x, y, rank]) this.v.push(n);
+      return;
+    }
+    const a = this.v.a;
+    const d = rank - a[k + 2]! || near(x - a[k]!, gap) || near(y - a[k + 1]!, gap);
+    if (d < 0) [a[k], a[k + 1], a[k + 2]] = [x, y, rank];
+  }
+  /** 칸의 차례대로 */
+  each(put: (x: number, y: number, kind: number) => void): void {
+    for (const key of Float64Array.from(this.at.keys()).sort()) {
+      const k = this.at.get(key)!;
+      put(this.v.a[k]!, this.v.a[k + 1]!, key % 128);
+    }
+  }
+}
+const near = (d: number, gap: number): number => (Math.abs(d) < gap * 1e-6 ? 0 : d);
+
 /** 위나 아래를 보는 삼각형의 가운데(칸마다 높이를 서른둘로 나눈 켜에 하나씩만 — 아주 잔 삼각형이 몰려도 점의 수가 넘치지 않는다) */
-export function* midPoints(goal: Goal, spec: GridSpec, seen: (x: number, y: number, kind: number) => boolean, put: (x: number, y: number) => void): Generator<number> {
-  const cell = Math.max(spec.dx, spec.dy);
+export function* midPoints(goal: Goal, spec: GridSpec, put: (x: number, y: number) => void): Generator<number> {
+  const pick = new OnePerCell(spec, Math.max(spec.dx, spec.dy));
   yield* each(goal, (t) => {
     if (!planeOf(t)) return;
     const [x, y, z] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3, (t[2]! + t[5]! + t[8]!) / 3];
-    if (seen(Math.floor((x - spec.x0) / cell), Math.floor((y - spec.y0) / cell), Math.floor(((z - spec.bottom) * 32) / (spec.top - spec.bottom)) * 2 + (plane.up ? 1 : 0))) put(x, y);
+    pick.add(x, y, Math.max(0, Math.min(32, Math.floor(((z - spec.bottom) * 32) / (spec.top - spec.bottom) + 1e-6))) * 2 + (plane.up ? 1 : 0), 0);
   });
+  pick.each(put);
 }
 
 /** 592차: 다른 쪽으로 돌려서 본 상자(파일의 단위) */
@@ -471,22 +554,21 @@ export const ringOf = (e: number): [number, number][] => [[0, 0], ...Array.from(
 
 /**
  * 살핌 점을 놓을 자리: 벽(위에서 보면 선)의 바로 안과 바로 밖(rim만큼, wall = 참), 그 밖의 삼각형은 가운데로 반만큼 줄인 둘레를 따라 — 칸보다 좁은 모따기나 작은 구멍도 걸린다.
- * 간격은 gap이고, 한 변 gap인 칸마다 하나씩만(벽은 바라보는 쪽마다 하나) 놓는다 — 삼각형이 칸보다 훨씬 잘아도 점의 수가 넘치지 않는다. seen = 놓은 자리의 모임(이미 있으면 거짓)
+ * 간격은 gap이고, 한 변 gap인 칸마다 하나씩만(벽은 바라보는 쪽마다 하나) 놓는다 — 삼각형이 칸보다 훨씬 잘아도 점의 수가 넘치지 않는다.
+ * 595차: 벽의 점은 그 벽이 지나는 칸의 가운데에 놓는다(그런 칸이 없는 짧은 벽만 벽의 가운데) — 한 벽이 삼각형 몇 개로 나뉘었든 같은 자리다.
  */
-export function* goalPoints(goal: Goal, spec: GridSpec, gap: number, rim: number, seen: (x: number, y: number, kind: number) => boolean, put: (x: number, y: number, wall: boolean) => void): Generator<number> {
-  const at = (x: number, y: number, kind: number, wall: boolean): void => {
-    if (seen(Math.floor((x - spec.x0) / gap), Math.floor((y - spec.y0) / gap), kind)) put(x, y, wall);
-  };
+export function* goalPoints(goal: Goal, spec: GridSpec, gap: number, rim: number, put: (x: number, y: number, wall: boolean) => void): Generator<number> {
+  const pick = new OnePerCell(spec, gap);
   yield* each(goal, (t) => {
     if (Math.max(t[2]!, t[5]!, t[8]!) <= spec.bottom) return;
     if (planeOf(t)) {
       const [mx, my] = [(t[0]! + t[3]! + t[6]!) / 3, (t[1]! + t[4]! + t[7]!) / 3];
-      at(mx, my, 0, false);
+      pick.add(mx, my, 0, 0);
       for (let k = 0; k < 9; k += 3) {
         const n = (k + 3) % 9;
         const [ax, ay, bx, by] = [(mx + t[k]!) / 2, (my + t[k + 1]!) / 2, (mx + t[n]!) / 2, (my + t[n + 1]!) / 2];
         const c = Math.ceil(Math.hypot(bx - ax, by - ay) / gap);
-        if (c > 1) for (let s = 0; s <= c; s++) at(ax + ((bx - ax) * s) / c, ay + ((by - ay) * s) / c, 0, false);
+        if (c > 1) for (let s = 0; s <= c; s++) pick.add(ax + ((bx - ax) * s) / c, ay + ((by - ay) * s) / c, 0, 0);
       }
       return;
     }
@@ -499,10 +581,17 @@ export function* goalPoints(goal: Goal, spec: GridSpec, gap: number, rim: number
     }
     if (!l) return;
     const [ux, uy] = [(t[q]! - t[p]!) / l, (t[q + 1]! - t[p + 1]!) / l];
-    const c = Math.max(1, Math.ceil(l / gap));
+    // 벽을 따라 더 길게 가는 축에서, 벽이 지나는 칸의 가운데마다
+    const [a, u, x0] = Math.abs(ux) > Math.abs(uy) - 1e-6 ? [0, ux, spec.x0] : [1, uy, spec.y0];
+    const [n0, n1] = [t[p + a]!, t[q + a]!].sort((m, n) => m - n).map((v) => (v - x0) / gap - 0.5) as [number, number];
+    const [i0, i1] = [Math.max(0, Math.ceil(n0 - 1e-6)), Math.min(((a ? spec.ny - 1 : spec.nx - 1) * (a ? spec.dy : spec.dx)) / gap, Math.floor(n1 + 1e-6))];
+    const short = Math.ceil(n0 - 1e-6) > Math.floor(n1 + 1e-6);
     for (const s of [-1, 1]) {
-      const kind = 1 + ((Math.round((Math.atan2(ux * s, -uy * s) * 4) / Math.PI) + 8) % 8);
-      for (let k = 0; k < c; k++) at(t[p]! + ux * l * ((k + 0.5) / c) - uy * rim * s, t[p + 1]! + uy * l * ((k + 0.5) / c) + ux * rim * s, kind, true);
+      const kind = 1 + ((Math.round((Math.atan2(ux * s, -uy * s) * 4) / Math.PI + 1e-6) + 8) % 8);
+      const drop = (d: number, rank: number): void => pick.add(t[p]! + ux * d - uy * rim * s, t[p + 1]! + uy * d + ux * rim * s, kind, rank);
+      if (short) drop(l / 2, 1);
+      else for (let i = i0; i <= i1; i++) drop((x0 + (i + 0.5) * gap - t[p + a]!) / u, 0);
     }
   });
+  pick.each((x, y, kind) => put(x, y, kind > 0));
 }
