@@ -85,7 +85,7 @@ vi.mock('../../src/app/client', async () => {
   return { ParseWorkerClient };
 });
 
-import type { CameraState } from 'opencad-viewer3d';
+import type { CameraState, Scene3d } from 'opencad-viewer3d';
 import { cameraBasis, dirToAngles } from 'opencad-viewer3d/camera';
 import { translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
@@ -271,7 +271,7 @@ describe('599차 옆에서 깎는 물림', () => {
     expect(why()).toHaveLength(1);
     set(pickOf('stl3-up'), '4');
     await settled(3);
-    expect([says(), why(), hints().filter((t) => /3D의 소재는|3D에 칠하지/.test(t)), listed()]).toEqual(['위와 옆에서 보이는 면이 목표 모양과 같습니다.', [], ['3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.'], ['위 / 연 문서', '옆 / front.h', '옆 / back.h']]);
+    expect([says(), why(), hints().filter((t) => /3D의 소재는|목표 모양에 칠합니다/.test(t)), listed()]).toEqual(['위와 옆에서 보이는 면이 목표 모양과 같습니다.', [], ['3D의 소재는 위와 아래에서 본 모양이라 옆에서 판 홈과 구멍은 보이지 않습니다.'], ['위 / 연 문서', '옆 / front.h', '옆 / back.h']]);
     // 같은 면을 위로 올린 것이 없으면 같게 놓을 것도 없다
     const JOIN = (n: number): HTMLButtonElement => named(`${n}번째 물림: 같은 쪽 물림과 같게 놓기`);
     expect([JOIN(2), JOIN(3)]).toEqual([null, null]);
@@ -302,15 +302,36 @@ describe('599차 옆에서 깎는 물림', () => {
     await settled(3);
     // 남은 살은 60 × 4 × 1. 그 물림의 홈 가운데 y 10, 깎은 바닥 −5에서 목표 −6까지
     expect(rowsOf()).toEqual([expect.stringMatching(/^옆에 남은 살 1 mm · 부피 약 240 mm³ · X (29|30|31)(\.\d+)? Y 10 Z -5 → -6 · 2번째 물림\(옆\) · front\.h · 줄 7 · L X65 Y10$/)]);
-    expect(hints().filter((t) => /3D에 칠하지|3D의 소재는|화살표|물림마다 깎는 쪽/.test(t))).toHaveLength(4);
+    expect(hints().filter((t) => /목표 모양에 칠합니다|3D의 소재는|화살표|물림마다 깎는 쪽/.test(t))).toHaveLength(4);
+    // 600차: 소재의 그림에는 옆의 홈이 없으니 그 바닥(y 6, 면에서 0.05 띄움)을 칠한 목표 모양을 따로 본다
+    const last = (): Scene3d => fake.state.scenes.at(-1) as Scene3d;
+    const shown = (): string[] => [...new Set(last().meshes.flatMap((m) => (m.id.startsWith('shape-') ? [m.id.replace(/-[\d-]+$/, '')] : [])))];
+    const checks = (): boolean[] => ['shape-paint', 'shape-paint-goal'].map((id) => $<HTMLInputElement>(`#${id}`)!.checked);
+    $('#shape-paint-goal')!.click();
+    expect([shown(), checks()]).toEqual([['shape-goal', 'shape-spot'], [false, true]]);
+    const { positions, origin } = last().meshes.find((m) => m.id === 'shape-spot')!;
+    expect([...new Set(positions.filter((_, k) => k % 3 === 1))].map((y) => Math.round((y + origin![1]) * 100) / 100)).toEqual([5.95]);
+    // 칠하지 않은 면을 누르면 아무 줄도 고르지 않고, 칠한 조각을 누르면 그 줄이다
+    const current = (): string | null => places()[0]!.getAttribute('aria-current');
+    fake.state.onPick!({ id: 'shape-goal', index: 0, point: [30, 0, -4] });
+    expect(current()).toBe(null);
+    fake.state.onPick!({ id: 'shape-spot', index: 3, point: [30, 6, -10] });
+    await vi.waitFor(() => expect(current()).toBe('true'));
+    // 한 번에 한 그림만
+    $('#shape-paint')!.click();
+    expect([shown(), checks()]).toEqual([['shape', 'shape-under', 'shape-rest'], [true, false]]);
+    $('#shape-paint')!.click();
+    expect([shown(), checks()]).toEqual([[], [false, false]]);
     const from = { ...fake.cam0, ...dirToAngles([0.3, 0.8, 0.5]) } as CameraState;
     [fake.state.flown, fake.state.cam] = [[], from];
     places()[0]!.click();
     const cam = fake.state.flown[0] as CameraState;
-    // 뒤에서 보고 있었으면 앞(−Y)이 보이게 돌린다. 상자는 연 문서의 좌표로 y 5 ~ 6에 있다
-    expect([cameraBasis(from).back[1]! > 0.2, cameraBasis(cam).back[1]! < -0.2]).toEqual([true, true]);
+    // 뒤에서 보고 있었으면 앞(−Y)이 보이게 돌린다. 600차: 폭 4 · 깊이 6인 홈의 바닥이 보이게 거의 정면으로. 상자는 연 문서의 좌표로 y 5 ~ 6에 있다
+    expect([cameraBasis(from).back[1]! > 0.2, cameraBasis(cam).back[1]! < -0.9]).toEqual([true, true]);
     expect([cam.target[1]! >= 4.9 && cam.target[1]! <= 6.1, Math.round(cam.target[2]!)]).toEqual([true, -10]);
-    // 칠한 소재의 앞면을 누르면 그 줄을 고른다
+    // 옆의 줄을 누르면 목표 모양이다. 소재로 바꿔 그 앞면을 눌러도 그 줄을 고른다
+    expect([shown(), checks()]).toEqual([['shape-goal', 'shape-spot'], [false, true]]);
+    $('#shape-paint')!.click();
     places()[0]!.removeAttribute('aria-current');
     fake.state.onPick!({ id: 'shape-rest-0', point: [30, 5, -10] });
     expect(await until(() => places()[0]?.getAttribute('aria-current') === 'true')).toBe(true);

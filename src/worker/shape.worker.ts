@@ -7,7 +7,7 @@ import { shapeJob, type StlAsk } from '../sim/shape-protocol';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const job = shapeJob((m) => {
-  const arrays = m.type === 'done' && m.mesh ? [...m.mesh.tiles, ...m.mesh.rest, ...(m.mesh.under ?? [])] : [];
+  const arrays = m.type === 'done' && m.mesh ? [...m.mesh.tiles, ...m.mesh.rest, ...(m.mesh.under ?? []), ...(m.mesh.goal ? [m.mesh.goal] : [])] : [];
   const transfer = arrays.flatMap((a) => Object.values(a).flatMap((v: unknown) => (ArrayBuffer.isView(v) ? [v.buffer as ArrayBuffer] : [])));
   ctx.postMessage(m, transfer);
 });

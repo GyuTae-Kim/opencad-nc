@@ -124,7 +124,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#10 셈 밖 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
-  ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자'],
+  ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
   ['src/app/target-ui.ts', "type: 'number', step: 'any', class: 'num-input stl-move'", 1, '#5 고침 꼴 — 591차 목표 모양을 옮길 값 셋(정보 탭 좌표 칸과 같은 받는 꼴·범위 글, 빈칸은 0)'],
   ['src/app/target-ui.ts', "h('input', { type: 'number', min: '1', step: '1', class: 'num-input', id, value })", 1, '#5 고침 꼴 — 596차 나눌 줄 번호와 몇 번째 지날 때(받는 꼴·범위 글, 그 뒤에 이동이 없는 줄도 칸 옆의 글로, 빈칸은 아무 일 없음)'],
