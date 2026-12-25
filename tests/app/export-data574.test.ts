@@ -10,13 +10,14 @@ const env = vi.hoisted(() => ({ framed: false, exports: [] as string[] }));
 vi.mock('opencad-site-kit/embed/app', async (importOriginal) => ({ ...(await importOriginal<object>()), isFramed: () => env.framed }));
 vi.mock('opencad-site-kit/analytics', async (importOriginal) => ({ ...(await importOriginal<object>()), trackExport: (f: string) => void env.exports.push(f) }));
 
-import { saveStock, saveTable, setCsv, stockStl, tableCsv } from '../../src/app/export-data';
+import { saveStock, saveTable, setCsv, stockStl, tableCsv, wholeStl } from '../../src/app/export-data';
 import type { NcDoc } from '../../src/app/doc';
 import { setLengthUnits } from '../../src/app/format';
 import { parseForView } from '../../src/app/payload';
 import { SimEngine } from '../../src/sim/engine';
 import { HeightGrid, gridFor, type GridSpec } from '../../src/sim/grid';
 import { buildWalls, fanIndices, gridIndices, gridOrigin, takeDirtyTiles } from '../../src/sim/mesh';
+import { readStl as readTarget } from '../../src/sim/target';
 import { prepareTool, type SimTool } from '../../src/sim/tool';
 import { parseGcode } from '../../src/gcode';
 
@@ -235,6 +236,8 @@ function readStl(b: ArrayBuffer): { head: string; tris: number[][]; volume: numb
   }
   return { head: new TextDecoder().decode(new Uint8Array(b, 0, 80)).replace(/\0+$/, ''), tris, volume: six / 6, open: [...edges.values()].filter((d) => d !== 0).length, badNormals };
 }
+/** 목표 모양으로 열면 이 앱의 한 면짜리 STL로 보나 */
+const lookOwn = (b: ArrayBuffer): string | null => readTarget(b).own;
 const flat = (d: number): SimTool => ({ kind: 'flat', diameter: d, corner: 0, angle: 118 });
 const box = (x: number, y: number, z: number, x1: number, y1: number, z1: number) => ({ min: [x, y, z], max: [x1, y1, z1] });
 
@@ -290,6 +293,21 @@ describe('깎은 모양 STL', () => {
       return [Math.min(...v), Math.max(...v)].map((x) => Math.round(x * 1e3) / 1e3);
     };
     expect([range(0), range(1), range(2)]).toEqual([[0, 40], [5, 15], [7, 27]]);
+  });
+
+  it('610차: 모든 면을 합친 그물은 장면의 자리 그대로 담고, 머리글이 한 면짜리와 갈린다(그것으로 견줄 때 마디의 높이로 읽지 않게)', () => {
+    // 원점 (3000010, 0, 0)에서 한 변 20인 정육면체를 두 그물로 나눈 것: 앞의 것은 아래 반, 뒤의 것은 위 반의 삼각형
+    const p = Float32Array.from([-10, -10, -10, 10, -10, -10, 10, 10, -10, -10, 10, -10, -10, -10, 10, 10, -10, 10, 10, 10, 10, -10, 10, 10]);
+    const t = [0, 2, 1, 0, 3, 2, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 4, 5, 6, 4, 6, 7];
+    const part = (ids: number[]): Mesh3d => ({ id: 'sim-whole-0', positions: p, indices: Uint32Array.from(ids), color: [1, 1, 1, 1], origin: [3_000_010, 0, 0] });
+    const s = wholeStl([part(t.slice(0, 15)), part(t.slice(15))], 2, true, 'mm');
+    const r = readStl(s.data);
+    expect([r.head, r.open, r.badNormals, r.volume, s.volume, s.shift]).toEqual(['OpenCAD NC viewer - merged stock, 2 faces, some left out (mm)', 0, 0, 8000, 8000, [3_000_000, 0, 0]]);
+    expect(lookOwn(s.data)).toBeNull();
+    expect(readStl(wholeStl([part(t)], 3, false, 'inch').data).head).toBe('OpenCAD NC viewer - merged stock, 3 faces (in)');
+    // 한 면짜리는 이 앱의 것으로 알아본다(인치도 — 전에는 머리글의 in을 inch로 찾아 놓쳤다)
+    const { tiles, walls } = cut('', gridFor(box(0, 0, -1, 4, 2, 0), 40), flat(1));
+    expect(['mm', 'inch'].map((u) => lookOwn(stockStl(tiles, walls, u).data))).toEqual(['mm', 'inch']);
   });
 });
 

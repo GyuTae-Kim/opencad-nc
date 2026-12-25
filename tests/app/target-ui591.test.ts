@@ -278,7 +278,9 @@ describe('591차 목표 모양과 견주기', () => {
     window.opencadApp!.setPanelTab('sim');
     expect(await until(() => $('[aria-label="깎을 면"]'))).toBe(true);
     const pick = $<HTMLSelectElement>('[aria-label="깎을 면"]')!;
-    set(pick, [...pick.options].find((o) => o.value !== 'up')!.value);
+    // 610차: 맨 위의 「모든 면을 합친 모양」은 면이 아니라, 그것을 보고 와도 견주는 면은 그대로다
+    set(pick, 'whole');
+    set($<HTMLSelectElement>('[aria-label="깎을 면"]')!, [...pick.options].find((o) => o.value.startsWith('dir'))!.value);
     window.opencadApp!.setPanelTab('cmp');
     expect(await until(() => ShapeWorker.all.length === 2 && ready())).toBe(true);
     expect([ShapeWorker.all[1]!.input!.sides[0]!.moves.back !== undefined, face().includes('기움 90°')]).toEqual([true, true]);

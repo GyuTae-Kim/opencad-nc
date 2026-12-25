@@ -20,7 +20,7 @@ import type { GridSpec, HeightGrid } from './grid';
 import { buildTile, buildWalls, fanIndices, gridIndices, type PlainArrays, type TileArrays } from './mesh';
 
 /** 꼭짓점 하나: 자리(그림의 원점에서), 색, 법선(없으면 0) */
-type Vert = number[];
+export type Vert = number[];
 type Mesh = Omit<PlainArrays, 'indices'>;
 const SIZE = 9;
 
@@ -33,7 +33,7 @@ interface Wall {
 }
 
 /** 다각형을 값 d의 0에서 둘로(0인 것은 앞의 것에) */
-function split(poly: Vert[], d: (v: Vert) => number): [Vert[], Vert[]] {
+export function split(poly: Vert[], d: (v: Vert) => number): [Vert[], Vert[]] {
   const at: number[] = [];
   let [over, under] = [true, true];
   for (const p of poly) {
@@ -63,6 +63,43 @@ function split(poly: Vert[], d: (v: Vert) => number): [Vert[], Vert[]] {
 
 /** 넓이가 있는 다각형인가 */
 const wide = (p: Vert[]): boolean => p.length > 2;
+
+/** 610차: 다각형에서 높이 지도 h(마디 nx × ny)의 면 아래에 든 조각들 — 자르는 셈은 여기 하나다(옆 물림 · 모든 면을 합친 모양 whole.ts). U · V = 칸으로 센 자리, W = 높이, near = 칸 줄에서 이만큼(칸) 안의 점은 줄 위의 것(그림의 점은 32비트라 넉넉히) */
+export function under(poly: Vert[], U: (p: Vert) => number, V: (p: Vert) => number, W: (p: Vert) => number, { nx, ny }: Pick<GridSpec, 'nx' | 'ny'>, h: ArrayLike<number>, near = 1e-6): Vert[][] {
+  /** 칸 줄마다 나눈다. 반올림으로 줄에서 살짝 벗어난 점은 줄 위의 점이다 */
+  const slabs = (list: Vert[][], f: (p: Vert) => number, n: number): [Vert[], number][] =>
+    list.flatMap((poly) => {
+      const out: [Vert[], number][] = [];
+      let [low, high] = [Infinity, -Infinity];
+      for (const p of poly) [low, high] = [Math.min(low, f(p)), Math.max(high, f(p))];
+      const first = Math.max(0, Math.min(n - 2, Math.floor(low + near)));
+      const last = Math.max(first, Math.min(n - 2, Math.ceil(high - near) - 1));
+      let rest = poly;
+      for (let k = first; k < last && wide(rest); k++) {
+        const [over, below] = split(rest, (p) => ((v) => (Math.abs(v) < near ? 0 : v))(f(p) - k - 1));
+        if (wide(below)) out.push([below, k]);
+        rest = over;
+      }
+      if (wide(rest)) out.push([rest, last]);
+      return out;
+    });
+  const out: Vert[][] = [];
+  for (const [strip, i] of slabs([poly], U, nx))
+    for (const [cell, j] of slabs([strip], V, ny)) {
+      const k = j * nx + i;
+      const [ha, hb, hd, he] = [h[k]!, h[k + 1]!, h[k + nx]!, h[k + nx + 1]!];
+      const [right, left] = split(cell, (p) => ((v) => (Math.abs(v) < near ? 0 : v))(U(p) - i - (V(p) - j)));
+      for (const [part, plane] of [
+        [right, (x: number, y: number): number => ha + (hb - ha) * x + (he - hb) * y],
+        [left, (x: number, y: number): number => ha + (he - hd) * x + (hd - ha) * y],
+      ] as const) {
+        if (!wide(part)) continue;
+        const [keep] = split(part, (p) => plane(U(p) - i, V(p) - j) - W(p));
+        if (wide(keep)) out.push(keep);
+      }
+    }
+  return out;
+}
 
 class Carver {
   /** 잘라서 더할 삼각형 */
@@ -107,42 +144,14 @@ class Carver {
   /** 다각형에서 벽 w가 비우지 않은 조각들 */
   private cut({ a, s, spec, h }: Wall, poly: Vert[]): Vert[][] {
     const [cu, cv] = [(a + 1) % 3, (a + 2) % 3];
-    const U = (p: Vert): number => (p[cu]! + this.origin[cu]! - spec.x0) / spec.dx;
-    const V = (p: Vert): number => (p[cv]! + this.origin[cv]! - spec.y0) / spec.dy;
-    const W = (p: Vert): number => (p[a]! + this.origin[a]!) * (s ? -1 : 1);
-    /** 칸 줄마다 나눈다. 반올림으로 줄에서 살짝 벗어난 점은 줄 위의 점이다 */
-    const slabs = (list: Vert[][], f: (p: Vert) => number, n: number): [Vert[], number][] =>
-      list.flatMap((poly) => {
-        const out: [Vert[], number][] = [];
-        let [low, high] = [Infinity, -Infinity];
-        for (const p of poly) [low, high] = [Math.min(low, f(p)), Math.max(high, f(p))];
-        const first = Math.max(0, Math.min(n - 2, Math.floor(low + 1e-6)));
-        const last = Math.max(first, Math.min(n - 2, Math.ceil(high - 1e-6) - 1));
-        let rest = poly;
-        for (let k = first; k < last && wide(rest); k++) {
-          const [over, under] = split(rest, (p) => ((v) => (Math.abs(v) < 1e-6 ? 0 : v))(f(p) - k - 1));
-          if (wide(under)) out.push([under, k]);
-          rest = over;
-        }
-        if (wide(rest)) out.push([rest, last]);
-        return out;
-      });
-    const out: Vert[][] = [];
-    for (const [strip, i] of slabs([poly], U, spec.nx))
-      for (const [cell, j] of slabs([strip], V, spec.ny)) {
-        const k = j * spec.nx + i;
-        const [ha, hb, hd, he] = [h[k]!, h[k + 1]!, h[k + spec.nx]!, h[k + spec.nx + 1]!];
-        const [right, left] = split(cell, (p) => ((v) => (Math.abs(v) < 1e-6 ? 0 : v))(U(p) - i - (V(p) - j)));
-        for (const [part, plane] of [
-          [right, (x: number, y: number): number => ha + (hb - ha) * x + (he - hb) * y],
-          [left, (x: number, y: number): number => ha + (he - hd) * x + (hd - ha) * y],
-        ] as const) {
-          if (!wide(part)) continue;
-          const [keep] = split(part, (p) => plane(U(p) - i, V(p) - j) - W(p));
-          if (wide(keep)) out.push(keep);
-        }
-      }
-    return out;
+    return under(
+      poly,
+      (p) => (p[cu]! + this.origin[cu]! - spec.x0) / spec.dx,
+      (p) => (p[cv]! + this.origin[cv]! - spec.y0) / spec.dy,
+      (p) => (p[a]! + this.origin[a]!) * (s ? -1 : 1),
+      spec,
+      h,
+    );
   }
 
   /** 점들이 모두 다른 방향의 물림이 비우지 않은 곳에 있나(축 own의 것은 보지 않는다) */

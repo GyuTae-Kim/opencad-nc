@@ -32,7 +32,7 @@ import {
   PLANE_AXES,
   bentArcOf,
 } from '../model';
-import { sourceLine } from '../text';
+import { asciiHas, sourceLine, type NcSource } from '../text';
 import { idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineAtLabel, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
@@ -586,4 +586,44 @@ export function withExport(label: string, run: (m: typeof import('./export-data'
       loadFailed(label, () => withExport(label, run));
     },
   );
+}
+
+/**
+ * 518차: 코드 찾기가 견주는 글 — 보이지 않는 글자(Unicode Default_Ignorable_Code_Point — U+200B·U+00AD·U+2060·U+FEFF·방향 글자 등)를 빼고 조합(NFC)을 맞춘다.
+ * 복사해 붙인 주석에 그런 글자가 끼거나 macOS에서 온 풀어쓴 한글(NFD)이면 보이는 글로 찾아도 「없음」이었다(W3C Character Model: String Matching — SKP 501·STEP 506차와 같게).
+ * 줄 글·고른 줄·저장은 원문 그대로다
+ */
+const seen = (s: string): string => s.normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+
+/**
+ * 찾기 칸 글. 249차: NFKC로 「:줄 번호」·N 번호 꼴이면 그 글 — 일본어 입력기 전각 모드의 ：１２０·Ｎ１００·전각 공백(전에는 \d·:에 맞지 않아 글 찾기로 가 「없음」).
+ * 글 찾기는 친 글자로(주석의 한글 호환 자모 등을 NFKC가 바꾸지 않게 — 518차: 보이지 않는 글자만 빼고 조합만 맞춤, seen)
+ */
+export function findQuery(value: string): string {
+  const q = seen(value).trim();
+  const n = q.normalize('NFKC');
+  return /^(:\s*|N0*)\d+$/i.test(n) ? n : q;
+}
+
+/** 610차: 코드 탭에서 글 q(대소문자 무시, N 번호면 그 번호)가 든 줄(panel.ts findScan의 몸통을 옮김). ":줄"이면 없음. n = 줄 수, text = 줄 → 글, source = G-code · Heidenhain의 글 */
+export function findLines(q: string, n: number, source: NcSource | undefined, text: (i: number) => string): number[] {
+  const out: number[] = [];
+  if (/^:\s*\d+$/.test(q)) return out;
+  const nm = /^N0*(\d+)$/i.exec(q);
+  const re = nm ? new RegExp(`^\\s*(?:/\\d?\\s*)?N0*${nm[1]}(?!\\d)`, 'i') : null;
+  const needle = q.toUpperCase();
+  // 288차(큰 파일 — 줄마다 글로 풀어 50만 줄 약 0.36초 메인을 막았다): G-code·Heidenhain의 ASCII 줄은 바이트로 본다(text.ts asciiHas — 같은 답, 비ASCII 줄만 글로).
+  // N 번호는 그 번호 숫자가 없는 ASCII 줄만 건너뛰고 나머지는 정규식 그대로
+  const src = source && /^[ -~]+$/.test(needle) ? source : null;
+  // 338차(2026-11-02 사용자 「자르지 말 것」): 찾은 줄을 200,000에서 멈춰 셈 글이 「200,000개」(틀린 수)이고 Enter·Ctrl/⌘+G가 그 뒤 찾은 줄로 가지 못했다 — 끝까지 센다
+  for (let i = 0; i < n; i++) {
+    const a = src && asciiHas(src, i, nm ? nm[1]! : needle);
+    if (a === false) continue;
+    if (a && !re) out.push(i);
+    else {
+      const t = seen(text(i));
+      if (re ? re.test(t) : t.toUpperCase().includes(needle)) out.push(i);
+    }
+  }
+  return out;
 }

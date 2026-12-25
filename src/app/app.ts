@@ -46,7 +46,6 @@ import { isEditableTarget, isPressTarget, keyAction, readCharKeysPref, tabMove, 
 import type { MeasureLock } from './measure-lock';
 import type { TrackPick } from './measure-track';
 import { NARROW_WIDTH, NcPanel, loadPanelInfo, type PanelHost } from './panel';
-import type { ArcCenters } from './snap';
 import { errorParts, errorText, sceneHasGeometry, type NcKind, type NcOpenOptions } from './protocol';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
@@ -311,10 +310,6 @@ export class NcViewerApp implements PanelHost {
   private measureTools: MeasureTools | null = null;
   /** 정밀 조준(터치 길게 누르기, 뷰어와 측정 도구가 다 있을 때 붙인다) */
   private aim: TouchAim | null = null;
-  /** 원호 중심 붙잡기 점(해석 결과마다 한 번 — 측정을 처음 켤 때 만든다) */
-  private readonly snapCenters = new WeakMap<object, ArcCenters>();
-  /** 지금 코어에 준 측정 붙잡기(해석 결과가 같으면 다시 주지 않고, 재생 중에는 붙잡기 한도만 바꾼다) */
-  private snapKey: { src: object; limit: number | null } | null = null;
   /** 정보 탭에 그린 코어 장면 알림(문서와 알림 열쇠 — syncSceneIssues) */
   private sceneIssueState: { doc: NcDoc | null; key: string } = { doc: null, key: '' };
   /** 측정 도구를 받기 전에 측정을 켰을 때: 받은 뒤에 켠다(받는 동안 다시 누르면 거둔다, 받지 못하면 알린다) */
@@ -3088,43 +3083,8 @@ export class NcViewerApp implements PanelHost {
    * (측정은 그것을 받은 뒤에만 켠다)
    */
   private syncMeasureSnap(): void {
-    const v = this.viewer;
-    if (!v) return;
-    const d = this.doc;
-    const nc = d?.nc;
-    const panel = d && !nc ? (d.mpr?.snap ?? null) : null;
-    const m = this.measureTools;
-    if (!d || (!nc && !panel) || !v.measureMode || !m) {
-      if (this.snapKey) v.setMeasureSnap(null);
-      this.snapKey = null;
-      return;
-    }
-    if (panel) {
-      if (this.snapKey?.src === panel) return;
-      this.snapKey = { src: panel, limit: null };
-      v.setMeasureSnap(m.panelSnapOptions(panel));
-      return;
-    }
-    if (!nc) return;
-    let c = this.snapCenters.get(nc);
-    if (!c) {
-      this.snapCenters.set(nc, (c = m.arcCenters(nc)));
-      // 547차: 늘 후보 한도(snap.ts arcCenters 20만 — 메모리)를 넘으면 문서마다 한 번 알린다(전에는 말없이 거기까지라 뒤 원호의 중심에 왜 붙지 않는지 몰랐다)
-      const note = m.arcCentersNotice(c);
-      if (note) toast(note, 'info', 6000, undefined, true);
-    }
-    const pos = d.playSec === null ? null : playPosition(d);
-    // 재생 중에는 그린 이동까지의 중심(차례 = 처음 그린 이동 번호 < 한도). 점 목록·색인은 문서마다 한 번만 주고 한도만 바꾼다(코어 0.10.0)
-    const limit = pos && pos.move >= 0 ? pos.move + 1 : null;
-    if (this.snapKey?.src === nc) {
-      if (this.snapKey.limit === limit) return;
-      // 코어가 그 커서 자리의 미리 보기를 다시 구하고, 값이 바뀌면 그 그림 뒤 알린다(0.103.0 onMeasureHoverChange — measure-lock.ts가 듣고 툴팁을 맞춘다, 99차)
-      v.setMeasureSnapLimit(limit);
-    } else {
-      const angle = (d.scene.meta as { arcAngle?: unknown } | undefined)?.arcAngle;
-      v.setMeasureSnap(m.ncSnapOptions(nc, c, limit, typeof angle === 'number' && angle > 0 ? angle : undefined));
-    }
-    this.snapKey = { src: nc, limit };
+    // 610차: 몸통은 측정 도구 조각에(snap-sync.ts) — 받기 전에는 잴 수 없어 줄 붙잡기도 없다
+    if (this.viewer) this.measureTools?.syncSnap(this.viewer, this.doc);
   }
 
   private applyPlayback(d: NcDoc): void {
