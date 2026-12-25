@@ -327,8 +327,12 @@ describe('정보 탭: 손가락 기기의 칸 풀이(127차)', () => {
       '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.',
       '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.',
     ]);
-    // 정보 탭의 안내 줄은 이 세 묶음의 풀이 칸에만 — 공구 경로 값 칸(.v)의 풍선 글에는 없다
-    expect(root.querySelector('.panel-body')!.querySelectorAll('.coarse-only')).toHaveLength(three.reduce((n, t) => n + titled(t).length, 0));
+    // 작업 시트의 「싣기」 상자(614차부터 선반에도 있다)도 같은 꼴이다
+    const load = [...root.querySelectorAll<HTMLElement>('.panel-body label.opt[title]')].filter((el) => el.textContent === '깎는 양과 닿은 줄도 싣기');
+    expect(load.map(tip)).toEqual(load.map((el) => ['P', 'hint coarse-only', el.title]));
+    expect(load).toHaveLength(1);
+    // 정보 탭의 안내 줄은 이 세 묶음의 풀이 칸과 그 상자에만 — 공구 경로 값 칸(.v)의 풍선 글에는 없다
+    expect(root.querySelector('.panel-body')!.querySelectorAll('.coarse-only')).toHaveLength(three.reduce((n, t) => n + titled(t).length, load.length));
     expect(group('공구 경로')!.querySelector('.v[title]')).not.toBeNull();
   });
 });

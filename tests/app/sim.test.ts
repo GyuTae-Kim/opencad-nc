@@ -1984,8 +1984,8 @@ describe('깎기 탭', () => {
     const api = window.opencadApp!;
     api.togglePanel(true);
     api.setPanelTab('sim');
-    // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다)
-    await api.setSim(true, { stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
+    // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다). 닿는 줄은 칸의 크기와 상관없으므로 성긴 해상도로 본다: 자동이면 CI의 느린 기계에서 한 번의 셈이 8초를 넘는다
+    await api.setSim(true, { res: 256, stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
     await until(settled);
     const body = root.querySelector('.panel-body')!;
     const choose = (at: number): void => {
@@ -2009,6 +2009,7 @@ describe('깎기 탭', () => {
     expect([pins(), api.state.sim!.bodyHits, body.textContent!.includes('지금 재생 자리까지')]).toEqual([['sim-hits-1'], 3, false]);
     [...body.querySelectorAll<HTMLElement>('.warn-item')].find((b) => b.querySelector('.ln')!.textContent === line('C'))!.click();
     expect(`${api.state.selLine + 1}번 줄`).toBe(line('C'));
+    await api.setSim(false, { res: 'auto' });
     localStorage.removeItem('opencad-nc.sim.tools');
   });
 
@@ -2042,7 +2043,8 @@ describe('깎기 탭', () => {
     expect(said()).toEqual([]);
     // 같은 문서를 선반으로 다시 읽음(정보 탭 기계 설정·판단 띠 — reparse)
     await app.reparse({ lathe: true });
-    expect([said(), api.state.sim!.blocked, checked()]).toEqual([[`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.lathe}`], SIM_BLOCK_TEXT.lathe, ['true', 'true']]);
+    // 614차: 선반이면 막지 않고 회전체로 깎는다(tests/app/turn614.test.ts)
+    expect([said(), api.state.sim!.blocked, api.state.sim!.turn !== null, checked()]).toEqual([[], null, true, ['true', 'true']]);
     // 꺼진 깎기는 알리지 않음
     await api.setSim(false);
     vi.mocked(toast).mockClear();
@@ -2671,7 +2673,7 @@ describe('장면 합치기·번역', () => {
       'T2 지름',
       'T3 끝 각(도)',
       'T3 모서리 R',
-      '시뮬레이션하지 않음 — 선반 프로그램은 시뮬레이션하지 않습니다.',
+      '시뮬레이션하지 않음 — 선반 프로그램의 깎은 모양은 견주지 않습니다.',
       '시뮬레이션을 계산하지 못했습니다: out of memory',
       '시뮬레이션을 불러오지 못했습니다: x',
       '시뮬레이션하지 않은 가공 3개',

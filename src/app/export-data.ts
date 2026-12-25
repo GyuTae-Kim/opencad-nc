@@ -22,6 +22,7 @@ import { mixText, uiText } from './i18n';
 import type { LoadCell } from './load-ui';
 import type { MovedLine } from './moved-ui';
 import { errorParts } from './protocol';
+import { ringOf, turnTriangles, type TurnLoop } from '../sim/turn-shape';
 
 export type TableKind = 'tools' | 'operations' | 'holes';
 type TableDoc = Pick<NcDoc, 'kind' | 'nc' | 'scene' | 'job'>;
@@ -209,7 +210,7 @@ const TAIL: Record<TableKind, string> = { tools: '-tools.csv', operations: '-ope
  * 내려받기. 이름은 문서 이름의 줄기 + 꼬리(그림 저장과 같은 267차 다듬기 — safeFileName).
  * 다른 웹페이지에 넣은 화면(iframe)은 그 페이지가 내려받기를 막았어도(sandbox에 allow-downloads 없음) 브라우저가 앱에 알려 주지 않아, 저장했다고 단정하지 않고 푸는 길을 함께 적는다
  */
-function download(b: Blob, docName: string, tail: string, format: 'csv' | 'stl', done: string): void {
+function download(b: Blob, docName: string, tail: string, format: 'csv' | 'stl' | 'dxf', done: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b);
   a.download = safeFileName(docName.replace(/\.[^.]+$/, ''), tail);
@@ -245,6 +246,8 @@ function loadCsv(d: TableDoc, tables: readonly LoadCell[][][], lang: string): st
   return '\ufeff' + tables.map((t) => linesOf(t.map((r) => r.map(cell)), comma)).join('\r\n');
 }
 export const saveLoad = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-load.csv', (lang) => loadCsv(d, tables, lang));
+/** 614차: 닿은 줄(touch-ui.ts touchTables). 깎는 양과 같은 꼴로 표 셋을 빈 줄로 나눈다 */
+export const saveTouch = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-contacts.csv', (lang) => loadCsv(d, tables, lang));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
 export const saveSet = (d: NcDoc, set: FileSet, mended: readonly Mended[], moved: readonly MovedLine<unknown>[]): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang, mended, moved));
 
@@ -409,4 +412,44 @@ export function wholeStl(parts: readonly Mesh3d[], faces: number, left: boolean,
 /** 빼놓은 면이 있으면 그 까닭(notes)도 알린다 */
 export function saveWhole(d: NcDoc, parts: readonly Mesh3d[], faces: number, notes: readonly string[]): void {
   attempt(() => giveStl(d, wholeStl(parts, faces, notes.length > 0, d.scene.units), notes));
+}
+
+// ───────────────────────── 선반(614차) ─────────────────────────
+
+/** 회전체를 이진 STL로: 윤곽을 축 둘레로 돌린 닫힌 입체. 둘레는 가장 큰 반지름에서 처짐이 0.01 mm(0.0004 inch) 안이게 나눈다(많아야 360) */
+export function turnStl(loops: readonly TurnLoop[], units: string): StockStl {
+  const ring = ringOf(loops, units === 'inch' ? 0.0004 : 0.01);
+  return writeStl((put) => turnTriangles(loops, ring, put), (x, y, z) => [x, y, z], [0, 0, 0], [0, 0, 0], `turned stock, ${ring} sides`, units);
+}
+
+/**
+ * 단면의 윤곽을 DXF(R12 글)로: 축의 위쪽 반만, X = 프로그램의 Z, Y = 반지름. 고리마다 닫힌 POLYLINE 하나와 축선 하나.
+ * 원호와 노즈의 둥근 귀는 어긋남이 0.002 mm 안인 짧은 선분들이다. 단위는 $INSUNITS(1 인치 · 4 mm)에 적는다
+ */
+export function turnDxf(loops: readonly TurnLoop[], units: string): string {
+  const out: (string | number)[] = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, units === 'inch' ? 1 : 4, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES'];
+  const n = (v: number): string => String(Math.round(v * 1e6) / 1e6 + 0);
+  let [lo, hi] = [Infinity, -Infinity];
+  for (const { points: p } of loops) {
+    out.push(0, 'POLYLINE', 8, 'PROFILE', 66, 1, 70, 1, 10, n(0), 20, n(0), 30, n(0));
+    for (let k = 0; k < p.length; k += 2) {
+      out.push(0, 'VERTEX', 8, 'PROFILE', 10, n(p[k]!), 20, n(p[k + 1]!), 30, n(0));
+      lo = Math.min(lo, p[k]!);
+      hi = Math.max(hi, p[k]!);
+    }
+    out.push(0, 'SEQEND', 8, 'PROFILE');
+  }
+  if (lo < hi) out.push(0, 'LINE', 8, 'AXIS', 10, n(lo), 20, n(0), 30, n(0), 11, n(hi), 21, n(0), 31, n(0));
+  out.push(0, 'ENDSEC', 0, 'EOF');
+  let text = '';
+  for (let k = 0; k < out.length; k += 2) text += `${out[k]}\r\n${out[k + 1]}\r\n`;
+  return text;
+}
+
+export function saveTurn(d: NcDoc, loops: readonly TurnLoop[], as: 'stl' | 'dxf'): void {
+  attempt(() => {
+    if (!loops.length) return toast('다 깎아 남은 소재가 없습니다.');
+    if (as === 'stl') giveStl(d, turnStl(loops, d.scene.units), []);
+    else download(new Blob([turnDxf(loops, d.scene.units)], { type: 'image/vnd.dxf' }), d.name, '-profile.dxf', 'dxf', '단면의 윤곽을 DXF로 저장했습니다(X = 프로그램의 Z, Y = 반지름).');
+  });
 }

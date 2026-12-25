@@ -280,7 +280,9 @@ afterEach(() => {
 // 601차: 물림이 바뀐 자리를 찾는 셈(target-ui.ts step 4 → 5 — 답은 shape-ui.ts와 같은 워커 듣개라 떠난 셈의 답은 버리고, 새로 셈하는 길은 모두 drop을 지나 찾던 것을 버린다)
 // 604차: 목표 모양과 견주는 워커에 맡기는 길을 shape-ui.ts post로 모음(target-ui.ts 5 → 2, shape-ui.ts 3 → 4 — 그만두라는 말 하나가 늘었다). 답을 받은 뒤에도 워커를 두므로 떠난 셈의 답은 맡긴 수로 가려 흘려보낸다(GUARDS stale)
 // 613차: 고정구에 닿는지 셈하기와 파일 읽기(fixture-ui.ts 6 — 저마다의 워커. 새로 셈하면 앞 워커를 끝내고 job을 견줘 버리고, 파일을 읽는 사이 다른 문서나 면으로 옮기면 읽은 것을 버림 — GUARDS)
-const SITES: Record<string, number> = { 'fixture-ui.ts': 6, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 6, 'i18n.ts': 1 };
+// 614차: 한 번 따로 보는 셈(fixture-ui.ts report 6 → 9 · turn-ui.ts 7 — 저마다의 워커. 셈하는 사이 놓은 것 · 소재 · 공구를 고치면 견줘 다시 하고, 다른 문서면 버림),
+// 시트와 CSV에 싣는 닿은 줄(sim.ts 6 → 13 — 저장은 하나씩, 문서가 바뀌면 신호로 그만둠) — GUARDS
+const SITES: Record<string, number> = { 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 13, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -347,6 +349,13 @@ const GUARDS: [string, string, number][] = [
   ['client.ts', 'if (this.worker !== w) return;', 1],
   ['sim.ts', 'if (msg.gen !== this.gen) return;', 1],
   ['fixture-ui.ts', 'if (this.job !== w) return;', 1],
+  ['fixture-ui.ts', 'if (this.of === d.nc && now() === was) return', 1],
+  ['fixture-ui.ts', "if (this.of !== d.nc) return 'stopped';", 1],
+  ['turn-ui.ts', 'if (this.w !== w || data.gen !== this.gen) return;', 1],
+  ['turn-ui.ts', 'this.known?.of === d.nc && this.known.sig === sig', 1],
+  ['sim.ts', 'if (this.saving) return;', 1],
+  ['sim.ts', 'if (this.host.doc !== d) job.abort();', 1],
+  ['sim.ts', 'if (this.known === known) return', 1],
   ['fixture-ui.ts', 'if (this.job === w) fail(', 1],
   ['fixture-ui.ts', 'if (this.book === book && this.host.doc() === d && this.host.here() === key) run();', 1],
   // 327차 고침: 깎기 워커 onerror도 해석 손님과 같은 꼴(끝낸 워커의 늦은 사건은 새 워커가 있든 없든 버림)

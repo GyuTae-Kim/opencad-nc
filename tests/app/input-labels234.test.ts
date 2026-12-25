@@ -114,7 +114,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "'aria-label': '5축 기계 구조'", 1, '#31 통과 — 설정 줄 이름(label.prop-row, 579차)'],
   ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#9 통과 — 설정 줄 이름(label.prop-row)'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 통과 — 보기 선택 상자(감싼 label 이름)'],
-  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 통과 — 607차 작업 시트에 깎는 양도 싣기 상자(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 통과 — 607차 작업 시트에 깎는 양과 닿은 줄도 싣기 상자(감싼 label 이름)'],
   ['src/app/panel-info.ts', "'aria-label': 'G-code 형식'", 1, '#11 통과 — 설정 줄 이름'],
   ['src/app/panel-info.ts', "'aria-label': '기본 단위'", 1, '#12 통과 — 설정 줄 이름'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#13 통과 — 기계·읽기 설정 숫자 칸(줄 이름의 단위·풍선 글·손가락 줄)'],
@@ -142,7 +142,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "type: 'checkbox', title: hint || null", 1, '#21 통과 — 깎기 탭 상자(감싼 label 이름)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label })", 1, '#22 고침 — 소재 범위 최소·최대(줄 이름, 단위 줄)'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#23 통과 — 설정 줄 이름'],
-  ['src/app/sim.ts', "'aria-label': '색'", 1, '#24 통과 — 설정 줄 이름'],
+  ['src/app/sim.ts', "'aria-label': '색'", 2, '#24 통과 — 설정 줄 이름(614차: 선반의 탭에도)'],
+  ['src/app/turn-ui.ts', "...label('종류'), disabled: r.thread }", 1, '#24 통과 — 614차 선반 공구 표의 종류(열 머리 · 공구마다 이름)'],
+  ['src/app/turn-ui.ts', "...label('향한 쪽') }", 1, '#24 통과 — 614차 선반 공구 표의 향한 쪽(열 머리 · 공구마다 이름)'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#24 통과 — 582차 줄 이름(고를 것마다 면 이름·이동 수·줄)'],
   ['src/app/fixture-ui.ts', "'aria-label': '바이스 — 무는 쪽'", 1, '#24 통과 — 613차 바이스가 무는 쪽(감싼 label의 줄 이름)'],
   ['src/app/fixture-ui.ts', "h('select', { class: 'select', ...label('단위') }", 1, '#24 통과 — 613차 고정구 파일의 단위(감싼 label의 줄 이름)'],
@@ -309,9 +311,10 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양도 싣기)
+    // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양과 닿은 줄도 싣기)
+    // 614차: 50 → 53(선반 — 색 · 종류 · 향한 쪽)
     // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(50);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(53);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

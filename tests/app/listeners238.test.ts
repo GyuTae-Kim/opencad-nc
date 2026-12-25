@@ -409,6 +409,11 @@ const SITES: readonly Site[] = [
   { row: 'S2', file: `${A}panel-info.ts`, line: 'let cutting: { d: NcDoc; percent: number; stop: AbortController } | null = null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}panel-info.ts`, line: 'const job = load && withCut ? (cutting = { d, percent: 0, stop: new AbortController() }) : null;', when: '듣기 없음(인쇄마다 새로)' },
   { row: 'S2', file: `${A}sheet.ts`, line: 'stop: AbortController;', when: '듣기 없음(필드)' },
+  // 614차: 닿은 줄을 CSV로 저장하려고 끝까지 보는 신호와, 고정구 · 선반을 한 번 따로 보는 셈의 그만두기(끝나면 뗌)
+  { row: 'S2', file: `${A}sim.ts`, line: 'private saving: AbortController | null = null;', when: '듣기 없음(필드)' },
+  { row: 'S2', file: `${A}sim.ts`, line: 'const job = (this.saving = new AbortController());', when: '듣기 없음(저장마다 새로)' },
+  { row: 'S2', file: `${A}fixture-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
+  { row: 'S2', file: `${A}turn-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(같음)' },
   { row: 'S2', file: `${A}sim.ts`, line: "signal.removeEventListener('abort', stop);", when: '재기마다 하나 — 끝나면 뗌' },
   { row: 'S1', file: `${A}app.ts`, line: 'private fetchAbort: AbortController | null = null;', when: '듣기 없음(필드)' },
   { row: 'S1', file: `${A}app.ts`, line: 'const ac = (this.fetchAbort = new AbortController());', when: '듣기 없음(주소 열기마다 새로 — cancelLoad가 끊음)' },
@@ -502,7 +507,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 577차: 「작업 시트 인쇄…」 click(탭 몸통과 함께 사라짐) 23 → 24
   // 579차: 5축 기계 구조 고르기·회전축 도는 쪽 change(탭을 그릴 때 새로 만든 칸) 24 → 26
   // 591차: 「목표 모양과 견주기…」 click(탭 몸통과 함께 사라짐) 27 → 28, 목표 모양의 단추(한 줄)·단위·허용치·옮길 값 change(탭을 그릴 때 새로 만든 칸)
-  // 607차: 「깎는 양도 싣기」 change · 「그만두기」 click · 가속도 칸 줄의 change(모자란 것 말하기) — 탭을 그릴 때 새로 만든 칸 28 → 31
+  // 607차: 「깎는 양과 닿은 줄도 싣기」 change · 「그만두기」 click · 가속도 칸 줄의 change(모자란 것 말하기) — 탭을 그릴 때 새로 만든 칸 28 → 31
   [`${A}panel-info.ts`]: 32,
   // 592차: 위로 올 면 · 돌림 고르기 change(탭을 그릴 때 새로 만든 칸) 4 → 5
   // 595차: 견줄 부품 고르기 change(탭을 그릴 때 새로 만든 칸) 5 → 6
@@ -525,9 +530,13 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 574차: 「깎은 모양 STL로 저장」 click(탭 몸통과 함께 사라짐) 21 → 22
   // 576차: 자루·홀더 치수 칸 change·닿은 줄 click(탭 몸통과 함께 사라짐) 22 → 24
   // 607차: 깎는 양 재기를 그만두는 신호의 abort(재기마다 하나 — 끝나면 뗌) 25 → 26
-  [`${A}sim.ts`]: 26,
+  // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
+  [`${A}sim.ts`]: 29,
+  // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
+  [`${A}turn-ui.ts`]: 8,
   // 613차: 고정구 — 단추 click(한 줄이 만듦) · 무는 쪽 · 단위 · 다른 면에서도 상자 change · 파일 빼기 click · 닿은 줄 click · 고른 파일 change(모두 그때 새로 만든 칸)
-  [`${A}fixture-ui.ts`]: 7,
+  // 614차: 한 번 따로 보는 셈의 abort(끝나면 뗌) 7 → 8
+  [`${A}fixture-ui.ts`]: 8,
   // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
   [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
@@ -610,10 +619,11 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (607차: 작업 시트의 깎는 양과 축 가속도 — 그 밖 panel-info.ts 셋·load-ui.ts 하나·sim.ts 하나, 214 → 219)
     // (609차: 회전축이 이송을 묶는 줄의 단추 — 그 밖 panel-info.ts 하나, 219 → 220)
     // (613차: 고정구 — 그 밖 fixture-ui.ts 일곱, 220 → 227)
-    expect(adds).toBe(227);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(227);
+    // 614차: 227 → 239(선반의 탭 여덟 · 닿은 줄 저장)
+    expect(adds).toBe(239);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(239);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 9, 2, 5, 2, 10]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 11, 2, 5, 2, 10]);
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)

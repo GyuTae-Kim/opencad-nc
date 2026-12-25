@@ -421,6 +421,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'panel-info.ts m.printSheet': 1,
       'doc-late.ts import': 1,
       'i18n.ts changeLanguage': 1,
+      // 614차: 닿은 줄을 CSV로 저장(안을 try로 다 잡아 알림 — 거절 없음)
+      'sim.ts this.saveTouches': 1,
       'main.ts installLocalization': 1,
       'notices.ts host.reparse': 1,
       'panel-info.ts host.reparse': 1,

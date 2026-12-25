@@ -649,6 +649,8 @@ export class NcEmitter {
   protected dNum = -1;
   /** 567차: 글이 값을 준 H를 켠 자리마다 [그때까지의 이동 수, H 번호, 길이] */
   protected hLengths: number[] = [];
+  /** 614차: 선반에서 나사 · 탭을 깎는 이동 [처음, 끝) 짝 */
+  private readonly threads: number[] = [];
   /** 모달 상태 비트(MODAL_* + 위 8비트 사이클 G 번호) — 해석기가 덮어쓴다 */
   protected modalState(): number {
     return 0;
@@ -2733,6 +2735,13 @@ export class NcEmitter {
    * 분당 이송이던 G32 F1.5가 1.5 mm/분(1.1초 → 880초)이었고 G33 K·CYCLE84·207은 앞 이동의 이송으로 셌다
    */
   protected atLead(lead: number, draw: () => void, rpm = 0): void {
+    const from = this.mb.count;
+    this.drawAtLead(lead, draw, rpm);
+    // 614차: 나사와 탭은 회전체로 깎을 수 없다(turn.ts)
+    if (this.latheMode && this.mb.count > from) this.threads.push(from, this.mb.count);
+  }
+
+  private drawAtLead(lead: number, draw: () => void, rpm: number): void {
     if (!(lead > 0)) return draw();
     const { feed, feedMode, speed } = this;
     this.feed = lead * this.feedDiv;
@@ -3101,7 +3110,10 @@ export class NcEmitter {
       if (runs.length) prog.compRuns = runs;
     }
     if (this.hLengths.length) prog.hLengths = this.hLengths;
-    if (this.latheMode) prog.lathe = true;
+    if (this.latheMode) {
+      prog.lathe = true;
+      if (this.threads.length) prog.threads = this.threads;
+    }
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.rotTime || this.rotFast || this.rotDim || this.spinPeak)
       prog.turning = { rapid: this.rotRapid, time: this.rotTime, fast: this.rotFast, dim: this.rotDim, held: this.heldBlocks, slow: [...this.heldAt].flat(), peak: this.spinPeak, peakLine: this.spinPeakLine };

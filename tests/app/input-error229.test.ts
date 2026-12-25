@@ -128,7 +128,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/fixture-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 613차 고정구가 다른 면에서도 물려 있는지 상자(감싼 label 이름)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
-  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 셈 밖 — 607차 작업 시트에 깎는 양도 싣기 상자'],
+  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 셈 밖 — 607차 작업 시트에 깎는 양과 닿은 줄도 싣기 상자'],
   ['src/app/target-ui.ts', "type: 'number', step: 'any', class: 'num-input stl-move'", 1, '#5 고침 꼴 — 591차 목표 모양을 옮길 값 셋(정보 탭 좌표 칸과 같은 받는 꼴·범위 글, 빈칸은 0)'],
   ['src/app/target-ui.ts', "h('input', { type: 'number', min: '1', step: '1', class: 'num-input', id, value })", 1, '#5 고침 꼴 — 596차 나눌 줄 번호와 몇 번째 지날 때(받는 꼴·범위 글, 그 뒤에 이동이 없는 줄도 칸 옆의 글로, 빈칸은 아무 일 없음)'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],

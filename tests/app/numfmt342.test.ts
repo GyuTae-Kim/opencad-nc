@@ -105,6 +105,8 @@ const RAW_KEEP: readonly string[] = [
   'compare-set.ts: 줄 ${share}',
   // 폴더 경로(583차 — 글 둘, 수 아님)
   'folder.ts: ${path}/${x.name}',
+  // 줄 번호(여러 파일 작업이면 「파일 · 그 파일의 줄」이 되는 글 — 614차 선반에서 절단한 줄. 보정 경로 경고의 줄과 같은 꼴)
+  'turn-ui.ts: ${lineText(d, d.nc!.moves.line[parted.move]!)}번',
   // 식별자 열쇠(보이지 않음)
   'tangent.ts: ${s.index}/${s.raw}',
 ];

@@ -9,7 +9,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcBentArcs, NcBreaks, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
+import type { NcBentArcs, NcBreaks, NcCompRun, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
 import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
@@ -105,6 +105,9 @@ export interface NcPayload {
   };
   /** 프로그램이 값을 준 공구 길이 보정 — [이동 번호, H 번호, 길이]를 이어 적음(model.ts hLengths) */
   hLengths?: number[];
+  /** 614차: 선반만 — 반경 보정 구간과, 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
+  compRuns?: NcCompRun[];
+  threads?: number[];
   /** 회전축 낱말(model.ts NcProgram.turns — NcOpenOptions.turns로 읽을 때만) */
   turns?: Float64Array;
   /** 차례로 이은 프로그램이면 둘째부터의 첫 이동(model.ts NcProgram.seams) */

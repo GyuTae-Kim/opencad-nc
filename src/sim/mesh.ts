@@ -27,7 +27,7 @@ export type SimColorMode = 'depth' | 'stock';
 type Rgb = readonly [number, number, number];
 
 export const STOCK_RGB: Rgb = [0.74, 0.76, 0.8];
-const RAPID_RGB: Rgb = [0.9, 0.22, 0.18];
+export const RAPID_RGB: Rgb = [0.9, 0.22, 0.18];
 /** 590차: 견준 파일이 더 깎은 곳(파랑)과 덜 깎은 곳(주황) — 견주기의 두 길과 같은 색(compare-ui.ts NEW·GONE) */
 export const MORE_RGB: Rgb = [0.08, 0.45, 0.95];
 export const LESS_RGB: Rgb = [0.92, 0.4, 0.02];
@@ -53,13 +53,13 @@ export function panelWallSlope(tools: readonly Pick<SimTool, 'kind' | 'angle'>[]
   return slope;
 }
 /** 깊이 색: 얕음 → 깊음 */
-const DEPTH_RAMP: readonly Rgb[] = [
+export const DEPTH_RAMP: readonly Rgb[] = [
   [0.62, 0.84, 0.95],
   [0.35, 0.66, 0.9],
   [0.25, 0.45, 0.8],
   [0.2, 0.26, 0.62],
 ];
-const STOCK_CUT_RGB: Rgb = [0.6, 0.63, 0.68];
+export const STOCK_CUT_RGB: Rgb = [0.6, 0.63, 0.68];
 
 /** 조각 그물 배열: 마디 cols × rows. flat이면 깎이지 않은 조각(가운데 점 + 가장자리 고리 — fanIndices), 아니면 마디마다 꼭짓점(행 우선 — gridIndices) */
 export interface TileArrays {
