@@ -8,6 +8,7 @@
 import type { Viewer3d } from 'opencad-viewer3d';
 import { afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
 import { NcViewerApp } from '../../src/app/app';
+import { forgetLimits } from '../../src/app/cond-ui';
 import { installLocalization } from '../../src/app/i18n';
 import { loadPanelInfo } from '../../src/app/panel';
 import { RecentStore } from '../../src/app/recent';
@@ -219,6 +220,8 @@ export function useScreenTour(): void {
 
 /** 그 언어 화면을 만들어 처음 화면 → 프로그램 다섯을 차례로 열어 돌며 남은 한글을 모은다(글 → 처음 본 걸음) */
 export async function tour(lang: string): Promise<Map<string, string>> {
+  // 619차: 절삭 조건의 처음 기준은 그때의 화면 언어로 이름을 짓는다. 앞 언어에서 지은 것을 기억한 채면 그 말이 남는다
+  forgetLimits();
   history.replaceState(null, '', lang === 'ko' ? '/opencad-nc/' : `/opencad-nc/${lang}/`);
   document.body.innerHTML = '<div id="app"></div>';
   const root = document.getElementById('app')!;
