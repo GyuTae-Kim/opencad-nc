@@ -368,6 +368,9 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
       // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — tests/app/evidence502)
       '급속 속도(mm/분) · number · decimal · 1 · - · - · - · -',
       '공구 교환 시간(초) · number · decimal · 0 · - · - · - · -',
+      // 607차: 가속과 감속을 넣은 예상 시간
+      ...['X', 'Y', 'Z'].map((a) => `축 가속도(mm/s²) — ${a} · number · decimal · 1 · - · - · - · -`),
+      '모서리를 둥글리는 폭(mm) · number · decimal · 0 · - · - · - · -',
       ...XYZ('G54 원점의 기계 좌표(mm)'),
       ...XYZ('G28 기준점 기계 좌표(mm)'),
       ...XYZ('허용 범위 최소(mm)'),
@@ -400,6 +403,8 @@ describe('270차 화면 자판: 칸 성질·Enter·자판 닫기·보이는 화�
     await tab(api, 'info', () => has('급속 속도(mm/분)'));
     await sign('급속 속도(mm/분)', 'reject', POS);
     await sign('공구 교환 시간(초)', 'reject', NONNEG);
+    await sign('축 가속도(mm/s²) — X', 'reject', POS);
+    await sign('모서리를 둥글리는 폭(mm)', 'reject', NONNEG);
     await sign('G54 원점의 기계 좌표(mm) — X', 'accept');
     await settle(api);
     expect(app.settings.offsetMm[0], '받은 음수 G54 X').toBe(-3);
