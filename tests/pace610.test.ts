@@ -61,4 +61,34 @@ describe('반올림의 몇 배까지만 꺾인 자리', () => {
     const got = time([0, 0], cut([[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]], 0.01), 3, 0);
     expect(Math.abs(got / (4 * alone(5, V)) - 1)).toBeLessThan(0.005);
   });
+
+  it('곧은 선에서 원호로 들어가면 원호가 시작하는 데부터 그 원호의 속도다: 직선을 한 번에 적든 나누든, 조각이 고르든 들쭉날쭉하든(611차)', () => {
+    /** 거리 d를 속도 u로 들어가 w로 나가는 시간(u · w에서 줄이고 늘릴 거리는 넉넉하다) */
+    const between = (d: number, u: number, w: number): number => {
+      const peak = Math.min(V, Math.sqrt((2 * A * d + u * u + w * w) / 2));
+      return (2 * peak - u - w) / A + (d - (2 * peak * peak - u * u - w * w) / (2 * A)) / peak;
+    };
+    const off: string[] = [];
+    // 직선 5 → 왼쪽으로 90도 → 직선 4 → 오른쪽으로 90도 → 직선 6. 원호의 끝까지 반지름이 R인 속도를 넘지 못한다
+    for (const [R, step, digits] of [[0.5, 0.02, 3], [0.5, 0.05, 3], [0.5, 0.2, 4], [1, 0.05, 3], [1, 0.1, 4], [3, 0.1, 3]] as const)
+      for (const whole of [true, false])
+        for (const rough of [0, 0.6]) {
+          const n = Math.round((Math.PI * R) / 2 / step);
+          // 조각의 끝을 앞뒤로 번갈아 밀어 길이를 들쭉날쭉하게
+          const q = Array.from({ length: n }, (_, k) => ((k + 1 + (k + 1 < n && k % 2 ? rough / 2 : 0)) / n) * (Math.PI / 2));
+          const line = (a: P, b: P): P[] => (whole ? [b] : cut([a, b], step));
+          const pts: P[] = [
+            ...line([0, 0], [5, 0]),
+            ...q.map((t): P => [5 + R * Math.sin(t), R - R * Math.cos(t)]),
+            ...line([5 + R, R], [5 + R, R + 4]),
+            ...q.map((t): P => [5 + 2 * R - R * Math.cos(t), R + 4 + R * Math.sin(t)]),
+            ...line([5 + 2 * R, 2 * R + 4], [11 + 2 * R, 2 * R + 4]),
+          ];
+          const v = Math.sqrt(A * R);
+          const want = between(5, 0, v) + between(4, v, v) + between(6, v, 0) + (Math.PI * R) / v;
+          const got = time([0, 0], pts, digits, 0.05);
+          if (Math.abs(got / want - 1) > 0.04) off.push(`R${R} ${step}/${digits} ${whole ? '한 번에' : '나눔'} ${rough}: ${(100 * (got / want - 1)).toFixed(1)}%`);
+        }
+    expect(off).toEqual([]);
+  });
 });

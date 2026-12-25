@@ -1785,7 +1785,9 @@ describe('깎기 탭', () => {
   it('581차: 기운 구간이 섞인 프로그램은 똑바로 선 이동만 깎고, 깎지 않은 이동 수와 첫 줄을 켤 때와 깎기 탭에 늘 보인다. 그 뒤의 닿음은 따로 적는다', async () => {
     const { app, root } = makeApp();
     const crash = (y: number): string => `G0 X10 Y${y} Z50\nG0 Z-2\nG0 X25\nG0 Z50\n`;
-    const text = `G21 G90\nT1 M6 (D10)\nG0 X0 Y0 Z50\nG1 Z-3 F100\nG1 X40\nG1 Y30\nG0 Z50\n${crash(12)}G68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG0 X5 Y5 Z20\nG1 Z-2 F100\nG1 X10\nG0 Z60\nG69\nG0 A0 B0 C0\n${crash(24)}M30\n`;
+    // 611차: 자리를 아는 기울인 평면 뒤의 닿음은 그 면이 깎은 것까지 빼고 보아 확실하다. 회전축만 돌린 면은 부품의 어디인지 모른다
+    const tilted = (on: string, off: string): string => `G21 G90\nT1 M6 (D10)\nG0 X0 Y0 Z50\nG1 Z-3 F100\nG1 X40\nG1 Y30\nG0 Z50\n${crash(12)}${on}G0 X5 Y5 Z20\nG1 Z-2 F100\nG1 X10\nG0 Z60\n${off}${crash(24)}M30\n`;
+    const text = tilted('G0 B30\nM8\n', 'G0 B0\nM9\n');
     await open(app, 't.nc', text);
     const api = window.opencadApp!;
     api.togglePanel(true);
@@ -1807,6 +1809,13 @@ describe('깎기 탭', () => {
     expect([list('급속 이동이 소재를 지남 2곳'), list('확실하지 않은 닿음 2곳')]).toEqual([['9번 줄 깊이', '10번 줄 깊이'], ['21번 줄 급속', '22번 줄 급속']]);
     p.querySelector('button')!.click();
     expect(api.state.selLine).toBe(3);
+    await open(app, 'p.nc', tilted('G68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\n', 'G69\nG0 A0 B0 C0\n'));
+    api.setPanelTab('sim');
+    await until(() => settled() && body.textContent!.includes('급속 이동이 소재를 지남 4곳'));
+    expect([list('급속 이동이 소재를 지남 4곳').length, body.textContent!.includes('확실하지 않은 닿음')]).toEqual([4, false]);
+    await open(app, 't.nc', text);
+    api.setPanelTab('sim');
+    await until(() => settled() && body.textContent!.includes('확실하지 않은 닿음'));
     // 깎기를 끄면 줄은 남고 목록은 없다. 기운 구간이 없는 문서에서는 둘 다 없다
     await api.setSim(false);
     await until(() => !body.textContent!.includes('확실하지 않은 닿음'));
@@ -1956,6 +1965,51 @@ describe('깎기 탭', () => {
     await until(() => settled() && simMeshes().every((id) => !id.startsWith('sim-whole')));
     expect([FakeWorker.joins.length, api.state.sim!.faces!.at, words()[0]!.startsWith('고른 면 하나만 깎은 모양입니다.')]).toEqual([joins, 'up', true]);
     await api.setSim(true, { color: 'depth', res: 'auto' });
+  });
+
+  /**
+   * 611차: 급속과 홀더가 닿는지를 다른 면에서도 깎인 소재로 본다. 윗면의 홈(Z −24까지, X를 따라 온 길이) 앞뒤에 +X면에서 급속으로 들어간다: 홈 앞의 것과 홈 아래로 걸친 것만 닿고,
+   * 회전축만 돌린 면(부품의 어디인지 모름) 뒤의 것은 따로 적는다. 구멍을 뚫는 공구의 홀더(날 끝에서 20, 지름 14)도 홈 안에서는 닿지 않고 홈 밖에서만 닿는다
+   */
+  it('611차: 다른 면이 이미 깎은 자리를 지나는 급속과 홀더는 목록에 없고, 아직 깎지 않은 자리와 합친 모양에서는 목록과 3D에 나온다', async () => {
+    localStorage.setItem('opencad-nc.sim.tools', JSON.stringify({ 2: { holderAt: 20, holderDia: 14 } }));
+    const { app, root } = makeApp();
+    const side = (body: string): string => `G68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\n${body}G69\nG0 A0 B0 C0\n`;
+    const poke = (y: number, tag: string): string => `G0 X0 Y${y} Z50\nG0 Z-30 (${tag})\nG0 Z50\n`;
+    const trench = 'T1 M6 (D16)\nG0 X-40 Y0 Z50\nG1 Z-24 F100\nX40\nG0 Z50\n';
+    const drill = (y: number, tag: string): string => `G0 X0 Y${y} Z50\nG1 Z-30 F100 (${tag})\nG0 Z50\n`;
+    const text = `G21 G90\nT2 M6 (D6)\n${side(poke(8, 'A'))}${trench}T2 M6\n${side(poke(8, 'B') + poke(-4, 'C') + drill(8, 'D') + drill(-12, 'E'))}G0 B90\n${trench}G0 B0\nT2 M6\n${side(poke(-14, 'F'))}M30\n`;
+    await open(app, 'w.nc', text);
+    const line = (tag: string): string => `${text.split('\n').findIndex((l) => l.includes(`(${tag})`)) + 1}번 줄`;
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다)
+    await api.setSim(true, { stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
+    await until(settled);
+    const body = root.querySelector('.panel-body')!;
+    const choose = (at: number): void => {
+      const pick: HTMLSelectElement = body.querySelector('select[aria-label="깎을 면"]')!;
+      pick.selectedIndex = at;
+      pick.dispatchEvent(new Event('change'));
+    };
+    const list = (title: string): string[] => [...([...body.querySelectorAll('.prop-group')].find((g) => g.querySelector('h3')?.textContent!.startsWith(title))?.querySelectorAll('.warn-item') ?? [])].map((b) => b.querySelector('.ln')!.textContent!);
+    const all = (): string[][] => ['급속 이동이 소재를 지남', '자루·홀더가 소재에 닿음', '확실하지 않은 닿음'].map(list);
+    const pins = (): string[] => (FakeViewer().current?.meshes ?? []).map((m) => m.id).filter((id) => id.startsWith('sim-hits'));
+    // 급속으로 들어간 데는 홀더도 함께 닿는다
+    const want = [['A', 'C'], ['A', 'C', 'E'], ['F', 'F']].map((l) => l.map(line));
+    // 목록의 첫째는 합친 모양, 다음은 처음 나온 차례(+X면은 구멍이 처음 깎는 이동이라 홈 다음)
+    choose(2);
+    await until(() => settled() && list('급속').length > 0);
+    expect(all()).toEqual(want);
+    expect(body.textContent).toContain('이 면의 소재 상자 밖에서 닿는 곳은 「모든 면을 합친 모양」에 나옵니다.');
+    choose(0);
+    await until(() => settled() && simMeshes()[0] === 'sim-whole-0' && list('급속').length > 0);
+    expect(all()).toEqual(want);
+    expect([pins(), api.state.sim!.bodyHits, body.textContent!.includes('지금 재생 자리까지')]).toEqual([['sim-hits-1'], 3, false]);
+    [...body.querySelectorAll<HTMLElement>('.warn-item')].find((b) => b.querySelector('.ln')!.textContent === line('C'))!.click();
+    expect(`${api.state.selLine + 1}번 줄`).toBe(line('C'));
+    localStorage.removeItem('opencad-nc.sim.tools');
   });
 
   /**

@@ -4,9 +4,11 @@
  * gen은 설정을 바꿔 새로 시작할 때마다 늘린다(옛 결과는 화면이 버린다).
  */
 import type { SimEvent, SimMoves, SimPosition } from './engine';
+import type { NcFaces } from '../model';
 import type { GridSpec } from './grid';
 import type { LoadInput, SimLoad } from './load';
 import type { PlainArrays, SimColorMode, TileArrays } from './mesh';
+import type { SimBox } from './setup';
 import type { SimTool } from './tool';
 import type { WholeInput, WholeResult } from './whole';
 
@@ -28,8 +30,25 @@ export interface SimInitRequest {
   load?: LoadInput;
   /** 607차: 깎는 양만 잰다(작업 시트) — 그물을 만들지 않고, 결과의 tiles는 늘 비어 있다 */
   quiet?: true;
+  /** 611차: 있으면 급속 · 자루 · 홀더가 닿는지를 다른 면에서도 깎인 소재로 본다(flesh.ts) */
+  others?: SimOthers;
   /** 매끈한 음영의 벽 문턱(칸 크기에 곱할 값, 없으면 WALL_SLOPE — 판재는 panelWallSlope) */
   wallSlope?: number;
+}
+
+/** 611차: 자리를 아는 다른 면들 */
+export interface SimOthers {
+  faces: NcFaces;
+  ids: number[];
+  /** 해석기의 이동 표시 그대로(init의 것은 고른 면만 남긴 것) */
+  flags: Uint16Array;
+  /** 소재 상자(화면의 좌표)와 칸의 크기 */
+  box: SimBox;
+  cell: number;
+  /** 상자 밖은 살이 아닌가 — 고른 면의 소재를 직접 정했으면 거짓 */
+  clip: boolean;
+  /** 다른 면이 처음 깎는 이동 */
+  first: number;
 }
 
 /** 610차: 모든 면을 합친 모양(whole.ts). 끝까지 깎은 것 하나뿐이라 목표 자리를 보내지 않는다 */

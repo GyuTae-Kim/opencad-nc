@@ -71,6 +71,27 @@ export function faceFlags(flags: Uint16Array, faces: NcFaces, count: number, kee
   return out;
 }
 
+/** 611차: 고른 면들의 첫 절삭 이동(없으면 Infinity). 어느 면에도 넣지 못한 이동은 -1로 묻는다 */
+export function firstCut(m: SimMoveData, faces: NcFaces, pick: (id: number) => boolean): number {
+  let first = Infinity;
+  eachRun(faces, m.count, (from, to, f) => {
+    for (let i = from; first === Infinity && pick(f) && i < to; i++) if (cuts(m, i)) first = i;
+  });
+  return first;
+}
+
+/** 611차: 이동 i의 면 번호 */
+export function faceAt({ move, face }: NcFaces, i: number): number {
+  let lo = 0;
+  let hi = move.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (move[mid]! <= i) lo = mid;
+    else hi = mid - 1;
+  }
+  return face[lo]!;
+}
+
 /** 화면 → 면 변환(적힌 좌표가 그대로 면의 좌표면 null) */
 export const faceBack = (f: NcFace): Affine | null => (f.frame ? invertAffine(Float64Array.from(f.frame)) : null);
 

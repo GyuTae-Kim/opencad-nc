@@ -8,8 +8,12 @@ import { describe, expect, it } from 'vitest';
 import { wholePlan, wholeStock } from '../src/app/whole';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
-import { faceRows } from '../src/sim/face';
+import { faceBack, faceMoves, faceRows, firstCut } from '../src/sim/face';
+import { gridFor } from '../src/sim/grid';
+import type { SimUpdate } from '../src/sim/protocol';
+import { SimRunner } from '../src/sim/runner';
 import type { SimBox } from '../src/sim/setup';
+import type { SimTool } from '../src/sim/tool';
 import { wholeMesh, type WholeResult } from '../src/sim/whole';
 
 const BOX: SimBox = { min: [-20, -20, -40], max: [20, 20, 0] };
@@ -23,18 +27,13 @@ const right = (body: string): string => plane('X20 Y0 Z-20', 'I90 J90 K0', body)
 const left = (body: string): string => plane('X-20 Y0 Z-20', 'I-90 J90 K0', body);
 const slant = (body: string): string => plane('X20 Y0 Z0', 'I90 J45 K0', body);
 
-function joined(nc: NcPayload, cell = 1): WholeResult {
+const TOOLS = [9, 16, 7].map((diameter, k) => ({ number: k + 1, tool: { kind: 'flat', diameter, corner: 0, angle: 118 } as SimTool }));
+const NONE: SimTool = { kind: 'flat', diameter: 1, corner: 0, angle: 118 };
+const movesOf = ({ moves: m, arcs }: NcPayload) => ({ count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep });
+
+function joined(nc: NcPayload, cell = 1, tools = TOOLS): WholeResult {
   const plan = wholePlan(nc, faceRows(nc.moves, nc.faces!).rows)!;
-  const { moves: m, arcs } = nc;
-  const it = wholeMesh({
-    moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep },
-    faces: nc.faces!,
-    ids: plan.rows.map((r) => r.id),
-    box: BOX,
-    cell,
-    tools: [9, 16, 7].map((diameter, k) => ({ number: k + 1, tool: { kind: 'flat', diameter, corner: 0, angle: 118 } })),
-    defaultTool: { kind: 'flat', diameter: 1, corner: 0, angle: 118 },
-  });
+  const it = wholeMesh({ moves: movesOf(nc), faces: nc.faces!, ids: plan.rows.map((r) => r.id), box: BOX, cell, tools, defaultTool: NONE });
   for (;;) {
     const r = it.next();
     if (r.done) return r.value;
@@ -128,6 +127,65 @@ describe('면마다 남은 것을 겹친다', () => {
       if (Math.abs(Math.hypot(...v) - 1) > 1e-3 || inward < 0.95) off.push(inward);
     }
     expect([off, lit > 40]).toEqual([[], true]);
+  });
+});
+
+/**
+ * 611차: 급속 · 자루 · 홀더가 닿는지는 그때까지 모든 면에서 깎인 소재로 본다(src/sim/flesh.ts). 답은 홈의 자리에서 바로 나온다:
+ * 윗면에서 폭 16 · 깊이 24로 X를 따라 온 길이를 판 홈은 Y −8 ~ 8, Z −24 ~ 0이고, +X면의 좌표에서는 X −8 ~ 8, Y −4 ~ 20이다
+ */
+describe('그때까지 모든 면에서 깎인 소재에 닿는가', () => {
+  const trench = cut(2, -24, -40, 0, 40, 0);
+  /** +X면에서 공구 t로 (x, y)의 z까지 급속으로 들어갔다 나온다. 면마다 깎는 이동이 있어야 목록에 든다 — 허공을 한 번 지난다 */
+  const poke = (y: number, z = -30, x = 0, t = 3): string => right(`T${t} M6\nG0 X${x} Y${y} Z100\nZ${z}\nZ100\nG1 X${x + 1} F200\n`);
+  const deep = (r: Pick<WholeResult, 'events' | 'hits'>): number[][] => [[...r.events.depth], [...r.hits.depth]].map((l) => l.map((v) => Math.round(v)));
+
+  it.each<[string, string, number[]]>([
+    ['앞서 판 홈 안만 지나면 닿지 않는다', trench + poke(8), []],
+    ['같은 급속도 홈을 파기 앞이면 닿는다', poke(8) + trench + poke(8), [30]],
+    ['홈의 바닥 아래까지 걸치면 닿는다', trench + poke(-4), [30]],
+    ['홈 옆의 벽에 걸치면 닿는다', trench + poke(8, -30, 8), [30]],
+    ['벽에 꼭 맞닿으면 닿지 않는다', trench + poke(8, -30, 4.5), []],
+    ['홈을 가로질러 건너편 벽까지', left(cut(1, -6, 0, -14)) + trench + poke(8, -30) + poke(-14, -36), [36]],
+    ['건너편에서 반만 뚫은 구멍: 깊이는 남은 살의 가장 높은 데(겉면)에서 잰다', right(cut(1, -20, 0, 0)) + left('T3 M6\nG0 X0 Y0 Z100\nZ-25\nZ100\nG1 X1 F200\n'), [25]],
+    ['건너편에서 먼저 다 뚫었으면 닿지 않는다', right(cut(1, -41, 0, 0)) + left('T3 M6\nG0 X0 Y0 Z100\nZ-25\nZ100\nG1 X1 F200\n'), []],
+    ['비스듬한 면에서: 모따기한 데는 지나고 그 안쪽은 닿는다', slant(cut(2, -6, -40, 0, 40, 0)) + ['21', '9'].map((x) => `T1 M6\nG0 X${x} Y-40 Z50\nZ-3\nY40\nZ50\nG1 Y41 F200\n`).join(''), [3]],
+  ])('급속: %s', (_, body, want) => {
+    expect(deep(joined(read(body)))).toEqual([want, []]);
+  });
+
+  it('자루와 홀더도 같다: 다른 면이 먼저 비웠으면 닿지 않고, 뒤에 비울 데는 아직 살이라 닿는다. 닿은 자리는 화면의 좌표다', () => {
+    // 지름 7에 날 10, 자루 지름 13 · 홀더는 25 위에서 지름 15
+    const tools = TOOLS.map((t) => (t.number === 3 ? { ...t, tool: { ...t.tool, fluteLen: 10, shankDia: 13, holderAt: 25, holderDia: 15 } } : t));
+    const drill = right(cut(3, -30, 0, 8));
+    const [first, last] = [joined(read(trench + drill), 1, tools), joined(read(drill + trench), 1, tools)];
+    expect([deep(first), deep(last)]).toEqual([[[], []], [[], [20, 5]]]);
+    // 자루가 처음 닿은 데는 +X의 겉면(X = 20)이고, 구멍의 가운데(Y 0, Z -12)에서 자루의 반지름 안이다
+    const [x, y, z] = last.hits.at;
+    expect([Math.abs(x! - 20) < 1e-6, Math.hypot(y!, z! + 12) < 6.5]).toEqual([true, true]);
+  });
+
+  it('면 하나를 보는 워커도 같은 답이다. 되감았다 다시 깎아도, 다른 면을 볼 까닭이 없는 프로그램에서도 그대로다', () => {
+    const events = (body: string, joinedToo: boolean): number[][] => {
+      const nc = read(body);
+      const row = faceRows(nc.moves, nc.faces!).rows.find((r) => r.id === 1)!;
+      const moves = { ...movesOf(nc), flags: faceMoves(nc.moves, nc.faces!, 1).flags, back: faceBack(row.face)! };
+      const queue: (() => void)[] = [];
+      let last: SimUpdate | null = null;
+      const worker = new SimRunner((m) => void (m.type === 'update' && (last = m)), (run) => void queue.push(run), 0);
+      const drain = (): number[] => {
+        while (queue.length) queue.shift()!();
+        return last!.events.map((e) => Math.round(e.depth));
+      };
+      const { count } = nc.moves;
+      const others = { faces: nc.faces!, ids: [0], flags: nc.moves.flags, box: BOX, cell: 1.3, clip: true, first: firstCut(nc.moves, nc.faces!, (id) => id === 0) };
+      worker.handle({ type: 'init', gen: 1, moves, grid: gridFor({ min: [-20, -20, -40], max: [20, 20, 0] }, 40), tools: TOOLS, defaultTool: NONE, mode: 'depth', rapidTol: 0.01, checkpointBytes: 1e6, target: { move: count, frac: 0 }, ...(joinedToo ? { others } : {}) });
+      return [drain(), ...[0.5, 0.1, 1].map((at) => (worker.handle({ type: 'target', gen: 1, target: { move: Math.floor(count * at), frac: 0 } }), drain()))];
+    };
+    const body = poke(8) + trench + poke(8, -36) + poke(-4, -38);
+    expect(events(body, true)).toEqual([[30, 38], [30], [30], [30, 38]].map((l, k) => (k === 2 ? expect.any(Array) : l)));
+    // 다른 면을 넘기지 않으면 앞서 판 홈에도 살이 남은 것으로 본다
+    expect(events(body, false)[0]).toEqual([30, 6, 38]);
   });
 });
 

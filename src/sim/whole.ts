@@ -16,16 +16,14 @@
  * 어림은 칸 하나뿐이다: 면마다 벽이 그 면의 격자 한 칸(빗변 √2칸) 안에서 비스듬하므로, 두 면이 만나는 모서리도 그만큼 무디거나 어긋날 수 있다.
  *
  * 일의 크기: 면마다 깎기 한 번(면 수 × 이동) + 마디 수. 그물은 면마다 네 갈래로 나눠 가며(큰 덩어리부터) 다른 면의 가장 높은 값과 낮은 값만 보고 통째로 넣거나 빼므로, 끝까지 나누는 것은 두 면이 만나는 선을 따라서만이다.
- * 기억은 면마다 마디 하나에 15바이트쯤(높이 8 · 표시 1 · 덩어리의 높낮이 5.3), 깎는 동안의 그 면의 격자.
+ * 기억은 면마다 마디 하나에 15바이트쯤(높이 8 · 표시 1 · 덩어리의 높낮이 5.3). 깎는 동안에는 모든 면의 격자(마디 하나에 5바이트)를 함께 쥔다 — 닿음을 볼 때 다른 면이 그때까지 깎은 것을 묻는다(flesh.ts).
  */
-import { invertAffine } from '../affine';
-import { faceFrame } from '../faces';
 import type { NcFaces } from '../model';
 import { split, under, type Vert } from './carved';
-import { SimEngine, type SimMoves } from './engine';
-import { faceFlags } from './face';
-import { HeightGrid, gridFor } from './grid';
+import type { SimMoves } from './engine';
+import { CutFlesh, faceCut } from './flesh';
 import { WALL_SLOPE } from './mesh';
+import type { SimHits } from './protocol';
 import type { SimBox } from './setup';
 import { stitch, type SeamPart } from './stitch';
 import { Grow } from './target';
@@ -43,6 +41,8 @@ export interface WholeInput {
   cell: number;
   tools: { number: number; tool: SimTool }[];
   defaultTool: SimTool;
+  /** 닿은 것으로 보지 않는 깊이(기본 0.01) */
+  rapidTol?: number;
 }
 
 /** 그물 하나: 소재의 깎이지 않은 겉면(of = -1)이나 ids의 of번째 면이 깎은 데 */
@@ -62,6 +62,9 @@ export interface WholeResult {
   cell: number;
   /** 마디 수의 합 */
   nodes: number;
+  /** 611차: 그때까지 모든 면에서 깎인 소재를 지난 급속과, 거기에 닿은 자루 · 홀더(at은 화면의 좌표) */
+  events: { move: Int32Array; depth: Float64Array };
+  hits: SimHits;
 }
 
 /** 높이 지도 하나, 또는 상자의 겉면 하나(h = null, 높이 flat) */
@@ -211,7 +214,7 @@ function rangeOf(s: Sheet, i0: number, i1: number, j0: number, j1: number): void
 }
 
 export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
-  const { box, moves, ids, faces } = input;
+  const { box, moves, ids, faces, rapidTol = 0.01 } = input;
   const mid = box.min.map((v, k) => (v + box.max[k]!) / 2) as [number, number, number];
   const half = box.max.map((v, k) => v - mid[k]!);
   const reach = Math.max(half[0]!, half[1]!, half[2]!);
@@ -225,28 +228,30 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   let eps = 0;
   const walls: Sheet[] = [];
 
-  for (const [rank, id] of ids.entries()) {
-    // 격자는 공구의 방향만으로 놓는다(X는 수평, 원점은 화면의 원점): 면의 틀은 처음 만난 평면의 것이라, 같은 쪽의 평면이 여럿이면 깎는 차례에 따라 격자가 달라진다
-    const back = faces.list[id]!.frame ? invertAffine(faceFrame(faces.list[id]!.dir, [0, 0, 0])) : null;
-    const R = back ?? Float64Array.from([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
-    // 상자의 가운데와 반의 크기를 면의 좌표로
-    const c = [0, 1, 2].map((k) => mul(R, k, ...mid) + R[9 + k]!);
-    const e = [0, 1, 2].map((k) => Math.abs(R[k * 3]!) * half[0]! + Math.abs(R[k * 3 + 1]!) * half[1]! + Math.abs(R[k * 3 + 2]!) * half[2]!);
-    const [low, high] = [c[2]! - e[2]!, c[2]! + e[2]!];
-    const flatBox = { min: [c[0]! - e[0]!, c[1]! - e[1]!, low], max: [c[0]! + e[0]!, c[1]! + e[1]!, high] };
-    const spec = gridFor(flatBox, (2 * Math.max(e[0]!, e[1]!)) / input.cell);
-    const size = Math.max(spec.dx, spec.dy);
-    const grid = new HeightGrid({ ...spec, top: high + size, bottom: low - size });
-    const engine = new SimEngine({ ...moves, flags: faceFlags(moves.flags, faces, moves.count, (k) => k === id), back: back ?? undefined }, grid, (n) => tools.get(n) ?? fallback, { checkpointWork: Infinity });
-    const target = { move: moves.count, frac: 0 };
-    while (!engine.advance(target, 40)) yield (CUT * (rank + engine.done / moves.count)) / ids.length;
-    cell = Math.max(cell, size);
-    nodes += spec.nx * spec.ny;
-    const own = Math.max(1e-9 * size, 1e-12 * Math.max(-low, high, reach));
-    eps = Math.max(eps, own);
-    walls.push(sheetOf(rank, R, spec, grid.h, Math.fround(high + size), low, high, mid, planes, own));
-    yield (CUT * (rank + 1)) / ids.length;
+  // 면마다 제 격자에서 깎되, 프로그램의 차례로 함께 나아간다: 급속 · 자루 · 홀더가 닿는지 볼 때 다른 면이 그때까지 깎은 것을 안다(611차)
+  const toolOf = (n: number): PreparedTool => tools.get(n) ?? fallback;
+  const cuts = ids.map((id) => faceCut(input, id, toolOf, () => ({ rapidTol, checkpointWork: Infinity })));
+  const at = new Map(cuts.map((c, k) => [c.id, k]));
+  for (const c of cuts) c.engine.flesh = new CutFlesh(c.R, box, rapidTol, () => cuts.filter((o) => o !== c), null);
+  for (let k = 0; k < faces.move.length; k++) {
+    const c = cuts[at.get(faces.face[k]!) ?? -1];
+    if (!c) continue;
+    const target = { move: Math.min(moves.count, faces.move[k + 1] ?? moves.count), frac: 0 };
+    while (!c.engine.advance(target, 40)) yield (CUT * c.engine.done) / moves.count;
+    yield (CUT * target.move) / moves.count;
   }
+  for (const [rank, c] of cuts.entries()) {
+    cell = Math.max(cell, c.size);
+    nodes += c.spec.nx * c.spec.ny;
+    const own = Math.max(1e-9 * c.size, 1e-12 * Math.max(-c.low, c.high, reach));
+    eps = Math.max(eps, own);
+    walls.push(sheetOf(rank, c.R, c.spec, c.grid.h, Math.fround(c.high + c.size), c.low, c.high, mid, planes, own));
+  }
+  const events = cuts.flatMap((c) => c.engine.events).sort((a, b) => a.move - b.move);
+  // 화면의 좌표로: 면의 축은 서로 수직이고 길이가 1이라 거꾸로는 행과 열을 바꾼 것이다
+  const hits = cuts.flatMap(({ engine, R }) => engine.hits.map((o) => ({ ...o, at: [0, 1, 2].map((k) => R[k]! * (o.x - R[9]!) + R[3 + k]! * (o.y - R[10]!) + R[6 + k]! * (o.z - R[11]!)) }))).sort((a, b) => a.move - b.move);
+  // 그물을 짓기 앞에 격자를 놓는다
+  cuts.length = 0;
 
   const parts: (WholePart & SeamPart)[] = [];
   const q = 2 ** (Math.ceil(Math.log2(reach)) - 22);
@@ -274,7 +279,14 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   }
   parts.unshift(skinMesh.take(-1));
   stitch(parts, 2 * cell, 3 * q);
-  return { origin: mid, parts: parts.map(({ rim: _, ...p }) => p), cell, nodes };
+  return {
+    origin: mid,
+    parts: parts.map(({ rim: _, ...p }) => p),
+    cell,
+    nodes,
+    events: { move: Int32Array.from(events, (e) => e.move), depth: Float64Array.from(events, (e) => e.depth) },
+    hits: { move: Int32Array.from(hits, (o) => o.move), part: Uint8Array.from(hits, (o) => o.part), depth: Float64Array.from(hits, (o) => o.depth), at: Float64Array.from(hits.flatMap((o) => o.at)) },
+  };
 }
 
 /** 깎은 높이 지도 → 겹칠 면. raw = 깎은 높이(깎지 않은 마디는 top) */

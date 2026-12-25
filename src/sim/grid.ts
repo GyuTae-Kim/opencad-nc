@@ -180,6 +180,13 @@ export class HeightGrid {
   softMarks = false;
   /** 605차: 바뀐 덩어리를 듣는 쪽(engine.ts가 처음 깎는 이동에서만 둔다) */
   trace: NodeTrace | null = null;
+  /** 611차: 다른 면에서도 깎인 소재(engine.ts가 둔다). 급속 · 자루 · 홀더가 닿은 깊이만 여기서 다시 잰다 — 높이 지도는 이 면이 깎은 것 그대로다 */
+  flesh: { top(x: number, y: number, z: number, h: number): number } | null = null;
+  /** 611차: 다른 면들이 깎을 때마다 달라지는 수(engine.ts가 이동마다 적는다) */
+  age = 0;
+  /** 611차: 마디마다 다른 면까지 본 남은 살의 높이(자루 · 홀더가 닿은 마디만 낮아진다)와, 거기에 살이 있는 것을 본 때의 age */
+  private eff: Float32Array | null = null;
+  private asked: Float64Array | null = null;
   /** 덩어리마다 가장 높은 마디 */
   private readonly bmax: Float32Array;
   private readonly bw: number;
@@ -208,6 +215,33 @@ export class HeightGrid {
     this.bmax.fill(this.spec.top);
     this.dirty.fill(1);
     this.wallDirty = true;
+  }
+
+  /** 611차: 다른 면을 되감았다 — 낮춰 둔 높이를 버린다 */
+  forget(): void {
+    this.eff = this.asked = null;
+  }
+
+  /** 611차: 마디 k의 기둥에서 z와 h 사이에 남은 살의 가장 높은 데. 살은 돌아오지 않으므로 적어 두고, 다른 면이 더 깎지 않았으면 다시 묻지 않는다 */
+  private left(k: number, x: number, y: number, z: number, h: number): number {
+    this.eff ??= new Float32Array(this.h.length).fill(Infinity);
+    this.asked ??= new Float64Array(this.h.length).fill(-1);
+    if (this.asked[k] === this.age) return h;
+    const at = this.flesh!.top(x, y, z, h);
+    if (at < h) this.eff[k] = at;
+    if (at > z) this.asked[k] = this.age;
+    return at;
+  }
+
+  /** 611차: 이 범위에 높이 z보다 높은 덩어리가 있는가(넉넉히 본다) */
+  over(x0: number, x1: number, y0: number, y1: number, z: number): boolean {
+    const s = this.spec;
+    const i0 = Math.max(0, Math.floor((x0 - s.x0) / s.dx / BLOCK));
+    const i1 = Math.min(this.bw - 1, Math.floor((x1 - s.x0) / s.dx / BLOCK));
+    const j0 = Math.max(0, Math.floor((y0 - s.y0) / s.dy / BLOCK));
+    const j1 = Math.min(this.bh - 1, Math.floor((y1 - s.y0) / s.dy / BLOCK));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (this.bmax[j * this.bw + i]! > z) return true;
+    return false;
   }
 
   /** 높이·표시를 복사해 둔다(저장점) */
@@ -393,7 +427,9 @@ export class HeightGrid {
           const wy = y - ay;
           const ib = Math.min(this.rowB[j - j0]!, bi * BLOCK + BLOCK - 1);
           for (let i = Math.max(this.rowA[j - j0]!, bi * BLOCK); i <= ib; i++) {
-            const h = this.h[j * s.nx + i]!;
+            const k = j * s.nx + i;
+            let h = this.h[k]!;
+            if (this.eff && this.eff[k]! < h) h = this.eff[k]!;
             if (h <= zLow) continue;
             visited++;
             const x = s.x0 + i * s.dx;
@@ -423,8 +459,14 @@ export class HeightGrid {
               if (!cuts || t2 <= c2) continue;
               at = t2;
             } else at = dz < 0 ? (cuts ? c1 : t2) : t1;
-            const over = h - (az + dz * at) - up;
+            let over = h - (az + dz * at) - up;
             if (over <= tol) continue;
+            if (this.flesh) {
+              // 다른 면이 이미 비운 살이면 남은 데까지 낮춘다
+              h = this.left(k, x, y, zLow, h);
+              over = h - (az + dz * at) - up;
+              if (h <= zLow || over <= tol) continue;
+            }
             // 처음부터 닿아 있던 마디는 더 깊어질 때만
             if (!after && t1 === 0 && over <= Math.max(0, h - az - up) + tol && h - az - up > tol) continue;
             if (over > out.depth + 1e-6 || (over > out.depth - 1e-6 && at < out.t)) {
@@ -641,7 +683,8 @@ export class HeightGrid {
             h[k] = z;
             changed++;
             if (rapid) {
-              const dd = cur - z;
+              let dd = cur - z;
+              if (dd > this.rapidTol && this.flesh) dd = this.flesh.top(x, y, z, cur) - z;
               if (dd > this.rapidTol && this.paintRapid) this.mark[k] = MARK_RAPID;
               if (dd > rapidDepth) rapidDepth = dd;
             }
@@ -712,7 +755,8 @@ export class HeightGrid {
             changed++;
             low += cur - zf;
             if (rapid) {
-              const dd = cur - z;
+              let dd = cur - z;
+              if (dd > this.rapidTol && this.flesh) dd = this.flesh.top(this.spec.x0 + (k - base) * this.spec.dx, this.spec.y0 + j * this.spec.dy, z, cur) - z;
               if (dd > this.rapidTol && this.paintRapid) mark[k] = MARK_RAPID;
               if (dd > rapidDepth) rapidDepth = dd;
             }

@@ -44,11 +44,11 @@ import {
   type PanelSimTool,
   type PanelSkipCode,
 } from '../sim/panel';
-import type { SimHits, SimInitRequest, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeUpdate } from '../sim/protocol';
+import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeUpdate } from '../sim/protocol';
 import { cutSpeeds, cutStages, type LoadSpot, type SimLoad } from '../sim/load';
 import type { WholeResult } from '../sim/whole';
 import { applyAffine } from '../affine';
-import { faceMatrix, faceRows, firstFace, toFacePoint, type FaceRow } from '../sim/face';
+import { faceAt, faceBack, faceMatrix, faceRows, firstCut, firstFace, toFacePoint, type FaceRow } from '../sim/face';
 import {
   SIM_BLOCK_TEXT,
   SIM_RESOLUTIONS,
@@ -447,6 +447,9 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
   to.addEventListener('blur', end);
 }
 
+/** 급속 · 몸통이 소재에 닿은 것으로 보지 않는 깊이 */
+const rapidTolFor = (units: string | undefined): number => (units === 'inch' ? 0.0005 : 0.01);
+
 /** 581차: 깎지 않은 절삭 이동 알림(깎기 탭과 켤 때) */
 const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자리를 모르는 절삭 이동 ${fmtInt(s.count)}개는 깎지 않았습니다.`;
 
@@ -499,7 +502,7 @@ export class SimView {
   private face: FaceRow | null = null;
   want: string | null = null;
   /** 610차: 합칠 수 있는 면들(없으면 null)과 그 소재, 지금 합친 모양을 보나 — 고른 면(face)은 그대로 두어 작업 시트와 견주기가 쓴다 */
-  private plan: (WholePlan & { stock: SimBox | null }) | null = null;
+  private plan: (WholePlan & { stock: SimBox | null; doubt: number }) | null = null;
   private merged = false;
   /** 합친 그물(셈하는 중이면 null), 그 셈, 어디까지 왔는지(0 … 1)와 걸린 시간 */
   private parts: Mesh3d[] | null = null;
@@ -541,9 +544,11 @@ export class SimView {
   private last: SimUpdate | null = null;
   /** 576차: 자루·홀더가 닿은 줄(워커가 바뀔 때만 보낸다)과 그 자리 표시 그물 */
   private hits: BodyHitRow[] = [];
-  /** 581차: 깎지 않은 이동 뒤에 닿은 줄(확실하지 않다) */
+  /** 581차: 깎지 않은 이동 뒤에 닿은 줄(확실하지 않다). 611차: 다른 면도 함께 보면 어디를 깎는지 모르는 이동 뒤의 것만 */
   private unsure: BodyHitRow[] = [];
   private pins: Mesh3d | null = null;
+  /** 611차: 합친 모양에서 닿은 곳(면마다 하나 — 뿔이 그 면의 공구 쪽을 가리킨다) */
+  private marks: Mesh3d[] = [];
   /** 605차: 한꺼번에 깎는 양(끝까지 한 번 깎으면 온다), 누른 곳의 표시, 그래프의 재생 자리 옮기기 */
   private load: SimLoad | null = null;
   private spot: Mesh3d | null = null;
@@ -688,7 +693,7 @@ export class SimView {
       return d.scene;
     }
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
-      const meshes = this.parts ?? [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : []), ...(this.spot ? [this.spot] : [])];
+      const meshes = this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : []), ...(this.spot ? [this.spot] : [])];
       this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.sceneBox());
       this.composedFor = d.scene;
       this.dirtyScene = false;
@@ -711,7 +716,7 @@ export class SimView {
       target: this.sent ? { ...this.sent } : null,
       grid: this.spec ? [this.spec.nx, this.spec.ny] : null,
       shown: this.shown,
-      rapidEvents: u ? u.events.length + (u.moreEvents?.move.length ?? 0) : 0,
+      rapidEvents: this.merged ? (this.joined?.events.move.length ?? 0) : u ? u.events.length + (u.moreEvents?.move.length ?? 0) : 0,
       bodyHits: this.hits.length,
       load: this.load && { volume: this.load.volume, spots: this.load.spots.reduce((n, g) => n + g.length, 0) },
       skipped: this.skip?.count ?? 0,
@@ -805,7 +810,8 @@ export class SimView {
       this.face = rows.find((r) => faceKey(r.face) === this.want) ?? firstFace(rows)!;
       ({ flags: this.flags, skip: this.skip, back: this.back, stock: this.auto } = faceStock({ ...nc, faces: nc.faces }, this.face, maxR));
       const plan = wholePlan(nc, rows);
-      this.plan = plan && { ...plan, stock: wholeStock(nc, plan, maxR) };
+      const ids = new Set(plan?.rows.map((r) => r.id));
+      this.plan = plan && { ...plan, stock: wholeStock(nc, plan, maxR), doubt: firstCut(m, nc.faces, (id) => !ids.has(id)) };
     } else this.auto = defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: m }, maxR);
     this.merged &&= !!this.plan;
     this.area = 0;
@@ -872,10 +878,28 @@ export class SimView {
     return this.merged ? (this.stocks.get('up') ?? this.plan!.stock) : this.stockBox();
   }
 
+  /** 611차: 어디를 깎는지 모르는 첫 절삭 이동(없으면 Infinity). 그 뒤의 닿음은 이미 없는 살일 수 있어 확실하지 않다 */
+  private doubt(): number {
+    return this.joins() ? this.plan!.doubt : (this.skip?.move ?? Infinity);
+  }
+  /** 611차: 닿음을 다른 면에서도 깎인 소재로 보는가 — 합친 모양이거나, 고른 면이 합칠 수 있는 면이다 */
+  private joins(): boolean {
+    return !!this.plan && (this.merged || this.plan.rows.includes(this.face!));
+  }
+
+  /** 611차: 고른 면의 워커가 함께 깎을 다른 면들. 칸은 해상도와 상관없이 자동으로(면이 많을수록 크게) */
+  private others(d: NcDoc): SimOthers | null {
+    const box = this.joins() ? (this.stocks.get('up') ?? this.plan!.stock) : null;
+    if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return null;
+    const { moves, faces } = d.nc!;
+    const ids = this.plan!.rows.filter((r) => r !== this.face).map((r) => r.id);
+    return { faces: faces!, ids, flags: moves.flags, box, cell: longSide(box) / this.wholeCells(d, box, 'auto'), clip: !this.stocks.has(this.stockKey()), first: firstCut(moves, faces!, (id) => ids.includes(id)) };
+  }
+
   /** 610차: 합친 모양의 긴 변 칸 수. 자동은 면이 둘을 넘으면 마디의 합이 늘지 않게 칸을 키운다 */
-  private wholeCells(d: NcDoc, box: SimBox): number {
-    const base = longCellsFor(this.prefs.res, isPhone(), (navigator as Navigator & { deviceMemory?: number }).deviceMemory);
-    if (this.prefs.res !== 'auto') return base;
+  private wholeCells(d: NcDoc, box: SimBox, res = this.prefs.res): number {
+    const base = longCellsFor(res, isPhone(), (navigator as Navigator & { deviceMemory?: number }).deviceMemory);
+    if (res !== 'auto') return base;
     return autoLongCells(Math.max(Math.min(256, base), Math.round(base * Math.min(1, Math.sqrt(2 / this.plan!.rows.length)))), longSide(box), wholeArea(d.nc!.moves, (t) => this.toolOf(t).diameter / 2), isPhone());
   }
 
@@ -897,7 +921,8 @@ export class SimView {
     const nc = d.nc;
     if (nc) {
       const m = nc.moves;
-      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: this.flags!, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(this.skip ? { doubt: this.skip.move } : {}), ...(this.back ? { back: this.back } : {}) };
+      const doubt = this.doubt();
+      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: this.flags!, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(doubt < Infinity ? { doubt } : {}), ...(this.back ? { back: this.back } : {}) };
     }
     return this.panelMovesFor(box);
   }
@@ -1029,6 +1054,7 @@ export class SimView {
       cell,
       tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })),
       defaultTool: this.toolOf(-1),
+      rapidTol: rapidTolFor(nc.units),
     });
     this.updateStatus();
   }
@@ -1039,6 +1065,8 @@ export class SimView {
     if (msg.result) {
       this.joined = msg.result;
       this.parts = wholeMeshes(msg.result, SIM_GROUP, this.prefs.color === 'depth');
+      this.sortHits(msg.result.hits);
+      this.marks = this.faceMarks();
       this.dirtyScene = true;
       this.scheduleRefresh();
       redrawTab(this.host, this, true);
@@ -1051,6 +1079,7 @@ export class SimView {
     const moves = this.simMoves(d, box);
     if (!moves) return null;
     const tools = [...new Set(this.rows.map((r) => r.number))].map((n) => ({ number: n, tool: this.toolOf(n) }));
+    const others = d.nc ? this.others(d) : null;
     return {
       type: 'init',
       gen: this.gen,
@@ -1061,9 +1090,10 @@ export class SimView {
       ...(this.panel ? { wallSlope: panelWallSlope(tools.map((t) => t.tool)) } : {}),
       defaultTool: this.toolOf(-1),
       mode: this.prefs.color,
-      rapidTol: (d.nc?.units ?? this.panel?.units) === 'inch' ? 0.0005 : 0.01,
+      rapidTol: rapidTolFor(d.nc?.units ?? this.panel?.units),
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
+      ...(others ? { others } : {}),
       ...(d.nc ? { load: { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline, d.nc.pace?.extra), marks: graphMarks(d.nc.timeline), stages: cutStages(d.nc.moves, d.nc.breaks?.at) } } : {}),
     };
   }
@@ -1087,7 +1117,8 @@ export class SimView {
       const box = this.stockBox();
       if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return without('소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).');
       const grid = gridFor(box, this.longCells(d, box));
-      const req = this.request(d, box, grid, { move: d.nc.moves.count, frac: 0 })!;
+      // 깎는 양은 고른 면의 소재로만 재므로 다른 면은 깎아 보지 않는다
+      const { others: _, ...req } = this.request(d, box, grid, { move: d.nc.moves.count, frac: 0 })!;
       const sig = this.signature(req);
       if (this.known?.of === d.nc && this.known.sig === sig) return [title, ...printLoad(this.loadHost(d, this.known.load), this.cutWith(d, box))];
       const load = await measure({ ...req, quiet: true, checkpointBytes: 0 }, say, signal);
@@ -1155,6 +1186,7 @@ export class SimView {
     this.hits = [];
     this.unsure = [];
     this.pins = null;
+    this.marks = [];
     this.load = null;
     this.spot = null;
     this.sent = null;
@@ -1308,15 +1340,39 @@ export class SimView {
     }
   }
 
-  /** 576차: 닿은 줄을 묶고 그 자리 표시 그물을 만든다(없어졌으면 patch가 장면에서 뺀다) */
-  private setHits(h: SimHits, changed: Mesh3d[]): void {
+  /** 576차: 닿은 줄을 묶는다 */
+  private sortHits(h: SimHits): void {
     const m = this.host.doc?.nc?.moves;
-    const doubt = this.skip?.move ?? Infinity;
+    const doubt = this.doubt();
     this.hits = m ? bodyHitRows(h, m.line, m.tool, (i) => i < doubt) : [];
-    // 581차: 깎지 않은 기운 구간 뒤의 닿음은 확실하지 않다 — 3D에 표시하지 않고 따로 적는다(같은 줄·공구·쪽이 앞에서 이미 닿았으면 그쪽만)
+    // 581차: 깎지 않은 기운 구간(611차: 자리를 모르는 것만) 뒤의 닿음은 확실하지 않다 — 3D에 표시하지 않고 따로 적는다(같은 줄·공구·쪽이 앞에서 이미 닿았으면 그쪽만)
     const key = (r: BodyHitRow): string => `${r.line} ${r.tool} ${r.part}`;
-    const sure = new Set(this.skip ? this.hits.map(key) : []);
-    this.unsure = m && this.skip ? bodyHitRows(h, m.line, m.tool, (i) => i > doubt).filter((r) => !sure.has(key(r))) : [];
+    const sure = new Set(this.hits.map(key));
+    this.unsure = m && doubt < Infinity ? bodyHitRows(h, m.line, m.tool, (i) => i > doubt).filter((r) => !sure.has(key(r))) : [];
+  }
+
+  /** 611차: 합친 모양에서 닿은 곳의 표시 — 워커가 준 화면의 자리를 그 면의 좌표로 되돌려 면마다 짓고, 면의 행렬로 놓는다 */
+  private faceMarks(): Mesh3d[] {
+    const { faces } = this.host.doc!.nc!;
+    const size = longSide(this.viewBox()!) / 60;
+    return this.plan!.rows.flatMap((r) => {
+      const { frame } = r.face;
+      const back = faceBack(r.face);
+      const at = this.hits
+        .filter((o) => faceAt(faces!, o.move) === r.id)
+        .map((o) => {
+          const q: [number, number, number] = [...o.at];
+          if (back) toFacePoint(back, ...o.at, q);
+          return { at: q, depth: o.depth };
+        });
+      const origin = at[0]?.at;
+      return origin ? [{ id: `${PIN_ID}-${r.id}`, name: '자루·홀더가 닿은 곳', group: SIM_GROUP, ...hitPins(at, origin, size), color: PIN_RGBA, origin, ...(frame ? { matrix: faceMatrix(frame) } : {}) }] : [];
+    });
+  }
+
+  /** 576차: 닿은 줄과 그 자리 표시 그물(없어졌으면 patch가 장면에서 뺀다) */
+  private setHits(h: SimHits, changed: Mesh3d[]): void {
+    this.sortHits(h);
     const s = this.spec!;
     this.pins = this.hits.length
       ? { id: PIN_ID, name: '자루·홀더가 닿은 곳', group: SIM_GROUP, ...hitPins(this.hits, this.origin, Math.max((s.nx - 1) * s.dx, (s.ny - 1) * s.dy) / 60), color: PIN_RGBA, origin: this.origin, ...this.placed() }
@@ -1629,8 +1685,9 @@ export class SimView {
 
     // 급속이 소재를 지난 줄
     const ev: SimEvent[] = this.last?.events ?? [];
+    const doubt = this.doubt();
     // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
-    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.last?.moreEvents, this.skip?.move);
+    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt);
     if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;
@@ -1643,13 +1700,14 @@ export class SimView {
           `급속 이동이 소재를 지남 ${fmtInt(rows.length)}곳`,
           ...(rows.length ? docLate().moreList(d, 'rapid', h('ul', { class: 'warn-list' }), rows.length, 200, li) : []),
           skipped ? h('p', { class: 'hint' }, `해석 경고에 이미 있는 줄 ${fmtInt(skipped)}곳은 뺐습니다.`) : null,
-          h('p', { class: 'hint' }, '급속이 깎은 자리는 빨갛게 그립니다(지금 재생 자리까지).'),
+          this.merged ? null : h('p', { class: 'hint' }, '급속이 깎은 자리는 빨갛게 그립니다(지금 재생 자리까지).'),
         ),
       );
     }
 
-    if (this.on && this.last && !this.block && !err && d.nc) this.renderHits(body, d, u);
-    if (this.on && !err && d.nc && this.skip) this.renderUnsure(body, d, u, unsure);
+    const cell = this.merged ? this.joined?.cell : this.last && Math.max(this.spec!.dx, this.spec!.dy);
+    if (this.on && cell && !this.block && !err && d.nc) this.renderHits(body, d, u, cell);
+    if (this.on && !err && d.nc && doubt < Infinity) this.renderUnsure(body, d, u, unsure);
     this.playHead = null;
     if (this.on && this.last && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
 
@@ -1899,6 +1957,7 @@ export class SimView {
       ...lost,
       ...(this.plan ? [p('hint', '다 깎은 부품의 모양은 「깎을 면」에서 「모든 면을 합친 모양」을 고르면 보입니다.')] : []),
       p('hint', '면마다 공구가 그 면에 수직이라고 보고 셈합니다. 여러 면에서 깎은 모양을 합치지 않아 다른 면에서 깎인 자리에도 소재가 남아 보입니다.'),
+      ...(this.joins() ? [p('hint', '급속과 자루·홀더가 소재에 닿는지는 다른 면에서 그때까지 깎아 낸 살을 빼고 봅니다. 이 면의 소재 상자 밖에서 닿는 곳은 「모든 면을 합친 모양」에 나옵니다.')] : []),
       ...(at.face.turn && !at.face.frame ? [p('hint', '회전축을 돌린 면은 적힌 X·Y·Z 그대로 그립니다(테이블이 도는 기계).')] : []),
     ];
   }
@@ -1926,15 +1985,13 @@ export class SimView {
         { class: 'prop-group' },
         h('h3', {}, `확실하지 않은 닿음 ${fmtInt(rows.length)}곳`),
         ...docLate().moreList(d, 'unsure', h('ul', { class: 'warn-list' }), rows.length, 200, (i) => this.hitItem(d, rows[i]!, u)),
-        h('p', { class: 'hint' }, '깎지 않은 이동보다 뒤에서 급속이나 자루·홀더가 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적고, 3D에는 표시하지 않습니다.'),
+        h('p', { class: 'hint' }, this.joins() ? '부품의 어디를 깎는지 모르는 이동보다 뒤에서 급속이나 자루·홀더가 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적고, 3D에는 표시하지 않습니다.' : '깎지 않은 이동보다 뒤에서 급속이나 자루·홀더가 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적고, 3D에는 표시하지 않습니다.'),
       ),
     );
   }
 
   /** 576차: 자루·홀더가 소재에 닿은 줄(치수를 적은 공구가 있을 때만) — 닿은 곳이 없어도 무엇을 보았고 무엇을 보지 않았는지 적는다 */
-  private renderHits(body: HTMLElement, d: NcDoc, u: string): void {
-    const s = this.spec!;
-    const cell = Math.max(s.dx, s.dy);
+  private renderHits(body: HTMLElement, d: NcDoc, u: string, cell: number): void {
     const { seen, blank, coarse } = bodyCoverage(this.rows, cell);
     if (!(seen[0] + seen[1] + coarse[0] + coarse[1])) return;
     const rows = this.hits;
@@ -1946,8 +2003,8 @@ export class SimView {
         { class: 'prop-group' },
         h('h3', {}, `자루·홀더가 소재에 닿음 ${fmtInt(rows.length)}곳`),
         ...(rows.length
-          ? [...docLate().moreList(d, 'body', h('ul', { class: 'warn-list' }), rows.length, 200, li), h('p', { class: 'hint' }, '깊이는 그 순간의 소재에 파고든 길이로, 그만큼 길이가 모자랍니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다(지금 재생 자리까지).')]
-          : [h('p', { class: 'hint' }, '지금 재생 자리까지 닿는 곳을 찾지 못했습니다.')]),
+          ? [...docLate().moreList(d, 'body', h('ul', { class: 'warn-list' }), rows.length, 200, li), h('p', { class: 'hint' }, this.merged ? '깊이는 그 순간의 소재에 파고든 길이로, 그만큼 길이가 모자랍니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다.' : '깊이는 그 순간의 소재에 파고든 길이로, 그만큼 길이가 모자랍니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다(지금 재생 자리까지).')]
+          : [h('p', { class: 'hint' }, this.merged ? '닿는 곳을 찾지 못했습니다.' : '지금 재생 자리까지 닿는 곳을 찾지 못했습니다.')]),
         ...note(blank[0], `자루 치수를 적지 않은 공구 ${fmtInt(blank[0])}개는 자루를 보지 않았습니다.`),
         ...note(blank[1], `홀더 치수를 적지 않은 공구 ${fmtInt(blank[1])}개는 홀더를 보지 않았습니다.`),
         ...note(coarse[0], `공구 ${fmtInt(coarse[0])}개는 자루가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
