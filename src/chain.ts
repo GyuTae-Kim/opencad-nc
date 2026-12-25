@@ -168,8 +168,12 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
       unread: progs.flatMap((p, k) => p.pace!.unread.map((l) => l + line[k]!)),
     };
   }
-  const turning = progs.flatMap((p) => p.turning ?? []);
-  if (turning.length) out.turning = turning.reduce((a, b) => ({ rapid: a.rapid || b.rapid, time: a.time + b.time, fast: a.fast + b.fast, dim: a.dim + b.dim }));
+  const turning = progs.flatMap((p, k) => (p.turning ? { ...p.turning, slow: p.turning.slow.map((v, i) => (i % 2 ? v : v + line[k]!)), peakLine: p.turning.peakLine + line[k]! } : []));
+  if (turning.length)
+    out.turning = turning.reduce((a, b) => {
+      const top = b.peak > a.peak ? b : a;
+      return { rapid: a.rapid || b.rapid, time: a.time + b.time, fast: a.fast + b.fast, dim: a.dim + b.dim, held: a.held + b.held, slow: a.slow.concat(b.slow), peak: top.peak, peakLine: top.peakLine };
+    });
   const list = <T>(of: (p: NcProgram, k: number) => readonly T[]): T[] => progs.flatMap((p, k) => [...of(p, k)]);
   const runs = list((p, k) => (p.compRuns ?? []).map((r) => ({ ...r, first: r.first + at[k]!, end: r.end + at[k]!, line: r.line + line[k]! })));
   if (runs.length) out.compRuns = runs;

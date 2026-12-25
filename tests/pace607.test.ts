@@ -59,6 +59,21 @@ describe('이동 하나와 귀', () => {
     expect([fine! / round > 0.99 && fine! <= round, rough! / round > 1.3]).toEqual([true, true]);
   });
 
+  it('609차: 반올림만큼 꺾인 자리는 귀가 아니다. 곧은 선은 몇으로 나눠 적어도 한 이동의 시간이고, 접하는 원호 앞뒤에서도 서지 않는다', () => {
+    const line = (n: number, d: number, w: number, head = ''): number =>
+      time(head + Array.from({ length: n }, (_, k) => `G1 X${+((70 * (k + 1)) / n).toFixed(d)} Y${+((23.4567 * (k + 1)) / n).toFixed(d)} F6000`).join('\n'), M(1000, w), { dialect: 'fanuc' });
+    const rows = [2, 3, 4].flatMap((d) => [3, 40].flatMap((n) => [0, 0.02].flatMap((w) => ['', 'G68 X0 Y0 R37\n'].map((head): [string, number, number] => [`자릿수 ${d} · ${n}조각 · 폭 ${w} · ${head}`, line(n, d, w, head), line(1, d, w, head)]))));
+    rows.push(['원호에 접함', time('G1 X47.766 Y14.776 F6000\nG3 X54.364 Y27.285 R10\nG1 X39.588 Y75.052', M(1000, 0)), 0.09553 + 1 + 0.05 * Math.PI]);
+    expect(off(rows)).toEqual([]);
+  });
+
+  it('609차: 자릿수로는 곧은 선과 가를 수 없을 만큼 잘게 나눈 원도 원의 시간으로 간다. 반올림보다 크게 꺾인 자리에서는 전처럼 멈춘다', () => {
+    const round = (R: number, n: number, d: number): string => Array.from({ length: n }, (_, k) => `G1 X${+(R * Math.sin((2 * Math.PI * (k + 1)) / n)).toFixed(d)} Y${+(R - R * Math.cos((2 * Math.PI * (k + 1)) / n)).toFixed(d)} F20000`).join('\n');
+    const rows = ([[1, 400, 3], [5, 400, 2]] as const).map(([R, n, d]) => time(round(R, n, d), M(1000, 0)) / time(`G3 X0 Y0 I0 J${R} F20000`, M(1000, 0)));
+    expect(rows.filter((r) => Math.abs(r - 1) > 0.01)).toEqual([]);
+    expect(off([['0.01 mm 꺾임', time('G1 X50.000 F6000\nX100 Y0.010', M(1000, 0)), 1.2], ['정수로 적은 글에는 반올림이 없음', time('G1 X500 F6000\nX1000 Y1', M(1000, 0)), 10.2]])).toEqual([]);
+  });
+
   it('기울인 평면의 원과 스플라인은 조각으로 나눠 쌓아도 한 곡선이다: 폭이 0이어도 조각마다 멈추지 않는다', () => {
     const tilted = read(`${HEAD}G68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\nG0 X0 Y0 Z0\nG2 X0 Y0 I10 J0 F12000`, M(1000, 0), { dialect: 'fanuc' });
     expect(tilted.moves.count).toBeGreaterThan(50);

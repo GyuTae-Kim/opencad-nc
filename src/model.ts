@@ -382,6 +382,8 @@ export interface NcMachineOptions {
   rapidFeedMm?: number;
   /** 608차: 회전축의 급속(도/분). 급속으로 도는 시간은 이것을 준 때만 넣는다 */
   rotaryRapid?: number;
+  /** 609차: A · B · C 둘레에서 깎는 자리의 지름(mm — Haas 설정 34 · 79). Haas의 F는 늘 mm/분이라 이것을 알아야 도는 시간을 셈한다 */
+  rotaryDiaMm?: (number | null)[];
   /** 공구 교환 한 번에 걸리는 시간(초, 두 번째 공구부터) */
   toolChangeSec?: number;
   /** 607차: X·Y·Z의 가속도(mm/초², 빈 Y·Z는 X와 같음). cornerMm과 함께 주면 시간에 가속과 감속을 넣는다(pace.ts) */
@@ -513,6 +515,13 @@ export interface NcTurning {
   fast: number;
   /** 이송의 뜻이나 지금 각을 몰라 도는 시간을 셈하지 못한 블록 수 */
   dim: number;
+  /** 609차: 직선 축과 함께 도는 이송 가운데, 적힌 이송으로 가려면 회전축이 급속보다 빨리 돌아야 해서 느려진 블록 수(회전축의 급속을 준 때만) */
+  held: number;
+  /** 609차: 그 줄과, 적힌 이송의 몇 배로 가는지(0 ~ 1 — 같은 줄을 되풀이하면 가장 낮은 것) [줄, 몫]… 처음 지난 차례 */
+  slow: number[];
+  /** 609차: 직선 축과 함께 도는 이송 가운데 적힌 이송대로면 회전축이 가장 빨리 도는 속도(도/분)와 그 줄. 없으면 0과 -1 */
+  peak: number;
+  peakLine: number;
 }
 
 /** 멈춤(M0 · M1 · STOP · #3006) · 작업 좌표계가 바뀜 · 차례로 이은 다음 프로그램(NcBreaks.at의 첫 칸) */

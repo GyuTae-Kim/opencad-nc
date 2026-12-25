@@ -148,6 +148,10 @@ const BETWEENS: Row[] = [
   // 608차: 프로그램이 적은 모서리 폭
   ['src/app/doc-late.ts', 'mix`${name} · ${lineAtLabel(d, line)}`', 1, '둠 — 608차 「폭 · 줄」(폭의 이름은 통째 열쇠)'],
   ['src/app/doc-late.ts', "mix`${lineAtLabel(d, d.nc!.pace!.unread[0]!)}: ${", 1, '사전 틀 — 608차 「{0}번 줄: {1}」'],
+  // 609차: 회전축이 묶는 이송
+  ['src/app/doc-late.ts', 'mix`${lineAtLabel(d, runs[0]![0])}: ${', 1, '사전 틀 — 609차 작업 시트 「{0}번 줄: {1}」'],
+  ['src/app/doc-late.ts', 'mix`${lineAtLabel(d, low[3])}: ${', 1, '사전 틀 — 609차 작업 시트 「{0}번 줄: {1}」'],
+  ['src/app/panel-info.ts', "mix`${'이송에 드는 가장 빠른 회전'} · ${lineAtLabel(d, nc.turning.peakLine)}`", 1, '둠 — 609차 「이름 · 줄」(이름은 통째 열쇠)'],
   // 573차: 옆면·아랫면 이름을 앞에(긴 이름은 뒤가 잘린다)
   ['src/app/doc-late.ts', 'mix`가공 ${op.index + 1} · ${op.side ? `${op.side} · ` : \'\'}${opLabel(d, op)}', 1, '둠 — 고른 가공 요약'],
   ['src/app/doc-late.ts', 'mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt', 1, '둠 — 고른 것 요약'],
@@ -170,7 +174,7 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', "row('줄 · 실행 블록'", 1, '둠 — 정보 탭 셈 줄(수)'],
   ['src/app/panel-info.ts', "row('이송 · 급속 · 휴지'", 1, '둠 — 정보 탭 셈 줄(시간)'],
   ['src/app/panel-info.ts', "row('공구 교환 · 원호 · 구멍'", 1, '둠 — 정보 탭 셈 줄(수)'],
-  ['src/app/panel-info.ts', "`${label} — ${'XYZ'[a]}`", 1, '둠 — 소재 칸 이름 「이름 — X」(두 언어 「 — 」 다수)'],
+  ['src/app/panel-info.ts', '`${label} — ${axes[a]}`', 1, '둠 — 축마다의 칸 이름 「이름 — X」(두 언어 「 — 」 다수. 609차: 회전축 지름은 A · B · C)'],
   ['src/app/panel-info.ts', '`자동 (${read} 체계)`', 1, '사전 틀 — 「자동 (A 체계)」 등'],
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
@@ -246,8 +250,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 601차: 조각 글 41 → 42(target-ui.ts 더한 파일의 나눌 자리)
     // 605차: 조각 글 42 → 43·두 보간 사이 51 → 52(load-ui.ts 많이 깎는 곳의 줄 · 그림에서 짚은 때)
     // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
-    // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 54]);
+    // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄). 609차: 54 → 57(회전축이 묶는 첫 줄 · 가장 느린 줄 · 가장 빠른 회전의 줄)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 57]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

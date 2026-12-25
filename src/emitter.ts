@@ -315,6 +315,7 @@ export class NcEmitter {
     }
     this.view = { m, off, at };
     this.viewVer++;
+    this.pace?.grid(this.mb.count, m);
     // 581차: Z를 뒤집는 회전(ROT X180)도 기운 것이다. 거울(MIRROR Z)은 공구가 그대로 서 있다
     const tilt = !!m && (!affinePlane(m, 0).keeps || planeNormal(m)[2]! < 0);
     if (tilt !== this.frameTilt) {
@@ -420,7 +421,14 @@ export class NcEmitter {
   private rotFast = 0;
   private rotDim = 0;
   /** 도는 중인 블록: 도는 각(축마다의 가장 큰 것 · 함께 도는 것의 합성), 도는 축의 비트, 모르는 각이 있는가, 첫 이동, 그동안 직선 축이 간 길이와 시간, 이동 한도에 막히기 전에 쌓은 몫, 줄 */
-  private readonly spin = { on: false, far: 0, sum: 0, axes: 0, lost: false, rapid: false, at: 0, way: 0, sec: 0, part: 1, line: 0 };
+  private readonly spin = { on: false, far: 0, sum: 0, axes: 0, by: [0, 0, 0], from: [0, 0, 0], lost: false, rapid: false, at: 0, way: 0, sec: 0, part: 1, line: 0 };
+  /** 609차: 회전축의 급속에 묶여 적힌 이송으로 가지 못한 블록 수와 줄마다 가장 낮은 몫(0 ~ 1), 적힌 이송대로면 가장 빨리 도는 이송 블록(도/분)과 그 줄 */
+  private heldBlocks = 0;
+  private readonly heldAt = new Map<number, number>();
+  private spinPeak = 0;
+  private spinPeakLine = -1;
+  /** 609차: A · B · C의 지름(mm, 0 = 모름 — Haas 설정 34 · 79) */
+  protected readonly rotDia = [0, 0, 0];
   /** 추정한 안전 높이로 가며 돈 블록 [첫 이동, 끝, 더한 시간, 급속인가] — 높이를 정하면 직선 축이 더 오래 간다(fixMachine) */
   private readonly spinFix: [number, number, number, boolean][] = [];
   /** 다음에 도는 것은 이송 꼴과 상관없이 급속이다(G28 · G30 · 한 블록 위치 결정) */
@@ -444,10 +452,18 @@ export class NcEmitter {
     return this.feed / this.feedDiv;
   }
   /**
-   * 도는 이송 블록에서 F가 재는 길이(F와 같은 단위). way = 직선 축이 간 길이, sum = 도는 각의 합성, axes = 도는 축의 비트. 설명서에서 읽은 것만 정하고, 모르면 NaN
+   * 도는 이송 블록에서 F가 재는 길이(F와 같은 단위). way = 직선 축이 간 길이, sum = 도는 각의 합성, axes = 도는 축의 비트, by = 축마다 도는 각. 설명서에서 읽은 것만 정하고, 모르면 NaN
    */
-  protected turnWay(_way: number, _sum: number, _axes: number): number {
+  protected turnWay(_way: number, _sum: number, _axes: number, _by: readonly number[]): number {
     return NaN;
+  }
+  /** 609차: 직선 축과 함께 도는 이 블록의 F가 공구 끝의 속도인가(axes = 도는 축의 비트) */
+  protected tipFeed(_axes: number): boolean {
+    return this.tcp;
+  }
+  /** 609차: 도는 동안 자리가 바뀐 직선 축의 비트 */
+  protected spinMoved(): number {
+    return [0, 1, 2].reduce((b, k) => (Math.abs(this.pos[k]! - this.spin.from[k]!) > 1e-9 ? b | (1 << k) : b), 0);
   }
   /**
    * 회전축이 다 돌았다: 직선 축보다 오래 걸린 만큼 시간에 더한다(함께 움직인 이동에 고르게, 없으면 앞 이동 뒤에). 직선 축이 서 있었으면 그 앞뒤에서 멈춘다.
@@ -464,17 +480,29 @@ export class NcEmitter {
     const alone = !(s.way > 1e-9);
     const floor = this.rotRapid > 0 && !s.lost ? (s.far / this.rotRapid) * 60 : 0;
     let need = 0;
+    /** 적힌 이송대로 걸릴 시간(모르면 0) */
+    let said = 0;
     if (s.lost) this.rotDim++;
     else if (rapid) this.rotFast += floor ? 0 : 1;
     else {
       const f = this.rawFeed();
       if (!(f > 0)) this.noFeed(s.line);
-      else if (this.feedMode === 93) need = 60 / f;
+      else if (this.feedMode === 93) said = need = 60 / f;
       else {
-        const way = this.feedMode === 94 && !this.tcp ? this.turnWay(s.way, s.sum, s.axes) : NaN;
-        if (way >= 0) need = (way / f) * 60;
+        const way = this.feedMode === 94 && !this.tcp ? this.turnWay(s.way, s.sum, s.axes, s.by) : NaN;
+        if (way >= 0) said = need = (way / f) * 60;
         // 공구 끝점 제어의 F는 공구 끝이 간 길이의 것이라, 직선 축이 함께 가면 이미 센 시간이다
-        else if (alone || !this.tcp) this.rotDim++;
+        else if (alone || !this.tipFeed(s.axes)) this.rotDim++;
+        else said = s.sec;
+      }
+    }
+    // 609차: 함께 가는 이송이 회전축에 묶이는가. 회전축만 돌면 공구는 가지 않으니 떨어질 이송이 없다
+    if (!alone && said > 0) {
+      const rate = (s.far / said) * 60;
+      if (rate > this.spinPeak) [this.spinPeak, this.spinPeakLine] = [rate, s.line];
+      if (floor > said * (1 + 1e-6)) {
+        this.heldBlocks++;
+        this.heldAt.set(s.line, Math.min(said / floor, this.heldAt.get(s.line) ?? 1));
       }
     }
     if (this.pace) {
@@ -519,6 +547,7 @@ export class NcEmitter {
     if (m.toolChangeSec && m.toolChangeSec > 0) this.toolChangeSec = m.toolChangeSec;
     this.dogleg = !!m.dogleg;
     if (m.rotaryRapid && m.rotaryRapid > 0) this.rotRapid = m.rotaryRapid;
+    for (let i = 0; i < 3; i++) this.rotDia[i] = Math.max(0, m.rotaryDiaMm?.[i] ?? 0);
     const [x, y, z] = m.accelMm ?? [];
     const a = [x ?? 0, y ?? x ?? 0, z ?? x ?? 0] as const;
     const c = m.cornerMm ?? -1;
@@ -2064,6 +2093,7 @@ export class NcEmitter {
       this.spun();
       s.on = true;
       s.far = s.sum = s.axes = s.way = s.sec = 0;
+      for (let k = 0; k < 3; k++) [s.by[k], s.from[k]] = [0, this.pos[k]!];
       s.lost = s.rapid = false;
       s.part = 1;
       s.at = this.mb.count;
@@ -2078,6 +2108,7 @@ export class NcEmitter {
       const d = Math.abs(v[k]! - was[k]!);
       if (!(d > 1e-9)) continue;
       s.axes |= 1 << k;
+      s.by[k]! += d;
       far = Math.max(far, d);
       sum += d * d;
     }
@@ -3072,7 +3103,8 @@ export class NcEmitter {
     if (this.hLengths.length) prog.hLengths = this.hLengths;
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
-    if (this.rotTime || this.rotFast || this.rotDim) prog.turning = { rapid: this.rotRapid, time: this.rotTime, fast: this.rotFast, dim: this.rotDim };
+    if (this.rotTime || this.rotFast || this.rotDim || this.spinPeak)
+      prog.turning = { rapid: this.rotRapid, time: this.rotTime, fast: this.rotFast, dim: this.rotDim, held: this.heldBlocks, slow: [...this.heldAt].flat(), peak: this.spinPeak, peakLine: this.spinPeakLine };
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
     const faces = this.faceLog?.finish(moves.count);
     if (faces) prog.faces = faces;
