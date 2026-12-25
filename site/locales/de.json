@@ -3701,5 +3701,10 @@
   "받지 않는 코드가 있으면 기계는 그 줄에서 멈춥니다. 여기의 길은 앱이 그런 코드까지 읽어 그린 것입니다.": "Wird ein Code nicht angenommen, hält die Maschine in dieser Zeile an. Der hier gezeigte Weg stammt von der App, die auch solche Codes liest.",
   "Heidenhain은 고를 수 없습니다. 대화식은 G-code를 읽지 않고, DIN/ISO는 이 앱이 읽지 않아 모릅니다.": "Heidenhain ist nicht wählbar: Der Klartextdialog liest keinen G-Code, und den DIN/ISO-Dialekt liest diese App nicht.",
   "공개된 Fanuc 안내 글(읽음)": "veröffentlichte Fanuc-Anleitung (gelesen)",
-  "위에서 받는 기계의 설정을 고르면 정해짐": "abhängig von der Einstellung der Zielmaschine; oben wählen"
+  "위에서 받는 기계의 설정을 고르면 정해짐": "abhängig von der Einstellung der Zielmaschine; oben wählen",
+  "스위치를 켜면 멈춤": "hält an, wenn der Schalter ein ist",
+  "멈추지 않고 지나감": "läuft ohne Halt weiter",
+  "스위치를 켜면 건너뜀": "wird übersprungen, wenn der Schalter ein ist",
+  "건너뛰지 않고 늘 실행함": "wird nie übersprungen, läuft immer",
+  "프로그램의 처음과 끝": "Anfang und Ende des Programms"
 }

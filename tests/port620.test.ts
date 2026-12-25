@@ -34,7 +34,7 @@ describe('컨트롤러마다 다르게 읽는 코드', () => {
         ['흔한 글', 'haas>fanuc', PLAIN, ''],
         ['흔한 글', 'fanuc>mach3', PLAIN, ''],
         ['흔한 글', 'fanuc>linuxcnc', PLAIN, '10 G28 ≠'],
-        ['흔한 글', 'fanuc>grbl', PLAIN, '10 G28 ≠ / 2 O1000 × / 4 M6 × / 6 G43 H ×'],
+        ['흔한 글', 'fanuc>grbl', PLAIN, '1,12 % × / 10 G28 ≠ / 2 O1000 × / 4 M6 × / 6 G43 H ×'],
         ['흔한 글', 'fanuc>siemens', PLAIN, '10 G28 × / 2 ( ) × / 2 O1000 × / 3 G21 × / 3 G49 × / 3 G80 × / 6 G43 H ×'],
       ]),
     ).toEqual([]);
@@ -72,6 +72,8 @@ describe('컨트롤러마다 다르게 읽는 코드', () => {
         ['이름과 O 줄', 'linuxcnc>fanuc', '#<a>=1\no100 call [1]\nG0 X#<a>', '1,3 #<name> × / 2 O … SUB · CALL ×'],
         ['주석', 'linuxcnc>haas', 'G0 X1. ; go\nG0 X2. ;\n(G68 X100)', '1 ; ≠'],
         ['원호의 반지름', 'fanuc>siemens', 'G2 X1. Y1. R5.\nG1 X1. ,R2.', '1 G2 · G3 R × / 2 ,R · ,C ×'],
+        ['Grbl에 없는 축과 스위치', 'fanuc>grbl', '%\nG0 X1. A90.\n/G0 X2.\nN5 /M8\nM01\nM00\nG1 X5.\n%', '1,8 % × / 2 A · B · C × / 3,4 /N10 ≠ / 5 M1 ≠'],
+        ['스위치가 있는 것끼리', 'fanuc>haas', '%\nG0 X1. A90. B0. C0.\n/G0 X2.\nM01\nG1 X5. ,C2.\nG65 P9010 A1.', ''],
         ['한 블록의 M', 'linuxcnc>haas', 'S1000 M3 M8', '1 M3 M8 ≠'],
         ['붙여 쓴 소문자', 'fanuc>haas', 'n10g90g54.1p1x5.', '1 G54.1 ×'],
         ['Sinumerik', 'siemens>fanuc', 'N10 G71 G90 G54\nT="END10" M6\nD1\nG0 X100 Y=IC(5)\nMCALL CYCLE83(10,0,2,-20)\nG2 X10 Y10 CR=5\nL100 P2\nM30', '1 G71 × / 2,4,5,6 CYCLE · TRANS · R1= × / 3 D1 × / 7 L100 ×'],

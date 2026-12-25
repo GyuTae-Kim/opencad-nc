@@ -3701,5 +3701,10 @@
   "받지 않는 코드가 있으면 기계는 그 줄에서 멈춥니다. 여기의 길은 앱이 그런 코드까지 읽어 그린 것입니다.": "If a code is not accepted, the machine stops at that line. The path here is drawn by the app, which reads such codes too.",
   "Heidenhain은 고를 수 없습니다. 대화식은 G-code를 읽지 않고, DIN/ISO는 이 앱이 읽지 않아 모릅니다.": "Heidenhain cannot be selected: its conversational mode does not read G-code, and this app does not read its DIN/ISO dialect.",
   "공개된 Fanuc 안내 글(읽음)": "published Fanuc guide (read)",
-  "위에서 받는 기계의 설정을 고르면 정해짐": "depends on the target machine setting; choose it above"
+  "위에서 받는 기계의 설정을 고르면 정해짐": "depends on the target machine setting; choose it above",
+  "스위치를 켜면 멈춤": "stops when the switch is on",
+  "멈추지 않고 지나감": "passes without stopping",
+  "스위치를 켜면 건너뜀": "skipped when the switch is on",
+  "건너뛰지 않고 늘 실행함": "never skipped, always runs",
+  "프로그램의 처음과 끝": "start and end of the program"
 }

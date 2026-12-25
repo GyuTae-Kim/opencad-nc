@@ -170,7 +170,8 @@ const PROVES: Partial<Record<PortCtl, string>> = { linuxcnc: 'L-', grbl: 'G-' };
 
 const MANY_M = '한 블록에 여럿';
 const M: Record<string, Cells> = {
-  0: ALL, 1: ALL, 2: ALL, 3: ALL, 4: ALL, 5: ALL, 8: ALL, 9: ALL, 30: ALL,
+  0: ALL, 2: ALL, 3: ALL, 4: ALL, 5: ALL, 8: ALL, 9: ALL, 30: ALL,
+  1: ['d스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd멈추지 않고 지나감', 'd스위치를 켜면 멈춤'],
   6: ['d공구를 바꿈', 'd공구를 바꿈', 'd공구를 바꿈', 'd공구를 바꿈', 'G-', 'd공구를 바꿈'],
   7: ['d안개 절삭유', undefined, 'd안개 절삭유', 'd안개 절삭유', 'G안개 절삭유', 'd안개 절삭유'],
   17: [undefined, undefined, 'd-M99', 'd-M99', 'G-', 'S부프로그램의 끝'],
@@ -281,6 +282,9 @@ const RULES: readonly Rule[] = [
   { code: 'IF · WHILE · GOTO', on: (l, s) => s.from !== 'siemens' && !owords(l) && FLOW.test(l.text), as: ['d갈라지기와 되풀이', 'd갈라지기와 되풀이', 'd-O … IF · WHILE', 'd-', 'G-', 'S-IF … GOTOF'] },
   { code: 'O … SUB · CALL', on: (l) => owords(l), as: ['d-M98', 'd-M98', 'LO 줄의 부프로그램 · 갈라지기 · 되풀이', 'd-M98', 'G-', 'S-'] },
   { code: 'O1000', on: (l, s) => s.from !== 'siemens' && !owords(l) && l.w.has('O'), as: ['d프로그램 번호', 'd프로그램 번호', 'L프로그램 번호', 'd프로그램 번호', 'G-', 'S-'] },
+  // Grbl에는 축이 셋뿐이고, 블록 건너뛰기와 선택 정지의 스위치가 없다
+  { code: 'A · B · C', on: (l) => !l.g.some((g) => ROUND.has(g)) && (l.w.has('A') || l.w.has('B') || (l.w.has('C') && !/,\s*C/.test(l.text))), as: ['d회전축', 'd회전축', 'd회전축', 'd회전축', 'G-', 'd회전축'] },
+  { code: '/N10', on: (l) => /^\s*(?:N\s*\d+\s*)?\//.test(l.text), as: ['d스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd건너뛰지 않고 늘 실행함', 'd스위치를 켜면 건너뜀'] },
   { code: ',R · ,C', on: (l) => /,\s*[RC]/.test(l.text), as: ['d귀를 둥글리거나 자름', 'd귀를 둥글리거나 자름', 'L-', 'd-', 'G-', 'S-RND · CHF'] },
   { code: 'G2 · G3 R', on: (l, s) => s.arc && !s.cycle && l.w.has('R') && !l.g.includes('10'), as: ['d원호의 반지름', 'd원호의 반지름', 'L원호의 반지름', 'd원호의 반지름', 'd원호의 반지름', 'S-CR='] },
   { code: 'M3 M8', on: (l) => l.m.length > 1, as: (s) => PORT_CTLS.map((k) => (k !== s.to ? `d${MANY_M}` : k === 'haas' ? 'd한 블록에 하나만' : k === 'fanuc' ? 'd설정에 따라 한 블록에 하나나 셋까지' : `d${MANY_M}`)) },
@@ -291,9 +295,13 @@ const RULES: readonly Rule[] = [
   { code: 'CYCLE · TRANS · R1=', on: (l, s) => s.from === 'siemens' && SIE_WORD.test(l.text), as: SIE('Sinumerik의 낱말') },
   { code: 'D1', on: (l, s) => s.from === 'siemens' && l.w.has('D') && !comp(l), as: ['d-G43 H', 'd-G43 H', 'L-G43', 'd-G43 H', 'G-G43.1', 'S쥔 공구의 날(길이와 반지름)을 켬'] },
 ];
+/** A · B · C가 축이 아니라 인수인 코드: 매크로 부르기, 좌표 회전, 5축 평면 */
+const ROUND = new Set(['65', '66', '66.1', '68', '68.2']);
 const comp = (l: Line): boolean => l.g.includes('41') || l.g.includes('42');
 const owords = (l: Line): boolean => /^\s*(?:N\d+\s*)?O\s*(?:\d+|<[^>]*>|\[[^\]]*\])\s*(?:SUB|ENDSUB|CALL|RETURN|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|DO|REPEAT|ENDREPEAT|BREAK|CONTINUE)\b/.test(l.text);
 const PAREN: Cells = ['d주석', 'd주석', 'L주석', 'd주석', 'd주석', 'S-;'];
+/** 홀로 선 %: Grbl은 글자로 시작하지 않는 줄을 받지 않는다(보내는 프로그램이 빼 주기도 한다). Sinumerik은 같다고 보아 말하지 않는다 */
+const ENDS: Cells = ['d프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd-', 'd프로그램의 처음과 끝'];
 const SEMI: Cells = ['d블록의 끝(뒤의 글도 읽음)', 'd블록의 끝(뒤의 글도 읽음)', 'L주석', undefined, 'd주석', 'S주석'];
 
 /** 달라지거나 모르는 코드 하나 */
@@ -408,6 +416,7 @@ export function* portCheck(count: number, line: (i: number) => string, from: Por
     const [text, kind] = strip(raw, sie);
     if (kind & 1) put('( )', PAREN, i);
     if (kind & 2) put(';', SEMI, i);
+    if (/^\s*%\s*$/.test(text)) put('%', ENDS, i);
     if (!text.trim() || /^\s*%/.test(text)) continue;
     const l = wordsOf(text.replace(/^(\s*\/?\s*):/, '$1O'), sie);
     s.line = i;
@@ -449,6 +458,6 @@ export function readCell(c: Cell): { proof: string; mean: string; instead: strin
 }
 /** 표에 적은 모든 뜻(사전을 보는 시험이 쓴다) */
 export const portMeanings = (): string[] => {
-  const fixed = [...Object.values(G), ...Object.values(M), PAREN, SEMI, ...RULES.flatMap((r) => (typeof r.as === 'function' ? [] : [r.as]))].flat();
+  const fixed = [...Object.values(G), ...Object.values(M), PAREN, SEMI, ENDS, ...RULES.flatMap((r) => (typeof r.as === 'function' ? [] : [r.as]))].flat();
   return [...new Set([...fixed.flatMap((c) => (c && c[1] !== '-' && c !== 'd=' ? [c.slice(1)] : [])), PLAIN, TINY, SEC, MS])];
 };
