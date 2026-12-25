@@ -475,8 +475,9 @@ export class TurnDesk {
     const { u } = units(d);
     const says = [
       this.toolSpan(d, s.tool),
-      h('b', {}, `보통의 ${fmtNum(s.times, 1)}배`),
-      h('span', {}, `절입 ${sig(s.depth)} ${u}(보통은 ${sig(s.usual)})`),
+      // 616차: 다 재지 못한 절입을 그대로 적으면 덜 위험해 보인다
+      h('b', {}, s.least ? `적어도 보통의 ${fmtNum(s.times, 1)}배` : `보통의 ${fmtNum(s.times, 1)}배`),
+      h('span', {}, s.least ? `절입은 적어도 ${sig(s.depth)} ${u}(보통은 ${sig(s.usual)})` : `절입 ${sig(s.depth)} ${u}(보통은 ${sig(s.usual)})`),
       ...(s.feed > 0 && s.usualFeed > 0 && Math.abs(s.feed / s.usualFeed - 1) > 0.01 ? [h('span', {}, `한 바퀴에 ${sig(s.feed)} ${u}(보통은 ${sig(s.usualFeed)})`)] : []),
       h('span', { translate: 'no' }, `X${fmtNum(2 * s.at[1])} Z${fmtNum(s.at[0])}`),
     ];
@@ -508,6 +509,8 @@ export class TurnDesk {
           })
         : [hint(NO_SPOT())]),
       ...this.unsureSays(facts).map(hint),
+      ...(list.length ? [hint(HELD)] : []),
+      ...(list.some((s) => s.least) ? [hint(LEAST)] : []),
       hint(HEAVY()),
     ];
   }
@@ -538,8 +541,8 @@ export class TurnDesk {
         ...facts.jobs.map((j): LoadCell[] => [...tool(j.tool), { file: this.codeOf(j) }, at(j.move), vol(j.volume), three(j.depth), at(j.depthAt), vol(j.usual), vol(j.peak), j.peak === null ? '' : at(j.peakAt), [j.minutes * 60, 1]]),
       ],
       [
-        ['번호', '이름', '줄', '보통의 몇 배(절입 × 이송)', `절입(${t.u})`, `보통 절입(${t.u})`, `한 바퀴에(${t.u})`, `보통 한 바퀴에(${t.u})`, 'X', 'Z'],
-        ...this.spots(d, facts).map((s): LoadCell[] => [...tool(s.tool), at(s.move), [s.times, 1], three(s.depth), three(s.usual), s.feed > 0 ? three(s.feed) : '', s.usualFeed > 0 ? three(s.usualFeed) : '', xy(2 * s.at[1]), xy(s.at[0])]),
+        ['번호', '이름', '줄', '보통의 몇 배(절입 × 이송)', `절입(${t.u})`, `보통 절입(${t.u})`, `한 바퀴에(${t.u})`, `보통 한 바퀴에(${t.u})`, 'X', 'Z', '절입이 더 깊은 데가 있음'],
+        ...this.spots(d, facts).map((s): LoadCell[] => [...tool(s.tool), at(s.move), [s.times, 1], three(s.depth), three(s.usual), s.feed > 0 ? three(s.feed) : '', s.usualFeed > 0 ? three(s.usualFeed) : '', xy(2 * s.at[1]), xy(s.at[0]), s.least ? '적어도' : '']),
       ],
     ];
   }
@@ -674,6 +677,8 @@ export class TurnDesk {
       top.length ? h('ul', {}, ...top.map((x) => h('li', {}, at(x.move), ' · ', ...this.spotSays(d, x))), list.length > PRINTED ? h('li', {}, `… ${fmtInt(list.length - PRINTED)}개 더`) : null) : note(NO_SPOT()),
       ...(list.length > PRINTED ? [note('모든 곳은 깎기 탭의 「깎는 양 CSV로 저장」에 있습니다.')] : []),
       ...this.unsureSays(facts).map(note),
+      ...(top.length ? [note(HELD)] : []),
+      ...(top.some((x) => x.least) ? [note(LEAST)] : []),
       note(HEAVY()),
     ];
     return [
@@ -727,6 +732,8 @@ function sideOf(tip: number): string {
 
 const NO_SPOT = (): string => `절입 × 이송(한 바퀴에 나아가는 거리)이 보통의 ${fmtNum(SPOT)}배를 넘는 곳을 찾지 못했습니다.`;
 const HEAVY = (): string => `같은 공구가 이어 깎는 길에서 갑자기 깊어진 곳, 고르게 깎던 층 가운데 깊은 층, 이송이 몇 배로 빠른 곳입니다. 절입 × 이송이 보통의 ${fmtNum(SPOT)}배를 넘는 곳만 적고, 2 mm(0.08 inch)나 노즈 지름의 두 배보다 짧은 턱과 앞 공구의 노즈가 안쪽 귀에 남긴 살은 적지 않습니다.`;
+const HELD = '여기에 적은 절입은 0.5 mm(0.02 inch) 넘게 이어진 데 가운데 가장 깊은 값입니다.';
+const LEAST = '「적어도」는 거기에 절입이 더 깊은 데가 있다는 뜻입니다. 0.5 mm(0.02 inch)보다 짧게 더 깊어지거나, 어림한 소재의 겉이라 얼마나 깊은지 모르는 데입니다.';
 /** 작업 시트에 적는 곳의 수 */
 const PRINTED = 10;
 

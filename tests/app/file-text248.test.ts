@@ -519,8 +519,8 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/app.ts': 19,
     // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘)
     'src/app/compare-ui.ts': 1,
-    // 615차: 줄 고치기 단추(고정 그림 — PENCIL)와 그 밑의 단추 넷(고정 그림 — ICON)
-    'src/app/doc-late.ts': 1,
+    // 615차: 줄 고치기 단추(고정 그림 — PENCIL)와 그 밑의 단추 넷(고정 그림 — ICON). 616차: 이 줄부터 다시 시작(고정 그림 — RESUME) 1 → 2
+    'src/app/doc-late.ts': 2,
     'src/app/dom.ts': 2,
     'src/app/edit-ui.ts': 1,
     'src/app/measure-lock.ts': 1,

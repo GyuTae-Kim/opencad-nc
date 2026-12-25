@@ -128,7 +128,7 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
   // 615차: 줄 고치기를 처음 누를 때 받는 조각(처음 설치 때 담긴다)
-  'src/app/doc-late.ts': { './edit-ui': 'edit-ui', './export-data': 'export-data' },
+  'src/app/doc-late.ts': { './edit-ui': 'edit-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
   // 583차: 놓은 폴더 둘을 견줄 때(compare-set은 compare-ui 조각 안)
   'src/app/folder.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './compare-set': 'compare-ui' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },

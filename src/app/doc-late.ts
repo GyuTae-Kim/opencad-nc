@@ -177,7 +177,32 @@ export function editBar(p: InfoPanel, d: NcDoc, find: HTMLElement): HTMLElement 
     });
   }
   b.setAttribute('aria-pressed', String(!!d.edit?.on));
+  restartButton(p, d, find);
   return d.edit?.bar ?? '';
+}
+
+const RESUME = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 4h14M3 16h5M3 10h3"/><path d="M10 8.5l7 4.25-7 4.25z"/></svg>';
+/** 616차: 고치기 단추 옆의 「이 줄부터 다시 시작」. 선반 · 여러 파일을 이은 작업에서는 짓지 않으므로 감춘다(src/restart.ts) */
+function restartButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
+  let b = find.querySelector<HTMLButtonElement>('.restart-btn');
+  if (!b) {
+    find.append((b = h('button', { class: 'btn small icon-only restart-btn', type: 'button', title: '이 줄부터 다시 시작', 'aria-label': '이 줄부터 다시 시작', html: RESUME })));
+    b.addEventListener('click', () => openRestart(p));
+  }
+  b.hidden = !d.nc || !!d.nc.lathe || !!d.job;
+}
+function openRestart(p: InfoPanel): void {
+  oneShot();
+  void import('./restart-ui').then(
+    (m) => {
+      loadDone('이 줄부터 다시 시작');
+      if (p.doc) void m.startRestart(p, p.doc);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed('이 줄부터 다시 시작', () => openRestart(p));
+    },
+  );
 }
 
 /** 615차: 새로 연 문서에서 고치던 줄이 이 브라우저에 남아 있으면 이어서 고칠지 띠로 묻는다 */

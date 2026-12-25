@@ -420,7 +420,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 593차: 판의 옮긴 가공을 모으다가 메모리가 모자람 compare-panel.ts 2(견준 짝·짝이 없는 판 — 587차와 같은 꼴)
   // 596차: 놓은 목표 모양의 조각 받기 실패(595차 app.ts 7 → 8)를 notices.ts 1로 옮김
   // 615차: 줄 고치기 조각 받기 실패(같은 꼴) doc-late.ts 1 → 2
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 2, 'folder.ts': 1, 'notices.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
+  // 616차: 다시 시작 조각 받기 실패(같은 꼴) doc-late.ts 2 → 3 · 지은 파일을 다시 읽지 못함(상자의 말로도 보임) · 권할 줄을 지어 보다 난 오류(그 줄만 건너뜀) restart-ui.ts 2
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 3, 'folder.ts': 1, 'notices.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;
