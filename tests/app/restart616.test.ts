@@ -71,7 +71,7 @@ function tab(text = TEXT, name = 'a.nc'): Tab {
 const button = (t: Tab): HTMLButtonElement => t.p.el.querySelector<HTMLButtonElement>('.restart-btn')!;
 const box = (): HTMLElement | null => document.querySelector('.sc-box');
 const press = (label: string): void => [...box()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
-async function start(t: Tab, line: number, done = '.rs-near, .rs-rows'): Promise<HTMLElement> {
+async function start(t: Tab, line: number, done = '.rs-near button, .rs-rows'): Promise<HTMLElement> {
   t.d.selLine = line - 1;
   button(t).click();
   await vi.waitFor(() => expect(box()?.querySelector(done)).toBeTruthy());
@@ -129,6 +129,17 @@ describe('고른 줄부터 다시 시작하는 상자', () => {
     press('11번 줄');
     await vi.waitFor(() => expect(box()?.querySelector('.rs-rows')).toBeTruthy());
     expect([box()!.querySelector('h2')!.textContent, t.went]).toEqual(['11번 줄부터 다시 시작', [11]]);
+  });
+
+  it('좋아 보여도 지어지지 않는 줄은 권하지 않고 그다음 줄을 권한다. 하나도 없으면 없다고 말한다', async () => {
+    // 올리는 줄이 없고 다음 공구가 X를 적지 않는다: 공구를 바꾸는 줄(9 · 10번)에서는 앞 공구의 자리로 갈 수 없다
+    const text = '0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S4500 F900\n2 L Z+50 R0 FMAX M3\n3 L X-10 Y+5 R0 FMAX\n4 L Z-3 R0 F300\n5 L X+60 RL F900\n6 L Y+20\n7 L Z+50 R0 FMAX\n8 TOOL CALL 2 Z S1800 F500\n9 L Z+50 R0 FMAX M3\n10 L Y+9 R0 FMAX\n11 L Z-4 R0 F150\n12 L X+40 R0 F700\n13 L Z+50 R0 FMAX M30\n14 END PGM A MM\n';
+    const el = await start(tab(text, 'a.h'), 7);
+    expect([...el.querySelectorAll('.rs-near button')].map((b) => b.textContent)).toEqual(['5번 줄', '11번 줄']);
+    press('닫기');
+    const bad = await start(tab(TEXT.replace('T1 M6', 'M142\r\nT1 M6')), 13, '.rs-why');
+    await vi.waitFor(() => expect(bad.querySelector('.rs-near')?.textContent ?? '없음').not.toContain('지어 보는'));
+    expect([bad.querySelectorAll('.rs-near button').length, left(bad)]).toEqual([0, []]);
   });
 
   it('줄을 고르지 않았으면 고르라고 하고, 선반과 이은 작업에서는 단추가 없다. 읽는 사이 닫으면 그 뒤의 답은 버린다', async () => {

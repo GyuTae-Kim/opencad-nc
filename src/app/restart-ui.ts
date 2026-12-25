@@ -49,9 +49,35 @@ export async function startRestart(p: InfoPanel, d: NcDoc): Promise<void> {
   show(app, d, bytes, line);
 }
 
+type Spare = RestartResult['spare'];
+type Tried = { made: Restart; now: NcPayload; spare: Spare } | { whys: Why[]; spare: Spare };
+
+/** 한 줄에서 짓고, 다시 읽어 견준다. 그만두었으면 null */
+async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number, signal: AbortSignal): Promise<Tried | null> {
+  const nc = d.nc!;
+  const steps = makeRestart(nc, bytes, line);
+  let s = steps.next();
+  while (!s.done) {
+    await new Promise((r) => setTimeout(r));
+    if (signal.aborted) return null;
+    s = steps.next();
+  }
+  const r = s.value;
+  const { spare } = r;
+  if (!r.ok) return { whys: r.whys, spare };
+  // 머리를 줄인 글로 방언을 다시 가리면 달라질 수 있어, 처음 파일을 읽은 대로 읽는다
+  const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined };
+  const client = new ParseWorkerClient();
+  signal.addEventListener('abort', () => client.dispose());
+  const res = await client.open(d.name, r.made.bytes.slice().buffer, opts).finally(() => client.dispose());
+  if (signal.aborted || app.doc !== d) return null;
+  const now = res.nc;
+  const bad = now ? sameAfter(nc, now, r.made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
+  return now && !bad ? { made: r.made, now, spare } : { whys: [bad!], spare };
+}
+
 function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void {
   const stop = new AbortController();
-  const nc = d.nc!;
   const body = h('div', { class: 'rs-body', tabindex: -1 }, h('p', { class: 'hint' }, '짓고 다시 읽어 견주는 중입니다.'));
   const about = h('p', {}, '앞줄까지는 이미 깎았다고 보고, 고른 줄부터 끝까지를 처음 바이트 그대로 이어 붙입니다. 기계가 멈춘 줄이나 그 앞의 줄을 고르십시오.');
   const save = h('button', { class: 'tbtn primary', type: 'button', disabled: true }, '새 파일로 저장');
@@ -82,37 +108,41 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
     return b;
   };
   const why = (w: Why): HTMLElement => h('li', {}, ...(w.line >= 0 && w.line !== line ? [at(w.line), ' '] : []), h('span', {}, w.text));
-  const near = (list: readonly number[]): HTMLElement[] => (list.length ? [h('p', { class: 'rs-near' }, h('span', {}, '가까운 좋은 줄(공구를 바꾸는 줄이나 공구가 올라와 있는 줄)'), ' ', ...list.flatMap((l, k) => [k ? ' ' : '', again(l)]))] : []);
-  const refuse = (whys: readonly Why[], list: readonly number[]): void => {
-    body.replaceChildren(h('p', { class: 'ud-error' }, '이 줄에서 다시 시작하는 파일은 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...whys.map(why)), ...near(list));
-    // 화면 읽기 프로그램이 까닭을 읽게
-    body.focus({ preventScroll: true });
-  };
-  void (async () => {
-    const steps = makeRestart(nc, bytes, line);
-    let r: RestartResult | undefined;
-    for (;;) {
-      const s = steps.next();
-      if (s.done) {
-        r = s.value;
+  /** 앞뒤에서 하나씩, 정말 지어지고 견줌까지 지나는 줄만 권한다: 가까운 것부터 지어 보고 안 되면 다음 것으로 */
+  const suggest = async (place: HTMLElement, spare: Spare): Promise<void> => {
+    if (!spare[0].length && !spare[1].length) return place.remove();
+    const found: number[] = [];
+    for (const side of spare)
+      for (const l of side) {
+        if (l === line) continue;
+        // 권할 줄을 지어 보다 난 오류가 고른 줄의 답을 지우지 않게 그 줄만 건너뛴다
+        const t = await attempt(app, d, bytes, l, stop.signal).catch((e: unknown): Tried | null => {
+          if (stop.signal.aborted) return null;
+          console.error(e);
+          return { whys: [], spare };
+        });
+        if (!t) return;
+        if (!('made' in t)) continue;
+        found.push(l);
         break;
       }
-      await new Promise((r) => setTimeout(r));
-      if (stop.signal.aborted) return;
+    place.replaceChildren(...(found.length ? [h('span', {}, '가까운 좋은 줄(공구를 바꾸는 줄이나 공구가 올라와 있는 줄)'), ' ', ...found.flatMap((l, k) => [k ? ' ' : '', again(l)])] : [h('span', {}, '가까운 곳에서 다시 시작할 수 있는 줄을 찾지 못했습니다.')]));
+  };
+  const looking = (): HTMLElement => h('p', { class: 'rs-near' }, h('span', {}, '가까운 좋은 줄을 지어 보는 중입니다.'));
+  void (async () => {
+    const r = await attempt(app, d, bytes, line, stop.signal);
+    if (!r) return;
+    const place = looking();
+    if (!('made' in r)) {
+      body.replaceChildren(h('p', { class: 'ud-error' }, '이 줄에서 다시 시작하는 파일은 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...r.whys.map(why)), place);
+      // 화면 읽기 프로그램이 까닭을 읽게
+      body.focus({ preventScroll: true });
+      return suggest(place, r.spare);
     }
-    if (!r.ok) return refuse(r.whys, r.near);
-    const { made } = r;
-    // 머리를 줄인 글로 방언을 다시 가리면 달라질 수 있어, 처음 파일을 읽은 대로 읽는다
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined };
-    const client = new ParseWorkerClient();
-    stop.signal.addEventListener('abort', () => client.dispose());
-    const res = await client.open(d.name, made.bytes.slice().buffer, opts).finally(() => client.dispose());
-    if (stop.signal.aborted || app.doc !== d) return;
-    const now = res.nc;
-    const bad = now ? sameAfter(nc, now, made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
-    if (!now || bad) return refuse([bad!], r.near.filter((l) => l !== line));
+    const { made, now } = r;
     const touch = h('span', {}, '세는 중');
-    const take = [...(made.notes.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...made.notes.map(why))] : []), ...(made.notes.some((n) => n.line === line) ? near(r.near.filter((l) => l !== line)) : [])];
+    const mid = made.notes.some((n) => n.line === line);
+    const take = [...(made.notes.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...made.notes.map(why))] : []), ...(mid ? [place] : [])];
     const [same, touched, ...rest] = describe(d, made, now, at, touch);
     body.replaceChildren(same!, touched!, ...take, ...rest, h('p', { class: 'ce-note' }, '기계의 지금 상태(원점, 보정 값, 기울인 평면, 바이스와 클램프)는 앱이 모릅니다. 저장한 파일은 그래픽 확인이나 공운전으로 다시 확인하고, 처음에는 이송을 낮춰 한 블록씩 돌리십시오.'));
     save.disabled = false;
@@ -122,6 +152,7 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
       withExport('새 파일로 저장', (m) => m.saveText(d.name, `-line${line + 1}${ext}`, made.bytes, '다시 시작하는 프로그램을 새 파일로 저장했습니다. 프로그램 번호와 이름은 처음 파일과 같습니다.'));
       leave();
     });
+    if (mid) await suggest(place, r.spare);
     const say = await contacts(app, d, now, made, stop.signal);
     if (!stop.signal.aborted) touch.replaceWith(...say);
   })().catch((e: unknown) => {
@@ -134,10 +165,11 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
 /** 되살린 상태, 더한 줄과 까닭, 그림 */
 function describe(d: NcDoc, made: Restart, now: NcPayload, at: (l: number) => HTMLElement, touch: HTMLElement): HTMLElement[] {
   const from = first(now, made);
+  const count = d.nc!.moves.count - made.move;
   const [all, rest] = [totalTime(d.nc!.timeline), totalTime(now.timeline)];
   const cell = (t: string): HTMLElement => h('td', { translate: 'no' }, t);
   return [
-    h('p', {}, h('span', {}, `고른 줄 뒤의 이동 ${fmtInt(now.moves.count - from)}개가 처음 파일과 모두 같습니다.`), ' ', h('span', {}, `예상 시간 ${formatDuration(rest)}(처음 파일 전체는 ${formatDuration(all)})`)),
+    h('p', {}, h('span', {}, `고른 줄 뒤의 이동 ${fmtInt(count)}개가 처음 파일과 모두 같습니다.`), ' ', h('span', {}, `예상 시간 ${formatDuration(rest)}(처음 파일 전체는 ${formatDuration(all)})`)),
     h('p', {}, h('span', {}, '더한 줄에서 소재 · 고정구 · 홀더에 닿는 줄:'), ' ', touch),
     h('h3', { class: 'ce-head' }, '더한 줄과 까닭'),
     h(

@@ -167,6 +167,12 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
     expect(at('k.mpf', SIE, 16)).toEqual(['G71 G90 G40 G94', 'G0 SUPA Z0 D0', 'G54', 'G0 X60. Y10.', 'M8', 'FFWON', 'G17 F900']);
     expect(at('k.mpf', SIE, 23)).toEqual(['고정 사이클을 켠 동안 @22', '권함 22']);
     expect(at('k.mpf', SIE.replace(/G0 SUPA Z0 D0\n/g, ''), 13)[0]).toBe('프로그램에 공구를 기계 @0');
+    // D를 적지 않는 프로그램: 첫 공구는 D0 뒤에 무엇이 켜지는지 모르고, 둘째 공구는 처음 프로그램도 D0 뒤에 바꾸므로 같다
+    const bare = SIE.replace(/^D1\n/gm, '');
+    expect([at('k.mpf', bare, 12), at('k.mpf', bare, 19).slice(-4)]).toEqual([['공구를 바꾼 뒤 D를  @5', '권함 15'], ['G0 X20. Y20.', 'M8', 'FFWON', 'G17 F900']]);
+    // D0 없이 올리는 기계: 공구를 바꾸기 앞에 켜져 있던 D1부터 되풀이한다
+    const kept = SIE.replace(/G0 SUPA Z0 D0/g, 'G75 Z0').replace(/M6\nD1\nS2000/, 'M6\nS2000');
+    expect(at('k.mpf', kept, 20).slice(0, 6)).toEqual(['G71 G90 G40 G94', 'G75 Z0', 'D1', 'T="BO8"', 'M6', 'G54']);
   });
 
   it('되살리는 줄이 하나라도 모자라면 다시 읽은 견줌이 무엇이 다른지 안다. 이은 이동은 처음 파일의 앞줄과 이어진다', () => {
@@ -181,6 +187,30 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
     const all = moveMapped(nc, now, r.made).moves;
     const tail = nc.moves.count - r.made.move;
     expect([all.count, [...all.points.slice(-tail * 3)], [...all.line.slice(-tail)], all.line[r.made.move]! >= nc.source.lineCount]).toEqual([r.made.move + now.moves.count, [...nc.moves.points.slice(-tail * 3)], [...nc.moves.line.slice(-tail)], true]);
+  });
+
+  it('공구를 바꾸기 전에 기계 끝까지 올리지 않는 프로그램: 다음 공구가 내려올 높이나 시작점이 앞 공구의 것과 같아 처음 파일에 이동이 없어도 짝을 짓는다', () => {
+    const two = (xy: string, z: string, one = false): string => `G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z50.\nZ2.\nG1 Z-3. F300.\nX60. F900.\nG0 Z50.\nT2 M6\nS1800 M3\n${one ? `G0 ${xy} G43 H2 ${z}` : `G0 ${xy}\nG43 H2 ${z}`}\nZ2.\nG1 Z-4. F150.\nX40.\nG0 Z50.\nM30\n`;
+    const shapes = [two('X10. Y10.', 'Z50.'), two('X60. Y0.', 'Z80.'), two('X60. Y0.', 'Z50.'), two('X60. Y9.', 'Z50.'), two('X10. Y10.', 'Z50.', true), two('X60. Y0.', 'Z50.', true)];
+    const up = ['G21 G90 G17 G40 G80 G49 G94', 'G91 G28 Z0.', 'G90', 'G54', 'G0 X60. Y0.', 'F900.'];
+    expect(shapes.map((t) => at('a.nc', t, 11))).toEqual(shapes.map(() => up));
+    // 공구를 바꾼 뒤 Z로 움직이기 전에는 H1이 켜져 있다: 새 공구를 앞 공구의 길이로 내리지 않고 올린 채로 둔다
+    const after = ['G21 G90 G17 G40 G80 G49 G94', 'G91 G28 Z0.', 'G90', 'T2 M6', 'G54'];
+    expect([12, 14].map((l) => at('a.nc', shapes[0]!, l))).toEqual([[...after, 'S900', 'G0 X60. Y0.', 'F900.'], [...after, 'S1800 M3', 'G0 X10. Y10.', 'F900.']]);
+    // 느슨해진 것이 아니다: 그 자리로 데려오지 않거나 하나라도 더 움직이면 거절한다
+    const [b, line] = [enc.encode(shapes[0]!), 11];
+    const nc = read('a.nc', b);
+    const r = made(nc, b, line);
+    if (!r.ok) throw new Error();
+    const text = new TextDecoder().decode(r.made.bytes);
+    const broken = [['G43 H2 Z50.', 'G43 H2 Z51.'], ['G43 H2 Z50.', 'G43 H3 Z50.'], ['S1800 M3', 'S1800 M3 G0 Z40.'], ['S1800 M3', 'S1800 M3 G0 X61.'], ['G0 X10. Y10.', '(X)'], ['G0 X60. Y0. (POS', 'G0 X59. Y0. (POS']].map(([x, y]) => sameAfter(nc, read('a.nc', enc.encode(text.replace(x!, y!))), r.made)?.what);
+    expect([sameAfter(nc, read('a.nc', r.made.bytes), r.made), broken]).toEqual([null, ['차례', '길이 보정', '차례', '차례', '차례', '출발점']]);
+  });
+
+  it('올리는 줄이 없는 Heidenhain 프로그램: 공구를 바꾼 뒤 축을 모두 적으면 짓고, 앞 공구의 자리에서 이어 가면 짓지 않는다. Sinumerik은 어느 줄도 권하지 않는다', () => {
+    const two = (xy: string): string => `0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S4500 F900\n2 L Z+50 R0 FMAX M3\n3 L X-10 Y+5 R0 FMAX\n4 L Z-3 R0 F300\n5 L X+60 R0 F900\n6 L Z+50 R0 FMAX\n7 TOOL CALL 2 Z S1800 F500\n8 L Z+50 R0 FMAX M3\n9 L ${xy} R0 FMAX\n10 L Z-4 R0 F150\n11 L X+40 R0 F700\n12 L Z+50 R0 FMAX M30\n13 END PGM A MM\n`;
+    expect([two('X+10 Y+10'), two('X+60 Y+5'), two('Y+9')].map((t) => at('p.h', t, 8))).toEqual([[], [], ['공구를 바꾼 뒤 X · @8', '권함 5,9']]);
+    expect(at('k.mpf', SIE.replace(/G0 SUPA Z0 D0\n/g, ''), 22)).toEqual(['고정 사이클을 켠 동안 @21', '권함 ']);
   });
 
   it('짓지 않는 까닭과 더한 줄의 까닭이 모두 네 언어로 옮겨진다', () => {

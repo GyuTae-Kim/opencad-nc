@@ -76,11 +76,14 @@ export interface Restart {
   /** 공구를 바꾸고 시작한다: 처음 자리를 견주지 않는 축(4 = Z — 앞 공구로 있던 높이, 7 = 모두 — 공구를 올리는 줄이 없음) */
   loose: number;
 }
-export type RestartResult = { ok: true; made: Restart; near: number[] } | { ok: false; whys: Why[]; near: number[] };
+/** near = 고른 줄 앞뒤의 가장 가까운 좋은 줄, spare = 그것이 지어지지 않을 때 다음으로 볼 줄들(앞의 것 · 뒤의 것, 가까운 것부터 — near의 것도 든다) */
+export type RestartResult = ({ ok: true; made: Restart } | { ok: false; whys: Why[] }) & { near: number[]; spare: [number[], number[]] };
 
 const STEP = 4000;
 /** 부르기의 깊이와, 부른 줄까지 모두 센 줄 수의 한도(끝없이 부르는 글) */
 const DEEP = 10;
+/** 앞뒤에서 들고 있는 좋은 줄의 수 */
+const SPARE = 8;
 const MOST = 20_000_000;
 const EPS = 1e-6;
 /** 모든 이송이 시작점보다 낮거나 같은 높이에서만 있으면(정면 가공), 이만큼(mm) 위에서부터 이송으로 내려간다 */
@@ -106,9 +109,13 @@ interface State {
   tool: Said | null;
   /** 바꿀 자리에 미리 불러 둔 공구 */
   staged: Said | null;
+  /** 공구를 바꾼 뒤 아직 Z로 움직이지 않음: 시작점의 높이와 길이 보정은 앞 공구의 것이라, 그것으로 내려가면 부딪힌다 */
+  unmoved: boolean;
   /** M6으로 바꾸는 프로그램인가 */
   change: Said | null;
   length: Said | null;
+  /** Sinumerik: 공구를 바꾸기 앞에 마지막으로 적은 D. 바꾼 뒤 D를 적지 않으면 어느 것이 켜지는지는 기계의 설정에 달려 있어, 같은 차례를 되풀이한다 */
+  prior: Said | null;
   speed: Said | null;
   spin: Said | null;
   cool: Map<string, Said>;
@@ -129,7 +136,7 @@ interface State {
   /** 뒤로 내내 확실하지 않음 */
   lost: Why | null;
 }
-const fresh = (): State => ({ units: null, plane: null, abs: null, per: null, back: null, wcs: null, placed: null, tool: null, staged: null, change: null, length: null, speed: null, spin: null, cool: new Map(), feed: null, motion: 0, known: 0, modes: new Map(), pole: null, lift: null, comp: -1, cycle: -1, frame: -1, lost: null });
+const fresh = (): State => ({ units: null, plane: null, abs: null, per: null, back: null, wcs: null, placed: null, tool: null, staged: null, unmoved: false, change: null, length: null, prior: null, speed: null, spin: null, cool: new Map(), feed: null, motion: 0, known: 0, modes: new Map(), pole: null, lift: null, comp: -1, cycle: -1, frame: -1, lost: null });
 
 const UNKNOWN = (code: string): string => `뜻을 모르는 「${code}」이(가) 있어 그 뒤의 상태를 확신할 수 없습니다.`;
 const VARS = '변수나 식, 조건이 있어 그 뒤의 상태를 확신할 수 없습니다.';
@@ -149,6 +156,8 @@ const CORNER = '앞줄과 이 줄 사이의 모서리를 다듬는 자리입니�
 const PER_TIME = '이송을 이동마다의 시간(G93)으로 적는 동안이라, 내려갈 이송을 정할 수 없습니다.';
 const MIXED = '앞에서 inch와 mm를 바꿔 적어 값을 확신할 수 없습니다.';
 const SIDE = '공구가 Z가 아닌 축으로 서 있어(G18 · G19) 올라가고 내려가는 길을 정할 수 없습니다.';
+const NO_PLACE = '공구를 바꾼 뒤 X · Y · Z 가운데 적지 않은 축은 앞 공구가 있던 자리에서 이어 깎는데, 프로그램에 공구를 기계 끝까지 올리는 줄(M91)이 없어 그 자리로 데려갈 수 없습니다.';
+const NO_D = '공구를 바꾼 뒤 D를 적지 않는 프로그램입니다. 공구를 올리는 줄에 D0이 있어, 그 뒤에 어느 보정이 켜지는지는 기계의 설정에 달려 있습니다.';
 const NO_LIFT = '프로그램에 공구를 기계 좌표로 올리는 줄(SUPA · G53 · G75)이 없어, 이 기계에서 안전하게 올리는 방법을 알 수 없습니다.';
 const SKIP = '건너뛰기 표시(/)가 있는 줄이 상태를 바꿉니다. 기계의 건너뛰기 스위치를 알 수 없어 확신할 수 없습니다.';
 const STOPPED = '깎는 높이에 있는데 주축이 멈춰 있습니다.';
@@ -198,6 +207,7 @@ function place(s: State, has: (axis: string) => boolean): void {
   if (!bits) return;
   s.known |= bits;
   s.placed = s.wcs;
+  if (bits & 4) s.unmoved = false;
 }
 
 /** Fanuc 계열 · LinuxCNC · GRBL · Mach3 */
@@ -308,17 +318,18 @@ class IsoReader implements Reader {
       } else return lose(s, UNKNOWN(`M${n}`), line);
     }
     if (w.has('S')) s.speed = say(`S${w.get('S')}`);
-    if (!machine && !tapped && s.frame !== line) place(s, (k) => w.has(k));
     if (w.has('F') && !tapped) s.feed = say(`F${w.get('F')}`);
     if (w.has('T')) {
       s.staged = say(`T${w.get('T')}`);
-      if (!s.change && !change) s.tool = s.staged;
+      if (!s.change && !change) [s.tool, s.unmoved] = [s.staged, true];
     }
     if (change) {
       s.change = say('M6');
       if (s.staged?.text !== s.tool?.text) s.spin = null;
       if (s.staged) s.tool = s.staged;
+      s.unmoved = true;
     }
+    if (!machine && !tapped && s.frame !== line) place(s, (k) => w.has(k));
     if (w.has('H') && s.length) s.length = Number(w.get('H')) === 0 ? null : say(`${s.length.text.split(' ')[0]} H${w.get('H')}`);
     // 공구만 올리는 줄: 기계 좌표로 Z만
     if (machine && w.has('Z') && !w.has('X') && !w.has('Y')) s.lift = say(g.includes('53') ? `G53 Z${w.get('Z')}` : `G28 Z0.`);
@@ -338,6 +349,22 @@ const SIE_FAMILY: readonly [RegExp, string][] = [
   [/G60|G64|G9/, 'G64'],
   [/DYN/, 'DYN'],
 ];
+
+/**
+ * Sinumerik에서 공구를 바꾸면 어느 D가 켜지는지는 기계의 설정에 달려 있다(정해 둔 것이거나, 앞의 것 그대로). 앞에 적은 D가 있으면 그 차례를 되풀이하면 되지만, 한 번도 적지 않은 프로그램에서
+ * 되살리는 줄이 D0으로 올리면(zero) 길이 보정이 꺼진 채 내려갈 수 있다
+ */
+function unsureD(src: NcSource, line: number, s: State, zero: boolean): boolean {
+  if (!zero || s.length || s.prior) return false;
+  for (let i = line; i < Math.min(src.lineCount, line + STEP); i++) {
+    const t = bareWord(bare(sourceLine(src, i), true));
+    if (/(?:^|[^A-Z])D\s*=?\s*[1-9]/.test(t)) return false;
+    if (AXIS_OR_CALL.test(t)) return true;
+  }
+  return true;
+}
+
+const D_ZERO = /(?:^|[^A-Z])D\s*=?\s*0(?!\d)/;
 
 /** Sinumerik */
 class SieReader implements Reader {
@@ -451,18 +478,19 @@ class SieReader implements Reader {
       else return lose(s, UNKNOWN(`M${n}`), line);
     }
     if (dwell) return null;
-    if (!machine) place(s, (k) => w.has(k));
     if (w.has('S')) s.speed = say(`S${w.get('S')}`);
     if (w.has('F')) s.feed = say(`F${w.get('F')}`);
     if (w.has('T')) {
       const v = w.get('T')!;
       s.staged = say(v[0] === '"' ? `T=${v}` : `T${v}`);
-      if (!s.change && !change) [s.tool, s.length] = [s.staged, null];
+      if (!s.change && !change) [s.prior, s.tool, s.length, s.unmoved] = [s.length ?? s.prior, s.staged, null, true];
     }
     if (change) {
       s.change = say('M6');
-      if (s.staged) [s.tool, s.length] = [s.staged, null];
+      if (s.staged) [s.prior, s.tool, s.length] = [s.length ?? s.prior, s.staged, null];
+      s.unmoved = true;
     }
+    if (!machine) place(s, (k) => w.has(k));
     // SUPA … D0은 그 블록에서 보정까지 끈 것이라 뒤에도 꺼진 채다
     if (w.has('D')) s.length = say(`D${w.get('D')}`);
     if (machine && w.has('Z') && !w.has('X') && !w.has('Y') && !m.length && !w.has('T')) s.lift = say(t);
@@ -514,6 +542,7 @@ class HeiReader implements Reader {
       const q = /^TOOL\s+CALL(?:\s+(?:"[^"]*"|\d+(?:\.\d)?))?(?:\s+([XYZ])\b)?/.exec(t)!;
       if (/^TOOL\s+CALL\s+(?:"|\d)/.test(t)) {
         s.tool = say(t);
+        s.unmoved = true;
         s.spin = null;
         s.speed = null;
         if (q[1]) s.plane = say(q[1]);
@@ -589,12 +618,15 @@ interface Walk {
   move: number;
   /** 고른 줄 앞뒤의 다시 시작하기 좋은 줄(가까운 것부터) */
   near: number[];
+  spare: [number[], number[]];
   outside: boolean;
   /** 여러 줄로 이어 적은 블록의 처음 줄(고른 줄이 그 가운데면. 아니면 -1) */
   block: number;
 }
 
 const M6 = /\bTOOL\s+CALL\s+(?:"|\d)|(?:^|[^A-Z])M0*6(?!\d)/;
+/** 축을 적었거나 부프로그램을 부르는 줄 */
+const AXIS_OR_CALL = /(?:^|[^A-Z])I?[XYZ]\s*=?\s*[-+.\dAI]|\bCALL\b|\bM0*9[789]\b|^L\d/;
 const T_WORD = /(?:^|[^A-Z])T\s*=?\s*["\d]/;
 /** 공구를 바꾸는 줄인가. Sinumerik은 T를 앞줄에 따로 적는 일이 많아, 그때는 T의 줄이다 */
 const changes = (t: string, before: string, after: string): boolean => (M6.test(t) ? !(/^T\S+$/.test(bareWord(before)) && !T_WORD.test(t)) : /^T\S+$/.test(bareWord(t)) && M6.test(after));
@@ -627,7 +659,7 @@ function inCut(m: RestartMoves, i: number, top: number): boolean {
 }
 
 /** 앞줄을 차례로 읽어 고른 줄의 상태와 첫 이동을 찾는다. 고른 줄을 지나 다음 좋은 줄까지 본다 */
-function* walk(d: RestartDoc, src: NcSource, target: number): Generator<void, Walk> {
+function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean): Generator<void, Walk> {
   const m = d.moves;
   const semicolon = semi(d);
   const reader: Reader = d.kind === 'heidenhain' ? new HeiReader(src) : d.dialect === 'siemens' ? new SieReader(src) : new IsoReader(src, d.dialect);
@@ -656,8 +688,10 @@ function* walk(d: RestartDoc, src: NcSource, target: number): Generator<void, Wa
     for (let k = 0; k < times && !s.lost; k++) yield* run(at, depth + 1);
   };
   let result: Walk | null = null;
-  let before = -1;
+  const before: number[] = [];
+  const after: number[] = [];
   const near: number[] = [];
+  const spare: [number[], number[]] = [before, after];
   for (let i = 0; i < src.lineCount; i++) {
     const raw = textOf(i);
     // Heidenhain의 이어지는 줄(~)은 앞줄의 것이다
@@ -669,15 +703,21 @@ function* walk(d: RestartDoc, src: NcSource, target: number): Generator<void, Wa
     const free = !s.lost && s.comp < 0 && s.cycle < 0 && s.frame < 0 && !s.modes.has('corner');
     const placed = (s.known & 3) === 3 && (!!(s.known & 4) || parked(m, j));
     const high = placed && !inCut(m, j, top);
-    const good = started && free && !!word && word !== '%' && placed && j < m.count && !r1(word) && (changes(t, i ? textOf(i - 1) : '', last + 1 < src.lineCount ? textOf(last + 1) : '') || (high && !atEnd(m.flags[j]!)));
+    const good = started && free && !!word && word !== '%' && placed && j < m.count && !r1(word) && (changes(t, i ? textOf(i - 1) : '', last + 1 < src.lineCount ? textOf(last + 1) : '') || (high && !atEnd(m.flags[j]!))) && !unsureD(src, i, s, zero);
     if (result) {
-      if (good) near.push(i);
-      if (good || s.lost || i - target > 20 * STEP) return result;
+      if (good) {
+        if (!after.length) near.push(i);
+        after.push(i);
+      }
+      if (after.length >= SPARE || s.lost || i - target > 20 * STEP) return result;
     } else if (i <= target && target <= last) {
-      result = { state: copy(s), move: j, near, outside: false, block: i < target ? i : -1 };
-      if (before >= 0) near.push(before);
+      result = { state: copy(s), move: j, near, spare, outside: false, block: i < target ? i : -1 };
+      if (before.length) near.push(before[0]!);
       if (s.lost) return result;
-    } else if (good) before = i;
+    } else if (good) {
+      before.unshift(i);
+      if (before.length > SPARE) before.pop();
+    }
     const r = reader.read(t, i, s);
     if (word && !/^(?:O\s*\d+|BEGIN PGM|%)/.test(word)) started = true;
     for (let k = i; k <= last; k++) while (j < m.count && m.line[j] === k) j++;
@@ -691,13 +731,13 @@ function* walk(d: RestartDoc, src: NcSource, target: number): Generator<void, Wa
     // 앞의 까닭이 있어도 고른 줄이 어디인지는 말한다
     if (s.lost && !result) {
       const end = lastMain(textOf, i, src.lineCount, d);
-      return { state: s, move: j, near: before >= 0 ? [before] : [], outside: target > end, block: -1 };
+      return { state: s, move: j, near: before.slice(0, 1), spare, outside: target > end, block: -1 };
     }
   }
-  return result ?? { state: s, move: j, near: before >= 0 ? [before] : [], outside: true, block: -1 };
+  return result ?? { state: s, move: j, near: before.slice(0, 1), spare, outside: true, block: -1 };
 }
-/** 끝나는 줄에서 시작하라고 권하지 않는다 */
-const r1 = (word: string): boolean => /^(?:M0*(?:[012]|30)\b|END PGM|STOP)/.test(word);
+/** 끝나는 줄이나, 앞줄에 딸린 줄(모서리 · 사이클의 둘째 줄)에서 시작하라고 권하지 않는다 */
+const r1 = (word: string): boolean => /^(?:M0*(?:[012]|30)\b|END PGM|STOP|RND\b|CHF\b|CYCL\s+DEF\s+\d+\.[1-9])/.test(word);
 const copy = (s: State): State => ({ ...s, cool: new Map(s.cool), modes: new Map(s.modes) });
 /** 주 프로그램이 끝나는 줄 */
 function lastMain(text: (i: number) => string, from: number, count: number, d: RestartDoc): number {
@@ -720,13 +760,14 @@ const ASCII = new TextEncoder();
 
 /** 고른 줄부터 다시 시작하는 파일을 짓는다. 다시 읽어 견주기 전의 것이다 */
 export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number): Generator<void, RestartResult> {
-  const no = (text: string, at = -1, near: number[] = []): RestartResult => ({ ok: false, whys: [{ text, line: at }], near });
-  if (d.lathe) return no('선반 프로그램은 짓지 않습니다. 바깥지름과 안지름에서 공구를 데려가는 길이 달라 정할 수 없습니다.');
+  if (d.lathe) return { ok: false, whys: [{ text: '선반 프로그램은 짓지 않습니다. 바깥지름과 안지름에서 공구를 데려가는 길이 달라 정할 수 없습니다.', line: -1 }], near: [], spare: [[], []] };
   const base = editBase(bytes);
   // 해석기가 읽은 글(UTF-16은 UTF-8로 바꾼 것). 줄의 수와 차례는 바이트의 것과 같다
   const src = d.source;
   const m = d.moves;
-  const { state: s, move, near, outside, block: whole } = yield* walk(d, src, line);
+  const sieLift = d.dialect === 'siemens' ? findLift(src, new SieReader(src), true) : null;
+  const zero = !!sieLift && D_ZERO.test(sieLift.text);
+  const { state: s, move, near, spare, outside, block: whole } = yield* walk(d, src, line, zero);
   const whys: Why[] = [];
   const bad = (text: string, at = -1): void => void whys.push({ text, line: at });
   const semicolon = semi(d);
@@ -744,9 +785,15 @@ export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number): Ge
     else if (move >= m.count) bad(LATE, line);
     if (d.kind === 'heidenhain' ? s.plane && s.plane.text !== 'Z' : d.dialect === 'siemens' && s.plane && s.plane.text !== 'G17') bad(SIDE, s.plane!.line);
   }
-  if (whys.length) return { ok: false, whys, near };
+  // 올리는 줄이 아예 없는 Sinumerik 프로그램은 어느 줄에서도 지을 수 없다: 다른 줄을 권하지 않는다
+  if (d.dialect === 'siemens' && !(s.lift ??= sieLift)) {
+    if (!outside) bad(NO_LIFT);
+    return { ok: false, whys, near: [], spare: [[], []] };
+  }
+  if (!whys.length && unsureD(src, line, s, zero)) bad(NO_D, s.tool?.line ?? line);
+  if (whys.length) return { ok: false, whys, near, spare };
   const plan = d.kind === 'heidenhain' ? heiHead(d, s, move, src, line) : isoHead(d, s, move, own, src, line);
-  if ('text' in plan) return { ok: false, whys: [plan], near };
+  if ('text' in plan) return { ok: false, whys: [plan], near, spare };
   const { head, notes, loose, rows } = plan;
   // 깎던 길의 가운데: 지을 수는 있지만 내려가는 자국이 남는다
   if (!loose && inCut(m, move, cutTop(m))) notes.push({ text: m.kind[move] === MOVE_ARC ? '원호가 시작하는 자리로 곧장 내려갑니다. 자국이 남을 수 있습니다.' : '깎던 길의 가운데로 곧장 내려갑니다. 자국이 남을 수 있습니다.', line });
@@ -795,7 +842,7 @@ export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number): Ge
     o += x.length;
   }
   const count = keep.length + 2 + head.reduce((n, x) => n + (x.text.includes('\n') ? x.text.split('\n').length + 1 : 1), 0);
-  return { ok: true, near, made: { bytes: all, line, at: count, head: head.map(({ text, why }) => ({ text, why })), rows, notes, move, loose } };
+  return { ok: true, near, spare, made: { bytes: all, line, at: count, head: head.map(({ text, why }) => ({ text, why })), rows, notes, move, loose } };
 }
 
 /** 줄 끝: 고른 줄의 앞줄 것(마지막 줄에는 없을 수 있다) */
@@ -835,7 +882,7 @@ function swaps(src: NcSource, line: number, s: State, semicolon: boolean, hei: b
   for (let i = line; i < Math.min(src.lineCount, line + STEP); i++) {
     const t = bareWord(bare(sourceLine(src, i), semicolon));
     if (M6.test(t) || (!hei && !s.change && T_WORD.test(t))) return true;
-    if (/(?:^|[^A-Z])I?[XYZ]\s*=?\s*[-+.\dAI]|\bCALL\b|\bM0*9[789]\b|^L\d/.test(t)) return false;
+    if (AXIS_OR_CALL.test(t)) return false;
   }
   return false;
 }
@@ -919,15 +966,14 @@ function isoHead(d: RestartDoc, s: State, move: number, own: string, src: NcSour
   const put = (text: string, note: string, why: string): void => void out.push({ text, note, why });
   const [x, y, z] = [0, 1, 2].map((k) => m.points[move * 3 + k]!) as [number, number, number];
   const swap = swaps(src, line, s, sie, false);
-  const up = parked(m, move) || swap;
+  const up = parked(m, move) || swap || s.unmoved;
   const inch = s.units ? [s.units.text] : [];
   put([...inch, 'G90', ...(sie ? ['G40', 'G94'] : ['G17', 'G40', 'G80', ...(s.length || swap ? ['G49'] : []), 'G94'])].join(' '), 'SAFE START', '앞 프로그램에서 남은 상태를 끕니다.');
   // ── 올리기 ──
   const notes: Why[] = [];
   s.lift ??= findLift(src, sie ? new SieReader(src) : new IsoReader(src, d.dialect), sie);
   if (sie) {
-    if (!s.lift) return { text: NO_LIFT, line: -1 };
-    put(s.lift.text, 'TOOL UP', '프로그램이 쓰는 줄 그대로 공구를 기계 끝까지 올립니다.');
+    put(s.lift!.text, 'TOOL UP', '프로그램이 쓰는 줄 그대로 공구를 기계 끝까지 올립니다.');
   } else if (d.dialect === 'grbl') notes.push({ text: HIGH, line: -1 });
   else if (s.lift?.text.startsWith('G53') || (!s.lift && d.dialect === 'linuxcnc')) put(`G0 ${s.lift?.text ?? 'G53 Z0.'}`, 'TOOL UP', '공구를 기계 끝까지 올립니다.');
   else {
@@ -935,6 +981,9 @@ function isoHead(d: RestartDoc, s: State, move: number, own: string, src: NcSour
     put('G90', 'ABSOLUTE', '좌표를 절대로 적습니다.');
   }
   const num = isoNum;
+  // 공구를 바꾸기 앞에 켜져 있던 D까지 처음 프로그램의 차례대로(혼자 적은 D는 움직이지 않는다)
+  const before = sie && (swap ? (s.length ?? s.prior) : s.length ? null : s.prior);
+  if (before && !(before.text === 'D0' && D_ZERO.test(s.lift!.text))) put(before.text, 'OFFSET BEFORE TOOL CHANGE', '공구를 바꾸기 앞에 켜져 있던 보정입니다.');
   if (!swap && !s.tool) notes.push({ text: NO_TOOL, line: -1 });
   if (!swap && s.tool) {
     const t = s.tool.text;
@@ -949,7 +998,7 @@ function isoHead(d: RestartDoc, s: State, move: number, own: string, src: NcSour
   const top = cutTop(m);
   if (!swap) {
     const turning = s.spin && s.spin.text !== 'M5';
-    const cutting = inCut(m, move, top);
+    const cutting = !up && inCut(m, move, top);
     if (cutting && !turning) return { text: STOPPED, line: s.spin?.line ?? -1 };
     if (turning) put([s.speed?.text, s.spin!.text].filter(Boolean).join(' '), 'SPINDLE', '주축을 돌립니다.');
     else if (s.speed) put(s.speed.text, 'SPINDLE SPEED', '회전수를 적어 둡니다.');
@@ -998,7 +1047,7 @@ function isoHead(d: RestartDoc, s: State, move: number, own: string, src: NcSour
   if (s.motion <= 1 && !(s.motion ? /\bG1\b/ : /\bG0\b/).test(last)) tail.push(`G${s.motion}`);
   if (s.feed && !out.some((r) => r.text.endsWith(` ${s.feed!.text}`))) tail.push(s.feed.text);
   if (tail.length) put(tail.join(' '), 'STATE AT RESTART LINE', '고른 줄이 물려받는 상태입니다.');
-  return { head: out, notes, rows: ROWS(s), loose: swap ? (d.dialect === 'grbl' ? 7 : 4) : 0 };
+  return { head: out, notes, rows: ROWS(s), loose: swap || (s.unmoved && !parked(m, move)) ? (d.dialect === 'grbl' ? 7 : 4) : 0 };
 }
 
 /** 고른 줄부터 처음 나오는 이송 */
@@ -1010,15 +1059,29 @@ function laterFeed(src: NcSource, line: number): string | null {
   return null;
 }
 
+/** 고른 줄부터 처음 깎는 줄까지 작업 좌표의 절대값으로 적은 축(Heidenhain) */
+function told(src: NcSource, line: number, m: RestartMoves, move: number): number {
+  let f = move;
+  while (f < m.count && m.kind[f] === MOVE_RAPID) f++;
+  const to = f < m.count && m.line[f]! >= line ? m.line[f]! : src.lineCount - 1;
+  let bits = 0;
+  for (let i = line; i <= to && bits !== 7; i++) {
+    const t = bareWord(bare(sourceLine(src, i), true));
+    if (/^(?:L|C|CR|CT)\b/.test(t) && !/\bM9[12]\b/.test(t)) for (const q of t.matchAll(/(?:^|\s)([XYZ])\s*[-+.\d]/g)) bits |= 1 << 'XYZ'.indexOf(q[1]!);
+  }
+  return bits;
+}
+
 function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: number): Plan | Why {
   const m = d.moves;
   const out: Row[] = [];
   const put = (text: string, note: string, why: string): void => void out.push({ text, note, why });
   const [x, y, z] = [0, 1, 2].map((k) => m.points[move * 3 + k]!) as [number, number, number];
   const swap = swaps(src, line, s, true, true);
-  const up = parked(m, move) || swap;
+  const up = parked(m, move) || swap || s.unmoved;
   const notes: Why[] = [];
   s.lift ??= findLift(src, new HeiReader(src), true);
+  if ((swap || s.unmoved) && !s.lift && told(src, line, m, move) !== 7) return { text: NO_PLACE, line };
   if (s.lift) put(s.lift.text, 'TOOL UP', '프로그램이 쓰는 줄 그대로 공구를 기계 끝까지 올립니다.');
   else notes.push({ text: HIGH, line: -1 });
   if (s.placed) put(s.placed.text, 'DATUM', '작업 좌표계를 고릅니다.');
@@ -1030,13 +1093,16 @@ function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: num
     if (s.tool || s.speed) put(s.feed ? `${call} ${s.feed.text}` : call, 'TOOL CALL', '쓰던 공구를 부릅니다.');
     const top = cutTop(m);
     const turning = s.spin && s.spin.text !== 'M5';
-    const cutting = inCut(m, move, top);
+    const cutting = !up && inCut(m, move, top);
     if (cutting && !turning) return { text: STOPPED, line: s.spin?.line ?? -1 };
     const goal = cutting ? Math.max(z, top) + (z >= top - EPS ? NEAR : 0) : z;
     const safe = Math.max(safeZ(m, m.tool[Math.max(0, move - 1)]!), goal);
     const n = heiNum;
     const spin = turning ? ` ${s.spin!.text}` : '';
-    if (up) put(`L X${n(x)} Y${n(y)} R0 FMAX${spin}`, 'ABOVE START POINT', '올린 채로 시작점의 위로 갑니다.');
+    // 올리는 줄이 없으면 높이를 모르니 옆으로 가지 않는다: 뒤의 프로그램이 스스로 올리고 간다
+    if (up && !s.lift) {
+      if (spin) put(`L${spin}`, 'SPINDLE', '주축을 돌립니다.');
+    } else if (up) put(`L X${n(x)} Y${n(y)} R0 FMAX${spin}`, 'ABOVE START POINT', '올린 채로 시작점의 위로 갑니다.');
     else if (s.lift) {
       put(`L X${n(x)} Y${n(y)} R0 FMAX${spin}`, 'ABOVE START POINT', '올린 채로 시작점의 위로 갑니다.');
       put(`L Z${n(safe)} R0 FMAX`, 'SAFE HEIGHT', '이 공구가 가는 가장 높은 데로 내려옵니다.');
@@ -1049,7 +1115,7 @@ function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: num
       if (goal < safe - EPS) put(`L Z${n(goal)} R0 FMAX`, cutting ? 'CUTTING START HEIGHT' : 'START HEIGHT', cutting ? '깎는 이송이 시작하는 높이까지만 급속으로 내려옵니다.' : '시작점의 높이로 갑니다.');
       if (z < goal - EPS) {
         const slow = d.units === 'mm' ? downFeed(m, m.tool[move]!, m.flags[move - 1]!) : null;
-        const f = slow ? `F${decimal(slow)}` : s.feed?.text;
+        const f = slow ? `F${decimal(slow)}` : (s.feed?.text ?? laterFeed(src, line));
         if (!f) return { text: NO_FEED, line: -1 };
         put(`L Z${n(z)} R0 ${f}`, 'FEED DOWN', slow ? SLOWEST : '시작점까지 이송으로 내려갑니다.');
         if (s.feed && f !== s.feed.text) put(`L ${s.feed.text}`, 'FEED AT RESTART LINE', '고른 줄이 물려받는 이송입니다.');
@@ -1061,7 +1127,7 @@ function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: num
   if (s.wcs && s.wcs.text !== s.placed?.text) put(s.wcs.text, 'DATUM AT RESTART LINE', '고른 줄 바로 앞에서 바꾼 작업 좌표계입니다.');
   for (const [k, v] of s.modes) if (k !== 'corner') put(v.text, k === 'cycle' ? 'CYCLE' : 'MODE', k === 'cycle' ? '뒤에서 부르는 사이클의 값을 다시 적습니다.' : '프로그램이 켜 둔 것을 다시 켭니다.');
   if (s.pole?.text) put(s.pole.text, 'CIRCLE CENTER', '원 중심을 다시 적습니다.');
-  return { head: out, notes, rows: ROWS(s), loose: swap ? (s.lift ? 4 : 7) : 0 };
+  return { head: out, notes, rows: ROWS(s), loose: swap || (s.unmoved && !parked(m, move)) ? (s.lift ? 4 : 7) : 0 };
 }
 
 // ───────────────────────── 다시 읽어 견주기 ─────────────────────────
@@ -1073,48 +1139,77 @@ function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: num
 export function sameAfter(was: RestartDoc, now: RestartDoc, r: Pick<Restart, 'line' | 'at' | 'move' | 'loose'>): (Why & { what: string }) | null {
   const [a, b] = [was.moves, now.moves];
   const other = (what: string, k: number): Why & { what: string } => ({ text: DIFFERS, what, line: a.line[Math.min(a.count - 1, k)]! });
-  // 처음 자리를 모르면 해석기는 첫 급속을 이동으로 세지 않는다(출발점이 없다)
-  let after = 0;
-  while (after < b.count && b.line[b.count - 1 - after]! >= r.at) after++;
-  const first = r.move + (r.loose === 7 && a.kind[r.move] === MOVE_RAPID && after === a.count - r.move - 1 ? 1 : 0);
-  const n = a.count - first;
-  const from = b.count - n;
-  if (after !== n) return other('이동 수', r.move);
+  let j = b.count;
+  while (j > 0 && b.line[j - 1]! >= r.at) j--;
+  let i = r.move;
   // 이름으로 부르는 공구에는 해석기가 나온 차례대로 번호를 붙인다: 앞을 뺀 파일에서는 번호가 달라 이름으로 견준다
   const named = (d: RestartDoc, t: number): string | number => (t >= NAMED ? (d.tools.find((x) => x.number === t)?.name ?? t) : t);
   const tol = was.units === 'inch' ? 2e-6 : 5e-5;
   const near = (p: number, q: number): boolean => Math.abs(p - q) <= tol;
+  /** 이동 k가 움직인 축 */
+  const axes = (m: RestartMoves, k: number): number => {
+    let bits = 0;
+    for (let q = 0; q < 3; q++) if (!near(m.points[k * 3 + q]!, m.points[k * 3 + 3 + q]!)) bits |= 1 << q;
+    return bits;
+  };
   /** 공구를 바꾸고 시작했을 때, 처음 파일에서 아직 움직이지 않은 축: 거기는 앞 공구가 있던 자리일 뿐이다 */
   let still = r.loose;
-  for (let k = 0; k < n; k++) {
-    const [i, j] = [first + k, from + k];
+  /** 이동 k가 끝나는 자리가 다른 쪽이 지금 있는 자리(이동 o의 출발점)와 같은가: k가 움직인 축과, 이미 맞춘 축에서 본다 */
+  const there = (m: RestartMoves, k: number, moved: number, n: RestartMoves, o: number): boolean => [0, 1, 2].every((q) => (!(moved & (1 << q)) && !!(still & (1 << q))) || near(m.points[k * 3 + 3 + q]!, n.points[o * 3 + q]!));
+  while (i < a.count || j < b.count) {
+    if (still) {
+      // 다음 공구가 내려올 자리에 앞 공구가 이미 있으면(둘 다 Z50) 처음 파일에는 그 급속이 없다. 지은 파일은 기계 끝에서 오므로 급속이 하나 더 있다. 아직 움직이지 않은 축을 바로 그 자리로 데려오는 것만 짝이 없어도 된다
+      const extra = j < b.count && b.kind[j] === MOVE_RAPID && !atEnd(b.flags[j]!) ? axes(b, j) : 0;
+      if (extra && !(extra & ~still) && there(b, j, extra, a, i)) {
+        still &= ~extra;
+        j++;
+        continue;
+      }
+      // 처음 자리를 모르면(공구를 올리는 줄이 없음) 해석기는 그 축의 첫 급속을 이동으로 세지 않고, 끝난 자리에서 출발한 것으로 본다
+      const lost = r.loose === 7 && i < a.count && a.kind[i] === MOVE_RAPID && !atEnd(a.flags[i]!) ? axes(a, i) : 0;
+      if (lost && !(lost & ~still) && there(a, i, lost, b, j)) {
+        still &= ~lost;
+        i++;
+        continue;
+      }
+    }
+    if (i >= a.count || j >= b.count) return other('이동 수', i);
     if (a.line[i]! - r.line !== b.line[j]! - r.at) return other('차례', i);
     if (a.kind[i] !== b.kind[j]) return other('이동 종류', i);
     if ((a.tool[i] !== b.tool[j] || a.tool[i]! >= NAMED) && named(was, a.tool[i]!) !== named(now, b.tool[j]!)) return other('공구', i);
     if (a.spindle[i] !== b.spindle[j]) return other('주축', i);
     if (a.kind[i] !== MOVE_RAPID && a.feed[i] !== b.feed[j]) return other('이송', i);
     if (a.wcs[i] !== b.wcs[j]) return other('작업 좌표계', i);
-    let moved = 0;
-    for (let q = 0; q < 3; q++) if (still & (1 << q) && !near(a.points[i * 3 + q]!, a.points[i * 3 + 3 + q]!)) moved |= 1 << q;
+    const moved = still & axes(a, i);
+    // 처음 파일에서는 멈춰 있던 축을 지은 파일이 이 이동에서 함께 데려왔으면(한 줄에 적은 X Y Z) 그 자리여야 한다
+    const landed = still & ~moved & axes(b, j) & (atEnd(b.flags[j]!) ? 3 : 7);
+    // 높이를 정하지 않은 채 깎기 시작하면 앞 공구가 있던 높이에서 깎는 것이다
+    if (a.kind[i] !== MOVE_RAPID && still & 4 & ~moved & ~landed) return other('출발점', i);
     // 기계 끝에 머무는 동안은 앞 공구의 길이 보정이 켜져 있든 꺼져 있든 같다
     const idle = (atEnd(a.flags[i]!) || !!(still & ~moved & 4)) && atEnd(b.flags[j]!);
-    const mask = ~((idle ? FLAG_TOOL_LENGTH : 0) | (still & 4 ? FLAG_START_EST | FLAG_MACHINE_EST : 0));
+    // 기계 좌표로 가거나 거기서 떠나는 이동: 그 자리를 셈할 수 있는지는 앞줄의 원점 값에 달려 있어 파일마다 다르다. 같은 줄의 같은 자리다
+    const [ends, leaves] = [atEnd(a.flags[i]!) && atEnd(b.flags[j]!), i > r.move && parked(a, i) && parked(b, j)];
+    const mask = ~((idle ? FLAG_TOOL_LENGTH : 0) | (still & 4 || ends || leaves ? FLAG_START_EST | FLAG_MACHINE_EST : 0));
     if ((a.flags[i]! & mask) !== (b.flags[j]! & mask) || a.modal[i] !== b.modal[j]) return other('상태', i);
     if (a.hNum[i] !== b.hNum[j] && !idle) return other('길이 보정', i);
     if (a.dNum[i] !== b.dNum[j] && a.flags[i]! & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT)) return other('반경 보정', i);
     const est = a.flags[i]! | b.flags[j]!;
+    // 멈춰 있던 축도, 두 파일이 함께 움직이거나 깎기 시작하면 출발점이 같아야 한다
+    const firm = a.kind[i] === MOVE_RAPID ? ~still | (moved & axes(b, j)) : 7;
     for (let q = 0; q < 3; q++) {
       const bit = 1 << q;
-      if (!(still & ~moved & bit) && !(q === 2 && est & FLAG_MACHINE_EST && !(est & FLAG_START_EST)) && !near(a.points[i * 3 + 3 + q]!, b.points[j * 3 + 3 + q]!)) return other('끝점', i);
-      if (!(still & bit) && !(q === 2 && est & (FLAG_START_EST | FLAG_MACHINE_EST)) && !near(a.points[i * 3 + q]!, b.points[j * 3 + q]!)) return other('출발점', i);
+      if (!(still & ~moved & ~landed & bit) && !(q === 2 && (ends || (est & FLAG_MACHINE_EST && !(est & FLAG_START_EST)))) && !near(a.points[i * 3 + 3 + q]!, b.points[j * 3 + 3 + q]!)) return other('끝점', i);
+      if (firm & bit && !(q === 2 && (leaves || est & (FLAG_START_EST | FLAG_MACHINE_EST))) && !near(a.points[i * 3 + q]!, b.points[j * 3 + q]!)) return other('출발점', i);
     }
-    still &= ~moved;
+    still = a.kind[i] === MOVE_RAPID ? still & ~(moved | landed) : 0;
     const [g, e] = [a.arc[i]!, b.arc[j]!];
     if (g >= 0 !== e >= 0) return other('원호', i);
     if (g >= 0) {
       if (was.arcs.plane[g] !== now.arcs.plane[e] || Math.abs(was.arcs.sweep[g]! - now.arcs.sweep[e]!) > 1e-6) return other('원호', i);
       for (let q = 0; q < 3; q++) if (!near(was.arcs.center[g * 3 + q]!, now.arcs.center[e * 3 + q]!)) return other('원호', i);
     }
+    i++;
+    j++;
   }
   return null;
 }

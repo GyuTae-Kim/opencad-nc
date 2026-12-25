@@ -440,7 +440,7 @@
   "tests/rapidfeed384.test.ts": 1079,
   "tests/repcount394.test.ts": 120,
   "tests/repeat-loop.test.ts": 4426,
-  "tests/restart616.test.ts": 350,
+  "tests/restart616.test.ts": 900,
   "tests/robustness-fuzz.test.ts": 2815,
   "tests/rotary.test.ts": 40,
   "tests/safety.test.ts": 36,
