@@ -143,6 +143,8 @@ const HANDLERS: Record<string, number> = {
   'src/app/app.ts': 4,
   'src/app/measure-lock.ts': 2,
   'src/app/panel.ts': 3,
+  // 615차: 줄 고치기 — 고치는 칸(Enter · ↑↓ · Esc, Ctrl+Z · Y는 altKey를 거름)과 코드 목록(Enter · F2 · Ctrl+Z, altKey를 거름) 달기 둘 · 떼기 하나
+  'src/app/edit-ui.ts': 3,
   // 577차: 정보 탭 숫자 칸에서 Tab으로 나가는지 적기(576차 sim.ts와 같은 꼴 — 글자를 맞추지 않음)
   'src/app/panel-info.ts': 1,
   'src/app/shortcuts.ts': 1,

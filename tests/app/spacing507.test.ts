@@ -23,6 +23,7 @@ const CSS_TEXT = new Map(CSS.map((f) => [f, noComments(read(f))] as const));
 const DICT_CSS = 'src/dictionary/dictionary.css';
 /** 577차: 작업 시트 — 화면에서는 늘 숨기고 종이에만 찍는다(1.4.12는 화면 글). 글을 자르는 꼴 0·고정 높이는 그림뿐인지는 아래에서 */
 const PRINT_CSS = 'src/app/sheet.css';
+const EDIT_CSS = 'src/app/edit.css';
 const DICT_HTML = read('gcode-dictionary/index.html');
 const SPACING225 = read('tests/app/text-spacing225.test.ts');
 const RECENT = read('src/app/recent.ts');
@@ -32,12 +33,14 @@ const rules = (css: string): { sel: string; body: string }[] =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
 
 describe('507차 — 글 간격(1.4.12)·최근 문서 저장 꼴(3.3.7) 가드', () => {
-  it('① src의 CSS 파일은 다섯 — text-spacing225가 셈하는 앱 셋·사전 쪽 하나·인쇄에만 쓰는 작업 시트 하나(새 CSS 파일이 생기면 글 간격 셈을 다시)', () => {
+  it('① src의 CSS 파일은 여섯 — text-spacing225가 셈하는 앱 셋·줄 고치기 하나(615차 — 고정 높이와 말줄임 0)·사전 쪽 하나·인쇄에만 쓰는 작업 시트 하나(새 CSS 파일이 생기면 글 간격 셈을 다시)', () => {
     const line = SPACING225.match(/const SHEETS = \{([^}]*)\}/);
     expect(line).not.toBeNull();
     const sheets = [...(line?.[1] ?? '').matchAll(/'(src\/[^']+\.css)'/g)].map((m) => m[1]).sort();
     expect(sheets).toEqual(['src/app/shortcuts.css', 'src/app/styles.css', 'src/view/vlist.css']);
-    expect(CSS).toEqual([...sheets, DICT_CSS, PRINT_CSS].sort());
+    expect(CSS).toEqual([...sheets, EDIT_CSS, DICT_CSS, PRINT_CSS].sort());
+    // 615차: 줄 고치기 — 글을 자르거나 높이를 못박는 꼴이 없다(고치는 칸은 코드 목록의 줄 높이를 따르고, 넘치는 글은 칸 안에서 옆으로 굴린다)
+    expect(rules(CSS_TEXT.get(EDIT_CSS) ?? '').filter((r) => /text-overflow|line-clamp|(?:^|[;\s])(?:height|max-height):\s*[0-9.]+[a-z]/.test(r.body)).map((r) => r.sel)).toEqual([]);
     const sheet = CSS_TEXT.get(PRINT_CSS) ?? '';
     const screen = sheet.slice(0, sheet.indexOf('@media print'));
     expect(rules(screen).filter((r) => r.sel.endsWith('.sheet')).map((r) => r.body.replace(/\s+/g, ''))).toEqual(['display:none;']);

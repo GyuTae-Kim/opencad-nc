@@ -39,16 +39,17 @@ interface Carve {
   b: number[];
 }
 
-/** 없앤 살: 단면의 넓이(반쪽), 부피, 반지름 방향으로 가장 두꺼운 데, 축으로 닿은 길이의 합과 처음 · 끝 */
+/** 없앤 살: 단면의 넓이(반쪽), 부피, 반지름 방향으로 가장 두꺼운 데, 축으로 닿은 길이의 합과 처음 · 끝. raw = 넓이 가운데 날이 온 쪽의 겉이 처음 소재인 것 */
 export interface Chip {
   area: number;
+  raw: number;
   volume: number;
   thick: number;
   span: number;
   from: number;
   to: number;
 }
-export const noChip = (): Chip => ({ area: 0, volume: 0, thick: 0, span: 0, from: Infinity, to: -Infinity });
+export const noChip = (): Chip => ({ area: 0, raw: 0, volume: 0, thick: 0, span: 0, from: Infinity, to: -Infinity });
 
 /** 두 끝의 반지름이 p · q이고 길이가 h인 원뿔대의 부피 */
 export const cone = (p: number, q: number, h: number): number => (Math.PI * h * (p * p + p * q + q * q)) / 3;
@@ -205,6 +206,8 @@ export class TurnSolid {
       }
       const area = ((q0 - p0 + q1 - p1) / 2) * w;
       chip.area += area;
+      // 바깥으로 열린 것은 바깥 겉, 축으로 열린 것은 안의 겉이 날이 온 쪽이다
+      if ((b0 >= FAR / 2 && sh === SKIN_RAW) || (a0 <= -FAR / 2 && sl === SKIN_RAW)) chip.raw += area;
       chip.volume += cone(q0, q1, w) - cone(p0, p1, w);
       chip.thick = Math.max(chip.thick, q0 - p0, q1 - p1);
       got += area;

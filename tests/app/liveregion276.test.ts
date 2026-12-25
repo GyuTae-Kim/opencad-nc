@@ -648,6 +648,7 @@ const ALERTS: readonly [file: string, snip: string, why: string][] = [
   ['src/app/sim.ts', "(el.getAttribute('role') === 'alert')", 'L14 꼴을 바꿀지 견줌(두는 줄 아님)'],
   ['src/app/shortcuts.ts', "const LIVE = '[aria-live]", 'L13 알림 칸 선택자(207차 — 두는 줄 아님)'],
   ['src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 'L17 견주기 탭의 상태 글(575차 — 견줄 파일을 읽지 못했을 때만 alert)'],
+  ['src/app/edit-ui.ts', "say.setAttribute('role', 'alert')", 'L19 줄 고치기의 말(615차 — 고친 글을 읽지 못한 동안만 alert)'],
   ['src/app/shape-ui.ts', "role: alert ? 'alert' : 'status'", 'L18 깎은 모양 묶음의 상태 글(590차 — 견주지 못했을 때만 alert)'],
   ['src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 'L16 주소로 열기 상자의 받지 않는 주소 글(유입 ④-1 — 사용자가 「열기」를 누른 그때 실패만)'],
 ];

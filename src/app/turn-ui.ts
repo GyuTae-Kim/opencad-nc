@@ -14,7 +14,8 @@ import type { SimPosition } from '../sim/engine';
 import type { SimRequest, SimResponse, SimTurnRequest, SimTurnUpdate } from '../sim/protocol';
 import type { SimBox } from '../sim/setup';
 import { TURN_TOOL_KINDS, type TurnFacts, type TurnHit, type TurnJob, type TurnSkip, type TurnStock, type TurnTool, type TurnToolKind } from '../sim/turn';
-import { turnComp, turnJobs, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import { turnComp, turnFeeds, turnJobs, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import type { TurnSpot } from '../sim/turn-spots';
 import { SKIN_RAPID, SKIN_RAW, revolve, ringOf, type TurnLoop } from '../sim/turn-shape';
 import { sourceLine } from '../text';
 import { docLate } from './core';
@@ -25,6 +26,7 @@ import { fileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText } from './i18n';
 import type { LoadCell } from './load-ui';
+import { SPOT } from '../sim/kinds';
 import { plain, saveValue } from './settings';
 import type { TouchHost, TouchRow } from './touch-ui';
 
@@ -168,17 +170,19 @@ export class TurnDesk {
       target,
       moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep },
       speed: cutSpeeds(m, nc.arcs, nc.timeline, nc.pace?.extra),
+      feed: turnFeeds(m),
       jobs: this.jobs.at,
       threads: Int32Array.from(nc.threads ?? []),
       tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })),
       stock: this.stock()!,
+      guess: !this.own,
       comp: comp && { at: comp.at, seg: comp.seg },
       tol: inch ? 0.0005 : 0.01,
     };
   }
 
   private signature(): string {
-    return JSON.stringify([this.stock(), this.rows.map((r) => [r.number, r.tool])]);
+    return JSON.stringify([this.stock(), !this.own, this.rows.map((r) => [r.number, r.tool])]);
   }
 
   start(d: NcDoc): void {
@@ -449,8 +453,62 @@ export class TurnDesk {
     return [
       h('p', { class: 'hint' }, this.total(d, facts)),
       h('div', { class: 'table-wrap' }, this.jobTable(d, facts, line, 'grid')),
+      ...this.heavy(d, facts),
       ...this.about().map((t) => h('p', { class: 'hint' }, t)),
       h('div', { class: 'share-actions' }, save),
+    ];
+  }
+
+  /** 615차: 많이 깎는 곳 → 줄마다 하나(가장 큰 것), 이동의 차례로 */
+  private spots(d: NcDoc, facts: TurnFacts): TurnSpot[] {
+    const by = new Map<string, TurnSpot>();
+    for (const s of facts.spots) {
+      const key = `${d.nc!.moves.line[s.move]} ${s.tool}`;
+      const cur = by.get(key);
+      if (!cur || cur.times < s.times) by.set(key, s);
+    }
+    return [...by.values()];
+  }
+
+  /** 많이 깎는 곳 하나를 말하는 조각들 */
+  private spotSays(d: NcDoc, s: TurnSpot): Node[] {
+    const { u } = units(d);
+    const says = [
+      this.toolSpan(d, s.tool),
+      h('b', {}, `보통의 ${fmtNum(s.times, 1)}배`),
+      h('span', {}, `절입 ${sig(s.depth)} ${u}(보통은 ${sig(s.usual)})`),
+      ...(s.feed > 0 && s.usualFeed > 0 && Math.abs(s.feed / s.usualFeed - 1) > 0.01 ? [h('span', {}, `한 바퀴에 ${sig(s.feed)} ${u}(보통은 ${sig(s.usualFeed)})`)] : []),
+      h('span', { translate: 'no' }, `X${fmtNum(2 * s.at[1])} Z${fmtNum(s.at[0])}`),
+    ];
+    return says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]));
+  }
+
+  /** 적지 않은 곳과 까닭 */
+  private unsureSays(facts: TurnFacts): string[] {
+    const { stock, skip } = facts.unsure;
+    return [
+      ...(stock ? [`소재의 크기를 어림해, 처음 소재의 겉을 깎는 ${fmtInt(stock)}곳은 많이 깎는지 확실하지 않아 적지 않았습니다. 「소재」에서 크기를 정하면 가려집니다.`] : []),
+      ...(this.own ? [] : ['소재의 크기를 어림한 채로는 깊은 첫 층이나 빠뜨린 층을 놓칠 수 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
+      ...(skip ? [`깎지 않은 이동보다 뒤라 확실하지 않은 ${fmtInt(skip)}곳은 적지 않았습니다.`] : []),
+    ];
+  }
+
+  private heavy(d: NcDoc, facts: TurnFacts): (Node | null)[] {
+    const list = this.spots(d, facts);
+    const hint = (t: string): HTMLElement => h('p', { class: 'hint' }, t);
+    return [
+      h('h4', { class: 'sim-skip-head' }, h('b', {}, `보통보다 뚜렷이 많이 깎는 곳 ${fmtInt(list.length)}곳`)),
+      ...(list.length
+        ? docLate().moreList(d, 'turn-heavy', h('ul', { class: 'warn-list' }), list.length, LIST, (k) => {
+            const s = list[k]!;
+            const line = d.nc!.moves.line[s.move]!;
+            const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, line), 'ln'), h('span', { class: 'msg' }, ...this.spotSays(d, s)));
+            b.addEventListener('click', () => this.host.select(line, [s.move]));
+            return h('li', {}, b);
+          })
+        : [hint(NO_SPOT())]),
+      ...this.unsureSays(facts).map(hint),
+      hint(HEAVY()),
     ];
   }
 
@@ -469,13 +527,19 @@ export class TurnDesk {
     const three = (v: number | null): LoadCell => (v === null ? '' : [v, places(v)]);
     const vol = (v: number | null): LoadCell => three(v === null ? null : t.size(v));
     const at = (move: number): LoadCell => ({ line: m.line[move]! });
+    const tool = (n: number): LoadCell[] => {
+      const [text, named] = this.label(d, n);
+      return named === undefined ? [{ file: text }, { file: d.nc!.tools.find((x) => x.number === n)?.name ?? '' }] : ['', { file: named }];
+    };
+    const xy = (v: number): LoadCell => [v, t.u === 'in' ? 4 : 3];
     return [
       [
         ['번호', '이름', '사이클', '시작 줄', `부피(${t.big})`, `가장 깊은 절입(${t.u})`, '절입 줄', `보통 부피율(${t.big}/min)`, `가장 큰 부피율(${t.big}/min)`, '부피율 줄', '깎은 시간(초)'],
-        ...facts.jobs.map((j): LoadCell[] => {
-          const [text, named] = this.label(d, j.tool);
-          return [...(named === undefined ? [{ file: text }, { file: d.nc!.tools.find((x) => x.number === j.tool)?.name ?? '' }] : ['', { file: named }]), { file: this.codeOf(j) }, at(j.move), vol(j.volume), three(j.depth), at(j.depthAt), vol(j.usual), vol(j.peak), j.peak === null ? '' : at(j.peakAt), [j.minutes * 60, 1]];
-        }),
+        ...facts.jobs.map((j): LoadCell[] => [...tool(j.tool), { file: this.codeOf(j) }, at(j.move), vol(j.volume), three(j.depth), at(j.depthAt), vol(j.usual), vol(j.peak), j.peak === null ? '' : at(j.peakAt), [j.minutes * 60, 1]]),
+      ],
+      [
+        ['번호', '이름', '줄', '보통의 몇 배(절입 × 이송)', `절입(${t.u})`, `보통 절입(${t.u})`, `한 바퀴에(${t.u})`, `보통 한 바퀴에(${t.u})`, 'X', 'Z'],
+        ...this.spots(d, facts).map((s): LoadCell[] => [...tool(s.tool), at(s.move), [s.times, 1], three(s.depth), three(s.usual), s.feed > 0 ? three(s.feed) : '', s.usualFeed > 0 ? three(s.usualFeed) : '', xy(2 * s.at[1]), xy(s.at[0])]),
       ],
     ];
   }
@@ -488,9 +552,11 @@ export class TurnDesk {
       redo();
     };
     const line = (label: string, ...c: Node[]): HTMLElement => h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), ...c);
+    const keep = h('button', { class: 'btn small', type: 'button', disabled: !!this.own || !this.auto }, '이 크기로 정함');
+    keep.addEventListener('click', () => set({}));
     const reset = h('button', { class: 'btn small', type: 'button', disabled: !this.own }, '자동으로');
     reset.addEventListener('click', () => {
-      kit.forget(reset.parentElement!);
+      kit.forget(reset.closest('section') ?? reset.parentElement!);
       this.setStock(null);
       redo();
     });
@@ -502,7 +568,7 @@ export class TurnDesk {
       kit.row('단위', u),
       kit.row('정한 곳', this.own ? '직접 정함' : '프로그램에서 어림'),
       h('p', { class: 'hint' }, '선반 프로그램에는 소재의 크기가 없어, 이송이 시작하는 X와 소재 위를 지나는 급속, 앞면을 깎는 Z에서 어림했습니다. 실제 소재의 크기로 고치십시오. 바꾸면 처음부터 다시 계산합니다.'),
-      reset,
+      h('div', { class: 'share-actions' }, keep, reset),
     );
   }
 
@@ -601,8 +667,17 @@ export class TurnDesk {
     const u = unitLabel(d.scene.units);
     const at = (move: number): Node => mixSpan(lineAtLabel(d, d.nc!.moves.line[move]!));
     const own = this.rows.filter((r) => !r.thread && r.tool.kind !== 'none' && r.tool.kind !== 'live');
+    const list = this.spots(d, facts);
+    const top = [...list].sort((a, b) => b.times - a.times).slice(0, PRINTED);
+    const heavy = [
+      h('h2', {}, `보통보다 뚜렷이 많이 깎는 곳 ${fmtInt(list.length)}곳`),
+      top.length ? h('ul', {}, ...top.map((x) => h('li', {}, at(x.move), ' · ', ...this.spotSays(d, x))), list.length > PRINTED ? h('li', {}, `… ${fmtInt(list.length - PRINTED)}개 더`) : null) : note(NO_SPOT()),
+      ...(list.length > PRINTED ? [note('모든 곳은 깎기 탭의 「깎는 양 CSV로 저장」에 있습니다.')] : []),
+      ...this.unsureSays(facts).map(note),
+      note(HEAVY()),
+    ];
     return [
-      ...(facts.volume > 0 ? [this.jobTable(d, facts, at, null), note(this.total(d, facts))] : [note('이 프로그램은 소재를 걷어 내지 않았습니다.')]),
+      ...(facts.volume > 0 ? [this.jobTable(d, facts, at, null), note(this.total(d, facts)), ...heavy] : [note('이 프로그램은 소재를 걷어 내지 않았습니다.')]),
       h('p', { class: 'sheet-note' }, h('span', {}, `깎은 소재: 바깥지름 ${fmtNum(2 * s.outer)}, 안지름 ${fmtNum(2 * s.inner)}, Z ${fmtNum(s.back)} ~ ${fmtNum(s.front)} ${u}`), ' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'),
       ...(own.length
         ? [
@@ -649,6 +724,11 @@ function sideOf(tip: number): string {
   const s = (v: number, a: string): string => (v ? `${a}${v > 0 ? '+' : '−'}` : '');
   return [s(x, 'X'), s(z, 'Z')].filter(Boolean).join(' ');
 }
+
+const NO_SPOT = (): string => `절입 × 이송(한 바퀴에 나아가는 거리)이 보통의 ${fmtNum(SPOT)}배를 넘는 곳을 찾지 못했습니다.`;
+const HEAVY = (): string => `같은 공구가 이어 깎는 길에서 갑자기 깊어진 곳, 고르게 깎던 층 가운데 깊은 층, 이송이 몇 배로 빠른 곳입니다. 절입 × 이송이 보통의 ${fmtNum(SPOT)}배를 넘는 곳만 적고, 2 mm(0.08 inch)나 노즈 지름의 두 배보다 짧은 턱과 앞 공구의 노즈가 안쪽 귀에 남긴 살은 적지 않습니다.`;
+/** 작업 시트에 적는 곳의 수 */
+const PRINTED = 10;
 
 /** 유효 숫자 셋이 되는 소수 자리 */
 const places = (v: number): number => Math.max(0, 2 - Math.floor(Math.log10(Math.max(v, 1e-6))));

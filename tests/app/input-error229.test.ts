@@ -110,6 +110,7 @@ const OTHER = ['en', 'ja', 'zh-CN', 'de'] as const;
  * 새 자리가 생기면 판정과 함께 여기에(숫자·글 칸이면 받지 않는 값의 (가)(나)(다)를 위 it 꼴로)
  */
 const SITES: readonly (readonly [string, string, number, string])[] = [
+  ['src/app/edit-ui.ts', "class: 'ce-input', type: 'text'", 1, '#8 셈 밖 — 615차 프로그램의 줄을 고치는 칸(어떤 글이든 받음 — 읽을 수 없는 글은 그 줄의 해석 경고가 칸 위의 줄에 보임)'],
   ['src/app/panel.ts', "type: 'range', min: 0, max: 1000, step: 1, value: 1000", 1, '#9 셈 밖 — 패널 재생 막대 재생 위치 밀대'],
   ['src/app/panel.ts', "type: 'search'", 1, '#8 맞춤 — 코드 찾기 칸(`:줄 번호`는 첫·끝 줄로, 간 줄이 고른 줄·상태 줄에 보임)'],
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],

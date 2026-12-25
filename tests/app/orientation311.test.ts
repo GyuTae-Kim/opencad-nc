@@ -240,10 +240,11 @@ describe('311차 소스 글 — 방향 잠금 0·방향 미디어 조건 0·높�
       '(min-width: 480px) and (max-height: 499.98px)': '휴대폰 가로 재생 띠(560차): 숨김 0 — 시각·줄·상태 한 줄, 시간 막대를 단추 옆으로(3D 보기를 덜 덮음). 561차: 띠가 뜬 동안 그림 칸은 띠 위까지',
       '(min-width: 760px) and (pointer: coarse) and (max-height: 499.98px)': '휴대폰 가로 옆 패널의 코드 탭 아래 띠(569차): 숨김 0 — 줄어든 띠에서 굴리고, 이동 상태 두 줄을 한 줄로 이음',
       '(min-width: 760px) and (min-height: 660px)': '넓고 낮지 않은 창(575차): 숨김 0 — 견주기 탭의 오가기 줄을 붙임(휴대폰 시트·낮은 창에서는 제자리 — 목록을 다 덮는다)',
+      '(max-width: 759.98px), (max-height: 499.98px)': '줄을 고치는 동안(615차): 재생 막대를 접음 — 고치기 단추를 다시 누르면 돌아오고, 도구 막대의 재생 단추와 3D 보기 아래 띠는 그대로',
       '(max-width: 759.98px) and (min-height: 500px)': '휴대폰 세로 기본 시트(560차): 숨김 0 — 작업 영역이 낮으면 300px까지(60% 안)',
     };
     // 569차: 독일어 재생 단추 줄의 첫 단추 「Anfang」의 글(그림은 그대로, 이름은 title 「Zum Anfang」)
-    const MAY_HIDE = ['.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar', '.play-row:lang(de) > .btn.small:first-child > span'];
+    const MAY_HIDE = ['.panel:has(.code-edit:not([hidden])) .play', '.tbtn .lbl', '.toolbar .wide-only', '#app.no-doc .toolbar', '.play-row:lang(de) > .btn.small:first-child > span'];
     const seen = new Set<string>();
     for (const f of files('src', /\.css$/))
       for (const r of rulesOf(f, read(f))) {

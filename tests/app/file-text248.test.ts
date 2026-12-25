@@ -519,7 +519,10 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/app.ts': 19,
     // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘)
     'src/app/compare-ui.ts': 1,
+    // 615차: 줄 고치기 단추(고정 그림 — PENCIL)와 그 밑의 단추 넷(고정 그림 — ICON)
+    'src/app/doc-late.ts': 1,
     'src/app/dom.ts': 2,
+    'src/app/edit-ui.ts': 1,
     'src/app/measure-lock.ts': 1,
     'src/app/measure-track.ts': 1,
     'src/app/notices.ts': 1,
@@ -528,7 +531,7 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/sim.ts': 1,
   };
 
-  it('HTML로 넣는 자리 34줄(10파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
+  it('HTML로 넣는 자리 36줄(12파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
     const seen: Record<string, number> = {};
     const bad: string[] = [];
     for (const p of tsFiles('src'))

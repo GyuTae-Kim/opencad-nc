@@ -369,6 +369,7 @@ const ARMS: Readonly<Record<string, { readonly raf: number; readonly timeout: nu
   // 498차: 문맥 잃음 할 일 안내 시계(잃음마다 한 번 — 되찾음이 거두고 다시 걸지 않음) timeout 3 → 4
   'src/app/app.ts': { raf: 8, timeout: 4, row: 'S7~S13 — 한 번짜리 + 재생 고리(끝·멈춤·문서 없음에 다시 걸지 않음) · 498차 잃음 할 일 안내 한 번' },
   'src/app/compare-ui.ts': { raf: 0, timeout: 1, row: '575차 — 견주기를 12 ms씩 나눠 돌림(끝나거나 끄면·다른 문서면 다시 걸지 않음)' },
+  'src/app/edit-ui.ts': { raf: 2, timeout: 3, row: '615차 — 줄 고치기: 치기를 멈춘 뒤 한 번씩(다시 읽기 · 읽는 중 · 남겨 두기), 굴리거나 자판이 뜬 뒤 한 프레임(다시 걸지 않음)' },
   'src/app/dom.ts': { raf: 0, timeout: 2, row: 'S1·S2 — 알림 칸 묶기·알림 닫기 한 번(포인터·초점 위면 걸지 않음)' },
   'src/app/export-data.ts': { raf: 0, timeout: 1, row: '574차 — 표 CSV·STL 내려받기 주소 거두기 한 번(4초 — 그림 저장 꼴)' },
   'src/app/measure-lock.ts': { raf: 3, timeout: 0, row: 'S20·S21 — 입력마다 한 번(그새 입력이 또 오면 한 번 더)' },

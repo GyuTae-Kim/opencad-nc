@@ -190,6 +190,11 @@ export class FixtureDesk {
 
   constructor(private readonly host: FixtureHost) {}
 
+  /** 615차: 이 창에서 고른 파일의 모양까지 함께 쓴다(sim.ts aside) */
+  share(to: FixtureDesk): void {
+    for (const [name, book] of this.books) to.books.set(name, book);
+  }
+
   /** 새 문서나 다시 읽은 결과면 그 문서에 놓은 것을 꺼낸다 */
   private open(d: NcDoc): void {
     if (this.of === d.nc) return;

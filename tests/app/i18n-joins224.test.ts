@@ -81,6 +81,10 @@ const PIECES: Row[] = [
   ['src/app/turn-ui.ts', "depth ? [' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)] : []", 1, '둠 — 614차 선반에서 닿은 줄 「공구 · 깊이」(조각마다 통째 열쇠)'],
   ['src/app/turn-ui.ts', "' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'", 1, '둠 — 614차 작업 시트의 깎은 소재 「크기 (정한 곳)」(607차 소재 상자와 같은 꼴)'],
   ['src/app/turn-ui.ts', "own.flatMap((r, i) => [i ? ' · ' : ' ', this.toolSpan(d, r.number)", 1, '둠 — 614차 작업 시트의 깎은 날 「공구 종류 향한 쪽 R」(607차 공구 목록과 같은 꼴)'],
+  ['src/app/turn-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 615차 선반에서 많이 깎는 곳 「공구 · 몇 배 · 절입 · 자리」(605차 밀링의 목록과 같은 꼴 — 조각마다 통째 열쇠)'],
+  ['src/app/turn-ui.ts', "h('li', {}, at(x.move), ' · ', ...this.spotSays(d, x))", 1, '둠 — 615차 작업 시트의 같은 목록 「줄 · 공구 …」(607차와 같은 꼴)'],
+  ['src/app/edit-ui.ts', "document.createTextNode(' · '), h('span', {}, same", 1, '둠 — 615차 고치는 동안의 말 「달라진 줄 N개 · 예상 시간」(조각마다 통째 열쇠)'],
+  ['src/app/edit-ui.ts', "k ? ', ' : ''", 1, '둠 — 615차 적을 수 없는 글자가 든 줄들 「N번 줄 é, M번 줄 漢」(줄 이름은 통째 열쇠, 글자는 파일 글)'],
   ['src/app/fixture-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), ...x] : x))", 1, '둠 — 613차 고정구에 닿은 줄 「공구 덩이 · 고정구 · 깊이」(조각마다 통째 열쇠)'],
   // 607차: 작업 시트에 싣는 깎는 양
   ['src/app/load-ui.ts', "h('li', {}, at(s!.move), ' · ', ...spotSays(o, s!, rest.length))", 1, '둠 — 「줄 · 공구 · 보통의 N배 · …」(조각마다 통째 열쇠)'],
@@ -262,8 +266,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
     // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄). 609차: 54 → 57(회전축이 묶는 첫 줄 · 가장 느린 줄 · 가장 빠른 회전의 줄)
     // 613차: 조각 글 47 → 49 · 두 보간 사이 57 → 58(fixture-ui.ts 고정구에 닿은 줄 · 클램프의 칸 이름)
+    // 615차: 조각 글 53 → 57(선반에서 많이 깎는 곳 둘 · 줄 고치기 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([53, 60]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([57, 60]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

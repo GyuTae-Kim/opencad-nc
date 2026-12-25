@@ -282,7 +282,8 @@ afterEach(() => {
 // 613차: 고정구에 닿는지 셈하기와 파일 읽기(fixture-ui.ts 6 — 저마다의 워커. 새로 셈하면 앞 워커를 끝내고 job을 견줘 버리고, 파일을 읽는 사이 다른 문서나 면으로 옮기면 읽은 것을 버림 — GUARDS)
 // 614차: 한 번 따로 보는 셈(fixture-ui.ts report 6 → 9 · turn-ui.ts 7 — 저마다의 워커. 셈하는 사이 놓은 것 · 소재 · 공구를 고치면 견줘 다시 하고, 다른 문서면 버림),
 // 시트와 CSV에 싣는 닿은 줄(sim.ts 6 → 13 — 저장은 하나씩, 문서가 바뀌면 신호로 그만둠) — GUARDS
-const SITES: Record<string, number> = { 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 13, 'i18n.ts': 1 };
+// 615차: 줄 고치기 — 읽기는 번호(turn)로, 견주기는 상자의 신호와 문서로 늦은 답을 버린다. doc-late.ts 조각 받기(문서를 잡아 두고 startEdit이 다시 봄), sim.ts 닿은 줄을 세는 기다림 셋(신호)
+const SITES: Record<string, number> = { 'edit-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 2, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 16, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

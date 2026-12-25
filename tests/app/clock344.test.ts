@@ -115,6 +115,7 @@ const CLOCKS: Readonly<Record<string, readonly [number, number, string]>> = {
   'src/app/app.ts': [2, 1, 'C9 최근 문서 줄 시각의 「지금」·C10 여러 파일 작업 저장 시각(벽 — 보이기·저장) · C11 재생 앞 시각(단조 — rAF 시각과 같은 기점)'],
   'src/app/compare-ui.ts': [0, 2, 'C19 견주기를 12 ms씩 나눠 돌리는 예산(단조 — 575차, 깎기 조각 예산 C15 꼴)'],
   'src/app/dom.ts': [0, 2, 'C12 알림 칸 1초에 한 번(calm — 단조)'],
+  'src/app/edit-store.ts': [1, 0, 'C24 고치던 줄을 남긴 시각(벽 — 저장. 넘치면 오래된 것부터 지움, 615차)'],
   'src/app/measure-lock.ts': [0, 2, 'C14 손가락 누름 뒤 click 거르기 1초(단조 — 250차 I1)'],
   'src/app/measure-track.ts': [0, 3, 'C13 같은 꼴(단조 — 250차 I2)'],
   'src/app/payload.ts': [2, 2, 'C7·C8 읽은 시간(단조 — performance 없을 때만 Date 대체, ④)'],

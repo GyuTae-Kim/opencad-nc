@@ -91,7 +91,7 @@ function tsFiles(dir: string): string[] {
 const SRC: readonly (readonly [string, string])[] = tsFiles('src').map((p) => [p, read(p)]);
 
 /** 상태 클래스(켬·고름·지금 줄·찾은 줄·잠금·끄는 중·펼침·접음·경고·오류·숨김·문서 없음·받는 중) — classList·className 틀·알림 종류에서 */
-const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is-busy', 'locked', 'no-doc', 'no-dir', 'off', 'on', 'open', 'sel', 'shut', 'warn'] as const;
+const STATE_CLASS = ['active', 'cur', 'current', 'dragging', 'error', 'hit', 'is-busy', 'locked', 'no-doc', 'no-dir', 'off', 'on', 'open', 'sel', 'shut', 'typing', 'warn'] as const;
 /** 상태가 아닌 이름(자리·배치·이름표·모양) */
 // 279차 walk: 걸음 버튼 표지(Enter를 누르고 있으면 되풀이마다 누름 — app.ts onKey가 읽기만, 모양 없음)
 // 297차 clickable: 누를 수 있는 표 줄 꼴(styles.css tr.clickable — 손가락 꼴·올림 바탕뿐, 상태 아님). 갈 줄이 없는 공구 줄(panel-info.ts renderTools)만 빼려고 틀 조건이 됐다

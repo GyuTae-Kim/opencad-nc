@@ -661,9 +661,14 @@ export class SimView {
     select: (line, moves) => this.host.selectLine(line, moves, true),
   });
 
-  constructor(private readonly host: SimHost) {
+  /** aside: 화면에 손대지 않고 셈만 한다(615차 — SimView.aside) */
+  constructor(
+    private readonly host: SimHost,
+    aside = false,
+  ) {
     // 197차: 첫 계산 글보다 먼저 있게 조각을 처음 쓸 때 3D 보기(앱이 한 번 만들고 지우지 않음)에 빈 채로 붙여 둔다
     host.viewLayer.append((this.said = h('div', { class: 'sim-live', role: 'status', 'aria-live': 'polite', style: LIVE_HIDDEN })));
+    if (aside) return;
     typed.clear();
     for (const t of ['keydown', 'pointerdown', 'pointerup', 'pointercancel']) document.addEventListener(t, this.leaving, true);
   }
@@ -1306,6 +1311,39 @@ export class SimView {
       // 고정구를 보는 사이에 소재나 공구를 바꿨으면 처음부터
       if (this.known === known) return [title, ...printLoad(this.loadHost(d, known!.load), this.cutWith(d, box)), ...printTouch(touch)];
     }
+  }
+
+  /** 615차: 프로그램 전체에서 공구가 닿은 줄의 수(고치기 전과 뒤를 견줌 — edit-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
+  async touched(d: NcDoc, signal: AbortSignal): Promise<number | string | null> {
+    this.prepare(d);
+    const quiet = (): void => {};
+    let rows: readonly TouchRow[] | null | undefined;
+    if (this.turning) {
+      const facts = await this.turn.whole(d, quiet, signal);
+      if (typeof facts === 'string') return facts;
+      if (facts) ({ rows } = this.turn.touch(d, facts));
+    } else {
+      const box = await this.facts(d, quiet, signal);
+      if (typeof box === 'string') return box;
+      rows = box && (await this.contacts(d, signal))?.rows;
+    }
+    return rows ? new Set(rows.filter((r) => r.state === '닿음').map((r) => r.line)).size : null;
+  }
+
+  /** 615차: 다른 글을 지금 깎기 탭의 소재 · 면 · 공구 · 고정구로 재는 곁의 것. 화면의 것은 그대로다(touched를 부른 바로 뒤에) */
+  aside(d: NcDoc): SimView {
+    const quiet = (): void => {};
+    const v = new SimView({ viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => true, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }, true);
+    v.prefs = this.prefs;
+    v.userTools = this.userTools;
+    v.want = this.want;
+    v.merged = this.merged;
+    for (const [k, b] of this.stocks) v.stocks.set(k, b);
+    const box = !this.turning && this.key ? this.viewBox() : null;
+    if (box) v.stocks.set(this.viewKey(), box);
+    if (this.turning) v.turn.setStock(this.turn.stock());
+    this.desk.share(v.desk);
+    return v;
   }
 
   /** 614차: 프로그램 전체에서 닿은 줄 모두(facts를 부른 바로 뒤에). 그만두면 null */

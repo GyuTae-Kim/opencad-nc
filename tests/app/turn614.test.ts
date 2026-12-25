@@ -176,6 +176,18 @@ describe('선반 프로그램의 깎기 탭', () => {
     expect([t.sim.state().turn!.skipped, localStorage.getItem('opencad-nc.sim.turn')]).toEqual([2, '{}']);
   });
 
+  it('615차: 고르던 층 가운데 깊은 층을 배수 · 절입과 함께 적고 누르면 그 줄로 간다. 어림한 소재의 겉은 세기만 하다가, 크기를 정하면 적는다', () => {
+    const layers = (xs: number[], z: number): string => xs.map((x) => `G0 X${x}\nG1 Z${z} F0.25\nG0 U1\nZ2\n`).join('');
+    const t = tab(`(T0101 OD R0.8)\n(T0202 OD R0.4)\nG21 G99 G97 S1000 M3\nT0101\nG0 X50 Z2\n${layers([48, 44, 40, 32, 30.4], -30)}G0 X100\nT0202\nG0 X30 Z2\nG1 Z-36 F0.1\nX52\nG0 Z2\nM30`);
+    const heavy = (): string[] => items(t.part('한꺼번에 깎는 양'));
+    expect([heavy(), t.part('한꺼번에 깎는 양')!.textContent!.includes('처음 소재의 겉을 깎는 1곳은')]).toEqual([['19번 줄T1 · 보통의 2배 · 절입 4 mm(보통은 2) · X32 Z-30'], true]);
+    t.part('한꺼번에 깎는 양')!.querySelector<HTMLButtonElement>('.warn-item')!.click();
+    expect(t.went.at(-1)).toEqual([18, [t.d.nc!.moves.line.indexOf(18)], true]);
+    [...t.draw().querySelectorAll('button')].find((b) => b.textContent === '이 크기로 정함')!.click();
+    work();
+    expect([heavy()[1], t.sim.state().turn!.stock]).toEqual([expect.stringMatching(/^29번 줄T2 · 보통의 47\.5배 · 절입 9\.5 mm\(보통은 0\.2\) · X30 Z-3\d$/), expect.objectContaining({ outer: 24.5 })]);
+  });
+
   it('재생 자리를 따라 3D와 단면이 바뀌고 목록은 그대로다. 올바르지 않은 소재는 말하고, 자동으로 되돌린다', () => {
     const t = tab();
     const path = (): string => t.draw().querySelector('[role=img] path')!.getAttribute('d')!;
@@ -256,6 +268,7 @@ describe('선반 프로그램의 깎기 탭', () => {
     expect(touch).toContain('척과 조, 심압대, 공구대, 홀더가 닿는 것은 보지 않았습니다.');
     put(t, 'Z 범위 — 척 쪽', '-80');
     const rare = [
+      '보통의 5배', '절입 4 mm(보통은 2)', '한 바퀴에 2.5 mm(보통은 0.25)', '소재의 크기를 어림해, 처음 소재의 겉을 깎는 1곳은 많이 깎는지 확실하지 않아 적지 않았습니다. 「소재」에서 크기를 정하면 가려집니다.', '깎지 않은 이동보다 뒤라 확실하지 않은 2곳은 적지 않았습니다.',
       '급속 이동이 소재를 지남 3곳', '확실하지 않은 닿음 2곳', '깎지 않은 이동보다 뒤에서 급속이 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적습니다.', '절단한 뒤에 남은 절삭 2곳', '이미 잘려 나간 쪽을 깎는 줄입니다. 그 살은 깎지 않은 것으로 그립니다. 봉을 밀어 여러 개를 깎는 프로그램이면 다음 부품의 절삭입니다.', '31번 줄에서 절단했습니다(Z -33).', '절단한 뒤',
       '축에서 벗어난 구멍이나 옆을 파는 절삭 이동 4개는 깎지 않았습니다.', '보지 않게 둔 공구의 절삭 이동 4개는 깎지 않았습니다.', '날이 향한 쪽이 파일에 없는 공구 2개는 깎는 길에서 어림했습니다.', '보정을 켠 길에 살펴볼 데가 있습니다. 컨트롤러가 거기서 멈추거나 모양이 다를 수 있습니다.', '안지름 공구 2개의 바가 반대편 벽에 닿는지 봤습니다.', '안지름 바',
       '이송으로 깎는 이동이 없어 소재의 크기를 어림할 수 없습니다.', '소재의 크기가 올바르지 않습니다(바깥지름은 안지름보다 크고, 앞면은 척 쪽 끝보다 앞이어야 합니다).', '다 깎아 남은 소재가 없습니다.', '단면의 윤곽을 DXF로 저장했습니다(X = 프로그램의 Z, Y = 반지름).', '선반 프로그램의 깎은 모양은 견주지 않습니다.', 'T3 끝 각(도)', '사용자 값', '이 프로그램은 소재를 걷어 내지 않았습니다.', '깎지 않은 절삭 이동이 있어, 그 뒤에 급속이 닿은 줄은 「확실하지 않음」으로 적었습니다.',

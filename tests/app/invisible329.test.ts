@@ -395,7 +395,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 588차: 여러 짝의 작업 시트에 싣는 3D 그림(set-sheet.ts — 위와 같음)
   ['임시 주소', /createObjectURL\(/, { 'app.ts': 1, 'export-data.ts': 1, 'set-sheet.ts': 1, 'share-file.ts': 1, 'sheet.ts': 1 }],
   // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
-  ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1 }],
+  // 615차: 줄을 고치는 칸에 붙인 글을 줄마다 나눔(읽기만 — 쓰지 않음)
+  ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1, 'edit-ui.ts': 1 }],
   // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
   // 500차: 다른 문서를 연 뒤 시작 인자 빼기(syncStartArgs — withoutStartParams(location.href), 화면 글 아님) 2 → 3
   ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 3, 'i18n.ts': 1 }],
@@ -418,7 +419,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 591차: 목표 모양 조각 받기 실패 panel-info.ts 2 → 3(날 오류 값 그대로, 화면에는 다시 시도 알림)
   // 593차: 판의 옮긴 가공을 모으다가 메모리가 모자람 compare-panel.ts 2(견준 짝·짝이 없는 판 — 587차와 같은 꼴)
   // 596차: 놓은 목표 모양의 조각 받기 실패(595차 app.ts 7 → 8)를 notices.ts 1로 옮김
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 1, 'folder.ts': 1, 'notices.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
+  // 615차: 줄 고치기 조각 받기 실패(같은 꼴) doc-late.ts 1 → 2
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 2, 'folder.ts': 1, 'notices.ts': 1, 'panel-info.ts': 3, 'panel.ts': 1, 'protocol.ts': 1, 'set-sheet.ts': 2, 'sheet.ts': 2 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

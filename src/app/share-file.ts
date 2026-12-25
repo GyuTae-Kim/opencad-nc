@@ -60,11 +60,13 @@ export function notCarried(o: NcOpenOptions = {}, s: NcSettings = defaultSetting
 
 /** 문서의 원본 파일로 공유용 HTML을 만들어 내려받는다(원본이 없으면 아무것도 하지 않음). 끝나면 true */
 export async function saveShareFile(
-  d: Pick<NcDoc, 'name' | 'original'> & Partial<Pick<NcDoc, 'kind' | 'ncOptions'>>,
+  d: Pick<NcDoc, 'name' | 'original'> & Partial<Pick<NcDoc, 'kind' | 'ncOptions' | 'edit'>>,
   still: () => boolean = () => true,
   settings?: NcSettings,
 ): Promise<boolean> {
-  const data = d.original;
+  // 615차: 줄을 고쳤으면 보고 있는 글을 담는다
+  const edited = d.edit?.bytes();
+  const data = edited ? new Blob([edited.bytes]) : d.original;
   if (!data) return false;
   const lang = screenLanguage();
   try {

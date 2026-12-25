@@ -8,6 +8,7 @@
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖이고 core.ts의 import() 하나로만 받는지, 옮긴 함수가 첫 화면 모듈로 돌아오지 않는지 본다)
  */
 import type { NcDoc, PanelTab } from './doc';
+import { recallEdit, resumeEdit } from './doc-late';
 import { h, loadFailed, mixSpan, oneShot, toast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt } from './format';
@@ -26,8 +27,8 @@ export interface NoticeView {
   key: string;
   /** 글(주 프로그램·찾지 못한 프로그램 이름은 파일 글) */
   text: Mixed;
-  /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기, goal = 이 목표 모양과 견주기 */
-  action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean; goal?: File };
+  /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기, goal = 이 목표 모양과 견주기, edit = 남은 줄을 이어서 고치기 */
+  action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean; goal?: File; edit?: boolean };
 }
 
 const DIALECT_NOTICE: Record<string, string> = {
@@ -43,8 +44,9 @@ const LATHE_SYSTEM_NOTICE: Record<string, string> = {
 };
 
 /** 문서의 해석 판단 → 띠(닫은 것은 뺀다) */
-export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotices'> & Partial<Pick<NcDoc, 'job' | 'goal'>>): NoticeView[] {
+export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotices'> & Partial<Pick<NcDoc, 'job' | 'goal' | 'kept'>>): NoticeView[] {
   const out: NoticeView[] = [];
+  if (d.kept && !d.dismissedNotices.has('edit')) out.push({ key: 'edit', text: ['이 파일에서 고치던 줄이 이 브라우저에 남아 있습니다. 지금 보이는 것은 처음 파일입니다.'], action: { label: '이어서 고치기', edit: true } });
   // 596차: 프로그램과 함께 놓은 목표 모양은 묻고 나서 견준다
   if (d.goal && !d.dismissedNotices.has('goal')) out.push({ key: 'goal', text: mix`함께 놓은 ${fileText(d.goal.name)}을(를) 이 프로그램이 깎은 모양과 견줄까요?`, action: { label: '견주기', goal: d.goal } });
   const job = d.job;
@@ -128,6 +130,7 @@ export function takeGoals(host: NoticeHost, d: NcDoc, goals: readonly File[], as
 /** 열린 문서 d의 판단 띠를 그린다(app.ts renderNotices가 문서가 있을 때 부른다 — 216차에 그 몸통을 옮김) */
 export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
   const bar = host.noticeBar;
+  if (!keep) void recallEdit(host, d);
   // 176차: 줄을 모두 새로 만들어 띠 안 초점(✕·다시 읽은 뒤의 동작 버튼)이 문서로 빠진다 — 그 안이었으면 같은 차례(모자라면 마지막) 줄의 같은 자리 버튼(✕면 ✕, 아니면 첫 버튼),
   // 띠가 숨으면 3D 보기로. 밖이었으면 그대로. keep = false(새 문서 — setDoc이 곧 3D 보기로 둔다)는 되살리지 않는다
   const had = document.activeElement;
@@ -162,6 +165,10 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
       const b = h('button', { class: 'mb-btn', type: 'button' }, act.label);
       b.addEventListener('click', () => {
         if (act.add) host.chooseFile(true);
+        else if (act.edit) {
+          resumeEdit(host.panel, d);
+          host.togglePanel(true);
+        }
         else if (act.goal) {
           delete d.goal;
           host.renderNotices();
