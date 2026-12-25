@@ -14,6 +14,7 @@ import { readTarget } from './target-read';
 import { prepareTool, type PreparedTool } from './tool';
 import { TurnEngine } from './turn';
 import { turnLoops } from './turn-shape';
+import { narrow, widen, type CompVia } from './via';
 import { wholeMesh } from './whole';
 
 /** 급속 사건을 객체로 보내는 수(그 뒤는 SimUpdate.moreEvents) */
@@ -65,14 +66,26 @@ export class SimRunner {
   private lathe: TurnState | null = null;
   private scheduled = false;
 
+  /** 621차: 반경 보정으로 옮긴 길과, 화면이 바란 자리(그 길의 자리와 함께) */
+  private via: CompVia | null = null;
+  private asked: { was: SimPosition; now: SimPosition } | null = null;
+
   constructor(
-    private readonly post: (msg: SimResponse, transfer: Transferable[]) => void,
+    private readonly send0: (msg: SimResponse, transfer: Transferable[]) => void,
     private readonly later: (run: () => void) => void = (run) => setTimeout(run, 0),
     private readonly sliceMs = 40,
   ) {}
 
-  handle(req: SimRequest): void {
-    if (!req) return;
+  private post(msg: SimResponse, transfer: Transferable[]): void {
+    const { via, asked } = this;
+    this.send0(via ? narrow(msg, via, asked && msg.type === 'update' && comparePosition(msg.target, asked.now) === 0 ? asked.was : null) : msg, transfer);
+  }
+
+  handle(raw: SimRequest): void {
+    if (!raw) return;
+    if (raw.type !== 'target' && raw.type !== 'mode') this.via = ('via' in raw && raw.via) || null;
+    const req = this.via ? widen(raw, this.via) : raw;
+    this.asked = 'target' in raw && 'target' in req ? { was: raw.target, now: req.target } : this.asked;
     if (req.type === 'whole') {
       this.merge(req);
       return;

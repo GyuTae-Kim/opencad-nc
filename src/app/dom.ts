@@ -254,6 +254,9 @@ function dropSame(key: string): void {
   for (const c of [...toastArea().children]) if ((c as HTMLElement).dataset.k === key) dropToast(c);
 }
 
+/** 621차: 이제 맞지 않게 된 안내를 제 시간 앞에 뗀다 */
+export const toastGone = (message: string): void => dropSame(keyOf('info', [message]));
+
 /** 302차: 알림 상자 id 셈(동작·✕ 단추의 설명 — toast) */
 let toastSeq = 0;
 

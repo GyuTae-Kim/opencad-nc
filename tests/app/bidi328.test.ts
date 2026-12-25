@@ -379,13 +379,14 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 614차 sim.ts 13 → 14: 닿은 줄을 저장하지 못한 까닭(mixSpan 마디). touch-ui.ts 2 · turn-ui.ts 8: 닿은 줄과 놓은 고정구의 이름, 줄 이름, 공구 이름과 주석의 이름(제 칸 하나 · mixSpan 마디 · 칸 이름은 mixText가 가둠)
  * 616차 restart-ui.ts 4: 줄 이름과 읽지 못한 까닭(mixSpan 마디 — 더한 줄의 글은 제 칸 하나)
  * 617차 restart-ui.ts 4 → 5: 묻는 M 코드가 든 줄의 글(translate=no인 제 칸 하나). air-ui.ts 4: 허공을 지난 줄의 이름(mixSpan 마디)과 공구 이름(translate=no 칸)
+ * 621차 replace-ui.ts 3: 줄 이름(mixSpan 마디), 바뀌는 줄의 앞뒤 글과 낱말이 다른 것(translate=no인 제 칸 하나). comp-ui.ts 2: 공구 이름(translate=no 칸), 옮길 수 없는 자리의 경고(mixSpan 마디)
  * 620차 port-ui.ts 4: 줄 이름(mixSpan 마디)과 그 줄의 글(fileSpan — 제 칸 하나), 코드 · 대신 쓰는 코드 · 컨트롤러의 이름(앱이 정한 영어 · 숫자, translate=no)
  * 619차 reach-ui.ts 7 → 8(작업 시트의 기계 이름 — translate=no인 제 칸 하나). book-ui.ts 2: 이름 고르기(translate=no인 option)와 읽지 못한 까닭(mixSpan 마디). cond-ui.ts 15: 줄 이름(mixSpan 마디), 공구와 기준의 이름 · 회전수와 이송의 말(translate=no인 제 칸 하나)
  * 618차 reach-ui.ts 7: 줄 이름과 읽지 못한 까닭(mixSpan 마디), 원점 · 길이의 이름과 고른 기계의 이름(translate=no인 제 칸 하나)
  * 615차 turn-ui.ts 8 → 10: 많이 깎는 곳의 줄 이름(mixSpan 마디). edit-ui.ts 7: 줄 이름과 읽지 못한 까닭(mixSpan 마디 — 줄의 글은 제 칸 하나)
  * 613차 fixture-ui.ts 8: 고정구 파일의 이름(칸 이름 — aria-label이라 mixText가 FSI…PDI로 가둠, 읽지 못한 까닭 — mixSpan 마디, 묶음 제목과 목록은 제 마디 하나)
  */
-const PLACES: Record<string, number> = { 'air-ui.ts': 4, 'app.ts': 22, 'book-ui.ts': 2, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'cond-ui.ts': 15, 'doc-late.ts': 3, 'dom.ts': 5, 'edit-ui.ts': 7, 'export-data.ts': 7, 'fixture-ui.ts': 8, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'port-ui.ts': 4, 'panel.ts': 3, 'reach-ui.ts': 8, 'restart-ui.ts': 5, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 14, 'target-ui.ts': 6, 'touch-ui.ts': 2, 'turn-ui.ts': 10, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'air-ui.ts': 4, 'app.ts': 22, 'book-ui.ts': 2, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'comp-ui.ts': 2, 'cond-ui.ts': 15, 'doc-late.ts': 3, 'dom.ts': 5, 'edit-ui.ts': 7, 'export-data.ts': 7, 'fixture-ui.ts': 8, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'port-ui.ts': 4, 'panel.ts': 3, 'reach-ui.ts': 8, 'replace-ui.ts': 3, 'restart-ui.ts': 5, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 14, 'target-ui.ts': 6, 'touch-ui.ts': 2, 'turn-ui.ts': 10, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

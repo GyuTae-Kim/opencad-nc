@@ -12,7 +12,7 @@
  */
 import './edit.css';
 import type { CameraState, Viewer3d } from 'opencad-viewer3d';
-import { changes, deleteLine, editBase, editedBytes, insertLine, lineCount, lineText, markOf, packEdit, placeIn, setLine, splitAt, unpackEdit, untouched, type Change, type EditBase, type Pieces, type SavedEdit } from '../edit';
+import { changeCount, changes, deleteLine, editBase, editedBytes, insertLine, lineCount, lineText, markOf, packEdit, placeIn, setLine, splitAt, unpackEdit, untouched, type Change, type EditBase, type Pieces, type SavedEdit } from '../edit';
 import { formatDuration, totalTime } from '../view/playback';
 import type { VirtualList } from '../view/vlist';
 import { ParseWorkerClient } from './client';
@@ -26,6 +26,7 @@ import { uiText } from './i18n';
 import { composing } from './keys';
 import type { InfoPanel } from './panel-info';
 import { errorParts, sceneHasGeometry, type NcOpenOptions, type ParseResult } from './protocol';
+import { openReplace } from './replace-ui';
 import { settingsOpenOptions, type NcSettings } from './settings';
 import type { SimView } from './sim';
 import { openModal } from './url-dialog';
@@ -81,6 +82,7 @@ const ICON = {
   add: svg('<path d="M3 5h14M3 9h8M14 11v6M11 14h6"/>'),
   remove: svg('<path d="M3 5h14M3 9h8M11 14h6"/>'),
   undo: svg('<path d="M4 8h8a4 4 0 0 1 0 8H8"/><path d="M7 5L4 8l3 3"/>'),
+  replace: svg('<path d="M3 6h11M11 3l3 3-3 3M17 14H6M9 11l-3 3 3 3"/>'),
   redo: svg('<path d="M16 8H8a4 4 0 0 0 0 8h4"/><path d="M13 5l3 3-3 3"/>'),
 };
 
@@ -97,6 +99,11 @@ export async function startEdit(p: InfoPanel, d: NcDoc, saved?: SavedEdit): Prom
   const again = saved && unpackEdit(base, hash, saved);
   if (saved && !again) return toast('남아 있던 고친 줄이 이 파일과 맞지 않아 되살리지 못했습니다.', 'error', 8000);
   delete d.kept;
+  // 621차: 다른 탭에서 켰으면 코드 목록이 아직 없다
+  if (!panel.code) {
+    d.panelTab = 'code';
+    panel.render();
+  }
   const desk = new EditDesk(panel, d, base, hash);
   d.edit = desk;
   d.panelTab = 'code';
@@ -105,6 +112,19 @@ export async function startEdit(p: InfoPanel, d: NcDoc, saved?: SavedEdit): Prom
   if (!again) return;
   (panel.host as unknown as EditApp).renderNotices();
   toast('이 브라우저에 남아 있던 줄을 되살렸습니다. 되돌리기를 누르면 처음 파일로 돌아갑니다.', 'info', 6000);
+}
+
+/** 621차: 그 줄들에서 찾아 바꾸기(고치는 중이 아니면 고치기를 켠다. 이 브라우저에 남은 것이 있으면 이어서). lines = 읽은 결과의 줄 번호 */
+export async function startReplace(p: InfoPanel, d: NcDoc, lines: readonly number[], find: string): Promise<void> {
+  if (!d.edit) await startEdit(p, d, d.kept);
+  const desk = d.edit as EditDesk | null | undefined;
+  if (!desk || p.doc !== d) return;
+  if (!desk.on) desk.toggle();
+  if (d.panelTab !== 'code') {
+    d.panelTab = 'code';
+    p.render();
+  }
+  desk.replace(lines, find);
 }
 
 /** 견주는 값들(고치기 전이나 뒤의 것) */
@@ -155,7 +175,7 @@ export class EditDesk implements DocEdit {
   private timers: Record<'read' | 'slow' | 'keep', number> = { read: 0, slow: 0, keep: 0 };
   /** 처음 파일의 예상 시간(고치기 시작할 때) */
   private readonly time: number;
-  private readonly buttons: Record<'add' | 'remove' | 'undo' | 'redo' | 'save', HTMLButtonElement>;
+  private readonly buttons: Record<'add' | 'remove' | 'undo' | 'redo' | 'replace' | 'save', HTMLButtonElement>;
   private readonly say: HTMLElement;
   private settled: (() => void)[] = [];
 
@@ -180,11 +200,12 @@ export class EditDesk implements DocEdit {
       remove: mk('remove', '이 줄 지우기', '이 줄 지우기', () => this.remove()),
       undo: mk('undo', '되돌리기', '되돌리기 (Ctrl+Z)', () => this.step(this.undo, this.redo)),
       redo: mk('redo', '다시 하기', '다시 하기 (Ctrl+Shift+Z)', () => this.step(this.redo, this.undo)),
+      replace: mk('replace', '찾아 바꾸기', '찾아 바꾸기', () => this.replace()),
       save,
     };
     this.say = h('p', { class: 'ce-say' });
-    const { add, remove, undo, redo } = this.buttons;
-    this.bar = h('div', { class: 'code-edit', role: 'group', 'aria-label': '줄 고치기' }, h('div', { class: 'ce-row' }, add, remove, undo, redo, save), this.say);
+    const { add, remove, undo, redo, replace } = this.buttons;
+    this.bar = h('div', { class: 'code-edit', role: 'group', 'aria-label': '줄 고치기' }, h('div', { class: 'ce-row' }, add, remove, undo, redo, replace, save), this.say);
     this.bar.addEventListener('mousedown', this.stay);
     const vv = window.visualViewport;
     vv?.addEventListener('resize', this.fit);
@@ -262,7 +283,7 @@ export class EditDesk implements DocEdit {
   }
 
   bytes(): ReturnType<DocEdit['bytes']> {
-    return this.live === this.first ? null : { bytes: editedBytes(this.base, this.live).bytes, count: changes(this.base, this.live).length };
+    return this.live === this.first ? null : { bytes: editedBytes(this.base, this.live).bytes, count: changeCount(this.base, this.live) };
   }
 
   /** 켜고 끈다. 꺼도 고친 글과 표시는 그대로다 */
@@ -456,6 +477,33 @@ export class EditDesk implements DocEdit {
     else if (this.line >= 0) this.p.code?.reveal(this.line);
   }
 
+  /** 621차: 찾아 바꾸기 상자. 처음 찾을 글은 칸에서 고른 글이나 찾기 칸의 글(그 줄로 가는 「:120」은 빼고). lines = 읽은 결과의 줄 번호 */
+  replace(lines?: readonly number[], find?: string): void {
+    const { input } = this;
+    const picked = input ? input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0) : '';
+    const typed = this.p.findInput.value.trim();
+    this.leave(false);
+    const only = lines?.map((l) => placeIn(this.live, this.read, l, true)).filter((l) => l >= 0);
+    const { live } = this;
+    openReplace({
+      d: this.d,
+      base: this.base,
+      now: live,
+      find: find ?? (picked || (typed.startsWith(':') ? '' : typed)),
+      only: only?.length ? only : null,
+      apply: (next, first, count) => {
+        // 상자가 열린 동안에는 글을 고칠 수 없다. 그래도 바뀌었으면 옛 글을 얹지 않는다
+        if (this.live !== live || this.app.doc !== this.d) return;
+        this.line = first;
+        this.push(next);
+        this.p.code?.reveal(first, true);
+        this.p.code?.el.focus({ preventScroll: true });
+        toast(`줄 ${fmtInt(count)}개를 바꿨습니다. 되돌리기를 한 번 누르면 모두 돌아갑니다.`, 'info', 6000);
+      },
+      spare: () => [this.buttons.replace, this.p.code?.el],
+    });
+  }
+
   /** 줄의 번호가 바뀌기 전에 칸을 뗀다(곧 다시 연다) */
   private shut(): void {
     this.input = null;
@@ -585,7 +633,7 @@ export class EditDesk implements DocEdit {
       if (warn) return [h('span', { class: 'warn-text' }, warn.split('\n')[0]!)];
       if (this.live === this.first) return [h('span', {}, '고칠 줄을 누르십시오. Enter는 다음 줄로, Shift+Enter는 새 줄로 갑니다.')];
       const same = formatDuration(now) === formatDuration(this.time);
-      return [h('span', {}, `달라진 줄 ${fmtInt(changes(this.base, this.live).length)}개`), document.createTextNode(' · '), h('span', {}, same ? `예상 시간 ${formatDuration(now)}(그대로)` : `예상 시간 ${formatDuration(now)}(처음 ${formatDuration(this.time)})`)];
+      return [h('span', {}, `달라진 줄 ${fmtInt(changeCount(this.base, this.live))}개`), document.createTextNode(' · '), h('span', {}, same ? `예상 시간 ${formatDuration(now)}(그대로)` : `예상 시간 ${formatDuration(now)}(처음 ${formatDuration(this.time)})`)];
     };
     say.classList.toggle('error', !!this.error && !this.slow);
     if (this.error) say.setAttribute('role', 'alert');
@@ -747,6 +795,7 @@ export class EditDesk implements DocEdit {
     const res = await first;
     if (signal.aborted || app.doc !== d) return;
     const old = createDoc(d.name, d.size, res, d.ncOptions);
+    if (d.compAs) old.compAs = d.compAs;
     was = factsOf(old);
     draw();
     const sim = await app.simLoader();

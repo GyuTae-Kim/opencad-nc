@@ -315,4 +315,50 @@ describe('코드 탭에서 줄 고치기', () => {
     job.p.el.querySelector<HTMLButtonElement>('.edit-btn')!.click();
     await vi.waitFor(() => expect(document.querySelector('.toast:last-child')?.textContent).toContain('고칠 파일 하나만 열어'));
   });
+
+  it('621차: 찾아 바꾸기는 바뀔 줄을 먼저 보이고, 고른 줄만 한 번에 바꾸며, 한 번에 되돌린다. 네 언어에 한국어가 남지 않는다', async () => {
+    const t = await start(await tab(enc('G21\n(X60 CUT)\nT1 M6\nG0 X0 Y0 Z5\nG1 Z-1 F100\nG1 X60 (X60)\nX600\nG1 X60 Y5\nX60 Y9\nM30\n')));
+    tap(t, 6);
+    box().setSelectionRange(3, 6);
+    const button = t.p.el.querySelector<HTMLButtonElement>('[aria-label="찾아 바꾸기"]')!;
+    button.click();
+    await tick();
+    const pane = document.querySelector<HTMLElement>('[role=dialog]')!;
+    const [find, to] = [...pane.querySelectorAll<HTMLInputElement>('input[type=text]')];
+    const boxes = (): HTMLInputElement[] => [...pane.querySelectorAll<HTMLInputElement>('.re-row input')];
+    const go = [...pane.querySelectorAll('button')].find((b) => b.textContent!.includes('바꾸기'))!;
+    const list = (): string[] => [...pane.querySelectorAll('.re-row')].map((r) => [...r.querySelectorAll('.ce-at, del, ins')].map((x) => x.textContent).join(' | '));
+    // 칸에서 고른 글로 찾는다. 바꿀 글이 비었으면 지우는 것이다
+    expect([find!.value, document.activeElement === find, list()[0]]).toEqual(['X60', true, '6번 줄 | G1 X60 (X60) | G1  (X60)']);
+    expect(pane.querySelector('.re-say')!.textContent).toContain('바꿀 글이 비어 있어 찾은 글을 지웁니다.');
+    to!.value = 'X70';
+    to!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(go.disabled).toBe(true);
+    key('Enter');
+    to!.focus();
+    key('Enter');
+    await tick();
+    expect([list(), pane.querySelector('.re-say')!.textContent, go.textContent, document.activeElement === go]).toEqual([
+      ['6번 줄 | G1 X60 (X60) | G1 X70 (X60)', '8번 줄 | G1 X60 Y5 | G1 X70 Y5', '9번 줄 | X60 Y9 | X70 Y9'],
+      '줄 3개에서 3곳이 바뀝니다.낱말이 달라 뺀 것: X600 × 1주석 안이라 뺀 것: 2곳',
+      '고른 줄 3개 바꾸기',
+      true,
+    ]);
+    const left = (lang: string): string[] => says(pane).filter((x) => /[가-힣]/.test(x.split(' · ').map((q) => translate(lang, q)).join('')) && /[가-힣]/.test(translate(lang, x)));
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap(left)).toEqual([]);
+    boxes()[1]!.click();
+    expect(go.textContent).toBe('고른 줄 2개 바꾸기');
+    go.click();
+    await tick();
+    const now = ['G1 X70 (X60)', 'X600', 'G1 X60 Y5', 'X70 Y9'];
+    expect([document.querySelector('[role=dialog]'), texts(t).slice(5, 9), t.desk().bytes()!.count]).toEqual([null, now, 2]);
+    await settle();
+    expect(t.d.nc!.moves.points[6]).toBe(70);
+    t.p.el.querySelector<HTMLButtonElement>('[aria-label="되돌리기"]')!.click();
+    expect([texts(t).slice(5, 9), t.desk().bytes()]).toEqual([['G1 X60 (X60)', 'X600', 'G1 X60 Y5', 'X60 Y9'], null]);
+    // 그 줄들에서만
+    t.desk().replace([7, 8], 'X60');
+    await tick();
+    expect([...document.querySelectorAll('.re-row .ce-at')].map((x) => x.textContent)).toEqual(['8번 줄', '9번 줄']);
+  });
 });

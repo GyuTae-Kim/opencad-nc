@@ -159,4 +159,31 @@ describe('다른 컨트롤러로 옮기기 전 점검', () => {
     const left = ['de', 'en', 'ja', 'zh-CN'].flatMap((lang) => [...new Set(text)].filter((x) => /[가-힣]/.test(translate(x, lang))).map((x) => `${lang} ${x}`));
     expect(left).toEqual([]);
   });
+
+  it('621차: 줄 묶음에서 「이 줄들에서 찾아 바꾸기」를 누르면 고치기를 켜고 그 줄에서만 찾는다. 표의 이름이 줄에 없는 글이면 찾을 글을 비운다', async () => {
+    const t = await tab(TEXT.replace('X150.', 'X150'));
+    await open(t);
+    const boxOf = async (code: string): Promise<(string | boolean)[]> => {
+      t.d.panelTab = 'cmp';
+      t.p.render();
+      t.p.el.querySelector<HTMLButtonElement>(`[aria-label="이 줄들에서 찾아 바꾸기 — ${code}"]`)!.click();
+      const pane = await vi.waitFor(() => {
+        const found = document.querySelector<HTMLElement>('[role=dialog]');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      const [find] = pane.querySelectorAll<HTMLInputElement>('input[type=text]');
+      const only = [...pane.querySelectorAll('label')].find((l) => l.textContent!.startsWith('점검이 짚은 줄'))!;
+      const got = [find!.value, only.textContent!, only.querySelector('input')!.checked, ...[...pane.querySelectorAll('.re-row .ce-at')].map((x) => x.textContent!), t.d.panelTab, !!t.d.edit];
+      [...pane.querySelectorAll('button')].find((b) => b.textContent === '닫기')!.click();
+      return got;
+    };
+    const app = document.body.appendChild(document.createElement('div'));
+    app.id = 'app';
+    expect([await boxOf('G54.1'), await boxOf('X100')]).toEqual([
+      ['G54.1', '점검이 짚은 줄 1개에서만', true, '8번 줄', 'code', true],
+      ['', '점검이 짚은 줄 2개에서만', true, 'code', true],
+    ]);
+    t.d.edit!.drop();
+  });
 });

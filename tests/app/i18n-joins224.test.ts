@@ -88,9 +88,12 @@ const PIECES: Row[] = [
   ['src/app/air-ui.ts', "list.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 617차 이송으로 허공을 지난 길 「공구 · 시간 · 방향 · 거리 · 자리」(605차 많이 깎는 곳과 같은 꼴 — 조각마다 통째 열쇠)'],
   ['src/app/reach-ui.ts', "].flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 618차 범위를 넘는 줄 「(줄 ·) 축과 넘은 값 · 기계 좌표」(조각마다 통째 열쇠)'],
   ['src/app/reach-ui.ts', "r.comp.slice(0, 8).flatMap((c, i) => [i ? ' · ' : ' '", 1, '둠 — 619차 옮긴 길로 본 보정의 「반지름 (얻은 데)」 나열(조각마다 통째 열쇠)'],
-  ['src/app/reach-ui.ts', "' (', h('span', { translate: 'no' }, book.use), ')'", 1, '둠 — 619차 작업 시트의 「답 (기계의 이름)」(이름은 사용자 글)'],
+  ['src/app/reach-ui.ts', "' (', h('span', { translate: 'no' }, shop.get().use), ')'", 1, '둠 — 619차 작업 시트의 「답 (기계의 이름)」(이름은 사용자 글)'],
   ['src/app/cond-ui.ts', "l.flatMap((x, i) => [...(i ? [document.createTextNode(' · ')] : [])", 1, '둠 — 619차 절삭 조건의 목록 「공구 · 벗어난 값 · 한계의 몇 배 · …」(조각마다 통째 열쇠)'],
   ['src/app/cond-ui.ts', "tools.flatMap((t, i) => [i ? ', ' : '', spanOf(o, t)]), '): '", 1, '둠 — 619차 작업 시트의 「넣은 한계 이름 (공구, 공구): 값」'],
+  ['src/app/comp-ui.ts', "h('span', { translate: named !== undefined ? 'no' : null }, name), ': ', h('b'", 1, '둠 — 621차 「공구: 길 (까닭)」(조각마다 통째 열쇠, 이름은 파일 글)'],
+  ['src/app/comp-ui.ts', "'반경 보정을 켠 이동:'), ' ', ...list.flatMap(({ text }, i) => [i ? ' · '", 1, '둠 — 621차 작업 시트의 공구 나열(조각마다 통째 열쇠)'],
+  ['src/app/replace-ui.ts', "top.slice(0, NEAR).map(([w, n]) => `${w} × ${fmtInt(n)}`).join(' · ')", 1, '둠 — 621차 낱말이 달라 뺀 것 「X10 × 3 · X1.5 × 1」(프로그램의 글과 수라 옮기지 않음)'],
   ['src/app/port-ui.ts', "h('span', {}, '없는 코드'), ...(r.instead ? [' · ', h('span', {}, '대신'), ' '", 1, '둠 — 620차 「없는 코드 · 대신 G154 P」(조각마다 통째 열쇠, 코드는 옮기지 않음)'],
   ['src/app/port-ui.ts', "h('b', {}, k), ': ', ...says", 1, '둠 — 620차 「컨트롤러: 뜻 근거」(조각마다 통째 열쇠)'],
   ['src/app/port-ui.ts', "[this.marks.get(near)!.join(' · ')]]", 1, '둠 — 620차 앞 줄의 코드 나열(코드라 옮기지 않음)'],
@@ -191,6 +194,7 @@ const BETWEENS: Row[] = [
   ['src/app/measure.ts', 'return `${a} · ${tracked === ', 1, '둠 — 측정 끌어온 점 이름'],
   ['src/app/measure.ts', '`끌어온 점에서 ${a} · ${tracked === ', 1, '둠 — 측정 끌어온 점 이름'],
   ['src/app/panel.ts', 'p.state.replaceChildren(...mixNodes(mix`${st.motion}', 1, '둠 — 패널 재생 상태'],
+  ['src/app/comp-ui.ts', '`${j.file} · ${j.local}`', 1, '뺌 — 작업 파일 이름 · 줄 수(payload.ts와 같은 꼴, 621차)'],
   ['src/app/payload.ts', '`${job.files[k]} · ${k ?', 1, '뺌 — 작업 파일 이름 · 줄 수'],
   ['src/app/measure-lock.ts', 'TRACK_PERPENDICULAR_LABEL} · ${MEET_AT[m]} 위`', 1, '둠 — 측정 만나는 점 이름'],
   ['src/app/measure-lock.ts', '`${head} · ${now}`', 1, '둠 — 잠금 글 · 코어 다시 구한 알림(가상 커서 알림 영역)'],
@@ -289,7 +293,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 618차: 조각 글 60 → 64 · 두 보간 60 → 61(기계의 이동 범위)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([75, 61]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([78, 62]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

@@ -19,7 +19,8 @@
  * 일의 양: 앞줄의 수에 비례한다(부프로그램은 부를 때마다 그 줄 수만큼). 화면이 멈추지 않게 STEP줄마다 쉰다(yield).
  */
 import { editBase, type EditBase } from './edit';
-import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcDialect } from './model';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcBentArcs, type NcCompRun, type NcDialect } from './model';
+import { sliceComp } from './comp';
 import { sourceLine, type NcSource } from './text';
 
 /** 짓지 못하는 까닭이나 조심할 것 하나(line = 그 까닭이 있는 줄, 없으면 -1) */
@@ -1290,6 +1291,8 @@ export function sameAfter(was: RestartDoc, now: RestartDoc, r: Pick<Restart, 'li
 /** 깎기가 쓰는 것까지 든 문서 */
 interface JoinDoc extends RestartDoc {
   timeline: Float64Array;
+  compRuns?: NcCompRun[];
+  bentArcs?: NcBentArcs;
 }
 /**
  * 처음 파일의 앞줄까지와 지은 파일을 한 줄기로 잇는다: 앞줄까지 깎은 소재에서 더한 줄이 닿는지 볼 때 쓴다.
@@ -1320,8 +1323,17 @@ export function moveMapped<T extends JoinDoc>(was: T, now: T, r: Pick<Restart, '
   timeline.set(was.timeline.subarray(0, n));
   const t0 = n ? was.timeline[n - 1]! : 0;
   for (let i = 0; i < b.count; i++) timeline[n + i] = t0 + now.timeline[i]!;
+  // 621차: 보정 구간과 나눈 원호의 이동 번호도 이은 것으로(깎기가 옮긴 길을 셈한다)
+  const [p, q] = [sliceComp(was, 0, n), sliceComp(now, 0, b.count, n)];
+  const runs = [...p.compRuns, ...q.compRuns];
+  const two = <A extends Uint32Array | Float64Array>(x: A, y: A): A => (x.constructor as unknown as { from(v: Iterable<number>): A }).from([...x, ...y]);
+  const [s, t] = [p.bentArcs, q.bentArcs];
+  const bent = s && t ? { count: s.count + t.count, move: two(s.move, t.move), moves: two(s.moves, t.moves), center: two(s.center, t.center), normal: two(s.normal, t.normal), sweep: two(s.sweep, t.sweep) } : (s ?? t);
+  const { compRuns: _r, bentArcs: _b, ...rest } = was;
   return {
-    ...was,
+    ...(rest as T),
+    ...(runs.length ? { compRuns: runs } : {}),
+    ...(bent ? { bentArcs: bent } : {}),
     moves: {
       ...a,
       count: n + b.count,

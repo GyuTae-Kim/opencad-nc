@@ -11,6 +11,8 @@
  *   (길이는 보정 평면 안 — 프로그램 점끼리).
  * - 나오기: 보정을 끈 뒤 첫 이동은 마지막 요소 끝에서 수직으로 옮긴 점에서 프로그램 끝점까지 직선.
  * - 평면에 수직인 이동(Z만)은 그 자리에서 수직 축만 움직인다. 보정 평면 밖의 호는 현(직선)으로 본다.
+ *   621차: 보정을 끈 뒤 평면에서 움직이기 전의 Z도 같다(`G40` 다음의 `G0 Z50`, `L Z+50 R0`): 옮긴 만큼은 평면에서 움직이는 첫 이동에서 사라진다. 전에는 그 Z가 비스듬히 윤곽 위로 가,
+ *   그 길로 깎으면 부품의 벽을 긁었다. 켠 뒤 평면에서 움직이기 전의 Z는 옮기지 않은 자리에서 간다. LinuxCNC는 끈 다음 이동이 긴 직선이어야 한다고만 적어 전처럼 그 이동에서 나온다
  * - 반지름이 음수면 보정 쪽을 바꾼다(Fanuc의 음수 보정 값과 같은 뜻).
  * - 한 축 대칭 아래의 구간(run.mirror — 47차)은 보정 쪽을 바꾼다: 이동은 이미 대칭된 표시 좌표라, 프로그램 좌표에서 G41/G42로 계산해 대칭한 것과 같게.
  * - 선반 공구 끝 R 보정(선반 모드의 XZ 구간): 노즈 반지름을 둥근 공구로 보고 위와 같이 노즈 중심 경로를 구한 뒤, 공구 방향(1~8)이 있으면
@@ -23,7 +25,7 @@
  * 조각마다 원래 이동 번호를 붙인다(재생·고르기에서 같은 줄로 이어진다). 다른 NC 해석기 코드를 보지 않고 일반 기하로 짰다.
  */
 import { toFrame } from './affine';
-import { MOVE_ARC, MOVE_RAPID, PLANE_AXES, bentArcOf, usesFanucTip, type NcCompRun, type NcProgram } from './model';
+import { MOVE_ARC, MOVE_RAPID, PLANE_AXES, bentArcOf, usesFanucTip, type NcBentArcs, type NcCompRun, type NcProgram } from './model';
 
 /**
  * LinuxCNC 선반 공구 방향(설명서 Lathe User Information의 "Tool Positions" 그림 — 0°는 Z+, 시계 방향 90°가 X+):
@@ -371,7 +373,8 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
   const buf = new PieceBuf();
   const runs: NcCompPath['runs'] = [];
   const srcRuns = p.compRuns ?? [];
-  let carry: { run: NcCompRun; u: number; v: number; w: number; on: boolean } | null = null;
+  type Carry = { run: NcCompRun; u: number; v: number; w: number; on: boolean };
+  let carry: Carry | null = null;
   const radiusOf = (run: NcCompRun): number => {
     const r = opts.radius ?? run.radius;
     return !Number.isFinite(r) && opts.defaultRadius !== undefined ? opts.defaultRadius : r;
@@ -466,7 +469,13 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
       if (el.planar) planar.push(k);
     });
     if (!planar.length) {
-      carry = null;
+      // 621차: 앞 구간에서 옮긴 채 이어졌으면(G41 → G42 Z만) 그 자리에서 오르내린다
+      if (carry && carry.run.end === run.first && carry.run.plane === run.plane && sameFrame(carry.run, run)) {
+        const held: Carry = carry;
+        for (const el of els) if (el.sw !== el.ew) buf.line(el.m, held.u, held.v, el.sw, held.u, held.v, el.ew);
+        rec.computed = true;
+        carry = { ...held, run, w: els.length ? els[els.length - 1]!.ew : held.w };
+      } else carry = null;
       continue;
     }
     rec.computed = true;
@@ -491,6 +500,15 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
         buf.line(el.m, el.su - buf.du, el.sv - buf.dv, el.sw, el.eu - buf.du, el.ev - buf.dv, el.ew);
       }
       planar.splice(0, k0);
+    }
+    // 621차: 켠 뒤 평면에서 움직이기 전의 Z(선반은 전처럼 그리지 않는다)
+    if (!lathe && !change) {
+      for (let j = 0; j < planar[0]!; j++) {
+        const el = els[j]!;
+        const [u, v] = contiguous ? [carry!.u, carry!.v] : [el.su, el.sv];
+        if (el.sw !== el.ew) buf.line(el.m, u, v, el.sw, u, v, el.ew);
+        if (contiguous) carry!.w = el.ew;
+      }
     }
     const L = els[planar[0]!]!;
     if (L.arc && !change) W('보정을 켠 첫 이동이 원호 — 현(직선)으로 들어감', m.line[L.m]!);
@@ -572,8 +590,20 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     carry = { run, u: endU, v: endV, w: lastW, on: !!onward };
     // 나오기: 다음 구간이 바로 이어지면(G41 → G42) 그 구간의 들어가기가 이어 받는다
     const nextRun = srcRuns[ri + 1];
-    if (run.end < m.count && !(nextRun && nextRun.first === run.end)) {
-      const ex = run.end;
+    let ex = run.end;
+    let exitW = lastW;
+    const until = Math.min(m.count, nextRun?.first ?? m.count);
+    if (!lcnc && !lathe)
+      while (ex < until) {
+        const el = elOf(ex, run);
+        if (el.planar || el.arc) break;
+        buf.line(ex, endU, endV, el.sw, endU, endV, el.ew);
+        exitW = el.ew;
+        ex += el.n + 1;
+      }
+    // 끈 뒤 Z로만 움직이고 다시 켰으면 그 구간의 들어가기가 이어 받는다
+    if (ex > run.end) carry = { ...carry, run: { ...run, end: ex }, w: exitW, on: false };
+    if (ex < m.count && !(nextRun && nextRun.first === ex)) {
       const out = elOf(ex, run);
       // LinuxCNC(설명서 G40): 보정을 끈 다음 이동은 공구 지름보다 긴 직선이어야 하고, 원호이거나 더 짧으면 오류로 멈춘다 — 보정 평면 안 길이로 보고
       // 평면에 수직인 이동(Z만)은 설명서가 길이를 어떻게 재는지 정하지 않아 보지 않는다
@@ -586,7 +616,7 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
       const s3 = [0, 0, 0];
       s3[a0] = endU;
       s3[a1] = endV;
-      s3[a2] = lastW;
+      s3[a2] = exitW;
       const k = (ex + out.n + 1) * 3;
       buf.line3(ex, toFrame(run.frame, s3, false) as number[], [pts[k]!, pts[k + 1]!, pts[k + 2]!]);
       carry = null;
@@ -607,6 +637,19 @@ export function ncCompPath(p: NcProgram, opts: CompPathOptions = {}): NcCompPath
     runs,
     warnings: lines,
   };
+}
+
+/** 621차: 이동 [from, to)만 떼어 at번부터 다시 센 보정 구간과 나눈 원호(걸친 원호는 뺀다). 이동을 자르거나 잇는 데서 함께 옮긴다 */
+export function sliceComp(p: { compRuns?: readonly NcCompRun[]; bentArcs?: NcBentArcs }, from: number, to: number, at = 0): { compRuns: NcCompRun[]; bentArcs: NcBentArcs | null } {
+  const compRuns = (p.compRuns ?? []).flatMap((r) => {
+    const [first, end] = [Math.max(r.first, from), Math.min(r.end, to)];
+    return first < end ? [{ ...r, first: first - from + at, end: end - from + at }] : [];
+  });
+  const b = p.bentArcs;
+  if (!b) return { compRuns, bentArcs: null };
+  const keep = Array.from(b.move.keys()).filter((k) => b.move[k]! >= from && b.move[k]! + b.moves[k]! <= to);
+  const three = (a: Float64Array): Float64Array => Float64Array.from(keep.flatMap((k) => [a[k * 3]!, a[k * 3 + 1]!, a[k * 3 + 2]!]));
+  return { compRuns, bentArcs: { count: keep.length, move: Uint32Array.from(keep, (k) => b.move[k]! - from + at), moves: Uint32Array.from(keep, (k) => b.moves[k]!), center: three(b.center), normal: three(b.normal), sweep: Float64Array.from(keep, (k) => b.sweep[k]!) } };
 }
 
 function round(v: number): number {

@@ -266,6 +266,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/book-ui.ts', "'aria-label': k.word }", 1, '기계 · 기준 고르기(보이는 줄 이름과 같은 글)'],
   ['src/app/book-ui.ts', "'aria-label': say.name }", 1, '기계 · 기준의 이름 칸(보이는 줄 이름과 같은 글)'],
   ['src/app/cond-ui.ts', "class: look, 'aria-label': '공구마다의 절삭 조건'", 1, '표의 이름(누를 칸 아님)'],
+  ['src/app/comp-ui.ts', "'aria-label': '보정을 켠 줄에 적힌 길'", 1, '#5 꼴 — 621차 보정을 켠 길을 무엇으로 볼지(보이는 줄 이름과 같은 글)'],
+  ['src/app/port-ui.ts', "'aria-label': `이 줄들에서 찾아 바꾸기 — ", 1, '보이는 글 「이 줄들에서 찾아 바꾸기」로 시작하고 코드의 이름을 더함(621차)'],
   ['src/app/reach-ui.ts', "el.setAttribute('aria-label', `${label} 반경 보정 값`)", 1, '#5 꼴 — 620차 반경 보정 값의 칸(보이는 줄 이름 D1 다음에 무엇인지)'],
   ['src/app/reach-ui.ts', "'aria-label': `${label} — ${AXES[a]}`", 1, '#5 꼴 — 축마다의 수 칸(보이는 줄 이름 다음에 축)'],
   ['src/app/reach-ui.ts', "class: look, 'aria-label': label }", 1, '표 둘의 이름(축마다 가는 데와 여유 · 프로그램이 다 들어가게 두는 범위 — 누를 칸 아님)'],

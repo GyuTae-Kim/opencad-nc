@@ -143,6 +143,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I25', 'src/app/compare-set.ts', "id: 'cmp-status', role: 'status'", 'status', '판·프로그램 여러 개 견주기의 몇째 짝·결과(578차 — 사용자가 파일을 고른 그때) · 그만두기·견주기 끄기', '지킴'],
   ['I26', 'src/app/compare-set.ts', "id: 'cmp-batch', role: 'status'", 'status', '짝마다 인쇄·CSV로 저장의 몇째 짝과 담을 짝의 수(588차 — 사용자가 누르거나 고른 그때) · 그만두기', '지킴'],
   ['I34', 'src/app/port-ui.ts', "class: 'reach-state', role: 'status'", 'status', '옮기기 점검의 답 한 줄(620차 — 사용자가 단추를 누르거나 컨트롤러 · 설정을 고른 그때: 훑는 중 · 달라지는 줄의 수)', '지킴'],
+  ['I35', 'src/app/replace-ui.ts', "class: 're-say', role: 'status'", 'status', '찾아 바꾸기 상자의 답(621차 — 사용자가 글을 치고 멈춘 그때: 바뀔 줄의 수 · 뺀 것)', '지킴'],
   ['I32', 'src/app/reach-ui.ts', "class: 'reach-state', role: 'status'", 'status', '기계의 이동 범위의 답 한 줄(618차 — 사용자가 단추를 누르거나 값을 고친 그때: 셈하는 중 · 넘는 줄의 수)', '지킴'],
   ['I28', 'src/app/panel-info.ts', "class: 'hint', role: 'status'", 'status', '작업 시트에 실을 깎는 양을 재기 시작함(607차 — 사용자가 인쇄를 누른 그때 한 번, 몇 %인지는 aria-hidden) · 그만두기', '지킴'],
   ['I27', 'src/app/shape-ui.ts', "role: alert ? 'alert' : 'status'", 'alert', '깎은 모양 견주기 실패(워커 오류·메모리)만 alert, 몇 %인지·판정은 status · 그만두기·다시 시도(590차 — 견주기를 시작한 그때)', '지킴 — 하던 일 실패'],

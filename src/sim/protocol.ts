@@ -14,9 +14,15 @@ import type { TargetUnit } from './target';
 import type { SimTool } from './tool';
 import type { TurnFacts, TurnInput } from './turn';
 import type { TurnLoop } from './turn-shape';
+import type { CompVia } from './via';
 import type { WholeInput, WholeResult } from './whole';
 
-export interface SimInitRequest {
+/** 621차: 있으면 반경 보정으로 옮긴 길을 깎는다(via.ts). 요청의 나머지와 답의 이동 번호는 모두 프로그램의 것이다 */
+interface Shifted {
+  via?: CompVia;
+}
+
+export interface SimInitRequest extends Shifted {
   type: 'init';
   gen: number;
   moves: SimMoves;
@@ -56,13 +62,13 @@ export interface SimOthers {
 }
 
 /** 610차: 모든 면을 합친 모양(whole.ts). 끝까지 깎은 것 하나뿐이라 목표 자리를 보내지 않는다 */
-export interface SimWholeRequest extends WholeInput {
+export interface SimWholeRequest extends WholeInput, Shifted {
   type: 'whole';
   gen: number;
 }
 
 /** 613차: 고정구에 닿는 줄(fixture.ts). 소재를 깎는 것과 따로, 저마다의 워커가 한 번 셈한다 */
-interface SimFixtureRequest extends FixtureInput {
+interface SimFixtureRequest extends FixtureInput, Shifted {
   type: 'fixture';
   gen: number;
 }

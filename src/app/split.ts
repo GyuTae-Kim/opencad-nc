@@ -18,6 +18,7 @@
  *
  * M30 · M2 · %로 끝난 뒤의 프로그램은 이동이 없으므로(컨트롤러가 거기서 멈춘다) 그 줄부터 다시 읽어 lowerOf로 넘긴다.
  */
+import { sliceComp } from '../comp';
 import { BREAK_PROGRAM, BREAK_ROW, BREAK_STOP, BREAK_WCS, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID } from '../model';
 import { cutBox, type SimBox } from '../sim/setup';
 import { cutOf } from './shape-setup';
@@ -136,8 +137,14 @@ function slice(nc: NcPayload, from: number, to: number): NcPayload {
   for (const k of ['kind', 'line', 'tool', 'feed', 'spindle', 'flags', 'wcs', 'modal', 'hNum', 'dNum', 'arc'] as const) moves[k] = m[k].subarray(from, to) as never;
   moves.points = m.points.subarray(from * 3, to * 3 + 3);
   // 이동 번호로 찾는 다른 표는 견주기가 쓰지 않는다
-  const { dirs: _d, breaks: _b, seams: _s, cutBounds: _c, stock, faces, ...rest } = nc;
+  const { dirs: _d, breaks: _b, seams: _s, cutBounds: _c, compRuns, bentArcs, stock, faces, ...rest } = nc;
   const out: NcPayload = { ...rest, moves };
+  // 621차: 깎기가 옮긴 길을 셈하는 데 드는 표
+  if (compRuns) {
+    const own = sliceComp({ compRuns, bentArcs }, from, to);
+    if (own.compRuns.length) out.compRuns = own.compRuns;
+    if (own.bentArcs) out.bentArcs = own.bentArcs;
+  } else if (bentArcs) out.bentArcs = sliceComp({ bentArcs }, from, to).bentArcs!;
   const cut = cutBox(moves, nc.arcs, 0);
   if (cut) out.cutBounds = cut;
   if (faces) {
@@ -196,6 +203,8 @@ function lower(nc: NcPayload, whole: NcPayload, at: number, clear: number, joine
   out.moves.points = points(p);
   out.arcs = { ...nc.arcs, center: points(nc.arcs.center) };
   out.tools = nc.tools.map((t) => (t.diameter === undefined ? t : { ...t, diameter: t.diameter * f }));
+  if (nc.compRuns) out.compRuns = nc.compRuns.map((r) => ({ ...r, radius: r.radius * f, ...(r.delta ? { delta: r.delta * f } : {}) }));
+  if (nc.bentArcs) out.bentArcs = { ...nc.bentArcs, center: points(nc.bentArcs.center) };
   if (nc.cutBounds) out.cutBounds = box(nc.cutBounds);
   if (nc.stock) out.stock = box(nc.stock);
   if (nc.faces) out.faces = { ...nc.faces, list: nc.faces.list.map((x) => ({ ...x, top: x.top * f, ...(x.frame ? { frame: x.frame.map((v, i) => (i < 9 ? v : put(v, i - 9))) } : {}) })) };

@@ -73,6 +73,9 @@ interface CompEvent {
   mirror?: true;
   /** 572차: 기울인 작업 평면의 축(planeFrame) */
   frame?: number[];
+  /** 621차: 프로그램이 값을 적지 않은 번호의 기계 칸 이름과, 프로그램이 거기에 더하는 것 */
+  slot?: string;
+  delta?: number;
 }
 
 /** 선반 반경 보정의 공구 끝: 앱 선반 공구 표 열쇠(공구 번호)와 공구 방향(LinuxCNC 0~9, 모르면 없음) */
@@ -2580,11 +2583,11 @@ export class NcEmitter {
    * 보정 상태(this.comp)나 반지름이 바뀌었을 때 부른다. radius를 모르면 build()에서 공구 지름(D 번호 → 공구 번호 차례)으로 찾는다.
    * 다음에 만드는 이동부터 적용된다.
    */
-  protected noteComp(plane: number, line: number, radius?: number, source = '', d = -1, tip?: CompTip): void {
+  protected noteComp(plane: number, line: number, radius?: number, source = '', d = -1, tip?: CompTip, slot?: string, delta = 0): void {
     const evs = this.compEvents;
     const last = evs[evs.length - 1];
     if (!last && this.comp === 0) return;
-    const ev: CompEvent = { move: this.mb.count, side: this.comp, plane, radius, source, d, tool: this.tool, line, ...(tip ? { tip } : {}) };
+    const ev: CompEvent = { move: this.mb.count, side: this.comp, plane, radius, source, d, tool: this.tool, line, ...(tip ? { tip } : {}), ...(slot ? { slot } : {}), ...(delta ? { delta } : {}) };
     if (this.comp === 1 || this.comp === 2) {
       this.compAng = [this.ang[0]!, this.ang[1]!, this.ang[2]!];
       const f = this.compFrame(plane);
@@ -2711,17 +2714,22 @@ export class NcEmitter {
       if (end <= ev.move) continue;
       let radius = ev.radius;
       let source = ev.source;
+      let noted = false;
       if (radius === undefined) {
         for (const t of ev.d >= 0 && ev.d !== ev.tool ? [ev.d, ev.tool] : [ev.tool]) {
           const dia = this.toolInfo.get(t)?.diameter;
           if (dia !== undefined) {
-            radius = dia / 2;
+            radius = dia / 2 + (ev.delta ?? 0);
             source = `${t < 0 ? '공구' : `T${t}`} 지름(주석·공구 정의)`;
+            noted = true;
             break;
           }
         }
       }
       const run: NcCompRun = { first: ev.move, end, side: ev.side, plane: (ev.plane as NcPlane) ?? 0, radius: radius ?? NaN, source: radius === undefined ? '' : source, line: ev.line };
+      if (ev.slot) run.slot = ev.slot;
+      if (ev.delta) run.delta = ev.delta;
+      if (noted) run.noted = true;
       if (ev.mirror) run.mirror = true;
       if (ev.frame) run.frame = ev.frame;
       if (ev.tip) {

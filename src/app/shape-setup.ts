@@ -31,6 +31,8 @@
  * | 소재 | 위아래 물림에서 정한 상자 그대로. 옆 물림에만 적은 소재는 이미 깎은 덩어리일 수 있어 쓰지 않는다 |
  * | 옆에서 보이는 아랫면 | 견주고 나서 안다(ShapeResult.hidden) — 면이 맞물리지 않은 파일만 미리 모르는 것으로 센다 |
  */
+import { widenMoves, type CompAs } from '../sim/via';
+import { compBlind, compOf, wideNc, type Comp } from './comp-ui';
 import { applyAffine, composeAffine, invertAffine, type Affine } from '../affine';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, type NcTool } from '../model';
 import type { SimMoves } from '../sim/engine';
@@ -77,6 +79,8 @@ export interface ShapeOptions {
   memory?: number;
   /** 긴 변의 칸 수를 정해 준다(시험) */
   cells?: number;
+  /** 621차: 반경 보정을 켠 길을 무엇으로 볼지 깎기 탭에서 고른 것. 견준 파일과 더한 프로그램에도 같이 쓴다 */
+  as?: CompAs | null;
 }
 
 export interface ShapeReady {
@@ -233,7 +237,8 @@ interface Look {
   comp: Map<string, number>;
 }
 
-function look(nc: NcPayload, flags: Uint16Array, top: number, f: number, back: Affine | null): Look {
+/** blind = 얼마를 옮길지 몰라 적힌 길로 깎은 이동 */
+function look(nc: NcPayload, flags: Uint16Array, top: number, f: number, back: Affine | null, blind: Uint8Array | null): Look {
   const m = nc.moves;
   const out: Look = { lost: 0, start: 0, wcs: new Set(), comp: new Map() };
   // 자리는 mm의 셋째 자리까지
@@ -257,7 +262,7 @@ function look(nc: NcPayload, flags: Uint16Array, top: number, f: number, back: A
       if (!open) for (const v of [on, m.tool[i]!, m.dNum[i]!, m.points[i * 3]! * q, m.points[i * 3 + 1]! * q, m.points[i * 3 + 2]! * q]) feed(v);
       open = true;
       for (const v of [on, m.dNum[i]!, m.arc[i]! >= 0 ? nc.arcs.sweep[m.arc[i]!]! * 1000 : 0, m.points[i * 3 + 3]! * q, m.points[i * 3 + 4]! * q, m.points[i * 3 + 5]! * q]) feed(v);
-      if (cut) n++;
+      if (cut && blind?.[i]) n++;
     } else close();
     if (!cut) continue;
     out.wcs.add(m.wcs[i]!);
@@ -670,18 +675,22 @@ function ncSetup(docs: readonly MillDoc[], o: ShapeOptions, goal?: GoalIn): Shap
 
   const rowsA = readRows(a.nc, o.tools);
   const tables = docs.map(({ nc }, k) => (k ? tableFor(o.tools, rowsA, readRows(nc, {}), fs[k]!) : ([o.tools, new Set<string>()] as const)));
+  /** 621차: 프로그램마다 반경 보정으로 옮긴 길 */
+  const comps: (Comp | null)[] = [];
   const sides = docs.map(({ nc }, k): Side & ReturnType<typeof faceStock> => {
     const rows = k ? readRows(nc, tables[k]![0]) : rowsA;
     const maxR = rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
     const face = picked[k];
-    const s = face ? faceStock({ ...nc, faces: nc.faces! }, face, maxR) : { flags: nc.moves.flags, skip: null, back: null, stock: defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: nc.moves, z0: k ? goal?.more[k - 1]!.z0 : 0 }, maxR) };
+    const { via } = (comps[k] = compOf(nc, rows, o.as ?? null)) ?? {};
+    const wide = via ? wideNc(nc, via) : nc;
+    const s = face ? { ...faceStock({ ...nc, faces: nc.faces! }, face, maxR), ...(via ? { stock: faceStock({ ...wide, faces: wide.faces! }, face, maxR).stock } : {}) } : { flags: nc.moves.flags, skip: null, back: null, stock: defaultStock({ stock: nc.stock ?? null, cutBounds: wide.cutBounds ?? null, units: nc.units, moves: wide.moves, z0: k ? goal?.more[k - 1]!.z0 : 0 }, maxR) };
     return { ...s, f: fs[k]!, rows, blunt: bluntOf(nc, rows), label: (n) => (n < 0 ? ['공구 없음'] : asMixed(toolLabel(nc, n))), written: !!nc.stock && !(face && face.id) };
   });
 
   const out: Pick<ShapeReady, 'doubts' | 'notes'> = { doubts: [], notes: [] };
   const face = own ? faceKey(own.face) : 'up';
   if (goal && !sides.every((s) => s.stock)) return ['깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
-  const base = goal ? goalStock(goal, sides, o.stock(face), out, units, docs.map(({ nc }) => (nc.faces ? null : (nc.cutBounds ?? null)))) : stockFor(sides, o.stock(face), out, units);
+  const base = goal ? goalStock(goal, sides, o.stock(face), out, units, docs.map(({ nc }, k) => (nc.faces ? null : ((comps[k]?.via ? wideNc(nc, comps[k]!.via!) : nc).cutBounds ?? null)))) : stockFor(sides, o.stock(face), out, units);
   if (!base || typeof base === 'string') return [base || '깎기 범위를 알 수 없어 깎은 모양을 견주지 않습니다.'];
   const { tools, fixable } = pairTools(sides, out, units, names, goal?.seq);
   const many = !!goal && manySetups(goal);
@@ -689,8 +698,8 @@ function ncSetup(docs: readonly MillDoc[], o: ShapeOptions, goal?: GoalIn): Shap
 
   // 더한 물림은 그 문서의 좌표로 본다: 아래에서 깎으면 격자의 바닥이, 옆에서 깎으면 그 옆면이 그 프로그램의 소재 윗면이다
   const looks = docs.map(({ nc }, k) => {
-    const [s, on] = [sides[k]!, fit(k)];
-    return on ? look(nc, s.flags, on.under ? (on.to[9 + on.axis]! - base.box.min[on.axis]) / s.f : (base.box.max[on.axis] - on.to[9 + on.axis]!) / s.f, 1, s.back) : look(nc, s.flags, base.box.max[2], s.f, s.back);
+    const [s, on, blind] = [sides[k]!, fit(k), compBlind(comps[k]!, nc.moves.count)];
+    return on ? look(nc, s.flags, on.under ? (on.to[9 + on.axis]! - base.box.min[on.axis]) / s.f : (base.box.max[on.axis] - on.to[9 + on.axis]!) / s.f, 1, s.back, blind) : look(nc, s.flags, base.box.max[2], s.f, s.back, blind);
   });
   const doubt = (list: (Mixed | null)[], soft = false): void => {
     for (const text of perSide(list, names, goal?.seq)) out.doubts.push({ text, ...(soft ? { soft } : {}) });
@@ -734,7 +743,9 @@ function ncSetup(docs: readonly MillDoc[], o: ShapeOptions, goal?: GoalIn): Shap
     const on = fit(k);
     const seen = on && composeAffine(on.to, s.back ?? Float64Array.from(ID));
     const back = seen ? ((at) => (on.under ? composeAffine(MIRROR, at) : at))(on.axis === 2 ? seen : composeAffine(stood(on.axis), seen)) : s.f === 1 ? s.back : times(s.back, s.f);
-    return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(back ? { back } : {}) };
+    const written: SimMoves = { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(back ? { back } : {}) };
+    const { via } = comps[k] ?? {};
+    return via ? widenMoves(written, via) : written;
   });
   /** 축마다 그 축에서 깎는 물림들이 쓸고 지난 넓이 */
   const area = [0, 0, 0];

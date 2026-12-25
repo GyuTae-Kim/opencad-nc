@@ -536,6 +536,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/turn-ui.ts', 'w.postMessage(this.request(d, this.sent));', 'T8 선반을 깎으라는 요청(614차) — 이동 배열 복제(문서가 계속 씀)'],
   ['src/app/turn-ui.ts', "this.w.postMessage({ type: 'target', gen: this.gen, target: t } satisfies SimRequest);", 'T8 재생 자리(작음)'],
   ['src/app/turn-ui.ts', 'w.postMessage(req);', 'T8 같은 요청 — 작업 시트를 위해 한 번 따로'],
+  ['src/sim/runner.ts', 'private post(msg: SimResponse, transfer: Transferable[]): void {', 'T7 감싼 보내기(621차 — 반경 보정으로 옮긴 길이면 이동 번호를 되돌림. 새로 지은 배열은 복제, 나머지는 옮김)'],
   ['src/sim/runner.ts', "this.post({ type: 'turn', gen: s.gen, at, ms: s.ms }, []);", 'T8 진행(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'turn', gen: s.gen, at: 1, ms: s.ms, facts: engine.facts }, []);", 'T8 닿은 줄과 가공(줄마다 하나인 객체 — 복제)'],
   ['src/sim/runner.ts', "this.post({ type: 'turn', gen: s.gen, at: 1, ms: s.ms, ...(first ? { facts: engine.facts } : {}), loops, pos: engine.at }, loops.flatMap((l) => [l.points.buffer, l.skin.buffer]));", 'T8 단면의 점 옮김'],

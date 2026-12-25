@@ -3,6 +3,7 @@
  * 파일에 없는 값은 빈칸으로 둔다(짐작해 채우지 않는다). 시간은 프로그램에 적힌 이송과 설정한 급속 속도로 셈한 어림이라고 적는다.
  * 모양은 sheet.css — 화면에서는 숨긴 칸이고 인쇄할 때만 앱 대신 찍힌다. 브라우저 인쇄(Ctrl+P)는 전과 같이 지금 화면을 찍는다.
  */
+import { compOf, lineIn, wideNc } from './comp-ui';
 import { isFramed } from 'opencad-site-kit/embed/app';
 import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MODAL_CSS, MOVE_RAPID, NC_DIALECT_NAMES } from '../model';
 import { faceRows, type FaceRow } from '../sim/face';
@@ -193,6 +194,9 @@ function faceTable(d: NcDoc, nc: NcPayload): HTMLElement[] {
   const many = manyWcs(own);
   const tools = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, readJson<SimToolTable>(TOOLS_KEY, {}));
   const maxR = tools.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
+  // 621차: 자동 소재는 깎는 길(반경 보정으로 옮긴 길)에서 어림한다
+  const via = compOf(nc, tools, d.compAs ?? null, lineIn(d))?.via;
+  const wide = via ? wideNc(nc, via) : nc;
   const top = new Set([...own].sort((a, b) => b.cuts - a.cuts).slice(0, FACES));
   const rest: FaceTime = { row: null, tools: new Set(), cut: 0, all: 0 };
   let hid = 0;
@@ -207,7 +211,7 @@ function faceTable(d: NcDoc, nc: NcPayload): HTMLElement[] {
   if (hid) list.push(rest);
   const time = evenTenths(list.map((g) => g.all));
   const rows = list.map((g, i): Cell[] => {
-    const b = g.row && faceStock({ ...nc, faces }, g.row, maxR).stock;
+    const b = g.row && faceStock({ ...wide, faces: wide.faces! }, g.row, maxR).stock;
     return [
       h('span', {}, g.row ? faceName(g.row.face, many && g.row.face.wcs >= 0 ? wcsLabel(g.row.face.wcs, nc.dialect) : null) : g === rest ? `그 밖의 면 ${fmtInt(hid)}개` : '어느 면도 아닌 이동'),
       // 이름으로 부른 공구(100000번부터)는 이름

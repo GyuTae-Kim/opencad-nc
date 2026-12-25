@@ -3112,7 +3112,7 @@ export class NcViewerApp implements PanelHost {
     // 251차: 원점에서 먼 장면의 선분은 묶음 원점 기준 — 표시 자리는 원점을 더한 세계 점
     const q = pointAlong(seg, frac);
     const o = pathOrigin(d.scene);
-    const pos = (q && o ? q.map((x, k) => x + o[k]!) : q) ?? end ?? moveEndPoint(d.nc, move);
+    const pos = this.sim?.tipAt(d, move, frac) ?? (q && o ? q.map((x, k) => x + o[k]!) : q) ?? end ?? moveEndPoint(d.nc, move);
     const mk = late.toolMarker(d.nc, move, this.settings.toolSize, frac);
     v.setMarker(pos, mk.kind, mk);
   }

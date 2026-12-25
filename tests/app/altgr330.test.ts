@@ -145,6 +145,8 @@ const HANDLERS: Record<string, number> = {
   'src/app/panel.ts': 3,
   // 615차: 줄 고치기 — 고치는 칸(Enter · ↑↓ · Esc, Ctrl+Z · Y는 altKey를 거름)과 코드 목록(Enter · F2 · Ctrl+Z, altKey를 거름) 달기 둘 · 떼기 하나
   'src/app/edit-ui.ts': 3,
+  // 621차: 찾아 바꾸기 상자의 두 칸(Enter로 다음 칸 · 바꾸기 버튼으로 — 글자를 맞추지 않음)
+  'src/app/replace-ui.ts': 2,
   // 577차: 정보 탭 숫자 칸에서 Tab으로 나가는지 적기(576차 sim.ts와 같은 꼴 — 글자를 맞추지 않음)
   'src/app/panel-info.ts': 1,
   'src/app/shortcuts.ts': 1,

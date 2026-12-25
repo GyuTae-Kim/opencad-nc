@@ -148,19 +148,21 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
 }
 
 /** 615차: 줄 고치기의 조각을 받아 켠다(saved = 이 브라우저에 남은 것을 이어서). 받지 못하면 다른 조각과 같은 실패 알림(다시 시도) */
-function openEdit(p: InfoPanel, d: NcDoc, saved?: SavedEdit): void {
+function openEdit(p: InfoPanel, d: NcDoc, saved?: SavedEdit, run = (m: typeof import('./edit-ui')): unknown => m.startEdit(p, d, saved)): void {
   oneShot();
   void import('./edit-ui').then(
     (m) => {
       loadDone('줄 고치기');
-      return m.startEdit(p, d, saved);
+      return run(m);
     },
     (e: unknown) => {
       console.error(e);
-      loadFailed('줄 고치기', () => openEdit(p, d, saved));
+      loadFailed('줄 고치기', () => openEdit(p, d, saved, run));
     },
   );
 }
+/** 621차: 그 줄들에서 찾아 바꾸기(옮기기 전 점검의 줄 묶음 — port-ui.ts) */
+export const replaceIn = (p: InfoPanel, d: NcDoc, lines: readonly number[], find: string): void => openEdit(p, d, undefined, (m) => m.startReplace(p, d, lines, find));
 
 const PENCIL = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 16l.8-3.6L13 4.2a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1l-8.2 8.2z"/><path d="M11.6 5.6l2.8 2.8"/></svg>';
 /** 615차: 코드 탭의 찾기 칸(find) 끝에 고치기 단추를 달고, 켰으면 그 밑의 줄을 돌려준다(panel.ts renderCode) */
