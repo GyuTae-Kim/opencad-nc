@@ -69,7 +69,7 @@ const SITES: readonly Site[] = [
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
   { row: '577', file: 'src/app/panel-info.ts', call: 'setTimeout', n: 1, what: '숫자 칸을 나간 다음 차례에 친 값 걸기', judge: '셈 밖' },
-  { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 4, what: '시뮬레이션하지 않음(깎기 탭 줄에도)·581차 깎지 않은 기운 이동 수(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
+  { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 6, what: '610차 합친 모양에서 뺀 면(깎기 탭 줄에도)·합치면 남는 소재가 없어 저장할 것이 없다는 안내(상태 줄에도)·시뮬레이션하지 않음(깎기 탭 줄에도)·581차 깎지 않은 기운 이동 수(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },
   { row: '19', file: 'src/app/measure-lock.ts', call: 'toast', n: 1, what: '측정 띠가 안 보일 때 잠글 방향이 없다는 경고 — 나: 멈춤', judge: '지킴' },
   // 277차: 사용자가 고친 값(기계·읽기 설정·깎기 공구 표·보기)을 저장소에 못 썼다는 알림(세션에 한 번) — 오류 8초, 알림 상자라 멈춤 도우미로 닫는다
   { row: '277', file: 'src/app/settings.ts', call: 'toast', n: 1, what: '바꾼 값을 이 브라우저에 기억하지 못했다는 오류(세션에 한 번 — 나: 멈춤)', judge: '지킴' },
@@ -78,7 +78,7 @@ const SITES: readonly Site[] = [
   // 509차: 60 MB보다 큰 파일은 최근 문서에 두지 않는다는 안내(넣기마다 한 번 — 5초, 알림 상자라 멈춤 도우미로 닫는다)
   { row: '509', file: 'src/app/app.ts', call: 'toast', n: 1, what: '60 MB보다 큰 파일은 최근 문서에 두지 않는다는 안내(5초 — 나: 멈춤)', judge: '지킴' },
   // 547차: 원호 중심이 측정 붙잡기 늘 후보 한도(20만)를 넘었다는 안내(문서마다 한 번 — 6초, 알림 상자라 멈춤 도우미로 닫는다)
-  { row: '547', file: 'src/app/app.ts', call: 'toast', n: 1, what: '원호 중심이 붙잡기 한도를 넘어 뒤 원호의 중심에 붙지 않을 수 있다는 안내(6초 — 나: 멈춤)', judge: '지킴' },
+  { row: '547', file: 'src/app/snap-sync.ts', call: 'toast', n: 1, what: '원호 중심이 붙잡기 한도를 넘어 뒤 원호의 중심에 붙지 않을 수 있다는 안내(6초 — 나: 멈춤)', judge: '지킴' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'showFlash', n: 2, what: '띠 위 알림 띄우기(선언·잠글 방향 없음 noLock)', judge: '고침' },
   { row: '20~22', file: 'src/app/measure-lock.ts', call: 'holdOpen', n: 2, what: '띠 위 알림 거두기를 멈춤 도우미로 걸고(showFlash) 거둔다(dropFlash)', judge: '고침' },
   { row: '20~22', file: 'src/app/app.ts', call: 'showFlash', n: 1, what: '끌어온 점 버튼이 쓰는 띠 위 알림(measure-track host.flash)', judge: '고침' },

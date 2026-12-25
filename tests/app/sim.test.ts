@@ -143,6 +143,8 @@ class FakeWorker {
   static last: FakeWorker | null = null;
   /** 받은 처음 요청(벽 문턱 등) */
   static inits: Extract<SimRequest, { type: 'init' }>[] = [];
+  /** 610차: 모든 면을 합치라는 요청 */
+  static joins: Extract<SimRequest, { type: 'whole' }>[] = [];
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: unknown = null;
   private dead = false;
@@ -156,6 +158,7 @@ class FakeWorker {
   }
   postMessage(msg: SimRequest): void {
     if (msg.type === 'init') FakeWorker.inits.push(msg);
+    if (msg.type === 'whole') FakeWorker.joins.push(msg);
     if (!this.dead) this.runner.handle(msg);
   }
   terminate(): void {
@@ -1837,16 +1840,16 @@ describe('깎기 탭', () => {
         .filter((m) => m.id.startsWith('sim-'))
         .map((m) => (m as { matrix?: Float64Array }).matrix ?? null)
         .map((m) => m && Array.from(m, (v) => Math.round(v * 1e6) / 1e6 + 0));
-    expect([...pick().options].map((o) => o.textContent)).toEqual(['똑바로 선 면 · 절삭 이동 3개 · 5번 줄', '공구 기움 30° (0, -0.5, 0.866) · 절삭 이동 4개 · 13번 줄', '회전축 B90° · 절삭 이동 3개 · 24번 줄']);
+    expect([...pick().options].map((o) => o.textContent)).toEqual(['모든 면을 합친 모양 · 면 2개', '똑바로 선 면 · 절삭 이동 3개 · 5번 줄', '공구 기움 30° (0, -0.5, 0.866) · 절삭 이동 4개 · 13번 줄', '회전축 B90° · 절삭 이동 3개 · 24번 줄']);
     expect(body.querySelector('.sim-block')!.textContent).toBe('고른 면 하나만 깎은 모양입니다. 5번 줄 다른 면의 절삭 이동 7개는 깎지 않았습니다.');
     expect(body.textContent).toContain('어느 면에도 넣지 못한 절삭 이동 1개도 깎지 않았습니다.');
     expect([api.state.sim!.faces!.at, api.state.sim!.skipped, new Set(matrices())]).toEqual(['up', 8, new Set([null])]);
     const own = stock().slice(4);
 
-    // 30° 평면: 소재 상자는 그 면의 좌표, 그물은 손셈한 자리(원점 100, 0, 0 · X 둘레 30°)
+    // 30° 평면(목록의 첫째는 610차의 합친 모양): 소재 상자는 그 면의 좌표, 그물은 손셈한 자리(원점 100, 0, 0 · X 둘레 30°)
     const go = async (k: number): Promise<void> => {
       const inits = FakeWorker.inits.length;
-      pick().value = pick().options[k]!.value;
+      pick().value = pick().options[k + 1]!.value;
       pick().dispatchEvent(new Event('change'));
       expect(FakeWorker.inits.length).toBe(inits + 1);
       await until(() => settled() && matrices().every((x) => (k === 1) === !!x));
@@ -1859,7 +1862,7 @@ describe('깎기 탭', () => {
     const box = stock();
     expect([box[4], Number(box[0]) < 0 && Number(box[1]) > 40 && Number(box[1]) < 60]).toEqual([own[0], true]);
     expect(FakeWorker.inits.at(-1)!.moves.back).toHaveLength(12);
-    expect([api.state.sim!.skipped, pick().selectedIndex, body.textContent!.includes('소재 상자의 X·Y·Z는 고른 면의 좌표입니다')]).toEqual([7, 1, true]);
+    expect([api.state.sim!.skipped, pick().selectedIndex, body.textContent!.includes('소재 상자의 X·Y·Z는 고른 면의 좌표입니다')]).toEqual([7, 2, true]);
     expect(body.querySelector('.sim-block')!.textContent).toBe('고른 면 하나만 깎은 모양입니다. 13번 줄 다른 면의 절삭 이동 6개는 깎지 않았습니다.');
 
     // 이 면에 직접 넣은 상자는 이 면의 것이다
@@ -1891,6 +1894,68 @@ describe('깎기 탭', () => {
     await open(app, 'b.nc', text);
     await until(settled);
     expect([api.state.sim!.faces!.at, FakeWorker.inits.at(-1)!.moves.back]).toEqual(['up', undefined]);
+  });
+
+  /**
+   * 610차: 다 깎은 부품의 모양. 정육면체의 윗면과 +X면(원점 X20, Z-20)에 같은 홈을 파고, 회전축만 돌린 면이 하나 더 있다 — 그 면은 부품의 어디인지 글에 없어 빼고 말한다.
+   * 저장한 부피의 답은 손셈이다: 직접 넣은 40 × 40 × 40에서 폭 9 · 깊이 8인 홈 둘을 뺀 것
+   */
+  it('610차: 「모든 면을 합친 모양」을 고르면 자리를 아는 면을 한 소재에서 모두 깎아 보이고 STL로 저장한다. 뺀 면과 어림의 크기를 말하고, 면 하나로 돌아올 수 있다', async () => {
+    const { app, root } = makeApp();
+    const slot = 'G0 X0 Y-40 Z50\nZ2\nG1 Z-8 F100\nY40\nG0 Z50\n';
+    const text = `G21 G90\nT1 M6 (D9)\n${slot}G68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\nG0 X-40 Y0 Z50\nZ2\nG1 Z-8 F100\nX40\nG0 Z50\nG69\nG0 A0 B0 C0\nG0 Z50\nG0 B90\n${slot}M30\n`;
+    await open(app, 'w.nc', text);
+    const api = window.opencadApp!;
+    api.togglePanel(true);
+    api.setPanelTab('sim');
+    await api.setSim(true);
+    await until(settled);
+    const body = root.querySelector('.panel-body')!;
+    const pick = (): HTMLSelectElement => body.querySelector('select[aria-label="깎을 면"]')!;
+    const choose = (value: string): void => {
+      pick().value = value;
+      pick().dispatchEvent(new Event('change'));
+    };
+    const words = (): string[] => [...body.querySelectorAll('.sim-block')].map((p) => p.textContent!);
+    expect(body.textContent).toContain('다 깎은 부품의 모양은 「깎을 면」에서 「모든 면을 합친 모양」을 고르면 보입니다.');
+    FakeWorker.joins.length = 0;
+    choose('whole');
+    await until(() => settled() && simMeshes()[0] === 'sim-whole-0');
+    // 옆에서 깎는 쪽(+X)의 겉은 그 면의 원점, 나머지는 반지름 4.5 + 여유(긴 쪽 80의 4%)
+    expect([FakeWorker.joins.map((j) => [j.ids, j.box.max]), simMeshes(), api.state.sim!.faces!.at]).toEqual([[[[0, 1], [20, 47.7, 0]]], ['sim-whole-0', 'sim-whole-1', 'sim-whole-2'], 'whole']);
+    expect(words()).toEqual(['면 2개에서 깎은 것을 한 소재에서 모두 걷어 낸 모양입니다.', expect.stringContaining('회전축만 돌린 면 1개(절삭 이동 2개)는 뺐습니다.')]);
+    expect([...body.querySelectorAll('.sim-block + ul li')].map((l) => l.textContent!.trim())).toEqual(['똑바로 선 면 · 절삭 이동 2개', '공구 기움 90° (1, 0, 0) · 절삭 이동 2개']);
+    expect([body.querySelector('.sim-status')!.textContent!.split(' · ')[0], /어림의 크기: 칸이 [\d.]+ mm라/.test(body.textContent!), body.textContent!.includes('급속 이동이 소재를 지남')]).toEqual(['면 2개에서 깎은 모양을 합쳤습니다', true, false]);
+
+    // 소재 상자를 직접 넣으면 다시 합친다. 저장한 STL의 부피는 40 × 40 × 40에서 9 × 8 × 40 홈 둘을 뺀 것
+    await api.setSim(true, { stock: { min: [-20, -20, -40], max: [20, 20, 0] }, res: 256 });
+    await until(() => settled() && FakeWorker.joins.length > 1 && api.state.sim!.shown);
+    vi.mocked(toast).mockClear();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const made = [URL.createObjectURL, URL.revokeObjectURL];
+    let blob: Blob | null = null;
+    Object.assign(URL, { createObjectURL: (b: Blob) => ((blob = b), 'blob:x/1'), revokeObjectURL: () => {} });
+    const toasts = (): string[] => vi.mocked(toast).mock.calls.map(([t]) => String(toastText(t)));
+    try {
+      [...body.querySelectorAll('button')].find((b) => b.textContent === '깎은 모양 STL로 저장')!.click();
+      await until(() => toasts().some((t) => t.startsWith('깎은 모양을 STL로')));
+    } finally {
+      click.mockRestore();
+      Object.assign(URL, { createObjectURL: made[0], revokeObjectURL: made[1] });
+    }
+    const said = toasts().find((t) => t.startsWith('깎은 모양을 STL로'))!;
+    const volume = Number(/부피 ([\d,.]+)/.exec(said)![1]!.replaceAll(',', ''));
+    expect([Math.abs(volume / (40 ** 3 - 2 * 9 * 8 * 40) - 1) < 0.003, toasts().some((t) => t.startsWith('회전축만 돌린 면 1개'))], said).toEqual([true, true]);
+    expect(blob!.size).toBeGreaterThan(84);
+
+    // 색을 바꾸면 다시 합치지 않는다. 면 하나로 돌아오면 그 면만 깎는다
+    const joins = FakeWorker.joins.length;
+    await api.setSim(true, { color: 'stock' });
+    await until(() => new Set((FakeViewer().scene as unknown as { meshes: { id: string; color: number[] }[] }).meshes.filter((m) => /^sim-whole-[12]$/.test(m.id)).map((m) => m.color.join())).size === 1);
+    choose('up');
+    await until(() => settled() && simMeshes().every((id) => !id.startsWith('sim-whole')));
+    expect([FakeWorker.joins.length, api.state.sim!.faces!.at, words()[0]!.startsWith('고른 면 하나만 깎은 모양입니다.')]).toEqual([joins, 'up', true]);
+    await api.setSim(true, { color: 'depth', res: 'auto' });
   });
 
   /**
@@ -2585,6 +2650,9 @@ describe('장면 합치기·번역', () => {
       '고른 면 하나만 깎은 모양입니다: 똑바로 선 면',
       '고른 면 하나만 깎은 모양입니다: 회전축 B90° · G55',
       '고른 면 하나만 깎은 모양입니다: 공구 기움 30° (0, -0.5, 0.866) · G55',
+      '모든 면을 합친 모양 · 면 12개',
+      '면 3개에서 깎은 모양을 합쳤습니다 · 0.52초',
+      '어림의 크기: 칸이 0.2 mm라 벽은 칸 하나 안에서 비스듬하고, 두 면이 만나는 모서리는 0.4 mm까지 무디거나 어긋날 수 있습니다. 그보다 얇은 턱은 남은 살이 아닐 수 있습니다.',
     ];
     for (const lang of ['en', 'ja', 'zh-CN', 'de']) {
       for (const t of texts) {

@@ -7,7 +7,7 @@
  * 210차: 첫 화면 JS(시작 화면은 패널 틀만 만든다)에는 틀·탭 줄·재생 막대·코드 탭·아래 띠만 두고, 공구·가공·변수·정보 탭 몸통은
  * 문서를 열 때 받는 정보 탭 조각(panel-info.ts renderTab)이 그린다.
  */
-import { asciiHas, sourceLine } from '../text';
+import { sourceLine } from '../text';
 import { PLAY_SPEEDS, formatDuration, type PlaySpeed } from '../view/playback';
 // 575차: 코드 목록은 문서가 있을 때만 만들어 판단 띠 조각(doc-late.ts가 다시 내보냄)에서 docLate()로 — 첫 화면 JS에서 vlist.ts를 뺌(모바일 성능 예산 jsBytes)
 import type { SimBox } from '../sim/setup';
@@ -114,12 +114,6 @@ function safeSet(key: string, v: string): void {
   }
 }
 
-/**
- * 518차: 코드 찾기가 견주는 글 — 보이지 않는 글자(Unicode Default_Ignorable_Code_Point — U+200B·U+00AD·U+2060·U+FEFF·방향 글자 등)를 빼고 조합(NFC)을 맞춘다.
- * 복사해 붙인 주석에 그런 글자가 끼거나 macOS에서 온 풀어쓴 한글(NFD)이면 보이는 글로 찾아도 「없음」이었다(W3C Character Model: String Matching — SKP 501·STEP 506차와 같게).
- * 줄 글·고른 줄·저장은 원문 그대로다
- */
-const seen = (s: string): string => s.normalize('NFC').replace(/\p{Default_Ignorable_Code_Point}/gu, '');
 
 export class NcPanel {
   readonly el: HTMLElement;
@@ -699,14 +693,9 @@ export class NcPanel {
     return false;
   }
 
-  /**
-   * 찾기 칸 글. 249차: NFKC로 「:줄 번호」·N 번호 꼴이면 그 글 — 일본어 입력기 전각 모드의 ：１２０·Ｎ１００·전각 공백(전에는 \d·:에 맞지 않아 글 찾기로 가 「없음」).
-   * 글 찾기는 친 글자로(주석의 한글 호환 자모 등을 NFKC가 바꾸지 않게 — 518차: 보이지 않는 글자만 빼고 조합만 맞춤, seen)
-   */
+  /** 찾기 칸 글(doc-late.ts findQuery) */
   private findQ(): string {
-    const q = seen(this.findInput.value).trim();
-    const n = q.normalize('NFKC');
-    return /^(:\s*|N0*)\d+$/i.test(n) ? n : q;
+    return docLate().findQuery(this.findInput.value);
   }
 
   /** 지금 글로 찾은 줄을 센다(":줄"이면 없음) */
@@ -715,26 +704,7 @@ export class NcPanel {
     clearTimeout(this.findTimer);
     const d = this.doc;
     const q = this.findQ();
-    const out: number[] = [];
-    if (d && q && !/^:\s*\d+$/.test(q)) {
-      const n = this.lineCount(d);
-      const nm = /^N0*(\d+)$/i.exec(q);
-      const re = nm ? new RegExp(`^\\s*(?:/\\d?\\s*)?N0*${nm[1]}(?!\\d)`, 'i') : null;
-      const needle = q.toUpperCase();
-      // 288차(큰 파일 — 줄마다 글로 풀어 50만 줄 약 0.36초 메인을 막았다): G-code·Heidenhain의 ASCII 줄은 바이트로 본다(text.ts asciiHas — 같은 답, 비ASCII 줄만 글로).
-      // N 번호는 그 번호 숫자가 없는 ASCII 줄만 건너뛰고 나머지는 정규식 그대로
-      const src = d.nc && /^[ -~]+$/.test(needle) ? d.nc.source : null;
-      // 338차(2026-11-02 사용자 「자르지 말 것」): 찾은 줄을 200,000에서 멈춰 셈 글이 「200,000개」(틀린 수)이고 Enter·Ctrl/⌘+G가 그 뒤 찾은 줄로 가지 못했다 — 끝까지 센다
-      for (let i = 0; i < n; i++) {
-        const a = src && asciiHas(src, i, nm ? nm[1]! : needle);
-        if (a === false) continue;
-        if (a && !re) out.push(i);
-        else {
-          const t = seen(this.lineText(d, i));
-          if (re ? re.test(t) : t.toUpperCase().includes(needle)) out.push(i);
-        }
-      }
-    }
+    const out = d && q ? docLate().findLines(q, this.lineCount(d), d.nc?.source, (i) => this.lineText(d, i)) : [];
     this.findHits = Int32Array.from(out);
     this.setFind(() => (q && !/^:/.test(q) ? (out.length ? `${fmtInt(out.length)}개` : '없음') : ''));
     this.code?.refresh();

@@ -1,8 +1,8 @@
 /**
  * 면(공구 방향) 하나만 깎기(582차): 해석기가 적은 면 기록(model.ts NcFaces)에서 고를 면을 뽑고, 그 면의 이동만 남긴 표시와 화면 → 면 변환을 만든다.
  *
- * 높이 지도는 칸마다 윗면 높이 하나라 공구 축이 하나인 이동만 담을 수 있다. 면마다 따로 깎은 모양을 한 덩어리로 합치면 앞 면에서 없앤 살이 뒤 면에는 남아 있어 틀리므로
- * 고른 면 하나만 깎고, 나머지는 세어 알린다.
+ * 높이 지도는 칸마다 윗면 높이 하나라 공구 축이 하나인 이동만 담을 수 있다. 그래서 고른 면 하나만 깎고, 나머지는 세어 알린다.
+ * 610차: 다 깎은 모양은 면마다 남은 것의 겹친 데라, 끝까지 깎은 높이 지도들을 겹쳐 따로 보인다(whole.ts).
  */
 import { FLAG_MACHINE_EST, MOVE_RAPID, type NcFace, type NcFaces } from '../model';
 import { invertAffine, type Affine } from '../affine';
@@ -60,6 +60,15 @@ export function faceMoves(m: SimMoveData & { line: ArrayLike<number> }, faces: N
     }
   });
   return { flags, skip };
+}
+
+/** 610차: 고른 면들의 이동만 남긴 표시(faceMoves와 같은 표시) */
+export function faceFlags(flags: Uint16Array, faces: NcFaces, count: number, keep: (id: number) => boolean): Uint16Array {
+  const out = flags.slice();
+  eachRun(faces, count, (from, to, f) => {
+    if (!keep(f)) for (let i = from; i < to; i++) out[i] = out[i]! | FLAG_MACHINE_EST;
+  });
+  return out;
 }
 
 /** 화면 → 면 변환(적힌 좌표가 그대로 면의 좌표면 null) */

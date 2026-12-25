@@ -74,7 +74,8 @@ export class Grow<T extends Float64Array | Uint32Array> {
 const HEAD = 84;
 const FACET = 50;
 export const NOT_TARGET = 'STL·3MF·OBJ 파일이 아니거나 삼각형이 없습니다';
-const OWN = /^OpenCAD NC viewer - stock\b.*\((mm|inch)\)/;
+/** 이 앱이 저장한 한 면짜리 STL의 머리글(export-data.ts — 인치는 화면의 단위 글 그대로 in). 610차: 전에는 inch를 찾아 인치 소재를 이 앱의 것으로 알아보지 못했다 */
+const OWN = /^OpenCAD NC viewer - stock\b.*\((mm|in)(?:ch)?\)/;
 
 export function readStl(data: ArrayBuffer): Stl {
   const v = new DataView(data);
@@ -98,7 +99,7 @@ export function readStl(data: ArrayBuffer): Stl {
     text: false,
     cut,
     bad: 0,
-    own: own ? (own[1] as 'mm' | 'inch') : null,
+    own: own ? (own[1] === 'mm' ? 'mm' : 'inch') : null,
   };
 }
 

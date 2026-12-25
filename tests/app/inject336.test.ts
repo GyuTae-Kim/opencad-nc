@@ -526,7 +526,8 @@ const HREFS: readonly (readonly [string, string])[] = [
 ];
 /** ④ 정규식 생성 — 넣는 값은 수·숫자 글·고정 글자뿐(파일 글 0). 찾기 칸 글은 정규식이 아니라 글 견줌(toUpperCase·includes) */
 const REGEXES: Record<string, readonly string[]> = {
-  'src/app/panel.ts': ['N0*${nm[1]}'],
+  // 610차: panel.ts에서 옮김
+  'src/app/doc-late.ts': ['N0*${nm[1]}'],
   // 585차: 차례로 이은 글의 끝줄 표지(model.ts의 상수)
   'src/chain.ts': ['${JOB_CHAIN_MARK}'],
   // 566차: LinuxCNC 선반 판별의 낱말 글자(고정 — P Z I J K X Y F U W Q)

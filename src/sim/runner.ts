@@ -7,8 +7,9 @@ import { SimEngine, comparePosition, type SimPosition } from './engine';
 import { HeightGrid } from './grid';
 import { CutLoad } from './load';
 import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type SimColorMode } from './mesh';
-import type { SimHits, SimRequest, SimResponse, SimUpdate } from './protocol';
+import type { SimHits, SimRequest, SimResponse, SimUpdate, SimWholeRequest } from './protocol';
 import { prepareTool, type PreparedTool } from './tool';
+import { wholeMesh } from './whole';
 
 /** 급속 사건을 객체로 보내는 수(그 뒤는 SimUpdate.moreEvents) */
 const EVENT_OBJECTS = 2000;
@@ -51,6 +52,10 @@ export class SimRunner {
 
   handle(req: SimRequest): void {
     if (!req) return;
+    if (req.type === 'whole') {
+      this.merge(req);
+      return;
+    }
     if (req.type === 'init') {
       try {
         const grid = new HeightGrid(req.grid);
@@ -85,6 +90,36 @@ export class SimRunner {
       s.told = false;
     }
     this.schedule();
+  }
+
+  /** 610차: 모든 면을 합친다. 나눠 셈하며 0.25초마다 어디까지 왔는지 알린다(그만두기는 화면이 워커를 끝낸다) */
+  private merge(req: SimWholeRequest): void {
+    this.st = null;
+    const { gen } = req;
+    const from = performance.now();
+    let told = from;
+    const it = wholeMesh(req);
+    const step = (): void => {
+      try {
+        const t0 = performance.now();
+        for (;;) {
+          const r = it.next();
+          const now = performance.now();
+          if (r.done) {
+            this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, r.value.parts.flatMap((p) => [p.positions.buffer, p.normals.buffer, p.indices.buffer]));
+            return;
+          }
+          if (now - told > 250) {
+            told = now;
+            this.post({ type: 'whole', gen, at: r.value, ms: now - from }, []);
+          }
+          if (now - t0 > this.sliceMs) return this.later(step);
+        }
+      } catch (e) {
+        this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);
+      }
+    };
+    this.later(step);
   }
 
   private schedule(): void {

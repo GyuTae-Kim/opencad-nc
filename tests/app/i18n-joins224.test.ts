@@ -109,12 +109,13 @@ const PIECES: Row[] = [
   ['src/app/target-ui.ts', "[i ? ' · ' : '', mixSpan(m)]", 1, '둠 — 596차 나눌 자리의 줄(줄 이름 · 그 줄의 글 · 공구 — 마디마다 따로 옮겨, 줄 이름의 틀이 프로그램 글까지 잡지 않게)'],
   ['src/app/target-ui.ts', "mixText([fileText(d.name), ' · ', '나눌 자리'])", 1, '둠 — 601차 더한 파일의 나눌 자리 목록의 이름 「파일 · 나눌 자리」'],
   ['src/app/target-ui.ts', "mixText([`부품 ${fmtInt(k + 1)}`, ' · ', fileText(q.name)])", 1, '둠 — 「부품 N · 이름」(「가공 N · 이름」 꼴)'],
+  ['src/app/whole.ts', "h('span', {}, name(r)), ' · ', h('span', {}, `절삭 이동", 1, '둠 — 합친 면의 목록 「면 이름 · 절삭 이동 N개」(조각마다 통째 열쇠, 610차)'],
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
   // 574차: 표 CSV의 줄 칸(파일 글 · 수 — 코드 탭과 같은 꼴)·STL 머리 80바이트(파일 속 영어 글 — 화면 글 아님)
   ['src/app/export-data.ts', '`${at.file} · ${at.local}`', 1, '둠 — CSV 줄 칸 「파일 · 줄」'],
-  ['src/app/export-data.ts', "`OpenCAD NC viewer - stock${face ? ', one face only' : ''} (${unitLabel(", 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
+  ['src/app/export-data.ts', '`OpenCAD NC viewer - ${what} (${unitLabel(', 1, '뺌 — STL 머리(영어, 화면 글 아님)'],
   // 575차: 견주기 탭의 오류(「파일: 까닭」 — 열기 오류와 같은 mix 틀)·형식 줄(정보 탭 「G-code 형식 · 단위」 칸과 같은 꼴 — 나눔 글 조각마다 통째 열쇠)
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(', 1, '둠 — 「파일: 까닭」(열기 오류 꼴)'],
   // 592차: 아래에서 깎는 프로그램을 읽지 못함
@@ -251,7 +252,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 605차: 조각 글 42 → 43·두 보간 사이 51 → 52(load-ui.ts 많이 깎는 곳의 줄 · 그림에서 짚은 때)
     // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
     // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄). 609차: 54 → 57(회전축이 묶는 첫 줄 · 가장 느린 줄 · 가장 빠른 회전의 줄)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 57]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([47, 57]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

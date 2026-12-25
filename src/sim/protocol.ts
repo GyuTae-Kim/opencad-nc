@@ -8,6 +8,7 @@ import type { GridSpec } from './grid';
 import type { LoadInput, SimLoad } from './load';
 import type { PlainArrays, SimColorMode, TileArrays } from './mesh';
 import type { SimTool } from './tool';
+import type { WholeInput, WholeResult } from './whole';
 
 export interface SimInitRequest {
   type: 'init';
@@ -31,7 +32,13 @@ export interface SimInitRequest {
   wallSlope?: number;
 }
 
-export type SimRequest = SimInitRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
+/** 610차: 모든 면을 합친 모양(whole.ts). 끝까지 깎은 것 하나뿐이라 목표 자리를 보내지 않는다 */
+export interface SimWholeRequest extends WholeInput {
+  type: 'whole';
+  gen: number;
+}
+
+export type SimRequest = SimInitRequest | SimWholeRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
 
 export interface SimStats {
   /** 계산에 쓴 시간 합(ms, 그물 만들기 빼고) */
@@ -74,4 +81,14 @@ export interface SimUpdate {
   stats: SimStats;
 }
 
-export type SimResponse = SimUpdate | { type: 'error'; gen: number; message: string };
+/** 610차: 합치는 중(at = 0 … 1)이거나 다 됐다(result) */
+export interface SimWholeUpdate {
+  type: 'whole';
+  gen: number;
+  at: number;
+  /** 셈한 시간(ms) */
+  ms: number;
+  result?: WholeResult;
+}
+
+export type SimResponse = SimUpdate | SimWholeUpdate | { type: 'error'; gen: number; message: string };

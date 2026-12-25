@@ -122,7 +122,8 @@ const REF_SITES = [
 // 600차: 목표 모양의 옆면에 칠하기 상자 shape-paint-goal은 shape-paint와 한 줄에서 만들고(가리키는 곳 없음), 목표 모양의 3D 그물 하나(shape-goal — DOM이 아님)를 더함
 // 596차: 두 물림을 나눌 자리의 목록 split-spots와 단추 split-go(그 밖에 줄 번호 split-line · 몇 번째 split-nth는 한 함수에 넘기는 이름. 견주기 탭에 묶음 하나, 가리키는 곳 없음)
 // 601차: 물림이 바뀐 것으로 보이는 자리의 칸 shape-turns와 단추 shape-turns-go(깎은 모양 묶음에 하나, 가리키는 곳 없음). 더한 파일의 나눌 자리는 파일마다 번호가 붙은 이름이라 겹치지 않는다(split2-spots)
-const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 7', 'shortcuts.ts 1', 'sim.ts 3', 'target-ui.ts 11', 'url-dialog.ts 5'];
+// 610차: 모든 면을 합친 모양의 3D 그물 sim-whole-N(whole.ts — DOM이 아님)
+const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'dom.ts 1', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 7', 'shortcuts.ts 1', 'sim.ts 3', 'target-ui.ts 11', 'url-dialog.ts 5', 'whole.ts 1'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 
@@ -351,11 +352,11 @@ afterAll(() => {
 });
 
 describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①~⑥', () => {
-  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 49가 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
+  it('id 참조 표(정적 grep 셈): 가리키는 자리 27·만드는 자리 50이 표와 같다 — 새 자리는 실제 앱 셈과 함께 표에', () => {
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([27, 49]);
+    expect([sum(refs), sum(ids)]).toEqual([27, 50]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {

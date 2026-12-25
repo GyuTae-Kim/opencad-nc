@@ -404,6 +404,7 @@
   "tests/overlap441.test.ts": 46,
   "tests/pace607.test.ts": 100,
   "tests/pace608.test.ts": 350,
+  "tests/pace610.test.ts": 400,
   "tests/panel-compare.test.ts": 75,
   "tests/panel-mixed-wall431.test.ts": 19,
   "tests/panel-moved593.test.ts": 600,
@@ -528,6 +529,7 @@
   "tests/wcschange410.test.ts": 32,
   "tests/wearonly464.test.ts": 36,
   "tests/weights337.test.ts": 6,
+  "tests/whole610.test.ts": 2400,
   "tests/workflow-shell322.test.ts": 204,
   "tests/xformword401.test.ts": 77
 }

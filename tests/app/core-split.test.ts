@@ -219,7 +219,7 @@ describe('코어 나눠 받기', () => {
     }
     expect(dyn).toEqual([]);
     // 옮긴 이름이 첫 화면 그래프의 앱 모듈에서 다시 정의되면 첫 화면 JS가 258차 빌드만큼 다시 커진다(README 개발 258차 문단)
-    const names = ['moveState', 'wcsLabel', 'toolShape', 'toolMarker', 'selectionSummary', 'moveSegments', 'replaceResult', 'selectedLineText', 'footLines'];
+    const names = ['moveState', 'wcsLabel', 'toolShape', 'toolMarker', 'selectionSummary', 'moveSegments', 'replaceResult', 'selectedLineText', 'footLines', 'findQuery', 'findLines'];
     const late = stripComments(readFileSync(join(ROOT, 'src/app/doc-late.ts'), 'utf8'));
     for (const name of names) {
       expect(late, name).toMatch(new RegExp(`^export function ${name}\\(`, 'm'));
@@ -262,7 +262,7 @@ describe('측정 도구 나눠 받기', () => {
     const a = loadMeasureTools();
     expect(loadMeasureTools()).toBe(a);
     const m = await a;
-    for (const k of ['MeasureLock', 'TouchAim', 'TrackPick', 'ArcTangents', 'arcCenters', 'moveSnapPoints', 'panelCenters', 'panelSnapPoints'] as const) expect(typeof m[k], k).toBe('function');
+    for (const k of ['MeasureLock', 'TouchAim', 'TrackPick', 'ArcTangents', 'arcCenters', 'moveSnapPoints', 'panelCenters', 'panelSnapPoints', 'syncSnap'] as const) expect(typeof m[k], k).toBe('function');
     const measure = await import('../../src/app/measure');
     const snap = await import('../../src/app/snap');
     expect(snap.snapPair).toBe(measure.snapPair);

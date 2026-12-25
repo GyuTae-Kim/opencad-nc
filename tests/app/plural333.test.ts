@@ -115,6 +115,10 @@ const NOUNY: Record<'en' | 'de', (n: string) => RegExp> = {
 const isLimit = (key: string, n: string): boolean => new RegExp(`\\{${n}\\}(?:개|번|겹|단|블록)(?:(?:를|을)? ?(?:넘|보다 깊게)|가 한도)`).test(key);
 /** 늘 2 이상(src 조건) — 열쇠 → [파일, 조건 조각] */
 const MIN2: Record<string, readonly [string, string]> = {
+  // 610차: 합칠 면은 늘 둘 이상
+  '모든 면을 합친 모양 · 면 {0}개': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
+  '면 {0}개에서 깎은 것을 한 소재에서 모두 걷어 낸 모양입니다.': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
+  '면 {0}개에서 깎은 모양을 합쳤습니다 · {1}초': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
   // 342차: 수는 fmtInt(셈 수 꼴) — 조건 조각(count > 1)은 그대로
   '{0} · 모두 {1}번': ['src/app/doc.ts', "it.count > 1 ? ` · 모두 ${fmtInt(it.count)}번` : ''"],
   '{0}{1} (모두 {2}번)': ['src/model.ts', 'w.count > 1 ? `${at}${msg} (모두 ${w.count}번)` : at + msg'],
