@@ -80,8 +80,12 @@ export function useSimTimers({ auto = false }: { auto?: boolean } = {}): SimTime
     proto.ensureSim = function (this: NcViewerApp) {
       apps.add(this);
       const made = ensure.call(this);
-      // 받은 쪽이 켜기 전에: 먼저 건 then이 먼저 돈다
-      if (!auto) void made.then(() => shrink(simOf(this) as unknown as SimCells | null));
+      // 받은 쪽이 켜기 전에: 먼저 건 then이 먼저 돈다. 조각을 받지 못한 것은 앱이 다룬다(여기서 처리하지 않은 거절을 하나 더 만들지 않는다)
+      if (!auto)
+        made.then(
+          () => shrink(simOf(this) as unknown as SimCells | null),
+          () => {},
+        );
       return made;
     };
   }
