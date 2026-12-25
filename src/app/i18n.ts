@@ -1,7 +1,7 @@
 import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 import { VIEW_LABELS } from 'opencad-viewer3d/camera';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
-import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
+import { catalogs, currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
 // 212차: 사전 조각을 받지 못한 알림(dom.ts — 둘 다 첫 화면 모듈, 서로의 값을 모듈 맨 위에서 쓰지 않아 돌아 가져와도 된다)
 import { loadDone, loadFailed } from './dom';
 import { bidiEdges, isolateText, type FileText, type Mixed } from './filetext';
@@ -102,8 +102,13 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
   const texts = new WeakMap<Node, RecordValue>();
   const attributes = new WeakMap<Element, Map<string, RecordValue>>();
   const control = createLanguageMenu(languages, language, changeLanguage);
+  /**
+   * 한국어(원문) 화면이고 받은 사전이 없는 동안: 옮길 글도 되찾을 원문도 없다(sourceMessage와 translate가 받은 글을 그대로 준다). 링크의 주소만 본다 — 전에는 바뀐 요소마다
+   * 속성 여섯과 글 마디를 모두 훑어, 큰 목록을 다시 그릴 때마다 그 시간이 들었다. 처음 다른 언어로 바꾸는 훑기(changeLanguage)에서는 화면의 글이 모두 원문이다
+   */
+  let plain = language === 'ko' && !Object.keys(catalogs).length;
   function value(current: string, record?: RecordValue): RecordValue {
-    const source = record && current === record.rendered ? record.source : sourceMessage(current);
+    const source = record && current === record.rendered ? record.source : plain ? current : sourceMessage(current);
     const rendered = translate(source, language);
     // Keep spacing around split text nodes and inline elements.
     return { source, rendered: rendered === source ? source : (source.match(/^\s*/)?.[0] ?? '') + rendered + (source.match(/\s*$/)?.[0] ?? '') };
@@ -143,6 +148,12 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
     }
     element(node);
     for (const child of Array.from(node.childNodes)) update(child);
+  }
+  /** 원문 화면에서 바뀐 것(plain). deep이 아니면 그 요소만(속성이나 글이 바뀐 것) */
+  function links(node: Node, deep = true): void {
+    if (!(node instanceof Element)) return;
+    if (node.localName === 'a') update(node);
+    else if (deep) for (const a of node.querySelectorAll('a')) update(a);
   }
   function mountSelector(): void {
     // The shared widget preserves native language names with translate="no".
@@ -220,18 +231,19 @@ export async function installLocalization(root: HTMLElement): Promise<() => void
     setNumberLanguage((active = next));
     control.setLanguage(language);
     history.replaceState(history.state,'',url.pathname+url.search+url.hash);
-    metadata(); canvasLabels(); update(presentationRoot);
+    metadata(); canvasLabels(); update(presentationRoot); plain &&= next === 'ko';
     mountSelector();
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   }
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) update(node);
+      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) plain ? links(node) : update(node);
+      else if (plain) links(record.target, false);
       else update(record.target);
     }
     mountSelector();
   });
-  metadata(); update(presentationRoot); mountSelector();
+  metadata(); if (plain) links(presentationRoot); else update(presentationRoot); mountSelector();
   const title = document.querySelector('title');
   // 235차: 제목 마디 글(쓴 그대로 — 제목 읽기는 빈칸을 모은다)이 지금 원문의 옮김이면 번역층이 쓴 글이라 그대로, 아니면 그 글을 원문으로 받아 원문의 옮김을 한 번 쓴다.
   // 전에는 원문을 통째로 옮긴 글과 견주어, 사전에 없는 문서 제목(옮겨도 원문 그대로)은 다른 언어 화면에서 같은 이름의 문서를 다시 열면 앱이 쓴 한국어 꼬리가 남았고,
