@@ -33,6 +33,8 @@ export interface ReachSetup {
   home: Num[];
   /** 620차: 「D1」(보정 번호) · 「T1」(공구 — LinuxCNC · Heidenhain) · 「T1 D1」(Sinumerik) → 기계에 넣은 반경 보정 값(반지름). 길이처럼 Z 칸에 */
   radii?: Record<string, Num[]>;
+  /** 621차: 적힌 길이 이미 옮겨 둔 공구 중심의 길이다: 기계의 값을 모르는 구간을 주석의 지름만큼 옮기지 않는다 */
+  center?: boolean;
 }
 
 /** 원점 하나와 길이 하나를 함께 쓴 자리들의 프로그램 쪽 값(기계 좌표에서 원점과 길이를 뺀 것)의 범위 */
@@ -261,8 +263,8 @@ function split(code: number): [number, number, boolean] | null {
 const known = (v: Num | undefined): v is number => typeof v === 'number';
 
 /** 619차: 보정을 켠 이동의 자리들(log — 이동의 차례, 자리마다 축 셋)을 옮긴 길이 지나는 데로 바꾼다. p = 기계 좌표로 읽은 프로그램 */
-function shiftComp(p: NcProgram, log: Parameters<Take>[], out: ReachResult): void {
-  const path = ncCompPath(p);
+function shiftComp(p: NcProgram, log: Parameters<Take>[], out: ReachResult, center = false): void {
+  const path = ncCompPath(center ? { ...p, compRuns: p.compRuns?.map((r) => (r.noted || (r.slot && !Number.isFinite(r.radius)) ? { ...r, radius: 0 } : r)) } : p);
   /** 이동마다: 1 = 옮긴 길로, 2 = 얼마나 옮기는지 모름 */
   const on = new Uint8Array(p.moves.count + 1);
   for (const r of path.runs) {
@@ -378,7 +380,7 @@ export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => NcProgr
   const program = read(second);
   if (first.mark !== second.mark) return { ...out, near: out.near.map(() => [null, null]), odd: true };
   if (log.length) {
-    shiftComp(program!, log, out);
+    shiftComp(program!, log, out, setup.center);
     for (const t of log) use(...t);
   }
   // 고르기만 하고 간 자리가 없거나 값을 글이 적은 이름은 묻지 않는다. 섞인 자리가 있으면 어느 것이 들었는지 몰라 모두 둔다

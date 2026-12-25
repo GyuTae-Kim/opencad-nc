@@ -1217,7 +1217,7 @@ class HRunner extends NcEmitter {
   private compNote(line: number): void {
     const r = this.comp ? this.toolRadius() : undefined;
     const own = !!this.reach && !this.o.toolTable?.[this.tool] && !this.toolR.has(this.tool);
-    this.noteComp(this.plane, line, r, r === undefined ? '' : own ? `기계에 넣은 ${this.reachName()}${this.toolDR ? ' + DR' : ''}` : `T${this.tool} R${this.toolDR ? ' + DR' : ''}`, this.tool);
+    this.noteComp(this.plane, line, r, r === undefined ? '' : own ? `기계에 넣은 ${this.reachName()}${this.toolDR ? ' + DR' : ''}` : `T${this.tool} R${this.toolDR ? ' + DR' : ''}`, this.tool, undefined, (r === undefined || own) && this.tool > 0 ? this.reachName() : undefined, r === undefined ? this.toolDR : 0);
   }
 
   /**

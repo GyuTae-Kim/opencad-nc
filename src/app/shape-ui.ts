@@ -27,6 +27,7 @@ import { h, mixSpan } from './dom';
 import { TOOLS_KEY, readJson } from './faces';
 import { fileText, joinMixed, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
+import { shop } from './machine';
 import { group, row, wrapped, type InfoPanel } from './panel-info';
 import { errorText, rawParts, workerFault } from './protocol';
 import { shapeSetup, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
@@ -123,7 +124,7 @@ export class ShapeView {
   /** 깎기 탭의 공구 표와 고른 면과 소재 — 바뀌면 다시 셈한다 */
   protected now(): string {
     const pick = this.p.host.simPick?.();
-    return JSON.stringify([readJson(TOOLS_KEY, {}), pick?.want ?? null, pick?.ownStock(this.ready?.face ?? 'up') ?? null]);
+    return JSON.stringify([readJson(TOOLS_KEY, {}), pick?.want ?? null, pick?.ownStock(this.ready?.face ?? 'up') ?? null, this.d.nc?.compRuns ? [this.d.compAs ?? null, shop.get().list[shop.get().use]?.radii ?? null] : 0]);
   }
 
   /** 견줄 것을 읽는 동안: 앞 결과를 놓고 기다린다 */
@@ -165,6 +166,7 @@ export class ShapeView {
       wcs: (v, dialect) => docLate().wcsLabel(v, dialect as never),
       phone: host.phone,
       memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      as: this.d.compAs ?? null,
     };
   }
 

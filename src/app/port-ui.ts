@@ -9,6 +9,7 @@ import './edit.css';
 import { splitNcJob } from '../job';
 import { JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, NC_DIALECT_NAMES } from '../model';
 import { PORT_CTLS, portCheck, portFrom, readCell, type Cell, type PortAsk, type PortCtl, type PortResult, type PortRow, type PortSet } from '../port';
+import { replaceSpots } from '../replace';
 import { sourceLine } from '../text';
 import { begin } from './compare-frame';
 import { CompareView, sliced } from './compare-ui';
@@ -279,6 +280,13 @@ class PortView extends CompareView {
 
   private rowOf(r: PortRow, i: number): (Node | null)[] {
     const { d, p, from, to } = this;
+    // 621차: 고칠 수 없는 문서(여러 파일을 이은 작업)에는 두지 않는다. 표의 이름은 보기일 수 있으므로(X100 = 소수점 없는 좌표) 앞의 줄들에 모두 적힌 글일 때만 찾을 글로 넣는다
+    const swap = d.job ? null : h('button', { class: 'btn small', type: 'button', 'aria-label': `이 줄들에서 찾아 바꾸기 — ${r.code === '?' ? '앱이 읽지 못한 글' : r.code}` }, '이 줄들에서 찾아 바꾸기');
+    swap?.addEventListener('click', () => {
+      const ask = { find: r.code, to: '', word: true, notes: true, dialect: d.nc!.dialect };
+      const all = r.lines.slice(0, 200).every((l) => replaceSpots(sourceLine(d.nc!.source, l), ask).at.length);
+      docLate().replaceIn(p, d, r.lines, all ? r.code : '');
+    });
     const item = (k: number): HTMLElement => {
       const l = r.lines[k]!;
       const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, l), 'ln'), fileSpan(sourceLine(d.nc!.source, l).trim(), 'msg'));
@@ -290,6 +298,7 @@ class PortView extends CompareView {
       cellOf(nameOf(from), r.from),
       cellOf(nameOf(to), r.to, !!this.port?.asks.some((k) => BY[r.code] === k && setOf(to)[k] === null)),
       ...docLate().moreList(d, `port-${i}`, h('ul', { class: 'warn-list' }), r.lines.length, FEW, item),
+      swap && h('div', { class: 'share-actions' }, swap),
     ];
   }
 

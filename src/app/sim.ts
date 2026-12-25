@@ -15,6 +15,7 @@
  */
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { docLate } from './core';
+import { COMP_TOAST, compGroup, compLost, compOf, compPrint, lineIn, wideNc, type Comp } from './comp-ui';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { calm, fileSpan, h, mixSpan, toast, undoToast } from './dom';
 import { mix, type FileText } from './filetext';
@@ -29,7 +30,7 @@ import { CUT_LIMITS, forgetLimits, millLines, printCond, renderCond, type CondHo
 import { graphMarks, printLoad, renderLoad, renderLoadAir, type LoadHost } from './load-ui';
 import { composing } from './keys';
 import { errorParts, errorText, rawParts, workerFault } from './protocol';
-import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
+import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson, toolName } from './faces';
 import { plain, saveValue } from './settings';
 import { wholeArea, wholeLeft, wholeMeshes, wholeNodes, wholePlan, wholeStock, wholeTitle, type WholePlan } from './whole';
 import { sourceLine, sourceText } from '../text';
@@ -53,6 +54,7 @@ import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimSt
 import { MOVE_RAPID } from '../model';
 import type { FixtureRow } from '../sim/fixture';
 import { cutSpeeds, cutStages, type LoadInput, type LoadSpot, type SimLoad } from '../sim/load';
+import { viaPoint, widenMoves, type CompVia } from '../sim/via';
 import type { WholeResult } from '../sim/whole';
 import { applyAffine } from '../affine';
 import { faceAt, faceBack, faceMatrix, faceRows, firstCut, firstFace, toFacePoint, type FaceRow } from '../sim/face';
@@ -325,12 +327,6 @@ export function panelToolLabel(t: PanelSimTool | undefined): string {
   return d ? `경로 Ø${d}` : '경로(지름 모름)';
 }
 
-/** 공구 이름과, 그것이 파일 글이면(이름으로 부른 공구 — 번호 100000부터) 한 번 더 */
-function toolName(d: NcDoc, n: number): [name: string, named?: string] {
-  const named = n >= 100000 ? d.nc?.tools.find((x) => x.number === n)?.name || undefined : undefined;
-  return [named ?? (n >= 100000 ? '—' : n >= 0 ? `T${n}` : '공구 없음'), named];
-}
-
 /** 시뮬레이션하지 않은 가공 → 까닭별 수 */
 function skipCounts(list: readonly PanelSimSkip[]): Partial<Record<PanelSkipCode, number>> {
   const out: Partial<Record<PanelSkipCode, number>> = {};
@@ -547,6 +543,9 @@ export class SimView {
   /** 581차: 깎지 않는 절삭 이동(없으면 null)과, 그 이동을 건너뛰게 한 표시 */
   private skip: SimSkip | null = null;
   private flags: Uint16Array | null = null;
+  /** 621차: 반경 보정으로 옮긴 길(보정을 켠 데가 없으면 null)과, 그 길로 바꾼 해석 결과(소재와 계산량을 어림할 때) */
+  private comp: Comp | null = null;
+  private wide: NonNullable<NcDoc['nc']> | null = null;
   /** 582차: 절삭이 있는 면들(어느 면에도 넣지 못한 절삭 이동 수), 고른 면, 사용자가 고른 이름(null = 처음 고르는 면), 화면 → 면 변환 */
   private faces: { rows: FaceRow[]; loose: number; many: boolean } | null = null;
   private face: FaceRow | null = null;
@@ -648,7 +647,7 @@ export class SimView {
     box: (key) => this.seatBox(key),
     guessed: () => this.stockFrom(this.host.doc!, this.merged) === '절삭 범위에서 추정',
     rows: () => this.rows,
-    base: (d) => ({ moves: this.allMoves(d.nc!), line: d.nc!.moves.line, faces: this.faces ? d.nc!.faces! : null, tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })), defaultTool: this.toolOf(-1), tol: rapidTolFor(d.nc!.units) }),
+    base: (d) => ({ moves: this.allMoves(d.nc!), line: d.nc!.moves.line, faces: this.faces ? d.nc!.faces! : null, tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })), defaultTool: this.toolOf(-1), tol: rapidTolFor(d.nc!.units), ...this.shifted() }),
     worker: simWorker,
     fault: (ev) => workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'),
     changed: (scene, keep, to) => {
@@ -920,6 +919,7 @@ export class SimView {
     this.block = this.turning ? null : block;
     if (this.turning) {
       this.rows = [];
+      this.comp = this.wide = null;
       this.faces = this.face = this.skip = this.back = this.plan = this.auto = null;
       this.merged = false;
       this.flags = m.flags;
@@ -927,6 +927,9 @@ export class SimView {
     }
     this.rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, this.userTools);
     const maxR = this.rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
+    this.comp = block ? null : compOf(nc, this.rows, d.compAs ?? null, lineIn(d));
+    const { via } = this.comp ?? {};
+    const wide = (this.wide = via ? wideNc(nc, via) : nc);
     this.faces = this.face = this.skip = this.back = this.plan = null;
     this.flags = m.flags;
     if (nc.faces && !block) {
@@ -934,10 +937,11 @@ export class SimView {
       this.faces = { rows, loose, many: manyWcs(rows) };
       this.face = rows.find((r) => faceKey(r.face) === this.want) ?? firstFace(rows)!;
       ({ flags: this.flags, skip: this.skip, back: this.back, stock: this.auto } = faceStock({ ...nc, faces: nc.faces }, this.face, maxR));
+      if (via) this.auto = faceStock({ ...wide, faces: wide.faces! }, this.face, maxR).stock;
       const plan = wholePlan(nc, rows);
       const ids = new Set(plan?.rows.map((r) => r.id));
-      this.plan = plan && { ...plan, stock: wholeStock(nc, plan, maxR), doubt: firstCut(m, nc.faces, (id) => !ids.has(id)) };
-    } else this.auto = defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: m }, maxR);
+      this.plan = plan && { ...plan, stock: wholeStock(wide, plan, maxR), doubt: firstCut(m, nc.faces, (id) => !ids.has(id)) };
+    } else this.auto = defaultStock({ stock: nc.stock ?? null, cutBounds: wide.cutBounds ?? null, units: nc.units, moves: wide.moves }, maxR);
     this.merged &&= !!this.plan;
     this.area = 0;
   }
@@ -965,6 +969,7 @@ export class SimView {
 
   /** 판재 파일: 재료 확인, 공구 표, 소재 기본값(판 크기) */
   private preparePanel(d: NcDoc): void {
+    this.comp = this.wide = null;
     this.skip = this.flags = this.faces = this.face = this.back = this.plan = null;
     this.merged = this.turning = false;
     const mpr = d.mpr;
@@ -1014,7 +1019,7 @@ export class SimView {
 
   /** 613차: 그 면의 소재 상자(바이스가 무는 것). 지금 보는 면이면 화면의 것 */
   private seatBox(key: string): SimBox | null {
-    const nc = this.host.doc!.nc!;
+    const nc = this.wide ?? this.host.doc!.nc!;
     const row = this.faces?.rows.find((r) => faceKey(r.face) === key);
     const auto = (): SimBox | null => (key === 'up' && this.plan ? this.plan.stock : row ? faceStock({ ...nc, faces: nc.faces! }, row, this.rows.reduce((n, r) => Math.max(n, r.tool.diameter / 2), 0)).stock : null);
     const b = key === this.viewKey() ? this.viewBox() : (this.stocks.get(key) ?? auto());
@@ -1024,6 +1029,26 @@ export class SimView {
   /** 해석기의 이동 그대로(면을 가르지 않은 것) */
   private allMoves({ moves: m, arcs }: NonNullable<NcDoc['nc']>): SimMoves {
     return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep };
+  }
+
+  /** 621차: 워커가 옮긴 길을 깎게 하는 것(요청의 나머지와 답은 프로그램의 이동 번호 그대로다) */
+  private shifted(): { via?: CompVia } {
+    const { via } = this.comp ?? {};
+    return via ? { via } : {};
+  }
+
+  /** 621차: 재생 자리에서 공구가 있는 데 — 깎기를 켰고 옮긴 길을 깎을 때만(아니면 null: 적힌 길 위) */
+  tipAt(d: NcDoc, move: number, frac: number): [number, number, number] | null {
+    const { via } = this.comp ?? {};
+    return this.on && via && this.key === d.nc ? viaPoint(via, { move, frac }) : null;
+  }
+
+  /** 621차: 기계에 넣은 보정 값이나 고른 것이 바뀌었으면 다시 깎는다 */
+  compChanged(): void {
+    const d = this.host.doc;
+    if (!d?.nc?.compRuns || this.turning || this.key !== d.nc || this.block || compOf(d.nc, this.rows, d.compAs ?? null, lineIn(d)) === this.comp) return;
+    this.retool();
+    redrawTab(this.host, this);
   }
 
   /** 611차: 어디를 깎는지 모르는 첫 절삭 이동(없으면 Infinity). 그 뒤의 닿음은 이미 없는 살일 수 있어 확실하지 않다 */
@@ -1048,7 +1073,7 @@ export class SimView {
   private wholeCells(d: NcDoc, box: SimBox, res = this.prefs.res): number {
     const base = longCellsFor(res, isPhone(), (navigator as Navigator & { deviceMemory?: number }).deviceMemory);
     if (res !== 'auto') return base;
-    return autoLongCells(Math.max(Math.min(256, base), Math.round(base * Math.min(1, Math.sqrt(2 / this.plan!.rows.length)))), longSide(box), wholeArea(d.nc!.moves, (t) => this.toolOf(t).diameter / 2), isPhone());
+    return autoLongCells(Math.max(Math.min(256, base), Math.round(base * Math.min(1, Math.sqrt(2 / this.plan!.rows.length)))), longSide(box), wholeArea((this.wide ?? d.nc!).moves, (t) => this.toolOf(t).diameter / 2), isPhone());
   }
 
   /** 공구 번호의 값(표에 없으면 기본 평 엔드밀) */
@@ -1088,9 +1113,10 @@ export class SimView {
     if (this.prefs.res !== 'auto') return base;
     if (!this.area) {
       if (d.nc) {
-        const m = d.nc.moves;
+        const { via } = this.comp ?? {};
+        const m = via ? widenMoves({ ...this.allMoves(d.nc), flags: this.flags! }, via) : { ...d.nc.moves, flags: this.flags! };
         const radius = new Map(this.rows.map((r) => [r.number, r.tool.diameter / 2]));
-        this.area = sweepArea({ ...m, flags: this.flags! }, (i) => radius.get(m.tool[i]!) ?? 3, box.max[2], this.back);
+        this.area = sweepArea(m, (i) => radius.get(m.tool[i]!) ?? 3, box.max[2], this.back);
       } else this.area = this.panelMovesFor(box)?.area ?? 0;
     }
     return autoLongCells(base, Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]), this.area, phone);
@@ -1110,6 +1136,7 @@ export class SimView {
         // 581차: 일부만 깎은 모양이라는 것은 패널을 열지 않아도 알아야 한다
         else if (this.merged) for (const t of wholeLeft(this.plan!)) toast([t], 'info', 8000, undefined, true);
         else if (this.face && (this.skip || this.face.id)) toast([mixSpan([this.oneFace(d) ?? skipText(this.skip!)], undefined, true)], 'info', 5000, undefined, true);
+        else if (compLost(this.comp)) toast(COMP_TOAST, 'info', 8000, undefined, true);
       }
       this.begin();
     } catch (e) {
@@ -1236,6 +1263,7 @@ export class SimView {
       defaultTool: this.toolOf(-1),
       rapidTol: rapidTolFor(nc.units),
       load: this.loadInput(nc),
+      ...this.shifted(),
     };
   }
 
@@ -1286,15 +1314,15 @@ export class SimView {
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
       ...(others ? { others } : {}),
-      ...(d.nc ? { load: this.loadInput(d.nc) } : {}),
+      ...(d.nc ? { load: this.loadInput(d.nc), ...this.shifted() } : {}),
     };
   }
 
   /** 깎는 양을 바꾸는 것들의 글 */
   private signature(r: SimInitRequest | SimWholeRequest): string {
-    if (r.type === 'whole') return JSON.stringify(['whole', r.box, r.cell, r.tools, r.defaultTool]);
+    if (r.type === 'whole') return JSON.stringify(['whole', r.box, r.cell, r.tools, r.defaultTool, this.comp?.key]);
     const o = r.others;
-    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool, o && [o.box, o.cell, o.clip]]);
+    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool, o && [o.box, o.cell, o.clip], this.comp?.key]);
   }
 
   /** 끝까지 깎아 안 것과 깎은 소재 상자. 깎을 수 없으면 까닭, 그만두면 null. 재는 사이에 소재 · 공구 · 면을 바꾸면 새 값으로 다시 잰다 */
@@ -1485,6 +1513,7 @@ export class SimView {
     return [
       h('span', {}, h('span', {}, `깎은 소재 상자: ${box.max.map((v, k) => fmtNum(v - box.min[k]!)).join(' × ')} ${u}, 최소 / 최대 ${fmtPt(box.min)} / ${fmtPt(box.max)}`), ' (', h('span', {}, this.stockFrom(d, this.merged)), ')'),
       ...face.map((t) => document.createTextNode(t)),
+      ...compPrint(d, this.comp),
       ...(own.length
         ? [
             h(
@@ -2115,6 +2144,20 @@ export class SimView {
     } else this.stepTab = null;
     if (panel) this.renderSkipped(body, panel);
     if (this.block || (!d.nc && !panel)) return;
+    // 621차: 옮긴 길인지 적힌 길인지에 따라 깎은 모양이 공구 반지름만큼 다르므로 맨 앞에 둔다
+    if (d.nc && this.comp)
+      body.append(
+        compGroup(
+          d,
+          this.comp,
+          (as) => {
+            if (as) d.compAs = as;
+            else delete d.compAs;
+            this.compChanged();
+          },
+          (line) => this.lineButton(d, line),
+        ),
+      );
 
     // 119차: 범위는 음수(원점 아래·왼쪽)를 쳐 넣으므로 소수 자판(inputmode="decimal" — 음수 기호를 약속하지 않음)을 두지 않는다(공구 표 칸은 0보다 큰 값이라 그대로)
     // 613차: 고정구의 칸도 이것으로 — of를 주면 자리(coord) · 크기(size, 0보다 큼) · 여유(gap, 0부터)의 범위를 본다

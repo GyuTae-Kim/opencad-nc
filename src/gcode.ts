@@ -3432,6 +3432,10 @@ export class Runner extends NcEmitter {
     const lone = this.dialect === 'siemens' || this.dialect === 'linuxcnc';
     return this.reach && (lone ? this.tool > 0 : d > 0) ? this.reach.radius(this.radiusName(d)) : undefined;
   }
+  /** 621차: 그 번호의 기계 칸 이름(번호를 모르면 없음) */
+  private slotOf(d: number): string | undefined {
+    return (this.dialect === 'siemens' || this.dialect === 'linuxcnc' ? this.tool > 0 : d > 0) ? this.radiusName(d) : undefined;
+  }
 
   /** 반경 보정 상태·반지름 바뀜 기록. D: Fanuc 계열은 보정 번호, LinuxCNC는 공구 번호(없으면 지금 공구), G41.1/G42.1은 지름 */
   protected compChange(blk: Block, line: number, direct: boolean): void {
@@ -3457,6 +3461,7 @@ export class Runner extends NcEmitter {
     const dynamic = direct && this.dDirect !== undefined;
     let radius: number | undefined;
     let source = '';
+    let slot: string | undefined;
     let dd = d;
     const tt = !dynamic && key >= 0 ? this.o.toolTable?.[key] : undefined;
     if (dynamic) {
@@ -3481,9 +3486,12 @@ export class Runner extends NcEmitter {
       } else if (d === 0 && !linux) {
         radius = 0;
         source = 'D0';
-      } else if (!latheXZ && (radius = this.reachRadius(d)) !== undefined) source = `기계에 넣은 ${this.radiusName(d)}`;
+      } else if (!latheXZ) {
+        slot = this.slotOf(d);
+        if ((radius = this.reachRadius(d)) !== undefined) source = `기계에 넣은 ${this.radiusName(d)}`;
+      }
     }
-    if (!latheXZ) return this.noteComp(this.plane, line, radius, source, dd);
+    if (!latheXZ) return this.noteComp(this.plane, line, radius, source, dd, undefined, slot);
     // 선반(XZ): 노즈 반지름과 공구 방향(LinuxCNC Lathe User Information "Tool Positions") — 파일 값(G41.1/G42.1 L, 옵션 공구 표,
     // G10 L1 Q)이 먼저이고 없으면 앱 선반 공구 표(machine.latheToolsMm). 방향 0은 정하지 않은 것으로 보고 다음 출처를 본다(G41.1 L만은 그대로)
     const app = key >= 0 ? this.latheTools?.get(key) : undefined;
@@ -4764,7 +4772,7 @@ export class Runner extends NcEmitter {
       }
       this.pocketModal(tail, true);
       this.comp = side;
-      this.noteComp(ev.plane, ev.line, ev.radius, ev.source, ev.d, ev.tip);
+      this.noteComp(ev.plane, ev.line, ev.radius, ev.source, ev.d, ev.tip, ev.slot);
       return;
     }
     if (rough) {

@@ -2,7 +2,9 @@
  * 615차: 줄 고치기의 글(src/edit.ts). 답은 모두 손으로 적은 바이트다. 네 컨트롤러 · 여섯 부호화 · 다섯 줄 끝을 흔든 무작위 견줌은 README 615차 문단에 있다.
  */
 import { describe, expect, it } from 'vitest';
-import { changes, deleteLine, editBase, editedBytes, insertLine, lineCount, lineText, markOf, packEdit, placeIn, setLine, unpackEdit, untouched, type Pieces } from '../src/edit';
+import { changeCount, changes, deleteLine, editBase, editedBytes, insertLine, lineCount, lineText, markOf, packEdit, placeIn, setLine, setLines, unpackEdit, untouched, type Pieces } from '../src/edit';
+import { replaceSpots, replaceText } from '../src/replace';
+import type { NcDialect } from '../src/model';
 
 const bytes = (...parts: (string | number[])[]): Uint8Array => Uint8Array.from(parts.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : x)));
 const out = (b: ReturnType<typeof editBase>, p: Pieces): string => [...editedBytes(b, p).bytes].map((v) => (v > 31 && v < 127 ? String.fromCharCode(v) : `<${v.toString(16)}>`)).join('');
@@ -79,5 +81,41 @@ describe('고친 줄만 바뀌고 나머지는 바이트 그대로', () => {
     expect([0, 1, 2, 3, 4].map((i) => placeIn(a, p, i))).toEqual([0, 1, -1, 3, 4]);
     const kept = JSON.parse(JSON.stringify(packEdit(b, 7, p))) as unknown;
     expect([unpackEdit(b, 7, kept), unpackEdit(b, 8, kept), unpackEdit(editBase(bytes('L0\n')), 7, kept), unpackEdit(b, 7, { size: 18, hash: 7, pieces: [[3, 2], [0, 1]] })]).toEqual([p, null, null, null]);
+  });
+});
+
+describe('621차: 찾아 바꾸기', () => {
+  const swap = (text: string, find: string, to: string, dialect: NcDialect = 'fanuc', word = true, notes = false): string => replaceText(text, replaceSpots(text, { find, to, word, notes, dialect }).at, to);
+
+  it('낱말로 찾는다: X1은 X10 · X1.5 · X1.이 아니고, 붙여 쓴 글과 앞자리 0은 같은 낱말이다. 뺀 것은 알린다', () => {
+    const rows: [string, string, string, string][] = [
+      ['G1X1Y2 X10 X1.5 X1.', 'x1', 'X5', 'G1X5Y2 X10 X1.5 X1.'],
+      ['X1. X1.5', 'X1.', 'X5.', 'X5. X1.5'],
+      ['G01 G10 G1.1 G1', 'G1', 'G0', 'G0 G10 G1.1 G0'],
+      ['G54.1 P1 G54.1 P12 G54.1 P1.', 'G54.1 P1', 'G154 P1', 'G154 P1 G54.1 P12 G54.1 P1.'],
+      ['G1 X10. y5', 'X', 'U', 'G1 U10. y5'],
+      ['#1=#10+#1', '#1', '#2', '#2=#10+#2'],
+      ['X100 Y10.5 Z-10', '10', '12', 'X100 Y10.5 Z-12'],
+      ['G1 X1', '', 'Z', 'G1 X1'],
+    ];
+    expect(rows.map(([t, find, to]) => swap(t, find, to))).toEqual(rows.map((r) => r[3]));
+    expect(replaceSpots('X1 X10 AX1', { find: 'X1', to: '', word: true, notes: false, dialect: 'siemens' })).toEqual({ at: [0, 2], near: ['X10', 'AX1'], noted: 0 });
+    expect(swap('X10 X1', 'X1', 'X7', 'fanuc', false)).toBe('X70 X7');
+  });
+
+  it('주석 안은 고를 때만. Sinumerik의 괄호는 인수이고 따옴표 안의 ;는 글이다', () => {
+    expect([swap('T1 (A (T1) ß) T1 ;T1', 'T1', 'T2'), swap('T1 (T1)', 'T1', 'T2', 'fanuc', true, true)]).toEqual(['T2 (A (T1) ß) T2 ;T1', 'T2 (T2)']);
+    expect([swap('MSG("A;X1") X=AC(X1) ;X1', 'X1', 'X2', 'siemens'), swap('L X+10 R0 ;(X+10', 'X+10', 'X+12', 'heidenhain')]).toEqual(['MSG("A;X2") X=AC(X2) ;X1', 'L X+12 R0 ;(X+10']);
+  });
+
+  it('여러 줄을 한 번에 얹은 것은 줄마다 얹은 것과 같다', () => {
+    const b = editBase(bytes('A1\nB\nA1\nC\nA1'));
+    const p = insertLine(setLine(b, deleteLine(untouched(b), 1), 2, 'A1 x'), 1, 'A1');
+    const g = setLines(b, p, [0, 1, 2, 3], (t) => swap(t, 'A1', t === 'A1 x' ? 'C' : 'A2'));
+    let r = g.next();
+    while (!r.done) r = g.next();
+    const all = r.value;
+    expect([out(b, all), changeCount(b, all), changes(b, all).length]).toEqual(['A2<a>A2<a>A2<a>C x<a>A1', 5, 5]);
+    expect([0, 1, 2, 3, 4].map((i) => [placeIn(p, all, i), placeIn(all, p, i)])).toEqual([[-1, -1], [-1, -1], [-1, -1], [-1, -1], [4, 4]]);
   });
 });

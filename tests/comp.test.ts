@@ -32,7 +32,7 @@ M30`;
 describe('반경 보정 경로', () => {
   it('보정 구간 기록: 들어가기·나오기 이동 번호, 반지름은 공구 주석 지름', () => {
     const p = run(square('G41'));
-    expect(p.compRuns).toEqual([{ first: 2, end: 7, side: 1, plane: 0, radius: 5, source: 'T1 지름(주석·공구 정의)', line: 5 }]);
+    expect(p.compRuns).toEqual([{ first: 2, end: 7, side: 1, plane: 0, radius: 5, source: 'T1 지름(주석·공구 정의)', slot: 'D1', noted: true, line: 5 }]);
     // 프로그램 경로는 그대로
     expect(Array.from(p.moves.points.slice(9, 12))).toEqual([0, 0, -2]);
     expect(run('G1 X10 F100\nG1 Y10').compRuns).toBeUndefined();

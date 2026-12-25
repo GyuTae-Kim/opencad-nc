@@ -117,7 +117,7 @@ const PLACES: readonly Place[] = [
   // 617차: 지워지면 다시 묻는다(지은 상자에 늘 보이고 거기서 끌 수 있음)
   { id: 'L8', what: '바꾸지 않는다고 표시한 M 코드', store: 'localStorage', key: 'opencad-nc.restart', file: 'src/app/restart-ui.ts', verdict: '판단 거리' },
   // 618차: 지워지면 다시 넣는다(기계마다 파일로 저장해 둘 수 있음)
-  { id: 'L9', what: '기계마다의 이동 범위 · 원점 · 공구 길이', store: 'localStorage', key: 'opencad-nc.machines', file: 'src/app/reach-ui.ts', verdict: '판단 거리' },
+  { id: 'L9', what: '기계마다의 이동 범위 · 원점 · 공구 길이', store: 'localStorage', key: 'opencad-nc.machines', file: 'src/app/machine.ts', verdict: '판단 거리' },
   // 619차: 지워지면 다시 넣는다(기준마다 파일로 저장해 둘 수 있음)
   { id: 'L10', what: '절삭 조건의 한계', store: 'localStorage', key: 'opencad-nc.cutlimits', file: 'src/app/cond-ui.ts', verdict: '판단 거리' },
   // 620차: 지워지면 다시 고른다(그런 줄이 있을 때마다 화면이 묻고, 고르기 전에는 「모름」으로 적음)

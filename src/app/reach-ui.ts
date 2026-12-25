@@ -8,42 +8,24 @@
  */
 import './edit.css';
 import { reachRanges, type ReachRange, type ReachResult, type ReachSetup } from '../reach';
-import { bookBar, readBook, type Book } from './book-ui';
+import { bookBar } from './book-ui';
 import { ParseWorkerClient } from './client';
+import { centered } from './comp-ui';
 import { docLate } from './core';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, putLive } from './dom';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
+import { machine, none, shop } from './machine';
 import { COORD_RANGE, NUM_ANY, readNum, type InfoPanel } from './panel-info';
 import { errorParts } from './protocol';
-import { plain, saveValue, settingsOpenOptions, type NcSettings, type Xyz } from './settings';
+import { settingsOpenOptions, type NcSettings, type Xyz } from './settings';
 
-const KEY = 'opencad-nc.machines';
 /** 저장한 파일의 표지 */
 const FILE = 'opencad-nc-machine';
 const AXES = ['X', 'Y', 'Z'] as const;
 const TOP = 20;
-
-const none = (): Xyz => [null, null, null];
-const xyz = (v: unknown): Xyz => (Array.isArray(v) ? ([0, 1, 2].map((k) => (typeof v[k] === 'number' && Math.abs(v[k]) <= COORD_RANGE[1] ? v[k] : null)) as Xyz) : none());
-const table = (v: unknown): Record<string, Xyz> => (plain(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k.length <= 64 ? [[k, xyz(x)]] : []))) : {});
-/** 저장한 것이나 받은 파일 → 쓸 수 있는 것만 */
-const machine = (v: unknown): ReachSetup => {
-  const o = plain(v) ? v : {};
-  return { min: xyz(o.min), max: xyz(o.max), home: xyz(o.home), origins: table(o.origins), lengths: table(o.lengths), radii: table(o.radii) };
-};
-const read = (): Book<ReachSetup> => {
-  const { use, list } = readBook(KEY, machine);
-  return { use, list };
-};
-let book: Book<ReachSetup> | null = null;
-const save = (next: Book<ReachSetup>): void => {
-  const was = book!;
-  book = next;
-  saveValue(KEY, next, was, read);
-};
 
 interface Seen {
   /** 이 결과를 낸 해석(고쳐 읽으면 다시 본다)과 값 */
@@ -62,12 +44,15 @@ export function startReach(d: NcDoc): void {
 }
 
 let client: ParseWorkerClient | null = null;
-const current = (): ReachSetup => book!.list[book!.use]!;
+const current = (): ReachSetup => shop.book!.list[shop.book!.use]!;
 /** 지금 값으로 이미 셈했나(셈하는 동안 result는 앞의 답이다) */
-const fresh = (d: NcDoc, seen: Seen): boolean => !seen.busy && seen.nc === d.nc && seen.key === JSON.stringify(current()) && !!(seen.result || seen.error);
+const keyOf = (d: NcDoc): string => JSON.stringify(setupFor(d));
+/** 621차: 공구 중심의 길로 본 프로그램이면(고른 것이나 길의 꼴 — comp-ui.ts) 주석의 지름만큼 옮기지 않는다 */
+const setupFor = (d: NcDoc): ReachSetup => ({ ...current(), ...(centered(d) ? { center: true } : {}) });
+const fresh = (d: NcDoc, seen: Seen): boolean => !seen.busy && seen.nc === d.nc && seen.key === keyOf(d) && !!(seen.result || seen.error);
 /** 지금 고른 기계의 값으로 셈한다. 그 사이 값이나 문서가 바뀌었으면 거짓(뒤의 답을 기다린다) */
 function settle(d: NcDoc, seen: Seen, settings: NcSettings): Promise<boolean> {
-  const key = JSON.stringify(current());
+  const key = keyOf(d);
   if (seen.busy?.nc !== d.nc || seen.busy!.key !== key) {
     const run = { nc: d.nc, key, done: ask(d, seen, settings, key).finally(() => seen.busy === run && (seen.busy = null)) };
     seen.busy = run;
@@ -76,7 +61,7 @@ function settle(d: NcDoc, seen: Seen, settings: NcSettings): Promise<boolean> {
 }
 async function ask(d: NcDoc, seen: Seen, settings: NcSettings, key: string): Promise<boolean> {
   const nc = d.nc!;
-  const setup = current();
+  const setup = setupFor(d);
   Object.assign(seen, { nc, key, error: null });
   client ??= new ParseWorkerClient();
   const opts = { ...d.ncOptions, ...settingsOpenOptions(settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: !!nc.lathe, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) } : {}), jobMain: undefined, reach: setup };
@@ -193,6 +178,7 @@ function teller(d: NcDoc, setup: ReachSetup, r: ReachResult, at: (line: number) 
               ],
             ]
           : []),
+        ...(centered(d) ? [['적힌 길이 이미 옮겨 둔 공구 중심의 길이라고 보고(깎기 탭), 반경 보정을 켠 이동을 옮기지 않았습니다.']] : []),
         ...(r.loose ? [[nc.lathe ? `노즈 반지름이나 날이 향한 쪽을 몰라, 반경 보정을 켠 이동 ${fmtInt(r.loose)}개는 적힌 자리로 봤습니다. 보정 값만큼 더 갈 수 있습니다.` : `공구의 반지름을 몰라, 반경 보정을 켠 이동 ${fmtInt(r.loose)}개는 적힌 자리로 봤습니다. 보정 값만큼 더 갈 수 있습니다.`, ' ', at(r.looseLine)]] : []),
         ['여유에는 기계 좌표로 적은 줄(G53 · G28 · SUPA · M91)을 넣지 않습니다. 공구를 바꾸는 팔과 고정구, 회전축의 범위는 보지 않습니다. 기계에서 처음 돌릴 때는 공운전으로 다시 확인하십시오.'],
       ];
@@ -203,8 +189,7 @@ function teller(d: NcDoc, setup: ReachSetup, r: ReachResult, at: (line: number) 
 /** 619차: 작업 시트에 싣는 것(점검을 켠 문서만 — panel-info.ts). 셈하지 못했으면 까닭 */
 export async function printReach(d: NcDoc, settings: NcSettings): Promise<HTMLElement[]> {
   const seen = open.get(d)!;
-  book ??= read();
-  if (!book.use) return [];
+  if (!shop.get().use) return [];
   // 재는 사이에 값을 고쳤으면 그 값으로 다시
   while (!fresh(d, seen)) if (!(await settle(d, seen, settings))) await Promise.resolve();
   const setup = current();
@@ -214,7 +199,7 @@ export async function printReach(d: NcDoc, settings: NcSettings): Promise<HTMLEl
   if (!r) return [title, note(mixSpan(errorParts(error, false)))];
   const at = (l: number): Node => mixSpan(lineAtLabel(d, l));
   const t = teller(d, setup, r, at);
-  const head = note(h('b', {}, verdict(d, setup, r)), ' (', h('span', { translate: 'no' }, book.use), ')');
+  const head = note(h('b', {}, verdict(d, setup, r)), ' (', h('span', { translate: 'no' }, shop.get().use), ')');
   if (r.odd) return [title, head];
   const more = r.overs.length - PRINTED;
   const ranges = t.ranges(null);
@@ -238,7 +223,7 @@ function reachTables(d: NcDoc, setup: ReachSetup, r: ReachResult): LoadCell[][][
   const num = (v: number | null | undefined): LoadCell => (v === null || v === undefined || !Number.isFinite(v) ? '' : [v / (inch ? 25.4 : 1), inch ? 4 : 3]);
   const line = (l: number | undefined): LoadCell => (l === undefined || l < 0 ? '' : { line: l });
   const soft = (v: { loose?: true } | null | undefined): LoadCell => (v?.loose ? LOOSE : '');
-  const own = { file: book!.use };
+  const own = { file: shop.get().use };
   const blank = missing(d, setup, r);
   return [
     [
@@ -275,17 +260,20 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   const u = unitLabel(d.scene.units);
   const axes = nc.lathe ? [0, 2] : [0, 1, 2];
   const { settings } = p.host;
-  book ??= read();
-  if (!book.use) {
+  if (!shop.get().use) {
     // 「기계·읽기 설정」에 넣어 둔 원점과 기준점이 있으면 거기서 시작한다
     const name = `${uiText('기계')} 1`;
-    book = { use: name, list: { [name]: { ...machine({}), home: [...settings.referenceMm], origins: { G54: [...settings.offsetMm] } } } };
+    shop.book = { use: name, list: { [name]: { ...machine({}), home: [...settings.referenceMm], origins: { G54: [...settings.offsetMm] } } } };
   }
-  const now = (): ReachSetup => book!.list[book!.use]!;
+  const now = current;
+  /** 621차: 반경 보정 값은 깎기도 쓴다 */
+  const follow = (): void => (p.host as { simPick?(): { compChanged(): void } | null }).simPick?.()?.compChanged();
   const edit = (change: (m: ReachSetup) => void): void => {
     const m = structuredClone(now());
     change(m);
-    save({ use: book!.use, list: { ...book!.list, [book!.use]: m } });
+    const { use, list } = shop.get();
+    shop.save({ use, list: { ...list, [use]: m } });
+    follow();
     void look();
   };
 
@@ -296,10 +284,11 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     mark: FILE,
     tail: '.machine.json',
     field: 'machines',
-    get: () => (book ??= read()),
+    get: shop.get,
     put: (next) => {
-      save(next);
-      if (!next.use) book = null;
+      shop.save(next);
+      if (!next.use) shop.book = null;
+      follow();
     },
     one: machine,
     again: () => {

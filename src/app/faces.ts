@@ -5,6 +5,7 @@ import { FLAG_OFF_WORK, type NcFace } from '../model';
 import { faceBack, faceMoves, type FaceRow } from '../sim/face';
 import { cutBox, defaultStock, type SimBox, type SimSkip } from '../sim/setup';
 import { tiltOf } from '../tooldir';
+import type { NcDoc } from './doc';
 import { fmtNum, fmtPt } from './format';
 import type { NcPayload } from './protocol';
 import { storedObject } from './settings';
@@ -47,4 +48,10 @@ export function faceStock(nc: Pick<NcPayload, 'moves' | 'arcs' | 'units' | 'stoc
   // 581차: 똑바로 선 면의 옆과 바닥은 기운 절삭까지(자리를 아는 것만), 윗면은 똑바로 선 절삭으로. 582차: 다른 면은 그 면의 절삭만 담는다(공작물 상자는 0도의 것이라 쓰지 않는다)
   const bounds = row.id ? { cutBounds: own, back, z0: row.face.top } : { stock: nc.stock ?? null, ...(skip ? { cutBounds: cutBox(m, nc.arcs, FLAG_OFF_WORK), upBounds: own } : { cutBounds: nc.cutBounds ?? null }) };
   return { flags, skip, back, stock: defaultStock({ ...bounds, units: nc.units, moves: only }, maxToolRadius) };
+}
+
+/** 공구 이름과, 그것이 파일 글이면(이름으로 부른 공구 — 번호 100000부터) 한 번 더 */
+export function toolName(d: Pick<NcDoc, 'nc'>, n: number): [name: string, named?: string] {
+  const named = n >= 100000 ? d.nc?.tools.find((x) => x.number === n)?.name || undefined : undefined;
+  return [named ?? (n >= 100000 ? '—' : n >= 0 ? `T${n}` : '공구 없음'), named];
 }

@@ -58,6 +58,8 @@ export interface DocEdit {
 }
 
 export interface NcDoc {
+  /** 621차: 반경 보정을 켠 길을 무엇으로 볼지 깎기 탭에서 고른 것(sim/via.ts CompAs — 고르지 않았으면 없음) */
+  compAs?: 'outline' | 'center';
   /** 파일 이름 */
   name: string;
   /** 파일 크기(바이트) */

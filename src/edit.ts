@@ -104,17 +104,40 @@ function baseText(b: EditBase, i: number): string {
 // ───────────────────────── 고치기 ─────────────────────────
 
 export const untouched = (b: EditBase): Pieces => [{ at: 0, n: b.lines }];
-export const lineCount = (p: Pieces): number => p.reduce((n, x) => n + size(x), 0);
+
+/**
+ * 조각마다 [지금 줄의 처음, 거기까지 지나온 처음 줄의 끝]. 621차: 찾아 바꾸기는 조각을 줄 수만큼 만들 수 있다. 목록은 줄을 그릴 때마다 자리를 물으므로 앞에서부터 세지 않게 둔다
+ */
+const indexes = new WeakMap<Pieces, [Uint32Array, Uint32Array]>();
+function indexOf(p: Pieces): [Uint32Array, Uint32Array] {
+  let x = indexes.get(p);
+  if (x) return x;
+  x = [new Uint32Array(p.length + 1), new Uint32Array(p.length + 1)];
+  p.forEach((y, k) => {
+    x![0][k + 1] = x![0][k]! + size(y);
+    x![1][k + 1] = isRun(y) ? y.at + y.n : y.from >= 0 ? y.from + 1 : x![1][k]!;
+  });
+  indexes.set(p, x);
+  return x;
+}
+/** 오름차순 a에서 v보다 큰 첫 자리의 앞 */
+function before(a: Uint32Array, v: number): number {
+  let [lo, hi] = [0, a.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (a[mid]! <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+export const lineCount = (p: Pieces): number => indexOf(p)[0][p.length]!;
 
 /** 지금 줄 i가 든 조각과 그 안의 차례. 없으면 null */
 function find(p: Pieces, i: number): [number, number] | null {
-  if (i < 0) return null;
-  for (let k = 0; k < p.length; k++) {
-    const n = size(p[k]!);
-    if (i < n) return [k, i];
-    i -= n;
-  }
-  return null;
+  if (!(i >= 0 && i < lineCount(p))) return null;
+  const [start] = indexOf(p);
+  const k = before(start, i);
+  return [k, i - start[k]!];
 }
 
 /** 이웃한 처음 줄들을 잇는다 */
@@ -193,6 +216,55 @@ export function markOf(b: EditBase, p: Pieces, i: number): Mark {
   };
 }
 
+/** 621차: 줄들(오름차순)을 한 번에 make로 바꾼다. 조각을 한 번 지나며 새로 짓는다(줄마다 setLine을 부르면 조각 수의 제곱이 된다) */
+export function* setLines(b: EditBase, p: Pieces, lines: ArrayLike<number>, make: (text: string) => string): Generator<void, Pieces> {
+  const out: Piece[] = [];
+  const fresh = (text: string, from: number): Piece => (from >= 0 && baseText(b, from) === text ? { at: from, n: 1 } : { text, from });
+  let line = 0;
+  let k = 0;
+  for (const x of p) {
+    const end = line + size(x);
+    if (isRun(x)) {
+      let at = x.at;
+      for (; k < lines.length && lines[k]! < end; k++) {
+        if (!(k % 1024)) yield;
+        const i = x.at + lines[k]! - line;
+        const was = baseText(b, i);
+        const text = make(was);
+        if (text === was) continue;
+        out.push({ at, n: i - at }, { text, from: i });
+        at = i + 1;
+      }
+      out.push({ at, n: x.at + x.n - at });
+    } else if (lines[k] === line) {
+      if (!(k++ % 1024)) yield;
+      const text = make(x.text);
+      out.push(text === x.text ? x : fresh(text, x.from));
+    } else out.push(x);
+    line = end;
+  }
+  return tidy(out);
+}
+
+/** 621차: 지금 줄마다의 글을 차례로 본다 */
+export function* eachText(b: EditBase, p: Pieces, see: (line: number, text: string) => void): Generator<void, void> {
+  let line = 0;
+  for (const x of p)
+    for (let j = 0; j < size(x); j++, line++) {
+      if (!(line % 1024)) yield;
+      see(line, isRun(x) ? baseText(b, x.at + j) : x.text);
+    }
+}
+
+/** changes의 수(글을 풀지 않고 센다) */
+export function changeCount(b: EditBase, p: Pieces): number {
+  let [kept, more] = [0, 0];
+  for (const x of p)
+    if (isRun(x)) kept += x.n;
+    else more += x.from < 0 ? 1 : 0;
+  return b.lines - kept + more;
+}
+
 /** 달라진 줄 하나: line = 지금 줄(지운 줄이면 그 자리에 온 줄), from = 처음 줄(더한 줄은 -1) */
 export interface Change {
   line: number;
@@ -224,20 +296,21 @@ export function changes(b: EditBase, p: Pieces): Change[] {
   return out;
 }
 
-/** 앞서 읽은 글(was)에서 지금 줄 i의 자리. 그 뒤에 고치거나 더한 줄이면 -1 */
-export function placeIn(was: Pieces, now: Pieces, i: number): number {
+/** 앞서 읽은 글(was)에서 지금 줄 i의 자리. 그 뒤에 고치거나 더한 줄이면 -1. loose = 고쳤어도 처음 파일의 같은 줄이면 그 자리 */
+export function placeIn(was: Pieces, now: Pieces, i: number, loose = false): number {
   if (was === now) return i;
   const at = find(now, i);
   if (!at) return -1;
   const x = now[at[0]]!;
-  const base = isRun(x) ? x.at + at[1] : -1;
-  let n = 0;
-  for (const y of was) {
-    if (y === x) return n + at[1];
-    if (base >= 0 && isRun(y) && base >= y.at && base < y.at + y.n) return n + base - y.at;
-    n += size(y);
-  }
-  return -1;
+  const base = isRun(x) ? x.at + at[1] : x.from;
+  const [start, end] = indexOf(was);
+  // 더한 줄은 처음 줄의 번호가 없다
+  if (base < 0) return was.includes(x) ? start[was.indexOf(x)]! : -1;
+  // 처음 줄은 차례를 지키므로 그 줄을 지난 첫 조각에 있다
+  const k = before(end, base);
+  const y = was[k];
+  if (!y || (isRun(y) ? base < y.at || !(isRun(x) || loose) : y !== x && !(loose && y.from === base))) return -1;
+  return start[k]! + (isRun(y) ? base - y.at : 0);
 }
 
 /** 두 글이 처음 갈리는 줄 */

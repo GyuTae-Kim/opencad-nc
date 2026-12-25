@@ -104,6 +104,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/app/panel-info.ts', 1, '선반 공구 표 행 — T 번호 수 차례(「T2」 < 「T10」)'],
   ['src/app/port-ui.ts', 2, '옮기기 점검 — 뜻이 달라지는 코드가 있는 줄의 번호(수, 620차) · CSV의 줄 차례(수)'],
   ['src/app/recent.ts', 1, '최근 문서 — 새것 먼저·같은 시각은 이름(nameOrder — 화면 언어 Intl.Collator numeric)'],
+  ['src/app/replace-ui.ts', 1, '찾아 바꾸기 — 낱말이 달라 뺀 것을 많은 것부터(수, 621차)'],
   ['src/app/setups.ts', 1, '파일마다 나눈 토막을 지나는 차례로(이동의 번호 — 수, 597차 · 601차)'],
   ['src/app/shape-setup.ts', 1, '깎은 모양 견주기 — 쓴 작업 좌표계의 번호(수, 590차)'],
   ['src/app/sheet.ts', 2, '작업 시트 — H·D 번호(수, 577차)·면마다의 줄에 담을 면을 고를 때 절삭 이동 수(보이는 차례는 나온 차례 그대로, 584차)'],

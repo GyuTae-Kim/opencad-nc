@@ -108,7 +108,7 @@ export interface NcPayload {
   };
   /** 프로그램이 값을 준 공구 길이 보정 — [이동 번호, H 번호, 길이]를 이어 적음(model.ts hLengths) */
   hLengths?: number[];
-  /** 614차: 선반만 — 반경 보정 구간과, 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
+  /** 614차: 반경 보정 구간(621차부터 밀링도)과, 선반만 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
   compRuns?: NcCompRun[];
   threads?: number[];
   /** 619차: 선반만 — 주속 일정의 값(model.ts css) */

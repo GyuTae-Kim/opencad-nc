@@ -321,6 +321,12 @@ export interface NcCompRun {
   radius: number;
   /** 반지름을 어디서 얻었는지(사람이 읽는 글, 모르면 '') */
   source: string;
+  /** 621차: 프로그램이 값을 적지 않은 번호 — 그 값이 든 기계의 칸 이름(「D1」 · 「T1」 · 「T1 D1」 — reach.ts ReachSetup.radii의 열쇠) */
+  slot?: string;
+  /** 621차: 그 값에 프로그램이 더하는 것(Heidenhain TOOL CALL DR) */
+  delta?: number;
+  /** 621차: 반지름을 공구 주석의 지름에서 어림했다(기계의 보정 값은 아닐 수 있다) */
+  noted?: true;
   /** 보정을 켠 줄(0부터) */
   line: number;
   /**

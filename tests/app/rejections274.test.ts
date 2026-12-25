@@ -431,6 +431,9 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'doc-late.ts import': 3,
       'doc-late.ts m.startRestart': 1,
       'restart-ui.ts (async': 1,
+      // 621차: 찾아 바꾸기 — 줄 훑기와 얹기(글자만 다루는 셈이라 거절 없음)
+      'replace-ui.ts scan': 4,
+      'replace-ui.ts sliced': 1,
       'edit-ui.ts this.client.open': 1,
       'edit-ui.ts (this.error': 2,
       'edit-ui.ts editStore.write': 1,

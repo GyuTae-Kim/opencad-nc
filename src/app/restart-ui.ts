@@ -271,6 +271,7 @@ async function contacts(app: RestartApp, d: NcDoc, now: NcPayload, made: Restart
   const a = await count(d, sim);
   if (signal.aborted) return [];
   const joined = createDoc(d.name, d.size, { kind: d.kind, scene: d.scene, nc: moveMapped(d.nc!, now, made), ms: 0 }, d.ncOptions);
+  if (d.compAs) joined.compAs = d.compAs;
   const b = typeof a === 'number' ? await count(joined, sim.aside(joined)) : a;
   if (typeof a !== 'number' || typeof b !== 'number') return [h('span', {}, typeof a === 'string' && a ? a : '세지 못했습니다. 깎기 탭에서 소재와 공구를 정하십시오.')];
   return [b > a ? h('b', { class: 'warn-text' }, `${fmtInt(b - a)}줄 — 저장하기 전에 깎기 탭에서 소재와 고정구의 자리를 확인하십시오.`) : h('span', {}, '없음'), document.createTextNode(' '), h('span', { class: 'ce-note' }, `깎기 탭의 소재 · 공구 · 고정구로 앞줄까지 깎은 뒤에 이어서 셌습니다(처음 파일에서 닿은 줄 ${fmtInt(a)}개).`)];

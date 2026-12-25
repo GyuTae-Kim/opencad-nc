@@ -97,10 +97,10 @@
 }
 
 /* 달라진 줄과 저장 */
-.ud-box:has(.ce-list) {
+.ud-box:has(.ce-list, .re-out) {
   width: min(44rem, 100%);
 }
-.ud-body:has(.ce-list, .rs-rows) .ud-actions {
+.ud-body:has(.ce-list, .re-out, .rs-rows) .ud-actions {
   position: sticky;
   bottom: -14px;
   margin: 0 -16px -14px;
@@ -109,7 +109,7 @@
   background: var(--bg-panel);
 }
 /* 낮은 창에서 표가 눌려 사라지지 않게: 넘치는 몫은 상자가 굴린다 */
-.ud-body:has(.ce-list, .rs-rows) > * {
+.ud-body:has(.ce-list, .re-out, .rs-rows) > * {
   flex: none;
 }
 .ce-head {
@@ -175,6 +175,52 @@
 }
 .ce-change del {
   color: var(--text-dim);
+}
+
+/* 621차: 찾아 바꾸기 */
+.re-field {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.re-input {
+  font-family: var(--mono);
+}
+.re-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.re-check[hidden] {
+  display: none;
+}
+.re-say {
+  display: grid;
+  gap: 4px;
+}
+.re-out {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.re-out .ce-list {
+  width: 100%;
+}
+.re-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  box-sizing: border-box;
+}
+.re-text {
+  display: grid;
+  gap: 2px;
+}
+@media (pointer: coarse) {
+  .re-input {
+    font-size: 16px;
+  }
 }
 
 /* 616차: 고른 줄부터 다시 시작하는 상자(restart-ui.ts) */
