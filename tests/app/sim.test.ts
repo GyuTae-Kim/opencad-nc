@@ -1985,7 +1985,7 @@ describe('깎기 탭', () => {
     api.togglePanel(true);
     api.setPanelTab('sim');
     // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다). 닿는 줄은 칸의 크기와 상관없으므로 성긴 해상도로 본다: 자동이면 CI의 느린 기계에서 한 번의 셈이 8초를 넘는다
-    await api.setSim(true, { res: 128, stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
+    await api.setSim(true, { res: 256, stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
     await until(settled);
     const body = root.querySelector('.panel-body')!;
     const choose = (at: number): void => {
