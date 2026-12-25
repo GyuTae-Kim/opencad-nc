@@ -252,6 +252,6 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
 
   it('짓지 않는 까닭과 더한 줄의 까닭이 모두 네 언어로 옮겨진다', () => {
     const texts = [...readFileSync('src/restart.ts', 'utf8').matchAll(/(['`])((?:(?!\1).)*[가-힣](?:(?!\1).)*)\1/g)].map((m) => m[2]!.replace(/\$\{[^}]*\}/g, 'O77')).filter((x) => /[가-힣]{2}.*\.$/.test(x));
-    expect([texts.length > 50, texts.flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(l, x)) ? [`${l}: ${x}`] : [])))]).toEqual([true, []]);
+    expect([texts.length > 50, texts.flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(x, l, true)) ? [`${l}: ${x}`] : [])))]).toEqual([true, []]);
   });
 });

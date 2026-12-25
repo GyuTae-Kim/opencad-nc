@@ -251,6 +251,10 @@ function loadCsv(d: TableDoc, tables: readonly LoadCell[][][], lang: string): st
 export const saveLoad = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-load.csv', (lang) => loadCsv(d, tables, lang));
 /** 614차: 닿은 줄(touch-ui.ts touchTables). 깎는 양과 같은 꼴로 표 셋을 빈 줄로 나눈다 */
 export const saveTouch = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-contacts.csv', (lang) => loadCsv(d, tables, lang));
+/** 619차: 절삭 조건(cond-ui.ts condTables) */
+export const saveCond = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-cutting.csv', (lang) => loadCsv(d, tables, lang));
+/** 619차: 기계의 이동 범위(reach-ui.ts reachTables) */
+export const saveReach = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-travel.csv', (lang) => loadCsv(d, tables, lang));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
 export const saveSet = (d: NcDoc, set: FileSet, mended: readonly Mended[], moved: readonly MovedLine<unknown>[]): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang, mended, moved));
 

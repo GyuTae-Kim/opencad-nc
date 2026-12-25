@@ -25,6 +25,7 @@ import { fmtInt, fmtNum, fmtPt } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { AIR } from './air-ui';
+import { CUT_LIMITS, forgetLimits, millLines, printCond, renderCond, type CondHost, type CondKit } from './cond-ui';
 import { graphMarks, printLoad, renderLoad, renderLoadAir, type LoadHost } from './load-ui';
 import { composing } from './keys';
 import { errorParts, errorText, rawParts, workerFault } from './protocol';
@@ -207,6 +208,14 @@ function readNum(el: HTMLInputElement, msg: string, ok: (n: number) => boolean =
   return why ? undefined : n;
 }
 
+/** 비울 수 있는 수 칸: 빈 칸이면 null */
+function readBlank(el: HTMLInputElement, msg: string, ok: (n: number) => boolean, range: NumRange): number | null | undefined {
+  if (el.value.trim() || el.validity.badInput) return readNum(el, msg, ok, range);
+  fieldError(el, null);
+  typed.delete(numName.get(el) ?? '');
+  return null;
+}
+
 /** 229차: 받는 꼴 글(readNum ok와 같은 말 — 정보 탭 조각 panel-info.ts에 같은 원문) */
 const NUM_POS = '0보다 큰 수를 넣으십시오.';
 const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
@@ -218,6 +227,10 @@ const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 type NumRange = readonly [min: number, max: number, msg: string];
 const NUM_DIA = '0~1,000 사이의 수를 넣으십시오.';
 const DIA_RANGE: NumRange = [0, 1000, NUM_DIA];
+/** 619차: 날 수 */
+const TEETH_RANGE: NumRange = [1, 40, '1~40 사이의 정수를 넣으십시오.'];
+/** 619차: 절삭 조건의 한계 칸(칸의 가장 큰 값마다) */
+const LIMIT_RANGE = (max: number): NumRange => [0, max, max > 1000 ? '0~10,000 사이의 수를 넣으십시오.' : max > 100 ? NUM_DIA : max > 1 ? '0~100 사이의 수를 넣으십시오.' : '0~1 사이의 수를 넣으십시오.'];
 /** 613차: 고정구의 자리와 크기(정보 탭의 좌표 칸과 같은 범위) */
 const COORD_RANGE: NumRange = [-1e5, 1e5, '-100,000~100,000 사이의 수를 넣으십시오.'];
 /**
@@ -237,6 +250,15 @@ function nameBy(el: Element, by: Element): void {
   if (!by.id) by.id = `sim-by-${++byN}`;
   el.setAttribute('aria-labelledby', by.id);
 }
+
+/** 깎기 탭의 묶음과, 이름이 그 제목인 칸 묶음 */
+const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+const fields = (title: string, ...children: (Node | null)[]): HTMLElement => {
+  const sec = group(title, ...children);
+  sec.setAttribute('role', 'group');
+  nameBy(sec, sec.firstElementChild!);
+  return sec;
+};
 
 /**
  * 255차: 소재 상자 한 축을 깎기 격자에 쓸 수 있는지 — 최대가 최소보다 크고 두 끝과 그 차가 float32(높이 격자·메시 꼭짓점)에 든다.
@@ -468,7 +490,7 @@ const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자�
 
 const simWorker = (): Worker => new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });
 /** 이송과 칸의 경계 · 가공이 바뀔 자리는 이 셈에만 쓰는 새 배열이라 옮긴다(이동 배열은 문서가 계속 써서 복제) */
-const transferOf = ({ load }: SimInitRequest | SimWholeRequest): Transferable[] => (load ? [load.speed.buffer, load.marks.buffer, load.stages!.buffer] : []);
+const transferOf = ({ load }: SimInitRequest | SimWholeRequest): Transferable[] => (load ? [load.speed.buffer, load.marks.buffer, load.stages!.buffer, load.spindle!.buffer] : []);
 
 /** 614차: 프로그램을 끝까지 깎아 안 것: 깎는 양과, 급속 · 자루 · 홀더가 소재에 닿은 이동 모두 */
 interface CutFacts {
@@ -1219,7 +1241,7 @@ export class SimView {
 
   /** 605차: 깎는 양을 재는 데 드는 이송 · 그림의 칸 · 가공이 바뀔 자리 */
   private loadInput(nc: NonNullable<NcDoc['nc']>): LoadInput {
-    return { speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline, nc.pace?.extra), marks: graphMarks(nc.timeline), stages: cutStages(nc.moves, nc.breaks?.at), mm: nc.units === 'inch' ? 1 / 25.4 : 1 };
+    return { speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline, nc.pace?.extra), marks: graphMarks(nc.timeline), stages: cutStages(nc.moves, nc.breaks?.at), mm: nc.units === 'inch' ? 1 / 25.4 : 1, spindle: nc.moves.spindle.slice() };
   }
 
   private keepLoad(facts: CutFacts): void {
@@ -1301,7 +1323,7 @@ export class SimView {
     if (this.turning) {
       const facts = await this.turn.whole(d, say, signal);
       if (typeof facts === 'string') return [title, h('p', { class: 'sheet-note' }, h('b', {}, '시뮬레이션하지 않음'), ' ', h('span', {}, facts))];
-      return facts && [title, ...this.turn.print(d, facts), ...printTouch(this.turn.touch(d, facts))];
+      return facts && [title, ...this.turn.print(d, facts), ...printCond(this.turn.condHost(d, facts)), ...printTouch(this.turn.touch(d, facts))];
     }
     for (;;) {
       const box = await this.facts(d, say, signal);
@@ -1310,7 +1332,7 @@ export class SimView {
       const touch = box && (await this.contacts(d, signal));
       if (!touch) return null;
       // 고정구를 보는 사이에 소재나 공구를 바꿨으면 처음부터
-      if (this.known === known) return [title, ...printLoad(this.loadHost(d, known!.load), this.cutWith(d, box)), ...printTouch(touch)];
+      if (this.known === known) return [title, ...printLoad(this.loadHost(d, known!.load), this.cutWith(d, box)), ...printCond(this.condHost(d, known!.load)), ...printTouch(touch)];
     }
   }
 
@@ -1511,6 +1533,49 @@ export class SimView {
       go: (move, s) => this.showSpot(d, move, s),
     };
   }
+
+  /** 619차: 절삭 조건(cond-ui.ts) */
+  private condHost(d: NcDoc, load: SimLoad): CondHost {
+    return {
+      d,
+      lines: millLines(d, load),
+      lathe: false,
+      cell: load.cell ?? 0,
+      name: (n) => toolName(d, n),
+      tool: (n) => {
+        const r = this.rows.find((x) => x.number === n);
+        return { dia: r?.tool.diameter ?? 0, teeth: r?.teeth ?? 0, drill: r?.tool.kind === 'drill', key: r?.key ?? String(n) };
+      },
+      go: (move) => this.host.selectLine(d.nc!.moves.line[move]!, [move], true),
+      face: this.merged ? this.faceSays(d) : null,
+    };
+  }
+  private condKit(): CondKit {
+    return {
+      group,
+      fields,
+      num: (v, label, max, set, hint = '') => {
+        const el = h('input', { type: 'number', step: 'any', min: 0, max, inputmode: 'decimal', class: 'num-input', 'aria-label': label, placeholder: hint });
+        el.value = v === null ? '' : String(v);
+        el.addEventListener('change', () => {
+          const n = readBlank(el, NUM_POS, (x) => x > 0, LIMIT_RANGE(max));
+          if (n !== undefined) set(n);
+        });
+        return el;
+      },
+      redraw: () => redrawTab(this.host, this),
+      alive: () => !!this.statusEl?.isConnected,
+      touch: isPhone(),
+      teeth: (tool) => {
+        const el = this.teethEls.get(tool);
+        if (!el) return;
+        el.scrollIntoView?.({ block: 'center' });
+        el.focus({ preventScroll: true });
+      },
+    };
+  }
+  /** 619차: 공구 표의 날 수 칸 */
+  private readonly teethEls = new Map<number, HTMLInputElement>();
 
   /** 계산을 멈추고 그물을 버린다(장면에서 빼려면 refresh) */
   private stop(refresh = true): void {
@@ -1957,13 +2022,6 @@ export class SimView {
       nameBy(val, key);
       return h('div', { class: 'prop-row edit' }, key, val);
     };
-    const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
-    const fields = (title: string, ...children: (Node | null)[]): HTMLElement => {
-      const sec = group(title, ...children);
-      sec.setAttribute('role', 'group');
-      nameBy(sec, sec.firstElementChild!);
-      return sec;
-    };
     // 127차: 풀이(title — 마우스를 올려야 뜨는 풍선 글)는 휴대폰·태블릿에서 볼 수 없어 같은 글을 상자 바로 밑의 손가락 기기 안내 줄로도 둔다
     // (styles.css coarse-only — 마우스 기기는 감춘다, panel-info.ts withTips와 같은 길). 풀이가 없으면 줄도 없다
     // 142차: 풀이는 상자 자신의 title에도 — 화면 읽기의 설명은 상자 자신의 title 차례이고(HTML-AAM) 감싼 label의 title은 쓰지 않는다
@@ -2078,7 +2136,7 @@ export class SimView {
     };
 
     if (this.turning) {
-      this.turn.fill(body, d, this.on && !err, { group, fields, row, num, forget: forgetTyped }, () => {
+      this.turn.fill(body, d, this.on && !err, { group, fields, row, num, forget: forgetTyped, cond: this.condKit() }, () => {
         if (this.on) this.start();
         redrawTab(this.host, this);
       });
@@ -2119,6 +2177,7 @@ export class SimView {
     if (this.on && !err && d.nc && (this.last || this.joined)) body.append(this.touchGroup(d));
     this.playHead = null;
     if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
+    if (this.on && !err && d.nc && this.load) body.append(...renderCond(this.condHost(d, this.load), this.condKit()));
     const air = this.on && !err && d.nc && this.load ? renderLoadAir(this.loadHost(d, this.load)) : null;
     if (air) body.append(group(AIR, ...air));
 
@@ -2230,6 +2289,16 @@ export class SimView {
         });
         extra = el;
       }
+      // 619차: 날 수(판재에는 없음). 깎는 셈에는 쓰지 않아 다시 깎지 않는다
+      const teeth = panel ? null : h('input', { type: 'number', step: 1, min: 1, max: TEETH_RANGE[1], inputmode: 'numeric', class: 'num-input', ...label('날 수') });
+      if (teeth) {
+        this.teethEls.set(r.number, teeth);
+        teeth.value = r.teeth ? String(r.teeth) : '';
+        teeth.addEventListener('change', () => {
+          const n = readBlank(teeth, TEETH_RANGE[2], Number.isInteger, TEETH_RANGE);
+          if (n !== undefined) this.setTeeth(r, n);
+        });
+      }
       const from = r.kindFrom === 'user' || r.diameterFrom === 'user' ? 'user' : r.diameterFrom === 'file' || r.kindFrom === 'file' ? 'file' : 'default';
       // 128차: 바꾼 공구의 원래 파일 지름(풍선 글)은 휴대폰·태블릿에서 볼 수 없어 같은 글을 출처 칸 안 손가락 기기 안내 줄로도 둔다
       // (127차 상자 풀이와 같은 coarse-only — 표라 칸 밑 줄 대신 칸 안 작은 줄). 파일 지름이 없으면 풍선 글·줄 모두 없다
@@ -2243,6 +2312,7 @@ export class SimView {
           h('td', {}, kind),
           h('td', { class: 'sim-num' }, dia),
           h('td', { class: 'sim-num' }, extra),
+          teeth && h('td', { class: 'sim-num' }, teeth),
           h('td', { class: 'dim', title: fileNote || null }, FROM_LABEL[from], fileNote ? h('p', { class: 'hint coarse-only' }, fileNote) : null),
         ),
       );
@@ -2260,13 +2330,8 @@ export class SimView {
             el.value = v === undefined ? '' : String(Math.round(v * 1e6) / 1e6);
             el.addEventListener('change', () => {
               // 빈 칸은 받는 값 — 그 치수를 지운다(파일이 적은 값이 있으면 그 값으로 돌아간다)
-              const blank = !el.value.trim() && !el.validity.badInput;
-              const n = blank ? undefined : readNum(el, NUM_POS, (x) => x > 0, DIA_RANGE);
-              if (blank) {
-                fieldError(el, null);
-                typed.delete(numName.get(el) ?? '');
-              }
-              if (blank || n !== undefined) this.setTool(r, { [k]: n === undefined ? undefined : n * mm });
+              const n = readBlank(el, NUM_POS, (x) => x > 0, DIA_RANGE);
+              if (n !== undefined) this.setTool(r, { [k]: n === null ? undefined : n * mm });
             });
             return h('td', { class: 'sim-num' }, el);
           }),
@@ -2292,7 +2357,7 @@ export class SimView {
     body.append(
       group(
         '공구',
-        h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, panel ? '공구' : '번호'), h('th', {}, '종류'), h('th', {}, `지름(${u || '단위'})`), h('th', {}, '모서리 R · 끝 각'), h('th', {}, '출처'))), tbody)),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, panel ? '공구' : '번호'), h('th', {}, '종류'), h('th', {}, `지름(${u || '단위'})`), h('th', {}, '모서리 R · 끝 각'), panel ? null : h('th', {}, '날 수'), h('th', {}, '출처'))), tbody)),
         // 322차: 모서리 R·끝 각 칸 풀이(칸 title — 마우스를 올려야 뜨는 풍선 글)를 휴대폰·태블릿에도 — 표라 칸 밑 줄 대신 표 밑(칸이 있는 것만, 차례 고정)
         ...[CORNER_TIP, ANGLE_TIP].filter((t) => tips.has(t)).map((t) => h('p', { class: 'hint coarse-only' }, t)),
         panel
@@ -2302,6 +2367,7 @@ export class SimView {
               '구멍은 파일의 구멍 지름, 경로는 파일의 공구 폭(PGI·XML)을 씁니다. 공구 번호만 있는 MPR 윤곽·드릴처럼 지름을 모르면 기본값(평 엔드밀 Ø6 mm · 0.25 inch)이니 지름을 넣으십시오. 홈·포켓은 공구 없이 파일의 모양 그대로 깎습니다. 바꾼 값은 이 브라우저에 기억합니다.',
             )
           : h('p', { class: 'hint' }, '파일(공구 주석·공구 정의)에서 알 수 없는 값은 기본값(평 엔드밀 Ø6 mm · 0.25 inch)입니다. 바꾼 값은 공구 번호별로 이 브라우저에 기억하고 파일 값보다 먼저 씁니다.'),
+        panel ? null : h('p', { class: 'hint' }, '날 수는 「절삭 조건」의 날 하나의 이송에만 씁니다. 모르면 비워 두십시오.'),
         forget,
       ),
     );
@@ -2619,6 +2685,16 @@ export class SimView {
     body.append(sec);
   }
 
+  /** 619차: 날 수를 바꾼다(기억). 깎은 모양은 그대로라 다시 셈하지 않는다 */
+  private setTeeth(r: SimToolRow, n: number | null): void {
+    const k = r.key ?? String(r.number);
+    const was = this.userTools;
+    this.userTools = { ...was, [k]: { ...(plain(was[k]) ? was[k] : {}), teeth: n ?? undefined } };
+    saveValue(TOOLS_KEY, this.userTools, was, () => readJson(TOOLS_KEY, {}));
+    this.rows = this.rows.map((x) => (x.number === r.number ? { ...x, teeth: n ?? x.file.teeth ?? 0 } : x));
+    redrawTab(this.host, this);
+  }
+
   /** 공구 하나를 바꾼다(기억 — 판재 공구는 'panel:', 이름으로 부른 공구는 'name:' 열쇠로 — 124차 simToolRows) */
   private setTool(r: SimToolRow, patch: Partial<SimTool>): void {
     const k = r.key ?? String(r.number);
@@ -2639,6 +2715,10 @@ export class SimView {
       this.userTools = readJson<SimToolTable>(TOOLS_KEY, {});
       this.retool();
     } else if (key === PREF_KEY) this.setOptions(readPrefs(), true);
+    else if (key === CUT_LIMITS) {
+      forgetLimits();
+      if (this.on) redrawTab(this.host, this, true);
+    }
   }
 
   /** 공구 표를 다시 정하고 다시 계산 */

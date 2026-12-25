@@ -567,7 +567,8 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
           paintCut();
         };
         paintCut();
-        void m.printSheet(p, d, job && { say, stop: job.stop }).finally(() => {
+        const far = reach?.reachOn(d) ? () => reach!.printReach(d, p.host.settings) : null;
+        void m.printSheet(p, d, job && { say, stop: job.stop }, far).finally(() => {
           cutting = null;
           paintCut();
         });

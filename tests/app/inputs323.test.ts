@@ -86,13 +86,14 @@ class FakeWorker {
   }
 }
 
-/** 받는 값 갈래: code = 코드 글(찾기), pos = 0 이상 소수, signed = 음수도 받는 소수(정수만 받는 칸은 앱에 없다) */
-type Kind = 'code' | 'pos' | 'signed';
+/** 받는 값 갈래: code = 코드 글(찾기), pos = 0 이상 소수, signed = 음수도 받는 소수, count = 1 이상 정수(619차 날 수 — 정수만 받는 칸은 이것뿐) */
+type Kind = 'code' | 'pos' | 'signed' | 'count';
 /** 칸 이름(한국어 원문) → 갈래 — 속성이 아니라 칸이 받는 값으로 정한다(표 K번호) */
 const KIND: readonly (readonly [RegExp, Kind])[] = [
   [/^코드에서 찾기$/, 'code'], // K1 — T5 · G43 · N100 · :120 · CYCL DEF(대소문자 무시)
   [/^(?:급속 속도\(mm\/분\)|공구 교환 시간\(초\)|축 가속도\(mm\/s²\) — [XYZ]|모서리를 둥글리는 폭\(mm\))$/, 'pos'], // K2·K3 · 607차 가속도와 폭
   [/^T\d+ (?:지름|모서리 R|끝 각\(도\)|노즈 R\(mm\)|날 길이|자루 지름|홀더까지|홀더 지름)$/, 'pos'], // K16·K23~K25 · 576차 자루·홀더 치수
+  [/^T\d+ 날 수$/, 'count'], // 619차 절삭 조건
   [/^(?:G54 원점의 기계 좌표|G28 기준점 기계 좌표|허용 범위 최[소대])\(mm\) — [XYZ]$/, 'signed'], // K4~K15
   [/^[XYZ] 범위(?:\(바닥 ~ 윗면\))? — 최[소대]$/, 'signed'], // K17~K22
 ];
@@ -117,9 +118,12 @@ const TABLE: readonly string[] = [
   ...['X 범위', 'Y 범위', 'Z 범위(바닥 ~ 윗면)'].flatMap((k) => ['최소', '최대'].map((m) => NUM(`${k} — ${m}`))),
   NUM('T1 지름', 'decimal', '0'),
   NUM('T1 모서리 R', 'decimal', '0'),
+  NUM('T1 날 수', 'numeric', '1'),
   NUM('T2 지름', 'decimal', '0'),
+  NUM('T2 날 수', 'numeric', '1'),
   NUM('T3 지름', 'decimal', '0'),
   NUM('T3 끝 각(도)', 'decimal', '0'),
+  NUM('T3 날 수', 'numeric', '1'),
   // 576차: 자루·홀더 치수 표
   ...['T1', 'T2', 'T3'].flatMap((t) => ['날 길이', '자루 지름', '홀더까지', '홀더 지름'].map((k) => NUM(`${t} ${k}`, 'decimal', '0'))),
 ];
@@ -139,6 +143,7 @@ function misfit(kind: Kind, el: HTMLInputElement): string[] {
   if (el.type !== 'number') out.push(`type ${el.type}(숫자 칸)`);
   const im = a('inputmode');
   if (kind === 'pos' && im !== 'decimal') out.push(`inputmode ${im ?? '없음'} — 0 이상 소수 칸은 decimal(소수점 있는 숫자 자판)`);
+  if (kind === 'count' && im !== 'numeric') out.push(`inputmode ${im ?? '없음'} — 정수 칸은 numeric(숫자만 있는 자판)`);
   if (kind === 'signed' && im !== null) out.push(`inputmode ${im} — 음수를 받는 칸은 두지 않음(decimal·numeric 자판에 「-」 없음 — 119차)`);
   return out;
 }

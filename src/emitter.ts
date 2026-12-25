@@ -659,6 +659,14 @@ export class NcEmitter {
   protected hLengths: number[] = [];
   /** 614차: 선반에서 나사 · 탭을 깎는 이동 [처음, 끝) 짝 */
   private readonly threads: number[] = [];
+  /** 619차: 주속 일정의 값(model.ts css) */
+  protected readonly cssLog: number[] = [];
+  /** 619차: 탭(model.ts taps). 이제 들어가는 이동을 넣는다 */
+  private readonly taps: number[] = [];
+  protected noteTap(): void {
+    const f = this.feed / this.feedDiv;
+    this.taps.push(this.mb.count, this.speed, this.feedMode === 95 ? f : this.feedMode === 94 && this.speed > 0 ? f / this.speed : 0);
+  }
   /** 모달 상태 비트(MODAL_* + 위 8비트 사이클 G 번호) — 해석기가 덮어쓴다 */
   protected modalState(): number {
     return 0;
@@ -3138,7 +3146,9 @@ export class NcEmitter {
     if (this.latheMode) {
       prog.lathe = true;
       if (this.threads.length) prog.threads = this.threads;
+      if (this.cssLog.length) prog.css = this.cssLog;
     }
+    if (this.taps.length) prog.taps = this.taps;
     if (this.sawRotary) prog.rotaryAxes = true;
     if (this.rotTime || this.rotFast || this.rotDim || this.spinPeak)
       prog.turning = { rapid: this.rotRapid, time: this.rotTime, fast: this.rotFast, dim: this.rotDim, held: this.heldBlocks, slow: [...this.heldAt].flat(), peak: this.spinPeak, peakLine: this.spinPeakLine };

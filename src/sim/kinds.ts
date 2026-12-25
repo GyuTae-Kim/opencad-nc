@@ -59,7 +59,7 @@ const MIXED = -1;
 /** 창 하나의 토막 수 */
 export const PARTS = 4;
 
-const FLOATS = ['along', 'rate', 'err', 'area', 'depth', 'sec', 'vol', 'feed', 'z'] as const;
+const FLOATS = ['along', 'rate', 'err', 'area', 'depth', 'sec', 'vol', 'feed', 'z', 'rise'] as const;
 const INTS = ['gid', 'move', 'stage', 'run', 'face'] as const;
 
 /** 창 하나 */
@@ -85,6 +85,8 @@ export class Rows {
   feed = new Float32Array(64);
   vol = new Float32Array(64);
   z = new Float32Array(64);
+  /** 619차: 공구 끝에서 살에 닿은 가장 높은 데까지(둥근 날과 원뿔만, 곧장 내려가면 깊이) */
+  rise = new Float32Array(64);
   volume = 0;
   /** 613차: 면마다 걷어 낸 부피와 그 면에서 처음 걷어 낸 이동(줄에 적히지 않은 것까지) */
   readonly faces = new Map<number, { volume: number; move: number }>();
@@ -117,6 +119,7 @@ export class Rows {
     this.feed[i] = r.feed;
     this.vol[i] = r.vol;
     this.z[i] = r.z;
+    this.rise[i] = r.rise;
   }
 
   /** i째 줄 */

@@ -12,7 +12,7 @@
  * 인서트 이름의 끝 두 자리가 노즈 반지름(1/10 mm)인 것은 ISO 1832의 표기다.
  */
 import { LATHE_TIP, ncCompPath } from '../comp';
-import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcArcs, type NcCompRun, type NcDialect, type NcMoves, type NcProgram, type NcTool } from '../model';
+import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, MODAL_CSS, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcArcs, type NcCompRun, type NcDialect, type NcMoves, type NcProgram, type NcTool } from '../model';
 import { eachChord, type SimMoves } from './engine';
 import { toolHintsFromSource, type SimToolSource } from './tool';
 import { TURN_TOOL_KINDS, type TurnStock, type TurnTool, type TurnToolKind } from './turn';
@@ -25,6 +25,7 @@ interface TurnProgram {
   arcs: Pick<NcArcs, 'center' | 'plane' | 'sweep'>;
   compRuns?: readonly NcCompRun[];
   threads?: readonly number[];
+  css?: readonly number[];
   tools: readonly NcTool[];
 }
 
@@ -279,6 +280,19 @@ export function turnFeeds(m: Pick<NcMoves, 'count' | 'kind' | 'feed' | 'spindle'
     const f = m.feed[i]!;
     if (m.kind[i] === MOVE_RAPID || !(f > 0) || m.flags[i]! & (FLAG_MACHINE_EST | FLAG_INVERSE_TIME)) continue;
     out[i] = m.flags[i]! & FLAG_PER_REV ? f : m.spindle[i] ? f / Math.abs(m.spindle[i]!) : -f;
+  }
+  return out;
+}
+
+/** 619차: 이동마다의 주속 일정(model.ts css — 없으면 0)과 그 최고 회전수(적지 않았으면 0), 회전수 */
+export function turnSpins(p: { css?: readonly number[]; moves: Pick<NcMoves, 'count' | 'modal' | 'spindle'> }): Record<'spin' | 'css' | 'cap', Float32Array> {
+  const { moves: m, css: log = [] } = p;
+  const out = { spin: new Float32Array(m.count), css: new Float32Array(m.count), cap: new Float32Array(m.count) };
+  let k = 0;
+  for (let i = 0; i < m.count; i++) {
+    while (k + 3 < log.length && log[k + 3]! <= i) k += 3;
+    out.spin[i] = Math.abs(m.spindle[i]!);
+    if (m.modal[i]! & MODAL_CSS && m.spindle[i] && log.length) [out.css[i], out.cap[i]] = [log[k + 1]!, log[k + 2]!];
   }
   return out;
 }

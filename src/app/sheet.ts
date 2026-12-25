@@ -362,11 +362,12 @@ interface CutAsk {
   stop: AbortController;
 }
 
-export async function printSheet(p: InfoPanel, d: NcDoc, ask: CutAsk | null = null): Promise<void> {
+/** far = 619차: 기계의 이동 범위를 점검한 문서면 그 답(reach-ui.ts printReach) */
+export async function printSheet(p: InfoPanel, d: NcDoc, ask: CutAsk | null = null, far: (() => Promise<HTMLElement[]>) | null = null): Promise<void> {
   if (busy) return;
   busy = true;
   try {
-    await show(p, d, ask);
+    await show(p, d, ask, far);
   } catch (e) {
     console.error(e);
     clear();
@@ -376,7 +377,7 @@ export async function printSheet(p: InfoPanel, d: NcDoc, ask: CutAsk | null = nu
   }
 }
 
-async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null): Promise<void> {
+async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null, far: (() => Promise<HTMLElement[]>) | null): Promise<void> {
   const { nc } = d;
   // 재는 사이에 다른 문서를 열거나 다시 읽었으면 그만둔다
   const alive = (): boolean => p.doc === d && d.nc === nc;
@@ -386,6 +387,7 @@ async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null): Promise<void> {
     const say = (percent: number): void => (alive() ? ask.say(percent) : ask.stop.abort());
     cut = alive() ? await sim.printedLoad(d, say, ask.stop.signal) : null;
   }
+  if (cut && far && alive()) cut = [...cut, ...(await far())];
   if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 

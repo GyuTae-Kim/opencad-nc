@@ -70,7 +70,7 @@ const SITES: readonly Site[] = [
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
   { row: '615', file: 'src/app/edit-ui.ts', call: 'toast', n: 4, what: '남은 줄을 되살렸다는 말(6초 — 멈춤, 고친 줄의 표시가 남음) · 줄 고치기를 켜지 못한 까닭(8초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
-  { row: '618', file: 'src/app/reach-ui.ts', call: 'toast', n: 2, what: '기계 파일이 아니거나 읽지 못한 오류(8초 — 나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
+  { row: '618', file: 'src/app/book-ui.ts', call: 'toast', n: 2, what: '기계 · 기준 파일이 아니거나 읽지 못한 오류(8초 — 나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
   { row: '616', file: 'src/app/restart-ui.ts', call: 'toast', n: 1, what: '다시 시작할 줄을 먼저 누르라는 말(6초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
   { row: '616', file: 'src/app/restart-ui.ts', call: 'setTimeout', n: 1, what: '앞줄을 읽는 동안의 쉼', judge: '셈 밖' },
   { row: '615', file: 'src/app/edit-ui.ts', call: 'setTimeout', n: 3, what: '치기를 멈춘 뒤 다시 읽기 · 읽는 중이라고 말하기 · 남겨 두기', judge: '셈 밖' },

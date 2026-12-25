@@ -1911,6 +1911,7 @@ class HRunner extends NcEmitter {
     if (lead) this.feedMode = 95;
     // 563차: 동기 탭은 제어기가 주축을 돌린다(M3 없이 — 전에는 「주축이 멈춘 채 절삭 이동」)
     this.noSpin = lead > 0;
+    if ([2, 17, 206, 207, 209].includes(c.n)) this.noteTap();
     const first = this.mb.count;
     const down = this.feed;
     /** 이송 f(0이면 급속)로 물러난다 */

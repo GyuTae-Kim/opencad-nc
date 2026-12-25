@@ -12,7 +12,9 @@ import { translate } from '../../site/i18n.mjs';
 import { createDoc, type NcDoc } from '../../src/app/doc';
 import * as files from '../../src/app/export-data';
 import { NcPanel, loadPanelInfo, type PanelHost } from '../../src/app/panel';
+import type { LoadCell } from '../../src/app/load-ui';
 import { parseForView } from '../../src/app/payload';
+import { printReach } from '../../src/app/reach-ui';
 import type { ParseRequest, ParseResponse } from '../../src/app/protocol';
 import { defaultSettings } from '../../src/app/settings';
 
@@ -146,13 +148,43 @@ describe('기계의 이동 범위', () => {
     save.mockRestore();
   });
 
+  it('보정을 켠 이동은 옮긴 길로 봤다고 적고, 같은 답을 작업 시트와 CSV에도 싣는다(619차)', async () => {
+    const t = await tab('G21 G90 G17 G54\n(T1 D=10.)\nT1 M6\nG43 H1 Z50.\nG0 X0. Y0.\nG42 D1 G1 X100. Y0. F100.\nX497.\nY50.\nG40 G0 X100.\nT2 M6\nG42 D2 G1 X200. Y0.\nX300.\nG40 G0 X0.\nM30\n');
+    await open(t);
+    for (const [k, v] of [['최대 — X', '0'], ['G54 — X', '-500'], ['최소 — Y', '-300']]) put(t, k!, v!);
+    await vi.waitFor(() => expect(lines(t)).toHaveLength(1));
+    expect(lines(t)[0]).toBe('7번 줄X 최대를 2 mm 넘음 · 기계 좌표 X 2');
+    expect(said(t)).toContain('기계에 넣은 보정 값이 다르면 그만큼 다릅니다: 반지름 5 mm (T1 지름(주석·공구 정의))');
+    expect(said(t)).toContain('공구의 반지름을 몰라, 반경 보정을 켠 이동 2개는 적힌 자리로 봤습니다. 보정 값만큼 더 갈 수 있습니다. 11번 줄');
+    const paper = document.createElement('div');
+    paper.append(...(await printReach(t.d, defaultSettings())));
+    expect([paper.querySelectorAll('button').length, paper.querySelector('li')!.textContent, paper.querySelectorAll('table').length]).toEqual([0, '7번 줄 · X 최대를 2 mm 넘음 · 기계 좌표 X 2', 2]);
+    expect(paper.textContent).toContain('범위를 넘는 줄 1개 (기계 1)');
+    // 값을 막 고쳐 화면이 셈하는 중에 인쇄해도 그 값의 답 하나를 함께 기다린다
+    put(t, '최대 — X', '1');
+    const next = document.createElement('div');
+    next.append(...(await printReach(t.d, defaultSettings())));
+    expect([next.querySelector('li')!.textContent, next.textContent!.includes('멈')]).toEqual(['7번 줄 · X 최대를 1 mm 넘음 · 기계 좌표 X 2', false]);
+    await vi.waitFor(() => expect(lines(t)[0]).toContain('X 최대를 1 mm 넘음'));
+    put(t, '최대 — X', '0');
+    await vi.waitFor(() => expect(lines(t)[0]).toContain('X 최대를 2 mm 넘음'));
+    let kept: readonly LoadCell[][][] = [];
+    const save = vi.spyOn(files, 'saveReach').mockImplementation((_, tables) => void (kept = tables));
+    press(t, '이동 범위 CSV로 저장');
+    await vi.waitFor(() => expect(kept).toHaveLength(4));
+    save.mockRestore();
+    const flat = kept.map((x) => x.map((r) => r.map((c) => (typeof c === 'string' ? c : 'file' in c ? c.file : 'line' in c ? `${c.line + 1}번` : String(Number(c[0].toFixed(c[1]))))).join('|')));
+    expect([flat[0]![1], flat[1]![1]]).toEqual(['기계 1|7번|X|최대|2|2|1|', 'X||0|-500|5번|2|7번|||-2|7번|']);
+    expect(flat[2]!.slice(1).find((r) => r.startsWith('G54|X'))).toBe('G54|X|-500|||-502|7번|');
+  });
+
   it('이 상자의 글은 네 언어 사전에 모두 있다', async () => {
     const t = await tab();
     await open(t);
     for (const [k, v] of [['최소 — X', '-1000'], ['최대 — X', '-900'], ['G54 — X', '-500'], ['G55 — X', '-500']]) put(t, k!, v!);
     await vi.waitFor(() => expect(said(t)).toContain('어디에 두어도'));
     const all = [...box(t).querySelectorAll('*')].flatMap((e) => (e.closest('[translate=no]') ? [] : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!).concat(e.getAttribute('aria-label') ?? '')));
-    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => all.filter((s) => /[가-힣]/.test(translate(l, s))).map((s) => `${l}: ${s}`));
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => all.filter((s) => /[가-힣]/.test(translate(s, l, true))).map((s) => `${l}: ${s}`));
     expect(left).toEqual([]);
   });
 });

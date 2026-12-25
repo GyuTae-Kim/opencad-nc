@@ -751,7 +751,8 @@ export class HeightGrid {
         let cj0 = -1;
         let cj1 = -1;
         let low = 0;
-        const had = changed;
+        /** 정말 낮아진 마디 수. 앞서 같은 높이로 깎은 마디는 32비트로 적으며 조금 올라간 만큼 다시 바뀌지만 낮아진 것이 아니다(619차 — 세면 절입의 평균이 얕아졌다) */
+        let sunk = 0;
         let full = jb - ja === BLOCK - 1;
         for (let j = ja; j <= jb; j++) {
           const r = j - j0;
@@ -769,6 +770,7 @@ export class HeightGrid {
             h[k] = z;
             changed++;
             low += cur - zf;
+            if (cur > zf) sunk++;
             if (rapid) {
               let dd = cur - z;
               if (dd > this.rapidTol && this.flesh) dd = this.flesh.top(this.spec.x0 + (k - base) * this.spec.dx, this.spec.y0 + j * this.spec.dy, z, cur) - z;
@@ -791,7 +793,7 @@ export class HeightGrid {
         if (at < this.least[b]!) this.least[b] = at;
         if (trace) {
           if (edge || trace.mixed) trace.after(bxi, byi);
-          else trace.flat(bxi, byi, low, changed - had);
+          else if (sunk) trace.flat(bxi, byi, low, sunk);
         }
         this.markTiles(Math.max(0, ci0 - 1), Math.min(nx - 1, ci1 + 1), Math.max(0, cj0 - 1), Math.min(ny - 1, cj1 + 1));
       }

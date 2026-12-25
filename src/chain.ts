@@ -181,6 +181,10 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
   if (lengths.length) out.hLengths = lengths;
   const threads = list((p, k) => (p.threads ?? []).map((v) => v + at[k]!));
   if (threads.length) out.threads = threads;
+  const css = list((p, k) => (p.css ?? []).map((v, i) => (i % 3 ? v : v + at[k]!)));
+  if (css.length) out.css = css;
+  const taps = list((p, k) => (p.taps ?? []).map((v, i) => (i % 3 ? v : v + at[k]!)));
+  if (taps.length) out.taps = taps;
   if (progs.some((p) => p.turns)) out.turns = cat(progs.map((p, k) => (p.turns ?? new Float64Array(0)).map((v, i) => (i % 5 ? v : v + at[k]!))));
   // 596차: 이은 자리도 나눌 만한 자리다. 원점 기록은 프로그램마다 처음 값에서 시작한다
   const inch = head.units === 'inch' ? 1 : 0;
