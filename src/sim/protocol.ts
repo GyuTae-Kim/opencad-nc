@@ -5,10 +5,12 @@
  */
 import type { SimEvent, SimMoves, SimPosition } from './engine';
 import type { NcFaces } from '../model';
+import type { FixtureInput, FixtureResult } from './fixture';
 import type { GridSpec } from './grid';
 import type { LoadInput, SimLoad } from './load';
 import type { PlainArrays, SimColorMode, TileArrays } from './mesh';
 import type { SimBox } from './setup';
+import type { TargetUnit } from './target';
 import type { SimTool } from './tool';
 import type { WholeInput, WholeResult } from './whole';
 
@@ -57,7 +59,20 @@ export interface SimWholeRequest extends WholeInput {
   gen: number;
 }
 
-export type SimRequest = SimInitRequest | SimWholeRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
+/** 613차: 고정구에 닿는 줄(fixture.ts). 소재를 깎는 것과 따로, 저마다의 워커가 한 번 셈한다 */
+interface SimFixtureRequest extends FixtureInput {
+  type: 'fixture';
+  gen: number;
+}
+
+/** 613차: 고정구 파일(STL · 3MF · OBJ)의 삼각형 */
+export interface SimSolidRequest {
+  type: 'solid';
+  gen: number;
+  file: Blob;
+}
+
+export type SimRequest = SimInitRequest | SimWholeRequest | SimFixtureRequest | SimSolidRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
 
 export interface SimStats {
   /** 계산에 쓴 시간 합(ms, 그물 만들기 빼고) */
@@ -110,4 +125,21 @@ export interface SimWholeUpdate {
   result?: WholeResult;
 }
 
-export type SimResponse = SimUpdate | SimWholeUpdate | { type: 'error'; gen: number; message: string };
+/** 613차: 보는 중(at = 0 … 1)이거나 다 봤다(result) */
+interface SimFixtureUpdate {
+  type: 'fixture';
+  gen: number;
+  at: number;
+  result?: FixtureResult;
+}
+
+/** 613차: 파일의 수 그대로인 삼각형(꼭짓점 아홉 수씩)과, 적힌 단위(없으면 null) · 빠진 것이 있나 */
+interface SimSolidUpdate {
+  type: 'solid';
+  gen: number;
+  mesh: Float64Array;
+  unit: TargetUnit | null;
+  short: boolean;
+}
+
+export type SimResponse = SimUpdate | SimWholeUpdate | SimFixtureUpdate | SimSolidUpdate | { type: 'error'; gen: number; message: string };

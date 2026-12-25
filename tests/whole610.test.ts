@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { wholePlan, wholeStock } from '../src/app/whole';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
-import { faceBack, faceMoves, faceRows, firstCut } from '../src/sim/face';
+import { faceAt, faceBack, faceMoves, faceRows, firstCut } from '../src/sim/face';
 import { gridFor } from '../src/sim/grid';
 import { cutSpeeds, cutStages, type LoadInput, type SimLoad } from '../src/sim/load';
 import type { SimUpdate } from '../src/sim/protocol';
@@ -280,6 +280,30 @@ describe('한꺼번에 깎는 양을 그때까지 모든 면에서 깎인 소재
     // 그림의 칸은 재생 차례라 윗면의 것이 앞, +X면의 것이 뒤에 있다
     const on = [...load!.graph].flatMap((v, k) => (v > 0 ? [k] : []));
     expect([on.length >= 2, on[0]! < 5, on.at(-1)! >= 5]).toEqual([true, true, true]);
+  });
+
+  it('613차: 한 공구를 여러 면에서 쓰면 면마다의 부피와 절입을 따로 낸다. 이송을 모르는 것도 그 면의 것이다', () => {
+    // 폭 9의 홈: 윗면에서 깊이 4, +X면에서 깊이 12, 다시 윗면에서 깊이 6. 드릴 자리는 +X면에만
+    const slot = (z: number, y: number): string => cut(1, z, -40, y, 40, y);
+    const body = slot(-4, 10) + right(slot(-12, -12) + cut(1, -5, 0, 10)) + slot(-6, -10);
+    for (const blind of [false, true]) {
+      const nc = read(blind ? body.replaceAll(' F200', '') : body);
+      const { load } = joined(nc, 1, TOOLS, input(nc));
+      const { side, down } = load!.tools[0]!;
+      const all = (side!.kinds ?? [side!]).flatMap((k) => k.faces!);
+      const by = new Map<number, { volume: number; depth: number; first: number }>();
+      for (const f of all) {
+        const id = faceAt(nc.faces!, f.move);
+        const was = by.get(id) ?? { volume: 0, depth: 0, first: f.move };
+        by.set(id, { volume: was.volume + f.volume, depth: Math.max(was.depth, f.depth?.value ?? 0), first: Math.min(was.first, f.move) });
+      }
+      const [up, wall] = [by.get(0)!, by.get(1)!];
+      const near = (v: number, want: number): boolean => Math.abs(v - want) < 0.04 * want;
+      expect([by.size, near(up.volume, 9 * 40 * (4 + 6)), near(wall.volume, 9 * 40 * 12), Math.abs(up.depth - 6) < 0.2, Math.abs(wall.depth - 12) < 0.2, up.first < wall.first], `${blind} ${JSON.stringify([...by])}`).toEqual([2, true, true, true, true, true]);
+      expect(Math.abs(all.reduce((n, f) => n + f.volume, 0) - side!.volume)).toBeLessThan(1);
+      const drilled = (down!.kinds ?? [down!]).flatMap((k) => k.faces!);
+      expect([drilled.map((f) => faceAt(nc.faces!, f.move)), Math.abs(drilled[0]!.volume - Math.PI * 4.5 ** 2 * 5) < 35, drilled[0]!.usual === null]).toEqual([[1], true, blind]);
+    }
   });
 
   it('면 하나를 보는 워커도 같은 답이다(되감았다 가도). 다른 면을 넘기지 않으면 온 살을 깎는 것으로 센다', () => {

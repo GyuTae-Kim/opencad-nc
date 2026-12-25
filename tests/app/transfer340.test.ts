@@ -531,8 +531,13 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: req.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: s.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/app/sim.ts', 'this.post(req, transferOf(req));', 'T4d 모든 면을 합치라는 요청(610차) — 이동 배열 복제(T4a와 같은 까닭: 문서가 계속 씀), 깎는 양을 재는 이송 · 칸의 경계는 옮김(612차)'],
-  ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, made.map((a) => a.buffer));", 'T3d 합친 그물(610차)과 닿은 이동(611차) — 점·법선·번호와 이동·깊이·자리 옮김'],
-  ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at: r.value, ms: now - from }, []);", 'T3d 합치는 진행(작음)'],
+  ['src/app/fixture-ui.ts', 'w.postMessage(req);', 'T7 고정구에 닿는지 보라는 요청(613차) — 이동 배열 · 고정구의 삼각형 복제(문서와 화면이 계속 씀)'],
+  ['src/app/fixture-ui.ts', "w.postMessage({ type: 'solid', gen: 0, file } satisfies SimRequest);", 'T7 고정구 파일 손잡이(내용은 워커가 읽음, 613차)'],
+  ['src/sim/runner.ts', "this.steps(req.gen, fixtureHits(req), (at, _ms, result) => this.post({ type: 'fixture', gen: req.gen, at, ...(result ? { result } : {}) }, []));", 'T7 닿은 줄(줄마다 하나인 객체 — 복제)과 진행'],
+  ['src/sim/runner.ts', "this.post({ type: 'solid', gen, mesh, unit: f.own ?? f.file?.unit ?? null, short: f.cut || lost > 0 }, [mesh.buffer]);", 'T7 고정구 파일의 삼각형 옮김'],
+  ['src/sim/runner.ts', "this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음 — 고정구 파일 읽기)'],
+  ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at, ms, result }, made.map((x) => x.buffer));", 'T3d 합친 그물(610차)과 닿은 이동(611차) — 점·법선·번호와 이동·깊이·자리 옮김'],
+  ['src/sim/runner.ts', "if (!result) return this.post({ type: 'whole', gen, at, ms }, []);", 'T3d 합치는 진행(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', 'this.post(msg, transfer);', 'T3c 결과 — 조각·옆면·바닥·뒤 사건 옮김, 사건 객체 2,000개까지 복제'],
   ['src/worker/parse.worker.ts', 'function post(msg: ParseResponse, transfer: Transferable[] = []): void {', 'T2 감싼 보내기(옮김 목록 기본 빈)'],
@@ -546,7 +551,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/worker/shape.worker.ts', 'ctx.postMessage(m, transfer);', 'T5 칠한 소재의 배열은 모두 옮김(590차)'],
 ];
 /** postMessage( 자리의 옮김 목록 유무(둘째 인자) */
-const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': true, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
+const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/fixture-ui.ts': false, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': true, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
 
 describe('소스 글(340차)', () => {
   it('postMessage(·감싼 post( 자리는 표 그대로(파일·줄 — 새 자리는 판정과 함께 표에), postMessage( 자리의 옮김 목록 유무도 표와 같다', () => {

@@ -60,7 +60,7 @@ const MIXED = -1;
 export const PARTS = 4;
 
 const FLOATS = ['along', 'rate', 'err', 'area', 'depth', 'sec', 'vol', 'feed', 'z'] as const;
-const INTS = ['gid', 'move', 'stage', 'run'] as const;
+const INTS = ['gid', 'move', 'stage', 'run', 'face'] as const;
 
 /** 창 하나 */
 export type Row = Record<(typeof FLOATS)[number] | (typeof INTS)[number], number>;
@@ -73,6 +73,8 @@ export class Rows {
   /** 회전수와 멈춤으로 가른 번호, 급속마다 오르는 번호 */
   stage = new Int32Array(64);
   run = new Int32Array(64);
+  /** 613차: 어느 면을 깎다 적었나(면을 가르지 않으면 -1) */
+  face = new Int32Array(64);
   along = new Float32Array(64);
   rate = new Float32Array(64);
   err = new Float32Array(64);
@@ -84,6 +86,8 @@ export class Rows {
   vol = new Float32Array(64);
   z = new Float32Array(64);
   volume = 0;
+  /** 613차: 면마다 걷어 낸 부피와 그 면에서 처음 걷어 낸 이동(줄에 적히지 않은 것까지) */
+  readonly faces = new Map<number, { volume: number; move: number }>();
 
   add(r: Row): void {
     const i = this.n++;
@@ -103,6 +107,7 @@ export class Rows {
     this.move[i] = r.move;
     this.stage[i] = r.stage;
     this.run[i] = r.run;
+    this.face[i] = r.face;
     this.along[i] = r.along;
     this.rate[i] = r.rate;
     this.err[i] = r.err;
@@ -112,6 +117,14 @@ export class Rows {
     this.feed[i] = r.feed;
     this.vol[i] = r.vol;
     this.z[i] = r.z;
+  }
+
+  /** i째 줄 */
+  at(i: number): Row {
+    const r = {} as Row;
+    for (const k of INTS) r[k] = this[k][i]!;
+    for (const k of FLOATS) r[k] = this[k][i]!;
+    return r;
   }
 }
 

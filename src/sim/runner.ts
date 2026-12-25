@@ -4,11 +4,13 @@
  * 목표에 닿으면, 오래 걸리면 0.25초마다 바뀐 조각 그물·옆면·바닥과 급속 사건을 보낸다.
  */
 import { SimEngine, comparePosition, type SimPosition } from './engine';
+import { fixtureHits } from './fixture';
 import { CutFlesh, faceCut, type FaceCut } from './flesh';
 import { HeightGrid } from './grid';
 import { CutLoad } from './load';
 import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type SimColorMode } from './mesh';
-import type { SimHits, SimRequest, SimResponse, SimUpdate, SimWholeRequest } from './protocol';
+import type { SimHits, SimRequest, SimResponse, SimSolidRequest, SimUpdate, SimWholeRequest } from './protocol';
+import { readTarget } from './target-read';
 import { prepareTool, type PreparedTool } from './tool';
 import { wholeMesh } from './whole';
 
@@ -55,6 +57,14 @@ export class SimRunner {
     if (!req) return;
     if (req.type === 'whole') {
       this.merge(req);
+      return;
+    }
+    if (req.type === 'fixture') {
+      this.steps(req.gen, fixtureHits(req), (at, _ms, result) => this.post({ type: 'fixture', gen: req.gen, at, ...(result ? { result } : {}) }, []));
+      return;
+    }
+    if (req.type === 'solid') {
+      void this.solid(req);
       return;
     }
     if (req.type === 'init') {
@@ -105,13 +115,39 @@ export class SimRunner {
     this.schedule();
   }
 
-  /** 610차: 모든 면을 합친다. 나눠 셈하며 0.25초마다 어디까지 왔는지 알린다(그만두기는 화면이 워커를 끝낸다) */
+  /** 610차: 모든 면을 합친다 */
   private merge(req: SimWholeRequest): void {
     this.st = null;
     const { gen } = req;
+    this.steps(gen, wholeMesh(req), (at, ms, result) => {
+      if (!result) return this.post({ type: 'whole', gen, at, ms }, []);
+      const { parts, events, hits, load } = result;
+      const made = [...(load ? [load.graph] : []), ...parts.flatMap((p) => [p.positions, p.normals, p.indices]), events.move, events.depth, hits.move, hits.part, hits.depth, hits.at];
+      this.post({ type: 'whole', gen, at, ms, result }, made.map((x) => x.buffer));
+    });
+  }
+
+  /** 613차: 고정구 파일을 읽는다. 빠진 것(읽지 못한 삼각형 · 끊긴 파일 · 읽지 않는 모양)이 있으면 알린다 */
+  private async solid({ gen, file }: SimSolidRequest): Promise<void> {
+    try {
+      const f = await readTarget(await file.arrayBuffer());
+      const mesh = new Float64Array(f.count * 9);
+      const t = new Float64Array(9);
+      for (let i = 0; i < f.count; i++) {
+        f.at(i, t);
+        mesh.set(t, i * 9);
+      }
+      const lost = f.bad + (f.file ? f.file.lost + f.file.curves + f.file.unread.length : 0);
+      this.post({ type: 'solid', gen, mesh, unit: f.own ?? f.file?.unit ?? null, short: f.cut || lost > 0 }, [mesh.buffer]);
+    } catch (e) {
+      this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);
+    }
+  }
+
+  /** 나눠 셈하며 0.25초마다 어디까지 왔는지 알린다(그만두기는 화면이 워커를 끝낸다) */
+  private steps<T>(gen: number, it: Generator<number, T>, tell: (at: number, ms: number, result?: T) => void): void {
     const from = performance.now();
     let told = from;
-    const it = wholeMesh(req);
     const step = (): void => {
       try {
         const t0 = performance.now();
@@ -119,14 +155,12 @@ export class SimRunner {
           const r = it.next();
           const now = performance.now();
           if (r.done) {
-            const { parts, events, hits, load } = r.value;
-            const made = [...(load ? [load.graph] : []), ...parts.flatMap((p) => [p.positions, p.normals, p.indices]), events.move, events.depth, hits.move, hits.part, hits.depth, hits.at];
-            this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, made.map((a) => a.buffer));
+            tell(1, now - from, r.value);
             return;
           }
           if (now - told > 250) {
             told = now;
-            this.post({ type: 'whole', gen, at: r.value, ms: now - from }, []);
+            tell(r.value, now - from);
           }
           if (now - t0 > this.sliceMs) return this.later(step);
         }

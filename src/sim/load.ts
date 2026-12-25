@@ -19,6 +19,8 @@
  * - 다른 면의 벽은 그 면의 칸 반 개까지 어긋나 있어, 이미 끝낸 벽을 지나는 날이 그만큼 깎는 것으로 나올 수 있다. 부피에는 그대로 두고(모두의 합이 맞다), 절입에는 넣지 않고(flesh.ts sure),
  *   큰 곳을 찾을 때는 그 높이까지 칸의 어림으로 뺀다(rim). 그래서 다른 면이 깎은 벽을 칸 하나보다 얇게 다시 깎는 것의 절입은 말하지 않는다.
  *
+ * 613차: 합친 모양의 한 표에서는 줄(가공)마다 어느 면에서 얼마나 깎았는지도 낸다(LoadStat의 faces). 보통 값과 큰 곳을 찾는 것은 그대로 그 공구의 모든 면으로 한다: 한 면에서만 유난히 많이 깎는 것이 찾는 것이다.
+ *
  * 일의 양: 바뀐 덩어리(8×8 마디)마다 덧셈 64번과 고른 마디 여덟의 절입 셈(여러 토막에 걸친 긴 선분만 마디마다 토막 찾기) + 토막 수(깎는 길이 ÷ 토막)에 비례. 이동 수의 제곱으로 느는 고리는 없다.
  * 다른 면도 볼 때는 다른 면이 비운 데나 소재의 겉이 있는 덩어리에서만 낮아진 마디마다 다른 면의 수 × 낮아진 높이가 지나는 칸 수.
  */
@@ -70,10 +72,14 @@ interface LoadStat {
   /** 가장 깊은 절입 */
   depth: LoadPeak | null;
 }
+/** 613차: 그 가운데 한 면에서 깎은 것. move = 그 면에서 살을 걷어 내기 시작한 이동(어느 면인지도 이것으로 안다) */
+export type LoadFace = LoadStat & { move: number };
 /** 606차: 공구 하나가 한 가공(황삭 · 다듬기 …). move = 살을 걷어 내기 시작한 이동 */
-export type LoadKind = LoadStat & Kind & { move: number };
+export type LoadKind = LoadStat & Kind & { move: number; faces?: LoadFace[] };
 /** 공구 하나의 한 갈래(옆으로 깎기 · 곧장 내려가기) */
 export interface LoadSide extends LoadStat {
+  /** 모든 면을 한 표에 모았을 때, 깎기 시작한 차례로 */
+  faces?: LoadFace[];
   /** 보통 값이 다른 가공이 둘 이상일 때만, 깎기 시작한 차례로 */
   kinds?: LoadKind[];
 }
@@ -257,7 +263,7 @@ export class CutLoad implements NodeTrace {
   private readonly gone: Float32Array | null;
   private readonly lost: Float32Array | null;
 
-  /** flesh = 다른 면에서도 깎인 소재, book = 여러 면을 한 표에 모을 때, zero = 공구 끝 높이를 잴 데(면이 다르면 저마다의 소재 윗면) */
+  /** flesh = 다른 면에서도 깎인 소재, book = 여러 면을 한 표에 모을 때, zero = 공구 끝 높이를 잴 데(면이 다르면 저마다의 소재 윗면), face = 모든 면을 한 표에 모을 때 이 면의 번호 */
   constructor(
     private readonly moves: SimMoves,
     private readonly grid: HeightGrid,
@@ -266,6 +272,7 @@ export class CutLoad implements NodeTrace {
     private readonly flesh: CutFlesh | null = null,
     private readonly book = new LoadBook(Math.max(grid.spec.dx, grid.spec.dy)),
     private readonly zero = 0,
+    private readonly face = -1,
   ) {
     const { spec } = grid;
     this.asks = !!flesh;
@@ -784,7 +791,7 @@ export class CutLoad implements NodeTrace {
     if (this.how > 1) {
       if (this.how === 2) e.rapid += this.vol[0]!;
       else {
-        e.rows[0].volume += this.vol[0]!;
+        this.took(e.rows[0], this.vol[0]!, i);
         e.blind += this.vol[0]!;
       }
       this.vol[0] = 0;
@@ -820,11 +827,20 @@ export class CutLoad implements NodeTrace {
     this.s += this.length;
   }
 
+  /** 이동 i가 걷어 낸 부피를 모두의 것과 이 면의 것에 */
+  private took(rows: Rows, v: number, i: number): void {
+    rows.volume += v;
+    if (this.face < 0 || !(v > 0)) return;
+    const of = rows.faces.get(this.face);
+    if (of) of.volume += v;
+    else rows.faces.set(this.face, { volume: v, move: i });
+  }
+
   /** 이동 i가 토막 b에서 깎은 것을 열린 토막에 더하고 비운다 */
   private take(b: number, i: number, along: number, rows: Rows, known: boolean): void {
     const got = this.vol[b]!;
     if (got > 0) {
-      rows.volume += got;
+      this.took(rows, got, i);
       if (!known) this.entry!.blind += got;
       this.open.vol += got;
       if (got > this.best) {
@@ -948,8 +964,8 @@ export class CutLoad implements NodeTrace {
     this.row(0, end, { gid: g, move: most.move, along: most.along, rate: known ? vol / min : 0, err: known ? (this.cell * raw * len) / min : 0, area: vol / len, depth, sec: known ? end.min : 0 });
   }
 
-  private row(how: 0 | 1, { feed, stage, z }: Part, r: Omit<Row, 'feed' | 'stage' | 'z' | 'run' | 'vol'>): void {
-    this.entry!.rows[how].add({ ...r, feed, stage, z, run: this.book.run, vol: this.due });
+  private row(how: 0 | 1, { feed, stage, z }: Part, r: Omit<Row, 'feed' | 'stage' | 'z' | 'run' | 'face' | 'vol'>): void {
+    this.entry!.rows[how].add({ ...r, feed, stage, z, run: this.book.run, face: this.face, vol: this.due });
     this.due = 0;
   }
 
@@ -1004,7 +1020,10 @@ export class CutLoad implements NodeTrace {
     const split = kindsOf(r, how === 1, e.part, (stage) => this.book.spins[stage] ?? 0);
     if (!split) {
       this.findSpots(e, how, all, () => true, spots);
-      return all;
+      if (this.face < 0) return all;
+      // 이송을 몰라 줄에 적히지 않은 부피도 그 면의 것이다
+      const [by] = this.byFace(r, null, 1);
+      return { ...all, faces: [...r.faces].map(([face, { volume, move }]) => ({ ...this.statOf(by!.get(face) ?? new Rows(), volume, () => true), move })) };
     }
     const { of, kinds } = split;
     // 이송을 몰라 줄에 적히지 않은 부피는 어느 가공의 것도 아니다
@@ -1014,15 +1033,31 @@ export class CutLoad implements NodeTrace {
       vol[of[i]!]! += r.vol[i]!;
       if (from[of[i]!]! < 0) from[of[i]!] = r.move[i]!;
     }
+    const by = this.face < 0 ? null : this.byFace(r, of, kinds.length);
     return {
       ...all,
       kinds: kinds.map((kind, k) => {
         const on = (i: number): boolean => of[i] === k;
         const stat = this.statOf(r, vol[k]!, on);
         this.findSpots(e, how, stat, on, spots, true);
-        return { ...kind, ...stat, move: from[k]! };
+        return { ...kind, ...stat, move: from[k]!, ...(by ? { faces: [...by[k]!.values()].map((b) => ({ ...this.statOf(b, b.volume, () => true), move: b.move[0]! })) } : {}) };
       }),
     };
+  }
+
+  /** 613차: 가공 of마다(null = 하나) 면마다의 줄. 옮겨 모으므로 면과 가공이 몇이든 줄 수만큼이다 */
+  private byFace(r: Rows, of: Int32Array | null, kinds: number): Map<number, Rows>[] {
+    const out = Array.from({ length: kinds }, () => new Map<number, Rows>());
+    for (let i = 0; i < r.n; i++) {
+      const at = out[of ? of[i]! : 0]!;
+      const face = r.face[i]!;
+      let b = at.get(face);
+      if (!b) at.set(face, (b = new Rows()));
+      const row = r.at(i);
+      b.add(row);
+      b.volume += row.vol;
+    }
+    return out;
   }
 
   private statOf(r: Rows, volume: number, on: (i: number) => boolean): LoadStat {

@@ -338,6 +338,9 @@ const SITES: readonly Site[] = [
   // 607차: 작업 시트의 깎는 양만 재는 워커 — 답이 오거나 그만두면 끝낸다(그 뒤의 늦은 사건은 아무것도 하지 않음)
   { row: 'X2', file: `${A}sim.ts`, line: 'w.terminate();', guard: '거둠' },
   { row: 'X2', file: `${A}sim.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
+  // 613차: 고정구에 닿는지 셈하는 워커와 고정구 파일을 읽는 워커 — 답이 오거나 새로 셈하거나 끄면 끝낸다(그 뒤의 늦은 사건은 job을 견줘 버림)
+  { row: 'X4', file: `${A}fixture-ui.ts`, line: 'this.job?.terminate();', n: 2, guard: '거둠' },
+  { row: 'X4', file: `${A}fixture-ui.ts`, line: 'w.terminate();', n: 2, guard: '거둠' },
   { row: 'Q1', file: `${A}sim.ts`, line: 'queueMicrotask(() => (this.errorNew = false));', guard: '해 없음' },
   { row: 'T10', file: `${A}sim.ts`, line: 'this.refreshTimer = window.setTimeout(', guard: '해 없음' },
   { row: 'T11', file: `${A}sim.ts`, line: 'this.refreshTimer = window.setTimeout(() => {', guard: '해 없음' },
@@ -402,7 +405,7 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 590차: shape-ui.ts 준비 앞의 쉼(T18 — 차례) setTimeout 21 → 22, 워커 하나(X3)·끝내기 둘 2 → 3 · 3 → 5
     // 604차: 끝내는 줄을 shape-ui.ts quit 하나로 모음 5 → 4
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([22, 7, 13, 1, 3, 5, 1]);
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([22, 7, 13, 1, 3, 9, 1]);
     // 짝 없는 시계·rAF 26(거둠 1·살아 있음 7 — 576차 sim.ts·577차 panel-info.ts 하나씩·차례 6 — 575차 compare-ui.ts·577차 sheet.ts 하나씩·해 없음 12 — 574차 export-data.ts·577차 sheet.ts 하나씩) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));

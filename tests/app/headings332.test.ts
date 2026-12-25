@@ -114,6 +114,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
   // 605차: 한꺼번에 깎는 양 묶음 안의 「보통보다 뚜렷이 많이 깎는 곳」(묶음 제목 h3 밑 h4). 607차: 작업 시트의 같은 목록 h2(아래 sheet.ts와 같이 인쇄 때만 보임)
   'src/app/load-ui.ts': ['h4', 'h2'],
+  // 613차: 고정구에 닿은 줄 묶음의 제목 h3(깎기 탭의 다른 묶음과 같은 단계)과, 「고정구」 묶음 안의 바이스 · 클램프 · 파일마다 h4
+  'src/app/fixture-ui.ts': ['h3', 'h4'],
   'src/app/panel-info.ts': ['h3'],
   // 577차: 작업 시트(인쇄 때만 보임 — 화면에서는 display: none이라 머리글 목록에 없음): 문서 이름 h1, 공구·가공 표 h2, 경고 h2. 584차: 면마다의 가공 h2(소스에서는 맨 앞)
   'src/app/sheet.ts': ['h2', 'h1', 'h2', 'h2'],
@@ -132,6 +134,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/panel.ts': ['panel-head'],
   'src/app/shortcuts.ts': ['sc-head'],
   'src/app/load-ui.ts': ['sim-skip-head'],
+  'src/app/fixture-ui.ts': ['sim-skip-head'],
   'src/app/sim.ts': ['sim-skip-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],
@@ -162,9 +165,9 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S5 패널 · 코드 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S6 패널 · 깎기 탭(끈 채)': {
-    heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「격자·색」 → h3 「공구」 → h3 「자루·홀더 치수」`,
+    heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「고정구」 → h3 「격자·색」 → h3 「공구」 → h3 「자루·홀더 치수」`,
     // 공구 표(table.grid.sim-tools)는 이름을 묶음 제목 h3 「공구」에서, 자루·홀더 치수 표(576차 table.grid.sim-bodies)는 h3 「자루·홀더 치수」에서 받는다
-    by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」', 'table.grid → h3 「자루·홀더 치수」'],
+    by: [`${GROUP}h3 「소재 깎기 시뮬레이션」`, `${GROUP}h3 「소재」`, `${GROUP}h3 「고정구」`, `${GROUP}h3 「격자·색」`, 'table.grid → h3 「공구」', 'table.grid → h3 「자루·홀더 치수」'],
   },
   'S7 설정 메뉴(펼침)': { heads: H1, by: [] },
   'S8 단면 상자(비모달)': { heads: H1, by: [] },
@@ -322,7 +325,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 20·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 22·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

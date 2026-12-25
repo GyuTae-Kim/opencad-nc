@@ -65,6 +65,7 @@ const SITES: readonly Site[] = [
   { row: '583', file: 'src/app/folder.ts', call: 'toast', n: 6, what: '폴더 열기의 안내·오류(나: 멈춤·폴더를 다시 놓으면 다시)', judge: '지킴' },
   // 596차: 목표 모양은 하나씩 견준다(긴 글이라 8초)
   { row: '596', file: 'src/app/notices.ts', call: 'toast', n: 1, what: '목표 모양을 둘 넘게 놓았다는 안내(8초 — 나: 멈춤·하나만 다시 놓으면 견줌)', judge: '지킴' },
+  { row: '613', file: 'src/app/fixture-ui.ts', call: 'toast', n: 1, what: '고정구 파일을 읽지 못한 오류(나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
   // 577차: 작업 시트 — 만들지 못한 오류·iframe이 인쇄 창을 막은 안내(긴 글이라 10초), 알림 상자라 멈춤 도우미로 닫는다. 정보 탭 숫자 칸을 나간 다음 차례에 값을 거는 한 차례
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },

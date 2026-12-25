@@ -3,6 +3,7 @@
  * 606차: 한 공구가 한 가공(황삭 · 다듬기)마다 보통 값이 다르면 표의 줄을 나눈다(src/sim/kinds.ts).
  * 잰 값과 같은 공구 안에서의 비만 적는다: 날 수 · 재질 · 기계의 힘이 파일에 없어 위험한지, 이송을 얼마로 할지는 말하지 않는다.
  * 612차: 여러 면에서 깎는 프로그램이면 그때까지 다른 면에서 깎아 낸 살을 빼고 잰 값이고, 합친 모양을 고르면 모든 면의 가공이 한 표에 있다.
+ * 613차: 모든 면을 한 표로 볼 때는 줄마다 어느 면에서 깎은 것인지 나눠 적고, CSV에는 여러 면에서 깎는 프로그램이면 늘 면의 칸이 있다.
  * 607차: 같은 표와 목록을 작업 시트(printLoad)와 CSV(loadTables)에도 — 수를 글로 바꾸는 것은 loadText 한 곳이라 셋이 같다.
  */
 import { docLate } from './core';
@@ -10,7 +11,7 @@ import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { fmtInt, fmtNum } from './format';
 import { formatDuration, playbackAt, totalTime } from '../view/playback';
-import { SPOT, type LoadKind, type LoadPeak, type LoadSide, type LoadSpot, type SimLoad } from '../sim/load';
+import { SPOT, type LoadFace, type LoadKind, type LoadPeak, type LoadSide, type LoadSpot, type SimLoad } from '../sim/load';
 
 /** 그래프의 칸 수 */
 const GRAPH = 240;
@@ -39,6 +40,8 @@ export interface LoadHost {
   skipped: boolean;
   /** 612차: 여러 면에서 깎는 프로그램이면 — 모든 면을 한 표로 / 이 면의 것을 다른 면도 보고 / 이 면의 소재로만 */
   across: 'all' | 'others' | 'alone' | null;
+  /** 613차: 그 이동을 깎은 면의 이름(깎기 탭의 고르기와 같은 말). 면이 하나뿐인 프로그램이면 null */
+  face: ((move: number) => string) | null;
   /** 공구 이름과, 파일 글이면 한 번 더 */
   name(tool: number): [string, string?];
   /** 그 줄과 이동으로(자리를 주면 3D에 표시) */
@@ -56,15 +59,21 @@ function loadText(d: NcDoc): { u: string; big: string; size(v: number): number; 
   return { u: inch ? 'in' : 'mm', big: inch ? 'in³' : 'cm³', size, vol: (v) => sig(size(v)), feed: (v) => fmtNum(v, inch ? 2 : 0), places: inch ? 2 : 0 };
 }
 
-/** 표의 줄: 공구마다 옆으로 깎은 것과 곧장 내려간 것, 가공을 나눴으면 가공마다 */
+/** 표의 줄: 공구마다 옆으로 깎은 것과 곧장 내려간 것, 가공을 나눴으면 가공마다, 모든 면을 모았으면 면마다 */
 interface LoadRow {
   tool: number;
   down: boolean;
-  s: LoadSide | LoadKind;
+  s: LoadSide | LoadFace;
   kind: LoadKind | null;
+  /** 그 가공(면마다면 그 면에서)이 깎기 시작한 이동 */
+  move?: number;
 }
 function loadRows(load: SimLoad): LoadRow[] {
-  const of = (tool: number, down: boolean, s: LoadSide | null): LoadRow[] => (!s ? [] : s.kinds ? s.kinds.map((k) => ({ tool, down, s: k, kind: k })) : [{ tool, down, s, kind: null }]);
+  const of = (tool: number, down: boolean, s: LoadSide | null): LoadRow[] =>
+    !s ? [] : (s.kinds ?? [s]).flatMap((k): LoadRow[] => {
+      const kind = 'feed' in k ? k : null;
+      return k.faces ? k.faces.map((f) => ({ tool, down, s: f, kind, move: f.move })) : [{ tool, down, s: k, kind, ...(kind ? { move: kind.move } : {}) }];
+    });
   return load.tools.flatMap((t) => [...of(t.tool, false, t.side), ...of(t.tool, true, t.down)]);
 }
 
@@ -85,7 +94,7 @@ function loadTable(o: LoadHost, line: (move: number) => Node, look: string | nul
     h(
       'tbody',
       {},
-      ...loadRows(o.load).map(({ tool, down, s, kind: k }) =>
+      ...loadRows(o.load).map(({ tool, down, s, kind: k, move }) =>
         h(
           'tr',
           {},
@@ -94,13 +103,10 @@ function loadTable(o: LoadHost, line: (move: number) => Node, look: string | nul
             { class: 'wrap' },
             toolSpan(o, tool),
             ...(down ? [' ', h('span', {}, '곧장 내려감')] : []),
-            // 가공의 이송과, 깎기 시작하는 줄
-            ...(k
-              ? [
-                  h('div', {}, h('span', {}, k.feed[0] === k.feed[1] ? `이송 ${feed(k.feed[0])} ${u}/min` : `이송 ${feed(k.feed[0])} ~ ${feed(k.feed[1])} ${u}/min`), ...(k.thin ? [' ', h('span', {}, '얇게 깎음')] : [])),
-                  line(k.move),
-                ]
-              : []),
+            // 깎은 면, 가공의 이송, 깎기 시작하는 줄
+            ...(o.across === 'all' && move !== undefined ? [h('div', { style: 'min-width:6.5em' }, o.face!(move))] : []),
+            ...(k ? [h('div', {}, h('span', {}, k.feed[0] === k.feed[1] ? `이송 ${feed(k.feed[0])} ${u}/min` : `이송 ${feed(k.feed[0])} ~ ${feed(k.feed[1])} ${u}/min`), ...(k.thin ? [' ', h('span', {}, '얇게 깎음')] : []))] : []),
+            ...(move !== undefined ? [line(move)] : []),
           ),
           h('td', { class: 'num' }, vol(s.volume)),
           cell(s.depth, sig),
@@ -112,13 +118,20 @@ function loadTable(o: LoadHost, line: (move: number) => Node, look: string | nul
   );
 }
 
+/** 그 공구를 두 면 넘게에서 썼나: 표의 보통 값은 면마다의 것이라, 견준 보통 값을 따로 적는다 */
+const isSpread = (load: SimLoad, s?: LoadSpot): boolean => load.tools.some((t) => (!s || t.tool === s.tool) && [t.side, t.down].some((x) => (x?.kinds ?? [x]).some((k) => (k?.faces?.length ?? 0) > 1)));
+/** 견준 보통 부피율 */
+const usualOf = (load: SimLoad, s: LoadSpot): number | null | undefined => s.usual ?? load.tools.find((t) => t.tool === s.tool)?.[s.down ? 'down' : 'side']?.usual;
+
 /** 뚜렷이 많이 깎는 곳 하나를 말하는 조각들(more = 비슷하게 되풀이된 수) */
 function spotSays(o: LoadHost, s: LoadSpot, more: number): Node[] {
   const { u, big, vol, feed } = loadText(o.d);
+  const usual = s.usual ?? (isSpread(o.load, s) ? usualOf(o.load, s) : null);
   const says = [
     toolSpan(o, s.tool),
+    ...(o.across === 'all' ? [h('span', {}, o.face!(s.move))] : []),
     h('b', {}, `보통의 ${fmtNum(s.times, 1)}배`),
-    ...(s.usual ? [h('span', {}, `보통 부피율 ${vol(s.usual)} ${big}/min`)] : []),
+    ...(usual ? [h('span', {}, `보통 부피율 ${vol(usual)} ${big}/min`)] : []),
     ...(s.feed ? [h('span', {}, `이송 ${feed(s.feed[0])} ${u}/min(보통은 ${feed(s.feed[1])})`)] : []),
     ...(s.depth ? [h('span', {}, `깊이 ${sig(s.depth)} ${u}`)] : []),
     ...(s.down ? [h('span', {}, '곧장 내려감')] : s.width ? [h('span', {}, `폭 ${sig(s.width)} ${u}`)] : []),
@@ -147,6 +160,7 @@ function caveats(o: LoadHost): string[] {
   const blind = load.tools.reduce((n, t) => n + t.blind, 0);
   return [
     ...(o.across === 'all' ? ['합친 면의 가공을 한 표에 모았고, 그때까지 어느 면에서든 깎아 낸 살은 빼고 쟀습니다.'] : o.across === 'others' ? ['다른 면에서 그때까지 깎아 낸 살은 빼고 쟀습니다.'] : []),
+    ...(isRated(load) && isSpread(load) ? ['한 공구를 여러 면에서 쓰면 표에는 면마다 나눠 적습니다. 많이 깎는 곳은 그 공구가 모든 면에서 깎는 보통 값에 견준 것입니다.'] : []),
     ...(o.across === 'all' || o.across === 'others' ? ['다른 면이 깎은 벽을 칸 하나보다 얇게 다시 깎는 곳은 절입에 넣지 않았습니다.'] : []),
     ...(o.across === 'alone' ? ['이 면의 소재로만 쟀습니다. 다른 면과의 자리를 알 수 없어, 다른 면이 먼저 깎아 낸 살도 깎는 것으로 셉니다.'] : []),
     ...(o.guessed ? ['소재 상자를 절삭 범위에서 추정했습니다. 처음 깎는 층과 가장자리의 값은 소재 상자에 달려 있습니다.'] : []),
@@ -255,17 +269,19 @@ export function loadTables(o: LoadHost): LoadCell[][][] {
     return named === undefined ? [n >= 0 && n < 100000 ? { file: text } : text, { file: d.nc!.tools.find((t) => t.number === n)?.name ?? '' }] : ['', { file: named }];
   };
   const box = o.from;
+  /** 여러 면에서 깎는 프로그램에만 있는 칸 */
+  const face = (title: string | null, move = 0): LoadCell[] => (o.face ? [title ?? o.face(move)] : []);
   return [
     [
-      ['번호', '이름', '가공', `이송 최소(${u}/min)`, `이송 최대(${u}/min)`, '시작 줄', `부피(${big})`, `가장 깊은 절입(${u})`, '절입 줄', `보통 부피율(${big}/min)`, `가장 큰 부피율(${big}/min)`, '부피율 줄', '소재 상자'],
-      ...loadRows(load).map(({ tool: n, down, s, kind }) => [...tool(n), down ? '곧장 내려감' : kind?.thin ? '얇게 깎음' : '', feed(kind?.feed[0]), feed(kind?.feed[1]), at(kind?.move), vol(s.volume), s.depth ? three(s.depth.value) : '', at(s.depth?.move), vol(s.usual), vol(s.peak?.value), at(s.peak?.move), box]),
+      ['번호', '이름', ...face('면'), '가공', `이송 최소(${u}/min)`, `이송 최대(${u}/min)`, '시작 줄', `부피(${big})`, `가장 깊은 절입(${u})`, '절입 줄', `보통 부피율(${big}/min)`, `가장 큰 부피율(${big}/min)`, '부피율 줄', '소재 상자'],
+      ...loadRows(load).map(({ tool: n, down, s, kind, move }) => [...tool(n), ...face(null, move), down ? '곧장 내려감' : kind?.thin ? '얇게 깎음' : '', feed(kind?.feed[0]), feed(kind?.feed[1]), at(move), vol(s.volume), s.depth ? three(s.depth.value) : '', at(s.depth?.move), vol(s.usual), vol(s.peak?.value), at(s.peak?.move), box]),
     ],
     [
-      ['번호', '이름', '가공', '줄', '보통의 몇 배', `부피율(${big}/min)`, `보통 부피율(${big}/min)`, `이송(${u}/min)`, `보통 이송(${u}/min)`, `깊이(${u})`, `폭(${u})`, 'X', 'Y', 'Z', '되풀이 번호'],
+      ['번호', '이름', ...face('면'), '가공', '줄', '보통의 몇 배', `부피율(${big}/min)`, `보통 부피율(${big}/min)`, `이송(${u}/min)`, `보통 이송(${u}/min)`, `깊이(${u})`, `폭(${u})`, 'X', 'Y', 'Z', '되풀이 번호'],
       ...load.spots.flatMap((g, k) =>
         g.map((s) => {
-          const usual = s.usual ?? load.tools.find((t) => t.tool === s.tool)?.[s.down ? 'down' : 'side']?.usual;
-          return [...tool(s.tool), s.down ? '곧장 내려감' : '', at(s.move), [s.times, 1], vol(s.rate), vol(usual), feed(s.feed?.[0]), feed(s.feed?.[1]), s.depth ? three(s.depth) : '', s.width ? three(s.width) : '', ...s.at.map((v): LoadCell => [v, u === 'in' ? 4 : 3]), [k + 1, 0]] satisfies LoadCell[];
+          const usual = usualOf(load, s);
+          return [...tool(s.tool), ...face(null, s.move), s.down ? '곧장 내려감' : '', at(s.move), [s.times, 1], vol(s.rate), vol(usual), feed(s.feed?.[0]), feed(s.feed?.[1]), s.depth ? three(s.depth) : '', s.width ? three(s.width) : '', ...s.at.map((v): LoadCell => [v, u === 'in' ? 4 : 3]), [k + 1, 0]] satisfies LoadCell[];
         }),
       ),
     ],
