@@ -5,6 +5,7 @@
  */
 import type { SimEvent, SimMoves, SimPosition } from './engine';
 import type { GridSpec } from './grid';
+import type { LoadInput, SimLoad } from './load';
 import type { PlainArrays, SimColorMode, TileArrays } from './mesh';
 import type { SimTool } from './tool';
 
@@ -22,6 +23,8 @@ export interface SimInitRequest {
   /** 저장점에 쓸 메모리(바이트) */
   checkpointBytes: number;
   target: SimPosition;
+  /** 605차: 있으면 공구가 한꺼번에 깎는 양을 잰다(판재는 이송을 모르므로 없음) */
+  load?: LoadInput;
   /** 매끈한 음영의 벽 문턱(칸 크기에 곱할 값, 없으면 WALL_SLOPE — 판재는 panelWallSlope) */
   wallSlope?: number;
 }
@@ -64,6 +67,8 @@ export interface SimUpdate {
   hits?: SimHits;
   /** 131차: 2,000개 뒤 사건(같은 차례의 이동 번호·깊이 — 넘을 때만, 옮겨 넘김). 깎기 탭 제목·「그 밖 N곳」이 모든 사건의 줄 수를 센다 */
   moreEvents?: { move: Int32Array; depth: Float64Array };
+  /** 605차: 프로그램을 처음 끝까지 깎았을 때 한 번 */
+  load?: SimLoad;
   stats: SimStats;
 }
 

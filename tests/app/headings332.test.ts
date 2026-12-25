@@ -112,6 +112,8 @@ const HEAD_CLASS = /head|title|caption|legend|label|brand/;
  */
 const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
+  // 605차: 한꺼번에 깎는 양 묶음 안의 「보통보다 뚜렷이 많이 깎는 곳」(묶음 제목 h3 밑 h4)
+  'src/app/load-ui.ts': ['h4'],
   'src/app/panel-info.ts': ['h3'],
   // 577차: 작업 시트(인쇄 때만 보임 — 화면에서는 display: none이라 머리글 목록에 없음): 문서 이름 h1, 공구·가공 표 h2, 경고 h2. 584차: 면마다의 가공 h2(소스에서는 맨 앞)
   'src/app/sheet.ts': ['h2', 'h1', 'h2', 'h2'],
@@ -128,6 +130,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['titlebar', 'brand', 'title-actions', 'dz-title', 'dz-title', 'recent-head'],
   'src/app/panel.ts': ['panel-head'],
   'src/app/shortcuts.ts': ['sc-head'],
+  'src/app/load-ui.ts': ['sim-skip-head'],
   'src/app/sim.ts': ['sim-skip-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],
@@ -318,7 +321,7 @@ afterAll(() => {
 });
 
 describe('332차 보이는 머리글 — 정적 자리 표', () => {
-  it('머리글 요소 자리 19·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
+  it('머리글 요소 자리 20·role=heading·aria-level·html 글 안 <hN> 0, 머리 꼴 class 자리가 표와 같다(더하거나 빼면 표와 ①~⑤를 다시)', () => {
     const heads: Record<string, string[]> = {};
     const classes: Record<string, string[]> = {};
     const aria: string[] = [];

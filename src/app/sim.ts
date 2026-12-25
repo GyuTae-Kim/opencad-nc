@@ -21,6 +21,7 @@ import type { FileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
+import { graphMarks, renderLoad } from './load-ui';
 import { composing } from './keys';
 import { errorText, rawParts, workerFault } from './protocol';
 import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
@@ -43,8 +44,9 @@ import {
   type PanelSkipCode,
 } from '../sim/panel';
 import type { SimHits, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
+import { cutSpeeds, type LoadSpot, type SimLoad } from '../sim/load';
 import { applyAffine } from '../affine';
-import { faceMatrix, faceRows, firstFace, type FaceRow } from '../sim/face';
+import { faceMatrix, faceRows, firstFace, toFacePoint, type FaceRow } from '../sim/face';
 import {
   SIM_BLOCK_TEXT,
   SIM_RESOLUTIONS,
@@ -114,6 +116,8 @@ export interface SimState {
   rapidEvents: number;
   /** 576차: 자루·홀더가 소재에 닿은 줄 수(치수를 적은 공구만) */
   bodyHits: number;
+  /** 605차: 걷어 낸 부피(문서 단위의 세제곱)와 보통보다 뚜렷이 많이 깎는 곳의 수. 끝까지 한 번 깎기 전이면 null */
+  load: { volume: number; spots: number } | null;
   /** 581차: 깎지 않은 절삭 이동 수(고른 면이 아니거나 방향·자리를 모르는 이동) */
   skipped: number;
   /** 582차: 절삭이 있는 면마다의 이름(faceKey)과 절삭 이동 수, 고른 면. 면을 나누지 않는 프로그램이면 null */
@@ -150,6 +154,9 @@ const PART_LABEL = ['자루', '홀더'] as const;
 /** 576차: 닿은 자리 표시의 색 — 깊이 색(하늘~남색)·급속(빨강)·소재(회색)와 다른 자홍 */
 const PIN_RGBA: Mesh3d['color'] = [0.9, 0.1, 0.72, 1];
 const PIN_ID = 'sim-hits';
+/** 605차: 누른 「뚜렷이 많이 깎는 곳」의 표시 — 닿은 자리의 자홍과 다른 주황 */
+const SPOT_RGBA: Mesh3d['color'] = [1, 0.55, 0, 1];
+const SPOT_ID = 'sim-spot';
 /** 582차: 깎을 면 목록에 담는 수 */
 const FACE_MAX = 200;
 
@@ -495,6 +502,10 @@ export class SimView {
   /** 581차: 깎지 않은 이동 뒤에 닿은 줄(확실하지 않다) */
   private unsure: BodyHitRow[] = [];
   private pins: Mesh3d | null = null;
+  /** 605차: 한꺼번에 깎는 양(끝까지 한 번 깎으면 온다), 누른 곳의 표시, 그래프의 재생 자리 옮기기 */
+  private load: SimLoad | null = null;
+  private spot: Mesh3d | null = null;
+  private playHead: ((sec: number | null) => void) | null = null;
   private error: string | null = null;
   /** 221차: 이 차례에 새로 난 오류(showError가 세우고 마이크로태스크에서 거둔다 — fillTab이 같은 글이어도 alert로 그린다) */
   private errorNew = false;
@@ -612,6 +623,7 @@ export class SimView {
 
   /** 재생 자리(전체 경로면 프로그램 끝)를 워커에 알린다 */
   follow(d: NcDoc): void {
+    this.playHead?.(d.playSec);
     if (!this.on || !this.worker || !d.nc || this.key !== d.nc) return;
     const t = this.targetOf(d);
     if (this.sent && this.sent.move === t.move && this.sent.frac === t.frac) return;
@@ -629,7 +641,7 @@ export class SimView {
       return d.scene;
     }
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
-      const meshes = [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])];
+      const meshes = [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : []), ...(this.spot ? [this.spot] : [])];
       this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.sceneBox());
       this.composedFor = d.scene;
       this.dirtyScene = false;
@@ -654,6 +666,7 @@ export class SimView {
       shown: this.shown,
       rapidEvents: u ? u.events.length + (u.moreEvents?.move.length ?? 0) : 0,
       bodyHits: this.hits.length,
+      load: this.load && { volume: this.load.volume, spots: this.load.spots.reduce((n, g) => n + g.length, 0) },
       skipped: this.skip?.count ?? 0,
       faces: this.face && { list: this.faces!.rows.map((r) => [faceKey(r.face), r.cuts]), at: faceKey(this.face.face) },
       stats: u ? { ...u.stats } : null,
@@ -923,6 +936,7 @@ export class SimView {
       rapidTol: (d.nc?.units ?? this.panel?.units) === 'inch' ? 0.0005 : 0.01,
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
+      ...(d.nc ? { load: { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline), marks: graphMarks(d.nc.timeline) } } : {}),
     });
     this.updateStatus();
   }
@@ -940,6 +954,8 @@ export class SimView {
     this.hits = [];
     this.unsure = [];
     this.pins = null;
+    this.load = null;
+    this.spot = null;
     this.sent = null;
     this.composed = null;
     // 246차: 소재 장면을 지은 문서 장면도 놓는다 — 전에는 끄거나 새 문서를 열어도 다음 소재 장면을 지을 때까지(깎기를 끈 채·막힌 문서·계산 실패면 끝까지)
@@ -1064,6 +1080,7 @@ export class SimView {
     if (msg.bottom) changed.push((this.bottom = this.mesh('sim-bottom', msg.bottom, msg.bottom.indices)));
     this.last = msg;
     if (msg.hits) this.setHits(msg.hits, changed);
+    if (msg.load) this.load = msg.load;
     if (changed.length || msg.hits) {
       // 다음에 장면 전체를 만들 일이 있으면(공구 경로 보이기 등) 지금 그물로
       this.dirtyScene = true;
@@ -1075,7 +1092,7 @@ export class SimView {
     const more = msg.moreEvents?.move;
     const ek = more?.length ? `${msg.events.length + more.length}:${more[more.length - 1]}` : `${msg.events.length}:${msg.events[msg.events.length - 1]?.move ?? -1}`;
     // 576차: 닿은 줄이 바뀌어도(워커가 바뀔 때만 보낸다)
-    if (ek !== this.eventsKey || msg.hits) {
+    if (ek !== this.eventsKey || msg.hits || msg.load) {
       this.eventsKey = ek;
       // 196차: 계산이 보낸 결과로 다시 그린다(사용자 change가 아님) — 숫자 칸에 쳐 넣던 글은 남긴다
       redrawTab(this.host, this, true);
@@ -1098,6 +1115,18 @@ export class SimView {
     if (this.pins) changed.push(this.pins);
   }
 
+  /** 605차: 그 이동의 줄로 가고, 자리를 주었으면 3D의 그 자리에 뿔 하나(다시 계산하거나 다른 곳을 누를 때까지) */
+  private showSpot(d: NcDoc, move: number, s?: LoadSpot): void {
+    this.host.selectLine(d.nc!.moves.line[move]!, [move], true);
+    const g = this.spec;
+    if (!s || !g) return;
+    const at: [number, number, number] = [...s.at];
+    if (this.back) toFacePoint(this.back, s.at[0], s.at[1], s.at[2], at);
+    this.spot = { id: SPOT_ID, name: '많이 깎는 곳', group: SIM_GROUP, ...hitPins([{ at, depth: 1 }], this.origin, Math.max((g.nx - 1) * g.dx, (g.ny - 1) * g.dy) / 60), color: SPOT_RGBA, origin: this.origin, ...this.placed() };
+    this.dirtyScene = true;
+    if (!this.patch([this.spot]) && this.ready()) this.scheduleRefresh(true);
+  }
+
   /**
    * 소재 장면이 뷰어에 올라가 있으면 바뀐 그물만 코어 setMesh로 바꾼다(같은 id 자리에서 — 워커가 넘긴 새 배열이 앞 배열과 크기가 같으면
    * 코어가 그 GPU 버퍼에 채우고, 같은 크기 조각의 색인은 indexCache의 같은 배열이라 다시 올리지 않는다). 올라가 있지 않으면 false
@@ -1112,6 +1141,7 @@ export class SimView {
     if (!this.host.holdScene() && fullSceneCheaper(sumBytes(changed), this.restBytes, sumBytes([...this.tiles, this.walls, this.bottom].filter((m): m is Mesh3d => !!m)))) return false;
     // 576차: 닿은 곳이 없어졌으면(되감기·치수를 지우고 다시 계산) 앞 표시를 뺀다
     if (!this.pins && this.live.meshes.some((m) => m.id === PIN_ID)) v.removeMesh(PIN_ID);
+    if (!this.spot && this.live.meshes.some((m) => m.id === SPOT_ID)) v.removeMesh(SPOT_ID);
     for (const m of changed) {
       if (!v.setMesh(m)) {
         this.live = null;
@@ -1407,6 +1437,8 @@ export class SimView {
 
     if (this.on && this.last && !this.block && !err && d.nc) this.renderHits(body, d, u);
     if (this.on && !err && d.nc && this.skip) this.renderUnsure(body, d, u, unsure);
+    this.playHead = null;
+    if (this.on && this.last && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
 
     // 소재 상자
     const box = this.stockBox();
@@ -1626,6 +1658,26 @@ export class SimView {
       ),
     );
     nameTable();
+  }
+
+  /** 605차: 공구마다 걷어 낸 부피 · 절입 · 부피율과 보통보다 뚜렷이 많이 깎는 곳 */
+  private renderLoad(d: NcDoc): (Node | null)[] {
+    const { load } = this;
+    if (!load) return [h('p', { class: 'hint' }, '프로그램을 끝까지 한 번 깎으면 공구마다 걷어 낸 부피와 부피율, 보통보다 많이 깎는 곳을 여기에 적습니다. 재생 중이면 전체 경로로 돌아가면 됩니다.')];
+    if (!(load.volume > 0)) return [h('p', { class: 'hint' }, '이 프로그램은 소재를 걷어 내지 않았습니다.')];
+    const b = this.stockBox()!;
+    const r = renderLoad({
+      d,
+      load,
+      stock: (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]),
+      guessed: !this.stocks.has(this.stockKey()) && !(d.nc!.stock && !this.face?.id),
+      skipped: !!this.skip,
+      name: (n) => toolName(d, n),
+      go: (move, s) => this.showSpot(d, move, s),
+    });
+    this.playHead = r.follow;
+    r.follow(d.playSec);
+    return r.nodes;
   }
 
   /** 582차: 깎을 면 고르기와, 고른 면 하나만 깎았다는 글 */

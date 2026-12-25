@@ -5,6 +5,7 @@
  */
 import { SimEngine, comparePosition, type SimPosition } from './engine';
 import { HeightGrid } from './grid';
+import { CutLoad } from './load';
 import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type SimColorMode } from './mesh';
 import type { SimHits, SimRequest, SimResponse, SimUpdate } from './protocol';
 import { prepareTool, type PreparedTool } from './tool';
@@ -59,6 +60,7 @@ export class SimRunner {
         const nodes = req.grid.nx * req.grid.ny;
         const maxCheckpoints = Math.max(2, Math.min(48, Math.floor(req.checkpointBytes / Math.max(1, nodes * 5))));
         const engine = new SimEngine(req.moves, grid, (n) => prepared.get(n) ?? fallback, { rapidTol: req.rapidTol, maxCheckpoints });
+        if (req.load) engine.load = new CutLoad(req.moves, grid, (n) => prepared.get(n) ?? fallback, req.load);
         this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, sentHits: hitsKey(engine), lastPost: 0, told: false };
         this.schedule();
       } catch (e) {
@@ -142,6 +144,10 @@ export class SimRunner {
       hits = { move: Int32Array.from(l, (o) => o.move), part: Uint8Array.from(l, (o) => o.part), depth: Float64Array.from(l, (o) => o.depth), at: Float64Array.from(l.flatMap((o) => [o.x, o.y, o.z])) };
       s.sentHits = hk;
     }
+    // 605차: 끝까지 한 번 깎으면 걷어 낸 양을 다 안다. 한 번 보내고 놓는다 — 되감아 다시 깎는 데는 더 들지 않는다
+    const { load } = s.engine;
+    const loaded = load?.known === s.engine.moves.count ? load.result() : null;
+    if (loaded) s.engine.load = null;
     const msg: SimUpdate = {
       type: 'update',
       gen: s.gen,
@@ -154,6 +160,7 @@ export class SimRunner {
       events: ev.slice(0, EVENT_OBJECTS),
       ...(more ? { moreEvents: more } : {}),
       ...(hits ? { hits } : {}),
+      ...(loaded ? { load: loaded } : {}),
       stats: { computeMs: s.computeMs, meshMs: s.meshMs, work: s.engine.work, checkpoints: cp.count, checkpointBytes: cp.bytes, rewinds: s.engine.rewinds },
     };
     s.sentEvents = s.engine.events.length;
@@ -163,6 +170,7 @@ export class SimRunner {
     for (const t of tiles) transfer.push(t.positions.buffer, t.colors.buffer, ...(t.normals ? [t.normals.buffer] : []), ...(t.indices ? [t.indices.buffer] : []));
     for (const p of [walls, bottom]) if (p) transfer.push(p.positions.buffer, p.colors.buffer, p.indices.buffer);
     if (more) transfer.push(more.move.buffer, more.depth.buffer);
+    if (loaded) transfer.push(loaded.graph.buffer);
     if (hits) transfer.push(hits.move.buffer, hits.part.buffer, hits.depth.buffer, hits.at.buffer);
     this.post(msg, transfer);
   }

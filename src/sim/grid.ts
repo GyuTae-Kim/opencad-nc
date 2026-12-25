@@ -34,7 +34,7 @@ export const TILE_CELLS = 64;
 export const MAX_GRID_NODES = 2_200_000;
 
 /** 건너뛰기 덩어리 한 변의 마디 수 */
-const BLOCK = 8;
+export const BLOCK = 8;
 
 /**
  * 소재 상자와 긴 변 칸 수 → 격자. 칸은 정사각형에 가깝게(긴 변 기준), 마디 수가 한도를 넘으면 칸을 키운다.
@@ -118,6 +118,20 @@ export interface BodyTouch {
   z: number;
 }
 
+/**
+ * 605차: 선분 하나를 내리는 동안 바뀐 덩어리를 듣는 쪽(load.ts). 마디를 내리는 셈은 그대로라 높이가 비트까지 같고, 듣지 않을 때 드는 일이 없다.
+ * before는 덩어리를 보기 전에(every이거나 late인 덩어리만), after는 바뀐 덩어리마다 부르고 그 덩어리의 가장 높은 마디를 돌려준다(blockMax를 대신한다).
+ * 평 끝의 수평 이동은 낮아진 높이의 합(low)과 마디 수를 바로 준다(flat — 가장자리 덩어리는 마디의 몫이 달라 after로)
+ */
+export interface NodeTrace {
+  every: boolean;
+  /** 덩어리마다: 1 = flat으로 바뀐 뒤 아직 다시 보지 않음 */
+  readonly late: Uint8Array;
+  before(bx: number, by: number): void;
+  after(bx: number, by: number): number;
+  flat(bx: number, by: number, low: number, nodes: number): void;
+}
+
 const GOLD = (Math.sqrt(5) - 1) / 2;
 
 /** 공구 단면 높이(끝 위로, 0 ≤ d ≤ r) */
@@ -164,6 +178,8 @@ export class HeightGrid {
   paintRapid = true;
   /** 348차: 참이면 내린 마디에 비탈 표시(MARK_SOFT)를 두고 걷는다 — 판재 실행기만 켬(G-code 격자·표시는 예전 그대로) */
   softMarks = false;
+  /** 605차: 바뀐 덩어리를 듣는 쪽(engine.ts가 처음 깎는 이동에서만 둔다) */
+  trace: NodeTrace | null = null;
   /** 덩어리마다 가장 높은 마디 */
   private readonly bmax: Float32Array;
   private readonly bw: number;
@@ -241,6 +257,23 @@ export class HeightGrid {
       const b = j * nx;
       for (let i = bx * BLOCK; i <= i1; i++) if (this.h[b + i]! > m) m = this.h[b + i]!;
     }
+    this.bmax[by * this.bw + bx] = m;
+  }
+
+  /** 605차: 마디가 낮아지기만 한 덩어리의 가장 높은 마디 — 전의 가장 높은 값이 하나라도 남아 있으면 그대로라 거기서 그친다 */
+  private lowerMax(bx: number, by: number): void {
+    const { nx, ny } = this.spec;
+    const { h } = this;
+    const was = this.bmax[by * this.bw + bx]!;
+    const i1 = Math.min(nx - 1, bx * BLOCK + BLOCK - 1);
+    const j1 = Math.min(ny - 1, by * BLOCK + BLOCK - 1);
+    let m = -Infinity;
+    for (let j = by * BLOCK; j <= j1; j++)
+      for (let k = j * nx + bx * BLOCK, end = j * nx + i1; k <= end; k++) {
+        const v = h[k]!;
+        if (v === was) return;
+        if (v > m) m = v;
+      }
     this.bmax[by * this.bw + bx] = m;
   }
 
@@ -434,6 +467,7 @@ export class HeightGrid {
     const vertical = L <= 1e-9 * scale;
     const horizontal = !vertical && Math.abs(ddz) <= 1e-9 * scale;
     this.capsuleRows(ax, ay, bx, by, R, vertical ? 0 : L, i0, i1, j0, j1);
+    if (horizontal && t.code === 0) return this.sweepFlat(zLow, i0, i1, j0, j1, rapid, res);
     const rowA = this.rowA;
     const rowB = this.rowB;
     const h = this.h;
@@ -450,6 +484,7 @@ export class HeightGrid {
     const baba = L2 + ddz * ddz;
     // 603차: 비탈 날은 선분에서 멀수록 높다. 지금 높이보다 낮아질 수 없는 거리의 마디는 거리²만으로 거른다(반올림의 몫을 넉넉히 더하므로 남은 마디의 셈과 답은 전과 같다)
     const quick = code !== 0;
+    const { trace } = this;
     const inv = vertical ? 0 : 1 / L2;
     const spare = 1e-7 * R2 + 1e-12 * R * scale;
     const cone = code === 3 ? 1 / (slope * slope) : 0;
@@ -467,6 +502,7 @@ export class HeightGrid {
       for (let bxi = bx0; bxi <= bx1; bxi++) {
         // 덩어리의 가장 높은 마디가 공구 끝보다 낮으면 통째로 건너뛴다
         if (this.bmax[byi * bw + bxi]! <= zLow) continue;
+        if (trace && (trace.every || trace.late[byi * bw + bxi])) trace.before(bxi, byi);
         const ia0 = bxi * BLOCK;
         const ib0 = ia0 + BLOCK - 1;
         let ci0 = Infinity;
@@ -617,9 +653,87 @@ export class HeightGrid {
           }
         }
         if (ci0 <= ci1) {
-          this.blockMax(bxi, byi);
+          if (trace) this.bmax[byi * bw + bxi] = trace.after(bxi, byi);
+          else this.lowerMax(bxi, byi);
           this.markTiles(Math.max(0, ci0 - 1), Math.min(nx - 1, ci1 + 1), Math.max(0, cj0 - 1), Math.min(s.ny - 1, cj1 + 1));
         }
+      }
+    }
+    res.visited = visited;
+    res.changed = changed;
+    res.rapidDepth = rapidDepth;
+    return res;
+  }
+
+  /**
+   * 605차: 평 끝 공구의 수평 이동 — 띠 안의 마디가 모두 같은 높이가 된다(위의 셈과 답이 비트까지 같다). 덩어리가 통째로 띠 안이면 가장 높은 마디도 그 높이라 다시 재지 않는다.
+   * 걷어 낸 부피를 재는 데 드는 시간을 여기서 번다
+   */
+  private sweepFlat(at: number, i0: number, i1: number, j0: number, j1: number, rapid: boolean, res: StampResult): StampResult {
+    const { rowA, rowB, h, mark, bmax, bw, trace } = this;
+    const { nx, ny, bottom } = this.spec;
+    const z = at < bottom ? bottom : at;
+    const zf = Math.fround(z);
+    const soft = this.softMarks;
+    let visited = 0;
+    let changed = 0;
+    let rapidDepth = 0;
+    for (let byi = Math.floor(j0 / BLOCK); byi <= Math.floor(j1 / BLOCK); byi++) {
+      const ja = Math.max(j0, byi * BLOCK);
+      const jb = Math.min(j1, byi * BLOCK + BLOCK - 1);
+      for (let bxi = Math.floor(i0 / BLOCK); bxi <= Math.floor(i1 / BLOCK); bxi++) {
+        const b = byi * bw + bxi;
+        if (bmax[b]! <= at) continue;
+        const edge = !(bxi && byi && bxi < bw - 1 && byi < this.bh - 1);
+        if (trace && (trace.every || (edge && trace.late[b]))) trace.before(bxi, byi);
+        const ia0 = bxi * BLOCK;
+        const ib0 = ia0 + BLOCK - 1;
+        let ci0 = Infinity;
+        let ci1 = -1;
+        let cj0 = -1;
+        let cj1 = -1;
+        let low = 0;
+        const had = changed;
+        let full = jb - ja === BLOCK - 1;
+        for (let j = ja; j <= jb; j++) {
+          const r = j - j0;
+          const ia = rowA[r]! > ia0 ? rowA[r]! : ia0;
+          const ib = rowB[r]! < ib0 ? rowB[r]! : ib0;
+          if (ib - ia !== BLOCK - 1) full = false;
+          const base = j * nx;
+          let first = -1;
+          let last = -1;
+          for (let k = base + ia; k <= base + ib; k++) {
+            const cur = h[k]!;
+            if (cur <= at) continue;
+            visited++;
+            if (z >= cur) continue;
+            h[k] = z;
+            changed++;
+            low += cur - zf;
+            if (rapid) {
+              const dd = cur - z;
+              if (dd > this.rapidTol && this.paintRapid) mark[k] = MARK_RAPID;
+              if (dd > rapidDepth) rapidDepth = dd;
+            }
+            if (soft) mark[k] = mark[k]! & ~MARK_SOFT;
+            if (first < 0) first = k - base;
+            last = k - base;
+          }
+          if (first < 0) continue;
+          if (first < ci0) ci0 = first;
+          if (last > ci1) ci1 = last;
+          if (cj0 < 0) cj0 = j;
+          cj1 = j;
+        }
+        if (cj0 < 0) continue;
+        if (full) bmax[b] = zf;
+        else this.lowerMax(bxi, byi);
+        if (trace) {
+          if (edge) trace.after(bxi, byi);
+          else trace.flat(bxi, byi, low, changed - had);
+        }
+        this.markTiles(Math.max(0, ci0 - 1), Math.min(nx - 1, ci1 + 1), Math.max(0, cj0 - 1), Math.min(ny - 1, cj1 + 1));
       }
     }
     res.visited = visited;
