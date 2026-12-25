@@ -73,6 +73,56 @@ describe('회전축이 도는 시간', () => {
   });
 });
 
+describe('4축 · 5축의 이송(609차)', () => {
+  const DEG = Math.PI / 180;
+  /** 이름, 글, 방언, 답(초), 회전축 급속, 뜻을 모르는 블록, 묶인 [줄, 적힌 이송의 몫]…, 이송에 드는 가장 빠른 회전 [도/분, 줄], 더할 기계 값 */
+  type Row = [string, string, string, number, number, number, number[], [number, number], NcMachineOptions?];
+  const ROWS: Row[] = [
+    ['TRAORI: 회전이 따라오면 그대로, 묶으면 회전에 맞춤', 'TRAORI\nG1 X100 A90 F1000\nX110 A0', 'siemens', 6 + 1.5, 3600, 0, [4, 0.4], [9000, 4]],
+    ['회전축 급속을 모르면 묶지 않고 드는 회전만 말함', 'TRAORI\nG1 X10 A30 C-90 F1000', 'siemens', 0.6, 0, 0, [], [9000, 3]],
+    ['G43.4, 같은 줄을 되풀이', 'G43.4 H1\nM98 P2 L3\nM30\nO2\nG91 G1 X10 B90 F1000\nM99', 'fanuc', 4.5, 3600, 0, [6, 0.4], [9000, 6]],
+    ['역시간도 묶임, 회전축만은 떨어질 이송이 없음', 'G93 G1 X10 A90 F60\nG1 A0 F600', 'haas', 3, 3600, 0, [2, 2 / 3], [5400, 2]],
+    ['Sinumerik의 처음은 직선 축만 재고 회전축은 함께 끝남', 'G1 X100 A90 F1000\nX110 A0', 'siemens', 7.5, 3600, 0, [3, 0.4], [9000, 3]],
+    ['FGROUP에 든 회전축은 1도를 1 mm로, FGROUP()은 처음으로', 'FGROUP(X,Y,Z,A)\nG1 X30 A40 F1000\nFGROUP()\nG1 X60 A0', 'siemens', 3 + 1.8, 0, 0, [], [40 / 0.03, 5]],
+    ['FGREF는 그 반지름의 둘레, 회전축만이어도', 'FGROUP(X,Y,Z,A)\nFGREF[A]=50\nG1 X30 A40 F1000\nA0', 'siemens', (Math.hypot(30, 40 * DEG * 50) + 40 * DEG * 50) * 0.06, 0, 0, [], [40 / (Math.hypot(30, 40 * DEG * 50) / 1000), 4]],
+    ['처음 반지름으로 회전축만이면 도/분, FGROUP 밖의 회전축은 재지 않음', 'FGROUP(X,Y,Z,A)\nG1 A90 F360\nX30 C40 F1000', 'siemens', 15 + 1.8, 0, 0, [], [40 / 0.03, 4]],
+    ['TRAORI에 회전축까지 고른 FGROUP, 직선 축을 뺀 FGROUP은 모름', 'FGROUP(X,Y,Z,A)\nTRAORI\nG1 X100 A9 F1000\nTRAFOOF\nFGROUP(X,Y)\nG1 X130 Z40 A0', 'siemens', 9, 3600, 2, [], [0, -1]],
+    ['인치에서도 처음은 1도에 1 mm', 'G70 FGROUP(X,Y,Z,A)\nG1 X1 A40 F10\nFGREF[A]=2\nX2 A0', 'siemens', (Math.hypot(1, 40 / 25.4) + Math.hypot(1, 40 * DEG * 2)) * 6, 0, 0, [], [400 / Math.hypot(1, 40 * DEG * 2), 5]],
+    ['Haas는 지름을 주면 회전축만 도는 것까지, 함께 가는 것은 모름', 'G1 A90 F1000\nX100 A0\nB90', 'haas', 25 * Math.PI * 0.06 + 6 + 1.5, 3600, 2, [], [0, -1], { rotaryDiaMm: [100, null, null] }],
+  ];
+
+  it('F가 재는 것을 제어기의 설명서대로 셈하고, 회전축이 묶는 줄과 몫을 적는다', () => {
+    const off = ROWS.flatMap(([name, body, dialect, want, rotaryRapid, dim, slow, [peak, line], more]) => {
+      const head = dialect === 'siemens' ? `${body.startsWith('G70') ? '' : 'G71 '}G17 G90\nG0 X0 Y0 Z0\n` : HEAD;
+      const p = read(head + body, { rotaryRapid, ...more }, { dialect }, dialect === 'siemens' ? 'a.mpf' : 'a.nc');
+      const t = p.turning!;
+      // 표의 줄은 몸글의 줄 + 1(0부터 세면 머리 두 줄 뒤)
+      const got = [t.dim, ...t.slow.map((v, i) => (i % 2 ? Math.round(v * 1e4) / 1e4 : v)), t.peakLine];
+      const answer = [dim, ...slow.map((v, i) => (i % 2 ? Math.round(v * 1e4) / 1e4 : v)), line];
+      return near(p.stats.time, want) && near(t.peak, peak) && got.join() === answer.join() && agree(p) ? [] : [[name, p.stats.time, want, t.peak, peak, got, answer]];
+    });
+    expect(off).toEqual([]);
+  });
+
+  it('Heidenhain: M128 뒤의 F는 보정 이송이라 길의 이송이 아니고, F CONT에서 함께 도는 것은 모른다. 이어 읽어도 줄이 맞는다', () => {
+    const h = (body: string): unknown[] => {
+      const p = klartext(body, { rotaryRapid: 3600 });
+      const t = p.turning;
+      return [Math.round(p.stats.time * 1e3) / 1e3, t?.dim, t?.slow, t?.held];
+    };
+    expect([
+      h('L X+100 B+9 F125 M128 F1000\nL X+200'),
+      h('L X+10 F100\nL M128 F2000\nL X+20 B+9'),
+      h('FUNCTION TCPM F TCP AXIS POS PATHCTRL AXIS\nL X+10 B+90 F1000'),
+      h('FUNCTION TCPM F CONT AXIS POS PATHCTRL AXIS\nL X+100 B+90 F1000'),
+    ]).toEqual([[96, 0, [], 0], [12, 0, [], 0], [1.5, 0, [4, 0.6 / 1.5], 1], [6, 1, [], 0]]);
+    const file = (name: string, x: number) => [{ name, bytes: new TextEncoder().encode(`%\nO1\nG21 G90 G17\nG43.4 H1\nG1 X${x} B90 F1000\nX${x + 10} B0\nM30\n%`) }];
+    const two = read(chainNcFiles([file('a.nc', 100), file('b.nc', 115)]), { rotaryRapid: 3600 }, { dialect: 'fanuc' });
+    const t = two.turning!;
+    expect([t.held, t.slow.filter((_, i) => i % 2 === 0).map((l) => sourceLine(two.source, l)), sourceLine(two.source, t.peakLine), Math.round(t.peak)]).toEqual([3, ['X110 B0', 'G1 X115 B90 F1000', 'X125 B0'], 'G1 X115 B90 F1000', 18000]);
+  });
+});
+
 describe('프로그램이 적은 모서리 폭', () => {
   const M: NcMachineOptions = { accelMm: [1000, 1000, 1000], cornerMm: 0.05, rotaryRapid: 3600 };
   /** 100 mm/s로 50 + 50 직각: 귀에서 v² = min(1000 r, 100²)일 때의 시간 */

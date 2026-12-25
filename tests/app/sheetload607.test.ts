@@ -347,4 +347,49 @@ describe('기계의 가속도를 넣는 칸', () => {
     history.replaceState(null, '', '/');
     expect([mixed.length, mixed.flatMap(says)]).toEqual([3, []]);
   });
+
+  it('609차: 회전축이 이송을 묶는 줄을 정보 탭의 목록과 시트가 말하고, 누르면 그 줄로 다시 누르면 가장 느린 줄로 간다. Haas에서만 지름을 넣는 칸이 있다', async () => {
+    const body = 'G21 G90 G17\nT1 M6\nG0 X0 Y0 Z5\nG234 H1\nG1 Z0 F1000\nX100 B9\nX110 B99\nX120 B-81\nX220 B0\nX221 B90\nG49\nG1 B0\nG0 Z50\nM30\n%';
+    const d = await open('f.nc', `%\nO7 (HAAS)\n${body}`);
+    const put = (label: string, v: string): void => {
+      const el = group('기계·읽기 설정').querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      el.value = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const heads = (): string[] => [...root.querySelectorAll('h3')].map((x) => x.textContent!).filter((x) => x.startsWith('회전축이'));
+    // 급속을 모르면 드는 회전만(앞 시험이 넣은 값은 지운다)
+    if (d.nc!.turning!.rapid) {
+      const old = d.nc!;
+      put('회전축 급속(도/분)', '');
+      expect(await until(() => d.nc !== old)).toBe(true);
+    }
+    expect([heads(), group('공구 경로').textContent!.includes('이송에 드는 가장 빠른 회전 · 12번 줄90,000도/분')]).toEqual([[], true]);
+    let was = d.nc!;
+    put('회전축 급속(도/분)', '6000');
+    expect(await until(() => d.nc !== was)).toBe(true);
+    expect(heads()).toEqual(['회전축이 이송을 묶는 블록 3개']);
+    const list = (): HTMLButtonElement[] => [...group('회전축이 이송을 묶는 블록 3개').querySelectorAll<HTMLButtonElement>('li button')];
+    expect(list().map((b) => b.textContent)).toEqual(['9번 줄이어진 2줄, 가장 느린 곳은 적힌 이송의 33.3%', '12번 줄적힌 이송의 6.7%']);
+    const at: number[] = [];
+    for (let k = 0; k < 2; k++) {
+      list()[0]!.click();
+      at.push(d.selLine);
+      api().setPanelTab('info');
+    }
+    expect(at).toEqual([8, 9]);
+    // 회전축만 도는 블록은 지름을 넣으면 셈한다: 지름 100의 둘레 90도 ÷ 1,000
+    expect(d.nc!.turning!.dim).toBe(1);
+    was = d.nc!;
+    put('회전축 지름(mm) — B', '100');
+    expect(await until(() => d.nc !== was)).toBe(true);
+    expect([d.nc!.turning!.dim, Math.round((d.nc!.stats.time - was.stats.time) * 1e3) / 1e3]).toEqual([0, Math.round((25 * Math.PI * 0.06 - 0.9) * 1e3) / 1e3]);
+    asking(false);
+    button('작업 시트 인쇄…', sheet()).click();
+    expect(await until(() => printed.length)).toBe(true);
+    expect(printed[0]!.textContent).toMatch(/9번 줄: 회전축 급속에 묶여 적힌 이송으로 가지 못하는 블록 3개의 처음입니다\.12번 줄: 그 가운데 가장 느린 곳으로, 적힌 이송의 6\.7%로 갑니다\./);
+    const texts = [...says(group('공구 경로')), ...says(group('회전축이 이송을 묶는 블록 3개')), ...says(group('기계·읽기 설정')), ...says(printed[0]!)];
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => texts.filter((x) => /[가-힣]/.test(translate(x, lang, true))).map((x) => `${lang}: ${x}`))).toEqual([]);
+    await open('g.nc', `%\nO7 (FANUC)\n${body.replace('G234', 'G43.4')}`);
+    expect(group('기계·읽기 설정').querySelector('input[aria-label^="회전축 지름"]')).toBeNull();
+  });
 });

@@ -11,7 +11,7 @@ import type { SimToolTable } from '../sim/tool';
 import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { paceText, turnNotes, unreadNote, wcsLabel, widthName } from './doc-late';
+import { heldNotes, paceText, turnNotes, unreadNote, wcsLabel, widthName } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { TOOLS_KEY, faceName, faceStock, manyWcs, readJson } from './faces';
 import { fileList } from './filetext';
@@ -309,6 +309,7 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
     nc && h('p', { class: 'sheet-note' }, h('span', {}, nc.pace ? '시간에 기계의 가속과 감속을 넣었습니다:' : '시간에 가속과 감속은 넣지 않았습니다.'), ...(nc.pace ? [' ', h('span', {}, paceText(nc))] : [])),
     ...(nc?.pace?.widths.length ? [h('p', { class: 'sheet-note' }, '프로그램이 적은 폭으로 셈한 시간:'), h('ul', {}, ...nc.pace.widths.map((w) => h('li', {}, mixSpan(widthName(d, w), undefined, true), ` ${formatDuration(w.time)}`)))] : []),
     nc?.pace?.unread.length ? h('p', { class: 'sheet-note' }, mixSpan(unreadNote(d), undefined, true)) : null,
+    ...(nc?.turning?.held ? heldNotes(d).map((m) => h('p', { class: 'sheet-note' }, mixSpan(m, undefined, true))) : []),
     ...(nc ? turnNotes(nc).map((t) => h('p', { class: 'sheet-note' }, t)) : []),
   );
 }

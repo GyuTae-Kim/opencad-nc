@@ -8,7 +8,7 @@
  */
 import type { Scene3d, SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
-import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheSystem } from '../model';
+import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheSystem, type NcTurning } from '../model';
 import { formatDuration } from '../view/playback';
 import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -782,11 +782,38 @@ function paceRows(d: NcDoc, nc: NcPayload): (HTMLElement | null)[] {
   ];
 }
 
+/** 609차: 회전축이 이송을 묶는 줄들 — 누르면 그 줄로(이어진 줄이면 다시 누를 때 가장 느린 줄로) */
+function heldGroup(p: InfoPanel, d: NcDoc, turning: NcTurning): HTMLElement {
+  const runs = docLate().heldRuns(d.nc!);
+  const li = (i: number): HTMLElement => {
+    const [line, count, part, low] = runs[i]!;
+    const to = low === line ? [line] : [line, low];
+    const btn = h(
+      'button',
+      { class: 'warn-item', type: 'button', title: to.length > 1 ? '누르면 그 줄로(다시 누르면 가장 느린 줄로)' : '누르면 그 줄로' },
+      mixSpan(lineAtLabel(d, line), 'ln'),
+      h('span', { class: 'msg' }, count > 1 ? `이어진 ${fmtInt(count)}줄, 가장 느린 곳은 적힌 이송의 ${docLate().heldPart(part)}%` : `적힌 이송의 ${docLate().heldPart(part)}%`),
+    );
+    btn.addEventListener('click', () => {
+      warnTop.set(d, p.body.scrollTop);
+      p.gotoWarning({ text: `held ${line}`, line, lines: to });
+    });
+    return h('li', {}, btn);
+  };
+  return group(
+    `회전축이 이송을 묶는 블록 ${fmtInt(turning.held)}개`,
+    h('p', { class: 'hint' }, `적힌 이송으로 가려면 회전축이 급속 ${fmtNum(turning.rapid)}도/분보다 빨리 돌아야 하는 곳입니다. 회전축에 맞춰 이송이 떨어집니다.`),
+    ...docLate().moreList(d, 'held', h('ul', { class: 'warn-list' }), runs.length, 20, li),
+  );
+}
+
 /** 608차: 회전축이 직선 축보다 오래 돌아 늘어난 시간과 넣지 못한 것 */
-const turnRows = (nc: NcPayload): HTMLElement[] =>
+const turnRows = (d: NcDoc, nc: NcPayload): HTMLElement[] =>
   nc.turning
     ? [
         ...(nc.turning.time > 0 ? [row('회전축이 더 오래 도는 시간', nonZeroDuration(nc.turning.time))] : []),
+        // 609차: 회전축의 급속을 몰라도 기계의 값과 견줄 수 있게
+        ...(nc.turning.peak > 0 ? [row(mix`${'이송에 드는 가장 빠른 회전'} · ${lineAtLabel(d, nc.turning.peakLine)}`, `${fmtNum(Math.round(nc.turning.peak))}도/분`, false, true)] : []),
         ...docLate().turnNotes(nc).map((t) => h('p', { class: 'hint' }, t)),
       ]
     : [];
@@ -890,7 +917,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('이송 길이', `${sumText(st.feedLength, u)} ${u}`),
       row('급속 길이', `${sumText(st.rapidLength, u)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
-      ...turnRows(nc),
+      ...turnRows(d, nc),
       ...paceRows(d, nc),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
       // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」
@@ -900,8 +927,9 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       st.toolChangeTime > 0 ? row('공구 교환 시간', nonZeroDuration(st.toolChangeTime)) : null,
     ),
   );
+  if (nc.turning?.held) p.body.append(heldGroup(p, d, nc.turning));
   // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
-  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe, f.rotaryAxes));
+  p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe, f.rotaryAxes, nc.dialect === 'haas'));
 }
 
 /**
@@ -938,6 +966,7 @@ const NUM_RAPID = '1~1,000,000 사이의 수를 넣으십시오.';
 const NUM_CHANGE = '0~3,600 사이의 수를 넣으십시오.';
 /** 607차: 귀를 둥글리는 폭 */
 const NUM_ROUND = '0~10 사이의 수를 넣으십시오.';
+const NUM_DIA = '0.01~100,000 사이의 수를 넣으십시오.';
 /**
  * 503차: 같은 꼴로 좌표 칸(G54 원점·G28 기준점·허용 범위 — 기계 좌표 mm) ±100,000(100 m — 가장 큰 공작 기계 축 이동 수십 m보다 넉넉)과
  * 선반 노즈 R 0~100 mm(인서트 노즈 반지름 수 mm보다 넉넉 — 0 이하는 받는 꼴 글 그대로). 전에는 Number.MAX_VALUE 같은 값도 받았다
@@ -1077,7 +1106,7 @@ function axes5Rows(value: string, onSet: (v: string) => void): { rows: HTMLEleme
 }
 
 /** 기계·읽기 설정(앱 전체, 이 브라우저에 기억): 바꾸면 지금 프로그램을 다시 읽는다. 305차: also = 이 설정에 기억하고 다시 읽는 다른 묶음의 칸(선반 공구 방향) */
-function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = false, rotary = false): HTMLElement {
+function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = false, rotary = false, haas = false): HTMLElement {
   const s = host.settings;
   // 563차: 562차부터 기계 좌표·허용 범위의 X를 선반에서 지름으로 읽는데 칸 어디에도 그 말이 없었다 — 선반 문서면 네 줄 바로 위에 늘 보이는 줄로(풍선 글은 손가락 기기에서 볼 수 없다).
   // X를 넣어 둔 사람(562차 전에는 반지름이었다)에게는 고칠 길도 한 줄 안에
@@ -1103,7 +1132,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   const one = (label: string, hint: string, v: number | null, onSet: (n: number | null) => void, placeholder: string, ok: (n: number) => boolean, msg: string, range?: NumRange): HTMLElement =>
     h('label', { class: 'prop-row edit', title: hint }, h('span', { class: 'k' }, label), numIn(v, label, onSet, placeholder, false, ok, msg, range));
   // range가 없으면 좌표(음수도)
-  const tri = (label: string, hint: string, key: 'offsetMm' | 'referenceMm' | 'limitMin' | 'limitMax' | 'accelMm', range?: NumRange): HTMLElement =>
+  const tri = (label: string, hint: string, key: 'offsetMm' | 'referenceMm' | 'limitMin' | 'limitMax' | 'accelMm' | 'rotaryDiaMm', range?: NumRange, axes = 'XYZ'): HTMLElement =>
     h(
       'div',
       { class: 'prop-row edit', title: hint },
@@ -1114,14 +1143,14 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
         ...[0, 1, 2].map((a) =>
           numIn(
             s[key][a]!,
-            `${label} — ${'XYZ'[a]}`,
+            `${label} — ${axes[a]}`,
             (n) =>
               set((was) => {
                 const v = [...was[key]] as NcSettings[typeof key];
                 v[a] = n;
                 return { [key]: v };
               }),
-            'XYZ'[a]!,
+            axes[a]!,
             !range,
             range && ((n) => n > 0),
             range ? NUM_POS : NUM_ANY,
@@ -1169,7 +1198,10 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
       '기계·읽기 설정',
       one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분). 비스듬한 급속은 움직인 거리를 이 속도로 나눕니다(축마다 따로 가는 기계면 도그레그 급속을 켬).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
       rotary
-        ? one('회전축 급속(도/분)', '테이블이나 머리를 급속으로 돌리는 속도. 넣으면 회전축만 도는 블록(색인)과 직선 축보다 오래 도는 블록의 시간을 셈합니다. 비우면 그 시간을 빼고 몇 블록인지 말합니다. 기계에 분당 회전수로 적혀 있으면 360을 곱한 값입니다.', s.rotaryRapid, (n) => set({ rotaryRapid: n }), '', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID])
+        ? one('회전축 급속(도/분)', '테이블이나 머리를 급속으로 돌리는 속도. 넣으면 회전축만 도는 블록(색인)과 직선 축보다 오래 도는 블록의 시간을 셈합니다. 공구가 함께 가는 이송에서는 회전축이 이송을 묶는 줄도 말합니다. 비우면 그 시간을 빼고 몇 블록인지 말합니다. 기계에 분당 회전수로 적혀 있으면 360을 곱한 값입니다.', s.rotaryRapid, (n) => set({ rotaryRapid: n }), '', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID])
+        : null,
+      rotary && haas && !lathe
+        ? tri('회전축 지름(mm)', 'Haas의 이송은 늘 길이/분이라, 회전축만 도는 블록은 깎는 자리의 지름을 알아야 시간을 셈합니다. 기계의 설정 34(4축)와 79(5축)에 넣은 지름을 그 축의 칸에 넣으십시오.', 'rotaryDiaMm', [0.01, 1e5, NUM_DIA], 'ABC')
         : null,
       one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG, [0, 3600, NUM_CHANGE]),
       accel,

@@ -3304,14 +3304,24 @@ export class Runner extends NcEmitter {
    * LinuxCNC: 직선 축이 움직이면 그 길이만, 회전축만이면 「rotary units in the ABC pseudo-cartesian system」.
    * Fanuc(30i 사용자 설명서 4.3절): 회전축만이면 도/분(「G91G01C-90.0 F300.0」이 300도/분), 직선 축과 함께면 1도를 1 mm(인치 입력이면 1 inch)로 본 합성 길이. 원호와 함께 도는 것은 적혀 있지 않다.
    * Mach3: 회전축 하나만이면 도/분, 직선 축과 함께면 기계 설정(보정 지름)에 달림. Sinumerik: 회전축만이면 도/분이고, 함께면 기계 자료(FGROUP의 처음 값)에 달림.
-   * Haas는 설정 34·79(4·5축 지름)에 달려 모른다. 어느 제어기인지 모르는 글(ISO)은 읽은 설명서가 모두 같게 적은 것만: 회전축 하나만이면 도/분
+   * Haas(밀링 설명서의 설정 34 · 79): 「The feedrate in a program is always inches per minute (or mm per minute), therefore, the control must know the diameter of the part being machined in the A-axis
+   * in order to compute angular feedrate」 — 그 지름을 준 축 하나만 돌면 둘레의 길이. 직선 축과 함께 도는 것은 적혀 있지 않다. 어느 제어기인지 모르는 글(ISO)은 읽은 설명서가 모두 같게 적은 것만: 회전축 하나만이면 도/분
    */
-  protected override turnWay(way: number, sum: number, axes: number): number {
+  protected override turnWay(way: number, sum: number, axes: number, by: readonly number[]): number {
     const alone = !(way > 1e-9);
     if (this.dialect === 'linuxcnc') return alone ? sum : way / this.scale;
     if (this.dialect === 'fanuc') return alone || this.motion === 10 ? Math.hypot(way / this.scale, sum) : NaN;
     const one = (axes & (axes - 1)) === 0;
-    return alone && one && this.dialect !== 'haas' && this.dialect !== 'grbl' ? sum : NaN;
+    if (this.dialect === 'haas') {
+      const dia = this.rotDia[Math.log2(axes)] ?? 0;
+      return alone && one && dia > 0 ? this.rim(by[Math.log2(axes)]!, dia / 2) : NaN;
+    }
+    return alone && one && this.dialect !== 'grbl' ? sum : NaN;
+  }
+
+  /** 609차: 반지름 r(mm)에서 deg도를 도는 둘레의 길이(블록의 단위로) */
+  protected rim(deg: number, r: number): number {
+    return ((deg * Math.PI) / 180) * (r / (this.blockInch ? 25.4 : 1));
   }
 
   /**

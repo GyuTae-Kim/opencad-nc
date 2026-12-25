@@ -289,6 +289,9 @@ interface SiemensEnd {
 
 type ModalCall = { kind: 'cycle'; name: string; args: (number | undefined)[] } | { kind: 'sub'; name: string } | null;
 
+/** 609차: FGREF의 처음 값 — 둘레에서 1도가 1 mm인 반지름(360 mm ÷ 2π) */
+const DEG_MM = 180 / Math.PI;
+
 class SiemensRunner extends Runner {
   private sBlk = new Block();
   // 54차: 변수 저장소는 바꿀 때마다 고리 상태 판을 올린다(emitter.ts repeatStop)
@@ -319,13 +322,39 @@ class SiemensRunner extends Runner {
   private oriAngle = '';
   /** 569차: 모서리(RND·CHF·CHR)의 모달 이송 FRCM(0 = 없음 — 그 이동의 F) */
   private sFrcm = 0;
-  /** 608차: ADIS · ADISPOS(표시 단위), G641이 켜졌는가, 이 블록이 폭을 바꿨는가, FGROUP · FGREF로 이송의 뜻을 바꿨는가 */
+  /** 608차: ADIS · ADISPOS(표시 단위), G641이 켜졌는가, 이 블록이 폭을 바꿨는가 */
   private readonly sAdis: [number, number] = [0, 0];
   private sNear = false;
   private sWide = false;
-  private sGroup = false;
-  protected override turnWay(way: number, sum: number, axes: number): number {
-    return this.sGroup ? NaN : super.turnWay(way, sum, axes);
+  /** 609차: FGROUP으로 고른 경로 축(null = 처음 값)과 FGREF로 적은 A · B · C의 기준 반지름(mm, 처음은 1도 = 1 mm) */
+  private sPath: Set<string> | null = null;
+  private readonly sRef = [DEG_MM, DEG_MM, DEG_MM];
+  /** 이 블록에서 도는 축 가운데 경로 축의 비트 */
+  private pathTurns(axes: number): number {
+    return [0, 1, 2].reduce((b, k) => (axes & (1 << k) && this.sPath?.has('ABC'[k]!) ? b | (1 << k) : b), 0);
+  }
+  /**
+   * 609차: SINUMERIK 840D sl Fundamentals 01/2015 101 ~ 104쪽 — F는 블록에 적은 경로 축에만 듣고 동기축은 같은 시간에 끝난다. FGROUP의 처음 값은 「Geometry axes」(기계 자료 — 바꾸지 않은 것으로 본다).
+   * 「All axes involved must be included in the FGROUP command to be taken into account in the calculation of the path feedrate」, 함께 가면 직선 축의 단위이고 회전축의 길이는 FGREF 반지름의 둘레다(처음은 1도 = 1 mm, 인치여도).
+   * 회전축만이면 반지름이 처음 값일 때 도/분, 아니면 그 둘레의 길이
+   */
+  protected override turnWay(way: number, sum: number, axes: number, by: readonly number[]): number {
+    const alone = !(way > 1e-9);
+    const plain = this.sRef.every((r, k) => !(axes & (1 << k)) || r === DEG_MM);
+    if (!this.sPath) return !alone ? way / this.scale : plain ? super.turnWay(way, sum, axes, by) : NaN;
+    // 경로 축이 아닌 직선 축도 가면 이 길이로는 모른다
+    const off = ['X', 'Y', 'Z'].reduce((b, x, k) => (this.sPath!.has(x) ? b : b | (1 << k)), 0);
+    if (!alone && off && (this.xf || this.motion !== 10 || this.spinMoved() & off)) return NaN;
+    const on = this.pathTurns(axes);
+    if (alone && on !== axes) return NaN;
+    if (alone && plain) return sum;
+    let far = (way / this.scale) ** 2;
+    for (let k = 0; k < 3; k++) if (on & (1 << k)) far += this.rim(by[k]!, this.sRef[k]!) ** 2;
+    return Math.sqrt(far);
+  }
+  /** TRAORI의 F는 공구 끝의 것이지만(828D 설명서 「the programmed feedrate always refers to the movement of the tool tip relative to the workpiece」), 도는 축까지 경로 축으로 고르면 어떻게 합치는지 읽지 못했다 */
+  protected override tipFeed(axes: number): boolean {
+    return this.tcp && !this.pathTurns(axes);
   }
   private pole = [0, 0];
   private ap = 0;
@@ -1390,9 +1419,11 @@ class SiemensRunner extends Runner {
         }
         if (sc.peek() === '(') {
           const strs: (string | undefined)[] = [];
+          if (id === 'FGROUP') {
+            const names = sc.s.slice(sc.i + 1).split(')')[0]!.split(',').map((x) => x.trim()).filter(Boolean);
+            this.sPath = names.length ? new Set(names) : null;
+          }
           calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' || id === 'CYCLE96' || id === 'CYCLE800' || id === 'CYCLE801' ? strs : undefined), strs });
-          // 608차: 이송이 재는 축을 바꾼다(빈 괄호면 처음 값으로)
-          if (id === 'FGROUP') this.sGroup = calls[calls.length - 1]!.args.length > 0;
           continue;
         }
         if (id === '_ZSD' && sc.peek() === '[') {
@@ -1427,9 +1458,12 @@ class SiemensRunner extends Runner {
           // 542차: 배열 꼴 시스템 변수 대입($A_DBB[1]=1·$AC_MARKER[2]=…)은 $A_OUT=1처럼 「시스템 변수 … 대입은 무시함」(assignOrAddr — 전에는 「Siemens 낱말」)
           const e = sc.s.indexOf(']', sc.i);
           sc.i = e < 0 ? sc.s.length : e + 1;
+          const ax = 'ABC'.indexOf(sc.s.slice(sc.s.lastIndexOf('[', sc.i) + 1, sc.i - 1).trim() || '?');
           const set = sc.eat('=');
-          if (id === 'FGREF') this.sGroup = true;
-          if (set) this.skipValue(sc);
+          if (set && id === 'FGREF' && ax >= 0) {
+            const r = this.expr(sc);
+            if (r > 0) this.sRef[ax] = r * (this.blockInch ? 25.4 : 1);
+          } else if (set) this.skipValue(sc);
           if (set && id.startsWith('$')) this.w.add(`시스템 변수 ${id} 대입은 무시함`, line);
           else if (id !== 'SPOS' && id !== 'SPOSA') this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
           continue;

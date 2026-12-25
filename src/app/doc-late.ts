@@ -533,6 +533,37 @@ export function widthName(d: NcDoc, w: NcWidth): Mixed {
 /** 608차: 폭이나 정밀도를 적었지만 쓰지 않은 첫 줄 */
 export const unreadNote = (d: NcDoc): Mixed => mix`${lineAtLabel(d, d.nc!.pace!.unread[0]!)}: ${'이 프로그램이 적은 폭이나 정밀도의 뜻을 정하지 못해 쓰지 않고, 그 앞의 폭으로 셈했습니다.'}`;
 
+/**
+ * 609차: 회전축이 이송을 묶는 줄을 이어진 것끼리 [처음 줄, 줄 수, 적힌 이송의 몇 배(0 ~ 1)로 가장 느린 곳, 그 줄]. 처음 지난 차례
+ */
+export function heldRuns(nc: NcPayload): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  const { slow = [] } = nc.turning ?? {};
+  for (let k = 0; k < slow.length; k += 2) {
+    const [line, part] = [slow[k]!, slow[k + 1]!];
+    const last = out[out.length - 1];
+    if (last && line === last[0] + last[1]) {
+      last[1]++;
+      if (part < last[2]) [last[2], last[3]] = [part, line];
+    } else out.push([line, 1, part, line]);
+  }
+  return out;
+}
+
+/** 609차: 적힌 이송의 몇 %인지(0.1 ~ 99.9 — 묶였으니 100은 아니다) */
+export const heldPart = (part: number): string => fmtNum(Math.min(99.9, Math.max(0.1, Math.round(part * 1000) / 10)));
+
+/** 609차: 작업 시트의 두 줄 — 회전축이 이송을 묶는 첫 줄과 가장 느린 줄 */
+export function heldNotes(d: NcDoc): Mixed[] {
+  const runs = heldRuns(d.nc!);
+  let low = runs[0]!;
+  for (const r of runs) if (r[2] < low[2]) low = r;
+  return [
+    mix`${lineAtLabel(d, runs[0]![0])}: ${`회전축 급속에 묶여 적힌 이송으로 가지 못하는 블록 ${fmtInt(d.nc!.turning!.held)}개의 처음입니다.`}`,
+    mix`${lineAtLabel(d, low[3])}: ${`그 가운데 가장 느린 곳으로, 적힌 이송의 ${heldPart(low[2])}%로 갑니다.`}`,
+  ];
+}
+
 /** 608차: 시간에 넣지 못한 회전 */
 export function turnNotes(nc: NcPayload): string[] {
   const { fast = 0, dim = 0 } = nc.turning ?? {};

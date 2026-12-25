@@ -165,6 +165,12 @@ interface HBlock {
   text: string;
 }
 
+/**
+ * 609차: M128 바로 뒤의 F는 경로의 이송이 아니다 — 「After M128 you can program another feed rate, at which the TNC will carry out the compensation movements in the linear axes」(iTNC 530 사용 설명서 284쪽,
+ * 285쪽의 예 `L X+0 Y+38.5 IB-15 RL F125 M128 F1000`). 전에는 그 예를 1000으로 갔다
+ */
+const afterM128 = (T: readonly string[], i: number): boolean => /^M128$/i.test(T[i - 1] ?? '');
+
 class HRunner extends NcEmitter {
   private o: HeidenhainOptions;
   private plane: NcPlane = 0;
@@ -821,8 +827,8 @@ class HRunner extends NcEmitter {
   /** 블록의 이송 낱말로 모달 이송을 정한다(있으면 true) */
   private setFeed(T: readonly string[], line: number): boolean {
     let any = false;
-    for (const w of T) {
-      const f = this.feedWord(w, line);
+    for (let i = 0; i < T.length; i++) {
+      const f = afterM128(T, i) ? null : this.feedWord(T[i]!, line);
       if (f) [any, this.feed, this.fw] = [true, f.feed, f.fw];
     }
     return any;
@@ -976,6 +982,7 @@ class HRunner extends NcEmitter {
     if (t0 === 'FUNCTION' && /^(?:RESET\s+)?TCPM\b/i.test(T.slice(1).join(' '))) {
       // 579차: FUNCTION TCPM … AXIS POS|SPAT PATHCTRL AXIS|VECTOR, FUNCTION RESET TCPM(iTNC 530 사용 설명서 340 49x-07, 491쪽)
       this.setTcp(t1 === 'TCPM', /PATHCTRL\s+VECTOR/i.test(b.text), /AXIS\s+SPAT/i.test(b.text));
+      this.axisFeed = T.some((w, i) => /^CONT$/i.test(w) && /^F$/i.test(T[i - 1] ?? ''));
       if (this.kin) return;
     }
     if (t0 === 'STOP' || t0 === 'FUNCTION' || t0 === 'TCH' || t0 === 'PATTERN' || t0 === 'SEL' || t0 === 'DECLARE') {
@@ -2247,8 +2254,10 @@ class HRunner extends NcEmitter {
       else if (n === 9) this.coolant = false;
       else if (n === 99) m99 = !inCycleCall;
       else if (n === 89) this.modalCall = true;
-      else if (n === 128) this.setTcp(true);
-      else if (n === 129) this.tcpEnd = true;
+      else if (n === 128) {
+        this.axisFeed = false;
+        this.setTcp(true);
+      } else if (n === 129) this.tcpEnd = true;
       else if (n === 116 || n === 117) this.m116 = n === 116;
       else if (n === 2 || n === 30) {
         // 부프로그램(LBL)이 M30 뒤에 오는 것이 흔하다 — 끝
@@ -2341,8 +2350,9 @@ class HRunner extends NcEmitter {
       else if (w === 'RR') this.comp = 2;
       else if (w === 'FMAX') rapid = true;
       else if (w === 'FAUTO' || (w === 'F' && (T[i + 1] ?? '').toUpperCase() === 'AUTO')) [this.feed, this.fw] = [this.auto(), this.autoFw];
-      else if (/^F[UZ]?[+-]?[\d.Q]/.test(w)) this.setFeed([w], line);
-      else if (w === 'M91') machine = 91;
+      else if (/^F[UZ]?[+-]?[\d.Q]/.test(w)) {
+        if (!afterM128(T, i)) this.setFeed([w], line);
+      } else if (w === 'M91') machine = 91;
       else if (w === 'M92') machine = 92;
     }
     // 윤곽 부프로그램(SL 사이클): 보정은 윤곽의 쪽을 정할 뿐이고 이송·M 기능은 읽지 않는다(설명서 9.1절 266쪽)
@@ -2361,6 +2371,14 @@ class HRunner extends NcEmitter {
   /** 같은 쪽: 「interprets the programmed feed rate in a rotary axis in degrees per minute」. 직선 축과 함께 도는 것과 인치 프로그램(F가 0.1 inch/분)은 적혀 있지 않다 */
   protected override turnWay(way: number, sum: number, axes: number): number {
     return way > 1e-9 || axes & (axes - 1) || this.m116 || this.displayInch ? NaN : sum;
+  }
+  /**
+   * 609차: FUNCTION TCPM F TCP는 「the actual relative velocity between the tool point (tool center point) and the workpiece」, F CONT는 「the contouring feed rate of the axis programmed in the respective NC block」
+   * (iTNC 530 사용 설명서 507쪽) — F CONT에서 직선 축과 회전축이 함께 가면 어떻게 합치는지는 적혀 있지 않다
+   */
+  private axisFeed = false;
+  protected override tipFeed(): boolean {
+    return this.tcp && !this.axisFeed;
   }
 
   private afterMove(m99: boolean, line: number): void {

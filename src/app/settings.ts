@@ -15,6 +15,8 @@ export interface NcSettings {
   rapidFeedMm: number | null;
   /** 608차: 회전축의 급속(도/분, null = 모름) */
   rotaryRapid: number | null;
+  /** 609차: A · B · C 둘레에서 깎는 자리의 지름(mm — Haas 설정 34 · 79) */
+  rotaryDiaMm: Xyz;
   /** 공구 교환 한 번에 걸리는 시간(초, null = 0) */
   toolChangeSec: number | null;
   /** 607차: X·Y·Z의 가속도(mm/초², 빈 Y·Z는 X와 같음)와 귀를 둥글리는 폭(mm). X와 폭이 모두 있어야 시간에 넣는다 */
@@ -102,6 +104,7 @@ export function parseSettings(text: string | null): NcSettings {
   return {
     rapidFeedMm: num(o.rapidFeedMm, true),
     rotaryRapid: num(o.rotaryRapid, true),
+    rotaryDiaMm: xyz(o.rotaryDiaMm),
     toolChangeSec: num(o.toolChangeSec, true),
     accelMm: xyz(o.accelMm),
     cornerMm: num(o.cornerMm),
@@ -215,22 +218,16 @@ export function saveSettings(s: NcSettings, was?: NcSettings): void {
   saveValue(SETTINGS_KEY, s, was, storedSettings);
 }
 
-const full = (v: Xyz): [number, number, number] | undefined => (v.every((x) => x !== null) ? (v as [number, number, number]) : undefined);
-
 /** 설정 → 해석 옵션(파일을 열고 다시 읽을 때 화면 고르기에 덧붙인다) */
 export function settingsOpenOptions(s: NcSettings): Pick<NcOpenOptions, 'blockDelete' | 'checkToolNumbers' | 'machine'> {
   const m: NcMachineOptions = {};
-  // 608차: 있으면 그대로 옮기는 칸은 한 고리로(값 같음 — 회전축 급속 칸이 늘린 첫 화면 바이트 갚기)
-  for (const k of ['rapidFeedMm', 'rotaryRapid', 'toolChangeSec', 'dogleg', 'axes5'] as const) if (s[k]) Object.assign(m, { [k]: s[k] });
+  // 608차: 있으면 그대로 옮기는 칸은 한 고리로(값 같음 — 회전축 급속 칸이 늘린 첫 화면 바이트 갚기). 609차: 세 칸짜리(회전축 지름)는 하나라도 있으면
+  for (const k of ['rapidFeedMm', 'rotaryRapid', 'rotaryDiaMm', 'toolChangeSec', 'dogleg', 'axes5'] as const) if ([s[k]].flat().some(Boolean)) Object.assign(m, { [k]: s[k] });
   // 607차: 0 이하의 값은 해석기가 거른다(emitter.ts applyMachine)
-  const { accelMm, cornerMm } = s;
+  const { accelMm, cornerMm, offsetMm } = s;
   if (accelMm[0] && cornerMm !== null) Object.assign(m, { accelMm, cornerMm });
-  const off = full(s.offsetMm);
-  if (off) {
-    m.offsetMm = off;
-    // 505차: 세 칸 같은 꼴은 map 하나로(값 같음 — 늘어난 첫 화면 바이트 갚기)
-    m.referenceMm = s.referenceMm.map((v) => v ?? 0) as [number, number, number];
-  }
+  // 505차: 세 칸 같은 꼴은 map 하나로(값 같음 — 늘어난 첫 화면 바이트 갚기)
+  if (offsetMm.every((v) => v !== null)) Object.assign(m, { offsetMm, referenceMm: s.referenceMm.map((v) => v ?? 0) });
   if ([...s.limitMin, ...s.limitMax].some((v) => v !== null)) m.limitsMm = { min: s.limitMin, max: s.limitMax };
   const lt: NonNullable<NcMachineOptions['latheToolsMm']> = {};
   // 505차: 빈 칸(null)은 빼는 꼴을 짧게(값 같음 — 늘어난 첫 화면 바이트 갚기)
