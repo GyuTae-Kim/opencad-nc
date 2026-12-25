@@ -380,6 +380,8 @@ export type NcLatheSystem = 'A' | 'B' | 'C';
 export interface NcMachineOptions {
   /** 급속 속도(mm/분, 시간 계산) */
   rapidFeedMm?: number;
+  /** 608차: 회전축의 급속(도/분). 급속으로 도는 시간은 이것을 준 때만 넣는다 */
+  rotaryRapid?: number;
   /** 공구 교환 한 번에 걸리는 시간(초, 두 번째 공구부터) */
   toolChangeSec?: number;
   /** 607차: X·Y·Z의 가속도(mm/초², 빈 Y·Z는 X와 같음). cornerMm과 함께 주면 시간에 가속과 감속을 넣는다(pace.ts) */
@@ -459,6 +461,8 @@ export interface NcProgram {
   breaks?: NcBreaks;
   /** 607차: 시간에 넣은 가속과 감속(machine.accelMm · cornerMm을 준 때만) */
   pace?: NcPace;
+  /** 608차: 회전축이 도는 시간(회전축이 도는 블록이 있을 때만) */
+  turning?: NcTurning;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
@@ -478,8 +482,37 @@ export interface NcPace {
   added: number;
   /** 회전축과 함께 돌거나 면을 모르는 자리라 가속을 넣지 않은 이동 수 */
   left: number;
+  /** 608차: 프로그램이 스스로 폭을 적었으면 폭마다의 시간(처음 쓰인 차례 — 적기 앞의 넣은 폭도) */
+  widths: NcWidth[];
+  /** 608차: 폭이나 정밀도를 적었지만 뜻을 읽지 못해 쓰지 않은 줄 */
+  unread: number[];
   /** 해석하며 적은 멈추는 자리들(프로그램 하나를 읽는 동안만) */
   marks?: PaceLog;
+}
+
+/** 608차: 모서리를 둥글리는 폭 하나와 그 폭으로 지난 시간 */
+export interface NcWidth {
+  /** 처음 적은 줄(넣은 폭으로 시작한 자리는 -1) */
+  line: number;
+  /** 길에서 벗어나도 되는 거리(표시 단위). Infinity = 묶지 않음, -1 = 넣은 폭, -2 = 블록마다 멈춤 */
+  dev: number;
+  /** 블록의 끝에서 이만큼 안에서만 둥글림(표시 단위, 이송 · 급속 — Sinumerik ADIS · ADISPOS). 0 = 적지 않음 */
+  cut: number;
+  rapid: number;
+  /** 휴지까지 든 시간(초) */
+  time: number;
+}
+
+/** 608차: 회전축이 도는 시간. 한 값도 없으면(도는 블록이 없거나 직선 축이 더 오래 걸림) 두지 않는다 */
+export interface NcTurning {
+  /** 셈에 쓴 회전축의 급속(도/분, 0 = 넣지 않음) */
+  rapid: number;
+  /** 회전축이 직선 축보다 오래 돌아 시간에 넣은 만큼(초). 시간의 합과 이동 · 공구의 시간에 이미 들어 있다 */
+  time: number;
+  /** 급속으로 돌지만 회전축의 급속을 몰라 도는 시간을 넣지 못한 블록 수 */
+  fast: number;
+  /** 이송의 뜻이나 지금 각을 몰라 도는 시간을 셈하지 못한 블록 수 */
+  dim: number;
 }
 
 /** 멈춤(M0 · M1 · STOP · #3006) · 작업 좌표계가 바뀜 · 차례로 이은 다음 프로그램(NcBreaks.at의 첫 칸) */

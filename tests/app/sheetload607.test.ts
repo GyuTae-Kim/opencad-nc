@@ -46,6 +46,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
 import type { NcDoc } from '../../src/app/doc';
 import type { SimView } from '../../src/app/sim';
 import type { SimResponse } from '../../src/sim/protocol';
@@ -310,5 +311,40 @@ describe('기계의 가속도를 넣는 칸', () => {
     expect(JSON.parse(localStorage.getItem('opencad-nc.settings')!)).toMatchObject({ accelMm: [500, null, null], cornerMm: 0.05 });
     const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => [...says(group('공구 경로')), ...says(group('기계·읽기 설정')), ...says(printed[0]!)].filter((x) => /[가-힣]/.test(translate(x, lang, true))).map((x) => `${lang}: ${x}`));
     expect(left).toEqual([]);
+  });
+
+  it('608차: 도는 시간을 뺀 블록과 프로그램이 적은 폭을 정보 탭과 시트가 말하고, 회전축 급속을 넣으면 그 시간이 든다', async () => {
+    const d = await open('f.nc', '%\nO7 (HAAS)\nG21 G90 G17\nT1 M6\nG187 E0.2\nG0 X0 Y0 Z5\nG1 Z0 F600\nX50\nY50\nG0 A90\nG187 P3\nG187 E0.01\nG1 X0\nG1 A0\nG0 Z50\nM30\n%');
+    const said = (): string[] => [...group('공구 경로').querySelectorAll('.prop-row, .hint')].map((e) => e.textContent!);
+    const put = (label: string, v: string): void => {
+      const el = group('기계·읽기 설정').querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      el.value = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const pick = (re: RegExp): string[] => said().filter((x) => re.test(x));
+    expect(pick(/도는 시간/)).toEqual(['급속으로 도는 블록 1개는 도는 시간을 뺐습니다. 기계·읽기 설정에 회전축 급속을 넣으면 셈합니다.', '도는 각이나 이송의 뜻을 모르는 블록 1개는 도는 시간을 다 넣지 못했습니다.']);
+    expect(await until(() => (put('축 가속도(mm/s²) — X', '500'), put('모서리를 둥글리는 폭(mm)', '0.05'), !!d.nc!.pace))).toBe(true);
+    const was = d.nc!;
+    put('회전축 급속(도/분)', '3600');
+    expect(await until(() => d.nc !== was)).toBe(true);
+    expect(d.nc!.stats.time - was.stats.time).toBeCloseTo(3, 3);
+    expect(pick(/도는 시간/)).toEqual(['회전축이 더 오래 도는 시간0:03.0', '도는 각이나 이송의 뜻을 모르는 블록 1개는 도는 시간을 다 넣지 못했습니다.']);
+    expect(pick(/폭 0|쓰지 않은|번 줄: /).map((x) => x.replace(/\d+:\d\d\.\d$/, ''))).toEqual([expect.stringContaining('축 가속도'), '폭 0.2 mm · 5번 줄', '폭 0.01 mm · 12번 줄', '쓰지 않은 폭 · 정밀도의 줄 수1', expect.stringMatching(/^11번 줄: 이 프로그램이 적은 폭이나 정밀도/)]);
+    asking(false);
+    button('작업 시트 인쇄…', sheet()).click();
+    expect(await until(() => printed.length)).toBe(true);
+    for (const w of [/프로그램이 적은 폭으로 셈한 시간:폭 0\.2 mm · 5번 줄 \d:\d\d\.\d폭 0\.01 mm · 12번 줄 \d/, /11번 줄: 이 프로그램이 적은 폭이나/, /블록 1개는 도는 시간을 다 넣지/]) expect(printed[0]!.textContent).toMatch(w);
+    expect(JSON.parse(localStorage.getItem('opencad-nc.settings')!)).toMatchObject({ rotaryRapid: 3600 });
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => [...says(group('공구 경로')), ...says(group('기계·읽기 설정')), ...says(printed[0]!)].filter((x) => /[가-힣]/.test(translate(x, lang, true))).map((x) => `${lang}: ${x}`));
+    expect(left).toEqual([]);
+    // 줄 번호와 섞은 글(번역층이 건너뛰는 칸)도 그 언어로 그린다
+    history.replaceState(null, '', '/opencad-nc/en/');
+    const stop = await installLocalization(document.body);
+    api().setPanelTab('tools');
+    api().setPanelTab('info');
+    const mixed = [...document.querySelectorAll('.prop-row .k[data-i18n-skip], .hint > [data-i18n-skip]')];
+    stop();
+    history.replaceState(null, '', '/');
+    expect([mixed.length, mixed.flatMap(says)]).toEqual([3, []]);
   });
 });

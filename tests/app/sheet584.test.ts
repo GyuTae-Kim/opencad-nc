@@ -64,14 +64,15 @@ describe('584차 면마다의 가공', () => {
 
   it('면이 하나면 표가 없고 시트는 전과 같다: 회전축이 없는 프로그램, 한 각에서만 깎는 프로그램, 선반, 깎지 않는 프로그램', () => {
     const heads = (d: NcDoc): string[] => [...buildSheet(d, null).querySelectorAll('h2, .sheet-note')].map((e) => e.textContent!.slice(0, 5));
-    for (const [text, opts] of [
+    // 608차: 회전축이 돌면 넣지 못한 시간을 말하는 줄이 하나 붙는다
+    for (const [text, opts, ...turn] of [
       [`G21 G90\nT1 M6\nG0 Z50\n${SLOT}M30\n`, {}],
-      [`G21 G90\nT1 M6\nG0 Z50\nG0 B90\n${SLOT}M30\n`, {}],
-      ['G21 G18\nT0101\nG0 X50. Z2.\nG1 X40. Z-10. F0.2\nC90.\nG1 Z-20.\nM30\n', { lathe: true }],
-      ['G21 G90\nG0 X1\nG0 B90\nG0 X2\nM30\n', {}],
+      [`G21 G90\nT1 M6\nG0 Z50\nG0 B90\n${SLOT}M30\n`, {}, '급속으로 '],
+      ['G21 G18\nT0101\nG0 X50. Z2.\nG1 X40. Z-10. F0.2\nC90.\nG1 Z-20.\nM30\n', { lathe: true }, '도는 각이'],
+      ['G21 G90\nG0 X1\nG0 B90\nG0 X2\nM30\n', {}, '급속으로 '],
     ] as const) {
       const d = doc('a.nc', text, opts);
-      expect([text, faces(d), heads(d)]).toEqual([text, null, ['공구', '해석 경고', '시간은 프', '시간에 가']]);
+      expect([text, faces(d), heads(d)]).toEqual([text, null, ['공구', '해석 경고', '시간은 프', '시간에 가', ...turn]]);
     }
   });
 

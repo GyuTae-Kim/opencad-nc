@@ -91,7 +91,8 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.stock ? { stock: { min: [p.stock.min[0], p.stock.min[1], p.stock.min[2]], max: [p.stock.max[0], p.stock.max[1], p.stock.max[2]] } } : {}),
     ...(p.splines ? { splines: p.splines } : {}),
     ...(p.bentArcs ? { bentArcs: p.bentArcs } : {}),
-    ...(p.pace ? { pace: { accel: p.pace.accel, corner: p.pace.corner, extra: p.pace.extra, added: p.pace.added, left: p.pace.left } } : {}),
+    ...(p.pace ? { pace: { accel: p.pace.accel, corner: p.pace.corner, extra: p.pace.extra, added: p.pace.added, left: p.pace.left, widths: p.pace.widths, unread: p.pace.unread } } : {}),
+    ...(p.turning ? { turning: p.turning } : {}),
     ...(p.holes.count ? { holes: p.holes } : {}),
   };
 }

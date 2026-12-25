@@ -12,22 +12,29 @@
  * - 귀마다의 속도를 정한 뒤 뒤에서 앞으로, 앞에서 뒤로 한 번씩 훑어 가속도 안에서 닿는 만큼으로 낮추고(v² 의 차 ≤ 2 a L), 이동마다 사다리꼴(닿지 못하면 세모)로 시간을 낸다.
  *
  * 넣지 않는 것: 회전축이 함께 도는 이동(회전축의 가속도를 모른다 — 그 이웃도 그쪽으로는 줄이지 않는다), 이송을 모르는 이동, 둥글려서 짧아진 길.
- * 좌표가 기계의 축과 같은 방향인지 모르는 이동(기울인 평면, 돌려 세운 각)에는 어느 쪽으로든 가장 작은 축의 가속도를 쓴다.
+ * 좌표가 기계의 축과 같은 방향인지 모르는 이동(기울인 평면, 감아서 그린 각)에는 어느 쪽으로든 가장 작은 축의 가속도를 쓴다.
+ * 608차: 폭은 프로그램이 적은 것이 앞선다(PaceLog.width — 적은 블록의 끝부터). Sinumerik의 ADIS처럼 블록의 끝에서 잰 거리면 접하는 점까지의 r tan(θ/2)가 그 안이다.
+ * 회전축만 도는 동안에는 직선 축이 서 있으므로 그 앞뒤에서 0이다.
  * 여러 축 급속을 축마다 따로 가는 꺾인 길(도그레그)로 읽었으면 축마다 셈해 가장 늦은 축의 시간이고 두 끝에서 멈춘다.
  *
  * 일의 양: 이동 수에 비례(세 번 훑음). 메모리는 셈하는 동안 이동마다 24바이트, 남는 것은 4바이트(extra).
  */
-import { FLAG_INVERSE_TIME, FLAG_PER_REV, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcPace, type NcProgram } from './model';
+import { FLAG_INVERSE_TIME, FLAG_PER_REV, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcPace, type NcProgram, type NcWidth } from './model';
 
 /** 한 블록이 나눈 조각들은 이보다 덜 꺾이면 한 곡선이다(원호는 5도까지로 나눈다) */
 const SMOOTH = Math.cos((15 * Math.PI) / 180);
+
+/** PaceLog.widths의 한 줄에 든 수 */
+const WIDTH_ROW = 5;
 
 /** 해석하며 적어 두는 것(이동 번호 k는 「이동 k 바로 앞」) */
 export class PaceLog {
   /** 반드시 멈추는 자리 */
   readonly stops: number[] = [];
-  /** 귀를 둥글리지 않는 자리(LinuxCNC G61): 곧게 이어지면 지나간다 */
-  readonly sharp: number[] = [];
+  /** 608차: 프로그램이 적은 폭 [그것을 적은 때까지의 이동 수 n, 줄, 폭, 블록 끝에서 잰 거리(이송), 같은 것(급속)] — 이동 n의 끝부터 듣는다. 폭은 Infinity = 묶지 않음, -1 = 넣은 폭, -2 = 블록마다 멈춤(멈추는 자리는 stops에) */
+  readonly widths: number[] = [];
+  /** 폭이나 정밀도를 적었지만 쓰지 않은 줄 */
+  readonly unread = new Set<number>();
   /** 한 블록이 만든 이동들 [첫 이동, 수] */
   readonly joined: number[] = [];
   /** 축마다 따로 가는 급속 [첫 이동, 수] */
@@ -43,6 +50,16 @@ export class PaceLog {
     readonly corner: number,
   ) {}
 
+  /** 폭을 적었다. 고리 안에서 같은 것을 되풀이하면 처음 것 하나로 */
+  width(n: number, line: number, dev: number, cut: number, rapid: number): void {
+    const w = this.widths;
+    const k = w.length - WIDTH_ROW;
+    if (k >= 0 ? w[k + 2] === dev && w[k + 3] === cut && w[k + 4] === rapid : dev === -1 && !cut && !rapid) return;
+    // 사이에 이동이 없으면 앞의 것은 쓰이지 않았다
+    if (k >= 0 && w[k] === n) w.length = k;
+    w.push(n, line, dev, cut, rapid);
+  }
+
   /** 이동 i를 쌓았다 */
   push(i: number, block: number): void {
     const j = this.joined;
@@ -55,6 +72,9 @@ export class PaceLog {
     else j.push(this.first, i - this.first + 1);
   }
 }
+
+/** 앞뒤 블록이 이송인지 급속인지에 따른 블록 끝에서의 거리(둘이 다르면 짧은 쪽). 한쪽이라도 적지 않았으면 0 */
+const nearOf = (w: readonly number[], k: number, a: boolean, b: boolean): number => Math.min(w[k + (a ? 4 : 3)]!, w[k + (b ? 4 : 3)]!);
 
 /** 단위 벡터가 (p, q) 자리에서 양쪽으로 h만큼 도는 동안(c = cos h, s = sin h) 그 축 성분의 가장 큰 값 */
 const reach = (p: number, q: number, c: number, s: number): number => (q * c <= p * s ? Math.sqrt(p * p + q * q) : p * c + q * s);
@@ -112,6 +132,30 @@ export function applyPace(p: NcProgram): void {
   if (!pace?.marks || !n) return;
   slowdowns(p, pace, pace.marks);
   spread(p, 1);
+  pace.widths = widthTimes(p, pace.marks.widths);
+}
+
+/** 608차: 폭마다 그 폭으로 지난 시간(처음 쓰인 차례). 프로그램이 폭을 적지 않았으면 빈 목록 */
+function widthTimes(p: NcProgram, w: readonly number[]): NcWidth[] {
+  if (!w.length) return [];
+  const all = new Map<string, NcWidth>();
+  const { time, count } = p.moves;
+  let k = -WIDTH_ROW;
+  let cur: NcWidth | undefined;
+  for (let i = 0; i < count; i++) {
+    while (k + WIDTH_ROW < w.length && w[k + WIDTH_ROW]! <= i) {
+      k += WIDTH_ROW;
+      cur = undefined;
+    }
+    if (!cur) {
+      const [line, dev, cut, rapid] = k < 0 ? [-1, -1, 0, 0] : [w[k + 1]!, w[k + 2]!, w[k + 3]!, w[k + 4]!];
+      const key = `${dev} ${cut} ${rapid}`;
+      cur = all.get(key);
+      if (!cur) all.set(key, (cur = { line, dev, cut, rapid, time: 0 }));
+    }
+    cur.time += time[i]!;
+  }
+  return [...all.values()];
 }
 
 function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
@@ -134,7 +178,7 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
   const to = [0, 0, 0];
   const was = [0, 0, 0];
   let stop = 0;
-  let sharp = 0;
+  let wide = -WIDTH_ROW;
   let join = 0;
   let turn = 0;
   let dog = 0;
@@ -144,8 +188,7 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
   for (let i = 0; i < n; i++) {
     let halt = i === 0;
     while (stop < log.stops.length && log.stops[stop]! <= i) if (log.stops[stop++] === i) halt = true;
-    let exact = false;
-    while (sharp < log.sharp.length && log.sharp[sharp]! <= i) if (log.sharp[sharp++] === i) exact = true;
+    while (wide + WIDTH_ROW < log.widths.length && log.widths[wide + WIDTH_ROW]! < i) wide += WIDTH_ROW;
     while (join < log.joined.length && log.joined[join]! + log.joined[join + 1]! <= i) join += 2;
     while (turn < log.turned.length && log.turned[turn]! + log.turned[turn + 1]! <= i) turn += 3;
     while (dog < log.dogs.length && log.dogs[dog]! + log.dogs[dog + 1]! <= i) dog += 2;
@@ -156,7 +199,9 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
     const inDog = dog < log.dogs.length && log.dogs[dog]! <= i;
     if (inDog && log.dogs[dog] === i) halt = true;
     // 좌표가 기계의 축을 따르는지 모르면 어느 쪽으로든 가장 작은 축으로
-    const any = wound >= 0 || side !== 0;
+    // 608차: 회전축만 돌려 세운 면은 적힌 좌표가 그대로 기계의 축이다(감지 않은 때 — 변환이 없다)
+    const f = side > 0 ? faces!.list[side] : undefined;
+    const any = wound >= 0 || (side !== 0 && (!f?.turn || !!f.frame));
 
     const o = i * 3;
     const g = m.arc[i]!;
@@ -217,11 +262,13 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
         const [tx, ty, tz] = [from[0]! + was[0]!, from[1]! + was[1]!, from[2]! + was[2]!];
         const c = Math.sqrt(tx * tx + ty * ty + tz * tz) / 2;
         curve = joined && m.kind[i] === MOVE_FEED && m.kind[i - 1] === MOVE_FEED && c * c - s * s > SMOOTH;
-        if (exact || c < 1e-7) lim = 0;
+        if (c < 1e-7) lim = 0;
         else {
           const room = (Math.min(l, len[i - 1]!) / 2) * (c / s);
+          const dev = wide < 0 ? -1 : log.widths[wide + 2]!;
+          const near = wide < 0 ? 0 : nearOf(log.widths, wide, m.kind[i - 1] === MOVE_RAPID, m.kind[i] === MOVE_RAPID);
           // 1 − c = s² / (1 + c): 거의 곧은 귀에서도 자리를 잃지 않게
-          const r = curve ? room : Math.min(room, (pace.corner * c * (1 + c)) / (s * s));
+          const r = curve ? room : Math.min(room, near ? (near * c) / s : ((dev < 0 ? pace.corner : dev) * c * (1 + c)) / (s * s));
           const inward = any
             ? least
             : 2 *

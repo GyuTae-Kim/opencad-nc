@@ -371,21 +371,126 @@ export class NcEmitter {
   /** 실행한 블록 수(한 블록이 만든 이동인지도 이것으로 안다) */
   protected blocks = 0;
   private pace: PaceLog | null = null;
-  /** 정확한 정지: 0 = 이어서 감, 1 = 블록마다 멈춤, 2 = 귀를 둥글리지 않음(LinuxCNC G61) · 이 블록만 */
-  protected exact: 0 | 1 | 2 = 0;
+  /** 블록마다 멈춤(정확한 정지) · 이 블록만 */
+  private exact = false;
   protected exactOnce = false;
+  /** 608차: 급속 블록의 끝마다 멈춤(Fanuc G00) */
+  protected rapidStops = false;
   /** 여기서 멈춘다 */
   private halt(): void {
     this.pace?.stops.push(this.mb.count);
   }
   /** 블록 하나를 다 실행했다 */
   protected blockDone(): void {
-    const { pace } = this;
+    this.spun();
+    const { pace, mb } = this;
     if (pace && pace.block === this.blocks) {
-      if (this.exactOnce || this.exact === 1) this.halt();
-      else if (this.exact) pace.sharp.push(this.mb.count);
+      const i = mb.count - 1;
+      if (this.exactOnce || this.exact || (this.rapidStops && mb.kind[i] === MOVE_RAPID && !(mb.flags[i]! & FLAG_CYCLE))) this.halt();
     }
     this.exactOnce = false;
+  }
+
+  /**
+   * 608차: 프로그램이 모서리를 둥글리는 폭을 적었다. 이 블록의 끝부터 듣는다.
+   * dev = 길에서 벗어나도 되는 거리(Infinity = 묶지 않음, -1 = 넣은 폭으로 돌아감), cut · rapid = 블록의 끝에서 이만큼 안에서만 둥글림(Sinumerik ADIS · ADISPOS, 0 = 적지 않음)
+   */
+  protected setWidth(line: number, dev: number, cut = 0, rapid = 0): void {
+    this.wide = [line, dev, cut, rapid];
+    if (!this.exact) this.pace?.width(this.mb.count, ...this.wide);
+  }
+  private wide: [number, number, number, number] = [-1, -1, 0, 0];
+  /** 블록마다 멈춤을 켜거나 끈다. 끄면 그 앞에 적은 폭으로 돌아간다 */
+  protected setExact(on: boolean, line: number): void {
+    if (on === this.exact) return;
+    this.exact = on;
+    if (on) this.pace?.width(this.mb.count, line, -2, 0, 0);
+    else this.pace?.width(this.mb.count, ...this.wide);
+  }
+  /** 608차: 폭이나 정밀도를 적었지만 뜻을 읽지 못해 쓰지 않는 줄 */
+  protected skipWidth(line: number): void {
+    this.pace?.unread.add(line);
+  }
+
+  // ── 회전축이 도는 시간(608차) ──
+  /** 회전축의 급속(도/분, 0 = 모름) */
+  private rotRapid = 0;
+  /** 시간에 넣은 만큼(초) · 급속을 몰라 뺀 블록 · 이송의 뜻이나 지금 각을 몰라 뺀 블록 */
+  private rotTime = 0;
+  private rotFast = 0;
+  private rotDim = 0;
+  /** 도는 중인 블록: 도는 각(축마다의 가장 큰 것 · 함께 도는 것의 합성), 도는 축의 비트, 모르는 각이 있는가, 첫 이동, 그동안 직선 축이 간 길이와 시간, 이동 한도에 막히기 전에 쌓은 몫, 줄 */
+  private readonly spin = { on: false, far: 0, sum: 0, axes: 0, lost: false, rapid: false, at: 0, way: 0, sec: 0, part: 1, line: 0 };
+  /** 추정한 안전 높이로 가며 돈 블록 [첫 이동, 끝, 더한 시간, 급속인가] — 높이를 정하면 직선 축이 더 오래 간다(fixMachine) */
+  private readonly spinFix: [number, number, number, boolean][] = [];
+  /** 다음에 도는 것은 이송 꼴과 상관없이 급속이다(G28 · G30 · 한 블록 위치 결정) */
+  protected spinRapid(): void {
+    this.spin.rapid = true;
+  }
+  /** 좌표를 이동으로 그리지 않는 블록이라 돌지 않는다 */
+  protected spinOff(): void {
+    this.spin.on = false;
+  }
+  /** 이 블록에서 얼마나 도는지, 또는 이송이 무엇을 재는지 모른다 */
+  protected spinLost(): void {
+    this.spin.lost = true;
+  }
+  /** 지금 이송 꼴이 급속인가 */
+  protected isRapid(): boolean {
+    return false;
+  }
+  /** 적힌 그대로의 F(회전축만 돌 때는 도/분) */
+  protected rawFeed(): number {
+    return this.feed / this.feedDiv;
+  }
+  /**
+   * 도는 이송 블록에서 F가 재는 길이(F와 같은 단위). way = 직선 축이 간 길이, sum = 도는 각의 합성, axes = 도는 축의 비트. 설명서에서 읽은 것만 정하고, 모르면 NaN
+   */
+  protected turnWay(_way: number, _sum: number, _axes: number): number {
+    return NaN;
+  }
+  /**
+   * 회전축이 다 돌았다: 직선 축보다 오래 걸린 만큼 시간에 더한다(함께 움직인 이동에 고르게, 없으면 앞 이동 뒤에). 직선 축이 서 있었으면 그 앞뒤에서 멈춘다.
+   * 도는 데는 어느 제어기에서나 회전축의 급속보다 짧게 걸리지 않는다
+   */
+  protected spun(rapid = this.isRapid()): void {
+    const s = this.spin;
+    if (!s.on) return;
+    s.on = false;
+    const { mb } = this;
+    const n = mb.count - s.at;
+    if (!(s.far > 1e-9 || s.lost) || (mb.overflow && !n)) return;
+    rapid ||= s.rapid;
+    const alone = !(s.way > 1e-9);
+    const floor = this.rotRapid > 0 && !s.lost ? (s.far / this.rotRapid) * 60 : 0;
+    let need = 0;
+    if (s.lost) this.rotDim++;
+    else if (rapid) this.rotFast += floor ? 0 : 1;
+    else {
+      const f = this.rawFeed();
+      if (!(f > 0)) this.noFeed(s.line);
+      else if (this.feedMode === 93) need = 60 / f;
+      else {
+        const way = this.feedMode === 94 && !this.tcp ? this.turnWay(s.way, s.sum, s.axes) : NaN;
+        if (way >= 0) need = (way / f) * 60;
+        // 공구 끝점 제어의 F는 공구 끝이 간 길이의 것이라, 직선 축이 함께 가면 이미 센 시간이다
+        else if (alone || !this.tcp) this.rotDim++;
+      }
+    }
+    if (this.pace) {
+      if (alone) this.pace.stops.push(s.at, mb.count);
+      else if (n && !this.rotAxis) this.pace.turned.push(s.at, n, 1);
+    }
+    const more = (Math.max(need, floor) - s.sec) * s.part;
+    if (!(more > 1e-9)) return;
+    this.rotTime += more;
+    if (n && mb.flags[mb.count - 1]! & FLAG_MACHINE_EST) this.spinFix.push([s.at, mb.count, more, rapid]);
+    if (rapid) this.rapidTime += more;
+    else this.feedTime += more;
+    this.toolAcc().time += more;
+    if (n) for (let i = s.at; i < mb.count; i++) mb.time[i] = mb.time[i]! + more / n;
+    else if (mb.count) mb.time[mb.count - 1] = mb.time[mb.count - 1]! + more;
+    else this.pendingTime += more;
   }
 
   // ── 기계 설정(급속 속도·공구 교환 시간·도그레그·허용 범위) ──
@@ -413,6 +518,7 @@ export class NcEmitter {
     if (m.rapidFeedMm && m.rapidFeedMm > 0) this.rapidFeed = m.rapidFeedMm * k;
     if (m.toolChangeSec && m.toolChangeSec > 0) this.toolChangeSec = m.toolChangeSec;
     this.dogleg = !!m.dogleg;
+    if (m.rotaryRapid && m.rotaryRapid > 0) this.rotRapid = m.rotaryRapid;
     const [x, y, z] = m.accelMm ?? [];
     const a = [x ?? 0, y ?? x ?? 0, z ?? x ?? 0] as const;
     const c = m.cornerMm ?? -1;
@@ -719,8 +825,6 @@ export class NcEmitter {
   private rotStep = 2;
   /** 감기를 잠시 끄는 까닭 비트(0 = 감음): 1 공구 끝점 제어(G43.4·TRAORI 등 — 프로그램 좌표가 이미 공구 끝), 2 기울인 작업 평면(G68.2·CYCLE800 — 좌표가 이미 기운 면 위). holdRot */
   protected rotOff = 0;
-  /** 571차: 직선 축이 움직이는 이송의 F는 직선 길이만 잰다(LinuxCNC) */
-  protected rotFeedLin = false;
   /** 지금 회전 각(도, A·B·C) */
   protected ang = new Float64Array(3);
   /** 다음 이동이 끝날 때의 각(블록에서 정한다. 이동이 쓰면 지운다) */
@@ -1112,6 +1216,10 @@ export class NcEmitter {
       acc.feedLength += len;
     }
     acc.time += t;
+    if (this.spin.on) {
+      this.spin.way += len;
+      this.spin.sec += t;
+    }
     this.mb.time[i] = t + this.pendingTime;
     this.pendingTime = 0;
     // 마지막 이동(모서리 다듬기·접선 원호용) — 이동마다 새 객체를 만들지 않는다(100만 줄도 빠르게)
@@ -1905,6 +2013,7 @@ export class NcEmitter {
 
   /** 584차: 사이클이 구멍 자리로 다 옮겼다 — 회전축도 다 돌았으니 이 줄의 뒤 이동(R 점으로 가는 급속부터)은 멈춘 각의 것이다 */
   protected turnDone(line: number): void {
+    this.spun(true);
     const t = this.poseTurn;
     if (line !== t.line) return;
     t.during = this.pose;
@@ -1921,6 +2030,8 @@ export class NcEmitter {
   protected logTurn(v: readonly (number | undefined)[], line: number, code = 0): void {
     const was = [this.turnAt[0]!, this.turnAt[1]!, this.cAt];
     const rel = this.turnRel;
+    // 608차: 평면에 맞춰 컨트롤러가 돌려 둔 축은 어디에서 도는지 모른다
+    const lost = this.atPlane && !isUpright(this.atPlane) ? 7 : this.axLost;
     this.noteTurn(v, line, code);
     let turned = 0;
     for (let k = 0; k < 3; k++) {
@@ -1933,13 +2044,45 @@ export class NcEmitter {
         if (!(Math.abs(Math.sin(((x - was[k]!) * Math.PI) / 360)) < 1e-6)) this.axMoved |= bit;
       } else if (code === 52) this.axMoved = x ? this.axMoved | bit : this.axMoved & ~bit;
       else if (code === 10) this.axMoved |= x ? bit : 0;
+      if (code === 52 || code === 10) this.offMoved |= bit;
       if (code) continue;
       if (Math.abs(x - was[k]!) > 1e-9) turned |= bit;
       if (k === 2 && (turned | this.axLost) & 4) this.planeLoose = true;
       if (!(rel & bit)) this.axLost &= ~bit;
     }
     if (v[2] !== undefined && code !== 52 && code !== 10) this.cAt = v[2];
+    if (!code) this.spinBy(v, was, (lost | this.offMoved) & ~rel, line);
     this.setPose(code ? -1 : line, turned);
+  }
+
+  /** 608차: 원점을 옮긴(G52 · G10) 뒤로 아직 각을 적지 않은 축의 비트 — 다음에 적는 각까지 얼마나 도는지 모른다 */
+  private offMoved = 0;
+  /** 608차: 회전축이 was에서 v로 돈다(lost = 지금 각을 모르는 축). 한 블록에 이어 적은 것(G28의 중간점과 기준점)은 차례로 돈 것이다 */
+  private spinBy(v: readonly (number | undefined)[], was: readonly number[], lost: number, line: number): void {
+    const s = this.spin;
+    if (!s.on || s.line !== line || s.at !== this.mb.count) {
+      this.spun();
+      s.on = true;
+      s.far = s.sum = s.axes = s.way = s.sec = 0;
+      s.lost = s.rapid = false;
+      s.part = 1;
+      s.at = this.mb.count;
+      s.line = line;
+    }
+    let far = 0;
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      if (v[k] === undefined) continue;
+      if (lost & (1 << k)) s.lost = true;
+      this.offMoved &= ~(1 << k);
+      const d = Math.abs(v[k]! - was[k]!);
+      if (!(d > 1e-9)) continue;
+      s.axes |= 1 << k;
+      far = Math.max(far, d);
+      sum += d * d;
+    }
+    s.far += far;
+    s.sum += Math.sqrt(sum);
   }
 
   private noteTurn(v: readonly (number | undefined)[], line: number, code: number): void {
@@ -2096,6 +2239,8 @@ export class NcEmitter {
   /** 컨트롤러가 회전축을 돌려 공구가 v(0 0 0 = 모름)로 선다. line = 이동과 함께 도는 줄(-1 = 제자리에서) */
   private turnTool(v: readonly number[], line = -1): void {
     const up = isUpright(v);
+    // 608차: 몇 도를 도는지는 기계의 꼴에 달렸다
+    if (this.atPlane ? !sameDir(v, this.atPlane) : !(up && this.zeroTilt())) this.rotDim++;
     this.atPlane = v;
     this.planed = true;
     this.byVector = false;
@@ -2143,6 +2288,7 @@ export class NcEmitter {
   /** 579차: 회전축 k를 컨트롤러가 셈한 각으로 돌린다(이 글에 없는 PLANE의 `L A+Q120`) */
   protected loseTurn(k: number): void {
     this.axLost |= 1 << k;
+    this.spin.lost = true;
     this.setPose();
     if (!this.kin) return;
     this.kinKnown &= ~(1 << k);
@@ -2219,8 +2365,8 @@ export class NcEmitter {
   }
 
   /**
-   * 회전축이 감긴 이동: 직선 축·각을 함께 고르게 바꾸며 잘게 나눠 넣는다. 시간은 (직선 길이, 각) 합성 길이로 — LinuxCNC 이송은 직선 축이 움직이면 그 길이만
-   * (571차: 「If any of XYZ are moving, F is in units per minute in the XYZ cartesian system」 — 전에는 30 × 40도를 50으로 셌다)
+   * 회전축이 감긴 이동: 직선 축·각을 함께 고르게 바꾸며 잘게 나눠 넣는다. 여기서는 직선 축이 간 시간만 넣고, 도는 시간은 블록이 끝날 때 더한다
+   * (608차 spun — 감지 않아도 시간은 같다. 전에는 1도를 1 mm로 보아 급속으로 90도를 도는 것이 0.54초였다)
    */
   private emitRot(kind: number, x: number, y: number, z: number, line: number, extraFlags: number, arcIdx: number, arcLen: number): boolean {
     const p = this.pos;
@@ -2268,16 +2414,19 @@ export class NcEmitter {
     }
     if (n > 100000) n = 100000;
     const pieceKind = kind === MOVE_ARC ? MOVE_FEED : kind;
-    // 시간(합성 길이)
+    // 직선 축의 시간
     let t = 0;
-    if (kind === MOVE_RAPID) t = (combined / this.rapidFeed) * 60;
+    if (kind === MOVE_RAPID) t = (dlin / this.rapidFeed) * 60;
     else {
       const f = this.feed / this.feedDiv;
-      const way = this.rotFeedLin && dlin > 1e-12 ? dlin : combined;
       if (this.feedMode === 93) t = f > 0 ? 60 / f : 0;
-      else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (way / (f * this.speed)) * 60 : 0;
-      else t = f > 0 ? (way / f) * 60 : 0;
+      else if (this.feedMode === 95) t = f > 0 && this.speed > 0 ? (dlin / (f * this.speed)) * 60 : 0;
+      else t = f > 0 ? (dlin / f) * 60 : 0;
       if (!(f > 0)) this.noFeed(line);
+    }
+    if (this.spin.on) {
+      this.spin.way += dlin;
+      this.spin.sec += t;
     }
     const wcs = extraFlags & FLAG_MACHINE ? 255 : this.wcs;
     const sp = this.spindleDir === 4 ? -this.speed : this.spindleDir === 3 ? this.speed : 0;
@@ -2345,7 +2494,10 @@ export class NcEmitter {
       }
     }
     // 이동 한도에 막혔으면 쌓은 조각만큼만 센다(그 뒤로는 이 자리를 읽는 블록이 없다)
-    if (done < n) t = (t * done) / n;
+    if (done < n) {
+      t = (t * done) / n;
+      this.spin.part = done / n;
+    }
     if (kind === MOVE_RAPID) {
       this.rapidLen += len;
       this.rapidTime += t;
@@ -2670,6 +2822,7 @@ export class NcEmitter {
       const m = fix[j + 1]!;
       for (let a = 0; a < 3; a++) if (m & (1 << a)) pts[k + a] = safe[a]!;
     }
+    let turn = 0;
     affected.forEach((i, q) => {
       const dl = this.moveLen(i) - oldLen[q]!;
       if (Math.abs(dl) < 1e-12) return;
@@ -2694,6 +2847,17 @@ export class NcEmitter {
       }
       mb.time[i] = mb.time[i]! + dt;
       if (acc) acc.time += dt;
+      // 608차: 함께 돈 시간은 직선 축이 길어진 만큼 준다
+      while (turn < this.spinFix.length && this.spinFix[turn]![1] <= i) turn++;
+      const fix = this.spinFix[turn];
+      const less = fix && fix[0] <= i ? Math.min(fix[2], Math.max(0, dt)) : 0;
+      if (!fix || !less) return;
+      fix[2] -= less;
+      this.rotTime -= less;
+      if (fix[3]) this.rapidTime -= less;
+      else this.feedTime -= less;
+      if (acc) acc.time -= less;
+      for (let k = fix[0]; k < fix[1]; k++) mb.time[k] = mb.time[k]! - less / (fix[1] - fix[0]);
     });
     // 끝난 위치도 고친다(build 뒤에 쓰지 않지만 일관되게)
     for (let a = 0; a < 3; a++) if (this.machHigh & (1 << a)) this.pos[a] = safe[a]!;
@@ -2728,6 +2892,7 @@ export class NcEmitter {
 
   /** 모델로 마무리 */
   protected build(o: { name: string; format: NcProgram['format']; dialect: NcDialect; blocks: number; stock?: Box3 }): NcProgram {
+    this.spun();
     this.fixMachine();
     const { moves, arcs, holes } = this.mb.finish();
     const all = emptyBox();
@@ -2907,12 +3072,13 @@ export class NcEmitter {
     if (this.hLengths.length) prog.hLengths = this.hLengths;
     if (this.latheMode) prog.lathe = true;
     if (this.sawRotary) prog.rotaryAxes = true;
+    if (this.rotTime || this.rotFast || this.rotDim) prog.turning = { rapid: this.rotRapid, time: this.rotTime, fast: this.rotFast, dim: this.rotDim };
     if (this.turnLog?.length) prog.turns = Float64Array.from(this.turnLog);
     const faces = this.faceLog?.finish(moves.count);
     if (faces) prog.faces = faces;
     if (this.breaks.at.length || this.breaks.base.length || this.breaks.next.length || this.breaks.stock) prog.breaks = this.breaks;
     if (this.pace) {
-      prog.pace = { accel: this.pace.accel, corner: this.pace.corner, extra: new Float32Array(moves.count), added: 0, left: 0, marks: this.pace };
+      prog.pace = { accel: this.pace.accel, corner: this.pace.corner, extra: new Float32Array(moves.count), added: 0, left: 0, widths: [], unread: [...this.pace.unread], marks: this.pace };
       applyPace(prog);
     }
     if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };

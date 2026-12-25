@@ -608,6 +608,8 @@ class HRunner extends NcEmitter {
     // 49차: G125 → 사이클 25(9.10절 292쪽). G270은 위의 200번대로 사이클 270
     const sl = gs.find((n) => n >= 120 && n <= 125);
     if (sl !== undefined) return [`CYCL DEF ${sl - 100} ${rest || W.filter((w) => w.k !== 'G').map((w) => w.k + w.v).join(' ')}`.trim()];
+    // 608차: G62 T0.05 = 사이클 32(TNC 410·426·430 DIN/ISO 설명서 「N78 G62 T0.05」)
+    if (g(62)) return ['CYCL DEF 32.0', `CYCL DEF 32.1 ${/(T\s*[-+]?(?:\d+\.?\d*|\.\d+|Q\d+))/i.exec(t)?.[1] ?? ''}`.trim()];
     if (g(37)) return ['CYCL DEF 14.0', `CYCL DEF 14.1 ${[...t.matchAll(/P\d+\s*\+?(\d+)/gi)].map((m) => m[1]).join(' /')}`];
     if (g(79)) {
       if (fv === '') emptyWord('F');
@@ -1331,6 +1333,15 @@ class HRunner extends NcEmitter {
       if (major >= 20 && major <= 25) {
         // 예전 꼴 머리(CYCL DEF 20.0 CONTOUR DATA …)도 같은 사이클로(49차: 25 윤곽 트레인도)
         if (sub === 0) this.slDef(major);
+        return;
+      }
+      if (major === 32) {
+        // 608차: 허용 폭 32.1 T0.05 — 정의하면 바로 듣고 그 폭 안에서 모서리를 둥글린다. 값이 없으면(NO ENT) 기계에 넣어 둔 폭으로 돌아간다. 단위는 프로그램의 것이다
+        // (iTNC 530 사용 설명서 479·480쪽 「Permissible contour deviation in mm (or inches with inch programming)」). 32.2의 HSC-MODE · TA는 시간에 쓰지 않는다
+        if (sub === 1) {
+          const m = /^T\+?(.+)$/i.exec(T.slice(3).join(''));
+          this.setWidth(line, m ? Math.abs(this.value(m[1]!)) : -1);
+        }
         return;
       }
       if (major === 1 || major === 2 || major === 17) {
@@ -2238,6 +2249,7 @@ class HRunner extends NcEmitter {
       else if (n === 89) this.modalCall = true;
       else if (n === 128) this.setTcp(true);
       else if (n === 129) this.tcpEnd = true;
+      else if (n === 116 || n === 117) this.m116 = n === 116;
       else if (n === 2 || n === 30) {
         // 부프로그램(LBL)이 M30 뒤에 오는 것이 흔하다 — 끝
         this.ended = true;
@@ -2341,8 +2353,19 @@ class HRunner extends NcEmitter {
     return { rapid, m99, machine };
   }
 
+  /** 608차: M116 = 회전축의 이송을 mm/분으로(iTNC 530 사용 설명서 280쪽) */
+  private m116 = false;
+  protected override isRapid(): boolean {
+    return this.fmaxLast;
+  }
+  /** 같은 쪽: 「interprets the programmed feed rate in a rotary axis in degrees per minute」. 직선 축과 함께 도는 것과 인치 프로그램(F가 0.1 inch/분)은 적혀 있지 않다 */
+  protected override turnWay(way: number, sum: number, axes: number): number {
+    return way > 1e-9 || axes & (axes - 1) || this.m116 || this.displayInch ? NaN : sum;
+  }
+
   private afterMove(m99: boolean, line: number): void {
-    if (this.cap) return;
+    if (this.cap) return this.spinOff();
+    this.spun();
     if (m99 || this.modalCall) this.cycleCall(line);
     // 572차: M89는 M99가 든 블록·CYCL CALL POS·새 가공 사이클 정의에서 꺼진다(iTNC 530 사이클 설명서 56쪽) — 전에는 M99 뒤의 이동마다 구멍이 더 생겼다
     if (m99) this.modalCall = false;

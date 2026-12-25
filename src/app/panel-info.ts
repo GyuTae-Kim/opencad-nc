@@ -96,8 +96,8 @@ export interface InfoPanel {
 }
 
 /** 이름·값 줄(이름이 섞은 글이면 지금 언어로 옮겨 담고, file이면 값은 파일 글 — 번역하지 않는다). 306차: 이름 칸·값 칸을 짝으로(pair) */
-export const row = (k: string | Mixed, v: string, file = false): HTMLElement =>
-  pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k'), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
+export const row = (k: string | Mixed, v: string, file = false, ui = false): HTMLElement =>
+  pair(h('div', { class: 'prop-row' }, typeof k === 'string' ? h('span', { class: 'k' }, k) : mixSpan(k, 'k', ui), h('span', { class: 'v', title: v, translate: file ? 'no' : null }, v)));
 /** 591차: 긴 값을 「…」로 자르지 않고 줄을 바꾸는 줄(터치 기기에서는 풍선 글을 볼 길이 없다) */
 export const wrapped = (r: HTMLElement): HTMLElement => {
   r.lastElementChild!.removeAttribute('title');
@@ -758,7 +758,7 @@ function rereadNote(note: HTMLElement, ...ctls: Element[]): void {
 }
 
 /** 607차: 예상 시간에 가속과 감속을 넣었는지, 넣었으면 무엇으로 셈했고 얼마나 늘었는지 */
-function paceRows(nc: NcPayload): HTMLElement[] {
+function paceRows(d: NcDoc, nc: NcPayload): (HTMLElement | null)[] {
   const { pace } = nc;
   if (!pace)
     return [row('가속과 감속', '셈에 넣지 않음'), h('p', { class: 'hint' }, '예상 시간은 적힌 속도로만 셈한 것이라, 잘게 나뉜 곡면이나 모서리가 많은 길에서는 실제보다 짧습니다. 아래 「기계·읽기 설정」에 축 가속도와 모서리를 둥글리는 폭을 넣으면 가속과 감속까지 셈합니다.')];
@@ -767,9 +767,29 @@ function paceRows(nc: NcPayload): HTMLElement[] {
     row('가속과 감속', '셈에 넣음'),
     h('p', { class: 'hint' }, docLate().paceText(nc)),
     row('가속과 감속으로 늘어난 시간', nonZeroDuration(pace.added)),
+    ...(pace.widths.length
+      ? [
+          h('p', { class: 'hint' }, '모서리를 둥글리는 폭을 프로그램이 적어, 적은 폭으로 셈했습니다. 폭마다 처음 적은 줄과 그 폭으로 지난 시간입니다.'),
+          ...docLate().moreList(d, 'width', h('div', { role: 'list' }), pace.widths.length, 20, (i) =>
+            h('div', { role: 'listitem', 'aria-setsize': pace.widths.length, 'aria-posinset': i + 1 }, row(docLate().widthName(d, pace.widths[i]!), nonZeroDuration(pace.widths[i]!.time), false, true)),
+          ),
+        ]
+      : []),
+    ...(pace.unread.length
+      ? [row('쓰지 않은 폭 · 정밀도의 줄 수', fmtInt(pace.unread.length)), h('p', { class: 'hint' }, mixSpan(docLate().unreadNote(d), undefined, true))]
+      : []),
     ...(pace.left ? [h('p', { class: 'hint' }, `회전축과 함께 돌거나 어느 면인지 모르는 이동 ${fmtInt(pace.left)}개에는 가속을 넣지 않았습니다.`)] : []),
   ];
 }
+
+/** 608차: 회전축이 직선 축보다 오래 돌아 늘어난 시간과 넣지 못한 것 */
+const turnRows = (nc: NcPayload): HTMLElement[] =>
+  nc.turning
+    ? [
+        ...(nc.turning.time > 0 ? [row('회전축이 더 오래 도는 시간', nonZeroDuration(nc.turning.time))] : []),
+        ...docLate().turnNotes(nc).map((t) => h('p', { class: 'hint' }, t)),
+      ]
+    : [];
 
 /** 정보 탭의 공구 경로 부분(d.nc가 있을 때) */
 export function ncInfo(p: InfoPanel, d: NcDoc): void {
@@ -870,7 +890,8 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('이송 길이', `${sumText(st.feedLength, u)} ${u}`),
       row('급속 길이', `${sumText(st.rapidLength, u)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
-      ...paceRows(nc),
+      ...turnRows(nc),
+      ...paceRows(d, nc),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
       // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」
       row('급속 속도(계산용)', `${fmtNum(st.rapidFeed)} ${u}/분`),
@@ -1147,6 +1168,9 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
     group(
       '기계·읽기 설정',
       one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분). 비스듬한 급속은 움직인 거리를 이 속도로 나눕니다(축마다 따로 가는 기계면 도그레그 급속을 켬).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
+      rotary
+        ? one('회전축 급속(도/분)', '테이블이나 머리를 급속으로 돌리는 속도. 넣으면 회전축만 도는 블록(색인)과 직선 축보다 오래 도는 블록의 시간을 셈합니다. 비우면 그 시간을 빼고 몇 블록인지 말합니다. 기계에 분당 회전수로 적혀 있으면 360을 곱한 값입니다.', s.rotaryRapid, (n) => set({ rotaryRapid: n }), '', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID])
+        : null,
       one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG, [0, 3600, NUM_CHANGE]),
       accel,
       round,

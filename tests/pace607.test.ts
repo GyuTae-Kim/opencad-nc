@@ -126,7 +126,7 @@ describe('합과 나머지', () => {
     const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
     const joined = read(chainNcFiles([[{ name: 'a.nc', bytes: bytes(one(1, 5)) }], [{ name: 'b.nc', bytes: bytes(one(2, 80)) }]]), M(1000, 0.05));
     // 첫 프로그램의 G28도 80 + 25까지 올라간다: 한 글로 이어 적은 것과 같다(그 사이의 M0에서 멈춤)
-    const whole = read(`${HEAD}T1 M6\nG0 X0 Y0 Z5\nG1 Z-1 F800\nX50\nY50\nG0 Z5\nG0 Z105\nM0\nT2 M6\nG0 X0 Y0 Z5\nG1 Z-1 F800\nX50\nY50\nG0 Z80\nG0 Z105`, M(1000, 0.05), { initialPosition: [0, 0, 5] });
+    const whole = read(`${HEAD}T1 M6\nG0 X0 Y0 Z5\nG1 Z-1 F800\nX50\nY50\nG0 Z5\nG0 Z105\nM0\nT2 M6\nG0 X0 Y0 Z5\nG1 Z-1 F800\nX50\nY50\nG0 Z80\nG0 Z105`, M(1000, 0.05), { initialPosition: [0, 0, 5], dialect: 'fanuc' });
     expect([agree(joined), joined.pace!.extra.length, joined.pace!.marks]).toEqual([true, joined.moves.count, undefined]);
     const from = (p: NcProgram): number => ncTimeline(p).at(-1)! - ncTimeline(p)[p.moves.line.findIndex((_, i) => p.moves.points[i * 3 + 5] === -1)]!;
     expect(Math.abs(from(joined) - from(whole))).toBeLessThan(1e-3);
