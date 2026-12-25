@@ -186,7 +186,7 @@ describe('절삭 조건', () => {
     await vi.waitFor(() => expect(kept).toHaveLength(3));
     save.mockRestore();
     const text = kept.map((x) => x.map((r) => r.map((c) => (typeof c === 'string' ? c : 'file' in c ? c.file : 'line' in c ? `${c.line + 1}번` : String(Number(Number(c[0]).toFixed(c[1]))))).join('|')));
-    expect([text[0]!.length, text[0]![2], text[1]![1], text[2]![1]]).toEqual([4, 'T1|4 FLUTE END MILL||10번|0|1000|6000|6|4|1.5|10|31.4|31.4|10번|||||||날 하나의 이송|AL6061', 'T1|4 FLUTE END MILL|10번|날 하나의 이송|1.5|0.2|mm|최대|AL6061', 'T3|M6X1. TAP|19번|500|0.96|1|1']);
+    expect([text[0]!.length, text[0]![2], text[1]![1], text[2]![1]]).toEqual([4, 'T1|4 FLUTE END MILL||10번|0|1000|6000|6|4|1.5|10|31.4|31.4|10번|||||||||날 하나의 이송|AL6061', 'T1|4 FLUTE END MILL|10번|날 하나의 이송|1.5|0.2|mm|최대|AL6061', 'T3|M6X1. TAP|19번|500|0.96|1|1']);
     expect(text.every((x) => new Set(x.map((r) => r.split('|').length)).size === 1)).toBe(true);
   });
 

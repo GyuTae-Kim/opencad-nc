@@ -91,6 +91,11 @@ const PIECES: Row[] = [
   ['src/app/reach-ui.ts', "' (', h('span', { translate: 'no' }, book.use), ')'", 1, '둠 — 619차 작업 시트의 「답 (기계의 이름)」(이름은 사용자 글)'],
   ['src/app/cond-ui.ts', "l.flatMap((x, i) => [...(i ? [document.createTextNode(' · ')] : [])", 1, '둠 — 619차 절삭 조건의 목록 「공구 · 벗어난 값 · 한계의 몇 배 · …」(조각마다 통째 열쇠)'],
   ['src/app/cond-ui.ts', "tools.flatMap((t, i) => [i ? ', ' : '', spanOf(o, t)]), '): '", 1, '둠 — 619차 작업 시트의 「넣은 한계 이름 (공구, 공구): 값」'],
+  ['src/app/port-ui.ts', "h('span', {}, '없는 코드'), ...(r.instead ? [' · ', h('span', {}, '대신'), ' '", 1, '둠 — 620차 「없는 코드 · 대신 G154 P」(조각마다 통째 열쇠, 코드는 옮기지 않음)'],
+  ['src/app/port-ui.ts', "h('b', {}, k), ': ', ...says", 1, '둠 — 620차 「컨트롤러: 뜻 근거」(조각마다 통째 열쇠)'],
+  ['src/app/port-ui.ts', "[this.marks.get(near)!.join(' · ')]]", 1, '둠 — 620차 앞 줄의 코드 나열(코드라 옮기지 않음)'],
+  ['src/app/port-ui.ts', "[[s.codes.join(' · ')]]", 1, '둠 — 620차 자리의 코드 나열(코드라 옮기지 않음)'],
+  ['src/app/port-ui.ts', "document.createTextNode(' · '), h('span', {}, `모르는 줄", 1, '둠 — 620차 「달라지는 줄 N · 모르는 줄 N」(조각마다 통째 열쇠)'],
   ['src/app/cond-ui.ts', "map((b) => WHAT[b.what]).join(' · ')", 1, '둠 — 619차 CSV에서 한 조건이 벗어난 것의 나열(조각마다 통째 열쇠)'],
   ['src/app/reach-ui.ts', "x.without.join(' · ')", 1, '둠 — 618차 몰라서 뺀 원점 · 길이의 이름(기계의 낱말)'],
   ['src/app/reach-ui.ts', "map((a) => AXES[a]).join(' · ')", 1, '둠 — 618차 축 이름 나열'],
@@ -284,7 +289,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 618차: 조각 글 60 → 64 · 두 보간 60 → 61(기계의 이동 범위)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([70, 61]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([75, 61]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

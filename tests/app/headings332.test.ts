@@ -140,7 +140,10 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 619차: 깎기 탭 묶음 「절삭 조건」(h3) 안의 목록 제목(한 줄이 만든다)과 「공구마다 쓰는 기준」 h4, 작업 시트의 제목들 h2(인쇄 때만 보임)
   'src/app/cond-ui.ts': ['h4', 'h4', 'h2', 'h2', 'h2', 'h2'],
   // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
-  'src/app/reach-ui.ts': ['h2', 'h2', 'h4', 'h4', 'h4', 'h4'],
+  // 620차: 앞의 셋째에 「반경 보정 값」을 더함
+  'src/app/reach-ui.ts': ['h2', 'h2', 'h4', 'h4', 'h4', 'h4', 'h4'],
+  // 620차: 견주기 탭 묶음 「뜻이 달라지는 코드」(h3) 안의 코드마다 h4 하나와, 점검 묶음의 「받는 기계의 설정」 h4
+  'src/app/port-ui.ts': ['h4', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -150,6 +153,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/shortcuts.ts': ['sc-head'],
   'src/app/load-ui.ts': ['sim-skip-head'],
   'src/app/cond-ui.ts': ['sim-skip-head'],
+  'src/app/port-ui.ts': ['port-head'],
   'src/app/fixture-ui.ts': ['sim-skip-head'],
   'src/app/sim.ts': ['sim-skip-head'],
   'src/app/turn-ui.ts': ['sim-skip-head'],
@@ -178,7 +182,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「다른 컨트롤러로 옮기기 전 점검」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },

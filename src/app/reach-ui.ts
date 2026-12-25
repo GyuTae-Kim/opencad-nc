@@ -32,7 +32,7 @@ const table = (v: unknown): Record<string, Xyz> => (plain(v) ? Object.fromEntrie
 /** 저장한 것이나 받은 파일 → 쓸 수 있는 것만 */
 const machine = (v: unknown): ReachSetup => {
   const o = plain(v) ? v : {};
-  return { min: xyz(o.min), max: xyz(o.max), home: xyz(o.home), origins: table(o.origins), lengths: table(o.lengths) };
+  return { min: xyz(o.min), max: xyz(o.max), home: xyz(o.home), origins: table(o.origins), lengths: table(o.lengths), radii: table(o.radii) };
 };
 const read = (): Book<ReachSetup> => {
   const { use, list } = readBook(KEY, machine);
@@ -187,7 +187,7 @@ function teller(d: NcDoc, setup: ReachSetup, r: ReachResult, at: (line: number) 
         ...(r.comp.length
           ? [
               [
-                h('span', {}, '반경 보정을 켠 이동은 공구의 반지름만큼 옮긴 길로 봤습니다. 기계에 넣은 보정 값이 다르면 그만큼 다릅니다:'),
+                h('span', {}, r.radii.every((n) => typeof setup.radii?.[n]?.[2] === 'number') && r.radii.length ? '반경 보정을 켠 이동은 보정 값만큼 옮긴 길로 봤습니다:' : '반경 보정을 켠 이동은 공구의 반지름만큼 옮긴 길로 봤습니다. 기계에 넣은 보정 값이 다르면 그만큼 다릅니다:'),
                 ...r.comp.slice(0, 8).flatMap((c, i) => [i ? ' · ' : ' ', h('span', {}, `반지름 ${fmtNum(c.radius)} ${u}`), ...(c.source ? [' (', h('span', {}, c.source), ')'] : [])]),
                 ...(r.comp.length > 8 ? [' ', h('span', {}, `… ${fmtInt(r.comp.length - 8)}개 더`)] : []),
               ],
@@ -312,7 +312,7 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
 
   // ── 수 칸 ──
   const show = (v: number | null | undefined): string => (typeof v === 'number' ? String(Number((v / k).toFixed(inch ? 5 : 4))) : '');
-  const line = (label: string, about: HTMLElement | string, get: (m: ReachSetup) => (number | null)[] | undefined, set: (m: ReachSetup, v: Xyz) => void, on = axes): HTMLElement =>
+  const line = (label: string, about: HTMLElement | string, get: (m: ReachSetup) => (number | null)[] | undefined, set: (m: ReachSetup, v: Xyz) => void, on = axes, sign = ''): HTMLElement =>
     h(
       'div',
       { class: 'prop-row edit' },
@@ -322,6 +322,11 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
         { class: 'xyz-input' },
         ...on.map((a) => {
           const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label} — ${AXES[a]}`, placeholder: AXES[a]! });
+          // 620차: 보정 값은 축이 아니라 반지름이다
+          if (sign) {
+            el.placeholder = sign;
+            el.setAttribute('aria-label', `${label} 반경 보정 값`);
+          }
           el.value = show(get(now())?.[a]);
           el.addEventListener('change', () => {
             const n = readNum(el, NUM_ANY, undefined, [COORD_RANGE[0] / k, COORD_RANGE[1] / k, COORD_RANGE[2]]);
@@ -346,12 +351,19 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   /** 칸을 만든 원점과 길이 */
   let made = '';
   const names = (r: ReachResult): void => {
-    const key = JSON.stringify([r.origins, r.lengths]);
+    const key = JSON.stringify([r.origins, r.lengths, r.radii]);
     if (key === made) return;
     made = key;
     used.replaceChildren(
       ...(r.origins.length ? [h('h4', {}, `작업 원점의 기계 좌표(${u})`), ...r.origins.map((n) => line(n, own(n), (m) => m.origins[n], (m, v) => (m.origins[n] = v)))] : []),
       ...(r.lengths.length ? [h('h4', {}, `공구 길이 보정(${u})`), ...r.lengths.map((n) => line(n, own(n), (m) => m.lengths[n], (m, v) => (m.lengths[n] = v), nc.lathe ? axes : [2]))] : []),
+      ...(r.radii.length
+        ? [
+            h('h4', {}, `반경 보정 값 — 반지름(${u})`),
+            ...r.radii.map((n) => line(n, own(n), (m) => m.radii?.[n], (m, v) => ((m.radii ??= {})[n] = v), [2], 'R')),
+            h('p', { class: 'hint' }, '보정 화면의 값을 반지름으로 넣으십시오(지름으로 받는 기계면 그 반, 마모 값이 따로 있으면 더해서). 공구 중심의 길로 낸 프로그램이면 0이나 마모 값뿐입니다. 비워 두면 공구 주석의 지름으로 봅니다.'),
+          ]
+        : []),
       h('p', { class: 'hint' }, '기계의 원점 화면과 공구 보정 화면에 있는 지금 값을 부호까지 그대로 넣으십시오. 밖(공통) 원점이 0이 아니면 원점에 더하십시오. 비워 두면 그 자리는 모름입니다.'),
     );
   };

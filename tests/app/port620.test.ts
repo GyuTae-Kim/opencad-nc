@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+/**
+ * 620차: 정보 탭의 「다른 컨트롤러로 옮기기 전 점검」(src/app/port-ui.ts). 표의 답은 tests/port620.test.ts가 본다.
+ * 패널은 진짜이고 앱은 문서를 쥔 대역이다. 해석 워커는 같은 해석을 바로 부르는 대역이다.
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as late from '../../src/app/notices';
+
+vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<object>()), docLate: () => late }));
+
+import { translate } from '../../site/i18n.mjs';
+import { createDoc, type NcDoc } from '../../src/app/doc';
+import * as files from '../../src/app/export-data';
+import type { LoadCell } from '../../src/app/load-ui';
+import { NcPanel, loadPanelInfo, type PanelHost } from '../../src/app/panel';
+import { parseForView } from '../../src/app/payload';
+import type { ParseRequest, ParseResponse } from '../../src/app/protocol';
+import { defaultSettings } from '../../src/app/settings';
+
+const asked: ParseRequest[] = [];
+class FakeWorker {
+  onmessage: ((e: { data: ParseResponse }) => void) | null = null;
+  over = false;
+  postMessage(m: ParseRequest): void {
+    asked.push(m);
+    queueMicrotask(() => this.over || this.onmessage!({ data: { id: m.id, type: 'done', result: parseForView(m.name, new Uint8Array(m.bytes), m.nc) } }));
+  }
+  terminate(): void {
+    this.over = true;
+  }
+}
+
+/** Haas로 옮기면: 첫 구멍은 소수점 없는 X라 설정에 달렸고, K는 없는 코드, G54.1도 없는 코드다 */
+const TEXT = 'G21 G90 G17 G54\nT1 M6\nS1000 M3\nG0 X100 Y0. Z5.\nG1 Z-1. F300.\nX150.\nG0 Z5.\nG54.1 P1\nG81 X10. Y0. Z-2. R1. F100.\nG91 X10. K3\nG80\nG90\nM30\n';
+interface Tab {
+  d: NcDoc;
+  p: NcPanel;
+  went: number[];
+}
+async function tab(text = TEXT, opts: object = { dialect: 'fanuc' }): Promise<Tab> {
+  await loadPanelInfo();
+  const bytes = new TextEncoder().encode(text);
+  const d = createDoc('a.nc', bytes.length, parseForView('a.nc', bytes.slice(), opts), opts);
+  d.panelTab = 'info';
+  const went: number[] = [];
+  const quiet = (): void => {};
+  const host = {
+    doc: d, viewer: null, settings: defaultSettings(), touch: false, phone: false, measuring: false, isPlaying: false, speed: 1,
+    playbackInfo: () => null, groups: () => [],
+    stopPlay: quiet, renderToolbar: quiet, renderStatus: quiet, renderNotices: quiet, refreshPlayStrip: quiet, togglePanel: quiet, applyDoc: quiet,
+    selectLine: (line: number) => void went.push(line + 1),
+  };
+  const p = new NcPanel(host as unknown as PanelHost, document.body.appendChild(document.createElement('main')));
+  p.show(d);
+  return { d, p, went };
+}
+const groupOf = (t: Tab, title: string): HTMLElement | undefined => [...t.p.el.querySelectorAll<HTMLElement>('.prop-group')].find((g) => g.querySelector('h3')!.textContent === title);
+const press = (t: Tab, label: string): void => [...t.p.el.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+const choose = (t: Tab, label: string, value: string): void => {
+  const s = [...t.p.el.querySelectorAll('label')].find((l) => l.textContent!.startsWith(label))!.querySelector('select')!;
+  s.value = value;
+  s.dispatchEvent(new Event('change'));
+};
+const state = (t: Tab): string => t.p.el.querySelector('.reach-state')?.textContent ?? '';
+const HEAD = '다른 컨트롤러로 옮기기 전 점검';
+const done = (t: Tab): Promise<void> => vi.waitFor(() => expect(t.p.el.querySelector('#cmp-status')?.textContent).toMatch(/공구가 지나는 길이 같습니다|이동이 달라지는 곳/), 5000);
+async function open(t: Tab): Promise<void> {
+  press(t, '옮길 때 달라지는 줄 찾기');
+  await done(t);
+}
+
+beforeEach(() => {
+  asked.length = 0;
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
+});
+afterEach(() => {
+  document.body.replaceChildren();
+  localStorage.removeItem('opencad-nc.port');
+  vi.resetModules();
+});
+afterAll(() => vi.unstubAllGlobals());
+
+describe('다른 컨트롤러로 옮기기 전 점검', () => {
+  it('뜻이 달라지는 코드마다 두 컨트롤러의 뜻과 근거와 줄을, 이동이 달라지는 자리에는 거리와 코드를 적는다', async () => {
+    const t = await tab();
+    await open(t);
+    // 설정을 정하지 않은 X100은 모름이다
+    expect(state(t)).toBe('달라지는 줄 2개 · 모르는 줄 1개');
+    const rows = groupOf(t, '뜻이 달라지는 코드')!;
+    expect([...rows.querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['G54.1 받지 않음 1줄', 'G81 K 받지 않음 1줄', 'X100 모름 1줄']);
+    expect([...rows.querySelectorAll('.port-cell')].slice(0, 4).map((c) => c.textContent)).toEqual([
+      'Fanuc: 더한 작업 좌표계를 고름 널리 쓰는 뜻으로 봄(글로 확인하지 않음)',
+      'Haas: 없는 코드 · 대신 G154 P 검색 요지만 봄',
+      'Fanuc: 되풀이 횟수 널리 쓰는 뜻으로 봄(글로 확인하지 않음)',
+      'Haas: 없는 코드 · 대신 L 널리 쓰는 뜻으로 봄(글로 확인하지 않음)',
+    ]);
+    expect([...rows.querySelectorAll('.port-cell')].at(-1)!.textContent).toBe('Haas: 위에서 받는 기계의 설정을 고르면 정해짐');
+    rows.querySelector<HTMLButtonElement>('.warn-item')!.click();
+    expect(t.went).toEqual([8]);
+    t.d.panelTab = 'cmp';
+    t.p.render();
+    // 되풀이 K3를 Haas는 받지 않으므로 구멍 둘이 줄어든다
+    expect(asked.at(-1)!.nc).toMatchObject({ dialect: 'haas', integerUnits: false });
+    // 최소 단위로 읽는 기계를 고르면 X100은 0.1이다
+    choose(t, '소수점 없는 좌표', '1');
+    await vi.waitFor(() => expect(asked.at(-1)!.nc).toMatchObject({ dialect: 'haas', integerUnits: true }));
+    await done(t);
+    expect(state(t)).toBe('달라지는 줄 3개');
+    const places = [...t.p.el.querySelectorAll('.cmp-list .warn-item')].map((b) => b.textContent!);
+    expect(places[0]).toContain('끝점이 99.9 mm 벌어짐 · 앞 줄에서 이어진 것일 수 있음 · 줄 4 · X100');
+    expect(JSON.parse(localStorage.getItem('opencad-nc.port')!)).toEqual({ to: 'haas', sets: { haas: { coarse: true, feed: null, milli: null } } });
+  });
+
+  it('받는 컨트롤러를 바꾸면 다시 견주고, 달라지는 것이 없으면 없다고 하되 보지 않은 것을 적는다', async () => {
+    const t = await tab('G21 G90 G17 G54\nT1 M6\nS1000 M3\nG0 X10. Y0. Z5.\nG1 Z-1. F300.\nX15.\nG0 Z5.\nM30\n');
+    await open(t);
+    expect(state(t)).toBe('달라지는 줄을 찾지 못했습니다.');
+    expect(groupOf(t, '뜻이 달라지는 코드')).toBeUndefined();
+    expect(groupOf(t, '견주지 않은 것')!.textContent).toContain('공구 길이와 반경의 보정 값, 작업 원점의 값');
+    choose(t, '받는 컨트롤러', 'grbl');
+    await vi.waitFor(() => expect(state(t)).toBe('달라지는 줄 1개'));
+    await done(t);
+    press(t, '점검 끄기');
+    expect([t.d.compare, t.d.panelTab]).toEqual([undefined, 'info']);
+  });
+
+  it('줄을 고쳐 문서를 다시 읽으면 고친 글로 다시 본다', async () => {
+    const t = await tab();
+    await open(t);
+    const text = TEXT.replace('G54.1 P1', 'G55').replace('X100 ', 'X100. ');
+    late.replaceResult(t.d, parseForView('a.nc', new TextEncoder().encode(text), { dialect: 'fanuc' }), t.d.ncOptions);
+    await vi.waitFor(() => expect(state(t)).toBe('달라지는 줄 1개'));
+    await done(t);
+  });
+
+  it('CSV에는 줄과 코드마다 뜻 · 대신 쓰는 것 · 근거를, 그 뒤 표에 이동이 달라지는 자리를 싣는다', async () => {
+    const save = vi.spyOn(files, 'savePort').mockImplementation(() => {});
+    vi.spyOn(late, 'withExport').mockImplementation((_, run) => run(files as never));
+    const t = await tab();
+    await open(t);
+    press(t, '달라지는 줄 CSV로 저장');
+    const [rows, , note] = save.mock.calls[0]![1] as LoadCell[][][];
+    expect(rows!.slice(2).map((r) => r.slice(0, 3))).toEqual([[{ line: 3 }, { file: 'X100' }, '모름'], [{ line: 7 }, { file: 'G54.1' }, '받지 않음'], [{ line: 9 }, { file: 'G81 K' }, '받지 않음']]);
+    expect(note![0]).toEqual(['견주지 않은 것']);
+    vi.restoreAllMocks();
+  });
+
+  it('선반과 대화식에는 두지 않는다', async () => {
+    const lathe = await tab('G21 G97 S500 M3\nT0101\nG0 X50. Z5.\nG1 Z-20. F0.2\nM30\n', { dialect: 'fanuc', lathe: true });
+    expect(groupOf(lathe, HEAD)).toBeUndefined();
+    expect(groupOf(await tab(), HEAD)).toBeTruthy();
+  });
+
+  it('화면의 글은 네 언어 사전에 모두 있다', async () => {
+    const t = await tab();
+    await open(t);
+    const text = [...t.p.el.querySelectorAll('.port-head span, .port-cell span, .port-cell b, .prop-group h3, .prop-group .hint, .prop-group .k, .reach-state *, .share-actions button')].filter((e) => !e.children.length && !e.closest('[translate=no]')).map((e) => e.textContent!);
+    const left = ['de', 'en', 'ja', 'zh-CN'].flatMap((lang) => [...new Set(text)].filter((x) => /[가-힣]/.test(translate(x, lang))).map((x) => `${lang} ${x}`));
+    expect(left).toEqual([]);
+  });
+});

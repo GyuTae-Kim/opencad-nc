@@ -7,7 +7,7 @@
  * - ② 프로그램 이름·주석·공구 이름·LBL·이름 변수에 같은 글을 넣은 G-code·Heidenhain·Siemens 조각 → 코드·공구·가공·변수·정보 탭과 찾기 칸(정규식 꼴 글 — 한도 안 시간).
  * - ③ 판재 파일(XML 개체 참조 이름·PGI direction·KDT Quadrant·MPR 매크로·인자·머리 이름)에 Object.prototype 이름 → 글 그대로·면 여섯 가운데 하나·구조 복제(워커 → 화면) 됨.
  * (가) 정적 표: src HTML 자리(33줄 — 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐; 값 출처는 file-text248 「소스 글」도 고정), 링크 href 자리 6, 정규식 생성 6(파일 글 0),
- *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 24의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
+ *   코드로 도는 글 0, 글 열쇠 표(Record<string, …>) 28의 열쇠 출처 — 파일 글 그대로 찾는 표 넷은 프로토타입 없이(336차 고침).
  * 뷰어 코어(WebGL)는 가짜, 해석 워커는 받은 요청을 진짜 해석(parseForView)으로 바로 답하는 가짜. 기다림은 마감 시간 안 조건으로(ci-guard 13번).
  */
 import { File as NodeFile } from 'node:buffer';
@@ -561,6 +561,11 @@ const TABLES: Record<string, string> = {
   'src/emitter.ts AXIS_INDEX': '앱 옵션(x·y·z)',
   'src/expr.ts FANUC_ROUND': '파일 글(함수 이름)을 대문자로 찾음 — Object.prototype 이름(소문자·낙타 꼴)에 걸리지 않음',
   'src/expr.ts FUNCS': '같음(대문자)',
+  // 620차: 옮기기 점검의 표 — 열쇠는 낱말의 수를 String(수)로 바꾼 것과 표가 정한 글자 하나뿐이라 파일 글이 들지 않음
+  'src/port.ts G': '수를 글로(String(Number)) — 파일 글 아님',
+  'src/port.ts M': '같음',
+  'src/port.ts PROOFS': '표의 칸의 첫 글자(앱이 정함)',
+  'src/app/port-ui.ts BY': '표의 코드 이름(앱이 정함)',
   'src/mpr.ts header': '파일 글 열쇠로 채움 — 한 단·글 값(__proto__는 글 값을 버림 — 오염 0), 읽는 쪽은 고정 이름',
   'src/scene.ts lids': '앞붙임 열쇠(mpr-op-번호)',
   'src/siemens.ts code': '알려진 CYCLE8x 이름일 때만 찾음',
@@ -571,7 +576,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 36줄(12파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 10자리, 정규식 생성 8(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 24 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 36줄(12파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 10자리, 정규식 생성 8(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 28 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

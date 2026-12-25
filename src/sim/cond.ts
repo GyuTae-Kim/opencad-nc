@@ -39,6 +39,8 @@ export interface CutCond extends CutGauges {
   /** 깎은 시간(초)과 처음 깎은 이동 */
   sec: number;
   move: number;
+  /** 620차: 안쪽 원호의 벽에 닿은 날 끝이 공구의 중심보다 빠른 몫(1.1배부터, 가장 큰 것)과 그 이동. 칩의 두께는 바꾸지 않는다: 원호에서도 중심의 이송 × sin(물린 각)이고, 옆 방향 절입(단면 ÷ 중심의 길)에 그 각이 이미 들어 있다 */
+  brim?: { times: number; at: number };
   /** 소재에 닿아 지나지만 칸보다 얇아 절입을 재지 못한 것 */
   faint?: true;
 }

@@ -176,6 +176,9 @@ function table(o: CondHost, at: (move: number) => Node, look: string | null, ask
       return usual > 0 ? { usual, high: of(top), at: top.move } : null;
     };
     const chip = cut.thin && t.teeth && main.rev && cut.thin.usual < 0.97 ? [small(h('span', {}, `칩 두께 ${sig((main.rev / t.teeth) * cut.thin.usual)}`))] : [];
+    // 620차: 안쪽 원호의 벽에서 날 끝이 가는 이송. 날 수를 알면 날 하나의 것으로
+    const rim = cut.conds.reduce<CutCond | null>((a, c) => (c.brim && c.rev && !(a && a.brim!.times * a.rev >= c.brim.times * c.rev) ? c : a), null);
+    const wall = rim ? [small(h('span', {}, `안쪽 원호의 벽에서 ${sig((rim.rev * rim.brim!.times) / (t.teeth || 1))}(${fmtNum(rim.brim!.times, 2)}배)`), ' ', at(rim.brim!.at))] : [];
     const thinner = cut.dia && cut.dia.usual < 0.99 * t.dia ? [small(h('span', {}, `닿은 지름 ${sig(cut.dia.usual)}`))] : [];
     const depth = (g: Gauge | null, what: CutWhat): HTMLElement => (!g && main.faint ? h('td', { class: 'num' }, h('span', {}, '칸보다 얇음')) : cell(what, g));
     return h(
@@ -191,8 +194,8 @@ function table(o: CondHost, at: (move: number) => Node, look: string | null, ask
         at(main.move),
       ),
       cell('vc', cut.vc, sig, ...thinner),
-      ...(o.lathe ? [] : [t.teeth ? cell('fz', each((c) => c.rev / t.teeth), sig, ...chip) : h('td', { class: 'num' }, '—', ...(ask ? [' ', ask(l.tool)] : []))]),
-      cell('fn', each((c) => c.rev)),
+      ...(o.lathe ? [] : [t.teeth ? cell('fz', each((c) => c.rev / t.teeth), sig, ...chip, ...wall) : h('td', { class: 'num' }, '—', ...(ask ? [' ', ask(l.tool)] : []))]),
+      cell('fn', each((c) => c.rev), sig, ...(t.teeth ? [] : wall)),
       depth(cut.ap, o.lathe ? 'doc' : 'ap'),
       ...(o.lathe ? [] : [l.down ? h('td', { class: 'num' }, '—') : depth(cut.ae, 'ae')]),
       cell(null, l.rate, (v) => sig(vol(v))),
@@ -303,7 +306,7 @@ function about(o: CondHost): string[] {
     : [
         '절삭 속도는 날이 소재에 닿은 가장 굵은 데의 지름으로 셈합니다. 볼과 불 노즈, 드릴의 끝으로 얕게 깎으면 지름이 작아 속도도 느립니다. 보통 값은 깎은 시간의 가운뎃값입니다.',
         '날 하나의 이송은 적힌 이송을 회전수와 날 수로 나눈 값입니다. 지름의 반보다 좁게 물리거나 둥근 날의 끝 가까이로 깎으면 칩은 그보다 얇습니다. 그 가장 두꺼운 데를 「칩 두께」로 적습니다.',
-        '안쪽 원호에서는 벽에 닿은 날 끝이 공구의 중심보다 빠르게 갑니다. 그 몫은 넣지 않았습니다.',
+        '안쪽 원호에서는 벽에 닿은 날 끝이 공구의 중심보다 빠르게 갑니다. 1.1배부터 가장 빠른 데를 「안쪽 원호의 벽에서」로 적습니다. 칩의 두께는 중심의 이송과 물린 각으로 정해지므로 한계와는 견주지 않습니다.',
         ...(o.lines.some(has) ? ['「칸보다 얇음」은 소재에 닿아 지나지만 칸보다 얇게 깎아 절입을 재지 못한 것입니다. 해상도를 높이면 나올 수 있습니다.'] : []),
       ];
 }
@@ -521,7 +524,7 @@ function condTables(o: CondHost): LoadCell[][][] {
   const taps = tapsOf(o);
   return [
     [
-      ['번호', '이름', '가공', '처음 줄', '깎은 시간(초)', '회전수(rpm)', ...(lathe ? [`주속(${speed})`, '최고 회전수(rpm)'] : []), `분당 이송(${u}/min)`, `회전당 이송(${u})`, ...(lathe ? [] : ['날 수', `날 하나의 이송(${u})`, `지름(${u})`]), `절삭 속도(${speed})`, `가장 빠른 절삭 속도(${speed})`, '줄', ...(lathe ? [`절입(${u})`, `가장 깊은 절입(${u})`, '줄'] : [`축 방향 절입(${u})`, `가장 깊은 축 방향 절입(${u})`, '줄', `옆 방향 절입(${u})`, `가장 넓은 옆 방향 절입(${u})`, '줄']), '한계를 벗어난 것', '기준'],
+      ['번호', '이름', '가공', '처음 줄', '깎은 시간(초)', '회전수(rpm)', ...(lathe ? [`주속(${speed})`, '최고 회전수(rpm)'] : []), `분당 이송(${u}/min)`, `회전당 이송(${u})`, ...(lathe ? [] : ['날 수', `날 하나의 이송(${u})`, `지름(${u})`]), `절삭 속도(${speed})`, `가장 빠른 절삭 속도(${speed})`, '줄', ...(lathe ? [`절입(${u})`, `가장 깊은 절입(${u})`, '줄'] : [`축 방향 절입(${u})`, `가장 깊은 축 방향 절입(${u})`, '줄', `옆 방향 절입(${u})`, `가장 넓은 옆 방향 절입(${u})`, '줄', '안쪽 원호의 벽에서 날 끝의 빠르기(배)', '줄']), '한계를 벗어난 것', '기준'],
       ...o.lines.flatMap((l) => {
         const t = o.tool(l.tool);
         const bads = badsOf(o, l);
@@ -537,7 +540,7 @@ function condTables(o: CondHost): LoadCell[][][] {
           ...(lathe ? [] : [t.teeth ? ([t.teeth, 0] as const) : '', t.teeth ? three(c.rev / t.teeth) : '', three(t.dia)]),
           ...gauge(c.vc),
           ...gauge(c.ap),
-          ...(lathe ? [] : gauge(c.ae)),
+          ...(lathe ? [] : [...gauge(c.ae), three(c.brim?.times), at(c.brim?.at)]),
           bads.filter((b) => b.cond === c).map((b) => WHAT[b.what]).join(' · '),
           { file: nameFor(t.key) },
         ]);

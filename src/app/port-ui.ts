@@ -1,0 +1,333 @@
+/**
+ * 620차: 「다른 컨트롤러로 옮기기 전 점검」 — 정보 탭의 버튼을 누를 때 받는 조각. 견주기 탭의 틀(compare-ui.ts CompareView)을 그대로 쓴다: 같은 글을 받는 컨트롤러로 한 번 더 읽어 공구가 지나는 길을 견준다.
+ *
+ * - 위: 받는 컨트롤러와 그 기계의 설정(이 브라우저에 기억), 코드마다 두 컨트롤러의 뜻 · 근거 · 줄(src/port.ts의 표). 해석기는 받는 컨트롤러에 없는 코드도 되도록 그려 주므로 길만 봐서는 모른다.
+ * - 아래: 이동이 달라지는 자리와 거리, 그 자리에 있는 까닭. 두 길은 3D에 겹쳐 보인다.
+ * - 바꾼 파일은 만들지 않는다. 줄을 고치면(615차) 문서를 다시 읽을 때 이 점검도 다시 한다(doc-late.ts replaceResult).
+ */
+import './edit.css';
+import { splitNcJob } from '../job';
+import { JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, NC_DIALECT_NAMES } from '../model';
+import { PORT_CTLS, portCheck, portFrom, readCell, type Cell, type PortAsk, type PortCtl, type PortResult, type PortRow, type PortSet } from '../port';
+import { sourceLine } from '../text';
+import { begin } from './compare-frame';
+import { CompareView, sliced } from './compare-ui';
+import type { SetFile } from './compare-set';
+import { docLate } from './core';
+import { lineAtLabel, lineLabel, unitLabel, type NcDoc } from './doc';
+import { fileSpan, h, mixSpan, putLive } from './dom';
+import { joinMixed, type Mixed } from './filetext';
+import { fmtInt, fmtNum } from './format';
+import type { LoadCell } from './load-ui';
+import { group, row, type InfoPanel } from './panel-info';
+import type { NcOpenOptions } from './protocol';
+import { plain, saveValue, storedObject } from './settings';
+
+const KEY = 'opencad-nc.port';
+const SAVE = '달라지는 줄 CSV로 저장';
+/** 코드마다 처음에 보이는 줄 */
+const FEW = 3;
+const MARKS = [JOB_FILE_MARK, JOB_NEXT_MARK, JOB_CHAIN_MARK];
+
+// ───────────────────────── 기억하는 것 ─────────────────────────
+
+interface Kept {
+  to: PortCtl;
+  sets: Partial<Record<PortCtl, PortSet>>;
+}
+const answer = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
+function read(): Kept {
+  let v: Record<string, unknown> | null = null;
+  try {
+    v = storedObject(localStorage.getItem(KEY));
+  } catch {
+    /* 저장소를 못 쓰면 이번 창에서만 */
+  }
+  const sets: Kept['sets'] = {};
+  for (const k of PORT_CTLS) {
+    const s = plain(v?.sets) ? v.sets[k] : null;
+    if (plain(s)) sets[k] = { coarse: answer(s.coarse), feed: answer(s.feed), milli: answer(s.milli) };
+  }
+  return { to: PORT_CTLS.find((k) => k === v?.to) ?? 'haas', sets };
+}
+let kept: Kept | null = null;
+const now = (): Kept => (kept ??= read());
+function put(next: Kept): void {
+  const was = now();
+  kept = next;
+  saveValue(KEY, next, was, read);
+}
+const setOf = (to: PortCtl): PortSet => now().sets[to] ?? { coarse: null, feed: null, milli: null };
+
+// ───────────────────────── 말 ─────────────────────────
+
+const AS_WRITTEN = '적힌 그대로';
+const SMALL = '최소 입력 단위(0.001 mm · 0.0001 inch)';
+/** 묻는 말과 [거짓, 참]의 답 */
+const ASK: Record<PortAsk, [string, string, string]> = {
+  coarse: ['소수점 없는 좌표(X100)', AS_WRITTEN, SMALL],
+  feed: ['소수점 없는 이송(F100)', AS_WRITTEN, SMALL],
+  milli: ['G4 P의 단위', '초', '1/1000초'],
+};
+const KIND: Record<PortRow['kind'], string> = { other: '받지만 다르게 읽음', none: '받지 않음', maybe: '모름' };
+const nameOf = (k: PortCtl): string => NC_DIALECT_NAMES[k];
+
+/** 기계의 설정에 달린 코드 */
+const BY: Partial<Record<string, PortAsk>> = { X100: 'coarse', F100: 'feed', 'G4 P1000': 'milli', 'G4 P1.': 'milli' };
+/** 칸 하나: 「Haas: 되풀이 횟수」, 근거. open = 물었는데 아직 고르지 않은 설정에 달림 */
+function cellOf(k: string, c: Cell, open = false): HTMLElement {
+  const r = readCell(c);
+  const says = !r ? [h('span', {}, open ? '위에서 받는 기계의 설정을 고르면 정해짐' : '앱이 뜻을 모름')] : r.mean ? [h('span', {}, r.mean)] : [h('span', {}, '없는 코드'), ...(r.instead ? [' · ', h('span', {}, '대신'), ' ', h('span', { translate: 'no' }, r.instead)] : [])];
+  return h('p', { class: 'port-cell' }, h('b', {}, k), ': ', ...says, ...(r ? [' ', h('span', { class: 'ce-note' }, r.proof)] : []));
+}
+const codeOf = (r: PortRow): HTMLElement => (r.code === '?' ? h('span', {}, '앱이 읽지 못한 글') : h('span', { translate: 'no' }, r.code));
+const countOf = (r: PortResult, ...kinds: PortRow['kind'][]): number => new Set(r.rows.filter((x) => kinds.includes(x.kind)).flatMap((x) => x.lines)).size;
+
+/** 길이 달라지는 자리 하나 */
+interface Shift {
+  /** 같은 줄의 끝점이 가장 멀리 벌어진 거리(문서의 단위. 짝이 없으면 0) */
+  far: number;
+  /** 그 자리의 줄에 있는, 뜻이 달라지는 코드들 */
+  codes: string[];
+}
+
+class PortView extends CompareView {
+  protected override extra: NcOpenOptions = { turns: true };
+  protected override readonly solid = false;
+  protected override readonly heading = '두 컨트롤러로 읽은 길';
+  protected override readonly groups = ['지금 컨트롤러의 길', '받는 컨트롤러의 길'] as const;
+  private port: PortResult | null = null;
+  private turn = 0;
+  /** 줄마다 뜻이 달라지는 코드들과, 그 줄들(오름차순) */
+  private marks: Map<number, string[]> = new Map();
+  private marked: Int32Array = new Int32Array(0);
+
+  constructor(p: InfoPanel, d: NcDoc) {
+    super(p, d, [{ name: d.name, arrayBuffer: async () => new ArrayBuffer(0) } satisfies SetFile]);
+  }
+
+  private get from(): PortCtl {
+    return portFrom(this.d.nc!.dialect)!;
+  }
+  private get to(): PortCtl {
+    const { to } = now();
+    return to !== this.from ? to : PORT_CTLS.find((k) => k !== this.from)!;
+  }
+
+  /** 지금 글(줄을 고쳤으면 고친 글)을 받는 컨트롤러로 */
+  protected override pack(): ReturnType<CompareView['pack']> {
+    const { d } = this;
+    const { bytes } = d.nc!.source;
+    const files = (splitNcJob(d.name, bytes) ?? [{ name: d.name, bytes }]).map((f) => ({ name: f.name, bytes: f.bytes.slice().buffer as ArrayBuffer }));
+    return files.length > 1 && !d.job?.chain ? { files, jobMain: d.name } : { files };
+  }
+  protected override ownOptions(o: NcOpenOptions): NcOpenOptions {
+    return { ...o, dialect: this.d.nc!.dialect, integerUnits: !!this.d.ncOptions.integerUnits };
+  }
+
+  override async start(): Promise<void> {
+    const turn = ++this.turn;
+    const { d, p, to } = this;
+    this.drop();
+    this.port = null;
+    const nc = d.nc;
+    const show = (): void => void (d.panelTab === 'cmp' && p.render());
+    // 다시 읽은 문서가 선반이나 대화식이면 볼 표가 없다
+    if (!nc || nc.kind !== 'gcode' || nc.lathe || !portFrom(nc.dialect)) return show();
+    const set = setOf(to);
+    this.extra = { turns: true, dialect: to, lathe: false, integerUnits: (to === 'fanuc' || to === 'haas') && set.coarse === true };
+    const text = (i: number): string => {
+      const s = sourceLine(nc.source, i);
+      // 함께 연 파일을 이은 표지 줄은 프로그램의 글이 아니다
+      return MARKS.some((m) => s.includes(m)) ? '' : s;
+    };
+    const got = await sliced(portCheck(nc.source.lineCount, text, this.from, to, set, !!d.ncOptions.integerUnits), () => this.turn === turn && d.compare === this && p.doc === d);
+    if (!got) return;
+    this.port = got;
+    this.marks = new Map();
+    for (const r of got.rows) for (const l of r.lines) this.marks.set(l, [...(this.marks.get(l) ?? []), r.code]);
+    this.marked = Int32Array.from(this.marks.keys()).sort();
+    show();
+    await super.start();
+  }
+
+  protected override pairRows(): HTMLElement[] {
+    return [];
+  }
+  protected override another(): null {
+    return null;
+  }
+  /** 점검을 끄는 버튼은 맨 위에 하나 */
+  protected override closer(): null {
+    return null;
+  }
+  protected override gaps(): HTMLElement[] {
+    return [];
+  }
+  protected override more(): void {}
+  protected override counts(): (HTMLElement | null)[] {
+    // 해석기는 받는 컨트롤러에 없는 코드도 그려 준다
+    return [...super.counts(), this.port?.rows.some((r) => r.kind === 'none') ? h('p', { class: 'hint' }, '받지 않는 코드가 있으면 기계는 그 줄에서 멈춥니다. 여기의 길은 앱이 그런 코드까지 읽어 그린 것입니다.') : null];
+  }
+  protected override summary(): Mixed {
+    return [this.count ? `이동이 달라지는 곳 ${fmtInt(this.count)}곳` : '공구가 지나는 길이 같습니다.'];
+  }
+
+  private shiftOf(k: number): Shift {
+    const c = this.result!;
+    const nc = [this.d.nc!, this.other!] as const;
+    /** 줄마다 그 자리에서 마지막 이동의 끝점(mm) */
+    const ends = ([0, 1] as const).map((side) => {
+      const out = new Map<number, number[]>();
+      const s = side ? c.b : c.a;
+      const { points, line } = nc[side].moves;
+      const f = nc[side].units === 'inch' ? 25.4 : 1;
+      for (const i of this.steps(k, side)) for (let m = s.first[i]!; m <= s.last[i]!; m++) out.set(line[m]!, [3, 4, 5].map((v) => points[m * 3 + v]! * f));
+      return out;
+    });
+    let far = 0;
+    const codes = new Set<string>();
+    for (const side of ends) for (const l of side.keys()) for (const x of this.marks.get(l) ?? []) codes.add(x);
+    for (const [l, a] of ends[0]!) {
+      const b = ends[1]!.get(l);
+      if (b) far = Math.max(far, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!));
+    }
+    return { far: far / (nc[0].units === 'inch' ? 25.4 : 1), codes: [...codes] };
+  }
+  /** 자리에 뜻이 달라지는 코드가 없으면, 그 앞에서 가장 가까운 그런 줄과 코드 */
+  private beforeOf(k: number): Mixed[] {
+    const first = this.sourceRows(k, 0)[0] ?? this.sourceRows(k, 1)[0] ?? 0;
+    let [lo, hi] = [0, this.marked.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.marked[mid]! < first) lo = mid + 1;
+      else hi = mid;
+    }
+    const near = this.marked[lo - 1];
+    return near === undefined ? [] : [['앞 줄에서 이어진 것일 수 있음'], lineLabel(this.d, near), [this.marks.get(near)!.join(' · ')]];
+  }
+  private farText({ far }: Shift): string[] {
+    const inch = this.d.nc!.units === 'inch';
+    return far > 1e-4 ? [`끝점이 ${fmtNum(far, inch ? 4 : 3)} ${unitLabel(this.d.scene.units)} 벌어짐`] : [];
+  }
+  override placeText(k: number): Mixed {
+    const s = this.shiftOf(k);
+    return joinMixed([super.placeText(k), ...this.farText(s).map((t): Mixed => [t]), ...(s.codes.length ? [[s.codes.join(' · ')]] : this.beforeOf(k))]);
+  }
+
+  override render(body: HTMLElement): void {
+    const { d, p, port } = this;
+    if (!d.nc || d.nc.kind !== 'gcode' || d.nc.lathe || !portFrom(d.nc.dialect)) {
+      const off = h('button', { class: 'btn small', type: 'button' }, '점검 끄기');
+      off.addEventListener('click', () => this.stop());
+      body.append(group('다른 컨트롤러로 옮기기 전 점검', h('p', { class: 'hint' }, '이 점검은 밀링 G-code만 봅니다. 선반과 대화식은 보지 않습니다.'), h('div', { class: 'share-actions' }, off)));
+      return;
+    }
+    const { from, to } = this;
+    const pick = h('select', { class: 'select' }, ...PORT_CTLS.filter((k) => k !== from).map((k) => h('option', { value: k, translate: 'no' }, nameOf(k))));
+    pick.value = to;
+    const again = (): void => {
+      void this.start();
+      p.render();
+    };
+    pick.addEventListener('change', () => {
+      put({ ...now(), to: pick.value as PortCtl });
+      again();
+    });
+    const ask = (k: PortAsk): HTMLElement => {
+      const [label, no, yes] = ASK[k];
+      const s = h('select', { class: 'select' }, h('option', { value: '' }, '모름'), h('option', { value: '0' }, no), h('option', { value: '1' }, yes));
+      const v = setOf(to)[k];
+      s.value = v === null ? '' : v ? '1' : '0';
+      s.addEventListener('change', () => {
+        put({ ...now(), to, sets: { ...now().sets, [to]: { ...setOf(to), [k]: s.value ? s.value === '1' : null } } });
+        again();
+      });
+      return h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), s);
+    };
+    const asks = port?.asks ?? [];
+    const off = h('button', { class: 'btn small', type: 'button' }, '점검 끄기');
+    off.addEventListener('click', () => this.stop());
+    const save = h('button', { class: 'btn small', type: 'button' }, SAVE);
+    save.addEventListener('click', () => docLate().withExport(SAVE, (m) => m.savePort(d, this.tables())));
+    const state = h('p', { class: 'reach-state', role: 'status' });
+    putLive(state, ...(port ? this.verdict(port) : ['줄을 훑는 중입니다.']));
+    const mine = (from === 'fanuc' || from === 'haas') && (port?.asks.includes('coarse') || port?.rows.some((r) => r.code === 'X100'));
+    body.append(
+      group(
+        '다른 컨트롤러로 옮기기 전 점검',
+        row('지금 컨트롤러', d.nc.dialect === 'iso' ? '일반 ISO(Fanuc으로 봄)' : nameOf(from)),
+        h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, '받는 컨트롤러'), pick),
+        ...(asks.length ? [h('h4', {}, '받는 기계의 설정'), ...asks.map(ask), h('p', { class: 'hint' }, '기계마다 다른 설정입니다. 고른 것은 이 브라우저에 기억합니다.')] : []),
+        ...(mine ? [h('p', { class: 'hint' }, d.ncOptions.integerUnits ? '연 문서는 소수점 없는 좌표를 최소 입력 단위로 읽었습니다.' : '연 문서는 소수점 없는 좌표를 적힌 그대로 읽었습니다.')] : []),
+        state,
+        h('div', { class: 'share-actions' }, port?.rows.length ? save : null, off),
+      ),
+    );
+    if (!port) return;
+    if (port.rows.length) body.append(group('뜻이 달라지는 코드', ...port.rows.flatMap((r, i) => this.rowOf(r, i))));
+    if (this.count >= 0 || this.busy !== null || this.error !== null) super.render(body);
+    body.append(group('견주지 않은 것', ...this.unseen(port).map((t) => h('p', { class: 'hint' }, t))));
+  }
+
+  private verdict(r: PortResult): Node[] {
+    const [sure, soft] = [countOf(r, 'other', 'none'), countOf(r, 'maybe')];
+    const path = this.count > 0;
+    if (!sure && !soft) return [h('b', {}, path ? '뜻이 달라지는 코드는 찾지 못했지만 이동이 달라집니다.' : this.count < 0 ? '뜻이 달라지는 코드를 찾지 못했습니다.' : '달라지는 줄을 찾지 못했습니다.')];
+    return [h('b', {}, `달라지는 줄 ${fmtInt(sure)}개`), ...(soft ? [document.createTextNode(' · '), h('span', {}, `모르는 줄 ${fmtInt(soft)}개`)] : [])];
+  }
+
+  private rowOf(r: PortRow, i: number): (Node | null)[] {
+    const { d, p, from, to } = this;
+    const item = (k: number): HTMLElement => {
+      const l = r.lines[k]!;
+      const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, l), 'ln'), fileSpan(sourceLine(d.nc!.source, l).trim(), 'msg'));
+      b.addEventListener('click', () => p.gotoWarning({ text: `port ${i}`, line: l, lines: [l] }));
+      return h('li', {}, b);
+    };
+    return [
+      h('h4', { class: 'port-head' }, codeOf(r), ' ', h('span', { class: `port-kind ${r.kind}` }, KIND[r.kind]), ' ', h('span', { class: 'ce-note' }, `${fmtInt(r.lines.length)}줄`)),
+      cellOf(nameOf(from), r.from),
+      cellOf(nameOf(to), r.to, !!this.port?.asks.some((k) => BY[r.code] === k && setOf(to)[k] === null)),
+      ...docLate().moreList(d, `port-${i}`, h('ul', { class: 'warn-list' }), r.lines.length, FEW, item),
+    ];
+  }
+
+  private unseen(r: PortResult): string[] {
+    return [
+      ...(r.unitless ? ['단위 코드(G20 · G21 등)가 없습니다. 받는 기계는 켤 때 정해진 단위로 읽습니다.'] : []),
+      ...(r.peck ? ['쪼기(G73 · G83)에서 물러나는 거리는 기계의 설정입니다.'] : []),
+      ...(r.rotary ? ['회전축이 도는 쪽과 360도를 넘는 각을 읽는 법은 기계마다 다릅니다.'] : []),
+      '공구 길이와 반경의 보정 값, 작업 원점의 값, 기계 제작사의 매크로와 M 코드, 급속이 꺾이는 길, 전원을 켰을 때의 상태(G17 · G90 · G94)는 견주지 않았습니다.',
+      '근거가 「글로 확인하지 않음」인 뜻은 기계의 설명서에서 다시 확인하십시오. 옮긴 뒤 처음 돌릴 때는 공운전으로 확인하십시오.',
+      'Heidenhain은 고를 수 없습니다. 대화식은 G-code를 읽지 않고, DIN/ISO는 이 앱이 읽지 않아 모릅니다.',
+      '바꾼 파일은 만들지 않습니다. 코드 탭에서 줄을 고치면 고친 글로 다시 견줍니다.',
+    ];
+  }
+
+  /** CSV의 두 표: 줄과 코드마다, 이동이 달라지는 자리마다 */
+  private tables(): LoadCell[][][] {
+    const { d, from, to } = this;
+    const says = (c: Cell): LoadCell[] => {
+      const r = readCell(c);
+      return !r ? ['앱이 뜻을 모름', '', ''] : [r.mean || '없는 코드', r.instead ? { file: r.instead } : '', r.proof];
+    };
+    const cells = this.port!.rows.flatMap((r) => r.lines.map((l): [number, LoadCell[]] => [l, [{ line: l }, r.code === '?' ? '앱이 읽지 못한 글' : { file: r.code }, KIND[r.kind], ...says(r.from), ...says(r.to), { file: sourceLine(d.nc!.source, l).trim() }]]));
+    cells.sort((a, b) => a[0] - b[0]);
+    const u = unitLabel(d.scene.units);
+    const inch = d.nc!.units === 'inch';
+    const moved = Array.from({ length: Math.max(0, this.count) }, (_, k): LoadCell[] => {
+      const s = this.shiftOf(k);
+      const l = [...this.sourceRows(k, 0), ...this.sourceRows(k, 1)][0];
+      return [l === undefined ? '' : { line: l }, s.far > 1e-4 ? [s.far, inch ? 4 : 3] : '', { file: s.codes.join(' ') }];
+    });
+    const [a, b] = [{ file: nameOf(from) }, { file: nameOf(to) }];
+    return [
+      [['줄', '코드', '갈래', '지금 컨트롤러', '대신', '근거', '받는 컨트롤러', '대신', '근거', '글'], ['', '', '', a, '', '', b, '', '', ''], ...cells.map(([, c]) => c)],
+      ...(moved.length ? [[['이동이 달라지는 줄', `끝점의 거리(${u})`, '코드'], ...moved] as LoadCell[][]] : []),
+      [['견주지 않은 것'], ...this.unseen(this.port!).map((t): LoadCell[] => [t])],
+    ];
+  }
+}
+
+export const startPort = (p: InfoPanel, d: NcDoc): void => begin(p, d, () => new PortView(p, d));

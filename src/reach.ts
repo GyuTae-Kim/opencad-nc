@@ -12,6 +12,7 @@
  *
  * 619차: 반경 보정(G41 · G42)을 켠 이동은 적힌 길이 아니라 옮긴 길(comp.ts)로 본다. 둘째 읽기의 자리가 기계 좌표이므로 옮긴 길도 기계 좌표로 나온다.
  * 반지름(선반은 노즈가 향한 쪽까지)을 모르면 적힌 자리로 보고, 그 자리가 정한 답에는 더 갈 수 있다는 표시(loose)를 남긴다.
+ * 620차: 프로그램이 값을 적지 않은 보정 번호는 해석기가 묻는다(radius). 넣었으면 공구 주석의 지름보다 먼저 쓴다: 공구 중심의 길로 낸 프로그램이면 기계의 값은 0이나 마모 값뿐이다.
  *
  * 일의 양: 해석 두 번 + 이동마다 축 셋(보정을 켠 프로그램이면 옮긴 길의 조각 수를 더함).
  */
@@ -30,6 +31,8 @@ export interface ReachSetup {
   lengths: Record<string, Num[]>;
   /** G28 기준점의 기계 좌표 */
   home: Num[];
+  /** 620차: 「D1」(보정 번호) · 「T1」(공구 — LinuxCNC · Heidenhain) · 「T1 D1」(Sinumerik) → 기계에 넣은 반경 보정 값(반지름). 길이처럼 Z 칸에 */
+  radii?: Record<string, Num[]>;
 }
 
 /** 원점 하나와 길이 하나를 함께 쓴 자리들의 프로그램 쪽 값(기계 좌표에서 원점과 길이를 뺀 것)의 범위 */
@@ -85,6 +88,8 @@ export interface ReachResult {
   mixed: boolean[];
   /** 619차: 옮긴 길로 본 보정의 반지름(문서의 단위)과 그것을 얻은 데(처음 쓴 차례로 하나씩) */
   comp: { radius: number; source: string }[];
+  /** 620차: 프로그램이 값을 적지 않아 기계의 값을 물은 반경 보정의 이름(처음 쓴 차례) */
+  radii: string[];
   /** 619차: 얼마나 옮기는지 몰라 적힌 자리로 본 보정 이동의 수와 첫 줄 */
   loose: number;
   looseLine: number;
@@ -138,7 +143,7 @@ export class ReachPass {
 
   constructor(
     private readonly setup: ReachSetup,
-    private readonly names: { origins: string[]; lengths: string[] },
+    private readonly names: { origins: string[]; lengths: string[]; radii: string[] },
     /** 축마다 [몇째 자리부터, 표]가 바뀔 때마다. 둘째 번이면 읽는다 */
     private readonly refs: [number, number][][],
     /** 자리가 있던 블록마다 자리의 수 */
@@ -167,6 +172,12 @@ export class ReachPass {
   length(name: string, a: number): number {
     const id = this.own(this.names.lengths, name);
     return this.coded ? -tag(id) * ROOM * UNIT : this.value(this.setup.lengths[name]?.[a], a);
+  }
+  /** 620차: 기계에 넣은 반경 보정 값(넣지 않았으면 undefined) */
+  radius(name: string): number | undefined {
+    this.own(this.names.radii, name);
+    const v = this.setup.radii?.[name]?.[2];
+    return known(v) ? v * this.k : undefined;
   }
   get lost(): number {
     return this.coded ? LOST : 0;
@@ -292,7 +303,7 @@ function shiftComp(p: NcProgram, log: Parameters<Take>[], out: ReachResult): voi
 
 /** read = 해석기에 이 옵션을 주고 프로그램을 한 번 읽는다 */
 export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => NcProgram | null): ReachResult {
-  const names = { origins: [] as string[], lengths: [] as string[] };
+  const names = { origins: [] as string[], lengths: [] as string[], radii: [] as string[] };
   const refs: [number, number][][] = [[], [], []];
   const counts: number[] = [];
   const first = new ReachPass(setup, names, refs, counts, true);
