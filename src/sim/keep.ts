@@ -13,6 +13,8 @@
  * 답은 처음부터 셈한 것과 비트까지 같다. 간직한 것은 이동 · 날 · 격자 · 허용치가 비트까지 같을 때만 쓰고(own · find), 마디와 점의 높이는 저마다 그 자리를 지나간 날의 가장 낮은 것이라 어떤 차례로 깎든, 다른 점과 함께 재든 따로 재든 같다.
  * 급속이 깎은 깊이만은 차례에 달려 있어 그 쪽의 물림이 모두 같을 때만 센 것을 쓴다.
  *
+ * 606차: 놓는 자리를 고치면 네 배 굵은 칸으로 먼저 견줘 어림을 보인다(shape-protocol.ts). 그 셈도 제 것(rough)을 같은 꼴로 간직한다.
+ *
  * 기억: room 바이트까지. 넘으면 오래된 것부터 버리고, 지금 것만으로도 넘으면 모두 버린다(kept가 거짓 — 부르는 쪽이 워커를 끝낸다). 쪽마다 MANY까지 두므로 고친 값을 되돌리면 바로 나온다.
  */
 import type { SimMoves } from './engine';
@@ -91,6 +93,8 @@ export class Keep {
   private goal: { stl: Stl; of: Goal } | null = null;
   /** 읽은 파일의 바이트(삼각형은 그 바이트에서 바로 읽는다) */
   file = 0;
+  /** 606차: 성긴 칸으로 먼저 견주는 셈이 간직한 것. 옮긴 목표 모양은 나눠 쓰고, room은 둘을 더한 것의 한도다 */
+  rough: Keep | null = null;
 
   constructor(public room: number) {}
 
@@ -113,8 +117,9 @@ export class Keep {
 
   /** 격자의 좌표로 옮긴 목표 모양(같은 자리면 간직한 것) */
   goalOf(stl: Stl, m: Float64Array): Goal {
-    if (this.goal?.stl !== stl || !same(this.goal.of.m, m)) this.goal = { stl, of: kept({ stl, m }) };
-    return this.goal.of;
+    const fits = (g: Keep['goal']): g is NonNullable<Keep['goal']> => g?.stl === stl && same(g.of.m, m);
+    if (!fits(this.goal)) this.goal = fits(this.rough?.goal ?? null) ? this.rough!.goal : { stl, of: kept({ stl, m }) };
+    return this.goal!.of;
   }
 
   /** 그쪽에서 이 물림들을 이 격자에서 깎은 것. 바닥만 올랐고 급속이 소재를 지나지 않았으면 새 바닥까지 올려서 준다 */
@@ -149,7 +154,7 @@ export class Keep {
 
   private get bytes(): number {
     const all = new Set<ArrayBufferLike>();
-    for (const v of [this.cuts, this.wholes, this.goal?.of.all?.t]) buffersOf(v, all);
+    for (const k of [this, this.rough]) if (k) for (const v of [k.cuts, k.wholes, k.goal?.of.all?.t]) buffersOf(v, all);
     return [...all].reduce((n, b) => n + b.byteLength, this.file);
   }
   /** 견주기가 끝났다: 자리를 넘는 것을 버린다. 거짓이면 지금 것도 담지 못해 모두 버렸다 */

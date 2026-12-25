@@ -418,7 +418,8 @@ export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, seat: Le
   const { ready, more: seats } = seatAll(d, first, turns, on, { ...look, more: more.map((s) => boxFrom(look, on.pose, placeOf(turns, s, { nc: d.nc!, ...on }).pose)) }, o);
   if (!('input' in ready)) return null;
   const of = ready.setups?.map((x) => x.of) ?? [0, 1];
-  const { input } = ready;
+  // 606차: 어느 자리가 맞는지 부피를 견줄 뿐이라(화면에 보이는 답이 아니다) 점을 덜 놓고 그림을 만들지 않는다
+  const input: ShapeInput = { ...ready.input, few: true, skip: 'mesh' };
   const sides = input.sides.filter((_, k) => of[k]);
   const through = more.some((s, k) => (s.doc!.nc!.cutBounds?.min[2] ?? -Infinity) <= (seats?.[k]?.box.min[2] ?? Infinity));
   return { input: { ...input, sides }, whole: input, through, turns, first, on, seat: more.map((s) => (s.like === undefined ? [s.pose.up, s.pose.turn, ...s.shift.map((v) => Math.round(v * 1e3))].join() : turns.indexOf(s.like))).join(' ') };

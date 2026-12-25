@@ -161,9 +161,10 @@ export function* compareSides(ask: ShapeInput, stl: Stl, keep?: Keep): Generator
   const out = [];
   for (const a of axes) out.push(yield* part(a, judge(pairs.get(a)!, x)));
   const [top, under] = out[out.length - 1]!.grids as [HeightGrid, HeightGrid];
-  const hidden = input.goal!.whole ? yield* x.unseen() : undefined;
+  const bare = ask.skip === 'mesh';
+  const hidden = input.goal!.whole && !bare ? yield* x.unseen() : undefined;
   const spots = new Map<ShapePlace, number[][]>();
-  for (const [i, a] of axes.entries()) if (out[i]!.spots.length) yield* facesOf(pairs.get(a)!, out[i]!.spots, spots);
+  for (const [i, a] of axes.entries()) if (out[i]!.spots.length && !bare) yield* facesOf(pairs.get(a)!, out[i]!.spots, spots);
   const all = out.map((o) => o.result);
   const sum = (f: (r: ShapeResult) => number): number => all.reduce((n, r) => n + f(r), 0);
   const film = all.flatMap((r) => r.film ?? []).sort((p, q) => q.thick - p.thick)[0];
@@ -174,7 +175,7 @@ export function* compareSides(ask: ShapeInput, stl: Stl, keep?: Keep): Generator
   return {
     grid: top,
     under,
-    mesh: carvedMesh(pairs, gridOrigin(top)),
+    ...(bare ? {} : { mesh: carvedMesh(pairs, gridOrigin(top)) }),
     ...(spots.size ? { paint: paintOf(pairs.get(2)!.views[0].goal, gridOrigin(top), places, spots) } : {}),
     result: { places, more: sum((r) => r.more), less: sum((r) => r.less), identical: false, rapid, nodes: sum((r) => r.nodes), probes: sum((r) => r.probes), rest, ...(held ? { held } : {}), ...(film ? { film } : {}), ...(hidden ? { hidden } : {}) },
   };

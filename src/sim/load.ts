@@ -16,10 +16,11 @@
  *
  * 일의 양: 바뀐 덩어리(8×8 마디)마다 덧셈 64번과 고른 마디 여덟의 절입 셈(여러 토막에 걸친 긴 선분만 마디마다 토막 찾기) + 토막 수(깎는 길이 ÷ 토막)에 비례. 이동 수의 제곱으로 느는 고리는 없다.
  */
-import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
+import { BREAK_ROW, BREAK_WCS, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { SimMoves } from './engine';
 import { toFacePoint } from './face';
 import { BLOCK, type HeightGrid, type NodeTrace } from './grid';
+import { kindsOf, PARTS, Rows, SCRAP, type Kind, type Row } from './kinds';
 import { profileAt, type PreparedTool } from './tool';
 
 /**
@@ -27,8 +28,6 @@ import { profileAt, type PreparedTool } from './tool';
  * 그 공구가 온 폭으로 들어가는 것(2배부터)은 든다
  */
 export const SPOT = 1.8;
-/** 창 하나의 토막 수 */
-const PARTS = 4;
 /** 절입 높이의 갈래(반 옥타브마다 하나) */
 const SLOTS = 32;
 /** 길이 끊긴 자리의 토막 번호 틈(창이 이어지지 않게) */
@@ -37,8 +36,6 @@ const GAP = PARTS + 1;
 const NEAR = 20 * PARTS;
 const REPEAT = 4;
 const RANGE = 1.25;
-/** 큰 값의 이만큼이 안 되면 깎는 시간으로 보지 않는다 */
-const SCRAP = 0.05;
 
 /** 이동 하나에 두는 토막 수의 한도. 이보다 많으면 직선은 소재에 닿는 데만, 그 밖(수십 m를 도는 나선 등)은 부피만 센다 */
 const MANY = 16384;
@@ -50,6 +47,8 @@ export interface LoadInput {
   speed: Float32Array;
   /** 그래프 칸의 경계(이동 + 비율, 칸 수 + 1개 — 재생 막대를 고르게 나눈 것) */
   marks: Float64Array;
+  /** 606차: 회전수나 멈춤으로 가공이 바뀔 수 있는 자리(cutStages) */
+  stages?: Int32Array;
 }
 
 /** 가장 큰 곳 하나 */
@@ -58,14 +57,20 @@ export interface LoadPeak {
   value: number;
 }
 
-/** 공구 하나의 한 갈래(옆으로 깎기 · 곧장 내려가기) */
-export interface LoadSide {
+interface LoadStat {
   volume: number;
   /** 보통 부피율(단위³/분). 이송을 모르면 null */
   usual: number | null;
   peak: LoadPeak | null;
   /** 가장 깊은 절입 */
   depth: LoadPeak | null;
+}
+/** 606차: 공구 하나가 한 가공(황삭 · 다듬기 …). move = 살을 걷어 내기 시작한 이동 */
+export type LoadKind = LoadStat & Kind & { move: number };
+/** 공구 하나의 한 갈래(옆으로 깎기 · 곧장 내려가기) */
+export interface LoadSide extends LoadStat {
+  /** 보통 값이 다른 가공이 둘 이상일 때만, 깎기 시작한 차례로 */
+  kinds?: LoadKind[];
 }
 
 interface LoadTool {
@@ -84,8 +89,10 @@ export interface LoadSpot {
   /** 곧장 내려가는 이동 */
   down: boolean;
   move: number;
-  /** 보통 값의 몇 배 */
+  /** 보통 값(가공이 여럿이면 그 가공의 것)의 몇 배 */
   times: number;
+  /** 가공이 여럿이면 그 가공의 보통 값 */
+  usual?: number;
   rate: number;
   depth: number;
   /** 물린 폭 = 단면 넓이 ÷ 절입(곧장 내려가면 0) */
@@ -104,39 +111,8 @@ export interface SimLoad {
   volume: number;
   /** 부피율을 평균한 길이가 지름이 아니라 칸 여덟인 공구가 있음 */
   coarse: boolean;
-}
-
-/** 자라는 표: 창마다 한 줄 */
-class Rows {
-  n = 0;
-  gid = new Int32Array(64);
-  move = new Int32Array(64);
-  along = new Float32Array(64);
-  rate = new Float32Array(64);
-  err = new Float32Array(64);
-  area = new Float32Array(64);
-  depth = new Float32Array(64);
-  sec = new Float32Array(64);
-  volume = 0;
-
-  add(gid: number, move: number, along: number, rate: number, err: number, area: number, depth: number, sec: number): void {
-    const i = this.n++;
-    if (i === this.gid.length) {
-      const wide = <T extends Int32Array | Float32Array>(a: T, b: T): T => (b.set(a as never), b);
-      const n = i * 2;
-      this.gid = wide(this.gid, new Int32Array(n));
-      this.move = wide(this.move, new Int32Array(n));
-      for (const k of ['along', 'rate', 'err', 'area', 'depth', 'sec'] as const) this[k] = wide(this[k], new Float32Array(n));
-    }
-    this.gid[i] = gid;
-    this.move[i] = move;
-    this.along[i] = along;
-    this.rate[i] = rate;
-    this.err[i] = err;
-    this.area[i] = area;
-    this.depth[i] = depth;
-    this.sec[i] = sec;
-  }
+  /** 606차: 보통보다 많이 깎지만 SPOT배가 넘는지는 칸이 커서 알 수 없어 spots에 넣지 않은 곳의 수 */
+  unsure: number;
 }
 
 interface Entry {
@@ -160,6 +136,10 @@ interface Part {
   depth: number;
   move: number;
   along: number;
+  /** 토막이 끝난 자리의 이송 · 가공 번호 · 공구 끝 높이 */
+  feed: number;
+  stage: number;
+  z: number;
 }
 
 export class CutLoad implements NodeTrace {
@@ -198,6 +178,8 @@ export class CutLoad implements NodeTrace {
   /** 열린 토막의 번호(길 안에서) */
   private part = 0;
   private last: Part[] = [];
+  /** 칸이 커서 말하지 않은 곳(result) */
+  private unsure = 0;
   /** 가장 큰 몫을 준 이동의 부피 */
   private best = 0;
   /** 열린 토막(곧장 내려가면 길 전체)의 높이 갈래 */
@@ -209,6 +191,14 @@ export class CutLoad implements NodeTrace {
   private axis = -1;
   private axisTop = 0;
   private axisOff = 0;
+  /** 급속이나 공구 교환마다 오르는 번호, 지금 가공 번호와 다음에 볼 자리(stages), 아직 줄에 적지 않은 부피 */
+  private run = 0;
+  private stage = 0;
+  private stageAt = 0;
+  private due = 0;
+  /** 하고 있는 이동의 처음과 끝에서 공구 끝의 높이(공구 축으로) */
+  private z0 = 0;
+  private z1 = 0;
 
   // ── 하고 있는 이동(다 하기 전에 되감으면 버린다) ──
   private going = -1;
@@ -255,7 +245,7 @@ export class CutLoad implements NodeTrace {
   }
 
   private blank(): Part {
-    return { vol: 0, min: 0, len: 0, raw: 0, depth: 0, move: -1, along: 0 };
+    return { vol: 0, min: 0, len: 0, raw: 0, depth: 0, move: -1, along: 0, feed: 0, stage: 0, z: 0 };
   }
 
   /** 이동 i(= known)를 깎기 바로 앞에. 나눠 깎던 이동이면 앞서 적은 것에 이어 적는다 */
@@ -280,6 +270,9 @@ export class CutLoad implements NodeTrace {
     }
     this.length = lengthOf(m, i);
     const tool = m.tool[i]!;
+    const { stages } = this.input;
+    for (; stages && this.stageAt < stages.length && stages[this.stageAt]! <= i; this.stageAt += 2) this.stage = stages[this.stageAt + 1]!;
+    if (how === 2 || tool !== this.entry?.tool) this.run++;
     const at = how === this.how && tool === this.entry?.tool ? this.s : 0;
     const wide = (at + this.length) / this.entryOf(tool).part - Math.floor(at / this.entryOf(tool).part);
     if (how < 2 && !(wide < (arc ? MANY : 1e9))) how = 3;
@@ -344,6 +337,8 @@ export class CutLoad implements NodeTrace {
     this.every = false;
     this.slot = 0;
     if (this.how > 1) return;
+    if (!this.off) this.z0 = az;
+    this.z1 = bz;
     this.ax = ax;
     this.ay = ay;
     this.az = az;
@@ -701,6 +696,9 @@ export class CutLoad implements NodeTrace {
       const o = this.open;
       o.len += len;
       o.min += v > 0 ? len / v : len > 0 ? NaN : 0;
+      o.feed = v;
+      o.stage = this.stage;
+      o.z = this.z0 + ((this.z1 - this.z0) * (hi - this.s)) / Math.max(1e-12, this.length);
       if (b >= 0 && b < this.count) this.take(b, i, (lo + hi) / 2 - this.s, rows, v > 0);
       if (q < this.tail) this.shut();
     }
@@ -776,9 +774,10 @@ export class CutLoad implements NodeTrace {
     const g = this.gid + this.part++;
     this.best = 0;
     this.open = this.blank();
+    this.due += o.vol;
     if (this.how === 1) {
       // 곧장 내려가면 토막 하나가 창이다(온 바닥이 함께 내려가 칸의 몫이 튀지 않는다). 깊이는 길이 끝난 뒤에 채운다
-      if (o.vol > 0 && o.min > 0) e.rows[1].add(g, o.move, o.along, o.vol / o.min, (this.cell * e.t.r * o.len) / o.min, o.vol / o.len, 0, o.min);
+      if (o.vol > 0 && o.min > 0) this.row(1, o, { gid: g, move: o.move, along: o.along, rate: o.vol / o.min, err: (this.cell * e.t.r * o.len) / o.min, area: o.vol / o.len, depth: 0, sec: o.min });
       return;
     }
     if (this.bits) {
@@ -819,7 +818,13 @@ export class CutLoad implements NodeTrace {
       len = win;
     }
     const known = min > 0;
-    this.entry!.rows[0].add(g, most.move, most.along, known ? vol / min : 0, known ? (this.cell * raw * len) / min : 0, vol / len, depth, known ? this.last[this.last.length - 1]!.min : 0);
+    const end = this.last[this.last.length - 1]!;
+    this.row(0, end, { gid: g, move: most.move, along: most.along, rate: known ? vol / min : 0, err: known ? (this.cell * raw * len) / min : 0, area: vol / len, depth, sec: known ? end.min : 0 });
+  }
+
+  private row(how: 0 | 1, { feed, stage, z }: Part, r: Omit<Row, 'feed' | 'stage' | 'z' | 'run' | 'vol'>): void {
+    this.entry!.rows[how].add({ ...r, feed, stage, z, run: this.run, vol: this.due });
+    this.due = 0;
   }
 
   /** 길을 끝낸다 */
@@ -836,6 +841,7 @@ export class CutLoad implements NodeTrace {
     this.last = [];
     this.open = this.blank();
     this.best = 0;
+    this.due = 0;
     this.s = 0;
     this.gid += this.part + GAP;
     this.part = 0;
@@ -851,6 +857,7 @@ export class CutLoad implements NodeTrace {
     const graph = new Float32Array(Math.max(0, this.input.marks.length - 1));
     let volume = 0;
     let coarse = false;
+    this.unsure = 0;
     for (const e of this.entries.values()) {
       const [side, down] = e.rows;
       const all = side.volume + down.volume + e.rapid;
@@ -861,16 +868,43 @@ export class CutLoad implements NodeTrace {
       for (const r of e.rows) this.draw(r, graph);
     }
     spots.sort((a, b) => b[0]!.times - a[0]!.times || a[0]!.move - b[0]!.move);
-    return { tools, spots, graph, volume, coarse };
+    return { tools, spots, graph, volume, coarse, unsure: this.unsure };
   }
 
   private sideOf(e: Entry, how: 0 | 1, spots: LoadSpot[][]): LoadSide | null {
     const r = e.rows[how];
     if (!(r.volume > 0)) return null;
+    const all = this.statOf(r, r.volume, () => true);
+    const split = kindsOf(r, how === 1, e.part);
+    if (!split) {
+      this.findSpots(e, how, all, () => true, spots);
+      return all;
+    }
+    const { of, kinds } = split;
+    // 이송을 몰라 줄에 적히지 않은 부피는 어느 가공의 것도 아니다
+    const vol = kinds.map(() => 0);
+    const from = kinds.map(() => -1);
+    for (let i = 0; i < r.n; i++) {
+      vol[of[i]!]! += r.vol[i]!;
+      if (from[of[i]!]! < 0) from[of[i]!] = r.move[i]!;
+    }
+    return {
+      ...all,
+      kinds: kinds.map((kind, k) => {
+        const on = (i: number): boolean => of[i] === k;
+        const stat = this.statOf(r, vol[k]!, on);
+        this.findSpots(e, how, stat, on, spots, true);
+        return { ...kind, ...stat, move: from[k]! };
+      }),
+    };
+  }
+
+  private statOf(r: Rows, volume: number, on: (i: number) => boolean): LoadStat {
     let peak: LoadPeak | null = null;
     let depth: LoadPeak | null = null;
     let sure = 0;
     for (let i = 0; i < r.n; i++) {
+      if (!on(i)) continue;
       if (r.depth[i]! > (depth?.value ?? 0)) depth = { move: r.move[i]!, value: r.depth[i]! };
       // 칸의 어림을 뺀 것이 가장 큰 곳(모두 칸보다 얇으면 잰 값이 큰 곳)
       const low = r.rate[i]! - r.err[i]!;
@@ -879,42 +913,55 @@ export class CutLoad implements NodeTrace {
         sure = Math.max(0, low);
       }
     }
-    // 되돌아가며 거의 깎지 않는 때(실오라기)는 「깎는 시간」에 넣지 않는다. 잠깐 큰 값에 끌리지 않게 위에서 1할째 값에 견준다
-    const least = SCRAP * (part(r, (i) => r.rate[i]!, 0.9, 0) ?? 0);
-    const usual = part(r, (i) => r.rate[i]!, 0.5, least);
-    if (usual) {
-      const line = SPOT * part(r, (i) => r.rate[i]! + r.err[i]!, 0.5, least)!;
-      let top = -1;
-      let to = -Infinity;
-      let row: LoadSpot[] = [];
-      let was = -Infinity;
-      const flush = (): void => {
-        row.sort((a, b) => b.times - a.times || a.move - b.move);
-        if (row.length >= REPEAT) spots.push(row);
-        else for (const s of row) spots.push([s]);
-        row = [];
-      };
-      const close = (): void => {
-        if (top < 0) return;
-        const depth = r.depth[top]!;
-        const move = r.move[top]!;
-        const rate = r.rate[top]!;
-        if (r.gid[top]! - was > NEAR || row.some((s) => s.rate > RANGE * rate || rate > RANGE * s.rate)) flush();
-        was = r.gid[top]!;
-        row.push({ tool: e.tool, down: how === 1, move, times: rate / usual, rate, depth, width: how || !depth ? 0 : r.area[top]! / depth, at: pointOf(this.moves, move, r.along[top]!) });
-        top = -1;
-      };
-      for (let i = 0; i < r.n; i++) {
-        // 문턱을 조금 오르내리는 고른 홈이 여러 곳으로 갈리지 않게, 문턱의 1/RANGE 밑으로 내려가야 끝난 것으로 본다
-        const sure = r.rate[i]! - r.err[i]!;
-        if (r.gid[i]! - to > PARTS || sure < line / RANGE) close();
-        to = r.gid[i]!;
-        if (sure >= line && (top < 0 || r.rate[i]! > r.rate[top]!)) top = i;
-      }
-      close();
-      flush();
+    return { volume, usual: part(r, on, (i) => r.rate[i]!, 0.5, scrapOf(r, on)), peak, depth };
+  }
+
+  /** 그 줄들에서 보통보다 뚜렷이 많이 깎는 곳 */
+  private findSpots(e: Entry, how: 0 | 1, { usual }: LoadStat, on: (i: number) => boolean, spots: LoadSpot[][], split = false): void {
+    if (!usual) return;
+    const r = e.rows[how];
+    const line = SPOT * part(r, on, (i) => r.rate[i]! + r.err[i]!, 0.5, scrapOf(r, on))!;
+    let top = -1;
+    let to = -Infinity;
+    let row: LoadSpot[] = [];
+    let was = -Infinity;
+    /** 보통보다 많이 깎는 데를 지나는 중: 1 = 칸이 커서 SPOT배가 넘는지 모름, 2 = 넘음 */
+    let more = 0;
+    const leave = (): void => {
+      if (more === 1) this.unsure++;
+      more = 0;
+    };
+    const flush = (): void => {
+      row.sort((a, b) => b.times - a.times || a.move - b.move);
+      if (row.length >= REPEAT) spots.push(row);
+      else for (const s of row) spots.push([s]);
+      row = [];
+    };
+    const close = (): void => {
+      if (top < 0) return;
+      const depth = r.depth[top]!;
+      const move = r.move[top]!;
+      const rate = r.rate[top]!;
+      if (r.gid[top]! - was > NEAR || row.some((s) => s.rate > RANGE * rate || rate > RANGE * s.rate)) flush();
+      was = r.gid[top]!;
+      row.push({ tool: e.tool, down: how === 1, move, times: rate / usual, ...(split ? { usual } : {}), rate, depth, width: how || !depth ? 0 : r.area[top]! / depth, at: pointOf(this.moves, move, r.along[top]!) });
+      top = -1;
+    };
+    for (let i = 0; i < r.n; i++) {
+      if (!on(i)) continue;
+      // 문턱을 조금 오르내리는 고른 홈이 여러 곳으로 갈리지 않게, 문턱의 1/RANGE 밑으로 내려가야 끝난 것으로 본다
+      const sure = r.rate[i]! - r.err[i]!;
+      const cut = r.gid[i]! - to > PARTS;
+      if (cut || sure < line / RANGE) close();
+      if (cut || sure <= usual) leave();
+      to = r.gid[i]!;
+      if (sure >= line && (top < 0 || r.rate[i]! > r.rate[top]!)) top = i;
+      if (sure >= line) more = 2;
+      else if (!more && sure > usual && r.rate[i]! >= SPOT * usual) more = 1;
     }
-    return { volume: r.volume, usual, peak, depth };
+    close();
+    leave();
+    flush();
   }
 
   /** 그래프: 창마다 앞 창에서 여기까지의 칸에 가장 큰 값 */
@@ -932,13 +979,17 @@ export class CutLoad implements NodeTrace {
   }
 }
 
+/** 되돌아가며 거의 깎지 않는 때(실오라기)는 「깎는 시간」에 넣지 않는다. 잠깐 큰 값에 끌리지 않게 위에서 1할째 값에 견준다 */
+const scrapOf = (r: Rows, on: (i: number) => boolean): number => SCRAP * (part(r, on, (i) => r.rate[i]!, 0.9, 0) ?? 0);
+
 /** 시간으로 무게를 준 값의 아래에서 to만큼 되는 자리(살을 least보다 많이 걷어 내는 창만). 1%마다의 갈래에 모아 그 갈래의 평균으로 — 창이 몇백만이어도 줄 세우지 않는다 */
-function part(r: Rows, value: (i: number) => number, to: number, least: number): number | null {
+function part(r: Rows, on: (i: number) => boolean, value: (i: number) => number, to: number, least: number): number | null {
   const n = 4096;
   const w = new Float64Array(n);
   const s = new Float64Array(n);
   let all = 0;
   for (let i = 0; i < r.n; i++) {
+    if (!on(i)) continue;
     const v = value(i);
     const t = r.sec[i]!;
     if (!(r.rate[i]! > least) || !(t > 0)) continue;
@@ -968,6 +1019,27 @@ export function lengthOf(m: ArcMoves, i: number): number {
   const [u, v, w] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
   const r = (k: number): number => Math.hypot(p[k * 3 + u]! - m.arcCenter[a * 3 + u]!, p[k * 3 + v]! - m.arcCenter[a * 3 + v]!);
   return Math.hypot(((r(i) + r(i + 1)) / 2) * m.arcSweep[a]!, p[i * 3 + 3 + w]! - p[i * 3 + w]!);
+}
+
+/**
+ * 가공이 바뀔 수 있는 자리마다 [그 뒤의 첫 이동, 번호]. 멈춤(이어 붙인 다음 프로그램도)과 멈춤 사이에서 회전수가 같으면 번호가 같다.
+ * at = 해석기가 적은 자리들(model.ts NcBreaks.at)
+ */
+export function cutStages(m: { count: number; spindle: ArrayLike<number> }, at: readonly number[] = []): Int32Array {
+  const stops: number[] = [];
+  for (let k = 0; k < at.length; k += BREAK_ROW) if (at[k] !== BREAK_WCS) stops.push(at[k + 2]!);
+  const out: number[] = [];
+  const ids = new Map<string, number>();
+  let stop = 0;
+  for (let i = 0; i < m.count; i++) {
+    const from = stop;
+    while (stop < stops.length && stops[stop]! <= i) stop++;
+    if (i && stop === from && m.spindle[i] === m.spindle[i - 1]) continue;
+    const key = `${stop} ${m.spindle[i]!}`;
+    if (!ids.has(key)) ids.set(key, ids.size);
+    out.push(i, ids.get(key)!);
+  }
+  return Int32Array.from(out);
 }
 
 /** 이동 i를 along만큼 간 공구 끝의 자리 */

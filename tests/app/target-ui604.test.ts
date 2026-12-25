@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 604차: 목표 모양과 견주는 화면 — 놓는 자리를 고쳐도 워커를 두고 이어 쓰는지(src/app/shape-ui.ts stays), 더한 파일 안에서 물림이 바뀐 자리와 옆으로 세운 물림을 말하고 눌러 나누는지(target-ui.ts seekAll · hintBox).
+ * 606차: 고운 답을 기다리는 동안 보이는 성긴 칸의 어림(shape-ui.ts early).
  * 셈의 답은 tests/keep604.test.ts와 tests/turn-hint604.test.ts가 본다
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -248,6 +249,52 @@ describe('604차 놓는 자리를 고칠 때', () => {
     expect([ShapeWorker.reads, last.gone]).toEqual([2, false]);
     expect(await app.openBuffer('c.h', bytes(heid(ROUGH)))).toBe(true);
     expect(last.gone).toBe(true);
+  });
+});
+
+describe('606차 고운 답을 기다리는 동안의 어림', () => {
+  const box = (): HTMLElement => $('#cmp-shape')!;
+  const rows = (): string[] => [...box().querySelectorAll('.prop-row')].slice(0, 3).map((e) => [...e.children].map((c) => c.textContent).join(' = '));
+  const painted = (): boolean => (fake.state.scenes.at(-1) as { meshes: { id: string }[] }).meshes.some((m) => m.id.startsWith('shape-'));
+  const rough = (): boolean => box()?.textContent!.includes('어림') ?? false;
+  const paint = (): HTMLInputElement => $<HTMLInputElement>('#shape-paint')!;
+
+  it('부피와 깊이만 어림이라고 적고 칠해 볼 수 있다. 자리의 목록과 판정은 고운 답에만 있다. 보던 칠은 이어지고, 또 고치면 거둔다', async () => {
+    ShapeWorker.reset(40);
+    Object.assign(ShapeWorker, { ahead: true, hold: 'fine' });
+    await openPart(heid(fine(-3.4)));
+    expect(await until(rough)).toBe(true);
+    const said = korean();
+    expect(rows()).toEqual([expect.stringMatching(/^파먹은 곳 = 어림 (8\d|9\d|10\d)(\.\d)? mm³$/), '가장 큰 깊이 차이 = 어림 0.4 mm']);
+    expect([says().includes('중…'), box().textContent!.includes('성긴 칸(6 mm)'), box().querySelector('[data-shape]'), /\d곳|다릅니다/.test(box().textContent!)]).toEqual([true, true, null, false]);
+    paint().click();
+    expect(painted()).toBe(true);
+    newest().finish!();
+    expect([ready(), painted(), paint().checked, box().querySelectorAll('[data-shape]').length, rough()]).toEqual([true, true, true, 1, false]);
+    // 칠한 것을 보다가 고치면 어림에도 칠하고, 어림이 온 뒤에 또 고치면 그것은 거둔다
+    set(moves('stl')[0]!, '0.5');
+    expect([painted(), rough()]).toEqual([false, false]);
+    expect(await until(rough)).toBe(true);
+    expect([painted(), paint().checked]).toEqual([true, true]);
+    const held = newest();
+    set(moves('stl')[0]!, '0');
+    expect([held.dead, painted(), rough()]).toEqual([true, false, false]);
+    expect(await until(rough)).toBe(true);
+    // 끈 칠은 고운 답에서도 꺼져 있다
+    paint().click();
+    newest().finish!();
+    expect([ready(), painted(), paint().checked]).toEqual([true, false, false]);
+    // 그만두거나 실패하면 어림도 칠도 거둔다
+    for (const [z, end, said] of [['-0.4', () => press('그만두기'), /그만두었습니다/], ['-0.3', () => newest().onerror!(new Event('error', { cancelable: true })), /못했습니다/]] as const) {
+      set(moves('stl')[2]!, z);
+      expect(await until(rough)).toBe(true);
+      paint().click();
+      expect(painted()).toBe(true);
+      end();
+      expect([said.test(says()), rough(), painted()]).toEqual([true, false, false]);
+    }
+    said.push('먼저 성긴 칸(0.5 mm)으로 견준 어림에서는 다른 곳이 보이지 않습니다. 작은 차이는 고운 칸의 답에서 말합니다.');
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => said.filter((x) => /[가-힣]/.test(translate(x, lang, true))).map((x) => `${lang}: ${x}`))).toEqual([]);
   });
 });
 

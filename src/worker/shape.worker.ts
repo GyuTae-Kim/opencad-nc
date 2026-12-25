@@ -15,7 +15,7 @@ const turn = (): Promise<void> =>
     port2.postMessage(0);
   });
 const job = shapeJob((m) => {
-  const arrays = m.type === 'done' && m.mesh ? [...m.mesh.tiles, ...m.mesh.rest, ...(m.mesh.under ?? []), ...(m.mesh.goal ? [m.mesh.goal] : [])] : [];
+  const arrays = (m.type === 'done' || m.type === 'rough') && m.mesh ? [...m.mesh.tiles, ...m.mesh.rest, ...(m.mesh.under ?? []), ...(m.mesh.goal ? [m.mesh.goal] : [])] : [];
   const transfer = arrays.flatMap((a) => Object.values(a).flatMap((v: unknown) => (ArrayBuffer.isView(v) ? [v.buffer as ArrayBuffer] : [])));
   ctx.postMessage(m, transfer);
 }, turn);

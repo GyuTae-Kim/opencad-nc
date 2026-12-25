@@ -17,6 +17,8 @@
  *
  * - 604차: 견준 뒤에도 워커를 두어(shape-ui.ts), 놓는 자리를 고치면 바뀌지 않은 물림은 다시 깎지 않는다(src/sim/keep.ts). 이 탭을 끄거나 다른 문서 · 다른 목표 모양을 열면 버린다
  *
+ * - 606차: 고운 답에 앞서 성긴 칸으로 견준 어림을 보인다(shape-ui.ts early)
+ *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
  * | 입력 | 고치는 곳 | 하는 일 |
  * |---|---|---|
@@ -59,6 +61,9 @@ const TOLS = { mm: [0.02, 0.05, 0.1, 0.2, 0.5], inch: [0.001, 0.002, 0.005, 0.01
 
 /** 604차: 다음 견주기에 쓰려고 워커에 두는 것의 한도(바이트). 넘으면 전처럼 답을 받고 워커를 끝낸다. 10만 줄에 목표 모양 삼각형 8만 개면 40 MB쯤이다 */
 const roomOf = ({ phone, memory = 8 }: ShapeOptions): number => (phone || memory <= 4 ? 48 : 256) * 2 ** 20;
+
+/** 606차: 격자의 마디가 이보다 많으면 네 배 굵은 칸으로 견준 어림을 먼저 받는다(이보다 적으면 고운 답도 바로 나온다) */
+const AHEAD = 60_000;
 
 class TargetShape extends ShapeView {
   protected override readonly stays = true;
@@ -150,6 +155,9 @@ class TargetShape extends ShapeView {
       const rows = this.rows();
       if (rows && this.seek(this.options())) ready.input.who = rows;
       ready.input.keep = roomOf(this.options());
+      // 606차: 뒤집어 물린 자리가 아닌 듯하면 답을 보이지 않으므로(settle), 확인하기 전에는 어림도 보이지 않는다
+      const { goal, spec, across = [] } = ready.input;
+      if (!goal!.own && [spec, ...across].some((s) => s && s.nx * s.ny >= AHEAD) && (this.split()?.sure ?? true)) ready.input.ahead = true;
     }
     super.launch(ready);
   }
