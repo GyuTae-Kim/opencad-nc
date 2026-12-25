@@ -8,7 +8,7 @@
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖이고 core.ts의 import() 하나로만 받는지, 옮긴 함수가 첫 화면 모듈로 돌아오지 않는지 본다)
  */
 import type { NcDoc, PanelTab } from './doc';
-import { recallEdit, resumeEdit } from './doc-late';
+import { followTime, recallEdit, resumeEdit } from './doc-late';
 import { h, loadFailed, mixSpan, oneShot, toast } from './dom';
 import { fileList, fileText, mix, type Mixed } from './filetext';
 import { fmtInt } from './format';
@@ -131,6 +131,7 @@ export function takeGoals(host: NoticeHost, d: NcDoc, goals: readonly File[], as
 export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
   const bar = host.noticeBar;
   if (!keep) void recallEdit(host, d);
+  followTime(host, d);
   // 176차: 줄을 모두 새로 만들어 띠 안 초점(✕·다시 읽은 뒤의 동작 버튼)이 문서로 빠진다 — 그 안이었으면 같은 차례(모자라면 마지막) 줄의 같은 자리 버튼(✕면 ✕, 아니면 첫 버튼),
   // 띠가 숨으면 3D 보기로. 밖이었으면 그대로. keep = false(새 문서 — setDoc이 곧 3D 보기로 둔다)는 되살리지 않는다
   const had = document.activeElement;

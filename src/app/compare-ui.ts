@@ -650,7 +650,7 @@ export class CompareView extends CompareBase {
     }
     close();
     const nc = [d.nc, res.nc] as const;
-    const c = await sliced(comparePaths({ ...d.nc, ...(turns ? { turns } : {}) }, res.nc), alive);
+    const c = await sliced(comparePaths({ ...docLate().asWritten(d.nc), ...(turns ? { turns } : {}) }, docLate().asWritten(res.nc)), alive);
     if (!c) return null;
     const unread = await sliced(
       unreadLines([d.nc.warnItems, res.nc.warnItems], (side, l) => sourceLine(nc[side].source, l), !!(d.nc.seams ?? res.nc.seams)),
@@ -667,10 +667,19 @@ export class CompareView extends CompareBase {
       if (!b) return null;
       this.byFile = [a, b];
     }
+    // 화면 밖의 짝(set-sheet.ts)은 연 쪽도 아직 재지 않았다
+    await docLate().timeAside(d, { nc: res.nc, job: this.otherJob, compAs: d.compAs });
+    if (!alive()) return null;
     this.other = res.nc;
     this.result = c;
     this.unread = unread;
     return [parts, origin];
+  }
+
+  /** 622차: 연 문서의 시간을 다시 쟀다(반경 보정). 견준 파일도 같은 규칙으로 */
+  retime(): void {
+    const { other: nc, d } = this;
+    if (nc) void docLate().timeAside({ nc, job: this.otherJob, compAs: d.compAs }).then(() => this.other === nc && d.panelTab === 'cmp' && this.p.render());
   }
 
   protected select(k: number): void {

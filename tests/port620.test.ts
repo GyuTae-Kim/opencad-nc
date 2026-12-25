@@ -76,6 +76,10 @@ describe('컨트롤러마다 다르게 읽는 코드', () => {
         ['스위치가 있는 것끼리', 'fanuc>haas', '%\nG0 X1. A90. B0. C0.\n/G0 X2.\nM01\nG1 X5. ,C2.\nG65 P9010 A1.', ''],
         ['한 블록의 M', 'linuxcnc>haas', 'S1000 M3 M8', '1 M3 M8 ≠'],
         ['붙여 쓴 소문자', 'fanuc>haas', 'n10g90g54.1p1x5.', '1 G54.1 ×'],
+        ['622차: 같은 무리의 코드 · 같은 낱말이 한 블록에 둘', 'fanuc>linuxcnc', 'G0 G80 X1.\nG1 X1. X2.\nG17 G90 G21 G40 G0 X1.\nG65 P1 A1. A2.', '1 G0 G1 × / 2 X1. X2. × / 4 G65 ×'],
+        ['622차: 다섯 자리 번호와 긴 줄', 'haas>fanuc', 'O12345\nO1234', '1 O12345 ≠'],
+        ['622차: Grbl의 80자', 'fanuc>grbl', `G1 X1.${'0'.repeat(75)}\nG1 X1.${'0'.repeat(74)}`, '1 80 ≠'],
+        ['622차: G33', 'linuxcnc>siemens', 'G33 Z-5 K1.5', ''],
         ['Sinumerik', 'siemens>fanuc', 'N10 G71 G90 G54\nT="END10" M6\nD1\nG0 X100 Y=IC(5)\nMCALL CYCLE83(10,0,2,-20)\nG2 X10 Y10 CR=5\nL100 P2\nM30', '1 G71 × / 2,4,5,6 CYCLE · TRANS · R1= × / 3 D1 × / 7 L100 ×'],
       ]),
     ).toEqual([]);

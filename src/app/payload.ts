@@ -94,7 +94,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.stock ? { stock: { min: [p.stock.min[0], p.stock.min[1], p.stock.min[2]], max: [p.stock.max[0], p.stock.max[1], p.stock.max[2]] } } : {}),
     ...(p.splines ? { splines: p.splines } : {}),
     ...(p.bentArcs ? { bentArcs: p.bentArcs } : {}),
-    ...(p.pace ? { pace: { accel: p.pace.accel, corner: p.pace.corner, extra: p.pace.extra, added: p.pace.added, left: p.pace.left, widths: p.pace.widths, unread: p.pace.unread } } : {}),
+    ...(p.pace ? { pace: { accel: p.pace.accel, corner: p.pace.corner, extra: p.pace.extra, added: p.pace.added, left: p.pace.left, widths: p.pace.widths, unread: p.pace.unread, ...(p.compRuns && !p.lathe && p.pace.marks ? { marks: { ...p.pace.marks, unread: new Set<number>() } as NonNullable<NcPayload['pace']>['marks'] } : {}) } } : {}),
     ...(p.turning ? { turning: p.turning } : {}),
     ...(p.holes.count ? { holes: p.holes } : {}),
   };
@@ -110,6 +110,7 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       // 고르지 않았으면 글로 판별(선반처럼 보이면 선반 모드)
       lathe: o.lathe === undefined ? 'auto' : o.lathe,
       ...(o.latheSystem ? { latheSystem: o.latheSystem } : {}),
+      ...(o.latheDiameter === undefined ? {} : { latheDiameter: o.latheDiameter }),
       ...(o.rotary ? { rotary: true } : {}),
       ...(o.turns ? { turns: true } : {}),
       ...(o.integerUnits ? { integerUnits: true } : {}),

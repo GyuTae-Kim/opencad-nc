@@ -12,7 +12,7 @@ import type { SimToolTable } from '../sim/tool';
 import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { heldNotes, paceText, turnNotes, unreadNote, wcsLabel, widthName } from './doc-late';
+import { heldNotes, paceText, timeNotes, turnNotes, unreadNote, wcsLabel, widthName } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { TOOLS_KEY, faceName, faceStock, manyWcs, readJson } from './faces';
 import { fileList } from './filetext';
@@ -311,6 +311,7 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
     ...(nc ? faceTable(d, nc) : []),
     h('h2', {}, `해석 경고 ${fmtInt(total)}개`),
     total ? h('ul', {}, ...items.slice(0, WARNS).map(warn), total > WARNS ? h('li', {}, `… ${fmtInt(total - Math.min(WARNS, items.length))}개 더`) : null) : null,
+    ...(nc ? timeNotes(nc).map((t) => h('p', { class: 'sheet-note' }, t)) : []),
     h('p', { class: 'sheet-note' }, nc ? `시간은 프로그램의 이송과 급속 속도 ${fmtNum(nc.stats.rapidFeed)} ${u}/분으로 셈한 어림값입니다. 빈칸은 파일에 없는 값입니다.` : '빈칸은 파일에 없는 값입니다.'),
     nc && h('p', { class: 'sheet-note' }, h('span', {}, nc.pace ? '시간에 기계의 가속과 감속을 넣었습니다:' : '시간에 가속과 감속은 넣지 않았습니다.'), ...(nc.pace ? [' ', h('span', {}, paceText(nc))] : [])),
     ...(nc?.pace?.widths.length ? [h('p', { class: 'sheet-note' }, '프로그램이 적은 폭으로 셈한 시간:'), h('ul', {}, ...nc.pace.widths.map((w) => h('li', {}, mixSpan(widthName(d, w), undefined, true), ` ${formatDuration(w.time)}`)))] : []),
@@ -392,6 +393,7 @@ async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null, far: (() => Prom
     cut = alive() ? await sim.printedLoad(d, say, ask.stop.signal) : null;
   }
   if (cut && far && alive()) cut = [...cut, ...(await far())];
+  if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? [])];
   if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 

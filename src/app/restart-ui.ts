@@ -14,7 +14,7 @@ import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, type NcDoc } from './doc';
-import { withExport } from './doc-late';
+import { asWritten, timeAside, withExport } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { fmtInt } from './format';
 import { uiText } from './i18n';
@@ -99,6 +99,7 @@ async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: numbe
   const res = await client.open(d.name, r.made.bytes.slice().buffer, opts).finally(() => client.dispose());
   if (signal.aborted || app.doc !== d) return null;
   const now = res.nc;
+  if (now) await timeAside({ nc: now, job: null, compAs: d.compAs });
   const bad = now ? sameAfter(nc, now, r.made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
   return now && !bad ? { made: r.made, now, spare } : { whys: [bad!], asks: [], spare };
 }
@@ -270,7 +271,7 @@ async function contacts(app: RestartApp, d: NcDoc, now: NcPayload, made: Restart
   const count = async (of: NcDoc, v: SimView): Promise<number | string | null> => v.touched(of, signal);
   const a = await count(d, sim);
   if (signal.aborted) return [];
-  const joined = createDoc(d.name, d.size, { kind: d.kind, scene: d.scene, nc: moveMapped(d.nc!, now, made), ms: 0 }, d.ncOptions);
+  const joined = createDoc(d.name, d.size, { kind: d.kind, scene: d.scene, nc: moveMapped(asWritten(d.nc!), asWritten(now), made), ms: 0 }, d.ncOptions);
   if (d.compAs) joined.compAs = d.compAs;
   const b = typeof a === 'number' ? await count(joined, sim.aside(joined)) : a;
   if (typeof a !== 'number' || typeof b !== 'number') return [h('span', {}, typeof a === 'string' && a ? a : '세지 못했습니다. 깎기 탭에서 소재와 공구를 정하십시오.')];

@@ -26,10 +26,15 @@ export interface PortSet {
   feed: boolean | null;
   /** G4 P가 1/1000초인가(Mach3) */
   milli: boolean | null;
+  /** 622차 — 선반만: G 코드 체계, X를 반지름으로 읽는가(정하지 않으면 지름), 복합 사이클을 두 줄로 적는가 */
+  sys?: 'A' | 'B' | 'C' | null;
+  radius?: boolean | null;
+  pair?: boolean | null;
 }
 export type PortAsk = keyof PortSet;
+type MillAsk = 'coarse' | 'feed' | 'milli';
 /** 그 컨트롤러에 물을 것 */
-const PORT_ASKS: Partial<Record<PortCtl, readonly PortAsk[]>> = { fanuc: ['coarse'], haas: ['coarse', 'feed'], mach3: ['milli'] };
+const PORT_ASKS: Partial<Record<PortCtl, readonly MillAsk[]>> = { fanuc: ['coarse'], haas: ['coarse', 'feed'], mach3: ['milli'] };
 
 /** 근거: 표의 칸의 첫 글자 */
 export const PROOFS: Record<string, string> = {
@@ -41,12 +46,15 @@ export const PROOFS: Record<string, string> = {
   S: 'SINUMERIK 설명서(읽음)',
   q: '검색 요지만 봄',
   d: '널리 쓰는 뜻으로 봄(글로 확인하지 않음)',
+  T: 'Fanuc 선반 설명서의 G 코드 표(읽음)',
+  W: 'Haas 선반 설명서의 낱말 표(읽음)',
+  i: 'ISO 모드는 Fanuc의 코드를 읽음(검색 요지)',
 };
 
 export type Cell = string | undefined;
 /** fanuc · haas · linuxcnc · mach3 · grbl · siemens의 차례 */
-type Cells = readonly Cell[];
-const at = (c: Cells, k: PortCtl): Cell => c[PORT_CTLS.indexOf(k)];
+export type Cells = readonly Cell[];
+export const at = (c: Cells, k: PortCtl): Cell => c[PORT_CTLS.indexOf(k)];
 /** 여섯이 모두 같은 뜻 */
 const ALL: Cells = ['d=', 'd=', 'd=', 'd=', 'd=', 'd='];
 /** Haas에만 있는 것 */
@@ -65,7 +73,7 @@ const TOUCH: Cells = ['d-G31', 'd-G31', 'L닿을 때까지 가는 이동', undef
 const PATTERN: Cells = ['d-', 'q볼트 구멍 패턴', 'L선반 사이클', 'd-', 'G-', 'd-HOLES2'];
 const SIE = (what: string): Cells => ['d-', 'd-', 'L-', 'd-', 'G-', `S${what}`];
 
-const G: Record<string, Cells> = {
+export const G: Record<string, Cells> = {
   0: ALL, 1: ALL, 2: ALL, 3: ALL, 17: ALL, 18: ALL, 19: ALL, 40: ALL, 54: ALL, 55: ALL, 56: ALL, 57: ALL, 90: ALL, 91: ALL, 94: ALL,
   5: ['d고속 가공 모드', undefined, 'L3차 스플라인', undefined, 'G-', undefined],
   5.1: ['dAI 윤곽 제어', 'd-G187', 'L2차 스플라인', undefined, 'G-', 'd-'],
@@ -86,6 +94,7 @@ const G: Record<string, Cells> = {
   30: ['d중간점을 지나 제2 기준점으로', 'd중간점을 지나 제2 기준점으로', 'L중간점을 지나 기억해 둔 자리로(G30.1로 정함)', 'd중간점을 지나 제2 기준점으로', 'd중간점을 지나 기억해 둔 자리로(G30.1로 정함)', 'S-G75'],
   30.1: ['d-', 'd-', 'L지금 자리를 G30의 자리로 기억함', undefined, 'd지금 자리를 G30의 자리로 기억함', 'd-'],
   31: ['d신호가 오면 멈추는 이동', 'd신호가 오면 멈추는 이동', 'L-G38.2', 'd신호가 오면 멈추는 이동', 'G-G38.2', 'd-MEAS'],
+  33: ['d이송을 주축에 맞춘 직선(F가 리드)', undefined, 'L이송을 주축에 맞춘 직선(K가 리드)', undefined, 'G-', 'S이송을 주축에 맞춘 직선(K가 리드)'],
   33.1: ['d-', 'd-', 'L강성 탭', 'd-', 'G-', 'd-CYCLE84'],
   38.2: TOUCH, 38.3: TOUCH, 38.4: TOUCH, 38.5: TOUCH,
   41.1: [undefined, undefined, 'L블록에 적은 지름으로 보정', undefined, 'G-', 'd-'],
@@ -162,14 +171,14 @@ for (let n = 110; n < 130; n++) G[n] = [undefined, `q${WCS_MORE}`, 'L-G59.1 ~ G5
 for (let n = 505; n < 600; n++) G[n] = ['d-G54.1 P', 'd-G154 P', 'L-G59.1 ~ G59.3', 'd-G59 P', 'G-', `S${WCS_MORE}`];
 
 /** 코드를 모두 적은 표를 읽은 둘: 표에 없으면 없는 코드다 */
-const LISTED: Partial<Record<PortCtl, Set<string>>> = {
+export const LISTED: Partial<Record<PortCtl, Set<string>>> = {
   linuxcnc: new Set('0 1 2 3 4 5 5.1 5.2 5.3 7 8 10 17 17.1 18 18.1 19 19.1 20 21 28 28.1 30 30.1 33 33.1 38.2 38.3 38.4 38.5 40 41 41.1 42 42.1 43 43.1 43.2 49 52 53 54 55 56 57 58 59 59.1 59.2 59.3 61 61.1 64 70 71 71.1 71.2 72 72.1 72.2 73 74 76 80 81 82 83 84 85 86 89 90 90.1 91 91.1 92 92.1 92.2 92.3 93 94 95 96 97 98 99'.split(' ')),
   grbl: new Set('0 1 2 3 4 10 17 18 19 20 21 28 28.1 30 30.1 38.2 38.3 38.4 38.5 40 43.1 49 53 54 55 56 57 58 59 61 80 90 91 91.1 92 92.1 93 94'.split(' ')),
 };
 const PROVES: Partial<Record<PortCtl, string>> = { linuxcnc: 'L-', grbl: 'G-' };
 
 const MANY_M = '한 블록에 여럿';
-const M: Record<string, Cells> = {
+export const M: Record<string, Cells> = {
   0: ALL, 2: ALL, 3: ALL, 4: ALL, 5: ALL, 8: ALL, 9: ALL, 30: ALL,
   1: ['d스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd스위치를 켜면 멈춤', 'd멈추지 않고 지나감', 'd스위치를 켜면 멈춤'],
   6: ['d공구를 바꿈', 'd공구를 바꿈', 'd공구를 바꿈', 'd공구를 바꿈', 'G-', 'd공구를 바꿈'],
@@ -182,7 +191,7 @@ const M: Record<string, Cells> = {
 };
 
 /** 한 줄의 낱말 */
-interface Line {
+export interface Line {
   /** 주석을 뺀 글(대문자) */
   text: string;
   g: string[];
@@ -191,8 +200,10 @@ interface Line {
   w: Map<string, [number, boolean, string]>;
   /** 읽지 못한 글이 남음 */
   odd: boolean;
+  /** 622차: 같은 낱말을 두 번 적음(G · M 말고) */
+  again?: boolean;
 }
-interface State {
+export interface State {
   from: PortCtl;
   to: PortCtl;
   set: PortSet;
@@ -205,21 +216,21 @@ interface State {
   subs: Map<number, number>;
   line: number;
 }
-interface Rule {
+export interface Rule {
   code: string;
   on(l: Line, s: State): boolean;
   as: Cells | ((s: State, l: Line) => Cells);
 }
-const val = (l: Line, c: string): number => l.w.get(c)?.[0] ?? NaN;
-const int = (l: Line, c: string): boolean => {
+export const val = (l: Line, c: string): number => l.w.get(c)?.[0] ?? NaN;
+export const int = (l: Line, c: string): boolean => {
   const v = l.w.get(c);
   return !!v && !v[1] && Number.isFinite(v[0]) && v[0] !== 0;
 };
-const PLAIN = '적힌 그대로';
-const TINY = '최소 입력 단위(0.001 mm · 0.0001 inch)';
-const SEC = '초';
-const MS = '소수점이 없으면 1/1000초';
-const size = (v: boolean | null, p: string): Cell => (v === null ? undefined : `${p}${v ? TINY : PLAIN}`);
+export const PLAIN = '적힌 그대로';
+export const TINY = '최소 입력 단위(0.001 mm · 0.0001 inch)';
+export const SEC = '초';
+export const MS = '소수점이 없으면 1/1000초';
+export const size = (v: boolean | null, p: string): Cell => (v === null ? undefined : `${p}${v ? TINY : PLAIN}`);
 /** 연 쪽이면 문서를 읽은 설정, 받는 쪽이면 넣은 설정 */
 const coarseAs = (s: State): Cells => PORT_CTLS.map((k) => (k !== 'fanuc' && k !== 'haas' ? `d${PLAIN}` : size(k === s.from ? s.coarse : s.set.coarse, k === 'haas' ? 'H' : 'd')));
 /** 제 낱말이 없는 G. 다른 G(G10 · G54.1 · G68.2 · Haas G70 …)가 있는 블록의 L · P · I J K는 켜 둔 고정 사이클의 것이 아니다 */
@@ -230,22 +241,22 @@ const pecks = (s: State): boolean => s.cycle === '73' || s.cycle === '83';
 const L10 = (n: string): Rule['on'] => (l) => l.g.includes('10') && (n ? val(l, 'L') === Number(n) : !l.w.has('L'));
 const NO_CALL: Cells = [undefined, undefined, undefined, undefined, 'G-', 'S-'];
 const calls = (a: string, b: string, c: string): Cells => [a, b, c, c.replace('L', 'd'), 'G-', NO_CALL[5]];
-const SIE_WORD = /[A-Z]{2,}[A-Z0-9_]*|\$[A-Z]|[A-Z]\d*\s*=/;
+export const SIE_WORD = /[A-Z]{2,}[A-Z0-9_]*|\$[A-Z]|[A-Z]\d*\s*=/;
 /** 매크로의 갈라지기와 되풀이가 시작하는 데 */
 const FLOW = /(?:IF\s*\[|WHILE\s*\[|GOTO\s*[\d#[]|DO\s*\d|END\s*\d|THEN\b).*/;
 /** 매크로를 부르는 블록의 낱말은 인수다 */
-const args = (l: Line): boolean => l.g.some((g) => g === '65' || g === '66' || g === '66.1');
+export const args = (l: Line): boolean => l.g.some((g) => g === '65' || g === '66' || g === '66.1');
 /** 바닥에서 쉬는 시간인 P(G4와 고정 사이클) */
 const pause = (l: Line, s: State): boolean => l.w.has('P') && (l.g.includes('4') || holes(l, s));
 /** 받는 기계에 물을 것과 그 줄 */
-const ASKED: Record<PortAsk, Rule['on']> = {
+const ASKED: Record<MillAsk, Rule['on']> = {
   // 고정 사이클의 K는 되풀이 횟수다(쪼기의 I J K는 길이)
   coarse: (l, s) => !args(l) && (['X', 'Y', 'Z', 'I', 'J', 'A', 'B', 'C', 'U', 'V', 'W'].some((c) => int(l, c)) || (int(l, 'K') && !(holes(l, s) && !(pecks(s) && (l.w.has('I') || l.w.has('J'))))) || (int(l, 'R') && !l.g.includes('10'))),
   feed: (l) => int(l, 'F') && !l.g.includes('4') && !args(l),
   milli: (l, s) => pause(l, s) && val(l, 'P') !== 0,
 };
 
-const RULES: readonly Rule[] = [
+export const RULES: readonly Rule[] = [
   { code: 'X100', on: ASKED.coarse, as: coarseAs },
   { code: 'F100', on: ASKED.feed, as: (s) => PORT_CTLS.map((k) => (k === 'haas' ? size(k === s.from ? false : s.set.feed, 'H') : `d${PLAIN}`)) },
   { code: 'G83 Q3000', on: (l, s) => pecks(s) && int(l, 'Q') && !args(l), as: [`F${TINY}`, `d${TINY}`, `L${PLAIN}`, `d${PLAIN}`, 'G-', 'S-CYCLE83'] },
@@ -288,6 +299,12 @@ const RULES: readonly Rule[] = [
   { code: ',R · ,C', on: (l) => /,\s*[RC]/.test(l.text), as: ['d귀를 둥글리거나 자름', 'd귀를 둥글리거나 자름', 'L-', 'd-', 'G-', 'S-RND · CHF'] },
   { code: 'G2 · G3 R', on: (l, s) => s.arc && !s.cycle && l.w.has('R') && !l.g.includes('10'), as: ['d원호의 반지름', 'd원호의 반지름', 'L원호의 반지름', 'd원호의 반지름', 'd원호의 반지름', 'S-CR='] },
   { code: 'M3 M8', on: (l) => l.m.length > 1, as: (s) => PORT_CTLS.map((k) => (k !== s.to ? `d${MANY_M}` : k === 'haas' ? 'd한 블록에 하나만' : k === 'fanuc' ? 'd설정에 따라 한 블록에 하나나 셋까지' : `d${MANY_M}`)) },
+  // 622차: 같은 무리의 코드나 같은 낱말이 한 블록에 둘: Fanuc은 뒤의 것을 따르고, LinuxCNC와 Grbl은 오류로 멈춘다
+  { code: 'G0 G1', on: (l) => twice(l.g), as: ['d뒤의 것을 따름', undefined, 'L-', undefined, 'G-', undefined] },
+  { code: 'X1. X2.', on: (l) => !!l.again && !args(l), as: ['d뒤의 것을 따름', undefined, 'L-', undefined, 'G-', undefined] },
+  // Grbl은 빈칸과 주석을 뺀 글이 버퍼(80자)를 넘으면 그 줄을 실행하지 않는다
+  { code: '80', on: (l, s) => (s.from === 'grbl' || s.to === 'grbl') && l.text.replace(/\s/g, '').length > 79, as: (s) => PORT_CTLS.map((k) => (k === 'grbl' ? 'd빈칸을 빼고 79자가 넘으면 오류로 멈춤' : k === s.from || k === s.to ? 'd긴 줄도 읽음' : undefined)) },
+  { code: 'O12345', on: (l, s) => s.from !== 'siemens' && !owords(l) && val(l, 'O') > 9999, as: ['d네 자리까지(여덟 자리는 설정)', 'd다섯 자리까지', 'L자리의 한도가 없음', undefined, 'G-', 'S-'] },
   { code: '@ · ^', on: (l) => /[@^]\s*[-\d.[#]/.test(l.text), as: ['d-', 'd-', 'd극좌표', 'd-', 'G-', 'd-AP= RP='] },
   { code: '$', on: (l, s) => s.from !== 'siemens' && /^\s*\$/.test(l.text), as: ['d-', 'd-', undefined, 'd-', 'd설정하는 명령', 'd-'] },
   { code: 'G59 P', on: (l, s) => (s.from === 'mach3' || s.to === 'mach3') && l.g.includes('59') && l.w.has('P'), as: ['d-G54.1 P', 'd-G154 P', 'L-G59.1 ~ G59.3', `d${WCS_MORE}`, 'G-', 'S-G505 ~ G599'] },
@@ -295,14 +312,17 @@ const RULES: readonly Rule[] = [
   { code: 'CYCLE · TRANS · R1=', on: (l, s) => s.from === 'siemens' && SIE_WORD.test(l.text), as: SIE('Sinumerik의 낱말') },
   { code: 'D1', on: (l, s) => s.from === 'siemens' && l.w.has('D') && !comp(l), as: ['d-G43 H', 'd-G43 H', 'L-G43', 'd-G43 H', 'G-G43.1', 'S쥔 공구의 날(길이와 반지름)을 켬'] },
 ];
+/** 한 블록에 하나만 적을 수 있는 무리들: 이동, 평면, 절대 · 증분, 이송 방식, 단위, 반경 보정, 길이 보정, 좌표계 */
+const GROUPS = ['0 1 2 3 33 38.2 38.3 38.4 38.5 73 76 80 81 82 83 84 85 86 87 88 89', '17 18 19', '90 91', '93 94 95', '20 21', '40 41 42', '43 49', '54 55 56 57 58 59'].map((t) => new Set(t.split(' ')));
+const twice = (g: readonly string[]): boolean => g.length > 1 && GROUPS.some((s) => new Set(g.filter((x) => s.has(x))).size > 1);
 /** A · B · C가 축이 아니라 인수인 코드: 매크로 부르기, 좌표 회전, 5축 평면 */
 const ROUND = new Set(['65', '66', '66.1', '68', '68.2']);
 const comp = (l: Line): boolean => l.g.includes('41') || l.g.includes('42');
-const owords = (l: Line): boolean => /^\s*(?:N\d+\s*)?O\s*(?:\d+|<[^>]*>|\[[^\]]*\])\s*(?:SUB|ENDSUB|CALL|RETURN|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|DO|REPEAT|ENDREPEAT|BREAK|CONTINUE)\b/.test(l.text);
-const PAREN: Cells = ['d주석', 'd주석', 'L주석', 'd주석', 'd주석', 'S-;'];
+export const owords = (l: Line): boolean => /^\s*(?:N\d+\s*)?O\s*(?:\d+|<[^>]*>|\[[^\]]*\])\s*(?:SUB|ENDSUB|CALL|RETURN|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|DO|REPEAT|ENDREPEAT|BREAK|CONTINUE)\b/.test(l.text);
+export const PAREN: Cells = ['d주석', 'd주석', 'L주석', 'd주석', 'd주석', 'S-;'];
 /** 홀로 선 %: Grbl은 글자로 시작하지 않는 줄을 받지 않는다(보내는 프로그램이 빼 주기도 한다). Sinumerik은 같다고 보아 말하지 않는다 */
-const ENDS: Cells = ['d프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd-', 'd프로그램의 처음과 끝'];
-const SEMI: Cells = ['d블록의 끝(뒤의 글도 읽음)', 'd블록의 끝(뒤의 글도 읽음)', 'L주석', undefined, 'd주석', 'S주석'];
+export const ENDS: Cells = ['d프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd프로그램의 처음과 끝', 'd-', 'd프로그램의 처음과 끝'];
+export const SEMI: Cells = ['d블록의 끝(뒤의 글도 읽음)', 'd블록의 끝(뒤의 글도 읽음)', 'L주석', undefined, 'd주석', 'S주석'];
 
 /** 달라지거나 모르는 코드 하나 */
 export interface PortRow {
@@ -314,6 +334,8 @@ export interface PortRow {
   kind: 'other' | 'none' | 'maybe';
   /** 줄(0부터, 오름차순) */
   lines: number[];
+  /** 622차: 받는 기계의 이 설정을 고르면 정해진다(선반) */
+  ask?: PortAsk;
 }
 export interface PortResult {
   /** 말없이 달라지는 것, 받지 않는 것, 모르는 것의 차례. 그 안에서는 처음 나온 차례 */
@@ -327,7 +349,7 @@ export interface PortResult {
 }
 
 /** 주석을 뺀 글과, 뺀 주석의 갈래(1 괄호, 2 쌍반점 뒤) */
-function strip(raw: string, sie: boolean): [string, number] {
+export function strip(raw: string, sie: boolean): [string, number] {
   let out = '';
   let kind = 0;
   for (let i = 0; i < raw.length; i++) {
@@ -350,7 +372,7 @@ function strip(raw: string, sie: boolean): [string, number] {
 }
 
 const WORD = /([A-Z])\s*(?:([-+]?\s*(?:\d+\.?\d*|\.\d+))|([-+]?\s*(?:#|\[)[^A-Z]*(?:[A-Z]+\s*\[[^A-Z]*)*))/g;
-function wordsOf(text: string, sie: boolean): Line {
+export function wordsOf(text: string, sie: boolean): Line {
   const l: Line = { text, g: [], m: [], w: new Map(), odd: false };
   // Sinumerik: 이름과 「글자 = 값」은 낱말로 세지 않는다(RULES의 SIE_WORD가 본다). X=10 같은 축은 그대로 값이다
   const plain = sie
@@ -371,15 +393,16 @@ function wordsOf(text: string, sie: boolean): Line {
     if (w[1] === 'G' || w[1] === 'M') {
       if (Number.isNaN(v)) l.odd = true;
       else (w[1] === 'G' ? l.g : l.m).push(String(v));
-    } else if (!l.w.has(w[1]!)) l.w.set(w[1]!, [v, !!num?.includes('.') || num === undefined, num ?? '']);
+    } else if (l.w.has(w[1]!)) l.again = true;
+    else l.w.set(w[1]!, [v, !!num?.includes('.') || num === undefined, num ?? '']);
   }
   if (/[^\s,/%]/.test(plain.slice(end)) && !/^\s*[%$]/.test(plain)) l.odd = true;
   return l;
 }
 
-const mean = (c: Cell): string => (c === undefined ? '?' : c[1] === '-' ? '-' : c.slice(1));
+export const mean = (c: Cell): string => (c === undefined ? '?' : c[1] === '-' ? '-' : c.slice(1));
 /** 두 칸이 달라지는가 */
-function judge(a: Cell, b: Cell): PortRow['kind'] | null {
+export function judge(a: Cell, b: Cell): PortRow['kind'] | null {
   const [x, y] = [mean(a), mean(b)];
   if (y === '-') return x === '-' ? null : 'none';
   if (x === '?' || y === '?') return 'maybe';
@@ -459,5 +482,5 @@ export function readCell(c: Cell): { proof: string; mean: string; instead: strin
 /** 표에 적은 모든 뜻(사전을 보는 시험이 쓴다) */
 export const portMeanings = (): string[] => {
   const fixed = [...Object.values(G), ...Object.values(M), PAREN, SEMI, ENDS, ...RULES.flatMap((r) => (typeof r.as === 'function' ? [] : [r.as]))].flat();
-  return [...new Set([...fixed.flatMap((c) => (c && c[1] !== '-' && c !== 'd=' ? [c.slice(1)] : [])), PLAIN, TINY, SEC, MS])];
+  return [...new Set([...fixed.flatMap((c) => (c && c[1] !== '-' && c !== 'd=' ? [c.slice(1)] : [])), PLAIN, TINY, SEC, MS, '빈칸을 빼고 79자가 넘으면 오류로 멈춤', '긴 줄도 읽음'])];
 };

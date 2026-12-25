@@ -17,7 +17,7 @@ import { formatDuration, totalTime } from '../view/playback';
 import type { VirtualList } from '../view/vlist';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, lineNumberText, unitLabel, type DocEdit, type NcDoc } from './doc';
-import { moreList, replaceResult, withExport } from './doc-late';
+import { moreList, replaceResult, timeAside, withExport } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { editStore, hashOf } from './edit-store';
 import { mix, type Mixed } from './filetext';
@@ -174,7 +174,9 @@ export class EditDesk implements DocEdit {
   private error: Mixed | null = null;
   private timers: Record<'read' | 'slow' | 'keep', number> = { read: 0, slow: 0, keep: 0 };
   /** 처음 파일의 예상 시간(고치기 시작할 때) */
-  private readonly time: number;
+  private time: number;
+  /** 622차: 그 시간을 잰 보정(고른 것과 기계의 값). 고치는 동안 바뀌면 처음 것과 견주지 않는다 */
+  private by = '';
   private readonly buttons: Record<'add' | 'remove' | 'undo' | 'redo' | 'replace' | 'save', HTMLButtonElement>;
   private readonly say: HTMLElement;
   private settled: (() => void)[] = [];
@@ -187,7 +189,8 @@ export class EditDesk implements DocEdit {
   ) {
     this.app = p.host as unknown as EditApp;
     this.cur = this.live = this.read = this.first = untouched(base);
-    this.time = totalTime(d.nc!.timeline);
+    this.time = 0;
+    this.retime();
     const mk = (key: keyof typeof ICON, label: string, title: string, run: () => void): HTMLButtonElement => {
       const b = h('button', { class: 'btn small icon-only', type: 'button', title, 'aria-label': label, html: ICON[key] });
       b.addEventListener('click', run);
@@ -622,6 +625,13 @@ export class EditDesk implements DocEdit {
     set(save, this.live === this.first);
   }
 
+  /** 622차: 반경 보정의 시간을 다시 쟀다. 처음 글 그대로면 그것이 처음 시간이다 */
+  retime(): void {
+    const { nc } = this.d;
+    if (nc && this.read === this.first) [this.time, this.by] = [totalTime(nc.timeline), nc.compTime?.by ?? ''];
+    if (this.say) this.tell();
+  }
+
   private tell(): void {
     this.buttonsNow();
     const { say, d } = this;
@@ -633,7 +643,10 @@ export class EditDesk implements DocEdit {
       if (warn) return [h('span', { class: 'warn-text' }, warn.split('\n')[0]!)];
       if (this.live === this.first) return [h('span', {}, '고칠 줄을 누르십시오. Enter는 다음 줄로, Shift+Enter는 새 줄로 갑니다.')];
       const same = formatDuration(now) === formatDuration(this.time);
-      return [h('span', {}, `달라진 줄 ${fmtInt(changeCount(this.base, this.live))}개`), document.createTextNode(' · '), h('span', {}, same ? `예상 시간 ${formatDuration(now)}(그대로)` : `예상 시간 ${formatDuration(now)}(처음 ${formatDuration(this.time)})`)];
+      const count = h('span', {}, `달라진 줄 ${fmtInt(changeCount(this.base, this.live))}개`);
+      // 622차: 고치는 사이 반경 보정의 값을 바꿨으면 처음 시간은 다른 길의 것이다
+      if (this.by && d.nc?.compTime && d.nc.compTime.by !== this.by) return [count];
+      return [count, document.createTextNode(' · '), h('span', {}, same ? `예상 시간 ${formatDuration(now)}(그대로)` : `예상 시간 ${formatDuration(now)}(처음 ${formatDuration(this.time)})`)];
     };
     say.classList.toggle('error', !!this.error && !this.slow);
     if (this.error) say.setAttribute('role', 'alert');
@@ -796,6 +809,8 @@ export class EditDesk implements DocEdit {
     if (signal.aborted || app.doc !== d) return;
     const old = createDoc(d.name, d.size, res, d.ncOptions);
     if (d.compAs) old.compAs = d.compAs;
+    await timeAside(old);
+    if (signal.aborted || app.doc !== d) return;
     was = factsOf(old);
     draw();
     const sim = await app.simLoader();

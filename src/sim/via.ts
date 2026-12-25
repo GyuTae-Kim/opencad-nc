@@ -144,13 +144,28 @@ export interface CompVia {
   arcCenter: Float64Array;
   arcPlane: Uint8Array;
   arcSweep: Float64Array;
+  /** 622차: 조각마다 적힌 이송의 몇 배로 가나(이송을 공구 중심이 아니라 윤곽에 맞추는 컨트롤러의 원호). 모두 1이면 두지 않는다 */
+  rate?: Float32Array;
+}
+
+/**
+ * 622차: 반지름이 r인 윤곽의 원호를 공구 중심이 반지름 c로 돌 때 이송이 몇 배가 되나.
+ * Sinumerik은 처음부터 윤곽에 맞춘다(CFC — 「이 기능이 기본값」), CFIN은 안쪽만, CFTCP는 공구 중심에. Haas는 안쪽 원호에서만 줄인다(설정 44가 그 한계인데 값은 기계에 있다).
+ * 셋 다 검색 요지만 본 것이다. Fanuc · LinuxCNC · Heidenhain(M109를 켜지 않은 때)은 공구 중심의 이송으로 본다
+ */
+type Rate = (r: number, c: number) => number;
+function rateOf({ dialect }: CompSource, source: string): Rate | null {
+  const inner: Rate = (r, c) => (c < r ? c / r : 1);
+  if (dialect === 'haas') return inner;
+  if (dialect !== 'siemens' || /^[^;\n]*\bCFTCP\b/im.test(source)) return null;
+  return /^[^;\n]*\bCFIN\b/im.test(source) ? inner : (r, c) => c / r;
 }
 
 /** 급속은 원호로 돌지 않는다: 귀를 도는 데를 이 각마다의 곧은 급속으로 */
 const TURN = Math.PI / 12;
 
 /** 옮긴 길. 옮기는 구간이 없으면 null. warnings = 옮길 수 없는 자리들(요소가 공구보다 짧음 등) */
-export function viaOf(p: CompSource, plan: CompPlan, lineText?: (line: number) => string): { via: CompVia; warnings: string[] } | null {
+export function viaOf(p: CompSource, plan: CompPlan, lineText?: (line: number) => string, source = ''): { via: CompVia; warnings: string[] } | null {
   // 값이 0이라고 아는 구간도 옮기는 구간에 이어지면 함께 준다: 보정 중에 D만 바꾸면 비스듬히 옮겨 간다(comp.ts)
   const [all, near] = [plan.steps, (a?: CompStep, b?: CompStep): boolean => !!a && !!b && a.run.end === b.run.first];
   const steps = all.filter((s, k) => s.radius || ((s.why === 'given' || s.why === 'machine') && ((near(all[k - 1], s) && all[k - 1]!.radius) || (near(s, all[k + 1]) && all[k + 1]!.radius))));
@@ -167,6 +182,8 @@ export function viaOf(p: CompSource, plan: CompPlan, lineText?: (line: number) =
   const arc: number[] = [];
   const made = { center: [] as number[], plane: [] as number[], sweep: [] as number[] };
   const base = p.arcs.plane.length;
+  const rates: number[] = [];
+  const rate = rateOf(p, source);
   const push = (i: number, k: number, a: number, x: number, y: number, z: number): void => {
     of.push(i);
     kind.push(k);
@@ -190,6 +207,13 @@ export function viaOf(p: CompSource, plan: CompPlan, lineText?: (line: number) =
         made.center.push(path.center[q * 3]!, path.center[q * 3 + 1]!, path.center[q * 3 + 2]!);
         made.plane.push(path.plane[q]!);
         made.sweep.push(path.sweep[q]!);
+        const g = m.arc[i]!;
+        if (!rate || m.kind[i] !== MOVE_ARC || g < 0 || p.arcs.plane[g] !== path.plane[q]) continue;
+        // 같은 중심이면 윤곽의 원호를 옮긴 것이고, 아니면 귀를 도는 것이다
+        const [u, v] = PLANE_AXES[path.plane[q]!]!;
+        const from = (x: number, y: number): number => Math.hypot(x - p.arcs.center[g * 3 + u]!, y - p.arcs.center[g * 3 + v]!);
+        const [r, c] = [from(m.points[i * 3 + u]!, m.points[i * 3 + v]!), from(path.points[q * 6 + u]!, path.points[q * 6 + v]!)];
+        if (r > 0 && c > 0 && from(path.center[q * 3 + u]!, path.center[q * 3 + v]!) < 1e-6 * r) rates[of.length - 1] = rate(r, c);
       }
     }
   }
@@ -201,6 +225,7 @@ export function viaOf(p: CompSource, plan: CompPlan, lineText?: (line: number) =
     return out;
   };
   const via: CompVia = { of: Int32Array.from(of), at, from: new Float64Array(of.length), kind: Uint8Array.from(kind), points: Float64Array.from(ends), arc: Int32Array.from(arc), arcCenter: join(p.arcs.center, made.center), arcPlane: join(p.arcs.plane, made.plane), arcSweep: join(p.arcs.sweep, made.sweep) };
+  if (rates.length) via.rate = Float32Array.from(of, (_, k) => rates[k] ?? 1);
   for (let i = 0; i < m.count; i++) {
     if (at[i + 1]! - at[i]! < 2) continue;
     let all = 0;
@@ -302,6 +327,7 @@ export const widenFaces = (f: NcFaces, v: CompVia): NcFaces => ({ ...f, move: f.
 
 function widenLoad(l: LoadInput, was: SimMoves, v: CompVia): LoadInput {
   const speed = pick(l.speed, v, Float32Array);
+  if (v.rate) for (let k = 0; k < speed.length; k++) speed[k]! *= v.rate[k]!;
   // 역시간(G93)은 블록에 걸리는 시간이 정해져 있어, 옮긴 길이 길면 그만큼 빠르게 간다
   for (let i = 0; i < was.count; i++) {
     if (!(was.flags[i]! & FLAG_INVERSE_TIME)) continue;

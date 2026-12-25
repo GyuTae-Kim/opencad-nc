@@ -140,6 +140,7 @@ const LOC_SITES: readonly Site[] = [
   ['L10', 'src/app/shape-ui.ts', "el.removeAttribute('aria-current')", 1, '깎은 모양이 다른 곳 목록의 다른 자리(590차)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel(side ? { job: this.otherJob } : this.d, l)', 1, '견주기 탭 두 프로그램의 줄(578차 — 견준 쪽도 여러 파일 작업이면 파일 이름까지)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel({ job: this.otherJob },', 1, '견주기 목록의 더해진 이동 줄(578차)'],
+  ['L8', 'src/app/port-ui.ts', 'mixSpan(lineLabel(d, l))', 1, '작업 시트에 싣는 옮기기 점검의 줄 번호(여러 파일 작업이면 파일 이름과 함께 — 622차)'],
   ['L8', 'src/app/port-ui.ts', 'lineLabel(this.d, near)', 1, '옮기기 점검의 이동이 달라지는 자리 — 까닭이 있을 만한 앞 줄(620차)'],
   ['L8', 'src/app/compare-ui.ts', 'lineLabel(this.d, this.d.nc!.moves.line', 1, '견주기 목록의 줄'],
   // 576차: 글이 같은데 길이 다른 까닭 줄 앞의 줄 이름(같은 까닭은 「줄 3, 줄 4」로 묶음)

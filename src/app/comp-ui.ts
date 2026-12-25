@@ -2,7 +2,7 @@
  * 621차: 깎기의 반경 보정(G41 · G42 · RL · RR) — 문서와 공구 표, 기계에 넣은 값(machine.ts), 고른 것에서 옮긴 길(src/sim/via.ts)을 한 번 지어 나눠 쓰고, 어떻게 봤는지 말한다.
  * 깎기 탭(sim.ts) · 깎은 모양 견주기(shape-setup.ts) · 이동 범위(reach-ui.ts) · 재생의 공구 표시(app.ts)가 같은 것을 쓴다.
  */
-import { sourceLine } from '../text';
+import { sourceLine, sourceText } from '../text';
 import { cutBox, simToolRows, usedTools } from '../sim/setup';
 import type { SimToolRow, SimToolTable } from '../sim/tool';
 import { compPlan, viaOf, widenFaces, widenMoves, type CompAs, type CompPlan, type CompStep, type CompVia, type CompWhy } from '../sim/via';
@@ -42,7 +42,7 @@ export function compOf(nc: NcPayload, rows: readonly SimToolRow[], as: CompAs | 
     machine: (s) => machine.get(s) ?? null,
     as,
   });
-  const now: Comp = { key, plan, via: null, warnings: [], ...viaOf(nc, plan, lineText) };
+  const now: Comp = { key, plan, via: null, warnings: [], ...viaOf(nc, plan, lineText, nc.dialect === 'siemens' ? sourceText(nc.source) : '') };
   made.set(nc, now);
   return now;
 }

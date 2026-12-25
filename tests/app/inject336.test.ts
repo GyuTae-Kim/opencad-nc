@@ -562,6 +562,9 @@ const TABLES: Record<string, string> = {
   'src/expr.ts FANUC_ROUND': '파일 글(함수 이름)을 대문자로 찾음 — Object.prototype 이름(소문자·낙타 꼴)에 걸리지 않음',
   'src/expr.ts FUNCS': '같음(대문자)',
   // 620차: 옮기기 점검의 표 — 열쇠는 낱말의 수를 String(수)로 바꾼 것과 표가 정한 글자 하나뿐이라 파일 글이 들지 않음
+  'src/port-lathe.ts T': 'G 번호를 글로(String(Number), 622차) — 파일 글 아님',
+  'src/port-lathe.ts FORMS': '표의 뜻(앱이 정함, 622차)',
+  'src/port-lathe.ts LINUX': '같음',
   'src/port.ts G': '수를 글로(String(Number)) — 파일 글 아님',
   'src/port.ts M': '같음',
   'src/port.ts PROOFS': '표의 칸의 첫 글자(앱이 정함)',

@@ -30,6 +30,10 @@ interface DocCompare {
   start(): Promise<void>;
   /** 도는 일을 멈추고 결과를 놓는다 */
   drop(): void;
+  /** 622차: 연 문서의 시간을 다시 쟀다(반경 보정 — 견준 파일도 같은 규칙으로) */
+  retime?(): void;
+  /** 622차: 작업 시트에 실을 것(옮기기 전 점검 — 싣기로 고른 때만) */
+  paper?(): HTMLElement[];
 }
 
 /** 615차: 줄을 고치는 중(edit-ui.ts EditDesk — 고치기를 누를 때 받는 조각). 줄 번호는 모두 지금 글의 것이고, 읽은 결과(NcDoc.nc)는 조금 늦게 따라온다 */
@@ -54,6 +58,8 @@ export interface DocEdit {
   toggle(): void;
   /** 다른 길로 다시 읽었다(형식 · 기계 설정) */
   reread(): void;
+  /** 622차: 시간을 다시 쟀다(반경 보정) */
+  retime(): void;
   drop(): void;
 }
 

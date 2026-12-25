@@ -145,7 +145,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 620차: 앞의 셋째에 「반경 보정 값」을 더함
   'src/app/reach-ui.ts': ['h2', 'h2', 'h4', 'h4', 'h4', 'h4', 'h4'],
   // 620차: 견주기 탭 묶음 「뜻이 달라지는 코드」(h3) 안의 코드마다 h4 하나와, 점검 묶음의 「받는 기계의 설정」 h4
-  'src/app/port-ui.ts': ['h4', 'h4'],
+  // 622차: 작업 시트에 싣는 점검(h2 제목, 코드마다와 견주지 않은 것 h3)
+  'src/app/port-ui.ts': ['h4', 'h2', 'h3', 'h3', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */

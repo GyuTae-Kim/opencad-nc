@@ -134,8 +134,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/book-ui.ts', "const pick = h('select', { class: 'select', 'aria-label': k.word }", 1, '#24 통과 — 618차 기계 · 619차 기준 고르기(보이는 줄 이름)'],
   ['src/app/book-ui.ts', "const name = h('input', { type: 'text'", 1, '#24 통과 — 618차 기계 · 619차 기준의 이름(보이는 줄 이름)'],
   ['src/app/book-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 619차 기계 · 기준 파일 고르기의 숨은 칸'],
-  ['src/app/port-ui.ts', "const pick = h('select', { class: 'select' }, ...PORT_CTLS", 1, '#24 통과 — 620차 받는 컨트롤러(감싼 label 이름)'],
-  ['src/app/port-ui.ts', "const s = h('select', { class: 'select' }, h('option', { value: '' }, '모름')", 1, '#24 통과 — 620차 받는 기계의 설정(감싼 label 이름, 고르기 전은 모름)'],
+  ['src/app/port-ui.ts', "const pick = h('select', { class: 'select' }, ...this.others", 1, '#24 통과 — 620차 받는 컨트롤러(감싼 label 이름)'],
+  ['src/app/port-ui.ts', "const s = h('select', { class: 'select' }, k === 'radius'", 1, '#24 통과 — 620차 받는 기계의 설정(감싼 label 이름, 고르기 전은 모름)'],
+  ['src/app/port-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 통과 — 622차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/cond-ui.ts', "const pick = h('select', { class: 'select' }, h('option', { value: '' }, '위에서 고른 기준')", 1, '#24 통과 — 619차 공구마다 쓰는 기준(감싼 label 이름 = 공구)'],
   ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 통과 — 618차 기계의 범위 · 원점 · 공구 길이(보이는 줄 이름, 축은 placeholder와 이름)'],
   ['src/app/replace-ui.ts', "class: 'ud-input re-input', type: 'text'", 1, '#20 통과 — 621차 찾을 글 · 바꿀 글(감싼 label 이름, 하는 법은 밑의 줄에)'],
@@ -335,7 +336,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양과 닿은 줄도 싣기)
     // 614차: 50 → 53(선반 — 색 · 종류 · 향한 쪽)
     // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(68);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(69);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });
