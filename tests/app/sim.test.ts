@@ -1984,8 +1984,8 @@ describe('깎기 탭', () => {
     const api = window.opencadApp!;
     api.togglePanel(true);
     api.setPanelTab('sim');
-    // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다)
-    await api.setSim(true, { stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
+    // 소재는 40 × 40 × 40(똑바로 선 면의 상자가 합친 모양의 것이다). 닿는 줄은 칸의 크기와 상관없으므로 성긴 해상도로 본다: 자동이면 CI의 느린 기계에서 한 번의 셈이 8초를 넘는다
+    await api.setSim(true, { res: 128, stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
     await until(settled);
     const body = root.querySelector('.panel-body')!;
     const choose = (at: number): void => {
@@ -2009,6 +2009,7 @@ describe('깎기 탭', () => {
     expect([pins(), api.state.sim!.bodyHits, body.textContent!.includes('지금 재생 자리까지')]).toEqual([['sim-hits-1'], 3, false]);
     [...body.querySelectorAll<HTMLElement>('.warn-item')].find((b) => b.querySelector('.ln')!.textContent === line('C'))!.click();
     expect(`${api.state.selLine + 1}번 줄`).toBe(line('C'));
+    await api.setSim(false, { res: 'auto' });
     localStorage.removeItem('opencad-nc.sim.tools');
   });
 
