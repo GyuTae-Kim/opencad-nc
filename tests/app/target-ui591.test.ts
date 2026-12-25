@@ -86,42 +86,13 @@ import { NcViewerApp } from '../../src/app/app';
 import { TOOLS_KEY } from '../../src/app/faces';
 import { installLocalization } from '../../src/app/i18n';
 import { RecentStore } from '../../src/app/recent';
-import { gridFor } from '../../src/sim/grid';
-import type { ShapeInput } from '../../src/sim/shape';
-import type { ShapeReply, StlAsk } from '../../src/sim/shape-protocol';
 import { binary, moved, steps } from '../stl-parts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
-import { shapeAnswers } from './shape-answers';
+import { ShapeWorker } from './shape-worker';
 
 useSimTimers();
 
-/** 워커 대신: hold면 견주기를 붙들어 둔다 */
-class ShapeWorker {
-  static all: ShapeWorker[] = [];
-  static hold = false;
-  onmessage: ((ev: { data: ShapeReply }) => void) | null = null;
-  onerror: ((ev: Event) => void) | null = null;
-  dead = false;
-  input: ShapeInput | null = null;
-  private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
-  constructor(_url: URL, o: { name: string }) {
-    // 깎기 탭의 워커는 답하지 않는다
-    if (o.name === 'opencad-nc-shape') ShapeWorker.all.push(this);
-    else this.dead = true;
-  }
-  postMessage(ask: ShapeInput | StlAsk): void {
-    if (this.dead) return;
-    if ('stl' in ask) return void this.job(ask);
-    this.input = ask;
-    if (ShapeWorker.hold) return;
-    const s = ask.spec;
-    void this.job(ask.goal!.own ? ask : { ...ask, spec: gridFor({ min: [s.x0, s.y0, s.bottom], max: [s.x0 + (s.nx - 1) * s.dx, s.y0 + (s.ny - 1) * s.dy, s.top] }, 40) });
-  }
-  terminate(): void {
-    this.dead = true;
-  }
-}
 
 const HEAD = '%\nO1\n(T1 D=10. CR=0. - FLAT END MILL)\nG21 G90 G17\n';
 const nc = (z: number, head = HEAD): string => `${head}T1 M6\nG0 X15 Y15\nZ2\nG1 Z${z} F100\nG1 X35\nG1 Y25\nG1 X15\nG1 Y15\nG1 Y20\nG1 X35\nG0 Z5\n`;
@@ -191,8 +162,7 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal('Worker', ShapeWorker);
-  ShapeWorker.all = [];
-  ShapeWorker.hold = false;
+  ShapeWorker.reset(40);
   Object.assign(fake.state, { scenes: [], cam: fake.cam0, flown: [] });
   localStorage.clear();
 });
@@ -220,7 +190,8 @@ describe('591차 목표 모양과 견주기', () => {
     expect(places()[0]!.textContent).toMatch(/Z -5\.2 → -5$/);
     expect([...document.querySelectorAll('.panel-body .prop-group')].flatMap((g) => rows(g)).slice(0, 2)).toEqual(['연 문서 = a.nc', '목표 모양 = part.stl']);
     expect(rows($('#stl-range')!.parentNode!).slice(-2)).toEqual(['목표 모양의 범위 = X 0 ~ 60 · Y 0 ~ 40 · Z -20 ~ 0 mm', '절삭 범위로 어림한 소재 = X 8 ~ 42 · Y 8 ~ 32 · Z -7.2 ~ 0 mm']);
-    expect([painted(), ShapeWorker.all.map((w) => w.dead)]).toEqual([0, [true]]);
+    // 604차: 놓는 자리를 고칠 때 쓰려고 워커를 둔다
+    expect([painted(), ShapeWorker.all.map((w) => w.dead)]).toEqual([0, [false]]);
     places()[1]!.click();
     expect([$<HTMLInputElement>('#shape-paint')!.checked, painted() > 0, last().lines.length]).toEqual([true, true, 0]);
     const cam = fake.state.flown.at(-1) as CameraState;
@@ -276,7 +247,7 @@ describe('591차 목표 모양과 견주기', () => {
   });
 
   it('셈하는 동안 그만둘 수 있고, STL이 아니거나 메모리가 모자라면 그렇게 말하고, 다른 문서를 열면 워커를 끝낸다', async () => {
-    ShapeWorker.hold = true;
+    ShapeWorker.hold = 'cut';
     const app = await openDoc();
     choose(binary(part));
     expect(await until(() => ShapeWorker.all[0]?.input)).toBe(true);
@@ -317,17 +288,17 @@ describe('591차 목표 모양과 견주기', () => {
     expect(await until(() => $('[aria-label="깎을 면"]'))).toBe(true);
     const other = app.simPick()!.want;
     set($<HTMLSelectElement>('[aria-label="깎을 면"]')!, 'up');
-    ShapeWorker.hold = true;
+    ShapeWorker.hold = 'cut';
     window.opencadApp!.setPanelTab('cmp');
     const send = ShapeWorker.prototype.postMessage;
-    let late = (): void => {};
+    let late: (() => void) | null = null;
     ShapeWorker.prototype.postMessage = function (ask) {
       late = () => send.call(this, ask);
     };
-    expect(await until(() => ShapeWorker.all.length === 3)).toBe(true);
+    expect(await until(() => late)).toBe(true);
     ShapeWorker.prototype.postMessage = send;
     (app.simPick() as { want: string | null }).want = other;
-    late();
+    late!();
     expect(await until(() => ShapeWorker.all.at(-1)!.input)).toBe(true);
     expect([ShapeWorker.all.length, ShapeWorker.all.at(-1)!.input!.sides[0]!.moves.back !== undefined, $('#stl-range .v')!.textContent]).toEqual([4, true, range]);
   });

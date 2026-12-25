@@ -9,6 +9,8 @@
  * | Z | 부품이나 소재의 윗면 · 아랫면, 앞쪽과 같은 좌표에 그 윗면이나 아랫면이 오는 자리(받침의 높이가 같음) |
  *
  * X와 Y는 같은 것으로 잡는다(부품이나 소재의 아홉 점은 어느 것이나). 위에서 보아 90°씩 돌린 네 방향마다 한다.
+ *
+ * 604차: 옆으로 세운 물림(sideSeatsOf)도 같은 데에 원점을 잡는다. 옆면이 넷이고 저마다 네 방향이라 네 배가 된다 — 위와 아래로 풀리지 않는 토막이 있을 때만 대어 본다.
  */
 import { affine, type Affine } from '../affine';
 import type { SimBox } from '../sim/setup';
@@ -23,6 +25,8 @@ export interface How {
   at: readonly [Anchor, Anchor, Anchor];
   /** 그보다 이만큼 아래(연 문서의 단위): 모르는 소재의 윗면이 원점일 때 */
   drop?: number;
+  /** 604차: 옆으로 세운 물림이면 목표 모양의 방향(turn은 보지 않는다) */
+  side?: Pose;
 }
 /** 연 문서에 놓은 목표 모양: 방향 · 옮긴 거리, 그 상자와 소재, 작업 좌표계의 원점 */
 export interface Front {
@@ -73,24 +77,31 @@ export function shiftOf(f: Front, pose: Pose, { at, drop = 0 }: Pick<How, 'at' |
   });
 }
 
-/** 놓였을 만한 자리들(흔한 것부터): 놓는 법과, 뒤집은 물림의 작업 좌표계 → 앞쪽의 좌표. 값이 같은 것은 하나만 */
-export function seatsOf(f: Front): { how: How; to: Affine }[] {
-  const out: { how: How; to: Affine }[] = [];
-  for (const turn of TURNS) {
-    const pose = turnedPose(f.pose, turn);
-    const [a, b] = [poseOf(pose), poseOf(f.pose)];
-    /** 돌려놓기(shiftOf의 거꾸로) */
-    const back = [0, 1, 2].flatMap((k) => [0, 1, 2].map((r) => [0, 1, 2].reduce((m, c) => m + a[r * 3 + c]! * b[k * 3 + c]!, 0)));
-    const seen = new Set<string>();
-    for (const xy of PAIRS)
-      for (const z of HIGH) {
-        const at: How['at'] = [...xy, z];
-        const s = shiftOf(f, pose, { at });
-        const key = s.map((v) => Math.round(v * 1e4)).join();
-        if (s.some(Number.isNaN) || seen.has(key)) continue;
-        seen.add(key);
-        out.push({ how: { turn, at }, to: affine(back, [0, 1, 2].map((k) => f.shift[k]! - [0, 1, 2].reduce((n, r) => n + back[k * 3 + r]! * s[r]!, 0))) });
-      }
-  }
+/** 뒤집은 물림이 놓였을 만한 자리들(흔한 것부터): 놓는 법과, 그 물림의 작업 좌표계 → 앞쪽의 좌표. 값이 같은 것은 하나만 */
+export const seatsOf = (f: Front): Place[] => TURNS.flatMap((turn) => placesOf(f, turnedPose(f.pose, turn), { turn }));
+/** 604차: 옆으로 세운 물림의 것 */
+export function sideSeatsOf(f: Front): Place[] {
+  const up = poseOf(f.pose).slice(6);
+  return [0, 1, 2, 3, 4, 5].flatMap((k) => (poseOf({ up: k, turn: 0 }).slice(6).some((v, a) => v * up[a]!) ? [] : TURNS.flatMap((turn) => placesOf(f, { up: k, turn }, { turn: 0, side: { up: k, turn } }))));
+}
+export interface Place {
+  how: How;
+  to: Affine;
+}
+function placesOf(f: Front, pose: Pose, as: Pick<How, 'turn' | 'side'>): Place[] {
+  const out: Place[] = [];
+  const [a, b] = [poseOf(pose), poseOf(f.pose)];
+  /** 돌려놓기(shiftOf의 거꾸로) */
+  const back = [0, 1, 2].flatMap((k) => [0, 1, 2].map((r) => [0, 1, 2].reduce((m, c) => m + a[r * 3 + c]! * b[k * 3 + c]!, 0)));
+  const seen = new Set<string>();
+  for (const xy of PAIRS)
+    for (const z of HIGH) {
+      const at: How['at'] = [...xy, z];
+      const s = shiftOf(f, pose, { at });
+      const key = s.map((v) => Math.round(v * 1e4)).join();
+      if (s.some(Number.isNaN) || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ how: { ...as, at }, to: affine(back, [0, 1, 2].map((k) => f.shift[k]! - [0, 1, 2].reduce((n, r) => n + back[k * 3 + r]! * s[r]!, 0))) });
+    }
   return out;
 }

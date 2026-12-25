@@ -28,6 +28,7 @@ import { SIM_MOVE_REGION, SimEngine, type SimMoves } from './engine';
 import { toFacePoint } from './face';
 import { FACE, LEFT, ON, WALL, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_LESS, MARK_MORE, type GridSpec, type SimRegions, type StampResult } from './grid';
+import { finder, type Cut, type Keep } from './keep';
 import type { SeatAsk } from './seat-fit';
 import type { ShapeMesh } from './shape-protocol';
 import type { SidePaint } from './side-paint';
@@ -63,6 +64,8 @@ export interface ShapeInput {
   across?: readonly [GridSpec | null, GridSpec | null];
   /** 601차: 물림이 하나나 둘이어도 파먹은 곳마다 어느 이동인지 적는다(app/turn-hint.ts가 물림이 바뀐 자리를 찾는다). 수들은 프로그램 하나를 토막 낼 이동의 번호 — 토막마다 깎은 것이 있는지도 준다(ShapeResult.idle) */
   who?: readonly number[];
+  /** 604차: 이 견주기의 물림마다 깎은 것을 워커에 이만큼(바이트)까지 간직한다(keep.ts) */
+  keep?: number;
   /** 602차: 깎지 않고, 뒤집은 부품이 놓였을 만한 자리들에 who로 토막 낸 프로그램을 대어만 본다(seat-fit.ts). 답은 ShapeResult.fits */
   seats?: SeatAsk;
 }
@@ -909,6 +912,75 @@ export function bandCutter(tol: number, e: number, up: HeightGrid, low: HeightGr
   };
 }
 
+/** 604차: 한쪽에서 본 물림들을 끝까지 깎은 것: 마디의 위 띠(up)와 아래 띠, 살핌 점의 두 띠 */
+interface ViewCut extends Pick<Cut, 'low' | 'zu' | 'zl' | 'rapid' | 'idle'> {
+  up: HeightGrid;
+}
+/** 한쪽: 그쪽에서 깎는 물림들(list = Runner의 번호)과 격자 */
+export type ViewOf = Pick<Cut, 'slot' | 'sides' | 'spec' | 'tol' | 'e' | 'who' | 'want'> & { list: readonly number[] };
+/**
+ * 604차: 한쪽을 끝까지 깎는다. 간직한 것(old — keep.ts)이 있으면 마디는 그대로 쓰고, 점은 같은 자리에 있던 것이면 그 높이를 쓰고 새 자리의 것만 가까운 이동으로 깎는다.
+ * 점의 높이는 그 점을 지나간 날들만으로 정해지므로(어느 점과 함께 재는지와 상관없다) 답은 비트까지 같다
+ */
+export function* cutView(turns: Runner, v: ViewOf, pts: Points, share: number, keep?: Keep, old?: Cut): Generator<number, ViewCut> {
+  const { top, bottom } = v.spec;
+  if (!old && keep?.sunk(v)) {
+    // 한쪽만 견주며 목표 모양을 내리는 중이다(바닥이 따라 내려간다). 조금 더 깊이 깎아 두면 다음에 더 내려도 다시 깎지 않는다
+    const deep = { ...v.spec, bottom: bottom - (top - bottom) / 4 };
+    yield* cutting(turns, { ...v, spec: deep }, pts.seen(deep), share, keep);
+    old = keep.find(v);
+  }
+  return yield* cutting(turns, v, pts, share, keep, old);
+}
+function* cutting(turns: Runner, v: ViewOf, pts: Points, share: number, keep?: Keep, old?: Cut): Generator<number, ViewCut> {
+  const { list, spec, tol, e, who } = v;
+  const up = new HeightGrid(spec);
+  const { x, y, count } = pts;
+  let out: ViewCut;
+  if (old) {
+    up.h.set(old.up);
+    const [zu, zl] = [new Float32Array(count), new Float32Array(count)];
+    const at = finder(old.x, old.y);
+    const left: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const k = at(x[i]!, y[i]!);
+      if (k < 0) left.push(i);
+      else [zu[i], zl[i]] = [old.zu[k]!, old.zl[k]!];
+    }
+    if (left.length) {
+      const few = new Points(spec, Float64Array.from({ length: left.length * 2 }, (_, k) => (k % 2 ? y : x)[left[k >> 1]!]!), left.length);
+      const [fu, fl] = [few.fresh(), few.fresh()];
+      yield* turns.near(list, sinker(spec, (ax, ay, az, bx, by, bz, t) => few.bands(ax, ay, az, bx, by, bz, t.lift, t.big, fl, t.small, fu), (reg, ri) => (few.region(reg, ri, -e, fu), few.region(reg, ri, e, fl))), few, share);
+      few.order.forEach((k, i) => ([zu[left[k]!], zl[left[k]!]] = [fu.z[i]!, fl.z[i]!]));
+    }
+    out = { up, low: old.low, zu, zl, rapid: old.rapid, ...(who ? { idle: old.idle! } : {}) };
+  } else {
+    const low = new HeightGrid(spec);
+    const [zu, zl] = [pts.fresh(), pts.fresh()];
+    const cut = bandCutter(tol, e, up, low, pts, zu, zl, !!who);
+    const idle = who && [...who, 0].map(() => true);
+    if (who) {
+      let part = 0;
+      const { stampSegment } = cut;
+      cut.stampSegment = (...p) => {
+        const r = stampSegment(...p);
+        if (r.changed) {
+          const [, move] = turns.where();
+          while (part < who.length && move >= who[part]!) part++;
+          idle![part] = false;
+        }
+        return r;
+      };
+    }
+    const rapid = (yield* turns.all(list, cut, share)).map(rapidOf);
+    out = { up, low: low.h, zu: zu.z, zl: zl.z, rapid, ...(idle ? { idle } : {}) };
+  }
+  // 깎은 그림에 뚫린 곳을 적으며 위 띠를 고치므로 따로 둔다
+  const told = old?.idle ? { who: old.who!, idle: old.idle } : who ? { who, idle: out.idle! } : {};
+  keep?.put({ slot: v.slot, sides: v.sides, spec, tol, e, want: v.want, ...told, low: out.low, zu: out.zu, zl: out.zl, rapid: out.rapid, up: old?.up ?? up.h.slice(), x, y });
+  return out;
+}
+
 /** 높이 v까지 hi는 올리고 lo는 내린다 */
 function widen(v: Float32Array, hi: Float32Array, lo: Float32Array): void {
   for (let i = 0; i < v.length; i++) {
@@ -1004,7 +1076,7 @@ function apart(h: Bands, tol: number): Uint8Array {
   return out;
 }
 
-export const rapidOf = (g: SimEngine): [number, number] => [g.events.length, g.events[0]?.move ?? -1];
+const rapidOf = (g: SimEngine): [number, number] => [g.events.length, g.events[0]?.move ?? -1];
 
 export const emptyPlace = (more: boolean): ShapePlace => ({ more, volume: 0, area: 0, depth: 0, at: [0, 0, 0, 0], min: [Infinity, Infinity], max: [-Infinity, -Infinity], thin: true });
 
@@ -1149,9 +1221,12 @@ export interface ShapeOutput {
 }
 
 /** 깎은 모양을 견준다(stl = 목표 모양). 쉴 때마다 진행(0~1)을 준다 */
-export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, ShapeOutput> {
-  const { spec, tol, sides } = input;
-  const goal: Goal | null = input.goal ? kept({ stl: stl!, m: input.goal.m }) : null;
+export function* compareShapes(input: ShapeInput, stl?: Stl, store?: Keep): Generator<number, ShapeOutput> {
+  const { spec, tol } = input;
+  /** 604차: 간직한 것은 목표 모양과 견줄 때만 */
+  const keep = input.goal ? store : undefined;
+  const sides = keep?.own(input.sides) ?? input.sides;
+  const goal: Goal | null = input.goal ? (keep?.goalOf(stl!, input.goal.m) ?? kept({ stl: stl!, m: input.goal.m })) : null;
   const own = !!input.goal?.own;
   const e = tol / 2 + (own ? Math.min(spec.dx, spec.dy) / 4 : 0);
   const turns = runner(sides, tol, e);
@@ -1219,10 +1294,6 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   // 다른 선분이 없다: 깎는 차례와 방향이 달라도 남는 높이는 같다(가장 낮은 것만 남는다)
   if (!only) return { grid: null, result: { places: [], more: 0, less: 0, identical: true, rapid: [[0, -1], [0, -1]], nodes, probes: 0, rest: 0 } };
 
-  /** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래) */
-  const bands = (goal ? [0, 1] : [0, 1, 2, 3]).map(() => new HeightGrid(spec));
-  const h4 = [0, 1, 2, 3].map((k) => bands[k]?.h ?? new Float32Array(nodes)) as [Float32Array, Float32Array, Float32Array, Float32Array];
-
   // ── 2. 살핌 점 ──
   const cell = Math.max(spec.dx, spec.dy);
   const near1 = (x: number, y: number): boolean => {
@@ -1232,7 +1303,12 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   // 놓을 점을 먼저 세어, 여유가 있으면 칸의 1/4까지 촘촘히 놓고(칸보다 작은 조각도 걸리게) 마디 수보다 많으면 간격을 늘린다
   let want = 0;
   const count = (x: number, y: number): void => void (want += near1(x, y) ? 1 : 0);
-  if (!own) yield* all(mine, walk(spec, tol, e, cell, count), 0.02);
+  /** 604차: 첫째 쪽을 깎은 것이 있나 */
+  const view = { slot: 4, sides, list: mine, spec, tol, e, ...(input.who ? { who: input.who } : {}) };
+  const old = keep?.find(view);
+  if (old) want = old.want;
+  else if (!own) yield* all(mine, walk(spec, tol, e, cell, count), 0.02);
+  const mineWant = want;
   if (!goal) yield* run(1, walk(spec, tol, e, cell, count), 0.02);
   else if (!own) yield* step(goalAt(goal, spec, cell, e, count, false), 0.02);
   const room = Math.max(nodes, 100_000);
@@ -1254,30 +1330,16 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   const n = spread.n;
   const pts = new Points(spec, spread.xy, n);
   const where = pts.told(walls);
-  const cuts = [0, 1, 2, 3].map(() => pts.fresh());
-  const z = cuts.map((c) => c.z);
 
   // ── 3. 두 쪽을 깎는다 ──
-  const cutting = bandCutter(tol, e, bands[0]!, bands[1]!, pts, cuts[0]!, cuts[1]!, !!input.who);
   const { who } = input;
-  const idle = who && [...who, 0].map(() => true);
-  if (who) {
-    let part = 0;
-    const { stampSegment } = cutting;
-    cutting.stampSegment = (...p) => {
-      const r = stampSegment(...p);
-      if (r.changed) {
-        const [, move] = turns.where();
-        while (part < who.length && move >= who[part]!) part++;
-        idle![part] = false;
-      }
-      return r;
-    };
-  }
-  const a = yield* all(mine, cutting, 0.36);
-  const b = goal ? null : yield* run(1, bandCutter(tol, e, bands[2]!, bands[3]!, pts, cuts[2]!, cuts[3]!), 0.36);
+  const a = yield* cutView(turns, { ...view, want: mineWant }, pts, 0.36, keep, old);
+  const b = goal ? null : yield* cutView(turns, { ...view, list: [1], want: 0, who: undefined }, pts, 0.36);
+  /** 견준 두 쪽의 높이(첫째 쪽 위 · 아래, 둘째 쪽 위 · 아래): 마디와 살핌 점 */
+  const h4 = [a.up.h, a.low, b?.up.h ?? new Float32Array(nodes), b?.low ?? new Float32Array(nodes)] as const;
+  const z = [a.zu, a.zl, b?.zu ?? pts.fresh().z, b?.zl ?? pts.fresh().z] as const;
   const [g0, g1, g2, g3] = h4;
-  const [z0, z1, z2, z3] = z as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const [z0, z1, z2, z3] = z;
   const floor = Math.fround(spec.bottom);
   const ring = ringOf(e);
   if (goal && own) {
@@ -1451,7 +1513,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
     }
     if (mine.length > 1 || input.who) yield* credit(turns, places, [{ spec, list: mine, z: skin, has: () => true }], tol, !!who);
   }
-  const grid = bands[0]!;
+  const grid = a.up;
   // 틀은 칠하지도 세지도 않고 부피만 준다
   let [rest, held] = [0, 0];
   for (const p of places) if (p.edge) p.held ? (held += p.volume) : (rest += p.volume);
@@ -1464,5 +1526,5 @@ export function* compareShapes(input: ShapeInput, stl?: Stl): Generator<number, 
   }
   places.sort(bySize);
   const sum = (more: boolean): number => places.reduce((s, p) => s + (p.more === more ? p.volume : 0), 0);
-  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [...a.map(rapidOf), ...(b ? [rapidOf(b)] : a.length > 1 ? [] : [[0, -1] as [number, number]])], nodes, probes: n, rest, ...(held ? { held } : {}), ...(idle ? { idle } : {}) } };
+  return { grid, result: { places, more: sum(true), less: sum(false), identical: false, rapid: [...a.rapid, ...(b ? b.rapid : a.rapid.length > 1 ? [] : [[0, -1] as [number, number]])], nodes, probes: n, rest, ...(held ? { held } : {}), ...(a.idle ? { idle: a.idle } : {}) } };
 }

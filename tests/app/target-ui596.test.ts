@@ -90,52 +90,13 @@ import { NcViewerApp } from '../../src/app/app';
 import { TOOLS_KEY } from '../../src/app/faces';
 import { installLocalization } from '../../src/app/i18n';
 import { RecentStore } from '../../src/app/recent';
-import { gridFor } from '../../src/sim/grid';
-import type { ShapeInput } from '../../src/sim/shape';
-import type { ShapeReply, StlAsk } from '../../src/sim/shape-protocol';
 import { binary, boxes, type Tri } from '../stl-parts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
-import { shapeAnswers } from './shape-answers';
+import { ShapeWorker, newest, type ShapeRun } from './shape-worker';
 
 useSimTimers();
 
-/** 워커 대신: hold면 그 물음을 붙들어 두고 finish()에서 답한다 */
-class ShapeWorker {
-  static all: ShapeWorker[] = [];
-  static hold: 'stl' | 'cut' | null = null;
-  /** 긴 변의 칸 수 */
-  static cells = 20;
-  onmessage: ((ev: { data: ShapeReply }) => void) | null = null;
-  onerror: ((ev: Event) => void) | null = null;
-  dead = false;
-  input: ShapeInput | null = null;
-  /** 처음 맡은 견주기(601차: 나누지 않은 답이 파먹었으면 그 뒤에 나눠 깎아 볼 것이 더 온다) */
-  first: ShapeInput | null = null;
-  finish: (() => void) | null = null;
-  private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
-  constructor(_url: URL, o: { name: string }) {
-    if (o.name === 'opencad-nc-shape') ShapeWorker.all.push(this);
-    else this.dead = true;
-  }
-  postMessage(ask: ShapeInput | StlAsk): void {
-    if (this.dead) return;
-    const run = (): void => {
-      this.finish = null;
-      if (this.dead) return;
-      if ('stl' in ask) return void this.job(ask);
-      const s = ask.spec;
-      void this.job({ ...ask, spec: gridFor({ min: [s.x0, s.y0, s.bottom], max: [s.x0 + (s.nx - 1) * s.dx, s.y0 + (s.ny - 1) * s.dy, s.top] }, ShapeWorker.cells) });
-    };
-    if (!('stl' in ask)) (this.input = ask), (this.first ??= ask);
-    this.finish = run;
-    if (ShapeWorker.hold !== ('stl' in ask ? 'stl' : 'cut')) run();
-  }
-  terminate(): void {
-    this.dead = true;
-  }
-}
-const newest = (): ShapeWorker => ShapeWorker.all[ShapeWorker.all.length - 1]!;
 
 /** 60 × 40 × 20 판: 위에 X로 가로지른 홈(y 8~12, 깊이 3), 아래에 Y로 가로지른 홈(x 18~22, 깊이 4)과 y 34 너머의 단(깊이 2) */
 const PART = boxes([[0, 0, -20, 60, 40, 0, 1], [0, 8, -3, 60, 12, 0, 0], [18, 0, -20, 22, 40, -16, 0], [0, 34, -20, 60, 40, -18, 0]]);
@@ -210,7 +171,8 @@ const spots = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButto
 const chosen = (): (string | null)[] => spots().map((b) => b.getAttribute('aria-current'));
 const line = (): HTMLInputElement => $<HTMLInputElement>('#split-line')!;
 const hints = (): string[] => [...document.querySelectorAll('.panel-body .hint')].map((e) => e.textContent!);
-const about = (label: string): string | undefined => [...document.querySelectorAll('.panel-body .prop-row')].find((e) => e.querySelector('.k')?.textContent === label)?.querySelector('.v')?.textContent ?? undefined;
+/** 묶음의 값(604차: 연 문서에도 뒤집은 자리가 있다고 말하는 묶음은 빼고) */
+const about = (label: string): string | undefined => [...document.querySelectorAll('.panel-body .prop-row')].find((e) => !e.closest('#shape-turns') && e.querySelector('.k')?.textContent === label)?.querySelector('.v')?.textContent ?? undefined;
 /** 나눈 자리에서 견준 것이 끝났다 */
 const divided = (): boolean => !!pickOf('stl2-up') && ready();
 const WRONG = '뒤집어 물린 자리가 아닌 것으로 보여 견준 결과를 보이지 않습니다. 나눈 자리 뒤를 뒤집어 깎으면 목표 모양을 파먹고, 뒤집지 않고 그대로 깎으면 파먹지 않고 남은 살을 깎아 냅니다.';
@@ -240,9 +202,7 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal('Worker', ShapeWorker);
-  ShapeWorker.all = [];
-  ShapeWorker.hold = null;
-  ShapeWorker.cells = 20;
+  ShapeWorker.reset();
   Object.assign(fake.state, { scenes: [], cam: fake.cam0, flown: [], opened: [], closed: 0, gate: null });
   localStorage.clear();
   localStorage.setItem(TOOLS_KEY, JSON.stringify(TOOLS));
@@ -384,7 +344,7 @@ describe('596차 한 파일에 이어 적은 두 물림을 나눠 견주기', ()
     ShapeWorker.cells = 12;
     await openPart(PART, CHIPS);
     expect(await until(ready)).toBe(true);
-    const what = (w: ShapeWorker): string => JSON.stringify(w.input, (_k, v: unknown) => (ArrayBuffer.isView(v) ? Array.from(v as Float64Array) : v));
+    const what = (w: ShapeRun): string => JSON.stringify(w.input, (_k, v: unknown) => (ArrayBuffer.isView(v) ? Array.from(v as Float64Array) : v));
     let tried = 0;
     /** 자리 0(칩)에서 나눈 채로 견주다가 바꾼다: 파일을 읽을 때 · 셈할 때 · 뒤집지 않고 깎아 볼 때 */
     const runs: [string, () => void][] = [

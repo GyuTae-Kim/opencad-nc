@@ -25,7 +25,7 @@ import type { SimBox } from '../sim/setup';
 import type { NcDoc } from './doc';
 import type { Mixed } from './filetext';
 import type { NcPayload } from './protocol';
-import { seatsOf, shiftOf, turnedPose, type How } from './seats';
+import { seatsOf, shiftOf, sideSeatsOf, turnedPose, type How } from './seats';
 import { CELLS, type Trial } from './turn-hint';
 import { affine, ZERO3 } from '../affine';
 import { gridFor } from '../sim/grid';
@@ -315,9 +315,24 @@ export function seatAll(d: ShapeDoc, first: ShapeDoc | null, turns: Turns, at: L
   return lead || loose.length ? setup() : ready;
 }
 
-/** 601차: 연 문서를 자리들에서 나눠 앞 토막의 반대쪽에서 차례로 깎는 물림들. how = 처음 뒤집은 물림을 놓는 법 */
-export function cutTurns(nc: NcPayload, at: readonly SplitRow[], how: How, lead: Lead): (Setup | null)[] {
+/** 601차: 연 문서를 자리들에서 나눠 앞 토막의 반대쪽에서 차례로 깎는 물림들. how = 처음 뒤집은 물림을 놓는 법. 604차: to = 옆으로 세운 것이 있으면 토막마다 놓는 법(null = 연 문서와 같은 쪽) */
+export function cutTurns(nc: NcPayload, at: readonly SplitRow[], how: How, lead: Lead, to?: readonly (How | null)[]): (Setup | null)[] {
   const turns: (Setup | null)[] = [null];
+  if (to) {
+    const known = new Map<How, Setup>();
+    at.forEach((r, k) => {
+      const h = to[k] ?? null;
+      const s = newSetup({ split: cutOn(nc, r), under: !!h && !h.side, across: !!h?.side, side: true });
+      const like = h && known.get(h);
+      if (!h || like) s.like = like;
+      else {
+        known.set(h, s);
+        [s.pose, s.follow, s.how] = [h.side ?? turnedPose(lead.pose, h.turn), false, h];
+      }
+      turns.push(s);
+    });
+    return turns;
+  }
   for (const r of at) {
     const s = newSetup({ split: cutOn(nc, r) });
     turns.push(s);
@@ -328,6 +343,45 @@ export function cutTurns(nc: NcPayload, at: readonly SplitRow[], how: How, lead:
   if (low && how.turn) [low.pose, low.follow] = [turnedPose(lead.pose, how.turn), false];
   if (low) low.how = how;
   return turns;
+}
+
+/** 604차: 더한 물림이 있을 때 연 문서(null)나 더한 파일(s)을 그 하나만 놓고 보는 것. 목표 모양은 지금 놓인 자리 그대로 */
+export interface Alone {
+  d: ShapeDoc;
+  on: LeadSeat;
+  look: StlLook;
+}
+export function aloneOf(d: ShapeDoc, turns: Turns, s: Setup | null, at: LeadSeat, { more, ...look }: StlLook): Alone {
+  if (!s) return { d, on: { ...at, shift: [...at.shift] }, look };
+  const { pose, shift } = placeOf(turns, s, { nc: d.nc!, pose: at.pose, shift: at.shift });
+  const box = more![turns.filter((x) => x?.doc).indexOf(s)]!;
+  // 손대지 않은 자리는 소재 윗면 가운데에 맞춘 것이라, 나누면 소재의 어림과 함께 다시 맞춘다
+  return { d: s.doc!, on: { unit: at.unit, tol: (at.tol * inches(d.nc)) / inches(s.doc!.nc), pose, shift: [...shift], fresh: false, auto: s.like === undefined && !s.seat && !s.how }, look: { ...look, min: box.min, max: box.max } };
+}
+
+/** 604차: 연 문서(null)나 더한 파일(from)에서, 그 하나만 놓고 깎아 본 물림들(cut)을 그 파일 바로 뒤에 끼운다. 놓은 자리는 깎아 본 그대로다. 돌려주는 것은 새 목록과 연 문서에서 옮길 거리(null이면 그대로) */
+export function cutInto(turns: Turns, from: Setup | null, { turns: cut, on }: Pick<Trial, 'turns' | 'on'>, lead: Lead): { turns: (Setup | null)[]; shift: number[] | null } {
+  // 같은 답으로 다시 나눌 수 있으므로(나누지 않기로 되돌린 뒤) 깎아 본 것은 그대로 두고 베낀 것을 끼운다
+  const copy = new Map(cut.slice(1).map((s) => [s!, { ...s! }]));
+  const pieces = [...copy.values()];
+  for (const s of pieces) if (s.like) s.like = copy.get(s.like)!;
+  if (from) {
+    release(turns, from, lead);
+    [from.pose, from.shift, from.like, from.follow, from.fresh, from.seat] = [on.pose, [...on.shift], undefined, false, false, true];
+  }
+  const up = poseOf(lead.pose).slice(6);
+  for (const s of pieces) {
+    s.side = true;
+    if (from) s.of = from;
+    if (s.like === null) s.like = from;
+    if (s.like === undefined) [s.follow, s.fresh, s.seat, s.how] = [false, false, true, undefined];
+    // 그 파일이 깎는 쪽을 위로 보고 나눈 것이라, 연 문서에서 보아 어느 쪽인지 다시 적는다
+    const root = rootOf(s);
+    const way = root ? poseOf(root.pose).slice(6).reduce((n, v, a) => n + v * up[a]!, 0) : 1;
+    [s.under, s.across] = [way < -0.5, Math.abs(way) < 0.5];
+  }
+  const k = turns.indexOf(from);
+  return { turns: [...turns.slice(0, k + 1), ...pieces, ...turns.slice(k + 1)], shift: from ? null : [...on.shift] };
 }
 
 /** 602차: 연 문서를 자리들(rows)에서 토막 내, 뒤집은 부품이 놓였을 만한 자리들에 대어 볼 것과 그 놓는 법들. 기울인 면이 있으면 토막마다 고르는 면이 다를 수 있어 null */
@@ -341,24 +395,33 @@ export function trySeats(nc: NcPayload, rows: readonly SplitRow[], g: GoalReady,
   return { input: { ...g.ready.input, spec: gridFor(g.box, CELLS), who, seats }, hows: [...list, ...slide.map((i) => list[i - 1]!)].map((x) => x.how) };
 }
 
+/** 604차: trySeats와 같되 부품을 옆으로 세운 자리들. 자리가 네 배라 점은 반만 고른다 */
+export function trySides(nc: NcPayload, rows: readonly SplitRow[], g: GoalReady, seat: LeadSeat): { input: ShapeInput; hows: How[] } | null {
+  if (nc.faces || !('input' in g.ready)) return null;
+  const list = sideSeatsOf(frontOf(nc, seat, g));
+  const who = rows.map((r) => r.move);
+  const seats = { slide: [], most: 64, zero: [0, ...who].map((m) => originOf(nc, m)?.o ?? ZERO3), to: [affine([1, 0, 0, 0, 1, 0, 0, 0, 1], ZERO3), ...list.map((x) => x.to)] };
+  return { input: { ...g.ready.input, spec: gridFor(g.box, CELLS), who, seats }, hows: list.map((x) => x.how) };
+}
+
 /**
  * 601차: 그렇게 나눴을 때 첫 자리 뒤의 물림들만 깎아 볼 것. 나눌 수 없거나 견줄 수 없으면 null.
  * 첫 토막이 파먹은 것은 이미 견준 답에 있고, 토막이 파먹는 부피는 다른 토막과 상관없다. 놓는 자리는 모두 넣고 정한다
  */
-export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, seat: LeadSeat, look: StlLook, o: ShapeOptions): Trial | null {
+export function tryCuts(d: ShapeDoc, at: readonly SplitRow[], how: How, seat: LeadSeat, look: StlLook, o: ShapeOptions, to?: readonly (How | null)[]): Trial | null {
   // 기울인 면이 있으면 토막마다 고르는 면이 다를 수 있다
   if (d.nc!.faces) return null;
   const on = { ...seat, shift: [...seat.shift], fresh: seat.fresh || seat.auto };
-  const [turns, first] = carve(d, cutTurns(d.nc!, at, how, { nc: d.nc!, ...on }), (line) => sourceLine(d.nc!.source, line));
+  const [turns, first] = carve(d, cutTurns(d.nc!, at, how, { nc: d.nc!, ...on }, to), (line) => sourceLine(d.nc!.source, line));
   const more = turns.slice(1) as Setup[];
   if (!first || more.some((s) => !s.doc)) return null;
-  const { ready } = seatAll(d, first, turns, on, { ...look, more: more.map((s) => boxFrom(look, on.pose, placeOf(turns, s, { nc: d.nc!, ...on }).pose)) }, o);
+  const { ready, more: seats } = seatAll(d, first, turns, on, { ...look, more: more.map((s) => boxFrom(look, on.pose, placeOf(turns, s, { nc: d.nc!, ...on }).pose)) }, o);
   if (!('input' in ready)) return null;
   const of = ready.setups?.map((x) => x.of) ?? [0, 1];
-  const [low] = more;
   const { input } = ready;
   const sides = input.sides.filter((_, k) => of[k]);
-  return { input: { ...input, sides }, seat: [low!.pose.up, low!.pose.turn, ...low!.shift.map((v) => Math.round(v * 1e3))].join() };
+  const through = more.some((s, k) => (s.doc!.nc!.cutBounds?.min[2] ?? -Infinity) <= (seats?.[k]?.box.min[2] ?? Infinity));
+  return { input: { ...input, sides }, whole: input, through, turns, first, on, seat: more.map((s) => (s.like === undefined ? [s.pose.up, s.pose.turn, ...s.shift.map((v) => Math.round(v * 1e3))].join() : turns.indexOf(s.like))).join(' ') };
 }
 
 /** 601차: 연 문서의 이동 from부터 to 앞까지에 소재(정했거나 적은 것, 모르면 목표 모양의 둘레)를 깎을 만한 것이 하나도 없나(이동마다 담는 상자로 — 닿을 수도 있으면 닿은 것으로 본다. 목표 모양의 둘레는 날의 반지름만큼 더 떨어져야 한다: 외곽은 둘레를 스쳐 지난다) */

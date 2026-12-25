@@ -205,6 +205,14 @@ function tableFor(user: SimToolTable, own: readonly SimToolRow[], other: readonl
   return [out, left];
 }
 
+/** 604차: 더한 물림(nc) 하나만 깎아 볼 때 쓸 공구 표: 연 문서의 것 가운데 그 물림에도 쓰는 값만 */
+export function toolsFor(lead: NcPayload, nc: NcPayload, user: SimToolTable): SimToolTable {
+  const f = nc.units === lead.units ? 1 : lead.units === 'inch' ? 1 / 25.4 : 25.4;
+  return tableFor(user, readRows(lead, user), readRows(nc, {}), f)[0];
+}
+const readRows = (nc: NcPayload, table: SimToolTable): SimToolRow[] =>
+  simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, table);
+
 /** 연 문서에만 쓴 표의 값을 알린다(연 문서에 그 번호가 없으면 쓴 데가 없다). 597차: 물림이 여럿이면 그 값을 쓰지 않은 물림마다 */
 function ownOnly(left: ReadonlySet<string>, own: Side, out: Pick<ShapeReady, 'notes'>, setup?: string): void {
   const names = own.rows.filter((r) => left.has(r.key ?? String(r.number))).map((r) => own.label(r.number));
@@ -660,12 +668,10 @@ function ncSetup(docs: readonly MillDoc[], o: ShapeOptions, goal?: GoalIn): Shap
   if (b && !goal && (faces[1] ? !other : !up)) return [own && faceKey(own.face) === o.face ? '깎기 탭에서 고른 면을 견준 파일에서는 깎지 않아 깎은 모양을 견주지 않습니다.' : '두 파일에 같은 방향에서 깎는 면이 없어 깎은 모양을 견주지 않습니다.'];
   const picked = docs.map((_, k) => (!k ? own : goal ? fit(k)!.row : (other ?? null)));
 
-  const read = (nc: NcPayload, table: SimToolTable): SimToolRow[] =>
-    simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, table);
-  const rowsA = read(a.nc, o.tools);
-  const tables = docs.map(({ nc }, k) => (k ? tableFor(o.tools, rowsA, read(nc, {}), fs[k]!) : ([o.tools, new Set<string>()] as const)));
+  const rowsA = readRows(a.nc, o.tools);
+  const tables = docs.map(({ nc }, k) => (k ? tableFor(o.tools, rowsA, readRows(nc, {}), fs[k]!) : ([o.tools, new Set<string>()] as const)));
   const sides = docs.map(({ nc }, k): Side & ReturnType<typeof faceStock> => {
-    const rows = k ? read(nc, tables[k]![0]) : rowsA;
+    const rows = k ? readRows(nc, tables[k]![0]) : rowsA;
     const maxR = rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
     const face = picked[k];
     const s = face ? faceStock({ ...nc, faces: nc.faces! }, face, maxR) : { flags: nc.moves.flags, skip: null, back: null, stock: defaultStock({ stock: nc.stock ?? null, cutBounds: nc.cutBounds ?? null, units: nc.units, moves: nc.moves, z0: k ? goal?.more[k - 1]!.z0 : 0 }, maxR) };
