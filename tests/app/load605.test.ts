@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 605차: 깎기 탭의 「한꺼번에 깎는 양」(src/app/load-ui.ts · sim.ts) — 공구 표와 많이 깎는 곳의 글, 누르면 그 줄과 3D의 자리, 재생 자리 선, 네 언어.
+ * 613차: 합친 표와 CSV의 줄마다 어느 면의 가공인지.
  * 612차: 여러 면에서 깎는 프로그램 — 합친 모양의 표와 종이, 면 하나의 표, 자리를 모르는 면.
  * 워커는 실행기(SimRunner)를 바로 부르는 대역이라 셈은 앱과 같다.
  */
@@ -11,6 +12,7 @@ vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOrigi
 
 import { translate } from '../../site/i18n.mjs';
 import { createDoc, type NcDoc } from '../../src/app/doc';
+import { loadTables, type LoadHost } from '../../src/app/load-ui';
 import { parseForView } from '../../src/app/payload';
 import { SimView, type SimHost } from '../../src/app/sim';
 import type { SimResponse } from '../../src/sim/protocol';
@@ -259,7 +261,7 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     const spotOf = (el: HTMLElement): RegExpExecArray => /보통의 ([\d.]+)배.*깊이 ([\d.]+) mm.*X([\d.-]+) Y([\d.-]+) Z([\d.-]+)/.exec(el.querySelector('.warn-item')!.textContent!)!;
 
     const all = look('whole');
-    expect([all.tools, told(all.says)]).toEqual([['T1', 'T2'], [0, 3, 4]]);
+    expect([all.tools, told(all.says)]).toEqual([['T1똑바로 선 면5번 줄', 'T2공구 기움 90° (1, 0, 0)12번 줄'], [0, 3, 4]]);
     const [, times, depth, x, y, z] = spotOf(all.el).map(Number) as [number, number, number, number, number, number];
     expect([times > 4.5 && times < 7, Math.abs(depth - 8) < 0.2, Math.abs(x - 12) < 1e-6, y > 8, Math.abs(z + 8) < 1e-6]).toEqual([true, true, true, true, true]);
     // 누르면 +X면에 수직인 뿔이 그 자리에 선다
@@ -281,6 +283,38 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     expect([lone.tools, told(lone.says), lone.el.querySelector('.warn-item')]).toEqual([['T2', 'T2 곧장 내려감'], [2], null]);
     const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => [...all.says, ...one.says, ...lone.says].filter((t) => /[가-힣]/.test(translate(t, lang, true))));
     expect(left).toEqual([]);
+    m.sim.setOn(false);
+  });
+
+  it('613차: 한 공구를 두 면에서 쓰면 표 · 목록 · CSV가 면마다 나뉘고, 누르면 그 면에서 깎기 시작한 줄로 간다. 면이 하나인 프로그램에는 면의 칸이 없다', () => {
+    const m = tab(`G21 G90 G54\nT1 M6 (D9)\nG0 X-40 Y10 Z50\nG1 Z-1 F500\nX40\nG0 Z50\nG68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\nG0 X-40 Y-8 Z50\nG1 Z-12 F500\nX40\nG0 Z50\nG69\nG0 A0 B0 C0\nG0 X0 Y-10 Z5\nG1 Z-1 F100\nG0 Z50\nM30\n`);
+    m.sim.setOptions({ res: 256, stock: { min: [-20, -20, -40], max: [20, 20, 0] }, face: 'whole' });
+    work();
+    const host = (): LoadHost => (m.sim as unknown as { loadHost(d: NcDoc, l: unknown): LoadHost; load: unknown }).loadHost(m.d, (m.sim as unknown as { load: unknown }).load);
+    const [up, side] = ['똑바로 선 면', '공구 기움 90° (1, 0, 0)'];
+    const s = section(m.draw());
+    const rows = cells(s);
+    expect(rows.map((r) => r[0])).toEqual([`T1${up}5번 줄`, `T1${side}11번 줄`, `T1 곧장 내려감${up}16번 줄`]);
+    // 40 × 9에 깊이 1과 12
+    expect(rows.slice(0, 2).map((r, k) => [Math.abs(Number(r[1]) - [0.36, 4.32][k]!) < 0.05, r[2]])).toEqual([[true, '15번 줄'], [true, '1211번 줄']]);
+    [...s.querySelectorAll<HTMLButtonElement>('tbody .linkish')].find((b) => b.textContent === '11번 줄')!.click();
+    expect(m.went.at(-1)![0]).toBe(10);
+    // 많이 깎는 곳은 모든 면의 보통 값에 견준 것이라, 그 값을 함께 적는다
+    const spots = [...s.querySelectorAll('.warn-item .msg')].map((e) => e.textContent!);
+    expect(spots).toEqual([expect.stringMatching(/^T1 · 공구 기움 90° \(1, 0, 0\) · 보통의 [\d.]+배 · 보통 부피율 [\d.]+ cm³\/min · /)]);
+    expect(s.textContent).toContain('그 공구가 모든 면에서 깎는 보통 값에 견준');
+    const [tools, list] = loadTables(host());
+    expect([tools![0]!.slice(0, 4), tools!.slice(1).map((r) => r[2]), tools!.slice(1).map((r) => r[6]), list!.map((r) => r[2])]).toEqual([['번호', '이름', '면', '가공'], [up, side, up], [{ line: 4 }, { line: 10 }, { line: 15 }], ['면', side]]);
+    expect(new Set([...tools!, ...list!.map((r) => r.slice(0, 14))].map((r) => r.length))).toEqual(new Set([14]));
+    // 면 하나만 볼 때는 화면의 표가 전과 같고 CSV에는 고른 면이 적힌다
+    m.sim.setOptions({ face: 'up' });
+    work();
+    expect([cells(section(m.draw())).map((r) => r[0]), loadTables(host())[0]!.map((r) => r[2])]).toEqual([['T1', 'T1 곧장 내려감'], ['면', up, up]]);
+    expect(loadTables({ ...host(), face: null }).map((r) => r[0]![2])).toEqual(['가공', '가공']);
+    const said = [...s.querySelectorAll('.hint')].map((p) => p.textContent!).concat(rows.flat(), spots.join(' · ').split(' · '), '면');
+    const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) said.push(walk.currentNode.textContent!);
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => said.filter((t) => /[가-힣]/.test(translate(t, lang, true)) && !rows.flat().includes(t)).map((t) => `${lang}: ${t}`))).toEqual([]);
     m.sim.setOn(false);
   });
 });

@@ -243,7 +243,7 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   for (const c of cuts) {
     const flesh = new CutFlesh(c.R, box, rapidTol, () => cuts.filter((o) => o !== c), null);
     c.engine.flesh = flesh;
-    if (input.load) c.engine.load = new CutLoad(c.engine.moves, c.grid, toolOf, input.load, flesh, book, c.high);
+    if (input.load) c.engine.load = new CutLoad(c.engine.moves, c.grid, toolOf, input.load, flesh, book, c.high, c.id);
   }
   for (let k = 0; k < faces.move.length; k++) {
     const c = cuts[at.get(faces.face[k]!) ?? -1];

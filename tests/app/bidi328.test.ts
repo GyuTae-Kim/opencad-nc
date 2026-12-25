@@ -375,7 +375,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 608차 panel-info.ts 14 → 15 · sheet.ts 5 → 7: 프로그램이 적은 모서리 폭의 줄 이름(mixSpan 마디 — 여러 파일 작업이면 파일 이름이 든다)
  * 609차 panel-info.ts 15 → 16 · sheet.ts 7 → 8: 회전축이 이송을 묶는 줄의 이름(mixSpan 마디 — 같음)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 13, 'target-ui.ts': 6, 'url-dialog.ts': 2 };
+/**
+ * 613차 fixture-ui.ts 8: 고정구 파일의 이름(칸 이름 — aria-label이라 mixText가 FSI…PDI로 가둠, 읽지 못한 까닭 — mixSpan 마디, 묶음 제목과 목록은 제 마디 하나)
+ */
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'fixture-ui.ts': 8, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 13, 'target-ui.ts': 6, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

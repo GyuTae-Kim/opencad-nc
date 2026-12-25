@@ -453,6 +453,7 @@ const SITES: readonly Site[] = [
   { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
+  { row: 'M4', file: `${A}fixture-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : '.stl,.3mf,.obj' });", when: '듣기 없음(.matches — 613차 고정구 파일을 고를 때마다)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerdown', (ev) => {", when: '처음 한 번(단면 손잡이 — 3D 보기 띠를 붙일 때)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointermove', (ev) => {", when: '처음 한 번' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerup', end);", when: '처음 한 번' },
@@ -525,6 +526,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 576차: 자루·홀더 치수 칸 change·닿은 줄 click(탭 몸통과 함께 사라짐) 22 → 24
   // 607차: 깎는 양 재기를 그만두는 신호의 abort(재기마다 하나 — 끝나면 뗌) 25 → 26
   [`${A}sim.ts`]: 26,
+  // 613차: 고정구 — 단추 click(한 줄이 만듦) · 무는 쪽 · 단위 · 다른 면에서도 상자 change · 파일 빼기 click · 닿은 줄 click · 고른 파일 change(모두 그때 새로 만든 칸)
+  [`${A}fixture-ui.ts`]: 7,
   // 유입 ④-1: 주소로 열기 상자 둘(그때 새로 만든 상자·뒤 칸·칸·단추 — 상자와 함께 사라짐): 상자 keydown·form submit·뒤 칸 pointerdown·click·열기·취소 click 둘·주소 칸 input·취소 click
   [`${A}url-dialog.ts`]: 8,
   // G코드 사전 쪽(도구 쪽 — 앱이 아닌 정적 쪽)의 찾기 칸 input(쪽 HTML의 칸 — 쪽과 함께 사라짐, 쪽에 한 번 mountSearch)
@@ -606,10 +609,11 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (605차: 한꺼번에 깎는 양 — 그 밖 load-ui.ts 다섯, 209 → 214)
     // (607차: 작업 시트의 깎는 양과 축 가속도 — 그 밖 panel-info.ts 셋·load-ui.ts 하나·sim.ts 하나, 214 → 219)
     // (609차: 회전축이 이송을 묶는 줄의 단추 — 그 밖 panel-info.ts 하나, 219 → 220)
-    expect(adds).toBe(220);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(220);
+    // (613차: 고정구 — 그 밖 fixture-ui.ts 일곱, 220 → 227)
+    expect(adds).toBe(227);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(227);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 9, 2, 5, 2, 9]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 9, 2, 5, 2, 10]);
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)

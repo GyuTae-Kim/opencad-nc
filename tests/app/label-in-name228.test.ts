@@ -223,6 +223,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/target-ui.ts', "h('select', { class: 'select', 'aria-label': named(nth, '깎는 쪽') }", 1, '#7'],
   ['src/app/target-ui.ts', "'aria-label': of ? named(of, text) : null }", 1, '597차 물림마다의 단추(이름 = 몇 번째 물림: 보이는 글 — target-ui597)'],
   ['src/app/target-ui.ts', "nth.setAttribute('aria-label', named(of, text))", 1, '#7'],
+  // 613차: 고정구(보이는 줄 이름을 그대로 품고 앞에 바이스 · 파일 이름. 이 시험 걸음 밖 — tests/app/fixture613이 네 언어로)
+  ['src/app/fixture-ui.ts', "'aria-label': '바이스 — 무는 쪽'", 1, '#7'],
+  ['src/app/fixture-ui.ts', "'aria-label': mixText([fileText(f.name)", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],

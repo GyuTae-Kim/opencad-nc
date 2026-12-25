@@ -105,6 +105,98 @@ export function comparePosition(a: SimPosition, b: SimPosition): number {
   return a.move !== b.move ? a.move - b.move : a.frac - b.frac;
 }
 
+/** 이동 i를 frac만큼 간 길을 선분으로: 원호 · 나선은 현의 처짐이 tol 안인 선분들로 나눈다 */
+export function eachChord(m: SimMoves, i: number, frac: number, tol: number, seg: (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => void): void {
+  const p = m.points;
+  const k = i * 3;
+  const sx = p[k]!;
+  const sy = p[k + 1]!;
+  const sz = p[k + 2]!;
+  const ex = p[k + 3]!;
+  const ey = p[k + 4]!;
+  const ez = p[k + 5]!;
+  const a = m.arc[i]!;
+  if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
+    const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
+    const [a0, a1, a2] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
+    const s = [sx, sy, sz];
+    const e = [ex, ey, ez];
+    const u0 = s[a0]! - c[a0]!;
+    const v0 = s[a1]! - c[a1]!;
+    const r0 = Math.hypot(u0, v0);
+    const r1 = Math.hypot(e[a0]! - c[a0]!, e[a1]! - c[a1]!);
+    const t0 = Math.atan2(v0, u0);
+    const sweep = m.arcSweep[a]!;
+    const sw = sweep * frac;
+    const rmax = Math.max(r0, r1);
+    const maxAngle = rmax > tol ? 2 * Math.acos(1 - tol / rmax) : Math.PI / 2;
+    const n = Math.max(1, Math.min(20000, Math.ceil(Math.abs(sw) / Math.max(1e-6, maxAngle) - 1e-9)));
+    const l0 = s[a2]!;
+    const dl = e[a2]! - l0;
+    const q = [0, 0, 0];
+    let px = sx;
+    let py = sy;
+    let pz = sz;
+    for (let j = 1; j <= n; j++) {
+      if (j === n && frac >= 1) {
+        q[0] = ex;
+        q[1] = ey;
+        q[2] = ez;
+      } else {
+        const f = (j / n) * frac;
+        const ang = t0 + sweep * f;
+        const r = r0 + (r1 - r0) * f;
+        q[a0] = c[a0]! + r * Math.cos(ang);
+        q[a1] = c[a1]! + r * Math.sin(ang);
+        q[a2] = l0 + dl * f;
+      }
+      seg(px, py, pz, q[0]!, q[1]!, q[2]!);
+      px = q[0]!;
+      py = q[1]!;
+      pz = q[2]!;
+    }
+  } else {
+    const f = frac >= 1 ? 1 : frac;
+    seg(sx, sy, sz, sx + (ex - sx) * f, sy + (ey - sy) * f, sz + (ez - sz) * f);
+  }
+}
+
+/** 이동 i가 든 상자(고른 면의 좌표. 원호는 원 전체로 넉넉히)와 처음 · 끝의 높이 */
+export function moveBox(m: SimMoves, i: number): { lo: number[]; hi: number[]; from: number; to: number } {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  const q = [0, 0, 0];
+  const put = (x: number, y: number, z: number): void => {
+    if (m.back) toFacePoint(m.back, x, y, z, q);
+    else [q[0], q[1], q[2]] = [x, y, z];
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k]!, q[k]!);
+      hi[k] = Math.max(hi[k]!, q[k]!);
+    }
+  };
+  const p = m.points;
+  const o = i * 3;
+  const a = m.arc[i]!;
+  put(p[o]!, p[o + 1]!, p[o + 2]!);
+  const from = q[2]!;
+  put(p[o + 3]!, p[o + 4]!, p[o + 5]!);
+  const to = q[2]!;
+  if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
+    // 원호가 든 상자의 여덟 모서리
+    const [u, v, w] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
+    const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
+    const r = Math.max(Math.hypot(p[o + u]! - c[u]!, p[o + v]! - c[v]!), Math.hypot(p[o + 3 + u]! - c[u]!, p[o + 3 + v]! - c[v]!));
+    for (let k = 0; k < 8; k++) {
+      const e = [0, 0, 0];
+      e[u] = c[u]! + (k & 1 ? r : -r);
+      e[v] = c[v]! + (k & 2 ? r : -r);
+      e[w] = p[o + (k & 4 ? 3 : 0) + w]!;
+      put(e[0]!, e[1]!, e[2]!);
+    }
+  }
+  return { lo, hi, from, to };
+}
+
 export class SimEngine {
   /** 이동 [0, done)를 다 했다 */
   done = 0;
@@ -204,38 +296,9 @@ export class SimEngine {
     // 612차: 깎는 양을 처음 재는 이동이면 급속이 아니어도
     const swept = rapid || this.load?.known === i;
     if (!swept && !t.bodies?.length) return false;
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    const q = [0, 0, 0];
-    const put = (x: number, y: number, z: number): void => {
-      if (m.back) toFacePoint(m.back, x, y, z, q);
-      else [q[0], q[1], q[2]] = [x, y, z];
-      for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k]!, q[k]!);
-        hi[k] = Math.max(hi[k]!, q[k]!);
-      }
-    };
-    const p = m.points;
-    const o = i * 3;
-    const a = m.arc[i]!;
-    put(p[o]!, p[o + 1]!, p[o + 2]!);
-    const from = q[2]!;
-    put(p[o + 3]!, p[o + 4]!, p[o + 5]!);
+    const { lo, hi, from, to } = moveBox(m, i);
     // 곧게 물러나는 이동은 이미 지나온 자리다
-    if (m.kind[i] !== MOVE_ARC && q[2]! >= from && Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) < 1e-9) return false;
-    if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
-      // 원호가 든 상자의 여덟 모서리(원 전체로 넉넉히)
-      const [u, v, w] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
-      const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
-      const r = Math.max(Math.hypot(p[o + u]! - c[u]!, p[o + v]! - c[v]!), Math.hypot(p[o + 3 + u]! - c[u]!, p[o + 3 + v]! - c[v]!));
-      for (let k = 0; k < 8; k++) {
-        const e = [0, 0, 0];
-        e[u] = c[u]! + (k & 1 ? r : -r);
-        e[v] = c[v]! + (k & 2 ? r : -r);
-        e[w] = p[o + (k & 4 ? 3 : 0) + w]!;
-        put(e[0]!, e[1]!, e[2]!);
-      }
-    }
+    if (m.kind[i] !== MOVE_ARC && to >= from && Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) < 1e-9) return false;
     const over = (r: number, up: number): boolean => this.grid.over(lo[0]! - r, hi[0]! + r, lo[1]! - r, hi[1]! + r, lo[2]! + up);
     return (swept && over(t.r, 0)) || !!t.bodies?.some((b) => over(b.r, b.up));
   }
@@ -270,14 +333,6 @@ export class SimEngine {
     }
     const t = this.toolFor(m.tool[i]!);
     const rapid = m.kind[i] === MOVE_RAPID;
-    const p = m.points;
-    const k = i * 3;
-    const sx = p[k]!;
-    const sy = p[k + 1]!;
-    const sz = p[k + 2]!;
-    const ex = p[k + 3]!;
-    const ey = p[k + 4]!;
-    const ez = p[k + 5]!;
     const g = this.grid;
     if (this.flesh) g.age = this.flesh.age();
     g.paintRapid = i < (m.doubt ?? Infinity);
@@ -314,51 +369,7 @@ export class SimEngine {
           toFacePoint(back, p[3], p[4], p[5], w, 3);
           stamp(w[0]!, w[1]!, w[2]!, w[3]!, w[4]!, w[5]!);
         };
-    const a = m.arc[i]!;
-    if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
-      const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
-      const [a0, a1, a2] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
-      const s = [sx, sy, sz];
-      const e = [ex, ey, ez];
-      const u0 = s[a0]! - c[a0]!;
-      const v0 = s[a1]! - c[a1]!;
-      const r0 = Math.hypot(u0, v0);
-      const r1 = Math.hypot(e[a0]! - c[a0]!, e[a1]! - c[a1]!);
-      const t0 = Math.atan2(v0, u0);
-      const sweep = m.arcSweep[a]!;
-      const sw = sweep * frac;
-      const rmax = Math.max(r0, r1);
-      const tol = this.chordTol;
-      const maxAngle = rmax > tol ? 2 * Math.acos(1 - tol / rmax) : Math.PI / 2;
-      const n = Math.max(1, Math.min(20000, Math.ceil(Math.abs(sw) / Math.max(1e-6, maxAngle) - 1e-9)));
-      const l0 = s[a2]!;
-      const dl = e[a2]! - l0;
-      const q = [0, 0, 0];
-      let px = sx;
-      let py = sy;
-      let pz = sz;
-      for (let j = 1; j <= n; j++) {
-        if (j === n && frac >= 1) {
-          q[0] = ex;
-          q[1] = ey;
-          q[2] = ez;
-        } else {
-          const f = (j / n) * frac;
-          const ang = t0 + sweep * f;
-          const r = r0 + (r1 - r0) * f;
-          q[a0] = c[a0]! + r * Math.cos(ang);
-          q[a1] = c[a1]! + r * Math.sin(ang);
-          q[a2] = l0 + dl * f;
-        }
-        seg(px, py, pz, q[0]!, q[1]!, q[2]!);
-        px = q[0]!;
-        py = q[1]!;
-        pz = q[2]!;
-      }
-    } else {
-      const f = frac >= 1 ? 1 : frac;
-      seg(sx, sy, sz, sx + (ex - sx) * f, sy + (ey - sy) * f, sz + (ez - sz) * f);
-    }
+    eachChord(m, i, frac, this.chordTol, seg);
     g.trace = null;
     if (load && frac >= 1) load.end();
     if (rapid && depth > this.rapidTol) {

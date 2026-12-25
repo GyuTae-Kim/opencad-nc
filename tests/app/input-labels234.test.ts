@@ -103,6 +103,7 @@ const FIND = '찾기 — T5 · G43 · N100 · :120(줄로 가기)';
 const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
+  ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],
   ['src/app/app.ts', "'aria-label': '재생 속도'", 1, '#3 통과 — 재생 띠 속도(배속 글 「×1」 흔한 꼴·풍선 글)'],
   ['src/app/app.ts', "'aria-label': '재생 위치'", 1, '#4 통과 — 재생 띠 막대(곁 시간 글 「0:12 / 1:30」)'],
@@ -128,6 +129,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   // 588차: 한꺼번에 인쇄·저장
   ['src/app/compare-set.ts', "'aria-label': label }, ...of.map(", 1, '#24 통과 — 588차 담을 짝·작업 시트 고르기 둘(보이는 줄 이름)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 588차 담을 짝 고르기 상자(감싼 label 이름 = 짝 이름과 결과)'],
+  ['src/app/fixture-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 613차 고정구가 다른 면에서도 물려 있는지 상자(감싼 label 이름)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 통과 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자(감싼 label 이름)'],
   // 591차: 목표 모양을 놓는 자리
   ['src/app/target-ui.ts', "h('select', { class: 'select', id: 'stl-unit' }", 1, '#24 통과 — 591차 파일의 단위(감싼 label의 줄 이름)'],
@@ -142,6 +144,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#23 통과 — 설정 줄 이름'],
   ['src/app/sim.ts', "'aria-label': '색'", 1, '#24 통과 — 설정 줄 이름'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#24 통과 — 582차 줄 이름(고를 것마다 면 이름·이동 수·줄)'],
+  ['src/app/fixture-ui.ts', "'aria-label': '바이스 — 무는 쪽'", 1, '#24 통과 — 613차 바이스가 무는 쪽(감싼 label의 줄 이름)'],
+  ['src/app/fixture-ui.ts', "h('select', { class: 'select', ...label('단위') }", 1, '#24 통과 — 613차 고정구 파일의 단위(감싼 label의 줄 이름)'],
   ['src/app/sim.ts', "...label('종류')", 1, '#25 통과 — 공구 표 머리 「종류」'],
   ['src/app/sim.ts', "...label('지름')", 1, '#26 통과 — 공구 표 머리 「지름(mm)」'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#27 통과 — 공구 표 머리 「모서리 R · 끝 각」(길이는 옆 열 단위, 각은 늘 도)'],
@@ -306,7 +310,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
     // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양도 싣기)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(46);
+    // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(50);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });
