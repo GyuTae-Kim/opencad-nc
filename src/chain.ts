@@ -12,7 +12,7 @@ import { applyAffine, invertAffine } from './affine';
 import type { NcCarry } from './emitter';
 import { detectGcodeDialect, jobFileLines } from './gcode';
 import { bodyOf, combineNcJob, markLine, type JobKind, type NcJobFile } from './job';
-import { arcLength, BREAK_PROGRAM, BREAK_ROW, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, jobMarkName, MOVE_ARC, MOVE_RAPID, type NcFace, type NcMoves, type NcNotice, type NcProgram, type NcTool, type NcWarningItem } from './model';
+import { arcLength, BREAK_PROGRAM, BREAK_ROW, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, jobMarkName, MOVE_ARC, MOVE_RAPID, type NcFace, type NcWidth, type NcMoves, type NcNotice, type NcProgram, type NcTool, type NcWarningItem } from './model';
 import { applyPace, undoPace } from './pace';
 import { detectionHead, makeSource, type NcSource } from './text';
 
@@ -146,7 +146,30 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
   const stock = progs.find((p) => p.stock)?.stock;
   if (stock) out.stock = stock;
   if (progs.some((p) => p.rotaryAxes)) out.rotaryAxes = true;
-  if (head.pace) out.pace = { accel: head.pace.accel, corner: head.pace.corner, extra: cat(progs.map((p) => p.pace!.extra)), added: progs.reduce((n, p) => n + p.pace!.added, 0), left: progs.reduce((n, p) => n + p.pace!.left, 0) };
+  if (head.pace) {
+    // 608차: 폭은 프로그램마다 넣은 폭에서 시작하고, 같은 폭은 하나로 모은다
+    const widths = new Map<string, NcWidth>();
+    progs.forEach((p, k) => {
+      const list = p.pace!.widths;
+      for (const w of list.length ? list : [{ line: -1, dev: -1, cut: 0, rapid: 0, time: p.stats.time }]) {
+        const key = `${w.dev} ${w.cut} ${w.rapid}`;
+        const was = widths.get(key);
+        if (was) was.time += w.time;
+        else widths.set(key, { ...w, line: w.line < 0 ? -1 : w.line + line[k]! });
+      }
+    });
+    out.pace = {
+      accel: head.pace.accel,
+      corner: head.pace.corner,
+      extra: cat(progs.map((p) => p.pace!.extra)),
+      added: progs.reduce((n, p) => n + p.pace!.added, 0),
+      left: progs.reduce((n, p) => n + p.pace!.left, 0),
+      widths: progs.some((p) => p.pace!.widths.length) ? [...widths.values()] : [],
+      unread: progs.flatMap((p, k) => p.pace!.unread.map((l) => l + line[k]!)),
+    };
+  }
+  const turning = progs.flatMap((p) => p.turning ?? []);
+  if (turning.length) out.turning = turning.reduce((a, b) => ({ rapid: a.rapid || b.rapid, time: a.time + b.time, fast: a.fast + b.fast, dim: a.dim + b.dim }));
   const list = <T>(of: (p: NcProgram, k: number) => readonly T[]): T[] => progs.flatMap((p, k) => [...of(p, k)]);
   const runs = list((p, k) => (p.compRuns ?? []).map((r) => ({ ...r, first: r.first + at[k]!, end: r.end + at[k]!, line: r.line + line[k]! })));
   if (runs.length) out.compRuns = runs;

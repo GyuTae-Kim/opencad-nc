@@ -34,13 +34,14 @@ import {
 } from '../model';
 import { sourceLine } from '../text';
 import { idRange } from '../view/playback';
-import { KIND_LABEL, itemName, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
+import { KIND_LABEL, itemName, lineAtLabel, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { dirAt, dirWhy, tiltOf } from '../tooldir';
 import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX, setLengthUnits } from './format';
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
+import type { NcWidth } from '../model';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
@@ -506,6 +507,39 @@ export function paceText(nc: NcPayload): string {
   const u = unitLabel(nc.units);
   const [x, y, z] = accel.map((v) => fmtNum(v));
   return `축 가속도 X ${x} · Y ${y} · Z ${z} ${u}/s², 모서리를 둥글리는 폭 ${fmtNum(corner)} ${u}`;
+}
+
+/** 608차: 프로그램이 적은 폭의 이름과 처음 적은 줄(넣은 폭으로 시작한 자리는 줄이 없다) */
+export function widthName(d: NcDoc, w: NcWidth): Mixed {
+  const u = unitLabel(d.nc!.units);
+  const { dev, cut, rapid, line } = w;
+  const name =
+    dev === -2
+      ? '블록마다 멈춤'
+      : dev === Infinity
+        ? '폭 없이 가장 빠르게'
+        : cut
+          ? rapid
+            ? `블록 끝에서 ${fmtNum(cut)} ${u} 안(급속은 ${fmtNum(rapid)})`
+            : `블록 끝에서 ${fmtNum(cut)} ${u} 안(급속은 넣은 폭)`
+          : rapid
+            ? `급속만 블록 끝에서 ${fmtNum(rapid)} ${u} 안`
+            : dev < 0
+              ? `넣은 폭 ${fmtNum(d.nc!.pace!.corner)} ${u}`
+              : `폭 ${fmtNum(dev)} ${u}`;
+  return line < 0 ? [name] : mix`${name} · ${lineAtLabel(d, line)}`;
+}
+
+/** 608차: 폭이나 정밀도를 적었지만 쓰지 않은 첫 줄 */
+export const unreadNote = (d: NcDoc): Mixed => mix`${lineAtLabel(d, d.nc!.pace!.unread[0]!)}: ${'이 프로그램이 적은 폭이나 정밀도의 뜻을 정하지 못해 쓰지 않고, 그 앞의 폭으로 셈했습니다.'}`;
+
+/** 608차: 시간에 넣지 못한 회전 */
+export function turnNotes(nc: NcPayload): string[] {
+  const { fast = 0, dim = 0 } = nc.turning ?? {};
+  return [
+    ...(fast ? [`급속으로 도는 블록 ${fmtInt(fast)}개는 도는 시간을 뺐습니다. 기계·읽기 설정에 회전축 급속을 넣으면 셈합니다.`] : []),
+    ...(dim ? [`도는 각이나 이송의 뜻을 모르는 블록 ${fmtInt(dim)}개는 도는 시간을 다 넣지 못했습니다.`] : []),
+  ];
 }
 
 /** 574차: 내보내기 조각(export-data.ts — 누를 때 받는다, 첫 화면 JS 밖)을 받아 run. 받지 못하면 공유용 HTML과 같은 실패 알림(다시 시도) */

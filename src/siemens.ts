@@ -319,6 +319,14 @@ class SiemensRunner extends Runner {
   private oriAngle = '';
   /** 569차: 모서리(RND·CHF·CHR)의 모달 이송 FRCM(0 = 없음 — 그 이동의 F) */
   private sFrcm = 0;
+  /** 608차: ADIS · ADISPOS(표시 단위), G641이 켜졌는가, 이 블록이 폭을 바꿨는가, FGROUP · FGREF로 이송의 뜻을 바꿨는가 */
+  private readonly sAdis: [number, number] = [0, 0];
+  private sNear = false;
+  private sWide = false;
+  private sGroup = false;
+  protected override turnWay(way: number, sum: number, axes: number): number {
+    return this.sGroup ? NaN : super.turnWay(way, sum, axes);
+  }
   private pole = [0, 0];
   private ap = 0;
   private rp = 0;
@@ -1383,6 +1391,8 @@ class SiemensRunner extends Runner {
         if (sc.peek() === '(') {
           const strs: (string | undefined)[] = [];
           calls.push({ name: id, args: this.args(sc, id === 'CYCLE95' || id === 'CYCLE72' || id === 'CYCLE94' || id === 'CYCLE96' || id === 'CYCLE800' || id === 'CYCLE801' ? strs : undefined), strs });
+          // 608차: 이송이 재는 축을 바꾼다(빈 괄호면 처음 값으로)
+          if (id === 'FGROUP') this.sGroup = calls[calls.length - 1]!.args.length > 0;
           continue;
         }
         if (id === '_ZSD' && sc.peek() === '[') {
@@ -1418,6 +1428,7 @@ class SiemensRunner extends Runner {
           const e = sc.s.indexOf(']', sc.i);
           sc.i = e < 0 ? sc.s.length : e + 1;
           const set = sc.eat('=');
+          if (id === 'FGREF') this.sGroup = true;
           if (set) this.skipValue(sc);
           if (set && id.startsWith('$')) this.w.add(`시스템 변수 ${id} 대입은 무시함`, line);
           else if (id !== 'SPOS' && id !== 'SPOSA') this.w.add(`Siemens 낱말 '${id}'은(는) 무시함`, line);
@@ -1511,11 +1522,24 @@ class SiemensRunner extends Runner {
         pass.push(1);
       } else if (gi === 600 || gi === 90 || (gi >= 6410 && gi <= 6450) || (gi >= 6010 && gi <= 6030) || gi === 4500 || gi === 4510 || (gi >= 4600 && gi <= 4620) || gi === 3400 || gi === 3410 || gi === 2900 || gi === 2910 || gi === 50 || gi === 70 || gi === 40) {
         // 정확 정지·연속 경로·모서리·이송 모드: 모양은 그대로(607차: 가속을 넣은 시간은 G60 · G9에서 멈춘다)
-        if (gi === 600) this.exact = 1;
-        else if (gi === 90) this.exactOnce = true;
-        else if (gi >= 6410 && gi <= 6450) this.exact = 0;
-      } else pass.push(g);
+        if (gi === 90) this.exactOnce = true;
+        else if (gi === 600 || (gi >= 6410 && gi <= 6450)) {
+          this.setExact(gi === 600, line);
+          if (gi !== 600) this.sNear = gi === 6410;
+          this.sWide = true;
+        }
+      } else {
+        if (gi === 640) {
+          this.sNear = false;
+          this.sWide = true;
+        }
+        pass.push(g);
+      }
     }
+    // 608차: G641은 블록의 끝에서 ADIS(급속은 ADISPOS) 안에서만 둥글린다. 적지 않았으면(0) G64와 같다(840D sl 프로그래밍 설명서 01/2015, 297쪽
+    // 「If ADIS/ADISPOS is not programmed, a value of "zero" applies」). G642 ~ G645의 폭은 기계 자료(MD33100)라 넣은 폭을 쓴다
+    if (this.sWide) this.setWidth(line, -1, ...(this.sNear ? this.sAdis : ([0, 0] as const)));
+    this.sWide = false;
 
     // 같은 블록의 모드(G90/G91·평면·단위)는 목표점을 셈하기 전에(Runner.exec도 다시 건다)
     for (const g of pass) {
@@ -1874,6 +1898,8 @@ class SiemensRunner extends Runner {
     if (endProg) b.set(12, 30, true);
     this.tangentArc = this.sCt && moveAxes !== 0;
     if (b.words > 0 || b.comments.length) this.exec(b, line);
+    // 608차: 회전축은 이 블록의 이동과 함께 다 돈다(뒤의 MCALL 사이클 앞에)
+    this.spun();
     this.tangentArc = false;
     if (this.ended) return;
     // 569차: 모서리의 이송 — FRC는 그 모서리만, FRCM은 모달(0이면 끔). 둘 다 없으면 그 이동의 F(840D sl 설명서의 「Feedrate for radius and chamfer (modal)」 — 검색 요지).
@@ -1910,6 +1936,7 @@ class SiemensRunner extends Runner {
       else if (c.name === 'HOLES1' || c.name === 'HOLES2' || c.name === 'CYCLE801') this.holes(c.name, c.args, line, c.strs[11]);
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
+        if (c.name === 'CYCLE832') this.skipWidth(line);
       } else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
       else if (this.sections.has(c.name)) this.callSub(c.name, reps, c.args, line, false);
       else if (c.name === 'POCKET1' || c.name === 'POCKET2' || c.name === 'POCKET3' || c.name === 'POCKET4') this.pocket(c.name, c.args, line);
@@ -2164,7 +2191,14 @@ class SiemensRunner extends Runner {
       this.capRpm();
       return;
     }
-    if (IGNORE_ADDR.has(name)) return;
+    if (IGNORE_ADDR.has(name)) {
+      // 608차: 모서리를 둥글리는 거리(G641)는 읽는다. CTOL은 설명서의 본문을 읽지 못해 적은 줄만 센다
+      if (name === 'ADIS' || name === 'ADISPOS') {
+        this.sAdis[name === 'ADIS' ? 0 : 1] = Math.abs(v) * this.scale;
+        this.sWide = true;
+      } else if (name === 'CTOL') this.skipWidth(line);
+      return;
+    }
     if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][123])$/.test(name)) {
       words.push({ name, value: v, mode, dia, way });
       return;

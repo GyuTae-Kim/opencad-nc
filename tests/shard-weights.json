@@ -403,6 +403,7 @@
   "tests/overlap437.test.ts": 120,
   "tests/overlap441.test.ts": 46,
   "tests/pace607.test.ts": 100,
+  "tests/pace608.test.ts": 350,
   "tests/panel-compare.test.ts": 75,
   "tests/panel-mixed-wall431.test.ts": 19,
   "tests/panel-moved593.test.ts": 600,

@@ -1643,7 +1643,8 @@ export class Runner extends NcEmitter {
       }
     } else if (opts.lathe === undefined && src.lineCount > 0 && detectLathe(head()))
       this.w.add('선반 프로그램으로 보임 — 선반 모드로 읽으면 X를 지름으로 보고 선반 사이클을 그림');
-    this.rotFeedLin = dialect === 'linuxcnc';
+    // 608차: Fanuc의 G00은 블록 끝에서 선다(30i 사용자 설명서 4.1절 「is decelerated at the end of a block」 · 「after confirming the in-position」)
+    this.rapidStops = dialect === 'fanuc';
     if (opts.rotary) this.setRotary(opts.rotary === true ? {} : opts.rotary);
     if (opts.turns) this.turnLog = [];
     // C 체계 선반은 G70/G71이 inch/mm(G20/G21은 단순 사이클)
@@ -2725,10 +2726,9 @@ export class Runner extends NcEmitter {
         case 1870:
         case 940:
           if (g === 940) this.feedMode = 94;
-          // 607차: G61은 블록마다 멈춤. LinuxCNC의 G61은 꺾인 자리만이고 G61.1이 블록마다, GRBL의 G61은 여느 때의 상태라 뜻이 없다
-          else if (g === 610 && this.dialect !== 'grbl') this.exact = this.dialect === 'linuxcnc' ? 2 : 1;
-          else if (g === 611) this.exact = 1;
-          else if (g === 640) this.exact = 0;
+          // 607차: G61은 블록마다 멈춤. LinuxCNC의 G61은 꺾인 자리만이고(폭 0 — modeWords) G61.1이 블록마다, GRBL의 G61은 여느 때의 상태라 뜻이 없다.
+          // 608차: 다른 제어기의 G61.1은 멈춤이 아니라 정밀 제어를 켜는 것이다
+          else if (g === 610 || g === 611 || g === 640) this.setExact(this.dialect === 'linuxcnc' ? g === 611 : g === 610 && this.dialect !== 'grbl', line);
           break;
         case 930:
           this.feedMode = 93;
@@ -2837,6 +2837,7 @@ export class Runner extends NcEmitter {
           if (unknownG < 0) unknownG = g;
       }
     }
+    if (blk.gCount) this.modeWords(blk, line);
     // 반경 보정 구간 기록(보정 경로 계산용 — 프로그램 경로는 그대로)
     if (blk.has[LD] && !compDirect && this.comp === compBefore && !this.comp) this.dReg = Math.round(blk.val[LD]!);
     else if (this.comp !== compBefore || compDirect || (blk.has[LD] && this.comp)) this.compChange(blk, line, compDirect);
@@ -2916,8 +2917,11 @@ export class Runner extends NcEmitter {
       const home = nonModal === 280 || nonModal === 300;
       const code = home || nonModal < 0 || nonModal === 530 ? 0 : Math.floor(nonModal / 10);
       if (rotGiven) this.logTurn(this.turnWords(blk, code > 0 || nonModal === 530), line, code);
+      if (this.curved) this.spinLost();
+      if (blk.hasG(71) || blk.hasG(1070)) this.spinOff();
       // 기준점으로: 적은 축은 중간점 각을 거쳐 0도로, 축을 하나도 적지 않으면 모든 축이
       if (home && (rotGiven || (!axisGiven && (this.dirLog || this.turnAt.some((v) => v))))) this.logTurn([0, 1, 2].map((k) => (!rotGiven || blk.has[k] ? 0 : undefined)), line);
+      if (home || oneShot) this.spinRapid();
     }
     // 579차: G43.5는 직선 이동의 I J K가 공구 방향이다(검색 요지 — 빠진 칸의 뜻을 몰라 읽지 않음). 똑바로 선 것처럼 보이지 않게 모른다고 적는다
     if (this.tcp && this.tcpIjk && (motionG >= 0 ? motionG : this.motion) <= 10 && (blk.has[8] || blk.has[9] || blk.has[10])) {
@@ -3057,6 +3061,7 @@ export class Runner extends NcEmitter {
     // 모르는(또는 매개변수만 받는) G가 있는 블록의 좌표는 이동이 아니다 — 그리지 않는다
     if (unknownG >= 0 && (axisGiven || rotGiven)) {
       this.w.add(`G${(unknownG / 10).toFixed(unknownG % 10 ? 1 : 0)} 블록의 좌표는 이동으로 그리지 않음`, line);
+      this.spinOff();
       // 이동은 그리지 않아도 같은 블록의 모달 낱말(G0~G3 이동 꼴, G80 취소·고정 사이클 고르기)은 다음 블록에 남는다
       this.modalOnly(motionG, cycleG);
       return this.endBlock(blk, line);
@@ -3266,6 +3271,47 @@ export class Runner extends NcEmitter {
       if (!this.cycle) this.cycleFresh = true;
       this.cycle = cycleG;
     }
+  }
+
+  /**
+   * 608차: 모서리를 둥글리는 폭을 적은 블록. 설명서에서 읽은 것만 쓴다 — LinuxCNC G64 P 「the actual path will be no more than P- away from the programmed endpoint」,
+   * P 없는 G64 「the best speed possible, no matter how far away」, Haas G187 E 「Sets the max corner rounding value, temporarily overriding Setting 85」.
+   * 폭이 아니라 정밀도를 고르는 것(Fanuc G05.1 Q · G05 P · G08 P, Haas G187 P, 다른 제어기의 G61.1)은 적은 줄을 센다
+   */
+  private modeWords(blk: Block, line: number): void {
+    const on = (l: number): boolean => !!blk.has[l] && blk.val[l] !== 0;
+    if (blk.hasG(121) || blk.hasG(1120)) this.curved = true;
+    else if (blk.hasG(131) || blk.hasG(1130)) this.curved = false;
+    else if (blk.hasG(71) || blk.hasG(1070)) this.curved = on(LA) || on(LB) || on(LC);
+    if (this.dialect === 'linuxcnc') {
+      if (blk.hasG(640)) this.setWidth(line, blk.has[LP] ? Math.abs(blk.val[LP]!) * this.scale : Infinity);
+      else if (blk.hasG(610)) this.setWidth(line, 0);
+    } else if (this.dialect === 'haas' && blk.hasG(1870) && (blk.has[LE] || !blk.has[LP])) this.setWidth(line, blk.has[LE] ? Math.abs(blk.val[LE]!) * this.scale : -1);
+    else if (blk.hasG(1870) || blk.hasG(611) || ((blk.hasG(51) || blk.hasG(50) || blk.hasG(80)) && (on(LP) || on(LQ)))) this.skipWidth(line);
+  }
+
+  /** 608차: 극좌표 보간(G12.1 — 회전축 낱말이 길이)과 원통 보간(G7.1 — F가 원통 면 위의 것) 동안에 도는 시간은 모른다. G7.1 블록의 값은 각이 아니라 원통의 반지름이다 */
+  private curved = false;
+
+  protected override isRapid(): boolean {
+    return this.motion === 0 || !!this.cycle;
+  }
+  protected override rawFeed(): number {
+    return this.feed / (this.feedMode === 93 ? 1 : this.scale);
+  }
+  /**
+   * 608차: 도는 이송 블록에서 F가 재는 길이(emitter.ts). 읽은 것만 —
+   * LinuxCNC: 직선 축이 움직이면 그 길이만, 회전축만이면 「rotary units in the ABC pseudo-cartesian system」.
+   * Fanuc(30i 사용자 설명서 4.3절): 회전축만이면 도/분(「G91G01C-90.0 F300.0」이 300도/분), 직선 축과 함께면 1도를 1 mm(인치 입력이면 1 inch)로 본 합성 길이. 원호와 함께 도는 것은 적혀 있지 않다.
+   * Mach3: 회전축 하나만이면 도/분, 직선 축과 함께면 기계 설정(보정 지름)에 달림. Sinumerik: 회전축만이면 도/분이고, 함께면 기계 자료(FGROUP의 처음 값)에 달림.
+   * Haas는 설정 34·79(4·5축 지름)에 달려 모른다. 어느 제어기인지 모르는 글(ISO)은 읽은 설명서가 모두 같게 적은 것만: 회전축 하나만이면 도/분
+   */
+  protected override turnWay(way: number, sum: number, axes: number): number {
+    const alone = !(way > 1e-9);
+    if (this.dialect === 'linuxcnc') return alone ? sum : way / this.scale;
+    if (this.dialect === 'fanuc') return alone || this.motion === 10 ? Math.hypot(way / this.scale, sum) : NaN;
+    const one = (axes & (axes - 1)) === 0;
+    return alone && one && this.dialect !== 'haas' && this.dialect !== 'grbl' ? sum : NaN;
   }
 
   /**

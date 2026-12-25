@@ -9,7 +9,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcBentArcs, NcBreaks, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcWarningItem } from '../model';
+import type { NcBentArcs, NcBreaks, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
 import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
@@ -142,6 +142,8 @@ export interface NcPayload {
   bentArcs?: NcBentArcs;
   /** 607차: 시간에 넣은 가속과 감속(기계의 가속도를 준 때만) */
   pace?: Omit<NcPace, 'marks'>;
+  /** 608차: 회전축이 도는 시간(NcProgram.turning) */
+  turning?: NcTurning;
   /** 드릴 구멍(하나라도 있을 때만 — 574차: 구멍 표 CSV) */
   holes?: NcHoles;
 }

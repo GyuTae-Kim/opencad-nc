@@ -145,6 +145,9 @@ const BETWEENS: Row[] = [
   // 578차: 기운 각과 방향 벡터 — 사전 틀 「공구 기움 {0}° ({1}, {2}, {3})」이 줄 전체를 옮긴다
   ['src/app/doc-late.ts', '`공구 기움 ${fmtNum(tiltOf(v), 1)}° (${fmtPt(v)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
   ['src/app/doc-late.ts', 'return mix`${head} · ${moveSummary', 1, '둠 — 고른 것 요약'],
+  // 608차: 프로그램이 적은 모서리 폭
+  ['src/app/doc-late.ts', 'mix`${name} · ${lineAtLabel(d, line)}`', 1, '둠 — 608차 「폭 · 줄」(폭의 이름은 통째 열쇠)'],
+  ['src/app/doc-late.ts', "mix`${lineAtLabel(d, d.nc!.pace!.unread[0]!)}: ${", 1, '사전 틀 — 608차 「{0}번 줄: {1}」'],
   // 573차: 옆면·아랫면 이름을 앞에(긴 이름은 뒤가 잘린다)
   ['src/app/doc-late.ts', 'mix`가공 ${op.index + 1} · ${op.side ? `${op.side} · ` : \'\'}${opLabel(d, op)}', 1, '둠 — 고른 가공 요약'],
   ['src/app/doc-late.ts', 'mix`${itemName(d, p.id, item?.name, item?.group)} · ${fmtPt', 1, '둠 — 고른 것 요약'],
@@ -243,7 +246,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 601차: 조각 글 41 → 42(target-ui.ts 더한 파일의 나눌 자리)
     // 605차: 조각 글 42 → 43·두 보간 사이 51 → 52(load-ui.ts 많이 깎는 곳의 줄 · 그림에서 짚은 때)
     // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 52]);
+    // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 54]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
