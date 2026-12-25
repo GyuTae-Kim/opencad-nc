@@ -17,7 +17,7 @@ import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { docLate } from './core';
 import { COMP_TOAST, compGroup, compLost, compOf, compPrint, lineIn, wideNc, type Comp } from './comp-ui';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { calm, fileSpan, h, mixSpan, toast, undoToast } from './dom';
+import { calm, fileSpan, h, mixSpan, toast, toastGone, undoToast } from './dom';
 import { mix, type FileText } from './filetext';
 import { FixtureDesk, spanOf, type FixtureReport, type FixtureSeat } from './fixture-ui';
 import { TurnDesk, canTurn } from './turn-ui';
@@ -928,6 +928,7 @@ export class SimView {
     this.rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(m.tool, m.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, this.userTools);
     const maxR = this.rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
     this.comp = block ? null : compOf(nc, this.rows, d.compAs ?? null, lineIn(d));
+    if (!compLost(this.comp)) toastGone(COMP_TOAST);
     const { via } = this.comp ?? {};
     const wide = (this.wide = via ? wideNc(nc, via) : nc);
     this.faces = this.face = this.skip = this.back = this.plan = null;

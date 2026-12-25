@@ -81,9 +81,13 @@ describe('깎기 탭의 보정', () => {
   it('보정 값을 모르면 적힌 길로 깎고 그렇다고 말한다. 고르면 옮긴 길로 다시 깎고, 재생의 공구도 작업 시트도 그 길이다', async () => {
     const t = tab(OUTLINE);
     const on = [...t.d.nc!.moves.line].indexOf(7);
+    const told = (): boolean => /적힌 길로 깎았습니다/.test(document.querySelector('.toasts')?.textContent ?? '');
+    expect(told()).toBe(true);
     expect([t.section()!.querySelector('.sim-block')?.textContent, said(t), !!asked[0]!.via, t.sim.tipAt(t.d, on, 0)]).toEqual(['반경 보정을 켠 이동을 적힌 길로 깎았습니다. 보정 값을 몰라, 깎은 모양이 공구 반지름만큼 다를 수 있습니다.', 'T1: 적힌 길 그대로 (보정 값을 모름)', false, null]);
     t.pick('outline');
     expect([t.section()!.querySelector('.sim-block'), said(t), !!asked[1]!.via, t.sim.tipAt(t.d, on, 0)!.map((v) => Math.round(v * 100) / 100), t.d.compAs]).toEqual([null, 'T1: 반지름 5 mm만큼 옮긴 길 (직접 고름)', true, [-5, -10, -3], 'outline']);
+    // 옮긴 길로 다시 깎았으면 앞의 알림은 거짓이다
+    expect(told()).toBe(false);
     const sheet = await t.sim.printedLoad(t.d, () => {}, new AbortController().signal);
     expect(sheet!.map((x) => x.textContent).join(' ')).toContain('반경 보정을 켠 이동: T1: 반지름 5 mm만큼 옮긴 길 (직접 고름)');
     t.pick('center');
