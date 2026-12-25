@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+/**
+ * 605차: 깎기 탭의 「한꺼번에 깎는 양」(src/app/load-ui.ts · sim.ts) — 공구 표와 많이 깎는 곳의 글, 누르면 그 줄과 3D의 자리, 재생 자리 선, 네 언어.
+ * 워커는 실행기(SimRunner)를 바로 부르는 대역이라 셈은 앱과 같다.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as late from '../../src/app/doc-late';
+
+vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<object>()), docLate: () => late }));
+
+import { translate } from '../../site/i18n.mjs';
+import { createDoc, type NcDoc } from '../../src/app/doc';
+import { parseForView } from '../../src/app/payload';
+import { SimView, type SimHost } from '../../src/app/sim';
+import type { SimResponse } from '../../src/sim/protocol';
+import { SimRunner } from '../../src/sim/runner';
+
+const steps: (() => void)[] = [];
+/** 워커가 할 일을 끝까지 */
+const work = (): void => {
+  for (let k = 0; k < 500 && steps.length; k++) steps.shift()!();
+  if (steps.length) throw new Error('워커의 일이 끝나지 않음');
+};
+class InlineWorker {
+  onmessage: ((e: { data: SimResponse }) => void) | null = null;
+  private readonly runner = new SimRunner((data) => this.onmessage?.({ data }), (run) => steps.push(run), 1e9);
+  postMessage(m: Parameters<SimRunner['handle']>[0]): void {
+    this.runner.handle(m);
+  }
+  terminate(): void {
+    steps.length = 0;
+  }
+}
+
+const TEXT = `%
+O1
+(T1 D=10. CR=0. - FLAT END MILL)
+(T2 D=8. - DRILL)
+G21 G90 G17 G54
+T1 M6
+S3000 M3
+G0 X-10. Y0. Z5.
+G1 Z-1. F600
+X40.
+Z-6.
+X60.
+Z-1.
+X110.
+G0 Z5.
+T2 M6
+G0 X20. Y20.
+G81 X20. Y20. Z-9. R2. F100
+X40.
+G80
+G0 X5. Y20. Z-0.5
+G0 Z5.
+M30
+%
+`;
+interface Tab {
+  sim: SimView;
+  d: NcDoc;
+  went: unknown[][];
+  draw(): HTMLElement;
+}
+function tab(text: string, playSec: number | null = null): Tab {
+  const d = createDoc('a.nc', text.length, parseForView('a.nc', new TextEncoder().encode(text)));
+  d.playSec = playSec;
+  const went: unknown[][] = [];
+  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (...a) => void went.push(a), selectMprOp: () => {}, refreshPanel: () => {}, renderToolbar: () => {} };
+  const sim = new SimView(host);
+  sim.setOptions({ res: 256, stock: { min: [0, -20, -20], max: [100, 30, 0] } });
+  sim.setOn(true);
+  work();
+  return {
+    sim,
+    d,
+    went,
+    draw: () => {
+      const body = document.createElement('div');
+      sim.renderTab(body, d);
+      return body;
+    },
+  };
+}
+const section = (body: HTMLElement): HTMLElement => [...body.querySelectorAll('section')].find((s) => s.querySelector('h3')!.textContent === '한꺼번에 깎는 양')!;
+const cells = (s: HTMLElement): string[][] => [...s.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent!));
+
+describe('깎기 탭의 한꺼번에 깎는 양', () => {
+  let t: Tab;
+  beforeAll(() => {
+    vi.stubGlobal('Worker', InlineWorker);
+    vi.useFakeTimers();
+    t = tab(TEXT);
+  });
+  afterAll(() => {
+    t.sim.setOn(false);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('공구마다 부피 · 절입 · 부피율과 그 줄, 곧장 내려간 것은 따로', () => {
+    const s = section(t.draw());
+    expect([...s.querySelectorAll('thead th')].map((e) => e.textContent)).toEqual(['번호', '부피(cm³)', '가장 깊은 절입(mm)', '보통 부피율(cm³/min)', '가장 큰 부피율(cm³/min)']);
+    const rows = cells(s);
+    expect(rows.map((r) => r[0])).toEqual(['T1', 'T1 곧장 내려감', 'T2 곧장 내려감']);
+    // T1: 깊이 1의 홈(6 cm³/min)에서 X40 ~ X60만 깊이 6. 드릴 8은 50.3 mm² × 100
+    expect(rows[0]![2]).toBe('612번 줄');
+    expect(Number(rows[0]![3])).toBeGreaterThan(5.7);
+    expect(Number(rows[0]![3])).toBeLessThan(6.5);
+    expect(rows[0]![4]).toMatch(/^3[5-9][\d.]*12번 줄$/);
+    expect(Math.abs(Number(rows[2]![3]) - 5.03)).toBeLessThan(0.3);
+    expect(rows[2]![2]).toMatch(/^918번 줄$/);
+  });
+
+  it('보통의 1.8배가 넘는 곳: 누르면 그 줄로 가고 3D의 그 자리에 뿔이 선다. 끄면 사라진다', () => {
+    const s = section(t.draw());
+    expect(s.querySelector('h4')!.textContent).toBe('보통보다 뚜렷이 많이 깎는 곳 1곳');
+    const [spot] = s.querySelectorAll<HTMLButtonElement>('.warn-item');
+    expect(spot!.textContent).toMatch(/^12번 줄T1 · 보통의 (5\.9|6|6\.1)배 · 깊이 6 mm · 폭 (9\.[6-9]\d*|10[.\d]*) mm · X[45]\d(\.\d+)? Y0 Z-6$/);
+    expect(t.sim.state().load!.spots).toBe(1);
+    const ids = (): string[] => t.sim.sceneFor(t.d).meshes.map((m) => m.id);
+    expect(ids()).not.toContain('sim-spot');
+    spot!.click();
+    const move = t.d.nc!.moves.line.indexOf(11);
+    expect(t.went.at(-1)).toEqual([11, [move], true]);
+    const pin = t.sim.sceneFor(t.d).meshes.find((m) => m.id === 'sim-spot')!;
+    const tip = [0, 1, 2].map((k) => pin.positions[k]! + pin.origin![k]!);
+    expect([tip[0]! > 40 && tip[0]! < 60, Math.abs(tip[1]!) < 1e-6, Math.abs(tip[2]! + 6) < 1e-6]).toEqual([true, true, true]);
+    // 표의 줄 단추는 줄로만 간다
+    s.querySelector<HTMLButtonElement>('tbody .linkish')!.click();
+    expect(t.went.at(-1)).toEqual([11, [move], true]);
+    // 다시 계산하면 앞의 표시를 거둔다
+    t.sim.setOptions({ color: 'stock', stock: { min: [0, -20, -21], max: [100, 30, 0] } });
+    work();
+    expect(ids()).not.toContain('sim-spot');
+    t.sim.setOptions({ stock: { min: [0, -20, -20], max: [100, 30, 0] } });
+    work();
+  });
+
+  it('재생 시간 그림: 가장 큰 값을 말하고, 재생하면 지금 자리에 선이 서며, 누르면 그 때의 줄로', () => {
+    const s = section(t.draw());
+    const svg = s.querySelector('svg')!;
+    const img = svg.closest('[role=img]')!;
+    expect(img.getAttribute('aria-label')).toMatch(/^재생 시간에 따른 부피율\(가장 큰 값 4[5-9][\d.]* cm³\/min\)$/);
+    const now = [...svg.querySelectorAll('line')].at(-1)!;
+    expect(now.getAttribute('visibility')).toBe('hidden');
+    const { timeline } = t.d.nc!;
+    t.d.playSec = timeline.at(-1)! / 2;
+    t.sim.follow(t.d);
+    expect([now.getAttribute('visibility'), Number(now.getAttribute('x1'))]).toEqual(['visible', 120]);
+    svg.getBoundingClientRect = () => ({ left: 0, width: 240 }) as DOMRect;
+    const at = (type: string, sec: number): boolean => svg.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: (sec / timeline.at(-1)!) * 240 }));
+    const deep = t.d.nc!.moves.line.indexOf(11);
+    const sec = (timeline[deep]! + timeline[deep - 1]!) / 2;
+    at('pointermove', sec);
+    expect(img.nextElementSibling!.textContent).toMatch(/^0:\d\d\.\d \/ 0:\d\d\.\d · 3[5-9][\d.]* cm³\/min$/);
+    at('pointerleave', 0);
+    expect(img.nextElementSibling!.textContent).toBe(img.getAttribute('aria-label'));
+    at('click', sec);
+    expect(t.went.at(-1)).toEqual([11, [deep], true]);
+    // 되감아 다시 깎아도 답은 그대로 남는다
+    work();
+    const again = section(t.draw());
+    expect(again.querySelector('h4')!.textContent).toBe('보통보다 뚜렷이 많이 깎는 곳 1곳');
+    t.d.playSec = null;
+    t.sim.follow(t.d);
+    expect([...again.querySelectorAll('svg line')].at(-1)!.getAttribute('visibility')).toBe('hidden');
+    work();
+  });
+
+  it('되풀이되는 곳은 한 줄로 묶고 나머지를 펼쳐 저마다 누를 수 있다. 인치 프로그램은 인치로', () => {
+    const ribs = [0.3, 2.2, 4.1, 6, 7.9].map((x) => `X${x}\nZ-.2\nX${(x + 0.6).toFixed(1)}\nZ-.05`).join('\n');
+    const t = tab(`%\nO2\n(T1 D=.4 CR=0. - FLAT END MILL)\nG20 G90 G17 G54\nT1 M6\nG0 X-.5 Y0. Z.2\nG1 Z-.05 F20.\n${ribs}\nX10.5\nG0 Z.2\nM30\n%\n`);
+    t.sim.setOptions({ res: 512, stock: { min: [0, -0.3, -0.5], max: [10, 0.3, 0] } });
+    work();
+    const s = section(t.draw());
+    expect([...s.querySelectorAll('thead th')].slice(1, 4).map((e) => e.textContent)).toEqual(['부피(in³)', '가장 깊은 절입(in)', '보통 부피율(in³/min)']);
+    // 폭 0.4 × 깊이 0.05 × 20 = 0.4 in³/min, 갈비마다 0.2 깊이 = 4배
+    expect(Math.abs(Number(cells(s)[0]![3]) - 0.4)).toBeLessThan(0.03);
+    expect(s.querySelector('h4')!.textContent).toBe('보통보다 뚜렷이 많이 깎는 곳 5곳');
+    const rows = (): string[] => [...s.querySelectorAll('.warn-item')].map((e) => e.textContent!);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatch(/보통의 (3\.[89]|4|4\.[12])배 · 깊이 0\.2 in · 폭 0\.(39|4)\d* in · .* · 비슷한 곳이 4번 더 되풀이됨$/);
+    [...s.querySelectorAll('button')].find((b) => b.textContent === '… 4개 더 보기')!.click();
+    expect(rows()).toHaveLength(5);
+    s.querySelectorAll<HTMLButtonElement>('.warn-item')[4]!.click();
+    expect(String(t.went.at(-1)![0])).toBe(String(Number(/^(\d+)번 줄/.exec(rows()[4]!)![1]) - 1));
+    t.sim.setOn(false);
+  });
+
+  it('끝까지 깎기 전 · 이송을 모름 · 소재를 추정함 · 급속이 걷어 냄은 그렇다고 적고, 네 언어에서 한국어가 남지 않는다', () => {
+    const first = tab(TEXT, 3);
+    const early = section(first.draw()).textContent!;
+    expect([early.includes('끝까지 한 번 깎으면'), first.sim.state().load]).toEqual([true, null]);
+    first.d.playSec = null;
+    first.sim.follow(first.d);
+    work();
+    expect(section(first.draw()).querySelector('table')).not.toBeNull();
+    const blind = tab(TEXT.replaceAll(/ ?F\d+/g, ''));
+    blind.sim.setOptions({ stock: null });
+    work();
+    const none = section(blind.draw());
+    expect([none.querySelector('svg'), none.querySelector('h4'), cells(none)[0]!.slice(3)]).toEqual([null, null, ['—', '—']]);
+    const said = [section(t.draw()), none].flatMap((s) => {
+      const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+      const out: string[] = [];
+      while (walk.nextNode()) if (/[가-힣]/.test(walk.currentNode.textContent!)) out.push(walk.currentNode.textContent!);
+      return out;
+    });
+    for (const w of ['이송을 알 수 없어', '절삭 범위에서 추정', '급속 이동이 걷어 낸']) expect(said.some((x) => x.includes(w)), w).toBe(true);
+    const rare = ['비슷한 곳이 12번 더 되풀이됨', '이송을 모르는 이동이 걷어 낸 부피(1.2 cm³)는 부피율에 넣지 않았습니다.', '칸에 견주어 가는 공구는 지름 대신 칸 여덟 개만큼 나아가는 동안의 평균으로 쟀습니다.', '깎지 않은 이동이 없앴을 살까지 세어, 그 뒤의 값은 실제보다 클 수 있습니다.', '이 프로그램은 소재를 걷어 내지 않았습니다.', '부피율이 보통의 1.8배를 넘는 곳을 찾지 못했습니다.', '많이 깎는 곳', '공구마다 한꺼번에 깎는 양', early.slice(early.indexOf('프로그램을'))];
+    const left: string[] = [];
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const x of [...said, ...rare]) if (/[가-힣]/.test(translate(x, lang, true))) left.push(`${lang}: ${x}`);
+    expect(left).toEqual([]);
+    for (const x of [first, blind]) x.sim.setOn(false);
+  });
+});

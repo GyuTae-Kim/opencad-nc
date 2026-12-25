@@ -75,6 +75,7 @@ const PIECES: Row[] = [
   ['src/app/shape-setup.ts', "mix`파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 연 문서에만 쓴 공구 이름 목록'],
   ['src/app/shape-setup.ts', "깎기 탭의 값을 쓰지 않은 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 597차 더한 물림의 공구 이름 목록(위와 같은 꼴)'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
+  ['src/app/load-ui.ts', "says.flatMap((x, i) => (i ? [' · ', x] : [x]))", 1, '둠 — 605차 많이 깎는 곳의 줄 「공구 · 보통의 N배 · 깊이 · 폭 · 자리」(조각마다 통째 열쇠)'],
   // 581차: 견준 결과 CSV의 「함께 읽은 파일」 칸
   ['src/app/export-data.ts', "text(calledBy(r).join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
   // 588차: 한꺼번에 인쇄·저장 — 고르는 상자의 「짝 · 결과」, 첫 쪽 칸의 조각 나눔, 시트 머리의 「번호 · 짝 · 어느 쪽 파일」(조각마다 통째 열쇠)
@@ -166,6 +167,7 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`자동 (${read} 체계)`', 1, '사전 틀 — 「자동 (A 체계)」 등'],
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
+  ['src/app/load-ui.ts', '`${formatDuration((total * (k + 0.5)) / GRAPH)} / ${formatDuration(total)} · ${rate(g[k]!)}`', 1, '둠 — 605차 부피율 그림에서 짚은 때 「시각 / 모두 · 값」(수와 단위뿐)'],
   // 582차: 깎을 면의 이름(584차: 작업 시트와 함께 쓰려고 faces.ts로) — 사전 틀이 「공구 기움 …」을 줄째 옮기고, 좌표계는 「 · G55」(G 코드)로 잇는다
   ['src/app/faces.ts', '`공구 기움 ${fmtNum(tiltOf(f.dir), 1)}° (${fmtPt(f.dir)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
   ['src/app/faces.ts', '`${name} · ${wcs}`', 1, '둠 — 면 이름 · 작업 좌표계(G 코드)'],
@@ -235,7 +237,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 597차: 조각 글 39 → 40(shape-setup.ts 물림마다의 공구 이름 목록), 두 보간 사이 49 → 50(target-ui.ts 물림마다의 칸 이름)
     // 598차: 조각 글 40 → 41·두 보간 사이 50 → 51(compare-set.ts 정하지 못한 짝의 까닭)
     // 601차: 조각 글 41 → 42(target-ui.ts 더한 파일의 나눌 자리)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([42, 51]);
+    // 605차: 조각 글 42 → 43·두 보간 사이 51 → 52(load-ui.ts 많이 깎는 곳의 줄 · 그림에서 짚은 때)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([43, 52]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

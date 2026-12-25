@@ -486,6 +486,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}dom.ts`]: 3,
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
   [`${A}doc-late.ts`]: 1,
+  // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
+  [`${A}load-ui.ts`]: 5,
   [`${A}notices.ts`]: 4,
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
   // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
@@ -593,8 +595,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (597차: 물림의 깎는 쪽 고르기 — 그 밖 target-ui.ts 하나, 206 → 207)
     // (598차: 정하지 못한 짝의 줄 — 그 밖 compare-set.ts 하나, 207 → 208)
     // (601차: 물림이 바뀐 것으로 보이는 자리에서 나누기 — 그 밖 target-ui.ts 하나, 208 → 209)
-    expect(adds).toBe(209);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(209);
+    // (605차: 한꺼번에 깎는 양 — 그 밖 load-ui.ts 다섯, 209 → 214)
+    expect(adds).toBe(214);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(214);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 8, 2, 5, 2, 9]);
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

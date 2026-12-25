@@ -17,6 +17,7 @@
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
 import { toFacePoint } from './face';
+import type { CutLoad } from './load';
 import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
 /** 엔진이 쓰는 이동 자료(NcPayload의 일부와 같은 꼴) */
@@ -115,6 +116,8 @@ export class SimEngine {
   work = 0;
   /** 되감은 횟수 */
   rewinds = 0;
+  /** 605차: 처음 깎는 이동에서 걷어 낸 양을 적는 것(없으면 재지 않는다). 높이는 있으나 없으나 같다 */
+  load: CutLoad | null = null;
   private readonly chordTol: number;
   private readonly rapidTol: number;
   private readonly maxCps: number;
@@ -171,6 +174,7 @@ export class SimEngine {
   /** 되감기: target보다 앞인 가장 늦은 저장점(없으면 처음)으로 */
   private rewind(tgt: SimPosition): void {
     this.rewinds++;
+    this.load?.drop();
     let cp: Checkpoint | null = null;
     for (const c of this.cps) if (c.move <= tgt.move) cp = c;
     this.grid.restore(cp);
@@ -199,7 +203,11 @@ export class SimEngine {
   private applyMove(i: number, frac: number): number {
     const m = this.moves;
     if (i < 0 || i >= m.count || frac <= 0) return 0;
-    if (m.flags[i]! & FLAG_MACHINE_EST) return 0;
+    const load = this.load?.known === i ? this.load : null;
+    if (m.flags[i]! & FLAG_MACHINE_EST) {
+      if (frac >= 1) load?.skip();
+      return 0;
+    }
     if (m.kind[i] === SIM_MOVE_REGION) {
       const w = m.regions ? this.grid.stampRegion(m.regions, m.arc[i]!).visited + 8 : 0;
       this.work += w;
@@ -231,12 +239,16 @@ export class SimEngine {
         touched![k]!.t -= 1;
         touch(false, b, k, ax, ay, az, bx, by, bz);
       });
+      load?.segment(ax, ay, az, bx, by, bz);
       const r = g.stampSegment(ax, ay, az, bx, by, bz, t, rapid);
+      load?.done();
       work += r.visited + 8;
       if (r.rapidDepth > depth) depth = r.rapidDepth;
       // 가파르게 내려가며 옆으로 가면, 날이 막 깎고 지나온 바닥에 날보다 굵은 몸통이 내려앉을 수 있다
       if (bz < az) bodies?.forEach((b, k) => b.r - cell > t.r && touch(true, b, k, ax, ay, az, bx, by, bz));
     };
+    load?.begin(i);
+    g.trace = load;
     const { back } = m;
     const w = [0, 0, 0, 0, 0, 0];
     const seg = !back
@@ -291,6 +303,8 @@ export class SimEngine {
       const f = frac >= 1 ? 1 : frac;
       seg(sx, sy, sz, sx + (ex - sx) * f, sy + (ey - sy) * f, sz + (ez - sz) * f);
     }
+    g.trace = null;
+    if (load && frac >= 1) load.end();
     if (rapid && depth > this.rapidTol) {
       const last = this.events[this.events.length - 1];
       if (last && last.move === i) last.depth = Math.max(last.depth, depth);

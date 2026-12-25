@@ -516,9 +516,9 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/client.ts', 'w.postMessage(req, [data, ...extra.map((f) => f.bytes)]);', 'T1 해석 요청 — 파일·함께 연 파일 바이트 옮김(크기는 보내기 전에 셈, 문서·최근 문서는 워커가 돌려준 바이트·고른 File)'],
   ['src/app/sim.ts', "this.post({ type: 'target', gen: this.gen, target: t });", 'T4b 재생 자리(작음)'],
   ['src/app/sim.ts', "if (this.worker) this.post({ type: 'mode', gen: this.gen, mode: o.color });", 'T4c 색 바꾸기(작음)'],
-  ['src/app/sim.ts', 'this.post({', 'T4a init — 이동 배열 복제(S1 둠: 문서가 계속 씀)'],
-  ['src/app/sim.ts', 'private post(msg: SimRequest): void {', 'T4 감싼 보내기'],
-  ['src/app/sim.ts', 'this.worker?.postMessage(msg);', 'T4 옮김 목록 없음(S1 둠·나머지 작음)'],
+  ['src/app/sim.ts', 'this.post({', 'T4a init — 이동 배열 복제(S1 둠: 문서가 계속 씀), 깎는 양을 재는 이송 · 칸의 경계는 옮김(605차)'],
+  ['src/app/sim.ts', 'private post(msg: SimRequest, transfer: Transferable[] = []): void {', 'T4 감싼 보내기(옮김 목록 기본 빈)'],
+  ['src/app/sim.ts', 'this.worker?.postMessage(msg, transfer);', 'T4 옮김 목록 그대로(S1 둠·나머지 작음)'],
   ['src/app/sim.ts', "this.post({ type: 'target', gen: this.gen, target: t });", 'T4b 재생 자리(작음 — 가공 하나씩 따라가기)'],
   ['src/app/target-ui.ts', 'const ask = (input: ShapeInput): null => (this.post(input), null);', 'T6 목표 모양 — 뒤집은 자리가 맞는지 한두 번 더 깎아 볼 셈(shape-ui.ts의 셈과 같은 꼴, 596차)'],
   ['src/app/target-ui.ts', 'this.post(ask);', 'T6 목표 모양 — 물림이 바뀐 자리를 찾으려고 더 깎아 볼 셈(같은 꼴, 601차)'],
@@ -541,7 +541,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/worker/shape.worker.ts', 'ctx.postMessage(m, transfer);', 'T5 칠한 소재의 배열은 모두 옮김(590차)'],
 ];
 /** postMessage( 자리의 옮김 목록 유무(둘째 인자) */
-const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': false, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
+const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': true, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
 
 describe('소스 글(340차)', () => {
   it('postMessage(·감싼 post( 자리는 표 그대로(파일·줄 — 새 자리는 판정과 함께 표에), postMessage( 자리의 옮김 목록 유무도 표와 같다', () => {

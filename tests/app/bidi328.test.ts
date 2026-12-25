@@ -369,9 +369,10 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 596차 target-ui.ts 2 → 4: 나눌 자리의 줄과 고른 자리(줄 번호 · 그 줄의 글 · 공구 — 마디마다 mixSpan, 프로그램 글은 파일 글)와 이동이 없는 줄의 안내. notices.ts 3 → 4: 목표 모양을 둘 넘게 놓은 알림(이름마다 파일 글 — mixSpan 마디)
  * 597차 target-ui.ts 4 → 5: 목록의 물림을 읽지 못한 까닭(592차와 같은 꼴 — mixSpan 마디)
  * 601차 target-ui.ts 5 → 6: 더한 파일의 나눌 자리 목록의 이름(파일 이름 · 나눌 자리 — aria-label이라 mixText가 FSI…PDI로 가둠)
+ * 605차 load-ui.ts 5: 한꺼번에 깎는 양의 공구 이름(translate=no 칸 — CSS 가둠)과 줄 이름(mixSpan 마디 — 파일 글은 bidiEdges), 나머지는 수와 좌표
  * 592차 target-ui.ts 1: 아래에서 깎는 프로그램을 읽지 못한 까닭(파일 이름은 파일 글, 까닭은 원문 — mixSpan 마디)
  */
-const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'notices.ts': 4, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'target-ui.ts': 6, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'export-data.ts': 7, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 5, 'notices.ts': 4, 'panel-info.ts': 14, 'panel.ts': 3, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 5, 'sim.ts': 12, 'target-ui.ts': 6, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

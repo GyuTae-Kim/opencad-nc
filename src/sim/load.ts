@@ -1,0 +1,1013 @@
+/**
+ * 605차: 공구가 한꺼번에 얼마나 깎는지 — 깎는 동안 낮아진 마디에서 이동마다 걷어 낸 부피를 재고, 공구마다 보통 값과 그보다 뚜렷이 큰 곳을 찾는다.
+ *
+ * 높이 지도의 셈에는 손대지 않는다(엔진이 켤 때만 grid.trace로 낮아진 마디를 듣는다). 프로그램을 처음 끝까지 깎을 때 한 번만 적는다: 되감아 다시 깎는 이동은 이미 적은 것이다.
+ *
+ * - 부피 = 낮아진 높이 × 마디의 몫(가장자리 마디는 반, 귀는 반의 반). 모두 더하면 소재에서 깎은 모양을 뺀 부피와 같다(급속이 걷어 낸 것까지).
+ * - 부피율 = 부피 ÷ 시간(적힌 이송). Sandvik Coromant의 밀링 공식 쪽(읽음): 「1분에 걷어 낸 부피, Q = ap · ae · vf」, ap = 깎기 전 면과 깎은 면의 축 방향 차이, ae = 물린 폭.
+ * - 이동이 아니라 **길**로 잰다. 급속 없이 이어 깎는 길을 토막(창의 1/4)으로 나누고, 토막 넷(창 = 공구 지름, 적어도 칸 여덟)만큼 나아가는 동안의 평균을 토막마다 낸다.
+ *   짧은 이동으로 잘게 나눈 길도 길게 적은 길도 같은 토막에 담긴다. 칸 하나의 몫이 큰 짧은 이동에서 값이 튀지도 않는다. 창보다 짧은 길은 창만큼 나아간 것으로 나눈다.
+ * - 긴 이동에서 마디가 어느 토막에서 깎였는지는 날이 그 마디에 처음 닿는 때로 정한다. 둥근 날과 내려가는 길은 닿은 때부터 다 깎을 때까지로 나눈다.
+ * - 절입 = 그 자리에서 창 하나를 가는 동안 걷어 낸 살의 높이. 둥근 날과 기운 길은 한 마디를 여러 번에 나눠 낮추므로 마디마다 낮아지기 전 높이를 적어 두고 잰다.
+ *   앞 이동이 남긴 실오라기(부피의 1할이 안 되는 마디들)와 폭이 칸 반 개가 안 되게 스친 것은 절입으로 세지 않는다.
+ * - 곧장 내려가는 이동(드릴 · 플런지)은 옆으로 깎는 이동과 나눠 잰다. 온 바닥으로 깎아 본래 다르기 때문이다. 램프와 나선은 옆으로 깎는 길이다.
+ * - 보통 값 = 그 공구가 살을 걷어 내는 시간의 가운뎃값(거의 깎지 않는 때는 뺀다). 큰 곳 = 칸 때문에 생기는 어림(폭으로 칸 하나)을 양쪽에서 모두 빼고도 보통 값의 SPOT배가 넘는 창들(이웃한 것은 한 곳).
+ *   잰 값과 비만 말한다: 날 수 · 재질 · 기계의 힘은 파일에 없다.
+ *
+ * 일의 양: 바뀐 덩어리(8×8 마디)마다 덧셈 64번과 고른 마디 여덟의 절입 셈(여러 토막에 걸친 긴 선분만 마디마다 토막 찾기) + 토막 수(깎는 길이 ÷ 토막)에 비례. 이동 수의 제곱으로 느는 고리는 없다.
+ */
+import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
+import type { SimMoves } from './engine';
+import { toFacePoint } from './face';
+import { BLOCK, type HeightGrid, type NodeTrace } from './grid';
+import { profileAt, type PreparedTool } from './tool';
+
+/**
+ * 보통 값의 이만큼을 넘으면 목록에 적는다. 지름의 반까지 물려 깎는 주머니에서 귀와 다음 고리로 넘어가는 자리는 창 평균으로 1.8배를 넘지 않아 들지 않고,
+ * 그 공구가 온 폭으로 들어가는 것(2배부터)은 든다
+ */
+export const SPOT = 1.8;
+/** 창 하나의 토막 수 */
+const PARTS = 4;
+/** 절입 높이의 갈래(반 옥타브마다 하나) */
+const SLOTS = 32;
+/** 길이 끊긴 자리의 토막 번호 틈(창이 이어지지 않게) */
+const GAP = PARTS + 1;
+/** 비슷한 크기(RANGE배 안)가 이 토막 수 안에서 이어 나오고 REPEAT번부터 되풀이되면 한 줄로 묶는다: 갈비를 지날 때마다, 트로코이드의 고리마다 */
+const NEAR = 20 * PARTS;
+const REPEAT = 4;
+const RANGE = 1.25;
+/** 큰 값의 이만큼이 안 되면 깎는 시간으로 보지 않는다 */
+const SCRAP = 0.05;
+
+/** 이동 하나에 두는 토막 수의 한도. 이보다 많으면 직선은 소재에 닿는 데만, 그 밖(수십 m를 도는 나선 등)은 부피만 센다 */
+const MANY = 16384;
+const SOME = 256;
+
+/** 화면이 워커에 주는 것 */
+export interface LoadInput {
+  /** 이동마다 이송 속도(길이 단위/분, 모르면 0 — 급속도 0) */
+  speed: Float32Array;
+  /** 그래프 칸의 경계(이동 + 비율, 칸 수 + 1개 — 재생 막대를 고르게 나눈 것) */
+  marks: Float64Array;
+}
+
+/** 가장 큰 곳 하나 */
+export interface LoadPeak {
+  move: number;
+  value: number;
+}
+
+/** 공구 하나의 한 갈래(옆으로 깎기 · 곧장 내려가기) */
+export interface LoadSide {
+  volume: number;
+  /** 보통 부피율(단위³/분). 이송을 모르면 null */
+  usual: number | null;
+  peak: LoadPeak | null;
+  /** 가장 깊은 절입 */
+  depth: LoadPeak | null;
+}
+
+interface LoadTool {
+  tool: number;
+  side: LoadSide | null;
+  down: LoadSide | null;
+  /** 급속이 걷어 낸 부피 */
+  rapid: number;
+  /** 살을 걷어 냈지만 이송을 몰라 부피율을 셈하지 못한 부피 */
+  blind: number;
+}
+
+/** 보통보다 뚜렷이 많이 깎는 곳 */
+export interface LoadSpot {
+  tool: number;
+  /** 곧장 내려가는 이동 */
+  down: boolean;
+  move: number;
+  /** 보통 값의 몇 배 */
+  times: number;
+  rate: number;
+  depth: number;
+  /** 물린 폭 = 단면 넓이 ÷ 절입(곧장 내려가면 0) */
+  width: number;
+  /** 공구 끝의 자리(프로그램의 화면 좌표) */
+  at: [number, number, number];
+}
+
+export interface SimLoad {
+  tools: LoadTool[];
+  /** 큰 것부터. 되풀이되는 것은 한 묶음(그 안에서도 큰 것부터) */
+  spots: LoadSpot[][];
+  /** 재생 막대를 고르게 나눈 칸마다 가장 큰 부피율 */
+  graph: Float32Array;
+  /** 걷어 낸 부피의 합(급속까지) */
+  volume: number;
+  /** 부피율을 평균한 길이가 지름이 아니라 칸 여덟인 공구가 있음 */
+  coarse: boolean;
+}
+
+/** 자라는 표: 창마다 한 줄 */
+class Rows {
+  n = 0;
+  gid = new Int32Array(64);
+  move = new Int32Array(64);
+  along = new Float32Array(64);
+  rate = new Float32Array(64);
+  err = new Float32Array(64);
+  area = new Float32Array(64);
+  depth = new Float32Array(64);
+  sec = new Float32Array(64);
+  volume = 0;
+
+  add(gid: number, move: number, along: number, rate: number, err: number, area: number, depth: number, sec: number): void {
+    const i = this.n++;
+    if (i === this.gid.length) {
+      const wide = <T extends Int32Array | Float32Array>(a: T, b: T): T => (b.set(a as never), b);
+      const n = i * 2;
+      this.gid = wide(this.gid, new Int32Array(n));
+      this.move = wide(this.move, new Int32Array(n));
+      for (const k of ['along', 'rate', 'err', 'area', 'depth', 'sec'] as const) this[k] = wide(this[k], new Float32Array(n));
+    }
+    this.gid[i] = gid;
+    this.move[i] = move;
+    this.along[i] = along;
+    this.rate[i] = rate;
+    this.err[i] = err;
+    this.area[i] = area;
+    this.depth[i] = depth;
+    this.sec[i] = sec;
+  }
+}
+
+interface Entry {
+  tool: number;
+  t: PreparedTool;
+  /** 토막 길이 */
+  part: number;
+  rows: [Rows, Rows];
+  rapid: number;
+  blind: number;
+}
+
+/** 다 지나간 토막 */
+interface Part {
+  vol: number;
+  /** 초 → 분(이송을 모르는 조각이 있으면 NaN) */
+  min: number;
+  len: number;
+  /** 가장 큰 살의 높이(칸의 어림에 쓴다)와, 실오라기를 뺀 절입 */
+  raw: number;
+  depth: number;
+  move: number;
+  along: number;
+}
+
+export class CutLoad implements NodeTrace {
+  every = false;
+  readonly late: Uint8Array;
+  /** 이동 [0, known)을 다 적었다 */
+  known = 0;
+  private readonly entries = new Map<number, Entry>();
+  private readonly cell: number;
+  private readonly unit: number;
+  private readonly nx: number;
+  private readonly ny: number;
+  /** 덩어리 수(가로)와, 덩어리마다 지금 높이의 합(가장자리 마디는 반) */
+  private readonly wide: number;
+  private readonly heap: Float64Array;
+  /** 덩어리 하나를 보기 전의 높이 */
+  private readonly old = new Float32Array(BLOCK * BLOCK);
+  /** 되감아서 앞의 두 표를 다시 재야 함 */
+  private stale = true;
+  /** 살의 높이 → 갈래 셈의 배율 */
+  private readonly scale: number;
+  /** 고른 마디(가로세로 어느 줄에서도 여덟에 하나)마다: 지금 높이, 지금 낮추는 창이 시작한 토막 번호와 그때 높이 */
+  private readonly seen: Float32Array;
+  private readonly passAt: Int32Array;
+  private readonly passTop: Float32Array;
+
+  // ── 이어 깎는 길 ──
+  private entry: Entry | null = null;
+  /** 0 옆으로, 1 곧장 내려가기, 2 급속, 3 토막으로 나눌 수 없이 긴 이동(부피만) */
+  private how = 2;
+  /** 길에서 온 거리 */
+  private s = 0;
+  /** 길의 첫 토막 번호 */
+  private gid = 0;
+  private open: Part = this.blank();
+  /** 열린 토막의 번호(길 안에서) */
+  private part = 0;
+  private last: Part[] = [];
+  /** 가장 큰 몫을 준 이동의 부피 */
+  private best = 0;
+  /** 열린 토막(곧장 내려가면 길 전체)의 높이 갈래 */
+  private readonly sum = new Float64Array(SLOTS);
+  private readonly top = new Float64Array(SLOTS);
+  private bits = 0;
+  /** 곧장 내려가는 길의 첫 줄, 공구 축에 가장 가까운 마디(-1 = 아직)와 그 처음 높이 · 축에서의 거리 */
+  private rowFrom = 0;
+  private axis = -1;
+  private axisTop = 0;
+  private axisOff = 0;
+
+  // ── 하고 있는 이동(다 하기 전에 되감으면 버린다) ──
+  private going = -1;
+  private vol = new Float64Array(16);
+  private bit = new Int32Array(16);
+  private hv = new Float64Array(16 * SLOTS);
+  private hm = new Float64Array(16 * SLOTS);
+  /** 부피를 적는 첫 토막과 그 수, 이동이 끝나는 토막 */
+  private first = 0;
+  private count = 0;
+  private tail = 0;
+  private length = 0;
+
+  // ── 하고 있는 선분 ──
+  private off = 0;
+  private slot = 0;
+  private segLen = 0;
+  private ax = 0;
+  private ay = 0;
+  private az = 0;
+  private dx = 0;
+  private dy = 0;
+  private dz = 0;
+  private l2 = 0;
+
+  constructor(
+    private readonly moves: SimMoves,
+    private readonly grid: HeightGrid,
+    private readonly toolFor: (tool: number) => PreparedTool,
+    private readonly input: LoadInput,
+  ) {
+    const { spec } = grid;
+    this.cell = Math.max(spec.dx, spec.dy);
+    this.unit = spec.dx * spec.dy;
+    this.nx = spec.nx - 1;
+    this.ny = spec.ny - 1;
+    this.wide = Math.ceil(spec.nx / BLOCK);
+    this.heap = new Float64Array(this.wide * Math.ceil(spec.ny / BLOCK));
+    this.late = new Uint8Array(this.heap.length);
+    this.seen = new Float32Array(this.wide * spec.ny);
+    this.scale = 32767 / Math.max(1e-9, spec.top - spec.bottom);
+    this.passAt = new Int32Array(this.wide * spec.ny).fill(-GAP);
+    this.passTop = new Float32Array(this.wide * spec.ny);
+  }
+
+  private blank(): Part {
+    return { vol: 0, min: 0, len: 0, raw: 0, depth: 0, move: -1, along: 0 };
+  }
+
+  /** 이동 i(= known)를 깎기 바로 앞에. 나눠 깎던 이동이면 앞서 적은 것에 이어 적는다 */
+  begin(i: number): void {
+    this.off = 0;
+    if (this.stale) this.look();
+    if (this.going === i) return;
+    this.going = i;
+    const m = this.moves;
+    const p = m.points;
+    const arc = arcOf(m, i) >= 0;
+    let how = 2;
+    if (m.kind[i] !== MOVE_RAPID) {
+      const dx = p[i * 3 + 3]! - p[i * 3]!;
+      const dy = p[i * 3 + 4]! - p[i * 3 + 1]!;
+      const dz = p[i * 3 + 5]! - p[i * 3 + 2]!;
+      // 면을 골라 깎으면(back) 공구 축은 그 면의 Z다
+      const b = m.back;
+      const up = b ? b[6]! * dx + b[7]! * dy + b[8]! * dz : dz;
+      const all = dx * dx + dy * dy + dz * dz;
+      how = !arc && all - up * up < 4e-4 * all ? 1 : 0;
+    }
+    this.length = lengthOf(m, i);
+    const tool = m.tool[i]!;
+    const at = how === this.how && tool === this.entry?.tool ? this.s : 0;
+    const wide = (at + this.length) / this.entryOf(tool).part - Math.floor(at / this.entryOf(tool).part);
+    if (how < 2 && !(wide < (arc ? MANY : 1e9))) how = 3;
+    if (how !== this.how || tool !== this.entry?.tool) {
+      this.cut();
+      this.how = how;
+      this.entry = this.entryOf(tool);
+      this.rowFrom = this.entry.rows[how & 1]!.n;
+    }
+    this.first = this.part;
+    this.count = 1;
+    if (how < 2) {
+      const { part } = this.entry!;
+      this.tail = Math.max(this.part, Math.floor((this.s + this.length) / part));
+      this.count = this.tail - this.part + 1;
+      if (this.count > SOME && !arc) this.clip(i);
+    }
+    // 마지막 한 칸은 두 토막에 걸친 짧은 선분이 잠깐 쓴다
+    const n = this.count + 2;
+    if (n > this.vol.length) {
+      this.vol = new Float64Array(n * 2);
+      this.bit = new Int32Array(n * 2);
+      this.hv = new Float64Array(n * 2 * SLOTS);
+      this.hm = new Float64Array(n * 2 * SLOTS);
+    }
+  }
+
+  /** 아주 긴 직선(소수점을 빠뜨린 좌표 등)은 날이 소재에 닿을 수 있는 데의 토막만 적는다 */
+  private clip(i: number): void {
+    const { spec } = this.grid;
+    const { part, t } = this.entry!;
+    const p = this.moves.points;
+    const { back } = this.moves;
+    const ends = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!, p[i * 3 + 3]!, p[i * 3 + 4]!, p[i * 3 + 5]!];
+    if (back) for (const k of [0, 3]) toFacePoint(back, ends[k]!, ends[k + 1]!, ends[k + 2]!, ends, k);
+    let f = 0;
+    let g = 1;
+    const far = [spec.x0 + this.nx * spec.dx + t.r, spec.y0 + this.ny * spec.dy + t.r];
+    for (const k of [0, 1]) {
+      const d = ends[k + 3]! - ends[k]!;
+      const [lo, hi] = [(k ? spec.y0 : spec.x0) - t.r - ends[k]!, far[k]! - ends[k]!];
+      if (Math.abs(d) < 1e-12) continue;
+      f = Math.max(f, Math.min(lo / d, hi / d));
+      g = Math.min(g, Math.max(lo / d, hi / d));
+    }
+    const at = (q: number): number => Math.max(this.part, Math.min(this.tail, Math.floor((this.s + q * this.length) / part)));
+    this.first = at(Math.min(f, g));
+    this.count = Math.min(at(Math.max(f, g)) - this.first + 1, MANY);
+  }
+
+  private entryOf(tool: number): Entry {
+    let e = this.entries.get(tool);
+    if (!e) {
+      const t = this.toolFor(tool);
+      this.entries.set(tool, (e = { tool, t, part: Math.max(2 * t.r, 2 * PARTS * this.cell) / PARTS, rows: [new Rows(), new Rows()], rapid: 0, blind: 0 }));
+    }
+    return e;
+  }
+
+  /** 선분 하나를 내리기 바로 앞에(격자의 좌표) */
+  segment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    this.every = false;
+    this.slot = 0;
+    if (this.how > 1) return;
+    this.ax = ax;
+    this.ay = ay;
+    this.az = az;
+    this.dx = bx - ax;
+    this.dy = by - ay;
+    this.dz = bz - az;
+    if (this.how === 1 && this.axis < 0) this.center(ax, ay);
+    this.l2 = this.dx * this.dx + this.dy * this.dy;
+    const len = (this.segLen = Math.sqrt(this.l2 + this.dz * this.dz));
+    const a = this.slotOf(this.s + this.off);
+    const b = this.slotOf(this.s + this.off + len);
+    this.every = a !== b && len > this.entry!.part;
+    // 두 토막에 걸친 짧은 선분은 마지막 칸에 모았다가 길이의 몫으로 나눈다
+    this.slot = a === b ? a : this.count;
+  }
+
+  private center(x: number, y: number): void {
+    const { spec, h } = this.grid;
+    const i = Math.max(0, Math.min(this.nx, Math.round((x - spec.x0) / spec.dx)));
+    const j = Math.max(0, Math.min(this.ny, Math.round((y - spec.y0) / spec.dy)));
+    this.axis = j * spec.nx + i;
+    this.axisTop = h[this.axis]!;
+    this.axisOff = Math.hypot(spec.x0 + i * spec.dx - x, spec.y0 + j * spec.dy - y);
+  }
+
+  /** 곧장 내려간 길의 깊이: 고른 마디 가운데 가장 큰 것과, 공구 끝이 지나간 축의 깊이(원뿔 끝은 고른 마디 사이에 든다) */
+  private sunk(): number {
+    const { h, spec } = this.grid;
+    const now = this.axis < 0 ? 0 : h[this.axis]!;
+    const { t } = this.entry!;
+    const tip = this.axis < 0 || now >= this.axisTop || this.axisOff > t.r ? 0 : this.axisTop - Math.max(spec.bottom, now - profileAt(t, this.axisOff));
+    this.axis = -1;
+    return Math.max(tip, this.heights()[0]);
+  }
+
+  private slotOf(s: number): number {
+    return Math.max(0, Math.min(this.count - 1, Math.floor(s / this.entry!.part) - this.first));
+  }
+
+  /** 선분 하나를 내린 바로 뒤에 */
+  done(): void {
+    if (this.how > 1) return;
+    if (this.slot === this.count && this.vol[this.slot]) this.halve();
+    this.off += this.segLen;
+  }
+
+  before(bx: number, by: number): void {
+    const { h } = this.grid;
+    const w = this.nx + 1;
+    if (this.late[by * this.wide + bx]) {
+      this.late[by * this.wide + bx] = 0;
+      for (let j = by * BLOCK; j < by * BLOCK + BLOCK && j <= this.ny; j++) this.seen[j * this.wide + bx] = h[j * w + bx * BLOCK + ((3 * j) & 7)]!;
+    }
+    if (!this.every) return;
+    for (let j = 0; j < BLOCK; j++) {
+      const at = (by * BLOCK + j) * w + bx * BLOCK;
+      for (let i = 0; i < BLOCK; i++) this.old[j * BLOCK + i] = h[at + i]!;
+    }
+  }
+
+  /** 걷어 낸 부피(덩어리의 높이를 다시 더해)와 고른 마디의 절입 */
+  after(bx: number, by: number): number {
+    const { h } = this.grid;
+    const w = this.nx + 1;
+    const i0 = bx * BLOCK;
+    const j0 = by * BLOCK;
+    const i1 = Math.min(this.nx, i0 + BLOCK - 1);
+    const j1 = Math.min(this.ny, j0 + BLOCK - 1);
+    const b = by * this.wide + bx;
+    let max = -Infinity;
+    let sum = 0;
+    for (let j = j0; j <= j1; j++) {
+      const base = j * w;
+      for (let i = i0; i <= i1; i++) {
+        const v = h[base + i]!;
+        if (v > max) max = v;
+        sum += v;
+      }
+    }
+    if (i0 === 0 || j0 === 0 || i1 === this.nx || j1 === this.ny) sum = this.level(i0, i1, j0, j1);
+    const got = (this.heap[b]! - sum) * this.unit;
+    if (this.every) this.along(i0, i1, j0, j1, got);
+    else this.vol[this.slot]! += got;
+    this.heap[b] = sum;
+    for (let j = j0; j <= j1; j++) {
+      const i = i0 + ((3 * j) & 7);
+      if (i > i1) continue;
+      const o = j * this.wide + bx;
+      const now = h[j * w + i]!;
+      const cur = this.seen[o]!;
+      if (now === cur) continue;
+      this.seen[o] = now;
+      if (!this.every && this.how < 2) this.high(this.slot, o, cur, now);
+    }
+    return max;
+  }
+
+  /** 평 끝의 수평 이동: 마디가 한 번에 내려가므로 덩어리마다 그 평균이 절입이다 */
+  flat(bx: number, by: number, low: number, nodes: number): void {
+    const b = by * this.wide + bx;
+    this.heap[b]! -= low;
+    this.late[b] = 1;
+    if (this.every) {
+      if (nodes < BLOCK * BLOCK) this.along(bx * BLOCK, bx * BLOCK + BLOCK - 1, by * BLOCK, by * BLOCK + BLOCK - 1, low * this.unit);
+      else this.whole(bx * BLOCK, by * BLOCK, low);
+    } else {
+      this.vol[this.slot]! += low * this.unit;
+      if (this.how < 2) this.put(this.slot, low, low / nodes);
+    }
+  }
+
+  /** 긴 선분이 통째로 내린 덩어리: 줄마다 두 끝에 날이 닿은 때 사이에 고르게 편다(마디마다 찾는 것보다 빠르고 칸의 몫이 뭉치지 않는다) */
+  private whole(i0: number, j0: number, low: number): void {
+    const { x0, y0, dx: gx, dy: gy } = this.grid.spec;
+    const { dx, dy, l2, vol } = this;
+    const { t, part } = this.entry!;
+    const end = this.count - 1;
+    const from = (this.s + this.off) / part - this.first;
+    const len = this.segLen / part;
+    const v = (low / BLOCK) * this.unit;
+    const ax = x0 + i0 * gx - this.ax;
+    const bx = ax + (BLOCK - 1) * gx;
+    let lo = end;
+    let hi = 0;
+    for (let j = 0; j < BLOCK; j++) {
+      const wy = y0 + (j0 + j) * gy - this.ay;
+      // 날의 가장자리가 닿는 때: 선분까지의 거리(cross)만큼 뒤로 물러난다
+      const ca = ax * dy - wy * dx;
+      const cb = bx * dy - wy * dx;
+      const f = (ax * dx + wy * dy - Math.sqrt(Math.max(0, l2 * t.r * t.r - ca * ca))) / l2;
+      const g = (bx * dx + wy * dy - Math.sqrt(Math.max(0, l2 * t.r * t.r - cb * cb))) / l2;
+      const half = Math.abs(g - f) / (2 * BLOCK - 2);
+      const p = from + Math.max(0, Math.min(1, Math.min(f, g) - half)) * len;
+      const q = Math.max(p + 1e-12, from + Math.max(0, Math.min(1, Math.max(f, g) + half)) * len);
+      const a = Math.max(0, Math.min(end, Math.floor(p)));
+      const b = Math.max(0, Math.min(end, Math.floor(q)));
+      if (a === b) vol[a]! += v;
+      else for (let k = a; k <= b; k++) vol[k]! += (v * ((k === b ? q : k + 1) - (k === a ? p : k))) / (q - p);
+      if (a < lo) lo = a;
+      if (b > hi) hi = b;
+    }
+    for (let k = lo; k <= hi; k++) this.put(k, low / (hi - lo + 1), low / (BLOCK * BLOCK));
+  }
+
+  /** 가장자리에 닿은 덩어리의 높이 합 */
+  private level(i0: number, i1: number, j0: number, j1: number): number {
+    const { h } = this.grid;
+    let sum = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) sum += h[j * (this.nx + 1) + i]! * this.share(i, j);
+    return sum;
+  }
+
+  /** 마디의 몫 */
+  private share(i: number, j: number): number {
+    return (i === 0 || i === this.nx ? 0.5 : 1) * (j === 0 || j === this.ny ? 0.5 : 1);
+  }
+
+  /** 지금 높이에서 다시 시작한다(처음과, 되감은 뒤) */
+  private look(): void {
+    this.stale = false;
+    this.late.fill(0);
+    const { h } = this.grid;
+    for (let j0 = 0, b = 0; j0 <= this.ny; j0 += BLOCK) for (let i0 = 0; i0 <= this.nx; i0 += BLOCK) this.heap[b++] = this.level(i0, Math.min(this.nx, i0 + BLOCK - 1), j0, Math.min(this.ny, j0 + BLOCK - 1));
+    for (let j = 0; j <= this.ny; j++) for (let i = (3 * j) & 7; i <= this.nx; i += BLOCK) this.seen[j * this.wide + (i >> 3)] = h[j * (this.nx + 1) + i]!;
+  }
+
+  /**
+   * 여러 토막에 걸친 긴 선분: 낮아진 마디가 깎인 때를 찾아 덩어리가 걷어 낸 부피 v를 지나간 토막들에 나눈다.
+   * 반 넘게 낮아진 덩어리는 고른 마디(가로세로 어느 줄에서도 하나씩인 여덟)가 이웃을 대신하고, 가장자리처럼 조금만 낮아진 덩어리는 마디마다 본다
+   */
+  private along(i0: number, i1: number, j0: number, j1: number, v: number): void {
+    const { h, spec } = this.grid;
+    const w = this.nx + 1;
+    const edge = i0 === 0 || j0 === 0 || i1 === this.nx || j1 === this.ny;
+    let nodes = 0;
+    let all = 0;
+    let some = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const low = this.old[(j - j0) * BLOCK + i - i0]! - h[j * w + i]!;
+        if (low === 0) continue;
+        nodes++;
+        const x = edge ? low * this.share(i, j) : low;
+        all += x;
+        if (((i - 3 * j) & 7) === 0) some += x;
+      }
+    const few = nodes < (BLOCK * BLOCK) / 2 || !(some > 0);
+    const scale = v / (few ? all : some);
+    for (let j = j0; j <= j1; j++) {
+      const wy = spec.y0 + j * spec.dy - this.ay;
+      for (let i = few ? i0 : i0 + ((3 * j) & 7); i <= i1; i += few ? 1 : BLOCK) {
+        const cur = this.old[(j - j0) * BLOCK + i - i0]!;
+        const now = h[j * w + i]!;
+        if (now === cur) continue;
+        const got = (cur - now) * (edge ? this.share(i, j) : 1) * scale;
+        const o = ((i - 3 * j) & 7) === 0 ? j * this.wide + (i >> 3) : -1;
+        const wx = spec.x0 + i * spec.dx - this.ax;
+        if (this.how === 1) this.sink(o, cur, now, wx, wy, got);
+        else {
+          const b = this.entry!.t.code === 0 ? this.edge(cur, now, wx, wy, got) : this.round(cur, now, wx, wy, got);
+          if (o >= 0) this.high(b, o, cur, now);
+        }
+      }
+    }
+  }
+
+  /** 긴 선분에서 평 끝이 깎은 마디: 가장자리가 닿을 때 한꺼번에, 내려가는 길이면 그 뒤 날 밑에 든 채 떠날 때까지 고르게 */
+  private edge(cur: number, now: number, wx: number, wy: number, v: number): number {
+    const { l2 } = this;
+    const { r } = this.entry!.t;
+    const kk = wx * this.dx + wy * this.dy;
+    const e = Math.sqrt(Math.max(0, kk * kk - l2 * (wx * wx + wy * wy - r * r)));
+    const drop = -this.dz;
+    // 위에서 비스듬히 내려오면 날이 살의 윗면까지 내려온 뒤에 닿는다
+    const f = Math.min(1, Math.max(0, (kk - e) / l2, drop > 0 ? (this.az - cur) / drop : 0));
+    const got = drop > 0 ? (v * Math.max(0, cur - Math.max(now, this.az - drop * f))) / (cur - now) : v;
+    const b = this.slotOf(this.s + this.off + f * this.segLen);
+    this.vol[b]! += got;
+    return v > got ? this.over(f, Math.max(f, Math.min(1, (kk + e) / l2)), v - got) : b;
+  }
+
+  /** 긴 선분에서 둥근 날 · 원뿔이 깎은 마디: 닿을 때 이미 깎인 몫, 그 뒤 가운데까지와 끝까지의 몫을 저마다 고르게 */
+  private round(cur: number, now: number, wx: number, wy: number, v: number): number {
+    const { l2, az, dz } = this;
+    const { t } = this.entry!;
+    const kk = wx * this.dx + wy * this.dy;
+    const ww = wx * wx + wy * wy;
+    const all = cur - now;
+    /** 선분의 비율 q에서 깎인 높이 */
+    const gone = (q: number): number => {
+      const d = Math.sqrt(Math.max(0, l2 * q * q - 2 * kk * q + ww));
+      return d > t.r * (1 + 1e-9) ? 0 : Math.max(0, Math.min(all, cur - az - dz * q - profileAt(t, d)));
+    };
+    // 가장 낮게 깎는 때: 가장 가까울 때이거나, 가파르게 내려가면 끝
+    let g = Math.max(0, Math.min(1, kk / l2));
+    if (dz < 0 && gone(1) > gone(g)) g = 1;
+    const e = kk * kk - l2 * (ww - t.r * t.r);
+    let f = Math.min(g, e > 0 ? Math.max(0, (kk - Math.sqrt(e)) / l2) : g);
+    if (dz < 0) f = Math.max(f, g + all / dz);
+    // 날의 비탈이 살에 닿기 전은 뺀다
+    for (let k = 0; k < 4 && gone((f + g) / 2) <= 0; k++) f = (f + g) / 2;
+    const m = (f + g) / 2;
+    const [a, b] = [gone(f) / all, gone(m) / all];
+    this.vol[this.slotOf(this.s + this.off + f * this.segLen)]! += v * a;
+    this.over(f, m, v * Math.max(0, b - a));
+    return this.over(m, g, v * (1 - Math.max(a, b)));
+  }
+
+  /** 살의 높이 high를 부피 v만큼 토막 b의 갈래에 */
+  private put(b: number, v: number, high: number): void {
+    const q = (high * this.scale) | 0;
+    const s = q > 0 ? 31 - Math.clz32(q * q) : 0;
+    this.bit[b]! |= 1 << s;
+    const e = b * SLOTS + s;
+    this.hv[e]! += v;
+    if (high > this.hm[e]!) this.hm[e] = high;
+  }
+
+  /** 고른 마디 o의 절입을 토막 b의 갈래에: 이 창이 낮추기 전 높이에서 지금까지 */
+  private high(b: number, o: number, cur: number, now: number): void {
+    const at = this.how === 1 ? this.gid : this.gid + this.first + (b < this.count ? b : 0);
+    if (at - this.passAt[o]! > (this.how === 1 ? 0 : PARTS)) {
+      this.passAt[o] = at;
+      this.passTop[o] = cur;
+    }
+    // 하나가 이웃 여덟을 대신한다
+    this.put(b, BLOCK * (cur - now), this.passTop[o]! - now);
+  }
+
+  /** 곧장 내려가며 여러 토막에 걸쳐 깎은 마디: 공구와 같은 빠르기로 낮아졌다 */
+  private sink(o: number, cur: number, now: number, wx: number, wy: number, v: number): void {
+    const { t } = this.entry!;
+    const { bottom } = this.grid.spec;
+    const drop = Math.abs(this.dz);
+    const tip = this.az + Math.min(0, this.dz);
+    let end = 1;
+    // 소재 바닥에서 멈춘 마디는 공구가 더 내려가도 그대로다
+    if (now <= bottom + 1e-6 * Math.max(1, Math.abs(bottom))) end = Math.max(0, Math.min(1, 1 - (now - tip - profileAt(t, Math.min(t.r, Math.sqrt(wx * wx + wy * wy)))) / drop));
+    const b = this.over(Math.max(0, end - (cur - now) / drop), end, v);
+    if (o >= 0) this.high(b, o, cur, now);
+  }
+
+  /** 선분의 비율 f에서 g까지 고르게 깎은 부피를 지나간 토막들에. 마지막 토막을 돌려준다 */
+  private over(f: number, g: number, v: number): number {
+    const { part } = this.entry!;
+    const from = this.s + this.off + f * this.segLen;
+    const to = Math.max(from + 1e-12, this.s + this.off + g * this.segLen);
+    const a = this.slotOf(from);
+    const b = this.slotOf(to);
+    for (let q = a; q <= b; q++) this.vol[q]! += (v * ((q === b ? to : (this.first + q + 1) * part) - (q === a ? from : (this.first + q) * part))) / (to - from);
+    return b;
+  }
+
+  /** 두 토막에 걸친 짧은 선분: 길이의 몫만큼 */
+  private halve(): void {
+    const t = this.count;
+    const s = this.s + this.off;
+    const a = this.slotOf(s);
+    const b = Math.min(t - 1, a + 1);
+    const f = Math.max(0, Math.min(1, ((this.first + a + 1) * this.entry!.part - s) / this.segLen));
+    const v = this.vol[t]!;
+    const bit = this.bit[t]!;
+    this.vol[a]! += v * f;
+    this.vol[b]! += v * (1 - f);
+    this.bit[a]! |= bit;
+    this.bit[b]! |= bit;
+    const { hv, hm } = this;
+    for (let bits = bit; bits; bits &= bits - 1) {
+      const o = 31 - Math.clz32(bits & -bits);
+      const e = t * SLOTS + o;
+      const [ea, eb] = [a * SLOTS + o, b * SLOTS + o];
+      const top = hm[e]!;
+      hv[ea]! += hv[e]! * f;
+      hv[eb]! += hv[e]! * (1 - f);
+      if (top > hm[ea]!) hm[ea] = top;
+      if (top > hm[eb]!) hm[eb] = top;
+      hv[e] = hm[e] = 0;
+    }
+    this.vol[t] = this.bit[t] = 0;
+  }
+
+  /** 이동을 끝까지 깎았다 */
+  end(): void {
+    const i = this.going;
+    this.going = -1;
+    this.known = i + 1;
+    const e = this.entry!;
+    if (this.how > 1) {
+      if (this.how === 2) e.rapid += this.vol[0]!;
+      else {
+        e.rows[0].volume += this.vol[0]!;
+        e.blind += this.vol[0]!;
+      }
+      this.vol[0] = 0;
+      return;
+    }
+    const v = this.input.speed[i]!;
+    const { part } = e;
+    const rows = e.rows[this.how]!;
+    for (let q = this.part; q <= this.tail; q++) {
+      let b = q - this.first;
+      if ((b < 0 || b >= this.count) && this.open.vol + this.last.reduce((n, p) => n + p.vol, 0) === 0 && this.last.length > PARTS) {
+        // 소재에 닿지 않는 먼 길: 빈 창만 이어지므로 다음에 볼 토막 앞까지 건너뛴다
+        const to = (b < 0 ? this.first : this.tail) - PARTS;
+        if (to > q) {
+          this.part = q = to;
+          this.open = this.blank();
+          b = q - this.first;
+        }
+      }
+      // 이 이동이 이 토막에서 간 거리
+      const lo = Math.max(this.s, q * part);
+      const hi = q === this.tail ? this.s + this.length : (q + 1) * part;
+      const len = Math.max(0, hi - lo);
+      const o = this.open;
+      o.len += len;
+      o.min += v > 0 ? len / v : len > 0 ? NaN : 0;
+      if (b >= 0 && b < this.count) this.take(b, i, (lo + hi) / 2 - this.s, rows, v > 0);
+      if (q < this.tail) this.shut();
+    }
+    this.s += this.length;
+  }
+
+  /** 이동 i가 토막 b에서 깎은 것을 열린 토막에 더하고 비운다 */
+  private take(b: number, i: number, along: number, rows: Rows, known: boolean): void {
+    const got = this.vol[b]!;
+    if (got > 0) {
+      rows.volume += got;
+      if (!known) this.entry!.blind += got;
+      this.open.vol += got;
+      if (got > this.best) {
+        this.best = got;
+        this.open.move = i;
+        this.open.along = along;
+      }
+    }
+    for (let bits = this.bit[b]!; bits; bits &= bits - 1) {
+      const s = 31 - Math.clz32(bits & -bits);
+      const k = b * SLOTS + s;
+      this.sum[s]! += this.hv[k]!;
+      if (this.hm[k]! > this.top[s]!) this.top[s] = this.hm[k]!;
+      this.hv[k] = this.hm[k] = 0;
+    }
+    this.bits |= this.bit[b]!;
+    this.vol[b] = this.bit[b] = 0;
+  }
+
+  /** 깎지 않는 이동(안전 높이로 짐작한 이동 등): 길이 끊긴다 */
+  skip(): void {
+    this.cut();
+    this.known++;
+  }
+
+  /** 되감았다: 다 하지 않은 이동이 적은 것을 버린다 */
+  drop(): void {
+    this.stale = true;
+    if (this.going < 0) return;
+    this.going = -1;
+    this.vol.fill(0);
+    this.bit.fill(0);
+    this.hv.fill(0);
+    this.hm.fill(0);
+  }
+
+  /** 모인 갈래에서 가장 큰 높이와, 부피의 1할이 넘는 마디들이 닿은 높이 */
+  private heights(): [raw: number, depth: number] {
+    const vol = this.sum.reduce((a, b) => a + b, 0);
+    let raw = 0;
+    let depth = 0;
+    let got = 0;
+    for (let s = SLOTS - 1; s >= 0 && !depth; s--) {
+      if (!(this.bits & (1 << s))) continue;
+      raw ||= this.top[s]!;
+      got += this.sum[s]!;
+      if (got >= 0.1 * vol) depth = this.top[s]!;
+    }
+    return [raw, depth];
+  }
+
+  private forget(): void {
+    this.sum.fill(0);
+    this.top.fill(0);
+    this.bits = 0;
+  }
+
+  /** 열린 토막을 닫고 창 하나를 적는다 */
+  private shut(): void {
+    const o = this.open;
+    const e = this.entry!;
+    const g = this.gid + this.part++;
+    this.best = 0;
+    this.open = this.blank();
+    if (this.how === 1) {
+      // 곧장 내려가면 토막 하나가 창이다(온 바닥이 함께 내려가 칸의 몫이 튀지 않는다). 깊이는 길이 끝난 뒤에 채운다
+      if (o.vol > 0 && o.min > 0) e.rows[1].add(g, o.move, o.along, o.vol / o.min, (this.cell * e.t.r * o.len) / o.min, o.vol / o.len, 0, o.min);
+      return;
+    }
+    if (this.bits) {
+      [o.raw, o.depth] = this.heights();
+      this.forget();
+      if (o.vol < o.len * o.depth * this.cell * 0.5) o.depth = 0;
+    }
+    this.last.push(o);
+    if (this.last.length > PARTS + 1) this.last.shift();
+    if (this.last.length >= PARTS) this.window(g);
+  }
+
+  /** 마지막 토막들을 창 하나로(창보다 짧은 길은 창만큼 나아간 것으로 나눈다) */
+  private window(g: number): void {
+    const win = PARTS * this.entry!.part;
+    let vol = 0;
+    let min = 0;
+    let len = 0;
+    let raw = 0;
+    let depth = 0;
+    let most: Part | null = null;
+    for (let k = this.last.length - 1; k >= 0 && win - len > 1e-9 * win; k--) {
+      const p = this.last[k]!;
+      // 길의 끝에서 마지막 토막이 짧으면 가장 앞의 토막은 창에 드는 만큼만
+      const f = Math.min(1, (win - len) / Math.max(1e-12, p.len));
+      vol += p.vol * f;
+      min += p.min * f;
+      len += p.len * f;
+      raw = Math.max(raw, p.raw);
+      depth = Math.max(depth, p.depth);
+      if (p.vol > (most?.vol ?? 0)) most = p;
+    }
+    if (!most || !(len > 0)) return;
+    // 고른 마디가 하나도 없이 스쳤으면 얼마나 큰지 모른다(어림이 값보다 크게)
+    raw ||= vol / this.unit;
+    if (len < win) {
+      min *= win / len;
+      len = win;
+    }
+    const known = min > 0;
+    this.entry!.rows[0].add(g, most.move, most.along, known ? vol / min : 0, known ? (this.cell * raw * len) / min : 0, vol / len, depth, known ? this.last[this.last.length - 1]!.min : 0);
+  }
+
+  /** 길을 끝낸다 */
+  private cut(): void {
+    const e = this.entry;
+    if (e && this.how < 2) {
+      if (this.open.len > 0) this.shut();
+      if (this.how === 1) {
+        const r = e.rows[1];
+        r.depth.fill(this.sunk(), this.rowFrom, r.n);
+        this.forget();
+      } else if (this.last.length && this.last.length < PARTS) this.window(this.gid + this.part - 1);
+    }
+    this.last = [];
+    this.open = this.blank();
+    this.best = 0;
+    this.s = 0;
+    this.gid += this.part + GAP;
+    this.part = 0;
+    this.entry = null;
+    this.how = 2;
+  }
+
+  /** 끝까지 깎은 뒤에 한 번 */
+  result(): SimLoad {
+    this.cut();
+    const tools: LoadTool[] = [];
+    const spots: LoadSpot[][] = [];
+    const graph = new Float32Array(Math.max(0, this.input.marks.length - 1));
+    let volume = 0;
+    let coarse = false;
+    for (const e of this.entries.values()) {
+      const [side, down] = e.rows;
+      const all = side.volume + down.volume + e.rapid;
+      if (!(all > 0)) continue;
+      volume += all;
+      coarse ||= side.volume > 0 && 2 * e.t.r < 2 * PARTS * this.cell * (1 - 1e-9);
+      tools.push({ tool: e.tool, side: this.sideOf(e, 0, spots), down: this.sideOf(e, 1, spots), rapid: e.rapid, blind: e.blind });
+      for (const r of e.rows) this.draw(r, graph);
+    }
+    spots.sort((a, b) => b[0]!.times - a[0]!.times || a[0]!.move - b[0]!.move);
+    return { tools, spots, graph, volume, coarse };
+  }
+
+  private sideOf(e: Entry, how: 0 | 1, spots: LoadSpot[][]): LoadSide | null {
+    const r = e.rows[how];
+    if (!(r.volume > 0)) return null;
+    let peak: LoadPeak | null = null;
+    let depth: LoadPeak | null = null;
+    let sure = 0;
+    for (let i = 0; i < r.n; i++) {
+      if (r.depth[i]! > (depth?.value ?? 0)) depth = { move: r.move[i]!, value: r.depth[i]! };
+      // 칸의 어림을 뺀 것이 가장 큰 곳(모두 칸보다 얇으면 잰 값이 큰 곳)
+      const low = r.rate[i]! - r.err[i]!;
+      if (r.rate[i]! > 0 && (!peak || (low > 0 ? low > sure : !sure && r.rate[i]! > peak.value))) {
+        peak = { move: r.move[i]!, value: r.rate[i]! };
+        sure = Math.max(0, low);
+      }
+    }
+    // 되돌아가며 거의 깎지 않는 때(실오라기)는 「깎는 시간」에 넣지 않는다. 잠깐 큰 값에 끌리지 않게 위에서 1할째 값에 견준다
+    const least = SCRAP * (part(r, (i) => r.rate[i]!, 0.9, 0) ?? 0);
+    const usual = part(r, (i) => r.rate[i]!, 0.5, least);
+    if (usual) {
+      const line = SPOT * part(r, (i) => r.rate[i]! + r.err[i]!, 0.5, least)!;
+      let top = -1;
+      let to = -Infinity;
+      let row: LoadSpot[] = [];
+      let was = -Infinity;
+      const flush = (): void => {
+        row.sort((a, b) => b.times - a.times || a.move - b.move);
+        if (row.length >= REPEAT) spots.push(row);
+        else for (const s of row) spots.push([s]);
+        row = [];
+      };
+      const close = (): void => {
+        if (top < 0) return;
+        const depth = r.depth[top]!;
+        const move = r.move[top]!;
+        const rate = r.rate[top]!;
+        if (r.gid[top]! - was > NEAR || row.some((s) => s.rate > RANGE * rate || rate > RANGE * s.rate)) flush();
+        was = r.gid[top]!;
+        row.push({ tool: e.tool, down: how === 1, move, times: rate / usual, rate, depth, width: how || !depth ? 0 : r.area[top]! / depth, at: pointOf(this.moves, move, r.along[top]!) });
+        top = -1;
+      };
+      for (let i = 0; i < r.n; i++) {
+        // 문턱을 조금 오르내리는 고른 홈이 여러 곳으로 갈리지 않게, 문턱의 1/RANGE 밑으로 내려가야 끝난 것으로 본다
+        const sure = r.rate[i]! - r.err[i]!;
+        if (r.gid[i]! - to > PARTS || sure < line / RANGE) close();
+        to = r.gid[i]!;
+        if (sure >= line && (top < 0 || r.rate[i]! > r.rate[top]!)) top = i;
+      }
+      close();
+      flush();
+    }
+    return { volume: r.volume, usual, peak, depth };
+  }
+
+  /** 그래프: 창마다 앞 창에서 여기까지의 칸에 가장 큰 값 */
+  private draw(r: Rows, graph: Float32Array): void {
+    const { marks } = this.input;
+    let c = 0;
+    for (let i = 0; i < r.n; i++) {
+      const move = r.move[i]!;
+      const p = move + Math.min(1, r.along[i]! / Math.max(1e-12, lengthOf(this.moves, move)));
+      const from = c;
+      while (c < graph.length - 1 && marks[c + 1]! <= p) c++;
+      const on = i > 0 && r.gid[i]! - r.gid[i - 1]! <= PARTS;
+      for (let k = on ? from : c; k <= c && k < graph.length; k++) if (r.rate[i]! > graph[k]!) graph[k] = r.rate[i]!;
+    }
+  }
+}
+
+/** 시간으로 무게를 준 값의 아래에서 to만큼 되는 자리(살을 least보다 많이 걷어 내는 창만). 1%마다의 갈래에 모아 그 갈래의 평균으로 — 창이 몇백만이어도 줄 세우지 않는다 */
+function part(r: Rows, value: (i: number) => number, to: number, least: number): number | null {
+  const n = 4096;
+  const w = new Float64Array(n);
+  const s = new Float64Array(n);
+  let all = 0;
+  for (let i = 0; i < r.n; i++) {
+    const v = value(i);
+    const t = r.sec[i]!;
+    if (!(r.rate[i]! > least) || !(t > 0)) continue;
+    const k = Math.max(0, Math.min(n - 1, Math.round(n / 2 + 64 * Math.log2(v))));
+    w[k]! += t;
+    s[k]! += t * v;
+    all += t;
+  }
+  let got = 0;
+  for (let k = 0; k < n; k++) if ((got += w[k]!) >= all * to && w[k]!) return s[k]! / w[k]!;
+  return null;
+}
+
+type ArcMoves = Pick<SimMoves, 'kind' | 'points' | 'arc' | 'arcCenter' | 'arcPlane' | 'arcSweep'>;
+const arcOf = (m: ArcMoves, i: number): number => (m.kind[i] === MOVE_ARC && m.arc[i]! >= 0 && m.arc[i]! < m.arcPlane.length ? m.arc[i]! : -1);
+
+/** 이동의 길이(원호 · 나선은 따라간 길이) */
+export function lengthOf(m: ArcMoves, i: number): number {
+  const p = m.points;
+  const a = arcOf(m, i);
+  if (a < 0) {
+    const dx = p[i * 3 + 3]! - p[i * 3]!;
+    const dy = p[i * 3 + 4]! - p[i * 3 + 1]!;
+    const dz = p[i * 3 + 5]! - p[i * 3 + 2]!;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  const [u, v, w] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
+  const r = (k: number): number => Math.hypot(p[k * 3 + u]! - m.arcCenter[a * 3 + u]!, p[k * 3 + v]! - m.arcCenter[a * 3 + v]!);
+  return Math.hypot(((r(i) + r(i + 1)) / 2) * m.arcSweep[a]!, p[i * 3 + 3 + w]! - p[i * 3 + w]!);
+}
+
+/** 이동 i를 along만큼 간 공구 끝의 자리 */
+function pointOf(m: SimMoves, i: number, along: number): [number, number, number] {
+  const f = Math.max(0, Math.min(1, along / Math.max(1e-12, lengthOf(m, i))));
+  const p = m.points;
+  const q = [0, 1, 2].map((k) => p[i * 3 + k]! + (p[i * 3 + 3 + k]! - p[i * 3 + k]!) * f) as [number, number, number];
+  const a = arcOf(m, i);
+  if (a < 0) return q;
+  const [u, v] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
+  const [cu, cv] = [m.arcCenter[a * 3 + u]!, m.arcCenter[a * 3 + v]!];
+  const g = Math.atan2(p[i * 3 + v]! - cv, p[i * 3 + u]! - cu) + m.arcSweep[a]! * f;
+  const r = (k: number): number => Math.hypot(p[k * 3 + u]! - cu, p[k * 3 + v]! - cv);
+  const at = r(i) + (r(i + 1) - r(i)) * f;
+  q[u] = cu + at * Math.cos(g);
+  q[v] = cv + at * Math.sin(g);
+  return q;
+}
+
+/**
+ * 이동마다 이송 속도(길이 단위/분). G95(회전당)는 F × 회전수, G93(역시간)은 그 이동에 걸린 시간에서 — 조각으로 나눈 블록은 시간도 나뉘어 있다.
+ * timeline에는 이동 뒤의 휴지와 공구 교환도 들어 있어, 역시간은 F가 말한 시간보다 길게 보지 않는다
+ */
+export function cutSpeeds(
+  m: Pick<SimMoves, 'count' | 'kind' | 'points' | 'flags' | 'arc'> & { feed: ArrayLike<number>; spindle: ArrayLike<number> },
+  arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array },
+  timeline: ArrayLike<number>,
+): Float32Array {
+  const out = new Float32Array(m.count);
+  const g = { kind: m.kind, points: m.points, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep };
+  for (let i = 0; i < m.count; i++) {
+    const f = m.feed[i]!;
+    const fl = m.flags[i]!;
+    if (m.kind[i] === MOVE_RAPID || fl & FLAG_MACHINE_EST || !(f > 0)) continue;
+    if (!(fl & (FLAG_PER_REV | FLAG_INVERSE_TIME))) out[i] = f;
+    else if (fl & FLAG_PER_REV && m.spindle[i]) out[i] = f * Math.abs(m.spindle[i]!);
+    else {
+      const sec = Math.min(timeline[i]! - (i ? timeline[i - 1]! : 0), fl & FLAG_INVERSE_TIME ? 60 / f : Infinity);
+      if (sec > 0) out[i] = (lengthOf(g, i) / sec) * 60;
+    }
+  }
+  return out;
+}

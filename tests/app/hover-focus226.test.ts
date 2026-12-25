@@ -100,6 +100,8 @@ const TS_TABLE: readonly TsEntry[] = [
   { row: 8, file: 'src/app/app.ts', ev: 'dragover', n: 1, what: '같은 덮개(끄는 동안 놓기 꼴)', judge: '지킴' },
   // 227차(표 1 밖 새 줄 — .runtime/r227/progress.md 표 #1): 알림 상자 비키기는 띄우지 않고 옮기기만 한다(WCAG 2.4.11 — focus-obscured227)
   { row: 9, file: 'src/app/dom.ts', ev: 'focusin', n: 1, what: '초점 든 칸을 통째로 덮은 알림 상자를 그 칸 위로 비켜 올림(띄우는 것 없음)', judge: '대상 밖' },
+  // 605차: 띄우는 상자가 없다 — 그림 바로 밑에 늘 있는 글 줄이 짚은 때의 값으로 바뀌고, 벗어나면 처음 글로
+  { row: 10, file: 'src/app/load-ui.ts', ev: 'pointermove', n: 1, what: '부피율 그림을 짚으면 그 밑의 글 줄이 그 때의 시각과 값(띄우는 것 없음, 같은 값은 공구 표와 목록에도)', judge: '대상 밖' },
 ];
 
 function tsFiles(dir: string): string[] {
