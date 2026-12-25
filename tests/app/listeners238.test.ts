@@ -412,6 +412,15 @@ const SITES: readonly Site[] = [
   // 614차: 닿은 줄을 CSV로 저장하려고 끝까지 보는 신호와, 고정구 · 선반을 한 번 따로 보는 셈의 그만두기(끝나면 뗌)
   { row: 'S2', file: `${A}sim.ts`, line: 'private saving: AbortController | null = null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}sim.ts`, line: 'const job = (this.saving = new AbortController());', when: '듣기 없음(저장마다 새로)' },
+  // 615차: 줄 고치기(문서마다 한 번 — 떠날 때 drop이 모두 뗌)와, 저장 상자의 견주기를 그만두는 신호(상자마다 새로)
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "document.addEventListener('visibilitychange', this.hidden);", when: '고치기를 켠 문서마다 — drop이 뗌' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "document.removeEventListener('visibilitychange', this.hidden);", when: '떼기' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "window.visualViewport?.removeEventListener('resize', this.fit);", when: '떼기(보이는 화면의 크기)' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "window.visualViewport?.removeEventListener('scroll', this.fit);", when: '떼기' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('mousedown', this.stay);", when: '떼기(코드 목록 — 앱에 하나)' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('keydown', this.listKey);", when: '떼기' },
+  { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('scroll', this.scrolled);", when: '떼기' },
+  { row: 'S2', file: `${A}edit-ui.ts`, line: 'const stop = new AbortController();', when: '상자마다 새로(상자를 닫으면 끊음)' },
   { row: 'S2', file: `${A}fixture-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
   { row: 'S2', file: `${A}turn-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(같음)' },
   { row: 'S2', file: `${A}sim.ts`, line: "signal.removeEventListener('abort', stop);", when: '재기마다 하나 — 끝나면 뗌' },
@@ -496,7 +505,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}app.ts`]: 31,
   [`${A}dom.ts`]: 3,
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
-  [`${A}doc-late.ts`]: 1,
+  // 615차: 찾기 칸 끝의 고치기 단추(찾기 칸과 함께 한 번) 1 → 2
+  [`${A}doc-late.ts`]: 2,
   // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
   // 607차: 「깎는 양 CSV로 저장」 click 5 → 6
   [`${A}load-ui.ts`]: 6,
@@ -533,7 +543,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
   [`${A}sim.ts`]: 29,
   // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
-  [`${A}turn-ui.ts`]: 8,
+  // 615차: 많이 깎는 곳의 줄 · 「이 크기로 정함」 click(탭 몸통과 함께 사라짐) 8 → 10
+  [`${A}turn-ui.ts`]: 10,
+  // 615차: 줄 고치기 — 단추 click 셋(한 줄이 넷을 만듦) · 줄 칸의 input · keydown · paste · blur와 상자의 단추 click 셋 · 견주기를 그만두는 신호의 abort(칸이나 상자와 함께 사라짐), 단추 줄 · 코드 목록 · 보이는 화면의 듣기 여섯(drop이 뗌)
+  [`${A}edit-ui.ts`]: 16,
   // 613차: 고정구 — 단추 click(한 줄이 만듦) · 무는 쪽 · 단위 · 다른 면에서도 상자 change · 파일 빼기 click · 닿은 줄 click · 고른 파일 change(모두 그때 새로 만든 칸)
   // 614차: 한 번 따로 보는 셈의 abort(끝나면 뗌) 7 → 8
   [`${A}fixture-ui.ts`]: 8,
@@ -620,14 +633,16 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (609차: 회전축이 이송을 묶는 줄의 단추 — 그 밖 panel-info.ts 하나, 219 → 220)
     // (613차: 고정구 — 그 밖 fixture-ui.ts 일곱, 220 → 227)
     // 614차: 227 → 239(선반의 탭 여덟 · 닿은 줄 저장)
-    expect(adds).toBe(239);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(239);
+    // 615차: 239 → 259(줄 고치기 열일곱 · 고치기 단추 · 선반의 많이 깎는 곳 둘)
+    expect(adds).toBe(259);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(259);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 11, 11, 2, 5, 2, 10]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
+    // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)
     // 표 1 번호(X1·X2 워커는 줄 셈 밖): W 8(W8·W9 한 줄 글)·D 2·E 15·R 4·O 2·M 4 + 257차 S 1(받기 끊는 신호 — 듣기 없음) + 262차 W10(인쇄) + 271차 D3~D7(탭 숨김) + 273차 W11(storage) + 282차 D8(두 번 누름)
     // + 362차 D9(탭 복귀 최근 문서 시각 글) + 363차 W12(연결이 돌아오면 받기 실패 글) + 607차 S2(깎는 양 재기를 그만두는 신호)
-    expect(new Set(SITES.map((s) => s.row)).size).toBe(51);
+    expect(new Set(SITES.map((s) => s.row)).size).toBe(52);
   });
 });

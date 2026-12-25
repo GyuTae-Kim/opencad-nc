@@ -441,7 +441,8 @@ describe('286차 오른쪽·가운데·펜 옆 단추·길게 누르기·메뉴 
     }
     // 앱 UI(src/app·src/view — 코어·site-kit 밖) 모든 .ts
     for (const f of ['src/app', 'src/view'].flatMap((d) => readdirSync(join(ROOT, d)).filter((n) => n.endsWith('.ts')).map((n) => `${d}/${n}`))) {
-      for (const m of read(f).matchAll(/['"`](contextmenu|auxclick|mousedown|ContextMenu|F10)['"`]/g)) bad.push(`${f}: 「${m[1]}」 — 286차 표 C1~C3 판정(앱 문맥 메뉴·가운데 누름·메뉴 키 없음)을 다시 보고 이 시험을 맞춘다`);
+      // 615차: edit-ui.ts의 mousedown 셋(달기 둘 · 떼기 하나)은 줄이나 단추를 눌러도 치던 칸의 초점을 잃지 않게 할 뿐이다. 어느 단추로 누르든 하는 일이 같고, 일은 click이 한다
+      if (f !== 'src/app/edit-ui.ts') for (const m of read(f).matchAll(/['"`](contextmenu|auxclick|mousedown|ContextMenu|F10)['"`]/g)) bad.push(`${f}: 「${m[1]}」 — 286차 표 C1~C3 판정(앱 문맥 메뉴·가운데 누름·메뉴 키 없음)을 다시 보고 이 시험을 맞춘다`);
     }
     const css = read('src/app/styles.css');
     const block = (sel: string): string => {

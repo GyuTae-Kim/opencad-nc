@@ -40,7 +40,7 @@ interface ModalParts {
 }
 
 /** 상자를 parent 끝에 열고 닫기 함수를 돌려준다(두 번 닫아도 한 번) */
-function openModal(o: ModalParts): () => void {
+export function openModal(o: ModalParts): () => void {
   const opener = document.activeElement as HTMLElement | null;
   const id = `ud-title-${++seq}`;
   const actions = h('div', { class: 'ud-actions' }, ...o.buttons);

@@ -439,6 +439,7 @@ const VIS: Readonly<Record<string, { readonly lines: number; readonly row: strin
   // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(앱 생성자 한 번 — 앱과 함께 삶, listeners238 D9 · tests/app/recenttime362)
   'src/app/app.ts': { lines: 1, row: 'R362 — 앱 생성자 한 번 달기(보일 때 stampRecent)' },
   // 514차: later가 새로 재거나 거둘 때 그 once 듣기를 먼저 뗀다(떼어진 알림이 다시 보일 때 시계를 새로 걸지 않게 — tests/app/holdrelease514) 1 → 2
+  'src/app/edit-ui.ts': { lines: 2, row: 'D12 — 숨을 때 고치던 줄을 남김(615차 — 고치기를 켠 문서마다 달고, 떠날 때 drop이 뗌)' },
   'src/app/dom.ts': { lines: 2, row: 'T1 — 숨은 동안 시간이 된 칸만 once(그 칸의 later — 칸 하나에 하나) · 514차 later가 그 듣기를 뗌' },
   'src/app/panel.ts': { lines: 2, row: 'P3 — 끄는 동안만(달기·up에서 떼기)' },
   'src/app/sim.ts': { lines: 1, row: 'C1 — 숨은 동안 시간이 된 기다림만 once(같은 함수 resume)' },

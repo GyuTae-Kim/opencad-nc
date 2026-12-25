@@ -210,12 +210,12 @@ const TAIL: Record<TableKind, string> = { tools: '-tools.csv', operations: '-ope
  * 내려받기. 이름은 문서 이름의 줄기 + 꼬리(그림 저장과 같은 267차 다듬기 — safeFileName).
  * 다른 웹페이지에 넣은 화면(iframe)은 그 페이지가 내려받기를 막았어도(sandbox에 allow-downloads 없음) 브라우저가 앱에 알려 주지 않아, 저장했다고 단정하지 않고 푸는 길을 함께 적는다
  */
-function download(b: Blob, docName: string, tail: string, format: 'csv' | 'stl' | 'dxf', done: string): void {
+function download(b: Blob, docName: string, tail: string, format: 'csv' | 'stl' | 'dxf' | null, done: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b);
   a.download = safeFileName(docName.replace(/\.[^.]+$/, ''), tail);
   a.click();
-  trackExport(format);
+  if (format) trackExport(format);
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   if (isFramed()) toast([done, ' ', '내려받은 파일이 없으면 이 화면을 넣은 웹페이지가 저장을 막은 것이니, 새 창에서 열어 저장하십시오.'], 'info', 10_000);
   else toast(done, 'info', 4000);
@@ -229,6 +229,9 @@ function attempt(run: () => void): void {
     toast([mixSpan(mix`파일을 저장하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error');
   }
 }
+
+/** 615차: 줄을 고친 프로그램. 이름의 확장자까지 tail이다. 글로 알리면 휴대폰 브라우저가 .txt를 덧붙이므로 이진으로 */
+export const saveText = (docName: string, tail: string, bytes: Uint8Array<ArrayBuffer>): void => attempt(() => download(new Blob([bytes], { type: 'application/octet-stream' }), docName, tail, null, '고친 프로그램을 새 파일로 저장했습니다. 처음 파일은 그대로입니다.'));
 
 const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string | string[]): void =>
   attempt(() => download(new Blob([make(screenLanguage())].flat(), { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));

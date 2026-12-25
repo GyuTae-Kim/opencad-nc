@@ -345,6 +345,7 @@ describe('(라) IndexedDB 여는 길 — 소스 글', () => {
     if (JSON.stringify(openers) !== JSON.stringify(['src/app/recent.ts', 'tools/sw-source.mjs'])) bad.push(`IndexedDB 여는 파일 ${openers.join(', ')}`);
     const deletes = all.filter((f) => /deleteDatabase/.test(read(f)));
     if (deletes.length) bad.push(`deleteDatabase ${deletes.join(', ')}`);
+    // 615차: 고치던 줄(edit-store.ts)도 recent.ts의 거래(run)로 읽고 쓴다 — 여는 곳은 그대로 하나
     const app = read('src/app/recent.ts');
     for (const line of ['const r = idb.open(dbName, 1);', 'db.onversionchange = () => db.close();', "r.onblocked = () => reject(new Error('IndexedDB blocked'));"])
       if (!app.includes(line)) bad.push(`recent.ts에 「${line}」 없음`);

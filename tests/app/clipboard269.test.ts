@@ -533,7 +533,8 @@ describe('정적 글 — user-select·클립보드 API', () => {
     const tsFiles = (dir: string): string[] =>
       readdirSync(join(ROOT, dir)).flatMap((n) => (statSync(join(ROOT, dir, n)).isDirectory() ? tsFiles(`${dir}/${n}`) : n.endsWith('.ts') ? [`${dir}/${n}`] : []));
     // 유입 ④-1: 정보 탭 「링크 복사」(app.ts copyLink — 누른 때 공유 링크를 쓰기만. 읽기·복사 사건 듣개 없음 — 사용자의 복사·붙이기는 그대로)
-    const allow = ['src/app/app.ts .then(() => navigator.clipboard.writeText(link))'];
+    // 615차: 줄을 고치는 칸에 여러 줄을 붙이면 줄마다 나눠 넣음(한 줄이면 브라우저 몫 그대로)
+    const allow = ['src/app/app.ts .then(() => navigator.clipboard.writeText(link))', "src/app/edit-ui.ts input.addEventListener('paste', (e) => this.paste(e, input));", "src/app/edit-ui.ts const rows = (e.clipboardData?.getData('text/plain') ?? '').split(/\\r\\n|\\r|\\n/);"];
     for (const f of tsFiles('src'))
       read(f)
         .split('\n')

@@ -3,6 +3,7 @@
  * 한 번에 문서 하나만 연다. 새 파일을 열면 문서를 통째로 바꾸고, 방언·단위를 바꿔 다시 읽으면 결과만 바꿔 끼운다.
  */
 import type { MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
+import type { SavedEdit } from '../edit';
 import { isPanelKind } from '../extensions';
 import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
 import type { NcCompRunMeta } from '../scene';
@@ -28,6 +29,31 @@ interface DocCompare {
   /** 읽고 견준다(다시 읽은 뒤에도) */
   start(): Promise<void>;
   /** 도는 일을 멈추고 결과를 놓는다 */
+  drop(): void;
+}
+
+/** 615차: 줄을 고치는 중(edit-ui.ts EditDesk — 고치기를 누를 때 받는 조각). 줄 번호는 모두 지금 글의 것이고, 읽은 결과(NcDoc.nc)는 조금 늦게 따라온다 */
+export interface DocEdit {
+  /** 찾기 칸 밑의 줄 */
+  readonly bar: HTMLElement;
+  /** 고치는 줄(없으면 -1) */
+  readonly at: number;
+  readonly on: boolean;
+  count(): number;
+  text(i: number): string;
+  /** 읽은 결과에서 그 줄의 번호(아직 읽지 않은 줄이면 -2) */
+  seen(i: number): number;
+  /** 고치는 줄이면 그 줄을 그리고 참 */
+  hold(i: number, el: HTMLElement): boolean;
+  /** 고친 줄 · 더한 줄 · 지운 자리의 표시 */
+  mark(i: number, el: HTMLElement): void;
+  /** 고치는 중이면 그 줄을 고치기 시작하고 참 */
+  click(i: number, ev: MouseEvent): boolean;
+  /** 고친 글의 바이트와 달라진 줄 수(처음 그대로면 null) */
+  bytes(): { bytes: Uint8Array<ArrayBuffer>; count: number } | null;
+  toggle(): void;
+  /** 다른 길로 다시 읽었다(형식 · 기계 설정) */
+  reread(): void;
   drop(): void;
 }
 
@@ -79,6 +105,10 @@ export interface NcDoc {
   shown?: Record<string, number>;
   /** 575차: 켠 견주기(없으면 탭도 덧그림도 없다) */
   compare?: DocCompare;
+  /** 615차: 줄을 고치는 중 */
+  edit?: DocEdit;
+  /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */
+  kept?: SavedEdit;
 }
 
 export function createDoc(name: string, size: number, res: ParseResult, ncOptions: NcOpenOptions = {}): NcDoc {

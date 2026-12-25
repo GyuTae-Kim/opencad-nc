@@ -101,6 +101,7 @@ const FIND = '찾기 — T5 · G43 · N100 · :120(줄로 가기)';
  * 새 자리가 생기면 판정(보이는 이름표·받는 꼴 안내)과 함께 여기에
  */
 const SITES: readonly (readonly [string, string, number, string])[] = [
+  ['src/app/edit-ui.ts', "class: 'ce-input', type: 'text'", 1, '#20 통과 — 615차 프로그램의 줄을 고치는 칸(앞의 줄 번호가 보이는 이름표, 이름은 「N번 줄 고치기」. 하는 법은 칸 위의 줄에)'],
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름)'],
@@ -168,6 +169,8 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, 'P7 #15 통과 — 이름표는 줄 이름'],
   ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
   ['src/app/panel.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
+  // 615차: 찾을 글이 없으면 이전 · 다음 찾기를 숨김
+  ['src/app/styles.css', '.code-search input:placeholder-shown ~', 2, 'P11 셈 밖 — 자리 글이 보이는 때를 가르는 선택자(자리 글이 잘리지 않게)'],
   // 503차: 맨 바깥 자리 글 규칙이 하나 더(보통 화면 1.4.3 — 흐린 글 색·불투명, tests/app/evidence503) — 1 → 2
   ['src/app/styles.css', '::placeholder {', 3, 'P10 셈 밖(301·503·558차) — 대비 높이기 덩이·맨 바깥의 자리 글 색·불투명, 손가락 기기 찾기 칸 자리 글 크기(CSS 꾸밈 — 입력 칸 아님, a11yprefs301 C10)'],
 ];
@@ -314,7 +317,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양과 닿은 줄도 싣기)
     // 614차: 50 → 53(선반 — 색 · 종류 · 향한 쪽)
     // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(53);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(54);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

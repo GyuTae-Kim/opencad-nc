@@ -12,7 +12,7 @@
  * 인서트 이름의 끝 두 자리가 노즈 반지름(1/10 mm)인 것은 ISO 1832의 표기다.
  */
 import { LATHE_TIP, ncCompPath } from '../comp';
-import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcArcs, type NcCompRun, type NcDialect, type NcMoves, type NcProgram, type NcTool } from '../model';
+import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcArcs, type NcCompRun, type NcDialect, type NcMoves, type NcProgram, type NcTool } from '../model';
 import { eachChord, type SimMoves } from './engine';
 import { toolHintsFromSource, type SimToolSource } from './tool';
 import { TURN_TOOL_KINDS, type TurnStock, type TurnTool, type TurnToolKind } from './turn';
@@ -270,6 +270,17 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
   if (!outside) outer += Math.max(2 * mm, 0.2 * outer);
   if (inner >= outer) inner = 0;
   return { outer, inner, back: low - Math.max(5 * mm, 0.1 * (front - low)), front };
+}
+
+/** 이동마다 한 바퀴에 나아가는 거리. 분당 이송인데 회전수를 모르면 그 값에 음수 부호를 붙여(회전수가 같다고 보고 견주기만 한다), 이송을 모르면 0 */
+export function turnFeeds(m: Pick<NcMoves, 'count' | 'kind' | 'feed' | 'spindle' | 'flags'>): Float32Array {
+  const out = new Float32Array(m.count);
+  for (let i = 0; i < m.count; i++) {
+    const f = m.feed[i]!;
+    if (m.kind[i] === MOVE_RAPID || !(f > 0) || m.flags[i]! & (FLAG_MACHINE_EST | FLAG_INVERSE_TIME)) continue;
+    out[i] = m.flags[i]! & FLAG_PER_REV ? f : m.spindle[i] ? f / Math.abs(m.spindle[i]!) : -f;
+  }
+  return out;
 }
 
 /** 가공이 바뀌는 이동과 그 이름(사이클의 G 코드): 공구가 바뀌거나 사이클이 바뀌는 데 */

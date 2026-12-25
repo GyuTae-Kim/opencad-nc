@@ -25,6 +25,7 @@ import { LATHE_TIP } from '../comp';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
 import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab } from './turn-solid';
+import { TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
 
 /** live = 도는 공구(축에서 벗어난 구멍 · 옆을 파는 것), none = 사용자가 보지 않게 둔 것 */
 export type TurnToolKind = 'turn' | 'groove' | 'face' | 'drill' | 'live' | 'none';
@@ -58,12 +59,16 @@ export interface TurnInput {
   moves: SimMoves;
   /** 이동마다 이송 속도(길이 단위/분, 모르면 0) */
   speed: Float32Array;
+  /** 이동마다 한 바퀴에 나아가는 거리(회전수를 모르면 분당 이송에 음수 부호, 이송도 모르면 0 — turn-setup.ts turnFeeds) */
+  feed: Float32Array;
   /** 가공이 바뀌는 이동(오름차순 — turn-setup.ts turnJobs) */
   jobs: Int32Array;
   /** 나사를 깎는 이동 [처음, 끝) 짝 */
   threads: Int32Array;
   tools: { number: number; tool: TurnTool }[];
   stock: TurnStock;
+  /** 소재의 크기를 프로그램에서 어림함 */
+  guess: boolean;
   /** 보정을 켠 이동의 노즈 중심 경로: 이동마다의 첫 조각(count + 1)과 조각(z0 x0 z1 x1) */
   comp: { at: Int32Array; seg: Float64Array } | null;
   /** 닿은 것으로 보지 않는 겹침 */
@@ -100,6 +105,9 @@ export type TurnSkip = 'thread' | 'live' | 'size' | 'none';
 export interface TurnFacts {
   hits: TurnHit[];
   jobs: TurnJob[];
+  /** 615차: 보통보다 뚜렷이 많이 깎는 곳(이동의 차례로)과, 확실하지 않아 적지 않은 곳의 수(turn-spots.ts) */
+  spots: TurnSpot[];
+  unsure: TurnUnsure;
   /** 걷어 낸 부피(급속까지)와 처음 소재의 부피 */
   volume: number;
   stock: number;
@@ -177,6 +185,9 @@ export class TurnEngine {
   private job = -1;
   private rows: { rate: number; min: number }[] = [];
   private win = { area: 0, volume: 0, len: 0, min: 0, move: -1, top: 0, size: 0 };
+  private readonly spots: TurnSpots;
+  /** 적힌 자리에서 노즈의 중심까지 */
+  private shift: [number, number] = [0, 0];
 
   constructor(
     private readonly input: TurnInput,
@@ -193,8 +204,9 @@ export class TurnEngine {
     }
     this.skip = new Uint8Array(m.count);
     for (let k = 0; k < threads.length; k += 2) this.skip.fill(1, threads[k]!, threads[k + 1]!);
-    this.facts = { hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null };
+    this.facts = { hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
     this.divide();
+    this.spots = new TurnSpots(this.mm, input.guess, tools.reduce((n, { tool }) => Math.max(n, tool.kind === 'turn' ? tool.r : 0), 0), this.facts.doubt);
   }
 
   /** 깎지 않을 이동을 가른다 */
@@ -240,7 +252,10 @@ export class TurnEngine {
       this.move(this.at.move, to.frac);
       this.at = { move: this.at.move, frac: to.frac };
     }
-    if (this.known === this.count && this.job >= 0) this.endJob();
+    if (this.known === this.count && this.job >= 0) {
+      this.endJob();
+      Object.assign(this.facts, this.spots.result());
+    }
     return true;
   }
 
@@ -276,11 +291,18 @@ export class TurnEngine {
     const flags = m.flags[i]!;
     if (flags & FLAG_MACHINE_EST && !(flags & FLAG_START_EST)) return;
     const rapid = m.kind[i] === MOVE_RAPID;
-    if (this.skip[i]) return;
+    if (this.skip[i]) {
+      if (fresh) this.spots.cut();
+      return;
+    }
     // 깎지 않은 이동(나사 등)에서 물러나는 급속은 그 살 속에서 나온다
     if (rapid && i && this.skip[i - 1]! && m.kind[i - 1] !== MOVE_RAPID) return;
     const t = this.ready.get(m.tool[i]!)!;
-    if (rapid && fresh) this.flush();
+    if (rapid && fresh) {
+      this.flush();
+      this.spots.cut();
+    }
+    this.shift = t.tool.kind === 'turn' ? [-t.tz * t.tool.r, -t.tx * t.tool.r] : [0, 0];
     const ends = flags & FLAG_START_EST;
     if (comp && comp.at[i + 1]! > comp.at[i]! && t.tool.kind === 'turn' && !ends) {
       // 보정을 켠 이동: 노즈 중심의 조각들을 길이의 몫으로
@@ -340,10 +362,14 @@ export class TurnEngine {
     // 길게 적은 이동도 잘게 적은 이동과 같은 창에 담기게 나눈다
     const size = Math.max(WINDOW * this.mm, 2 * t.tool.r);
     const n = Math.max(1, Math.min(256, Math.ceil(len / size - 1e-9)));
+    const across = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+    const { kind } = t.tool;
+    const way = kind === 'drill' || (kind === 'groove' && across) || (kind === 'face' && !across) ? 2 : across ? 1 : 0;
     for (let k = 0; k < n; k++) {
       const [f, g] = [k / n, (k + 1) / n];
       const chip = this.sweep(t, z0 + (z1 - z0) * f, x0 + (x1 - x0) * f, z0 + (z1 - z0) * g, x0 + (x1 - x0) * g, skin);
       this.measure(i, chip, len / n, speed, size);
+      if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, skin === SKIN_FACE ? (chip.to >= this.input.stock.front - 1e-9 ? chip.area : 0) : chip.raw, z0 + (z1 - z0) * g - this.shift[0], Math.abs(x0 + (x1 - x0) * g - this.shift[1]));
     }
     this.barred(i, t, Math.min(z0, z1), Math.min(x0, x1));
     if (this.solid.bare && this.parted === FAR) {

@@ -2420,7 +2420,10 @@ export class NcViewerApp implements PanelHost {
     this.stopPlay();
     dropDocToasts();
     // 575차: 앞 문서를 견주던 해석 워커도 끝낸다
-    if (d !== this.doc) this.doc?.compare?.drop();
+    if (d !== this.doc) {
+      this.doc?.compare?.drop();
+      this.doc?.edit?.drop();
+    }
     this.doc = d;
     // 294차: 길이 글 자리(인치 문서 넷째 — 화면 글을 키보드 알림·제어기 관례와 같게)는 그리기 전에
     setLengthUnits(d.scene.units);
@@ -3116,7 +3119,7 @@ export class NcViewerApp implements PanelHost {
 
   // ───────────────────────── 막대 그리기 ─────────────────────────
 
-  private renderToolbar(): void {
+  renderToolbar(): void {
     const has = !!this.doc && !!this.viewer;
     for (const t of Object.values(this.tools)) t.el.disabled = t.needsDoc && !has;
     // 551차(WAI-ARIA 1.2 aria-disabled true 「its value cannot be changed by the user」 — 꺼져도 값은 그대로, aria-pressed가 없으면 토글이 아님):
@@ -3162,7 +3165,7 @@ export class NcViewerApp implements PanelHost {
    * 상태 막대(footer 통째 알림 칸). 231차(WCAG 4.1.3): 칸마다 putLive — 고르기·측정·포인터가 바꾼 잠금 안내 때마다 그대로인 문서 요약·경고 수까지 새 마디로 다시 넣어
    * 화면 읽기 프로그램이 거듭 읽을 수 있었다(측정 중 MeasureLock 열쇠 — 끌어온 점 수·Shift로 잠글 방향 — 는 포인터로 바뀐다). 바뀐 마디만 바꾼다
    */
-  private renderStatus(): void {
+  renderStatus(): void {
     const d = this.doc;
     if (!d) {
       putLive(this.stMain, '파일을 열면 형식·단위·크기·이동 수·읽은 시간이 여기에 보입니다.');
@@ -3248,7 +3251,7 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 재생 띠: 패널이 닫혔고 재생 중이거나 재생 자리가 있으면(측정 중이 아니면) 보인다. 판재 가공 하나씩 따라가기 띠도 같은 때 맞춘다 */
-  private refreshPlayStrip(): void {
+  refreshPlayStrip(): void {
     this.sim?.refreshStrip();
     const s = this.playStrip;
     const d = this.doc;

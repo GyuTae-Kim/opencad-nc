@@ -57,6 +57,7 @@ const FOCUS_SITES: readonly Site[] = [
   { row: 'F4', file: 'src/app/dom.ts', line: "el.addEventListener('focusout', t.later);", what: '알림 시간 닫힘 다시 재기(초점 그대로)', judge: '통과' },
   { row: 'F5', file: 'src/app/notices.ts', line: "row.addEventListener('focusout', (e) => {", what: 'Esc로 접은 판단 띠 줄 풀기(class만)', judge: '통과' },
   { row: 'F6', file: 'src/app/sim.ts', line: "to.addEventListener('blur', end);", what: '깎기 탭 칸 떠날 때 change 한 번(초점 가져오지 않음 — 다시 그리면 지금 초점 칸으로만)', judge: '통과' },
+  { row: 'F7', file: 'src/app/edit-ui.ts', line: "input.addEventListener('blur', () => {", what: '615차 줄을 고치는 칸을 떠나면 그 줄을 마침(초점 가져오지 않음)', judge: '통과' },
 ];
 
 const MODAL_SITES: readonly Site[] = [
@@ -145,12 +146,12 @@ describe('소스 글: 키보드 함정 감사 자리(233차)', () => {
     expect(judged(TAB_SITES)).toEqual({ 통과: ['T1', 'T2', 'T3', 'T5', 'T6', 'T4'], '셈 밖': [] });
   });
 
-  it('초점 사건(blur 2·focusout 2·focusin 2)은 6곳 모두 표에 — 초점을 도로 가져오는 줄 0', () => {
+  it('초점 사건(blur 3·focusout 2·focusin 2)은 7곳 모두 표에 — 초점을 도로 가져오는 줄 0', () => {
     expect(compare(FOCUS, FOCUS_SITES)).toEqual({ outside: [], stale: [] });
     const kinds = FOCUS_SITES.map((s) => /'(blur|focusout|focusin)'/.exec(s.line)![1]);
-    expect(kinds.sort()).toEqual(['blur', 'blur', 'focusin', 'focusin', 'focusout', 'focusout']);
+    expect(kinds.sort()).toEqual(['blur', 'blur', 'blur', 'focusin', 'focusin', 'focusout', 'focusout']);
     expect(FOCUS_SITES.filter((s) => s.line.includes('.focus('))).toEqual([]);
-    expect(judged(FOCUS_SITES)).toEqual({ 통과: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], '셈 밖': [] });
+    expect(judged(FOCUS_SITES)).toEqual({ 통과: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'], '셈 밖': [] });
   });
 
   it('inert·aria-modal 코드 줄은 12(app.ts 2·shortcuts.ts 5·url-dialog.ts 4·set-sheet.ts 1) 모두 표에 — 주석 줄(keys.ts·shortcuts.css 등)은 셈 밖', () => {

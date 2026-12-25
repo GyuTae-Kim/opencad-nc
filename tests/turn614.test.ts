@@ -7,7 +7,7 @@ import { turnDxf, turnStl } from '../src/app/export-data';
 import { parseForView } from '../src/app/payload';
 import { cutSpeeds } from '../src/sim/load';
 import { TurnEngine, type TurnStock } from '../src/sim/turn';
-import { turnComp, turnJobs, turnStock, turnToolRows, type TurnToolTable } from '../src/sim/turn-setup';
+import { turnComp, turnFeeds, turnJobs, turnStock, turnToolRows, type TurnToolTable } from '../src/sim/turn-setup';
 import { turnLoops, turnTriangles } from '../src/sim/turn-shape';
 import { sourceLine } from '../src/text';
 
@@ -23,7 +23,7 @@ function cut(text: string, stock: Partial<TurnStock> | null = {}, user: TurnTool
   const jobs = turnJobs(nc, line);
   const inch = nc.units === 'inch';
   const engine = new TurnEngine(
-    { moves: { ...m, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep }, speed: cutSpeeds(m, nc.arcs, nc.timeline), jobs: jobs.at, threads: Int32Array.from(nc.threads ?? []), tools: rows, stock: stock ? { ...BAR, ...stock } : auto!, comp: turnComp(nc, rows, inch ? 0.00002 : 0.0005), tol: inch ? 0.0005 : 0.01 },
+    { moves: { ...m, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep }, speed: cutSpeeds(m, nc.arcs, nc.timeline), feed: turnFeeds(m), guess: !stock, jobs: jobs.at, threads: Int32Array.from(nc.threads ?? []), tools: rows, stock: stock ? { ...BAR, ...stock } : auto!, comp: turnComp(nc, rows, inch ? 0.00002 : 0.0005), tol: inch ? 0.0005 : 0.01 },
     inch,
   );
   engine.advance({ move: m.count, frac: 0 });

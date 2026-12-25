@@ -113,6 +113,7 @@ const bytes = (text: string): ArrayBuffer => new TextEncoder().encode(text).buff
 /** [번호, 파일, 코드 줄 조각, 급함(polite·off·status·alert — 견줌·선택자 줄은 「-」), 띄우는 것 · 끄는 길, 판정] */
 type Site = readonly [id: string, file: string, snip: string, urgency: string, what: string, verdict: string];
 const LIVE_SITES: readonly Site[] = [
+  ['I31', 'src/app/edit-ui.ts', "say.setAttribute('role', 'alert')", 'alert', '줄 고치기 실패(고친 글을 읽지 못함 — 앞서 읽은 것을 보이는 동안만) · 글을 고쳐 읽히면 거둠', '지킴 — 치던 칸의 초점은 그대로'],
   ['I1', 'src/app/app.ts', "class: 'start-error', role: 'alert'", 'alert', '문서가 없을 때 열기 실패(사용자 열기·?open= 주소) · 다음 열기·문서가 열리면 숨음', '지킴 — 하던 일 실패(긴급)'],
   ['I2', 'src/app/app.ts', "class: 'busy-stage', role: 'status', 'aria-live': 'polite'", 'polite', '읽는 중 단계(뒤 — 워커, 276차 1초에 한 번) · 취소·Esc', '지킴'],
   ['I3', 'src/app/app.ts', "class: 'mb-text', 'aria-live': 'polite'", 'polite', '측정 띠 글(사용자 측정) · 측정 끝내기', '지킴'],

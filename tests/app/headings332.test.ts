@@ -129,6 +129,10 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/sim.ts': ['h2', 'h3', 'h3', 'h3', 'h3', 'h3', 'h4'],
   // 614차: 작업 시트에 싣는 닿은 줄과 놓은 고정구의 제목(인쇄 때만 보임)
   'src/app/touch-ui.ts': ['h2', 'h2'],
+  // 615차: 가공마다의 표 밑 「보통보다 뚜렷이 많이 깎는 곳」 h4(load-ui.ts와 같은 자리)와 작업 시트의 같은 목록 h2(인쇄 때만 보임)
+  'src/app/turn-ui.ts': ['h4', 'h2'],
+  // 615차: 「달라진 줄과 저장」 상자(제목 h2) 안의 「달라진 줄」
+  'src/app/edit-ui.ts': ['h3'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -139,6 +143,8 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/load-ui.ts': ['sim-skip-head'],
   'src/app/fixture-ui.ts': ['sim-skip-head'],
   'src/app/sim.ts': ['sim-skip-head'],
+  'src/app/turn-ui.ts': ['sim-skip-head'],
+  'src/app/edit-ui.ts': ['ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],
 };

@@ -230,6 +230,13 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '색'", 2, '#7'],
   // 614차: 선반 — 단면 그림과 가공마다의 표(보이는 글이 없는 이름), 공구 표의 칸(열 머리에 공구를 붙인 이름 — 밀링의 공구 표와 같은 꼴)
   ['src/app/turn-ui.ts', "role: 'img', 'aria-label': '깎은 모양의 단면'", 1, '#7'],
+  // 615차: 줄 고치기
+  ['src/app/doc-late.ts', "class: 'btn small icon-only edit-btn'", 1, '줄 고치기 단추(그림만)'],
+  ['src/app/edit-ui.ts', "title, 'aria-label': label, html: ICON[key]", 1, '줄 더하기 · 지우기 · 되돌리기 · 다시 하기(그림만)'],
+  ['src/app/edit-ui.ts', "class: 'code-edit', role: 'group', 'aria-label': '줄 고치기'", 1, '무리(누를 칸 아님)'],
+  ['src/app/edit-ui.ts', "h('span', { role: 'img', 'aria-label': uiText(t), title: uiText(t) }", 1, '줄의 표시 ± + −(그림 — 누를 칸 아님)'],
+  ['src/app/edit-ui.ts', "class: 'ce-input', type: 'text'", 1, '줄을 고치는 칸(보이는 줄 번호가 이름 「N번 줄 고치기」 안에)'],
+  ['src/app/edit-ui.ts', "'aria-label': '고치기 전과 뒤'", 1, '표(누를 칸 아님)'],
   ['src/app/turn-ui.ts', "'aria-label': '가공마다 한꺼번에 깎는 양'", 1, '#7'],
   ['src/app/turn-ui.ts', "'aria-label': mixText([fileText(named)", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],

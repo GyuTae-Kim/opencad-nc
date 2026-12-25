@@ -56,6 +56,9 @@ const PRESS_SITES: readonly Site[] = [
   { row: 19, file: 'src/app/panel-info.ts', line: "press = e.type === 'pointerdown' && !(e as PointerEvent).button;", what: '같은 처리 — 누르고 있는지(주 단추만)', judge: '셈 밖' },
   { row: 20, file: 'src/app/panel-info.ts', line: "if (key || e.type === 'pointerdown') {", what: '같은 처리 — 키·누름만 새로 적음(떼기는 그대로)', judge: '셈 밖' },
   // 유입 ④-1: 주소로 열기 상자 바깥 누르기 — 누름은 바깥에서 눌렀는지 적기만, 취소는 그 click(떼기)에서(상자 안에서 눌러 밖에서 떼면 그대로)
+  { row: 21, file: 'src/app/edit-ui.ts', line: "this.bar.addEventListener('mousedown', this.stay);", what: '615차 줄 고치기 단추를 눌러도 치던 칸의 초점을 지킴(일은 click)', judge: '셈 밖' },
+  { row: 21, file: 'src/app/edit-ui.ts', line: "p.code!.el.addEventListener('mousedown', this.stay);", what: '같음(코드 목록)', judge: '셈 밖' },
+  { row: 21, file: 'src/app/edit-ui.ts', line: "this.p.code?.el.removeEventListener('mousedown', this.stay);", what: '떼기', judge: '셈 밖' },
   { row: 14, file: 'src/app/url-dialog.ts', line: "back.addEventListener('pointerdown', (e) => {", what: '주소로 열기 상자 바깥 누름 적기(취소는 click — 결과 없음)', judge: '셈 밖' },
 ];
 
@@ -91,9 +94,10 @@ describe('소스 글: 누름 사건 자리', () => {
     // 276차: sim.ts 판재 따라가기 막대(13 — 셈 밖) 하나 더 — 7 → 8파일
     // 유입 ④-1: url-dialog.ts 상자 바깥 누름 적기(14 — 셈 밖) — 8 → 9파일
     // 577차: panel-info.ts 숫자 칸 나감 적기(18~20 — 셈 밖) — 9 → 10파일
-    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(10);
+    // 615차: edit-ui.ts 초점 지키기(21 — 셈 밖) — 10 → 11파일
+    expect(new Set(PRESS_SITES.map((s) => s.file)).size).toBe(11);
     const by = (j: Judge): number[] => PRESS_SITES.filter((s) => s.judge === j).map((s) => s.row);
-    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12, 13, 15, 16, 17, 18, 19, 20, 14], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
+    expect({ out: by('셈 밖'), undo: by('③'), essential: by('④'), fixed: by('고침') }).toEqual({ out: [1, 3, 4, 6, 8, 12, 13, 15, 16, 17, 18, 19, 20, 21, 21, 21, 14], undo: [5, 7, 11], essential: [2, 10], fixed: [9] });
   });
 });
 

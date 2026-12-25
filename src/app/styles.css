@@ -693,6 +693,11 @@ body:has(.play-strip:not([hidden])) .toasts {
     font-size: 13px;
   }
 }
+/* 615차: 찾을 글이 없으면 이전 · 다음 찾기는 할 일이 없다. 그 자리를 비워, 고치기 단추를 달아도 390 폭에서 자리 글이 잘리지 않게 */
+.code-search input:placeholder-shown ~ .walk,
+.code-search input:placeholder-shown ~ .find-count {
+  display: none;
+}
 .code-search .find-count {
   flex: none;
   min-width: 3ch;

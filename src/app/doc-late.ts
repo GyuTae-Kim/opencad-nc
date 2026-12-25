@@ -42,6 +42,9 @@ import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX, setLengthUnits } from '
 import { uiText } from './i18n';
 import { panelMeasureHint, snapPair, statusMeasureHint } from './measure';
 import type { NcWidth } from '../model';
+import type { SavedEdit } from '../edit';
+import { editStore, hashOf } from './edit-store';
+import type { InfoPanel } from './panel-info';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
@@ -141,7 +144,52 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
   if (!panelTabs(d).some(([k]) => k === d.panelTab)) d.panelTab = panelTabs(d)[0]![0];
   // 575차: 견주던 것은 새 결과·새 설정으로 다시(앞 결과는 바로 놓는다)
   void d.compare?.start();
+  d.edit?.reread();
 }
+
+/** 615차: 줄 고치기의 조각을 받아 켠다(saved = 이 브라우저에 남은 것을 이어서). 받지 못하면 다른 조각과 같은 실패 알림(다시 시도) */
+function openEdit(p: InfoPanel, d: NcDoc, saved?: SavedEdit): void {
+  oneShot();
+  void import('./edit-ui').then(
+    (m) => {
+      loadDone('줄 고치기');
+      return m.startEdit(p, d, saved);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed('줄 고치기', () => openEdit(p, d, saved));
+    },
+  );
+}
+
+const PENCIL = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 16l.8-3.6L13 4.2a1.5 1.5 0 0 1 2.1 0l.7.7a1.5 1.5 0 0 1 0 2.1l-8.2 8.2z"/><path d="M11.6 5.6l2.8 2.8"/></svg>';
+/** 615차: 코드 탭의 찾기 칸(find) 끝에 고치기 단추를 달고, 켰으면 그 밑의 줄을 돌려준다(panel.ts renderCode) */
+export function editBar(p: InfoPanel, d: NcDoc, find: HTMLElement): HTMLElement | '' {
+  let b = find.querySelector<HTMLButtonElement>('.edit-btn');
+  if (!b) {
+    find.append((b = h('button', { class: 'btn small icon-only edit-btn', type: 'button', title: '줄 고치기', 'aria-label': '줄 고치기', html: PENCIL })));
+    b.addEventListener('click', () => {
+      const now = p.doc!;
+      // 남은 것이 있으면 이어서: 새로 고치기 시작하면 남은 것을 덮어쓴다
+      if (!now.edit) return openEdit(p, now, now.kept);
+      now.edit.toggle();
+      editBar(p, now, find);
+    });
+  }
+  b.setAttribute('aria-pressed', String(!!d.edit?.on));
+  return d.edit?.bar ?? '';
+}
+
+/** 615차: 새로 연 문서에서 고치던 줄이 이 브라우저에 남아 있으면 이어서 고칠지 띠로 묻는다 */
+export async function recallEdit(host: { readonly doc: NcDoc | null; renderNotices(): void }, d: NcDoc): Promise<void> {
+  if (!d.nc || d.job) return;
+  const saved = await editStore.read(d.name, d.size);
+  // 이름과 크기가 같아도 글이 다르면 그 줄들은 이 파일의 것이 아니다
+  if (!saved || (d.original && saved.hash !== hashOf(new Uint8Array(await d.original.arrayBuffer()))) || host.doc !== d || d.edit) return;
+  d.kept = saved;
+  host.renderNotices();
+}
+export const resumeEdit = (p: InfoPanel, d: NcDoc): void => openEdit(p, d, d.kept);
 
 /**
  * 이동 번호들을 장면의 선분 쌍으로(호는 나눈 선분). segmentIds가 오름차순인 NC 선분 묶음(nc-*)만 본다.

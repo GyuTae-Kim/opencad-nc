@@ -108,6 +108,8 @@ const CSS_CONTENT: Readonly<Record<string, string>> = {
   "styles .docname:not(:empty)::before '— '": 'G9 꾸밈 — 문서 이름 앞 문장 부호',
   "styles .panel-body.code + .panel-foot .state + .state::before ' · '": 'G9 꾸밈 — 휴대폰 가로에서 한 줄로 이은 이동 상태 두 토막 사이 문장 부호(569차)',
   "styles .menu button[role='menuitemcheckbox'][aria-checked='true']::before '✓'": 'G8 상태 — 같은 뜻이 항목의 aria-checked',
+  "edit .ce-change del::before '− '": 'G11 뜻 — 달라진 줄 상자의 처음 글(del 요소 — 이름과 색이 함께 말함, 615차)',
+  "edit .ce-change ins::before '+ '": 'G11 뜻 — 같은 상자의 고친 글(ins 요소)',
   "styles .vlist-row.warn .ln::before '▲'": 'G7 뜻 — 같은 칸 맨 앞 그림 칸(role=img) 이름 「해석 경고」(312차 — 아래 상태 셈이 DOM으로 본다)',
   'styles .language-list button[aria-checked="true"]::after \'✓\'': 'G10 site-kit 언어 메뉴 상태 — aria-checked',
 };

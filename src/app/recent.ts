@@ -51,6 +51,8 @@ export interface RecentBackend {
   clear(): Promise<void>;
   /** 공유 받은 한 번 쓸 자리(share:<key>)를 읽고, 그 자리와 남은 다른 자리(앞서 열지 못한 것)를 모두 지운다. 없으면 null */
   takeShare(key: string): Promise<SharedFile[] | null>;
+  /** 615차: 같은 저장소에 거래 하나(고치던 줄 — edit-store.ts) */
+  run?<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | null): Promise<T | undefined>;
 }
 
 /** 공유 받은 파일 하나(한 번 쓸 자리) */
@@ -386,6 +388,7 @@ export function indexedDbBackend(dbName = RECENT_DB): RecentBackend | null {
   };
   const metaRange = (): IDBKeyRange => IDBKeyRange.bound(META, `${META}\uffff`);
   return {
+    run,
     async list() {
       return ((await run('readonly', (s) => s.getAll(metaRange()))) ?? []) as RecentEntry[];
     },
@@ -416,6 +419,8 @@ export function indexedDbBackend(dbName = RECENT_DB): RecentBackend | null {
         for (const id of ids) {
           s.delete(META + id);
           s.delete(DATA + id);
+          // 615차: 그 문서에서 고치던 줄(edit-store.ts)도
+          s.delete(`edit:${id}`);
         }
         return null;
       });

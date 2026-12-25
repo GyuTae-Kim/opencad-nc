@@ -123,9 +123,9 @@ export class NcPanel {
   private readonly foot: HTMLDivElement;
   /** 지금 문서(210차: 정보 탭 조각의 탭 몸통이 누른 때 읽는다 — panel-info.ts InfoPanel) */
   doc: NcDoc | null = null;
-  private code: VirtualList | null = null;
-  private codeFor: object | null = null;
-  private lastPlayLine = -2;
+  code: VirtualList | null = null;
+  codeFor: object | null = null;
+  lastPlayLine = -2;
   /** 137차: 지금 몸통의 칸 → 열쇠(render가 그린 바로 뒤 적는다) */
   private keys = new Map<Element, string>();
   private playEls: { btn: HTMLButtonElement; range: HTMLInputElement; time: HTMLSpanElement; line: HTMLSpanElement; speed: HTMLSelectElement; state: HTMLDivElement; toHere: HTMLButtonElement } | null = null;
@@ -296,6 +296,7 @@ export class NcPanel {
   private focusRow(): number {
     const d = this.doc;
     if (!d) return -1;
+    if (d.edit && d.edit.at >= 0) return d.edit.at;
     if (d.selLine >= 0) return d.selLine;
     return this.host.playbackInfo()?.line ?? -1;
   }
@@ -475,7 +476,7 @@ export class NcPanel {
 
   // ───────────────────────── 재생 막대 ─────────────────────────
 
-  private buildPlay(): void {
+  buildPlay(): void {
     const d = this.doc;
     this.play.textContent = '';
     this.playEls = null;
@@ -523,13 +524,15 @@ export class NcPanel {
 
   // ───────────────────────── 코드 보기 ─────────────────────────
 
-  private lineCount(d: NcDoc): number {
+  lineCount(d: NcDoc): number {
+    if (d.edit) return d.edit.count();
     if (d.nc) return d.nc.source.lineCount;
     if (d.mpr) return d.mpr.lines.length;
     return 0;
   }
 
   private lineText(d: NcDoc, i: number): string {
+    if (d.edit) return d.edit.text(i);
     if (d.nc) return sourceLine(d.nc.source, i);
     if (d.mpr) return d.mpr.lines[i] ?? '';
     return '';
@@ -545,29 +548,33 @@ export class NcPanel {
       className: 'code-list',
       render: (i, el) => {
         const doc = this.doc;
-        if (!doc) return;
+        if (!doc || doc.edit?.hold(i, el)) return;
+        // 615차: 줄을 고치는 동안 읽은 결과의 줄 번호
+        const at = doc.edit?.seen(i) ?? i;
         const digits = String(Math.max(1, this.lineCount(doc))).length;
         const play = this.host.playbackInfo();
-        const warn = this.warnAt(i);
-        el.className = `vlist-row${i === doc.selLine ? ' sel' : ''}${play && play.line === i ? ' cur' : ''}${this.isHit(i) ? ' hit' : ''}${warn ? ' warn' : ''}`;
+        const warn = this.warnAt(at);
+        el.className = `vlist-row${at === doc.selLine ? ' sel' : ''}${play && play.line === at ? ' cur' : ''}${this.isHit(at) ? ' hit' : ''}${warn ? ' warn' : ''}`;
         // 173차(WCAG 4.1.2): 지금 줄(고른 줄, 없으면 재생 중인 줄 — focusRow, 한 무리에 하나)은 바탕으로만 보여 화면 읽기가 몰랐다 — 클래스와 같은 자리에서 aria-current로.
         // 줄은 목록 항목(338차 — vlist.ts listitem·전체 수·자리)이라 aria-selected는 뜻이 없다(listbox로 바꾸면 창 키 arrowOwner가 ↑↓ 줄 옮기기를 막음). 재생이 줄마다 옮겨도 aria-live는 두지 않는다
-        el.setAttribute('aria-current', String(i === (doc.selLine >= 0 ? doc.selLine : (play?.line ?? -1))));
+        el.setAttribute('aria-current', String(at === (doc.selLine >= 0 ? doc.selLine : (play?.line ?? -1))));
         const ln = lineNumberText(doc, i);
         const tx = this.lineText(doc, i).replace(/\t/g, '    ');
         // 269차: 그린 내용(자릿수·경고 풍선 글·줄 번호·줄 글)이 같으면 글 마디를 새로 만들지 않는다 — 줄 누름·재생 줄 바뀜·3D 고르기·찾기·굴림의 다시 채움마다
         // 마디를 갈아 고른 글(Selection)이 사라져 줄 안을 끌어 고르거나 두 번 눌러 고른 낱말을 복사하지 못했다(고르기 끝 click이 줄 고르기라 곧바로 다시 채움)
         const key = `${digits}\n${warn}\n${ln}\n${tx}`;
         const row = el as HTMLElement & { key?: string };
-        if (row.key === key) return;
-        row.key = key;
-        el.textContent = '';
+        if (row.key !== key) {
+          row.key = key;
+          el.textContent = '';
         // 263차: 줄 글(프로그램 — G-code·Heidenhain 낱말·주석)은 브라우저 쪽 번역이 옮기지 않게 translate="no"(앱 번역층은 .code-list로 건너뛴다). 줄 번호의 경고 풍선 글은 앱 글.
         // 312차(WCAG 1.1.1): 경고 줄 ▲(styles.css 가상 요소 글리프 — 색과 함께 눈으로만)는 화면 읽기에 「삼각형」이거나 무음이었다(풍선 글은 마우스 몫) — 줄 번호 앞에
         // 그림 역할·이름 「해석 경고」(있는 원문)의 빈 칸(크기 0 — 보이는 꼴 그대로). 이름은 번역층이 옮긴다(i18n.ts ATTR_INSIDE)
         el.append(h('span', { class: 'ln', style: `width:${digits + 1}ch`, ...(warn ? { title: warn } : {}) }, warn ? h('span', { class: 'wm', role: 'img', 'aria-label': '해석 경고' }) : null, ln), h('span', { class: 'tx', translate: 'no' }, tx));
+        }
+        doc.edit?.mark(i, el);
       },
-      onClick: (i) => this.clickLine(i),
+      onClick: (i, ev) => this.clickLine(i, ev),
       // 247차: 목록 높이가 바뀌어도(시트·휴대폰 돌림) 보이던 고른 줄·재생 줄은 보이게
       keep: () => this.focusRow(),
     });
@@ -584,7 +591,7 @@ export class NcPanel {
       c.scrollTop = 0;
     }
     this.body.textContent = '';
-    this.body.append(this.ensureFind(), c.el);
+    this.body.append(this.ensureFind(), docLate().editBar(this, d, this.findBar!), c.el);
     if (this.findFor !== src) {
       // 새 문서: 찾은 줄은 다시 찾는다(찾는 글은 둔다)
       this.findFor = src;
@@ -602,11 +609,11 @@ export class NcPanel {
   // ───────────────────────── 코드 찾기 ─────────────────────────
 
   private findBar: HTMLElement | null = null;
-  private findInput!: HTMLInputElement;
+  findInput!: HTMLInputElement;
   private findCount!: HTMLSpanElement;
-  private findFor: object | null = null;
+  findFor: object | null = null;
   /** 찾은 줄(오름차순). null = 아직 안 찾음 */
-  private findHits: Int32Array | null = null;
+  findHits: Int32Array | null = null;
   private findTimer = 0;
   /**
    * 221차: 찾기 칸 셈 글(찾은 수·간 차례 — 수는 화면 언어 꼴)을 짓는 함수와 그 글. 찾기 막대는 다시 그려도 그대로라 언어를 바꾸면 앞 언어 수 꼴이 남았다 —
@@ -699,7 +706,7 @@ export class NcPanel {
   }
 
   /** 지금 글로 찾은 줄을 센다(":줄"이면 없음) */
-  private findScan(): Int32Array {
+  findScan(): Int32Array {
     // 288차: 멈추기 전 Enter(findGo)가 훑었으면 미룬 찾기(input 250 ms)가 같은 글로 다시 훑어(50만 줄 약 0.35초 더) 간 차례 셈 글 「1/N」을 「N개」로 덮었다 — 거둔다
     clearTimeout(this.findTimer);
     const d = this.doc;
@@ -750,9 +757,9 @@ export class NcPanel {
     this.code?.reveal(line, true);
   }
 
-  private clickLine(i: number): void {
+  private clickLine(i: number, ev: MouseEvent): void {
     const d = this.doc;
-    if (d) this.host.selectLine(d.nc && d.selLine === i ? -1 : i);
+    if (d && !d.edit?.click(i, ev)) this.host.selectLine(d.nc && d.selLine === i ? -1 : i);
   }
 
   // 210차: 공구·가공·변수·정보 탭 몸통(renderTools·minZCell·renderOps·renderVars·groupList·renderInfo·jobGroup·optToggle)은 panel-info.ts로 옮겼다(문서를 열 때 받는 조각)
@@ -780,8 +787,8 @@ export class NcPanel {
 
   /** 줄 → 그 줄의 경고 글(코드 줄 앞 표시) */
   private warnLines: Map<number, string> | null = null;
-  private warnLinesFor: object | null = null;
-  private warnAt(i: number): string | undefined {
+  warnLinesFor: object | null = null;
+  warnAt(i: number): string | undefined {
     const src = this.doc?.nc ?? this.doc?.mpr;
     if (!src?.warnItems) return undefined;
     if (this.warnLinesFor !== src) {
@@ -799,7 +806,7 @@ export class NcPanel {
    * 231차(WCAG 4.1.3): 아래 띠는 알림 칸 — 고르기·측정·탭 다시 그리기(깎기 계산 사건마다 refreshPanel → render)에 그대로인 고른 줄·결과까지 통째로 새 마디로 넣어
    * 거듭 읽힐 수 있었다. 바뀐 줄부터만 바꾼다(dom.ts putLive)
    */
-  private renderFoot(): void {
+  renderFoot(): void {
     const d = this.doc;
     const f = this.foot;
     if (!d) {

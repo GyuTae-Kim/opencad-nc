@@ -291,12 +291,14 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
   const warn = (it: (typeof items)[0]): HTMLElement =>
     // 조각마다 따로 옮겨지게(정보 탭의 경고 줄과 같은 꼴)
     h('li', {}, it.line >= 0 ? mixSpan(lineAtLabel(d, it.line)) : null, it.line >= 0 ? ' · ' : null, h('span', {}, it.text), it.count > 1 ? ' · ' : null, it.count > 1 ? h('span', {}, `모두 ${fmtInt(it.count)}번`) : null);
+  const edited = d.edit?.bytes();
   const img = picture ? h('img', { src: picture, alt: '3D 보기' }) : null;
   return h(
     'section',
     { class: 'sheet' },
     h('h1', { translate: 'no' }, d.name),
     d.job ? h('p', {}, mixSpan(['작업 파일: ', ...fileList(d.job.files)])) : null,
+    edited ? h('p', {}, h('b', {}, `앱에서 ${fmtInt(edited.count)}줄을 고친 글입니다. 이 이름의 처음 파일과 다릅니다.`)) : null,
     facts,
     img,
     h('h2', {}, nc ? '공구' : '가공'),

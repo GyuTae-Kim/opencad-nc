@@ -105,7 +105,8 @@ describe('262차 깎기 탭 장면 올리기 시계 정리 — 소스 글', () =
       return readdirSync(join(ROOT, dir)).flatMap((n) => (statSync(join(ROOT, dir, n)).isDirectory() ? srcTs(`${dir}/${n}`) : n.endsWith('.ts') ? [`${dir}/${n}`] : []));
     }
     const news = srcTs('src').flatMap((f) => (read(f).match(/new (?:m\.)?SimView\(/g) ?? []).map(() => f));
-    expect(news).toEqual(['src/app/app.ts']);
+    // 615차: sim.ts aside — 켜지 않고 셈만 하는 곁의 것(장면을 올리지 않아 시계도 걸지 않음)
+    expect(news).toEqual(['src/app/app.ts', 'src/app/sim.ts']);
     const sim = read('src/app/sim.ts');
     expect(sim).toMatch(/^ {2}private refreshTimer = 0;$/m);
     expect(sim).toMatch(/^ {2}private scheduleRefresh\(soon = false\): void \{$/m);
