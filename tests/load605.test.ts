@@ -200,10 +200,42 @@ describe('가공마다의 보통 값(606차)', () => {
     expect(where(got.층)[0]).toMatch(/4배$|8배$/);
   });
 
-  it('구멍도 이송이 다른 묶음이면 나누고, 멈춘 뒤에 얕게 깎는 것도 나눈다', () => {
-    const holes = (y: number, f: number): string => `G81 X10 Y${y} Z-12 R2 F${f}\n${[25, 40, 55, 70].map((x) => `X${x}`).join('\n')}\nG80`;
-    const c = cut(`T1 M6\nG0 X10 Y20 Z5\n${holes(20, 100)}\n${holes(40, 250)}`, { 1: tool('drill', 6) });
-    expect([down(c).kinds!.map((k) => k.feed[0]), spots(c)]).toEqual([[100, 250], []]);
+  it('같은 일을 훨씬 빠르게 한 것은 급속 뒤에 새로 시작해도 말하고, 비슷한 가공의 보통 값에 견주며 까닭이 이송이라고 적는다', () => {
+    const said = (c: Cut): string[] => [...new Set(spots(c).filter((s) => !s.down && (s.feed || s.times > 2.5)).map((s) => `${s.times.toFixed(0)}배 ${s.feed?.map((v) => v.toFixed(0)).join(' ← ') ?? ''}`))];
+    const all = [-2, -4, -6].map((z) => level(z, 'F800'));
+    const typo = (f: number, head = ''): Cut => run(all[0]!, all[1]!, `${head}\n${level(-6, `F${f}`)}`, level(-8, 'F800'));
+    const loops = Array.from({ length: 30 }, (_, k) => `G3 X${30 + k} Y30 I-3.5 J0 F2000\nG1 X${31 + k}`).join('\n');
+    const got = {
+      '세 배': said(typo(2400)).at(-1),
+      '열 배': said(typo(8000)).at(-1),
+      '회전수를 바꾼 뒤 열 배': said(typo(8000, 'S3600')).at(-1),
+      '한 바퀴만 열 배인 다듬기': said(run(...all, ring(-2, 'F1200'), ring(-4, 'F12000'), ring(-6, 'F1200'))).filter((x) => x.includes('←')),
+      '멈춘 뒤 층을 빠뜨림': said(run(...all, 'M0', level(-12, 'F800'))).length > 0,
+      // 여기부터는 다른 일이거나 느린 쪽이 드문 것
+      '빠르고 얇은 다듬기': said(run(...all, ...[-2, -4, -6].map((z) => ring(z, 'F3000')))),
+      트로코이드: said(run(...all, `G0 X30 Y30\nG1 Z-10 F200\n${loops}\nG0 Z5`)).filter((x) => x.includes('←')),
+      '느린 첫 줄': said(run(...[-2, -4, -6].map((z) => level(z, 'F1000', 0, 'F300')))),
+      '회전수와 함께 세 배': said(run(...all, 'S9000', level(-8, 'F2400'))),
+    };
+    expect(got).toEqual({
+      // 층마다 첫 줄은 온 폭이라 두 배가 더 붙는다
+      '세 배': '6배 2400 ← 800',
+      '열 배': '21배 8000 ← 800',
+      '회전수를 바꾼 뒤 열 배': '21배 8000 ← 800',
+      '한 바퀴만 열 배인 다듬기': [expect.stringMatching(/^[12]\d배 12000 ← 1200$/)],
+      '멈춘 뒤 층을 빠뜨림': true,
+      '빠르고 얇은 다듬기': [],
+      트로코이드: [],
+      '느린 첫 줄': [],
+      '회전수와 함께 세 배': [],
+    });
+  });
+
+  it('구멍도 이송이 다른 묶음이면 나누고(빠른 쪽이 드물면 말한다), 멈춘 뒤에 얕게 깎는 것도 나눈다', () => {
+    const holes = (y: number, f: number, n: number): string => `G81 X10 Y${y} Z-12 R2 F${f}\n${Array.from({ length: n - 1 }, (_, k) => `X${22 + k * 12}`).join('\n')}\nG80`;
+    const drills = (slow: number, fast: number): Cut => cut(`T1 M6\nG0 X10 Y20 Z5\n${holes(20, 100, slow)}\n${holes(40, 250, fast)}`, { 1: tool('drill', 6) });
+    const [c, few] = [drills(5, 8), drills(8, 5)];
+    expect([down(c).kinds!.map((k) => k.feed[0]), spots(c), down(few).kinds, spots(few).map((s) => s.feed)]).toEqual([[100, 250], [], undefined, Array(5).fill([250, 100])]);
     const m0 = run(level(-4, 'F800'), 'M0', 'G0 X-8 Y56 Z5\nG1 Z-0.5 F200\nX108 F800\nG0 Z5');
     expect(side(m0).kinds!.map((k) => m0.line(k.move))).toEqual([6, 24]);
   });

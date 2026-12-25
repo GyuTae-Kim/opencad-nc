@@ -366,7 +366,7 @@
   "tests/lathe-system.test.ts": 47,
   "tests/lathe.test.ts": 58,
   "tests/latheh585.test.ts": 750,
-  "tests/load605.test.ts": 1400,
+  "tests/load605.test.ts": 2000,
   "tests/machine-settings.test.ts": 33,
   "tests/machine.test.ts": 42,
   "tests/mcall443.test.ts": 55,

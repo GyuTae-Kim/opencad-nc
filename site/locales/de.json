@@ -1813,6 +1813,7 @@
   "곧장 내려감": "senkrecht nach unten",
   "이송 {0} {1}/min": "Vorschub {0} {1}/min",
   "이송 {0} ~ {1} {2}/min": "Vorschub {0} – {1} {2}/min",
+  "이송 {0} {1}/min(보통은 {2})": "Vorschub {0} {1}/min (üblich {2})",
   "얇게 깎음": "dünner Schnitt",
   "보통의 {0}배": "{0}-fach des Üblichen",
   "보통 부피율 {0} {1}/min": "üblich sind {0} {1}/min",

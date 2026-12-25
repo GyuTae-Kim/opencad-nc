@@ -15,8 +15,18 @@
  * | 모두 더해도 LEAST 줄이 안 됨(구멍 하나만 이송이 다름). 칸 반 개보다 얇게 스치기만 한 줄은 세지 않음 | 앞의 가공에 붙임 |
  * | 깎던 길 가운데서 처음 나타나고 바로 앞보다 많이 깎음(깊은 데서 이송을 줄임) | 앞의 가공에 붙임: 새 가공이면 급속으로 옮겨 가 시작한다 |
  * | 깎던 길 가운데서 처음 나타나고 드문드문 거의 깎지 않음(벽에 남은 부스러기를 제 이송으로 훑음) | 앞의 가공에 붙임 |
- * | 보통 값이 비슷함(ALIKE배 안) | 합침: 나누어도 답이 거의 같다 |
+ * | 보통 값이 비슷함(ALIKE배 안, 이송이 SPOT배 넘게 다르면 NEARLY배 안) | 합침: 나누어도 답이 거의 같다 |
  * | 덜 깎는 가공의 길에 그 반도 안 되게 섞여 있음(온 폭으로 들어가는 첫 줄에 제 이송을 적음) | 그 가공에 붙임 |
+ *
+ * **같은 일을 훨씬 빠르게** 한 것(F800을 F8000으로 잘못 적은 줄)은 급속 뒤에 새로 시작해도 다른 가공이 아니다(faster). 물린 모양이 비슷한 가공들 가운데 느린 쪽보다 적게 깎았으면 느린 쪽의 것으로 세어, 그 보통 값의 몇 배인지 말하게 한다.
+ *
+ * | 갈린 까닭 | 같은 일로 보는 때(폭은 WIDE배 안에서 비슷하고, 깎은 길이는 느린 쪽보다 많지 않음) |
+ * |---|---|
+ * | 이송 | 단면이 1/ALIKE ~ THIN배이고 이송이 SPOT배 넘게 빠름. 회전수도 같은 비로 올렸으면 일부러 올린 것이라 다른 일(한 바퀴에 가는 거리가 그대로다) |
+ * | 회전수만 | 다른 일: 부피율은 회전수에 달려 있지 않아 배수가 나오지 않고, 단면까지 커졌으면 회전수를 바꾼 것이 다른 일이라는 말이다 |
+ * | 멈춤만(이송 · 회전수는 그대로) | 단면이 ALIKE배 넘게 큼(멈춘 뒤에 층을 빠뜨림). 깊이가 바뀐 것만으로는 나누지 않는다는 것과 같은 까닭 |
+ *
+ * 그래서 느리게 들어간 첫 줄 뒤에 제 이송으로 깎는 것(느린 쪽이 적다), 빠르게 얇게 다듬는 것과 트로코이드(단면이나 폭이 다르다)는 말하지 않는다.
  *
  * 이송도 회전수도 그대로인 다듬기는 급속이나 곧장 내려가는 이동으로 끊긴 길마다 물린 폭으로 가린다: 폭이 THIN배 넘게 벌어진 두 무리로 갈리고, 굵은 것이 먼저 나오고, 얇은 것은 굵게 깎은 데보다 깊이 들어가지 않을 때.
  * (첫 층만 깊고 그 아래를 얇게 깎아 내려간 것은 그래서 나누지 않는다.)
@@ -29,7 +39,18 @@ const SHORT = 12;
 /** 가공 하나가 되려면 모두 더해 이만큼(지름 열) */
 const LEAST = 40;
 const ALIKE = 1.5;
+/** 이송이 SPOT배 넘게 다르면 우연히 값만 비슷한 다른 일(트로코이드와 황삭)일 수 있어 이만큼 비슷할 때만 합친다 */
+const NEARLY = 1.2;
 const THIN = 3;
+/** 폭이 이 안이면 같은 모양으로 물린 것 */
+const WIDE = 2;
+/**
+ * 보통 값의 이만큼을 넘으면 목록에 적는다. 지름의 반까지 물려 깎는 주머니에서 귀와 다음 고리로 넘어가는 자리는 창 평균으로 1.8배를 넘지 않아 들지 않고,
+ * 그 공구가 온 폭으로 들어가는 것(2배부터)은 든다
+ */
+export const SPOT = 1.8;
+/** 비슷한 가공을 찾을 때 볼 무리의 수(길게 깎은 것부터) */
+const MAIN = 64;
 /** 큰 값의 이만큼이 안 되면 깎는 시간으로 보지 않는다 */
 export const SCRAP = 0.05;
 /** 이송이 저마다 달라 하나로 말할 수 없음 */
@@ -167,9 +188,9 @@ function legsOf(r: Rows, down: boolean, part: number): Leg[] {
 
 /**
  * 줄마다 어느 가공인지. 가공이 하나뿐이면 null.
- * down = 곧장 내려간 줄들(토막 하나가 창이다), part = 토막 하나의 길이
+ * down = 곧장 내려간 줄들(토막 하나가 창이다), part = 토막 하나의 길이, spin = 번호(Rows.stage)마다의 회전수(모르면 0)
  */
-export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array; kinds: Kind[] } | null {
+export function kindsOf(r: Rows, down: boolean, part: number, spin: (stage: number) => number): { of: Int32Array; kinds: Kind[] } | null {
   const legs = legsOf(r, down, part);
   if (!legs.length) return null;
   // ── 이송 · 회전수 · 멈춤이 같은 것끼리 ──
@@ -220,6 +241,9 @@ export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array;
   let groups = size.length;
   if (!down) for (const paths of pathsOf(r, of, groups)) if (thinner(r, of, paths, groups)) groups++;
   if (groups < 2) return null;
+  // ── 같은 일을 훨씬 빠르게 한 것 ──
+  const feed = usuals(r, of, groups, (i) => r.feed[i]!);
+  const base = faster(r, of, feed, spin);
   // ── 보통 값이 비슷하면 합친다(많이 깎은 것부터) ──
   const u = usuals(r, of, groups);
   const rows = new Float64Array(groups);
@@ -228,18 +252,30 @@ export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array;
     rows[g]!++;
     first[g] = Math.min(first[g]!, i);
   });
-  const kinds: { u: number; first: number; groups: number[] }[] = [];
-  for (const g of [...rows.keys()].filter((k) => rows[k]! > 0).sort((a, b) => rows[b]! - rows[a]! || a - b)) {
-    const like = kinds.find((k) => u[g]! <= ALIKE * k.u && k.u <= ALIKE * u[g]!);
+  const kinds: { u: number; feed: number; first: number; groups: number[]; thin: boolean }[] = [];
+  const kindOf = new Int32Array(groups);
+  for (const g of [...rows.keys()].filter((k) => rows[k]! > 0 && base[k] === k).sort((a, b) => rows[b]! - rows[a]! || a - b)) {
+    const like = kinds.find((k) => {
+      const near = Math.max(feed[g]!, k.feed) > SPOT * Math.min(feed[g]!, k.feed) ? NEARLY : ALIKE;
+      return u[g]! <= near * k.u && k.u <= near * u[g]!;
+    });
+    const thin = g >= size.length;
     if (like) {
       like.groups.push(g);
       like.first = Math.min(like.first, first[g]!);
-    } else kinds.push({ u: u[g]!, first: first[g]!, groups: [g] });
+      like.thin &&= thin;
+    } else kinds.push({ u: u[g]!, feed: feed[g]!, first: first[g]!, groups: [g], thin });
   }
   if (kinds.length < 2) return null;
+  kinds.forEach((k, n) => k.groups.forEach((g) => (kindOf[g] = n)));
+  base.forEach((to, g) => {
+    if (to === g) return;
+    const kind = kinds[kindOf[to]!]!;
+    kind.groups.push(g);
+    kind.first = Math.min(kind.first, first[g]!);
+  });
   // 많이 깎는 것부터, 덜 깎는 길에 조금 섞여 있는 것이면 거기에 붙인다(제 이송을 적은 온 폭의 첫 줄)
   kinds.sort((a, b) => b.u - a.u);
-  const kindOf = new Int32Array(groups);
   for (let n = 0; n < kinds.length - 1; ) {
     kinds.forEach((k, m) => k.groups.forEach((g) => (kindOf[g] = m)));
     const to = among(r, of, kindOf, n, kinds.length);
@@ -247,6 +283,7 @@ export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array;
     else {
       kinds[to]!.groups = kinds[to]!.groups.concat(kinds[n]!.groups);
       kinds[to]!.first = Math.min(kinds[to]!.first, kinds[n]!.first);
+      kinds[to]!.thin &&= kinds[n]!.thin;
       kinds.splice(n, 1);
     }
   }
@@ -254,6 +291,8 @@ export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array;
   // 먼저 깎기 시작한 차례로
   kinds.sort((a, b) => a.first - b.first);
   kinds.forEach((k, n) => k.groups.forEach((g) => (kindOf[g] = n)));
+  /** 같은 일을 훨씬 빠르게 한 줄(가공의 이송을 적을 때는 뺀다) */
+  const odd = of.map((g) => (base[g] === g ? 0 : 1));
   for (let i = 0; i < r.n; i++) of[i] = kindOf[of[i]!]!;
   // 창이 앞 토막에 걸친 줄은 많이 깎는 쪽의 것으로 본다
   if (!down) for (let i = 1; i < r.n; i++) {
@@ -261,7 +300,48 @@ export function kindsOf(r: Rows, down: boolean, part: number): { of: Int32Array;
     if (was === now || r.gid[i]! - r.gid[i - 1]! >= PARTS || kinds[was]!.u < kinds[now]!.u) continue;
     for (const end = r.gid[i]! + PARTS - 1; i < r.n && of[i] === now && r.gid[i]! < end; i++) of[i] = was;
   }
-  return { of, kinds: kinds.map((k, n) => ({ feed: feedOf(r, of, n), thin: k.groups.every((g) => g >= size.length) })) };
+  return { of, kinds: kinds.map((k, n) => ({ feed: feedOf(r, of, n, odd), thin: k.thin })) };
+}
+
+/**
+ * 무리마다, 그것과 같은 일을 하는 느린(멈춤만으로 갈렸으면 덜 깎는) 무리. 그런 것이 없거나 제가 더 많이 깎았으면 자기 자신.
+ * 길게 깎은 무리 MAIN개하고만 견주므로 일의 양은 무리의 수에 비례한다
+ */
+function faster(r: Rows, of: Int32Array, feed: readonly number[], spin: (stage: number) => number): number[] {
+  const groups = feed.length;
+  const pick = (value: (i: number) => number): number[] => usuals(r, of, groups, value);
+  const [area, wide] = [pick((i) => r.area[i]!), pick((i) => (r.depth[i]! > 0 ? r.area[i]! / r.depth[i]! : 0))] as [number[], number[]];
+  const long = new Float64Array(groups);
+  const turn = new Float64Array(groups);
+  const stage = new Int32Array(groups).fill(-1);
+  for (let i = 0; i < r.n; i++) {
+    const g = of[i]!;
+    if (r.rate[i]! > 0) long[g]!++;
+    if (stage[g]! < 0) [stage[g], turn[g]] = [r.stage[i]!, spin(r.stage[i]!)];
+  }
+  const main = [...long.keys()].filter((g) => long[g]! > 0).sort((a, b) => long[b]! - long[a]! || a - b).slice(0, MAIN);
+  const within = (a: number, b: number, lo: number, hi: number): boolean => a >= b * lo && a <= b * hi;
+  const same = (g: number, j: number): boolean => within(wide[g]!, wide[j]!, 1 / WIDE, WIDE);
+  /** g가 j와 같은 일을 훨씬 빠르게(크게) 하나 */
+  const over = (g: number, j: number): boolean => {
+    if (!same(g, j)) return false;
+    if (feed[g]! > SPOT * feed[j]!) return within(area[g]!, area[j]!, 1 / ALIKE, THIN) && !(turn[g]! && turn[j]! && feed[g]! / turn[g]! <= (SPOT * feed[j]!) / turn[j]!);
+    return feed[g] === feed[j] && turn[g] === turn[j] && stage[g] !== stage[j] && area[g]! > ALIKE * area[j]!;
+  };
+  const to = Array.from(long, (_, g) => {
+    if (!long[g]) return g;
+    const slow = main.filter((j) => over(g, j));
+    if (!slow.length) return g;
+    // 비슷하게 물린 다른 것들은 g의 편이다: 빠른 것이 더 많으면 느린 쪽이 드문 것이다
+    const kin = main.filter((j) => j !== g && !slow.includes(j) && same(g, j) && within(area[g]!, area[j]!, 1 / ALIKE, ALIKE));
+    const sum = (list: number[]): number => list.reduce((n, j) => n + long[j]!, 0);
+    return sum(slow) >= 0.9 * (long[g]! + sum(kin)) ? slow[0]! : g;
+  });
+  // 견준 것이 또 다른 것을 빠르게 한 것이면 끝까지(이송이나 단면이 늘 줄어들어 되돌아오지 않는다)
+  return to.map((_, g) => {
+    while (to[g] !== g) g = to[g]!;
+    return g;
+  });
 }
 
 /** 가공 n의 줄이, 그것이 든 길들(급속에서 급속까지)에 함께 있는 덜 깎는 가공(번호가 큰 것)의 줄의 반이 안 되면 그 가운데 가장 흔한 것. 아니면 -1 */
@@ -285,13 +365,13 @@ function among(r: Rows, of: Int32Array, kindOf: Int32Array, n: number, kinds: nu
   return all > 2 * mine ? most : -1;
 }
 
-/** 무리마다의 보통 값 */
-function usuals(r: Rows, of: Int32Array, groups: number): number[] {
+/** 무리마다의 보통 값(부피율, 또는 준 것) */
+function usuals(r: Rows, of: Int32Array, groups: number, value = (i: number): number => r.rate[i]!): number[] {
   const n = new Int32Array(groups);
   for (let i = 0; i < r.n; i++) if (r.rate[i]! > 0) n[of[i]!]!++;
   const v = Array.from(n, (k) => new Float32Array(k));
   n.fill(0);
-  for (let i = 0; i < r.n; i++) if (r.rate[i]! > 0) v[of[i]!]![n[of[i]!]!++] = r.rate[i]!;
+  for (let i = 0; i < r.n; i++) if (r.rate[i]! > 0) v[of[i]!]![n[of[i]!]!++] = value(i);
   return v.map((x) => (x.length ? middle(x) : 0));
 }
 
@@ -366,11 +446,11 @@ function thinner(r: Rows, of: Int32Array, paths: readonly Path[], made: number):
 }
 
 /** 가공 하나의 이송: 셋에 둘이 넘는 것이 있으면 그것, 아니면 범위 */
-function feedOf(r: Rows, of: Int32Array, kind: number): [number, number] {
+function feedOf(r: Rows, of: Int32Array, kind: number, odd: Int32Array): [number, number] {
   const n = new Map<number, number>();
   let all = 0;
   for (let i = 0; i < r.n; i++) {
-    if (of[i] !== kind || !(r.rate[i]! > 0)) continue;
+    if (of[i] !== kind || odd[i] || !(r.rate[i]! > 0)) continue;
     n.set(r.feed[i]!, (n.get(r.feed[i]!) ?? 0) + 1);
     all++;
   }

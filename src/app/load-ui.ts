@@ -91,6 +91,7 @@ export function renderLoad(o: LoadHost): { nodes: (Node | null)[]; follow(sec: n
       name(s.tool),
       h('b', {}, `보통의 ${fmtNum(s.times, 1)}배`),
       ...(s.usual ? [h('span', {}, `보통 부피율 ${vol(s.usual)} ${big}/min`)] : []),
+      ...(s.feed ? [h('span', {}, `이송 ${feed(s.feed[0])} ${u}/min(보통은 ${feed(s.feed[1])})`)] : []),
       ...(s.depth ? [h('span', {}, `깊이 ${sig(s.depth)} ${u}`)] : []),
       ...(s.down ? [h('span', {}, '곧장 내려감')] : s.width ? [h('span', {}, `폭 ${sig(s.width)} ${u}`)] : []),
       h('span', { translate: 'no' }, s.at.map((v, k) => `${'XYZ'[k]}${fmtNum(v)}`).join(' ')),

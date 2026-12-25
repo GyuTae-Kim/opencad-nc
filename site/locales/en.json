@@ -1813,6 +1813,7 @@
   "곧장 내려감": "straight down",
   "이송 {0} {1}/min": "feed {0} {1}/min",
   "이송 {0} ~ {1} {2}/min": "feed {0} – {1} {2}/min",
+  "이송 {0} {1}/min(보통은 {2})": "feed {0} {1}/min (usual {2})",
   "얇게 깎음": "thin cut",
   "보통의 {0}배": "{0}× the usual",
   "보통 부피율 {0} {1}/min": "usual rate {0} {1}/min",

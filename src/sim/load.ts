@@ -20,14 +20,10 @@ import { BREAK_ROW, BREAK_WCS, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV
 import type { SimMoves } from './engine';
 import { toFacePoint } from './face';
 import { BLOCK, type HeightGrid, type NodeTrace } from './grid';
-import { kindsOf, PARTS, Rows, SCRAP, type Kind, type Row } from './kinds';
+import { kindsOf, PARTS, Rows, SCRAP, SPOT, type Kind, type Row } from './kinds';
 import { profileAt, type PreparedTool } from './tool';
 
-/**
- * 보통 값의 이만큼을 넘으면 목록에 적는다. 지름의 반까지 물려 깎는 주머니에서 귀와 다음 고리로 넘어가는 자리는 창 평균으로 1.8배를 넘지 않아 들지 않고,
- * 그 공구가 온 폭으로 들어가는 것(2배부터)은 든다
- */
-export const SPOT = 1.8;
+export { SPOT } from './kinds';
 /** 절입 높이의 갈래(반 옥타브마다 하나) */
 const SLOTS = 32;
 /** 길이 끊긴 자리의 토막 번호 틈(창이 이어지지 않게) */
@@ -37,6 +33,8 @@ const NEAR = 20 * PARTS;
 const REPEAT = 4;
 const RANGE = 1.25;
 
+/** LoadInput.stages의 한 줄에 든 수 */
+const STAGE = 3;
 /** 이동 하나에 두는 토막 수의 한도. 이보다 많으면 직선은 소재에 닿는 데만, 그 밖(수십 m를 도는 나선 등)은 부피만 센다 */
 const MANY = 16384;
 const SOME = 256;
@@ -93,6 +91,8 @@ export interface LoadSpot {
   times: number;
   /** 가공이 여럿이면 그 가공의 보통 값 */
   usual?: number;
+  /** 이송이 그 가공의 보통 이송의 SPOT배가 넘고, 단면이 커진 몫보다 이송이 빠른 몫이 크면 [이 자리의 이송, 보통 이송] */
+  feed?: [number, number];
   rate: number;
   depth: number;
   /** 물린 폭 = 단면 넓이 ÷ 절입(곧장 내려가면 0) */
@@ -195,6 +195,8 @@ export class CutLoad implements NodeTrace {
   private run = 0;
   private stage = 0;
   private stageAt = 0;
+  /** 가공 번호마다의 회전수 */
+  private readonly spins: number[] = [0];
   private due = 0;
   /** 하고 있는 이동의 처음과 끝에서 공구 끝의 높이(공구 축으로) */
   private z0 = 0;
@@ -271,7 +273,7 @@ export class CutLoad implements NodeTrace {
     this.length = lengthOf(m, i);
     const tool = m.tool[i]!;
     const { stages } = this.input;
-    for (; stages && this.stageAt < stages.length && stages[this.stageAt]! <= i; this.stageAt += 2) this.stage = stages[this.stageAt + 1]!;
+    for (; stages && this.stageAt < stages.length && stages[this.stageAt]! <= i; this.stageAt += STAGE) this.spins[(this.stage = stages[this.stageAt + 1]!)] = stages[this.stageAt + 2]!;
     if (how === 2 || tool !== this.entry?.tool) this.run++;
     const at = how === this.how && tool === this.entry?.tool ? this.s : 0;
     const wide = (at + this.length) / this.entryOf(tool).part - Math.floor(at / this.entryOf(tool).part);
@@ -875,7 +877,7 @@ export class CutLoad implements NodeTrace {
     const r = e.rows[how];
     if (!(r.volume > 0)) return null;
     const all = this.statOf(r, r.volume, () => true);
-    const split = kindsOf(r, how === 1, e.part);
+    const split = kindsOf(r, how === 1, e.part, (stage) => this.spins[stage] ?? 0);
     if (!split) {
       this.findSpots(e, how, all, () => true, spots);
       return all;
@@ -920,7 +922,9 @@ export class CutLoad implements NodeTrace {
   private findSpots(e: Entry, how: 0 | 1, { usual }: LoadStat, on: (i: number) => boolean, spots: LoadSpot[][], split = false): void {
     if (!usual) return;
     const r = e.rows[how];
-    const line = SPOT * part(r, on, (i) => r.rate[i]! + r.err[i]!, 0.5, scrapOf(r, on))!;
+    const scrap = scrapOf(r, on);
+    const line = SPOT * part(r, on, (i) => r.rate[i]! + r.err[i]!, 0.5, scrap)!;
+    const feed = part(r, on, (i) => r.feed[i]!, 0.5, scrap)!;
     let top = -1;
     let to = -Infinity;
     let row: LoadSpot[] = [];
@@ -944,7 +948,7 @@ export class CutLoad implements NodeTrace {
       const rate = r.rate[top]!;
       if (r.gid[top]! - was > NEAR || row.some((s) => s.rate > RANGE * rate || rate > RANGE * s.rate)) flush();
       was = r.gid[top]!;
-      row.push({ tool: e.tool, down: how === 1, move, times: rate / usual, ...(split ? { usual } : {}), rate, depth, width: how || !depth ? 0 : r.area[top]! / depth, at: pointOf(this.moves, move, r.along[top]!) });
+      row.push({ tool: e.tool, down: how === 1, move, times: rate / usual, ...(split ? { usual } : {}), ...(r.feed[top]! > SPOT * feed && (r.feed[top]! / feed) ** 2 >= rate / usual ? { feed: [r.feed[top]!, feed] } : {}), rate, depth, width: how || !depth ? 0 : r.area[top]! / depth, at: pointOf(this.moves, move, r.along[top]!) });
       top = -1;
     };
     for (let i = 0; i < r.n; i++) {
@@ -1022,7 +1026,7 @@ export function lengthOf(m: ArcMoves, i: number): number {
 }
 
 /**
- * 가공이 바뀔 수 있는 자리마다 [그 뒤의 첫 이동, 번호]. 멈춤(이어 붙인 다음 프로그램도)과 멈춤 사이에서 회전수가 같으면 번호가 같다.
+ * 가공이 바뀔 수 있는 자리마다 [그 뒤의 첫 이동, 번호, 회전수]. 멈춤(이어 붙인 다음 프로그램도)과 멈춤 사이에서 회전수가 같으면 번호가 같다.
  * at = 해석기가 적은 자리들(model.ts NcBreaks.at)
  */
 export function cutStages(m: { count: number; spindle: ArrayLike<number> }, at: readonly number[] = []): Int32Array {
@@ -1037,7 +1041,7 @@ export function cutStages(m: { count: number; spindle: ArrayLike<number> }, at: 
     if (i && stop === from && m.spindle[i] === m.spindle[i - 1]) continue;
     const key = `${stop} ${m.spindle[i]!}`;
     if (!ids.has(key)) ids.set(key, ids.size);
-    out.push(i, ids.get(key)!);
+    out.push(i, ids.get(key)!, Math.round(Math.abs(m.spindle[i]!)));
   }
   return Int32Array.from(out);
 }
