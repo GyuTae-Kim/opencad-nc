@@ -531,7 +531,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: req.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen: s.gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/app/sim.ts', 'this.post({', 'T4d 모든 면을 합치라는 요청(610차) — 이동 배열 복제(T4a와 같은 까닭: 문서가 계속 씀)'],
-  ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, r.value.parts.flatMap((p) => [p.positions.buffer, p.normals.buffer, p.indices.buffer]));", 'T3d 합친 그물(610차) — 점·법선·번호 옮김'],
+  ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, made.map((a) => a.buffer));", 'T3d 합친 그물(610차)과 닿은 이동(611차) — 점·법선·번호와 이동·깊이·자리 옮김'],
   ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at: r.value, ms: now - from }, []);", 'T3d 합치는 진행(작음)'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음)'],
   ['src/sim/runner.ts', 'this.post(msg, transfer);', 'T3c 결과 — 조각·옆면·바닥·뒤 사건 옮김, 사건 객체 2,000개까지 복제'],

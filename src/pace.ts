@@ -17,10 +17,12 @@
  * 회전축만 도는 동안에는 직선 축이 서 있으므로 그 앞뒤에서 0이다.
  * 여러 축 급속을 축마다 따로 가는 꺾인 길(도그레그)로 읽었으면 축마다 셈해 가장 늦은 축의 시간이고 두 끝에서 멈춘다.
  * 609차: 적힌 좌표는 마지막 자리에서 반올림한 것이라, 곧은 선을 나눠 적으면 이은 자리가 아주 조금 꺾인다. 반올림만으로 생길 수 있는 꺾임(blur)은 귀가 아니다: 폭이 0이어도 멈추지 않는다.
- * 그런 자리가 이어지면 넓게 본다(bends) — 곡선을 아주 잘게 나눈 길은 한 자리씩 보면 곧은 선과 가를 수 없지만, 여러 조각을 모아 보면 도는 것이 드러나므로 그 반지름으로 묶는다.
+ * 그런 자리가 이어지면 넓게 본다(Bends) — 곡선을 아주 잘게 나눈 길은 한 자리씩 보면 곧은 선과 가를 수 없지만, 여러 조각을 모아 보면 도는 것이 드러나므로 그 반지름으로 묶는다.
  * 610차: 반올림의 열두 배까지 꺾인 자리도 함께 넓게 본다 — 매끈한 곡선의 한 자리면 그 자리만 본 각에 반올림이 얹혀 반지름이 절반까지 작아지고, 그런 자리 하나가 앞뒤까지 늦춘다.
  *
- * 일의 양: 이동 수에 비례(세 번 훑음). 조금만 꺾인 자리가 이어지면 자리마다 이은 수의 로그만큼 더 본다. 메모리는 셈하는 동안 이동마다 25바이트, 남는 것은 4바이트(extra).
+ * 611차: 곧은 선에서 원호로 들어가는 자리는 창의 반만 굽어 반지름이 두 배로 보인다. 굽은 정도가 갑자기 바뀌는 자리를 가려 굽은 쪽의 반지름으로 묶는다. 굵게 나눈 곡선(한 자리가 30도까지)도 함께 본다(Bends).
+ *
+ * 일의 양: 이동 수에 비례(세 번 훑음). 조금만 꺾인 자리가 이어지면 자리마다, 그 자리가 적힌 속도를 묶지 못한다고 드러날 때까지 창을 두 배씩 넓혀 본다(많아야 이은 길이의 로그). 메모리는 셈하는 동안 이동마다 29바이트, 남는 것은 4바이트(extra).
  */
 import { FLAG_INVERSE_TIME, FLAG_PER_REV, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcPace, type NcProgram, type NcWidth } from './model';
 import type { NcSource } from './text';
@@ -97,11 +99,12 @@ export class PaceLog {
 const nearOf = (w: readonly number[], k: number, a: boolean, b: boolean): number => Math.min(w[k + (a ? 4 : 3)]!, w[k + (b ? 4 : 3)]!);
 
 /** 단위 벡터 was로 가다 from으로 꺾을 때, 그 둘이 놓인 평면 안에서 가장 모자란 축의 가속도(도는 동안 안쪽이 그 평면의 모든 쪽을 지날 수 있다) */
-function inwardOf(a: ArrayLike<number>, was: ArrayLike<number>, from: ArrayLike<number>): number {
-  const s = size(from[0]! - was[0]!, from[1]! - was[1]!, from[2]! - was[2]!);
-  const c = size(from[0]! + was[0]!, from[1]! + was[1]!, from[2]! + was[2]!);
+function inwardOf(a: ArrayLike<number>, was: ArrayLike<number>, from: ArrayLike<number>, i = 0, j = 0): number {
+  const s = size(from[j]! - was[i]!, from[j + 1]! - was[i + 1]!, from[j + 2]! - was[i + 2]!) || 1;
+  // 0 = 꼭 되돌아온다(반올림만 한 두 조각)
+  const c = size(from[j]! + was[i]!, from[j + 1]! + was[i + 1]!, from[j + 2]! + was[i + 2]!) || 1;
   let least = Infinity;
-  for (let k = 0; k < 3; k++) least = Math.min(least, a[k]! / size((from[k]! - was[k]!) / s, (from[k]! + was[k]!) / c, 0));
+  for (let k = 0; k < 3; k++) least = Math.min(least, a[k]! / size((from[j + k]! - was[i + k]!) / s, (from[j + k]! + was[i + k]!) / c, 0));
   return least;
 }
 
@@ -118,81 +121,346 @@ function widthRadius(pace: NcPace, wide: number, before: boolean, after: boolean
 const CLEAR = 12;
 /** 곡선인 것이 정해진 자리는 여기까지만 넓힌다(창이 넓을수록 곡선이 시작되고 끝나는 데가 무뎌진다) */
 const STEADY = 8;
+/** 이보다 덜 꺾인 자리는 굵게 나눈 곡선의 한 자리일 수 있어 앞뒤를 함께 본다(원의 열두 조각) */
+const GENTLE = 2 * Math.sin(Math.PI / 12);
+/** 창의 크기는 길이 2^j(표시 단위)이고 j는 -LOW부터 */
+const LOW = 30;
+/** 창의 이 배보다 긴 이동은 곡선의 조각이 아니라 곧은 선으로 보고 창의 길이에서 자른다 */
+const LONG = 4;
+const LEVELS = 64;
 
 /**
- * 609차: 반올림의 CLEAR배까지만 꺾인 직선 이동 first … end − 1. 자리마다 앞뒤로 같은 수씩(2, 4, 8 …) 모아 두 현이 이루는 각이 반올림보다 커지면 도는 길이고, 그 반지름(짧은 현 ÷ 각)으로 지나는 속도를 묶는다.
+ * 609차: 조금만 꺾인 직선 이동 first … end − 1이 이어진 길에서 자리마다 지나는 속도를 묶는다. 자리의 앞뒤로 같은 길이씩 모아 두 현이 이루는 각이 반올림보다 커지면 도는 길이고, 그 반지름(현의 평균 ÷ 각)으로 묶는다.
  * 끝까지 넓혀도 드러나지 않으면 곧은 선이다. 반올림의 STEADY배를 넘을 때까지 넓혀 반지름이 반올림에 흔들리지 않게 한다.
  * 610차: 반올림보다 더 꺾인 자리는 그 자리의 각을 믿되(귀), 매끈한 곡선의 한 자리면 넓게 본 반지름을 쓴다. 한 자리의 각은 반올림이 얹혀 두 배까지 크게 보인다. 곡선은 둘을 모두 채운다:
  * - 창을 두 배로 넓히면 각도 커진다. 한 자리에서 꺾인 귀는 넓혀도 그대로다(반올림이 가장 나쁘게 얹혀도 귀는 1.3배까지, 고르게 굽은 곡선은 1.375배부터).
  * - 그 자리의 각이, 넓게 본 반지름으로 한 조각이 도는 각에 반올림을 더한 것을 넘지 않는다.
+ * 611차: 창을 이동의 수가 아니라 길이로 센다(한 번에 적은 긴 직선 다음에 잘게 나눈 원호가 오면 수로 센 창은 두 쪽의 길이가 다르다). 긴 이동은 가운데를 자르고, 짧은 이동은 끝점에 맞춘다.
+ * 곧은 선에서 원호로 들어가는 자리는 창의 반만 굽어 반지름이 두 배로 보인다. 창 하나씩 옆으로 옮긴 두 창(K−, K+)이 뚜렷이 다르고 그 너머에서 더 굽지 않으면 굽은 정도가 바뀌는 자리이고, 굽은 쪽에 닿은 자리부터 그쪽의 반지름으로 묶는다.
+ * 고르게 굽어 가는 곡선은 그 너머도 같은 만큼 더 굽으므로 걸리지 않는다.
  */
-function bends(p: NcProgram, first: number, end: number, wide: number, far: ArrayLike<number>, a: ArrayLike<number> | null, least: number, at: Float64Array, ends: Uint8Array): void {
-  const { points: pts, kind } = p.moves;
-  const w = p.pace!.marks!.widths;
-  const u = [0, 0, 0];
-  const v = [0, 0, 0];
-  let la = 0;
-  let lb = 0;
-  let mist = 0;
-  /** 자리 k의 앞뒤로 이동 m개씩을 모은 두 현이 이루는 각 */
-  const look = (k: number, m: number): number => {
-    const [o, q, e] = [(k - m) * 3, k * 3, (k + m) * 3];
-    la = size(pts[q]! - pts[o]!, pts[q + 1]! - pts[o + 1]!, pts[q + 2]! - pts[o + 2]!);
-    lb = size(pts[e]! - pts[q]!, pts[e + 1]! - pts[q + 1]!, pts[e + 2]! - pts[q + 2]!);
-    for (let j = 0; j < 3; j++) {
-      u[j] = (pts[q + j]! - pts[o + j]!) / la;
-      v[j] = (pts[e + j]! - pts[q + j]!) / lb;
-    }
-    const [x, y, z] = [v[0]! - u[0]!, v[1]! - u[1]!, v[2]! - u[2]!];
-    const turn = size(x, y, z);
-    mist = turn ? blur(far, x, y, z, la, lb) : 0;
-    return turn;
-  };
-  // 먼저 반올림보다 더 꺾인 자리
-  for (let k = first + 1; k < end; k++) {
-    while (wide + WIDTH_ROW < w.length && w[wide + WIDTH_ROW]! < k) wide += WIDTH_ROW;
-    const one = look(k, 1);
-    const own = mist;
-    // 2e-7 = 셈의 끝자리(곧은 선)
-    if (!(one > Math.max(own, 2e-7))) continue;
-    const mid = (la + lb) / 2;
-    const pull = a ? inwardOf(a, u, v) : least;
-    const width = (s: number): number => widthRadius(p.pace!, wide, kind[k - 1] === MOVE_RAPID, kind[k] === MOVE_RAPID, Math.sqrt(1 - s * s), s);
-    let lim = Math.min((Math.min(la, lb) * Math.sqrt(1 - (one * one) / 4)) / one, width(one / 2)) * pull;
-    ends[k] = 1;
-    let was = one;
-    for (let m = 2; m <= Math.min(k - first, end - k); m *= 2) {
-      const turn = look(k, m);
-      const r = Math.min(la, lb) / turn;
-      if (turn > CLEAR * mist) {
-        if (turn > 1.35 * was && one <= (mid / r) * (1 + 1 / CLEAR) + own) {
-          // 한 조각이 도는 각이 반올림 안이면 609차의 곧은 선처럼 폭을 보지 않는다
-          lim = Math.min(r, mid / r > own ? width(mid / r / 2) : Infinity) * pull;
-          ends[k] = 0;
-        }
-        break;
-      }
-      was = turn;
-    }
-    at[k] = Math.min(at[k]!, lim);
+class Bends {
+  /** 창마다(j · 앞뒤) 마지막으로 찾은 이동: 자리가 앞으로만 가므로 창 하나에 드는 일은 이동 수만큼이다. 귀를 가를 때와 반지름을 잴 때 따로 */
+  private readonly holds = [new Int32Array(LEVELS * 2), new Int32Array(LEVELS * 2)] as const;
+  private hold: Int32Array = this.holds[0];
+  /** 현의 방향: 0 ~ 5 = 자리 둘레의 현 여섯(4 · 2 · 1칸 앞, 1 · 2 · 4칸 뒤까지), 6 · 7 = 보고 있는 두 현 */
+  private readonly dirs = new Float64Array(24);
+  private readonly lens = new Float64Array(8);
+  /** 이웃한 두 현이 이루는 굽음(벡터) 다섯과 그 크기, 반올림만으로 흔들릴 수 있는 만큼: 두 칸 앞, 한 칸 앞, 그 자리, 한 칸 뒤, 두 칸 뒤 */
+  private readonly curl = new Float64Array(15);
+  private readonly bend = new Float64Array(5);
+  private readonly haze = new Float64Array(5);
+  /** 보고 있는 두 현의 반올림과 길이의 평균 */
+  private mist = 0;
+  private long = 0;
+  /** 지금 보는 길의 처음과 창이 넘지 못하는 두 끝, 축마다 끝점의 반올림 */
+  private first = 0;
+  private lo = 0;
+  private hi = 0;
+  private far: ArrayLike<number> = [];
+
+  constructor(
+    private readonly p: NcProgram,
+    private readonly way: Float64Array,
+    private readonly at: Float64Array,
+    private readonly top: Float32Array,
+    private readonly ends: Uint8Array,
+    private readonly least: number,
+  ) {}
+
+  /** 자리 k에서 앞(side -1)이나 뒤(1)로 2^j쯤 떨어진 자리. 소수부는 긴 이동의 가운데를 자른 것 */
+  private spot(k: number, j: number, side: -1 | 1): number {
+    const { way, hold } = this;
+    const d = 2 ** j;
+    const t = way[k]! + side * d;
+    if (side < 0 ? t <= way[this.lo]! : t >= way[this.hi]!) return side < 0 ? this.lo : this.hi;
+    const h = (j + LOW) * 2 + (side > 0 ? 1 : 0);
+    let q = Math.max(hold[h]!, this.first);
+    while (way[q + 1]! <= t) q++;
+    hold[h] = q;
+    const span = way[q + 1]! - way[q]!;
+    if (span > LONG * d) return q + (t - way[q]!) / span;
+    if (side > 0) return way[q]! - way[k]! >= d / 2 ? q : q + 1;
+    return way[k]! - way[q + 1]! >= d / 2 ? q + 1 : q;
   }
-  // 그다음 반올림 안에서 꺾인 자리: 창이 귀를 넘으면 곧은 선도 도는 것으로 보이므로 귀와 귀 사이에서만
-  let from = first;
-  let to = first;
-  for (let k = first + 1; k < end; k++) {
-    if (ends[k]) from = k;
-    if (to <= k) for (to = k + 1; to < end && !ends[to]; ) to++;
-    if (!(look(k, 1) <= Math.max(mist, 2e-7))) continue;
-    let r = Infinity;
-    for (let m = 1; m < Math.min(k - from, to - k); ) {
-      m = Math.min(m * 2, k - from, to - k);
-      const turn = look(k, m);
-      if (turn > mist) r = (Math.min(la, lb) / turn) * (a ? inwardOf(a, u, v) : least);
-      if (turn > STEADY * mist) break;
+
+  /** 자리 a에서 b까지의 현 */
+  private chord(n: number, a: number, b: number): void {
+    const { dirs, lens } = this;
+    const { points } = this.p.moves;
+    const i = Math.floor(a) * 3;
+    const j = Math.floor(b) * 3;
+    const f = a - Math.floor(a);
+    const g = b - Math.floor(b);
+    let x = points[j]! - points[i]!;
+    let y = points[j + 1]! - points[i + 1]!;
+    let z = points[j + 2]! - points[i + 2]!;
+    if (f) {
+      x -= (points[i + 3]! - points[i]!) * f;
+      y -= (points[i + 4]! - points[i + 1]!) * f;
+      z -= (points[i + 5]! - points[i + 2]!) * f;
     }
-    at[k] = Math.min(at[k]!, r);
+    if (g) {
+      x += (points[j + 3]! - points[j]!) * g;
+      y += (points[j + 4]! - points[j + 1]!) * g;
+      z += (points[j + 5]! - points[j + 2]!) * g;
+    }
+    const l = size(x, y, z);
+    lens[n] = l;
+    dirs[n * 3] = l && x / l;
+    dirs[n * 3 + 1] = l && y / l;
+    dirs[n * 3 + 2] = l && z / l;
+  }
+
+  /** 자리 a → k → b의 두 현이 이루는 각. 반올림(mist)과 길이의 평균(long)도 */
+  private look(a: number, k: number, b: number): number {
+    const { dirs, lens, far } = this;
+    this.chord(6, a, k);
+    this.chord(7, k, b);
+    const x = dirs[21]! - dirs[18]!;
+    const y = dirs[22]! - dirs[19]!;
+    const z = dirs[23]! - dirs[20]!;
+    const turn = size(x, y, z);
+    const la = lens[6]!;
+    const lb = lens[7]!;
+    this.long = (la + lb) / 2;
+    // 아주 잘게 나눠 되돌아온 두 점은 방향이 없고, 곧게 보이는 두 현은 어느 쪽으로든 반올림만큼 꺾여 있을 수 있다
+    this.mist = !(la > 0 && lb > 0) ? Infinity : turn ? blur(far, x, y, z, la, lb) : 2 * size(far[0]!, far[1]!, far[2]!) * (1 / la + 1 / lb);
+    return turn;
+  }
+
+  /** 자리 k의 창 2^j와 그 양옆의 창으로 굽음 다섯을 잰다 */
+  private around(k: number, j: number): void {
+    const { dirs, lens, curl, bend, haze, lo, hi } = this;
+    let a = k;
+    let b = k;
+    for (let i = 0; i < 3; i++) {
+      let c = a;
+      let d = b;
+      if (a > lo && (c = this.spot(k, j + i, -1)) >= a) c = Math.max(lo, Math.ceil(a) - 1);
+      if (b < hi && (d = this.spot(k, j + i, 1)) <= b) d = Math.min(hi, Math.floor(b) + 1);
+      this.chord(2 - i, c, a);
+      this.chord(3 + i, b, d);
+      a = c;
+      b = d;
+    }
+    for (let i = 0; i < 5; i++) {
+      const l = (lens[i]! + lens[i + 1]!) / 2;
+      const o = i * 3;
+      const has = lens[i]! > 0 && lens[i + 1]! > 0;
+      const x = has ? (dirs[o + 3]! - dirs[o]!) / l : 0;
+      const y = has ? (dirs[o + 4]! - dirs[o + 1]!) / l : 0;
+      const z = has ? (dirs[o + 5]! - dirs[o + 2]!) / l : 0;
+      curl[o] = x;
+      curl[o + 1] = y;
+      curl[o + 2] = z;
+      bend[i] = size(x, y, z);
+      haze[i] = bend[i] ? blur(this.far, x, y, z, lens[i]!, lens[i + 1]!) / l : 0;
+    }
+  }
+
+  /** 굽음 i − j를 덜 굽은 쪽(2 − s)에서 더 굽은 쪽(2 + s)으로 잰 것 */
+  private by(i: number, j: number, s: number): number {
+    const { curl } = this;
+    let sum = 0;
+    for (let q = 0; q < 3; q++) sum += (curl[i * 3 + q]! - curl[j * 3 + q]!) * (curl[(2 + s) * 3 + q]! - curl[(2 - s) * 3 + q]!);
+    return sum;
+  }
+
+  /**
+   * 굽은 정도가 갑자기 바뀌는 자리의 굽은 쪽에 닿아 있는가: 뒤쪽이 굽었으면 3, 앞쪽이면 1, 아니면 2(그 자리의 굽음), 반올림에 가려 모르면 0.
+   * most = 반올림을 모두 얹어도 그 자리가 이보다는 굽지 않았다
+   */
+  private side(most: number): 0 | 1 | 2 | 3 {
+    const { curl, lens, bend, haze } = this;
+    const over = most / bend[2]!;
+    if (over < 1) {
+      for (let q = 6; q < 9; q++) curl[q]! *= over;
+      bend[2] = most;
+    }
+    const own = bend[2]!;
+    const s = bend[3]! >= bend[1]! ? 1 : -1;
+    if (bend[2 + s]! <= own) return 2;
+    const all = this.by(2 + s, 2 - s, s);
+    if (!(all > Math.max(0.5 * own, haze[1]! + haze[3]!) ** 2) || this.by(2, 2 - s, s) < 0.4 * all) return 2;
+    // 그 너머에서 더 굽으면 고르게 굽어 가는 곡선이다. 반올림을 모두 얹어도 덜 굽어야 바뀌는 자리로 본다(둘레의 여러 자리 가운데 하나만 걸려도 그 둘레가 함께 묶인다)
+    if (lens[s > 0 ? 5 : 0]! > 0) {
+      const more = this.by(2 + 2 * s, 2 + s, s);
+      const gap = this.by(2 + s, 2, s);
+      if (more > 0.15 * gap) return 2;
+      if (more + (haze[2 + s]! + haze[2 + 2 * s]!) * Math.sqrt(all) > 0.35 * gap) return 0;
+    }
+    return s > 0 ? 3 : 1;
+  }
+
+  /** 자리 k(창 2^j에서 도는 것이 드러났다)가 굽은 정도가 갑자기 바뀌는 데인가(side). 옆 창의 굽음이 반올림에 흔들리지 않는 가장 작은 창에서 본다 */
+  private edge(k: number, j: number, most: number): 1 | 2 | 3 {
+    const { curl, bend, haze, dirs } = this;
+    for (let i = Math.max(-LOW, j - 2); i <= j; i++) {
+      this.around(k, i);
+      const near = bend[3]! >= bend[1]! ? 3 : 1;
+      if (!(bend[near]! > STEADY * haze[near]!)) continue;
+      const found = this.side(most);
+      if (!found) continue;
+      if (found === 2) return 2;
+      // 굽은 쪽의 현이 그 안에서도 그만큼 굽었는가: 두 원호 사이의 곧은 선 가운데에서는 옆 창만 굽고 그 자리에 닿은 현은 곧다
+      const s = near === 3 ? 1 : -1;
+      const e = this.spot(k, i, s);
+      if (Math.abs(e - k) <= 1) return near;
+      let mid = this.spot(k, i - 1, s);
+      if (Math.abs(mid - k) >= Math.abs(e - k)) mid = e - s;
+      const turn = s > 0 ? this.look(k, mid, e) : this.look(e, mid, k);
+      let sum = 0;
+      for (let q = 0; q < 3; q++) sum += (dirs[21 + q]! - dirs[18 + q]!) * curl[near * 3 + q]!;
+      return turn && sum + this.mist * bend[near]! > 0.9 * this.long * bend[near]! ** 2 ? near : 2;
+    }
+    return 2;
+  }
+
+  /** 자리 k의 앞뒤 이동의 평균. 창 2^j보다 훨씬 긴 이동은 곧은 선이라 line으로 센다 */
+  private mean(k: number, j: number, line: number): number {
+    const { way } = this;
+    const l = way[k]! - way[k - 1]!;
+    const m = way[k + 1]! - way[k]!;
+    const most = LONG * 2 ** j;
+    return ((l > most ? line : l) + (m > most ? line : m)) / 2;
+  }
+
+  /** 현 n과 n + 1이 놓인 평면 안에서 가장 모자란 축의 가속도(a가 없으면 가장 작은 축) */
+  private pull(a: ArrayLike<number> | null, n: number): number {
+    return a ? inwardOf(a, this.dirs, this.dirs, n * 3, n * 3 + 3) : this.least;
+  }
+
+  /** 반올림보다 더 꺾인 자리에서 귀를 가른다(ends) */
+  private corners(end: number): void {
+    const { way, ends, bend, first } = this;
+    this.hold = this.holds[0];
+    this.lo = first;
+    this.hi = end;
+    for (let k = first + 1; k < end; k++) {
+      const one = this.look(k - 1, k, k + 1);
+      const own = this.mist;
+      // 2e-7 = 셈의 끝자리(곧은 선)
+      if (!(one > Math.max(own, 2e-7))) continue;
+      const small = Math.min(way[k]! - way[k - 1]!, way[k + 1]! - way[k]!);
+      const low = (one - own) / this.long;
+      ends[k] = 1;
+      let high = Infinity;
+      /** 견줄 앞 창의 각과 길이 */
+      let was = one;
+      let wide = 0;
+      for (let j = level(2 * small); j < LEVELS - LOW - 2; j++) {
+        wide ||= this.mean(k, j, small);
+        const o = this.spot(k, j, -1);
+        const e = this.spot(k, j, 1);
+        const turn = this.look(o, k, e);
+        const l = this.long;
+        const whole = o === first && e === end;
+        if (this.mist < Infinity) high = Math.min(high, (turn + this.mist) / l);
+        // 조각의 길이가 들쭉날쭉하면 창이 두 배로 넓어지지 않는다: 넓어질 때까지 더 본다
+        if (l >= 1.8 * wide || whole) {
+          if (turn > CLEAR * this.mist) {
+            if (turn > 1.35 * was && low < 1.5 * high) {
+              this.around(k, j);
+              if (one <= Math.max(bend[1]!, bend[2]!, bend[3]!) * this.mean(k, j, small) * 1.3 + own) ends[k] = 0;
+            }
+            break;
+          }
+          was = turn;
+          wide = l;
+        }
+        if (whole) break;
+      }
+    }
+  }
+
+  /** wide = 이 길이 시작할 때의 PaceLog.widths 줄, far = 축마다 끝점의 반올림, a = 축마다의 가속(null = 축을 모름) */
+  run(first: number, end: number, wide: number, far: ArrayLike<number>, a: ArrayLike<number> | null): void {
+    const { p, way, at, top, ends, bend, least, lens } = this;
+    const { kind } = p.moves;
+    const pace = p.pace!;
+    const w = pace.marks!.widths;
+    this.first = first;
+    this.far = far;
+    this.corners(end);
+    // 그다음 자리마다의 반지름. 창이 귀를 넘으면 곧은 선도 도는 것으로 보이므로 귀와 귀 사이에서만
+    this.hold = this.holds[1];
+    this.lo = this.hi = first;
+    /** 앞 자리에서 이 자리까지의 이동이 앞 자리의 곡선에 든다 */
+    let on = false;
+    /** 굽은 정도가 바뀌는 자리인지 다시 볼 데까지의 길이 */
+    let again = 0;
+    for (let k = first + 1; k < end; k++) {
+      while (wide + WIDTH_ROW < w.length && w[wide + WIDTH_ROW]! < k) wide += WIDTH_ROW;
+      const before = kind[k - 1] === MOVE_RAPID;
+      const after = kind[k] === MOVE_RAPID;
+      const one = this.look(k - 1, k, k + 1);
+      const own = this.mist;
+      if (ends[k]) {
+        const c = Math.sqrt(1 - (one * one) / 4);
+        at[k] = Math.min(at[k]!, Math.min((Math.min(lens[6]!, lens[7]!) * c) / one, widthRadius(pace, wide, before, after, c, one / 2)) * this.pull(a, 6));
+        this.lo = k;
+        on = false;
+        again = 0;
+        continue;
+      }
+      if (this.hi <= k) for (this.hi = k + 1; this.hi < end && !ends[this.hi]; ) this.hi++;
+      const past = one > Math.max(own, 2e-7);
+      const l = way[k]! - way[k - 1]!;
+      const m = way[k + 1]! - way[k]!;
+      let bow = 0;
+      let sure = 0;
+      let most = Infinity;
+      let pull = least;
+      let near: 1 | 2 | 3 = 2;
+      let free = false;
+      let j = level(0.75 * (Math.max(l, m) > LONG * Math.min(l, m) ? Math.min(l, m) : Math.max(l, m)));
+      for (; j < LEVELS - LOW - 2; j++) {
+        const o = this.spot(k, j, -1);
+        const e = this.spot(k, j, 1);
+        const turn = this.look(o, k, e);
+        // 반올림을 모두 얹어도 이보다 굽지 않았다: 곧은 선의 가운데는 창이 두 끝의 원호에 닿아야 도는 것이 보인다
+        if (this.mist < Infinity) most = Math.min(most, (turn + this.mist) / this.long);
+        // 그만큼 굽었어도 적힌 속도로 지난다(반올림보다 더 꺾인 자리는 폭이 묶을 수 있어 한 조각이 도는 각을 끝까지 잰다)
+        free = least >= at[k]! * most;
+        if (free && !past) break;
+        if (turn > this.mist) {
+          bow = turn / this.long;
+          // 반올림을 모두 빼도 남는 굽음: 창보다 짧은 원호는 넓힐수록 묽어진다
+          sure = Math.max(sure, (turn - this.mist) / this.long);
+          pull = this.pull(a, 6);
+        }
+        if (turn > (past ? CLEAR : STEADY) * this.mist) {
+          if (free || way[k]! < again) break;
+          near = this.edge(k, j, most);
+          if (near === 2) again = way[k]! + 2 ** (j - 2);
+          else {
+            bow = bend[near]!;
+            pull = this.pull(a, near);
+          }
+          break;
+        }
+        if (o === this.lo && e === this.hi) break;
+      }
+      const was = on;
+      on = false;
+      if (!(bow > 0) || (free && !past)) continue;
+      const r = 1 / (near === 2 ? Math.min(most, Math.max(bow, sure)) : Math.max(bow, sure));
+      // 한 조각이 도는 각이 반올림 안이면 609차의 곧은 선처럼 폭을 보지 않는다
+      const each = Math.min(1, this.mean(k, j, 0) / r) / 2;
+      const tight = past && 2 * each > own ? widthRadius(pace, wide, before, after, Math.sqrt(1 - each * each), each) : Infinity;
+      at[k] = Math.min(at[k]!, Math.min(r, tight) * pull);
+      if (tight < r) continue;
+      // 곡선의 한 조각은 두 끝보다 빨리 가지 않는다(펴진 조각이 아니라 곡선이다). 창보다 훨씬 긴 이동은 곧은 선이다
+      const reach = LONG * 2 ** j;
+      if (was && near !== 3 && l <= reach) top[k - 1] = Math.min(top[k - 1]!, Math.max(at[k - 1]!, at[k]!));
+      on = near !== 1 && m <= reach;
+    }
   }
 }
+
+/** 길이 l을 덮는 창의 번호 */
+const level = (l: number): number => Math.max(-LOW, Math.min(LEVELS - LOW - 3, Math.ceil(Math.log2(l))));
 
 /** 단위 벡터가 (p, q) 자리에서 양쪽으로 h만큼 도는 동안(c = cos h, s = sin h) 그 축 성분의 가장 큰 값 */
 const reach = (p: number, q: number, c: number, s: number): number => (q * c <= p * s ? Math.sqrt(p * p + q * q) : p * c + q * s);
@@ -318,12 +586,12 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
   const least = Math.min(ax, ay, az);
   /** 이동 앞(k = 이동 수면 끝)에서의 v², 이동 안에서의 v² 한도, 2 × 가속도 × 길이, 길이, 적힌 속도 */
   const at = new Float64Array(n + 1);
-  /** bends가 귀로 본 자리 */
-  const ends = new Uint8Array(n + 1);
   const top = new Float32Array(n);
   const gain = new Float32Array(n);
-  const len = new Float32Array(n);
+  /** 자리까지의 길이 */
+  const way = new Float64Array(n + 1);
   const said = new Float32Array(n);
+  const bends = new Bends(p, way, at, top, new Uint8Array(n + 1), least);
   pace.left = 0;
   // 소수가 한 자리(인치는 두 자리)까지인 글은 손으로 적은 꼭 맞는 값이라 반올림이 없다
   const digits = decimals(p.source);
@@ -424,7 +692,7 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
     const v = speedOf(p, i, l, joined);
     const skip = inDog || side < 0 || wound === 1 || !(v > 0) || !(l > 0);
     if (skip && !inDog && v > 0) pace.left++;
-    len[i] = l;
+    way[i + 1] = way[i]! + l;
     said[i] = v;
     top[i] = Math.min(v * v, cap);
     gain[i] = skip ? Infinity : 2 * pull * l;
@@ -432,7 +700,7 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
     // 앞 이동과 이 이동 사이
     let lim = halt ? 0 : Math.min(free ? Infinity : top[i - 1]!, skip ? Infinity : top[i]!);
     let curve = false;
-    /** 반올림의 CLEAR배까지만 꺾인 두 직선: 앞뒤로 넓혀 본다(bends) */
+    /** 반올림의 CLEAR배나 30도까지만 꺾인 두 직선: 앞뒤로 넓혀 본다(Bends) */
     let mild = false;
     if (lim > 0 && !free && !skip) {
       const [ex, ey, ez] = [from[0]! - was[0]!, from[1]! - was[1]!, from[2]! - was[2]!];
@@ -443,10 +711,10 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
         const c = Math.sqrt(tx * tx + ty * ty + tz * tz) / 2;
         curve = joined && m.kind[i] === MOVE_FEED && m.kind[i - 1] === MOVE_FEED && c * c - s * s > SMOOTH;
         const mist = blur(far, ex, ey, ez, own, sure) * (wound >= 0 ? Math.sqrt(3) : 1);
-        mild &&= 2 * s <= mist || (2 * s <= CLEAR * mist && c > 0.5);
+        mild &&= 2 * s <= mist || (2 * s <= Math.max(GENTLE, CLEAR * mist) && c > 0.5);
         if (c < 1e-7) lim = 0;
         else if (!mild && (joined || 2 * s > mist)) {
-          const room = (Math.min(l, len[i - 1]!) / 2) * (c / s);
+          const room = (Math.min(l, way[i]! - way[i - 1]!) / 2) * (c / s);
           const r = curve ? room : Math.min(room, widthRadius(pace, wide, m.kind[i - 1] === MOVE_RAPID, m.kind[i] === MOVE_RAPID, c, s));
           lim = Math.min(lim, r * (any ? least : inwardOf(a, was, from)));
         }
@@ -454,7 +722,7 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
     }
     at[i] = lim;
     if (run >= 0 && (!mild || turned || any !== wild)) {
-      bends(p, run, i, wideAt, edge, wild ? null : a, least, at, ends);
+      bends.run(run, i, wideAt, edge, wild ? null : a);
       run = -1;
     }
     if (mild && run < 0) [run, wideAt, wild, edge] = [i - 1, wide, any, wound < 0 ? far : far.map((v) => v * Math.sqrt(3))];
@@ -466,13 +734,13 @@ function slowdowns(p: NcProgram, pace: NcPace, log: PaceLog): void {
     for (let k = 0; k < 3; k++) was[k] = to[k]!;
   }
   at[n] = 0;
-  if (run >= 0) bends(p, run, n, wideAt, edge, wild ? null : a, least, at, ends);
+  if (run >= 0) bends.run(run, n, wideAt, edge, wild ? null : a);
 
   for (let i = n - 1; i >= 0; i--) at[i] = Math.min(at[i]!, at[i + 1]! + gain[i]!);
   for (let i = 0; i < n; i++) {
     if (gain[i] === Infinity) continue;
     at[i + 1] = Math.min(at[i + 1]!, at[i]! + gain[i]!);
-    const l = len[i]!;
+    const l = way[i + 1]! - way[i]!;
     const per = l / gain[i]!;
     const v0 = Math.sqrt(at[i]!);
     const v1 = Math.sqrt(at[i + 1]!);

@@ -118,6 +118,8 @@ export function wholeNodes(plan: WholePlan, name: (r: FaceRow) => string, tinted
     ...(plan.rows.length > most.size ? [p('hint', `절삭이 적은 면 ${fmtInt(plan.rows.length - most.size)}개는 목록에 넣지 않았습니다.`)] : []),
     ...wholeLeft(plan).map((t) => p('sim-block', t)),
     ...(cell === null ? [] : [p('hint', `어림의 크기: 칸이 ${fmtNum(cell)} ${unit}라 벽은 칸 하나 안에서 비스듬하고, 두 면이 만나는 모서리는 ${fmtNum(cell * 2)} ${unit}까지 무디거나 어긋날 수 있습니다. 그보다 얇은 턱은 남은 살이 아닐 수 있습니다.`)]),
-    p('hint', '재생 자리와 상관없이 프로그램을 끝까지 깎은 모양입니다. 급속과 자루·홀더 닿음, 한꺼번에 깎는 양은 면을 하나 고르면 봅니다.'),
+    p('hint', '재생 자리와 상관없이 프로그램을 끝까지 깎은 모양입니다. 한꺼번에 깎는 양은 면을 하나 고르면 봅니다.'),
+    p('hint', '급속과 자루·홀더가 소재에 닿는지는 그 순간까지 모든 면에서 깎인 소재로 봅니다.'),
+    ...(cell === null ? [] : [p('hint', `다른 면이 깎은 벽에 ${fmtNum(cell)} ${unit}보다 얕게 닿는 곳은 놓칠 수 있습니다.`)]),
   ];
 }

@@ -95,7 +95,6 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/app/settings.ts', ['Xyz', 'LatheToolSetting'], TYPE],
   ['src/app/shortcuts.ts', ['ShortcutGroup'], TYPE],
   ['src/app/tangent.ts', ['ArcEnd', 'SplineHit'], TYPE],
-  ['src/sim/engine.ts', ['SimEngineOptions'], TYPE],
   ['src/sim/panel.ts', ['PanelBox'], TYPE],
   ['src/sim/setup.ts', ['SimBlockCode'], TYPE],
   ['src/sim/setup.ts', ['panelToolKey'], LOCAL_FN],

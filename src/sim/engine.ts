@@ -12,11 +12,13 @@
  * - 576차: 치수를 적은 공구의 자루·홀더가 그 순간의 남은 소재에 닿는 이동을 hits에 남긴다(grid.ts touchSegment). 몸통의 반지름은 칸 하나만큼 줄여 본다 —
  *   원호를 나눈 선분이 층마다 칸의 1/4까지 달라, 닿지 않는 벽을 닿았다고 할 수 있어서다. 공구마다 이동마다 드는 일은 깎기와 같은 꼴
  *   (몸통이 쓸고 간 넓이 ÷ 칸 넓이)이고, 몸통 아랫면이 소재 윗면보다 높은 이동과 이미 그보다 낮게 깎인 덩어리는 보지 않는다. 치수가 없으면 셈이 전과 같다.
+ * - 611차: 다른 면에서도 깎는 프로그램이면 그 두 닿음을 그때까지 모든 면에서 깎인 소재로 다시 잰다(flesh.ts). 이 면의 높이 지도는 이 면이 깎은 것 그대로다.
  * - 저장점: 한 일(살펴본 마디 수)이 checkpointWork를 넘을 때마다 사본을 두고, maxCheckpoints를 넘으면 하나 걸러 버리고 간격을 두 배로.
  */
 import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
 import { toFacePoint } from './face';
+import type { Flesh } from './flesh';
 import type { CutLoad } from './load';
 import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
@@ -34,7 +36,7 @@ export interface SimMoves {
   arcSweep: Float64Array;
   /** 영역 이동(SIM_MOVE_REGION)의 영역 표 — 그 이동의 arc 값이 영역 번호다 */
   regions?: SimRegions;
-  /** 581차: 깎지 않은(기운) 첫 절삭 이동 — 그 뒤의 급속이 지난 살은 이미 없을 수 있어 빨갛게 칠하지 않는다(사건은 그대로 남긴다) */
+  /** 581차: 깎지 않은(기운) 첫 절삭 이동(611차: 다른 면도 함께 보면 부품의 어디를 깎는지 모르는 첫 절삭 이동) — 그 뒤의 급속이 지난 살은 이미 없을 수 있어 빨갛게 칠하지 않는다(사건은 그대로 남긴다) */
   doubt?: number;
   /** 582차: 화면 → 고른 면의 좌표(affine.ts 꼴). 격자는 그 면의 좌표에 있고, 자리는 셈할 때마다 옮긴다(점 배열을 베끼지 않는다) */
   back?: Float64Array;
@@ -118,6 +120,8 @@ export class SimEngine {
   rewinds = 0;
   /** 605차: 처음 깎는 이동에서 걷어 낸 양을 적는 것(없으면 재지 않는다). 높이는 있으나 없으나 같다 */
   load: CutLoad | null = null;
+  /** 611차: 다른 면에서도 깎인 소재(없으면 이 면의 소재만 본다) */
+  flesh: Flesh | null = null;
   private readonly chordTol: number;
   private readonly rapidTol: number;
   private readonly maxCps: number;
@@ -157,7 +161,11 @@ export class SimEngine {
     const tgt = normalizePosition(target, this.moves.count);
     if (comparePosition(tgt, this.position) < 0) this.rewind(tgt);
     const t0 = budgetMs === Infinity ? 0 : now();
+    if (this.flesh) this.grid.flesh = this.flesh;
+    /** 다른 면들이 다음 이동의 앞까지 왔나 */
+    const met = (): boolean => !this.flesh || !this.near(this.done) || this.flesh.upTo(this.done, budgetMs === Infinity ? budgetMs : Math.max(1, budgetMs - (now() - t0)), now);
     while (this.done < tgt.move) {
+      if (!met()) return false;
       const w = this.applyMove(this.done, 1);
       this.done++;
       this.partial = 0;
@@ -165,6 +173,7 @@ export class SimEngine {
       if (budgetMs !== Infinity && now() - t0 > budgetMs) return this.done >= tgt.move && tgt.frac <= this.partial;
     }
     if (tgt.frac > this.partial) {
+      if (!met()) return false;
       this.applyMove(this.done, tgt.frac);
       this.partial = tgt.frac;
     }
@@ -178,11 +187,55 @@ export class SimEngine {
     let cp: Checkpoint | null = null;
     for (const c of this.cps) if (c.move <= tgt.move) cp = c;
     this.grid.restore(cp);
+    if (this.flesh) this.grid.forget();
     this.done = cp ? cp.move : 0;
     this.partial = 0;
     this.events.length = cp ? cp.events : 0;
     this.hits.length = cp ? cp.hits : 0;
     this.sinceCp = 0;
+  }
+
+  /** 611차: 이동 i의 급속이나 자루 · 홀더가 이 면의 소재 가까이 내려오는가(넉넉히 본다). 아니면 다른 면을 깎아 볼 까닭이 없다 */
+  private near(i: number): boolean {
+    const m = this.moves;
+    if (m.flags[i]! & FLAG_MACHINE_EST || m.kind[i] === SIM_MOVE_REGION) return false;
+    const t = this.toolFor(m.tool[i]!);
+    const rapid = m.kind[i] === MOVE_RAPID;
+    if (!rapid && !t.bodies?.length) return false;
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    const q = [0, 0, 0];
+    const put = (x: number, y: number, z: number): void => {
+      if (m.back) toFacePoint(m.back, x, y, z, q);
+      else [q[0], q[1], q[2]] = [x, y, z];
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k]!, q[k]!);
+        hi[k] = Math.max(hi[k]!, q[k]!);
+      }
+    };
+    const p = m.points;
+    const o = i * 3;
+    const a = m.arc[i]!;
+    put(p[o]!, p[o + 1]!, p[o + 2]!);
+    const from = q[2]!;
+    put(p[o + 3]!, p[o + 4]!, p[o + 5]!);
+    // 곧게 물러나는 이동은 이미 지나온 자리다
+    if (m.kind[i] !== MOVE_ARC && q[2]! >= from && Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) < 1e-9) return false;
+    if (m.kind[i] === MOVE_ARC && a >= 0 && a < m.arcPlane.length) {
+      // 원호가 든 상자의 여덟 모서리(원 전체로 넉넉히)
+      const [u, v, w] = PLANE_AXES[m.arcPlane[a]!] ?? PLANE_AXES[0]!;
+      const c = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!, m.arcCenter[a * 3 + 2]!];
+      const r = Math.max(Math.hypot(p[o + u]! - c[u]!, p[o + v]! - c[v]!), Math.hypot(p[o + 3 + u]! - c[u]!, p[o + 3 + v]! - c[v]!));
+      for (let k = 0; k < 8; k++) {
+        const e = [0, 0, 0];
+        e[u] = c[u]! + (k & 1 ? r : -r);
+        e[v] = c[v]! + (k & 2 ? r : -r);
+        e[w] = p[o + (k & 4 ? 3 : 0) + w]!;
+        put(e[0]!, e[1]!, e[2]!);
+      }
+    }
+    const over = (r: number, up: number): boolean => this.grid.over(lo[0]! - r, hi[0]! + r, lo[1]! - r, hi[1]! + r, lo[2]! + up);
+    return (rapid && over(t.r, 0)) || !!t.bodies?.some((b) => over(b.r, b.up));
   }
 
   private afterMove(work: number): void {
@@ -224,6 +277,7 @@ export class SimEngine {
     const ey = p[k + 4]!;
     const ez = p[k + 5]!;
     const g = this.grid;
+    if (this.flesh) g.age = this.flesh.age();
     g.paintRapid = i < (m.doubt ?? Infinity);
     let work = 0;
     let depth = 0;
