@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 605차: 깎기 탭의 「한꺼번에 깎는 양」(src/app/load-ui.ts · sim.ts) — 공구 표와 많이 깎는 곳의 글, 누르면 그 줄과 3D의 자리, 재생 자리 선, 네 언어.
+ * 612차: 여러 면에서 깎는 프로그램 — 합친 모양의 표와 종이, 면 하나의 표, 자리를 모르는 면.
  * 워커는 실행기(SimRunner)를 바로 부르는 대역이라 셈은 앱과 같다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -237,5 +238,49 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const x of [...said, ...rare]) if (/[가-힣]/.test(translate(x, lang, true))) left.push(`${lang}: ${x}`);
     expect(left).toEqual([]);
     for (const x of [first, blind]) x.sim.setOn(false);
+  });
+
+  /**
+   * 612차: 40 × 40 × 40 정육면체의 윗면에서 X 8 ~ 24를 Z −11까지 걷어 내고(Y 8에서 멈춤), +X면에서 Z −12.5 ~ −3.5를 깊이 8로 지난다: 앞서 걷어 낸 데에서는 두께 1.5만 남아 있어 Y 8을 지난 뒤가 온 폭이다.
+   * 마지막 면은 회전축만 돌려 부품의 어디인지 모른다
+   */
+  it('여러 면이면 다른 면이 걷어 낸 살을 빼고 잰다: 합친 모양은 모든 면을 한 표에, 면 하나는 그 면의 줄을, 자리를 모르는 면은 그 면의 소재로만. 종이의 수도 같다', async () => {
+    const m = tab(`G21 G90\nT1 M6 (D16)\nG0 X16 Y-40 Z50\nG1 Z-11 F500\nY0\nG0 Z50\nT2 M6 (D9)\nG68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\nG0 X-40 Y12 Z50\nG1 Z-8 F500\nX40\nG0 Z50\nG69\nG0 A0 B0 C0\nG0 B90\nG0 X0 Y0 Z50\nG1 Z-3 F500\nX20\nG0 Z50\nM30\n`);
+    m.sim.setOptions({ stock: { min: [-20, -20, -40], max: [20, 20, 0] } });
+    const [up, side, turned] = m.sim.state().faces!.list.map(([key]) => key) as [string, string, string];
+    const look = (face: string): { tools: string[]; says: string[]; el: HTMLElement } => {
+      m.sim.setOptions({ face });
+      work();
+      const el = section(m.draw());
+      return { el, tools: cells(el).map((r) => r[0]!), says: [...el.querySelectorAll('.hint')].map((p) => p.textContent!) };
+    };
+    const notes = ['합친 면의 가공을 한 표에 모았고', '다른 면에서 그때까지 깎아 낸 살은 빼고', '이 면의 소재로만 쟀습니다.', '칸 하나보다 얇게 다시 깎는 곳은', '깎지 않은 이동이 없앴을 살까지'];
+    const told = (l: string[]): number[] => notes.flatMap((n, k) => (l.some((x) => x.includes(n)) ? [k] : []));
+    const spotOf = (el: HTMLElement): RegExpExecArray => /보통의 ([\d.]+)배.*깊이 ([\d.]+) mm.*X([\d.-]+) Y([\d.-]+) Z([\d.-]+)/.exec(el.querySelector('.warn-item')!.textContent!)!;
+
+    const all = look('whole');
+    expect([all.tools, told(all.says)]).toEqual([['T1', 'T2'], [0, 3, 4]]);
+    const [, times, depth, x, y, z] = spotOf(all.el).map(Number) as [number, number, number, number, number, number];
+    expect([times > 4.5 && times < 7, Math.abs(depth - 8) < 0.2, Math.abs(x - 12) < 1e-6, y > 8, Math.abs(z + 8) < 1e-6]).toEqual([true, true, true, true, true]);
+    // 누르면 +X면에 수직인 뿔이 그 자리에 선다
+    all.el.querySelector<HTMLButtonElement>('.warn-item')!.click();
+    const pin = m.sim.sceneFor(m.d).meshes.find((o) => o.id === 'sim-spot')!;
+    const at = [0, 1, 2].map((k) => pin.positions[k]! + pin.origin![k]!);
+    const seen = [0, 1, 2].map((k) => pin.matrix![k]! * at[0]! + pin.matrix![4 + k]! * at[1]! + pin.matrix![8 + k]! * at[2]! + pin.matrix![12 + k]!);
+    expect(seen.map((v, k) => Math.abs(v - [x, y, z][k]!) < 0.01)).toEqual([true, true, true]);
+    const paper = await m.sim.printedLoad(m.d, () => {}, new AbortController().signal);
+    const sheet = document.createElement('div');
+    sheet.append(...paper!);
+    expect([cells(sheet), ['면 2개에서 깎은 것을', notes[0]!, '회전축만 돌린 면 1개'].every((w) => sheet.textContent!.includes(w))]).toEqual([cells(all.el), true]);
+
+    const one = look(side);
+    expect([one.tools, told(one.says), Number(spotOf(one.el)[4]) > 8]).toEqual([['T2'], [1, 3, 4], true]);
+    const top = look(up);
+    expect([top.tools, told(top.says)]).toEqual([['T1'], [1, 3, 4]]);
+    const lone = look(turned);
+    expect([lone.tools, told(lone.says), lone.el.querySelector('.warn-item')]).toEqual([['T2', 'T2 곧장 내려감'], [2], null]);
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => [...all.says, ...one.says, ...lone.says].filter((t) => /[가-힣]/.test(translate(t, lang, true))));
+    expect(left).toEqual([]);
+    m.sim.setOn(false);
   });
 });

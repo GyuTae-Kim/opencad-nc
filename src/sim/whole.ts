@@ -16,12 +16,13 @@
  * 어림은 칸 하나뿐이다: 면마다 벽이 그 면의 격자 한 칸(빗변 √2칸) 안에서 비스듬하므로, 두 면이 만나는 모서리도 그만큼 무디거나 어긋날 수 있다.
  *
  * 일의 크기: 면마다 깎기 한 번(면 수 × 이동) + 마디 수. 그물은 면마다 네 갈래로 나눠 가며(큰 덩어리부터) 다른 면의 가장 높은 값과 낮은 값만 보고 통째로 넣거나 빼므로, 끝까지 나누는 것은 두 면이 만나는 선을 따라서만이다.
- * 기억은 면마다 마디 하나에 15바이트쯤(높이 8 · 표시 1 · 덩어리의 높낮이 5.3). 깎는 동안에는 모든 면의 격자(마디 하나에 5바이트)를 함께 쥔다 — 닿음을 볼 때 다른 면이 그때까지 깎은 것을 묻는다(flesh.ts).
+ * 기억은 면마다 마디 하나에 15바이트쯤(높이 8 · 표시 1 · 덩어리의 높낮이 5.3). 깎는 동안에는 모든 면의 격자(마디 하나에 5바이트, 612차 깎는 양을 재면 2.5바이트 더)를 함께 쥔다 — 닿음과 깎는 양을 볼 때 다른 면이 그때까지 깎은 것을 묻는다(flesh.ts).
  */
 import type { NcFaces } from '../model';
 import { split, under, type Vert } from './carved';
 import type { SimMoves } from './engine';
 import { CutFlesh, faceCut } from './flesh';
+import { CutLoad, LoadBook, type LoadInput, type SimLoad } from './load';
 import { WALL_SLOPE } from './mesh';
 import type { SimHits } from './protocol';
 import type { SimBox } from './setup';
@@ -43,6 +44,10 @@ export interface WholeInput {
   defaultTool: SimTool;
   /** 닿은 것으로 보지 않는 깊이(기본 0.01) */
   rapidTol?: number;
+  /** 612차: 있으면 공구가 한꺼번에 깎는 양을 모든 면에서 잰다 */
+  load?: LoadInput;
+  /** 612차: 깎는 양만 잰다(작업 시트) — 그물을 만들지 않고 parts는 비어 있다 */
+  quiet?: true;
 }
 
 /** 그물 하나: 소재의 깎이지 않은 겉면(of = -1)이나 ids의 of번째 면이 깎은 데 */
@@ -65,6 +70,8 @@ export interface WholeResult {
   /** 611차: 그때까지 모든 면에서 깎인 소재를 지난 급속과, 거기에 닿은 자루 · 홀더(at은 화면의 좌표) */
   events: { move: Int32Array; depth: Float64Array };
   hits: SimHits;
+  /** 612차: 한꺼번에 깎는 양(모든 면을 한 표로) */
+  load?: SimLoad;
 }
 
 /** 높이 지도 하나, 또는 상자의 겉면 하나(h = null, 높이 flat) */
@@ -125,10 +132,10 @@ class Mesher {
     this.np += 3;
     return this.np / 3 - 1;
   }
-  /** rim = 다른 덩어리와 만나는 모서리가 있다(stitch.ts가 본다). 두 꼭짓점이 같은 자리면 넣지 않는다 */
-  tri(a: number, b: number, c: number, rim: boolean): void {
+  /** rim = 다른 덩어리와 만나는 모서리(a → b가 1, b → c가 2, c → a가 4의 합. stitch.ts가 본다). 두 꼭짓점이 같은 자리면 넣지 않는다 */
+  tri(a: number, b: number, c: number, rim: number): void {
     if (this.same(a, b) || this.same(b, c) || this.same(c, a)) return;
-    if (rim) this.rim.push(this.nt / 3);
+    if (rim) this.rim.push((this.nt / 3) * 8 + rim);
     if (this.nt + 3 > this.t.length) {
       const old = this.t;
       this.t = new Uint32Array(old.length * 2);
@@ -222,7 +229,7 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   const tools = new Map<number, PreparedTool>(input.tools.map((t) => [t.number, prepareTool(t.tool)]));
   const fallback = prepareTool(input.defaultTool);
   /** 깎기가 전체의 이만큼, 그물이 나머지 */
-  const CUT = 0.7;
+  const CUT = input.quiet ? 1 : 0.7;
   let cell = 0;
   let nodes = 0;
   let eps = 0;
@@ -232,20 +239,27 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   const toolOf = (n: number): PreparedTool => tools.get(n) ?? fallback;
   const cuts = ids.map((id) => faceCut(input, id, toolOf, () => ({ rapidTol, checkpointWork: Infinity })));
   const at = new Map(cuts.map((c, k) => [c.id, k]));
-  for (const c of cuts) c.engine.flesh = new CutFlesh(c.R, box, rapidTol, () => cuts.filter((o) => o !== c), null);
+  const book = new LoadBook(cuts.reduce((n, c) => Math.max(n, c.size), 0));
+  for (const c of cuts) {
+    const flesh = new CutFlesh(c.R, box, rapidTol, () => cuts.filter((o) => o !== c), null);
+    c.engine.flesh = flesh;
+    if (input.load) c.engine.load = new CutLoad(c.engine.moves, c.grid, toolOf, input.load, flesh, book, c.high);
+  }
   for (let k = 0; k < faces.move.length; k++) {
     const c = cuts[at.get(faces.face[k]!) ?? -1];
     if (!c) continue;
     const target = { move: Math.min(moves.count, faces.move[k + 1] ?? moves.count), frac: 0 };
     while (!c.engine.advance(target, 40)) yield (CUT * c.engine.done) / moves.count;
+    c.engine.load?.rest();
     yield (CUT * target.move) / moves.count;
   }
+  const load = cuts[0]?.engine.load?.result();
   for (const [rank, c] of cuts.entries()) {
     cell = Math.max(cell, c.size);
     nodes += c.spec.nx * c.spec.ny;
     const own = Math.max(1e-9 * c.size, 1e-12 * Math.max(-c.low, c.high, reach));
     eps = Math.max(eps, own);
-    walls.push(sheetOf(rank, c.R, c.spec, c.grid.h, Math.fround(c.high + c.size), c.low, c.high, mid, planes, own));
+    if (!input.quiet) walls.push(sheetOf(rank, c.R, c.spec, c.grid.h, Math.fround(c.high + c.size), c.low, c.high, mid, planes, own));
   }
   const events = cuts.flatMap((c) => c.engine.events).sort((a, b) => a.move - b.move);
   // 화면의 좌표로: 면의 축은 서로 수직이고 길이가 1이라 거꾸로는 행과 열을 바꾼 것이다
@@ -271,14 +285,14 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   let done = 0;
   const all = skin.reduce((n, s) => n + s.cx * s.cy, 0) + nodes;
   const skinMesh = new Mesher(q);
-  for (const s of [...skin, ...walls]) {
+  for (const s of input.quiet ? [] : [...skin, ...walls]) {
     const out = s.h ? new Mesher(q) : skinMesh;
     for (const n of march(s, walls, s.h ? planes : [], eps, out)) yield CUT + (1 - CUT) * Math.min(1, (done + n) / all);
     done += s.cx * s.cy;
     if (s.h) parts.push(out.take(s.rank));
   }
-  parts.unshift(skinMesh.take(-1));
-  stitch(parts, 2 * cell, 3 * q);
+  if (!input.quiet) parts.unshift(skinMesh.take(-1));
+  if (parts.length) stitch(parts, 2 * cell, 3 * q);
   return {
     origin: mid,
     parts: parts.map(({ rim: _, ...p }) => p),
@@ -286,6 +300,7 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
     nodes,
     events: { move: Int32Array.from(events, (e) => e.move), depth: Float64Array.from(events, (e) => e.depth) },
     hits: { move: Int32Array.from(hits, (o) => o.move), part: Uint8Array.from(hits, (o) => o.part), depth: Float64Array.from(hits, (o) => o.depth), at: Float64Array.from(hits.flatMap((o) => o.at)) },
+    ...(load ? { load } : {}),
   };
 }
 
@@ -487,7 +502,7 @@ function* march(s: Sheet, walls: readonly Sheet[], planes: readonly Plane[], eps
         for (let a = i1; a > i; a--) ring.push(put(a, j1, lo));
         for (let a = j1; a > j; a--) ring.push(put(i, a, lo));
         const c = put((i + i1) / 2, (j + j1) / 2, lo);
-        ring.forEach((v, k) => out.tri(c, v, ring[(k + 1) % ring.length]!, true));
+        ring.forEach((v, k) => out.tri(c, v, ring[(k + 1) % ring.length]!, 2));
       } else {
         const w = i1 - i + 1;
         const first = put(i, j, zAt(i, j));
@@ -496,8 +511,8 @@ function* march(s: Sheet, walls: readonly Sheet[], planes: readonly Plane[], eps
           for (let x = 0; x < i1 - i; x++) {
             const k = first + y * w + x;
             for (const [q, rim] of [
-              [[0, 0, 1, 0, 1, 1], !y || x === i1 - i - 1],
-              [[0, 0, 1, 1, 0, 1], !x || y === j1 - j - 1],
+              [[0, 0, 1, 0, 1, 1], (y ? 0 : 1) + (x === i1 - i - 1 ? 2 : 0)],
+              [[0, 0, 1, 1, 0, 1], (y === j1 - j - 1 ? 2 : 0) + (x ? 0 : 4)],
             ] as const) {
               const [a, b, c] = [0, 2, 4].map((e) => k + q[e]! + q[e + 1]! * w) as [number, number, number];
               // 법선이 있는 삼각형은 제 꼭짓점 셋을 갖는다
@@ -533,7 +548,7 @@ function* march(s: Sheet, walls: readonly Sheet[], planes: readonly Plane[], eps
       if (list.length) steep(i, j, [0, 2, 4].map((k) => zAt(i + t[k]!, j + t[k + 1]!)));
       for (const q of list) {
         const v = q.map((p) => out.vertex(p[0]!, p[1]!, p[2]!));
-        for (let k = 2; k < v.length; k++) out.tri(v[0]!, v[k - 1]!, v[k]!, true);
+        for (let k = 2; k < v.length; k++) out.tri(v[0]!, v[k - 1]!, v[k]!, 7);
       }
       out.n.fill(0);
     }
