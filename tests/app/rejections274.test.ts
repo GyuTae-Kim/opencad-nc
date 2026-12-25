@@ -418,8 +418,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 618차: 기계의 이동 범위 조각 받기(같은 둘째 then 인자) 2 → 3 · 셈하기(거절은 묶음의 말로) · 기계 파일 읽기(둘째 then 인자가 알림) · 해석기의 답을 쓰지 않음(약속이 아님)
       'panel-info.ts import': 3,
       'reach-ui.ts look': 2,
-      'reach-ui.ts f': 1,
-      'payload.ts parseNcFile': 1,
+      // 619차: 파일 읽기를 book-ui.ts로 옮김(같은 둘째 then 인자)
+      'book-ui.ts f.text': 1,
       // 577차: 견주기 조각을 문서 갈래로 고름(위와 같은 둘째 then 인자)·작업 시트(printSheet는 안을 try로 다 잡아 알림 — 거절 없음, 조각 받기 실패는 둘째 then 인자)
       'panel-info.ts (d.nc': 1,
       'panel-info.ts m.printSheet': 1,

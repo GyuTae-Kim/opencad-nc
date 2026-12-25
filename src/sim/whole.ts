@@ -239,7 +239,7 @@ export function* wholeMesh(input: WholeInput): Generator<number, WholeResult> {
   const toolOf = (n: number): PreparedTool => tools.get(n) ?? fallback;
   const cuts = ids.map((id) => faceCut(input, id, toolOf, () => ({ rapidTol, checkpointWork: Infinity })));
   const at = new Map(cuts.map((c, k) => [c.id, k]));
-  const book = new LoadBook(cuts.reduce((n, c) => Math.max(n, c.size), 0));
+  const book = new LoadBook(cuts.reduce((n, c) => Math.max(n, c.size), 0), input.load?.spindle && input.moves.count);
   for (const c of cuts) {
     const flesh = new CutFlesh(c.R, box, rapidTol, () => cuts.filter((o) => o !== c), null);
     c.engine.flesh = flesh;

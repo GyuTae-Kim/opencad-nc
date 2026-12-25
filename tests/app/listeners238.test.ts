@@ -513,7 +513,12 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 617차: 허공을 지난 길의 줄 click(탭 몸통과 함께 사라짐)
   [`${A}air-ui.ts`]: 1,
   // 618차: 기계 고르기 · 이름 · 값 change와 단추(한 줄이 만든다) · 줄 click 둘(탭 몸통과 함께 사라짐)
-  [`${A}reach-ui.ts`]: 6,
+  // 619차: 고르기 · 이름 · 단추를 book-ui.ts로 옮기고 CSV 단추를 더함 6 → 4
+  [`${A}reach-ui.ts`]: 4,
+  // 619차: 기계 · 기준 고르기 · 이름 change · 단추 click(한 줄이 만든다) · 숨은 파일 칸 change(부를 때 만든 칸)
+  [`${A}book-ui.ts`]: 4,
+  // 619차: 절삭 조건 — 줄 단추 · 목록의 줄 · 「날 수 넣기」 · 저장 click, 공구마다의 기준 change(탭 몸통과 함께 사라짐)
+  [`${A}cond-ui.ts`]: 5,
   // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
   // 607차: 「깎는 양 CSV로 저장」 click 5 → 6
   [`${A}load-ui.ts`]: 6,
@@ -549,7 +554,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 576차: 자루·홀더 치수 칸 change·닿은 줄 click(탭 몸통과 함께 사라짐) 22 → 24
   // 607차: 깎는 양 재기를 그만두는 신호의 abort(재기마다 하나 — 끝나면 뗌) 25 → 26
   // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
-  [`${A}sim.ts`]: 29,
+  // 619차: 날 수 · 절삭 조건의 한계 칸 change(탭 몸통과 함께 사라짐) 29 → 31
+  [`${A}sim.ts`]: 31,
   // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
   // 615차: 많이 깎는 곳의 줄 · 「이 크기로 정함」 click(탭 몸통과 함께 사라짐) 8 → 10
   [`${A}turn-ui.ts`]: 10,
@@ -644,8 +650,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 615차: 239 → 259(줄 고치기 열일곱 · 고치기 단추 · 선반의 많이 깎는 곳 둘)
     // 616차: 259 → 264(다시 시작 단추와 상자) · 617차: 264 → 267(M 코드의 표시 둘 · 허공을 지난 줄)
     // 618차: 267 → 274(기계의 이동 범위 여섯과 그 단추)
-    expect(adds).toBe(274);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(274);
+    // 619차: 274 → 283(절삭 조건 다섯과 그 칸 둘, 이름을 붙여 기억하는 줄을 나눈 것과 CSV 단추)
+    expect(adds).toBe(283);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(283);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

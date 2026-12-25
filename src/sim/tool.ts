@@ -6,6 +6,7 @@
  * (이 브라우저에 기억), 그것도 없으면 기본값(평 엔드밀, 지름 6 mm·0.25 inch)을 쓴다. DOM에 기대지 않는다(워커·시험).
  */
 import type { NcTool } from '../model';
+import { teethOf } from './cond';
 
 export type SimToolKind = 'flat' | 'ball' | 'bull' | 'drill';
 
@@ -31,6 +32,8 @@ export interface SimTool {
   holderAt?: number;
   /** 홀더 지름 */
   holderDia?: number;
+  /** 619차: 날 수. 파일과 사용자 표에만 들고, 깎는 셈에는 쓰지 않는다(SimToolRow.teeth) */
+  teeth?: number;
 }
 
 /** 576차: 날 위쪽 치수의 칸들(표의 열 차례) */
@@ -46,6 +49,8 @@ export interface SimToolRow {
   diameterFrom: SimToolSource;
   /** 종류(모서리 R 포함)의 출처 */
   kindFrom: SimToolSource;
+  /** 619차: 날 수(모르면 0 — 짐작하지 않는다) */
+  teeth: number;
   /** 파일이 알려 준 값(사용자 표가 덮었을 때 비교용) */
   file: Partial<SimTool>;
   /** 사용자 표 열쇠(없으면 공구 번호 글 — 판재 공구는 'panel:D8', 이름으로 부른 공구는 'name:BULL_D10'처럼 — 124차) */
@@ -201,6 +206,8 @@ export function fileTool(t: Pick<NcTool, 'diameter' | 'name'>, hint?: ToolHint):
   const k = byName.kind ? byName : byHint;
   if (k.kind) out.kind = k.kind;
   if (k.angle) out.angle = k.angle;
+  const teeth = teethOf(t.name) || teethOf(hint?.text);
+  if (teeth) out.teeth = teeth;
   const corner = hint?.corner;
   if (corner !== undefined && out.kind !== 'drill') {
     const r = out.diameter ? out.diameter / 2 : undefined;
@@ -240,7 +247,7 @@ export function resolveTool(number: number, file: Partial<SimTool>, user: Partia
     const v = mm ? (units === 'inch' ? mm / 25.4 : mm) : pos(file[k]);
     if (v) tool[k] = v;
   }
-  return { number, tool, diameterFrom, kindFrom, file };
+  return { number, tool, diameterFrom, kindFrom, teeth: Math.round(pos(u.teeth) ?? file.teeth ?? 0), file };
 }
 
 /** 그리드용 꼴 */

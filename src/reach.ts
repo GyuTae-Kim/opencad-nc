@@ -8,11 +8,16 @@
  * 2. **넣은 값으로 한 번**: 자리가 곧 기계 좌표다. 1의 표로 모르는 값이 든 자리를 가린다.
  *
  * 앱은 기계의 수를 정해 두지 않는다. 넣지 않은 값이 든 자리는 「모름」이고, 그 자리의 프로그램 쪽 값(uses)은 남겨 값을 어디에 두면 되는지 셈한다.
- * 보지 않는 것: 기울인 평면과 공구 끝점 제어 동안(회전축의 중심을 몰라 직선 축의 자리를 모른다), 반경 보정으로 옮겨지는 만큼, 공구를 바꾸는 팔의 자리.
+ * 보지 않는 것: 기울인 평면과 공구 끝점 제어 동안(회전축의 중심을 몰라 직선 축의 자리를 모른다), 공구를 바꾸는 팔의 자리.
  *
- * 일의 양: 해석 두 번 + 이동마다 축 셋.
+ * 619차: 반경 보정(G41 · G42)을 켠 이동은 적힌 길이 아니라 옮긴 길(comp.ts)로 본다. 둘째 읽기의 자리가 기계 좌표이므로 옮긴 길도 기계 좌표로 나온다.
+ * 반지름(선반은 노즈가 향한 쪽까지)을 모르면 적힌 자리로 보고, 그 자리가 정한 답에는 더 갈 수 있다는 표시(loose)를 남긴다.
+ *
+ * 일의 양: 해석 두 번 + 이동마다 축 셋(보정을 켠 프로그램이면 옮긴 길의 조각 수를 더함).
  */
-import { MOVE_ARC } from './model';
+import { arcExtend, emptyBox, extendBox } from './bounds';
+import { ncCompPath } from './comp';
+import { MOVE_ARC, type NcProgram } from './model';
 
 type Num = number | null;
 /** 축마다 X · Y · Z. 값은 mm이고 선반의 X는 지름이다. 모르면 null */
@@ -44,6 +49,8 @@ interface ReachSpot {
   line: number;
   /** 기계 좌표 */
   at: number;
+  /** 619차: 반경 보정을 켰는데 얼마나 옮기는지 몰라 적힌 자리로 본 것: 보정 값만큼 더 갈 수 있다 */
+  loose?: true;
 }
 /** 범위를 넘는 줄: 축, 쪽(0 최소 · 1 최대), 가장 많이 넘은 값과 넘은 횟수 */
 interface ReachOver extends ReachSpot {
@@ -76,6 +83,11 @@ export interface ReachResult {
   odd: boolean;
   /** 원점이나 길이가 섞인 자리가 있는 축: 어디에 두면 되는지 셈하지 않는다 */
   mixed: boolean[];
+  /** 619차: 옮긴 길로 본 보정의 반지름(문서의 단위)과 그것을 얻은 데(처음 쓴 차례로 하나씩) */
+  comp: { radius: number; source: string }[];
+  /** 619차: 얼마나 옮기는지 몰라 적힌 자리로 본 보정 이동의 수와 첫 줄 */
+  loose: number;
+  looseLine: number;
 }
 
 /** 표의 단위. 좌표가 이 절반(50 m)보다 크면 표를 읽지 못한다. 클수록 자리의 끝자리를 잃으므로 이보다 키우지 않는다 */
@@ -104,6 +116,11 @@ interface Points {
 /** 원호가 지나는 상자(emitter.ts) */
 type ArcBox = (s: ArrayLike<number>, e: ArrayLike<number>, c: ArrayLike<number>, plane: number, sweep: number) => ArrayLike<number>;
 
+/**
+ * 자리 하나의 한 축. was = 앞 자리의 표, lo · hi = 원호가 지나는 데까지, k = 화면의 단위로 바꾸는 배수, i = 이동의 번호(움직이지 않았으면 -1), loose = 보정으로 더 갈 수 있음
+ */
+type Take = (axis: number, code: number, was: number, line: number, end: number, lo: number, hi: number, k: number, moved: boolean, i: number, loose?: boolean) => void;
+
 /** 해석기가 묻고 적는 쪽 */
 export class ReachPass {
   /** 이 뒤의 값은 문서의 단위이고 선반의 X는 반지름이다 */
@@ -127,8 +144,7 @@ export class ReachPass {
     /** 자리가 있던 블록마다 자리의 수 */
     private readonly counts: number[],
     private readonly coded: boolean,
-    /** was = 앞 자리의 표, lo · hi = 원호가 지나는 데까지, k = 화면의 단위로 바꾸는 배수 */
-    private readonly take?: (axis: number, code: number, was: number, line: number, end: number, lo: number, hi: number, k: number, moved: boolean) => void,
+    private readonly take?: Take,
   ) {}
 
   start(inch: boolean, lathe: boolean): void {
@@ -203,7 +219,7 @@ export class ReachPass {
         while (this.pos[a]! + 1 < l.length && l[this.pos[a]! + 1]![0] <= n) this.pos[a]!++;
         const v = end[a]!;
         const code = l[this.pos[a]!]?.[1] ?? UNKNOWN;
-        this.take!(a, code, was, h.line, v, b ? Math.min(v, b[a]!) : v, b ? Math.max(v, b[a + 3]!) : v, (this.lathe && !a ? 2 : 1) / this.k, !!(h.moved & (1 << a)));
+        this.take!(a, code, was, h.line, v, b ? Math.min(v, b[a]!) : v, b ? Math.max(v, b[a + 3]!) : v, (this.lathe && !a ? 2 : 1) / this.k, !!(h.moved & (1 << a)), h.i);
       }
     });
   }
@@ -233,13 +249,54 @@ function split(code: number): [number, number, boolean] | null {
 
 const known = (v: Num | undefined): v is number => typeof v === 'number';
 
+/** 619차: 보정을 켠 이동의 자리들(log — 이동의 차례, 자리마다 축 셋)을 옮긴 길이 지나는 데로 바꾼다. p = 기계 좌표로 읽은 프로그램 */
+function shiftComp(p: NcProgram, log: Parameters<Take>[], out: ReachResult): void {
+  const path = ncCompPath(p);
+  /** 이동마다: 1 = 옮긴 길로, 2 = 얼마나 옮기는지 모름 */
+  const on = new Uint8Array(p.moves.count + 1);
+  for (const r of path.runs) {
+    // 선반은 노즈의 중심이 아니라 가상의 날 끝이 원점과 맞으므로, 향한 쪽을 모르면 어디로 옮기는지 모른다
+    const lost = !Number.isFinite(r.used) || (!!p.lathe && r.plane === 1 && !r.orientation && r.used !== 0);
+    on.fill(lost ? 2 : r.computed ? 1 : 0, r.first, r.end);
+    if (lost || !r.computed) continue;
+    on[r.end] = 1;
+    if (r.used && !out.comp.some((c) => c.radius === r.used && c.source === r.source)) out.comp.push({ radius: r.used, source: r.source });
+  }
+  let at = 0;
+  let last = 0;
+  /** 이 이동이 지나는 상자와, 지금까지의 끝 */
+  let box = emptyBox();
+  const end: number[] = [0, 0, 0];
+  for (const t of log) {
+    const [axis, , , line, , , , , , i] = t;
+    const m = i < 0 ? last : i;
+    if (!axis) {
+      box = emptyBox();
+      // 모서리를 둥글린 원호처럼 스스로 자리를 적지 않은 이동의 조각은 다음 자리의 것
+      for (; at < path.count && path.move[at]! <= m; at++) {
+        if (on[path.move[at]!] !== 1) continue;
+        const o = at * 6;
+        const e = path.points.subarray(o + 3, o + 6);
+        if (path.kind[at]) arcExtend(path.points.subarray(o, o + 3), e, path.center.subarray(at * 3, at * 3 + 3), path.plane[at]!, path.sweep[at]!, box);
+        else extendBox(box, e[0]!, e[1]!, e[2]!);
+        end.splice(0, 3, e[0]!, e[1]!, e[2]!);
+      }
+      if (on[m] === 2 && i >= 0 && !out.loose++) out.looseLine = line;
+    }
+    last = m;
+    if (on[m] === 2) t[10] = true;
+    // 이 이동에 조각이 없으면(옮긴 뒤 길이가 0) 앞의 끝에 머문다. 한 번도 조각이 없었으면 적힌 자리 그대로
+    else if (on[m] === 1 && at) [t[4], t[5], t[6]] = [end[axis]!, Math.min(box[axis]!, end[axis]!), Math.max(box[axis + 3]!, end[axis]!)];
+  }
+}
+
 /** read = 해석기에 이 옵션을 주고 프로그램을 한 번 읽는다 */
-export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => void): ReachResult {
+export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => NcProgram | null): ReachResult {
   const names = { origins: [] as string[], lengths: [] as string[] };
   const refs: [number, number][][] = [[], [], []];
   const counts: number[] = [];
   const first = new ReachPass(setup, names, refs, counts, true);
-  read(first);
+  const once = read(first);
   const { lathe } = first;
   /** 표가 가리키는 원점과 길이, 넣은 값(모르면 null이나 undefined) */
   const of = (a: number, code: number): Pick<ReachUse, 'origin' | 'length' | 'minus'> & { w: Num | undefined; h: Num | undefined } => {
@@ -256,8 +313,9 @@ export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => void): 
   /** 축과 쪽마다, 밖에 나가 있으면 그 자리 */
   const stay = [0, 1, 2].map(() => [NaN, NaN]);
   const overs = new Map<string, ReachOver>();
-  const out: ReachResult = { lathe, ...names, uses: [], overs: [], near: [0, 1, 2].map(() => [null, null]), ends: [null, null, null], seen: [0, 0, 0], unknown: [0, 0, 0], homeless: first.homeless, blind: 0, blindLine: -1, odd: false, mixed: [false, false, false] };
-  const second = new ReachPass(setup, names, refs, counts, false, (a, code, was, line, end, lo, hi, k, moved) => {
+  const out: ReachResult = { lathe, ...names, uses: [], overs: [], near: [0, 1, 2].map(() => [null, null]), ends: [null, null, null], seen: [0, 0, 0], unknown: [0, 0, 0], homeless: first.homeless, blind: 0, blindLine: -1, odd: false, mixed: [false, false, false], comp: [], loose: 0, looseLine: -1 };
+  const use: Take = (a, code, was, line, end, lo, hi, k, moved, _, loose) => {
+    const soft = loose ? { loose: true as const } : {};
     if (code === BLIND) {
       if (!a) out.blind++;
       if (out.blindLine < 0) out.blindLine = line;
@@ -281,9 +339,9 @@ export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => void): 
     if (high > u.high + 1e-9) [u.high, u.highLine] = [high, line];
     if (!known(w) || !known(h)) return void out.unknown[a]!++;
     out.seen[a]!++;
-    const e = (out.ends[a] ??= [{ line, at: lo }, { line, at: hi }]);
-    if (lo < e[0].at - 1e-9) e[0] = { line, at: lo };
-    if (hi > e[1].at + 1e-9) e[1] = { line, at: hi };
+    const e = (out.ends[a] ??= [{ line, at: lo, ...soft }, { line, at: hi, ...soft }]);
+    if (lo < e[0].at - 1e-9) e[0] = { line, at: lo, ...soft };
+    if (hi > e[1].at + 1e-9) e[1] = { line, at: hi, ...soft };
     for (const side of [0, 1] as const) {
       const edge = (side ? setup.max : setup.min)[a];
       if (!known(edge)) continue;
@@ -293,19 +351,25 @@ export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => void): 
       const stays = hi - lo < 1e-6 && Math.abs(at - stay[a]![side]!) < 1e-6;
       stay[a]![side] = (side ? end - edge : edge - end) > SLACK ? end : NaN;
       const near = out.near[a]!;
-      if (origin !== null && !(near[side] && near[side]!.room <= room)) near[side] = { room, line, at };
+      if (origin !== null && !(near[side] && near[side]!.room <= room)) near[side] = { room, line, at, ...soft };
       if (!(room < -SLACK) || stays) continue;
       const id = `${a} ${side} ${line}`;
       const v = overs.get(id);
-      if (!v) overs.set(id, { axis: a, side, line, at, by: -room, count: 1 });
+      if (!v) overs.set(id, { axis: a, side, line, at, by: -room, count: 1, ...soft });
       else {
         v.count++;
         if (-room > v.by) [v.by, v.at] = [-room, at];
       }
     }
-  });
-  read(second);
+  };
+  const log: Parameters<Take>[] = [];
+  const second = new ReachPass(setup, names, refs, counts, false, once?.compRuns ? (...t) => void log.push(t) : use);
+  const program = read(second);
   if (first.mark !== second.mark) return { ...out, near: out.near.map(() => [null, null]), odd: true };
+  if (log.length) {
+    shiftComp(program!, log, out);
+    for (const t of log) use(...t);
+  }
   // 고르기만 하고 간 자리가 없거나 값을 글이 적은 이름은 묻지 않는다. 섞인 자리가 있으면 어느 것이 들었는지 몰라 모두 둔다
   const all = [...uses.values()];
   const used = (list: string[], of: 'origin' | 'length'): string[] => (out.mixed.includes(true) ? list : list.filter((n) => all.some((u) => u[of] === n)));

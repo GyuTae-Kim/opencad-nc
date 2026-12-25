@@ -126,7 +126,7 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 581차: 확실하지 않은 닿음 묶음 제목 하나 더(깎지 않은 이동이 있을 때만)
   // 607차: 작업 시트에 싣는 깎는 양의 제목 h2(인쇄 때만 보임 — 소스에서는 맨 앞)
   // 614차: 닿은 줄을 저장하는 묶음 제목 h3 하나 더
-  'src/app/sim.ts': ['h2', 'h3', 'h3', 'h3', 'h3', 'h3', 'h4'],
+  'src/app/sim.ts': ['h3', 'h2', 'h3', 'h3', 'h3', 'h3', 'h4'],
   // 614차: 작업 시트에 싣는 닿은 줄과 놓은 고정구의 제목(인쇄 때만 보임)
   'src/app/touch-ui.ts': ['h2', 'h2'],
   // 615차: 가공마다의 표 밑 「보통보다 뚜렷이 많이 깎는 곳」 h4(load-ui.ts와 같은 자리)와 작업 시트의 같은 목록 h2(인쇄 때만 보임)
@@ -137,8 +137,10 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/restart-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3'],
   // 617차: 작업 시트에 싣는 「이송으로 허공을 지난 시간」(인쇄 때만 보임)
   'src/app/air-ui.ts': ['h2'],
-  // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례)
-  'src/app/reach-ui.ts': ['h4', 'h4', 'h4', 'h4'],
+  // 619차: 깎기 탭 묶음 「절삭 조건」(h3) 안의 목록 제목(한 줄이 만든다)과 「공구마다 쓰는 기준」 h4, 작업 시트의 제목들 h2(인쇄 때만 보임)
+  'src/app/cond-ui.ts': ['h4', 'h4', 'h2', 'h2', 'h2', 'h2'],
+  // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
+  'src/app/reach-ui.ts': ['h2', 'h2', 'h4', 'h4', 'h4', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -147,6 +149,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/panel.ts': ['panel-head'],
   'src/app/shortcuts.ts': ['sc-head'],
   'src/app/load-ui.ts': ['sim-skip-head'],
+  'src/app/cond-ui.ts': ['sim-skip-head'],
   'src/app/fixture-ui.ts': ['sim-skip-head'],
   'src/app/sim.ts': ['sim-skip-head'],
   'src/app/turn-ui.ts': ['sim-skip-head'],

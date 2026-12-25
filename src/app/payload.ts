@@ -72,7 +72,8 @@ export function ncPayload(p: NcProgram): NcPayload {
     dialect: p.dialect,
     units: p.units,
     ...(p.latheSystem ? { latheSystem: p.latheSystem } : {}),
-    ...(p.lathe ? { lathe: true, ...(p.compRuns ? { compRuns: p.compRuns } : {}), ...(p.threads ? { threads: p.threads } : {}) } : {}),
+    ...(p.lathe ? { lathe: true, ...(p.compRuns ? { compRuns: p.compRuns } : {}), ...(p.threads ? { threads: p.threads } : {}), ...(p.css ? { css: p.css } : {}) } : {}),
+    ...(p.taps ? { taps: p.taps } : {}),
     ...(p.hLengths ? { hLengths: p.hLengths } : {}),
     ...(p.turns ? { turns: p.turns } : {}),
     ...(p.seams ? { seams: p.seams } : {}),
@@ -175,10 +176,13 @@ export function parseForView(
   progress(0.15, READING[check.kind ?? 'gcode']);
   const { reach } = o;
   if (reach) {
-    // 618차: 급속 · 허용 범위 같은 기계 설정과 회전축 감기는 화면의 것이다. 여기서는 축이 가는 자리만 본다
-    const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, machine: undefined, rotary: undefined, turns: undefined, checkToolNumbers: false });
+    // 618차: 급속 · 허용 범위 같은 기계 설정과 회전축 감기는 화면의 것이다. 여기서는 축이 가는 자리만 본다(619차: 선반의 노즈는 보정한 길에 든다)
+    const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, machine: o.machine?.latheToolsMm && { latheToolsMm: o.machine.latheToolsMm }, rotary: undefined, turns: undefined, checkToolNumbers: false });
     const kind = (check.kind ?? 'gcode') as ParseResult['kind'];
-    const found = checkReach(reach, (pass) => void parseNcFile(base, bytes, { ...rest, gcode: { ...gcode, reach: pass }, heidenhain: { ...heidenhain, reach: pass } }));
+    const found = checkReach(reach, (pass) => {
+      const p = parseNcFile(base, bytes, { ...rest, gcode: { ...gcode, reach: pass }, heidenhain: { ...heidenhain, reach: pass } });
+      return 'program' in p ? p.program : null;
+    });
     return { kind, scene: { name: base, units: 'mm', meshes: [], lines: [] }, reach: found, ms: 0 };
   }
   const parsed = parseNcFile(base, bytes, parseOptions(check.kind, o));

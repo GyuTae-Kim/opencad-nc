@@ -22,6 +22,7 @@
  * 일의 양: 선분의 수 × 그 자리에 든 토막의 수(turn-solid.ts). 이동 수의 제곱으로 느는 고리는 없다. 되감기는 저장점에서 다시 깎는다.
  */
 import { LATHE_TIP } from '../comp';
+import { CondKeys, gauge, surface, type CutCond, type CutRow, type Gauge } from './cond';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
 import { AirBook, AirRun, type SimAir } from './air';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
@@ -64,6 +65,8 @@ export interface TurnInput {
   speed: Float32Array;
   /** 이동마다 한 바퀴에 나아가는 거리(회전수를 모르면 분당 이송에 음수 부호, 이송도 모르면 0 — turn-setup.ts turnFeeds) */
   feed: Float32Array;
+  /** 619차: 이동마다 회전수와, 주속 일정이면 적은 주속 · 최고 회전수(turn-setup.ts turnSpins). 있으면 절삭 조건도 모은다 */
+  spins?: Record<'spin' | 'css' | 'cap', Float32Array>;
   /** 가공이 바뀌는 이동(오름차순 — turn-setup.ts turnJobs) */
   jobs: Int32Array;
   /** 나사를 깎는 이동 [처음, 끝) 짝 */
@@ -101,6 +104,8 @@ export interface TurnJob {
   peakAt: number;
   /** 깎은 시간(분). 이송을 모르는 데는 빼고 */
   minutes: number;
+  /** 619차: 절삭 조건 */
+  cut?: CutRow;
 }
 
 /** 깎지 않은 까닭마다의 절삭 이동 수와 처음 이동 */
@@ -134,6 +139,8 @@ const FLANK = 10;
 const WINDOW = 1;
 /** 없앤 살이 반지름이나 축으로 이만큼(mm)보다 얇으면 허공을 지난 것으로 본다 */
 const SKIM_AIR = 0.002;
+/** 최고 회전수를 적지 않은 주속 일정(gcode.ts cssSpeed와 같은 값) */
+const CAP = 10000;
 /** 가장 큰 부피율의 이만큼이 안 되면 깎는 시간으로 보지 않는다 */
 const SCRAP = 0.05;
 
@@ -190,7 +197,9 @@ export class TurnEngine {
   private known = 0;
   // ── 재는 창 ──
   private job = -1;
-  private rows: { rate: number; min: number }[] = [];
+  private rows: { rate: number; min: number; depth: number; move: number }[] = [];
+  /** 619차: 이 가공에서 살을 걷어 낸 토막마다의 이동과 시간(초), 속도(가운데 · 두 끝의 큰 것과 작은 것) */
+  private bits: { move: number; sec: number; mid: number; high: number; low: number }[] = [];
   private win = { area: 0, volume: 0, len: 0, min: 0, move: -1, top: 0, size: 0 };
   /** 617차: 이어 깎는 길의 끝에서 HOLD만큼의 잔 토막(FINE보다 짧지 않게 모으므로 몇 개뿐이다)과, 이 가공에서 그만큼 이어진 가장 깊은 절입 */
   private tail: { len: number; area: number; move: number }[] = [];
@@ -279,7 +288,9 @@ export class TurnEngine {
       for (const x of this.facts.spots) {
         let job = this.facts.jobs[0];
         for (const j of this.facts.jobs) if (j.move <= x.move) job = j;
-        if (job && x.depth > job.depth) [job.depth, job.depthAt] = [x.depth, x.move];
+        if (!job || !(x.depth > job.depth)) continue;
+        [job.depth, job.depthAt] = [x.depth, x.move];
+        if (job.cut?.ap && x.depth > job.cut.ap.high) [job.cut.ap.high, job.cut.ap.at] = [x.depth, x.move];
       }
     }
     return true;
@@ -420,6 +431,7 @@ export class TurnEngine {
       if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm) this.air.cut(len / n, sec);
       else this.air.clear({ move: i, at: this.gone, len: len / n, sec, a: [az, ax, 0], b: [bz, bx, 0] });
       this.gone += len / n;
+      if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm && chip.from < this.parted) this.speeds(i, t, ax, bx, sec);
       this.measure(i, chip, len / n, speed, size);
       if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
     }
@@ -608,6 +620,63 @@ export class TurnEngine {
     }
   }
 
+  /** 619차: 살을 걷어 낸 토막 하나의 절삭 속도. 날 끝의 X에서(축 위의 드릴은 제 지름에서) */
+  private speeds(i: number, { tool, tx }: Ready, x0: number, x1: number, sec: number): void {
+    const { spins, stock } = this.input;
+    if (!spins) return;
+    const off = tool.kind === 'groove' ? -tx * this.corner(tool) : this.shift[1];
+    const [a, b] = tool.kind === 'drill' ? [tool.size / 2, tool.size / 2] : [x0, x1].map((x) => Math.min(stock.outer, Math.abs(x - off)));
+    const inch = this.mm !== 1;
+    const [spin, css, cap] = [spins.spin[i]!, spins.css[i]!, spins.cap[i]! || CAP];
+    const at = (r: number): number => (css ? Math.min(css, surface(2 * r, cap, inch)) : surface(2 * r, spin, inch));
+    const [u, v] = [at(a!), at(b!)];
+    this.bits.push({ move: i, sec, mid: at((a! + b!) / 2), high: Math.max(u, v), low: Math.min(u, v) });
+  }
+
+  /** 619차: 이 가공의 절삭 조건 */
+  private cutOf(drill: boolean): CutRow {
+    const { spins, feed, speed } = this.input;
+    const { bits, rows } = this;
+    const by = new Map<string, { bits: number[]; rows: number[] }>();
+    const same = new CondKeys();
+    const revOf = (i: number): number => Math.max(0, feed[i]!);
+    const of = (i: number): { bits: number[]; rows: number[] } => {
+      const key = `${spins!.css[i] ? `S${spins!.css[i]} ${spins!.cap[i]}` : ''} ${same.of(spins!.css[i] ? 0 : spins!.spin[i]!, revOf(i) || speed[i]!)}`;
+      let k = by.get(key);
+      if (!k) by.set(key, (k = { bits: [], rows: [] }));
+      return k;
+    };
+    bits.forEach((b, n) => of(b.move).bits.push(n));
+    rows.forEach((r, n) => of(r.move).rows.push(n));
+    const vc = (list: readonly number[]): Gauge | null => {
+      const g = gauge(list, (n) => bits[n]!.mid, (n) => bits[n]!.sec, (n) => bits[n]!.move);
+      if (g) for (const n of list) if (bits[n]!.high > g.high * (1 + 1e-9)) [g.high, g.at] = [bits[n]!.high, bits[n]!.move];
+      return g;
+    };
+    const ap = (list: readonly number[]): Gauge | null => (drill ? null : gauge(list, (n) => rows[n]!.depth, (n) => rows[n]!.min * 60, (n) => rows[n]!.move));
+    const conds = [...by.values()].flatMap((k): CutCond[] => {
+      if (!k.bits.length) return [];
+      const { move } = bits[k.bits[0]!]!;
+      const [css, spin] = [spins!.css[move]!, spins!.spin[move]!];
+      const slow = k.bits.reduce((a, n) => (bits[n]!.low < bits[a]!.low * (1 - 1e-9) ? n : a), k.bits[0]!);
+      return [
+        {
+          spin: css ? 0 : spin,
+          ...(css ? { css: { speed: css, cap: spins!.cap[move]!, low: bits[slow]!.low, at: bits[slow]!.move } } : {}),
+          feed: css ? 0 : speed[move]!,
+          rev: revOf(move),
+          sec: k.bits.reduce((n, b) => n + bits[b]!.sec, 0),
+          move,
+          vc: vc(k.bits),
+          ap: ap(k.rows),
+          ae: null,
+        },
+      ];
+    });
+    conds.sort((a, b) => b.sec - a.sec || a.move - b.move);
+    return { vc: vc(bits.map((_, n) => n)), ap: ap(rows.map((_, n) => n)), ae: null, dia: null, thin: null, sec: conds.reduce((n, c) => n + c.sec, 0), conds };
+  }
+
   /** 걷어 낸 것을 창에 모은다 */
   private measure(i: number, chip: Chip, len: number, speed: number, size: number): void {
     if (chip.area > 0 && chip.from >= this.parted) return this.hit(i, 'late', chip.thick);
@@ -642,7 +711,7 @@ export class TurnEngine {
       if (Number.isFinite(w.min) && w.min > 0) {
         const min = (w.min * len) / w.len;
         const rate = w.volume / min;
-        this.rows.push({ rate, min: w.min });
+        this.rows.push({ rate, min: w.min, depth, move: w.move });
         if (rate > (job.peak ?? 0)) [job.peak, job.peakAt] = [rate, w.move];
       }
     }
@@ -663,6 +732,13 @@ export class TurnEngine {
       }
       job.minutes = this.rows.reduce((n, r) => n + r.min, 0);
     }
+    if (job && this.bits.length) {
+      job.cut = this.cutOf(this.ready.get(job.tool)?.tool.kind === 'drill');
+      const { ap } = job.cut;
+      // 표의 「가장 깊은 절입」과 같은 값을 적는다
+      if (ap && job.depth > ap.high) [ap.high, ap.at] = [job.depth, job.depthAt];
+    }
+    this.bits = [];
     this.rows = [];
     this.tail = [];
     this.deep = { depth: 0, move: -1 };

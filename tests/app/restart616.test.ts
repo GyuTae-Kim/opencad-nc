@@ -84,7 +84,7 @@ const left = (el: Element): string[] => {
   const out: string[] = [];
   while (walk.nextNode()) out.push(walk.currentNode.textContent!);
   for (const x of el.querySelectorAll('*')) for (const a of ['aria-label', 'title']) if (x.hasAttribute(a)) out.push(x.getAttribute(a)!);
-  return out.filter((x) => /[가-힣]/.test(x)).flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(l, x)) ? [`${l}: ${x}`] : [])));
+  return out.filter((x) => /[가-힣]/.test(x)).flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(x, l, true)) ? [`${l}: ${x}`] : [])));
 };
 
 beforeEach(() => {
@@ -117,7 +117,7 @@ describe('고른 줄부터 다시 시작하는 상자', () => {
     press('새 파일로 저장');
     await vi.waitFor(() => expect(save).toHaveBeenCalled());
     const [name, tail, bytes, says] = save.mock.calls[0]!;
-    expect(['en', 'de', 'ja', 'zh-CN'].filter((l) => /[가-힣]/.test(translate(l, says!)))).toEqual([]);
+    expect(['en', 'de', 'ja', 'zh-CN'].filter((l) => /[가-힣]/.test(translate(says!, l, true)))).toEqual([]);
     const text = new TextDecoder().decode(bytes);
     expect([name, tail, text.split('(ORIGINAL PROGRAM)\r\n')[1], box()]).toEqual(['a.nc', '-line12.nc', TEXT.split('\r\n').slice(11).join('\r\n'), null]);
   });

@@ -243,7 +243,7 @@ const coarseTips = (body: Element): (string | null)[][] =>
  */
 const sourceCells = (root: HTMLElement): unknown[][] =>
   [...root.querySelectorAll<HTMLTableRowElement>('.panel-body table.sim-tools tbody tr')].map((tr) => {
-    const td = tr.cells[4]!;
+    const td = tr.cells[tr.cells.length - 1]!;
     const n = td.querySelector('.coarse-only');
     return [td.firstChild?.textContent ?? null, td.getAttribute('title'), n ? [n.tagName, n.className, n.textContent] : null];
   });
@@ -450,9 +450,12 @@ describe('깎기 탭', () => {
     expect(stock.map((l) => byLabel(l)).map((i) => [i?.type, i?.getAttribute('inputmode')])).toEqual(stock.map(() => ['number', null]));
     expect([...body.querySelectorAll<HTMLInputElement>('table.sim-tools input')].map((i) => [i.getAttribute('aria-label'), i.getAttribute('inputmode')])).toEqual([
       ['T1 지름', 'decimal'],
+      ['T1 날 수', 'numeric'],
       ['T2 지름', 'decimal'],
+      ['T2 날 수', 'numeric'],
       ['T3 지름', 'decimal'],
       ['T3 끝 각(도)', 'decimal'],
+      ['T3 날 수', 'numeric'],
     ]);
     // 소재 X 최대 바꾸기 → 다시 계산, "직접 정함"
     const xmax = body.querySelector<HTMLInputElement>('input[aria-label="X 범위 — 최대"]')!;
@@ -583,13 +586,13 @@ describe('깎기 탭', () => {
     expect(ctl<HTMLSelectElement>('T2 종류').value).toBe('ball');
     expect(button('기억 지우기').disabled).toBe(false);
     await until(settled);
-    // 기억 지우기: 다시 그린 버튼이 막힌다 → 같은 묶음(공구)의 앞 칸 — 표의 마지막 칸(T3 드릴 끝 각)
+    // 기억 지우기: 다시 그린 버튼이 막힌다 → 같은 묶음(공구)의 앞 칸 — 표의 마지막 칸(619차부터 T3의 날 수)
     const forget = button('기억 지우기');
     forget.focus();
     forget.click();
     expect(button('기억 지우기').disabled).toBe(true);
     expect(ctl<HTMLSelectElement>('T2 종류').value).toBe('flat');
-    expect(document.activeElement).toBe(ctl('T3 끝 각(도)'));
+    expect(document.activeElement).toBe(ctl('T3 날 수'));
     await until(settled);
     // 초점이 탭 밖이면 다시 그려도 그대로
     const out = document.body.appendChild(document.createElement('button'));
@@ -1203,11 +1206,14 @@ describe('깎기 탭', () => {
       ['BULL_D10 종류', 'aria-label'],
       ['BULL_D10 지름', 'aria-label'],
       ['BULL_D10 모서리 R', 'aria-label'],
+      ['BULL_D10 날 수', 'aria-label'],
       ['드릴 · 무늬 종류', 'aria-label'],
       ['드릴 · 무늬 지름', 'aria-label'],
       ['드릴 · 무늬 끝 각(도)', 'aria-label'],
+      ['드릴 · 무늬 날 수', 'aria-label'],
       ['— 종류', null],
       ['— 지름', null],
+      ['— 날 수', null],
     ]);
     // 둘째 이름 공구의 지름 칸을 키보드로 바꿔 탭을 다시 그려도 초점은 그 공구의 새 칸에(121차 열쇠 — 전에는 이름 공구 칸이 모두 「— 지름」이라 첫 줄 칸으로 갔다)
     const ctl = (label: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('.panel-body table.sim-tools input')].find((el) => el.getAttribute('aria-label') === label)!;
@@ -1247,13 +1253,16 @@ describe('깎기 탭', () => {
       [en('{0} 종류', 'BULL_D10'), 'aria-label'],
       [en('{0} 지름', 'BULL_D10'), 'aria-label'],
       [en('{0} 모서리 R', 'BULL_D10'), 'aria-label'],
+      [en('{0} 날 수', 'BULL_D10'), 'aria-label'],
       [en('{0} 종류', '드릴 · 무늬'), 'aria-label'],
       [en('{0} 지름', '드릴 · 무늬'), 'aria-label'],
       [en('{0} 끝 각(도)', '드릴 · 무늬'), 'aria-label'],
+      [en('{0} 날 수', '드릴 · 무늬'), 'aria-label'],
       [translate('— 종류', 'en'), null],
       [translate('— 지름', 'en'), null],
+      [translate('— 날 수', 'en'), null],
     ]);
-    expect(t.labels.slice(6).join('\n')).not.toMatch(/[가-힣]/);
+    expect(t.labels.slice(8).join('\n')).not.toMatch(/[가-힣]/);
   });
 
   it('124차: 이름으로 부른 공구의 공구 표 값은 이름으로 기억 — 다른 파일의 같은 차례 다른 이름 공구는 이어받지 않고 같은 이름 공구는 이어받는다(옛 차례 번호 열쇠 값은 이름 공구에 쓰지 않음)', async () => {
@@ -1285,7 +1294,7 @@ describe('깎기 탭', () => {
       [...root.querySelectorAll<HTMLTableRowElement>('.panel-body table.sim-tools tbody tr')].map((tr) => [
         tr.cells[0]!.textContent,
         tr.querySelector<HTMLInputElement>('input[aria-label$="지름"]')!.value,
-        tr.cells[4]!.textContent,
+        tr.cells[5]!.textContent,
       ]);
     // 옛 차례 번호 열쇠 값은 이름 공구(BULL_D10 = 100000)에 쓰지 않는다(어느 파일의 어느 이름 공구 값인지 모름). 빈 이름 공구(100002)는 번호 글 열쇠 그대로
     expect(rows()).toEqual([

@@ -14,7 +14,7 @@ import type { SimPosition } from '../sim/engine';
 import type { SimRequest, SimResponse, SimTurnRequest, SimTurnUpdate } from '../sim/protocol';
 import type { SimBox } from '../sim/setup';
 import { TURN_TOOL_KINDS, type TurnFacts, type TurnHit, type TurnJob, type TurnSkip, type TurnStock, type TurnTool, type TurnToolKind } from '../sim/turn';
-import { turnComp, turnFeeds, turnJobs, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import { turnComp, turnFeeds, turnJobs, turnSpins, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
 import type { TurnSpot } from '../sim/turn-spots';
 import { SKIN_RAPID, SKIN_RAW, revolve, ringOf, type TurnLoop } from '../sim/turn-shape';
 import { sourceLine } from '../text';
@@ -26,6 +26,7 @@ import { fileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText } from './i18n';
 import { AIR, airKnown, airTables, printAir, renderAir, type AirHost } from './air-ui';
+import { renderCond, type CondHost, type CondKit } from './cond-ui';
 import type { LoadCell } from './load-ui';
 import { SPOT } from '../sim/kinds';
 import { plain, saveValue } from './settings';
@@ -64,6 +65,8 @@ interface TurnKit {
   /** 수 칸(NaN이면 빈칸): 자리 · 크기(0보다 큼) · 0부터 */
   num(v: number, label: string, set: (n: number) => void, of: 'coord' | 'size' | 'gap'): HTMLInputElement;
   forget(sec: Element): void;
+  /** 619차: 절삭 조건의 칸 만들기 */
+  cond: CondKit;
 }
 
 /** 모두 깎아 안 것과, 그것을 셈한 물음의 글(같은 물음이면 다시 셈하지 않는다) */
@@ -172,6 +175,7 @@ export class TurnDesk {
       moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep },
       speed: cutSpeeds(m, nc.arcs, nc.timeline, nc.pace?.extra),
       feed: turnFeeds(m),
+      spins: turnSpins(nc),
       jobs: this.jobs.at,
       threads: Int32Array.from(nc.threads ?? []),
       tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })),
@@ -346,6 +350,7 @@ export class TurnDesk {
     if (on && facts) {
       this.lists(body, d, facts, kit);
       body.append(kit.group('한꺼번에 깎는 양', ...this.volumes(d, facts)));
+      body.append(...renderCond(this.condHost(d, facts), kit.cond));
       const air = this.airHost(d, facts);
       if (air) body.append(kit.group(AIR, ...renderAir(air)));
     }
@@ -460,6 +465,20 @@ export class TurnDesk {
       ...this.about().map((t) => h('p', { class: 'hint' }, t)),
       h('div', { class: 'share-actions' }, save),
     ];
+  }
+
+  /** 619차: 절삭 조건(cond-ui.ts) */
+  condHost(d: NcDoc, facts: TurnFacts): CondHost {
+    return {
+      d,
+      lines: facts.jobs.flatMap((j) => (j.cut?.conds.length ? [{ tool: j.tool, down: false, part: this.codeOf(j), cut: j.cut, rate: j.usual !== null && j.peak !== null ? { usual: j.usual, high: j.peak, at: j.peakAt } : null }] : [])),
+      lathe: true,
+      cell: 0,
+      name: (n) => this.label(d, n),
+      tool: (n) => ({ dia: 0, teeth: 0, drill: this.rows.find((r) => r.number === n)?.tool.kind === 'drill', key: `turn:${n}` }),
+      go: (move) => this.host.select(d.nc!.moves.line[move]!, [move]),
+      face: null,
+    };
   }
 
   /** 617차: 허공의 시간을 적는 데 드는 것 */

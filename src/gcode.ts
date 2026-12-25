@@ -3114,6 +3114,7 @@ export class Runner extends NcEmitter {
       // 525차: I = 나올 때의 회전수 배수(LinuxCNC 설명서 G33.1 「optional spindle speed multiplier for faster return move」 — 전에는 읽지 않아 나오는 시간이 들어가는 시간과 같았다)
       const back = blk.has[LI] && blk.val[LI]! > 0 ? blk.val[LI]! : 1;
       this.atLead(blk.has[LK] ? Math.abs(blk.val[LK]!) * this.scale : 0, () => {
+        this.noteTap();
         this.emit(MOVE_DRILL, t[0]!, t[1]!, t[2]!, line, FLAG_CYCLE);
         const sp = this.speed;
         this.speed = sp * back;
@@ -4435,6 +4436,7 @@ export class Runner extends NcEmitter {
       case 890:
         // 563차: 강성 탭은 제어기가 주축을 돌린다(M3 없이 M29 S500 → G84, CYCLE84 — 전에는 「주축이 멈춘 채 절삭 이동」). LinuxCNC·Mach3 G84는 M3가 있어야 한다
         this.noSpin = as < 850 && this.dialect !== 'linuxcnc' && this.dialect !== 'mach3';
+        if (as < 850) this.noteTap();
         go(MOVE_DRILL, zD);
         // 565차: Siemens CYCLE85의 DTB도(전에는 G85처럼 세지 않음)
         if (as === 890 || as === 840 || as === 740 || this.peckName) this.dwell(this.cp);
@@ -5318,6 +5320,8 @@ export class Runner extends NcEmitter {
       this.w.add('G96 주속 일정에 최고 회전수(G50 S·G96 D·LIMS)가 없어 10000rpm으로 자름');
     this.speed = k / m;
     this.cssRpm = true;
+    const log = this.cssLog;
+    if (log[log.length - 2] !== this.cssV || log[log.length - 1] !== this.maxRpm) log.push(this.mb.count, this.cssV, this.maxRpm);
   }
 
   /** 523차: 나사 이동의 리드(표시 단위) — LinuxCNC·Mach3·Siemens는 K(빠지면 앞 K), Fanuc 계열은 F */

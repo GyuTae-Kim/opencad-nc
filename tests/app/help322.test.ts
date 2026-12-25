@@ -100,6 +100,7 @@ const SELF: readonly (readonly [RegExp, string])[] = [
   [/^색$/, 'F27 고르기 글(깊이로·소재 색)'],
   [/^T\d+ 종류$/, 'F28 고르기 글(평·볼 엔드밀·불 노즈·드릴·V 날)'],
   [/^T\d+ 지름$/, 'F29 열 머리 지름(단위)·표 밑 안내 줄(기본 Ø6 mm) — 보임'],
+  [/^T\d+ 날 수$/, '619차 열 머리 「날 수」·표 밑 안내 줄(어디에 쓰는지·모르면 비움) — 보임'],
   [/^T\d+ (?:날 길이|자루 지름|홀더까지|홀더 지름)$/, '576차 열 머리(단위)·표 밑 안내 줄(무엇을 적어야 보는지·빈칸이면 보지 않음) — 보임'],
   [/^[XYZ] 범위(?:\(바닥 ~ 윗면\))? — 최[소대]$/, 'F23~25 묶음 안내 줄(자동 뜻·바꾸면 처음부터 다시 계산)·단위 줄 — 보임(칸 설명엔 안 이어짐 — 판단 거리)'],
   [/^해상도\(긴 변 칸\)$/, 'F26 묶음 안내 줄(칸이 많을수록 또렷·계산과 메모리) — 보임(판단 거리)'],
@@ -120,7 +121,7 @@ const NEED: readonly (readonly [RegExp, string])[] = [
   [/^T\d+ 모서리 R$/, '지름과 같은 단위로, 공구 반지름까지'],
   [/^T\d+ 끝 각\(도\)$/, '1~179'],
 ];
-/** 숫자 칸 표: [이름, 단위 자리(이름 · 열 머리 · 단위 줄 · 설명), min, step] — 예제 프로그램, T1 불 노즈 */
+/** 숫자 칸 표: [이름, 단위 자리(이름 · 열 머리 · 단위 줄 · 설명 · 개수), min, step] — 예제 프로그램, T1 불 노즈 */
 const NUMBERS: readonly (readonly [string, string, string | null, string | null])[] = [
   // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — max 1000000·3600은 tests/app/evidence502)
   ['급속 속도(mm/분)', '이름', '1', 'any'],
@@ -133,9 +134,12 @@ const NUMBERS: readonly (readonly [string, string, string | null, string | null]
   ...['X 범위', 'Y 범위', 'Z 범위(바닥 ~ 윗면)'].flatMap((k) => ['최소', '최대'].map((m) => [`${k} — ${m}`, '단위 줄', null, 'any'] as const)),
   ['T1 지름', '열 머리', '0', 'any'],
   ['T1 모서리 R', '설명', '0', 'any'],
+  ['T1 날 수', '개수', '1', '1'],
   ['T2 지름', '열 머리', '0', 'any'],
+  ['T2 날 수', '개수', '1', '1'],
   ['T3 지름', '열 머리', '0', 'any'],
   ['T3 끝 각(도)', '이름', '0', 'any'],
+  ['T3 날 수', '개수', '1', '1'],
   // 576차: 자루·홀더 치수 표
   ...['T1', 'T2', 'T3'].flatMap((t) => ['날 길이', '자루 지름', '홀더까지', '홀더 지름'].map((k) => [`${t} ${k}`, '열 머리', '0', 'any'] as const)),
 ];
@@ -194,6 +198,8 @@ function descOf(el: Element): string {
 /** 숫자 칸 단위 자리: 이름 안 · 표 열 머리 · 묶음 「단위」 줄 · 설명 글 · 없음 */
 function unitOf(el: Element): string {
   if (UNIT_IN.test(nameOf(el))) return '이름';
+  // 619차: 세는 수에는 단위가 따로 없다
+  if (nameOf(el).endsWith(' 날 수')) return '개수';
   const td = el.closest('td');
   if (td) {
     const th = td.closest('table')?.querySelectorAll('thead th')[(td as HTMLTableCellElement).cellIndex];

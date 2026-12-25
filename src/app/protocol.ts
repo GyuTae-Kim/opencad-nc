@@ -111,6 +111,10 @@ export interface NcPayload {
   /** 614차: 선반만 — 반경 보정 구간과, 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
   compRuns?: NcCompRun[];
   threads?: number[];
+  /** 619차: 선반만 — 주속 일정의 값(model.ts css) */
+  css?: number[];
+  /** 619차: 탭을 내는 구멍마다의 회전수와 한 바퀴의 이송(model.ts taps) */
+  taps?: number[];
   /** 회전축 낱말(model.ts NcProgram.turns — NcOpenOptions.turns로 읽을 때만) */
   turns?: Float64Array;
   /** 차례로 이은 프로그램이면 둘째부터의 첫 이동(model.ts NcProgram.seams) */

@@ -91,6 +91,8 @@ export class AirBook {
   readonly spans: AirSpan[] = [];
   /** 공구마다 가장 오래 닿아 있던 시간 */
   readonly longest = new Map<number, number>();
+  /** 619차: 있으면 이동마다 닿아 있지만 깎는지 모른 시간(칸보다 얇은 다듬기의 조건 — load.ts) */
+  rubs: Float32Array | null = null;
 
   of(tool: number): AirTool {
     let t = this.tools.get(tool);
@@ -127,6 +129,8 @@ interface Note {
   short: number;
   touch: number;
   touchAt: number;
+  /** 이 이동에서 닿아 있던 시간과 그 이동 */
+  rub: [move: number, sec: number];
   blind: number;
   spans: AirSpan[];
 }
@@ -163,7 +167,7 @@ export class AirRun {
   }
 
   private clean(): Note {
-    return { feed: 0, short: 0, touch: 0, touchAt: -1, blind: 0, spans: [] };
+    return { feed: 0, short: 0, touch: 0, touchAt: -1, rub: [-1, 0], blind: 0, spans: [] };
   }
 
   /** 이동을 시작한다: 되감을 때 돌아올 데를 적어 둔다 */
@@ -180,6 +184,7 @@ export class AirRun {
     t.feed += note.feed;
     t.short += note.short;
     t.blind += note.blind;
+    if (this.book.rubs && note.rub[1] > 0) this.book.rubs[note.rub[0]]! += note.rub[1];
     if (note.touch > 0) {
       t.touch += note.touch;
       if (note.touch > (this.book.longest.get(this.tool) ?? 0)) {
@@ -251,6 +256,7 @@ export class AirRun {
     this.hot = true;
     this.rub.len += len;
     this.rub.sec += sec;
+    this.note.rub = [move, this.note.rub[1] + sec];
   }
 
   /** 닿아 있던 길이 끝났다. next = 깎기 시작해서 끝났다. 앞이나 뒤가 깎는 길이고 짧으면 깎는 중이다 */

@@ -58,6 +58,33 @@ describe('기계 좌표로 바꾼 자리와 넘는 줄', () => {
   });
 });
 
+describe('반경 보정을 켠 이동(619차)', () => {
+  const S = `G21 G90 G17 G54\n(T1 D=10.)\nT1 M6\nG43 H1 Z50.\nG0 X0. Y0.\n`;
+  it('공구의 반지름만큼 옮긴 길로 본다: 모서리와 원호의 바깥, 거울, 안쪽, 선반의 노즈', () => {
+    const bad: string[] = [];
+    const lathe = { min: [-300, null, -430.1], origins: { G54: [-240, null, -400] }, lengths: { T1: [0, null, 0] } } as Partial<ReachSetup>;
+    for (const [name, text, overs, ends, o, setup] of [
+      ['네모의 바깥', `${S}G42 D1 G1 X100. Y0. F100.\nX497.\nY50.\nG40 G0 X100.`, '7 X+ 2', '-500~2 -255~-200 -300~-300'],
+      ['같은 네모의 안쪽', `${S}G41 D1 G1 X100. Y0. F100.\nX503.\nY50.\nG40 G0 X100.`, '', '-500~-2 -250~-200 -300~-300'],
+      ['바깥 원호 20 → 25', `${S}G0 X480. Y-40.\nG42 D1 G1 X480. Y-20. F100.\nG3 X480. Y20. I0. J20.\nG1 X400.\nG40 G0 Y60.`, '8 X+ 5', '-500~5 -290~-190 -300~-300'],
+      ['거울 아래', `${S}G51.1 X0.\nG42 D1 G1 X100. Y0. F100.\nX497.\nY50.\nG40 G0 X100.`, '8 X- 2', '-1002~-500 -255~-200 -300~-300'],
+      ['선반의 테이퍼 끝에서 Z가 0.234 더', 'G21 G97 S500 M3\nT0101\nG0 X50. Z5.\nG42 G1 X40. Z0. F0.2\nZ-20.\nX60. Z-30.\nG40 G0 X80.', '6 Z- 0.13', '-200~-160 모름 -430.23~-395', { dialect: 'fanuc', lathe: true, machine: { latheToolsMm: { 1: { radiusMm: 0.8, orientation: 4 } } } }, lathe],
+    ] as [string, string, string, string, object?, Partial<ReachSetup>?][]) {
+      const got = says(look(text, o, setup));
+      if (got[0] !== overs || got[1] !== ends) bad.push(`${name}: ${got.join(' | ')}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('원점의 범위도 옮긴 길에서 셈하고, 반지름을 모르면 적힌 자리로 보되 더 갈 수 있다고 표시한다', () => {
+    const cut = 'G42 D1 G1 X100. Y0. F100.\nX400.\nY50.\nG40 G0 X100.';
+    const r = look(`${S}${cut}`);
+    expect([r.comp.map((c) => c.radius), r.loose, reachRanges(BASE, r, 'origin')[0]!.hi]).toEqual([[5], 0, -405]);
+    const lost = look(`G21 G90 G17 G54\nT1 M6\nG43 H1 Z50.\nG0 X0. Y0.\n${cut}`);
+    expect([lost.comp, lost.loose, lost.looseLine + 1, lost.ends[0]!.map((e) => [e.at, e.loose]), reachRanges(BASE, lost, 'origin')[0]!.hi]).toEqual([[], 3, 5, [[-500, undefined], [-100, true]], -400]);
+  });
+});
+
 describe('어디에 두면 다 들어가는가', () => {
   const text = `${H}G0 X-100. Y0.\nX300. Y50.\nG1 Z-30. F100.\nG53 G0 Z0.`;
   it('원점과 공구 길이의 범위. 그 끝에 두면 넘지 않고 1 mm 밖이면 넘는다', () => {
