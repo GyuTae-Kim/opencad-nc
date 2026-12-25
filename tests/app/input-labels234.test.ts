@@ -130,6 +130,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   // 588차: 한꺼번에 인쇄·저장
   ['src/app/compare-set.ts', "'aria-label': label }, ...of.map(", 1, '#24 통과 — 588차 담을 짝·작업 시트 고르기 둘(보이는 줄 이름)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 588차 담을 짝 고르기 상자(감싼 label 이름 = 짝 이름과 결과)'],
+  ['src/app/restart-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 617차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
   ['src/app/fixture-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 613차 고정구가 다른 면에서도 물려 있는지 상자(감싼 label 이름)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 통과 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자(감싼 label 이름)'],
   // 591차: 목표 모양을 놓는 자리
@@ -317,7 +318,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양과 닿은 줄도 싣기)
     // 614차: 50 → 53(선반 — 색 · 종류 · 향한 쪽)
     // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(54);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(55);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

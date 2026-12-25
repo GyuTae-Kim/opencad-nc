@@ -23,9 +23,12 @@
  */
 import { LATHE_TIP } from '../comp';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
+import { AirBook, AirRun, type SimAir } from './air';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
+import { pointOf } from './load';
+import { turnGap } from './turn-air';
 import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab } from './turn-solid';
-import { FINE, TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
+import { FINE, HOLD, TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
 
 /** live = 도는 공구(축에서 벗어난 구멍 · 옆을 파는 것), none = 사용자가 보지 않게 둔 것 */
 export type TurnToolKind = 'turn' | 'groove' | 'face' | 'drill' | 'live' | 'none';
@@ -89,7 +92,7 @@ export interface TurnJob {
   move: number;
   tool: number;
   volume: number;
-  /** 가장 깊은 절입(나아가는 쪽에 수직인 두께)과 그 이동 */
+  /** 가장 깊은 절입(나아가는 쪽에 수직인 두께)과 그 이동. 617차: 창의 평균이 아니라 HOLD만큼 이어진 데의 것 */
   depth: number;
   depthAt: number;
   /** 부피율(단위³/분): 깎는 시간의 가운뎃값과 가장 큰 값. 이송을 모르면 null */
@@ -108,6 +111,8 @@ export interface TurnFacts {
   /** 615차: 보통보다 뚜렷이 많이 깎는 곳(이동의 차례로)과, 확실하지 않아 적지 않은 곳의 수(turn-spots.ts) */
   spots: TurnSpot[];
   unsure: TurnUnsure;
+  /** 617차: 이송으로 허공을 지난 시간(다 깎은 뒤에) */
+  air?: SimAir;
   /** 걷어 낸 부피(급속까지)와 처음 소재의 부피 */
   volume: number;
   stock: number;
@@ -127,6 +132,8 @@ const SKIM = 1;
 const FLANK = 10;
 /** 절입과 부피율을 재는 창(mm, 적어도 노즈의 지름) */
 const WINDOW = 1;
+/** 없앤 살이 반지름이나 축으로 이만큼(mm)보다 얇으면 허공을 지난 것으로 본다 */
+const SKIM_AIR = 0.002;
 /** 가장 큰 부피율의 이만큼이 안 되면 깎는 시간으로 보지 않는다 */
 const SCRAP = 0.05;
 
@@ -185,7 +192,14 @@ export class TurnEngine {
   private job = -1;
   private rows: { rate: number; min: number }[] = [];
   private win = { area: 0, volume: 0, len: 0, min: 0, move: -1, top: 0, size: 0 };
+  /** 617차: 이어 깎는 길의 끝에서 HOLD만큼의 잔 토막(FINE보다 짧지 않게 모으므로 몇 개뿐이다)과, 이 가공에서 그만큼 이어진 가장 깊은 절입 */
+  private tail: { len: number; area: number; move: number }[] = [];
+  private deep = { depth: 0, move: -1 };
   private readonly spots: TurnSpots;
+  /** 617차: 허공의 길. 하고 있는 이동에서 온 거리 */
+  private readonly book = new AirBook();
+  private readonly air: AirRun;
+  private gone = 0;
   /** 적힌 자리에서 노즈의 중심까지 */
   private shift: [number, number] = [0, 0];
 
@@ -206,6 +220,7 @@ export class TurnEngine {
     for (let k = 0; k < threads.length; k += 2) this.skip.fill(1, threads[k]!, threads[k + 1]!);
     this.facts = { hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
     this.divide();
+    this.air = new AirRun(this.book, this.mm, () => 0, (run, from, to, tool, most) => turnGap(this.solid, this.ready.get(tool)!.tool, this.mm, run, from, to, most), (i, along) => pointOf(m, i, along), true);
     this.spots = new TurnSpots(this.mm, input.guess, tools.reduce((n, { tool }) => Math.max(n, tool.kind === 'turn' ? tool.r : 0), 0), this.facts.doubt);
   }
 
@@ -240,9 +255,13 @@ export class TurnEngine {
     const goal = to.move + to.frac;
     if (goal < this.at.move + this.at.frac - 1e-12) this.rewind(to.move);
     const t0 = now();
+    const { moves: m } = this.input;
     for (let n = 0; this.at.move < Math.min(to.move, this.count); n++) {
       const i = this.at.move;
+      this.gone = 0;
+      if (i >= this.known) this.air.begin(m.tool[i]!);
       this.move(i, 1);
+      if (i >= this.known) this.air.commit();
       this.at = { move: i + 1, frac: 0 };
       if (i + 1 > this.known) this.known = i + 1;
       if (this.solid.work - this.lastWork > this.saveWork) this.save();
@@ -254,7 +273,14 @@ export class TurnEngine {
     }
     if (this.known === this.count && this.job >= 0) {
       this.endJob();
-      Object.assign(this.facts, this.spots.result());
+      this.air.stop();
+      Object.assign(this.facts, this.spots.result(), { air: this.book.result() });
+      // 많이 깎는 곳에 적은 절입보다 얕게 적지 않는다
+      for (const x of this.facts.spots) {
+        let job = this.facts.jobs[0];
+        for (const j of this.facts.jobs) if (j.move <= x.move) job = j;
+        if (job && x.depth > job.depth) [job.depth, job.depthAt] = [x.depth, x.move];
+      }
     }
     return true;
   }
@@ -289,10 +315,12 @@ export class TurnEngine {
       while (this.job + 1 < jobs.length && jobs[this.job + 1]! <= i) this.job++;
     }
     const flags = m.flags[i]!;
-    if (flags & FLAG_MACHINE_EST && !(flags & FLAG_START_EST)) return;
     const rapid = m.kind[i] === MOVE_RAPID;
+    if (fresh && (rapid || this.skip[i] || flags & FLAG_MACHINE_EST)) this.air.stop();
+    if (flags & FLAG_MACHINE_EST && !(flags & FLAG_START_EST)) return;
     if (this.skip[i]) {
       if (fresh) this.spots.cut();
+      this.tail = [];
       return;
     }
     // 깎지 않은 이동(나사 등)에서 물러나는 급속은 그 살 속에서 나온다
@@ -300,6 +328,7 @@ export class TurnEngine {
     const t = this.ready.get(m.tool[i]!)!;
     if (rapid && fresh) {
       this.flush();
+      this.tail = [];
       this.spots.cut();
     }
     this.shift = t.tool.kind === 'turn' ? [-t.tz * t.tool.r, -t.tx * t.tool.r] : [0, 0];
@@ -384,6 +413,13 @@ export class TurnEngine {
         chip.from = Math.min(chip.from, bit.from);
         chip.to = Math.max(chip.to, bit.to);
       }
+      if (chip.from < this.parted || !(chip.area > 0)) this.held(i, fine);
+      else this.tail = [];
+      // 거의 없앤 것이 없으면(다시 지난 원호를 달리 나눈 처짐) 깎은 것이 아니다
+      const sec = speed > 0 ? (len / n / speed) * 60 : 0;
+      if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm) this.air.cut(len / n, sec);
+      else this.air.clear({ move: i, at: this.gone, len: len / n, sec, a: [az, ax, 0], b: [bz, bx, 0] });
+      this.gone += len / n;
       this.measure(i, chip, len / n, speed, size);
       if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
     }
@@ -557,6 +593,21 @@ export class TurnEngine {
     if (most > this.input.tol) this.hit(i, 'bar', most);
   }
 
+  /** 617차: 잔 토막들(turn-spots.ts add의 fine과 같은 꼴)을 길의 끝에 잇고, HOLD만큼 이어진 데의 가장 얕은 값을 그 자리의 절입으로 본다 */
+  private held(move: number, fine: readonly number[]): void {
+    const { tail, mm } = this;
+    for (let k = 0; k < fine.length; k += 3) {
+      const last = tail[tail.length - 1];
+      if (last && last.len < FINE * mm - 1e-9) [last.len, last.area] = [last.len + fine[k]!, last.area + fine[k + 1]!];
+      else tail.push({ len: fine[k]!, area: fine[k + 1]!, move });
+      let all = tail.reduce((n, x) => n + x.len, 0);
+      while (all - tail[0]!.len >= HOLD * mm - 1e-9) all -= tail.shift()!.len;
+      if (all < HOLD * mm - 1e-9) continue;
+      const depth = tail.reduce((n, x) => Math.min(n, x.area / x.len), Infinity);
+      if (depth > this.deep.depth) this.deep = { depth, move: tail[0]!.move };
+    }
+  }
+
   /** 걷어 낸 것을 창에 모은다 */
   private measure(i: number, chip: Chip, len: number, speed: number, size: number): void {
     if (chip.area > 0 && chip.from >= this.parted) return this.hit(i, 'late', chip.thick);
@@ -587,6 +638,7 @@ export class TurnEngine {
       const depth = w.area / len;
       job.volume += w.volume;
       if (depth > job.depth) [job.depth, job.depthAt] = [depth, w.move];
+      if (this.deep.depth > job.depth) [job.depth, job.depthAt] = [this.deep.depth, this.deep.move];
       if (Number.isFinite(w.min) && w.min > 0) {
         const min = (w.min * len) / w.len;
         const rate = w.volume / min;
@@ -612,6 +664,8 @@ export class TurnEngine {
       job.minutes = this.rows.reduce((n, r) => n + r.min, 0);
     }
     this.rows = [];
+    this.tail = [];
+    this.deep = { depth: 0, move: -1 };
     if (this.known === this.count) this.job = -1;
   }
 }

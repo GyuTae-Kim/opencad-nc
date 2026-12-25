@@ -85,6 +85,8 @@ const PIECES: Row[] = [
   ['src/app/turn-ui.ts', "h('li', {}, at(x.move), ' · ', ...this.spotSays(d, x))", 1, '둠 — 615차 작업 시트의 같은 목록 「줄 · 공구 …」(607차와 같은 꼴)'],
   ['src/app/edit-ui.ts', "document.createTextNode(' · '), h('span', {}, same", 1, '둠 — 615차 고치는 동안의 말 「달라진 줄 N개 · 예상 시간」(조각마다 통째 열쇠)'],
   ['src/app/restart-ui.ts', "h('span', { class: 'rapid' }, '점선은 더한 급속'), ' · '", 1, '둠 — 616차 그림 밑의 풀이 「점선 · 굵은 선 · 가는 선 · 옅은 선」(조각마다 통째 열쇠)'],
+  ['src/app/air-ui.ts', "list.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 617차 이송으로 허공을 지난 길 「공구 · 시간 · 방향 · 거리 · 자리」(605차 많이 깎는 곳과 같은 꼴 — 조각마다 통째 열쇠)'],
+  ['src/app/air-ui.ts', "h('li', {}, at(closest(l).move), ' · ', ...says(o, closest(l), l))", 1, '둠 — 617차 작업 시트의 같은 목록 「줄 · 공구 …」(607차와 같은 꼴)'],
   ['src/app/edit-ui.ts', "k ? ', ' : ''", 1, '둠 — 615차 적을 수 없는 글자가 든 줄들 「N번 줄 é, M번 줄 漢」(줄 이름은 통째 열쇠, 글자는 파일 글)'],
   ['src/app/fixture-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), ...x] : x))", 1, '둠 — 613차 고정구에 닿은 줄 「공구 덩이 · 고정구 · 깊이」(조각마다 통째 열쇠)'],
   // 607차: 작업 시트에 싣는 깎는 양
@@ -269,8 +271,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 613차: 조각 글 47 → 49 · 두 보간 사이 57 → 58(fixture-ui.ts 고정구에 닿은 줄 · 클램프의 칸 이름)
     // 615차: 조각 글 53 → 57(선반에서 많이 깎는 곳 둘 · 줄 고치기 둘)
     // 616차: 조각 글 57 → 58(다시 시작 상자의 그림 풀이)
+    // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([58, 60]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([60, 60]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

@@ -508,8 +508,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
   // 615차: 찾기 칸 끝의 고치기 단추(찾기 칸과 함께 한 번) 1 → 2 · 616차: 그 옆의 다시 시작 단추 2 → 3
   [`${A}doc-late.ts`]: 3,
-  // 616차: 다시 시작 상자 — 닫기 · 저장 · 좋은 줄 click과 신호의 abort(상자와 함께 사라짐)
-  [`${A}restart-ui.ts`]: 4,
+  // 616차: 다시 시작 상자 — 닫기 · 저장 · 좋은 줄 click과 신호의 abort(상자와 함께 사라짐). 617차: M 코드의 표시 change · 다시 짓기 click 4 → 6
+  [`${A}restart-ui.ts`]: 6,
+  // 617차: 허공을 지난 길의 줄 click(탭 몸통과 함께 사라짐)
+  [`${A}air-ui.ts`]: 1,
   // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
   // 607차: 「깎는 양 CSV로 저장」 click 5 → 6
   [`${A}load-ui.ts`]: 6,
@@ -637,9 +639,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (613차: 고정구 — 그 밖 fixture-ui.ts 일곱, 220 → 227)
     // 614차: 227 → 239(선반의 탭 여덟 · 닿은 줄 저장)
     // 615차: 239 → 259(줄 고치기 열일곱 · 고치기 단추 · 선반의 많이 깎는 곳 둘)
-    // 616차: 259 → 264(다시 시작 단추와 상자)
-    expect(adds).toBe(264);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(264);
+    // 616차: 259 → 264(다시 시작 단추와 상자) · 617차: 264 → 267(M 코드의 표시 둘 · 허공을 지난 줄)
+    expect(adds).toBe(267);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(267);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

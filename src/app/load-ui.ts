@@ -4,8 +4,10 @@
  * 잰 값과 같은 공구 안에서의 비만 적는다: 날 수 · 재질 · 기계의 힘이 파일에 없어 위험한지, 이송을 얼마로 할지는 말하지 않는다.
  * 612차: 여러 면에서 깎는 프로그램이면 그때까지 다른 면에서 깎아 낸 살을 빼고 잰 값이고, 합친 모양을 고르면 모든 면의 가공이 한 표에 있다.
  * 613차: 모든 면을 한 표로 볼 때는 줄마다 어느 면에서 깎은 것인지 나눠 적고, CSV에는 여러 면에서 깎는 프로그램이면 늘 면의 칸이 있다.
+ * 617차: 이송으로 허공을 지난 시간(air-ui.ts)은 바로 밑의 제 묶음과, 같은 작업 시트 · 같은 CSV에 있다.
  * 607차: 같은 표와 목록을 작업 시트(printLoad)와 CSV(loadTables)에도 — 수를 글로 바꾸는 것은 loadText 한 곳이라 셋이 같다.
  */
+import { airKnown, airTables, printAir, renderAir, type AirHost } from './air-ui';
 import { docLate } from './core';
 import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
@@ -45,7 +47,7 @@ export interface LoadHost {
   /** 공구 이름과, 파일 글이면 한 번 더 */
   name(tool: number): [string, string?];
   /** 그 줄과 이동으로(자리를 주면 3D에 표시) */
-  go(move: number, at?: LoadSpot): void;
+  go(move: number, at?: Pick<LoadSpot, 'move' | 'at'>): void;
 }
 
 /** 유효 숫자 셋이 되는 소수 자리 */
@@ -141,6 +143,24 @@ function spotSays(o: LoadHost, s: LoadSpot, more: number): Node[] {
   return says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]));
 }
 
+/** 617차: 허공의 시간을 적는 데 드는 것. 재지 않았으면 null */
+function airHost(o: LoadHost): AirHost | null {
+  const { air, tools } = o.load;
+  if (!airKnown(air)) return null;
+  const { u, feed } = loadText(o.d);
+  const part = (tool: number, down: boolean, kind: number): string => {
+    const t = tools.find((x) => x.tool === tool);
+    const k = (down ? t?.down : t?.side)?.kinds?.[kind];
+    return k ? (k.feed[0] === k.feed[1] ? `이송 ${feed(k.feed[0])} ${u}/min` : `이송 ${feed(k.feed[0])} ~ ${feed(k.feed[1])} ${u}/min`) : down ? '곧장 내려감' : '옆으로 깎음';
+  };
+  const notes = [
+    '칸 하나보다 얇게 남은 살은 보이지 않아, 그것을 깎는 길도 허공으로 적습니다. 해상도를 높이면 줄어듭니다.',
+    ...(o.guessed ? ['소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.'] : []),
+    ...(o.across === 'others' || o.across === 'alone' ? ['이 면에서 깎는 이동만 봤습니다.'] : []),
+  ];
+  return { d: o.d, air, part, notes, face: o.across === 'all' ? o.face : null, name: o.name, go: (move, at) => o.go(move, { move, at }) };
+}
+
 /** 이송을 아는 데가 있어 부피율을 셈했는지 */
 const isRated = (load: SimLoad): boolean => load.tools.some((t) => t.side?.usual || t.down?.usual);
 const spotCount = (load: SimLoad): number => load.spots.reduce((n, g) => n + g.length, 0);
@@ -169,6 +189,12 @@ function caveats(o: LoadHost): string[] {
     ...(load.coarse ? ['칸에 견주어 가는 공구는 지름 대신 칸 여덟 개만큼 나아가는 동안의 평균으로 쟀습니다.'] : []),
     ...(o.skipped && o.across !== 'alone' ? ['깎지 않은 이동이 없앴을 살까지 세어, 그 뒤의 값은 실제보다 클 수 있습니다.'] : []),
   ];
+}
+
+/** 617차: 「이송으로 허공을 지난 시간」 묶음의 마디들. 재지 않았거나 이송을 모르면 null */
+export function renderLoadAir(o: LoadHost): (Node | null)[] | null {
+  const air = airHost(o);
+  return air && renderAir(air);
 }
 
 /** 묶음의 마디들과, 재생 자리가 바뀔 때 부를 것 */
@@ -234,6 +260,7 @@ export function printLoad(o: LoadHost, lead: readonly Node[]): HTMLElement[] {
   if (!(load.volume > 0)) return [note('이 프로그램은 소재를 걷어 내지 않았습니다.'), ...lead.map((n) => note(n))];
   const rated = isRated(load);
   const more = load.spots.length - PRINTED;
+  const air = airHost(o);
   return [
     loadTable(o, at),
     ...(rated
@@ -249,13 +276,14 @@ export function printLoad(o: LoadHost, lead: readonly Node[]): HTMLElement[] {
     ...lead.map((n) => note(n)),
     note(rated ? RATE : NO_RATE),
     ...caveats(o).map((t) => note(t)),
+    ...(air ? printAir(air) : []),
   ].filter((x) => x !== null);
 }
 
 /** 607차: CSV 칸 — 수(값과 소수 자리), 줄(0부터), 파일 글, 앱 글 */
 export type LoadCell = readonly [value: number, places: number] | { line: number } | { file: string } | string;
 
-/** 607차: CSV의 두 표(공구와 가공, 뚜렷이 많이 깎는 곳 모두). 첫 줄은 칸 이름이고 수는 화면에 보이는 자리까지다 */
+/** 607차: CSV의 표(공구와 가공, 뚜렷이 많이 깎는 곳 모두, 617차: 허공의 시간 둘). 첫 줄은 칸 이름이고 수는 화면에 보이는 자리까지다 */
 export function loadTables(o: LoadHost): LoadCell[][][] {
   const { d, load } = o;
   const { u, big, size, places: whole } = loadText(d);
@@ -271,6 +299,7 @@ export function loadTables(o: LoadHost): LoadCell[][][] {
   const box = o.from;
   /** 여러 면에서 깎는 프로그램에만 있는 칸 */
   const face = (title: string | null, move = 0): LoadCell[] => (o.face ? [title ?? o.face(move)] : []);
+  const air = airHost(o);
   return [
     [
       ['번호', '이름', ...face('면'), '가공', `이송 최소(${u}/min)`, `이송 최대(${u}/min)`, '시작 줄', `부피(${big})`, `가장 깊은 절입(${u})`, '절입 줄', `보통 부피율(${big}/min)`, `가장 큰 부피율(${big}/min)`, '부피율 줄', '소재 상자'],
@@ -285,6 +314,7 @@ export function loadTables(o: LoadHost): LoadCell[][][] {
         }),
       ),
     ],
+    ...(air ? airTables(air, tool) : []),
   ];
 }
 

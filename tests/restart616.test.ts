@@ -11,8 +11,8 @@ import { makeRestart, moveMapped, sameAfter, type RestartResult } from '../src/r
 
 const enc = new TextEncoder();
 const read = (name: string, b: Uint8Array, o: object = {}): NcPayload => parseForView(name, b.slice(), o).nc!;
-const made = (nc: NcPayload, b: Uint8Array, line: number): RestartResult => {
-  const g = makeRestart(nc, b, line - 1);
+const made = (nc: NcPayload, b: Uint8Array, line: number, known: string[] = []): RestartResult => {
+  const g = makeRestart(nc, b, line - 1, new Set(known));
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;
@@ -141,9 +141,46 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
     const say = [8, 21, 33, 37, 38].map((l) => at('a.nc', ISO, l).join(' | '));
     expect(say).toEqual(['첫 이동보다 앞입니다. @8 | 권함 11', '반경 보정을 켠 동안입 @20 | 권함 19,27', '고정 사이클을 켠 동안 @32 | 권함 32,35', '이 줄 뒤에는 이동이  @37 | 권함 35', '부프로그램 안이거나 주 @38 | 권함 35']);
     const lines = (add: string): string => `G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z20.\n${add}\nG1 Z-1. F100.\nX5.\nM30\n`;
-    const why = ['M142', '#1=5', 'G10 L2 P1 Z1.', 'M98 P77', 'G68 X0 Y0 R9.', 'G0 A5.', '/M9', 'G93', 'M5'].map((x) => at('a.nc', lines(x), 9)[0]);
-    expect(why).toEqual(['뜻을 모르는 「M142 @7', '변수나 식, 조건이 있 @7', '원점이나 보정 값을 프 @7', '부프로그램 O77을(를 @7', '좌표를 돌리거나 옮기거 @7', '회전축을 쓰는 프로그램 @7', '건너뛰기 표시(/)가  @7', '이송을 이동마다의 시간 @7', '깎는 높이에 있는데 주 @7']);
+    const why = ['M198 P5', '#1=5', 'G10 L2 P1 Z1.', 'M98 P77', 'G68 X0 Y0 R9.', 'G0 A5.', '/M9', 'G93', 'M5'].map((x) => at('a.nc', lines(x), 9)[0]);
+    expect(why).toEqual(['「M198」은(는) 컨 @7', '변수나 식, 조건이 있 @7', '원점이나 보정 값을 프 @7', '부프로그램 O77을(를 @7', '좌표를 돌리거나 옮기거 @7', '회전축을 쓰는 프로그램 @7', '건너뛰기 표시(/)가  @7', '이송을 이동마다의 시간 @7', '깎는 높이에 있는데 주 @7']);
     expect(at('a.nc', '(T0101 OD)\nG21 G99 G97 S1000 M3\nT0101\nG0 X50 Z2\nG1 Z-20 F0.2\nG0 X60\nM30\n', 6)[0]).toBe('선반 프로그램은 짓지  @0');
+  });
+
+  it('617차: 뜻을 모르는 M 코드는 모아 묻고, 모두 표시했을 때만 짓는다. 무엇을 그렇게 보았는지 파일의 주석에 적는다', () => {
+    const text = 'G21 G90 G17\nT1 M6 M60\nG54\nS900 M3\nM31 (CONVEYOR)\nG0 X0 Y0 M83\nG43 H1 Z20.\n/M31\nM98 P9\nG1 Z-1. F100.\nX5.\nM30\nO9\nM33\nG0 Z20.\nM99\n';
+    const b = enc.encode(text);
+    const nc = read('a.nc', b);
+    const ask = (line: number, known: string[] = []): string[] => {
+      const r = made(nc, b, line, known);
+      return r.ok ? ['지음', ...r.made.took.map((x) => x.code)] : [...r.whys.map((x) => x.text.slice(0, 6)), ...r.asks.map((x) => `${x.code} ${x.line + 1}번 줄 ${x.count}번`)];
+    };
+    expect([ask(11), ask(11, ['M31', 'M60', 'M83']), ask(11, ['M31', 'M33', 'M60', 'M83']), ask(8, ['M31', 'M60'])]).toEqual([['M60 2번 줄 1번', 'M31 5번 줄 2번', 'M83 6번 줄 1번', 'M33 14번 줄 1번'], ['M33 14번 줄 1번'], ['지음', 'M60', 'M31', 'M83', 'M33'], ['M83 6번 줄 1번']]);
+    const r = made(nc, b, 11, ['M31', 'M33', 'M60', 'M83']);
+    if (!r.ok) throw new Error();
+    const file = new TextDecoder().decode(r.made.bytes);
+    expect([file.split('\n').slice(0, 3), r.made.head.some((x) => /M(?:31|33|60|83)/.test(x.text)), sameAfter(nc, read('a.nc', r.made.bytes), r.made)]).toEqual([['(RESTART FROM LINE 11)', '(M CODES MARKED BY USER AS NO STATE CHANGE, NOT REPEATED:)', '(M60 M31 M83 M33)'], false, null]);
+  });
+
+  it('617차: 컨트롤러의 코드와 탭 준비(M29)는 표시로 지날 수 없다. Heidenhain의 CYCL CALL M3은 주축을 켠 것이다', () => {
+    const one = (code: string, o: object, name = 'a.nc'): string => {
+      const b = enc.encode(`G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z20.\n${code}\nG1 Z-1. F100.\nX5.\nM30\n`);
+      const r = made(read(name, b, o), b, 9, [code.split(' ')[0]!]);
+      return r.ok ? '지음' : (r.whys[0]?.text.slice(0, 5) ?? '물음');
+    };
+    expect([one('M61 Q2', { dialect: 'linuxcnc' }), one('M61 Q2', { dialect: 'fanuc' }), one('M70', { dialect: 'linuxcnc' }), one('M96 P5', { dialect: 'haas' }), one('M29 S500', { dialect: 'fanuc' })]).toEqual(['「M61」', '지음', '「M70」', '「M96」', '지음']);
+    const tap = 'G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z20.\nM29 S500\nG84 Z-9. R3. F625.\nX5.\nG80\nG0 Z20.\nX9.\nM30\n';
+    const b = enc.encode(tap);
+    const nc = read('a.nc', b, { dialect: 'fanuc' });
+    const say = (r: RestartResult): string => (r.ok ? '지음' : (r.whys[0]?.text.slice(0, 9) ?? '물음'));
+    expect([8, 9, 12].map((l) => say(made(nc, b, l)))).toEqual(['고정 사이클을 켠', '고정 사이클을 켠', '지음']);
+    // 다른 번호로 정한 기계: 묻고, 표시했어도 탭 사이클까지는 시작하지 않는다
+    const own = enc.encode(tap.replace('M29', 'M135'));
+    const its = read('a.nc', own, { dialect: 'fanuc' });
+    expect([made(its, own, 12), made(its, own, 8, ['M135']), made(its, own, 12, ['M135'])].map(say)).toEqual(['물음', '고정 사이클을 켠', '지음']);
+    const hei = '0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S900 F100\n2 L Z+100 R0 FMAX\n3 L X+5 Y+5 R0 FMAX\n4 CYCL DEF 200 DRILLING ~\n  Q200=2 ~\n  Q201=-10 ~\n  Q206=150 ~\n  Q202=5 ~\n  Q210=0 ~\n  Q203=+0 ~\n  Q204=50 ~\n  Q211=0\n5 CYCL CALL M3\n6 M25\n7 L X+20 R0 FMAX M99\n8 L Z+100 R0 FMAX M30\n9 END PGM A MM\n';
+    const h = enc.encode(hei);
+    const got = made(read('a.h', h), h, 16, ['M25']);
+    expect(got.ok ? [got.made.head[1]!.text, got.made.took.map((x) => x.code)] : got.whys).toEqual(['L Z+100 R0 FMAX M3', ['M25']]);
   });
 
   it('증분 · 고속 가공 · 부프로그램 뒤 · 정면 가공의 상태를 되살린다', () => {

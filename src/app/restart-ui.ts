@@ -5,9 +5,12 @@
  * - 지으면 다시 읽어 고른 줄 뒤의 이동이 처음 파일과 같은지 견준다. 견주기가 끝나고 같을 때만 저장할 수 있다.
  * - 저장하기 전에 되살린 상태, 더한 줄과 까닭, 공구가 가는 길의 그림, 닿은 줄의 수를 보인다. 닿은 줄은 처음 파일의 앞줄까지 깎은 소재에서 이어서 센다:
  *   지은 파일만 깎으면 앞에서 깎은 살이 남아 있어 내려가는 길이 모두 닿은 것으로 나온다.
+ * - 617차: 앞줄에 기계 제작사가 정한 M 코드가 있으면 모아 묻는다. 사용자가 「위치와 상태를 바꾸지 않음」으로 모두 표시해야 짓고, 표시는 컨트롤러마다 이 브라우저에 기억한다(marks).
+ *   다른 기계에서는 같은 번호가 다른 일을 하므로, 지은 상자에도 무엇을 그렇게 보았는지 늘 보이고 거기서 표시를 끌 수 있다.
  */
 import './edit.css';
-import { moveMapped, sameAfter, makeRestart, type Restart, type RestartResult, type Why } from '../restart';
+import { moveMapped, sameAfter, makeRestart, type Foreign, type Restart, type RestartResult, type Why } from '../restart';
+import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, type NcDoc } from './doc';
@@ -17,7 +20,7 @@ import { fmtInt } from './format';
 import { uiText } from './i18n';
 import type { InfoPanel } from './panel-info';
 import { errorParts, type NcPayload } from './protocol';
-import { settingsOpenOptions, type NcSettings } from './settings';
+import { plain, saveValue, settingsOpenOptions, storedObject, type NcSettings } from './settings';
 import type { SimView } from './sim';
 import { mix, type Mixed } from './filetext';
 import { openModal } from './url-dialog';
@@ -32,6 +35,30 @@ interface RestartApp {
 /** 그림에 넣는 앞줄의 이동과 뒤 이동의 수 */
 const BEFORE = 40;
 const AFTER = 12;
+
+/** 617차: 위치와 상태를 바꾸지 않는다고 사용자가 표시한 M 코드 — 컨트롤러마다 { M31: true, … } */
+const KEY = 'opencad-nc.restart';
+type Marks = Record<string, Record<string, boolean>>;
+let cached: Marks | null = null;
+const readMarks = (): Marks => {
+  let v: Record<string, unknown> | null = null;
+  try {
+    v = storedObject(localStorage.getItem(KEY));
+  } catch {
+    /* 저장소를 못 쓰면 이번 창에서만 */
+  }
+  return Object.fromEntries(Object.entries(v ?? {}).flatMap(([k, x]) => (plain(x) ? [[k, Object.fromEntries(Object.keys(x).filter((c) => /^M\d{1,6}$/.test(c) && x[c] === true).map((c) => [c, true]))]] : [])));
+};
+/** Fanuc 꼴인지 가리지 못한 G-code는 Fanuc과 같은 표를 쓴다: 같은 기계의 파일이 파일마다 달리 가려질 수 있다 */
+const controlOf = (d: NcDoc): string => (d.nc!.kind === 'heidenhain' ? 'heidenhain' : d.nc!.dialect === 'iso' ? 'fanuc' : d.nc!.dialect);
+const marked = (d: NcDoc): ReadonlySet<string> => new Set(Object.keys((cached ??= readMarks())[controlOf(d)] ?? {}));
+function mark(d: NcDoc, code: string, on: boolean): void {
+  const was = (cached ??= readMarks());
+  const k = controlOf(d);
+  const { [code]: _, ...rest } = was[k] ?? {};
+  cached = { ...was, [k]: on ? { ...rest, [code]: true } : rest };
+  saveValue(KEY, cached, was, readMarks);
+}
 
 /** 문서의 바이트: 고친 글을 읽어 보이는 중이면 그 글 */
 async function bytesOf(d: NcDoc): Promise<Uint8Array> {
@@ -50,12 +77,12 @@ export async function startRestart(p: InfoPanel, d: NcDoc): Promise<void> {
 }
 
 type Spare = RestartResult['spare'];
-type Tried = { made: Restart; now: NcPayload; spare: Spare } | { whys: Why[]; spare: Spare };
+type Tried = { made: Restart; now: NcPayload; spare: Spare } | { whys: Why[]; asks: Foreign[]; spare: Spare };
 
 /** 한 줄에서 짓고, 다시 읽어 견준다. 그만두었으면 null */
 async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number, signal: AbortSignal): Promise<Tried | null> {
   const nc = d.nc!;
-  const steps = makeRestart(nc, bytes, line);
+  const steps = makeRestart(nc, bytes, line, marked(d));
   let s = steps.next();
   while (!s.done) {
     await new Promise((r) => setTimeout(r));
@@ -64,7 +91,7 @@ async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: numbe
   }
   const r = s.value;
   const { spare } = r;
-  if (!r.ok) return { whys: r.whys, spare };
+  if (!r.ok) return { whys: r.whys, asks: r.asks, spare };
   // 머리를 줄인 글로 방언을 다시 가리면 달라질 수 있어, 처음 파일을 읽은 대로 읽는다
   const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined };
   const client = new ParseWorkerClient();
@@ -73,7 +100,7 @@ async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: numbe
   if (signal.aborted || app.doc !== d) return null;
   const now = res.nc;
   const bad = now ? sameAfter(nc, now, r.made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
-  return now && !bad ? { made: r.made, now, spare } : { whys: [bad!], spare };
+  return now && !bad ? { made: r.made, now, spare } : { whys: [bad!], asks: [], spare };
 }
 
 function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void {
@@ -97,6 +124,47 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
   };
   no.addEventListener('click', leave);
   const at = (l: number): HTMLElement => mixSpan(lineAtLabel(d, l));
+  /** 이 줄로 다시 짓는다(표시를 바꾼 뒤) */
+  const redo = (): void => {
+    leave();
+    show(app, d, bytes, line);
+  };
+  /** M 코드 하나: 표시 상자, 처음 나온 줄과 그 줄의 글 */
+  const code = (x: Foreign, on: boolean, change: (on: boolean) => void): HTMLElement => {
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = on;
+    cb.addEventListener('change', () => {
+      mark(d, x.code, cb.checked);
+      change(cb.checked);
+    });
+    return h('li', {}, h('label', {}, cb, ' ', h('b', { translate: 'no' }, x.code), ' ', h('span', {}, '위치와 상태를 바꾸지 않음')), h('div', { class: 'rs-code' }, at(x.line), ' ', h('code', { translate: 'no' }, sourceLine(d.nc!.source, x.line).trim().slice(0, 120)), ...(x.count > 1 ? [' ', h('span', {}, `모두 ${fmtInt(x.count)}번`)] : [])));
+  };
+  /** 뜻을 모르는 M 코드를 묻는다. 모두 표시해야 다시 짓는다 */
+  const askCodes = (asks: Foreign[], also: boolean): HTMLElement[] => {
+    if (!asks.length) return [];
+    const go = h('button', { class: 'btn', type: 'button', disabled: true }, '표시한 것으로 다시 짓기');
+    go.addEventListener('click', redo);
+    const left = new Set(asks.map((x) => x.code));
+    return [
+      h('h3', { class: 'ce-head' }, '뜻을 모르는 M 코드'),
+      h('p', {}, '기계 제작사가 정한 코드라 앱은 뜻을 짐작하지 않습니다. 기계 설명서를 보고, 공구의 위치와 켜 둔 상태(주축 · 절삭유 · 보정 · 클램프 · 탭 준비)를 바꾸지 않는 것만 표시하십시오. 하나라도 바꾸면 그 줄보다 앞에서 시작해야 합니다.'),
+      h('ul', { class: 'rs-codes' }, ...asks.map((x) => code(x, false, (on) => {
+        if (on) left.delete(x.code);
+        else left.add(x.code);
+        go.disabled = left.size > 0;
+      }))),
+      h('p', {}, go, ' ', h('span', { class: 'ce-note' }, also ? '모두 표시해도 먼저 적은 까닭 때문에 이 줄에서는 짓지 못합니다. 가까운 좋은 줄은 더 찾을 수 있습니다.' : '모두 표시해야 이 줄에서 지을 수 있습니다.')),
+    ];
+  };
+  /** 표시해서 지난 M 코드 */
+  const tookCodes = (took: Foreign[]): HTMLElement[] =>
+    took.length
+      ? [
+          h('h3', { class: 'ce-head' }, '바꾸지 않는다고 표시한 M 코드'),
+          h('p', {}, '더한 줄에는 이 코드가 없습니다(파일의 주석에 적었습니다). 켜 두어야 하는 것(칩 컨베이어 · 에어)은 기계에서 먼저 켜십시오. 표시는 이 브라우저에 기억해 같은 컨트롤러의 다른 파일에도 씁니다. 다른 기계의 프로그램이면 끄고 다시 보십시오.'),
+          h('ul', { class: 'rs-codes' }, ...took.map((x) => code(x, true, redo))),
+        ]
+      : [];
   /** 그 줄로 가서 다시 짓는다 */
   const again = (l: number): HTMLButtonElement => {
     const b = h('button', { class: 'btn small', type: 'button', title: '이 줄부터 다시 짓기' }, at(l));
@@ -119,7 +187,7 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
         const t = await attempt(app, d, bytes, l, stop.signal).catch((e: unknown): Tried | null => {
           if (stop.signal.aborted) return null;
           console.error(e);
-          return { whys: [], spare };
+          return { whys: [], asks: [], spare };
         });
         if (!t) return;
         if (!('made' in t)) continue;
@@ -134,7 +202,7 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
     if (!r) return;
     const place = looking();
     if (!('made' in r)) {
-      body.replaceChildren(h('p', { class: 'ud-error' }, '이 줄에서 다시 시작하는 파일은 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...r.whys.map(why)), place);
+      body.replaceChildren(h('p', { class: 'ud-error' }, '이 줄에서 다시 시작하는 파일은 짓지 않았습니다.'), ...(r.whys.length ? [h('ul', { class: 'rs-why' }, ...r.whys.map(why))] : []), ...askCodes(r.asks, !!r.whys.length), place);
       // 화면 읽기 프로그램이 까닭을 읽게
       body.focus({ preventScroll: true });
       return suggest(place, r.spare);
@@ -144,7 +212,7 @@ function show(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number): void 
     const mid = made.notes.some((n) => n.line === line);
     const take = [...(made.notes.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...made.notes.map(why))] : []), ...(mid ? [place] : [])];
     const [same, touched, ...rest] = describe(d, made, now, at, touch);
-    body.replaceChildren(same!, touched!, ...take, ...rest, h('p', { class: 'ce-note' }, '기계의 지금 상태(원점, 보정 값, 기울인 평면, 바이스와 클램프)는 앱이 모릅니다. 저장한 파일은 그래픽 확인이나 공운전으로 다시 확인하고, 처음에는 이송을 낮춰 한 블록씩 돌리십시오.'));
+    body.replaceChildren(same!, touched!, ...take, ...tookCodes(made.took), ...rest, h('p', { class: 'ce-note' }, '기계의 지금 상태(원점, 보정 값, 기울인 평면, 바이스와 클램프)는 앱이 모릅니다. 저장한 파일은 그래픽 확인이나 공운전으로 다시 확인하고, 처음에는 이송을 낮춰 한 블록씩 돌리십시오.'));
     save.disabled = false;
     save.focus({ preventScroll: true });
     save.addEventListener('click', () => {

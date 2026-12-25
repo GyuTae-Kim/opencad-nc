@@ -93,6 +93,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
 });
 afterEach(() => {
+  localStorage.clear();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -137,9 +138,31 @@ describe('고른 줄부터 다시 시작하는 상자', () => {
     const el = await start(tab(text, 'a.h'), 7);
     expect([...el.querySelectorAll('.rs-near button')].map((b) => b.textContent)).toEqual(['5번 줄', '11번 줄']);
     press('닫기');
-    const bad = await start(tab(TEXT.replace('T1 M6', 'M142\r\nT1 M6')), 13, '.rs-why');
+    const bad = await start(tab(TEXT.replace('T1 M6', 'M198 P7\r\nT1 M6')), 13, '.rs-why');
     await vi.waitFor(() => expect(bad.querySelector('.rs-near')?.textContent ?? '없음').not.toContain('지어 보는'));
     expect([bad.querySelectorAll('.rs-near button').length, left(bad)]).toEqual([0, []]);
+  });
+
+  it('617차: 뜻을 모르는 M 코드를 묻는다. 모두 표시하면 짓고, 표시는 기억해 상자에 보이며 끄면 다시 묻는다', async () => {
+    const text = TEXT.replace('S3000 M3', 'S3000 M3\r\nM31 (CHIP CONVEYOR)\r\nM83');
+    const el = await start(tab(text), 14, '.rs-codes');
+    const ticks = (): HTMLInputElement[] => [...box()!.querySelectorAll<HTMLInputElement>('.rs-codes input')];
+    const go = (): HTMLButtonElement | undefined => [...box()!.querySelectorAll('button')].find((b) => b.textContent === '표시한 것으로 다시 짓기');
+    const tick = (k: number, on: boolean): void => {
+      ticks()[k]!.checked = on;
+      ticks()[k]!.dispatchEvent(new Event('change'));
+    };
+    expect([[...el.querySelectorAll('.rs-codes li')].map((x) => x.textContent!.trim()), go()!.disabled, left(el)]).toEqual([['M31 위치와 상태를 바꾸지 않음8번 줄 M31 (CHIP CONVEYOR)', 'M83 위치와 상태를 바꾸지 않음9번 줄 M83'], true, []]);
+    tick(0, true);
+    expect(go()!.disabled).toBe(true);
+    tick(1, true);
+    go()!.click();
+    await vi.waitFor(() => expect(box()?.querySelector('.rs-rows')).toBeTruthy());
+    expect([JSON.parse(localStorage.getItem('opencad-nc.restart')!), ticks().map((x) => x.checked), left(box()!)]).toEqual([{ fanuc: { M31: true, M83: true } }, [true, true], []]);
+    tick(1, false);
+    await vi.waitFor(() => expect(go()).toBeTruthy());
+    expect([[...box()!.querySelectorAll('.rs-codes b')].map((x) => x.textContent), JSON.parse(localStorage.getItem('opencad-nc.restart')!)]).toEqual([['M83'], { fanuc: { M31: true } }]);
+    press('닫기');
   });
 
   it('줄을 고르지 않았으면 고르라고 하고, 선반과 이은 작업에서는 단추가 없다. 읽는 사이 닫으면 그 뒤의 답은 버린다', async () => {

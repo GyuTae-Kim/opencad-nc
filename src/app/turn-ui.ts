@@ -25,6 +25,7 @@ import { TOOLS_KEY, readJson } from './faces';
 import { fileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText } from './i18n';
+import { AIR, airKnown, airTables, printAir, renderAir, type AirHost } from './air-ui';
 import type { LoadCell } from './load-ui';
 import { SPOT } from '../sim/kinds';
 import { plain, saveValue } from './settings';
@@ -345,6 +346,8 @@ export class TurnDesk {
     if (on && facts) {
       this.lists(body, d, facts, kit);
       body.append(kit.group('한꺼번에 깎는 양', ...this.volumes(d, facts)));
+      const air = this.airHost(d, facts);
+      if (air) body.append(kit.group(AIR, ...renderAir(air)));
     }
     body.append(this.stockGroup(d, kit, redo), this.toolGroup(d, kit, redo));
   }
@@ -459,6 +462,17 @@ export class TurnDesk {
     ];
   }
 
+  /** 617차: 허공의 시간을 적는 데 드는 것 */
+  private airHost(d: NcDoc, { air, skips }: TurnFacts): AirHost | null {
+    if (!airKnown(air)) return null;
+    const notes = [
+      ...(this.own ? [] : ['소재의 크기를 어림했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
+      '소재까지의 거리는 노즈에서 잰 것이고, 공구의 몸은 보지 않습니다.',
+      ...(Object.keys(skips).length ? ['나사, 도는 공구, 치수를 모르는 공구의 이동은 보지 않았습니다.'] : []),
+    ];
+    return { d, air, notes, face: null, name: (n) => this.label(d, n), go: (move) => this.host.select(d.nc!.moves.line[move]!, [move]) };
+  }
+
   /** 615차: 많이 깎는 곳 → 줄마다 하나(가장 큰 것), 이동의 차례로 */
   private spots(d: NcDoc, facts: TurnFacts): TurnSpot[] {
     const by = new Map<string, TurnSpot>();
@@ -517,7 +531,7 @@ export class TurnDesk {
 
   private about(): string[] {
     return [
-      '절입은 나아가는 쪽에 수직으로 물린 두께입니다. 바깥지름을 깎으면 반지름으로, 앞면을 깎으면 Z로, 홈이면 날의 폭으로 나옵니다. 1 mm(0.04 inch)나 노즈의 지름만큼 나아가는 동안의 평균입니다.',
+      '절입은 나아가는 쪽에 수직으로 물린 두께입니다. 바깥지름을 깎으면 반지름으로, 앞면을 깎으면 Z로, 홈이면 날의 폭으로 나옵니다. 0.5 mm(0.02 inch) 넘게 이어진 데 가운데 가장 깊은 값이고, 그보다 짧은 데는 더 깊을 수 있습니다.',
       '부피율은 걷어 낸 부피를 적힌 이송과 회전수로 걸리는 시간으로 나눈 값이고, 보통 값은 그 가공이 깎는 시간의 가운뎃값입니다. 공구나 사이클이 바뀌면 다른 가공으로 적습니다.',
       ...(this.own ? [] : ['소재의 크기를 프로그램에서 어림했습니다. 처음 깎는 층의 값은 소재의 크기에 달려 있습니다.']),
     ];
@@ -535,6 +549,7 @@ export class TurnDesk {
       return named === undefined ? [{ file: text }, { file: d.nc!.tools.find((x) => x.number === n)?.name ?? '' }] : ['', { file: named }];
     };
     const xy = (v: number): LoadCell => [v, t.u === 'in' ? 4 : 3];
+    const air = this.airHost(d, facts);
     return [
       [
         ['번호', '이름', '사이클', '시작 줄', `부피(${t.big})`, `가장 깊은 절입(${t.u})`, '절입 줄', `보통 부피율(${t.big}/min)`, `가장 큰 부피율(${t.big}/min)`, '부피율 줄', '깎은 시간(초)'],
@@ -544,6 +559,7 @@ export class TurnDesk {
         ['번호', '이름', '줄', '보통의 몇 배(절입 × 이송)', `절입(${t.u})`, `보통 절입(${t.u})`, `한 바퀴에(${t.u})`, `보통 한 바퀴에(${t.u})`, 'X', 'Z', '절입이 더 깊은 데가 있음'],
         ...this.spots(d, facts).map((s): LoadCell[] => [...tool(s.tool), at(s.move), [s.times, 1], three(s.depth), three(s.usual), s.feed > 0 ? three(s.feed) : '', s.usualFeed > 0 ? three(s.usualFeed) : '', xy(2 * s.at[1]), xy(s.at[0]), s.least ? '적어도' : '']),
       ],
+      ...(air ? airTables(air, tool) : []),
     ];
   }
 
@@ -681,8 +697,9 @@ export class TurnDesk {
       ...(top.some((x) => x.least) ? [note(LEAST)] : []),
       note(HEAVY()),
     ];
+    const air = this.airHost(d, facts);
     return [
-      ...(facts.volume > 0 ? [this.jobTable(d, facts, at, null), note(this.total(d, facts)), ...heavy] : [note('이 프로그램은 소재를 걷어 내지 않았습니다.')]),
+      ...(facts.volume > 0 ? [this.jobTable(d, facts, at, null), note(this.total(d, facts)), ...heavy, ...(air ? printAir(air) : [])] : [note('이 프로그램은 소재를 걷어 내지 않았습니다.')]),
       h('p', { class: 'sheet-note' }, h('span', {}, `깎은 소재: 바깥지름 ${fmtNum(2 * s.outer)}, 안지름 ${fmtNum(2 * s.inner)}, Z ${fmtNum(s.back)} ~ ${fmtNum(s.front)} ${u}`), ' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'),
       ...(own.length
         ? [

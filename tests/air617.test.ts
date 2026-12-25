@@ -1,0 +1,128 @@
+/**
+ * 617차: 이송으로 허공을 지난 시간(src/sim/air.ts · air-mill.ts · turn-air.ts) — 길이는 프로그램에서 손으로 셈했다.
+ * 여섯 배 고운 격자에서 한 걸음씩 깎아 본 것과 견준 무작위 프로그램은 README 617차 문단에 있다.
+ */
+import { describe, expect, it } from 'vitest';
+import { parseForView } from '../src/app/payload';
+import type { NcPayload } from '../src/app/protocol';
+import type { SimAir } from '../src/sim/air';
+import { SimEngine, type SimMoves } from '../src/sim/engine';
+import { HeightGrid, gridFor } from '../src/sim/grid';
+import { CutLoad, cutSpeeds, cutStages, type LoadInput } from '../src/sim/load';
+import { prepareTool, type SimTool } from '../src/sim/tool';
+import { TurnEngine, type TurnJob, type TurnTool } from '../src/sim/turn';
+import { turnFeeds, turnJobs } from '../src/sim/turn-setup';
+import { sourceLine } from '../src/text';
+import { wholeMesh } from '../src/sim/whole';
+
+const read = (text: string, o: object = { dialect: 'fanuc' }): NcPayload => parseForView('a.nc', new TextEncoder().encode(text), o).nc!;
+const movesOf = ({ moves: m, arcs }: NcPayload): SimMoves => ({ count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep });
+const loadInput = (nc: NcPayload): LoadInput => ({ speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline), marks: Float64Array.of(0, nc.moves.count), stages: cutStages(nc.moves, nc.breaks?.at), mm: nc.units === 'inch' ? 1 / 25.4 : 1 });
+const tool = (kind: SimTool['kind'], diameter: number): SimTool => ({ kind, diameter, corner: 0, angle: 118 });
+const FLAT = { 1: tool('flat', 10) };
+const HEAD = 'G21 G90 G17\nT1 M6\nG54\nS3000 M3\n';
+
+/** 소재 100 × 60 × 20, 칸 1. halts = 재생하듯 이동마다 이만큼씩 나눠 가고 한 번 되감는다 */
+function mill(text: string, tools: Record<number, SimTool> = FLAT, halts = 0, scale = 1): { nc: NcPayload; air: SimAir } {
+  const nc = read(text);
+  const T = new Map(Object.entries(tools).map(([n, t]) => [Number(n), prepareTool(t)]));
+  const of = (n: number) => T.get(n)!;
+  const grid = new HeightGrid(gridFor({ min: [0, 0, -20 * scale], max: [100 * scale, 60 * scale, 0] }, 100));
+  const e = new SimEngine(movesOf(nc), grid, of, { rapidTol: 0.01 * scale });
+  e.load = new CutLoad(movesOf(nc), grid, of, loadInput(nc));
+  for (let i = 0; halts && i < nc.moves.count; i++) {
+    for (let f = halts; f < 1; f += halts) e.advance({ move: i, frac: f });
+    if (i === nc.moves.count >> 1) e.advance({ move: 1, frac: 0 });
+  }
+  e.advance({ move: nc.moves.count, frac: 0 });
+  return { nc, air: e.load.result().air! };
+}
+/** 허공의 길마다 「줄 길이 거리 방향」. 길이는 칸 하나, 거리는 마지막 자리에서 어림한다 */
+const spans = ({ nc, air }: { nc: NcPayload; air: SimAir }): string[] =>
+  air.spans
+    .flat()
+    .sort((a, b) => a.move - b.move || a.along - b.along)
+    .map((s) => `${nc.moves.line[s.move]! + 1}번 ${Math.round(s.len)} ${s.gap === null ? '멂' : Math.round(s.gap * 2) / 2} ${['옆', '아래', '위'][s.way]}${s.again ? ' 다시' : ''}`);
+
+describe('밀링에서 이송으로 허공을 지난 길', () => {
+  it('시간이 새는 자리마다 줄 · 길이 · 거리가 손셈과 같다. 닿기 앞과 나온 뒤의 5 mm는 뺀다', () => {
+    const bad: string[] = [];
+    for (const [name, body, want, tools] of [
+      ['높은 데서부터 이송으로 내려감', 'G0 X50. Y30.\nZ50.\nG1 Z-2. F100.\nX70. F500.\nG0 Z50.', ['7번 45 5 아래']],
+      ['드릴의 R이 20 위', 'G0 X20. Y20. Z50.\nG98 G81 Z-10. R20. F100.\nX60.\nG80\nG0 Z50.', ['6번 15 5 아래', '7번 15 5 아래'], { 1: tool('drill', 8) }],
+      ['이송으로 안전 높이까지(원호로 들어온 뒤)', 'G0 X20. Y30. Z2.\nG1 Z-2. F100.\nG3 X20. Y30. I6. J0.\nG1 Z50. F1000.\nG0 X0.', ['8번 47 3 위']],
+      ['보링 G85가 이송으로 나온 구멍 밖', 'G0 X20. Y20. Z50.\nG98 G85 Z-10. R15. F100.\nG80\nG0 Z50.', ['6번 10 5 아래', '6번 10 5.5 위'], { 1: tool('drill', 8) }],
+      ['소재보다 3 위를 지나는 층', 'G0 X-10. Y30. Z50.\nZ3.\nG1 X110. F500.\nG0 Z50.', ['7번 120 3 옆']],
+      ['옮기기까지 모두 G1', 'G1 X10. Y10. Z50. F5000.\nX90. Y50.\nX10. Y10.\nG0 Z5.\nG1 Z-1. F100.\nG0 Z50.', ['6번 179 멂 옆']],
+      ['앞 공구가 비운 데를 지남', 'G0 X-10. Y30. Z50.\nZ-5.\nG1 X100. F500.\nG0 Z50.\nT2 M6\nG0 X-10. Y30.\nZ-5.\nG1 X100. F300.\nG0 Z50.', ['12번 110 0 옆'], { 1: tool('flat', 20), 2: tool('flat', 6) }],
+      ['홈을 그대로 되돌아옴', 'G0 X-7. Y30. Z50.\nZ-2.\nG1 X80. F500.\nX-7.\nG0 Z50.', ['8번 82 0 옆 다시']],
+      ['짧은 접근뿐', 'G0 X20. Y20. Z2.\nG1 Z-2. F100.\nX80. F500.\nG1 Z2.\nG0 Z50.', []],
+    ] as [string, string, string[], Record<number, SimTool>?][]) {
+      const got = spans(mill(HEAD + body, tools));
+      if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: ${got.join(' / ')}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('칸보다 얇은 다듬기는 허공이라 하지 않고 모른다고 센다. 칸보다 얕게 내려간 바닥은 깎은 것이다', () => {
+    const twice = (y: string, z: string): string => `${HEAD}G0 X-7. Y30. Z50.\nZ-5.\nG1 X107. F600.\nG0 Z50.\nX-7. Y${y}\nZ${z}\nG1 X107. F600.\nG0 Z50.`;
+    const [wall, floor, again] = [mill(twice('30.02', '-5.')), mill(twice('30.', '-5.01')), mill(twice('30.', '-5.'))];
+    expect([spans(wall), spans(floor), spans(again)]).toEqual([[], [], ['11번 114 0 옆 다시']]);
+    const [w, f] = [wall.air.tools[0]!, floor.air.tools[0]!];
+    expect([w.touch > 9, wall.nc.moves.line[w.touchAt]! + 1, f.touch]).toEqual([true, 11, 0]);
+  });
+
+  it('시간의 합이 맞고, 되풀이되는 길은 한 묶음이며, 재생하며 나눠 가거나 되감아도 답이 같다', () => {
+    const body = `${HEAD}G0 X10. Y10. Z30.\n${[10, 30, 50, 70].map((x) => `G0 X${x}. Y10.\nZ30.\nG1 Z-3. F120.\nX${x + 8}. F600.\nG1 Z30. F3000.`).join('\n')}\nG0 Z50.`;
+    const [a, b] = [mill(body), mill(body, FLAT, 0.3)];
+    const [t] = a.air.tools;
+    // 하나에 33 내려감(16.5초) · 8 깎음(0.8초) · 33 올라감(0.66초). 허공은 25 내려감과 28 올라감
+    expect([t!.feed, t!.air, t!.short].map((v) => Math.round(v * 100) / 100)).toEqual([71.84, 52.24, 10.4]);
+    expect(a.air.spans.map((l) => [l.length, l[0]!.way])).toEqual([[4, 1], [4, 2]]);
+    expect(spans(b)).toEqual(spans(a));
+    expect(b.air.tools[0]!.air).toBeCloseTo(t!.air, 6);
+  });
+
+  it('inch 프로그램이면 5 mm도 0.2 inch로 본다', () => {
+    const { air } = mill(`${HEAD.replace('G21', 'G20')}G0 X2. Y1. Z2.\nG1 Z-.1 F10.\nX3. F20.\nG0 Z2.`, { 1: tool('flat', 0.5) }, 0, 1 / 25.4);
+    expect(air.spans.flat().map((s) => [s.len.toFixed(2), s.gap!.toFixed(2)])).toEqual([['1.80', '0.20']]);
+  });
+
+  it('다른 면이 비운 데를 지나는 것도 허공이다', () => {
+    // 위에서 폭 16(Y12 ~ 28)의 홈을 내고, 옆(Y0)에서 온 폭을 뚫는다: 빈 16 가운데 앞뒤 5를 뺀 6
+    const nc = read('G21 G17 G90 G94 G54\nG68.2 X0 Y0 Z0 I0 J0 K0\nG53.1\nT1 M6\nS5000 M3\nG0 X-12 Y20 Z50\nZ-15\nG1 X72 F1000\nG0 Z100\nG69\nG0 A0 B0 C0\nG68.2 X0 Y0 Z0 I0 J90 K0\nG53.1\nT2 M6\nS5000 M3\nG0 X30 Y-8 Z50\nZ2\nG1 Z-40 F1000\nG0 Z100\nG69\nM30');
+    const it = wholeMesh({ moves: movesOf(nc), faces: nc.faces!, ids: [...new Set(nc.faces!.face)].filter((k) => k >= 0), box: { min: [0, 0, -30], max: [60, 40, 0] }, cell: 1, tools: [{ number: 1, tool: tool('flat', 16) }, { number: 2, tool: tool('flat', 6) }], defaultTool: tool('flat', 6), load: loadInput(nc), quiet: true } as never);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    const of2 = r.value.load!.air!.spans.flat().filter((s) => s.tool === 2);
+    expect(of2.map((s) => [Math.round(s.len), s.gap, s.from.map(Math.round)])).toEqual([[6, 0, [30, 17, -8]]]);
+  });
+});
+
+describe('선반', () => {
+  const NOSE: TurnTool = { kind: 'turn', tip: 4, r: 0.8, size: 0, angle: 118, bar: 0 };
+  const lathe = (body: string, tools: Record<number, TurnTool> = { 1: NOSE }): { nc: NcPayload; air: SimAir; jobs: TurnJob[] } => {
+    const nc = read(`G21 G99 G97 S1000 M3\n${body}\nM30`, { lathe: true });
+    const jobs = turnJobs(nc, (i) => sourceLine(nc.source, i)).at;
+    const e = new TurnEngine({ moves: movesOf(nc), speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline), feed: turnFeeds(nc.moves), guess: false, jobs, threads: new Int32Array(), tools: Object.entries(tools).map(([n, t]) => ({ number: Number(n), tool: t })), stock: { outer: 25, inner: 0, back: -100, front: 0 }, comp: null, tol: 0.01 }, false);
+    e.advance({ move: nc.moves.count, frac: 0 });
+    return { nc, air: e.facts.air!, jobs: e.facts.jobs };
+  };
+
+  it('멀리서 다가감 · 띄워서 되돌아옴 · 한 번 더 지남 · 드릴을 높은 데서. 0.01을 다듬는 것은 깎은 것이다', () => {
+    const got = (body: string, tools?: Record<number, TurnTool>): string[] => spans(lathe(body, tools));
+    expect([
+      got('T0101\nG0 X46 Z30\nG1 Z-20 F0.2\nG0 X60'),
+      got('T0101\nG0 X46 Z2\nG1 Z-40 F0.2\nX47\nZ2\nG0 X60'),
+      got('T0101\nG0 X46 Z2\nG1 Z-40 F0.2\nG0 X50\nZ2\nX46\nG1 Z-40\nG0 X60'),
+      got('T0303\nG0 X0 Z40\nG1 Z-20 F0.1\nG0 Z5', { 3: { ...NOSE, kind: 'drill', r: 0, size: 20, tip: 7 } }),
+      got('T0101\nG0 X46 Z2\nG1 Z-40 F0.2\nG0 X50\nZ2\nX45.98\nG1 Z-40\nG0 X60'),
+    ]).toEqual([['4번 25 5.5 옆'], ['6번 38 0.5 옆'], ['8번 42 0 옆'], ['4번 35 5 옆'], []]);
+  });
+
+  it('가공마다의 표에 적는 가장 깊은 절입은 평균이 아니라 0.5 mm 넘게 이어진 데의 것이다', () => {
+    // 앞 공구가 Z-20에서 멈춘 턱 5(반지름)를 다음 공구가 1.2 mm만 지난다. 노즈의 지름(1.6 mm) 동안의 평균이면 4쯤이다
+    const { jobs } = lathe('T0101\nG0 X40 Z2\nG1 Z-20 F0.2\nG0 X60 Z50\nT0202\nG0 X39.6 Z2\nG1 Z-21.2 F0.1\nG0 X60', { 1: { ...NOSE, r: 0 }, 2: { ...NOSE, r: 0.8 } });
+    expect(jobs.map((j) => Math.round(j.depth * 10) / 10)).toEqual([5, 5.2]);
+  });
+});
