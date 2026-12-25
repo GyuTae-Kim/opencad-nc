@@ -3,12 +3,13 @@
  */
 import type { ReachSetup } from '../reach';
 import { readBook, type Book } from './book-ui';
-import { COORD_RANGE } from './panel-info';
 import { plain, saveValue, type Xyz } from './settings';
 
 const KEY = 'opencad-nc.machines';
+/** 받는 값의 크기(정보 탭의 좌표 칸과 같은 범위). 정보 탭의 조각을 부르지 않는다: 그 조각을 받지 못해도 깎기는 켜져야 한다 */
+const FAR = 1e5;
 export const none = (): Xyz => [null, null, null];
-const xyz = (v: unknown): Xyz => (Array.isArray(v) ? ([0, 1, 2].map((k) => (typeof v[k] === 'number' && Math.abs(v[k]) <= COORD_RANGE[1] ? v[k] : null)) as Xyz) : none());
+const xyz = (v: unknown): Xyz => (Array.isArray(v) ? ([0, 1, 2].map((k) => (typeof v[k] === 'number' && Math.abs(v[k]) <= FAR ? v[k] : null)) as Xyz) : none());
 const table = (v: unknown): Record<string, Xyz> => (plain(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (k.length <= 64 ? [[k, xyz(x)]] : []))) : {});
 /** 저장한 것이나 받은 파일 → 쓸 수 있는 것만 */
 export const machine = (v: unknown): ReachSetup => {

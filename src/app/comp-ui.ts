@@ -12,7 +12,6 @@ import { h, mixSpan } from './dom';
 import { TOOLS_KEY, readJson, toolName } from './faces';
 import { fmtNum } from './format';
 import { machineRadius } from './machine';
-import { group } from './panel-info';
 import type { NcPayload } from './protocol';
 
 export interface Comp {
@@ -117,8 +116,11 @@ export function compGroup(d: NcDoc, c: Comp, pick: (as: CompAs | undefined) => v
   as.value = d.compAs ?? '';
   as.addEventListener('change', () => pick((as.value || undefined) as CompAs | undefined));
   const u = unitLabel(d.scene.units);
-  return group(
-    '반경 보정(G41 · G42 · RL · RR)',
+  // 정보 탭의 조각(panel-info)을 부르지 않는다: 그 조각을 받지 못해도 깎기는 켜져야 한다(211차)
+  return h(
+    'section',
+    { class: 'prop-group' },
+    h('h3', {}, '반경 보정(G41 · G42 · RL · RR)'),
     ...(compLost(c) ? [h('p', { class: 'sim-block' }, COMP_ASK)] : []),
     ...docLate().moreList(d, 'comp', h('ul', { class: 'warn-list' }), list.length, 8, item),
     ...(asks
