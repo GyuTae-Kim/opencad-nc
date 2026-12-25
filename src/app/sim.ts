@@ -923,6 +923,8 @@ export class SimView {
     const tools = [...used].map((n) => ({ number: n, tool: this.toolOf(n) }));
     const target = this.targetOf(d);
     this.sent = target;
+    // 이송과 칸의 경계는 이 셈에만 쓰는 새 배열이라 옮긴다(이동 배열은 문서가 계속 써서 복제)
+    const load = d.nc ? { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline), marks: graphMarks(d.nc.timeline) } : null;
     this.post({
       type: 'init',
       gen: this.gen,
@@ -936,8 +938,8 @@ export class SimView {
       rapidTol: (d.nc?.units ?? this.panel?.units) === 'inch' ? 0.0005 : 0.01,
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
-      ...(d.nc ? { load: { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline), marks: graphMarks(d.nc.timeline) } } : {}),
-    });
+      ...(load ? { load } : {}),
+    }, load ? [load.speed.buffer, load.marks.buffer] : []);
     this.updateStatus();
   }
 
@@ -993,9 +995,9 @@ export class SimView {
     if (this.error && !(el?.isConnected && !el.closest('[hidden]'))) toast([mixSpan(rawParts(this.error), undefined, true)], 'error', undefined, undefined, true);
   }
 
-  private post(msg: SimRequest): void {
+  private post(msg: SimRequest, transfer: Transferable[] = []): void {
     try {
-      this.worker?.postMessage(msg);
+      this.worker?.postMessage(msg, transfer);
     } catch (e) {
       this.fail(e instanceof Error ? e.message : String(e));
     }
