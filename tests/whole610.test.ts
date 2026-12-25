@@ -2,6 +2,7 @@
  * 610차: 여러 면에서 깎은 모양을 한 덩어리로(src/sim/whole.ts · src/app/whole.ts).
  *
  * 소재는 40 × 40 × 40 정육면체(X · Y −20 ~ 20, Z −40 ~ 0)이고 칸은 1이다. 높이 지도의 벽은 한 칸 안에서 비스듬하므로, 홈의 벽을 칸의 가운데(±4.5)에 두어 부피가 손셈과 꼭 같게 한다.
+ * 612차: 이음매(stitch.ts)가 늘 닫히는지와, 그때까지 모든 면에서 깎인 소재로 잰 깎는 양(load.ts)도 여기서 본다.
  * 부피의 답은 깎은 네모의 곱셈이고, 안팎의 답은 홈과 구멍의 식이다(앱의 높이 지도를 답으로 쓰지 않는다). 무작위 견줌은 README 개발 610차 문단에 적었다(저장소 밖).
  */
 import { describe, expect, it } from 'vitest';
@@ -10,9 +11,11 @@ import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import { faceBack, faceMoves, faceRows, firstCut } from '../src/sim/face';
 import { gridFor } from '../src/sim/grid';
+import { cutSpeeds, cutStages, type LoadInput, type SimLoad } from '../src/sim/load';
 import type { SimUpdate } from '../src/sim/protocol';
 import { SimRunner } from '../src/sim/runner';
 import type { SimBox } from '../src/sim/setup';
+import { stitch, type SeamPart } from '../src/sim/stitch';
 import type { SimTool } from '../src/sim/tool';
 import { wholeMesh, type WholeResult } from '../src/sim/whole';
 
@@ -31,9 +34,9 @@ const TOOLS = [9, 16, 7].map((diameter, k) => ({ number: k + 1, tool: { kind: 'f
 const NONE: SimTool = { kind: 'flat', diameter: 1, corner: 0, angle: 118 };
 const movesOf = ({ moves: m, arcs }: NcPayload) => ({ count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep });
 
-function joined(nc: NcPayload, cell = 1, tools = TOOLS): WholeResult {
+function joined(nc: NcPayload, cell = 1, tools = TOOLS, load?: LoadInput): WholeResult {
   const plan = wholePlan(nc, faceRows(nc.moves, nc.faces!).rows)!;
-  const it = wholeMesh({ moves: movesOf(nc), faces: nc.faces!, ids: plan.rows.map((r) => r.id), box: BOX, cell, tools, defaultTool: NONE });
+  const it = wholeMesh({ ...(load ? { load } : {}), moves: movesOf(nc), faces: nc.faces!, ids: plan.rows.map((r) => r.id), box: BOX, cell, tools, defaultTool: NONE });
   for (;;) {
     const r = it.next();
     if (r.done) return r.value;
@@ -186,6 +189,120 @@ describe('그때까지 모든 면에서 깎인 소재에 닿는가', () => {
     expect(events(body, true)).toEqual([[30, 38], [30], [30], [30, 38]].map((l, k) => (k === 2 ? expect.any(Array) : l)));
     // 다른 면을 넘기지 않으면 앞서 판 홈에도 살이 남은 것으로 본다
     expect(events(body, false)[0]).toEqual([30, 6, 38]);
+  });
+});
+
+/** 612차: 한 점이 세 겉면에서 저마다 조금 다르게 셈해지면 그 둘레에 실틈이 남는다. 모서리는 32비트 그대로 견준다 */
+describe('이음매를 맞춘 그물은 늘 닫혀 있다', () => {
+  const Q = 2 ** -18;
+  /** 한 변 2인 정육면체의 여섯 겉면을 두 조각으로. near = 귀 (1, 1, 1)을 겉면마다 이만큼(격자로) 다르게, cut = 모서리에 마디를 하나 더 둔 겉면 */
+  const cube = (near: number[][], cut: boolean): SeamPart[] => {
+    const parts = [0, 1].map(() => ({ p: [] as number[], n: 0 }));
+    [0, 1, 2].forEach((k) =>
+      [1, -1].forEach((s, side) => {
+        const at = (a: number, b: number): number[] => {
+          const v = [0, 0, 0];
+          v[k] = s;
+          v[(k + 1) % 3] = s * a;
+          v[(k + 2) % 3] = b;
+          return v.every((x) => x === 1) ? v.map((x, e) => x + near[k]![e]! * Q) : v;
+        };
+        const ring = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+        // 위로 가는 모서리의 가운데에 마디가 있는 겉면과 없는 겉면이 만난다
+        if (cut && !k) ring.splice(2, 0, ring[1]!.map((x, e) => (x + ring[2]![e]!) / 2));
+        for (let e = 2; e < ring.length; e++) parts[side]!.p.push(...ring[0]!, ...ring[e - 1]!, ...ring[e]!);
+      }),
+    );
+    return parts.map(({ p }) => ({ positions: Float32Array.from(p), normals: new Int16Array(p.length), indices: Uint32Array.from({ length: p.length / 3 }, (_, k) => k), rim: Uint32Array.from({ length: p.length / 9 }, (_, k) => k * 8 + 7) }));
+  };
+  it.each<[string, number[][], boolean]>([
+    ['꼭 맞는 귀, 마디 하나가 더 있는 모서리', [[0, 0, 0], [0, 0, 0], [0, 0, 0]], true],
+    ['귀가 격자 셋만큼 어긋남', [[0, 0, 0], [3, 0, 0], [3, 0, -3]], false],
+    ['한 점으로 보기에는 먼 귀(남은 고리를 메운다)', [[0, 0, 0], [40, 0, 0], [0, 40, -40]], true],
+  ])('%s', (_, near, cut) => {
+    const parts = cube(near, cut);
+    stitch(parts, 0.5, 3 * Q);
+    const edges = new Map<string, [number, number]>();
+    let six = 0;
+    for (const { positions: p, indices: t } of parts)
+      for (let k = 0; k < t.length; k += 3) {
+        const v = [0, 1, 2].map((e) => [...p.subarray(t[k + e]! * 3, t[k + e]! * 3 + 3)]);
+        const [a, b, c] = v as [number[], number[], number[]];
+        six += a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!);
+        v.forEach((x, e) => {
+          const [i, j] = [x.join(), v[(e + 1) % 3]!.join()];
+          const was = edges.get(i < j ? `${i} ${j}` : `${j} ${i}`) ?? [0, 0];
+          edges.set(i < j ? `${i} ${j}` : `${j} ${i}`, [was[0] + (i < j ? 1 : -1), was[1] + 1]);
+        });
+      }
+    expect([[...edges.values()].filter(([way, used]) => way || used !== 2), Math.abs(six / 6 - 8) < 1e-3]).toEqual([[], true]);
+  });
+});
+
+/**
+ * 612차: 한꺼번에 깎는 양도 그때까지 모든 면에서 깎인 소재로 잰다(src/sim/load.ts · flesh.ts left). 답은 곱셈이다. 공구마다 가공이 하나라 공구의 부피가 그 가공의 부피다.
+ * +X면의 좌표에서 X는 화면의 Y, Y는 화면의 Z + 20이다
+ */
+describe('한꺼번에 깎는 양을 그때까지 모든 면에서 깎인 소재로 잰다', () => {
+  const input = (nc: NcPayload): LoadInput => ({ speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline), marks: Float64Array.from({ length: 11 }, (_, k) => (nc.moves.count * k) / 10), stages: cutStages(nc.moves, nc.breaks?.at) });
+  const ALL = 40 ** 3;
+  // 벽이 칸의 가운데를 지나게 반 칸 옆으로
+  const trench = cut(2, -24, -40, 0.5, 40, 0.5);
+  const disc = Math.PI * 3.5 ** 2;
+  /** 공구마다 [부피, 가장 깊은 절입] */
+  const table = (l: SimLoad): Record<number, [number, number]> => Object.fromEntries(l.tools.map((t) => [t.tool, [(t.side?.volume ?? 0) + (t.down?.volume ?? 0), Math.max(t.side?.depth?.value ?? 0, t.down?.depth?.value ?? 0)]]));
+  const near = (got: [number, number] | undefined, [volume, depth]: [number, number]): boolean => Math.abs((got?.[0] ?? 0) - volume) < 60 + 0.07 * volume && Math.abs((got?.[1] ?? 0) - depth) < 0.3;
+
+  it.each<[string, string, Record<number, [number, number]>]>([
+    ['앞서 판 홈 안만 지나면 깎는 것이 없다', trench + right(cut(3, -41, 0, 0)), { 2: [16 * 24 * 40, 24], 3: [0, 0] }],
+    ['홈의 바닥에 반만 걸치면 반', trench + right(cut(3, -41, 0, -4)), { 2: [16 * 24 * 40, 24], 3: [(disc / 2) * 40, 40] }],
+    ['차례를 바꾸면 구멍이 온 살을 깎고 홈이 그만큼 덜 깎는다', right(cut(3, -41, 0, 0)) + trench, { 2: [16 * 24 * 40 - disc * 40, 24], 3: [disc * 40, 40] }],
+    ['마주 보고 뚫으면 뒤의 것은 남은 만큼만', left(cut(1, -25, 0, 0)) + right(cut(3, -25, 0, 0)), { 1: [Math.PI * 4.5 ** 2 * 25, 25], 3: [disc * 15, 15] }],
+    ['다른 면이 끝낸 벽을 꼭 맞게 지나면 절입이 없다', trench + right(cut(1, -41, 4, 5, 4, 14)), { 2: [16 * 24 * 40, 24], 1: [0, 0] }],
+  ])('%s', (_, body, want) => {
+    const nc = read(body);
+    const r = joined(nc, 1, TOOLS, input(nc));
+    const got = table(r.load!);
+    const bad = Object.entries(want).filter(([t, w]) => !near(got[Number(t)], w));
+    // 면마다 잰 것을 더하면 합친 모양에서 없어진 부피다
+    expect([bad, Math.abs(r.load!.volume - (ALL - volume(triangles(r)))) < 0.01 * ALL], JSON.stringify(got)).toEqual([[], true]);
+  });
+
+  /** 윗면에서 X 12 ~ 20의 살을 두께 1.5만 남기고 Y 8쯤까지 걷어 낸 뒤, +X면에서 그 자리를 깊이 8로 지난다: 남은 데(Y 8 ~ 20)에서만 온 두께를 깎는다 */
+  const step = cut(2, -11, 16, -40, 16, 0) + right(cut(1, -8, -40, 12, 40, 12));
+  const rows = (l: SimLoad): unknown[] => l.spots.flat().map((s) => [s.tool, s.depth, s.times > 4 && s.times < 8, s.at[1] > 8, Math.round(s.at[2])]);
+
+  it('다른 면이 걷어 내지 않은 데서만 많이 깎는 곳이라 하고, 모든 면의 가공을 한 표와 한 그림에 모은다', () => {
+    const nc = read(step);
+    const { load } = joined(nc, 1, TOOLS, input(nc));
+    expect(rows(load!)).toEqual([[1, 8, true, true, -8]]);
+    expect(load!.tools.map((t) => t.tool)).toEqual([2, 1]);
+    // 그림의 칸은 재생 차례라 윗면의 것이 앞, +X면의 것이 뒤에 있다
+    const on = [...load!.graph].flatMap((v, k) => (v > 0 ? [k] : []));
+    expect([on.length >= 2, on[0]! < 5, on.at(-1)! >= 5]).toEqual([true, true, true]);
+  });
+
+  it('면 하나를 보는 워커도 같은 답이다(되감았다 가도). 다른 면을 넘기지 않으면 온 살을 깎는 것으로 센다', () => {
+    const nc = read(step);
+    const row = faceRows(nc.moves, nc.faces!).rows.find((r) => r.id === 1)!;
+    const { count } = nc.moves;
+    const run = (known: boolean, stops: number[]): SimLoad => {
+      const queue: (() => void)[] = [];
+      let load: SimLoad | null = null;
+      const worker = new SimRunner((m) => void (m.type === 'update' && m.load && (load = m.load)), (go) => void queue.push(go), 0);
+      const others = { faces: nc.faces!, ids: [0], flags: nc.moves.flags, box: BOX, cell: 1.3, clip: true, first: firstCut(nc.moves, nc.faces!, (id) => id === 0) };
+      worker.handle({ type: 'init', gen: 1, moves: { ...movesOf(nc), flags: faceMoves(nc.moves, nc.faces!, 1).flags, back: faceBack(row.face)! }, grid: gridFor(BOX, 40), tools: TOOLS, defaultTool: NONE, mode: 'depth', rapidTol: 0.01, checkpointBytes: 1e6, target: { move: Math.floor(count * stops[0]!), frac: 0 }, load: input(nc), ...(known ? { others } : {}) });
+      for (const at of stops) {
+        worker.handle({ type: 'target', gen: 1, target: { move: Math.floor(count * at), frac: 0 } });
+        while (queue.length) queue.shift()!();
+      }
+      return load!;
+    };
+    const [direct, back, alone] = [run(true, [1]), run(true, [0.8, 0.2, 1]), run(false, [1])];
+    expect(rows(direct)).toEqual([[1, 8, true, true, -8]]);
+    expect(back).toEqual(direct);
+    // 폭 9 · 깊이 8의 홈에서 윗면이 걷어 낸 것(높이 7.5, 둥근 끝까지 Y 27.65)을 뺀 것
+    expect([near(table(direct)[1], [9 * 8 * 40 - 7.5 * 8 * 27.65, 8]), near(table(alone)[1], [9 * 8 * 40, 8]), rows(alone)], JSON.stringify([table(direct), table(alone)])).toEqual([true, true, []]);
   });
 });
 

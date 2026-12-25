@@ -30,7 +30,7 @@ export interface SimInitRequest {
   load?: LoadInput;
   /** 607차: 깎는 양만 잰다(작업 시트) — 그물을 만들지 않고, 결과의 tiles는 늘 비어 있다 */
   quiet?: true;
-  /** 611차: 있으면 급속 · 자루 · 홀더가 닿는지를 다른 면에서도 깎인 소재로 본다(flesh.ts) */
+  /** 611차: 있으면 급속 · 자루 · 홀더가 닿는지를(612차: 한꺼번에 깎는 양도) 다른 면에서도 깎인 소재로 본다(flesh.ts) */
   others?: SimOthers;
   /** 매끈한 음영의 벽 문턱(칸 크기에 곱할 값, 없으면 WALL_SLOPE — 판재는 panelWallSlope) */
   wallSlope?: number;

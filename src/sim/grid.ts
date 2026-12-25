@@ -120,14 +120,18 @@ export interface BodyTouch {
 
 /**
  * 605차: 선분 하나를 내리는 동안 바뀐 덩어리를 듣는 쪽(load.ts). 마디를 내리는 셈은 그대로라 높이가 비트까지 같고, 듣지 않을 때 드는 일이 없다.
- * before는 덩어리를 보기 전에(every이거나 late인 덩어리만), after는 바뀐 덩어리마다 부르고 그 덩어리의 가장 높은 마디를 돌려준다(blockMax를 대신한다).
- * 평 끝의 수평 이동은 낮아진 높이의 합(low)과 마디 수를 바로 준다(flat — 가장자리 덩어리는 마디의 몫이 달라 after로)
+ * before는 덩어리를 보기 전에(every · asks이거나 late인 덩어리만), after는 바뀐 덩어리마다 부르고 그 덩어리의 가장 높은 마디를 돌려준다(blockMax를 대신한다).
+ * 평 끝의 수평 이동은 낮아진 높이의 합(low)과 마디 수를 바로 준다(flat — 가장자리 덩어리는 마디의 몫이 달라, 612차 mixed인 덩어리는 마디마다 남은 살이 달라 after로)
  */
 export interface NodeTrace {
   every: boolean;
   /** 덩어리마다: 1 = flat으로 바뀐 뒤 아직 다시 보지 않음 */
   readonly late: Uint8Array;
-  before(bx: number, by: number): void;
+  /** 612차: 다른 면에서도 깎인 소재로 잰다 — 덩어리마다 before를 부르고, before가 그 덩어리를 마디마다 볼지(mixed) 정한다 */
+  readonly asks: boolean;
+  readonly mixed: boolean;
+  /** high = 덩어리의 가장 높은 마디 */
+  before(bx: number, by: number, high: number): void;
   after(bx: number, by: number): number;
   flat(bx: number, by: number, low: number, nodes: number): void;
 }
@@ -188,7 +192,9 @@ export class HeightGrid {
   private eff: Float32Array | null = null;
   private asked: Float64Array | null = null;
   /** 덩어리마다 가장 높은 마디 */
-  private readonly bmax: Float32Array;
+  readonly bmax: Float32Array;
+  /** 612차: 덩어리마다 가장 낮은 마디보다 높지 않은 값(그 덩어리를 깎은 선분의 가장 낮은 끝). 다른 면이 이 면이 비운 데를 찾을 때 덩어리째 건너뛴다(flesh.ts) */
+  readonly least: Float32Array;
   private readonly bw: number;
   private readonly bh: number;
   /** 줄마다 캡슐 안 마디 구간(작업 배열) */
@@ -206,6 +212,7 @@ export class HeightGrid {
     this.bw = Math.ceil(spec.nx / BLOCK);
     this.bh = Math.ceil(spec.ny / BLOCK);
     this.bmax = new Float32Array(this.bw * this.bh).fill(spec.top);
+    this.least = this.bmax.slice();
   }
 
   /** 처음 상태로 */
@@ -213,6 +220,7 @@ export class HeightGrid {
     this.h.fill(this.spec.top);
     this.mark.fill(0);
     this.bmax.fill(this.spec.top);
+    this.least.fill(this.spec.top);
     this.dirty.fill(1);
     this.wallDirty = true;
   }
@@ -277,21 +285,27 @@ export class HeightGrid {
       this.h.fill(this.spec.top);
       this.mark.fill(0);
       this.bmax.fill(this.spec.top);
+      this.least.fill(this.spec.top);
     }
     this.wallDirty = true;
   }
 
-  /** 덩어리 (bx, by)의 가장 높은 마디를 다시 잰다 */
+  /** 덩어리 (bx, by)의 가장 높은 마디와 가장 낮은 마디를 다시 잰다 */
   private blockMax(bx: number, by: number): void {
     const { nx, ny } = this.spec;
     const i1 = Math.min(nx - 1, bx * BLOCK + BLOCK - 1);
     const j1 = Math.min(ny - 1, by * BLOCK + BLOCK - 1);
     let m = -Infinity;
+    let low = Infinity;
     for (let j = by * BLOCK; j <= j1; j++) {
       const b = j * nx;
-      for (let i = bx * BLOCK; i <= i1; i++) if (this.h[b + i]! > m) m = this.h[b + i]!;
+      for (let i = bx * BLOCK; i <= i1; i++) {
+        if (this.h[b + i]! > m) m = this.h[b + i]!;
+        if (this.h[b + i]! < low) low = this.h[b + i]!;
+      }
     }
     this.bmax[by * this.bw + bx] = m;
+    this.least[by * this.bw + bx] = low;
   }
 
   /** 605차: 마디가 낮아지기만 한 덩어리의 가장 높은 마디 — 전의 가장 높은 값이 하나라도 남아 있으면 그대로라 거기서 그친다 */
@@ -544,7 +558,7 @@ export class HeightGrid {
       for (let bxi = bx0; bxi <= bx1; bxi++) {
         // 덩어리의 가장 높은 마디가 공구 끝보다 낮으면 통째로 건너뛴다
         if (this.bmax[byi * bw + bxi]! <= zLow) continue;
-        if (trace && (trace.every || trace.late[byi * bw + bxi])) trace.before(bxi, byi);
+        if (trace && (trace.every || trace.asks || trace.late[byi * bw + bxi])) trace.before(bxi, byi, this.bmax[byi * bw + bxi]!);
         const ia0 = bxi * BLOCK;
         const ib0 = ia0 + BLOCK - 1;
         let ci0 = Infinity;
@@ -698,6 +712,7 @@ export class HeightGrid {
         if (ci0 <= ci1) {
           if (trace) this.bmax[byi * bw + bxi] = trace.after(bxi, byi);
           else this.lowerMax(bxi, byi);
+          if (zLow < this.least[byi * bw + bxi]!) this.least[byi * bw + bxi] = zLow;
           this.markTiles(Math.max(0, ci0 - 1), Math.min(nx - 1, ci1 + 1), Math.max(0, cj0 - 1), Math.min(s.ny - 1, cj1 + 1));
         }
       }
@@ -728,7 +743,7 @@ export class HeightGrid {
         const b = byi * bw + bxi;
         if (bmax[b]! <= at) continue;
         const edge = !(bxi && byi && bxi < bw - 1 && byi < this.bh - 1);
-        if (trace && (trace.every || (edge && trace.late[b]))) trace.before(bxi, byi);
+        if (trace && (trace.every || trace.asks || (edge && trace.late[b]))) trace.before(bxi, byi, bmax[b]!);
         const ia0 = bxi * BLOCK;
         const ib0 = ia0 + BLOCK - 1;
         let ci0 = Infinity;
@@ -773,8 +788,9 @@ export class HeightGrid {
         if (cj0 < 0) continue;
         if (full) bmax[b] = zf;
         else this.lowerMax(bxi, byi);
+        if (at < this.least[b]!) this.least[b] = at;
         if (trace) {
-          if (edge) trace.after(bxi, byi);
+          if (edge || trace.mixed) trace.after(bxi, byi);
           else trace.flat(bxi, byi, low, changed - had);
         }
         this.markTiles(Math.max(0, ci0 - 1), Math.min(nx - 1, ci1 + 1), Math.max(0, cj0 - 1), Math.min(ny - 1, cj1 + 1));

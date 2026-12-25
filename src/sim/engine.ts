@@ -195,13 +195,15 @@ export class SimEngine {
     this.sinceCp = 0;
   }
 
-  /** 611차: 이동 i의 급속이나 자루 · 홀더가 이 면의 소재 가까이 내려오는가(넉넉히 본다). 아니면 다른 면을 깎아 볼 까닭이 없다 */
+  /** 611차: 이동 i의 급속이나 자루 · 홀더(612차: 깎는 양을 재는 중이면 날도)가 이 면의 소재 가까이 내려오는가(넉넉히 본다). 아니면 다른 면을 깎아 볼 까닭이 없다 */
   private near(i: number): boolean {
     const m = this.moves;
     if (m.flags[i]! & FLAG_MACHINE_EST || m.kind[i] === SIM_MOVE_REGION) return false;
     const t = this.toolFor(m.tool[i]!);
     const rapid = m.kind[i] === MOVE_RAPID;
-    if (!rapid && !t.bodies?.length) return false;
+    // 612차: 깎는 양을 처음 재는 이동이면 급속이 아니어도
+    const swept = rapid || this.load?.known === i;
+    if (!swept && !t.bodies?.length) return false;
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     const q = [0, 0, 0];
@@ -235,7 +237,7 @@ export class SimEngine {
       }
     }
     const over = (r: number, up: number): boolean => this.grid.over(lo[0]! - r, hi[0]! + r, lo[1]! - r, hi[1]! + r, lo[2]! + up);
-    return (rapid && over(t.r, 0)) || !!t.bodies?.some((b) => over(b.r, b.up));
+    return (swept && over(t.r, 0)) || !!t.bodies?.some((b) => over(b.r, b.up));
   }
 
   private afterMove(work: number): void {

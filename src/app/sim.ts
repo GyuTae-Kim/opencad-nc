@@ -26,7 +26,7 @@ import { composing } from './keys';
 import { errorText, rawParts, workerFault } from './protocol';
 import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
 import { plain, saveValue } from './settings';
-import { wholeArea, wholeLeft, wholeMeshes, wholeNodes, wholePlan, wholeStock, type WholePlan } from './whole';
+import { wholeArea, wholeLeft, wholeMeshes, wholeNodes, wholePlan, wholeStock, wholeTitle, type WholePlan } from './whole';
 import { sourceLine, sourceText } from '../text';
 import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
 import { STOCK_RGB, fanIndices, gridIndices, hitPins, panelWallSlope, type SimColorMode, type TileArrays } from '../sim/mesh';
@@ -44,8 +44,8 @@ import {
   type PanelSimTool,
   type PanelSkipCode,
 } from '../sim/panel';
-import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeUpdate } from '../sim/protocol';
-import { cutSpeeds, cutStages, type LoadSpot, type SimLoad } from '../sim/load';
+import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeRequest, SimWholeUpdate } from '../sim/protocol';
+import { cutSpeeds, cutStages, type LoadInput, type LoadSpot, type SimLoad } from '../sim/load';
 import type { WholeResult } from '../sim/whole';
 import { applyAffine } from '../affine';
 import { faceAt, faceBack, faceMatrix, faceRows, firstCut, firstFace, toFacePoint, type FaceRow } from '../sim/face';
@@ -455,10 +455,10 @@ const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자�
 
 const simWorker = (): Worker => new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });
 /** 이송과 칸의 경계 · 가공이 바뀔 자리는 이 셈에만 쓰는 새 배열이라 옮긴다(이동 배열은 문서가 계속 써서 복제) */
-const transferOf = ({ load }: SimInitRequest): Transferable[] => (load ? [load.speed.buffer, load.marks.buffer, load.stages!.buffer] : []);
+const transferOf = ({ load }: SimInitRequest | SimWholeRequest): Transferable[] => (load ? [load.speed.buffer, load.marks.buffer, load.stages!.buffer] : []);
 
 /** 607차: 끝까지 한 번 깎아 양만 잰다. 그만두면 null */
-function measure(req: SimInitRequest, say: (percent: number) => void, signal: AbortSignal): Promise<SimLoad | null> {
+function measure(req: SimInitRequest | SimWholeRequest, say: (percent: number) => void, signal: AbortSignal): Promise<SimLoad | null> {
   return new Promise((done, fail) => {
     const w = simWorker();
     let over = false;
@@ -473,9 +473,9 @@ function measure(req: SimInitRequest, say: (percent: number) => void, signal: Ab
     signal.addEventListener('abort', stop);
     w.onmessage = ({ data: m }: MessageEvent<SimResponse>) => {
       if (m.type === 'error') return end(() => fail(new Error(m.message)));
-      if (m.type === 'whole') return;
-      if (m.load) return end(() => done(m.load!));
-      if (!over) say(Math.min(99, Math.floor((m.at.move / Math.max(1, req.moves.count)) * 100)));
+      const load = m.type === 'whole' ? m.result?.load : m.load;
+      if (load) return end(() => done(load));
+      if (!over) say(Math.min(99, Math.floor((m.type === 'whole' ? m.at : m.at.move / Math.max(1, req.moves.count)) * 100)));
     };
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
@@ -693,7 +693,7 @@ export class SimView {
       return d.scene;
     }
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
-      const meshes = this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : []), ...(this.spot ? [this.spot] : [])];
+      const meshes = [...(this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])]), ...(this.spot ? [this.spot] : [])];
       this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.sceneBox());
       this.composedFor = d.scene;
       this.dirtyScene = false;
@@ -1037,26 +1037,43 @@ export class SimView {
 
   /** 610차: 모든 면을 합친 모양을 셈하게 한다(재생 자리와 상관없이 끝까지) */
   private join(d: NcDoc, box: SimBox): void {
-    const nc = d.nc!;
-    const m = nc.moves;
-    const cell = longSide(box) / this.wholeCells(d, box);
     this.uploads = { scenes: 0, meshes: 0 };
     this.gen++;
     if (!this.open()) return;
     if (!this.saying) this.saying = 1;
-    this.post({
+    const req = this.wholeRequest(d, box);
+    this.sig = this.signature(req);
+    this.post(req, transferOf(req));
+    this.updateStatus();
+  }
+
+  /** 모든 면을 합쳐 깎는 요청(깎기와, 612차 깎는 양만 재기가 같은 값을 쓴다) */
+  private wholeRequest(d: NcDoc, box: SimBox): SimWholeRequest {
+    const nc = d.nc!;
+    const m = nc.moves;
+    return {
       type: 'whole',
       gen: this.gen,
       moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep },
       faces: nc.faces!,
       ids: this.plan!.rows.map((r) => r.id),
       box,
-      cell,
+      cell: longSide(box) / this.wholeCells(d, box),
       tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })),
       defaultTool: this.toolOf(-1),
       rapidTol: rapidTolFor(nc.units),
-    });
-    this.updateStatus();
+      load: this.loadInput(nc),
+    };
+  }
+
+  /** 605차: 깎는 양을 재는 데 드는 이송 · 그림의 칸 · 가공이 바뀔 자리 */
+  private loadInput(nc: NonNullable<NcDoc['nc']>): LoadInput {
+    return { speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline, nc.pace?.extra), marks: graphMarks(nc.timeline), stages: cutStages(nc.moves, nc.breaks?.at) };
+  }
+
+  private keepLoad(load: SimLoad): void {
+    this.load = load;
+    this.known = { of: this.key!, sig: this.sig, load };
   }
 
   /** 610차: 합치는 중이거나 다 합쳤다 */
@@ -1064,6 +1081,7 @@ export class SimView {
     this.joining = msg;
     if (msg.result) {
       this.joined = msg.result;
+      if (msg.result.load) this.keepLoad(msg.result.load);
       this.parts = wholeMeshes(msg.result, SIM_GROUP, this.prefs.color === 'depth');
       this.sortHits(msg.result.hits);
       this.marks = this.faceMarks();
@@ -1094,17 +1112,19 @@ export class SimView {
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
       ...(others ? { others } : {}),
-      ...(d.nc ? { load: { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline, d.nc.pace?.extra), marks: graphMarks(d.nc.timeline), stages: cutStages(d.nc.moves, d.nc.breaks?.at) } } : {}),
+      ...(d.nc ? { load: this.loadInput(d.nc) } : {}),
     };
   }
 
   /** 깎는 양을 바꾸는 것들의 글 */
-  private signature(r: SimInitRequest): string {
-    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool]);
+  private signature(r: SimInitRequest | SimWholeRequest): string {
+    if (r.type === 'whole') return JSON.stringify(['whole', r.box, r.cell, r.tools, r.defaultTool]);
+    const o = r.others;
+    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool, o && [o.box, o.cell, o.clip]]);
   }
 
   /**
-   * 607차: 작업 시트의 「한꺼번에 깎는 양」. 깎기를 켜지 않았어도 깎기 탭의 값(소재 · 공구 · 면 · 해상도) 그대로 끝까지 한 번 깎아 잰다(이미 쟀으면 그 값).
+   * 607차: 작업 시트의 「한꺼번에 깎는 양」. 깎기를 켜지 않았어도 깎기 탭의 값(소재 · 공구 · 면 · 해상도) 그대로 끝까지 한 번 깎아 잰다(이미 쟀으면 그 값). 612차: 합친 모양을 골랐으면 모든 면의 것
    * 재는 사이에 그 값을 바꾸면 새 값으로 다시 잰다. 그만두면 null
    */
   async printedLoad(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<HTMLElement[] | null> {
@@ -1114,14 +1134,12 @@ export class SimView {
       if (signal.aborted || !d.nc) return null;
       this.prepare(d);
       if (this.block) return without(SIM_BLOCK_TEXT[this.block.code]);
-      const box = this.stockBox();
+      const box = this.viewBox();
       if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return without('소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).');
-      const grid = gridFor(box, this.longCells(d, box));
-      // 깎는 양은 고른 면의 소재로만 재므로 다른 면은 깎아 보지 않는다
-      const { others: _, ...req } = this.request(d, box, grid, { move: d.nc.moves.count, frac: 0 })!;
+      const req = this.merged ? this.wholeRequest(d, box) : this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
       const sig = this.signature(req);
       if (this.known?.of === d.nc && this.known.sig === sig) return [title, ...printLoad(this.loadHost(d, this.known.load), this.cutWith(d, box))];
-      const load = await measure({ ...req, quiet: true, checkpointBytes: 0 }, say, signal);
+      const load = await measure({ ...req, quiet: true, ...(req.type === 'init' ? { checkpointBytes: 0 } : {}) }, say, signal);
       if (load) this.known = { of: d.nc, sig, load };
     }
   }
@@ -1131,10 +1149,10 @@ export class SimView {
     const u = unitLabel(d.scene.units);
     const cut = new Set(this.known!.load.tools.map((t) => t.tool));
     const own = this.rows.filter((r) => cut.has(r.number) && (r.diameterFrom !== 'file' || r.kindFrom === 'user'));
-    const face = this.oneFace(d) ?? (this.skip && skipText(this.skip));
+    const face = this.merged ? [wholeTitle(this.plan!), ...wholeLeft(this.plan!)] : [this.oneFace(d) ?? (this.skip && skipText(this.skip))].filter((t) => t !== null);
     return [
-      h('span', {}, h('span', {}, `깎은 소재 상자: ${box.max.map((v, k) => fmtNum(v - box.min[k]!)).join(' × ')} ${u}, 최소 / 최대 ${fmtPt(box.min)} / ${fmtPt(box.max)}`), ' (', h('span', {}, this.stockFrom(d)), ')'),
-      ...(face ? [document.createTextNode(face)] : []),
+      h('span', {}, h('span', {}, `깎은 소재 상자: ${box.max.map((v, k) => fmtNum(v - box.min[k]!)).join(' × ')} ${u}, 최소 / 최대 ${fmtPt(box.min)} / ${fmtPt(box.max)}`), ' (', h('span', {}, this.stockFrom(d, this.merged)), ')'),
+      ...face.map((t) => document.createTextNode(t)),
       ...(own.length
         ? [
             h(
@@ -1157,15 +1175,16 @@ export class SimView {
   }
 
   private loadHost(d: NcDoc, load: SimLoad): LoadHost {
-    const b = this.stockBox()!;
-    const from = this.stockFrom(d);
+    const b = this.viewBox()!;
+    const from = this.stockFrom(d, this.merged);
     return {
       d,
       load,
       stock: (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]),
       guessed: from === '절삭 범위에서 추정',
       from,
-      skipped: !!this.skip,
+      skipped: this.doubt() < Infinity,
+      across: this.merged ? 'all' : this.joins() ? 'others' : (this.faces?.rows.length ?? 0) > 1 ? 'alone' : null,
       name: (n) => toolName(d, n),
       go: (move, s) => this.showSpot(d, move, s),
     };
@@ -1318,10 +1337,7 @@ export class SimView {
     if (msg.bottom) changed.push((this.bottom = this.mesh('sim-bottom', msg.bottom, msg.bottom.indices)));
     this.last = msg;
     if (msg.hits) this.setHits(msg.hits, changed);
-    if (msg.load) {
-      this.load = msg.load;
-      this.known = { of: this.key!, sig: this.sig, load: msg.load };
-    }
+    if (msg.load) this.keepLoad(msg.load);
     if (changed.length || msg.hits) {
       // 다음에 장면 전체를 만들 일이 있으면(공구 경로 보이기 등) 지금 그물로
       this.dirtyScene = true;
@@ -1384,10 +1400,15 @@ export class SimView {
   private showSpot(d: NcDoc, move: number, s?: LoadSpot): void {
     this.host.selectLine(d.nc!.moves.line[move]!, [move], true);
     const g = this.spec;
-    if (!s || !g) return;
+    if (!s || !(g || this.joined)) return;
+    // 612차: 합친 모양에서는 그 이동의 면에 수직으로 세운다
+    const face = this.merged ? this.plan!.rows.find((r) => r.id === faceAt(d.nc!.faces!, s.move))!.face : (this.face?.face ?? null);
+    const back = face && faceBack(face);
     const at: [number, number, number] = [...s.at];
-    if (this.back) toFacePoint(this.back, s.at[0], s.at[1], s.at[2], at);
-    this.spot = { id: SPOT_ID, name: '많이 깎는 곳', group: SIM_GROUP, ...hitPins([{ at, depth: 1 }], this.origin, Math.max((g.nx - 1) * g.dx, (g.ny - 1) * g.dy) / 60), color: SPOT_RGBA, origin: this.origin, ...this.placed() };
+    if (back) toFacePoint(back, s.at[0], s.at[1], s.at[2], at);
+    const origin = g ? this.origin : at;
+    const size = (g ? Math.max((g.nx - 1) * g.dx, (g.ny - 1) * g.dy) : longSide(this.viewBox()!)) / 60;
+    this.spot = { id: SPOT_ID, name: '많이 깎는 곳', group: SIM_GROUP, ...hitPins([{ at, depth: 1 }], origin, size), color: SPOT_RGBA, origin, ...(face?.frame ? { matrix: faceMatrix(face.frame) } : {}) };
     this.dirtyScene = true;
     if (!this.patch([this.spot]) && this.ready()) this.scheduleRefresh(true);
   }
@@ -1403,7 +1424,7 @@ export class SimView {
       return false;
     }
     // 조각 거의 모두가 바뀌었고(색·공구를 바꿔 다시 계산) 공구 경로가 작으면 장면 전체 한 번이 더 싸다 — 측정 중이면 그래도 그물만(측정을 지킨다)
-    if (!this.host.holdScene() && fullSceneCheaper(sumBytes(changed), this.restBytes, sumBytes([...this.tiles, this.walls, this.bottom].filter((m): m is Mesh3d => !!m)))) return false;
+    if (!this.host.holdScene() && fullSceneCheaper(sumBytes(changed), this.restBytes, sumBytes([...(this.parts ?? []), ...this.tiles, this.walls, this.bottom].filter((m): m is Mesh3d => !!m)))) return false;
     // 576차: 닿은 곳이 없어졌으면(되감기·치수를 지우고 다시 계산) 앞 표시를 뺀다
     if (!this.pins && this.live.meshes.some((m) => m.id === PIN_ID)) v.removeMesh(PIN_ID);
     if (!this.spot && this.live.meshes.some((m) => m.id === SPOT_ID)) v.removeMesh(SPOT_ID);
@@ -1709,7 +1730,7 @@ export class SimView {
     if (this.on && cell && !this.block && !err && d.nc) this.renderHits(body, d, u, cell);
     if (this.on && !err && d.nc && doubt < Infinity) this.renderUnsure(body, d, u, unsure);
     this.playHead = null;
-    if (this.on && this.last && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
+    if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
 
     // 소재 상자
     const box = this.viewBox();

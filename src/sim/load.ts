@@ -14,11 +14,18 @@
  * - 보통 값 = 그 공구가 살을 걷어 내는 시간의 가운뎃값(거의 깎지 않는 때는 뺀다). 큰 곳 = 칸 때문에 생기는 어림(폭으로 칸 하나)을 양쪽에서 모두 빼고도 보통 값의 SPOT배가 넘는 창들(이웃한 것은 한 곳).
  *   잰 값과 비만 말한다: 날 수 · 재질 · 기계의 힘은 파일에 없다.
  *
+ * 612차: 여러 면에서 깎는 프로그램이면 그 이동의 앞까지 다른 면에서 비운 데를 빼고 잰다(flesh.ts). 높이 지도는 이 면이 깎은 것 그대로이고, 낮아진 마디에서 걷어 낸 높이만 남은 살의 길이로 바꾼다.
+ * 면마다 잰 부피를 더하면 합친 모양에서 없어진 부피다. 합친 모양을 볼 때는 모든 면의 줄을 프로그램의 차례로 한 표(LoadBook)에 모은다.
+ * - 다른 면의 벽은 그 면의 칸 반 개까지 어긋나 있어, 이미 끝낸 벽을 지나는 날이 그만큼 깎는 것으로 나올 수 있다. 부피에는 그대로 두고(모두의 합이 맞다), 절입에는 넣지 않고(flesh.ts sure),
+ *   큰 곳을 찾을 때는 그 높이까지 칸의 어림으로 뺀다(rim). 그래서 다른 면이 깎은 벽을 칸 하나보다 얇게 다시 깎는 것의 절입은 말하지 않는다.
+ *
  * 일의 양: 바뀐 덩어리(8×8 마디)마다 덧셈 64번과 고른 마디 여덟의 절입 셈(여러 토막에 걸친 긴 선분만 마디마다 토막 찾기) + 토막 수(깎는 길이 ÷ 토막)에 비례. 이동 수의 제곱으로 느는 고리는 없다.
+ * 다른 면도 볼 때는 다른 면이 비운 데나 소재의 겉이 있는 덩어리에서만 낮아진 마디마다 다른 면의 수 × 낮아진 높이가 지나는 칸 수.
  */
 import { BREAK_ROW, BREAK_WCS, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { SimMoves } from './engine';
 import { toFacePoint } from './face';
+import { EMPTY, MIXED, WHOLE, type CutFlesh } from './flesh';
 import { BLOCK, type HeightGrid, type NodeTrace } from './grid';
 import { kindsOf, PARTS, Rows, SCRAP, SPOT, type Kind, type Row } from './kinds';
 import { profileAt, type PreparedTool } from './tool';
@@ -142,12 +149,26 @@ interface Part {
   z: number;
 }
 
+/** 612차: 공구마다의 줄을 모으는 표. 면마다 따로 재는 CutLoad들이 하나를 나눠 쓴다. cell = 창의 길이를 정할 칸(면들의 가장 큰 칸) */
+export class LoadBook {
+  readonly entries = new Map<number, Entry>();
+  /** 가공 번호마다의 회전수 */
+  readonly spins: number[] = [0];
+  /** 길의 첫 토막 번호, 급속이나 공구 교환마다 오르는 번호 */
+  gid = 0;
+  run = 0;
+  constructor(readonly cell: number) {}
+}
+
 export class CutLoad implements NodeTrace {
   every = false;
+  mixed = false;
+  readonly asks: boolean;
   readonly late: Uint8Array;
   /** 이동 [0, known)을 다 적었다 */
   known = 0;
-  private readonly entries = new Map<number, Entry>();
+  /** 길이 끊긴 채 건너뛴 이동의 수 */
+  private idle = 0;
   private readonly cell: number;
   private readonly unit: number;
   private readonly nx: number;
@@ -172,8 +193,6 @@ export class CutLoad implements NodeTrace {
   private how = 2;
   /** 길에서 온 거리 */
   private s = 0;
-  /** 길의 첫 토막 번호 */
-  private gid = 0;
   private open: Part = this.blank();
   /** 열린 토막의 번호(길 안에서) */
   private part = 0;
@@ -191,12 +210,9 @@ export class CutLoad implements NodeTrace {
   private axis = -1;
   private axisTop = 0;
   private axisOff = 0;
-  /** 급속이나 공구 교환마다 오르는 번호, 지금 가공 번호와 다음에 볼 자리(stages), 아직 줄에 적지 않은 부피 */
-  private run = 0;
+  /** 지금 가공 번호와 다음에 볼 자리(stages), 아직 줄에 적지 않은 부피 */
   private stage = 0;
   private stageAt = 0;
-  /** 가공 번호마다의 회전수 */
-  private readonly spins: number[] = [0];
   private due = 0;
   /** 하고 있는 이동의 처음과 끝에서 공구 끝의 높이(공구 축으로) */
   private z0 = 0;
@@ -208,6 +224,8 @@ export class CutLoad implements NodeTrace {
   private bit = new Int32Array(16);
   private hv = new Float64Array(16 * SLOTS);
   private hm = new Float64Array(16 * SLOTS);
+  /** 토막마다 다른 면의 벽 곁까지 센 살의 높이(칸의 어림에만 쓴다) */
+  private rim = new Float64Array(16);
   /** 부피를 적는 첫 토막과 그 수, 이동이 끝나는 토막 */
   private first = 0;
   private count = 0;
@@ -225,14 +243,32 @@ export class CutLoad implements NodeTrace {
   private dy = 0;
   private dz = 0;
   private l2 = 0;
+  /** 보고 있는 덩어리에 남은 살(flesh.ts survey) */
+  private state = WHOLE;
+  /** 선분의 가장 낮은 끝 */
+  private deep = 0;
 
+  // ── 다른 면이 비운 데를 뺀 것(612차) ──
+  /** 덩어리의 마디마다 걷어 낸 살의 길이와 그 위 · 아래 끝 */
+  private readonly cuts = new Float64Array(BLOCK * BLOCK);
+  private readonly roof = new Float64Array(BLOCK * BLOCK);
+  private readonly bed = new Float64Array(BLOCK * BLOCK);
+  /** 고른 마디마다 지금 창에서 지나온 빈 데: 벽 곁의 칸까지 빈 것으로 본 것과 아닌 것 */
+  private readonly gone: Float32Array | null;
+  private readonly lost: Float32Array | null;
+
+  /** flesh = 다른 면에서도 깎인 소재, book = 여러 면을 한 표에 모을 때, zero = 공구 끝 높이를 잴 데(면이 다르면 저마다의 소재 윗면) */
   constructor(
     private readonly moves: SimMoves,
     private readonly grid: HeightGrid,
     private readonly toolFor: (tool: number) => PreparedTool,
     private readonly input: LoadInput,
+    private readonly flesh: CutFlesh | null = null,
+    private readonly book = new LoadBook(Math.max(grid.spec.dx, grid.spec.dy)),
+    private readonly zero = 0,
   ) {
     const { spec } = grid;
+    this.asks = !!flesh;
     this.cell = Math.max(spec.dx, spec.dy);
     this.unit = spec.dx * spec.dy;
     this.nx = spec.nx - 1;
@@ -244,6 +280,8 @@ export class CutLoad implements NodeTrace {
     this.scale = 32767 / Math.max(1e-9, spec.top - spec.bottom);
     this.passAt = new Int32Array(this.wide * spec.ny).fill(-GAP);
     this.passTop = new Float32Array(this.wide * spec.ny);
+    this.gone = flesh && new Float32Array(this.wide * spec.ny);
+    this.lost = flesh && new Float32Array(this.wide * spec.ny);
   }
 
   private blank(): Part {
@@ -273,8 +311,8 @@ export class CutLoad implements NodeTrace {
     this.length = lengthOf(m, i);
     const tool = m.tool[i]!;
     const { stages } = this.input;
-    for (; stages && this.stageAt < stages.length && stages[this.stageAt]! <= i; this.stageAt += STAGE) this.spins[(this.stage = stages[this.stageAt + 1]!)] = stages[this.stageAt + 2]!;
-    if (how === 2 || tool !== this.entry?.tool) this.run++;
+    for (; stages && this.stageAt < stages.length && stages[this.stageAt]! <= i; this.stageAt += STAGE) this.book.spins[(this.stage = stages[this.stageAt + 1]!)] = stages[this.stageAt + 2]!;
+    if (how === 2 || tool !== this.entry?.tool) this.book.run++;
     const at = how === this.how && tool === this.entry?.tool ? this.s : 0;
     const wide = (at + this.length) / this.entryOf(tool).part - Math.floor(at / this.entryOf(tool).part);
     if (how < 2 && !(wide < (arc ? MANY : 1e9))) how = 3;
@@ -299,6 +337,7 @@ export class CutLoad implements NodeTrace {
       this.bit = new Int32Array(n * 2);
       this.hv = new Float64Array(n * 2 * SLOTS);
       this.hm = new Float64Array(n * 2 * SLOTS);
+      this.rim = new Float64Array(n * 2);
     }
   }
 
@@ -326,21 +365,23 @@ export class CutLoad implements NodeTrace {
   }
 
   private entryOf(tool: number): Entry {
-    let e = this.entries.get(tool);
+    const { entries, cell } = this.book;
+    let e = entries.get(tool);
     if (!e) {
       const t = this.toolFor(tool);
-      this.entries.set(tool, (e = { tool, t, part: Math.max(2 * t.r, 2 * PARTS * this.cell) / PARTS, rows: [new Rows(), new Rows()], rapid: 0, blind: 0 }));
+      entries.set(tool, (e = { tool, t, part: Math.max(2 * t.r, 2 * PARTS * cell) / PARTS, rows: [new Rows(), new Rows()], rapid: 0, blind: 0 }));
     }
     return e;
   }
 
   /** 선분 하나를 내리기 바로 앞에(격자의 좌표) */
   segment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
-    this.every = false;
+    this.every = this.mixed = false;
     this.slot = 0;
+    this.deep = Math.min(az, bz);
     if (this.how > 1) return;
-    if (!this.off) this.z0 = az;
-    this.z1 = bz;
+    if (!this.off) this.z0 = az - this.zero;
+    this.z1 = bz - this.zero;
     this.ax = ax;
     this.ay = ay;
     this.az = az;
@@ -371,7 +412,16 @@ export class CutLoad implements NodeTrace {
     const { h, spec } = this.grid;
     const now = this.axis < 0 ? 0 : h[this.axis]!;
     const { t } = this.entry!;
-    const tip = this.axis < 0 || now >= this.axisTop || this.axisOff > t.r ? 0 : this.axisTop - Math.max(spec.bottom, now - profileAt(t, this.axisOff));
+    let tip = 0;
+    if (this.axis >= 0 && now < this.axisTop && this.axisOff <= t.r) {
+      const low = Math.max(spec.bottom, now - profileAt(t, this.axisOff));
+      tip = this.axisTop - low;
+      if (this.flesh) {
+        const [x, y] = [this.xOf(this.axis % spec.nx), this.yOf(Math.floor(this.axis / spec.nx))];
+        this.flesh.survey(x, x, y, y, low, this.axisTop);
+        tip = this.flesh.sure(x, y, low, this.axisTop);
+      }
+    }
     this.axis = -1;
     return Math.max(tip, this.heights()[0]);
   }
@@ -387,14 +437,25 @@ export class CutLoad implements NodeTrace {
     this.off += this.segLen;
   }
 
-  before(bx: number, by: number): void {
+  private xOf(i: number): number {
+    return this.grid.spec.x0 + i * this.grid.spec.dx;
+  }
+  private yOf(j: number): number {
+    return this.grid.spec.y0 + j * this.grid.spec.dy;
+  }
+
+  before(bx: number, by: number, high: number): void {
     const { h } = this.grid;
     const w = this.nx + 1;
     if (this.late[by * this.wide + bx]) {
       this.late[by * this.wide + bx] = 0;
       for (let j = by * BLOCK; j < by * BLOCK + BLOCK && j <= this.ny; j++) this.seen[j * this.wide + bx] = h[j * w + bx * BLOCK + ((3 * j) & 7)]!;
     }
-    if (!this.every) return;
+    if (this.flesh) {
+      this.state = this.flesh.survey(this.xOf(bx * BLOCK), this.xOf(Math.min(this.nx, bx * BLOCK + BLOCK - 1)), this.yOf(by * BLOCK), this.yOf(Math.min(this.ny, by * BLOCK + BLOCK - 1)), Math.max(this.grid.spec.bottom, this.deep), high);
+      this.mixed = this.state !== WHOLE;
+    }
+    if (!this.every && !this.mixed) return;
     for (let j = 0; j < BLOCK; j++) {
       const at = (by * BLOCK + j) * w + bx * BLOCK;
       for (let i = 0; i < BLOCK; i++) this.old[j * BLOCK + i] = h[at + i]!;
@@ -421,7 +482,7 @@ export class CutLoad implements NodeTrace {
       }
     }
     if (i0 === 0 || j0 === 0 || i1 === this.nx || j1 === this.ny) sum = this.level(i0, i1, j0, j1);
-    const got = (this.heap[b]! - sum) * this.unit;
+    const got = this.mixed ? this.flay(i0, i1, j0, j1) : (this.heap[b]! - sum) * this.unit;
     if (this.every) this.along(i0, i1, j0, j1, got);
     else this.vol[this.slot]! += got;
     this.heap[b] = sum;
@@ -433,9 +494,32 @@ export class CutLoad implements NodeTrace {
       const cur = this.seen[o]!;
       if (now === cur) continue;
       this.seen[o] = now;
-      if (!this.every && this.how < 2) this.high(this.slot, o, cur, now);
+      if (!this.every && this.how < 2) this.high(this.slot, o, cur, now, i, j);
     }
     return max;
+  }
+
+  /** 612차: 낮아진 마디마다 걷어 낸 살의 길이를 cuts에(위 · 아래 끝은 roof · bed). 모두의 부피를 돌려준다 */
+  private flay(i0: number, i1: number, j0: number, j1: number): number {
+    const { h } = this.grid;
+    const flesh = this.flesh!;
+    if (this.state === EMPTY) {
+      this.cuts.fill(0);
+      return 0;
+    }
+    let all = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const n = (j - j0) * BLOCK + i - i0;
+        const now = h[j * (this.nx + 1) + i]!;
+        const got = now === this.old[n]! ? 0 : flesh.left(this.xOf(i), this.yOf(j), now, this.old[n]!);
+        this.cuts[n] = got;
+        if (!(got > 0)) continue;
+        this.roof[n] = flesh.upper[0]!;
+        this.bed[n] = flesh.lower[flesh.count - 1]!;
+        all += got * this.share(i, j);
+      }
+    return all * this.unit;
   }
 
   /** 평 끝의 수평 이동: 마디가 한 번에 내려가므로 덩어리마다 그 평균이 절입이다 */
@@ -513,6 +597,7 @@ export class CutLoad implements NodeTrace {
    */
   private along(i0: number, i1: number, j0: number, j1: number, v: number): void {
     const { h, spec } = this.grid;
+    const { mixed, cuts } = this;
     const w = this.nx + 1;
     const edge = i0 === 0 || j0 === 0 || i1 === this.nx || j1 === this.ny;
     let nodes = 0;
@@ -520,28 +605,32 @@ export class CutLoad implements NodeTrace {
     let some = 0;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const low = this.old[(j - j0) * BLOCK + i - i0]! - h[j * w + i]!;
+        const low = mixed ? cuts[(j - j0) * BLOCK + i - i0]! : this.old[(j - j0) * BLOCK + i - i0]! - h[j * w + i]!;
         if (low === 0) continue;
         nodes++;
         const x = edge ? low * this.share(i, j) : low;
         all += x;
         if (((i - 3 * j) & 7) === 0) some += x;
       }
-    const few = nodes < (BLOCK * BLOCK) / 2 || !(some > 0);
+    if (!nodes) return;
+    const few = mixed || nodes < (BLOCK * BLOCK) / 2 || !(some > 0);
     const scale = v / (few ? all : some);
     for (let j = j0; j <= j1; j++) {
       const wy = spec.y0 + j * spec.dy - this.ay;
       for (let i = few ? i0 : i0 + ((3 * j) & 7); i <= i1; i += few ? 1 : BLOCK) {
-        const cur = this.old[(j - j0) * BLOCK + i - i0]!;
+        const n = (j - j0) * BLOCK + i - i0;
+        const cur = this.old[n]!;
         const now = h[j * w + i]!;
-        if (now === cur) continue;
-        const got = (cur - now) * (edge ? this.share(i, j) : 1) * scale;
+        if (now === cur || (mixed && !cuts[n])) continue;
+        const got = (mixed ? cuts[n]! : cur - now) * (edge ? this.share(i, j) : 1) * scale;
         const o = ((i - 3 * j) & 7) === 0 ? j * this.wide + (i >> 3) : -1;
         const wx = spec.x0 + i * spec.dx - this.ax;
-        if (this.how === 1) this.sink(o, cur, now, wx, wy, got);
+        if (this.how === 1) this.sink(o, cur, now, wx, wy, got, i, j);
         else {
-          const b = this.entry!.t.code === 0 ? this.edge(cur, now, wx, wy, got) : this.round(cur, now, wx, wy, got);
-          if (o >= 0) this.high(b, o, cur, now);
+          // 빈 데를 사이에 둔 살은 위 끝에서 아래 끝까지 이어진 것으로 보고 깎인 때를 찾는다
+          const [a, z] = mixed ? [this.roof[n]!, this.bed[n]!] : [cur, now];
+          const b = this.entry!.t.code === 0 ? this.edge(a, z, wx, wy, got) : this.round(a, z, wx, wy, got);
+          if (o >= 0) this.high(b, o, cur, now, i, j);
         }
       }
     }
@@ -599,19 +688,31 @@ export class CutLoad implements NodeTrace {
     if (high > this.hm[e]!) this.hm[e] = high;
   }
 
-  /** 고른 마디 o의 절입을 토막 b의 갈래에: 이 창이 낮추기 전 높이에서 지금까지 */
-  private high(b: number, o: number, cur: number, now: number): void {
-    const at = this.how === 1 ? this.gid : this.gid + this.first + (b < this.count ? b : 0);
+  /** 고른 마디 o(가로 i, 세로 j)의 절입을 토막 b의 갈래에: 이 창이 낮추기 전 높이에서 지금까지 */
+  private high(b: number, o: number, cur: number, now: number, i: number, j: number): void {
+    const { gid } = this.book;
+    const { gone, lost } = this;
+    const at = this.how === 1 ? gid : gid + this.first + (b < this.count ? b : 0);
     if (at - this.passAt[o]! > (this.how === 1 ? 0 : PARTS)) {
       this.passAt[o] = at;
       this.passTop[o] = cur;
+      if (gone) gone[o] = lost![o] = 0;
+    }
+    const all = this.passTop[o]! - now;
+    let got = cur - now;
+    if (this.mixed) {
+      const cut = this.cuts[(j & 7) * BLOCK + (i & 7)]!;
+      got = cut > 0 && this.state === MIXED ? this.flesh!.sure(this.xOf(i), this.yOf(j), now, cur) : cut;
+      gone![o] = gone![o]! + cur - now - got;
+      lost![o] = lost![o]! + cur - now - cut;
+      if (cut > 0 && this.state === MIXED) this.rim[b] = Math.max(this.rim[b]!, (all - lost![o]!) * Math.max(1, this.flesh!.grain() / this.cell));
     }
     // 하나가 이웃 여덟을 대신한다
-    this.put(b, BLOCK * (cur - now), this.passTop[o]! - now);
+    if (got > 0) this.put(b, BLOCK * got, gone ? all - gone[o]! : all);
   }
 
   /** 곧장 내려가며 여러 토막에 걸쳐 깎은 마디: 공구와 같은 빠르기로 낮아졌다 */
-  private sink(o: number, cur: number, now: number, wx: number, wy: number, v: number): void {
+  private sink(o: number, cur: number, now: number, wx: number, wy: number, v: number, i: number, j: number): void {
     const { t } = this.entry!;
     const { bottom } = this.grid.spec;
     const drop = Math.abs(this.dz);
@@ -619,8 +720,17 @@ export class CutLoad implements NodeTrace {
     let end = 1;
     // 소재 바닥에서 멈춘 마디는 공구가 더 내려가도 그대로다
     if (now <= bottom + 1e-6 * Math.max(1, Math.abs(bottom))) end = Math.max(0, Math.min(1, 1 - (now - tip - profileAt(t, Math.min(t.r, Math.sqrt(wx * wx + wy * wy)))) / drop));
-    const b = this.over(Math.max(0, end - (cur - now) / drop), end, v);
-    if (o >= 0) this.high(b, o, cur, now);
+    let b = 0;
+    if (!this.mixed) b = this.over(Math.max(0, end - (cur - now) / drop), end, v);
+    else {
+      const flesh = this.flesh!;
+      const all = flesh.left(this.xOf(i), this.yOf(j), now, cur);
+      for (let k = 0; k < flesh.count; k++) {
+        const [a, z] = [flesh.upper[k]!, flesh.lower[k]!];
+        b = this.over(Math.max(0, end - (a - now) / drop), Math.max(0, end - (z - now) / drop), (v * (a - z)) / all);
+      }
+    }
+    if (o >= 0) this.high(b, o, cur, now, i, j);
   }
 
   /** 선분의 비율 f에서 g까지 고르게 깎은 부피를 지나간 토막들에. 마지막 토막을 돌려준다 */
@@ -659,7 +769,10 @@ export class CutLoad implements NodeTrace {
       if (top > hm[eb]!) hm[eb] = top;
       hv[e] = hm[e] = 0;
     }
-    this.vol[t] = this.bit[t] = 0;
+    const { rim } = this;
+    rim[a] = Math.max(rim[a]!, rim[t]!);
+    rim[b] = Math.max(rim[b]!, rim[t]!);
+    this.vol[t] = this.bit[t] = rim[t] = 0;
   }
 
   /** 이동을 끝까지 깎았다 */
@@ -728,13 +841,21 @@ export class CutLoad implements NodeTrace {
       this.hv[k] = this.hm[k] = 0;
     }
     this.bits |= this.bit[b]!;
-    this.vol[b] = this.bit[b] = 0;
+    this.open.raw = Math.max(this.open.raw, this.rim[b]!);
+    this.vol[b] = this.bit[b] = this.rim[b] = 0;
   }
 
   /** 깎지 않는 이동(안전 높이로 짐작한 이동 등): 길이 끊긴다 */
   skip(): void {
-    this.cut();
+    if (this.entry) this.idle = 0;
+    // 이만큼 떨어지면 어느 셈에서도 이어진 것으로 보지 않는다(건너뛰는 이동이 몇백만이어도 번호가 넘치지 않게)
+    if (this.idle++ < NEAR) this.cut();
     this.known++;
+  }
+
+  /** 612차: 다른 면으로 넘어간다 — 열린 길을 여기서 끝내, 한 표의 줄이 프로그램의 차례가 되게 한다 */
+  rest(): void {
+    this.cut();
   }
 
   /** 되감았다: 다 하지 않은 이동이 적은 것을 버린다 */
@@ -746,6 +867,7 @@ export class CutLoad implements NodeTrace {
     this.bit.fill(0);
     this.hv.fill(0);
     this.hm.fill(0);
+    this.rim.fill(0);
   }
 
   /** 모인 갈래에서 가장 큰 높이와, 부피의 1할이 넘는 마디들이 닿은 높이 */
@@ -773,7 +895,7 @@ export class CutLoad implements NodeTrace {
   private shut(): void {
     const o = this.open;
     const e = this.entry!;
-    const g = this.gid + this.part++;
+    const g = this.book.gid + this.part++;
     this.best = 0;
     this.open = this.blank();
     this.due += o.vol;
@@ -783,7 +905,9 @@ export class CutLoad implements NodeTrace {
       return;
     }
     if (this.bits) {
-      [o.raw, o.depth] = this.heights();
+      const [raw, depth] = this.heights();
+      o.raw = Math.max(o.raw, raw);
+      o.depth = depth;
       this.forget();
       if (o.vol < o.len * o.depth * this.cell * 0.5) o.depth = 0;
     }
@@ -825,7 +949,7 @@ export class CutLoad implements NodeTrace {
   }
 
   private row(how: 0 | 1, { feed, stage, z }: Part, r: Omit<Row, 'feed' | 'stage' | 'z' | 'run' | 'vol'>): void {
-    this.entry!.rows[how].add({ ...r, feed, stage, z, run: this.run, vol: this.due });
+    this.entry!.rows[how].add({ ...r, feed, stage, z, run: this.book.run, vol: this.due });
     this.due = 0;
   }
 
@@ -838,14 +962,14 @@ export class CutLoad implements NodeTrace {
         const r = e.rows[1];
         r.depth.fill(this.sunk(), this.rowFrom, r.n);
         this.forget();
-      } else if (this.last.length && this.last.length < PARTS) this.window(this.gid + this.part - 1);
+      } else if (this.last.length && this.last.length < PARTS) this.window(this.book.gid + this.part - 1);
     }
     this.last = [];
     this.open = this.blank();
     this.best = 0;
     this.due = 0;
     this.s = 0;
-    this.gid += this.part + GAP;
+    this.book.gid += this.part + GAP;
     this.part = 0;
     this.entry = null;
     this.how = 2;
@@ -860,7 +984,7 @@ export class CutLoad implements NodeTrace {
     let volume = 0;
     let coarse = false;
     this.unsure = 0;
-    for (const e of this.entries.values()) {
+    for (const e of this.book.entries.values()) {
       const [side, down] = e.rows;
       const all = side.volume + down.volume + e.rapid;
       if (!(all > 0)) continue;
@@ -877,7 +1001,7 @@ export class CutLoad implements NodeTrace {
     const r = e.rows[how];
     if (!(r.volume > 0)) return null;
     const all = this.statOf(r, r.volume, () => true);
-    const split = kindsOf(r, how === 1, e.part, (stage) => this.spins[stage] ?? 0);
+    const split = kindsOf(r, how === 1, e.part, (stage) => this.book.spins[stage] ?? 0);
     if (!split) {
       this.findSpots(e, how, all, () => true, spots);
       return all;

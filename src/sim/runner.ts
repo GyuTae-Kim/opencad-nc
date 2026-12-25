@@ -69,6 +69,7 @@ export class SimRunner {
         const maxCheckpoints = Math.max(2, Math.min(48, Math.floor(req.checkpointBytes / Math.max(1, nodes * 5))));
         const engine = new SimEngine(req.moves, grid, (n) => prepared.get(n) ?? fallback, { rapidTol: req.rapidTol, maxCheckpoints });
         const { others } = req;
+        let flesh: CutFlesh | null = null;
         if (others) {
           const moves = { ...req.moves, flags: others.flags };
           // 저장점은 고른 면이 쓰는 기억의 넷에 하나까지
@@ -77,9 +78,9 @@ export class SimRunner {
           const bare = new Map([...prepared].map(([n, t]) => [n, { ...t, bodies: undefined }]));
           const none = { ...fallback, bodies: undefined };
           const cut = (id: number): FaceCut => faceCut({ ...others, moves }, id, (n) => bare.get(n) ?? none, (k) => (room >= k * 5 ? { maxCheckpoints: Math.min(16, Math.floor(room / (k * 5))) } : { checkpointWork: Infinity }));
-          engine.flesh = new CutFlesh(req.moves.back ?? null, others.clip ? others.box : null, req.rapidTol, () => others.ids.map(cut), others.first);
+          engine.flesh = flesh = new CutFlesh(req.moves.back ?? null, others.clip ? others.box : null, req.rapidTol, () => others.ids.map(cut), others.first);
         }
-        if (req.load) engine.load = new CutLoad(req.moves, grid, (n) => prepared.get(n) ?? fallback, req.load);
+        if (req.load) engine.load = new CutLoad(req.moves, grid, (n) => prepared.get(n) ?? fallback, req.load, flesh);
         this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, sentHits: hitsKey(engine), lastPost: 0, told: false, quiet: !!req.quiet };
         this.schedule();
       } catch (e) {
@@ -118,8 +119,8 @@ export class SimRunner {
           const r = it.next();
           const now = performance.now();
           if (r.done) {
-            const { parts, events, hits } = r.value;
-            const made = [...parts.flatMap((p) => [p.positions, p.normals, p.indices]), events.move, events.depth, hits.move, hits.part, hits.depth, hits.at];
+            const { parts, events, hits, load } = r.value;
+            const made = [...(load ? [load.graph] : []), ...parts.flatMap((p) => [p.positions, p.normals, p.indices]), events.move, events.depth, hits.move, hits.part, hits.depth, hits.at];
             this.post({ type: 'whole', gen, at: 1, ms: now - from, result: r.value }, made.map((a) => a.buffer));
             return;
           }
