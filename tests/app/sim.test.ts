@@ -148,7 +148,8 @@ class FakeWorker {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: unknown = null;
   private dead = false;
-  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  // 617차 검토: 끝낸 워커는 셈도 멈춘다. 답만 버리면 앞 시험의 셈이 같은 스레드에서 끝까지 돌아 뒤 시험의 시간을 먹는다(CI에서 8초를 넘김)
+  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0), (run) => setTimeout(() => !this.dead && run(), 0));
   /** 254차: 만든 워커 모두(시험 끝에 끝낸다 — afterEach) */
   static all: FakeWorker[] = [];
   constructor() {
