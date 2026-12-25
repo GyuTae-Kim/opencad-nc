@@ -10,7 +10,7 @@ import { shapeJob, type ShapeReply, type StlAsk } from '../../src/sim/shape-prot
 const known = new Map<string, ShapeReply[]>();
 const hash = (b: Uint8Array): string => createHash('sha1').update(b).digest('hex');
 
-export function shapeAnswers(send: (m: ShapeReply) => void): (ask: ShapeInput | StlAsk) => Promise<void> {
+export function shapeAnswers(send: (m: ShapeReply) => void): (ask: ShapeInput | StlAsk | null) => Promise<void> {
   /** 읽은 목표 모양(바이트와 부품 번호) */
   let part = '';
   let keep: ShapeReply[] | null = null;
@@ -20,8 +20,11 @@ export function shapeAnswers(send: (m: ShapeReply) => void): (ask: ShapeInput | 
     send(m);
   });
   return async (ask) => {
+    if (!ask) return job(ask);
     if ('stl' in ask) {
       const file = ask.stl;
+      // 604차: 워커가 앞서 읽은 파일을 쓴다
+      if (!file) return job(ask);
       const arrayBuffer = async (): Promise<ArrayBuffer> => {
         const b = await file.arrayBuffer();
         part = `${hash(new Uint8Array(b))} ${ask.part ?? -1}`;

@@ -9,7 +9,7 @@ import { affine } from '../src/affine';
 import { plainText } from '../src/app/filetext';
 import { parseForView } from '../src/app/payload';
 import { shiftOf, turnedPose, type Front } from '../src/app/seats';
-import { inAir, seatAll, tryCuts, trySeats, type LeadSeat } from '../src/app/setups';
+import { inAir, seatAll, tryCuts, trySeats, trySides, type LeadSeat } from '../src/app/setups';
 import type { ShapeDoc, ShapeOptions } from '../src/app/shape-setup';
 import { originOf, splitRows } from '../src/app/split';
 import { seekTurns } from '../src/app/turn-hint';
@@ -17,6 +17,7 @@ import { compareFlip } from '../src/sim/flip';
 import { MAX_GRID_NODES } from '../src/sim/grid';
 import { FIT, fitSeats } from '../src/sim/seat-fit';
 import { compareShapes, type ShapeInput, type ShapeResult } from '../src/sim/shape';
+import { compareSides } from '../src/sim/sides';
 import { lookStl, readStl, type Stl } from '../src/sim/target';
 import { sourceLine } from '../src/text';
 import { binary, boxes } from './stl-parts';
@@ -47,7 +48,7 @@ const nc = (...parts: string[]): string => `%\nO1\n${HEAD}${parts.join('')}M30\n
 
 const TOOLS = { 1: { kind: 'flat', diameter: 10 }, 2: { kind: 'flat', diameter: 4 } } as unknown as ShapeOptions['tools'];
 const run = (input: ShapeInput, part: Stl): ShapeResult => {
-  const g = (input.seats ? fitSeats : input.flip ? compareFlip : compareShapes)(input, part);
+  const g = (input.seats ? fitSeats : input.across ? compareSides : input.flip ? compareFlip : compareShapes)(input, part);
   let r = g.next();
   while (!r.done) r = g.next();
   return r.value.result;
@@ -63,7 +64,7 @@ function seek(text: string, { part = PART, raw = 0 as number | null, shift = [0,
   const g = seatAll(d, null, [null], at, look, o);
   if (!('input' in g.ready)) throw new Error(plainText(g.ready));
   const line = (l: number): string => sourceLine(d.nc!.source, l).trim();
-  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).map((r) => r.move) }, part), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, at), plan: (rows, how) => tryCuts(d, rows, how, at, look, o) });
+  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).map((r) => r.move) }, part), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, at), sides: (rows) => trySides(d.nc!, rows, g, at), plan: (rows, how, to) => tryCuts(d, rows, how, at, look, o, to) });
   let r = steps.next();
   let runs = 0;
   while (!r.done) {

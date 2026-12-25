@@ -7,6 +7,8 @@
  * - 깎기 탭의 공구 표나 소재를 고친 뒤 견주기 탭으로 오면 새 값으로 다시 셈한다
  * - 594차: 탭(브리지)으로 보이는 남은 살(src/sim/frame.ts)은 다른 곳과 따로 늘어놓는다(목표 모양과 견줄 때만 있다)
  * - 600차: 옆에서 본 자리는 소재의 그림에 없어, 고르면 그것을 칠한 목표 모양(src/sim/side-paint.ts)으로 그림을 바꾼다. 한 번에 하나만 그린다(두 덩어리의 면이 거의 겹친다)
+ * - 604차: 목표 모양과 견줄 때는 답을 받은 뒤에도 워커를 두고 다음 셈을 거기에 맡긴다(stays — 간직한 물림을 다시 깎지 않는다). 맡긴 것마다 끝을 알리는 답이 차례대로 하나씩 오므로, 그만둔 셈의 답은 그 수만큼 흘려보낸다.
+ *   끄거나 다른 문서 · 다른 목표 모양을 열거나 그만두면(drop), 실패했거나, 워커가 다 담지 못했다고 하면 끝낸다
  * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다. 592차: 아래에서도 깎은 소재면 아래에서 본 그물을 뒤집어 함께 그린다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
@@ -14,8 +16,8 @@ import { applyAffine, invertAffine } from '../affine';
 import { faceMatrix } from '../sim/face';
 import type { GridSpec } from '../sim/grid';
 import { LESS_RGB, MORE_RGB, STOCK_RGB, fanIndices, gridIndices } from '../sim/mesh';
-import type { ShapePlace, ShapeResult } from '../sim/shape';
-import type { ShapeDone, ShapeMesh, ShapeReply } from '../sim/shape-protocol';
+import type { ShapeInput, ShapePlace, ShapeResult } from '../sim/shape';
+import type { ShapeDone, ShapeMesh, ShapeReply, StlAsk } from '../sim/shape-protocol';
 import { across, along } from '../sim/sides';
 import type { StlLook } from '../sim/target';
 import { docLate } from './core';
@@ -52,6 +54,13 @@ const css = (c: readonly number[]): string => `rgb(${c.map((v) => Math.round(v *
 export class ShapeView {
   private state: State = 'busy';
   private worker: Worker | null = null;
+  /** 604차: 워커에 맡기고 끝을 듣지 못한 수, 그 가운데 이미 그만둔 것의 수 */
+  private owed = 0;
+  private stale = 0;
+  /** 604차: 답을 받은 뒤에도 워커를 두나(target-ui.ts), 지금 워커가 다음에 쓸 것을 갖고 있나 · 읽어 둔 부품 */
+  protected readonly stays: boolean = false;
+  protected holds = false;
+  protected have: number | null = null;
   private run = 0;
   protected done = 0;
   private why: Mixed = [];
@@ -87,9 +96,17 @@ export class ShapeView {
 
   /** 도는 셈을 멈추고 결과를 놓는다 */
   drop(): void {
-    this.run++;
+    this.quit();
+    this.reset();
+  }
+  /** 워커를 끝낸다(간직한 것도 함께 사라진다) */
+  private quit(): void {
     this.worker?.terminate();
-    this.worker = null;
+    [this.worker, this.owed, this.stale, this.holds, this.have] = [null, 0, 0, false, null];
+  }
+  /** 결과를 놓는다 */
+  protected reset(): void {
+    this.run++;
     this.ready = this.result = this.meshes = this.goal = null;
     this.painted = this.onGoal = false;
     this.at = -1;
@@ -107,7 +124,12 @@ export class ShapeView {
   /** 견줄 것을 읽는 동안: 앞 결과를 놓고 기다린다 */
   wait(): void {
     const was = this.painted;
-    this.drop();
+    if (this.stays) {
+      // 새로 맡기기까지 걸릴 수 있다(더한 파일을 읽는다)
+      if (this.owed > this.stale) this.worker!.postMessage(null);
+      this.stale = this.owed;
+    } else this.quit();
+    this.reset();
     if (was) this.hooks.redraw();
     this.state = 'busy';
     this.done = 0;
@@ -153,7 +175,14 @@ export class ShapeView {
     if (this.hooks.gaps()) ready.doubts.push({ text: ['견주지 못한 부분에 적은 것이 있습니다.'] });
     this.ready = ready;
     this.sig = this.now();
-    this.spawn().postMessage(ready.input);
+    this.post(ready.input);
+  }
+
+  /** 워커에 맡긴다 */
+  protected post(ask: ShapeInput | StlAsk): void {
+    const w = this.spawn();
+    this.owed++;
+    w.postMessage(ask);
   }
 
   /** 셈하거나 견줄 것을 읽는 중인가 */
@@ -162,12 +191,18 @@ export class ShapeView {
   }
 
   /** 이번 셈의 워커(이미 있으면 그것) */
-  protected spawn(): Worker {
+  private spawn(): Worker {
     if (this.worker) return this.worker;
     const w = (this.worker = new Worker(new URL('../worker/shape.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-shape' }));
     w.onmessage = (ev: MessageEvent<ShapeReply>) => {
       if (this.worker !== w) return;
       const m = ev.data;
+      if (m.type !== 'progress') this.owed--;
+      if (this.stale) {
+        if (m.type !== 'progress') this.stale--;
+        return;
+      }
+      if (m.type === 'stopped') return;
       if (m.type === 'progress') {
         this.done = m.done;
         return this.tell();
@@ -181,6 +216,9 @@ export class ShapeView {
         }
         return;
       }
+      // 메모리가 모자라 실패했으면 간직한 것도 놓는다
+      if (m.type === 'failed') this.holds = false;
+      else if (m.kept !== undefined) this.holds = m.kept;
       // 셈하는 동안 공구 표나 소재를 고쳤으면 새 값으로
       if (this.sig !== this.now()) return void this.begin();
       const out = m.type === 'failed' ? this.held : this.settle(m);
@@ -189,6 +227,9 @@ export class ShapeView {
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
       if (this.worker !== w) return;
+      // 답을 이미 받았으면 간직한 것만 잃는다
+      if (!this.busy) return this.quit();
+      this.holds = false;
       if (this.held) this.show(this.held);
       else this.fail(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
     };
@@ -216,8 +257,7 @@ export class ShapeView {
   protected looked(_look: StlLook): void {}
 
   private end(state: State): void {
-    this.worker?.terminate();
-    this.worker = null;
+    if (!this.holds || (state !== 'done' && state !== 'blocked')) this.quit();
     this.state = state;
     if (state === 'blocked') this.sig = this.now();
     this.fill();

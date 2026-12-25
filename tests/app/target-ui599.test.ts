@@ -92,50 +92,13 @@ import { NcViewerApp } from '../../src/app/app';
 import { TOOLS_KEY } from '../../src/app/faces';
 import { installLocalization } from '../../src/app/i18n';
 import { RecentStore } from '../../src/app/recent';
-import { gridFor, type GridSpec } from '../../src/sim/grid';
-import type { ShapeInput } from '../../src/sim/shape';
-import type { ShapeReply, StlAsk } from '../../src/sim/shape-protocol';
 import { binary, boxes } from '../stl-parts';
 import { memoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
-import { shapeAnswers } from './shape-answers';
+import { ShapeWorker } from './shape-worker';
 
 useSimTimers();
 
-/** 워커 대신: hold면 그 물음을 붙들어 두고 finish()에서 답한다 */
-class ShapeWorker {
-  static all: ShapeWorker[] = [];
-  static hold: 'stl' | 'cut' | null = null;
-  /** 긴 변의 칸 수 */
-  static cells = 20;
-  onmessage: ((ev: { data: ShapeReply }) => void) | null = null;
-  onerror: ((ev: Event) => void) | null = null;
-  dead = false;
-  input: ShapeInput | null = null;
-  finish: (() => void) | null = null;
-  private readonly job = shapeAnswers((data) => this.dead || this.onmessage?.({ data }));
-  constructor(_url: URL, o: { name: string }) {
-    if (o.name === 'opencad-nc-shape') ShapeWorker.all.push(this);
-    else this.dead = true;
-  }
-  postMessage(ask: ShapeInput | StlAsk): void {
-    if (this.dead) return;
-    const run = (): void => {
-      this.finish = null;
-      if (this.dead) return;
-      if ('stl' in ask) return void this.job(ask);
-      const fewer = (s: GridSpec): GridSpec => gridFor({ min: [s.x0, s.y0, s.bottom], max: [s.x0 + (s.nx - 1) * s.dx, s.y0 + (s.ny - 1) * s.dy, s.top] }, ShapeWorker.cells);
-      const [u, v] = ask.across ?? [];
-      void this.job({ ...ask, spec: fewer(ask.spec), ...(ask.across ? { across: [u ? fewer(u) : null, v ? fewer(v) : null] } : {}) });
-    };
-    if (!('stl' in ask)) this.input = ask;
-    this.finish = run;
-    if (ShapeWorker.hold !== ('stl' in ask ? 'stl' : 'cut')) run();
-  }
-  terminate(): void {
-    this.dead = true;
-  }
-}
 
 /** 60 × 40 × 20 판: 위에 X로 가로지른 홈(y 8~12, 깊이 3), 앞면과 뒷면에 X로 가로지른 홈(z −12~−8, 깊이 6과 5) */
 const PART = boxes([[0, 0, -20, 60, 40, 0, 1], [0, 8, -3, 60, 12, 0, 0], [0, 0, -12, 60, 6, -8, 0], [0, 35, -12, 60, 40, -8, 0]]);
@@ -241,9 +204,7 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal('Worker', ShapeWorker);
-  ShapeWorker.all = [];
-  ShapeWorker.hold = null;
-  ShapeWorker.cells = 20;
+  ShapeWorker.reset();
   Object.assign(fake.state, { scenes: [], cam: fake.cam0, flown: [], opened: [], closed: 0, gate: null });
   localStorage.clear();
   localStorage.setItem(TOOLS_KEY, JSON.stringify(TOOLS));

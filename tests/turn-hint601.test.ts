@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { plainText } from '../src/app/filetext';
 import { parseForView } from '../src/app/payload';
-import { inAir, seatAll, tryCuts, trySeats, type LeadSeat } from '../src/app/setups';
+import { inAir, seatAll, tryCuts, trySeats, trySides, type LeadSeat } from '../src/app/setups';
 import type { ShapeDoc, ShapeOptions } from '../src/app/shape-setup';
 import { splitRows } from '../src/app/split';
 import { seekTurns, type TurnHint } from '../src/app/turn-hint';
@@ -15,6 +15,7 @@ import { compareFlip } from '../src/sim/flip';
 import { MAX_GRID_NODES } from '../src/sim/grid';
 import { fitSeats } from '../src/sim/seat-fit';
 import { compareShapes, type ShapeInput, type ShapeResult } from '../src/sim/shape';
+import { compareSides } from '../src/sim/sides';
 import { lookStl, readStl } from '../src/sim/target';
 import { sourceLine } from '../src/text';
 import { binary, boxes } from './stl-parts';
@@ -33,7 +34,7 @@ const LOW = slot() + step();
 const STOCK = { min: [0, 0, -20], max: [60, 40, 0] };
 
 const run = (input: ShapeInput): ShapeResult => {
-  const g = (input.seats ? fitSeats : input.flip ? compareFlip : compareShapes)(input, PART);
+  const g = (input.seats ? fitSeats : input.across ? compareSides : input.flip ? compareFlip : compareShapes)(input, PART);
   let r = g.next();
   while (!r.done) r = g.next();
   return r.value.result;
@@ -55,7 +56,7 @@ function seek(text: string, given: boolean | number, seat: Partial<LeadSeat> = {
   const g = seatAll(d, null, [null], at, look, o);
   if (!('input' in g.ready)) throw new Error(plainText(g.ready));
   const line = (l: number): string => sourceLine(d.nc!.source, l).trim();
-  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).flatMap((r) => (r.move < 0 ? [] : [r.move])) }), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, at), plan: (rows, how) => tryCuts(d, rows, how, at, look, o) });
+  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).flatMap((r) => (r.move < 0 ? [] : [r.move])) }), { optional: (r) => line(r.line).startsWith('M1'), air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, at), sides: (rows) => trySides(d.nc!, rows, g, at), plan: (rows, how, to) => tryCuts(d, rows, how, at, look, o, to) });
   let r = steps.next();
   let runs = 0;
   while (!r.done) {

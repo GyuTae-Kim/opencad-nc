@@ -1,10 +1,13 @@
 /**
  * 590차: 깎은 모양 견주기 워커(src/worker/shape.worker.ts)의 일과 돌려주는 것.
  * 591차: 두 프로그램이면 요청은 ShapeInput 하나다. 목표 모양(STL · 3MF · OBJ)이면 먼저 파일(StlAsk)을 보내 읽은 것(stl)을 받고, 그것으로 소재와 격자를 정해 ShapeInput을 보낸다. 삼각형은 워커에만 둔다
+ * 604차: 목표 모양과 견주는 워커는 답을 준 뒤에도 남아, 읽은 파일과 깎은 높이(keep.ts)를 다음 요청에 쓴다. 요청마다 끝을 알리는 답(progress가 아닌 것)이 꼭 하나씩 차례대로 간다 —
+ * 셈하는 동안 그만두라고 하거나(null) 새 요청이 오면 앞의 것은 stopped로 끝낸다. 앞의 것이 이미 끝까지 깎은 물림은 간직되어 새 요청이 쓴다
  */
 import { MAX_GRID_NODES } from './grid';
 import { buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type PlainArrays, type TileArrays } from './mesh';
 import { compareFlip } from './flip';
+import { Keep } from './keep';
 import { compareSides } from './sides';
 import { compareShapes, type ShapeInput, type ShapeResult } from './shape';
 import { fitSeats } from './seat-fit';
@@ -25,7 +28,8 @@ export interface ShapeMesh {
 
 /** 목표 모양 파일과, 견줄 면으로 돌리는 회전(장면 → 면의 3 × 3, 똑바로 선 면이면 null) */
 export interface StlAsk {
-  stl: Blob;
+  /** 604차: null이면 앞서 읽은 그 파일 */
+  stl: Blob | null;
   turn: ArrayLike<number> | null;
   /** 592차: 더한 프로그램마다 그 면으로 돌리는 회전 */
   more?: ArrayLike<number>[];
@@ -33,28 +37,74 @@ export interface StlAsk {
   part?: number;
 }
 
-/** mesh = 칠한 소재(다른 곳이 없으면 null), why = 읽거나 견주지 못한 까닭의 글 */
-export type ShapeDone = { type: 'done'; result: ShapeResult; mesh: ShapeMesh | null };
-export type ShapeReply = { type: 'stl'; look: StlLook } | { type: 'progress'; done: number } | ShapeDone | { type: 'failed'; why: string };
+/** mesh = 칠한 소재(다른 곳이 없으면 null), kept = 604차: 다음 요청에 쓸 것을 간직했다(ShapeInput.keep일 때만), why = 읽거나 견주지 못한 까닭의 글 */
+export type ShapeDone = { type: 'done'; result: ShapeResult; mesh: ShapeMesh | null; kept?: boolean };
+export type ShapeReply = { type: 'stl'; look: StlLook } | { type: 'progress'; done: number } | ShapeDone | { type: 'failed'; why: string } | { type: 'stopped' };
 
-/** 요청 하나씩: 파일이면 읽어 두고, 견주기면 끝까지. 답을 보낸다(거절된 약속은 부르는 쪽의 onerror로 가지 않아 실패도 답으로 보낸다) */
-export function shapeJob(send: (m: ShapeReply) => void): (ask: ShapeInput | StlAsk) => Promise<void> {
+/** 새 요청이 왔는지 보는 사이(ms) */
+const LOOK = 40;
+
+/**
+ * 요청 하나씩: 파일이면 읽어 두고, 견주기면 끝까지. 답을 보낸다(거절된 약속은 부르는 쪽의 onerror로 가지 않아 실패도 답으로 보낸다).
+ * turn = 쌓인 요청을 받을 틈을 준다(워커). 없으면 견주기를 그 자리에서 끝까지 한다
+ */
+export function shapeJob(send: (m: ShapeReply) => void, turn?: () => Promise<void>): (ask: ShapeInput | StlAsk | null) => Promise<void> {
   let stl: Stl | undefined;
+  let keep: Keep | undefined;
+  let bytes = 0;
+  /** 지금 요청의 번호와, 아직 끝을 알리지 않았나 */
+  let [now, busy] = [0, false];
+  /** 읽은 파일을 훑은 답(돌린 방향마다) */
+  const looks = new Map<string, unknown>();
+  const seen = <T>(kind: string, m: ArrayLike<number> | null, make: () => T): T => {
+    const key = `${kind} ${m ? Array.from(m).join() : ''}`;
+    if (!looks.has(key)) looks.set(key, make());
+    return looks.get(key) as T;
+  };
   return async (ask) => {
+    if (busy) send({ type: 'stopped' });
+    busy = !!ask;
+    const no = ++now;
+    if (!ask) return;
+    const say = (m: ShapeReply): void => {
+      if (m.type !== 'progress') busy = false;
+      send(m);
+    };
     try {
       if ('stl' in ask) {
-        stl = onlyPart(await readTarget(await ask.stl.arrayBuffer()), ask.part ?? -1);
-        send({ type: 'stl', look: { ...lookStl(stl, ask.turn, MAX_GRID_NODES), ...(ask.more ? { more: ask.more.map((m) => boxOf(stl!, m)) } : {}) } });
-      } else for (const m of shapeReplies(ask, stl)) send(m);
+        if (ask.stl) {
+          [stl, keep] = [undefined, undefined];
+          looks.clear();
+          const data = await ask.stl.arrayBuffer();
+          const read = onlyPart(await readTarget(data), ask.part ?? -1);
+          if (no !== now) return;
+          [stl, bytes] = [read, data.byteLength];
+        }
+        const file = stl!;
+        say({ type: 'stl', look: { ...seen('look', ask.turn, () => lookStl(file, ask.turn, MAX_GRID_NODES)), ...(ask.more ? { more: ask.more.map((m) => seen('box', m, () => boxOf(file, m))) } : {}) } });
+        return;
+      }
+      if (ask.keep) {
+        keep ??= new Keep(ask.keep);
+        [keep.room, keep.file] = [ask.keep, bytes];
+      }
+      let due = performance.now() + LOOK;
+      for (const m of shapeReplies(ask, stl, ask.keep ? keep : undefined)) {
+        say(m.type === 'done' && ask.keep ? { ...m, kept: keep!.settle() } : m);
+        if (m.type !== 'progress' || !turn || performance.now() < due) continue;
+        await turn();
+        if (no !== now) return;
+        due = performance.now() + LOOK;
+      }
     } catch (e) {
-      send({ type: 'failed', why: e instanceof Error ? e.message || e.name : String(e) });
+      if (no === now) say({ type: 'failed', why: e instanceof Error ? e.message || e.name : String(e) });
     }
   };
 }
 
-/** 끝까지 견주며 진행과 결과를 준다 */
-export function* shapeReplies(input: ShapeInput, stl?: Stl): Generator<ShapeReply> {
-  const g = input.seats ? fitSeats(input, stl!) : input.across ? compareSides(input, stl!) : input.flip ? compareFlip(input, stl!) : compareShapes(input, stl);
+/** 끝까지 견주며 진행과 결과를 준다. keep = 604차: 간직한 것(여기에 더 담는다) */
+export function* shapeReplies(input: ShapeInput, stl?: Stl, keep?: Keep): Generator<ShapeReply> {
+  const g = input.seats ? fitSeats(input, stl!) : input.across ? compareSides(input, stl!, keep) : input.flip ? compareFlip(input, stl!, keep) : compareShapes(input, stl, keep);
   for (;;) {
     const r = g.next();
     if (!r.done) {

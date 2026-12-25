@@ -22,6 +22,7 @@
 import { carvedMesh } from './carved';
 import { framesOf, judge, prepare, type Axis, type Bars, type Cross, type Pair } from './flip';
 import type { GridSpec, HeightGrid } from './grid';
+import type { Keep } from './keep';
 import { gridOrigin } from './mesh';
 import { Points, Spread, bySize, credit, cutter, emptyPlace, sinker, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
 import { clipSpots, paintOf, turnOf, type Spot } from './side-paint';
@@ -136,8 +137,9 @@ class Asked {
   }
 }
 
-export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, ShapeOutput> {
-  const { tol } = input;
+export function* compareSides(ask: ShapeInput, stl: Stl, keep?: Keep): Generator<number, ShapeOutput> {
+  const { tol } = ask;
+  const input = keep ? { ...ask, sides: keep.own(ask.sides) } : ask;
   const specs = [input.across![0], input.across![1], input.spec] as const;
   const axes = ([0, 1, 2] as const).filter((a) => specs[a]);
   const done = [0, 0, 0];
@@ -150,8 +152,8 @@ export function* compareSides(input: ShapeInput, stl: Stl): Generator<number, Sh
     }
   }
   const pairs = new Map<Axis, Pair>();
-  const goal = kept({ stl, m: input.goal!.m });
-  for (const a of axes) pairs.set(a, yield* part(a, prepare(input, goal, specs[a]!, a)));
+  const goal = keep?.goalOf(stl, input.goal!.m) ?? kept({ stl, m: input.goal!.m });
+  for (const a of axes) pairs.set(a, yield* part(a, prepare(input, goal, specs[a]!, a, keep)));
   const x = new Crossing(pairs, tol, !!input.goal!.whole);
   yield* part(2, x.sweep());
   x.frame = yield* part(2, framesOf(pairs.get(2)!));

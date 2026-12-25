@@ -15,6 +15,8 @@
  * - 601차: 나누지 않고 견준 답이 파먹었고 물림이 바뀐 것으로 보이는 자리가 있으면(turn-hint.ts), 답을 붙들고 부품이 놓였을 만한 자리들에 대어 보고(602차, seats.ts) 맞는 몇 곳만 깎아 본 뒤 답 위에 그렇게 적고 누르면 거기서 나눈다. 더한 파일도 그 안의 자리에서 나눈다(setups.ts sourceOf)
  * - 595차: 3MF에는 단위가 적혀 있어 그 값으로 시작한다. 부품이 여럿이면 모두를 파일에 놓인 자리 그대로 견주고, 하나만 고를 수 있다
  *
+ * - 604차: 견준 뒤에도 워커를 두어(shape-ui.ts), 놓는 자리를 고치면 바뀌지 않은 물림은 다시 깎지 않는다(src/sim/keep.ts). 이 탭을 끄거나 다른 문서 · 다른 목표 모양을 열면 버린다
+ *
  * 셈을 기다리는 동안 바뀔 수 있는 것과, 바뀌면 하는 일(답이 왔을 때 그대로인지는 shape-ui.ts의 sig와 now() 한곳에서 본다):
  * | 입력 | 고치는 곳 | 하는 일 |
  * |---|---|---|
@@ -46,16 +48,20 @@ import { sourceLine } from '../text';
 import { blankComments } from '../sim/setup';
 import { errorParts, type NcOpenOptions, type NcPayload } from './protocol';
 import { settingsOpenOptions } from './settings';
-import { alternate, canSwap, carve, cutOn, cutTurns, inAir, inOrder, joinWay, joinedTo, newSetup, placeOf, placed, refit, release, sameWay, seatAll, settleIn, sourceOf, takePlace, tryCuts, trySeats, turnedFrom, type CutAt, type Lead, type LeadSeat, type Setup } from './setups';
-import { UNIT_NAMES, UPS, flipped, goalSetup, goalTurns, setupName, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
+import { aloneOf, alternate, canSwap, carve, cutInto, cutOn, cutTurns, inAir, inOrder, joinWay, joinedTo, newSetup, placeOf, placed, refit, release, sameWay, seatAll, settleIn, sourceOf, takePlace, tryCuts, trySeats, trySides, turnedFrom, type Alone, type CutAt, type Lead, type LeadSeat, type Setup } from './setups';
+import { UNIT_NAMES, UPS, flipped, goalSetup, goalTurns, setupName, toolsFor, type GoalPlace, type GoalReady, type GoalSeat, type Pose, type ShapeDoc, type ShapeOptions, type ShapeReady } from './shape-setup';
 import { ShapeView, about, type ShapeHooks } from './shape-ui';
 import { hasCuts, lowerOf, splitFind, splitLine, splitMove, splitRows, splitTrial, type SplitRow } from './split';
-import { CELLS, seekTurns, type TurnHint } from './turn-hint';
+import { CELLS, pricesOf, seekTurns, type TurnHint } from './turn-hint';
 
 /** 고를 허용치 — 둘째가 처음 값. CAD가 곡면을 삼각형으로 나누는 허용차(0.01~0.05 mm)보다 작게 고르면 곡면이 온통 다르다고 나온다 */
 const TOLS = { mm: [0.02, 0.05, 0.1, 0.2, 0.5], inch: [0.001, 0.002, 0.005, 0.01, 0.02] } as const;
 
+/** 604차: 다음 견주기에 쓰려고 워커에 두는 것의 한도(바이트). 넘으면 전처럼 답을 받고 워커를 끝낸다. 10만 줄에 목표 모양 삼각형 8만 개면 40 MB쯤이다 */
+const roomOf = ({ phone, memory = 8 }: ShapeOptions): number => (phone || memory <= 4 ? 48 : 256) * 2 ** 20;
+
 class TargetShape extends ShapeView {
+  protected override readonly stays = true;
   private reading = true;
   constructor(
     p: InfoPanel,
@@ -77,9 +83,9 @@ class TargetShape extends ShapeView {
     /** 597차: 더한 파일이 있나, 물림 of(ShapeReady.setups)의 이동을 가리키는 글과 그 줄로 가기(연 문서가 아니면 null) */
     private readonly filed: () => boolean,
     private readonly source: (of: number, move: number) => { text: Mixed[]; go: (() => void) | null },
-    /** 601차: 물림이 연 문서 하나뿐이고 나눌 자리가 있으면, 그 답에서 물림이 바뀐 자리를 찾는 셈(아니면 null)과 그 자리들의 이동, 찾은 것을 적는 묶음 */
+    /** 601차: 나누지 않은 파일에 나눌 자리가 있으면, 물림이 바뀐 자리를 찾는 셈(아니면 null)과, 물림이 연 문서 하나뿐이면 그 자리들의 이동(그 답에서 바로 찾는다), 찾은 것을 적는 묶음 */
     private readonly seek: (o: ShapeOptions) => ((r: ShapeDone['result']) => ReturnType<typeof seekTurns>) | null,
-    private readonly rows: () => number[],
+    private readonly rows: () => number[] | null,
     private readonly hinted: (h: TurnHint) => HTMLElement,
   ) {
     super(p, d, null, hooks);
@@ -108,10 +114,15 @@ class TargetShape extends ShapeView {
     if (this.late()) return;
     this.reading = true;
     this.sig = this.now();
-    this.spawn().postMessage({ stl: this.file, ...goalTurns(this.place().first ?? this.d, this.place(), this.options().face), part: this.part() } satisfies StlAsk);
+    const part = this.part();
+    // 읽는 사이에 다른 부품으로 바꾸면 워커가 무엇을 읽었는지 모른다 — 다 읽었다는 답을 받아야 적는다(looked)
+    if (this.have !== part) this.have = null;
+    this.post({ stl: this.have === null ? this.file : null, ...goalTurns(this.place().first ?? this.d, this.place(), this.options().face), part } satisfies StlAsk);
   }
 
   protected override looked(look: StlLook): void {
+    this.have = this.part();
+    if (!this.holds) this.holds = this.file.size <= roomOf(this.options());
     // 읽는 동안 다른 면을 골랐으면 범위와 격자를 앞 면으로 잰 것이다
     if (this.sig !== this.now()) return void this.begin();
     this.reading = false;
@@ -128,14 +139,18 @@ class TargetShape extends ShapeView {
   private hint: TurnHint | null = null;
 
   // 새로 셈하는 길은 모두 이 자리를 지난다(wait)
-  override drop(): void {
+  protected override reset(): void {
     [this.trial, this.flat, this.seeking, this.hint] = [null, false, null, null];
-    super.drop();
+    super.reset();
   }
 
   /** 601차: 물림이 하나로 보이는 답에 파먹은 곳마다 어느 이동인지 적게 한다 */
   protected override launch(ready: ShapeReady | Mixed): void {
-    if ('input' in ready && this.seek(this.options())) ready.input.who = this.rows();
+    if ('input' in ready) {
+      const rows = this.rows();
+      if (rows && this.seek(this.options())) ready.input.who = rows;
+      ready.input.keep = roomOf(this.options());
+    }
     super.launch(ready);
   }
 
@@ -152,7 +167,7 @@ class TargetShape extends ShapeView {
     }
     this.seeking = { held, steps };
     this.tell();
-    this.spawn().postMessage(ask);
+    this.post(ask);
     return null;
   }
   protected override get held(): ShapeDone | null {
@@ -165,7 +180,7 @@ class TargetShape extends ShapeView {
   /** 596차: 뒤쪽이 파먹었으면, 뒤집지 않고 그대로 깎아도 파먹는지와 그때 남은 살을 걷어 내는지 */
   protected override settle(m: ShapeDone): ShapeDone | null {
     const under = (r: ShapeDone): number => r.result.places.reduce((n, g) => n + (!g.more && g.side === 1 ? g.volume : 0), 0);
-    const ask = (input: ShapeInput): null => (this.spawn().postMessage(input), null);
+    const ask = (input: ShapeInput): null => (this.post(input), null);
     if (this.seeking) return this.step(this.seeking, m);
     const seek = this.seek(this.options());
     if (seek) return this.step({ held: m, steps: seek(m.result) });
@@ -311,6 +326,9 @@ const named = (of: string, text: string): string => `${of}: ${text}`;
 /** 하나부터 세는 번호 칸 */
 const countInput = (id: string, value: string): HTMLInputElement => h('input', { type: 'number', min: '1', step: '1', class: 'num-input', id, value });
 
+/** 건너뛸 수 있는 멈춤(M1)인가 */
+const skippable = (nc: NcPayload) => (r: SplitRow): boolean => /\bM0*1\b/i.test(blankComments(sourceLine(nc.source, r.line)));
+
 const TAKEN = '이미 나눈 자리입니다. 다른 자리를 고르십시오.';
 const NUM_LINE = '120처럼 줄 번호를 넣으십시오.';
 
@@ -410,20 +428,60 @@ class TargetView {
       },
       (o) => {
         const { look } = this;
-        if (this.more.length || !look || !this.rowsOf(null).length) return null;
-        return (r) =>
-          seekTurns(d.nc!, r, {
-            optional: (x) => /\bM0*1\b/i.test(blankComments(sourceLine(d.nc!.source, x.line))),
-            // 기울인 면의 이동은 화면의 좌표라 고른 면의 소재와 견줄 수 없다
-            air: d.nc!.faces ? () => false : inAir(d.nc!, this.ready!),
-            given: this.ready!.given,
-            seats: (rows) => trySeats(d.nc!, rows, this.ready!, this.on),
-            plan: (rows, how) => tryCuts(d, rows, how, this.on, look, { ...o, cells: CELLS }),
-          });
+        const files = this.uncut();
+        if (!look || !files.length) return null;
+        if (!this.more.length) return (r) => this.seekIn({ d, on: this.on, look }, this.ready!, o, r);
+        // 이 앱이 저장한 STL은 한쪽에서 깎은 모양이라 함께 견주지 않는다
+        return look.own ? null : () => this.seekAll(files, o);
       },
-      () => this.rowsOf(null).flatMap((r) => (r.move < 0 ? [] : [r.move])),
+      () => (this.more.length ? null : this.rowsOf(null).flatMap((r) => (r.move < 0 ? [] : [r.move]))),
       (x) => this.hintBox(x),
     );
+  }
+
+  /** 604차: 나누지 않았고 나눌 만한 자리가 있는 파일들(null = 연 문서) */
+  private uncut(): (Setup | null)[] {
+    return [null, ...this.more.filter((s) => !s.split && s.doc)].filter((f) => this.rowsOf(f).length > 0 && !this.more.some((x) => x.split && sourceOf(x) === f));
+  }
+  /** 601차: 파일 하나를 나누지 않고 견준 답(r)에서 물림이 바뀐 자리를 찾는다. g = 그 견주기의 준비 */
+  private seekIn({ d, on, look }: Alone, g: GoalReady, o: ShapeOptions, r: ShapeDone['result'], added = false): ReturnType<typeof seekTurns> {
+    const nc = d.nc!;
+    return seekTurns(nc, r, {
+      optional: skippable(nc),
+      // 기울인 면의 이동은 화면의 좌표라 고른 면의 소재와 견줄 수 없다
+      air: nc.faces ? () => false : inAir(nc, g),
+      given: g.given,
+      added,
+      seats: (rows) => trySeats(nc, rows, g, on),
+      sides: (rows) => trySides(nc, rows, g, on),
+      plan: (rows, how, to) => tryCuts(d, rows, how, on, look, { ...o, cells: CELLS }, to),
+    });
+  }
+  /** 604차: 찾은 것(프로그램마다, 놓은 자리와 공구마다). 다른 물림을 고쳐도 다시 찾지 않는다 */
+  private readonly sought = new WeakMap<NcPayload, Map<string, TurnHint | null>>();
+  /** 604차: 더한 물림이 있으면 나누지 않은 파일마다 그 하나만 견줘 보고 찾는다. 처음 찾은 것 하나를 말한다 — 거기서 나누면 다음 파일의 것을 말한다 */
+  private *seekAll(files: readonly (Setup | null)[], o: ShapeOptions): ReturnType<typeof seekTurns> {
+    for (const from of files) {
+      const alone = aloneOf(this.d, this.turns, from, this.on, this.look!);
+      const nc = alone.d.nc!;
+      const rows = this.rowsOf(from);
+      // 공구마다 M1만 적힌 파일이면 그 하나를 따로 견줘 볼 것도 없다
+      if (pricesOf(nc, rows, skippable(nc)).every((p) => p === Infinity) && !rows.some((x) => x.move < 0)) continue;
+      const own: ShapeOptions = { ...o, cells: CELLS, ...(from ? { face: null, stock: () => null, tools: toolsFor(this.d.nc!, nc, o.tools) } : {}) };
+      const g = goalSetup(alone.d, alone.look, alone.on, own);
+      if (!('input' in g.ready)) continue;
+      const known = this.sought.get(nc) ?? new Map<string, TurnHint | null>();
+      this.sought.set(nc, known);
+      const key = JSON.stringify([alone.on, this.at.part, own.tools, g.stock, g.given]);
+      let hint = known.get(key);
+      if (hint === undefined) {
+        const r = yield { ...g.ready.input, who: rows.flatMap((x) => (x.move < 0 ? [] : [x.move])) };
+        hint = yield* this.seekIn(alone, g, own, r, !!from);
+        known.set(key, hint);
+      }
+      if (hint) return { ...hint, from };
+    }
+    return null;
   }
 
   /** 더한 물림들(깎는 차례) */
@@ -537,18 +595,31 @@ class TargetView {
 
   /** 목록을 폈을 때: 자리를 하나 더 나눈다 */
   private split(s: Setup): void {
+    this.insert(s);
+    this.renew();
+  }
+  private insert(s: Setup): void {
     // 더한 파일의 토막은 그 파일의 마지막 토막 뒤에
     const from = sourceOf(s);
     const last = from ? this.turns.reduce((n, x, k) => (sourceOf(x) === from ? k : n), 0) : this.turns.length - 1;
     this.turns = [...this.turns.slice(0, last + 1), s, ...this.turns.slice(last + 1)];
     settleIn(this.turns, s, this.at.pose);
-    this.renew();
   }
 
   /** 601차: 물림이 바뀐 것으로 보이는 자리들에서 나눈다 */
-  private divideAll({ at, how }: TurnHint): void {
-    if (at.length > 1) this.many = true;
-    this.turns = cutTurns(this.d.nc!, at, how, this.lead);
+  private divideAll({ at, how, to, cut, from = null }: TurnHint): void {
+    if (!this.more.length) {
+      if (at.length > 1 || to) this.many = true;
+      this.turns = cutTurns(this.d.nc!, at, how, this.lead, to);
+      return this.renew();
+    }
+    // 604차: 더한 물림들 사이에 끼운다
+    this.many = true;
+    if (cut) {
+      const { turns, shift } = cutInto(this.turns, from, cut, this.lead);
+      this.turns = turns;
+      if (shift) [this.at.shift, this.at.fresh, this.at.auto] = [shift, false, false];
+    } else for (const r of at) this.insert(this.fresh({ split: cutOn(this.fileOf(from).nc!, r), ...(from ? { of: from } : {}) }));
     this.renew();
   }
 
@@ -1017,21 +1088,26 @@ class TargetView {
     return h(
       'div',
       { id: 'shape-turns' },
+      this.more.length ? row('파일', this.fileOf(x.from ?? null).name, true) : null,
       h(
         'p',
         { class: 'hint' },
-        x.why === 'seen'
+        x.to
+          ? '이 파일 안에서 공작물을 옆으로 세워 다시 물린 것으로 보입니다. 아래 자리에서 나눠 저마다 적은 쪽에서 깎은 것으로 보면 날이 목표 모양에 맞게 지나갑니다.'
+          : x.why === 'seen'
           ? '이 파일 안에서 공작물을 뒤집어 다시 물린 것으로 보입니다. 아래 자리에서 나눠 저마다 앞부분의 반대쪽에서 깎은 것으로 보면 파먹은 곳이 없어지거나 크게 줄어듭니다.'
           : x.why === 'fits'
             ? '이 파일 안에서 공작물을 뒤집어 다시 물린 것으로 보입니다. 아래 자리에서 나눠 저마다 앞부분의 반대쪽에서 깎은 것으로 보면 날이 목표 모양의 면을 따라 지나갑니다.'
+            : x.why === 'halves'
+            ? '이 파일 안에서 공작물을 뒤집어 다시 물린 것으로 보입니다. 아래 자리 뒤의 이동을 위에서 깎은 것으로 보면 이미 깎은 데를 다시 지날 뿐인데, 반대쪽에서 깎은 것으로 보면 앞부분과 만나 남은 살을 모두 걷어 냅니다.'
             : x.why === 'idle'
             ? '아래 자리 뒤의 이동은 이 부품에서 깎아 내는 것이 없습니다. 거기서 공작물을 뒤집어 물렸으면 나눠 함께 견주십시오.'
             : '이 프로그램이 끝난 뒤에 다른 프로그램이 더 적혀 있고, 견준 결과에는 들지 않았습니다. 공작물을 뒤집어 물려 이어 깎는 프로그램이면 거기서 나눠 함께 견주십시오.',
       ),
-      h('ul', { class: 'warn-list', 'aria-label': '물림이 바뀐 것으로 보이는 자리' }, ...x.at.map((r) => h('li', {}, apart(this.spotText(r), 'msg')))),
+      h('ul', { class: 'warn-list', 'aria-label': '물림이 바뀐 것으로 보이는 자리' }, ...x.at.map((r, k) => h('li', {}, apart([...this.spotText(r, x.from), ...(x.to ? [[x.to[k]?.side ? `옆으로 세움(목표 모양의 ${UPS[x.to[k]!.side!.up]!} 쪽이 위)` : x.to[k] ? '뒤집음' : '처음과 같은 쪽이 위']] : [])], 'msg')))),
       h('div', { class: 'share-actions' }, b),
-      x.why === 'next' ? null : h('p', { class: 'hint' }, x.how.turn % 2 ? `뒤집은 물림에서는 X축을 축으로 뒤집고 위에서 보아 반시계 방향으로 ${fmtInt(x.how.turn * 90)}° 돌린 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.` : x.how.turn ? '뒤집은 물림에서는 Y축을 축으로 뒤집은 것으로 보고(180° 돌림) 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.' : '뒤집은 물림에서는 X축을 축으로 뒤집은 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.'),
-      x.how.drop ? h('p', { class: 'hint' }, `뒤집은 물림의 원점은 적혀 있지 않은 소재의 윗면이고, 부품의 윗면은 그보다 ${fmtNum(x.how.drop)} ${unitLabel(this.units)} 낮다고 봅니다.`) : null,
+      x.to ? h('p', { class: 'hint' }, '목표 모양도 그렇게 세워 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.') : x.why === 'next' ? null : h('p', { class: 'hint' }, x.how.turn % 2 ? `뒤집은 물림에서는 X축을 축으로 뒤집고 위에서 보아 반시계 방향으로 ${fmtInt(x.how.turn * 90)}° 돌린 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.` : x.how.turn ? '뒤집은 물림에서는 Y축을 축으로 뒤집은 것으로 보고(180° 돌림) 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.' : '뒤집은 물림에서는 X축을 축으로 뒤집은 것으로 보고 목표 모양을 놓습니다. 실제로 물린 것과 다르면 나눈 뒤에 고치십시오.'),
+      x.how.drop ? h('p', { class: 'hint' }, `뒤집은 물림의 원점은 적혀 있지 않은 소재의 윗면이고, 부품의 윗면은 그보다 ${fmtNum(x.how.drop)} ${unitLabel(this.fileOf(x.from ?? null).nc!.units)} 낮다고 봅니다.`) : null,
     );
   }
 

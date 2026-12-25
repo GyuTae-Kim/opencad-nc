@@ -29,7 +29,8 @@
  */
 import { FACE, LEFT, ON, WALL, flood, splitFrames, type Split } from './frame';
 import { HeightGrid, MARK_HOLE, MARK_LESS, MARK_MORE, type GridSpec } from './grid';
-import { DENSE, Points, RIM, Spread, bandCutter, bySize, closer, credit, cutter, emptyPlace, farFrom, goalAt, highest, listed, markCells, nodeAt, nodeBands, nodesOf, rapidOf, reachTo, runner, scatter, sinker, walk, widenAt, type Bands, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult } from './shape';
+import type { Keep } from './keep';
+import { DENSE, Points, RIM, Spread, bySize, closer, credit, cutView, cutter, emptyPlace, farFrom, goalAt, highest, listed, markCells, nodeAt, nodeBands, nodesOf, reachTo, runner, scatter, sinker, walk, widenAt, type Bands, type Runner, type ShapeInput, type ShapeOutput, type ShapePlace, type ShapeResult, type ViewOf } from './shape';
 import { SpotMap, type Spot } from './side-paint';
 import { Grow, midPoints, peakOf, pointHeights, pointVoids, kept, reachOf, ringOf, turned, upturned, type Goal, type Near, type Stl } from './target';
 
@@ -134,8 +135,9 @@ export interface Pair {
 }
 
 /** 두 쪽을 끝까지 깎아 견준다. 쉴 때마다 진행(0~1)을 준다 */
-export function* compareFlip(input: ShapeInput, stl: Stl): Generator<number, ShapeOutput> {
-  const p = yield* prepare(input, kept({ stl, m: input.goal!.m }), input.spec, 2);
+export function* compareFlip(ask: ShapeInput, stl: Stl, keep?: Keep): Generator<number, ShapeOutput> {
+  const input = keep ? { ...ask, sides: keep.own(ask.sides) } : ask;
+  const p = yield* prepare(input, keep?.goalOf(stl, input.goal!.m) ?? kept({ stl, m: input.goal!.m }), input.spec, 2, keep);
   const { grids, result } = yield* judge(p, null);
   const hidden = input.goal!.whole ? yield* voids(p.views[0].goal, p.spec, p.pts, p.tol) : undefined;
   return { grid: grids[0]!, under: grids[1]!, result: { ...result, ...(hidden ? { hidden } : {}) } };
@@ -162,8 +164,8 @@ function* widenBands(views: Pair['views'], tol: number, ring: readonly (readonly
   yield* widenAt(views, of, ring, list, list.length, xy, g);
 }
 
-/** 축 a의 두 쪽을 끝까지 깎고 목표 모양을 두 쪽에서 본다(whole = 격자의 X · Y · Z로 본 목표 모양, spec = 그 축의 격자) */
-export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: Axis): Generator<number, Pair> {
+/** 축 a의 두 쪽을 끝까지 깎고 목표 모양을 두 쪽에서 본다(whole = 격자의 X · Y · Z로 본 목표 모양, spec = 그 축의 격자). 604차: 물림들과 목표 모양이 모두 그대로인 축은 간직한 것을 준다 */
+export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: Axis, keep?: Keep): Generator<number, Pair> {
   const { tol, sides } = input;
   const e = tol / 2;
   // 아래에서 본 격자와 목표 모양
@@ -180,6 +182,23 @@ export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: A
   const lists = [false, true].map((under) => sides.flatMap((s, k) => ((s.across ?? 2) === axis && !!s.under === under ? [k] : []))) as [number[], number[]];
   const nodes = spec.nx * spec.ny;
   const cell = Math.max(spec.dx, spec.dy);
+  // 600차: 점은 가운데만 재고 둘레는 아래에서 답이 달라질 수 있는 점만. 깎는 물림이 없는 쪽은 마디도 그렇게 한다. 603차: 두 쪽을 한 번에 훑고, 옆에서 깎는 물림이 없으면 마디도 모두 그렇게(옆의 셈은 다르지 않은 마디의 띠도 읽는다)
+  const plain = !input.across && lists.every((l) => l.length);
+  const more = { axis, spec, views, lists, turns, tol, many: sides.length > 2 || !!input.who, ...(input.who ? { who: true } : {}) };
+  const cuts = ([0, 1] as const).map((s): Omit<ViewOf, 'want'> => ({ slot: axis * 2 + s, sides: lists[s].map((k) => sides[k]!), list: lists[s], spec: views[s].spec, tol, e }));
+  const olds = cuts.map((v) => keep?.find(v));
+  const rapid: [number, number][] = [];
+  const same = keep?.whole(axis, whole, olds.map((c) => c?.up), plain) as Pick<Pair, 'every' | 'pts' | 'walls' | 'at' | 'want2' | 'zs' | 'zg' | 'plain'> | undefined;
+  if (same) {
+    olds.forEach((c, s) => c!.rapid.forEach((r, i) => (rapid[lists[s]![i]!] = r)));
+    // 위 띠는 뚫린 곳을 적으며 고치므로 새로 베낀다
+    const grids = olds.map((c, s) => {
+      const g = new HeightGrid(views[s]!.spec);
+      g.h.set(c!.up);
+      return g;
+    });
+    return { ...same, ...more, rapid, grids, at: [grids[0]!.h, same.at[1]!, grids[1]!.h, same.at[3]!] };
+  }
 
   // ── 1. 살핌 점: 목표 모양의 벽과 면, 두 프로그램의 길 — 자리(X · Y)는 두 쪽이 함께 쓴다 ──
   const [x1, y1] = [spec.x0 + (spec.nx - 1) * spec.dx, spec.y0 + (spec.ny - 1) * spec.dy];
@@ -187,7 +206,12 @@ export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: A
   let want = 0;
   const count = (x: number, y: number): void => void (want += inside(x, y) ? 1 : 0);
   yield* step(goalAt(goal, spec, cell, e, count, false), 0.02);
-  for (const s of [0, 1] as const) yield* all(lists[s], walk(views[s].spec, tol, e, cell, count), 0.02);
+  const path = [0, 0];
+  for (const s of [0, 1] as const) {
+    if (olds[s]) path[s] = olds[s]!.want;
+    else yield* all(lists[s], walk(views[s].spec, tol, e, cell, (x, y) => void (path[s]! += inside(x, y) ? 1 : 0)), 0.02);
+    want += path[s]!;
+  }
   const every = cell * Math.max(1 / DENSE, want / Math.max(nodes, 100_000));
   const spread = new Spread(e);
   const place = (x: number, y: number): boolean => inside(x, y) && spread.put(x, y);
@@ -212,22 +236,16 @@ export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: A
   const want2: Float32Array[] = [];
   const zs: Float32Array[] = [];
   const zg: Float32Array[] = [];
-  const rapid: [number, number][] = [];
   const ring = ringOf(e);
   for (const s of [0, 1] as const) {
-    const v = views[s];
-    const [up, low] = [new HeightGrid(v.spec), new HeightGrid(v.spec)];
-    const seen = pts.seen(v.spec);
-    const [zu, zl] = [seen.fresh(), seen.fresh()];
-    for (const [i, g] of (yield* all(lists[s], bandCutter(tol, e, up, low, seen, zu, zl), 0.24)).entries()) rapid[lists[s][i]!] = rapidOf(g);
-    grids.push(up);
-    at.push(up.h, low.h);
+    const cut = yield* cutView(turns, { ...cuts[s]!, want: path[s]! }, pts.seen(views[s].spec), 0.24, keep, olds[s]);
+    cut.rapid.forEach((r, i) => (rapid[lists[s][i]!] = r));
+    grids.push(cut.up);
+    at.push(cut.up.h, cut.low);
     want2.push(new Float32Array(nodes), new Float32Array(nodes));
-    zs.push(zu.z, zl.z);
+    zs.push(cut.zu, cut.zl);
     zg.push(new Float32Array(n), new Float32Array(n));
   }
-  // 600차: 점은 가운데만 재고 둘레는 아래에서 답이 달라질 수 있는 점만. 깎는 물림이 없는 쪽은 마디도 그렇게 한다. 603차: 두 쪽을 한 번에 훑고, 옆에서 깎는 물림이 없으면 마디도 모두 그렇게(옆의 셈은 다르지 않은 마디의 띠도 읽는다)
-  const plain = !input.across && lists.every((l) => l.length);
   const [nodeNear, pointNear] = [nodes, n].map((m): Near => ({ r: reachOf(ring), at: new Uint8Array(m) })) as [Near, Near];
   yield* step(nodeBands(views, ring, lists.map((l) => !plain && l.length > 0), want2, nodeNear), 0.16);
   yield* step(pointHeights(goal, pts, 0, 0, zg[0]!, zg[2]!, pointNear), 0.04);
@@ -235,7 +253,12 @@ export function* prepare(input: ShapeInput, whole: Goal, spec: GridSpec, axis: A
   zg[3]!.set(zg[2]!);
   yield* step(widenBands(views, tol, ring, pointNear.at, (k) => [pts.x[k]!, pts.y[k]!], zs, zg, [0, 1]), 0.02);
   for (const of of plain ? [[0, 1] as const] : ([0, 1] as const).flatMap((s) => (lists[s].length ? [] : [[s]]))) yield* step(widenBands(views, tol, ring, nodeNear.at, nodeAt(spec), at, want2, of), 0.02);
-  return { axis, spec, views, lists, turns, tol, every, pts, walls, grids, at, want2, zs, zg, rapid, plain, many: sides.length > 2 || !!input.who, ...(input.who ? { who: true } : {}) };
+  const data = { every, pts, walls, at, want2, zs, zg, plain };
+  if (keep) {
+    const up = cuts.map((v) => keep.find(v)!.up);
+    keep.putWhole({ axis, goal: whole, up, plain, data: { ...data, at: [up[0]!, at[1]!, up[1]!, at[3]!] } });
+  }
+  return { ...data, ...more, rapid, grids };
 }
 
 /** 603차: 자리마다의 다른 갈래(비트)를 kinds에, 목표가 있는 곳인가(ON)를 state에. 돌려주는 것은 목표가 없는 데에 살이 조금이라도 남았지만 T를 넘지 않는 자리들 */

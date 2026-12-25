@@ -302,7 +302,7 @@ const SITES: readonly Site[] = [
   // 590차: 깎은 모양 견주기 — 준비 앞의 쉼(깨어나면 run을 견줘 그 사이 끄거나 다시 시작했으면 그만둔다)·워커(답마다 지금 워커인지 견줌)와 끝내기 둘(끄기·다른 문서 · 끝남·오류)
   { row: 'T18', file: `${A}shape-ui.ts`, line: 'await new Promise((r) => setTimeout(r));', guard: '차례' },
   { row: 'X3', file: `${A}shape-ui.ts`, line: "const w = (this.worker = new Worker(new URL('../worker/shape.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-shape' }));", guard: '차례' },
-  { row: 'X3', file: `${A}shape-ui.ts`, line: 'this.worker?.terminate();', n: 2, guard: '거둠' },
+  { row: 'X3', file: `${A}shape-ui.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
   { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
@@ -398,8 +398,9 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 576차: sim.ts 숫자 칸을 나간 다음 차례 다시 그리기(T9 꼴 — 살아 있음) setTimeout 17 → 18
     // 577차: panel-info.ts 값 걸기(T16)·sheet.ts 번역 한 차례와 막힌 인쇄 알림(T17) setTimeout 18 → 21
     // 590차: shape-ui.ts 준비 앞의 쉼(T18 — 차례) setTimeout 21 → 22, 워커 하나(X3)·끝내기 둘 2 → 3 · 3 → 5
+    // 604차: 끝내는 줄을 shape-ui.ts quit 하나로 모음 5 → 4
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([22, 7, 13, 1, 3, 5, 1]);
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([22, 7, 13, 1, 3, 4, 1]);
     // 짝 없는 시계·rAF 26(거둠 1·살아 있음 7 — 576차 sim.ts·577차 panel-info.ts 하나씩·차례 6 — 575차 compare-ui.ts·577차 sheet.ts 하나씩·해 없음 12 — 574차 export-data.ts·577차 sheet.ts 하나씩) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));
