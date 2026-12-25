@@ -71,7 +71,7 @@ describe('584차 면마다의 가공', () => {
       ['G21 G90\nG0 X1\nG0 B90\nG0 X2\nM30\n', {}],
     ] as const) {
       const d = doc('a.nc', text, opts);
-      expect([text, faces(d), heads(d)]).toEqual([text, null, ['공구', '해석 경고', '시간은 프']]);
+      expect([text, faces(d), heads(d)]).toEqual([text, null, ['공구', '해석 경고', '시간은 프', '시간에 가']]);
     }
   });
 

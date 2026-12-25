@@ -1065,12 +1065,14 @@ function pointOf(m: SimMoves, i: number, along: number): [number, number, number
 
 /**
  * 이동마다 이송 속도(길이 단위/분). G95(회전당)는 F × 회전수, G93(역시간)은 그 이동에 걸린 시간에서 — 조각으로 나눈 블록은 시간도 나뉘어 있다.
- * timeline에는 이동 뒤의 휴지와 공구 교환도 들어 있어, 역시간은 F가 말한 시간보다 길게 보지 않는다
+ * timeline에는 이동 뒤의 휴지와 공구 교환도 들어 있어, 역시간은 F가 말한 시간보다 길게 보지 않는다.
+ * 607차: 시간에 가속과 감속을 넣었으면(extra — pace.ts) 그만큼 뺀다. 부피율은 늘 적힌 이송의 것이다: 기계의 값을 바꿔도 같은 프로그램의 부피율과 많이 깎는 곳은 그대로다
  */
 export function cutSpeeds(
   m: Pick<SimMoves, 'count' | 'kind' | 'points' | 'flags' | 'arc'> & { feed: ArrayLike<number>; spindle: ArrayLike<number> },
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array },
   timeline: ArrayLike<number>,
+  extra?: ArrayLike<number>,
 ): Float32Array {
   const out = new Float32Array(m.count);
   const g = { kind: m.kind, points: m.points, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep };
@@ -1081,7 +1083,7 @@ export function cutSpeeds(
     if (!(fl & (FLAG_PER_REV | FLAG_INVERSE_TIME))) out[i] = f;
     else if (fl & FLAG_PER_REV && m.spindle[i]) out[i] = f * Math.abs(m.spindle[i]!);
     else {
-      const sec = Math.min(timeline[i]! - (i ? timeline[i - 1]! : 0), fl & FLAG_INVERSE_TIME ? 60 / f : Infinity);
+      const sec = Math.min(timeline[i]! - (i ? timeline[i - 1]! : 0) - (extra?.[i] ?? 0), fl & FLAG_INVERSE_TIME ? 60 / f : Infinity);
       if (sec > 0) out[i] = (lengthOf(g, i) / sec) * 60;
     }
   }

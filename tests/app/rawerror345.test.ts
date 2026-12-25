@@ -90,6 +90,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/client.ts', 'new Error(String(e))', 2, '넘김 — 해석 워커 만들기(SecurityError는 291차 원문 ③)·보내기 실패 → 열기 오류(errorParts — errorText)'],
   ['src/app/client.ts', 'new Error(m.message)', 1, '넘김 — 해석 워커가 보낸 글(워커 안 errorText — 345차 고침이 워커 안에서도) → 열기 오류'],
   ['src/app/sim.ts', 'this.fail(e instanceof Error ? e.message : String(e))', 2, '넘김 — 깎기 워커 만들기·보내기 실패 → fail(errorText — 「[object …]」 345차 ②; SecurityError는 해석 워커가 먼저 291차 원문이라 깎기까지 오지 않음)'],
+  ['src/app/sim.ts', 'fail(new Error(m.message))', 1, '콘솔만 — 607차 깎는 양 재기(작업 시트): 알림은 「작업 시트를 만들지 못했습니다.」 원문'],
   ['src/app/sim.ts', 'this.fail(msg.message, true)', 1, '넘김 — 깎기 실행기 글 → fail(errorText)'],
   ['src/sim/runner.ts', 'message: e instanceof Error ? e.message : String(e)', 2, '워커 안 — 오류 아닌 값은 String(e)(「[object Object]」·「undefined」) → 메인 fail의 errorText가 「알 수 없는 오류」로(345차 ②)'],
   ['src/sim/shape-protocol.ts', "why: e instanceof Error ? e.message || e.name : String(e)", 1, '워커 안 — 깎은 모양 견주기의 실패 글 → shape-ui.ts fail(errorText — 메모리 ③, 앱 글은 그대로, 591차)'],
@@ -397,7 +398,7 @@ describe('345차 (A) 오류 글의 날 원문', () => {
     const stray = found.filter((s) => !SITES.some(([f, snip]) => f === s.file && s.line.includes(snip)));
     const off = SITES.map(([f, snip, n]) => [f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , got, n]) => got !== n);
     expect([stray.map((s) => `${s.file}: ${s.line}`), off]).toEqual([[], []]);
-    expect([found.length, SITES.reduce((n, r) => n + r[2], 0)]).toEqual([12, 12]);
+    expect([found.length, SITES.reduce((n, r) => n + r[2], 0)]).toEqual([13, 13]);
   });
 
   it('(나) errorText: 알려진 까닭은 있는 원문, 내부 꼴뿐인 글은 「알 수 없는 오류가 났습니다.」 + 값은 console.warn에만(어긴 것 전체를 메시지로)', () => {

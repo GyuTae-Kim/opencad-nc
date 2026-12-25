@@ -110,6 +110,9 @@ const NEED: readonly (readonly [RegExp, string])[] = [
   [/^기본 단위$/, 'G20/G21이 없을 때 쓰는 단위'],
   [/^급속 속도\(mm\/분\)$/, '비우면 10000 mm/분'],
   [/^공구 교환 시간\(초\)$/, '예상 시간에 더합니다'],
+  // 607차: 가속과 감속을 넣은 예상 시간
+  [/^축 가속도\(mm\/s²\) — [XYZ]$/, 'Y와 Z를 비우면 X와 같습니다'],
+  [/^모서리를 둥글리는 폭\(mm\)$/, '0이면 꺾인 자리마다 멈춥니다'],
   [/^G54 원점의 기계 좌표\(mm\) — [XYZ]$/, '세 축을 모두 넣으면'],
   [/^G28 기준점 기계 좌표\(mm\) — [XYZ]$/, '빈 칸은 0'],
   [/^허용 범위 최[소대]\(mm\) — [XYZ]$/, '빈 칸은 제한 없음'],
@@ -122,6 +125,9 @@ const NUMBERS: readonly (readonly [string, string, string | null, string | null]
   // 502차: 두 칸에 뜻 있는 범위 min(급속 1·공구 교환 0 — max 1000000·3600은 tests/app/evidence502)
   ['급속 속도(mm/분)', '이름', '1', 'any'],
   ['공구 교환 시간(초)', '이름', '0', 'any'],
+  // 607차: 가속과 감속을 넣은 예상 시간
+  ...['X', 'Y', 'Z'].map((a) => [`축 가속도(mm/s²) — ${a}`, '이름', '1', 'any'] as const),
+  ['모서리를 둥글리는 폭(mm)', '이름', '0', 'any'],
   // 503차: 좌표 칸 열둘에 뜻 있는 범위 min -100000(max 100000은 tests/app/evidence503)
   ...['G54 원점의 기계 좌표(mm)', 'G28 기준점 기계 좌표(mm)', '허용 범위 최소(mm)', '허용 범위 최대(mm)'].flatMap((k) => ['X', 'Y', 'Z'].map((a) => [`${k} — ${a}`, '이름', '-100000', 'any'] as const)),
   ...['X 범위', 'Y 범위', 'Z 범위(바닥 ~ 윗면)'].flatMap((k) => ['최소', '최대'].map((m) => [`${k} — ${m}`, '단위 줄', null, 'any'] as const)),
@@ -134,7 +140,7 @@ const NUMBERS: readonly (readonly [string, string, string | null, string | null]
   ...['T1', 'T2', 'T3'].flatMap((t) => ['날 길이', '자루 지름', '홀더까지', '홀더 지름'].map((k) => [`${t} ${k}`, '열 머리', '0', 'any'] as const)),
 ];
 /** 단위가 이름에 든 꼴(괄호 안 단위) */
-const UNIT_IN = /\((?:mm|inch|초|도|mm\/분)\)/;
+const UNIT_IN = /\((?:mm|inch|초|도|mm\/분|mm\/s²)\)/;
 
 // ───────────────────────── DOM 도우미 ─────────────────────────
 const until = async (ok: () => boolean, ms = 8000): Promise<void> => {

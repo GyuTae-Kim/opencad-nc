@@ -112,8 +112,8 @@ const HEAD_CLASS = /head|title|caption|legend|label|brand/;
  */
 const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/app.ts': ['h1', 'h2', 'h2', 'h3'],
-  // 605차: 한꺼번에 깎는 양 묶음 안의 「보통보다 뚜렷이 많이 깎는 곳」(묶음 제목 h3 밑 h4)
-  'src/app/load-ui.ts': ['h4'],
+  // 605차: 한꺼번에 깎는 양 묶음 안의 「보통보다 뚜렷이 많이 깎는 곳」(묶음 제목 h3 밑 h4). 607차: 작업 시트의 같은 목록 h2(아래 sheet.ts와 같이 인쇄 때만 보임)
+  'src/app/load-ui.ts': ['h4', 'h2'],
   'src/app/panel-info.ts': ['h3'],
   // 577차: 작업 시트(인쇄 때만 보임 — 화면에서는 display: none이라 머리글 목록에 없음): 문서 이름 h1, 공구·가공 표 h2, 경고 h2. 584차: 면마다의 가공 h2(소스에서는 맨 앞)
   'src/app/sheet.ts': ['h2', 'h1', 'h2', 'h2'],
@@ -122,7 +122,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/shortcuts.ts': ['h3', 'h2'],
   // 576차: 자루·홀더가 닿은 줄 묶음 제목 하나 더
   // 581차: 확실하지 않은 닿음 묶음 제목 하나 더(깎지 않은 이동이 있을 때만)
-  'src/app/sim.ts': ['h3', 'h3', 'h3', 'h3', 'h4'],
+  // 607차: 작업 시트에 싣는 깎는 양의 제목 h2(인쇄 때만 보임 — 소스에서는 맨 앞)
+  'src/app/sim.ts': ['h2', 'h3', 'h3', 'h3', 'h3', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */

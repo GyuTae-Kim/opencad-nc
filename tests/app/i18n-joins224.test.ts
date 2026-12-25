@@ -75,7 +75,11 @@ const PIECES: Row[] = [
   ['src/app/shape-setup.ts', "mix`파일마다 공구가 달라 깎기 탭의 값을 연 문서에만 쓴 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 연 문서에만 쓴 공구 이름 목록'],
   ['src/app/shape-setup.ts', "깎기 탭의 값을 쓰지 않은 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 597차 더한 물림의 공구 이름 목록(위와 같은 꼴)'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
-  ['src/app/load-ui.ts', "says.flatMap((x, i) => (i ? [' · ', x] : [x]))", 1, '둠 — 605차 많이 깎는 곳의 줄 「공구 · 보통의 N배 · 깊이 · 폭 · 자리」(조각마다 통째 열쇠)'],
+  ['src/app/load-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 605차 많이 깎는 곳의 줄 「공구 · 보통의 N배 · 깊이 · 폭 · 자리」(조각마다 통째 열쇠)'],
+  // 607차: 작업 시트에 싣는 깎는 양
+  ['src/app/load-ui.ts', "h('li', {}, at(s!.move), ' · ', ...spotSays(o, s!, rest.length))", 1, '둠 — 「줄 · 공구 · 보통의 N배 · …」(조각마다 통째 열쇠)'],
+  ['src/app/sim.ts', "`깎은 소재 상자: ${box.max.map(", 1, '둠 — 크기 「가로 × 세로 × 높이」(수뿐, 틀은 통째 열쇠)와 정한 곳'],
+  ['src/app/sim.ts', "return [i ? ' · ' : ' ', h('span', { translate: named", 1, '둠 — 「공구 · 종류 · 지름 · 출처」의 나열(조각마다 통째 열쇠)'],
   // 581차: 견준 결과 CSV의 「함께 읽은 파일」 칸
   ['src/app/export-data.ts', "text(calledBy(r).join(', '))", 1, '뺌 — CSV 파일 이름 목록(파일 글)'],
   // 588차: 한꺼번에 인쇄·저장 — 고르는 상자의 「짝 · 결과」, 첫 쪽 칸의 조각 나눔, 시트 머리의 「번호 · 짝 · 어느 쪽 파일」(조각마다 통째 열쇠)
@@ -238,7 +242,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 598차: 조각 글 40 → 41·두 보간 사이 50 → 51(compare-set.ts 정하지 못한 짝의 까닭)
     // 601차: 조각 글 41 → 42(target-ui.ts 더한 파일의 나눌 자리)
     // 605차: 조각 글 42 → 43·두 보간 사이 51 → 52(load-ui.ts 많이 깎는 곳의 줄 · 그림에서 짚은 때)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([43, 52]);
+    // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([46, 52]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

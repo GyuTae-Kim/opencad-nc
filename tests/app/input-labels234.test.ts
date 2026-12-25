@@ -113,6 +113,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "'aria-label': '5축 기계 구조'", 1, '#31 통과 — 설정 줄 이름(label.prop-row, 579차)'],
   ['src/app/panel-info.ts', "'aria-label': '주 프로그램'", 1, '#9 통과 — 설정 줄 이름(label.prop-row)'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 통과 — 보기 선택 상자(감싼 label 이름)'],
+  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 통과 — 607차 작업 시트에 깎는 양도 싣기 상자(감싼 label 이름)'],
   ['src/app/panel-info.ts', "'aria-label': 'G-code 형식'", 1, '#11 통과 — 설정 줄 이름'],
   ['src/app/panel-info.ts', "'aria-label': '기본 단위'", 1, '#12 통과 — 설정 줄 이름'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#13 통과 — 기계·읽기 설정 숫자 칸(줄 이름의 단위·풍선 글·손가락 줄)'],
@@ -304,8 +305,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
   it('소스 글: 입력 칸 자리(지시문 grep 꼴)와 placeholder 줄은 모두 표에 들고 줄 수가 같으며, 판정에 실패가 남지 않는다(고친 것은 「고침」)', () => {
     same(SITES, grepSrc(INPUT_SITE));
     same(PLACEHOLDERS, grepSrc(/placeholder/));
-    // 597차: 44 → 45(물림마다의 깎는 쪽)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(45);
+    // 597차: 44 → 45(물림마다의 깎는 쪽) · 607차: 45 → 46(깎는 양도 싣기)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(46);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

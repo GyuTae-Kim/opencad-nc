@@ -8,6 +8,7 @@
  * 이동 i는 points[i]에서 points[i+1]로 간다(점 xyz를 이어 붙인 배열, 길이 3*(count+1)).
  */
 import type { Box3 } from 'opencad-viewer3d/types';
+import type { PaceLog } from './pace';
 import type { NcSource } from './text';
 
 /** 급속 이송(G0) */
@@ -381,6 +382,10 @@ export interface NcMachineOptions {
   rapidFeedMm?: number;
   /** 공구 교환 한 번에 걸리는 시간(초, 두 번째 공구부터) */
   toolChangeSec?: number;
+  /** 607차: X·Y·Z의 가속도(mm/초², 빈 Y·Z는 X와 같음). cornerMm과 함께 주면 시간에 가속과 감속을 넣는다(pace.ts) */
+  accelMm?: (number | null)[];
+  /** 607차: 꺾인 자리를 멈추지 않고 지날 때 길에서 벗어나도 되는 거리(mm, 0이면 꺾인 자리마다 멈춤) */
+  cornerMm?: number;
   /** 첫 작업 좌표계 원점의 기계 좌표(mm) — 주면 G53·M91 값과 G28 기준점을 실제 위치로. 선반의 X는 지름(referenceMm·limitsMm도 — 562·563차) */
   offsetMm?: [number, number, number];
   /** G28·G30 기준점의 기계 좌표(mm, 기본 0,0,0 — offsetMm과 함께) */
@@ -452,12 +457,29 @@ export interface NcProgram {
   seams?: number[];
   /** 596차: 한 글에 이어 적은 두 물림을 나눌 만한 자리(하나라도 있을 때만) */
   breaks?: NcBreaks;
+  /** 607차: 시간에 넣은 가속과 감속(machine.accelMm · cornerMm을 준 때만) */
+  pace?: NcPace;
   /** 화면이 띠로 알릴 해석 판단(있을 때만) */
   notices?: NcNotice[];
   /** 해석 경고(사람이 읽는 글 — "N번 줄: …" 꼴) */
   warnings: string[];
   /** 같은 경고를 줄 번호와 따로(화면이 누르면 그 줄로 가게) — warnings와 같은 차례 */
   warningItems?: NcWarningItem[];
+}
+
+/** 607차: 시간에 넣은 가속과 감속(pace.ts). moves.time · 공구와 합의 시간에는 이미 들어 있다 */
+export interface NcPace {
+  /** 축마다의 가속도(표시 단위/초²)와 귀 허용 폭(표시 단위) */
+  accel: readonly [number, number, number];
+  corner: number;
+  /** 이동마다 가속과 감속으로 늘어난 시간(초) */
+  extra: Float32Array;
+  /** 그 합(초) */
+  added: number;
+  /** 회전축과 함께 돌거나 면을 모르는 자리라 가속을 넣지 않은 이동 수 */
+  left: number;
+  /** 해석하며 적은 멈추는 자리들(프로그램 하나를 읽는 동안만) */
+  marks?: PaceLog;
 }
 
 /** 멈춤(M0 · M1 · STOP · #3006) · 작업 좌표계가 바뀜 · 차례로 이은 다음 프로그램(NcBreaks.at의 첫 칸) */

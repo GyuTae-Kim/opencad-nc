@@ -11,7 +11,7 @@ import type { SimToolTable } from '../sim/tool';
 import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
-import { wcsLabel } from './doc-late';
+import { paceText, wcsLabel } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { TOOLS_KEY, faceName, faceStock, manyWcs, readJson } from './faces';
 import { fileList } from './filetext';
@@ -255,8 +255,8 @@ function opTable(d: NcDoc): HTMLElement {
   );
 }
 
-/** 시트 한 벌(문서에 넣지 않은 칸) */
-export function buildSheet(d: NcDoc, picture: string | null): HTMLElement {
+/** 시트 한 벌(문서에 넣지 않은 칸). 607차: cut = 공구 표 밑에 싣는 깎는 양(sim.ts printedLoad) */
+export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLElement[] = []): HTMLElement {
   const { nc, scene } = d;
   const u = unitLabel(scene.units);
   const facts = h('dl');
@@ -301,10 +301,12 @@ export function buildSheet(d: NcDoc, picture: string | null): HTMLElement {
     img,
     h('h2', {}, nc ? '공구' : '가공'),
     nc ? toolTable(d, nc, used!.tools) : opTable(d),
+    ...cut,
     ...(nc ? faceTable(d, nc) : []),
     h('h2', {}, `해석 경고 ${fmtInt(total)}개`),
     total ? h('ul', {}, ...items.slice(0, WARNS).map(warn), total > WARNS ? h('li', {}, `… ${fmtInt(total - Math.min(WARNS, items.length))}개 더`) : null) : null,
     h('p', { class: 'sheet-note' }, nc ? `시간은 프로그램의 이송과 급속 속도 ${fmtNum(nc.stats.rapidFeed)} ${u}/분으로 셈한 어림값입니다. 빈칸은 파일에 없는 값입니다.` : '빈칸은 파일에 없는 값입니다.'),
+    nc && h('p', { class: 'sheet-note' }, h('span', {}, nc.pace ? '시간에 기계의 가속과 감속을 넣었습니다:' : '시간에 가속과 감속은 넣지 않았습니다.'), ...(nc.pace ? [' ', h('span', {}, paceText(nc))] : [])),
   );
 }
 
@@ -345,14 +347,20 @@ async function picture(p: InfoPanel): Promise<string | null> {
   }
 }
 
-/** 그림을 뜨는 중(그 사이 다시 눌러도 인쇄 창은 하나) */
+/** 그림을 뜨거나 깎는 양을 재는 중(그 사이 다시 눌러도 인쇄 창은 하나) */
 let busy = false;
 
-export async function printSheet(p: InfoPanel, d: NcDoc): Promise<void> {
+/** 607차: 깎는 양도 실을 때 — 잰 만큼(%)을 말할 곳과 그만두기 */
+interface CutAsk {
+  say(percent: number): void;
+  stop: AbortController;
+}
+
+export async function printSheet(p: InfoPanel, d: NcDoc, ask: CutAsk | null = null): Promise<void> {
   if (busy) return;
   busy = true;
   try {
-    await show(p, d);
+    await show(p, d, ask);
   } catch (e) {
     console.error(e);
     clear();
@@ -362,8 +370,17 @@ export async function printSheet(p: InfoPanel, d: NcDoc): Promise<void> {
   }
 }
 
-async function show(p: InfoPanel, d: NcDoc): Promise<void> {
-  await printNow(buildSheet(d, await picture(p)), () => p.doc === d);
+async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null): Promise<void> {
+  const { nc } = d;
+  // 재는 사이에 다른 문서를 열거나 다시 읽었으면 그만둔다
+  const alive = (): boolean => p.doc === d && d.nc === nc;
+  let cut: HTMLElement[] | null = [];
+  if (ask && p.host.simLoader) {
+    const sim = await p.host.simLoader();
+    const say = (percent: number): void => (alive() ? ask.say(percent) : ask.stop.abort());
+    cut = alive() ? await sim.printedLoad(d, say, ask.stop.signal) : null;
+  }
+  if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 
 /** 다 지은 시트(588차: 여러 짝이면 한 칸에 묶은 것 — set-sheet.ts)를 인쇄 창에 */

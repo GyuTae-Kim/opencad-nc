@@ -110,6 +110,8 @@ const RAW_SITES: Row[] = [
   ['src/app/sim.ts', 'this.fail(workerFault(ev', 1, '넘김 — 깎기 워커 error 사건 → fail(보임)'],
   ['src/app/sim.ts', '${errorText(message, false)}', 1, '「시뮬레이션을 계산하지 못했습니다: {0}」 원문 + 까닭(this.error — 보임: 아래 두 자리)'],
   ['src/app/sim.ts', 'toast([mixSpan(rawParts(this.error)', 1, '325차 고침 — 깎기 알림 상자(탭이 보이지 않을 때)'],
+  ['src/app/sim.ts', 'fail(new Error(m.message))', 1, '콘솔만 — 607차 깎는 양 재기(작업 시트): 알림은 「작업 시트를 만들지 못했습니다.」 원문(sheet.ts)'],
+  ['src/app/sim.ts', 'fail(new Error(workerFault(ev', 1, '콘솔만 — 위와 같음'],
   ['src/app/sim.ts', 'this.fail(msg.message, true)', 1, '넘김 — 깎기 실행기가 보낸 글(src/sim/runner.ts e.message) → fail(보임)'],
   ['src/app/sim.ts', 'rawParts(this.error) : []', 1, '325차 고침 — 깎기 탭 상태 줄(statusNodes)'],
   // 473차: 둘째 — 「읽지 않은 파일」 알림의 읽기 실패 까닭(unreadWhy — 같은 원문)
@@ -447,8 +449,8 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 589차: 43 → 44(compare-set.ts 짝이 없는 파일을 읽지 못함 — 원문 있음)
     // 590차: 44 → 46(shape-ui.ts 깎은 모양을 견주지 못함 — 워커 사건과 상태 글, 원문 있음)
     // 592차: 46 → 47(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함 — 원문 있음)
-    // 597차: 47 → 48(target-ui.ts 문서를 나누지 못함 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([48, 48]);
+    // 597차: 47 → 48(target-ui.ts 문서를 나누지 못함 — 원문 있음) · 607차: 48 → 50(깎는 양 재기 — 콘솔만)
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([50, 50]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

@@ -2921,7 +2921,7 @@ export class NcViewerApp implements PanelHost {
   }
 
   /** 211차: 깎기 조각 받기(패널 waitTab이 받는 중·받지 못함을 이 함수로 센다 — 한 함수) */
-  private readonly simLoader = (): Promise<unknown> => this.ensureSim();
+  readonly simLoader = (): Promise<SimView> => this.ensureSim();
 
   /**
    * 패널 "깎기" 탭(모듈을 받기 전이면 받은 뒤 다시 그린다 — 정보 탭 조각과 같은 panel.ts waitTab). 211차: 받지 못했으면 실패 글과 「다시 시도」 —

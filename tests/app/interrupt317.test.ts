@@ -141,6 +141,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I24', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 'status', '몇째 차이인지(이전·다음·목록을 누른 그때)', '지킴'],
   ['I25', 'src/app/compare-set.ts', "id: 'cmp-status', role: 'status'", 'status', '판·프로그램 여러 개 견주기의 몇째 짝·결과(578차 — 사용자가 파일을 고른 그때) · 그만두기·견주기 끄기', '지킴'],
   ['I26', 'src/app/compare-set.ts', "id: 'cmp-batch', role: 'status'", 'status', '짝마다 인쇄·CSV로 저장의 몇째 짝과 담을 짝의 수(588차 — 사용자가 누르거나 고른 그때) · 그만두기', '지킴'],
+  ['I28', 'src/app/panel-info.ts', "class: 'hint', role: 'status'", 'status', '작업 시트에 실을 깎는 양을 재기 시작함(607차 — 사용자가 인쇄를 누른 그때 한 번, 몇 %인지는 aria-hidden) · 그만두기', '지킴'],
   ['I27', 'src/app/shape-ui.ts', "role: alert ? 'alert' : 'status'", 'alert', '깎은 모양 견주기 실패(워커 오류·메모리)만 alert, 몇 %인지·판정은 status · 그만두기·다시 시도(590차 — 견주기를 시작한 그때)', '지킴 — 하던 일 실패'],
 ];
 /** 알림 칸 꼴이 든 코드 줄 */
