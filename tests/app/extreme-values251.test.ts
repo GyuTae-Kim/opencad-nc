@@ -176,7 +176,7 @@ class FakeWorker {
   onerror: unknown = null;
   onmessageerror: unknown = null;
   private dead = false;
-  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0), (run) => setTimeout(() => !this.dead && run(), 0));
   postMessage(msg: Parameters<SimRunner['handle']>[0]): void {
     if (!this.dead) this.runner.handle(msg);
   }

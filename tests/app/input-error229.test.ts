@@ -82,7 +82,7 @@ class FakeWorker {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: unknown = null;
   private dead = false;
-  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0), (run) => setTimeout(() => !this.dead && run(), 0));
   postMessage(msg: Parameters<SimRunner['handle']>[0]): void {
     if (!this.dead) this.runner.handle(msg);
   }
@@ -126,6 +126,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#10 셈 밖 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
+  ['src/app/restart-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 617차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
   ['src/app/fixture-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 613차 고정구가 다른 면에서도 물려 있는지 상자(감싼 label 이름)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],

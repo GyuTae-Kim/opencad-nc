@@ -1,4 +1,5 @@
 {
+  "tests/air617.test.ts": 500,
   "tests/app/a11yprefs301.test.ts": 318,
   "tests/app/abbr316.test.ts": 759,
   "tests/app/aim.test.ts": 111,

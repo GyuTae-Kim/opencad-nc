@@ -24,7 +24,8 @@ import { SAVE_TOUCH, printTouch, touchTables, type TouchHost, type TouchRow } fr
 import { fmtInt, fmtNum, fmtPt } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
-import { graphMarks, printLoad, renderLoad, type LoadHost } from './load-ui';
+import { AIR } from './air-ui';
+import { graphMarks, printLoad, renderLoad, renderLoadAir, type LoadHost } from './load-ui';
 import { composing } from './keys';
 import { errorParts, errorText, rawParts, workerFault } from './protocol';
 import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
@@ -1218,7 +1219,7 @@ export class SimView {
 
   /** 605차: 깎는 양을 재는 데 드는 이송 · 그림의 칸 · 가공이 바뀔 자리 */
   private loadInput(nc: NonNullable<NcDoc['nc']>): LoadInput {
-    return { speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline, nc.pace?.extra), marks: graphMarks(nc.timeline), stages: cutStages(nc.moves, nc.breaks?.at) };
+    return { speed: cutSpeeds(nc.moves, nc.arcs, nc.timeline, nc.pace?.extra), marks: graphMarks(nc.timeline), stages: cutStages(nc.moves, nc.breaks?.at), mm: nc.units === 'inch' ? 1 / 25.4 : 1 };
   }
 
   private keepLoad(facts: CutFacts): void {
@@ -1725,7 +1726,7 @@ export class SimView {
   }
 
   /** 605차: 그 이동의 줄로 가고, 자리를 주었으면 3D의 그 자리에 뿔 하나(다시 계산하거나 다른 곳을 누를 때까지) */
-  private showSpot(d: NcDoc, move: number, s?: LoadSpot): void {
+  private showSpot(d: NcDoc, move: number, s?: Pick<LoadSpot, 'move' | 'at'>): void {
     this.host.selectLine(d.nc!.moves.line[move]!, [move], true);
     const g = this.spec;
     if (!s || !(g || this.joined)) return;
@@ -1736,7 +1737,7 @@ export class SimView {
     if (back) toFacePoint(back, s.at[0], s.at[1], s.at[2], at);
     const origin = g ? this.origin : at;
     const size = (g ? Math.max((g.nx - 1) * g.dx, (g.ny - 1) * g.dy) : longSide(this.viewBox()!)) / 60;
-    this.spot = { id: SPOT_ID, name: '많이 깎는 곳', group: SIM_GROUP, ...hitPins([{ at, depth: 1 }], origin, size), color: SPOT_RGBA, origin, ...(face?.frame ? { matrix: faceMatrix(face.frame) } : {}) };
+    this.spot = { id: SPOT_ID, name: '고른 자리', group: SIM_GROUP, ...hitPins([{ at, depth: 1 }], origin, size), color: SPOT_RGBA, origin, ...(face?.frame ? { matrix: faceMatrix(face.frame) } : {}) };
     this.dirtyScene = true;
     if (!this.patch([this.spot]) && this.ready()) this.scheduleRefresh(true);
   }
@@ -2118,6 +2119,8 @@ export class SimView {
     if (this.on && !err && d.nc && (this.last || this.joined)) body.append(this.touchGroup(d));
     this.playHead = null;
     if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
+    const air = this.on && !err && d.nc && this.load ? renderLoadAir(this.loadHost(d, this.load)) : null;
+    if (air) body.append(group(AIR, ...air));
 
     // 소재 상자
     const box = this.viewBox();

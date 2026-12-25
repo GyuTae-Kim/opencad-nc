@@ -104,7 +104,7 @@ class FakeWorker {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: unknown = null;
   private dead = false;
-  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0));
+  private readonly runner = new SimRunner((msg) => setTimeout(() => !this.dead && this.onmessage?.({ data: msg }), 0), (run) => setTimeout(() => !this.dead && run(), 0));
   postMessage(msg: Parameters<SimRunner['handle']>[0]): void {
     const m = msg as { type: string; grid?: unknown; tools?: unknown; defaultTool?: unknown; target?: unknown };
     if (fake.has([m.grid, m.tools, m.defaultTool, m.target], 5, false)) workerBad.push(m.type);

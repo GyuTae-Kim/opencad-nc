@@ -196,6 +196,24 @@
   gap: 4px;
   padding-left: 1.2em;
 }
+.rs-codes {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.rs-codes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.rs-code {
+  padding-left: 1.6em;
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .rs-near {
   line-height: 2.1;
 }

@@ -2,6 +2,7 @@
 /**
  * 605차: 깎기 탭의 「한꺼번에 깎는 양」(src/app/load-ui.ts · sim.ts) — 공구 표와 많이 깎는 곳의 글, 누르면 그 줄과 3D의 자리, 재생 자리 선, 네 언어.
  * 613차: 합친 표와 CSV의 줄마다 어느 면의 가공인지.
+ * 617차: 이송으로 허공을 지난 시간(src/app/air-ui.ts)의 표와 목록, 종이와 CSV.
  * 612차: 여러 면에서 깎는 프로그램 — 합친 모양의 표와 종이, 면 하나의 표, 자리를 모르는 면.
  * 워커는 실행기(SimRunner)를 바로 부르는 대역이라 셈은 앱과 같다.
  */
@@ -86,7 +87,7 @@ function tab(text: string, playSec: number | null = null): Tab {
     },
   };
 }
-const section = (body: HTMLElement): HTMLElement => [...body.querySelectorAll('section')].find((s) => s.querySelector('h3')!.textContent === '한꺼번에 깎는 양')!;
+const section = (body: HTMLElement, title = '한꺼번에 깎는 양'): HTMLElement => [...body.querySelectorAll('section')].find((s) => s.querySelector('h3')!.textContent === title)!;
 const cells = (s: HTMLElement): string[][] => [...s.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent!));
 
 describe('깎기 탭의 한꺼번에 깎는 양', () => {
@@ -171,6 +172,25 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     t.sim.follow(t.d);
     expect([...again.querySelectorAll('svg line')].at(-1)!.getAttribute('visibility')).toBe('hidden');
     work();
+  });
+
+  it('617차: 이송으로 허공을 지난 시간 — 공구마다의 표, 되풀이되는 길은 한 줄, 누르면 그 줄과 3D의 자리. 적은 말과 CSV에 한국어가 남지 않는다', () => {
+    const t = tab(TEXT.replace('G0 X-10. Y0. Z5.', 'G0 X-10. Y0. Z40.').replace('G81 X20. Y20. Z-9. R2. F100\nX40.', 'G81 X20. Y20. Z-9. R30. F100\nX40.\nX60.'));
+    const s = section(t.draw(), '이송으로 허공을 지난 시간');
+    // T1: Z40 ~ Z5(비스듬하지 않은 35 = 3.5초). T2: 구멍마다 25(15초) × 3
+    const rows = cells(s);
+    expect([rows.map((r) => [r[0], r[2], r[4]]), /^모두 0:(?:49|50)\.\d\(프로그램 전체 시간 1:/.test(s.querySelector('b')!.textContent!)]).toEqual([[['T1', expect.stringMatching(/^0:0[45]\.\d$/), '0:00.3'], ['T2', '0:45.0', '0:00.5']], true]);
+    const items = (): HTMLButtonElement[] => [...s.querySelectorAll<HTMLButtonElement>('.warn-item')];
+    expect(items().map((e) => e.textContent)).toEqual([expect.stringMatching(/^18번 줄T2 · 합쳐 0:45\.0 · 비슷한 곳 3번, 한 번에 0:15\.0 · 내려감 25 mm · 급속이면 0:00\.5 · 소재까지 적어도 5 mm · X20 Y20 Z30$/), expect.stringMatching(/^9번 줄T1 · 0:04\.\d · /), expect.stringMatching(/^14번 줄T1 · 0:00\.\d · 옆으로 /)]);
+    [...s.querySelectorAll('button')].find((b) => b.textContent === '… 2개 더 보기')!.click();
+    items()[1]!.click();
+    expect(t.went.at(-1)![0]).toBe(18);
+    expect(t.sim.sceneFor(t.d).meshes.some((m) => m.id === 'sim-spot')).toBe(true);
+    const tables = loadTables({ d: t.d, load: (t.sim as unknown as { load: LoadHost['load'] }).load, stock: 1, guessed: true, from: '직접 정함', skipped: false, across: 'others', face: null, name: (n) => [`T${n}`], go: () => {} });
+    expect([tables.length, tables[2]!.length, tables[3]!.length, tables[3]![1]!.slice(2, 4)]).toEqual([4, 3, 6, [{ line: 17 }, { line: 17 }]]);
+    const said = [...s.querySelectorAll('*')].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!)).concat(tables.slice(2).flat(2).filter((c) => typeof c === 'string'), ['이송을 모르는 이동은 시간을 셈하지 못해 넣지 않았습니다.', '벽이나 바닥에 칸 하나보다 가까이 지나 깎는지 알 수 없는 0:03.1도 넣지 않았습니다. 해상도를 높이면 더 가려집니다.', '올라감 25 mm', '이미 지나간 길을 그대로 다시 지남', '소재에 닿은 채 지남', '소재까지 25 mm(1 inch) 넘게 떨어짐', '옆으로 깎음', '소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.', '소재의 크기를 어림했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.', '이 면에서 깎는 이동만 봤습니다.', '칸 하나보다 얇게 남은 살은 보이지 않아, 그것을 깎는 길도 허공으로 적습니다. 해상도를 높이면 줄어듭니다.', '소재까지의 거리는 노즈에서 잰 것이고, 공구의 몸은 보지 않습니다.', '나사, 도는 공구, 치수를 모르는 공구의 이동은 보지 않았습니다.', '이송으로 허공을 지난 곳을 찾지 못했습니다.', '고른 자리', '올라감']);
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((l) => said.filter((x) => /[가-힣]/.test(translate(x, l, true))).map((x) => `${l}: ${x}`))).toEqual([]);
+    t.sim.setOn(false);
   });
 
   it('되풀이되는 곳은 한 줄로 묶고 나머지를 펼쳐 저마다 누를 수 있다. 인치 프로그램은 인치로', () => {
@@ -273,7 +293,7 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     const paper = await m.sim.printedLoad(m.d, () => {}, new AbortController().signal);
     const sheet = document.createElement('div');
     sheet.append(...paper!);
-    expect([cells(sheet), ['면 2개에서 깎은 것을', notes[0]!, '회전축만 돌린 면 1개'].every((w) => sheet.textContent!.includes(w))]).toEqual([cells(all.el), true]);
+    expect([cells(sheet).slice(0, 2), ['면 2개에서 깎은 것을', notes[0]!, '회전축만 돌린 면 1개'].every((w) => sheet.textContent!.includes(w))]).toEqual([cells(all.el), true]);
 
     const one = look(side);
     expect([one.tools, told(one.says), Number(spotOf(one.el)[4]) > 8]).toEqual([['T2'], [1, 3, 4], true]);
@@ -310,7 +330,7 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     m.sim.setOptions({ face: 'up' });
     work();
     expect([cells(section(m.draw())).map((r) => r[0]), loadTables(host())[0]!.map((r) => r[2])]).toEqual([['T1', 'T1 곧장 내려감'], ['면', up, up]]);
-    expect(loadTables({ ...host(), face: null }).map((r) => r[0]![2])).toEqual(['가공', '가공']);
+    expect(loadTables({ ...host(), face: null }).map((r) => r[0]![2])).toEqual(['가공', '가공', '이송 시간(초)', '줄']);
     const said = [...s.querySelectorAll('.hint')].map((p) => p.textContent!).concat(rows.flat(), spots.join(' · ').split(' · '), '면');
     const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) said.push(walk.currentNode.textContent!);
