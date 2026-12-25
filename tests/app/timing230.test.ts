@@ -70,6 +70,8 @@ const SITES: readonly Site[] = [
   { row: '577', file: 'src/app/sheet.ts', call: 'toast', n: 2, what: '작업 시트 실패 오류·막힌 인쇄 안내(나: 멈춤·같은 단추 다시)', judge: '지킴' },
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
   { row: '615', file: 'src/app/edit-ui.ts', call: 'toast', n: 4, what: '남은 줄을 되살렸다는 말(6초 — 멈춤, 고친 줄의 표시가 남음) · 줄 고치기를 켜지 못한 까닭(8초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
+  { row: '616', file: 'src/app/restart-ui.ts', call: 'toast', n: 1, what: '다시 시작할 줄을 먼저 누르라는 말(6초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
+  { row: '616', file: 'src/app/restart-ui.ts', call: 'setTimeout', n: 1, what: '앞줄을 읽는 동안의 쉼', judge: '셈 밖' },
   { row: '615', file: 'src/app/edit-ui.ts', call: 'setTimeout', n: 3, what: '치기를 멈춘 뒤 다시 읽기 · 읽는 중이라고 말하기 · 남겨 두기', judge: '셈 밖' },
   { row: '577', file: 'src/app/panel-info.ts', call: 'setTimeout', n: 1, what: '숫자 칸을 나간 다음 차례에 친 값 걸기', judge: '셈 밖' },
   { row: '17·18', file: 'src/app/sim.ts', call: 'toast', n: 10, what: '614차 선반의 STL · DXF를 아직 저장하지 못함(탭 상태 글에 계산 중) · 닿은 줄을 저장하려고 끝까지 보는 중(다 보면 저장 알림이 따로) · 그것을 저장하지 못한 까닭 · 610차 합친 모양에서 뺀 면(깎기 탭 줄에도)·합치면 남는 소재가 없어 저장할 것이 없다는 안내(상태 줄에도)·시뮬레이션하지 않음(깎기 탭 줄에도)·581차 깎지 않은 기운 이동 수(깎기 탭 줄에도)·탭이 안 보일 때 깎기 오류(탭 상태 글에도)·574차 깎는 중이라 STL을 아직 저장하지 못함(탭 상태 글에 계산 중) — 나: 멈춤·다른 자리', judge: '지킴' },

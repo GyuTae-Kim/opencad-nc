@@ -375,6 +375,7 @@ const ARMS: Readonly<Record<string, { readonly raf: number; readonly timeout: nu
   'src/app/measure-lock.ts': { raf: 3, timeout: 0, row: 'S20·S21 — 입력마다 한 번(그새 입력이 또 오면 한 번 더)' },
   'src/app/panel-info.ts': { raf: 0, timeout: 1, row: '577차 — 숫자 칸을 나간 다음 차례 값 걸기 한 번(기다리는 값이 없으면 걸지 않음)' },
   'src/app/panel.ts': { raf: 2, timeout: 1, row: 'S3~S5 — 한 번짜리·찾기 미룸(다음 입력이 거둠)' },
+  'src/app/restart-ui.ts': { raf: 0, timeout: 1, row: '616차 — 앞줄을 읽는 동안 4,000줄마다 한 번 쉼(화면이 멈추지 않게, 다 읽거나 상자를 닫으면 끝남)' },
   'src/app/shape-ui.ts': { raf: 0, timeout: 1, row: '590차 — 깎은 모양을 견줄 준비 앞에서 탭을 먼저 그리는 쉼 한 번(셈은 워커)' },
   'src/app/sheet.ts': { raf: 0, timeout: 2, row: '577차 — 작업 시트: 번역층이 옮길 한 차례·iframe이 막은 인쇄 알림 한 번' },
   'src/app/shortcuts.ts': { raf: 1, timeout: 2, row: 'S18 — 닫은 뒤 알림 한 번(5초 뒤 비움)' },

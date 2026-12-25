@@ -420,7 +420,10 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'panel-info.ts (d.nc': 1,
       'panel-info.ts m.printSheet': 1,
       // 615차: 줄 고치기 조각 받기(받지 못하면 다시 시도 알림) · 고친 글 다시 읽기(거절은 화면의 말로) · 남겨 두기와 되살릴 것 찾기(edit-store.ts가 삼킴) · 저장 상자의 견주기(거절은 상자의 말로)
-      'doc-late.ts import': 2,
+      // 616차: 다시 시작 조각 받기(같은 둘째 then 인자) 2 → 3 · 상자 열기(바이트를 읽는 것뿐) · 짓고 견주기(끝의 catch가 상자의 말로 알림)
+      'doc-late.ts import': 3,
+      'doc-late.ts m.startRestart': 1,
+      'restart-ui.ts (async': 1,
       'edit-ui.ts this.client.open': 1,
       'edit-ui.ts (this.error': 2,
       'edit-ui.ts editStore.write': 1,

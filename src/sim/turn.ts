@@ -25,7 +25,7 @@ import { LATHE_TIP } from '../comp';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
 import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab } from './turn-solid';
-import { TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
+import { FINE, TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
 
 /** live = 도는 공구(축에서 벗어난 구멍 · 옆을 파는 것), none = 사용자가 보지 않게 둔 것 */
 export type TurnToolKind = 'turn' | 'groove' | 'face' | 'drill' | 'live' | 'none';
@@ -367,9 +367,25 @@ export class TurnEngine {
     const way = kind === 'drill' || (kind === 'groove' && across) || (kind === 'face' && !across) ? 2 : across ? 1 : 0;
     for (let k = 0; k < n; k++) {
       const [f, g] = [k / n, (k + 1) / n];
-      const chip = this.sweep(t, z0 + (z1 - z0) * f, x0 + (x1 - x0) * f, z0 + (z1 - z0) * g, x0 + (x1 - x0) * g, skin);
+      const [az, ax, bz, bx] = [z0 + (z1 - z0) * f, x0 + (x1 - x0) * f, z0 + (z1 - z0) * g, x0 + (x1 - x0) * g];
+      const chip = noChip();
+      const fine: number[] = [];
+      // 앞에 계단이 있으면 잘게 나눠 절입을 잰다(합은 한 번에 쓸고 간 것과 같다)
+      const parts = way < 2 && len / n > FINE * this.mm + 1e-9 && this.uneven(t, across, az, ax, bz, bx) ? Math.ceil(len / n / (FINE * this.mm) - 1e-6) : 1;
+      for (let q = 0; q < parts; q++) {
+        const [c, d] = [q / parts, (q + 1) / parts];
+        const bit = this.sweep(t, az + (bz - az) * c, ax + (bx - ax) * c, az + (bz - az) * d, ax + (bx - ax) * d, skin);
+        fine.push(len / n / parts, bit.area, this.rawOf(bit, skin));
+        chip.area += bit.area;
+        chip.raw += bit.raw;
+        chip.volume += bit.volume;
+        chip.span += bit.span;
+        chip.thick = Math.max(chip.thick, bit.thick);
+        chip.from = Math.min(chip.from, bit.from);
+        chip.to = Math.max(chip.to, bit.to);
+      }
       this.measure(i, chip, len / n, speed, size);
-      if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, skin === SKIN_FACE ? (chip.to >= this.input.stock.front - 1e-9 ? chip.area : 0) : chip.raw, z0 + (z1 - z0) * g - this.shift[0], Math.abs(x0 + (x1 - x0) * g - this.shift[1]));
+      if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
     }
     this.barred(i, t, Math.min(z0, z1), Math.min(x0, x1));
     if (this.solid.bare && this.parted === FAR) {
@@ -380,6 +396,35 @@ export class TurnEngine {
       }
     }
     this.solid.bare = false;
+  }
+
+  /** 걷어 낸 단면 가운데 처음 소재의 겉에서부터인 것 */
+  private rawOf(chip: Chip, skin: number): number {
+    return skin === SKIN_FACE ? (chip.to >= this.input.stock.front - 1e-9 ? chip.area : 0) : chip.raw;
+  }
+
+  /** 616차: 나아가는 쪽에 놓인 살이 고르지 않은가(앞 가공의 층이 남긴 계단). 축을 따라가면 노즈 앞의 살이 토막 하나인지, 앞면을 따라가면 날의 몸 쪽에 놓인 살이 반지름 전부에 걸치는지 본다 */
+  private uneven(t: Ready, across: boolean, z0: number, x0: number, z1: number, x1: number): boolean {
+    const { tool, tz } = t;
+    const r = tool.kind === 'turn' ? tool.r : this.corner(tool);
+    const wide = tool.kind === 'groove' ? tool.size - 2 * r : 0;
+    if (!across) {
+      const on = z1 < z0 ? -r : r + wide;
+      return this.solid.find(Math.min(z0, z1) + on + 1e-9).z1 < Math.max(z0, z1) + on - 1e-9;
+    }
+    const [lo, hi] = [Math.max(0, Math.min(x0, x1) - r), Math.max(x0, x1)];
+    const right = tz <= 0;
+    for (let q: Slab | null = this.solid.find(right ? z0 - r + 1e-9 : z0 + r - 1e-9); q; q = right ? q.next : q.prev) {
+      let some = false;
+      for (let k = 0; k < q.iv.length; k += 4) {
+        const [a, b] = [Math.max(q.iv[k]!, q.iv[k + 1]!), Math.min(q.iv[k + 2]!, q.iv[k + 3]!)];
+        if (Math.min(b, hi) - Math.max(a, lo) <= 1e-9) continue;
+        if (a > lo + 1e-9 || b < hi - 1e-9) return true;
+        some = true;
+      }
+      if (!some) return false;
+    }
+    return false;
   }
 
   /** 떨어져 나간 쪽의 사본: 그쪽을 더 깎는 이동을 가리는 데만 쓴다 */

@@ -232,6 +232,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/turn-ui.ts', "role: 'img', 'aria-label': '깎은 모양의 단면'", 1, '#7'],
   // 615차: 줄 고치기
   ['src/app/doc-late.ts', "class: 'btn small icon-only edit-btn'", 1, '줄 고치기 단추(그림만)'],
+  ['src/app/doc-late.ts', "class: 'btn small icon-only restart-btn'", 1, '이 줄부터 다시 시작 단추(그림만)'],
+  ['src/app/restart-ui.ts', "'aria-label': '더한 줄과 까닭'", 1, '표(누를 칸 아님)'],
+  ['src/app/restart-ui.ts', "'aria-label': '되살린 상태'", 1, '표(누를 칸 아님)'],
+  ['src/app/restart-ui.ts', "role: 'img', 'aria-label': uiText(label)", 1, '그림(누를 칸 아님 — 밑의 이름과 같은 글)'],
   ['src/app/edit-ui.ts', "title, 'aria-label': label, html: ICON[key]", 1, '줄 더하기 · 지우기 · 되돌리기 · 다시 하기(그림만)'],
   ['src/app/edit-ui.ts', "class: 'code-edit', role: 'group', 'aria-label': '줄 고치기'", 1, '무리(누를 칸 아님)'],
   ['src/app/edit-ui.ts', "h('span', { role: 'img', 'aria-label': uiText(t), title: uiText(t) }", 1, '줄의 표시 ± + −(그림 — 누를 칸 아님)'],
