@@ -531,7 +531,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 591차: 「목표 모양과 견주기…」 click(탭 몸통과 함께 사라짐) 27 → 28, 목표 모양의 단추(한 줄)·단위·허용치·옮길 값 change(탭을 그릴 때 새로 만든 칸)
   // 607차: 「깎는 양과 닿은 줄도 싣기」 change · 「그만두기」 click · 가속도 칸 줄의 change(모자란 것 말하기) — 탭을 그릴 때 새로 만든 칸 28 → 31
   // 618차: 이동 범위 점검 단추 32 → 33
-  [`${A}panel-info.ts`]: 33,
+  // 620차: 옮기기 점검 단추 33 → 34
+  [`${A}panel-info.ts`]: 34,
+  // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
+  [`${A}port-ui.ts`]: 6,
   // 592차: 위로 올 면 · 돌림 고르기 change(탭을 그릴 때 새로 만든 칸) 4 → 5
   // 595차: 견줄 부품 고르기 change(탭을 그릴 때 새로 만든 칸) 5 → 6
   [`${A}target-ui.ts`]: 12,
@@ -651,8 +654,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 616차: 259 → 264(다시 시작 단추와 상자) · 617차: 264 → 267(M 코드의 표시 둘 · 허공을 지난 줄)
     // 618차: 267 → 274(기계의 이동 범위 여섯과 그 단추)
     // 619차: 274 → 283(절삭 조건 다섯과 그 칸 둘, 이름을 붙여 기억하는 줄을 나눈 것과 CSV 단추)
-    expect(adds).toBe(283);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(283);
+    // 620차: 283 → 290(옮기기 점검)
+    expect(adds).toBe(290);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(290);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

@@ -416,7 +416,10 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'doc-late.ts d.compare?.start': 1,
       // 591차: 목표 모양 조각 받기(같은 둘째 then 인자가 다시 시도 알림) 1 → 2
       // 618차: 기계의 이동 범위 조각 받기(같은 둘째 then 인자) 2 → 3 · 셈하기(거절은 묶음의 말로) · 기계 파일 읽기(둘째 then 인자가 알림) · 해석기의 답을 쓰지 않음(약속이 아님)
-      'panel-info.ts import': 3,
+      // 620차: 옮기기 점검 조각 받기(같은 둘째 then 인자) 3 → 4 · 다시 견주기(compare-ui.ts start — 읽기를 try로 다 잡아 탭의 말로) · 다시 그리기(기다림 없음)
+      'panel-info.ts import': 4,
+      'port-ui.ts this.start': 1,
+      'port-ui.ts (d.panelTab': 1,
       'reach-ui.ts look': 2,
       // 619차: 파일 읽기를 book-ui.ts로 옮김(같은 둘째 then 인자)
       'book-ui.ts f.text': 1,

@@ -285,8 +285,9 @@ afterEach(() => {
 // 615차: 줄 고치기 — 읽기는 번호(turn)로, 견주기는 상자의 신호와 문서로 늦은 답을 버린다. doc-late.ts 조각 받기(문서를 잡아 두고 startEdit이 다시 봄), sim.ts 닿은 줄을 세는 기다림 셋(신호)
 // 616차: 다시 시작 — 지은 파일 읽기와 닿은 줄 세기는 상자의 신호와 문서로 늦은 답을 버린다. doc-late.ts 조각 받기(그때의 문서로 startRestart가 다시 봄)
 // 618차: 기계의 이동 범위 — 조각 받기 then(panel-info.ts 3 → 4, 켠 문서의 묶음이 화면에서 떨어졌으면 그리지 않음), 해석을 기다림(reach-ui.ts — 값의 열쇠와 해석이 그대로일 때만 답을 쓴다)
+// 620차: 옮기기 점검 — 조각 받기 then(panel-info.ts 4 → 5, 누른 문서가 바뀌었으면 compare-frame.ts begin이 켜지 않음), 글 훑기와 읽기를 기다림(port-ui.ts — 새로 부르면 앞의 것은 번호가 달라 답을 쓰지 않음)
 // 619차: 기계 · 기준 파일 읽기(book-ui.ts 1 — 읽는 사이에 바뀐 묶음 위에 더하고, 묶음이 화면에서 떨어졌으면 그리지 않음)
-const SITES: Record<string, number> = { 'book-ui.ts': 1, 'edit-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 3, 'compare-ui.ts': 2, 'panel-info.ts': 4, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 16, 'i18n.ts': 1 };
+const SITES: Record<string, number> = { 'book-ui.ts': 1, 'edit-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 3, 'compare-ui.ts': 2, 'panel-info.ts': 5, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 16, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

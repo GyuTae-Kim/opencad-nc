@@ -1186,11 +1186,14 @@ class HRunner extends NcEmitter {
   private reachBase: readonly number[] = ZERO3;
   private reachPreset = 'PRESET';
   private reachDl = 0;
+  private reachName(): string {
+    return this.tool >= 100000 ? `T"${[...this.toolNames].find(([, n]) => n === this.tool)?.[0] ?? ''}"` : `T${this.tool}`;
+  }
   private reachMove(): void {
     const { reach } = this;
     if (!reach) return;
     const up = PLANE_AXES[this.plane]![2];
-    const name = this.tool >= 100000 ? `T"${[...this.toolNames].find(([, n]) => n === this.tool)?.[0] ?? ''}"` : `T${this.tool}`;
+    const name = this.reachName();
     const base = [0, 1, 2].map((a) => reach.origin(this.reachPreset, a) + (a === up && this.tool > 0 ? reach.length(name, 2) + this.reachDl : 0));
     const moved = (s: readonly number[]): number[] => s.map((v, a) => v + base[a]! - this.reachBase[a]!);
     if (this.tilt) this.tilt.was = moved(this.tilt.was);
@@ -1206,14 +1209,15 @@ class HRunner extends NcEmitter {
   private toolRadius(): number | undefined {
     const t = this.tool;
     const tt = this.o.toolTable?.[t];
-    const base = tt ? (tt.radius ?? (tt.diameter !== undefined ? tt.diameter / 2 : undefined)) : this.toolR.get(t);
+    const base = tt ? (tt.radius ?? (tt.diameter !== undefined ? tt.diameter / 2 : undefined)) : (this.toolR.get(t) ?? (t > 0 ? this.reach?.radius(this.reachName()) : undefined));
     return base === undefined ? undefined : base + this.toolDR;
   }
 
   /** 반경 보정 구간 기록 */
   private compNote(line: number): void {
     const r = this.comp ? this.toolRadius() : undefined;
-    this.noteComp(this.plane, line, r, r === undefined ? '' : `T${this.tool} R${this.toolDR ? ' + DR' : ''}`, this.tool);
+    const own = !!this.reach && !this.o.toolTable?.[this.tool] && !this.toolR.has(this.tool);
+    this.noteComp(this.plane, line, r, r === undefined ? '' : own ? `기계에 넣은 ${this.reachName()}${this.toolDR ? ' + DR' : ''}` : `T${this.tool} R${this.toolDR ? ' + DR' : ''}`, this.tool);
   }
 
   /**

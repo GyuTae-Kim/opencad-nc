@@ -546,6 +546,25 @@ function reachGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group(REACH, box);
 }
 
+const PORT = '다른 컨트롤러로 옮기기 전 점검';
+/** 620차: 누를 때 받는 조각(port-ui.ts). 밀링 G-code만: 대화식은 다른 말이고, 선반은 코드의 체계가 달라 표가 없다 */
+function portGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const b = h('button', { class: 'btn small', type: 'button' }, '옮길 때 달라지는 줄 찾기');
+  const run = (): void =>
+    void import('./port-ui').then(
+      (m) => {
+        loadDone(PORT);
+        m.startPort(p, d);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(PORT, run);
+      },
+    );
+  b.addEventListener('click', run);
+  return group(PORT, h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, '받는 컨트롤러를 고르면 이 파일을 거기서 읽을 때 뜻이 달라지거나 받지 않는 줄과, 달라지는 이동을 찾습니다. 파일은 바꾸지 않습니다.'));
+}
+
 const SHEET = '작업 시트 인쇄';
 /** 607차: 시트에 깎는 양도 싣는지(이 창에서만 기억)와, 지금 재는 것(패널을 다시 그려도 이어서 보인다) */
 let withCut = false;
@@ -622,6 +641,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (d.job) p.body.append(jobGroup(p, d, d.job));
   p.body.append(sheetGroup(p, d), compareGroup(p, d));
   if (d.nc) p.body.append(reachGroup(p, d));
+  if (d.nc?.kind === 'gcode' && !d.nc.lathe && !d.nc.notices.some((n) => n.dialect === 'okuma')) p.body.append(portGroup(p, d));
 
   const cb = d.nc?.cutBounds;
   if (cb)

@@ -40,6 +40,8 @@ export { SPOT } from './kinds';
 const SLOTS = 32;
 /** 길이 끊긴 자리의 토막 번호 틈(창이 이어지지 않게) */
 const GAP = PARTS + 1;
+/** 원호의 벽에 닿은 날 끝이 공구의 중심보다 이만큼 빠르면 적는다 */
+const BRIM = 1.1;
 /** 비슷한 크기(RANGE배 안)가 이 토막 수 안에서 이어 나오고 REPEAT번부터 되풀이되면 한 줄로 묶는다: 갈비를 지날 때마다, 트로코이드의 고리마다 */
 const NEAR = 20 * PARTS;
 const REPEAT = 4;
@@ -182,6 +184,8 @@ export class LoadBook {
   readonly air = new AirBook();
   /** 619차: 이동마다 살을 걷어 낸 부피, 그러면서 간 거리, 갈래(1 옆으로, 2 곧장 내려가기) */
   readonly took: { vol: Float32Array; len: Float32Array; how: Uint8Array } | null;
+  /** 620차: 원호 이동마다, 바깥쪽 살을 깎는 날 끝이 공구의 중심보다 몇 배 빠른가(1.1배가 안 되면 없음) */
+  readonly brims = new Map<number, number>();
   constructor(
     readonly cell: number,
     moves = 0,
@@ -441,6 +445,7 @@ export class CutLoad implements NodeTrace {
       this.entry = this.entryOf(tool);
       this.rowFrom = this.entry.rows[how & 1]!.n;
     }
+    if (arc && this.book.took && how !== 2) this.brim(i, this.entryOf(tool).t);
     this.first = this.part;
     this.count = 1;
     if (how < 2) {
@@ -456,6 +461,46 @@ export class CutLoad implements NodeTrace {
       this.dep.size(n * 2);
       this.lift.size(n * 2);
       this.rim = new Float64Array(n * 2);
+    }
+  }
+
+  /**
+   * 620차: 원호의 바깥쪽에 살이 있으면 거기에 닿은 날 끝은 공구의 중심보다 (중심의 반지름 + 날의 반지름) ÷ 중심의 반지름 배 빠르게 간다(원호의 중심 둘레로 함께 돌므로).
+   * 깎기 바로 앞의 높이 지도에서, 길을 따라 고른 자리의 반 넘게 살이 있는 가장 먼 데를 날의 반지름을 넷으로 나눠 찾는다. 벽으로 다가가는 원호는 끝에서만 닿으므로 세지 않는다.
+   * 일의 양: 원호마다 읽는 마디 64개까지
+   */
+  private brim(i: number, t: PreparedTool): void {
+    const { moves: m, cell, length } = this;
+    const { spec, h } = this.grid;
+    const a = arcOf(m, i) * 3;
+    const n = Math.max(2, Math.min(16, Math.ceil(length / (2 * cell))));
+    const at = Array.from({ length: n }, (_, k) => pointOf(m, i, ((k + 0.5) / n) * length));
+    const [u, v] = PLANE_AXES[m.arcPlane[a / 3]!] ?? PLANE_AXES[0]!;
+    const turn = Math.hypot(at[0]![u]! - m.arcCenter[a + u]!, at[0]![v]! - m.arcCenter[a + v]!);
+    if (!(turn > 0) || t.r < 0.1 * turn) return;
+    const p = [0, 0, 0, 0, 0, 0];
+    const put = (w: readonly number[], k: number): void => {
+      if (m.back) toFacePoint(m.back, w[0]!, w[1]!, w[2]!, p, k);
+      else for (const v of [0, 1, 2]) p[k + v] = w[v]!;
+    };
+    for (let q = 4; q; q--) {
+      const out = Math.min(t.r - 0.75 * cell, (t.r * q) / 4);
+      if (!(out > 0)) return;
+      let hits = 0;
+      for (const c of at) {
+        const e = [...c];
+        for (const k of [u, v]) e[k] = c[k]! + ((c[k]! - m.arcCenter[a + k]!) / turn) * out;
+        put(c, 0);
+        put(e, 3);
+        // 누운 원호(공구 축을 지나는 평면의 것)는 옆으로 도는 것이 아니다
+        if (Math.abs(p[5]! - p[2]!) > 1e-6 * out) return;
+        const [x, y] = [Math.round((p[3]! - spec.x0) / spec.dx), Math.round((p[4]! - spec.y0) / spec.dy)];
+        if (x >= 0 && y >= 0 && x <= this.nx && y <= this.ny && h[y * spec.nx + x]! > p[2]! + profileAt(t, out) + 1e-4 * t.r) hits++;
+      }
+      if (hits * 2 < n) continue;
+      const times = 1 + (q === 4 ? t.r : out) / turn;
+      if (times >= BRIM) this.book.brims.set(i, times);
+      return;
     }
   }
 
@@ -1241,7 +1286,7 @@ export class CutLoad implements NodeTrace {
       return got;
     };
     // ── 창을 가공과 조건마다 ──
-    const own = Array.from({ length: kinds }, () => ({ all: [] as number[], by: new Map<string, number[]>(), moves: new Map<string, { move: number; sec: number }>(), area: 0, feed: 0 }));
+    const own = Array.from({ length: kinds }, () => ({ all: [] as number[], by: new Map<string, number[]>(), moves: new Map<string, { move: number; sec: number; brim?: CutCond['brim'] }>(), area: 0, feed: 0 }));
     own.forEach((k, n) => {
       const on = (i: number): boolean => !of || of[i] === n;
       const scrap = scrapOf(r, on);
@@ -1274,9 +1319,11 @@ export class CutLoad implements NodeTrace {
       if (!k.by.has(key) && was.by.has(key)) k = was;
       if (speed[i]! > SPOT * k.feed && !(took.vol[i]! > 0.1 * k.area * took.len[i]!)) continue;
       const sec = !took.how[i] ? this.book.air.rubs![i]! : speed[i]! > 0 ? (took.len[i]! / speed[i]!) * 60 : 0;
-      const at = k.moves.get(key);
+      let at = k.moves.get(key);
       if (at) at.sec += sec;
-      else k.moves.set(key, { move: i, sec });
+      else k.moves.set(key, (at = { move: i, sec }));
+      const times = took.how[i] ? (this.book.brims.get(i) ?? 0) : 0;
+      if (times > (at.brim?.times ?? 0) * (1 + 1e-9)) at.brim = { times, at: i };
     }
     for (const k of own) for (const [key, list] of k.by) if (k.moves.has(key)) k.all = k.all.concat(list);
     const sec = (i: number): number => r.sec[i]!;
@@ -1290,7 +1337,7 @@ export class CutLoad implements NodeTrace {
     return own.map((k) => {
       const conds = [...k.moves].map(([key, c]): CutCond => {
         const list = k.by.get(key);
-        const one = this.bare(e, c.move, c.sec, !e.t.code || how === 1);
+        const one = { ...this.bare(e, c.move, c.sec, !e.t.code || how === 1), ...(c.brim ? { brim: c.brim } : {}) };
         return list ? { ...one, ...measure(list) } : took.how[c.move] ? one : { ...one, faint: true };
       });
       conds.sort((a, b) => b.sec - a.sec || a.move - b.move);

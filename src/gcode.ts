@@ -3423,6 +3423,16 @@ export class Runner extends NcEmitter {
     return undefined;
   }
 
+  /** 620차: 보정 번호 d의 값이 든 기계의 칸 이름. LinuxCNC는 공구, Sinumerik은 공구와 날 */
+  private radiusName(d: number): string {
+    return this.dialect === 'siemens' ? `T${this.tool} D${Math.max(1, this.dNum)}` : this.dialect === 'linuxcnc' ? `T${d < 0 ? this.tool : d}` : `D${d}`;
+  }
+  /** 620차: 이동 범위를 볼 때, 프로그램이 값을 적지 않은 번호의 기계 값(reach.ts). 번호를 모르거나 넣지 않았으면 undefined */
+  private reachRadius(d: number): number | undefined {
+    const lone = this.dialect === 'siemens' || this.dialect === 'linuxcnc';
+    return this.reach && (lone ? this.tool > 0 : d > 0) ? this.reach.radius(this.radiusName(d)) : undefined;
+  }
+
   /** 반경 보정 상태·반지름 바뀜 기록. D: Fanuc 계열은 보정 번호, LinuxCNC는 공구 번호(없으면 지금 공구), G41.1/G42.1은 지름 */
   protected compChange(blk: Block, line: number, direct: boolean): void {
     if (blk.has[LD]) {
@@ -3471,7 +3481,7 @@ export class Runner extends NcEmitter {
       } else if (d === 0 && !linux) {
         radius = 0;
         source = 'D0';
-      }
+      } else if (!latheXZ && (radius = this.reachRadius(d)) !== undefined) source = `기계에 넣은 ${this.radiusName(d)}`;
     }
     if (!latheXZ) return this.noteComp(this.plane, line, radius, source, dd);
     // 선반(XZ): 노즈 반지름과 공구 방향(LinuxCNC Lathe User Information "Tool Positions") — 파일 값(G41.1/G42.1 L, 옵션 공구 표,
@@ -4585,6 +4595,8 @@ export class Runner extends NcEmitter {
         return (g ?? 0) + (w ?? 0);
       }
     }
+    const own = this.lathe || d === 0 ? undefined : this.reachRadius(d ?? -1);
+    if (own !== undefined) return own;
     const t = this.tool;
     const tt = this.o.toolTable?.[t];
     if (tt && (tt.radius !== undefined || tt.diameter !== undefined)) return tt.radius ?? tt.diameter! / 2;

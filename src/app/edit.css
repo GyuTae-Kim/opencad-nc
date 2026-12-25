@@ -279,3 +279,23 @@ table.grid.rs-rows .mono {
 .reach-out {
   margin-top: 8px;
 }
+/* 620차: 다른 컨트롤러로 옮기기 전 점검 */
+.port-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 12px 0 2px;
+}
+.port-kind {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.port-kind.other {
+  color: var(--danger-text, var(--danger));
+}
+.port-cell {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}

@@ -85,6 +85,31 @@ describe('반경 보정을 켠 이동(619차)', () => {
   });
 });
 
+describe('기계에 넣은 반경 보정 값(620차)', () => {
+  const S = 'G21 G90 G17 G54\n(T1 D=10.)\nT1 M6\nG43 H1 Z50.\nG0 X0. Y0.\n';
+  const CUT = 'G42 D1 G1 X100. Y0. F100.\nX497.\nY50.\nG40 G0 X100.';
+  it('넣은 값이 주석의 지름보다 앞서고, 컨트롤러마다 그 값이 든 칸의 이름으로 묻는다. 프로그램이 스스로 적은 번호는 묻지 않는다', () => {
+    const bad: string[] = [];
+    for (const [name, text, radii, want, o, file] of [
+      ['넣지 않음', S + CUT, {}, '2 D1 5', undefined],
+      ['넣은 값', S + CUT, { D1: 6 }, '3 D1 6', undefined],
+      ['중심의 길로 낸 프로그램', S + CUT, { D1: 0 }, '-3 D1 ', undefined],
+      ['마모 값', S + CUT, { D1: -0.05 }, '-3.05 D1 -0.05', undefined],
+      ['G10으로 적은 번호', `G10 L12 P1 R4.\n${S}${CUT}`, { D1: 6 }, '1  4', undefined],
+      ['인치 프로그램', 'G20 G90 G17 G54\nT1 M6\nG43 H1 Z2.\nG0 X0. Y0.\nG42 D1 G1 X4. Y0. F10.\nX19.\nY2.\nG40 G0 X4.', { D1: 5.08 }, '-12.32 D1 0.2', undefined],
+      ['LinuxCNC는 공구', S + CUT.replace(' D1', ''), { T1: 6 }, '3 T1 6', { dialect: 'linuxcnc' }],
+      ['Sinumerik은 공구와 날', 'G71 G90 G17 G54\nT1 D2 M6\nG0 X0 Y0 Z50\nG42 G1 X100 Y0 F100\nX497\nY50\nG40 G0 X100\nM30', { 'T1 D2': 6 }, '3 T1 D2 6', { dialect: 'siemens' }, 'a.mpf'],
+      ['Heidenhain은 DR을 더함', 'BEGIN PGM A MM\nTOOL CALL 1 Z S1000 DR+0.5\nL X+0 Y+0 Z+50 R0 FMAX M3\nL X+100 Y+0 RR F100\nL X+497\nL Y+50\nL X+100 R0 FMAX\nEND PGM A MM', { T1: 6 }, '3.5 T1 6.5', {}, 'a.h'],
+      ['Haas의 원형 포켓', 'G21 G90 G17 G54\nT1 M6\nG43 H1 Z50.\nG0 X480. Y0.\nG13 I30. D1 F100. Z-1.', { D1: 6 }, '4 D1 ', { dialect: 'haas' }],
+    ] as [string, string, Record<string, number>, string, object?, string?][]) {
+      const r = look(text, o, { radii: Object.fromEntries(Object.entries(radii).map(([k, v]) => [k, [null, null, v]])) }, file);
+      const got = `${Number(r.ends[0]![1].at.toFixed(3))} ${r.radii.join()} ${r.comp.map((c) => c.radius).join()}`;
+      if (got !== want) bad.push(`${name}: ${got}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe('어디에 두면 다 들어가는가', () => {
   const text = `${H}G0 X-100. Y0.\nX300. Y50.\nG1 Z-30. F100.\nG53 G0 Z0.`;
   it('원점과 공구 길이의 범위. 그 끝에 두면 넘지 않고 1 mm 밖이면 넘는다', () => {

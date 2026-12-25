@@ -170,8 +170,8 @@ export abstract class CompareBase {
   private client: ParseWorkerClient | null = null;
   private run = 0;
   /** 진행 글(다 됐거나 실패면 null) */
-  private busy: string | null = null;
-  private error: Mixed | null = null;
+  protected busy: string | null = null;
+  protected error: Mixed | null = null;
   protected lines: LineSet3d[] = [];
   /** 덧그린 선 꾸러미 이름 → 선분마다의 자리 번호 */
   private readonly places = new Map<string, Int32Array>();
@@ -204,6 +204,9 @@ export abstract class CompareBase {
 
   /** 견줄 파일을 읽을 때 더할 설정 */
   protected abstract readonly extra: NcOpenOptions;
+  /** 620차: 깎은 모양도 견준다 */
+  protected readonly solid: boolean = true;
+  protected readonly heading: string = '견주기';
   /** 덧그림 묶음 이름(연 문서에만·견준 파일에만) */
   protected abstract readonly groups: readonly [string, string];
   /** 견준다: 결과를 두고 덧그릴 선분과 기준점을 준다. 그만두었으면 null */
@@ -287,7 +290,7 @@ export abstract class CompareBase {
       this.busy = null;
       this.fill(...done);
       const v = p.host.viewer;
-      const shape = (this.shape = new ShapeView(p, d, { nc: res.nc ?? null, mpr: res.mpr ?? null, scene: res.scene }, {
+      const shape = !this.solid ? null : (this.shape = new ShapeView(p, d, { nc: res.nc ?? null, mpr: res.mpr ?? null, scene: res.scene }, {
         gaps: () => this.blind(),
         show: (seg, origin, fly) => {
           this.at = -1;
@@ -299,7 +302,7 @@ export abstract class CompareBase {
       if (v) p.host.applyDoc?.(d, v.getCamera());
       if (d.panelTab === 'cmp') p.render();
       else toast([mixSpan(this.summary())], 'info', 6000, { label: '견주기', run: () => this.open() }, true);
-      shape.start();
+      shape?.start();
       // 587차: 옮긴 가공의 줄을 눌러 열었으면 그 자리부터
       const seek = this.set?.seek;
       if (!seek) return;
@@ -354,7 +357,7 @@ export abstract class CompareBase {
     this.more(body, true);
     return [...body.children] as HTMLElement[];
   }
-  private pairRows(): HTMLElement[] {
+  protected pairRows(): HTMLElement[] {
     return [row('연 문서', this.d.name, true), row('견준 파일', this.title, true)];
   }
 
@@ -486,14 +489,26 @@ export abstract class CompareBase {
 
   // ───────────────────────── 탭 ─────────────────────────
 
+  /** 견줄 것을 바꾸는 버튼 */
+  protected another(): HTMLElement | null {
+    const b = h('button', { class: 'btn small', type: 'button' }, '다른 파일 고르기');
+    b.addEventListener('click', () => pickCompareFile(this.p, this.d));
+    return b;
+  }
+
+  /** 끄는 버튼 */
+  protected closer(): HTMLElement | null {
+    const b = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
+    b.addEventListener('click', () => this.stop());
+    return b;
+  }
+
   render(body: HTMLElement): void {
-    const { d, p } = this;
-    const other = h('button', { class: 'btn small', type: 'button' }, '다른 파일 고르기');
-    other.addEventListener('click', () => pickCompareFile(p, d));
-    const off = h('button', { class: 'btn small', type: 'button' }, this.busy ? '그만두기' : '견주기 끄기');
-    off.addEventListener('click', () => this.stop());
+    const { d } = this;
+    const other = this.another();
+    const off = this.closer();
     const status = h('p', { class: 'hint', id: 'cmp-status', role: this.error ? 'alert' : 'status' }, this.error ? mixSpan(this.error, undefined, true) : this.busy ? this.busy : mixSpan(this.summary()));
-    const top = group('견주기', ...this.pairRows(), status);
+    const top = group(this.heading, ...this.pairRows(), status);
     if (this.count < 0) {
       top.append(h('div', { class: 'share-actions' }, this.busy ? null : other, ...this.actions(), off));
       body.append(top);
@@ -574,9 +589,13 @@ const says = (count: number, lost: number): Mixed => [!count ? '읽은 길은 �
 
 /** 공구 경로(G-code·Heidenhain) 견주기 */
 export class CompareView extends CompareBase {
-  protected readonly extra = { turns: true };
-  protected readonly groups = [GONE_GROUP, NEW_GROUP] as const;
-  private other: NcPayload | null = null;
+  protected extra: NcOpenOptions = { turns: true };
+  protected readonly groups: readonly [string, string] = [GONE_GROUP, NEW_GROUP];
+  /** 연 문서를 회전축 각과 함께 한 번 더 읽을 설정 */
+  protected ownOptions(o: NcOpenOptions): NcOpenOptions {
+    return o;
+  }
+  protected other: NcPayload | null = null;
   /** 576차: 그리지 않거나 어림한 줄 가운데 한쪽에만 있는 것(연 문서·견준 파일) */
   private unread: [number[], number[]] = [[], []];
   /** 578차: 파일마다의 걸음 수(연 문서·견준 파일 — 어느 쪽이든 여러 파일 작업일 때만)와, 고르지 않아 연 문서의 것으로 읽은 파일 */
@@ -625,7 +644,7 @@ export class CompareView extends CompareBase {
     const turning = res.nc.turns || d.nc.dirs ? true : await sliced(mayTurn(d.nc.source.bytes), alive);
     if (!alive()) return close(), null;
     if (turning) {
-      const own = await open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...options, ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) });
+      const own = await open(d.name, d.nc.source.bytes.slice().buffer as ArrayBuffer, { ...this.ownOptions(options), ...(d.ncOptions.jobMain ? { jobMain: d.ncOptions.jobMain } : {}) });
       if (!own) return null;
       turns = own.nc?.turns;
     }
@@ -689,7 +708,7 @@ export class CompareView extends CompareBase {
     return sourceLine((side ? this.other! : this.d.nc!).source, line);
   }
 
-  private steps(k: number, side: 0 | 1): number[] {
+  protected steps(k: number, side: 0 | 1): number[] {
     const c = this.result!;
     const r = k * PLACE_ROW;
     const st = side ? c.stateB : c.stateA;
@@ -812,7 +831,7 @@ export class CompareView extends CompareBase {
   }
 
   /** 자리의 그 프로그램 줄들(차례대로) */
-  private sourceRows(k: number, side: 0 | 1): number[] {
+  protected sourceRows(k: number, side: 0 | 1): number[] {
     const c = this.result!;
     const nc = side ? this.other! : this.d.nc!;
     const s = side ? c.b : c.a;

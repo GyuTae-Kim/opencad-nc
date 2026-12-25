@@ -178,6 +178,20 @@ describe('기계의 이동 범위', () => {
     expect(flat[2]!.slice(1).find((r) => r.startsWith('G54|X'))).toBe('G54|X|-500|||-502|7번|');
   });
 
+  it('프로그램이 값을 적지 않은 보정 번호의 칸을 두고, 넣은 값을 기계와 함께 기억한다(620차)', async () => {
+    const t = await tab('G21 G90 G17 G54\n(T1 D=10.)\nT1 M6\nG43 H1 Z50.\nG0 X0. Y0.\nG42 D1 G1 X100. Y0. F100.\nX497.\nY50.\nG40 G0 X100.\nM30\n');
+    await open(t);
+    for (const [k, v] of [['최대 — X', '0'], ['G54 — X', '-500']]) put(t, k!, v!);
+    await vi.waitFor(() => expect(lines(t)[0]).toContain('X 최대를 2 mm 넘음'));
+    put(t, 'D1 반경 보정 값', '6');
+    await vi.waitFor(() => expect(lines(t)[0]).toContain('X 최대를 3 mm 넘음'));
+    expect(said(t)).toContain('보정 값만큼 옮긴 길로 봤습니다: 반지름 6 mm (기계에 넣은 D1)');
+    // 공구 중심의 길로 낸 프로그램이면 0이다
+    put(t, 'D1 반경 보정 값', '0');
+    await vi.waitFor(() => expect(lines(t)).toEqual([]));
+    expect(Object.values(JSON.parse(localStorage.getItem('opencad-nc.machines')!).list).map((m) => (m as { radii: object }).radii)).toEqual([{ D1: [null, null, 0] }]);
+  });
+
   it('이 상자의 글은 네 언어 사전에 모두 있다', async () => {
     const t = await tab();
     await open(t);

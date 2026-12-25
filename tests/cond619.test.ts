@@ -68,6 +68,24 @@ describe('절삭 조건의 손셈', () => {
     expect(bad).toEqual([]);
   });
 
+  it('안쪽 원호의 벽에서 날 끝이 빠른 몫 = (중심의 반지름 + 날의 반지름) ÷ 중심의 반지름. 살이 안쪽에만 있거나 벽으로 다가가는 원호는 아니다(620차)', () => {
+    const F10 = { 1: tool('flat', 10) };
+    const round = (r: number, z: number, feed: number): string => `G0 X${30 + r} Y20 Z2\nG1 Z${z} F300\nG3 X${30 + r} Y20 I-${r} J0 F${feed}\nG0 Z5\n`;
+    const brims = (text: string, tools: Record<number, SimTool> = F10): string => {
+      const g = mill(text, tools);
+      return g.row(1)!.conds.flatMap((c) => (c.brim ? [`${c.feed}: ${c.brim.times.toFixed(2)}@${g.line(c.brim.at)}`] : [])).sort().join(' ');
+    };
+    const bad = [
+      ['속을 파고 넓힘', brims(H + round(1, -2, 600) + round(3, -2, 500)), '500: 2.67@10 600: 6.00@6'],
+      ['기둥 바깥의 다듬기', brims(H + `G0 X47 Y20 Z2\nG1 Z-2 F300\nG2 X47 Y20 I-17 J0 F600\nG0 Z5\nX45\nG1 Z-2 F300\nG2 X45 Y20 I-15 J0 F500\nG0 Z5\n`), '600: 1.29@6'],
+      ['주머니의 귀', brims(H + 'G0 X20 Y15 Z2\nG1 Z-2 F600\nX40\nY25\nX20\nY15\nX19 Y14 F400\nX40\nG3 X41 Y15 I0 J1\nG1 Y25\nG0 Z5'), '400: 6.00@12'],
+      ['벽으로 다가감', brims(H + 'G0 X30 Y-20 Z2\nG1 Z-2 F600\nY-8\nG3 X33 Y-5 I0 J3\nG1 X70\nG0 Z5'), ''],
+      ['세로로 선 원호', brims(H + 'G0 X20 Y20 Z2\nG1 Z-2 F300\nG18 G2 X30 Z-2 I5 K0 F600\nG17 G0 Z5'), ''],
+      ['큰 원호', brims(H + 'G0 X55 Y20 Z2\nG1 Z-2 F300\nG3 X55 Y20 I-60 J0 F600\nG0 Z5'), ''],
+    ].flatMap(([name, got, want]) => (got === want ? [] : [`${name}: ${got}`]));
+    expect(bad).toEqual([]);
+  });
+
   it('기운 면을 얕게 훑는 볼은 볼의 옆이 닿아 지름이 크다(절입으로 셈하면 절반)', () => {
     // 26.6도의 비탈(평 엔드밀의 계단) 위를 0.3 파고들며 지난다
     const lean = Math.atan(0.5);
