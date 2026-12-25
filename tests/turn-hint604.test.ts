@@ -1,6 +1,7 @@
 /**
  * 604차: 물림을 나눌 자리 권하기에서 남은 셋 — 외곽만 반씩 깎는 뒤쪽(halves), 부품을 옆으로 세운 물림(src/app/seats.ts sideSeatsOf · turn-hint.ts standing), 더한 파일 안의 자리(setups.ts aloneOf · cutInto).
  *
+ * 처음 견준 답은 파먹은 자리와 이동만 쓰므로 점을 덜 놓고 그림은 만들지 않는다(few · skip — 606차).
  * 부품은 60 × 40 × 20 판(X 0~60 · Y 0~40 · Z −20~0)이다. 물림마다 프로그램은 만든 쪽이 부품의 점을 세우고 원점을 옮겨 적으므로 놓은 방향과 옮길 거리의 참값을 손으로 안다
  */
 import { describe, expect, it } from 'vitest';
@@ -62,7 +63,7 @@ function seek(text: string, part: Stl, o = optionsOf()): { hint: TurnHint | null
   const g = seatAll(d, null, [null], { ...LEAD }, look, o);
   if (!('input' in g.ready)) throw new Error(plainText(g.ready));
   const line = (l: number): string => sourceLine(d.nc!.source, l).trim();
-  const steps = seekTurns(d.nc!, run({ ...g.ready.input, who: splitRows(d.nc!).map((r) => r.move) }, part), { optional: () => false, air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, LEAD), sides: (rows) => trySides(d.nc!, rows, g, LEAD), plan: (rows, how, to) => tryCuts(d, rows, how, LEAD, look, { ...o, cells: 40 }, to) });
+  const steps = seekTurns(d.nc!, run({ ...g.ready.input, few: true, skip: 'mesh', who: splitRows(d.nc!).map((r) => r.move) }, part), { optional: () => false, air: inAir(d.nc!, g), given: g.given, seats: (rows) => trySeats(d.nc!, rows, g, LEAD), sides: (rows) => trySides(d.nc!, rows, g, LEAD), plan: (rows, how, to) => tryCuts(d, rows, how, LEAD, look, { ...o, cells: 40 }, to) });
   let r = steps.next();
   while (!r.done) r = steps.next(run(r.value, part));
   const hint = r.value;
@@ -145,7 +146,7 @@ describe('더한 파일 안의 자리(604차)', () => {
     const g = seatAll(own, null, [null], { ...on }, seen, o);
     if (!('input' in g.ready)) throw new Error(plainText(g.ready));
     const m = own.nc!;
-    const steps = seekTurns(m, run({ ...g.ready.input, who: splitRows(m).map((r) => r.move) }, part), { optional: () => false, air: inAir(m, g), given: g.given, added: true, seats: (rows) => trySeats(m, rows, g, on), sides: (rows) => trySides(m, rows, g, on), plan: (rows, how, to) => tryCuts(own, rows, how, on, seen, { ...o, cells: 40 }, to) });
+    const steps = seekTurns(m, run({ ...g.ready.input, few: true, skip: 'mesh', who: splitRows(m).map((r) => r.move) }, part), { optional: () => false, air: inAir(m, g), given: g.given, added: true, seats: (rows) => trySeats(m, rows, g, on), sides: (rows) => trySides(m, rows, g, on), plan: (rows, how, to) => tryCuts(own, rows, how, on, seen, { ...o, cells: 40 }, to) });
     let r = steps.next();
     while (!r.done) r = steps.next(run(r.value, part));
     const hint = r.value!;
@@ -160,7 +161,7 @@ describe('더한 파일 안의 자리(604차)', () => {
     const g = seatAll(file, null, [null], { ...LEAD, pose: { up: 1, turn: 0 }, shift: [9, 31, -23] }, { ...lookStl(part, poseOf({ up: 1, turn: 0 }), MAX_GRID_NODES) }, { ...optionsOf(), stock: () => null });
     if (!('input' in g.ready)) throw new Error(plainText(g.ready));
     const m = file.nc!;
-    const steps = seekTurns(m, run({ ...g.ready.input, who: splitRows(m).map((r) => r.move) }, part), { optional: () => false, air: () => false, given: false, added: true, seats: (rows) => trySeats(m, rows, g, { ...LEAD, pose: { up: 1, turn: 0 }, shift: [9, 31, -23] }), sides: () => null, plan: () => null });
+    const steps = seekTurns(m, run({ ...g.ready.input, few: true, skip: 'mesh', who: splitRows(m).map((r) => r.move) }, part), { optional: () => false, air: () => false, given: false, added: true, seats: (rows) => trySeats(m, rows, g, { ...LEAD, pose: { up: 1, turn: 0 }, shift: [9, 31, -23] }), sides: () => null, plan: () => null });
     let r = steps.next();
     while (!r.done) r = steps.next(run(r.value, part));
     expect(r.value).toBe(null);

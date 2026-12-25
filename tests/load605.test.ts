@@ -1,13 +1,14 @@
 /**
  * 605차: 공구가 한꺼번에 얼마나 깎는지(src/sim/load.ts) — 손으로 셈한 단면 넓이 × 이송과 견준다.
  * 부피의 합은 소재에서 깎은 모양을 뺀 것과 같고, 재어도 높이 지도는 비트까지 그대로다.
+ * 606차: 한 공구가 하는 가공마다 나눠 본 보통 값(src/sim/kinds.ts)도 여기서 본다.
  */
 import { describe, expect, it } from 'vitest';
 import { parseGcode } from '../src/gcode';
 import { ncTimeline } from '../src/model';
 import { SimEngine, type SimMoves, type SimPosition } from '../src/sim/engine';
 import { HeightGrid, gridFor } from '../src/sim/grid';
-import { CutLoad, cutSpeeds, type LoadSide, type LoadSpot, type SimLoad } from '../src/sim/load';
+import { CutLoad, cutSpeeds, cutStages, SPOT, type LoadSide, type LoadSpot, type SimLoad } from '../src/sim/load';
 import { prepareTool, type SimTool } from '../src/sim/tool';
 
 const tool = (kind: SimTool['kind'], diameter: number, corner = 0, angle = 118): SimTool => ({ kind, diameter, corner: kind === 'ball' ? diameter / 2 : corner, angle });
@@ -29,7 +30,7 @@ function cut(text: string, tools: Record<number, SimTool> = { 1: FLAT }, how: { 
   const moves: SimMoves = { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: p.arcs.center, arcPlane: p.arcs.plane, arcSweep: p.arcs.sweep };
   const T = new Map(Object.entries(tools).map(([k, t]) => [Number(k), prepareTool(t)]));
   const engine = new SimEngine(moves, grid, (n) => T.get(n) ?? prepareTool(FLAT), { checkpointWork: 2000 });
-  const load = new CutLoad(moves, grid, (n) => T.get(n) ?? prepareTool(FLAT), { speed: cutSpeeds(m, p.arcs, ncTimeline(p)), marks: Float64Array.from({ length: 11 }, (_, k) => (m.count * k) / 10) });
+  const load = new CutLoad(moves, grid, (n) => T.get(n) ?? prepareTool(FLAT), { speed: cutSpeeds(m, p.arcs, ncTimeline(p)), marks: Float64Array.from({ length: 11 }, (_, k) => (m.count * k) / 10), stages: cutStages(m, p.breaks?.at) });
   if (!how.off) engine.load = load;
   for (const s of how.stops ?? []) engine.advance(s);
   engine.advance({ move: m.count, frac: 0 });
@@ -148,6 +149,101 @@ describe('보통보다 뚜렷이 많이 깎는 곳', () => {
   it('구멍 하나만 이송이 세 배면 그 구멍', () => {
     const c = cut('T1 M6\nG0 X20 Y20 Z5\nG81 X20 Y20 Z-9 R2 F100\nX40\nX60 F300\nX80 F100\nG80\nG0 Z5', { 1: tool('drill', 6) });
     expect(spots(c).map((s) => [c.line(s.move), s.down, s.width, Math.round(s.times * 10) / 10])).toEqual([[6, true, 0, 3]]);
+  });
+});
+
+describe('가공마다의 보통 값(606차)', () => {
+  /** 주머니 [10, 90] × [10, 50]의 한 층: 반씩 물리는 왕복, 벽에 al을 남긴다. left면 오른쪽 가운데를 그만큼 덜 깎는다 */
+  const level = (z: number, f: string, left = 0, first = f): string => `G0 X15.5 Y15.5 Z5\nG1 Z${z} F200\nX${84.5} ${first}\n${f}\n${[20.5, 25.5, 30.5, 35.5, 40.5, 44.5].map((y, k) => `Y${y}\nX${k % 2 ? 84.5 - (y > 24 && y < 37 ? left : 0) : 15.5}`).join('\n')}\nG0 Z5`;
+  /** 벽 다듬기 한 바퀴 */
+  const ring = (z: number, f: string): string => `G0 X50 Y30\nG1 Z${z} F200\nY15 ${f}\nX85\nY45\nX15\nY15\nX50\nY30\nG0 Z5`;
+  const run = (...body: string[]): Cut => cut(`T1 M6\nS3000 M3\n${body.join('\n')}`, { 1: FLAT }, { cells: 400 });
+  const kinds = (c: Cut): string[] => (side(c).kinds ?? []).map((k) => `${[...new Set(k.feed)].join('~')}${k.thin ? ' 얇게' : ''}`);
+  /** 많이 깎는 곳의 X(칸 10마다)와 배수 */
+  const where = (c: Cut): string[] => spots(c).filter((s) => !s.down).map((s) => `${c.line(s.move)}줄 ${s.times.toFixed(0)}배`);
+
+  it('황삭과 다듬기의 보통 값을 저마다 내어, 황삭의 보통 값에 묻히던 다듬기의 큰 곳을 찾는다. 이송이 같아도, 회전수만 바뀌어도', () => {
+    const bad: string[] = [];
+    for (const [name, c, want] of [
+      ['이송이 다름', run(level(-2, 'F800', 1), level(-4, 'F800', 1), level(-6, 'F800', 1), ring(-6, 'F1200')), ['800', '1200']],
+      ['이송이 같음', run(level(-2, 'F800', 1), level(-4, 'F800', 1), level(-6, 'F800', 1), ring(-6, 'F800')), ['800', '800 얇게']],
+      ['회전수만 다름', run(level(-2, 'F800', 1), level(-4, 'F800', 1), level(-6, 'F800', 1), 'S6000', ring(-6, 'F800')), ['800', '800']],
+    ] as const) {
+      const [a, b] = side(c).kinds ?? [];
+      if (kinds(c).join() !== want.join()) bad.push(`${name}: ${kinds(c)}`);
+      // 반씩 5 × 2, 다듬기 0.5 × 6
+      else if (off(a!.usual, 5 * 2 * 800) > 0.03 || off(b!.usual, 0.5 * 6 * b!.feed[0]) > 0.1 || off(a!.volume + b!.volume, side(c).volume) > 1e-6) bad.push(`${name}: ${a!.usual} ${b!.usual} ${a!.volume} ${b!.volume}`);
+      const s = spots(c).find((x) => !x.down && x.usual === b?.usual);
+      // 오른쪽 벽 가운데의 1 + 0.5
+      if (!s || Math.abs(s.at[0] - 85) > 1 || s.at[1] < 20 || s.at[1] > 40 || s.times < 2.5 || s.rate > SPOT * side(c).usual!) bad.push(`${name}: ${JSON.stringify(s)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('다듬는 시간이 더 길어도 멀쩡한 황삭을 많이 깎는 곳이라 하지 않는다(온 폭으로 들어가는 첫 줄만)', () => {
+    const c = run(level(-6, 'F800'), ...[-2, -4, -6].map((z) => ring(z, 'F300')));
+    expect(kinds(c)).toEqual(['800', '300']);
+    expect(where(c)).toEqual(['6줄 2배']);
+  });
+
+  it('깊이나 이송이 잠깐 바뀐 것으로는 나누지 않는다: 빠뜨린 층 · 높은 소재 · 깊은 데서 줄인 이송 · 제 이송을 적은 첫 줄 · 줄마다 다른 이송', () => {
+    const ribs = [4, 40].map((x) => `X${x}\nZ-5 F300\nX${x + 11}\nZ-1 F600`).join('\n');
+    const got = {
+      층: run(level(-1, 'F800'), level(-2, 'F800'), level(-6, 'F800'), level(-7, 'F800')),
+      소재: run(level(-4, 'F800'), ...[-5, -6, -7].map((z) => level(z, 'F800'))),
+      '얇은 외곽의 첫 층': run(...[-4, -5, -6, -7].map((z) => ring(z, 'F800'))),
+      '깊은 데': run(...[10, 25, 40, 55].map((y) => `G0 X-8 Y${y} Z5\nG1 Z-1 F600\n${ribs}\nX108\nG0 Z5`)),
+      '첫 줄': run(level(-2, 'F800', 0, 'F790'), level(-4, 'F800', 0, 'F790')),
+      줄마다: run(level(-2, 'F1000').replace(/^X[\d.]+$/gm, (x, at: number) => `${x} F${900 + (at % 5) * 50}`)),
+    };
+    expect(Object.fromEntries(Object.entries(got).map(([k, c]) => [k, [kinds(c), spots(c).filter((s) => !s.down).length > 0]]))).toEqual(Object.fromEntries(Object.keys(got).map((k) => [k, [[], true]])));
+    expect(where(got.층)[0]).toMatch(/4배$|8배$/);
+  });
+
+  it('같은 일을 훨씬 빠르게 한 것은 급속 뒤에 새로 시작해도 말하고, 비슷한 가공의 보통 값에 견주며 까닭이 이송이라고 적는다', () => {
+    const said = (c: Cut): string[] => [...new Set(spots(c).filter((s) => !s.down && (s.feed || s.times > 2.5)).map((s) => `${s.times.toFixed(0)}배 ${s.feed?.map((v) => v.toFixed(0)).join(' ← ') ?? ''}`))];
+    const all = [-2, -4, -6].map((z) => level(z, 'F800'));
+    const typo = (f: number, head = ''): Cut => run(all[0]!, all[1]!, `${head}\n${level(-6, `F${f}`)}`, level(-8, 'F800'));
+    const loops = Array.from({ length: 30 }, (_, k) => `G3 X${30 + k} Y30 I-3.5 J0 F2000\nG1 X${31 + k}`).join('\n');
+    const got = {
+      '세 배': said(typo(2400)).at(-1),
+      '열 배': said(typo(8000)).at(-1),
+      '회전수를 바꾼 뒤 열 배': said(typo(8000, 'S3600')).at(-1),
+      '한 바퀴만 열 배인 다듬기': said(run(...all, ring(-2, 'F1200'), ring(-4, 'F12000'), ring(-6, 'F1200'))).filter((x) => x.includes('←')),
+      '멈춘 뒤 층을 빠뜨림': said(run(...all, 'M0', level(-12, 'F800'))).length > 0,
+      // 여기부터는 다른 일이거나 느린 쪽이 드문 것
+      '빠르고 얇은 다듬기': said(run(...all, ...[-2, -4, -6].map((z) => ring(z, 'F3000')))),
+      트로코이드: said(run(...all, `G0 X30 Y30\nG1 Z-10 F200\n${loops}\nG0 Z5`)).filter((x) => x.includes('←')),
+      '느린 첫 줄': said(run(...[-2, -4, -6].map((z) => level(z, 'F1000', 0, 'F300')))),
+      '회전수와 함께 세 배': said(run(...all, 'S9000', level(-8, 'F2400'))),
+    };
+    expect(got).toEqual({
+      // 층마다 첫 줄은 온 폭이라 두 배가 더 붙는다
+      '세 배': '6배 2400 ← 800',
+      '열 배': '21배 8000 ← 800',
+      '회전수를 바꾼 뒤 열 배': '21배 8000 ← 800',
+      '한 바퀴만 열 배인 다듬기': [expect.stringMatching(/^[12]\d배 12000 ← 1200$/)],
+      '멈춘 뒤 층을 빠뜨림': true,
+      '빠르고 얇은 다듬기': [],
+      트로코이드: [],
+      '느린 첫 줄': [],
+      '회전수와 함께 세 배': [],
+    });
+  });
+
+  it('구멍도 이송이 다른 묶음이면 나누고(빠른 쪽이 드물면 말한다), 멈춘 뒤에 얕게 깎는 것도 나눈다', () => {
+    const holes = (y: number, f: number, n: number): string => `G81 X10 Y${y} Z-12 R2 F${f}\n${Array.from({ length: n - 1 }, (_, k) => `X${22 + k * 12}`).join('\n')}\nG80`;
+    const drills = (slow: number, fast: number): Cut => cut(`T1 M6\nG0 X10 Y20 Z5\n${holes(20, 100, slow)}\n${holes(40, 250, fast)}`, { 1: tool('drill', 6) });
+    const [c, few] = [drills(5, 8), drills(8, 5)];
+    expect([down(c).kinds!.map((k) => k.feed[0]), spots(c), down(few).kinds, spots(few).map((s) => s.feed)]).toEqual([[100, 250], [], undefined, Array(5).fill([250, 100])]);
+    const m0 = run(level(-4, 'F800'), 'M0', 'G0 X-8 Y56 Z5\nG1 Z-0.5 F200\nX108 F800\nG0 Z5');
+    expect(side(m0).kinds!.map((k) => m0.line(k.move))).toEqual([6, 24]);
+  });
+
+  it('칸이 커서 1.8배가 넘는지 모르는 곳은 세어 둔다', () => {
+    const body = `${level(-2, 'F800')}\n${level(-4, 'F800')}`;
+    const [fine, coarse] = [run(body), cut(`T1 M6\n${body}`, { 1: FLAT }, { cells: 100 })];
+    expect([fine.load.unsure, spots(fine).length, coarse.load.unsure, spots(coarse).length]).toEqual([0, 2, 2, 0]);
   });
 });
 

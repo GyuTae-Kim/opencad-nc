@@ -190,6 +190,28 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
     t.sim.setOn(false);
   });
 
+  it('황삭과 다듬기를 한 공구로 하면 줄을 나누고 저마다 이송과 시작하는 줄을 적는다(606차). 칸이 커서 모르는 곳은 센다', () => {
+    const rows = [6, 11, 16, 21].map((y, k) => `Y${y}.\nX${k % 2 ? 84 : 10}.`).join('\n');
+    const text = `%\nO3\n(T1 D=10. CR=0. - FLAT END MILL)\nG21 G90 G17 G54\nT1 M6\nS3000 M3\nG0 X10. Y1. Z5.\nG1 Z-2. F200\nX84. F800\n${rows}\nG0 Z5.\nX50. Y10.\nG1 Z-2. F200\nY0. F1200\nX85.\nY22.\nX9.\nY0.\nX50.\nG0 Z5.\nM30\n%\n`;
+    const t = tab(text);
+    const s = section(t.draw());
+    const first = cells(s).filter((r) => !r[0]!.includes('곧장')).map((r) => r[0]);
+    expect(first).toEqual(['T1이송 800 mm/min9번 줄', 'T1이송 1,200 mm/min21번 줄']);
+    [...s.querySelectorAll<HTMLButtonElement>('tbody .linkish')].find((b) => b.textContent === '21번 줄')!.click();
+    expect(t.went.at(-1)![0]).toBe(20);
+    // 온 폭의 첫 줄(9번)만: 그 가공의 보통 값을 함께 적는다
+    expect([...s.querySelectorAll('.warn-item')].map((e) => e.textContent!.split(' · ').slice(0, 3).join())).toEqual([expect.stringMatching(/^9번 줄T1,보통의 2(\.\d)?배,보통 부피율 8(\.\d)? cm³\/min$/)]);
+    expect(s.textContent).toContain('가공마다 냅니다');
+    t.sim.setOptions({ res: 256, stock: { min: [0, -20, -20], max: [600, 30, 0] } });
+    work();
+    expect(section(t.draw()).textContent).toMatch(/1\.8배가 넘는지는 칸이 커서 알 수 없는 곳이 \d곳 있습니다/);
+    t.sim.setOn(false);
+    // 이송을 잘못 적은 구멍: 까닭이 이송이라고 적는다
+    const typo = tab(TEXT.replace('F100\nX40.', 'F100\nX40. F1000'));
+    expect([...section(typo.draw()).querySelectorAll('.warn-item')].map((e) => e.textContent!).filter((x) => x.startsWith('19번 줄'))).toEqual([expect.stringMatching(/^19번 줄T2 · 보통의 (?:9\.9|10)배 · 이송 1,000 mm\/min\(보통은 100\) · 깊이 /)]);
+    typo.sim.setOn(false);
+  });
+
   it('끝까지 깎기 전 · 이송을 모름 · 소재를 추정함 · 급속이 걷어 냄은 그렇다고 적고, 네 언어에서 한국어가 남지 않는다', () => {
     const first = tab(TEXT, 3);
     const early = section(first.draw()).textContent!;
@@ -210,7 +232,7 @@ describe('깎기 탭의 한꺼번에 깎는 양', () => {
       return out;
     });
     for (const w of ['이송을 알 수 없어', '절삭 범위에서 추정', '급속 이동이 걷어 낸']) expect(said.some((x) => x.includes(w)), w).toBe(true);
-    const rare = ['비슷한 곳이 12번 더 되풀이됨', '이송을 모르는 이동이 걷어 낸 부피(1.2 cm³)는 부피율에 넣지 않았습니다.', '칸에 견주어 가는 공구는 지름 대신 칸 여덟 개만큼 나아가는 동안의 평균으로 쟀습니다.', '깎지 않은 이동이 없앴을 살까지 세어, 그 뒤의 값은 실제보다 클 수 있습니다.', '이 프로그램은 소재를 걷어 내지 않았습니다.', '부피율이 보통의 1.8배를 넘는 곳을 찾지 못했습니다.', '많이 깎는 곳', '공구마다 한꺼번에 깎는 양', early.slice(early.indexOf('프로그램을'))];
+    const rare = ['비슷한 곳이 12번 더 되풀이됨', '이송을 모르는 이동이 걷어 낸 부피(1.2 cm³)는 부피율에 넣지 않았습니다.', '칸에 견주어 가는 공구는 지름 대신 칸 여덟 개만큼 나아가는 동안의 평균으로 쟀습니다.', '깎지 않은 이동이 없앴을 살까지 세어, 그 뒤의 값은 실제보다 클 수 있습니다.', '이 프로그램은 소재를 걷어 내지 않았습니다.', '부피율이 보통의 1.8배를 넘는 곳을 찾지 못했습니다.', '많이 깎는 곳', '공구마다 한꺼번에 깎는 양', '이송 800 ~ 1,200 mm/min', '이송 8,000 mm/min(보통은 800)', '얇게 깎음', '보통 부피율 4.2 cm³/min', '보통보다 많이 깎지만 1.8배가 넘는지는 칸이 커서 알 수 없는 곳이 3곳 있습니다. 해상도를 높이면 더 가려집니다.', '한 공구가 황삭과 다듬기처럼 깎는 양이 뚜렷이 다른 가공을 하면 나눠 적고, 보통 값도 가공마다 냅니다. 이송이나 회전수가 바뀌거나 멈춘 데, 굵게 깎은 데를 얇게 다시 따라가는 데서 나눕니다. 공구와 함께 적은 줄에서 그 가공이 깎기 시작합니다.', early.slice(early.indexOf('프로그램을'))];
     const left: string[] = [];
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const x of [...said, ...rare]) if (/[가-힣]/.test(translate(x, lang, true))) left.push(`${lang}: ${x}`);
     expect(left).toEqual([]);

@@ -9,6 +9,7 @@
  * - 600차: 옆에서 본 자리는 소재의 그림에 없어, 고르면 그것을 칠한 목표 모양(src/sim/side-paint.ts)으로 그림을 바꾼다. 한 번에 하나만 그린다(두 덩어리의 면이 거의 겹친다)
  * - 604차: 목표 모양과 견줄 때는 답을 받은 뒤에도 워커를 두고 다음 셈을 거기에 맡긴다(stays — 간직한 물림을 다시 깎지 않는다). 맡긴 것마다 끝을 알리는 답이 차례대로 하나씩 오므로, 그만둔 셈의 답은 그 수만큼 흘려보낸다.
  *   끄거나 다른 문서 · 다른 목표 모양을 열거나 그만두면(drop), 실패했거나, 워커가 다 담지 못했다고 하면 끝낸다
+ * - 606차: 고운 답을 셈하는 동안 성긴 칸으로 먼저 견준 어림(early)이 오면 부피와 칠한 소재만 보이고 어림이라고 적는다. 자리의 목록 · 판정 · 저장하는 것은 모두 고운 답(result)만 쓴다. 칠한 것을 보던 중이면 어림과 고운 답에도 이어 칠한다
  * - 591차: 목표 모양(STL)과 견주는 target-ui.ts가 물려받아 준비와 글만 바꾼다. 592차: 아래에서도 깎은 소재면 아래에서 본 그물을 뒤집어 함께 그린다
  */
 import type { Mesh3d, Pick3d, Scene3d } from 'opencad-viewer3d';
@@ -17,7 +18,7 @@ import { faceMatrix } from '../sim/face';
 import type { GridSpec } from '../sim/grid';
 import { LESS_RGB, MORE_RGB, STOCK_RGB, fanIndices, gridIndices } from '../sim/mesh';
 import type { ShapeInput, ShapePlace, ShapeResult } from '../sim/shape';
-import type { ShapeDone, ShapeMesh, ShapeReply, StlAsk } from '../sim/shape-protocol';
+import type { ShapeDone, ShapeMesh, ShapeReply, ShapeRough, StlAsk } from '../sim/shape-protocol';
 import { across, along } from '../sim/sides';
 import type { StlLook } from '../sim/target';
 import { docLate } from './core';
@@ -66,6 +67,9 @@ export class ShapeView {
   private why: Mixed = [];
   protected ready: ShapeReady | null = null;
   result: ShapeResult | null = null;
+  /** 606차: 고운 답을 기다리는 동안 보이는 어림과, 셈하기 전에 칠한 것을 보던 중이었나 */
+  protected early: ShapeRough | null = null;
+  private wish = false;
   private meshes: Mesh3d[] | null = null;
   /** 600차: 옆의 자리를 칠한 목표 모양과, 자리마다의 첫 삼각형(옆의 자리가 없으면 null) */
   private goal: { meshes: Mesh3d[]; starts: Uint32Array } | null = null;
@@ -98,6 +102,7 @@ export class ShapeView {
   drop(): void {
     this.quit();
     this.reset();
+    this.wish = false;
   }
   /** 워커를 끝낸다(간직한 것도 함께 사라진다) */
   private quit(): void {
@@ -107,7 +112,7 @@ export class ShapeView {
   /** 결과를 놓는다 */
   protected reset(): void {
     this.run++;
-    this.ready = this.result = this.meshes = this.goal = null;
+    this.ready = this.result = this.early = this.meshes = this.goal = null;
     this.painted = this.onGoal = false;
     this.at = -1;
     delete this.d.shown?.shape;
@@ -124,6 +129,8 @@ export class ShapeView {
   /** 견줄 것을 읽는 동안: 앞 결과를 놓고 기다린다 */
   wait(): void {
     const was = this.painted;
+    // 어림이 오기 전에 또 고쳤으면 앞서 보던 대로
+    this.wish = was || (this.wish && this.busy && !this.early);
     if (this.stays) {
       // 새로 맡기기까지 걸릴 수 있다(더한 파일을 읽는다)
       if (this.owed > this.stale) this.worker!.postMessage(null);
@@ -197,9 +204,10 @@ export class ShapeView {
     w.onmessage = (ev: MessageEvent<ShapeReply>) => {
       if (this.worker !== w) return;
       const m = ev.data;
-      if (m.type !== 'progress') this.owed--;
+      const ends = m.type !== 'progress' && m.type !== 'rough';
+      if (ends) this.owed--;
       if (this.stale) {
-        if (m.type !== 'progress') this.stale--;
+        if (ends) this.stale--;
         return;
       }
       if (m.type === 'stopped') return;
@@ -207,6 +215,7 @@ export class ShapeView {
         this.done = m.done;
         return this.tell();
       }
+      if (m.type === 'rough') return this.glance(m);
       if (m.type === 'failed' && !this.held) return this.fail(new Error(m.why));
       if (m.type === 'stl') {
         try {
@@ -236,11 +245,25 @@ export class ShapeView {
     return w;
   }
 
+  /** 606차: 어림을 보인다. 그 사이에 공구 표나 소재를 고쳤으면 두고, 고운 답이 왔을 때 처음부터 */
+  private glance(m: ShapeRough): void {
+    if (this.sig !== this.now()) return;
+    this.early = m;
+    this.meshes = m.mesh && this.meshesOf(m.mesh, this.ready!);
+    this.fill();
+    if (this.wish) this.setPaint(true);
+  }
+
   private show(out: ShapeDone): void {
+    const was = this.painted;
+    this.painted = false;
+    this.early = null;
     this.result = out.result;
     this.meshes = out.mesh && this.meshesOf(out.mesh, this.ready!);
     this.goal = out.mesh?.goal ? { meshes: this.goalOf(out.mesh, this.ready!), starts: out.mesh.goal.starts } : null;
     this.end('done');
+    if (was && this.meshes) this.setPaint(true);
+    else if (was) this.hooks.redraw();
   }
 
   /** 이미 견준 답을 붙들고 더 깎아 보는 중이면 그 답(target-ui.ts). 더 깎아 보다가 실패하면 이것을 보인다 */
@@ -263,7 +286,16 @@ export class ShapeView {
     this.fill();
   }
 
+  /** 어림에 칠한 것을 보다가 그만두었거나 실패했다 */
+  private unpaint(): void {
+    this.early = null;
+    if (!this.painted) return;
+    this.painted = false;
+    this.hooks.redraw();
+  }
+
   private fail(e: unknown): void {
+    this.unpaint();
     this.why = rawParts(`깎은 모양을 견주지 못했습니다: ${errorText(e, false)}`);
     this.sig = this.now();
     this.end('error');
@@ -437,7 +469,7 @@ export class ShapeView {
     const again = (t: string): HTMLElement => this.button(t, () => void this.begin());
     const body: (HTMLElement | null)[] =
       this.state === 'busy'
-        ? [says(this.progress()), this.button('그만두기', () => (this.drop(), this.end('stopped')))]
+        ? [says(this.progress()), this.button('그만두기', () => (this.unpaint(), this.drop(), this.end('stopped'))), ...(this.early ? this.guess(this.early) : [])]
         : this.state === 'done'
           ? (this.instead(says) ?? this.report(says))
           : this.state === 'blocked'
@@ -503,6 +535,36 @@ export class ShapeView {
     ];
   }
 
+  /** 606차: 어림: 부피와 가장 큰 깊이 차이, 칠하기. 몇 곳인지와 같은지는 말하지 않는다 */
+  private guess({ result: { places, more, less }, cell }: ShapeRough): (HTMLElement | null)[] {
+    const u = unitLabel(this.d.scene.units);
+    const [deeper, higher] = this.names();
+    const says = (text: string): HTMLElement => h('p', { class: 'hint' }, text);
+    if (!places.length) return [says(`먼저 성긴 칸(${fmtNum(cell)} ${u})으로 견준 어림에서는 다른 곳이 보이지 않습니다. 작은 차이는 고운 칸의 답에서 말합니다.`)];
+    const deep = places.reduce((d, g) => Math.max(d, g.depth), 0);
+    return [
+      says(`먼저 성긴 칸(${fmtNum(cell)} ${u})으로 견준 어림입니다. 다른 곳의 목록과 정확한 값은 고운 칸의 답이 나오면 보입니다.`),
+      more ? this.keyed(true, row(deeper, `어림 ${about(more)} ${u}³`)) : null,
+      less ? this.keyed(false, row(higher, `어림 ${about(less)} ${u}³`)) : null,
+      row('가장 큰 깊이 차이', `어림 ${about(deep)} ${u}`),
+    ].concat(this.paints());
+  }
+  /** 칠한 색을 앞에 붙인 줄 */
+  private keyed(more: boolean, r: HTMLElement): HTMLElement {
+    r.firstElementChild!.prepend(h('span', { class: 'cmp-key shape-key', 'aria-hidden': 'true', style: `background: ${css(more ? MORE_RGB : LESS_RGB)}` }));
+    return r;
+  }
+  /** 칠하기를 켜고 끄는 칸 */
+  private paints(): HTMLElement[] {
+    if (!this.meshes) return [];
+    return (this.goal ? [false, true] : [false]).map((goal) => {
+      const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });
+      cb.checked = this.shows(goal);
+      cb.addEventListener('change', () => this.setPaint(cb.checked, goal));
+      return h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, goal ? '목표 모양의 옆면에 칠하기' : '깎은 소재에 칠하기'));
+    });
+  }
+
   /** 결과 대신 보일 것(답을 믿을 수 없을 때 — target-ui.ts) */
   protected instead(_says: (t: string) => HTMLElement): HTMLElement[] | null {
     return null;
@@ -523,23 +585,14 @@ export class ShapeView {
     const key = (label: string, volume: number, side: boolean): HTMLElement | null => {
       const n = places.filter((g) => g.more === side).length;
       if (!n) return null;
-      const r = row(label, `약 ${about(volume)} ${u}³ · ${fmtInt(n)}곳`);
-      r.firstElementChild!.prepend(h('span', { class: 'cmp-key shape-key', 'aria-hidden': 'true', style: `background: ${css(side ? MORE_RGB : LESS_RGB)}` }));
-      return r;
+      return this.keyed(side, row(label, `약 ${about(volume)} ${u}³ · ${fmtInt(n)}곳`));
     };
     const [deeper, higher, list0] = this.names();
     out.push(key(deeper, more, true), key(higher, less, false));
     if (places.length) {
       const top = places.reduce((a, g) => (g.depth > a.depth ? g : a));
       out.push(row('가장 큰 깊이 차이', `${fmtNum(top.depth)} ${u}`));
-      if (this.meshes) {
-        for (const goal of this.goal ? [false, true] : [false]) {
-          const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });
-          cb.checked = this.shows(goal);
-          cb.addEventListener('change', () => this.setPaint(cb.checked, goal));
-          out.push(h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, goal ? '목표 모양의 옆면에 칠하기' : '깎은 소재에 칠하기')));
-        }
-      }
+      for (const el of this.paints()) out.push(el);
       const li = (k: number): HTMLElement => {
         const b = h('button', { class: 'warn-item', type: 'button', 'data-shape': k }, mixSpan(this.placeText(k), 'msg'));
         b.addEventListener('click', () => this.go(k));

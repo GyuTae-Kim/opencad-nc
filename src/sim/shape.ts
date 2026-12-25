@@ -66,6 +66,12 @@ export interface ShapeInput {
   who?: readonly number[];
   /** 604차: 이 견주기의 물림마다 깎은 것을 워커에 이만큼(바이트)까지 간직한다(keep.ts) */
   keep?: number;
+  /** 606차: 워커가 성긴 칸(coarser)으로 견준 어림을 먼저 보내고(shape-protocol.ts rough) 이어서 이것을 셈한다 */
+  ahead?: boolean;
+  /** 606차: 살핌 점과 부피를 재는 점을 덜 놓는다(어림이면 될 때) */
+  few?: boolean;
+  /** 606차: 쓰지 않을 것을 셈하지 않는다 — names: 물림이 여럿이어도 자리마다 어느 물림의 것인지, mesh: 소재의 그림과 어느 쪽에서도 보이지 않는 면(자리를 찾으려고 깎아 볼 때 — setups.ts tryCuts) */
+  skip?: 'names' | 'mesh';
   /** 602차: 깎지 않고, 뒤집은 부품이 놓였을 만한 자리들에 who로 토막 낸 프로그램을 대어만 본다(seat-fit.ts). 답은 ShapeResult.fits */
   seats?: SeatAsk;
 }
@@ -125,12 +131,28 @@ export interface ShapeResult {
   drops?: Float64Array;
 }
 
+/** 606차: 고운 답에 앞서 보일 성긴 셈: 칸을 가로세로 COARSER배로 */
+const COARSER = 4;
+export function coarser(input: ShapeInput): ShapeInput {
+  const { who: _w, keep: _k, ahead: _a, goal, ...rest } = input;
+  const wide = (s: GridSpec): GridSpec => {
+    const [cx, cy] = [Math.ceil((s.nx - 1) / COARSER), Math.ceil((s.ny - 1) / COARSER)];
+    return { ...s, nx: cx + 1, ny: cy + 1, dx: ((s.nx - 1) * s.dx) / cx, dy: ((s.ny - 1) * s.dy) / cy };
+  };
+  const [u, v] = input.across ?? [];
+  return { ...rest, spec: wide(input.spec), ...(input.across ? { across: [u ? wide(u) : null, v ? wide(v) : null] } : {}), goal: { ...goal!, whole: false }, few: true, skip: 'names' };
+}
+
 /** 쉬는 사이(ms) — 부르는 쪽이 진행을 알린다 */
 const SLICE = 80;
 /** 가장자리에서 살핌 점까지(T/2의 배수): 벽이 T의 1.05배 넘게 어긋나면 점이 걸린다 */
 export const RIM = 1.1;
 /** 살핌 점은 칸의 1/DENSE까지 촘촘히 */
 export const DENSE = 4;
+/** 살핌 점을 많아야 이만큼 놓는다(넘으면 간격을 늘린다) */
+export const roomOf = ({ few }: Pick<ShapeInput, 'few'>, nodes: number): number => Math.max(few ? nodes / 4 : nodes, few ? 10_000 : 100_000);
+/** 부피를 재려고 다른 칸에 흩는 점의 수(다른 칸이 더 많으면 칸마다 하나) */
+export const spotsOf = ({ few }: Pick<ShapeInput, 'few'>): number => (few ? 10_000 : 100_000);
 /** 살핌 점과 다시 깎는 점의 묶음 한 변(칸) */
 const PACK = 4;
 /** 601차: 이동을 이만큼씩 묶어 지나간 네모를 담고(hullsOf), 점은 한 변 COARSE칸으로 성기게 센다 */
@@ -1311,8 +1333,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl, store?: Keep): Gene
   const mineWant = want;
   if (!goal) yield* run(1, walk(spec, tol, e, cell, count), 0.02);
   else if (!own) yield* step(goalAt(goal, spec, cell, e, count, false), 0.02);
-  const room = Math.max(nodes, 100_000);
-  const gap = cell * Math.max(1 / DENSE, want / room);
+  const gap = cell * Math.max(1 / DENSE, want / roomOf(input, nodes));
   const spread = new Spread(e);
   const place = (x: number, y: number): boolean => near1(x, y) && spread.put(x, y);
   // 부품의 벽에 붙은 점(목표 모양의 점을 먼저 놓아 번호가 앞이다)
@@ -1464,7 +1485,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl, store?: Keep): Gene
         }
       marked = spots.length;
     }
-    const per = own ? 1 : Math.max(1, Math.min(1024, Math.floor(100_000 / marked)));
+    const per = own ? 1 : Math.max(1, Math.min(1024, Math.floor(spotsOf(input) / marked)));
     const last = marked * per;
     const many = new Float64Array((last + places.length) * 2);
     // 자리마다 가장 큰 차이의 점도 — 줄이고 늘린 날의 몫이 빠진 높이로 적는다
@@ -1511,7 +1532,7 @@ export function* compareShapes(input: ShapeInput, stl?: Stl, store?: Keep): Gene
       p.volume += dz * a;
       if (dz > tol / 2) p.area += a;
     }
-    if (mine.length > 1 || input.who) yield* credit(turns, places, [{ spec, list: mine, z: skin, has: () => true }], tol, !!who);
+    if ((mine.length > 1 || input.who) && input.skip !== 'names') yield* credit(turns, places, [{ spec, list: mine, z: skin, has: () => true }], tol, !!who);
   }
   const grid = a.up;
   // 틀은 칠하지도 세지도 않고 부피만 준다
