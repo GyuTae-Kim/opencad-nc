@@ -36,7 +36,7 @@ import { applyAffine, rotAxis, translateAffine } from './affine';
 import { maxOf, minOf, pushAll } from './arrays';
 import type { NcEnd } from './emitter';
 import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
-import { Block, Runner, THREAD_PASS_MAX, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
+import { Block, Runner, THREAD_PASS_MAX, WCS_OFF, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
 import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcProgram } from './model';
 import { sourceLine, type NcSource } from './text';
@@ -1522,6 +1522,7 @@ class SiemensRunner extends Runner {
       else if (gi === 580 || gi === 590) frameShift = gi;
       else if (gi === 1530) pass.push(53);
       else if (gi >= 5050 && gi <= 5990 && gi % 10 === 0) this.selectWcs(6 + (gi / 10 - 505), line);
+      else if (gi === 5000 && this.reach) this.selectWcs(WCS_OFF, line);
       else if (gi === 5000) this.w.add('G500(설정 원점 끄기)은 첫 작업 좌표계와 같은 원점으로 그림', line);
       else if (gi === 3310 || gi === 3320 || gi === 630) {
         this.sMotion = 10;
@@ -1634,7 +1635,10 @@ class SiemensRunner extends Runner {
       // 전에는 A1=0만 적은 줄이 축 낱말 없는 줄처럼 공구 축을 안전 높이로 올리고 각은 그대로였다
       const turn = [0, 1, 2].map((k) => !!(word(`${'ABC'[k]}1`) || word('ABC'[k]!)));
       if (!mask && !turn.includes(true)) mask = 7;
-      if (mask) this.machineEstimate(mask, line, refApproach);
+      if (mask && this.reach && refApproach === 'G74') {
+        const home = [0, 1, 2].map((a) => (mask & (1 << a) ? this.reach!.home(a) : this.pos[a]!));
+        this.emit(MOVE_RAPID, home[0]!, home[1]!, home[2]!, line);
+      } else if (mask) this.machineEstimate(mask, line, refApproach);
       if (refApproach === 'G74' && this.rotAxis && turn.includes(true)) {
         this.angTo = this.ang.map((v, k) => (turn[k] ? 0 : v));
         this.emit(MOVE_RAPID, this.pos[0]!, this.pos[1]!, this.pos[2]!, line);
@@ -1921,6 +1925,7 @@ class SiemensRunner extends Runner {
     const wRndm = word('RNDM');
     if (wRndm?.value !== undefined) this.sRndm = Math.max(0, wRndm.value);
     if (idents.includes('SUPA')) b.set(6, 53, true);
+    this.reachSupd = idents.includes('SUPD');
     for (const id of idents) {
       // 581차: 좌표계를 공구에 맞춰 돌리는 낱말은 그리지 않는다 — 기운 공구에서 켜면 그 좌표가 어디인지 모른다
       if (/^(?:TOROT|TOFRAME|PAROT)/.test(id)) this.toolFrame(!id.endsWith('OF'));
@@ -5036,7 +5041,7 @@ class SiemensRunner extends Runner {
 
   /** 작업 좌표계 이름(G505~G599) */
   protected override wcsLabel(idx: number): string {
-    return idx >= 6 ? `G${505 + idx - 6}` : super.wcsLabel(idx);
+    return idx === WCS_OFF ? 'G500' : idx >= 6 ? `G${505 + idx - 6}` : super.wcsLabel(idx);
   }
 }
 

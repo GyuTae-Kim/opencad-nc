@@ -144,6 +144,8 @@ const RAW_SITES: Row[] = [
   ['src/app/compare-set.ts', 'toast([mixSpan(errorParts(e, true, true), undefined, true)]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/folder.ts', 'toast([mixSpan(errorParts(e, true, true))]', 1, '보임 — 알림 상자(원문 있음)'],
   ['src/app/edit-ui.ts', '고친 글을 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 615차 고치는 동안의 말(원문 있음)'],
+  ['src/app/reach-ui.ts', 'toast([mixSpan(errorParts(e))]', 1, '보임 — 618차 기계 파일을 읽지 못한 알림 상자(원문 있음)'],
+  ['src/app/reach-ui.ts', 'mixSpan(errorParts(error, false))', 1, '보임 — 618차 기계의 이동 범위를 셈하지 못한 말(원문 있음)'],
   ['src/app/restart-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 616차 다시 시작 상자의 말(원문 있음)'],
   ['src/app/edit-ui.ts', '처음 파일과 견주지 못했습니다: ${errorParts(e)}', 1, '보임 — 615차 저장 상자의 말(원문 있음)'],
   ['src/app/compare-ui.ts', '${fileText(this.title)}: ${errorParts(e, true, true)}', 1, '보임 — 견주기 탭 상태 글·알림 상자(원문 있음)'],
@@ -462,7 +464,7 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 597차: 47 → 48(target-ui.ts 문서를 나누지 못함 — 원문 있음) · 607차: 48 → 50(깎는 양 재기 — 콘솔만)
     // 614차: 55 → 59(닿은 줄 저장 · 한 번 따로 보는 셈 둘 · 선반 워커 — 원문 있음)
     // 613차: 50 → 55(fixture-ui.ts 고정구를 보지 못함 · 파일을 읽지 못함 넷, sim.ts 워커 사건 하나 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([62, 62]);
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([64, 64]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

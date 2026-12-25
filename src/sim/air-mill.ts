@@ -4,7 +4,8 @@
  * - **깎음**: 그 칸을 지나는 동안 날이 처음 닿는 마디가 있다. 먼저 날의 앞쪽 가장자리 몇 자리만 보고(대부분 여기서 끝난다), 없으면 둘레의 마디를 모두 본다.
  * - **닿아 있음**: 공구를 재는 한계(칸의 대각선)만큼 옆으로 키우면 닿는 마디가 있다. 벽은 마지막으로 깎인 마디와 그다음 마디 사이 어디에나 있을 수 있다.
  *   높이는 마디마다 꼭 맞으므로 아래로는 키우지 않는다: 다 깎은 바닥을 같은 높이로 다시 지나는 평 끝은 빈 데다(거리 0).
- * - **빈 데**: 그 밖. 소재 상자의 겉은 꼭 맞는 자리라 키우지 않는다.
+ *   두 마디 사이에 숨은 얇은 벽(air-wall.ts)을 지나는 길도 닿아 있음이다(618차).
+ * - **빈 데**: 그 밖. 소재 상자의 겉은 꼭 맞는 자리라 키우지 않는다. 겉에 두께 0으로 닿아 지나는 것은 닿아 있음이다(618차 — 실제 소재가 조금만 커도 깎는다).
  * - 같은 공구가 전에 깎고 지나간 이동과 끝점이 같으면(거꾸로 가도) 벽에 닿아 있어도 깎을 것이 없다: 빈 데이고 거리는 0이다.
  *
  * 다른 면에서도 깎는 프로그램이면(flesh) 그 마디의 기둥에 정말 살이 남았는지 묻는다. 조금이라도 남았으면 닿은 것이다.
@@ -14,6 +15,7 @@
  */
 import { FLAG_CYCLE, FLAG_MACHINE_EST, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, PLANE_AXES } from '../model';
 import { AIR_FAR, AirRun, type AirBook, type AirPiece } from './air';
+import { lowest, ThinWalls, WALL } from './air-wall';
 import type { SimMoves } from './engine';
 import { EMPTY, WHOLE, type CutFlesh } from './flesh';
 import { BLOCK, type HeightGrid } from './grid';
@@ -42,6 +44,9 @@ export class MillAir {
   private readonly tol: number;
   private readonly wide: number;
   private readonly far: number;
+  private readonly walls: ThinWalls;
+  /** look이 가른 토막: 상태, 처음, 끝(거리) */
+  private parts: number[] = [];
   private tool: PreparedTool | null = null;
   private going = -1;
   /** 하고 있는 이동에서 온 거리와, 이미 본 데까지 */
@@ -73,6 +78,7 @@ export class MillAir {
     this.tol = SKIM * mm;
     this.wide = Math.ceil(nx / BLOCK);
     this.far = AIR_FAR * mm;
+    this.walls = new ThinWalls(moves, grid, toolFor, this.tol);
     this.run = new AirRun(book, mm, (tool) => Math.max(REST * this.cell, 2 * this.toolFor(tool).r), (run, from, to, tool) => this.nearest(run, from, to, this.toolFor(tool)), place);
   }
 
@@ -147,9 +153,15 @@ export class MillAir {
     this.look(t, at + len * f, l, ax, ay, az, bx, by, bz);
   }
 
+  /** 선분이 덩어리의 마디를 낮췄다 */
+  lowered(bx: number, by: number): void {
+    this.walls.lowered(bx, by, this.going);
+  }
+
   /** 이동을 끝까지 했다 */
   end(): void {
     this.going = -1;
+    this.walls.end();
     this.run.commit();
   }
   /** 자리를 모르는 이동을 건너뛴다 */
@@ -161,6 +173,7 @@ export class MillAir {
   drop(): void {
     if (this.going < 0) return;
     this.going = this.next = -1;
+    this.walls.drop();
     this.run.drop();
   }
   /** 다른 면으로 넘어가거나 다 봤다 */
@@ -192,16 +205,71 @@ export class MillAir {
   }
 
   private look(t: PreparedTool, at: number, len: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    const s = [ax, ay, az, bx, by, bz] as const;
+    this.parts.length = 0;
+    this.part(t, len, ...s);
+    const { parts } = this;
+    let clear = false;
+    for (let k = 0; k < parts.length; k += 3) clear ||= !parts[k];
+    const hid = clear && Math.min(az, bz) < this.grid.spec.top - this.tol ? this.hidden(t, ...s) : null;
+    for (let k = 0; k < parts.length; k += 3) {
+      const [state, p, q] = [parts[k]!, parts[k + 1]!, parts[k + 2]!];
+      let from = p;
+      if (!state && hid)
+        for (const [a, b] of hid) {
+          const [f, g] = [Math.max(from, a * len), Math.min(q, b * len)];
+          if (!(g > f)) continue;
+          this.give(0, at, len, from, f, s);
+          this.give(1, at, len, f, g, s);
+          from = g;
+        }
+      this.give(state, at, len, from, q, s);
+    }
+  }
+
+  /** 두 마디 사이에 숨은 벽에 닿는 구간들(비율, 앞에서부터). 지나간 벽은 날의 아랫면까지 낮춘다 */
+  private hidden(t: PreparedTool, ax: number, ay: number, az: number, bx: number, by: number, bz: number): [number, number][] | null {
+    const [dx, dy, dz] = [bx - ax, by - ay, bz - az];
+    const l2 = dx * dx + dy * dy;
+    const bin = this.cell / Math.hypot(dx, dy, dz);
+    let out: [number, number][] | null = null;
+    const [i0, i1, j0, j1] = this.blocks(Math.min(ax, bx) - t.r - this.cell, Math.max(ax, bx) + t.r, Math.min(ay, by) - t.r - this.cell, Math.max(ay, by) + t.r);
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const list = this.walls.of(i, j);
+        for (let k = 0; k < list.length; k += WALL) {
+          const [wx, wy, top] = [list[k]! - ax, list[k + 1]! - ay, list[k + 2]! - this.tol];
+          const on = this.span(t, 0, wx, wy, az, dz, l2, wx * dx + wy * dy, top);
+          if (!on) continue;
+          (out ??= []).push([on[0], Math.max(on[0] + bin, l2 > 0 ? on[2] : 1)]);
+          this.walls.lower(list, k, lowest(t, ax, ay, az, bx, by, bz, list[k]!, list[k + 1]!));
+        }
+      }
+    if (!out) return out;
+    out.sort((p, q) => p[0] - q[0]);
+    const all: [number, number][] = [];
+    for (const e of out) {
+      const last = all[all.length - 1];
+      if (last && e[0] <= last[1]) last[1] = Math.max(last[1], e[1]);
+      else all.push(e);
+    }
+    return all;
+  }
+
+  /** 선분을 깎음 · 닿아 있음 · 빈 데로 가른다(parts에) */
+  private part(t: PreparedTool, len: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    const put = (state: number, p: number, q: number): void => {
+      if (q > p) this.parts.push(state, p, q);
+    };
     const { spec } = this.grid;
     const [dx, dy, dz] = [bx - ax, by - ay, bz - az];
-    const s = [ax, ay, az, bx, by, bz] as const;
     const R = t.r + this.pad;
     // 날이 소재 상자의 위에 들고 소재 윗면보다 낮은 데만 본다
     if (dz > 0 && Math.hypot(dx, dy) < 1e-9) {
       // 곧장 올라가는 길에는 살이 없다: 공구가 있던 자리의 위는 이미 비어 있다. 고정 사이클이 구멍에서 나오는 것은 사이클의 일이다
       const q = this.cycled() ? Math.max(0, Math.min(1, (this.highest(ax - R, ax + R, ay - R, ay + R) - az) / dz)) : 0;
-      this.give(2, at, len, 0, q * len, s);
-      return this.give(0, at, len, q * len, len, s);
+      put(2, 0, q * len);
+      return put(0, q * len, len);
     }
     let [f, g] = [0, 1];
     const within = (from: number, d: number, lo: number, hi: number): void => {
@@ -221,8 +289,8 @@ export class MillAir {
       const high = this.highest(Math.min(x0, x1) - R, Math.max(x0, x1) + R, Math.min(y0, y1) - R, Math.max(y0, y1) + R);
       within(az, dz, -Infinity, high - this.tol);
     }
-    if (!(g > f)) return this.give(0, at, len, 0, len, s);
-    this.give(0, at, len, 0, f * len, s);
+    if (!(g > f)) return put(0, 0, len);
+    put(0, 0, f * len);
     const n = Math.max(1, Math.ceil(((g - f) * len) / this.cell - 1e-9));
     if (n > this.bins.length) {
       this.bins = new Uint8Array(n * 2);
@@ -244,10 +312,10 @@ export class MillAir {
     for (let k = 0; k < n; ) {
       let e = k + 1;
       while (e < n && bins[e] === bins[k]) e++;
-      this.give(bins[k]!, at, len, (f + step * k) * len, (f + step * e) * len, s);
+      put(bins[k]!, (f + step * k) * len, (f + step * e) * len);
       k = e;
     }
-    this.give(0, at, len, g * len, len, s);
+    put(0, g * len, len);
   }
 
   /** 네모 안 덩어리들의 가장 높은 마디(없으면 -Infinity) */
@@ -283,7 +351,8 @@ export class MillAir {
       const [x, y] = [spec.x0 + (k % spec.nx) * spec.dx, spec.y0 + Math.floor(k / spec.nx) * spec.dy];
       const top = h[k]! - this.tol;
       const d = Math.hypot(x - px, y - py);
-      if (d > r || top <= pz + profileAt(t, d)) return false;
+      // 꼭 반지름만큼 떨어진 마디는 여기서 정하지 않는다(소재의 겉에 두께 0으로 닿는 것일 수 있다)
+      if (d > r - this.tol || top <= pz + profileAt(t, d)) return false;
       const e = Math.hypot(x - qx, y - qy);
       return e > r || top <= qz + profileAt(t, e);
     };
@@ -352,7 +421,9 @@ export class MillAir {
             const d2 = (wx - vx * q) ** 2 + (wy - vy * q) ** 2;
             if (d2 > R * R) continue;
             // 소재 상자의 겉은 꼭 맞는 자리다
-            const pad = this.padOf(i, j, x0 + vx * q, y0 + vy * q, top);
+            const inner = this.padOf(i, j, x0 + vx * q, y0 + vy * q, top);
+            // 겉을 이만큼도 파고들지 않으면 두께 0으로 닿아 지나는 것이다
+            const pad = inner || tol;
             if (d2 > (t.r + pad) ** 2 * (1 + 1e-12)) continue;
             if (t.code && top <= low + profileAt(t, Math.min(t.r, Math.max(0, Math.sqrt(d2) - pad)))) continue;
             // 다른 면에서도 깎인 기둥이면 남은 살의 토막마다
@@ -362,7 +433,7 @@ export class MillAir {
               const [roof, bed] = some ? [flesh!.upper[q2]!, flesh!.lower[q2]!] : [top, -Infinity];
               const wide = this.span(t, pad, wx, wy, z0, vz, l2, kk, roof - tol);
               if (!wide) continue;
-              const own = d2 <= t.r * t.r * (1 + 1e-12) ? (pad ? this.span(t, 0, wx, wy, z0, vz, l2, kk, roof - tol) : wide) : null;
+              const own = inner ? (d2 <= t.r * t.r * (1 + 1e-12) ? this.span(t, 0, wx, wy, z0, vz, l2, kk, roof - tol) : null) : this.span(t, -tol, wx, wy, z0, vz, l2, kk, roof - tol);
               /** 공구 끝이 그 살의 아래로 빠져나가는 때 */
               const under = (at: readonly [number, number, number], p: number): number => (bed > low ? Math.min(at[2], this.span(t, p, wx, wy, z0, vz, l2, kk, bed)?.[0] ?? 1) : at[2]);
               near[bin(wide[0])]!++;
@@ -385,13 +456,18 @@ export class MillAir {
     }
   }
 
-  /** 공구의 축이 (x, y)일 때 마디에서 날 쪽으로 살이 더 나와 있을 수 있는 만큼. 공구가 소재 상자의 밖이면 상자의 겉에 놓인 마디는 꼭 맞고, 바로 안쪽 마디는 겉의 마디가 같은 높이로 막고 있으면 볼 것이 없다 */
+  /**
+   * 공구의 축이 (x, y)일 때 마디에서 날 쪽으로 살이 더 나와 있을 수 있는 만큼. 공구가 소재 상자의 밖이면 상자의 겉에 놓인 마디는 꼭 맞고, 바로 안쪽 마디는 겉의 마디가 같은 높이로 막고 있으면 볼 것이 없다.
+   * 618차: 겉을 따라 이웃한 마디가 이미 깎였으면 살의 끝이 그 사이 어디에나 있을 수 있어 꼭 맞지 않는다
+   */
   private padOf(i: number, j: number, x: number, y: number, top: number): number {
     const { h, spec } = this.grid;
     const { x0, y0, nx, ny, dx, dy } = spec;
     const row = j * nx;
     const [ex, ey] = [nx - 1, ny - 1];
-    const out = (x < x0 && i < 2 && h[row]! >= top) || (x > x0 + ex * dx && i > ex - 2 && h[row + ex]! >= top) || (y < y0 && j < 2 && h[i]! >= top) || (y > y0 + ey * dy && j > ey - 2 && h[ey * nx + i]! >= top);
+    /** 겉의 마디 k와 그 겉을 따라 양옆(step)의 마디가 모두 그만큼 높다. at = 겉에서 몇째(끝이면 옆이 하나다) */
+    const face = (k: number, step: number, at: number, end: number): boolean => h[k]! >= top && (!at || h[k - step]! >= top) && (at === end || h[k + step]! >= top);
+    const out = (x < x0 && i < 2 && face(row, nx, j, ey)) || (x > x0 + ex * dx && i > ex - 2 && face(row + ex, nx, j, ey)) || (y < y0 && j < 2 && face(i, 1, i, ex)) || (y > y0 + ey * dy && j > ey - 2 && face(ey * nx + i, 1, i, ex));
     return out ? 0 : this.pad;
   }
 

@@ -137,6 +137,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/restart-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3'],
   // 617차: 작업 시트에 싣는 「이송으로 허공을 지난 시간」(인쇄 때만 보임)
   'src/app/air-ui.ts': ['h2'],
+  // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례)
+  'src/app/reach-ui.ts': ['h4', 'h4', 'h4', 'h4'],
   'src/app/url-dialog.ts': ['h2'],
 };
 /** ② 머리 꼴 class 자리(class: '…'의 낱말 — 줄 차례): 머리글이거나 머리글을 품는다, 아니면 KEEP(까닭) */
@@ -173,7 +175,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL}`, by: [] },

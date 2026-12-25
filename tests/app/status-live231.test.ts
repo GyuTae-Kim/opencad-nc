@@ -128,6 +128,7 @@ const LIVE_SITES: readonly Row[] = [
   ['16', 'src/app/url-dialog.ts', "class: 'ud-error', role: 'alert'", 1, '주소로 열기 상자 오류 글 — 받지 않는 주소(실패)', '둠'],
   // 575차: 견주기 탭
   ['17', 'src/app/edit-ui.ts', "say.setAttribute('role', 'alert')", 1, '615차 줄 고치기의 말 — 고친 글을 읽지 못한 동안만 alert(시간 · 줄 수는 치는 동안 거듭 바뀌어 알리지 않음)', '둠'],
+  ['17', 'src/app/reach-ui.ts', "class: 'reach-state', role: 'status'", 1, '618차 기계의 이동 범위의 답 한 줄 — 셈하는 중 · 넘는 줄의 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 1, '견주기 탭 상태 글 — 읽는 단계·결과, 읽지 못했을 때만 alert', '둠'],
   ['17', 'src/app/shape-ui.ts', "role: alert ? 'alert' : 'status'", 1, '깎은 모양 묶음의 상태 글 — 몇 %인지·판정, 견주지 못했을 때만 alert(590차)', '둠'],
   ['17', 'src/app/compare-ui.ts', "id: 'cmp-at', class: 'mono-dim', role: 'status'", 1, '몇째 차이인지(오갈 때만 바뀜)', '둠'],

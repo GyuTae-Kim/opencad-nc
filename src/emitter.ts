@@ -84,6 +84,13 @@ export interface CompTip {
 
 const AXIS_INDEX: Record<string, number> = { x: 0, y: 1, z: 2 };
 
+/** 618차: 원호가 지나는 상자(reach.ts) */
+const reachBox = (s: ArrayLike<number>, e: ArrayLike<number>, c: ArrayLike<number>, plane: number, sweep: number): ArrayLike<number> => {
+  const b = emptyBox();
+  arcExtend(s, e, c, plane, sweep, b);
+  return b;
+};
+
 /**
  * 53차: 이동 좌표 한도 — 넘거나 수가 아닌(NaN·무한) 끝점·호 중심의 이동은 그리지 않고 알린다.
  * 0으로 나눈 변수·1e300 같은 값·아주 긴 수 글이 경로와 화면 좌표에 무한·NaN으로 들어가 보기 범위·길이·시간 셈을 깨뜨렸다(퍼징에서 찾음).
@@ -173,6 +180,7 @@ interface FlatArc {
   sweep: number;
   tilted: boolean;
 }
+import type { ReachPass } from './reach';
 import type { NcSource } from './text';
 import { cornerCut, cornerElem, type CornerKind } from './corner';
 import { DirLog, isUpright, kinDir, kinOf, planeNormal, sameDir, type DirWhy, type NcKin } from './tooldir';
@@ -1185,6 +1193,7 @@ export class NcEmitter {
     p[1] = y;
     p[2] = z;
     if (len < 1e-12) {
+      this.reach?.at(this.mb, reachBox, this.blocks, -1, line, [sx, sy, sz], [x, y, z], this.reachBlind());
       if (set) this.checkLimits(x, y, z, line, extraFlags, arcIdx, set);
       // 582차: 이미 그 자리라 이동이 없어도 적은 축은 안다
       if (this.faceLog) {
@@ -1202,6 +1211,7 @@ export class NcEmitter {
       return false;
     }
     this.pace?.push(i, this.blocks);
+    this.reach?.at(this.mb, reachBox, this.blocks, i, line, [sx, sy, sz], [x, y, z], this.reachBlind());
     if (this.faceLog) this.faceNote(i, line, [x - sx, y - sy, z - sz]);
     const endHigh = this.machHigh;
     if (this.tiltZ) {
@@ -1638,6 +1648,13 @@ export class NcEmitter {
    * to(557차) = 같은 블록에서 기계 위치를 아는 축이 가는 자리 — 안전 높이로 가는 이동의 끝점에 함께 쓴다(기본 제자리. 출력 변환 아래에서는 쓰지 않음)
    */
   protected machineRetract(mask: number, line: number, kind = MOVE_RAPID, to: ArrayLike<number> = this.pos): number {
+    if (this.reach) {
+      // 618차: 어디인지 모르는 자리다(기계 좌표로 셈하는 동안에는 안전 높이를 지어내지 않는다)
+      const t = this.outPoint(this.pos).map((v, a) => (mask & (1 << a) ? this.reach!.lost : v));
+      if (this.outXf) applyAffine(this.outInv!, t, t);
+      this.emit(kind, t[0]!, t[1]!, t[2]!, line, FLAG_MACHINE);
+      return 0;
+    }
     const safe = mask & this.machSafeAxes;
     if (!safe) return mask;
     if (this.outXf) {
@@ -2930,9 +2947,17 @@ export class NcEmitter {
     this.splineTable.add(r.move, degree, knots, ctrl, weight, r.params);
   }
 
+  /** 618차: 기계의 범위를 보는 동안 자리를 받는 쪽(reach.ts). 여느 때의 해석에는 없다 */
+  protected reach: ReachPass | null = null;
+  /** 618차: 직선 축의 기계 좌표를 모르는 동안(기울인 평면 · 공구 끝점 제어) */
+  protected reachBlind(): boolean {
+    return this.tcp;
+  }
+
   /** 모델로 마무리 */
   protected build(o: { name: string; format: NcProgram['format']; dialect: NcDialect; blocks: number; stock?: Box3 }): NcProgram {
     this.spun();
+    this.reach?.flush(this.mb, reachBox);
     this.fixMachine();
     const { moves, arcs, holes } = this.mb.finish();
     const all = emptyBox();

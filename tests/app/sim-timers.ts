@@ -16,6 +16,31 @@ interface SimTimer {
 }
 type Ensure = (this: NcViewerApp) => Promise<unknown>;
 
+/**
+ * 618차 검토: 「자동」 해상도의 깎기는 시험에서 긴 변 256칸으로 돌린다. 앱의 자동은 1,000칸 안팎이라, 화면의 말이나 단추만 보는 시험도 큰 격자를 깎고 그물을 지어
+ * 시간의 절반 넘게를 썼다(sim.test 12.3초 가운데 그물 28% · 격자 10% · 부하 10% · 허공 9%). 고른 해상도(256 · 512 · …)는 그대로다.
+ * 자동 칸 수나 잔 모양을 보는 시험 파일은 useSimTimers({ auto: true })로 앱의 값을 쓴다
+ */
+const CELLS = 256;
+interface SimCells {
+  prefs: { res: unknown };
+  longCells: (...a: unknown[]) => number;
+  wholeCells: (...a: unknown[]) => number;
+}
+const small = new WeakSet<object>();
+function shrink(sim: SimCells | null): void {
+  if (!sim || small.has(sim)) return;
+  small.add(sim);
+  for (const name of ['longCells', 'wholeCells'] as const) {
+    const real = sim[name];
+    if (typeof real !== 'function') throw new Error(`SimView.${name}이 없다 — 칸 수를 정하는 길의 이름이 바뀌면 tests/app/sim-timers.ts를 고친다`);
+    sim[name] = function (this: SimCells, ...a: unknown[]): number {
+      const n = real.apply(this, a);
+      return ((name === 'wholeCells' ? a[2] : undefined) ?? this.prefs.res) === 'auto' ? Math.min(n, CELLS) : n;
+    };
+  }
+}
+
 /** 이 파일에서 깎기 조각을 받은 앱(이 모듈은 시험 파일마다 새로 읽힌다) */
 const apps = new Set<NcViewerApp>();
 let hooked = false;
@@ -46,7 +71,7 @@ export interface SimTimers {
 }
 
 /** 깎기 탭을 켜는 시험 파일 맨 위에서 한 번 부른다 */
-export function useSimTimers(): SimTimers {
+export function useSimTimers({ auto = false }: { auto?: boolean } = {}): SimTimers {
   if (!hooked) {
     hooked = true;
     const proto = NcViewerApp.prototype as unknown as { ensureSim?: Ensure };
@@ -54,7 +79,14 @@ export function useSimTimers(): SimTimers {
     if (typeof ensure !== 'function') throw new Error('NcViewerApp.ensureSim이 없다 — 깎기 조각을 받는 길의 이름이 바뀌면 tests/app/sim-timers.ts를 고친다');
     proto.ensureSim = function (this: NcViewerApp) {
       apps.add(this);
-      return ensure.call(this);
+      const made = ensure.call(this);
+      // 받은 쪽이 켜기 전에: 먼저 건 then이 먼저 돈다. 조각을 받지 못한 것은 앱이 다룬다(여기서 처리하지 않은 거절을 하나 더 만들지 않는다)
+      if (!auto)
+        made.then(
+          () => shrink(simOf(this) as unknown as SimCells | null),
+          () => {},
+        );
+      return made;
     };
   }
   // 진단(SIM_TIMERS_LOG=1): 비운 시계 수 — 도우미가 없었다면 시험·파일이 끝난 뒤 남았을 시계

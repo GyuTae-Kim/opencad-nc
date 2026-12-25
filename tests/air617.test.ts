@@ -72,6 +72,24 @@ describe('밀링에서 이송으로 허공을 지난 길', () => {
     expect([w.touch > 9, wall.nc.moves.line[w.touchAt]! + 1, f.touch]).toEqual([true, 11, 0]);
   });
 
+  it('두 마디 사이에 남은 얇은 벽과 가는 기둥을 지나거나 소재의 옆면에 두께 0으로 닿아 지나면 모른다고 센다. 벽이 없으면 허공이다(618차)', () => {
+    // 폭 10의 홈 둘 사이에 두께 t를 남기고(칸은 1), 폭 6이 가로지른다. 두 홈의 깊이가 같으면 높이에는 흔적이 없다
+    const slots = (t: number): string => `${HEAD}G0 X50.3 Y-7. Z50.\nZ-3.\nG1 Y67. F600.\nG0 Z50.\nX${60.3 + t} Y-7.\nZ-3.\nG1 Y67.\nG0 Z50.\nT2 M6\nG0 X50. Y30.\nZ-3.\nG1 X60. F600.\nG0 Z50.`;
+    const post = `${HEAD}G0 X55.5 Y30.4 Z2.\nG1 Z-3. F200.\nG3 I-5.1 J0. F600.\nG0 Z50.\nT2 M6\nG0 X45.4 Y30.4\nZ-3.\nG1 X55.4 F600.\nG0 Z50.`;
+    const side = `${HEAD}G0 X20. Y-5. Z50.\nZ-3.\nG1 X80. F600.\nG0 Z50.`;
+    // 홈의 끝은 35.4인데 겉의 마디는 36부터 남았다: 소재 밖에서 그 사이를 0.46 깎는다
+    const edge = `${HEAD}G0 X-7. Y30.4 Z50.\nZ-3.\nG1 X20. F600.\nG0 Z50.\nT2 M6\nG0 X-2.5 Y27.\nZ-3.\nG1 Y34.2 F600.\nG0 Z50.`;
+    const of = (text: string): [number, boolean] => {
+      const { air, nc } = mill(text, { 1: tool('flat', 10), 2: tool('flat', 6) });
+      const last = air.tools.at(-1)!;
+      return [air.spans.flat().filter((s) => s.tool === last.tool && nc.moves.line[s.move]! > 6).reduce((n, s) => n + Math.round(s.len), 0), last.touch > 0];
+    };
+    // 기둥은 날의 앞이 닿자마자 깎인다: 10에서 닿기 앞의 2, 기둥의 1, 나온 뒤의 5를 뺀 2가 허공이다
+    expect([slots(0.4), slots(0.1), slots(-0.4), post, side, edge].map(of)).toEqual([[0, true], [0, true], [10, false], [2, true], [0, true], [0, true]]);
+    // 벽을 한 번 지나갔으면 그 자리는 비었다: 다른 토막으로 다시 지나도 허공이다
+    expect(of(slots(0.4).replace('G1 X60. F600.', 'G1 X60. F600.\nX50.1'))[0]).toBeGreaterThan(5);
+  });
+
   it('시간의 합이 맞고, 되풀이되는 길은 한 묶음이며, 재생하며 나눠 가거나 되감아도 답이 같다', () => {
     const body = `${HEAD}G0 X10. Y10. Z30.\n${[10, 30, 50, 70].map((x) => `G0 X${x}. Y10.\nZ30.\nG1 Z-3. F120.\nX${x + 8}. F600.\nG1 Z30. F3000.`).join('\n')}\nG0 Z50.`;
     const [a, b] = [mill(body), mill(body, FLAT, 0.3)];

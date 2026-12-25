@@ -154,7 +154,6 @@ function airHost(o: LoadHost): AirHost | null {
     return k ? (k.feed[0] === k.feed[1] ? `이송 ${feed(k.feed[0])} ${u}/min` : `이송 ${feed(k.feed[0])} ~ ${feed(k.feed[1])} ${u}/min`) : down ? '곧장 내려감' : '옆으로 깎음';
   };
   const notes = [
-    '칸 하나보다 얇게 남은 살은 보이지 않아, 그것을 깎는 길도 허공으로 적습니다. 해상도를 높이면 줄어듭니다.',
     ...(o.guessed ? ['소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.'] : []),
     ...(o.across === 'others' || o.across === 'alone' ? ['이 면에서 깎는 이동만 봤습니다.'] : []),
   ];

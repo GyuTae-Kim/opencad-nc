@@ -92,7 +92,7 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/app/panel-info.ts', ['ncInfo'], `${LOCAL_FN} · 나눠 받는 조각(import() 이름 공간)이라 떼면 그 조각 바이트가 바뀜`],
   ['src/app/panel.ts', ['sheetFraction'], LOCAL_FN],
   ['src/app/recent.ts', ['ShareRead'], TYPE],
-  ['src/app/settings.ts', ['Xyz', 'LatheToolSetting'], TYPE],
+  ['src/app/settings.ts', ['LatheToolSetting'], TYPE],
   ['src/app/shortcuts.ts', ['ShortcutGroup'], TYPE],
   ['src/app/tangent.ts', ['ArcEnd', 'SplineHit'], TYPE],
   ['src/sim/panel.ts', ['PanelBox'], TYPE],

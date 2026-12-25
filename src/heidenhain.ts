@@ -24,6 +24,7 @@ import { BREAK_STOP, BREAK_WCS, FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, 
 
 const TAU = Math.PI * 2;
 import type { Box3 } from 'opencad-viewer3d/types';
+import type { ReachPass } from './reach';
 import { makeSource, sourceLine, type NcSource } from './text';
 import { isSource, jobFileLines, PECK_MAX } from './gcode';
 import { g7xCorners, g7xLine, type G7xCorner } from './lathe-g7x';
@@ -70,6 +71,8 @@ export interface HeidenhainOptions {
   blockDelete?: boolean;
   /** 회전축 낱말을 NcProgram.turns에 적기(기본 false — GcodeOptions.turns와 같음) */
   turns?: boolean;
+  /** 618차: 기계의 범위를 본다(GcodeOptions.reach와 같음) */
+  reach?: ReachPass;
 }
 
 /**
@@ -291,6 +294,15 @@ class HRunner extends NcEmitter {
     }
     if (opts.rapidFeed) this.rapidFeed = opts.rapidFeed;
     this.feedMode = 94;
+    if (opts.reach) {
+      this.reach = opts.reach;
+      opts.reach.start(this.displayInch, false);
+      this.o = { ...this.o, machineOffset: [0, 0, 0] };
+      this.known = 7;
+      this.pos.fill(opts.reach.lost);
+      this.mb.setLast(this.pos[0]!, this.pos[1]!, this.pos[2]!);
+      this.reachMove();
+    }
     const was = opts.carry?.end;
     if (was) {
       if (was.inch !== this.displayInch) throw new Error('단위(MM·INCH)가 다른 Heidenhain 프로그램은 차례로 잇지 못합니다.');
@@ -1164,7 +1176,30 @@ class HRunner extends NcEmitter {
     const dr = findWord(T, 'DR');
     this.toolDR = dr !== undefined ? this.value(dr) : 0;
     this.changeTool(n, line);
+    const dl = findWord(T, 'DL');
+    this.reachDl = dl !== undefined ? this.value(dl) : 0;
+    this.reachMove();
     if (this.comp) this.compNote(line);
+  }
+
+  // ── 618차: 기계의 범위(reach.ts) — 프리셋의 원점과 공구 길이가 원점 이동의 밑에 든다 ──
+  private reachBase: readonly number[] = ZERO3;
+  private reachPreset = 'PRESET';
+  private reachDl = 0;
+  private reachMove(): void {
+    const { reach } = this;
+    if (!reach) return;
+    const up = PLANE_AXES[this.plane]![2];
+    const name = this.tool >= 100000 ? `T"${[...this.toolNames].find(([, n]) => n === this.tool)?.[0] ?? ''}"` : `T${this.tool}`;
+    const base = [0, 1, 2].map((a) => reach.origin(this.reachPreset, a) + (a === up && this.tool > 0 ? reach.length(name, 2) + this.reachDl : 0));
+    const moved = (s: readonly number[]): number[] => s.map((v, a) => v + base[a]! - this.reachBase[a]!);
+    if (this.tilt) this.tilt.was = moved(this.tilt.was);
+    else this.shift = moved(this.shift);
+    this.reachBase = base;
+    this.updateXf();
+  }
+  protected override reachBlind(): boolean {
+    return this.tcp || !!this.tilt;
   }
 
   /** 지금 공구의 반지름(공구 표 → TOOL DEF R, + TOOL CALL DR). 모르면 undefined */
@@ -1225,7 +1260,7 @@ class HRunner extends NcEmitter {
           }
           const a = AXES.indexOf(m[2]!.toUpperCase());
           const v = this.value(m[3]!);
-          this.shift[a] = m[1] ? this.shift[a]! + v : v;
+          this.shift[a] = m[1] ? this.shift[a]! + v : v + this.reachBase[a]!;
         }
         this.updateXf();
         return;
@@ -1387,7 +1422,11 @@ class HRunner extends NcEmitter {
       return;
     }
     // 596차: 프리셋 번호를 바꾼다(다음 원점의 자리는 기계의 표에 있다)
-    if (major === 247) this.noteBreak(BREAK_WCS, line);
+    if (major === 247) {
+      this.noteBreak(BREAK_WCS, line);
+      this.reachPreset = `PRESET ${this.q.get('Q339') ?? 0}`;
+      this.reachMove();
+    }
     this.cycle = { n: major, ok: false };
     this.w.add(`CYCL DEF ${num}은(는) 지원하지 않음(호출해도 그리지 않음)`, line);
   }
@@ -1500,7 +1539,7 @@ class HRunner extends NcEmitter {
       this.w.add(`${T.slice(0, 2).join(' ')} 블록은 지원하지 않음`, line);
       return;
     }
-    if (what === 'RESET') this.shift = [0, 0, 0];
+    if (what === 'RESET') this.shift = [...this.reachBase];
     else if (what === 'AXIS') {
       for (const w of T.slice(3)) {
         const m = /^(I?)([XYZ])(.+)$/i.exec(w);
@@ -1511,7 +1550,7 @@ class HRunner extends NcEmitter {
         }
         const a = AXES.indexOf(m[2]!.toUpperCase());
         const v = this.value(m[3]!);
-        this.shift[a] = m[1] ? this.shift[a]! + v : v;
+        this.shift[a] = m[1] ? this.shift[a]! + v : v + this.reachBase[a]!;
       }
     } else {
       this.w.add(`TRANS DATUM ${what}(원점 표)는 읽지 않음`, line);
