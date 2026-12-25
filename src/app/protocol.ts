@@ -7,6 +7,7 @@
  *
  * 이 파일은 화면 쪽에서도 불러오므로 해석기(무거운 코드)를 가져오지 않는다 — 워커 쪽 도움은 payload.ts에 있다.
  */
+import type { ReachResult, ReachSetup } from '../reach';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
 import type { NcBentArcs, NcBreaks, NcCompRun, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
@@ -44,6 +45,8 @@ export interface NcOpenOptions {
   machine?: NcMachineOptions;
   /** 여러 파일을 한 작업으로 열 때 주 프로그램 파일 이름(없으면 해석기가 고른다) */
   jobMain?: string;
+  /** 618차: 화면 대신 기계의 움직이는 범위를 본다(src/reach.ts) — 결과는 ParseResult.reach */
+  reach?: ReachSetup;
   /** 596차: 한 파일에 든 다음 프로그램이 시작하는 줄(NcBreaks.next) — 앞 프로그램이 끝난 상태에서 그 프로그램만 읽는다(G-code) */
   from?: number;
 }
@@ -189,6 +192,8 @@ export interface ParseResult {
   mpr?: MprPayload;
   /** 여러 파일을 한 작업으로 열었을 때 */
   job?: NcJobInfo;
+  /** 618차: NcOpenOptions.reach를 준 때만(장면은 비어 있다) */
+  reach?: ReachResult;
   /** 해석 시간(ms) */
   ms: number;
 }

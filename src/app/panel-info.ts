@@ -519,6 +519,33 @@ function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group('견주기', h('div', { class: 'share-actions' }, b, f, stl), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more, stl && h('p', { class: 'hint' }, 'STL·3MF·OBJ 파일을 고르면 이 프로그램이 깎은 모양에서 남은 살과 파먹은 곳을 찾습니다. 파일은 이 기기에서만 읽습니다.', ...(p.host.touch ? [] : [' ', '이 문서를 연 채 창에 끌어 놓아도 됩니다.'])));
 }
 
+const REACH = '기계의 이동 범위';
+/** 618차: 누를 때 받는 조각(reach-ui.ts). 켠 문서에서는 탭을 다시 그릴 때마다 이어서 보인다 */
+let reach: typeof import('./reach-ui') | null = null;
+function reachGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const box = h('div', { class: 'reach-box' });
+  const start = h('button', { class: 'btn small', type: 'button' }, '이동 범위 점검');
+  const run = (): void =>
+    void import('./reach-ui').then(
+      (m) => {
+        loadDone(REACH);
+        reach = m;
+        m.startReach(d);
+        if (!box.isConnected) return;
+        m.renderReach(p, d, box);
+        box.querySelector('select')?.focus({ preventScroll: true });
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(REACH, run);
+      },
+    );
+  start.addEventListener('click', run);
+  if (reach?.reachOn(d)) reach.renderReach(p, d, box);
+  else box.append(h('div', { class: 'share-actions' }, start), h('p', { class: 'hint' }, '기계의 축마다 움직이는 범위와 작업 원점, 공구 길이를 넣으면 프로그램이 범위를 넘는 줄과, 원점을 어디에 두면 다 들어가는지 찾습니다.'));
+  return group(REACH, box);
+}
+
 const SHEET = '작업 시트 인쇄';
 /** 607차: 시트에 깎는 양도 싣는지(이 창에서만 기억)와, 지금 재는 것(패널을 다시 그려도 이어서 보인다) */
 let withCut = false;
@@ -593,6 +620,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   p.body.append(group('문서', ...rows, ...shareParts(p, d)));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
   p.body.append(sheetGroup(p, d), compareGroup(p, d));
+  if (d.nc) p.body.append(reachGroup(p, d));
 
   const cb = d.nc?.cutBounds;
   if (cb)

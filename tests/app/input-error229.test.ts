@@ -126,6 +126,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#10 셈 밖 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
+  ['src/app/reach-ui.ts', "const name = h('input', { type: 'text'", 1, '셈 밖 — 618차 기계의 이름(비었거나 이미 있는 이름이면 앞 이름으로 되돌림)'],
+  ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 고침 꼴 — 618차 기계의 범위 · 원점 · 공구 길이(기계·읽기 설정의 좌표 칸과 같은 값 읽기와 오류 글)'],
   ['src/app/restart-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 617차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
   ['src/app/fixture-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 613차 고정구가 다른 면에서도 물려 있는지 상자(감싼 label 이름)'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자'],

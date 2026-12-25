@@ -92,6 +92,8 @@ const TOFIXED: Record<string, number> = {
   'panel-info.ts': 2,
   // 584차 evenTenths: 면마다의 전체 시간을 더한 값이 적힌 예상 시간과 같게 나누는 셈(formatDuration과 같은 toFixed(1) — 보이는 글은 formatDuration)
   'sheet.ts': 2,
+  // 618차: 수 칸에 넣을 값(mm로 기억한 것을 인치 문서에 보일 때 끝자리의 반올림 — Number로 끝 0 뺌. 보이는 글은 fmtNum)
+  'reach-ui.ts': 1,
 };
 /** S② 도우미를 거치지 않은 날 숫자 자리 */
 const RAW = /\$\{(?!fmt|format)[^{}`]*\}(?:개|번|곳|칸)|줄 \$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\} ?\/ ?\$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\?\? 0\}/g;

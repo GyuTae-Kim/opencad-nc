@@ -512,6 +512,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}restart-ui.ts`]: 6,
   // 617차: 허공을 지난 길의 줄 click(탭 몸통과 함께 사라짐)
   [`${A}air-ui.ts`]: 1,
+  // 618차: 기계 고르기 · 이름 · 값 change와 단추(한 줄이 만든다) · 줄 click 둘(탭 몸통과 함께 사라짐)
+  [`${A}reach-ui.ts`]: 6,
   // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
   // 607차: 「깎는 양 CSV로 저장」 click 5 → 6
   [`${A}load-ui.ts`]: 6,
@@ -523,7 +525,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 579차: 5축 기계 구조 고르기·회전축 도는 쪽 change(탭을 그릴 때 새로 만든 칸) 24 → 26
   // 591차: 「목표 모양과 견주기…」 click(탭 몸통과 함께 사라짐) 27 → 28, 목표 모양의 단추(한 줄)·단위·허용치·옮길 값 change(탭을 그릴 때 새로 만든 칸)
   // 607차: 「깎는 양과 닿은 줄도 싣기」 change · 「그만두기」 click · 가속도 칸 줄의 change(모자란 것 말하기) — 탭을 그릴 때 새로 만든 칸 28 → 31
-  [`${A}panel-info.ts`]: 32,
+  // 618차: 이동 범위 점검 단추 32 → 33
+  [`${A}panel-info.ts`]: 33,
   // 592차: 위로 올 면 · 돌림 고르기 change(탭을 그릴 때 새로 만든 칸) 4 → 5
   // 595차: 견줄 부품 고르기 change(탭을 그릴 때 새로 만든 칸) 5 → 6
   [`${A}target-ui.ts`]: 12,
@@ -640,8 +643,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 614차: 227 → 239(선반의 탭 여덟 · 닿은 줄 저장)
     // 615차: 239 → 259(줄 고치기 열일곱 · 고치기 단추 · 선반의 많이 깎는 곳 둘)
     // 616차: 259 → 264(다시 시작 단추와 상자) · 617차: 264 → 267(M 코드의 표시 둘 · 허공을 지난 줄)
-    expect(adds).toBe(267);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(267);
+    // 618차: 267 → 274(기계의 이동 범위 여섯과 그 단추)
+    expect(adds).toBe(274);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(274);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

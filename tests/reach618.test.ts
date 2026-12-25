@@ -1,0 +1,83 @@
+/**
+ * 618차: 기계의 움직이는 범위(src/reach.ts) — 기계 좌표는 프로그램에서 손으로 셈했다(원점 G54 = -500 · -250 · -450, H1 = 100).
+ * 무작위 프로그램과 무작위 기계로 견준 것은 README 618차 문단에 있다.
+ */
+import { describe, expect, it } from 'vitest';
+import { parseForView } from '../src/app/payload';
+import { reachRanges, type ReachResult, type ReachSetup } from '../src/reach';
+
+const BASE: ReachSetup = { min: [-1000, -500, -500], max: [0, 0, 0], home: [null, null, null], origins: { G54: [-500, -250, -450], G55: [-200, -250, -450], PRESET: [-500, -250, -450], 'PRESET 2': [-200, -250, -450] }, lengths: { H1: [null, null, 100], H2: [null, null, 380], T1: [null, null, 100], T2: [null, null, 380] } };
+const look = (text: string, o: object = { dialect: 'fanuc' }, setup: Partial<ReachSetup> = {}, name = 'a.nc'): ReachResult => parseForView(name, new TextEncoder().encode(text), { ...o, reach: { ...BASE, ...setup } }).reach!;
+const round = (v: number): number => Math.round(v * 100) / 100;
+/** 넘는 줄 「줄 축쪽 넘은 값」과 축마다 가는 데 */
+const says = (r: ReachResult): [string, string] => [r.overs.map((v) => `${v.line + 1} ${'XYZ'[v.axis]}${'-+'[v.side]} ${round(v.by)}`).join(', '), r.ends.map((e) => (e ? `${round(e[0].at)}~${round(e[1].at)}` : '모름')).join(' ')];
+const H = 'G21 G90 G54\nT1 M6\nG43 H1 Z50.\n';
+
+describe('기계 좌표로 바꾼 자리와 넘는 줄', () => {
+  it('원점 · 길이 · 원호의 가운데 · 사이클 · 증분 · 변환을 모두 지난 뒤의 자리로 본다', () => {
+    const bad: string[] = [];
+    for (const [name, text, overs, ends, o, setup, file] of [
+      ['고정구를 끝에 놓음. 밖에 머무는 줄은 세지 않음', `${H}G0 X-520. Y0.\nY10.\nX10.`, '4 X- 20', '-1020~-490 -250~-240 -300~-300'],
+      ['긴 공구의 안전 높이', 'G21 G90 G54\nT2 M6\nG43 H2 Z100.\nX0. Y0.\nG1 Z-5. F100.', '3 Z+ 30', '-500~-500 -250~-250 -75~30'],
+      ['원호의 가운데만 밖', `${H}G0 X490. Y0.\nG3 X490. Y40. I0. J20. F100.`, '5 X+ 10', '-10~10 -250~-210 -300~-300'],
+      ['G98이 기계 원점 높이로 돌아감', 'G21 G90 G54\nG53 G0 Z0.\nT1 M6\nG0 X0. Y0.\nG43 H1\nG98 G81 X10. Y260. Z-10. R2. F100.\nG80\nX20.', '6 Y+ 10', '-500~-480 -250~10 -360~0'],
+      ['증분 부프로그램', `${H}G0 X300. Y0.\nM98 P100 L3\nM30\nO100\nG91 G0 X80.\nG90\nM99`, '8 X+ 40', '-200~40 -250~-250 -300~-300'],
+      ['둘째 바이스에서만. 적지 않은 축은 앞 원점의 자리', `${H}G0 X100. Y0.\nG55\nX210.`, '6 X+ 10', '-400~10 -250~-250 -300~-300'],
+      ['회전 · G52 · 거울', `${H}G68 X0. Y0. R90.\nG0 X260. Y0.\nG69\nG52 X400.\nX110. Y0.\nG52 X0.\nG51.1 X0.\nX510.`, '5 Y+ 10, 8 X+ 10, 11 X- 10', '-1010~10 -250~10 -300~-300'],
+      ['절대값 G28은 작업 원점을 지남', `${H}G0 X0. Y0.\nG28 Z0.`, '', '-500~-500 -250~-250 -350~0', undefined, { home: [null, null, 0] }],
+      ['글이 적은 원점과 길이', 'G21 G90\nG10 L2 P1 X-100. Y-100. Z-300.\nG10 L10 P1 R200.\nG54\nT1 M6\nG43 H1 Z150.\nG0 X110. Y0.', '6 Z+ 50, 7 X+ 10', '10~10 -100~-100 50~50'],
+      ['공구를 바꾸고 G43 앞의 이동은 앞 높이 그대로', `${H}G0 X0. Y0.\nG53 G0 Z0.\nT2 M6\nX50.\nG43 H2 Z20.`, '', '-500~-450 -250~-250 -300~0'],
+      ['인치 프로그램. 범위는 mm', 'G20 G90 G54\nT1 M6\nG43 H1 Z2.\nG0 X20. Y0.', '4 X+ 8', '8~8 -250~-250 -299.2~-299.2'],
+      ['LinuxCNC의 G92와 L20', 'G21 G90 G54\nG53 G0 X-300 Y-100 Z-50\nG10 L20 P1 X0 Y0\nG0 X310 Y10', '4 X+ 10', '-300~10 -100~-90 -50~-50', { dialect: 'linuxcnc' }],
+      ['Sinumerik: SUPA에 D0이 없으면 길이가 남음', 'G71 G90 G17 G54\nT1 D1 M6\nG0 X0 Y0 Z50\nSUPA G0 Z0\nSUPA G0 Z0 D0\nM30', '4 Z+ 100', '-500~-500 -250~-250 -300~100', { dialect: 'siemens' }, {}, 'a.mpf'],
+      ['Heidenhain: TOOL CALL의 길이 · 프리셋 · M91', 'BEGIN PGM A MM\nTOOL CALL 2 Z S1000\nL X+0 Y+0 Z+100 R0 FMAX M3\nCYCL DEF 247 DATUM SETTING ~\n Q339=+2 ;DATUM NUMBER\nL X+210 R0 FMAX\nL Z+0 R0 FMAX M91\nEND PGM A MM', '3 Z+ 30, 6 X+ 10', '-500~10 -250~-250 0~30', {}, {}, 'a.h'],
+      ['선반: X는 지름', 'G21 G97 S500 M3\nT0101\nG0 X210. Z2.\nG1 Z-30. F0.2', '3 X+ 10', '10~10 모름 -430~-398', { dialect: 'fanuc', lathe: true }, { min: [-300, null, -600], origins: { G54: [-240, null, -400] }, lengths: { T1: [40, null, 0] } }],
+    ] as [string, string, string, string, object?, Partial<ReachSetup>?, string?][]) {
+      const got = says(look(text, o, setup, file));
+      if (got[0] !== overs || got[1] !== ends) bad.push(`${name}: ${got.join(' | ')}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('넣지 않은 값이나 볼 수 없는 자리는 모름이고, 그 축을 절대값으로 다시 적으면 본다', () => {
+    const r = look(`${H}G0 X0. Y0.\nG56\nX900.\nG91 X5.\nG90 G54 X10.`);
+    expect([says(r), r.unknown]).toEqual([['', '-500~-490 -250~-250 -300~-300'], [2, 0, 0]]);
+    // 기울인 평면 안의 X900은 어디인지 모른다. 나온 뒤 X는 다시 적은 X10부터 안다
+    const tilt = look(`${H}G0 X0. Y0.\nG68.2 X0. Y0. Z0. I0. J30. K0.\nG53.1\nG0 X900. Y0. Z50.\nG69\nG0 X10.`);
+    expect([says(tilt), tilt.blind, tilt.blindLine]).toEqual([['', '-500~-490 -250~-250 -300~-300'], 1, 6]);
+  });
+
+  it('매크로가 자리를 읽어 되풀이해도 두 번 읽은 것이 맞는다', () => {
+    const r = look(`${H}G0 X0. Y0.\nWHILE [#5041 LT 520.] DO1\nG91 G0 X100.\nG90\nEND1\nM30`);
+    expect([r.odd, says(r)[0]]).toEqual([false, '6 X+ 100']);
+  });
+
+  it('묻는 이름은 자리를 정하는 데 쓰인 원점과 길이뿐이다. 글이 값을 적은 원점과 고르기만 한 것은 묻지 않는다', () => {
+    const r = look('G21 G90 G17\nG10 L2 P1 X-100. Y-100. Z-300.\nG54\nG0 X0. Y0.\nG57\nG55\nT1 M6\nG43 H1 Z50.\nM30');
+    expect([r.origins, r.lengths]).toEqual([['G55'], ['H1']]);
+  });
+});
+
+describe('어디에 두면 다 들어가는가', () => {
+  const text = `${H}G0 X-100. Y0.\nX300. Y50.\nG1 Z-30. F100.\nG53 G0 Z0.`;
+  it('원점과 공구 길이의 범위. 그 끝에 두면 넘지 않고 1 mm 밖이면 넘는다', () => {
+    const r = look(text);
+    const rows = [...reachRanges(BASE, r, 'origin'), ...reachRanges(BASE, r, 'length')];
+    expect(rows.map((x) => [x.name, 'XYZ'[x.axis], x.lo, x.hi, x.loLine + 1, x.hiLine + 1])).toEqual([
+      ['G54', 'X', -900, -300, 4, 5],
+      ['G54', 'Y', -500, -50, 4, 5],
+      ['G54', 'Z', -570, -150, 6, 3],
+      ['H1', 'Z', -20, 400, 6, 3],
+    ]);
+    const at = (x: number): number => look(text, undefined, { origins: { G54: [x, -250, -450] } }).overs.length;
+    expect([at(-900), at(-300), at(-901), at(-299)]).toEqual([0, 0, 1, 1]);
+    // 기계 좌표로 적은 G53 Z0은 여유에 넣지 않는다
+    expect(r.near[2]!.map((v) => v && [v.room, v.line + 1])).toEqual([[120, 6], [300, 3]]);
+  });
+
+  it('길이를 모르면 그것만 빼고 셈하고, 프로그램이 기계보다 크면 얼마나 모자라는지 남긴다', () => {
+    const setup: Partial<ReachSetup> = { lengths: {}, max: [-650, 0, 0] };
+    const [x, , z] = reachRanges({ ...BASE, ...setup }, look(text, undefined, setup), 'origin');
+    expect([x!.lo - x!.hi, z!.without, z!.lo]).toEqual([50, ['H1'], -Infinity]);
+  });
+});

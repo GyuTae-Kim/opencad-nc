@@ -100,7 +100,7 @@ export function parseNcFile(name: string, data: Uint8Array | ArrayBuffer | strin
   if (from) {
     // 596차: 앞 프로그램이 끝난 상태에서 그 줄의 프로그램을
     const carry: NcCarry = { whole: src };
-    parseGcode(src, { ...opts.gcode, from: 0, carry });
+    parseGcode(src, { ...opts.gcode, from: 0, carry, reach: undefined });
     return { kind: 'gcode', program: parseGcode(src, { name: base, ...opts.gcode, carry }) };
   }
   return { kind: kind === 'heidenhain' ? kind : 'gcode', program: chain ? parseChain(src, chain, read) : read(src) };

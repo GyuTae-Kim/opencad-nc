@@ -379,10 +379,11 @@ const PLACE = /mixText\(|mixNodes\(|mixSpan\(|fileSpan\(|translate: |'translate'
  * 614차 sim.ts 13 → 14: 닿은 줄을 저장하지 못한 까닭(mixSpan 마디). touch-ui.ts 2 · turn-ui.ts 8: 닿은 줄과 놓은 고정구의 이름, 줄 이름, 공구 이름과 주석의 이름(제 칸 하나 · mixSpan 마디 · 칸 이름은 mixText가 가둠)
  * 616차 restart-ui.ts 4: 줄 이름과 읽지 못한 까닭(mixSpan 마디 — 더한 줄의 글은 제 칸 하나)
  * 617차 restart-ui.ts 4 → 5: 묻는 M 코드가 든 줄의 글(translate=no인 제 칸 하나). air-ui.ts 4: 허공을 지난 줄의 이름(mixSpan 마디)과 공구 이름(translate=no 칸)
+ * 618차 reach-ui.ts 7: 줄 이름과 읽지 못한 까닭(mixSpan 마디), 원점 · 길이의 이름과 고른 기계의 이름(translate=no인 제 칸 하나)
  * 615차 turn-ui.ts 8 → 10: 많이 깎는 곳의 줄 이름(mixSpan 마디). edit-ui.ts 7: 줄 이름과 읽지 못한 까닭(mixSpan 마디 — 줄의 글은 제 칸 하나)
  * 613차 fixture-ui.ts 8: 고정구 파일의 이름(칸 이름 — aria-label이라 mixText가 FSI…PDI로 가둠, 읽지 못한 까닭 — mixSpan 마디, 묶음 제목과 목록은 제 마디 하나)
  */
-const PLACES: Record<string, number> = { 'air-ui.ts': 4, 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'edit-ui.ts': 7, 'export-data.ts': 7, 'fixture-ui.ts': 8, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'panel.ts': 3, 'restart-ui.ts': 5, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 14, 'target-ui.ts': 6, 'touch-ui.ts': 2, 'turn-ui.ts': 10, 'url-dialog.ts': 2 };
+const PLACES: Record<string, number> = { 'air-ui.ts': 4, 'app.ts': 22, 'compare-panel.ts': 2, 'compare-set.ts': 17, 'compare-ui.ts': 12, 'doc-late.ts': 3, 'dom.ts': 5, 'edit-ui.ts': 7, 'export-data.ts': 7, 'fixture-ui.ts': 8, 'folder.ts': 3, 'i18n.ts': 5, 'keysnap.ts': 1, 'load-ui.ts': 6, 'notices.ts': 4, 'panel-info.ts': 16, 'panel.ts': 3, 'reach-ui.ts': 7, 'restart-ui.ts': 5, 'set-sheet.ts': 8, 'shortcuts.ts': 1, 'shape-ui.ts': 4, 'share-file.ts': 1, 'sheet.ts': 8, 'sim.ts': 14, 'target-ui.ts': 6, 'touch-ui.ts': 2, 'turn-ui.ts': 10, 'url-dialog.ts': 2 };
 /** 고친 한곳(파일 · 줄 조각 · 수) */
 const FIXES: readonly (readonly [string, string, number])[] = [
   ['filetext.ts', 'export function bidiEdges(', 1],

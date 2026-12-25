@@ -261,6 +261,12 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "class: 'swatch', role: 'img', 'aria-label': rgb", 1, '공구 색 견본(그림 — 이름 = 그 색 값)'],
   // 605차: 한꺼번에 깎는 양 — 공구 표(누를 칸 아님)와 부피율 그림(그림 — 이름과 같은 글이 바로 밑에 보임)
   ['src/app/air-ui.ts', "class: look, 'aria-label': '공구마다 이송으로 허공을 지난 시간'", 1, '표의 이름(누를 칸 아님)'],
+  // 618차: 기계의 이동 범위
+  ['src/app/reach-ui.ts', "'aria-label': '기계' }", 1, '기계 고르기(보이는 줄 이름과 같은 글)'],
+  ['src/app/reach-ui.ts', "'aria-label': '기계의 이름'", 1, '기계의 이름 칸(보이는 줄 이름과 같은 글)'],
+  ['src/app/reach-ui.ts', "'aria-label': `${label} — ${AXES[a]}`", 1, '#5 꼴 — 축마다의 수 칸(보이는 줄 이름 다음에 축)'],
+  ['src/app/reach-ui.ts', "'aria-label': '축마다 가는 데와 여유'", 1, '표의 이름(누를 칸 아님)'],
+  ['src/app/reach-ui.ts', "'aria-label': '프로그램이 다 들어가게 두는 범위'", 1, '표의 이름(누를 칸 아님)'],
   ['src/app/load-ui.ts', "class: look, 'aria-label': '공구마다 한꺼번에 깎는 양'", 1, '표의 이름(누를 칸 아님)'],
   ['src/app/load-ui.ts', "role: 'img', 'aria-label': text", 1, '부피율 그림(이름 = 바로 밑의 보이는 글)'],
   ['src/app/panel.ts', "class: 'wm', role: 'img', 'aria-label': '해석 경고'", 1, '코드 목록 경고 줄 ▲ 표시(그림 — 글리프는 CSS)'],

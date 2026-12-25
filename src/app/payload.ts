@@ -8,6 +8,7 @@ import { ncLineMoves, ncTimeline, type NcProgram } from '../model';
 import { xmlRootName } from '../xml';
 import { panelSimSource } from '../sim/panel-source';
 import { fromUtf16 } from '../text';
+import { checkReach } from '../reach';
 import { BINARY_MESSAGE, looksBinary } from './format';
 import type { NcJobInfo, NcOpenOptions, NcPayload, ParseResult } from './protocol';
 
@@ -172,6 +173,14 @@ export function parseForView(
   const check = checkNcInput(base, bytes);
   if (!check.ok) throw new Error(check.message);
   progress(0.15, READING[check.kind ?? 'gcode']);
+  const { reach } = o;
+  if (reach) {
+    // 618차: 급속 · 허용 범위 같은 기계 설정과 회전축 감기는 화면의 것이다. 여기서는 축이 가는 자리만 본다
+    const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, machine: undefined, rotary: undefined, turns: undefined, checkToolNumbers: false });
+    const kind = (check.kind ?? 'gcode') as ParseResult['kind'];
+    const found = checkReach(reach, (pass) => void parseNcFile(base, bytes, { ...rest, gcode: { ...gcode, reach: pass }, heidenhain: { ...heidenhain, reach: pass } }));
+    return { kind, scene: { name: base, units: 'mm', meshes: [], lines: [] }, reach: found, ms: 0 };
+  }
   const parsed = parseNcFile(base, bytes, parseOptions(check.kind, o));
   progress(0.7, '공구 경로 만드는 중');
   const info = job;

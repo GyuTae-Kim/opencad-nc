@@ -21,6 +21,7 @@
  */
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { arcPoints } from './bounds';
+import type { ReachPass } from './reach';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
@@ -120,7 +121,13 @@ export interface GcodeOptions {
    * 프로그램 단위가 inch면 바꿔 쓴다. rapidFeed·machineOffset·referencePoint를 따로 주면 그쪽이 먼저
    */
   machine?: NcMachineOptions;
+  /** 618차: 기계의 범위를 본다(reach.ts) — 자리가 화면 좌표가 아니라 기계 좌표가 된다 */
+  reach?: ReachPass;
 }
+
+/** 618차: 기계 좌표 자체를 기준 좌표계로 쓸 때의 번호와, Sinumerik G500(설정 원점 끔)의 번호 */
+const REACH_BASE = -99;
+export const WCS_OFF = 5000;
 
 /** 소수점 없으면 최소 입력 단위로 읽는 낱말(X Y Z U V W I J K R Q A B C) */
 const INT_LETTERS = [23, 24, 25, 20, 21, 22, 8, 9, 10, 17, 16, 0, 1, 2];
@@ -1686,13 +1693,25 @@ export class Runner extends NcEmitter {
           this.wcsOff.set(idx, [v[0], v[1], v[2]]);
         }
       }
+    if (opts.reach) {
+      this.reach = opts.reach;
+      opts.reach.start(this.displayInch, this.lathe);
+      this.wcsOff.set(REACH_BASE, [0, 0, 0]);
+      if (!was) {
+        // 모르는 자리도 표가 든 자리다
+        this.known = 7;
+        this.pos.fill(opts.reach.lost);
+        this.mb.setLast(this.pos[0]!, this.pos[1]!, this.pos[2]!);
+      }
+      this.updateOff();
+    }
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
     if (was) this.resume(was);
     if (opts.from) {
       // 뒤집어 물렸으면 앞 프로그램이 끝난 자리는 공작물에서 본 자리가 아니고, 기준 좌표계도 이 프로그램이 처음 고르는 것이다
       this.pc = opts.from;
-      this.known = 0;
+      this.known = this.reach ? 7 : 0;
       this.baseWcs = -1;
       this.updateOff();
     }
@@ -2018,9 +2037,11 @@ export class Runner extends NcEmitter {
     // 557차: 축마다 — 적지 않은 축은 기준과 같은 원점, 모르는 값에서 잰 축은 기준 값을 알아도 잰 몫만큼만(G54를 모두 적고 G55는 X만 적은 글이 Y·Z까지 G54 값만큼 옮겨졌다)
     const w = this.wcs === this.baseIdx() ? undefined : this.wcsOff.get(this.wcs);
     const at = [0, 0, 0];
+    const { reach } = this;
     for (let a = 0; a < 3; a++) {
       const v = w?.[a] ?? NaN;
-      const shift = Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
+      // 618차: 글이 값을 적은 원점은 그 값, 아니면 사용자가 넣은 원점(에 적은 증분을 더한 것). 밖(공통) 원점과 켜진 공구 길이도 든다
+      const shift = reach ? (this.wcsSure(this.wcs, a) ? v : (v || 0) + reach.origin(this.wcsLabel(this.wcs), a)) + (this.wcsOff.get(-1)?.[a] || 0) + this.reachLen[a]! : Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
       this.off[a] = shift + this.g92[a]! + this.g52[a]!;
       at[a] = shift;
     }
@@ -2087,6 +2108,7 @@ export class Runner extends NcEmitter {
 
   /** 기준 작업 좌표계: 처음 고른 것 — 아직 없으면 지금 것 */
   private baseIdx(): number {
+    if (this.reach) return REACH_BASE;
     return this.baseWcs < 0 ? this.wcs : this.baseWcs;
   }
 
@@ -2123,6 +2145,8 @@ export class Runner extends NcEmitter {
    * 급속으로 내려 그려진다(알림도 없이). 프로그램이 적은 값에는 밖(공통) 원점을 더한다
    */
   protected machineBase(a: number): number | undefined {
+    // 618차: 자리가 이미 기계 좌표다. Sinumerik의 SUPA · G53은 D0을 함께 적지 않으면 공구 길이가 남는다
+    if (this.reach) return this.dialect === 'siemens' ? -this.reachLen[a]! : 0;
     return this.o.machineOffset?.[a] ?? (this.baseSure(a) ? this.baseOff(a)! + (this.wcsOff.get(-1)?.[a] || 0) : undefined);
   }
 
@@ -2130,6 +2154,9 @@ export class Runner extends NcEmitter {
   protected homeFor(g: number): readonly number[] | null {
     const stored = g === 280 ? this.stored28 : this.stored30;
     if (stored) return stored;
+    // 618차: G30은 다른 기준점이라 자리를 모른다
+    const { reach } = this;
+    if (reach) return [0, 1, 2].map((a) => (g === 280 ? reach.home(a) : reach.lost));
     if (this.o.homePosition) return this.o.homePosition;
     const mo = this.o.machineOffset;
     if (mo) {
@@ -2887,6 +2914,8 @@ export class Runner extends NcEmitter {
     // 현재 블록 표시용 D 번호(Siemens는 날 번호 그대로)
     if (blk.has[LD] && !compDirect) this.dNum = Math.round(blk.val[LD]!);
 
+    if (this.reach) this.reachLength(blk, tlcOn);
+
     // 휴지
     if (nonModal === 40) {
       if (blk.has[LP]) this.dwell(this.dwellSeconds(blk, LP));
@@ -3187,6 +3216,49 @@ export class Runner extends NcEmitter {
     this.finishAng();
     this.endBlock(blk, line);
     if (callG66 && !this.ended && this.stack.length === this.g66!.depth) this.modalMacroCall(line);
+  }
+
+  // ───────────── 618차: 기계의 범위(reach.ts) ─────────────
+
+  /** 켜진 공구 길이가 축마다 옮기는 만큼. 새 길이는 그 축을 절대값으로 적을 때부터 듣는다(원점과 같은 길) */
+  protected reachLen: readonly number[] = ZERO3;
+  private reachTool = -1;
+  /** Sinumerik: 이 공구에서 D0을 적었다 */
+  private reachD0 = false;
+  /** Sinumerik: 이 블록에서만 공구 보정을 누른다(SUPD) */
+  protected reachSupd = false;
+  private reachMinus = false;
+  protected override reachBlind(): boolean {
+    return this.tcp || !!this.tiltXf || this.curved;
+  }
+  private reachLength(blk: Block, tlcOn: boolean): void {
+    const reach = this.reach!;
+    const was = this.reachLen;
+    if (this.dialect === 'siemens') {
+      if (this.tool !== this.reachTool) [this.reachTool, this.reachD0] = [this.tool, false];
+      if (blk.has[LD]) this.reachD0 = blk.val[LD] === 0;
+      const on = this.tool >= 0 && !this.reachD0 && !this.reachSupd;
+      const up = PLANE_AXES[this.plane]![2];
+      this.reachLen = [0, 1, 2].map((a) => (on && (this.lathe ? a !== 1 : a === up) ? reach.length(`T${this.tool}`, this.lathe ? a : 2) : 0));
+    } else if (this.lathe && this.dialect !== 'linuxcnc' && this.dialect !== 'grbl') {
+      if (!blk.has[LT]) return;
+      // T0101의 뒤 두 자리가 보정 번호이고, 00이면 보정을 끈다
+      const t = Math.round(blk.val[LT]!);
+      const n = t >= 100 ? t % 100 : t;
+      this.reachLen = n ? [reach.length(`T${n}`, 0), 0, reach.length(`T${n}`, 2)] : ZERO3;
+    } else if (blk.hasG(490)) this.reachLen = ZERO3;
+    // LinuxCNC G43.2: 켜진 길이에 하나 더
+    else if (blk.hasG(432) && this.dialect === 'linuxcnc' && blk.has[LH]) this.reachLen = [was[0]!, was[1]!, was[2]! + reach.length(`H${Math.round(blk.val[LH]!)}`, 2)];
+    else if (blk.hasG(431) && (this.dialect === 'grbl' || this.dialect === 'linuxcnc')) this.reachLen = was.map((v, a) => (blk.has[AXIS_LETTER[a]!] ? blk.val[AXIS_LETTER[a]!]! * this.axScale[a]! : v));
+    else if (tlcOn || (this.tlc && blk.has[LH] && !blk.mCount && this.dialect !== 'linuxcnc')) {
+      const h = blk.has[LH] ? Math.round(blk.val[LH]!) : this.dialect === 'linuxcnc' || this.hNum < 0 ? this.tool : this.hNum;
+      // 글이 G10으로 값을 적은 길이는 그 값이다
+      const own = this.lenGeo.has(h) || this.lenWear.has(h) ? (this.lenGeo.get(h) ?? 0) + (this.lenWear.get(h) ?? 0) : null;
+      if (tlcOn) this.reachMinus = blk.hasG(440);
+      const s = this.reachMinus ? -1 : 1;
+      this.reachLen = h === 0 ? ZERO3 : [this.lathe ? s * reach.length(`H${h}`, 0) : 0, 0, s * (own ?? reach.length(`H${h}`, 2))];
+    }
+    if (this.reachLen.some((v, a) => v !== was[a])) this.updateOff();
   }
 
   /**
@@ -3620,7 +3692,7 @@ export class Runner extends NcEmitter {
         }
       } else {
         // L20: 지금 위치가 v가 되게
-        const machinePos = this.pos[a]! + (this.baseOff(a) ?? 0) - this.g92[a]! - this.g52[a]!;
+        const machinePos = this.pos[a]! + (this.baseOff(a) ?? 0) - this.g92[a]! - this.g52[a]! - (this.reach ? this.reachLen[a]! + (this.wcsOff.get(-1)?.[a] || 0) : 0);
         cur[a] = machinePos - v - cut;
         if (!this.baseSure(a)) soft |= bit;
         if (!unsure) rel |= bit;

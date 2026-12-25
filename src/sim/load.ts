@@ -485,6 +485,7 @@ export class CutLoad implements NodeTrace {
 
   /** 걷어 낸 부피(덩어리의 높이를 다시 더해)와 고른 마디의 절입 */
   after(bx: number, by: number): number {
+    this.air?.lowered(bx, by);
     const { h } = this.grid;
     const w = this.nx + 1;
     const i0 = bx * BLOCK;
@@ -545,6 +546,7 @@ export class CutLoad implements NodeTrace {
 
   /** 평 끝의 수평 이동: 마디가 한 번에 내려가므로 덩어리마다 그 평균이 절입이다 */
   flat(bx: number, by: number, low: number, nodes: number): void {
+    this.air?.lowered(bx, by);
     const b = by * this.wide + bx;
     this.heap[b]! -= low;
     this.late[b] = 1;
