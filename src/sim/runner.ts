@@ -12,6 +12,8 @@ import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type S
 import type { SimHits, SimRequest, SimResponse, SimSolidRequest, SimUpdate, SimWholeRequest } from './protocol';
 import { readTarget } from './target-read';
 import { prepareTool, type PreparedTool } from './tool';
+import { TurnEngine } from './turn';
+import { turnLoops } from './turn-shape';
 import { wholeMesh } from './whole';
 
 /** 급속 사건을 객체로 보내는 수(그 뒤는 SimUpdate.moreEvents) */
@@ -41,10 +43,26 @@ interface State {
   quiet: boolean;
 }
 
+/** 614차: 선반 */
+interface TurnState {
+  gen: number;
+  engine: TurnEngine;
+  target: SimPosition;
+  /** 윤곽을 곧은 선으로 줄일 때의 어긋남 한도 */
+  tol: number;
+  ms: number;
+  told: number;
+  /** 끝까지 깎아 안 것을 보냈나 */
+  known: boolean;
+  /** 마지막으로 보낸 자리 */
+  sent: SimPosition | null;
+}
+
 const hitsKey = ({ hits }: SimEngine): string => `${hits.length}:${hits[hits.length - 1]?.depth}`;
 
 export class SimRunner {
   private st: State | null = null;
+  private lathe: TurnState | null = null;
   private scheduled = false;
 
   constructor(
@@ -57,6 +75,22 @@ export class SimRunner {
     if (!req) return;
     if (req.type === 'whole') {
       this.merge(req);
+      return;
+    }
+    if (req.type === 'turn') {
+      this.st = null;
+      try {
+        this.lathe = { gen: req.gen, engine: new TurnEngine(req, req.inch), target: req.target, tol: req.inch ? 0.00004 : 0.001, ms: 0, told: performance.now(), known: false, sent: null };
+        this.schedule();
+      } catch (e) {
+        this.post({ type: 'error', gen: req.gen, message: e instanceof Error ? e.message : String(e) }, []);
+      }
+      return;
+    }
+    if (this.lathe && req.type === 'target') {
+      if (req.gen !== this.lathe.gen) return;
+      this.lathe.target = req.target;
+      this.schedule();
       return;
     }
     if (req.type === 'fixture') {
@@ -177,8 +211,42 @@ export class SimRunner {
     this.later(() => this.run());
   }
 
+  /** 614차: 처음에는 끝까지(닿은 줄과 걷어 낸 양은 프로그램 전체의 것이다), 그다음에 목표 자리까지 */
+  private spin(s: TurnState): void {
+    try {
+      const { engine } = s;
+      const t0 = performance.now();
+      const goal = s.known ? s.target : { move: engine.count, frac: 0 };
+      const there = engine.advance(goal, this.sliceMs);
+      const now = performance.now();
+      s.ms += now - t0;
+      const at = Math.min(1, engine.at.move / Math.max(1, engine.count));
+      if (!there) {
+        if (!s.known && now - s.told > 250) {
+          s.told = now;
+          this.post({ type: 'turn', gen: s.gen, at, ms: s.ms }, []);
+        }
+        return this.schedule();
+      }
+      const first = !s.known;
+      s.known = true;
+      if (first && comparePosition(s.target, goal) < 0) {
+        this.post({ type: 'turn', gen: s.gen, at: 1, ms: s.ms, facts: engine.facts }, []);
+        return this.schedule();
+      }
+      if (!first && s.sent && comparePosition(s.sent, engine.at) === 0) return;
+      const loops = turnLoops(engine.solid, s.tol);
+      s.sent = engine.at;
+      this.post({ type: 'turn', gen: s.gen, at: 1, ms: s.ms, ...(first ? { facts: engine.facts } : {}), loops, pos: engine.at }, loops.flatMap((l) => [l.points.buffer, l.skin.buffer]));
+    } catch (e) {
+      this.post({ type: 'error', gen: s.gen, message: e instanceof Error ? e.message : String(e) }, []);
+      this.lathe = null;
+    }
+  }
+
   private run(): void {
     this.scheduled = false;
+    if (this.lathe) return this.spin(this.lathe);
     const s = this.st;
     if (!s) return;
     try {

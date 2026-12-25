@@ -528,8 +528,7 @@ let paintCut = (): void => {};
 /** 577차: 시트는 누를 때 받는 조각(sheet.ts) */
 function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${SHEET}…`);
-  // 선반 프로그램은 깎기를 셈하지 않는다
-  const load = d.nc && !sceneFeatures(d.scene).lathe && !!p.host.simLoader;
+  const load = d.nc && !!p.host.simLoader;
   const run = (): void => {
     void import('./sheet').then(
       (m) => {
@@ -555,7 +554,7 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   b.addEventListener('click', run);
   const parts: HTMLElement[] = [];
   if (load) {
-    const tip = '프로그램을 끝까지 한 번 깎아 공구마다 걷어 낸 부피, 절입, 부피율과 보통보다 많이 깎는 곳을 공구 표 밑에 싣습니다. 소재와 공구 값은 깎기 탭의 것을 씁니다.';
+    const tip = '프로그램을 끝까지 한 번 깎아 공구마다 걷어 낸 부피, 절입, 부피율과 보통보다 많이 깎는 곳, 소재와 고정구에 닿은 줄을 공구 표 밑에 싣습니다. 소재와 공구, 고정구는 깎기 탭의 것을 씁니다.';
     const cb = h('input', { type: 'checkbox', title: tip });
     cb.checked = withCut;
     cb.addEventListener('change', () => (withCut = cb.checked));
@@ -573,7 +572,7 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
       if (on !== !!state.childNodes.length) state.replaceChildren(...(on ? [h('span', {}, '깎는 양을 재는 중입니다.'), done] : []));
     };
     paintCut();
-    parts.push(h('label', { class: 'group-item opt', title: tip }, cb, h('span', { class: 'name' }, '깎는 양도 싣기')), h('p', { class: 'hint coarse-only' }, tip), h('div', { class: 'share-actions' }, b, stop), state);
+    parts.push(h('label', { class: 'group-item opt', title: tip }, cb, h('span', { class: 'name' }, '깎는 양과 닿은 줄도 싣기')), h('p', { class: 'hint coarse-only' }, tip), h('div', { class: 'share-actions' }, b, stop), state);
   } else parts.push(h('div', { class: 'share-actions' }, b));
   return group('작업 시트', ...parts, h('p', { class: 'hint' }, d.nc ? '프로그램 정보, 공구 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.' : '판 정보, 가공 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.'));
 }

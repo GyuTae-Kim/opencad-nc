@@ -227,7 +227,11 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/fixture-ui.ts', "'aria-label': '바이스 — 무는 쪽'", 1, '#7'],
   ['src/app/fixture-ui.ts', "'aria-label': mixText([fileText(f.name)", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
-  ['src/app/sim.ts', "'aria-label': '색'", 1, '#7'],
+  ['src/app/sim.ts', "'aria-label': '색'", 2, '#7'],
+  // 614차: 선반 — 단면 그림과 가공마다의 표(보이는 글이 없는 이름), 공구 표의 칸(열 머리에 공구를 붙인 이름 — 밀링의 공구 표와 같은 꼴)
+  ['src/app/turn-ui.ts', "role: 'img', 'aria-label': '깎은 모양의 단면'", 1, '#7'],
+  ['src/app/turn-ui.ts', "'aria-label': '가공마다 한꺼번에 깎는 양'", 1, '#7'],
+  ['src/app/turn-ui.ts', "'aria-label': mixText([fileText(named)", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '깎을 면'", 1, '#7'],
   // 584차: 짝 고치기 고르기 셋(보이는 줄 이름과 같은 글)
   ['src/app/compare-set.ts', "h('select', { class: 'select', 'aria-label': label })", 1, '#7'],

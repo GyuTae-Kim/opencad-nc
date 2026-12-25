@@ -2042,7 +2042,8 @@ describe('깎기 탭', () => {
     expect(said()).toEqual([]);
     // 같은 문서를 선반으로 다시 읽음(정보 탭 기계 설정·판단 띠 — reparse)
     await app.reparse({ lathe: true });
-    expect([said(), api.state.sim!.blocked, checked()]).toEqual([[`시뮬레이션하지 않음 — ${SIM_BLOCK_TEXT.lathe}`], SIM_BLOCK_TEXT.lathe, ['true', 'true']]);
+    // 614차: 선반이면 막지 않고 회전체로 깎는다(tests/app/turn614.test.ts)
+    expect([said(), api.state.sim!.blocked, api.state.sim!.turn !== null, checked()]).toEqual([[], null, true, ['true', 'true']]);
     // 꺼진 깎기는 알리지 않음
     await api.setSim(false);
     vi.mocked(toast).mockClear();
@@ -2671,7 +2672,7 @@ describe('장면 합치기·번역', () => {
       'T2 지름',
       'T3 끝 각(도)',
       'T3 모서리 R',
-      '시뮬레이션하지 않음 — 선반 프로그램은 시뮬레이션하지 않습니다.',
+      '시뮬레이션하지 않음 — 선반 프로그램의 깎은 모양은 견주지 않습니다.',
       '시뮬레이션을 계산하지 못했습니다: out of memory',
       '시뮬레이션을 불러오지 못했습니다: x',
       '시뮬레이션하지 않은 가공 3개',

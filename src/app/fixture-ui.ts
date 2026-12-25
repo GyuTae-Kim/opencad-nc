@@ -19,7 +19,8 @@ import { mixText } from './i18n';
 import { errorParts } from './protocol';
 import { plain, saveValue } from './settings';
 import { TOOLS_KEY, readJson } from './faces';
-import { boxMesh, type FixtureInput, type FixturePiece, type FixtureResult, type FixtureRow } from '../sim/fixture';
+import type { TouchName } from './touch-ui';
+import { boxMesh, type FixtureInput, type FixturePiece, type FixtureResult, type FixtureRow, type FixtureView } from '../sim/fixture';
 import { hitPins } from '../sim/mesh';
 import type { SimRequest, SimResponse } from '../sim/protocol';
 import type { SimBox } from '../sim/setup';
@@ -123,6 +124,33 @@ function jaws({ axis, size: [width, height, thick, grip] }: Vise, stock: SimBox)
   });
 }
 
+/** 놓은 것 하나: 이름(파일이면 파일 글)과 놓은 면. named = 두 면 넘게에 놓아 면의 이름까지 말해야 함 */
+interface FixtureItem {
+  name: TouchName;
+  seat: FixtureSeat;
+  named: boolean;
+}
+/** 볼 면들과, 거기에 물려 있는 것 */
+interface FixturePlan {
+  items: FixtureItem[];
+  pieces: FixturePiece[];
+  views: FixtureView[];
+  /** 놓인 것이 있어 본 면, 놓인 것이 없는 면의 수, 다시 골라야 해서 보지 못한 파일의 수 */
+  seen: FixtureSeat[];
+  unset: number;
+  lost: number;
+}
+const NOTHING: FixturePlan = { items: [], pieces: [], views: [], seen: [], unset: 0, lost: 0 };
+/** 614차: 프로그램 전체를 본 답(작업 시트와 CSV — touch-ui.ts) */
+export interface FixtureReport extends FixturePlan {
+  rows: FixtureRow[];
+  /** 보지 못한 것까지 말하는 글 */
+  says: string[];
+  /** 여유 */
+  clear: number;
+}
+const labelOf = ({ name, seat, named }: FixtureItem): Node[] => [typeof name === 'string' ? h('span', {}, name) : h('span', { translate: 'no' }, name.file), ...(named ? [document.createTextNode(' · '), h('span', {}, seat.name!)] : [])];
+
 /** 저장한 것 → 쓸 수 있는 것만 */
 const nums = (v: unknown, n: number): number[] | null => (Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Math.abs(x) <= 1e5) ? (v as number[]) : null);
 function readSet(v: unknown, f: number): FixtureSet {
@@ -155,13 +183,8 @@ export class FixtureDesk {
   private wait: HTMLElement | null = null;
   private result: FixtureResult | null = null;
   private error: unknown = null;
-  /** 마지막으로 본 것들의 이름과 면 */
-  private items: { label: Node[]; seat: FixtureSeat }[] = [];
-  private seen: FixtureSeat[] = [];
-  private pieces: FixturePiece[] = [];
-  private unset = 0;
-  /** 다시 골라야 해서 보지 못한 파일 */
-  private lost = 0;
+  /** 마지막으로 본 것 */
+  private plan: FixturePlan = NOTHING;
   /** 파일을 읽는 중 */
   private reading = false;
 
@@ -219,19 +242,15 @@ export class FixtureDesk {
     this.job?.terminate();
     this.job = null;
     this.result = this.error = null;
-    this.items = [];
-    this.seen = [];
-    this.pieces = [];
-    this.unset = this.lost = this.at = 0;
+    this.plan = NOTHING;
+    this.at = 0;
   }
 
-  /** 지금 볼 면들과 거기에 물려 있는 것을 모아, 있으면 셈하게 한다 */
-  start(): void {
-    this.stop();
-    const d = this.host.doc();
-    if (!d?.nc) return;
-    this.open(d);
-    if (!this.host.on() || !this.book!.faces.size) return;
+  /** 지금 볼 면들과 거기에 물려 있는 것을 모은다 */
+  private gather(d: NcDoc): FixturePlan {
+    const out: FixturePlan = { items: [], pieces: [], views: [], seen: [], unset: 0, lost: 0 };
+    if (!this.book!.faces.size) return out;
+    const { items, pieces } = out;
     const seats = this.host.seats(d);
     const ids = new Set(this.host.look());
     const looked = seats.filter((s) => ids.has(s.id));
@@ -243,21 +262,55 @@ export class FixtureDesk {
       if (isBlank(s) || !(ids.has(seat.id) || (s.stays && seat.joined && looked.some((o) => o.joined)))) continue;
       const list: number[] = [];
       own.set(seat.id, list);
-      this.lost += s.files.filter((f) => !f.mesh).length;
-      const add = (label: Node, ...shapes: Pick<FixturePiece, 'box' | 'mesh'>[]): void => {
-        this.items.push({ label: spread && seat.name ? [label, document.createTextNode(' · '), h('span', {}, seat.name)] : [label], seat });
-        for (const o of shapes) list.push(this.pieces.push({ item: this.items.length - 1, ...o, of: seat.id, frame: seat.frame }) - 1);
+      out.lost += s.files.filter((f) => !f.mesh).length;
+      const add = (name: TouchName, ...shapes: Pick<FixturePiece, 'box' | 'mesh'>[]): void => {
+        items.push({ name, seat, named: spread && !!seat.name });
+        for (const o of shapes) list.push(pieces.push({ item: items.length - 1, ...o, of: seat.id, frame: seat.frame }) - 1);
       };
       const box = s.vise && this.host.box(seat.key);
-      if (box) add(h('span', {}, '바이스'), ...jaws(s.vise!, box).map((b) => ({ box: b })));
-      s.clamps.forEach((b, k) => add(h('span', {}, `클램프 ${k + 1}`), { box: ordered(b) }));
-      for (const f of s.files) if (f.mesh) add(h('span', { translate: 'no' }, f.name), { mesh: placed(f, this.book!.units) });
+      if (box) add('바이스', ...jaws(s.vise!, box).map((b) => ({ box: b })));
+      s.clamps.forEach((b, k) => add(`클램프 ${k + 1}`, { box: ordered(b) }));
+      for (const f of s.files) if (f.mesh) add({ file: f.name }, { mesh: placed(f, this.book!.units) });
     }
     const views = looked.map((v) => ({ id: v.id, back: v.back, pieces: seats.flatMap((o) => (o === v || (v.joined && o.joined && this.set(o.key).stays) ? (own.get(o.id) ?? []) : [])) }));
-    this.seen = looked.filter((_, k) => views[k]!.pieces.length);
-    this.unset = looked.length - this.seen.length;
-    if (!this.pieces.length) return;
-    this.run({ type: 'fixture', gen: 0, ...this.host.base(d), views: views.filter((v) => v.pieces.length), pieces: this.pieces, clear: this.book!.clear });
+    out.seen = looked.filter((_, k) => views[k]!.pieces.length);
+    out.unset = looked.length - out.seen.length;
+    out.views = views.filter((v) => v.pieces.length);
+    return out;
+  }
+
+  private request(d: NcDoc, { views, pieces }: FixturePlan): SimRequest {
+    return { type: 'fixture', gen: 0, ...this.host.base(d), views, pieces, clear: this.book!.clear };
+  }
+
+  /** 놓인 것이 있으면 셈하게 한다 */
+  start(): void {
+    this.stop();
+    const d = this.host.doc();
+    if (!d?.nc) return;
+    this.open(d);
+    if (!this.host.on()) return;
+    this.plan = this.gather(d);
+    if (this.plan.pieces.length) this.run(this.request(d, this.plan));
+  }
+
+  /**
+   * 614차: 놓은 것에 닿는 줄 모두와 보지 못한 것. 깎기를 켜지 않았어도 따로 한 번 셈한다(이미 셈한 것이 있으면 그것). 놓은 것이 없으면 null, 그만두면 'stopped'.
+   * 셈하는 사이에 놓은 것을 고쳤으면 고친 것으로 다시 한다
+   */
+  async report(d: NcDoc, signal: AbortSignal): Promise<FixtureReport | null | 'stopped'> {
+    for (;;) {
+      if (signal.aborted) return 'stopped';
+      this.open(d);
+      if (!this.book!.faces.size) return null;
+      const now = (): string => JSON.stringify([this.book!.clear, [...this.book!.faces].map(([k, s]) => [k, writeSet(s)]), this.host.here(), this.host.box(this.host.here())]);
+      const was = now();
+      const plan = this.result ? this.plan : this.gather(d);
+      const result = this.result ?? (plan.pieces.length ? await once(this.host, this.request(d, plan), signal) : { rows: [], high: 0 });
+      if (!result) return 'stopped';
+      if (this.of === d.nc && now() === was) return { ...plan, rows: result.rows, says: this.says(plan, result.high), clear: this.book!.clear };
+      if (this.of !== d.nc) return 'stopped';
+    }
   }
 
   private run(req: SimRequest): void {
@@ -300,19 +353,19 @@ export class FixtureDesk {
   /** 자동 확인용 */
   state(): { pieces: number; touches: number; near: number } | null {
     const rows = this.result?.rows;
-    return this.pieces.length ? { pieces: this.pieces.length, touches: rows ? rows.filter((r) => r.touch).length : -1, near: rows ? rows.filter((r) => !r.touch).length : -1 } : null;
+    return this.plan.pieces.length ? { pieces: this.plan.pieces.length, touches: rows ? rows.filter((r) => r.touch).length : -1, near: rows ? rows.filter((r) => !r.touch).length : -1 } : null;
   }
 
   /** 놓은 것과 닿은 자리의 그물 */
   meshes(size: number): Mesh3d[] {
     const matrix = (f: Float64Array | null): Pick<Mesh3d, 'matrix'> => (f ? { matrix: faceMatrix(f) } : {});
-    const out = this.pieces.map((p, k): Mesh3d => {
+    const out = this.plan.pieces.map((p, k): Mesh3d => {
       const t = p.mesh ?? boxMesh(p.box!);
       const origin: [number, number, number] = [t[0]!, t[1]!, t[2]!];
       const rel = Float32Array.from(t, (v, i) => v - origin[i % 3]!);
       return { id: `sim-fixture-${k}`, name: GROUP, group: GROUP, positions: rel, color: RGBA, origin, ...matrix(p.frame), ...(p.box ? { edges: boxEdges(p.box, origin) } : {}), doubleSided: true, triangleEdges: false };
     });
-    for (const s of this.seen) {
+    for (const s of this.plan.seen) {
       const at = (this.result?.rows ?? []).filter((r) => r.touch && r.face === s.id);
       if (!at.length) continue;
       const origin = at[0]!.at;
@@ -323,21 +376,26 @@ export class FixtureDesk {
 
   /** 화면 좌표에서 차지하는 범위 */
   bounds(): SimBox | null {
-    if (!this.pieces.length) return null;
-    const out: SimBox = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-    const q = [0, 0, 0];
-    for (const { mesh, box, frame } of this.pieces) {
-      const t = mesh ?? boxMesh(box!);
-      for (let i = 0; i < t.length; i += 3) {
-        [q[0], q[1], q[2]] = [t[i]!, t[i + 1]!, t[i + 2]!];
-        if (frame) applyAffine(frame, q, q);
-        for (let k = 0; k < 3; k++) {
-          if (q[k]! < out.min[k]!) out.min[k] = q[k]!;
-          if (q[k]! > out.max[k]!) out.max[k] = q[k]!;
-        }
-      }
-    }
-    return out;
+    const { pieces } = this.plan;
+    return pieces.length ? spanOf(pieces) : null;
+  }
+
+  /** 놓은 것에서 보지 못한 것 */
+  private says({ pieces, lost, unset }: FixturePlan, high: number): string[] {
+    const used = pieces.length ? this.host.rows() : [];
+    const none = (keys: readonly (typeof BODY_KEYS)[number][]): number => used.filter((r) => keys.some((k) => !r.tool[k])).length;
+    const [shank, holder, dia] = [none(['fluteLen', 'shankDia']), none(['holderAt', 'holderDia']), used.filter((r) => r.diameterFrom === 'default').length];
+    return [
+      ...(lost ? [`파일을 다시 골라야 하는 고정구 ${fmtInt(lost)}개는 보지 않았습니다.`] : []),
+      ...(unset ? [`고정구를 정하지 않은 면 ${fmtInt(unset)}개는 보지 않았습니다.`] : []),
+      ...(shank ? [`자루 치수를 적지 않은 공구 ${fmtInt(shank)}개는 자루를 보지 않았습니다.`] : []),
+      ...(holder ? [`홀더 치수를 적지 않은 공구 ${fmtInt(holder)}개는 홀더를 보지 않았습니다.`] : []),
+      ...(dia ? [`지름을 모르는 공구 ${fmtInt(dia)}개는 기본값으로 봤습니다.`] : []),
+      ...(high ? [`높이를 모르는 이동 ${fmtInt(high)}개(기계 좌표로 물러난 뒤 옆으로 가는 것 등)는 보지 않았습니다.`] : []),
+      ...(this.host.guessed() && pieces.length && [...this.book!.faces.values()].some((s) => s.vise) ? ['소재 상자를 절삭 범위에서 추정해 바이스의 자리도 추정입니다. 소재의 바닥과 옆면을 실제와 맞추십시오.'] : []),
+      ...(pieces.some((x) => x.mesh) ? ['파일의 모양은 잘게 나눈 칸마다의 가장 높은 데로 봅니다. 칸 하나 안에서 갈리는 것은 닿음이 아니라 가까운 곳으로 적습니다.'] : []),
+      ...(pieces.length ? ['재생 자리와 상관없이 프로그램 전체를 급속까지 봅니다. 공구는 위로 곧게 이어진 것으로 보고, 놓지 않은 것(바이스의 몸통 · 테이블 · 스핀들)은 보지 않습니다.'] : []),
+    ];
   }
 
   /** 닿은 줄들과 보지 못한 것 */
@@ -349,14 +407,15 @@ export class FixtureDesk {
     const sec = (title: string, ...c: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...c);
     const HEAD = '공구가 고정구에 닿음';
     if (this.error) return [sec(HEAD, h('p', { class: 'hint' }, mixSpan(mix`고정구에 닿는지 셈하지 못했습니다: ${errorParts(this.error, false)}`, undefined, true)))];
-    if (this.pieces.length && !this.result) return [sec(HEAD, (this.wait = p(this.progress())))];
+    const { items, pieces } = this.plan;
+    if (pieces.length && !this.result) return [sec(HEAD, (this.wait = p(this.progress())))];
     const rows = this.result?.rows ?? [];
     const [hit, near] = [rows.filter((r) => r.touch), rows.filter((r) => !r.touch)];
     const li = (r: FixtureRow): HTMLElement => {
       const [name, named] = tools(r.tool);
       const says: Node[][] = [
         [h('span', { translate: named !== undefined ? 'no' : null }, name), document.createTextNode(' '), h('b', {}, PART[r.part])],
-        this.items[r.item]!.label.map((x) => x.cloneNode(true)),
+        labelOf(items[r.item]!),
         ...(r.rapid ? [[h('span', {}, '급속')]] : []),
         ...(r.touch ? [[h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)], ...(r.side && r.side < r.depth ? [[h('span', {}, `옆으로 ${fmtNum(r.side)} ${u}`)]] : [])] : [[h('span', {}, r.slack ? `틈 ${fmtNum(r.gap)} ~ ${fmtNum(r.gap + r.slack)} ${u}` : `틈 ${fmtNum(r.gap)} ${u}`)]]),
       ];
@@ -365,25 +424,12 @@ export class FixtureDesk {
       return h('li', {}, b);
     };
     const list = (key: string, of: FixtureRow[]): (Node | null)[] => (of.length ? docLate().moreList(d, key, h('ul', { class: 'warn-list' }), of.length, 200, (i) => li(of[i]!)) : []);
-    const used = this.pieces.length ? this.host.rows() : [];
-    const none = (keys: readonly (typeof BODY_KEYS)[number][]): number => used.filter((r) => keys.some((k) => !r.tool[k])).length;
-    const [shank, holder, dia] = [none(['fluteLen', 'shankDia']), none(['holderAt', 'holderDia']), used.filter((r) => r.diameterFrom === 'default').length];
-    const mesh = this.pieces.some((x) => x.mesh);
-    const high = this.result?.high ?? 0;
     return [
       sec(
-        this.pieces.length ? `${HEAD} ${fmtInt(hit.length)}곳` : HEAD,
+        pieces.length ? `${HEAD} ${fmtInt(hit.length)}곳` : HEAD,
         ...list('fixture', hit),
-        hit.length ? p('깊이는 고정구의 윗면보다 내려간 길이입니다. 「옆으로」가 있으면 그만큼만 비켜도 닿지 않습니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다.') : this.pieces.length ? p('본 것 가운데 닿는 곳을 찾지 못했습니다.') : null,
-        this.lost ? p(`파일을 다시 골라야 하는 고정구 ${fmtInt(this.lost)}개는 보지 않았습니다.`) : null,
-        this.unset ? p(`고정구를 정하지 않은 면 ${fmtInt(this.unset)}개는 보지 않았습니다.`) : null,
-        shank ? p(`자루 치수를 적지 않은 공구 ${fmtInt(shank)}개는 자루를 보지 않았습니다.`) : null,
-        holder ? p(`홀더 치수를 적지 않은 공구 ${fmtInt(holder)}개는 홀더를 보지 않았습니다.`) : null,
-        dia ? p(`지름을 모르는 공구 ${fmtInt(dia)}개는 기본값으로 봤습니다.`) : null,
-        high ? p(`높이를 모르는 이동 ${fmtInt(high)}개(기계 좌표로 물러난 뒤 옆으로 가는 것 등)는 보지 않았습니다.`) : null,
-        this.host.guessed() && this.pieces.length && [...this.book.faces.values()].some((s) => s.vise) ? p('소재 상자를 절삭 범위에서 추정해 바이스의 자리도 추정입니다. 소재의 바닥과 옆면을 실제와 맞추십시오.') : null,
-        mesh ? p('파일의 모양은 잘게 나눈 칸마다의 가장 높은 데로 봅니다. 칸 하나 안에서 갈리는 것은 닿음이 아니라 가까운 곳으로 적습니다.') : null,
-        this.pieces.length ? p('재생 자리와 상관없이 프로그램 전체를 급속까지 봅니다. 공구는 위로 곧게 이어진 것으로 보고, 놓지 않은 것(바이스의 몸통 · 테이블 · 스핀들)은 보지 않습니다.') : null,
+        hit.length ? p('깊이는 고정구의 윗면보다 내려간 길이입니다. 「옆으로」가 있으면 그만큼만 비켜도 닿지 않습니다. 닿은 자리는 3D에 자홍색 뿔로 표시합니다.') : pieces.length ? p('본 것 가운데 닿는 곳을 찾지 못했습니다.') : null,
+        ...this.says(this.plan, this.result?.high ?? 0).map(p),
       ),
       ...(near.length ? [sec(clear > 0 ? `고정구에 ${fmtNum(clear)} ${u}보다 가까움 ${fmtInt(near.length)}곳` : `고정구에 닿을 수 있음 ${fmtInt(near.length)}곳`, ...list('fixture-near', near), p('닿지는 않지만 물린 자리나 공구 길이가 조금만 달라도 닿을 수 있는 줄입니다.'))] : []),
     ];
@@ -469,7 +515,7 @@ export class FixtureDesk {
     const file = btn('파일에서 더하기…', () => this.pick(d, -1));
     out.push(h('div', { class: 'share-actions' }, s.vise ? null : vise, clamp, file));
     if (this.reading) out.push(h('p', { class: 'hint' }, '파일을 읽는 중입니다…'));
-    if (!isBlank(s) || this.pieces.length) {
+    if (!isBlank(s) || this.plan.pieces.length) {
       out.push(row(`여유(${u})`, kit.num(clear, '고정구에서 띄울 여유', (n) => this.clearance(n), 'gap')));
       out.push(h('p', { class: 'hint' }, '이보다 가까이 지나는 줄을 따로 적습니다. 0이면 닿는 것만 봅니다.'));
     }
@@ -482,7 +528,7 @@ export class FixtureDesk {
       cb.addEventListener('change', () => this.edit((x) => (x.stays = cb.checked)));
       out.push(h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, '다른 면에서 깎을 때도 그대로 물려 있음')));
     }
-    const others = new Set(this.items.filter((x) => x.seat.key !== this.host.here()).map((x) => x.seat)).size;
+    const others = new Set(this.plan.items.filter((x) => x.seat.key !== this.host.here()).map((x) => x.seat)).size;
     if (others) out.push(h('p', { class: 'hint' }, `다른 면 ${fmtInt(others)}개에 놓은 고정구도 함께 봅니다. 고치려면 「깎을 면」에서 그 면을 고르십시오.`));
     if (seats.length > 1) out.push(h('p', { class: 'hint' }, more ? '고른 면의 좌표에 놓습니다(합친 모양이면 공작물의 좌표). 면마다 고쳐 물리면 「다른 면에서 깎을 때도 그대로 물려 있음」을 끄고 면마다 따로 놓으십시오.' : '고른 면의 좌표에 놓고, 이 면에서 깎을 때만 봅니다.'));
     if (!this.host.on() && !isBlank(s)) out.push(h('p', { class: 'hint' }, '「소재 깎기」를 켜면 3D에 보이고 닿는 줄을 찾습니다.'));
@@ -542,6 +588,47 @@ export class FixtureDesk {
     w.postMessage({ type: 'solid', gen: 0, file } satisfies SimRequest);
     this.host.changed(false);
   }
+}
+
+/** 614차: 화면의 셈과 따로 한 번 본다. 그만두면 null */
+function once(host: Pick<FixtureHost, 'worker' | 'fault'>, req: SimRequest, signal: AbortSignal): Promise<FixtureResult | null> {
+  return new Promise((done, fail) => {
+    const w = host.worker();
+    const end = (run: () => void): void => {
+      w.terminate();
+      signal.removeEventListener('abort', stop);
+      run();
+    };
+    const stop = (): void => end(() => done(null));
+    signal.addEventListener('abort', stop);
+    w.onmessage = ({ data: m }: MessageEvent<SimResponse>) => {
+      if (m.type === 'error') end(() => fail(new Error(m.message)));
+      else if (m.type === 'fixture' && m.result) end(() => done(m.result!));
+    };
+    w.onerror = w.onmessageerror = (ev: Event) => {
+      ev.preventDefault();
+      end(() => fail(new Error(host.fault(ev))));
+    };
+    w.postMessage(req);
+  });
+}
+
+/** 조각들이 차지하는 범위(turn이면 놓은 면에서 화면의 좌표로) */
+export function spanOf(pieces: readonly FixturePiece[], turn = true): SimBox {
+  const out: SimBox = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  const q = [0, 0, 0];
+  for (const { mesh, box, frame } of pieces) {
+    const t = mesh ?? boxMesh(box!);
+    for (let i = 0; i < t.length; i += 3) {
+      [q[0], q[1], q[2]] = [t[i]!, t[i + 1]!, t[i + 2]!];
+      if (frame && turn) applyAffine(frame, q, q);
+      for (let k = 0; k < 3; k++) {
+        if (q[k]! < out.min[k]!) out.min[k] = q[k]!;
+        if (q[k]! > out.max[k]!) out.max[k] = q[k]!;
+      }
+    }
+  }
+  return out;
 }
 
 /** 소수 셋째 자리까지 */

@@ -76,7 +76,11 @@ const PIECES: Row[] = [
   ['src/app/shape-setup.ts', "깎기 탭의 값을 쓰지 않은 공구: ${joinMixed(names, ', ')}`", 1, '둠 — 597차 더한 물림의 공구 이름 목록(위와 같은 꼴)'],
   ['src/app/sim.ts', "h('b', {}, PART_LABEL[r.part])]), ' · ', h('span', {}, `깊이", 1, '둠 — 「공구 자루 · 깊이」(581차: 확실하지 않은 닿음의 「급속 · 깊이」도)'],
   ['src/app/load-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 605차 많이 깎는 곳의 줄 「공구 · 보통의 N배 · 깊이 · 폭 · 자리」(조각마다 통째 열쇠)'],
-  ['src/app/fixture-ui.ts', "[label, document.createTextNode(' · '), h('span', {}, seat.name)]", 1, '둠 — 613차 어느 고정구인지 「바이스 · 면 이름」(조각마다 통째 열쇠)'],
+  ['src/app/fixture-ui.ts', "[document.createTextNode(' · '), h('span', {}, seat.name!)]", 1, '둠 — 613차 어느 고정구인지 「바이스 · 면 이름」(조각마다 통째 열쇠)'],
+  ['src/app/touch-ui.ts', "[' · ', h('span', {}, f.more)]", 1, '둠 — 614차 작업 시트의 놓은 고정구 「바이스 · 조 1」(조각마다 통째 열쇠)'],
+  ['src/app/turn-ui.ts', "depth ? [' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)] : []", 1, '둠 — 614차 선반에서 닿은 줄 「공구 · 깊이」(조각마다 통째 열쇠)'],
+  ['src/app/turn-ui.ts', "' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'", 1, '둠 — 614차 작업 시트의 깎은 소재 「크기 (정한 곳)」(607차 소재 상자와 같은 꼴)'],
+  ['src/app/turn-ui.ts', "own.flatMap((r, i) => [i ? ' · ' : ' ', this.toolSpan(d, r.number)", 1, '둠 — 614차 작업 시트의 깎은 날 「공구 종류 향한 쪽 R」(607차 공구 목록과 같은 꼴)'],
   ['src/app/fixture-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), ...x] : x))", 1, '둠 — 613차 고정구에 닿은 줄 「공구 덩이 · 고정구 · 깊이」(조각마다 통째 열쇠)'],
   // 607차: 작업 시트에 싣는 깎는 양
   ['src/app/load-ui.ts', "h('li', {}, at(s!.move), ' · ', ...spotSays(o, s!, rest.length))", 1, '둠 — 「줄 · 공구 · 보통의 N배 · …」(조각마다 통째 열쇠)'],
@@ -182,6 +186,8 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
   ['src/app/load-ui.ts', '`${formatDuration((total * (k + 0.5)) / GRAPH)} / ${formatDuration(total)} · ${rate(g[k]!)}`', 1, '둠 — 605차 부피율 그림에서 짚은 때 「시각 / 모두 · 값」(수와 단위뿐)'],
+  ['src/app/sim.ts', '`${name} · ${seat.name}`', 1, '둠 — 614차 닿은 줄의 고정구 「바이스 · 면 이름」(번역층이 「 · 」로 나눠 옮김 — 시험 touch614)'],
+  ['src/app/turn-ui.ts', '`${at.file} · ${at.local}`', 1, '둠 — 614차 여러 파일 작업의 줄 「파일 · 그 파일의 줄」(62차 jobLineText와 같은 꼴)'],
   ['src/app/fixture-ui.ts', '`${name} — ${label} — 최소`', 1, '둠 — 613차 클램프의 칸 이름 「클램프 N — X 범위 — 최소」(축과 끝마다 틀 열쇠)'],
   // 582차: 깎을 면의 이름(584차: 작업 시트와 함께 쓰려고 faces.ts로) — 사전 틀이 「공구 기움 …」을 줄째 옮기고, 좌표계는 「 · G55」(G 코드)로 잇는다
   ['src/app/faces.ts', '`공구 기움 ${fmtNum(tiltOf(f.dir), 1)}° (${fmtPt(f.dir)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
@@ -256,7 +262,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 607차: 조각 글 43 → 46(작업 시트의 깎는 양 셋)
     // 608차: 두 보간 사이 52 → 54(doc-late.ts 프로그램이 적은 폭의 줄 · 쓰지 않은 줄). 609차: 54 → 57(회전축이 묶는 첫 줄 · 가장 느린 줄 · 가장 빠른 회전의 줄)
     // 613차: 조각 글 47 → 49 · 두 보간 사이 57 → 58(fixture-ui.ts 고정구에 닿은 줄 · 클램프의 칸 이름)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([49, 58]);
+    // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([53, 60]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

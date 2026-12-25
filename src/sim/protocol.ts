@@ -12,6 +12,8 @@ import type { PlainArrays, SimColorMode, TileArrays } from './mesh';
 import type { SimBox } from './setup';
 import type { TargetUnit } from './target';
 import type { SimTool } from './tool';
+import type { TurnFacts, TurnInput } from './turn';
+import type { TurnLoop } from './turn-shape';
 import type { WholeInput, WholeResult } from './whole';
 
 export interface SimInitRequest {
@@ -72,7 +74,15 @@ export interface SimSolidRequest {
   file: Blob;
 }
 
-export type SimRequest = SimInitRequest | SimWholeRequest | SimFixtureRequest | SimSolidRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
+/** 614차: 선반(turn.ts). 처음에 프로그램을 끝까지 깎아 안 것을 모두 보내고, 그 뒤로는 목표 자리의 단면을 보낸다 */
+export interface SimTurnRequest extends TurnInput {
+  type: 'turn';
+  gen: number;
+  inch: boolean;
+  target: SimPosition;
+}
+
+export type SimRequest = SimTurnRequest | SimInitRequest | SimWholeRequest | SimFixtureRequest | SimSolidRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
 
 export interface SimStats {
   /** 계산에 쓴 시간 합(ms, 그물 만들기 빼고) */
@@ -142,4 +152,16 @@ interface SimSolidUpdate {
   short: boolean;
 }
 
-export type SimResponse = SimUpdate | SimWholeUpdate | SimFixtureUpdate | SimSolidUpdate | { type: 'error'; gen: number; message: string };
+/** 614차: 끝까지 깎는 중(at = 0 … 1)이거나, 다 깎아 안 것(facts — 한 번), 목표 자리의 단면(loops) */
+export interface SimTurnUpdate {
+  type: 'turn';
+  gen: number;
+  at: number;
+  /** 셈한 시간(ms) */
+  ms: number;
+  facts?: TurnFacts;
+  loops?: TurnLoop[];
+  pos?: SimPosition;
+}
+
+export type SimResponse = SimTurnUpdate | SimUpdate | SimWholeUpdate | SimFixtureUpdate | SimSolidUpdate | { type: 'error'; gen: number; message: string };

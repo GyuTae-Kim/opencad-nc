@@ -122,7 +122,8 @@ const CLOCKS: Readonly<Record<string, readonly [number, number, string]>> = {
   'src/sim/engine.ts': [0, 1, 'C15 계산 조각 예산(단조 — 250차 S4)'],
   'src/sim/target.ts': [0, 3, 'C20 목표 모양의 높이를 재는 조각 예산(단조 — 591차, C15 꼴)'],
   'src/sim/shape-protocol.ts': [0, 3, 'C21 새 요청이 왔는지 40 ms마다 쉬어 보기(단조 — 604차, C15 꼴)'],
-  'src/sim/runner.ts': [0, 8, 'C16 계산·메시 시간·진행 보내기 250 ms(단조 — 250차 S3) · 610차 모든 면을 합치는 시간과 그 진행(같은 꼴)'],
+  'src/sim/turn.ts': [0, 1, 'C23 선반을 깎는 조각 예산(단조 — 614차, C15 꼴)'],
+  'src/sim/runner.ts': [0, 11, '614차 선반의 셈 시간과 진행(단조, 같은 꼴) · C16 계산·메시 시간·진행 보내기 250 ms(단조 — 250차 S3) · 610차 모든 면을 합치는 시간과 그 진행(같은 꼴)'],
   'src/sim/whole.ts': [0, 3, 'C22 모든 면을 합치는 조각 예산(단조 — 610차, C15 꼴)'],
   'tools/sw-source.mjs': [3, 0, 'C17·C18 서비스 워커가 둔 최근 문서 시각·공유 자리 열쇠(벽 — 저장)'],
 };
