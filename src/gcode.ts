@@ -1596,7 +1596,6 @@ export class Runner extends NcEmitter {
   protected oCodes: Map<string, { line: number; kw: string }[]> | null = null;
   protected ifTaken = new Map<string, boolean>();
   protected repeatLeft = new Map<string, number>();
-  protected blocks = 0;
   protected maxBlocks: number;
   protected hitLimit = false;
 
@@ -1811,6 +1810,7 @@ export class Runner extends NcEmitter {
         continue;
       }
       this.exec(blk, line);
+      this.blockDone();
       if (line === this.rangeEnd) this.endRange();
       if (this.limitReached(line)) break;
       // 54차: 같은 상태로 되돌아오는 끝없는 고리(증분 이동을 되풀이하는 WHILE·GOTO·o-코드)
@@ -2725,6 +2725,10 @@ export class Runner extends NcEmitter {
         case 1870:
         case 940:
           if (g === 940) this.feedMode = 94;
+          // 607차: G61은 블록마다 멈춤. LinuxCNC의 G61은 꺾인 자리만이고 G61.1이 블록마다, GRBL의 G61은 여느 때의 상태라 뜻이 없다
+          else if (g === 610 && this.dialect !== 'grbl') this.exact = this.dialect === 'linuxcnc' ? 2 : 1;
+          else if (g === 611) this.exact = 1;
+          else if (g === 640) this.exact = 0;
           break;
         case 930:
           this.feedMode = 93;
@@ -2789,6 +2793,7 @@ export class Runner extends NcEmitter {
         case 620:
         case 630:
           // G9 정확 정지(한 블록)·G62 모서리 이송 조정·G63 태핑 모드: 이동은 그대로
+          if (g === 90) this.exactOnce = true;
           break;
         case 670:
           // 529차: G66 모달 매크로 끄기
@@ -2799,6 +2804,7 @@ export class Runner extends NcEmitter {
         case 290:
           // G60 한 방향 위치 결정·G27 기준점 확인·G29 기준점에서 복귀: 끝점까지 급속 한 번
           oneShot = true;
+          if (g === 600) this.exactOnce = true;
           break;
         case 331:
           // LinuxCNC G33.1 강성 탭: 끝점까지 이송으로 들어갔다 같은 길로 나온다

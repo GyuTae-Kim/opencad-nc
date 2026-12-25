@@ -10,6 +10,7 @@ import type { Box3 } from 'opencad-viewer3d/types';
 import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, toFrame, ZERO3, type Affine } from './affine';
 import {
   BREAK_ROW,
+  BREAK_WCS,
   FLAG_COMP_LEFT,
   FLAG_COMP_RIGHT,
   FLAG_COOLANT,
@@ -46,6 +47,7 @@ import {
   type NcTool,
 } from './model';
 import { arcExtend, arcPoints, boxOf, emptyBox, extendBox } from './bounds';
+import { applyPace, PaceLog } from './pace';
 import { AXES_FRAME, AXES_RAW, AXES_TIP, FaceLog, STAND_DIR, STAND_LOST, STAND_TURN, STAND_UP, UP_STANCE, faceFrame, sameStand, wholeTurn, type Stance } from './faces';
 
 /** 쌓는 중인 스플라인 곡선: 첫 이동 번호, 지금까지 쌓은 조각 끝 매개변수(첫 값 = 곡선 시작), 조각을 그대로 쌓지 못했는지 */
@@ -365,6 +367,27 @@ export class NcEmitter {
   private hUsed = false;
   private warnedNumber = new Set<string>();
 
+  // ── 가속과 감속(607차 — pace.ts) ──
+  /** 실행한 블록 수(한 블록이 만든 이동인지도 이것으로 안다) */
+  protected blocks = 0;
+  private pace: PaceLog | null = null;
+  /** 정확한 정지: 0 = 이어서 감, 1 = 블록마다 멈춤, 2 = 귀를 둥글리지 않음(LinuxCNC G61) · 이 블록만 */
+  protected exact: 0 | 1 | 2 = 0;
+  protected exactOnce = false;
+  /** 여기서 멈춘다 */
+  private halt(): void {
+    this.pace?.stops.push(this.mb.count);
+  }
+  /** 블록 하나를 다 실행했다 */
+  protected blockDone(): void {
+    const { pace } = this;
+    if (pace && pace.block === this.blocks) {
+      if (this.exactOnce || this.exact === 1) this.halt();
+      else if (this.exact) pace.sharp.push(this.mb.count);
+    }
+    this.exactOnce = false;
+  }
+
   // ── 기계 설정(급속 속도·공구 교환 시간·도그레그·허용 범위) ──
   protected toolChangeSec = 0;
   private changeTime = 0;
@@ -390,6 +413,10 @@ export class NcEmitter {
     if (m.rapidFeedMm && m.rapidFeedMm > 0) this.rapidFeed = m.rapidFeedMm * k;
     if (m.toolChangeSec && m.toolChangeSec > 0) this.toolChangeSec = m.toolChangeSec;
     this.dogleg = !!m.dogleg;
+    const [x, y, z] = m.accelMm ?? [];
+    const a = [x ?? 0, y ?? x ?? 0, z ?? x ?? 0] as const;
+    const c = m.cornerMm ?? -1;
+    if (c >= 0 && a.every((v) => v > 0 && v < Infinity)) this.pace = new PaceLog([a[0] * k, a[1] * k, a[2] * k], c * k);
     // 579차: 선반의 공구 축은 Z가 아니라 셈하지 않는다
     this.kin = this.latheMode ? null : kinOf(m.axes5);
     this.kinCode = m.axes5 ?? '';
@@ -452,6 +479,7 @@ export class NcEmitter {
     const rem = [x - p[0]!, y - p[1]!, z - p[2]!];
     const cur = [p[0]!, p[1]!, p[2]!];
     const from = cur.slice();
+    const first = this.mb.count;
     let any = false;
     this.inDogleg = true;
     for (let guard = 0; guard < 3; guard++) {
@@ -470,6 +498,10 @@ export class NcEmitter {
     }
     this.timeLen = -1;
     this.inDogleg = false;
+    if (this.mb.count > first) {
+      this.pace?.dogs.push(first, this.mb.count - first);
+      this.halt();
+    }
     this.faceLog?.settle(this.written(x - from[0]!, y - from[1]!, z - from[2]!), this.axSet);
     this.axSet = 0;
     return any;
@@ -730,6 +762,7 @@ export class NcEmitter {
 
   /** 멈췄거나 작업 좌표계가 바뀌었다 */
   protected noteBreak(kind: number, line: number): void {
+    if (kind !== BREAK_WCS) this.halt();
     this.breaks.at.push(kind, line, this.mb.count, this.callLine(), -1);
     this.ungiven = 7;
   }
@@ -1033,6 +1066,7 @@ export class NcEmitter {
       this.movesLost = true;
       return false;
     }
+    this.pace?.push(i, this.blocks);
     if (this.faceLog) this.faceNote(i, line, [x - sx, y - sy, z - sz]);
     const endHigh = this.machHigh;
     if (this.tiltZ) {
@@ -2287,6 +2321,7 @@ export class NcEmitter {
         this.movesLost = true;
         break;
       }
+      this.pace?.push(i, this.blocks);
       if (this.faceLog) this.faceNote(i, line, [w[0]! - lx, w[1]! - ly, w[2]! - lz]);
       len += Math.hypot(w[0]! - lx, w[1]! - ly, w[2]! - lz);
       lx = w[0]!;
@@ -2297,6 +2332,7 @@ export class NcEmitter {
       acc.moveCount++;
       done = k;
     }
+    if (done) this.pace?.turned.push(first, done, dA[0] || dA[1] || dA[2] ? 1 : 0);
     // 571차: 옆이나 밑에서 본 이동은 화면 Z가 공구 축이 아니라 급속 안전 검사에서 뺀다(43차와 같은 길) — 전에는 축 둘레를 도는 급속마다
     // 「가장 깊은 절삭보다 아래로 내려감」이 나왔다. Z 둘레만 도는 각은 높이가 그대로라 전처럼 본다
     if (this.rotAxis!.some((ax, k) => (ax === 0 || ax === 1) && (a0[k] !== 0 || a1[k] !== 0))) {
@@ -2494,6 +2530,7 @@ export class NcEmitter {
     // 이동 한도에 막힌 뒤의 휴지는 쌓지 못한 이동의 것이다
     if (!(sec > 0) || this.mb.overflow) return;
     this.dwellTime += sec;
+    this.halt();
     if (this.mb.count > 0) this.mb.time[this.mb.count - 1] = this.mb.time[this.mb.count - 1]! + sec;
     // 523차: 첫 이동 전 휴지(M3 뒤 G4)는 공구 교환 시간처럼 첫 이동에 — 전에는 예상 시간에만 들어 재생 시계가 그만큼 먼저 끝났다
     else this.pendingTime += sec;
@@ -2563,6 +2600,7 @@ export class NcEmitter {
     this.tlcOff = false;
     this.tlcH0 = false;
     this.toolChanges++;
+    this.halt();
     if (this.toolChangeSec > 0) {
       this.changeTime += this.toolChangeSec;
       // 공구 교환 시간은 바로 앞 이동 뒤에(재생 시간 축), 아직 이동이 없으면 첫 이동에 붙인다
@@ -2873,6 +2911,10 @@ export class NcEmitter {
     const faces = this.faceLog?.finish(moves.count);
     if (faces) prog.faces = faces;
     if (this.breaks.at.length || this.breaks.base.length || this.breaks.next.length || this.breaks.stock) prog.breaks = this.breaks;
+    if (this.pace) {
+      prog.pace = { accel: this.pace.accel, corner: this.pace.corner, extra: new Float32Array(moves.count), added: 0, left: 0, marks: this.pace };
+      applyPace(prog);
+    }
     if (this.dirLog) prog.dirs = { ...this.dirLog.finish(moves.line, moves.count), ...(this.kin ? { kin: this.kinCode } : {}) };
     if (this.missingPrograms.size) this.notices.push({ kind: 'missing-program', programs: [...this.missingPrograms] });
     if (this.notices.length) prog.notices = this.notices.slice();

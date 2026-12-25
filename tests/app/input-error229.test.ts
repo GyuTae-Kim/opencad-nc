@@ -126,6 +126,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
   ['src/app/shape-ui.ts', "const cb = h('input', { type: 'checkbox', id: goal ? 'shape-paint-goal' : 'shape-paint' });", 1, '#10 셈 밖 — 590차 깎은 소재에 칠하기 상자와 600차 목표 모양의 옆면에 칠하기 상자'],
   ['src/app/panel-info.ts', "type: 'checkbox', title: hint })", 1, '#10 셈 밖 — 보기 선택 상자'],
+  ['src/app/panel-info.ts', "type: 'checkbox', title: tip })", 1, '#10 셈 밖 — 607차 작업 시트에 깎는 양도 싣기 상자'],
   ['src/app/target-ui.ts', "type: 'number', step: 'any', class: 'num-input stl-move'", 1, '#5 고침 꼴 — 591차 목표 모양을 옮길 값 셋(정보 탭 좌표 칸과 같은 받는 꼴·범위 글, 빈칸은 0)'],
   ['src/app/target-ui.ts', "h('input', { type: 'number', min: '1', step: '1', class: 'num-input', id, value })", 1, '#5 고침 꼴 — 596차 나눌 줄 번호와 몇 번째 지날 때(받는 꼴·범위 글, 그 뒤에 이동이 없는 줄도 칸 옆의 글로, 빈칸은 아무 일 없음)'],
   ['src/app/panel-info.ts', "class: 'num-input', 'aria-label': label, placeholder", 1, '#1~3 고침 — 기계·읽기 설정 숫자 칸'],
@@ -386,7 +387,8 @@ describe('229차 입력 오류 알림(WCAG 3.3.1·3.3.3) — 받지 않는 값�
       const msgs = [...code.matchAll(/const (NUM_[A-Z]+) = '([^']+)';/g)].map((m) => m[2]);
       // 502차: 정보 탭 두 칸의 범위 글 둘(급속 속도·공구 교환 시간 — 받는 꼴 글로는 맞지 않는 범위 밖 값, tests/app/evidence502)이 더해짐
       // 503차: 좌표·노즈 R(정보 탭)·공구 지름(깎기 탭)의 범위 글 셋(tests/app/evidence503)이 더해짐
-      const RANGE = ['1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.', '-100,000~100,000 사이의 수를 넣으십시오.', '0~100 사이의 수를 넣으십시오.', '0~1,000 사이의 수를 넣으십시오.'];
+      // 607차: 모서리를 둥글리는 폭의 범위 글 하나가 더해짐
+      const RANGE = ['1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.', '0~10 사이의 수를 넣으십시오.', '-100,000~100,000 사이의 수를 넣으십시오.', '0~100 사이의 수를 넣으십시오.', '0~1,000 사이의 수를 넣으십시오.'];
       expect(msgs.every((m) => [POS, NONNEG, ANY, ...RANGE].includes(m!)) && msgs.length > 0, `${file}: ${msgs.join(' / ')}`).toBe(true);
       const calls = [...code.matchAll(/readNum\(([^\n]*)/g)].map((m) => m[1]!).filter((a) => !/^\w+: HTMLInputElement/.test(a));
       expect(calls.length, file).toBeGreaterThan(0);

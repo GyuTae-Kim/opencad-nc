@@ -545,6 +545,7 @@ class SiemensRunner extends Runner {
       }
       try {
         this.step(line);
+        this.blockDone();
       } catch (err) {
         if (!(err instanceof ExprError)) throw err;
         this.w.add(`읽을 수 없는 블록 — ${err.message}`, line);
@@ -1509,7 +1510,10 @@ class SiemensRunner extends Runner {
         this.sMotion = 10;
         pass.push(1);
       } else if (gi === 600 || gi === 90 || (gi >= 6410 && gi <= 6450) || (gi >= 6010 && gi <= 6030) || gi === 4500 || gi === 4510 || (gi >= 4600 && gi <= 4620) || gi === 3400 || gi === 3410 || gi === 2900 || gi === 2910 || gi === 50 || gi === 70 || gi === 40) {
-        /* 정확 정지·연속 경로·모서리·이송 모드: 모양은 그대로 */
+        // 정확 정지·연속 경로·모서리·이송 모드: 모양은 그대로(607차: 가속을 넣은 시간은 G60 · G9에서 멈춘다)
+        if (gi === 600) this.exact = 1;
+        else if (gi === 90) this.exactOnce = true;
+        else if (gi >= 6410 && gi <= 6450) this.exact = 0;
       } else pass.push(g);
     }
 

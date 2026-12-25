@@ -25,6 +25,8 @@ export interface SimInitRequest {
   target: SimPosition;
   /** 605차: 있으면 공구가 한꺼번에 깎는 양을 잰다(판재는 이송을 모르므로 없음) */
   load?: LoadInput;
+  /** 607차: 깎는 양만 잰다(작업 시트) — 그물을 만들지 않고, 결과의 tiles는 늘 비어 있다 */
+  quiet?: true;
   /** 매끈한 음영의 벽 문턱(칸 크기에 곱할 값, 없으면 WALL_SLOPE — 판재는 panelWallSlope) */
   wallSlope?: number;
 }

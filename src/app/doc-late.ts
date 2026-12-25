@@ -500,6 +500,14 @@ export function safeFileName(stem: string, ext: string): string {
   return (s.replace(/\p{Default_Ignorable_Code_Point}/gu, '') ? s : 'opencad-nc') + ext;
 }
 
+/** 607차: 시간에 넣은 기계의 값(정보 탭 · 작업 시트) */
+export function paceText(nc: NcPayload): string {
+  const { accel, corner } = nc.pace!;
+  const u = unitLabel(nc.units);
+  const [x, y, z] = accel.map((v) => fmtNum(v));
+  return `축 가속도 X ${x} · Y ${y} · Z ${z} ${u}/s², 모서리를 둥글리는 폭 ${fmtNum(corner)} ${u}`;
+}
+
 /** 574차: 내보내기 조각(export-data.ts — 누를 때 받는다, 첫 화면 JS 밖)을 받아 run. 받지 못하면 공유용 HTML과 같은 실패 알림(다시 시도) */
 export function withExport(label: string, run: (m: typeof import('./export-data')) => void): void {
   oneShot();

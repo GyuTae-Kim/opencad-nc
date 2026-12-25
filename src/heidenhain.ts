@@ -211,7 +211,6 @@ class HRunner extends NcEmitter {
   private sectionReps = this.vmap<number, number>();
   private pc = 0;
   private ended = false;
-  private blocks = 0;
   private toolNames = new Map<string, number>();
   /** FK 극(FPOL) */
   private fkPole: [number, number] | null = null;

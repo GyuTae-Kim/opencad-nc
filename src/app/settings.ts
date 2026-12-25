@@ -1,5 +1,5 @@
 /**
- * 기계·읽기 설정(앱 전체, localStorage에 기억): 급속 속도·공구 교환 시간·블록 건너뛰기·H/D 번호 확인·도그레그 급속,
+ * 기계·읽기 설정(앱 전체, localStorage에 기억): 급속 속도·공구 교환 시간·축 가속도와 귀를 둥글리는 폭·블록 건너뛰기·H/D 번호 확인·도그레그 급속,
  * 작업 원점(G54)의 기계 좌표·G28 기준점·축별 허용 범위, 공구 표시를 실제 크기로, 선반 공구 표(노즈 반지름·공구 방향 — 파일에 없을 때).
  * 길이는 모두 mm(inch 프로그램은 해석기가 바꿔 쓴다).
  * 저장소를 못 쓰면(사생활 보호 창 등) 기본값으로 동작하고 이번 창에서만 기억한다.
@@ -15,6 +15,9 @@ export interface NcSettings {
   rapidFeedMm: number | null;
   /** 공구 교환 한 번에 걸리는 시간(초, null = 0) */
   toolChangeSec: number | null;
+  /** 607차: X·Y·Z의 가속도(mm/초², 빈 Y·Z는 X와 같음)와 귀를 둥글리는 폭(mm). X와 폭이 모두 있어야 시간에 넣는다 */
+  accelMm: Xyz;
+  cornerMm: number | null;
   /** '/' 블록 건너뛰기 스위치 켬(그 블록을 실행하지 않음) */
   blockDelete: boolean;
   /** H·D 번호가 공구 번호와 다르면 경고 */
@@ -97,6 +100,8 @@ export function parseSettings(text: string | null): NcSettings {
   return {
     rapidFeedMm: num(o.rapidFeedMm, true),
     toolChangeSec: num(o.toolChangeSec, true),
+    accelMm: xyz(o.accelMm),
+    cornerMm: num(o.cornerMm),
     blockDelete: o.blockDelete === true,
     checkToolNumbers: o.checkToolNumbers !== false,
     dogleg: o.dogleg === true,
@@ -214,6 +219,9 @@ export function settingsOpenOptions(s: NcSettings): Pick<NcOpenOptions, 'blockDe
   const m: NcMachineOptions = {};
   if (s.rapidFeedMm) m.rapidFeedMm = s.rapidFeedMm;
   if (s.toolChangeSec) m.toolChangeSec = s.toolChangeSec;
+  // 607차: 0 이하의 값은 해석기가 거른다(emitter.ts applyMachine)
+  const { accelMm, cornerMm } = s;
+  if (accelMm[0] && cornerMm !== null) Object.assign(m, { accelMm, cornerMm });
   if (s.dogleg) m.dogleg = true;
   if (s.axes5) m.axes5 = s.axes5;
   const off = full(s.offsetMm);

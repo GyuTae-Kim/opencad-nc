@@ -97,7 +97,6 @@ const KEPT: readonly (readonly [string, readonly string[], string])[] = [
   ['src/app/tangent.ts', ['ArcEnd', 'SplineHit'], TYPE],
   ['src/sim/engine.ts', ['SimEngineOptions'], TYPE],
   ['src/sim/panel.ts', ['PanelBox'], TYPE],
-  ['src/sim/protocol.ts', ['SimInitRequest'], TYPE],
   ['src/sim/setup.ts', ['SimBlockCode'], TYPE],
   ['src/sim/setup.ts', ['panelToolKey'], LOCAL_FN],
   ['src/sim/tool.ts', ['SimToolSource'], TYPE],

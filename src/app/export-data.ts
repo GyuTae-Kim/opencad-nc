@@ -19,6 +19,7 @@ import { mixSpan, toast } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, screenLanguage } from './format';
 import { mixText, uiText } from './i18n';
+import type { LoadCell } from './load-ui';
 import type { MovedLine } from './moved-ui';
 import { errorParts } from './protocol';
 
@@ -231,6 +232,19 @@ function attempt(run: () => void): void {
 const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string | string[]): void =>
   attempt(() => download(new Blob([make(screenLanguage())].flat(), { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));
 export const savePairs = (d: NcDoc, table: PairsCsv, set: Pick<FileSet, 'only' | 'about'>, moved: readonly CsvMoved[]): void => saveCsv(d, '-pairs.csv', () => table.done(set, moved));
+/** 607차: 깎기 탭의 깎는 양(load-ui.ts loadTables). 칸이 다른 두 표는 빈 줄로 나눈다(위 PairsCsv처럼) */
+function loadCsv(d: TableDoc, tables: readonly LoadCell[][][], lang: string): string {
+  const comma = commaOf(lang);
+  const cell = (c: LoadCell): string => {
+    if (typeof c === 'string') return ui(c);
+    if ('file' in c) return text(c.file);
+    if ('line' in c) return lineCell(d, c.line);
+    const v = fmtNum(c[0], c[1]).replace(/,/g, '');
+    return comma ? v.replace('.', ',') : v;
+  };
+  return '\ufeff' + tables.map((t) => linesOf(t.map((r) => r.map(cell)), comma)).join('\r\n');
+}
+export const saveLoad = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-load.csv', (lang) => loadCsv(d, tables, lang));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));
 export const saveSet = (d: NcDoc, set: FileSet, mended: readonly Mended[], moved: readonly MovedLine<unknown>[]): void => saveCsv(d, '-compare.csv', (lang) => setCsv(set, lang, mended, moved));
 

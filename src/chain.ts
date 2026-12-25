@@ -13,6 +13,7 @@ import type { NcCarry } from './emitter';
 import { detectGcodeDialect, jobFileLines } from './gcode';
 import { bodyOf, combineNcJob, markLine, type JobKind, type NcJobFile } from './job';
 import { arcLength, BREAK_PROGRAM, BREAK_ROW, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, JOB_CHAIN_MARK, JOB_FILE_MARK, JOB_NEXT_MARK, jobMarkName, MOVE_ARC, MOVE_RAPID, type NcFace, type NcMoves, type NcNotice, type NcProgram, type NcTool, type NcWarningItem } from './model';
+import { applyPace, undoPace } from './pace';
 import { detectionHead, makeSource, type NcSource } from './text';
 
 /** 이은 글 하나로. parts = 프로그램마다 [주 프로그램 파일, 그것이 부르는 파일 …]을 돌리는 차례대로 */
@@ -145,6 +146,7 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
   const stock = progs.find((p) => p.stock)?.stock;
   if (stock) out.stock = stock;
   if (progs.some((p) => p.rotaryAxes)) out.rotaryAxes = true;
+  if (head.pace) out.pace = { accel: head.pace.accel, corner: head.pace.corner, extra: cat(progs.map((p) => p.pace!.extra)), added: progs.reduce((n, p) => n + p.pace!.added, 0), left: progs.reduce((n, p) => n + p.pace!.left, 0) };
   const list = <T>(of: (p: NcProgram, k: number) => readonly T[]): T[] => progs.flatMap((p, k) => [...of(p, k)]);
   const runs = list((p, k) => (p.compRuns ?? []).map((r) => ({ ...r, first: r.first + at[k]!, end: r.end + at[k]!, line: r.line + line[k]! })));
   if (runs.length) out.compRuns = runs;
@@ -292,6 +294,7 @@ function liftSafe(progs: readonly NcProgram[]): void {
     const to = tops.reduce((x, y) => Math.max(x, y));
     progs.forEach((p, k) => {
       if (to - tops[k]! < 1e-9 || !p.moves.flags.some((f) => f & FLAG_MACHINE_EST)) return;
+      undoPace(p);
       const { moves: m, arcs, stats } = p;
       const q = m.points;
       const tools = new Map(p.tools.map((t) => [t.number, t]));
@@ -328,6 +331,7 @@ function liftSafe(progs: readonly NcProgram[]): void {
         }
         from = end;
       }
+      applyPace(p);
     });
   }
 }

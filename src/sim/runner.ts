@@ -33,6 +33,8 @@ interface State {
   lastPost: number;
   /** 지금 목표에 닿았다고 이미 알렸는지 */
   told: boolean;
+  /** 607차: 그물 없이 깎는 양만 */
+  quiet: boolean;
 }
 
 const hitsKey = ({ hits }: SimEngine): string => `${hits.length}:${hits[hits.length - 1]?.depth}`;
@@ -61,7 +63,7 @@ export class SimRunner {
         const maxCheckpoints = Math.max(2, Math.min(48, Math.floor(req.checkpointBytes / Math.max(1, nodes * 5))));
         const engine = new SimEngine(req.moves, grid, (n) => prepared.get(n) ?? fallback, { rapidTol: req.rapidTol, maxCheckpoints });
         if (req.load) engine.load = new CutLoad(req.moves, grid, (n) => prepared.get(n) ?? fallback, req.load);
-        this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, sentHits: hitsKey(engine), lastPost: 0, told: false };
+        this.st = { gen: req.gen, grid, engine, origin: gridOrigin(grid), mode: req.mode, slope: req.wallSlope ?? WALL_SLOPE, target: req.target, computeMs: 0, meshMs: 0, sentBottom: false, holes: new Int32Array(grid.tilesX * grid.tilesY), sentEvents: -1, sentHits: hitsKey(engine), lastPost: 0, told: false, quiet: !!req.quiet };
         this.schedule();
       } catch (e) {
         this.st = null;
@@ -111,8 +113,8 @@ export class SimRunner {
 
   private send(s: State, reached: boolean): void {
     const t0 = performance.now();
-    const tiles = takeDirtyTiles(s.grid, s.origin, s.mode, s.slope);
-    const walls = s.grid.wallDirty ? buildWalls(s.grid, s.origin, s.mode) : undefined;
+    const tiles = s.quiet ? [] : takeDirtyTiles(s.grid, s.origin, s.mode, s.slope);
+    const walls = s.grid.wallDirty && !s.quiet ? buildWalls(s.grid, s.origin, s.mode) : undefined;
     // 관통해 뺀 윗면 삼각형이 바뀐 조각이 있으면 바닥도 그 나머지로 다시(관통이 없으면 처음 한 번 — 사각형 하나)
     let holed = false;
     for (const t of tiles) {
@@ -122,7 +124,7 @@ export class SimRunner {
         holed = true;
       }
     }
-    const bottom = s.sentBottom && !holed ? undefined : buildBottom(s.grid, s.origin);
+    const bottom = s.quiet || (s.sentBottom && !holed) ? undefined : buildBottom(s.grid, s.origin);
     s.sentBottom = true;
     s.meshMs += performance.now() - t0;
     const cp = s.engine.checkpointInfo;

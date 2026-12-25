@@ -317,11 +317,12 @@ describe('정보 탭: 손가락 기기의 칸 풀이(127차)', () => {
     for (const t of three) for (const el of titled(t)) expect(tip(el), `${t}: ${el.title}`).toEqual(['P', 'hint coarse-only', el.title]);
     expect(titled('해석 설정').map((el) => el.title)).toContain('G20/G21이 없을 때 쓰는 단위');
     expect(titled('보기 선택').map((el) => el.querySelector('.name')?.textContent)).toEqual(['보정 경로 보기', '선반 모드']);
-    // 기계·읽기 설정: 풀이 열 개(빈 칸의 뜻은 손가락 기기에서 이 줄로만 볼 수 있다)
+    // 기계·읽기 설정: 풀이 열둘(607차 축 가속도 · 모서리를 둥글리는 폭 — 빈 칸의 뜻은 손가락 기기에서 이 줄로만 볼 수 있다)
     const settings = titled('기계·읽기 설정').map((el) => el.title);
-    expect(settings).toHaveLength(10);
+    expect(settings).toHaveLength(12);
     expect(settings.filter((t) => /비우면|빈 칸은/.test(t))).toEqual([
       '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분). 비스듬한 급속은 움직인 거리를 이 속도로 나눕니다(축마다 따로 가는 기계면 도그레그 급속을 켬).',
+      '기계의 축마다 낼 수 있는 가속도. 모서리를 둥글리는 폭과 함께 넣으면 예상 시간에 가속과 감속을 넣습니다. Y와 Z를 비우면 X와 같습니다. 기계의 설정 값을 넣으십시오(GRBL이면 $120 ~ $122).',
       'G54 원점의 기계 좌표와 함께 씁니다. 빈 칸은 0.',
       '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.',
       '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.',
@@ -362,8 +363,8 @@ describe('정보 탭: 칸 풀이를 칸 자신의 설명으로(142차)', () => {
       }
     expect(fields('해석 설정').map((f) => f[1])).toContain('기본 단위');
     expect(fields('보기 선택').map((f) => f[1])).toEqual(['보정 경로 보기', '선반 모드']);
-    // 기계·읽기 설정: 숫자 칸 둘·상자 넷·세 칸 줄 넷(12칸) = 18칸
-    expect(fields('기계·읽기 설정')).toHaveLength(18);
+    // 기계·읽기 설정: 숫자 칸 셋·상자 넷·세 칸 줄 다섯(15칸) = 22칸
+    expect(fields('기계·읽기 설정')).toHaveLength(22);
     expect(fields('기계·읽기 설정').find((f) => f[1] === '허용 범위 최대(mm) — Z')).toEqual([
       '작업 좌표(G54) 기준. 벗어나는 이동을 경고합니다. 빈 칸은 제한 없음.',
       '허용 범위 최대(mm) — Z',

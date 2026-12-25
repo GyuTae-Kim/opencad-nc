@@ -18,10 +18,10 @@ import { docLate } from './core';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { calm, fileSpan, h, mixSpan, toast, undoToast } from './dom';
 import type { FileText } from './filetext';
-import { fmtInt, fmtNum } from './format';
+import { fmtInt, fmtNum, fmtPt } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
-import { graphMarks, renderLoad } from './load-ui';
+import { graphMarks, printLoad, renderLoad, type LoadHost } from './load-ui';
 import { composing } from './keys';
 import { errorText, rawParts, workerFault } from './protocol';
 import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson } from './faces';
@@ -43,7 +43,7 @@ import {
   type PanelSimTool,
   type PanelSkipCode,
 } from '../sim/panel';
-import type { SimHits, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
+import type { SimHits, SimInitRequest, SimRequest, SimResponse, SimStats, SimUpdate } from '../sim/protocol';
 import { cutSpeeds, cutStages, type LoadSpot, type SimLoad } from '../sim/load';
 import { applyAffine } from '../affine';
 import { faceMatrix, faceRows, firstFace, toFacePoint, type FaceRow } from '../sim/face';
@@ -447,6 +447,37 @@ function keepTyped(had: HTMLInputElement, to: HTMLInputElement): void {
 /** 581차: 깎지 않은 절삭 이동 알림(깎기 탭과 켤 때) */
 const skipText = (s: SimSkip): string => `공구가 기울었거나 방향·자리를 모르는 절삭 이동 ${fmtInt(s.count)}개는 깎지 않았습니다.`;
 
+const simWorker = (): Worker => new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });
+/** 이송과 칸의 경계 · 가공이 바뀔 자리는 이 셈에만 쓰는 새 배열이라 옮긴다(이동 배열은 문서가 계속 써서 복제) */
+const transferOf = ({ load }: SimInitRequest): Transferable[] => (load ? [load.speed.buffer, load.marks.buffer, load.stages!.buffer] : []);
+
+/** 607차: 끝까지 한 번 깎아 양만 잰다. 그만두면 null */
+function measure(req: SimInitRequest, say: (percent: number) => void, signal: AbortSignal): Promise<SimLoad | null> {
+  return new Promise((done, fail) => {
+    const w = simWorker();
+    let over = false;
+    const end = (run: () => void): void => {
+      if (over) return;
+      over = true;
+      w.terminate();
+      signal.removeEventListener('abort', stop);
+      run();
+    };
+    const stop = (): void => end(() => done(null));
+    signal.addEventListener('abort', stop);
+    w.onmessage = ({ data: m }: MessageEvent<SimResponse>) => {
+      if (m.type === 'error') return end(() => fail(new Error(m.message)));
+      if (m.load) return end(() => done(m.load!));
+      if (!over) say(Math.min(99, Math.floor((m.at.move / Math.max(1, req.moves.count)) * 100)));
+    };
+    w.onerror = w.onmessageerror = (ev: Event) => {
+      ev.preventDefault();
+      end(() => fail(new Error(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'))));
+    };
+    w.postMessage(req, transferOf(req));
+  });
+}
+
 export class SimView {
   on = false;
   private prefs: Prefs = readPrefs();
@@ -506,6 +537,9 @@ export class SimView {
   private load: SimLoad | null = null;
   private spot: Mesh3d | null = null;
   private playHead: ((sec: number | null) => void) | null = null;
+  /** 607차: 마지막으로 잰 깎는 양과, 무엇을 잰 것인지(이동과 소재 · 공구 · 면 · 격자의 글) — 같은 것을 작업 시트가 물으면 다시 깎지 않는다 */
+  private known: { of: object; sig: string; load: SimLoad } | null = null;
+  private sig = '';
   private error: string | null = null;
   /** 221차: 이 차례에 새로 난 오류(showError가 세우고 마이크로태스크에서 거둔다 — fillTab이 같은 글이어도 alert로 그린다) */
   private errorNew = false;
@@ -613,6 +647,7 @@ export class SimView {
     // 246차: 가공 하나씩 따라가기 차례도 — 전에는 옛 판재 이동(점·공구·꼴 배열)을 쥔 채 남았다(다음 판재 깎기의 opSteps가 바꿀 때까지)
     this.steps = null;
     this.step = null;
+    this.known = null;
     // 272차: 조각 삼각형 번호(소재 크기별 — 조각 하나 최대 약 98 KB)도 놓는다 — 전에는 문서마다 그 소재 크기의 배열이 늘었다(다음 장면은 stop이 live를 비워 어차피 통째로 올린다)
     this.indexCache.clear();
     // 550차: 켜진 채 새 문서·다시 읽은 결과도 켜기(setOn)와 같은 start(d) — 시뮬레이션하지 않는 문서(선반·회전축·기울인 평면·깎기 없음·판 윗면 가공 없음)면
@@ -895,7 +930,7 @@ export class SimView {
     let w = this.worker;
     if (!w) {
       try {
-        w = new Worker(new URL('../worker/sim.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-sim' });
+        w = simWorker();
       } catch (e) {
         // 146차: 다른 계산 오류처럼 fail로 — 앞머리 붙은 글, 반쯤 정한 격자 비움, 탭 다시 그리기·탭이 보이지 않으면 알림 상자(144차 showError).
         // 예전에는 브라우저 글만 넣고 돌아가 알림이 없었다. 워커가 아직 없어 stop은 끝낼 것이 없고, 이번 gen으로 보낸 요청도 없다
@@ -915,21 +950,27 @@ export class SimView {
       };
       this.worker = w;
     }
-    const moves = this.simMoves(d, box);
-    if (!moves) return;
+    const target = this.targetOf(d);
+    const req = this.request(d, box, spec, target);
+    if (!req) return;
     // 197차: 새 계산 — 시작 글은 첫 결과에(이미 시작을 알린 계산을 끝나기 전 다시 시작하면 그대로 — 같은 글을 되풀이하지 않음)
     if (!this.saying) this.saying = 1;
-    const used = new Set(this.rows.map((r) => r.number));
-    const tools = [...used].map((n) => ({ number: n, tool: this.toolOf(n) }));
-    const target = this.targetOf(d);
     this.sent = target;
-    // 이송과 칸의 경계 · 가공이 바뀔 자리는 이 셈에만 쓰는 새 배열이라 옮긴다(이동 배열은 문서가 계속 써서 복제)
-    const load = d.nc ? { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline), marks: graphMarks(d.nc.timeline), stages: cutStages(d.nc.moves, d.nc.breaks?.at) } : null;
-    this.post({
+    this.sig = this.signature(req);
+    this.post(req, transferOf(req));
+    this.updateStatus();
+  }
+
+  /** 워커의 처음 요청(깎기와, 607차 깎는 양만 재기가 같은 값을 쓴다) */
+  private request(d: NcDoc, box: SimBox, grid: GridSpec, target: SimPosition): SimInitRequest | null {
+    const moves = this.simMoves(d, box);
+    if (!moves) return null;
+    const tools = [...new Set(this.rows.map((r) => r.number))].map((n) => ({ number: n, tool: this.toolOf(n) }));
+    return {
       type: 'init',
       gen: this.gen,
       moves,
-      grid: spec,
+      grid,
       tools,
       // 판재: 평 끝 공구뿐이면 기울어진 면이 없어 문턱 0(칸이 굵어도 얕은 구멍·홈의 벽이 날카롭게)
       ...(this.panel ? { wallSlope: panelWallSlope(tools.map((t) => t.tool)) } : {}),
@@ -938,9 +979,80 @@ export class SimView {
       rapidTol: (d.nc?.units ?? this.panel?.units) === 'inch' ? 0.0005 : 0.01,
       checkpointBytes: isPhone() ? 24 * 1048576 : 96 * 1048576,
       target,
-      ...(load ? { load } : {}),
-    }, load ? [load.speed.buffer, load.marks.buffer, load.stages.buffer] : []);
-    this.updateStatus();
+      ...(d.nc ? { load: { speed: cutSpeeds(d.nc.moves, d.nc.arcs, d.nc.timeline, d.nc.pace?.extra), marks: graphMarks(d.nc.timeline), stages: cutStages(d.nc.moves, d.nc.breaks?.at) } } : {}),
+    };
+  }
+
+  /** 깎는 양을 바꾸는 것들의 글 */
+  private signature(r: SimInitRequest): string {
+    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool]);
+  }
+
+  /**
+   * 607차: 작업 시트의 「한꺼번에 깎는 양」. 깎기를 켜지 않았어도 깎기 탭의 값(소재 · 공구 · 면 · 해상도) 그대로 끝까지 한 번 깎아 잰다(이미 쟀으면 그 값).
+   * 재는 사이에 그 값을 바꾸면 새 값으로 다시 잰다. 그만두면 null
+   */
+  async printedLoad(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<HTMLElement[] | null> {
+    const title = h('h2', {}, '한꺼번에 깎는 양');
+    const without = (why: string): HTMLElement[] => [title, h('p', { class: 'sheet-note' }, h('b', {}, '시뮬레이션하지 않음'), ' ', h('span', {}, why))];
+    for (;;) {
+      if (signal.aborted || !d.nc) return null;
+      this.prepare(d);
+      if (this.block) return without(SIM_BLOCK_TEXT[this.block.code]);
+      const box = this.stockBox();
+      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return without('소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).');
+      const grid = gridFor(box, this.longCells(d, box));
+      const req = this.request(d, box, grid, { move: d.nc.moves.count, frac: 0 })!;
+      const sig = this.signature(req);
+      if (this.known?.of === d.nc && this.known.sig === sig) return [title, ...printLoad(this.loadHost(d, this.known.load), this.cutWith(d, box))];
+      const load = await measure({ ...req, quiet: true, checkpointBytes: 0 }, say, signal);
+      if (load) this.known = { of: d.nc, sig, load };
+    }
+  }
+
+  /** 무엇을 깎은 값인지: 소재 상자, 고른 면, 파일의 값이 아닌 공구 */
+  private cutWith(d: NcDoc, box: SimBox): Node[] {
+    const u = unitLabel(d.scene.units);
+    const cut = new Set(this.known!.load.tools.map((t) => t.tool));
+    const own = this.rows.filter((r) => cut.has(r.number) && (r.diameterFrom !== 'file' || r.kindFrom === 'user'));
+    const face = this.oneFace(d) ?? (this.skip && skipText(this.skip));
+    return [
+      h('span', {}, h('span', {}, `깎은 소재 상자: ${box.max.map((v, k) => fmtNum(v - box.min[k]!)).join(' × ')} ${u}, 최소 / 최대 ${fmtPt(box.min)} / ${fmtPt(box.max)}`), ' (', h('span', {}, this.stockFrom(d)), ')'),
+      ...(face ? [document.createTextNode(face)] : []),
+      ...(own.length
+        ? [
+            h(
+              'span',
+              {},
+              h('span', {}, '파일에 지름이 없거나 깎기 탭에서 바꾼 공구는 이 값으로 깎았습니다:'),
+              ...own.flatMap((r, i) => {
+                const [name, named] = toolName(d, r.number);
+                return [i ? ' · ' : ' ', h('span', { translate: named !== undefined ? 'no' : null }, name), ' ', h('span', {}, KIND_LABEL[r.tool.kind]), ` Ø${fmtNum(r.tool.diameter)} `, h('span', {}, FROM_LABEL[r.diameterFrom === 'user' || r.kindFrom === 'user' ? 'user' : 'default'])];
+              }),
+            ),
+          ]
+        : []),
+    ];
+  }
+
+  /** 소재 상자를 정한 곳(G-code · Heidenhain) */
+  private stockFrom(d: NcDoc): string {
+    return this.stocks.has(this.stockKey()) ? '직접 정함' : d.nc!.stock && !this.face?.id ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정';
+  }
+
+  private loadHost(d: NcDoc, load: SimLoad): LoadHost {
+    const b = this.stockBox()!;
+    const from = this.stockFrom(d);
+    return {
+      d,
+      load,
+      stock: (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]),
+      guessed: from === '절삭 범위에서 추정',
+      from,
+      skipped: !!this.skip,
+      name: (n) => toolName(d, n),
+      go: (move, s) => this.showSpot(d, move, s),
+    };
   }
 
   /** 계산을 멈추고 그물을 버린다(장면에서 빼려면 refresh) */
@@ -1082,7 +1194,10 @@ export class SimView {
     if (msg.bottom) changed.push((this.bottom = this.mesh('sim-bottom', msg.bottom, msg.bottom.indices)));
     this.last = msg;
     if (msg.hits) this.setHits(msg.hits, changed);
-    if (msg.load) this.load = msg.load;
+    if (msg.load) {
+      this.load = msg.load;
+      this.known = { of: this.key!, sig: this.sig, load: msg.load };
+    }
     if (changed.length || msg.hits) {
       // 다음에 장면 전체를 만들 일이 있으면(공구 경로 보이기 등) 지금 그물로
       this.dirtyScene = true;
@@ -1479,17 +1594,7 @@ export class SimView {
         forgetTyped(reset.parentElement!);
         this.setOptions({ stock: null });
       });
-      const from = mine
-        ? '직접 정함'
-        : panel
-          ? panel.board
-            ? d.kind === 'mpr'
-              ? '판 크기(LA·BR·DI)'
-              : '판 정보(길이·폭·두께)'
-            : '가공 범위에서 추정'
-          : d.nc?.stock && !this.face?.id
-            ? '프로그램의 공작물(BLK FORM)'
-            : '절삭 범위에서 추정';
+      const from = !panel ? this.stockFrom(d) : mine ? '직접 정함' : panel.board ? (d.kind === 'mpr' ? '판 크기(LA·BR·DI)' : '판 정보(길이·폭·두께)') : '가공 범위에서 추정';
       body.append(
         fields(
           '소재',
@@ -1667,16 +1772,7 @@ export class SimView {
     const { load } = this;
     if (!load) return [h('p', { class: 'hint' }, '프로그램을 끝까지 한 번 깎으면 공구마다 걷어 낸 부피와 부피율, 보통보다 많이 깎는 곳을 여기에 적습니다. 재생 중이면 전체 경로로 돌아가면 됩니다.')];
     if (!(load.volume > 0)) return [h('p', { class: 'hint' }, '이 프로그램은 소재를 걷어 내지 않았습니다.')];
-    const b = this.stockBox()!;
-    const r = renderLoad({
-      d,
-      load,
-      stock: (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]),
-      guessed: !this.stocks.has(this.stockKey()) && !(d.nc!.stock && !this.face?.id),
-      skipped: !!this.skip,
-      name: (n) => toolName(d, n),
-      go: (move, s) => this.showSpot(d, move, s),
-    });
+    const r = renderLoad(this.loadHost(d, load));
     this.playHead = r.follow;
     r.follow(d.playSec);
     return r.nodes;

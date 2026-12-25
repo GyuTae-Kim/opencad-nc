@@ -279,7 +279,7 @@ afterEach(() => {
 // 597차: 더한 물림들을 차례로 읽는 일(target-ui.ts load — 파일과 다음 프로그램의 기다림 줄 3 → 4. 읽는 사이 물림을 바꾸거나 떠나면 alive가 거짓이라 버림 — GUARDS)
 // 601차: 물림이 바뀐 자리를 찾는 셈(target-ui.ts step 4 → 5 — 답은 shape-ui.ts와 같은 워커 듣개라 떠난 셈의 답은 버리고, 새로 셈하는 길은 모두 drop을 지나 찾던 것을 버린다)
 // 604차: 목표 모양과 견주는 워커에 맡기는 길을 shape-ui.ts post로 모음(target-ui.ts 5 → 2, shape-ui.ts 3 → 4 — 그만두라는 말 하나가 늘었다). 답을 받은 뒤에도 워커를 두므로 떠난 셈의 답은 맡긴 수로 가려 흘려보낸다(GUARDS stale)
-const SITES: Record<string, number> = { 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 3, 'i18n.ts': 1 };
+const SITES: Record<string, number> = { 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 1, 'compare-ui.ts': 2, 'panel-info.ts': 3, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 6, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
@@ -339,7 +339,8 @@ const GUARDS: [string, string, number][] = [
   // 597차: 물림을 읽는 사이 목록을 바꾸거나 다른 문서를 열면 읽은 것을 버림(파일을 읽은 뒤 · 풀고 난 뒤 · 다음 프로그램 · 물림마다)
   ['target-ui.ts', 'if (!alive()) return;', 4],
   // 588차: 여러 짝도 쓰는 printNow로 옮김 — 그림을 푸는 사이 떠난 문서면 그림을 놓고 버림
-  ['sheet.ts', '() => p.doc === d', 1],
+  // 607차: 깎는 양을 재는 사이 다시 읽었어도(같은 문서, 다른 이동) 버림
+  ['sheet.ts', '(): boolean => p.doc === d && d.nc === nc', 1],
   ['sheet.ts', 'if (!alive()) return free(next);', 1],
   ['compare-frame.ts', 'if (p.doc !== d) return;', 1],
   ['client.ts', 'if (this.worker !== w) return;', 1],

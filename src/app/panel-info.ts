@@ -520,15 +520,31 @@ function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
 }
 
 const SHEET = '작업 시트 인쇄';
+/** 607차: 시트에 깎는 양도 싣는지(이 창에서만 기억)와, 지금 재는 것(패널을 다시 그려도 이어서 보인다) */
+let withCut = false;
+let cutting: { d: NcDoc; percent: number; stop: AbortController } | null = null;
+let paintCut = (): void => {};
 
 /** 577차: 시트는 누를 때 받는 조각(sheet.ts) */
 function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, `${SHEET}…`);
+  // 선반 프로그램은 깎기를 셈하지 않는다
+  const load = d.nc && !sceneFeatures(d.scene).lathe && !!p.host.simLoader;
   const run = (): void => {
     void import('./sheet').then(
       (m) => {
         loadDone(SHEET);
-        void m.printSheet(p, d);
+        if (cutting) return;
+        const job = load && withCut ? (cutting = { d, percent: 0, stop: new AbortController() }) : null;
+        const say = (percent: number): void => {
+          job!.percent = percent;
+          paintCut();
+        };
+        paintCut();
+        void m.printSheet(p, d, job && { say, stop: job.stop }).finally(() => {
+          cutting = null;
+          paintCut();
+        });
       },
       (e: unknown) => {
         console.error(e);
@@ -537,7 +553,29 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
     );
   };
   b.addEventListener('click', run);
-  return group('작업 시트', h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, d.nc ? '프로그램 정보, 공구 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.' : '판 정보, 가공 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.'));
+  const parts: HTMLElement[] = [];
+  if (load) {
+    const tip = '프로그램을 끝까지 한 번 깎아 공구마다 걷어 낸 부피, 절입, 부피율과 보통보다 많이 깎는 곳을 공구 표 밑에 싣습니다. 소재와 공구 값은 깎기 탭의 것을 씁니다.';
+    const cb = h('input', { type: 'checkbox', title: tip });
+    cb.checked = withCut;
+    cb.addEventListener('change', () => (withCut = cb.checked));
+    const stop = h('button', { class: 'btn small', type: 'button' }, '그만두기');
+    stop.addEventListener('click', () => cutting?.stop.abort());
+    const done = h('span', { 'aria-hidden': 'true' });
+    const state = h('p', { class: 'hint', role: 'status' });
+    paintCut = () => {
+      const on = cutting?.d === d;
+      // 재는 동안에도 누른 버튼에 초점이 남게 막지 않고 흐리게만
+      b.setAttribute('aria-disabled', String(on));
+      if (!on && document.activeElement === stop) b.focus({ preventScroll: true });
+      stop.hidden = state.hidden = !on;
+      done.textContent = on ? ` ${cutting!.percent}%` : '';
+      if (on !== !!state.childNodes.length) state.replaceChildren(...(on ? [h('span', {}, '깎는 양을 재는 중입니다.'), done] : []));
+    };
+    paintCut();
+    parts.push(h('label', { class: 'group-item opt', title: tip }, cb, h('span', { class: 'name' }, '깎는 양도 싣기')), h('p', { class: 'hint coarse-only' }, tip), h('div', { class: 'share-actions' }, b, stop), state);
+  } else parts.push(h('div', { class: 'share-actions' }, b));
+  return group('작업 시트', ...parts, h('p', { class: 'hint' }, d.nc ? '프로그램 정보, 공구 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.' : '판 정보, 가공 표, 경고, 지금 보는 3D 그림을 종이에 인쇄합니다. 파일에 없는 값은 빈칸으로 둡니다.'));
 }
 
 function renderInfo(p: InfoPanel, d: NcDoc): void {
@@ -719,6 +757,20 @@ function rereadNote(note: HTMLElement, ...ctls: Element[]): void {
   }
 }
 
+/** 607차: 예상 시간에 가속과 감속을 넣었는지, 넣었으면 무엇으로 셈했고 얼마나 늘었는지 */
+function paceRows(nc: NcPayload): HTMLElement[] {
+  const { pace } = nc;
+  if (!pace)
+    return [row('가속과 감속', '셈에 넣지 않음'), h('p', { class: 'hint' }, '예상 시간은 적힌 속도로만 셈한 것이라, 잘게 나뉜 곡면이나 모서리가 많은 길에서는 실제보다 짧습니다. 아래 「기계·읽기 설정」에 축 가속도와 모서리를 둥글리는 폭을 넣으면 가속과 감속까지 셈합니다.')];
+  return [
+    // 값은 줄보다 길어 줄 바꿈이 되는 풀이 줄에
+    row('가속과 감속', '셈에 넣음'),
+    h('p', { class: 'hint' }, docLate().paceText(nc)),
+    row('가속과 감속으로 늘어난 시간', nonZeroDuration(pace.added)),
+    ...(pace.left ? [h('p', { class: 'hint' }, `회전축과 함께 돌거나 어느 면인지 모르는 이동 ${fmtInt(pace.left)}개에는 가속을 넣지 않았습니다.`)] : []),
+  ];
+}
+
 /** 정보 탭의 공구 경로 부분(d.nc가 있을 때) */
 export function ncInfo(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc!;
@@ -818,6 +870,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('이송 길이', `${sumText(st.feedLength, u)} ${u}`),
       row('급속 길이', `${sumText(st.rapidLength, u)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
+      ...paceRows(nc),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
       // 384차: 시간 셈에 쓰는 값 그대로 길이 자리(mm 3·인치 4)까지 — 전에는 정수 글이라 설정 12000.5 mm/분이 「12,001」, 인치 프로그램의 393.7007874가 「394」
       row('급속 속도(계산용)', `${fmtNum(st.rapidFeed)} ${u}/분`),
@@ -862,6 +915,8 @@ export const NUM_ANY = '-12.5처럼 수를 넣으십시오.';
 type NumRange = readonly [min: number, max: number, msg: string];
 const NUM_RAPID = '1~1,000,000 사이의 수를 넣으십시오.';
 const NUM_CHANGE = '0~3,600 사이의 수를 넣으십시오.';
+/** 607차: 귀를 둥글리는 폭 */
+const NUM_ROUND = '0~10 사이의 수를 넣으십시오.';
 /**
  * 503차: 같은 꼴로 좌표 칸(G54 원점·G28 기준점·허용 범위 — 기계 좌표 mm) ±100,000(100 m — 가장 큰 공작 기계 축 이동 수십 m보다 넉넉)과
  * 선반 노즈 R 0~100 mm(인서트 노즈 반지름 수 mm보다 넉넉 — 0 이하는 받는 꼴 글 그대로). 전에는 Number.MAX_VALUE 같은 값도 받았다
@@ -1026,7 +1081,8 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   };
   const one = (label: string, hint: string, v: number | null, onSet: (n: number | null) => void, placeholder: string, ok: (n: number) => boolean, msg: string, range?: NumRange): HTMLElement =>
     h('label', { class: 'prop-row edit', title: hint }, h('span', { class: 'k' }, label), numIn(v, label, onSet, placeholder, false, ok, msg, range));
-  const tri = (label: string, hint: string, key: 'offsetMm' | 'referenceMm' | 'limitMin' | 'limitMax'): HTMLElement =>
+  // range가 없으면 좌표(음수도)
+  const tri = (label: string, hint: string, key: 'offsetMm' | 'referenceMm' | 'limitMin' | 'limitMax' | 'accelMm', range?: NumRange): HTMLElement =>
     h(
       'div',
       { class: 'prop-row edit', title: hint },
@@ -1045,10 +1101,10 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
                 return { [key]: v };
               }),
             'XYZ'[a]!,
-            true,
-            undefined,
-            NUM_ANY,
-            COORD_RANGE,
+            !range,
+            range && ((n) => n > 0),
+            range ? NUM_POS : NUM_ANY,
+            range ?? COORD_RANGE,
           ),
         ),
       ),
@@ -1075,12 +1131,26 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   // 579차: 회전축 낱말이 있는 밀링 프로그램에만(그 밖의 프로그램 화면은 그대로)
   const five = rotary && !lathe ? axes5Rows(s.axes5, (axes5) => set({ axes5 })) : { rows: [], ctls: [] };
   for (const c of five.ctls) rereads.push(c);
+  const accel = tri('축 가속도(mm/s²)', '기계의 축마다 낼 수 있는 가속도. 모서리를 둥글리는 폭과 함께 넣으면 예상 시간에 가속과 감속을 넣습니다. Y와 Z를 비우면 X와 같습니다. 기계의 설정 값을 넣으십시오(GRBL이면 $120 ~ $122).', 'accelMm', [1, 1e6, NUM_RAPID]);
+  const round = one('모서리를 둥글리는 폭(mm)', '꺾인 자리를 멈추지 않고 지날 때 길에서 벗어나도 되는 거리입니다(GRBL이면 $11). 0이면 꺾인 자리마다 멈춥니다.', s.cornerMm, (n) => set({ cornerMm: n }), '', (n) => n >= 0, NUM_NONNEG, [0, 10, NUM_ROUND]);
+  // 하나만 넣었으면 시간이 그대로인 까닭을 말한다(모자란 값을 짐작해 셈하지 않는다)
+  const partly = h('p', { class: 'hint' });
+  const need = (): void => {
+    const [x, , , w] = [accel, round].flatMap((el) => [...el.querySelectorAll('input')].map((i) => i.value !== ''));
+    partly.hidden = x === w;
+    partly.textContent = x === w ? '' : x ? '모서리를 둥글리는 폭도 넣어야 예상 시간에 가속과 감속을 넣습니다.' : 'X의 가속도도 넣어야 예상 시간에 가속과 감속을 넣습니다.';
+  };
+  for (const el of [accel, round]) el.addEventListener('change', need);
+  need();
   const note = h('p', { class: 'hint' }, '바꾸면 파일을 다시 읽습니다. 이 브라우저에 기억합니다.');
   const g = withTips(
     group(
       '기계·읽기 설정',
       one('급속 속도(mm/분)', '시간 계산에 쓰는 급속 속도. 비우면 10000 mm/분(inch 프로그램은 400 inch/분). 비스듬한 급속은 움직인 거리를 이 속도로 나눕니다(축마다 따로 가는 기계면 도그레그 급속을 켬).', s.rapidFeedMm, (n) => set({ rapidFeedMm: n && n > 0 ? n : null }), '10000', (n) => n > 0, NUM_POS, [1, 1e6, NUM_RAPID]),
       one('공구 교환 시간(초)', '공구를 한 번 바꿀 때마다 예상 시간에 더합니다.', s.toolChangeSec, (n) => set({ toolChangeSec: n && n > 0 ? n : null }), '0', (n) => n >= 0, NUM_NONNEG, [0, 3600, NUM_CHANGE]),
+      accel,
+      round,
+      partly,
       check('블록 건너뛰기(/) 켬', '"/"로 시작하는 블록을 실행하지 않습니다(기계의 블록 건너뛰기 스위치를 켠 것과 같음).', 'blockDelete'),
       check('H·D 번호 확인', '공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고합니다.', 'checkToolNumbers'),
       check('도그레그 급속', '여러 축 급속을 축마다 같은 속도로 함께 가다 짧은 축부터 멈추는 꺾인 길로 그리고, 가장 긴 축 이동으로 시간을 셉니다.', 'dogleg'),
@@ -1098,7 +1168,7 @@ function settingsGroup(host: PanelHost, also: Iterable<Element> = [], lathe = fa
   // 305차: 다시 읽는 상자·고르기의 설명에 예고 줄(숫자 칸은 쳐 넣고 Enter·떠남에 걸고, 설명 칸은 229차 오류 글이 쓴다 — 둠)
   rereadNote(note, ...rereads);
   if (diaNote) {
-    const xs = [...g.querySelectorAll('.xyz-input > :first-child')];
+    const xs = [...g.querySelectorAll('.xyz-input > :first-child')].filter((el) => !accel.contains(el));
     rereadNote(diaNote, ...xs);
     for (const el of xs) baseDesc.set(el, el.getAttribute('aria-describedby')!);
   }

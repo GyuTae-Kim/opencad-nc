@@ -114,6 +114,10 @@
     font-size: 8pt;
     color: #333;
   }
+  /* 607차: 잇달아 적는 풀이(깎는 양을 잰 조건) */
+  .sheet .sheet-note + .sheet-note {
+    margin-top: 1mm;
+  }
   /* 588차: 여러 짝 — 첫 쪽은 짝 목록, 그 뒤는 짝마다 차이표와 작업 시트를 새 쪽에(set-sheet.ts). 차이표의 칸은 견주기 탭의 것 그대로라 종이 모양만 입힌다 */
   .sheet-set > * + * {
     break-before: page;
