@@ -115,6 +115,8 @@ export interface NcDoc {
   compare?: DocCompare;
   /** 635차: 작업 시트에 싣기로 한, 빈 이동을 줄인 표(tour-ui.ts) */
   tour?: () => HTMLElement[];
+  /** 636차: 작업 시트에 싣기로 한, 첫 제품의 측정표(gauge-ui.ts) */
+  gauge?: () => HTMLElement[];
   /** 615차: 줄을 고치는 중 */
   edit?: DocEdit;
   /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */

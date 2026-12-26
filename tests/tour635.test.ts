@@ -88,6 +88,48 @@ describe('물러나는 높이', () => {
   });
 });
 
+/** 636차: 사이클의 값 하나가 모든 구멍의 것이라, 그 줄을 고치고 마지막 구멍도 낮게 끝난다 */
+describe('사이클의 줄에서 낮추는 높이', () => {
+  const low = (text: string, kind: Kind, ask: Partial<TourAsk> = {}): string[] | string => tour(text, kind, { low: true, order: false, ...ask });
+  /** 낮추지 않은 까닭 */
+  const why = (text: string, kind: Kind): (string | null)[] => (run(readTour(read(text, kind), () => 5)) as TourPlan).defs.map((d) => d.why);
+  const SIE = '%_N_A_MPF\nG71 G90 G54\nT1 D1 M6\nS1000 M3 F100\nG0 X0 Y0 Z50\n';
+  const SUB = 'M30\n%_N_L10_SPF\nX10 Y0\nX20\nM17\n';
+
+  it('Sinumerik의 RTP는 기준면 + 안전 거리로. 부프로그램의 자리와 HOLES1에서도, 자리마다 부르면 다음 구멍까지만', () => {
+    expect(low(`${SIE}MCALL CYCLE83(80, -3.25, 1.5,-20,,-8,,2,0,0,1,1)\nL10\nHOLES1(0,40,0,10,20,3)\nMCALL\nSUPA G0 Z0 D0\n${SUB}`, 'siemens')).toEqual(['6: MCALL CYCLE83(-1.75, -3.25, 1.5,-20,,-8,,2,0,0,1,1)']);
+    expect(low(`${SIE}X10 Y0\nCYCLE81(50,0,2,-10)\nX20\nCYCLE81(50,0,2,-10)\nX200\nZ100\nM30\n`, 'siemens')).toEqual(['7: CYCLE81(2,0,2,-10)']);
+  });
+
+  it('Heidenhain의 Q204는 Q200으로. G-code의 부프로그램은 사이클 줄의 G98을 바꾸고 뒤의 사이클에 G98을 되돌려 적는다', () => {
+    const cyc = '3 CYCL DEF 200 DRILLING ~\n    Q200=2 ;Q204=9 ~\n    Q201=-10 ;B ~\n    Q206=150 ;C ~\n    Q202=20 ;D ~\n    Q210=0 ;E ~\n    Q203=+0 ;F ~\n    Q204=50 ;G ~\n    Q211=0 ;H\n';
+    expect(low(`0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S1000 F200\n2 L Z+100 R0 FMAX M3\n${cyc}4 CALL LBL 1\n5 L Z+100 R0 FMAX M30\n6 LBL 1\n7 L X+10 Y+0 R0 FMAX M99\n8 L X+20 FMAX M99\n9 LBL 0\n10 END PGM A MM\n`, 'heidenhain')).toEqual(['11: Q204=2 ;G ~'].map((x) => x.replace('Q', '    Q')));
+    expect(low(`${HEAD}G81 Z-10. R2. F100. K0\nM98 P2\nG80\nG0 Z100.\nG82 X10. Y0. Z-10. R2. P100 F100.\nG80\nG0 Z100.\nM30\nO2\nX10. Y0.\nX20.\nM99\n%\n`, 'fanuc')).toEqual(['8: G99 G81 Z-10. R2. F100. K0', '12: G98 G82 X10. Y0. Z-10. R2. P100 F100.']);
+  });
+
+  it('뒤에서 높이를 먼저 올리지 않거나, 변수로 적었거나, 닿은 짝이 있으면 그대로 둔다', () => {
+    const tail = (cyc: string, end: string): string => `${SIE}MCALL ${cyc}\nX10 Y0\nX20\nX30\nMCALL\n${end}M30\n`;
+    expect([why(tail('CYCLE81(50,0,2,-10)', 'X200 Y0\nZ100\n'), 'siemens'), why(tail('CYCLE81(50,0,2,-10)', 'G0 X200 Z100\n'), 'siemens'), why(tail('CYCLE81(R1,0,2,-10)', 'G0 Z100\n').replace('G71', 'R1=50\nG71'), 'siemens'), why(tail('CYCLE81(50,0,2,-10)', 'G0 Z100\n'), 'siemens')]).toEqual([['tail'], ['tail'], ['value'], [null]]);
+    expect(low(tail('CYCLE81(50,0,2,-10)', 'G0 Z100\n'), 'siemens', { blocked: new Map([[pairKey(1, 2), 'high']]) })).toBe('더 짧아지는 차례가 없습니다.');
+  });
+
+  it('차례도 함께 바꾸고, 낮춘 글을 망가뜨리면 잡는다. 한 줄이 여럿을 뚫는 줄은 풀면 얼마나 짧은지만 센다', () => {
+    const text = `${SIE}MCALL CYCLE81(50,0,2,-10)\nX10 Y0\nX30\nX20\nMCALL\nG0 Z100\nX200 Y0\nM30\n`;
+    expect(low(text, 'siemens', { order: true })).toEqual(['6: MCALL CYCLE81(2,0,2,-10)', '8: X20', '9: X30']);
+    const was = read(text, 'siemens');
+    const r = run(makeTour(was, new TextEncoder().encode(text), run(readTour(was, () => 5)) as TourPlan, { order: true, low: true, ends: false, off: new Set(), known: true, blocked: new Map() }));
+    if (!r.ok) throw new Error(r.whys[0]!.text);
+    const out = new TextDecoder().decode(r.made.bytes);
+    const what = (from: string, to: string): string => {
+      const same = run(sameHoles(was, read(out.replace(from, to), 'siemens'), r.made));
+      return 'text' in same ? same.what : '';
+    };
+    expect([what('M30', 'M30'), what('(2,0,2', '(4,0,2'), what('X30', 'X31'), what('-10)', '-11)'), what('MCALL\n', '\n')]).toEqual(['', '뚫는 길', '구멍의 자리와 깊이', '구멍의 자리와 깊이', '구멍의 수']);
+    const grid = `${SIE}MCALL CYCLE81(50,0,2,-10)\nCYCLE801(0,0,0,10,30,3,2,0)\nMCALL\nG0 Z100\nM30\n`;
+    expect((run(readTour(read(grid, 'siemens'), () => 5)) as TourPlan).many.map((x) => [x.holes, Math.round(x.was), Math.round(x.best)])).toEqual([[6, 70, 70]]);
+  });
+});
+
 describe('다시 읽어 견주기와 짧은 차례', () => {
   it('망가뜨린 글을 잡는다', () => {
     const text = `${HEAD}G98 G81 X10. Y10. Z-10. R2. F100.\nX90.\nX20. Y15.\nX80.\n${TAIL}`;

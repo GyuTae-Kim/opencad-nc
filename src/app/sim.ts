@@ -16,6 +16,7 @@
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { docLate } from './core';
 import { timeDoc } from './comp-time';
+import type { MillParts } from './gauge-doc';
 import { COMP_TOAST, compGroup, compLost, compOf, compPrint, lineIn, wideNc, type Comp } from './comp-ui';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { calm, fileSpan, h, mixSpan, toast, toastGone, undoToast } from './dom';
@@ -58,7 +59,9 @@ import type { FixtureRow } from '../sim/fixture';
 import { millCuts, type PowerCuts, type PowerTool } from '../power';
 import { diaAt } from '../sim/cond';
 import { cutSpeeds, cutStages, lengthOf, pointOf, type LoadInput, type LoadSpot, type SimLoad } from '../sim/load';
-import { viaPoint, widenMoves, type CompVia } from '../sim/via';
+import { viaPoint, widenMoves, type CompAs, type CompVia } from '../sim/via';
+import type { TurnToolRow } from '../sim/turn-setup';
+import type { TurnLoop } from '../sim/turn-shape';
 import type { WholeResult } from '../sim/whole';
 import { applyAffine } from '../affine';
 import { rampColor } from '../mesh';
@@ -591,6 +594,17 @@ interface PowerStrip {
   cell: number;
 }
 const MILL_UP = [[0, 0, 1]];
+/** 상자를 그 틀에서 본 것(비스듬한 틀이면 담는 상자) */
+function boxIn(m: ArrayLike<number>, b: SimBox): SimBox {
+  const out: SimBox = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  const p = [0, 0, 0];
+  for (let k = 0; k < 8; k++) {
+    applyAffine(m as Float64Array, [k & 1 ? b.max[0] : b.min[0], k & 2 ? b.max[1] : b.min[1], k & 4 ? b.max[2] : b.min[2]], p);
+    for (const a of [0, 1, 2]) [out.min[a], out.max[a]] = [Math.min(out.min[a]!, p[a]!), Math.max(out.max[a]!, p[a]!)];
+  }
+  return out;
+}
+export const stripOf = ({ bites: b, tip, sides }: BiteFacts): PowerStrip => ({ count: b.count, at: (p) => [tip(b.move[p]!, b.from[p]!), tip(b.move[p]!, b.to[p]!)], air: (p) => b.state[p] === BITE_AIR, ups: sides ? (p) => [sides.up(b.move[p]!)] : () => MILL_UP, lift: sides ? 3 : 1, cell: b.cell });
 /** 635차: 프로그램을 끝까지 깎아 보아 닿은(닿을 수 있는 · 가까운) 줄과 걷어 낸 부피(tour-ui.ts) */
 export interface Meets {
   rows: { move: number; line: number; what: string }[];
@@ -1043,16 +1057,7 @@ export class SimView {
     const b = this.viewBox();
     const f = !this.merged && this.face?.face.frame;
     if (!b || !f) return b;
-    const out: SimBox = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-    const p = [0, 0, 0];
-    for (let k = 0; k < 8; k++) {
-      applyAffine(Float64Array.from(f), [k & 1 ? b.max[0] : b.min[0], k & 2 ? b.max[1] : b.min[1], k & 4 ? b.max[2] : b.min[2]], p);
-      for (let a = 0; a < 3; a++) {
-        out.min[a] = Math.min(out.min[a]!, p[a]!);
-        out.max[a] = Math.max(out.max[a]!, p[a]!);
-      }
-    }
-    return out;
+    return boxIn(Float64Array.from(f), b);
   }
 
   /** 판재 파일: 재료 확인, 공구 표, 소재 기본값(판 크기) */
@@ -1501,7 +1506,7 @@ export class SimView {
     if (write && d.job) return '여러 파일을 함께 연 작업의 이송은 고쳐 쓰지 않습니다. 부프로그램을 부르는 프로그램이면 한 파일로 펼쳐 저장한 뒤 그 파일을 여십시오.';
     if (this.block) return SIM_BLOCK_TEXT[this.block.code];
     const sides = this.faces?.rows ?? [];
-    if (sides.length > 1 || this.face?.face.frame || this.face?.face.turn || this.skip) return write ? '깎는 면이 하나이고 공구가 그 면에 수직인 프로그램만 됩니다.' : this.sideBites(d, say, signal);
+    if (sides.length > 1 || this.face?.face.frame || this.face?.face.turn || this.skip) return this.sideBites(d, say, signal, write);
     const box = this.viewBox();
     if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
     const { moves, grid, tools, defaultTool, via } = this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
@@ -1516,10 +1521,10 @@ export class SimView {
   }
 
   /**
-   * 635차: 여러 면에서 깎는 프로그램의 무는 양(동력만 — 이송은 고쳐 쓰지 않는다). 면마다 그 면의 소재로 재어 이동의 차례로 잇는다.
+   * 635차: 여러 면에서 깎는 프로그램의 무는 양(636차부터 이송 고치기도). 면마다 그 면의 소재로 재어 이동의 차례로 잇는다.
    * 합칠 수 있는 면끼리는 그때까지 다른 면이 걷어 낸 살을 빼고, 나머지는 살이 그대로 있는 것으로 본다(값이 실제보다 클 수 있다)
    */
-  private async sideBites(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<BiteFacts | string | null> {
+  private async sideBites(d: NcDoc, say: (percent: number) => void, signal: AbortSignal, write: boolean): Promise<BiteFacts | string | null> {
     const nc = d.nc!;
     const { rows, loose } = this.faces!;
     const parts: { row: FaceRow; bites: Bites; guessed: boolean; cell: number }[] = [];
@@ -1528,12 +1533,16 @@ export class SimView {
       const v = this.apart(d);
       v.want = faceKey(row.face);
       for (const [key, b] of this.stocks) v.stocks.set(key, b);
+      // 636차: 공작물의 소재를 정했으면 합칠 수 있는 면의 소재도 그 상자다. 어림으로 두면 정한 뒤에도 F를 올리지 못했다
+      const up = this.stocks.get('up') ?? (nc.stock ? this.plan?.stock : null);
+      const back = row.id ? faceBack(row.face) : null;
+      if (up && back && this.plan?.rows.includes(row) && !v.stocks.has(v.want)) v.stocks.set(v.want, boxIn(back, up));
       v.prepare(d);
       const box = v.viewBox();
       if (v.face!.id !== row.id || !box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
       const { moves, grid, tools, defaultTool, via, others } = v.request(d, box, gridFor(box, v.longCells(d, box)), { move: nc.moves.count, frac: 0 })!;
       const bites = await measureBite({ type: 'bite', gen: this.gen, moves, grid, tools, defaultTool, ...(via ? { via } : {}), ...(others ? { others } : {}) }, (n) => say(Math.floor((k * 100 + n) / rows.length)), signal);
-      if (!bites) return null;
+      if (!bites || (write && this.host.doc !== d)) return null;
       if (!others && rows.length > 1) alone++;
       parts.push({ row, bites, guessed: v.stockFrom(d) === '절삭 범위에서 추정', cell: bites.cell });
     }
@@ -1577,7 +1586,7 @@ export class SimView {
       guessed: f.guessed,
       tools,
       bites: f,
-      strip: { count: f.bites.count, at: (p) => [f.tip(f.bites.move[p]!, f.bites.from[p]!), f.tip(f.bites.move[p]!, f.bites.to[p]!)], air: (p) => f.bites.state[p] === BITE_AIR, ups: f.sides ? (p) => [f.sides!.up(f.bites.move[p]!)] : () => MILL_UP, lift: f.sides ? 3 : 1, cell: f.bites.cell },
+      strip: stripOf(f),
       // 가는 드릴로 곧장 내려가는 것은 칸이 굵어도 바닥의 넓이로 잰다
       cuts: (thin, toolOf) => millCuts(f.bites, nc.moves, speed, nc.units === 'inch' ? 25.4 : 1, toolOf, { taps: nc.taps ?? [], thin, skip: (n, down) => (blind.has(n) ? 'size' : f.skip.has(n) && !(down && toolOf(n).dia >= 3 * f.bites.cell) ? 'thin' : null) }),
     };
@@ -1633,6 +1642,29 @@ export class SimView {
       partial: !this.merged && (this.faces?.rows.length ?? 0) > 1,
     };
   }
+  /** 636차: 첫 제품의 치수를 찾을 것(gauge-ui.ts): 선반이면 끝까지 깎은 옆 모습, 밀링이면 깎는 길 · 공구 · 소재. 깎을 수 없으면 까닭, 그만두면 null */
+  async gauge(d: NcDoc, signal: AbortSignal): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
+    if (signal.aborted || !d.nc) return null;
+    this.prepare(d);
+    if (this.turning) {
+      const got = await this.turn.profile(d, signal);
+      return got && typeof got !== 'string' ? { turn: { ...got, rows: this.turn.rows } } : got;
+    }
+    if (this.block) return SIM_BLOCK_TEXT[this.block.code];
+    const up = this.faces?.rows.find((r) => r.id === 0);
+    if (this.faces && !up) return '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.';
+    const box = this.faces ? this.seatBox('up') : this.viewBox();
+    if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+    const plan = this.comp?.plan ?? null;
+    return { mill: { nc: d.nc, wide: this.wide ?? d.nc, via: this.comp?.via ?? null, plan, rows: this.rows, stock: { min: box.min, max: box.max, sure: this.stocks.has('up') || !!d.nc.stock } }, lost: compLost(this.comp) };
+  }
+  /** 반경 보정을 켠 줄에 적힌 길을 고른다 */
+  setComp(d: NcDoc, as: CompAs | undefined): void {
+    if (as) d.compAs = as;
+    else delete d.compAs;
+    this.compChanged();
+  }
+
   /** 635차: 깎기 탭의 공구 표에서 아는 지름(모르면 0) */
   sizes(d: NcDoc): (tool: number) => number {
     this.prepare(d);
@@ -2438,11 +2470,7 @@ export class SimView {
         compGroup(
           d,
           this.comp,
-          (as) => {
-            if (as) d.compAs = as;
-            else delete d.compAs;
-            this.compChanged();
-          },
+          (as) => this.setComp(d, as),
           (line) => this.lineButton(d, line),
         ),
       );
@@ -2480,7 +2508,7 @@ export class SimView {
         if (this.on) this.start();
         redrawTab(this.host, this);
       });
-      if (this.on && !err && this.turn.facts) body.append(this.powerGroup(d), this.touchGroup(d));
+      if (this.on && !err && this.turn.facts) body.append(this.powerGroup(d), this.gaugeGroup(d), this.touchGroup(d));
       const color = h('select', { class: 'select', 'aria-label': '색' }, h('option', { value: 'depth' }, '깊이로'), h('option', { value: 'stock' }, '소재 색'));
       color.value = this.prefs.color;
       color.addEventListener('change', () => this.setOptions({ color: color.value as SimColorMode }));
@@ -2518,7 +2546,7 @@ export class SimView {
     this.playHead = null;
     if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
     if (this.on && !err && d.nc && this.load) body.append(...renderCond(this.condHost(d, this.load), this.condKit()));
-    if (this.on && !err && d.nc && this.load) body.append(...((this.faces?.rows.length ?? 0) < 2 ? [this.feedGroup(d)] : []), this.powerGroup(d), ...(d.nc.holes?.count ? [this.tourGroup(d)] : []));
+    if (this.on && !err && d.nc && this.load) body.append(this.feedGroup(d), this.powerGroup(d), ...(d.nc.holes?.count ? [this.tourGroup(d)] : []), this.gaugeGroup(d));
     const air = this.on && !err && d.nc && this.load ? renderLoadAir(this.loadHost(d, this.load)) : null;
     if (air) body.append(group(AIR, ...air));
 
@@ -2761,6 +2789,13 @@ export class SimView {
     const go = h('button', { class: 'btn small', type: 'button' }, docLate().TOUR);
     go.addEventListener('click', () => docLate().openTour(this, this.host, d));
     return group('빈 이동 줄이기', h('p', { class: 'hint' }, '구멍을 도는 차례와 구멍 사이에서 물러나는 높이를 고쳐 급속을 줄인 새 파일을 짓습니다. 구멍의 자리와 깊이는 그대로입니다.'), h('p', {}, go));
+  }
+
+  /** 636차: 첫 제품을 재고 고칠 보정을 셈하는 상자의 단추 */
+  private gaugeGroup(d: NcDoc): HTMLElement {
+    const go = h('button', { class: 'btn small', type: 'button' }, docLate().GAUGE);
+    go.addEventListener('click', () => docLate().openGauge(this, this.host, d));
+    return group('첫 제품 재고 보정 고치기', h('p', { class: 'hint' }, '첫 제품에서 잰 치수를 넣으면, 그 면을 마지막으로 깎은 공구의 어느 보정을 얼마나 고칠지 셈합니다.'), h('p', {}, go));
   }
 
   /** 634차: 깎는 힘과 동력의 상자를 여는 단추 */

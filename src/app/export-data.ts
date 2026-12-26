@@ -264,6 +264,8 @@ export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => save
 export const saveHoles = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-hole-steps.csv', (lang) => loadCsv(d, tables, lang));
 /** 634차: 깎는 힘과 동력(power-ui.ts powerTables) */
 export const savePower = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-power.csv', (lang) => loadCsv(d, tables, lang));
+/** 636차: 첫 제품의 측정표와 고칠 보정(gauge-ui.ts) */
+export const saveGauge = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-first-part.csv', (lang) => loadCsv(d, tables, lang));
 /** 635차: 빈 이동 줄이기(tour-ui.ts tourTables) */
 export const saveTour = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-tour.csv', (lang) => loadCsv(d, tables, lang));
 /** 620차: 다른 컨트롤러로 옮길 때 달라지는 줄(port-ui.ts) */

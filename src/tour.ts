@@ -14,7 +14,8 @@
  *
  * **마지막 구멍**: 뒤의 줄이 그 자리에 기대면(X만 적음 · G91 · 그 자리에서 깎음) 그대로 마지막에 둔다(after). 첫 구멍은 그 줄에 자리가 없으면(앞의 G0이 데려다 놓음) 처음에 둔다.
  *
- * **물러나는 높이**(G-code의 G98 · G99): 다음 구멍까지만 R점으로 간다. 사슬의 마지막 구멍은 처음 높이로 나온다. 다음 구멍의 R이 더 높으면 낮추지 않는다.
+ * **물러나는 높이**: 구멍마다 고를 수 있으면(G-code의 G98 · G99, Sinumerik의 자리마다 부르는 CYCLE8x) 다음 구멍까지만 R점으로 간다. 사슬의 마지막 구멍은 처음 높이로 나온다. 다음 구멍의 R이 더 높으면 낮추지 않는다.
+ * 사이클의 값 하나가 모든 구멍의 것이면(MCALL CYCLE8x · Q204 · 부프로그램의 자리 목록) 그 줄을 고친다(636차 — tour-low.ts).
  *
  * **글**: 구멍 줄의 X · Y(와 옮기는 값)만 바꾼다. 줄을 더하거나 빼지 않으므로 줄 번호를 가리키는 말도 그대로다. 절대로 적은 값은 처음 글자 그대로 옮긴다.
  *
@@ -29,9 +30,10 @@ import { STEP, Stop, readRow, writeNum } from './place';
 import type { Why } from './restart';
 import { STEP_BACK, STEP_CALL, STEP_CTRL, STEP_INC, STEP_LOOP, STEP_SET } from './steps';
 import { sourceLine } from './text';
+import { exitsOf, lowText, q204Of, rtpOf, type LowKeep, type TourDef } from './tour-low';
 import { SMALL, WALL, everyEnd, lengthOfOrder, shortOrder, type Spots } from './tour-path';
 import { DIFFERS, bareText, codesOf, framesOf, gap3, type UnfoldDoc } from './unfold';
-import { heiLine, sieLine } from './words';
+import { heiEnd, heiLine, sieLine } from './words';
 
 export interface TourDoc extends UnfoldDoc {
   holes?: NcHoles;
@@ -96,6 +98,9 @@ interface TourGroup {
   why: TourKeep | null;
   /** 첫 구멍은 옮길 수 없다 */
   pinned: boolean;
+  /** 636차: 물러나는 높이를 적은 줄(구멍마다 적으면 each) */
+  def: TourDef | null;
+  each: boolean;
 }
 interface Chain {
   groups: TourGroup[];
@@ -112,6 +117,11 @@ export interface TourPlan {
   groups: TourGroup[];
   /** 묶지 않은 구멍 줄: 까닭 → 줄의 수와 처음 줄 */
   kept: Map<TourKeep, { count: number; line: number }>;
+  /** 636차: 물러나는 높이를 적은 줄마다, 구멍마다 나온 높이 */
+  defs: TourDef[];
+  exits: ReturnType<typeof exitsOf>;
+  /** 한 줄이 여럿을 뚫는 줄마다: 구멍 사이로 간 길과, 자리를 풀어 적고 차례를 고르면 되는 가장 짧은 길 */
+  many: { line: number; tool: number; holes: number; was: number; best: number }[];
 }
 
 // ───────────────────────── 줄 읽기 ─────────────────────────
@@ -175,8 +185,26 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
     const s = d.steps!;
     if (s.fault) throw new Stop(s.fault);
     const kind = kindOf(d);
-    const plan: TourPlan = { chains: [], groups: [], kept: new Map() };
+    const plan: TourPlan = { chains: [], groups: [], kept: new Map(), defs: [], exits: [], many: [] };
     if (!holes?.count) return plan;
+    // ── 물러나는 높이를 적은 줄(636차) ──
+    const defs = new Map<number, TourDef>();
+    /** 자리마다 따로 부르는 CYCLE8x의 줄들 */
+    const eachLine = new Set<number>();
+    let def: TourDef | null = null;
+    const defAt = (l: number, make: () => { at?: number; from: number; end: number; text: string } | null): TourDef => {
+      let x = defs.get(l);
+      if (!x) {
+        const e = make();
+        defs.set(l, (x = { line: l, at: l, from: 0, end: 0, text: '', ...e, holes: [], loose: 0, tool: 0, cycle: 0, why: e ? null : 'value', then: -1 }));
+        plan.defs.push(x);
+      }
+      return x;
+    };
+    /** G-code: G98 · G99를 적었거나 사이클을 시작한 줄(돈 차례) */
+    const modes: { step: number; own: boolean; def: TourDef | null }[] = [];
+    /** 한 블록이 낸 구멍들 */
+    const packs: { line: number; from: number; n: number }[] = [];
     const keep = (k: TourKeep, line: number): void => {
       const had = plan.kept.get(k);
       if (had) had.count++;
@@ -231,13 +259,21 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
       const was = [lx, ly];
       track(r, gs, inc, t);
       if (kind === 'g') for (const g of gs) if (g === 98 || g === 99) ret = g;
+      const owner = defOf(r, gs, l, t);
       const busy = !!s.depth[k] || times[l]! > 1 || !!(s.flags[k]! & (STEP_CTRL | STEP_SET | STEP_CALL | STEP_LOOP | STEP_BACK));
       /** 되풀이(K · L)는 그 줄에서만 듣는다. 쪼기의 K(Haas의 I · J · K)는 되풀이가 아니다 */
       const again = kind === 'g' && r.items.some((w) => (w.c === 'L' && w.v !== 1) || (w.c === 'K' && w.v !== 1 && d.dialect !== 'haas' && Number.isInteger(w.v) && !r.items.some((q) => q.c === 'I' || q.c === 'J')));
       const why: TourKeep | null = busy ? 'sub' : r.skip ? 'skip' : spots.some((w) => w.v === null) ? 'value' : n && again ? 'many' : null;
       if (n !== 1 || why) {
         // ── 구멍을 하나 내는 줄이 아니다 ──
-        if (n) for (let q = 0; q < n; q++) keep(why ?? 'many', l);
+        if (n) {
+          for (let q = 0; q < n; q++) {
+            keep(why ?? 'many', l);
+            owner?.holes.push(h0 + q);
+          }
+          if (owner && (!why || why === 'sub' || why === 'many')) owner.loose += n;
+          if (n > 2 && !busy) packs.push({ line: l, from: h0, n });
+        }
         if (pend >= 0) close(pend);
         const alone = kind !== 'g' && !n && !why && !r.odd && spots.length > 0 && !inc && r.items.every((w) => w.c === 'X' || w.c === 'Y' || (kind === 'h' ? QUIET_H.has(w.c) : w.c === 'G' && w.v === 0)) && b > a && rapid(k);
         pend = alone ? k : -1;
@@ -275,6 +311,7 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
       const modal = m.modal[i0]!;
       const mine = `${m.tool[i0]} ${cycle} ${kind === 'g' ? ret : 0} ${m.wcs[i0]} ${modal & 0xff & ~MODAL_INC} ${f.step} ${inc} ${pair >= 0 ? r.items.map((w) => t.slice(w.at, w.end)).join(' ') : calls} ${axis.map((x) => x.toFixed(9))}`;
       const flat = (modal & 3) === 0;
+      owner?.holes.push(h0);
       let g = group as TourGroup | null;
       const alike = !!g && !fresh && only && mine === state && flat;
       if (g && alike && g.holes.length === 2 && g.extra.length && !extra.length) {
@@ -319,7 +356,7 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
         if (at < 0 || hole.x === null || hole.y === null) g.why ??= 'axis';
         continue;
       }
-      group = { id: plan.groups.length, holes: [hole], tool: m.tool[i0]!, cycle, inc, extra: [], ret: kind === 'g' ? ret : 0, why: !flat || hole.x === null || hole.y === null ? 'axis' : kind === 'g' && ((cycle === 87 && d.dialect !== 'haas') || (cycle === 77 && d.dialect === 'haas')) ? 'back' : null, pinned: at < 0 };
+      group = { id: plan.groups.length, holes: [hole], tool: m.tool[i0]!, cycle, inc, extra: [], ret: kind === 'g' ? ret : 0, def: owner, each: eachLine.has(l), why: !flat || hole.x === null || hole.y === null ? 'axis' : kind === 'g' && ((cycle === 87 && d.dialect !== 'haas') || (cycle === 77 && d.dialect === 'haas')) ? 'back' : null, pinned: at < 0 };
       hole.group = group.id;
       [state, sig, fresh] = [mine, '', false];
       plan.groups.push(group);
@@ -327,6 +364,7 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
       else plan.chains.push((chain = { groups: [group], from: [dot(p(m.points, start), u), dot(p(m.points, start), v)], px: was[0]!, py: was[1]!, free: false, exit: null }));
     }
     close(s.count);
+    yield* levels();
 
     // ── 차례가 뜻을 가지는 묶음 ──
     for (const g of plan.groups) {
@@ -336,7 +374,77 @@ export function* readTour(d: TourDoc, dia: (tool: number) => number): Generator<
       if (crowded(g.holes, dia(g.tool) || (d.units === 'inch' ? 0.08 : 2))) g.why = 'twice';
       else if (g.holes.some((h) => h.out - h.top <= near(d) && Math.abs(h.top - g.holes[0]!.top) > near(d))) g.why = 'level';
     }
+    yield* patterns();
     return plan;
+
+    /** 636차: 이 블록의 구멍이 물러나는 높이를 적은 줄 */
+    function defOf(r: Line, gs: readonly number[], l: number, t: string): TourDef | null {
+      if (kind === 'g') {
+        const own = gs.some((g) => g === 98 || g === 99);
+        const cycle = gs.some((g) => g === 73 || g === 74 || g === 76 || (g > 80 && g < 90));
+        if (gs.includes(80)) def = null;
+        if (cycle) def = defAt(l, () => ({ at: l, from: 0, end: 0, text: '' }));
+        if (own || cycle) modes.push({ step: modes.length, own, def: cycle ? def : null });
+        if (def && own && !cycle) def.why ??= 'own';
+        return def;
+      }
+      if (kind === 'h') {
+        if (r.items[0]?.c === ':CYCL' && r.items[1]?.c === ':DEF') {
+          const text = (q: number): string => sourceLine(source, q);
+          const e = q204Of(text, l, heiEnd(text, l, source.lineCount));
+          if (e !== undefined) def = defAt(l, () => e);
+        }
+        if (def && r.items[2]?.c === ':PAT') def.why ??= 'pat';
+        return def;
+      }
+      const call = r.items.some((w) => /^:CYCLE8/.test(w.c));
+      if (r.items.some((w) => w.c === ':MCALL')) return (def = call ? defAt(l, () => rtpOf(t)) : null);
+      if (!call) return def;
+      eachLine.add(l);
+      return defAt(l, () => rtpOf(t));
+    }
+    /** 뚫고 나온 높이와 그 뒤의 길을 보고, 낮출 수 없는 줄을 가린다 */
+    function* levels(): Generator<void> {
+      plan.exits = exitsOf(m, holes!, near(d), (i) => end(stepAt(i)));
+      yield;
+      for (const x of plan.defs) {
+        if (!x.holes.length) continue;
+        [x.tool, x.cycle] = [m.tool[holes!.move[x.holes[0]!]!]!, holes!.cycle[x.holes[0]!]!];
+        const l = x.holes.map((q) => plan.exits[q]!);
+        if (l.some((e) => Math.abs(e.top - l[0]!.top) > near(d))) x.why ??= 'level';
+        if (l.some((e) => e.go === 'bad' && e.out - e.top > near(d))) x.why ??= 'tail';
+        if (kind !== 'g') continue;
+        // 뒤에서 G98을 물려받는 첫 줄
+        const after = modes.slice(modes.findLastIndex((q) => q.def === x) + 1).find((q) => q.own || q.def);
+        if (!after || after.own) continue;
+        if (times[after.def!.line] !== 1) x.why ??= 'own';
+        else x.then = after.def!.line;
+      }
+    }
+    /** 이동 i를 낸 블록 */
+    function stepAt(i: number): number {
+      let [lo, hi] = [0, s.count - 1];
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (s.move[mid]! <= i) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    }
+    /** 볼트 구멍 · 점 패턴처럼 한 줄이 여럿을 뚫는 줄: 풀어 적으면 얼마나 짧아지나 */
+    function* patterns(): Generator<void> {
+      const at = (i: number): number[] => [holes!.bottom[i * 3]!, holes!.bottom[i * 3 + 1]!, holes!.bottom[i * 3 + 2]!];
+      for (const { line, from, n } of packs) {
+        yield;
+        const all = Array.from({ length: n }, (_, k) => at(from + k));
+        const flat = (a: readonly number[], b: readonly number[]): number => gap3((q) => a[q]! - b[q]!);
+        const before = from && m.tool[holes!.move[from - 1]!] === m.tool[holes!.move[from]!] ? at(from - 1) : null;
+        const spots: Spots = { n, cost: (a, b) => flat(all[a]!, all[b]!), from: (a) => (before ? flat(before, all[a]!) : 0), to: () => 0 };
+        const first = all.map((_, k) => k);
+        const best = yield* shortOrder(spots, first);
+        plan.many.push({ line, tool: m.tool[holes!.move[from]!]!, holes: n, was: lengthOfOrder(spots, first), best: Math.min(lengthOfOrder(spots, first), lengthOfOrder(spots, best)) });
+      }
+    }
 
     /** 절대로 적은 X · Y의 글을 이어 받는다 */
     function track(r: Line, gs: readonly number[], inc: boolean, t: string): void {
@@ -463,7 +571,7 @@ interface TourSpot {
   /** 거기 오는 구멍과 그 구멍의 처음 블록 */
   hole: number;
   from: number;
-  /** 다음 구멍까지 R점 높이로 간다(처음에는 아니었다) */
+  /** 다음 구멍까지 R점 높이로 간다(처음에는 아니었다). 636차: 높이를 적은 줄을 고쳤으면 마지막 구멍도 */
   low: boolean;
   /** 앞에 뚫는 구멍(사슬의 처음이면 -1) */
   before: number;
@@ -477,6 +585,11 @@ export interface TourMade {
   lines: number[];
   /** 묶음마다: 차례를 바꾸지 않은 까닭(바꿨으면 null), 구멍 사이로 간 길의 처음과 뒤, 높이를 낮춘 짝의 수 */
   groups: { id: number; why: TourKeep | null; was: number; now: number; low: number }[];
+  /** 636차: 새 차례에서 그 구멍의 자리에 온 구멍(바뀌지 않았으면 없다) */
+  came: Map<number, number>;
+  /** 물러나는 높이를 낮춘 구멍(처음 번호)과, 줄마다 낮춘 짝의 수(낮추지 않았으면 까닭) */
+  flat: Set<number>;
+  defs: { def: TourDef; low: number; why: LowKeep | null }[];
 }
 
 const dist = (a: Pick<Hole, 'u' | 'v'>, b: Pick<Hole, 'u' | 'v'>): number => Math.hypot(a.u - b.u, a.v - b.v);
@@ -494,6 +607,9 @@ export function* makeTour(d: TourDoc, bytes: Uint8Array, plan: TourPlan, ask: To
   const walls = new Set<number>();
   if (ask.blocked.size) for (const g of plan.groups) for (const h of g.holes) for (const [key, v] of ask.blocked) if (v === 'never' && key.split(' ').includes(String(h.hole))) walls.add(g.id);
   const spaced = spacing(plan, (l) => sourceLine(source, l), s, kind);
+  const flat: TourMade['flat'] = new Set();
+  const defs: TourMade['defs'] = [];
+  const slotHole = new Map<number, number>();
   for (const c of plan.chains) {
     yield;
     const reason = (g: TourGroup): TourKeep | null => (ask.off.has(g.id) ? 'off' : !ask.order ? 'off' : (g.why ?? (g.holes.length < 2 ? 'short' : !ask.known && g.holes.some((h) => h.out - h.top <= least) ? 'low' : null)));
@@ -536,8 +652,9 @@ export function* makeTour(d: TourDoc, bytes: Uint8Array, plan: TourPlan, ask: To
         const [next, back] = [line[n + 1], line[n - 1]];
         row.was += n ? dist(slots[n - 1]!, slot) : dist(start, slot);
         row.now += n ? dist(back!, h) : dist(start, h);
-        const low = ask.low && ask.known && g.ret === 98 && !ask.off.has(g.id) && g.why !== 'back' && !!next && h.out - h.top > least && next.top <= h.top + least && !ask.blocked.has(pairKey(h.hole, next.hole));
+        const low = ask.low && ask.known && (g.ret === 98 ? !g.def?.loose : g.each) && !ask.off.has(g.id) && g.why !== 'back' && !!next && h.out - h.top > least && next.top <= h.top + least && !ask.blocked.has(pairKey(h.hole, next.hole));
         if (low) row.low++;
+        slotHole.set(slot.hole, h.hole);
         spots.set(slot.step, { step: slot.step, at: slot.at < 0 ? slot.step : slot.at, hole: h.hole, from: h.step, low, before: back ? back.hole : -1, group: g.id });
         // ── 자리 ──
         // 그 줄의 구멍도 앞의 구멍도 처음과 같으면 손대지 않는다
@@ -563,6 +680,15 @@ export function* makeTour(d: TourDoc, bytes: Uint8Array, plan: TourPlan, ask: To
             texts.set(l, `${src.slice(0, at)}G${want}${spaced}${src.slice(at)}`);
           }
           state = want;
+        } else if (low) {
+          // 자리마다 부르는 CYCLE8x: 그 줄의 RTP만
+          const l = s.line[slot.step]!;
+          const src = texts.get(l) ?? sourceLine(source, l);
+          const e = rtpOf(src);
+          if (!e) {
+            row.low--;
+            spots.get(slot.step)!.low = false;
+          } else texts.set(l, `${src.slice(0, e.from)}${e.text}${src.slice(e.end)}`);
         }
       }
       begin += g.holes.length;
@@ -575,6 +701,7 @@ export function* makeTour(d: TourDoc, bytes: Uint8Array, plan: TourPlan, ask: To
       tail.now += dist(line[line.length - 1]!, exit);
     }
   }
+  if (ask.low && ask.known) levels();
   const lines: number[] = [];
   const pieces: Piece[] = [];
   for (let l = 0; l < source.lineCount; l++) {
@@ -587,8 +714,53 @@ export function* makeTour(d: TourDoc, bytes: Uint8Array, plan: TourPlan, ask: To
     } else if (last && 'n' in last && last.at + last.n === l) last.n++;
     else pieces.push({ at: l, n: 1 });
   }
-  if (!changes || !lines.length) return { ok: false, whys: [{ text: NO_GAIN, line: -1 }] };
-  return { ok: true, made: { bytes: editedBytes(editBase(bytes), pieces).bytes, spots, lines, groups } };
+  if (!changes || !lines.length) return { ok: false, whys: [{ text: NO_GAIN, line: -1 }, ...defs.flatMap((x) => (x.why ? [{ text: lowText(x.why), line: x.def.line }] : []))] };
+  return { ok: true, made: { bytes: editedBytes(editBase(bytes), pieces).bytes, spots, lines, groups, came: slotHole, flat, defs } };
+
+  /** 636차: 사이클의 값 하나가 모든 구멍의 것인 줄. 구멍마다 고를 수 있는 묶음은 위에서 이미 낮췄다 */
+  function levels(): void {
+    const now = (h: number): number => slotHole.get(h) ?? h;
+    /** 닿은 짝 */
+    const barred = (h: number): boolean => ask.blocked.has(pairKey(now(h), now(h + 1)));
+    const own = new Map(plan.groups.flatMap((g) => g.holes.map((h) => [h.hole, g] as const)));
+    for (const def of plan.defs) {
+      const mine = def.holes;
+      if (!mine.length || own.get(mine[0]!)?.each || (kind === 'g' && !def.loose)) continue;
+      const pairs = mine.filter((h) => plan.exits[h]!.go === 'next' && plan.exits[h]!.out - plan.exits[h]!.top > least);
+      if (!pairs.length) continue;
+      const off = mine.some((h) => own.has(h) && ask.off.has(own.get(h)!.id));
+      const why = def.why ?? (pairs.some(barred) ? 'hit' : null);
+      defs.push({ def, low: why || off ? 0 : pairs.length, why });
+      if (why || off) continue;
+      changes += pairs.length;
+      const src = texts.get(def.at) ?? sourceLine(source, def.at);
+      if (kind !== 'g') {
+        const e = kind === 's' ? rtpOf(src)! : def;
+        texts.set(def.at, `${src.slice(0, e.from)}${e.text}${src.slice(e.end)}`);
+      } else {
+        retract(def.line, 99);
+        if (def.then >= 0) retract(def.then, 98);
+      }
+      for (const h of mine) {
+        flat.add(now(h));
+        const g = own.get(h);
+        if (g && pairs.includes(h)) groups.find((x) => x.id === g.id)!.low++;
+      }
+      for (const x of spots.values()) if (flat.has(x.hole)) x.low = true;
+    }
+  }
+  /** G98 · G99를 적거나 바꾼다. 이미 적힌 G98 앞에서는 그대로 둔다 */
+  function retract(l: number, want: 98 | 99): void {
+    const src = texts.get(l) ?? sourceLine(source, l);
+    const { words } = readRow(src);
+    const own = words.findLast((w) => w.c === 'G' && (w.v === 98 || w.v === 99));
+    if (own && want === 98) return;
+    if (own) texts.set(l, `${src.slice(0, own.from)}${want}${src.slice(own.end)}`);
+    else {
+      const at = words.find((w) => w.c !== 'N')!.at;
+      texts.set(l, `${src.slice(0, at)}G${want}${spaced}${src.slice(at)}`);
+    }
+  }
 
   /** 증분 하나: 묶음에 소수점이 있으면 소수점을 붙인다 */
   function step(g: TourGroup, v: number): string {
@@ -733,7 +905,7 @@ function* arrange(sets: readonly { g: TourGroup; first: boolean; last: boolean; 
 // ───────────────────────── 다시 읽어 견주기 ─────────────────────────
 
 type TourSame = { holes: number; moves: number } | (Why & { what: string; more?: string });
-export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 'spots'>): Generator<void, TourSame> {
+export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 'spots' | 'flat' | 'defs'>): Generator<void, TourSame> {
   const [m, w] = [first.moves, now.moves];
   const [s, z] = [first.steps!, now.steps!];
   const bad = (what: string, k: number, text = DIFFERS): Why & { what: string } => ({ text, what, line: s.count ? s.line[Math.min(s.count - 1, k)]! : -1 });
@@ -763,10 +935,13 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
   // 구멍 줄 말고는 글자까지 같다
   const mine = new Set<number>();
   for (const x of made.spots.values()) mine.add(s.line[x.at]!).add(s.line[x.step]!);
+  for (const { def, low } of made.defs) if (low) for (const l of [def.at, def.then]) mine.add(l);
   for (let l = 0; l < first.source.lineCount; l++) {
     if (l % STEP === STEP - 1) yield;
     if (!mine.has(l) && sourceLine(first.source, l) !== sourceLine(now.source, l)) return { text: DIFFERS, what: '글', line: l };
   }
+  /** 636차: 낮게 끝난 구멍에서 아직 올라가지 않았다. 처음 길의 높이 out은 새 길에서 top이다 */
+  let sunk: { axis: number[]; top: number; out: number; crossed: boolean; tool: number } | null = null;
   let h = 0;
   for (let k = 0; k < s.count; k++) {
     if (k % STEP === STEP - 1) yield;
@@ -778,7 +953,8 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
       // 구멍으로 옮겨 가는 급속만
       for (let j = c; j < e; j++) if (w.kind[j] !== MOVE_RAPID) return bad('자리로 가는 길', k);
       if (e > c && !above(point(w.points, e), ha, lead.hole)) return bad('자리', k, NOT_SAME);
-      off = pointGap(w.points, e, m.points, b);
+      if (sunk && e > c) sunk.crossed = true;
+      off = pointGap(w.points, e, b);
       continue;
     }
     if (spot) {
@@ -792,6 +968,7 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
       const deep = gap3((q) => top[q]! - bottom[q]!);
       const axis = deep > 0 ? top.map((v, q) => (v - bottom[q]!) / deep) : [0, 0, 1];
       const high = (p: readonly number[]): number => gapDot(p, axis);
+      if (sunk && (sunk.tool !== ha.tool[own] || high(top) > sunk.top + tol || sunk.axis.some((v, q) => Math.abs(v - axis[q]!) > 1e-6))) return bad('물러나는 높이', k);
       // 다가가는 길: 급속으로 구멍 위에 와서 R점까지
       const from = high(point(w.points, c));
       for (let j = c; j < j0; j++) {
@@ -814,8 +991,15 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
         j++;
       }
       if (j !== e) return bad('이동 수', k);
-      off = pointGap(w.points, e, m.points, b);
+      const up = high(point(m.points, b));
+      sunk = spot.low ? { axis, top: high(top), out: up, crossed: false, tool: ha.tool[own]! } : null;
+      off = pointGap(w.points, e, b);
       h++;
+      continue;
+    }
+    if (sunk || (h < ha.count && ha.move[h]! < b && made.flat.has(h))) {
+      const said = lowered(k, a, b, c, e);
+      if (said) return said;
       continue;
     }
     // ── 나머지 블록: 이동 하나하나가 같다. 마지막 구멍이 바뀐 뒤에는 다음 자리로 가기까지 옆으로만 옮겨져 있다 ──
@@ -835,7 +1019,7 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
     if (e === c && b === a) continue;
     if (hasCut(m, a, b) || hasCut(w, c, e)) return bad('이동', k);
     // 새로 적은 자리면 처음과 같은 자리에서 끝나고, 아니면 떨어진 만큼 떨어진 채 오르내린다
-    const gap = pointGap(w.points, e, m.points, b);
+    const gap = pointGap(w.points, e, b);
     if (gap3((q) => gap[q]!) <= tol) {
       off = [0, 0, 0];
       continue;
@@ -847,6 +1031,7 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
       if (!status(i, j) || m.kind[i] !== MOVE_RAPID || !same(go, old) || Math.abs(gapDot(go, off)) > tol * Math.max(1, gap3((q) => off[q]!))) return bad('이동', k);
     }
   }
+  if (sunk?.crossed) return bad('물러나는 높이', s.count);
   if (h !== ha.count) return bad('구멍의 수', s.count, NOT_SAME);
   const none = { subs: false, macros: false, cycles: false, arcs: 0, frames: false };
   const [ca, cb] = [codesOf(first, none), codesOf(now, none)];
@@ -857,8 +1042,71 @@ export function* sameHoles(first: TourDoc, now: TourDoc, made: Pick<TourMade, 's
   }
   return { holes: ha.count, moves: m.count };
 
-  function pointGap(p: Float64Array, i: number, q: Float64Array, j: number): number[] {
-    return [0, 1, 2].map((a) => p[i * 3 + a]! - q[j * 3 + a]!);
+  /** 새 길의 점 i와 처음 길의 점 j의 차. 낮춘 높이에 있으면 처음 길도 낮춘 것으로 본다 */
+  function pointGap(p: Float64Array, i: number, j: number): number[] {
+    const q = sink(point(m.points, j));
+    return [0, 1, 2].map((a) => p[i * 3 + a]! - q[a]!);
+  }
+  function sink(p: number[]): number[] {
+    if (!sunk) return p;
+    const { axis, top, out } = sunk;
+    return Math.abs(gapDot(p, axis) - out) <= tol ? p.map((v, q) => v - axis[q]! * (out - top)) : p;
+  }
+  /**
+   * 636차: 낮춘 구멍이 든 블록과, 거기서 올라가기까지의 블록. 처음 길에서 나온 높이를 R점으로 바꾸고 길이가 0이 된 급속을 빼면 새 길과 하나씩 같다.
+   * 낮은 채로 옆으로 간 길은 같은 공구의 다음 구멍에서만 끝난다
+   */
+  function lowered(k: number, a: number, b: number, c: number, e: number): (Why & { what: string }) | null {
+    const flown = (l: Float64Array, i: number): number[] => [0, 1, 2].map((q) => l[i * 3 + 3 + q]! - l[i * 3 + q]!);
+    let j = c;
+    let at = point(w.points, c);
+    const skip = (): void => {
+      while (j < e && w.kind[j] === MOVE_RAPID && gap3((q) => flown(w.points, j)[q]!) <= tol) j++;
+    };
+    for (let i = a; i < b; i++) {
+      while (h < ha.count && ha.move[h] === i) {
+        const [top, bottom] = [point(ha.top, h), point(ha.bottom, h)];
+        for (const q of ['top', 'bottom'] as const) if (!same(point(ha[q], h), point(hb![q], h))) return bad('구멍의 자리와 깊이', k, NOT_SAME);
+        if (ha.tool[h] !== hb!.tool[h] || ha.cycle[h] !== hb!.cycle[h]) return bad('공구와 사이클', k, NOT_SAME);
+        const deep = gap3((q) => top[q]! - bottom[q]!) || 1;
+        const axis = top.map((v, q) => (v - bottom[q]!) / deep);
+        if (sunk && (sunk.tool !== ha.tool[h] || gapDot(top, axis) > sunk.top + tol || sunk.axis.some((v, q) => Math.abs(v - axis[q]!) > 1e-6))) return bad('물러나는 높이', k);
+        // 이 구멍에서 나온 높이: 같은 블록의 다음 구멍 앞까지 가장 높은 데
+        let out = -Infinity;
+        for (let q = i; q < b && !(h + 1 < ha.count && ha.move[h + 1] === q); q++) out = Math.max(out, gapDot(point(m.points, q + 1), axis));
+        sunk = made.flat.has(h) ? { axis, top: gapDot(top, axis), out, crossed: false, tool: ha.tool[h]! } : null;
+        h++;
+      }
+      const goal = sink(point(m.points, i + 1));
+      let p = goal.map((v, q) => v + off[q]!);
+      const est = !!(m.flags[i]! & FLAG_MACHINE_EST);
+      if (sunk) {
+        const { axis } = sunk;
+        const go = p.map((v, q) => v - at[q]!);
+        const rise = gapDot(go, axis);
+        const side = gap3((q) => go[q]! - axis[q]! * rise);
+        if (side > tol && (Math.abs(rise) > tol || est)) return bad('물러나는 높이', k);
+        if (side > tol) sunk.crossed ||= Math.abs(gapDot(at, axis) - sunk.top) <= tol;
+        else if (gapDot(p, axis) > sunk.top + tol || est) {
+          if (sunk.crossed) return bad('물러나는 높이', k);
+          sunk = null;
+        }
+      }
+      if (m.kind[i] === MOVE_RAPID && same(p, at)) continue;
+      skip();
+      if (j >= e) return bad('이동 수', k);
+      const q = point(w.points, j + 1);
+      if (!still() && !same(p, q) && same(goal, q)) [p, off] = [goal, [0, 0, 0]];
+      // 기계 쪽으로 가는 이동의 높이는 길의 맨 위에서 어림한 것이라, 길이 낮아지면 함께 달라진다
+      if (!(est && w.flags[j]! & FLAG_MACHINE_EST && Math.abs(q[0]! - p[0]!) <= tol && Math.abs(q[1]! - p[1]!) <= tol) && !same(p, q)) return bad('뚫는 길', k);
+      if (!status(i, j, FLAG_MACHINE_EST | FLAG_START_EST)) return bad('뚫는 길', k);
+      const [g, z] = [m.arc[i]!, w.arc[j]!];
+      if (g >= 0 !== z >= 0 || (g >= 0 && (!same(point(first.arcs.center, g), point(now.arcs.center, z)) || Math.abs(first.arcs.sweep[g]! - now.arcs.sweep[z]!) > 1e-6))) return bad('원호', k);
+      at = q;
+      j++;
+    }
+    skip();
+    return j === e ? null : bad('이동 수', k);
   }
   function hasCut(x: TourDoc['moves'], i: number, end: number): boolean {
     for (; i < end; i++) if (x.kind[i] !== MOVE_RAPID) return true;

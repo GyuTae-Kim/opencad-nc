@@ -806,6 +806,15 @@ export class TurnDesk {
     }
   }
 
+  /** 636차: 끝까지 깎은 옆 모습(첫 제품의 치수 — gauge-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
+  async profile(d: NcDoc, signal: AbortSignal): Promise<{ loops: TurnLoop[]; sure: boolean } | string | null> {
+    this.open(d);
+    const why = this.why();
+    if (why) return why;
+    const loops = await last(this.host, this.request(d, { move: d.nc!.moves.count, frac: 0 }), signal);
+    return loops && this.of === d.nc ? { loops, sure: !!this.own } : null;
+  }
+
   /** 634차: 살을 걷어 낸 토막마다의 부피와 단면(깎는 힘과 동력 — power-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
   async power(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<PowerFacts | string | null> {
     this.open(d);
@@ -930,7 +939,9 @@ function lineText(d: NcDoc, line: number): string {
 }
 
 /** 화면의 셈과 따로 끝까지 한 번. 그만두면 null */
-function once(host: Pick<TurnHost, 'worker' | 'fault'>, req: SimTurnRequest, say: (percent: number) => void, signal: AbortSignal): Promise<TurnFacts | null> {
+const once = (host: Pick<TurnHost, 'worker' | 'fault'>, req: SimTurnRequest, say: (percent: number) => void, signal: AbortSignal): Promise<TurnFacts | null> => ask(host, req, (m) => m.facts, say, signal);
+const last = (host: Pick<TurnHost, 'worker' | 'fault'>, req: SimTurnRequest, signal: AbortSignal): Promise<TurnLoop[] | null> => ask(host, req, (m) => m.loops, () => {}, signal);
+function ask<T>(host: Pick<TurnHost, 'worker' | 'fault'>, req: SimTurnRequest, take: (m: SimTurnUpdate) => T | undefined, say: (percent: number) => void, signal: AbortSignal): Promise<T | null> {
   return new Promise((done, fail) => {
     const w = host.worker();
     const end = (run: () => void): void => {
@@ -942,7 +953,7 @@ function once(host: Pick<TurnHost, 'worker' | 'fault'>, req: SimTurnRequest, say
     signal.addEventListener('abort', stop);
     w.onmessage = ({ data: m }: MessageEvent<SimResponse>) => {
       if (m.type === 'error') end(() => fail(new Error(m.message)));
-      else if (m.type === 'turn' && m.facts) end(() => done(m.facts!));
+      else if (m.type === 'turn' && take(m)) end(() => done(take(m)!));
       else if (m.type === 'turn') say(Math.min(99, Math.floor(m.at * 100)));
     };
     w.onerror = w.onmessageerror = (ev: Event) => {

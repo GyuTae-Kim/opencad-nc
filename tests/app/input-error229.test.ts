@@ -149,6 +149,11 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "const table = h('textarea', { class: 'num-input pw-table'", 1, '고침 꼴 — 634차 회전수마다의 토크(읽지 못한 줄의 번호와 받는 꼴의 보기를 칸 밑에, aria-invalid · aria-describedby)'],
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸(틀린 파일이면 상자의 말)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label, min: of", 1, '#7 고침 꼴 — 634차 선반의 척과 심압대(readBlank, 받는 범위 글. 빈칸은 보지 않음)'],
+  // 636차: 첫 제품 재고 보정 고치기
+  ['src/app/gauge-ui.ts', "const input = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label", 1, '고침 — 636차 도면 치수 · 공차 · 잰 값(readNum — 받는 꼴과 범위 글)'],
+  ['src/app/gauge-ui.ts', "const name = h('input', { type: 'text', class: 'num-input ga-name'", 1, '셈 밖 — 636차 치수의 이름(어떤 글이든 받음, 60자까지)'],
+  ['src/app/gauge-ui.ts', "const text = h('textarea', { class: 'num-input pw-table'", 1, '셈 밖 — 636차 붙여 넣는 표(누를 때 읽고, 읽지 못한 줄 번호와 적는 꼴을 밑의 알림 칸에)'],
+  ['src/app/gauge-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '셈 밖 — 636차 켜고 끄기(틀린 값이 없음)'],
   // 635차: 빈 이동 줄이기
   ['src/app/tour-ui.ts', "const el = h('input', { type: 'checkbox', disabled })", 1, '셈 밖 — 635차 켜고 끄기(틀린 값이 없음)'],
   ['src/app/tour-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '셈 밖 — 635차 켜고 끄기(틀린 값이 없음)'],

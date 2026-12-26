@@ -58,6 +58,8 @@ export interface FeedAsk {
   skip: ReadonlyMap<number, string>;
   /** 문서 단위로 1 mm */
   mm: number;
+  /** 636차: 여러 면에서 깎는 프로그램: 면에 넣어 잰 이동이면 공구가 기울어 있어도 고친다 */
+  sides?: boolean;
 }
 
 /** 손대지 않은 까닭 */
@@ -78,7 +80,7 @@ export const NO_CHANGE = '넣은 한도 안에서 바꿀 F가 없습니다.';
 const DIFFERS_PATH = '지은 파일을 다시 읽으니 이 줄의 길이나 상태가 처음 파일과 다릅니다.';
 const DIFFERS_FEED = '지은 파일을 다시 읽으니 이 줄의 F가 정한 것과 다릅니다.';
 const WARNED = '지은 파일을 읽으니 처음 파일에 없던 경고가 나옵니다.';
-export const N_WHOLE = '이 줄들은 나누지 않고 줄 전체의 F를 가장 작은 값에 맞췄습니다: 증분(G91), 반경 보정을 켠 줄, 다른 코드가 함께 있는 줄.';
+export const N_WHOLE = '이 줄들은 나누지 않고 줄 전체의 F를 가장 작은 값에 맞췄습니다: 증분(G91), 반경 보정을 켠 줄, 기울인 면의 원호, 다른 코드가 함께 있는 줄.';
 const N_IJ = '나눈 원호는 I · J · K를 새 시작점에서 다시 적었습니다.';
 export const N_BACK = '손대지 않는 줄 앞에는 처음 F로 되돌리는 줄을 넣었습니다.';
 
@@ -235,6 +237,8 @@ export function* planFeeds(d: UnfoldDoc, b: Bites, ask: FeedAsk): Generator<void
     const stepOf = new Int32Array(m.count).fill(-1);
     const free = new Uint8Array(m.count);
     let known = false;
+    const seen = new Uint8Array(ask.sides ? m.count : 0);
+    if (ask.sides) for (let p = 0; p < b.count; p++) seen[b.move[p]!] = 1;
     for (let k = 0; k < s.count; k++) {
       if (k % STEP === STEP - 1) yield;
       const l = s.line[k]!;
@@ -252,7 +256,7 @@ export function* planFeeds(d: UnfoldDoc, b: Bites, ask: FeedAsk): Generator<void
         if (m.kind[i] === MOVE_RAPID) continue;
         if (f & FLAG_CYCLE || (m.kind[i] !== MOVE_FEED && m.kind[i] !== MOVE_ARC) || m.modal[i]! >> 8) why ??= 'cycle';
         if (f & (FLAG_PER_REV | FLAG_INVERSE_TIME)) why ??= 'rev';
-        if (f & (FLAG_TOOL_TILT | FLAG_OFF_WORK | FLAG_START_EST)) why ??= 'tilt';
+        if (seen.length ? !seen[i] || f & (FLAG_OFF_WORK | FLAG_START_EST) : f & (FLAG_TOOL_TILT | FLAG_OFF_WORK | FLAG_START_EST)) why ??= 'tilt';
         if (!(m.feed[i]! > 0)) why ??= 'none';
       }
       if (s.flags[k]! & (STEP_CYCLE | STEP_CALL)) why ??= 'cycle';
@@ -693,7 +697,8 @@ interface Ends {
 function cutsOf(d: UnfoldDoc, plan: FeedPlan, list: Node[], parts: { end: number }[], i: number, f: NcStepFrame, kind: 'g' | 's' | 'h', t: Line): Ends | null {
   const { moves: m, arcs } = d;
   const size = sizeOf(f.xf);
-  if (!size || Number.isNaN(size[0])) return null;
+  // 636차: 기울인 평면은 늘이지 않고 돌리기만 했으면 직선을 나눌 수 있다
+  if (size ? Number.isNaN(size[0]) : m.kind[i] === MOVE_ARC || !turnsOnly(f.xf!)) return null;
   const back = (p: readonly number[]): number[] => (kind === 'g' ? toProgram(f, p) : inside(f, p, kind === 'h'));
   const p0 = [0, 1, 2].map((a) => m.points[i * 3 + a]!);
   const p1 = [0, 1, 2].map((a) => m.points[i * 3 + 3 + a]!);
@@ -727,6 +732,7 @@ function cutsOf(d: UnfoldDoc, plan: FeedPlan, list: Node[], parts: { end: number
   at.push(end);
   return { at, centre: g >= 0 ? back([0, 1, 2].map((a) => arcs.center[g * 3 + a]!)) : null };
 }
+const turnsOnly = (x: readonly number[]): boolean => [0, 1, 2].every((a) => [0, 1, 2].every((b) => Math.abs(x[a]! * x[b]! + x[a + 3]! * x[b + 3]! + x[a + 6]! * x[b + 6]! - (a === b ? 1 : 0)) < 1e-9));
 /** 토막 q의 길이: 한 이동 안의 토막은 길이가 모두 같다 */
 const lenOf = (list: Node[], q: number): number => {
   const n = list.find((x) => q >= x.a && q < x.b)!;
