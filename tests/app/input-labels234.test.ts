@@ -137,6 +137,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/port-ui.ts', "const pick = h('select', { class: 'select' }, ...this.others", 1, '#24 통과 — 620차 받는 컨트롤러(감싼 label 이름)'],
   ['src/app/port-ui.ts', "const s = h('select', { class: 'select' }, k === 'radius'", 1, '#24 통과 — 620차 받는 기계의 설정(감싼 label 이름, 고르기 전은 모름)'],
   ['src/app/place-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 통과 — 624차 옮기는 양 · 각 · 벌 수 · 간격(보이는 줄 이름과 칸 앞의 글)'],
+  ['src/app/join-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal'", 1, '#5 통과 — 625차 더한 프로그램의 자리와 각(보이는 프로그램 이름과 칸 앞의 글)'],
+  ['src/app/join-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 625차 작업 좌표계 · 같은 공구 · 깎는 차례(보이는 줄 이름)'],
   ['src/app/place-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 624차 뒤집기 · 깎는 차례 · 방법(보이는 줄 이름과 같은 글)'],
   ['src/app/place-ui.ts', "boxes = calls.map(() => h('input', { type: 'checkbox', checked: true }));", 1, '#10 통과 — 624차 옮길 공구(감싼 label 이름 「T1 4번 줄」)'],
   ['src/app/place-ui.ts', "const know = h('input', { type: 'checkbox' });", 1, '#10 통과 — 624차 하향 절삭이 바뀌는 것을 안다는 상자(감싼 label 이름)'],
@@ -346,7 +348,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 614차: 50 → 53(선반 — 색 · 종류 · 향한 쪽)
     // 613차: 46 → 50(고정구 — 무는 쪽 · 파일의 단위 · 다른 면에서도 상자 · 숨은 파일 칸)
     // 624차: 73 → 77(옮기고 돌리기 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(77);
+    // 625차: 77 → 79(합치기 — 수 칸 · 고르기)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(79);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

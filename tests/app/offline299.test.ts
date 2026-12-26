@@ -140,6 +140,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 591차: 목표 모양과 견주기(target-ui)는 STL을 고를 때
   'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
+  // 625차: 옮기고 돌리기 상자의 「여러 프로그램을 한 파일로 합치기」를 누를 때 받는 조각
+  'src/app/place-ui.ts': { './join-ui': 'join-ui' },
 };
 /** 워커 자리(G5·N9·N10) */
 const WORKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {

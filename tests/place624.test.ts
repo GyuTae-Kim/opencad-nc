@@ -178,5 +178,6 @@ it('다시 읽어 견주기: 지은 글에서 자리 하나, 도는 쪽, 보정�
     return 'what' in said ? `${said.line + 1} ${said.what}` : '같음';
   };
   expect(samePlaced(was, read(text, 'fanuc'), r.made)).toHaveProperty('moves');
-  expect([broken(/X-10\. Y17\.321/, 'X-10. Y17.33'), broken(/G3 X/, 'G2 X'), broken(/G41/, 'G42'), broken(/F80/, 'F81'), broken(/H2/, 'H1')]).toEqual(['9 반올림', '11 원호', '8 반경 보정', '20 이송', '19 길이 보정']);
+  // 625차: H를 틀리게 적은 것은 처음 파일에 없던 경고로 먼저 걸린다(전에는 화면이 넘기는 자료의 이름과 달라 경고를 견주지 않았다)
+  expect([broken(/X-10\. Y17\.321/, 'X-10. Y17.33'), broken(/G3 X/, 'G2 X'), broken(/G41/, 'G42'), broken(/F80/, 'F81'), broken(/H2/, 'H1')]).toEqual(['9 반올림', '11 원호', '8 반경 보정', '20 이송', '19 경고']);
 });

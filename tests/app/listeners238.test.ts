@@ -411,6 +411,9 @@ const SITES: readonly Site[] = [
   // 624차: 옮기고 돌리기 — 짓는 것 하나(값을 고치거나 상자를 닫으면 끊음)
   { row: 'S2', file: `${A}place-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
   { row: 'S2', file: `${A}place-ui.ts`, line: 'const mine = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
+  // 625차: 합치기 — 같은 꼴
+  { row: 'S2', file: `${A}join-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
+  { row: 'S2', file: `${A}join-ui.ts`, line: 'const now = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   // 623차: 필요한 길이 재기
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'job: { percent: number; stop: AbortController } | null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'const job = (o.job = { percent: 0, stop: new AbortController() });', when: '듣기 없음(잴 때마다 새로)' },
@@ -549,7 +552,9 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 623차: 공구 준비표 단추 click, Haas의 다섯 자리 P change(탭 몸통과 함께 사라짐) 35 → 37
   [`${A}panel-info.ts`]: 37,
   // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
-  [`${A}place-ui.ts`]: 8,
+  // 625차: 합치기로 가는 단추 8 → 9. 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
+  [`${A}place-ui.ts`]: 9,
+  [`${A}join-ui.ts`]: 9,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
   [`${A}kit-ui.ts`]: 9,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
@@ -677,8 +682,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 619차: 274 → 283(절삭 조건 다섯과 그 칸 둘, 이름을 붙여 기억하는 줄을 나눈 것과 CSV 단추)
     // 620차: 283 → 290(옮기기 점검)
     // 624차: 315 → 324(옮기고 돌리기 상자 여덟과 그 단추)
-    expect(adds).toBe(324);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(324);
+    // 625차: 324 → 334(합치기 상자 아홉과 거기로 가는 단추)
+    expect(adds).toBe(334);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(334);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([14, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
