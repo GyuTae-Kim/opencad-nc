@@ -364,7 +364,7 @@ describe('513차 ① 상태 줄 contentinfo·코드 찾기 search — 하나뿐�
   });
 
   const SITES: [string, string, RegExp, number][] = [
-    ['L3 코드 찾기 묶음 role=search 한 자리(panel.ts)', 'src/app/panel.ts', /h\('div', \{ class: 'code-search', role: 'search' \}/, 1],
+    ['L3 코드 찾기 묶음 role=search 한 자리(panel-late.ts)', 'src/app/panel-late.ts', /h\('div', \{ class: 'code-search', role: 'search' \}/, 1],
     ['L3 상태 줄 footer 한 자리(app.ts)', APP, /h\('footer', \{ class: 'statusbar'/, 1],
   ];
   it.each(SITES)('%s', (_what, file, re, n) => {
