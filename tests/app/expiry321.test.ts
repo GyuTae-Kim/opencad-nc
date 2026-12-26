@@ -124,6 +124,8 @@ const PLACES: readonly Place[] = [
   { id: 'L11', what: '받는 컨트롤러와 그 기계의 설정', store: 'localStorage', key: 'opencad-nc.port', file: 'src/app/port-ui.ts', verdict: '판단 거리' },
   // 634차: 지워지면 다시 넣는다(재료와 기계마다 파일로 저장해 둘 수 있음). 같은 앞머리의 열쇠 둘(-stuff · -spindle)에 재료와 기계의 값
   { id: 'L12', what: '깎는 힘과 동력 — 문서마다 고른 재료와 기계, 공구가 견딜 힘', store: 'localStorage', key: 'opencad-nc.power', file: 'src/app/faces.ts', verdict: '판단 거리' },
+  // 636차: 지워지면 다시 넣는다(측정표는 CSV와 작업 시트로 남길 수 있음). 넣는 법(반지름 · 지름)도 함께
+  { id: 'L14', what: '첫 제품에서 잰 치수와 보정을 넣는 법', store: 'localStorage', key: 'opencad-nc.gauge', file: 'src/app/faces.ts', verdict: '판단 거리' },
   // 623차: 지워지면 다시 넣는다(재질마다 파일로 저장해 둘 수 있음)
   { id: 'L12', what: '재질마다의 공구 수명과 기계의 공구 자리 수', store: 'localStorage', key: 'opencad-nc.toollife', file: 'src/app/kit-ui.ts', verdict: '판단 거리' },
   // 626차: 지워지면 다시 고른다(이름과 사이클에서 알아본 갈래로 돌아가고, 짐작한 것은 짐작이라고 적음)
@@ -159,7 +161,7 @@ describe('321차 (A) 자료 자리·시간 제한 — 소스 글', () => {
     if (calls.length) bad.push(`persist 부름 ${calls.join(', ')} — 저절로 부르지 않는다(누른 일 안에서만, 결정 거리)`);
     for (const t of TIMERS) if (!read(t.file).includes(t.has)) bad.push(`${t.id} ${t.what}: ${t.file}에 「${t.has}」 없음(시간이 바뀌면 표도)`);
     const count = (v: Verdict): number => PLACES.filter((p) => p.verdict === v).length;
-    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 11, 5]);
+    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 12, 5]);
   });
 });
 

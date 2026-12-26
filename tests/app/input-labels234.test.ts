@@ -158,6 +158,12 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "const table = h('textarea', { class: 'num-input pw-table'", 1, '#24 통과 — 634차 회전수마다의 토크(보이는 줄 이름과 밑의 안내 글의 보기)'],
   ['src/app/power-ui.ts', "const unit = h('select', { class: 'select', 'aria-label': '단위' }", 1, '#24 통과 — 634차 단위(보이는 줄 이름과 같은 글)'],
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸'],
+  ['src/app/gauge-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 636차 넣는 법과 적힌 길(보이는 줄 이름과 같은 글이 이름)'],
+  ['src/app/gauge-ui.ts', "const where = h('select', { class: 'select', 'aria-label': `잰 곳 ", 1, '#24 통과 — 636차 잰 곳(고르기 전의 글이 「잰 곳을 고르십시오」)'],
+  ['src/app/gauge-ui.ts', "const input = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label", 1, '#24 통과 — 636차 도면 치수 · 공차 · 잰 값(앞의 보이는 글이 이름에 듦)'],
+  ['src/app/gauge-ui.ts', "const name = h('input', { type: 'text', class: 'num-input ga-name'", 1, '#24 통과 — 636차 치수의 이름(앞의 보이는 글 「이름」이 이름에 듦)'],
+  ['src/app/gauge-ui.ts', "const text = h('textarea', { class: 'num-input pw-table'", 1, '#24 통과 — 636차 붙여 넣는 표(받는 꼴을 위의 풀이와 이름에)'],
+  ['src/app/gauge-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '#24 통과 — 636차 시트에도 싣기(감싼 보이는 글이 이름)'],
   ['src/app/tour-ui.ts', "const el = h('input', { type: 'checkbox', disabled })", 1, '#24 통과 — 635차 바꿀 것과 묶음(감싼 보이는 글이 이름)'],
   ['src/app/tour-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '#24 통과 — 635차 시트에도 싣기(감싼 보이는 글이 이름)'],
   ['src/app/sim.ts', "const own = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label, min", 1, '#22 통과 — 634차 선반의 척과 심압대(보이는 줄 이름)'],
@@ -377,7 +383,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(102);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(108);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

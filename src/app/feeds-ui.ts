@@ -22,16 +22,17 @@ import { toolName } from './faces';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { readNum } from './panel-info';
-import { powerCap } from './power-ui';
+import { powerCap, sideSays, stripMesh } from './power-ui';
 import { errorParts, type NcPayload } from './protocol';
 import { settingsOpenOptions } from './settings';
-import { AIR_RGBA, type BiteFacts, type SimHost, type SimView } from './sim';
+import { AIR_RGBA, stripOf, type BiteFacts, type SimHost, type SimView } from './sim';
 import { openModal } from './url-dialog';
 
 const SHOWN = 60;
 const F_RANGE = [0.001, 1e6, '0보다 큰 수를 넣으십시오.'] as const;
 const STEP_RANGE = [5, 100, '5~100 사이의 수를 넣으십시오.'] as const;
 const LEAD_RANGE = [0, 1000, '0 이상의 수를 넣으십시오.'] as const;
+const NO_RAISE = '다른 면이 걷어 낸 살을 빼지 못한 면이 있어 F를 올리지 않습니다.';
 const COLUMNS = 300;
 const HIGH = 96;
 
@@ -165,6 +166,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     const color = h('button', { class: 'btn small', type: 'button' }, '3D의 길에 색으로 보기');
     color.addEventListener('click', () => {
       leave();
+      if ((f.sides?.faces ?? 0) > 1) view.setOptions({ face: 'whole' });
       view.paint(ribbon(f));
     });
     seen.replaceChildren(
@@ -180,6 +182,8 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
       ),
       graph(b, null),
       h('p', { class: 'share-actions' }, color),
+      ...sideSays({ bites: f }).map((t) => h('p', { class: 'ce-note' }, t)),
+      ...(f.sides?.alone ? [h('p', { class: 'ud-error' }, NO_RAISE)] : []),
       ...(f.guessed ? [h('p', { class: 'ud-error' }, '소재의 크기를 정하지 않아 F를 올리지 않습니다. 허공이라 본 데에 살이 있을 수 있습니다. 깎기 탭의 「소재 상자」에 실제 크기를 넣으면 올릴 수 있습니다.')] : []),
     );
     fill(f, list);
@@ -231,34 +235,12 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
   }
 
   /** 길을 부피율의 색으로 칠한 띠 */
-  function ribbon({ bites: b, tip }: BiteFacts): Parameters<SimView['paint']>[0] {
+  function ribbon(f: BiteFacts): Parameters<SimView['paint']>[0] {
+    const { bites: b } = f;
+    const rate = (p: number): number => b.area[p]! * m.feed[b.move[p]!]!;
     let top = 0;
-    const [lo, hi] = [[Infinity, Infinity], [-Infinity, -Infinity]];
-    for (let p = 0; p < b.count; p++) {
-      if (!b.down[p]) top = Math.max(top, b.area[p]! * m.feed[b.move[p]!]!);
-      for (const a of [0, 1]) {
-        const v = m.points[b.move[p]! * 3 + a]!;
-        [lo[a], hi[a]] = [Math.min(lo[a]!, v), Math.max(hi[a]!, v)];
-      }
-    }
-    const origin = tip(b.move[0]!, 0);
-    const half = Math.max(b.cell / 2, (hi[0]! - lo[0]!) / 160, (hi[1]! - lo[1]!) / 160);
-    const positions = new Float32Array(b.count * 12);
-    const colors = new Float32Array(b.count * 16);
-    const indices = new Uint32Array(b.count * 6);
-    for (let p = 0; p < b.count; p++) {
-      const [s, e] = [tip(b.move[p]!, b.from[p]!), tip(b.move[p]!, b.to[p]!)];
-      const [dx, dy] = [e[0] - s[0], e[1] - s[1]];
-      const len = Math.hypot(dx, dy);
-      const [nx, ny] = len > 0 ? [(-dy / len) * half, (dx / len) * half] : [half, 0];
-      const c = b.state[p] === BITE_AIR ? AIR_RGBA : rampColor((b.area[p]! * m.feed[b.move[p]!]!) / Math.max(1e-12, top));
-      for (const [k, [q, w]] of ([[s, 1], [s, -1], [e, -1], [e, 1]] as const).entries()) {
-        positions.set([q[0] + nx * w - origin[0], q[1] + ny * w - origin[1], q[2] + half - origin[2]], p * 12 + k * 3);
-        colors.set(c, p * 16 + k * 4);
-      }
-      indices.set([0, 1, 2, 0, 2, 3].map((k) => k + p * 4), p * 6);
-    }
-    return { mesh: { id: 'sim-feed', name: '무는 양으로 칠한 길', group: '깎인 소재', positions, colors, indices, color: [1, 1, 1, 1], origin, triangleEdges: false }, top: `${vol(top)} ${big}/min` };
+    for (let p = 0; p < b.count; p++) if (!b.down[p]) top = Math.max(top, rate(p));
+    return { mesh: stripMesh(stripOf(f), '무는 양으로 칠한 길', (p) => (b.state[p] === BITE_AIR ? AIR_RGBA : rampColor(rate(p) / Math.max(1e-12, top)))), top: `${vol(top)} ${big}/min` };
   }
 
   // ───────────────────────── 한도 ─────────────────────────
@@ -350,7 +332,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     const tools = [...new Set(m.tool)];
     const force = kept.force ? powerCap(view, d, f) : null;
     if (kept.force && !force) return refuse([{ text: '재료의 비절삭 저항과 기계의 한도가 없습니다. 깎기 탭의 「깎는 힘과 동력」에 넣고 다시 여십시오.', line: -1 }]);
-    const ask: FeedAsk = { ...(force ? { cap: force.cap } : {}), over: kept.over, base: kept.base, chip: kept.chip, step: kept.step / 100, lead: kept.lead ?? 0, limits: new Map(tools.map((t) => [t, limitOf(t)])), guessed: f.guessed, skip: f.skip, mm: inch ? 1 / 25.4 : 1 };
+    const ask: FeedAsk = { ...(force ? { cap: force.cap } : {}), over: kept.over, base: kept.base, chip: kept.chip, step: kept.step / 100, lead: kept.lead ?? 0, limits: new Map(tools.map((t) => [t, limitOf(t)])), guessed: f.guessed || !!f.sides?.alone, ...(f.sides ? { sides: true } : {}), skip: f.skip, mm: inch ? 1 / 25.4 : 1 };
     const plan = await sliced(planFeeds(was as never, f.bites, ask), alive);
     if (!plan) return;
     if ('ok' in plan) return refuse(plan.whys);
@@ -370,7 +352,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     const l = [...ask.limits.values()];
     return [
       ...(l.every((x) => x.min === null) ? [{ text: '가장 작은 F를 넣지 않아 줄이지 않았습니다.', line: -1 }] : []),
-      ...(ask.guessed ? [{ text: '소재의 크기를 정하지 않아 올리지 않았습니다.', line: -1 }] : !ask.over ? [{ text: '「처음 F를 넘겨도 됨」을 켜지 않아 올리지 않았습니다.', line: -1 }] : l.every((x) => x.max === null && x.air === null) ? [{ text: '가장 큰 F와 허공의 F를 넣지 않아 올리지 않았습니다.', line: -1 }] : []),
+      ...(facts!.sides?.alone ? [{ text: NO_RAISE, line: -1 }] : ask.guessed ? [{ text: '소재의 크기를 정하지 않아 올리지 않았습니다.', line: -1 }] : !ask.over ? [{ text: '「처음 F를 넘겨도 됨」을 켜지 않아 올리지 않았습니다.', line: -1 }] : l.every((x) => x.max === null && x.air === null) ? [{ text: '가장 큰 F와 허공의 F를 넣지 않아 올리지 않았습니다.', line: -1 }] : []),
     ];
   };
 

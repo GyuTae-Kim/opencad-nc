@@ -220,7 +220,7 @@ const ABOUT = [
 const GUESSED = '소재의 크기를 어림했습니다. 처음 깎는 층의 값은 소재의 크기에 달려 있습니다.';
 
 /** 635차: 여러 면에서 깎는 프로그램에서 무엇을 어떻게 봤는지 */
-const sideSays = ({ bites }: PowerFacts): string[] => {
+export const sideSays = ({ bites }: Pick<PowerFacts, 'bites'>): string[] => {
   const s = bites?.sides;
   if (!s) return [];
   return [
@@ -493,7 +493,7 @@ export function startPower(view: SimView, app: SimHost, d: NcDoc): void {
       ...notes,
       ...ABOUT.map((t) => h('p', { class: 'ce-note' }, t)),
       ...sideSays(facts).map((t) => h('p', { class: 'ce-note' }, t)),
-      ...(facts.bites && !facts.bites.sides ? [h('p', { class: 'ce-note' }, '한도에 맞춰 F를 고친 파일은 「깎는 양에 맞춰 이송 고치기」에서 짓습니다.')] : []),
+      ...(facts.bites ? [h('p', { class: 'ce-note' }, '한도에 맞춰 F를 고친 파일은 「깎는 양에 맞춰 이송 고치기」에서 짓습니다.')] : []),
     );
     csv.disabled = false;
   }
@@ -572,11 +572,19 @@ function pick(run: (f: File) => void): void {
 
 /** 길을 동력의 색으로 칠한 띠. 두 쪽으로 세우면(선반) 토막마다 띠가 둘이다 */
 function ribbon({ strip: t }: PowerFacts, r: Solved, u: Units): Parameters<SimView['paint']>[0] {
+  const top = r.power.reduce((n, p) => Math.max(n, p.kw), 0);
+  const mesh = stripMesh(t, '동력으로 칠한 길', (p) => {
+    const at = r.cuts.of[p]!;
+    return at < 0 || t.air(p) ? AIR_RGBA : rampColor(r.power[at]!.kw / Math.max(1e-12, top));
+  });
+  return { force: true, mesh, top: say(u, 'kw', top) };
+}
+/** 길의 토막마다 그 면에 놓인 색 띠 */
+export function stripMesh(t: PowerFacts['strip'], name: string, color: (p: number) => readonly number[]): NonNullable<Parameters<SimView['paint']>[0]>['mesh'] {
   const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (let p = 0; p < t.count; p++)
     for (const q of t.at(p))
       for (const a of [0, 1, 2]) [lo[a], hi[a]] = [Math.min(lo[a]!, q[a]!), Math.max(hi[a]!, q[a]!)];
-  const top = r.power.reduce((n, p) => Math.max(n, p.kw), 0);
   const origin = [...t.at(0)[0]] as [number, number, number];
   const half = [0, 1, 2].reduce((n, a) => Math.max(n, (hi[a]! - lo[a]!) / 160), t.cell / 2);
   const each = t.ups(0).length;
@@ -585,8 +593,7 @@ function ribbon({ strip: t }: PowerFacts, r: Solved, u: Units): Parameters<SimVi
   const size = (v: readonly number[]): number => Math.hypot(v[0]!, v[1]!, v[2]!);
   for (let p = 0, n = 0; p < t.count; p++) {
     const [s, e] = t.at(p);
-    const at = r.cuts.of[p]!;
-    const c = at < 0 || t.air(p) ? AIR_RGBA : rampColor(r.power[at]!.kw / Math.max(1e-12, top));
+    const c = color(p);
     const go = [0, 1, 2].map((a) => e[a]! - s[a]!);
     for (const up of t.ups(p)) {
       // 세우는 쪽을 따라 가면(곧장 내려감) 거기에 직교한 아무 쪽
@@ -601,7 +608,7 @@ function ribbon({ strip: t }: PowerFacts, r: Solved, u: Units): Parameters<SimVi
       n++;
     }
   }
-  return { force: true, mesh: { id: 'sim-feed', name: '동력으로 칠한 길', group: '깎인 소재', positions, colors, indices, color: [1, 1, 1, 1], origin, triangleEdges: false }, top: say(u, 'kw', top) };
+  return { id: 'sim-feed', name, group: '깎인 소재', positions, colors, indices, color: [1, 1, 1, 1], origin, triangleEdges: false };
 }
 
 // ───────────────────────── 종이와 표 ─────────────────────────

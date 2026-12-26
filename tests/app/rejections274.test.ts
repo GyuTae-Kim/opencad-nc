@@ -446,6 +446,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'power-ui.ts against': 1,
       'power-ui.ts (told.textContent': 2,
       'power-ui.ts (at.textContent': 1,
+      // 636차: 치수 찾기(안에서 잡음 — 열 때와 적힌 길을 고를 때)
+      'gauge-ui.ts look': 2,
       // 635차: 읽기(안에서 잡음) · 짓기(catch가 상자에 적음)
       'tour-ui.ts (async': 1,
       'tour-ui.ts build': 1,
@@ -464,8 +466,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
       // 626차: 줄 번호 조각 받기 4 → 5
       // 630차: 합치기 조각은 선반이면 다른 것을 받는다(같은 둘째 then 인자) import 7 → 6
-      // 634차: 깎는 힘과 동력 조각 받기 7 → 8, 635차: 빈 이동 줄이기 조각 받기 8 → 9
-      'doc-late.ts import': 9,
+      // 634차: 깎는 힘과 동력 조각 받기 7 → 8, 635차: 빈 이동 줄이기 조각 받기 8 → 9, 636차: 첫 제품 상자 조각 받기 9 → 10
+      'doc-late.ts import': 10,
       'doc-late.ts (p.doc?.nc?.lathe': 1,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
       'doc-late.ts m.startRestart': 1,

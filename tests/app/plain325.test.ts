@@ -157,6 +157,7 @@ const RAW_SITES: Row[] = [
   ['src/app/feeds-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 632차 이송 고치기 상자의 말(원문 있음)'],
   ['src/app/power-ui.ts', '무는 양을 재지 못했습니다: ${errorParts(e)}', 1, '보임 — 634차 깎는 힘과 동력 상자의 말(원문 있음)'],
   ['src/app/power-ui.ts', '앞 판을 재지 못했습니다: ${errorParts(e)}', 1, '보임 — 634차 깎는 힘과 동력 상자의 말(원문 있음)'],
+  ['src/app/gauge-ui.ts', '잴 수 있는 면을 찾지 못했습니다: ${errorParts(e)}', 1, '보임 — 636차 첫 제품 상자의 말(원문 있음)'],
   ['src/app/tour-ui.ts', '파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 635차 빈 이동 줄이기 상자의 말(원문 있음)'],
   ['src/app/number-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 626차 줄 번호 상자의 말(원문 있음)'],
   ['src/app/kit-ui.ts', '필요한 길이를 재지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 623차 필요한 길이를 재지 못한 알림 상자(원문 있음)'],
@@ -483,7 +484,7 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 614차: 55 → 59(닿은 줄 저장 · 한 번 따로 보는 셈 둘 · 선반 워커 — 원문 있음)
     // 613차: 50 → 55(fixture-ui.ts 고정구를 보지 못함 · 파일을 읽지 못함 넷, sim.ts 워커 사건 하나 — 원문 있음)
     // 632차: 76 → 78(이송 고치기 상자 — 재지 못함 · 다시 읽지 못함, 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([81, 81]);
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([82, 82]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

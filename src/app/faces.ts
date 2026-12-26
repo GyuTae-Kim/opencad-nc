@@ -17,6 +17,8 @@ export const TURN_KEY = `${TOOLS_KEY.slice(0, -5)}turn`;
 
 /** 634차: 깎는 힘과 동력(power-ui.ts) — 문서마다 고른 재료와 기계. 이 문서에 넣은 적이 있나(작업 시트가 그 조각을 받을지 정한다) */
 export const POWER_KEY = 'opencad-nc.power';
+/** 636차: 첫 제품에서 잰 치수(gauge-ui.ts) */
+export const GAUGE_KEY = 'opencad-nc.gauge';
 export const powerSaved = (name: string): boolean => Object.hasOwn(readJson<{ docs?: object }>(POWER_KEY, {}).docs ?? {}, name);
 
 /**

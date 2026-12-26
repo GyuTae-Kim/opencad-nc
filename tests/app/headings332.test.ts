@@ -156,8 +156,10 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/feeds-ui.ts': ['h3', 'h3', 'h3'],
   // 634차: 깎는 힘과 동력 상자 — 셈하지 못한 것 · 한도를 가장 많이 쓰는 줄 · 앞 판과, 작업 시트의 제목
   'src/app/power-ui.ts': ['h3', 'h3', 'h3', 'h2'],
-  // 635차: 빈 이동 줄이기 상자 — 묶지 않은 구멍 · 조심할 것 · 바뀐 줄과, 작업 시트의 제목
-  'src/app/tour-ui.ts': ['h3', 'h2', 'h3', 'h3'],
+  // 635차: 빈 이동 줄이기 상자 — 묶지 않은 구멍 · 조심할 것 · 바뀐 줄과, 작업 시트의 제목. 636차: 한 줄로 여럿을 뚫는 줄
+  'src/app/tour-ui.ts': ['h3', 'h3', 'h2', 'h3', 'h3'],
+  // 636차: 첫 제품 상자 — 잰 치수, 펼치는 칸 안의 고른 줄 · 모두(h4), 작업 시트의 제목(h2)과 고칠 보정, 답의 고칠 보정 · 측정표 · 조심할 것 · 바꿀 수 없는 치수
+  'src/app/gauge-ui.ts': ['h3', 'h4', 'h4', 'h2', 'h3', 'h3', 'h3', 'h3', 'h3'],
   // 623차: 공구 준비표와 수명(탭의 묶음 안 h4, 작업 시트 h2)
   'src/app/kit-ui.ts': ['h4', 'h4', 'h4', 'h2', 'h2', 'h2'],
   // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
@@ -187,7 +189,8 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/unfold-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/feeds-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
   'src/app/power-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
-  'src/app/tour-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
+  'src/app/tour-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
+  'src/app/gauge-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],

@@ -532,3 +532,85 @@ table.grid.rs-rows .mono {
   stroke-width: 5;
   stroke-linecap: round;
 }
+/* 636차: 첫 제품 재고 보정 고치기(gauge-ui.ts) — 잰 치수의 칸, 보정마다의 답, 공구가 가는 쪽의 그림 */
+.ga-rows,
+.ga-row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ga-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ga-row > .ga-cells {
+  display: block;
+}
+.ga-row > .select {
+  width: 100%;
+}
+.pl-num .num-input.ga-name {
+  width: 8rem;
+}
+.ga-more {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.ga-more summary {
+  cursor: pointer;
+}
+.ga-more h4 {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+}
+.ga-reg {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.ga-reg p {
+  margin: 0;
+}
+/* 좁은 화면에서 이름이 두 글자씩 꺾이지 않게 한다(표는 옆으로 굴러간다) */
+.ga-dim {
+  min-width: 8rem;
+}
+.ga-value {
+  font-size: 16px;
+}
+.ga-pic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+}
+.ga-pic svg {
+  display: block;
+  width: 140px;
+}
+.ga-pic figcaption {
+  flex: 1 1 12rem;
+}
+.ga-part {
+  fill: var(--accent-soft);
+  fill-rule: evenodd;
+  stroke: var(--text-dim);
+  stroke-width: 1;
+}
+.ga-tool {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.ga-move {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

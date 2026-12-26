@@ -660,6 +660,14 @@ export class NcEmitter {
   protected dNum = -1;
   /** 567차: 글이 값을 준 H를 켠 자리마다 [그때까지의 이동 수, H 번호, 길이] */
   protected hLengths: number[] = [];
+  /** 636차: 켜진 공구 보정이 바뀐 자리(model.ts offs) */
+  private readonly offs: number[] = [];
+  protected noteOff(n: number): void {
+    const l = this.offs;
+    if (l.length && l[l.length - 1] === n) return;
+    if (l.length && l[l.length - 2] === this.mb.count) l[l.length - 1] = n;
+    else l.push(this.mb.count, n);
+  }
   /** 614차: 선반에서 나사 · 탭을 깎는 이동 [처음, 끝) 짝 */
   private readonly threads: number[] = [];
   /** 631차: 두 날을 바꿔 쓰는 홈 사이클의 구간(model.ts grooves) */
@@ -3194,6 +3202,7 @@ export class NcEmitter {
       if (runs.length) prog.compRuns = runs;
     }
     if (this.hLengths.length) prog.hLengths = this.hLengths;
+    if (this.offs.length) prog.offs = this.offs;
     if (this.latheMode) {
       prog.lathe = true;
       if (this.threads.length) prog.threads = this.threads;

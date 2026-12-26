@@ -98,6 +98,8 @@ const TOFIXED: Record<string, number> = {
   'reach-ui.ts': 1,
   // 619차: 0.05초가 안 되는 깎은 시간(「0:00.015」 — nonZeroDuration과 같은 까닭, 그 밖은 formatDuration)
   'cond-ui.ts': 1,
+  // 636차: 잰 치수와 고칠 값 — 자의 자리(mm 셋째 · 인치 넷째)를 끝 0까지 그대로 적는다(50.010과 50.01은 잰 자리가 다르다)
+  'gauge-ui.ts': 1,
   // 623차: 같은 꼴(공구마다의 깎는 시간)
   'kit-ui.ts': 1,
 };
