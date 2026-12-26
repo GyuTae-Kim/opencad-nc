@@ -3,6 +3,7 @@
  *
  * - 파일이 적은 것, 사용자가 깎기 탭의 공구 표에 넣은 것, 끝까지 깎아 잰 것을 가른다. 모르는 것은 비운다.
  * - 앱이 권하는 수명은 없다. 재질마다 이름을 붙여 공구마다의 수명을 이 브라우저에 기억하고 파일로 주고받는다.
+ * - 624차: 더한 프로그램의 길이도 잰다(그 파일을 다시 읽어 그 프로그램의 소재로 깎는다). 공구 하나는 모든 프로그램에 닿아야 하므로 가장 긴 것을 적는다.
  * - 값을 고치면 답만 다시 그린다(칸을 다시 만들면 옮겨 가던 초점이 사라진다).
  * - 화면 · 종이(printKit) · CSV(kitTables)가 같은 줄과 같은 말을 쓴다.
  */
@@ -16,7 +17,7 @@ import { bookBar, readBook, type Book } from './book-ui';
 import { ParseWorkerClient } from './client';
 import { compLost, compOf, lineIn, type Comp } from './comp-ui';
 import { docLate } from './core';
-import { lineAtLabel, unitLabel, type NcDoc } from './doc';
+import { createDoc, lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, putLive, toast } from './dom';
 import { TOOLS_KEY, readJson } from './faces';
 import { mix } from './filetext';
@@ -25,7 +26,7 @@ import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
 import { pickFiles, readNum, type InfoPanel } from './panel-info';
 import { errorParts, type NcPayload } from './protocol';
-import { plain, saveValue, settingsOpenOptions } from './settings';
+import { plain, saveValue, settingsOpenOptions, type NcSettings } from './settings';
 import type { KitCut } from './sim';
 
 const SAVE = '공구 준비표 CSV로 저장';
@@ -90,6 +91,8 @@ interface KitTool {
   /** 모든 프로그램에서 하나로 세는 이름: 한 프로그램이 같은 공구를 두 번호로 부르면 저마다 */
   key: string;
   use: KitUse;
+  /** 공구 끝이 깎으며 가장 깊이 간 높이 */
+  low?: number;
 }
 interface Program {
   name: string;
@@ -98,6 +101,10 @@ interface Program {
   parts: number | null;
   /** 보정 값을 몰라 적힌 길로 잰 데가 있음 */
   lost: boolean;
+  /** 잰 길이. 글이면 재지 못한 까닭, 아직 재지 않았으면 null */
+  cut: KitCut | string | null;
+  /** 624차: 길이를 잴 때 다시 읽을 파일(더한 프로그램) */
+  file?: File;
 }
 function toolsIn(nc: NcPayload, rows: readonly SimToolRow[], comp: Comp | null): KitTool[] {
   const uses = new Map(usesOf(nc, comp?.via ?? null).map((u) => [u.tool, u]));
@@ -109,7 +116,7 @@ function toolsIn(nc: NcPayload, rows: readonly SimToolRow[], comp: Comp | null):
     const { id, by } = idOf(row, name, nc.units);
     const n = (same.get(id) ?? 0) + 1;
     same.set(id, n);
-    return [{ number: row.number, name, row, id, by, key: n > 1 ? `${id}#${n}` : id, use }];
+    return [{ number: row.number, name, row, id, by, key: n > 1 ? `${id}#${n}` : id, use, low: nc.tools.find((t) => t.number === row.number)?.cutMin?.[2] }];
   });
 }
 const rowsOf = (nc: NcPayload): SimToolRow[] => simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, readJson<SimToolTable>(TOOLS_KEY, {}));
@@ -121,11 +128,11 @@ interface Open {
   main: Program;
   others: Program[];
   paper: boolean;
-  /** 잰 길이(그때의 공구 표). 글이면 재지 못한 까닭 */
-  cut: { sig: string; got: KitCut | string } | null;
   job: { percent: number; stop: AbortController } | null;
   /** 지금 화면의 표와 재는 상태를 다시 그린다 */
   show(): void;
+  /** 모든 프로그램의 표를 다시 그린다 */
+  paint(): void;
   /** 묶음을 다시 그린다(파일을 읽는 사이 탭을 옮겼다 왔으면 새 묶음을) */
   again(): void;
   /** 다른 프로그램을 읽는 중 */
@@ -143,9 +150,11 @@ function current(d: NcDoc): Open {
   const sig = JSON.stringify([rows, comp?.key]);
   const was = open.get(d);
   if (was?.nc === nc && was.sig === sig) return was;
-  const main: Program = { name: d.name, nc, tools: toolsIn(nc, rows, comp), parts: was?.main.parts ?? null, lost: compLost(comp) };
-  const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, cut: was?.nc === nc && was.cut?.sig === sig ? was.cut : null, job: null, show: () => {}, again: () => {}, adding: false };
+  const main: Program = { name: d.name, nc, tools: toolsIn(nc, rows, comp), parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
+  const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, job: null, show: () => {}, paint: () => {}, again: () => {}, adding: false };
   was?.job?.stop.abort();
+  // 공구 표가 바뀌었으면 더한 프로그램도 다시 재야 한다(자루와 홀더의 치수가 든 값이다)
+  for (const x of now.others) x.cut = null;
   open.set(d, now);
   return now;
 }
@@ -197,20 +206,19 @@ interface Need {
   /** 잰 것이 아니라 이만큼이면 넉넉한 값 */
   most: boolean;
 }
-function needOf(o: Open, t: KitTool, what: 'flute' | 'reach'): Need | null {
-  const got = o.cut?.got;
+function needOf({ cut: got }: Program, t: KitTool, what: 'flute' | 'reach'): Need | null {
   if (!got || typeof got === 'string') return null;
   const v = got.needs.get(t.number)?.[what];
   if (v) return { value: v, most: false };
-  const low = o.nc.tools.find((x) => x.number === t.number)?.cutMin?.[2];
+  const { low } = t;
   return got.top !== null && low !== undefined && got.top - low > 0 ? { value: got.top - low, most: true } : null;
 }
 const haveOf = (t: KitTool, what: 'flute' | 'reach'): number | undefined => (what === 'flute' ? t.row.tool.fluteLen : t.row.tool.holderAt);
 const EPS = 0.005;
 /** 모자란 길이(넉넉한 값밖에 모르면 모자란다고 하지 않는다) */
-const shortBy = (o: Open, t: KitTool, what: 'flute' | 'reach'): number => {
-  const [need, have] = [needOf(o, t, what), haveOf(t, what)];
-  return need && !need.most && have !== undefined && need.value - have > EPS * (o.nc.units === 'inch' ? 1 / 25.4 : 1) ? need.value - have : 0;
+const shortBy = (p: Program, t: KitTool, what: 'flute' | 'reach'): number => {
+  const [need, have] = [needOf(p, t, what), haveOf(t, what)];
+  return need && !need.most && have !== undefined && need.value - have > EPS * (p.nc.units === 'inch' ? 1 / 25.4 : 1) ? need.value - have : 0;
 };
 
 /** 준비표. at = 그 이동의 줄을 적는 마디(화면은 누르는 것, 종이는 글) */
@@ -218,7 +226,7 @@ function prepTable(d: NcDoc, o: Open, at: (move: number) => Node, look: string |
   const w = words(d);
   const { lathe } = o.nc;
   const length = (t: KitTool, what: 'flute' | 'reach'): HTMLElement => {
-    const [need, have, miss] = [needOf(o, t, what), haveOf(t, what), shortBy(o, t, what)];
+    const [need, have, miss] = [needOf(o.main, t, what), haveOf(t, what), shortBy(o.main, t, what)];
     return h(
       'td',
       { class: 'num' },
@@ -367,14 +375,49 @@ function setupNotes(o: Open): Node[][] {
 }
 const idText: Record<IdBy, string> = { name: '이름과 지름', size: '종류와 치수', number: '번호뿐' };
 
+/** 624차: 모든 프로그램에 닿는 길이 하나. from = 그 길이가 드는 프로그램, left = 길이를 모르는 프로그램의 수. 길이는 mm */
+interface Longest extends Need {
+  from: Wear;
+  left: number;
+  short: number;
+}
+function longest(j: Joined, what: 'flute' | 'reach'): Longest | null {
+  let best: Longest | null = null;
+  let [left, short] = [0, 0];
+  for (const x of j.wears) {
+    const k = x.prog.nc.units === 'inch' ? 25.4 : 1;
+    const need = needOf(x.prog, x.tool, what);
+    if (!need) left++;
+    else if (!best || need.value * k > best.value) best = { value: need.value * k, most: need.most, from: x, left: 0, short: 0 };
+    short = Math.max(short, shortBy(x.prog, x.tool, what) * k);
+  }
+  return best && { ...best, left, short };
+}
+/** 길이를 하나라도 쟀나 */
+const measured = (o: Open): boolean => programs(o).some((p) => p.cut && typeof p.cut !== 'string');
+
 /** 모든 프로그램의 공구를 한 표로 */
 function joinedTable(d: NcDoc, o: Open, list: readonly Joined[], look: string | null): HTMLElement {
   const w = words(d);
   const all = programs(o);
+  const lengths = measured(o);
+  const mm = w.inch ? 25.4 : 1;
+  const length = (j: Joined, what: 'flute' | 'reach'): HTMLElement => {
+    const x = longest(j, what);
+    if (!x) return h('td', { class: 'num' }, '—');
+    return h(
+      'td',
+      { class: 'num' },
+      file(`${x.most ? '≤ ' : ''}${size(x.value / mm, w)}`),
+      ...(j.wears.length > 1 ? [small(file(x.from.prog.name))] : []),
+      ...(x.left ? [small(h('span', {}, `재지 못한 프로그램 ${fmtInt(x.left)}개`))] : []),
+      ...(x.short ? [small(h('b', {}, `${size(x.short / mm, w)} 모자람`))] : []),
+    );
+  };
   return h(
     'table',
     { class: look, 'aria-label': '모든 프로그램의 공구' },
-    h('thead', {}, h('tr', {}, h('th', {}, '이름'), h('th', { class: 'num' }, `지름(${w.u})`), h('th', {}, '프로그램과 번호'), h('th', { class: 'num' }, '부품마다 깎는 시간'), h('th', { class: 'num' }, '공구 수'))),
+    h('thead', {}, h('tr', {}, h('th', {}, '이름'), h('th', { class: 'num' }, `지름(${w.u})`), h('th', {}, '프로그램과 번호'), ...(lengths ? [`필요한 날 길이(${w.u})`, `필요한 나온 길이(${w.u})`].map((x) => h('th', { class: 'num' }, x)) : []), h('th', { class: 'num' }, '부품마다 깎는 시간'), h('th', { class: 'num' }, '공구 수'))),
     h(
       'tbody',
       {},
@@ -387,6 +430,7 @@ function joinedTable(d: NcDoc, o: Open, list: readonly Joined[], look: string | 
           h('td', { class: 'wrap', style: 'min-width:6.5em' }, name ? file(name) : h('span', {}, row.kindFrom === 'default' ? '이름 없음' : KIND[row.tool.kind]), small(h('span', {}, idText[by]))),
           h('td', { class: 'num' }, row.diameterFrom === 'default' ? '—' : fmtNum(row.tool.diameter * k)),
           h('td', { class: 'wrap' }, ...j.wears.map((x) => h('div', {}, ...(all.length > 1 ? [file(x.prog.name), ' · '] : []), numberOf(x.tool)))),
+          ...(lengths ? [length(j, 'flute'), length(j, 'reach')] : []),
           h('td', { class: 'num' }, ...j.wears.map((x) => h('div', {}, x.tool.use.sec > 0 ? timeText(x.tool.use.sec) : '—'))),
           h('td', { class: 'num' }, countText(j)),
         );
@@ -397,19 +441,19 @@ function joinedTable(d: NcDoc, o: Open, list: readonly Joined[], look: string | 
 
 /** 무엇을 어떻게 셈했는지 */
 function about(o: Open): string[] {
-  const got = o.cut?.got;
   const all = programs(o);
-  const cut = got && typeof got !== 'string' ? got : null;
-  const most = !!cut && o.main.tools.some((t) => needOf(o, t, 'flute')?.most || needOf(o, t, 'reach')?.most);
+  const cuts = all.flatMap((p) => (p.cut && typeof p.cut !== 'string' ? [{ p, cut: p.cut }] : []));
+  const most = cuts.some(({ p }) => p.tools.some((t) => needOf(p, t, 'flute')?.most || needOf(p, t, 'reach')?.most));
   return [
     '깎는 시간은 깎는 이송으로 움직인 길이를 적힌 이송으로 나눈 것입니다. 다가가고 물러나는 이송과 허공을 지난 이송도 들고, 급속 · 휴지 · 공구 교환 · 가속은 들지 않습니다. 구멍은 고정 사이클로 뚫은 것만 셉니다.',
     ...(all.some((p) => p.lost) ? ['반경 보정 값을 몰라, 보정을 켠 이동은 적힌 길로 쟀습니다.'] : []),
     ...(all.some((p) => p.nc.notices.some((n) => n.kind === 'missing-program')) ? ['찾지 못한 부프로그램이 있습니다. 거기서 쓰는 공구와 시간은 들지 않았습니다.'] : []),
-    ...(cut ? ['필요한 길이는 깎기 탭의 소재와 공구로 끝까지 깎아, 자루와 홀더가 소재에 닿지 않는 가장 짧은 길이를 공구 끝에서 잰 것입니다. 여유는 더하지 않았고, 고정구에 닿는지는 보지 않았습니다. 자루 지름을 넣지 않았으면 날과 같은 굵기로 봅니다.'] : []),
+    ...(cuts.length ? ['필요한 길이는 깎기 탭의 소재와 공구로 끝까지 깎아, 자루와 홀더가 소재에 닿지 않는 가장 짧은 길이를 공구 끝에서 잰 것입니다. 여유는 더하지 않았고, 고정구에 닿는지는 보지 않았습니다. 자루 지름을 넣지 않았으면 날과 같은 굵기로 봅니다.'] : []),
     ...(most ? ['「≤」는 잰 값이 아닙니다. 홀더의 지름을 모르거나 칸보다 얇게 깎아 재지 못해, 소재 윗면에서 공구 끝이 가장 깊이 간 데까지를 적었습니다. 그만큼이면 소재에 닿지 않습니다.'] : []),
-    ...(cut && o.main.tools.some((t) => !needOf(o, t, 'flute')) ? ['필요한 날 길이를 비운 공구는 이 소재에서 깎는 것이 보이지 않았습니다. 깎기 탭에서 소재 상자와 고른 면을 확인하십시오.'] : []),
-    ...(cut?.from === '절삭 범위에서 추정' ? ['소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 높으면 길이도 더 있어야 합니다.'] : []),
-    ...(cut?.left ? ['깎지 않은 이동이 있어, 그 뒤의 이동은 필요한 길이에 넣지 않았습니다.'] : []),
+    ...(cuts.some(({ p }) => p !== o.main) ? ['더한 프로그램은 그 프로그램에 적힌 공작물을, 없으면 절삭 범위를 소재로 보고 쟀습니다. 한 공구에 프로그램이 여럿이면 가장 긴 길이입니다.'] : []),
+    ...(cuts.some(({ p }) => p.tools.some((t) => !needOf(p, t, 'flute'))) ? ['필요한 날 길이를 비운 공구는 이 소재에서 깎는 것이 보이지 않았습니다. 깎기 탭에서 소재 상자와 고른 면을 확인하십시오.'] : []),
+    ...(cuts.some(({ cut }) => cut.from === '절삭 범위에서 추정') ? ['소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 높으면 길이도 더 있어야 합니다.'] : []),
+    ...(cuts.some(({ cut }) => cut.left) ? ['깎지 않은 이동이 있어, 그 뒤의 이동은 필요한 길이에 넣지 않았습니다.'] : []),
   ];
 }
 const RULE = '수명이 부품 하나보다 길면 부품 사이에서만 갑니다. 짧으면 부품마다 새 공구로 시작해, 가장 적은 공구로 되는 자리에서 갑니다. 갈 자리는 공구가 급속으로 소재에서 나온 데이고, 프로그램이 그 공구를 부르는 자리를 먼저 고릅니다.';
@@ -417,6 +461,15 @@ const RULE = '수명이 부품 하나보다 길면 부품 사이에서만 갑니
 // ───────────────────────── 화면 ─────────────────────────
 
 let client: ParseWorkerClient | null = null;
+/** 624차: 더한 프로그램을 다시 읽은 문서(글과 이동은 셈하는 동안만 든다) */
+async function reread({ name, file: f }: Program, settings: NcSettings): Promise<NcDoc> {
+  client ??= new ParseWorkerClient();
+  const opts = settingsOpenOptions(settings);
+  return createDoc(name, f!.size, await client.open(name, await f!.arrayBuffer(), opts), opts);
+}
+/** 길이를 재지 못한 프로그램과 까닭 */
+const failed = (o: Open): (Node | string)[][] =>
+  programs(o).flatMap((p) => (typeof p.cut === 'string' ? [[h('b', {}, '재지 못함'), ' ', ...(o.others.length ? [file(p.name), ' '] : []), h('span', {}, p.cut)]] : []));
 
 /** 묶음의 제목 밑을 채운다 */
 export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
@@ -493,10 +546,10 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     done.textContent = job ? ` ${job.percent}%` : '';
     if (!!job !== !!doing.childNodes.length) doing.replaceChildren(...(job ? [h('span', {}, '깎아 보는 중입니다.'), done] : []));
     if (job) return;
-    const got = o.cut?.got;
     tool.replaceChildren(prepTable(d, o, go, 'grid'));
-    notes.replaceChildren(...(typeof got === 'string' ? [hint(h('b', {}, '재지 못함'), ' ', h('span', {}, got))] : []), ...about(o).map((t) => hint(t)));
+    notes.replaceChildren(...failed(o).map((x) => hint(...x)), ...about(o).map((t) => hint(t)));
   };
+  o.paint = paint;
   measure.addEventListener('click', () => {
     if (o.job) return;
     const job = (o.job = { percent: 0, stop: new AbortController() });
@@ -506,21 +559,26 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       job.percent = percent;
       o.show();
     };
-    void p.host
-      .simLoader!()
-      .then((sim) => sim.needs!(d, say, job.stop.signal))
-      .then(
-        (got) => {
-          if (got) o.cut = { sig: o.sig, got };
-        },
-        (e: unknown) => toast([mixSpan(mix`필요한 길이를 재지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error'),
-      )
+    const { signal } = job.stop;
+    void (async () => {
+      const sim = await p.host.simLoader!();
+      // 624차: 이미 잰 더한 프로그램은 다시 읽지 않는다
+      const list = programs(o).filter((x) => x === o.main || (!x.cut && !x.nc.lathe));
+      for (const [k, prog] of list.entries()) {
+        const part = (percent: number): void => say(Math.floor((k * 100 + percent) / list.length));
+        const got = prog === o.main ? await sim.needs!(d, part, signal) : await sim.needsApart!(await reread(prog, p.host.settings), part, signal);
+        if (!got || signal.aborted) return;
+        prog.cut = got;
+      }
+    })()
+      .catch((e: unknown) => toast([mixSpan(mix`필요한 길이를 재지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error'))
       .finally(() => {
         o.job = null;
         o.show();
+        o.paint();
       });
   });
-  const lengths = nc.lathe || !p.host.simLoader ? [] : [h('div', { class: 'share-actions' }, measure, stop), doing, hint('누르면 끝까지 한 번 깎아, 공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이를 잽니다. 자루와 홀더의 치수는 깎기 탭의 공구 표에 넣습니다.')];
+  const lengths = nc.lathe || !p.host.simLoader ? [] : [h('div', { class: 'share-actions' }, measure, stop), doing, hint('누르면 끝까지 한 번 깎아, 공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이를 잽니다. 더한 프로그램도 함께 잽니다. 자루와 홀더의 치수는 깎기 탭의 공구 표에 넣습니다.')];
 
   // ── 수명 칸 ──
   const ids = new Map<string, { tool: KitTool; numbers: Node[] }>();
@@ -599,7 +657,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
             if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
             const comp = compOf(got, rowsOf(got), null);
             // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
-            o.others.push({ name: f.name, nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), parts: null, lost: compLost(comp) });
+            o.others.push({ name: f.name, nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), parts: null, lost: compLost(comp), cut: null, file: f });
           } catch (e) {
             toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
           }
@@ -649,11 +707,10 @@ export function printKit(d: NcDoc): HTMLElement[] {
   const note = (...c: (Node | string)[]): HTMLElement => h('p', { class: 'sheet-note' }, ...c);
   const main = o.main.tools.map((t) => wearOf(o.main, t)).filter((x) => x.life);
   const list = joined(o);
-  const got = o.cut?.got;
   return [
     h('h2', {}, '공구 준비표'),
     prepTable(d, o, at, null),
-    ...(typeof got === 'string' ? [note(h('b', {}, '재지 못함'), ' ', h('span', {}, got))] : []),
+    ...failed(o).map((x) => note(...x)),
     ...(main.length
       ? [
           h('h2', {}, '공구 수명과 교체'),
@@ -696,8 +753,14 @@ function kitTables(d: NcDoc, o: Open): LoadCell[][][] {
   const tool = (t: KitTool): LoadCell[] => [{ file: t.number >= 100000 ? '' : `T${t.number}` }, { file: t.name }];
   const from = (t: KitTool): LoadCell => (t.row.diameterFrom === 'user' ? '직접 넣음' : t.row.diameterFrom === 'file' ? '파일' : '모름');
   const need = (t: KitTool, what: 'flute' | 'reach'): LoadCell[] => {
-    const n = needOf(o, t, what);
-    return [n && !n.most ? len(n.value) : '', n?.most ? len(n.value) : '', len(haveOf(t, what)), len(shortBy(o, t, what))];
+    const n = needOf(o.main, t, what);
+    return [n && !n.most ? len(n.value) : '', n?.most ? len(n.value) : '', len(haveOf(t, what)), len(shortBy(o.main, t, what))];
+  };
+  /** 다른 프로그램의 단위가 달라도 이 표의 단위로 */
+  const theirs = (x: Wear, what: 'flute' | 'reach'): LoadCell[] => {
+    const n = needOf(x.prog, x.tool, what);
+    const v = n && len((n.value * (x.prog.nc.units === 'inch' ? 25.4 : 1)) / (w.inch ? 25.4 : 1));
+    return [n && !n.most ? v! : '', n?.most ? v! : ''];
   };
   const life = (x: Wear): LoadCell[] => (x.life ? [[x.life.value / w.by[x.life.by][1], 3], w.by[x.life.by][0], x.plan ? [x.plan.share * 100, 2] : '', x.plan?.every ? [x.plan.every, 0] : '', x.plan ? [x.plan.per, 0] : ''] : ['', '', '', '', '']);
   const u = w.u;
@@ -739,8 +802,8 @@ function kitTables(d: NcDoc, o: Open): LoadCell[][][] {
       ),
     ],
     [
-      ['번호', '이름', '프로그램', '알아본 것', '만들 개수', '깎는 시간(초)', '부품 하나의 몫(%)', '공구 수'],
-      ...joined(o).flatMap((j) => j.wears.map((x): LoadCell[] => [...tool(x.tool), { file: x.prog.name }, idText[x.tool.by], x.prog.parts ? [x.prog.parts, 0] : '', [x.tool.use.sec, 1], x.plan ? [x.plan.share * 100, 2] : '', j.count === null ? '' : { file: countText(j) }])),
+      ['번호', '이름', '프로그램', '알아본 것', '만들 개수', '깎는 시간(초)', '부품 하나의 몫(%)', '공구 수', `필요한 날 길이(${u})`, `이만큼이면 되는 날 길이(${u})`, `필요한 나온 길이(${u})`, `이만큼이면 되는 나온 길이(${u})`],
+      ...joined(o).flatMap((j) => j.wears.map((x): LoadCell[] => [...tool(x.tool), { file: x.prog.name }, idText[x.tool.by], x.prog.parts ? [x.prog.parts, 0] : '', [x.tool.use.sec, 1], x.plan ? [x.plan.share * 100, 2] : '', j.count === null ? '' : { file: countText(j) }, ...theirs(x, 'flute'), ...theirs(x, 'reach')])),
     ],
   ];
 }

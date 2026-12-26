@@ -86,7 +86,7 @@ export interface PanelHost {
   renderSimTab(body: HTMLElement, d: NcDoc, was?: string): void;
   /** 깎은 모양 견주기(shape-ui.ts)가 따르는 깎기 탭의 값 — 590차: 그 면에 정한 소재, 591차: 고른 면을 알아보는 글(고르지 않았으면 null) */
   /** 607차: 깎기 탭의 조각을 받아 — 작업 시트에 싣는 깎는 양(sim.ts printedLoad) */
-  simLoader?(): Promise<{ printedLoad(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<HTMLElement[] | null>; needs?(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<KitCut | string | null> }>;
+  simLoader?(): Promise<{ printedLoad(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<HTMLElement[] | null>; needs?(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<KitCut | string | null>; needsApart?(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<KitCut | string | null> }>;
   simPick?(): { readonly want: string | null; ownStock(face: string): SimBox | null } | null;
   /** 3D 보기 코어가 지금 장면 입력에서 빼거나 고친 것(55차 — 코어 0.50.0, 정보 탭 "3D 보기 경고") */
   sceneIssues?(): readonly SceneIssue[];

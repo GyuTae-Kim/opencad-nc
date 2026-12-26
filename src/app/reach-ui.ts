@@ -76,6 +76,18 @@ async function ask(d: NcDoc, seen: Seen, settings: NcSettings, key: string): Pro
   return same();
 }
 
+/** 624차: 지은 글이 지금 고른 기계의 이동 범위에 드는지 [기계 이름, 한 줄]. 범위를 넣지 않았으면 null */
+export async function reachOnce(d: NcDoc, bytes: Uint8Array<ArrayBuffer>, settings: NcSettings): Promise<[string, string] | null> {
+  const { use, list } = shop.get();
+  const setup = list[use];
+  if (!setup || [...setup.min, ...setup.max].every((v) => v === null)) return null;
+  const nc = d.nc!;
+  const own = new ParseWorkerClient();
+  const opts = { ...d.ncOptions, ...settingsOpenOptions(settings), dialect: nc.dialect, lathe: !!nc.lathe, jobMain: undefined, reach: setupFor(d) };
+  const { reach } = await own.open(d.name, bytes.slice().buffer, opts).finally(() => own.dispose());
+  return reach ? [use, verdict(d, setup, reach)] : null;
+}
+
 // ───────────────────────── 답을 적는 말(화면 · 작업 시트 · CSV가 같은 것을 쓴다) ─────────────────────────
 
 const SAVE = '이동 범위 CSV로 저장';

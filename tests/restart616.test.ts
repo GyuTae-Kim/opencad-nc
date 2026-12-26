@@ -193,6 +193,12 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
     expect(at('a.nc', 'G21 G90 G17\nT2 M6\nG54\nS900 M3\nG0 X-9. Y0\nG43 H2 Z50.\nZ-1.\nG1 X80. F500.\nY8.\nX-9.\nG0 Z50.\nM30\n', 9).slice(-3)).toEqual(['G0 G43 H2 Z50.', 'G0 Z4.', 'G1 Z-1. F500.']);
   });
 
+  it('624차: 다섯 자리 M98 P는 해석기처럼 읽는다. 그 번호의 O가 글에 있거나 P 전체가 번호인 컨트롤러면 앞자리를 되풀이로 나누지 않는다', () => {
+    const text = (o: string): string => `G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z20.\nM98 P31001\nG0 X5.\nG1 Z-1. F100.\nM30\n${o}\nG0 X9.\nM99\n`;
+    const say = (o: string, nc: object): string => at('a.nc', text(o), 8, nc)[0]!.replace(/^G21 .*/, '지음');
+    expect([say('O31001', { dialect: 'fanuc' }), say('O1001', { dialect: 'fanuc' }), say('O1001', { dialect: 'linuxcnc' }), say('O31001', { dialect: 'linuxcnc' }), say('O1001', { dialect: 'haas', machine: { haasCalls: 'whole' } })]).toEqual(['지음', '지음', '부프로그램 O31001 @7', '지음', '부프로그램 O31001 @7']);
+  });
+
   it('Heidenhain: 사이클의 값과 원 중심까지. 이어 적은 블록의 가운데는 짓지 않는다', () => {
     expect(at('p.h', HEI, 11)).toEqual(['TOOL CALL 5 Z S4000 F800', 'L Z+100 R0 FMAX M3', 'L X+50 Y+20 R0 FMAX', 'L M8', 'L Z+2 R0 FMAX', 'L Z-3 R0 F200', 'L F800', 'CC X+50 Y+40']);
     expect(at('p.h', HEI, 25)).toEqual(['TOOL CALL 7 Z S1500 F150', 'L Z+100 R0 FMAX M3', 'L X+20 Y+20 R0 FMAX', 'L M8', 'L Z+50 R0 FMAX', 'CYCL DEF 200 DRILLING ~\nQ200=2 ~\nQ201=-10 ~\nQ206=150 ~\nQ202=5 ~\nQ210=0 ~\nQ203=+0 ~\nQ204=50 ~\nQ211=0', 'CC X+50 Y+40']);

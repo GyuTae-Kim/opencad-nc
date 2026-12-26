@@ -493,7 +493,7 @@ const SINKS: Record<string, number> = {
   // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘 — icon(ic), 부르는 곳 둘이 글자 그대로)
   'src/app/compare-ui.ts': 1,
   // 615차: 줄 고치기의 단추 다섯(고정 그림 — PENCIL · ICON). 616차: 이 줄부터 다시 시작(고정 그림 — RESUME) 1 → 2
-  'src/app/doc-late.ts': 2,
+  'src/app/doc-late.ts': 3,
   'src/app/dom.ts': 2,
   'src/app/edit-ui.ts': 1,
   'src/app/measure-lock.ts': 1,

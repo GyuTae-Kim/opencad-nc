@@ -141,6 +141,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/air-ui.ts': ['h2'],
   // 619차: 깎기 탭 묶음 「절삭 조건」(h3) 안의 목록 제목(한 줄이 만든다)과 「공구마다 쓰는 기준」 h4, 작업 시트의 제목들 h2(인쇄 때만 보임)
   'src/app/cond-ui.ts': ['h4', 'h4', 'h2', 'h2', 'h2', 'h2'],
+  // 624차: 옮기고 돌리기 상자의 답(조심할 것 · 깎는 범위 · 넣은 코드 · 바뀐 줄)
+  'src/app/place-ui.ts': ['h3', 'h3', 'h3', 'h3'],
   // 623차: 공구 준비표와 수명(탭의 묶음 안 h4, 작업 시트 h2)
   'src/app/kit-ui.ts': ['h4', 'h4', 'h4', 'h2', 'h2', 'h2'],
   // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
@@ -163,6 +165,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/sim.ts': ['sim-skip-head'],
   'src/app/turn-ui.ts': ['sim-skip-head'],
   'src/app/edit-ui.ts': ['ce-head'],
+  'src/app/place-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],

@@ -232,6 +232,13 @@ export function editBar(p: InfoPanel, d: NcDoc, find: HTMLElement): HTMLElement 
   return d.edit?.bar ?? '';
 }
 
+/** 문서의 바이트: 고친 글을 읽어 보이는 중이면 그 글(다시 시작할 파일 · 옮긴 파일) */
+export async function bytesOf(d: NcDoc): Promise<Uint8Array> {
+  const nc = d.nc!;
+  if (d.edit?.bytes()) return nc.source.bytes;
+  return d.original ? new Uint8Array(await d.original.arrayBuffer()) : nc.source.bytes;
+}
+
 const RESUME = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 4h14M3 16h5M3 10h3"/><path d="M10 8.5l7 4.25-7 4.25z"/></svg>';
 /** 616차: 고치기 단추 옆의 「이 줄부터 다시 시작」. 선반 · 여러 파일을 이은 작업에서는 짓지 않으므로 감춘다(src/restart.ts) */
 function restartButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
@@ -241,6 +248,31 @@ function restartButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
     b.addEventListener('click', () => openRestart(p));
   }
   b.hidden = !d.nc || !!d.nc.lathe || !!d.job;
+  placeButton(p, d, find);
+}
+const SHIFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 11.5h6v6h-6z"/><path d="M11 9.5l4-4 3 3-4 4z"/><path d="M4 8.5a6 6 0 0 1 5-5M6.8 2.8L9 3.4l-.8 2.2"/></svg>';
+const PLACE = '프로그램 옮기고 돌리기';
+/** 624차: 그 옆의 「프로그램 옮기고 돌리기」. 짓지 않는 것(선반 · 이은 작업 · Heidenhain)에서는 감춘다(src/place.ts) */
+function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
+  let b = find.querySelector<HTMLButtonElement>('.place-btn');
+  if (!b) {
+    find.append((b = h('button', { class: 'btn small icon-only place-btn', type: 'button', title: PLACE, 'aria-label': PLACE, html: SHIFT })));
+    b.addEventListener('click', () => openPlace(p));
+  }
+  b.hidden = !d.nc || !!d.nc.lathe || !!d.job || d.nc.kind === 'heidenhain';
+}
+function openPlace(p: InfoPanel): void {
+  oneShot();
+  void import('./place-ui').then(
+    (m) => {
+      loadDone(PLACE);
+      if (p.doc?.nc) m.startPlace(p, p.doc);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(PLACE, () => openPlace(p));
+    },
+  );
 }
 function openRestart(p: InfoPanel): void {
   oneShot();

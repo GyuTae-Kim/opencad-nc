@@ -408,6 +408,9 @@ const SITES: readonly Site[] = [
   // 607차: 작업 시트의 깎는 양 재기를 그만두는 신호 — 재기 하나마다 새로 만들고, 그 신호에 단 듣기는 재기가 끝나면 뗀다
   { row: 'S2', file: `${A}panel-info.ts`, line: 'let cutting: { d: NcDoc; percent: number; stop: AbortController } | null = null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}panel-info.ts`, line: 'const job = load && withCut ? (cutting = { d, percent: 0, stop: new AbortController() }) : null;', when: '듣기 없음(인쇄마다 새로)' },
+  // 624차: 옮기고 돌리기 — 짓는 것 하나(값을 고치거나 상자를 닫으면 끊음)
+  { row: 'S2', file: `${A}place-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
+  { row: 'S2', file: `${A}place-ui.ts`, line: 'const mine = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   // 623차: 필요한 길이 재기
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'job: { percent: number; stop: AbortController } | null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'const job = (o.job = { percent: 0, stop: new AbortController() });', when: '듣기 없음(잴 때마다 새로)' },
@@ -512,7 +515,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}dom.ts`]: 3,
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
   // 615차: 찾기 칸 끝의 고치기 단추(찾기 칸과 함께 한 번) 1 → 2 · 616차: 그 옆의 다시 시작 단추 2 → 3
-  [`${A}doc-late.ts`]: 3,
+  // 624차: 옮기고 돌리기 단추(찾기 칸과 함께 사라짐) 3 → 4
+  [`${A}doc-late.ts`]: 4,
   // 616차: 다시 시작 상자 — 닫기 · 저장 · 좋은 줄 click과 신호의 abort(상자와 함께 사라짐). 617차: M 코드의 표시 change · 다시 짓기 click 4 → 6
   [`${A}restart-ui.ts`]: 6,
   // 621차: 찾아 바꾸기 상자(닫으면 상자와 함께 사라짐), 보정을 켠 길 고르기(탭 몸통과 함께)
@@ -544,6 +548,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 622차: 시간만 다시 쟀을 때 「공구 경로」 묶음을 새로(그 묶음에 단 것 — 탭 몸통과 함께 사라짐) 34 → 35
   // 623차: 공구 준비표 단추 click, Haas의 다섯 자리 P change(탭 몸통과 함께 사라짐) 35 → 37
   [`${A}panel-info.ts`]: 37,
+  // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
+  [`${A}place-ui.ts`]: 8,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
   [`${A}kit-ui.ts`]: 9,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
@@ -670,8 +676,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 618차: 267 → 274(기계의 이동 범위 여섯과 그 단추)
     // 619차: 274 → 283(절삭 조건 다섯과 그 칸 둘, 이름을 붙여 기억하는 줄을 나눈 것과 CSV 단추)
     // 620차: 283 → 290(옮기기 점검)
-    expect(adds).toBe(315);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(315);
+    // 624차: 315 → 324(옮기고 돌리기 상자 여덟과 그 단추)
+    expect(adds).toBe(324);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(324);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([14, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

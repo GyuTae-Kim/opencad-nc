@@ -6665,7 +6665,8 @@ export class Runner extends NcEmitter {
     let reps = blk.has[LL] ? Math.round(blk.val[LL]!) : blk.has[LK] && !ext ? Math.round(blk.val[LK]!) : 1;
     const idx = this.buildOIndex();
     if (!ext && !idx.has(prog) && prog > 9999 && !blk.has[LL] && !blk.has[LK]) {
-      const form = this.dialect === 'haas' ? this.haasCalls : 'front';
+      // 624차: LinuxCNC는 되풀이를 L로만 적고 P는 `o100`의 번호다(O 코드 설명서 — 읽음). Sinumerik의 ISO 모드는 `M98 P30021`이 0021을 세 번이라(검색 요지) Fanuc과 같다
+      const form = this.dialect === 'linuxcnc' ? 'whole' : this.dialect === 'haas' ? this.haasCalls : 'front';
       const whole = form === 'whole';
       if (this.dialect === 'haas' && !this.notices.some((n) => n.kind === 'haas-calls')) this.notices.push({ kind: 'haas-calls', call: prog, whole, asked: !!form });
       if (!whole) {

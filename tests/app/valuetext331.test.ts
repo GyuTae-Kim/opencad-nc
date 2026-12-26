@@ -137,6 +137,8 @@ const SITES: Record<string, Record<string, number>> = {
   // 591차: 목표 모양을 옮길 값 셋(한 줄이 만든다)
   // 596차: 나눌 줄 번호와 몇 번째 지날 때(한 줄이 만든다) 1 → 2
   'src/app/target-ui.ts': { number: 2 },
+  // 624차: 옮기는 양 · 각 · 벌 수 · 간격(한 줄이 만든다)
+  'src/app/place-ui.ts': { number: 1 },
   // 618차: 기계의 범위 · 원점 · 공구 길이(한 줄이 만든다)
   'src/app/reach-ui.ts': { number: 1 },
   // 623차: 공구 수명 · 만들 개수 · 공구 자리(한 줄이 만든다)
