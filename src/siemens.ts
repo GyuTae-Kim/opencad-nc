@@ -39,6 +39,7 @@ import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, WCS_OFF, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
 import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcProgram } from './model';
+import { CODE_M, CODE_T, ENDLESS, BAD_BLOCK, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_LOOP, STEP_SET, SYSTEM } from './steps';
 import { sourceLine, type NcSource } from './text';
 
 const DEG = Math.PI / 180;
@@ -552,9 +553,19 @@ class SiemensRunner extends Runner {
 
   // ───────────────────────── 실행 ─────────────────────────
 
+  // ── 628차: 돈 블록의 차례(steps.ts) ──
+  /** 지금 줄에서 해석하는 글이 시작하는 자리, 식의 겹침, 지금 읽는 낱말의 처음 */
+  private logAt = 0;
+  private logDeep = 0;
+  private logTok = 0;
+  private logCode = '';
+  /** 극좌표로 적은 블록이다(끝난 자리를 적는다) */
+  private logPolar = false;
+
   override run(): void {
     this.index();
     this.pc = 0;
+    const { log } = this;
     while (!this.ended) {
       // 글 끝: 마지막 파일의 부프로그램이 RET·M17 없이 끝에 닿았으면 돌아간다
       if (this.pc >= this.src.lineCount) {
@@ -580,17 +591,28 @@ class SiemensRunner extends Runner {
         else break;
         continue;
       }
+      const tools = this.toolChanges;
+      log?.begin(line, this.sStack.reduce((n, f) => n + +(f.kind === 'sub'), 0), (this.modalCall ? STEP_CYCLE : 0) | (this.absolute ? 0 : STEP_INC), this.sCip || this.sCt ? 4 : this.sMotion / 10, this.mb.count);
       try {
+        this.logDeep = 0;
+        this.logPolar = false;
         this.step(line);
         this.blockDone();
       } catch (err) {
         if (!(err instanceof ExprError)) throw err;
         this.w.add(`읽을 수 없는 블록 — ${err.message}`, line);
+        log?.bad(BAD_BLOCK, line);
         // 53차: 깨진 블록이 든 끝없는 고리
         if (this.badBlockStop(line)) {
           this.hitLimit = true;
           break;
         }
+      }
+      if (log) {
+        if (this.toolChanges !== tools) log.code(line, CODE_T + this.tool);
+        log.hole = null;
+        log.frame(this.xf, this.off, ZERO3, this.scale);
+        this.logEnd();
       }
       this.afterLine(line);
       if (this.limitReached(line)) break;
@@ -600,6 +622,29 @@ class SiemensRunner extends Runner {
         break;
       }
     }
+    if (this.hitLimit) log?.bad(ENDLESS, this.pc - 1);
+  }
+
+  /** 갈래 · 부르기 · 돌아오기를 적는다 */
+  private logKind(kw: string, line: number): void {
+    const { log } = this;
+    if (!log) return;
+    if (kw === 'REPEATB' || (kw === 'REPEAT' && this.kwAt[line] !== 'REPEAT')) log.flag(STEP_LOOP);
+    else if (/^(?:IF|ELSE|ENDIF|LOOP|ENDLOOP|WHILE|ENDWHILE|FOR|ENDFOR|UNTIL|REPEAT|GOTO[FBC]?)$/.test(kw)) log.flag(STEP_CTRL);
+    else if (kw === 'DEF') log.flag(STEP_SET);
+    else if (kw === 'CALL' || kw === 'PCALL') log.flag(STEP_CALL);
+    else if (kw === 'RET' || kw === 'PROC') log.flag(STEP_BACK);
+  }
+  private logEnd(): void {
+    if (this.log && (this.xf || this.logPolar)) this.log.end([0, 1, 2].map((a) => this.pos[a]! - this.off[a]!));
+  }
+  /** 식의 값을 글의 자리에 적는다(수로 적은 것은 빼고) */
+  private logExpr(sc: Scan, from: number, v: number): void {
+    // 다음 블록이나 윤곽을 미리 읽는 식은 이 줄의 것이 아니다
+    if (sc.s !== this.logCode) return;
+    const t = sc.s.slice(from, sc.i);
+    const head = t.length - t.trimStart().length;
+    if (!/^[-+]?\s*(?:\d+\.?\d*|\.\d+)$/.test(t.trim())) this.log!.cut(this.logAt + from + head, this.logAt + from + t.trimEnd().length, v);
   }
 
   /** 54차: 고리 상태 서명 — 부르기·구간 반복 틀(번호·남은 횟수), 도는 FOR, 모달 부르기(MCALL)(repeatStop) */
@@ -617,6 +662,8 @@ class SiemensRunner extends Runner {
     } else {
       this.sStack.pop();
       this.pc = f.ret;
+      // 628차: 바깥 구간이 이 REPEAT 줄에서 끝나면 그것도 한 번 돈 것이다
+      this.afterLine(f.ret - 1);
     }
   }
 
@@ -638,6 +685,9 @@ class SiemensRunner extends Runner {
     }
     const kw = /^[A-Z_]+/.exec(code)?.[0] ?? '';
     const sc = new Scan(code);
+    this.logAt = rawCode.trimEnd().length - code.length;
+    this.logCode = code;
+    this.logKind(kw, line);
     switch (kw) {
       case 'IF':
         sc.eatWord('IF');
@@ -771,6 +821,7 @@ class SiemensRunner extends Runner {
   // ── 변수 ──
   private sGet(name: string): number | undefined {
     const m = /^R(\d+)$/.exec(name);
+    this.log?.use(m ? `R${+m[1]!}` : name, false, this.pc - 1, !m || this.r.has(+m[1]!));
     if (m) return this.r.get(+m[1]!) ?? 0;
     for (let k = this.sStack.length - 1; k >= 0; k--) {
       const l = this.sStack[k]!.locals;
@@ -781,6 +832,7 @@ class SiemensRunner extends Runner {
   }
   private sSet(name: string, v: number): void {
     const m = /^R(\d+)$/.exec(name);
+    this.log?.use(m ? `R${+m[1]!}` : name, true, this.pc - 1);
     if (m) {
       this.r.set(+m[1]!, v);
       return;
@@ -806,6 +858,8 @@ class SiemensRunner extends Runner {
 
   // ── 식 ──
   private expr(sc: Scan): number {
+    const from = sc.i;
+    this.logDeep++;
     let v = this.andExpr(sc);
     for (;;) {
       if (sc.eatWord('OR')) {
@@ -814,7 +868,10 @@ class SiemensRunner extends Runner {
       } else if (sc.eatWord('XOR')) {
         const b = this.andExpr(sc);
         v = (v !== 0) !== (b !== 0) ? 1 : 0;
-      } else return v;
+      } else {
+        if (!--this.logDeep && this.log) this.logExpr(sc, from, v);
+        return v;
+      }
     }
   }
   private andExpr(sc: Scan): number {
@@ -918,6 +975,7 @@ class SiemensRunner extends Runner {
     // 556차: 프로그램이 적은 설정 원점의 굵은 값은 읽는다($P_UIFR[2,X,TR]=$P_UIFR[1,X,TR]+100) — 적은 적이 없으면 전처럼 읽지 않음
     const u = id === '$P_UIFR' ? this.uifrRef(sc) : null;
     const f = u?.of === 'TR' ? this.uifr.get(u.idx) : undefined;
+    if (id.startsWith('$')) this.log?.bad(SYSTEM(id), this.pc - 1);
     if (f && u!.a < 3 && f.known & (1 << u!.a)) return f.tr[u!.a]! / this.scale;
     if (id.startsWith('$')) throw new ExprError(`시스템 변수 ${id}는 읽지 않음`);
     if (id === 'TRUE') return 1;
@@ -926,6 +984,7 @@ class SiemensRunner extends Runner {
       sc.i++;
       const k = Math.round(this.expr(sc));
       if (!sc.eat(']')) throw new ExprError('] 없음');
+      this.log?.use(`R${k}`, false, this.pc - 1, this.r.has(k));
       return this.r.get(k) ?? 0;
     }
     if (sc.peek() === '(') {
@@ -1160,6 +1219,8 @@ class SiemensRunner extends Runner {
     this.sStack.pop();
     this.pc = f.ret;
     f.after?.();
+    // 628차: 되풀이하는 구간이 부르는 줄에서 끝나면 돌아온 뒤가 구간의 끝이다. 전에는 구간을 지나쳐 REPEAT를 다시 만나, 적은 것보다 여러 번 돌았다
+    this.afterLine(f.ret - 1);
   }
 
   private inModalCall(): boolean {
@@ -1377,6 +1438,7 @@ class SiemensRunner extends Runner {
     let pRep: number | undefined;
     while (!sc.end()) {
       const c = sc.peek();
+      this.logTok = sc.i;
       if (/[A-Z_$]/.test(c)) {
         const nx = sc.s[sc.i + 1] ?? '';
         // 한 글자 주소 + 수(G01·X10·L100·T1), 또는 R1= 꼴 변수·X1= 꼴 주소
@@ -1414,7 +1476,9 @@ class SiemensRunner extends Runner {
           sc.i++;
           const k = Math.round(this.expr(sc));
           if (!sc.eat(']') || !sc.eat('=')) throw new ExprError('R[…] = 없음');
-          this.r.set(k, this.expr(sc));
+          const v = this.expr(sc);
+          this.r.set(k, v);
+          this.logSet(sc, `R${k}`);
           continue;
         }
         if (sc.peek() === '(') {
@@ -1688,6 +1752,12 @@ class SiemensRunner extends Runner {
       noMove = true;
     }
 
+    this.logPolar = !!(word('AP') || word('RP'));
+    const cutter = word('D')?.value;
+    // 날 번호가 길이 보정을 정한다: 보정을 켜지 않은 이동에서도 견줄 수 있게
+    if (cutter !== undefined) this.log?.word(line, `D${cutter}`);
+    if (this.log) this.logWords(line, gs, ms, idents, calls.map((c) => c.name), lCall !== undefined);
+
     // ── 목표점(프로그램 좌표) ──
     const cur = Array.from(this.progPos());
     const incMode = (w: Word): boolean => (w.mode === 'IC' ? true : w.mode === 'AC' ? false : !this.absolute);
@@ -1937,6 +2007,7 @@ class SiemensRunner extends Runner {
     if (endProg) b.set(12, 30, true);
     this.tangentArc = this.sCt && moveAxes !== 0;
     if (b.words > 0 || b.comments.length) this.exec(b, line);
+    if (moveAxes) this.logEnd();
     // 608차: 회전축은 이 블록의 이동과 함께 다 돈다(뒤의 MCALL 사이클 앞에)
     this.spun();
     this.tangentArc = false;
@@ -2007,6 +2078,17 @@ class SiemensRunner extends Runner {
     if (ret) this.subReturn(line);
   }
 
+  /** 628차: 이 블록의 코드와 말, 부르기 */
+  private logWords(line: number, gs: readonly number[], ms: readonly number[], idents: readonly string[], calls: readonly string[], sub: boolean): void {
+    const log = this.log!;
+    for (const g of gs) log.code(line, Math.round(g * 10));
+    const inSub = this.sStack.some((f) => f.kind === 'sub');
+    // 부프로그램의 M17 · M2 · M30은 돌아가기다. CIP와 CT는 이동에 나타난다
+    for (const m of ms) if (m !== 17 && !(inSub && (m === 2 || m === 30))) log.code(line, CODE_M + m);
+    for (const id of idents) if (!this.sections.has(id) && id !== 'CIP' && id !== 'CT') log.word(line, id);
+    if (sub || calls.some((n) => this.sections.has(n)) || idents.some((n) => this.sections.has(n))) log.flag(STEP_CALL);
+    if (ms.includes(17) || (inSub && (ms.includes(2) || ms.includes(30)))) log.flag(STEP_BACK);
+  }
   private centerValue(w: Word | undefined, cur: number, a: number): number {
     if (w?.value === undefined) return cur;
     const v = w.value * this.scale * this.cMul(w, a);
@@ -2185,6 +2267,11 @@ class SiemensRunner extends Runner {
     return super.toolRadiusFor(d);
   }
 
+  /** 변수에 넣는 글의 자리: 펼치면 그 안의 식까지 함께 뺀다 */
+  private logSet(sc: Scan, name: string): void {
+    this.log?.use(name, true, this.pc - 1);
+    this.log?.cut(this.logAt + this.logTok, this.logAt + sc.i, NaN);
+  }
   /** NAME = 값: 변수면 대입, 주소면 낱말로 */
   private assignOrAddr(name: string, sc: Scan, words: Word[], line: number): void {
     sc.ws();
@@ -2222,6 +2309,7 @@ class SiemensRunner extends Runner {
     } else v = this.expr(sc);
     if (this.isVar(name)) {
       this.sSet(name, v);
+      this.logSet(sc, name);
       return;
     }
     if (name === 'LIMS') {
@@ -2245,6 +2333,7 @@ class SiemensRunner extends Runner {
     // 처음 보는 이름 = 대입(정의 없이 쓰는 변수로 본다)
     if (/^_?[A-Z][A-Z0-9_]{2,}$/.test(name)) {
       this.vars.set(name, v);
+      this.logSet(sc, name);
       return;
     }
     this.w.add(`Siemens 낱말 '${name}'은(는) 무시함`, line);

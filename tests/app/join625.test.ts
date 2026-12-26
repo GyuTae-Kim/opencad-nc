@@ -118,7 +118,7 @@ it('프로그램을 더하면 이름과 지름이 같은 공구를 묻고, 고�
   expect([kept.mock.calls[0]![1], box()]).toEqual(['-joined.nc', null]);
 });
 
-it('다른 컨트롤러 · 선반은 더할 수 있어도 까닭을 말하고 짓지 않고, 빼면 처음 상태로 돌아간다. Grbl과 Sinumerik에는 들어가는 단추가 없다', async () => {
+it('다른 컨트롤러 · 선반은 더할 수 있어도 까닭을 말하고 짓지 않고, 빼면 처음 상태로 돌아간다. Grbl에는 들어가는 단추가 없고 Sinumerik에는 있다(628차)', async () => {
   const { startJoin } = await import('../../src/app/join-ui');
   const { startPlace } = await import('../../src/app/place-ui');
   const open = (text: string, dialect: string): Parameters<typeof startJoin> => {
@@ -137,8 +137,56 @@ it('다른 컨트롤러 · 선반은 더할 수 있어도 까닭을 말하고 �
   button('빼기').click();
   expect([box().querySelectorAll('.jn-row').length, button('짓고 견주기').disabled, document.activeElement?.textContent]).toEqual([1, true, '다른 프로그램 더하기…']);
   button('닫기').click();
-  for (const [text, dialect, there] of [[A, 'fanuc', true], ['G21 G90\nG1 X9. F90\n', 'grbl', false], ['G54 G71\nT1 M6\nG0 X0 Y0\nG1 X9 F90\nM30\n', 'siemens', false]] as const) {
+  for (const [text, dialect, there] of [[A, 'fanuc', true], ['G21 G90\nG1 X9. F90\n', 'grbl', false], ['G54 G71\nT1 M6\nG0 X0 Y0\nG1 X9 F90\nM30\n', 'siemens', true]] as const) {
     startPlace(...open(text, dialect));
     expect(!!box().querySelector('.jn-open')).toBe(there);
   }
+});
+
+it('628차: Heidenhain은 프리셋을 나누고, 이름으로 부르는 공구와 DR을 그대로 두고 합친다. 좌표를 옮기는 칸은 없다', async () => {
+  const kept = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  const { startJoin } = await import('../../src/app/join-ui');
+  const part = (x: number, dr: string): string => `BEGIN PGM P MM\nBLK FORM 0.1 Z X+0 Y+0 Z-9\nBLK FORM 0.2 X+60 Y+9 Z+0\nCYCL DEF 247 DATUM SETTING Q339=+1\nTOOL CALL "MILL_10" Z S900 ${dr}\nL X+${x} Y+0 R0 FMAX M3\nL Z+50 R0 FMAX\nL Z-1 F300\nL X+${x + 9}\nL Z-1 R0 FMAX M91\nM30\nEND PGM P MM\n`;
+  const d = createDoc('a.h', 1, parseForView('a.h', enc.encode(part(0, 'DR+0.1')), {} as never), {} as never);
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.replaceChildren(app);
+  startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  await give('b.h', part(20, 'DR-0.2'));
+  const labels = [...box().querySelectorAll('.jn-row [aria-label]')].map((x) => x.getAttribute('aria-label'));
+  expect([labels.includes('2번째 프로그램 작업 좌표계'), labels.some((x) => /도는 각/.test(x!)), !!box().querySelector('[aria-label="줄 번호"]')]).toEqual([true, false, false]);
+  button('이름과 지름이 같은 것은 모두 같은 공구로')?.click();
+  put('2번째 프로그램 작업 좌표계', 'move');
+  put('2번째 프로그램 놓는 자리 X', '10');
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(box().querySelector('.rs-why')?.textContent).toMatch(/좌표를 옮기거나 돌려 적지 않습니다/));
+  put('2번째 프로그램 작업 좌표계', 'PRESET 2');
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  const said = box().querySelector('.rs-body')!.textContent!;
+  expect([/공구 교환 2번 → 1번/.test(said), /PRESET 1 → PRESET 2/.test(said), [...box().querySelectorAll('.jn-order li')].map((x) => x.textContent), left(box())]).toEqual([true, true, ['MILL_10 1 a.h 2 b.h'], []]);
+  button('새 파일로 저장').click();
+  await vi.waitFor(() => expect(kept).toHaveBeenCalled());
+  const text = new TextDecoder().decode(kept.mock.calls[0]![2]);
+  expect(text.match(/BLK FORM|END PGM|DR[-+][\d.]+|Q339=\+\d+/g)).toEqual(['BLK FORM', 'BLK FORM', 'Q339=+1', 'DR+0.1', 'Q339=+2', 'Q339=+2', 'DR-0.2', 'END PGM']);
+});
+
+it('628차: 번호를 옮긴 공구도 제 반지름으로 다른 부품을 지나는지 본다', async () => {
+  const { startJoin } = await import('../../src/app/join-ui');
+  const one = (name: string, more: string): string => `${HEAD}(T1 D=10. ${name})\nT1 M6\nG0 G54 X0. Y0 S900 M3\nG43 H1 Z50.\nG1 Z-3. F300\nX20.\n${more}G0 Z50.\nM30\n%\n`;
+  const nc = { dialect: 'fanuc' };
+  const a = one('END MILL', '');
+  const d = createDoc('a.nc', a.length, parseForView('a.nc', enc.encode(a), nc as never), nc as never);
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.replaceChildren(app);
+  startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  // 앞 부품의 깎는 자리는 Y 5까지다. 그보다 낮은 높이에서 급속으로 Y 8(40 − 32)까지 오면 반지름 5의 공구가 닿는다
+  await give('b.nc', one('BALL MILL', 'G1 Z-4.\nG0 Y-32.\n'));
+  put('2번째 프로그램 작업 좌표계', 'G55');
+  put('2번째 프로그램 놓는 자리 X', '0');
+  put('2번째 프로그램 놓는 자리 Y', '40');
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  expect(box().querySelector('.rs-body')!.textContent).toMatch(/급속이 다른 부품을 지나는 줄 1개.*G0 Y-32\. 2 → 1/);
 });

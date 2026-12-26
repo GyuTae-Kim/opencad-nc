@@ -121,7 +121,7 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       ...(o.checkToolNumbers === false ? { checkToolNumbers: false } : {}),
       ...(o.machine ? { machine: o.machine } : {}),
     },
-    ...(o.machine || o.blockDelete || o.turns ? { heidenhain: { ...(o.turns ? { turns: true } : {}), ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
+    ...(o.machine || o.blockDelete || o.turns || o.steps ? { heidenhain: { ...(o.turns ? { turns: true } : {}), ...(o.steps ? { steps: true } : {}), ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
   };
 }
 

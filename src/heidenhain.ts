@@ -25,7 +25,9 @@ import { BREAK_STOP, BREAK_WCS, FLAG_CYCLE, FLAG_MACHINE, MODAL_XF, MOVE_DRILL, 
 const TAU = Math.PI * 2;
 import type { Box3 } from 'opencad-viewer3d/types';
 import type { ReachPass } from './reach';
+import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HEI_DRILLS, HOLE_F, HOLE_FEED, HOLE_FROM, HOLE_RAPID, NOT_FOUND, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_FAST, STEP_LOOP, STEP_SET, StepLog } from './steps';
 import { makeSource, sourceLine, type NcSource } from './text';
+import { qRefs } from './words';
 import { isSource, jobFileLines, looksLikeTool, PECK_MAX } from './gcode';
 import { g7xCorners, g7xLine, type G7xCorner } from './lathe-g7x';
 import {
@@ -73,6 +75,8 @@ export interface HeidenhainOptions {
   turns?: boolean;
   /** 618차: 기계의 범위를 본다(GcodeOptions.reach와 같음) */
   reach?: ReachPass;
+  /** 628차: 돈 블록의 차례를 적는다(GcodeOptions.steps와 같음) */
+  steps?: boolean;
 }
 
 /**
@@ -265,6 +269,7 @@ class HRunner extends NcEmitter {
   constructor(src: NcSource, opts: HeidenhainOptions) {
     super(src, opts.initialPosition, opts.maxMoves);
     this.o = opts;
+    this.log = opts.steps ? new StepLog() : null;
     if (opts.turns) this.turnLog = [];
     // 47차: TOOL CALL 축이 공구 축(작업 평면) — 공구 축 Y·X 구간의 급속은 안전 검사에서 뺀다(emitter.ts)
     this.toolAxisByPlane = true;
@@ -331,6 +336,18 @@ class HRunner extends NcEmitter {
 
   /** 48차: 윤곽 부프로그램을 읽는 동안의 이동은 그리지 않고 윤곽 요소로 모은다 */
   protected override emit(kind: number, x: number, y: number, z: number, line: number, extraFlags = 0, arcIdx = -1, arcLen = -1): boolean {
+    const hole = this.logInner ? null : this.log?.hole;
+    if (hole && !this.cap) {
+      if (kind !== MOVE_RAPID && this.feed !== this.logFed) hole.push(HOLE_F, (this.logFed = this.feed), this.logFeed, 0);
+      hole.push(kind === MOVE_RAPID ? HOLE_RAPID : HOLE_FEED, x - this.logShift[0]!, y - this.logShift[1]!, z - this.logShift[2]!);
+      // 좌표 변환이 켜져 있으면 옮긴 점으로 다시 들어온다
+      this.logInner = true;
+      try {
+        return this.emit(kind, x, y, z, line, extraFlags, arcIdx, arcLen);
+      } finally {
+        this.logInner = false;
+      }
+    }
     if (this.cap) return this.capMove(null, x, y, z);
     return super.emit(kind, x, y, z, line, extraFlags, arcIdx, arcLen);
   }
@@ -415,6 +432,73 @@ class HRunner extends NcEmitter {
     return true;
   }
 
+  // ── 628차: 돈 블록의 차례(steps.ts) ──
+  private readonly log: StepLog | null;
+  private logged(log: StepLog, b: HBlock, tools: number): void {
+    const { line } = b;
+    if (this.toolChanges !== tools) log.code(line, CODE_T + this.tool);
+    log.hole = null;
+    log.frame(this.outXf, this.shift, ZERO3, 1);
+    const [a0, a1] = PLANE_AXES[this.plane]!;
+    this.logEnd(/^CC(?:\s|$)/i.test(b.text) && this.cc ? [0, 1, 2].map((a) => (a === a0 ? this.cc![0] : a === a1 ? this.cc![1] : this.pos[a]!)) : this.pos, /^(?:LP|CP|CTP)\s/i.test(b.text));
+  }
+  private logEnd(p: ArrayLike<number>, polar = false): void {
+    if (this.log && (polar || this.outXf || this.shift.some((v) => v))) this.log.end(this.outPoint(p));
+  }
+  /** 블록을 돌기 앞: 갈래와 부르기, 코드, 식에 드는 Q의 값 */
+  private logBegin(log: StepLog, b: HBlock): void {
+    const { line } = b;
+    const t = b.text.toUpperCase();
+    log.begin(line, this.stack.length, 0, 0, this.mb.count);
+    this.logShift = this.shift.slice();
+    if (/^FN\s*(?:9|1[0-2])\s*:/.test(t)) log.flag(STEP_CTRL);
+    else if (/^(?:FN\b|Q[LRS]?\d+\s*=|DECLARE\b)/.test(t)) log.flag(STEP_SET);
+    else if (/^CALL\s+LBL\b/.test(t)) log.flag(/\bREP/.test(t) ? STEP_LOOP | STEP_CALL : STEP_CALL);
+    else if (/^(?:CALL\s+PGM|CALL\s+SELECTED|SEL\s+PGM)\b/.test(t)) log.flag(STEP_CALL);
+    else if (/^(?:LBL|END\s+PGM)\b/.test(t)) log.flag(STEP_BACK);
+    if (/\bFMAX\b/.test(t)) log.flag(STEP_FAST);
+    log.ask(qRefs(b.text).map((m) => this.q.get(m.name) ?? NaN));
+    for (const m of t.matchAll(/(?:^|\s)M(\d+)(?=\s|$)/g)) log.code(line, CODE_M + Number(m[1]));
+    const tool = /^TOOL\s+(?:CALL|DEF)\b/.exec(t);
+    if (tool) log.word(line, tool[0]);
+    const preset = /^CYCL\s+DEF\s+247\b.*Q339\s*=\s*\+?(\d+)/.exec(t);
+    if (preset) log.word(line, `PRESET ${Number(preset[1])}`);
+    if (/^(?:CYCL\s+DEF\s+32\.|FUNCTION|PLANE|TRANS|STOP)/.test(t)) log.word(line, t.replace(/\s+/g, ' '));
+  }
+  protected override missingProgram(name: string, msg: string, line: number): void {
+    super.missingProgram(name, msg, line);
+    this.log?.bad(NOT_FOUND(name), line);
+  }
+  protected override dwell(sec: number): void {
+    if (sec > 0 && this.log) {
+      this.log.wait(sec);
+      this.log.code(this.logLine, CODE_DWELL + Math.min(1e9, Math.round(sec * 1000)));
+    }
+    super.dwell(sec);
+  }
+  private logLine = 0;
+  private logInner = false;
+  /** 블록에 들어설 때의 원점 이동(CYCL CALL POS는 도는 동안 바꾼다) */
+  private logShift: readonly number[] = ZERO3;
+  /** 사이클이 간 점을 적기 시작한다(여러 자리를 도는 블록은 이어서) */
+  private logDrill(n: number): void {
+    const { log } = this;
+    if (!log) return;
+    const fresh = !log.hole;
+    if (fresh) this.logFeed = this.feed;
+    const list = log.drill(n);
+    if (fresh) {
+      const at = (a: number): number => (this.known & (1 << a) ? this.pos[a]! - this.logShift[a]! : NaN);
+      list.push(HOLE_FROM, at(0), at(1), at(2));
+    }
+    // 풀어 적지 않는 사이클의 점은 모으지 않는다
+    if (!HEI_DRILLS.has(n)) log.hole = null;
+    else [log.hole, this.logFed] = [list, NaN];
+  }
+  private logFed = NaN;
+  /** 사이클을 부를 때의 이송: 사이클의 이송(Q206)은 그 안에서만 듣는다 */
+  private logFeed = 0;
+
   /** 줄 i부터 블록 하나(~ 이어 쓰기 포함) */
   private readBlock(i: number): HBlock {
     let text = '';
@@ -464,6 +548,12 @@ class HRunner extends NcEmitter {
       if (this.idleStop(this.pc)) break;
       const b = this.readBlock(this.pc);
       this.pc = b.next;
+      const { log } = this;
+      const tools = this.toolChanges;
+      if (log) {
+        this.logLine = b.line;
+        this.logBegin(log, b);
+      }
       if (!b.toks.length) {
         if (b.note) this.listed(b.note);
         continue;
@@ -482,16 +572,22 @@ class HRunner extends NcEmitter {
       } catch (err) {
         if (!(err instanceof ExprError)) throw err;
         this.w.add(`읽을 수 없는 블록 — ${err.message}`, b.line);
+        log?.bad(BAD_BLOCK, b.line);
         // 53차: 깨진 블록이 든 끝없는 고리
         if (this.badBlockStop(b.line)) break;
       }
+      if (log) this.logged(log, b, tools);
       if (this.mb.full()) {
         this.w.add(`이동이 ${this.maxMoves}개를 넘어 나머지는 읽지 않음`, b.line);
         break;
       }
       // 54차: 같은 상태로 되돌아오는 끝없는 고리(증분 이동을 되풀이하는 CALL LBL·FN 9~12 뛰기)
-      if (!this.ended && this.pc <= b.line && this.repeatStop(b.line, this.pc, this.blocks, () => this.hLoopSig())) break;
+      if (!this.ended && this.pc <= b.line && this.repeatStop(b.line, this.pc, this.blocks, () => this.hLoopSig())) {
+        log?.bad(ENDLESS, b.line);
+        break;
+      }
     }
+    if (this.blocks > this.maxBlocks || this.mb.full()) this.log?.bad(ENDLESS, this.logLine);
   }
 
   /** 54차: 고리 상태 서명 — 부르기 틀(번호·남은 횟수), 모달 사이클 부르기(M89), 고른 프로그램(SEL PGM)(repeatStop) */
@@ -813,7 +909,10 @@ class HRunner extends NcEmitter {
     const v = evalMprExpr(e.replace(/\bDIV\b/gi, '/'), {
       get: (name) => {
         const k = name.toUpperCase();
-        if (/^Q[LRS]?\d+$/.test(k)) return this.q.get(k) ?? 0;
+        if (/^Q[LRS]?\d+$/.test(k)) {
+          this.log?.use(k, false, this.logLine, this.q.has(k));
+          return this.q.get(k) ?? 0;
+        }
         return undefined;
       },
       prefix: TNC_FUNCS,
@@ -1758,6 +1857,7 @@ class HRunner extends NcEmitter {
     for (const p of pts) top = Math.max(top, p.z);
     const clear = (q203 ?? 0) + top + sh[2]! + Math.abs(this.q.get('Q204') ?? 0);
     const h = this.q.get('Q345') === 1 ? clear : Math.max(this.pos[2]!, clear);
+    this.logDrill(c.n);
     const lift = (): void => {
       if (this.pos[2]! < h - 1e-9) this.emit(MOVE_RAPID, this.pos[0]!, this.pos[1]!, h, line, FLAG_CYCLE);
     };
@@ -1794,6 +1894,7 @@ class HRunner extends NcEmitter {
     const { rapid } = this.modal(T, line);
     const c = this.cycle;
     this.modalCall = false;
+    if (c?.ok) this.logDrill(c.n);
     // 사이클이 없거나 그리지 않는 것이면 CYCL CALL과 같은 길(알림)
     if (!c?.ok) {
       this.feed = feed;
@@ -1850,6 +1951,7 @@ class HRunner extends NcEmitter {
     if (c.n >= 21 && c.n <= 24) return this.slCycle(c.n, line);
     if (c.n === 25 || c.n === 276) return this.slTrainCycle(line, c.n);
     if (c.n === 275) return this.trochoidSlot(line);
+    this.logDrill(c.n);
     const [p0, p1, da] = PLANE_AXES[this.plane]!;
     const Q = (k: string, d: number): number => this.q.get(k) ?? d;
     let setup: number;
@@ -2059,6 +2161,7 @@ class HRunner extends NcEmitter {
       this.w.add(`CYCL DEF ${n}: 부를 드릴 사이클이 없음`, line);
       return;
     }
+    this.logDrill(this.cycle.n);
     const Q = (k: string, d = 0): number => this.q.get(k) ?? d;
     const [p0, p1, da] = PLANE_AXES[this.plane]!;
     const clear = Q('Q203') + this.shift[da]! + Math.max(Math.abs(Q('Q200', 2)), Math.abs(Q('Q204')));
@@ -2284,6 +2387,7 @@ class HRunner extends NcEmitter {
         e = `ATAN2(${y ?? 0},${x})`;
       }
       this.q.set(a[1]!.toUpperCase(), this.expr(e));
+      this.log?.use(a[1]!.toUpperCase(), true, line);
       return;
     }
     if (k >= 9 && k <= 12) {
@@ -2313,6 +2417,7 @@ class HRunner extends NcEmitter {
     // QS(글 변수)는 좌표에 쓰이지 않는다
     if (!a || /^QS/i.test(a[1]!) || a[2]!.trim().startsWith('"')) return;
     this.q.set(a[1]!.toUpperCase(), this.value(a[2]!));
+    this.log?.use(a[1]!.toUpperCase(), true, this.logLine);
   }
 
   /** M 낱말 처리. 블록 끝에서 할 일(M99 사이클 호출)은 afterMove로 */
@@ -2459,6 +2564,7 @@ class HRunner extends NcEmitter {
 
   private afterMove(m99: boolean, line: number): void {
     if (this.cap) return this.spinOff();
+    this.logEnd(this.pos, true);
     this.spun();
     if (m99 || this.modalCall) this.cycleCall(line);
     // 572차: M89는 M99가 든 블록·CYCL CALL POS·새 가공 사이클 정의에서 꺼진다(iTNC 530 사이클 설명서 56쪽) — 전에는 M99 뒤의 이동마다 구멍이 더 생겼다
@@ -5086,6 +5192,7 @@ class HRunner extends NcEmitter {
 
   finish(): NcProgram {
     const prog = this.build({ name: this.o.name ?? (this.name || 'Heidenhain'), format: 'heidenhain', dialect: 'heidenhain', blocks: this.blocks, stock: this.stock });
+    if (this.log) prog.steps = this.log.done();
     if (this.o.carry) this.o.carry.end = this.leave();
     return prog;
   }

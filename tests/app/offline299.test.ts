@@ -130,7 +130,7 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 615차: 줄 고치기를 처음 누를 때 받는 조각(처음 설치 때 담긴다)
   // 624차: 옮기고 돌리기 단추를 누를 때 받는 조각
   // 622차: 반경 보정을 켠 밀링 프로그램을 열 때 시간 재는 조각(comp-time)
-  'src/app/doc-late.ts': { './comp-time': 'comp-time', './edit-ui': 'edit-ui', './place-ui': 'place-ui', './number-ui': 'number-ui', './unfold-ui': 'unfold-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
+  'src/app/doc-late.ts': { './comp-time': 'comp-time', './edit-ui': 'edit-ui', './place-ui': 'place-ui', './number-ui': 'number-ui', './join-ui': 'join-ui', './unfold-ui': 'unfold-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
   // 583차: 놓은 폴더 둘을 견줄 때(compare-set은 compare-ui 조각 안)
   'src/app/folder.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './compare-set': 'compare-ui' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
@@ -141,7 +141,6 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './hole-ui': 'hole-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
   // 625차: 옮기고 돌리기 상자의 「여러 프로그램을 한 파일로 합치기」를 누를 때 받는 조각
-  'src/app/place-ui.ts': { './join-ui': 'join-ui' },
 };
 /** 워커 자리(G5·N9·N10) */
 const WORKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {

@@ -22,7 +22,7 @@
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { arcPoints } from './bounds';
 import type { ReachPass } from './reach';
-import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HOLE_FEED, HOLE_HIGH, HOLE_RAPID, NOT_FOUND, NO_VALUE, POCKET, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_SET, SYSTEM, StepLog } from './steps';
+import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HOLE_F, HOLE_FEED, HOLE_HIGH, HOLE_RAPID, NOT_FOUND, NO_VALUE, POCKET, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_SET, SYSTEM, StepLog } from './steps';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
@@ -1440,6 +1440,10 @@ export class Runner extends NcEmitter {
       blk.val[L1] = (this.polarO[1] + this.polarR * Math.sin(t)) / this.axScale[a1]!;
       blk.dot[L0] = blk.dot[L1] = 1;
       blk.axAbs |= (1 << a0) | (1 << a1);
+      if (this.log) {
+        const from = [0, 1, 2].map((a) => q[a]! / this.axScale[a]!);
+        this.log.point(a0, a1, from, from.map((v, a) => (a === a0 ? blk.val[L0]! : a === a1 ? blk.val[L1]! : v)));
+      }
     };
     apply();
     // 고정 사이클 반복(K·L)은 같은 낱말을 다시 준 것처럼(G91 각이면 반복마다 더 돈다)
@@ -1719,7 +1723,7 @@ export class Runner extends NcEmitter {
     }
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
-    if (opts.steps && !this.lathe && dialect !== 'siemens') this.log = new StepLog();
+    if (opts.steps && !this.lathe) this.log = new StepLog();
     if (was) this.resume(was);
     if (opts.from) {
       // 뒤집어 물렸으면 앞 프로그램이 끝난 자리는 공작물에서 본 자리가 아니고, 기준 좌표계도 이 프로그램이 처음 고르는 것이다
@@ -1778,7 +1782,7 @@ export class Runner extends NcEmitter {
   }
 
   // ── 627차: 돈 블록의 차례(steps.ts) ──
-  private log: StepLog | null = null;
+  protected log: StepLog | null = null;
   said: number[] | null = null;
   /** 프로그램의 좌표로(적은 단위) */
   private told(p: readonly number[]): [number, number, number] {
@@ -4441,6 +4445,9 @@ export class Runner extends NcEmitter {
     // 처음 높이가 추정 안전 높이면 그리로 돌아가는 이동의 끝도 추정(build에서 안전 높이 값으로 고친다)
     const estInit = this.initEst && !map;
     const log = this.log?.drill(code / 10);
+    // 628차: 사이클이 스스로 바꾸는 이송(CYCLE83의 첫 깊이)
+    const feed0 = this.feed;
+    let fed = feed0;
     const go = (kind: number, depth: number, px = cur[p0]!, py = cur[p1]!): void => {
       cur[p0] = px;
       cur[p1] = py;
@@ -4451,6 +4458,7 @@ export class Runner extends NcEmitter {
       if (map) map(pt);
       if (log) {
         const q = this.told(pt);
+        if (kind !== MOVE_RAPID && this.feed !== fed) log.push(HOLE_F, (fed = this.feed) / this.scale, feed0 / this.scale, 0);
         log.push(estInit && depth === init ? HOLE_HIGH : kind === MOVE_RAPID ? HOLE_RAPID : HOLE_FEED, q[0], q[1], q[2]);
       }
       if (estInit && depth === init) this.emitToEstimated(1 << da, kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);

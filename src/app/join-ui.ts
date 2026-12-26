@@ -8,12 +8,14 @@
 import './edit.css';
 import { rotAxis } from '../affine';
 import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
+import { calledTool, checkWords, makeJoinedWords, wordsWcs } from '../join-words';
 import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
 import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
 import type { Why } from '../restart';
 import { fixtureHits, type FixturePiece, type FixtureRow } from '../sim/fixture';
 import { defaultStock } from '../sim/setup';
 import { sourceLine } from '../text';
+import { worded } from '../unfold';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
@@ -59,7 +61,9 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   const app = p.host as unknown as { readonly doc: NcDoc | null; readonly settings: NcSettings };
   const nc = d.nc!;
   const mine = toolsOf(nc);
-  const names = wcsNames(nc.dialect);
+  /** 628차: Sinumerik과 Heidenhain은 src/join-words.ts가 짓는다 */
+  const words = worded(nc.dialect);
+  const names = words ? wordsWcs(nc.kind === 'heidenhain') : wcsNames(nc.dialect);
   const extras: Extra[] = [];
   let open = true;
   /** 지금 짓는 것. 값을 고치거나 상자를 닫으면 버린다 */
@@ -127,12 +131,12 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const says = `${fmtInt(k + 1)}번째 프로그램`;
     const cells = x
       ? [
-          pick(`${says} 작업 좌표계`, x.wcs, [...[...new Set([...names.slice(0, 12), x.wcs])].filter((n) => n !== MOVE).map((n) => [n, n, true] as const), [MOVE, '처음 것과 같은 좌표계로 옮겨 적기']], (v) => {
+          pick(`${says} 작업 좌표계`, x.wcs, [...[...new Set([...names.slice(0, 12), x.wcs])].filter((n) => n !== MOVE).map((n) => [n, n, true] as const), [MOVE, words ? '처음 것과 같은 좌표계' : '처음 것과 같은 좌표계로 옮겨 적기']], (v) => {
             x.wcs = v;
           }),
           num(`${says} 놓는 자리 X`, 'X', x.x, (v) => (x.x = v)),
           num(`${says} 놓는 자리 Y`, 'Y', x.y, (v) => (x.y = v)),
-          num(`${says} 도는 각(°)`, '각(°)', x.turn, (v) => (x.turn = v ?? 0), ANGLE),
+          ...(words ? [] : [num(`${says} 도는 각(°)`, '각(°)', x.turn, (v) => (x.turn = v ?? 0), ANGLE)]),
           drop,
         ]
       : [h('span', { class: 'ce-at' }, '연 파일. 자리와 번호를 그대로 둡니다.')];
@@ -144,12 +148,12 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     for (let j = 0; j < k; j++) for (const x of toolsAt(j)) if (x.key === t.key && !(j && extras[j - 1]!.same.get(x.number))) return `${j}:${x.number}`;
     return '';
   };
-  const toolText = (t: KitTool): string => [`T${t.number}`, ...(t.name ? [t.name] : []), ...(t.row.diameterFrom === 'default' ? [] : [`ø${fmtNum(t.row.tool.diameter, 3)}`])].join(' ');
+  const toolText = (t: KitTool): string => [...(t.number < 100000 ? [`T${t.number}`] : []), ...(t.name ? [t.name] : []), ...(t.row.diameterFrom === 'default' ? [] : [`ø${fmtNum(t.row.tool.diameter, 3)}`])].join(' ');
   /** 「2 · T3 END MILL ø10」 */
   const numbered = (k: number, t: KitTool): string => `${fmtInt(k + 1)} · ${toolText(t)}`;
   const waiting = (): number => extras.reduce((n, x, i) => n + x.tools.filter((t) => !x.same.has(t.number) && alike(i + 1, t)).length, 0);
   function draw(): void {
-    list.replaceChildren(program(0), ...extras.map((_, i) => program(i + 1)), h('div', { class: 'share-actions' }, add), ...(extras.length ? [h('p', { class: 'ce-note' }, '작업 좌표계를 나누면 원점은 기계에서 잡고, X · Y는 겹치는지 볼 때만 씁니다(처음 프로그램의 원점에서 잰 거리). 「옮겨 적기」를 고르면 좌표를 그만큼 고쳐 적습니다.'), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '깎는 차례' }, h('span', { class: 'k' }, '깎는 차례'), h('div', { class: 'pl-cells' }, sort)), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '줄 번호' }, h('span', { class: 'k' }, '줄 번호'), h('div', { class: 'pl-cells' }, number, fields))] : []));
+    list.replaceChildren(program(0), ...extras.map((_, i) => program(i + 1)), h('div', { class: 'share-actions' }, add), ...(extras.length ? [h('p', { class: 'ce-note' }, words ? '작업 좌표계마다의 원점은 기계에서 잡습니다. X · Y는 겹치는지 볼 때만 씁니다(처음 프로그램의 원점에서 잰 거리).' : '작업 좌표계를 나누면 원점은 기계에서 잡고, X · Y는 겹치는지 볼 때만 씁니다(처음 프로그램의 원점에서 잰 거리). 「옮겨 적기」를 고르면 좌표를 그만큼 고쳐 적습니다.'), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '깎는 차례' }, h('span', { class: 'k' }, '깎는 차례'), h('div', { class: 'pl-cells' }, sort)), ...(words ? [] : [h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '줄 번호' }, h('span', { class: 'k' }, '줄 번호'), h('div', { class: 'pl-cells' }, number, fields))])] : []));
     const rows = extras.flatMap((x, i) =>
       x.tools.map((t) => {
         const k = i + 1;
@@ -192,7 +196,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   }
 
   // ── 상자 ──
-  const about = h('p', {}, '서로 다른 부품의 프로그램을 한 파일로 이어 한 번에 깎습니다. 공구 번호가 부딪치면 H와 D까지 함께 고치고, 같은 공구를 모아 교환을 줄입니다. 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 모두 같을 때만 저장합니다.');
+  const about = h('p', {}, words ? '서로 다른 부품의 프로그램을 한 파일로 이어 한 번에 깎습니다. 겹치는 공구 번호와 표지, 부프로그램 이름은 빈 것으로 옮기고, 같은 공구를 모아 교환을 줄입니다. 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 하나하나 같을 때만 저장합니다.' : '서로 다른 부품의 프로그램을 한 파일로 이어 한 번에 깎습니다. 공구 번호가 부딪치면 H와 D까지 함께 고치고, 같은 공구를 모아 교환을 줄입니다. 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 모두 같을 때만 저장합니다.');
   // 상자를 열 때 첫 초점을 받는 단추가 이미 그 안에 있어야 한다
   draw();
   const close = openModal({
@@ -223,7 +227,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const client = new ParseWorkerClient();
     signal?.addEventListener('abort', () => client.dispose());
     // 단위 · 소수점 없는 수의 뜻은 연 파일에서 고른 것을 따른다(같은 기계에서 돌릴 것이다). 더할 때는 방언과 선반인지만 새로 가린다
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(auto ? { dialect: undefined, lathe: undefined } : { dialect: nc.dialect, lathe: false }) };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(words ? { steps: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
     return (await client.open(name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   let adding = false;
@@ -240,7 +244,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
             // 표지가 없는 글과, 같은 말을 쓰는 컨트롤러는 처음 프로그램의 것으로 읽는다
             if (!got.lathe && got.dialect !== nc.dialect && (got.dialect === 'iso' || (nc.dialect === 'iso' && got.dialect === 'fanuc'))) got = (await read(f.name, bytes)) ?? got;
             if (!open) return;
-            const used = new Set([...nc.moves.wcs, ...extras.map((x) => names.indexOf(x.wcs))]);
+            const used = new Set([...(nc.kind === 'heidenhain' ? [0] : nc.moves.wcs), ...extras.map((x) => names.indexOf(x.wcs))]);
             extras.push({ name: f.name, bytes, nc: got, tools: toolsOf(got), wcs: names.find((_, i) => i && !used.has(i)) ?? MOVE, x: null, y: null, turn: 0, same: new Map() });
           } catch (e) {
             toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
@@ -292,6 +296,14 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       const x = extras[k - 1];
       let [doc, bytes] = [x?.nc ?? nc, x?.bytes ?? (await bytesOf(d))];
       const move: [number, number, number] = x?.wcs === MOVE ? [x.x ?? 0, x.y ?? 0, 0] : [0, 0, 0];
+      if (words) {
+        if (x && (x.turn % 360 || move[0] || move[1])) return refuse([{ text: '이 컨트롤러의 프로그램은 좌표를 옮기거나 돌려 적지 않습니다. 작업 좌표계를 나누거나, 처음 것과 같은 자리에 두십시오.', line: -1, part: k }]);
+        // 연 파일은 돈 차례 없이 읽었다
+        const again = x ? x.nc : await read(d.name, bytes, signal);
+        if (signal.aborted) return;
+        if (!again?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1, part: k }]);
+        doc = again;
+      }
       if (x && (x.turn % 360 || move[0] || move[1])) {
         const made = await sliced(makePlaced(doc, bytes, { ...EMPTY, move, turn: x.turn }, d.ncOptions.integerUnits === true), alive);
         if (!made || signal.aborted) return;
@@ -312,13 +324,13 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     }
     const picked = new Map<string, string>();
     extras.forEach((x, i) => x.same.forEach((v, t) => v && picked.set(`${i + 1}:${t}`, v)));
-    const made = await sliced(makeJoined(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked }), alive);
+    const made = await sliced((words ? makeJoinedWords : makeJoined)(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked }), alive);
     if (!made || signal.aborted) return;
     if (!made.ok) return refuse(made.whys);
     let again = await read(d.name, made.made.bytes, signal);
     if (signal.aborted || app.doc !== d) return;
     let count: Numbered | null = null;
-    if (renew && again) {
+    if (renew && !words && again) {
       // 합친 파일의 번호를 매긴다: 줄의 수와 차례가 그대로라 견주는 짝도 그대로다
       const g = await sliced(makeNumbered(again, made.made.bytes, { ...numbering }), alive);
       if (!g || signal.aborted) return;
@@ -340,10 +352,10 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       }
     }
     if (!again) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-    const said = await sliced(checkPlaced(docs[0]!, again, made.made, joinNotice), alive);
+    const said = await sliced(words ? checkWords(again, made.made) : checkPlaced(docs[0]!, again, made.made, joinNotice), alive);
     if (!said) return;
     if ('text' in said) return refuse([{ ...said, part: docs.indexOf(said.side?.doc as NcPayload) }, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
-    const over = await sliced(crossings(again, made.made, parts.map((x) => x.box), at, (k, t) => radiusOf(toolsAt(k))(t)), alive);
+    const over = await sliced(crossings(again, made.made, parts.map((x) => x.box), at, (k, t) => radiusOf(toolsAt(k))(oldTool(made.made, again!, k, t))), alive);
     if (!over || signal.aborted) return;
     const held = await fixtures(made.made, again, docs, at, alive);
     if (signal.aborted) return;
@@ -374,7 +386,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     if (at.some((x) => !x) || now.faces) return { items, rows: [], lost, seen: false };
     const { moves: m, arcs } = now;
     const { points, center } = seatedMoves(now, made, at as [number, number][]);
-    const tools = new Map(docs.flatMap((_, k) => toolsAt(k).map((t) => [made.maps[k]!.t.get(t.number) ?? t.number, t.row.tool] as const)).reverse());
+    const tools = new Map(docs.flatMap((_, k) => toolsAt(k).map((t) => [newTool(made, now, k, t.number), t.row.tool] as const)).reverse());
     const hits = fixtureHits({
       moves: { count: m.count, kind: m.kind, points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: center, arcPlane: arcs.plane, arcSweep: arcs.sweep },
       line: m.line,
@@ -400,8 +412,8 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const count = docs.length;
     const apart = docs.reduce((n, x) => n + totalTime(x.timeline), 0);
     const slots = kitSlots();
-    const used = new Set(made.order.map((x) => x.tool));
-    const most = made.order.reduce((n, x) => Math.max(n, x.tool), 0);
+    const used = new Set(made.order.map((x) => x.name ?? x.tool));
+    const most = made.order.reduce((n, x) => Math.max(n, x.tool < 100000 ? x.tool : 0), 0);
     const pairs: [number, number][] = [];
     boxes.forEach((a, i) => boxes.forEach((b, j) => {
       if (a && b && i < j && [0, 1].every((k) => a.min[k]! < b.max[k]! && b.min[k]! < a.max[k]!)) pairs.push([i, j]);
@@ -418,7 +430,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       toolsAt(k).map((t) => {
         const m = made.maps[k]!;
         const regs = (c: 'h' | 'd'): string => (made.regs[k]!.get(t.number)?.[c] ?? []).map((n) => to(`${c.toUpperCase()}${n}`, `${c.toUpperCase()}${m[c].get(n) ?? n}`)).join(' ');
-        return h('tr', {}, cell(fmtInt(k + 1)), cell(t.name), cell(to(`T${t.number}`, `T${m.t.get(t.number) ?? t.number}`)), cell(regs('h')), cell(regs('d')));
+        return h('tr', {}, cell(fmtInt(k + 1)), cell(t.name), cell(made.words ? to(t.number < 100000 ? String(t.number) : t.name, (made.words.called[k]!.get(t.number) ?? '').replace(/"/g, '')) : to(`T${t.number}`, `T${m.t.get(t.number) ?? t.number}`)), ...(made.words ? [] : [cell(regs('h')), cell(regs('d'))]));
       }),
     );
     const wcs = made.maps.flatMap((m, k) => [...m.wcs].filter(([a, b]) => a !== b).map(([a, b]) => h('li', {}, no2(k), ' ', h('span', { translate: 'no' }, `${a} → ${b}`))));
@@ -463,9 +475,9 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       ...(warn.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...warn)] : []),
       ...(wcs.length ? [h('h3', { class: 'ce-head' }, '바뀐 작업 좌표계'), h('ul', { class: 'rs-why' }, ...wcs)] : []),
       h('h3', { class: 'ce-head' }, '공구와 보정 번호'),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': '공구와 보정 번호' }, h('thead', {}, h('tr', {}, h('th', {}, '프로그램'), h('th', {}, '이름'), h('th', { translate: 'no' }, 'T'), h('th', { translate: 'no' }, 'H'), h('th', { translate: 'no' }, 'D'))), h('tbody', {}, ...numbers))),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': '공구와 보정 번호' }, h('thead', {}, h('tr', {}, h('th', {}, '프로그램'), h('th', {}, '이름'), h('th', { translate: 'no' }, 'T'), ...(words ? [] : [h('th', { translate: 'no' }, 'H'), h('th', { translate: 'no' }, 'D')]))), h('tbody', {}, ...numbers))),
       h('h3', { class: 'ce-head' }, '깎는 차례'),
-      h('ol', { class: 'jn-order' }, ...runs(made).map((x) => h('li', {}, h('b', { translate: 'no' }, `T${x.tool}`), ...x.parts.flatMap((k) => [' ', file(`${fmtInt(k + 1)} ${nameOf(k)}`)])))),
+      h('ol', { class: 'jn-order' }, ...runs(made).map((x) => h('li', {}, h('b', { translate: 'no' }, x.name ?? `T${x.tool}`), ...x.parts.flatMap((k) => [' ', file(`${fmtInt(k + 1)} ${nameOf(k)}`)])))),
       ...(blind ? [] : [picture(docs, boxes, at as [number, number][])]),
       h('h3', { class: 'ce-head' }, `바뀐 줄 ${fmtInt(rows.length)}개`),
       ...(moreList(d, 'join', h('ul', { class: 'ce-list' }), rows.length, FIRST, change).filter(Boolean) as HTMLElement[]),
@@ -530,13 +542,22 @@ const radiusOf = (tools: readonly KitTool[]) => (t: number): number => {
   const row = tools.find((x) => x.number === t)?.row;
   return row && row.diameterFrom !== 'default' ? row.tool.diameter / 2 : 0;
 };
+/** 프로그램 k의 공구 번호가 새 파일에서 가는 번호와, 그 거꾸로 */
+const newTool = (made: Joined, now: NcPayload, k: number, t: number): number => {
+  const name = made.words?.called[k]!.get(t);
+  return name === undefined ? (made.maps[k]!.t.get(t) ?? t) : calledTool(now, name);
+};
+function oldTool(made: Joined, now: NcPayload, k: number, t: number): number {
+  for (const old of made.maps[k]!.t.keys()) if (newTool(made, now, k, old) === t) return old;
+  return t;
+}
 /** 공구를 바꾸지 않고 이어 깎는 것끼리 묶는다 */
-function runs(made: Joined): { tool: number; parts: number[] }[] {
-  const out: { tool: number; parts: number[] }[] = [];
+function runs(made: Joined): { tool: number; name?: string; parts: number[] }[] {
+  const out: ReturnType<typeof runs> = [];
   for (const x of made.order) {
     const last = out[out.length - 1];
     if (last && !x.swap) last.parts.push(x.part);
-    else out.push({ tool: x.tool, parts: [x.part] });
+    else out.push({ tool: x.tool, ...(x.name ? { name: x.name } : {}), parts: [x.part] });
   }
   return out;
 }
