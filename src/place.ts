@@ -529,7 +529,7 @@ export class Walker {
     return row.words.some((w) => (this.m6 ? w.c === 'M' && w.v === 6 : w.c === 'T' && !!w.v));
   }
   /** 켜고 끄는 코드 */
-  private modal(row: Row, line: number, s: At): void {
+  modal(row: Row, line: number, s: At): void {
     if (row.set) return;
     for (const w of row.words) {
       const { c, v } = w;
