@@ -257,6 +257,8 @@ export const saveCond = (d: NcDoc, tables: readonly LoadCell[][][]): void => sav
 export const saveReach = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-travel.csv', (lang) => loadCsv(d, tables, lang));
 /** 623차: 공구 준비표와 수명(kit-ui.ts kitTables) */
 export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-toolkit.csv', (lang) => loadCsv(d, tables, lang));
+/** 626차: 구멍마다의 공정(hole-ui.ts holeTables) */
+export const saveHoles = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-hole-steps.csv', (lang) => loadCsv(d, tables, lang));
 /** 620차: 다른 컨트롤러로 옮길 때 달라지는 줄(port-ui.ts) */
 export const savePort = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-control.csv', (lang) => loadCsv(d, tables, lang));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));

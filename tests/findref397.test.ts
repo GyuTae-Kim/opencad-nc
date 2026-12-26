@@ -33,6 +33,7 @@ const SITES: readonly Site[] = [
   { file: 'part-name.ts', call: 'l[0]?.slice(0, depth[s]).findIndex((p) => p.some(real)', why: '폴더 이름에서 부품을 말하는 위 폴더 찾기(598차) — 없으면 그 폴더들은 아무것도 가리지 않음' },
   { file: 'part-name.ts', call: '[p.findIndex(real), p.findIndex(firm)]', why: '파일 이름에서 부품의 말과 공정의 말 찾기(598차) — 부품의 말이 없으면 묻지 않음' },
   { file: 'part-name.ts', call: 'const end = p.findIndex(firm);', why: '이름 조각에서 공정의 말 찾기(598차) — 없으면 조각의 모든 말을 봄' },
+  { file: 'holes.ts', call: 'twin[0].steps.findIndex((x, i) => nameOf(x) !== names[k]![i])', why: '꼭 하나 다른 묶음에서 그 다른 단계 찾기(626차) — 앞에서 하나 다른 것만 골라 늘 있음' },
   { file: 'app/panel.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
   { file: 'app/app.ts', call: '[...this.recentList.children].findIndex((li) => li.contains(document.activeElement))', why: '최근 목록 초점 자리' },
   { file: 'app/app.ts', call: 'this.recentMetas.findIndex(([, e]) => e.id === id)', why: '최근 목록 초점 옮기기' },
@@ -75,12 +76,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 스물넷은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 스물다섯은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(24);
+    expect(count).toBe(25);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

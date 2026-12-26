@@ -34,7 +34,7 @@ const HELD = 8;
 const GROUP = '고정구';
 const RGBA: Mesh3d['color'] = [0.33, 0.47, 0.56, 1];
 const PIN_RGBA: Mesh3d['color'] = [0.9, 0.1, 0.72, 1];
-const PART = ['날', '자루', '홀더'] as const;
+export const PART = ['날', '자루', '홀더'] as const;
 const MM: Readonly<Record<TargetUnit, number>> = { mm: 1, inch: 25.4, cm: 10, m: 1000, micron: 0.001, ft: 304.8 };
 const UNITS: Readonly<Record<TargetUnit, string>> = { mm: 'mm', inch: 'inch', cm: 'cm', m: 'm', micron: 'µm', ft: 'ft' };
 
@@ -171,6 +171,22 @@ function readSet(v: unknown, f: number): FixtureSet {
 }
 const writeSet = (s: FixtureSet): unknown => ({ vise: s.vise, clamps: s.clamps.map((b) => [...b.min, ...b.max]), files: s.files.map(({ name, unit, shift }) => ({ name, unit, shift })), stays: s.stays });
 
+/** 그 이름의 문서에 기억한 것(없으면 빈 것) */
+function bookOf(name: string, units: 'mm' | 'inch'): Book {
+  const all = readJson<Record<string, unknown>>(KEY, {});
+  const v = Object.hasOwn(all, name) ? all[name] : null;
+  const f = plain(v) ? MM[v.units === 'inch' ? 'inch' : 'mm'] / MM[units] : 1;
+  const clear = plain(v) && typeof v.clear === 'number' && v.clear >= 0 && v.clear <= 1000 ? v.clear * f : units === 'inch' ? 0.04 : 1;
+  return { units, clear, faces: new Map(plain(v) && plain(v.faces) ? Object.entries(v.faces).map(([k, s]) => [k, readSet(s, f)]) : []) };
+}
+/** 626차: 합친 파일을 볼 때 — 그 이름의 문서에 기억한 고정구 가운데 똑바로 선 면의 바이스와 클램프, 보지 못하는 것의 수(파일의 모양은 연 문서의 깎기 탭에만 있다), 가까움의 거리 */
+export function heldFixtures(name: string, units: 'mm' | 'inch', stock: SimBox | null): { items: { name: string; boxes: SimBox[] }[]; lost: number; clear: number } {
+  const { clear, faces } = bookOf(name, units);
+  const s = faces.get('up') ?? blank();
+  const lost = [...faces].reduce((n, [k, x]) => n + (k === 'up' ? x.files.length : 1), 0) + (s.vise && !stock ? 1 : 0);
+  return { items: [...(s.vise && stock ? [{ name: '바이스', boxes: jaws(s.vise, stock) }] : []), ...s.clamps.map((b, k) => ({ name: `클램프 ${k + 1}`, boxes: [ordered(b)] }))], lost, clear };
+}
+
 export class FixtureDesk {
   /** 이 창에서 연 문서마다(파일의 모양까지) */
   private readonly books = new Map<string, Book>();
@@ -206,11 +222,7 @@ export class FixtureDesk {
       this.book = was;
       return;
     }
-    const all = readJson<Record<string, unknown>>(KEY, {});
-    const v = Object.hasOwn(all, d.name) ? all[d.name] : null;
-    const f = plain(v) ? MM[v.units === 'inch' ? 'inch' : 'mm'] / MM[units] : 1;
-    const clear = plain(v) && typeof v.clear === 'number' && v.clear >= 0 && v.clear <= 1000 ? v.clear * f : units === 'inch' ? 0.04 : 1;
-    this.book = { units, clear, faces: new Map(plain(v) && plain(v.faces) ? Object.entries(v.faces).map(([k, s]) => [k, readSet(s, f)]) : []) };
+    this.book = bookOf(d.name, units);
     // 단위를 바꿔 다시 읽었어도 이미 고른 파일의 모양은 그대로다
     for (const [k, s] of this.book.faces) s.files.forEach((o, i) => Object.assign(o, was?.faces.get(k)?.files[i]?.name === o.name ? { mesh: was.faces.get(k)!.files[i]!.mesh, short: was.faces.get(k)!.files[i]!.short } : {}));
     this.books.delete(d.name);

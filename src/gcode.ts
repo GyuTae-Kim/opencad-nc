@@ -4394,6 +4394,8 @@ export class Runner extends NcEmitter {
       go(MOVE_RAPID, rD, x + sx, y + sy);
       go(MOVE_RAPID, rD, x, y);
     } else go(MOVE_RAPID, rD);
+    // 626차: R 점에 왔으면 자리를 모두 안다. 전에는 앞에 Z를 적지 않은 프로그램의 첫 구멍에서 내려가는 이동까지 「처음 다가가는 급속」처럼 빠져, 구멍이 하나 모자랐다
+    this.known = 7;
     const first = this.mb.count;
     const top = [0, 0, 0];
     top[p0] = x;

@@ -287,6 +287,7 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
     ),
     tableButtons(d, 'tools'),
     kitGroup(p, d),
+    ...(nc.lathe ? [] : [holeGroup(p, d)]),
     h('p', { class: 'hint' }, '줄을 누르면 그 공구의 경로를 강조하고 첫 이동 줄로 갑니다. 두 번 누르면 그 경로에 맞춰 봅니다. 눈 버튼으로 켜고 끕니다. Z 최저를 누르면 가장 깊은 절삭 줄로 갑니다(줄에 마우스를 올리면 절삭 범위).'),
   );
 }
@@ -547,6 +548,33 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group(KIT, box);
 }
 
+const HOLES = '구멍마다의 공정 점검';
+/** 626차: 누를 때 받는 조각(hole-ui.ts). 켠 문서에서는 탭을 다시 그릴 때마다 이어서 보인다 */
+let holes: typeof import('./hole-ui') | null = null;
+function holeGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const box = h('div', { class: 'reach-box' });
+  const start = h('button', { class: 'btn small', type: 'button' }, '구멍 공정 점검하기');
+  const run = (): void =>
+    void import('./hole-ui').then(
+      (m) => {
+        loadDone(HOLES);
+        holes = m;
+        m.startHoles(d);
+        if (!box.isConnected) return;
+        m.renderHoles(p, d, box);
+        box.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true });
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(HOLES, run);
+      },
+    );
+  start.addEventListener('click', run);
+  if (holes?.holesOn(d)) holes.renderHoles(p, d, box);
+  else box.append(h('div', { class: 'share-actions' }, start), h('p', { class: 'hint' }, '구멍 자리마다 들어간 공구를 차례대로 모아, 드릴이 빠졌거나 얕은 탭, 뒤바뀐 차례, 어긋난 자리를 찾습니다.'));
+  return group(HOLES, box);
+}
+
 const REACH = '기계의 이동 범위';
 /** 618차: 누를 때 받는 조각(reach-ui.ts). 켠 문서에서는 탭을 다시 그릴 때마다 이어서 보인다 */
 let reach: typeof import('./reach-ui') | null = null;
@@ -614,7 +642,7 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
           paintCut();
         };
         paintCut();
-        const more = [reach?.reachOn(d) && (() => reach!.printReach(d, p.host.settings)), kit?.kitPaper(d) && (() => kit!.printKit(d))].filter((x) => !!x);
+        const more = [reach?.reachOn(d) && (() => reach!.printReach(d, p.host.settings)), kit?.kitPaper(d) && (() => kit!.printKit(d)), holes?.holesPaper(d) && (() => holes!.printHoles(d))].filter((x) => !!x);
         const far = more.length ? async () => (await Promise.all(more.map((f) => f()))).flat() : null;
         void m.printSheet(p, d, job && { say, stop: job.stop }, far).finally(() => {
           cutting = null;

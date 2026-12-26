@@ -424,7 +424,8 @@ table.grid.rs-rows .mono {
   gap: 6px;
 }
 .jn-tools .btn,
-.jn-open {
+.jn-open,
+.pl-number {
   max-width: 100%;
   height: auto;
   white-space: normal;
@@ -450,4 +451,33 @@ table.grid.rs-rows .mono {
   font: 700 18px var(--mono);
   text-anchor: middle;
   dominant-baseline: central;
+}
+
+/* 626차: 구멍마다의 공정 점검(hole-ui.ts) */
+.hole-says,
+.hole-steps,
+.hole-spots {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.hole-steps {
+  gap: 2px;
+  padding-left: 1.6em;
+  list-style: decimal;
+}
+.hole-spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.hole-says > li {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.hole-bad {
+  color: var(--danger-text, var(--danger));
 }

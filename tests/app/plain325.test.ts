@@ -148,6 +148,9 @@ const RAW_SITES: Row[] = [
   ['src/app/place-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 624차 옮기고 돌리기 상자의 말(원문 있음)'],
   ['src/app/join-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 625차 합치기 상자의 말(원문 있음)'],
   ['src/app/join-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 625차 더한 프로그램을 읽지 못한 알림 상자'],
+  ['src/app/hole-ui.ts', '구멍을 모으지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 626차 구멍을 모으지 못한 알림 상자(원문 있음)'],
+  ['src/app/hole-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 626차 더한 프로그램을 읽지 못한 알림 상자'],
+  ['src/app/number-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 626차 줄 번호 상자의 말(원문 있음)'],
   ['src/app/kit-ui.ts', '필요한 길이를 재지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 623차 필요한 길이를 재지 못한 알림 상자(원문 있음)'],
   ['src/app/kit-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 623차 더한 프로그램을 읽지 못한 알림 상자(원문 있음)'],
   ['src/app/reach-ui.ts', 'mixSpan(errorParts(error, false))', 2, '보임 — 618차 기계의 이동 범위를 셈하지 못한 말, 619차 작업 시트의 같은 말(원문 있음)'],
@@ -469,7 +472,7 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 597차: 47 → 48(target-ui.ts 문서를 나누지 못함 — 원문 있음) · 607차: 48 → 50(깎는 양 재기 — 콘솔만)
     // 614차: 55 → 59(닿은 줄 저장 · 한 번 따로 보는 셈 둘 · 선반 워커 — 원문 있음)
     // 613차: 50 → 55(fixture-ui.ts 고정구를 보지 못함 · 파일을 읽지 못함 넷, sim.ts 워커 사건 하나 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([70, 70]);
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([73, 73]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

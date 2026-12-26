@@ -414,6 +414,11 @@ const SITES: readonly Site[] = [
   // 625차: 합치기 — 같은 꼴
   { row: 'S2', file: `${A}join-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
   { row: 'S2', file: `${A}join-ui.ts`, line: 'const now = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
+  // 626차: 구멍 점검 · 줄 번호 — 같은 꼴
+  { row: 'S2', file: `${A}hole-ui.ts`, line: 'job: AbortController | null;', when: '듣기 없음(필드)' },
+  { row: 'S2', file: `${A}hole-ui.ts`, line: 'const { signal } = (o.job = new AbortController());', when: '셀 때마다 새로(앞의 것을 끊음)' },
+  { row: 'S2', file: `${A}number-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
+  { row: 'S2', file: `${A}number-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   // 623차: 필요한 길이 재기
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'job: { percent: number; stop: AbortController } | null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}kit-ui.ts`, line: 'const job = (o.job = { percent: 0, stop: new AbortController() });', when: '듣기 없음(잴 때마다 새로)' },
@@ -504,6 +509,7 @@ const SITES: readonly Site[] = [
   // 273차: 다른 탭이 바꾼 기계·읽기 설정·깎기 공구 표·보기 설정을 따라가는 storage 듣기(tests/app/twotabs273)
   // 623차: 다른 탭이 고친 공구 수명을 다음에 그릴 때 다시 읽는다
   { row: 'W11', file: `${A}kit-ui.ts`, line: "window.addEventListener('storage', (e) => {", when: '조각을 받을 때 한 번(모듈)' },
+  { row: 'W11', file: `${A}hole-ui.ts`, line: "window.addEventListener('storage', (e) => {", when: '조각을 받을 때 한 번(모듈, 626차)' },
   { row: 'W11', file: `${A}app.ts`, line: "window.addEventListener('storage', (e) => {", when: '앱 한 번(생성자)' },
   // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(stampRecent — 줄은 그대로, tests/app/recenttime362)
   { row: 'D9', file: `${A}app.ts`, line: "document.addEventListener('visibilitychange', () => {", when: '앱 한 번(생성자)' },
@@ -550,10 +556,14 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 620차: 옮기기 점검 단추 33 → 34
   // 622차: 시간만 다시 쟀을 때 「공구 경로」 묶음을 새로(그 묶음에 단 것 — 탭 몸통과 함께 사라짐) 34 → 35
   // 623차: 공구 준비표 단추 click, Haas의 다섯 자리 P change(탭 몸통과 함께 사라짐) 35 → 37
-  [`${A}panel-info.ts`]: 37,
+  // 626차: 구멍 점검 시작 단추 37 → 38
+  [`${A}panel-info.ts`]: 38,
   // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 625차: 합치기로 가는 단추 8 → 9. 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
-  [`${A}place-ui.ts`]: 9,
+  // 626차: 줄 번호로 가는 단추 9 → 10. 줄 번호 상자 — 수 칸 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐). 구멍 점검 — 갈래 · 값 · 차례 change, 빼기 · 더하기 · CSV · 자리 click, 싣기 change(묶음과 함께 사라짐)
+  [`${A}place-ui.ts`]: 10,
+  [`${A}number-ui.ts`]: 5,
+  [`${A}hole-ui.ts`]: 8,
   [`${A}join-ui.ts`]: 9,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
   [`${A}kit-ui.ts`]: 9,
@@ -683,10 +693,11 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 620차: 283 → 290(옮기기 점검)
     // 624차: 315 → 324(옮기고 돌리기 상자 여덟과 그 단추)
     // 625차: 324 → 334(합치기 상자 아홉과 거기로 가는 단추)
-    expect(adds).toBe(334);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(334);
+    // 626차: 334 → 350(구멍 점검 여덟과 storage 듣기 하나, 줄 번호 상자 다섯, 거기로 가는 단추 둘)
+    expect(adds).toBe(350);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(350);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([14, 12, 17, 2, 5, 2, 10]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

@@ -13,7 +13,7 @@
  */
 import { editBase, editedBytes, type Piece } from './edit';
 import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, type NcDialect } from './model';
-import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, gsOf, has, isWcs, moving, parks, prelude, start, stop, type At, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
+import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, gsOf, has, isWcs, moving, parks, prelude, start, stop, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
 import { callOf, type Why } from './restart';
 
 export interface JoinPart {
@@ -59,6 +59,8 @@ export interface Joined {
   order: { part: number; tool: number; swap: boolean }[];
   /** 공구를 바꾸는 수: 따로 돌릴 때와 합친 것 */
   swaps: [number, number];
+  /** 626차: 새 파일이 도는 공구 교환(줄은 source의 것) */
+  changes: Change[];
   digits: number;
 }
 type JoinWhy = Why & { part: number };
@@ -94,7 +96,7 @@ const N_SAME_D = (list: string): string => `같은 공구로 골랐어도 D는 �
 const N_TABLE = (list: string): string => `공구 표에 새 번호를 넣으십시오: ${list}`;
 const N_STAGED = '다음 공구를 미리 부르던 T는 새 차례에 맞게 다시 적거나 뺐습니다.';
 const N_STOP = 'M0에서 멈춥니다. 여기서 부품을 다시 물리면 함께 물린 다른 부품도 움직입니다.';
-const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
+export const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
 const N_CHAINED = '깎는 자리가 겹치는 프로그램이 있어, 그 프로그램들은 적은 차례대로 끝까지 깎습니다.';
 const N_GREEDY = '프로그램이 많아 모든 차례를 따져 보지는 못했습니다. 교환이 더 적은 차례가 있을 수 있습니다.';
 const N_LEFT_ON = (c: string): string => `앞 프로그램이 켠 ${c}이(가) 뒤 프로그램에도 남습니다. 홀로 돌릴 때와 같은지 확인하십시오.`;
@@ -210,6 +212,8 @@ interface Read {
   segs: Seg[];
   /** 공구 → 그 공구로 쓴 H와 D(나온 차례) */
   tools: Map<number, { h: number[]; d: number[] }>;
+  /** 부프로그램 안의 공구 교환 */
+  inner: Change[];
   /** 공구 둘 넘게 함께 쓰는 번호(「H1」)와 그 줄 */
   both: Map<string, number>;
   wcs: string[];
@@ -314,7 +318,8 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
     const to = from[k + 1] ?? w.end;
     return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: at(to) };
   });
-  return { part, doc, w, segs, tools, both, wcs, subs, labels, numbers, m6 };
+  const inner = w.inner < 0 ? [] : ((yield* changesOf(doc)) ?? []).filter((x) => x[0] !== x[2]);
+  return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6 };
 }
 
 /** 그 프로그램이 지나는 줄에서 처음 만나는 것 */
@@ -689,6 +694,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     }
     const out: Item[] = [];
     const order: Joined['order'] = [];
+    const changes: Change[] = [];
     const chunks: Chunk[] = [];
     const starts: number[] = [];
     reads.reduce((n, r) => (starts.push(n), n + r.doc.source.lineCount), 0);
@@ -758,6 +764,8 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
         if (!empty(text)) out.push({ k, from: r.w.end, text });
       }
       order.push({ part: k, tool: t, swap });
+      if (swap) changes.push([starts[k]! + s.call, t, 0]);
+      for (const [line, n, main] of r.inner) if (main >= s.from && main < s.to) changes.push([starts[k]! + line, map.t.get(n) ?? n, 0]);
       // 처음에 이어져 있던 토막은 한 덩어리로 견준다
       if (natural) chunks[chunks.length - 1]!.to = s.last;
       else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0] });
@@ -830,7 +838,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     const whole = new Uint8Array(bytes.reduce((n, x) => n + x.length, 0));
     bytes.reduce((n, x) => (whole.set(x, n), n + x.length), 0);
     const swaps: Joined['swaps'] = [reads.reduce((n, r) => n + r.segs.length, 0), order.filter((x) => x.swap).length];
-    return { ok: true, made: { bytes: whole, rows, source, starts, chunks, notes, maps, regs: reads.map((r) => r.tools), order, swaps, digits: first.units === 'inch' ? 4 : 3 } };
+    return { ok: true, made: { bytes: whole, rows, source, starts, chunks, notes, maps, regs: reads.map((r) => r.tools), order, swaps, changes, digits: first.units === 'inch' ? 4 : 3 } };
   } catch (e) {
     if (e instanceof Stop) return { ok: false, whys: [{ part, ...e.why } as JoinWhy] };
     throw e;
@@ -915,6 +923,25 @@ export function* crossings(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'
     [x, y, z] = [ex, ey, ez];
   }
   return out;
+}
+/** 새 파일의 이동을 저마다 그 부품을 놓은 자리로 옮긴 것(고정구에 닿는지 볼 때 — 613차 sim/fixture.ts). 이동 i의 끝점은 그 이동의 부품을 따르고, 건너가는 이동의 처음은 앞 부품의 자리다 */
+export function seatedMoves(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'>, at: readonly (readonly [number, number])[]): { points: Float64Array; center: Float64Array; part: Uint16Array } {
+  const { moves: m, arcs } = now;
+  const [points, center, of] = [m.points.slice(0, m.count * 3 + 3), arcs.center.slice(), new Uint16Array(m.count)];
+  let part = 0;
+  for (let i = 0; i < m.count; i++) {
+    const line = made.source[m.line[i]!]!;
+    if (line >= 0) while (part && line < made.starts[part]!) part--;
+    if (line >= 0) while (part + 1 < made.starts.length && line >= made.starts[part + 1]!) part++;
+    of[i] = part;
+    const [x, y] = at[part]!;
+    if (!i) [points[0], points[1]] = [points[0]! + x, points[1]! + y];
+    points[i * 3 + 3] = points[i * 3 + 3]! + x;
+    points[i * 3 + 4] = points[i * 3 + 4]! + y;
+    const g = m.arc[i]!;
+    if (g >= 0) [center[g * 3], center[g * 3 + 1]] = [center[g * 3]! + x, center[g * 3 + 1]! + y];
+  }
+  return { points, center, part: of };
 }
 /** 선분이 r만큼 넓힌 네모를 지나는가 */
 function hits(x0: number, y0: number, x1: number, y1: number, b: JoinBox, r: number): boolean {

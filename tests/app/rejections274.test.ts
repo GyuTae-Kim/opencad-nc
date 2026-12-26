@@ -418,7 +418,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 618차: 기계의 이동 범위 조각 받기(같은 둘째 then 인자) 2 → 3 · 셈하기(거절은 묶음의 말로) · 기계 파일 읽기(둘째 then 인자가 알림) · 해석기의 답을 쓰지 않음(약속이 아님)
       // 620차: 옮기기 점검 조각 받기(같은 둘째 then 인자) 3 → 4 · 다시 견주기(compare-ui.ts start — 읽기를 try로 다 잡아 탭의 말로) · 다시 그리기(기다림 없음)
       // 623차: 공구 준비표 조각 받기(같은 둘째 then 인자) 4 → 5 · 길이 재기(둘째 then 인자가 알림) · 더한 프로그램 읽기(파일마다 try로 다 잡음)
-      'panel-info.ts import': 5,
+      'panel-info.ts import': 6,
       // 624차: 길이 재기를 차례로 기다리게 바꿈(끝의 catch가 알림) p.host 1 → 0, (async 1 → 2 · 옮기고 돌리기 — 공구를 부르는 줄 찾기(글만 훑음), 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'kit-ui.ts (async': 2,
       'place-ui.ts sliced': 1,
@@ -426,6 +426,10 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 625차: 합치기 — 프로그램 더하기(파일마다의 catch가 알림), 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'join-ui.ts (async': 1,
       'join-ui.ts build': 1,
+      // 626차: 구멍 점검 — 모으기(끝의 catch가 알림) · 프로그램 더하기(파일마다의 catch가 알림), 줄 번호 — 짓고 견주기(끝의 catch가 상자의 말로 알림)
+      'hole-ui.ts work': 1,
+      'hole-ui.ts (async': 1,
+      'number-ui.ts (async': 1,
       // 622차: 견준 파일의 시간을 다시 재기(조각 받기 실패는 timeAside가 잡음)
       'compare-ui.ts docLate': 1,
       'port-ui.ts this.start': 1,
@@ -439,7 +443,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 615차: 줄 고치기 조각 받기(받지 못하면 다시 시도 알림) · 고친 글 다시 읽기(거절은 화면의 말로) · 남겨 두기와 되살릴 것 찾기(edit-store.ts가 삼킴) · 저장 상자의 견주기(거절은 상자의 말로)
       // 616차: 다시 시작 조각 받기(같은 둘째 then 인자) 2 → 3 · 상자 열기(바이트를 읽는 것뿐) · 짓고 견주기(끝의 catch가 상자의 말로 알림)
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
-      'doc-late.ts import': 4,
+      // 626차: 줄 번호 조각 받기 4 → 5
+      'doc-late.ts import': 5,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
       'place-ui.ts import': 1,
       'doc-late.ts m.startRestart': 1,

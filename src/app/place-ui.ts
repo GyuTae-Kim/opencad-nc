@@ -6,7 +6,7 @@
  * - 칸을 고치면 지은 것을 버린다: 옛 값으로 지은 파일이 저장되지 않게.
  */
 import './edit.css';
-import { codesOf, makePlaced, samePlaced, toolCalls, type PlaceAsk, type Placed } from '../place';
+import { checkPlaced, codesOf, makePlaced, toolCalls, type PlaceAsk, type Placed } from '../place';
 import type { Why } from '../restart';
 import { G, PROOFS, at as cellAt, portFrom } from '../port';
 import { sourceLine } from '../text';
@@ -14,7 +14,7 @@ import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
-import { bytesOf, moreList, withExport } from './doc-late';
+import { bytesOf, moreList, openNumber, withExport } from './doc-late';
 import { h, loadDone, loadFailed, mixSpan } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
@@ -125,12 +125,17 @@ export function startPlace(p: InfoPanel, d: NcDoc): void {
     );
   };
   other.addEventListener('click', toJoin);
+  const number = h('button', { class: 'btn small pl-number', type: 'button' }, '줄 번호 다시 매기기…');
+  number.addEventListener('click', () => {
+    leave();
+    openNumber(p);
+  });
   const close = openModal({
     parent: document.getElementById('app')!,
     title: TITLE,
     body: [
       about,
-      ...(sie || nc.dialect === 'grbl' ? [] : [h('div', { class: 'share-actions' }, other)]),
+      ...(sie ? [] : [h('div', { class: 'share-actions' }, ...(nc.dialect === 'grbl' ? [] : [other]), number)]),
       h(
         'div',
         { class: 'pl-form' },
@@ -195,7 +200,8 @@ export function startPlace(p: InfoPanel, d: NcDoc): void {
       const now = (await client.open(d.name, made.made.bytes.slice().buffer, opts).finally(() => client.dispose())).nc;
       if (signal.aborted || app.doc !== d) return;
       if (!now) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-      const said = samePlaced(nc, now, made.made);
+      const said = await sliced(checkPlaced(nc, now, made.made), () => !signal.aborted);
+      if (!said || signal.aborted) return;
       if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
       const reach = await reachOnce(d, made.made.bytes, app.settings);
       if (signal.aborted) return;
