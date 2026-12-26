@@ -96,6 +96,8 @@ const TOFIXED: Record<string, number> = {
   'reach-ui.ts': 1,
   // 619차: 0.05초가 안 되는 깎은 시간(「0:00.015」 — nonZeroDuration과 같은 까닭, 그 밖은 formatDuration)
   'cond-ui.ts': 1,
+  // 623차: 같은 꼴(공구마다의 깎는 시간)
+  'kit-ui.ts': 1,
 };
 /** S② 도우미를 거치지 않은 날 숫자 자리 */
 const RAW = /\$\{(?!fmt|format)[^{}`]*\}(?:개|번|곳|칸)|줄 \$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\} ?\/ ?\$\{(?!fmt|format)[^{}`]*\}|\$\{(?!fmt|format)[^{}`]*\?\? 0\}/g;

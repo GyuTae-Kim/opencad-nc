@@ -2,10 +2,11 @@
  * 617차: 이송으로 허공을 지난 시간(src/sim/air.ts · air-mill.ts · turn-air.ts) — 길이는 프로그램에서 손으로 셈했다.
  * 여섯 배 고운 격자에서 한 걸음씩 깎아 본 것과 견준 무작위 프로그램은 README 617차 문단에 있다.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
 import type { SimAir } from '../src/sim/air';
+import { MillAir } from '../src/sim/air-mill';
 import { SimEngine, type SimMoves } from '../src/sim/engine';
 import { HeightGrid, gridFor } from '../src/sim/grid';
 import { CutLoad, cutSpeeds, cutStages, type LoadInput } from '../src/sim/load';
@@ -45,6 +46,26 @@ const spans = ({ nc, air }: { nc: NcPayload; air: SimAir }): string[] =>
     .map((s) => `${nc.moves.line[s.move]! + 1}번 ${Math.round(s.len)} ${s.gap === null ? '멂' : Math.round(s.gap * 2) / 2} ${['옆', '아래', '위'][s.way]}${s.again ? ' 다시' : ''}`);
 
 describe('밀링에서 이송으로 허공을 지난 길', () => {
+  it('623차: 거의 같은 자리를 도는 반원들은 지나온 이동과 하나씩 견주지 않고, 둥근 날도 마디마다 좁혀 가지 않는다', () => {
+    // 가운데가 같고 반 바퀴마다 0.0005씩 커지는 반원 160개: 두 끝의 합이 모두 같다
+    const ring = ['G0 X60. Y30. Z2.', 'G1 Z-2. F100.'];
+    for (let k = 0, r = 10; k < 160; k++, r += 0.0005) ring.push(`G3 X${(50 + (k % 2 ? 1 : -1) * (r + 0.0005)).toFixed(4)} Y30. I${((k % 2 ? 1 : -1) * (r + 0.00025)).toFixed(5)} J0. F500.`);
+    const proto = MillAir.prototype as unknown as Record<'alike' | 'span' | 'level', (...a: never[]) => unknown>;
+    const spy = (['alike', 'span', 'level'] as const).map((k) => vi.spyOn(proto, k));
+    try {
+      mill(`${HEAD}${ring.join('\n')}\nG0 Z50.\nM30`);
+      const alike = spy[0]!.mock.calls.length;
+      mill(`${HEAD}${ring.join('\n')}\nG0 Z50.\nM30`, { 1: tool('ball', 10) });
+      // 앞의 셈은 이동의 제곱의 반(12,720)이었다
+      expect(alike).toBeLessThan(200);
+      const [solved, all] = [spy[2]!.mock.results.filter((x) => x.value !== undefined).length, spy[2]!.mock.calls.length];
+      expect(all).toBeGreaterThan(1000);
+      expect(solved / all).toBeGreaterThan(0.95);
+    } finally {
+      for (const x of spy) x.mockRestore();
+    }
+  });
+
   it('시간이 새는 자리마다 줄 · 길이 · 거리가 손셈과 같다. 닿기 앞과 나온 뒤의 5 mm는 뺀다', () => {
     const bad: string[] = [];
     for (const [name, body, want, tools] of [

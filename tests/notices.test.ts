@@ -153,6 +153,27 @@ describe('선반 자동 판별 띠', () => {
     expect(noticeViews(s).map((n) => [n.key, n.action?.tab])).toEqual([['dialect-siemens', 'info']]);
   });
 
+  it('623차: Haas의 다섯 자리 M98 P는 앞자리를 되풀이로 읽고 묻는다. 고른 뜻으로 읽고, 다른 방언과 L이 있는 줄에는 묻지 않는다', () => {
+    const text = (call: string): string => `O1 (HAAS)\nG21 G90\nT1 M6\nG0 X0 Y0 Z2.\n${call}\nM30\nO1001\nG91 G1 X10. F100\nG90\nM99\nO41002\nG91 G1 Y5. F100\nG90\nM99`;
+    const read = (call: string, haasCalls?: string, dialect: 'haas' | 'fanuc' = 'haas'): [end: number[], asks: unknown[]] => {
+      const p = parseGcode(text(call), { dialect, ...(haasCalls ? { machine: { haasCalls } } : {}) });
+      return [moveEnd(p.moves, p.moves.count - 1).map(r3), (p.notices ?? []).filter((n) => n.kind === 'haas-calls').map(({ kind: _, ...n }) => n)];
+    };
+    expect(read('M98 P31001')).toEqual([[30, 0, 2], [{ call: 31001, whole: false, asked: false }]]);
+    expect(read('M98 P31001', 'front')).toEqual([[30, 0, 2], [{ call: 31001, whole: false, asked: true }]]);
+    // P 전체면 O31001은 이 글에 없다
+    expect(read('M98 P31001', 'whole')).toEqual([[0, 0, 2], [{ call: 31001, whole: true, asked: true }]]);
+    expect(parseGcode(text('M98 P31001'), { dialect: 'haas', machine: { haasCalls: 'whole' } }).notices).toContainEqual({ kind: 'missing-program', programs: ['O31001'] });
+    // 그 번호가 글에 있거나, 되풀이를 L로 적었거나, Fanuc이면 물을 것이 없다
+    expect(read('M98 P41002')).toEqual([[0, 5, 2], []]);
+    expect(read('M98 P1001 L2')).toEqual([[20, 0, 2], []]);
+    expect(read('M98 P31001', 'whole', 'fanuc')).toEqual([[30, 0, 2], []]);
+    const d = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text('M98 P31001')), { dialect: 'haas' }));
+    expect(noticeViews(d).map((n) => [n.key, n.picks])).toEqual([['haas-calls', [['O31001 한 번', 'whole'], ['O1001 3번', 'front']]]]);
+    const chosen = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text('M98 P31001')), { dialect: 'haas', machine: { haasCalls: 'front' } }));
+    expect(noticeViews(chosen)).toEqual([]);
+  });
+
   it('화면: Haas로 판별하면 띠로 알린다(방언 바꾸기), 방언을 고르면 띠가 없다', () => {
     const text = '%\nO1000 (HAAS VF2)\nG20 G90 G0 X0 Y0 Z1.\nG83 Z-0.5 Q0.1 K0.05 R0.1 F5.\nG80\nM30\n%';
     const d = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text)));

@@ -139,6 +139,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/target-ui.ts': { number: 2 },
   // 618차: 기계의 범위 · 원점 · 공구 길이(한 줄이 만든다)
   'src/app/reach-ui.ts': { number: 1 },
+  // 623차: 공구 수명 · 만들 개수 · 공구 자리(한 줄이 만든다)
+  'src/app/kit-ui.ts': { number: 1 },
 };
 const KINDS: Record<string, RegExp> = {
   range: /type: 'range'/,

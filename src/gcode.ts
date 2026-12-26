@@ -1669,6 +1669,7 @@ export class Runner extends NcEmitter {
     this.rapidFeed = this.displayInch ? 400 : 10000;
     if (opts.machine) {
       const mc = this.applyMachine(opts.machine);
+      this.haasCalls = opts.machine.haasCalls;
       // 562차: 앱 설정의 G54 원점·G28 기준점 X도 선반은 지름으로 — 전에는 프로그램의 `G10 L2 P1 X`와 같은 값을 넣어도 설정만 두 배 먼 곳이었다.
       // 563차: 반지름으로 시작하는 방언(LinuxCNC G8)·옵션도 — 앱에 기억하는 설정은 어느 파일에서든 한 뜻(칸 밑 글 「선반의 X는 지름」)
       if (this.lathe) for (const v of [mc.offset, mc.reference]) if (v) v[0] /= 2;
@@ -6652,7 +6653,9 @@ export class Runner extends NcEmitter {
    * L만 되풀이(P 앞자리를 나누지 않음 — 카드 검색 모드의 P1xxxx가 파일 번호 꼴). 근거: industrialmonitordirect 「Configuring FANUC M198 Subprogram Calls from
    * Memory Card」 — 「The P address specifies the file number on the memory card or the program number」(No.3404#2 SBP = 1이면 프로그램 번호),
    * L은 검색 요지(M98과 같은 P·L). 같은 번호의 O를 함께 열었으면 그것을 부른다 — 결정(12-17 — 원칙: 끝까지 볼 길, 못 찾으면 알림)
+   * 623차: Haas는 P에 프로그램 번호만 적고 되풀이는 L이다(Haas의 M98 쪽 — 검색 요지). 그래도 Fanuc처럼 적은 파일이 있어 앞자리를 되풀이로 두고 묻는다(haasCalls)
    */
+  private haasCalls: string | undefined;
   protected m98(blk: Block, line: number, ext = false): void {
     if (!blk.has[LP]) {
       this.w.add(ext ? 'M198에 P가 없음' : 'M98에 P(프로그램 번호)가 없음', line);
@@ -6662,8 +6665,13 @@ export class Runner extends NcEmitter {
     let reps = blk.has[LL] ? Math.round(blk.val[LL]!) : blk.has[LK] && !ext ? Math.round(blk.val[LK]!) : 1;
     const idx = this.buildOIndex();
     if (!ext && !idx.has(prog) && prog > 9999 && !blk.has[LL] && !blk.has[LK]) {
-      reps = Math.floor(prog / 10000);
-      prog = prog % 10000;
+      const form = this.dialect === 'haas' ? this.haasCalls : 'front';
+      const whole = form === 'whole';
+      if (this.dialect === 'haas' && !this.notices.some((n) => n.kind === 'haas-calls')) this.notices.push({ kind: 'haas-calls', call: prog, whole, asked: !!form });
+      if (!whole) {
+        reps = Math.floor(prog / 10000);
+        prog = prog % 10000;
+      }
     }
     const start = idx.get(prog);
     if (start === undefined) {

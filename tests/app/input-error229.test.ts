@@ -132,6 +132,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/book-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 619차 기계 · 기준 파일 고르기의 숨은 칸(틀린 파일이면 알림 상자)'],
   ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 고침 꼴 — 618차 기계의 범위 · 원점 · 공구 길이(기계·읽기 설정의 좌표 칸과 같은 값 읽기와 오류 글)'],
   ['src/app/replace-ui.ts', "class: 'ud-input re-input', type: 'text'", 1, '#8 셈 밖 — 621차 찾을 글 · 바꿀 글(어떤 글이든 받음 — 찾은 것이 없으면 밑의 줄이 말함)'],
+  ['src/app/kit-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 고침 꼴 — 623차 공구 수명 · 만들 개수 · 기계의 공구 자리(readNum, 받는 꼴과 범위 글)'],
+  ['src/app/kit-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 623차 준비표를 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/port-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 622차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/replace-ui.ts', "type: 'checkbox', checked: on", 1, '#10 셈 밖 — 621차 낱말로 · 주석도 · 짚은 줄만 · 모두 고르기 상자(감싼 label 이름)'],
   ['src/app/replace-ui.ts', "type: 'checkbox', checked: !off.has(line)", 1, '#10 셈 밖 — 621차 바꿀 줄 고르기(감싼 label 이름 — 줄과 앞뒤 글)'],

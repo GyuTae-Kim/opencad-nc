@@ -30,8 +30,10 @@ export interface PortSet {
   sys?: 'A' | 'B' | 'C' | null;
   radius?: boolean | null;
   pair?: boolean | null;
+  /** 623차: 쓰는 Haas가 `M98 P31001`의 앞자리를 되풀이로 읽는다고 골랐음(설정 haasCalls) */
+  front?: boolean;
 }
-export type PortAsk = keyof PortSet;
+export type PortAsk = Exclude<keyof PortSet, 'front'>;
 type MillAsk = 'coarse' | 'feed' | 'milli';
 /** 그 컨트롤러에 물을 것 */
 const PORT_ASKS: Partial<Record<PortCtl, readonly MillAsk[]>> = { fanuc: ['coarse'], haas: ['coarse', 'feed'], mach3: ['milli'] };
@@ -241,6 +243,8 @@ const pecks = (s: State): boolean => s.cycle === '73' || s.cycle === '83';
 const L10 = (n: string): Rule['on'] => (l) => l.g.includes('10') && (n ? val(l, 'L') === Number(n) : !l.w.has('L'));
 const NO_CALL: Cells = [undefined, undefined, undefined, undefined, 'G-', 'S-'];
 const calls = (a: string, b: string, c: string): Cells => [a, b, c, c.replace('L', 'd'), 'G-', NO_CALL[5]];
+const [FRONT, WHOLE] = ['q앞자리는 되풀이, 끝 네 자리가 프로그램 번호', 'LP 전체가 프로그램 번호'];
+const LONG_CALL = calls(FRONT, 'qP 전체가 프로그램 번호', WHOLE);
 export const SIE_WORD = /[A-Z]{2,}[A-Z0-9_]*|\$[A-Z]|[A-Z]\d*\s*=/;
 /** 매크로의 갈라지기와 되풀이가 시작하는 데 */
 const FLOW = /(?:IF\s*\[|WHILE\s*\[|GOTO\s*[\d#[]|DO\s*\d|END\s*\d|THEN\b).*/;
@@ -285,7 +289,7 @@ export const RULES: readonly Rule[] = [
   { code: 'G41 · G42 D', on: (l, s) => comp(l) && l.w.has('D') && (s.tool < 0 || val(l, 'D') === s.tool || val(l, 'D') === 0), as: ['d반경 보정을 켬', 'd반경 보정을 켬', 'L반경 보정을 켬', 'd반경 보정을 켬', 'G-', 'SD는 쥔 공구의 날 번호'] },
   { code: 'G41 · G42 D ≠ T', on: (l, s) => comp(l) && l.w.has('D') && s.tool >= 0 && val(l, 'D') !== s.tool && val(l, 'D') !== 0, as: ['d보정 번호 D의 값', 'd보정 번호 D의 값', 'L공구 D의 지름', 'd공구 D의 지름', 'G-', 'SD는 쥔 공구의 날 번호'] },
   { code: 'G41 · G42', on: (l) => comp(l) && !l.w.has('D'), as: ['d앞에 적은 D의 값', 'd앞에 적은 D의 값', 'L쥔 공구의 지름', undefined, 'G-', 'S쥔 날의 반지름'] },
-  { code: 'M98 P31001', on: (l) => l.m.includes('98') && val(l, 'P') > 9999 && !l.w.has('L'), as: calls('d앞자리는 되풀이, 끝 네 자리가 프로그램 번호', 'dP 전체가 프로그램 번호', 'LP 전체가 프로그램 번호') },
+  { code: 'M98 P31001', on: (l) => l.m.includes('98') && val(l, 'P') > 9999 && !l.w.has('L'), as: (s) => (s.set.front ? calls(FRONT, FRONT, WHOLE) : LONG_CALL) },
   { code: 'M98 L', on: (l) => l.m.includes('98') && l.w.has('L'), as: [undefined, 'd부프로그램을 L번 부름', 'L부프로그램을 L번 부름', 'd부프로그램을 L번 부름', 'G-', 'S-'] },
   { code: 'M98', on: (l) => l.m.includes('98') && !(val(l, 'P') > 9999) && !l.w.has('L'), as: calls('d부프로그램을 부름', 'd부프로그램을 부름', 'L부프로그램을 부름') },
   { code: 'M98 ↑ O', on: (l, s) => l.m.includes('98') && (s.subs.get(val(l, 'P')) ?? Infinity) < s.line, as: ['d부르는 줄의 앞에 있어도 됨', 'd부르는 줄의 앞에 있어도 됨', 'L부르는 줄보다 뒤에 있어야 함', undefined, 'G-', 'S-'] },
@@ -483,6 +487,6 @@ export function readCell(c: Cell): { proof: string; mean: string; instead: strin
 }
 /** 표에 적은 모든 뜻(사전을 보는 시험이 쓴다) */
 export const portMeanings = (): string[] => {
-  const fixed = [...Object.values(G), ...Object.values(M), PAREN, SEMI, ENDS, ...RULES.flatMap((r) => (typeof r.as === 'function' ? [] : [r.as]))].flat();
+  const fixed = [...Object.values(G), ...Object.values(M), PAREN, SEMI, ENDS, LONG_CALL, ...RULES.flatMap((r) => (typeof r.as === 'function' ? [] : [r.as]))].flat();
   return [...new Set([...fixed.flatMap((c) => (c && c[1] !== '-' && c !== 'd=' ? [c.slice(1)] : [])), PLAIN, TINY, SEC, MS, '빈칸을 빼고 79자가 넘으면 오류로 멈춤', '긴 줄도 읽음'])];
 };

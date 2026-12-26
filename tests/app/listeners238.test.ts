@@ -408,6 +408,9 @@ const SITES: readonly Site[] = [
   // 607차: 작업 시트의 깎는 양 재기를 그만두는 신호 — 재기 하나마다 새로 만들고, 그 신호에 단 듣기는 재기가 끝나면 뗀다
   { row: 'S2', file: `${A}panel-info.ts`, line: 'let cutting: { d: NcDoc; percent: number; stop: AbortController } | null = null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}panel-info.ts`, line: 'const job = load && withCut ? (cutting = { d, percent: 0, stop: new AbortController() }) : null;', when: '듣기 없음(인쇄마다 새로)' },
+  // 623차: 필요한 길이 재기
+  { row: 'S2', file: `${A}kit-ui.ts`, line: 'job: { percent: number; stop: AbortController } | null;', when: '듣기 없음(필드)' },
+  { row: 'S2', file: `${A}kit-ui.ts`, line: 'const job = (o.job = { percent: 0, stop: new AbortController() });', when: '듣기 없음(잴 때마다 새로)' },
   { row: 'S2', file: `${A}sheet.ts`, line: 'stop: AbortController;', when: '듣기 없음(필드)' },
   // 614차: 닿은 줄을 CSV로 저장하려고 끝까지 보는 신호와, 고정구 · 선반을 한 번 따로 보는 셈의 그만두기(끝나면 뗌)
   { row: 'S2', file: `${A}sim.ts`, line: 'private saving: AbortController | null = null;', when: '듣기 없음(필드)' },
@@ -493,6 +496,8 @@ const SITES: readonly Site[] = [
   // 577차: 정보 탭 기계·읽기 설정·선반 노즈 R 숫자 칸도 같은 처리. 칸을 만들 때마다 부르지만 같은 함수·같은 잡기 단계라 브라우저가 하나만 둔다(쌓이지 않음)
   { row: 'D11', file: `${A}panel-info.ts`, line: "const watchLeave = (): void => ['keydown', 'pointerdown', 'pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, leave, true));", when: '문서에 하나(같은 함수를 다시 달아도 늘지 않음)' },
   // 273차: 다른 탭이 바꾼 기계·읽기 설정·깎기 공구 표·보기 설정을 따라가는 storage 듣기(tests/app/twotabs273)
+  // 623차: 다른 탭이 고친 공구 수명을 다음에 그릴 때 다시 읽는다
+  { row: 'W11', file: `${A}kit-ui.ts`, line: "window.addEventListener('storage', (e) => {", when: '조각을 받을 때 한 번(모듈)' },
   { row: 'W11', file: `${A}app.ts`, line: "window.addEventListener('storage', (e) => {", when: '앱 한 번(생성자)' },
   // 362차: 탭에 돌아오면 최근 문서 시각 글만 지금 기준으로(stampRecent — 줄은 그대로, tests/app/recenttime362)
   { row: 'D9', file: `${A}app.ts`, line: "document.addEventListener('visibilitychange', () => {", when: '앱 한 번(생성자)' },
@@ -525,7 +530,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 605차: 한꺼번에 깎는 양 — 줄 단추·많이 깎는 곳의 줄 click, 부피율 그림의 pointermove·pointerleave·click(모두 탭 몸통과 함께 사라짐)
   // 607차: 「깎는 양 CSV로 저장」 click 5 → 6
   [`${A}load-ui.ts`]: 6,
-  [`${A}notices.ts`]: 4,
+  // 623차: Haas의 다섯 자리 P를 고르는 단추(띠의 줄과 함께 사라짐) 4 → 5
+  [`${A}notices.ts`]: 5,
   // 유입 ④-1: 정보 탭 「링크 복사」 click(탭 몸통과 함께 사라짐) 18 → 19 · ④-2: 「공유용 HTML로 저장」 click 19 → 20
   // 574차: 표 밑 「… CSV로 저장」 click(탭 몸통과 함께 사라짐) 20 → 21
   // 575차: 견주기 — 정보 탭 단추 click·숨은 파일 칸 change(부를 때 만든 칸) 21 → 23, 견주기 탭 단추 넷(탭을 그릴 때 새로 만든 칸)
@@ -536,7 +542,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 618차: 이동 범위 점검 단추 32 → 33
   // 620차: 옮기기 점검 단추 33 → 34
   // 622차: 시간만 다시 쟀을 때 「공구 경로」 묶음을 새로(그 묶음에 단 것 — 탭 몸통과 함께 사라짐) 34 → 35
-  [`${A}panel-info.ts`]: 35,
+  // 623차: 공구 준비표 단추 click, Haas의 다섯 자리 P change(탭 몸통과 함께 사라짐) 35 → 37
+  [`${A}panel-info.ts`]: 37,
+  // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
+  [`${A}kit-ui.ts`]: 9,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
   // 621차: 「이 줄들에서 찾아 바꾸기」 click 6 → 7
   // 622차: 작업 시트에도 싣기 상자 change 7 → 8
@@ -661,10 +670,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 618차: 267 → 274(기계의 이동 범위 여섯과 그 단추)
     // 619차: 274 → 283(절삭 조건 다섯과 그 칸 둘, 이름을 붙여 기억하는 줄을 나눈 것과 CSV 단추)
     // 620차: 283 → 290(옮기기 점검)
-    expect(adds).toBe(302);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(302);
+    expect(adds).toBe(315);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(315);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([13, 12, 17, 2, 5, 2, 10]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([14, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

@@ -1120,6 +1120,9 @@ export class CutLoad implements NodeTrace {
         this.dep.forget();
       } else if (this.last.length && this.last.length < PARTS) this.window(this.book.gid + this.part - 1);
     }
+    // 623차: 길이 토막의 경계에서 꼭 끝나면 끝점에서 닿은 살은 길이가 0인 토막에 남는다. 다음 길의 절입으로 넘어가지 않게 비운다(곧장 내려가는 다음 공구의 절입이 앞 공구의 것으로 나왔다)
+    this.dep.forget();
+    this.lift.forget();
     this.last = [];
     this.open = this.blank();
     this.best = 0;

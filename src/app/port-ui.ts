@@ -23,7 +23,7 @@ import { fmtInt, fmtNum } from './format';
 import type { LoadCell } from './load-ui';
 import { group, row, type InfoPanel } from './panel-info';
 import type { NcOpenOptions } from './protocol';
-import { plain, saveValue, storedObject } from './settings';
+import { plain, saveValue, settingsOpenOptions, storedObject } from './settings';
 
 const KEY = 'opencad-nc.port';
 const SAVE = '달라지는 줄 CSV로 저장';
@@ -174,13 +174,16 @@ class PortView extends CompareView {
     // 다시 읽은 문서가 대화식이면 볼 표가 없다
     if (!nc || !this.able) return show();
     const { to, lathe } = this;
-    const set = setOf(this.key);
+    const calls = p.host.settings.haasCalls;
+    const set = { ...setOf(this.key), front: calls === 'front' };
     const fanuc = to === 'fanuc' || to === 'sieiso';
     this.extra = {
       turns: true,
       dialect: to === 'sieiso' ? 'fanuc' : to,
       lathe: !!lathe,
       integerUnits: (fanuc || to === 'haas') && set.coarse === true,
+      // Haas의 P는 표에 적은 대로(고른 뜻이 있으면 그대로)
+      ...(to === 'haas' ? { machine: { haasCalls: calls || 'whole', ...settingsOpenOptions(p.host.settings).machine } } : {}),
       // 체계를 정하지 않았으면 연 문서의 것으로 그려 본다(뜻이 갈리는 코드는 위에 모름으로 적힌다)
       ...(lathe ? { latheSystem: fanuc ? (set.sys ?? lathe.sys) : undefined, latheDiameter: to === 'linuxcnc' ? false : to === 'haas' ? true : set.radius !== true } : {}),
     };

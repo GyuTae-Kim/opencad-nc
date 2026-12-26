@@ -255,6 +255,8 @@ export const saveTouch = (d: NcDoc, tables: readonly LoadCell[][][]): void => sa
 export const saveCond = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-cutting.csv', (lang) => loadCsv(d, tables, lang));
 /** 619차: 기계의 이동 범위(reach-ui.ts reachTables) */
 export const saveReach = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-travel.csv', (lang) => loadCsv(d, tables, lang));
+/** 623차: 공구 준비표와 수명(kit-ui.ts kitTables) */
+export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-toolkit.csv', (lang) => loadCsv(d, tables, lang));
 /** 620차: 다른 컨트롤러로 옮길 때 달라지는 줄(port-ui.ts) */
 export const savePort = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-control.csv', (lang) => loadCsv(d, tables, lang));
 export const saveTable = (d: NcDoc, kind: TableKind): void => saveCsv(d, TAIL[kind], (lang) => tableCsv(d, kind, lang));

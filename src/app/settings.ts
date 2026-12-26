@@ -39,6 +39,8 @@ export interface NcSettings {
   toolSize: boolean;
   /** 579차: 5축 기계 구조(NcMachineOptions.axes5 — '' = 정하지 않음) */
   axes5: string;
+  /** 623차: Haas의 다섯 자리 P(NcMachineOptions.haasCalls — '' = 묻지 않았음) */
+  haasCalls: string;
   /** 선반 공구 표: 공구 번호 → 노즈 반지름(mm)·LinuxCNC 공구 방향(1~9). 선반 반경 보정에서 파일에 값이 없을 때 쓴다 */
   latheTools: Record<string, LatheToolSetting>;
 }
@@ -117,6 +119,7 @@ export function parseSettings(text: string | null): NcSettings {
     limitMax: xyz(o.limitMax),
     toolSize: o.toolSize === true,
     axes5: typeof o.axes5 === 'string' ? o.axes5 : '',
+    haasCalls: typeof o.haasCalls === 'string' ? o.haasCalls : '',
     latheTools: latheTools(o.latheTools),
   };
 }
@@ -222,7 +225,7 @@ export function saveSettings(s: NcSettings, was?: NcSettings): void {
 export function settingsOpenOptions(s: NcSettings): Pick<NcOpenOptions, 'blockDelete' | 'checkToolNumbers' | 'machine'> {
   const m: NcMachineOptions = {};
   // 608차: 있으면 그대로 옮기는 칸은 한 고리로(값 같음 — 회전축 급속 칸이 늘린 첫 화면 바이트 갚기). 609차: 세 칸짜리(회전축 지름)는 하나라도 있으면
-  for (const k of ['rapidFeedMm', 'rotaryRapid', 'rotaryDiaMm', 'toolChangeSec', 'dogleg', 'axes5'] as const) if ([s[k]].flat().some(Boolean)) Object.assign(m, { [k]: s[k] });
+  for (const k of ['rapidFeedMm', 'rotaryRapid', 'rotaryDiaMm', 'toolChangeSec', 'dogleg', 'axes5', 'haasCalls'] as const) if ([s[k]].flat().some(Boolean)) Object.assign(m, { [k]: s[k] });
   // 607차: 0 이하의 값은 해석기가 거른다(emitter.ts applyMachine)
   const { accelMm, cornerMm, offsetMm } = s;
   if (accelMm[0] && cornerMm !== null) Object.assign(m, { accelMm, cornerMm });

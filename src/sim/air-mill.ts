@@ -127,6 +127,8 @@ export class MillAir {
     return len;
   }
   private asked = false;
+  /** 623차: 마지막으로 본 선분에서 깎은 데가 없다 */
+  private calm = false;
   /** 원호의 반지름(곧은 이동이면 0)과 1라디안마다 오르내리는 높이, 마지막으로 바꾼 현의 길이 */
   private radius = 0;
   private rise = 0;
@@ -301,15 +303,19 @@ export class MillAir {
     const step = (g - f) / n;
     // 앞쪽 가장자리
     const flat = Math.hypot(dx, dy);
-    if (!this.flesh && flat > 1e-9) for (let k = 0; k < n; k++) if (this.meets(t, ax, ay, az, dx, dy, dz, flat, f + step * k, f + step * (k + 1))) bins[k] = 2;
-    for (let k = 0; k < n; k++) {
+    // 623차: 바로 앞이 깎지 않던 데면 여기도 그렇기 쉽다: 낮출 마디가 하나도 없는지부터 본다
+    const still = !this.flesh && flat > 1e-9 && this.calm && this.scan(t, ax, ay, az, dx, dy, dz, f, step, 0, n - 1, true);
+    if (!still && !this.flesh && flat > 1e-9) for (let k = 0; k < n; k++) if (this.meets(t, ax, ay, az, dx, dy, dz, flat, f + step * k, f + step * (k + 1))) bins[k] = 2;
+    for (let k = 0; k < n && !still; k++) {
       if (bins[k]) continue;
       let e = k;
       while (e + 1 < n && !bins[e + 1]) e++;
       this.scan(t, ax, ay, az, dx, dy, dz, f, step, k, e);
       k = e;
     }
+    this.calm = true;
     for (let k = 0; k < n; ) {
+      if (bins[k] === 2) this.calm = false;
       let e = k + 1;
       while (e < n && bins[e] === bins[k]) e++;
       put(bins[k]!, (f + step * k) * len, (f + step * e) * len);
@@ -386,8 +392,8 @@ export class MillAir {
     return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i;
   }
 
-  /** 칸 k … e를 둘레의 마디로 가른다 */
-  private scan(t: PreparedTool, ax: number, ay: number, az: number, dx: number, dy: number, dz: number, f: number, step: number, k: number, e: number): void {
+  /** 칸 k … e를 둘레의 마디로 가른다. still: 날이 낮출 수 있는 마디를 만나면 아무것도 적지 않고 거짓(그 밖의 답은 같다) */
+  private scan(t: PreparedTool, ax: number, ay: number, az: number, dx: number, dy: number, dz: number, f: number, step: number, k: number, e: number, still = false): boolean {
     const { spec, h, bmax } = this.grid;
     const { nx, ny } = spec;
     const { bins, near, tol, flesh } = this;
@@ -398,6 +404,7 @@ export class MillAir {
     const l2 = vx * vx + vy * vy;
     const low = Math.min(z0, z0 + vz) + tol;
     const n = e - k + 1;
+    const slack = 1e-9 * t.r;
     near.fill(0, 0, n + 1);
     const bin = (u: number): number => Math.max(0, Math.min(n - 1, Math.floor(u * n)));
     /** 아직 깎는다고 하지 않은 칸의 수: 모두 깎으면 그만 본다 */
@@ -420,6 +427,7 @@ export class MillAir {
             const q = l2 > 0 ? Math.max(0, Math.min(1, kk / l2)) : 0;
             const d2 = (wx - vx * q) ** 2 + (wy - vy * q) ** 2;
             if (d2 > R * R) continue;
+            if (still && d2 <= (t.r + slack) ** 2 && (!t.code || top > low + profileAt(t, Math.max(0, Math.sqrt(d2) - slack)) - slack)) return false;
             // 소재 상자의 겉은 꼭 맞는 자리다
             const inner = this.padOf(i, j, x0 + vx * q, y0 + vy * q, top);
             // 겉을 이만큼도 파고들지 않으면 두께 0으로 닿아 지나는 것이다
@@ -431,11 +439,11 @@ export class MillAir {
             if (some && !(flesh!.left(spec.x0 + i * spec.dx, spec.y0 + j * spec.dy, Math.max(spec.bottom, low - tol), top) > tol)) continue;
             for (let q2 = 0; q2 < (some ? flesh!.count : 1); q2++) {
               const [roof, bed] = some ? [flesh!.upper[q2]!, flesh!.lower[q2]!] : [top, -Infinity];
-              const wide = this.span(t, pad, wx, wy, z0, vz, l2, kk, roof - tol);
+              const wide = this.span(t, pad, wx, wy, z0, vz, l2, kk, roof - tol, n);
               if (!wide) continue;
-              const own = inner ? (d2 <= t.r * t.r * (1 + 1e-12) ? this.span(t, 0, wx, wy, z0, vz, l2, kk, roof - tol) : null) : this.span(t, -tol, wx, wy, z0, vz, l2, kk, roof - tol);
+              const own = inner ? (d2 <= t.r * t.r * (1 + 1e-12) ? this.span(t, 0, wx, wy, z0, vz, l2, kk, roof - tol, n) : null) : this.span(t, -tol, wx, wy, z0, vz, l2, kk, roof - tol, n);
               /** 공구 끝이 그 살의 아래로 빠져나가는 때 */
-              const under = (at: readonly [number, number, number], p: number): number => (bed > low ? Math.min(at[2], this.span(t, p, wx, wy, z0, vz, l2, kk, bed)?.[0] ?? 1) : at[2]);
+              const under = (at: readonly [number, number, number], p: number): number => (bed > low ? Math.min(at[2], this.span(t, p, wx, wy, z0, vz, l2, kk, bed, n)?.[0] ?? 1) : at[2]);
               near[bin(wide[0])]!++;
               // 이 선분이 깎는 마디는 가장 깊이 깎은 뒤에는 닿아 있는 것이 아니다. 곧장 내려가는 날은 끝으로만 깎는다
               near[bin(own ? under(own, 0) : l2 > 0 ? wide[1] : under(wide, pad)) + 1]!--;
@@ -445,7 +453,7 @@ export class MillAir {
                 bins[k + b] = 2;
               }
             }
-            if (!left) return;
+            if (!left) return true;
           }
         }
       }
@@ -454,6 +462,7 @@ export class MillAir {
       sum += near[b]!;
       if (sum > 0 && !bins[k + b]) bins[k + b] = 1;
     }
+    return true;
   }
 
   /**
@@ -465,14 +474,40 @@ export class MillAir {
     const { x0, y0, nx, ny, dx, dy } = spec;
     const row = j * nx;
     const [ex, ey] = [nx - 1, ny - 1];
+    if (i > 1 && j > 1 && i < ex - 1 && j < ey - 1) return this.pad;
     /** 겉의 마디 k와 그 겉을 따라 양옆(step)의 마디가 모두 그만큼 높다. at = 겉에서 몇째(끝이면 옆이 하나다) */
     const face = (k: number, step: number, at: number, end: number): boolean => h[k]! >= top && (!at || h[k - step]! >= top) && (at === end || h[k + step]! >= top);
     const out = (x < x0 && i < 2 && face(row, nx, j, ey)) || (x > x0 + ex * dx && i > ex - 2 && face(row + ex, nx, j, ey)) || (y < y0 && j < 2 && face(i, 1, i, ex)) || (y > y0 + ey * dy && j > ey - 2 && face(ey * nx + i, 1, i, ex));
     return out ? 0 : this.pad;
   }
 
-  /** 옆으로 pad만큼 키운 공구가 높이 top인 마디에 닿는 동안 [처음, 끝]과 가장 깊은 때(비율). 닿지 않으면 null */
-  private span(t: PreparedTool, pad: number, wx: number, wy: number, z0: number, vz: number, l2: number, kk: number, top: number): [number, number, number] | null {
+  /**
+   * 623차: 둥근 날이 높이를 바꾸지 않고 옆으로 갈 때는 좁혀 가지 않고 바로 푼다(up = 공구 끝에서 마디까지, [a, b] = 날의 둘레가 지나는 동안).
+   * 답을 n칸으로 나눠 쓰므로, 칸의 경계나 닿고 말고의 경계에 가까우면 undefined: 좁혀 간 답과 칸이 다를 수 있다
+   */
+  private level(t: PreparedTool, pad: number, ww: number, l2: number, kk: number, up: number, a: number, b: number, n: number): [number, number, number] | null | undefined {
+    const mid = kk / l2;
+    let m = Math.max(a, Math.min(b, mid));
+    const d = Math.sqrt(Math.max(0, l2 * m * m - 2 * kk * m + ww));
+    const deep = profileAt(t, Math.min(t.r, Math.max(0, d - pad)));
+    if (Math.abs(up - deep) < 1e-6 * t.r) return undefined;
+    if (deep > up) return null;
+    /** 가장 가까운 때에서, 축이 v만큼 떨어지는 때까지 */
+    const half = (v: number): number => Math.sqrt(Math.max(0, kk * kk - l2 * (ww - v * v))) / l2;
+    // 끝의 평평한 데가 지나는 동안은 높이가 같다: 처음 든 때
+    if (d < pad + t.flat) m = Math.max(a, mid - half(pad + t.flat));
+    const w = radiusAt(t, up);
+    if (w < t.r) {
+      const h = half(w + pad);
+      a = Math.max(a, mid - h);
+      b = Math.min(b, mid + h);
+    }
+    const plain = (v: number): boolean => v <= 0 || v >= 1 || Math.abs(v * n - Math.round(v * n)) > 2e-4 * n;
+    return plain(a) && plain(b) && plain(m) ? [a, b, m] : undefined;
+  }
+
+  /** 옆으로 pad만큼 키운 공구가 높이 top인 마디에 닿는 동안 [처음, 끝]과 가장 깊은 때(비율). 닿지 않으면 null. n = 답을 이만큼의 칸으로만 쓴다(0이면 값 그대로) */
+  private span(t: PreparedTool, pad: number, wx: number, wy: number, z0: number, vz: number, l2: number, kk: number, top: number, n = 0): [number, number, number] | null {
     const R = t.r + pad;
     const ww = wx * wx + wy * wy;
     let [a, b] = [0, 1];
@@ -483,6 +518,10 @@ export class MillAir {
       [a, b] = [Math.max(0, (kk - w) / l2), Math.min(1, (kk + w) / l2)];
     } else if (ww > R * R) return null;
     if (!(b >= a)) return null;
+    // 바닥이 평평한 채 옆으로 가면 닿는 동안 높이가 같다(가장 잦은 꼴이라 따로 — 623차)
+    if (!t.code && !vz) return z0 < top ? [a, b, a] : null;
+    const quick = n && !vz && l2 > 0 ? this.level(t, pad, ww, l2, kk, top - z0, a, b, n) : undefined;
+    if (quick !== undefined) return quick;
     const low = (u: number): number => z0 + vz * u + (t.code ? profileAt(t, Math.min(t.r, Math.max(0, Math.sqrt(Math.max(0, l2 * u * u - 2 * kk * u + ww)) - pad))) : 0);
     // 평 끝이나 곧장 내려가는 길은 높이가 곧은 선이다: 그 밖은 아래로 볼록하므로 가장 낮은 때를 좁혀 간다
     let m = vz > 0 ? a : b;
@@ -659,8 +698,9 @@ export class MillAir {
     const table = this.table!;
     const p = m.points;
     const round = (k: number): number => Math.round(p[i * 3 + k]! * 1e4) | 0;
-    // 거꾸로 가도 같은 수
-    let x = (Math.imul(round(0) + round(3), 0x9e3779b1) ^ Math.imul(round(1) + round(4), 0x85ebca6b) ^ Math.imul(round(2) + round(5), 0xc2b2ae35)) >>> 0;
+    // 거꾸로 가도 같은 수. 합만 보면 한 점을 가운데 두고 도는 반원들이 모두 한 자리에 몰린다: 차이도 넣는다(623차)
+    const pair = (k: number): number => Math.imul(round(k) + round(k + 3), 0x9e3779b1) + Math.abs(round(k) - round(k + 3));
+    let x = (pair(0) ^ Math.imul(pair(1), 0x85ebca6b) ^ Math.imul(pair(2), 0xc2b2ae35)) >>> 0;
     x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0;
     for (let k = x & (table.length - 1); ; k = (k + 1) & (table.length - 1)) {
       const o = table[k]!;

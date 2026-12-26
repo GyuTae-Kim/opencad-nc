@@ -367,7 +367,11 @@ export interface NcRotaryOptions {
  */
 export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
-  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system';
+  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls';
+  /** haas-calls(623차): 처음 나온 다섯 자리 넘는 `M98 P…`의 P와, 그것을 읽은 뜻(true = P 전체가 프로그램 번호). asked = 사용자가 고른 뜻이다 */
+  call?: number;
+  whole?: boolean;
+  asked?: boolean;
   dialect?: NcDialect | 'heidenhain-iso' | 'okuma';
   /** 찾지 못한 프로그램 이름·번호(O1001·SUB1·L100 — 처음 나온 차례, 520차부터 모두) */
   programs?: string[];
@@ -414,6 +418,11 @@ export interface NcMachineOptions {
    * 'mixed-BC'(머리 B, 테이블 C) 꼴이고, + 쪽이 반대로 도는 축은 뒤에 붙인다('table-AC-C'). 없거나 모르는 글이면 셈하지 않는다(tooldir.ts kinOf)
    */
   axes5?: string;
+  /**
+   * 623차: Haas의 `M98 P31001`(되풀이 L도 K도 없고 O31001이 글에 없을 때). 'whole' = P 전체가 프로그램 번호, 'front' = 앞자리는 되풀이.
+   * 없으면 앞자리를 되풀이로 읽고 알린다(NcNotice 'haas-calls')
+   */
+  haasCalls?: string;
 }
 
 /** 해석 결과 */

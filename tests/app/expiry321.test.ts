@@ -122,6 +122,8 @@ const PLACES: readonly Place[] = [
   { id: 'L10', what: '절삭 조건의 한계', store: 'localStorage', key: 'opencad-nc.cutlimits', file: 'src/app/cond-ui.ts', verdict: '판단 거리' },
   // 620차: 지워지면 다시 고른다(그런 줄이 있을 때마다 화면이 묻고, 고르기 전에는 「모름」으로 적음)
   { id: 'L11', what: '받는 컨트롤러와 그 기계의 설정', store: 'localStorage', key: 'opencad-nc.port', file: 'src/app/port-ui.ts', verdict: '판단 거리' },
+  // 623차: 지워지면 다시 넣는다(재질마다 파일로 저장해 둘 수 있음)
+  { id: 'L12', what: '재질마다의 공구 수명과 기계의 공구 자리 수', store: 'localStorage', key: 'opencad-nc.toollife', file: 'src/app/kit-ui.ts', verdict: '판단 거리' },
   { id: 'C1', what: '앱 파일(서비스 워커 캐시)', store: 'Cache Storage', key: 'opencad-nc-', file: 'tools/sw-source.mjs', verdict: '지킴' },
 ];
 /** (다) 앱의 시간 제한: 소스 글 조각·시간(ms)·남은 시간이 보이는지(T1은 판단 거리 — 지우기는 사용자가 한 일, 맴돌기·초점·숨은 탭에 멈춤) */
@@ -153,7 +155,7 @@ describe('321차 (A) 자료 자리·시간 제한 — 소스 글', () => {
     if (calls.length) bad.push(`persist 부름 ${calls.join(', ')} — 저절로 부르지 않는다(누른 일 안에서만, 결정 거리)`);
     for (const t of TIMERS) if (!read(t.file).includes(t.has)) bad.push(`${t.id} ${t.what}: ${t.file}에 「${t.has}」 없음(시간이 바뀌면 표도)`);
     const count = (v: Verdict): number => PLACES.filter((p) => p.verdict === v).length;
-    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 8, 5]);
+    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 9, 5]);
   });
 });
 
