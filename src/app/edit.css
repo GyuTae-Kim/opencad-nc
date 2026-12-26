@@ -386,6 +386,18 @@ table.grid.rs-rows .mono {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* 634차: 깎는 힘과 동력(power-ui.ts) — 회전수마다의 토크 칸 */
+.pw-wide {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.pw-table {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 16rem;
+  resize: vertical;
+  font-variant-numeric: tabular-nums;
+}
 .prop-group h4 {
   margin: 10px 0 4px;
   color: var(--text-dim);

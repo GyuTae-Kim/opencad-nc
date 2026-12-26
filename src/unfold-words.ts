@@ -18,13 +18,14 @@ import { HEI_DRILLS, HOLE_DWELL, HOLE_F, HOLE_FEED, HOLE_FROM, HOLE_HIGH, NO_VAL
 import { sourceLine } from './text';
 import { turnPoints } from './sim/turn-setup';
 import { N_DRILL, N_GROOVE, N_LEFT, N_NOSE, N_THREAD_WORDS, N_TURN, grooved, wordsBody, wordsWhy } from './unfold-lathe';
-import { ARC_MIXED, COMP_SIZE, HIGH, NEED_SUBS, NEED_VALUES, N_DRIFT, N_KEPT, N_ROUND, SCALED, SCALED_ARC, UNREAD, chords, framesOf, pack, patch, sizeOf, tightOf, type Cut, type Out, type UnfoldAsk, type UnfoldDoc, type UnfoldResult } from './unfold';
+import { ARC_MIXED, COMP_SIZE, HIGH, NEED_SUBS, NEED_VALUES, N_DRIFT, N_KEPT, N_ROUND, SCALED, SCALED_ARC, UNREAD, chords, framesOf, pack, patch, sizeOf, steady, tightOf, type Cut, type Out, type UnfoldAsk, type UnfoldDoc, type UnfoldResult } from './unfold';
 import { heiEnd, heiLine, qRefs, sieLine, type HeiLine, type SieLine, type Token } from './words';
 
 const NEED_CYCLES = '좌표로 바꾸는 틀 안의 사이클입니다. 사이클의 높이와 자리도 함께 바뀌어야 하니 「고정 사이클」도 고르십시오.';
 const FRAMED_CYCLE = '좌표로 바꾸는 틀 안에서 자리를 스스로 들고 있는 사이클입니다. 어떻게 바뀌는지 확인하지 못해 짓지 않습니다.';
 const FRAMED_WORD = (t: string): string => `좌표로 바꾸는 틀 안의 「${t}」은(는) 어떻게 고쳐야 하는지 확인하지 못했습니다.`;
 const GROOVE_ODD = '이 홈의 어느 이동을 어느 귀로 깎는지 가리지 못했습니다.';
+const CONTOUR_VALUES = '사이클이 부르는 윤곽이 변수를 씁니다. 변수를 풀면 윤곽의 값이 사라집니다. 선반이면 「선반 사이클」도 함께 고르십시오.';
 const N_LABEL = '되풀이해 적은 줄에서는 표지와 줄 번호를 뺐습니다.';
 export const N_NUMBERS = '블록 번호를 차례대로 다시 매겼습니다.';
 const N_PECK = '쪼아 뚫을 때 다시 들어가는 틈은 사이클이 스스로 정하는 값입니다. 앱이 정한 값으로 적었습니다.';
@@ -114,6 +115,16 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
     let turned = false;
     /** 켜 둔 MCALL을 풀어 적는가 */
     let opened = false;
+    /** 634차: 놓여 있는 극(Heidenhain, 새 글의 좌표)과, 뒤에서 그 극을 쓰는 돈 차례 */
+    let pole: readonly number[] | null = null;
+    let poled: Uint8Array | null = null;
+    const needsPole = (k: number): boolean => {
+      if (!poled) {
+        poled = new Uint8Array(s.count + 1);
+        for (let i = s.count - 1; i >= 0; i--) poled[i] = s.poles.has(i) ? 0 : /^\s*(?:\/\s*)?(?:\d+\s+)?(?:\/\s*)?(?:C|CP|LP|CTP)\s/i.test(textOf(s.line[i]!)) ? 1 : poled[i + 1]!;
+      }
+      return !!poled[k + 1];
+    };
 
     for (let k = 0; k < s.count; k++) {
       if (k % STEP === STEP - 1) yield;
@@ -328,6 +339,11 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
             for (const x of [...points, ...own]) if (x.c !== 'TURN') drop(x);
             for (const e of edits) if (e.at === spot.at) e.text = words.join(' ');
             if (!edits.some((e) => e.at === spot.at && e.text)) edits.push({ at: spot.at, end: spot.at, text: `${words.join(' ')} ` });
+          } else if (arc >= 0 && arc === from && !lathe) {
+            // 온 원에 가까우면 반지름 대신 가운데를 적는다(634차)
+            const size2 = own.find((x) => x.c === 'CR' || x.c === 'AR');
+            const c = size2 && !own.some((x) => /^[IJK]$/.test(x.c)) ? steady(d, arc, digits, (p) => (ask.frames ? bared(f, p, hei) : inside(f, p, hei))) : null;
+            if (c) edits.push({ at: size2!.at, end: size2!.end, text: plane().slice(0, 2).map((a) => `${'IJK'[a]}=AC(${plain(c[a]!)})`).join(' ') });
           }
           if (bent && f.xf![0]! * f.xf![4]! - f.xf![1]! * f.xf![3]! < 0) for (const x of tokens) if (x.c === 'G' && (x.v === 41 || x.v === 42)) edits.push({ at: x.at, end: x.end, text: x.v === 41 ? 'G42' : 'G41' });
           if (drills) for (const x of [cycle, pattern]) if (x) drop(x);
@@ -490,7 +506,23 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           drift.fill(0);
           return true;
         }
-        if (at && !machine && (bent || (ask.frames && polar))) {
+        const show = (p: readonly number[]): number[] => (ask.frames ? bared(f, p, hei) : inside(f, p, hei));
+        if (s.poles.has(k)) pole = show(s.poles.get(k)!);
+        // 온 원에 가까운 CR은 반지름 대신 가운데(CC)를 적고, 뒤에서 앞의 극을 쓰면 되돌린다(634차)
+        const c = kind.t === 'CR' && arc >= 0 && arc === from && !points.some((w) => /^I?Z/.test(w.t)) ? steady(d, arc, digits, show) : null;
+        let back: string | null = null;
+        if (c) {
+          const end = show([0, 1, 2].map((a) => m.points[arc * 3 + 3 + a]!));
+          const say = (p: readonly number[]): string[] => [0, 1].map((a) => `${letter(a)}${num(p[a]!)}`);
+          remarkIn();
+          mine.push(['CC', ...say(c)].join(' '));
+          if (needsPole(k) && pole) back = ['CC', ...say(pole)].join(' ');
+          for (const w of words) if (/^DR[-+]$/.test(w.t) && flip) drop(w, w.t === 'DR+' ? 'DR-' : 'DR+');
+          else if (/^R[LR]$/.test(w.t) && flip) drop(w, w.t === 'RL' ? 'RR' : 'RL');
+          else if (/^R(?!0$)[-+.\dQ]/.test(w.t)) drop(w);
+          put(say(end), 'C');
+          [drift[0], drift[1]] = [0, 0];
+        } else if (at && !machine && (bent || (ask.frames && polar))) {
           const [a0, a1] = [0, 1];
           const both = polar || (skewed(f) && points.some((w) => !/^I?Z/.test(w.t)));
           const given = [0, 1, 2].filter((a) => points.some((w) => w.t.replace(/^I/, '')[0] === letter(a)) || (a < 2 && both));
@@ -503,7 +535,7 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
             for (const w of words) {
               if (/^DR[-+]$/.test(w.t) && !(kind.t === 'CP' && points.some((x) => /^IPA/.test(x.t)))) drop(w, turn(w));
               if (/^R[LR]$/.test(w.t) && flip) drop(w, w.t === 'RL' ? 'RR' : 'RL');
-              if (kind.t === 'CR' && /^R[-+.\d]/.test(w.t) && arc >= 0) {
+              if (kind.t === 'CR' && /^R(?!0$)[-+.\d]/.test(w.t) && arc >= 0) {
                 const g = m.arc[arc]!;
                 const from2 = (a: number): number => m.points[arc * 3 + a]! - arcs.center[g * 3 + a]!;
                 const far = Math.hypot(from2(0), from2(1));
@@ -523,6 +555,7 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           const t = clean(patch(textOf(l + i), tidy(edits[i]!)));
           if (!/^\s*\d*\s*$/.test(t)) mine.push(t);
         }
+        if (back) mine.push(back);
         if (drills) for (const t of drill(hole!, l, f, false)) mine.push(t);
         return true;
 
@@ -621,6 +654,16 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
         let i = last;
         while (!ends(last) && i < source.lineCount && !ends(i)) i++;
         if (i > last && i < source.lineCount) all.push({ from: i, text: textOf(i), slack: 0 });
+      }
+      // 634차: 그대로 둔 사이클이 부르는 윤곽은 돈 차례에 없으므로 끝난 뒤에 붙인다. 표지로 적은 것은 주 프로그램의 줄이라 부프로그램들보다 앞에
+      const drawn = (n: string): boolean => lathe && ask.cycles && !left.has(n);
+      const list = new Map([...s.contours.values()].filter((x) => !drawn(x[3])).map((x) => [`${x[0]} ${x[1]}`, x]));
+      for (const [a, b, name] of [...list.values()].sort((p, q) => +!!p[2] - +!!q[2] || p[0] - q[0])) {
+        // N 번호로 가리킨 줄은 이미 적은 것이 그대로 남아 있다
+        if (!name && seen[a] && !sie(a).tokens.some((x) => x.as === 'label')) continue;
+        for (let i = a; i <= b; i++) if (sie(i).tokens.some((x) => x.as === 'set' && x.v === null && !/^\s*(?:A|I|D[AI]|R[AI])C\s*\(\s*[-+]?(?:\d+\.?\d*|\.\d+)\s*\)$/i.test(textOf(i).slice(x.from, x.end)))) stop(CONTOUR_VALUES, i);
+        if (name) all.push({ from: a, text: `%_N_${name}_SPF`, slack: 0 });
+        for (let i = a; i <= b; i++) if (textOf(i).trim()) all.push({ from: i, text: null, slack: 0 });
       }
     } else
       for (let i = 0; i < source.lineCount; i++) {

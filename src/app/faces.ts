@@ -15,6 +15,10 @@ export const TOOLS_KEY = 'opencad-nc.sim.tools';
 /** 선반의 것(파일 이름마다 — turn-ui.ts) */
 export const TURN_KEY = `${TOOLS_KEY.slice(0, -5)}turn`;
 
+/** 634차: 깎는 힘과 동력(power-ui.ts) — 문서마다 고른 재료와 기계. 이 문서에 넣은 적이 있나(작업 시트가 그 조각을 받을지 정한다) */
+export const POWER_KEY = 'opencad-nc.power';
+export const powerSaved = (name: string): boolean => Object.hasOwn(readJson<{ docs?: object }>(POWER_KEY, {}).docs ?? {}, name);
+
 /**
  * 287차: 칸 묶음만 기본값 위에 펼친다(settings.ts storedObject — 배열·글·수·null·깨진 글은 기본값). 전에는 거르지 않아 공구 표 배열의 차례가 공구 번호
  * (T1 지름 = 배열 둘째 값 — 깎기에 들어감)로, JSON 글은 글자마다 칸(20만 자면 20만 칸 — 「기억 지우기」가 켜지고 바꾸면 다시 썼다)으로 읽혔다

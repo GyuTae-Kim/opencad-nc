@@ -50,6 +50,8 @@ export interface FeedAsk {
   /** 귀와 살에 닿기 앞에서 미리 줄이는 거리(문서 단위) */
   lead: number;
   limits: ReadonlyMap<number, FeedLimit>;
+  /** 634차: 토막마다 동력 · 토크 · 힘의 한도에 맞는 F ÷ 처음 F(power.ts). 넘는 데는 여기까지 줄이고, 올릴 때도 넘지 않는다 */
+  cap?: Float32Array;
   /** 소재의 크기를 정하지 않았다(어림): 허공이라 본 데가 살일 수 있으므로 올리지 않는다 */
   guessed: boolean;
   /** 지름을 모르거나 칸에 견주어 가는 공구: 손대지 않는다 */
@@ -309,10 +311,11 @@ export function* planFeeds(d: UnfoldDoc, b: Bites, ask: FeedAsk): Generator<void
         else if (b.state[p] === BITE_CUT) {
           const g = groups.get(groupOf(i))?.base;
           if (g && !b.down[p]) {
-            const room = Math.min(g.area / Math.max(1e-12, b.over[p]!), ask.chip ? g.chip / Math.max(1e-6, b.chipOver[p]!) : Infinity);
+            const force = ask.cap?.[p] ?? Infinity;
+            const room = Math.min(g.area / Math.max(1e-12, b.over[p]!), ask.chip ? g.chip / Math.max(1e-6, b.chipOver[p]!) : Infinity, force);
             // 칸의 어림을 빼고도 기준보다 많이 깎는 데만 줄이고, 줄일 때는 어림을 더한 단면으로 줄인다
             const sure = b.area[p]! - err * b.depth[p]!;
-            const down = sure > g.area ? g.area / b.over[p]! : 1;
+            const down = Math.min(sure > g.area ? g.area / b.over[p]! : 1, force);
             r = down < 1 ? down : Math.max(1, room);
             // 단으로 나눈 값 아래로 맞춘다: F가 줄마다 조금씩 달라지지 않게
             if (r !== 1) r = Math.exp(Math.floor(Math.log(r) / steps + 1e-6) * steps);

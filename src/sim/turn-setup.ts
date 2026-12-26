@@ -253,7 +253,7 @@ export function turnToolRows(p: TurnProgram, lineAt: (i: number) => string, line
     if (len(own.size)) [size, from.size] = [len(own.size)!, 'user'];
     const angle = typeof own.angle === 'number' && own.angle >= 1 && own.angle <= 180 ? own.angle : (word?.angle ?? 118);
     const thread = s.cuts > 0 && s.threads === s.cuts;
-    return { number, tool: { kind, tip, r, size, angle, bar: len(own.bar) ?? 0 }, from, thread };
+    return { number, tool: { kind, tip, r, size, angle, bar: len(own.bar) ?? 0, ...(len(own.wide) ? { wide: len(own.wide)! } : {}) }, from, thread };
   });
 }
 

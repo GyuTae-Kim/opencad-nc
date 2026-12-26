@@ -22,6 +22,7 @@ import { toolName } from './faces';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { readNum } from './panel-info';
+import { powerCap } from './power-ui';
 import { errorParts, type NcPayload } from './protocol';
 import { settingsOpenOptions } from './settings';
 import { AIR_RGBA, type BiteFacts, type SimHost, type SimView } from './sim';
@@ -35,7 +36,7 @@ const COLUMNS = 300;
 const HIGH = 96;
 
 /** 넣은 값은 이 창에서만 기억한다. 한도는 문서와 공구마다 */
-let kept = { over: false, base: 'usual' as FeedAsk['base'], chip: true, step: 25, lead: null as number | null };
+let kept = { force: false, over: false, base: 'usual' as FeedAsk['base'], chip: true, step: 25, lead: null as number | null };
 const limits = new Map<string, FeedLimit>();
 
 /** 공구마다 잰 것 */
@@ -306,6 +307,10 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
         box('날 하나의 가장 두꺼운 칩도 기준을 넘지 않게', kept.chip, (v) => (kept = { ...kept, chip: v })),
       ),
       row(
+        '힘과 동력',
+        box('주축의 동력과 토크, 공구가 견딜 힘도 넘지 않게', kept.force, (v) => (kept = { ...kept, force: v })),
+      ),
+      row(
         '바꾸는 법',
         field('한 번에 바꾸는 몫(%)', '한 번에(%)', kept.step, STEP_RANGE, (v) => (kept = { ...kept, step: v ?? 25 })),
         field(`귀와 살에 닿기 앞에서 줄이는 거리(${u})`, `앞에서 줄이는 거리(${u})`, kept.lead, LEAD_RANGE, (v) => (kept = { ...kept, lead: v ?? 0 })),
@@ -343,7 +348,9 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     if (!alive()) return;
     if (!was?.steps || was.moves.count !== m.count) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
     const tools = [...new Set(m.tool)];
-    const ask: FeedAsk = { over: kept.over, base: kept.base, chip: kept.chip, step: kept.step / 100, lead: kept.lead ?? 0, limits: new Map(tools.map((t) => [t, limitOf(t)])), guessed: f.guessed, skip: f.skip, mm: inch ? 1 / 25.4 : 1 };
+    const force = kept.force ? powerCap(view, d, f) : null;
+    if (kept.force && !force) return refuse([{ text: '재료의 비절삭 저항과 기계의 한도가 없습니다. 깎기 탭의 「깎는 힘과 동력」에 넣고 다시 여십시오.', line: -1 }]);
+    const ask: FeedAsk = { ...(force ? { cap: force.cap } : {}), over: kept.over, base: kept.base, chip: kept.chip, step: kept.step / 100, lead: kept.lead ?? 0, limits: new Map(tools.map((t) => [t, limitOf(t)])), guessed: f.guessed, skip: f.skip, mm: inch ? 1 / 25.4 : 1 };
     const plan = await sliced(planFeeds(was as never, f.bites, ask), alive);
     if (!plan) return;
     if ('ok' in plan) return refuse(plan.whys);
@@ -356,7 +363,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     const said = await sliced(sameButFeed(was as never, now as never, r.made, f.bites, plan, ask), alive);
     if (!said) return;
     if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
-    show(was, now, r.made, plan, said.feed, said.off);
+    show(was, now, r.made, plan, said.feed, said.off, force);
   }
   /** 바꿀 것이 없는 까닭 */
   const idle = (ask: FeedAsk): Why[] => {
@@ -367,7 +374,24 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
     ];
   };
 
-  function show(was: NcPayload, now: NcPayload, made: FeedMade, plan: FeedPlan, feed: Float32Array, off: number): void {
+  /** 634차: 힘과 동력의 한도를 걸었을 때, 지은 뒤에도 넘는 데(가장 작은 F보다 더 줄여야 하거나 손대지 않는 줄) */
+  function forced({ cap, names }: NonNullable<ReturnType<typeof powerCap>>, feed: Float32Array): HTMLElement[] {
+    const { bites: b } = facts!;
+    const [was, left] = [new Set<number>(), new Set<number>()];
+    for (let p = 0; p < b.count; p++) {
+      const i = b.move[p]!;
+      if (cap[p]! >= 1 || !(m.feed[i]! > 0)) continue;
+      was.add(m.line[i]!);
+      if (feed[p]! > cap[p]! * m.feed[i]! * 1.001) left.add(m.line[i]!);
+    }
+    const [first] = [...left].sort((x, y) => x - y);
+    return [
+      h('p', {}, h('span', {}, `힘과 동력의 한도를 넘던 줄 ${fmtInt(was.size)}개 가운데 ${fmtInt(was.size - left.size)}개를 한도 안으로 줄였습니다.`), ' (', h('span', { translate: 'no' }, names), ')'),
+      ...(first === undefined ? [] : [h('p', { class: 'ud-error' }, h('span', {}, `아직 한도를 넘는 줄이 ${fmtInt(left.size)}개 있습니다. 가장 작은 F를 더 낮추거나 절입을 줄이십시오.`), ' ', mixSpan(lineAtLabel(d, first)))]),
+    ];
+  }
+
+  function show(was: NcPayload, now: NcPayload, made: FeedMade, plan: FeedPlan, feed: Float32Array, off: number, force: ReturnType<typeof powerCap>): void {
     const { bites: b, skip } = facts!;
     const [t0, t1] = [totalTime(was.timeline), totalTime(now.timeline)];
     const num = (text: string): HTMLElement => h('th', { class: 'num' }, text);
@@ -395,6 +419,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
       h('p', {}, h('b', {}, `예상 시간 ${formatDuration(t0)} → ${formatDuration(t1)}`), ' ', h('span', {}, t1 < t0 ? `${formatDuration(t0 - t1)} 줄었습니다.` : `${formatDuration(t1 - t0)} 늘었습니다.`)),
       h('p', {}, h('span', {}, `이동 ${fmtInt(m.count)}개의 길이 모두 처음 파일과 같습니다.`), ...(off > 1e-6 ? [' ', h('span', {}, `나눈 점이 길에서 벗어난 가장 먼 거리 ${fmtNum(off, 5)} ${u}`)] : [])),
       h('p', {}, h('span', {}, `F를 바꾼 줄 ${fmtInt(made.changed)}개`), ' · ', h('span', {}, `나눈 이동 ${fmtInt(made.split)}개`), ' · ', h('span', {}, `더한 줄 ${fmtInt(made.added)}개`)),
+      ...(force ? forced(force, feed) : []),
       graph(b, feed),
       h(
         'div',
@@ -410,7 +435,7 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
       ...(reasons.length || skip.size ? [h('h3', { class: 'ce-head' }, '손대지 않은 것'), h('ul', { class: 'rs-why' }, ...reasons, ...[...skip].filter(([t]) => m.tool.includes(t)).map(([t, w]) => h('li', {}, nameOf(t), ' — ', h('span', {}, w))))] : []),
       h('h3', { class: 'ce-head' }, '바뀐 줄'),
       ...(moreList(d, 'feeds', h('ul', { class: 'rs-why uf-text' }), changed.length, SHOWN, (k) => h('li', {}, h('span', { class: 'ce-at' }, h('span', {}, `새 파일 ${fmtInt(changed[k]! + 1)}번 줄`), ' ← ', mixSpan(lineAtLabel(d, made.source[changed[k]!]!))), ' ', h('code', { translate: 'no' }, text(changed[k]!)))).filter(Boolean) as HTMLElement[]),
-      h('p', { class: 'ce-note' }, '부피율은 깎기 탭의 소재 상자와 공구로 잰 값입니다. 소재의 물림, 공구가 나온 길이, 재질은 보지 않습니다. 기계에서는 공운전으로 먼저 돌려 보고, 처음에는 이송 오버라이드를 낮춰 살에 들어가는 자리를 지켜보십시오.'),
+      h('p', { class: 'ce-note' }, force ? '부피율은 깎기 탭의 소재 상자와 공구로 잰 값입니다. 소재의 물림과 공구가 나온 길이는 보지 않습니다. 기계에서는 공운전으로 먼저 돌려 보고, 처음에는 이송 오버라이드를 낮춰 살에 들어가는 자리를 지켜보십시오.' : '부피율은 깎기 탭의 소재 상자와 공구로 잰 값입니다. 소재의 물림, 공구가 나온 길이, 재질은 보지 않습니다. 기계에서는 공운전으로 먼저 돌려 보고, 처음에는 이송 오버라이드를 낮춰 살에 들어가는 자리를 지켜보십시오.'),
     );
     delete d.shown?.feeds;
     const ext = /\.[^.]+$/.exec(d.name)?.[0] ?? '';
