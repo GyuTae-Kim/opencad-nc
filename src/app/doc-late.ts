@@ -47,6 +47,7 @@ import type { SavedEdit } from '../edit';
 import { editStore, hashOf } from './edit-store';
 import type { InfoPanel } from './panel-info';
 import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
+import type { SimHost, SimView } from './sim';
 
 // 501차 ⓪: 앱(app.ts onMeasure·renderStatus·refreshBar — 모두 문서가 있을 때만)이 쓰는 측정 글 함수도 이 조각에서 다시 내보낸다 — app.ts가 measure.ts를
 // 값으로 가져오지 않아 measure.ts가 첫 화면 JS에서 빠진다(모바일 성능 예산 jsBytes; 함수·값은 같음 — 동작 바뀜 0)
@@ -304,6 +305,7 @@ export function openNumber(p: InfoPanel): void {
   );
 }
 const JOIN = '여러 프로그램을 한 파일로 합치기';
+export const FEEDS = '깎는 양에 맞춰 이송 고치기…';
 /** 628차: 합치기(G-code와 Sinumerik은 옮기고 돌리기 상자에서, Heidenhain은 펼치기 상자에서). 630차: 선반은 줄 번호 상자에서, 다른 조각(join-turn-ui.ts)으로 */
 export function openJoin(p: InfoPanel): void {
   void (p.doc?.nc?.lathe ? import('./join-turn-ui').then((m) => m.startTurnJoin) : import('./join-ui').then((m) => m.startJoin)).then(
@@ -327,6 +329,20 @@ export function openUnfold(p: InfoPanel): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(UNFOLD, () => openUnfold(p));
+    },
+  );
+}
+/** 632차: 깎는 양에 맞춘 이송(깎기 탭에서) */
+export function openFeeds(view: SimView, host: SimHost, d: NcDoc): void {
+  oneShot();
+  void import('./feeds-ui').then(
+    (m) => {
+      loadDone(FEEDS);
+      m.startFeeds(view, host, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(FEEDS, () => openFeeds(view, host, d));
     },
   );
 }

@@ -133,7 +133,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/panel.ts': { separator: 1, valuetext: 1 },
   // 627차: 재생 막대 짓기와 크기 손잡이의 값을 옮김
   'src/app/panel-late.ts': { range: 1, valuenow: 1 },
-  'src/app/unfold-ui.ts': { number: 1 },
+  'src/app/unfold-ui.ts': { number: 2 },
+  'src/app/feeds-ui.ts': { number: 1 },
   // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4
   // 619차: 날 수와 절삭 조건의 한계(한 줄이 만든다) 4 → 6
   'src/app/sim.ts': { range: 1, number: 6, valuetext: 1 },

@@ -2868,6 +2868,9 @@ export class NcViewerApp implements PanelHost {
         get doc() {
           return app.doc;
         },
+        get settings() {
+          return app.settings;
+        },
         viewLayer: this.viewEl,
         refreshScene: () => {
           if (this.doc && this.viewer) this.applyDoc(this.doc, this.viewer.getCamera());

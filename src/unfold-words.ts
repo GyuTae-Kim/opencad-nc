@@ -14,17 +14,19 @@ import { affine, applyAffine, invertAffine } from './affine';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, PLANE_AXES, type NcCompRun } from './model';
 import { NO_END, PECK_SCALED, SKIP, STEP, Stop, stop } from './place';
 import type { Why } from './restart';
-import { HEI_DRILLS, HOLE_DWELL, HOLE_F, HOLE_FEED, HOLE_FROM, HOLE_HIGH, NO_VALUE, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_INC, STEP_LOOP, STEP_SET, type NcStepFrame } from './steps';
+import { HEI_DRILLS, HOLE_DWELL, HOLE_F, HOLE_FEED, HOLE_FROM, HOLE_HIGH, NO_VALUE, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_INC, STEP_LOOP, STEP_SET, TURN_DWELL, type NcStepFrame } from './steps';
 import { sourceLine } from './text';
-import { N_DRILL, N_LEFT, N_NOSE, N_THREAD_WORDS, N_TURN, wordsBody, wordsWhy } from './unfold-lathe';
+import { turnPoints } from './sim/turn-setup';
+import { N_DRILL, N_GROOVE, N_LEFT, N_NOSE, N_THREAD_WORDS, N_TURN, grooved, wordsBody, wordsWhy } from './unfold-lathe';
 import { ARC_MIXED, COMP_SIZE, HIGH, NEED_SUBS, NEED_VALUES, N_DRIFT, N_KEPT, N_ROUND, SCALED, SCALED_ARC, UNREAD, chords, framesOf, pack, patch, sizeOf, tightOf, type Cut, type Out, type UnfoldAsk, type UnfoldDoc, type UnfoldResult } from './unfold';
 import { heiEnd, heiLine, qRefs, sieLine, type HeiLine, type SieLine, type Token } from './words';
 
 const NEED_CYCLES = '좌표로 바꾸는 틀 안의 사이클입니다. 사이클의 높이와 자리도 함께 바뀌어야 하니 「고정 사이클」도 고르십시오.';
 const FRAMED_CYCLE = '좌표로 바꾸는 틀 안에서 자리를 스스로 들고 있는 사이클입니다. 어떻게 바뀌는지 확인하지 못해 짓지 않습니다.';
 const FRAMED_WORD = (t: string): string => `좌표로 바꾸는 틀 안의 「${t}」은(는) 어떻게 고쳐야 하는지 확인하지 못했습니다.`;
+const GROOVE_ODD = '이 홈의 어느 이동을 어느 귀로 깎는지 가리지 못했습니다.';
 const N_LABEL = '되풀이해 적은 줄에서는 표지와 줄 번호를 뺐습니다.';
-const N_NUMBERS = '블록 번호를 차례대로 다시 매겼습니다.';
+export const N_NUMBERS = '블록 번호를 차례대로 다시 매겼습니다.';
 const N_PECK = '쪼아 뚫을 때 다시 들어가는 틈은 사이클이 스스로 정하는 값입니다. 앱이 정한 값으로 적었습니다.';
 
 const SIE_DRILLS: ReadonlySet<string> = new Set(['CYCLE81', 'CYCLE82', 'CYCLE83']);
@@ -58,6 +60,15 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
     const left = new Set<string>();
     const turnNotes = new Set<string>();
     const { source, moves: m, arcs } = d;
+    /** 632차: 날의 폭을 넣은 공구의 홈은, 두 귀로 깎는 이동을 한 날의 자리로 옮긴 점에서 적는다 */
+    const spans = d.grooves ?? [];
+    const cutters = new Map<number, string>();
+    let moved: Float64Array | null = null;
+    if (lathe && ask.cycles && ask.widths?.size && spans.length) {
+      const kinds = new Map<number, 'groove' | 'face'>();
+      for (let q = 0; q < spans.length; q += 6) kinds.set(m.tool[spans[q]!]!, spans[q + 2] ? 'groove' : 'face');
+      moved = turnPoints(d as never, [...ask.widths].map(([number, w]) => ({ number, tool: { kind: kinds.get(number) ?? 'groove', tip: w.tip, size: w.size, r: 0, angle: 118, bar: 0 } })) as never);
+    }
     const texts = new Map<number, string>();
     const textOf = (l: number): string => {
       let t = texts.get(l);
@@ -114,10 +125,11 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
       const first = !seen[l];
       seen[l] = 1;
       const mine: (string | null)[] = [];
+      const backs = new Set<number>();
       const done = (): void => {
         // 629차: 건너뛰는 블록은 처음 글자 그대로나 표시(/)가 붙은 한 줄로 남을 때만 같다(unfold.ts와 같은 규칙)
         if (src.includes('/') && (hei ? heiLine(src).skip && heiLine(src).words.length : sie(l).skip && sie(l).tokens.length) && !(mine.length === 1 && /^\s*\//.test(mine[0]!)) && !(mine.length === until - l && mine.every((t, i) => t === textOf(l + i)))) stop(SKIP, l);
-        if (flat) for (const text of mine) out.push({ from: l, text, slack: Math.max(drift[0]!, drift[1]!, drift[2]!) });
+        if (flat) for (const [i, text] of mine.entries()) out.push({ from: l, text, slack: Math.max(drift[0]!, drift[1]!, drift[2]!), ...(backs.has(i) ? { back: true } : {}) });
         else {
           const had = fixed.get(l);
           if (had && (had.length !== mine.length || had.some((t, i) => t !== mine[i]))) stop(NEED_SUBS, l);
@@ -234,12 +246,33 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
         // 631차: 선반 — 구멍 사이클은 그대로 두고, 선반 사이클은 간 길을 적는다
         const turn = lathe && ask.cycles ? s.turns.get(k) : undefined;
         let cut2: string[] | null = null;
+        let returns = false;
         if (turn) {
-          const why = wordsWhy(turn, said.get(l) ?? []);
+          const own = m.tool[to - 1];
+          const wide = turn.name === 'CYCLE93' && moved && to > from ? ask.widths!.get(own!) : undefined;
+          const why = wordsWhy(turn, said.get(l) ?? [], !!wide);
           if (typeof why === 'string') stop(why, l);
           if (why === null) left.add(turn.name!);
           else {
-            const made = wordsBody(turn, plain, 10 ** -digits);
+            let path = turn;
+            if (wide) {
+              const mine2: (readonly [number, number])[] = [];
+              let [base, axis, low, high] = [-1, 2 as 0 | 2, 0, 0];
+              for (let q = 0; q < spans.length; q += 6)
+                if (spans[q]! >= from && spans[q]! < to) {
+                  if (base < 0) [base, axis, low, high] = [spans[q]!, spans[q + 2] ? 2 : 0, spans[q + 3]!, spans[q + 4]!];
+                  mine2.push([spans[q]! - base, spans[q + 1]! - base]);
+                }
+              const one = f.scale * (axis ? 1 : turn.wide);
+              const count = turn.path.filter((v, q) => q % 6 === 1 && v !== TURN_DWELL).length;
+              if (base < 0 || f.xf || count !== to - base) stop(GROOVE_ODD, l);
+              const got: string | typeof turn = grooved(turn, { axis, shift: (n) => (moved![(base + n + 1) * 3 + axis]! - m.points[(base + n + 1) * 3 + axis]!) / one, wide: wide.size / one, low: low / one, high: high / one, spans: mine2, num: plain });
+              if (typeof got === 'string') throw new Stop({ text: got, line: l });
+              path = got;
+              returns = Math.abs(moved![to * 3 + axis]! - m.points[to * 3 + axis]!) / one > 10 ** -digits;
+              cutters.set(own!, `${wide.name} ${plain(wide.size)}`);
+            }
+            const made = wordsBody(path, plain, 10 ** -digits);
             cut2 = made.body;
             for (const [on, t] of [[true, N_TURN], [made.nose, N_NOSE], [made.threads, N_THREAD_WORDS]] as const) if (on) turnNotes.add(t);
             if (made.moved) rounded = true;
@@ -329,6 +362,7 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           if (body.length) {
             if (relative) body[0] = `G90 ${body[0]}`;
             for (const t of body) mine.push(t);
+            if (returns) backs.add(mine.length - 1);
             if (relative) mine.push('G91');
           }
         }
@@ -606,11 +640,13 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
     if (rounded) notes.push({ text: N_ROUND(digits), line: -1 });
     if (drifts) notes.push({ text: N_DRIFT, line: -1 });
     for (const t of turnNotes) notes.push({ text: t, line: -1 });
+    if (cutters.size) notes.push({ text: N_GROOVE([...cutters.values()].join(' · ')), line: -1 });
     if (left.size) notes.push({ text: N_LEFT([...left].join(' · ')), line: -1 });
     if (kept.size) notes.push({ text: (lathe ? N_DRILL : N_KEPT)([...kept].join(' · ')), line: -1 });
     if (pecked) notes.push({ text: N_PECK, line: -1 });
     if (dropped) notes.push({ text: N_LABEL, line: -1 });
-    return { ok: true, made: yield* pack(bytes, all, { digits, loose: rounded ? 0.51 : 0, notes, counts }) };
+    const back = new Set(all.flatMap((x, i) => (x.back ? [i] : [])));
+    return { ok: true, made: yield* pack(bytes, all, { digits, loose: rounded ? 0.51 : 0, notes, counts, ...(cutters.size ? { shifted: { points: moved!, back } } : {}) }) };
   } catch (e) {
     if (e instanceof Stop) return { ok: false, whys: [e.why] };
     throw e;
@@ -644,14 +680,14 @@ function through(f: NcStepFrame, p: readonly number[], hei: boolean): number[] {
   return q.map((v) => v / f.scale);
 }
 const bared = (f: NcStepFrame, p: readonly number[], hei: boolean): number[] => p.map((v, a) => (v - (hei ? 0 : f.off[a]!)) / f.scale);
-function inside(f: NcStepFrame, p: readonly number[], hei: boolean): number[] {
+export function inside(f: NcStepFrame, p: readonly number[], hei: boolean): number[] {
   const q = p.map((v, a) => v - (hei ? 0 : f.off[a]!));
   const back = f.xf && invertAffine(affine(f.xf.slice(0, 9), f.xf.slice(9)));
   if (back) applyAffine(back, q, q);
   return q.map((v, a) => (v - (hei ? f.off[a]! : 0)) / f.scale);
 }
 /** 블록 번호를 처음 줄의 것부터 차례대로 다시 매긴다. 바뀐 것이 있으면 참 */
-function renumbered(all: Out[], textOf: (l: number) => string): boolean {
+export function renumbered(all: Out[], textOf: (l: number) => string): boolean {
   let n = -1;
   let more = false;
   let changed = false;

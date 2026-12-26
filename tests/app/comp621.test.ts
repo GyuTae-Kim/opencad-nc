@@ -14,6 +14,7 @@ import { createDoc, type NcDoc } from '../../src/app/doc';
 import { shop } from '../../src/app/machine';
 import { parseForView } from '../../src/app/payload';
 import { shapeSetup, type ShapeReady } from '../../src/app/shape-setup';
+import { defaultSettings } from '../../src/app/settings';
 import { SimView, type SimHost } from '../../src/app/sim';
 import type { SimInitRequest, SimRequest, SimResponse } from '../../src/sim/protocol';
 import { SimRunner } from '../../src/sim/runner';
@@ -49,7 +50,7 @@ function tab(text: string): Tab {
     document.body.append((body = document.createElement('div')));
     sim.renderTab(body, d);
   };
-  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (line: number) => void went.push(line + 1), selectMprOp: () => {}, refreshPanel: draw, renderToolbar: () => {} };
+  const host: SimHost = { viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (line: number) => void went.push(line + 1), selectMprOp: () => {}, refreshPanel: draw, renderToolbar: () => {} };
   const sim = new SimView(host);
   sim.setOptions({ res: 256 });
   sim.setOn(true);

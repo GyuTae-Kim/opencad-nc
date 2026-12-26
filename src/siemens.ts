@@ -39,7 +39,7 @@ import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, WCS_OFF, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
 import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcProgram } from './model';
-import { CODE_M, CODE_T, ENDLESS, BAD_BLOCK, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_LOOP, STEP_SET, SYSTEM, TURN_THREAD } from './steps';
+import { CODE_M, CODE_T, ENDLESS, BAD_BLOCK, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_LOOP, STEP_SET, SYSTEM, TURN_DWELL, TURN_THREAD } from './steps';
 import { sourceLine, type NcSource } from './text';
 
 const DEG = Math.PI / 180;
@@ -4676,9 +4676,12 @@ class SiemensRunner extends Runner {
         }
         if (stopped()) break;
         this.dwell(dtb);
+        if (dtb > 0 && this.lathe) this.log?.step(line, TURN_DWELL, dtb, 0, 0, 0, 0, 0, 0);
         let out = add(M, lam);
         if (!first) {
-          out = [out[0] - mm1 * t[0], out[1] - mm1 * t[1]];
+          // 632차: 시작 쪽 벽을 넘어 비키지 않는다(자리 사이가 1 mm보다 좁은 첫 자리들)
+          const aside = Math.min(mm1, tt - tB);
+          out = [out[0] - aside * t[0], out[1] - aside * t[1]];
           put(0, out);
         }
         put(first && !zsdG0 ? 1 : 0, up(out));

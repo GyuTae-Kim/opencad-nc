@@ -430,7 +430,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 622차: 시간 재는 조각 받기 실패 둘(연 문서, 화면 밖의 것 — 적힌 길의 시간 그대로 둠) doc-late.ts 3 → 5
   // 628차: 합치기 조각을 받는 자리를 하나로 옮김(같은 꼴) doc-late.ts 8 → 9 · place-ui.ts 2 → 1
   // 627차: 펼치기 조각 받기 실패(같은 꼴) doc-late.ts 7 → 8 · 지은 파일을 다시 읽지 못함(상자의 말로도 보임) unfold-ui.ts 1
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 9, 'folder.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 7, 'panel.ts': 1, 'place-ui.ts': 1, 'protocol.ts': 1, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'unfold-ui.ts': 1 }],
+  // 632차: 이송 고치기 조각 받기 실패(같은 꼴) doc-late.ts 9 → 10 · 재지 못함과 다시 읽지 못함(상자의 말로도 보임) feeds-ui.ts 2
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'doc-late.ts': 10, 'feeds-ui.ts': 2, 'folder.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 7, 'panel.ts': 1, 'place-ui.ts': 1, 'protocol.ts': 1, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'unfold-ui.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;
