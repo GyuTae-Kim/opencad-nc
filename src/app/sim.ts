@@ -1426,12 +1426,25 @@ export class SimView {
     return rows ? new Set(rows.filter((r) => r.state === '닿음').map((r) => r.line)).size : null;
   }
 
-  /** 615차: 다른 글을 지금 깎기 탭의 소재 · 면 · 공구 · 고정구로 재는 곁의 것. 화면의 것은 그대로다(touched를 부른 바로 뒤에) */
-  aside(d: NcDoc): SimView {
+  /** 화면 없이 다른 문서를 깎아 보는 것: 해상도와 공구 표만 같다 */
+  private apart(d: NcDoc): SimView {
     const quiet = (): void => {};
     const v = new SimView({ viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => true, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }, true);
     v.prefs = this.prefs;
     v.userTools = this.userTools;
+    return v;
+  }
+
+  /** 624차: 준비표에 더한 프로그램의 필요한 길이. 소재는 그 프로그램의 것(적힌 공작물이나 절삭 범위)이고, 면이 여럿이면 합친 모양으로 모두 본다 */
+  needsApart(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<KitCut | string | null> {
+    const v = this.apart(d);
+    v.merged = true;
+    return v.needs(d, say, signal);
+  }
+
+  /** 615차: 다른 글을 지금 깎기 탭의 소재 · 면 · 공구 · 고정구로 재는 곁의 것. 화면의 것은 그대로다(touched를 부른 바로 뒤에) */
+  aside(d: NcDoc): SimView {
+    const v = this.apart(d);
     v.want = this.want;
     v.merged = this.merged;
     for (const [k, b] of this.stocks) v.stocks.set(k, b);

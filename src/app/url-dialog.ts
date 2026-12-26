@@ -93,7 +93,7 @@ export function openModal(o: ModalParts): () => void {
       cancel();
     } else if (e.key === 'Tab') {
       // 상자 안 칸만 돈다(숨은·끈 칸 빼고)
-      const list = [...box.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter((el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled);
+      const list = [...box.querySelectorAll<HTMLElement>('button, input, select, [tabindex="0"]')].filter((el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled);
       if (!list.length) return;
       e.preventDefault();
       const at = list.indexOf(document.activeElement as HTMLElement);

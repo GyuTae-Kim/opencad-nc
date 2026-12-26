@@ -42,9 +42,11 @@ async function tab(text = TEXT, dialect: 'fanuc' | 'haas' = 'fanuc', more: objec
   const went: number[] = [];
   const quiet = (): void => {};
   const needs = async (): Promise<unknown> => ({ needs: new Map([[1, { flute: 12, reach: null }]]), top: 3, from: '직접 정함', left: false });
+  // 624차: 더한 프로그램은 그 파일을 다시 읽은 문서로 잰다
+  const needsApart = async (x: NcDoc): Promise<unknown> => ({ needs: new Map([[1, { flute: x.name === 'b.nc' ? 21.5 : null, reach: null }]]), top: 0, from: '절삭 범위에서 추정', left: false });
   const host = {
     doc: d, viewer: null, settings: defaultSettings(), touch: false, phone: false, measuring: false, isPlaying: false, speed: 1,
-    playbackInfo: () => null, groups: () => [], simLoader: async () => ({ needs }),
+    playbackInfo: () => null, groups: () => [], simLoader: async () => ({ needs, needsApart }),
     stopPlay: quiet, renderToolbar: quiet, renderStatus: quiet, renderNotices: quiet, refreshPlayStrip: quiet, togglePanel: quiet, applyDoc: quiet,
     selectLine: (line: number) => void went.push(line + 1),
     ...more,
@@ -110,7 +112,7 @@ describe('공구 준비표와 수명', () => {
     vi.spyOn(files, 'saveKit').mockImplementation((_, tables) => void (kept = tables));
     press(t, '공구 준비표 CSV로 저장');
     await vi.waitFor(() => expect(kept).toHaveLength(3));
-    expect(kept.map((x) => x.map((r) => r.length))).toEqual([[27, 27, 27, 27], [5, 5, 5], [8, 8, 8, 8]]);
+    expect(kept.map((x) => x.map((r) => r.length))).toEqual([[27, 27, 27, 27], [5, 5, 5], [12, 12, 12, 12]]);
     expect(kept[1]!.slice(1).map((r) => r[2])).toEqual([{ line: 7 }, { line: 23 }]);
   });
 
@@ -137,6 +139,14 @@ describe('공구 준비표와 수명', () => {
     const said = box(t).textContent!;
     expect(said).toContain('T1 · 프로그램마다 다른 공구임 · a.nc: D10 END MILL · b.nc: D5 DRILL');
     expect(said).toContain('공구 자리 3개가 듦 · 기계의 자리 2개를 1개 넘음');
+    // 624차: 재면 공구마다 모든 프로그램에서 가장 긴 길이를 적는다. 깎기 탭에 넣은 T1의 날 길이 10에는 모자란다. 홀더 길이는 재지 못해 넉넉한 값이다
+    press(t, '필요한 길이 재기');
+    await vi.waitFor(() => expect(grid(t, '모든 프로그램의 공구')[1]).toBe('D5 DRILL이름과 지름|5|a.nc · T2b.nc · T1|21.5b.nc11.5 모자람|≤ 13a.nc|0:18.00:06.0|4'));
+    expect(box(t).textContent).toContain('한 공구에 프로그램이 여럿이면 가장 긴 길이입니다.');
+    // 깎기 탭의 공구 표를 바꾸면 앞의 치수로 잰 길이는 더한 프로그램의 것도 버린다
+    localStorage.setItem('opencad-nc.sim.tools', '{"1":{"fluteLen":10,"shankDia":20}}');
+    t.p.show(t.d);
+    await vi.waitFor(() => expect(grid(t, '모든 프로그램의 공구')[1]).toBe('D5 DRILL이름과 지름|5|a.nc · T2b.nc · T1|0:18.00:06.0|4'));
     press(t, '빼기');
     expect(grid(t, '모든 프로그램의 공구')).toHaveLength(3);
     expect(box(t).textContent).not.toContain('b.nc');

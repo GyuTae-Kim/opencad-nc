@@ -14,7 +14,7 @@ import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, type NcDoc } from './doc';
-import { asWritten, timeAside, withExport } from './doc-late';
+import { asWritten, bytesOf, timeAside, withExport } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { fmtInt } from './format';
 import { uiText } from './i18n';
@@ -58,13 +58,6 @@ function mark(d: NcDoc, code: string, on: boolean): void {
   const { [code]: _, ...rest } = was[k] ?? {};
   cached = { ...was, [k]: on ? { ...rest, [code]: true } : rest };
   saveValue(KEY, cached, was, readMarks);
-}
-
-/** 문서의 바이트: 고친 글을 읽어 보이는 중이면 그 글 */
-async function bytesOf(d: NcDoc): Promise<Uint8Array> {
-  const nc = d.nc!;
-  if (d.edit?.bytes()) return nc.source.bytes;
-  return d.original ? new Uint8Array(await d.original.arrayBuffer()) : nc.source.bytes;
 }
 
 export async function startRestart(p: InfoPanel, d: NcDoc): Promise<void> {

@@ -155,7 +155,7 @@ describe('선반 자동 판별 띠', () => {
 
   it('623차: Haas의 다섯 자리 M98 P는 앞자리를 되풀이로 읽고 묻는다. 고른 뜻으로 읽고, 다른 방언과 L이 있는 줄에는 묻지 않는다', () => {
     const text = (call: string): string => `O1 (HAAS)\nG21 G90\nT1 M6\nG0 X0 Y0 Z2.\n${call}\nM30\nO1001\nG91 G1 X10. F100\nG90\nM99\nO41002\nG91 G1 Y5. F100\nG90\nM99`;
-    const read = (call: string, haasCalls?: string, dialect: 'haas' | 'fanuc' = 'haas'): [end: number[], asks: unknown[]] => {
+    const read = (call: string, haasCalls?: string, dialect: 'haas' | 'fanuc' | 'linuxcnc' = 'haas'): [end: number[], asks: unknown[]] => {
       const p = parseGcode(text(call), { dialect, ...(haasCalls ? { machine: { haasCalls } } : {}) });
       return [moveEnd(p.moves, p.moves.count - 1).map(r3), (p.notices ?? []).filter((n) => n.kind === 'haas-calls').map(({ kind: _, ...n }) => n)];
     };
@@ -168,6 +168,9 @@ describe('선반 자동 판별 띠', () => {
     expect(read('M98 P41002')).toEqual([[0, 5, 2], []]);
     expect(read('M98 P1001 L2')).toEqual([[20, 0, 2], []]);
     expect(read('M98 P31001', 'whole', 'fanuc')).toEqual([[30, 0, 2], []]);
+    // 624차: LinuxCNC는 되풀이를 L로만 적는다. 고른 뜻과 상관없이 P 전체가 번호다
+    expect(read('M98 P31001', 'front', 'linuxcnc')).toEqual([[0, 0, 2], []]);
+    expect(read('M98 P1001 L2', undefined, 'linuxcnc')).toEqual([[20, 0, 2], []]);
     const d = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text('M98 P31001')), { dialect: 'haas' }));
     expect(noticeViews(d).map((n) => [n.key, n.picks])).toEqual([['haas-calls', [['O31001 한 번', 'whole'], ['O1001 3번', 'front']]]]);
     const chosen = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text('M98 P31001')), { dialect: 'haas', machine: { haasCalls: 'front' } }));

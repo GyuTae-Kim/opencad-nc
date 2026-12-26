@@ -100,7 +100,7 @@
 .ud-box:has(.ce-list, .re-out) {
   width: min(44rem, 100%);
 }
-.ud-body:has(.ce-list, .re-out, .rs-rows) .ud-actions {
+.ud-body:has(.ce-list, .re-out, .rs-rows, .pl-form) .ud-actions {
   position: sticky;
   bottom: -14px;
   margin: 0 -16px -14px;
@@ -109,7 +109,7 @@
   background: var(--bg-panel);
 }
 /* 낮은 창에서 표가 눌려 사라지지 않게: 넘치는 몫은 상자가 굴린다 */
-.ud-body:has(.ce-list, .re-out, .rs-rows) > * {
+.ud-body:has(.ce-list, .re-out, .rs-rows, .pl-form) > * {
   flex: none;
 }
 .ce-head {
@@ -316,6 +316,73 @@ table.grid.rs-rows .mono {
 }
 .rs-fig circle {
   fill: var(--accent);
+}
+/* 624차: 프로그램 옮기고 돌리기(place-ui.ts) */
+.pl-form {
+  display: grid;
+  gap: 8px;
+}
+.pl-form .pl-row {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 10rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+}
+.pl-form .pl-row .k {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+.pl-cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.pl-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pl-num .num-input {
+  width: 5.6rem;
+}
+.pl-form .pl-cells .select {
+  width: auto;
+  max-width: 100%;
+}
+.pl-know {
+  align-items: flex-start;
+}
+.pl-change {
+  box-sizing: border-box;
+  cursor: auto;
+}
+.pl-fig {
+  max-width: 22rem;
+}
+.rs-fig path {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1;
+  /* 제자리에서 내려간 데(구멍)도 점으로 보이게 */
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.rs-fig path.now {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.rs-fig path.axis {
+  stroke: var(--text);
+}
+@media (max-width: 520px) {
+  .pl-num .num-input {
+    width: 4.7rem;
+  }
+  .pl-form .pl-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .prop-group h4 {
   margin: 10px 0 4px;

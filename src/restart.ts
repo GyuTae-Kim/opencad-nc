@@ -54,6 +54,7 @@ interface RestartDoc {
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   tools: readonly { number: number; name?: string }[];
   source: NcSource;
+  notices?: readonly { kind: string; whole?: boolean }[];
 }
 
 /** 되살리는 줄 하나와 까닭(화면의 글). 처음 파일에서 베낀 머리는 넣지 않는다 */
@@ -202,6 +203,16 @@ const SIE_WORD =
   /\s*(?:(SUPA|DIAMOF|TRAFOOF|CUT2D)\b|([XYZIJK])\s*=\s*(AC|IC)\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*\)|T\s*=?\s*("[^"]*"|\d+)|(CR|AR|TURN|RND|RNDM|CHF|CHR|ADIS|ADISPOS|FAD)\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+))|([A-Z])\s*=?\s*([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*=))/y;
 const HEI_WORD = /\s*(?:(R0|RL|RR)\b|(FMAX|FAUTO)\b|F\s*([-+]?(?:\d+\.?\d*|\.\d+))|M\s*(\d+)|(I?[XYZ]|I?PA|PR|IPR|DR|R)\s*([-+]?(?:\d+\.?\d*|\.\d+)|[-+])|([-+]?(?:\d+\.?\d*|\.\d+)))/y;
 
+/**
+ * 624차: `M98 P…`의 P와 L을 해석기(gcode.ts m98)처럼 [프로그램 번호, 되풀이]로. Fanuc은 앞자리가 되풀이다(P31000 = O1000을 세 번). LinuxCNC와, P 전체가 번호라고 고른 Haas는 나누지 않는다.
+ * 그 번호의 O가 글에 있으면(has) 어디서나 그것이다
+ */
+export function callOf(d: Pick<RestartDoc, 'dialect' | 'notices'>, p: number, l: number | null, has: (n: number) => boolean): [number, number] {
+  const whole = d.dialect === 'linuxcnc' || !!d.notices?.some((n) => n.kind === 'haas-calls' && n.whole);
+  if (l !== null || p <= 9999 || whole || has(p)) return [p, l ?? 1];
+  return [p % 10000, Math.floor(p / 10000)];
+}
+
 /** 한 줄의 상태를 s에 더한다. 부르는 부프로그램이 있으면 그 이름을 돌려준다 */
 interface Reader {
   read(text: string, line: number, s: State): { call?: string; times?: number; end?: boolean } | null;
@@ -258,9 +269,10 @@ function place(s: State, has: (axis: string) => boolean): void {
 class IsoReader implements Reader {
   private index: Map<string, number> | null = null;
   constructor(
-    private readonly src: NcSource,
-    private readonly dialect: NcDialect,
+    private readonly d: RestartDoc,
     private readonly known: ReadonlySet<string>,
+    private readonly src: NcSource = d.source,
+    private readonly dialect: NcDialect = d.dialect,
   ) {}
 
   /** 이 줄의 M 코드가 탭 준비인가: 바로 뒤에 탭 사이클(G84 · G74)이 온다. 그 사이에서 시작하면 준비 없이 탭을 낸다 */
@@ -362,11 +374,11 @@ class IsoReader implements Reader {
       else if (n === 7 || n === 8) s.cool.set(`M${n}`, say(`M${n}`));
       else if (n === 9) s.cool.clear();
       else if ((n === 98 || n === 97) && w.has('P')) {
-        const p = w.get('P')!.replace('.', '');
-        // Fanuc: 앞의 넷까지가 되풀이 수(M98 P31000 = O1000을 세 번), 네 자리 안이면 L
-        const long = n === 98 && p.length > 4 && !w.has('L');
-        times = long ? Number(p.slice(0, -4)) : Math.max(1, Number(w.get('L') ?? 1));
-        call = (n === 98 ? 'O' : 'N') + Number(long ? p.slice(-4) : p);
+        const p = Math.round(Number(w.get('P')));
+        const l = w.has('L') ? Math.max(1, Number(w.get('L'))) : null;
+        const [to, reps] = n === 98 ? callOf(this.d, p, l, (o) => this.sub(`O${o}`) >= 0) : [p, l ?? 1];
+        times = reps;
+        call = (n === 98 ? 'O' : 'N') + to;
       } else if (n === 29 && (this.dialect === 'fanuc' || this.dialect === 'iso') && this.taps(line)) s.rigid = line;
       else {
         if (!foreign(s, this.dialect, this.known, n, line)) return null;
@@ -831,7 +843,7 @@ export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number, kno
   // 해석기가 읽은 글(UTF-16은 UTF-8로 바꾼 것). 줄의 수와 차례는 바이트의 것과 같다
   const src = d.source;
   const m = d.moves;
-  const reader: Reader = d.kind === 'heidenhain' ? new HeiReader(src, known) : d.dialect === 'siemens' ? new SieReader(src, known) : new IsoReader(src, d.dialect, known);
+  const reader: Reader = d.kind === 'heidenhain' ? new HeiReader(src, known) : d.dialect === 'siemens' ? new SieReader(src, known) : new IsoReader(d, known);
   const sieLift = d.dialect === 'siemens' ? findLift(src, reader, true) : null;
   const zero = !!sieLift && D_ZERO.test(sieLift.text);
   const { state: s, move, near, spare, outside, block: whole } = yield* walk(d, src, line, zero, reader);

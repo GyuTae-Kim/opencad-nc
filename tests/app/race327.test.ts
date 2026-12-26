@@ -290,7 +290,9 @@ afterEach(() => {
 // 621차: 찾아 바꾸기 — 줄을 나눠 훑고 나눠 얹음(replace-ui.ts 둘: 새로 치거나 상자를 닫으면 번호가 달라 답을 쓰지 않고, 그 사이 글이 바뀌었으면 얹지 않음). 옮기기 점검에서 고치기를 켜는 것을 기다림(edit-ui.ts — 문서가 바뀌었으면 열지 않음)
 // 622차: 옮긴 길로 시간 재기 — doc-late.ts 셋(조각 받기 하나, 받은 뒤에는 그때 열린 문서일 때만 잼, 화면 밖의 것은 준 해석 결과만 고침), 견준 파일을 다시 재는 것(compare-ui.ts — 그 사이 다른 파일을 견주면 그리지 않음)
 // 623차: 공구 준비표 — 조각 받기 then(panel-info.ts 5 → 6, 묶음이 화면에서 떨어졌으면 그리지 않음), 더한 프로그램을 하나씩 읽음과 길이 재기(kit-ui.ts 2 — 읽은 것은 그 문서의 목록에 더하고 지금 묶음을 그린다. 재는 사이 문서나 해석이 바뀌면 say가 그만두게 한다)
-const SITES: Record<string, number> = { 'kit-ui.ts': 2, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 6, 'compare-ui.ts': 3, 'panel-info.ts': 6, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 16, 'i18n.ts': 1 };
+// 624차: 준비표의 더한 프로그램까지 재기 — kit-ui.ts 2 → 0(then 없이 차례로 기다림. 신호가 끊기면 앞에 잰 것만 남긴다), 옮기고 돌리기 — 조각 받기 then(doc-late.ts 6 → 7, 그때의 문서로 startPlace가 다시 봄),
+// 공구를 부르는 줄 찾기(place-ui.ts 1 — 상자를 닫으면 버림. 짓고 다시 읽는 것은 신호와 문서로 늦은 답을 버린다)
+const SITES: Record<string, number> = { 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 7, 'compare-ui.ts': 3, 'panel-info.ts': 6, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 16, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
