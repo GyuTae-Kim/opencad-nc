@@ -441,6 +441,7 @@ const SITES: readonly Site[] = [
   { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('mousedown', this.stay);", when: '떼기(코드 목록 — 앱에 하나)' },
   { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('keydown', this.listKey);", when: '떼기' },
   { row: 'D12', file: `${A}edit-ui.ts`, line: "this.p.code?.el.removeEventListener('scroll', this.scrolled);", when: '떼기' },
+  { row: 'S2', file: `${A}set-sheet.ts`, line: 'const stop = new AbortController();', when: '듣기 없음(633차 — 시트마다 새로, 그만두면 재는 것을 끊음)' },
   { row: 'S2', file: `${A}edit-ui.ts`, line: 'const stop = new AbortController();', when: '상자마다 새로(상자를 닫으면 끊음)' },
   { row: 'S2', file: `${A}restart-ui.ts`, line: 'const stop = new AbortController();', when: '상자마다 새로(상자를 닫으면 끊음)' },
   { row: 'S2', file: `${A}fixture-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
@@ -599,7 +600,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 585차: 차례에 더하기·빼기 click·파일 고르기 change(짝 고치기 — 탭을 그릴 때 새로 만든 칸) 7 → 10
   // 587차: 다른 파일로 옮긴 가공의 줄 click(탭을 그릴 때 새로 만든 칸) 10 → 11
   // 588차: 한꺼번에 인쇄·저장의 상자·고르기 change와 인쇄·저장·그만두기 click(탭을 그릴 때 새로 만든 칸) 11 → 16
-  [`${A}compare-set.ts`]: 17,
+  // 633차: 짝마다의 시트에 깎는 양을 싣는 상자의 change(묶음을 그릴 때 새로 만든 칸)
+  [`${A}compare-set.ts`]: 18,
   // 627차: 재생 막대와 찾기 칸의 것 일곱을 panel-late.ts로
   [`${A}panel.ts`]: 2,
   [`${A}panel-late.ts`]: 7,
@@ -716,8 +718,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 629차: 363 → 364(선반의 줄 번호 상자에서 펼치는 상자로 가는 단추)
     // 630차: 364 → 376(선반의 합치는 상자 열과, 거기로 가는 단추 · 펼쳐서 다시 짓는 단추)
     // 632차: 376 → 387(이송 고치기 상자 여덟과 거기로 가는 단추, 길의 색 지우기, 펼치기 상자의 날의 폭)
-    expect(adds).toBe(387);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(387);
+    // (633차: 짝마다의 시트에 깎는 양 — 그 밖 compare-set.ts 하나, 387 → 388)
+    expect(adds).toBe(388);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(388);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

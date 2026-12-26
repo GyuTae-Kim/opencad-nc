@@ -95,6 +95,12 @@ describe('Heidenhain 펼치기', () => {
 
 describe('배율 · 극좌표 · 보정 원호(G-code)', () => {
   const H = 'G21 G90 G54\n(T1 D10 END MILL)\nT1 M6\nG43 H1 Z50. M3 S1000\n';
+  it('짧은 현의 CR은 끝점의 반올림으로 중심이 옮겨 가도 같은 길이다(633차)', () => {
+    // 현 0.22, 반지름 12.5: 끝점이 0.00005 어긋나면 중심은 0.0023 어긋난다. 원호의 가운데는 그대로다
+    const t = unfold(hei('CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 X+23.7', 'CYCL DEF 7.2 Y+23.7', 'CYCL DEF 8.0 MIRROR IMAGE', 'CYCL DEF 8.1 X', 'CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT-17.5', 'CYCL DEF 11.0 SCALING FACTOR', 'CYCL DEF 11.1 SCL 2', 'L X+29.55 Y-8.3 R0 FMAX', 'CR X+29.549 Y-8.409 R+6.25 DR- F550', 'L X+0 Y+0'), 'h', { frames: true });
+    expect(t).toContain('CR X-27.6055 Y-10.1107 R+12.5 DR+ F550');
+  });
+
   it('극좌표로 되풀이한 구멍은 자리마다 한 줄로, 배율은 중심에서 늘인 좌표로 적는다', () => {
     expect(unfold(`${H}G0 X0 Y0 Z5.\nG16\nG99 G81 X10. Y0 Z-5. R2. F80\nG91 Y90. K3\nG90 G15 G80\nG51 X0 Y0 Z0 P2.\nG0 X5. Y1.\nG1 Z-1. F100\nG2 X9. Y5. R4.\nG50\nG0 Z50.\nM30\n`, 'nc', { cycles: false })).toBe(
       `${H}G0 X0 Y0 Z5.\nG99 G81 X10. Y0. Z-5. R2. F80\nG91 X-10. Y10.\nX-10. Y-10.\nX10. Y-10.\nG90 G80\nG0 X10. Y2.\nG1 Z-2. F100\nG2 X18. Y10. R8.\nG0 Z50.\nM30\n`,
@@ -142,6 +148,11 @@ describe('Sinumerik 합치기', () => {
     expect(r.text).toContain('REPEAT LAB P=1\nTRANS X5\n; PROGRAM 2 T2\nG90 G40\nSUPA G0 Z500 D0\nM9\nM5\nTRANS\nG17 G94\nG55\n');
     expect(r.text).toContain('REPEAT LAB_2 P=1\nMCALL CYCLE81(10,0,2,-5)\n; PROGRAM 3 T3\nMCALL\nG90 G40\nSUPA G0 Z500 D0\n');
     expect(r.text).toContain('M30\n%_N_L10_SPF\nG4 F1\nM17\n%_N_L1001_SPF\nG4 F21\nM17\n%_N_L1002_SPF\nG4 F41\nM17\n');
+  });
+  it('표지 사이에 둔 윤곽은 앞 프로그램의 부프로그램 뒤로 밀리지 않는다(633차)', () => {
+    const c = part(...tool(1, 5, 20), 'CYCLE72("KA:KE",10,0,2,-4,4,0,0,200,100,11,41,1,8,200,1,8)', 'SUPA G0 Z500 D0', 'M30', 'KA:', 'G1 X20 Y20', 'X40', 'Y40', 'KE:');
+    const r = join('mpf', [b, c], { order: 'part' });
+    expect([r.said, /M30\nKA:\nG1 X20 Y20\nX40\nY40\nKE:\n%_N_L10_SPF/.test(r.text)]).toEqual(['', true]);
   });
   it('함께 쓰는 변수와 모르는 것은 까닭을 말하고 짓지 않는다', () => {
     const v = (l: string): string => part(...tool(1, 10, 0), l, ...tool(2, 5, 9), 'M30');

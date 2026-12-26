@@ -413,6 +413,35 @@ describe('588차 여러 짝의 차이표와 작업 시트를 한 번에 인쇄',
     expect([progress(), box('SAME.nc').checked, box('NEAR.nc').checked]).toEqual(['담을 짝 2개 · 인쇄하면 약 2쪽', true, false]);
   });
 
+  it('깎는 양을 싣게 하면 시트마다 그 프로그램을 깎은 것을 공구 표 밑에 넣고, 재는 만큼을 말한다. 시트가 없으면 고를 수 없다(633차)', async () => {
+    const app = await start();
+    const cut: string[] = [];
+    const told: string[] = [];
+    Object.assign(app, {
+      simLoader: async () => ({
+        loadApart: async (d: { name: string }, say: (n: number) => void) => {
+          cut.push(d.name);
+          say(40);
+          told.push(progress());
+          const e = document.createElement('p');
+          e.textContent = `깎은 것 ${d.name}`;
+          return [e];
+        },
+      }),
+    });
+    await both({ 'OP10.nc': prog(1, A), 'SAME.nc': prog(4, B) }, { 'OP10.nc': prog(1, A, drill(7)), 'SAME.nc': prog(4, B) });
+    const box = (): HTMLInputElement => [...body().querySelectorAll('label')].find((l) => l.textContent === '깎는 양과 닿은 줄도 싣기')!.querySelector('input')!;
+    choose('작업 시트', 'none');
+    expect(box().disabled).toBe(true);
+    const plain = await print('all', 'both');
+    expect([cut, plain.textContent!.includes('깎은 것')]).toEqual([[], false]);
+    box().click();
+    const paper = await print('all', 'both');
+    expect(cut).toEqual(['OP10.nc', 'OP10.nc', 'SAME.nc', 'SAME.nc']);
+    expect(told.map((t) => t.split(' · ')[1])).toEqual(Array(4).fill('깎는 양을 재는 중 40%'));
+    expect([...paper.querySelectorAll('.set-job')].map((x) => x.textContent!.split('깎은 것').length)).toEqual([2, 2, 2, 2]);
+  });
+
   it('짝 하나를 읽지 못해도 나머지는 나오고, 그 짝과 까닭은 첫 쪽에 남는다. 그만두면 인쇄하지 않는다', async () => {
     await start();
     await both(BEFORE, AFTER);

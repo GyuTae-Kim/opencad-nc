@@ -24,28 +24,28 @@ import { CODE_DWELL, CODE_M, CODE_T, STEP_CALL, STEP_CYCLE, wordCode, type NcSte
 import { sourceLine } from './text';
 import { SIE_FLOW, heiEnd, heiLine, sieLine, type HeiLine, type SieLine } from './words';
 
-type WordsDoc = PlaceDoc & RestartDoc & { steps?: NcSteps; tools: readonly { number: number; name?: string }[] };
+export type WordsDoc = PlaceDoc & RestartDoc & { steps?: NcSteps; tools: readonly { number: number; name?: string }[] };
 
 const LATHE = '선반 프로그램입니다. 선반 프로그램끼리만 합칩니다.';
 const ROTARY = '회전축이나 기울인 평면을 쓰는 프로그램은 합치지 않습니다. 부품마다 도는 중심이 다릅니다.';
 const NO_LIFT = '공구를 기계 끝까지 올리는 줄(SUPA · G75 · M91)이 어느 프로그램에도 없습니다. 이 기계에서 안전하게 올리는 방법을 알 수 없습니다.';
-const NO_WCS = '작업 좌표계를 부르는 줄(G54 …)이 없는 프로그램입니다. 기계에 켜져 있는 좌표계를 알 수 없습니다.';
+export const NO_WCS = '작업 좌표계를 부르는 줄(G54 …)이 없는 프로그램입니다. 기계에 켜져 있는 좌표계를 알 수 없습니다.';
 const NO_PRESET = '프리셋을 부르는 줄(CYCL DEF 247)이 없는 프로그램입니다. 다른 프로그램 뒤에서 어느 프리셋으로 돌아가야 하는지 알 수 없습니다.';
 const EARLY = '작업 좌표계를 부르기 앞에 움직입니다. 그때 켜져 있는 좌표계를 알 수 없습니다.';
-const DEF_LATE = '변수를 만드는 줄(DEF · EXTERN)은 프로그램의 맨 앞에 있어야 합니다. 이어 붙이면 가운데에 와 알람이 납니다.';
-const SYSTEM_SET = '기계의 표(원점 · 공구 자료)에 값을 적습니다. 다른 프로그램의 값을 덮을 수 있습니다.';
-const STALE_VAR = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 앞 프로그램이 그 변수에 값을 넣습니다. 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
+export const DEF_LATE = '변수를 만드는 줄(DEF · EXTERN)은 프로그램의 맨 앞에 있어야 합니다. 이어 붙이면 가운데에 와 알람이 납니다.';
+export const SYSTEM_SET = '기계의 표(원점 · 공구 자료)에 값을 적습니다. 다른 프로그램의 값을 덮을 수 있습니다.';
+export const STALE_VAR = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 앞 프로그램이 그 변수에 값을 넣습니다. 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
 export const PART_ONLY = '이 프로그램의 가운데 상태를 되살릴 수 없어 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
-const STALE_AGAIN = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 뒤 프로그램이 그 변수에 값을 넣습니다. 파일을 다시 돌리면 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
+export const STALE_AGAIN = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 뒤 프로그램이 그 변수에 값을 넣습니다. 파일을 다시 돌리면 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
 const PRESET_AGAIN = '프리셋을 부르는 줄(CYCL DEF 247) 앞에서 움직입니다. 뒤 프로그램이 프리셋을 부르므로, 파일을 다시 돌리면 이 줄이 그 프리셋의 자리에서 움직입니다. 이 줄 앞에 CYCL DEF 247을 넣은 뒤에 합치십시오.';
 const SAME_NAME = (n: string): string => `이름이 다른 공구를 같은 공구로 골랐습니다. 새 파일은 「${n}」으로 부릅니다.`;
 const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 움직임이 처음 파일과 다릅니다.';
 
-const N_NAMED = (l: string): string => `이름으로 부르는 공구는 이름이 같으면 한 공구입니다(기계가 이름으로 찾습니다): ${l}`;
+export const N_NAMED = (l: string): string => `이름으로 부르는 공구는 이름이 같으면 한 공구입니다(기계가 이름으로 찾습니다): ${l}`;
 const N_CALLS = '같은 공구를 이어 쓰는 자리에도 공구를 부르는 줄은 남겼습니다. 회전수와 보정(D · DL · DR)이 그 줄에서 정해집니다.';
 const N_FOREIGN = (l: string): string => `뜻을 모르는 M 코드가 있습니다(${l}). 이음에서는 다시 켜거나 끄지 않습니다.`;
-const N_BLANK = '소재를 적은 줄(BLK FORM · WORKPIECE)은 처음 프로그램의 것만 남겼습니다.';
-const N_RENAMED = (l: string): string => `다른 프로그램과 겹치는 이름을 바꿨습니다: ${l}`;
+export const N_BLANK = '소재를 적은 줄(BLK FORM · WORKPIECE)은 처음 프로그램의 것만 남겼습니다.';
+export const N_RENAMED = (l: string): string => `다른 프로그램과 겹치는 이름을 바꿨습니다: ${l}`;
 
 /** 630차: 부르기와 변수를 풀어 적으면 풀리는 까닭인가(합치기 상자가 바로 펼쳐 다시 짓는다) */
 const STALE = STALE_VAR('§').split('§')[1]!;
@@ -96,7 +96,9 @@ interface Read {
   /** 630차: 적기 앞에 쓰는 갈래와 적은 코드들(opening.ts) */
   rely: Rely;
 }
-interface Names {
+/** 정의한 표지 · 부프로그램, 가리키는 줄 번호, 적힌 줄 번호 */
+export type Said = Pick<Read, 'labels' | 'subs' | 'targets' | 'numbers'>;
+export interface Names {
   labels: Map<string, string>;
   subs: Map<string, string>;
   numbers: Map<number, number>;
@@ -110,7 +112,7 @@ const run2 = <T>(m: Map<string, T>, key: string, make: () => T): T => {
   return v;
 };
 const hollow = (t: string): boolean => /^\s*(?:N?\d+\s*)?$/i.test(t);
-const SIE_MODES: readonly [RegExp, string][] = [[/^G(?:64\d?|60)$/, 'G64'], [/^(?:SOFT|BRISK|DRIVE)/, 'SOFT'], [/^FFW/, 'FFWON'], [/^COMP(?:ON|CURV|CAD|SURF)$/, 'COMPCAD'], [/^CYCLE832$/, 'CYCLE832'], [/^DYN/, 'DYNFINISH'], [/^CF(?:C|TCP|IN)$/, 'CFTCP'], [/^G45[01]$/, 'G451']];
+export const SIE_MODES: readonly [RegExp, string][] = [[/^G(?:64\d?|60)$/, 'G64'], [/^(?:SOFT|BRISK|DRIVE)/, 'SOFT'], [/^FFW/, 'FFWON'], [/^COMP(?:ON|CURV|CAD|SURF)$/, 'COMPCAD'], [/^CYCLE832$/, 'CYCLE832'], [/^DYN/, 'DYNFINISH'], [/^CF(?:C|TCP|IN)$/, 'CFTCP'], [/^G45[01]$/, 'G451']];
 const HEI_ENDS = /^M(?:2|02|30)$/;
 
 // ── 630차: 첫 프로그램이 적지 않고 기대는 것 ──
@@ -169,10 +171,45 @@ function sieUses(rely: Rely, { tokens }: SieLine, line: number, moved: boolean, 
   if (cuts || (axis && motion !== 'G0')) rely.use(line, 'plane', 'per', 'feed');
 }
 
+/** 뒤 프로그램의 겹치는 표지 · 부프로그램 · 가리키는 줄 번호에 새 이름을 준다. told = 무엇을 바꿨는지 */
+export function renames(reads: readonly Said[], hei: boolean): { rename: Names[]; told: string[] } {
+  const rename: Names[] = reads.map(() => ({ labels: new Map(), subs: new Map(), numbers: new Map() }));
+  const [labels, subs] = [new Set<string>(), new Set<string>()];
+  const all = new Set(reads.flatMap((r) => [...r.labels, ...r.subs]));
+  const every = new Set(reads.flatMap((r) => [...r.numbers]));
+  let fresh = 1000;
+  const next = (used2: { has(n: string): boolean }): number => {
+    while (used2.has(String(++fresh)) || used2.has(`L${fresh}`) || every.has(fresh));
+    return fresh;
+  };
+  const other = (n: string, k: number): string => {
+    if (/^\d+$/.test(n)) return String(next(all));
+    if (/^L\d+$/.test(n)) return `L${next(all)}`;
+    const text = n.replace(/^"|"$/g, '');
+    const quote = n[0] === '"' ? '"' : '';
+    let to = '';
+    for (let i = k + 1; ; i++) if (!all.has((to = `${quote}${text}_${i}${quote}`))) break;
+    all.add(to);
+    return to;
+  };
+  const told: string[] = [];
+  reads.forEach((r, k) => {
+    const n = rename[k]!;
+    for (const l of r.labels) if (labels.has(l)) n.labels.set(l, other(l, k));
+    for (const l of r.subs) if (subs.has(l)) n.subs.set(l, other(l, k));
+    for (const t of r.targets) if (reads.some((q, j) => j !== k && q.numbers.has(t))) n.numbers.set(t, next(all));
+    for (const l of r.labels) labels.add(n.labels.get(l) ?? l);
+    for (const l of r.subs) subs.add(n.subs.get(l) ?? l);
+    for (const [a, b] of [...n.labels, ...n.subs]) told.push(`${hei ? 'LBL ' : ''}${a} → ${b}`);
+    for (const [a, b] of n.numbers) told.push(`N${a} → N${b}`);
+  });
+  return { rename, told };
+}
+
 /** 가운데의 상태를 되살리지 못한 까닭. 다른 차례로는 합칠 수 있다고 함께 말한다 */
 class Middle extends Stop {}
 /** 줄을 낱말로 나눈 것을 담아 둔다 */
-class Lines {
+export class Lines {
   private readonly sie: (SieLine | undefined)[] = [];
   private readonly hei: (HeiLine | undefined)[] = [];
   constructor(private readonly doc: WordsDoc) {}
@@ -186,6 +223,19 @@ class Lines {
     return (this.hei[i] ??= heiLine(this.text(i), i > 0 && /~\s*$/.test(this.text(i - 1))));
   }
 }
+
+/** 한 줄이 정의한 표지 · 부프로그램 · 줄 번호와, 갈래가 가리키는 줄 번호(Sinumerik) */
+export function sieNames(out: Said, L: { text(i: number): string; s(i: number): SieLine }, i: number): void {
+  const x = L.s(i);
+  if (x.number !== null) out.numbers.add(x.number);
+  if (x.tokens[0]?.as === 'label' && x.tokens[0].c !== 'ENDLABEL') out.labels.add(x.tokens[0].c);
+  const t = L.text(i);
+  const sec = SECTION.exec(t);
+  if (sec && i > 0) out.subs.add((sec[1] ?? sec[2]!).toUpperCase());
+  for (const m of t.slice(0, x.note).matchAll(/\b(?:GOTO[FBC]?|REPEATB?)\s+(?:N(\d+)\b)?(?:\s*N(\d+)\b)?/gi)) for (const n of [m[1], m[2]]) if (n) out.targets.add(Number(n));
+}
+/** 부프로그램의 머리 줄 */
+export const SECTION = /^\s*(?:%_N_(\w+?)_SPF\b|(?:N\d+\s+)?PROC\s+([A-Z_]\w*))/i;
 
 function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string | null): Generator<void, Read> {
   const hei = doc.kind === 'heidenhain';
@@ -206,15 +256,7 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
     if (hei) {
       const w = L.h(i).words;
       if (w[0]?.t === 'LBL' && w[1] && !/^"?0"?$/.test(w[1].t)) out.labels.add(w[1].t.toUpperCase());
-      continue;
-    }
-    const x = L.s(i);
-    if (x.number !== null) out.numbers.add(x.number);
-    if (x.tokens[0]?.as === 'label' && x.tokens[0].c !== 'ENDLABEL') out.labels.add(x.tokens[0].c);
-    const t = L.text(i);
-    const sec = /^\s*(?:%_N_(\w+?)_SPF\b|(?:N\d+\s+)?PROC\s+([A-Z_]\w*))/i.exec(t);
-    if (sec && i > 0) out.subs.add((sec[1] ?? sec[2]!).toUpperCase());
-    for (const m of t.slice(0, x.note).matchAll(/\b(?:GOTO[FBC]?|REPEATB?)\s+(?:N(\d+)\b)?(?:\s*N(\d+)\b)?/gi)) for (const n of [m[1], m[2]]) if (n) out.targets.add(Number(n));
+    } else sieNames(out, L, i);
   }
 
   // ── 돈 차례에서: 공구 · 좌표계 · 상태 ──
@@ -360,7 +402,7 @@ function leanOf(doc: WordsDoc): Leaning['lean'] {
 }
 
 /** 새 파일에서 공구를 부르는 글: 번호 또는 "이름" */
-const literal = (doc: WordsDoc, t: number): string => (t >= 100000 ? `"${doc.tools.find((x) => x.number === t)?.name ?? t}"` : String(t));
+export const literal = (doc: WordsDoc, t: number): string => (t >= 100000 ? `"${doc.tools.find((x) => x.number === t)?.name ?? t}"` : String(t));
 
 export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Generator<void, JoinResult> {
   let part = 0;
@@ -521,36 +563,7 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
     }
 
     // ── 겹치는 이름 ──
-    const rename: Names[] = reads.map(() => ({ labels: new Map(), subs: new Map(), numbers: new Map() }));
-    const [labels, subs] = [new Set<string>(), new Set<string>()];
-    const all = new Set(reads.flatMap((r) => [...r.labels, ...r.subs]));
-    const every = new Set(reads.flatMap((r) => [...r.numbers]));
-    let fresh = 1000;
-    const next = (used2: { has(n: string): boolean }): number => {
-      while (used2.has(String(++fresh)) || used2.has(`L${fresh}`) || every.has(fresh));
-      return fresh;
-    };
-    const other = (n: string, k: number): string => {
-      if (/^\d+$/.test(n)) return String(next(all));
-      if (/^L\d+$/.test(n)) return `L${next(all)}`;
-      const text = n.replace(/^"|"$/g, '');
-      const quote = n[0] === '"' ? '"' : '';
-      let to = '';
-      for (let i = k + 1; ; i++) if (!all.has((to = `${quote}${text}_${i}${quote}`))) break;
-      all.add(to);
-      return to;
-    };
-    const told: string[] = [];
-    reads.forEach((r, k) => {
-      const n = rename[k]!;
-      for (const l of r.labels) if (labels.has(l)) n.labels.set(l, other(l, k));
-      for (const l of r.subs) if (subs.has(l)) n.subs.set(l, other(l, k));
-      for (const t of r.targets) if (reads.some((q, j) => j !== k && q.numbers.has(t))) n.numbers.set(t, next(all));
-      for (const l of r.labels) labels.add(n.labels.get(l) ?? l);
-      for (const l of r.subs) subs.add(n.subs.get(l) ?? l);
-      for (const [a, b] of [...n.labels, ...n.subs]) told.push(`${hei ? 'LBL ' : ''}${a} → ${b}`);
-      for (const [a, b] of n.numbers) told.push(`N${a} → N${b}`);
-    });
+    const { rename, told } = renames(reads, hei);
     if (told.length) notes.push({ text: N_RENAMED(told.slice(0, 12).join(', ')), line: -1 });
 
     // ── 늘어놓기 ──
@@ -670,13 +683,19 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
     const plain = hei ? /^\s*(?:\d+\s+)?M0?(?:2|30)\s*(?:;.*)?$/i.test(src) : /^\s*(?:N\d+\s*)?M0?(?:2|30)\s*(?:;.*)?$/i.test(src);
     if (plain) out.push({ k: 0, from: r0.end, text: null });
     else if (!hei || tails.some((l) => l.length) || !/END\s+PGM/i.test(src)) say(0, 'M30');
-    tails.forEach((l, k) => {
+    // 633차: 표지 사이에 둔 윤곽은 주 프로그램의 줄이라, 앞 프로그램의 부프로그램 머리보다 앞에 모은다. 뒤에 두면 그 부프로그램의 줄이 되어 사이클이 윤곽을 찾지 못한다
+    const heads2 = tails.map((l, k) => {
+      let n = 0;
+      while (n < l.length && (hei || !SECTION.test(lines[k]!.text(l[n]!)))) n++;
+      return n;
+    });
+    for (const [k, l] of [...tails.map((x, k) => [k, x.slice(0, heads2[k])] as const), ...tails.map((x, k) => [k, x.slice(heads2[k])] as const)]) {
       for (const i of l) {
         const t = lines[k]!.text(i);
         const text = edited(k, t, hei ? lines[k]!.h(i) : lines[k]!.s(i));
         out.push({ k, from: i, text: text === t ? null : text });
       }
-    });
+    }
     if (hei) {
       let i = r0.end;
       while (i < r0.count && !/^\s*(?:\d+\s+)?END\s+PGM/i.test(lines[0]!.text(i))) i++;
@@ -772,7 +791,7 @@ function bared(out: readonly Item[], lines: readonly Lines[], hei: boolean): str
   return '';
 }
 /** 뒤 프로그램의 머리에서 빼는 줄 */
-const drops = (hei: boolean, t: string): boolean => (hei ? /^\s*(?:\d+\s+)?(?:BEGIN PGM|BLK FORM|END PGM)/i.test(t) : /^\s*(?:%|;\s*\$PATH|(?:N\d+\s*)?WORKPIECE\s*\()/i.test(t));
+export const drops = (hei: boolean, t: string): boolean => (hei ? /^\s*(?:\d+\s+)?(?:BEGIN PGM|BLK FORM|END PGM)/i.test(t) : /^\s*(?:%|;\s*\$PATH|(?:N\d+\s*)?WORKPIECE\s*\()/i.test(t));
 /** 다음 공구를 미리 부르기만 하는 줄 */
 const isStaged = (hei: boolean, t: string): boolean => hei && /^\s*(?:\d+\s+)?TOOL\s+DEF\s+(?:\d+|"[^"]*")\s*(?:;.*)?$/i.test(t);
 
@@ -784,7 +803,7 @@ function relabel(t: string, note: number, called: ReadonlyMap<number, string>): 
 }
 
 type EditOpts = { drop?: boolean; reorder?: boolean };
-function sieEdit(src: string, x: SieLine, called: ReadonlyMap<number, string>, r: Read, n: Names, map: JoinMap, o: EditOpts): string {
+export function sieEdit(src: string, x: SieLine, called: ReadonlyMap<number, string>, r: { doc: Pick<WordsDoc, 'tools'> }, n: Names, map: Pick<JoinMap, 'wcs'>, o: EditOpts): string {
   const fixes: Fix[] = [];
   const put = (at: number, end: number, text: string): void => void (src.slice(at, end) !== text && fixes.push({ at, end, text }));
   if (x.number !== null && n.numbers.has(x.number)) {

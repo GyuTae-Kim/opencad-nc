@@ -46,6 +46,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { translate } from '../../site/i18n.mjs';
 import { NcViewerApp } from '../../src/app/app';
+import { fmtNum } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
 import type { NcDoc } from '../../src/app/doc';
 import type { SimView } from '../../src/app/sim';
@@ -280,6 +281,38 @@ describe('작업 시트의 깎는 양', () => {
     button('작업 시트 인쇄…', sheet()).click();
     expect(await until(() => printed.length > 1)).toBe(true);
     expect(printed[1]!.textContent).toContain('시뮬레이션하지 않음');
+  });
+});
+
+describe('폴더째 견준 짝의 시트에 싣는 깎는 양', () => {
+  it('다른 문서를 화면에 손대지 않고 깎아, 그 문서를 열고 인쇄한 것과 같은 표를 준다. 인치 문서의 자리는 넷째까지이고, 그만두면 없다(633차)', async () => {
+    const other = await open('p.nc', TEXT.replace('G21', 'G20').replaceAll('Z-6.', 'Z-3.'));
+    // 곁에서 깎는 것도 같은 칸 수로(useSimTimers는 화면의 깎기만 줄인다)
+    (app.simPick() as SimView).setOptions({ res: 256 });
+    asking(true);
+    button('작업 시트 인쇄…', sheet()).click();
+    expect(await until(measuring)).toBe(true);
+    work();
+    expect(await until(() => printed.length)).toBe(true);
+    const own = printed[0]!.textContent!;
+    const now = await open('q.nc', TEXT);
+    const sim = app.simPick() as SimView;
+    const stop = new AbortController();
+    const percents: number[] = [];
+    const asked = sim.loadApart(other, (n) => percents.push(n), stop.signal);
+    expect(await until(measuring)).toBe(true);
+    work();
+    const got = document.createElement('div');
+    got.append(...(await asked)!);
+    // 표와 목록의 글이 모두 같다(인치의 넷째 자리까지)
+    expect([got.textContent!.length > 500, own.includes(got.textContent!), /\d\.\d{4}(?!\d)/.test(got.textContent!)]).toEqual([true, true, true]);
+    expect([percents.length > 0, (app as unknown as { doc: NcDoc }).doc === now, fmtNum(1.23456)]).toEqual([true, true, '1.235']);
+    const again = sim.loadApart({ ...other, nc: { ...other.nc! } } as NcDoc, () => {}, stop.signal);
+    expect(await until(measuring)).toBe(true);
+    stop.abort();
+    work();
+    expect(await again).toBeNull();
+    sim.setOptions({ res: 'auto' });
   });
 });
 

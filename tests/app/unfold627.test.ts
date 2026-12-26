@@ -137,6 +137,8 @@ describe('펼치고 나누는 상자', () => {
 
   it('631차: Sinumerik의 선반은 코드 탭의 단추가 바로 연다. 윤곽을 다른 파일에서 부르는 황삭과 여러 줄 나사를 풀고, 홈 사이클은 그대로 둔다고 말한다', async () => {
     const main = '%_N_A_MPF\nG18 G90 G54 G71 DIAMON\nT1 D1\nG97 S800 M3 F0.3\nG0 X40 Z5\nCYCLE95("KONT",20,,,,0.25,0.2,0.1,9)\nCYCLE97(2,,0,-20,30,30,2,2,1,,,90,1,,1,2)\nCYCLE93(30,-10,8,5,0,0,0,0,0,0,0,0,0,3,1,5,1)\nG0 X100 Z50\nM30\n';
+    // 파일 하나면 이 상자에서 합치는 상자로도 들어간다(633차)
+    expect(tab('G18 G90 G54 DIAMON\nT1 D1\nG97 S800 M3 F0.3\nG0 X40 Z5\nG1 Z-5\nM30\n', 'b.mpf', { dialect: 'siemens', lathe: true }).title).toBe('프로그램 펼치기 · 합치기');
     const b = tab(main, 'a.mpf', { dialect: 'siemens', lathe: true }, [{ name: 'KONT.SPF', bytes: new TextEncoder().encode('G1 X20 Z0\nZ-10\nX30 Z-15\nX38\nM17\n') }]);
     expect([b.hidden, b.title, b.getAttribute('aria-label')]).toEqual([false, '프로그램 펼치기', '프로그램 펼치기']);
     b.click();

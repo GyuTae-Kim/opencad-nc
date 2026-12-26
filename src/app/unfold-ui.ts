@@ -148,7 +148,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   };
   sync();
 
-  // Heidenhain에는 「옮기고 돌리기」 상자가 없어, 합치는 상자를 여기서 연다
+  // Heidenhain과 Sinumerik의 선반(633차)에는 「옮기고 돌리기」 상자가 없어, 합치는 상자를 여기서 연다
   const join = h('button', { class: 'tbtn outline', type: 'button' }, '여러 프로그램을 한 파일로 합치기…');
   join.addEventListener('click', () => {
     leave();
@@ -161,7 +161,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const close = openModal({
     parent: document.getElementById('app')!,
     title: lathe ? '프로그램 펼치기' : '프로그램 펼치기와 나누기',
-    body: [about, form, h('div', { class: 'share-actions' }, go, ...(nc.kind === 'heidenhain' && !d.job ? [join] : [])), out],
+    body: [about, form, h('div', { class: 'share-actions' }, go, ...((nc.kind === 'heidenhain' || (lathe && words)) && !d.job ? [join] : [])), out],
     buttons: [save, no],
     describe: about,
     first: macrosBox,

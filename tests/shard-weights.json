@@ -552,6 +552,7 @@
   "tests/turnflat629.test.ts": 600,
   "tests/turnjoin630.test.ts": 750,
   "tests/turnspot615.test.ts": 500,
+  "tests/turnwords633.test.ts": 850,
   "tests/undercut360.test.ts": 57,
   "tests/unfold627.test.ts": 1000,
   "tests/units416.test.ts": 50,

@@ -27,10 +27,12 @@ interface PairsJob {
   rows: readonly SetRow[];
   /** 어느 쪽의 작업 시트를 싣는가(만드는 동안 고르기를 바꿔도 그대로) */
   sheet: Batch['sheet'];
+  /** 633차: 시트마다 깎는 양과 닿은 줄도 */
+  cut: boolean;
   open: OpenSide;
   alive(): boolean;
-  /** n번째 짝을 읽기 시작한다 */
-  say(n: number): void;
+  /** n번째 짝을 읽기 시작한다. percent = 그 짝의 깎는 양을 잰 만큼 */
+  say(n: number, percent?: number): void;
 }
 
 /** 그림의 크기(CSS 화소) — 시트의 그림 칸과 비슷한 비율 */
@@ -208,6 +210,14 @@ function movedGroups(lines: readonly MovedLine<SetRow>[]): HTMLElement[] {
   });
 }
 
+/** 633차: 그 프로그램을 끝까지 한 번 깎아 잰 것(sim.ts loadApart). 화면의 깎기는 그대로다. 그만두었으면 null */
+async function cutOf({ p, alive, say }: PairsJob, n: number, d: NcDoc): Promise<HTMLElement[] | null> {
+  const sim = d.nc && (await p.host.simLoader?.());
+  if (!sim?.loadApart) return [];
+  const stop = new AbortController();
+  return sim.loadApart(d, (percent) => (alive() ? say(n, percent) : stop.abort()), stop.signal);
+}
+
 export async function printPairs(job: PairsJob): Promise<void> {
   const { p, set, rows, alive } = job;
   const moved = movedBy(set);
@@ -237,8 +247,10 @@ export async function printPairs(job: PairsJob): Promise<void> {
         add(h('section', { class: 'set-diff' }, h('h1', {}, mixSpan(title)), ...inUnits(p, view.doc, () => view.printed(PLACES, rest)), ...movedGroups(lines)));
       }
       for (const [s, d] of got.sheets) {
+        const cut = job.cut ? await cutOf(job, i + 1, d) : [];
+        if (!cut || !alive()) return;
         const src = await cam!.shot(d);
-        add(h('section', { class: 'set-job' }, h('p', { class: 'set-of' }, mixSpan(title), ' · ', h('span', {}, SHEET_OF[s])), inUnits(p, d, () => buildSheet(d, src))));
+        add(h('section', { class: 'set-job' }, h('p', { class: 'set-of' }, mixSpan(title), ' · ', h('span', {}, SHEET_OF[s])), inUnits(p, d, () => buildSheet(d, src, cut))));
       }
     }
     if (!alive()) return;

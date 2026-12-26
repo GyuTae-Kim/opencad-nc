@@ -53,6 +53,8 @@ export interface TurnPart {
   comp: { at: Int32Array; seg: Float64Array } | null;
   /** X에 적은 값 1이 반지름으로 몇인가(지름으로 적으면 0.5) */
   wide: number;
+  /** 633차: 깎는 날이 가는 점(turn-setup.ts turnPoints — CYCLE93은 두 귀를 한 날의 자리로 옮긴 것). 없으면 문서의 것 */
+  cut?: Float64Array;
   /** 홀로 깎은 것(aloneOf): 다 깎은 앞면의 Z와 봉을 끊은 자리 */
   alone: Alone | null;
 }
@@ -73,7 +75,7 @@ interface TurnMap {
   off: Map<number, number>;
   wcs: Map<string, string>;
 }
-export interface TurnJoined {
+export interface TurnJoined<R extends Shaped = Read> {
   bytes: Uint8Array<ArrayBuffer>;
   rows: PlaceRow[];
   /** 새 줄 → 이은 처음 줄(starts[k] + 줄, 더한 줄은 -1) */
@@ -86,7 +88,7 @@ export interface TurnJoined {
   /** 프로그램마다 원점을 옮긴 거리(그 물림의 처음 프로그램에서)와, 작업 좌표계를 나눴으면 기계에 넣을 것 */
   shift: number[];
   offsets: { part: number; name: string; from: string; /** 다시 물린 부품이라 기계에서 새로 잡을 것이면 null */ z: number | null }[];
-  order: { part: number; tool: number; swap: boolean }[];
+  order: { part: number; tool: number; swap: boolean; /** 633차: 이름으로 부르는 공구의 글(Sinumerik) */ name?: string }[];
   swaps: [number, number];
   segs: Seg[];
   /** 토막의 차례(segs의 번호) */
@@ -96,20 +98,24 @@ export interface TurnJoined {
   /** 부프로그램의 글을 함께 쓰는 앞 프로그램(없으면 -1) */
   share: readonly number[];
   style: Style;
-  reads: readonly Read[];
+  /** 633차: Sinumerik — 프로그램마다 공구(해석기의 번호) → 새 파일에서 부르는 글("ROUGH" · 5) */
+  called?: ReadonlyMap<number, string>[];
+  /** 633차: Sinumerik — 프로그램마다 원점을 옮긴 거리 가운데 TRANS로 적은 몫 */
+  slid?: readonly number[];
+  reads: readonly R[];
   /** 적은 차례대로 깎은 것 */
   runs: readonly GroupRun[];
 }
-type TurnJoinResult = { ok: true; made: TurnJoined } | { ok: false; whys: (Why & { part: number })[] };
+export type TurnJoinResult<R extends Shaped = Read> = { ok: true; made: TurnJoined<R> } | { ok: false; whys: (Why & { part: number })[] };
 
 // ───────────────────────── 까닭 ─────────────────────────
 
-const DIALECT = '이 컨트롤러의 선반 프로그램은 합치지 않습니다. Fanuc · Haas의 선반만 됩니다.';
-const NOT_LATHE = '밀링 프로그램입니다. 선반 프로그램끼리만 합칩니다.';
+const DIALECT = '이 컨트롤러의 선반 프로그램은 합치지 않습니다. Fanuc · Haas · Sinumerik의 선반만 됩니다.';
+export const NOT_LATHE = '밀링 프로그램입니다. 선반 프로그램끼리만 합칩니다.';
 const OTHER_SYSTEM = 'G 코드 체계(A · B · C)가 처음 프로그램과 다릅니다. 같은 G92가 나사이기도 하고 최고 회전수이기도 해 합치지 않습니다.';
 const T_FORM = '공구를 T0101처럼 자리 두 자리와 보정 두 자리로 적지 않았습니다. 어느 자리와 보정인지 정할 수 없습니다.';
-const COMP = '노즈 보정(G41 · G42)을 켠 채로 공구를 바꾸거나 끝납니다. G40을 넣은 뒤에 합치십시오.';
-const LEFT = (c: string): string => `${c}을(를) 켠 채로 공구를 바꾸거나 끝납니다. 끄는 줄을 넣은 뒤에 합치십시오.`;
+export const COMP = '노즈 보정(G41 · G42)을 켠 채로 공구를 바꾸거나 끝납니다. G40을 넣은 뒤에 합치십시오.';
+export const LEFT = (c: string): string => `${c}을(를) 켠 채로 공구를 바꾸거나 끝납니다. 끄는 줄을 넣은 뒤에 합치십시오.`;
 const G10 = '이 G10은 고쳐 적을 수 없습니다. 작업 좌표계의 원점을 X와 Z로 적는 G10 L2만 됩니다.';
 const G52 = 'G52로 좌표계를 옮깁니다. 부품마다 옮긴 원점과 겹쳐 어디를 깎는지 정할 수 없습니다.';
 const RESET = '프로그램 가운데에서 원점을 다른 자리로 다시 잡습니다. 부품마다 옮긴 원점과 겹칩니다.';
@@ -118,40 +124,40 @@ const STYLES = '처음 프로그램과 원점을 잡는 방법이 다릅니다(G
 const START = '원점을 잡는 G50의 X · Z 값이 처음 프로그램과 다릅니다. 두 프로그램이 서로 다른 자리에서 시작하므로 이을 수 없습니다.';
 const NO_SPOT = '앞에 깎는 공구가 기준점(G28)에서 끝나, G50으로 잡은 원점에서 얼마나 떨어져 있는지 알 수 없습니다.';
 const NOT_HOME = '이 공구는 기준점(G28)에서 원점을 잡는데, 앞에 깎는 공구가 기준점에서 끝나지 않습니다.';
-const INSIDE = '공구를 소재 밖으로 물리지 않고 끝납니다. 거기서 공구대를 돌리면 소재에 부딪칩니다. 끝나기 앞에 물리는 줄을 넣은 뒤에 합치십시오.';
-const BORROW = (g: string): string => `첫 이동에 G 코드가 없어 앞의 ${g}을(를) 이어받습니다. 이 줄에 G0이나 G1을 적은 뒤에 합치십시오.`;
-const NO_FEED = '이송(F)을 적지 않고 깎습니다. 앞 프로그램의 이송으로 깎게 됩니다.';
-const NO_SPEED = '회전수(S)를 적지 않고 주축을 돌립니다. 앞 프로그램의 회전수로 돕니다.';
-const FOREIGN = (m: string): string => `기계마다 뜻이 다른 M 코드(${m})가 있어 공구마다 모을 수 없습니다. 척이나 심압대가 어떤 상태인지 앱은 모릅니다. 「부품마다 끝까지」를 고르십시오.`;
+export const INSIDE = '공구를 소재 밖으로 물리지 않고 끝납니다. 거기서 공구대를 돌리면 소재에 부딪칩니다. 끝나기 앞에 물리는 줄을 넣은 뒤에 합치십시오.';
+export const BORROW = (g: string): string => `첫 이동에 G 코드가 없어 앞의 ${g}을(를) 이어받습니다. 이 줄에 G0이나 G1을 적은 뒤에 합치십시오.`;
+export const NO_FEED = '이송(F)을 적지 않고 깎습니다. 앞 프로그램의 이송으로 깎게 됩니다.';
+export const NO_SPEED = '회전수(S)를 적지 않고 주축을 돌립니다. 앞 프로그램의 회전수로 돕니다.';
+export const FOREIGN = (m: string): string => `기계마다 뜻이 다른 M 코드(${m})가 있어 공구마다 모을 수 없습니다. 척이나 심압대가 어떤 상태인지 앱은 모릅니다. 「부품마다 끝까지」를 고르십시오.`;
 const TWO_OFF = (n: string): string => `공구 둘이 보정 ${n}번을 함께 써서, 그 가운데 하나만 다른 프로그램의 공구와 같다고 할 수 없습니다.`;
-const NO_WIDTH = (t: string): string => `${t}의 폭이나 지름을 몰라, 차례를 바꾼 뒤의 모양이 같은지 볼 수 없습니다. 「날의 폭과 지름」에 값을 넣거나 「부품마다 끝까지」를 고르십시오.`;
-const NO_STOCK = '이송으로 깎는 이동이 없어 소재의 크기를 어림할 수 없습니다.';
+export const NO_WIDTH = (t: string): string => `${t}의 폭이나 지름을 몰라, 차례를 바꾼 뒤의 모양이 같은지 볼 수 없습니다. 「날의 폭과 지름」에 값을 넣거나 「부품마다 끝까지」를 고르십시오.`;
+export const NO_STOCK = '이송으로 깎는 이동이 없어 소재의 크기를 어림할 수 없습니다.';
 const EXTERNAL = '다른 기억 장치의 부프로그램(M198)을 부릅니다. 그 안에서 공구나 좌표계를 바꾸는지 알 수 없습니다.';
 const PITCH = '다음 부품을 옮기는 거리를 0보다 크게 넣으십시오.';
-const SHORT = (more: string): string => `앞 부품을 자르는 날이 이 부품의 앞면보다 ${more} 더 안쪽까지 깎습니다. 옮기는 거리를 그만큼 늘리십시오.`;
-const MANY = '작업 좌표계를 여럿 쓰는 프로그램입니다. 「작업 좌표계」에서 처음 것과 다른 것을 고르십시오.';
+export const SHORT = (more: string): string => `앞 부품을 자르는 날이 이 부품의 앞면보다 ${more} 더 안쪽까지 깎습니다. 옮기는 거리를 그만큼 늘리십시오.`;
+export const MANY = '작업 좌표계를 여럿 쓰는 프로그램입니다. 「작업 좌표계」에서 처음 것과 다른 것을 고르십시오.';
 const HUNG = '기준점(G28)에서 증분으로 잰 자리에서 깎습니다. 부품을 옮겨도 이 자리는 따라가지 않습니다. 이 줄 앞에 Z의 절대 좌표를 적은 뒤에 합치십시오.';
-const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 움직임이 처음 프로그램과 다릅니다.';
-const CYCLE_LEFT = '이 사이클은 물러나는 거리나 절입을 스스로 적지 않아, 앞 프로그램이 적은 값으로 깎습니다. 홀로 돌릴 때와 길이 다릅니다. 이 사이클 앞에 그 값을 적은 뒤에 합치십시오.';
-const WARNED = '지은 파일을 읽으니 처음 파일에 없던 경고가 나옵니다.';
+export const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 움직임이 처음 프로그램과 다릅니다.';
+export const CYCLE_LEFT = '이 사이클은 물러나는 거리나 절입을 스스로 적지 않아, 앞 프로그램이 적은 값으로 깎습니다. 홀로 돌릴 때와 길이 다릅니다. 이 사이클 앞에 그 값을 적은 뒤에 합치십시오.';
+export const WARNED = '지은 파일을 읽으니 처음 파일에 없던 경고가 나옵니다.';
 const SHAPE = '새 차례로 깎으면 이 공구가 걷어 내는 살이 처음과 다릅니다. 「부품마다 끝까지」를 고르십시오.';
 const RAPID = '공구를 바꾼 자리에서 다가가는 급속이 소재를 지납니다. 앞 공구를 더 멀리 물리거나, 다가가는 줄을 X와 Z로 나누십시오.';
 
 const N_OFFSET = (l: string): string => `두 프로그램이 같은 공구의 같은 보정 번호를 함께 씁니다(${l}). 그 번호의 보정 값이 두 프로그램에서 같았는지 확인하십시오.`;
-const N_TURRET = (l: string): string => `공구를 새 자리에 꽂고 보정을 넣으십시오: ${l}`;
-const N_CAP = (c: string): string => `앞 프로그램의 최고 회전수 ${c}이(가) 이 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.`;
+export const N_TURRET = (l: string): string => `공구를 새 자리에 꽂고 보정을 넣으십시오: ${l}`;
+export const N_CAP = (c: string): string => `앞 프로그램의 최고 회전수 ${c}이(가) 이 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.`;
 const N_CAP_AGAIN = (c: string): string => `뒤 프로그램의 최고 회전수 ${c}이(가) 파일을 다시 돌릴 때 처음 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.`;
 const N_NO_CAP = '최고 회전수(G50 S)를 적지 않고 주속 일정(G96)으로 가운데까지 깎습니다. 기계의 가장 높은 회전수까지 올라갑니다.';
-const N_LEFT = (m: string): string => `앞 프로그램이 쓴 ${m}을(를) 이 프로그램은 적지 않습니다. 기계마다 뜻이 다른 코드입니다. 척이나 심압대가 앞 프로그램이 끝난 상태 그대로여도 되는지 확인하십시오.`;
+export const N_LEFT = (m: string): string => `앞 프로그램이 쓴 ${m}을(를) 이 프로그램은 적지 않습니다. 기계마다 뜻이 다른 코드입니다. 척이나 심압대가 앞 프로그램이 끝난 상태 그대로여도 되는지 확인하십시오.`;
 const N_PER = (g: string): string => `이송 방식을 적지 않은 프로그램입니다. 앱이 읽은 대로 ${g}을(를) 적었습니다.`;
-const N_SPOT = (l: string): string => `프로그램이 끝난 자리에서 바로 공구대를 돌립니다: ${l}. 긴 공구가 소재나 척에 닿지 않는지 확인하십시오.`;
-const N_STOP = '여기서 멈춥니다(M0). 부품을 다시 물린 뒤 이어서 돌리십시오.';
-const N_STOPPED = 'M0에서 멈춥니다. 이때 봉을 당기거나 다시 물리면 옮겨 둔 원점과 어긋납니다.';
-const N_UNKNOWN = (l: string): string => `폭이나 지름을 모르는 공구(${l})가 있어, 깎은 모양이 같은지는 보지 않았습니다. 차례는 바꾸지 않았습니다.`;
+export const N_SPOT = (l: string): string => `프로그램이 끝난 자리에서 바로 공구대를 돌립니다: ${l}. 긴 공구가 소재나 척에 닿지 않는지 확인하십시오.`;
+export const N_STOP = '여기서 멈춥니다(M0). 부품을 다시 물린 뒤 이어서 돌리십시오.';
+export const N_STOPPED = 'M0에서 멈춥니다. 이때 봉을 당기거나 다시 물리면 옮겨 둔 원점과 어긋납니다.';
+export const N_UNKNOWN = (l: string): string => `폭이나 지름을 모르는 공구(${l})가 있어, 깎은 모양이 같은지는 보지 않았습니다. 차례는 바꾸지 않았습니다.`;
 const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
 const N_BACK = '끝에서 원점을 처음 자리로 되돌리고 시작한 자리로 갑니다. 다음 봉도 같은 자리에서 시작합니다. 도중에 멈췄으면 공구대를 시작한 자리로 옮긴 뒤에 처음부터 돌리십시오.';
-const N_NOT_CUT = '봉을 끊는 이동을 찾지 못했습니다. 다음 부품과의 거리가 맞는지 확인하십시오.';
-const N_ORDER = '자리가 겹치거나 봉을 끊는 공구는 적은 차례대로 두었습니다.';
+export const N_NOT_CUT = '봉을 끊는 이동을 찾지 못했습니다. 다음 부품과의 거리가 맞는지 확인하십시오.';
+export const N_ORDER = '자리가 겹치거나 봉을 끊는 공구는 적은 차례대로 두었습니다.';
 
 // ───────────────────────── 읽기 ─────────────────────────
 
@@ -175,13 +181,13 @@ interface Modal {
 }
 const start = (): Modal => ({ motion: -1, plane: '', abs: '', per: '', comp: false, css: '', speed: '', cap: '', spin: '', cool: '', feed: '', wcs: '', frame: '' });
 /** 토막이 끝난 자리(X는 반지름, Z — 프로그램의 좌표). home = 기준점으로 보냄 */
-interface Spot {
+export interface Spot {
   x: number;
   z: number;
   home: [boolean, boolean];
 }
-const spotKey = (p: Spot): string => `${p.x.toFixed(3)} ${p.z.toFixed(3)}`;
-interface Seg {
+export const spotKey = (p: Spot): string => `${p.x.toFixed(3)} ${p.z.toFixed(3)}`;
+export interface Seg {
   k: number;
   /** 주 프로그램의 줄 [from, to)와 공구를 부르는 줄 */
   from: number;
@@ -205,7 +211,9 @@ interface Seg {
   own: boolean;
   origin: [number, number] | null;
 }
-interface Read {
+/** 모양의 셈에 드는 것: 문서와, 이동마다 빼야 하는 화면의 원점 */
+export type Shaped = Pick<Read, 'doc' | 'off'>;
+export interface Read {
   k: number;
   doc: TurnDoc;
   sys: NcLatheSystem;
@@ -626,7 +634,7 @@ function mapsOf(reads: readonly Read[], parts: readonly TurnPart[], same: TurnAs
 }
 
 /** 봉에서 옮긴 만큼(그 물림의 처음 프로그램에서)과, 몇 번째 물림인가 */
-function placed(parts: readonly TurnPart[]): { shift: number[]; group: number[] } {
+export function placed(parts: readonly TurnPart[]): { shift: number[]; group: number[] } {
   const [shift, group]: [number[], number[]] = [[], []];
   const one = parts[0]!.doc.units === 'inch' ? 1e4 : 1e3;
   parts.forEach((p, k) => {
@@ -670,17 +678,18 @@ function wcsOf(reads: readonly Read[], parts: readonly TurnPart[], maps: TurnMap
 // ───────────────────────── 봉의 모양 ─────────────────────────
 
 /** 앞 토막이 끝난 자리에서 처음 깎는 데까지 다가가는 급속의 점 [x, z, x, z, …](봉의 자리). est = 떠나는 자리를 모름 */
-interface Lead {
+export interface Lead {
   est: boolean;
   at: number[];
 }
 /** 토막 seg의 이동을 봉의 자리로. lead = 처음 깎는 이동까지 다가가는 길(null = 그 프로그램의 것) */
-function pieceOf(part: TurnPart, off: Float64Array, seg: Pick<Seg, 'move' | 'last'>, shift: number, id: (tool: number) => number, lead: Lead | null): TurnPiece & { from: number } {
+export function pieceOf(part: TurnPart, off: Float64Array, seg: Pick<Seg, 'move' | 'last'>, shift: number, id: (tool: number) => number, lead: Lead | null): TurnPiece & { from: number } {
   const { moves: m, arcs, threads = [] } = part.doc;
   let head = seg.move;
   while (head < seg.last && m.kind[head] === MOVE_RAPID) head++;
-  const x = (i: number, end: boolean): number => m.points[(i + (end ? 1 : 0)) * 3]! - off[i * 2]!;
-  const z = (i: number, end: boolean): number => m.points[(i + (end ? 1 : 0)) * 3 + 2]! - off[i * 2 + 1]! + shift;
+  const pts = part.cut ?? m.points;
+  const x = (i: number, end: boolean): number => pts[(i + (end ? 1 : 0)) * 3]! - off[i * 2]!;
+  const z = (i: number, end: boolean): number => pts[(i + (end ? 1 : 0)) * 3 + 2]! - off[i * 2 + 1]! + shift;
   const from = lead ? head : seg.move;
   const extra = lead ? lead.at.length / 2 - 1 : 0;
   const count = Math.max(0, seg.last - from) + Math.max(0, extra);
@@ -728,15 +737,17 @@ function barOf(parts: readonly TurnPart[], shift: readonly number[], of: readonl
   if (!l.length) return null;
   return l.reduce((a: TurnStock, b) => ({ outer: Math.max(a.outer, b.outer), inner: Math.min(a.inner, b.inner), back: Math.min(a.back, b.back + shift[b.k]!), front: Math.max(a.front, b.front + shift[b.k]!) }), { outer: 0, inner: Infinity, back: Infinity, front: -Infinity });
 }
-const idOf = (k: number) => (t: number): number => (k + 1) * 1000 + t;
+/** 프로그램마다의 공구 번호를 겹치지 않게(이름으로 부르는 공구는 100,000부터다) */
+export const TOOL_SPAN = 1_000_000;
+export const idOf = (k: number) => (t: number): number => (k + 1) * TOOL_SPAN + t;
 
 /** 한 물림을 적은 차례대로 깎은 것: 토막마다의 사실과 봉. 견줄 처음 차례다. 나사만 깎는 물림이면 소재를 몰라 비어 있다 */
-interface GroupRun {
+export interface GroupRun {
   of: number[];
   segs: number[];
   cut: { stock: TurnStock; run: TurnRun } | null;
 }
-function* referenceRun(parts: readonly TurnPart[], reads: readonly Read[], segs: readonly Seg[], shift: readonly number[], group: readonly number[], outer: number | null): Generator<void, GroupRun[]> {
+export function* referenceRun(parts: readonly TurnPart[], reads: readonly Shaped[], segs: readonly Seg[], shift: readonly number[], group: readonly number[], outer: number | null): Generator<void, GroupRun[]> {
   const out: GroupRun[] = [];
   for (let g = 0; g <= group[group.length - 1]!; g++) {
     const of = parts.map((_, k) => k).filter((k) => group[k] === g);
@@ -854,7 +865,7 @@ export function* orderTurn(tools: readonly number[], need: readonly (readonly nu
   return { list, exact };
 }
 /** 토막마다 먼저 와야 하는 것: 제 프로그램의 앞 토막, 자리가 겹치는 앞 프로그램의 토막, 봉을 끊는 토막의 앞뒤 */
-function needsOf(segs: readonly Seg[], runs: readonly GroupRun[], pieces: ReadonlyMap<number, TurnPiece>): { need: number[][]; tied: boolean } {
+export function needsOf(segs: readonly Seg[], runs: readonly GroupRun[], pieces: ReadonlyMap<number, TurnPiece>): { need: number[][]; tied: boolean } {
   const need = segs.map((s, i) => (i && segs[i - 1]!.k === s.k ? [i - 1] : []));
   let tied = false;
   for (const g of runs) {
@@ -887,7 +898,7 @@ function needsOf(segs: readonly Seg[], runs: readonly GroupRun[], pieces: Readon
 
 // ───────────────────────── 이음 ─────────────────────────
 
-const on = (v: string): boolean => v === 'M3' || v === 'M4' || v === 'M7' || v === 'M8';
+export const on = (v: string): boolean => v === 'M3' || v === 'M4' || v === 'M7' || v === 'M8';
 const MOTION: Record<number, string> = { 2: 'G2', 3: 'G3', 32: 'G32', 90: 'G90', 92: 'G92', 94: 'G94' };
 /** 앞 토막(prev)이 남긴 상태에서 토막 s가 처음에 있던 상태로: 다른 것만 적는다 */
 function seam(n: Modal, s: Seg, r: Read, wcs: [from: string, to: string], notes: TurnJoined['notes']): string[] {
@@ -1106,7 +1117,7 @@ export function* makeTurnJoined(parts: readonly TurnPart[], ask: TurnAsk): Gener
     // ── 차례 ──
     const segs = reads.flatMap((r) => r.segs);
     const runs = yield* referenceRun(parts, reads, segs, shift, group, ask.outer ?? null);
-    const unknown = [...new Set(runs.flatMap((g) => g.segs.flatMap((i, n) => (g.cut?.run.pieces[n]!.unknown ?? []).map((t) => `${segs[i]!.k + 1} T${two((t % 1000))}`))))];
+    const unknown = [...new Set(runs.flatMap((g) => g.segs.flatMap((i, n) => (g.cut?.run.pieces[n]!.unknown ?? []).map((t) => `${segs[i]!.k + 1} T${two(t % TOOL_SPAN)}`))))];
     let list = segs.map((_, i) => i);
     if (!whole) {
       const pieces = new Map(segs.map((x, i) => [i, pieceOf(parts[x.k]!, reads[x.k]!.off, x, shift[x.k]!, idOf(x.k), null)]));
@@ -1342,7 +1353,7 @@ export function* makeTurnJoined(parts: readonly TurnPart[], ask: TurnAsk): Gener
 
 // ───────────────────────── 다시 읽어 견주기 ─────────────────────────
 
-type Told = (Why & { what: string; more?: string; part: number }) | { moves: number; /** 홀로 돌려도 급속이 소재를 지나 모양을 견주지 못한 줄(없으면 null) */ unsure: { part: number; line: number } | null };
+export type Told = (Why & { what: string; more?: string; part: number }) | { moves: number; /** 홀로 돌려도 급속이 소재를 지나 모양을 견주지 못한 줄(없으면 null) */ unsure: { part: number; line: number } | null };
 /** 고쳐도 되는 낱말: 다른 견주기(공구 · 원점 · 돈 차례)가 따로 본다 */
 const MASK = new Set(['T', 'O', 'N']);
 /** 고친 줄의 낱말이 번호와 원점 말고는 처음과 같은가 */
@@ -1586,7 +1597,7 @@ export function* checkTurned(parts: readonly TurnPart[], now: TurnDoc, made: Tur
 const nameOf = (i: number, haas: boolean): string => (i > 5 && i < 255 ? `${haas ? 'G154' : 'G54.1'} P${i - 5}` : `G${54 + (i === 255 ? 0 : i)}`);
 
 /** 새 차례로 깎은 봉이 적은 차례대로 깎은 봉과 같은가: 토막마다 걷어 낸 살과 급속이 닿은 줄, 끊은 자리, 마지막 모양 */
-function* sameShape(parts: readonly TurnPart[], made: TurnJoined, leads: ReadonlyMap<number, Lead>, moves: number): Generator<void, Told> {
+export function* sameShape(parts: readonly TurnPart[], made: Pick<TurnJoined<Shaped>, 'segs' | 'list' | 'reads' | 'shift' | 'runs'>, leads: ReadonlyMap<number, Lead>, moves: number): Generator<void, Told> {
   const { segs, list, reads, shift, runs } = made;
   const inch = parts[0]!.doc.units === 'inch';
   const moved = list.some((x, n) => x !== n);

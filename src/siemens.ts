@@ -1414,19 +1414,25 @@ class SiemensRunner extends Runner {
   }
 
   // ── 블록 ──
+  /** 633차: 마지막 T를 적은 뒤(그 블록까지) D를 적었는가 */
+  private sEdge = false;
   /** 631차: 주도 주축(SETMS)의 번호. 아직 모르면 null */
   private master: number | null = null;
-  /** 주도 주축이 아닌 주축마다의 회전수와 도는 쪽(M3 · M4, 섰으면 0) */
-  private spindles = new Map<number, { speed: number; dir: number }>();
+  /** 주도 주축이 아닌 주축마다의 회전수와 도는 쪽(M3 · M4, 섰으면 0), 최고 회전수(633차 — LIMS는 그때의 주도 주축의 것이다) */
+  private spindles = new Map<number, { speed: number; dir: number; lims: number }>();
   /** SETMS(n): S · M3 · 회전당 이송은 이제 n번 주축의 것이다. 전에는 「부프로그램 SETMS를 찾지 못함」이라 하고, S1=1500 M1=3을 버려 회전당 이송의 시간이 빠졌다 */
   private setMaster(n: number): void {
     const was = this.master ?? 1;
     this.master = n;
     if (n === was) return;
-    this.spindles.set(was, { speed: this.speed, dir: this.spindleDir });
-    const to = this.spindles.get(n) ?? { speed: 0, dir: 0 };
+    this.spindles.set(was, { speed: this.speed, dir: this.spindleDir, lims: this.lims });
+    const to = this.spindles.get(n) ?? { speed: 0, dir: 0, lims: 0 };
     this.speed = to.speed;
     this.spindleDir = to.dir;
+    if (this.lims !== to.lims) {
+      this.lims = to.lims;
+      this.capRpm();
+    }
   }
 
   private toolNumber(name: string): number {
@@ -1555,7 +1561,7 @@ class SiemensRunner extends Runner {
             if (spin === (this.master ??= spin)) {
               this.lims = v;
               this.capRpm();
-            }
+            } else this.spindles.set(spin, { ...(this.spindles.get(spin) ?? { speed: 0, dir: 0 }), lims: v });
             continue;
           }
           if (set && id === 'FGREF' && ax >= 0) {
@@ -1586,7 +1592,7 @@ class SiemensRunner extends Runner {
       // SETMS도 번호 없는 S · M도 아직 없으면 처음 부른 주축이 주도 주축이다(기계 데이터가 정하는 번호를 모른다)
       this.master ??= n;
       const mine = n === this.master;
-      const kept = this.spindles.get(n) ?? { speed: 0, dir: 0 };
+      const kept = this.spindles.get(n) ?? { speed: 0, dir: 0, lims: 0 };
       if (w[1] === 'S') {
         if (mine) words.push({ name: 'S', value: v });
         else kept.speed = Math.abs(v);
@@ -1761,7 +1767,8 @@ class SiemensRunner extends Runner {
         this.emit(MOVE_RAPID, this.pos[0]!, this.pos[1]!, this.pos[2]!, line);
         this.finishAng();
       }
-      return;
+      // 633차: 같은 블록의 M · S · T는 듣는다. 전에는 여기서 끝내 `G75 X1=0 Z1=0 M30`의 M30을 버리고, 그 뒤에 둔 윤곽의 줄까지 이동으로 그렸다
+      noMove = true;
     }
 
     // 극(G110·G111·G112): 이 블록의 평면 좌표는 극 위치
@@ -2045,6 +2052,9 @@ class SiemensRunner extends Runner {
     }
     const t = word('T');
     if (t) b.set(LET('T'), t.str !== undefined ? this.toolNumber(t.str) : (t.value ?? 0), true);
+    const changes = this.toolChanges;
+    if (cutter !== undefined) this.sEdge = true;
+    else if (t) this.sEdge = false;
     const wRndm = word('RNDM');
     if (wRndm?.value !== undefined) this.sRndm = Math.max(0, wRndm.value);
     if (idents.includes('SUPA')) b.set(6, 53, true);
@@ -2060,6 +2070,8 @@ class SiemensRunner extends Runner {
     if (endProg) b.set(12, 30, true);
     this.tangentArc = this.sCt && moveAxes !== 0;
     if (b.words > 0 || b.comments.length) this.exec(b, line);
+    // 633차: 공구를 바꾸고 D를 적지 않으면 첫 날(D1)이다(기계 데이터 MD20270의 공장 값). 전에는 앞 공구를 물리며 적은 D0이 남아, 다음 공구의 홈 사이클을 「D0이라 알람」으로 보고 그리지 않았다
+    if (this.toolChanges !== changes && !this.sEdge) [this.dNum, this.dReg] = [-1, undefined];
     if (moveAxes) this.logEnd();
     // 608차: 회전축은 이 블록의 이동과 함께 다 돈다(뒤의 MCALL 사이클 앞에)
     this.spun();
@@ -2090,7 +2102,7 @@ class SiemensRunner extends Runner {
 
     // ── 움직인 뒤: 사이클·패턴·부프로그램 ──
     // 571차: 회전축만 돌아도 이동 블록이다(MCALL 뒤 `A90`마다 구멍). 584차: 회전축을 감지 않아도
-    const moved = moveAxes !== 0 || ['A', 'B', 'C'].some((n) => word(n)?.value !== undefined);
+    const moved = moveAxes !== 0 || (!refApproach && ['A', 'B', 'C'].some((n) => word(n)?.value !== undefined));
     // 528차: 부프로그램 되풀이 P(1~9999 — 검색 요지)는 인수를 넘기는 꼴(PROC_A(5) P3)에도 — 전에는 인수 없는 이름·L 꼴만 P를 읽고 괄호 꼴은 한 번만 했다
     const reps = Math.max(1, Math.round(pRep ?? 1));
     for (const c of calls) {
@@ -4647,10 +4659,12 @@ class SiemensRunner extends Runner {
     const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
     // 631차: 시작 쪽 벽과 다른 쪽 벽을 날의 두 귀로 깎는다 — 어느 이동이 어느 귀의 것인지와 바닥의 두 끝(폭을 재는 축에서)
     const wide = face ? a1 : a0;
-    const ends = [G(dg * tan1, dg), G(wg - dg * tan2, dg)].map((p) => p[face ? 1 : 0] + this.off[wide]!);
+    // 633차: 옮기기만 하는 틀(TRANS) 안에서도. 전에는 틀이 있으면 적지 않아 한 귀가 두 벽을 다 깎는 것으로 보고 홈이 날의 폭만큼 넓어졌다
+    const slid = this.xf ? [1, 0, 0, 0, 1, 0, 0, 0, 1].every((v, i) => Math.abs(this.xf![i]! - v) < 1e-12) : true;
+    const ends = [G(dg * tan1, dg), G(wg - dg * tan2, dg)].map((p) => p[face ? 1 : 0] + this.off[wide]! + (this.xf?.[9 + wide] ?? 0));
     let start = this.mb.count;
     const edge = (first: boolean): void => {
-      if (this.lathe && !this.xf && this.mb.count > start) this.grooves.push(start, this.mb.count, wide, Math.min(ends[0]!, ends[1]!), Math.max(ends[0]!, ends[1]!), ends[0]! > ends[1]! === first ? 1 : 0);
+      if (this.lathe && slid && this.mb.count > start) this.grooves.push(start, this.mb.count, wide, Math.min(ends[0]!, ends[1]!), Math.max(ends[0]!, ends[1]!), ends[0]! > ends[1]! === first ? 1 : 0);
       start = this.mb.count;
     };
     const zsdG0 = Math.round(this.zsd.get(4) ?? 0) === 1;

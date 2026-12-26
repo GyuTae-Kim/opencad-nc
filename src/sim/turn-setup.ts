@@ -181,6 +181,8 @@ function leaving({ moves: m, units }: TurnProgram): Uint8Array {
     }
   }
   for (const e of ends.values()) if (e.tools.size > 1 && e.high - e.low > mm) for (const i of e.at) out[i] = 1;
+  // 633차: CYCLE95가 층의 끝에서 바깥 · 앞으로 같은 만큼 비키는 이송(_VRT). 급속으로 돌아가기 바로 앞이다. 봉의 겉으로 보면 절단 공구가 다가간 자리보다 굵어져, 급속이 소재를 지난다고 했다
+  for (let i = 0; i + 1 < m.count; i++) if (outward[i] && m.flags[i]! & FLAG_CYCLE && m.kind[i + 1] === MOVE_RAPID && m.line[i + 1] === m.line[i] && wider[i]! > 1e-6 && Math.abs(wider[i]! - fore[i]!) < 1e-6 * Math.max(1, wider[i]!)) out[i] = 1;
   for (let last = 0; last < m.count; last++) {
     if ((last + 1 < m.count && m.tool[last + 1] === m.tool[last]) || m.flags[last]! & FLAG_MACHINE_EST) continue;
     for (let i = last, first = last + 1; i >= 0 && m.tool[i] === m.tool[last]; i--) {
@@ -282,8 +284,8 @@ export function turnPoints(p: TurnProgram, rows: readonly TurnToolRow[]): Float6
   return out;
 }
 
-/** 소재의 처음 값. 프로그램에는 봉의 크기가 없어 깎는 길과 그 위를 지나는 급속에서 어림한다 */
-export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnStock | null {
+/** 소재의 처음 값. zero = 프로그램이 원점을 옮겨 둔 Z(633차 — 합치기가 넣는다). 프로그램에는 봉의 크기가 없어 깎는 길과 그 위를 지나는 급속에서 어림한다 */
+export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[], zero = 0): TurnStock | null {
   const { moves: m } = p;
   const pts = m.points;
   const mm = p.units === 'inch' ? 1 / 25.4 : 1;
@@ -330,7 +332,7 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
   // 앞면을 깎는 것 가운데 가장 앞의 것. 다른 길이 그보다 한참 앞에서 시작하면(턱을 깎는 것 · 뒤에서 앞으로 깎는 것) 앞면이 아니다
   const face = facing >= step - 1e-6 && facing >= low && high - facing <= 10 * mm ? facing : -Infinity;
   // 모서리를 딴 자리나 윤곽의 처음이 Z0보다 앞이면(척 쪽이 Z0인 프로그램) 거기, 아니면 가장 흔한 약속대로 Z0
-  let front = face > -Infinity ? face : step > mm ? step : high > 10 * mm ? high : 0;
+  let front = face > -Infinity ? face : step > zero + mm ? step : high > zero + 10 * mm ? high : zero;
   if (front < low) front = low + mm;
   let [outer, inner, room] = [wide, 0, mm];
   let faced = false;

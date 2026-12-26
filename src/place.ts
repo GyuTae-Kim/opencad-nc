@@ -1408,7 +1408,7 @@ function originsOf(d: PlaceDoc): (move: number) => [number, number] {
   };
 }
 /** 원호의 가운데 점 */
-function middle(d: PlaceDoc, i: number): [number, number, number] {
+export function middle(d: Pick<PlaceDoc, 'moves' | 'arcs'>, i: number): [number, number, number] {
   const p = d.moves.points;
   const g = d.moves.arc[i]!;
   const [u, v, w] = [[0, 1, 2], [2, 0, 1], [1, 2, 0]][d.arcs.plane[g]!] as [number, number, number];

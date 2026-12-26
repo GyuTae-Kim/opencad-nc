@@ -74,6 +74,23 @@ describe('토막마다 무는 양', () => {
     expect(far).toEqual([]);
   });
 
+  it('볼은 앞쪽 끝이 소재를 벗어나도 바닥 쪽이 다 나갈 때까지 깎는 것으로 센다(633차)', () => {
+    // 반지름 5, 깊이 4: 중심이 X75를 지나 앞쪽 끝이 소재(X80)를 벗어나도, 높이가 낮은 면일수록 덜 앞서 있어 아직 살 안이다
+    const nc = read(`${H}G0 X-10. Y20. Z5.\nZ-4.\nG1 X95. F300.\n${E}`, 'fanuc');
+    const b = run(measureBites(input(nc, flat(10, 'ball'))));
+    /** 중심이 80 − d일 때: 띠 s마다 살이 남은 높이(5 − √(25 − s² − d²)) − 바닥(5 − √(25 − s²)) */
+    const left = (d: number): number => Array.from({ length: 2000 }, (_, k) => -5 + (k + 0.5) / 200).reduce((n, s) => n + Math.max(0, Math.sqrt(Math.max(0, 25 - s * s)) - Math.max(1, Math.sqrt(Math.max(0, 25 - s * s - d * d)))) / 200, 0);
+    // 토막 안에서 가장 큰 것은 들어서는 자리의 것이다
+    const p = nc.moves.points;
+    const rows = Array.from({ length: b.count }, (_, k) => k).flatMap((k) => {
+      const x = p[b.move[k]! * 3]! + (p[b.move[k]! * 3 + 3]! - p[b.move[k]! * 3]!) * b.from[k]!;
+      return x >= 60 && x <= 90 ? [[x, b.area[k]!, b.over[k]!, left(Math.min(5, Math.max(0, 80 - x)))] as const] : [];
+    });
+    const far = rows.filter(([, area, over, want]) => Math.abs(area - want) > 4.5 || over < want - 0.6);
+    expect([rows.filter(([x, area]) => x > 75.5 && area > 5).length > 0, rows.length > 10]).toEqual([true, true]);
+    expect(far).toEqual([]);
+  });
+
   it('워커의 실행기가 같은 값을 준다', () => {
     const nc = read(`${H}G0 X-10. Y20. Z5.\nZ-4.\nG1 X90. F300.\n${E}`, 'fanuc');
     const steps: (() => void)[] = [];
@@ -169,6 +186,13 @@ describe('F만 고쳐 쓰기', () => {
     expect(fed(body('G1 X50. F600.\nY50.'), { skip: new Map([[1, '']]) }).said).toBe(NONE);
     expect(fed(body('G91 G1 X60. F600.\nY52.\nG90')).text).toMatch(/G91 G1 X60\. F2\d\d\.\nY52\.(?: F\d+\.)?\nG90/);
     expect(fed(body('G1 X50. F600. M8\nY50.')).text).toMatch(/\nZ-4\.\nG1 X50\. F200\. M8\n/);
+  });
+
+  it('반경 보정을 켠 줄과 끄며 떠나는 줄은 나누지 않는다: 나누면 첫 조각에서 벽을 파고든다(633차)', () => {
+    const body = (on: string, off: string): string => `G0 X-20. Y-15. Z5.\nZ-4.\n${on} X-8. Y3. F600.\nX77.\nY50.\n${off} X100. Y60.\n`;
+    const g = [body('G41 D1 G1', 'G40 G1'), body('G41 D1 G1', 'G40\nG1')].map((t) => fed(H + t + E, { over: true, limits: limit(200, 1200, 3000) }));
+    const hei = fed(`0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S3000\n2 L X-20 Y-15 R0 FMAX M3\n3 L Z-4 R0 FMAX\n4 L X-8 Y+3 RL F600\n5 L X+77\n6 L Y+50\n7 L X+100 Y+60 R0\n8 L Z+50 R0 FMAX M30\n9 END PGM A MM\n`, { over: true, limits: limit(200, 1200, 3000) }, 'heidenhain');
+    expect([...g, hei].map((x) => [x.said, /X100\. Y60\. F\d+|X\+100 Y\+60 R0 F\d+/.test(x.text), x.text.match(/\n/g)?.length])).toEqual([['같음 6', true, 14], ['같음 6', true, 15], ['같음 5', true, 10]]);
   });
 
   it('지은 글이 달라지면 잡는다: F · 나눈 점 · 되돌리는 줄 · 끝점 · 새 줄', () => {

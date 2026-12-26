@@ -23,7 +23,7 @@ import { mix, type FileText } from './filetext';
 import { FixtureDesk, spanOf, type FixtureReport, type FixtureSeat } from './fixture-ui';
 import { TurnDesk, canTurn } from './turn-ui';
 import { SAVE_TOUCH, printTouch, touchTables, type TouchHost, type TouchRow } from './touch-ui';
-import { fmtInt, fmtNum, fmtPt } from './format';
+import { fmtInt, fmtNum, fmtPt, setLengthUnits } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
 import { AIR } from './air-ui';
@@ -1504,6 +1504,21 @@ export class SimView {
     const v = this.apart(d);
     v.merged = true;
     return v.needs(d, say, signal);
+  }
+
+  /** 633차: 폴더째 견준 짝마다의 작업 시트에 싣는 깎는 양과 닿은 줄(set-sheet.ts). 그 파일을 막 열고 인쇄한 것과 같다: 소재는 그 프로그램의 것, 면은 처음 고르는 면 */
+  async loadApart(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<HTMLElement[] | null> {
+    const v = this.apart(d);
+    const got = await v.printedLoad(d, say, signal);
+    const shown = this.host.doc?.scene.units;
+    if (!got || d.scene.units === shown) return got;
+    // 인치와 mm가 섞인 폴더: 잰 것으로 그 문서의 자리(인치 넷째)에 맞춰 다시 적는다
+    setLengthUnits(d.scene.units);
+    try {
+      return await v.printedLoad(d, say, signal);
+    } finally {
+      setLengthUnits(this.host.doc?.scene.units);
+    }
   }
 
   /** 615차: 다른 글을 지금 깎기 탭의 소재 · 면 · 공구 · 고정구로 재는 곁의 것. 화면의 것은 그대로다(touched를 부른 바로 뒤에) */

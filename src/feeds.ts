@@ -22,7 +22,7 @@
  *
  * 일의 양: 이동 수 + 토막 수 + 돈 블록의 수. STEP마다 쉰다(yield).
  */
-import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_TILT, MODAL_INC, MODAL_POLAR, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES } from './model';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_OFF_WORK, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_TILT, MODAL_INC, MODAL_POLAR, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES } from './model';
 import { STEP, Stop, gsOf, readRow, stop } from './place';
 import type { Why } from './restart';
 import { BITE_AIR, BITE_CUT, type Bites } from './sim/bite';
@@ -455,14 +455,27 @@ function compAt(d: UnfoldDoc): (move: number) => boolean {
     return k < runs.length && runs[k]!.first <= move;
   };
 }
-/** 그 이동을 같은 직선 · 같은 원호 위에서 나눠 적을 수 있나 */
+/** 반경 보정을 끄며 떠나는 이동인가(633차). 공구는 옮겨 둔 자리에서 그 이동의 끝으로 비스듬히 간다. 나누면 첫 조각의 끝으로 먼저 가서 방금 깎은 벽을 파고든다. 이동의 차례로 묻는다 */
+function leavesAt(d: UnfoldDoc): (move: number) => boolean {
+  const { moves: m } = d;
+  let [k, on] = [0, false];
+  return (move) => {
+    for (; k < move; k++) {
+      if (m.flags[k]! & (FLAG_COMP_LEFT | FLAG_COMP_RIGHT)) on = true;
+      else if (on && [0, 1, 2].filter((a) => Math.abs(m.points[k * 3 + 3 + a]! - m.points[k * 3 + a]!) > 1e-9).length > (Math.abs(m.points[k * 3 + 5]! - m.points[k * 3 + 2]!) > 1e-9 ? 1 : 0)) on = false;
+    }
+    return on;
+  };
+}
+/** 그 이동을 같은 직선 · 같은 원호 위에서 나눠 적을 수 있나. 이동의 차례로 묻는다 */
 function splitModes(d: UnfoldDoc, kind: 'g' | 's' | 'h'): (move: number, step: number, t: Line) => boolean {
   const { moves: m, arcs } = d;
   const s = d.steps!;
   const absolute = kind === 'g' && /G\s*90\.1(?!\d)/i.test(new TextDecoder('latin1').decode(d.source.bytes));
+  const leaves = leavesAt(d);
   return (i, k, t) => {
     const [from, to] = [s.move[k]!, k + 1 < s.count ? s.move[k + 1]! : m.count];
-    if (!t.plain || to - from !== 1 || m.modal[i]! & (MODAL_INC | MODAL_POLAR)) return false;
+    if (leaves(i) || !t.plain || to - from !== 1 || m.modal[i]! & (MODAL_INC | MODAL_POLAR)) return false;
     const a = m.arc[i]!;
     if (m.kind[i] === MOVE_ARC) {
       if (a < 0 || absolute || Math.abs(arcs.sweep[a]!) > 2 * Math.PI + 1e-9) return false;
