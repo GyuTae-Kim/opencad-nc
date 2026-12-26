@@ -94,6 +94,11 @@
     background: #eee;
     border-bottom: 0.4mm solid #000;
     overflow-wrap: normal;
+    /* 칸이 많은 표(623차 공구 준비표)에서 「구멍」이 「구 / 멍」으로 갈라지지 않게: 화면의 표(558차)와 같다 */
+    word-break: keep-all;
+  }
+  .sheet td:lang(ko) {
+    word-break: keep-all;
   }
   .sheet th:first-child {
     white-space: nowrap;
