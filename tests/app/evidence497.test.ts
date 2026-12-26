@@ -303,7 +303,7 @@ describe('497차 H 머리글 단계 뜀 — 문서 패널 맨 앞 화면 밖 h2(
     app.togglePanel(true);
     window.opencadApp!.setPanelTab('tools');
     await until(() => !!document.querySelector('.panel-body table.tools'));
-    expect({ jumps: jumps(), rows: rows() }).toEqual({ jumps: [], rows: [H1, PANEL_H2, 'h3 「공구 준비표와 수명」'] });
+    expect({ jumps: jumps(), rows: rows() }).toEqual({ jumps: [], rows: [H1, PANEL_H2, 'h3 「공구 준비표와 수명」', 'h3 「구멍마다의 공정 점검」'] });
   });
 
   it('H3 숨은 꼴: aside.panel 첫 자식이 h2 「문서 패널」(화면 밖 자름), aside 이름 그대로', async () => {

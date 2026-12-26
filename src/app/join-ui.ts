@@ -6,9 +6,13 @@
  * - 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 하나하나 같을 때만 저장할 수 있다. 값을 고치면 지은 것을 버린다.
  */
 import './edit.css';
-import { boxOf, crossings, joinNotice, makeJoined, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
-import { makePlaced, samePlaced, type PlaceAsk } from '../place';
+import { rotAxis } from '../affine';
+import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
+import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
+import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
 import type { Why } from '../restart';
+import { fixtureHits, type FixturePiece, type FixtureRow } from '../sim/fixture';
+import { defaultStock } from '../sim/setup';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
@@ -18,8 +22,10 @@ import { bytesOf, moreList, withExport } from './doc-late';
 import { h, mixSpan, toast } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
+import { PART, heldFixtures } from './fixture-ui';
 import { uiText } from './i18n';
 import { kitSlots, toolsOf, type KitTool } from './kit-ui';
+import { numberFields, numberedText, numbering } from './number-ui';
 import { COORD_RANGE, NUM_ANY, pickFiles, readNum, type InfoPanel } from './panel-info';
 import { errorParts, type NcPayload } from './protocol';
 import { settingsOpenOptions, type NcSettings } from './settings';
@@ -27,6 +33,7 @@ import { openModal } from './url-dialog';
 
 const TITLE = '여러 프로그램을 한 파일로 합치기';
 const FIRST = 60;
+const HITS = 40;
 const ANGLE = [-360, 360, '-360~360 사이의 수를 넣으십시오.'] as const;
 /** 좌표계 고르기에서 「좌표를 옮겨 적기」 */
 const MOVE = 'move';
@@ -58,6 +65,8 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   /** 지금 짓는 것. 값을 고치거나 상자를 닫으면 버린다 */
   let job: AbortController | null = null;
   let order: 'tool' | 'part' = 'tool';
+  /** 줄 번호를 다시 매기는가 */
+  let renew = false;
   let ready: Uint8Array<ArrayBuffer> | null = null;
   const file = (name: string): HTMLElement => h('span', { translate: 'no' }, name);
   const nameOf = (k: number): string => (k ? extras[k - 1]!.name : d.name);
@@ -81,6 +90,11 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     return el;
   };
   const sort = pick('깎는 차례', order, [['tool', '공구마다 모아서'], ['part', '부품마다 끝까지']], (v) => (order = v as typeof order));
+  const fields = h('div', { class: 'pl-cells', hidden: true }, ...numberFields(stale));
+  const number = pick('줄 번호', '', [['', '그대로 두기'], ['new', '다시 매기기']], (v) => {
+    renew = !!v;
+    fields.hidden = !renew;
+  });
   function stale(): void {
     job?.abort();
     job = null;
@@ -135,7 +149,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   const numbered = (k: number, t: KitTool): string => `${fmtInt(k + 1)} · ${toolText(t)}`;
   const waiting = (): number => extras.reduce((n, x, i) => n + x.tools.filter((t) => !x.same.has(t.number) && alike(i + 1, t)).length, 0);
   function draw(): void {
-    list.replaceChildren(program(0), ...extras.map((_, i) => program(i + 1)), h('div', { class: 'share-actions' }, add), ...(extras.length ? [h('p', { class: 'ce-note' }, '작업 좌표계를 나누면 원점은 기계에서 잡고, X · Y는 겹치는지 볼 때만 씁니다(처음 프로그램의 원점에서 잰 거리). 「옮겨 적기」를 고르면 좌표를 그만큼 고쳐 적습니다.'), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '깎는 차례' }, h('span', { class: 'k' }, '깎는 차례'), h('div', { class: 'pl-cells' }, sort))] : []));
+    list.replaceChildren(program(0), ...extras.map((_, i) => program(i + 1)), h('div', { class: 'share-actions' }, add), ...(extras.length ? [h('p', { class: 'ce-note' }, '작업 좌표계를 나누면 원점은 기계에서 잡고, X · Y는 겹치는지 볼 때만 씁니다(처음 프로그램의 원점에서 잰 거리). 「옮겨 적기」를 고르면 좌표를 그만큼 고쳐 적습니다.'), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '깎는 차례' }, h('span', { class: 'k' }, '깎는 차례'), h('div', { class: 'pl-cells' }, sort)), h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '줄 번호' }, h('span', { class: 'k' }, '줄 번호'), h('div', { class: 'pl-cells' }, number, fields))] : []));
     const rows = extras.flatMap((x, i) =>
       x.tools.map((t) => {
         const k = i + 1;
@@ -251,7 +265,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     out.scrollIntoView?.({ block: 'nearest' });
   };
   go.addEventListener('click', () => {
-    const wrong = list.querySelector<HTMLInputElement>('[aria-invalid="true"]');
+    const wrong = [...list.querySelectorAll<HTMLInputElement>('[aria-invalid="true"]')].find((el) => !el.closest('[hidden]'));
     if (wrong) return wrong.focus({ preventScroll: true });
     if (waiting()) {
       refuse([{ text: NOT_ASKED, line: -1 }]);
@@ -285,7 +299,8 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
         const again = await read(x.name, made.made.bytes, signal);
         if (signal.aborted) return;
         if (!again) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1, part: k }]);
-        const said = samePlaced(doc, again, made.made);
+        const said = await sliced(checkPlaced(doc, again, made.made), alive);
+        if (!said) return;
         if ('text' in said) return refuse([{ ...said, part: k }]);
         [doc, bytes] = [again, made.made.bytes];
       }
@@ -300,17 +315,88 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const made = await sliced(makeJoined(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked }), alive);
     if (!made || signal.aborted) return;
     if (!made.ok) return refuse(made.whys);
-    const again = await read(d.name, made.made.bytes, signal);
+    let again = await read(d.name, made.made.bytes, signal);
     if (signal.aborted || app.doc !== d) return;
+    let count: Numbered | null = null;
+    if (renew && again) {
+      // 합친 파일의 번호를 매긴다: 줄의 수와 차례가 그대로라 견주는 짝도 그대로다
+      const g = await sliced(makeNumbered(again, made.made.bytes, { ...numbering }), alive);
+      if (!g || signal.aborted) return;
+      if (g.ok) {
+        count = g.made;
+        made.made.bytes = count.bytes;
+        made.made.rows = made.made.rows.map((x) => ({ ...x, text: count!.texts.get(x.at) ?? x.text }));
+        made.made.notes = [...made.made.notes.filter((x) => x.text !== N_LABEL), ...count.notes.map((x) => ({ ...x, line: -1 }))];
+        again = await read(d.name, count.bytes, signal);
+        if (signal.aborted) return;
+      } else if (g.whys[0]!.text === NO_NUMBERS) made.made.notes.push(g.whys[0]!);
+      else {
+        const { starts, source } = made.made;
+        return refuse(g.whys.map((x) => {
+          const from = x.line < 0 ? -1 : source[x.line]!;
+          const part = from < 0 ? -1 : starts.reduce((n, s, k) => (s <= from ? k : n), 0);
+          return { text: x.text, part, line: part < 0 ? -1 : from - starts[part]! };
+        }));
+      }
+    }
     if (!again) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-    const said = samePlaced(docs[0]!, again, made.made, joinNotice);
+    const said = await sliced(checkPlaced(docs[0]!, again, made.made, joinNotice), alive);
+    if (!said) return;
     if ('text' in said) return refuse([{ ...said, part: docs.indexOf(said.side?.doc as NcPayload) }, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
     const over = await sliced(crossings(again, made.made, parts.map((x) => x.box), at, (k, t) => radiusOf(toolsAt(k))(t)), alive);
     if (!over || signal.aborted) return;
-    show(made.made, again, docs, parts.map((x) => x.box), at, over, said.moves);
+    const held = await fixtures(made.made, again, docs, at, alive);
+    if (signal.aborted) return;
+    show(made.made, again, docs, parts.map((x) => x.box), at, over, said.moves, count, held);
   }
 
-  function show(made: Joined, now: NcPayload, docs: readonly NcPayload[], boxes: readonly (JoinBox | null)[], at: readonly ([number, number] | null)[], over: { move: number; part: number; over: number }[], moves: number): void {
+  /** 626차: 프로그램마다 깎기 탭에서 놓은 고정구를 그 부품과 함께 옮겨, 합친 길이 거기에 닿는지. 볼 것이 없으면 null */
+  async function fixtures(made: Joined, now: NcPayload, docs: readonly NcPayload[], at: readonly ([number, number] | null)[], alive: () => boolean): Promise<Held | null> {
+    const pieces: FixturePiece[] = [];
+    const items: Held['items'] = [];
+    let [lost, clear] = [0, 0];
+    docs.forEach((nc, k) => {
+      const x = extras[k - 1];
+      // 처음 읽은 것에서: 놓은 값은 그 프로그램의 좌표다
+      const own = x?.nc ?? nc;
+      const most = toolsAt(k).reduce((n, t) => Math.max(n, radiusOf(toolsAt(k))(t.number)), 0);
+      const got = heldFixtures(nameOf(k), own.units, defaultStock({ stock: own.stock ?? null, cutBounds: own.cutBounds ?? null, units: own.units, moves: own.moves }, most));
+      lost += got.lost;
+      if (got.items.length) clear = Math.max(clear, got.clear);
+      const frame = rotAxis(2, x?.turn ?? 0);
+      [frame[9], frame[10]] = x?.wcs === MOVE ? [x.x ?? 0, x.y ?? 0] : (at[k] ?? [0, 0]);
+      for (const f of got.items) {
+        items.push({ part: k, name: f.name });
+        for (const box of f.boxes) pieces.push({ item: items.length - 1, box, of: k + 1, frame });
+      }
+    });
+    if (!pieces.length) return lost ? { items, rows: [], lost, seen: false } : null;
+    if (at.some((x) => !x) || now.faces) return { items, rows: [], lost, seen: false };
+    const { moves: m, arcs } = now;
+    const { points, center } = seatedMoves(now, made, at as [number, number][]);
+    const tools = new Map(docs.flatMap((_, k) => toolsAt(k).map((t) => [made.maps[k]!.t.get(t.number) ?? t.number, t.row.tool] as const)).reverse());
+    const hits = fixtureHits({
+      moves: { count: m.count, kind: m.kind, points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: center, arcPlane: arcs.plane, arcSweep: arcs.sweep },
+      line: m.line,
+      faces: null,
+      views: [{ id: 0, back: null, pieces: pieces.map((_, i) => i) }],
+      pieces,
+      tools: [...tools].map(([number, tool]) => ({ number, tool })),
+      defaultTool: { kind: 'flat', diameter: now.units === 'inch' ? 0.25 : 6, corner: 0, angle: 118 },
+      tol: now.units === 'inch' ? 0.0005 : 0.01,
+      clear,
+    });
+    const got = await sliced((function* () {
+      for (;;) {
+        const r = hits.next();
+        if (r.done) return r.value;
+        yield;
+      }
+    })(), alive);
+    return { items, rows: (got?.rows ?? []).sort((a, b) => Number(b.touch) - Number(a.touch)), lost, seen: true };
+  }
+
+  function show(made: Joined, now: NcPayload, docs: readonly NcPayload[], boxes: readonly (JoinBox | null)[], at: readonly ([number, number] | null)[], over: { move: number; part: number; over: number }[], moves: number, numbered: Numbered | null, held: Held | null): void {
     const count = docs.length;
     const apart = docs.reduce((n, x) => n + totalTime(x.timeline), 0);
     const slots = kitSlots();
@@ -361,6 +447,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     out.replaceChildren(
       h('p', {}, h('b', {}, `부품 ${fmtInt(count)}개의 이동 ${fmtInt(moves)}개가 모두 처음 프로그램과 같습니다.`)),
       h('p', {}, h('span', {}, `공구 교환 ${fmtInt(made.swaps[0])}번 → ${fmtInt(made.swaps[1])}번`), ' · ', h('span', {}, `예상 시간 ${formatDuration(totalTime(now.timeline))}(따로 돌리면 모두 ${formatDuration(apart)})`)),
+      ...(numbered ? [h('p', {}, h('span', {}, numberedText(numbered)), ...(numbered.refs.length ? [' ', h('span', {}, `번호를 가리키는 줄 ${fmtInt(numbered.refs.length)}개도 함께 고쳤습니다.`)] : []))] : []),
       ...(made.swaps[1] < made.swaps[0] && !app.settings.toolChangeSec ? [h('p', { class: 'ce-note' }, '정보 탭의 해석 설정에 공구 교환 시간을 넣지 않아, 줄어든 교환은 예상 시간에 들지 않았습니다.')] : []),
       ...(cross.length
         ? [
@@ -372,6 +459,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
             }).filter(Boolean) as HTMLElement[]),
           ]
         : [h('p', {}, blind ? '놓는 자리를 넣지 않은 프로그램이 있어, 겹치는지와 급속이 그 부품을 지나는지는 보지 않았습니다.' : '낮은 급속이 다른 부품을 지나지 않습니다.')]),
+      ...heldSays(held, now),
       ...(warn.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...warn)] : []),
       ...(wcs.length ? [h('h3', { class: 'ce-head' }, '바뀐 작업 좌표계'), h('ul', { class: 'rs-why' }, ...wcs)] : []),
       h('h3', { class: 'ce-head' }, '공구와 보정 번호'),
@@ -381,7 +469,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       ...(blind ? [] : [picture(docs, boxes, at as [number, number][])]),
       h('h3', { class: 'ce-head' }, `바뀐 줄 ${fmtInt(rows.length)}개`),
       ...(moreList(d, 'join', h('ul', { class: 'ce-list' }), rows.length, FIRST, change).filter(Boolean) as HTMLElement[]),
-      h('p', { class: 'ce-note' }, '바이스와 클램프, 고정구는 앱이 보지 않았습니다. 좌표계마다의 원점과 새 번호의 길이 · 반지름 값을 기계에 넣고, 처음에는 이송을 낮춰 한 블록씩 돌리십시오. 공구 축은 부품이 바뀔 때마다 기계 끝까지 물립니다.'),
+      h('p', { class: 'ce-note' }, '좌표계마다의 원점과 새 번호의 길이 · 반지름 값을 기계에 넣고, 처음에는 이송을 낮춰 한 블록씩 돌리십시오. 공구 축은 부품이 바뀔 때마다 기계 끝까지 물립니다.'),
     );
     delete d.shown?.join;
     delete d.shown?.cross;
@@ -390,6 +478,52 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     save.focus({ preventScroll: true });
     out.scrollIntoView?.({ block: 'nearest' });
   }
+}
+
+/** 합친 길이 고정구에 닿는 데 */
+interface Held {
+  items: { part: number; name: string }[];
+  rows: FixtureRow[];
+  /** 보지 못한 고정구의 수 */
+  lost: number;
+  seen: boolean;
+}
+function heldList(held: Held, now: NcPayload): HTMLElement[] {
+  const u = now.units === 'inch' ? 'in' : 'mm';
+  return held.rows.slice(0, HITS).map((r) => {
+    const it = held.items[r.item]!;
+    return h(
+      'li',
+      {},
+      h('span', { class: 'ce-at' }, h('span', {}, `새 파일 ${fmtInt(r.line + 1)}번 줄`)),
+      ' ',
+      h('code', { translate: 'no' }, sourceLine(now.source, r.line).trim().slice(0, 120)),
+      ' ',
+      h('span', { translate: 'no' }, `T${r.tool}`),
+      ' ',
+      h('b', {}, PART[r.part]),
+      ' → ',
+      h('span', { translate: 'no' }, fmtInt(it.part + 1)),
+      ' ',
+      h('span', {}, it.name), ' · ', h('span', {}, r.touch ? `깊이 ${fmtNum(r.depth)} ${u}` : `틈 ${fmtNum(r.gap)} ${u}`),
+    );
+  });
+}
+function heldSays(held: Held | null, now: NcPayload): HTMLElement[] {
+  if (!held) return [h('p', { class: 'ce-note' }, '깎기 탭에서 고정구를 놓은 프로그램이 없어, 바이스와 클램프에 닿는지는 보지 않았습니다.')];
+  const touch = held.rows.filter((r) => r.touch).length;
+  const more = held.rows.length - HITS;
+  return [
+    ...(held.seen
+      ? [
+          ...(touch ? [h('h3', { class: 'ce-head' }, `공구가 고정구에 닿음 ${fmtInt(touch)}곳`)] : [h('p', {}, `프로그램마다 놓은 고정구 ${fmtInt(held.items.length)}개에 닿지 않습니다.`, ...(held.rows.length ? [' ', h('span', {}, '아래는 가까이 지나는 곳입니다.')] : []))]),
+          ...(held.rows.length ? [h('ul', { class: 'rs-why' }, ...heldList(held, now), ...(more > 0 ? [h('li', {}, `… ${fmtInt(more)}개 더`)] : []))] : []),
+          h('p', { class: 'ce-note' }, '깎기 탭에서 프로그램마다 놓은 바이스와 클램프를 부품과 함께 옮겨 봤습니다. 원점의 높이는 모두 같다고 봤고, 소재 상자는 파일에 적힌 것이나 절삭 범위로 봤습니다.'),
+        ]
+      : held.items.length ? [h('p', { class: 'ce-note' }, '놓는 자리를 모르거나 여러 면을 깎는 프로그램이 있어, 고정구에 닿는지는 보지 않았습니다.')] : []),
+    ...(held.seen && now.compRuns?.length ? [h('p', { class: 'ce-note' }, '반경 보정을 켠 이동은 적힌 길로 봤습니다. 공구는 거기서 보정한 만큼 떨어져 지나갑니다.')] : []),
+    ...(held.lost ? [h('p', { class: 'ce-note' }, `보지 못한 고정구가 ${fmtInt(held.lost)}개 있습니다(파일에서 고른 모양, 다른 면에 놓은 것).`)] : []),
+  ];
 }
 
 const radiusOf = (tools: readonly KitTool[]) => (t: number): number => {

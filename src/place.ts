@@ -164,7 +164,11 @@ export interface Placed {
   digits: number;
   /** 뒤집은 길을 깎는다: 하향 절삭과 상향 절삭이 바뀐다 */
   climbs: boolean;
+  /** 626차: 새 파일이 도는 차례대로의 공구 교환(글을 따라갈 수 없는 프로그램이면 null) */
+  changes: Change[] | null;
 }
+/** 626차: 실제로 도는 공구 교환 하나: 그 줄, 부르는 공구(번호로 적지 않았으면 NaN), 주 프로그램의 줄(부프로그램 안이면 부른 줄) */
+export type Change = [line: number, tool: number, main: number];
 type PlaceResult = { ok: true; made: Placed } | { ok: false; whys: Why[] };
 
 // ───────────────────────── 까닭 ─────────────────────────
@@ -212,6 +216,7 @@ const IN_SUB = '부프로그램 안에서 원점이나 기준점을 다뤄(G28 �
 const IN_FLOW = '되풀이하거나 갈라지는 줄 사이에서 좌표 회전이나 거울을 켜고 꺼야 합니다.';
 const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 이동이 처음 길을 옮긴 것과 다릅니다.';
 const DRIFT = (off: string): string => `G91로 되풀이하는 자리의 반올림이 쌓여 처음 길에서 ${off}만큼 벗어납니다. 「컨트롤러의 기능 넣기」를 고르거나 90도 단위로 돌리십시오.`;
+const SWAPPED = '지은 파일을 다시 읽으니 공구를 바꾸는 줄이나 그 공구가 처음 프로그램과 다릅니다.';
 const WARNED = '지은 파일을 읽으니 처음 파일에 없던 경고가 나옵니다.';
 const LINK = '이 공구는 안전 높이로 올라가지 않은 채 끝나, 다음 벌로 건너가다 부딪칠 수 있습니다.';
 
@@ -417,7 +422,8 @@ export class Walker {
   flows: number[] = [];
   /** 이 줄들(주 프로그램)에 들어설 때의 상태를 담아 둔다 */
   readonly want = new Map<number, At | null>();
-  private m6 = false;
+  /** M6이 있는 프로그램: T는 다음 공구를 부르기만 한다 */
+  m6 = false;
   private readonly index = new Map<string, number>();
 
   constructor(
@@ -482,7 +488,7 @@ export class Walker {
         this.modal(row, i, s);
         const ms = row.words.flatMap((w) => (w.c === 'M' && w.v !== null ? [w.v] : []));
         // 공구를 바꾸는 줄: 그 줄의 이동부터 새 공구다
-        if (this.m6 ? ms.includes(6) : row.words.some((w) => w.c === 'T' && !!w.v)) {
+        if (this.swaps(row)) {
           if (depth) this.inner = this.inner < 0 ? i : this.inner;
           else this.calls.push({ line: i, move: j, at: s });
         }
@@ -517,6 +523,10 @@ export class Walker {
       return depth === 0;
     };
     yield* go.call(this, 0, 0, 0);
+  }
+  /** 공구를 바꾸는 줄인가 */
+  swaps(row: Row): boolean {
+    return row.words.some((w) => (this.m6 ? w.c === 'M' && w.v === 6 : w.c === 'T' && !!w.v));
   }
   /** 켜고 끄는 코드 */
   private modal(row: Row, line: number, s: At): void {
@@ -1291,6 +1301,11 @@ export function* makePlaced(d: PlaceDoc, bytes: Uint8Array, ask: PlaceAsk, small
       // 처음 줄의 글자 가운데 바뀌지 않은 것은 처음 바이트 그대로 둔다(주석의 부호화)
       pieces.push({ text: x.text, from: x.from });
     }
+    // 부품마다 끝까지 깎는 여러 벌은 공구를 부르는 줄도 벌마다 되풀이한다
+    const all = yield* changesOf(d);
+    const copies = ask.order === 'part' ? ask.count[0] * ask.count[1] : 1;
+    const from = all?.find((x) => x[0] === x[2])?.[0] ?? Infinity;
+    const changes = all && [...all.filter((x) => x[2] < from), ...Array.from({ length: copies }, () => all.filter((x) => x[2] >= from)).flat()];
     const { moves: m } = d;
     let climbs = false;
     if (det(t) < 0) for (let i = 0; i < m.count && !climbs; i++) climbs = m.kind[i] !== MOVE_RAPID && Math.hypot(m.points[i * 3 + 3]! - m.points[i * 3]!, m.points[i * 3 + 4]! - m.points[i * 3 + 1]!) > 1e-6;
@@ -1298,7 +1313,7 @@ export function* makePlaced(d: PlaceDoc, bytes: Uint8Array, ask: PlaceAsk, small
       const tap = findTap(d);
       if (tap >= 0) b.notes.push({ text: N_TAP, line: tap });
     }
-    return { ok: true, made: { bytes: editedBytes(base, pieces).bytes, rows, source, chunks: b.chunks, notes: b.notes, codes: b.codes, digits, climbs } };
+    return { ok: true, made: { bytes: editedBytes(base, pieces).bytes, rows, source, chunks: b.chunks, notes: b.notes, codes: b.codes, digits, climbs, changes } };
   } catch (e) {
     if (e instanceof Stop) return { ok: false, whys: [e.why] };
     throw e;
@@ -1315,6 +1330,24 @@ export function* toolCalls(d: PlaceDoc): Generator<void, { line: number; tool: n
     if (e instanceof Stop) return [];
     throw e;
   }
+}
+/** 626차: 실제로 도는 공구 교환을 차례대로(부프로그램 안의 것은 부를 때마다). 글을 끝까지 따라갈 수 없으면 null */
+export function* changesOf(d: PlaceDoc): Generator<void, Change[] | null> {
+  const w = yield* new Walker(d, false).scan();
+  const out: Change[] = [];
+  let ready = NaN;
+  try {
+    yield* w.run((row, line, _was, main) => {
+      if (gsOf(row).some((g) => g === 65 || g === 66 || g === 66.1)) return;
+      const t = row.words.find((x) => x.c === 'T' && !x.comma);
+      if (t) ready = t.v ?? NaN;
+      if (w.swaps(row)) out.push([line, ready, main]);
+    });
+  } catch (e) {
+    if (e instanceof Stop) return null;
+    throw e;
+  }
+  return out;
 }
 /** 탭을 내는 첫 이동의 줄(모달의 위 8비트가 사이클의 번호) */
 function findTap({ moves: m }: PlaceDoc): number {
@@ -1508,6 +1541,21 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
   }
   while (j < b.count && parks(b.flags[j]!)) j++;
   return j === b.count ? { moves: j, off } : other('이동 수', a.count);
+}
+/** 626차: 이동마다의 견주기(samePlaced)에 공구 교환의 차례까지. 해석기는 파일의 첫 T를 이미 쥔 공구로 보므로, 첫 M6이 빠져도 이동은 같다 */
+export function* checkPlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'chunks' | 'source' | 'digits' | 'changes'>, allow?: (_: string) => boolean): Generator<void, Compared> {
+  const said = samePlaced(first, now, made, allow);
+  const { changes: want } = made;
+  if ('text' in said || !want) return said;
+  const got = yield* changesOf(now);
+  for (let k = 0; k < Math.max(want.length, got?.length ?? 1); k++) {
+    const [a, b] = [want[k], got?.[k]];
+    if (a && b && Object.is(a[1], b[1]) && made.source[b[0]] === a[0]) continue;
+    const line = a?.[0] ?? made.source[b?.[0] ?? 0] ?? -1;
+    const side = made.chunks.reduce<Side | undefined>((s, c) => (c.side && c.side.base <= line && c.side.base >= (s?.base ?? 0) ? c.side : s), undefined);
+    return { text: SWAPPED, what: '공구 교환', line: line - (line < 0 ? 0 : (side?.base ?? 0)), side };
+  }
+  return said;
 }
 /** 경고의 글에서 수를 뺀 것(좌표나 번호가 달라진 같은 경고) */
 const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');

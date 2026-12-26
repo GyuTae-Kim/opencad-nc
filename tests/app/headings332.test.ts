@@ -144,7 +144,10 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 624차: 옮기고 돌리기 상자의 답(조심할 것 · 깎는 범위 · 넣은 코드 · 바뀐 줄)
   'src/app/place-ui.ts': ['h3', 'h3', 'h3', 'h3'],
   // 625차: 합치기 상자(같은 공구 고르기 · 급속이 지나는 줄 · 조심할 것 · 바뀐 좌표계 · 번호 · 차례 · 바뀐 줄)
-  'src/app/join-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3'],
+  'src/app/join-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3'],
+  // 626차: 구멍 점검(확인할 것 · 묶음 · 갈래 · 값 · 나눠 돌리는 프로그램, 종이의 제목 둘) · 줄 번호 상자(조심할 것 · 가리키는 줄). 합치기 상자에 고정구에 닿는 줄
+  'src/app/hole-ui.ts': ['h4', 'h4', 'h4', 'h4', 'h4', 'h2', 'h3'],
+  'src/app/number-ui.ts': ['h3', 'h3'],
   // 623차: 공구 준비표와 수명(탭의 묶음 안 h4, 작업 시트 h2)
   'src/app/kit-ui.ts': ['h4', 'h4', 'h4', 'h2', 'h2', 'h2'],
   // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
@@ -168,7 +171,8 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/turn-ui.ts': ['sim-skip-head'],
   'src/app/edit-ui.ts': ['ce-head'],
   'src/app/place-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
-  'src/app/join-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
+  'src/app/join-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
+  'src/app/number-ui.ts': ['ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],
@@ -196,7 +200,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
     heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「다른 컨트롤러로 옮기기 전 점검」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
-  'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL} → h3 「공구 준비표와 수명」`, by: [] },
+  'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL} → h3 「공구 준비표와 수명」 → h3 「구멍마다의 공정 점검」`, by: [] },
   'S5 패널 · 코드 탭': { heads: `${H1} → ${PANEL}`, by: [] },
   'S6 패널 · 깎기 탭(끈 채)': {
     heads: `${H1} → ${PANEL} → h3 「소재 깎기 시뮬레이션」 → h3 「소재」 → h3 「고정구」 → h3 「격자·색」 → h3 「공구」 → h3 「자루·홀더 치수」`,

@@ -1896,6 +1896,8 @@ class HRunner extends NcEmitter {
       this.emit(kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
     };
     go(MOVE_RAPID, rD);
+    // 626차: 안전 거리에 왔으면 자리를 모두 안다(gcode.ts drillAt과 같다)
+    this.known = 7;
     /** 565차: 205의 깊어진 시작점(293쪽 Q379 — 절입은 거기서부터 재고 물러남은 윗면 기준 그대로) */
     let start = 0;
     if (c.n === 241 || c.n === 205) {

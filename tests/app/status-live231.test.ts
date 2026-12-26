@@ -132,6 +132,7 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/replace-ui.ts', "class: 're-say', role: 'status'", 1, '621차 찾아 바꾸기 상자의 답 — 바뀔 줄의 수와 뺀 것(치기를 멈춘 뒤 putLive로 바뀐 줄만)', '둠'],
   ['17', 'src/app/kit-ui.ts', "class: 'reach-state', role: 'status'", 1, '623차 공구 수명의 답 한 줄 — 드는 공구 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/kit-ui.ts', "class: 'hint', role: 'status'", 1, '623차 필요한 길이를 재는 중 — 시작할 때 한 번 들어오고 끝나면 비움(몇 %인지는 aria-hidden 칸)', '둠'],
+  ['17', 'src/app/hole-ui.ts', "class: 'reach-state', role: 'status'", 1, '626차 구멍 점검의 답 한 줄 — 자리와 확인할 것의 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/reach-ui.ts', "class: 'reach-state', role: 'status'", 1, '618차 기계의 이동 범위의 답 한 줄 — 셈하는 중 · 넘는 줄의 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/compare-ui.ts', "role: this.error ? 'alert' : 'status'", 1, '견주기 탭 상태 글 — 읽는 단계·결과, 읽지 못했을 때만 alert', '둠'],
   ['17', 'src/app/shape-ui.ts', "role: alert ? 'alert' : 'status'", 1, '깎은 모양 묶음의 상태 글 — 몇 %인지·판정, 견주지 못했을 때만 alert(590차)', '둠'],

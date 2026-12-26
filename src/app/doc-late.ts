@@ -252,17 +252,21 @@ function restartButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
 }
 const SHIFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 11.5h6v6h-6z"/><path d="M11 9.5l4-4 3 3-4 4z"/><path d="M4 8.5a6 6 0 0 1 5-5M6.8 2.8L9 3.4l-.8 2.2"/></svg>';
 const PLACE = '프로그램 옮기고 돌리기';
-/** 624차: 그 옆의 「프로그램 옮기고 돌리기」. 짓지 않는 것(선반 · 이은 작업 · Heidenhain)에서는 감춘다(src/place.ts) */
+const NUMBER = '줄 번호 다시 매기기';
+/** 624차: 그 옆의 「프로그램 옮기고 돌리기」. 짓지 않는 것(이은 작업 · Heidenhain)에서는 감춘다(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 된다 */
 function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
   let b = find.querySelector<HTMLButtonElement>('.place-btn');
   if (!b) {
     find.append((b = h('button', { class: 'btn small icon-only place-btn', type: 'button', title: PLACE, 'aria-label': PLACE, html: SHIFT })));
     b.addEventListener('click', () => openPlace(p));
   }
-  b.hidden = !d.nc || !!d.nc.lathe || !!d.job || d.nc.kind === 'heidenhain';
+  b.title = d.nc?.lathe ? NUMBER : PLACE;
+  b.setAttribute('aria-label', b.title);
+  b.hidden = !d.nc || !!d.job || d.nc.kind === 'heidenhain' || (!!d.nc.lathe && d.nc.dialect === 'siemens');
 }
 function openPlace(p: InfoPanel): void {
   oneShot();
+  if (p.doc?.nc?.lathe) return openNumber(p);
   void import('./place-ui').then(
     (m) => {
       loadDone(PLACE);
@@ -271,6 +275,19 @@ function openPlace(p: InfoPanel): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(PLACE, () => openPlace(p));
+    },
+  );
+}
+/** 626차: 줄 번호 다시 매기기(선반은 바로, 밀링은 옮기고 돌리기 상자에서) */
+export function openNumber(p: InfoPanel): void {
+  void import('./number-ui').then(
+    (m) => {
+      loadDone(NUMBER);
+      if (p.doc?.nc) m.startNumber(p, p.doc);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(NUMBER, () => openNumber(p));
     },
   );
 }
@@ -576,7 +593,7 @@ export function moreList(d: Pick<NcDoc, 'shown'>, key: string, list: HTMLElement
       const row = item(at);
       // 521차: 탭을 그린 뒤 이은 줄은 panel.ts render의 칸 열쇠에 없다 — 깎기 계산 사건이 탭을 다시 그릴 때 초점이 그 줄을 잃고 탭 버튼으로 갔다. 번역층이 옮기기 전 글을 열쇠로 둔다
       const b = late ? row.querySelector('button') : null;
-      if (b) b.dataset.key = b.textContent!;
+      if (b) b.dataset.key ??= b.textContent!;
       list.append(row);
     }
   };
