@@ -270,7 +270,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
       return { at: axes.map((a) => `${'XYZ'[a]}${inc ? step(to(a), from(a)) : num(to(a))}`).join(gap), center: center ? axes.map((a) => `${'IJK'[a]}${step(center[a]!, from(a))}`).join(gap) : '' };
     };
     /** 그 블록의 줄: 식을 값으로 바꾸고, drop이 고른 낱말을 뺀다. 고친 데가 없으면 null */
-    const edited = (k: number, r: Row, drop?: (w: Word) => boolean, bare = false, center: readonly number[] | null = null): string | null => {
+    const edited = (k: number, r: Row, drop?: (w: Word) => boolean, bare = false, center: readonly number[] | null = null, ij = ''): string | null => {
       const l = s.line[k]!;
       const polar = ask.frames ? s.polar.get(k) : undefined;
       const words = polar ? polarWords(k, r, 0, center) : null;
@@ -303,8 +303,8 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
           put = true;
           continue;
         }
-        if (center && w.c === 'R' && !w.comma) {
-          cuts.push({ at: w.at, end: w.end, text: words!.center });
+        if ((center || ij) && w.c === 'R' && !w.comma) {
+          cuts.push({ at: w.at, end: w.end, text: words?.center || ij });
           continue;
         }
         if (w.v !== null) continue;
@@ -325,6 +325,8 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
     /** 새 글에서 켜진 이동 방식. 처음 글과 어긋나면 G를 적은 줄에 끼운다 */
     let mode = 0;
     let g93: boolean | null = null;
+    /** 가운데를 좌표로 적는 G90.1을 켠 프로그램인가 */
+    let byPlace: boolean | null = null;
     const checked = new Map<NcCompRun, Map<number, string>>();
     /** 풀어 적은 것이 있어 어긋날 수 있다 */
     let turned = false;
@@ -472,7 +474,16 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         const g = m.arc[arc]!;
         center = toProgram(f, [0, 1, 2].map((a) => d.arcs.center[g * 3 + a]!));
       }
-      let text = edited(k, r, again, bare, center);
+      let ij = '';
+      if (!polar && arc >= 0 && arc === from && !lathe && has(r, 'R')) {
+        const at = steady(d, arc, digits, (p) => toProgram(f, p));
+        // G90.1을 켠 프로그램은 그대로 둔다
+        if (at && !(byPlace ??= s.codes.some((c, i) => !!(i % 2) && c === 901))) {
+          const start = toProgram(f, [0, 1, 2].map((a) => m.points[arc * 3 + a]!));
+          ij = PLANE_AXES[d.arcs.plane[m.arc[arc]!]!]!.slice(0, 2).map((a) => `${'IJK'[a]}${writeNum(Number(num(at[a]!)) - Number(num(start[a]!)), '0.', digits, false)}`).join(gap);
+        }
+      }
+      let text = edited(k, r, again, bare, center, ij);
       const own = gs.filter((g) => (g >= 0 && g <= 3 && Number.isInteger(g)) || (lathe && isThread(g))).map((g) => (isThread(g) ? 32 : g)).at(-1);
       if (own !== undefined) thread = own === 32;
       /** 처음 글에서 이 줄에 켜져 있던 이동 방식 */
@@ -660,6 +671,20 @@ export function* pack(bytes: Uint8Array, all: Out[], rest: Pick<Unfolded, 'digit
   return { bytes: editedBytes(editBase(bytes), pieces).bytes, source, slack, ...rest };
 }
 
+/**
+ * 634차: 반지름으로 적은 원호가 온 원에 가까우면(남은 틈이 반지름보다 좁으면) 두 끝과 반지름의 반올림이 가운데를 반지름 ÷ 틈만큼 크게 옮긴다: 반지름 20 · 틈 0.05에서 0.0001이 0.04가 된다.
+ * 새 글에서 반올림될 값이 있으면 가운데를 적어야 한다: 그 가운데(show를 거친 좌표)를 내고, 아니면 null(처음 글 그대로 둔다)
+ */
+export function steady(d: Pick<PlaceDoc, 'moves' | 'arcs'>, i: number, digits: number, show: (p: number[]) => readonly number[]): readonly number[] | null {
+  const { moves: m, arcs } = d;
+  const g = m.arc[i]!;
+  if (g < 0 || !(Math.abs(arcs.sweep[g]!) > Math.PI)) return null;
+  const [u, v] = PLANE_AXES[arcs.plane[g]!]!;
+  const [s, e, c] = [m.points.subarray(i * 3), m.points.subarray(i * 3 + 3), arcs.center.subarray(g * 3)].map((p) => show([p[0]!, p[1]!, p[2]!])) as [readonly number[], readonly number[], readonly number[]];
+  const r = Math.hypot(s[u]! - c[u]!, s[v]! - c[v]!);
+  if (Math.hypot(e[u]! - s[u]!, e[v]! - s[v]!) >= r) return null;
+  return [s[u]!, s[v]!, e[u]!, e[v]!, r].every((x) => Math.abs(Number(x.toFixed(digits)) - x) < 1e-9) ? null : c;
+}
 /** 원호를 선분으로 나눈 점들(처음 점은 빼고, 끝점까지). 나눈 점은 모두 원호 위에 있고, 선분의 가운데가 tol보다 멀어지지 않는다 */
 export function chords(d: Pick<PlaceDoc, 'moves' | 'arcs'>, i: number, tol: number): number[][] {
   const { moves: m, arcs } = d;
@@ -1044,7 +1069,9 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
       const speed = a.kind[i] === MOVE_RAPID || !(a.feed[i]! > 0) ? far / Math.max(1e-9, ta) : a.feed[i]! / 60;
       // 옮겨 적어 길이가 달라진 이동은 그만큼 더 걸린다
       const more = made.shifted && far > base * 2 ? ((gap3((q) => b.points[e * 3 + 3 + q]! - b.points[from * 3 + q]!) - far) / far) * ta : 0;
-      if (Math.abs(ta - tb + more) > 1e-4 + (4 * tol) / Math.max(1e-6, speed) + 1e-3 * far) return other('걸리는 시간', i);
+      // 가운데의 반올림은 반지름을 바꿔, 원호의 길이를 돈 각만큼 바꾼다(634차)
+      const bend = g >= 0 ? 1.5 * Math.abs(first.arcs.sweep[g]!) : 0;
+      if (Math.abs(ta - tb + more) > 1e-4 + ((4 + bend) * tol) / Math.max(1e-6, speed) + 1e-3 * far) return other('걸리는 시간', i);
     }
     j = to;
   }

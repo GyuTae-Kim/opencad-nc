@@ -93,6 +93,16 @@ const PIECES: Row[] = [
   ['src/app/feeds-ui.ts', "h('span', {}, keepText(k)), ' — '", 1, '둠 — 632차 「까닭 — n줄, 줄 이름」(조각마다 통째 열쇠)'],
   ['src/app/feeds-ui.ts', "`F를 바꾼 줄 ${fmtInt(made.changed)}개`), ' · '", 1, '둠 — 632차 「F를 바꾼 줄 · 나눈 이동 · 더한 줄」(조각마다 통째 열쇠)'],
   ['src/app/feeds-ui.ts', "h('li', {}, nameOf(t), ' — '", 1, '둠 — 632차 「공구 — 까닭」(조각마다 통째 열쇠)'],
+  ['src/app/feeds-ui.ts', "개를 한도 안으로 줄였습니다.`), ' ('", 1, '둠 — 634차 「줄인 줄의 수 (재료 · 기계)」(이름은 사용자 글, 나머지는 통째 열쇠)'],
+  ['src/app/turn-ui.ts', "h('span', {}, PART[r.part]), ' → '", 1, '둠 — 634차 선반의 척 · 심압대에 닿은 줄 「공구 · 날 → 척 · 이송 · 깊이」(조각마다 통째 열쇠)'],
+  ['src/app/power-ui.ts', "say(u, x.what, x[x.what])), ' · '", 1, '둠 — 634차 「동력 5 kW · 한도 6 kW의 83%」(조각마다 통째 열쇠)'],
+  ['src/app/power-ui.ts', "says.flatMap((n, i) => (i ? [document.createTextNode(' · '), n] : [n]))", 1, '둠 — 634차 한도를 많이 쓰는 줄 「공구 · 동력 · S F」(615차 선반의 목록과 같은 꼴)'],
+  ['src/app/power-ui.ts', "h('span', {}, LACK[k]), ': '", 1, '둠 — 634차 「셈하지 못한 까닭: 공구 · 줄」(조각마다 통째 열쇠)'],
+  ['src/app/power-ui.ts', 'const text = [s.kc ?', 1, '둠 — 634차 넣은 재료의 값(기호와 수뿐, translate=no)'],
+  ['src/app/power-ui.ts', 'const has = [m.kw ?', 1, '둠 — 634차 넣은 기계의 값(기호와 수뿐, translate=no)'],
+  ['src/app/power-ui.ts', "gap(' · '), h('span', {}, '기계')", 1, '둠 — 634차 「재료 이름 (값) · 기계 이름 (값)」(이름은 사용자 글, 나머지는 통째 열쇠)'],
+  ['src/app/power-ui.ts', "h('li', {}, at(x.cut.move), ' · ', ...lineSays(d, u, s, x))", 1, '둠 — 634차 작업 시트의 같은 목록 「줄 · 공구 …」(607차와 같은 꼴)'],
+  ['src/app/power-ui.ts', "'셈하지 못한 것'), ' — '", 1, '둠 — 634차 작업 시트의 「셈하지 못한 것 — 까닭」(조각마다 통째 열쇠)'],
   ['src/app/join-ui.ts', "no2(i), h('span', {}, ' · '), no2(j)", 1, '둠 — 625차 겹치는 두 프로그램 「1 이름 · 2 이름」(이름은 파일 글)'],
   ['src/app/join-ui.ts', "`새 파일 ${fmtInt(x.at + 1)}번 줄`), ' · '", 1, '둠 — 625차 바뀐 줄의 자리 「새 파일 N번 줄 · 몇 번째 프로그램」(조각마다 통째 열쇠)'],
   ['src/app/join-ui.ts', "번 → ${fmtInt(made.swaps[1])}번`), ' · '", 1, '둠 — 625차 「공구 교환 a번 → b번 · 예상 시간 …」(조각마다 통째 열쇠)'],
@@ -171,6 +181,8 @@ const PIECES: Row[] = [
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
+  ['src/app/power-ui.ts', 'names: `${stuff} · ${spindle}`', 1, '둠 — 634차 재료와 기계의 이름(사용자 글, translate=no)'],
+  ['src/app/power-ui.ts', 'file(`${name} (${text})`)', 1, '둠 — 634차 재료의 이름과 값(사용자 글과 수, translate=no)'],
   ['src/app/join-ui.ts', '`${fmtInt(k + 1)} · ${toolText(t)}`', 1, '둠 — 625차 고르기의 「몇 번째 프로그램 · 공구」(수와 파일 글)'],
   ['src/app/kit-ui.ts', '`${list(use.h)} · ${list(use.d)}`', 1, '둠 — 623차 표의 「H · D」 번호(수)'],
   ['src/app/kit-ui.ts', '` (${fmtNum(plan.share * 100', 1, '둠 — 623차 수명의 몫 「(38%)」(수뿐)'],
@@ -327,10 +339,11 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 626차: 95 → 98(구멍 점검의 말 · CSV의 빠진 공구 · 고정구에 닿는 줄)
     // 627차: 98 → 100(펼친 것의 수 · 줄 수와 크기와 시간)
     // 630차: 100 → 102(선반 합치기 — 바뀐 줄의 자리 · 교환과 시간)
+    // 634차: 106 → 116 · 65 → 67(깎는 힘과 동력 상자와 시트, 척 · 심압대에 닿은 줄, 한도를 건 이송)
     // 632차: 102 → 106(이송 고치기 — 까닭과 줄 수 · 바꾼 것의 수 · 공구와 까닭, 길에 칠한 색의 눈금)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([106, 65]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([116, 67]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

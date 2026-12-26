@@ -230,7 +230,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '해상도(긴 변 칸)'", 1, '#7'],
   ['src/app/sim.ts', "'aria-label': '색'", 2, '#7'],
   // 614차: 선반 — 단면 그림과 가공마다의 표(보이는 글이 없는 이름), 공구 표의 칸(열 머리에 공구를 붙인 이름 — 밀링의 공구 표와 같은 꼴)
-  ['src/app/turn-ui.ts', "role: 'img', 'aria-label': '깎은 모양의 단면'", 1, '#7'],
+  ['src/app/turn-ui.ts', "role: 'img', 'aria-label': hold ? '깎은 모양과 척 · 심압대의 단면' : '깎은 모양의 단면'", 1, '#7'],
   // 615차: 줄 고치기
   ['src/app/doc-late.ts', "class: 'btn small icon-only edit-btn'", 1, '줄 고치기 단추(그림만)'],
   ['src/app/doc-late.ts', "class: 'btn small icon-only restart-btn'", 1, '이 줄부터 다시 시작 단추(그림만)'],
@@ -311,6 +311,14 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/feeds-ui.ts', "role: 'group', 'aria-label': typeof label", 1, '셈 밖 — 632차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
   ['src/app/feeds-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 632차 F의 한도와 바꾸는 법(칸 앞의 보이는 글이 이름에 듦)'],
   ['src/app/feeds-ui.ts', "h('select', { class: 'select', 'aria-label': '견주는 기준' }", 1, '셈 밖 — 632차 고르기(보이는 줄 이름과 같은 글)'],
+  ['src/app/power-ui.ts', "'aria-label': '공구마다 가장 큰 동력과 토크'", 1, '표의 이름(누를 칸 아님, 634차)'],
+  ['src/app/power-ui.ts', "'aria-label': '앞 판과 이 프로그램의 가장 큰 동력과 토크'", 1, '표의 이름(누를 칸 아님, 634차)'],
+  ['src/app/power-ui.ts', "role: 'img', 'aria-label': text", 1, '그림의 이름(누를 칸 아님, 634차 — 밑의 보이는 글과 같음)'],
+  ['src/app/power-ui.ts', "role: 'group', 'aria-label': typeof label", 1, '셈 밖 — 634차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
+  ['src/app/power-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 634차 재료 · 주축 · 견딜 힘(칸 앞의 보이는 글이 이름에 듦)'],
+  ['src/app/power-ui.ts', "class: 'num-input pw-table', rows: 3, 'aria-label'", 1, '#5 꼴 — 634차 회전수마다의 토크(보이는 줄 이름이 이름에 듦)'],
+  ['src/app/power-ui.ts', "h('select', { class: 'select', 'aria-label': '단위' }", 1, '셈 밖 — 634차 고르기(보이는 줄 이름과 같은 글)'],
+  ['src/app/sim.ts', "const own = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label, min", 1, '#7 — 634차 선반의 척과 심압대(보이는 줄 이름이 이름에 듦)'],
   ['src/app/number-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 626차 처음 번호와 간격(칸 앞의 보이는 글과 같은 글)'],
   ['src/app/number-ui.ts', "role: 'group', 'aria-label': '줄 번호'", 1, '셈 밖 — 626차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
   ['src/app/kit-ui.ts', "class: look, 'aria-label': '공구 준비표'", 1, '표의 이름(누를 칸 아님, 623차)'],

@@ -84,6 +84,10 @@ export interface NcSteps {
   uses: Map<string, { line: number; first: boolean; sets: boolean }>;
   /** 628차: 틀이 켜진 동안 블록이 끝난 자리(틀을 거친 좌표) */
   ends: Map<number, [number, number, number]>;
+  /** 634차: Heidenhain — CC가 놓은 극(틀을 거친 좌표) */
+  poles: Map<number, [number, number, number]>;
+  /** 634차: Sinumerik — 사이클(CYCLE95 · 72)이 부른 윤곽이 든 줄 [처음, 끝](끝까지 듦), 부른 이름(표지로 적었으면 빈 글), 사이클 */
+  contours: Map<string, [from: number, to: number, name: string, cycle: string]>;
   /** 고정 사이클로 구멍을 낸 블록 → [코드, 갈래, x, y, z, 갈래, x, y, z, …](프로그램의 좌표) */
   holes: Map<number, number[]>;
   /** 629차: 선반 사이클(G70 ~ G76 · G90 · G92 · G94)의 블록 */
@@ -147,6 +151,8 @@ export class StepLog {
   private readonly unset: NcSteps['unset'] = new Map();
   private readonly uses: NcSteps['uses'] = new Map();
   private readonly ends: NcSteps['ends'] = new Map();
+  private readonly poles: NcSteps['poles'] = new Map();
+  private readonly contours: NcSteps['contours'] = new Map();
   private readonly frames: NcStepFrame[] = [];
   private xf: ArrayLike<number> | null = null;
   /** 이 블록이 낸 구멍의 점(고정 사이클 안에서만) */
@@ -222,6 +228,12 @@ export class StepLog {
     const k = this.line.n - 1;
     if (!this.ends.has(k)) this.ends.set(k, [at[0]!, at[1]!, at[2]!]);
   }
+  pole(at: readonly number[]): void {
+    this.poles.set(this.line.n - 1, [at[0]!, at[1]!, at[2]!]);
+  }
+  contour(from: number, to: number, name: string, cycle: string): void {
+    this.contours.set(`${from} ${to} ${cycle}`, [from, to, name, cycle]);
+  }
   word(line: number, t: string): void {
     this.code(line, wordCode(t));
   }
@@ -244,6 +256,6 @@ export class StepLog {
     this.frames.push({ step: this.line.n - 1, xf: xf && Array.from(xf), off: [off[0]!, off[1]!, off[2]!], g52: [g52[0]!, g52[1]!, g52[2]!], scale });
   }
   done(): NcSteps {
-    return { count: this.line.n, line: this.line.done(), depth: this.depth.done(), flags: this.flags.done(), motion: this.motion.done(), move: this.move.done(), words: this.words, cuts: this.cuts, asked: this.asked, unset: this.unset, uses: this.uses, ends: this.ends, holes: this.holes, turns: this.turns, polar: this.polar, frames: this.frames, codes: this.codes.done(), fault: this.fault };
+    return { count: this.line.n, line: this.line.done(), depth: this.depth.done(), flags: this.flags.done(), motion: this.motion.done(), move: this.move.done(), words: this.words, cuts: this.cuts, asked: this.asked, unset: this.unset, uses: this.uses, ends: this.ends, poles: this.poles, contours: this.contours, holes: this.holes, turns: this.turns, polar: this.polar, frames: this.frames, codes: this.codes.done(), fault: this.fault };
   }
 }

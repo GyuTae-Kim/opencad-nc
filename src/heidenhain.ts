@@ -442,7 +442,9 @@ class HRunner extends NcEmitter {
     log.hole = null;
     log.frame(this.outXf, this.shift, ZERO3, 1);
     const [a0, a1] = PLANE_AXES[this.plane]!;
-    this.logEnd(/^CC(?:\s|$)/i.test(b.text) && this.cc ? [0, 1, 2].map((a) => (a === a0 ? this.cc![0] : a === a1 ? this.cc![1] : this.pos[a]!)) : this.pos, /^(?:LP|CP|CTP)\s/i.test(b.text));
+    const pole = /^CC(?:\s|$)/i.test(b.text) && this.cc ? [0, 1, 2].map((a) => (a === a0 ? this.cc![0] : a === a1 ? this.cc![1] : this.pos[a]!)) : null;
+    if (pole) log.pole(this.outPoint(pole));
+    this.logEnd(pole ?? this.pos, /^(?:LP|CP|CTP)\s/i.test(b.text));
   }
   private logEnd(p: ArrayLike<number>, polar = false): void {
     if (this.log && (polar || this.outXf || this.shift.some((v) => v))) this.log.end(this.outPoint(p));

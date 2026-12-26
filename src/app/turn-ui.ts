@@ -15,8 +15,10 @@ import type { SimRequest, SimResponse, SimTurnRequest, SimTurnUpdate } from '../
 import type { SimBox } from '../sim/setup';
 import { TURN_TOOL_KINDS, type TurnFacts, type TurnHit, type TurnJob, type TurnSkip, type TurnStock, type TurnTool, type TurnToolKind } from '../sim/turn';
 import { turnComp, turnFeeds, turnJobs, turnPoints, turnSpins, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import type { HoldHit, TurnHold } from '../sim/turn-hold';
 import type { TurnSpot } from '../sim/turn-spots';
 import { SKIN_RAPID, SKIN_RAW, revolve, ringOf, type TurnLoop } from '../sim/turn-shape';
+import { turnCuts } from '../power';
 import { sourceLine } from '../text';
 import { docLate } from './core';
 import { jobLineOf, lineAtLabel, unitLabel, type NcDoc } from './doc';
@@ -28,6 +30,7 @@ import { mixText } from './i18n';
 import { AIR, airKnown, airTables, printAir, renderAir, type AirHost } from './air-ui';
 import { renderCond, type CondHost, type CondKit } from './cond-ui';
 import type { LoadCell } from './load-ui';
+import type { PowerFacts } from './sim';
 import { SPOT } from '../sim/kinds';
 import { plain, saveValue } from './settings';
 import type { TouchHost, TouchRow } from './touch-ui';
@@ -63,6 +66,8 @@ interface TurnKit {
   row(k: string, ...v: (Node | string)[]): HTMLElement;
   /** 수 칸(NaN이면 빈칸): 자리 · 크기(0보다 큼) · 0부터 */
   num(v: number, label: string, set: (n: number) => void, of: 'coord' | 'size' | 'gap'): HTMLInputElement;
+  /** 634차: 비울 수 있는 칸(줄 번호는 1부터) */
+  blank(v: number | null, label: string, set: (n: number | null) => void, of: 'coord' | 'size' | 'line'): HTMLInputElement;
   forget(sec: Element): void;
   /** 619차: 절삭 조건의 칸 만들기 */
   cond: CondKit;
@@ -74,6 +79,19 @@ interface Known {
   sig: string;
   facts: TurnFacts;
 }
+
+/** 634차: 넣은 척과 심압대(지름과 Z는 mm, 줄은 1부터). 비운 것은 없다 */
+interface HoldUser {
+  /** 척의 바깥지름과 조의 앞면 */
+  dia?: number;
+  jaw?: number;
+  /** 심압대의 지름과 앞 끝, 나와 있는 첫 줄과 끝 줄 */
+  tail?: number;
+  end?: number;
+  from?: number;
+  to?: number;
+}
+const HOLDS = ['dia', 'jaw', 'tail', 'end', 'from', 'to'] as const;
 
 const stockOk = (s: TurnStock): boolean => s.outer > 0 && s.inner >= 0 && s.inner < s.outer && s.front > s.back && [s.outer, s.front, s.back].every((v) => Math.abs(Math.fround(v)) < Infinity);
 
@@ -93,6 +111,8 @@ export class TurnDesk {
   private auto: TurnStock | null = null;
   private own: TurnStock | null = null;
   private user: TurnToolTable = {};
+  /** 634차: 척과 심압대 */
+  private grip: HoldUser = {};
   /** 가공마다의 사이클 이름(turnJobs) */
   private jobs: { at: Int32Array; code: string[] } = { at: new Int32Array(0), code: [] };
   /** 보정 경로의 알림(요소가 노즈보다 짧음 등) */
@@ -113,7 +133,9 @@ export class TurnDesk {
     this.name = d.name;
     const all = readJson<Record<string, unknown>>(KEY, {});
     const mine = Object.hasOwn(all, d.name) ? all[d.name] : null;
-    this.user = plain(mine) ? (Object.fromEntries(Object.entries(mine).filter(([, v]) => plain(v))) as TurnToolTable) : {};
+    const { hold, ...tools } = plain(mine) ? mine : {};
+    this.user = Object.fromEntries(Object.entries(tools).filter(([, v]) => plain(v))) as TurnToolTable;
+    this.grip = plain(hold) ? Object.fromEntries(HOLDS.flatMap((k) => (typeof hold[k] === 'number' && Number.isFinite(hold[k]) ? [[k, hold[k]]] : []))) : {};
     const line = (i: number): string => sourceLine(nc.source, i);
     this.jobs = turnJobs(nc, line);
     this.known = null;
@@ -160,7 +182,7 @@ export class TurnDesk {
     return stockOk(s) ? null : '소재의 크기가 올바르지 않습니다(바깥지름은 안지름보다 크고, 앞면은 척 쪽 끝보다 앞이어야 합니다).';
   }
 
-  private request(d: NcDoc, target: SimPosition): SimTurnRequest {
+  private request(d: NcDoc, target: SimPosition, bites = false): SimTurnRequest {
     const nc = d.nc!;
     const inch = nc.units === 'inch';
     const m = nc.moves;
@@ -182,11 +204,25 @@ export class TurnDesk {
       guess: !this.own,
       comp: comp && { at: comp.at, seg: comp.seg },
       tol: inch ? 0.0005 : 0.01,
+      ...(this.holdOf(d) ? { hold: this.holdOf(d)! } : {}),
+      ...(bites ? { bites: true } : {}),
     };
   }
 
+  /** 634차: 넣은 척과 심압대(문서의 단위). 지름과 Z를 모두 넣은 것만 본다 */
+  private holdOf(d: NcDoc): TurnHold | null {
+    const nc = d.nc!;
+    const u = nc.units === 'inch' ? 1 / 25.4 : 1;
+    const { dia, jaw, tail, end, from, to } = this.grip;
+    const chuck = dia && jaw !== undefined ? { r: (dia * u) / 2, z: jaw * u } : null;
+    const line = nc.moves.line;
+    const away = from || to ? Uint8Array.from({ length: nc.moves.count }, (_, i) => +(line[i]! + 1 < (from ?? 1) || line[i]! + 1 > (to ?? Infinity))) : null;
+    const rest = tail && end !== undefined ? { r: (tail * u) / 2, z: end * u, away } : null;
+    return chuck || rest ? { chuck, tail: rest } : null;
+  }
+
   private signature(): string {
-    return JSON.stringify([this.stock(), !this.own, this.rows.map((r) => [r.number, r.tool])]);
+    return JSON.stringify([this.stock(), !this.own, this.rows.map((r) => [r.number, r.tool]), this.grip]);
   }
 
   start(d: NcDoc): void {
@@ -250,12 +286,13 @@ export class TurnDesk {
   }
 
   /** 자동 확인용 */
-  state(): { stock: TurnStock | null; tools: [number, TurnTool][]; hits: number; jobs: number; parted: number | null; skipped: number; points: number } {
+  state(): { stock: TurnStock | null; tools: [number, TurnTool][]; hits: number; holds: number; jobs: number; parted: number | null; skipped: number; points: number } {
     const f = this.facts;
     return {
       stock: this.stock(),
       tools: this.rows.map((r) => [r.number, r.tool]),
       hits: f?.hits.length ?? -1,
+      holds: f?.holds?.length ?? -1,
       jobs: f?.jobs.length ?? -1,
       parted: f?.parted?.z ?? null,
       skipped: Object.values(f?.skips ?? {}).reduce((n, s) => n + s.count, 0),
@@ -280,7 +317,8 @@ export class TurnDesk {
   private save(): void {
     const { [this.name]: _, ...rest } = readJson<Record<string, unknown>>(KEY, {});
     const old = Object.entries(rest);
-    saveValue(KEY, { ...Object.fromEntries(old.slice(Math.max(0, old.length - FILES + 1))), ...(Object.keys(this.user).length ? { [this.name]: this.user } : {}) });
+    const mine = { ...this.user, ...(Object.keys(this.grip).length ? { hold: this.grip } : {}) };
+    saveValue(KEY, { ...Object.fromEntries(old.slice(Math.max(0, old.length - FILES + 1))), ...(Object.keys(mine).length ? { [this.name]: mine } : {}) });
   }
 
   // ───────────────────────── 탭 ─────────────────────────
@@ -289,7 +327,7 @@ export class TurnDesk {
   head(d: NcDoc, on: boolean): HTMLElement[] {
     const p = (t: string, cls = 'hint'): HTMLElement => h('p', { class: cls }, t);
     return [
-      ...(on && this.loops ? [this.drawing()] : []),
+      ...(on && this.loops ? [this.drawing(this.holdOf(d))] : []),
       p('소재가 도는 회전체로 깎은 결과입니다. 날은 노즈의 원과 향한 쪽만 봅니다. 인서트의 각이 프로그램에 없어, 날의 뒤쪽이 벽에 닿는 것은 보지 않았습니다.'),
       ...(on ? this.unseen(d, this.facts).map((t) => p(t)) : []),
     ];
@@ -315,8 +353,8 @@ export class TurnDesk {
     ];
   }
 
-  /** 단면(축의 위아래로 비춘 것). 처음 소재는 끊은 선 */
-  private drawing(): HTMLElement {
+  /** 단면(축의 위아래로 비춘 것). 처음 소재는 끊은 선. 634차: 넣은 척과 심압대는 회색 */
+  private drawing(hold: TurnHold | null): HTMLElement {
     const s = this.stock()!;
     const ns = 'http://www.w3.org/2000/svg';
     const el = (tag: string, attrs: Record<string, string | number>): SVGElement => {
@@ -325,8 +363,12 @@ export class TurnDesk {
       return e;
     };
     const pad = 0.03 * Math.max(s.front - s.back, 2 * s.outer);
-    const [w, tall] = [s.front - s.back + 2 * pad, 2 * (s.outer + pad)];
-    const svg = el('svg', { viewBox: `${s.back - pad} ${-s.outer - pad} ${w} ${tall}`, preserveAspectRatio: 'xMidYMid meet', style: `display:block;width:100%;height:auto;max-height:220px` });
+    const { chuck = null, tail = null } = hold ?? {};
+    // 척은 조의 앞면이, 심압대는 앞 끝이 보이게 그림을 넓힌다
+    const more = 0.12 * (s.front - s.back);
+    const [left, right] = [Math.min(s.back - pad, chuck ? chuck.z - more : Infinity), Math.max(s.front + pad, tail ? tail.z + more : -Infinity)];
+    const top = Math.max(s.outer, chuck?.r ?? 0, tail?.r ?? 0) + pad;
+    const svg = el('svg', { viewBox: `${left} ${-top} ${right - left} ${2 * top}`, preserveAspectRatio: 'xMidYMid meet', style: `display:block;width:100%;height:auto;max-height:220px` });
     const n = (v: number): number => Math.round(v * 1e4) / 1e4;
     let path = '';
     for (const up of [-1, 1])
@@ -335,12 +377,15 @@ export class TurnDesk {
         path += 'Z';
       }
     const thin = { 'vector-effect': 'non-scaling-stroke' };
+    const gray = { ...thin, style: 'fill:var(--border);stroke:var(--text-dim);stroke-width:1' };
+    if (chuck && chuck.r > s.outer) for (const y of [-chuck.r, s.outer]) svg.append(el('rect', { ...gray, x: left, y, width: chuck.z - left, height: chuck.r - s.outer }));
+    if (tail) svg.append(el('rect', { ...gray, x: tail.z, y: -tail.r, width: right - tail.z, height: 2 * tail.r }));
     svg.append(
       el('path', { ...thin, d: path, 'fill-rule': 'evenodd', style: 'fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.25' }),
       el('rect', { ...thin, x: s.back, y: -s.outer, width: s.front - s.back, height: 2 * s.outer, style: 'fill:none;stroke:var(--text-dim);stroke-width:1;stroke-dasharray:4 3' }),
-      el('line', { ...thin, x1: s.back - pad, x2: s.front + pad, y1: 0, y2: 0, style: 'stroke:var(--text-dim);stroke-width:1;stroke-dasharray:10 3 2 3' }),
+      el('line', { ...thin, x1: left, x2: right, y1: 0, y2: 0, style: 'stroke:var(--text-dim);stroke-width:1;stroke-dasharray:10 3 2 3' }),
     );
-    return h('div', { role: 'img', 'aria-label': '깎은 모양의 단면' }, svg);
+    return h('div', { role: 'img', 'aria-label': hold ? '깎은 모양과 척 · 심압대의 단면' : '깎은 모양의 단면' }, svg);
   }
 
   /** 닿은 줄과 표, 소재와 공구 */
@@ -353,7 +398,7 @@ export class TurnDesk {
       const air = this.airHost(d, facts);
       if (air) body.append(kit.group(AIR, ...renderAir(air)));
     }
-    body.append(this.stockGroup(d, kit, redo), this.toolGroup(d, kit, redo));
+    body.append(this.stockGroup(d, kit, redo), this.holdGroup(d, kit, redo), this.toolGroup(d, kit, redo));
   }
 
   private lists(body: HTMLElement, d: NcDoc, facts: TurnFacts, kit: TurnKit): void {
@@ -370,7 +415,17 @@ export class TurnDesk {
           })
         : [];
     const { sure, unsure, bar, late } = this.sorted(d, facts);
-    if (sure.length) body.append(kit.group(`급속 이동이 소재를 지남 ${fmtInt(sure.length)}곳`, ...list('turn-rapid', sure, true), hint('재생 자리와 상관없이 프로그램 전체를 봅니다. 소재의 크기가 실제와 같아야 맞고, 척과 심압대, 공구대가 닿는 것은 보지 않습니다.')));
+    if (facts.holds) {
+      const held = this.held(d, facts.holds);
+      const rows = docLate().moreList(d, 'turn-hold', h('ul', { class: 'warn-list' }), held.length, LIST, (k) => {
+        const r = held[k]!;
+        const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, line(r.move)), 'ln'), h('span', { class: 'msg' }, this.toolSpan(d, d.nc!.moves.tool[r.move]!), ' · ', h('span', {}, PART[r.part]), ' → ', h('span', {}, ON[r.on]), ' · ', h('span', {}, d.nc!.moves.kind[r.move] === 0 ? '급속' : '이송'), ' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)));
+        b.addEventListener('click', () => this.host.select(line(r.move), [r.move]));
+        return h('li', {}, b);
+      });
+      body.append(kit.group(`척 · 심압대에 닿음 ${fmtInt(held.length)}곳`, ...(held.length ? rows : [hint('본 것 가운데 닿는 곳을 찾지 못했습니다.')]), ...this.holdSays(d).map(hint)));
+    }
+    if (sure.length) body.append(kit.group(`급속 이동이 소재를 지남 ${fmtInt(sure.length)}곳`, ...list('turn-rapid', sure, true), hint(facts.holds ? '재생 자리와 상관없이 프로그램 전체를 봅니다. 소재의 크기가 실제와 같아야 맞고, 공구대가 닿는 것은 보지 않습니다.' : '재생 자리와 상관없이 프로그램 전체를 봅니다. 소재의 크기가 실제와 같아야 맞고, 척과 심압대, 공구대가 닿는 것은 보지 않습니다.')));
     if (unsure.length) body.append(kit.group(`확실하지 않은 닿음 ${fmtInt(unsure.length)}곳`, ...list('turn-unsure', unsure, true), hint('깎지 않은 이동보다 뒤에서 급속이 소재에 닿은 줄입니다. 그 이동이 이미 깎아 낸 자리일 수 있어 따로 적습니다.')));
     if (late.length) body.append(kit.group(`절단한 뒤에 남은 절삭 ${fmtInt(late.length)}곳`, ...list('turn-late', late, false), hint('이미 잘려 나간 쪽을 깎는 줄입니다. 그 살은 깎지 않은 것으로 그립니다. 봉을 밀어 여러 개를 깎는 프로그램이면 다음 부품의 절삭입니다.')));
     const inner = this.rows.filter((r) => !r.thread && (r.tool.kind === 'turn' || r.tool.kind === 'groove') && (LATHE_TIP[r.tool.tip]?.[1] ?? 0) > 0);
@@ -384,6 +439,31 @@ export class TurnDesk {
           blind ? hint(`바의 지름을 적지 않은 안지름 공구 ${fmtInt(blind)}개는 바가 닿는지 보지 않았습니다.`) : null,
         ),
       );
+  }
+
+  /** 634차: 척 · 심압대에 든 이동 → 줄과 공구, 닿은 것마다 하나(가장 깊은 것) */
+  private held(d: NcDoc, holds: readonly HoldHit[]): HoldHit[] {
+    const by = new Map<string, HoldHit>();
+    for (const x of holds) {
+      const key = `${d.nc!.moves.line[x.move]} ${d.nc!.moves.tool[x.move]} ${x.on} ${x.part}`;
+      const cur = by.get(key);
+      if (!cur || x.depth > cur.depth) by.set(key, x);
+    }
+    return [...by.values()].sort((a, b) => a.move - b.move);
+  }
+  /** 척과 심압대에서 무엇을 보았고 무엇을 보지 않았나 */
+  private holdSays(d: NcDoc): string[] {
+    const hold = this.holdOf(d);
+    if (!hold) return [];
+    const out = this.rows.filter((r) => r.tool.kind !== 'none' && r.tool.kind !== 'live' && r.tool.kind !== 'drill' && r.tool.kind !== 'face' && (LATHE_TIP[r.tool.tip]?.[1] ?? -1) <= 0);
+    const thin = out.filter((r) => !r.tool.wide).length;
+    return [
+      ...(hold.tail ? [] : ['심압대는 넣지 않아 보지 않았습니다.']),
+      ...(hold.chuck ? [] : ['척은 넣지 않아 보지 않았습니다.']),
+      '척은 조의 앞면보다 안쪽에서 바깥지름까지, 심압대는 앞 끝보다 바깥에서 제 지름까지 꽉 찬 것으로 봅니다.',
+      ...(thin ? [`홀더 폭을 넣지 않은 바깥 공구 ${fmtInt(thin)}개는 날만 봤습니다. 아래 「공구」에 넣으면 홀더도 봅니다.`] : []),
+      '기준점(G28 · G53)으로 가는 길과 도는 공구, 공구대는 보지 않았습니다.',
+    ];
   }
 
   /** 닿은 이동 → 줄마다 하나(가장 깊은 것), 깎지 않은 이동 뒤의 급속은 따로 */
@@ -609,6 +689,29 @@ export class TurnDesk {
     );
   }
 
+  /** 634차: 척과 심압대 */
+  private holdGroup(d: NcDoc, kit: TurnKit, redo: () => void): HTMLElement {
+    const u = unitLabel(d.scene.units) || '단위';
+    const mm = d.nc!.units === 'inch' ? 25.4 : 1;
+    const cell = (k: (typeof HOLDS)[number], label: string, of: 'coord' | 'size' | 'line'): HTMLInputElement =>
+      kit.blank(this.grip[k] === undefined ? null : of === 'line' ? this.grip[k]! : this.grip[k]! / mm, label, (n) => {
+        const { [k]: _, ...rest } = this.grip;
+        this.grip = n === null ? rest : { ...rest, [k]: of === 'line' ? n : n * mm };
+        this.save();
+        redo();
+      }, of);
+    const line = (label: string, ...c: Node[]): HTMLElement => h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), ...c);
+    return kit.fields(
+      '척과 심압대',
+      line(`척의 바깥지름(${u})`, cell('dia', '척의 바깥지름', 'size')),
+      line('조의 앞면 Z', cell('jaw', '조의 앞면 Z', 'coord')),
+      line(`심압대의 지름(${u})`, cell('tail', '심압대의 지름', 'size')),
+      line('심압대의 앞 끝 Z', cell('end', '심압대의 앞 끝 Z', 'coord')),
+      line('심압대가 나와 있는 줄(처음 ~ 끝)', h('span', { class: 'sim-pair' }, cell('from', '심압대가 나와 있는 첫 줄', 'line'), cell('to', '심압대가 나와 있는 끝 줄', 'line'))),
+      h('p', { class: 'hint' }, '지름과 Z를 함께 넣으면 공구와 홀더가 거기에 닿는 줄을 찾습니다. 비우면 보지 않습니다. 조가 척보다 바깥으로 나와 있으면 조의 바깥지름을 넣으십시오. 줄을 비우면 심압대가 처음부터 끝까지 나와 있는 것으로 봅니다. 이 문서의 이름으로 이 브라우저에 기억합니다.'),
+    );
+  }
+
   private toolGroup(d: NcDoc, kit: TurnKit, redo: () => void): HTMLElement {
     const u = unitLabel(d.scene.units) || '단위';
     const mm = d.nc!.units === 'inch' ? 25.4 : 1;
@@ -655,6 +758,7 @@ export class TurnDesk {
           cell(own && tool.kind !== 'drill' ? num(tool.r, '노즈 R', (n) => put({ r: n * mm }), 'gap') : null),
           cell(size),
           cell(bar || null),
+          cell(!r.thread && !own || inward || tool.kind === 'drill' || tool.kind === 'face' ? null : num(tool.wide || NaN, '홀더 폭', (n) => put({ wide: n * mm }), 'gap')),
           h('td', { class: 'dim' }, FROM[src]),
         ),
       );
@@ -669,8 +773,9 @@ export class TurnDesk {
     });
     return kit.group(
       '공구',
-      h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, '번호'), h('th', {}, '종류'), h('th', {}, '향한 쪽'), h('th', {}, `노즈 R(${u})`), h('th', {}, `폭 · 지름(${u})`), h('th', {}, `바 지름(${u}) · 끝 각`), h('th', {}, '출처'))), body)),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, '번호'), h('th', {}, '종류'), h('th', {}, '향한 쪽'), h('th', {}, `노즈 R(${u})`), h('th', {}, `폭 · 지름(${u})`), h('th', { style: 'min-width:5.2em' }, `바 지름(${u}) · 끝 각`), h('th', { style: 'min-width:5.2em' }, `홀더 폭(${u})`), h('th', {}, '출처'))), body)),
       h('p', { class: 'hint' }, '향한 쪽은 노즈의 중심에서 본 날 끝의 쪽입니다. 바깥지름과 앞면을 깎는 날은 대개 X− Z−, 안지름은 X+ Z−입니다. 홈 날은 프로그램이 적은 귀의 쪽이고, X−나 X+만 고르면 폭의 가운데를 적은 것으로 봅니다.'),
+      h('p', { class: 'hint' }, '홀더 폭은 바깥 공구의 홀더가 Z로 차지하는 폭입니다. 날에서 향한 쪽의 반대로 그만큼, 홈 날은 가운데에서 두 쪽으로 똑같이 본 것이 「척과 심압대」에 닿는지 봅니다.'),
       h('p', { class: 'hint' }, '노즈 R은 보정 값(G10 · G41.1 · 정보 탭의 「선반 공구 표」)과 주석의 인서트 이름(CNMG120408이면 0.8)에서 읽습니다. 없으면 0으로 둡니다. 바꾼 값은 이 문서의 이름으로 이 브라우저에 기억합니다.'),
       forget,
     );
@@ -695,6 +800,33 @@ export class TurnDesk {
       const facts = await once(this.host, this.request(d, { move: d.nc!.moves.count, frac: 0 }), say, signal);
       if (facts && this.of === d.nc) this.known = { of: d.nc!, sig, facts };
     }
+  }
+
+  /** 634차: 살을 걷어 낸 토막마다의 부피와 단면(깎는 힘과 동력 — power-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
+  async power(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<PowerFacts | string | null> {
+    this.open(d);
+    const why = this.why();
+    if (why) return why;
+    const req = this.request(d, { move: d.nc!.moves.count, frac: 0 }, true);
+    const { feed, spins, inch } = req;
+    const facts = await once(this.host, req, say, signal);
+    if (!facts || this.of !== d.nc) return null;
+    const { moves: m } = d.nc!;
+    const tools = this.rows.filter((r) => r.tool.kind !== 'live' && r.tool.kind !== 'none' && !r.thread).map((r) => ({ number: r.number, dia: r.tool.size, teeth: 0, drill: r.tool.kind === 'drill' ? r.tool.angle / 2 : 0, wide: () => r.tool.size }));
+    return {
+      lathe: true,
+      guessed: !this.own,
+      tools,
+      bites: null,
+      cuts: (_, toolOf) => {
+        const got = turnCuts(facts.bites!, m, { feed, spins: spins!, inch }, toolOf);
+        for (const [k, why] of [['thread', 'thread'], ['size', 'size']] as const) {
+          const s = facts.skips[k];
+          if (s) got.lack.set(why, { count: s.count, move: s.move, tools: new Set(s.tools) });
+        }
+        return got;
+      },
+    };
   }
 
   /** 작업 시트의 「한꺼번에 깎는 양」 */
@@ -743,13 +875,15 @@ export class TurnDesk {
     const seen = inner.filter((r) => r.tool.bar > 0).length;
     return {
       d,
-      rows: [...rows(sure, '날', '닿음'), ...rows(bar, '안지름 바', '닿음'), ...rows(late, '날', '절단한 뒤'), ...rows(unsure, '날', '확실하지 않음')],
+      rows: [
+        ...this.held(d, facts.holds ?? []).map((x): TouchRow => ({ move: x.move, line: m.line[x.move]!, tool: m.tool[x.move]!, part: PART[x.part], on: ON[x.on], state: '닿음', rapid: m.kind[x.move] === 0, depth: x.depth, side: 0, gap: null, at: null })),
+        ...rows(sure, '날', '닿음'), ...rows(bar, '안지름 바', '닿음'), ...rows(late, '날', '절단한 뒤'), ...rows(unsure, '날', '확실하지 않음')],
       fixtures: [],
       seen: [
         '급속이 소재를 지나는지는 프로그램 전체를 회전체 소재에 대고 봤습니다. 소재의 크기가 실제와 같아야 맞습니다.',
         ...(seen ? [`안지름 공구 ${fmtInt(seen)}개의 바가 반대편 벽에 닿는지 봤습니다.`] : []),
         ...(inner.length > seen ? [`바의 지름을 적지 않은 안지름 공구 ${fmtInt(inner.length - seen)}개는 바가 닿는지 보지 않았습니다.`] : []),
-        '척과 조, 심압대, 공구대, 홀더가 닿는 것은 보지 않았습니다.',
+        ...(facts.holds ? this.holdSays(d) : ['척과 조, 심압대, 공구대, 홀더가 닿는 것은 보지 않았습니다.']),
         ...(facts.doubt >= 0 ? ['깎지 않은 절삭 이동이 있어, 그 뒤에 급속이 닿은 줄은 「확실하지 않음」으로 적었습니다.'] : []),
       ],
       face: null,
@@ -765,6 +899,8 @@ function sideOf(tip: number): string {
   return [s(x, 'X'), s(z, 'Z')].filter(Boolean).join(' ');
 }
 
+const PART: Record<HoldHit['part'], string> = { edge: '날', holder: '홀더' };
+const ON: Record<HoldHit['on'], string> = { chuck: '척', tail: '심압대' };
 const NO_SPOT = (): string => `절입 × 이송(한 바퀴에 나아가는 거리)이 보통의 ${fmtNum(SPOT)}배를 넘는 곳을 찾지 못했습니다.`;
 const HEAVY = (): string => `같은 공구가 이어 깎는 길에서 갑자기 깊어진 곳, 고르게 깎던 층 가운데 깊은 층, 이송이 몇 배로 빠른 곳입니다. 절입 × 이송이 보통의 ${fmtNum(SPOT)}배를 넘는 곳만 적고, 2 mm(0.08 inch)나 노즈 지름의 두 배보다 짧은 턱과 앞 공구의 노즈가 안쪽 귀에 남긴 살은 적지 않습니다.`;
 const HELD = '여기에 적은 절입은 0.5 mm(0.02 inch) 넘게 이어진 데 가운데 가장 깊은 값입니다.';

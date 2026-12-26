@@ -168,6 +168,21 @@ describe('Sinumerik 선반의 펼치기', () => {
   };
   const T = `${S}T1 D1\nG97 S800 M3 F0.3\nG0 X40 Z5\n`;
 
+  it('634차: 사이클을 남긴 채 변수만 풀어도 윤곽이 따라온다: 이름으로 부른 것, 표지 사이의 것, 돌고 지난 것. 윤곽의 변수는 까닭을 말한다', () => {
+    const only = { ...ALL, cycles: false };
+    const K = 'G1 X20 Z0\nZ-10\nX30\nX38\n';
+    const at = (npp: string): string => `R1=44\nG1 X=R1\nCYCLE95("${npp}",2,,,,0.2,0.2,0.1,1)\n`;
+    const end = 'G0 X200 Z150\nM30\n';
+    const P = K.trim().replace(/\n/g, ' | ');
+    expect(flat(`${T}${at('KONT')}${end}%_N_KONT_SPF\n${K}M17\n`, only).text).toContain(`G1 X=44 | CYCLE95("KONT",2,,,,0.2,0.2,0.1,1) | G0 X200 Z150 | M30 | %_N_KONT_SPF | ${P} | M17`);
+    expect(flat(`${T}${at('A1:A2')}${end}A1:\n${K}A2:\n`, only).text).toMatch(new RegExp(`M30 \\| A1: \\| ${P.replace(/\|/g, '\\|')} \\| A2:`));
+    // 윤곽을 다듬는 길로도 돌았으면 표지가 빠지므로 뒤에 한 번 더 붙는다. N 번호로 가리킨 것은 그대로 남는다
+    expect(flat(`${T}${at('A1:A2')}G0 X20 Z2\nA1:\n${K}A2:\n${end}`, only).text.split(P)).toHaveLength(3);
+    expect(flat(`${T}${at('N10:N40')}G0 X20 Z2\nN10 G1 X20 Z0\nN20 Z-10\nN30 X30\nN40 X38\n${end}`, only).text).toMatch(/M30( \| )?$/);
+    expect(flat(`${T}${at('KONT')}${end}%_N_KONT_SPF\n${K.replace('X30', 'X=R1-14')}M17\n`, only).why).toMatch(/윤곽이 변수를 씁니다/);
+  });
+
+
   it('나사는 G33으로, 여러 줄 나사는 시작 각까지. 켜 둔 G91과 뒤의 줄이 기대는 F를 되돌린다', () => {
     const a = flat(`${T}G91\nCYCLE97(2,,0,-20,30,30,2,2,1,,,90,1,,1,2)\nG0 X2\nG90\n${E}`);
     expect(a.text).toContain('G91 | G90 G0 X32 Z2 | X28 | G33 Z-22 K2 SF=90 | G0 X32 | Z2 | X28 | G33 Z-22 K2 SF=270 | G0 X32 | Z2 | G91 | G0 X2');

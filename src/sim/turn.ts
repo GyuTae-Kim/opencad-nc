@@ -27,7 +27,9 @@ import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../mod
 import { AirBook, AirRun, type SimAir } from './air';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
 import { pointOf } from './load';
+import type { TurnBites } from '../power';
 import { turnGap } from './turn-air';
+import { holdAt, type HoldHit, type HoldTool, type TurnHold } from './turn-hold';
 import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab } from './turn-solid';
 import { FINE, HOLD, TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
 
@@ -48,6 +50,8 @@ export interface TurnTool {
   angle: number;
   /** 안지름 바의 지름(모르면 0 — 보지 않는다) */
   bar: number;
+  /** 634차: 바깥 공구의 홀더 폭(Z. 모르면 0 — 날만 본다) */
+  wide?: number;
 }
 
 /** 소재: 환봉이나 관 */
@@ -79,6 +83,10 @@ export interface TurnInput {
   comp: { at: Int32Array; seg: Float64Array } | null;
   /** 닿은 것으로 보지 않는 겹침 */
   tol: number;
+  /** 634차: 사용자가 넣은 척과 심압대 */
+  hold?: TurnHold;
+  /** 634차: 살을 걷어 낸 토막마다의 부피와 단면도 적는다(깎는 힘과 동력 — power.ts) */
+  bites?: true;
   /** 630차: 걷어 낸 부피와 닿은 줄과 끊은 자리만 적는다(가공마다의 절입 · 허공 · 절삭 조건은 재지 않는다 — turn-line.ts) */
   plain?: boolean;
 }
@@ -128,6 +136,10 @@ export interface TurnFacts {
   doubt: number;
   /** 절단한 이동과 그 자리(가장 왼쪽 Z). 없으면 null */
   parted: { move: number; z: number } | null;
+  /** 634차: 척 · 심압대에 든 이동(hold를 넣었을 때만) */
+  holds?: HoldHit[];
+  /** 634차: bites를 물었을 때만 */
+  bites?: TurnBites;
 }
 
 /** 나눈 선분의 처짐(mm로 0.0005) */
@@ -229,7 +241,7 @@ export class TurnEngine {
     }
     this.skip = new Uint8Array(m.count);
     for (let k = 0; k < threads.length; k += 2) this.skip.fill(1, threads[k]!, threads[k + 1]!);
-    this.facts = { hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
+    this.facts = { ...(input.hold ? { holds: [] } : {}), ...(input.bites ? { bites: { rows: [] } } : {}), hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
     this.divide();
     this.air = new AirRun(this.book, this.mm, () => 0, (run, from, to, tool, most) => turnGap(this.solid, this.ready.get(tool)!.tool, this.mm, run, from, to, most), (i, along) => pointOf(m, i, along), true);
     this.spots = new TurnSpots(this.mm, input.guess, tools.reduce((n, { tool }) => Math.max(n, tool.kind === 'turn' ? tool.r : 0), 0), this.facts.doubt);
@@ -321,7 +333,7 @@ export class TurnEngine {
 
   /** 이동 i를 처음부터 to(비율)까지. 이미 조금 했으면 그만큼은 다시 지나도 답이 같다 */
   private move(i: number, to: number): void {
-    const { moves: m, comp, speed, jobs } = this.input;
+    const { moves: m, speed, jobs } = this.input;
     const fresh = i >= this.known;
     if (fresh && this.job + 1 < jobs.length && jobs[this.job + 1]! <= i) {
       this.endJob();
@@ -331,6 +343,7 @@ export class TurnEngine {
     const rapid = m.kind[i] === MOVE_RAPID;
     if (fresh && (rapid || this.skip[i] || flags & FLAG_MACHINE_EST)) this.air.stop();
     if (flags & FLAG_MACHINE_EST && !(flags & FLAG_START_EST)) return;
+    if (fresh && this.input.hold) this.gripped(i);
     if (this.skip[i]) {
       if (fresh) this.spots.cut();
       this.tail = [];
@@ -345,7 +358,13 @@ export class TurnEngine {
       this.spots.cut();
     }
     this.shift = t.tool.kind === 'turn' ? [-t.tz * t.tool.r, -t.tx * t.tool.r] : [0, 0];
-    const ends = flags & FLAG_START_EST;
+    this.along(i, t, to, (z0, x0, z1, x1) => this.line(i, t, rapid, z0, x0, z1, x1, speed[i]!, fresh));
+  }
+
+  /** 이동 i를 처음부터 to까지, 노즈의 중심(홈 날은 왼쪽 · 안쪽 귀의 중심, 드릴은 끝)이 가는 선분마다 */
+  private along(i: number, t: Ready, to: number, f: (z0: number, x0: number, z1: number, x1: number) => void): void {
+    const { moves: m, comp } = this.input;
+    const ends = m.flags[i]! & FLAG_START_EST;
     if (comp && comp.at[i + 1]! > comp.at[i]! && t.tool.kind === 'turn' && !ends) {
       // 보정을 켠 이동: 노즈 중심의 조각들을 길이의 몫으로
       const [a, b] = [comp.at[i]!, comp.at[i + 1]!];
@@ -357,7 +376,7 @@ export class TurnEngine {
         const len = Math.hypot(z1 - z0, x1 - x0);
         const g = len > 0 ? Math.min(1, (to * all - s) / len) : 1;
         s += len;
-        if (g > 0) this.line(i, t, rapid, z0, x0, z0 + (z1 - z0) * g, x0 + (x1 - x0) * g, speed[i]!, fresh);
+        if (g > 0) f(z0, x0, z0 + (z1 - z0) * g, x0 + (x1 - x0) * g);
       }
       return;
     }
@@ -369,10 +388,37 @@ export class TurnEngine {
     else if (tool.kind === 'face') [dz, dx] = [this.corner(tool), (tx > 0 ? -tool.size : tx < 0 ? 0 : -tool.size / 2) + this.corner(tool)];
     if (ends) {
       const k = i * 3 + 3;
-      this.line(i, t, rapid, m.points[k + 2]! + dz, flip * m.points[k]! + dx, m.points[k + 2]! + dz, flip * m.points[k]! + dx, speed[i]!, fresh);
-      return;
+      return f(m.points[k + 2]! + dz, flip * m.points[k]! + dx, m.points[k + 2]! + dz, flip * m.points[k]! + dx);
     }
-    eachChord(m, i, to, TOL * this.mm, (ax, _ay, az, bx, _by, bz) => this.line(i, t, rapid, az + dz, flip * ax + dx, bz + dz, flip * bx + dx, speed[i]!, fresh));
+    eachChord(m, i, to, TOL * this.mm, (ax, _ay, az, bx, _by, bz) => f(az + dz, flip * ax + dx, bz + dz, flip * bx + dx));
+  }
+
+  /** 634차: 이 이동에서 공구가 척 · 심압대에 드는가. 나사와 치수를 모르는 공구도 본다(도는 공구와 보지 않게 둔 것만 뺀다) */
+  private gripped(i: number): void {
+    const { moves: m, hold, stock, tol } = this.input;
+    const t = this.ready.get(m.tool[i]!);
+    if (!t || t.tool.kind === 'live' || t.tool.kind === 'none') return;
+    const { chuck, tail } = hold!;
+    const on = [...(chuck ? [['chuck', chuck] as const] : []), ...(tail && !tail.away?.[i] ? [['tail', tail] as const] : [])];
+    if (!on.length) return;
+    const shape = this.shapeOf(t);
+    const most = on.map(() => ({ edge: -Infinity, holder: -Infinity }));
+    this.along(i, t, 1, (z0, x0, z1, x1) => {
+      on.forEach(([name, where], k) => {
+        const got = holdAt(shape, where, name === 'tail', stock.outer, z0, x0, z1, x1);
+        most[k] = { edge: Math.max(most[k]!.edge, got.edge), holder: Math.max(most[k]!.holder, got.holder) };
+      });
+    });
+    on.forEach(([name], k) => {
+      const { edge, holder } = most[k]!;
+      if (Math.max(edge, holder) > tol) this.facts.holds!.push({ move: i, on: name, part: edge > tol ? 'edge' : 'holder', depth: edge > tol ? edge : holder });
+    });
+  }
+  private readonly shapes = new Map<Ready, HoldTool>();
+  private shapeOf(t: Ready): HoldTool {
+    let s = this.shapes.get(t);
+    if (!s) this.shapes.set(t, (s = shapeOf(t, this.corner(t.tool))));
+    return s;
   }
 
   /** 홈 날의 귀 반지름: 폭의 반까지 */
@@ -439,7 +485,10 @@ export class TurnEngine {
       if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm) this.air.cut(len / n, sec);
       else this.air.clear({ move: i, at: this.gone, len: len / n, sec, a: [az, ax, 0], b: [bz, bx, 0] });
       this.gone += len / n;
-      if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm && chip.from < this.parted) this.speeds(i, t, ax, bx, sec);
+      if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm && chip.from < this.parted) {
+        this.speeds(i, t, ax, bx, sec);
+        this.facts.bites?.rows.push(i, chip.volume, chip.area, len / n, Math.abs((ax + bx) / 2 - (kind === 'groove' ? -t.tx * this.corner(t.tool) : this.shift[1])), kind === 'drill' ? 3 : way);
+      }
       this.measure(i, chip, len / n, speed, size);
       if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
     }
@@ -757,6 +806,21 @@ export class TurnEngine {
     this.deep = { depth: 0, move: -1 };
     if (this.known === this.count) this.job = -1;
   }
+}
+
+/** 634차: 노즈의 중심(along이 주는 자리)에서 본 공구의 꼴. corner = 홈 날의 귀 반지름 */
+function shapeOf({ tool, tz, tx }: Ready, corner: number): HoldTool {
+  const { kind, size, bar } = tool;
+  const wide = tool.wide ?? 0;
+  if (kind === 'drill') return { out: false, r: 0, wide: 0, holder: null, span: [-size / 2, size / 2] };
+  if (kind === 'face') return { out: false, r: corner, wide: 0, holder: null, span: [-corner, size - corner] };
+  const r = kind === 'groove' ? corner : tool.r;
+  const f = kind === 'groove' ? size - 2 * r : 0;
+  if (tx > 0) return { out: false, r, wide: f, holder: null, span: [r - Math.max(2 * r, bar), r] };
+  // 향한 쪽의 옆은 날과 나란하고, 홀더는 그 반대로 뻗는다. 홈 날과 곧은 날은 어느 쪽인지 몰라 두 쪽으로 똑같이 본다
+  const mid = f / 2;
+  const holder: [number, number] = kind === 'groove' || !tz ? [mid - wide / 2, mid + wide / 2] : tz < 0 ? [0, wide - r] : [r - wide, 0];
+  return { out: true, r, wide: f, holder: wide > f + 2 * r ? holder : null, span: [0, 0] };
 }
 
 /** 앞(Z+)으로 열린 데: 아랫선 z(x)(아래로 볼록)를 z마다의 반지름 구간으로 뒤집는다 */

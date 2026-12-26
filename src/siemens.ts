@@ -4283,6 +4283,7 @@ class SiemensRunner extends Runner {
       }
       lo = sec.line + 1;
       for (const h of this.sectionLines.keys()) if (h >= lo && h - 1 < hi) hi = h - 1;
+      this.log?.contour(lo, hi, name, cyc);
       if (parts.length === 1) return [lo, hi];
     } else if (parts.length !== 2) {
       this.w.add(`${cyc}: 윤곽 구간 ${npp}을(를) 찾지 못함 — 그리지 않음`, line);
@@ -4300,6 +4301,7 @@ class SiemensRunner extends Runner {
       this.w.add(`${cyc}: 윤곽 구간 ${npp}을(를) 찾지 못함 — 그리지 않음`, line);
       return null;
     }
+    if (!k) this.log?.contour(s, e, '', cyc);
     return [s, e];
   }
 

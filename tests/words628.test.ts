@@ -265,3 +265,24 @@ it('630차: 첫 프로그램이 적지 않고 기대는 것을 파일의 처음�
     top('mpf', full, sie('G17 G90 G54 G71', 'F60\nMCALL CYCLE81(10,0,2,-5)\nX5 Y5\nMCALL\n')), top('mpf', sie('G17 G90 G71', 'G54\nX1\n'), full),
   ]).toEqual(['G17 G90 G54 G71 G94', '작업 좌표계를 부르는 줄', 'DEF REAL A1 | G71 | G17 | G54', 'TRANS | G17 G90 G54 G71 G94', 'G17 G90 G54 G71 G94', 'G90 | G17 G54 G71', 'MCALL | G17 G90 G54 G71 G94', 'G54 | G17 G90 G71']);
 });
+
+it('634차: 온 원에 가까운 원호를 반지름으로 적었으면, 반올림할 값이 있을 때 가운데를 적는다(전에는 다르다며 짓지 않았다)', () => {
+  // 가운데는 두 끝 (31 ÷ 3, 0) · (10.5, 0.2)와 반지름 10에서 손으로 셈한 것: (2.7351, 6.5013)
+  const near = (text: string, re: RegExp, add: readonly number[] = [0, 0]): string => {
+    const m = re.exec(text);
+    return m && Math.hypot(Number(m[1]) + add[0]! - 2.7351, Number(m[2]) + add[1]! - 6.5013) < 2e-3 ? '같음' : text;
+  };
+  expect(near(unfold('G21 G90 G17 G94 G54\nT1 M6\nS1000 M3\n#1=31/3\nG0 X[#1] Y0.\nZ1.\nG1 Z-1. F100.\nG2 X10.5 Y0.2 R-10.\nG0 Z5.\nM30\n', 'nc'), /G2 X10\.5 Y0\.2 I(-?[\d.]+) J(-?[\d.]+)/, [10.333, 0])).toBe('같음');
+  expect(near(unfold(`${S}R1=31/3\nX=R1\nG1 Z-1\nG2 X10.5 Y0.2 CR=-10\nG0 Z5\nM30\n`, 'mpf'), /G2 X10\.5 Y0\.2 I=AC\(([\d.]+)\) J=AC\(([\d.]+)\)/)).toBe('같음');
+  // 뒤에서 앞의 극을 쓰면 되돌린다
+  const h = unfold(hei('Q1 = 31 / 3', 'CC X+1 Y+2', 'L X+Q1 R0 FMAX', 'L Z-1 F100', 'CR X+10.5 Y+0.2 R-10 DR- F200', 'L X+20 Y+2', 'C X+1 Y+21 DR+', 'M30'), 'h');
+  expect(near(h, /CC X\+([\d.]+) Y\+([\d.]+)\n\d+ C X\+10\.5 Y\+0\.2 DR- F200\n\d+ CC X\+1 Y\+2\n/)).toBe('같음');
+  // 딱 떨어지는 값과 틈이 넓은 원호는 처음 글 그대로다
+  expect(unfold(`${S}R1=10\nX=R1\nG1 Z-1\nG2 X10.5 Y0.2 CR=-10\nG2 X=R1+15 Y0.2 CR=-8\nM30\n`, 'mpf')).toMatch(/Y0\.2 CR=-10\nG2 X=25 Y0\.2 CR=-8\n/);
+});
+
+it('634차: 사이클을 남기고 부르기만 풀어도 사이클이 부르는 윤곽은 끝난 뒤에 붙는다', () => {
+  const mill = `${S}R1=5\nZ=R1 F100\nCYCLE72("KONT",5,0,2,-4,4,0,0,200,100,11,41,2,5,200)\nM30\n%_N_KONT_SPF\nG1 X10 Y10\nX50\nY40\nM17\n`;
+  expect(unfold(mill, 'mpf', { frames: false })).toMatch(/M30\n%_N_KONT_SPF\nG1 X10 Y10\nX50\nY40\nM17\n$/);
+  expect(unfold(mill.replace('X50\n', 'X=R1*10\n'), 'mpf', { frames: false })).toMatch(/^사이클이 부르는 윤곽이 변수를 씁니다/);
+});
