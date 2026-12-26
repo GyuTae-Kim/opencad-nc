@@ -74,7 +74,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     units: p.units,
     ...(p.latheSystem ? { latheSystem: p.latheSystem } : {}),
     ...(p.compRuns ? { compRuns: p.compRuns } : {}),
-    ...(p.lathe ? { lathe: true, ...(p.threads ? { threads: p.threads } : {}), ...(p.css ? { css: p.css } : {}) } : {}),
+    ...(p.lathe ? { lathe: true, ...(p.threads ? { threads: p.threads } : {}), ...(p.grooves ? { grooves: p.grooves } : {}), ...(p.css ? { css: p.css } : {}) } : {}),
     ...(p.taps ? { taps: p.taps } : {}),
     ...(p.hLengths ? { hLengths: p.hLengths } : {}),
     ...(p.turns ? { turns: p.turns } : {}),

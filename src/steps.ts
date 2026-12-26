@@ -39,6 +39,11 @@ export interface NcTurnStep {
   wide: number;
   /** 여섯씩 [그 길이 든 줄, 갈래, X, Z, 원호의 I · 나사의 리드, 원호의 K](X는 프로그램에 적는 값, I · K는 시작점에서 가운데까지) */
   path: number[];
+  /** 631차: Sinumerik — path의 하나마다 셋씩 [적은 F(없으면 0), 켜고 끄는 보정(40 · 41 · 42, 없으면 0), 나사의 시작 각] */
+  more?: number[];
+  /** 631차: Sinumerik — 이름과, 사이클 앞에 켜져 있던 F(적은 적이 없으면 0) */
+  name?: string;
+  feed?: number;
 }
 
 /** 628차: 펼칠 수 있는 구멍 사이클(Heidenhain). 나머지는 주축과 맞물리거나(탭 · 202 정밀 보링 · 241) 옆으로 깎는다 */
@@ -183,6 +188,15 @@ export class StepLog {
     let t = this.turns.get(at);
     if (!t) this.turns.set(at, (t = { code: 0, from: null, wide: 1, path: [] }));
     t.path.push(line, kind, x, z, i, k);
+  }
+  /** 631차: Sinumerik의 선반 사이클 */
+  lathe(name: string, from: NcTurnStep['from'], wide: number, feed: number): void {
+    this.turns.set(this.line.n - 1, { code: Number(name.slice(5)) * 10, from, wide, path: [], more: [], name, feed });
+  }
+  step(line: number, kind: number, x: number, z: number, i: number, k: number, feed: number, comp: number, angle: number): void {
+    const t = this.turns.get(this.line.n - 1);
+    t?.path.push(line, kind, x, z, i, k);
+    t?.more?.push(feed, comp, angle);
   }
   /** 식 하나(줄의 글자 [from, to)) */
   cut(from: number, to: number, v: number): void {

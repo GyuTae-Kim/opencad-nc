@@ -256,25 +256,28 @@ const SHIFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" strok
 const PLACE = '프로그램 옮기고 돌리기';
 const NUMBER = '줄 번호 다시 매기기';
 const UNFOLD = '프로그램 펼치기와 나누기';
+const UNFOLD_TURN = '프로그램 펼치기';
 const TURNED = '줄 번호 다시 매기기 · 펼치기 · 합치기';
 /**
  * 624차: 그 옆의 「프로그램 옮기고 돌리기」(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 되고, 629차부터 그 상자에서 펼치기도, 630차부터 합치기도 연다.
  * 627차: 옮기지 않는 것(부프로그램을 함께 연 작업 · Heidenhain)에서는 펼치기와 나누기(src/unfold.ts · src/divide.ts)를 바로 연다. 차례로 이은 작업에서는 감춘다
  */
-const onlyUnfold = (d: NcDoc): boolean => !!d.job || d.nc?.kind === 'heidenhain';
+const onlyUnfold = (d: NcDoc): boolean => !!d.job || d.nc?.kind === 'heidenhain' || sieTurn(d);
+/** 631차: Sinumerik의 선반은 펼치기만 된다(줄 번호와 합치기는 아직). 윤곽을 다른 파일에서 부르는 일이 많아 함께 연 작업에서도 */
+const sieTurn = (d: NcDoc): boolean => !!d.nc?.lathe && d.nc.dialect === 'siemens';
 function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
   let b = find.querySelector<HTMLButtonElement>('.place-btn');
   if (!b) {
     find.append((b = h('button', { class: 'btn small icon-only place-btn', type: 'button', title: PLACE, 'aria-label': PLACE, html: SHIFT })));
     b.addEventListener('click', () => openPlace(p));
   }
-  b.title = d.nc?.lathe ? TURNED : onlyUnfold(d) ? UNFOLD : PLACE;
+  b.title = sieTurn(d) ? UNFOLD_TURN : d.nc?.lathe ? TURNED : onlyUnfold(d) ? UNFOLD : PLACE;
   b.setAttribute('aria-label', b.title);
-  b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && (d.nc.dialect === 'siemens' || !!d.job));
+  b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && !!d.job && !sieTurn(d));
 }
 function openPlace(p: InfoPanel): void {
   oneShot();
-  if (p.doc?.nc?.lathe) return openNumber(p);
+  if (p.doc?.nc?.lathe && !sieTurn(p.doc)) return openNumber(p);
   if (p.doc && onlyUnfold(p.doc)) return openUnfold(p);
   void import('./place-ui').then(
     (m) => {

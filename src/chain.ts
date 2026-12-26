@@ -181,6 +181,8 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
   if (lengths.length) out.hLengths = lengths;
   const threads = list((p, k) => (p.threads ?? []).map((v) => v + at[k]!));
   if (threads.length) out.threads = threads;
+  const grooves = list((p, k) => (p.grooves ?? []).map((v, i) => (i % 6 < 2 ? v + at[k]! : v)));
+  if (grooves.length) out.grooves = grooves;
   const css = list((p, k) => (p.css ?? []).map((v, i) => (i % 3 ? v : v + at[k]!)));
   if (css.length) out.css = css;
   const taps = list((p, k) => (p.taps ?? []).map((v, i) => (i % 3 ? v : v + at[k]!)));

@@ -1789,7 +1789,7 @@ export class Runner extends NcEmitter {
   protected log: StepLog | null = null;
   said: number[] | null = null;
   /** 프로그램의 좌표로(적은 단위) */
-  private told(p: readonly number[]): [number, number, number] {
+  protected told(p: readonly number[]): [number, number, number] {
     const q = [p[0]! - this.off[0]!, p[1]! - this.off[1]!, p[2]! - this.off[2]!];
     if (this.xfInv) applyAffine(this.xfInv, q, q);
     return [q[0]! / this.axScale[0]!, q[1]! / this.axScale[1]!, q[2]! / this.axScale[2]!];
@@ -2173,6 +2173,54 @@ export class Runner extends NcEmitter {
         this.updateOff();
         this.g92[a] = this.pos[a]! - blk.val[AXIS_LETTER[a]!]! * this.axScale[a]! - this.off[a]!;
       }
+    this.g92Par = this.g92.slice();
+    this.g92On = true;
+    this.updateOff();
+  }
+
+  /** 631차: 선반의 G50 X Z가 앞에서 잡은 자리 — 적은 X(적지 않았으면 빈 글) → 그때의 Z와 원점(표시 단위) */
+  private datums = new Map<string, [number, number]>();
+  /**
+   * 631차: 선반의 원점 잡기(A 체계 G50 X Z, B · C 체계와 LinuxCNC G92). 소재가 도는 축은 움직이지 않으므로 프로그램의 X0은 늘 회전 중심이다: X는 원점을 옮기지 않고
+   * 공구 끝이 그 자리에 있다고 본다. 전에는 밀링의 G92처럼 시작한 자리를 화면의 0으로 보아, G50 X200. Z150.으로 시작하는 프로그램이 회전 중심에서 100 mm 벗어나 그려졌다.
+   *
+   * | Z를 적은 때 | 원점(Z0) |
+   * |---|---|
+   * | 어디 있는지 모름(처음) | 그대로 두고 공구 끝이 거기 있다고 봄 |
+   * | 앞에서 같은 X로 잡은 적이 있고, 지금 자리가 그 X가 아니거나 기준점(G28)임 | 같은 자리에 돌아와 다시 잡은 것: Z의 차이만큼 옮김 |
+   * | 지금 자리의 X와 다른 X(처음 보는 X)를 적음 | 공구를 바꿔 잰 것: 그대로 두고 공구 끝만 옮김 |
+   * | 지금 자리의 X와 같거나 X를 적지 않음 | 지금 자리의 Z가 그 값이 되게 옮김(다음 부품) |
+   *
+   * U · W는 지금 좌표에 더한 값으로 다시 잡는다(원점은 거꾸로 옮겨 감 — G50 W33.이면 척 쪽으로 33). 전에는 말없이 지나갔다
+   */
+  private latheDatum(blk: Block, line: number): void {
+    const now = this.pos.slice();
+    const bits = (blk.has[LX] ? 1 : 0) | (blk.has[LZ] ? 4 : 0);
+    const sure = this.known & ~this.machHigh;
+    if (blk.has[LX]) this.g92[0] = 0;
+    // 어디 있는지 모른 채 처음 잡는다(다시 돌릴 때도 — again)
+    if (blk.has[LZ] && !(sure & 4) && !this.datums.size) this.g92[2] = 0;
+    this.updateOff();
+    const x = blk.has[LX] ? blk.val[LX]! * this.axScale[0]! + this.off[0]! : now[0]!;
+    if (blk.has[LX]) now[0] = x;
+    if (blk.has[LZ]) {
+      const z = blk.val[LZ]! * this.scale;
+      const key = blk.has[LX] ? x.toFixed(4) : '';
+      const was = this.datums.get(key);
+      const here = !!(sure & 4) && (!blk.has[LX] || (!!(sure & 1) && Math.abs(x - this.pos[0]!) < 1e-6));
+      const free = this.off[2]! - this.g92[2]!;
+      if (here) this.g92[2] = this.pos[2]! - z - free;
+      else if (was && this.known & 4) this.g92[2] = was[1] + was[0] - z;
+      else if (sure & 4 && Math.abs(z + this.off[2]! - this.pos[2]!) > 1e-6) this.w.add('지금 자리와 다른 X로 원점을 다시 잡은 것은 공구를 바꿔 잰 것으로 보고 Z0을 그대로 둠', line);
+      this.updateOff();
+      now[2] = z + this.off[2]!;
+      this.datums.set(key, [z, this.g92[2]!]);
+    }
+    if (bits) this.tipAt(bits, now);
+    const [u, w] = [blk.has[LU] && !blk.has[LX], blk.has[LW] && !blk.has[LZ]];
+    if (u || w) this.w.add('원점을 잡는 블록의 U·W는 지금 좌표에 더한 값으로 다시 잡는 것으로 읽음', line);
+    if (u && sure & 1) this.tipAt(1, [this.pos[0]! + blk.val[LU]! * this.axScale[0]!, 0, 0]);
+    if (w) this.g92[2]! -= blk.val[LW]! * this.scale;
     this.g92Par = this.g92.slice();
     this.g92On = true;
     this.updateOff();
@@ -3071,7 +3119,9 @@ export class Runner extends NcEmitter {
       case 110:
         return this.endBlock(blk, line);
       case 920:
-        this.preset(blk, [0, 1, 2]);
+        // 631차: 선반에서 아직 움직이지 않았으면 회전 중심이 X0이다
+        if (this.lathe && !this.reach && !this.xf && !(this.known & 5)) this.latheDatum(blk, line);
+        else this.preset(blk, [0, 1, 2]);
         return this.endBlock(blk, line);
       // 570차: G92.1은 값을 0으로, G92.2는 끄기만, G92.3은 적어 둔 값을 다시 건다(LinuxCNC 설명서 「suspends but does not zero out the G92 variables」·
       // 「applies offset values that have been suspended」). 전에는 G92.3이 아무 일도 하지 않아 뒤 경로가 G92 앞 원점에 그려졌다
@@ -3642,7 +3692,8 @@ export class Runner extends NcEmitter {
 
   /** 선반 T0101 = 공구 01·보정 01. 559차: 주석의 공구 번호도 같은 셈으로(onComments) */
   private toolOf(t: number): number {
-    return this.lathe && t >= 100 ? Math.floor(t / 100) : t;
+    // 631차: Sinumerik의 T는 공구 번호뿐이다(보정은 D). 이름으로 부른 공구는 100000번부터라, 전에는 나눈 몫이 모두 1000이 되어 온 프로그램이 한 공구로 깎였다
+    return this.lathe && t >= 100 && this.dialect !== 'siemens' ? Math.floor(t / 100) : t;
   }
 
   protected onComments(blk: Block, line: number): void {
@@ -5538,8 +5589,9 @@ export class Runner extends NcEmitter {
     if (!this.fanucLathe && c >= 700 && c < 730) return this.linuxG7x(c, blk, line);
     switch (c) {
       case 500: {
-        // G50 X Z: 지금 위치의 좌표를 주어진 값으로(G92와 같음)
-        this.preset(blk, [0, 2]);
+        // G50 X Z: 지금 위치의 좌표를 주어진 값으로. 기계 좌표로 셈할 때(618차)와 좌표를 돌리거나 뒤집는 동안에는 G92처럼
+        if (this.reach || this.xf) this.preset(blk, [0, 2]);
+        else this.latheDatum(blk, line);
         return;
       }
       case 700:
@@ -7000,6 +7052,7 @@ export class Runner extends NcEmitter {
     this.loops = [];
     this.ifTaken.clear();
     this.repeatLeft.clear();
+    this.datums.clear();
     this.maxBlocks += this.blocks;
     this.run();
   }
