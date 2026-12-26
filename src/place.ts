@@ -185,6 +185,11 @@ const TOOL_SUB = '부프로그램 안에서 공구를 바꿔, 공구마다 나�
 const PART_ONLY = '고른 공구만 여러 벌 놓을 때는 차례를 「공구마다 모두」로 고르십시오.';
 const NO_END = '프로그램이 끝나는 줄(M30 · M2)을 찾지 못했습니다.';
 const NO_CODE = '이 컨트롤러에는 그렇게 옮기는 코드가 없거나, 있는지 확인하지 못했습니다. 「좌표를 고쳐 적기」를 고르십시오.';
+/**
+ * 한 축만 거울이면 원호와 보정뿐 아니라 좌표 회전의 방향도 뒤집힌다(535차가 적은 Fanuc 안내 글의 검색 요지, 624차 검토에서 다시 봄. 정본 설명서는 읽지 못함).
+ * 그러면 G51.1 뒤의 G68 R17.5는 -17.5도로 돈다. 이 앱의 해석기는 적힌 대로 돌리므로 다시 읽어 견주는 것으로는 드러나지 않는다: 짓지 않는다
+ */
+const FLIP_TURN = '기능으로 거울과 돌리기를 함께 넣으면 도는 방향이 반대가 되는 컨트롤러가 있어 짓지 않습니다. 「좌표를 고쳐 적기」를 고르십시오.';
 const COPY_CODE = '기능을 넣어 여러 벌 놓을 때는 옮기기만 됩니다. 돌리거나 뒤집은 것을 여러 벌 놓으려면 「좌표를 고쳐 적기」를 고르십시오.';
 const ONLY_CODE = '고른 공구만 옮길 때는 「좌표를 고쳐 적기」를 고르십시오.';
 const AT_COMP = '반경 보정을 켠 채로 좌표 회전이나 거울을 켜고 꺼야 하는 줄입니다. 알람이 납니다.';
@@ -970,6 +975,7 @@ function* inserted(d: PlaceDoc, ask: PlaceAsk, digits: number): Generator<void, 
   if (!kit || (shift && !kit.shift) || (deg && !kit.turn) || (axis && !kit.flip)) stop(NO_CODE, -1);
   // Haas의 거울은 작업 원점에서만 뒤집는다: 옮기거나 돌리는 것과 겹치면 어디서 뒤집는지 확인하지 못했다
   if (d.dialect === 'haas' && axis && (shift || deg)) stop(NO_CODE, -1);
+  if (deg && axis) stop(FLIP_TURN, -1);
   if (ask.only) stop(ONLY_CODE, -1);
   if (copies > 1 && (deg || axis)) stop(COPY_CODE, -1);
   const walker = yield* new Walker(d, false).scan();

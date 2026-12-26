@@ -159,6 +159,9 @@ describe('컨트롤러의 기능 넣기', () => {
     expect([place(PART, { turn: 30, way: 'code' }, 'linuxcnc'), place('G21 G90\nG0 X1 Y1\nM2\n', { move: [1, 0, 0], way: 'code' }, 'grbl')].map((x) => String(x).slice(0, 13))).toEqual(['0 이 컨트롤러에는 그렇', '0 이 컨트롤러에는 그렇']);
     expect(String(place(PART.replace('G40 Y-10.', 'Y-10.'), { mirror: 'X', way: 'code' }))).toContain('반경 보정을 켠 채로');
     // 이 파일에 없는 매크로는 해석기가 그리지 못해 견줌도 볼 수 없다: 켜기 앞에서 부르면 짓지 않는다
+    // 한 축만 거울이면 좌표 회전의 방향도 뒤집히는 컨트롤러가 있다. 고쳐 적는 것은 된다
+    expect(String(place(PART, { turn: 30, mirror: 'X', way: 'code' }))).toMatch(/도는 방향이 반대가 되는 컨트롤러/);
+    expect(String(place(PART, { turn: 30, mirror: 'X' }))).not.toMatch(/도는 방향/);
     expect(String(place(PART.replace('G0 G54 X-5.', 'G65 P9010 X1. Y1.\nG0 G54 X-5.'), { turn: 30, way: 'code' }))).toMatch(/^4 좌표 회전이나 거울을 켠 뒤의 첫 이동은/);
   });
 });

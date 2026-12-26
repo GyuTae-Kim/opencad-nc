@@ -4036,5 +4036,6 @@
   "위에서 본 깎는 길입니다. 굵은 선이 새 길, 옅은 선이 처음 길, 작은 십자가 작업 원점입니다.": "Cutting path from above. Bold: new path. Pale: original path. Small cross: work origin.",
   "재지 못한 프로그램 {0}개": "programs not measured: {0}",
   "더한 프로그램은 그 프로그램에 적힌 공작물을, 없으면 절삭 범위를 소재로 보고 쟀습니다. 한 공구에 프로그램이 여럿이면 가장 긴 길이입니다.": "Added programs were measured with the workpiece stated in them or, without one, with the cutting range as stock. For a tool used by several programs the longest length is shown.",
-  "누르면 끝까지 한 번 깎아, 공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이를 잽니다. 더한 프로그램도 함께 잽니다. 자루와 홀더의 치수는 깎기 탭의 공구 표에 넣습니다.": "Cuts the whole program once to measure the flute length and the stick-out from the holder each tool needs. Added programs are measured too. Enter shank and holder sizes in the tool table of the “Simulate” tab."
+  "누르면 끝까지 한 번 깎아, 공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이를 잽니다. 더한 프로그램도 함께 잽니다. 자루와 홀더의 치수는 깎기 탭의 공구 표에 넣습니다.": "Cuts the whole program once to measure the flute length and the stick-out from the holder each tool needs. Added programs are measured too. Enter shank and holder sizes in the tool table of the “Simulate” tab.",
+  "기능으로 거울과 돌리기를 함께 넣으면 도는 방향이 반대가 되는 컨트롤러가 있어 짓지 않습니다. 「좌표를 고쳐 적기」를 고르십시오.": "Not generated: on some controls, mirroring and rotation inserted together turn the wrong way. Choose “Rewrite coordinates”."
 }
