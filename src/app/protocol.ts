@@ -29,6 +29,8 @@ export interface NcOpenOptions {
   lathe?: boolean;
   /** Fanuc 선반 G 코드 체계(A·B·C). 없으면 글로 판별(정할 수 없으면 A) */
   latheSystem?: NcLatheSystem;
+  /** 622차: 선반의 X를 지름으로 읽는가(다른 컨트롤러로 옮겨 볼 때만 — 고르지 않으면 컨트롤러의 기본) */
+  latheDiameter?: boolean;
   /** 소수점 없는 좌표 값을 최소 입력 단위로(G-code, Fanuc DPI = 0 꼴) */
   integerUnits?: boolean;
   /** 회전축 A·B·C 감기(G-code) */
@@ -79,6 +81,13 @@ export type ParseResponse =
   | { id: number; type: 'error'; message: string };
 
 /** 화면 패널이 쓰는 G-code·Heidenhain 자료. 모델 전체가 아니라 패널에 필요한 것만 */
+/** 622차: written = 옮긴 길로 쟀으면 적힌 길로 잰 시간(초, 아니면 null), lost = 보정 값을 몰라 적힌 길로 잰 구간이 있음, by = 고른 것과 기계의 값 */
+interface CompTime {
+  written: number | null;
+  lost: boolean;
+  by: string;
+}
+
 export interface NcPayload {
   kind: 'gcode' | 'heidenhain';
   dialect: NcDialect;
@@ -151,7 +160,9 @@ export interface NcPayload {
   /** 직선 조각으로 나눈 원호의 처음 모습(감긴 각·기울인 평면 — 574차: 이동 상태의 중심·반지름, 측정의 중심) */
   bentArcs?: NcBentArcs;
   /** 607차: 시간에 넣은 가속과 감속(기계의 가속도를 준 때만) */
-  pace?: Omit<NcPace, 'marks'>;
+  pace?: NcPace;
+  /** 622차: 시간과 길이를 반경 보정으로 옮긴 길로 쟀는가(comp-time.ts — 밀링에서 보정을 켠 구간이 있을 때만) */
+  compTime?: CompTime;
   /** 608차: 회전축이 도는 시간(NcProgram.turning) */
   turning?: NcTurning;
   /** 드릴 구멍(하나라도 있을 때만 — 574차: 구멍 표 CSV) */

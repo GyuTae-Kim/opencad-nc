@@ -547,7 +547,7 @@ function reachGroup(p: InfoPanel, d: NcDoc): HTMLElement {
 }
 
 const PORT = '다른 컨트롤러로 옮기기 전 점검';
-/** 620차: 누를 때 받는 조각(port-ui.ts). 밀링 G-code만: 대화식은 다른 말이고, 선반은 코드의 체계가 달라 표가 없다 */
+/** 620차: 누를 때 받는 조각(port-ui.ts). G-code만: 대화식은 다른 말이다. 622차부터 선반도(표가 따로 있다 — port-lathe.ts) */
 function portGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const b = h('button', { class: 'btn small', type: 'button' }, '옮길 때 달라지는 줄 찾기');
   const run = (): void =>
@@ -641,7 +641,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (d.job) p.body.append(jobGroup(p, d, d.job));
   p.body.append(sheetGroup(p, d), compareGroup(p, d));
   if (d.nc) p.body.append(reachGroup(p, d));
-  if (d.nc?.kind === 'gcode' && !d.nc.lathe && !d.nc.notices.some((n) => n.dialect === 'okuma')) p.body.append(portGroup(p, d));
+  if (d.nc?.kind === 'gcode' && !(d.nc.lathe && d.nc.dialect === 'grbl') && !d.nc.notices.some((n) => n.dialect === 'okuma')) p.body.append(portGroup(p, d));
 
   const cb = d.nc?.cutBounds;
   if (cb)
@@ -869,7 +869,6 @@ const turnRows = (d: NcDoc, nc: NcPayload): HTMLElement[] =>
 /** 정보 탭의 공구 경로 부분(d.nc가 있을 때) */
 export function ncInfo(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc!;
-  const st = nc.stats;
   const u = unitLabel(d.scene.units);
   const f = sceneFeatures(d.scene);
   if (nc.kind === 'gcode') {
@@ -956,7 +955,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
   }
   // 306차: 칸 묶음(이름 = 묶음 제목 — 상자·선반 공구 표 칸이 하나뿐이어도 같은 묶음)
   if (opts.length) p.body.append(fieldGroup(withTips(group('보기 선택', ...opts))));
-  p.body.append(
+  const path = (st = nc.stats): HTMLElement =>
     group(
       '공구 경로',
       row('G-code 형식 · 단위', `${nc.kind === 'heidenhain' ? 'Heidenhain 대화식' : NC_DIALECT_NAMES[nc.dialect]}${f.lathe ? ' · 선반' : ''} · ${nc.units}`),
@@ -965,6 +964,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('이송 길이', `${sumText(st.feedLength, u)} ${u}`),
       row('급속 길이', `${sumText(st.rapidLength, u)} ${u}`),
       row('예상 시간', formatDuration(st.time)),
+      ...docLate().timeNotes(nc).map((t) => h('p', { class: 'hint' }, t)),
       ...turnRows(d, nc),
       ...paceRows(d, nc),
       row('이송 · 급속 · 휴지', `${formatDuration(st.feedTime)} · ${formatDuration(st.rapidTime)} · ${formatDuration(st.dwellTime)}`),
@@ -973,8 +973,12 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
       row('공구 교환 · 원호 · 구멍', `${fmtInt(st.toolChanges)} · ${fmtInt(st.arcCount)} · ${fmtInt(st.holeCount)}`),
       // 385차: 0보다 클 때만 그리는 행이라 0.1초 반올림이 0이 되는 합도 0이 아닌 글로(nonZeroDuration) — 전에는 0.02초가 「0:00.0」
       st.toolChangeTime > 0 ? row('공구 교환 시간', nonZeroDuration(st.toolChangeTime)) : null,
-    ),
-  );
+    );
+  // 622차: 시간만 다시 쟀으면(반경 보정) 이 묶음만 새로
+  const times = path();
+  times.dataset.times = '';
+  times.addEventListener('retime', () => times.replaceChildren(...path().childNodes));
+  p.body.append(times);
   if (nc.turning?.held) p.body.append(heldGroup(p, d, nc.turning));
   // 305차: 선반 공구 표 방향 고르기(보기 선택 묶음 — 기계·읽기 설정에 기억하고 다시 읽음)의 예고는 기계·읽기 설정 풀이 줄
   p.body.append(settingsGroup(p.host, p.body.querySelectorAll('.sim-pair select'), f.lathe, f.rotaryAxes, nc.dialect === 'haas'));

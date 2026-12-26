@@ -96,6 +96,10 @@ const PIECES: Row[] = [
   ['src/app/replace-ui.ts', "top.slice(0, NEAR).map(([w, n]) => `${w} × ${fmtInt(n)}`).join(' · ')", 1, '둠 — 621차 낱말이 달라 뺀 것 「X10 × 3 · X1.5 × 1」(프로그램의 글과 수라 옮기지 않음)'],
   ['src/app/port-ui.ts', "h('span', {}, '없는 코드'), ...(r.instead ? [' · ', h('span', {}, '대신'), ' '", 1, '둠 — 620차 「없는 코드 · 대신 G154 P」(조각마다 통째 열쇠, 코드는 옮기지 않음)'],
   ['src/app/port-ui.ts', "h('b', {}, k), ': ', ...says", 1, '둠 — 620차 「컨트롤러: 뜻 근거」(조각마다 통째 열쇠)'],
+  ['src/app/port-ui.ts', "h('span', {}, label), document.createTextNode(': '), says]", 1, '둠 — 622차 작업 시트의 「설정: 고른 것」(조각마다 통째 열쇠)'],
+  ['src/app/port-ui.ts', "h('span', {}, '줄:'), ' ', ...some.flatMap((l, k) => [k ? ', '", 1, '둠 — 622차 작업 시트의 줄 번호 나열(수와 파일 글)'],
+  ['src/app/port-ui.ts', "h('span', {}, '받는 컨트롤러'), ': ', h('span', { translate: 'no' }, nameOf(to))", 1, '둠 — 622차 작업 시트의 「받는 컨트롤러: 이름」(이름은 옮기지 않음)'],
+  ['src/app/port-ui.ts', "(this.count > 0 ? [document.createTextNode(' · '), mixSpan(this.summary())]", 1, '둠 — 622차 작업 시트의 판정과 이동이 달라지는 곳(조각마다 통째 열쇠)'],
   ['src/app/port-ui.ts', "[this.marks.get(near)!.join(' · ')]]", 1, '둠 — 620차 앞 줄의 코드 나열(코드라 옮기지 않음)'],
   ['src/app/port-ui.ts', "[[s.codes.join(' · ')]]", 1, '둠 — 620차 자리의 코드 나열(코드라 옮기지 않음)'],
   ['src/app/port-ui.ts', "document.createTextNode(' · '), h('span', {}, `모르는 줄", 1, '둠 — 620차 「달라지는 줄 N · 모르는 줄 N」(조각마다 통째 열쇠)'],
@@ -293,7 +297,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 618차: 조각 글 60 → 64 · 두 보간 60 → 61(기계의 이동 범위)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([78, 62]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([82, 62]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

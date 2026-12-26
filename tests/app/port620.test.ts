@@ -146,10 +146,46 @@ describe('다른 컨트롤러로 옮기기 전 점검', () => {
     vi.restoreAllMocks();
   });
 
-  it('선반과 대화식에는 두지 않는다', async () => {
-    const lathe = await tab('G21 G97 S500 M3\nT0101\nG0 X50. Z5.\nG1 Z-20. F0.2\nM30\n', { dialect: 'fanuc', lathe: true });
+  it('대화식과 GRBL의 선반에는 두지 않는다', async () => {
+    const lathe = await tab('G21 G0 X50. Z5.\nG1 Z-20. F100\nM30\n', { dialect: 'grbl', lathe: true });
     expect(groupOf(lathe, HEAD)).toBeUndefined();
     expect(groupOf(await tab(), HEAD)).toBeTruthy();
+  });
+
+  it('622차: 선반은 G 코드 체계 · 두 줄 꼴 · 지름을 묻고, 고른 대로 받는 쪽의 길을 다시 읽는다. 고르면 작업 시트에도 싣는다', async () => {
+    const t = await tab('G21 G99 G97 S800 M3\nT0101\nG0 X60. Z2.\nG90 X50. Z-30. F0.2\nX45.\nG0 X100.\nG71 U2. R1.\nG4 X1.\nM30\n', { dialect: 'fanuc', lathe: true });
+    await open(t);
+    // 같은 Fanuc도 고를 수 있다. 처음에는 Haas
+    expect([...t.p.el.querySelectorAll('label')].find((l) => l.textContent!.startsWith('받는 컨트롤러'))!.querySelectorAll('option')).toHaveLength(6);
+    expect(state(t)).toBe('달라지는 줄 2개');
+    choose(t, '받는 컨트롤러', 'fanuc');
+    await vi.waitFor(() => expect(state(t)).toMatch(/모르는 줄/));
+    const cells = (): string[] => [...t.p.el.querySelectorAll('.port-cell')].map((c) => c.textContent!);
+    expect(cells()[1]).toBe('Fanuc: 위에서 받는 기계의 설정을 고르면 정해짐');
+    const system = (): HTMLSelectElement => [...t.p.el.querySelectorAll('label')].find((l) => l.textContent!.startsWith('G 코드 체계'))!.querySelector('select')!;
+    system().focus();
+    choose(t, 'G 코드 체계', 'B');
+    // 다시 훑는 동안에도 고르던 칸이 있고 초점이 거기에 있다
+    expect([system().value, document.activeElement === system()]).toEqual(['B', true]);
+    await vi.waitFor(() => expect(asked.at(-1)!.nc).toMatchObject({ dialect: 'fanuc', lathe: true, latheSystem: 'B', latheDiameter: true }));
+    await done(t);
+    expect([...t.p.el.querySelectorAll('.port-head')].map((h) => h.textContent)).toEqual(['G99 받지만 다르게 읽음 1줄', 'G90 X Z 받지만 다르게 읽음 2줄', 'G71 U R 모름 1줄']);
+    expect(cells().slice(2, 4)).toEqual(['Fanuc A: 바깥 · 안지름을 한 번 깎고 돌아옴 Fanuc 선반 설명서의 G 코드 표(읽음)', 'Fanuc B: 절대값으로 적음 Fanuc 선반 설명서의 G 코드 표(읽음)']);
+    // 네모로 돌아오지 않고 그 자리에 선다
+    expect(t.p.el.querySelector('.cmp-list')!.textContent).toContain('G90 X Z');
+    choose(t, 'X에 적는 값', '1');
+    await vi.waitFor(() => expect(asked.at(-1)!.nc).toMatchObject({ latheDiameter: false }));
+    await done(t);
+    expect(t.d.compare!.paper!()).toEqual([]);
+    const box = [...t.p.el.querySelectorAll('label')].find((l) => l.textContent === '이 점검을 작업 시트에도 싣기')!.querySelector('input')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const paper = t.d.compare!.paper!().map((e) => e.textContent!);
+    expect(paper.slice(0, 2)).toEqual(['다른 컨트롤러로 옮기기 전 점검', '받는 컨트롤러: Fanuc · G 코드 체계: B · X에 적는 값: 반지름 · 복합 사이클(G71 ~ G76): 모름']);
+    expect(paper).toContain('줄: 4, 5');
+    expect(paper.indexOf('견주지 않은 것')).toBeGreaterThan(paper.indexOf('줄: 4, 5'));
+    const left = ['de', 'en', 'ja', 'zh-CN'].flatMap((lang) => [...t.p.el.querySelectorAll('.prop-group .hint, .prop-group .k, option')].map((e) => e.textContent!).filter((x) => /[가-힣]/.test(translate(x, lang))));
+    expect(left).toEqual([]);
   });
 
   it('화면의 글은 네 언어 사전에 모두 있다', async () => {

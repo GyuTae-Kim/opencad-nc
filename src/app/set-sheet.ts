@@ -8,7 +8,7 @@
 import type { Viewer3d } from 'opencad-viewer3d';
 import { MAYBE_CUTS, MOVED_CUTS, MOVED_LOST, PLACES, isChain, loadSide, onlyRows, rowName, rowText, sideRows, strayLines, summaryOf, type Batch, type FileSet, type OpenSide, type SetRow } from './compare-set';
 import { sliced, type CompareBase } from './compare-ui';
-import { loadViewerCore } from './core';
+import { docLate, loadViewerCore } from './core';
 import { createDoc, emptyProgramParts, sceneFeatures, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { PairsCsv, calledBy, savePairs as saveTable } from './export-data';
@@ -65,7 +65,10 @@ async function readPair({ p, set, sheet, open, alive }: PairsJob, r: SetRow): Pr
       const d = (docs[s] = createDoc(res.job?.main ?? files[0]!.name, 0, res, set.options));
       if (wants[s]) {
         // 앱이 열지 않는 파일은 시트도 없다
-        if (sceneHasGeometry(res.scene)) sheets.push([s, d]);
+        if (sceneHasGeometry(res.scene)) {
+          await docLate().timeAside(d);
+          sheets.push([s, d]);
+        }
         else why ??= emptyProgramParts(res);
       }
     } catch (e) {

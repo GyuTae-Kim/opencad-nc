@@ -282,6 +282,20 @@ describe('575차 견주기 탭', () => {
     expect(button('다음 차이')).toBeUndefined();
   });
 
+  it('622차: 반경 보정을 켠 프로그램은 두 쪽의 시간을 모두 옮긴 길로 잰다. D 번호만 다르면 공구의 길이가 다르다고 하지 않는다', async () => {
+    const ring = 'G21 G90 G17\nT1 M6\nG10 L12 P1 R5.\nG10 L12 P2 R6.\nS1000 M3\nG0 X-30. Y-10. Z5.\nG1 Z-1. F600\nG41 D1 X0. Y0.\nY20.\nX40.\nY0.\nG40 X-30. Y-10.\nG0 Z5.\nM30\n';
+    const says = async (other: string): Promise<string> => {
+      const app = await openDoc(ring);
+      choose(other);
+      await settled();
+      expect(app.doc!.nc!.compTime?.written).toBeGreaterThan(0);
+      return body().textContent!;
+    };
+    expect(await says(ring.replace('G0 Z5.\nM30', 'G0 Z6.\nM30'))).not.toContain('예상 시간');
+    const more = await says(ring.replace('G41 D1', 'G41 D2'));
+    expect([more.includes('예상 시간'), more.match(/이송 길이/g)?.length]).toEqual([true, 1]);
+  });
+
   it('읽지 못하는 파일은 까닭을 탭에 알리고 문서는 그대로 — 다른 파일을 고르면 이어 견준다', async () => {
     await openDoc();
     choose('(only a comment)\nM30\n', 'empty.nc');

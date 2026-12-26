@@ -13,6 +13,7 @@ import { createDoc, type NcDoc } from '../../src/app/doc';
 import * as files from '../../src/app/export-data';
 import { NcPanel, loadPanelInfo, type PanelHost } from '../../src/app/panel';
 import type { LoadCell } from '../../src/app/load-ui';
+import { shop } from '../../src/app/machine';
 import { parseForView } from '../../src/app/payload';
 import { printReach } from '../../src/app/reach-ui';
 import type { ParseRequest, ParseResponse } from '../../src/app/protocol';
@@ -190,6 +191,28 @@ describe('기계의 이동 범위', () => {
     put(t, 'D1 반경 보정 값', '0');
     await vi.waitFor(() => expect(lines(t)).toEqual([]));
     expect(Object.values(JSON.parse(localStorage.getItem('opencad-nc.machines')!).list).map((m) => (m as { radii: object }).radii)).toEqual([{ D1: [null, null, 0] }]);
+  });
+
+  it('622차: 보정 값을 넣으면 예상 시간을 옮긴 길로 다시 재고 그렇게 적는다. 넣던 칸은 그대로 있다', async () => {
+    const t = await tab('G21 G90 G17 G54\nT1 M6\nS900 M3\nG0 X-30. Y-10. Z5.\nG1 Z0. F600\nG41 D1 X0. Y0.\nY20.\nX40.\nY0.\nX0.\nG40 X-30. Y-10.\nM30\n');
+    const path = (): HTMLElement => t.p.el.querySelector<HTMLElement>('[data-times]')!;
+    // 앞 시험이 기억한 기계의 값은 잊는다
+    shop.book = null;
+    Object.assign(t.p.host, { panel: t.p });
+    late.followTime(t.p.host as never, t.d);
+    await vi.waitFor(() => expect(path().textContent).toContain('보정을 켠 이동의 시간과 길이는 적힌 길로 쟀습니다'));
+    const was = t.d.nc!.stats.time;
+    press(t, '이동 범위 점검');
+    await vi.waitFor(() => expect(field(t, 'D1 반경 보정 값')).toBeTruthy(), 5000);
+    const el = field(t, 'D1 반경 보정 값');
+    put(t, 'D1 반경 보정 값', '5');
+    // 귀 셋을 도는 원호가 늘고, 들고 나는 두 길이 짧아진다(F600 = 10 mm/초)
+    const [arcs, into, out] = [(3 * 5 * Math.PI) / 2, Math.hypot(25, 10) - Math.hypot(30, 10), Math.hypot(30, 5) - Math.hypot(30, 10)];
+    expect(t.d.nc!.stats.time).toBeCloseTo(was + (arcs + into + out) / 10, 4);
+    expect([path().textContent!.includes('반경 보정으로 옮긴 길로 쟀습니다. 적힌 길로 재면 '), el.isConnected]).toEqual([true, true]);
+    put(t, 'D1 반경 보정 값', '0');
+    expect([t.d.nc!.stats.time, late.timeNotes(t.d.nc!)]).toEqual([was, []]);
+    late.timeNotes({ compTime: { written: 1, lost: true, by: '' } } as never).forEach((x) => expect(['de', 'en', 'ja', 'zh-CN'].filter((lang) => /[가-힣]/.test(translate(x, lang)))).toEqual([]));
   });
 
   it('이 상자의 글은 네 언어 사전에 모두 있다', async () => {

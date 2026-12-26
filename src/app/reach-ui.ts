@@ -267,7 +267,10 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   }
   const now = current;
   /** 621차: 반경 보정 값은 깎기도 쓴다 */
-  const follow = (): void => (p.host as { simPick?(): { compChanged(): void } | null }).simPick?.()?.compChanged();
+  const follow = (): void => {
+    (p.host as { simPick?(): { compChanged(): void } | null }).simPick?.()?.compChanged();
+    docLate().followTime(p.host as never, d);
+  };
   const edit = (change: (m: ReachSetup) => void): void => {
     const m = structuredClone(now());
     change(m);

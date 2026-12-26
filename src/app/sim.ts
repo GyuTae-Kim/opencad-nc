@@ -15,6 +15,7 @@
  */
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { docLate } from './core';
+import { timeDoc } from './comp-time';
 import { COMP_TOAST, compGroup, compLost, compOf, compPrint, lineIn, wideNc, type Comp } from './comp-ui';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
 import { calm, fileSpan, h, mixSpan, toast, toastGone, undoToast } from './dom';
@@ -929,6 +930,8 @@ export class SimView {
     const maxR = this.rows.reduce((r, x) => Math.max(r, x.tool.diameter / 2), 0);
     this.comp = block ? null : compOf(nc, this.rows, d.compAs ?? null, lineIn(d));
     if (!compLost(this.comp)) toastGone(COMP_TOAST);
+    // 622차: 깎는 양의 그래프가 재생 시계의 눈금을 쓰므로 여기서 먼저 잰다
+    timeDoc(d, this.comp ?? undefined);
     const { via } = this.comp ?? {};
     const wide = (this.wide = via ? wideNc(nc, via) : nc);
     this.faces = this.face = this.skip = this.back = this.plan = null;
@@ -2769,7 +2772,9 @@ export class SimView {
   private retool(): void {
     this.key = null;
     const d = this.host.doc;
+    const was = d?.nc?.timeline;
     if (d) this.prepare(d);
+    if (d?.nc && d.nc.timeline !== was) docLate().timeSaid(this.host, d);
     if (this.on) this.start();
     redrawTab(this.host, this);
   }

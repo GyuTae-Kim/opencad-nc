@@ -33,8 +33,9 @@ import {
   bentArcOf,
 } from '../model';
 import { asciiHas, sourceLine, type NcSource } from '../text';
-import { idRange } from '../view/playback';
+import { formatDuration, idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineAtLabel, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
+import { onceImport } from './core';
 import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { dirAt, dirWhy, tiltOf } from '../tooldir';
@@ -142,9 +143,57 @@ export function replaceResult(d: NcDoc, res: ParseResult, opts: NcOpenOptions): 
   d.playSec = null;
   d.playMove = -1;
   if (!panelTabs(d).some(([k]) => k === d.panelTab)) d.panelTab = panelTabs(d)[0]![0];
+  if (timer) timer.timeDoc(d);
   // 575차: 견주던 것은 새 결과·새 설정으로 다시(앞 결과는 바로 놓는다)
   void d.compare?.start();
   d.edit?.reread();
+}
+
+/** 622차: 반경 보정을 켠 프로그램의 시간을 옮긴 길로 재는 조각(보정을 켠 밀링 프로그램을 열 때만 받는다) */
+let timer: typeof import('./comp-time') | null = null;
+const loadTimer = onceImport(() => import('./comp-time').then((m) => (timer = m)));
+const bent = (d: NcDoc): boolean => !!d.nc?.compRuns?.length && !d.nc.lathe;
+/** 문서가 화면에 있지 않은 때(견주기 · 고치기 전의 것 · 지은 파일). 조각을 받지 못하면 적힌 길의 시간 그대로다 */
+export const timeAside = async (...docs: Parameters<NonNullable<typeof timer>['timeDoc']>[0][]): Promise<void> => {
+  if (docs.some((d) => bent(d as NcDoc))) await loadTimer().then((m) => docs.forEach((d) => m.timeDoc(d)), (e: unknown) => console.error(e));
+};
+/** 적힌 길로 잰 값 그대로의 해석 결과(옮긴 길로 잰 것이 없으면 그것) */
+export const asWritten = (nc: NcPayload): NcPayload => timer?.asWritten(nc) ?? nc;
+/** 622차: 시간과 길이를 어느 길로 쟀는지(정보 탭과 작업 시트). 보정을 켠 밀링이 아니면 없다 */
+export function timeNotes({ compTime: t }: NcPayload): string[] {
+  if (!t) return [];
+  return [
+    ...(t.written === null ? [] : [`반경 보정으로 옮긴 길로 쟀습니다. 적힌 길로 재면 ${formatDuration(t.written)}입니다.`]),
+    ...(t.lost ? ['반경 보정 값을 몰라, 보정을 켠 이동의 시간과 길이는 적힌 길로 쟀습니다. 어떤 길인지는 깎기 탭의 「반경 보정」에서 고르십시오.'] : []),
+  ];
+}
+interface TimeHost {
+  readonly doc: NcDoc | null;
+  refreshPlayStrip?(): void;
+  readonly panel?: { readonly body?: HTMLElement; onPlayback?(): void; render?(): void };
+}
+/** 시간이 바뀌었다: 보이는 글을 맞춘다(깎기 탭은 스스로 다시 그린다) */
+export function timeSaid(host: Partial<TimeHost>, d: NcDoc): void {
+  d.compare?.retime?.();
+  d.edit?.retime();
+  host.refreshPlayStrip?.();
+  const { panel } = host;
+  if (!panel) return;
+  panel.onPlayback?.();
+  if (d.panelTab === 'tools') panel.render?.();
+  // 정보 탭은 그 묶음만: 기계의 값을 넣던 칸이 떼이지 않게(reach-ui.ts)
+  else for (const el of panel.body?.querySelectorAll('[data-times]') ?? []) el.dispatchEvent(new Event('retime'));
+}
+/** 연 문서의 시간을 지금 고른 것 · 공구 표 · 기계의 값으로 다시 잰다 */
+export function followTime(host: TimeHost, d: NcDoc): void {
+  if (!bent(d)) return;
+  const was = d.nc!.timeline;
+  const run = (): void => {
+    // 조각을 받는 사이 견주기가 먼저 쟀을 수도 있다
+    if (host.doc === d && (timer!.timeDoc(d) || d.nc?.timeline !== was)) timeSaid(host, d);
+  };
+  if (timer) run();
+  else loadTimer().then(run, (e: unknown) => console.error(e));
 }
 
 /** 615차: 줄 고치기의 조각을 받아 켠다(saved = 이 브라우저에 남은 것을 이어서). 받지 못하면 다른 조각과 같은 실패 알림(다시 시도) */
