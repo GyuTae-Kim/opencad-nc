@@ -265,6 +265,8 @@ export const RULES: readonly Rule[] = [
   { code: 'G4 X', on: (l) => l.g.includes('4') && (l.w.has('X') || l.w.has('U')), as: [`d${SEC}`, 'd-G4 P', 'L-G4 P', 'd-G4 P', 'd-G4 P', 'S-G4 F'] },
   { code: 'G4 F', on: (l) => l.g.includes('4') && (l.w.has('F') || l.w.has('S')), as: ['d-G4 P', 'd-G4 P', 'L-G4 P', 'd-G4 P', 'd-G4 P', 'S초(S는 회전)'] },
   { code: 'G4', on: (l) => l.g.includes('4') && !['P', 'X', 'U', 'F', 'S'].some((c) => l.w.has(c)), as: [] },
+  // 축 없이 적은 G28: Haas와 LinuxCNC와 Grbl은 모든 축을 보낸다. Fanuc은 축을 적은 것만이라 어떻게 되는지 글로 확인하지 못했다
+  { code: 'G28 · G30', on: (l) => (l.g.includes('28') || l.g.includes('30')) && !args(l) && !['X', 'Y', 'Z', 'U', 'V', 'W', 'A', 'B', 'C'].some((c) => l.w.has(c)), as: [undefined, 'd축을 적지 않으면 모든 축이 감', 'L축을 적지 않으면 모든 축이 감', undefined, 'd축을 적지 않으면 모든 축이 감', 'd축을 적지 않으면 모든 축이 감'] },
   { code: 'G81 K', on: (l, s) => holes(l, s) && !pecks(s) && l.w.has('K'), as: ['d되풀이 횟수', 'd-L', 'L-L', 'd-L', 'G-', 'S-HOLES1'] },
   { code: 'G83 K', on: (l, s) => holes(l, s) && pecks(s) && l.w.has('K') && !l.w.has('I') && !l.w.has('J'), as: ['d되풀이 횟수', 'd쪼는 깊이의 최소', 'L-L', 'd-L', 'G-', 'S-CYCLE83'] },
   { code: 'G83 I J K', on: (l, s) => holes(l, s) && pecks(s) && (l.w.has('I') || l.w.has('J')), as: ['d-', 'd처음 깊이 · 줄이는 양 · 최소', 'L-', 'd-', 'G-', 'S-CYCLE83'] },

@@ -73,6 +73,8 @@ describe('컨트롤러마다 다르게 읽는 코드', () => {
         ['주석', 'linuxcnc>haas', 'G0 X1. ; go\nG0 X2. ;\n(G68 X100)', '1 ; ≠'],
         ['원호의 반지름', 'fanuc>siemens', 'G2 X1. Y1. R5.\nG1 X1. ,R2.', '1 G2 · G3 R × / 2 ,R · ,C ×'],
         ['Grbl에 없는 축과 스위치', 'fanuc>grbl', '%\nG0 X1. A90.\n/G0 X2.\nN5 /M8\nM01\nM00\nG1 X5.\n%', '1,8 % × / 2 A · B · C × / 3,4 /N10 ≠ / 5 M1 ≠'],
+        ['축 없는 G28', 'haas>fanuc', 'G28\nG28 Z0.\nG91 G30\nG53 G0 Z0.', '1,3 G28 · G30 ?'],
+        ['축 없는 G28은 같게 감', 'haas>grbl', 'G28', '1 G28 ≠'],
         ['스위치가 있는 것끼리', 'fanuc>haas', '%\nG0 X1. A90. B0. C0.\n/G0 X2.\nM01\nG1 X5. ,C2.\nG65 P9010 A1.', ''],
         ['한 블록의 M', 'linuxcnc>haas', 'S1000 M3 M8', '1 M3 M8 ≠'],
         ['붙여 쓴 소문자', 'fanuc>haas', 'n10g90g54.1p1x5.', '1 G54.1 ×'],

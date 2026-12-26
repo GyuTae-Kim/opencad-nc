@@ -3821,5 +3821,6 @@
   "앞은 공구, 끝 두 자리는 보정 번호": "leading digits are the tool, the last two the offset number",
   "글자 그대로 그 번호의 공구(M6이 있어야 바꿈)": "the tool with exactly that number (changed only with M6)",
   "글자 그대로 그 번호의 공구(보정은 D)": "the tool with exactly that number (offset by D)",
-  "보정 번호로 읽음(공구 번호는 0)": "read as the offset number (tool number 0)"
+  "보정 번호로 읽음(공구 번호는 0)": "read as the offset number (tool number 0)",
+  "축을 적지 않으면 모든 축이 감": "with no axis given, all axes move"
 }

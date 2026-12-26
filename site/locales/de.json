@@ -3821,5 +3821,6 @@
   "앞은 공구, 끝 두 자리는 보정 번호": "vorn das Werkzeug, die letzten zwei Stellen die Korrekturnummer",
   "글자 그대로 그 번호의 공구(M6이 있어야 바꿈)": "das Werkzeug mit genau dieser Nummer (Wechsel nur mit M6)",
   "글자 그대로 그 번호의 공구(보정은 D)": "das Werkzeug mit genau dieser Nummer (Korrektur über D)",
-  "보정 번호로 읽음(공구 번호는 0)": "als Korrekturnummer gelesen (Werkzeugnummer 0)"
+  "보정 번호로 읽음(공구 번호는 0)": "als Korrekturnummer gelesen (Werkzeugnummer 0)",
+  "축을 적지 않으면 모든 축이 감": "ohne Achsangabe fahren alle Achsen"
 }

@@ -151,7 +151,7 @@ const whole = (l: Line, c: string): boolean => {
   return !!v && !v[1] && Number.isFinite(v[0]) && v[0] !== 0;
 };
 /** 밀링의 규칙 가운데 선반에서도 같은 것 */
-const KEEP = new Set(['G4 P1000', 'G4 P1.', 'G4 X', 'G4 F', 'G4', 'G10 L2', 'M98 P31001', 'M98 L', 'M98', 'M98 ↑ O', '#100', '#1000 ~', '#<name>', 'IF · WHILE · GOTO', 'O … SUB · CALL', 'O1000', 'O12345', '/N10', ',R · ,C', 'G2 · G3 R', '@ · ^', '$', 'L100', 'CYCLE · TRANS · R1=', 'G0 G1', 'X1. X2.']);
+const KEEP = new Set(['G28 · G30', 'G4 P1000', 'G4 P1.', 'G4 X', 'G4 F', 'G4', 'G10 L2', 'M98 P31001', 'M98 L', 'M98', 'M98 ↑ O', '#100', '#1000 ~', '#<name>', 'IF · WHILE · GOTO', 'O … SUB · CALL', 'O1000', 'O12345', '/N10', ',R · ,C', 'G2 · G3 R', '@ · ^', '$', 'L100', 'CYCLE · TRANS · R1=', 'G0 G1', 'X1. X2.']);
 const SHARE = RULES.filter((r) => KEEP.has(r.code));
 
 export function* latheCheck(count: number, line: (i: number) => string, was: LatheFrom, to: LatheCtl, set: PortSet, coarse: boolean): Generator<void, PortResult> {
