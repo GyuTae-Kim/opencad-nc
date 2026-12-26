@@ -87,7 +87,7 @@ const TOFIXED: Record<string, number> = {
   // keySnapNumber(61차 화면 낭독기 측정 알림 — 고정 소수 셋째·인치 넷째, 294차 -0·1e21 갈래). 끝 0 꼴(「12.300」 ↔ 화면 「12.3」)은 결정 거리
   'keysnap.ts': 2,
   // 시트 높이 저장 값(localStorage — 보이지 않음)
-  'panel.ts': 1,
+  'panel-late.ts': 1,
   // 385차 nonZeroDuration: 0.1초 반올림 판정(formatDuration과 같은 toFixed(1))·0.05초 밑 합의 첫 유효 자리 글(0보다 클 때만 그리는 공구 교환 시간 행 — 「0:00.0」 막기)
   'panel-info.ts': 2,
   // 584차 evenTenths: 면마다의 전체 시간을 더한 값이 적힌 예상 시간과 같게 나누는 셈(formatDuration과 같은 toFixed(1) — 보이는 글은 formatDuration)

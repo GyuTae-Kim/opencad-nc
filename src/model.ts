@@ -9,6 +9,7 @@
  */
 import type { Box3 } from 'opencad-viewer3d/types';
 import type { PaceLog } from './pace';
+import type { NcSteps } from './steps';
 import type { NcSource } from './text';
 
 /** 급속 이송(G0) */
@@ -478,6 +479,8 @@ export interface NcProgram {
   dirs?: NcDirs;
   /** 582차: 이동마다의 면(faces.ts) — 공구가 기울거나 좌표가 공작물의 것이 아닌 이동이 하나라도 있을 때만 */
   faces?: NcFaces;
+  /** 627차: 실제로 돈 블록의 차례(옵션 steps로 읽을 때만 — 프로그램 펼치기가 쓴다) */
+  steps?: NcSteps;
   /** 585차: 차례로 돌리는 프로그램들을 이었으면(chain.ts) 둘째 프로그램부터 저마다의 첫 이동 번호 */
   seams?: number[];
   /** 596차: 한 글에 이어 적은 두 물림을 나눌 만한 자리(하나라도 있을 때만) */

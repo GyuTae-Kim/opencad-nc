@@ -108,7 +108,7 @@ describe('옮기고 돌리는 상자', () => {
     expect([kept.mock.calls[0]![1], box()]).toEqual(['-placed.nc', null]);
   });
 
-  it('기능을 넣으면 코드마다 뜻과 근거를 적고, 공구 하나만 고르면 그 줄만 바뀐다. Heidenhain에는 단추가 없고, 선반의 단추는 줄 번호만 매긴다', async () => {
+  it('기능을 넣으면 코드마다 뜻과 근거를 적고, 공구 하나만 고르면 그 줄만 바뀐다. Heidenhain의 단추는 펼치기와 나누기를, 선반의 단추는 줄 번호 다시 매기기를 연다', async () => {
     const { p } = tab();
     button(p).click();
     await vi.waitFor(() => expect(box()?.querySelector('.pl-tools .re-check')).toBeTruthy());
@@ -128,6 +128,7 @@ describe('옮기고 돌리는 상자', () => {
     expect(box()).toBeNull();
     const other = ([['0 BEGIN PGM A MM\n1 L X+0 FMAX\n2 END PGM A MM\n', {}, 'a.h'], ['G21\nT0101\nG0 X50. Z2.\nG1 Z-10. F0.2\nM30\n', { dialect: 'fanuc', lathe: true }, 'l.nc']] as const).map(([text, nc, name]) => button(tab(text, nc, name).p));
     // 626차: 선반은 옮길 수 없지만 줄 번호는 다시 매긴다
-    expect([other[0]!.hidden, other[1]!.hidden, other[1]!.title]).toEqual([true, false, '줄 번호 다시 매기기']);
+    // 627차: Heidenhain도 옮길 수 없지만 나눌 수는 있다
+    expect([other[0]!.hidden, other[0]!.title, other[1]!.hidden, other[1]!.title]).toEqual([false, '프로그램 펼치기와 나누기', false, '줄 번호 다시 매기기']);
   });
 });

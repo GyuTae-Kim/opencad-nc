@@ -97,7 +97,7 @@ const SITES: readonly Site[] = [
   { row: '25~27', file: 'src/app/app.ts', call: 'setTimeout', n: 3, what: '기다림 한도(race)·읽는 중 덮개 단계 글 늦춰 넣기(일이 끝나면 닫힘)·내려받기 주소 거두기', judge: '셈 밖' },
   // 498차: 그래픽 문맥을 잃은 뒤 10초 할 일 안내(SKP 480과 같은 꼴) — 안내 글을 바꿀 뿐 닫거나 사용자 시간을 재지 않음(2.2.1 시간 제한 아님)
   { row: '498', file: 'src/app/app.ts', call: 'setTimeout', n: 1, what: '문맥을 잃은 뒤 10초 할 일 안내(안내 글을 바꿀 뿐 — 사라지지 않고 되찾으면 거둠)', judge: '셈 밖' },
-  { row: '28', file: 'src/app/panel.ts', call: 'setTimeout', n: 1, what: '코드 찾기 칸 친 글 늦춰 찾기(250ms)', judge: '셈 밖' },
+  { row: '28', file: 'src/app/panel-late.ts', call: 'setTimeout', n: 1, what: '코드 찾기 칸 친 글 늦춰 찾기(250ms)', judge: '셈 밖' },
   { row: '29', file: 'src/app/aim.ts', call: 'setTimeout', n: 1, what: '길게 누름 판정(정밀 조준 시작)', judge: '셈 밖' },
   { row: '30·31', file: 'src/app/sim.ts', call: 'setTimeout', n: 4, what: '다시 그린 칸 바꿈 사건 늦춤·장면 다시 올리기 예약(16·400ms)·576차 숫자 칸을 나간 다음 차례에 다시 그리기(0ms)', judge: '셈 밖' },
   { row: '32', file: 'src/sim/runner.ts', call: 'setTimeout', n: 1, what: '일 나누기(0)', judge: '셈 밖' },

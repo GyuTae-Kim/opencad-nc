@@ -86,6 +86,7 @@ import { touchPointerEvent } from '../../src/app/aim';
 import { NcViewerApp } from '../../src/app/app';
 import { loadFailed, toast } from '../../src/app/dom';
 import { NcPanel, type PanelHost } from '../../src/app/panel';
+import { bindGrip } from '../../src/app/panel-late';
 import { RecentStore } from '../../src/app/recent';
 import { makeSecHandle } from '../../src/app/viewer-ui';
 import { memoryBackend } from './recent-memory';
@@ -337,6 +338,8 @@ describe('(나) 재생·누름 상태', () => {
       const workspace = document.body.appendChild(document.createElement('div'));
       workspace.getBoundingClientRect = () => rect(0, 0, 1200, 800);
       const panel = new NcPanel({} as PanelHost, workspace);
+      // 627차: 손잡이의 움직임은 첫 문서를 보일 때 건다(panel.ts show)
+      bindGrip(panel, workspace);
       panel.el.getBoundingClientRect = () => rect(820, 0, 380, 800);
       const grip = panel.el.querySelector<HTMLElement>('.panel-grip')!;
       grip.setPointerCapture = () => {};
@@ -441,7 +444,7 @@ const VIS: Readonly<Record<string, { readonly lines: number; readonly row: strin
   // 514차: later가 새로 재거나 거둘 때 그 once 듣기를 먼저 뗀다(떼어진 알림이 다시 보일 때 시계를 새로 걸지 않게 — tests/app/holdrelease514) 1 → 2
   'src/app/edit-ui.ts': { lines: 2, row: 'D12 — 숨을 때 고치던 줄을 남김(615차 — 고치기를 켠 문서마다 달고, 떠날 때 drop이 뗌)' },
   'src/app/dom.ts': { lines: 2, row: 'T1 — 숨은 동안 시간이 된 칸만 once(그 칸의 later — 칸 하나에 하나) · 514차 later가 그 듣기를 뗌' },
-  'src/app/panel.ts': { lines: 2, row: 'P3 — 끄는 동안만(달기·up에서 떼기)' },
+  'src/app/panel-late.ts': { lines: 2, row: 'P3 — 끄는 동안만(달기·up에서 떼기)' },
   'src/app/sim.ts': { lines: 1, row: 'C1 — 숨은 동안 시간이 된 기다림만 once(같은 함수 resume)' },
   'src/app/viewer-ui.ts': { lines: 2, row: 'P4 — 끄는 동안만(달기·end에서 떼기)' },
 };

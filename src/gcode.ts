@@ -22,6 +22,7 @@
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { arcPoints } from './bounds';
 import type { ReachPass } from './reach';
+import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HOLE_FEED, HOLE_HIGH, HOLE_RAPID, NOT_FOUND, NO_VALUE, POCKET, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_SET, SYSTEM, StepLog } from './steps';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
@@ -109,6 +110,8 @@ export interface GcodeOptions {
   rotary?: boolean | NcRotaryOptions;
   /** 회전축 낱말을 NcProgram.turns에 적기(기본 false — 576차) */
   turns?: boolean;
+  /** 돈 블록의 차례를 NcProgram.steps에 적기(기본 false — 627차. 밀링 G-code) */
+  steps?: boolean;
   /**
    * 소수점 없는 좌표 값을 최소 입력 단위로(Fanuc 매개변수 3401#0 DPI = 0 꼴, 기본 false): X·Y·Z·U·V·W·I·J·K·R·Q는
    * mm 0.001·inch 0.0001, A·B·C는 0.001도. 끄면 소수점 없는 큰 좌표가 많을 때 notices에 'integer-units'를 단다
@@ -207,6 +210,8 @@ export class Block {
   cAbs = 0;
   /** 557차: 식이 모르는 원점 변수(#5221~)를 읽은 낱말(글자 비트 — `G10 L2 P1 Z[#5223-5.]`) */
   unsure = 0;
+  /** 627차: 변수나 식으로 적은 P(소수점이 있는지 글로는 모른다 — dwellSeconds) */
+  loose = false;
   /** 낱말이 아닌 것만 있는 줄(빈 줄·주석) */
   reset(): void {
     this.has.fill(0);
@@ -225,6 +230,7 @@ export class Block {
     if (this.assigns.length) this.assigns = [];
     this.ctrl = null;
     this.axAbs = this.axInc = this.cAbs = this.unsure = 0;
+    this.loose = false;
   }
   set(letter: number, v: number, dot: boolean): void {
     if (this.macro) this.args.push(letter, v, dot ? 1 : 0);
@@ -376,6 +382,8 @@ interface SlowEnv {
   readonly linuxcnc?: boolean;
   /** 557차: 식이 모르는 원점 변수를 읽으면 켜진다(Block.unsure) */
   zeroUnsure: boolean;
+  /** 627차: 낱말마다의 값을 적을 데(steps.ts NcSteps.words) */
+  said?: number[] | null;
 }
 
 /** 소수점 없는 수 낱말 값(부호 + 숫자, 뒤에 숫자·소수점이 더 없음) — lastIndex에서 맞춘다 */
@@ -698,8 +706,10 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       } else {
         INT_LITERAL.lastIndex = ex.pos;
         dot = !INT_LITERAL.test(s);
+        if (c === 'P') blk.loose = s[ex.pos] === '#' || s[ex.pos] === '[';
         v = ex.unary();
       }
+      env.said?.push(c.charCodeAt(0) - A, v ?? NaN);
       if (v !== undefined) blk.set(c.charCodeAt(0) - A, finite(v), dot);
       if (env.zeroUnsure) blk.unsure |= 1 << (c.charCodeAt(0) - A);
       else env.zeroUnsure = seen;
@@ -712,6 +722,7 @@ function parseSlow(text: string, blk: Block, env: SlowEnv): void {
       INT_LITERAL.lastIndex = ex.pos;
       const dot = !INT_LITERAL.test(s);
       const v = ex.unary();
+      env.said?.push(r ? 43 : 28, v ?? NaN);
       if (v !== undefined) blk.corner = { r, v: finite(v), dot };
       continue;
     }
@@ -1245,7 +1256,7 @@ function prescanSiemensUnits(src: NcSource): boolean | undefined {
 
 /** 공구를 적은 주석인지(지름 또는 공구 종류 낱말): 프로그램 이름 주석과 가른다 */
 const TOOL_WORDS = /(?:END\s*MILL|ENDMILL|\bE\/?M\b|\bFLAT\b|\bBALL|\bBULL|DRILL|\bTAP\b|REAM|\bMILL\b|SPOT|CHAMF|CENTER|\bBOR(?:E|ING)\b|CUTTER|\bSLOT|INSERT|\bTOOL\b)/i;
-function looksLikeTool(text: string): boolean {
+export function looksLikeTool(text: string): boolean {
   return TOOL_WORDS.test(text) || toolInfoFromComment(text, 'mm').diameter !== undefined;
 }
 
@@ -1708,6 +1719,7 @@ export class Runner extends NcEmitter {
     }
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
+    if (opts.steps && !this.lathe && dialect !== 'siemens') this.log = new StepLog();
     if (was) this.resume(was);
     if (opts.from) {
       // 뒤집어 물렸으면 앞 프로그램이 끝난 자리는 공작물에서 본 자리가 아니고, 기준 좌표계도 이 프로그램이 처음 고르는 것이다
@@ -1765,9 +1777,57 @@ export class Runner extends NcEmitter {
     return false;
   }
 
+  // ── 627차: 돈 블록의 차례(steps.ts) ──
+  private log: StepLog | null = null;
+  said: number[] | null = null;
+  /** 프로그램의 좌표로(적은 단위) */
+  private told(p: readonly number[]): [number, number, number] {
+    const q = [p[0]! - this.off[0]!, p[1]! - this.off[1]!, p[2]! - this.off[2]!];
+    if (this.xfInv) applyAffine(this.xfInv, q, q);
+    return [q[0]! / this.axScale[0]!, q[1]! / this.axScale[1]!, q[2]! / this.axScale[2]!];
+  }
+  /** 블록을 돈 뒤: 갈래였나, 어떤 코드를 적었나, 켜진 틀이 달라졌나 */
+  private logged(log: StepLog, blk: Block, line: number, tools: number): void {
+    if (blk.ctrl) log.flag(STEP_CTRL);
+    else if (!blk.words && blk.assigns.length) log.flag(STEP_SET);
+    for (let k = 0; k < blk.gCount; k++) log.code(line, blk.g[k]!);
+    for (let k = 0; k < blk.mCount; k++) log.code(line, CODE_M + blk.m[k]!);
+    if (this.toolChanges !== tools) log.code(line, CODE_T + this.tool);
+    if (this.stack[this.stack.length - 1]!.pocket) log.bad(POCKET, line);
+    log.hole = null;
+    // LinuxCNC의 G52는 G92와 같은 값을 쓴다(설명서 「Numbered Parameters」 #5211 ~)
+    log.frame(this.xf, this.off, this.linuxcnc ? this.g92 : this.g52, this.scale);
+  }
+  protected override missingProgram(name: string, msg: string, line: number): void {
+    super.missingProgram(name, msg, line);
+    this.log?.bad(NOT_FOUND(name), line);
+  }
+  protected override dwell(sec: number): void {
+    if (sec > 0 && this.log) {
+      this.log.wait(sec);
+      this.log.code(this.pc - 1, CODE_DWELL + Math.min(1e9, Math.round(sec * 1000)));
+    }
+    super.dwell(sec);
+  }
+  /** 식이 읽은 변수: 넣은 적이 없는 값과 기계의 상태는 프로그램의 글만으로 모른다. 매크로가 받지 않은 인수(빈 값)는 안다 */
+  private readVar(log: StepLog, ref: GVarRef, v: number | undefined): void {
+    if (ref === 0) return;
+    const line = this.pc - 1;
+    if (typeof ref === 'number' && ref >= 1000 && !(this.linuxcnc && ref <= 5000)) {
+      const at = ref > 5040 ? ref - 5041 : ref - 5001;
+      const known = v !== undefined && ((ref >= 4001 && ref <= 4320) || (at >= 0 && at < 3 && (this.known & (1 << at)) !== 0 && this.machHigh === 0));
+      if (!known) log.bad(SYSTEM(`#${ref}`), line);
+      return;
+    }
+    if (v !== undefined) return;
+    if (typeof ref === 'number' && ref <= 33 && !this.linuxcnc && this.stack.some((f) => f.kind === 'g65')) return;
+    log.bad(NO_VALUE(typeof ref === 'number' ? `#${ref}` : `#<${ref}>`), line);
+  }
+
   run(): void {
     const src = this.src;
     const blk = this.blk;
+    const { log } = this;
     const bytes = src.bytes;
     const cm: number[] = [];
     const onComment = (cs: number, ce: number): void => {
@@ -1797,6 +1857,7 @@ export class Runner extends NcEmitter {
       }
       blk.reset();
       cm.length = 0;
+      log?.begin(line, this.stack.length - 1, (this.cycle ? STEP_CYCLE : 0) | (this.absolute ? 0 : STEP_INC), this.motion / 10, this.mb.count);
       const [s, e] = lineRange(src, line);
       if (s === e) continue;
       let ok = parseFast(bytes, s, e, blk, onComment);
@@ -1804,12 +1865,15 @@ export class Runner extends NcEmitter {
       if (!ok) {
         blk.reset();
         this.zeroUnsure = false;
+        if (log) this.said = [];
         try {
           parseSlow(decodeRange(src, s, e), blk, this);
+          log?.read(this.said!);
           ok = true;
         } catch (err) {
           if (!(err instanceof ExprError)) throw err;
           this.w.add(`읽을 수 없는 블록 — ${err.message}`, line);
+          log?.bad(BAD_BLOCK, line);
           // 469차: 고정 사이클 시작·끄기 G를 든 줄은 앞 모달 사이클을 대신하려던 것 — 못 읽었으면 끈다(G80과 같음 — 앞 사이클로 뒤 자리 구멍을 그리지 않게).
           // 470차: 이동 꼴 G(G0~G3 등)를 든 줄도 바른 블록이면 그 G가 사이클을 껐을 것 — 같이 끈다. 이동 모달은 그대로 둔다
           // (깨진 줄의 이동 꼴을 뒤 줄에 물려줄지는 결정 거리). 그런 G 없는 깨진 이동은 앞 사이클이 그대로 남는다. 선반은 latheCode가 따로 읽어 뺀다
@@ -1830,7 +1894,9 @@ export class Runner extends NcEmitter {
         }
         continue;
       }
+      const tools = this.toolChanges;
       this.exec(blk, line);
+      if (log) this.logged(log, blk, line, tools);
       this.blockDone();
       if (line === this.rangeEnd) this.endRange();
       if (this.limitReached(line)) break;
@@ -1840,6 +1906,7 @@ export class Runner extends NcEmitter {
         break;
       }
     }
+    if (this.hitLimit) log?.bad(ENDLESS, this.pc - 1);
   }
 
   /** 54차: 고리 상태 서명 — 부르기 틀(번호·남은 횟수), WHILE·DO 틀, o-코드 반복 남은 횟수·조건 갈래, G70 범위 끝(repeatStop) */
@@ -1873,6 +1940,7 @@ export class Runner extends NcEmitter {
    */
   get(ref: GVarRef): number | undefined {
     const v = this.lookup(ref);
+    if (this.log) this.readVar(this.log, ref, v);
     if (v === undefined && typeof ref === 'string' && this.dialect === 'linuxcnc' && !ref.startsWith('_'))
       this.w.add(`지역 이름 변수 #<${ref}>가 이 범위에서 정해지지 않음 — LinuxCNC는 오류(빈 값으로 읽음)`, this.pc - 1);
     return v;
@@ -1932,6 +2000,7 @@ export class Runner extends NcEmitter {
   }
   protected setVar(ref: GVarRef, v: number | undefined): void {
     // 596차: #3006 = n(글)은 글을 보이고 멈춘다
+    if (typeof ref === 'number' && ref >= 1000 && !(this.linuxcnc && ref <= 5000)) this.log?.bad(SYSTEM(`#${ref}`), this.pc - 1);
     if (ref === 3006 && this.fanucRounding) this.noteBreak(BREAK_STOP, this.pc - 1);
     // 569차: #3000 = n(글)은 알람으로 멈춘다(MachMotion 「Generates alarm. Gcode will be stop」 — Fanuc·Haas 매크로) — 전에는 말없이 지나갔다. 앱이 모르는 값 때문에 온 자리일 수 있어 그리기는 잇는다
     if (ref === 3000 && v && this.fanucRounding) this.w.add('#3000 알람 — 기계는 여기서 멈춤, 뒤는 이어서 그림', this.pc - 1);
@@ -2418,6 +2487,8 @@ export class Runner extends NcEmitter {
     const v = blk.val[letter]!;
     // 569차: X·U도 소수점 없이 100 이상이면 0.001초 단위(568차와 같은 원칙) — 전에는 `G4 X1500`이 1500초(P1500은 1.5초)
     if (letter !== LP) return this.fanucRounding && !blk.dot[letter] && v >= 100 ? v / 1000 : v;
+    // 627차: Fanuc의 P에는 소수점을 적을 수 없다. 변수로 적은 P(`#1=500` 뒤의 `G4 P#1`)도 밀리초인데, 변수의 값은 소수점이 있는 것으로 봐서 500초였다
+    if (blk.loose && Number.isInteger(v) && (this.dialect === 'fanuc' || this.dialect === 'iso')) return v / 1000;
     if ((this.dialect === 'fanuc' || this.dialect === 'iso' || this.dialect === 'haas') && !blk.dot[letter]) return v / 1000;
     return v;
   }
@@ -4369,6 +4440,7 @@ export class Runner extends NcEmitter {
     const pt = [0, 0, 0];
     // 처음 높이가 추정 안전 높이면 그리로 돌아가는 이동의 끝도 추정(build에서 안전 높이 값으로 고친다)
     const estInit = this.initEst && !map;
+    const log = this.log?.drill(code / 10);
     const go = (kind: number, depth: number, px = cur[p0]!, py = cur[p1]!): void => {
       cur[p0] = px;
       cur[p1] = py;
@@ -4377,6 +4449,10 @@ export class Runner extends NcEmitter {
       pt[1] = cur[1]!;
       pt[2] = cur[2]!;
       if (map) map(pt);
+      if (log) {
+        const q = this.told(pt);
+        log.push(estInit && depth === init ? HOLE_HIGH : kind === MOVE_RAPID ? HOLE_RAPID : HOLE_FEED, q[0], q[1], q[2]);
+      }
       if (estInit && depth === init) this.emitToEstimated(1 << da, kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
       else this.emit(kind, pt[0]!, pt[1]!, pt[2]!, line, FLAG_CYCLE);
     };
@@ -6883,6 +6959,7 @@ export class Runner extends NcEmitter {
     this.breaks.next = this.nextPrograms();
     const prog = this.build({ name: opts.name ?? (this.name || 'G-code'), format: 'gcode', dialect: this.dialect, blocks: Math.min(this.blocks, this.maxBlocks) });
     if (this.fanucLathe) prog.latheSystem = this.latheSys;
+    if (this.log) prog.steps = this.log.done();
     if (opts.carry) opts.carry.end = this.leave();
     return prog;
   }

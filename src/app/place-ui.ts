@@ -14,7 +14,7 @@ import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
-import { bytesOf, moreList, openNumber, withExport } from './doc-late';
+import { bytesOf, moreList, openNumber, openUnfold, withExport } from './doc-late';
 import { h, loadDone, loadFailed, mixSpan } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
@@ -130,12 +130,17 @@ export function startPlace(p: InfoPanel, d: NcDoc): void {
     leave();
     openNumber(p);
   });
+  const unfold = h('button', { class: 'btn small pl-number', type: 'button' }, '펼치기와 나누기…');
+  unfold.addEventListener('click', () => {
+    leave();
+    openUnfold(p);
+  });
   const close = openModal({
     parent: document.getElementById('app')!,
     title: TITLE,
     body: [
       about,
-      ...(sie ? [] : [h('div', { class: 'share-actions' }, ...(nc.dialect === 'grbl' ? [] : [other]), number)]),
+      h('div', { class: 'share-actions' }, ...(sie ? [] : [...(nc.dialect === 'grbl' ? [] : [other]), number]), unfold),
       h(
         'div',
         { class: 'pl-form' },

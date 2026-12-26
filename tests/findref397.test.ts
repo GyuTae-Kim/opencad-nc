@@ -34,7 +34,7 @@ const SITES: readonly Site[] = [
   { file: 'part-name.ts', call: '[p.findIndex(real), p.findIndex(firm)]', why: '파일 이름에서 부품의 말과 공정의 말 찾기(598차) — 부품의 말이 없으면 묻지 않음' },
   { file: 'part-name.ts', call: 'const end = p.findIndex(firm);', why: '이름 조각에서 공정의 말 찾기(598차) — 없으면 조각의 모든 말을 봄' },
   { file: 'holes.ts', call: 'twin[0].steps.findIndex((x, i) => nameOf(x) !== names[k]![i])', why: '꼭 하나 다른 묶음에서 그 다른 단계 찾기(626차) — 앞에서 하나 다른 것만 골라 늘 있음' },
-  { file: 'app/panel.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
+  { file: 'app/panel-late.ts', call: 'hits.findIndex((l) => l > cur)', why: '코드 찾기 다음 맞음 — 끝이면 처음으로 돎' },
   { file: 'app/app.ts', call: '[...this.recentList.children].findIndex((li) => li.contains(document.activeElement))', why: '최근 목록 초점 자리' },
   { file: 'app/app.ts', call: 'this.recentMetas.findIndex(([, e]) => e.id === id)', why: '최근 목록 초점 옮기기' },
   { file: 'app/notices.ts', call: '[...bar.children].findIndex((r) => r.contains(had))', why: '알림 줄 초점 지키기' },

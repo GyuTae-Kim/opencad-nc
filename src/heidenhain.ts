@@ -26,7 +26,7 @@ const TAU = Math.PI * 2;
 import type { Box3 } from 'opencad-viewer3d/types';
 import type { ReachPass } from './reach';
 import { makeSource, sourceLine, type NcSource } from './text';
-import { isSource, jobFileLines, PECK_MAX } from './gcode';
+import { isSource, jobFileLines, looksLikeTool, PECK_MAX } from './gcode';
 import { g7xCorners, g7xLine, type G7xCorner } from './lathe-g7x';
 import {
   slArea,
@@ -96,6 +96,8 @@ function pgmBase(s: string): string {
 }
 
 const AXES = 'XYZ';
+/** 공구 번호로 시작하는 주석 */
+const TOOL_NOTE = /^\s*(?:TOOL|T)\s*#?\s*(\d{1,6})\b(?!\.\d)/i;
 /** PATTERN DEF 요소 낱말(요소 이름 + 번호, 괄호가 붙을 수 있음 — 숨긴 자리 /POS도) */
 const PATTERN_ITEM = /^(?:\/?POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)\d*(?:\(.*)?$/;
 /** PATTERN DEF 한 패턴에서 그리는 가공 위치 수 한도 */
@@ -166,6 +168,8 @@ interface HBlock {
   next: number;
   toks: string[];
   text: string;
+  /** 627차: 블록 끝의 주석(; 뒤) */
+  note?: string;
 }
 
 /**
@@ -414,6 +418,7 @@ class HRunner extends NcEmitter {
   /** 줄 i부터 블록 하나(~ 이어 쓰기 포함) */
   private readBlock(i: number): HBlock {
     let text = '';
+    let note = '';
     let j = i;
     for (;;) {
       // 이어 쓰기 표시 ~는 주석(;) 뒤 줄 끝에 온다 — 주석을 떼기 전에 본다
@@ -421,7 +426,10 @@ class HRunner extends NcEmitter {
       const cont = t.endsWith('~');
       if (cont) t = t.slice(0, -1);
       const sc = indexOutsideQuotes(t, ';');
-      if (sc >= 0) t = t.slice(0, sc);
+      if (sc >= 0) {
+        note ||= t.slice(sc + 1).trim();
+        t = t.slice(0, sc);
+      }
       t = t.trim();
       text += (text ? ' ' : '') + t;
       j++;
@@ -433,7 +441,7 @@ class HRunner extends NcEmitter {
     if (this.iso) text = text.replace(/\s*\*\s*$/, '').trim();
     // 522차: 건너뛰기 스위치를 켰으면 `/` 블록을 실행하지 않는다 — 공구 정의(TOOL DEF·G99)만은 그대로(TNC 620 사용 설명서 81760x-02 16.7절 563쪽)
     if ((hd[1] || hd[2]) && this.o.blockDelete && !/^(?:TOOL\s+DEF|G99)\b/i.test(text)) text = '';
-    return { line: i, next: j, toks: tokenize(text), text };
+    return { line: i, next: j, toks: tokenize(text), text, note };
   }
 
   run(): void {
@@ -456,12 +464,15 @@ class HRunner extends NcEmitter {
       if (this.idleStop(this.pc)) break;
       const b = this.readBlock(this.pc);
       this.pc = b.next;
-      if (!b.toks.length) continue;
+      if (!b.toks.length) {
+        if (b.note) this.listed(b.note);
+        continue;
+      }
       try {
         if (this.iso) {
           // DIN/ISO 블록을 평문 블록(하나 이상)으로 옮겨 같은 길로 실행
           for (const t of this.isoBlock(b.text, b.line)) {
-            this.exec({ line: b.line, next: b.next, text: t, toks: tokenize(t) });
+            this.exec({ line: b.line, next: b.next, text: t, toks: tokenize(t), note: b.note });
             if (this.ended || this.pc !== b.next) break;
           }
         } else this.exec(b);
@@ -890,12 +901,16 @@ class HRunner extends NcEmitter {
       const r = findWord(T, 'R');
       if (Number.isFinite(n) && r !== undefined) {
         const rv = this.value(r);
+        // 627차: 적은 반지름이 주석의 지름보다 먼저다(공구 목록을 앞에서 읽었을 수 있다)
+        const had = this.toolInfo.get(n);
+        if (had && !this.toolR.has(n)) delete had.diameter;
         this.toolR.set(n, rv);
         this.setToolInfo(n, { diameter: 2 * rv });
       }
+      if (Number.isFinite(n) && b.note) this.named(n, b.note);
       return;
     }
-    if (t0 === 'TOOL' && t1 === 'CALL') return this.toolCall(T, line);
+    if (t0 === 'TOOL' && t1 === 'CALL') return this.toolCall(T, line, b.note);
     if (t0 === 'CYCL' && t1 === 'DEF') {
       const c = this.cycle;
       this.cyclDef(T, line);
@@ -1150,7 +1165,20 @@ class HRunner extends NcEmitter {
     return this.stack.length ? this.stack[0]!.ret - 1 : -1;
   }
 
-  private toolCall(T: string[], line: number): void {
+  /**
+   * 627차: 주석에 적은 공구의 이름과 지름. 같은 블록의 주석(`TOOL CALL 5 Z S900 ; DRILL D6.8`)은 그 공구의 것이고, 주석만 있는 줄은 번호를 적은 공구 목록
+   * (`; T5 D6.8 DRILL` · `; TOOL 5 - …`)만 읽는다: 앞줄의 `; POCKET D20`은 깎을 모양의 이름일 수 있다. 적은 반지름(TOOL DEF R)과 이름으로 부른 공구의 이름이 먼저다
+   */
+  private named(n: number, note: string): void {
+    const m = TOOL_NOTE.exec(note);
+    if (!this.others({ text: note, ...(m && n < 100000 ? { tool: +m[1]! } : {}) }, n)) this.addToolInfo(n, note);
+  }
+  private listed(note: string): void {
+    const m = TOOL_NOTE.exec(note);
+    if (m && looksLikeTool(note.slice(m[0].length))) this.addToolInfo(+m[1]!, note);
+  }
+
+  private toolCall(T: string[], line: number, note = ''): void {
     const id = T[2] ?? '';
     let n: number;
     if (/^\d+$/.test(id)) n = +id;
@@ -1176,6 +1204,8 @@ class HRunner extends NcEmitter {
     const dr = findWord(T, 'DR');
     this.toolDR = dr !== undefined ? this.value(dr) : 0;
     this.changeTool(n, line);
+    // 번호를 적지 않고 축과 회전수만 바꾼 블록의 주석은 공구의 이름이 아니다
+    if (note && n > 0 && /^(?:\d+|".*")$/.test(id)) this.named(n, note);
     const dl = findWord(T, 'DL');
     this.reachDl = dl !== undefined ? this.value(dl) : 0;
     this.reachMove();

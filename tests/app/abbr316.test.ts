@@ -136,7 +136,7 @@ const ABBR: readonly Abbr[] = [
   ['A25', 'mm·inch·KB·ms', 'src/app/doc.ts', '`단위 ${u}`', '둠 — 흔한 단위 기호'],
   ['A26', '키 이름(F·F7·Esc·Ctrl/⌘ …)', 'src/app/shortcuts.ts', "{ keys: ['F'], label: '전체 보기' }", '셈 밖 — 키 이름(옆에 하는 일)'],
   ['A27', '형식·제품 이름(G-code·ISO·MPR·PNG …)', 'src/app/app.ts', "'G-code·Heidenhain 대화식·woodWOP MPR", '둠 — 고유 이름'],
-  ['A28', '찾기 칸 자리 글(T5 · G43 · N100)', 'src/app/panel.ts', "placeholder: '찾기 — T5", '셈 밖 — 찾을 코드 낱말 예'],
+  ['A28', '찾기 칸 자리 글(T5 · G43 · N100)', 'src/app/panel-late.ts', "placeholder: '찾기 — T5", '셈 밖 — 찾을 코드 낱말 예'],
   ['A29', '상태 막대 고른 것·가상 커서(… · T1 · F1200)', 'src/app/doc-late.ts', 'return mix`${head} · ${moveSummary', '둠 — 상태 막대 풍선 글은 잘린 요약 전문 몫, 풀이는 같은 이동의 상태 줄'],
   ['B1', '급속', 'src/app/panel-info.ts', "row('급속 길이'", '둠 — 낱말 뜻(빠른 이동)·급속 속도 칸 풍선 글'],
   ['B2', '이송·절삭', 'src/app/panel-info.ts', "'절삭 범위(이송·호·드릴)'", '지킴 — 「절삭(이송·호·드릴)」 풀이'],

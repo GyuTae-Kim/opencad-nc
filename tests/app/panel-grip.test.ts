@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NcPanel, type PanelHost } from '../../src/app/panel';
+import { bindGrip } from '../../src/app/panel-late';
 import { touchPointerEvent } from '../../src/app/aim';
 import { catalogs } from '../../site/i18n.mjs';
 
@@ -32,6 +33,8 @@ function make(screenWidth: number, panelRect: DOMRect): void {
   document.body.append(workspace);
   workspace.getBoundingClientRect = () => rect(0, 0, screenWidth, 800);
   panel = new NcPanel({} as PanelHost, workspace);
+  // 627차: 손잡이의 움직임은 첫 문서를 보일 때 건다(panel.ts show)
+  bindGrip(panel, workspace);
   panel.el.getBoundingClientRect = () => panelRect;
   grip = panel.el.querySelector('.panel-grip') as HTMLElement;
   grip.setPointerCapture = () => {};

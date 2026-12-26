@@ -53,6 +53,8 @@ import type { NcOpenOptions, NcPayload, ParseResult } from './protocol';
 export { MEASURE_LOADING, measureHint, measureLines, snapPair, trackMarks } from './measure';
 // 575차: 코드 목록(panel.ts ensureCode — 문서가 있을 때만)도 같은 까닭으로 여기서 다시 내보낸다
 export { VirtualList } from '../view/vlist';
+// 627차: 패널에서 문서가 있어야만 쓰는 부품(크기 손잡이 · 재생 막대 · 코드 줄 · 찾기)도 같은 까닭으로
+export { bindGrip, codeRow, findBar, findGo, findScan, playBar } from './panel-late';
 
 /**
  * 510차(WCAG 2.5.7 — STEP 501차 viewhelp panView와 같은 셈): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.
@@ -253,20 +255,26 @@ function restartButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
 const SHIFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 11.5h6v6h-6z"/><path d="M11 9.5l4-4 3 3-4 4z"/><path d="M4 8.5a6 6 0 0 1 5-5M6.8 2.8L9 3.4l-.8 2.2"/></svg>';
 const PLACE = '프로그램 옮기고 돌리기';
 const NUMBER = '줄 번호 다시 매기기';
-/** 624차: 그 옆의 「프로그램 옮기고 돌리기」. 짓지 않는 것(이은 작업 · Heidenhain)에서는 감춘다(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 된다 */
+const UNFOLD = '프로그램 펼치기와 나누기';
+/**
+ * 624차: 그 옆의 「프로그램 옮기고 돌리기」(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 된다.
+ * 627차: 옮기지 않는 것(부프로그램을 함께 연 작업 · Heidenhain)에서는 펼치기와 나누기(src/unfold.ts · src/divide.ts)를 바로 연다. 차례로 이은 작업에서는 감춘다
+ */
+const onlyUnfold = (d: NcDoc): boolean => !!d.job || d.nc?.kind === 'heidenhain';
 function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
   let b = find.querySelector<HTMLButtonElement>('.place-btn');
   if (!b) {
     find.append((b = h('button', { class: 'btn small icon-only place-btn', type: 'button', title: PLACE, 'aria-label': PLACE, html: SHIFT })));
     b.addEventListener('click', () => openPlace(p));
   }
-  b.title = d.nc?.lathe ? NUMBER : PLACE;
+  b.title = d.nc?.lathe ? NUMBER : onlyUnfold(d) ? UNFOLD : PLACE;
   b.setAttribute('aria-label', b.title);
-  b.hidden = !d.nc || !!d.job || d.nc.kind === 'heidenhain' || (!!d.nc.lathe && d.nc.dialect === 'siemens');
+  b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && (d.nc.dialect === 'siemens' || !!d.job)) || (!!d.job && (d.nc.kind === 'heidenhain' || d.nc.dialect === 'siemens'));
 }
 function openPlace(p: InfoPanel): void {
   oneShot();
   if (p.doc?.nc?.lathe) return openNumber(p);
+  if (p.doc && onlyUnfold(p.doc)) return openUnfold(p);
   void import('./place-ui').then(
     (m) => {
       loadDone(PLACE);
@@ -288,6 +296,19 @@ export function openNumber(p: InfoPanel): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(NUMBER, () => openNumber(p));
+    },
+  );
+}
+/** 627차: 펼치기와 나누기(G-code의 밀링은 옮기고 돌리기 상자에서) */
+export function openUnfold(p: InfoPanel): void {
+  void import('./unfold-ui').then(
+    (m) => {
+      loadDone(UNFOLD);
+      if (p.doc?.nc) m.startUnfold(p, p.doc);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(UNFOLD, () => openUnfold(p));
     },
   );
 }

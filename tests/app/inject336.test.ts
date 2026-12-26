@@ -500,7 +500,8 @@ const SINKS: Record<string, number> = {
   'src/app/measure-track.ts': 1,
   'src/app/notices.ts': 1,
   'src/app/panel-info.ts': 1,
-  'src/app/panel.ts': 6,
+  'src/app/panel-late.ts': 4,
+  'src/app/panel.ts': 2,
   'src/app/sim.ts': 1,
 };
 /** 넣는 값의 출처(번역 사전 값은 HTML 자리에 들지 않는다 — 번역층은 넣은 뒤 글 마디를 옮김). 파일 글은 0 */
@@ -579,7 +580,7 @@ const TABLES: Record<string, string> = {
 };
 
 describe('336차 (가) 주입 표 — 정적 셈(새 자리가 생기면 출처를 다시 보고 표에)', () => {
-  it('HTML 자리 36줄(12파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 10자리, 정규식 생성 8(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 28 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
+  it('HTML 자리 36줄(13파일)의 넣는 값은 고정 아이콘·부르는 쪽 원문·원문 고르기뿐, href 10자리, 정규식 생성 8(파일 글 0), 글을 코드로 돌리는 꼴 0, 글 열쇠 표 28 — 파일 글 그대로 찾는 넷은 프로토타입 없이(어긴 것 전체)', () => {
     const bad: string[] = [];
     const sinks: Record<string, number> = {};
     const kinds = KINDS.map(() => 0);

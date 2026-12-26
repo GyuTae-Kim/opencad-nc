@@ -51,8 +51,8 @@ const readMarks = (): Marks => {
 };
 /** Fanuc 꼴인지 가리지 못한 G-code는 Fanuc과 같은 표를 쓴다: 같은 기계의 파일이 파일마다 달리 가려질 수 있다 */
 const controlOf = (d: NcDoc): string => (d.nc!.kind === 'heidenhain' ? 'heidenhain' : d.nc!.dialect === 'iso' ? 'fanuc' : d.nc!.dialect);
-const marked = (d: NcDoc): ReadonlySet<string> => new Set(Object.keys((cached ??= readMarks())[controlOf(d)] ?? {}));
-function mark(d: NcDoc, code: string, on: boolean): void {
+export const marked = (d: NcDoc): ReadonlySet<string> => new Set(Object.keys((cached ??= readMarks())[controlOf(d)] ?? {}));
+export function mark(d: NcDoc, code: string, on: boolean): void {
   const was = (cached ??= readMarks());
   const k = controlOf(d);
   const { [code]: _, ...rest } = was[k] ?? {};

@@ -130,7 +130,10 @@ const enc = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as Ar
 const SITES: Record<string, Record<string, number>> = {
   'src/app/app.ts': { range: 2, valuetext: 2 },
   'src/app/panel-info.ts': { number: 2 },
-  'src/app/panel.ts': { range: 1, separator: 1, valuetext: 1, valuenow: 1 },
+  'src/app/panel.ts': { separator: 1, valuetext: 1 },
+  // 627차: 재생 막대 짓기와 크기 손잡이의 값을 옮김
+  'src/app/panel-late.ts': { range: 1, valuenow: 1 },
+  'src/app/unfold-ui.ts': { number: 1 },
   // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4
   // 619차: 날 수와 절삭 조건의 한계(한 줄이 만든다) 4 → 6
   'src/app/sim.ts': { range: 1, number: 6, valuetext: 1 },
@@ -262,7 +265,14 @@ describe('331차 값 위젯 표(정적)', () => {
       });
     }
     expect(got, '값 위젯 자리 — 더하거나 빼면 표(valuewidgets-table)와 ①~⑤를 다시').toEqual(SITES);
-    for (const [p, k] of Object.entries(got)) if ((k.range ?? 0) !== (k.valuetext ?? 0)) bad.push(`${p}: 막대 ${k.range ?? 0} · aria-valuetext 넣는 줄 ${k.valuetext ?? 0}`);
+    // 627차: 패널 재생 막대는 panel-late.ts가 짓고 값과 글은 panel.ts가 넣는다 — 둘을 한 파일로 셈
+    const pair: Record<string, [number, number]> = {};
+    for (const [p, k] of Object.entries(got)) {
+      const n = (pair[p.replace('panel-late.ts', 'panel.ts')] ??= [0, 0]);
+      n[0] += k.range ?? 0;
+      n[1] += k.valuetext ?? 0;
+    }
+    for (const [p, [range, text]] of Object.entries(pair)) if (range !== text) bad.push(`${p}: 막대 ${range} · aria-valuetext 넣는 줄 ${text}`);
     expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
   });
 });

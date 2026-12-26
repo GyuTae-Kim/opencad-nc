@@ -417,6 +417,8 @@ const SITES: readonly Site[] = [
   // 626차: 구멍 점검 · 줄 번호 — 같은 꼴
   { row: 'S2', file: `${A}hole-ui.ts`, line: 'job: AbortController | null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}hole-ui.ts`, line: 'const { signal } = (o.job = new AbortController());', when: '셀 때마다 새로(앞의 것을 끊음)' },
+  { row: 'S2', file: `${A}unfold-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
+  { row: 'S2', file: `${A}unfold-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   { row: 'S2', file: `${A}number-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
   { row: 'S2', file: `${A}number-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   // 623차: 필요한 길이 재기
@@ -469,16 +471,16 @@ const SITES: readonly Site[] = [
   { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('pointercancel', () => (held = null));", when: '처음 한 번' },
   { row: 'E10', file: `${A}measure-track.ts`, line: "this.button.addEventListener('click', () => {", when: '처음 한 번' },
   { row: 'E13', file: `${A}panel.ts`, line: "this.tabsEl.addEventListener('keydown', (e) => {", when: '앱 한 번(NcPanel 생성자)' },
-  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('pointerdown', (ev) => {", when: '앱 한 번(bindResize)' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointermove', move);", when: '떼기(그 누름의 up)' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointerup', up);", when: '떼기' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.removeEventListener('pointercancel', up);", when: '떼기' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointermove', move);", when: '누름마다 — 짝 떼기 있음' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointerup', up);", when: '누름마다 — 짝 떼기 있음' },
-  { row: 'E15', file: `${A}panel.ts`, line: "grip.addEventListener('pointercancel', up);", when: '누름마다 — 짝 떼기 있음' },
-  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('keydown', (e) => {", when: '앱 한 번' },
-  { row: 'E14', file: `${A}panel.ts`, line: "grip.addEventListener('focus', sync);", when: '앱 한 번' },
-  { row: 'R3', file: `${A}panel.ts`, line: "const ro = typeof ResizeObserver !== 'undefined' && new ResizeObserver(sync);", when: '앱 한 번(560차: 관찰자 하나로 작업 영역과 패널을 봄)' },
+  { row: 'E14', file: `${A}panel-late.ts`, line: "grip.addEventListener('pointerdown', (ev) => {", when: '앱 한 번(bindResize)' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.removeEventListener('pointermove', move);", when: '떼기(그 누름의 up)' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.removeEventListener('pointerup', up);", when: '떼기' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.removeEventListener('pointercancel', up);", when: '떼기' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.addEventListener('pointermove', move);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.addEventListener('pointerup', up);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E15', file: `${A}panel-late.ts`, line: "grip.addEventListener('pointercancel', up);", when: '누름마다 — 짝 떼기 있음' },
+  { row: 'E14', file: `${A}panel-late.ts`, line: "grip.addEventListener('keydown', (e) => {", when: '앱 한 번' },
+  { row: 'E14', file: `${A}panel-late.ts`, line: "grip.addEventListener('focus', sync);", when: '앱 한 번' },
+  { row: 'R3', file: `${A}panel-late.ts`, line: "const ro = typeof ResizeObserver !== 'undefined' && new ResizeObserver(sync);", when: '앱 한 번(560차: 관찰자 하나로 작업 영역과 패널을 봄)' },
   { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
@@ -497,8 +499,8 @@ const SITES: readonly Site[] = [
   { row: 'D3', file: `${A}dom.ts`, line: "document.removeEventListener('visibilitychange', t.later);", when: '떼기(later — 새로 재거나 거둘 때)' },
   { row: 'D4', file: `${A}aim.ts`, line: "document.addEventListener('visibilitychange', away);", when: '처음 한 번(TouchAim — attachMeasure 가드)' },
   { row: 'D4', file: `${A}aim.ts`, line: "this.off.push(() => document.removeEventListener('visibilitychange', away));", when: '떼기(dispose — 앱은 부르지 않음)' },
-  { row: 'D5', file: `${A}panel.ts`, line: "document.addEventListener('visibilitychange', up);", when: '누름마다 — 짝 떼기 있음(그 누름의 up)' },
-  { row: 'D5', file: `${A}panel.ts`, line: "document.removeEventListener('visibilitychange', up);", when: '떼기(그 누름의 up)' },
+  { row: 'D5', file: `${A}panel-late.ts`, line: "document.addEventListener('visibilitychange', up);", when: '누름마다 — 짝 떼기 있음(그 누름의 up)' },
+  { row: 'D5', file: `${A}panel-late.ts`, line: "document.removeEventListener('visibilitychange', up);", when: '떼기(그 누름의 up)' },
   { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.addEventListener('visibilitychange', end);", when: '누름마다 — 짝 떼기 있음(end)' },
   { row: 'D6', file: `${A}viewer-ui.ts`, line: "document.removeEventListener('visibilitychange', end);", when: '떼기(end)' },
   { row: 'D7', file: `${A}sim.ts`, line: "if (document.hidden) return void document.addEventListener('visibilitychange', this.resume, { once: true });", when: '숨은 동안 시간이 된 기다림만(once — 같은 함수 resume)' },
@@ -561,7 +563,9 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 625차: 합치기로 가는 단추 8 → 9. 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 626차: 줄 번호로 가는 단추 9 → 10. 줄 번호 상자 — 수 칸 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐). 구멍 점검 — 갈래 · 값 · 차례 change, 빼기 · 더하기 · CSV · 자리 click, 싣기 change(묶음과 함께 사라짐)
-  [`${A}place-ui.ts`]: 10,
+  // 627차: 펼치기로 가는 단추 10 → 11. 펼치기 상자 — 펼칠 것 · 폭과 한도 · 나누기 · M 코드 change, 짓기 · 저장 · 닫기 · 다시 짓기 · 이어서 짓기 click, 끊으면 워커를 놓고 묻기를 그만둠(상자와 함께 사라짐)
+  [`${A}unfold-ui.ts`]: 11,
+  [`${A}place-ui.ts`]: 11,
   [`${A}number-ui.ts`]: 5,
   [`${A}hole-ui.ts`]: 8,
   [`${A}join-ui.ts`]: 9,
@@ -585,7 +589,9 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 587차: 다른 파일로 옮긴 가공의 줄 click(탭을 그릴 때 새로 만든 칸) 10 → 11
   // 588차: 한꺼번에 인쇄·저장의 상자·고르기 change와 인쇄·저장·그만두기 click(탭을 그릴 때 새로 만든 칸) 11 → 16
   [`${A}compare-set.ts`]: 17,
-  [`${A}panel.ts`]: 9,
+  // 627차: 재생 막대와 찾기 칸의 것 일곱을 panel-late.ts로
+  [`${A}panel.ts`]: 2,
+  [`${A}panel-late.ts`]: 7,
   [`${A}shortcuts.ts`]: 4,
   // 276차: 판재 따라가기 막대의 누름·값 정해짐(끌기 동안 지금 가공 고르기를 묶음 — 그 칸과 함께 사라짐) 17 → 19
   // 277차: 같은 막대의 놓기·취소(값 그대로 놓거나 취소되면 change가 오지 않아 끌기 깃발이 남았다) 19 → 21
@@ -694,8 +700,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 624차: 315 → 324(옮기고 돌리기 상자 여덟과 그 단추)
     // 625차: 324 → 334(합치기 상자 아홉과 거기로 가는 단추)
     // 626차: 334 → 350(구멍 점검 여덟과 storage 듣기 하나, 줄 번호 상자 다섯, 거기로 가는 단추 둘)
-    expect(adds).toBe(350);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(350);
+    // 627차: 350 → 362(펼치기 상자 열하나와 거기로 가는 단추)
+    expect(adds).toBe(362);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(362);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

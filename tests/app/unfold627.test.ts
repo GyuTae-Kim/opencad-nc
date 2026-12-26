@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+/**
+ * 627차: 「프로그램 펼치기와 나누기」 상자(src/app/unfold-ui.ts). 짓는 셈의 답은 tests/unfold627.test.ts가 본다.
+ * 패널은 진짜이고 앱은 문서를 쥔 대역이다. 해석 워커는 같은 해석을 바로 부른다.
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as late from '../../src/app/notices';
+
+vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<object>()), docLate: () => late }));
+
+import { translate } from '../../site/i18n.mjs';
+import { createDoc } from '../../src/app/doc';
+import * as files from '../../src/app/export-data';
+import { NcPanel, type PanelHost } from '../../src/app/panel';
+import { parseForView } from '../../src/app/payload';
+import type { ParseRequest, ParseResponse } from '../../src/app/protocol';
+import { defaultSettings } from '../../src/app/settings';
+
+class FakeWorker {
+  onmessage: ((e: { data: ParseResponse }) => void) | null = null;
+  postMessage(m: ParseRequest): void {
+    queueMicrotask(() => this.onmessage!({ data: { id: m.id, type: 'done', result: parseForView(m.name, new Uint8Array(m.bytes), m.nc) } }));
+  }
+  terminate(): void {}
+}
+
+function tab(text: string, name: string, nc: object, extra: { name: string; bytes: Uint8Array }[] = []): HTMLButtonElement {
+  const bytes = new TextEncoder().encode(text);
+  const d = createDoc(name, bytes.length, parseForView(name, bytes.slice(), nc as never, undefined, extra), nc as never);
+  const app = document.createElement('div');
+  app.id = 'app';
+  const space = app.appendChild(document.createElement('main'));
+  document.body.replaceChildren(app);
+  const quiet = (): void => {};
+  const host = {
+    doc: d, viewer: null, settings: defaultSettings(), touch: false, phone: false, measuring: false, isPlaying: false, speed: 1,
+    playbackInfo: () => null, stopPlay: quiet, renderToolbar: quiet, renderStatus: quiet, renderNotices: quiet, refreshPlayStrip: quiet, togglePanel: quiet, applyDoc: quiet, selectLine: quiet,
+  };
+  const p = new NcPanel(host as unknown as PanelHost, space);
+  p.show(d);
+  return p.el.querySelector<HTMLButtonElement>('.place-btn')!;
+}
+const box = (): HTMLElement => document.querySelector<HTMLElement>('.sc-box')!;
+const find = (label: string): HTMLButtonElement => [...box().querySelectorAll('button')].find((b) => b.textContent === label)!;
+const field = (label: string): HTMLInputElement | HTMLSelectElement => box().querySelector<HTMLInputElement | HTMLSelectElement>(`:is(input, select)[aria-label="${label}"]`)!;
+const put = (label: string, v: string): void => {
+  field(label).value = v;
+  field(label).dispatchEvent(new Event('change'));
+};
+const box2 = (label: string): HTMLInputElement => [...box().querySelectorAll<HTMLElement>('.re-check')].find((x) => x.textContent === label)!.querySelector('input')!;
+const why = (): string[] => [...box().querySelectorAll('.rs-why li')].map((x) => x.textContent!);
+const rows = (): string[] => [...box().querySelectorAll('.uf-text li')].map((x) => [...x.children].map((c) => c.textContent).join(' | '));
+/** 화면의 글마다 네 언어에서 한국어가 남는 것 */
+const left = (): string[] => {
+  const walk = document.createTreeWalker(box(), NodeFilter.SHOW_TEXT);
+  const out: string[] = [];
+  while (walk.nextNode()) out.push(walk.currentNode.textContent!);
+  for (const x of box().querySelectorAll('[aria-label]')) out.push(x.getAttribute('aria-label')!);
+  return out.filter((x) => /[가-힣]/.test(x)).flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(x, l, true)) ? [`${l}: ${x}`] : [])));
+};
+
+beforeEach(() => {
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
+});
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+afterAll(() => vi.unstubAllGlobals());
+
+const MILL = '%\nO1 (PART)\nG21 G90 G54\nT1 M6\nS900 M3\n#1=2\nG0 X0 Y0\nG43 H1 Z20.\nM98 P2 L#1\nG0 Z20.\nT2 M6\nS800 M3\nG0 X5. Y5.\nG43 H2 Z20.\nM77\nG1 Z-1. F80\nG0 Z20.\nM30\nO2\nG91 G1 Z-9. F100\nG90 G0 Z20.\nM99\n%\n';
+
+describe('펼치고 나누는 상자', () => {
+  it('고른 것만 펼치고 새 글과 처음 줄을 보인다. 공구마다 나누면 뜻 모르는 M을 묻고, 차례를 적어 zip으로 저장한다', async () => {
+    tab(MILL, 'a.nc', { dialect: 'fanuc' }).click();
+    await vi.waitFor(() => expect(find('펼치기와 나누기…')).toBeTruthy());
+    find('펼치기와 나누기…').click();
+    await vi.waitFor(() => expect(box()?.querySelector('h2, h3')?.textContent ?? box()?.textContent).toContain('프로그램 펼치기와 나누기'));
+    // 변수를 펼치면 부르기도 함께다. 끄면 부르기만으로는 변수를 쓰는 줄을 말한다
+    expect([box2('부프로그램 부르기').disabled, field(`원호에서 벗어나는 폭(mm)`).closest<HTMLElement>('.pl-num')!.hidden]).toEqual([true, true]);
+    box2('변수와 셈과 갈래(부프로그램도 함께)').click();
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(why()).toEqual(['6번 줄 #1=2 이 줄은 변수를 씁니다. 「변수와 셈과 갈래」도 함께 고르십시오.']));
+    expect(document.activeElement).toBe(box().querySelector('.rs-body'));
+    box2('변수와 셈과 갈래(부프로그램도 함께)').click();
+    expect(box().querySelector('.rs-body')!.textContent).toBe('값이 바뀌었습니다. 다시 지으십시오.');
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    expect(document.activeElement).toBe(find('새 파일로 저장'));
+    expect(rows().slice(6, 12)).toEqual(['새 파일 7번 줄 ← 8번 줄 | G43 H1 Z20.', '새 파일 8번 줄 ← 9번 줄 | (M98 O2)', '새 파일 9번 줄 ← 20번 줄 | G91 G1 Z-9. F100', '새 파일 10번 줄 ← 21번 줄 | G90 G0 Z20.', '새 파일 11번 줄 ← 20번 줄 | G91 G1 Z-9. F100', '새 파일 12번 줄 ← 21번 줄 | G90 G0 Z20.']);
+    expect(box().textContent).toContain('줄 수 23 → 22');
+    expect(left()).toEqual([]);
+    // ── 나누기 ──
+    put('나누기', 'tool');
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(box().querySelectorAll('.rs-codes li')).toHaveLength(1));
+    expect([box().querySelector('.rs-codes li')!.textContent, left()]).toEqual([' M77 위치와 상태를 바꾸지 않음15번 줄 M77', []]);
+    box().querySelector<HTMLInputElement>('.rs-codes input')!.click();
+    find('표시한 것으로 다시 짓기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    expect([...box().querySelectorAll('table tbody tr')].map((r) => [...r.children].slice(0, 4).map((c) => c.textContent).join('|'))).toEqual(['1|a-1.nc|T1|19', '2|a-2.nc|T2|19']);
+    expect(left()).toEqual([]);
+    const zip = vi.spyOn(files, 'saveZip').mockImplementation(() => {});
+    find('새 파일로 저장').click();
+    await vi.waitFor(() => expect(zip).toHaveBeenCalled());
+    const all = new TextDecoder().decode(zip.mock.calls[0]![2]);
+    expect([zip.mock.calls[0]![1], box(), all.includes('1. a-1.nc  T1\r\n2. a-2.nc  T2\r\n'), all.includes('O3 (PART)')]).toEqual(['-parts.zip', null, true, true]);
+  });
+
+  it('함께 연 부프로그램은 늘 펼치고, 크게 늘면 먼저 몇 줄이 될지 묻는다. Heidenhain은 나누기만 된다', async () => {
+    const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+    const job = tab(`O1\nG21 G90 G54\nT1 M6\nS900 M3\nG0 X0 Y0\nG43 H1 Z5.\nM98 P7 L20001\nM30\n`, 'a.nc', { dialect: 'fanuc' }, [{ name: 'b.nc', bytes: new TextEncoder().encode('O7\nG4 P1\nM99\n') }]);
+    expect([job.hidden, job.title]).toEqual([false, '프로그램 펼치기와 나누기']);
+    job.click();
+    await vi.waitFor(() => expect(box()).toBeTruthy());
+    put('나누기', '');
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('이어서 짓기')).toBeTruthy());
+    expect([box().querySelector('.rs-body b')!.textContent, document.activeElement === find('이어서 짓기'), left()]).toEqual(['새 파일은 20,009줄이 됩니다(처음은 12줄).', true, []]);
+    find('이어서 짓기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    find('새 파일로 저장').click();
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+    expect([saved.mock.calls[0]![1], new TextDecoder().decode(saved.mock.calls[0]![2]).split('\n').length]).toEqual(['-flat.nc', 20010]);
+
+    const hei = tab('0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S1000\n2 L X+0 Y+0 R0 FMAX M3\n3 L Z+2 R0 FMAX\n4 L Z-1 F100\n5 END PGM A MM\n', 'a.h', {});
+    hei.click();
+    await vi.waitFor(() => expect(box()).toBeTruthy());
+    expect([hei.title, box().querySelectorAll('.re-check').length, document.activeElement === field('나누기')]).toEqual(['프로그램 펼치기와 나누기', 0, true]);
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(why()).toEqual(['나누기를 고르십시오.']));
+    put('나누기', 'lines');
+    put('파일 하나의 가장 많은 줄 수', '3');
+    find('짓고 견주기').click();
+    expect(document.activeElement).toBe(field('파일 하나의 가장 많은 줄 수'));
+    put('파일 하나의 가장 많은 줄 수', '30');
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(why()).toEqual(['나눌 자리가 없습니다. 이미 한도 안이거나 공구를 하나만 씁니다.']));
+    expect(left()).toEqual([]);
+  });
+});

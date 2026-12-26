@@ -527,11 +527,13 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
     'src/app/measure-track.ts': 1,
     'src/app/notices.ts': 1,
     'src/app/panel-info.ts': 1,
-    'src/app/panel.ts': 6,
+    // 627차: 재생 막대 짓기와 찾기 막대를 옮김 6 → 2
+    'src/app/panel.ts': 2,
+    'src/app/panel-late.ts': 4,
     'src/app/sim.ts': 1,
   };
 
-  it('HTML로 넣는 자리 36줄(12파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
+  it('HTML로 넣는 자리 36줄(13파일)과 그 값은 아이콘·앱 원문뿐 — DOMParser 0', () => {
     const seen: Record<string, number> = {};
     const bad: string[] = [];
     for (const p of tsFiles('src'))

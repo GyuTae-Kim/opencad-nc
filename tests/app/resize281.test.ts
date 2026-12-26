@@ -95,6 +95,7 @@ vi.mock('../../src/app/client', async () => {
 
 import { touchPointerEvent } from '../../src/app/aim';
 import { NcViewerApp } from '../../src/app/app';
+import { bindGrip } from '../../src/app/panel-late';
 import { RecentStore } from '../../src/app/recent';
 import { rowVisible, topRowAt } from '../../src/view/vlist';
 import { memoryBackend } from './recent-memory';
@@ -358,7 +359,10 @@ describe('281차 창 크기·화면 방향 바뀜: 끌기·열린 것·무거운
     if (panelW(app)) bad.push(`넓은 화면 폭 변수가 생김 ${panelW(app)}`);
     // 누른 채 돌리고 움직이지 않고 떼기: 전에는 누르기(다음 정해진 크기 85%)로 쳤다. 새 앱(손잡이마다 저장 1초 묶음 — 미룬 저장 시계를 남기지 않게)에 저장한 51%로
     resize(390, 844, true);
-    const two = stubLayout(makeApp());
+    // 627차: 손잡이의 움직임은 첫 문서를 보일 때 건다 — 이 앱에는 문서를 열지 않는다
+    const other = makeApp();
+    bindGrip(other.panel, document.querySelector<HTMLElement>('.workspace')!);
+    const two = stubLayout(other);
     const s2 = (): string => two.ws.style.getPropertyValue('--sheet-h');
     two.grip.dispatchEvent(touchPointerEvent('pointerdown', 5, 200, 445));
     resize(844, 390, true);

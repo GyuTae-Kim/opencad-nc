@@ -19,6 +19,7 @@
  *
  * 일의 크기: 푼 바이트 수 + 놓인 물체 수. 기억은 푼 모델 글, 꼭짓점마다 24바이트, 삼각형마다 12바이트, 놓인 물체마다 96바이트(같은 물체를 여러 번 놓아도 삼각형은 한 벌).
  */
+import { crc32 } from '../zip';
 import { composeAffine, type Affine } from '../affine';
 import { decodeXmlEntities } from '../xml';
 import { Grow, type Stl, type TargetPart, type TargetUnit } from './target';
@@ -81,17 +82,6 @@ function zipList(b: Uint8Array): Map<string, Entry> {
     at = x0 + extra + note;
   }
   return out;
-}
-
-let table: Uint32Array | null = null;
-function crc32(b: Uint8Array): number {
-  table ??= Uint32Array.from({ length: 256 }, (_, n) => {
-    for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
-    return n;
-  });
-  let c = -1;
-  for (let i = 0; i < b.length; i++) c = table[(c ^ b[i]!) & 255]! ^ (c >>> 8);
-  return ~c >>> 0;
 }
 
 /** 항목 하나를 푼다 */

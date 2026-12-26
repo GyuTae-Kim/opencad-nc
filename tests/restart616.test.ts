@@ -253,6 +253,9 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
   it('올리는 줄이 없는 Heidenhain 프로그램: 공구를 바꾼 뒤 축을 모두 적으면 짓고, 앞 공구의 자리에서 이어 가면 짓지 않는다. Sinumerik은 어느 줄도 권하지 않는다', () => {
     const two = (xy: string): string => `0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S4500 F900\n2 L Z+50 R0 FMAX M3\n3 L X-10 Y+5 R0 FMAX\n4 L Z-3 R0 F300\n5 L X+60 R0 F900\n6 L Z+50 R0 FMAX\n7 TOOL CALL 2 Z S1800 F500\n8 L Z+50 R0 FMAX M3\n9 L ${xy} R0 FMAX\n10 L Z-4 R0 F150\n11 L X+40 R0 F700\n12 L Z+50 R0 FMAX M30\n13 END PGM A MM\n`;
     expect([two('X+10 Y+10'), two('X+60 Y+5'), two('Y+9')].map((t) => at('p.h', t, 8))).toEqual([[], [], ['공구를 바꾼 뒤 X · @8', '권함 5,9']]);
+    // 627차: 지은 파일에서 이동으로 세는 것이 하나도 남지 않아도(축마다 첫 급속뿐) 짝을 짓는다
+    const last = two('X+10 Y+10').replace(/10 L Z-4[^]*?12 L Z\+50 R0 FMAX M30/, '10 M30');
+    expect(at('p.h', last, 8)).toEqual([]);
     expect(at('k.mpf', SIE.replace(/G0 SUPA Z0 D0\n/g, ''), 22)).toEqual(['고정 사이클을 켠 동안 @21', '권함 ']);
   });
 

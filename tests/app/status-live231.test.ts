@@ -115,8 +115,8 @@ const LIVE_SITES: readonly Row[] = [
   // 276차: 상태 줄(4)·측정 띠(3) 안의 잠금 안내 조각 — 잠그지 않은 안내(마우스가 축에 들고 날 때마다 바뀜)·가상 커서가 켜진 동안의 잠금 글(가상 커서 알림과 같은 글)은 알리지 않음(tests/app/liveregion276)
   ['4', 'src/app/measure-lock.ts', "h('span', { 'aria-live': 'off' }, t)", 1, '상태 줄·측정 띠 잠금 안내 조각(aria-live=off — 276차)', '고침'],
   ['10', 'src/app/panel.ts', "class: 'panel-foot', hidden: true, 'aria-live': 'polite'", 1, '패널 아래 띠 — 다시 그릴 때 바뀐 마디만(putLive)', '고침'],
-  ['11', 'src/app/panel.ts', "class: 'play-state', 'aria-live': 'off'", 1, '재생 상태 — 줄마다 바뀌어 알리지 않음', '셈 밖'],
-  ['12', 'src/app/panel.ts', "class: 'mono-dim find-count', 'aria-live': 'polite'", 1, '찾기 수(221차 지은 글이 바뀔 때만)', '둠'],
+  ['11', 'src/app/panel-late.ts', "class: 'play-state', 'aria-live': 'off'", 1, '재생 상태 — 줄마다 바뀌어 알리지 않음', '셈 밖'],
+  ['12', 'src/app/panel-late.ts', "class: 'mono-dim find-count', 'aria-live': 'polite'", 1, '찾기 수(221차 지은 글이 바뀔 때만)', '둠'],
   ['13', 'src/app/shortcuts.ts', "const LIVE = '[aria-live]", 1, '알림 칸 선택자(207차 창을 연 동안 들어온 글)', '셈 밖'],
   ['13', 'src/app/shortcuts.ts', "class: 'sc-live', role: 'status', 'aria-live': 'polite'", 1, '단축키 창을 닫은 뒤 새 글 한 번', '둠'],
   ['14', 'src/app/sim.ts', "el.setAttribute('role', 'alert')", 1, '깎기 탭 상태 글 — 계산하지 못한 오류(135·221차)', '둠'],

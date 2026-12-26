@@ -40,7 +40,7 @@ export interface PlaceAsk {
 }
 
 /** x' = a x + b y + ox, y' = c x + d y + oy, z' = z + oz */
-interface Turned {
+export interface Turned {
   a: number;
   b: number;
   c: number;
@@ -225,7 +225,7 @@ const N_DOTLESS = '소수점 없이 적은 좌표가 있습니다. 정보 탭의
 const N_WCS = '작업 좌표계를 여럿 씁니다. 저마다 그 좌표계의 원점을 기준으로 돌리거나 뒤집었습니다.';
 const N_THREAD = '나선으로 도는 원호가 있습니다. 나사를 깎는 길이면 뒤집힌 뒤에는 왼나사가 됩니다.';
 const N_TAP = '탭은 도는 쪽을 그대로 둡니다. 뒤집은 부품에도 처음과 같은 쪽 나사가 납니다.';
-const N_33 = 'Haas의 G52는 설정 33에 따라 다르게 움직입니다. 설정이 FANUC인지 확인하십시오.';
+export const N_33 = 'Haas의 G52는 설정 33에 따라 다르게 움직입니다. 설정이 FANUC인지 확인하십시오.';
 const N_HOME = '좌표 회전이나 거울을 끈 뒤 X · Y를 G91로 기준점에 보냅니다. 끈 뒤의 첫 이동은 G90이어야 하는 기계가 있으니 확인하십시오.';
 const N_SUBS = (names: string): string => `부품 하나를 깎는 줄을 부프로그램 ${names}(으)로 옮겼습니다. 컨트롤러에 같은 번호가 있는지 확인하십시오.`;
 const N_ROUND = (n: number): string => `돌린 좌표는 소수 ${n}자리에서 반올림했습니다.`;
@@ -275,7 +275,7 @@ function exprEnd(t: string, from: number): number {
   m.lastIndex = i;
   return m.exec(t) ? m.lastIndex : -1;
 }
-function readRow(t: string): Row {
+export function readRow(t: string): Row {
   const row: Row = { words: [], skip: false, flow: false, set: false, odd: null };
   let comma = false;
   for (let i = 0; i < t.length; ) {
@@ -572,9 +572,9 @@ interface Edit {
   text: string;
 }
 type Put = (w: Word, c: string, v: number, was: number, like?: Word) => void;
-const SPACED = /[\d.]\s+[A-Za-z]/;
+export const SPACED = /[\d.]\s+[A-Za-z]/;
 /** 한 변환으로 줄들을 고친다. 줄마다 고친 글 하나 */
-class Writer {
+export class Writer {
   readonly made = new Map<number, string>();
   /** 지금 고치는 줄 */
   private at = -1;
@@ -897,7 +897,7 @@ class Writer {
 }
 
 /** 프로그램이 좌표에 쓰는 자릿수(적어도 mm 셋째 · inch 넷째, 많아야 여섯째) */
-function* digitsOf(w: Walker, d: PlaceDoc): Generator<void, number> {
+export function* digitsOf(w: Walker, d: PlaceDoc): Generator<void, number> {
   let most = d.units === 'inch' ? 4 : 3;
   for (let i = 0; i < d.source.lineCount; i++) {
     if (i % STEP === STEP - 1) yield;
@@ -1356,12 +1356,12 @@ function findTap({ moves: m }: PlaceDoc): number {
 }
 // ───────────────────────── 다시 읽어 견주기 ─────────────────────────
 
-const EST = FLAG_MACHINE_EST | FLAG_START_EST;
+export const EST = FLAG_MACHINE_EST | FLAG_START_EST;
 /** 이동의 끝점이 기계 좌표의 자리(어림한 높이)인가 */
 export const parks = (f: number): boolean => !!(f & FLAG_MACHINE) || (f & EST) === FLAG_MACHINE_EST;
 
 /** 이동마다 켜진 반경 보정: 0 없음 · 1 왼쪽 · 2 오른쪽(컨트롤러의 거울이 바꾼 것까지)과 반지름 */
-function sidesOf(runs: readonly NcCompRun[] = []): (move: number) => [side: number, radius: number] {
+export function sidesOf(runs: readonly NcCompRun[] = []): (move: number) => [side: number, radius: number] {
   return (move) => {
     let [lo, hi] = [0, runs.length];
     while (lo < hi) {
