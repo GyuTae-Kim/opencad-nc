@@ -137,7 +137,7 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
   // 618차: 기계의 이동 범위(reach-ui)는 점검 단추를 누를 때. 620차: 옮기기 점검(port-ui)도
   // 591차: 목표 모양과 견주기(target-ui)는 STL을 고를 때
-  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './sheet': 'sheet' },
+  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
 };
 /** 워커 자리(G5·N9·N10) */

@@ -103,6 +103,14 @@ const PIECES: Row[] = [
   ['src/app/port-ui.ts', "[this.marks.get(near)!.join(' · ')]]", 1, '둠 — 620차 앞 줄의 코드 나열(코드라 옮기지 않음)'],
   ['src/app/port-ui.ts', "[[s.codes.join(' · ')]]", 1, '둠 — 620차 자리의 코드 나열(코드라 옮기지 않음)'],
   ['src/app/port-ui.ts', "document.createTextNode(' · '), h('span', {}, `모르는 줄", 1, '둠 — 620차 「달라지는 줄 N · 모르는 줄 N」(조각마다 통째 열쇠)'],
+  ['src/app/kit-ui.ts', "l.flatMap((x, i) => [...(i ? [document.createTextNode(' · ')] : [])", 1, '둠 — 623차 공구 수명의 목록 「공구 · 드는 몫 · 몇 개마다 · …」(조각마다 통째 열쇠)'],
+  ['src/app/kit-ui.ts', "(v.length ? v.join(', ') : '—')", 1, '뺌 — 623차 H·D 번호 목록(수)'],
+  ['src/app/kit-ui.ts', "l.flatMap((t, i) => [i ? ', ' : '', numberOf(t)])", 1, '둠 — 623차 같은 공구의 번호 나열(T 번호)'],
+  ['src/app/kit-ui.ts', "h('span', {}, file(p.name), ': ', file(t.name", 1, '둠 — 623차 「프로그램: 공구 이름」(둘 다 파일 글)'],
+  ['src/app/kit-ui.ts', "[file(x.prog.name), ' · ']", 1, '둠 — 623차 「프로그램 · 번호」(둘 다 파일 글)'],
+  ['src/app/kit-ui.ts', "numbers.flatMap((n, i) => [i ? ', ' : '', n])", 1, '둠 — 623차 수명 칸의 이름 「T1, T5 이름」(T 번호와 파일 글)'],
+  ['src/app/kit-ui.ts', "...(left ? [' · ', h('span', {}, `수명이나 개수를", 1, '둠 — 623차 「드는 공구 N개 · 세지 않은 공구 N개」(조각마다 통째 열쇠)'],
+  ['src/app/kit-ui.ts', "file(lives().use), ': '", 1, '둠 — 623차 작업 시트의 「넣은 수명 재질: 공구마다의 값」(재질은 사용자 글)'],
   ['src/app/cond-ui.ts', "map((b) => WHAT[b.what]).join(' · ')", 1, '둠 — 619차 CSV에서 한 조건이 벗어난 것의 나열(조각마다 통째 열쇠)'],
   ['src/app/reach-ui.ts', "x.without.join(' · ')", 1, '둠 — 618차 몰라서 뺀 원점 · 길이의 이름(기계의 낱말)'],
   ['src/app/reach-ui.ts', "map((a) => AXES[a]).join(' · ')", 1, '둠 — 618차 축 이름 나열'],
@@ -147,6 +155,8 @@ const PIECES: Row[] = [
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
+  ['src/app/kit-ui.ts', '`${list(use.h)} · ${list(use.d)}`', 1, '둠 — 623차 표의 「H · D」 번호(수)'],
+  ['src/app/kit-ui.ts', '` (${fmtNum(plan.share * 100', 1, '둠 — 623차 수명의 몫 「(38%)」(수뿐)'],
   ['src/app/reach-ui.ts', "'aria-label': `${label} — ${AXES[a]}`", 1, '둠 — 618차 칸의 이름 「최소 — X」(기계·읽기 설정의 좌표 칸과 같은 꼴)'],
   // 574차: 표 CSV의 줄 칸(파일 글 · 수 — 코드 탭과 같은 꼴)·STL 머리 80바이트(파일 속 영어 글 — 화면 글 아님)
   ['src/app/export-data.ts', '`${at.file} · ${at.local}`', 1, '둠 — CSV 줄 칸 「파일 · 줄」'],
@@ -297,7 +307,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 618차: 조각 글 60 → 64 · 두 보간 60 → 61(기계의 이동 범위)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([82, 62]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([90, 64]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

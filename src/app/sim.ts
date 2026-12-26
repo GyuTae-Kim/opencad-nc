@@ -81,7 +81,16 @@ import {
   type SimResolution,
   type SimSkip,
 } from '../sim/setup';
+import { needsOf, slid, type KitNeed } from '../kit';
 import { BODY_KEYS, SIM_TOOL_KINDS, type SimTool, type SimToolKind, type SimToolRow, type SimToolTable } from '../sim/tool';
+
+/** 623차: 공구마다 필요한 길이와 그것을 잰 조건. top = 소재 윗면(면이 여럿이면 null), from = 소재 상자를 정한 곳, left = 깎지 않은 이동이 있어 그 뒤는 보지 않음 */
+export interface KitCut {
+  needs: Map<number, KitNeed>;
+  top: number | null;
+  from: string;
+  left: boolean;
+}
 
 /** 앱이 시뮬레이션 화면에 주는 것 */
 export interface SimHost {
@@ -1367,6 +1376,38 @@ export class SimView {
       if (this.known === known) return [title, ...printLoad(this.loadHost(d, known!.load), this.cutWith(d, box)), ...printCond(this.condHost(d, known!.load)), ...printTouch(touch)];
     }
   }
+
+  /**
+   * 623차: 공구 준비표(kit-ui.ts)의 필요한 날 길이와 나온 길이. 깎기 탭의 값(소재 · 공구 · 면 · 해상도) 그대로, 자루와 홀더만 공구 끝까지 내려 끝까지 한 번 깎아 잰다.
+   * 깎을 수 없으면 까닭, 그만두면 null
+   */
+  async needs(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<KitCut | string | null> {
+    for (;;) {
+      if (signal.aborted || !d.nc) return null;
+      this.prepare(d);
+      if (this.turning) return '선반은 필요한 길이를 재지 않습니다.';
+      if (this.block) return SIM_BLOCK_TEXT[this.block.code];
+      const box = this.viewBox();
+      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      const base = this.merged ? this.wholeRequest(d, box) : this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
+      const cell = this.cellOf(d);
+      const { count, tool: by = [] } = d.nc.holes ?? { count: 0 };
+      const drills = new Set(Array.from({ length: count }, (_, k) => by[k]!));
+      const tools = base.tools.map((t) => ({ ...t, tool: slid(t.tool, cell, t.tool.kind === 'drill' || drills.has(t.number)) }));
+      const req = { ...base, tools };
+      const sig = this.signature(req);
+      if (this.kit?.of === d.nc && this.kit.sig === sig) return this.kit.cut;
+      const got = await measure({ ...req, quiet: true, ...(req.type === 'init' ? { checkpointBytes: 0 } : {}) }, say, signal);
+      if (!got) continue;
+      const { hits, load } = got;
+      const [doubt, { tool }] = [this.doubt(), d.nc.moves];
+      const rows = [...(hits?.move ?? [])].flatMap((mv, k): [number, number, number][] => (mv < doubt ? [[tool[mv]!, hits!.part[k]!, hits!.depth[k]!]] : []));
+      // 똑바로 선 면 하나뿐이면 소재 윗면까지의 깊이도 안다
+      const top = this.merged || this.skip || (this.faces?.rows.length ?? 0) > 1 ? null : box.max[2];
+      this.kit = { of: d.nc, sig, cut: { needs: needsOf(load, rows, tools, cell), top, from: this.stockFrom(d, this.merged), left: doubt < Infinity } };
+    }
+  }
+  private kit: { of: object; sig: string; cut: KitCut } | null = null;
 
   /** 615차: 프로그램 전체에서 공구가 닿은 줄의 수(고치기 전과 뒤를 견줌 — edit-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
   async touched(d: NcDoc, signal: AbortSignal): Promise<number | string | null> {

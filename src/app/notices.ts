@@ -29,6 +29,8 @@ export interface NoticeView {
   text: Mixed;
   /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기, goal = 이 목표 모양과 견주기, edit = 남은 줄을 이어서 고치기 */
   action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean; goal?: File; edit?: boolean };
+  /** 623차: 묻는 것이면 고를 것들(글, 기억할 값) — action 대신 */
+  picks?: [label: string, haasCalls: string][];
 }
 
 const DIALECT_NOTICE: Record<string, string> = {
@@ -70,6 +72,11 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
           ? `Fanuc 선반 G 코드 B·C 체계일 수 있습니다(${(n.hints ?? []).join(' · ')}) — A 체계(G90·G92·G94 단순 사이클)로 읽었습니다.`
           : LATHE_SYSTEM_NOTICE[n.system]!;
       v = { key: `lathe-system-${n.system}`, text: [text], action: { label: '체계 바꾸기', tab: 'info' } };
+    }
+    // 623차: 기계마다 다르게 읽는 줄이라 묻고, 고른 것은 기계·읽기 설정에 기억한다
+    else if (n.kind === 'haas-calls' && !n.asked) {
+      const [reps, prog] = [Math.floor(n.call! / 10000), n.call! % 10000];
+      v = { key: 'haas-calls', text: [`M98 P${n.call}의 앞자리를 되풀이로 보고 O${prog}을(를) ${fmtInt(reps)}번 불렀습니다. Haas는 P 전체를 프로그램 번호로 읽습니다. 쓰는 기계에 맞게 고르십시오.`], picks: [[`O${n.call} 한 번`, 'whole'], [`O${prog} ${fmtInt(reps)}번`, 'front']] };
     }
     else if (n.kind === 'missing-program' && n.programs?.length) {
       // 프로그램 이름(CALL PGM "…"·부프로그램 이름)은 파일 글 — 517차: 이름마다 칸(fileList — 쉼표·「…」는 칸 밖 앱 글)
@@ -182,6 +189,12 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
           host.togglePanel(true);
         }
       });
+      row.append(b);
+    }
+    for (const [label, haasCalls] of n.picks ?? []) {
+      const b = h('button', { class: 'mb-btn', type: 'button' }, label);
+      const { host: app } = host.panel;
+      b.addEventListener('click', () => app.setSettings({ ...app.settings, haasCalls }));
       row.append(b);
     }
     const x = h('button', { class: 'mb-btn icon', type: 'button', title: '이 안내 닫기', 'aria-label': '이 안내 닫기', 'aria-describedby': text.id, html: icon('close') });

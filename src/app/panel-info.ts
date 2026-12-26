@@ -8,7 +8,7 @@
  */
 import type { Scene3d, SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
 import { isPanelKind } from '../extensions';
-import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheSystem, type NcTurning } from '../model';
+import { fanucTip, NC_DIALECT_NAMES, usesFanucTip, type NcDialect, type NcLatheSystem, type NcNotice, type NcTurning } from '../model';
 import { formatDuration } from '../view/playback';
 import { docLate } from './core';
 import { MPR_KIND, docLabel, jobLineOf, lineAtLabel, lineMoveList, mprOps, sceneCounts, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -286,6 +286,7 @@ function renderTools(p: InfoPanel, d: NcDoc): void {
       ),
     ),
     tableButtons(d, 'tools'),
+    kitGroup(p, d),
     h('p', { class: 'hint' }, '줄을 누르면 그 공구의 경로를 강조하고 첫 이동 줄로 갑니다. 두 번 누르면 그 경로에 맞춰 봅니다. 눈 버튼으로 켜고 끕니다. Z 최저를 누르면 가장 깊은 절삭 줄로 갑니다(줄에 마우스를 올리면 절삭 범위).'),
   );
 }
@@ -519,6 +520,33 @@ function compareGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group('견주기', h('div', { class: 'share-actions' }, b, f, stl), h('p', { class: 'hint' }, d.nc ? '고른 프로그램을 이 문서와 공구가 지나는 길로 견줍니다. 부프로그램이 있으면 주 프로그램과 함께 고르십시오. 프로그램을 여럿 고르면 이름이 같은 것끼리 견줘 다른 것만 추립니다. 줄 번호·빈칸·주석·소수점 꼴·절대/증분만 다른 글은 같은 길로 봅니다.' : '고른 파일을 이 문서와 가공마다 견줍니다. 여러 장을 고르면 이름이 같은 파일끼리 견줘 다른 판만 추립니다. 적힌 차례·구멍 줄과 낱개·변수와 값만 다른 글은 같은 가공으로 봅니다.'), more, stl && h('p', { class: 'hint' }, 'STL·3MF·OBJ 파일을 고르면 이 프로그램이 깎은 모양에서 남은 살과 파먹은 곳을 찾습니다. 파일은 이 기기에서만 읽습니다.', ...(p.host.touch ? [] : [' ', '이 문서를 연 채 창에 끌어 놓아도 됩니다.'])));
 }
 
+const KIT = '공구 준비표와 수명';
+/** 623차: 누를 때 받는 조각(kit-ui.ts). 켠 문서에서는 탭을 다시 그릴 때마다 이어서 보인다 */
+let kit: typeof import('./kit-ui') | null = null;
+function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const box = h('div', { class: 'reach-box' });
+  const start = h('button', { class: 'btn small', type: 'button' }, '공구 준비표 만들기');
+  const run = (): void =>
+    void import('./kit-ui').then(
+      (m) => {
+        loadDone(KIT);
+        kit = m;
+        m.startKit(d);
+        if (!box.isConnected) return;
+        m.renderKit(p, d, box);
+        box.querySelector<HTMLElement>('.btn')?.focus({ preventScroll: true });
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(KIT, run);
+      },
+    );
+  start.addEventListener('click', run);
+  if (kit?.kitOn(d)) kit.renderKit(p, d, box);
+  else box.append(h('div', { class: 'share-actions' }, start), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'));
+  return group(KIT, box);
+}
+
 const REACH = '기계의 이동 범위';
 /** 618차: 누를 때 받는 조각(reach-ui.ts). 켠 문서에서는 탭을 다시 그릴 때마다 이어서 보인다 */
 let reach: typeof import('./reach-ui') | null = null;
@@ -586,7 +614,8 @@ function sheetGroup(p: InfoPanel, d: NcDoc): HTMLElement {
           paintCut();
         };
         paintCut();
-        const far = reach?.reachOn(d) ? () => reach!.printReach(d, p.host.settings) : null;
+        const more = [reach?.reachOn(d) && (() => reach!.printReach(d, p.host.settings)), kit?.kitPaper(d) && (() => kit!.printKit(d))].filter((x) => !!x);
+        const far = more.length ? async () => (await Promise.all(more.map((f) => f()))).flat() : null;
         void m.printSheet(p, d, job && { say, stop: job.stop }, far).finally(() => {
           cutting = null;
           paintCut();
@@ -889,6 +918,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
         h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, 'G-code 형식'), dialect),
         f.lathe && nc.latheSystem ? latheSystemRow(p.host, d, nc.latheSystem) : null,
         h('label', { class: 'prop-row edit', title: 'G20/G21이 없을 때 쓰는 단위' }, h('span', { class: 'k' }, '기본 단위'), units),
+        nc.notices.some((n) => n.kind === 'haas-calls') ? haasCallsRow(p.host, nc.notices.find((n) => n.kind === 'haas-calls')!) : null,
         optToggle(p, d, 'integerUnits', '소수점 없는 값 = 최소 단위', 'Fanuc 매개변수 DPI = 0 꼴: X12500을 12.5 mm(inch는 X12500 = 1.25)로 읽습니다. A·B·C는 0.001도.'),
         note,
       ),
@@ -1348,6 +1378,15 @@ function latheSystemRow(host: PanelHost, d: NcDoc, read: NcLatheSystem): HTMLEle
     h('span', { class: 'k' }, '선반 G 코드'),
     sel,
   );
+}
+
+/** 623차: Haas의 다섯 자리 P를 읽는 뜻(그런 줄이 있을 때만). 문서가 아니라 기계의 것이라 기계·읽기 설정에 기억한다 */
+function haasCallsRow(host: PanelHost, n: NcNotice): HTMLElement {
+  const sel = h('select', { class: 'select', 'aria-label': 'Haas의 M98 P' });
+  sel.append(h('option', { value: 'front' }, '앞자리는 되풀이'), h('option', { value: 'whole' }, 'P 전체가 프로그램 번호'));
+  sel.value = n.whole ? 'whole' : 'front';
+  sel.addEventListener('change', () => commit(host, (s) => ({ ...s, haasCalls: sel.value })));
+  return h('label', { class: 'prop-row edit', title: 'M98 P31001을 O1001 세 번으로 읽을지 O31001 한 번으로 읽을지. 이 브라우저에 기억합니다.' }, h('span', { class: 'k' }, `M98 P${n.call}`), sel);
 }
 
 /**
