@@ -13,8 +13,10 @@
  */
 import { editBase, editedBytes, type Piece } from './edit';
 import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, type NcDialect } from './model';
-import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, gsOf, has, isWcs, moving, parks, prelude, start, stop, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
+import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, gsOf, has, isWcs, moving, parks, prelude, readRow, start, stop, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
 import { callOf, type Why } from './restart';
+import { sourceLine } from './text';
+import { heiLine, sieLine } from './words';
 
 export interface JoinPart {
   doc: PlaceDoc;
@@ -326,6 +328,66 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
   const inner = w.inner < 0 ? [] : ((yield* changesOf(doc)) ?? []).filter((x) => x[0] !== x[2]);
   return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6 };
 }
+
+const TOOK_INC = (axis: string): string => `공구를 부른 뒤 처음 적은 ${axis} 값이 증분입니다. 앞 공구가 멈춘 자리에서 재므로 합치면 다른 데를 깎습니다. 이 줄의 ${axis} 값을 절대 좌표로 고친 뒤에 합치십시오.`;
+const TOOK_NONE = (axes: string): string => `공구를 부른 뒤 ${axes}의 자리를 적지 않고 깎습니다. 앞 공구가 멈춘 자리를 이어받으므로 합치면 다른 데를 깎습니다. 이 줄 앞에 ${axes}의 절대 좌표를 적은 뒤에 합치십시오.`;
+/**
+ * 629차: 지은 파일의 자리가 처음과 다를 때, 그 까닭이 「앞 공구가 멈춘 자리를 이어받음」이면 그 축과 줄을 말한다. 아니면 null.
+ * 이음에서는 공구를 기계 끝까지 올리므로, 공구를 부른 뒤 처음 적은 축이 증분이거나 아예 적지 않았으면 처음과 다른 자리가 된다.
+ * 다른 까닭은 짐작하지 않는다: 어긋난 줄까지 모든 축을 절대로 적었으면 여기서는 말하지 않는다. 일의 양: 그 프로그램의 줄 수.
+ */
+export function tookOver(made: Pick<Joined, 'chunks'>, said: { what: string; line: number; side?: Side }): Why | null {
+  if (said.what !== '출발점' && said.what !== '끝점') return null;
+  const { doc, base } = said.side ?? {};
+  const from = made.chunks.reduce((n, c) => (c.side?.base === base && c.line !== undefined && c.line <= said.line ? Math.max(n, c.line) : n), -1);
+  if (!doc || from < 0) return null;
+  const known = [false, false, false];
+  let abs = true;
+  for (let i = 0; i <= said.line; i++) {
+    const text = sourceLine(doc.source, i);
+    // 부르거나 갈라지면 글의 차례가 도는 차례가 아니다
+    if (i >= from && ELSEWHERE.test(text.replace(/\([^)]*\)|;.*$/g, ' '))) return null;
+    /** 축마다 [번호, 증분인가] */
+    const axes: [number, boolean][] = [];
+    if (doc.kind === 'heidenhain') {
+      const { words } = heiLine(text);
+      if (i >= from && /^[LC]P$/.test(words[0]?.t ?? '')) known[0] = known[1] = true;
+      if (!/^(?:L|C|CR|CT)$/.test(words[0]?.t ?? '') || words.some((w) => /^M9[12]$/.test(w.t))) continue;
+      for (const w of words) {
+        const m = /^(I?)([XYZ])[-+Q\d.]/.exec(w.t);
+        if (m) axes.push(['XYZ'.indexOf(m[2]!), !!m[1]]);
+      }
+    } else if (doc.dialect === 'siemens') {
+      const { tokens } = sieLine(text);
+      for (const t of tokens) if (t.c === 'G' && (t.v === 90 || t.v === 91)) abs = t.v === 90;
+      if (tokens.some((t) => t.c === 'SUPA' || t.c === 'G153' || (t.c === 'G' && (t.v === 4 || t.v === 53 || t.v === 74 || t.v === 75 || (t.v! >= 110 && t.v! <= 112) || t.v === 153)) || /^A?(?:TRANS|ROT|SCALE|MIRROR)$/.test(t.c))) continue;
+      if (i >= from && tokens.some((t) => t.c === 'AP' || t.c === 'RP')) known[0] = known[1] = true;
+      for (const t of tokens) {
+        const a = 'XYZ'.indexOf(t.c);
+        if (a < 0 || t.c.length !== 1) continue;
+        const how = /^\s*([AI])C\s*\(/i.exec(text.slice(t.from))?.[1]?.toUpperCase();
+        axes.push([a, how ? how === 'I' : !abs]);
+      }
+    } else {
+      const row = readRow(text);
+      const gs = gsOf(row);
+      for (const g of gs) if (g === 90 || g === 91) abs = g === 90;
+      if (gs.some((g) => MACHINE_ROW.has(g))) continue;
+      for (const w of row.words) if (!w.comma && 'XYZ'.includes(w.c)) axes.push(['XYZ'.indexOf(w.c), !abs]);
+    }
+    if (i < from) continue;
+    for (const [a, inc] of axes) {
+      if (inc && !known[a]) return { text: TOOK_INC('XYZ'[a]!), line: i };
+      known[a] = true;
+    }
+  }
+  const none = ['X', 'Y', 'Z'].filter((_, a) => !known[a]);
+  return none.length ? { text: TOOK_NONE(none.join(' · ')), line: said.line } : null;
+}
+/** 부르기 · 되풀이 · 갈래 · 끝 */
+const ELSEWHERE = /(?:^|[^A-Z])M0*(?:2|17|30|9[789]|198)(?!\d)|\b(?:CALL\s+(?:LBL|PGM)|LBL|REPEATB?|GOTO[FBCS]?|WHILE|DO\d|IF|MCALL|L\d+)\b/i;
+/** 축의 값이 부품의 자리가 아닌 코드(기계 끝 · 머무름 · 원점 잡기) */
+const MACHINE_ROW: ReadonlySet<number> = new Set([4, 10, 28, 30, 50, 51, 52, 53, 65, 68, 92]);
 
 /** 그 프로그램이 지나는 줄에서 처음 만나는 것 */
 const where = (r: Read, is: (row: Row) => boolean): number => {
@@ -768,7 +830,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       for (const [line, n, main] of r.inner) if (main >= s.from && main < s.to) changes.push([starts[k]! + line, map.t.get(n) ?? n, 0]);
       // 처음에 이어져 있던 토막은 한 덩어리로 견준다
       if (natural) chunks[chunks.length - 1]!.to = s.last;
-      else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0] });
+      else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0], line: s.from });
     });
     // ── 끝 ──
     const last = r0.w.row(r0.w.end).words;

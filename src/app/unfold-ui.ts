@@ -3,6 +3,7 @@
  *
  * - 고른 것만 펼치고, 나누기를 골랐으면 펼친 글을 나눈다. 지은 것을 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장할 수 있다. 값을 고치면 지은 것을 버린다.
  * - 되풀이가 많아 줄이 크게 늘면 다시 읽기 앞에 몇 줄이 될지 말하고 묻는다.
+ * - 629차: 선반이면 사이클과 부프로그램과 변수만 펼친다(「줄 번호 다시 매기기」 상자의 단추에서 연다). 옮기기 · 원호 · 나누기는 없다.
  * - 나눌 때 뜻을 모르는 M 코드가 있으면 「이 줄부터 다시 시작」과 같은 표시(restart-ui.ts)로 묻는다: 토막마다 상태를 되살려야 하기 때문이다.
  */
 import './edit.css';
@@ -33,7 +34,7 @@ const WIDTH = [0.0001, 100, '0.0001~100 사이의 수를 넣으십시오.'] as c
 const LIMIT = [20, 1e12, '20 이상의 정수를 넣으십시오.'] as const;
 
 /** 넣은 값은 이 창에서만 기억한다 */
-let kept = { subs: true, macros: true, cycles: false, arcs: false, frames: false, width: 0.01, by: '' as '' | DivideAsk['by'], lines: 5000, bytes: 100_000 };
+let kept = { subs: true, macros: true, cycles: false, turn: true, arcs: false, frames: false, width: 0.01, by: '' as '' | DivideAsk['by'], lines: 5000, bytes: 100_000 };
 
 /** 나눈 것 하나와 저장할 이름 */
 interface Piece {
@@ -47,6 +48,8 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const nc = d.nc!;
   /** 628차: Sinumerik과 Heidenhain은 틀까지 한 번에 푼다(src/unfold-words.ts) */
   const words = worded(nc.dialect);
+  const lathe = !!nc.lathe;
+  const cycleKey = lathe ? 'turn' : 'cycles';
   const u = unitLabel(d.scene.units);
   let job: AbortController | null = null;
   let ready: (() => void) | null = null;
@@ -65,7 +68,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
 
   // ── 칸 ──
   const row = (label: string, ...c: Node[]): HTMLElement => h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': label }, h('span', { class: 'k' }, label), h('div', { class: 'pl-cells' }, ...c));
-  const check = (key: 'subs' | 'macros' | 'cycles' | 'arcs' | 'frames', text: string): [HTMLElement, HTMLInputElement] => {
+  const check = (key: 'subs' | 'macros' | 'cycles' | 'turn' | 'arcs' | 'frames', text: string): [HTMLElement, HTMLInputElement] => {
     const el = h('input', { type: 'checkbox' });
     el.checked = kept[key];
     el.addEventListener('change', () => {
@@ -90,7 +93,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   };
   const [subs, subsBox] = check('subs', words ? '부프로그램 부르기와 구간 되풀이' : '부프로그램 부르기');
   const [macros, macrosBox] = check('macros', '변수와 셈과 갈래(부프로그램도 함께)');
-  const [cycles] = check('cycles', '고정 사이클(탭과 정밀 보링은 그대로)');
+  const [cycles, cyclesBox] = check(cycleKey, lathe ? '선반 사이클(부프로그램도 함께)' : '고정 사이클(탭과 정밀 보링은 그대로)');
   const [arcs, arcsBox] = check('arcs', '원호를 선분으로');
   const [frames] = check('frames', '옮기기 · 돌리기 · 거울 · 배율 · 극좌표를 좌표로');
   const [width] = num(`원호에서 벗어나는 폭(${u})`, `벗어나는 폭(${u})`, 'width');
@@ -105,7 +108,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const [bytes] = num('파일 하나의 가장 큰 크기(바이트)', '바이트', 'bytes');
   const sync = (): void => {
     // 변수를 펼치면 부르기도 함께 펼친다. 함께 연 파일은 이 파일 하나에 담으므로 늘 펼친다
-    subsBox.disabled = macrosBox.checked || !!d.job;
+    subsBox.disabled = macrosBox.checked || !!d.job || (lathe && cyclesBox.checked);
     subsBox.checked = subsBox.disabled || kept.subs;
     width.hidden = !arcsBox.checked;
     lines.hidden = by.value !== 'lines';
@@ -121,11 +124,11 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   });
 
   // ── 상자 ──
-  const about = h('p', {}, '부프로그램이나 매크로를 못 돌리는 기계, 기억 장치가 작은 기계에 보낼 파일을 짓습니다. 고른 것만 펼치고 나머지 줄은 처음 글자 그대로 둡니다. 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다.');
-  const form = h('div', { class: 'pl-form' }, row('펼칠 것', subs, macros, cycles, h('span', { class: 'pl-cells' }, arcs, width), frames), row('나누기', by, lines, bytes));
+  const about = h('p', {}, lathe ? '선반 사이클이나 부프로그램, 매크로를 못 돌리는 기계에 보낼 파일을 짓습니다. 고른 것만 펼치고 나머지 줄은 처음 글자 그대로 둡니다. 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다.' : '부프로그램이나 매크로를 못 돌리는 기계, 기억 장치가 작은 기계에 보낼 파일을 짓습니다. 고른 것만 펼치고 나머지 줄은 처음 글자 그대로 둡니다. 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다.');
+  const form = h('div', { class: 'pl-form' }, row('펼칠 것', subs, macros, cycles, ...(lathe ? [] : [h('span', { class: 'pl-cells' }, arcs, width), frames])), ...(lathe ? [] : [row('나누기', by, lines, bytes)]));
   const close = openModal({
     parent: document.getElementById('app')!,
-    title: '프로그램 펼치기와 나누기',
+    title: lathe ? '프로그램 펼치기' : '프로그램 펼치기와 나누기',
     body: [about, form, h('div', { class: 'share-actions' }, go, ...(nc.kind === 'heidenhain' && !d.job ? [join] : [])), out],
     buttons: [save, no],
     describe: about,
@@ -187,11 +190,13 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
     });
   });
 
+  /** 처음 파일의 예상 시간(돈 차례까지 읽은 것: 선반 윤곽의 원호를 원호로 잰다) */
+  let timed = 0;
   /** 처음 파일을 읽은 대로 읽는다. steps = 돈 차례까지 */
   const read = async (of: Uint8Array, signal: AbortSignal, steps: boolean): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined, ...(steps ? { steps: true } : {}) };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) } : {}), from: undefined, ...(steps ? { steps: true } : {}) };
     return (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
 
@@ -199,12 +204,14 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
     const alive = (): boolean => !signal.aborted && app.doc === d;
     // 함께 연 부프로그램은 이은 글에만 있다
     const first = d.job ? nc.source.bytes : await bytesOf(d);
-    const ask: UnfoldAsk = { subs: kept.subs || kept.macros || !!d.job, macros: kept.macros, cycles: kept.cycles, arcs: kept.arcs ? kept.width : 0, frames: kept.frames };
+    const ask: UnfoldAsk = { subs: kept.subs || kept.macros || !!d.job, macros: kept.macros, cycles: kept[cycleKey], arcs: kept.arcs && !lathe ? kept.width : 0, frames: kept.frames && !lathe };
+    const split = lathe ? '' : kept.by;
     let [now, bytes, made]: [NcPayload, Uint8Array<ArrayBuffer>, Unfolded | null] = [nc, first as Uint8Array<ArrayBuffer>, null];
     let moves: { moves: number; off: number } | null = null;
     const was = await read(first, signal, true);
     if (!alive()) return;
     if (!was?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
+    timed = totalTime(was.timeline);
     const has = await sliced(hasOf(was as never), alive);
     if (!has) return;
     const flat = (ask.subs && (has.calls || !!d.job)) || (ask.macros && has.flows) || (ask.cycles && has.holes) || (ask.arcs && has.arcs) || (ask.frames && (has.polar || (words && has.frames)));
@@ -230,18 +237,18 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
       if (!got) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
       [now, bytes] = [got, made.bytes];
     }
-    if (!made && !kept.by) return refuse([{ text: NOTHING, line: -1 }]);
+    if (!made && !split) return refuse([{ text: NOTHING, line: -1 }]);
     if (made) {
       const said = await sliced(sameUnfolded(was as never, now as never, made, ask), alive);
       if (!said) return;
       if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
       moves = said;
     }
-    if (!kept.by) return show(now, bytes, made!, moves!, []);
+    if (!split) return show(now, bytes, made!, moves!, []);
 
     // ── 나누기 ──
     const lineOf = (l: number): number => (made && l >= 0 ? made.source[l]! : l);
-    const r = await sliced(makeDivided(now, bytes, { by: kept.by, most: kept.by === 'lines' ? kept.lines : kept.bytes, avoid: nc.source }, marked(d)), alive);
+    const r = await sliced(makeDivided(now, bytes, { by: split, most: split === 'lines' ? kept.lines : kept.bytes, avoid: nc.source }, marked(d)), alive);
     if (!r) return;
     if (!r.ok) return refuse(r.whys.map((w) => ({ ...w, line: lineOf(w.line) })), r.asks.map((x) => ({ ...x, line: lineOf(x.line) })));
     const { parts, notes, took } = r.made;
@@ -297,7 +304,7 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
       ...(moves ? [h('p', {}, h('b', {}, `이동 ${fmtInt(moves.moves)}개가 모두 처음 파일과 같습니다.`), ...(moves.off > 1e-6 ? [' ', h('span', {}, `반올림으로 가장 크게 벗어난 거리 ${fmtNum(moves.off, 5)} ${u}`)] : []))] : []),
       ...(list.length ? [h('p', {}, h('b', {}, `파일 ${fmtInt(list.length)}개로 나눴습니다. 차례로 돌리면 깎는 움직임이 처음 파일과 같습니다.`))] : []),
       ...(done.length ? [h('p', {}, ...done.flatMap((t, i) => [...(i ? [' · '] : []), h('span', {}, t)]))] : []),
-      ...(made ? [h('p', {}, h('span', {}, `줄 수 ${fmtInt(nc.source.lineCount)} → ${fmtInt(count)}`), ' · ', h('span', {}, `크기 ${formatBytes(nc.source.bytes.length)} → ${formatBytes(bytes.length)}`), ' · ', h('span', {}, `예상 시간 ${formatDuration(totalTime(now.timeline))}(처음 파일은 ${formatDuration(totalTime(nc.timeline))})`))] : []),
+      ...(made ? [h('p', {}, h('span', {}, `줄 수 ${fmtInt(nc.source.lineCount)} → ${fmtInt(count)}`), ' · ', h('span', {}, `크기 ${formatBytes(nc.source.bytes.length)} → ${formatBytes(bytes.length)}`), ' · ', h('span', {}, `예상 시간 ${formatDuration(totalTime(now.timeline))}(처음 파일은 ${formatDuration(timed)})`))] : []),
       ...(notes.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...notes.map(why))] : []),
       ...(list.length
         ? [

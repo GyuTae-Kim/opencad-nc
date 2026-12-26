@@ -107,6 +107,8 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
       seen[l] = 1;
       const mine: (string | null)[] = [];
       const done = (): void => {
+        // 629차: 건너뛰는 블록은 처음 글자 그대로나 표시(/)가 붙은 한 줄로 남을 때만 같다(unfold.ts와 같은 규칙)
+        if (src.includes('/') && (hei ? heiLine(src).skip && heiLine(src).words.length : sie(l).skip && sie(l).tokens.length) && !(mine.length === 1 && /^\s*\//.test(mine[0]!)) && !(mine.length === until - l && mine.every((t, i) => t === textOf(l + i)))) stop(SKIP, l);
         if (flat) for (const text of mine) out.push({ from: l, text, slack: Math.max(drift[0]!, drift[1]!, drift[2]!) });
         else {
           const had = fixed.get(l);

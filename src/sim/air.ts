@@ -20,7 +20,7 @@
 /** 닿기 바로 앞과 깎고 나온 바로 뒤에서 접근 · 이탈로 보는 길(mm) */
 export const AIR_LEAD = 5;
 /** 접근과 이탈을 뺀 몸통이 이보다 짧으면(mm) 허공으로 적지 않는다 */
-const LEAST = 1;
+export const AIR_LEAST = 1;
 /** 이보다 먼 데(mm)는 재지 않는다 */
 export const AIR_FAR = 25;
 /** 길이와 이송이 이만큼 안에서 같으면 되풀이로 묶는다 */
@@ -163,7 +163,7 @@ export class AirRun {
     private readonly eager = false,
   ) {
     this.lead = AIR_LEAD * mm;
-    this.least = LEAST * mm;
+    this.least = AIR_LEAST * mm;
   }
 
   private clean(): Note {

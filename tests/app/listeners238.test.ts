@@ -566,7 +566,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 627차: 펼치기로 가는 단추 10 → 11. 펼치기 상자 — 펼칠 것 · 폭과 한도 · 나누기 · M 코드 change, 짓기 · 저장 · 닫기 · 다시 짓기 · 이어서 짓기 click, 끊으면 워커를 놓고 묻기를 그만둠(상자와 함께 사라짐)
   [`${A}unfold-ui.ts`]: 12,
   [`${A}place-ui.ts`]: 11,
-  [`${A}number-ui.ts`]: 5,
+  // 629차: 줄 번호 상자에서 펼치는 상자로 가는 단추(선반만, 상자와 함께 사라짐) 5 → 6
+  [`${A}number-ui.ts`]: 6,
   [`${A}hole-ui.ts`]: 8,
   [`${A}join-ui.ts`]: 9,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
@@ -702,8 +703,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 626차: 334 → 350(구멍 점검 여덟과 storage 듣기 하나, 줄 번호 상자 다섯, 거기로 가는 단추 둘)
     // 627차: 350 → 362(펼치기 상자 열하나와 거기로 가는 단추)
     // 628차: 362 → 363(펼치기 상자에서 합치는 상자로 가는 단추)
-    expect(adds).toBe(363);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(363);
+    // 629차: 363 → 364(선반의 줄 번호 상자에서 펼치는 상자로 가는 단추)
+    expect(adds).toBe(364);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(364);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

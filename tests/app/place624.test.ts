@@ -129,6 +129,6 @@ describe('옮기고 돌리는 상자', () => {
     const other = ([['0 BEGIN PGM A MM\n1 L X+0 FMAX\n2 END PGM A MM\n', {}, 'a.h'], ['G21\nT0101\nG0 X50. Z2.\nG1 Z-10. F0.2\nM30\n', { dialect: 'fanuc', lathe: true }, 'l.nc']] as const).map(([text, nc, name]) => button(tab(text, nc, name).p));
     // 626차: 선반은 옮길 수 없지만 줄 번호는 다시 매긴다
     // 627차: Heidenhain도 옮길 수 없지만 나눌 수는 있다
-    expect([other[0]!.hidden, other[0]!.title, other[1]!.hidden, other[1]!.title]).toEqual([false, '프로그램 펼치기와 나누기', false, '줄 번호 다시 매기기']);
+    expect([other[0]!.hidden, other[0]!.title, other[1]!.hidden, other[1]!.title]).toEqual([false, '프로그램 펼치기와 나누기', false, '줄 번호 다시 매기기와 펼치기']);
   });
 });

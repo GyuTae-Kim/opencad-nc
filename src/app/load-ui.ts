@@ -13,6 +13,7 @@ import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { fmtInt, fmtNum } from './format';
 import { formatDuration, playbackAt, totalTime } from '../view/playback';
+import { AIR_LEAST } from '../sim/air';
 import { SPOT, type LoadFace, type LoadKind, type LoadPeak, type LoadSide, type LoadSpot, type SimLoad } from '../sim/load';
 
 /** 그래프의 칸 수 */
@@ -153,7 +154,11 @@ function airHost(o: LoadHost): AirHost | null {
     const k = (down ? t?.down : t?.side)?.kinds?.[kind];
     return k ? (k.feed[0] === k.feed[1] ? `이송 ${feed(k.feed[0])} ${u}/min` : `이송 ${feed(k.feed[0])} ~ ${feed(k.feed[1])} ${u}/min`) : down ? '곧장 내려감' : '옆으로 깎음';
   };
+  const { cell } = o.load;
+  const inch = o.d.nc!.units === 'inch';
   const notes = [
+    // 629차: 짧은 허공이 목록에 없는 까닭과, 허공이라 적은 데에 들 수 있는 것
+    ...(cell ? [`한 칸은 ${fmtNum(cell, inch ? 4 : 3)} ${u}입니다. 벽에 칸의 대각선보다 가까이 지나는 길과, 접근과 이탈을 빼면 ${fmtNum(inch ? AIR_LEAST / 25.4 : AIR_LEAST, 2)} ${u}보다 짧은 길은 허공으로 적지 않습니다. 칸 하나 안에 남은 작은 귀를 깎는 길은 허공에 들 수 있습니다.`] : []),
     ...(o.guessed ? ['소재 상자를 절삭 범위에서 추정했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.'] : []),
     ...(o.across === 'others' || o.across === 'alone' ? ['이 면에서 깎는 이동만 봤습니다.'] : []),
   ];

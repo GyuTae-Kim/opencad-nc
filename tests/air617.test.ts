@@ -111,6 +111,15 @@ describe('밀링에서 이송으로 허공을 지난 길', () => {
     expect(of(slots(0.4).replace('G1 X60. F600.', 'G1 X60. F600.\nX50.1'))[0]).toBeGreaterThan(5);
   });
 
+  it('두 홈 사이의 틈을 앞 가공이 이미 깎았으면 그 깊이까지 허공이고, 긴 이동은 깎고 지나간 마디를 뒤에서 닿았다고 세지 않는다(629차)', () => {
+    const slot = (y: number, z: number, to: number): string => `G0 X-10. Y${y} Z50.\nZ${z}.\nG1 X${to}. F500.\nG0 Z50.\n`;
+    const tools = { 1: tool('flat', 12), 2: tool('flat', 4) };
+    // Y30.45 ~ 30.55는 깊은 두 홈이 남긴 자리인데, 앞의 얕은 홈이 Z-2까지 깎았다: 1 mm 위를 지나는 T2는 처음부터 끝까지 허공이다
+    expect(spans(mill(`${HEAD}${slot(30.5, -2, 103)}${slot(24.45, -4, 103)}${slot(36.55, -4, 103)}T2 M6\n${slot(30.5, -1, 110)}M30`, tools))).toEqual(['20번 120 1 옆']);
+    // 소재의 끝(Y60)까지 넓히는 홈: 마지막 마디 (100, 60)은 X 94.9에서 깎인다. 거기서 X 106까지 11에서 5를 뺀다
+    expect(spans(mill(`${HEAD}${slot(51, -2, 100)}${slot(56.9, -2, 106)}M30`, tools))).toEqual(['11번 6 0 옆']);
+  });
+
   it('시간의 합이 맞고, 되풀이되는 길은 한 묶음이며, 재생하며 나눠 가거나 되감아도 답이 같다', () => {
     const body = `${HEAD}G0 X10. Y10. Z30.\n${[10, 30, 50, 70].map((x) => `G0 X${x}. Y10.\nZ30.\nG1 Z-3. F120.\nX${x + 8}. F600.\nG1 Z30. F3000.`).join('\n')}\nG0 Z50.`;
     const [a, b] = [mill(body), mill(body, FLAT, 0.3)];

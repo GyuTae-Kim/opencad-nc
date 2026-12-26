@@ -13,6 +13,12 @@ import { BINARY_MESSAGE } from '../src/app/format';
 import { errorText } from '../src/app/protocol';
 import { measureFailText } from '../src/app/core';
 
+// 사전의 글마다 expect를 부르면 그것이 시험 시간의 대부분이다: 어긋난 것만 말하고, 멈추지 않아 걸린 글이 한꺼번에 보인다
+const must = (value: string, re: RegExp, why: string): void => void (re.test(value) || expect.soft(value, why).toMatch(re));
+const never = (value: string, re: RegExp, why: string): void => void (!re.test(value) || expect.soft(value, why).not.toMatch(re));
+const contains = (value: string, part: string, why: string): void => void (value.includes(part) || expect.soft(value, why).toContain(part));
+const same = (a: unknown, b: unknown, why: string): void => void (Object.is(a, b) || expect.soft(a, why).toBe(b));
+
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); vi.unstubAllGlobals(); });
 describe('language URLs and UI presentation', () => {
@@ -47,14 +53,14 @@ describe('language URLs and UI presentation', () => {
   it('has no machine-translation leftovers: stray extra lines or wrong-sense words', () => {
     for (const {code} of languages.filter(item => item.code !== 'ko'))
       for (const [key, value] of Object.entries(catalogs[code])) {
-        expect(value.split('\n').length, `${code}: ${key}`).toBe(key.split('\n').length);
+        same(value.split('\n').length, key.split('\n').length, `${code}: ${key}`);
         // 해석(parse)을 통역으로, 그릴(draw)을 석쇠로, 이송(feed)을 송금·전송으로, 주석(annotation)을 주석(錫)으로, 개(個)를 개(犬)로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/译员|Dolmetsch|grill|Grill|格栅|转账|转移|Übertrag|錫|犬|Revision|Processing/);
+        never(value, /译员|Dolmetsch|grill|Grill|格栅|转账|转移|Übertrag|錫|犬|Revision|Processing/, `${code}: ${key}`);
         // 32차: 거리(distance)를 길거리로, 선반(lathe)을 책꽂이로, 보정(compensation)을 교정(calibration)으로, 현(chord)을 화음으로, 판(panel)을 회로 기판으로,
         // 합성(synthetic)을 작곡으로, "선반 모드에서만 읽음"을 읽기 전용으로, 휴지(dwell)를 공회전으로, 회전축 감기를 코일 감기로, 주속 일정(constant surface speed)을 일정표로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/通り|棚|搁板|Regal|shelf|Kalibrier|calibrat|校正|Akkord|Platine|komposition|只读|Leerlauf|空闲|Wicklung|スケジュール|速度表|schedule/);
+        never(value, /通り|棚|搁板|Regal|shelf|Kalibrier|calibrat|校正|Akkord|Platine|komposition|只读|Leerlauf|空闲|Wicklung|スケジュール|速度表|schedule/, `${code}: ${key}`);
         // 47차: "…로 봄"(~로 여김)의 봄을 계절 봄(春)으로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/春|Frühling|\bspring\b/);
+        never(value, /春|Frühling|\bspring\b/, `${code}: ${key}`);
       }
     expect(translate('거리', 'ja')).toBe('距離');
     expect(translate('선반 프로그램으로 보임', 'en')).toBe('Appears to be a lathe program');
@@ -125,21 +131,21 @@ describe('language URLs and UI presentation', () => {
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
           if (!key.includes(term)) continue;
-          if (need) expect(value, `${code}: ${key}`).toMatch(need);
+          if (need) must(value, need, `${code}: ${key}`);
           // 578차: 「주 프로그램」과 「주석」이 함께 든 원문의 注释는 주석을 옮긴 말이다
           if (term === '주 프로그램' && key.includes('주석')) continue;
-          expect(value, `${code}: ${key}`).not.toMatch(ban);
+          never(value, ban, `${code}: ${key}`);
         }
     // 코드 낱말(키워드·이름)은 옮기지 않는다(THEN→然后·DANN, WHILE … DO→过了一段时间就不要做, TOOL CALL→刀具调用, STEP→步骤, Tasche→塔, LinuxCNC→Linux数控)
     const code = /\b(?:THEN|WHILE|GOTO|ENDIF|TOOL CALL|CYCL CALL|LinuxCNC|STEP|Tasche|createImageBitmap|Heidenhain)\b/g;
     for (const lang of codes)
       for (const [key, value] of Object.entries(catalogs[lang])) {
         // 서술 경고를 1인칭("I don't know"·"Ich kenne"·"我不知道")이나 명령형("Ignore …"·"Zeichnen Sie …")으로 옮긴 것, 섞여 들어온 쓰레기 글
-        expect(value, `${lang}: ${key}`).not.toMatch(/\bI (?:do|don't|read|work|assume)\b|\bso I\b|\bIch\b|我(?!们)|私は/);
-        expect(value, `${lang}: ${key}`).not.toMatch(/^Ignore |— do not draw|, draw with|Zeichnen Sie (?:keine|ein)|Öffnen Sie keine|(?:Linie|Halbkreis) zeichnen|nicht zeichnen\b|ignorieren \(/);
-        expect(value, `${lang}: ${key}`).not.toMatch(/Stuck|Sep 24|2016|\bnein\b|\{\d+\}第二/);
+        never(value, /\bI (?:do|don't|read|work|assume)\b|\bso I\b|\bIch\b|我(?!们)|私は/, `${lang}: ${key}`);
+        never(value, /^Ignore |— do not draw|, draw with|Zeichnen Sie (?:keine|ein)|Öffnen Sie keine|(?:Linie|Halbkreis) zeichnen|nicht zeichnen\b|ignorieren \(/, `${lang}: ${key}`);
+        never(value, /Stuck|Sep 24|2016|\bnein\b|\{\d+\}第二/, `${lang}: ${key}`);
         // 검색 제목(언어별로 일부러 다르게 쓴 글)은 뺀다
-        if (!key.startsWith('OpenCAD 무료 NC·G-code 뷰어 |')) for (const word of key.match(code) ?? []) expect(value, `${lang}: ${key}`).toContain(word);
+        if (!key.startsWith('OpenCAD 무료 NC·G-code 뷰어 |')) for (const word of key.match(code) ?? []) contains(value, word, `${lang}: ${key}`);
         // 화면에서 옮기지 않는 인라인 스크립트 열쇠도 코드는 원문 그대로(옮긴 글이 data-theme·catch를 바꾸거나 가운데를 잘랐다)
         if (key.startsWith('// ') && key.includes('(function')) expect(value.endsWith(key.slice(key.indexOf('(function'))), `${lang}: script`).toBe(true);
       }
@@ -551,8 +557,8 @@ describe('203~216차 원문의 네 언어 꼴(217차)', () => {
       ['de', KEYS_LINE, 'Tasten: F Gesamtansicht · 1–7 Standardansichten · F7 Raster · Leertaste Wiedergabe/Pause · Enter Virtueller Cursor · Esc Auswahl löschen · Shift Richtungssperre beim Messen · Strg+O Öffnen'],
     ];
     for (const [code, key, value] of want) {
-      expect(dict(code)[key], `${code}: ${key}`).toBe(value);
-      expect(sourceMessage(value), `${code}: ${value}`).toBe(key);
+      same(dict(code)[key], value, `${code}: ${key}`);
+      same(sourceMessage(value), key, `${code}: ${value}`);
     }
     // 같은 문장의 잠금 안내(CURSOR_LOCK_HINT)와 3D 보기 설명의 X·Y·Z·L 글이 한 꼴
     expect(dict('ja')[KEY_HELP]).toContain(dict('ja')['X·Y·Z로 축 방향, L로 지금 방향 잠금']!);

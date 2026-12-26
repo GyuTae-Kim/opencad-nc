@@ -162,7 +162,7 @@ it('줄 번호를 다시 매겨 저장한다. 선반에서는 코드 탭의 단�
   expect([kept.mock.calls[0]![1], new TextDecoder().decode(kept.mock.calls[0]![2]).split('\n').filter((l) => /N|GOTO/.test(l))]).toEqual(['-numbered.nc', ['N100 G21 G90', 'N105 T1 M6', 'GOTO 110', 'N110 G1 Z-1. F90', 'N115 M30']]);
 
   const lathe = (await open('G21\nT0101\nG97 S900 M3\nG0 X50. Z2.\nG1 Z-9. F0.1\nM30\n', 'code', { dialect: 'fanuc', lathe: true })).p.el.querySelector<HTMLButtonElement>('.place-btn')!;
-  expect([first.title, lathe.title, lathe.hidden]).toEqual(['프로그램 옮기고 돌리기', '줄 번호 다시 매기기', false]);
+  expect([first.title, lathe.title, lathe.hidden]).toEqual(['프로그램 옮기고 돌리기', '줄 번호 다시 매기기와 펼치기', false]);
   lathe.click();
   await vi.waitFor(() => expect(box()?.querySelector('h2')?.textContent).toBe('줄 번호 다시 매기기'));
   button(box(), '짓고 견주기').click();

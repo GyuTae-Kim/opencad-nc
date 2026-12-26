@@ -284,7 +284,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/join-ui.ts', "el.dataset.i18nKeep = 'aria-label'", 1, '셈 밖 — 625차 공구 이름이 든 고르기의 이름은 옮기지 않음'],
   ['src/app/join-ui.ts', "'aria-label': '공구와 보정 번호'", 1, '표의 이름(누를 칸 아님, 625차)'],
   ['src/app/join-ui.ts', "role: 'img', 'aria-label': uiText('위에서 본", 1, '그림(누를 칸 아님, 625차)'],
-  ['src/app/doc-late.ts', "b.setAttribute('aria-label', b.title);", 1, '프로그램 옮기고 돌리기 단추(그림만, 626차부터 선반에서는 줄 번호 다시 매기기)'],
+  ['src/app/doc-late.ts', "b.setAttribute('aria-label', b.title);", 1, '프로그램 옮기고 돌리기 단추(그림만, 626차부터 선반에서는 줄 번호 다시 매기기와 펼치기)'],
   ['src/app/hole-ui.ts', "h('select', { class: 'select', 'aria-label': label }", 1, '셈 밖 — 626차 고르기(보이는 줄 이름인 공구 이름)'],
   ['src/app/hole-ui.ts', "el.dataset.i18nKeep = 'aria-label';", 1, '위의 고르기 이름이 파일 글(공구 이름)이라 옮기지 않게'],
   ['src/app/hole-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 626차 구멍 점검의 값(보이는 줄 이름과 같은 글)'],

@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
-import type { JoinAsk } from '../src/join';
+import { joinNotice, makeJoined, tookOver, type JoinAsk } from '../src/join';
 import { checkWords, makeJoinedWords } from '../src/join-words';
+import { checkPlaced } from '../src/place';
 import { chained, hasOf, makeFlat, makeFrames, sameUnfolded, type UnfoldAsk } from '../src/unfold';
 import { makeFlatWords } from '../src/unfold-words';
 import { heiLine, qRefs, sieLine } from '../src/words';
@@ -189,4 +190,45 @@ it('되풀이하는 구간이 부프로그램을 부르는 줄에서 끝나도 �
   const nc = read(`${S}LAB: G91 X1\nL10\nREPEAT LAB P=2\nG90 Z5\nM30\n%_N_L10_SPF\nY1\nM17\n`, 'mpf');
   const { points, count } = nc.moves;
   expect([...points.slice(count * 3, count * 3 + 3)]).toEqual([3, 3, 5]);
+});
+it('629차: 앞 공구가 멈춘 자리를 이어받는 프로그램은 어느 축을 어느 줄에서 이어받는지 말한다(세 갈래)', () => {
+  const part: Record<Kind, (...l: string[]) => string> = {
+    nc: (...l) => ['O1', 'G21 G17 G90 G54', 'T1 M6', 'S900 M3', ...l, 'G91 G28 Z0.', 'G90', 'M30', ''].join('\n'),
+    mpf: (...l) => ['G17 G90 G54 G71', 'T1', 'M6', 'S900 M3', ...l, 'SUPA G0 Z500 D0', 'M30', ''].join('\n'),
+    h: (...l) => ['BEGIN PGM A MM', 'CYCL DEF 247 ~', 'Q339=+1', 'TOOL CALL 1 Z S900', ...l, 'L Z-1 R0 FMAX M91', 'M30', 'END PGM A MM', ''].join('\n'),
+  };
+  /** 뒤에 온 프로그램이 거절된 까닭 「줄: 글」. 합쳐지면 빈 글 */
+  const why = (kind: Kind, ok: string[], ...l: string[]): string => {
+    const texts = [part[kind](...ok), part[kind](...l)];
+    const docs = texts.map((t) => read(t, kind));
+    const r = run((kind === 'nc' ? makeJoined : makeJoinedWords)(docs.map((doc, k) => ({ doc: doc as never, bytes: enc(texts[k]!), box: null })), { order: 'part', wcs: [null, kind === 'h' ? 'PRESET 2' : 'G55'], same: new Map() }));
+    if (!r.ok) return r.whys[0]!.text;
+    const now = read(r.made.bytes, kind) as never;
+    const said = run(kind === 'nc' ? checkPlaced(docs[0]! as never, now, r.made, joinNotice) : checkWords(now, r.made));
+    const t = 'text' in said && tookOver(r.made, said);
+    return t ? `${t.line + 1}: ${t.text.slice(0, 28)}` : 'text' in said ? said.what : '';
+  };
+  const N = ['G0 X7. Y3.', 'G43 H1 Z5.', 'G1 Z-1. F90'];
+  const S2 = ['G0 X7 Y3', 'Z5', 'G1 Z-1 F90'];
+  const H = ['L X+7 Y+3 R0 FMAX M3', 'L Z+5 R0 FMAX', 'L Z-1 F90'];
+  expect([
+    why('nc', N, ...N),
+    why('nc', N, N[0]!, 'G91 G43 H1 Z-95.', 'G1 Z-3. F90', 'G90'),
+    why('nc', N, 'G43 H1 Z5.', 'G1 Z-1. F90', 'X9.'),
+    why('mpf', S2, ...S2),
+    why('mpf', S2, S2[0]!, 'Z=IC(-95)', 'G1 Z=IC(-3) F90'),
+    why('mpf', S2, 'G0 X=AC(4) Z5', 'G1 Z-1 F90', 'X9'),
+    why('h', H, ...H),
+    why('h', H, 'L IX+4 Y+0 R0 FMAX M3', ...H.slice(1), 'L X+9'),
+  ]).toEqual(['', ['6', 'Z 값이 증분'], ['6', 'X · Y의 자리'], '', ['6', 'Z 값이 증분'], ['6', 'Y의 자리'], '', ['5', 'X 값이 증분']].map((x) => (x ? expect.stringMatching(new RegExp(`^${x[0]}: 공구를 부른 뒤 (?:처음 적은 )?${x[1]}`)) : '')));
+});
+it('629차: 건너뛰는 줄(/)이 여러 줄로 풀리면 짓지 않는다. 한 줄로 남으면 표시를 지킨다', () => {
+  const H = 'G21 G90 G54\nT1 M6\nG43 H1 Z50. M3 S1000 M8\nG0 X0. Y0. Z5.\n';
+  expect(unfold(`${H}/G98 G81 X10. Y0. Z-5. R2. F100.\nG80\nM30\n`, 'nc')).toMatch(/^건너뛰기 표시/);
+  expect(unfold(`${H}G1 X10. F90\n/G2 X20. Y0. I5.\nM30\n`, 'nc', { arcs: 1 })).toMatch(/^건너뛰기 표시/);
+  expect(unfold(`${H}#1=5.\n/G0 X#1\nM30\n`, 'nc')).toBe(`${H}/G0 X5.\nM30\n`);
+  expect(unfold(`${S}/MCALL CYCLE81(10,0,2,-5)\nX10 Y0\nMCALL\nM30\n`, 'mpf')).toMatch(/^건너뛰기 표시/);
+  expect(unfold(hei('CYCL DEF 200 X Q200=+2 Q201=-5 Q206=+80 Q202=+5 Q210=+0 Q203=+0 Q204=+10 Q211=+0', '/L X+10 R0 FMAX M99').replace('5 /L', '/5 L'), 'h')).toMatch(/^건너뛰기 표시/);
+  // 사이클 줄에 함께 적은 M9는 그 구멍을 뚫고 난 뒤에 온다(전에는 다르다며 짓지 않았다)
+  expect(unfold(`${H}G98 G81 X10. Y0. Z-5. R2. F100.\nX20. M9\nG80\nM30\n`, 'nc')).toContain('G0 X20. Y0.\nZ2.\nG1 Z-5.\nG0 Z5.\nM9\nG80');
 });

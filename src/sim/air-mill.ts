@@ -405,6 +405,8 @@ export class MillAir {
     const low = Math.min(z0, z0 + vz) + tol;
     const n = e - k + 1;
     const slack = 1e-9 * t.r;
+    /** 이 칸들 앞에 지나온 길이 칸 둘보다 길다(짧은 이동은 이동마다 높이 지도가 낮아지므로 볼 것이 없다) */
+    const late = (u0 - f) * Math.hypot(dx, dy, dz) > 2 * this.cell;
     near.fill(0, 0, n + 1);
     const bin = (u: number): number => Math.max(0, Math.min(n - 1, Math.floor(u * n)));
     /** 아직 깎는다고 하지 않은 칸의 수: 모두 깎으면 그만 본다 */
@@ -420,13 +422,18 @@ export class MillAir {
         for (let j = ja; j <= jb; j++) {
           const wy = spec.y0 + j * spec.dy - y0;
           for (let i = ia; i <= ib; i++) {
-            const top = h[j * nx + i]!;
+            let top = h[j * nx + i]!;
             if (!(top > low)) continue;
             const wx = spec.x0 + i * spec.dx - x0;
             const kk = wx * vx + wy * vy;
             const q = l2 > 0 ? Math.max(0, Math.min(1, kk / l2)) : 0;
             const d2 = (wx - vx * q) ** 2 + (wy - vy * q) ** 2;
             if (d2 > R * R) continue;
+            // 629차: 높이 지도는 이 선분을 다 간 뒤에야 낮아진다. 앞의 칸에서 이미 깎고 지나간 마디는 그 날의 아랫면까지 낮은 것이다(전에는 뒤에서도 닿아 있다고 셌다)
+            if (late) {
+              top = Math.min(top, lowest(t, ax, ay, az, x0, y0, z0, x0 + wx, y0 + wy));
+              if (!(top > low)) continue;
+            }
             if (still && d2 <= (t.r + slack) ** 2 && (!t.code || top > low + profileAt(t, Math.max(0, Math.sqrt(d2) - slack)) - slack)) return false;
             // 소재 상자의 겉은 꼭 맞는 자리다
             const inner = this.padOf(i, j, x0 + vx * q, y0 + vy * q, top);
@@ -623,6 +630,25 @@ export class MillAir {
       if (g >= best) break;
       const [ja, jb] = [bj * BLOCK, Math.min(ny - 1, bj * BLOCK + BLOCK - 1)];
       const [ia, ib] = [bi * BLOCK, Math.min(nx - 1, bi * BLOCK + BLOCK - 1)];
+      /** 점 (x, y)에 높이 top까지 선 살에서 가장 가까운 거리 */
+      const from = (x: number, y: number, top: number, pad: number): number => {
+        const [wx, wy] = [x - a[0], y - a[1]];
+        const q = l2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / l2)) : 0;
+        const gap = (u: number): number => this.off2(t, Math.max(0, Math.hypot(wx - vx * u, wy - vy * u) - pad), a[2] + vz * u - top);
+        // 곧장 오르내리면 가장 낮은 끝에서 가장 가깝다
+        let v = gap(l2 > 0 ? q : vz < 0 ? 1 : 0);
+        // 기운 길에서는 옆으로 가장 가까운 때가 가장 가까운 때가 아니다(아래로 볼록하다)
+        if (vz && l2 > 0 && v > 0) {
+          let [c, d] = [0, 1];
+          for (let k = 0; k < 16; k++) {
+            const [e, f] = [c + (d - c) / 3, d - (d - c) / 3];
+            if (gap(e) <= gap(f)) d = f;
+            else c = e;
+          }
+          v = Math.min(v, gap((c + d) / 2));
+        }
+        return v;
+      };
       const kept = this.flesh ? this.flesh.survey(spec.x0 + ia * spec.dx, spec.x0 + ib * spec.dx, spec.y0 + ja * spec.dy, spec.y0 + jb * spec.dy, Math.max(spec.bottom, low - most), bmax[bj * this.wide + bi]!) : WHOLE;
       if (kept === EMPTY) continue;
       for (let j = ja; j <= jb; j++)
@@ -638,21 +664,12 @@ export class MillAir {
             if (!(this.flesh!.left(x, y, Math.max(spec.bottom, low - most), top) > this.tol)) continue;
             top = this.flesh!.upper[0]!;
           }
-          const gap = (u: number): number => this.off2(t, Math.max(0, Math.hypot(wx - vx * u, wy - vy * u) - pad), a[2] + vz * u - top);
-          // 곧장 오르내리면 가장 낮은 끝에서 가장 가깝다
-          let v = gap(l2 > 0 ? q : vz < 0 ? 1 : 0);
-          // 기운 길에서는 옆으로 가장 가까운 때가 가장 가까운 때가 아니다(아래로 볼록하다)
-          if (vz && l2 > 0 && v > 0) {
-            let [c, d] = [0, 1];
-            for (let k = 0; k < 16; k++) {
-              const [e, f] = [c + (d - c) / 3, d - (d - c) / 3];
-              if (gap(e) <= gap(f)) d = f;
-              else c = e;
-            }
-            v = Math.min(v, gap((c + d) / 2));
-          }
-          if (v < best) best = v;
+          best = Math.min(best, from(x, y, top, pad));
         }
+      // 629차: 두 마디 사이에 숨은 벽까지(전에는 얇게 남은 살 위를 지나면 그 밑의 바닥까지 쟀다). 벽은 소재 윗면보다 높을 수 없다
+      if (this.flesh || best <= Math.max(0, low - spec.top)) continue;
+      const walls = this.walls.of(bi, bj);
+      for (let k = 0; k < walls.length; k += WALL) best = Math.min(best, from(walls[k]!, walls[k + 1]!, walls[k + 2]!, this.pad));
     }
     return best;
   }
