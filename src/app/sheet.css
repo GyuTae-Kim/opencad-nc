@@ -114,6 +114,10 @@
     margin: 0;
     padding-left: 4mm;
   }
+  /* 635차: 표 바로 밑의 목록이 표에 붙지 않게 */
+  .sheet table + ul {
+    margin-top: 2mm;
+  }
   .sheet .sheet-note {
     margin: 3mm 0 0;
     font-size: 8pt;

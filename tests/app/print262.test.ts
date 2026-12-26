@@ -174,6 +174,7 @@ const KEEP: Readonly<Record<string, string>> = {
   '.sim-chip': 'K3 깎기 계산 표시 칩 — 보기의 설명(찍을지는 모양 결정)',
   '.start': 'K4 시작 화면 — 문서가 없을 때 쪽 내용 자체',
   'table.grid th': 'K5 sticky 표 머리 — 인쇄에서는 제자리',
+  '.sim-lathe-tools :is(th, td):first-child': 'K5 635차 선반 공구 표의 sticky 번호 칸 — 인쇄에서는 제자리',
   '.language-control-floating': 'K6 site-kit 언어 메뉴 — site-kit 몫(보고만)',
   '.language-list': 'K6 site-kit 언어 목록 — site-kit 몫(보고만)',
   '.skip-link': 'K7 309차 본문으로 건너뛰기 링크 — 초점이 없으면 1화소로 자름(인쇄 쪽에 나오지 않음)',

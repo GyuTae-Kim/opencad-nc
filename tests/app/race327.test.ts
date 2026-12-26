@@ -297,7 +297,8 @@ afterEach(() => {
 // 628차: 합치기 조각 받기 then을 옮김(place-ui.ts 2 → 1 · doc-late.ts 9 → 10 — 펼치기 상자에서도 여는 길이라 하나로. 받은 뒤 그때의 문서로 연다)
 // 632차: 이송 고치기 조각 받기 then(doc-late.ts 10 → 11, 누를 때의 문서로 열고 상자가 문서가 바뀌었는지 다시 봄)
 // 634차: 깎는 힘과 동력 조각 받기 then(doc-late.ts 11 → 12, 누를 때의 문서로), 시트에 싣는 동력의 기다림 넷(sim.ts 16 → 20 — 신호로 그만두고, 그 사이 소재나 공구를 바꿨으면 known을 다시 봄)
-const SITES: Record<string, number> = { 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 12, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 20, 'i18n.ts': 1 };
+// 635차: 빈 이동 줄이기 조각 받기 then(doc-late.ts 12 → 13, 누를 때의 문서로), 곁에서 깎아 닿은 데를 보는 기다림 둘(sim.ts 20 → 22 — 화면의 것이 아닌 곁의 것이고 신호로 그만둠), 여러 면의 무는 양은 면마다 차례로 기다림(sim.ts, 같은 신호)
+const SITES: Record<string, number> = { 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 13, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 51, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 22, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

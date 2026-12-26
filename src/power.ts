@@ -69,7 +69,7 @@ export interface PowerCut {
 }
 export type PowerLack = 'spin' | 'feed' | 'teeth' | 'tap' | 'thread' | 'size' | 'thin';
 export interface PowerCuts {
-  /** 토막의 번호 → cuts의 자리(없으면 −1). 선반은 비어 있다 */
+  /** 토막의 번호 → cuts의 자리(없으면 −1) */
   of: Int32Array;
   cuts: PowerCut[];
   /** 셈하지 못한 까닭마다의 토막 수 · 처음 이동 · 공구 */
@@ -194,10 +194,12 @@ export function millCuts(b: Bites, m: { tool: ArrayLike<number>; spindle: ArrayL
 export interface TurnBites {
   /** 여섯씩 [이동, 걷어 낸 부피, 단면, 길이, 적힌 X(반지름)의 가운데, 갈래(0 축을 따라 · 1 앞면을 따라 · 2 곧장, 드릴이면 3)] */
   rows: number[];
+  /** 635차: 토막마다 넷씩 [처음 X, 처음 Z, 끝 X, 끝 Z](적힌 점의 자리 — 3D에 칠할 때) */
+  path: number[];
 }
 export function turnCuts(b: TurnBites, m: { tool: ArrayLike<number> }, o: { feed: ArrayLike<number>; spins: Record<'spin' | 'css' | 'cap', ArrayLike<number>>; inch: boolean }, toolOf: (n: number) => PowerTool): PowerCuts {
   const mm = o.inch ? 25.4 : 1;
-  const out: PowerCuts = { of: new Int32Array(0), cuts: [], lack: new Map() };
+  const out: PowerCuts = { of: new Int32Array(b.rows.length / 6).fill(-1), cuts: [], lack: new Map() };
   for (let k = 0; k < b.rows.length; k += 6) {
     const [i, volume, area, len, x, way] = b.rows.slice(k, k + 6) as [number, number, number, number, number, number];
     const n = m.tool[i]!;
@@ -216,6 +218,7 @@ export function turnCuts(b: TurnBites, m: { tool: ArrayLike<number> }, o: { feed
     const round = (volume * mm) / Math.max(1e-12, area);
     const drill = way === 3;
     const thick = fn * (drill ? Math.sin(t.drill * RAD) / (t.teeth || 2) : way === 2 ? 1 : Math.sin(t.kappa * RAD));
+    out.of[k / 6] = out.cuts.length;
     out.cuts.push({ move: i, sec: ((len * mm) / (fn * spin)) * 60, spin, side: drill ? 0 : rate, thick: drill ? 0 : thick, down: drill ? rate : 0, flat: drill ? thick : 0, over: 1, dia: drill ? -t.dia * mm : round / Math.PI, push: drill ? fn * Math.sin(t.drill * RAD) : 0 });
   }
   return out;

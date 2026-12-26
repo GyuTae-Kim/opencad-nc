@@ -9,7 +9,6 @@
 import './edit.css';
 import { feedFor, limitAt, loadOf, powerOf, type Power, type PowerCut, type PowerCuts, type PowerLack, type PowerTool, type Spindle, type Stuff } from '../power';
 import { rampColor } from '../mesh';
-import { BITE_AIR } from '../sim/bite';
 import { bookBar, readBook, type Book } from './book-ui';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, type NcDoc } from './doc';
@@ -219,6 +218,17 @@ const ABOUT = [
   '무디지 않은 날과 앞각 0도의 값입니다. 날이 닳으면 더 들고, 떨림과 공구의 휨, 소재의 물림은 보지 않습니다. 한도 안이라는 것이 안전하다는 뜻은 아닙니다.',
 ];
 const GUESSED = '소재의 크기를 어림했습니다. 처음 깎는 층의 값은 소재의 크기에 달려 있습니다.';
+
+/** 635차: 여러 면에서 깎는 프로그램에서 무엇을 어떻게 봤는지 */
+const sideSays = ({ bites }: PowerFacts): string[] => {
+  const s = bites?.sides;
+  if (!s) return [];
+  return [
+    `면 ${fmtInt(s.faces)}개를 면마다 공구가 그 면에 수직이라고 보고 쟀습니다.`,
+    ...(s.alone ? [`면 ${fmtInt(s.alone)}개는 다른 면에서 이미 걷어 낸 살을 빼지 못했습니다. 거기서는 값이 실제보다 클 수 있습니다.`] : s.faces > 1 ? ['다른 면에서 그때까지 걷어 낸 살은 빼고 쟀습니다.'] : []),
+    ...(s.loose ? [`어느 면에도 넣지 못한 절삭 이동 ${fmtInt(s.loose)}개는 재지 않았습니다. 회전축과 함께 도는 이동, 방향을 모르는 이동입니다.`] : []),
+  ];
+};
 
 const toolSpan = (d: NcDoc, tool: number): HTMLElement => {
   const [text, named] = toolName(d, tool);
@@ -464,7 +474,9 @@ export function startPower(view: SimView, app: SimHost, d: NcDoc): void {
     color.addEventListener('click', () => {
       const f = facts!;
       leave();
-      view.paint(ribbon(d, f.bites!, r, u));
+      // 635차: 여러 면이면 다 깎은 모양에 칠한다. 면 하나만 깎은 소재는 다른 면의 길을 가린다(합칠 수 없으면 그대로)
+      if ((f.bites?.sides?.faces ?? 0) > 1) view.setOptions({ face: 'whole' });
+      view.paint(ribbon(f, r, u));
     });
     const other = h('button', { class: 'btn small', type: 'button' }, '앞 판과 견주기…');
     other.addEventListener('click', () => pick((f) => void against(f)));
@@ -475,12 +487,13 @@ export function startPower(view: SimView, app: SimHost, d: NcDoc): void {
       graph(r, u, 'kw'),
       graph(r, u, 'nm'),
       h('div', { class: 'table-wrap' }, toolTable(d, u, r, go, 'grid ce-table')),
-      h('p', { class: 'share-actions' }, ...(facts.bites ? [color] : []), other),
+      h('p', { class: 'share-actions' }, ...(facts.strip.count ? [color] : []), other),
       ...(facts.guessed ? [h('p', { class: 'ce-note' }, GUESSED)] : []),
       ...(r.fast ? [h('p', { class: 'ce-note' }, '토크 표보다 빠른 회전수가 있습니다. 거기서는 표의 마지막 줄의 동력이 이어지는 것으로 봤습니다.')] : []),
       ...notes,
       ...ABOUT.map((t) => h('p', { class: 'ce-note' }, t)),
-      ...(facts.bites ? [h('p', { class: 'ce-note' }, '한도에 맞춰 F를 고친 파일은 「깎는 양에 맞춰 이송 고치기」에서 짓습니다.')] : []),
+      ...sideSays(facts).map((t) => h('p', { class: 'ce-note' }, t)),
+      ...(facts.bites && !facts.bites.sides ? [h('p', { class: 'ce-note' }, '한도에 맞춰 F를 고친 파일은 「깎는 양에 맞춰 이송 고치기」에서 짓습니다.')] : []),
     );
     csv.disabled = false;
   }
@@ -557,31 +570,36 @@ function pick(run: (f: File) => void): void {
   input.click();
 }
 
-/** 길을 동력의 색으로 칠한 띠(feeds-ui.ts와 같은 꼴) */
-function ribbon(d: NcDoc, { bites: b, tip }: BiteFacts, r: Solved, u: Units): Parameters<SimView['paint']>[0] {
-  const { points } = d.nc!.moves;
-  const [lo, hi] = [[Infinity, Infinity], [-Infinity, -Infinity]];
-  for (let p = 0; p < b.count; p++)
-    for (const a of [0, 1]) {
-      const v = points[b.move[p]! * 3 + a]!;
-      [lo[a], hi[a]] = [Math.min(lo[a]!, v), Math.max(hi[a]!, v)];
-    }
+/** 길을 동력의 색으로 칠한 띠. 두 쪽으로 세우면(선반) 토막마다 띠가 둘이다 */
+function ribbon({ strip: t }: PowerFacts, r: Solved, u: Units): Parameters<SimView['paint']>[0] {
+  const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (let p = 0; p < t.count; p++)
+    for (const q of t.at(p))
+      for (const a of [0, 1, 2]) [lo[a], hi[a]] = [Math.min(lo[a]!, q[a]!), Math.max(hi[a]!, q[a]!)];
   const top = r.power.reduce((n, p) => Math.max(n, p.kw), 0);
-  const origin = tip(b.move[0]!, 0);
-  const half = Math.max(b.cell / 2, (hi[0]! - lo[0]!) / 160, (hi[1]! - lo[1]!) / 160);
-  const [positions, colors, indices] = [new Float32Array(b.count * 12), new Float32Array(b.count * 16), new Uint32Array(b.count * 6)];
-  for (let p = 0; p < b.count; p++) {
-    const [s, e] = [tip(b.move[p]!, b.from[p]!), tip(b.move[p]!, b.to[p]!)];
-    const [dx, dy] = [e[0] - s[0], e[1] - s[1]];
-    const len = Math.hypot(dx, dy);
-    const [nx, ny] = len > 0 ? [(-dy / len) * half, (dx / len) * half] : [half, 0];
+  const origin = [...t.at(0)[0]] as [number, number, number];
+  const half = [0, 1, 2].reduce((n, a) => Math.max(n, (hi[a]! - lo[a]!) / 160), t.cell / 2);
+  const each = t.ups(0).length;
+  const [positions, colors, indices] = [new Float32Array(t.count * each * 12), new Float32Array(t.count * each * 16), new Uint32Array(t.count * each * 6)];
+  const cross = (a: readonly number[], b: readonly number[]): number[] => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+  const size = (v: readonly number[]): number => Math.hypot(v[0]!, v[1]!, v[2]!);
+  for (let p = 0, n = 0; p < t.count; p++) {
+    const [s, e] = t.at(p);
     const at = r.cuts.of[p]!;
-    const c = at < 0 || b.state[p] === BITE_AIR ? AIR_RGBA : rampColor(r.power[at]!.kw / Math.max(1e-12, top));
-    for (const [k, [q, w]] of ([[s, 1], [s, -1], [e, -1], [e, 1]] as const).entries()) {
-      positions.set([q[0] + nx * w - origin[0], q[1] + ny * w - origin[1], q[2] + half - origin[2]], p * 12 + k * 3);
-      colors.set(c, p * 16 + k * 4);
+    const c = at < 0 || t.air(p) ? AIR_RGBA : rampColor(r.power[at]!.kw / Math.max(1e-12, top));
+    const go = [0, 1, 2].map((a) => e[a]! - s[a]!);
+    for (const up of t.ups(p)) {
+      // 세우는 쪽을 따라 가면(곧장 내려감) 거기에 직교한 아무 쪽
+      let w = cross(up, go);
+      if (!(size(w) > 1e-9 * Math.max(1, size(go)))) w = cross(up, Math.abs(up[1]!) < 0.9 ? [0, -1, 0] : [0, 0, 1]);
+      const k = half / size(w);
+      for (const [i, [q, side]] of ([[s, 1], [s, -1], [e, -1], [e, 1]] as const).entries()) {
+        positions.set([0, 1, 2].map((a) => q[a]! + w[a]! * k * side + up[a]! * half * t.lift - origin[a]!), n * 12 + i * 3);
+        colors.set(c, n * 16 + i * 4);
+      }
+      indices.set([0, 1, 2, 0, 2, 3].map((i) => i + n * 4), n * 6);
+      n++;
     }
-    indices.set([0, 1, 2, 0, 2, 3].map((k) => k + p * 4), p * 6);
   }
   return { force: true, mesh: { id: 'sim-feed', name: '동력으로 칠한 길', group: '깎인 소재', positions, colors, indices, color: [1, 1, 1, 1], origin, triangleEdges: false }, top: say(u, 'kw', top) };
 }
@@ -607,6 +625,7 @@ export async function printPower(view: SimView, d: NcDoc, tell: (percent: number
     ...(top.length ? [h('ul', {}, ...top.map((x) => h('li', {}, at(x.cut.move), ' · ', ...lineSays(d, u, s, x))), r.over > top.length ? h('li', {}, `… ${fmtInt(r.over - top.length)}개 더`) : null)] : []),
     note(...given(stuff, s, spindle, m, u)),
     ...(f.guessed ? [note(GUESSED)] : []),
+    ...sideSays(f).map((t) => note(t)),
     ...lackSays(d, r).map((x) => note(h('span', {}, '셈하지 못한 것'), ' — ', x)),
     ...ABOUT.map((t) => note(t)),
   ];

@@ -55,6 +55,20 @@ describe('밀링의 동력과 토크', () => {
     expect(near(most(inch.c, STEEL), want, 0.06)).toEqual([]);
   });
 
+  it('635차: 불 노즈로 온 폭 깎기 — 단면과 닿은 겉을 높이마다 더한 것과 같다', () => {
+    // 지름 16 · 모서리 3 · 깊이 2 · 날 3 · F600 · S2000. 높이 h에서 반지름은 5 + √(9 − (3 − h)²)
+    let [area, skin] = [0, 0];
+    const r = (h: number): number => 5 + Math.sqrt(9 - (3 - h) ** 2);
+    for (let k = 0; k < 2000; k++) {
+      const [a, b] = [r(k / 1000), r((k + 1) / 1000)];
+      area += (a + b) / 1000;
+      skin += ((Math.PI * (a + b)) / 2) * Math.hypot(0.001, b - a);
+    }
+    const kw = (area * 600 * 2000 * ((0.1 * area) / skin) ** -0.25) / 6e7;
+    const { c } = mill('S2000 M3\nG0 X-12. Y20. Z5.\nZ-2.\nG1 X70. F600.\n', { kind: 'bull', diameter: 16, corner: 3 }, 3);
+    expect(near(most(c, STEEL), { kw, nm: (9549.2966 * kw) / 2000 }, 0.04)).toEqual([]);
+  });
+
   it('드릴: Pc = fn · vc · D · kc ÷ 240 000, 미는 힘 = 0.5 · kc · D/2 · fn · sin 59°. 날 수를 모르면 2로 본다', () => {
     // 지름 10 · S1000 · F200: fn 0.2, vc 31.416, 칩 0.1 · sin 59° = 0.085 717
     const kc = 2000 * (0.1 * Math.sin((59 * Math.PI) / 180)) ** -0.25;
@@ -132,6 +146,9 @@ describe('선반', () => {
     const flat = most(at(lathe(`G21 G99\nT0101\nG97 S1000 M3\n${body}`, { 1: { kind: 'turn', tip: 4, r: 0.4 } }, { bites: true })), STEEL);
     // 걷어 낸 살의 가운데 지름 48: vc = π · 48 · 1000 ÷ 1000 = 150.8 m/분
     expect(near(flat, { newton: kc * 0.4, kw: (kc * 0.4 * 150.796) / 60000, nm: (kc * 0.4 * 24) / 1000 }, 0.005)).toEqual([]);
+    // 635차: 3D에 칠할 토막은 적힌 길 위에 있고, 이어서 끝까지 간다
+    const { path } = lathe(`G21 G99\nT0101\nG97 S1000 M3\n${body}`, { 1: { kind: 'turn', tip: 4, r: 0.4 } }, { bites: true }).engine.facts.bites!;
+    expect([path.filter((x, k) => k % 2 === 0 && Math.abs(x - 23) > 1e-9), path[1]! < 2, path.at(-1), path.every((x, k) => k % 4 !== 1 || k < 4 || Math.abs(x - path[k - 2 + 0]!) < 1e-9)]).toEqual([[], true, -40, true]);
     const css = lathe(`G21 G99\nT0101\nG50 S1200\nG96 S150 M3\n${body}`, { 1: { kind: 'turn', tip: 4, r: 0.4 } }, { bites: true });
     expect(Math.round(at(css).cuts[20]!.spin)).toBe(Math.round((150 * 1000) / (Math.PI * 46)));
   });
