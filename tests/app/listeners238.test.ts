@@ -414,6 +414,9 @@ const SITES: readonly Site[] = [
   // 625차: 합치기 — 같은 꼴
   { row: 'S2', file: `${A}join-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
   { row: 'S2', file: `${A}join-ui.ts`, line: 'const now = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
+  // 630차: 선반 합치기 — 같은 꼴
+  { row: 'S2', file: `${A}join-turn-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
+  { row: 'S2', file: `${A}join-turn-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   // 626차: 구멍 점검 · 줄 번호 — 같은 꼴
   { row: 'S2', file: `${A}hole-ui.ts`, line: 'job: AbortController | null;', when: '듣기 없음(필드)' },
   { row: 'S2', file: `${A}hole-ui.ts`, line: 'const { signal } = (o.job = new AbortController());', when: '셀 때마다 새로(앞의 것을 끊음)' },
@@ -567,9 +570,12 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}unfold-ui.ts`]: 12,
   [`${A}place-ui.ts`]: 11,
   // 629차: 줄 번호 상자에서 펼치는 상자로 가는 단추(선반만, 상자와 함께 사라짐) 5 → 6
-  [`${A}number-ui.ts`]: 6,
+  // 630차: 합치는 상자로 가는 단추(선반만) 6 → 7
+  [`${A}number-ui.ts`]: 7,
   [`${A}hole-ui.ts`]: 8,
-  [`${A}join-ui.ts`]: 9,
+  // 630차: 펼쳐서 다시 짓는 단추 9 → 10. 선반 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 펼쳐서 다시 짓기 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
+  [`${A}join-ui.ts`]: 10,
+  [`${A}join-turn-ui.ts`]: 10,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
   [`${A}kit-ui.ts`]: 9,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
@@ -704,8 +710,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 627차: 350 → 362(펼치기 상자 열하나와 거기로 가는 단추)
     // 628차: 362 → 363(펼치기 상자에서 합치는 상자로 가는 단추)
     // 629차: 363 → 364(선반의 줄 번호 상자에서 펼치는 상자로 가는 단추)
-    expect(adds).toBe(364);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(364);
+    // 630차: 364 → 376(선반의 합치는 상자 열과, 거기로 가는 단추 · 펼쳐서 다시 짓는 단추)
+    expect(adds).toBe(376);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(376);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

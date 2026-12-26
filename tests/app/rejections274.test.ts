@@ -426,6 +426,10 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 625차: 합치기 — 프로그램 더하기(파일마다의 catch가 알림), 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'join-ui.ts (async': 1,
       'join-ui.ts build': 1,
+      // 630차: 선반 합치기 — 연 파일 읽기(끝의 catch가 알림)와 프로그램 더하기(파일마다의 catch가 알림), 홀로 깎아 거리 읽기(까닭이면 빈 값), 짓고 견주기(끝의 catch가 상자의 말로 알림)
+      'join-turn-ui.ts (async': 2,
+      'join-turn-ui.ts measure': 1,
+      'join-turn-ui.ts build': 1,
       // 626차: 구멍 점검 — 모으기(끝의 catch가 알림) · 프로그램 더하기(파일마다의 catch가 알림), 줄 번호 — 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'hole-ui.ts work': 1,
       'hole-ui.ts (async': 1,
@@ -446,7 +450,9 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 616차: 다시 시작 조각 받기(같은 둘째 then 인자) 2 → 3 · 상자 열기(바이트를 읽는 것뿐) · 짓고 견주기(끝의 catch가 상자의 말로 알림)
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
       // 626차: 줄 번호 조각 받기 4 → 5
-      'doc-late.ts import': 7,
+      // 630차: 합치기 조각은 선반이면 다른 것을 받는다(같은 둘째 then 인자) import 7 → 6
+      'doc-late.ts import': 6,
+      'doc-late.ts (p.doc?.nc?.lathe': 1,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
       'doc-late.ts m.startRestart': 1,
       'restart-ui.ts (async': 1,

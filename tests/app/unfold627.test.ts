@@ -113,7 +113,7 @@ describe('펼치고 나누는 상자', () => {
     const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
     // B 체계: 펼치면 체계를 알려 주던 G78이 사라지므로, 다시 읽을 때 체계를 넘겨야 한다
     const turn = tab('G21 G90 G95\nT0101\nG97 S800 M3\nG0 X22. Z4.\nG78 X19. Z-8. F1.5\nG0 X50.\nM30\n', 'a.nc', { dialect: 'fanuc', lathe: true, latheSystem: 'B' });
-    expect([turn.hidden, turn.title]).toEqual([false, '줄 번호 다시 매기기와 펼치기']);
+    expect([turn.hidden, turn.title]).toEqual([false, '줄 번호 다시 매기기 · 펼치기 · 합치기']);
     turn.click();
     await vi.waitFor(() => expect(find('프로그램 펼치기…')).toBeTruthy());
     expect(left()).toEqual([]);

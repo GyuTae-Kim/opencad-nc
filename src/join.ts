@@ -12,8 +12,10 @@
  * 일의 양: 줄 수의 합 + 이동 수 × 프로그램 수(지나는 자리). 차례 찾기는 볼 자리의 수(MOST_ORDERS)까지만 모두 따지고, 넘으면 어림한 차례를 쓰고 그렇게 말한다.
  */
 import { editBase, editedBytes, type Piece } from './edit';
-import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_RAPID, type NcDialect } from './model';
-import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, gsOf, has, isWcs, moving, parks, prelude, readRow, start, stop, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
+import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID, type NcDialect } from './model';
+import type { Again } from './again';
+import { AGAIN_DIFFERS, NO_OWN_FEED, NO_OWN_PLACE, NO_OWN_SPEED, N_OPENED, N_STAYS, Rely, opened } from './opening';
+import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, digitsOf, gsOf, has, isWcs, moving, parks, prelude, readRow, start, stop, writeNum, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
 import { callOf, type Why } from './restart';
 import { sourceLine } from './text';
 import { heiLine, sieLine } from './words';
@@ -72,7 +74,7 @@ export type JoinResult = { ok: true; made: Joined } | { ok: false; whys: JoinWhy
 
 // ───────────────────────── 까닭 ─────────────────────────
 
-const LATHE = '선반 프로그램은 합치지 않습니다.';
+const LATHE = '선반 프로그램입니다. 선반 프로그램끼리만 합칩니다.';
 const DIALECT = '이 컨트롤러의 프로그램은 합치지 않습니다. Fanuc · Haas · LinuxCNC · Mach3 · Sinumerik · Heidenhain의 밀링 프로그램만 됩니다.';
 export const OTHER = '컨트롤러가 처음 프로그램과 다릅니다. 같은 코드도 다르게 읽으므로 합치지 않습니다.';
 export const UNITS = '단위(inch · mm)가 처음 프로그램과 다릅니다. 합치지 않습니다.';
@@ -99,6 +101,7 @@ export const ONE = '합칠 프로그램을 하나 더 넣으십시오.';
 const N_SAME_D = (list: string): string => `같은 공구로 골랐어도 D는 따로 둡니다(${list}). 한쪽은 반지름 전체를, 다른 쪽은 마모만 넣는 프로그램일 수 있습니다. 저마다 값을 넣으십시오.`;
 const N_TABLE = (list: string): string => `공구 표에 새 번호를 넣으십시오: ${list}`;
 export const N_STAGED = '다음 공구를 미리 부르던 T는 새 차례에 맞게 다시 적거나 뺐습니다.';
+const N_HELD = (list: string): string => `앞 공구가 멈춘 자리를 이어받던 공구는 그 자리를 적어 넣었습니다: ${list}`;
 export const N_STOP = 'M0에서 멈춥니다. 여기서 부품을 다시 물리면 함께 물린 다른 부품도 움직입니다.';
 export const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
 export const N_CHAINED = '깎는 자리가 겹치는 프로그램이 있어, 그 프로그램들은 적은 차례대로 끝까지 깎습니다.';
@@ -208,6 +211,9 @@ interface Seg {
   last: number;
   was: At;
   now: At;
+  /** 630차: 앞 공구가 멈춘 자리에 기대는 데와, 그 자리(이 프로그램에서 적은 좌표를 알 때만) */
+  lean: Lean | null;
+  held: [number, number] | null;
 }
 interface Read {
   part: number;
@@ -226,6 +232,8 @@ interface Read {
   labels: Set<number>;
   numbers: Set<number>;
   m6: boolean;
+  /** 630차: 적기 앞에 쓰는 갈래와 적은 코드들 */
+  rely: Rely;
 }
 const table = (d: NcDialect): boolean => d === 'linuxcnc' || d === 'mach3';
 const family = (d: NcDialect): NcDialect => (d === 'iso' ? 'fanuc' : d);
@@ -234,6 +242,53 @@ const ms = (r: Row): number[] => r.words.flatMap((w) => (w.c === 'M' && w.v !== 
 const macro = (r: Row): boolean => gsOf(r).some((g) => g === 65 || g === 66 || g === 66.1);
 /** 켠 채 두어도 말없이 지나가는 것들(정밀 제어) */
 const TUNING = [[5.1, 'G5.1'], [8, 'G8'], [61, 'G61'], [61.1, 'G61.1'], [62, 'G62'], [64, 'G64'], [187, 'G187'], [103, 'G103']] as const;
+
+/** 630차: 좌표를 바꾸는 코드(켜는 것과 끄는 것) → 끄는 줄. 그 줄이 갈래의 이름이다. 거울은 적은 축만 꺼진다(Haas의 축 없는 G100은 아무것도 하지 않는다 — 533차) */
+const FRAME: Record<number, string> = {};
+for (const [off, ...codes] of [['G69', 68, 69, 68.2, 68.3, 68.4], ['G50', 50, 51], ['G50.1 X0. Y0. Z0.', 50.1, 51.1], ['G15', 15, 16], ['G100 X0. Y0. Z0.', 100, 101], ['G269', 268, 269], ['G52 X0. Y0. Z0.', 52]] as const) for (const g of codes) FRAME[g] = off;
+const FRAME_ENDS = new Set([69, 50, 50.1, 15, 100, 269]);
+const FRAMES = [...new Set(Object.values(FRAME))];
+/** 630차: 한 줄이 적은 모달 */
+function said(rely: Rely, row: Row, wcs: string, gs = gsOf(row)): void {
+  const say = (group: string, code: string): void => rely.say(group, code, row.skip);
+  for (const g of gs) {
+    const code = `G${g}`;
+    if (g <= 3 || g === 33) [say('motion', code), say('cycle', 'G80')];
+    else if (g >= 17 && g <= 19) say('plane', code);
+    else if (g === 20 || g === 21) say('unit', code);
+    else if (g >= 40 && g < 43) say('comp', code);
+    else if ((g >= 43 && g < 45) || g === 49) say('long', code);
+    else if (g === 90 || g === 91) say('abs', code);
+    else if (g === 90.1 || g === 91.1) say('arc', code);
+    else if (g >= 93 && g <= 95) say('per', code);
+    else if (g === 98 || g === 99) say('ret', code);
+    else if (g >= 73 && g <= 89) say('cycle', code);
+    else if (isWcs(g)) say('wcs', wcs);
+    if (FRAME[g]) say(FRAME[g]!, (g === 52 ? row.words.every((w) => !'XYZ'.includes(w.c) || w.v === 0) : FRAME_ENDS.has(g)) ? FRAME[g]! : 'on');
+  }
+  if (has(row, 'F') && !gs.includes(4)) say('feed', 'F');
+  if (has(row, 'S')) say('speed', 'S');
+}
+/** 630차: 그 줄이 쓰는 갈래. s = 그 줄을 지난 뒤의 상태 */
+function uses(rely: Rely, row: Row, line: number, s: At, gs: readonly number[]): void {
+  const [x, y, z] = [has(row, 'X'), has(row, 'Y'), has(row, 'Z')];
+  // 좌표만 적은 줄이 이어지면 앞줄과 쓰는 것이 같다
+  const kind = gs.length ? '' : `${+(x || y)}${+z}${s.motion}${s.cycle}${row.words.length > +x + +y + +z}`;
+  if (kind.endsWith('false') && kind === rely.kind) return;
+  rely.kind = kind;
+  if (ms(row).some((m) => m === 3 || m === 4)) rely.use(line, 'speed');
+  if (row.set || !(x || y || z) || gs.some((g) => g === 4 || NOT_PLACE.has(g) || (FRAME[g] && g !== 16))) return;
+  rely.use(line, 'unit', 'abs', 'cycle');
+  if (gs.includes(53) || (gs.some((g) => g === 28 || g === 30) && !s.abs)) return;
+  rely.use(line, 'wcs', ...FRAMES);
+  if (z) rely.use(line, 'long');
+  if (!moving(row)) return;
+  if (x || y) rely.use(line, 'comp');
+  if (s.cycle) rely.use(line, 'ret');
+  else rely.use(line, 'motion');
+  if (s.cycle || s.motion) rely.use(line, 'plane', 'per', 'feed');
+  if (s.motion > 1 && ['I', 'J', 'K'].some((c) => has(row, c))) rely.use(line, 'arc');
+}
 
 function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
   const w = yield* new Walker(doc, true).scan();
@@ -263,8 +318,28 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
     own.set(name, tool);
   };
   let [h, d] = [0, 0];
-  yield* w.run((row, line, _was, _main, depth, s) => {
+  // 630차: 주 프로그램의 공구마다, 앞 공구가 멈춘 자리에 기대는가와 그 자리
+  const { moves } = doc;
+  const leans: { lean: Leaning; held: Seg['held'] }[] = [];
+  /** 지금 자리의 X · Y를 이 좌표계에서 적은 적이 있다 */
+  const placed = [false, false];
+  const shifted = !!doc.breaks?.base.some((v, i) => i % 5 && i % 5 < 3 && v);
+  const rely = new Rely();
+  yield* w.run((row, line, was, _main, depth, s, move) => {
     const gs = gsOf(row);
+    said(rely, row, s.wcs, gs);
+    uses(rely, row, line, s, gs);
+    if (w.calls.length > leans.length) leans.push({ lean: new Leaning(doc, { abs: was.abs }), held: move && !shifted && placed[0] && placed[1] ? [moves.points[move * 3]!, moves.points[move * 3 + 1]!] : null });
+    const leaning = leans[leans.length - 1]?.lean;
+    if (leaning && !leaning.done && !row.set && !macro(row)) {
+      let to = move;
+      while (to < moves.count && moves.line[to] === line) to++;
+      leaning.line(line, w.text(line), move, to, moving(row) === 2 && s.motion > 0 && !s.cycle);
+    }
+    if (s.wcs !== was.wcs) placed.fill(false);
+    const home = gs.some((g) => g === 28 || g === 30 || g === 53);
+    const bare = !['X', 'Y', 'Z'].some((c) => has(row, c));
+    if (home || (moving(row) && s.abs)) for (const a of [0, 1]) if (has(row, 'XY'[a]!) || (home && bare)) placed[a] = !home;
     if (gs.includes(92)) stop(G92, line);
     if (gs.includes(10)) stop(G10, line);
     if (row.skip && (ms(row).some((m) => m === 6 || m === 98 || m === 97 || m === 30 || m === 2) || gs.some(isWcs) || has(row, 'T'))) stop(SKIP, line);
@@ -323,14 +398,14 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
   w.modal(w.row(w.end), w.end, ended);
   const segs = w.calls.map((c, k): Seg => {
     const to = from[k + 1] ?? w.end;
-    return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: k + 1 < from.length ? at(to) : ended };
+    return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: k + 1 < from.length ? at(to) : ended, lean: leans[k]!.lean.lean, held: k ? leans[k]!.held : null };
   });
   const inner = w.inner < 0 ? [] : ((yield* changesOf(doc)) ?? []).filter((x) => x[0] !== x[2]);
-  return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6 };
+  return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6, rely };
 }
 
-const TOOK_INC = (axis: string): string => `공구를 부른 뒤 처음 적은 ${axis} 값이 증분입니다. 앞 공구가 멈춘 자리에서 재므로 합치면 다른 데를 깎습니다. 이 줄의 ${axis} 값을 절대 좌표로 고친 뒤에 합치십시오.`;
-const TOOK_NONE = (axes: string): string => `공구를 부른 뒤 ${axes}의 자리를 적지 않고 깎습니다. 앞 공구가 멈춘 자리를 이어받으므로 합치면 다른 데를 깎습니다. 이 줄 앞에 ${axes}의 절대 좌표를 적은 뒤에 합치십시오.`;
+export const TOOK_INC = (axis: string): string => `공구를 부른 뒤 처음 적은 ${axis} 값이 증분입니다. 앞 공구가 멈춘 자리에서 재므로 합치면 다른 데를 깎습니다. 이 줄의 ${axis} 값을 절대 좌표로 고친 뒤에 합치십시오.`;
+export const TOOK_NONE = (axes: string): string => `공구를 부른 뒤 ${axes}의 자리를 적지 않고 깎습니다. 앞 공구가 멈춘 자리를 이어받으므로 합치면 다른 데를 깎습니다. 이 줄 앞에 ${axes}의 절대 좌표를 적은 뒤에 합치십시오.`;
 /**
  * 629차: 지은 파일의 자리가 처음과 다를 때, 그 까닭이 「앞 공구가 멈춘 자리를 이어받음」이면 그 축과 줄을 말한다. 아니면 null.
  * 이음에서는 공구를 기계 끝까지 올리므로, 공구를 부른 뒤 처음 적은 축이 증분이거나 아예 적지 않았으면 처음과 다른 자리가 된다.
@@ -342,39 +417,12 @@ export function tookOver(made: Pick<Joined, 'chunks'>, said: { what: string; lin
   const from = made.chunks.reduce((n, c) => (c.side?.base === base && c.line !== undefined && c.line <= said.line ? Math.max(n, c.line) : n), -1);
   if (!doc || from < 0) return null;
   const known = [false, false, false];
-  let abs = true;
+  const st = { abs: true };
   for (let i = 0; i <= said.line; i++) {
     const text = sourceLine(doc.source, i);
     // 부르거나 갈라지면 글의 차례가 도는 차례가 아니다
     if (i >= from && ELSEWHERE.test(text.replace(/\([^)]*\)|;.*$/g, ' '))) return null;
-    /** 축마다 [번호, 증분인가] */
-    const axes: [number, boolean][] = [];
-    if (doc.kind === 'heidenhain') {
-      const { words } = heiLine(text);
-      if (i >= from && /^[LC]P$/.test(words[0]?.t ?? '')) known[0] = known[1] = true;
-      if (!/^(?:L|C|CR|CT)$/.test(words[0]?.t ?? '') || words.some((w) => /^M9[12]$/.test(w.t))) continue;
-      for (const w of words) {
-        const m = /^(I?)([XYZ])[-+Q\d.]/.exec(w.t);
-        if (m) axes.push(['XYZ'.indexOf(m[2]!), !!m[1]]);
-      }
-    } else if (doc.dialect === 'siemens') {
-      const { tokens } = sieLine(text);
-      for (const t of tokens) if (t.c === 'G' && (t.v === 90 || t.v === 91)) abs = t.v === 90;
-      if (tokens.some((t) => t.c === 'SUPA' || t.c === 'G153' || (t.c === 'G' && (t.v === 4 || t.v === 53 || t.v === 74 || t.v === 75 || (t.v! >= 110 && t.v! <= 112) || t.v === 153)) || /^A?(?:TRANS|ROT|SCALE|MIRROR)$/.test(t.c))) continue;
-      if (i >= from && tokens.some((t) => t.c === 'AP' || t.c === 'RP')) known[0] = known[1] = true;
-      for (const t of tokens) {
-        const a = 'XYZ'.indexOf(t.c);
-        if (a < 0 || t.c.length !== 1) continue;
-        const how = /^\s*([AI])C\s*\(/i.exec(text.slice(t.from))?.[1]?.toUpperCase();
-        axes.push([a, how ? how === 'I' : !abs]);
-      }
-    } else {
-      const row = readRow(text);
-      const gs = gsOf(row);
-      for (const g of gs) if (g === 90 || g === 91) abs = g === 90;
-      if (gs.some((g) => MACHINE_ROW.has(g))) continue;
-      for (const w of row.words) if (!w.comma && 'XYZ'.includes(w.c)) axes.push(['XYZ'.indexOf(w.c), !abs]);
-    }
+    const axes = axesOf(doc, text, st);
     if (i < from) continue;
     for (const [a, inc] of axes) {
       if (inc && !known[a]) return { text: TOOK_INC('XYZ'[a]!), line: i };
@@ -384,10 +432,94 @@ export function tookOver(made: Pick<Joined, 'chunks'>, said: { what: string; lin
   const none = ['X', 'Y', 'Z'].filter((_, a) => !known[a]);
   return none.length ? { text: TOOK_NONE(none.join(' · ')), line: said.line } : null;
 }
+/** 한 줄이 적은 축마다 [번호, 증분인가]. st.abs = 켜진 G90(이 줄의 것까지 고친다). 기계 끝으로 보낸 축도 앞의 자리에 기대지 않으므로 든다 */
+function axesOf(doc: Pick<PlaceDoc, 'kind' | 'dialect'>, text: string, st: { abs: boolean }): [axis: number, inc: boolean][] {
+  const axes: [number, boolean][] = [];
+  if (doc.kind === 'heidenhain') {
+    const { words } = heiLine(text);
+    if (/^[LC]P$/.test(words[0]?.t ?? '')) axes.push([0, false], [1, false]);
+    if (!/^(?:L|C|CR|CT)$/.test(words[0]?.t ?? '')) return axes;
+    const machine = words.some((w) => /^M9[12]$/.test(w.t));
+    for (const w of words) {
+      const m = /^(I?)([XYZ])[-+Q\d.]/.exec(w.t);
+      if (m) axes.push(['XYZ'.indexOf(m[2]!), !machine && !!m[1]]);
+    }
+    return axes;
+  }
+  if (doc.dialect === 'siemens') {
+    const { tokens } = sieLine(text);
+    for (const t of tokens) if (t.c === 'G' && (t.v === 90 || t.v === 91)) st.abs = t.v === 90;
+    if (tokens.some((t) => (t.c === 'G' && (t.v === 4 || (t.v! >= 110 && t.v! <= 112))) || /^A?(?:TRANS|ROT|SCALE|MIRROR)$/.test(t.c))) return axes;
+    const machine = tokens.some((t) => t.c === 'SUPA' || t.c === 'G153' || (t.c === 'G' && (t.v === 53 || t.v === 74 || t.v === 75 || t.v === 153)));
+    if (tokens.some((t) => t.c === 'AP' || t.c === 'RP')) axes.push([0, false], [1, false]);
+    for (const t of tokens) {
+      const a = 'XYZ'.indexOf(t.c);
+      if (a < 0 || t.c.length !== 1) continue;
+      const how = /^\s*([AI])C\s*\(/i.exec(text.slice(t.from))?.[1]?.toUpperCase();
+      axes.push([a, !machine && (how ? how === 'I' : !st.abs)]);
+    }
+    return axes;
+  }
+  const row = readRow(text);
+  const gs = gsOf(row);
+  for (const g of gs) if (g === 90 || g === 91) st.abs = g === 90;
+  const machine = gs.some((g) => g === 28 || g === 30 || g === 53);
+  if (!machine && gs.some((g) => NOT_PLACE.has(g))) return axes;
+  for (const w of row.words) if (!w.comma && 'XYZ'.includes(w.c)) axes.push(['XYZ'.indexOf(w.c), !machine && !st.abs]);
+  return axes;
+}
+/** 630차: 공구를 부른 뒤 앞 공구가 멈춘 X · Y에 기대는 데: 아직 적지 않은 축, 그 가운데 증분으로 적은 것(없으면 -1), 그 줄 */
+interface Lean {
+  axes: number[];
+  inc: number;
+  line: number;
+}
+export const leanWhy = (l: Lean): Why => ({ text: l.inc < 0 ? TOOK_NONE(l.axes.map((a) => 'XY'[a]).join(' · ')) : TOOK_INC('XY'[l.inc]!), line: l.line });
+/**
+ * 630차: 토막이 앞의 자리에 기대는가. 우연히 같은 자리에서 끝난 프로그램 뒤에 붙으면 견주기가 지나치므로(앞 프로그램을 고치면 말없이 다른 데를 깎는다) 이동이 아니라 글로 본다.
+ * 줄을 돈 차례대로 넣고(line), 첫 절삭에서 답이 정해진다(done). Z는 이음에서 늘 기계 끝까지 올리므로 보지 않는다.
+ */
+export class Leaning {
+  done = false;
+  lean: Lean | null = null;
+  private readonly known = [false, false];
+  constructor(
+    private readonly doc: PlaceDoc,
+    private readonly st: { abs: boolean },
+  ) {}
+  /** [from, to) = 그 줄이 낸 이동. feeds = 이송으로 X · Y를 가는 줄(프로그램의 처음에 다가가는 이송은 어디서 오는지 몰라 이동으로 나오지 않는다) */
+  line(i: number, text: string, from: number, to: number, feeds = false): void {
+    if (this.done) return;
+    const { moves: m } = this.doc;
+    let first = from;
+    while (first < to && m.kind[first] === MOVE_RAPID) first++;
+    const cuts = first < to;
+    const axes = axesOf(this.doc, text, this.st).filter(([a]) => a < 2);
+    const inc = axes.find(([a, r]) => r && !this.known[a]);
+    if (inc) return this.end({ axes: this.left(), inc: inc[0], line: i });
+    // 이송으로 시작하는 줄은 떠나는 자리도 앞에서 정해져 있어야 한다. 구멍 사이클은 제 줄의 X · Y로 먼저 간다
+    if ((feeds || (cuts && first === from && m.kind[first] !== MOVE_DRILL)) && this.none(i)) return;
+    for (const [a] of axes) this.known[a] = true;
+    // 글로 읽지 못한 것(사이클이 스스로 가는 자리 · 부른 표)이 데려간 축
+    for (let q = from; q < first; q++) for (const a of [0, 1]) if (m.points[q * 3 + 3 + a] !== m.points[q * 3 + a]) this.known[a] = true;
+    if (cuts && !this.none(i)) this.end(null);
+  }
+  private left(): number[] {
+    return [0, 1].filter((a) => !this.known[a]);
+  }
+  private none(line: number): boolean {
+    const axes = this.left();
+    if (axes.length) this.end({ axes, inc: -1, line });
+    return axes.length > 0;
+  }
+  private end(lean: Lean | null): void {
+    [this.done, this.lean] = [true, lean];
+  }
+}
 /** 부르기 · 되풀이 · 갈래 · 끝 */
 const ELSEWHERE = /(?:^|[^A-Z])M0*(?:2|17|30|9[789]|198)(?!\d)|\b(?:CALL\s+(?:LBL|PGM)|LBL|REPEATB?|GOTO[FBCS]?|WHILE|DO\d|IF|MCALL|L\d+)\b/i;
-/** 축의 값이 부품의 자리가 아닌 코드(기계 끝 · 머무름 · 원점 잡기) */
-const MACHINE_ROW: ReadonlySet<number> = new Set([4, 10, 28, 30, 50, 51, 52, 53, 65, 68, 92]);
+/** 축의 값이 가는 자리가 아닌 코드(머무름 · 원점 잡기 · 틀 · 매크로에 넘기는 값) */
+const NOT_PLACE: ReadonlySet<number> = new Set([4, 10, 50, 51, 52, 65, 68, 92]);
 
 /** 그 프로그램이 지나는 줄에서 처음 만나는 것 */
 const where = (r: Read, is: (row: Row) => boolean): number => {
@@ -631,8 +763,8 @@ function borrows(w: Walker, s: Seg): { speed: boolean; motion: boolean; spin: bo
   }
   return { speed, motion, spin };
 }
-/** unit = 단위 코드를 적는가. 앞 토막(prev, 파일의 처음이면 null)에서 이 토막(s)으로 넘어가는 줄: [공구를 부르기 앞, 부른 뒤] */
-function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, returns: boolean, unit: boolean): [string[], string[]] {
+/** unit = 단위 코드를 적는가, arcs = 원호의 중심을 적는 법(G90.1 · G91.1)을 적는가. 앞 토막(prev, 파일의 처음이면 null)에서 이 토막(s)으로 넘어가는 줄: [공구를 부르기 앞, 부른 뒤] */
+function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, returns: boolean, unit: boolean, arcs: boolean): [string[], string[]] {
   const now = prev?.s.now ?? start();
   const { was } = s;
   const { dialect, units } = r.doc;
@@ -649,6 +781,7 @@ function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, r
   if (prev && !homed(prev.r.w, prev.s)) out.push(dialect === 'linuxcnc' ? 'G53 G0 Z0.' : 'G91 G28 Z0.');
   out.push(`${was.abs ? 'G90' : 'G91'} G${17 + was.plane} ${unit ? (units === 'inch' ? 'G20 ' : 'G21 ') : ''}G40 G49 G80`);
   out.push([was.per || 'G94', ...(returns ? [was.ret || 'G98'] : []), ...(need.motion && was.motion < 2 ? [`G${was.motion}`] : [])].join(' '));
+  if (arcs) out.push(was.arcAbs ? 'G90.1' : 'G91.1');
   out.push(map.wcs.get(was.wcs || 'G54') ?? 'G54');
   const after: string[] = [];
   const spun = was.spin === 'M3' || was.spin === 'M4';
@@ -657,6 +790,13 @@ function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, r
   if (wet(was) && !(wet(now) && now.cool === was.cool)) after.push(was.cool);
   if (was.feed && borrowsFeed(r.w, s.from, s.to)) after.push(was.feed);
   return [out, after];
+}
+
+/** 이어받던 X · Y를 적는 줄. 적을 수 없으면(모르거나 자릿수에 담기지 않으면) null */
+function heldLine(s: Seg, digits: number): string | null {
+  if (!s.held || !s.lean) return null;
+  const at = s.lean.axes.map((a) => [s.held![a]!, writeNum(s.held![a]!, '0.', digits, false)] as const);
+  return at.every(([v, t]) => Math.abs(Number(t) - v) < 1e-6) ? `G90 G0 ${at.map(([, t], i) => `${'XY'[s.lean!.axes[i]!]}${t}`).join(' ')}` : null;
 }
 
 // ───────────────────────── 짓기 ─────────────────────────
@@ -769,10 +909,19 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     const coded = reads.map((r) => where(r, (row) => gsOf(row).some((g) => g === 20 || g === 21)) >= 0);
     let returns = false;
     for (const r of reads) for (let i = 0; i < r.doc.source.lineCount && !returns; i++) returns = r.w.seen[i] === 1 && gsOf(r.w.row(i)).includes(99);
+    const arcs = reads.some((r) => r.rely.said.has('arc'));
+    /** 630차: 끼운 줄이 적은 모달 */
+    const added = new Rely();
     const say = (k: number, ...l: string[]): void => {
-      for (const text of l) out.push({ k, from: -1, text });
+      for (const text of l) {
+        out.push({ k, from: -1, text });
+        said(added, readRow(text), '');
+      }
     };
     let staged = false;
+    const held: string[] = [];
+    let digits = first.units === 'inch' ? 4 : 3;
+    for (const r of reads) if (r.segs.some((s) => s.lean && s.held)) digits = Math.max(digits, yield* digitsOf(r.w, r.doc));
     // 처음 프로그램의 %와 프로그램 번호는 어느 토막으로 시작하든 파일의 처음에 있어야 한다
     const [r0] = reads as [Read];
     let head = 0;
@@ -792,9 +941,17 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       let after: string[] = [];
       // 처음 프로그램의 첫 토막으로 시작하면 제 머리말이 있다
       if (before ? !natural : k > 0 || s !== r.segs[0]) {
-        const [pre, post] = seam(before ? { r: reads[before.k]!, s: before.s } : null, r, s, map, returns, coded.includes(true));
+        const [pre, post] = seam(before ? { r: reads[before.k]!, s: before.s } : null, r, s, map, returns, coded.includes(true), arcs);
         say(k, `(PROGRAM ${k + 1} T${t})`, ...pre);
         after = post;
+        // 630차: 앞 공구가 멈춘 자리를 이어받는 토막. 그 자리를 알면 적어 넣고, 모르면 말한다
+        if (s.lean && before) {
+          const at = heldLine(s, digits);
+          if (!at || s.lean.line === s.call) throw new Stop({ ...leanWhy(s.lean), part: k } as JoinWhy);
+          const back = [...(s.was.abs ? [] : ['G91']), ...(s.was.motion === 1 ? ['G1'] : [])].join(' ');
+          after = [at, ...(back ? [back] : []), ...after];
+          held.push(`T${t} ${at.slice(7)}`);
+        }
       }
       /** 부를 T가 앞 토막에만 있던 줄(M6만 적음)에는 T를 적어 준다 */
       let bare = !natural && (at > 0 || s !== r.segs[0]);
@@ -847,8 +1004,29 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       }
     for (let i = tail; i < r0.doc.source.lineCount; i++) out.push({ k: 0, from: i, text: null });
 
+    // ── 끝 → 처음(630차) ──
+    const relies = [...reads.map((r) => r.rely), added];
+    const { rely } = r0;
+    /** 첫 프로그램의 머리로 시작하지 않으면 이음이 거의 모두 적었다. 이음이 적지 않는 것은 좌표를 바꾸는 코드뿐이다 */
+    const own = plan[0]!.k === 0 && plan[0]!.s === r0.segs[0];
+    const has2 = (g: string): boolean => relies.some((r) => r.said.has(g));
+    if (own) for (const [g, text] of [['feed', NO_OWN_FEED], ['speed', NO_OWN_SPEED]] as const) if (rely.used.has(g) && has2(g)) throw new Stop({ text, line: rely.used.get(g)!, part: 0 } as JoinWhy);
+    const { lean } = r0.segs[0]!;
+    if (own && lean) throw new Stop({ text: NO_OWN_PLACE(lean.axes.map((a) => 'XY'[a]).join(' · ')), line: lean.line, part: 0 } as JoinWhy);
+    const unit = own && rely.used.has('unit') && coded.includes(true) ? [first.units === 'inch' ? 'G20' : 'G21'] : [];
+    const modal = own ? opened(rely, relies, [['abs', 'G90'], ['plane', 'G17'], ['comp', 'G40'], ['long', 'G49'], ['cycle', 'G80'], ['per', 'G94'], ['ret', 'G98'], ['arc', 'G91.1'], ['motion', 'G0']]) : [];
+    // G0은 켜 둔 고정 사이클도 끈다. LinuxCNC는 둘을 한 줄에 받지 않는다
+    if (modal.includes('G0') && modal.includes('G80')) modal.splice(modal.indexOf('G80'), 1);
+    const at54 = own && rely.used.has('wcs') && maps.some((m) => [...m.wcs.values()].some((v) => v !== 'G54')) ? ['G54'] : [];
+    const frames = FRAMES.filter((g) => (!own || rely.used.has(g)) && relies.some((r) => r.said.get(g)?.has('on')));
+    const top = [...unit, ...(modal.length ? [modal.join(' ')] : []), ...at54, ...frames];
+    putTop(out, head, top);
+    // 단위를 적은 것은 N_MM · N_INCH가 말한다
+    if (top.length > unit.length) notes.push({ text: N_OPENED(top.slice(unit.length).join(' ')), line: -1, part: 0 });
+
     // ── 조심할 것 ──
     if (staged) notes.push({ text: N_STAGED, line: -1 });
+    if (held.length) notes.push({ text: N_HELD(held.join(', ')), line: -1 });
     const long = reads.map((r) => where(r, (row) => gsOf(row).some((g) => g >= 43 && g < 45)) >= 0);
     for (const [k, r] of reads.entries()) {
       const stopAt = where(r, (row) => ms(row).includes(0));
@@ -856,11 +1034,11 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       if (!coded[k] && coded.includes(true)) notes.push({ text: first.units === 'inch' ? N_INCH : N_MM, line: -1, part: k });
       if (!long[k] && long.includes(true)) notes.push({ text: N_NO_LENGTH, line: r.w.calls[0]?.line ?? -1, part: k });
       if (stopAt >= 0) notes.push({ text: N_STOP, line: stopAt, part: k });
-      if (k === reads.length - 1 && ask.order === 'part') continue;
+      const last = k === reads.length - 1 && ask.order === 'part';
       for (const [g, name] of TUNING) {
         const on = (row: Row): boolean => gsOf(row).includes(g);
         const at = where(r, on);
-        if (at >= 0 && reads.some((q) => where(q, on) < 0)) notes.push({ text: N_LEFT_ON(name), line: at, part: k });
+        if (at >= 0 && (last ? reads.slice(0, 1) : reads).some((q) => where(q, on) < 0)) notes.push({ text: (last ? N_STAYS : N_LEFT_ON)(name), line: at, part: k });
       }
     }
 
@@ -879,6 +1057,19 @@ export interface Item {
   from: number;
   text: string | null;
 }
+/**
+ * 630차: 지은 파일을 끝에서 처음으로 이어 다시 돌린 것이 처음과 다르면 그 줄과 까닭(NcOpenOptions.again으로 읽은 것만 본다). 되풀이해 돌리는 파일의 끝 → 처음의 이음은 한 번 읽은 것에는 나타나지 않는다
+ */
+export function rerunWhy(now: { again?: Again | null }, made: Pick<Joined, 'source' | 'starts'>): (JoinWhy & { what: string }) | null {
+  const { again } = now;
+  if (again === undefined) throw new Error('again으로 읽지 않은 파일입니다.');
+  if (!again) return null;
+  const from = again.line < 0 ? -1 : made.source[again.line]!;
+  const part = from < 0 ? -1 : made.starts.reduce((n, s, k) => (s <= from ? k : n), 0);
+  return { text: AGAIN_DIFFERS, what: `다시 돌리기 ${again.what}`, part, line: part < 0 ? -1 : from - made.starts[part]! };
+}
+/** 630차: 파일의 처음에 적을 줄들(많아야 열둘)을 at 자리에 */
+export const putTop = (out: Item[], at: number, rows: readonly string[]): void => void out.splice(at, 0, ...rows.map((text): Item => ({ k: 0, from: -1, text })));
 /** 줄의 차례를 바이트로 잇는다: 고치지 않은 줄은 처음 바이트 그대로이고, 부호화가 다른 프로그램의 글은 처음 프로그램의 것으로 다시 적는다 */
 export function* assemble(parts: readonly JoinPart[], out: readonly Item[], starts: readonly number[], textOf: (k: number, line: number) => string): Generator<void, Pick<Joined, 'bytes' | 'source' | 'rows'> & { lost: boolean }> {
   const bases = parts.map((p) => editBase(p.bytes));

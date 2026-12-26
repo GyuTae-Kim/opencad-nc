@@ -133,7 +133,7 @@ it('다른 컨트롤러 · 선반은 더할 수 있어도 까닭을 말하고 �
   await give('lathe.nc', '%\nO7\nG21 G18 G99\nT0101\nG96 S200 M3\nG0 X50. Z2.\nG71 U2. R1.\nG71 P10 Q20 U0.5 W0.1 F0.2\nN10 G0 X20.\nG1 Z-10.\nN20 X50.\nG70 P10 Q20\nM30\n%\n');
   button('짓고 견주기').click();
   await vi.waitFor(() => expect(box().querySelector('.ud-error')?.textContent).toBe('새 파일은 짓지 않았습니다.'));
-  expect(box().querySelector('.rs-why')!.textContent).toBe('2 lathe.nc 선반 프로그램은 합치지 않습니다.');
+  expect(box().querySelector('.rs-why')!.textContent).toBe('2 lathe.nc 선반 프로그램입니다. 선반 프로그램끼리만 합칩니다.');
   button('빼기').click();
   expect([box().querySelectorAll('.jn-row').length, button('짓고 견주기').disabled, document.activeElement?.textContent]).toEqual([1, true, '다른 프로그램 더하기…']);
   button('닫기').click();
@@ -189,4 +189,57 @@ it('628차: 번호를 옮긴 공구도 제 반지름으로 다른 부품을 지�
   button('짓고 견주기').click();
   await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
   expect(box().querySelector('.rs-body')!.textContent).toMatch(/급속이 다른 부품을 지나는 줄 1개.*G0 Y-32\. 2 → 1/);
+});
+
+it('630차: 변수 때문에 공구마다 모으지 못하면 까닭과 함께 펼치는 단추를 보이고, 누르면 풀어 적은 것으로 짓는다', async () => {
+  const kept = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  const { startJoin } = await import('../../src/app/join-ui');
+  // 드릴(T2)이 되풀이로 세 구멍을 내고, 밀(T1)이 뒤를 잇는다. 두 프로그램이 같은 변수를 쓴다
+  const part = (x: number): string => `G17 G90 G54 G71\nT1 M6 ;MILL D10\nS900 M3\nG0 X${x} Y0\nZ20\nG1 Z-1 F200\nX${x + 20}\nG0 Z50\nSUPA G0 Z0 D0\nT2 M6 ;DRILL D5\nS800 M3\nR1=0\nLOOP:\nG0 X=R1*10+${x} Y5\nZ2\nG1 Z-3 F80\nG0 Z20\nR1=R1+1\nIF R1<3 GOTOB LOOP\nSUPA G0 Z0 D0\nM30\n`;
+  const nc = { dialect: 'siemens' };
+  const d = createDoc('a.mpf', 1, parseForView('a.mpf', enc.encode(part(0)), nc as never), nc as never);
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.replaceChildren(app);
+  startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  await give('b.mpf', part(100));
+  button('이름과 지름이 같은 것은 모두 같은 공구로')?.click();
+  for (const el of box().querySelectorAll<HTMLSelectElement>('.jn-tool select')) if (el.value === '?' || !el.value) [el.value] = [`0:${/T(\d)/.exec(el.getAttribute('aria-label')!)![1]}`, el.dispatchEvent(new Event('change'))];
+  const flat = '이 프로그램을 펼쳐서 다시 짓기';
+  button('짓고 견주기').click();
+  for (const k of [1, 2]) {
+    await vi.waitFor(() => expect([box().querySelector('.rs-why b')?.textContent, !!button(flat)]).toEqual([`${k} ${'ab'[k - 1]}.mpf`, true]));
+    expect(left(box())).toEqual([]);
+    button(flat).click();
+  }
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  const said = box().querySelector('.rs-body')!.textContent!;
+  expect([/공구 교환 4번 → 2번/.test(said), said.match(/부프로그램과 변수를 풀어 적은 것을 합쳤습니다/g)?.length, left(box())]).toEqual([true, 2, []]);
+  button('새 파일로 저장').click();
+  await vi.waitFor(() => expect(kept).toHaveBeenCalled());
+  const text = new TextDecoder().decode(kept.mock.calls[0]![2]);
+  expect([/R1|GOTOB/.test(text.replace(/;.*/g, '')), text.match(/X=?12\d/g)]).toEqual([false, ['X120', 'X=120']]);
+});
+
+it('630차: 첫 프로그램이 좌표계를 적지 않았으면 G54를 적었다고 말하고, 다시 돌리면 달라지는 줄은 까닭을 말하고 저장하지 않는다', async () => {
+  const { startJoin } = await import('../../src/app/join-ui');
+  const part = (x: string, head = ''): string => `${head}G21 G90\nT1 M6\nG0 X0. Y0. S900 M3\nG43 H1 Z50.\nG1 Z-1. F90\nX${x}\nG0 Z50.\nM30\n`;
+  const nc = { dialect: 'fanuc' };
+  const start = (t: string): void => {
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.replaceChildren(app);
+    const d = createDoc('a.nc', 1, parseForView('a.nc', enc.encode(t), nc as never), nc as never);
+    startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  };
+  start(part('9.'));
+  await give('b.nc', part('8.'));
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  expect([/앱이 읽은 대로 파일의 맨 앞에 적었습니다: G54\./.test(box().querySelector('.rs-body')!.textContent!), left(box())]).toEqual([true, []]);
+  start(part('#500'));
+  await give('b.nc', part('8.', '#500=20.\n'));
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(box().querySelector('.rs-why')?.textContent).toMatch(/^1 a\.nc 6번 줄 X#500 지은 파일을 이어서 다시 돌리면 이 줄이 처음과 다르게 움직입니다/));
+  expect([button('새 파일로 저장').disabled, left(box())]).toEqual([true, []]);
 });

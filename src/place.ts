@@ -184,8 +184,8 @@ const SIE_WRITE = 'Sinumerik 프로그램은 좌표를 고쳐 적지 않습니�
 const SIE_PART = 'Sinumerik 프로그램은 온 프로그램을 한 벌로 옮기는 것만 짓습니다.';
 const NOTHING = '옮기지도 돌리지도 뒤집지도 않았습니다. 칸에 값을 넣으십시오.';
 const SAME_SPOT = '벌 사이의 간격이 0이라 같은 자리를 여러 번 깎게 됩니다. 간격을 넣으십시오.';
-const FLOW = '변수로 갈라지거나 되풀이하는 줄이 있어, 줄마다 무엇이 켜져 있는지 정할 수 없습니다.';
-const VAR = '고쳐야 하는 자리에 변수나 식이 있습니다. 「컨트롤러의 기능 넣기」로는 옮길 수 있습니다.';
+export const FLOW = '변수로 갈라지거나 되풀이하는 줄이 있어, 줄마다 무엇이 켜져 있는지 정할 수 없습니다.';
+export const VAR = '고쳐야 하는 자리에 변수나 식이 있습니다. 「컨트롤러의 기능 넣기」로는 옮길 수 있습니다.';
 const ROTARY = '회전축을 쓰는 줄입니다. 부품을 옮기면 회전 중심에서의 거리가 달라져 좌표만 옮길 수 없습니다.';
 const UNREAD = (t: string): string => `뜻을 읽지 못한 「${t}」이(가) 있습니다.`;
 const CODE = (c: string): string => `「${c}」이(가) 있는 줄은 어떻게 옮겨야 하는지 몰라 짓지 않습니다.`;
@@ -404,8 +404,8 @@ const FRAME_OFF = new Set([69, 50, 50.1, 100, 15, 269]);
 const OFFS: Record<number, RegExp> = { 69: / G(?:68|68\.\d|268)(?= |$)/g, 50: / G51(?= |$)/g, 50.1: / G51\.1(?= |$)/g, 100: / G101(?= |$)/g, 15: / G16(?= |$)/g, 269: / G268(?= |$)/g };
 const gText = (g: number): string => `G${g}`;
 
-/** 한 줄을 지날 때마다 부른다: 그 줄, 지나기 앞의 상태, 주 프로그램의 줄(부프로그램 안이면 부른 줄), 깊이 */
-type See = (row: Row, line: number, was: At, main: number, depth: number, now: At) => void;
+/** 한 줄을 지날 때마다 부른다: 그 줄, 지나기 앞의 상태, 주 프로그램의 줄(부프로그램 안이면 부른 줄), 깊이, 지난 뒤의 상태, 그 줄의 첫 이동 */
+type See = (row: Row, line: number, was: At, main: number, depth: number, now: At, move: number) => void;
 
 /** 줄을 고치거나 살피다가 멈춘 까닭 */
 export class Stop extends Error {
@@ -502,7 +502,7 @@ export class Walker {
           if (depth) this.inner = this.inner < 0 ? i : this.inner;
           else this.calls.push({ line: i, move: j, at: s });
         }
-        see(row, i, was, at, depth, s);
+        see(row, i, was, at, depth, s, j);
         while (j < m.count && m.line[j] === i) j++;
         const p = row.words.find((w) => w.c === 'P')?.v ?? null;
         const l = row.words.find((w) => w.c === 'L' || w.c === 'K')?.v ?? null;
@@ -1484,7 +1484,8 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       // 앞의 것이 끝난 자리에 따라 첫 급속이 하나 더 있거나 없다(이미 그 자리면 움직이지 않는다)
       let gone = false;
       // 해석기는 처음 다가가는 급속을 이동으로 세지 않는다(어디서 오는지 모른다). 그 자리는 첫 이동의 출발점에만 있으므로 거기서 견준다
-      let strict = i === 0 && !apart;
+      const opens = i === 0 && !apart;
+      let strict = opens;
       while (loose && (j >= b.count || lineOf(b.line[j]!) !== a.line[i]!)) {
         // 끼워 넣은 줄(기계 끝까지 물리기)은 이 이동의 출발점을 정하지 않는다
         if (j < b.count && made.source[b.line[j]!]! < 0 && b.kind[j] === MOVE_RAPID) {
@@ -1515,7 +1516,8 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       const rapid = a.kind[i] === MOVE_RAPID;
       const [fa, fb] = [a.flags[i]!, b.flags[j]!];
       const starting = rapid && loose;
-      if (strict) for (let q = 0; q < 3; q++) if (!(q === 2 && fa & EST) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
+      // 630차: 이음 뒤에 같은 X · Y를 다시 적은 줄은 처음에는 이동이 아니었다(드릴과 탭이 한 구멍). 그때 높이는 아직 기계 끝이고, 내려온 높이는 다음 이동에서 견준다
+      if (strict) for (let q = 0; q < 3; q++) if (!(q === 2 && (fa & EST || (!opens && fb & EST))) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
       if (!starting && a.spindle[i] !== b.spindle[j]) return other('주축', i);
       if (!rapid && Math.abs(a.feed[i]! - b.feed[j]!) > 1e-6 * Math.max(1, Math.abs(a.feed[i]!))) return other('이송', i);
       if (side.wcs(a.wcs[i]!) !== b.wcs[j]) return other('작업 좌표계', i);
@@ -1582,4 +1584,4 @@ export function* checkPlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 
   return said;
 }
 /** 경고의 글에서 수를 뺀 것(좌표나 번호가 달라진 같은 경고) */
-const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');
+export const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');

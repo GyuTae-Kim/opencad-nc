@@ -7,6 +7,7 @@
  *
  * 이 파일은 화면 쪽에서도 불러오므로 해석기(무거운 코드)를 가져오지 않는다 — 워커 쪽 도움은 payload.ts에 있다.
  */
+import type { Again } from '../again';
 import type { NcSteps } from '../steps';
 import type { ReachResult, ReachSetup } from '../reach';
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -40,6 +41,8 @@ export interface NcOpenOptions {
   turns?: boolean;
   /** 627차: 돈 블록의 차례를 적기(프로그램 펼치기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
   steps?: boolean;
+  /** 630차: 끝난 프로그램을 이어 다시 돌려도 같은지 함께 보기(합친 파일만 — again.ts) */
+  again?: boolean;
   /** 판재 가공의 모양까지 싣기(견주기만 — 보통 열기의 화면은 장면과 가공 요약만 쓴다) */
   part?: boolean;
   /** 꺼진 가공도 그리기(MPR·PGI·XML) */
@@ -139,6 +142,8 @@ export interface NcPayload {
   faces?: NcFaces;
   /** 돈 블록의 차례(model.ts NcProgram.steps — NcOpenOptions.steps로 읽을 때만) */
   steps?: NcSteps;
+  /** 630차: 이어 다시 돌리면 처음과 달라지는 데(NcOpenOptions.again으로 읽을 때만, 같으면 null) */
+  again?: Again | null;
   /** 호 표(중심·평면·중심각) */
   arcs: { center: Float64Array; plane: Uint8Array; sweep: Float64Array };
   /** 이동마다 끝난 시각(초, 누적) */

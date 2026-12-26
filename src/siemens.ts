@@ -562,8 +562,15 @@ class SiemensRunner extends Runner {
   /** 극좌표로 적은 블록이다(끝난 자리를 적는다) */
   private logPolar = false;
 
+  /** 630차 */
+  override again(): void {
+    this.sStack = [];
+    this.forActive.clear();
+    super.again();
+  }
+
   override run(): void {
-    this.index();
+    if (!this.kwAt.length) this.index();
     this.pc = 0;
     const { log } = this;
     while (!this.ended) {
@@ -5164,6 +5171,7 @@ function isIdentity(m: Affine): boolean {
 export function parseSiemens(src: NcSource, opts: GcodeOptions = {}, head: () => string = () => ''): NcProgram {
   const r = new SiemensRunner(src, opts, head);
   r.run();
+  if (opts.again) r.again();
   return r.finish(opts);
 }
 

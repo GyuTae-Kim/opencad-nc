@@ -162,7 +162,7 @@ it('줄 번호를 다시 매겨 저장한다. 선반에서는 코드 탭의 단�
   expect([kept.mock.calls[0]![1], new TextDecoder().decode(kept.mock.calls[0]![2]).split('\n').filter((l) => /N|GOTO/.test(l))]).toEqual(['-numbered.nc', ['N100 G21 G90', 'N105 T1 M6', 'GOTO 110', 'N110 G1 Z-1. F90', 'N115 M30']]);
 
   const lathe = (await open('G21\nT0101\nG97 S900 M3\nG0 X50. Z2.\nG1 Z-9. F0.1\nM30\n', 'code', { dialect: 'fanuc', lathe: true })).p.el.querySelector<HTMLButtonElement>('.place-btn')!;
-  expect([first.title, lathe.title, lathe.hidden]).toEqual(['프로그램 옮기고 돌리기', '줄 번호 다시 매기기와 펼치기', false]);
+  expect([first.title, lathe.title, lathe.hidden]).toEqual(['프로그램 옮기고 돌리기', '줄 번호 다시 매기기 · 펼치기 · 합치기', false]);
   lathe.click();
   await vi.waitFor(() => expect(box()?.querySelector('h2')?.textContent).toBe('줄 번호 다시 매기기'));
   button(box(), '짓고 견주기').click();
@@ -185,7 +185,7 @@ it('합치며 줄 번호를 다시 매기고, 프로그램마다 놓은 클램�
   await vi.waitFor(() => expect(button(box(), '새 파일로 저장').disabled).toBe(false));
   const text = box().querySelector('.rs-body')!.textContent!;
   expect(text).toMatch(/줄 번호 \d개를 N\d+부터 N\d+까지 다시 매겼습니다\./);
-  expect(text).toMatch(/공구가 고정구에 닿음 1곳새 파일 9번 줄 X90\. T1 날 → 2 클램프 1 · 깊이 3 mm/);
+  expect(text).toMatch(/공구가 고정구에 닿음 1곳새 파일 10번 줄 X90\. T1 날 → 2 클램프 1 · 깊이 3 mm/);
   expect([/줄 번호\(N\)가 다른 프로그램과 겹칩니다/.test(text), left(box())]).toEqual([false, []]);
   // 볼 수 없는 고정구만 있으면 그 수만 말한다(놓는 자리 탓이 아니다)
   localStorage.setItem('opencad-nc.sim.fixtures', JSON.stringify({ 'b.nc': { units: 'mm', clear: 1, faces: { up: { vise: null, clamps: [], files: [{ name: 'jaw.stl', unit: 'mm', shift: [0, 0, 0] }], stays: true } } } }));

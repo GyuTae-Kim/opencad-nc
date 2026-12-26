@@ -242,6 +242,7 @@ const FIXED: [string, string, string][] = [
   ['mesh.ts', 'this.edges.push(...pts[i]!, ...pts[j]!, ...low[i]!, ...low[j]!)', '점 넷'],
   ['mesh.ts', 'this.edges.push(...pts[i]!, ...low[i]!)', '점 둘'],
   ['mpr.ts', 'outline.push(...at(cu + r * Math.cos(t), cv + r * Math.sin(t)), top)', '점 하나'],
+  ['join.ts', 'out.splice(at, 0, ...rows.map(', '파일의 처음에 적을 줄(갈래마다 하나, 많아야 열둘 — 630차)'],
   ['mpr.ts', 'elements.push(a[0], a[1], top, b[0], b[1], top, ...at(cu, cv), Math.PI / 2)', '중심 하나'],
   ['scene.ts', 'Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs))', '상자 두 꼭짓점'],
   ['siemens.ts', 'Math.max(1, ...raw.map(', '사슬 점 넷(CYCLE97 꼴)'],

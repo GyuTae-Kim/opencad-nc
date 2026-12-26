@@ -134,6 +134,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/replace-ui.ts', "class: 'ud-input re-input', type: 'text'", 1, '#8 셈 밖 — 621차 찾을 글 · 바꿀 글(어떤 글이든 받음 — 찾은 것이 없으면 밑의 줄이 말함)'],
   ['src/app/place-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 고침 꼴 — 624차 옮기는 양 · 각 · 벌 수 · 간격(readNum, 받는 꼴과 범위 글)'],
   ['src/app/join-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal'", 1, '#5 고침 꼴 — 625차 더한 프로그램의 자리와 각(readNum, 받는 꼴과 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
+  ['src/app/join-turn-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 고침 꼴 — 630차 선반 합치기의 개수 · 거리 · 봉 · 여유 · 날의 폭(readNum, 받는 꼴과 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
   ['src/app/hole-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder }", 1, '#5 고침 꼴 — 626차 구멍 점검의 값(readNum, 받는 꼴과 범위 글)'],
   ['src/app/hole-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 626차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/unfold-ui.ts', "const el = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 627차 펼칠 것의 상자(감싼 label 이름)'],
