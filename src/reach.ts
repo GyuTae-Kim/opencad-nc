@@ -334,7 +334,11 @@ export function checkReach(setup: ReachSetup, read: (pass: ReachPass) => NcProgr
       if (out.blindLine < 0) out.blindLine = line;
       return;
     }
-    if (code === UNKNOWN) return void (out.unknown[a]! += was === UNKNOWN && moved ? 1 : 0);
+    if (code === UNKNOWN) {
+      // 633차: 모르는 자리에 다녀오면 그대로 있던 것이 아니다. 전에는 기준점에 갔다가 같은 높이로 돌아와 다시 넘는 줄을 적지 않았다
+      stay[a]!.fill(NaN);
+      return void (out.unknown[a]! += was === UNKNOWN && moved ? 1 : 0);
+    }
     [end, lo, hi] = [end * k, lo * k, hi * k];
     const { origin, length, minus, w, h } = of(a, code);
     // 원호가 다른 원점에서 잰 자리에서 시작했으면: 그 값도 알 때만 가운데를 보고, 원점을 거꾸로 셈하는 데는 끝점만 쓴다

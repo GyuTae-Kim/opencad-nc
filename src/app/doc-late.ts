@@ -258,6 +258,8 @@ const PLACE = '프로그램 옮기고 돌리기';
 const NUMBER = '줄 번호 다시 매기기';
 const UNFOLD = '프로그램 펼치기와 나누기';
 const UNFOLD_TURN = '프로그램 펼치기';
+/** 633차: Sinumerik의 선반은 펼치는 상자에서 합치는 상자로 들어간다(여러 파일을 함께 연 작업은 펼치기만) */
+const JOIN_TURN = '프로그램 펼치기 · 합치기';
 const TURNED = '줄 번호 다시 매기기 · 펼치기 · 합치기';
 /**
  * 624차: 그 옆의 「프로그램 옮기고 돌리기」(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 되고, 629차부터 그 상자에서 펼치기도, 630차부터 합치기도 연다.
@@ -272,7 +274,7 @@ function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
     find.append((b = h('button', { class: 'btn small icon-only place-btn', type: 'button', title: PLACE, 'aria-label': PLACE, html: SHIFT })));
     b.addEventListener('click', () => openPlace(p));
   }
-  b.title = sieTurn(d) ? UNFOLD_TURN : d.nc?.lathe ? TURNED : onlyUnfold(d) ? UNFOLD : PLACE;
+  b.title = sieTurn(d) ? (d.job ? UNFOLD_TURN : JOIN_TURN) : d.nc?.lathe ? TURNED : onlyUnfold(d) ? UNFOLD : PLACE;
   b.setAttribute('aria-label', b.title);
   b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && !!d.job && !sieTurn(d));
 }

@@ -9,6 +9,7 @@ import { createDoc } from '../../src/app/doc';
 import * as files from '../../src/app/export-data';
 import { startTurnJoin } from '../../src/app/join-turn-ui';
 import { startNumber } from '../../src/app/number-ui';
+import { startUnfold } from '../../src/app/unfold-ui';
 import { parseForView } from '../../src/app/payload';
 import type { ParseRequest, ParseResponse } from '../../src/app/protocol';
 import { defaultSettings } from '../../src/app/settings';
@@ -39,9 +40,9 @@ const left = (el: Element): string[] => {
   for (const x of el.querySelectorAll('[aria-label]')) out.push(x.getAttribute('aria-label')!);
   return [...new Set(out)].filter((x) => /[가-힣]/.test(x)).flatMap((x) => ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => (/[가-힣]/.test(translate(x, l, true)) ? [`${l}: ${x}`] : [])));
 };
-const open = (start: typeof startTurnJoin, text: string): void => {
-  const nc = { dialect: 'fanuc', lathe: true };
-  const d = createDoc('pin.nc', text.length, parseForView('pin.nc', enc.encode(text), nc as never), nc as never);
+const open = (start: typeof startTurnJoin, text: string, name = 'pin.nc', dialect = 'fanuc'): void => {
+  const nc = { dialect, lathe: true };
+  const d = createDoc(name, text.length, parseForView(name, enc.encode(text), nc as never), nc as never);
   const app = document.createElement('div');
   app.id = 'app';
   document.body.replaceChildren(app);
@@ -115,4 +116,29 @@ it('더한 프로그램: 이름과 치수가 같은 공구를 묻고, 다시 물
   // 줄 번호 상자에서 이 상자로 들어온다
   open(startNumber, PIN);
   expect(!!button('여러 프로그램을 한 파일로 합치기…')).toBe(true);
+});
+
+it('Sinumerik: 펼치는 상자에서 들어와, 이름으로 부르는 공구는 묻지 않고, 원점은 TRANS로 옮긴다고 말한다. 변수가 든 것은 펼쳐 모은다(633차)', async () => {
+  const kept = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  const mpf = (r: string, x: string): string => `%_N_PIN_MPF\nG54 G18 G90 G95 DIAMON\nLIMS=2000\n${r}T="GROOVE_3" D1 ; GROOVE W=3\nG97 S800 M4\nG0 X54 Z-10\nG1 X${x} F0.08\nG0 X54\nG0 X100 Z50\nT3 D1 ; PARTING W=3\nG97 S800 M4\nG0 X54 Z-33\nG1 X-1 F0.05\nG0 X54\nG0 X100 Z50\nM30\n`;
+  open(startUnfold as never, mpf('', '42'), 'pin.mpf', 'siemens');
+  expect(!!button('여러 프로그램을 한 파일로 합치기…')).toBe(true);
+  button('닫기').click();
+  open(startTurnJoin, mpf('', '42'), 'pin.mpf', 'siemens');
+  await vi.waitFor(() => expect(field('1번째 프로그램 개수')).toBeTruthy());
+  await give('b.mpf', mpf('R1=44\n', '=R1'));
+  expect([...box().querySelectorAll('.jn-tool .k')].map((x) => x.textContent)).toEqual(['2 · GROOVE_3 W3', '2 · T3 PARTING W3']);
+  expect([field<HTMLSelectElement>('2 · GROOVE_3 W3').value, field<HTMLSelectElement>('2 · T3 PARTING W3').value, field<HTMLSelectElement>('2번째 프로그램 작업 좌표계').selectedOptions[0]!.textContent, field<HTMLInputElement>('2번째 프로그램 앞 부품과의 거리').placeholder]).toEqual(['', '?', '원점은 TRANS로 옮김', '33.5']);
+  put('2 · T3 PARTING W3', '0:3');
+  put('깎는 차례', 'tool');
+  expect(left(box())).toEqual([]);
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('이 프로그램을 펼쳐서 다시 짓기')).toBeTruthy());
+  button('이 프로그램을 펼쳐서 다시 짓기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  const said = box().querySelector('.rs-body')!;
+  expect([/부품 2개의 이동 \d+개가 모두.*공구 교환 4번 → 2번/.test(said.textContent!), [...said.querySelectorAll('.jn-order li')].map((x) => x.textContent), /원점은 TRANS로 옮겼습니다: 2 TRANS Z-33\.5/.test(said.textContent!), left(box())]).toEqual([true, ['GROOVE_3 1 pin.mpf 2 b.mpf', 'T3 1 pin.mpf 2 b.mpf'], true, []]);
+  button('새 파일로 저장').click();
+  await vi.waitFor(() => expect(kept).toHaveBeenCalled());
+  expect([kept.mock.calls[0]![1], new TextDecoder().decode(kept.mock.calls[0]![2]).match(/^(?:T.*D1|TRANS.*|G1 X=?4.*|M30)/gm)!.join(' ')]).toEqual(['-joined.mpf', 'TRANS T="GROOVE_3" D1 G1 X42 F0.08 TRANS Z-33.5 T="GROOVE_3" D1 G1 X=44 F0.08 TRANS T3 D1 TRANS Z-33.5 T3 D1 M30']);
 });

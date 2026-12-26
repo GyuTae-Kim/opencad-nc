@@ -7,12 +7,14 @@
  */
 import './edit.css';
 import { rerunWhy, wcsNames } from '../join';
-import { byFlat } from '../join-words';
-import { aloneOf, checkTurned, makeTurnJoined, settle, type Alone, type TurnJoined, type TurnPart, type TurnWay } from '../join-lathe';
+import { byFlat, wordsWcs } from '../join-words';
+import { aloneOf, checkTurned, makeTurnJoined, settle, type Alone, type Shaped, type TurnJoined, type TurnPart, type TurnWay } from '../join-lathe';
+import { aloneWords, checkTurnWords, makeTurnWords, zeroOf } from '../join-lathe-words';
 import type { Why } from '../restart';
-import { turnComp, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import { turnComp, turnPoints, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
 import { sourceLine } from '../text';
 import { makeFlat, sameUnfolded, type UnfoldAsk } from '../unfold';
+import { makeFlatWords } from '../unfold-words';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
@@ -29,7 +31,7 @@ import { settingsOpenOptions, type NcSettings } from './settings';
 import { openModal } from './url-dialog';
 
 const FIRST = 60;
-/** 선반 사이클의 윤곽은 줄 번호로 부르므로 함께 풀어야 한다 */
+/** 선반 사이클의 윤곽은 줄 번호나 이름으로 부르므로 함께 풀어야 한다 */
 const FLAT: UnfoldAsk = { subs: true, macros: true, cycles: true, arcs: 0, frames: false };
 const NOT_ASKED = '이름과 치수가 같은 공구가 있습니다. 같은 공구인지 고르십시오.';
 const NOT_READ = '지은 파일을 읽지 못했습니다.';
@@ -64,7 +66,9 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
   const inch = nc.units === 'inch';
   const u = inch ? 'in' : 'mm';
   const digits = inch ? 4 : 3;
-  const names = wcsNames(nc.dialect);
+  /** 633차: Sinumerik은 줄의 낱말이 달라 짓는 셈이 따로다(join-lathe-words.ts) */
+  const words = nc.dialect === 'siemens';
+  const names = words ? wordsWcs(false) : wcsNames(nc.dialect);
   const wide = d.ncOptions.latheDiameter === false ? 1 : 0.5;
   const files: Entry[] = [];
   let open = true;
@@ -146,20 +150,24 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
         go.disabled = total() < 2;
       }, COPIES as never, '', true),
       num(`${says(i)} 앞 부품과의 거리`, `거리(${u})`, x.gap, (v) => (x.gap = v), SIZE as never, gap === null ? '' : at(gap)),
-      ...(i ? [pick(`${says(i)} 작업 좌표계`, x.wcs, [['', '작업 좌표계는 앱이 고름'], ...names.slice(0, 12).map((n) => [n, n, true] as const)], (v) => (x.wcs = v)), drop] : []),
+      ...(i ? [pick(`${says(i)} 작업 좌표계`, x.wcs, [['', words ? '원점은 TRANS로 옮김' : '작업 좌표계는 앱이 고름'], ...names.slice(0, 12).map((n) => [n, n, true] as const)], (v) => (x.wcs = v)), drop] : []),
     ];
     return h('div', { class: 'prop-row edit pl-row jn-row', role: 'group', 'aria-label': says(i) }, h('span', { class: 'k' }, h('b', { translate: 'no' }, `${i + 1} `), h('span', { translate: 'no' }, x.name)), h('div', { class: 'pl-cells' }, ...cells, h('span', { class: 'ce-at' }, read)));
   };
   const total = (): number => files.reduce((n, x) => n + x.copies, 0);
   const nameOf = (x: Entry, t: number): string => x.nc.tools.find((q) => q.number === t)?.name ?? '';
+  /** 이름으로 부르는 공구(Sinumerik)인가 */
+  const called = (t: number): boolean => words && t >= 100000;
+  const callOf = (t: number): string => (called(t) ? '' : `T${String(t).padStart(words ? 1 : 2, '0')}`);
   /** 적힌 치수: 드릴의 지름 · 홈의 폭 · 노즈 반지름 */
   const sizeOf = ({ tool: t, from }: TurnToolRow): string => [from.size === 'file' && t.size > 0 ? `${t.kind === 'drill' ? 'ø' : 'W'}${fmtNum(t.size, digits)}` : '', from.r === 'file' && t.r > 0 ? `R${fmtNum(t.r, digits)}` : ''].filter(Boolean).join(' ');
   /** 「1 · T03 CUT OFF W3」 */
-  const toolText = (i: number, r: TurnToolRow): string => [`${fmtInt(i + 1)} · T${String(r.number).padStart(2, '0')}`, nameOf(files[i]!, r.number), sizeOf(r)].filter(Boolean).join(' ');
+  const toolText = (i: number, r: TurnToolRow): string => [`${fmtInt(i + 1)} ·`, callOf(r.number), nameOf(files[i]!, r.number), sizeOf(r)].filter(Boolean).join(' ');
   /** 앞 파일의 공구 가운데 이름과 치수가 같은 것 */
   const alike = (i: number, r: TurnToolRow): string => {
     const key = (x: Entry, t: TurnToolRow): string => `${nameOf(x, t.number).toUpperCase().replace(/\s+/g, ' ').trim()}|${sizeOf(t)}`;
-    if (!nameOf(files[i]!, r.number).trim()) return '';
+    // 이름으로 부르는 공구는 이름이 같으면 기계가 같은 공구를 꽂는다: 묻지 않는다
+    if (called(r.number) || !nameOf(files[i]!, r.number).trim()) return '';
     for (let j = 0; j < i; j++) for (const t of files[j]!.rows) if (!files[j]!.same.get(t.number) && key(files[j]!, t) === key(files[i]!, r)) return `${j}:${t.number}`;
     return '';
   };
@@ -210,7 +218,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     });
     same.replaceChildren(
       ...(sizes.length ? [h('h3', { class: 'ce-head' }, '날의 폭과 지름'), h('p', { class: 'ce-note' }, '프로그램에 적히지 않은 값입니다. 넣으면 부품의 길이와 깎은 모양까지 봅니다.'), ...sizes] : []),
-      ...(rows.length ? [h('h3', { class: 'ce-head' }, '같은 공구 고르기'), h('p', { class: 'ce-note' }, '더한 프로그램의 공구가 앞 프로그램의 공구와 같은 것인지 고릅니다. 앞의 수는 몇 번째 프로그램인지입니다. 다른 공구는 공구대의 자리와 보정 번호가 부딪치면 빈 번호로 옮깁니다.'), ...(waiting() ? [h('div', { class: 'share-actions' }, all)] : []), ...rows] : []),
+      ...(rows.length ? [h('h3', { class: 'ce-head' }, '같은 공구 고르기'), h('p', { class: 'ce-note' }, '더한 프로그램의 공구가 앞 프로그램의 공구와 같은 것인지 고릅니다. 앞의 수는 몇 번째 프로그램인지입니다. 다른 공구는 공구대의 자리와 보정 번호가 부딪치면 빈 번호로 옮깁니다.'), ...(words && files.some((x) => x.rows.some((q) => called(q.number))) ? [h('p', { class: 'ce-note' }, '이름으로 부르는 공구는 이름이 같으면 한 공구입니다. 다른 공구면 프로그램에서 이름을 먼저 바꾸십시오.')] : []), ...(waiting() ? [h('div', { class: 'share-actions' }, all)] : []), ...rows] : []),
     );
     for (const el of same.querySelectorAll('select')) el.dataset.i18nKeep = 'aria-label';
     go.disabled = total() < 2;
@@ -218,7 +226,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
   }
 
   // ── 상자 ──
-  const about = h('p', {}, '한 봉에서 여러 부품을 이어 깎거나, 나눠 짠 선반 프로그램을 한 번에 돌리는 파일을 짓습니다. 부품마다 원점을 척 쪽으로 옮기고, 부딪치는 공구 자리와 보정과 줄 번호를 고칩니다. 봉을 당기거나 뒤집는 일은 짓지 않고 멈춤(M0)만 넣습니다. 다시 읽어 이동과 깎은 모양이 처음과 같을 때만 저장합니다.');
+  const about = h('p', {}, words ? '한 봉에서 여러 부품을 이어 깎거나, 나눠 짠 선반 프로그램을 한 번에 돌리는 파일을 짓습니다. 부품마다 원점을 TRANS로 척 쪽으로 옮기고, 부딪치는 공구 번호와 부프로그램 · 표지의 이름을 고칩니다. 봉을 당기거나 뒤집는 일은 짓지 않고 멈춤(M0)만 넣습니다. 다시 읽어 이동과 깎은 모양이 처음과 같을 때만 저장합니다.' : '한 봉에서 여러 부품을 이어 깎거나, 나눠 짠 선반 프로그램을 한 번에 돌리는 파일을 짓습니다. 부품마다 원점을 척 쪽으로 옮기고, 부딪치는 공구 자리와 보정과 줄 번호를 고칩니다. 봉을 당기거나 뒤집는 일은 짓지 않고 멈춤(M0)만 넣습니다. 다시 읽어 이동과 깎은 모양이 처음과 같을 때만 저장합니다.');
   const leave = (shut = true): void => {
     open = false;
     job?.abort();
@@ -258,10 +266,12 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     return turnToolRows(doc, (i) => sourceLine(doc.source, i), doc.source.lineCount, user);
   };
   const compOf = (doc: NcPayload, rows: readonly TurnToolRow[]): TurnPart['comp'] => turnComp(doc, rows, inch ? 0.00002 : 0.0005, (l) => sourceLine(doc.source, l));
+  /** 깎은 모양을 셈할 때 쓰는 것: 봉, 노즈 중심의 길, 홈 날의 두 귀 */
+  const shapeOf = (doc: NcPayload, rows: readonly TurnToolRow[]): Pick<TurnPart, 'stock' | 'comp' | 'cut'> => ({ stock: turnStock(doc, rows, words ? zeroOf(doc) : 0), comp: compOf(doc, rows), ...(words ? { cut: turnPoints(doc, rows) } : {}) });
   /** 홀로 깎아 부품의 길이와 절단 폭을 읽는다 */
   async function measure(x: Entry): Promise<void> {
     x.rows = rowsOf(x.name, x.doc, x.sizes);
-    const got = await sliced(aloneOf({ doc: x.doc, bytes: x.bytes, file: 0, way: 'same', pitch: 0, wcs: null, tools: x.rows, stock: turnStock(x.doc, x.rows), comp: compOf(x.doc, x.rows), wide }), () => open);
+    const got = await sliced((words ? aloneWords : aloneOf)({ doc: x.doc, bytes: x.bytes, file: 0, way: 'same', pitch: 0, wcs: null, tools: x.rows, ...shapeOf(x.doc, x.rows), wide }), () => open);
     if (!open || !got) return;
     x.alone = 'text' in got ? null : got;
     // 다시 그린 칸 가운데 쥐고 있던 것으로(폭을 넣어도 칸의 수와 차례는 같다)
@@ -360,7 +370,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
   });
   /** 부르기와 변수를 풀어 적은 것. 처음 프로그램과 움직임이 모두 같을 때만 쓴다 */
   async function flatten(x: Entry, signal: AbortSignal, alive: () => boolean): Promise<Why | { doc: NcPayload; bytes: Uint8Array; source: Int32Array } | null> {
-    const r = await sliced(makeFlat(x.nc as never, x.bytes, FLAT), alive);
+    const r = await sliced((words ? makeFlatWords : makeFlat)(x.nc as never, x.bytes, FLAT), alive);
     if (!r) return null;
     if (!r.ok) return r.whys[0]!;
     const doc = await read(x.name, r.made.bytes, signal);
@@ -387,7 +397,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
         [doc, bytes] = [settle(got.doc as never) as NcPayload, got.bytes];
       }
       const rows = x.flat ? rowsOf(x.name, doc, x.sizes) : x.rows;
-      const one = { doc, bytes, file: i, tools: rows, stock: turnStock(doc, rows), comp: compOf(doc, rows), wide, alone: x.alone };
+      const one = { doc, bytes, file: i, tools: rows, ...shapeOf(doc, rows), wide, alone: x.alone };
       for (let c = 0; c < x.copies; c++) {
         const before = c ? x : files[i - 1];
         parts.push({ ...one, way: c ? 'bar' : x.way, pitch: x.gap ?? (before ? auto(before, x) : null) ?? 0, wcs: c || !x.wcs ? null : x.wcs });
@@ -404,13 +414,16 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
         else if (k !== first[i]) picked.set(`${k}:${r.number}`, `${first[i]!}:${r.number}`);
       }
     });
-    const r = await sliced(makeTurnJoined(parts, { order, same: picked, outer: outer === null ? null : outer / 2 }), alive);
+    const ask = { order, same: picked, outer: outer === null ? null : outer / 2 };
+    /** 짓는 것과 견주는 것은 같은 갈래의 것이어야 한다 */
+    const make = words ? { make: () => makeTurnWords(parts, ask), check: checkTurnWords } : { make: () => makeTurnJoined(parts, ask), check: checkTurned };
+    const r = await sliced(make.make() as ReturnType<typeof makeTurnJoined>, alive);
     if (!r || signal.aborted) return;
     if (!r.ok) return refuse(r.whys);
     const now = await read(d.name, r.made.bytes, signal, false, true);
     if (signal.aborted || app.doc !== d) return;
     if (!now) return refuse([{ text: NOT_READ, line: -1 }]);
-    const said = await sliced(checkTurned(parts, now as never, r.made), alive);
+    const said = await sliced((make.check as typeof checkTurned)(parts, now as never, r.made), alive);
     if (!said) return;
     if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
     const rerun = rerunWhy(now, r.made);
@@ -418,7 +431,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     show(r.made, now, parts, said);
   }
 
-  function show(made: TurnJoined, now: NcPayload, parts: readonly TurnPart[], said: { moves: number; unsure: { part: number; line: number } | null }): void {
+  function show(made: TurnJoined<Shaped>, now: NcPayload, parts: readonly TurnPart[], said: { moves: number; unsure: { part: number; line: number } | null }): void {
     const apart = of.reduce((n, i) => n + totalTime(files[i]!.nc.timeline), 0);
     const cell = (...c: (Node | string)[]): HTMLElement => h('td', { translate: 'no' }, ...c);
     const two = (n: number): string => String(n).padStart(2, '0');
@@ -430,7 +443,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     const seen = new Set<string>();
     const numbers = made.tools.flatMap((l, k) => l.flatMap(([s, o]) => {
       const m = made.maps[k]!;
-      const [a, b] = [`T${two(s)}${two(o)}`, `T${two(m.st.get(s) ?? s)}${two(m.off.get(o) ?? o)}`];
+      const [a, b] = made.called ? [called(s) ? nameOf(files[of[k]!]!, s) : `T${s}`, called(s) || made.called[k]!.get(s)![0] === '"' ? made.called[k]!.get(s)!.replace(/"/g, '') : `T${made.called[k]!.get(s)}`] : [`T${two(s)}${two(o)}`, `T${two(m.st.get(s) ?? s)}${two(m.off.get(o) ?? o)}`];
       const key = `${of[k]} ${a} ${b}`;
       if (seen.has(key)) return [];
       seen.add(key);
@@ -441,12 +454,12 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
       const x = rows[i]!;
       return h('li', {}, h('div', { class: 'ce-change pl-change' }, h('span', { class: 'ce-at' }, h('span', {}, `새 파일 ${fmtInt(x.at + 1)}번 줄`), ' · ', h('span', { translate: 'no' }, fmtInt(x.copy + 1))), ...(x.from >= 0 ? [h('del', { translate: 'no' }, sourceLine(parts[x.copy]!.doc.source, x.from))] : []), h('ins', { translate: 'no' }, x.text)));
     };
-    const runs: { tool: number; parts: number[] }[] = [];
+    const runs: { tool: string; parts: number[] }[] = [];
     for (const x of made.order) {
       const last = runs[runs.length - 1];
       if (last && !x.swap) {
         if (!last.parts.includes(x.part)) last.parts.push(x.part);
-      } else runs.push({ tool: x.tool, parts: [x.part] });
+      } else runs.push({ tool: x.name === undefined ? `T${two(x.tool)}` : /^\d+$/.test(x.name) ? `T${x.name}` : x.name, parts: [x.part] });
     }
     out.replaceChildren(
       h('p', {}, h('b', {}, `부품 ${fmtInt(parts.length)}개의 이동 ${fmtInt(said.moves)}개가 모두 처음 프로그램과 같습니다.`)),
@@ -459,10 +472,10 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
         : []),
       ...(warn.length ? [h('h3', { class: 'ce-head' }, '조심할 것'), h('ul', { class: 'rs-why' }, ...warn)] : []),
       picture(made, parts),
-      h('h3', { class: 'ce-head' }, '공구대의 자리와 보정 번호'),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': '공구대의 자리와 보정 번호' }, h('thead', {}, h('tr', {}, h('th', {}, '프로그램'), h('th', {}, '이름'), h('th', { translate: 'no' }, 'T'))), h('tbody', {}, ...numbers))),
+      h('h3', { class: 'ce-head' }, words ? '부르는 공구' : '공구대의 자리와 보정 번호'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': words ? '부르는 공구' : '공구대의 자리와 보정 번호' }, h('thead', {}, h('tr', {}, h('th', {}, '프로그램'), h('th', {}, '이름'), h('th', { translate: 'no' }, 'T'))), h('tbody', {}, ...numbers))),
       h('h3', { class: 'ce-head' }, '깎는 차례'),
-      h('ol', { class: 'jn-order' }, ...runs.map((x) => h('li', {}, h('b', { translate: 'no' }, `T${two(x.tool)}`), ...x.parts.flatMap((k) => [' ', h('span', { translate: 'no' }, `${fmtInt(k + 1)} ${files[of[k]!]!.name}`)])))),
+      h('ol', { class: 'jn-order' }, ...runs.map((x) => h('li', {}, h('b', { translate: 'no' }, x.tool), ...x.parts.flatMap((k) => [' ', h('span', { translate: 'no' }, `${fmtInt(k + 1)} ${files[of[k]!]!.name}`)])))),
       h('h3', { class: 'ce-head' }, `바뀐 줄 ${fmtInt(rows.length)}개`),
       ...(moreList(d, 'join', h('ul', { class: 'ce-list' }), rows.length, FIRST, change).filter(Boolean) as HTMLElement[]),
       h('p', { class: 'ce-note' }, '봉이 모든 부품의 길이만큼 척 밖으로 나와 있는지, 척과 심압대에 닿지 않는지 확인하십시오. 처음에는 이송을 낮춰 한 블록씩 돌리십시오.'),
@@ -474,7 +487,7 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     out.scrollIntoView?.({ block: 'nearest' });
   }
   /** 옆에서 본 봉: 부품마다 앞면에서 끊는 데까지의 네모와 몇 번째인지 */
-  function picture(made: TurnJoined, parts: readonly TurnPart[]): HTMLElement {
+  function picture(made: TurnJoined<Shaped>, parts: readonly TurnPart[]): HTMLElement {
     const f = h('figure', { class: 'rs-fig pl-fig' });
     const el = (tag: string, attrs: Record<string, string | number>): SVGElement => {
       const e = document.createElementNS('http://www.w3.org/2000/svg', tag);

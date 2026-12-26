@@ -130,6 +130,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   // 588차: 한꺼번에 인쇄·저장
   ['src/app/compare-set.ts', "'aria-label': label }, ...of.map(", 1, '#24 통과 — 588차 담을 짝·작업 시트 고르기 둘(보이는 줄 이름)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 588차 담을 짝 고르기 상자(감싼 label 이름 = 짝 이름과 결과)'],
+  ['src/app/compare-set.ts', "const withCut = h('input', { type: 'checkbox' });", 1, '#10 통과 — 633차 깎는 양도 싣는 상자(감싼 label 이름, 무엇을 하는지는 바로 밑의 안내)'],
   // 618차: 기계의 이동 범위
   ['src/app/book-ui.ts', "const pick = h('select', { class: 'select', 'aria-label': k.word }", 1, '#24 통과 — 618차 기계 · 619차 기준 고르기(보이는 줄 이름)'],
   ['src/app/book-ui.ts', "const name = h('input', { type: 'text'", 1, '#24 통과 — 618차 기계 · 619차 기준의 이름(보이는 줄 이름)'],
@@ -369,7 +370,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(94);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(95);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

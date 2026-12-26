@@ -169,6 +169,8 @@ interface Unsure {
 export interface Batch {
   which: 'changed' | 'picked' | 'all';
   sheet: 'after' | 'both' | 'none';
+  /** 633차: 인쇄하는 작업 시트에 깎는 양과 닿은 줄도 싣는가(프로그램마다 끝까지 한 번 깎는다) */
+  cut: boolean;
   picked: Set<SetRow>;
   /** 589차: 다시 견주니 그 짝이 없어 고른 것에서 뺀 수(고르기를 바꾸면 지운다) */
   dropped?: number;
@@ -1107,8 +1109,8 @@ class SetView {
 
   /** 588차: 고른 짝마다의 차이표와 작업 시트를 한 문서로 인쇄하거나 표 하나로 저장한다(만들기는 누를 때 받는 set-sheet.ts) */
   private batching(): HTMLElement {
-    const { d, set } = this;
-    const b = (set.batch ??= { which: 'changed', sheet: 'after', picked: new Set() });
+    const { p, d, set } = this;
+    const b = (set.batch ??= { which: 'changed', sheet: 'after', cut: false, picked: new Set() });
     const status = h('p', { class: 'hint', id: 'cmp-batch', role: 'status' });
     const picks = h('div', { role: 'group', 'aria-label': '담을 짝 고르기' }, ...docLate().moreList(d, 'cmppick', h('ul', { class: 'warn-list job-files', role: 'list' }), set.rows.length, 100, (i) => {
       const r = set.rows[i]!;
@@ -1132,6 +1134,7 @@ class SetView {
       print.disabled = save.disabled = !n;
       // 만드는 동안에도 누른 버튼에 초점이 남게 막지 않고 흐리게만
       for (const el of [print, save]) el.setAttribute('aria-disabled', String(!!this.batch));
+      withCut.disabled = b.sheet === 'none';
       if (!this.batch && document.activeElement === stop) print.focus({ preventScroll: true });
       stop.hidden = !this.batch;
     };
@@ -1144,6 +1147,10 @@ class SetView {
       });
       return h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), s);
     };
+    const withCut = h('input', { type: 'checkbox' });
+    withCut.checked = b.cut;
+    withCut.addEventListener('change', () => (b.cut = withCut.checked));
+    const cut = set.kind.programs && p.host.simLoader ? [h('label', { class: 'group-item opt' }, withCut, h('span', { class: 'name' }, '깎는 양과 닿은 줄도 싣기')), h('p', { class: 'hint' }, '인쇄할 때 작업 시트마다 그 프로그램을 끝까지 한 번 깎아 봅니다. 소재는 그 파일에 적힌 것이고, 없으면 절삭 범위로 어림합니다. 공구는 깎기 탭에서 정한 것입니다.')] : [];
     print.addEventListener('click', () => void this.gather(false));
     save.addEventListener('click', () => void this.gather(true));
     stop.addEventListener('click', () => {
@@ -1157,6 +1164,7 @@ class SetView {
       choose('담을 짝', 'which', [['changed', '바뀐 짝만'], ['picked', '고른 짝'], ['all', '모두']]),
       picks,
       choose('작업 시트', 'sheet', [['after', '바뀐 뒤 파일'], ['both', '두 파일 모두'], ['none', '넣지 않음']]),
+      ...cut,
       status,
       h('div', { class: 'share-actions' }, print, save, stop),
     );
@@ -1167,9 +1175,10 @@ class SetView {
     const alive = (): boolean => this.run === run && d.compare === this && p.doc === d;
     if (this.batch !== null || !alive()) return;
     const rows = chosen(set);
-    const { sheet } = set.batch!;
-    const say = (n: number): void => {
+    const { sheet, cut } = set.batch!;
+    const say = (n: number, percent?: number): void => {
       this.batch = `견주는 중 ${fmtInt(n)} / ${fmtInt(rows.length)}`;
+      if (percent !== undefined) this.batch += ` · 깎는 양을 재는 중 ${percent}%`;
       this.paint();
     };
     say(1);
@@ -1183,7 +1192,7 @@ class SetView {
       loadDone(name);
       const client = (this.client = new ParseWorkerClient());
       try {
-        await (csv ? m.savePairs : m.printPairs)({ p, d, set, rows, sheet, open: this.opener(client), alive, say });
+        await (csv ? m.savePairs : m.printPairs)({ p, d, set, rows, sheet, cut, open: this.opener(client), alive, say });
       } finally {
         client.dispose();
       }

@@ -103,6 +103,8 @@
 .ud-body:has(.ce-list, .re-out, .rs-rows, .pl-form) .ud-actions {
   position: sticky;
   bottom: -14px;
+  /* 633차: 표의 머리줄(table.grid th — 붙박이, 1)보다 위. 값이 없어 표가 지나갈 때 머리줄이 저장 단추를 덮었다 */
+  z-index: 2;
   margin: 0 -16px -14px;
   padding: 10px 16px 14px;
   border-top: 1px solid var(--border-soft);

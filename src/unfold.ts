@@ -25,7 +25,7 @@
 import { editBase, editedBytes, type Piece } from './edit';
 import { affine, applyAffine, invertAffine } from './affine';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_CYCLE, MODAL_CSS, MODAL_PLANE, MODAL_POLAR, MOVE_RAPID, PLANE_AXES, type NcCompRun, type NcDialect, type NcLatheSystem } from './model';
-import { EST, N_33, NO_END, PECK_SCALED, SKIP, SPACED, STEP, Stop, Walker, Writer, digitsOf, gsOf, has, moving, parks, readRow, sidesOf, stop, writeNum, type PlaceDoc, type Row, type Turned, type Word } from './place';
+import { EST, N_33, NO_END, PECK_SCALED, SKIP, SPACED, STEP, Stop, Walker, Writer, digitsOf, gsOf, has, middle, moving, parks, readRow, sidesOf, stop, writeNum, type PlaceDoc, type Row, type Turned, type Word } from './place';
 import type { Why } from './restart';
 import { CODE_M, HOLE_DWELL, HOLE_FEED, HOLE_HIGH, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_FAST, STEP_INC, STEP_LOOP, STEP_SET, type NcStepFrame, type NcSteps } from './steps';
 import { sourceLine } from './text';
@@ -1005,7 +1005,10 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
     } else if (g >= 0) {
       const h = b.arc[j]!;
       if (h < 0 || first.arcs.plane[g] !== now.arcs.plane[h] || Math.sign(first.arcs.sweep[g]!) !== Math.sign(now.arcs.sweep[h]!) || Math.abs(first.arcs.sweep[g]! - now.arcs.sweep[h]!) > Math.max(1e-6, (tol * 6) / Math.max(1e-9, gap3((q) => a.points[i * 3 + q]! - first.arcs.center[g * 3 + q]!)))) return other('원호', i);
-      for (let q = 0; q < 3; q++) if (Math.abs(first.arcs.center[g * 3 + q]! + aim[i * 3 + q]! - a.points[i * 3 + q]! - now.arcs.center[h * 3 + q]!) > tol * 3) return other('원호', i);
+      // 반지름으로 적은 짧은 원호의 중심은 끝점의 반올림보다 반지름 ÷ 현만큼 크게 옮겨 간다. 두 끝과 도는 쪽이 같으니, 길이 같은지는 원호의 가운데로 본다(633차)
+      const short = Math.abs(first.arcs.sweep[g]!) < Math.PI;
+      const [was, is] = [short ? middle(first, i) : first.arcs.center.subarray(g * 3), short ? middle(now, j) : now.arcs.center.subarray(h * 3)];
+      for (let q = 0; q < 3; q++) if (Math.abs(was[q]! + aim[i * 3 + q]! - a.points[i * 3 + q]! - is[q]!) > tol * 3) return other('원호', i);
     } else if (b.arc[j]! >= 0) return other('원호', i);
     const e = to - 1;
     for (let t = from; t < to; t++) {

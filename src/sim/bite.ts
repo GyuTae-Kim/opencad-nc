@@ -10,7 +10,7 @@
  * - **허공**(state 0) = 날의 앞과 밑, 그리고 칸 하나 반 바깥까지 아무것도 없다. 다 깎은 바닥이나 벽에 닿아 지나면 깎는 것이 없어도 닿은 것(state 1)이다: 다듬은 겉을 문지르는 길을 허공이라 하지 않는다.
  * - **칸보다 얇은 벽**: 두 길 사이에 남아 높이 지도에 보이지 않을 수 있는 벽(air-wall.ts)에 닿으면 허공이 아니다(닿은 것으로 본다). 깎는 길에서는 보지 않는다.
  *
- * 일의 양: 토막 수(깎는 길 ÷ 토막 길이 + 이동 수) × (띠 64개까지 × 재는 자리) + 공구가 쓸고 간 넓이 ÷ 칸 넓이. 이동 수의 제곱으로 느는 고리는 없다.
+ * 일의 양: 토막 수(깎는 길 ÷ 토막 길이 + 이동 수) × (띠 64개까지, 둥근 날은 띠 40개 × 높이 10개까지 × 재는 자리) + 공구가 쓸고 간 넓이 ÷ 칸 넓이. 이동 수의 제곱으로 느는 고리는 없다.
  */
 import { FLAG_MACHINE_EST, MOVE_RAPID } from '../model';
 import { ThinWalls, WALL } from './air-wall';
@@ -60,8 +60,13 @@ export interface Bites {
 /** 칸 하나의 몇 배 바깥까지 비어야 허공인가 */
 const CLEAR = 1.5;
 const STRIPS = 64;
+/** 둥근 날은 띠마다 높이까지 나눠 보므로 띠를 덜 나눈다 */
+const ROUND_STRIPS = 40;
 /** 점에서 가장 가까운 마디까지의 가장 먼 거리(칸의 대각선 반) */
 const HALF = 0.72;
+
+/** 둥근 날의 아랫면을 나누는 높이의 수(가장 많이) */
+const LAYERS = 10;
 
 /** 공구가 칸에 견주어 가늘어 물린 폭을 말할 수 없나 */
 export const biteCoarse = (diameter: number, cell: number): boolean => diameter < 8 * cell;
@@ -113,12 +118,66 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   // ── 한 자리에서 잰 것 ──
   const strip = new Float64Array(STRIPS + 8);
   const wide = new Float64Array(STRIPS + 8);
+  /** 둥근 날의 띠마다 깎는 높이와, 앞뒤로 한 칸까지 본 것 */
+  const tall = new Float64Array(STRIPS + 8);
+  const broad = new Float64Array(STRIPS + 8);
   const got = { area: 0, over: 0, chip: 0, chipOver: 0, angle: 0, depth: 0, state: BITE_AIR };
+  /** 둥근 날의 띠 하나: 높이의 면마다 그 바로 앞까지의 거리와, 그 면이 시작하고 끝나는 높이(끝에서 위로) */
+  interface Round {
+    ahead: Float64Array;
+    low: Float64Array;
+    high: Float64Array;
+  }
+  /** 공구마다 띠들(한 번만 셈한다). 나눈 수는 모서리 반지름 ÷ 칸(LAYERS까지)이다 */
+  const rounds = new Map<PreparedTool, Round[]>();
+  const roundsOf = (t: PreparedTool, n: number, w: number): Round[] => {
+    let list = rounds.get(t);
+    if (!list) {
+      const { r } = t;
+      list = Array.from({ length: n }, (_, k) => {
+        const s = -r + (k + 0.5) * w;
+        const inner = Math.max(Math.abs(s), t.code === 2 ? t.flat : 0);
+        const parts = Math.max(2, Math.min(LAYERS, Math.ceil((r - inner) / cell)));
+        // 처음 것은 가장 안쪽의 앞(높이가 없다), 마지막은 날의 옆면이다(위로 끝이 없다)
+        const edge = (q: number): number => inner + ((r - inner) * Math.min(q, parts)) / parts;
+        const row: Round = { ahead: new Float64Array(parts + 2), low: new Float64Array(parts + 2), high: new Float64Array(parts + 2) };
+        for (let q = 0; q < parts + 2; q++) {
+          row.ahead[q] = Math.sqrt(Math.max(0, (edge(q) + HALF * cell) ** 2 - s * s));
+          row.low[q] = profileAt(t, edge(Math.max(0, q - 1)));
+          row.high[q] = q > parts ? Infinity : profileAt(t, edge(q));
+        }
+        return row;
+      });
+      rounds.set(t, list);
+    }
+    return list;
+  };
+  /** 둥근 날의 띠마다 깎는 높이(tall)와, 앞뒤로 한 칸까지 살이 있다고 본 것(broad). 날의 아랫면을 높이로 나눠, 그 높이의 면 바로 앞에 살이 있는 몫만 센다. 옆으로 한 칸은 이웃한 띠의 것으로 본다 */
+  const layers = (x: number, y: number, z: number, ux: number, uy: number, n: number, w: number, more: number, t: PreparedTool): void => {
+    const list = roundsOf(t, n, w);
+    for (let k = 0; k < n; k++) {
+      const { ahead, low, high } = list[k]!;
+      const s = -t.r + (k + 0.5) * w;
+      const [sx, sy] = [x - uy * s, y + ux * s];
+      let [own, far] = [0, 0];
+      let back = at(sx + ux * ahead[0]!, sy + uy * ahead[0]!) - z;
+      for (let q = 1; q < ahead.length; q++) {
+        const a = ahead[q]!;
+        const here = at(sx + ux * a, sy + uy * a) - z;
+        if (here > low[q]!) own += Math.min(here, high[q]!) - low[q]!;
+        const near = Math.max(here, back, at(sx + ux * (a + cell), sy + uy * (a + cell)) - z);
+        if (near > low[q]!) far += Math.min(near, high[q]!) - low[q]!;
+        back = here;
+      }
+      tall[k + more] = own;
+      broad[k + more] = far;
+    }
+  };
   const look = (x: number, y: number, z: number, ux: number, uy: number, slope: number, t: PreparedTool, go: number): void => {
     // slope = 내려가는 몫(이동 길이에 대한 −dz, 곧장이면 1). ux · uy는 평면 안의 나아가는 쪽, go = 다음에 잴 때까지 가는 거리
     const r = t.r;
     const flat = Math.sqrt(Math.max(0, 1 - slope * slope));
-    const n = Math.max(8, Math.min(STRIPS, Math.ceil((4 * r) / cell)));
+    const n = Math.max(8, Math.min(t.code ? ROUND_STRIPS : STRIPS, Math.ceil((4 * r) / cell)));
     const w = (2 * r) / n;
     const more = Math.min(4, Math.ceil(cell / w));
     let [area, over, chip, chipOver, depth, turn] = [0, 0, 0, 0, 0, 0];
@@ -131,22 +190,28 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
         strip[k + more] = at(x + ux * a - uy * s, y + uy * a + ux * s);
         wide[k + more] = Math.max(strip[k + more]!, at(x + ux * (a + cell) - uy * s, y + uy * (a + cell) + ux * s));
       }
+      if (t.code) {
+        layers(x, y, z, ux, uy, n, w, more, t);
+        // 날의 바깥에 있는 띠는 옆면만 닿는다
+        for (let k = 0; k < more; k++) for (const q of [k, n + more + k]) broad[q] = wide[q]! - z - profileAt(t, r);
+      }
       for (let k = 0; k < n; k++) {
         const s = -r + (k + 0.5) * w;
         const floor = z + profileAt(t, Math.abs(s));
         const front = Math.sqrt(Math.max(0, 1 - (s / r) * (s / r)));
-        const own = strip[k + more]! - floor;
+        // 둥근 날은 높이마다 살에 닿는 앞뒤 자리가 다르다: 앞쪽 끝이 소재를 벗어나도 바닥 쪽은 아직 깎는다(633차)
+        const own = t.code ? tall[k + more]! : strip[k + more]! - floor;
         if (own > tol) {
           area += own * w;
           chip = Math.max(chip, front);
-          depth = Math.max(depth, strip[k + more]! - z);
+          depth = Math.max(depth, t.code ? floor + own - z : strip[k + more]! - z);
           // 떨어진 두 벽에 닿으면 사이의 각은 넣지 않는다
           turn += Math.asin(Math.min(1, (s + w / 2) / r)) - Math.asin(Math.max(-1, (s - w / 2) / r));
         }
-        let near = -Infinity;
-        for (let q = k; q <= k + 2 * more; q++) near = Math.max(near, wide[q]!);
-        if (near - floor > tol) {
-          over += (near - floor) * w;
+        let [near, rim] = [-Infinity, 0];
+        for (let q = k; q <= k + 2 * more; q++) [near, rim] = [Math.max(near, wide[q]!), Math.max(rim, broad[q]!)];
+        if (t.code ? rim > tol : near - floor > tol) {
+          over += (t.code ? rim : near - floor) * w;
           let reach = front;
           for (let q = -more; q <= more; q++) {
             const e = (s + q * w) / r;

@@ -289,7 +289,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/join-turn-ui.ts', "role: 'group', 'aria-label': says(i)", 1, '셈 밖 — 630차 프로그램 하나의 칸 묶음(누를 칸 아님)'],
   ['src/app/join-turn-ui.ts', "role: 'group', 'aria-label': label", 1, '셈 밖 — 630차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
   ['src/app/join-turn-ui.ts', "el.dataset.i18nKeep = 'aria-label'", 1, '셈 밖 — 630차 공구 이름이 든 고르기의 이름은 옮기지 않음'],
-  ['src/app/join-turn-ui.ts', "'aria-label': '공구대의 자리와 보정 번호'", 1, '표의 이름(누를 칸 아님, 630차)'],
+  ['src/app/join-turn-ui.ts', "'aria-label': words ? '부르는 공구' : '공구대의 자리와 보정 번호'", 1, '표의 이름(누를 칸 아님, 630차 — 633차부터 Sinumerik은 부르는 공구)'],
   ['src/app/join-turn-ui.ts', "role: 'img', 'aria-label': uiText('옆에서 본", 1, '그림(누를 칸 아님, 630차)'],
   ['src/app/doc-late.ts', "b.setAttribute('aria-label', b.title);", 1, '프로그램 옮기고 돌리기 단추(그림만, 626차부터 선반에서는 줄 번호 다시 매기기, 629차 펼치기, 630차 합치기)'],
   ['src/app/hole-ui.ts', "h('select', { class: 'select', 'aria-label': label }", 1, '셈 밖 — 626차 고르기(보이는 줄 이름인 공구 이름)'],

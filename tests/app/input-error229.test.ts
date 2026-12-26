@@ -128,6 +128,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#9 셈 밖 — 따라가기 밀대'],
   ['src/app/panel-info.ts', "h('input', { type: 'checkbox' })", 3, '#10 셈 밖 — 묶음 눈·설정 상자·회전축 도는 쪽(579차)'],
   ['src/app/compare-set.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 588차 인쇄·저장에 담을 짝 고르기 상자'],
+  ['src/app/compare-set.ts', "const withCut = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 633차 짝마다의 시트에 깎는 양을 싣는 상자'],
   ['src/app/book-ui.ts', "const name = h('input', { type: 'text'", 1, '셈 밖 — 618차 기계의 이름 · 619차 절삭 조건 기준의 이름(비었거나 이미 있는 이름이면 앞 이름으로 되돌림)'],
   ['src/app/book-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 619차 기계 · 기준 파일 고르기의 숨은 칸(틀린 파일이면 알림 상자)'],
   ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 고침 꼴 — 618차 기계의 범위 · 원점 · 공구 길이(기계·읽기 설정의 좌표 칸과 같은 값 읽기와 오류 글)'],
