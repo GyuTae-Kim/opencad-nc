@@ -214,6 +214,9 @@ export interface State {
   /** 켜 둔 고정 사이클(없으면 '') */
   cycle: string;
   arc: boolean;
+  /** 625차: 켜 둔 축 거울(X 1 · Y 2)과 좌표 회전 */
+  flip: number;
+  turn: boolean;
   /** O 번호 → 줄 */
   subs: Map<number, number>;
   line: number;
@@ -303,6 +306,8 @@ export const RULES: readonly Rule[] = [
   { code: 'A · B · C', on: (l) => !l.g.some((g) => ROUND.has(g)) && (l.w.has('A') || l.w.has('B') || (l.w.has('C') && !/,\s*C/.test(l.text))), as: ['d회전축', 'd회전축', 'd회전축', 'd회전축', 'G-', 'd회전축'] },
   { code: '/N10', on: (l) => /^\s*(?:N\s*\d+\s*)?\//.test(l.text), as: ['d스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd스위치를 켜면 건너뜀', 'd건너뛰지 않고 늘 실행함', 'd스위치를 켜면 건너뜀'] },
   { code: ',R · ,C', on: (l) => /,\s*[RC]/.test(l.text), as: ['d귀를 둥글리거나 자름', 'd귀를 둥글리거나 자름', 'L-', 'd-', 'G-', 'S-RND · CHF'] },
+  // 625차: 한 축만 거울인 채로 좌표를 돌리면 도는 쪽이 반대인 컨트롤러가 있다(어느 것이 그런지는 설명서로 확인하지 못함)
+  { code: 'G51.1 + G68', on: (l, s) => s.turn && (s.flip === 1 || s.flip === 2) && ['68', '51.1', '101', '50.1', '100'].some((g) => l.g.includes(g)), as: ['q한 축만 거울이면 도는 방향이 반대', undefined, 'L-', undefined, 'G-', 'S-MIRROR · ROT'] },
   { code: 'G2 · G3 R', on: (l, s) => s.arc && !s.cycle && l.w.has('R') && !l.g.includes('10'), as: ['d원호의 반지름', 'd원호의 반지름', 'L원호의 반지름', 'd원호의 반지름', 'd원호의 반지름', 'S-CR='] },
   { code: 'M3 M8', on: (l) => l.m.length > 1, as: (s) => PORT_CTLS.map((k) => (k !== s.to ? `d${MANY_M}` : k === 'haas' ? 'd한 블록에 하나만' : k === 'fanuc' ? 'd설정에 따라 한 블록에 하나나 셋까지' : `d${MANY_M}`)) },
   // 622차: 같은 무리의 코드나 같은 낱말이 한 블록에 둘: Fanuc은 뒤의 것을 따르고, LinuxCNC와 Grbl은 오류로 멈춘다
@@ -323,6 +328,7 @@ const GROUPS = ['0 1 2 3 33 38.2 38.3 38.4 38.5 73 76 80 81 82 83 84 85 86 87 88
 const twice = (g: readonly string[]): boolean => g.length > 1 && GROUPS.some((s) => new Set(g.filter((x) => s.has(x))).size > 1);
 /** A · B · C가 축이 아니라 인수인 코드: 매크로 부르기, 좌표 회전, 5축 평면 */
 const ROUND = new Set(['65', '66', '66.1', '68', '68.2']);
+const axesOf = (l: Line): number => (l.w.has('X') ? 1 : 0) | (l.w.has('Y') ? 2 : 0);
 const comp = (l: Line): boolean => l.g.includes('41') || l.g.includes('42');
 export const owords = (l: Line): boolean => /^\s*(?:N\d+\s*)?O\s*(?:\d+|<[^>]*>|\[[^\]]*\])\s*(?:SUB|ENDSUB|CALL|RETURN|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|DO|REPEAT|ENDREPEAT|BREAK|CONTINUE)\b/.test(l.text);
 export const PAREN: Cells = ['d주석', 'd주석', 'L주석', 'd주석', 'd주석', 'S-;'];
@@ -418,7 +424,7 @@ export function judge(a: Cell, b: Cell): PortRow['kind'] | null {
 /** 프로그램을 훑는다. line(i) = i번째 줄의 글, coarse = 연 문서를 소수점 없는 좌표를 최소 단위로 읽고 있는가 */
 export function* portCheck(count: number, line: (i: number) => string, from: PortCtl, to: PortCtl, set: PortSet, coarse: boolean): Generator<void, PortResult> {
   const sie = from === 'siemens';
-  const s: State = { from, to, set, coarse, tool: -1, cycle: '', arc: false, subs: new Map(), line: 0 };
+  const s: State = { from, to, set, coarse, tool: -1, cycle: '', arc: false, flip: 0, turn: false, subs: new Map(), line: 0 };
   const rows = new Map<string, PortRow>();
   const asks = new Set<PortAsk>();
   const put = (code: string, cells: Cells, i: number): void => {
@@ -454,6 +460,9 @@ export function* portCheck(count: number, line: (i: number) => string, from: Por
     for (const g of l.g) {
       if (/^(?:73|74|76|77|8[1-9])$/.test(g)) [s.cycle, s.arc] = [g, false];
       else if (g === '80' || g === '0' || g === '1' || g === '2' || g === '3') [s.cycle, s.arc] = ['', g === '2' || g === '3'];
+      if (g === '68' || g === '69') s.turn = g === '68';
+      else if (g === '51.1' || g === '101') s.flip |= axesOf(l);
+      else if (g === '50.1' || g === '100') s.flip &= axesOf(l) ? ~axesOf(l) : g === '100' ? 3 : 0;
       if (g === '20' || g === '21' || g === '70' || g === '71' || g === '700' || g === '710') units = true;
       // 뜻이 낱말에 달린 것은 RULES가 본다
       if (g === '4' || g === '10' || g === '43' || g === '41' || g === '42') continue;

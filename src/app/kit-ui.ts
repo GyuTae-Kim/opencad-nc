@@ -81,7 +81,7 @@ window.addEventListener('storage', (e) => {
 
 // ───────────────────────── 프로그램마다의 공구 ─────────────────────────
 
-interface KitTool {
+export interface KitTool {
   number: number;
   /** 파일이 적은 이름(없으면 빈 글) */
   name: string;
@@ -120,6 +120,11 @@ function toolsIn(nc: NcPayload, rows: readonly SimToolRow[], comp: Comp | null):
   });
 }
 const rowsOf = (nc: NcPayload): SimToolRow[] => simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, readJson<SimToolTable>(TOOLS_KEY, {}));
+
+/** 625차: 합치기가 쓰는 공구의 이름표 · 치수(파일이 적은 것과 이 브라우저에 넣은 것) */
+export const toolsOf = (nc: NcPayload): KitTool[] => toolsIn(nc, rowsOf(nc), null);
+/** 넣어 둔 기계의 공구 자리 수 */
+export const kitSlots = (): number | null => lives().slots;
 
 interface Open {
   /** main을 지은 해석과 공구 표 · 보정 */

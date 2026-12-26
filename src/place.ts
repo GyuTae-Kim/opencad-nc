@@ -49,7 +49,7 @@ interface Turned {
   oy: number;
   oz: number;
 }
-const SAME: Turned = { a: 1, b: 0, c: 0, d: 1, ox: 0, oy: 0, oz: 0 };
+export const SAME: Turned = { a: 1, b: 0, c: 0, d: 1, ox: 0, oy: 0, oz: 0 };
 /** 90도 단위는 0과 ±1로 딱 떨어지게 */
 const unit = (deg: number): [cos: number, sin: number] => {
   const q = (((deg % 360) + 360) % 360) / 90;
@@ -110,7 +110,7 @@ interface PlaceMoves {
   dNum: Int16Array;
   arc: Int32Array;
 }
-interface PlaceDoc {
+export interface PlaceDoc {
   kind: 'gcode' | 'heidenhain';
   dialect: NcDialect;
   units: 'mm' | 'inch';
@@ -121,18 +121,31 @@ interface PlaceDoc {
   notices?: readonly { kind: string; whole?: boolean }[];
   breaks?: Pick<NcBreaks, 'base'>;
   compRuns?: readonly NcCompRun[];
-  warningItems?: readonly { text: string; line: number }[];
+  warnItems: readonly { text: string; line: number }[];
 }
 
 /** 새 파일의 이동이 처음 이동 [from, to)를 t로 옮긴 것. link = 앞의 것과 이어지지 않는다(앞 벌이 끝난 데서 건너온다) */
-interface Chunk {
+export interface Chunk {
   from: number;
   to: number;
   t: Turned;
   link: boolean;
+  /** 625차: 여러 프로그램을 합친 파일(src/join.ts) */
+  side?: Side;
+  /** 처음 이동의 출발점은 앞 토막이 다가간 자리다(이동이 없던 앞 토막은 견줄 것이 없어 빠진다) */
+  apart?: boolean;
+}
+/** 토막이 온 프로그램과, 그 번호들이 새 파일에서 가는 번호. base = 새 줄 → 처음 줄(source)에서 그 프로그램의 첫 줄 */
+export interface Side {
+  doc: PlaceDoc;
+  base: number;
+  tool(n: number): number;
+  h(n: number): number;
+  d(n: number): number;
+  wcs(n: number): number;
 }
 /** 바뀌거나 더한 줄: 처음 줄(더한 줄은 -1), 새 글, 새 파일의 줄 번호, 몇째 벌(0부터) */
-interface PlaceRow {
+export interface PlaceRow {
   from: number;
   text: string;
   at: number;
@@ -178,12 +191,12 @@ const SIDE = 'G18 · G19 평면의 원호나 사이클은 비스듬히 돌릴 �
 const SIDE_CYCLE = 'G18 · G19 평면의 고정 사이클은 돌리거나 뒤집지 않습니다.';
 const SHIFTED = '비켜서 나오는 쪽(I · J)을 적은 보링이라 돌리거나 뒤집지 않습니다.';
 const PART_G52 = 'G52에 한 축만 적어, 돌리면 다른 축에 남은 값을 알 수 없습니다.';
-const SKIP = '건너뛰기 표시(/)가 있는 줄이 자리나 상태를 바꿉니다. 스위치에 따라 달라져 한 글로 적을 수 없습니다.';
+export const SKIP = '건너뛰기 표시(/)가 있는 줄이 자리나 상태를 바꿉니다. 스위치에 따라 달라져 한 글로 적을 수 없습니다.';
 const TWICE = '한 줄에 같은 낱말을 두 번 적었습니다.';
 const DEEP_CALL = '부프로그램이 너무 깊거나 끝나지 않습니다.';
 const TOOL_SUB = '부프로그램 안에서 공구를 바꿔, 공구마다 나눌 수 없습니다. 「부품마다 끝까지」를 고르거나 온 프로그램을 옮기십시오.';
 const PART_ONLY = '고른 공구만 여러 벌 놓을 때는 차례를 「공구마다 모두」로 고르십시오.';
-const NO_END = '프로그램이 끝나는 줄(M30 · M2)을 찾지 못했습니다.';
+export const NO_END = '프로그램이 끝나는 줄(M30 · M2)을 찾지 못했습니다.';
 const NO_CODE = '이 컨트롤러에는 그렇게 옮기는 코드가 없거나, 있는지 확인하지 못했습니다. 「좌표를 고쳐 적기」를 고르십시오.';
 /**
  * 한 축만 거울이면 원호와 보정뿐 아니라 좌표 회전의 방향도 뒤집힌다(535차가 적은 Fanuc 안내 글의 검색 요지, 624차 검토에서 다시 봄. 정본 설명서는 읽지 못함).
@@ -214,7 +227,7 @@ const N_ROUND = (n: number): string => `돌린 좌표는 소수 ${n}자리에서
 
 // ───────────────────────── 한 줄의 낱말 ─────────────────────────
 
-interface Word {
+export interface Word {
   /** 글자(대문자) */
   c: string;
   at: number;
@@ -226,7 +239,7 @@ interface Word {
   /** 모서리의 ,R · ,C */
   comma: boolean;
 }
-interface Row {
+export interface Row {
   words: Word[];
   skip: boolean;
   /** 갈라지기 · 되풀이 · 이름으로 부르는 부프로그램 */
@@ -328,7 +341,7 @@ export function writeNum(v: number, was: string, digits: number, bare: boolean):
 // ───────────────────────── 차례대로 지나기 ─────────────────────────
 
 /** 켜 둔 것 */
-interface At {
+export interface At {
   abs: boolean;
   motion: number;
   plane: number;
@@ -336,6 +349,10 @@ interface At {
   comp: boolean;
   /** 원호의 중심을 절대로 적음(G90.1) */
   arcAbs: boolean;
+  /** 625차: 구멍마다 나오는 높이(G98 · G99), 켜 둔 틀(G52 · G68 · G51 …), 길이 보정 */
+  ret: string;
+  frame: string;
+  long: boolean;
   per: string;
   wcs: string;
   speed: string;
@@ -355,35 +372,37 @@ interface At {
   /** 절대로 적은 자리의 수: 부프로그램에서 늘었으면 증분을 잇는 틀이 거기서 새로 시작했다 */
   pins: number;
 }
-const start = (): At => ({ abs: true, motion: 0, plane: 0, cycle: 0, comp: false, arcAbs: false, per: '', wcs: '', speed: '', spin: '', cool: '', feed: '', x: null, y: null, nx: 0, ny: 0, ex: 0, ey: 0, mx: 0, my: 0, pins: 0 });
+export const start = (): At => ({ abs: true, motion: 0, plane: 0, cycle: 0, comp: false, arcAbs: false, ret: '', frame: '', long: false, per: '', wcs: '', speed: '', spin: '', cool: '', feed: '', x: null, y: null, nx: 0, ny: 0, ex: 0, ey: 0, mx: 0, my: 0, pins: 0 });
 
-const STEP = 4000;
+export const STEP = 4000;
 const DEEP = 10;
 const MOST = 20_000_000;
 
 /** 낱말의 뜻을 바꾸지 않고 지나는 G 코드. 나머지는 하나씩 다루거나(line) 모르는 것이다 */
 const PASS = new Set([9, 20, 21, 33, 43, 44, 49, 61, 61.1, 62, 64, 93, 94, 95, 96, 97, 98, 99, 187, 103, 5.1, 8, 5]);
 const CYCLES = new Set([73, 74, 76, 81, 82, 83, 84, 85, 86, 87, 88, 89]);
-const isWcs = (g: number): boolean => (g >= 54 && g < 60) || g === 154;
+export const isWcs = (g: number): boolean => (g >= 54 && g < 60) || g === 154;
 /** 좌표를 돌리거나 뒤집거나 키우는 코드와 그것을 끄는 코드 */
 const FRAME_ON = new Set([68, 51, 51.1, 101, 16, 68.2, 68.3, 68.4, 268, 7.1, 107, 12.1, 112]);
 const FRAME_OFF = new Set([69, 50, 50.1, 100, 15, 269]);
+/** 끄는 코드가 끄는 것 */
+const OFFS: Record<number, RegExp> = { 69: / G(?:68|68\.\d|268)(?= |$)/g, 50: / G51(?= |$)/g, 50.1: / G51\.1(?= |$)/g, 100: / G101(?= |$)/g, 15: / G16(?= |$)/g, 269: / G268(?= |$)/g };
 const gText = (g: number): string => `G${g}`;
 
 /** 한 줄을 지날 때마다 부른다: 그 줄, 지나기 앞의 상태, 주 프로그램의 줄(부프로그램 안이면 부른 줄), 깊이 */
 type See = (row: Row, line: number, was: At, main: number, depth: number, now: At) => void;
 
 /** 줄을 고치거나 살피다가 멈춘 까닭 */
-class Stop extends Error {
-  constructor(readonly why: Why) {
+export class Stop extends Error {
+  constructor(public why: Why) {
     super(why.text);
   }
 }
-const stop = (text: string, line: number): never => {
+export const stop = (text: string, line: number): never => {
   throw new Stop({ text, line });
 };
 
-class Walker {
+export class Walker {
   readonly rows: (Row | undefined)[] = [];
   readonly texts: (string | undefined)[] = [];
   /** 지난 줄 */
@@ -423,6 +442,10 @@ class Walker {
     return this;
   }
 
+  /** O100 · N100이 시작하는 줄 */
+  find(name: string): number | undefined {
+    return this.index.get(name);
+  }
   text(i: number): string {
     return (this.texts[i] ??= sourceLine(this.d.source, i));
   }
@@ -516,6 +539,11 @@ class Walker {
         else if (CYCLES.has(v)) s.cycle = v;
         else if (v >= 40 && v < 43) s.comp = v !== 40;
         else if (v >= 93 && v <= 95) s.per = say;
+        else if (v === 98 || v === 99) s.ret = say;
+        else if (v === 43 || v === 44 || v === 49 || v === 43.1 || v === 43.4) s.long = v !== 49;
+        else if (v === 52) s.frame = s.frame.replace(' G52', '') + (row.words.some((x) => 'XYZ'.includes(x.c) && x.v !== 0) ? ' G52' : '');
+        else if (FRAME_ON.has(v)) s.frame = s.frame.replace(` ${say}`, '') + ` ${say}`;
+        else if (FRAME_OFF.has(v)) s.frame = s.frame.replace(OFFS[v]!, '');
         else if (isWcs(v)) {
           const p = row.words.find((x) => x.c === 'P');
           s.wcs = v === 54.1 || v === 154 || (v === 59 && p) ? `${say} P${p?.v ?? ''}` : say;
@@ -869,10 +897,10 @@ function* digitsOf(w: Walker, d: PlaceDoc): Generator<void, number> {
 }
 
 /** 다음 공구를 부르기 앞의 말과 준비(주석 · 빈 줄 · T만 · M1): 벌마다 되풀이하지 않는다 */
-const prelude = (r: Row): boolean => !r.flow && !r.set && r.odd === null && r.words.every((w) => w.c === 'N' || w.c === 'T' || (w.c === 'M' && (w.v === 0 || w.v === 1)));
+export const prelude = (r: Row): boolean => !r.flow && !r.set && r.odd === null && r.words.every((w) => w.c === 'N' || w.c === 'T' || (w.c === 'M' && (w.v === 0 || w.v === 1)));
 
 /** 줄 [from, to)의 첫 깎기가 F를 적지 않고 앞의 것을 물려받는가 */
-function borrowsFeed(w: Walker, from: number, to: number): boolean {
+export function borrowsFeed(w: Walker, from: number, to: number): boolean {
   for (let i = from; i < to; i++) {
     const { words } = w.row(i);
     if (words.some((x) => x.c === 'F')) return false;
@@ -922,10 +950,10 @@ const barred = (r: Row): number | null => {
   for (const w of r.words) if (w.v !== null && ((w.c === 'G' && ((w.v >= 27 && w.v <= 30) || w.v === 53 || w.v === 52 || w.v === 92 || w.v === 10 || isWcs(w.v))) || (w.c === 'M' && w.v === 6))) return w.v;
   return null;
 };
-const gsOf = (r: Row): number[] => r.words.flatMap((w) => (w.c === 'G' && w.v !== null ? [w.v] : []));
-const has = (r: Row, c: string): boolean => r.words.some((w) => w.c === c && !w.comma);
+export const gsOf = (r: Row): number[] => r.words.flatMap((w) => (w.c === 'G' && w.v !== null ? [w.v] : []));
+export const has = (r: Row, c: string): boolean => r.words.some((w) => w.c === c && !w.comma);
 /** 작업 좌표로 움직이는 줄인가: 0 아님, 1 Z만, 2 X나 Y */
-const moving = (r: Row): number => (r.set || gsOf(r).some((g) => g === 4 || g === 10 || g === 28 || g === 30 || g === 53 || g === 52 || g === 50.1 || g === 65) ? 0 : has(r, 'X') || has(r, 'Y') || ((has(r, 'I') || has(r, 'J')) && gsOf(r).some((g) => g === 2 || g === 3)) ? 2 : has(r, 'Z') ? 1 : 0);
+export const moving = (r: Row): number => (r.set || gsOf(r).some((g) => g === 4 || g === 10 || g === 28 || g === 30 || g === 53 || g === 52 || g === 50.1 || g === 65) ? 0 : has(r, 'X') || has(r, 'Y') || ((has(r, 'I') || has(r, 'J')) && gsOf(r).some((g) => g === 2 || g === 3)) ? 2 : has(r, 'Z') ? 1 : 0);
 
 interface Build {
   /** 새 줄의 차례: 처음 줄 그대로(from, text 없음), 고친 줄, 더한 줄(from -1) */
@@ -1297,7 +1325,7 @@ function findTap({ moves: m }: PlaceDoc): number {
 
 const EST = FLAG_MACHINE_EST | FLAG_START_EST;
 /** 이동의 끝점이 기계 좌표의 자리(어림한 높이)인가 */
-const parks = (f: number): boolean => !!(f & FLAG_MACHINE) || (f & EST) === FLAG_MACHINE_EST;
+export const parks = (f: number): boolean => !!(f & FLAG_MACHINE) || (f & EST) === FLAG_MACHINE_EST;
 
 /** 이동마다 켜진 반경 보정: 0 없음 · 1 왼쪽 · 2 오른쪽(컨트롤러의 거울이 바꾼 것까지)과 반지름 */
 function sidesOf(runs: readonly NcCompRun[] = []): (move: number) => [side: number, radius: number] {
@@ -1338,28 +1366,42 @@ function middle(d: PlaceDoc, i: number): [number, number, number] {
   return out;
 }
 
+const same = (n: number): number => n;
 /** 견준 결과: 다르면 까닭(what = 무엇이, more = 해석기의 경고), 같으면 견준 이동 수와 가장 크게 벗어난 거리 */
-type Compared = (Why & { what: string; more?: string }) | { moves: number; off: number };
+type Compared = (Why & { what: string; more?: string; side?: Side }) | { moves: number; off: number };
 
 /**
  * 지은 파일의 이동이 처음 이동을 옮긴 것과 하나하나 같은가. 견주지 않는 것: 어림한 높이(기계 끝)의 Z, 앞 벌이나 앞 공구가 끝난 자리에서 건너오는 첫 급속의 출발점.
  * 자리는 반올림한 만큼(비스듬히 돌리면 소수 digits자리의 한 칸, 원호의 가운데는 세 칸)까지 같은 것으로 본다
  */
-export function samePlaced(was: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'chunks' | 'source' | 'digits'>): Compared {
-  const [a, b] = [was.moves, now.moves];
+export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'chunks' | 'source' | 'digits'>, allow = (_: string): boolean => false): Compared {
+  const b = now.moves;
+  const own: Side = { doc: first, base: 0, tool: same, h: same, d: same, wcs: same };
+  /** 지금 견주는 토막의 프로그램 */
+  let side = own;
+  let was = first;
+  let a = was.moves;
   // 비스듬히 돌리면 부른 자리와 부프로그램 안의 반올림이 반 칸씩 겹친다. 아니면 옮기는 값이 자릿수보다 잘 때만 반올림한다
   const one = 10 ** -made.digits;
   const fine = (v: number): boolean => Math.abs(v - roundTo(v, made.digits)) < 1e-9;
-  const tol = made.chunks.some(({ t }) => shapeOf(t) === 'skew') ? one * (1 + 1e-6) : made.chunks.every(({ t }) => fine(t.ox) && fine(t.oy) && fine(t.oz)) ? (was.units === 'inch' ? 2e-6 : 5e-5) : one * 0.51;
-  const [sideA, sideB] = [sidesOf(was.compRuns), sidesOf(now.compRuns)];
-  const origin = originsOf(was);
-  const other = (what: string, i: number, drift = 0): Compared => ({ text: drift ? DRIFT(drift.toFixed(made.digits + 1)) : DIFFERS, what: drift ? '반올림' : what, line: a.count ? a.line[Math.min(a.count - 1, i)]! : -1 });
-  const known = new Set((was.warningItems ?? []).map((w) => bareText(w.text)));
-  for (const w of now.warningItems ?? []) if (!known.has(bareText(w.text))) return { text: WARNED, more: w.text, what: '경고', line: made.source[w.line] ?? -1 };
+  const tol = made.chunks.some(({ t }) => shapeOf(t) === 'skew') ? one * (1 + 1e-6) : made.chunks.every(({ t }) => fine(t.ox) && fine(t.oy) && fine(t.oz)) ? (first.units === 'inch' ? 2e-6 : 5e-5) : one * 0.51;
+  const sideB = sidesOf(now.compRuns);
+  const reads = new Map<PlaceDoc, [ReturnType<typeof sidesOf>, ReturnType<typeof originsOf>]>();
+  let [sideA, origin] = [sidesOf(was.compRuns), originsOf(was)];
+  const other = (what: string, i: number, drift = 0): Compared => ({ text: drift ? DRIFT(drift.toFixed(made.digits + 1)) : DIFFERS, what: drift ? '반올림' : what, line: a.count ? a.line[Math.min(a.count - 1, i)]! : -1, side });
+  const known = new Set([first, ...made.chunks.flatMap((c) => (c.side ? [c.side.doc] : []))].flatMap((d) => d.warnItems.map((w) => bareText(w.text))));
+  for (const w of now.warnItems) if (!known.has(bareText(w.text)) && !allow(w.text)) return { text: WARNED, more: w.text, what: '경고', line: made.source[w.line] ?? -1 };
   let j = 0;
   let off = 0;
-  for (const { from, to, t, link } of made.chunks) {
+  for (const { from, to, t, link, side: mine, apart } of made.chunks) {
     if (from >= to) continue;
+    side = mine ?? own;
+    was = side.doc;
+    a = was.moves;
+    if (!reads.has(was)) reads.set(was, [sidesOf(was.compRuns), originsOf(was)]);
+    [sideA, origin] = reads.get(was)!;
+    /** 새 줄이 이 프로그램의 몇째 줄이었나 */
+    const lineOf = (at: number): number => made.source[at]! - side.base;
     let [ox, oy] = [NaN, NaN];
     const shifted = (x: number, y: number, z: number): [number, number, number] => [px(t, x - ox, y - oy) + ox, py(t, x - ox, y - oy) + oy, z + t.oz];
     /** 이 벌에서 아직 데려오지 않은 축: 거기는 앞의 것이 끝난 자리일 뿐이다 */
@@ -1372,8 +1414,10 @@ export function samePlaced(was: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'chu
         // 처음 급속은 이동으로 세지 않아, 다가온 높이가 첫 이동의 출발점에만 있을 수 있다
         if (!(a.flags[i]! & EST)) top = Math.max(top, a.points[i * 3 + 2]! + t.oz);
       }
-      const high = parks(b.flags[j - 1]!) || b.points[j * 3 + 2]! >= top - tol;
-      if (!high && a.tool[from] === b.tool[j - 1]) return { text: LINK, what: '높이', line: a.line[to - 1]! };
+      let high = parks(b.flags[j - 1]!) || b.points[j * 3 + 2]! >= top - tol;
+      // 625차: 끼워 넣은 줄이 기계 끝까지 물렸다
+      for (let q = j; q < b.count && made.source[b.line[q]!]! < 0; q++) high ||= parks(b.flags[q]!);
+      if (!high && side.tool(a.tool[from]!) === b.tool[j - 1]) return { text: LINK, what: '높이', line: a.line[to - 1]!, side };
     }
     for (let i = from; i < to; i++) {
       [ox, oy] = origin(i);
@@ -1383,37 +1427,50 @@ export function samePlaced(was: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'chu
       // 앞의 것이 끝난 자리에 따라 첫 급속이 하나 더 있거나 없다(이미 그 자리면 움직이지 않는다)
       let gone = false;
       // 해석기는 처음 다가가는 급속을 이동으로 세지 않는다(어디서 오는지 모른다). 그 자리는 첫 이동의 출발점에만 있으므로 거기서 견준다
-      let strict = i === 0;
-      while (loose && (j >= b.count || made.source[b.line[j]!] !== a.line[i]!)) {
+      let strict = i === 0 && !apart;
+      while (loose && (j >= b.count || lineOf(b.line[j]!) !== a.line[i]!)) {
+        // 끼워 넣은 줄(기계 끝까지 물리기)은 이 이동의 출발점을 정하지 않는다
+        if (j < b.count && made.source[b.line[j]!]! < 0 && b.kind[j] === MOVE_RAPID) {
+          j++;
+          continue;
+        }
         const at = [0, 1, 2].map((q) => b.points[j * 3 + q]!);
         const axes = [0, 1, 2].filter((q) => Math.abs(a.points[k + 3 + q]! - a.points[k + q]!) > 1e-9);
         // 어림한 기계 끝의 높이는 우연히 같아도 그 자리에 있는 것이 아니다
         const guess = j > 0 && !!(b.flags[j - 1]! & FLAG_MACHINE_EST) && parks(b.flags[j - 1]!);
-        gone = a.kind[i] === MOVE_RAPID && (parks(a.flags[i]!) || axes.every((q) => !(q === 2 && guess) && Math.abs(at[q]! - e[q]!) <= tol));
-        if (gone || j >= b.count || b.kind[j] !== MOVE_RAPID) break;
+        const there = axes.every((q) => Math.abs(at[q]! - e[q]!) <= tol);
+        gone = a.kind[i] === MOVE_RAPID && (parks(a.flags[i]!) || (there && !(guess && axes.includes(2))));
+        if (gone) break;
+        if (j >= b.count || b.kind[j] !== MOVE_RAPID) {
+          // 625차: 어림한 높이가 가는 높이와 우연히 같으면 해석기는 그 줄에 이동을 만들지 않는다. 길이 보정이 켜졌는지는 다음 이동에서 견준다
+          gone = a.kind[i] === MOVE_RAPID && there;
+          break;
+        }
         strict = true;
         j++;
       }
       if (gone) continue;
       if (j >= b.count) return other('이동 수', i);
       const n = j * 3;
-      if (made.source[b.line[j]!] !== a.line[i]) return other('차례', i);
+      if (lineOf(b.line[j]!) !== a.line[i]) return other('차례', i);
       if (a.kind[i] !== b.kind[j]) return other('이동 종류', i);
-      if (a.tool[i] !== b.tool[j]) return other('공구', i);
+      if (side.tool(a.tool[i]!) !== b.tool[j]) return other('공구', i);
       const rapid = a.kind[i] === MOVE_RAPID;
       const [fa, fb] = [a.flags[i]!, b.flags[j]!];
       const starting = rapid && loose;
       if (strict) for (let q = 0; q < 3; q++) if (!(q === 2 && fa & EST) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
       if (!starting && a.spindle[i] !== b.spindle[j]) return other('주축', i);
       if (!rapid && Math.abs(a.feed[i]! - b.feed[j]!) > 1e-6 * Math.max(1, Math.abs(a.feed[i]!))) return other('이송', i);
-      if (a.wcs[i] !== b.wcs[j]) return other('작업 좌표계', i);
+      if (side.wcs(a.wcs[i]!) !== b.wcs[j]) return other('작업 좌표계', i);
       const mask = ~(EST | FLAG_COMP_LEFT | FLAG_COMP_RIGHT | (starting ? FLAG_TOOL_LENGTH | FLAG_COOLANT : 0));
       if ((fa & mask) !== (fb & mask)) return other('상태', i);
       const modal = ~(MODAL_XF | MODAL_PLANE);
       if ((a.modal[i]! & modal) !== (b.modal[j]! & modal) || planeOf(t, a.modal[i]! & MODAL_PLANE)[0] !== (b.modal[j]! & MODAL_PLANE)) return other('상태', i);
-      if (!starting && a.hNum[i] !== b.hNum[j]) return other('길이 보정', i);
+      if (!starting && side.h(a.hNum[i]!) !== b.hNum[j]) return other('길이 보정', i);
       const [[pa, ra], [pb, rb]] = [sideA(i), sideB(j)];
-      if (pb !== (pa && det(t) < 0 ? 3 - pa : pa) || (pa && !(ra === rb || (Number.isNaN(ra) && Number.isNaN(rb)) || a.dNum[i] === b.dNum[j]))) return other('반경 보정', i);
+      // 합친 파일에서는 반지름이 같아 보여도(둘 다 모르는 값일 수 있다) 번호가 가야 할 데로 갔는지 본다
+      if (mine && pa && side.d(a.dNum[i]!) !== b.dNum[j]) return other('반경 보정', i);
+      if (pb !== (pa && det(t) < 0 ? 3 - pa : pa) || (pa && !(ra === rb || (Number.isNaN(ra) && Number.isNaN(rb)) || side.d(a.dNum[i]!) === b.dNum[j]))) return other('반경 보정', i);
       // ── 자리 ──
       const parked = parks(fa) && parks(fb);
       for (let q = 0; q < 3; q++) {

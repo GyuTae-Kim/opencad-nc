@@ -241,4 +241,22 @@ describe('571차 GRBL·Mach3·Haas에서 뜻이 다른 코드 — 설명서 글�
     expect([ends(back).map((e) => e[0]), back.warnings.some((w) => w.includes('주 프로그램의 M99'))]).toEqual([[5, 0], true]);
     expect(p('M99').warnings.some((w) => w.includes('주 프로그램의 M99'))).toBe(true);
   });
+
+  it('625차: G2 · G3을 켠 채 I · J만 적은 줄도 온 원이다. 사이클 · 직선 · G40의 I와 평면 밖의 K는 원이 아니고, 거울과 회전도 함께 받는다', () => {
+    const says = (body: string, dialect = 'fanuc'): string => {
+      const p = run(`G21 G90 G17\nG0 X0 Y0 Z0\n${body}\nM30\n`, { dialect });
+      return Array.from({ length: p.moves.count }, (_, i) => (p.moves.arc[i]! < 0 ? '-' : `${Math.round((p.arcs.sweep[p.moves.arc[i]!]! * 180) / Math.PI)}@${r3(p.arcs.center[p.moves.arc[i]! * 3]!)}`)).join(' ');
+    };
+    const arc = 'G2 X10. Y0 I5. F100\n';
+    expect(['fanuc', 'haas', 'iso', 'linuxcnc', 'mach3', 'grbl', 'siemens'].map((d) => says(`${arc}I5.`, d))).toEqual(Array(7).fill('-180@5 -360@15'));
+    expect([says(`${arc}N7 I-5. J0 F50`), says(`${arc}G91\nI5.`), says(`${arc}G40 I5.`), says(`${arc}K5.`), says('G1 X10. F100\nI5.'), says('G2 I5. F100\nI3.'), says(`G51.1 X0\n${arc}I5.`)]).toEqual(['-180@5 -360@5', '-180@5 -360@15', '-180@5', '-180@5', '-', '-360@5 -360@3', '180@-5 360@-15']);
+  });
+
+  it('625차: 한 축만 거울인 채 좌표를 돌리면 도는 쪽이 반대일 수 있다고 알린다(두 축 거울 · 반 바퀴 · 하나를 끈 뒤에는 말하지 않는다)', () => {
+    const lines = (body: string, dialect = 'fanuc'): number[] => (run(`G21 G90 G17\n${body}\nG1 X10. Y0 F100\nM30\n`, { dialect }).warningItems ?? []).filter((w) => w.text.includes('도는 방향이 반대일 수 있음')).flatMap((w) => w.lines.map((l) => l + 1));
+    expect([lines('G51.1 X0\nG68 X0 Y0 R30.'), lines('G68 X0 Y0 R30.\nG51.1 Y0'), lines('G101 X0\nG68 X0 Y0 R30.', 'haas'), lines('G51.1 X0 Y0\nG68 X0 Y0 R30.\nG50.1 X0')]).toEqual([[3], [3], [3], [4]]);
+    expect([lines('G51.1 X0 Y0\nG68 X0 Y0 R30.'), lines('G51.1 X0\nG68 X0 Y0 R180.'), lines('G51.1 X0\nG50.1 X0\nG68 X0 Y0 R30.'), lines('G68 X0 Y0 R30.'), lines('G51.1 Z0\nG68 X0 Y0 R30.')]).toEqual([[], [], [], [], []]);
+    // 그리는 쪽은 적힌 대로다(전과 같음)
+    expect(ends(run('G21 G90 G17\nG51.1 X0\nG68 X0 Y0 R90.\nG1 X10. Y0 F100\nM30\n'))).toEqual([[0, -10, 0]]);
+  });
 });

@@ -2323,7 +2323,7 @@ export class Runner extends NcEmitter {
   }
 
   /** G51.1(거울): 주어진 축을 그 값의 축선에 대해 뒤집는다 */
-  protected g511(blk: Block): void {
+  protected g511(blk: Block, line: number): void {
     const m = this.mirrorXf ?? { c: [0, 0, 0], s: [1, 1, 1] };
     for (let a = 0; a < 3; a++) {
       const L = AXIS_LETTER[a]!;
@@ -2333,16 +2333,29 @@ export class Runner extends NcEmitter {
     }
     this.mirrorXf = m.s.every((v) => v === 1) ? null : m;
     this.rebuildXf();
+    this.mirrorTurn(line);
+  }
+
+  /**
+   * 625차: 평면의 한 축만 거울이면 원호와 보정뿐 아니라 좌표 회전의 도는 쪽도 반대가 된다는 안내 글이 있다(검색 요지 — 설명서의 글은 읽지 못함).
+   * 어느 컨트롤러가 그런지 확인하지 못해 적힌 쪽으로 돌려 그리고 알린다. 반 바퀴는 어느 쪽으로 돌아도 같다
+   */
+  private mirrorTurn(line: number): void {
+    const [m, r] = [this.mirrorXf, this.rotXf];
+    if (!m || !r || r.deg % 180 === 0) return;
+    const [a0, a1] = PLANE_AXES[r.plane]!;
+    if (m.s[a0]! * m.s[a1]! < 0) this.w.add('한 축 거울(G51.1 · G101)을 켠 채 좌표를 돌림(G68) — 적힌 쪽으로 돌려 그림. 기계에서는 도는 방향이 반대일 수 있음', line);
   }
 
   /** G50.1: 주어진 축(없으면 모두)의 거울을 끈다 */
-  protected g501(blk: Block): void {
+  protected g501(blk: Block, line: number): void {
     const m = this.mirrorXf;
     if (!m) return;
     const any = blk.has[LX] || blk.has[LY] || blk.has[LZ];
     for (let a = 0; a < 3; a++) if (!any || blk.has[AXIS_LETTER[a]!]) m.s[a] = 1;
     this.mirrorXf = m.s.every((v) => v === 1) ? null : m;
     this.rebuildXf();
+    this.mirrorTurn(line);
   }
 
   /** G68(좌표 회전): 지금 평면에서 중심(평면 두 축 낱말, Mach3는 A·B도) 둘레로 R도. G91이면 R은 앞 각에 더한다 */
@@ -2368,6 +2381,7 @@ export class Runner extends NcEmitter {
     if ((this.dialect === 'mach3' ? !!blk.has[LI] : !this.absolute) && this.rotXf && this.rotXf.plane === plane) deg += this.rotXf.deg;
     this.rotXf = deg === 0 ? null : { c, deg, plane };
     this.rebuildXf();
+    this.mirrorTurn(line);
   }
 
   /**
@@ -3012,10 +3026,10 @@ export class Runner extends NcEmitter {
         this.g51(blk, line);
         return this.endBlock(blk, line);
       case 511:
-        this.g511(blk);
+        this.g511(blk, line);
         return this.endBlock(blk, line);
       case 501:
-        this.g501(blk);
+        this.g501(blk, line);
         return this.endBlock(blk, line);
       case 1010:
       case 1000:
@@ -3025,8 +3039,8 @@ export class Runner extends NcEmitter {
         // 전에는 「지원하지 않는 G101」이라 대칭 없이 그렸다
         if (blk.has[LX] || blk.has[LY] || blk.has[LZ]) {
           for (const L of AXIS_LETTER) if (blk.has[L]) blk.val[L] = 0;
-          if (nonModal === 1010) this.g511(blk);
-          else this.g501(blk);
+          if (nonModal === 1010) this.g511(blk, line);
+          else this.g501(blk, line);
         }
         return this.endBlock(blk, line);
       case 680:
@@ -3166,7 +3180,13 @@ export class Runner extends NcEmitter {
     // 531차: 고정 사이클 블록(G81 X… 뒤 X·Y만 있는 블록)도 구멍을 뚫은 뒤 부른다 — 「a macro is called after a block specifying movement along axes is executed」
     // (mfgrobots 「Create a Custom G81 Drilling Cycle Using Fanuc Macro and G66 Modal Call」)에 고정 사이클 블록을 빼는 말이 없다. 되풀이 0(K0·L0)으로 움직이지 않은 블록은 빼고.
     // 전에는 529차가 근거 없이(검색 요지) 고정 사이클 블록을 빼 매크로가 말없이 빠졌다
-    let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || rotGiven || ((motionG === 20 || motionG === 30) && !!(blk.has[LI] || blk.has[LJ] || blk.has[LK])));
+    // 625차: 끝점 없이 I·J·K만 적은 원호는 제자리에서 도는 온 원이다. G2·G3을 켠 채 다음 줄에 `I5.`만 적어도 같다(Beckhoff TwinCAT CNC 설명서 G02·G03 — 「If under active G02/G03 the
+    // interpolation parameters are programmed without the circle ending point …, a full circle is traversed」, 예 `N30 I10 J10 (Full circle)`). 전에는 G2·G3을 다시 적은 줄만 그리고 나머지는 말없이 건너뛰었다.
+    // 보정을 켜고 끄는 줄의 I J는 방향이라 원으로 읽지 않는다
+    const arcOn = this.motion === 20 || this.motion === 30;
+    const noEnd =
+      arcOn && !this.cycle && !axisGiven && (motionG >= 0 ? !!(blk.has[LI] || blk.has[LJ] || blk.has[LK]) : !rotGiven && unknownG < 0 && !this.tcpIjk && !(blk.hasG(400) || blk.hasG(410) || blk.hasG(420)) && PLANE_AXES[this.plane]!.slice(0, 2).some((a) => blk.has[OFFSET_LETTER[a]!]));
+    let callG66 = !!this.g66 && this.stack.length === this.g66.depth && (axisGiven || rotGiven || noEnd);
     if (this.cycle && motionG < 0) {
       // 571차: 회전축만 적은 블록도 구멍이다(Fanuc 계열은 축 낱말이 하나라도 있으면 뚫는다, 검색 요지). LinuxCNC·Mach3은 사이클 중 회전축을 받지 않아 전과 같다.
       // 584차: 회전축을 감지 않는 보통의 화면에서도 뚫는다 — 전에는 구멍 수·시간·구멍 표·고른 면 깎기에서 돌린 면의 첫 구멍이 빠졌다
@@ -3208,7 +3228,7 @@ export class Runner extends NcEmitter {
       if (corner) this.requestCorner(corner.kind, corner.size, line, this.plane, corner.label, undefined, false, corner.alt);
       else if (blk.corner) this.w.add(`,${blk.corner.r ? 'R' : 'C'}: 급속·구멍 이동 뒤 모서리는 그대로 그림`, line);
       this.give((blk.has[LX] || (uw && blk.has[LU]) ? 1 : 0) | (blk.has[LY] ? 2 : 0) | (blk.has[LZ] || (uw && blk.has[LW]) ? 4 : 0));
-    } else if ((motionG === 20 || motionG === 30) && (blk.has[LI] || blk.has[LJ] || blk.has[LK])) {
+    } else if (noEnd) {
       // 끝점 없이 IJK만: 제자리 완전한 원
       this.arc(blk, line, this.pos[0]!, this.pos[1]!, this.pos[2]!, true);
     } else if (this.angTo && !this.cycle) {

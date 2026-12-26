@@ -184,7 +184,7 @@ export function* latheCheck(count: number, line: (i: number) => string, was: Lat
 
   // 밀링의 규칙이 보는 상태(부르는 차례, 방언)
   const like = (c: LatheCtl): State['from'] => (c === 'sieiso' ? 'fanuc' : c);
-  const st: State = { from: like(from.ctl), to: like(to), set, coarse, tool: -1, cycle: '', arc: false, subs: new Map(), line: 0 };
+  const st: State = { from: like(from.ctl), to: like(to), set, coarse, tool: -1, cycle: '', arc: false, flip: 0, turn: false, subs: new Map(), line: 0 };
   for (let i = 0; i < count; i++) {
     if (!(i % 4096)) yield;
     const m = /^\s*(?:N\d+\s*)?[O:]\s*(\d+)/i.exec(line(i));

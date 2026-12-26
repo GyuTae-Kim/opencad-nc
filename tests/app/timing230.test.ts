@@ -72,6 +72,7 @@ const SITES: readonly Site[] = [
   { row: '615', file: 'src/app/edit-ui.ts', call: 'toast', n: 5, what: '621차 찾아 바꾼 줄의 수와 되돌리는 법(6초 — 멈춤, 같은 수가 고치기 줄에 남음) · 남은 줄을 되살렸다는 말(6초 — 멈춤, 고친 줄의 표시가 남음) · 줄 고치기를 켜지 못한 까닭(8초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
   { row: '618', file: 'src/app/book-ui.ts', call: 'toast', n: 2, what: '기계 · 기준 파일이 아니거나 읽지 못한 오류(8초 — 나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
   { row: '623', file: 'src/app/kit-ui.ts', call: 'toast', n: 2, what: '필요한 길이를 재지 못했거나 더한 프로그램을 읽지 못한 오류(멈춤 — 단추를 다시 누르면 다시)', judge: '지킴' },
+  { row: '625', file: 'src/app/join-ui.ts', call: 'toast', n: 1, what: '더한 프로그램을 읽지 못한 오류(멈춤 도우미가 같은 알림 상자)', judge: '지킴' },
   { row: '616', file: 'src/app/restart-ui.ts', call: 'toast', n: 1, what: '다시 시작할 줄을 먼저 누르라는 말(6초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
   { row: '621', file: 'src/app/replace-ui.ts', call: 'setTimeout', n: 1, what: '치기를 멈춘 뒤 찾기', judge: '셈 밖' },
   { row: '616', file: 'src/app/restart-ui.ts', call: 'setTimeout', n: 1, what: '앞줄을 읽는 동안의 쉼', judge: '셈 밖' },

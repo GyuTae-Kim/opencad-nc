@@ -15,7 +15,7 @@ import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { bytesOf, moreList, withExport } from './doc-late';
-import { h, mixSpan } from './dom';
+import { h, loadDone, loadFailed, mixSpan } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
@@ -26,6 +26,7 @@ import { settingsOpenOptions, type NcSettings } from './settings';
 import { openModal } from './url-dialog';
 
 const TITLE = '프로그램 옮기고 돌리기';
+const JOIN = '여러 프로그램을 한 파일로 합치기…';
 const FIRST = 60;
 const COUNT = [1, 100, '1~100 사이의 정수를 넣으십시오.'] as const;
 const ANGLE = [-360, 360, '-360~360 사이의 수를 넣으십시오.'] as const;
@@ -107,11 +108,29 @@ export function startPlace(p: InfoPanel, d: NcDoc): void {
     out.replaceChildren(h('p', { class: 'ce-note' }, '값이 바뀌었습니다. 다시 지으십시오.'));
   }
   const about = h('p', {}, '새 파일을 지어 다시 읽고, 모든 이동이 처음 길을 옮긴 자리와 같을 때만 저장합니다. 처음 파일은 그대로입니다. 거울로 뒤집기, 돌리기, 옮기기, 여러 벌의 차례로 셈합니다.');
+  /** 625차: 서로 다른 프로그램을 합치는 상자로 */
+  const other = h('button', { class: 'btn small jn-open', type: 'button' }, JOIN);
+  const toJoin = (): void => {
+    void import('./join-ui').then(
+      (m) => {
+        loadDone(JOIN);
+        if (app.doc !== d) return;
+        if (open) leave();
+        m.startJoin(p, d);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(JOIN, toJoin);
+      },
+    );
+  };
+  other.addEventListener('click', toJoin);
   const close = openModal({
     parent: document.getElementById('app')!,
     title: TITLE,
     body: [
       about,
+      ...(sie || nc.dialect === 'grbl' ? [] : [h('div', { class: 'share-actions' }, other)]),
       h(
         'div',
         { class: 'pl-form' },

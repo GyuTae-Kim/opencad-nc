@@ -412,3 +412,42 @@ table.grid.rs-rows .mono {
   margin: 2px 0;
   overflow-wrap: anywhere;
 }
+
+/* 625차: 여러 프로그램 합치기 */
+.jn-row .k,
+.jn-tool .k {
+  overflow-wrap: anywhere;
+}
+.jn-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.jn-tools .btn,
+.jn-open {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.jn-tool .select {
+  min-width: 0;
+  max-width: 100%;
+}
+.jn-order {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 2em;
+  overflow-wrap: anywhere;
+}
+.jn-box {
+  fill: var(--bg-hover-soft);
+  stroke: var(--text-dim);
+  stroke-dasharray: 4 3;
+}
+.jn-no {
+  fill: var(--text);
+  font: 700 18px var(--mono);
+  text-anchor: middle;
+  dominant-baseline: central;
+}

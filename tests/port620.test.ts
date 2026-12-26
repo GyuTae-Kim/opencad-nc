@@ -55,6 +55,18 @@ describe('컨트롤러마다 다르게 읽는 코드', () => {
     expect([check('G0 X1.', 'fanuc>haas').asks, check('G0 X1\nF5', 'fanuc>haas').asks, check('X1 F5', 'haas>linuxcnc').asks]).toEqual([[], ['coarse', 'feed'], []]);
   });
 
+  it('625차: 한 축만 거울인 채 좌표를 돌리는 줄은 두 컨트롤러가 같은 쪽으로 도는지 모름으로 적는다', () => {
+    const flip = (a: string, b: string, off: string): string => `${a}\n${b}\nX1.\nG69\n${off}`;
+    expect(
+      wrong([
+        ['거울 뒤 회전', 'fanuc>haas', flip('G51.1 X0', 'G68 X0 Y0 R30.', 'G50.1 X0'), '1 G51.1 × / 2 G51.1 + G68 ? / 5 G50.1 ×'],
+        ['두 축 거울', 'fanuc>haas', flip('G51.1 X0 Y0', 'G68 X0 Y0 R30.', 'G50.1 X0 Y0'), '1 G51.1 × / 5 G50.1 ×'],
+        ['거울을 끈 뒤', 'haas>fanuc', 'G101 Y0\nG100 Y0\nG68 X0 Y0 R30.', '1 G101 × / 2 G100 ×'],
+        ['회전 뒤 거울', 'haas>fanuc', 'G68 X0 Y0 R30.\nG101 Y0', '2 G101 × / 2 G51.1 + G68 ?'],
+      ]),
+    ).toEqual([]);
+  });
+
   it('말없이 다르게 움직이는 것과 받지 않는 것을 가른다', () => {
     expect(
       wrong([

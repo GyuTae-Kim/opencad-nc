@@ -1,0 +1,132 @@
+/**
+ * 625차: 서로 다른 프로그램을 한 파일로 합치기(src/join.ts). 합친 글은 손으로 적은 답이고, 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 같은지까지 본다.
+ */
+import { describe, expect, it } from 'vitest';
+import { parseForView } from '../src/app/payload';
+import type { NcPayload } from '../src/app/protocol';
+import { boxOf, crossings, joinNotice, makeJoined, orderOf, type JoinAsk, type Joined } from '../src/join';
+import { samePlaced } from '../src/place';
+
+const bytes = (t: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(t);
+const read = (t: string, dialect: string): NcPayload => parseForView('a.nc', bytes(t), { dialect } as never).nc!;
+const end = <T>(g: Generator<void, T>): T => {
+  let s = g.next();
+  while (!s.done) s = g.next();
+  return s.value;
+};
+interface Made extends Joined {
+  text: string;
+  docs: NcPayload[];
+  now: NcPayload;
+}
+type Ask = { order?: JoinAsk['order']; wcs?: (string | null)[]; same?: [string, string][]; dialect?: string; at?: ([number, number] | null)[] };
+/** 합친 것. 짓지 않았으면 「프로그램:줄 까닭」 */
+function join(texts: string[], { order = 'tool', wcs = ['G54', 'G55', 'G56'], same = [], dialect = 'fanuc', at = [] }: Ask = {}): Made | string {
+  const docs = texts.map((t) => read(t, dialect));
+  const r = end(makeJoined(docs.map((doc, k) => ({ doc, bytes: bytes(texts[k]!), box: at[k] ? boxOf(doc, () => 5, at[k]!) : null })), { order, wcs, same: new Map(same) }));
+  if (!r.ok) return `${r.whys[0]!.part + 1}:${r.whys[0]!.line + 1} ${r.whys[0]!.text}`;
+  const text = new TextDecoder().decode(r.made.bytes);
+  return { ...r.made, text, docs, now: read(text, dialect) };
+}
+function made(texts: string[], ask: Ask = {}): Made {
+  const r = join(texts, ask);
+  if (typeof r === 'string') throw new Error(r);
+  expect(samePlaced(r.docs[0]!, r.now, r, joinNotice)).toHaveProperty('moves');
+  return r;
+}
+
+const PLATE = '%\nO1 (PLATE)\nG21 G17 G90 G40 G49 G80\nT1 M6\nG0 G54 X0 Y0 S900 M3\nG43 H1 Z50.\nZ2.\nG1 Z-2. F300\nG41 D1 X10.\nX30.\nG40 X40.\nG0 Z50.\nM5\nT2 M6\nG0 G54 X5. Y5. S2000 M3\nG43 H2 Z50.\nG99 G81 Z-8. R2. F100\nX15.\nG80\nG0 Z50.\nG91 G28 Z0.\nG90\nM30\n%\n';
+const COVER = '%\nO2 (COVER)\nG21\nT2 M6\nG0 X0 Y0 S1500 M3\nG43 H2 Z50.\nZ2.\nG1 Z-1. F250\nG42 D2 X12.\nX25.\nG40 X35.\nG0 Z50.\nM98 P100\nT1 M6\nG0 X9. Y9. S700 M3\nG43 H1 Z50.\nG81 Z-4. R1. F90\nG80\nG0 Z50.\nM30\nO100\nG91 X3. Y3.\nG90\nM99\n%\n';
+
+describe('한 파일로 합치기', () => {
+  it('같은 공구를 모으고, 부딪친 번호를 H · D와 함께 옮기고, 이음마다 상태를 다시 적는다', () => {
+    // COVER의 T2 = PLATE의 T1, COVER의 T1 = PLATE의 T2. D는 따로 두므로 같은 공구의 D2는 빈 번호로 간다
+    const r = made([PLATE, COVER], { same: [['1:2', '0:1'], ['1:1', '0:2']] });
+    expect(r.text.split('\n')).toEqual([
+      '%', 'O1 (PLATE)', 'G21 G17 G90 G40 G49 G80', 'T1 M6', 'G0 G54 X0 Y0 S900 M3', 'G43 H1 Z50.', 'Z2.', 'G1 Z-2. F300', 'G41 D1 X10.', 'X30.', 'G40 X40.', 'G0 Z50.', 'M5',
+      '(PROGRAM 2 T1)', 'G91 G28 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94 G98', 'G55',
+      '(COVER)', 'G21', 'G0 X0 Y0 S1500 M3', 'G43 H1 Z50.', 'Z2.', 'G1 Z-1. F250', 'G42 D3 X12.', 'X25.', 'G40 X35.', 'G0 Z50.', 'M98 P100',
+      'T2 M6', 'G0 X9. Y9. S700 M3', 'G43 H2 Z50.', 'G81 Z-4. R1. F90', 'G80', 'G0 Z50.',
+      '(PROGRAM 1 T2)', 'G91 G28 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94 G98', 'G54',
+      'G0 G54 X5. Y5. S2000 M3', 'G43 H2 Z50.', 'G99 G81 Z-8. R2. F100', 'X15.', 'G80', 'G0 Z50.', 'G91 G28 Z0.', 'G90',
+      'M30', 'O100', 'G91 X3. Y3.', 'G90', 'M99', '%', '',
+    ]);
+    expect(r.swaps).toEqual([4, 2]);
+    expect(r.notes.map((n) => n.text.slice(0, 32))).toEqual(['같은 공구로 골랐어도 D는 따로 둡니다(T1 D1 D3).']);
+  });
+
+  it('같은 공구라고 고르지 않으면 합치지 않고 빈 번호로 옮긴다. 부프로그램과 되풀이 앞자리, 좌표계, 미리 부르는 T도 따라간다', () => {
+    const a = 'G21 G90\nT1 M6 (T1 D10. A)\nT2\nG0 G54 X0 Y0 S900 M3\nG43 H1 Z50.\nM98 P20100\nG0 Z50.\nM6\nT1\nG0 X5. Y5. S800 M3\nG43 H2 Z50.\nG1 Z-1. F50\nG0 Z50.\nM30\nO100\nG91 G1 Z-1. F80\nX4.\nG90 G0 Z50.\nM99\n';
+    const r = made([a, a.replace('X4.', 'X6.')], { order: 'part' });
+    // 뒤 프로그램의 T1 T2는 T3 T4로, O100은 빈 O1001로
+    expect(r.text.split('\n').slice(13)).toEqual([
+      '(PROGRAM 2 T3)', 'G91 G28 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94', 'G55', 'G21 G90', 'T3 M6 (T3 D10. A)', 'T4', 'G0 G55 X0 Y0 S900 M3', 'G43 H3 Z50.', 'M98 P21001', 'G0 Z50.', 'M6', 'T1', 'G0 X5. Y5. S800 M3', 'G43 H4 Z50.', 'G1 Z-1. F50', 'G0 Z50.', 'M30',
+      'O100', 'G91 G1 Z-1. F80', 'X4.', 'G90 G0 Z50.', 'M99', 'O1001', 'G91 G1 Z-1. F80', 'X6.', 'G90 G0 Z50.', 'M99', '',
+    ]);
+    // LinuxCNC의 H와 D는 공구 표의 공구 번호다: 같은 공구면 D도 함께 쓴다
+    const l = 'G21 G90\nT5 M6\nG0 X0 Y0 S900 M3\nG43 H5 Z50.\nG41 D5 G1 X9. F90\nX20.\nG40 X30.\nG0 Z50.\nM30\n';
+    expect(made([l.replace(/([THD])5/g, '$17'), l], { same: [['1:5', '0:7']], dialect: 'linuxcnc' }).text.split('\n').slice(8)).toEqual(['(PROGRAM 2 T7)', 'G53 G0 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94', 'G55', 'G21 G90', 'G0 X0 Y0 S900 M3', 'G43 H7 Z50.', 'G41 D7 G1 X9. F90', 'X20.', 'G40 X30.', 'G0 Z50.', 'M30', '']);
+  });
+
+  it('앞 프로그램이 켜 둔 것(사이클 · G91 · G99 · G95 · 절삭유 · 주축)이 뒤 프로그램에 남지 않는다', () => {
+    const a = 'G21 G90\nT1 M6\nG0 X0 Y0 S900 M3\nG43 H1 Z50.\nM8\nG95\nG99 G81 Z-5. R2. F0.1\nG91 X5.\nM5 M30\n';
+    const b = 'G21\nT3 M6\nG0 X0 Y0 S500\nM3\nG43 H3 Z50.\nG81 Z-3. R1. F60\nX7.\nG80\nM30\n';
+    const r = made([a, b]);
+    expect(r.text.split('\n').slice(8, 20)).toEqual(['M5', '(PROGRAM 2 T3)', 'G80', 'M9', 'G91 G28 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94 G98', 'G55', 'G21', 'T3 M6', 'G0 X0 Y0 S500', 'M3']);
+  });
+
+  it('공구를 모아도 한 부품 안의 차례는 지키고 교환은 가장 적다. 깎는 자리가 겹치면 적은 차례대로 끝까지 깎는다', () => {
+    const order = (...s: number[][]): string => end(orderOf(s)).list.map(([p, i]) => `${p}${i}`).join(' ');
+    // 손셈: 1·2·3과 2·3·1 → 1 2 3 1(네 번), 1·2와 2·1 → 1 2 1(세 번)
+    expect([order([1, 2, 3], [2, 3, 1]), order([1, 2], [2, 1]), order([1, 1], [2], [1])]).toEqual(['00 01 10 11 02 12', '00 01 10 11', '00 01 20 10']);
+    const cut = (t: number, x: number): string => `T${t} M6\nG0 X${x}. Y0 S900 M3\nG43 H${t} Z50.\nG1 Z-1. F90\nX${x + 9}.\nG0 Z50.\n`;
+    const [rough, fine] = [`G21 G90\n${cut(1, 0)}${cut(2, 0)}M30\n`, `G21 G90\n${cut(1, 2)}${cut(3, 2)}M30\n`];
+    const same: [string, string][] = [['1:1', '0:1']];
+    const says = (at: [number, number][]): string => made([rough, fine], { same, at }).order.map((x) => `${x.part + 1}T${x.tool}`).join(' ');
+    expect([says([[0, 0], [100, 0]]), says([[0, 0], [0, 0]])]).toEqual(['1T1 2T1 1T2 2T3', '1T1 1T2 2T1 2T3']);
+  });
+
+  it('단위 코드가 아무 데도 없으면 끼우지 않고(기계의 설정을 따르는 글), 한쪽에만 있으면 적고 말한다', () => {
+    const p = 'G90\nT1 M6\nG0 X0 Y0 S900 M3\nG43 H1 Z50.\nG1 Z-1. F90\nG0 Z50.\nM30\n';
+    const says = (a: string, b: string): (string | undefined)[] => {
+      const r = made([a, b]);
+      return [r.text.split('\n').find((l) => l.startsWith('G90 G17')), r.notes.find((n) => n.text.startsWith('단위 코드'))?.text.slice(-18)];
+    };
+    expect([says(p, p), says(`G21\n${p}`, p), says(`G20\n${p}`, `G20 ${p}`)]).toEqual([['G90 G17 G40 G49 G80', undefined], ['G90 G17 G21 G40 G49 G80', 'mm로 읽어 G21을 적었습니다.'.slice(-18)], ['G90 G17 G20 G40 G49 G80', undefined]]);
+  });
+
+  it('급속이 다른 부품을 그 윗면보다 낮게 지나는 줄을 찾는다', () => {
+    // 둘째 부품(X 40 ~ 60)의 위를 첫 부품의 급속이 Z-0.5로 지난다. Z50으로 지나는 것은 괜찮다
+    const a = 'G21 G90\nT1 M6\nG0 X0 Y0 S900 M3\nG43 H1 Z50.\nG1 Z-1. F90\nX10.\nG0 Z-0.5\nX90.\nG1 Z-1.\nX99.\nG0 Z50.\nX0\nM30\n';
+    const b = 'G21 G90\nT1 M6\nG0 X0 Y0 S900 M3\nG43 H1 Z50.\nG1 Z0 F90\nX10.\nG0 Z50.\nM30\n';
+    const at: [number, number][] = [[0, 0], [45, 0]];
+    const r = made([a, b], { at, order: 'part' });
+    const boxes = r.docs.map((d, k) => boxOf(d, () => 5, at[k]!));
+    expect(boxes[1]).toEqual({ min: [40, -5], max: [60, 5], top: 0 });
+    expect(end(crossings(r.now, r, boxes, at, () => 5)).map((c) => `${r.now.moves.line[c.move]! + 1} ${c.part + 1}>${c.over + 1}`)).toEqual(['8 1>2']);
+    expect(end(crossings(r.now, r, boxes, [[0, 0], null], () => 5))).toHaveLength(1);
+  });
+
+  it('정할 수 없는 것은 그 줄과 까닭을 말하고 짓지 않는다', () => {
+    const base = 'G21 G90\nT4 M6\nG0 X0 Y0 S900 M3\nG43 H4 Z50.\nG1 Z-1. F90\nG0 Z50.\nM30\n';
+    const list: [string, string, Ask?][] = [
+      [base.replace('G21', 'G20'), '2:0 단위(inch · mm)가'],
+      [base.replace('T4 M6', 'G92 X0 Y0\nT4 M6'), '2:2 G92로 원점을'],
+      [base.replace('M30', 'G10 L2 P1 X0\nM30'), '2:7 G10으로 원점이나'],
+      [base.replace('T4 M6\n', ''), '2:0 공구를 부르는 줄(T와 M6)이 없습니다.'],
+      [base.replace(' M6', ''), '2:2 한쪽은 M6으로'],
+      [base.replace('H4', 'H#1'), '2:4 공구나 보정, 좌표계의 번호를'],
+      [base.replace('G0 Z50.\n', 'M98 P7\n'), '2:6 부프로그램 O7을(를)'],
+      [base.replace('M6', 'M6 (A)').replace('G0 X0', 'G0 G55 X0').replace('G1 Z', 'G56 G1 Z'), '2:0 작업 좌표계를 여럿', { wcs: ['G54', null] }],
+      [base, '2:0 다른 프로그램이 이미 G54을(를)', { wcs: ['G54', 'G54'] }],
+    ];
+    const wrong = list.flatMap(([text, want, ask]) => {
+      const got = join([PLATE, text], ask);
+      return typeof got === 'string' && got.startsWith(want) ? [] : [`${want}: ${typeof got === 'string' ? got : '지음'}`];
+    });
+    expect(wrong).toEqual([]);
+    // 켠 채 끝난 G52와 반경 보정은 뒤에 다른 것이 이어질 때 멈춘다
+    expect(join([base.replace('G0 Z50.', 'G52 X5.'), PLATE], { order: 'part' })).toMatch(/^1:6 G52을\(를\) 켠 채로/);
+    expect(join([base.replace('G1 Z-1.', 'G1 G41 D4 X9. Z-1.'), PLATE], { order: 'part' })).toMatch(/^1:6 반경 보정을 켠 채로/);
+  });
+});
