@@ -14,9 +14,12 @@
  *
  * 일의 양: 줄 수의 합 + 돈 블록의 수 + 프로그램 수 × 이동 수.
  */
-import { EMPTY, LEFT, Leaning, MANY_WCS, NO_TOOL, NUMBER_VAR, N_CHAINED, N_CHARS, N_GREEDY, N_LEFT_ON, N_STAGED, N_STOP, OTHER, ONE, SAME_TWICE, SUB_TOOL, UNITS, WCS_FULL, WCS_TAKEN, COMP, apply, assemble, crosses, free, joinNotice, leanWhy, orderOf, type Fix, type Item, type JoinAsk, type JoinMap, type JoinPart, type JoinResult, type JoinWhy, type Joined } from './join';
+import { EMPTY, LEFT, Leaning, MANY_WCS, NO_TOOL, NUMBER_VAR, N_CHAINED, N_CHARS, N_GREEDY, N_LEFT_ON, N_STAGED, N_STOP, OTHER, ONE, SAME_TWICE, SUB_TOOL, UNITS, WCS_FULL, WCS_TAKEN, COMP, apply, assemble, crosses, free, joinNotice, leanWhy, orderOf, putTop, type Fix, type Item, type JoinAsk, type JoinMap, type JoinPart, type JoinResult, type JoinWhy, type Joined } from './join';
+import { pushAll } from './arrays';
+import { MOVE_RAPID } from './model';
 import { FLOW, NO_END, SAME, SKIP, STEP, Stop, VAR, samePlaced, stop, type Change, type Chunk, type PlaceDoc, type Side } from './place';
-import { liftOf, survey, type Kept, type Plan, type RestartDoc, type Why } from './restart';
+import { NO_OWN_FEED, NO_OWN_PLACE, NO_OWN_SPEED, N_OPENED, N_STAYS, Rely, opened } from './opening';
+import { liftOf, survey, type Kept, type Plan, type RestartDoc } from './restart';
 import { CODE_DWELL, CODE_M, CODE_T, STEP_CALL, STEP_CYCLE, wordCode, type NcSteps } from './steps';
 import { sourceLine } from './text';
 import { SIE_FLOW, heiEnd, heiLine, sieLine, type HeiLine, type SieLine } from './words';
@@ -33,6 +36,8 @@ const DEF_LATE = '변수를 만드는 줄(DEF · EXTERN)은 프로그램의 맨 
 const SYSTEM_SET = '기계의 표(원점 · 공구 자료)에 값을 적습니다. 다른 프로그램의 값을 덮을 수 있습니다.';
 const STALE_VAR = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 앞 프로그램이 그 변수에 값을 넣습니다. 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
 export const PART_ONLY = '이 프로그램의 가운데 상태를 되살릴 수 없어 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
+const STALE_AGAIN = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 뒤 프로그램이 그 변수에 값을 넣습니다. 파일을 다시 돌리면 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
+const PRESET_AGAIN = '프리셋을 부르는 줄(CYCL DEF 247) 앞에서 움직입니다. 뒤 프로그램이 프리셋을 부르므로, 파일을 다시 돌리면 이 줄이 그 프리셋의 자리에서 움직입니다. 이 줄 앞에 CYCL DEF 247을 넣은 뒤에 합치십시오.';
 const SAME_NAME = (n: string): string => `이름이 다른 공구를 같은 공구로 골랐습니다. 새 파일은 「${n}」으로 부릅니다.`;
 const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 움직임이 처음 파일과 다릅니다.';
 
@@ -88,6 +93,8 @@ interface Read {
   /** 켠 정밀 제어의 갈래 → 줄 */
   modes: Map<string, number>;
   foreign: string[];
+  /** 630차: 적기 앞에 쓰는 갈래와 적은 코드들(opening.ts) */
+  rely: Rely;
 }
 interface Names {
   labels: Map<string, string>;
@@ -105,6 +112,62 @@ const run2 = <T>(m: Map<string, T>, key: string, make: () => T): T => {
 const hollow = (t: string): boolean => /^\s*(?:N?\d+\s*)?$/i.test(t);
 const SIE_MODES: readonly [RegExp, string][] = [[/^G(?:64\d?|60)$/, 'G64'], [/^(?:SOFT|BRISK|DRIVE)/, 'SOFT'], [/^FFW/, 'FFWON'], [/^COMP(?:ON|CURV|CAD|SURF)$/, 'COMPCAD'], [/^CYCLE832$/, 'CYCLE832'], [/^DYN/, 'DYNFINISH'], [/^CF(?:C|TCP|IN)$/, 'CFTCP'], [/^G45[01]$/, 'G451']];
 const HEI_ENDS = /^M(?:2|02|30)$/;
+
+// ── 630차: 첫 프로그램이 적지 않고 기대는 것 ──
+/** 켜져 있던 틀을 끄는 줄(Heidenhain) */
+const HEI_OFF: Record<number, string[]> = { 7: ['CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 X+0', 'CYCL DEF 7.2 Y+0', 'CYCL DEF 7.3 Z+0'], 8: ['CYCL DEF 8.0 MIRROR IMAGE', 'CYCL DEF 8.1'], 10: ['CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+0'], 11: ['CYCL DEF 11.0 SCALING FACTOR', 'CYCL DEF 11.1 SCL 1'] };
+/** 한 블록이 적은 모달 */
+function heiSaid(rely: Rely, x: HeiLine): void {
+  const code = x.words.map((w) => w.t).join(' ');
+  const def = /^CYCL DEF (7|8|10|11)\.([1-9])(.*)$/.exec(code);
+  if (def) {
+    // 원점은 적은 축만 옮긴다
+    if (def[1] === '7') for (const [, a, v] of def[3]!.matchAll(/ I?([XYZ])([-+\dQ.]+)/g)) rely.say(`7${a}`, Number(v) === 0 ? 'off' : 'on', x.skip);
+    else rely.say(def[1]!, (def[1] === '8' ? !def[3]!.trim() : Number(/[-+]?[\d.]+/.exec(def[3]!)?.[0]) === (def[1] === '11' ? 1 : 0)) ? 'off' : 'on', x.skip);
+  } else if (/^TRANS DATUM/.test(code)) for (const a of 'XYZ') if (/ RESET\b/.test(code) || code.includes(` ${a}`)) rely.say(`7${a}`, / RESET\b/.test(code) ? 'off' : 'on', x.skip);
+  if (/^CYCL DEF 247\b/.test(code)) rely.say('wcs', 'on', x.skip);
+  for (const w of x.words) if (/^F(?:[-+.\dQ]|AUTO|U|Z)/.test(w.t)) rely.say('feed', 'F', x.skip);
+}
+function heiUses(rely: Rely, x: HeiLine, line: number, cuts: boolean): void {
+  const [w] = x.words;
+  // 사이클은 정의에 적은 이송으로 간다. FMAX로 가서 사이클을 부르는 줄도 그렇다
+  if (cuts && /^(?:L|C|CR|CT|LP|CP|CTP|APPR|DEP)$/.test(w?.t ?? '') && !x.words.some((q) => q.t === 'FMAX')) rely.use(line, 'feed');
+  if (!/^(?:L|C|CR|CT|LP|CP|CTP|APPR|DEP|CYCL|CALL)$/.test(w?.t ?? '') || (w!.t === 'CYCL' && x.words[1]?.t === 'DEF') || x.words.some((q) => /^M9[12]$/.test(q.t))) return;
+  if (cuts || x.words.some((q) => /^I?[XYZ][-+Q\d.]/.test(q.t))) rely.use(line, 'wcs', '7X', '7Y', '7Z', '8', '10', '11');
+}
+const SIE_FRAMES = /^A?(?:TRANS|ROT|ROTS|SCALE|MIRROR)$/;
+function sieSaid(rely: Rely, { tokens, skip }: SieLine, line = -1): void {
+  const say = (group: string, code: string): void => rely.say(group, code, skip);
+  for (const x of tokens) {
+    const code = x.c === 'G' ? `G${x.v}` : x.c;
+    if (/^(?:G[0123]|G33|CIP|CT)$/.test(code)) say('motion', code);
+    else if (/^G1[789]$/.test(code)) say('plane', code);
+    else if (/^G7(?:00|10|0|1)$/.test(code)) say('unit', code);
+    else if (/^G4[012]$/.test(code)) say('comp', code);
+    else if (/^G9[01]$/.test(code)) say('abs', code);
+    else if (/^G(?:9[345]|96\d?|97\d?)$/.test(code)) say('per', code);
+    else if (/^G(?:5[4-7]|5\d\d)$/.test(code)) say('wcs', code);
+    else if (code === 'MCALL') say('cycle', tokens.length > 1 ? 'on' : 'MCALL');
+    else if (code === 'F') say('feed', 'F');
+    else if (/^S\d?$/.test(code)) say('speed', 'S');
+    else if (SIE_FRAMES.test(code)) {
+      // 앞의 틀에 더하는 것(ATRANS)은 앞의 것에 기댄다
+      if (code[0] === 'A') rely.use(line, 'frame');
+      say('frame', tokens.length > 1 ? 'on' : 'TRANS');
+    }
+  }
+}
+function sieUses(rely: Rely, { tokens }: SieLine, line: number, moved: boolean, cuts: boolean, motion: string): void {
+  const on = (re: RegExp): boolean => tokens.some((x) => re.test(x.c === 'G' || x.c === 'M' ? `${x.c}${x.v}` : x.c));
+  if (on(/^M[34]$/)) rely.use(line, 'speed');
+  const axis = on(/^(?:[XYZ]|AP|RP)$/) && !on(/^(?:G4|G11[012]|A?(?:TRANS|ROT|ROTS|SCALE|MIRROR)|WORKPIECE|DEF)$/);
+  if (!axis && !moved) return;
+  rely.use(line, 'unit', 'abs', 'cycle');
+  if (axis && !on(/^(?:G[0123]|G33|CIP|CT)$/)) rely.use(line, 'motion');
+  if (on(/^(?:SUPA|G153|G53|G74|G75)$/)) return;
+  rely.use(line, 'wcs', 'frame', 'comp');
+  if (cuts || (axis && motion !== 'G0')) rely.use(line, 'plane', 'per', 'feed');
+}
 
 /** 가운데의 상태를 되살리지 못한 까닭. 다른 차례로는 합칠 수 있다고 함께 말한다 */
 class Middle extends Stop {}
@@ -130,7 +193,7 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
   const count = doc.source.lineCount;
   if (doc.lathe) stop(LATHE, -1);
   if (s.fault) throw new Stop(s.fault);
-  const out: Read = { k, doc, hei, count, end: -1, segs: [], lift: null, wcs: [], early: -1, changes: [], tools: [], off: [], labels: new Set(), subs: new Set(), targets: new Set(), numbers: new Set(), modes: new Map(), foreign: [] };
+  const out: Read = { k, doc, hei, count, end: -1, segs: [], lift: null, wcs: [], early: -1, changes: [], tools: [], off: [], labels: new Set(), subs: new Set(), targets: new Set(), numbers: new Set(), modes: new Map(), foreign: [], rely: new Rely() };
 
   // ── 끝나는 줄 ──
   const last = s.count - 1;
@@ -165,10 +228,24 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
   const number = (t: string): number => (/^\d+$/.test(t) ? Number(t) : (doc.tools.find((x) => x.number >= 100000 && x.name === t.replace(/^"|"$/g, ''))?.number ?? -1));
   const framed = new Set<number>();
   let comp = false;
+  let motion = 'G0';
   for (let q = 0; q < s.count; q++) {
     if (q % STEP === STEP - 1) yield;
     const i = s.line[q]!;
     if (!s.depth[q]) main = i;
+    // 630차: 무엇을 적기 앞에 쓰는가
+    const [from, to] = [s.move[q]!, s.move[q + 1] ?? doc.moves.count];
+    let cuts = false;
+    for (let j = from; j < to && !cuts; j++) cuts = doc.moves.kind[j] !== MOVE_RAPID;
+    if (hei) {
+      heiSaid(out.rely, L.h(i));
+      heiUses(out.rely, L.h(i), i, cuts);
+    } else {
+      const x = L.s(i);
+      sieSaid(out.rely, x, i);
+      for (const t of x.tokens) if (t.c === 'CIP' || t.c === 'CT' || (t.c === 'G' && t.v !== null && t.v <= 3)) motion = t.c === 'G' ? `G${t.v}` : t.c;
+      sieUses(out.rely, x, i, to > from, cuts, motion);
+    }
     if (hei) {
       const w = L.h(i).words;
       const code = w.map((x) => x.t).join(' ');
@@ -222,9 +299,8 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
   const f = s.frames[s.frames.length - 1];
   if (hei) {
     if (f && (f.xf || f.off.some((v) => v))) {
-      const all: Record<number, string[]> = { 7: ['CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 X+0', 'CYCL DEF 7.2 Y+0', 'CYCL DEF 7.3 Z+0'], 8: ['CYCL DEF 8.0 MIRROR IMAGE', 'CYCL DEF 8.1'], 10: ['CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+0'], 11: ['CYCL DEF 11.0 SCALING FACTOR', 'CYCL DEF 11.1 SCL 1'] };
       if (framed.has(26)) stop(LEFT('CYCL DEF 26'), out.end);
-      for (const n of [7, 8, 10, 11]) if (framed.has(n)) for (const t of all[n]!) out.off.push(t);
+      for (const n of [7, 8, 10, 11]) if (framed.has(n)) pushAll(out.off, HEI_OFF[n]!);
     }
   } else {
     if (s.flags[last]! & STEP_CYCLE) out.off.push('MCALL');
@@ -275,12 +351,12 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
   }
 }
 
-/** 프로그램이 처음 공구를 부른 뒤 첫 절삭까지 X · Y를 적지 않았으면 그 까닭. 돈 차례대로 본다 */
-function leanOf(doc: WordsDoc): Why | null {
+/** 프로그램이 처음 공구를 부른 뒤 첫 절삭까지 X · Y를 적지 않았으면 그 축과 줄. 돈 차례대로 본다 */
+function leanOf(doc: WordsDoc): Leaning['lean'] {
   const s = doc.steps!;
   const lean = new Leaning(doc, { abs: true });
   for (let q = 0; q < s.count && !lean.done; q++) lean.line(s.line[q]!, sourceLine(doc.source, s.line[q]!), s.move[q]!, s.move[q + 1] ?? doc.moves.count);
-  return lean.lean && leanWhy(lean.lean);
+  return lean.lean;
 }
 
 /** 새 파일에서 공구를 부르는 글: 번호 또는 "이름" */
@@ -421,6 +497,12 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
         const stale = [...now].filter(([n, x]) => !x.first && had.get(n)?.sets);
         if (stale.length) no(STALE_VAR(stale.map(([n]) => n).slice(0, 6).join(' · ')), stale[0]![1].line, b);
       }
+      // 630차: 다시 돌리면 뒤의 것이 넣은 값이 남아 있다
+      for (const a of seq.slice(i + 1)) {
+        const [had, now] = [docs[a]!.steps!.uses, docs[b]!.steps!.uses];
+        const stale = [...now].filter(([n, x]) => !x.first && had.get(n)?.sets);
+        if (stale.length) no(STALE_AGAIN(stale.map(([n]) => n).slice(0, 6).join(' · ')), stale[0]![1].line, b);
+      }
     });
     if (hei && starts0.includes(null)) {
       // 지금 켜진 프리셋으로 도는 프로그램은 맨 앞에서만 그대로다
@@ -429,6 +511,9 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
         if (set && starts0[k] === null) no(NO_PRESET, -1, k);
         set ||= starts0[k] !== null;
       }
+      // 630차: 다시 돌리면 뒤에서 켠 프리셋이 남아 있다(어느 것이었는지는 글에 없다)
+      const { rely } = reads[list[0]!.k]!;
+      if (set && rely.used.has('wcs')) no(PRESET_AGAIN, rely.used.get('wcs')!, list[0]!.k);
     }
     if (!hei) {
       const d = docs[0]!.steps!;
@@ -481,8 +566,14 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
       return { doc: r.doc, base: starts[k]!, tool: (n) => n, h: (n) => n, d: (n) => n, wcs: (n) => wcs.get(n) ?? n };
     });
     for (const [k, x] of zeros) for (let i = x.from; i < x.to; i++) gone0.push(starts[k]! + i);
+    /** 630차: 끼운 줄이 적은 모달 */
+    const added = new Rely();
     const say = (k: number, ...l: string[]): void => {
-      for (const text of l) out.push({ k, from: -1, text });
+      for (const text of l) {
+        out.push({ k, from: -1, text });
+        if (hei) heiSaid(added, heiLine(text));
+        else sieSaid(added, sieLine(text));
+      }
     };
     let staged = false;
     let blank = false;
@@ -510,7 +601,7 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
       if (before ? !natural : k > 0 || s !== r.segs[0]) {
         // 630차: 머리가 자리를 되살리지 않는 토막(프로그램의 처음)이 앞의 자리에 기대면, 우연히 같은 자리에서 끝났어도 말한다
         const lean = before && !s.plan ? leanOf(r.doc) : null;
-        if (lean) throw new Stop({ ...lean, part: k } as JoinWhy);
+        if (lean) throw new Stop({ ...leanWhy(lean), part: k } as JoinWhy);
         const note = hei ? `; PROGRAM ${k + 1} T${tool.replace(/"/g, '')}` : `; PROGRAM ${k + 1} T${tool.replace(/"/g, '')}`;
         const word = (t: string): string => (hei ? `L ${t}` : t);
         const left = before && before.s === reads[before.k]!.segs.at(-1) ? reads[before.k]!.off : [];
@@ -592,6 +683,37 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
       if (i < r0.count) out.push({ k: 0, from: i, text: null });
     }
 
+    // ── 끝 → 처음(630차) ──
+    const relies = [...reads.map((r) => r.rely), added];
+    const { rely } = r0;
+    /** 첫 프로그램의 머리로 시작하는가. 아니면 이음이 틀 말고는 모두 적었다 */
+    const own = list[0]!.k === 0 && list[0]!.s === r0.segs[0];
+    const codes = (g: string): string[] => relies.flatMap((r) => [...(r.said.get(g) ?? [])]);
+    if (own) for (const [g, text] of [['feed', NO_OWN_FEED], ['speed', NO_OWN_SPEED]] as const) if (rely.used.has(g) && codes(g).length) no(text, rely.used.get(g)!, 0);
+    const lean = own ? leanOf(r0.doc) : null;
+    if (lean) no(NO_OWN_PLACE(lean.axes.map((a) => 'XY'[a]).join(' · ')), lean.line, 0);
+    const top: string[] = [];
+    if (hei) {
+      const lost = (g: string): boolean => (!own || rely.used.has(g)) && codes(g).includes('on');
+      if (['7X', '7Y', '7Z'].some(lost)) pushAll(top, HEI_OFF[7]!);
+      for (const n of [8, 10, 11]) if (lost(String(n))) pushAll(top, HEI_OFF[n]!);
+    } else {
+      const [unit] = codes('unit');
+      if (own && unit && rely.used.has('unit')) top.push(unit);
+      const modal = own ? opened(rely, relies, [['cycle', 'MCALL'], ['abs', 'G90'], ['plane', 'G17'], ['comp', 'G40'], ['per', 'G94'], ['motion', 'G0']]) : codes('cycle').includes('on') ? ['MCALL'] : [];
+      if (modal[0] === 'MCALL') top.push(modal.shift()!);
+      if (modal.length) top.push(modal.join(' '));
+      if (own && rely.used.has('wcs') && maps.some((m) => [...m.wcs.values()].some((v) => v !== 'G54'))) top.push('G54');
+      if ((!own || rely.used.has('frame')) && codes('frame').includes('on')) top.push('TRANS');
+    }
+    if (top.length) {
+      // 변수를 만드는 줄(DEF)은 프로그램의 맨 앞에 있어야 한다
+      let to = head;
+      if (!hei) for (let i = head; i < out.length && out[i]!.k === 0 && out[i]!.from >= 0 && out[i]!.from < (r0.changes[0]?.[0] ?? 0); i++) if (/^\s*(?:N\d+\s*)?(?:DEF|EXTERN|PROC|WORKPIECE)\b/i.test(lines[0]!.text(out[i]!.from))) to = i + 1;
+      putTop(out, to, top);
+      notes.push({ text: N_OPENED(top.join(hei ? ' / ' : ' ')), line: -1, part: 0 });
+    }
+
     // ── 조심할 것 ──
     if (staged) notes.push({ text: N_STAGED, line: -1 });
     if (blank) notes.push({ text: N_BLANK, line: -1 });
@@ -606,8 +728,8 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
           break;
         }
       }
-      if (k === reads.length - 1 && ask.order === 'part') continue;
-      for (const [mode, line] of r.modes) if (reads.some((q) => !q.modes.has(mode))) notes.push({ text: N_LEFT_ON(mode), line, part: k });
+      const last = k === reads.length - 1 && ask.order === 'part';
+      for (const [mode, line] of r.modes) if ((last ? reads.slice(0, 1) : reads).some((q) => !q.modes.has(mode))) notes.push({ text: (last ? N_STAYS : N_LEFT_ON)(mode), line, part: k });
     }
 
     // ── 블록 번호(Heidenhain) ──
@@ -842,6 +964,14 @@ export function* checkWords(now: PlaceDoc, made: Joined): Generator<void, Compar
   }
   // ── 프리셋 ──
   if (d.kind === 'heidenhain') {
+    // 630차: 다시 돌린 첫 이동이 앞 번에 켠 프리셋에서 돌지 않는가(프리셋은 이동에 나타나지 않아 again으로는 모른다)
+    const rely = new Rely();
+    for (let q = 0; q < s.count; q++) {
+      const x = L.h(s.line[q]!);
+      heiSaid(rely, x);
+      heiUses(rely, x, s.line[q]!, false);
+    }
+    if (rely.used.has('wcs') && rely.said.has('wcs')) return other('프리셋', made.source[rely.used.get('wcs')!] ?? -1);
     const before = new Map<number, string>();
     const seen = new Set<PlaceDoc>();
     for (const c of made.chunks) {
@@ -865,7 +995,7 @@ const kept = (c: number): boolean => !(c >= CODE_T && c < CODE_DWELL) && c !== C
 const chunksDocs = (made: Joined): WordsDoc[] => made.starts.map((base) => made.chunks.find((c) => c.side!.base === base)!.side!.doc as WordsDoc);
 /** 프로그램을 끝내는 줄인가 */
 const endsAt = (doc: WordsDoc, L: Lines, i: number): boolean => (doc.kind === 'heidenhain' ? L.h(i).words.some((w) => HEI_ENDS.test(w.t)) || /^END PGM/.test(L.h(i).words.map((w) => w.t).join(' ')) : L.s(i).tokens.some((x) => x.c === 'M' && (x.v === 30 || x.v === 2 || x.v === 17)) || /^\s*(?:N\d+\s*)?RET\b/i.test(L.text(i)));
-const moves = (x: HeiLine): boolean => /^(?:L|C|CR|CT|LP|CP|CYCL CALL|CALL LBL)\b/.test(x.words.map((w) => w.t).join(' '));
+const moves = (x: HeiLine): boolean => /^(?:L|C|CR|CT|LP|CP|CYCL CALL|CALL LBL)\b/.test(x.words.map((w) => w.t).join(' ')) && !x.words.some((w) => /^M9[12]$/.test(w.t));
 /** 돈 차례대로 공구를 부르는 줄과 그 공구 */
 function* callsOf(d: WordsDoc, L: Lines): Generator<void, [number, number][]> {
   const s = d.steps!;

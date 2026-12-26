@@ -220,3 +220,26 @@ it('630차: 변수 때문에 공구마다 모으지 못하면 까닭과 함께 �
   const text = new TextDecoder().decode(kept.mock.calls[0]![2]);
   expect([/R1|GOTOB/.test(text.replace(/;.*/g, '')), text.match(/X=?12\d/g)]).toEqual([false, ['X120', 'X=120']]);
 });
+
+it('630차: 첫 프로그램이 좌표계를 적지 않았으면 G54를 적었다고 말하고, 다시 돌리면 달라지는 줄은 까닭을 말하고 저장하지 않는다', async () => {
+  const { startJoin } = await import('../../src/app/join-ui');
+  const part = (x: string, head = ''): string => `${head}G21 G90\nT1 M6\nG0 X0. Y0. S900 M3\nG43 H1 Z50.\nG1 Z-1. F90\nX${x}\nG0 Z50.\nM30\n`;
+  const nc = { dialect: 'fanuc' };
+  const start = (t: string): void => {
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.replaceChildren(app);
+    const d = createDoc('a.nc', 1, parseForView('a.nc', enc.encode(t), nc as never), nc as never);
+    startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  };
+  start(part('9.'));
+  await give('b.nc', part('8.'));
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  expect([/앱이 읽은 대로 파일의 맨 앞에 적었습니다: G54\./.test(box().querySelector('.rs-body')!.textContent!), left(box())]).toEqual([true, []]);
+  start(part('#500'));
+  await give('b.nc', part('8.', '#500=20.\n'));
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(box().querySelector('.rs-why')?.textContent).toMatch(/^1 a\.nc 6번 줄 X#500 지은 파일을 이어서 다시 돌리면 이 줄이 처음과 다르게 움직입니다/));
+  expect([button('새 파일로 저장').disabled, left(box())]).toEqual([true, []]);
+});

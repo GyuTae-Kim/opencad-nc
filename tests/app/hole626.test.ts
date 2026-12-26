@@ -185,7 +185,7 @@ it('합치며 줄 번호를 다시 매기고, 프로그램마다 놓은 클램�
   await vi.waitFor(() => expect(button(box(), '새 파일로 저장').disabled).toBe(false));
   const text = box().querySelector('.rs-body')!.textContent!;
   expect(text).toMatch(/줄 번호 \d개를 N\d+부터 N\d+까지 다시 매겼습니다\./);
-  expect(text).toMatch(/공구가 고정구에 닿음 1곳새 파일 9번 줄 X90\. T1 날 → 2 클램프 1 · 깊이 3 mm/);
+  expect(text).toMatch(/공구가 고정구에 닿음 1곳새 파일 10번 줄 X90\. T1 날 → 2 클램프 1 · 깊이 3 mm/);
   expect([/줄 번호\(N\)가 다른 프로그램과 겹칩니다/.test(text), left(box())]).toEqual([false, []]);
   // 볼 수 없는 고정구만 있으면 그 수만 말한다(놓는 자리 탓이 아니다)
   localStorage.setItem('opencad-nc.sim.fixtures', JSON.stringify({ 'b.nc': { units: 'mm', clear: 1, faces: { up: { vise: null, clamps: [], files: [{ name: 'jaw.stl', unit: 'mm', shift: [0, 0, 0] }], stays: true } } } }));

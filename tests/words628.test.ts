@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
-import { joinNotice, makeJoined, tookOver, type JoinAsk } from '../src/join';
+import { joinNotice, makeJoined, rerunWhy, tookOver, type JoinAsk } from '../src/join';
 import { checkWords, makeJoinedWords } from '../src/join-words';
 import { checkPlaced } from '../src/place';
 import { chained, hasOf, makeFlat, makeFrames, sameUnfolded, type UnfoldAsk } from '../src/unfold';
@@ -20,7 +20,7 @@ const run = <T>(g: Generator<void, T>): T => {
 const enc = (t: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(t);
 const dec = new TextDecoder();
 type Kind = 'h' | 'mpf' | 'nc';
-const read = (t: string | Uint8Array, kind: Kind): NcPayload => parseForView(`a.${kind}`, typeof t === 'string' ? enc(t) : t.slice(), { ...(kind === 'h' ? {} : { dialect: kind === 'nc' ? 'fanuc' : 'siemens' }), lathe: false, steps: true }).nc!;
+const read = (t: string | Uint8Array, kind: Kind, again = false): NcPayload => parseForView(`a.${kind}`, typeof t === 'string' ? enc(t) : t.slice(), { ...(kind === 'h' ? {} : { dialect: kind === 'nc' ? 'fanuc' : 'siemens' }), lathe: false, steps: true, again }).nc!;
 const ALL: UnfoldAsk = { subs: true, macros: true, cycles: true, arcs: 0, frames: true };
 
 /** 펼친 글, 짓지 않으면 까닭. 다시 읽어 견준 것이 다르면 던진다 */
@@ -116,7 +116,10 @@ function join(kind: Kind, texts: string[], ask: Partial<JoinAsk> = {}): { text: 
   const docs = texts.map((t) => read(t, kind));
   const r = run(makeJoinedWords(docs.map((doc, k) => ({ doc: doc as never, bytes: enc(texts[k]!), box: null })), { order: 'tool', wcs: texts.map((_, k) => (k ? (kind === 'h' ? `PRESET ${k + 1}` : `G${54 + k}`) : null)), same: new Map(), ...ask }));
   if (!r.ok) return { text: '', said: r.whys.map((w) => w.text).join(' | '), notes: [], swaps: [0, 0] };
-  const said = run(checkWords(read(r.made.bytes, kind) as never, r.made));
+  const now = read(r.made.bytes, kind, true);
+  // 630차: 되풀이해 돌려도 첫 부품이 처음과 같다
+  expect(rerunWhy(now, r.made)).toBeNull();
+  const said = run(checkWords(now as never, r.made));
   if ('text' in said) throw new Error(`${said.what} ${said.line + 1} ${said.more ?? ''}`);
   return { text: dec.decode(r.made.bytes), said: '', notes: r.made.notes.map((n) => n.text), swaps: r.made.swaps };
 }
@@ -145,6 +148,7 @@ describe('Sinumerik 합치기', () => {
     expect(join('mpf', [v('R1=5'), v('R1=6')]).said).toMatch(/변수나 식.*「부품마다 끝까지」/);
     expect(join('mpf', [v('R1=5'), v('R1=6')], { order: 'part' }).said).toBe('');
     expect(join('mpf', [v('R1=5'), v('G0 X=R1')], { order: 'part' }).said).toMatch(/변수 R1에 값을 넣기 앞에 읽는데/);
+    expect(join('mpf', [v('G0 X=R1'), v('R1=5')], { order: 'part' }).said).toMatch(/변수 R1에 값을 넣기 앞에 읽는데, 뒤 프로그램이/);
     expect(join('mpf', [a, part('DEF REAL W', ...tool(1, 10, 0), 'M30')]).said).toMatch(/DEF/);
     expect(join('mpf', [a.replace(/SUPA G0 Z500 D0\n/g, ''), a.replace(/SUPA G0 Z500 D0\n/g, '')]).said).toMatch(/올리는 줄/);
     expect(join('mpf', [a, a.replace('G54', '')]).said).toMatch(/작업 좌표계를 부르는 줄/);
@@ -161,7 +165,7 @@ describe('Heidenhain 합치기', () => {
     // 회전수만 바꾸려고 같은 공구를 다시 부르는 것은 교환이 아니다
     expect(join('h', [part('A', '', 'TOOL CALL 5 Z S500'), part('B', '')], { order: 'part' }).swaps).toEqual([2, 2]);
     expect(r.text).toBe(
-      `BEGIN PGM A MM\nBLK FORM 0.1 Z X+0 Y+0 Z-9\nBLK FORM 0.2 X+9 Y+9 Z+0\nCYCL DEF 247 DATUM SETTING ~\nQ339=+1 ;DATUM\nTOOL CALL 5 Z S900 DR+0.1\nL X+1 Y+1 R0 FMAX M3\nL Z+2 R0 FMAX\nCALL LBL 1\nCYCL DEF 7.0 DATUM SHIFT\nCYCL DEF 7.1 X+5\nL Z-1 R0 FMAX M91\nL Z-1 R0 FMAX M91\n; PROGRAM 2 T5\nL M9\nL M5\nCYCL DEF 7.0 DATUM SHIFT\nCYCL DEF 7.1 X+0\nCYCL DEF 7.2 Y+0\nCYCL DEF 7.3 Z+0\nCYCL DEF 247 DATUM SETTING ~\nQ339=+2 ;DATUM NUMBER\nCYCL DEF 247 DATUM SETTING ~\nQ339=+2 ;DATUM\nTOOL CALL 5 Z S900 DR-0.2\nL X+1 Y+1 R0 FMAX M3\nL Z+2 R0 FMAX\nCALL LBL 1001\nL Z-1 R0 FMAX M91\nL Z-1 R0 FMAX M91\nM30\nLBL 1\nL Z-1 F100\nL Z+2 FMAX\nLBL 0\nLBL 1001\nL Z-1 F100\nL Z+2 FMAX\nLBL 0\nEND PGM A MM\n`,
+      `BEGIN PGM A MM\nBLK FORM 0.1 Z X+0 Y+0 Z-9\nBLK FORM 0.2 X+9 Y+9 Z+0\nCYCL DEF 7.0 DATUM SHIFT\nCYCL DEF 7.1 X+0\nCYCL DEF 7.2 Y+0\nCYCL DEF 7.3 Z+0\nCYCL DEF 247 DATUM SETTING ~\nQ339=+1 ;DATUM\nTOOL CALL 5 Z S900 DR+0.1\nL X+1 Y+1 R0 FMAX M3\nL Z+2 R0 FMAX\nCALL LBL 1\nCYCL DEF 7.0 DATUM SHIFT\nCYCL DEF 7.1 X+5\nL Z-1 R0 FMAX M91\nL Z-1 R0 FMAX M91\n; PROGRAM 2 T5\nL M9\nL M5\nCYCL DEF 7.0 DATUM SHIFT\nCYCL DEF 7.1 X+0\nCYCL DEF 7.2 Y+0\nCYCL DEF 7.3 Z+0\nCYCL DEF 247 DATUM SETTING ~\nQ339=+2 ;DATUM NUMBER\nCYCL DEF 247 DATUM SETTING ~\nQ339=+2 ;DATUM\nTOOL CALL 5 Z S900 DR-0.2\nL X+1 Y+1 R0 FMAX M3\nL Z+2 R0 FMAX\nCALL LBL 1001\nL Z-1 R0 FMAX M91\nL Z-1 R0 FMAX M91\nM30\nLBL 1\nL Z-1 F100\nL Z+2 FMAX\nLBL 0\nLBL 1001\nL Z-1 F100\nL Z+2 FMAX\nLBL 0\nEND PGM A MM\n`,
     );
   });
   it('지은 글에서 줄이 하나 빠지면, 해석기가 정한 값이 같아 이동이 그대로여도 스스로 견주기가 잡는다', () => {
@@ -175,9 +179,10 @@ describe('Heidenhain 합치기', () => {
     const at = lines.lastIndexOf('Q200=+2 ~');
     expect(check(lines.filter((_, i) => i !== at), r.made.source.filter((_, i) => i !== at))).toMatchObject({ what: '줄' });
   });
-  it('프리셋을 부르지 않는 프로그램은 맨 앞에서만 그대로 둔다', () => {
+  it('프리셋을 부르지 않는 프로그램은 부르는 프로그램과 합치지 않는다. 맨 앞이어도(630차): 다시 돌리면 뒤에서 켠 프리셋이 남아 있다', () => {
     const none = part('A', '').replace(/CYCL DEF 247.*\n.*\n/, '');
-    expect(join('h', [none, part('B', '')], { order: 'part' }).said).toBe('');
+    expect(join('h', [none, part('B', '')], { order: 'part' }).said).toMatch(/^프리셋을 부르는 줄\(CYCL DEF 247\) 앞에서 움직입니다/);
+    expect(join('h', [none, none], { order: 'part', wcs: [null, null] }).said).toBe('');
     expect(join('h', [part('A', ''), none], { order: 'part', wcs: [null, null] }).said).toMatch(/프리셋을 부르는 줄/);
   });
 });
@@ -234,4 +239,18 @@ it('629차: 건너뛰는 줄(/)이 여러 줄로 풀리면 짓지 않는다. 한
   expect(unfold(hei('CYCL DEF 200 X Q200=+2 Q201=-5 Q206=+80 Q202=+5 Q210=+0 Q203=+0 Q204=+10 Q211=+0', '/L X+10 R0 FMAX M99').replace('5 /L', '/5 L'), 'h')).toMatch(/^건너뛰기 표시/);
   // 사이클 줄에 함께 적은 M9는 그 구멍을 뚫고 난 뒤에 온다(전에는 다르다며 짓지 않았다)
   expect(unfold(`${H}G98 G81 X10. Y0. Z-5. R2. F100.\nX20. M9\nG80\nM30\n`, 'nc')).toContain('G0 X20. Y0.\nZ2.\nG1 Z-5.\nG0 Z5.\nM9\nG80');
+});
+
+it('630차: 첫 프로그램이 적지 않고 기대는 것을 파일의 처음에 적는다(DEF 줄 뒤, BLK FORM 뒤)', () => {
+  const sie = (head: string, body = ''): string => `${head}\nT1\nM6\nS900 M3\nG0 X0 Y0\nZ20\n${body}G1 Z-1 F90\nX9\nSUPA G0 Z500 D0\nM30\n`;
+  const top = (kind: Kind, a: string, b: string): string => {
+    const r = join(kind, [a, b], { order: 'part' });
+    return r.said || r.text.slice(0, r.text.indexOf('\nT1')).replace(/\n/g, ' | ').slice(0, 90);
+  };
+  const full = sie('G17 G90 G54 G71 G94');
+  expect([
+    top('mpf', full, full), top('mpf', sie('G17'), full).slice(0, 13), top('mpf', sie('DEF REAL A1\nG17\nG54'), full), top('mpf', full, sie('G17 G90 G54 G71', 'TRANS X5\nX3\nTRANS\n')),
+    top('mpf', full, sie('G17 G90 G54 G71', 'G91 G1 X1 F50\nG90\n')), top('mpf', sie('G17 G54 G71'), sie('G17 G90 G54 G71', 'G91 G1 X1 F50\nG90\n')),
+    top('mpf', full, sie('G17 G90 G54 G71', 'F60\nMCALL CYCLE81(10,0,2,-5)\nX5 Y5\nMCALL\n')), top('mpf', sie('G17 G90 G71', 'G54\nX1\n'), full),
+  ]).toEqual(['G17 G90 G54 G71 G94', '작업 좌표계를 부르는 줄', 'DEF REAL A1 | G71 | G17 | G54', 'TRANS | G17 G90 G54 G71 G94', 'G17 G90 G54 G71 G94', 'G90 | G17 G54 G71', 'MCALL | G17 G90 G54 G71 G94', 'G54 | G17 G90 G71']);
 });

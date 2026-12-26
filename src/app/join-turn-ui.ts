@@ -6,7 +6,7 @@
  * - 지은 파일을 다시 읽어 부품마다의 이동과 깎은 모양이 같을 때만 저장할 수 있다. 값을 고치면 지은 것을 버린다.
  */
 import './edit.css';
-import { wcsNames } from '../join';
+import { rerunWhy, wcsNames } from '../join';
 import { byFlat } from '../join-words';
 import { aloneOf, checkTurned, makeTurnJoined, settle, type Alone, type TurnJoined, type TurnPart, type TurnWay } from '../join-lathe';
 import type { Why } from '../restart';
@@ -245,10 +245,10 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
 
   // ── 읽기 ──
   /** 연 파일을 읽은 대로 읽는다(같은 기계에서 돌릴 것이다). auto = 방언과 선반인지, 체계를 새로 가린다 */
-  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto2 = false): Promise<NcPayload | null> => {
+  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto2 = false, twice = false): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal?.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, steps: true, ...(auto2 ? { dialect: undefined, lathe: undefined, latheSystem: undefined } : { dialect: nc.dialect, lathe: true, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) }) };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, steps: true, ...(twice ? { again: true } : {}), ...(auto2 ? { dialect: undefined, lathe: undefined, latheSystem: undefined } : { dialect: nc.dialect, lathe: true, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) }) };
     return (await client.open(name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   const rowsOf = (name: string, doc: NcPayload, sizes: ReadonlyMap<number, number>): TurnToolRow[] => {
@@ -407,12 +407,14 @@ export function startTurnJoin(p: InfoPanel, d: NcDoc): void {
     const r = await sliced(makeTurnJoined(parts, { order, same: picked, outer: outer === null ? null : outer / 2 }), alive);
     if (!r || signal.aborted) return;
     if (!r.ok) return refuse(r.whys);
-    const now = await read(d.name, r.made.bytes, signal);
+    const now = await read(d.name, r.made.bytes, signal, false, true);
     if (signal.aborted || app.doc !== d) return;
     if (!now) return refuse([{ text: NOT_READ, line: -1 }]);
     const said = await sliced(checkTurned(parts, now as never, r.made), alive);
     if (!said) return;
     if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
+    const rerun = rerunWhy(now, r.made);
+    if (rerun) return refuse([rerun]);
     show(r.made, now, parts, said);
   }
 

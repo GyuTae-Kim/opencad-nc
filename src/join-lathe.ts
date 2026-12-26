@@ -17,8 +17,9 @@
  *
  * 일의 양: 줄 수의 합 + 돈 블록의 수 + 이동 수 × 2(모양) + 토막 수의 제곱(차례의 앞뒤).
  */
-import { apply, assemble, free, joinNotice, N_CHARS, N_GREEDY, NO_TOOL, NUMBER_VAR, ONE, OTHER, SAME_TWICE, SUB_TOOL, TOOK_INC, TOOK_NONE, UNITS, WCS_FULL, WCS_TAKEN, wcsNames, type Fix, type Item } from './join';
+import { apply, assemble, free, joinNotice, N_CHARS, N_GREEDY, NO_TOOL, NUMBER_VAR, ONE, OTHER, SAME_TWICE, putTop, SUB_TOOL, TOOK_INC, TOOK_NONE, UNITS, WCS_FULL, WCS_TAKEN, wcsNames, type Fix, type Item } from './join';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_MACHINE, FLAG_START_EST, MODAL_CSS, MODAL_INC, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcLatheSystem } from './model';
+import { NO_OWN_PLACE, N_OPENED, N_STAYS, Rely, opened } from './opening';
 import { EST, FLOW, NO_END, SKIP, STEP, Stop, bareText, gsOf, has, prelude, readRow, stop, writeNum, type PlaceDoc, type PlaceRow, type Row, type Word } from './place';
 import { callOf, type Why } from './restart';
 import type { SimMoves } from './sim/engine';
@@ -139,6 +140,7 @@ const RAPID = '공구를 바꾼 자리에서 다가가는 급속이 소재를 �
 const N_OFFSET = (l: string): string => `두 프로그램이 같은 공구의 같은 보정 번호를 함께 씁니다(${l}). 그 번호의 보정 값이 두 프로그램에서 같았는지 확인하십시오.`;
 const N_TURRET = (l: string): string => `공구를 새 자리에 꽂고 보정을 넣으십시오: ${l}`;
 const N_CAP = (c: string): string => `앞 프로그램의 최고 회전수 ${c}이(가) 이 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.`;
+const N_CAP_AGAIN = (c: string): string => `뒤 프로그램의 최고 회전수 ${c}이(가) 파일을 다시 돌릴 때 처음 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.`;
 const N_NO_CAP = '최고 회전수(G50 S)를 적지 않고 주속 일정(G96)으로 가운데까지 깎습니다. 기계의 가장 높은 회전수까지 올라갑니다.';
 const N_LEFT = (m: string): string => `앞 프로그램이 쓴 ${m}을(를) 이 프로그램은 적지 않습니다. 기계마다 뜻이 다른 코드입니다. 척이나 심압대가 앞 프로그램이 끝난 상태 그대로여도 되는지 확인하십시오.`;
 const N_PER = (g: string): string => `이송 방식을 적지 않은 프로그램입니다. 앱이 읽은 대로 ${g}을(를) 적었습니다.`;
@@ -147,7 +149,7 @@ const N_STOP = '여기서 멈춥니다(M0). 부품을 다시 물린 뒤 이어�
 const N_STOPPED = 'M0에서 멈춥니다. 이때 봉을 당기거나 다시 물리면 옮겨 둔 원점과 어긋납니다.';
 const N_UNKNOWN = (l: string): string => `폭이나 지름을 모르는 공구(${l})가 있어, 깎은 모양이 같은지는 보지 않았습니다. 차례는 바꾸지 않았습니다.`;
 const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
-const N_BACK = '끝에서 원점을 처음 자리로 되돌리고 시작한 자리로 갑니다. 다음 봉도 같은 자리에서 시작합니다.';
+const N_BACK = '끝에서 원점을 처음 자리로 되돌리고 시작한 자리로 갑니다. 다음 봉도 같은 자리에서 시작합니다. 도중에 멈췄으면 공구대를 시작한 자리로 옮긴 뒤에 처음부터 돌리십시오.';
 const N_NOT_CUT = '봉을 끊는 이동을 찾지 못했습니다. 다음 부품과의 거리가 맞는지 확인하십시오.';
 const N_ORDER = '자리가 겹치거나 봉을 끊는 공구는 적은 차례대로 두었습니다.';
 
@@ -238,6 +240,8 @@ interface Read {
   hung: number;
   /** 이동마다 화면의 원점(X, Z): 빼면 프로그램의 좌표다 */
   off: Float64Array;
+  /** 적기 앞에 쓰는 갈래와 적은 코드들(opening.ts) */
+  rely: Rely;
 }
 
 class Lines {
@@ -267,6 +271,9 @@ const perCode = (sys: NcLatheSystem, rev: boolean): string => (sys === 'A' ? (re
 const setCode = (sys: NcLatheSystem): string => (sys === 'A' ? 'G50' : 'G92');
 const FRAMES_ON = new Set([12.1, 112, 7.1, 107, 68, 51.2, 101]);
 const FRAMES_OFF = new Set([13.1, 113, 69, 50.2, 100]);
+/** 켜는 코드 → 끄는 줄. 그 줄이 갈래의 이름이다 */
+const FRAME: Record<number, string> = { 12.1: 'G13.1', 112: 'G113', 7.1: 'G7.1 C0.', 107: 'G107 C0.', 68: 'G69', 51.2: 'G50.2', 101: 'G100 X0. Z0.' };
+const FRAMES = Object.values(FRAME);
 const KNOWN_M = new Set([0, 1, 2, 3, 4, 5, 7, 8, 9, 30, 98, 99, 198]);
 const WCS = (g: number): boolean => (g >= 54 && g < 60) || g === 154;
 
@@ -294,7 +301,7 @@ function* read(k: number, doc: TurnDoc, wide: number, whole: boolean): Generator
   const sys = doc.latheSystem ?? 'A';
   const rows = new Lines(doc);
   if (s.fault) throw new Stop(s.fault);
-  const out: Read = { k, doc, sys, rows, end: -1, segs: [], seq: [], turnsAt: new Set(), style: null, preset: null, sets: new Set(), again: new Set(), wcs: [], table: new Map(), tens: new Set(), subs: new Set(), labels: new Set(), numbers: new Set(), foreign: new Map(), pairs: new Map(), flow: -1, inner: -1, stopAt: -1, hung: -1, off: new Float64Array(m.count * 2) };
+  const out: Read = { k, doc, sys, rows, end: -1, segs: [], seq: [], turnsAt: new Set(), style: null, preset: null, sets: new Set(), again: new Set(), wcs: [], table: new Map(), tens: new Set(), subs: new Set(), labels: new Set(), numbers: new Set(), foreign: new Map(), pairs: new Map(), flow: -1, inner: -1, stopAt: -1, hung: -1, off: new Float64Array(m.count * 2), rely: new Rely() };
   // ── 온 글에서: 번호 ──
   for (let i = 0; i < doc.source.lineCount; i++) {
     if (i % STEP === STEP - 1) yield;
@@ -398,6 +405,33 @@ function* read(k: number, doc: TurnDoc, wide: number, whole: boolean): Generator
       out.subs.add(p!.v!);
       continue;
     }
+    // ── 적은 것과 쓰는 것(630차: 끝 → 처음의 이음) ──
+    const { rely } = out;
+    const tell = (group: string, code: string): void => rely.say(group, code, row.skip);
+    for (const [c, g] of means) {
+      if (c === 'unit') tell('unit', `G${g}`);
+      else if (c === 'abs' || c === 'inc') tell('abs', c === 'abs' ? 'G90' : 'G91');
+      else if (c === 'min' || c === 'rev') tell('per', perCode(sys, c === 'rev'));
+      else if (typeof c === 'number' && (c <= 3 || c === 32 || ((c === 90 || c === 92 || c === 94) && (xz.length || sys !== 'A')))) tell('motion', `G${g}`);
+      else if (g >= 17 && g <= 19) tell('plane', `G${g}`);
+      else if (g >= 40 && g <= 42) tell('comp', `G${g}`);
+      else if (g === 96 || g === 97) tell('css', `G${g}`);
+      else if (c === 'set' && has(row, 'S')) tell('cap', `S${Number(value.get(word(row, 'S')!)!.toFixed(3))}`);
+      const off = FRAME[g] ?? FRAMES.find((x) => x.split(' ')[0] === `G${g}`);
+      if (off) tell(off, !FRAME[g] || (/ C0/.test(off) && word(row, 'C')?.v === 0) ? off : 'on');
+    }
+    if (means.some(([, g]) => WCS(g))) tell('wcs', wcsName(text, row)!.name);
+    if (xz.length && !means.some(([c]) => c === 4 || c === 10 || c === 'set')) {
+      rely.use(line, 'unit', 'abs');
+      const machine = is(28) || is(30) || is(53);
+      if (!machine) rely.use(line, 'wcs', 'comp', ...FRAMES);
+      const cycle = means.some(([c]) => typeof c === 'number' && c >= 70 && c <= 76);
+      if (!machine && !cycle) rely.use(line, 'motion');
+      let cuts = cycle;
+      for (let i = from; i < to && !cuts; i++) cuts = m.kind[i] !== MOVE_RAPID;
+      if (cuts || (!machine && now.motion > 0 && !is(0))) rely.use(line, 'per', 'plane', 'css', 'cap');
+    }
+    if (codes.includes(3) || codes.includes(4)) rely.use(line, 'css');
     for (const [c, g] of means) {
       if (c === 'abs' || c === 'inc') put('abs', c === 'abs' ? 'G90' : 'G91');
       else if (c === 'min' || c === 'rev') put('per', perCode(sys, c === 'rev'));
@@ -1250,6 +1284,30 @@ export function* makeTurnJoined(parts: readonly TurnPart[], ask: TurnAsk): Gener
     let tail = r0.doc.source.lineCount;
     while (tail > r0.end + 1 && /^\s*%?\s*$/.test(r0.rows.text(tail - 1))) tail--;
     for (let i = tail; i < r0.doc.source.lineCount; i++) out.push({ k: 0, from: i, text: null });
+
+    // ── 끝 → 처음(630차) ──
+    // 시작한 자리에서 원점을 잡는 프로그램은 끝에서 그 자리로 돌아온다
+    const { lean } = r0.segs[0]!;
+    if (lean && style !== 'start') no(NO_OWN_PLACE(lean.axes || (/[XU]/.test(lean.inc) ? 'X' : 'Z')), lean.line, 0);
+    const relies = reads.map((r) => r.rely);
+    const { rely } = r0;
+    const codes = (g: string): string[] => relies.flatMap((r) => [...(r.said.get(g) ?? [])]);
+    const unit = rely.used.has('unit') ? codes('unit').slice(0, 1) : [];
+    const modal = opened(rely, relies, [['abs', 'G90'], ['plane', 'G18'], ['comp', 'G40'], ['per', perCode(r0.sys, true)], ['css', 'G97'], ['motion', 'G0']]);
+    const at54 = style === 'wcs' && rely.used.has('wcs') && maps.some((m) => [...m.wcs.values()].some((v) => v !== 'G54')) ? ['G54'] : [];
+    const top = [...unit, ...(modal.length ? [modal.join(' ')] : []), ...at54, ...FRAMES.filter((g) => rely.used.has(g) && codes(g).includes('on'))];
+    if (top.length) {
+      let head = 0;
+      while (out[head]!.k === 0 && out[head]!.from >= 0 && (/^\s*%?\s*$/.test(r0.rows.text(out[head]!.from)) || has(r0.rows.row(out[head]!.from), 'O'))) head++;
+      putTop(out, head, top);
+      notes.push({ text: N_OPENED(top.join(' ')), line: -1, part: 0 });
+    }
+    const caps = codes('cap');
+    if (rely.used.has('cap') && rely.said.get('css')?.has('G96') && caps.length) notes.push({ text: N_CAP_AGAIN(caps[caps.length - 1]!), line: rely.used.get('cap')!, part: 0 });
+    reads.forEach((r, k) => {
+      const gap = [...r.foreign.keys()].filter((x) => !r0.foreign.has(x));
+      if (gap.length && parts.map((p) => p.file).indexOf(parts[k]!.file) === k) notes.push({ text: N_STAYS(gap.join(' · ')), line: r.foreign.get(gap[0]!)!, part: k });
+    });
 
     // ── 조심할 것 ──
     if (spots.length) notes.push({ text: N_SPOT(spots.join(' · ')), line: -1 });

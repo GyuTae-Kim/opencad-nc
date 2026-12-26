@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import { aloneOf, checkTurned, makeTurnJoined, orderTurn, settle, type TurnAsk, type TurnDoc, type TurnJoined, type TurnPart, type TurnWay } from '../src/join-lathe';
+import { rerunWhy } from '../src/join';
 import { turnComp, turnStock, turnToolRows } from '../src/sim/turn-setup';
 import { sourceLine } from '../src/text';
 
@@ -16,7 +17,7 @@ const run = <T>(g: Generator<void, T>): T => {
 };
 const enc = new TextEncoder();
 type Sys = 'A' | 'B' | 'C';
-const read = (t: string | Uint8Array, sys: Sys, dialect: 'fanuc' | 'haas' = 'fanuc'): TurnDoc & { tools: never } => parseForView('a.nc', typeof t === 'string' ? enc.encode(t) : t.slice(), { dialect, lathe: true, latheSystem: sys, steps: true }).nc! as never;
+const read = (t: string | Uint8Array, sys: Sys, dialect: 'fanuc' | 'haas' = 'fanuc', again = false): TurnDoc & { tools: never } => parseForView('a.nc', typeof t === 'string' ? enc.encode(t) : t.slice(), { dialect, lathe: true, latheSystem: sys, steps: true, again }).nc! as never;
 interface In {
   text: string;
   copies?: number;
@@ -53,8 +54,11 @@ function join(list: In[], how: How = {}): string {
   const { parts, ask } = build(list, how);
   const r = run(makeTurnJoined(parts, ask));
   if (!r.ok) return `${r.whys[0]!.part + 1}:${r.whys[0]!.line + 1} ${r.whys[0]!.text}`;
-  const said = run(checkTurned(parts, read(r.made.bytes, how.sys ?? 'A', how.dialect), r.made));
+  const now = read(r.made.bytes, how.sys ?? 'A', how.dialect, true);
+  const said = run(checkTurned(parts, now, r.made));
   if ('text' in said) return `다름 ${said.what} ${said.part + 1}:${said.line + 1} ${said.more ?? said.text}`;
+  const rerun = rerunWhy(now as never, r.made);
+  if (rerun) return `다시 돌리면 ${rerun.what} ${rerun.part + 1}:${rerun.line + 1}`;
   return `${r.made.swaps.join('→')} | ${r.made.offsets.map((x) => `${x.name} ${x.z}`).join(' ')}\n${new TextDecoder().decode(r.made.bytes)}${r.made.notes.map((x) => x.text).join('\n')}`;
 }
 const AWAY = 'G0 X100. Z50.\n';
@@ -75,7 +79,7 @@ describe('차례와 자리', () => {
   it('홈은 모으고, 절단은 앞 부품부터, 앞면을 깎는 것은 앞 부품을 끊은 뒤에 온다', () => {
     const T = (s: string): string => s.match(/^(?:T\d{3}[1-9]|G5[4-9])$/gm)!.join(' ');
     const pins = join([{ text: PIN, copies: 3 }], { order: 'tool' });
-    expect([pins.split('\n')[0], T(pins)]).toEqual(['9→3 | G55 -33.5 G56 -67', 'T0505 G55 T0505 G56 T0505 T0707 G54 T0707 G55 T0707 G54 T0303 G55 T0303 G56 T0303']);
+    expect([pins.split('\n')[0], T(pins)]).toEqual(['9→3 | G55 -33.5 G56 -67', 'G54 T0505 G55 T0505 G56 T0505 T0707 G54 T0707 G55 T0707 G54 T0303 G55 T0303 G56 T0303']);
     check([
       ['앞면', join([{ text: prog(1, od(), off()), copies: 2 }], { order: 'tool' }), /^4→4 /],
       ['겹치는 황삭과 다듬질', join([{ text: prog(1, od('T0101', 44), od('T0202', 42)) }, { text: prog(2, od('T0101', 41), od('T0202', 40)), way: 'same' }], { order: 'tool', same: [['1:1', '0:1'], ['1:2', '0:2']] }), /^4→4 \| \n/],
@@ -184,4 +188,26 @@ describe('원점과 체계', () => {
     };
     expect([spoil('T0101\nG96', 'T0102\nG96'), spoil('Z-154.0', 'Z-120.5'), spoil('\nG55\n', '\nG54\n'), spoil('X52. Z2.', 'X53. Z2.'), spoil('M3', 'M4'), spoil('F0.2', 'F0.3'), spoil('G50 S2500', 'G50 S2600'), spoil('Z-20.', 'Z-21.')]).toEqual(['공구', '원점', '원점', '출발점', '주축', '이송', '주축', '끝점']);
   });
+});
+
+it('630차: 첫 프로그램이 적지 않고 기대는 것(원점 · 이송 방식 · 주속 일정 · 단위)을 파일의 처음에 적고, 남는 한도와 M 코드를 말한다', () => {
+  const same: How = { same: [['1:1', '0:1'], ...CUT] };
+  const bare = (t: string, by = ''): string => t.replace('G21 G40 G99\nG50 S2500\n', by);
+  /** 파일의 번호 줄 뒤에 더한 줄과, 처음 프로그램에 대고 한 말의 수 */
+  const top = (a: string, b: string, how: How = same): string => {
+    const got = join([{ text: a }, { text: b }], how).split('\n');
+    const own = a.split('\n')[2]!;
+    return got[0]!.includes('→') ? got.slice(3, got.indexOf(own)).join(' | ') : got[0]!;
+  };
+  const [a, b] = [prog(1, od(), off()), prog(2, od(), off())];
+  expect([
+    top(a, b), top(a.replace('G21 G40', 'G54 G21 G40'), b), top(bare(a, 'G50 S2500\n'), bare(b, 'G21 G98\nG50 S2500\n').replaceAll(/F0\.(\d+)/g, 'F9$1.')), top(bare(a, 'G40\n').replace('G97 S800 M3', 'S800 M3'), b, { ...same }),
+    top(a.replace('G21 G40 G99', 'G21 G40'), b.replace('G21 G40 G99', 'G21 G94').replaceAll(/F0\.(\d+)/g, 'F9$1.'), { ...same, sys: 'B' }), top(prog(1, `G50 X100. Z50.\n${od()}`, off()), prog(2, `G50 X100. Z50.\n${od()}`, off())),
+    top(prog(1, off().replace('G97 ', ''), od()), b),
+  ]).toEqual(['G54', '', 'G21 | G99 | G54', 'G21 | G54', 'G95 | G54', '', 'G97 | G54']);
+  check([
+    ['한도', join([{ text: bare(a) }, { text: b }], same), '뒤 프로그램의 최고 회전수 S2500이(가) 파일을 다시 돌릴 때'],
+    ['뜻이 다른 M', join([{ text: a }, { text: prog(2, `M12\n${od()}`, off()) }], same), '뒤 프로그램이 쓴 M12을(를) 처음 프로그램은 적지 않습니다'],
+    ['사이클의 값', join([{ text: prog(1, od().replace('G1 X40. F0.2\nZ-20.\nX52.', 'G71 P30 Q40 U0.4 W0.1 D2. F0.2\nN30 G0 X40.\nG1 Z-20.\nN40 X52.'), off()) }, { text: prog(2, od().replace('G1 X40. F0.2\nZ-20.\nX52.', 'G71 U2. R0.5\nG71 P10 Q20 U0.4 W0.1 F0.2\nN10 G0 X40.\nG1 Z-20.\nN20 X52.'), off()) }], { ...same, dialect: 'haas' }), /^다시 돌리면 다시 돌리기 .* 1:9$/],
+  ]);
 });

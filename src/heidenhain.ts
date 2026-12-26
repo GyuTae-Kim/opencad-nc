@@ -77,6 +77,8 @@ export interface HeidenhainOptions {
   reach?: ReachPass;
   /** 628차: 돈 블록의 차례를 적는다(GcodeOptions.steps와 같음) */
   steps?: boolean;
+  /** 630차: 끝난 프로그램을 한 번 더 돌린다(GcodeOptions.again과 같음) */
+  again?: boolean;
 }
 
 /**
@@ -5190,6 +5192,18 @@ class HRunner extends NcEmitter {
     this.known = 7;
   }
 
+  /** 630차: 끝난 상태에서 처음부터 한 번 더(emitter.ts rewind) */
+  again(): void {
+    if (this.blocks > this.maxBlocks || this.mb.full()) return;
+    this.rewind(this.o.initialPosition);
+    this.pc = 0;
+    this.ended = this.isoSeenStart = false;
+    this.stack = [];
+    this.sectionReps.clear();
+    this.maxBlocks += this.blocks;
+    this.run();
+  }
+
   finish(): NcProgram {
     const prog = this.build({ name: this.o.name ?? (this.name || 'Heidenhain'), format: 'heidenhain', dialect: 'heidenhain', blocks: this.blocks, stock: this.stock });
     if (this.log) prog.steps = this.log.done();
@@ -5265,5 +5279,6 @@ export function parseHeidenhain(input: Uint8Array | ArrayBuffer | string | NcSou
   const src = isSource(input) ? input : makeSource(input);
   const r = new HRunner(src, opts);
   r.run();
+  if (opts.again) r.again();
   return r.finish();
 }

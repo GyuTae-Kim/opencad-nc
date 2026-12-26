@@ -8,7 +8,7 @@
  */
 import './edit.css';
 import { rotAxis } from '../affine';
-import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, tookOver, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
+import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, rerunWhy, seatedMoves, tookOver, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
 import { byFlat, calledTool, checkWords, makeJoinedWords, wordsWcs } from '../join-words';
 import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
 import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
@@ -230,12 +230,12 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     leave();
   });
 
-  /** 처음 파일을 읽은 대로 읽는다 */
-  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto = false, steps = words): Promise<NcPayload | null> => {
+  /** 처음 파일을 읽은 대로 읽는다. twice = 이어 다시 돌려도 같은지까지(지은 파일만) */
+  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto = false, steps = words, twice = false): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal?.addEventListener('abort', () => client.dispose());
     // 단위 · 소수점 없는 수의 뜻은 연 파일에서 고른 것을 따른다(같은 기계에서 돌릴 것이다). 더할 때는 방언과 선반인지만 새로 가린다
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(steps ? { steps: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(steps ? { steps: true } : {}), ...(twice ? { again: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
     return (await client.open(name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   let adding = false;
@@ -356,7 +356,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const made = await sliced((words ? makeJoinedWords : makeJoined)(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked }), alive);
     if (!made || signal.aborted) return;
     if (!made.ok) return refuse(made.whys);
-    let again = await read(d.name, made.made.bytes, signal);
+    let again = await read(d.name, made.made.bytes, signal, false, words, true);
     if (signal.aborted || app.doc !== d) return;
     let count: Numbered | null = null;
     if (renew && !words && again) {
@@ -368,7 +368,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
         made.made.bytes = count.bytes;
         made.made.rows = made.made.rows.map((x) => ({ ...x, text: count!.texts.get(x.at) ?? x.text }));
         made.made.notes = [...made.made.notes.filter((x) => x.text !== N_LABEL), ...count.notes.map((x) => ({ ...x, line: -1 }))];
-        again = await read(d.name, count.bytes, signal);
+        again = await read(d.name, count.bytes, signal, false, words, true);
         if (signal.aborted) return;
       } else if (g.whys[0]!.text === NO_NUMBERS) made.made.notes.push(g.whys[0]!);
       else {
@@ -384,6 +384,8 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const said = await sliced(words ? checkWords(again, made.made) : checkPlaced(docs[0]!, again, made.made, joinNotice), alive);
     if (!said) return;
     if ('text' in said) return refuse([{ ...said, ...tookOver(made.made, said), part: docs.indexOf(said.side?.doc as NcPayload) }, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
+    const rerun = rerunWhy(again, made.made);
+    if (rerun) return refuse([rerun]);
     const over = await sliced(crossings(again, made.made, parts.map((x) => x.box), at, (k, t) => radiusOf(toolsAt(k))(oldTool(made.made, again!, k, t))), alive);
     if (!over || signal.aborted) return;
     const held = await fixtures(made.made, again, docs, at, alive);

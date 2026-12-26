@@ -7,6 +7,7 @@ import { NC_EXTENSIONS, XML_EXTENSIONS } from '../extensions';
 import { ncLineMoves, ncTimeline, type NcProgram } from '../model';
 import { xmlRootName } from '../xml';
 import { panelSimSource } from '../sim/panel-source';
+import { againDiffers } from '../again';
 import { fromUtf16 } from '../text';
 import { checkReach } from '../reach';
 import { BINARY_MESSAGE, looksBinary } from './format';
@@ -211,6 +212,12 @@ export function parseForView(
   if ('part' in parsed) out.mpr = { lines: parsed.part.lines, warnItems: parsed.part.warningItems ?? [], ...(t ? { snap: t } : {}), sim: panelSimSource(parsed.part), ...(o.part ? { part: parsed.part } : {}) };
   else {
     out.nc = ncPayload(parsed.program);
+    if (o.again) {
+      const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, turns: undefined, steps: undefined });
+      const twice = { again: true, maxMoves: 16_000_001 };
+      const p = parseNcFile(base, bytes, { ...rest, gcode: { ...gcode, ...twice }, heidenhain: { ...heidenhain, ...twice } });
+      out.nc.again = 'program' in p ? againDiffers(p.program) : null;
+    }
     const c = comp as NcCompPath | null;
     if (c && c.count) out.nc.comp = { count: c.count, kind: c.kind, move: c.move, points: c.points, center: c.center, sweep: c.sweep, plane: c.plane };
   }

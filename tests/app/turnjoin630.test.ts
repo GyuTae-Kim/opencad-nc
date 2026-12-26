@@ -84,7 +84,7 @@ it('한 프로그램을 여러 개 놓는다: 폭을 넣으면 거리를 읽어 
   expect([...said.querySelectorAll('.rs-why')][0]!.textContent).toBe('2 pin.nc G55 Z 원점을 G54보다 33.5 mm 작게 넣으십시오(척 쪽). X는 같습니다.3 pin.nc G56 Z 원점을 G54보다 67 mm 작게 넣으십시오(척 쪽). X는 같습니다.');
   button('새 파일로 저장').click();
   await vi.waitFor(() => expect(kept).toHaveBeenCalled());
-  expect([kept.mock.calls[0]![1], new TextDecoder().decode(kept.mock.calls[0]![2]).match(/^(?:T\d+|G5[4-6]|M30)$/gm)!.join(' ')]).toEqual(['-joined.nc', 'T0505 G55 T0505 G56 T0505 G54 T0303 G55 T0303 G56 T0303 M30']);
+  expect([kept.mock.calls[0]![1], new TextDecoder().decode(kept.mock.calls[0]![2]).match(/^(?:T\d+|G5[4-6]|M30)$/gm)!.join(' ')]).toEqual(['-joined.nc', 'G54 T0505 G55 T0505 G56 T0505 G54 T0303 G55 T0303 G56 T0303 M30']);
 });
 
 it('더한 프로그램: 이름과 치수가 같은 공구를 묻고, 다시 물리면 M0을 넣고, 변수가 든 것은 펼쳐 모은다. 까닭은 부품마다 말한다', async () => {

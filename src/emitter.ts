@@ -961,6 +961,30 @@ export class NcEmitter {
     this.setPose();
   }
 
+  /** 630차: 둘째로 돈 것의 첫 이동(rewind) */
+  private second = 0;
+  /**
+   * 630차: 끝난 프로그램을 처음부터 이어 다시 돌릴 채비. 켜 둔 코드 · 변수 · 표의 값은 그대로 둔다: 끝이나 리셋에서 무엇이 되돌아가는지는 기계마다 다르고, 도중에 멈춘 뒤에는 더욱 그렇다.
+   * 공구의 자리와 쥔 공구는 처음처럼 모르고, 주축과 절삭유는 어느 기계에서나 선다
+   */
+  protected rewind(start?: readonly number[]): void {
+    const { mb } = this;
+    // 앞의 끝점이 다음의 출발점이라, 사이에 빈 이동 하나를 둔다
+    mb.push(MOVE_RAPID, mb.lastX(), mb.lastY(), mb.lastZ(), 0, -1, 0, 0, 0, 0);
+    this.second = mb.count;
+    for (let k = 0; k < 3; k++) this.pos[k] = start?.[k] ?? 0;
+    this.known = start ? 7 : 0;
+    mb.setLast(this.pos[0]!, this.pos[1]!, this.pos[2]!);
+    this.machHigh = this.machLast = this.machPending = this.spindleDir = 0;
+    // 기준점의 어림한 자리도 처음과 같게(G28 뒤의 G50이 거기서 원점을 잡는다)
+    this.seenMax.fill(-Infinity);
+    this.lastSeg = null;
+    this.tool = -1;
+    this.coolant = false;
+    this.idleMoves = -1;
+    this.repeatSeen = null;
+  }
+
   /** 585차: 프로그램이 끝난 기계의 상태(build 뒤에) */
   protected leave(): NcEnd {
     const { mb } = this;
@@ -1026,7 +1050,7 @@ export class NcEmitter {
     const xf = this.outXf!;
     const prog = [x, y, z];
     const p = this.pos;
-    const first = this.known !== 7 && this.mb.count === 0;
+    const first = this.known !== 7 && this.mb.count === this.second;
     if (first) for (let a = 0; a < 3; a++) if (!(this.known & (1 << a))) p[a] = prog[a]!;
     const s = [0, 0, 0];
     const e = [0, 0, 0];
@@ -1186,7 +1210,7 @@ export class NcEmitter {
     const p = this.pos;
     // 564차: 첫 위치 결정에서 값이 정해진 축(앞 자리를 몰라 그리지 않는 이동도 끝점은 안다 — 아래에서 허용 범위를 본다)
     let set = 0;
-    if (this.known !== 7 && this.mb.count === 0) {
+    if (this.known !== 7 && this.mb.count === this.second) {
       if (this.limits) set = ((x !== p[0] ? 1 : 0) | (y !== p[1] ? 2 : 0) | (z !== p[2] ? 4 : 0)) & ~this.known;
       if (!(this.known & 1)) p[0] = x;
       if (!(this.known & 2)) p[1] = y;
@@ -1688,7 +1712,7 @@ export class NcEmitter {
       // 프로그램 값과 우연히 같지 않게 조금 비튼 임시 값(build에서 고친다)
       t[a] = top + margin + 0.000123457;
     }
-    if (this.mb.count === 0 && this.known !== 7) {
+    if (this.mb.count === this.second && this.known !== 7) {
       // 첫 이동 전: 시작점을 안전 높이로
       for (let a = 0; a < 3; a++)
         if (safe & (1 << a)) {
@@ -1697,7 +1721,7 @@ export class NcEmitter {
         }
       this.machHigh |= safe;
       this.machLast = this.machHigh;
-      this.machFix.push(0, this.machHigh);
+      this.machFix.push(this.second, this.machHigh);
       return mask & ~safe;
     }
     // 이동 끝에서 안전 높이 비트를 켠다(emit이 leaveMachHigh 다음에 더한다)
@@ -2436,7 +2460,7 @@ export class NcEmitter {
     const bent = arcIdx < 0 ? null : this.bentArc(Array.from(this.mb.arcCenter.subarray(arcIdx * 3, arcIdx * 3 + 3)), null, this.mb.arcPlane[arcIdx]!, this.mb.arcSweep[arcIdx]!);
     this.angTo = null;
     const w = [0, 0, 0];
-    if (this.known !== 7 && this.mb.count === 0) {
+    if (this.known !== 7 && this.mb.count === this.second) {
       if (!(this.known & 1)) p[0] = x;
       if (!(this.known & 2)) p[1] = y;
       if (!(this.known & 4)) p[2] = z;
@@ -2945,7 +2969,7 @@ export class NcEmitter {
    */
   protected splineBegin(u0: number): SplineRec | null {
     if (this.outXf || this.corner || (this.rotAxis !== null && !this.rotOff && this.rotActive())) return null;
-    if (this.machHigh !== 0 || this.machPending !== 0 || this.machLast !== 0 || (this.known !== 7 && this.mb.count === 0)) return null;
+    if (this.machHigh !== 0 || this.machPending !== 0 || this.machLast !== 0 || (this.known !== 7 && this.mb.count === this.second)) return null;
     return { move: this.mb.count, params: [u0], bad: false };
   }
 
@@ -3141,6 +3165,7 @@ export class NcEmitter {
       warnings: this.w.list(),
       warningItems: this.w.items(),
     };
+    if (this.second) prog.again = this.second;
     const b = boxOf(all);
     if (b) prog.bounds = b;
     const fb = boxOf(cut);

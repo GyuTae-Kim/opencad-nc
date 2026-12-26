@@ -112,6 +112,8 @@ export interface GcodeOptions {
   turns?: boolean;
   /** 돈 블록의 차례를 NcProgram.steps에 적기(기본 false — 627차. 629차부터 선반도) */
   steps?: boolean;
+  /** 630차: 끝난 프로그램을 끝난 상태에서 한 번 더 돌린다(합친 파일을 되풀이해 돌려도 같은지 — again.ts) */
+  again?: boolean;
   /**
    * 소수점 없는 좌표 값을 최소 입력 단위로(Fanuc 매개변수 3401#0 DPI = 0 꼴, 기본 false): X·Y·Z·U·V·W·I·J·K·R·Q는
    * mm 0.001·inch 0.0001, A·B·C는 0.001도. 끄면 소수점 없는 큰 좌표가 많을 때 notices에 'integer-units'를 단다
@@ -6987,6 +6989,21 @@ export class Runner extends NcEmitter {
     this.pc = start + 1;
   }
 
+  /** 630차: 끝난 상태에서 처음부터 한 번 더(emitter.ts rewind) */
+  again(): void {
+    if (this.hitLimit) return;
+    this.rewind(this.o.initialPosition);
+    this.pc = this.o.from ?? 0;
+    this.ended = this.started = this.seenM6 = false;
+    this.selTool = -1;
+    this.stack.length = 1;
+    this.loops = [];
+    this.ifTaken.clear();
+    this.repeatLeft.clear();
+    this.maxBlocks += this.blocks;
+    this.run();
+  }
+
   finish(opts: GcodeOptions): NcProgram {
     if (this.nurbs) this.nurbsFallback('G5.3 없이 프로그램이 끝남', this.nurbs.lines[this.nurbs.lines.length - 1]!);
     // 블록 사이 검사가 닿지 않는 위 끝맺음에서 한도에 막히거나 정확히 닿아도 경고는 남긴다
@@ -7218,6 +7235,7 @@ export function parseGcode(input: Uint8Array | ArrayBuffer | string | NcSource, 
   }
   const r = new Runner(src, opts, dialect, getHead);
   r.run();
+  if (opts.again) r.again();
   const p = r.finish(opts);
   // Haas로 판별했으면 알린다(G73·G83의 K = 최소 절입, G70~G72 = 볼트 구멍 패턴처럼 뜻이 바뀌는 코드가 있다)
   if (dialect === 'haas' && (!opts.dialect || opts.dialect === 'auto')) (p.notices ??= []).unshift({ kind: 'dialect', dialect });

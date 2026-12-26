@@ -4387,7 +4387,6 @@
   "여기서 멈춥니다(M0). 부품을 다시 물린 뒤 이어서 돌리십시오.": "It stops here (M0). Clamp the part again, then continue.",
   "M0에서 멈춥니다. 이때 봉을 당기거나 다시 물리면 옮겨 둔 원점과 어긋납니다.": "It stops at M0. Pulling the bar or clamping again here would no longer match the shifted origins.",
   "폭이나 지름을 모르는 공구({0})가 있어, 깎은 모양이 같은지는 보지 않았습니다. 차례는 바꾸지 않았습니다.": "The width or diameter of some tools ({0}) is unknown, so the machined shape was not compared. The order was not changed.",
-  "끝에서 원점을 처음 자리로 되돌리고 시작한 자리로 갑니다. 다음 봉도 같은 자리에서 시작합니다.": "At the end the origin is set back and the tool returns to the start position, so the next bar starts at the same place.",
   "봉을 끊는 이동을 찾지 못했습니다. 다음 부품과의 거리가 맞는지 확인하십시오.": "No cut-off move was found. Check that the distance to the next part is right.",
   "자리가 겹치거나 봉을 끊는 공구는 적은 차례대로 두었습니다.": "Tools whose cutting areas overlap and cut-off tools keep the written order.",
   "1~200 사이의 정수를 넣으십시오.": "Enter a whole number from 1 to 200.",
@@ -4433,5 +4432,15 @@
   "이 사이클은 물러나는 거리나 절입을 스스로 적지 않아, 앞 프로그램이 적은 값으로 깎습니다. 홀로 돌릴 때와 길이 다릅니다. 이 사이클 앞에 그 값을 적은 뒤에 합치십시오.": "This cycle does not state its own retract or depth of cut, so it runs with the values of the previous program. The path differs from running alone. Write those values before this cycle, then join.",
   "옆에서 본 봉입니다. 점선은 부품마다의 자리이고, 수가 클수록 척에 가깝습니다.": "The bar from the side. Dashed outlines show each part, and higher numbers are closer to the chuck.",
   "폭이나 지름을 모르는 공구가 있어 부품의 길이를 읽지 못했습니다. 「날의 폭과 지름」에 값을 넣으십시오.": "The width or diameter of a tool is unknown, so the part length could not be read. Enter the value under “Blade widths and diameters”.",
-  "Haas에서 G50 X · Z가 원점을 어떻게 옮기는지 확인하지 못해 합치지 않습니다. G54 ~ G59로 원점을 잡은 뒤에 합치십시오.": "How G50 X · Z moves the origin on Haas could not be confirmed, so this is not joined. Set the origin with G54 to G59, then join."
+  "Haas에서 G50 X · Z가 원점을 어떻게 옮기는지 확인하지 못해 합치지 않습니다. G54 ~ G59로 원점을 잡은 뒤에 합치십시오.": "How G50 X · Z moves the origin on Haas could not be confirmed, so this is not joined. Set the origin with G54 to G59, then join.",
+  "처음 프로그램이 적지 않아, 앱이 읽은 대로 파일의 맨 앞에 적었습니다: {0}. 없으면 파일을 다시 돌릴 때 앞 번에 남은 상태로 깎습니다.": "The first program does not write these codes, so they were added at the top of the file as the app read them: {0}. Without them, running the file again would cut with the state left from the previous run.",
+  "뒤 프로그램이 쓴 {0}을(를) 처음 프로그램은 적지 않습니다. 파일을 다시 돌리면 처음 프로그램에도 남을 수 있습니다. 홀로 돌릴 때와 같은지 확인하십시오.": "The first program does not write {0}, which a later program uses. When the file is run again, it may stay active in the first program. Check that it still runs as it does alone.",
+  "이송(F)을 적지 않고 깎습니다. 파일을 다시 돌리면 뒤 프로그램의 이송으로 깎습니다. F를 적은 뒤에 합치십시오.": "This cuts without a feed rate (F). When the file is run again, it would cut at the feed rate of a later program. Write F, then join.",
+  "회전수(S)를 적지 않고 주축을 돌립니다. 파일을 다시 돌리면 뒤 프로그램의 회전수로 돕니다. S를 적은 뒤에 합치십시오.": "This starts the spindle without a speed (S). When the file is run again, it would turn at the speed of a later program. Write S, then join.",
+  "지은 파일을 이어서 다시 돌리면 이 줄이 처음과 다르게 움직입니다. 앞 번에 남은 상태나 변수의 값을 씁니다. 이 줄 앞에 그 값을 적은 뒤에 합치십시오.": "When the new file is run a second time, this line moves differently. It uses a state or a variable value left from the previous run. Write that value before this line, then join.",
+  "변수 {0}에 값을 넣기 앞에 읽는데, 뒤 프로그램이 그 변수에 값을 넣습니다. 파일을 다시 돌리면 홀로 돌릴 때와 다른 값을 읽게 됩니다.": "The variables {0} are read before they are set, and a later program sets them. When the file is run again, they would hold other values than when the program runs alone.",
+  "프리셋을 부르는 줄(CYCL DEF 247) 앞에서 움직입니다. 뒤 프로그램이 프리셋을 부르므로, 파일을 다시 돌리면 이 줄이 그 프리셋의 자리에서 움직입니다. 이 줄 앞에 CYCL DEF 247을 넣은 뒤에 합치십시오.": "This moves before any line selects a preset (CYCL DEF 247). A later program selects a preset, so when the file is run again this line would move relative to that preset. Add CYCL DEF 247 before this line, then join.",
+  "뒤 프로그램의 최고 회전수 {0}이(가) 파일을 다시 돌릴 때 처음 프로그램에도 남습니다. 홀로 돌릴 때는 한도가 없었습니다.": "The spindle speed limit {0} of a later program also stays active in the first program when the file is run again. When run alone, the first program had no limit.",
+  "끝에서 원점을 처음 자리로 되돌리고 시작한 자리로 갑니다. 다음 봉도 같은 자리에서 시작합니다. 도중에 멈췄으면 공구대를 시작한 자리로 옮긴 뒤에 처음부터 돌리십시오.": "At the end the origin is set back and the tool returns to the start position, so the next bar starts at the same place. If the run was stopped midway, move the turret to the start position before running from the top.",
+  "{0}의 자리를 적지 않고 깎습니다. 파일을 다시 돌리면 뒤 프로그램이 멈춘 자리에서 시작해 다른 데를 깎습니다. 이 줄 앞에 {0}의 절대 좌표를 적은 뒤에 합치십시오.": "This cuts without giving a position for {0}. When the file is run again, it would start where a later program stopped and cut elsewhere. Write the absolute coordinates of {0} before this line, then join."
 }
