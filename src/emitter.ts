@@ -662,6 +662,8 @@ export class NcEmitter {
   protected hLengths: number[] = [];
   /** 614차: 선반에서 나사 · 탭을 깎는 이동 [처음, 끝) 짝 */
   private readonly threads: number[] = [];
+  /** 631차: 두 날을 바꿔 쓰는 홈 사이클의 구간(model.ts grooves) */
+  protected readonly grooves: number[] = [];
   /** 619차: 주속 일정의 값(model.ts css) */
   protected readonly cssLog: number[] = [];
   /** 619차: 탭(model.ts taps). 이제 들어가는 이동을 넣는다 */
@@ -1730,6 +1732,19 @@ export class NcEmitter {
     this.machPending = 0;
     return mask & ~safe;
   }
+  /**
+   * 631차: 축 bits의 지금 자리를 to로 안다(선반의 G50 X Z가 공구 끝이 선 자리를 적음). 이동은 없다. 아직 움직이지 않았으면 거기가 출발점이고,
+   * 움직인 뒤면 다음 이동의 끝부터 새 자리에서 잰다(그려진 출발점은 앞 이동이 끝난 자리 그대로 — 공구 길이의 차이나 기준점의 어림한 자리만큼 다르다)
+   */
+  protected tipAt(bits: number, to: ArrayLike<number>): void {
+    for (let a = 0; a < 3; a++) if (bits & (1 << a)) this.pos[a] = to[a]!;
+    this.known |= bits;
+    this.machHigh &= ~bits;
+    if (this.mb.count !== this.second) return;
+    this.machLast &= ~bits;
+    for (let k = 0; k < this.machFix.length; k += 2) if (this.machFix[k] === this.second) this.machFix[k + 1]! &= ~bits;
+    this.mb.setLast(this.pos[0]!, this.pos[1]!, this.pos[2]!);
+  }
   /** machineRetract가 내는 이동이 끝날 때 켤 안전 높이 비트 */
   private machPending = 0;
 
@@ -2794,7 +2809,10 @@ export class NcEmitter {
   protected atLead(lead: number, draw: () => void, rpm = 0): void {
     const from = this.mb.count;
     this.drawAtLead(lead, draw, rpm);
-    // 614차: 나사와 탭은 회전체로 깎을 수 없다(turn.ts)
+    this.threaded(from);
+  }
+  /** 614차: from부터 낸 이동은 나사나 탭이다(회전체로 깎을 수 없다 — turn.ts). 631차에 CYCLE97 · CYCLE98도 */
+  protected threaded(from: number): void {
     if (this.latheMode && this.mb.count > from) this.threads.push(from, this.mb.count);
   }
 
@@ -3179,6 +3197,7 @@ export class NcEmitter {
     if (this.latheMode) {
       prog.lathe = true;
       if (this.threads.length) prog.threads = this.threads;
+      if (this.grooves.length) prog.grooves = this.grooves;
       if (this.cssLog.length) prog.css = this.cssLog;
     }
     if (this.taps.length) prog.taps = this.taps;

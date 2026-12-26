@@ -390,6 +390,7 @@
   "tests/lathe-g7x.test.ts": 112,
   "tests/lathe-system.test.ts": 47,
   "tests/lathe.test.ts": 58,
+  "tests/lathe631.test.ts": 700,
   "tests/latheh585.test.ts": 750,
   "tests/load605.test.ts": 2000,
   "tests/machine-settings.test.ts": 33,

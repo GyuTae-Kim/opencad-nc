@@ -131,7 +131,7 @@ G90 G00 X60. Z20.
 G92 X100. Z50. S1500
 G0 X80.
 M30`, { latheSystem: 'B' });
-    expect(b.warnings).toEqual([]);
+    expect(b.warnings).toEqual(['7번 줄: 지금 자리와 다른 X로 원점을 다시 잡은 것은 공구를 바꿔 잰 것으로 보고 Z0을 그대로 둠']);
     // G00 G90은 급속(A 체계면 G90 사이클이 될 자리), G91 이송은 증분
     expect(xz(b).slice(0, 2)).toEqual([
       [20, 10],
@@ -146,8 +146,8 @@ M30`, { latheSystem: 'B' });
     ]);
     // G94 = 분당 이송: 이송 0.2 mm/분이라 오래 걸림(회전당이면 주축이 없어 시간 0)
     expect(b.stats.feedTime).toBeGreaterThan(60);
-    // G92 X100 Z50: 지금 자리(반지름 30, Z 20)가 X100(지름)·Z50 → X80 = 반지름 30 - 10
-    expect(xz(b).at(-1)).toEqual([20, 20]);
+    // G92 X100 Z50: 공구 끝이 X100(지름) · Z50에 있다. 회전 중심은 옮기지 않으므로 X80 = 반지름 40(631차 — 전에는 30 - 10 = 20)
+    expect(xz(b).at(-1)).toEqual([40, 50]);
   });
 
   it('고른 체계가 먼저: B 프로그램을 A로 고르면 예전처럼 G77~G79를 모르는 코드로, 밀링이면 체계를 보지 않는다', () => {

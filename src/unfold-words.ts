@@ -16,6 +16,7 @@ import { NO_END, PECK_SCALED, SKIP, STEP, Stop, stop } from './place';
 import type { Why } from './restart';
 import { HEI_DRILLS, HOLE_DWELL, HOLE_F, HOLE_FEED, HOLE_FROM, HOLE_HIGH, NO_VALUE, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_INC, STEP_LOOP, STEP_SET, type NcStepFrame } from './steps';
 import { sourceLine } from './text';
+import { N_DRILL, N_LEFT, N_NOSE, N_THREAD_WORDS, N_TURN, wordsBody, wordsWhy } from './unfold-lathe';
 import { ARC_MIXED, COMP_SIZE, HIGH, NEED_SUBS, NEED_VALUES, N_DRIFT, N_KEPT, N_ROUND, SCALED, SCALED_ARC, UNREAD, chords, framesOf, pack, patch, sizeOf, tightOf, type Cut, type Out, type UnfoldAsk, type UnfoldDoc, type UnfoldResult } from './unfold';
 import { heiEnd, heiLine, qRefs, sieLine, type HeiLine, type SieLine, type Token } from './words';
 
@@ -48,7 +49,14 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
     const s = d.steps!;
     if (s.fault) throw new Stop(s.fault);
     if (!s.count) stop(NO_END, -1);
-    const flat = ask.subs || ask.macros;
+    const lathe = !!d.lathe;
+    // 631차: 선반 사이클의 윤곽은 다른 자리(부프로그램이나 표지 사이)에 있어, 풀면 돈 차례대로 적는다
+    const flat = ask.subs || ask.macros || (lathe && ask.cycles);
+    const said = new Map<number, string[]>();
+    if (lathe) for (const w of d.warnItems) for (const l of (w as { lines?: number[] }).lines ?? [w.line]) said.set(l, [...(said.get(l) ?? []), w.text]);
+    /** 그대로 둔 선반 사이클, 풀어 적은 것에 붙일 말 */
+    const left = new Set<string>();
+    const turnNotes = new Set<string>();
     const { source, moves: m, arcs } = d;
     const texts = new Map<number, string>();
     const textOf = (l: number): string => {
@@ -215,7 +223,7 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
         if (modal) {
           const what = tokens[tokens.indexOf(modal) + 1];
           const was = opened;
-          opened = !!what && ask.cycles && SIE_DRILLS.has(what.c);
+          opened = !lathe && !!what && ask.cycles && SIE_DRILLS.has(what.c);
           if (flat && what && !cycle) return remark(), false; // 부프로그램을 모달로 부름: 부를 때마다 펼쳤다
           if (opened || (!what && was)) return remark(), false;
           if (cycle) keeps(cycle.c);
@@ -223,7 +231,22 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           if (flat && !what && !first) return remark(), false;
           return write(edits), true;
         }
-        const drills = !!hole && ask.cycles && (cycle ? SIE_DRILLS.has(cycle.c) : opened);
+        // 631차: 선반 — 구멍 사이클은 그대로 두고, 선반 사이클은 간 길을 적는다
+        const turn = lathe && ask.cycles ? s.turns.get(k) : undefined;
+        let cut2: string[] | null = null;
+        if (turn) {
+          const why = wordsWhy(turn, said.get(l) ?? []);
+          if (typeof why === 'string') stop(why, l);
+          if (why === null) left.add(turn.name!);
+          else {
+            const made = wordsBody(turn, plain, 10 ** -digits);
+            cut2 = made.body;
+            for (const [on, t] of [[true, N_TURN], [made.nose, N_NOSE], [made.threads, N_THREAD_WORDS]] as const) if (on) turnNotes.add(t);
+            if (made.moved) rounded = true;
+            counts.holes++;
+          }
+        }
+        const drills = !lathe && !!hole && ask.cycles && (cycle ? SIE_DRILLS.has(cycle.c) : opened);
         if (hole && !drills && bent && (offZ() || pattern)) stop(NEED_CYCLES, l);
         if (cycle && !drills) keeps(cycle.c);
         const placed = tokens.find((x) => x.as === 'call' && SIE_PLACED.test(x.c));
@@ -275,13 +298,15 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           }
           if (bent && f.xf![0]! * f.xf![4]! - f.xf![1]! * f.xf![3]! < 0) for (const x of tokens) if (x.c === 'G' && (x.v === 41 || x.v === 42)) edits.push({ at: x.at, end: x.end, text: x.v === 41 ? 'G42' : 'G41' });
           if (drills) for (const x of [cycle, pattern]) if (x) drop(x);
+          if (cut2) for (const x of tokens) if (x.as === 'call' && x.c === turn!.name) drop(x);
           text = clean(patch(src, tidy(edits)));
-          const g = gs.filter((v) => v >= 0 && v <= 3).at(-1);
+          const g = gs.some((v) => v >= 33 && v < 36) ? 33 : gs.filter((v) => v >= 0 && v <= 3).at(-1);
           const drawn = !!at && arc >= 0 && (bent || (ask.frames && polar));
           const special = own.some((x) => x.c === 'CIP' || x.c === 'CT');
           if (drawn) void 0; // 도는 쪽을 새로 적었다
           else if (special) mode = 4;
           else if (g !== undefined) mode = g;
+          else if (lathe && mode === 33) void 0; // 나사는 이어진다
           else if (moves2 && !machine && !(cycle || pattern) && mode !== s.motion[k]! && turned) {
             if (s.motion[k] === 4) stop(ARC_MIXED, l);
             const j = sieLine(text).tokens.find((x) => x.as !== 'label')?.at ?? 0;
@@ -298,8 +323,9 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
           counts.calls++;
           mine.push(`; ${calling.filter((x) => x.c !== 'P').map((x) => src.slice(x.at, x.end)).join(' ')}`);
         }
-        if (drills) {
-          const body = drill(hole!, l, f, !!pattern);
+        if (cut2 || drills) {
+          const body = cut2 ?? drill(hole!, l, f, !!pattern);
+          if (cut2?.length) [mode, turned] = [0, true];
           if (body.length) {
             if (relative) body[0] = `G90 ${body[0]}`;
             for (const t of body) mine.push(t);
@@ -579,7 +605,9 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
     for (const x of all) if (x.text !== null && x.from >= 0 && x.text === textOf(x.from)) x.text = null;
     if (rounded) notes.push({ text: N_ROUND(digits), line: -1 });
     if (drifts) notes.push({ text: N_DRIFT, line: -1 });
-    if (kept.size) notes.push({ text: N_KEPT([...kept].join(' · ')), line: -1 });
+    for (const t of turnNotes) notes.push({ text: t, line: -1 });
+    if (left.size) notes.push({ text: N_LEFT([...left].join(' · ')), line: -1 });
+    if (kept.size) notes.push({ text: (lathe ? N_DRILL : N_KEPT)([...kept].join(' · ')), line: -1 });
     if (pecked) notes.push({ text: N_PECK, line: -1 });
     if (dropped) notes.push({ text: N_LABEL, line: -1 });
     return { ok: true, made: yield* pack(bytes, all, { digits, loose: rounded ? 0.51 : 0, notes, counts }) };

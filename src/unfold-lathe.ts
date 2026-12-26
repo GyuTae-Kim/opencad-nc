@@ -9,12 +9,14 @@
  * | 윤곽을 따라가는 원호 | G2 · G3 X Z I K(여유만큼 옮긴 원호 그대로) |
  * | 나사(G92 · G76) | G32(B · C 체계는 G33, LinuxCNC는 G33 K). G1으로 적으면 주축과 맞물리지 않아 산이 뭉개진다 |
  *
+ * 631차: Sinumerik의 CYCLE95 · CYCLE97 · CYCLE94 · CYCLE96도(wordsWhy · wordsBody). 이송이 사이클 안에서 바뀌고(FF1 ~ FF3), 다듬질의 노즈 보정은 사이클이 켜며, 나사 줄마다 시작 각이 다르다.
+ *
  * 짓지 않는 것: 보정을 켠 채 부른 사이클(G71은 보정을 듣지 않는데 풀어 적은 G1은 듣는다), 부른 자리를 모르는 사이클, 절입을 기계의 매개변수에서 읽는 사이클, 해석기가 다 그리지 못했다고 말한 사이클.
  */
 import type { NcDialect, NcLatheSystem } from './model';
 import { TURN_CCW, TURN_CW, TURN_RAPID, TURN_THREAD, type NcTurnStep } from './steps';
 
-export const TURN_OTHER = '이 컨트롤러의 선반 사이클은 펼치지 않습니다. Fanuc · Haas · LinuxCNC만 됩니다.';
+export const TURN_OTHER = '이 컨트롤러의 선반 사이클은 펼치지 않습니다. Fanuc · Haas · LinuxCNC · Sinumerik만 됩니다.';
 export const NEED_TURN = 'G70 ~ G73은 윤곽의 줄 번호를 가리켜, 부르기나 변수만 펼칠 수 없습니다. 「선반 사이클」도 함께 고르십시오.';
 export const TURN_VALUES = '사이클의 값을 변수로 적은 줄입니다. 소수점이 있고 없음에 따라 뜻이 달라져 값만 바꿔 적을 수 없습니다. 「선반 사이클」도 함께 고르십시오.';
 const COMP = '노즈 보정(G41 · G42)을 켠 채로 부르는 사이클입니다. 사이클 안에서 보정이 듣는지가 컨트롤러마다 달라 이동으로 풀지 않습니다. 사이클 앞에서 G40으로 끄십시오.';
@@ -23,6 +25,7 @@ const SETUP = '절입과 횟수를 적은 첫 블록이 없습니다. 기계의 
 const TAPER = '나사의 끝 테이퍼(E · L)는 G33을 이어 적어야 합니다. 이은 줄에서 LinuxCNC가 주축을 다시 기다리는지 확인하지 못해 풀지 않습니다.';
 export const N_TURN = '사이클 안에서 물러나는 길과 절입의 수는 기계의 매개변수에 따라 조금 다릅니다. 앱이 3D에 그린 길 그대로 적었습니다.';
 export const N_THREAD = '나사는 주축과 맞물리는 G32 · G33으로 적었습니다. 산이 맞으려면 모든 절입을 같은 회전수로 깎아야 합니다.';
+export const N_THREAD_WORDS = '나사는 주축과 맞물리는 G33으로 적고, 여러 줄 나사의 시작 각(SF)을 줄마다 적었습니다. 산이 맞으려면 모든 절입을 같은 회전수로 깎아야 합니다.';
 export const N_DRILL = (l: string): string => `구멍 사이클 ${l}은(는) 그대로 두었습니다.`;
 
 export const turnable = (d: NcDialect): boolean => d === 'fanuc' || d === 'iso' || d === 'haas' || d === 'linuxcnc';
@@ -128,4 +131,60 @@ export function turnBody(t: NcTurnStep, line: number, o: { num(v: number): strin
     now = g;
   }
   return { body, now, threads, moved };
+}
+
+// ───────────────────────── Sinumerik(631차) ─────────────────────────
+
+/** 이동으로 풀어 적는 사이클. CYCLE93은 날의 폭과 두 번째 날(D)을, CYCLE92는 바꾼 회전수를, CYCLE98은 마디를 잇는 법을 기계가 정해 그대로 둔다 */
+const WORD_TURNS: ReadonlySet<string> = new Set(['CYCLE94', 'CYCLE95', 'CYCLE96', 'CYCLE97']);
+export const N_LEFT = (l: string): string => `사이클 ${l}은(는) 그대로 두었습니다. 날의 폭이나 회전수처럼 기계가 든 값으로 움직여, 앱이 그린 길을 적으면 다르게 깎입니다.`;
+export const N_NOSE = '다듬질과 언더컷에는 사이클이 스스로 켜는 노즈 보정(G41 · G42)을 적었습니다. 공구 자료에 노즈 반지름과 날의 방향이 있어야 합니다.';
+const EMPTY = '앱이 이 사이클의 길을 그리지 못했습니다.';
+
+/** 풀 수 없으면 그 까닭, 그대로 두면 null, 풀 수 있으면 참 */
+export function wordsWhy(t: NcTurnStep, says: readonly string[]): string | true | null {
+  if (!WORD_TURNS.has(t.name!)) return null;
+  const short = says.find((x) => x.startsWith(t.name!) && (SHORT.test(x) || /파고들 수/.test(x)));
+  if (short) return short;
+  if (!t.path.length) return says.find((x) => x.startsWith(t.name!)) ?? EMPTY;
+  return t.from ? true : FROM;
+}
+
+/** 간 길 → 줄들. num = 좌표를 적는 법, one = 적는 가장 작은 자리. 돌려주는 nose = 노즈 보정을 켰다, threads = 나사가 있다, moved = 원호의 가운데를 한 자리 옮겼다 */
+export function wordsBody(t: NcTurnStep, num: (v: number) => string, one: number): { body: string[]; nose: boolean; threads: boolean; moved: boolean } {
+  const body: string[] = [];
+  const more = t.more!;
+  let at: [string, string] = [num(t.from![0]), num(t.from![1])];
+  let now = -1;
+  let fed = t.feed!;
+  const out = { body, nose: false, threads: false, moved: false };
+  for (let q = 0, w = 0; q < t.path.length; q += 6, w += 3) {
+    const kind = t.path[q + 1]!;
+    const to: [string, string] = [num(t.path[q + 2]!), num(t.path[q + 3]!)];
+    const [feed, comp, angle] = [more[w]!, more[w + 1]!, more[w + 2]!];
+    const arc = kind === TURN_CW || kind === TURN_CCW;
+    const words = [0, 1].filter((a) => arc || to[a] !== at[a]).map((a) => `${'XZ'[a]}${to[a]}`);
+    const was = at;
+    at = to;
+    if (!words.length && !comp) continue;
+    if (arc) {
+      const c = centered([(Number(to[0]) - Number(was[0])) * t.wide, Number(to[1]) - Number(was[1])], [t.path[q + 4]!, t.path[q + 5]!], one, num);
+      out.moved ||= c[2];
+      for (const a of [0, 1] as const) if (Number(c[a]) || (a && !Number(c[0]))) words.push(`${'IK'[a]}${c[a]}`);
+    }
+    if (kind === TURN_THREAD) {
+      out.threads = true;
+      words.push(`${t.path[q + 5] ? 'I' : 'K'}${num(t.path[q + 4]!)}`);
+      if (angle) words.push(`SF=${num(angle)}`);
+    } else if (kind !== TURN_RAPID && feed > 0 && Math.abs(feed - fed) > 1e-9) {
+      words.push(`F${num(feed)}`);
+      fed = feed;
+    }
+    if (comp > 40) out.nose = true;
+    body.push([kind !== now || arc ? `G${kind === TURN_THREAD ? 33 : kind}` : '', comp ? `G${comp}` : '', ...words].filter(Boolean).join(' '));
+    now = kind;
+  }
+  // 사이클이 끝나면 F는 앞의 것으로 돌아간다
+  if (fed !== t.feed && t.feed! > 0) body.push(`F${num(t.feed!)}`);
+  return out;
 }

@@ -25,6 +25,7 @@ interface TurnProgram {
   arcs: Pick<NcArcs, 'center' | 'plane' | 'sweep'>;
   compRuns?: readonly NcCompRun[];
   threads?: readonly number[];
+  grooves?: readonly number[];
   css?: readonly number[];
   tools: readonly NcTool[];
 }
@@ -46,7 +47,7 @@ const WORDS: readonly [RegExp, Partial<Pick<TurnTool, 'kind' | 'tip' | 'angle'>>
   [/\bTAP(?:PING)?\b|GEWINDEBOHR|탭|タップ|丝锥|攻丝/i, { kind: 'none' }],
   [/FACE\s*GROOV|AXIAL\s*GROOV|TREPAN|정면\s*홈|단면\s*홈|앞면\s*홈|端面溝|端面槽|AXIALSTECH/i, { kind: 'face', tip: 4 }],
   [/(?:\bI\.?D\.?|INTERNAL|INSIDE|INNEN|내경|안지름|안쪽|内径|内孔)\s*[-_ ]*(?:GROOV|홈|溝|切?槽|STECH)|INNENSTECH/i, { kind: 'groove', tip: 1 }],
-  [/GROOV|PART(?:ING)?[- ]*(?:OFF|TOOL|BLADE)|PARTING|CUT[- ]?OFF|ABSTECH|EINSTECH|STECHD|홈|절단|溝入|突切|切断|切槽|割刀/i, { kind: 'groove', tip: 4 }],
+  [/GROOV|PLUNGE?[-_ ]*CUT|PART(?:ING)?[- ]*(?:OFF|TOOL|BLADE)|PARTING|CUT[- ]?OFF|ABSTECH|EINSTECH|STECHD|홈|절단|溝入|突切|切断|切槽|割刀/i, { kind: 'groove', tip: 4 }],
   [/CENT(?:ER|RE)\s*DRILL|SPOT|ZENTRIER|센터\s*드릴|センタ|中心钻/i, { kind: 'drill', angle: 118 }],
   [/REAM|REIBAHLE|리머|リーマ|铰刀/i, { kind: 'drill', angle: 180 }],
   [/U-?DRILL|INSERT(?:ED)?\s*DRILL|WENDEPLATTENBOHR|인서트\s*드릴/i, { kind: 'drill', angle: 180 }],
@@ -62,10 +63,10 @@ const INSERT = /\b[A-Z]{4}\s*-?\s*\d{2}\s*-?\s*[0-9T]\d\s*-?\s*(\d{2})(?!\d)/i;
 /** CR=0.8 · R0.4 · NOSE R 0.8 · TNR 0.4 · RE0.8 */
 const NOSE = /(?:\bCR|\bNOSE\s*(?:RADIUS|RAD|R)?|\bTNR|\bRE|\bR|노즈\s*(?:R|반지름)?)\s*[=:]?\s*(\d*\.\d+|\d+\.?)(?![\d.])/i;
 /** 홈 폭: W=3 · WIDTH 3.0 · 3MM(홈 공구의 주석에서만) */
-const WIDE = /(?:\bW(?:IDTH)?|폭|幅|宽|BREITE)\s*[=:]?\s*(\d*\.\d+|\d+\.?)|(\d*\.\d+|\d+)\s*(?:MM|IN(?:CH)?|")/i;
+const WIDE = /(?:\bW(?:IDTH)?|폭|幅|宽|BREITE)\s*[=:]?\s*(\d*\.\d+|\d+\.?)|PLUNGE_CUTTER_(\d+(?:\.\d+)?)|(\d*\.\d+|\d+)\s*(?:MM|IN(?:CH)?|")/i;
 
 const numberOf = (m: RegExpExecArray | null): number => {
-  const v = parseFloat(m?.[1] ?? m?.[2] ?? '');
+  const v = parseFloat(m?.[1] ?? m?.[2] ?? m?.[3] ?? '');
   return v > 0 ? v : 0;
 };
 
@@ -93,9 +94,10 @@ function survey(p: TurnProgram): Map<number, Seen> {
   const thread = new Uint8Array(m.count);
   for (let k = 0; k < (p.threads?.length ?? 0); k += 2) thread.fill(1, p.threads![k]!, p.threads![k + 1]!);
   const out = new Map<number, Seen>();
+  const gone = leaving(p);
   // Z0이 앞면인 프로그램이 거의 모두다
   let front = 0;
-  for (let i = 0; i < m.count; i++) if (isCut(m, i)) front = Math.max(front, pts[i * 3 + 5]!);
+  for (let i = 0; i < m.count; i++) if (isCut(m, i) && !gone[i]) front = Math.max(front, pts[i * 3 + 5]!);
   let was: Seen | null = null;
   /** 바로 앞에서 축 방향으로 깎은 쪽(아니면 0) */
   let along = 0;
@@ -119,7 +121,7 @@ function survey(p: TurnProgram): Map<number, Seen> {
       if (dz * along <= 1e-9) s.away += Math.sign(dx);
       along = 0;
     } else if (along && dz * along < -1e-6) along = 0; // 630차: 깎은 겉을 따라 곧장 되돌아간 뒤에 X가 바뀌는 것은 다음 층으로 들어가는 것이다(물러나는 거리가 0인 G71)
-    if (!isCut(m, i)) continue;
+    if (!isCut(m, i) || gone[i]) continue;
     s.cuts++;
     if (m.flags[i]! & FLAG_OFF_WORK) s.posed++;
     s.threads += thread[i]!;
@@ -132,6 +134,28 @@ function survey(p: TurnProgram): Map<number, Seen> {
         dip = Math.max(0, -dx);
       }
     } else s.along += Math.abs(dz);
+  }
+  return out;
+}
+
+/**
+ * 631차: 이송으로 공구를 바꾸는 자리까지 물러나는 이동(G1 X200. 뒤에 T0303). 깎는 것이 아니라서 봉의 굵기도 앞면도 말해 주지 않는다 — 전에는 그 끝을 소재의 겉으로 보아 지름 50의 봉이 200이 됐다.
+ * 공구를 바꾸거나 끝나는 자리에서 거슬러, X를 바꾸지 않는 급속과 바깥 · 앞으로만 가는 이송을 모은다. X가 바깥으로 가는 것부터만 센다(그 앞에 Z로만 앞으로 간 것은 뒤에서 앞으로 깎은 것일 수 있다).
+ * 일의 양: 이동의 수
+ */
+function leaving({ moves: m }: TurnProgram): Uint8Array {
+  const out = new Uint8Array(m.count);
+  for (let last = 0; last < m.count; last++) {
+    if ((last + 1 < m.count && m.tool[last + 1] === m.tool[last]) || m.flags[last]! & FLAG_MACHINE_EST) continue;
+    for (let i = last, first = last + 1; i >= 0 && m.tool[i] === m.tool[last]; i--) {
+      const k = i * 3;
+      const [dx, dz] = [Math.abs(m.points[k + 3]!) - Math.abs(m.points[k]!), m.points[k + 5]! - m.points[k + 2]!];
+      if (!isCut(m, i) ? Math.abs(dx) > 1e-6 : dx < -1e-6 || (dx <= 1e-6 && dz <= 1e-6)) break;
+      if (dx > 1e-6) {
+        for (let j = i; j < first; j++) out[j] = 1;
+        first = i;
+      }
+    }
   }
   return out;
 }
@@ -175,7 +199,9 @@ export function turnToolRows(p: TurnProgram, lineAt: (i: number) => string, line
     else if (insert) [r, from.r] = [(Number(insert[1]) / 10) * u, 'file'];
     else if (numberOf(NOSE.exec(text))) [r, from.r] = [numberOf(NOSE.exec(text)), 'file'];
     let size = 0;
-    if (kind === 'drill' && t?.diameter) [size, from.size] = [t.diameter, 'file'];
+    // Sinumerik 공구 목록의 이름(DRILL_10)은 지름을 적는다
+    const drill = t?.diameter || numberOf(/\bDRILL_(\d+(?:\.\d+)?)/i.exec(text));
+    if (kind === 'drill' && drill) [size, from.size] = [drill, 'file'];
     else if ((kind === 'groove' || kind === 'face') && (numberOf(WIDE.exec(text)) || t?.diameter)) [size, from.size] = [numberOf(WIDE.exec(text)) || t!.diameter!, 'file'];
     // ── 사용자 ──
     if (own.kind && TURN_TOOL_KINDS.includes(own.kind)) {
@@ -193,6 +219,33 @@ export function turnToolRows(p: TurnProgram, lineAt: (i: number) => string, line
   });
 }
 
+/**
+ * 631차: 이동의 점들. CYCLE93은 홈의 윤곽을 그려 두 벽을 날의 두 귀(D와 D + 1)로 깎는데, 한 귀가 윤곽을 다 따라간다고 보면 홈이 날의 폭만큼 넓어진다.
+ * 큰 쪽 벽을 깎는 이동은 큰 귀가 거기 있도록 옮긴다. 날이 바닥보다 좁으면 건너편 벽을 넘지 않는다. 폭을 모르는 날은 깎지 않으니 그대로.
+ * 일의 양: 그 구간의 이동 수
+ */
+export function turnPoints(p: TurnProgram, rows: readonly TurnToolRow[]): Float64Array {
+  const { moves: m, grooves: g = [] } = p;
+  if (!g.length) return m.points;
+  const out = m.points.slice();
+  const tools = new Map(rows.map((r) => [r.number, r.tool]));
+  for (let k = 0; k < g.length; k += 6) {
+    const [first, end, axis, lo, hi, big] = [g[k]!, g[k + 1]!, g[k + 2]!, g[k + 3]!, g[k + 4]!, g[k + 5]!];
+    const t = tools.get(m.tool[first] ?? NaN);
+    if (!t || !(t.size > 0) || t.kind !== (axis ? 'groove' : 'face')) continue;
+    // 날의 작은 쪽 귀에서 적는 자리(기준)까지
+    const side = (LATHE_TIP[t.tip] ?? LATHE_TIP[4]!)[axis ? 0 : 1];
+    const base = side > 0 ? t.size : side < 0 ? 0 : t.size / 2;
+    const fits = t.size <= hi - lo + 1e-9;
+    for (let i = first + 1; i <= end; i++) {
+      const v = m.points[i * 3 + axis]!;
+      const left = big ? Math.max(v - t.size, fits ? lo : -Infinity) : Math.min(v, fits ? hi - t.size : Infinity);
+      out[i * 3 + axis] = left + base;
+    }
+  }
+  return out;
+}
+
 /** 소재의 처음 값. 프로그램에는 봉의 크기가 없어 깎는 길과 그 위를 지나는 급속에서 어림한다 */
 export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnStock | null {
   const { moves: m } = p;
@@ -203,6 +256,9 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
   for (let k = 0; k < (p.threads?.length ?? 0); k += 2) thread.fill(1, p.threads![k]!, p.threads![k + 1]!);
   let [wide, turned, low, high, facing, step] = [0, 0, Infinity, -Infinity, -Infinity, -Infinity];
   let outside = false;
+  const gone = leaving(p);
+  /** 이송으로 물러난 데(가장 바깥) */
+  let away = 0;
   /** X로만 축 쪽으로 간 이송의 Z. 이어서 척 쪽으로 깎으면 앞면이 아니라 들어가는 길이다 */
   let across = -Infinity;
   for (let i = 0; i < m.count; i++) {
@@ -214,6 +270,10 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
     }
     if (!isCut(m, i) || thread[i] || !row || row.tool.kind === 'none' || row.tool.kind === 'live') continue;
     const k = i * 3;
+    if (gone[i]) {
+      away = Math.max(away, Math.abs(pts[k + 3]!));
+      continue;
+    }
     const [x0, z0, x1, z1] = [Math.abs(pts[k]!), pts[k + 2]!, Math.abs(pts[k + 3]!), pts[k + 5]!];
     if (Math.abs(pts[k + 1]!) > 1e-6 || Math.abs(pts[k + 4]!) > 1e-6 || (m.kind[i] === MOVE_DRILL && x1 > 1e-6)) continue;
     const sharp = row.tool.kind === 'drill' ? row.tool.size / 2 : 0;
@@ -229,6 +289,8 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
   }
   facing = Math.max(facing, across);
   if (!(wide > 0) || low === Infinity) return null;
+  // 깎은 데보다 바깥을 말해 주는 것이 물러난 데뿐이면(끝까지 급속이 없는 짧은 프로그램) 거기까지. 다만 깎은 지름의 1.5배를 넘으면 공구를 바꾸는 자리로 본다
+  if (away > wide && wide - turned < 1e-6) wide = Math.min(away, 1.5 * wide);
   // 앞면을 깎는 것 가운데 가장 앞의 것. 다른 길이 그보다 한참 앞에서 시작하면(턱을 깎는 것 · 뒤에서 앞으로 깎는 것) 앞면이 아니다
   const face = facing >= step - 1e-6 && facing >= low && high - facing <= 10 * mm ? facing : -Infinity;
   // 모서리를 딴 자리나 윤곽의 처음이 Z0보다 앞이면(척 쪽이 Z0인 프로그램) 거기, 아니면 가장 흔한 약속대로 Z0
@@ -244,6 +306,7 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[]): TurnSto
     const [x0, z0, x1, z1] = [Math.abs(pts[k]!), pts[k + 2]!, Math.abs(pts[k + 3]!), pts[k + 5]!];
     const inward = (LATHE_TIP[row?.tool.tip ?? 4]?.[1] ?? -1) > 0 && row?.tool.kind !== 'drill';
     if (isCut(m, i)) {
+      if (gone[i]) continue;
       if (Math.abs(z1 - face) < 1e-6) faced = true;
       if (row?.tool.kind === 'drill' || (x0 < 1e-6 && x1 < 1e-6)) drilled = true;
       if (inward) cutId.add(m.tool[i]!);

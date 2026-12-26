@@ -172,9 +172,8 @@ export interface Out {
 export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Generator<void, UnfoldResult> {
   try {
     const { steps, dialect } = d;
-    // Sinumerik의 선반은 낱말로 적는 쪽(unfold-words.ts)이 거절한다
     const lathe = !!d.lathe;
-    if (lathe && !turnable(dialect)) stop(worded(dialect) ? LATHE : TURN_OTHER, -1);
+    if (lathe && !turnable(dialect)) stop(TURN_OTHER, -1);
     if (!steps || worded(dialect)) throw new Error('makeFlat');
     const s = steps;
     if (s.fault) throw new Stop(s.fault);
@@ -887,6 +886,8 @@ function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: 
     const c = s.codes[i + 1]!;
     if (words) {
       // 628차: 부르는 M(M99 · M89)은 풀었고, 원호를 켜는 코드와 극의 자리는 이동에서 견줬다
+      // 631차: 선반 사이클이 켜는 노즈 보정과 나사(G33)도
+      if (d.lathe && ask.cycles && (c === 330 || c === 400 || c === 410 || c === 420)) continue;
       if (c === CODE_M + 99 || c === CODE_M + 89 || c < 50 || c === 900 || c === 910 || (ask.frames && ((c >= 1100 && c <= 1120) || c === 410 || c === 420))) continue;
       yield [s.codes[i]!, c];
       continue;

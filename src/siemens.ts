@@ -39,7 +39,7 @@ import { EXPR_DEPTH_MAX, EXPR_TOO_DEEP, ExprError } from './expr';
 import { Block, Runner, THREAD_PASS_MAX, WCS_OFF, ZERO3, affine, composeAffine, diagAbout, registerDialectParser, rotAbout, type Affine, type GcodeOptions } from './gcode';
 import { G7X_MAX_LEVELS, cycle95Rough, g7xCorners, g7xLine, g7xOffset, g7xPolyline, g7xSide, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
 import { FLAG_CYCLE, JOB_FILE_MARK, jobMarkName, MOVE_ARC, MOVE_FEED, MOVE_RAPID, PLANE_AXES, type NcProgram } from './model';
-import { CODE_M, CODE_T, ENDLESS, BAD_BLOCK, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_LOOP, STEP_SET, SYSTEM } from './steps';
+import { CODE_M, CODE_T, ENDLESS, BAD_BLOCK, STEP_BACK, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_LOOP, STEP_SET, SYSTEM, TURN_THREAD } from './steps';
 import { sourceLine, type NcSource } from './text';
 
 const DEG = Math.PI / 180;
@@ -62,6 +62,8 @@ const IGNORE_WORDS = new Set([
 ]);
 /** 무시하는 주소(값을 읽고 버린다) */
 const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
+/** 631차: 펼치기가 이동으로 풀어 적을 수 있는 선반 사이클(길을 steps.ts에 적는다)과, 그대로 두는 것 */
+const SIE_TURNS: ReadonlySet<string> = new Set(['CYCLE92', 'CYCLE93', 'CYCLE94', 'CYCLE95', 'CYCLE96', 'CYCLE97', 'CYCLE98']);
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR', 'ROTS', 'AROTS', 'CROTS']);
 /** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
@@ -1412,6 +1414,21 @@ class SiemensRunner extends Runner {
   }
 
   // ── 블록 ──
+  /** 631차: 주도 주축(SETMS)의 번호. 아직 모르면 null */
+  private master: number | null = null;
+  /** 주도 주축이 아닌 주축마다의 회전수와 도는 쪽(M3 · M4, 섰으면 0) */
+  private spindles = new Map<number, { speed: number; dir: number }>();
+  /** SETMS(n): S · M3 · 회전당 이송은 이제 n번 주축의 것이다. 전에는 「부프로그램 SETMS를 찾지 못함」이라 하고, S1=1500 M1=3을 버려 회전당 이송의 시간이 빠졌다 */
+  private setMaster(n: number): void {
+    const was = this.master ?? 1;
+    this.master = n;
+    if (n === was) return;
+    this.spindles.set(was, { speed: this.speed, dir: this.spindleDir });
+    const to = this.spindles.get(n) ?? { speed: 0, dir: 0 };
+    this.speed = to.speed;
+    this.spindleDir = to.dir;
+  }
+
   private toolNumber(name: string): number {
     if (/^\d+$/.test(name)) return +name;
     let n = this.toolByName.get(name);
@@ -1531,6 +1548,16 @@ class SiemensRunner extends Runner {
           sc.i = e < 0 ? sc.s.length : e + 1;
           const ax = 'ABC'.indexOf(sc.s.slice(sc.s.lastIndexOf('[', sc.i) + 1, sc.i - 1).trim() || '?');
           const set = sc.eat('=');
+          // 631차: 주축 번호를 적은 최고 회전수 LIMS[1]=2500 — 주도 주축의 것만 듣는다. 전에는 버려 10000rpm으로 셌다
+          const spin = Number(/\[\s*(\d+)\s*\]\s*=\s*$/.exec(sc.s.slice(0, sc.i))?.[1] ?? 0);
+          if (set && id === 'LIMS' && spin) {
+            const v = Math.abs(this.expr(sc));
+            if (spin === (this.master ??= spin)) {
+              this.lims = v;
+              this.capRpm();
+            }
+            continue;
+          }
           if (set && id === 'FGREF' && ax >= 0) {
             const r = this.expr(sc);
             if (r > 0) this.sRef[ax] = r * (this.blockInch ? 25.4 : 1);
@@ -1549,6 +1576,25 @@ class SiemensRunner extends Runner {
       throw new ExprError(`알 수 없는 글자 '${c}'`);
     }
 
+    for (const c of calls) if (c.name === 'SETMS') this.setMaster(Math.round(c.args[0] ?? 1));
+    if (idents.includes('SETMS')) this.setMaster(1);
+    // 631차: 주축을 번호로 적은 S1= · M1= — 주도 주축의 것은 S · M과 같고, 다른 주축의 것은 그 주축에 적어 둔다
+    for (const { name, value: v } of words.slice()) {
+      const w = /^([SM])(\d+)$/.exec(name);
+      if (!w || v === undefined) continue;
+      const n = Number(w[2]);
+      // SETMS도 번호 없는 S · M도 아직 없으면 처음 부른 주축이 주도 주축이다(기계 데이터가 정하는 번호를 모른다)
+      this.master ??= n;
+      const mine = n === this.master;
+      const kept = this.spindles.get(n) ?? { speed: 0, dir: 0 };
+      if (w[1] === 'S') {
+        if (mine) words.push({ name: 'S', value: v });
+        else kept.speed = Math.abs(v);
+      } else if (mine) ms.push(v);
+      else if (v >= 3 && v <= 5) kept.dir = v === 5 ? 0 : v;
+      if (!mine) this.spindles.set(n, kept);
+    }
+    if (this.master === null && (words.some((w) => w.name === 'S') || ms.some((m) => m === 3 || m === 4))) this.master = 1;
     const word = (n: string): Word | undefined => {
       for (let k = words.length - 1; k >= 0; k--) if (words[k]!.name === n) return words[k];
       return undefined;
@@ -2048,13 +2094,20 @@ class SiemensRunner extends Runner {
     // 528차: 부프로그램 되풀이 P(1~9999 — 검색 요지)는 인수를 넘기는 꼴(PROC_A(5) P3)에도 — 전에는 인수 없는 이름·L 꼴만 P를 읽고 괄호 꼴은 한 번만 했다
     const reps = Math.max(1, Math.round(pRep ?? 1));
     for (const c of calls) {
+      if (this.log && this.lathe && SIE_TURNS.has(c.name)) {
+        const at = this.told([this.pos[0]!, this.pos[1]!, this.pos[2]!]);
+        this.log.lathe(c.name, (this.known & 5) === 5 ? [at[0], at[2]] : null, this.axScale[0]! / this.scale, this.feed / this.feedDiv / (this.feedMode === 93 ? 1 : this.scale));
+      }
       // 445차: 바로 부름도 sCycle의 G 번호 표(CYCLE81~89·CYCLE840)와 같게 — 전에는 `8\d`가 표에 없는 CYCLE80도 받아 알림 없이 CYCLE81 드릴로 그렸다(이제 아래 「지원하지 않음」 알림 길)
       if (/^CYCLE8[1-9]$|^CYCLE840$/.test(c.name)) this.sCycle(c.name, c.args, line);
       else if (c.name === 'HOLES1' || c.name === 'HOLES2' || c.name === 'CYCLE801') this.holes(c.name, c.args, line, c.strs[11]);
       else if (c.name === 'CYCLE832' || c.name === 'MSG' || c.name === 'SETAL') {
         /* 고속 가공 설정·글: 모양 없음 */
         if (c.name === 'CYCLE832') this.skipWidth(line);
-      } else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
+      } else if (c.name === 'SETMS') {
+        /* 블록의 처음에 바꿨다 */
+      } else if (c.name === 'WORKPIECE') this.w.add('소재를 적은 WORKPIECE의 값은 읽지 않음 — 소재는 깎는 길에서 어림함', line);
+      else if (c.name === 'CYCLE800') this.cycle800(c.args, c.strs[1], line);
       else if (this.sections.has(c.name)) this.callSub(c.name, reps, c.args, line, false);
       else if (c.name === 'POCKET1' || c.name === 'POCKET2' || c.name === 'POCKET3' || c.name === 'POCKET4') this.pocket(c.name, c.args, line);
       else if (c.name === 'SLOT1' || c.name === 'SLOT2' || c.name === 'LONGHOLE') this.slot(c.name, c.args, line);
@@ -2333,7 +2386,7 @@ class SiemensRunner extends Runner {
       } else if (name === 'CTOL') this.skipWidth(line);
       return;
     }
-    if (/^(?:[XYZABCIJKFSTDP]|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][123])$/.test(name)) {
+    if (/^(?:[XYZABCIJKFSTDP]|[SM]\d{1,2}|CR|AR|AP|RP|TURN|I1|J1|K1|X1|Y1|Z1|FP|RND|RNDM|CHF|CHR|ANG[12]?|FRC|FRCM|[ABC][123])$/.test(name)) {
       words.push({ name, value: v, mode, dia, way });
       return;
     }
@@ -2567,7 +2620,9 @@ class SiemensRunner extends Runner {
         this.drillAt(c, p0, p1, da, this.pos[p0]!, this.pos[p1]!, rD, zD, line);
       }
     };
-    this.atLead(pit * s, draw, rigid ? Math.abs(a[10] ?? 0) : 0);
+    // 631차: 탭 사이클만 나사다. 전에는 CYCLE81 ~ 89가 모두 나사로 남아, 선반에서 드릴로 낸 구멍을 깎지 않았다
+    if (kp) this.atLead(pit * s, draw, rigid ? Math.abs(a[10] ?? 0) : 0);
+    else draw();
     this.tapOut = 0;
     this.outFeed = 0;
     this.boreOut = null;
@@ -3283,6 +3338,9 @@ class SiemensRunner extends Runner {
    * 반복 한 번은 보통 이동을 하나 넘게 만들므로 반복 수도 남은 이동 수까지만(길이 0 이동만 만드는 아주 작은 절입·간격도 멈춘다).
    * 멈췄으면(stopped) 부른 쪽이 mb.overflow를 켜 run이 그 줄에서 "이동이 …개를 넘어 나머지는 읽지 않음"으로 읽기를 멈춘다
    */
+  /** 631차: 나사 사이클이 산을 깎는 동안의 시작 각(아니면 null)과, 리드를 재는 축이 X인가 */
+  private threadSf: number | null = null;
+  private threadFace = false;
   private cycleMover(line: number): CycleMover {
     const [a0, a1, a2] = PLANE_AXES[this.plane]!;
     const budget = Math.max(0, this.maxMoves - this.mb.count);
@@ -3314,6 +3372,13 @@ class SiemensRunner extends Runner {
           b.cAbs = (1 << a0) | (1 << a1);
         }
         if (g !== 0 && f > 0) b.set(LET('F'), f, true);
+        // 631차: 선반 사이클이 가는 길(펼치기가 적을 것). 원호의 가운데는 시작점에서
+        if (this.log && this.lathe && p) {
+          const at = this.told([this.pos[0]!, this.pos[1]!, this.pos[2]!]);
+          const wide = this.axScale[0]! / this.scale;
+          const lead = this.threadSf !== null && g === 1;
+          this.log.step(line, lead ? TURN_THREAD : g, p[1], p[0], lead ? f : c ? c[1] - at[0] * wide : 0, lead ? +this.threadFace : c ? c[0] - at[2] : 0, lead ? 0 : f, comp ?? 0, this.threadSf ?? 0);
+        }
         this.exec(b, line);
         if (this.mb.count >= this.maxMoves) stop = true;
       },
@@ -4134,11 +4199,14 @@ class SiemensRunner extends Runner {
 
     const { go, move, stopped } = this.cycleMover(line);
     const putUV = (g: 0 | 1 | 2 | 3, u: number, v: number, f: number, c?: [number, number]): void =>
-      move(g, [u / this.axScale[a0]!, v / this.axScale[a1]!], null, f, c ? [c[0] / s, c[1] / s] : undefined);
+      move(g, [u / this.axScale[a0]!, v / this.axScale[a1]!], null, f, c ? [c[0] / s, c[1] / s] : undefined, side);
     const put = (g: 0 | 1, p: number, q: number, f = 0): void => {
       const [u, v] = fromPQ(p, q);
       putUV(g, u, v, f);
     };
+    // 631차: 다듬질의 노즈 보정은 사이클이 스스로 켜고 끈다(808D ADVANCED 선반 설명서 — 검색 요지). 공구는 얕은 쪽에 있다. 밀링으로 읽은 글은 전과 같다
+    const nose = !this.lathe ? undefined : det > 0 ? 42 : 41;
+    let side: 40 | 41 | 42 | undefined;
     const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
     this.inCycle = true;
     try {
@@ -4161,13 +4229,17 @@ class SiemensRunner extends Runner {
         const [ps, qs] = toPQ(els[0]!.su, els[0]!.sv);
         put(0, S[0], S[1]);
         put(0, ps - (allowCut + rn + (this.displayInch ? 1 / 25.4 : 1)), qs);
+        side = nose;
         put(1, ps, qs, ff3);
+        side = undefined;
         for (const e of els) {
           if (!go()) break;
           if (e.arc) putUV(e.sweep > 0 ? 3 : 2, e.eu, e.ev, ff3, [e.cu, e.cv]);
           else putUV(1, e.eu, e.ev, ff3);
         }
+        side = nose && 40;
         put(0, S[0], S[1]);
+        side = undefined;
       }
     } finally {
       this.inCycle = false;
@@ -4573,6 +4645,14 @@ class SiemensRunner extends Runner {
       put(0, p);
     };
     const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    // 631차: 시작 쪽 벽과 다른 쪽 벽을 날의 두 귀로 깎는다 — 어느 이동이 어느 귀의 것인지와 바닥의 두 끝(폭을 재는 축에서)
+    const wide = face ? a1 : a0;
+    const ends = [G(dg * tan1, dg), G(wg - dg * tan2, dg)].map((p) => p[face ? 1 : 0] + this.off[wide]!);
+    let start = this.mb.count;
+    const edge = (first: boolean): void => {
+      if (this.lathe && !this.xf && this.mb.count > start) this.grooves.push(start, this.mb.count, wide, Math.min(ends[0]!, ends[1]!), Math.max(ends[0]!, ends[1]!), ends[0]! > ends[1]! === first ? 1 : 0);
+      start = this.mb.count;
+    };
     const zsdG0 = Math.round(this.zsd.get(4) ?? 0) === 1;
     let first = true;
     this.inCycle = true;
@@ -4603,6 +4683,7 @@ class SiemensRunner extends Runner {
         }
         put(first && !zsdG0 ? 1 : 0, up(out));
         first = false;
+        edge(2 * k <= nseg);
       }
       // ② 옆면 각이 있으면 옆면을 한 번에(위에서 바닥 모서리까지)
       const rb = rough.findIndex((el) => onBase(el, nb));
@@ -4612,12 +4693,14 @@ class SiemensRunner extends Runner {
           put(1, R1);
           for (let i = 0; i < rb; i++) emit(rough[i]!);
           put(0, up([lu, lv]));
+          edge(true);
         }
         if (ang2 > 0 && go()) {
           put(0, up(R2));
           put(1, R2);
           for (let i = rough.length - 1; i > rb; i--) emit(rev(rough[i]!));
           put(0, up([lu, lv]));
+          edge(false);
         }
       }
       // ③ 다듬질: 시작 쪽 가장자리 → 가운데, 다른 쪽 가장자리 → 가운데
@@ -4629,6 +4712,7 @@ class SiemensRunner extends Runner {
         for (let i = 1; i < bi; i++) emit(els[i]!);
         put(1, mid);
         put(0, up(mid));
+        edge(true);
         const last = els[els.length - 1]!;
         const t2: P2 = [last.su, last.sv];
         put(0, add(t2, -vrt));
@@ -4636,6 +4720,7 @@ class SiemensRunner extends Runner {
         for (let i = els.length - 2; i > bi; i--) emit(rev(els[i]!));
         put(1, mid);
         put(0, up(mid));
+        edge(false);
       }
     } finally {
       this.inCycle = false;
@@ -4828,23 +4913,25 @@ class SiemensRunner extends Runner {
     const { go, move, stopped } = this.cycleMover(line);
     let lu = cur[a0]!;
     let lv = cur[a1]!;
-    const put = (g: 0 | 1 | 2 | 3, p: P2, c?: P2): void => {
+    const put = (g: 0 | 1 | 2 | 3, p: P2, c?: P2, comp?: 40 | 41 | 42): void => {
       if (g <= 1 && Math.abs(p[0] - lu) <= tol && Math.abs(p[1] - lv) <= tol) return;
       lu = p[0];
       lv = p[1];
-      move(g, [p[0] / this.axScale[a0]!, p[1] / this.axScale[a1]!], null, 0, c ? [c[0] / s, c[1] / s] : undefined);
+      move(g, [p[0] / this.axScale[a0]!, p[1] / this.axScale[a1]!], null, 0, c ? [c[0] / s, c[1] / s] : undefined, comp);
     };
     const save = { motion: this.motion, sMotion: this.sMotion, feed: this.feed };
+    // 631차: 04.00판 4-224쪽의 차례대로 시작점 뒤에 노즈 보정을 켜고, 돌아온 뒤에 끈다. 어깨로 가면서(−zs) 공구는 xs 쪽에 있다
+    const nose = !this.lathe || this.comp ? undefined : zs === xs ? 42 : 41;
     this.inCycle = true;
     try {
       if (go()) {
         put(0, start);
-        put(1, pts[0]!);
+        put(1, pts[0]!, undefined, nose);
         for (const el of els) {
           if (el.arc) put(el.sweep > 0 ? 3 : 2, [el.eu, el.ev], [el.cu, el.cv]);
           else put(1, [el.eu, el.ev]);
         }
-        put(0, start);
+        put(0, start, undefined, nose && 40);
       }
     } finally {
       this.inCycle = false;
@@ -4980,7 +5067,11 @@ class SiemensRunner extends Runner {
           put(0, cs + e, qs + sI * d);
           // 나사 이송(G33): 피치를 회전당 이송으로
           if (pitch > 0) this.feedMode = 95;
+          const from = this.mb.count;
+          [this.threadSf, this.threadFace] = [(Math.abs(a[11] ?? 0) + (360 * t) / numt) % 360, face];
           put(1, ce + e, qe + sI * d, pitch);
+          this.threadSf = null;
+          this.threaded(from);
           this.feedMode = save.feedMode;
           put(0, ce + e, liftE);
           if (stopped()) break turns;
@@ -5112,11 +5203,13 @@ class SiemensRunner extends Runner {
           put(0, cs + e, qs + sI * d);
           // 나사 이송(G33): 마디마다 피치를 회전당 이송으로 — 들어가는 길은 첫 마디, 나가는 길은 끝 마디 피치
           this.feedMode = 95;
+          const from = this.mb.count;
           for (let j = 0; j < n; j++) {
             const [cj, qj] = cq[j]!;
             put(1, cj + e, qj + sI * d, pitch[Math.max(0, j - 1)]!);
           }
           put(1, ce + e, qe + sI * d, pitch[n - 2]!);
+          this.threaded(from);
           this.feedMode = save.feedMode;
           put(0, ce + e, liftE);
           if (stopped()) break turns;

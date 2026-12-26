@@ -82,7 +82,7 @@ describe('선반 사이클을 이동으로', () => {
       flat(nc(`G0 X42. Z2.\nM98 P100\nG71 U2. R1.\nG71 P10 Q20 U0. W0. F0.2${rough}`, 'O100\nG4 X1.\nM99\n'), {}, { cycles: false }),
       flat(nc('G0 X42. Z2.\nG90 X38. Z-20. F0.2'), { dialect: 'mach3' }),
     ];
-    const want = [/^노즈 보정/, /^사이클을 부르기 앞에 X와 Z/, /^G71: 절입 깊이.*없어/, /^절입과 횟수를 적은 첫 블록/, /^건너뛰기 표시/, /「선반 사이클」/, /Fanuc · Haas · LinuxCNC만/];
+    const want = [/^노즈 보정/, /^사이클을 부르기 앞에 X와 Z/, /^G71: 절입 깊이.*없어/, /^절입과 횟수를 적은 첫 블록/, /^건너뛰기 표시/, /「선반 사이클」/, /Fanuc · Haas · LinuxCNC · Sinumerik만/];
     expect(got.filter((t, i) => !want[i]!.test(t))).toEqual([]);
   });
 });

@@ -14,7 +14,7 @@ import type { SimPosition } from '../sim/engine';
 import type { SimRequest, SimResponse, SimTurnRequest, SimTurnUpdate } from '../sim/protocol';
 import type { SimBox } from '../sim/setup';
 import { TURN_TOOL_KINDS, type TurnFacts, type TurnHit, type TurnJob, type TurnSkip, type TurnStock, type TurnTool, type TurnToolKind } from '../sim/turn';
-import { turnComp, turnFeeds, turnJobs, turnSpins, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
+import { turnComp, turnFeeds, turnJobs, turnPoints, turnSpins, turnStock, turnToolRows, type TurnToolRow, type TurnToolTable } from '../sim/turn-setup';
 import type { TurnSpot } from '../sim/turn-spots';
 import { SKIN_RAPID, SKIN_RAW, revolve, ringOf, type TurnLoop } from '../sim/turn-shape';
 import { sourceLine } from '../text';
@@ -171,7 +171,7 @@ export class TurnDesk {
       gen: this.gen,
       inch,
       target,
-      moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep },
+      moves: { count: m.count, kind: m.kind, points: turnPoints(nc, this.rows), tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep },
       speed: cutSpeeds(m, nc.arcs, nc.timeline, nc.pace?.extra),
       feed: turnFeeds(m),
       spins: turnSpins(nc),

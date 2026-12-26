@@ -126,6 +126,8 @@ export interface NcPayload {
   /** 614차: 반경 보정 구간(621차부터 밀링도)과, 선반만 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
   compRuns?: NcCompRun[];
   threads?: number[];
+  /** 631차: 홈 날의 두 귀를 바꿔 쓰는 사이클의 구간(model.ts grooves) */
+  grooves?: number[];
   /** 619차: 선반만 — 주속 일정의 값(model.ts css) */
   css?: number[];
   /** 619차: 탭을 내는 구멍마다의 회전수와 한 바퀴의 이송(model.ts taps) */

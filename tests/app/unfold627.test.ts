@@ -135,6 +135,21 @@ describe('펼치고 나누는 상자', () => {
     expect(saved.mock.calls[0]![1]).toBe('-flat.nc');
   });
 
+  it('631차: Sinumerik의 선반은 코드 탭의 단추가 바로 연다. 윤곽을 다른 파일에서 부르는 황삭과 여러 줄 나사를 풀고, 홈 사이클은 그대로 둔다고 말한다', async () => {
+    const main = '%_N_A_MPF\nG18 G90 G54 G71 DIAMON\nT1 D1\nG97 S800 M3 F0.3\nG0 X40 Z5\nCYCLE95("KONT",20,,,,0.25,0.2,0.1,9)\nCYCLE97(2,,0,-20,30,30,2,2,1,,,90,1,,1,2)\nCYCLE93(30,-10,8,5,0,0,0,0,0,0,0,0,0,3,1,5,1)\nG0 X100 Z50\nM30\n';
+    const b = tab(main, 'a.mpf', { dialect: 'siemens', lathe: true }, [{ name: 'KONT.SPF', bytes: new TextEncoder().encode('G1 X20 Z0\nZ-10\nX30 Z-15\nX38\nM17\n') }]);
+    expect([b.hidden, b.title, b.getAttribute('aria-label')]).toEqual([false, '프로그램 펼치기', '프로그램 펼치기']);
+    b.click();
+    await vi.waitFor(() => expect(box()?.querySelector('h2')?.textContent).toBe('프로그램 펼치기'));
+    expect([...box().querySelectorAll('.re-check')].map((x) => x.textContent)).toEqual(['부프로그램 부르기와 구간 되풀이', '변수와 셈과 갈래(부프로그램도 함께)', '선반 사이클(부프로그램도 함께)']);
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    const all = rows().map((x) => x.split(' | ').at(-1));
+    expect(['G1 G42 Z0 F0.1', 'G0 G40 X40 Z1', 'G33 Z-22 K2 SF=90', 'G33 Z-22 K2 SF=270', 'CYCLE93(30,-10,8,5,0,0,0,0,0,0,0,0,0,3,1,5,1)'].filter((x) => !all.includes(x))).toEqual([]);
+    expect([['시작 각(SF)', '노즈 보정(G41 · G42)', 'CYCLE93은(는) 그대로'].filter((x) => !why().some((w) => w.includes(x))), left()]).toEqual([[], []]);
+    find('닫기').click();
+  });
+
   it('함께 연 부프로그램은 늘 펼치고, 크게 늘면 먼저 몇 줄이 될지 묻는다. Heidenhain은 이 상자에서 합치는 상자로도 간다(628차)', async () => {
     const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
     const job = tab(`O1\nG21 G90 G54\nT1 M6\nS900 M3\nG0 X0 Y0\nG43 H1 Z5.\nM98 P7 L20001\nM30\n`, 'a.nc', { dialect: 'fanuc' }, [{ name: 'b.nc', bytes: new TextEncoder().encode('O7\nG4 P1\nM99\n') }]);
