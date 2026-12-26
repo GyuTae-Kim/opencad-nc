@@ -149,6 +149,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/unfold-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 627차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
   ['src/app/unfold-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 통과 — 627차 원호의 폭과 나누는 한도(칸 앞의 보이는 글)'],
   ['src/app/unfold-ui.ts', "const by = h('select', { class: 'select', 'aria-label': '나누기' }", 1, '#24 통과 — 627차 나누기(보이는 줄 이름과 같은 글)'],
+  ['src/app/unfold-ui.ts', "'aria-label': `날의 폭 ${name}`", 1, '#5 통과 — 632차 CYCLE93의 날의 폭(칸 앞의 보이는 글과 줄 이름)'],
+  ['src/app/feeds-ui.ts', "const el = h('input', { type: 'number', step: 'any'", 1, '#5 통과 — 632차 F의 한도와 바꾸는 법(칸 앞의 보이는 글)'],
+  ['src/app/feeds-ui.ts', "const el = h('input', { type: 'checkbox' });", 1, '#10 통과 — 632차 F를 올리는 법(감싼 label 이름)'],
+  ['src/app/feeds-ui.ts', "const base = h('select', { class: 'select', 'aria-label': '견주는 기준' }", 1, '#24 통과 — 632차 기준(보이는 줄 이름과 같은 글)'],
   ['src/app/number-ui.ts', "const el = h('input', { type: 'number', step: 1, inputmode: 'numeric', class: 'num-input', 'aria-label': label }", 1, '#5 통과 — 626차 처음 번호와 간격(칸 앞의 보이는 글)'],
   ['src/app/place-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 624차 뒤집기 · 깎는 차례 · 방법(보이는 줄 이름과 같은 글)'],
   ['src/app/place-ui.ts', "boxes = calls.map(() => h('input', { type: 'checkbox', checked: true }));", 1, '#10 통과 — 624차 옮길 공구(감싼 label 이름 「T1 4번 줄」)'],
@@ -364,7 +368,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 625차: 77 → 79(합치기 — 수 칸 · 고르기)
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(90);
+    // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(94);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

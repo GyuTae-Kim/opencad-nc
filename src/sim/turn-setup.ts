@@ -141,10 +141,46 @@ function survey(p: TurnProgram): Map<number, Seen> {
 /**
  * 631차: 이송으로 공구를 바꾸는 자리까지 물러나는 이동(G1 X200. 뒤에 T0303). 깎는 것이 아니라서 봉의 굵기도 앞면도 말해 주지 않는다 — 전에는 그 끝을 소재의 겉으로 보아 지름 50의 봉이 200이 됐다.
  * 공구를 바꾸거나 끝나는 자리에서 거슬러, X를 바꾸지 않는 급속과 바깥 · 앞으로만 가는 이송을 모은다. X가 바깥으로 가는 것부터만 센다(그 앞에 Z로만 앞으로 간 것은 뒤에서 앞으로 깎은 것일 수 있다).
+ * 632차: 공구를 바꾸기 앞에 G28로 가거나 급속으로 더 나가면 위의 것으로는 모인 데가 없다. 그때는 겉을 깎은 것일 수 없는 둘만 센다(그 밖의 X로만 나간 이송은 넓은 턱과 가릴 수 없다):
+ * - 다른 이송이 닿은 가장 앞의 Z보다 10 mm 넘게 앞에서 끝나는, 바깥 · 앞으로 가는 이송과 그 바로 앞의 X
+ * - 기준점으로 가기 바로 앞에 두 공구가 서로 다른 Z에서 같은 X로 나간 것: 같은 겉에 닿는 턱은 한 Z에만 있다. 그 X에서 깎기 시작하는 이송이 있으면 겉이다
  * 일의 양: 이동의 수
  */
-function leaving({ moves: m }: TurnProgram): Uint8Array {
+function leaving({ moves: m, units }: TurnProgram): Uint8Array {
   const out = new Uint8Array(m.count);
+  const mm = units === 'inch' ? 1 / 25.4 : 1;
+  /** 이동마다 바깥으로 간 만큼과 앞으로 간 만큼, 바깥 · 앞으로만 간 이송인가 */
+  const [wider, fore, outward] = [new Float64Array(m.count), new Float64Array(m.count), new Uint8Array(m.count)];
+  for (let i = 0, k = 0; i < m.count; i++, k += 3) {
+    const dx = (wider[i] = Math.abs(m.points[k + 3]!) - Math.abs(m.points[k]!));
+    const dz = (fore[i] = m.points[k + 5]! - m.points[k + 2]!);
+    if (dx > -1e-6 && (dx > 1e-6 || dz > 1e-6) && isCut(m, i)) outward[i] = 1;
+  }
+  /** 이 이동에서 끝나는, 바깥으로 나간 이송의 처음(아니면 -1): 비스듬히 간 것 하나나, X로 나간 뒤 앞으로 간 것 */
+  const tail = new Int32Array(m.count).fill(-1);
+  for (let i = 0; i < m.count; i++) if (outward[i]) tail[i] = wider[i]! > 1e-6 ? i : i && m.tool[i - 1] === m.tool[i] ? tail[i - 1]! : -1;
+  // Z0이 앞면인 프로그램이 거의 모두다
+  let [top, from] = [0, 0];
+  for (let i = 0; i < m.count; i++)
+    if (isCut(m, i)) {
+      from = Math.max(from, Math.abs(m.points[i * 3]!));
+      if (fore[i]! <= 1e-6 || tail[i]! < 0) top = Math.max(top, m.points[i * 3 + 2]!, m.points[i * 3 + 5]!);
+    }
+  const ends = new Map<number, { at: number[]; tools: Set<number>; low: number; high: number }>();
+  for (let i = 0; i < m.count; i++) {
+    if (!outward[i] || (i + 1 < m.count && m.tool[i + 1] === m.tool[i] && outward[i + 1])) continue;
+    const [x, z] = [Math.abs(m.points[i * 3 + 3]!), m.points[i * 3 + 5]!];
+    if (z > top + 10 * mm && tail[i]! >= 0) out.fill(1, tail[i]!, i + 1);
+    else if (i + 1 < m.count && m.flags[i + 1]! & FLAG_MACHINE_EST && fore[i]! <= 1e-6 && x > from + 1e-6) {
+      const key = Math.round(x / (0.001 * mm));
+      const e = ends.get(key) ?? { at: [], tools: new Set<number>(), low: z, high: z };
+      e.at.push(i);
+      e.tools.add(m.tool[i]!);
+      [e.low, e.high] = [Math.min(e.low, z), Math.max(e.high, z)];
+      ends.set(key, e);
+    }
+  }
+  for (const e of ends.values()) if (e.tools.size > 1 && e.high - e.low > mm) for (const i of e.at) out[i] = 1;
   for (let last = 0; last < m.count; last++) {
     if ((last + 1 < m.count && m.tool[last + 1] === m.tool[last]) || m.flags[last]! & FLAG_MACHINE_EST) continue;
     for (let i = last, first = last + 1; i >= 0 && m.tool[i] === m.tool[last]; i--) {

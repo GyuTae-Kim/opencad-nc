@@ -152,6 +152,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/number-ui.ts': ['h3', 'h3'],
   // 627차: 뜻을 모르는 M 코드 · 조심할 것 · 나눈 파일과 돌리는 차례 · 새 파일의 글
   'src/app/unfold-ui.ts': ['h3', 'h3', 'h3', 'h3'],
+  // 632차: 깎는 양에 맞춘 이송 상자 — 조심할 것 · 손대지 않은 것 · 바뀐 줄
+  'src/app/feeds-ui.ts': ['h3', 'h3', 'h3'],
   // 623차: 공구 준비표와 수명(탭의 묶음 안 h4, 작업 시트 h2)
   'src/app/kit-ui.ts': ['h4', 'h4', 'h4', 'h2', 'h2', 'h2'],
   // 618차: 정보 탭 묶음 「기계의 이동 범위」(h3) 안의 작은 제목 — 원점 · 공구 길이 · 다 들어가게 두는 범위 · 움직이는 범위(소스의 차례). 619차: 앞의 h2 둘은 작업 시트의 제목(인쇄 때만 보임)
@@ -179,6 +181,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/join-turn-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/number-ui.ts': ['ce-head', 'ce-head'],
   'src/app/unfold-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
+  'src/app/feeds-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
   'src/app/url-dialog.ts': ['sc-head'],

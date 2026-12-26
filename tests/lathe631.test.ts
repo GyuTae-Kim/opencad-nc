@@ -98,6 +98,23 @@ describe('소재의 어림', () => {
     expect(of('T0101\nG97 S500 M3\nG0 X40. Z2.\nG1 Z-10. F0.2\nX52.\nM30\n')).toEqual([52, 0]);
     expect(of('T0101\nG97 S500 M3\nG0 X40. Z2.\nG1 Z-10. F0.2\nX200.\nM30\n')).toEqual([60, 0]);
   });
+
+  it('632차: 이송으로 물러난 뒤 G28이나 급속으로 더 가도 같다. 한 공구가 X로만 나간 것은 넓은 턱과 가릴 수 없어 그대로 겉이다', () => {
+    const face = 'T0101\nG97 S500 M3\nG0 X52. Z0.\nG1 X-1. F0.2\nG0 X52. Z2.\n';
+    const cutTo = (z: number, x: number): string => `G0 X46. Z2.\nG1 Z${z}. F0.2\nX${x}.\n`;
+    const home = 'G28 U0 W0\n';
+    const of = (t: string): (number | undefined)[] => {
+      const { stock: s } = cut(H + t + 'M30\n');
+      return [s!.outer * 2, s!.front];
+    };
+    const next = `T0303\n${cutTo(-10, 52)}${home}`;
+    for (const back of [`G1 X200. Z150.\n${home}`, `G1 X200.\nZ150.\n${home}`, 'G1 X200. Z150.\nG30 U0 W0\n', 'G1 X100. Z50.\nG0 X200. Z150.\n']) expect([back, ...of(face + cutTo(-10, 52) + back + next)]).toEqual([back, 52, 1]);
+    // 두 공구가 다른 Z에서 같은 X로: 같은 겉에 닿는 턱은 한 Z에만 있다
+    expect(of(`${face}${cutTo(-10, 200)}${home}T0303\n${cutTo(-8, 200)}${home}`)).toEqual([52, 1]);
+    expect(of(`${face}${cutTo(-9, 102)}${home}T0303\n${cutTo(-9, 102)}${home}`)).toEqual([102, 1]);
+    // 뒤에서 앞으로 굵어지는 비탈은 물러나는 길이 아니다
+    expect(of(`T0101\nG97 S500 M3\nG0 X52. Z-20.\nG1 X40. F0.2\nX50. Z2.\nG0 X200. Z150.\n${home}`)[0]).toBe(52);
+  });
 });
 
 const S = '%_N_A_MPF\nG18 G90 G54 G71 DIAMON\n';
@@ -159,6 +176,29 @@ describe('Sinumerik 선반의 펼치기', () => {
     // 다듬질의 노즈 보정은 사이클이 켜고 끈다. 사이클 뒤의 G1은 앞의 F0.3으로 돈다
     expect(b.text).toMatch(/G1 G42 Z0 F0\.1 \| Z-10 \| G2 X30 Z-15 I5 \| G1 X38 \| G0 G40 X40 Z1 \| F0\.3 \| G1 X45/);
     expect(b.notes).toContain('노즈 보정(G41 · G42)');
+  });
+
+  it('632차: 날의 폭을 넣으면 CYCLE93을 날 하나로 적는다. 깎은 홈은 두 귀로 깎은 것과 같고, 뒤의 줄은 사이클이 끝난 자리에서 간다', () => {
+    const width = (size: number, tip = 4): UnfoldAsk => ({ ...ALL, widths: new Map([[1, { size, tip, name: 'T1' }]]) });
+    // Z-18 ~ Z-10, 지름 30 → 25(깊이 2.5). 뒤의 줄은 X만 적는다
+    const text = `${T}CYCLE93(30,-10,8,5,0,0,0,0,0,0,0,0,0,3,1,5,1)\nG0 X50\n${E}`;
+    const a = flat(text, width(3));
+    // 귀가 척 쪽인 날: 두 벽에서 Z-13과 Z-18, 바닥은 한가운데(Z-14)까지. 다듬질이 끝난 자리가 사이클의 것과 같다
+    expect(a.text).toMatch(/G1 X25 \| G4 F1 .*\| Z-13 \| G1 X30 \| X25 \| Z-17 \| G0 X32 \| Z-18 \| G1 X30 \| X25 \| Z-14 \| G0 X32 \| G0 X50/);
+    // 귀가 앞면 쪽인 날은 Z-11에서 끝나므로 사이클이 끝난 자리로 돌아온다
+    expect(flat(text, width(3, 3)).text).toMatch(/Z-15 \| G1 X30 \| X25 \| Z-11 \| G0 X32 \| Z-14 \| G0 X50/);
+    const zs = [...a.text.matchAll(/Z(-1[\d.]+)/g)].map((m) => Number(m[1]));
+    expect([Math.min(...zs), Math.max(...zs.filter((v) => v !== -10))]).toEqual([-18, -13]);
+    expect(a.notes).toContain('CYCLE93은 두 날(D와 그다음 D) 대신 한 날로 적었습니다: T1 3.');
+    const tool: TurnToolTable = { 1: { kind: 'groove', size: 3, tip: 4 } };
+    const zone = [-9.9, -10.1, -14, -17.9, -18.1];
+    const stock = { outer: 15, inner: 0, back: -100, front: 0 };
+    expect([cut(a.text.split(' | ').join('\n'), tool, stock).at(...zone), cut(text, tool, stock).at(...zone)]).toEqual([['0~15', '0~12.5', '0~12.5', '0~12.5', '0~15'], ['0~15', '0~12.5', '0~12.5', '0~12.5', '0~15']]);
+    // 앞면 홈과 비탈, 다른 쪽 귀
+    expect(flat(`${T}CYCLE93(30,-10,8,5,0,10,10,0,0,0.5,0.5,0.1,0.1,2,0,5,1)\n${E}`, width(2.5, 3)).why).toBeUndefined();
+    expect(flat(`${T}CYCLE93(30,-10,8,5,90,0,0,0,0,0,0,0,0,2,0,6,1)\n${E}`, width(2)).why).toBeUndefined();
+    expect(flat(text, width(9)).why).toBe('6:넣은 날의 폭이 홈의 바닥이나 귀 사이보다 넓습니다.');
+    expect(flat(text.replace('0,3,1,5', '0,0,1,5'), width(2)).why).toContain('자리와 자리 사이(6)가 넣은 날의 폭보다 넓어');
   });
 
   it('기계가 든 값으로 움직이는 사이클과 구멍 사이클은 그대로 두고 말하며, 앱이 다 그리지 못한 것은 까닭을 말하고 짓지 않는다', () => {

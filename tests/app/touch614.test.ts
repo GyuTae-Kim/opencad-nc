@@ -11,6 +11,7 @@ vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOrigi
 import { translate } from '../../site/i18n.mjs';
 import { createDoc, type NcDoc } from '../../src/app/doc';
 import { parseForView } from '../../src/app/payload';
+import { defaultSettings } from '../../src/app/settings';
 import { SimView, type SimHost } from '../../src/app/sim';
 import type { SimRequest, SimResponse } from '../../src/sim/protocol';
 import { SimRunner } from '../../src/sim/runner';
@@ -53,7 +54,7 @@ interface Tab {
 const open: SimView[] = [];
 function tab(text = TEXT, name = 'a.nc', on = true): Tab {
   const d = createDoc(name, text.length, parseForView(name, new TextEncoder().encode(text)));
-  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: () => {}, selectMprOp: () => {}, refreshPanel: () => {}, renderToolbar: () => {} };
+  const host: SimHost = { viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: () => {}, selectMprOp: () => {}, refreshPanel: () => {}, renderToolbar: () => {} };
   const sim = new SimView(host);
   open.push(sim);
   sim.setOptions({ res: 256, stock: STOCK });

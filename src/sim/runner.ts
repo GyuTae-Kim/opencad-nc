@@ -3,13 +3,14 @@
  * 목표 자리(재생 막대)를 받으면 40 ms씩 나눠 나아가며 그 사이에 새 목표를 받는다(앞으로 감기는 이어서, 되감기는 저장점에서).
  * 목표에 닿으면, 오래 걸리면 0.25초마다 바뀐 조각 그물·옆면·바닥과 급속 사건을 보낸다.
  */
+import { measureBites } from './bite';
 import { SimEngine, comparePosition, type SimPosition } from './engine';
 import { fixtureHits } from './fixture';
 import { CutFlesh, faceCut, type FaceCut } from './flesh';
 import { HeightGrid } from './grid';
 import { CutLoad } from './load';
 import { WALL_SLOPE, buildBottom, buildWalls, gridOrigin, takeDirtyTiles, type SimColorMode } from './mesh';
-import type { SimHits, SimRequest, SimResponse, SimSolidRequest, SimUpdate, SimWholeRequest } from './protocol';
+import type { SimBiteRequest, SimHits, SimRequest, SimResponse, SimSolidRequest, SimUpdate, SimWholeRequest } from './protocol';
 import { readTarget } from './target-read';
 import { prepareTool, type PreparedTool } from './tool';
 import { TurnEngine } from './turn';
@@ -83,6 +84,7 @@ export class SimRunner {
 
   handle(raw: SimRequest): void {
     if (!raw) return;
+    if (raw.type === 'bite') return this.bite(raw);
     if (raw.type !== 'target' && raw.type !== 'mode') this.via = ('via' in raw && raw.via) || null;
     const req = this.via ? widen(raw, this.via) : raw;
     this.asked = 'target' in raw && 'target' in req ? { was: raw.target, now: req.target } : this.asked;
@@ -171,6 +173,17 @@ export class SimRunner {
       const { parts, events, hits, load } = result;
       const made = [...(load ? [load.graph] : []), ...parts.flatMap((p) => [p.positions, p.normals, p.indices]), events.move, events.depth, hits.move, hits.part, hits.depth, hits.at];
       this.post({ type: 'whole', gen, at, ms, result }, made.map((x) => x.buffer));
+    });
+  }
+
+  /** 632차: 길의 토막마다 무는 양을 잰다. 반경 보정으로 옮긴 길도 토막의 이동 번호는 프로그램의 것이다 */
+  private bite(req: SimBiteRequest): void {
+    this.via = null;
+    const { gen } = req;
+    this.steps(gen, measureBites(req), (at, _ms, result) => {
+      if (!result) return this.post({ type: 'bite', gen, at }, []);
+      const { move, from, to, len, area, over, chip, chipOver, angle, depth, state, down, run } = result;
+      this.post({ type: 'bite', gen, at, result }, [move, from, to, len, area, over, chip, chipOver, angle, depth, state, down, run].map((x) => x.buffer));
     });
   }
 

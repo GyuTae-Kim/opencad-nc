@@ -12,6 +12,7 @@ vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOrigi
 import { translate } from '../../site/i18n.mjs';
 import { createDoc, type NcDoc } from '../../src/app/doc';
 import { parseForView } from '../../src/app/payload';
+import { defaultSettings } from '../../src/app/settings';
 import { SimView, type SimHost } from '../../src/app/sim';
 import { boxMesh } from '../../src/sim/fixture';
 import type { SimRequest, SimResponse } from '../../src/sim/protocol';
@@ -58,7 +59,7 @@ function tab(text = TEXT, name = 'a.nc', stock: typeof STOCK | null = STOCK): Ta
   const d = createDoc(name, text.length, parseForView(name, new TextEncoder().encode(text)));
   const went: unknown[][] = [];
   let body = document.createElement('div');
-  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (...a) => void went.push(a), selectMprOp: () => {}, refreshPanel: () => void draw(), renderToolbar: () => {} };
+  const host: SimHost = { viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (...a) => void went.push(a), selectMprOp: () => {}, refreshPanel: () => void draw(), renderToolbar: () => {} };
   const sim = new SimView(host);
   open.push(sim);
   const draw = (): HTMLElement => {

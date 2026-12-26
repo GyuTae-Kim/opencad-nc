@@ -326,9 +326,10 @@ describe('259차 강제 색 모드(Windows 대비 테마) — 소스 글', () =>
     // 견본은 공구 표 줄에 — 같은 줄에 공구 번호 글(1.4.1 — 색만이 아님). 302차: 번호 칸에 id(Z 최저 단추 이름이 가리킴)가 붙어 속성 상자는 비지 않을 수 있다
     // 312차(WCAG 1.1.1): 견본은 그림 역할과 그 색 값 이름(rgb — 바탕과 같은 값)을 갖는다(nontext312)
     expect(read('src/app/panel-info.ts')).toMatch(/const rgb = rgbCss\(t\.color[^\n]*\);[\s\S]*?h\('td', \{\}, h\('span', \{ class: 'swatch', role: 'img', 'aria-label': rgb, style: `background:\$\{rgb\}` \}\)\),\n\s*h\('td', \{[^\n]*\}, label\),/);
+    // 632차: sim.ts 하나 = 길에 칠한 색의 눈금(3D와 같은 색, 값은 옆의 글)
     // src 인라인 고정 색은 견본(공구 색 바탕·575차 견주기 두 길의 선)·십자선 흰 테두리 둘뿐 — 새 고정 색 덧그림은 이 셈에서 실패
     const fixed = SRC.flatMap(([p, t]) => [...t.matchAll(/(?:stroke|fill)="#[0-9a-fA-F]{3,8}"|style: `[^`]*(?:background|color)|\.style\.(?:background|color|borderColor|fill|stroke)(?![\w-])/g)].map(() => p));
-    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/compare-ui.ts', 'src/app/panel-info.ts', 'src/app/shape-ui.ts']);
+    expect(fixed).toEqual(['src/app/aim.ts', 'src/app/aim.ts', 'src/app/compare-ui.ts', 'src/app/panel-info.ts', 'src/app/shape-ui.ts', 'src/app/sim.ts']);
     // 아이콘은 글 색을 따름
     const icons = read('src/app/icons.ts');
     expect(icons.match(/<svg /g)).toHaveLength(1);

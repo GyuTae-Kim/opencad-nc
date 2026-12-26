@@ -1,0 +1,305 @@
+/**
+ * 632차: 길의 토막마다 날이 얼마나 무는지 — 깎는 양에 맞춰 이송을 고쳐 쓰는 데(src/feeds.ts) 쓴다. 높이 지도를 처음부터 끝까지 한 번 깎으며, 토막을 깎기 바로 앞에 날의 앞쪽에 남은 살을 잰다.
+ *
+ * load.ts와 다른 것: load.ts는 창(공구 지름) 하나를 가는 동안의 평균이라 귀에서 갑자기 커지는 것이 뭉개진다. 여기는 그 자리에서 물린 단면을 잰다.
+ *
+ * - **단면**(area) = 나아가는 쪽에 수직인 폭의 띠마다, 날 앞에 있는 살의 높이 − 날이 지나간 뒤의 높이. 부피율 = 단면 × 이송(Sandvik Coromant의 Q = ap · ae · vf를 자리마다 나눠 셈한 것).
+ *   비스듬히 내려가면 날의 바닥이 누르는 넓이도 그 기울기만큼 더한다. 곧장 내려가는 것(down)은 바닥의 넓이다.
+ * - **감긴 각**(angle) = 날의 앞 반 바퀴에서 살에 닿은 띠들의 각. **칩**(chip) = 닿은 띠 가운데 나아가는 쪽으로 가장 앞선 것의 cos: 날 하나의 가장 두꺼운 칩은 날 하나의 이송 × 이 값이다.
+ * - **칸의 어림**: 살의 옆 경계는 칸 반 개까지 어긋난다. 재는 값마다 이웃한 칸까지 살이 있다고 본 것(over · chipOver)을 함께 준다. 빠르게 해도 되는지는 그것으로 정한다.
+ * - **허공**(state 0) = 날의 앞과 밑, 그리고 칸 하나 반 바깥까지 아무것도 없다. 다 깎은 바닥이나 벽에 닿아 지나면 깎는 것이 없어도 닿은 것(state 1)이다: 다듬은 겉을 문지르는 길을 허공이라 하지 않는다.
+ * - **칸보다 얇은 벽**: 두 길 사이에 남아 높이 지도에 보이지 않을 수 있는 벽(air-wall.ts)에 닿으면 허공이 아니다(닿은 것으로 본다). 깎는 길에서는 보지 않는다.
+ *
+ * 일의 양: 토막 수(깎는 길 ÷ 토막 길이 + 이동 수) × (띠 64개까지 × 재는 자리) + 공구가 쓸고 간 넓이 ÷ 칸 넓이. 이동 수의 제곱으로 느는 고리는 없다.
+ */
+import { FLAG_MACHINE_EST, MOVE_RAPID } from '../model';
+import { ThinWalls, WALL } from './air-wall';
+import { eachChord, type SimMoves } from './engine';
+import { BLOCK, HeightGrid, type GridSpec } from './grid';
+import { prepareTool, profileAt, type PreparedTool, type SimTool } from './tool';
+import { widenMoves, type CompVia } from './via';
+
+export const BITE_AIR = 0;
+const BITE_TOUCH = 1;
+export const BITE_CUT = 2;
+
+export interface BiteInput {
+  moves: SimMoves;
+  grid: GridSpec;
+  tools: { number: number; tool: SimTool }[];
+  defaultTool: SimTool;
+  via?: CompVia;
+}
+/** 토막마다의 값(차례로) */
+export interface Bites {
+  count: number;
+  /** 프로그램의 이동과, 그 안의 처음과 끝(0 … 1) */
+  move: Int32Array;
+  from: Float32Array;
+  to: Float32Array;
+  len: Float32Array;
+  /** 물린 단면(단위²)과, 이웃한 칸까지 살이 있다고 본 것 */
+  area: Float32Array;
+  over: Float32Array;
+  /** 가장 두꺼운 칩 ÷ 날 하나의 이송, 이웃한 칸까지 본 것 */
+  chip: Float32Array;
+  chipOver: Float32Array;
+  /** 감긴 각(도)과 축 방향 깊이 */
+  angle: Float32Array;
+  depth: Float32Array;
+  state: Uint8Array;
+  /** 곧장 내려감 */
+  down: Uint8Array;
+  /** 급속 없이 이어진 길의 번호 */
+  run: Int32Array;
+  cell: number;
+  /** 토막의 길이 */
+  size: number;
+}
+
+/** 칸 하나의 몇 배 바깥까지 비어야 허공인가 */
+const CLEAR = 1.5;
+const STRIPS = 64;
+/** 점에서 가장 가까운 마디까지의 가장 먼 거리(칸의 대각선 반) */
+const HALF = 0.72;
+
+/** 공구가 칸에 견주어 가늘어 물린 폭을 말할 수 없나 */
+export const biteCoarse = (diameter: number, cell: number): boolean => diameter < 8 * cell;
+
+class Grow {
+  n = 0;
+  readonly cols: Float32Array[] = [];
+  constructor(private readonly width: number) {
+    for (let k = 0; k < width; k++) this.cols.push(new Float32Array(4096));
+  }
+  push(row: readonly number[]): void {
+    if (this.n === this.cols[0]!.length)
+      for (let k = 0; k < this.width; k++) {
+        const b = new Float32Array(this.n * 2);
+        b.set(this.cols[k]!);
+        this.cols[k] = b;
+      }
+    for (let k = 0; k < this.width; k++) this.cols[k]![this.n] = row[k]!;
+    this.n++;
+  }
+}
+
+export function* measureBites(input: BiteInput): Generator<number, Bites> {
+  const { via } = input;
+  const m = via ? widenMoves(input.moves, via) : input.moves;
+  const grid = new HeightGrid(input.grid);
+  const { h } = grid;
+  const { nx, ny, x0, y0, dx: cx, dy: cy, top } = input.grid;
+  const cell = Math.max(cx, cy);
+  const prepared = new Map<number, PreparedTool>(input.tools.map((t) => [t.number, prepareTool(t.tool)]));
+  const fallback = prepareTool(input.defaultTool);
+  const size = 4 * cell;
+  /** 닿았다고 볼 틈: 높이 지도는 float32이고 원호를 나눈 현은 칸의 1/4까지 벗어난다(평면 안에서만) */
+  const tol = 1e-4 * Math.max(1, Math.abs(top)) + 1e-3 * cell;
+  const at = (x: number, y: number): number => {
+    const i = Math.round((x - x0) / cx);
+    const j = Math.round((y - y0) / cy);
+    return i < 0 || j < 0 || i >= nx || j >= ny ? -Infinity : h[j * nx + i]!;
+  };
+  const toolFor = (n: number): PreparedTool => prepared.get(n) ?? fallback;
+  const walls = new ThinWalls(m, grid, toolFor, tol);
+  const [bx, by] = [Math.ceil(nx / BLOCK) - 1, Math.ceil(ny / BLOCK) - 1];
+  const blockOf = (v: number, from: number, d: number, last: number): number => Math.max(0, Math.min(last, Math.floor((v - from) / d / BLOCK)));
+  /** 선분 둘레 reach 안의 덩어리마다 */
+  const around = (ax: number, ay: number, ex: number, ey: number, reach: number, f: (i: number, j: number) => void): void => {
+    const [i0, i1, j0, j1] = [blockOf(Math.min(ax, ex) - reach, x0, cx, bx), blockOf(Math.max(ax, ex) + reach, x0, cx, bx), blockOf(Math.min(ay, ey) - reach, y0, cy, by), blockOf(Math.max(ay, ey) + reach, y0, cy, by)];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(i, j);
+  };
+  // ── 한 자리에서 잰 것 ──
+  const strip = new Float64Array(STRIPS + 8);
+  const wide = new Float64Array(STRIPS + 8);
+  const got = { area: 0, over: 0, chip: 0, chipOver: 0, angle: 0, depth: 0, state: BITE_AIR };
+  const look = (x: number, y: number, z: number, ux: number, uy: number, slope: number, t: PreparedTool, go: number): void => {
+    // slope = 내려가는 몫(이동 길이에 대한 −dz, 곧장이면 1). ux · uy는 평면 안의 나아가는 쪽, go = 다음에 잴 때까지 가는 거리
+    const r = t.r;
+    const flat = Math.sqrt(Math.max(0, 1 - slope * slope));
+    const n = Math.max(8, Math.min(STRIPS, Math.ceil((4 * r) / cell)));
+    const w = (2 * r) / n;
+    const more = Math.min(4, Math.ceil(cell / w));
+    let [area, over, chip, chipOver, depth, turn] = [0, 0, 0, 0, 0, 0];
+    if (flat > 0) {
+      // 띠마다 날 앞의 살. 칸 하나 더 앞까지 본 것은 over에만
+      for (let k = -more; k < n + more; k++) {
+        const s = -r + (k + 0.5) * w;
+        // 가장 가까운 마디가 날이 막 지나온 원 안에 들지 않을 만큼 앞(옆 끝에서는 원이 나아가는 쪽과 나란해 조금 더 앞을 본다)
+        const a = Math.sqrt(Math.max(0, (r + HALF * cell) ** 2 - s * s));
+        strip[k + more] = at(x + ux * a - uy * s, y + uy * a + ux * s);
+        wide[k + more] = Math.max(strip[k + more]!, at(x + ux * (a + cell) - uy * s, y + uy * (a + cell) + ux * s));
+      }
+      for (let k = 0; k < n; k++) {
+        const s = -r + (k + 0.5) * w;
+        const floor = z + profileAt(t, Math.abs(s));
+        const front = Math.sqrt(Math.max(0, 1 - (s / r) * (s / r)));
+        const own = strip[k + more]! - floor;
+        if (own > tol) {
+          area += own * w;
+          chip = Math.max(chip, front);
+          depth = Math.max(depth, strip[k + more]! - z);
+          // 떨어진 두 벽에 닿으면 사이의 각은 넣지 않는다
+          turn += Math.asin(Math.min(1, (s + w / 2) / r)) - Math.asin(Math.max(-1, (s - w / 2) / r));
+        }
+        let near = -Infinity;
+        for (let q = k; q <= k + 2 * more; q++) near = Math.max(near, wide[q]!);
+        if (near - floor > tol) {
+          over += (near - floor) * w;
+          let reach = front;
+          for (let q = -more; q <= more; q++) {
+            const e = (s + q * w) / r;
+            if (Math.abs(e) < 1 && wide[k + more + q]! - floor > tol) reach = Math.max(reach, Math.sqrt(1 - e * e));
+          }
+          chipOver = Math.max(chipOver, reach);
+        }
+      }
+      area *= flat;
+      over *= flat;
+    }
+    // 날의 밑: 내려가면 누르는 넓이, 아니면 닿았는지만
+    let touch = over > 0;
+    if (slope > 0 || !touch) {
+      const reach = r + CLEAR * cell;
+      const q = Math.max(1, Math.min(12, Math.ceil(reach / cell)));
+      const d = reach / q;
+      let [under, all] = [0, 0];
+      for (let i = -q; i <= q; i++)
+        for (let j = -q; j <= q; j++) {
+          const e = Math.hypot(i, j) * d;
+          if (e > reach) continue;
+          const v = at(x + i * d, y + j * d) - z - (e < r ? profileAt(t, e) : 0);
+          if (e < r) all++;
+          if (v < -tol - go * slope) continue;
+          touch = true;
+          if (e < r) under++;
+        }
+      if (slope > 0 && all) {
+        const b = (Math.PI * r * r * under * slope) / all;
+        area += b;
+        over += b;
+        if (!flat && b) [chip, chipOver] = [1, 1];
+      }
+    }
+    // 빈 데로 보이면, 두 길 사이에 칸보다 얇게 남은 벽이 있는지까지 본다
+    if (!touch && z < top - tol) {
+      const reach = r + CLEAR * cell;
+      around(x, y, x, y, reach + cell, (i, j) => {
+        const list = walls.of(i, j);
+        for (let k = 0; k < list.length; k += WALL) {
+          const e = Math.hypot(list[k]! - x, list[k + 1]! - y);
+          const low = z + (e < r ? profileAt(t, e) : 0);
+          if (e > reach || list[k + 2]! <= low + tol) continue;
+          touch = true;
+          // 지나간 벽은 날의 아랫면까지 낮아진다
+          if (e < r) walls.lower(list, k, low);
+        }
+      });
+    }
+    if (area > got.area) got.area = area;
+    if (over > got.over) got.over = over;
+    if (chip > got.chip) got.chip = chip;
+    if (chipOver > got.chipOver) got.chipOver = chipOver;
+    if (depth > got.depth) got.depth = depth;
+    if (turn > 0) got.angle = Math.max(got.angle, (turn * 180) / Math.PI);
+    got.state = Math.max(got.state, area > 0 ? BITE_CUT : touch ? BITE_TOUCH : BITE_AIR);
+  };
+
+  // ── 길을 따라 ──
+  const out = new Grow(13);
+  let [run, broke] = [0, true];
+  let work = 0;
+  const seg: number[] = [];
+  /** 선분을 깎고, 마디마다 누가 낮췄는지 적는다 */
+  const cut = (a: readonly [number, number, number], b: readonly [number, number, number], t: PreparedTool, i: number, rapid: boolean): void => {
+    const got = grid.stampSegment(a[0], a[1], a[2], b[0], b[1], b[2], t, rapid);
+    work += got.visited + 8;
+    if (got.changed) around(a[0], a[1], b[0], b[1], t.r + cell, (p, q) => walls.lowered(p, q, i));
+  };
+  for (let i = 0; i < m.count; i++) {
+    if (m.flags[i]! & FLAG_MACHINE_EST) {
+      broke = true;
+      continue;
+    }
+    const t = toolFor(m.tool[i]!);
+    const rapid = m.kind[i] === MOVE_RAPID;
+    if (rapid || (i && m.tool[i] !== m.tool[i - 1])) broke = true;
+    seg.length = 0;
+    eachChord(m, i, 1, cell / 4, (ax, ay, az, bx, by, bz) => void seg.push(ax, ay, az, bx, by, bz));
+    let all = 0;
+    for (let k = 0; k < seg.length; k += 6) all += Math.hypot(seg[k + 3]! - seg[k]!, seg[k + 4]! - seg[k + 1]!, seg[k + 5]! - seg[k + 2]!);
+    if (rapid) {
+      for (let k = 0; k < seg.length; k += 6) cut([seg[k]!, seg[k + 1]!, seg[k + 2]!], [seg[k + 3]!, seg[k + 4]!, seg[k + 5]!], t, i, true);
+    } else if (all > 0) {
+      if (broke) run++;
+      broke = false;
+      const own = via ? via.of[i]! : i;
+      // 보정으로 옮긴 길은 조각마다 이동 하나다: 프로그램의 이동에서 어디쯤인지(나누는 데 쓰지 않는다)
+      const [f0, f1] = via ? [via.from[i]!, i + 1 < via.at[own + 1]! ? via.from[i + 1]! : 1] : [0, 1];
+      const parts = Math.max(1, Math.round(all / size));
+      // 다음에 잴 때까지 가는 거리는 날 앞을 보는 거리와 같다: 사이에서 닿기 시작한 살도, 이동의 끝에서 가장 커지는 귀도 놓치지 않는다
+      const each = Math.max(1, Math.ceil(all / parts / (HALF * cell) - 1e-9));
+      const line = seg.length === 6 && Math.hypot(seg[3]! - seg[0]!, seg[4]! - seg[1]!) <= 1e-9 * all;
+      let [k, done] = [0, 0];
+      /** 현 k에서 간 거리 */
+      let here = 0;
+      let len = 0;
+      const lengthAt = (q: number): number => Math.hypot(seg[q + 3]! - seg[q]!, seg[q + 4]! - seg[q + 1]!, seg[q + 5]! - seg[q + 2]!);
+      len = lengthAt(0);
+      const point = (d: number): [number, number, number] => [0, 1, 2].map((a) => seg[k + a]! + ((seg[k + 3 + a]! - seg[k + a]!) * d) / Math.max(1e-12, len)) as [number, number, number];
+      for (let p = 0; p < parts; p++) {
+        got.area = got.over = got.chip = got.chipOver = got.angle = got.depth = 0;
+        got.state = BITE_AIR;
+        for (let q = 0; q < each; q++) {
+          // 자리에서 재고, 다음 자리까지 깎는다
+          const goal = (all * (p + (q + 1) / each)) / parts;
+          const c = point(here);
+          const [ex, ey, ez] = [seg[k + 3]! - seg[k]!, seg[k + 4]! - seg[k + 1]!, seg[k + 5]! - seg[k + 2]!];
+          const g = Math.hypot(ex, ey);
+          look(c[0], c[1], c[2], g > 0 ? ex / g : 1, g > 0 ? ey / g : 0, Math.max(0, -ez / Math.max(1e-12, len)), t, all / parts / each);
+          work += 200;
+          const last = p === parts - 1 && q === each - 1;
+          while (last || done < goal - 1e-9) {
+            const go = last ? len - here : Math.min(len - here, goal - done);
+            const [a, b] = [point(here), last || go >= len - here - 1e-12 ? ([seg[k + 3]!, seg[k + 4]!, seg[k + 5]!] as const) : point(here + go)];
+            cut(a, b, t, i, false);
+            done += go;
+            here += go;
+            if (here >= len - 1e-9) {
+              if (k + 6 >= seg.length) break;
+              k += 6;
+              here = 0;
+              len = lengthAt(k);
+            }
+          }
+        }
+        out.push([own, f0 + ((f1 - f0) * p) / parts, p === parts - 1 ? f1 : f0 + ((f1 - f0) * (p + 1)) / parts, all / parts, got.area, got.over, got.chip, got.chipOver, got.angle, got.depth, got.state, +line, run]);
+      }
+    }
+    walls.end();
+    if (work > 200_000) {
+      work = 0;
+      yield i / m.count;
+    }
+  }
+  const c = out.cols.map((v) => v.slice(0, out.n));
+  return {
+    count: out.n,
+    move: Int32Array.from(c[0]!),
+    from: c[1]!,
+    to: c[2]!,
+    len: c[3]!,
+    area: c[4]!,
+    over: c[5]!,
+    chip: c[6]!,
+    chipOver: c[7]!,
+    angle: c[8]!,
+    depth: c[9]!,
+    state: Uint8Array.from(c[10]!),
+    down: Uint8Array.from(c[11]!),
+    run: Int32Array.from(c[12]!),
+    cell,
+    size,
+  };
+}

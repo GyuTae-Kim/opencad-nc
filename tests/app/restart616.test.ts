@@ -62,7 +62,7 @@ function tab(text = TEXT, name = 'a.nc'): Tab {
       p.onSelectLine(false);
     },
     simPick: () => sim,
-    simLoader: () => Promise.resolve((sim ??= new SimView({ viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => false, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }))),
+    simLoader: () => Promise.resolve((sim ??= new SimView({ viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => false, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }))),
   };
   const p: NcPanel = new NcPanel(host as unknown as PanelHost, space);
   p.show(d);

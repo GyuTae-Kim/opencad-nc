@@ -14,7 +14,7 @@
  * 짓지 않는 것: 보정을 켠 채 부른 사이클(G71은 보정을 듣지 않는데 풀어 적은 G1은 듣는다), 부른 자리를 모르는 사이클, 절입을 기계의 매개변수에서 읽는 사이클, 해석기가 다 그리지 못했다고 말한 사이클.
  */
 import type { NcDialect, NcLatheSystem } from './model';
-import { TURN_CCW, TURN_CW, TURN_RAPID, TURN_THREAD, type NcTurnStep } from './steps';
+import { TURN_CCW, TURN_CW, TURN_DWELL, TURN_RAPID, TURN_THREAD, type NcTurnStep } from './steps';
 
 export const TURN_OTHER = '이 컨트롤러의 선반 사이클은 펼치지 않습니다. Fanuc · Haas · LinuxCNC · Sinumerik만 됩니다.';
 export const NEED_TURN = 'G70 ~ G73은 윤곽의 줄 번호를 가리켜, 부르기나 변수만 펼칠 수 없습니다. 「선반 사이클」도 함께 고르십시오.';
@@ -135,15 +135,19 @@ export function turnBody(t: NcTurnStep, line: number, o: { num(v: number): strin
 
 // ───────────────────────── Sinumerik(631차) ─────────────────────────
 
-/** 이동으로 풀어 적는 사이클. CYCLE93은 날의 폭과 두 번째 날(D)을, CYCLE92는 바꾼 회전수를, CYCLE98은 마디를 잇는 법을 기계가 정해 그대로 둔다 */
+/** 이동으로 풀어 적는 사이클. CYCLE93은 날의 폭과 두 번째 날(D)을 기계가 들고 있어 폭을 넣었을 때만(632차 grooved), CYCLE92는 바꾼 회전수를, CYCLE98은 마디를 잇는 법을 기계가 정해 그대로 둔다 */
 const WORD_TURNS: ReadonlySet<string> = new Set(['CYCLE94', 'CYCLE95', 'CYCLE96', 'CYCLE97']);
 export const N_LEFT = (l: string): string => `사이클 ${l}은(는) 그대로 두었습니다. 날의 폭이나 회전수처럼 기계가 든 값으로 움직여, 앱이 그린 길을 적으면 다르게 깎입니다.`;
 export const N_NOSE = '다듬질과 언더컷에는 사이클이 스스로 켜는 노즈 보정(G41 · G42)을 적었습니다. 공구 자료에 노즈 반지름과 날의 방향이 있어야 합니다.';
+/** 632차: 날의 폭을 넣고 푼 CYCLE93 */
+export const N_GROOVE = (tools: string): string => `CYCLE93은 두 날(D와 그다음 D) 대신 한 날로 적었습니다: ${tools}. 폭이 실제 날과 다르면 홈의 폭이 그만큼 달라집니다. 노즈 보정은 적지 않아, 비탈과 모따기와 둥근 귀에는 노즈만큼 살이 남습니다.`;
+const WIDER = '넣은 날의 폭이 홈의 바닥이나 귀 사이보다 넓습니다.';
+const RIDGE = (w: string): string => `자리와 자리 사이(${w})가 넣은 날의 폭보다 넓어 살이 남습니다. 사이클의 IDEP를 날의 폭보다 작게 적으십시오.`;
 const EMPTY = '앱이 이 사이클의 길을 그리지 못했습니다.';
 
 /** 풀 수 없으면 그 까닭, 그대로 두면 null, 풀 수 있으면 참 */
-export function wordsWhy(t: NcTurnStep, says: readonly string[]): string | true | null {
-  if (!WORD_TURNS.has(t.name!)) return null;
+export function wordsWhy(t: NcTurnStep, says: readonly string[], wide = false): string | true | null {
+  if (!WORD_TURNS.has(t.name!) && !(wide && t.name === 'CYCLE93')) return null;
   const short = says.find((x) => x.startsWith(t.name!) && (SHORT.test(x) || /파고들 수/.test(x)));
   if (short) return short;
   if (!t.path.length) return says.find((x) => x.startsWith(t.name!)) ?? EMPTY;
@@ -162,6 +166,10 @@ export function wordsBody(t: NcTurnStep, num: (v: number) => string, one: number
     const kind = t.path[q + 1]!;
     const to: [string, string] = [num(t.path[q + 2]!), num(t.path[q + 3]!)];
     const [feed, comp, angle] = [more[w]!, more[w + 1]!, more[w + 2]!];
+    if (kind === TURN_DWELL) {
+      body.push(`G4 F${num(t.path[q + 2]!)}`);
+      continue;
+    }
     const arc = kind === TURN_CW || kind === TURN_CCW;
     const words = [0, 1].filter((a) => arc || to[a] !== at[a]).map((a) => `${'XZ'[a]}${to[a]}`);
     const was = at;
@@ -187,4 +195,46 @@ export function wordsBody(t: NcTurnStep, num: (v: number) => string, one: number
   // 사이클이 끝나면 F는 앞의 것으로 돌아간다
   if (fed !== t.feed && t.feed! > 0) body.push(`F${num(t.feed!)}`);
   return out;
+}
+
+/**
+ * 632차: CYCLE93의 길을 날 하나의 길로. 사이클은 두 벽을 날의 두 귀(D와 D + 1)로 깎고 해석기는 귀가 가는 윤곽을 그렸으므로, 적는 날의 귀에 맞게 이동마다 옮긴다(turn-setup.ts turnPoints가 깎기에 쓰는 것과 같은 자리).
+ * shift(n) = 이 사이클의 n번째 이동이 끝나는 자리를 옮긴 만큼(축 axis, 프로그램의 값), lead = 자리에서 날의 작은 쪽 귀까지, wide = 날의 폭(축 axis의 값), spans = 자리와 벽마다의 [처음, 끝) 이동.
+ * 끝에 사이클이 끝난 자리로 돌아오는 급속 하나를 더한다: 뒤의 줄이 한 축만 적어도 처음 프로그램과 같은 자리에서 간다.
+ */
+export function grooved(t: NcTurnStep, o: { axis: 0 | 2; shift(n: number): number; wide: number; low: number; high: number; spans: readonly (readonly [number, number])[]; num(v: number): string }): string | NcTurnStep {
+  const col = o.axis ? 3 : 2;
+  const deep = o.axis ? 2 : 3;
+  const eps = 1e-6 * Math.max(1, o.wide);
+  if (o.wide > o.high - o.low + eps) return WIDER;
+  const path = t.path.slice();
+  /** 이동 → 길의 자리(머무름은 이동이 아니다) */
+  const at: number[] = [];
+  for (let q = 0; q < path.length; q += 6) if (path[q + 1] !== TURN_DWELL) at.push(q);
+  const end = (n: number, c: number): number => (n < 0 ? t.from![c === 2 ? 0 : 1] : t.path[at[n]! + c]!);
+  let was = 0;
+  for (const [n, q] of at.entries()) {
+    const by = o.shift(n);
+    const arc = path[q + 1] === TURN_CW || path[q + 1] === TURN_CCW;
+    // 바닥을 따라가다 건너편 벽에서 멈추는 것은 괜찮지만, 원호나 비탈이 거기 걸리면 모양이 달라진다
+    if (path[q + 1] !== TURN_RAPID && Math.abs(by - was) > eps && (arc || Math.abs(end(n, deep) - end(n - 1, deep)) > eps)) return WIDER;
+    path[q + col] = path[q + col]! + by;
+    was = by;
+  }
+  // 곧장 들어간 자리마다 날이 덮는 데를 이어 붙여, 남는 살이 없는지
+  const spots: number[] = [];
+  for (const [a, b] of o.spans) {
+    let [spot, pure] = [NaN, true];
+    for (let n = a; n < b; n++) {
+      if (path[at[n]! + 1] === TURN_RAPID) continue;
+      if (Math.abs(end(n, col) - end(n - 1, col)) > eps || path[at[n]! + 1] !== 1) pure = false;
+      spot = path[at[n]! + col]!;
+    }
+    if (pure && !Number.isNaN(spot)) spots.push(spot);
+  }
+  spots.sort((a, b) => a - b);
+  const most = spots.reduce((g, v, i) => (i ? Math.max(g, v - spots[i - 1]!) : 0), 0);
+  if (most > o.wide + 1e-3 * o.wide) return RIDGE(o.num(most));
+  const last = t.path.slice(-6);
+  return { ...t, path: [...path, last[0]!, TURN_RAPID, end(at.length - 1, 2), end(at.length - 1, 3), 0, 0], more: [...t.more!, 0, 0, 0] };
 }

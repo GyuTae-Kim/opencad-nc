@@ -15,6 +15,7 @@ import { translate } from '../../site/i18n.mjs';
 import { createDoc, type NcDoc } from '../../src/app/doc';
 import { loadTables, type LoadHost } from '../../src/app/load-ui';
 import { parseForView } from '../../src/app/payload';
+import { defaultSettings } from '../../src/app/settings';
 import { SimView, type SimHost } from '../../src/app/sim';
 import type { SimResponse } from '../../src/sim/protocol';
 import { SimRunner } from '../../src/sim/runner';
@@ -71,7 +72,7 @@ function tab(text: string, playSec: number | null = null): Tab {
   const d = createDoc('a.nc', text.length, parseForView('a.nc', new TextEncoder().encode(text)));
   d.playSec = playSec;
   const went: unknown[][] = [];
-  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (...a) => void went.push(a), selectMprOp: () => {}, refreshPanel: () => {}, renderToolbar: () => {} };
+  const host: SimHost = { viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (...a) => void went.push(a), selectMprOp: () => {}, refreshPanel: () => {}, renderToolbar: () => {} };
   const sim = new SimView(host);
   sim.setOptions({ res: 256, stock: { min: [0, -20, -20], max: [100, 30, 0] } });
   sim.setOn(true);

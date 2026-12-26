@@ -40,6 +40,8 @@ export interface UnfoldAsk {
   /** 원호와 선분 사이의 가장 먼 거리(화면의 단위). 0이면 원호를 그대로 둔다 */
   arcs: number;
   frames: boolean;
+  /** 632차: CYCLE93을 부르는 공구 → 날의 폭(화면의 단위)과 귀의 방향(comp.ts LATHE_TIP). 없는 공구의 CYCLE93은 그대로 둔다 */
+  widths?: ReadonlyMap<number, { size: number; tip: number; name: string }>;
 }
 export interface UnfoldDoc extends PlaceDoc {
   steps?: NcSteps;
@@ -48,6 +50,8 @@ export interface UnfoldDoc extends PlaceDoc {
   latheSystem?: NcLatheSystem;
   /** 선반: 주축과 맞물린 이동 [처음, 끝, 처음, 끝, …) */
   threads?: readonly number[];
+  /** 632차: Sinumerik 선반 — 날의 두 귀를 바꿔 쓰는 홈(model.ts grooves) */
+  grooves?: readonly number[];
 }
 export interface Unfolded {
   bytes: Uint8Array<ArrayBuffer>;
@@ -59,6 +63,8 @@ export interface Unfolded {
   /** 반올림으로 어긋날 수 있는 거리(digits자리의 한 칸이 1). 반올림한 값이 없으면 0 */
   loose: number;
   notes: Why[];
+  /** 632차: 날의 폭만큼 옮겨 적은 CYCLE93이 있으면, 처음 이동의 점을 그렇게 옮긴 것과 제자리로 돌아오려고 더한 새 줄 */
+  shifted?: { points: Float64Array; back: ReadonlySet<number> };
   /** 펼친 것의 수 */
   counts: { calls: number; values: number; holes: number; arcs: number; segments: number; frames: number };
 }
@@ -144,7 +150,7 @@ export function* framesOf(s: NcSteps): Generator<NcStepFrame, never> {
   }
 }
 /** 화면의 점 → 프로그램의 좌표 */
-function toProgram(f: NcStepFrame, p: readonly number[]): [number, number, number] {
+export function toProgram(f: NcStepFrame, p: readonly number[]): [number, number, number] {
   const q = [p[0]! - f.off[0], p[1]! - f.off[1], p[2]! - f.off[2]] as [number, number, number];
   const back = f.xf && invertAffine(affine(f.xf.slice(0, 9), f.xf.slice(9)));
   if (back) applyAffine(back, q, q);
@@ -167,6 +173,8 @@ export interface Out {
   /** null = 처음 글자 그대로 */
   text: string | null;
   slack: number;
+  /** 632차: 옮겨 적은 홈에서 사이클이 끝난 자리로 돌아오는 줄 */
+  back?: boolean;
 }
 
 export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Generator<void, UnfoldResult> {
@@ -636,7 +644,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
   }
 }
 
-export function* pack(bytes: Uint8Array, all: Out[], rest: Pick<Unfolded, 'digits' | 'loose' | 'notes' | 'counts'>): Generator<void, Unfolded> {
+export function* pack(bytes: Uint8Array, all: Out[], rest: Pick<Unfolded, 'digits' | 'loose' | 'notes' | 'counts' | 'shifted'>): Generator<void, Unfolded> {
   const source = new Int32Array(all.length);
   const slack = all.some((x) => x.slack > 0) ? new Float32Array(all.length) : null;
   const pieces: Piece[] = [];
@@ -879,7 +887,7 @@ const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');
 const fine = (t: string): boolean => /기계 좌표 쪽 이동|오프셋 값을 몰라/.test(t);
 
 /** 돈 차례의 G · M 코드 가운데 펼쳐도 그대로여야 하는 것 */
-function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: number]> {
+export function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: number]> {
   const s = d.steps!;
   const words = worded(d.dialect);
   for (let i = 0; i < s.codes.length; i += 2) {
@@ -908,7 +916,7 @@ function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: 
   }
 }
 
-const gap3 = (of: (axis: number) => number): number => Math.hypot(of(0), of(1), of(2));
+export const gap3 = (of: (axis: number) => number): number => Math.hypot(of(0), of(1), of(2));
 /** 그 이동이 주축과 맞물린 것인가. 이동의 차례로 묻는다 */
 function leads(list: readonly number[] = []): (move: number) => boolean {
   let k = 0;
@@ -935,7 +943,7 @@ function approach(d: UnfoldDoc): [line: number, motion: number][] {
   return out;
 }
 
-export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfolded, 'source' | 'slack' | 'digits' | 'loose'>, ask: UnfoldAsk): Generator<void, Compared> {
+export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfolded, 'source' | 'slack' | 'digits' | 'loose' | 'shifted'>, ask: UnfoldAsk): Generator<void, Compared> {
   const [a, b] = [first.moves, now.moves];
   const other = (what: string, i: number): Compared => ({ text: DIFFERS, what, line: a.count ? a.line[Math.min(a.count - 1, i)]! : -1 });
   const known = new Set(first.warnItems.map((w) => bareText(w.text)));
@@ -951,8 +959,19 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
   let j = 0;
   /** 앞 이동이 끝나며 어긋난 것까지 봐준다 */
   let lag = 0;
+  // 632차: 날의 폭만큼 옮겨 적은 홈
+  const aim = made.shifted?.points ?? a.points;
   for (let i = 0; i < a.count; i++) {
+    let from0 = aim;
+    if (made.shifted?.back.has(b.line[j]!) && b.kind[j] === MOVE_RAPID) {
+      // 홈의 자리에서 사이클이 끝난 자리로 돌아온다
+      for (let q = 0; q < 3; q++) if (Math.abs(b.points[j * 3 + q]! - aim[i * 3 + q]!) > base * 2 || Math.abs(b.points[j * 3 + 3 + q]! - a.points[i * 3 + q]!) > base * 2) return other('출발점', i);
+      from0 = a.points;
+      j++;
+    }
     if (i % STEP === STEP - 1) yield;
+    // 날이 바닥을 다 채우면 건너편 벽 쪽으로 비키는 이동이 없다
+    if (made.shifted && gap3((q) => aim[i * 3 + 3 + q]! - from0[i * 3 + q]!) <= base * 2 && gap3((q) => a.points[i * 3 + 3 + q]! - a.points[i * 3 + q]!) > base * 2) continue;
     if (j >= b.count) return other('이동 수', i);
     const line = a.line[i]!;
     // 반올림하면 아주 짧은 이동이 사라질 수 있다
@@ -986,7 +1005,7 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
     } else if (g >= 0) {
       const h = b.arc[j]!;
       if (h < 0 || first.arcs.plane[g] !== now.arcs.plane[h] || Math.sign(first.arcs.sweep[g]!) !== Math.sign(now.arcs.sweep[h]!) || Math.abs(first.arcs.sweep[g]! - now.arcs.sweep[h]!) > Math.max(1e-6, (tol * 6) / Math.max(1e-9, gap3((q) => a.points[i * 3 + q]! - first.arcs.center[g * 3 + q]!)))) return other('원호', i);
-      for (let q = 0; q < 3; q++) if (Math.abs(first.arcs.center[g * 3 + q]! - now.arcs.center[h * 3 + q]!) > tol * 3) return other('원호', i);
+      for (let q = 0; q < 3; q++) if (Math.abs(first.arcs.center[g * 3 + q]! + aim[i * 3 + q]! - a.points[i * 3 + q]! - now.arcs.center[h * 3 + q]!) > tol * 3) return other('원호', i);
     } else if (b.arc[j]! >= 0) return other('원호', i);
     const e = to - 1;
     for (let t = from; t < to; t++) {
@@ -1009,7 +1028,7 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
     const parked = parks(a.flags[i]!) && parks(b.flags[e]!);
     let gone = 0;
     for (let q = 0; q < 3; q++) {
-      const [end, start] = [Math.abs(a.points[i * 3 + 3 + q]! - b.points[e * 3 + 3 + q]!), Math.abs(a.points[i * 3 + q]! - b.points[from * 3 + q]!)];
+      const [end, start] = [Math.abs(aim[i * 3 + 3 + q]! - b.points[e * 3 + 3 + q]!), Math.abs(from0[i * 3 + q]! - b.points[from * 3 + q]!)];
       if (end > tol && !(parked && q === 2)) return other('끝점', i);
       if (start > Math.max(tol, lag) && !(q === 2 && (a.flags[i]! | b.flags[from]!) & EST)) return other('출발점', i);
       if (!(parked && q === 2)) gone = Math.max(gone, end);
@@ -1020,10 +1039,13 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
     if (!n) {
       const [ta, tb] = [first.timeline[i]! - (i ? first.timeline[i - 1]! : 0), now.timeline[e]! - (from ? now.timeline[from - 1]! : 0)];
       const speed = a.kind[i] === MOVE_RAPID || !(a.feed[i]! > 0) ? far / Math.max(1e-9, ta) : a.feed[i]! / 60;
-      if (Math.abs(ta - tb) > 1e-4 + (4 * tol) / Math.max(1e-6, speed) + 1e-3 * far) return other('걸리는 시간', i);
+      // 옮겨 적어 길이가 달라진 이동은 그만큼 더 걸린다
+      const more = made.shifted && far > base * 2 ? ((gap3((q) => b.points[e * 3 + 3 + q]! - b.points[from * 3 + q]!) - far) / far) * ta : 0;
+      if (Math.abs(ta - tb + more) > 1e-4 + (4 * tol) / Math.max(1e-6, speed) + 1e-3 * far) return other('걸리는 시간', i);
     }
     j = to;
   }
+  while (j < b.count && made.shifted?.back.has(b.line[j]!) && b.kind[j] === MOVE_RAPID) j++;
   if (j < b.count) return other('이동 수', a.count);
   // ── 처음 다가가는 줄: 어디서 오는지 몰라 이동으로 세지 않으므로, 급속이 이송으로 바뀌어도 위에서는 보이지 않는다 ──
   const [ra, rb] = [approach(first), approach(now)];

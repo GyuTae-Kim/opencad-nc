@@ -30,6 +30,8 @@ export const TURN_FEED = 1;
 export const TURN_CW = 2;
 export const TURN_CCW = 3;
 export const TURN_THREAD = 4;
+/** 632차: 머무름(X 자리에 초) */
+export const TURN_DWELL = 5;
 export interface NcTurnStep {
   /** A 체계로 바꿔 읽은 코드(G71이면 710, 단순 사이클 G90 · G92 · G94면 900 · 920 · 940). 0 = G70이 끝나고 시작점으로 돌아오는 길뿐 */
   code: number;

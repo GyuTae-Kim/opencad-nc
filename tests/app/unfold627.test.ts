@@ -147,6 +147,13 @@ describe('펼치고 나누는 상자', () => {
     const all = rows().map((x) => x.split(' | ').at(-1));
     expect(['G1 G42 Z0 F0.1', 'G0 G40 X40 Z1', 'G33 Z-22 K2 SF=90', 'G33 Z-22 K2 SF=270', 'CYCLE93(30,-10,8,5,0,0,0,0,0,0,0,0,0,3,1,5,1)'].filter((x) => !all.includes(x))).toEqual([]);
     expect([['시작 각(SF)', '노즈 보정(G41 · G42)', 'CYCLE93은(는) 그대로'].filter((x) => !why().some((w) => w.includes(x))), left()]).toEqual([[], []]);
+    // 632차: 날의 폭을 넣으면 날 하나로 적는다
+    put('날의 폭 T1', '3');
+    expect(find('새 파일로 저장').disabled).toBe(true);
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    expect(box().querySelector('.rs-body b')!.textContent).toMatch(/^이동 \d+개가 홈을 날의 폭만큼 옮긴 것 말고는 처음 파일과 같습니다\.$/);
+    expect([rows().some((x) => x.includes('CYCLE93')), why().some((w) => w.startsWith('CYCLE93은 두 날')), left()]).toEqual([false, true, []]);
     find('닫기').click();
   });
 

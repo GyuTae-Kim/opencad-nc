@@ -5,6 +5,7 @@
  */
 import type { SimEvent, SimMoves, SimPosition } from './engine';
 import type { NcFaces } from '../model';
+import type { BiteInput, Bites } from './bite';
 import type { FixtureInput, FixtureResult } from './fixture';
 import type { GridSpec } from './grid';
 import type { LoadInput, SimLoad } from './load';
@@ -88,7 +89,13 @@ export interface SimTurnRequest extends TurnInput {
   target: SimPosition;
 }
 
-export type SimRequest = SimTurnRequest | SimInitRequest | SimWholeRequest | SimFixtureRequest | SimSolidRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
+/** 632차: 길의 토막마다 무는 양(bite.ts). 한 번 셈하고 끝난다. 토막의 이동 번호는 프로그램의 것이라 답을 바꾸지 않는다 */
+export interface SimBiteRequest extends BiteInput {
+  type: 'bite';
+  gen: number;
+}
+
+export type SimRequest = SimBiteRequest | SimTurnRequest | SimInitRequest | SimWholeRequest | SimFixtureRequest | SimSolidRequest | { type: 'target'; gen: number; target: SimPosition } | { type: 'mode'; gen: number; mode: SimColorMode };
 
 export interface SimStats {
   /** 계산에 쓴 시간 합(ms, 그물 만들기 빼고) */
@@ -170,4 +177,12 @@ export interface SimTurnUpdate {
   pos?: SimPosition;
 }
 
-export type SimResponse = SimTurnUpdate | SimUpdate | SimWholeUpdate | SimFixtureUpdate | SimSolidUpdate | { type: 'error'; gen: number; message: string };
+/** 632차: 재는 중(at = 0 … 1)이거나 다 쟀다(result) */
+interface SimBiteUpdate {
+  type: 'bite';
+  gen: number;
+  at: number;
+  result?: Bites;
+}
+
+export type SimResponse = SimBiteUpdate | SimTurnUpdate | SimUpdate | SimWholeUpdate | SimFixtureUpdate | SimSolidUpdate | { type: 'error'; gen: number; message: string };

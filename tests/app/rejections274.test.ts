@@ -436,6 +436,11 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'number-ui.ts (async': 1,
       // 627차: 펼치기와 나누기 — 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'unfold-ui.ts build': 1,
+      // 632차: 재기(안에서 잡음) · 짓기(catch) · 온 만큼과 한도 적기(약속이 아님)
+      'feeds-ui.ts build': 1,
+      'feeds-ui.ts (async': 1,
+      'feeds-ui.ts (told.textContent': 1,
+      'feeds-ui.ts limits.set': 1,
       // 622차: 견준 파일의 시간을 다시 재기(조각 받기 실패는 timeAside가 잡음)
       'compare-ui.ts docLate': 1,
       'port-ui.ts this.start': 1,
@@ -451,7 +456,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
       // 626차: 줄 번호 조각 받기 4 → 5
       // 630차: 합치기 조각은 선반이면 다른 것을 받는다(같은 둘째 then 인자) import 7 → 6
-      'doc-late.ts import': 6,
+      'doc-late.ts import': 7,
       'doc-late.ts (p.doc?.nc?.lathe': 1,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
       'doc-late.ts m.startRestart': 1,

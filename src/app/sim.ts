@@ -32,7 +32,7 @@ import { graphMarks, printLoad, renderLoad, renderLoadAir, type LoadHost } from 
 import { composing } from './keys';
 import { errorParts, errorText, rawParts, workerFault } from './protocol';
 import { TOOLS_KEY, faceKey, faceName, faceStock, manyWcs, readJson, toolName } from './faces';
-import { plain, saveValue } from './settings';
+import { plain, saveValue, type NcSettings } from './settings';
 import { wholeArea, wholeLeft, wholeMeshes, wholeNodes, wholePlan, wholeStock, wholeTitle, type WholePlan } from './whole';
 import { sourceLine, sourceText } from '../text';
 import { MAX_GRID_NODES, gridFor, type GridSpec } from '../sim/grid';
@@ -51,13 +51,15 @@ import {
   type PanelSimTool,
   type PanelSkipCode,
 } from '../sim/panel';
-import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeRequest, SimWholeUpdate } from '../sim/protocol';
+import { biteCoarse, type Bites } from '../sim/bite';
+import type { SimBiteRequest, SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeRequest, SimWholeUpdate } from '../sim/protocol';
 import { MOVE_RAPID } from '../model';
 import type { FixtureRow } from '../sim/fixture';
-import { cutSpeeds, cutStages, type LoadInput, type LoadSpot, type SimLoad } from '../sim/load';
+import { cutSpeeds, cutStages, lengthOf, pointOf, type LoadInput, type LoadSpot, type SimLoad } from '../sim/load';
 import { viaPoint, widenMoves, type CompVia } from '../sim/via';
 import type { WholeResult } from '../sim/whole';
 import { applyAffine } from '../affine';
+import { rampColor } from '../mesh';
 import { faceAt, faceBack, faceMatrix, faceRows, firstCut, firstFace, toFacePoint, type FaceRow } from '../sim/face';
 import {
   SIM_BLOCK_TEXT,
@@ -96,6 +98,8 @@ export interface KitCut {
 export interface SimHost {
   readonly viewer: Viewer3d | null;
   readonly doc: NcDoc | null;
+  /** 632차: 지은 파일을 다시 읽을 설정(feeds-ui.ts) */
+  readonly settings: NcSettings;
   /** 3D 보기 요소(계산 중 표시를 붙인다) */
   readonly viewLayer: HTMLElement;
   /** 장면을 다시 올린다(카메라 지킴) */
@@ -509,13 +513,11 @@ const eventsOf = (u: SimUpdate): CutFacts['events'] => {
   return { move: [...u.events.map((e) => e.move), ...(more?.move ?? [])], depth: [...u.events.map((e) => e.depth), ...(more?.depth ?? [])] };
 };
 
-/** 607차: 끝까지 한 번 깎아 양만 잰다. 그만두면 null */
-function measure(req: SimInitRequest | SimWholeRequest, say: (percent: number) => void, signal: AbortSignal): Promise<CutFacts | null> {
+/** 워커 하나로 한 번 셈한다. take = 답에서 결과나 온 만큼(0 … 1)을 꺼낸다(다른 답이면 null). 그만두면 null */
+function once<T>(req: SimRequest, take: (m: SimResponse) => { got: T } | number | null, say: (percent: number) => void, signal: AbortSignal, transfer: Transferable[]): Promise<T | null> {
   return new Promise((done, fail) => {
     const w = simWorker();
     let over = false;
-    /** 닿은 이동은 바뀔 때만 온다 */
-    let hits: SimHits | null = null;
     const end = (run: () => void): void => {
       if (over) return;
       over = true;
@@ -527,18 +529,49 @@ function measure(req: SimInitRequest | SimWholeRequest, say: (percent: number) =
     signal.addEventListener('abort', stop);
     w.onmessage = ({ data: m }: MessageEvent<SimResponse>) => {
       if (m.type === 'error') return end(() => fail(new Error(m.message)));
-      if (m.type !== 'whole' && m.type !== 'update') return;
-      if (m.type === 'update') hits = m.hits ?? hits;
-      const facts = m.type === 'update' ? m.load && { load: m.load, events: eventsOf(m), hits } : m.result?.load && { load: m.result.load, events: m.result.events, hits: m.result.hits };
-      if (facts) return end(() => done(facts));
-      if (!over) say(Math.min(99, Math.floor((m.type === 'whole' ? m.at : m.at.move / Math.max(1, req.moves.count)) * 100)));
+      const r = take(m);
+      if (r === null) return;
+      if (typeof r !== 'number') return end(() => done(r.got));
+      if (!over) say(Math.min(99, Math.floor(r * 100)));
     };
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
       end(() => fail(new Error(workerFault(ev, '워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'))));
     };
-    w.postMessage(req, transferOf(req));
+    w.postMessage(req, transfer);
   });
+}
+/** 607차: 끝까지 한 번 깎아 양만 잰다. 그만두면 null */
+function measure(req: SimInitRequest | SimWholeRequest, say: (percent: number) => void, signal: AbortSignal): Promise<CutFacts | null> {
+  /** 닿은 이동은 바뀔 때만 온다 */
+  let hits: SimHits | null = null;
+  const take = (m: SimResponse): { got: CutFacts } | number | null => {
+    if (m.type !== 'whole' && m.type !== 'update') return null;
+    if (m.type === 'update') hits = m.hits ?? hits;
+    const got = m.type === 'update' ? m.load && { load: m.load, events: eventsOf(m), hits } : m.result?.load && { load: m.result.load, events: m.result.events, hits: m.result.hits };
+    return got ? { got } : m.type === 'whole' ? m.at : m.at.move / Math.max(1, req.moves.count);
+  };
+  return once(req, take, say, signal, transferOf(req));
+}
+/** 632차: 길의 토막마다 무는 양 */
+const measureBite = (req: SimBiteRequest, say: (percent: number) => void, signal: AbortSignal): Promise<Bites | null> => once(req, (m) => (m.type !== 'bite' ? null : m.result ? { got: m.result } : m.at), say, signal, []);
+/** 632차: 길에 칠하는 색(feeds-ui.ts)에서 허공 */
+export const AIR_RGBA: Mesh3d['color'] = [0.6, 0.6, 0.65, 1];
+/** 길에 칠한 색의 눈금: 0에서 가장 큰 부피율까지와 허공 */
+function rampKey(top: string): HTMLElement {
+  const css = (c: readonly number[]): string => `rgb(${c.slice(0, 3).map((v) => Math.round(v * 255)).join(' ')})`;
+  const bar = (width: string, fill: string): HTMLElement => h('span', { 'aria-hidden': 'true', style: `flex:0 1 ${width};height:10px;border:1px solid var(--border);background:${fill};forced-color-adjust:none` });
+  return h('p', { class: 'hint', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px' }, h('span', {}, '길의 색은 부피율입니다.'), ' ', h('span', { translate: 'no' }, '0'), bar('90px', `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((t) => css(rampColor(t))).join(', ')})`), h('span', { translate: 'no' }, top), bar('14px', css(AIR_RGBA)), h('span', {}, '허공'));
+}
+/** 632차: 이송을 고쳐 쓰는 상자(feeds-ui.ts)가 받는 것 */
+export interface BiteFacts {
+  bites: Bites;
+  /** 소재의 크기를 절삭 범위에서 어림했다 */
+  guessed: boolean;
+  /** 손대지 않을 공구와 까닭 */
+  skip: Map<number, string>;
+  /** 반경 보정으로 옮긴 길이면 그 자리에서 공구의 끝 */
+  tip(move: number, frac: number): [number, number, number];
 }
 
 export class SimView {
@@ -812,7 +845,7 @@ export class SimView {
     }
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
       const lathe = this.turning && this.turn.mesh(this.prefs.color);
-      const meshes = this.turning ? (lathe ? [lathe] : []) : [...(this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])]), ...(this.spot ? [this.spot] : []), ...this.desk.meshes(longSide(this.viewBox()!) / 60)];
+      const meshes = this.turning ? (lathe ? [lathe] : []) : [...(this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])]), ...(this.spot ? [this.spot] : []), ...(this.ribbon ? [this.ribbon.mesh] : []), ...this.desk.meshes(longSide(this.viewBox()!) / 60)];
       this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.sceneBox());
       const far = this.turning ? null : this.desk.bounds();
       if (far) this.composed = composeSimScene(this.composed, [], this.prefs.paths, far);
@@ -1409,6 +1442,37 @@ export class SimView {
   }
   private kit: { of: object; sig: string; cut: KitCut } | null = null;
 
+  /** 632차: 길의 토막마다 무는 양(이송 고쳐 쓰기 — feeds-ui.ts). 깎기 탭의 소재 · 공구 · 해상도 그대로. 잴 수 없으면 까닭, 그만두면 null */
+  async bites(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<BiteFacts | string | null> {
+    if (signal.aborted || !d.nc) return null;
+    this.prepare(d);
+    if (this.turning) return '선반의 이송은 고쳐 쓰지 않습니다.';
+    if (d.job) return '여러 파일을 함께 연 작업의 이송은 고쳐 쓰지 않습니다. 부프로그램을 부르는 프로그램이면 한 파일로 펼쳐 저장한 뒤 그 파일을 여십시오.';
+    if (this.block) return SIM_BLOCK_TEXT[this.block.code];
+    if ((this.faces?.rows.length ?? 0) > 1 || this.face?.face.frame || this.face?.face.turn || this.skip) return '깎는 면이 하나이고 공구가 그 면에 수직인 프로그램만 됩니다.';
+    const box = this.viewBox();
+    if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+    const { moves, grid, tools, defaultTool, via } = this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
+    const bites = await measureBite({ type: 'bite', gen: this.gen, moves, grid, tools, defaultTool, ...(via ? { via } : {}) }, say, signal);
+    if (!bites || this.host.doc !== d) return null;
+    const skip = new Map<number, string>();
+    for (const r of this.rows) {
+      if (r.diameterFrom === 'default') skip.set(r.number, '지름을 모르는 공구');
+      else if (biteCoarse(r.tool.diameter, bites.cell)) skip.set(r.number, '칸에 견주어 가는 공구(해상도를 높이십시오)');
+    }
+    return { bites, guessed: this.stockFrom(d) === '절삭 범위에서 추정', skip, tip: (move, frac) => (via ? viaPoint(via, { move, frac }) : pointOf(moves, move, frac * lengthOf(moves, move))) };
+  }
+
+  /** 632차: 길을 무는 양의 색으로 칠한 그물(null이면 지운다)과 가장 큰 부피율 */
+  private ribbon: { mesh: Mesh3d; top: string } | null = null;
+  paint(ribbon: { mesh: Mesh3d; top: string } | null): void {
+    if (!ribbon && this.ribbon) this.host.viewer?.removeMesh(this.ribbon.mesh.id);
+    this.ribbon = ribbon;
+    this.dirtyScene = true;
+    if (this.ready()) this.scheduleRefresh(true);
+    redrawTab(this.host, this, true);
+  }
+
   /** 615차: 프로그램 전체에서 공구가 닿은 줄의 수(고치기 전과 뒤를 견줌 — edit-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
   async touched(d: NcDoc, signal: AbortSignal): Promise<number | string | null> {
     this.prepare(d);
@@ -1429,7 +1493,7 @@ export class SimView {
   /** 화면 없이 다른 문서를 깎아 보는 것: 해상도와 공구 표만 같다 */
   private apart(d: NcDoc): SimView {
     const quiet = (): void => {};
-    const v = new SimView({ viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => true, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }, true);
+    const v = new SimView({ viewer: null, doc: d, settings: this.host.settings, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => true, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet }, true);
     v.prefs = this.prefs;
     v.userTools = this.userTools;
     return v;
@@ -1683,6 +1747,7 @@ export class SimView {
     this.unsure = [];
     this.pins = null;
     this.marks = [];
+    this.ribbon = null;
     this.load = null;
     this.spot = null;
     this.sent = null;
@@ -2279,6 +2344,7 @@ export class SimView {
     this.playHead = null;
     if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
     if (this.on && !err && d.nc && this.load) body.append(...renderCond(this.condHost(d, this.load), this.condKit()));
+    if (this.on && !err && d.nc && this.load && (this.faces?.rows.length ?? 0) < 2) body.append(this.feedGroup(d));
     const air = this.on && !err && d.nc && this.load ? renderLoadAir(this.loadHost(d, this.load)) : null;
     if (air) body.append(group(AIR, ...air));
 
@@ -2505,6 +2571,15 @@ export class SimView {
     this.playHead = r.follow;
     r.follow(d.playSec);
     return r.nodes;
+  }
+
+  /** 632차: 깎는 양에 맞춰 이송을 고쳐 쓰는 상자의 단추와, 길에 칠한 색의 뜻 */
+  private feedGroup(d: NcDoc): HTMLElement {
+    const go = h('button', { class: 'btn small', type: 'button' }, docLate().FEEDS);
+    go.addEventListener('click', () => docLate().openFeeds(this, this.host, d));
+    const off = h('button', { class: 'btn small', type: 'button' }, '길의 색 지우기');
+    off.addEventListener('click', () => this.paint(null));
+    return group('깎는 양에 맞춘 이송', h('p', { class: 'hint' }, '귀처럼 많이 깎는 데는 F를 줄이고, 얕게 깎거나 허공을 지나는 데는 넣은 한도 안에서 올린 새 파일을 짓습니다. 길은 그대로 두고 F만 바꿉니다.'), h('p', {}, go), ...(this.ribbon ? [rampKey(this.ribbon.top), h('p', {}, off)] : []));
   }
 
   /** 582차: 깎을 면 고르기와, 고른 면 하나만 깎았다는 글 */

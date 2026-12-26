@@ -13,6 +13,7 @@ import { createDoc, type NcDoc } from '../../src/app/doc';
 import * as files from '../../src/app/export-data';
 import type { LoadCell } from '../../src/app/load-ui';
 import { parseForView } from '../../src/app/payload';
+import { defaultSettings } from '../../src/app/settings';
 import { SimView, type SimHost } from '../../src/app/sim';
 import type { SimRequest, SimResponse } from '../../src/sim/protocol';
 import { SimRunner } from '../../src/sim/runner';
@@ -81,7 +82,7 @@ function tab(text: string): Tab {
     document.body.append((body = document.createElement('div')));
     sim.renderTab(body, d);
   };
-  const host: SimHost = { viewer: null, doc: d, viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (line: number) => void went.push(line + 1), selectMprOp: () => {}, refreshPanel: draw, renderToolbar: () => {} };
+  const host: SimHost = { viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: () => {}, holdScene: () => false, selectLine: (line: number) => void went.push(line + 1), selectMprOp: () => {}, refreshPanel: draw, renderToolbar: () => {} };
   const sim = new SimView(host);
   if (!d.nc!.lathe) sim.setOptions({ res: 256, stock: { min: [0, -20, -20], max: [60, 30, 0] } });
   sim.setOn(true);
