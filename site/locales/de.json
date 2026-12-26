@@ -4843,8 +4843,8 @@
   "모두 공차에 드는 값은 {0} ~ {1}뿐입니다.": "Nur Werte von {0} bis {1} bringen alle in die Toleranz.",
   "이것 하나만 고친다면": "Wenn nur diese geändert wird:",
   "이 값을 넣으면 공차를 벗어납니다: {0}": "Mit diesem Wert liegt es außerhalb der Toleranz: {0}",
-  "넣은 치수에는 공구의 보정으로 바꿀 수 있는 것이 없습니다.": "Keines der eingegebenen Maße lässt sich mit einer Werkzeugkorrektur ändern.",
-  "공구의 보정으로 바꿀 수 없는 치수": "Maße, die Werkzeugkorrekturen nicht ändern",
+  "고칠 보정을 말할 수 있는 치수가 없습니다.": "Für keines der eingegebenen Maße lässt sich die zu ändernde Korrektur nennen.",
+  "고칠 보정을 말하지 못한 치수": "Maße ohne zu ändernde Korrektur",
   "작업 원점을 옮기면 바뀌지만 나머지도 함께 옮겨집니다. 같은 쪽에서 잰 치수를 하나 더 넣어 함께 밀렸는지 보십시오.": "Eine Verschiebung des Nullpunkts ändert es, verschiebt aber auch alles andere. Geben Sie ein weiteres Maß von derselben Seite ein, um zu sehen, ob beide gemeinsam verschoben sind.",
   "치수": "Maß",
   "도면({0})": "Zeichnung ({0})",
@@ -4878,5 +4878,8 @@
   "구멍마다 윗면의 높이가 다릅니다": "Die Oberflächenhöhe unterscheidet sich zwischen den Bohrungen",
   "자리 줄에 G98이나 G99가 따로 있거나, 뒤의 사이클이 앞의 G98을 물려받습니다": "Eine Positionszeile hat ein eigenes G98 oder G99, oder ein späterer Zyklus übernimmt das frühere G98",
   "CYCL CALL PAT은 부른 높이로 오가서 Q204로는 낮아지지 않습니다": "CYCL CALL PAT verfährt auf der Höhe des Aufrufs, Q204 senkt sie daher nicht",
-  "낮추면 공구가 소재나 고정구에 닿습니다": "Beim Absenken berührt das Werkzeug das Rohteil oder eine Spannvorrichtung"
+  "낮추면 공구가 소재나 고정구에 닿습니다": "Beim Absenken berührt das Werkzeug das Rohteil oder eine Spannvorrichtung",
+  "공구의 보정을 끈 채(T0100 · D0) 깎은 면이라 보정으로는 바뀌지 않습니다.": "Diese Fläche wurde mit abgewählter Werkzeugkorrektur (T0100 · D0) bearbeitet. Eine Korrektur ändert sie nicht.",
+  "어느 칸을 고칠지 모릅니다. 이 면을 깎을 때 켜진 보정의 번호가 프로그램에 없습니다. 기계의 화면에서 켜진 번호를 보십시오.": "Welche Korrektur zu ändern ist, ist unbekannt. Das Programm nennt die Korrekturnummer nicht, die bei dieser Fläche aktiv war. Sehen Sie die aktive Nummer am Bildschirm der Maschine nach.",
+  "찾지 못한 부프로그램이 있습니다. 거기서 공구나 보정을 바꾸면 고칠 칸이 다릅니다. 그 파일을 함께 여십시오.": "Einige Unterprogramme wurden nicht gefunden. Wechseln sie Werkzeug oder Korrektur, ist eine andere Korrektur zu ändern. Öffnen Sie diese Dateien zusammen mit dieser."
 }

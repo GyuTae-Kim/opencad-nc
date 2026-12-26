@@ -123,6 +123,8 @@ export interface NcPayload {
   };
   /** 프로그램이 값을 준 공구 길이 보정 — [이동 번호, H 번호, 길이]를 이어 적음(model.ts hLengths) */
   hLengths?: number[];
+  /** 636차: 켜진 공구 보정이 바뀐 자리 — [그 뒤의 첫 이동, 번호]를 이어 적음(model.ts offs) */
+  offs?: number[];
   /** 614차: 반경 보정 구간(621차부터 밀링도)과, 선반만 나사 · 탭을 깎는 이동(model.ts compRuns · threads). 깎기가 쓴다 */
   compRuns?: NcCompRun[];
   threads?: number[];

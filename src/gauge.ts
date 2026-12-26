@@ -39,8 +39,8 @@ export interface GaugeTerm {
 }
 /** 재어 볼 수 있는 치수의 꼴 */
 export type SpotKind = 'bore' | 'boss' | 'drill' | 'slot' | 'land' | 'step' | 'edge' | 'pitch' | 'depth' | 'height' | 'od' | 'id' | 'length';
-/** 보정으로 바꿀 수 없는 까닭 */
-export type LockWhy = 'centre' | 'nolen' | 'drill' | 'same' | 'pitch' | 'raw' | 'g44' | 'bar';
+/** 보정으로 바꿀 수 없는 까닭. off = 보정을 끈 채 깎음, slot = 어느 칸이 켜졌는지 글에서 알 수 없음(한 면이라도 그러면 치수의 값을 말하지 않는다) */
+export type LockWhy = 'centre' | 'nolen' | 'drill' | 'same' | 'pitch' | 'raw' | 'g44' | 'bar' | 'off' | 'slot';
 export interface GaugeFace {
   /** 깎지 않은 소재의 면이면 -1 */
   tool: number;
@@ -65,10 +65,20 @@ export interface GaugeSpot {
   at: [number, number, number];
 }
 /** 두 면의 몫을 더한다. 상쇄된 것은 사라진다 */
-export function joinTerms(list: readonly GaugeTerm[]): GaugeTerm[] {
+function joinTerms(list: readonly GaugeTerm[]): GaugeTerm[] {
   const by = new Map<string, number>();
   for (const { reg, k } of list) by.set(reg, (by.get(reg) ?? 0) + k);
   return [...by].flatMap(([reg, k]) => (Math.abs(k) > 1e-9 ? [{ reg, k }] : []));
+}
+
+/** 두 면의 몫. 한 면의 칸을 모르면 다른 면의 것도 답이 아니다 */
+export function faceTerms(faces: readonly GaugeFace[], signs: readonly number[]): GaugeTerm[] {
+  return faces.some((f) => f.why === 'slot') ? [] : joinTerms(faces.flatMap((f, k) => f.terms.map((t) => ({ reg: t.reg, k: t.k * signs[k]! }))));
+}
+/** 몫이 없는 까닭 */
+export function faceWhy(faces: readonly GaugeFace[]): LockWhy {
+  if (faces.some((f) => f.why === 'slot')) return 'slot';
+  return faces.some((f) => f.terms.length) ? 'same' : (faces.find((f) => f.why && f.why !== 'raw')?.why ?? 'raw');
 }
 
 /** 잰 치수 하나(문서의 단위). up · low = 도면 치수에 더하는 공차 */

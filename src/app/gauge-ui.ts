@@ -35,6 +35,8 @@ const LOCK: Record<LockWhy, string> = {
   nolen: '공구 길이 보정(G43 H)을 켜지 않은 줄이라 길이 보정으로는 바뀌지 않습니다.',
   drill: '드릴의 지름이 그대로 나오는 구멍이라 보정으로는 바뀌지 않습니다. 드릴의 지름과 흔들림을 보십시오.',
   bar: '보링 바가 정하는 지름이라 보정으로는 바뀌지 않습니다. 보링 헤드의 눈금으로 고치십시오.',
+  off: '공구의 보정을 끈 채(T0100 · D0) 깎은 면이라 보정으로는 바뀌지 않습니다.',
+  slot: '어느 칸을 고칠지 모릅니다. 이 면을 깎을 때 켜진 보정의 번호가 프로그램에 없습니다. 기계의 화면에서 켜진 번호를 보십시오.',
   same: '두 면을 같은 보정으로 깎아 보정을 고치면 함께 움직입니다. 사이의 치수를 바꾸려면 프로그램의 값을 고쳐야 합니다.',
   pitch: '구멍의 자리는 공구의 보정으로 바뀌지 않습니다.',
   raw: '깎지 않은 면입니다.',
@@ -424,6 +426,7 @@ export function startGauge(view: SimView, app: SimHost, d: NcDoc): void {
         { class: 'rs-why' },
         h('li', {}, '적은 값은 더할 값입니다. 기계의 마모 칸(보정 칸)에 지금 든 값에 더하십시오. 덮어쓰지 마십시오.'),
         ...(lathe ? [h('li', {}, 'X의 값은 지름의 변화입니다. 반지름으로 넣는 기계면 위에서 고르십시오.')] : [h('li', {}, '폭과 지름은 반지름의 두 배로 변합니다. 지름이 0.02 크면 반지름 보정은 0.01을 고칩니다.')]),
+        ...(nc.notices.some((x) => x.kind === 'missing-program') ? [h('li', {}, '찾지 못한 부프로그램이 있습니다. 거기서 공구나 보정을 바꾸면 고칠 칸이 다릅니다. 그 파일을 함께 여십시오.')] : []),
         ...(written >= 0 ? [h('li', {}, h('span', {}, '이 프로그램은 보정 값을 스스로 적습니다. 기계에서 고친 값을 덮을 수 있습니다:'), ' ', at(written))] : []),
         h('li', {}, '치수는 공구와 소재가 휘지 않는다고 보고 셈했습니다. 한 번에 다 고치지 말고, 고친 뒤 다시 깎아 재십시오.'),
       ),
@@ -458,7 +461,7 @@ export function startGauge(view: SimView, app: SimHost, d: NcDoc): void {
         ...own2.flatMap(({ f, i }) => (sets && result.after[i] !== null && !inside(f, result.after[i]!) ? [h('p', { class: 'ud-error' }, own(f.row, f.n), ': ', h('span', {}, `이 값을 넣으면 공차를 벗어납니다: ${fix(result.after[i]!)}`))] : [])),
       );
     });
-    return list.length ? list : [h('p', {}, '넣은 치수에는 공구의 보정으로 바꿀 수 있는 것이 없습니다.')];
+    return list.length ? list : [h('p', {}, '고칠 보정을 말할 수 있는 치수가 없습니다.')];
   }
   /** 치수마다 이 보정을 얼마나 고치라 하는가 */
   const votes = (full: readonly Full[], a: GaugeAnswer, r: GaugeReg): HTMLElement[] =>
@@ -469,7 +472,7 @@ export function startGauge(view: SimView, app: SimHost, d: NcDoc): void {
     });
   const locked = ({ full, result }: { full: Full[]; result: GaugeResult }): HTMLElement[] => {
     const list = full.filter((f, i) => f.spot.why && !(f.spot.org && result.together.some((t) => t.dims.includes(i))));
-    return list.length ? [h('h3', { class: 'ce-head' }, '공구의 보정으로 바꿀 수 없는 치수'), h('ul', { class: 'rs-why' }, ...list.map((f) => h('li', {}, own(f.row, f.n), ' — ', h('span', {}, LOCK[f.spot.why!]), ...(f.spot.org ? [' ', h('span', {}, '작업 원점을 옮기면 바뀌지만 나머지도 함께 옮겨집니다. 같은 쪽에서 잰 치수를 하나 더 넣어 함께 밀렸는지 보십시오.')] : []))))] : [];
+    return list.length ? [h('h3', { class: 'ce-head' }, '고칠 보정을 말하지 못한 치수'), h('ul', { class: 'rs-why' }, ...list.map((f) => h('li', {}, own(f.row, f.n), ' — ', h('span', {}, LOCK[f.spot.why!]), ...(f.spot.org ? [' ', h('span', {}, '작업 원점을 옮기면 바뀌지만 나머지도 함께 옮겨집니다. 같은 쪽에서 잰 치수를 하나 더 넣어 함께 밀렸는지 보십시오.')] : []))))] : [];
   };
   /** 측정표 */
   function table({ full, result }: { full: Full[]; result: GaugeResult }, look: string | null): HTMLElement {

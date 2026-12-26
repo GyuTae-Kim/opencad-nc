@@ -19,7 +19,7 @@ import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_TOOL_TILT, MOVE_ARC, MOVE_DRILL, MOV
 import { STEP } from './place';
 import { diaAt } from './sim/cond';
 import { prepareTool, type PreparedTool, type SimTool } from './sim/tool';
-import { joinTerms, type GaugeFace, type GaugeReg, type GaugeSpot, type GaugeTerm, type LockWhy, type SpotKind } from './gauge';
+import { faceTerms, faceWhy, type GaugeFace, type GaugeReg, type GaugeSpot, type GaugeTerm, type LockWhy, type SpotKind } from './gauge';
 
 export interface MillGauge {
   /** 깎는 길(반경 보정으로 옮긴 길이면 옮긴 것) */
@@ -30,7 +30,7 @@ export interface MillGauge {
   wcs(move: number): string;
   tools: ReadonlyMap<number, { tool: SimTool; sure: boolean }>;
   /** 그 이동에서 켜진 보정. side = 윤곽이 길의 어느 쪽에 있나(1 = 왼쪽, −1 = 오른쪽, 0 = 양쪽 모두 윤곽) */
-  comp(move: number): { reg: GaugeReg; side: 1 | -1 | 0 } | null;
+  comp(move: number): { reg: GaugeReg; side: 1 | -1 | 0 } | LockWhy | null;
   length(move: number): GaugeReg | LockWhy;
   /** 소재. 크기를 어림했으면 sure가 거짓(깎지 않은 면에서 잰 치수를 내지 않는다) */
   stock: { min: readonly number[]; max: readonly number[]; sure: boolean };
@@ -215,7 +215,7 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
   /** 길의 side쪽(1 = 왼쪽) 벽: D가 1 늘 때 살 쪽으로 가는 몫 */
   const wallFace = (i: number, side: 1 | -1): { end: GaugeFace; push: number } => {
     const c = g.comp(i);
-    if (!c) return { end: faceOf(i, [], g.tools.get(m.tool[i]!)!.tool.kind === 'drill' ? 'drill' : 'centre'), push: 0 };
+    if (!c || typeof c === 'string') return { end: faceOf(i, [], c || (g.tools.get(m.tool[i]!)!.tool.kind === 'drill' ? 'drill' : 'centre')), push: 0 };
     const own = !c.side || c.side === side;
     return { end: { ...faceOf(i, [{ reg: use(c.reg), k: 0 }], null), ...(own ? {} : { far: true as const }) }, push: own ? -1 : 1 };
   };
@@ -294,10 +294,14 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
     for (const [x, y] of [mid, [x0, y0], [x1, y1]] as [number, number][]) {
       if (!inStock(x, y) || swept(x, y, z0 - eps)) continue;
       // 같은 높이를 뒤에서 다시 지난 것이 있으면 그것이 마지막이다
-      if (swept(x, y, z0 + eps * 2 + s.rc, (o) => o > i && m.tool[o] !== m.tool[i] && Math.abs(near(o, x, y)[1] - z0) < eps)) continue;
+      if (swept(x, y, z0 + eps * 2 + s.rc, (o) => o > i && (m.tool[o] !== m.tool[i] || lengthId(o) !== lengthId(i)) && Math.abs(near(o, x, y)[1] - z0) < eps)) continue;
       put(z0, x, y, i);
       break;
     }
+  }
+  function lengthId(i: number): string {
+    const r = g.length(i);
+    return typeof r === 'string' ? r : r.id;
   }
   function middle(i: number): [number, number] {
     const a = m.arc[i]!;
@@ -317,6 +321,11 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
     let n = 0;
     for (let b = 0; b < BINS; b++) n += (r.seen >> b) & 1;
     if (n >= BINS * 0.8) rounds.push(r);
+  }
+  // 같은 원을 다른 공구나 다른 보정으로 뒤에서 끝까지 다시 돌았으면 앞의 것은 남지 않는다
+  for (let a = rounds.length - 1; a >= 0; a--) {
+    const o = rounds[a]!;
+    if (rounds.some((r) => r.move > o.move && r.inner === o.inner && r.z <= o.z + same && Math.abs(r.r - o.r) < same && Math.hypot(r.x - o.x, r.y - o.y) < same)) rounds.splice(a, 1);
   }
   yield;
   // ── 뚫은 구멍 ──
@@ -403,9 +412,10 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
   };
 
   function spot(kind: SpotKind, value: number, faces: GaugeFace[], signs: readonly number[], org: GaugeTerm | null, at: [number, number, number], why: LockWhy | null = null): GaugeSpot {
-    const terms = joinTerms(faces.flatMap((f, k) => f.terms.map((t) => ({ reg: t.reg, k: t.k * signs[k]! }))));
-    const had = faces.some((f) => f.terms.length);
-    return { id: `${kind} ${value.toFixed(3)} ${faces.map((f) => f.line).join(' ')} ${at.map((v) => Math.round(v / same / 4)).join(' ')}`, kind, value, faces, terms, org, why: terms.length ? null : (why ?? (had ? 'same' : (faces.find((f) => f.why && f.why !== 'raw')?.why ?? 'raw'))), at };
+    const terms = faceTerms(faces, signs);
+    // 어느 칸인지 모르는 면이 밀린 것을 원점의 일이라 하지 않는다
+    if (faces.some((f) => f.why === 'slot')) org = null;
+    return { id: `${kind} ${value.toFixed(3)} ${faces.map((f) => f.line).join(' ')} ${at.map((v) => Math.round(v / same / 4)).join(' ')}`, kind, value, faces, terms, org, why: terms.length ? null : (why ?? faceWhy(faces)), at };
   }
   const touches = (s: GaugeSpot, line: number): boolean => s.faces.some((f) => f.line === line);
 

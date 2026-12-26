@@ -1416,6 +1416,12 @@ class SiemensRunner extends Runner {
   // ── 블록 ──
   /** 633차: 마지막 T를 적은 뒤(그 블록까지) D를 적었는가 */
   private sEdge = false;
+  /** 636차: 이 줄이 돌기 앞까지 공구를 바꾼 수 */
+  private sFrom = 0;
+  /** 636차: 이 줄에서 공구를 바꾸고 D를 적지 않았으면 벌써 첫 날이다(dNum은 줄이 끝난 뒤에 되돌린다) */
+  protected override edgeNow(): number {
+    return this.toolChanges !== this.sFrom && !this.sEdge ? 1 : super.edgeNow();
+  }
   /** 631차: 주도 주축(SETMS)의 번호. 아직 모르면 null */
   private master: number | null = null;
   /** 주도 주축이 아닌 주축마다의 회전수와 도는 쪽(M3 · M4, 섰으면 0), 최고 회전수(633차 — LIMS는 그때의 주도 주축의 것이다) */
@@ -2052,7 +2058,7 @@ class SiemensRunner extends Runner {
     }
     const t = word('T');
     if (t) b.set(LET('T'), t.str !== undefined ? this.toolNumber(t.str) : (t.value ?? 0), true);
-    const changes = this.toolChanges;
+    const changes = (this.sFrom = this.toolChanges);
     if (cutter !== undefined) this.sEdge = true;
     else if (t) this.sEdge = false;
     const wRndm = word('RNDM');

@@ -139,6 +139,19 @@ describe('첫 제품 재고 보정 고치기 상자', () => {
     find(box(), '닫기').click();
     sim.setOn(false);
   });
+
+  it('선반: M30 뒤의 부프로그램이 깎은 면은 부를 때의 공구를 고치라 하고, 찾지 못한 부프로그램이 있으면 말한다', async () => {
+    const { sim, tab } = show('subs.nc', '%\nO1\nG21 G40 G18 G99\nT0101 (OD)\nG97 S800 M3\nM98 P2\nT0303 (GROOVE 3MM)\nM98 P9\nG0 X44. Z-20.\nG1 X34. F0.05\nX44.\nG0 X100. Z100.\nM30\nO2\nG0 X40. Z2.\nG1 Z-30. F0.1\nX44.\nG0 X100. Z100.\nM99\n%\n');
+    await open(tab, '첫 제품 재고 보정 고치기…');
+    await vi.waitFor(() => expect(find(box(), '치수 더하기')).toBeTruthy());
+    find(box(), '치수 더하기').click();
+    for (const [k, v] of [['도면 치수 1', '40'], ['위 공차 1', '0.02'], ['잰 값 1', '40.03']] as const) put(k, v);
+    const says = box().querySelector('.rs-body')!.textContent!;
+    expect([box().querySelector('.ga-reg')!.textContent!.includes('T0101 X 공구 보정 — 더할 값 −0.030 mm'), says.includes('T0303'), says.includes('찾지 못한 부프로그램이 있습니다. 거기서 공구나 보정을 바꾸면')]).toEqual([true, false, true]);
+    expect(left(box())).toEqual([]);
+    find(box(), '닫기').click();
+    sim.setOn(false);
+  });
 });
 
 describe('이어진 상자들', () => {

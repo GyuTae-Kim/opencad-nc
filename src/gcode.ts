@@ -3055,6 +3055,7 @@ export class Runner extends NcEmitter {
     if ((this.comp === 1 || this.comp === 2) && blk.has[LD] && !compDirect && this.dialect !== 'siemens') this.checkToolNumber('D', Math.round(blk.val[LD]!), line);
     // 현재 블록 표시용 D 번호(Siemens는 날 번호 그대로)
     if (blk.has[LD] && !compDirect) this.dNum = Math.round(blk.val[LD]!);
+    this.offsetLog(blk, tlcOn);
 
     if (this.reach) this.reachLength(blk, tlcOn);
 
@@ -3382,6 +3383,31 @@ export class Runner extends NcEmitter {
   protected override reachBlind(): boolean {
     return this.tcp || !!this.tiltXf || this.curved;
   }
+  private offsetLog(blk: Block, tlcOn: boolean): void {
+    if (this.dialect === 'siemens') this.noteOff(this.edgeNow());
+    else if (this.dialect === 'linuxcnc') {
+      // G43.1은 값을 글에 적고 G43.2는 둘을 더해, 공구 표의 한 줄이 아니다
+      if (blk.hasG(431) || blk.hasG(432)) this.noteOff(-1);
+      else if (tlcOn) this.noteOff(blk.has[LH] ? Math.round(blk.val[LH]!) : this.tool);
+      else if (!this.tlc) this.noteOff(0);
+    } else if (this.lathe) {
+      if (blk.has[LT]) this.selOff = Math.round(blk.val[LT]!);
+      // M6을 기다리는 T는 아직 켜지지 않았다
+      if (this.selTool === this.tool) this.noteOff(this.selOff);
+    } else {
+      // G43이 켜진 동안 H만 적어도 그 번호로 바뀐다(reachLength와 같은 조건). G41에 딸린 H는 반경의 번호다
+      if (blk.has[LH] && (tlcOn || !(blk.mCount || blk.hasG(410) || blk.hasG(420)))) this.selOff = Math.round(blk.val[LH]!);
+      else if (blk.hasG(490) || (this.dialect === 'grbl' && blk.hasG(431))) this.selOff = -1;
+      this.noteOff(this.tlc ? this.selOff : 0);
+    }
+  }
+  /** 636차: Sinumerik에서 지금 켜진 날(적지 않았으면 1) */
+  protected edgeNow(): number {
+    return this.dNum < 0 ? 1 : this.dNum;
+  }
+  /** 636차: 마지막으로 적은 보정 번호(선반의 T · 밀링의 H) */
+  private selOff = -1;
+
   private reachLength(blk: Block, tlcOn: boolean): void {
     const reach = this.reach!;
     const was = this.reachLen;

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { millGauge, turnGauge } from '../src/app/gauge-doc';
 import { parseForView } from '../src/app/payload';
+import { chainBytes } from '../src/chain';
 import { nearest, readEntries, solveGauge, type GaugeDim, type GaugeSpot } from '../src/gauge';
 import { millSpots, type MillSpots } from '../src/gauge-mill';
 import { turnSpots } from '../src/gauge-turn';
@@ -90,6 +91,58 @@ describe('선반에서 잴 수 있는 치수', () => {
     const g = run(turnSpots(turnGauge(nc, turnLoops(engine.solid, 0.0005), rows, true)));
     expect([find(g, 40), find(g, 20), find(g, 34)]).toEqual([['od 40 | T1:9 | +1·T0101 X'], ['id 20 | T2:14 | +1·T0212 X'], ['od 34 | T3:19 | +1·T0303 X']]);
     expect([find(g, 10), find(g, 3), find(g, 30, 2)]).toEqual([['length 10 | T2:15 T1:7 | +1·T0101 Z | -1·T0212 Z'].map((t) => t.split(' | ').slice(0, 2).concat(['-1·T0212 Z', '+1·T0101 Z']).join(' | ')), ['length 3 | T3:19 T3:19 | same'], ['length 30 | 소재 T3:19 | +1·T0303 Z', 'length 30 | T1:10 T1:7 | same']]);
+  });
+});
+
+describe('켜진 보정의 칸은 도는 차례로 정한다', () => {
+  /** 끝까지 깎은 봉(지름 44)에서 바깥지름 v의 보정 */
+  const od = (body: string, subs = '', opt: object = { dialect: 'fanuc' }, v = 40): string[] => {
+    const nc = parse('siemens' in opt ? 'a.mpf' : 'a.nc', `${'siemens' in opt ? '%_N_A_MPF\nG71 G90 G18 G40 G95 DIAMON\n' : '%\nO1\nG21 G40 G18 G99\n'}${body}M30\n${subs}`, { lathe: true, ...opt });
+    const rows = turnToolRows(nc, (i) => sourceLine(nc.source, i), nc.source.lineCount, {});
+    const { moves: m, arcs } = nc;
+    const engine = new TurnEngine({ moves: { ...m, points: turnPoints(nc, rows), arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep }, speed: new Float32Array(m.count).fill(100), feed: turnFeeds(m), jobs: Int32Array.of(0), threads: new Int32Array(0), tools: rows.map((r) => ({ number: r.number, tool: r.tool })), stock: { outer: 22, inner: 0, front: 1, back: -50 }, guess: false, comp: null, tol: 0.01 } as never, false);
+    while (!engine.advance({ move: m.count, frac: 0 }));
+    const g = run(turnSpots(turnGauge(nc, turnLoops(engine.solid, 0.0005), rows, true)));
+    return nearest(g.find(v, 0.05), v, 0.05, 9).filter((s) => s.kind === 'od').map((s) => s.terms.map((x) => x.reg).join(' ') || s.why!);
+  };
+  const CUT = 'G0 X40. Z2.\nG1 Z-30. F0.1\nX44.\nG0 X100. Z100.\n';
+  const ON = 'T0101 (OD)\nG97 S800 M3\n';
+  const GROOVE = 'T0303 (GROOVE 3MM)\nG0 X44. Z-20.\nG1 X34. F0.05\nX44.\nG0 X100. Z100.\n';
+
+  it('선반: M30 뒤에 둔 부프로그램이 깎은 면은 부를 때의 T의 것이다. 안에서 바꾼 T는 돌아와도 남는다', () => {
+    const sub = `O2\n${CUT}M99\n%\n`;
+    expect([od(`${ON}M98 P2\n${GROOVE}`, sub), od(`${ON}M98 P2\n${GROOVE}`, sub, undefined, 34), od(`${ON}M98 P2\n${GROOVE}`, sub, { dialect: 'haas' })]).toEqual([['T0101 X', 'T0101 X'], ['T0303 X'], ['T0101 X', 'T0101 X']]);
+    expect([od(`${ON}M98 P2\n${CUT}${GROOVE}`, 'O2\nM98 P3\nM99\nO3\nT0112\nM99\n%\n'), od(`${ON}M98 P2\n${CUT}`, 'O2\nT0202 (OD2)\nG0 X60. Z5.\nM99\n%\n')]).toEqual([['T0112 X', 'T0112 X'], ['T0202 X']]);
+    expect(od('T1 D1 ; OD\nG97 S800 M3\nSUB2\nT3 D2 ; GROOVE 3MM\nG0 X44 Z-40\nG1 X34 F0.05\nX44\n', `%_N_SUB2_SPF\n${CUT}M17\n`, { dialect: 'siemens', siemens: true })).toEqual(['T1 D1 X']);
+  });
+
+  it('선반: 건너뛴 T는 켜지지 않고, 같은 공구로 번호를 바꿔 다시 깎으면 뒤의 번호다. T0100 뒤에는 고칠 칸이 없다', () => {
+    expect([od(`${ON}GOTO 10\nT0202\nN10 ${CUT}`), od(`#1=1\n${ON}IF[#1 EQ 1]GOTO 10\nT0117\nN10 ${CUT}`)]).toEqual([['T0101 X'], ['T0101 X']]);
+    expect([od(`${ON}${CUT}T0111\n${CUT}`), od(`${ON}G0 X60. Z5.\nT0100\n${CUT}`), od(`T0100 (OD)\nG97 S800 M3\nG0 X60. Z5. T0101\n${CUT}`)]).toEqual([['T0111 X'], ['off'], ['T0101 X']]);
+  });
+
+  it('Sinumerik: 부프로그램이 바꾼 D, 미리 부른 T, D 없이 바꾼 공구, D0', () => {
+    const FLAT = 'G0 X0 Y0 Z50\nZ2\nG1 Z-5 F200\nX20\nG0 Z50\n';
+    const deep = (body: string, subs = ''): string => find(mill(`%_N_A_MPF\nG71 G90 G17 G54 G40\n; T1 D=10. CR=0. - FLAT END MILL\n; T2 D=10. CR=0. - FLAT END MILL\n${body}M30\n${subs}`, 'a.mpf', { dialect: 'siemens' }), 5)[0]!.split(' | ').at(-1)!;
+    expect([deep(`T1 D1 M6\nS3000 M3\nSUB2\n${FLAT}`, '%_N_SUB2_SPF\nD2\nM17\n'), deep(`T1 D2 M6\nS3000 M3\nT2\n${FLAT}M6\n`), deep(`T1 D2 M6\nS3000 M3\nT2 M6\n${FLAT}`), deep(`T1 D1 M6\nS3000 M3\nD0\n${FLAT}`)]).toEqual(['-1·T1 D2 L1', '-1·T1 D2 L1', '-1·T2 D1 L1', 'off']);
+    expect(deep(`T="SCHRUPPER" D2\nM6\nS3000 M3\nSUB2\nT="SCHLICHTER" D1\nM6\nG0 X40 Y40 Z50\n`, `%_N_SUB2_SPF\n${FLAT}M17\n`)).toBe('-1·TSCHRUPPER D2 L1');
+  });
+
+  it('번호를 알 수 없으면 칸의 이름을 짓지 않는다. 한쪽 면만 몰라도 치수의 답을 내지 않는다', () => {
+    const flat = (h: string, dialect: string): string => find(mill(`${HEAD}T1 M6\nS3000 M3\nG0 X0. Y0.\n${h}\nZ50.\nZ2.\nG1 Z-5. F200\nX20.\nG0 Z50.\nM30\n%\n`, 'a.nc', { dialect }), 5)[0]!.split(' | ').at(-1)!;
+    expect([flat('G43 H1\nH2', 'fanuc'), flat('G43 H1\nG49', 'fanuc')]).toEqual(['-1·H2', 'nolen']);
+    expect([flat('G43 Z50.', 'fanuc'), flat('G43.1 Z12.', 'linuxcnc'), flat('G43 H7', 'linuxcnc'), flat('G43\nT2 M6', 'linuxcnc')]).toEqual(['slot', 'slot', '-1·T7 Z', '-1·T1 Z']);
+    expect(find(mill(`${HEAD}${go(1)}${pocket('')}M30\n%\n`), 40)[0]).toMatch(/ \| slot$/);
+    const two = `${HEAD}T1 M6\nS3000 M3\nG0 X0. Y0.\nG43 Z50.\nZ2.\nG1 Z-9. F200\nX5.\nG0 Z50.\nT2 M6\nS3000 M3\nG0 X0. Y30.\nG43 H2 Z50.\nZ2.\nG1 Z-4. F200\nX5.\nG0 Z50.\nM30\n%\n`;
+    expect(find(mill(two), 5)).toEqual(['depth 5 | T2:20 T1:12 | slot']);
+  });
+
+  it('차례로 이은 프로그램에서도 번호가 제 이동에 붙는다', () => {
+    const one = (t: string): string => `%\nO1\nG21 G18 G99\n${t}\nG0 X40. Z2.\nG1 Z-9. F0.1\nG0 X60. Z5.\nM30\n%\n`;
+    const files = ['T0101', 'T0212'].map((t, k) => ({ name: `${k + 1}.nc`, bytes: new TextEncoder().encode(one(t)) }));
+    const nc = parseForView('a.nc', chainBytes(files.map((f) => [f]), () => 'gcode'), { dialect: 'fanuc', lathe: true } as never).nc!;
+    // 첫 프로그램은 처음 자리로 가는 것이 이동이 아니라 둘, 둘째는 앞이 끝난 자리에서 가므로 셋이다
+    expect([[...nc.moves.line.subarray(0, 5)].map((l) => l + 1), nc.offs]).toEqual([[6, 7, 15, 16, 17], [0, 101, 2, 212]]);
   });
 });
 

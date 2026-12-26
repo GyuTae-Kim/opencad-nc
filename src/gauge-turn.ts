@@ -10,7 +10,7 @@ import { LATHE_TIP } from './comp';
 import { FLAG_MACHINE_EST, MOVE_RAPID } from './model';
 import { STEP } from './place';
 import type { GaugeFace, GaugeReg, GaugeSpot, LockWhy, SpotKind } from './gauge';
-import { joinTerms } from './gauge';
+import { faceTerms, faceWhy } from './gauge';
 import type { TurnLoop } from './sim/turn-shape';
 import { SKIN_RAW } from './sim/turn-solid';
 import type { TurnTool } from './sim/turn';
@@ -21,8 +21,8 @@ export interface TurnGauge {
   moves: { count: number; kind: ArrayLike<number>; points: Float64Array; arc: ArrayLike<number>; tool: ArrayLike<number>; flags: ArrayLike<number> };
   line(move: number): number;
   tools: ReadonlyMap<number, TurnTool>;
-  /** 그 이동에서 켜진 보정 */
-  regs(move: number): { x: GaugeReg; z: GaugeReg };
+  /** 그 이동에서 켜진 보정. 끈 채 깎았거나 어느 칸인지 모르면 그 까닭 */
+  regs(move: number): { x: GaugeReg; z: GaugeReg } | LockWhy;
   /** 소재의 크기를 정했나(어림이면 깎지 않은 면에서 잰 길이를 내지 않는다) */
   sure: boolean;
   inch: boolean;
@@ -55,9 +55,10 @@ export function* turnSpots(g: TurnGauge): Generator<void, { regs: Map<string, Ga
     }
   }
   yield;
-  /** 선마다 그 자리에 닿은 이동: 공구마다 마지막 것 */
+  /** 선마다 그 자리에 닿은 이동: 공구와 보정마다 마지막 것(T0101과 T0111은 고칠 칸이 다르다) */
   interface Touch {
     move: number;
+    who: string;
     tool: number;
     from: number;
     to: number;
@@ -77,6 +78,10 @@ export function* turnSpots(g: TurnGauge): Generator<void, { regs: Map<string, Ga
     }
     return lo;
   };
+  const whoOf = (i: number): string => {
+    const r = g.regs(i);
+    return `${m.tool[i]} ${typeof r === 'string' ? r : r.x.id}`;
+  };
   /** 이동 i가 u ~ v를 지나며(runs) at에서 난 면이나 원기둥 */
   const land = (i: number, roll: 0 | 1, at: number, u: number, v: number, runs: boolean, t: TurnTool): void => {
     const wide = roll === 0 && t.kind === 'groove' ? t.size : roll === 1 && t.kind === 'face' ? t.size : 0;
@@ -86,14 +91,14 @@ export function* turnSpots(g: TurnGauge): Generator<void, { regs: Map<string, Ga
       const [from, to] = runs ? [Math.min(u, v) - wide, Math.max(u, v) + wide] : [v - wide - t.r - same, v + wide + t.r + same];
       if (Math.min(to, e.to) - Math.max(from, e.from) < -same) continue;
       const list = touch.get(e) ?? [];
-      const now: Touch = { move: i, tool: m.tool[i]!, from: Math.max(from, e.from), to: Math.min(to, e.to), runs, at };
-      const old = list.find((q) => q.tool === now.tool);
+      const now: Touch = { move: i, who: whoOf(i), tool: m.tool[i]!, from: Math.max(from, e.from), to: Math.min(to, e.to), runs, at };
+      const old = list.find((q) => q.who === now.who);
       if (old && old.runs && !runs) continue;
       // 같은 날이 그 면을 되짚어 나오는 길은 면을 낸 줄이 아니다
       if (old && old.runs === runs && old.from <= now.from + same && old.to >= now.to - same) continue;
       if (old && old.runs === runs) [now.from, now.to] = [Math.min(now.from, old.from), Math.max(now.to, old.to)];
       // 뒤에서 온 공구가 앞의 것이 지난 데를 모두 지났으면 앞의 것은 남지 않는다
-      touch.set(e, [...list.filter((q) => q.tool !== now.tool && !(runs && q.from >= now.from - same && q.to <= now.to + same)), now]);
+      touch.set(e, [...list.filter((q) => q.who !== now.who && !(runs && q.from >= now.from - same && q.to <= now.to + same)), now]);
     }
   };
   for (let i = 0; i < m.count; i++) {
@@ -125,6 +130,7 @@ export function* turnSpots(g: TurnGauge): Generator<void, { regs: Map<string, Ga
     const own = all.some((q) => q.runs) ? all.filter((q) => q.runs) : all;
     const out = own.map((q): { f: GaugeFace; at: number } => {
       const r = g.regs(q.move);
+      if (typeof r === 'string') return { f: { tool: q.tool, line: g.line(q.move), terms: [], why: r }, at: q.at };
       const k = roll ? Math.sign(m.points[q.move * 3 + 3]! + m.points[q.move * 3]!) || 1 : 1;
       return { f: { tool: q.tool, line: g.line(q.move), terms: [{ reg: use(roll ? r.x : r.z), k }], why: null }, at: q.at };
     });
@@ -138,8 +144,8 @@ export function* turnSpots(g: TurnGauge): Generator<void, { regs: Map<string, Ga
     return -1;
   }
   const spot = (kind: SpotKind, value: number, list: GaugeFace[], signs: readonly number[], at: [number, number, number]): GaugeSpot => {
-    const terms = joinTerms(list.flatMap((f, k) => f.terms.map((t) => ({ reg: t.reg, k: t.k * signs[k]! }))));
-    const why: LockWhy | null = terms.length ? null : list.some((f) => f.terms.length) ? 'same' : (list.find((f) => f.why && f.why !== 'raw')?.why ?? 'raw');
+    const terms = faceTerms(list, signs);
+    const why = terms.length ? null : faceWhy(list);
     return { id: `${kind} ${value.toFixed(3)} ${list.map((f) => f.line).join(' ')} ${at.map((v) => Math.round(v / same / 4)).join(' ')}`, kind, value, faces: list, terms, org: null, why, at };
   };
   const round: GaugeSpot[] = [];
