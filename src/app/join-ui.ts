@@ -7,7 +7,7 @@
  */
 import './edit.css';
 import { rotAxis } from '../affine';
-import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
+import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, tookOver, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
 import { calledTool, checkWords, makeJoinedWords, wordsWcs } from '../join-words';
 import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
 import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
@@ -354,7 +354,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     if (!again) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
     const said = await sliced(words ? checkWords(again, made.made) : checkPlaced(docs[0]!, again, made.made, joinNotice), alive);
     if (!said) return;
-    if ('text' in said) return refuse([{ ...said, part: docs.indexOf(said.side?.doc as NcPayload) }, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
+    if ('text' in said) return refuse([{ ...said, ...tookOver(made.made, said), part: docs.indexOf(said.side?.doc as NcPayload) }, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
     const over = await sliced(crossings(again, made.made, parts.map((x) => x.box), at, (k, t) => radiusOf(toolsAt(k))(oldTool(made.made, again!, k, t))), alive);
     if (!over || signal.aborted) return;
     const held = await fixtures(made.made, again, docs, at, alive);

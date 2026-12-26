@@ -24,11 +24,12 @@
  */
 import { editBase, editedBytes, type Piece } from './edit';
 import { affine, applyAffine, invertAffine } from './affine';
-import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_CYCLE, MODAL_CSS, MODAL_PLANE, MODAL_POLAR, MOVE_RAPID, PLANE_AXES, type NcCompRun, type NcDialect } from './model';
+import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_CYCLE, MODAL_CSS, MODAL_PLANE, MODAL_POLAR, MOVE_RAPID, PLANE_AXES, type NcCompRun, type NcDialect, type NcLatheSystem } from './model';
 import { EST, N_33, NO_END, PECK_SCALED, SKIP, SPACED, STEP, Stop, Walker, Writer, digitsOf, gsOf, has, moving, parks, readRow, sidesOf, stop, writeNum, type PlaceDoc, type Row, type Turned, type Word } from './place';
 import type { Why } from './restart';
 import { CODE_M, HOLE_DWELL, HOLE_FEED, HOLE_HIGH, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_FAST, STEP_INC, STEP_LOOP, STEP_SET, type NcStepFrame, type NcSteps } from './steps';
 import { sourceLine } from './text';
+import { N_DRILL, N_THREAD, N_TURN, NEED_TURN, TURN_OTHER, TURN_VALUES, turnBody, turnCode, turnWhy, turnable } from './unfold-lathe';
 import { heiLine, sieLine } from './words';
 
 export interface UnfoldAsk {
@@ -43,6 +44,10 @@ export interface UnfoldAsk {
 export interface UnfoldDoc extends PlaceDoc {
   steps?: NcSteps;
   timeline: Float64Array;
+  /** 629차: Fanuc 계열 선반의 G 코드 체계 */
+  latheSystem?: NcLatheSystem;
+  /** 선반: 주축과 맞물린 이동 [처음, 끝, 처음, 끝, …) */
+  threads?: readonly number[];
 }
 export interface Unfolded {
   bytes: Uint8Array<ArrayBuffer>;
@@ -89,6 +94,10 @@ export const N_KEPT = (l: string): string => `주축과 맞물려 움직이는 �
 const N_PECK = '쪼아 뚫을 때 다시 들어가는 틈과 칩을 끊으며 물러나는 거리는 기계의 매개변수입니다. 앱이 정한 값으로 적었습니다.';
 const N_STORED = '기계에 남는 변수(#500부터)에 값을 넣는 줄을 뺐습니다. 다른 프로그램이 그 값을 쓰면 직접 넣으십시오.';
 const N_LABEL = '되풀이해 적은 줄에서는 줄 번호(N)를 뺐습니다.';
+
+/** 선반의 이동하는 줄(U · W는 증분). 기계 좌표 · 원점 잡기 · 머무름은 아니다 */
+const turns = (r: Row): boolean => !r.set && !gsOf(r).some((g) => g === 4 || g === 10 || g === 28 || g === 30 || g === 50 || g === 53 || g === 65) && ['X', 'Z', 'U', 'W'].some((c) => has(r, c));
+const isThread = (g: number): boolean => g === 32 || g === 33 || g === 34;
 
 /** 주축과 맞물린 사이클: G1으로 적으면 나사가 뭉개지거나 벽을 긁는다. 나머지(EXPAND)만 펼친다 */
 const EXPAND = new Set([73, 81, 82, 83, 85, 89]);
@@ -162,12 +171,15 @@ export interface Out {
 
 export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Generator<void, UnfoldResult> {
   try {
-    if (d.lathe) stop(LATHE, -1);
     const { steps, dialect } = d;
+    // Sinumerik의 선반은 낱말로 적는 쪽(unfold-words.ts)이 거절한다
+    const lathe = !!d.lathe;
+    if (lathe && !turnable(dialect)) stop(worded(dialect) ? LATHE : TURN_OTHER, -1);
     if (!steps || worded(dialect)) throw new Error('makeFlat');
     const s = steps;
     if (s.fault) throw new Stop(s.fault);
-    const flat = ask.subs || ask.macros;
+    // 629차: G70이 부르는 윤곽은 다른 자리에 있어, 선반 사이클을 풀면 돈 차례대로 적어야 한다
+    const flat = ask.subs || ask.macros || (lathe && ask.cycles);
     const { source, moves: m } = d;
     const rows = new Map<number, Row>();
     const texts = new Map<number, string>();
@@ -189,7 +201,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
     for (let i = 0; i < source.lineCount; i++) {
       if (i % STEP === STEP - 1) yield;
       const r = rowOf(i);
-      for (const x of r.words) if (x.v !== null && 'XYZIJKR'.includes(x.c)) digits = Math.max(digits, Math.min(6, textOf(i).slice(x.from, x.end).split('.')[1]?.length ?? 0));
+      for (const x of r.words) if (x.v !== null && (lathe ? 'XZUWIKR' : 'XYZIJKR').includes(x.c)) digits = Math.max(digits, Math.min(6, textOf(i).slice(x.from, x.end).split('.')[1]?.length ?? 0));
       if (r.words.length > 1) letters += SPACED.test(textOf(i)) ? 1 : -1;
     }
     const gap = letters >= 0 ? ' ' : '';
@@ -216,7 +228,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
       return null;
     };
     /** 식의 값을 그 글자에 맞게 적는다 */
-    const said = (w: Word, v: number, line: number, k: number, r: Row): string => {
+    const value = (w: Word, v: number, line: number, k: number, r: Row): string => {
       const cyc = !!(s.flags[k]! & STEP_CYCLE) || gsOf(r).some((g) => CYCLES.has(g));
       const whole = 'GMTHDONSL'.includes(w.c) || w.c === 'P' || (w.c === 'K' && cyc && dialect !== 'haas');
       if (w.c === 'P' && dialect === 'haas' && (cyc || gsOf(r).includes(4))) stop(DWELL_VAR, line);
@@ -228,8 +240,8 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
       }
       if (w.c === 'F') return writeNum(v, '0.', Math.max(4, digits), false);
       const t = num(v);
-      const a = 'XYZ'.indexOf(w.c);
-      if (a >= 0 && !w.comma && relative(k, r)) {
+      const a = lathe ? 'XYZU·W'.indexOf(w.c) % 3 : 'XYZ'.indexOf(w.c);
+      if (a >= 0 && !w.comma && ((lathe && (w.c === 'U' || w.c === 'W')) || relative(k, r))) {
         // 고정 사이클의 되풀이(K · L)는 그만큼 여러 번 간다
         const e = Math.abs(Number(t) - v) * (cyc ? Math.max(1, valueOf(k, r, 'K') ?? valueOf(k, r, 'L') ?? 1) : 1);
         if (e > 1e-9) {
@@ -291,7 +303,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         if (w.v !== null) continue;
         if (!vals) stop(NEED_VALUES, l);
         counts.values++;
-        cuts.push(Number.isNaN(v) ? { at: w.at, end: w.end, text: '' } : { at: w.from, end: w.end, text: said(w, v!, l, k, r) });
+        cuts.push(Number.isNaN(v) ? { at: w.at, end: w.end, text: '' } : { at: w.from, end: w.end, text: value(w, v!, l, k, r) });
       }
       return cuts.length ? patch(textOf(l), cuts) : null;
     };
@@ -309,6 +321,15 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
     const checked = new Map<NcCompRun, Map<number, string>>();
     /** 풀어 적은 것이 있어 어긋날 수 있다 */
     let turned = false;
+    // ── 629차: 선반 ──
+    const drills = new Set<string>();
+    const setup = new Set<number>();
+    const said = new Map<number, string[]>();
+    if (lathe) for (const w of d.warnItems) said.set(w.line, [...(said.get(w.line) ?? []), w.text]);
+    const cautions: Why[] = [];
+    let [comp, threaded, turning] = [false, false, false];
+    /** 처음 글에서 켜진 이동이 나사인가(해석기는 G1과 같은 방식으로 적는다) */
+    let thread = false;
     for (let k = 0; k < s.count; k++) {
       if (k % STEP === STEP - 1) yield;
       const l = s.line[k]!;
@@ -320,6 +341,8 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
       seen[l] = 1;
       const mine: (string | null)[] = [];
       const done = (): void => {
+        // 629차: 건너뛰는 줄은 표시(/)가 붙은 한 줄로 남을 때만 같다. 여러 줄이 되면 스위치를 켠 기계에서 표시 없는 줄이 돈다
+        if (r.skip && !silent(r) && !(mine.length === 1 && (mine[0] === null || /^\s*\//.test(mine[0]!)))) stop(SKIP, l);
         if (flat) for (const text of mine) out.push({ from: l, text, slack: Math.max(drift[0]!, drift[1]!, drift[2]!) });
         else {
           const had = fixed.get(l);
@@ -380,9 +403,40 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         continue;
       }
 
+      // ── 선반 사이클 ──
+      const turn = s.turns.get(k);
+      if (lathe) {
+        for (const g of gs) if (g >= 40 && g < 43) comp = g >= 41;
+        if (turn?.code) {
+          const own = turn.path.filter((x, i) => i % 6 === 0 && x === l).length;
+          if (!ask.cycles) {
+            if (turn.code < 740 && turn.code >= 700) stop(NEED_TURN, l);
+            if (s.words.has(k)) stop(TURN_VALUES, l);
+          } else {
+            if (r.skip) stop(SKIP, l);
+            const why = turnWhy(turn, own, { dialect, system: d.latheSystem, letters: new Set(r.words.map((w) => w.c)), comp, setup, says: said.get(l) ?? [] });
+            if (typeof why === 'string') stop(why, l);
+            for (const text of why) if (!cautions.some((c) => c.line === l && c.text === text)) cautions.push({ text, line: l });
+            const cuts = own && turn.path.some((x, i) => i % 6 === 1 && x > 0);
+            const feed = cuts ? r.words.find((w) => w.c === 'F') : undefined;
+            const f = feed ? `F${feed.v === null ? value(feed, valueOf(k, r, 'F')!, l, k, r) : src.slice(feed.from, feed.end)}` : null;
+            const made = turnBody(turn, l, { num, digits, gap, feed: f, dialect, system: d.latheSystem });
+            around(k, r, drop, bare, mine, (w) => (w.c === 'G' && w.v !== null && turnCode(w.v, dialect, d.latheSystem)) || w === feed || 'XZUWPQRIKDAELHJ'.includes(w.c), made.body);
+            if (own) counts.holes++;
+            if (made.now >= 0) mode = made.now;
+            threaded ||= made.threads;
+            rounded ||= made.moved;
+            turning = true;
+            drift.fill(0);
+            leave(k, l, mine);
+            continue;
+          }
+        }
+      }
       // ── 고정 사이클 ──
       const hole = s.holes.get(k);
-      if (hole && ask.cycles) {
+      if (hole && lathe) drills.add(`G${hole[0]}`);
+      else if (hole && ask.cycles) {
         if (EXPAND.has(hole[0]!)) {
           drill(k, l, r, f, hole, drop, bare, mine);
           done();
@@ -412,15 +466,18 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         center = toProgram(f, [0, 1, 2].map((a) => d.arcs.center[g * 3 + a]!));
       }
       let text = edited(k, r, again, bare, center);
-      const own = gs.filter((g) => g >= 0 && g <= 3 && Number.isInteger(g)).at(-1);
+      const own = gs.filter((g) => (g >= 0 && g <= 3 && Number.isInteger(g)) || (lathe && isThread(g))).map((g) => (isThread(g) ? 32 : g)).at(-1);
+      if (own !== undefined) thread = own === 32;
+      /** 처음 글에서 이 줄에 켜져 있던 이동 방식 */
+      const modal = thread && s.motion[k] === 1 ? 32 : s.motion[k]!;
       const cycling = hole || (flags & STEP_CYCLE && !gs.includes(80) && own === undefined);
       if (own !== undefined) mode = own;
-      else if (!cycling && (moving(r) || (gs.includes(53) && 'XYZ'.split('').some((c) => has(r, c)))) && mode !== s.motion[k]! && turned) {
+      else if (!cycling && ((lathe ? turns(r) : moving(r)) || (gs.includes(53) && 'XYZ'.split('').some((c) => has(r, c)))) && mode !== modal && turned) {
         // 풀어 적은 줄이 바꿔 놓은 이동 방식을 되돌린다
         const t = text ?? src;
         const at = readRow(t).words.find((w) => w.c !== 'N')!.at;
-        text = `${t.slice(0, at)}G${s.motion[k]}${gap}${t.slice(at)}`;
-        mode = s.motion[k]!;
+        text = `${t.slice(0, at)}G${modal === 32 && (dialect === 'linuxcnc' || (d.latheSystem ?? 'A') !== 'A') ? 33 : modal}${gap}${t.slice(at)}`;
+        mode = modal;
       }
       if (!polar) follow(r, k);
       if (text === null || !empty(text)) mine.push(text);
@@ -429,7 +486,21 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         if (c) mine.push(c);
       }
       for (let j = 1; j < reps; j++) mine.push(polarWords(k, r, j).at);
-      done();
+      if (turn && ask.cycles) leave(k, l, mine);
+      else done();
+    }
+
+    /** 이 블록의 글을 내고, 그 뒤에 다른 줄의 것으로 이어진 길(G70이 끝나고 시작점으로 돌아옴)을 그 줄의 글로 낸다 */
+    function leave(k: number, l: number, mine: (string | null)[]): void {
+      for (const text of mine) out.push({ from: l, text, slack: Math.max(drift[0]!, drift[1]!, drift[2]!) });
+      const { path } = s.turns.get(k)!;
+      for (const from of new Set(path.filter((x, i) => i % 6 === 0 && x !== l))) {
+        const back = turnBody({ code: 0, from: null, wide: 1, path }, from, { num, digits, gap, feed: null, dialect, system: d.latheSystem });
+        // 떠나는 자리를 모르므로 두 축을 모두 적는다
+        for (const text of back.body) out.push({ from, text, slack: 0 });
+        if (back.now >= 0) mode = back.now;
+        turned = true;
+      }
     }
 
     /** 절대로 적은 축은 쌓인 반올림이 사라진다 */
@@ -446,9 +517,9 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
       if (!empty(pre)) mine.push(pre);
       else if (commentsIn(pre)) mine.push(commentsIn(pre));
       const inc = relative(k, r);
-      if (inc) body[0] = `G90${gap}${body[0]}`;
+      if (inc && body.length) body[0] = `G90${gap}${body[0]}`;
       for (const t of body) mine.push(t);
-      if (inc) mine.push('G91');
+      if (inc && body.length) mine.push('G91');
       const post = r.words.filter((w) => late(w) && !drop?.(w)).map((w) => textOf(s.line[k]!).slice(w.at, w.end));
       if (post.length) mine.push(post.join(gap));
       turned = true;
@@ -553,6 +624,10 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
     if (drifts) notes.push({ text: N_DRIFT, line: -1 });
     if (kept.size) notes.push({ text: N_KEPT([...kept].join(' · ')), line: -1 });
     if (pecked) notes.push({ text: N_PECK, line: -1 });
+    if (turning) notes.push({ text: N_TURN, line: -1 });
+    if (threaded) notes.push({ text: N_THREAD, line: -1 });
+    if (drills.size && ask.cycles) notes.push({ text: N_DRILL([...drills].join(' · ')), line: -1 });
+    for (const c of cautions) notes.push(c);
     if (stored) notes.push({ text: N_STORED, line: -1 });
     if (dropped) notes.push({ text: N_LABEL, line: -1 });
     return { ok: true, made: yield* pack(bytes, all, { digits, loose: rounded ? 0.51 : 0, notes, counts }) };
@@ -767,7 +842,7 @@ interface UnfoldHas {
 }
 export function* hasOf(d: UnfoldDoc): Generator<void, UnfoldHas> {
   const s = d.steps!;
-  const n: UnfoldHas = { calls: 0, flows: 0, holes: s.holes.size, arcs: 0, frames: 0, polar: 0, steps: s.count };
+  const n: UnfoldHas = { calls: 0, flows: 0, holes: d.lathe ? [...s.turns.values()].filter((t) => t.code).length : s.holes.size, arcs: 0, frames: 0, polar: 0, steps: s.count };
   if (worded(d.dialect)) {
     for (let k = 0; k < s.count; k++) {
       if (k % STEP === STEP - 1) yield;
@@ -816,6 +891,13 @@ function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: 
       yield [s.codes[i]!, c];
       continue;
     }
+    if (d.lathe) {
+      // 부르는 M과 이동 방식(G32 · G33까지)은 이동에서 견줬다. B · C의 G90 · G91은 펼친 줄을 둘러싸며 더한다
+      const g = c / 10;
+      if (c >= CODE_M ? c === CODE_M + 98 || c === CODE_M + 97 || c === CODE_M + 198 || c === CODE_M + 99 : g < 5 || isThread(g) || g === 65 || g === 66 || g === 67 || ((g === 90 || g === 91) && d.latheSystem !== 'A') || (ask.cycles && turnCode(g, d.dialect, d.latheSystem))) continue;
+      yield [s.codes[i]!, c];
+      continue;
+    }
     if (c >= CODE_M ? c === CODE_M + 98 || c === CODE_M + 97 || c === CODE_M + 198 || c === CODE_M + 99 : c < 50 || c === 900 || c === 910 || c === 980 || c === 990 || c === 800 || c === 650 || c === 660 || c === 661 || c === 670) continue;
     // 볼트 구멍 패턴(Haas G70 ~ G72)은 구멍마다 풀었다
     if (ask.cycles && c < CODE_M && (EXPAND.has(c / 10) || c === 700 || c === 710 || c === 720)) continue;
@@ -826,6 +908,14 @@ function* codesOf(d: UnfoldDoc, ask: UnfoldAsk): Generator<[line: number, code: 
 }
 
 const gap3 = (of: (axis: number) => number): number => Math.hypot(of(0), of(1), of(2));
+/** 그 이동이 주축과 맞물린 것인가. 이동의 차례로 묻는다 */
+function leads(list: readonly number[] = []): (move: number) => boolean {
+  let k = 0;
+  return (move) => {
+    while (k < list.length && list[k + 1]! <= move) k += 2;
+    return k < list.length && list[k]! <= move;
+  };
+}
 /** 첫 이동 앞에 움직인 줄과 그 방식 */
 function approach(d: UnfoldDoc): [line: number, motion: number][] {
   const s = d.steps!;
@@ -855,6 +945,7 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
   const [sideA, sideB] = [sidesOf(first.compRuns), sidesOf(now.compRuns)];
   const mask = ~(EST | FLAG_CYCLE | FLAG_COMP_LEFT | FLAG_COMP_RIGHT);
   const modal = MODAL_PLANE | (ask.frames ? 0 : MODAL_POLAR) | MODAL_CSS;
+  const [leadA, leadB] = [leads(first.threads), leads(now.threads)];
   let off = 0;
   let j = 0;
   /** 앞 이동이 끝나며 어긋난 것까지 봐준다 */
@@ -872,6 +963,8 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
       return other(made.source[b.line[j]!] !== line ? '차례' : '이동 종류', i);
     }
     const tol = base + (made.slack ? made.slack[b.line[j]!]! : 0);
+    // 629차: 같은 줄에 같은 갈래의 이동이 이어지면, 사라진 짧은 이동의 자리에 다음 이동이 와 있다
+    if (made.loose && far <= base * 2 && gap3((q) => a.points[i * 3 + 3 + q]! - b.points[j * 3 + 3 + q]!) > tol * 2) continue;
     const n = cut ? chords(first, i, ask.arcs) : null;
     const from = j;
     let to = j + 1;
@@ -898,10 +991,16 @@ export function* sameUnfolded(first: UnfoldDoc, now: UnfoldDoc, made: Pick<Unfol
     for (let t = from; t < to; t++) {
       if ((a.kind[i] === MOVE_RAPID) !== (b.kind[t] === MOVE_RAPID)) return other('이동 종류', i);
       if (a.tool[i] !== b.tool[t]) return other('공구', i);
-      if (Math.abs(a.spindle[i]! - b.spindle[t]!) > 0.5) return other('주축', i);
+      // 주속 일정에서 급속의 회전수는 앞 이동의 것이 남은 값이다: 이송하는 이동에서 견준다
+      if (Math.abs(a.spindle[i]! - b.spindle[t]!) > 0.5 && !(first.lathe && a.kind[i] === MOVE_RAPID && a.modal[i]! & MODAL_CSS)) return other('주축', i);
       if (a.kind[i] !== MOVE_RAPID && Math.abs(a.feed[i]! - b.feed[t]!) > 1e-4 * Math.max(1, Math.abs(a.feed[i]!))) return other('이송', i);
       if (a.wcs[i] !== b.wcs[t]) return other('작업 좌표계', i);
-      if ((a.flags[i]! & mask) !== (b.flags[t]! & mask) || (a.modal[i]! & modal) !== (b.modal[t]! & modal)) return other('상태', i);
+      // 이송이 리드와 같으면 G1로 적은 나사도 이동은 같다
+      if (leadA(i) !== leadB(t)) return other('나사', i);
+      const differs = (a.flags[i]! ^ b.flags[t]!) & mask;
+      // 사이클 줄에 함께 적은 M9는 풀어 적은 이동의 뒤로 간다(깎는 동안 절삭유를 끄지 않게). 코드의 차례는 아래에서 견준다
+      const off9 = differs === FLAG_COOLANT && !!(a.flags[i]! & FLAG_CYCLE) && ask.cycles && ms(readRow(sourceLine(first.source, line))).includes(9);
+      if ((differs && !off9) || (a.modal[i]! & modal) !== (b.modal[t]! & modal)) return other('상태', i);
       if (a.hNum[i] !== b.hNum[t]) return other('길이 보정', i);
     }
     const [[pa, ra], [pb, rb]] = [sideA(i), sideB(j)];

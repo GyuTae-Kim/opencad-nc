@@ -24,6 +24,23 @@ export const HOLE_F = 4;
 /** 628차: 사이클을 부를 때 있던 자리(모르는 축은 NaN) */
 export const HOLE_FROM = 5;
 
+/** 629차: 선반 사이클이 간 길의 갈래: 급속 · 이송 · 원호(G2 · G3) · 나사(주축과 맞물림) */
+export const TURN_RAPID = 0;
+export const TURN_FEED = 1;
+export const TURN_CW = 2;
+export const TURN_CCW = 3;
+export const TURN_THREAD = 4;
+export interface NcTurnStep {
+  /** A 체계로 바꿔 읽은 코드(G71이면 710, 단순 사이클 G90 · G92 · G94면 900 · 920 · 940). 0 = G70이 끝나고 시작점으로 돌아오는 길뿐 */
+  code: number;
+  /** 사이클을 부른 자리(프로그램의 X · Z). 적은 적이 없으면 null */
+  from: [number, number] | null;
+  /** X에 적은 값 1이 반지름으로 몇인가(지름 프로그램이면 0.5) */
+  wide: number;
+  /** 여섯씩 [그 길이 든 줄, 갈래, X, Z, 원호의 I · 나사의 리드, 원호의 K](X는 프로그램에 적는 값, I · K는 시작점에서 가운데까지) */
+  path: number[];
+}
+
 /** 628차: 펼칠 수 있는 구멍 사이클(Heidenhain). 나머지는 주축과 맞물리거나(탭 · 202 정밀 보링 · 241) 옆으로 깎는다 */
 export const HEI_DRILLS: ReadonlySet<number> = new Set([1, 200, 201, 203, 205, 240]);
 
@@ -62,6 +79,8 @@ export interface NcSteps {
   ends: Map<number, [number, number, number]>;
   /** 고정 사이클로 구멍을 낸 블록 → [코드, 갈래, x, y, z, 갈래, x, y, z, …](프로그램의 좌표) */
   holes: Map<number, number[]>;
+  /** 629차: 선반 사이클(G70 ~ G76 · G90 · G92 · G94)의 블록 */
+  turns: Map<number, NcTurnStep>;
   /** 628차: 극좌표(G16)로 적은 블록 → [평면의 첫 축, 둘째 축, 떠난 자리 x, y, z, 가는 자리 x, y, z, …](프로그램의 직교 좌표. 되풀이하는 사이클이면 가는 자리가 여럿) */
   polar: Map<number, number[]>;
   frames: NcStepFrame[];
@@ -115,6 +134,7 @@ export class StepLog {
   private readonly words: NcSteps['words'] = new Map();
   private readonly holes: NcSteps['holes'] = new Map();
   private readonly polar: NcSteps['polar'] = new Map();
+  private readonly turns: NcSteps['turns'] = new Map();
   private readonly cuts: NcSteps['cuts'] = new Map();
   private readonly asked: NcSteps['asked'] = new Map();
   private readonly unset: NcSteps['unset'] = new Map();
@@ -152,6 +172,17 @@ export class StepLog {
     let l = this.holes.get(k);
     if (!l) this.holes.set(k, (l = [code]));
     return (this.hole = l);
+  }
+  /** 선반 사이클의 블록이다 */
+  turn(code: number, from: NcTurnStep['from'], wide: number): void {
+    this.turns.set(this.line.n - 1, { code, from, wide, path: [] });
+  }
+  /** 선반 사이클이 간 길 하나 */
+  trace(line: number, kind: number, x: number, z: number, i: number, k: number): void {
+    const at = this.line.n - 1;
+    let t = this.turns.get(at);
+    if (!t) this.turns.set(at, (t = { code: 0, from: null, wide: 1, path: [] }));
+    t.path.push(line, kind, x, z, i, k);
   }
   /** 식 하나(줄의 글자 [from, to)) */
   cut(from: number, to: number, v: number): void {
@@ -197,6 +228,6 @@ export class StepLog {
     this.frames.push({ step: this.line.n - 1, xf: xf && Array.from(xf), off: [off[0]!, off[1]!, off[2]!], g52: [g52[0]!, g52[1]!, g52[2]!], scale });
   }
   done(): NcSteps {
-    return { count: this.line.n, line: this.line.done(), depth: this.depth.done(), flags: this.flags.done(), motion: this.motion.done(), move: this.move.done(), words: this.words, cuts: this.cuts, asked: this.asked, unset: this.unset, uses: this.uses, ends: this.ends, holes: this.holes, polar: this.polar, frames: this.frames, codes: this.codes.done(), fault: this.fault };
+    return { count: this.line.n, line: this.line.done(), depth: this.depth.done(), flags: this.flags.done(), motion: this.motion.done(), move: this.move.done(), words: this.words, cuts: this.cuts, asked: this.asked, unset: this.unset, uses: this.uses, ends: this.ends, holes: this.holes, turns: this.turns, polar: this.polar, frames: this.frames, codes: this.codes.done(), fault: this.fault };
   }
 }

@@ -22,7 +22,7 @@
 import { affinePlane, applyAffine, composeAffine, diagAbout, invertAffine, planeFrame, rotAbout, rotAxis, translateAffine, ZERO3, type Affine } from './affine';
 import { arcPoints } from './bounds';
 import type { ReachPass } from './reach';
-import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HOLE_F, HOLE_FEED, HOLE_HIGH, HOLE_RAPID, NOT_FOUND, NO_VALUE, POCKET, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_SET, SYSTEM, StepLog } from './steps';
+import { BAD_BLOCK, CODE_DWELL, CODE_M, CODE_T, ENDLESS, HOLE_F, HOLE_FEED, HOLE_HIGH, HOLE_RAPID, NOT_FOUND, NO_VALUE, POCKET, STEP_CTRL, STEP_CYCLE, STEP_INC, STEP_SET, SYSTEM, StepLog, TURN_CCW, TURN_CW, TURN_FEED, TURN_RAPID, TURN_THREAD } from './steps';
 import { ExprError, GExpr, type GVarRef } from './expr';
 import { NcEmitter, type CompTip, type NcCarry, type NcEnd } from './emitter';
 import {
@@ -48,7 +48,7 @@ import {
   type NcProgram,
   type NcRotaryOptions,
 } from './model';
-import { G7X_MAX_LEVELS, G7X_MAX_RUNS, g71Type2, g7xCorners, g7xLine, g7xMonotonic, g7xOffset, g7xPolyline, g7xRidge, g7xRough, g7xSide, g7xSplit, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
+import { G7X_MAX_LEVELS, G7X_MAX_RUNS, g71Type2, g7xCorners, g7xCross, g7xLine, g7xMonotonic, g7xOffset, g7xPolyline, g7xRidge, g7xRough, g7xSide, g7xSplit, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
 import { slArea, slAt, slContains, slLoopDist, slNearestIn, slOffset, slRegion, slReverse, slStartNear, type SlEl, type SlLoop } from './sl';
 import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcSource } from './text';
 
@@ -110,7 +110,7 @@ export interface GcodeOptions {
   rotary?: boolean | NcRotaryOptions;
   /** 회전축 낱말을 NcProgram.turns에 적기(기본 false — 576차) */
   turns?: boolean;
-  /** 돈 블록의 차례를 NcProgram.steps에 적기(기본 false — 627차. 밀링 G-code) */
+  /** 돈 블록의 차례를 NcProgram.steps에 적기(기본 false — 627차. 629차부터 선반도) */
   steps?: boolean;
   /**
    * 소수점 없는 좌표 값을 최소 입력 단위로(Fanuc 매개변수 3401#0 DPI = 0 꼴, 기본 false): X·Y·Z·U·V·W·I·J·K·R·Q는
@@ -1240,6 +1240,8 @@ export const LATHE_LAYER_MAX = 9999;
 export const G150_MOVE_MAX = 40;
 export const RING_MAX = 1000;
 export const THREAD_PASS_MAX = 499;
+/** 629차: 펼치려고 읽을 때 선반 윤곽의 원호와 그것을 나눈 선분 사이의 가장 먼 거리(mm) */
+const TRACE = 0.002;
 
 /** Siemens: 앞쪽 줄에서 처음 나오는 G70/G700(inch)·G71/G710(mm) */
 function prescanSiemensUnits(src: NcSource): boolean | undefined {
@@ -1723,7 +1725,7 @@ export class Runner extends NcEmitter {
     }
     this.jobLines = jobFileLines(src);
     this.stack.push({ kind: 'main', ret: -1, start: 0, reps: 1, locals: new Map(), named: new Map() });
-    if (opts.steps && !this.lathe) this.log = new StepLog();
+    if (opts.steps) this.log = new StepLog();
     if (was) this.resume(was);
     if (opts.from) {
       // 뒤집어 물렸으면 앞 프로그램이 끝난 자리는 공작물에서 본 자리가 아니고, 기준 좌표계도 이 프로그램이 처음 고르는 것이다
@@ -5460,17 +5462,35 @@ export class Runner extends NcEmitter {
 
   /** 523차: 나사 사이클의 깎는 이동(XZ) — 이송은 리드(Fanuc 계열 F, LinuxCNC G76은 P) */
   private tgo(x: number, z: number, line: number, lead = this.feed): void {
+    this.lead = lead;
     this.atLead(lead, () => this.lgo(MOVE_FEED, x, z, line));
+    this.lead = -1;
+  }
+  /** 629차: 나사 사이클의 리드(표시 단위). 나사를 깎는 길이 아니면 -1 */
+  private lead = -1;
+  /** 629차: 선반 사이클을 부른 자리(프로그램의 X · Z). 적은 적이 없는 축이 있으면 null */
+  private turnFrom(): [number, number] | null {
+    if ((this.known & 5) !== 5) return null;
+    const p = this.told([this.pos[0]!, this.pos[1]!, this.pos[2]!]);
+    return [p[0], p[2]];
+  }
+  /** 629차: 선반 사이클이 가는 길을 적는다. c = 원호의 가운데 [X, Z](표시 단위) */
+  private traced(kind: number, x: number, z: number, line: number, c?: readonly [number, number]): void {
+    const p = this.told([x, this.pos[1]!, z]);
+    if (c) this.log!.trace(line, kind, p[0], p[2], (c[0] - this.pos[0]!) / this.scale, (c[1] - this.pos[2]!) / this.scale);
+    else this.log!.trace(line, this.lead < 0 ? kind : TURN_THREAD, p[0], p[2], this.lead < 0 ? 0 : this.lead / this.scale, 0);
   }
 
   /** 선반 이동(XZ, Y는 그대로) */
   protected lgo(kind: number, x: number, z: number, line: number): void {
+    if (this.log) this.traced(kind === MOVE_RAPID ? TURN_RAPID : TURN_FEED, x, z, line);
     if (this.css) this.cssSpeed(this.pos[0]!, x);
     this.emit(kind, x, this.pos[1]!, z, line, FLAG_CYCLE);
   }
 
   /** G90(바깥·안지름)·G92(나사)·G94(단면) 단순 사이클: 시작점으로 돌아오는 네 이동. R = 테이퍼 */
   protected latheBox(code: number, xt: number, zt: number, blk: Block, line: number): void {
+    this.log?.turn(code, this.turnFrom(), this.xMul);
     const xs = this.pos[0]!;
     const zs = this.pos[2]!;
     // 사이클 값은 모달: 다음 블록에서 빠진 X·Z는 앞 사이클 값
@@ -5512,6 +5532,7 @@ export class Runner extends NcEmitter {
 
   /** 선반 복합 사이클·좌표 설정 */
   protected latheCmd(c: number, blk: Block, line: number): void {
+    if (c !== 500) this.log?.turn(c, this.turnFrom(), this.xMul);
     if (!this.fanucLathe && c >= 700 && c < 730) return this.linuxG7x(c, blk, line);
     switch (c) {
       case 500: {
@@ -5742,6 +5763,7 @@ export class Runner extends NcEmitter {
         this.lgo(MOVE_FEED, e.ev, e.eu, line);
         continue;
       }
+      if (this.log) this.traced(e.sweep > 0 ? TURN_CCW : TURN_CW, e.ev, e.eu, line, [e.cv, e.cu]);
       if (this.css) this.cssSpeed(this.pos[0]!, e.ev);
       this.emitArc(1, [e.cv, this.pos[1]!, e.cu], e.sweep, e.ev, this.pos[1]!, e.eu, line, FLAG_CYCLE);
     }
@@ -5811,9 +5833,11 @@ export class Runner extends NcEmitter {
 
   /**
    * 윤곽 블록(줄 s~e)을 상태를 건드리지 않고 읽어 XZ 점열(표시 좌표, X = 반지름)로. 원호는 5도로 나눈다.
-   * first를 주면 첫 블록(줄 s — 윤곽 시작 블록 ns)에 X(U)·Z(W)가 있는지 적는다(Fanuc G71·G72 I형·II형 고르기, 43차)
+   * first를 주면 첫 블록(줄 s — 윤곽 시작 블록 ns)에 X(U)·Z(W)가 있는지 적는다(Fanuc G71·G72 I형·II형 고르기, 43차).
+   * 629차: 펼치려고 돈 차례를 적을 때는 원호를 TRACE(mm) 안에서 나누고, 윤곽의 요소를 shape에 담는다(여유만큼 옮긴 윤곽을 원호 그대로 따라가게). 5도로 나눈 선분은 반지름 50에서 0.048 mm 안으로 든다
    */
-  protected profile(s: number, e: number, first?: { x: boolean; z: boolean; feed: boolean }): number[] {
+  protected profile(s: number, e: number, first?: { x: boolean; z: boolean; feed: boolean }, shape?: G7xEl[]): number[] {
+    const fine = (r: number): number => (this.log && r > 0 ? Math.min(Math.PI / 36, 2 * Math.acos(Math.max(0, 1 - TRACE / (this.displayInch ? 25.4 : 1) / r))) : Math.PI / 36);
     const b = new Block();
     const bytes = this.src.bytes;
     let x = this.pos[0]!;
@@ -5880,7 +5904,7 @@ export class Runner extends NcEmitter {
         if (ccw) while (sw <= 0) sw += Math.PI * 2;
         else while (sw >= 0) sw -= Math.PI * 2;
         const tmp: number[] = [];
-        arcPoints([x, 0, z], [nx, 0, nz], [cv, 0, cu], 1, sw, Math.PI / 36, tmp);
+        arcPoints([x, 0, z], [nx, 0, nz], [cv, 0, cu], 1, sw, fine(Math.hypot(x - cv, z - cu)), tmp);
         for (let k = 0; k < tmp.length; k += 3) pts.push(tmp[k]!, tmp[k + 2]!);
         if (started) els.push({ arc: true, su: z, sv: x, eu: nz, ev: nx, cu, cv, sweep: sw });
       } else {
@@ -5892,7 +5916,10 @@ export class Runner extends NcEmitter {
       x = nx;
       z = nz;
     }
-    if (!corners.length) return pts;
+    if (!corners.length) {
+      for (const q of els) shape?.push(q);
+      return pts;
+    }
     const last = corners[corners.length - 1]!;
     if (last.at === els.length - 1) {
       corners.pop();
@@ -5900,7 +5927,8 @@ export class Runner extends NcEmitter {
     }
     const cut = g7xCorners(els, corners);
     if (cut.failed) this.w.add(`${corners[0]!.label}: 값이 앞뒤 요소보다 커서 모서리 그대로 그림`, corners[0]!.line);
-    const poly = g7xPolyline(cut.els, Math.PI / 36).pts;
+    for (const q of cut.els) shape?.push(q);
+    const poly = g7xPolyline(cut.els, fine(cut.els.reduce((r, q) => (q.arc ? Math.max(r, Math.hypot(q.su - q.cu, q.sv - q.cv)) : r), 0))).pts;
     const out = pts.slice(0, 2);
     for (let k = 2; k < poly.length; k += 2) out.push(poly[k + 1]!, poly[k]!);
     return out;
@@ -5927,7 +5955,8 @@ export class Runner extends NcEmitter {
     const r = this.profileRange(blk, line, name);
     if (!r) return;
     const first = { x: false, z: false, feed: false };
-    const prof = this.profile(r[0], r[1], first);
+    const shape: G7xEl[] = [];
+    const prof = this.profile(r[0], r[1], first, shape);
     if (prof.length < 4) {
       this.w.add(`${name}: 윤곽 점이 모자람`, line);
       return;
@@ -5946,6 +5975,7 @@ export class Runner extends NcEmitter {
       this.lgo(R, xs, zs, line);
     };
     const follow = (ox: number, oz: number): void => {
+      if (this.log && shape.some((q) => q.arc)) return this.followG7x(shape.map((q) => ({ ...q, su: q.su + dw + oz, eu: q.eu + dw + oz, cu: q.cu + dw + oz, sv: q.sv + du + ox, ev: q.ev + du + ox, cv: q.cv + du + ox })), line);
       this.lgo(R, sh[0]! + ox, sh[1]! + oz, line);
       for (let k = 1; k < n; k++) this.lgo(F, sh[k * 2]! + ox, sh[k * 2 + 1]! + oz, line);
     };
@@ -6035,6 +6065,9 @@ export class Runner extends NcEmitter {
               break;
             }
           }
+          // 629차: 펼치려고 읽을 때는 원호를 나누지 않고 꼭 맞는 끝(원호를 스치는 층은 나눈 선분에서 멀리 어긋난다)
+          const exact = this.log && g7xCross(shape, si ? 0 : 1, lev - (si ? dw : du));
+          if (typeof exact === 'number') cEnd = exact + (si ? du : dw);
           const bk = Math.sign(cv0 - cEnd) || 1;
           let p = at(lev, cv0);
           this.lgo(infeed, p[0], p[1], line);

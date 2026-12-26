@@ -137,6 +137,8 @@ export interface Chunk {
   side?: Side;
   /** 처음 이동의 출발점은 앞 토막이 다가간 자리다(이동이 없던 앞 토막은 견줄 것이 없어 빠진다) */
   apart?: boolean;
+  /** 629차: 이 토막 앞에 이음을 넣었으면, 토막이 시작하는 줄 */
+  line?: number;
 }
 /** 토막이 온 프로그램과, 그 번호들이 새 파일에서 가는 번호. base = 새 줄 → 처음 줄(source)에서 그 프로그램의 첫 줄 */
 export interface Side {

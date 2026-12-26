@@ -109,6 +109,32 @@ describe('펼치고 나누는 상자', () => {
     expect([zip.mock.calls[0]![1], box(), all.includes('1. a-1.nc  T1\r\n2. a-2.nc  T2\r\n'), all.includes('O3 (PART)')]).toEqual(['-parts.zip', null, true, true]);
   });
 
+  it('629차: 선반은 줄 번호 상자에서 열고, 사이클 · 부르기 · 변수만 고른다. 나사는 주축과 맞물리는 코드라고 말한다', async () => {
+    const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+    // B 체계: 펼치면 체계를 알려 주던 G78이 사라지므로, 다시 읽을 때 체계를 넘겨야 한다
+    const turn = tab('G21 G90 G95\nT0101\nG97 S800 M3\nG0 X22. Z4.\nG78 X19. Z-8. F1.5\nG0 X50.\nM30\n', 'a.nc', { dialect: 'fanuc', lathe: true, latheSystem: 'B' });
+    expect([turn.hidden, turn.title]).toEqual([false, '줄 번호 다시 매기기와 펼치기']);
+    turn.click();
+    await vi.waitFor(() => expect(find('프로그램 펼치기…')).toBeTruthy());
+    expect(left()).toEqual([]);
+    find('프로그램 펼치기…').click();
+    await vi.waitFor(() => expect(box()?.querySelector('h2')?.textContent).toBe('프로그램 펼치기'));
+    expect([[...box().querySelectorAll('.re-check')].map((x) => x.textContent), field('나누기')]).toEqual([['부프로그램 부르기', '변수와 셈과 갈래(부프로그램도 함께)', '선반 사이클(부프로그램도 함께)'], null]);
+    box2('변수와 셈과 갈래(부프로그램도 함께)').click();
+    expect(box2('부프로그램 부르기').disabled).toBe(true);
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    expect(rows().slice(4, 9)).toEqual(['새 파일 5번 줄 ← 5번 줄 | G0 X19.', '새 파일 6번 줄 ← 5번 줄 | G33 Z-8. F1.5', '새 파일 7번 줄 ← 5번 줄 | G0 X22.', '새 파일 8번 줄 ← 5번 줄 | Z4.', '새 파일 9번 줄 ← 6번 줄 | G0 X50.']);
+    expect([why().some((x) => x.includes('G32 · G33')), box().textContent!.includes('사이클을 풀어 적은 줄 1개'), left()]).toEqual([true, true, []]);
+    // 고른 것은 이 창에서 기억한다: 뒤 시험을 위해 되돌린다
+    box2('변수와 셈과 갈래(부프로그램도 함께)').click();
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    find('새 파일로 저장').click();
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(saved.mock.calls[0]![1]).toBe('-flat.nc');
+  });
+
   it('함께 연 부프로그램은 늘 펼치고, 크게 늘면 먼저 몇 줄이 될지 묻는다. Heidenhain은 이 상자에서 합치는 상자로도 간다(628차)', async () => {
     const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
     const job = tab(`O1\nG21 G90 G54\nT1 M6\nS900 M3\nG0 X0 Y0\nG43 H1 Z5.\nM98 P7 L20001\nM30\n`, 'a.nc', { dialect: 'fanuc' }, [{ name: 'b.nc', bytes: new TextEncoder().encode('O7\nG4 P1\nM99\n') }]);

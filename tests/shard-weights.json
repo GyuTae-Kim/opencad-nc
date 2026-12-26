@@ -545,6 +545,7 @@
   "tests/turn-hint602.test.ts": 9450,
   "tests/turn-hint604.test.ts": 3200,
   "tests/turn614.test.ts": 550,
+  "tests/turnflat629.test.ts": 600,
   "tests/turnspot615.test.ts": 500,
   "tests/undercut360.test.ts": 57,
   "tests/unfold627.test.ts": 1000,

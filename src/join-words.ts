@@ -551,7 +551,7 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
       }
       for (const [l, t, main] of r.changes) if (main >= s.from && main < s.to) changes.push([starts[k]! + l, t, k]);
       if (natural) chunks[chunks.length - 1]!.to = s.last;
-      else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0] });
+      else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0], ...(s.plan ? {} : { line: s.from }) });
     });
 
     // ── 끝과 부프로그램 ──

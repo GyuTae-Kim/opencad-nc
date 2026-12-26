@@ -78,6 +78,30 @@ function arcAt(e: G7xEl, ang: number): [number, number] {
   return [e.cu + r * Math.cos(t), e.cv + r * Math.sin(t)];
 }
 
+/** 629차: 요소들을 따라가며 축 m(0 = u, 1 = v)의 값 at을 처음 지나는 점의 다른 축 값(없으면 null). 원호도 선분으로 나누지 않고 푼다 */
+export function g7xCross(els: readonly G7xEl[], m: 0 | 1, at: number): number | null {
+  for (const e of els) {
+    const [s, t] = m ? [e.sv, e.ev] : [e.su, e.eu];
+    if (!e.arc) {
+      if (s !== t && (s - at) * (t - at) <= 0) return m ? e.su + ((at - s) / (t - s)) * (e.eu - e.su) : e.sv + ((at - s) / (t - s)) * (e.ev - e.sv);
+      continue;
+    }
+    const r = Math.hypot(e.su - e.cu, e.sv - e.cv);
+    const d = at - (m ? e.cv : e.cu);
+    if (Math.abs(d) > r * (1 + 1e-12)) continue;
+    const h = Math.sqrt(Math.max(0, r * r - d * d));
+    let best = Infinity;
+    let out = 0;
+    for (const w of [h, -h]) {
+      const [u, v] = m ? [e.cu + w, at] : [at, e.cv + w];
+      const a = along(e, u, v);
+      if (a <= Math.abs(e.sweep) + 1e-9 && a < best) [best, out] = [a, m ? u : v];
+    }
+    if (best < Infinity) return out;
+  }
+  return null;
+}
+
 /** 요소 끝(end) 또는 시작의 단위 접선 */
 function tangent(e: G7xEl, end: boolean): [number, number] {
   if (!e.arc) {
