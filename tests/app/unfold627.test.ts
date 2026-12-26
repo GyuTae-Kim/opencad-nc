@@ -109,7 +109,7 @@ describe('펼치고 나누는 상자', () => {
     expect([zip.mock.calls[0]![1], box(), all.includes('1. a-1.nc  T1\r\n2. a-2.nc  T2\r\n'), all.includes('O3 (PART)')]).toEqual(['-parts.zip', null, true, true]);
   });
 
-  it('함께 연 부프로그램은 늘 펼치고, 크게 늘면 먼저 몇 줄이 될지 묻는다. Heidenhain은 나누기만 된다', async () => {
+  it('함께 연 부프로그램은 늘 펼치고, 크게 늘면 먼저 몇 줄이 될지 묻는다. Heidenhain은 이 상자에서 합치는 상자로도 간다(628차)', async () => {
     const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
     const job = tab(`O1\nG21 G90 G54\nT1 M6\nS900 M3\nG0 X0 Y0\nG43 H1 Z5.\nM98 P7 L20001\nM30\n`, 'a.nc', { dialect: 'fanuc' }, [{ name: 'b.nc', bytes: new TextEncoder().encode('O7\nG4 P1\nM99\n') }]);
     expect([job.hidden, job.title]).toEqual([false, '프로그램 펼치기와 나누기']);
@@ -125,12 +125,22 @@ describe('펼치고 나누는 상자', () => {
     await vi.waitFor(() => expect(saved).toHaveBeenCalled());
     expect([saved.mock.calls[0]![1], new TextDecoder().decode(saved.mock.calls[0]![2]).split('\n').length]).toEqual(['-flat.nc', 20010]);
 
+    // 628차: Sinumerik도 함께 연 부프로그램까지 한 파일로 펼친다
+    const sie = tab('G17 G90 G54 G71\nT1 M6\nS900 M3\nG0 X0 Y0\nZ5\nR1=3\nL7 P2\nM30\n', 'a.mpf', { dialect: 'siemens' }, [{ name: 'L7.SPF', bytes: new TextEncoder().encode('G1 X=IC(R1) F90\nM17\n') }]);
+    expect([sie.hidden, sie.title]).toEqual([false, '프로그램 펼치기와 나누기']);
+    sie.click();
+    await vi.waitFor(() => expect(box()).toBeTruthy());
+    find('짓고 견주기').click();
+    await vi.waitFor(() => expect(find('새 파일로 저장').disabled).toBe(false));
+    expect([rows().slice(-4).map((x) => x.split(' | ').at(-1)), left()]).toEqual([['; L7', 'G1 X=IC(3) F90', 'G1 X=IC(3) F90', 'M30'], []]);
+    find('닫기').click();
+
     const hei = tab('0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S1000\n2 L X+0 Y+0 R0 FMAX M3\n3 L Z+2 R0 FMAX\n4 L Z-1 F100\n5 END PGM A MM\n', 'a.h', {});
     hei.click();
     await vi.waitFor(() => expect(box()).toBeTruthy());
-    expect([hei.title, box().querySelectorAll('.re-check').length, document.activeElement === field('나누기')]).toEqual(['프로그램 펼치기와 나누기', 0, true]);
+    expect([hei.title, box().querySelectorAll('.re-check').length, !!find('여러 프로그램을 한 파일로 합치기…')]).toEqual(['프로그램 펼치기와 나누기', 5, true]);
     find('짓고 견주기').click();
-    await vi.waitFor(() => expect(why()).toEqual(['나누기를 고르십시오.']));
+    await vi.waitFor(() => expect(why()).toEqual(['펼칠 것이 이 프로그램에 없습니다.']));
     put('나누기', 'lines');
     put('파일 하나의 가장 많은 줄 수', '3');
     find('짓고 견주기').click();

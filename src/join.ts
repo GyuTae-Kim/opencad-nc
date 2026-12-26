@@ -36,7 +36,7 @@ export interface JoinAsk {
   same: ReadonlyMap<string, string>;
 }
 /** 프로그램 하나에서 번호가 어디로 가는가 */
-interface JoinMap {
+export interface JoinMap {
   t: Map<number, number>;
   h: Map<number, number>;
   d: Map<number, number>;
@@ -56,54 +56,56 @@ export interface Joined {
   /** 프로그램마다, 공구가 부르는 H와 D(처음 번호) */
   regs: ReadonlyMap<number, { h: number[]; d: number[] }>[];
   /** 토막의 차례: [프로그램, 새 T, 공구를 바꾸는가] */
-  order: { part: number; tool: number; swap: boolean }[];
+  order: { part: number; tool: number; swap: boolean; /** 628차: 이름으로 부르는 공구도 있는 컨트롤러에서 부르는 글 */ name?: string }[];
   /** 공구를 바꾸는 수: 따로 돌릴 때와 합친 것 */
   swaps: [number, number];
   /** 626차: 새 파일이 도는 공구 교환(줄은 source의 것) */
   changes: Change[];
   digits: number;
+  /** 628차: Sinumerik · Heidenhain(src/join-words.ts) — 프로그램마다 공구를 부르는 글과, 프리셋이 가는 데 */
+  words?: { called: ReadonlyMap<number, string>[]; /** 일부러 뺀 줄(이은 줄 번호) */ gone: ReadonlySet<number>; presets: { first: string; to: ReadonlyMap<string, string> }[] };
 }
-type JoinWhy = Why & { part: number };
-type JoinResult = { ok: true; made: Joined } | { ok: false; whys: JoinWhy[] };
+export type JoinWhy = Why & { part: number };
+export type JoinResult = { ok: true; made: Joined } | { ok: false; whys: JoinWhy[] };
 
 // ───────────────────────── 까닭 ─────────────────────────
 
 const LATHE = '선반 프로그램은 합치지 않습니다.';
-const DIALECT = '이 컨트롤러의 프로그램은 아직 합치지 않습니다. Fanuc · Haas · LinuxCNC · Mach3의 밀링 프로그램만 됩니다.';
-const OTHER = '컨트롤러가 처음 프로그램과 다릅니다. 같은 코드도 다르게 읽으므로 합치지 않습니다.';
-const UNITS = '단위(inch · mm)가 처음 프로그램과 다릅니다. 합치지 않습니다.';
+const DIALECT = '이 컨트롤러의 프로그램은 합치지 않습니다. Fanuc · Haas · LinuxCNC · Mach3 · Sinumerik · Heidenhain의 밀링 프로그램만 됩니다.';
+export const OTHER = '컨트롤러가 처음 프로그램과 다릅니다. 같은 코드도 다르게 읽으므로 합치지 않습니다.';
+export const UNITS = '단위(inch · mm)가 처음 프로그램과 다릅니다. 합치지 않습니다.';
 const G92 = 'G92로 원점을 잡습니다. 합치면 공구가 다른 자리에서 오므로 원점도 달라집니다.';
 const G10 = 'G10으로 원점이나 보정 값을 적습니다. 다른 프로그램의 값을 덮을 수 있습니다.';
-const NO_TOOL = '공구를 부르는 줄(T와 M6)이 없습니다. 앞 프로그램의 공구로 깎게 됩니다.';
+export const NO_TOOL = '공구를 부르는 줄(T와 M6)이 없습니다. 앞 프로그램의 공구로 깎게 됩니다.';
 const NO_NUMBER = '이 M6에 부를 공구의 번호가 없습니다.';
-const EMPTY = 'T0으로 주축을 비운 뒤에도 움직입니다.';
+export const EMPTY = 'T0으로 주축을 비운 뒤에도 움직입니다.';
 const BY_T = '한쪽은 M6으로, 다른 쪽은 T만으로 공구를 바꿉니다. 합치면 T만 적은 줄이 공구를 바꾸지 않습니다.';
-const LEFT = (c: string): string => `${c}을(를) 켠 채로 공구를 바꾸거나 끝납니다. 끄는 줄을 넣은 뒤에 합치십시오.`;
-const COMP = '반경 보정을 켠 채로 공구를 바꾸거나 끝납니다. G40을 넣은 뒤에 합치십시오.';
+export const LEFT = (c: string): string => `${c}을(를) 켠 채로 공구를 바꾸거나 끝납니다. 끄는 줄을 넣은 뒤에 합치십시오.`;
+export const COMP = '반경 보정을 켠 채로 공구를 바꾸거나 끝납니다. G40을 넣은 뒤에 합치십시오.';
 const TWO_H = (c: string): string => `공구 둘이 ${c}을(를) 함께 써서, 그 가운데 하나만 다른 프로그램의 공구와 같다고 할 수 없습니다.`;
 const MACRO = '매크로에 T · H · D나 좌표계의 번호를 넘깁니다. 번호가 바뀌면 매크로가 다르게 움직일 수 있습니다.';
 const EXTERNAL = (n: string): string => `부프로그램 ${n}을(를) 이 파일에서 찾지 못했습니다. 그 안에서 공구나 좌표계를 바꾸는지 알 수 없습니다.`;
-const MANY_WCS = '작업 좌표계를 여럿 쓰는 프로그램은 좌표를 옮겨 합치지 않습니다. 「작업 좌표계」를 고르십시오.';
-const WCS_FULL = '남은 작업 좌표계가 모자랍니다.';
-const WCS_TAKEN = (w: string): string => `다른 프로그램이 이미 ${w}을(를) 씁니다. 다른 좌표계를 고르십시오.`;
-const SAME_TWICE = '한 프로그램의 두 공구를 한 공구로 고를 수 없습니다.';
-const NUMBER_VAR = '공구나 보정, 좌표계의 번호를 변수나 식으로 적었습니다. 새 번호로 고칠 수 없습니다.';
-const SUB_TOOL = '부프로그램 안에서 공구를 바꿔, 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
+export const MANY_WCS = '작업 좌표계를 여럿 쓰는 프로그램은 좌표를 옮겨 합치지 않습니다. 「작업 좌표계」를 고르십시오.';
+export const WCS_FULL = '남은 작업 좌표계가 모자랍니다.';
+export const WCS_TAKEN = (w: string): string => `다른 프로그램이 이미 ${w}을(를) 씁니다. 다른 좌표계를 고르십시오.`;
+export const SAME_TWICE = '한 프로그램의 두 공구를 한 공구로 고를 수 없습니다.';
+export const NUMBER_VAR = '공구나 보정, 좌표계의 번호를 변수나 식으로 적었습니다. 새 번호로 고칠 수 없습니다.';
+export const SUB_TOOL = '부프로그램 안에서 공구를 바꿔, 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
 const SUB_ONLY = '부프로그램 안에서만 공구를 바꿔, 어디서 이어야 할지 정할 수 없습니다.';
-const ONE = '합칠 프로그램을 하나 더 넣으십시오.';
+export const ONE = '합칠 프로그램을 하나 더 넣으십시오.';
 
 const N_SAME_D = (list: string): string => `같은 공구로 골랐어도 D는 따로 둡니다(${list}). 한쪽은 반지름 전체를, 다른 쪽은 마모만 넣는 프로그램일 수 있습니다. 저마다 값을 넣으십시오.`;
 const N_TABLE = (list: string): string => `공구 표에 새 번호를 넣으십시오: ${list}`;
-const N_STAGED = '다음 공구를 미리 부르던 T는 새 차례에 맞게 다시 적거나 뺐습니다.';
-const N_STOP = 'M0에서 멈춥니다. 여기서 부품을 다시 물리면 함께 물린 다른 부품도 움직입니다.';
+export const N_STAGED = '다음 공구를 미리 부르던 T는 새 차례에 맞게 다시 적거나 뺐습니다.';
+export const N_STOP = 'M0에서 멈춥니다. 여기서 부품을 다시 물리면 함께 물린 다른 부품도 움직입니다.';
 export const N_LABEL = '줄 번호(N)가 다른 프로그램과 겹칩니다. 기계에서 N으로 줄을 찾을 때 앞의 것이 나옵니다.';
-const N_CHAINED = '깎는 자리가 겹치는 프로그램이 있어, 그 프로그램들은 적은 차례대로 끝까지 깎습니다.';
-const N_GREEDY = '프로그램이 많아 모든 차례를 따져 보지는 못했습니다. 교환이 더 적은 차례가 있을 수 있습니다.';
-const N_LEFT_ON = (c: string): string => `앞 프로그램이 켠 ${c}이(가) 뒤 프로그램에도 남습니다. 홀로 돌릴 때와 같은지 확인하십시오.`;
+export const N_CHAINED = '깎는 자리가 겹치는 프로그램이 있어, 그 프로그램들은 적은 차례대로 끝까지 깎습니다.';
+export const N_GREEDY = '프로그램이 많아 모든 차례를 따져 보지는 못했습니다. 교환이 더 적은 차례가 있을 수 있습니다.';
+export const N_LEFT_ON = (c: string): string => `앞 프로그램이 켠 ${c}이(가) 뒤 프로그램에도 남습니다. 홀로 돌릴 때와 같은지 확인하십시오.`;
 const N_MM = '단위 코드(G20 · G21)가 없는 프로그램입니다. 정보 탭의 해석 설정대로 mm로 읽어 G21을 적었습니다.';
 const N_INCH = '단위 코드(G20 · G21)가 없는 프로그램입니다. 정보 탭의 해석 설정대로 inch로 읽어 G20을 적었습니다.';
 const N_NO_LENGTH = '공구 길이 보정(G43)을 켜지 않고 깎는 프로그램입니다. 길이 보정을 쓰는 프로그램과 함께 두면, 이 공구의 끝은 작업 좌표계의 Z만으로 정해집니다.';
-const N_CHARS = '주석의 글자 부호화가 처음 프로그램과 달라, 적을 수 없는 글자는 ?로 적었습니다.';
+export const N_CHARS = '주석의 글자 부호화가 처음 프로그램과 달라, 적을 수 없는 글자는 ?로 적었습니다.';
 
 // ───────────────────────── 차례 ─────────────────────────
 
@@ -333,7 +335,7 @@ const where = (r: Read, is: (row: Row) => boolean): number => {
 
 // ───────────────────────── 번호 ─────────────────────────
 
-const free = (used: ReadonlySet<number>, from = 1): number => {
+export const free = (used: ReadonlySet<number>, from = 1): number => {
   while (used.has(from)) from++;
   return from;
 };
@@ -445,12 +447,12 @@ function wcsOf(reads: readonly Read[], ask: JoinAsk, maps: JoinMap[]): void {
 
 // ───────────────────────── 줄 고치기 ─────────────────────────
 
-interface Fix {
+export interface Fix {
   at: number;
   end: number;
   text: string;
 }
-const apply = (src: string, list: Fix[]): string => {
+export const apply = (src: string, list: Fix[]): string => {
   let out = src;
   for (const e of list.sort((p, q) => q.at - p.at)) {
     let { at, end } = e;
@@ -597,7 +599,7 @@ function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, r
 
 // ───────────────────────── 짓기 ─────────────────────────
 
-const crosses = (a: JoinBox | null, b: JoinBox | null): boolean => !!a && !!b && [0, 1].every((k) => a.min[k]! < b.max[k]! - 1e-6 && b.min[k]! < a.max[k]! - 1e-6);
+export const crosses = (a: JoinBox | null, b: JoinBox | null): boolean => !!a && !!b && [0, 1].every((k) => a.min[k]! < b.max[k]! - 1e-6 && b.min[k]! < a.max[k]! - 1e-6);
 
 /** 합친 파일을 짓는다. 다시 읽어 견주기 전의 것이다 */
 export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator<void, JoinResult> {
@@ -690,11 +692,6 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     if (ns.some((s, k) => ns.some((q, j) => j < k && [...s].some((n) => q.has(n) && !names[k]!.n.has(n))))) notes.push({ text: N_LABEL, line: -1 });
 
     // ── 늘어놓기 ──
-    interface Item {
-      k: number;
-      from: number;
-      text: string | null;
-    }
     const out: Item[] = [];
     const order: Joined['order'] = [];
     const changes: Change[] = [];
@@ -805,47 +802,56 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       }
     }
 
-    // ── 바이트 ──
-    const bases = parts.map((p) => editBase(p.bytes));
-    const source = new Int32Array(out.length);
-    const rows: PlaceRow[] = [];
-    const bytes: Uint8Array[] = [];
-    let lost = false;
-    const [b0] = bases as [ReturnType<typeof editBase>];
-    const mixed = (k: number): boolean => k > 0 && !bases[k]!.ascii && bases[k]!.encoding !== b0.encoding;
-    for (let i = 0; i < out.length; ) {
-      if (bytes.length % 64 === 63) yield;
-      const { k } = out[i]!;
-      const pieces: Piece[] = [];
-      // 다른 부호화의 글은 처음 프로그램의 부호화로 다시 적는다
-      const base = mixed(k) ? b0 : bases[k]!;
-      for (; i < out.length && out[i]!.k === k; i++) {
-        const x = out[i]!;
-        source[i] = x.from < 0 ? -1 : starts[k]! + x.from;
-        if (x.text !== null) rows.push({ from: x.from, text: x.text, at: i, copy: k });
-        const last = pieces[pieces.length - 1];
-        if (mixed(k)) pieces.push({ text: x.text ?? reads[k]!.w.text(x.from), from: -1 });
-        else if (x.text !== null) pieces.push({ text: x.text, from: x.from });
-        else if (last && 'n' in last && last.at + last.n === x.from) last.n++;
-        else pieces.push({ at: x.from, n: 1 });
-      }
-      const got = editedBytes(base, pieces);
-      lost ||= got.lost.length > 0;
-      // BOM은 파일의 처음에만
-      let one: Uint8Array = bytes.length ? got.bytes.subarray(base.start[0]) : got.bytes;
-      // 줄 끝이 없는 파일의 마지막 줄
-      if (i < out.length && one.length && one[one.length - 1] !== 10 && one[one.length - 1] !== 13) one = Uint8Array.from([...one, 10]);
-      bytes.push(one);
-    }
+    const { bytes: whole, source, rows, lost } = yield* assemble(parts, out, starts, (k, i) => reads[k]!.w.text(i));
     if (lost) notes.push({ text: N_CHARS, line: -1 });
-    const whole = new Uint8Array(bytes.reduce((n, x) => n + x.length, 0));
-    bytes.reduce((n, x) => (whole.set(x, n), n + x.length), 0);
     const swaps: Joined['swaps'] = [reads.reduce((n, r) => n + r.segs.length, 0), order.filter((x) => x.swap).length];
     return { ok: true, made: { bytes: whole, rows, source, starts, chunks, notes, maps, regs: reads.map((r) => r.tools), order, swaps, changes, digits: first.units === 'inch' ? 4 : 3 } };
   } catch (e) {
     if (e instanceof Stop) return { ok: false, whys: [{ part, ...e.why } as JoinWhy] };
     throw e;
   }
+}
+/** 새 파일의 줄 하나: 몇째 프로그램의 몇째 줄(더한 줄은 -1), 고친 글(그대로면 null) */
+export interface Item {
+  k: number;
+  from: number;
+  text: string | null;
+}
+/** 줄의 차례를 바이트로 잇는다: 고치지 않은 줄은 처음 바이트 그대로이고, 부호화가 다른 프로그램의 글은 처음 프로그램의 것으로 다시 적는다 */
+export function* assemble(parts: readonly JoinPart[], out: readonly Item[], starts: readonly number[], textOf: (k: number, line: number) => string): Generator<void, Pick<Joined, 'bytes' | 'source' | 'rows'> & { lost: boolean }> {
+  const bases = parts.map((p) => editBase(p.bytes));
+  const source = new Int32Array(out.length);
+  const rows: PlaceRow[] = [];
+  const bytes: Uint8Array[] = [];
+  let lost = false;
+  const [b0] = bases as [ReturnType<typeof editBase>];
+  const mixed = (k: number): boolean => k > 0 && !bases[k]!.ascii && bases[k]!.encoding !== b0.encoding;
+  for (let i = 0; i < out.length; ) {
+    if (bytes.length % 64 === 63) yield;
+    const { k } = out[i]!;
+    const pieces: Piece[] = [];
+    const base = mixed(k) ? b0 : bases[k]!;
+    for (; i < out.length && out[i]!.k === k; i++) {
+      const x = out[i]!;
+      source[i] = x.from < 0 ? -1 : starts[k]! + x.from;
+      if (x.text !== null) rows.push({ from: x.from, text: x.text, at: i, copy: k });
+      const last = pieces[pieces.length - 1];
+      if (mixed(k)) pieces.push({ text: x.text ?? textOf(k, x.from), from: -1 });
+      else if (x.text !== null) pieces.push({ text: x.text, from: x.from });
+      else if (last && 'n' in last && last.at + last.n === x.from) last.n++;
+      else pieces.push({ at: x.from, n: 1 });
+    }
+    const got = editedBytes(base, pieces);
+    lost ||= got.lost.length > 0;
+    // BOM은 파일의 처음에만
+    let one: Uint8Array = bytes.length ? got.bytes.subarray(base.start[0]) : got.bytes;
+    // 줄 끝이 없는 파일의 마지막 줄
+    if (i < out.length && one.length && one[one.length - 1] !== 10 && one[one.length - 1] !== 13) one = Uint8Array.from([...one, 10]);
+    bytes.push(one);
+  }
+  const whole = new Uint8Array(bytes.reduce((n, x) => n + x.length, 0));
+  bytes.reduce((n, x) => (whole.set(x, n), n + x.length), 0);
+  return { bytes: whole, source, rows, lost };
 }
 /** 합치며 새로 나오는 것이 맞는 경고: 좌표계의 원점과 기계 끝의 자리를 모름, 따로 둔 D의 번호(이동마다의 H와 D는 견주기가 짝대로인지 본다), 길이 보정을 쓰지 않던 프로그램(N_NO_LENGTH) */
 export const joinNotice = (t: string): boolean => /기계 좌표 쪽 이동|오프셋 값을 몰라|번호가 맞는지 확인하십시오$|공구 길이 보정\(G43 H\) 없이|공구 길이 보정을 끈\(G49\) 뒤 다시 켜지 않고/.test(t);

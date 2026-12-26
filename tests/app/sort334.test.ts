@@ -153,6 +153,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/sim/turn.ts', 3, '선반 — 가공 하나의 부피율의 가운뎃값 · 앞면 홈의 아랫선을 Z 차례로(내부 — 수, 614차) · 절삭 조건을 오래 깎은 것부터(수, 619차)'],
   ['src/sim/whole.ts', 2, '모든 면에서 닿은 급속 · 자루 · 홀더 — 이동의 번호(수, 611차)'],
   ['src/sl.ts', 12, 'SL 사이클 윤곽(내부 — 수, Float64Array 수 차례 하나)'],
+  ['src/unfold-words.ts', 1, '한 줄 안의 고칠 자리를 앞에서부터(글자 자리 — 수, 628차)'],
   ['tools/sw-source.mjs', 1, '서비스 워커 한도 지우기 차례 — 앱과 같은 꼴(Intl.Collator ko numeric)'],
 ];
 const SORT = /\.(?:sort|toSorted)\(/;

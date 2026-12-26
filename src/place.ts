@@ -48,6 +48,9 @@ export interface Turned {
   ox: number;
   oy: number;
   oz: number;
+  /** 628차: 배율(G51)을 좌표로 풀 때만. s = X와 Y의 배율(축마다 다르면 NaN), k = Z의 배율. a ~ d에는 이미 들어 있다 */
+  s?: number;
+  k?: number;
 }
 export const SAME: Turned = { a: 1, b: 0, c: 0, d: 1, ox: 0, oy: 0, oz: 0 };
 /** 90도 단위는 0과 ±1로 딱 떨어지게 */
@@ -79,9 +82,9 @@ const clean = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
 const det = (t: Turned): number => t.a * t.d - t.b * t.c;
 /** 축이 그대로 · 두 축이 서로 바뀜 · 비스듬함 */
 type Shape = 'axis' | 'swap' | 'skew';
-const shapeOf = (t: Turned): Shape => (t.b === 0 && t.c === 0 ? 'axis' : t.a === 0 && t.d === 0 ? 'swap' : 'skew');
+const shapeOf = (t: Turned): Shape => (t.s !== undefined ? 'skew' : t.b === 0 && t.c === 0 ? 'axis' : t.a === 0 && t.d === 0 ? 'swap' : 'skew');
 /** 돌리거나 뒤집지 않는다 */
-const plain = (t: Turned): boolean => t.a === 1 && t.d === 1;
+const plain = (t: Turned): boolean => t.a === 1 && t.d === 1 && (t.k ?? 1) === 1;
 const still = (t: Turned): boolean => plain(t) && !t.ox && !t.oy && !t.oz;
 const px = (t: Turned, x: number, y: number): number => t.a * x + t.b * y + t.ox;
 const py = (t: Turned, x: number, y: number): number => t.c * x + t.d * y + t.oy;
@@ -194,6 +197,8 @@ const LOST_XY = '이 줄에서 적지 않은 축의 자리를 몰라, 비스듬�
 const SIDE = 'G18 · G19 평면의 원호나 사이클은 비스듬히 돌릴 수 없습니다.';
 const SIDE_CYCLE = 'G18 · G19 평면의 고정 사이클은 돌리거나 뒤집지 않습니다.';
 const SHIFTED = '비켜서 나오는 쪽(I · J)을 적은 보링이라 돌리거나 뒤집지 않습니다.';
+const UNEVEN = '축마다 배율이 다른 채로 도는 원호입니다. 타원이 되어 원호로 적을 수 없습니다.';
+export const PECK_SCALED = 'Z에 배율을 켠 채로 쪼아 뚫습니다. 쪼는 깊이(Q)에도 배율이 드는지 확인하지 못해 좌표로 바꾸지 않습니다.';
 const PART_G52 = 'G52에 한 축만 적어, 돌리면 다른 축에 남은 값을 알 수 없습니다.';
 export const SKIP = '건너뛰기 표시(/)가 있는 줄이 자리나 상태를 바꿉니다. 스위치에 따라 달라져 한 글로 적을 수 없습니다.';
 const TWICE = '한 줄에 같은 낱말을 두 번 적었습니다.';
@@ -374,10 +379,13 @@ export interface At {
   ey: number;
   mx: number;
   my: number;
+  /** 628차: 증분으로 온 Z와 새 프로그램에서 온 Z(배율만 쓴다) */
+  ez: number;
+  mz: number;
   /** 절대로 적은 자리의 수: 부프로그램에서 늘었으면 증분을 잇는 틀이 거기서 새로 시작했다 */
   pins: number;
 }
-export const start = (): At => ({ abs: true, motion: 0, plane: 0, cycle: 0, comp: false, arcAbs: false, ret: '', frame: '', long: false, per: '', wcs: '', speed: '', spin: '', cool: '', feed: '', x: null, y: null, nx: 0, ny: 0, ex: 0, ey: 0, mx: 0, my: 0, pins: 0 });
+export const start = (): At => ({ abs: true, motion: 0, plane: 0, cycle: 0, comp: false, arcAbs: false, ret: '', frame: '', long: false, per: '', wcs: '', speed: '', spin: '', cool: '', feed: '', x: null, y: null, nx: 0, ny: 0, ex: 0, ey: 0, mx: 0, my: 0, ez: 0, mz: 0, pins: 0 });
 
 export const STEP = 4000;
 const DEEP = 10;
@@ -503,11 +511,11 @@ export class Walker {
           const sub = this.index.get(name);
           if (sub === undefined || depth >= DEEP) stop(sub === undefined ? NO_SUB(name) : DEEP_CALL, i);
           for (let k = 0; k < reps; k++) {
-            const { ex, ey, mx, my, pins } = s;
-            Object.assign(s, { ex: 0, ey: 0, mx: 0, my: 0 });
+            const { ex, ey, mx, my, ez, mz, pins } = s;
+            Object.assign(s, { ex: 0, ey: 0, mx: 0, my: 0, ez: 0, mz: 0 });
             if (yield* go.call(this, sub! + (ms.includes(97) ? 0 : 1), depth + 1, at)) return true;
             // 절대로 적은 자리가 없었으면 부른 쪽의 것에 이어 붙인다
-            if (s.pins === pins) Object.assign(s, { ex: ex + s.ex, ey: ey + s.ey, mx: mx + s.mx, my: my + s.my });
+            if (s.pins === pins) Object.assign(s, { ex: ex + s.ex, ey: ey + s.ey, mx: mx + s.mx, my: my + s.my, ez: ez + s.ez, mz: mz + s.mz });
           }
         }
         if (ms.includes(99)) {
@@ -681,11 +689,25 @@ export class Writer {
 
     // ── 높이 ──
     const arc = !s.cycle && (s.motion === 2 || s.motion === 3) && mode === 'move';
-    if (t.oz && s.abs && (mode === 'move' || mode === 'home')) {
-      if (Z) set(Z, 'Z', need(Z) + t.oz, need(Z));
-      if (R && s.cycle && mode === 'move') set(R, 'R', need(R) + t.oz, need(R));
+    const high = t.k ?? 1;
+    if (arc && (Number.isNaN(t.s ?? 1) || (s.plane && t.s !== undefined))) stop(UNEVEN, line);
+    if ((s.cycle === 73 || s.cycle === 83) && high !== 1 && mode === 'move') stop(PECK_SCALED, line);
+    if ((t.oz || high !== 1) && s.abs && (mode === 'move' || mode === 'home')) {
+      if (Z) set(Z, 'Z', need(Z) * high + t.oz, need(Z));
+      if (R && s.cycle && mode === 'move') set(R, 'R', need(R) * high + t.oz, need(R));
       if (K && arc && s.arcAbs && s.plane) set(K, 'K', need(K) + t.oz, need(K));
+    } else if (high !== 1 && !s.abs && (mode === 'move' || mode === 'home')) {
+      if (s.cycle) {
+        if (Z) set(Z, 'Z', need(Z) * high, need(Z));
+        if (R) set(R, 'R', need(R) * high, need(R));
+      } else if (Z) {
+        // 지나온 반올림을 다음 이동에서 갚는다(X와 Y처럼)
+        const v = roundTo((s.ez + need(Z)) * high - s.mz, this.digits);
+        set(Z, 'Z', v, need(Z));
+        [s.ez, s.mz] = [s.ez + need(Z), s.mz + v];
+      }
     }
+    if (high !== 1 && s.abs && Z) [s.ez, s.mz] = [0, roundTo(need(Z) * high + t.oz, this.digits) - (need(Z) * high + t.oz)];
     if (s.cycle && !plain(t) && (X || Y || [...g].some((v) => CYCLES.has(v)))) {
       if (s.plane) stop(SIDE_CYCLE, line);
       if ((s.cycle === 76 || s.cycle === 87) && (I || J)) stop(SHIFTED, line);
@@ -825,7 +847,7 @@ export class Writer {
       const long = Math.hypot(dx, dy);
       const h = Math.sqrt(Math.max(0, r * r - (long * long) / 4));
       // 90도 안쪽이면 반올림이 가운데를 거의 옮기지 않는다
-      if (r > 0 && long / 2 <= h * (1 + 1e-9)) return;
+      if (r > 0 && long / 2 <= h * (1 + 1e-9)) return void set(R, 'R', r * (t.s ?? 1), r);
       if (!(long > 0)) stop(LOST_XY, line);
       const side = (s.motion === 3) === r > 0 ? 1 : -1;
       c = [(e0[0] + e1[0]) / 2 - (dy / long) * h * side, (e0[1] + e1[1]) / 2 + (dx / long) * h * side];

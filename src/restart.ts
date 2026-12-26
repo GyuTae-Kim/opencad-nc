@@ -146,6 +146,8 @@ interface State {
   comp: number;
   cycle: number;
   frame: number;
+  /** 628차: Heidenhain에서 켜진 틀 — 원점 이동의 축(X · Y · Z)과 사이클 번호(8 · 10 · 11 · 26) → 그 줄. 하나씩 끄므로 따로 센다 */
+  frames: Map<string, number>;
   /** 탭 준비(Fanuc M29, 회전수와 함께 적은 다른 M 코드)를 적은 줄. 탭 사이클을 끌 때까지 */
   rigid: number;
   /** 뜻을 모르는 M 코드(표시하지 않은 것 · 표시해서 지난 것) */
@@ -154,7 +156,7 @@ interface State {
   /** 뒤로 내내 확실하지 않음 */
   lost: Why | null;
 }
-const fresh = (): State => ({ units: null, plane: null, abs: null, per: null, back: null, wcs: null, placed: null, tool: null, staged: null, unmoved: false, change: null, length: null, prior: null, speed: null, spin: null, cool: new Map(), feed: null, motion: 0, known: 0, modes: new Map(), pole: null, lift: null, comp: -1, cycle: -1, frame: -1, rigid: -1, asks: new Map(), took: new Map(), lost: null });
+const fresh = (): State => ({ units: null, plane: null, abs: null, per: null, back: null, wcs: null, placed: null, tool: null, staged: null, unmoved: false, change: null, length: null, prior: null, speed: null, spin: null, cool: new Map(), feed: null, motion: 0, known: 0, modes: new Map(), pole: null, lift: null, comp: -1, cycle: -1, frame: -1, frames: new Map(), rigid: -1, asks: new Map(), took: new Map(), lost: null });
 
 const UNKNOWN = (code: string): string => `뜻을 모르는 「${code}」이(가) 있어 그 뒤의 상태를 확신할 수 없습니다.`;
 const BUILT_IN = (code: string): string => `「${code}」은(는) 컨트롤러가 길이나 상태, 차례를 바꾸는 데 쓰는 코드라 그 뒤의 상태를 확신할 수 없습니다.`;
@@ -200,7 +202,7 @@ const WORD = /\s*([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))/y;
 /** 모서리의 ,R · ,C와 그 값 */
 const COMMA = /\s*,\s*([RC])\s*([-+]?(?:\d+\.?\d*|\.\d+))/y;
 const SIE_WORD =
-  /\s*(?:(SUPA|DIAMOF|TRAFOOF|CUT2D)\b|([XYZIJK])\s*=\s*(AC|IC)\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*\)|T\s*=?\s*("[^"]*"|\d+)|(CR|AR|TURN|RND|RNDM|CHF|CHR|ADIS|ADISPOS|FAD)\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+))|([A-Z])\s*=?\s*([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*=))/y;
+  /\s*(?:(SUPA|DIAMOF|TRAFOOF|CUT2D)\b|([XYZIJK])\s*=\s*(AC|IC)\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*\)|T\s*=?\s*("[^"]*"|\d+)|(CR|AR|AP|RP|TURN|RND|RNDM|CHF|CHR|ADIS|ADISPOS|FAD)\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+))|([A-Z])\s*=?\s*([-+]?(?:\d+\.?\d*|\.\d+))(?!\s*=))/y;
 const HEI_WORD = /\s*(?:(R0|RL|RR)\b|(FMAX|FAUTO)\b|F\s*([-+]?(?:\d+\.?\d*|\.\d+))|M\s*(\d+)|(I?[XYZ]|I?PA|PR|IPR|DR|R)\s*([-+]?(?:\d+\.?\d*|\.\d+)|[-+])|([-+]?(?:\d+\.?\d*|\.\d+)))/y;
 
 /**
@@ -482,6 +484,8 @@ class SieReader implements Reader {
       s.cycle = line;
       return null;
     }
+    // 628차: 그 자리에서 한 번 도는 사이클은 상태를 남기지 않는다(기준면 위 RTP에서 끝난다)
+    if (/^(?:CYCLE8[1-9]|CYCLE840|CYCLE801|HOLES[12]|POCKET[1-4]|SLOT[12]|LONGHOLE|CYCLE7[1267]|CYCLE90)\s*\(/.test(t)) return null;
     if (/^(?:TRANS|ROT|SCALE|MIRROR)\s*$/.test(t)) {
       s.frame = -1;
       return null;
@@ -494,12 +498,18 @@ class SieReader implements Reader {
     if (/^(?:IF|ELSE|ENDIF|FOR|ENDFOR|WHILE|ENDWHILE|LOOP|ENDLOOP|GOTO[FBCS]?|UNTIL|CASE|R\d+\s*=|\$)/.test(t)) return lose(s, VARS, line);
     const sub = /^(?:L(\d+)|(?![GMSTFDHXYZ]\d)([A-Z_][A-Z0-9_]{2,}))(?:\s+P\s*=?\s*(\d+))?$/.exec(t);
     if (sub && !/^(?:SUPA|DIAMOF|DIAMON|CIP|AMIRROR|TRAFOOF|CUT2D)$/.test(t)) return { call: sub[1] ? `L${sub[1]}` : sub[2]!, times: Number(sub[3] ?? 1) };
+    // 628차: 극좌표의 극. 앞 자리에서 재는 G110 · G112는 그 자리를 모르면 다시 적을 수 없다
+    if (/^G111(?:\s+[XY]\s*[-+]?(?:\d+\.?\d*|\.\d+))*$/.test(t)) {
+      s.pole = say(t);
+      return null;
+    }
     const g: number[] = [];
     const m: number[] = [];
     const w = new Map<string, string>();
     let supa = false;
     let at = 0;
     let round = false;
+    let polar = false;
     while (at < t.length && t.slice(at).trim()) {
       SIE_WORD.lastIndex = at;
       const q = SIE_WORD.exec(t);
@@ -510,6 +520,7 @@ class SieReader implements Reader {
       else if (q[5]) w.set('T', q[5]);
       else if (q[6]) {
         round ||= /^(?:RND|CHF|CHR)$/.test(q[6]);
+        polar ||= q[6] === 'AP' || q[6] === 'RP';
         if (q[6] === 'RNDM' && Number(q[7])) return lose(s, UNKNOWN('RNDM'), line);
       } else if (q[8] === 'G') g.push(Number(q[9]));
       else if (q[8] === 'M') m.push(Number(q[9]));
@@ -563,7 +574,7 @@ class SieReader implements Reader {
       if (s.staged) [s.prior, s.tool, s.length] = [s.length ?? s.prior, s.staged, null];
       s.unmoved = true;
     }
-    if (!machine) place(s, (k) => w.has(k));
+    if (!machine) place(s, (k) => w.has(k) || (polar && k !== 'Z'));
     // SUPA … D0은 그 블록에서 보정까지 끈 것이라 뒤에도 꺼진 채다
     if (w.has('D')) s.length = say(`D${w.get('D')}`);
     if (machine && w.has('Z') && !w.has('X') && !w.has('Y') && !m.length && !w.has('T')) s.lift = say(t);
@@ -637,16 +648,34 @@ class HeiReader implements Reader {
         const was = s.modes.get('32');
         s.modes.set('32', n![2] === '0' ? say(t) : { text: `${was?.text ?? ''}\n${t}`, line: was?.line ?? line });
       } else if (num === 9) return null;
-      else if (num === 7 && n![2] !== '0') {
+      else if (num === 7 || num === 8 || num === 10 || num === 11 || num === 26) {
         if (/#/.test(t)) return lose(s, SHIFTED, line);
-        if (/[-+]?(?:\d+\.?\d*|\.\d+)\s*$/.test(t) && !/[XYZ]\s*[-+]?0*\.?0*$/.test(t)) s.frame = line;
-        else if (s.frame >= 0 && !/[-+]?0*\.?0*$/.test(t)) s.frame = line;
-      } else if (num === 7) s.frame = -1;
-      else if (num === 8 || num === 10 || num === 11 || num === 26) return lose(s, FRAME, line);
+        if (n![2] === '0') return null;
+        const rest = t.replace(/^CYCL\s+DEF\s+\d+(?:\.\d)?\s*/, '');
+        const set = (key: string, on: boolean): void => void (on ? s.frames.set(key, line) : s.frames.delete(key));
+        // 628차: 원점 이동은 적은 축만 바뀐다. 전에는 7.0에서 모두 꺼진 것으로 보고, 돌리기 · 거울 · 배율은 한 번 나오면 꺼진 뒤에도 내내 켜진 것으로 봤다
+        if (num === 7) {
+          const axes = [...rest.matchAll(/(I?)([XYZ])\s*([-+]?(?:\d+\.?\d*|\.\d+))/g)];
+          if (!axes.length) return lose(s, UNKNOWN(t.slice(0, 20)), line);
+          for (const [, inc, axis, v] of axes) set(axis!, Number(v) !== 0 || (!!inc && s.frames.has(axis!)));
+        } else if (num === 8) set('8', /[XYZ]/.test(rest));
+        else {
+          const v = /(?:ROT|SCL)\s*([-+]?(?:\d+\.?\d*|\.\d+))$/.exec(rest);
+          if (num === 26 || !v || /^IROT/.test(rest)) return lose(s, FRAME, line);
+          set(String(num), Number(v[1]) !== (num === 10 ? 0 : 1));
+        }
+        s.frame = s.frames.size ? [...s.frames.values()].at(-1)! : -1;
+      }
       else if (num >= 200 && num < 300) s.modes.set('cycle', say(t));
       else return lose(s, UNKNOWN(t.slice(0, 16)), line);
       return null;
     }
+    // 628차: 자리의 무늬는 다시 적을 수 있다
+    if (/^PATTERN\s+DEF\b/.test(t)) {
+      s.modes.set('pattern', say(t));
+      return null;
+    }
+    t = t.replace(/^CYCL\s+CALL\s+PAT\b/, 'L');
     // CYCL CALL M3처럼 부르면서 주축과 절삭유를 켜기도 한다
     t = t.replace(/^CYCL\s+CALL(?=\s*(?:M\d+\s*)*$)\s*/, '');
     if (!t) return null;
@@ -830,7 +859,7 @@ function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean, read
 }
 /** 끝나는 줄이나, 앞줄에 딸린 줄(모서리 · 사이클의 둘째 줄)에서 시작하라고 권하지 않는다 */
 const r1 = (word: string): boolean => /^(?:M0*(?:[012]|30)\b|END PGM|STOP|RND\b|CHF\b|CYCL\s+DEF\s+\d+\.[1-9])/.test(word);
-const copy = (s: State): State => ({ ...s, cool: new Map(s.cool), modes: new Map(s.modes), asks: tally(s.asks), took: tally(s.took) });
+const copy = (s: State): State => ({ ...s, cool: new Map(s.cool), modes: new Map(s.modes), frames: new Map(s.frames), asks: tally(s.asks), took: tally(s.took) });
 const tally = (l: Map<string, Foreign>): Map<string, Foreign> => new Map([...l].map(([k, v]) => [k, { ...v }]));
 /** 주 프로그램이 끝나는 줄 */
 function lastMain(text: (i: number) => string, from: number, count: number, d: RestartDoc): number {
@@ -964,12 +993,13 @@ interface Survey {
   /** 이 공구가 가는 가장 높은 데로 가는 줄 */
   high(tool: number): string;
 }
-export function* survey(d: RestartDoc, known: ReadonlySet<string>, visit: Visit): Generator<void, Survey> {
+/** lift = 이 프로그램에 올리는 줄이 없을 때 쓸 것(628차: 함께 합치는 다른 프로그램의 것 — 같은 기계다) */
+export function* survey(d: RestartDoc, known: ReadonlySet<string>, visit: Visit, other: string | null = null): Generator<void, Survey> {
   const src = d.source;
   const hei = d.kind === 'heidenhain';
   const sie = d.dialect === 'siemens';
   const reader: Reader = hei ? new HeiReader(src, known) : sie ? new SieReader(src, known) : new IsoReader(d, known);
-  const own = findLift(src, reader, semi(d));
+  const own = findLift(src, reader, semi(d)) ?? (other === null ? null : { text: other, line: -1 });
   const zero = sie && !!own && D_ZERO.test(own.text);
   const { state } = yield* walk(d, src, -1, zero, reader, visit);
   const lift = hei || sie ? (own?.text ?? null) : d.dialect === 'grbl' ? null : own?.text.startsWith('G53') || d.dialect === 'linuxcnc' ? `G0 ${own?.text.startsWith('G53') ? own.text : 'G53 Z0.'}` : 'G91 G28 Z0.';
@@ -985,10 +1015,17 @@ export function* survey(d: RestartDoc, known: ReadonlySet<string>, visit: Visit)
       const [why] = unfit(d, s, k.move, line, text);
       if (why) return why;
       if (unsureD(src, line, s, zero)) return { text: NO_D, line: s.tool?.line ?? line };
-      if (sie) s.lift ??= own;
+      if (sie || other !== null) s.lift ??= own;
       return hei ? heiHead(d, s, k.move, src, line, reader) : isoHead(d, s, k.move, text, src, line, reader);
     },
   };
+}
+
+/** 628차: 프로그램이 스스로 공구를 기계 끝까지 올리는 줄(없으면 null) */
+export function liftOf(d: RestartDoc): string | null {
+  const known = new Set<string>();
+  const reader: Reader = d.kind === 'heidenhain' ? new HeiReader(d.source, known) : d.dialect === 'siemens' ? new SieReader(d.source, known) : new IsoReader(d, known);
+  return findLift(d.source, reader, semi(d))?.text ?? null;
 }
 
 /** 줄 끝: 고른 줄의 앞줄 것(마지막 줄에는 없을 수 있다) */
@@ -1186,6 +1223,7 @@ function isoHead(d: RestartDoc, s: State, move: number, own: string, src: NcSour
   if (up) for (const c of s.cool.keys()) put(c, 'COOLANT', '절삭유를 켭니다.');
   if (s.wcs && s.wcs.text !== s.placed?.text) put(s.wcs.text, 'WORK OFFSET AT RESTART LINE', '고른 줄 바로 앞에서 바꾼 작업 좌표계입니다.');
   for (const [k, v] of s.modes) if (k !== 'corner') put(v.text, 'MODE', '프로그램이 켜 둔 것을 다시 켭니다.');
+  if (sie && s.pole) put(s.pole.text, 'POLE', '원 중심을 다시 적습니다.');
   // ── 고른 줄이 물려받는 것 ──
   const inherits = !/G\s*0*[0-3](?![\d.])/.test(own) && /[XYZ]\s*=?\s*[-+.\dAI]/.test(own);
   if (s.motion > 1 && inherits) return { text: ARC_ON, line };
@@ -1223,6 +1261,15 @@ function told(src: NcSource, line: number, m: RestartMoves, move: number): numbe
   return bits;
 }
 
+/** 이 줄부터 처음 깎기까지 F를 적지 않는가(부르는 부프로그램은 들여다보지 않는다: 적지 않은 것으로 본다) */
+function borrowsF(src: NcSource, line: number): boolean {
+  for (let i = line; i < Math.min(src.lineCount, line + STEP); i++) {
+    const t = bareWord(bare(sourceLine(src, i), true));
+    if (/(?:^|\s)F(?:[UZ]?\s*[-+]?[\d.Q]|AUTO|\s+AUTO)/.test(t)) return false;
+    if (/^(?:CALL|CYCL\s+CALL|C|CR|CT|CP|RND|CHF)\b/.test(t) || (/^LP?\s/.test(t) && !/\bFMAX\b/.test(t) && /\sI?(?:[XYZ]|P[RA])/.test(t))) return true;
+  }
+  return false;
+}
 function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: number, reader: Reader): Plan | Why {
   const m = d.moves;
   const out: Row[] = [];
@@ -1274,6 +1321,8 @@ function heiHead(d: RestartDoc, s: State, move: number, src: NcSource, line: num
     }
   }
   if (swap && s.lift) put(`L X${heiNum(x)} Y${heiNum(y)} R0 FMAX`, 'POSITION BEFORE TOOL CHANGE', '올린 채로 앞 공구가 있던 자리의 위로 갑니다.');
+  // 628차: 공구를 바꾼 뒤 이송을 적지 않고 깎으면 앞 공구의 이송을 물려받는다
+  if (swap && s.feed && borrowsF(src, line)) put(`L ${s.feed.text}`, 'FEED AT RESTART LINE', '고른 줄이 물려받는 이송입니다.');
   if (up) for (const c of s.cool.keys()) put(`L ${c}`, 'COOLANT', '절삭유를 켭니다.');
   if (s.wcs && s.wcs.text !== s.placed?.text) put(s.wcs.text, 'DATUM AT RESTART LINE', '고른 줄 바로 앞에서 바꾼 작업 좌표계입니다.');
   for (const [k, v] of s.modes) if (k !== 'corner') put(v.text, k === 'cycle' ? 'CYCLE' : 'MODE', k === 'cycle' ? '뒤에서 부르는 사이클의 값을 다시 적습니다.' : '프로그램이 켜 둔 것을 다시 켭니다.');

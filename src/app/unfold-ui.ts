@@ -9,13 +9,14 @@ import './edit.css';
 import { makeDivided, samePart, type DivideAsk, type Part } from '../divide';
 import type { Foreign, Why } from '../restart';
 import { sourceLine } from '../text';
-import { NOTHING, chained, hasOf, makeFlat, makeFrames, sameUnfolded, unfoldable, type UnfoldAsk, type Unfolded } from '../unfold';
+import { NOTHING, chained, hasOf, makeFlat, makeFrames, sameUnfolded, worded, type UnfoldAsk, type Unfolded } from '../unfold';
+import { makeFlatWords } from '../unfold-words';
 import { formatDuration, totalTime } from '../view/playback';
 import { zipOf } from '../zip';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
-import { bytesOf, moreList, withExport } from './doc-late';
+import { bytesOf, moreList, openJoin, withExport } from './doc-late';
 import { h, mixSpan } from './dom';
 import { mix } from './filetext';
 import { fmtInt, fmtNum, formatBytes } from './format';
@@ -44,7 +45,8 @@ interface Piece {
 export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const app = p.host as unknown as { readonly doc: NcDoc | null; readonly settings: NcSettings };
   const nc = d.nc!;
-  const can = nc.kind === 'gcode' && unfoldable(nc.dialect);
+  /** 628차: Sinumerik과 Heidenhain은 틀까지 한 번에 푼다(src/unfold-words.ts) */
+  const words = worded(nc.dialect);
   const u = unitLabel(d.scene.units);
   let job: AbortController | null = null;
   let ready: (() => void) | null = null;
@@ -86,11 +88,11 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
     });
     return [h('span', { class: 'pl-num' }, h('span', { 'aria-hidden': 'true' }, shown), el), el];
   };
-  const [subs, subsBox] = check('subs', '부프로그램 부르기');
+  const [subs, subsBox] = check('subs', words ? '부프로그램 부르기와 구간 되풀이' : '부프로그램 부르기');
   const [macros, macrosBox] = check('macros', '변수와 셈과 갈래(부프로그램도 함께)');
   const [cycles] = check('cycles', '고정 사이클(탭과 정밀 보링은 그대로)');
   const [arcs, arcsBox] = check('arcs', '원호를 선분으로');
-  const [frames] = check('frames', 'G52 · G68 · 거울을 좌표로');
+  const [frames] = check('frames', '옮기기 · 돌리기 · 거울 · 배율 · 극좌표를 좌표로');
   const [width] = num(`원호에서 벗어나는 폭(${u})`, `벗어나는 폭(${u})`, 'width');
   const by = h('select', { class: 'select', 'aria-label': '나누기' }, ...([['', '나누지 않음'], ['tool', '공구마다'], ['lines', '줄 수로'], ['bytes', '크기로']] as const).map(([v, t]) => h('option', { value: v }, t)));
   by.value = kept.by;
@@ -111,16 +113,23 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   };
   sync();
 
+  // Heidenhain에는 「옮기고 돌리기」 상자가 없어, 합치는 상자를 여기서 연다
+  const join = h('button', { class: 'tbtn outline', type: 'button' }, '여러 프로그램을 한 파일로 합치기…');
+  join.addEventListener('click', () => {
+    leave();
+    openJoin(p);
+  });
+
   // ── 상자 ──
-  const about = h('p', {}, can ? '부프로그램이나 매크로를 못 돌리는 기계, 기억 장치가 작은 기계에 보낼 파일을 짓습니다. 고른 것만 펼치고 나머지 줄은 처음 글자 그대로 둡니다. 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다.' : '기억 장치가 작은 기계에 보낼 수 있게 나눕니다. 파일마다 공구와 상태를 되살리는 줄과 끝내는 줄을 넣고, 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다. 이 컨트롤러의 프로그램은 아직 펼치지 않습니다.');
-  const form = h('div', { class: 'pl-form' }, ...(can ? [row('펼칠 것', subs, macros, cycles, h('span', { class: 'pl-cells' }, arcs, width), frames)] : []), row('나누기', by, lines, bytes));
+  const about = h('p', {}, '부프로그램이나 매크로를 못 돌리는 기계, 기억 장치가 작은 기계에 보낼 파일을 짓습니다. 고른 것만 펼치고 나머지 줄은 처음 글자 그대로 둡니다. 다시 읽어 움직임이 처음 파일과 모두 같을 때만 저장합니다.');
+  const form = h('div', { class: 'pl-form' }, row('펼칠 것', subs, macros, cycles, h('span', { class: 'pl-cells' }, arcs, width), frames), row('나누기', by, lines, bytes));
   const close = openModal({
     parent: document.getElementById('app')!,
     title: '프로그램 펼치기와 나누기',
-    body: [about, form, h('div', { class: 'share-actions' }, go), out],
+    body: [about, form, h('div', { class: 'share-actions' }, go, ...(nc.kind === 'heidenhain' && !d.job ? [join] : [])), out],
     buttons: [save, no],
     describe: about,
-    first: can ? macrosBox : by,
+    first: macrosBox,
     onCancel: () => job?.abort(),
   });
   const leave = (): void => {
@@ -193,43 +202,41 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
     const ask: UnfoldAsk = { subs: kept.subs || kept.macros || !!d.job, macros: kept.macros, cycles: kept.cycles, arcs: kept.arcs ? kept.width : 0, frames: kept.frames };
     let [now, bytes, made]: [NcPayload, Uint8Array<ArrayBuffer>, Unfolded | null] = [nc, first as Uint8Array<ArrayBuffer>, null];
     let moves: { moves: number; off: number } | null = null;
-    if (can) {
-      const was = await read(first, signal, true);
+    const was = await read(first, signal, true);
+    if (!alive()) return;
+    if (!was?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
+    const has = await sliced(hasOf(was as never), alive);
+    if (!has) return;
+    const flat = (ask.subs && (has.calls || !!d.job)) || (ask.macros && has.flows) || (ask.cycles && has.holes) || (ask.arcs && has.arcs) || (ask.frames && (has.polar || (words && has.frames)));
+    if (flat) {
+      const r = await sliced((words ? makeFlatWords : makeFlat)(was as never, first, ask), alive);
+      if (!r) return;
+      if (!r.ok) return refuse(r.whys);
+      made = r.made;
+      const count = made.source.length;
+      if (count > MANY[0] && count > MANY[1] * nc.source.lineCount && !(await sure(count, signal))) return;
+      const got = await read(made.bytes, signal, true);
       if (!alive()) return;
-      if (!was?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-      const has = await sliced(hasOf(was as never), alive);
-      if (!has) return;
-      const flat = (ask.subs && (has.calls || !!d.job)) || (ask.macros && has.flows) || (ask.cycles && has.holes) || (ask.arcs && has.arcs);
-      if (flat) {
-        const r = await sliced(makeFlat(was as never, first, ask), alive);
-        if (!r) return;
-        if (!r.ok) return refuse(r.whys);
-        made = r.made;
-        const count = made.source.length;
-        if (count > MANY[0] && count > MANY[1] * nc.source.lineCount && !(await sure(count, signal))) return;
-        const got = await read(made.bytes, signal, true);
-        if (!alive()) return;
-        if (!got) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-        [now, bytes] = [got, made.bytes];
-      }
-      if (ask.frames && has.frames) {
-        const r = await sliced(makeFrames((flat ? now : was) as never, bytes, d.ncOptions.integerUnits === true), alive);
-        if (!r) return;
-        if (!r.ok) return refuse(r.whys.map((w) => ({ ...w, line: made && w.line >= 0 ? made.source[w.line]! : w.line })));
-        made = made ? chained(made, r.made) : r.made;
-        const got = await read(made.bytes, signal, true);
-        if (!alive()) return;
-        if (!got) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-        [now, bytes] = [got, made.bytes];
-      }
-      if (!made && !kept.by) return refuse([{ text: NOTHING, line: -1 }]);
-      if (made) {
-        const said = await sliced(sameUnfolded(was as never, now as never, made, ask), alive);
-        if (!said) return;
-        if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
-        moves = said;
-      }
-    } else if (!kept.by) return refuse([{ text: '나누기를 고르십시오.', line: -1 }]);
+      if (!got) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
+      [now, bytes] = [got, made.bytes];
+    }
+    if (ask.frames && has.frames && !words) {
+      const r = await sliced(makeFrames((flat ? now : was) as never, bytes, d.ncOptions.integerUnits === true), alive);
+      if (!r) return;
+      if (!r.ok) return refuse(r.whys.map((w) => ({ ...w, line: made && w.line >= 0 ? made.source[w.line]! : w.line })));
+      made = made ? chained(made, r.made) : r.made;
+      const got = await read(made.bytes, signal, true);
+      if (!alive()) return;
+      if (!got) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
+      [now, bytes] = [got, made.bytes];
+    }
+    if (!made && !kept.by) return refuse([{ text: NOTHING, line: -1 }]);
+    if (made) {
+      const said = await sliced(sameUnfolded(was as never, now as never, made, ask), alive);
+      if (!said) return;
+      if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
+      moves = said;
+    }
     if (!kept.by) return show(now, bytes, made!, moves!, []);
 
     // ── 나누기 ──

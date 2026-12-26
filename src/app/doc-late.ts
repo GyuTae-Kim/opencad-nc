@@ -269,7 +269,7 @@ function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
   }
   b.title = d.nc?.lathe ? NUMBER : onlyUnfold(d) ? UNFOLD : PLACE;
   b.setAttribute('aria-label', b.title);
-  b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && (d.nc.dialect === 'siemens' || !!d.job)) || (!!d.job && (d.nc.kind === 'heidenhain' || d.nc.dialect === 'siemens'));
+  b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && (d.nc.dialect === 'siemens' || !!d.job));
 }
 function openPlace(p: InfoPanel): void {
   oneShot();
@@ -296,6 +296,20 @@ export function openNumber(p: InfoPanel): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(NUMBER, () => openNumber(p));
+    },
+  );
+}
+const JOIN = '여러 프로그램을 한 파일로 합치기';
+/** 628차: 합치기(G-code와 Sinumerik은 옮기고 돌리기 상자에서, Heidenhain은 펼치기 상자에서) */
+export function openJoin(p: InfoPanel): void {
+  void import('./join-ui').then(
+    (m) => {
+      loadDone(JOIN);
+      if (p.doc?.nc) m.startJoin(p, p.doc);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(JOIN, () => openJoin(p));
     },
   );
 }

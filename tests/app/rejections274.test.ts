@@ -446,9 +446,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 616차: 다시 시작 조각 받기(같은 둘째 then 인자) 2 → 3 · 상자 열기(바이트를 읽는 것뿐) · 짓고 견주기(끝의 catch가 상자의 말로 알림)
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
       // 626차: 줄 번호 조각 받기 4 → 5
-      'doc-late.ts import': 6,
+      'doc-late.ts import': 7,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
-      'place-ui.ts import': 1,
       'doc-late.ts m.startRestart': 1,
       'restart-ui.ts (async': 1,
       // 621차: 찾아 바꾸기 — 줄 훑기와 얹기(글자만 다루는 셈이라 거절 없음)

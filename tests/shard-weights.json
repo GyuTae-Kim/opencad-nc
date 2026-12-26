@@ -562,6 +562,7 @@
   "tests/wearonly464.test.ts": 36,
   "tests/weights337.test.ts": 6,
   "tests/whole610.test.ts": 2400,
+  "tests/words628.test.ts": 800,
   "tests/workflow-shell322.test.ts": 204,
   "tests/xformword401.test.ts": 77
 }
