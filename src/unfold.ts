@@ -907,7 +907,7 @@ export function* hasOf(d: UnfoldDoc): Generator<void, UnfoldHas> {
 // ───────────────────────── 다시 읽어 견주기 ─────────────────────────
 
 type Compared = (Why & { what: string; more?: string }) | { moves: number; off: number };
-const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');
+export const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');
 /** 펼치면 새로 나오거나 달라지는 것이 맞는 말 */
 const fine = (t: string): boolean => /기계 좌표 쪽 이동|오프셋 값을 몰라/.test(t);
 

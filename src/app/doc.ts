@@ -113,6 +113,8 @@ export interface NcDoc {
   shown?: Record<string, number>;
   /** 575차: 켠 견주기(없으면 탭도 덧그림도 없다) */
   compare?: DocCompare;
+  /** 635차: 작업 시트에 싣기로 한, 빈 이동을 줄인 표(tour-ui.ts) */
+  tour?: () => HTMLElement[];
   /** 615차: 줄을 고치는 중 */
   edit?: DocEdit;
   /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */

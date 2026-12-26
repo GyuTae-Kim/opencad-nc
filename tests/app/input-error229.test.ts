@@ -149,6 +149,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "const table = h('textarea', { class: 'num-input pw-table'", 1, '고침 꼴 — 634차 회전수마다의 토크(읽지 못한 줄의 번호와 받는 꼴의 보기를 칸 밑에, aria-invalid · aria-describedby)'],
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸(틀린 파일이면 상자의 말)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label, min: of", 1, '#7 고침 꼴 — 634차 선반의 척과 심압대(readBlank, 받는 범위 글. 빈칸은 보지 않음)'],
+  // 635차: 빈 이동 줄이기
+  ['src/app/tour-ui.ts', "const el = h('input', { type: 'checkbox', disabled })", 1, '셈 밖 — 635차 켜고 끄기(틀린 값이 없음)'],
+  ['src/app/tour-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '셈 밖 — 635차 켜고 끄기(틀린 값이 없음)'],
   ['src/app/number-ui.ts', "const el = h('input', { type: 'number', step: 1, inputmode: 'numeric', class: 'num-input', 'aria-label': label }", 1, '#5 고침 꼴 — 626차 처음 번호와 간격(readNum, 받는 꼴과 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
   ['src/app/place-ui.ts', "boxes = calls.map(() => h('input', { type: 'checkbox', checked: true }));", 1, '#10 셈 밖 — 624차 옮길 공구를 고르는 상자(감싼 label 이름)'],
   ['src/app/place-ui.ts', "const know = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 624차 하향 절삭이 바뀌는 것을 안다는 상자(감싼 label 이름, 표시해야 저장)'],

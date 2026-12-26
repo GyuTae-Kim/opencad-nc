@@ -393,7 +393,7 @@ async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null, far: (() => Prom
     cut = alive() ? await sim.printedLoad(d, say, ask.stop.signal) : null;
   }
   if (cut && far && alive()) cut = [...cut, ...(await far())];
-  if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? [])];
+  if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? []), ...(d.tour?.() ?? [])];
   if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 

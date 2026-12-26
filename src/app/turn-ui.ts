@@ -98,6 +98,10 @@ const stockOk = (s: TurnStock): boolean => s.outer > 0 && s.inner >= 0 && s.inne
 /** 선반으로 읽은 G-code인가(이 탭이 깎는 것) */
 export const canTurn = (d: NcDoc): boolean => d.nc?.kind === 'gcode' && !!d.nc.lathe;
 
+/** 635차: 선반의 길은 XZ 평면에 있다 */
+const TURN_UPS = [[0, 1, 0], [1, 0, 0]];
+const at = (p: number, l: readonly number[]): [readonly number[], readonly number[]] => [[l[p * 4]!, 0, l[p * 4 + 1]!], [l[p * 4 + 2]!, 0, l[p * 4 + 3]!]];
+
 export class TurnDesk {
   rows: TurnToolRow[] = [];
   facts: TurnFacts | null = null;
@@ -773,7 +777,7 @@ export class TurnDesk {
     });
     return kit.group(
       '공구',
-      h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, '번호'), h('th', {}, '종류'), h('th', {}, '향한 쪽'), h('th', {}, `노즈 R(${u})`), h('th', {}, `폭 · 지름(${u})`), h('th', { style: 'min-width:5.2em' }, `바 지름(${u}) · 끝 각`), h('th', { style: 'min-width:5.2em' }, `홀더 폭(${u})`), h('th', {}, '출처'))), body)),
+      h('div', { class: 'table-wrap sim-lathe-tools' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, '번호'), h('th', {}, '종류'), h('th', {}, '향한 쪽'), h('th', {}, `노즈 R(${u})`), h('th', {}, `폭 · 지름(${u})`), h('th', { style: 'min-width:5.2em' }, `바 지름(${u}) · 끝 각`), h('th', { style: 'min-width:5.2em' }, `홀더 폭(${u})`), h('th', {}, '출처'))), body)),
       h('p', { class: 'hint' }, '향한 쪽은 노즈의 중심에서 본 날 끝의 쪽입니다. 바깥지름과 앞면을 깎는 날은 대개 X− Z−, 안지름은 X+ Z−입니다. 홈 날은 프로그램이 적은 귀의 쪽이고, X−나 X+만 고르면 폭의 가운데를 적은 것으로 봅니다.'),
       h('p', { class: 'hint' }, '홀더 폭은 바깥 공구의 홀더가 Z로 차지하는 폭입니다. 날에서 향한 쪽의 반대로 그만큼, 홈 날은 가운데에서 두 쪽으로 똑같이 본 것이 「척과 심압대」에 닿는지 봅니다.'),
       h('p', { class: 'hint' }, '노즈 R은 보정 값(G10 · G41.1 · 정보 탭의 「선반 공구 표」)과 주석의 인서트 이름(CNMG120408이면 0.8)에서 읽습니다. 없으면 0으로 둡니다. 바꾼 값은 이 문서의 이름으로 이 브라우저에 기억합니다.'),
@@ -818,6 +822,8 @@ export class TurnDesk {
       guessed: !this.own,
       tools,
       bites: null,
+      // 봉의 옆 모습 위에 놓인다. 어느 쪽에서 보아도 보이게 두 쪽으로 세운다
+      strip: { count: facts.bites!.path.length / 4, at: (p) => at(p, facts.bites!.path), air: () => false, ups: () => TURN_UPS, lift: 0, cell: 0 },
       cuts: (_, toolOf) => {
         const got = turnCuts(facts.bites!, m, { feed, spins: spins!, inch }, toolOf);
         for (const [k, why] of [['thread', 'thread'], ['size', 'size']] as const) {
@@ -857,7 +863,7 @@ export class TurnDesk {
               'p',
               { class: 'sheet-note' },
               h('span', {}, '깎은 날:'),
-              ...own.flatMap((r, i) => [i ? ' · ' : ' ', this.toolSpan(d, r.number), ' ', h('span', {}, KIND[r.tool.kind]), ...(r.tool.kind === 'drill' ? [] : [` ${sideOf(r.tool.tip)} R${fmtNum(r.tool.r)}`]), ...(r.tool.kind === 'turn' ? [] : r.tool.size ? (r.tool.kind === 'drill' ? [` Ø${fmtNum(r.tool.size)}`] : [' ', h('span', {}, `폭 ${fmtNum(r.tool.size)} ${u}`)]) : [' ', h('span', {}, '크기를 모름')])]),
+              ...own.flatMap((r, i) => [i ? ' · ' : ' ', this.toolSpan(d, r.number), ' ', h('span', {}, KIND[r.tool.kind]), ...(r.tool.kind === 'drill' ? [] : [` ${sideOf(r.tool.tip)} R${fmtNum(r.tool.r)}`]), ...(r.tool.kind === 'turn' ? [] : r.tool.size ? (r.tool.kind === 'drill' ? [` Ø${fmtNum(r.tool.size)}`] : [' ', h('span', {}, `폭 ${fmtNum(r.tool.size)} ${u}`)]) : [' ', h('span', {}, '크기를 모름')]), ...(r.tool.wide ? [' ', h('span', {}, `홀더 폭 ${fmtNum(r.tool.wide)} ${u}`)] : [])]),
             ),
           ]
         : []),

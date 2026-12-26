@@ -2401,6 +2401,17 @@ table.sim-bodies td {
 table.sim-tools .select.small {
   max-width: 11.5em;
 }
+/* 635차: 선반의 공구 표는 칸이 여덟이라 옆으로 굴린다 — 홀더 폭을 넣는 동안 어느 공구의 줄인지 보이게 번호 칸을 붙여 둔다 */
+.sim-lathe-tools :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--bg-panel);
+}
+/* 초점이 왼쪽 칸으로 돌아올 때 붙어 있는 번호 칸에 가리지 않게(브라우저가 그만큼 더 굴린다) */
+.sim-lathe-tools {
+  scroll-padding-left: 10rem;
+}
 /* 558차: 출처(「From file」·「ファイルの値」)는 모자라면 줄을 바꾼다 — 끝 칸이라 표가 넓으면 먼저 화면 밖으로 나갔다 */
 table.sim-tools td.dim {
   white-space: normal;

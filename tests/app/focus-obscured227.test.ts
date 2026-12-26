@@ -137,6 +137,7 @@ const FLOAT: readonly Float[] = [
   { row: 30, ...S('.panel-grip', NARROW), verdict: '없음', what: '시트 손잡이 — 굴려도 시트 맨 위(투명)', ev: [{ css: ['position', /^sticky$/] }, { css: ['background', null] }, { css: ['margin-bottom', /^-14px$/] }] },
   // 575차: 견주기 탭의 차이 오가기 줄 — 몸통을 굴려도 위에 붙어 두 프로그램의 줄이 보인다. 그 밑 단추는 붙은 줄 높이만큼 띄워 굴린다(높이는 앱이 재어 --cmp-nav로), 휴대폰 시트와 낮은 창에서는 붙지 않는다(두 프로그램의 줄이 목록을 다 덮는다)
   { row: 31, ...S('.cmp-nav', '(min-width: 760px) and (min-height: 660px)'), verdict: '없음', what: '차이 오가기 줄(sticky) — 뒤 단추의 scroll-margin-top이 그 높이', ev: [{ css: ['position', /^sticky$/] }, { css: ['scroll-margin-top', /^var\(--cmp-nav, 0px\)$/], at: S('.cmp-list button', '(min-width: 760px) and (min-height: 660px)') }, { src: 'src/app/compare-ui.ts', re: /setProperty\('--cmp-nav', `\$\{here\.parentElement!\.offsetHeight \+ 4\}px`\)/ }] },
+  { row: 32, ...S('.sim-lathe-tools :is(th, td):first-child'), verdict: '없음', what: '선반 공구 표의 번호 칸(sticky, 635차) — 옆으로 굴린 채 왼쪽 칸으로 돌아와도 굴림 칸의 scroll-padding-left만큼 더 굴러 드러남', ev: [{ css: ['scroll-padding-left', /^10rem$/], at: S('.sim-lathe-tools') }] },
 ];
 
 /** 표 줄 근거 가운데 맞지 않는 것 */
@@ -185,13 +186,13 @@ afterEach(() => {
 });
 
 describe('227차 초점이 가려지지 않음(WCAG 2.4.11) 감사 표', () => {
-  it('소스 글: 세 CSS 파일의 떠 있는 칸 규칙(fixed·absolute·sticky·z-index)은 모두 FLOAT 표에(새 규칙은 판정과 함께 표에), 표 줄의 규칙은 모두 있다 — 31개: 통째 1·일부 10·없음 16·예외 4', () => {
+  it('소스 글: 세 CSS 파일의 떠 있는 칸 규칙(fixed·absolute·sticky·z-index)은 모두 FLOAT 표에(새 규칙은 판정과 함께 표에), 표 줄의 규칙은 모두 있다 — 32개: 통째 1·일부 10·없음 17·예외 4', () => {
     const seen = floats().map(where);
     const keys = FLOAT.map(where);
     expect({ outside: seen.filter((k) => !keys.includes(k)), stale: keys.filter((k) => !seen.includes(k)), twice: keys.filter((k, i) => keys.indexOf(k) !== i) }).toEqual({ outside: [], stale: [], twice: [] });
     const count = (v: Verdict): number => FLOAT.filter((f) => f.verdict === v).length;
-    // 309차: 건너뛰기 링크(29 — 없음) 28 → 29, 560차: 굴려도 붙는 시트 손잡이(30 — 없음) 29 → 30, 575차: 견주기 탭의 오가기 줄(31 — 없음) 30 → 31
-    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([31, 1, 10, 16, 4]);
+    // 309차: 건너뛰기 링크(29 — 없음) 28 → 29, 560차: 굴려도 붙는 시트 손잡이(30 — 없음) 29 → 30, 575차: 견주기 탭의 오가기 줄(31 — 없음) 30 → 31, 635차: 선반 공구 표의 번호 칸(32 — 없음) 31 → 32
+    expect([FLOAT.length, count('통째'), count('일부'), count('없음'), count('예외')]).toEqual([32, 1, 10, 17, 4]);
     // 줄 번호는 progress.md 표 차례(1~29 — 겹치지 않음)
     expect(FLOAT.map((f) => f.row)).toEqual(FLOAT.map((_, i) => i + 1));
   });

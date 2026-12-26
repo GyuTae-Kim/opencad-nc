@@ -22,7 +22,7 @@ import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_START_EST, MOVE_ARC, MOVE_DRILL, MO
 import type { SimMoves, SimPosition } from './engine';
 import type { FixtureInput } from './fixture';
 import { lengthOf, type LoadInput, type SimLoad } from './load';
-import type { SimHits, SimInitRequest, SimRequest, SimResponse, SimUpdate, SimWholeRequest } from './protocol';
+import type { SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimUpdate, SimWholeRequest } from './protocol';
 import type { SimToolKind } from './tool';
 
 /** 사용자가 고른 것: 적힌 길이 도면의 윤곽인가, 이미 옮겨 둔 공구 중심의 길인가 */
@@ -348,13 +348,14 @@ function widenLoad(l: LoadInput, was: SimMoves, v: CompVia): LoadInput {
   };
 }
 
+export const widenOthers = (o: SimOthers, v: CompVia): SimOthers => ({ ...o, faces: widenFaces(o.faces, v), flags: flagsOf(o.flags, v), first: o.first < v.at.length ? v.at[o.first]! : o.first });
 const widenLoads = (r: { moves: SimMoves; load?: LoadInput }, v: CompVia): { load?: LoadInput } => (r.load ? { load: widenLoad(r.load, r.moves, v) } : {});
 /** 화면이 프로그램의 이동 번호로 적은 요청 → 옮긴 길의 요청 */
 export function widen(r: SimRequest, v: CompVia): SimRequest {
   if (r.type === 'target') return { ...r, target: toVia(v, r.target) };
   if (r.type === 'init') {
     const o = r.others;
-    return { ...r, moves: widenMoves(r.moves, v), target: toVia(v, r.target), ...widenLoads(r, v), ...(o ? { others: { ...o, faces: widenFaces(o.faces, v), flags: flagsOf(o.flags, v), first: o.first < v.at.length ? v.at[o.first]! : o.first } } : {}) } satisfies SimInitRequest;
+    return { ...r, moves: widenMoves(r.moves, v), target: toVia(v, r.target), ...widenLoads(r, v), ...(o ? { others: widenOthers(o, v) } : {}) } satisfies SimInitRequest;
   }
   if (r.type === 'whole') return { ...r, moves: widenMoves(r.moves, v), faces: widenFaces(r.faces, v), ...widenLoads(r, v) } satisfies SimWholeRequest;
   if (r.type === 'fixture') return { ...r, moves: widenMoves(r.moves, v), line: pick(r.line, v, Int32Array), faces: r.faces && widenFaces(r.faces, v) } satisfies FixtureInput & { type: 'fixture'; gen: number };

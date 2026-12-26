@@ -26,6 +26,7 @@ import type { NcFaces } from '../model';
 import { SimEngine, type SimEngineOptions, type SimMoves } from './engine';
 import { faceFlags } from './face';
 import { BLOCK, HeightGrid, gridFor, type GridSpec } from './grid';
+import type { SimOthers } from './protocol';
 import type { SimBox } from './setup';
 import type { PreparedTool } from './tool';
 
@@ -40,7 +41,7 @@ export interface Flesh {
 }
 
 /** 면 하나를 깎는 자리: 화면 → 그 면의 좌표(행 우선 3 × 3 + 옮기기), 소재 상자가 차지하는 높이, 가장 큰 칸, 격자와 엔진 */
-export interface FaceCut {
+interface FaceCut {
   id: number;
   R: ArrayLike<number>;
   low: number;
@@ -395,4 +396,21 @@ export class CutFlesh implements Flesh {
     }
     return lo;
   }
+}
+
+/** 고른 면이 다른 면들에서 깎인 살을 묻는 것(runner.ts, 635차: bite.ts). bytes = 다른 면들의 저장점에 쓸 메모리 */
+export function fleshOf(moves: SimMoves, others: SimOthers, toolOf: (n: number) => PreparedTool, eps: number, bytes: number): CutFlesh {
+  const own = { ...moves, flags: others.flags };
+  // 저장점은 고른 면이 쓰는 기억의 넷에 하나까지
+  const room = bytes / 4 / others.ids.length;
+  // 다른 면의 자루 · 홀더가 닿는지는 그 면을 볼 때 본다
+  const bare = new Map<PreparedTool, PreparedTool>();
+  const tool = (n: number): PreparedTool => {
+    const t = toolOf(n);
+    let b = bare.get(t);
+    if (!b) bare.set(t, (b = { ...t, bodies: undefined }));
+    return b;
+  };
+  const cut = (id: number): FaceCut => faceCut({ ...others, moves: own }, id, tool, (k) => (room >= k * 5 ? { maxCheckpoints: Math.min(16, Math.floor(room / (k * 5))) } : { checkpointWork: Infinity }));
+  return new CutFlesh(moves.back ?? null, others.clip ? others.box : null, eps, () => others.ids.map(cut), others.first);
 }

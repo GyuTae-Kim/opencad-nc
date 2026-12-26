@@ -17,9 +17,12 @@
 import { FLAG_MACHINE_EST, MOVE_RAPID } from '../model';
 import { ThinWalls, WALL } from './air-wall';
 import { eachChord, type SimMoves } from './engine';
+import { toFacePoint } from './face';
+import { EMPTY, WHOLE, fleshOf } from './flesh';
 import { BLOCK, HeightGrid, type GridSpec } from './grid';
+import type { SimOthers } from './protocol';
 import { prepareTool, profileAt, type PreparedTool, type SimTool } from './tool';
-import { widenMoves, type CompVia } from './via';
+import { widenMoves, widenOthers, type CompVia } from './via';
 
 export const BITE_AIR = 0;
 const BITE_TOUCH = 1;
@@ -31,6 +34,8 @@ export interface BiteInput {
   tools: { number: number; tool: SimTool }[];
   defaultTool: SimTool;
   via?: CompVia;
+  /** 635차: 여러 면에서 깎는 프로그램이면, 그 이동의 앞까지 다른 면들이 걷어 낸 살은 물지 않는다 */
+  others?: SimOthers;
 }
 /** 토막마다의 값(차례로) */
 export interface Bites {
@@ -110,12 +115,20 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   const size = 4 * cell;
   /** 닿았다고 볼 틈: 높이 지도는 float32이고 원호를 나눈 현은 칸의 1/4까지 벗어난다(평면 안에서만) */
   const tol = 1e-4 * Math.max(1, Math.abs(top)) + 1e-3 * cell;
+  const toolFor = (n: number): PreparedTool => prepared.get(n) ?? fallback;
+  const flesh = input.others ? fleshOf(m, via ? widenOthers(input.others, via) : input.others, toolFor, tol, 0) : null;
+  /** 635차: 지금 재는 자리에서 다른 면이 비운 데가 있나와, 살을 보는 가장 낮은 높이 */
+  let [hollow, level] = [WHOLE, 0];
   const at = (x: number, y: number): number => {
     const i = Math.round((x - x0) / cx);
     const j = Math.round((y - y0) / cy);
-    return i < 0 || j < 0 || i >= nx || j >= ny ? -Infinity : h[j * nx + i]!;
+    const v = i < 0 || j < 0 || i >= nx || j >= ny ? -Infinity : h[j * nx + i]!;
+    if (hollow === WHOLE || !(v > level)) return v;
+    if (hollow === EMPTY) return -Infinity;
+    // 가운데가 비었으면 남은 살의 길이만큼만 있는 것으로 본다
+    const long = flesh!.left(x, y, level, v);
+    return long > 0 ? level + long : -Infinity;
   };
-  const toolFor = (n: number): PreparedTool => prepared.get(n) ?? fallback;
   const walls = new ThinWalls(m, grid, toolFor, tol);
   const [bx, by] = [Math.ceil(nx / BLOCK) - 1, Math.ceil(ny / BLOCK) - 1];
   const blockOf = (v: number, from: number, d: number, last: number): number => Math.max(0, Math.min(last, Math.floor((v - from) / d / BLOCK)));
@@ -212,6 +225,11 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   const look = (x: number, y: number, z: number, ux: number, uy: number, slope: number, t: PreparedTool, go: number): void => {
     // slope = 내려가는 몫(이동 길이에 대한 −dz, 곧장이면 1). ux · uy는 평면 안의 나아가는 쪽, go = 다음에 잴 때까지 가는 거리
     const r = t.r;
+    if (flesh) {
+      const wide = r + 3 * cell;
+      level = z - go * slope - 2 * tol;
+      hollow = top > level ? flesh.survey(x - wide, x + wide, y - wide, y + wide, level, top) : WHOLE;
+    }
     const flat = Math.sqrt(Math.max(0, 1 - slope * slope));
     const n = Math.max(8, Math.min(t.code ? ROUND_STRIPS : STRIPS, Math.ceil((4 * r) / cell)));
     const w = (2 * r) / n;
@@ -328,9 +346,11 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
     }
     const t = toolFor(m.tool[i]!);
     const rapid = m.kind[i] === MOVE_RAPID;
+    if (!rapid) flesh?.upTo(i, Infinity, () => 0);
     if (rapid || (i && m.tool[i] !== m.tool[i - 1])) broke = true;
     seg.length = 0;
     eachChord(m, i, 1, cell / 4, (ax, ay, az, bx, by, bz) => void seg.push(ax, ay, az, bx, by, bz));
+    if (m.back) for (let k = 0; k < seg.length; k += 3) toFacePoint(m.back, seg[k]!, seg[k + 1]!, seg[k + 2]!, seg, k);
     let all = 0;
     for (let k = 0; k < seg.length; k += 6) all += Math.hypot(seg[k + 3]! - seg[k]!, seg[k + 4]! - seg[k + 1]!, seg[k + 5]! - seg[k + 2]!);
     if (rapid) {
@@ -409,4 +429,26 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
     cell,
     size,
   };
+}
+
+/** 635차: 면마다 따로 잰 것을 이동의 차례로 잇는다(면마다 이동이 다르다). 칸과 토막의 길이는 가장 큰 것으로 */
+export function joinBites(parts: readonly Bites[]): Bites {
+  if (parts.length === 1) return parts[0]!;
+  const count = parts.reduce((n, b) => n + b.count, 0);
+  const out = { count, cell: 0, size: 0 } as Bites;
+  const cols = ['move', 'from', 'to', 'len', 'area', 'over', 'chip', 'chipOver', 'angle', 'depth', 'skin', 'push', 'press', 'state', 'down', 'run'] as const;
+  for (const k of cols) (out[k] as Float32Array) = new (parts[0]![k].constructor as Float32ArrayConstructor)(count);
+  const at = parts.map(() => 0);
+  let [run, was, last] = [0, -1, -1];
+  for (let p = 0; p < count; p++) {
+    let q = -1;
+    for (const [k, b] of parts.entries()) if (at[k]! < b.count && (q < 0 || b.move[at[k]!]! < parts[q]!.move[at[q]!]!)) q = k;
+    const b = parts[q]!;
+    const i = at[q]!++;
+    for (const k of cols) out[k][p] = b[k][i]!;
+    if (q !== was || b.run[i] !== last) run++;
+    [was, last, out.run[p]] = [q, b.run[i]!, run];
+  }
+  for (const b of parts) [out.cell, out.size] = [Math.max(out.cell, b.cell), Math.max(out.size, b.size)];
+  return out;
 }

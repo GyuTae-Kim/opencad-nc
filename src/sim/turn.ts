@@ -241,7 +241,7 @@ export class TurnEngine {
     }
     this.skip = new Uint8Array(m.count);
     for (let k = 0; k < threads.length; k += 2) this.skip.fill(1, threads[k]!, threads[k + 1]!);
-    this.facts = { ...(input.hold ? { holds: [] } : {}), ...(input.bites ? { bites: { rows: [] } } : {}), hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
+    this.facts = { ...(input.hold ? { holds: [] } : {}), ...(input.bites ? { bites: { rows: [], path: [] } } : {}), hits: [], jobs: [], volume: 0, stock: this.solid.volume(), skips: {}, doubt: -1, parted: null, spots: [], unsure: { stock: 0, skip: 0 } };
     this.divide();
     this.air = new AirRun(this.book, this.mm, () => 0, (run, from, to, tool, most) => turnGap(this.solid, this.ready.get(tool)!.tool, this.mm, run, from, to, most), (i, along) => pointOf(m, i, along), true);
     this.spots = new TurnSpots(this.mm, input.guess, tools.reduce((n, { tool }) => Math.max(n, tool.kind === 'turn' ? tool.r : 0), 0), this.facts.doubt);
@@ -488,6 +488,8 @@ export class TurnEngine {
       if (Math.min(chip.thick, chip.span) > SKIM_AIR * this.mm && chip.from < this.parted) {
         this.speeds(i, t, ax, bx, sec);
         this.facts.bites?.rows.push(i, chip.volume, chip.area, len / n, Math.abs((ax + bx) / 2 - (kind === 'groove' ? -t.tx * this.corner(t.tool) : this.shift[1])), kind === 'drill' ? 3 : way);
+        const [dz, dx] = this.shift;
+        this.facts.bites?.path.push(t.flip * (ax - dx), az - dz, t.flip * (bx - dx), bz - dz);
       }
       this.measure(i, chip, len / n, speed, size);
       if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
