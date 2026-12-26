@@ -486,9 +486,11 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     renderKit(p, d, box);
   };
   o.again = again;
-  const go = (move: number, label?: Node[]): HTMLButtonElement => {
+  /** 누르면 그 줄로. 탭을 다시 그리므로, 재거나 값을 넣은 뒤에 그린 단추에도 제 열쇠가 있어야 초점이 돌아온다(627차 — panel.ts render, hole-ui.ts와 같다) */
+  const go = (key: string, move: number, label?: Node[]): HTMLButtonElement => {
     const line = lineOf(nc, move);
     const b = h('button', { class: label ? 'warn-item' : 'linkish', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, line), label && 'ln'), ...(label ? [h('span', { class: 'msg' }, ...label)] : []));
+    b.dataset.key = `kit ${key}`;
     b.addEventListener('click', () => p.host.selectLine(line, [move], true));
     return b;
   };
@@ -517,8 +519,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
         'li',
         {},
         h('div', { class: 'kit-item' }, ...join([h('span', {}, numberOf(x.tool), ...(x.tool.name && x.tool.number < 100000 ? [' ', file(x.tool.name)] : [])), ...wearSays(x, w)])),
-        ...(plan?.over ?? []).map((k) => go(pieceAt(x, k).at, join([h('b', {}, overSays(x, k))]))),
-        ...docLate().moreList(d, `kit ${x.tool.number}`, h('ul', { class: 'warn-list' }), cuts.length, SHOWN, (i) => h('li', {}, go(pieceAt(x, cuts[i]!).at, join(cutSays(o, x, cuts[i]!))))),
+        ...(plan?.over ?? []).map((k) => go(`over ${x.tool.number} ${k}`, pieceAt(x, k).at, join([h('b', {}, overSays(x, k))]))),
+        ...docLate().moreList(d, `kit ${x.tool.number}`, h('ul', { class: 'warn-list' }), cuts.length, SHOWN, (i) => h('li', {}, go(`cut ${x.tool.number} ${i}`, pieceAt(x, cuts[i]!).at, join(cutSays(o, x, cuts[i]!))))),
       );
     };
     const counted = list.filter((j) => j.count !== null);
@@ -551,7 +553,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     done.textContent = job ? ` ${job.percent}%` : '';
     if (!!job !== !!doing.childNodes.length) doing.replaceChildren(...(job ? [h('span', {}, '깎아 보는 중입니다.'), done] : []));
     if (job) return;
-    tool.replaceChildren(prepTable(d, o, go, 'grid'));
+    tool.replaceChildren(prepTable(d, o, (move) => go(`call ${move}`, move), 'grid'));
     notes.replaceChildren(...failed(o).map((x) => hint(...x)), ...about(o).map((t) => hint(t)));
   };
   o.paint = paint;

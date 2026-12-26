@@ -154,12 +154,12 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel.ts', "'aria-label': '문서 패널'", 1, '영역(누를 칸 아님)'],
   ['src/app/panel.ts', "this.body.setAttribute('aria-labelledby'", 1, '탭 몸통(이름 = 보이는 탭 글)'],
   ['src/app/panel.ts', "getAttribute('aria-label') ?? el.closest('label')", 1, '읽기 — 초점 열쇠'],
-  ['src/app/panel.ts', "'aria-label': '재생 속도'", 1, '재생 속도 고르기(보이는 이름표 없음 — 고른 값만)'],
-  ['src/app/panel.ts', "'aria-label': '재생 위치'", 1, '재생 막대(보이는 글 없음)'],
-  ['src/app/panel.ts', "title, 'aria-label': label, html: icon(ic)", 1, '재생 막대 한 이동·여기까지(그림만)'],
+  ['src/app/panel-late.ts', "'aria-label': '재생 속도'", 1, '재생 속도 고르기(보이는 이름표 없음 — 고른 값만)'],
+  ['src/app/panel-late.ts', "'aria-label': '재생 위치'", 1, '재생 막대(보이는 글 없음)'],
+  ['src/app/panel-late.ts', "title, 'aria-label': label, html: icon(ic)", 1, '재생 막대 한 이동·여기까지(그림만)'],
   ['src/app/panel.ts', "this.code.el.setAttribute('aria-label', '프로그램 코드')", 1, '#2'],
-  ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, '#6'],
-  ['src/app/panel.ts', "title: label, 'aria-label': label, html: icon(ic)", 1, '찾기 ↑↓(그림만)'],
+  ['src/app/panel-late.ts', "placeholder: '찾기 — T5", 1, '#6'],
+  ['src/app/panel-late.ts', "title: label, 'aria-label': label, html: icon(ic)", 1, '찾기 ↑↓(그림만)'],
   ['src/app/app.ts', "title, 'aria-label': label, html:", 1, '#4'],
   // 497차(G201 보기 1): 새 창일 때 이름 끝에 「(새 창)」 — 보이는 글이 앞머리라 2.5.3 그대로
   ['src/app/app.ts', "'aria-label': alone ? 'OpenCAD 도구(새 창)' : 'OpenCAD 도구'", 1, '#4'],
@@ -293,6 +293,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/hole-ui.ts', "s.getAttribute('aria-label') === x.name", 1, '이름을 읽어 초점을 돌려줌(626차 — 다는 자리 아님)'],
   ['src/app/hole-ui.ts', "document.activeElement!.getAttribute('aria-label')", 1, '이름을 읽어 초점을 돌려줌(626차 — 다는 자리 아님)'],
   ['src/app/hole-ui.ts', "x.getAttribute('aria-label') === had", 1, '이름을 읽어 초점을 돌려줌(626차 — 다는 자리 아님)'],
+  ['src/app/unfold-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 627차 원호의 폭과 나누는 한도(칸 앞의 보이는 글이 이름에 듦)'],
+  ['src/app/unfold-ui.ts', "role: 'group', 'aria-label': label", 1, '셈 밖 — 627차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
+  ['src/app/unfold-ui.ts', "h('select', { class: 'select', 'aria-label': '나누기' }", 1, '셈 밖 — 627차 고르기(보이는 줄 이름과 같은 글)'],
+  ['src/app/unfold-ui.ts', "'aria-label': '나눈 파일과 돌리는 차례'", 1, '표의 이름(누를 칸 아님, 627차)'],
   ['src/app/number-ui.ts', "class: 'num-input', 'aria-label': label", 1, '#5 꼴 — 626차 처음 번호와 간격(칸 앞의 보이는 글과 같은 글)'],
   ['src/app/number-ui.ts', "role: 'group', 'aria-label': '줄 번호'", 1, '셈 밖 — 626차 칸 묶음(누를 칸 아님, 보이는 줄 이름과 같은 글)'],
   ['src/app/kit-ui.ts', "class: look, 'aria-label': '공구 준비표'", 1, '표의 이름(누를 칸 아님, 623차)'],
@@ -305,7 +309,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/reach-ui.ts', "class: look, 'aria-label': label }", 1, '표 둘의 이름(축마다 가는 데와 여유 · 프로그램이 다 들어가게 두는 범위 — 누를 칸 아님)'],
   ['src/app/load-ui.ts', "class: look, 'aria-label': '공구마다 한꺼번에 깎는 양'", 1, '표의 이름(누를 칸 아님)'],
   ['src/app/load-ui.ts', "role: 'img', 'aria-label': text", 1, '부피율 그림(이름 = 바로 밑의 보이는 글)'],
-  ['src/app/panel.ts', "class: 'wm', role: 'img', 'aria-label': '해석 경고'", 1, '코드 목록 경고 줄 ▲ 표시(그림 — 글리프는 CSS)'],
+  ['src/app/panel-late.ts', "class: 'wm', role: 'img', 'aria-label': '해석 경고'", 1, '코드 목록 경고 줄 ▲ 표시(그림 — 글리프는 CSS)'],
 ];
 const NAME_SITE = /'aria-label(?:ledby)?'|setAttribute\('aria-label/;
 /** src/app·src/view·src/sim의 주석 밖 이름 다는 줄 */

@@ -275,6 +275,6 @@ describe('509차 323차 판단 거리 ⓔ 가드 — Enter 글은 칸 형식으�
   it('G1 코드 찾기 칸은 type search, src/app에서 enterkeyhint는 주소로 열기 칸과 줄을 고치는 칸(615차 — Enter가 다음 줄이라 next) 둘뿐', () => {
     const files = (readdirSync(join(ROOT, 'src/app')) as string[]).filter((f) => /\.ts$/.test(f)).sort();
     const hint = files.filter((f) => /enterkeyhint/i.test(read(`src/app/${f}`)));
-    expect({ search: /h\('input', \{ type: 'search'/.test(read('src/app/panel.ts')), hint }).toEqual({ search: true, hint: ['edit-ui.ts', 'url-dialog.ts'] });
+    expect({ search: /h\('input', \{ type: 'search'/.test(read('src/app/panel-late.ts')), hint }).toEqual({ search: true, hint: ['edit-ui.ts', 'url-dialog.ts'] });
   });
 });

@@ -60,7 +60,7 @@ import { SETTINGS_KEY } from '../../src/app/settings';
 
 const ROOT = resolve(__dirname, '../..');
 const CSS = readFileSync(join(ROOT, 'src/app/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const PANEL = readFileSync(join(ROOT, 'src/app/panel.ts'), 'utf8');
+const PANEL = readFileSync(join(ROOT, 'src/app/panel-late.ts'), 'utf8');
 const CODES = ['en', 'de', 'ja', 'zh-CN'] as const;
 const DICTS = new Map(CODES.map((c) => [c, JSON.parse(readFileSync(join(ROOT, `site/locales/${c}.json`), 'utf8')) as Record<string, string>]));
 
@@ -170,7 +170,7 @@ describe('502차 ① 칸 테두리 — 1.4.11(칸을 알리는 온 테두리 3:1
 // ───────────────────────── B ② 휴대폰 기본 시트 — 가드 ─────────────────────────
 
 describe('502차 ② 휴대폰 기본 시트 — HIG 중간 멈춤(about half)·손잡이로 키움', () => {
-  it('B CSS 기본 46% 하나(40~55% 안)·panel.ts 돌기 단계 22·46·85%·없을 때 0.46', () => {
+  it('B CSS 기본 46% 하나(40~55% 안)·panel-late.ts 돌기 단계 22·46·85%·없을 때 0.46', () => {
     const sheet = [...CSS.matchAll(/height:\s*var\(--sheet-h,\s*([\d.]+)%\)/g)].map((m) => Number(m[1]) / 100);
     expect([sheet, sheet.every((p) => p >= 0.4 && p <= 0.55), PANEL.includes('[0.22, 0.46, 0.85]'), /: 0\.46\)/.test(PANEL)]).toEqual([[0.46], true, true, true]);
     // 560차: 낮은 작업 영역의 기본 시트 — 390×664(작업 영역 547)에서 300px = 55%, 652px 이상은 46% 그대로

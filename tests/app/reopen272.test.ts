@@ -540,7 +540,7 @@ const SITES: readonly { readonly what: string; readonly files: Readonly<Record<s
   // 577차: 작업 시트의 3D 그림(sheet.ts) — 다음 시트를 만들거나 화면을 인쇄할 때, 또는 그사이 문서가 바뀌면 거둠(한 번에 하나)
   { what: 'URL.createObjectURL(', files: { 'src/app/app.ts': 1, 'src/app/export-data.ts': 1, 'src/app/set-sheet.ts': 1, 'src/app/share-file.ts': 1, 'src/app/sheet.ts': 1 }, row: 'U4 작업 시트 그림(588차 여러 짝도 — 시트가 쥐고 free가 한꺼번에 놓음) · U1 그림 저장 · U2 공유용 HTML 저장(유입 ④-2) · U3 표 CSV·STL(574차)' },
   { what: 'URL.revokeObjectURL(', files: { 'src/app/app.ts': 1, 'src/app/export-data.ts': 1, 'src/app/share-file.ts': 1, 'src/app/sheet.ts': 2 }, row: 'U4 free(다음 시트·인쇄·문서 바뀜·그만둠)·풀지 못한 그림 · U1·U2·U3 4초 뒤 거둠' },
-  { what: 'new ResizeObserver(', files: { 'src/app/app.ts': 1, 'src/app/doc-late.ts': 1, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/view/vlist.ts': 1 }, row: 'O1~O4 앱 평생·처음 한 번 · 562차 재생 띠 맞춤(doc-late.ts — 첫 알림에서 뗌)' },
+  { what: 'new ResizeObserver(', files: { 'src/app/app.ts': 1, 'src/app/doc-late.ts': 1, 'src/app/measure-lock.ts': 1, 'src/app/panel-late.ts': 1, 'src/view/vlist.ts': 1 }, row: 'O1~O4 앱 평생·처음 한 번 · 562차 재생 띠 맞춤(doc-late.ts — 첫 알림에서 뗌)' },
   { what: 'new MutationObserver(', files: { 'src/app/i18n.ts': 2 }, row: 'O5 번역층 — 앱 평생(dispose가 끊음)' },
   { what: 'Viewer3d(this.viewEl', files: { 'src/app/app.ts': 1 }, row: 'C1 뷰어는 앱에 하나(ensureViewer 가드)' },
   // 588차: 여러 짝의 그림을 뜨는 화면 밖 보기 하나 — 다 뜨거나 그만두거나 실패하면 dispose(printPairs의 finally)

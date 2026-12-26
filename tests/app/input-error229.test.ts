@@ -111,8 +111,8 @@ const OTHER = ['en', 'ja', 'zh-CN', 'de'] as const;
  */
 const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/edit-ui.ts', "class: 'ce-input', type: 'text'", 1, '#8 셈 밖 — 615차 프로그램의 줄을 고치는 칸(어떤 글이든 받음 — 읽을 수 없는 글은 그 줄의 해석 경고가 칸 위의 줄에 보임)'],
-  ['src/app/panel.ts', "type: 'range', min: 0, max: 1000, step: 1, value: 1000", 1, '#9 셈 밖 — 패널 재생 막대 재생 위치 밀대'],
-  ['src/app/panel.ts', "type: 'search'", 1, '#8 맞춤 — 코드 찾기 칸(`:줄 번호`는 첫·끝 줄로, 간 줄이 고른 줄·상태 줄에 보임)'],
+  ['src/app/panel-late.ts', "type: 'range', min: 0, max: 1000, step: 1, value: 1000", 1, '#9 셈 밖 — 패널 재생 막대 재생 위치 밀대'],
+  ['src/app/panel-late.ts', "type: 'search'", 1, '#8 맞춤 — 코드 찾기 칸(`:줄 번호`는 첫·끝 줄로, 간 줄이 고른 줄·상태 줄에 보임)'],
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "type: 'file'", 1, '#11 셈 밖 — 숨은 파일 칸(쳐 넣는 칸이 아님)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
@@ -136,6 +136,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/join-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal'", 1, '#5 고침 꼴 — 625차 더한 프로그램의 자리와 각(readNum, 받는 꼴과 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
   ['src/app/hole-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder }", 1, '#5 고침 꼴 — 626차 구멍 점검의 값(readNum, 받는 꼴과 범위 글)'],
   ['src/app/hole-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 626차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const el = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 627차 펼칠 것의 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 627차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 고침 꼴 — 627차 원호의 폭과 나누는 한도(readNum, 받는 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
   ['src/app/number-ui.ts', "const el = h('input', { type: 'number', step: 1, inputmode: 'numeric', class: 'num-input', 'aria-label': label }", 1, '#5 고침 꼴 — 626차 처음 번호와 간격(readNum, 받는 꼴과 범위 글. 틀린 칸이 있으면 짓지 않고 그 칸으로)'],
   ['src/app/place-ui.ts', "boxes = calls.map(() => h('input', { type: 'checkbox', checked: true }));", 1, '#10 셈 밖 — 624차 옮길 공구를 고르는 상자(감싼 label 이름)'],
   ['src/app/place-ui.ts', "const know = h('input', { type: 'checkbox' });", 1, '#10 셈 밖 — 624차 하향 절삭이 바뀌는 것을 안다는 상자(감싼 label 이름, 표시해야 저장)'],

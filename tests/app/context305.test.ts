@@ -343,7 +343,7 @@ function walk(dir: string): string[] {
 const FOCUS_SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/app.ts', "for (const type of ['pointerdown', 'focusin'] as const)", 'C12 지킴 — 연 메뉴·단면 상자를 초점이 떠나면 닫음(APG)'],
   ['src/app/dom.ts', "document.addEventListener('focusin', unhide)", 'C18 지킴 — 알림 상자 자리만 비킴'],
-  ['src/app/panel.ts', "grip.addEventListener('focus', sync)", 'C14 지킴 — 분리자 aria 값만'],
+  ['src/app/panel-late.ts', "grip.addEventListener('focus', sync)", 'C14 지킴 — 분리자 aria 값만'],
 ];
 
 describe('305차 소스 글·(마) 사전', () => {

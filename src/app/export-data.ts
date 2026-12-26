@@ -233,6 +233,9 @@ function attempt(run: () => void): void {
 /** 615차: 줄을 고친 프로그램. 이름의 확장자까지 tail이다. 글로 알리면 휴대폰 브라우저가 .txt를 덧붙이므로 이진으로 */
 export const saveText = (docName: string, tail: string, bytes: Uint8Array<ArrayBuffer>, say = '고친 프로그램을 새 파일로 저장했습니다. 처음 파일은 그대로입니다.'): void => attempt(() => download(new Blob([bytes], { type: 'application/octet-stream' }), docName, tail, null, say));
 
+/** 627차: 나눈 프로그램들을 zip 하나로(src/zip.ts) */
+export const saveZip = (docName: string, tail: string, bytes: Uint8Array<ArrayBuffer>, say: string): void => attempt(() => download(new Blob([bytes], { type: 'application/zip' }), docName, tail, null, say));
+
 const saveCsv = (d: NcDoc, tail: string, make: (lang: string) => string | string[]): void =>
   attempt(() => download(new Blob([make(screenLanguage())].flat(), { type: 'text/csv;charset=utf-8' }), d.name, tail, 'csv', '표를 CSV로 저장했습니다.'));
 export const savePairs = (d: NcDoc, table: PairsCsv, set: Pick<FileSet, 'only' | 'about'>, moved: readonly CsvMoved[]): void => saveCsv(d, '-pairs.csv', () => table.done(set, moved));

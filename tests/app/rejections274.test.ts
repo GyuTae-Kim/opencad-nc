@@ -430,6 +430,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'hole-ui.ts work': 1,
       'hole-ui.ts (async': 1,
       'number-ui.ts (async': 1,
+      // 627차: 펼치기와 나누기 — 짓고 견주기(끝의 catch가 상자의 말로 알림)
+      'unfold-ui.ts build': 1,
       // 622차: 견준 파일의 시간을 다시 재기(조각 받기 실패는 timeAside가 잡음)
       'compare-ui.ts docLate': 1,
       'port-ui.ts this.start': 1,
@@ -444,7 +446,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 616차: 다시 시작 조각 받기(같은 둘째 then 인자) 2 → 3 · 상자 열기(바이트를 읽는 것뿐) · 짓고 견주기(끝의 catch가 상자의 말로 알림)
       // 624차: 옮기고 돌리기 조각 받기(같은 둘째 then 인자) 3 → 4
       // 626차: 줄 번호 조각 받기 4 → 5
-      'doc-late.ts import': 5,
+      'doc-late.ts import': 6,
       // 625차: 합치기 조각 받기(같은 둘째 then 인자)
       'place-ui.ts import': 1,
       'doc-late.ts m.startRestart': 1,

@@ -678,7 +678,7 @@ describe('295차: 단축키 표·풍선 글·aria에 적힌 키는 실제로 그
     // sim.ts 깎기 숫자 칸 Enter, shortcuts.ts 창 Esc·Tab, url-dialog.ts 주소로 열기 상자 Esc·Tab(유입 ④-1) — 칸 안 키·풍선 글·APG 꼴이라 단축키 창 표 밖)
     // 615차 edit-ui.ts 둘: 줄을 고치는 칸과 코드 목록(칸 몫 — 하는 법은 칸 위의 줄과 단추의 풍선 글에)
     // 621차 replace-ui.ts 둘: 찾아 바꾸기 상자의 두 칸(칸 몫 — Enter로 다음 칸과 버튼으로)
-    const SITES: Record<string, number> = { 'app/app.ts': 4, 'app/edit-ui.ts': 2, 'app/measure-lock.ts': 2, 'app/panel.ts': 3, 'app/replace-ui.ts': 2, 'app/shortcuts.ts': 1, 'app/sim.ts': 1, 'app/url-dialog.ts': 1 };
+    const SITES: Record<string, number> = { 'app/app.ts': 4, 'app/edit-ui.ts': 2, 'app/measure-lock.ts': 2, 'app/panel.ts': 1, 'app/panel-late.ts': 2, 'app/replace-ui.ts': 2, 'app/shortcuts.ts': 1, 'app/sim.ts': 1, 'app/url-dialog.ts': 1 };
     const files = (dir: string): string[] =>
       readdirSync(join(ROOT, 'src', dir)).flatMap((n) => {
         const rel = dir ? `${dir}/${n}` : n;

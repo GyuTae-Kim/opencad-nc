@@ -92,6 +92,7 @@ vi.mock('../../src/app/client', async () => {
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { NcViewerApp } from '../../src/app/app';
+import { bindGrip } from '../../src/app/panel-late';
 import { RecentStore } from '../../src/app/recent';
 import { memoryBackend, type MemoryBackend } from './recent-memory';
 import { useSimTimers } from './sim-timers';
@@ -176,6 +177,8 @@ function stubGrip(app: NcViewerApp): { panel: HTMLElement; grip: HTMLElement; ca
   const ws = document.querySelector<HTMLElement>('.workspace')!;
   const panel = app.panel.el;
   const grip = panel.querySelector<HTMLElement>('.panel-grip')!;
+  // 627차: 손잡이의 움직임은 첫 문서를 보일 때 건다(panel.ts show) — 이 시험은 문서 없이 손잡이만 본다
+  bindGrip(app.panel, ws);
   const caps: number[] = [];
   grip.setPointerCapture = (id: number) => void caps.push(id);
   ws.getBoundingClientRect = () => rect(0, 80, 1280, 690);
@@ -422,7 +425,7 @@ describe('286차 오른쪽·가운데·펜 옆 단추·길게 누르기·메뉴 
   it('정적 글: 끌기·누름 시작 다섯 자리(B6·B8·B9·B11·B12)의 주 단추 가드와 손잡이 둘의 「누른 단추 없음」 끝, 앱 contextmenu·auxclick·mousedown 듣개·메뉴 키 0(C1~C3 판정), 길게 누르기 CSS(C4)', () => {
     const bad: string[] = [];
     const SITES: { file: string; down: string; guard: string; move?: string }[] = [
-      { file: 'src/app/panel.ts', down: "grip.addEventListener('pointerdown', (ev) => {", guard: 'if (ev.button) return;', move: 'if (winSize() !== at || !e.buttons) return up(e);' },
+      { file: 'src/app/panel-late.ts', down: "grip.addEventListener('pointerdown', (ev) => {", guard: 'if (ev.button) return;', move: 'if (winSize() !== at || !e.buttons) return up(e);' },
       { file: 'src/app/viewer-ui.ts', down: "el.addEventListener('pointerdown', (ev) => {", guard: 'if (ev.button) return;', move: 'if (winSize() !== at || !ev.buttons) return end();' },
       { file: 'src/app/sim.ts', down: "range.addEventListener('pointerdown', (e) => (drag = !e.button));", guard: "range.addEventListener('pointerdown', (e) => (drag = !e.button));" },
       { file: 'src/app/measure-lock.ts', down: "this.button.addEventListener('pointerdown', (e) => {", guard: "if (e.pointerType === 'mouse' || e.button) return void (pressedAt = -Infinity);" },

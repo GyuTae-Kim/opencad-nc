@@ -75,6 +75,16 @@ describe('한 파일로 합치기', () => {
     expect(r.text.split('\n').slice(8, 20)).toEqual(['M5', '(PROGRAM 2 T3)', 'G80', 'M9', 'G91 G28 Z0.', 'G90 G17 G21 G40 G49 G80', 'G94 G98', 'G55', 'G21', 'T3 M6', 'G0 X0 Y0 S500', 'M3']);
   });
 
+  it('끝 줄에 함께 적은 M9(M9 M30) 뒤에 온 공구에는 제 절삭유를 다시 켠다(627차 검토)', () => {
+    const cut = (t: number, x: number, more = ''): string => `T${t} M6\nG0 G54 X${x}. Y0 S900 M3\nG43 H${t} Z50.${more}\nG1 Z-1. F90\nX${x + 9}.\nG0 Z50.\n`;
+    const head = 'G21 G90 G17 G40 G49 G80\n';
+    // 처음 프로그램의 T1은 앞의 T5가 켜 둔 M8에 기댄다. 모으면 그 앞에 둘째 프로그램의 끝(M9)이 온다
+    const r = made([`${head}${cut(5, 100, ' M8')}${cut(1, 100)}M30\n`, `${head}${cut(5, 0)}${cut(1, 0, ' M8')}M9 M30\n`], { same: [['1:5', '0:5'], ['1:1', '0:1']] });
+    expect(r.swaps).toEqual([4, 2]);
+    const l = r.text.split('\n');
+    expect(l.slice(l.lastIndexOf('M9') + 1).filter((x) => /M[789]\b/.test(x))).toEqual(['M8']);
+  });
+
   it('공구를 모아도 한 부품 안의 차례는 지키고 교환은 가장 적다. 깎는 자리가 겹치면 적은 차례대로 끝까지 깎는다', () => {
     const order = (...s: number[][]): string => end(orderOf(s)).list.map(([p, i]) => `${p}${i}`).join(' ');
     // 손셈: 1·2·3과 2·3·1 → 1 2 3 1(네 번), 1·2와 2·1 → 1 2 1(세 번)

@@ -142,7 +142,9 @@ const NO_KEYBOARD = new Set(['checkbox', 'range', 'file', 'hidden', 'button', 's
 const HANDLERS: Record<string, number> = {
   'src/app/app.ts': 4,
   'src/app/measure-lock.ts': 2,
-  'src/app/panel.ts': 3,
+  'src/app/panel.ts': 1,
+  // 627차: 크기 손잡이와 찾기 칸을 panel.ts에서 옮김
+  'src/app/panel-late.ts': 2,
   // 615차: 줄 고치기 — 고치는 칸(Enter · ↑↓ · Esc, Ctrl+Z · Y는 altKey를 거름)과 코드 목록(Enter · F2 · Ctrl+Z, altKey를 거름) 달기 둘 · 떼기 하나
   'src/app/edit-ui.ts': 3,
   // 621차: 찾아 바꾸기 상자의 두 칸(Enter로 다음 칸 · 바꾸기 버튼으로 — 글자를 맞추지 않음)

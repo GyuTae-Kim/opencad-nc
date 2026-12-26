@@ -96,6 +96,14 @@ describe('공구 준비표와 수명', () => {
     expect(cuts.map((b) => b.textContent)).toEqual(['8번 줄이 줄 앞에서 교체', '24번 줄이 줄 앞에서 교체 · 프로그램이 이 공구를 부르는 자리']);
     cuts[1]!.click();
     expect(t.went).toEqual([24]);
+    // 627차: 줄을 고르면 앱이 탭을 다시 그린다 — 재고 값을 넣은 뒤에 그린 단추도 처음 누를 때부터 초점을 지킨다
+    const holds = (find: () => HTMLElement): boolean => {
+      const was = find();
+      was.focus();
+      t.p.render();
+      return was !== find() && document.activeElement === find();
+    };
+    expect([holds(() => box(t).querySelectorAll<HTMLElement>('.warn-item')[1]!), holds(() => box(t).querySelectorAll<HTMLElement>('table[aria-label="공구 준비표"] button')[2]!)]).toEqual([true, true]);
     expect(box(t).textContent).toContain('T1, T3 · 이름과 지름이 같은 공구를 번호 여럿으로 부름');
     put(t, 'D5 DRILL', '7');
     put(t, '만들 개수', '10');

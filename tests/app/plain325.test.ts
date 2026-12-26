@@ -150,6 +150,7 @@ const RAW_SITES: Row[] = [
   ['src/app/join-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 625차 더한 프로그램을 읽지 못한 알림 상자'],
   ['src/app/hole-ui.ts', '구멍을 모으지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 626차 구멍을 모으지 못한 알림 상자(원문 있음)'],
   ['src/app/hole-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 626차 더한 프로그램을 읽지 못한 알림 상자'],
+  ['src/app/unfold-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 627차 펼치기 상자의 말(원문 있음)'],
   ['src/app/number-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 626차 줄 번호 상자의 말(원문 있음)'],
   ['src/app/kit-ui.ts', '필요한 길이를 재지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 623차 필요한 길이를 재지 못한 알림 상자(원문 있음)'],
   ['src/app/kit-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 623차 더한 프로그램을 읽지 못한 알림 상자(원문 있음)'],
@@ -299,6 +300,7 @@ const ENV_SRC: (readonly [string, number, string])[] = [
   ['src/app/app.ts', 1, '셈 밖(맞는 동작) — 최근 문서 줄 시각 글(사용자 시간대·화면 언어 꼴)'],
   // 334차: 같은 시각 이름 정렬(recent.ts sortRecent·서비스 워커 한도)은 언어를 준 Intl.Collator로 바꿔 환경 기본 지역을 읽지 않는다(셈에서 빠짐 — sort334)
   ['src/app/recent.ts', 5, '셈 밖(맞는 동작) — formatRecentTime(지역 시각·Intl 기본 시간대)'],
+  ['src/zip.ts', 2, '셈 밖(맞는 동작) — zip에 적는 파일의 시각(zip은 지역 시각을 적는 꼴, 627차)'],
 ];
 
 function envHits(dirs: string[]): [string, number][] {
@@ -470,9 +472,10 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 590차: 44 → 46(shape-ui.ts 깎은 모양을 견주지 못함 — 워커 사건과 상태 글, 원문 있음)
     // 592차: 46 → 47(target-ui.ts 아래에서 깎는 프로그램을 읽지 못함 — 원문 있음)
     // 597차: 47 → 48(target-ui.ts 문서를 나누지 못함 — 원문 있음) · 607차: 48 → 50(깎는 양 재기 — 콘솔만)
+    // 627차: 73 → 74(펼치기 상자 — 지은 파일을 다시 읽지 못함, 원문 있음)
     // 614차: 55 → 59(닿은 줄 저장 · 한 번 따로 보는 셈 둘 · 선반 워커 — 원문 있음)
     // 613차: 50 → 55(fixture-ui.ts 고정구를 보지 못함 · 파일을 읽지 못함 넷, sim.ts 워커 사건 하나 — 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([73, 73]);
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([74, 74]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

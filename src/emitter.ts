@@ -2805,7 +2805,7 @@ export class NcEmitter {
    * 590차: 다른 공구를 말하는 주석인가 — 목록의 마지막 줄 「(T2 D=6. - DRILL)」 바로 뒤에서 목록에 없는 T1을 부르면 T1이 6 mm 드릴이 되었다.
    * 「(TOOL 10 MM ENDMILL)」의 10은 번호가 아니라 지름이고 「(TOOL 10 ENDMILL)」은 어느 쪽인지 모르므로, 번호와 다른 지름을 함께 적은 주석만
    */
-  private others(c: { text: string; tool?: number }, t: number): boolean {
+  protected others(c: { text: string; tool?: number }, t: number): boolean {
     if (c.tool === undefined || c.tool === t) return false;
     const { diameter } = this.toolNote(c.text);
     return diameter !== undefined && diameter !== c.tool;

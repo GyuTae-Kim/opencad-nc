@@ -122,9 +122,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, '#15 통과 — 선반 노즈 R(줄 이름의 단위·묶음 안내 줄)'],
   ['src/app/panel-info.ts', '공구 방향`', 1, '#16 통과 — 선반 공구 방향(줄 이름·안내 줄 1~9)'],
   ['src/app/panel-info.ts', "'aria-label': '선반 G 코드 체계'", 1, '#17 통과 — 설정 줄 이름'],
-  ['src/app/panel.ts', "'aria-label': '재생 속도'", 1, '#18 통과 — 패널 재생 속도(#3과 같은 꼴)'],
-  ['src/app/panel.ts', "'aria-label': '재생 위치'", 1, '#19 통과 — 패널 재생 막대(곁 시간 글)'],
-  ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, '#20 고침 — 코드 찾기 칸(돋보기 꼴 이름표, `:줄 번호` 안내를 칸 title로)'],
+  ['src/app/panel-late.ts', "'aria-label': '재생 속도'", 1, '#18 통과 — 패널 재생 속도(#3과 같은 꼴)'],
+  ['src/app/panel-late.ts', "'aria-label': '재생 위치'", 1, '#19 통과 — 패널 재생 막대(곁 시간 글)'],
+  ['src/app/panel-late.ts', "placeholder: '찾기 — T5", 1, '#20 고침 — 코드 찾기 칸(돋보기 꼴 이름표, `:줄 번호` 안내를 칸 title로)'],
   // 584차: 짝 고치기 — 바꾸기 전 파일·바뀐 뒤 파일·지은 짝(감싼 label의 보이는 이름, 고를 것은 파일 이름)
   ['src/app/compare-set.ts', "'aria-label': label });", 1, '#24 통과 — 584차 짝 고치기 고르기 셋(보이는 줄 이름)'],
   // 588차: 한꺼번에 인쇄·저장
@@ -143,6 +143,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/hole-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 626차 공구의 갈래(보이는 공구 이름)'],
   ['src/app/hole-ui.ts', "const when = h('select', { class: 'select', 'aria-label': x.name }", 1, '#24 통과 — 626차 더한 프로그램을 돌리는 차례(보이는 파일 이름)'],
   ['src/app/hole-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 통과 — 626차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const el = h('input', { type: 'checkbox' });", 1, '#10 통과 — 627차 펼칠 것의 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const cb = h('input', { type: 'checkbox' });", 1, '#10 통과 — 627차 M 코드가 위치와 상태를 바꾸지 않는지 상자(감싼 label 이름)'],
+  ['src/app/unfold-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 통과 — 627차 원호의 폭과 나누는 한도(칸 앞의 보이는 글)'],
+  ['src/app/unfold-ui.ts', "const by = h('select', { class: 'select', 'aria-label': '나누기' }", 1, '#24 통과 — 627차 나누기(보이는 줄 이름과 같은 글)'],
   ['src/app/number-ui.ts', "const el = h('input', { type: 'number', step: 1, inputmode: 'numeric', class: 'num-input', 'aria-label': label }", 1, '#5 통과 — 626차 처음 번호와 간격(칸 앞의 보이는 글)'],
   ['src/app/place-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 624차 뒤집기 · 깎는 차례 · 방법(보이는 줄 이름과 같은 글)'],
   ['src/app/place-ui.ts', "boxes = calls.map(() => h('input', { type: 'checkbox', checked: true }));", 1, '#10 통과 — 624차 옮길 공구(감싼 label 이름 「T1 4번 줄」)'],
@@ -203,8 +207,8 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/kit-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 623차 칸 몫 「수명」 · 「개수」(이름표는 줄 이름)'],
   ['src/app/hole-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 626차 비워 둘 때의 뜻 「모름」 · 「보지 않음」(이름표는 줄 이름)'],
   ['src/app/reach-ui.ts', 'placeholder: AXES[a]!', 1, 'P12 #13 통과 — 618차 칸 몫 축(이름표는 줄 이름)'],
-  ['src/app/panel.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
-  ['src/app/panel.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
+  ['src/app/panel-late.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
+  ['src/app/panel-late.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
   // 615차: 찾을 글이 없으면 이전 · 다음 찾기를 숨김
   ['src/app/styles.css', '.code-search input:placeholder-shown ~', 2, 'P11 셈 밖 — 자리 글이 보이는 때를 가르는 선택자(자리 글이 잘리지 않게)'],
   // 503차: 맨 바깥 자리 글 규칙이 하나 더(보통 화면 1.4.3 — 흐린 글 색·불투명, tests/app/evidence503) — 1 → 2
@@ -356,7 +360,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 624차: 73 → 77(옮기고 돌리기 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자)
     // 625차: 77 → 79(합치기 — 수 칸 · 고르기)
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(84);
+    // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(88);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

@@ -326,8 +326,8 @@ const SITES: readonly Site[] = [
   { row: 'R8', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '해 없음' },
   { row: 'R9', file: `${A}panel.ts`, line: 'requestAnimationFrame(() => {', guard: '살아 있음' },
   // 288차: 찾기 훑기(findScan)도 미룬 찾기를 거둔다(멈추기 전 Enter가 훑으면 같은 글로 다시 훑지 않게) — 둘
-  { row: 'T6', file: `${A}panel.ts`, line: 'clearTimeout(this.findTimer);', n: 2, guard: '거둠' },
-  { row: 'T6', file: `${A}panel.ts`, line: 'this.findTimer = window.setTimeout(() => this.findScan(), 250);', guard: '거둠' },
+  { row: 'T6', file: `${A}panel-late.ts`, line: 'clearTimeout(p.findTimer);', n: 2, guard: '거둠' },
+  { row: 'T6', file: `${A}panel-late.ts`, line: 'p.findTimer = window.setTimeout(() => p.findScan(), 250);', guard: '거둠' },
   { row: 'R10', file: `${A}shortcuts.ts`, line: 'requestAnimationFrame(() =>', guard: '차례' },
   { row: 'T7', file: `${A}shortcuts.ts`, line: 'setTimeout(() => {', guard: '차례' },
   { row: 'T8', file: `${A}shortcuts.ts`, line: 'setTimeout(() => me === turn && say.replaceChildren(), 5000);', guard: '차례' },

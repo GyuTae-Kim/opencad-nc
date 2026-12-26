@@ -428,7 +428,7 @@ const INPUT_SITES: readonly Site[] = [
   { row: 'M4', file: `${A}measure-lock.ts`, has: "if (e.pointerType === 'mouse' || e.button)", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
   { row: 'M6', file: `${A}measure-lock.ts`, has: "this.ptr = e.pointerType === 'touch'", when: '사건마다 — 손가락 이동은 가리킴 자리 없음, 펜은 마우스와 같다' },
   { row: 'M5', file: `${A}measure-track.ts`, has: "if (e.pointerType === 'mouse' || e.button)", when: '사건마다 — 마우스 누름은 뒤따르는 click 1초 무시를 푼다(266차)' },
-  { row: 'M9', file: `${A}panel.ts`, has: "const slop = ev.pointerType === 'touch'", when: '누름마다' },
+  { row: 'M9', file: `${A}panel-late.ts`, has: "const slop = ev.pointerType === 'touch'", when: '누름마다' },
   { row: 'I5', file: `${A}panel.ts`, has: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '목록을 만들 때 + 질의 change(onPointer — 266차)' },
   { row: 'M10', file: `${A}shortcuts.ts`, has: "if (out && e.pointerType === 'mouse') close();", when: '누름마다' },
   { row: 'M10', file: `${A}shortcuts.ts`, has: "tap = out && e.pointerType !== 'mouse';", when: '누름마다' },

@@ -45,7 +45,7 @@ interface RestartMoves {
   dNum: Int16Array;
   arc: Int32Array;
 }
-interface RestartDoc {
+export interface RestartDoc {
   kind: 'gcode' | 'heidenhain';
   dialect: NcDialect;
   units: 'mm' | 'inch';
@@ -736,8 +736,20 @@ function inCut(m: RestartMoves, i: number, top: number): boolean {
   return m.points[k + 2]! < top - EPS || (m.kind[i - 1] !== MOVE_RAPID && !(dz > EPS && Math.hypot(dx, dy) < EPS));
 }
 
+/** 627차: 주 프로그램을 끝까지 훑으며 부르는 것(나눠 적기 — src/divide.ts) */
+interface Visit {
+  /** 블록 i를 읽기 앞. good = 여기서 새 파일을 시작할 수 있다, swap = 공구를 바꾸는 줄 */
+  spot(i: number, good: boolean, swap: boolean, keep: () => Kept): void;
+  /** 블록 [i, last]를 읽은 뒤 */
+  read(i: number, last: number, call: boolean, end: boolean): void;
+}
+/** 그 줄에 들어설 때의 상태와 첫 이동 */
+export interface Kept {
+  s: State;
+  move: number;
+}
 /** 앞줄을 차례로 읽어 고른 줄의 상태와 첫 이동을 찾는다. 고른 줄을 지나 다음 좋은 줄까지 본다 */
-function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean, reader: Reader): Generator<void, Walk> {
+function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean, reader: Reader, visit?: Visit): Generator<void, Walk> {
   const m = d.moves;
   const semicolon = semi(d);
   const top = cutTop(m);
@@ -780,7 +792,9 @@ function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean, read
     const free = !s.lost && s.comp < 0 && s.cycle < 0 && s.frame < 0 && s.rigid < 0 && !s.asks.size && !s.modes.has('corner');
     const placed = (s.known & 3) === 3 && (!!(s.known & 4) || parked(m, j));
     const high = placed && !inCut(m, j, top);
-    const good = started && free && !!word && word !== '%' && placed && j < m.count && !r1(word) && (changes(t, i ? textOf(i - 1) : '', last + 1 < src.lineCount ? textOf(last + 1) : '') || (high && !atEnd(m.flags[j]!))) && !unsureD(src, i, s, zero);
+    const swap = changes(t, i ? textOf(i - 1) : '', last + 1 < src.lineCount ? textOf(last + 1) : '');
+    const good = started && free && !!word && word !== '%' && placed && j < m.count && !r1(word) && (swap || (high && !atEnd(m.flags[j]!))) && !unsureD(src, i, s, zero);
+    visit?.spot(i, good, swap, () => ({ s: copy(s), move: j }));
     if (result) {
       if (good) {
         if (!after.length) near.push(i);
@@ -798,6 +812,7 @@ function* walk(d: RestartDoc, src: NcSource, target: number, zero: boolean, read
     const r = reader.read(t, i, s);
     if (word && !/^(?:O\s*\d+|BEGIN PGM|%)/.test(word)) started = true;
     for (let k = i; k <= last; k++) while (j < m.count && m.line[j] === k) j++;
+    visit?.read(i, last, !!r?.call, !!r?.end);
     i = last;
     if (r?.call) {
       yield* calls(r.call, r.times ?? 1, i, 0);
@@ -854,17 +869,7 @@ export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number, kno
   const own = bare(sourceLine(src, line), semicolon);
   if (outside) bad(OUTSIDE, line);
   else if (whole >= 0 || (d.kind === 'heidenhain' && /^CYCL\s+DEF\s+\d+\.[1-9]/.test(bareWord(own)))) bad(MIDDLE, whole >= 0 ? whole : line);
-  else if (s.lost) whys.push(s.lost);
-  else {
-    if (s.comp >= 0) bad(COMP, s.comp);
-    if (s.cycle >= 0 || s.rigid >= 0) bad(CYCLE, s.cycle >= 0 ? s.cycle : s.rigid);
-    if (s.frame >= 0) bad(FRAME, s.frame);
-    if (s.modes.has('corner') || (d.kind === 'heidenhain' && /^(?:RND|CHF)\b/.test(bareWord(own)))) bad(CORNER, line);
-    if (s.per?.text === 'G93') bad(PER_TIME, s.per.line);
-    if (!whys.length && ((s.known & 3) !== 3 || (!(s.known & 4) && !parked(m, move)))) bad(EARLY, line);
-    else if (move >= m.count) bad(LATE, line);
-    if (d.kind === 'heidenhain' ? s.plane && s.plane.text !== 'Z' : d.dialect === 'siemens' && s.plane && s.plane.text !== 'G17') bad(SIDE, s.plane!.line);
-  }
+  else for (const w of unfit(d, s, move, line, own)) whys.push(w);
   // 올리는 줄이 아예 없는 Sinumerik 프로그램은 어느 줄에서도 지을 수 없다: 다른 줄을 권하지 않는다
   if (d.dialect === 'siemens' && !(s.lift ??= sieLift)) {
     if (!outside) bad(NO_LIFT);
@@ -931,6 +936,61 @@ export function* makeRestart(d: RestartDoc, bytes: Uint8Array, line: number, kno
   return { ok: true, near, spare, made: { bytes: all, line, at: count, head: head.map(({ text, why }) => ({ text, why })), rows, notes, took, move, loose } };
 }
 
+/** 그 줄에서 새 파일을 시작할 수 없는 까닭 */
+function unfit(d: RestartDoc, s: State, move: number, line: number, own: string): Why[] {
+  if (s.lost) return [s.lost];
+  const m = d.moves;
+  const whys: Why[] = [];
+  const bad = (text: string, at: number): void => void whys.push({ text, line: at });
+  if (s.comp >= 0) bad(COMP, s.comp);
+  if (s.cycle >= 0 || s.rigid >= 0) bad(CYCLE, s.cycle >= 0 ? s.cycle : s.rigid);
+  if (s.frame >= 0) bad(FRAME, s.frame);
+  if (s.modes.has('corner') || (d.kind === 'heidenhain' && /^(?:RND|CHF)\b/.test(bareWord(own)))) bad(CORNER, line);
+  if (s.per?.text === 'G93') bad(PER_TIME, s.per.line);
+  if (!whys.length && ((s.known & 3) !== 3 || (!(s.known & 4) && !parked(m, move)))) bad(EARLY, line);
+  else if (move >= m.count) bad(LATE, line);
+  if (d.kind === 'heidenhain' ? s.plane && s.plane.text !== 'Z' : d.dialect === 'siemens' && s.plane && s.plane.text !== 'G17') bad(SIDE, s.plane!.line);
+  return whys;
+}
+
+/** 627차: 주 프로그램을 한 번 훑는다. head = 들고 있던 상태에서 새 파일의 머리를 짓는다 */
+interface Survey {
+  lost: Why | null;
+  asks: Foreign[];
+  took: Foreign[];
+  head(line: number, k: Kept): Plan | Why;
+  /** 공구를 끝까지 올리는 줄(그 컨트롤러의 글). 정할 수 없으면 null */
+  lift: string | null;
+  /** 이 공구가 가는 가장 높은 데로 가는 줄 */
+  high(tool: number): string;
+}
+export function* survey(d: RestartDoc, known: ReadonlySet<string>, visit: Visit): Generator<void, Survey> {
+  const src = d.source;
+  const hei = d.kind === 'heidenhain';
+  const sie = d.dialect === 'siemens';
+  const reader: Reader = hei ? new HeiReader(src, known) : sie ? new SieReader(src, known) : new IsoReader(d, known);
+  const own = findLift(src, reader, semi(d));
+  const zero = sie && !!own && D_ZERO.test(own.text);
+  const { state } = yield* walk(d, src, -1, zero, reader, visit);
+  const lift = hei || sie ? (own?.text ?? null) : d.dialect === 'grbl' ? null : own?.text.startsWith('G53') || d.dialect === 'linuxcnc' ? `G0 ${own?.text.startsWith('G53') ? own.text : 'G53 Z0.'}` : 'G91 G28 Z0.';
+  return {
+    lost: sie && !own ? { text: NO_LIFT, line: -1 } : state.lost,
+    asks: [...state.asks.values()],
+    took: [...state.took.values()],
+    lift,
+    high: (tool) => (hei ? `L Z${heiNum(safeZ(d.moves, tool))} R0 FMAX` : `G0 Z${isoNum(safeZ(d.moves, tool))}`),
+    head: (line, k) => {
+      const s = copy(k.s);
+      const text = bare(sourceLine(src, line), semi(d));
+      const [why] = unfit(d, s, k.move, line, text);
+      if (why) return why;
+      if (unsureD(src, line, s, zero)) return { text: NO_D, line: s.tool?.line ?? line };
+      if (sie) s.lift ??= own;
+      return hei ? heiHead(d, s, k.move, src, line, reader) : isoHead(d, s, k.move, text, src, line, reader);
+    },
+  };
+}
+
 /** 줄 끝: 고른 줄의 앞줄 것(마지막 줄에는 없을 수 있다) */
 function lineEnd(b: EditBase, line: number): Uint8Array {
   const wide = b.encoding.startsWith('utf-16');
@@ -948,7 +1008,7 @@ function lineEnd(b: EditBase, line: number): Uint8Array {
 }
 
 /** 베낄 머리: %, 프로그램 번호, 주석, Heidenhain의 BEGIN PGM · BLK FORM. 첫 블록 앞까지(고른 줄을 넘지 않게) */
-function headLines(src: NcSource, d: RestartDoc, line: number): number[] {
+export function headLines(src: NcSource, d: RestartDoc, line: number): number[] {
   const out: number[] = [];
   const semicolon = semi(d);
   let more = false;
@@ -981,14 +1041,19 @@ function usesStaged(src: NcSource, line: number, semicolon: boolean): boolean {
   }
   return false;
 }
+const lifts = new WeakMap<Reader, Said | null>();
 /** 프로그램이 스스로 공구를 기계 좌표로 올리는 줄(고른 줄 앞에 없으면 뒤에서) */
 function findLift(src: NcSource, reader: Reader, semicolon: boolean): Said | null {
+  // 627차: 나눠 적기는 토막마다 머리를 짓는다. 올리는 줄이 없는 프로그램에서 그때마다 끝까지 훑지 않게
+  const had = lifts.get(reader);
+  if (had !== undefined) return had;
   const s = fresh();
   for (let i = 0; i < src.lineCount && !s.lift; i++) {
     s.lost = null;
     const t = bare(sourceLine(src, i), semicolon);
     if (/Z/.test(t) && /SUPA|G\s*(?:53|153|74|75|28|30)(?!\d)|M9[12]/.test(t)) reader.read(t, i, s);
   }
+  lifts.set(reader, s.lift);
   return s.lift;
 }
 
@@ -996,7 +1061,7 @@ interface Row extends HeadLine {
   /** 파일에 다는 주석(어느 컨트롤러 화면에서도 읽히는 영문) */
   note: string;
 }
-interface Plan {
+export interface Plan {
   head: Row[];
   notes: Why[];
   rows: StateRow[];
@@ -1246,14 +1311,18 @@ export function sameAfter(was: RestartDoc, now: RestartDoc, r: Pick<Restart, 'li
     if (still) {
       // 다음 공구가 내려올 자리에 앞 공구가 이미 있으면(둘 다 Z50) 처음 파일에는 그 급속이 없다. 지은 파일은 기계 끝에서 오므로 급속이 하나 더 있다. 아직 움직이지 않은 축을 바로 그 자리로 데려오는 것만 짝이 없어도 된다
       const extra = j < b.count && b.kind[j] === MOVE_RAPID && !atEnd(b.flags[j]!) ? axes(b, j) : 0;
-      if (extra && !(extra & ~still) && there(b, j, extra, a, i)) {
+      // 처음 자리를 모르면(공구를 올리는 줄이 없음) 해석기는 그 축의 첫 급속을 이동으로 세지 않고, 끝난 자리에서 출발한 것으로 본다
+      const lost = r.loose === 7 && i < a.count && a.kind[i] === MOVE_RAPID && !atEnd(a.flags[i]!) ? axes(a, i) : 0;
+      const gone = !!lost && !(lost & ~still) && there(a, i, lost, b, j);
+      // 627차: 다음 이동이 우연히 앞 공구가 있던 높이로 가면 둘 다로 읽힌다. 처음 파일의 바로 다음 줄과 짝이 맞으면 앞의 것이 빠진 것이다
+      const at = b.line[Math.min(j, b.count - 1)]! - r.at;
+      const next = gone && i + 1 < a.count && a.line[i]! - r.line !== at && a.line[i + 1]! - r.line === at;
+      if (!next && extra && !(extra & ~still) && there(b, j, extra, a, i)) {
         still &= ~extra;
         j++;
         continue;
       }
-      // 처음 자리를 모르면(공구를 올리는 줄이 없음) 해석기는 그 축의 첫 급속을 이동으로 세지 않고, 끝난 자리에서 출발한 것으로 본다
-      const lost = r.loose === 7 && i < a.count && a.kind[i] === MOVE_RAPID && !atEnd(a.flags[i]!) ? axes(a, i) : 0;
-      if (lost && !(lost & ~still) && there(a, i, lost, b, j)) {
+      if (gone) {
         still &= ~lost;
         i++;
         continue;

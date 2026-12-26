@@ -41,7 +41,7 @@ const PRESS_SITES: readonly Site[] = [
   { row: 7, file: 'src/app/measure-lock.ts', line: "this.button.addEventListener('pointerdown', (e) => {", what: '방향 잠금 켜고 끄기(손가락·펜 — 다시 누르면 앞 상태)', judge: '③' },
   { row: 8, file: 'src/app/measure-lock.ts', line: 'c.addEventListener(\'pointerdown\', () => (this.undo = null));', what: 'Shift+Tab 되돌리기 기록 버림(결과 없음)', judge: '셈 밖' },
   { row: 9, file: 'src/app/measure-track.ts', line: "this.button.addEventListener('pointerdown', (e) => {", what: '끌어온 점 단추 — 누름은 막기·기록만, 기억은 단추 안 떼기(232차)', judge: '고침' },
-  { row: 10, file: 'src/app/panel.ts', line: "grip.addEventListener('pointerdown', (ev) => {", what: '패널 크기 손잡이 끌기 시작(탭의 다음 크기는 떼기)', judge: '④' },
+  { row: 10, file: 'src/app/panel-late.ts', line: "grip.addEventListener('pointerdown', (ev) => {", what: '패널 크기 손잡이 끌기 시작(탭의 다음 크기는 떼기)', judge: '④' },
   { row: 11, file: 'src/app/shortcuts.ts', line: "back.addEventListener('pointerdown', (e) => {", what: '마우스 막 바깥 누름에 도움 창 닫기(값 없음 — 다시 열면 됨), 손가락·펜은 click', judge: '③' },
   { row: 12, file: 'src/app/viewer-ui.ts', line: "el.addEventListener('pointerdown', (ev) => {", what: '단면 손잡이 끌기 시작', judge: '셈 밖' },
   // 276차: 판재 따라가기 막대를 누른 채 끄는 동안 표시만(누름 자체는 결과 없음 — 걸음은 input, 끝은 change)

@@ -447,7 +447,7 @@ describe('정적 글: 뒤로 단추 받기 자리(275차)', () => {
     // Esc로 닫는 자리(K1~K17 — 새 자리가 생기면 뒤로 단추 판정을 표에)
     const esc = countLines(/'Escape'/);
     // 615차: 줄을 고치는 칸의 Esc(치던 것을 버리고 코드 목록으로 — 연 것이 아니라 칸 하나라 뒤로 단추를 받지 않음)
-    const escWant = { 'src/app/app.ts': 4, 'src/app/edit-ui.ts': 1, 'src/app/keys.ts': 2, 'src/app/measure-lock.ts': 1, 'src/app/panel.ts': 1, 'src/app/shortcuts.ts': 1, 'src/app/url-dialog.ts': 1 };
+    const escWant = { 'src/app/app.ts': 4, 'src/app/edit-ui.ts': 1, 'src/app/keys.ts': 2, 'src/app/measure-lock.ts': 1, 'src/app/panel-late.ts': 1, 'src/app/shortcuts.ts': 1, 'src/app/url-dialog.ts': 1 };
     if (JSON.stringify(esc) !== JSON.stringify(escWant)) bad.push(`Esc 자리 ${JSON.stringify(esc)} ≠ ${JSON.stringify(escWant)}`);
     // 칸 역할 자리(메뉴 틀 하나·단면 상자·단축키 창)
     const roles = countLines(/role: '(?:dialog|alertdialog|menu)'|'aria-modal'/);

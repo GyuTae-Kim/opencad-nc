@@ -314,9 +314,12 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
   for (const l of [...from, w.end]) w.want.set(l, null);
   yield* w.run(() => {});
   const at = (l: number): At => (l ? (w.want.get(l) ?? start()) : start());
+  // 끝 줄에 함께 적은 것(M9 M30)도 그 부품의 마지막 토막에 옮겨 적으므로, 그 뒤의 상태로 잇는다(627차 검토: 다음 공구에 M8을 다시 적지 않아 합치기를 거절했다)
+  const ended = { ...at(w.end) };
+  w.modal(w.row(w.end), w.end, ended);
   const segs = w.calls.map((c, k): Seg => {
     const to = from[k + 1] ?? w.end;
-    return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: at(to) };
+    return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: k + 1 < from.length ? at(to) : ended };
   });
   const inner = w.inner < 0 ? [] : ((yield* changesOf(doc)) ?? []).filter((x) => x[0] !== x[2]);
   return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6 };
