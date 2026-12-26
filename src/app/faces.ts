@@ -12,6 +12,8 @@ import { storedObject } from './settings';
 
 /** 깎기 탭에서 고친 공구 표(지름·날 끝)의 열쇠 */
 export const TOOLS_KEY = 'opencad-nc.sim.tools';
+/** 선반의 것(파일 이름마다 — turn-ui.ts) */
+export const TURN_KEY = `${TOOLS_KEY.slice(0, -5)}turn`;
 
 /**
  * 287차: 칸 묶음만 기본값 위에 펼친다(settings.ts storedObject — 배열·글·수·null·깨진 글은 기본값). 전에는 거르지 않아 공구 표 배열의 차례가 공구 번호

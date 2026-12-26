@@ -21,7 +21,7 @@ import { sourceLine } from '../text';
 import { docLate } from './core';
 import { jobLineOf, lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
-import { TOOLS_KEY, readJson } from './faces';
+import { TURN_KEY as KEY, readJson } from './faces';
 import { fileText } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { mixText } from './i18n';
@@ -32,7 +32,6 @@ import { SPOT } from '../sim/kinds';
 import { plain, saveValue } from './settings';
 import type { TouchHost, TouchRow } from './touch-ui';
 
-const KEY = `${TOOLS_KEY.slice(0, -5)}turn`;
 /** 기억하는 문서의 수(오래 쓰지 않은 것부터 잊는다) */
 const FILES = 200;
 const GROUP = '깎인 소재';

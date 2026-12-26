@@ -145,6 +145,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/place-ui.ts': ['h3', 'h3', 'h3', 'h3'],
   // 625차: 합치기 상자(같은 공구 고르기 · 급속이 지나는 줄 · 조심할 것 · 바뀐 좌표계 · 번호 · 차례 · 바뀐 줄)
   'src/app/join-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3'],
+  // 630차: 선반 합치기 상자(날의 폭과 지름 · 같은 공구 고르기 · 기계에 넣을 좌표계 · 조심할 것 · 번호 · 차례 · 바뀐 줄)
+  'src/app/join-turn-ui.ts': ['h3', 'h3', 'h3', 'h3', 'h3', 'h3', 'h3'],
   // 626차: 구멍 점검(확인할 것 · 묶음 · 갈래 · 값 · 나눠 돌리는 프로그램, 종이의 제목 둘) · 줄 번호 상자(조심할 것 · 가리키는 줄). 합치기 상자에 고정구에 닿는 줄
   'src/app/hole-ui.ts': ['h4', 'h4', 'h4', 'h4', 'h4', 'h2', 'h3'],
   'src/app/number-ui.ts': ['h3', 'h3'],
@@ -174,6 +176,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/edit-ui.ts': ['ce-head'],
   'src/app/place-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/join-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
+  'src/app/join-turn-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/number-ui.ts': ['ce-head', 'ce-head'],
   'src/app/unfold-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],

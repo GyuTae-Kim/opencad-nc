@@ -256,9 +256,9 @@ const SHIFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" strok
 const PLACE = '프로그램 옮기고 돌리기';
 const NUMBER = '줄 번호 다시 매기기';
 const UNFOLD = '프로그램 펼치기와 나누기';
-const TURNED = '줄 번호 다시 매기기와 펼치기';
+const TURNED = '줄 번호 다시 매기기 · 펼치기 · 합치기';
 /**
- * 624차: 그 옆의 「프로그램 옮기고 돌리기」(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 되고, 629차부터 그 상자에서 펼치기도 연다.
+ * 624차: 그 옆의 「프로그램 옮기고 돌리기」(src/place.ts). 626차: 선반에서는 줄 번호 다시 매기기만 되고, 629차부터 그 상자에서 펼치기도, 630차부터 합치기도 연다.
  * 627차: 옮기지 않는 것(부프로그램을 함께 연 작업 · Heidenhain)에서는 펼치기와 나누기(src/unfold.ts · src/divide.ts)를 바로 연다. 차례로 이은 작업에서는 감춘다
  */
 const onlyUnfold = (d: NcDoc): boolean => !!d.job || d.nc?.kind === 'heidenhain';
@@ -301,12 +301,12 @@ export function openNumber(p: InfoPanel): void {
   );
 }
 const JOIN = '여러 프로그램을 한 파일로 합치기';
-/** 628차: 합치기(G-code와 Sinumerik은 옮기고 돌리기 상자에서, Heidenhain은 펼치기 상자에서) */
+/** 628차: 합치기(G-code와 Sinumerik은 옮기고 돌리기 상자에서, Heidenhain은 펼치기 상자에서). 630차: 선반은 줄 번호 상자에서, 다른 조각(join-turn-ui.ts)으로 */
 export function openJoin(p: InfoPanel): void {
-  void import('./join-ui').then(
-    (m) => {
+  void (p.doc?.nc?.lathe ? import('./join-turn-ui').then((m) => m.startTurnJoin) : import('./join-ui').then((m) => m.startJoin)).then(
+    (start) => {
       loadDone(JOIN);
-      if (p.doc?.nc) m.startJoin(p, p.doc);
+      if (p.doc?.nc) start(p, p.doc);
     },
     (e: unknown) => {
       console.error(e);

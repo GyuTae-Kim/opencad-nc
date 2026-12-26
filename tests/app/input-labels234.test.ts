@@ -139,6 +139,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/place-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 통과 — 624차 옮기는 양 · 각 · 벌 수 · 간격(보이는 줄 이름과 칸 앞의 글)'],
   ['src/app/join-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal'", 1, '#5 통과 — 625차 더한 프로그램의 자리와 각(보이는 프로그램 이름과 칸 앞의 글)'],
   ['src/app/join-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 625차 작업 좌표계 · 같은 공구 · 깎는 차례(보이는 줄 이름)'],
+  ['src/app/join-turn-ui.ts', "const el = h('input', { type: 'number', step: whole ? 1 : 'any'", 1, '#5 통과 — 630차 선반 합치기의 개수 · 거리 · 봉 · 여유 · 날의 폭(보이는 줄 이름과 칸 앞의 글)'],
+  ['src/app/join-turn-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 630차 놓는 법 · 작업 좌표계 · 같은 공구 · 깎는 차례(보이는 줄 이름)'],
   ['src/app/hole-ui.ts', "const el = h('input', { type: 'number', step: 'any', inputmode: 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder }", 1, '#5 통과 — 626차 구멍 점검의 값(보이는 줄 이름에 단위까지)'],
   ['src/app/hole-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 626차 공구의 갈래(보이는 공구 이름)'],
   ['src/app/hole-ui.ts', "const when = h('select', { class: 'select', 'aria-label': x.name }", 1, '#24 통과 — 626차 더한 프로그램을 돌리는 차례(보이는 파일 이름)'],
@@ -206,6 +208,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/reach-ui.ts', 'el.placeholder = sign;', 1, 'P14 #13 통과 — 620차 반경 보정 값의 칸 몫 R(이름표는 줄 이름, 받는 꼴은 밑의 안내 글)'],
   ['src/app/kit-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 623차 칸 몫 「수명」 · 「개수」(이름표는 줄 이름)'],
   ['src/app/hole-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 626차 비워 둘 때의 뜻 「모름」 · 「보지 않음」(이름표는 줄 이름)'],
+  ['src/app/join-turn-ui.ts', '...(hint ? { placeholder: hint } : {})', 1, 'P15 #13 통과 — 630차 비워 두면 쓰는 값(프로그램에서 읽은 거리와 봉의 지름 — 이름표는 줄 이름과 칸 앞의 글)'],
   ['src/app/reach-ui.ts', 'placeholder: AXES[a]!', 1, 'P12 #13 통과 — 618차 칸 몫 축(이름표는 줄 이름)'],
   ['src/app/panel-late.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
   ['src/app/panel-late.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
@@ -361,7 +364,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 625차: 77 → 79(합치기 — 수 칸 · 고르기)
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(88);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(90);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

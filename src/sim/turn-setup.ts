@@ -52,7 +52,9 @@ const WORDS: readonly [RegExp, Partial<Pick<TurnTool, 'kind' | 'tip' | 'angle'>>
   [/U-?DRILL|INSERT(?:ED)?\s*DRILL|WENDEPLATTENBOHR|인서트\s*드릴/i, { kind: 'drill', angle: 180 }],
   [/DRILL|BOHRER\b|드릴|ドリル|钻/i, { kind: 'drill', angle: 118 }],
   [/BOR(?:E|ING)|\bI\.?D\.?\b|INTERNAL|INSIDE|INNEN|AUSDREH|보링|내경|안지름|内径|中ぐり|镗|内孔/i, { kind: 'turn', tip: 1 }],
-  [/\bO\.?D\.?\b|TURN|FACE|FACING|EXTERNAL|OUTSIDE|AUSSEN|AUßEN|PLAN|외경|바깥지름|외측|정삭|황삭|外径|外圆|端面|[CDVWTSR][A-Z][MG][A-Z]\s*\d{6}/i, { kind: 'turn' }],
+  // 630차: 바깥지름이라고 적은 날은 길로 짐작하지 않는다(물러나는 거리가 0인 G71을 안지름 날로 읽어 소재를 관으로 보았다)
+  [/\bO\.?D\.?\b|EXTERNAL|OUTSIDE|AUSSEN|AUßEN|외경|바깥지름|외측|外径|外圆/i, { kind: 'turn', tip: 4 }],
+  [/TURN|FACE|FACING|PLAN|정삭|황삭|端面|[CDVWTSR][A-Z][MG][A-Z]\s*\d{6}/i, { kind: 'turn' }],
 ];
 
 /** 인서트 이름(CNMG120408 · DCMT 11T304)의 노즈 반지름(mm) */
@@ -116,7 +118,7 @@ function survey(p: TurnProgram): Map<number, Seen> {
     if (along && Math.abs(dx) > 1e-6 && !(m.flags[i]! & FLAG_MACHINE_EST)) {
       if (dz * along <= 1e-9) s.away += Math.sign(dx);
       along = 0;
-    }
+    } else if (along && dz * along < -1e-6) along = 0; // 630차: 깎은 겉을 따라 곧장 되돌아간 뒤에 X가 바뀌는 것은 다음 층으로 들어가는 것이다(물러나는 거리가 0인 G71)
     if (!isCut(m, i)) continue;
     s.cuts++;
     if (m.flags[i]! & FLAG_OFF_WORK) s.posed++;
@@ -138,7 +140,7 @@ const isCut = (m: TurnProgram['moves'], i: number): boolean => m.kind[i] !== MOV
 
 /** 공구 표. tables = 정보 탭 선반 공구 표의 값은 해석기가 보정 구간에 이미 넣었다 */
 export function turnToolRows(p: TurnProgram, lineAt: (i: number) => string, lineCount: number, user: TurnToolTable): TurnToolRow[] {
-  const hints = toolHintsFromSource(lineAt, lineCount, p.tools);
+  const hints = toolHintsFromSource(lineAt, lineCount, p.tools, true);
   const seen = survey(p);
   const u = p.units === 'inch' ? 1 / 25.4 : 1;
   return [...seen].map(([number, s]) => {

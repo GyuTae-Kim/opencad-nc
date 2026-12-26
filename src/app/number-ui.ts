@@ -10,7 +10,7 @@ import { sourceLine } from '../text';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, type NcDoc } from './doc';
-import { bytesOf, moreList, openUnfold, withExport } from './doc-late';
+import { bytesOf, moreList, openJoin, openUnfold, withExport } from './doc-late';
 import { h, mixSpan } from './dom';
 import { mix } from './filetext';
 import { fmtInt } from './format';
@@ -61,16 +61,21 @@ export function startNumber(p: InfoPanel, d: NcDoc): void {
   });
   const about = h('p', {}, '줄 머리에 N이 있는 줄만 차례대로 새 번호를 받습니다. 번호가 없던 줄에는 넣지 않습니다. 번호를 가리키는 GOTO · M97 · M99 P · 선반의 G71 P Q도 함께 고치고, 다시 읽어 이동이 모두 같을 때만 저장합니다.');
   const form = h('div', { class: 'pl-form' }, h('div', { class: 'prop-row edit pl-row', role: 'group', 'aria-label': '줄 번호' }, h('span', { class: 'k' }, '줄 번호'), h('div', { class: 'pl-cells' }, ...cells)));
-  // 629차: 선반에는 「옮기고 돌리기」 상자가 없어 펼치는 상자를 여기서 연다
+  // 629차: 선반에는 「옮기고 돌리기」 상자가 없어 펼치는 상자를 여기서 연다. 630차: 합치는 상자도
   const flat = h('button', { class: 'tbtn outline', type: 'button' }, '프로그램 펼치기…');
   flat.addEventListener('click', () => {
     leave();
     openUnfold(p);
   });
+  const join = h('button', { class: 'tbtn outline', type: 'button' }, '여러 프로그램을 한 파일로 합치기…');
+  join.addEventListener('click', () => {
+    leave();
+    openJoin(p);
+  });
   const close = openModal({
     parent: document.getElementById('app')!,
     title: '줄 번호 다시 매기기',
-    body: [about, form, h('div', { class: 'share-actions' }, go, ...(nc.lathe ? [flat] : [])), out],
+    body: [about, form, h('div', { class: 'share-actions' }, go, ...(nc.lathe ? [flat, ...(nc.dialect === 'fanuc' || nc.dialect === 'iso' || nc.dialect === 'haas' ? [join] : [])] : [])), out],
     buttons: [save, no],
     describe: about,
     first: form.querySelector('input')!,

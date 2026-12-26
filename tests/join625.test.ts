@@ -140,3 +140,42 @@ describe('한 파일로 합치기', () => {
     expect(join([base.replace('G1 Z-1.', 'G1 G41 D4 X9. Z-1.'), PLATE], { order: 'part' })).toMatch(/^1:6 반경 보정을 켠 채로/);
   });
 });
+
+it('630차: 앞 공구가 멈춘 X · Y에 기대는 프로그램은 우연히 같은 자리에서 끝났어도 말하고, 그 자리를 알면 적어 준다', () => {
+  const cut = (t: number, at: string, body = 'G1 Z-2. F100'): string => `T${t} M6\n${at}S900 M3\nG43 H${t} Z5.\n${body}\nG0 Z50.\n`;
+  const one = (o: number, ...l: string[]): string => `O${o}\nG21 G90 G54\n${l.join('')}M30\n`;
+  const ORIGIN = 'G0 X0 Y0\n';
+  const A = one(1, cut(1, ORIGIN, 'G1 Z-2. F100\nX30.'), ORIGIN);
+  const say = (...l: string[]): string => {
+    const r = join([A, one(2, ...l)], { order: 'part' });
+    return typeof r === 'string' ? r.replace(/(?<=않고 깎습니다|증분입니다).*/, '') : '지음';
+  };
+  expect([
+    say(cut(2, '')),
+    say(cut(2, 'G0 X5.\n')),
+    say(cut(2, 'G91 G0 X5. Y5.\nG90\n')),
+    say(cut(2, '', 'G1 X9. Y9. F500')),
+    say(cut(2, ORIGIN)),
+    say(cut(2, '', 'G99 G81 X0 Y0 Z-5. R2. F100\nG80')),
+  ]).toEqual([
+    '2:6 공구를 부른 뒤 X · Y의 자리를 적지 않고 깎습니다',
+    '2:7 공구를 부른 뒤 Y의 자리를 적지 않고 깎습니다',
+    '2:4 공구를 부른 뒤 처음 적은 X 값이 증분입니다',
+    '2:6 공구를 부른 뒤 X · Y의 자리를 적지 않고 깎습니다',
+    '지음',
+    '지음',
+  ]);
+  // 모으면 T5가 제 프로그램의 T2 바로 뒤에 오지 않는다: X20 Y5를 적어 준다. 앞이 기계 끝에서 끝나면 모른다
+  const B = one(1, cut(2, ORIGIN), cut(1, ORIGIN), cut(5, 'G0 X7. Y7.\n'), ORIGIN);
+  const C = (end: string, body?: string): string => one(2, cut(2, 'G0 X20. Y5.\n'), end, cut(5, '', body));
+  const same: [string, string][] = [['1:2', '0:2'], ['1:5', '0:5']];
+  const got = made([B, C('')], { same });
+  expect([/\(PROGRAM 2 T5\)[^]*\nG55\nG90 G0 X20\. Y5\.\nS900 M3/.test(got.text), got.notes.map((x) => x.text)]).toEqual([true, ['앞 공구가 멈춘 자리를 이어받던 공구는 그 자리를 적어 넣었습니다: T5 X20. Y5.']]);
+  expect(made([B, C('', 'G91 X2.\nG90 G1 Z-2. F100')], { same }).text).toMatch(/G90 G0 X20\. Y5\.\nS900 M3\nG43 H5 Z5\.\nG91 X2\./);
+  expect(join([B, C('G91 G28 X0 Y0\nG90\n')], { same })).toMatch(/^2:14 공구를 부른 뒤 X · Y/);
+});
+
+it('630차: 드릴과 탭이 한 구멍이라 X · Y를 다시 적은 줄이 처음에는 이동이 아니었어도 합친다(전에는 「다시 읽으니 다르다」로 거절)', () => {
+  const part = (o: number, x: number): string => `O${o}\nG21 G90 G54\nT1 M6\nG0 X${x}. Y10. S1200 M3\nG43 H1 Z50.\nG99 G81 Z-15. R2. F120\nG80\nG0 Z50.\nT2 M6\nG0 X${x}. Y10. S400 M3\nG43 H2 Z10.\nG99 G84 Z-12. R5. F500\nG80\nG0 Z50.\nM30\n`;
+  expect(made([part(1, 10), part(2, 30)], { same: [['1:1', '0:1'], ['1:2', '0:2']] }).swaps).toEqual([4, 2]);
+});

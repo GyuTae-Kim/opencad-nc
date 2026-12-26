@@ -3,19 +3,21 @@
  *
  * - 연 파일이 처음 프로그램이고, 더한 프로그램마다 놓을 자리(작업 좌표계를 나누거나 좌표를 옮겨 적음)와 도는 각을 정한다.
  * - 이름과 지름이 같은 공구를 하나로 볼지는 묻는다. 고르기 전에는 짓지 않는다(짐작으로 합치면 다른 공구의 길이로 깎는다).
+ * - 630차: 변수나 부르기 때문에 공구마다 모으지 못하는 프로그램은 상자에서 바로 펼쳐(src/unfold.ts) 다시 짓는다. 펼친 것이 처음과 같은지 먼저 견준다.
  * - 지은 파일을 다시 읽어 부품마다의 이동이 처음 프로그램과 하나하나 같을 때만 저장할 수 있다. 값을 고치면 지은 것을 버린다.
  */
 import './edit.css';
 import { rotAxis } from '../affine';
 import { N_LABEL, boxOf, crossings, joinNotice, makeJoined, seatedMoves, tookOver, wcsNames, type JoinBox, type JoinPart, type Joined } from '../join';
-import { calledTool, checkWords, makeJoinedWords, wordsWcs } from '../join-words';
+import { byFlat, calledTool, checkWords, makeJoinedWords, wordsWcs } from '../join-words';
 import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
 import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
 import type { Why } from '../restart';
 import { fixtureHits, type FixturePiece, type FixtureRow } from '../sim/fixture';
 import { defaultStock } from '../sim/setup';
 import { sourceLine } from '../text';
-import { worded } from '../unfold';
+import { makeFlat, sameUnfolded, worded, type UnfoldAsk } from '../unfold';
+import { makeFlatWords } from '../unfold-words';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
@@ -39,6 +41,7 @@ const HITS = 40;
 const ANGLE = [-360, 360, '-360~360 사이의 수를 넣으십시오.'] as const;
 /** 좌표계 고르기에서 「좌표를 옮겨 적기」 */
 const MOVE = 'move';
+const FLAT: UnfoldAsk = { subs: true, macros: true, cycles: false, arcs: 0, frames: false };
 const NOT_ASKED = '이름과 지름이 같은 공구가 있습니다. 같은 공구인지 고르십시오.';
 
 /** 더한 프로그램 */
@@ -54,6 +57,8 @@ interface Extra {
   turn: number;
   /** 공구 → 같은 공구(「프로그램:T」), '' = 다른 공구, 없으면 아직 고르지 않음 */
   same: Map<number, string>;
+  /** 630차: 부르기와 변수를 풀어 적은 것으로 합친다 */
+  flat: boolean;
 }
 const EMPTY: Omit<PlaceAsk, 'move' | 'turn'> = { center: [0, 0], mirror: null, mirrorAt: 0, count: [1, 1], pitch: [0, 0], order: 'tool', only: null, way: 'write' };
 
@@ -69,6 +74,9 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   /** 지금 짓는 것. 값을 고치거나 상자를 닫으면 버린다 */
   let job: AbortController | null = null;
   let order: 'tool' | 'part' = 'tool';
+  /** 630차: 연 파일을 펼쳐 합치는가, 펼친 프로그램마다 [펼친 글의 줄 → 처음 줄, 처음의 줄 수] */
+  let mineFlat = false;
+  const flats = new Map<number, Int32Array>();
   /** 줄 번호를 다시 매기는가 */
   let renew = false;
   let ready: Uint8Array<ArrayBuffer> | null = null;
@@ -223,11 +231,11 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
   });
 
   /** 처음 파일을 읽은 대로 읽는다 */
-  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto = false): Promise<NcPayload | null> => {
+  const read = async (name: string, bytes: Uint8Array, signal?: AbortSignal, auto = false, steps = words): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal?.addEventListener('abort', () => client.dispose());
     // 단위 · 소수점 없는 수의 뜻은 연 파일에서 고른 것을 따른다(같은 기계에서 돌릴 것이다). 더할 때는 방언과 선반인지만 새로 가린다
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(words ? { steps: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(steps ? { steps: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
     return (await client.open(name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   let adding = false;
@@ -245,7 +253,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
             if (!got.lathe && got.dialect !== nc.dialect && (got.dialect === 'iso' || (nc.dialect === 'iso' && got.dialect === 'fanuc'))) got = (await read(f.name, bytes)) ?? got;
             if (!open) return;
             const used = new Set([...(nc.kind === 'heidenhain' ? [0] : nc.moves.wcs), ...extras.map((x) => names.indexOf(x.wcs))]);
-            extras.push({ name: f.name, bytes, nc: got, tools: toolsOf(got), wcs: names.find((_, i) => i && !used.has(i)) ?? MOVE, x: null, y: null, turn: 0, same: new Map() });
+            extras.push({ name: f.name, bytes, nc: got, tools: toolsOf(got), wcs: names.find((_, i) => i && !used.has(i)) ?? MOVE, x: null, y: null, turn: 0, same: new Map(), flat: false });
           } catch (e) {
             toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
           }
@@ -261,10 +269,19 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
 
   // ── 짓기 ──
   type Said = Why & { part?: number };
-  const line = (part: number, l: number): (Node | string)[] => (l < 0 ? [] : [h('span', { class: 'ce-at' }, `${fmtInt(l + 1)}번 줄`), ' ', h('code', { translate: 'no' }, sourceLine((part ? extras[part - 1]!.nc : nc).source, l).trim().slice(0, 120)), ' ']);
+  const line = (part: number, at: number, l = at < 0 ? -1 : (flats.get(part)?.[at] ?? at)): (Node | string)[] => (l < 0 ? [] : [h('span', { class: 'ce-at' }, `${fmtInt(l + 1)}번 줄`), ' ', h('code', { translate: 'no' }, sourceLine((part ? extras[part - 1]!.nc : nc).source, l).trim().slice(0, 120)), ' ']);
   const why = (w: Said): HTMLElement => h('li', {}, ...(w.part !== undefined && w.part >= 0 ? [h('b', { translate: 'no' }, `${w.part + 1} ${nameOf(w.part)}`), ' ', ...line(w.part, w.line)] : []), h('span', {}, w.text));
   const refuse = (whys: readonly Said[]): void => {
-    out.replaceChildren(h('p', { class: 'ud-error' }, '새 파일은 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...whys.map(why)));
+    const part = whys.find((w) => byFlat(w.text))?.part ?? -1;
+    const more = h('button', { class: 'btn', type: 'button' }, '이 프로그램을 펼쳐서 다시 짓기');
+    more.addEventListener('click', () => {
+      if (part) extras[part - 1]!.flat = true;
+      else mineFlat = true;
+      go.click();
+      out.focus({ preventScroll: true });
+    });
+    const can = part >= 0 && !(part ? extras[part - 1]!.flat : mineFlat);
+    out.replaceChildren(h('p', { class: 'ud-error' }, '새 파일은 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...whys.map(why)), ...(can ? [h('p', { class: 'ce-note' }, '부프로그램과 변수를 풀어 적으면 이 까닭이 없어질 수 있습니다. 처음 파일은 그대로 둡니다.'), h('div', { class: 'share-actions' }, more)] : []));
     out.focus({ preventScroll: true });
     out.scrollIntoView?.({ block: 'nearest' });
   };
@@ -292,14 +309,26 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const docs: NcPayload[] = [];
     /** 그림과 겹침을 볼 때 놓는 자리. 모르면 null */
     const at: ([number, number] | null)[] = [];
+    flats.clear();
     for (let k = 0; k <= extras.length; k++) {
       const x = extras[k - 1];
       let [doc, bytes] = [x?.nc ?? nc, x?.bytes ?? (await bytesOf(d))];
+      if (x ? x.flat : mineFlat) {
+        const got = await flatten(x?.name ?? d.name, bytes, signal, alive);
+        if (signal.aborted || !got) return;
+        if ('text' in got) {
+          if (x) x.flat = false;
+          else mineFlat = false;
+          return refuse([{ ...got, part: k }]);
+        }
+        flats.set(k, got.source);
+        [doc, bytes] = [got.doc, got.bytes];
+      }
       const move: [number, number, number] = x?.wcs === MOVE ? [x.x ?? 0, x.y ?? 0, 0] : [0, 0, 0];
       if (words) {
         if (x && (x.turn % 360 || move[0] || move[1])) return refuse([{ text: '이 컨트롤러의 프로그램은 좌표를 옮기거나 돌려 적지 않습니다. 작업 좌표계를 나누거나, 처음 것과 같은 자리에 두십시오.', line: -1, part: k }]);
         // 연 파일은 돈 차례 없이 읽었다
-        const again = x ? x.nc : await read(d.name, bytes, signal);
+        const again = x || mineFlat ? doc : await read(d.name, bytes, signal);
         if (signal.aborted) return;
         if (!again?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1, part: k }]);
         doc = again;
@@ -362,6 +391,22 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     show(made.made, again, docs, parts.map((x) => x.box), at, over, said.moves, count, held);
   }
 
+  /** 630차: 부르기와 변수를 풀어 적은 것. 처음 프로그램과 움직임이 모두 같을 때만 쓴다 */
+  async function flatten(name: string, bytes: Uint8Array, signal: AbortSignal, alive: () => boolean): Promise<Why | { doc: NcPayload; bytes: Uint8Array; source: Int32Array } | null> {
+    const lost = { text: '지은 파일을 읽지 못했습니다.', line: -1 };
+    const first = await read(name, bytes, signal, false, true);
+    if (signal.aborted) return null;
+    if (!first?.steps) return lost;
+    const r = await sliced((words ? makeFlatWords : makeFlat)(first as never, bytes, FLAT), alive);
+    if (!r) return null;
+    if (!r.ok) return r.whys[0]!;
+    const doc = await read(name, r.made.bytes, signal, false, true);
+    if (signal.aborted) return null;
+    if (!doc) return lost;
+    const said = await sliced(sameUnfolded(first as never, doc as never, r.made, FLAT), alive);
+    return said && ('text' in said ? said : { doc, bytes: r.made.bytes, source: r.made.source });
+  }
+
   /** 626차: 프로그램마다 깎기 탭에서 놓은 고정구를 그 부품과 함께 옮겨, 합친 길이 거기에 닿는지. 볼 것이 없으면 null */
   async function fixtures(made: Joined, now: NcPayload, docs: readonly NcPayload[], at: readonly ([number, number] | null)[], alive: () => boolean): Promise<Held | null> {
     const pieces: FixturePiece[] = [];
@@ -422,6 +467,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const warn: HTMLElement[] = [
       ...pairs.map(([i, j]) => h('li', {}, no2(i), h('span', {}, ' · '), no2(j), h('span', {}, ' '), h('span', {}, '깎는 자리가 겹칩니다. 놓는 자리를 확인하십시오. 한 부품을 이어 깎는 프로그램이면 맞습니다.'))),
       ...(slots !== null && (used.size > slots || most > slots) ? [h('li', {}, h('span', {}, `공구가 ${fmtInt(used.size)}개이고 가장 큰 번호가 T${fmtInt(most)}입니다. 공구 준비표에 넣은 공구 자리는 ${fmtInt(slots)}개입니다.`))] : []),
+      ...[...flats].map(([k, l]) => h('li', {}, no2(k), ' ', h('span', {}, `부프로그램과 변수를 풀어 적은 것을 합쳤습니다(${fmtInt((k ? extras[k - 1]!.nc : nc).source.lineCount)}줄 → ${fmtInt(l.length)}줄).`))),
       ...made.notes.map(why),
     ];
     const cell = (...c: (Node | string)[]): HTMLElement => h('td', { translate: 'no' }, ...c);

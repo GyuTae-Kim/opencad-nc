@@ -92,6 +92,8 @@ const TOFIXED: Record<string, number> = {
   'panel-info.ts': 2,
   // 584차 evenTenths: 면마다의 전체 시간을 더한 값이 적힌 예상 시간과 같게 나누는 셈(formatDuration과 같은 toFixed(1) — 보이는 글은 formatDuration)
   'sheet.ts': 2,
+  // 630차: 앞 부품과의 거리를 기계의 가장 작은 자리로(셈)와, 수 칸의 자리 글에 넣을 값(Number로 끝 0 뺌. 보이는 글은 fmtNum)
+  'join-turn-ui.ts': 2,
   // 618차: 수 칸에 넣을 값(mm로 기억한 것을 인치 문서에 보일 때 끝자리의 반올림 — Number로 끝 0 뺌. 보이는 글은 fmtNum)
   'reach-ui.ts': 1,
   // 619차: 0.05초가 안 되는 깎은 시간(「0:00.015」 — nonZeroDuration과 같은 까닭, 그 밖은 formatDuration)

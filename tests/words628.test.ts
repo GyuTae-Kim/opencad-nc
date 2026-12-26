@@ -191,7 +191,7 @@ it('되풀이하는 구간이 부프로그램을 부르는 줄에서 끝나도 �
   const { points, count } = nc.moves;
   expect([...points.slice(count * 3, count * 3 + 3)]).toEqual([3, 3, 5]);
 });
-it('629차: 앞 공구가 멈춘 자리를 이어받는 프로그램은 어느 축을 어느 줄에서 이어받는지 말한다(세 갈래)', () => {
+it('629차: 앞 공구가 멈춘 자리를 이어받는 프로그램은 어느 축을 어느 줄에서 이어받는지 말한다(세 갈래). 630차: 우연히 같은 자리여도', () => {
   const part: Record<Kind, (...l: string[]) => string> = {
     nc: (...l) => ['O1', 'G21 G17 G90 G54', 'T1 M6', 'S900 M3', ...l, 'G91 G28 Z0.', 'G90', 'M30', ''].join('\n'),
     mpf: (...l) => ['G17 G90 G54 G71', 'T1', 'M6', 'S900 M3', ...l, 'SUPA G0 Z500 D0', 'M30', ''].join('\n'),
@@ -202,7 +202,7 @@ it('629차: 앞 공구가 멈춘 자리를 이어받는 프로그램은 어느 �
     const texts = [part[kind](...ok), part[kind](...l)];
     const docs = texts.map((t) => read(t, kind));
     const r = run((kind === 'nc' ? makeJoined : makeJoinedWords)(docs.map((doc, k) => ({ doc: doc as never, bytes: enc(texts[k]!), box: null })), { order: 'part', wcs: [null, kind === 'h' ? 'PRESET 2' : 'G55'], same: new Map() }));
-    if (!r.ok) return r.whys[0]!.text;
+    if (!r.ok) return `${r.whys[0]!.line + 1}: ${r.whys[0]!.text.slice(0, 28)}`;
     const now = read(r.made.bytes, kind) as never;
     const said = run(kind === 'nc' ? checkPlaced(docs[0]! as never, now, r.made, joinNotice) : checkWords(now, r.made));
     const t = 'text' in said && tookOver(r.made, said);
@@ -220,7 +220,10 @@ it('629차: 앞 공구가 멈춘 자리를 이어받는 프로그램은 어느 �
     why('mpf', S2, 'G0 X=AC(4) Z5', 'G1 Z-1 F90', 'X9'),
     why('h', H, ...H),
     why('h', H, 'L IX+4 Y+0 R0 FMAX M3', ...H.slice(1), 'L X+9'),
-  ]).toEqual(['', ['6', 'Z 값이 증분'], ['6', 'X · Y의 자리'], '', ['6', 'Z 값이 증분'], ['6', 'Y의 자리'], '', ['5', 'X 값이 증분']].map((x) => (x ? expect.stringMatching(new RegExp(`^${x[0]}: 공구를 부른 뒤 (?:처음 적은 )?${x[1]}`)) : '')));
+    // 630차: 앞 프로그램이 우연히 같은 자리(X0 Y0)에서 끝나 견주기로는 드러나지 않는 것
+    why('mpf', ['G0 X0 Y0', ...S2.slice(1)], 'G0 Z5', 'G1 Z-1 F90'),
+    why('h', ['L X+0 Y+0 R0 FMAX M3', ...H.slice(1)], 'L Z+5 R0 FMAX M3', 'L Z-1 F90'),
+  ]).toEqual(['', ['6', 'Z 값이 증분'], ['6', 'X · Y의 자리'], '', ['6', 'Z 값이 증분'], ['6', 'Y의 자리'], '', ['5', 'X 값이 증분'], ['6', 'X · Y의 자리'], ['6', 'X · Y의 자리']].map((x) => (x ? expect.stringMatching(new RegExp(`^${x[0]}: 공구를 부른 뒤 (?:처음 적은 )?${x[1]}`)) : '')));
 });
 it('629차: 건너뛰는 줄(/)이 여러 줄로 풀리면 짓지 않는다. 한 줄로 남으면 표시를 지킨다', () => {
   const H = 'G21 G90 G54\nT1 M6\nG43 H1 Z50. M3 S1000 M8\nG0 X0. Y0. Z5.\n';

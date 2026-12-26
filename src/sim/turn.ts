@@ -79,6 +79,8 @@ export interface TurnInput {
   comp: { at: Int32Array; seg: Float64Array } | null;
   /** 닿은 것으로 보지 않는 겹침 */
   tol: number;
+  /** 630차: 걷어 낸 부피와 닿은 줄과 끊은 자리만 적는다(가공마다의 절입 · 허공 · 절삭 조건은 재지 않는다 — turn-line.ts) */
+  plain?: boolean;
 }
 
 /** 닿은 이동 하나 */
@@ -399,6 +401,12 @@ export class TurnEngine {
       this.sweep(t, z0, x0, z1, x1, skin);
       return;
     }
+    if (this.input.plain) {
+      const chip = this.sweep(t, z0, x0, z1, x1, skin);
+      if (chip.area > 0 && chip.from >= this.parted) this.hit(i, 'late', chip.thick);
+      else this.facts.volume += chip.volume;
+      return this.severed(i);
+    }
     // 길게 적은 이동도 잘게 적은 이동과 같은 창에 담기게 나눈다
     const size = Math.max(WINDOW * this.mm, 2 * t.tool.r);
     const n = Math.max(1, Math.min(256, Math.ceil(len / size - 1e-9)));
@@ -436,6 +444,11 @@ export class TurnEngine {
       if (chip.from < this.parted || !(chip.area > 0)) this.spots.add(i, this.input.moves.tool[i]!, way, this.input.feed[i]!, len / n, size, chip.area, this.rawOf(chip, skin), bz - this.shift[0], Math.abs(bx - this.shift[1]), fine);
     }
     this.barred(i, t, Math.min(z0, z1), Math.min(x0, x1));
+    this.severed(i);
+  }
+
+  /** 방금 깎은 것이 봉을 끊었으면 그 자리를 적는다 */
+  private severed(i: number): void {
     if (this.solid.bare && this.parted === FAR) {
       const gap = this.solid.gap();
       if (gap) {

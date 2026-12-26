@@ -441,6 +441,10 @@ table.grid.rs-rows .mono {
   padding: 0 0 0 2em;
   overflow-wrap: anywhere;
 }
+.jn-bar {
+  fill: none;
+  stroke: var(--border-soft);
+}
 .jn-box {
   fill: var(--bg-hover-soft);
   stroke: var(--text-dim);

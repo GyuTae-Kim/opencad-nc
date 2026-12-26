@@ -73,6 +73,7 @@ const SITES: readonly Site[] = [
   { row: '618', file: 'src/app/book-ui.ts', call: 'toast', n: 2, what: '기계 · 기준 파일이 아니거나 읽지 못한 오류(8초 — 나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
   { row: '623', file: 'src/app/kit-ui.ts', call: 'toast', n: 2, what: '필요한 길이를 재지 못했거나 더한 프로그램을 읽지 못한 오류(멈춤 — 단추를 다시 누르면 다시)', judge: '지킴' },
   { row: '625', file: 'src/app/join-ui.ts', call: 'toast', n: 1, what: '더한 프로그램을 읽지 못한 오류(멈춤 도우미가 같은 알림 상자)', judge: '지킴' },
+  { row: '630', file: 'src/app/join-turn-ui.ts', call: 'toast', n: 1, what: '연 파일이나 더한 프로그램을 읽지 못한 오류(멈춤 도우미가 같은 알림 상자)', judge: '지킴' },
   { row: '626', file: 'src/app/hole-ui.ts', call: 'toast', n: 2, what: '구멍을 모으지 못했거나 더한 프로그램을 읽지 못한 오류(멈춤 도우미가 같은 알림 상자)', judge: '지킴' },
   { row: '616', file: 'src/app/restart-ui.ts', call: 'toast', n: 1, what: '다시 시작할 줄을 먼저 누르라는 말(6초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
   { row: '621', file: 'src/app/replace-ui.ts', call: 'setTimeout', n: 1, what: '치기를 멈춘 뒤 찾기', judge: '셈 밖' },

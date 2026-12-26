@@ -14,16 +14,16 @@
  *
  * 일의 양: 줄 수의 합 + 돈 블록의 수 + 프로그램 수 × 이동 수.
  */
-import { EMPTY, LEFT, MANY_WCS, NO_TOOL, NUMBER_VAR, N_CHAINED, N_CHARS, N_GREEDY, N_LEFT_ON, N_STAGED, N_STOP, OTHER, ONE, SAME_TWICE, SUB_TOOL, UNITS, WCS_FULL, WCS_TAKEN, COMP, apply, assemble, crosses, free, joinNotice, orderOf, type Fix, type Item, type JoinAsk, type JoinMap, type JoinPart, type JoinResult, type JoinWhy, type Joined } from './join';
-import { NO_END, SAME, SKIP, STEP, Stop, samePlaced, stop, type Change, type Chunk, type PlaceDoc, type Side } from './place';
-import { liftOf, survey, type Kept, type Plan, type RestartDoc } from './restart';
+import { EMPTY, LEFT, Leaning, MANY_WCS, NO_TOOL, NUMBER_VAR, N_CHAINED, N_CHARS, N_GREEDY, N_LEFT_ON, N_STAGED, N_STOP, OTHER, ONE, SAME_TWICE, SUB_TOOL, UNITS, WCS_FULL, WCS_TAKEN, COMP, apply, assemble, crosses, free, joinNotice, leanWhy, orderOf, type Fix, type Item, type JoinAsk, type JoinMap, type JoinPart, type JoinResult, type JoinWhy, type Joined } from './join';
+import { FLOW, NO_END, SAME, SKIP, STEP, Stop, VAR, samePlaced, stop, type Change, type Chunk, type PlaceDoc, type Side } from './place';
+import { liftOf, survey, type Kept, type Plan, type RestartDoc, type Why } from './restart';
 import { CODE_DWELL, CODE_M, CODE_T, STEP_CALL, STEP_CYCLE, wordCode, type NcSteps } from './steps';
 import { sourceLine } from './text';
 import { SIE_FLOW, heiEnd, heiLine, sieLine, type HeiLine, type SieLine } from './words';
 
 type WordsDoc = PlaceDoc & RestartDoc & { steps?: NcSteps; tools: readonly { number: number; name?: string }[] };
 
-const LATHE = '선반 프로그램은 합치지 않습니다.';
+const LATHE = '선반 프로그램입니다. 선반 프로그램끼리만 합칩니다.';
 const ROTARY = '회전축이나 기울인 평면을 쓰는 프로그램은 합치지 않습니다. 부품마다 도는 중심이 다릅니다.';
 const NO_LIFT = '공구를 기계 끝까지 올리는 줄(SUPA · G75 · M91)이 어느 프로그램에도 없습니다. 이 기계에서 안전하게 올리는 방법을 알 수 없습니다.';
 const NO_WCS = '작업 좌표계를 부르는 줄(G54 …)이 없는 프로그램입니다. 기계에 켜져 있는 좌표계를 알 수 없습니다.';
@@ -32,7 +32,7 @@ const EARLY = '작업 좌표계를 부르기 앞에 움직입니다. 그때 켜�
 const DEF_LATE = '변수를 만드는 줄(DEF · EXTERN)은 프로그램의 맨 앞에 있어야 합니다. 이어 붙이면 가운데에 와 알람이 납니다.';
 const SYSTEM_SET = '기계의 표(원점 · 공구 자료)에 값을 적습니다. 다른 프로그램의 값을 덮을 수 있습니다.';
 const STALE_VAR = (l: string): string => `변수 ${l}에 값을 넣기 앞에 읽는데, 앞 프로그램이 그 변수에 값을 넣습니다. 홀로 돌릴 때와 다른 값을 읽게 됩니다.`;
-const PART_ONLY = '이 프로그램의 가운데 상태를 되살릴 수 없어 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
+export const PART_ONLY = '이 프로그램의 가운데 상태를 되살릴 수 없어 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
 const SAME_NAME = (n: string): string => `이름이 다른 공구를 같은 공구로 골랐습니다. 새 파일은 「${n}」으로 부릅니다.`;
 const DIFFERS = '지은 파일을 다시 읽으니 이 줄의 움직임이 처음 파일과 다릅니다.';
 
@@ -41,6 +41,10 @@ const N_CALLS = '같은 공구를 이어 쓰는 자리에도 공구를 부르는
 const N_FOREIGN = (l: string): string => `뜻을 모르는 M 코드가 있습니다(${l}). 이음에서는 다시 켜거나 끄지 않습니다.`;
 const N_BLANK = '소재를 적은 줄(BLK FORM · WORKPIECE)은 처음 프로그램의 것만 남겼습니다.';
 const N_RENAMED = (l: string): string => `다른 프로그램과 겹치는 이름을 바꿨습니다: ${l}`;
+
+/** 630차: 부르기와 변수를 풀어 적으면 풀리는 까닭인가(합치기 상자가 바로 펼쳐 다시 짓는다) */
+const STALE = STALE_VAR('§').split('§')[1]!;
+export const byFlat = (t: string): boolean => [FLOW, VAR, SUB_TOOL, NUMBER_VAR, PART_ONLY].includes(t) || t.endsWith(STALE);
 
 /** 고를 수 있는 작업 좌표계(차례대로) */
 export const wordsWcs = (hei: boolean): string[] => (hei ? Array.from({ length: 99 }, (_, k) => `PRESET ${k + 1}`) : [...[54, 55, 56, 57].map((n) => `G${n}`), ...Array.from({ length: 95 }, (_, k) => `G${505 + k}`)]);
@@ -271,6 +275,14 @@ function* read(k: number, doc: WordsDoc, byTool: boolean, L: Lines, lift: string
   }
 }
 
+/** 프로그램이 처음 공구를 부른 뒤 첫 절삭까지 X · Y를 적지 않았으면 그 까닭. 돈 차례대로 본다 */
+function leanOf(doc: WordsDoc): Why | null {
+  const s = doc.steps!;
+  const lean = new Leaning(doc, { abs: true });
+  for (let q = 0; q < s.count && !lean.done; q++) lean.line(s.line[q]!, sourceLine(doc.source, s.line[q]!), s.move[q]!, s.move[q + 1] ?? doc.moves.count);
+  return lean.lean && leanWhy(lean.lean);
+}
+
 /** 새 파일에서 공구를 부르는 글: 번호 또는 "이름" */
 const literal = (doc: WordsDoc, t: number): string => (t >= 100000 ? `"${doc.tools.find((x) => x.number === t)?.name ?? t}"` : String(t));
 
@@ -496,6 +508,9 @@ export function* makeJoinedWords(parts: readonly JoinPart[], ask: JoinAsk): Gene
       const natural = before?.k === k && r.segs.indexOf(before.s) === r.segs.indexOf(s) - 1;
       const tool = called[k]!.get(s.tool)!;
       if (before ? !natural : k > 0 || s !== r.segs[0]) {
+        // 630차: 머리가 자리를 되살리지 않는 토막(프로그램의 처음)이 앞의 자리에 기대면, 우연히 같은 자리에서 끝났어도 말한다
+        const lean = before && !s.plan ? leanOf(r.doc) : null;
+        if (lean) throw new Stop({ ...lean, part: k } as JoinWhy);
         const note = hei ? `; PROGRAM ${k + 1} T${tool.replace(/"/g, '')}` : `; PROGRAM ${k + 1} T${tool.replace(/"/g, '')}`;
         const word = (t: string): string => (hei ? `L ${t}` : t);
         const left = before && before.s === reads[before.k]!.segs.at(-1) ? reads[before.k]!.off : [];

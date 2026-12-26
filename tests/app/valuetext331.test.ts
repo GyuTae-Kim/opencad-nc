@@ -144,6 +144,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/place-ui.ts': { number: 1 },
   // 625차: 더한 프로그램의 자리와 각(한 줄이 만든다)
   'src/app/join-ui.ts': { number: 1 },
+  // 630차: 선반 합치기의 개수 · 거리 · 봉 · 여유 · 날의 폭(한 줄이 만든다)
+  'src/app/join-turn-ui.ts': { number: 1 },
   // 626차: 구멍 점검의 값 · 처음 번호와 간격(저마다 한 줄이 만든다)
   'src/app/hole-ui.ts': { number: 1 },
   'src/app/number-ui.ts': { number: 1 },
