@@ -418,7 +418,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 618차: 기계의 이동 범위 조각 받기(같은 둘째 then 인자) 2 → 3 · 셈하기(거절은 묶음의 말로) · 기계 파일 읽기(둘째 then 인자가 알림) · 해석기의 답을 쓰지 않음(약속이 아님)
       // 620차: 옮기기 점검 조각 받기(같은 둘째 then 인자) 3 → 4 · 다시 견주기(compare-ui.ts start — 읽기를 try로 다 잡아 탭의 말로) · 다시 그리기(기다림 없음)
       // 623차: 공구 준비표 조각 받기(같은 둘째 then 인자) 4 → 5 · 길이 재기(둘째 then 인자가 알림) · 더한 프로그램 읽기(파일마다 try로 다 잡음)
-      'panel-info.ts import': 6,
+      'panel-info.ts import': 7,
       // 624차: 길이 재기를 차례로 기다리게 바꿈(끝의 catch가 알림) p.host 1 → 0, (async 1 → 2 · 옮기고 돌리기 — 공구를 부르는 줄 찾기(글만 훑음), 짓고 견주기(끝의 catch가 상자의 말로 알림)
       'kit-ui.ts (async': 2,
       'place-ui.ts sliced': 1,
@@ -470,10 +470,15 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'export-data.ts import': 1,
       // 642차: 소재 고르기 — 상자 조각 받기(kit-ui.ts 4 → 5), 셈하기(sliced — then의 둘째가 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄. 나머지는 약속이 아니라 값을 버리는 줄.
       // 남은 살 깎기 — 한 파일로 잇기(link — 안에서 잡아 상자에 적음)와 까닭 적기
-      'buy-ui.ts sliced': 1,
+      // 643차: 돌리기 전 확인 — 상자 조각 받기(panel-info.ts 6 → 7), 깎기 조각 받기 · 인쇄 조각 받기(then의 둘째가 받음), 깎아 보기 · 프로그램 더하기 · 여는 일(안에서 잡음). 섞어 자르기의 셈(buy-ui.ts sliced 1 → 2, then의 둘째). 컨트롤러를 고르면 다시 읽기(notices.ts 1 → 2)
+      'check-ui.ts p.host.simLoader': 1,
+      'check-ui.ts heavyRun': 1,
+      'check-ui.ts import': 1,
+      'check-ui.ts m.printNow': 1,
+      'check-ui.ts (async': 2,
+      'buy-ui.ts sliced': 2,
       'buy-ui.ts import': 1,
       'buy-ui.ts m.printNow': 1,
-      'buy-ui.ts (done': 1,
       'buy-doc.ts (t': 1,
       'buy-doc.ts out.bad.push': 1,
       'rest-ui.ts link': 1,
@@ -522,7 +527,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 614차: 닿은 줄을 CSV로 저장(안을 try로 다 잡아 알림 — 거절 없음)
       'sim.ts this.saveTouches': 1,
       'main.ts installLocalization': 1,
-      'notices.ts host.reparse': 1,
+      'notices.ts host.reparse': 2,
       'panel-info.ts host.reparse': 1,
       'panel.ts load': 1,
     };

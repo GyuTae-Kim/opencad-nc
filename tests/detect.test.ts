@@ -241,3 +241,23 @@ describe('짧은 Fanuc 선반 글(567차)', () => {
       expect([t, detectLathe(t)]).toEqual([t, false]);
   });
 });
+
+describe('643차: CAM 파일의 컨트롤러', () => {
+  const at = (head: string): string => detectGcodeDialect(`${head}\nG21 G90\nT1 M6\nG4 P2\nG1 X1. F100\nM30\n`, 'part.nc');
+  it('머리에 적은 이름이 밑줄이나 빗금으로 이어져도 알아본다', () => {
+    expect(['( for Mach2/3 from Vectric )', '(Post Processor: mach3_mach4_post)', '(Post Processor: grbl_post)', '(Post Processor: linuxcnc_post)', '(Post Processor: fanuc_post)', '(Postprocessor Excellon Drilling: GRBL_11)'].map(at)).toEqual(['mach3', 'mach3', 'grbl', 'linuxcnc', 'fanuc', 'grbl']);
+    // 전에 맞게 읽던 것: 이름처럼 보이는 다른 글
+    expect(['(MACHINE 3)', '(MACH34 PART)', '(for grblHAL)', '(FANUC31)', '(made for Mach3.)'].map(at)).toEqual(['iso', 'iso', 'iso', 'iso', 'mach3']);
+  });
+  it('G64에 거리(P)를 적은 글은 LinuxCNC다. 주석과 P 없는 G64, O 번호가 있는 글은 전과 같다', () => {
+    expect(['G17 G91.1\nG64 P0.01', 'N10G90G64P0.02Q0.01', '(USE G64 P0.01)', 'G64', 'O1234\nG64\nG4 P100', '(HAAS)\nG64'].map(at)).toEqual(['linuxcnc', 'linuxcnc', 'iso', 'iso', 'fanuc', 'haas']);
+    // G4 P2: LinuxCNC에서 2초, 전에는 0.002초
+    const sec = (head: string): number => program('a.nc', `${head}\nG21 G90\nG0 X0 Y0 Z0\nG4 P2\nM30\n`).stats.time;
+    expect(sec('G64 P0.01') - sec('G64')).toBeCloseTo(1.998, 6);
+  });
+  it('이름이 없고 G91.1만 있으면 그대로 읽고 묻는다. 다르게 읽는 것이 없으면 묻지 않는다', () => {
+    const kinds = (t: string, dialect?: 'linuxcnc'): (string | undefined)[] => ((r) => ('program' in r ? (r.program.notices ?? []).map((n) => `${n.kind} ${n.hints}`) : []))(parseNcFile('a.nc', t, dialect ? { gcode: { dialect } } : {}));
+    const CAM = 'G90 G94 G17 G91.1\nG21\nG0 X0 Y0 Z5.\nG4 P2\nG1 Z-1. F100\nM30\n';
+    expect([program('a.nc', CAM).dialect, kinds(CAM), kinds(CAM, 'linuxcnc'), kinds(CAM.replace('G4 P2', 'G4 P2.')), kinds(CAM.replace('G91.1', ''))]).toEqual(['iso', ['dialect-maybe G91.1'], [], [], []]);
+  });
+});

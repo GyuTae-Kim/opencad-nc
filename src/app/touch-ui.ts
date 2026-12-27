@@ -42,6 +42,8 @@ export interface TouchHost {
   fixtures: { name: TouchName; more: string | null; face: string | null; box: SimBox }[];
   /** 무엇을 보았나 · 보지 않았나 */
   seen: string[];
+  /** 643차: 그 가운데 보지 못한 것만(돌리기 전 확인 — check-ui.ts): 소재에 닿는지에서, 고정구에 닿는지에서. fixture가 null이면 놓은 것이 없어 고정구를 하나도 보지 않았다 */
+  missed: { stock: string[]; fixture: string[] | null };
   /** 그 이동을 깎은 면의 이름. 면이 하나뿐인 프로그램이면 null */
   face: ((move: number) => string) | null;
   name(tool: number): [string, string?];

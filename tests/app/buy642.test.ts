@@ -113,3 +113,36 @@ it('파일이 적은 소재에서 시작하고, 판은 자르는 차례를 번�
   await vi.waitFor(() => expect(box().textContent).toContain('파일이 적은 소재는 X 쪽이 40 mm인데 토막은 39 mm입니다.'));
   expect(left(box())).toEqual([]);
 });
+
+it('643차: 크기가 다른 부품을 한 봉에 섞어 자르고, 이 부품의 몫만 견적에 넣는다. 파이프도 고른다', async () => {
+  open(TURN);
+  for (const [k, v] of [['부품의 꼴', 'tube'], ['넣는 크기의 뜻', 'blank'], ['부품의 바깥지름', '50'], ['부품의 안지름', '50'], ['부품의 길이', '600'], ['만들 개수', '3'], ['톱날 폭', '0'], ['비중(g/cm³)', '7.85']]) set(k!, v!);
+  expect(said()).toContain('바깥지름보다 작은 안지름');
+  set('부품의 안지름', '30');
+  at('붙여 넣을 소재 표(꼴, 크기, 길이, 값, 이름)').value = '파이프 50 x 10T x 1000 10\n판 60x600x2000 5\n둥근 봉 50 1000 40';
+  button('살 소재로 더하기').click();
+  button('함께 자를 부품 한 줄 더하기').click();
+  expect(said()).toContain('함께 자를 부품 1의 크기와 개수');
+  for (const [k, v] of [['바깥지름', '48'], ['안지름', '30'], ['길이', '400'], ['개수', '3'], ['이름', 'RING']]) set(`함께 자를 부품 1의 ${k}`, v!);
+  await vi.waitFor(() => expect([said(), rows('섞어 자르는 차례').length]).toEqual(['', 1]));
+  expect(rows('섞어 자르는 차례')[0]).toBe('1 | 파이프 ø50 / ø30 × 1,000 | 3 | 부품 1 shaft.nc 600 × 1부품 2 RING 400 × 1 | —');
+  expect([box().textContent!.includes('사는 값 ₩30'), box().textContent!.includes('판재 1줄은 뺐습니다.'), box().querySelectorAll('.by-bar svg').length, left(box())]).toEqual([true, true, 1, []]);
+  const [table, printed] = [vi.spyOn(files, 'saveBuy').mockImplementation(() => {}), vi.spyOn(sheet, 'printNow').mockResolvedValue()];
+  button('CSV로 저장').click();
+  button('인쇄').click();
+  await vi.waitFor(() => expect([table.mock.calls.length, printed.mock.calls.length]).toEqual([1, 1]));
+  expect([table.mock.calls[0]![1].map(([n, r]) => [n, r.length]), left(printed.mock.calls[0]![0] as HTMLElement)]).toEqual([[['함께 자르는 부품', 3], ['섞어 자르는 차례', 3], ['넣은 값', 6]], []]);
+  // 이 부품의 몫: 부피로 1600 × 600 : 1404 × 400 → 30원의 63.1%를 셋으로
+  button('견적에 넣기').click();
+  await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('[aria-label="소재 한 개의 값"]')?.value).toMatch(/^\d/));
+  expect(Number(document.querySelector<HTMLInputElement>('[aria-label="소재 한 개의 값"]')!.value)).toBeCloseTo((30 * 960_000) / (960_000 + 561_600) / 3, 6);
+  // 다시 열어도 남고, 다른 문서에서 이 부품을 골라 더할 수 있다
+  document.querySelector('.sc-back')!.remove();
+  startBuy(panel(), doc);
+  expect(at('함께 자를 부품 1의 이름').value).toBe('RING');
+  open(TURN, 'other.nc');
+  at('기억한 부품에서 더하기').value = '0';
+  at('기억한 부품에서 더하기').dispatchEvent(new Event('change'));
+  expect([at('함께 자를 부품 1의 이름').value, at('함께 자를 부품 1의 길이').value, at('함께 자를 부품 1의 개수').value]).toEqual(['shaft.nc', '600', '3']);
+});
+

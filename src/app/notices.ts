@@ -7,6 +7,7 @@
  * 받지 못해도 문서를 여는 조각(정보 탭 panel-info·3D 보기 띠 viewer-ui)에 넣지 않은 까닭: 그 조각이 늦거나 받지 못하면 띠가 빠진다
  * (tests/app/core-split.test.ts가 이 모듈이 첫 화면 그래프 밖이고 core.ts의 import() 하나로만 받는지, 옮긴 함수가 첫 화면 모듈로 돌아오지 않는지 본다)
  */
+import { NC_DIALECT_NAMES } from '../model';
 import type { NcDoc, PanelTab } from './doc';
 import { followTime, recallEdit, resumeEdit } from './doc-late';
 import { h, loadFailed, mixSpan, oneShot, toast } from './dom';
@@ -29,8 +30,8 @@ export interface NoticeView {
   text: Mixed;
   /** opts = 그 설정으로 다시 읽기, tab = 패널 탭 열기, add = 이 작업에 파일 더하기, goal = 이 목표 모양과 견주기, edit = 남은 줄을 이어서 고치기 */
   action?: { label: string; opts?: NcOpenOptions; tab?: PanelTab; add?: boolean; goal?: File; edit?: boolean };
-  /** 623차: 묻는 것이면 고를 것들(글, 기억할 값) — action 대신 */
-  picks?: [label: string, haasCalls: string][];
+  /** 623차: 묻는 것이면 고를 것들(글, 기억할 값) — action 대신. 643차: 값이 글이 아니면 그 설정으로 다시 읽기 */
+  picks?: [label: string, to: string | NcOpenOptions][];
 }
 
 const DIALECT_NOTICE: Record<string, string> = {
@@ -73,6 +74,9 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
           : LATHE_SYSTEM_NOTICE[n.system]!;
       v = { key: `lathe-system-${n.system}`, text: [text], action: { label: '체계 바꾸기', tab: 'info' } };
     }
+    // 643차: 컨트롤러의 이름을 적지 않은 CAM 파일
+    else if (n.kind === 'dialect-maybe')
+      v = { key: 'dialect-maybe', text: [`어느 컨트롤러의 프로그램입니까? ${n.hints![0]!}은(는) LinuxCNC와 Mach3에서 쓰는 코드인데, 파일에 컨트롤러의 이름이 없어 Fanuc처럼 읽었습니다. 소수점 없는 휴지(G4 P2)는 LinuxCNC와 Mach3에서 2초, Fanuc에서 0.002초입니다.`], picks: (['linuxcnc', 'mach3'] as const).map((dialect) => [NC_DIALECT_NAMES[dialect], { ...d.ncOptions, dialect }]) };
     // 623차: 기계마다 다르게 읽는 줄이라 묻고, 고른 것은 기계·읽기 설정에 기억한다
     else if (n.kind === 'haas-calls' && !n.asked) {
       const [reps, prog] = [Math.floor(n.call! / 10000), n.call! % 10000];
@@ -200,10 +204,10 @@ export function renderNotices(host: NoticeHost, d: NcDoc, keep: boolean): void {
       });
       row.append(b);
     }
-    for (const [label, haasCalls] of n.picks ?? []) {
+    for (const [label, to] of n.picks ?? []) {
       const b = h('button', { class: 'mb-btn', type: 'button' }, label);
       const { host: app } = host.panel;
-      b.addEventListener('click', () => app.setSettings({ ...app.settings, haasCalls }));
+      b.addEventListener('click', () => (typeof to === 'string' ? app.setSettings({ ...app.settings, haasCalls: to }) : void host.reparse(to)));
       row.append(b);
     }
     const x = h('button', { class: 'mb-btn icon', type: 'button', title: '이 안내 닫기', 'aria-label': '이 안내 닫기', 'aria-describedby': text.id, html: icon('close') });

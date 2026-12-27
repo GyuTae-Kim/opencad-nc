@@ -293,6 +293,8 @@ export const saveGauge = (d: NcDoc, tables: readonly LoadCell[][][]): void => sa
 export const saveFinish = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-finish.csv', (lang) => loadCsv(d, tables, lang));
 /** 640차: 공구 바꿔 보기(swap-ui.ts) */
 export const saveSwap = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-swap.csv', (lang) => loadCsv(d, tables, lang));
+/** 643차: 돌리기 전 확인(check-ui.ts) */
+export const saveCheck = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-check.csv', (lang) => loadCsv(d, tables, lang));
 /** 641차: 남은 살 깎기(rest-ui.ts) */
 export const saveRest = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-rest.csv', (lang) => loadCsv(d, tables, lang));
 /** 635차: 빈 이동 줄이기(tour-ui.ts tourTables) */

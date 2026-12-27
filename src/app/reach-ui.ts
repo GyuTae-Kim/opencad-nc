@@ -11,9 +11,11 @@ import { reachRanges, type ReachRange, type ReachResult, type ReachSetup } from 
 import { bookBar } from './book-ui';
 import { ParseWorkerClient } from './client';
 import { centered } from './comp-ui';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { docLate } from './core';
 import { lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan, putLive } from './dom';
+import { fileText, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
@@ -74,6 +76,47 @@ async function ask(d: NcDoc, seen: Seen, settings: NcSettings, key: string): Pro
     if (same()) Object.assign(seen, { error: e, result: null });
   }
   return same();
+}
+
+/** 643차: 이동 범위의 점검을 켜지 않은 문서(돌리기 전 확인에 더한 프로그램)의 답 */
+const beside = new WeakMap<NcDoc, Seen>();
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts). 화면과 같은 답을 쓰고, 셈하는 중이면 함께 기다린다 */
+export async function reachCheck(d: NcDoc, settings: NcSettings): Promise<CheckLine> {
+  const { use, list } = shop.get();
+  const setup = list[use];
+  const axes = axesOf(d);
+  if (!setup || axes.every((a) => setup.min[a] === null && setup.max[a] === null)) return checkLine('reach', { looked: false, count: 0, seen: [], gaps: [['기계가 움직이는 범위를 넣지 않았습니다. 정보 탭의 「기계의 이동 범위」에 넣으십시오.']] });
+  let seen = open.get(d) ?? beside.get(d);
+  if (!seen) beside.set(d, (seen = { nc: null, key: '', result: null, error: null, busy: null }));
+  while (!fresh(d, seen)) if (!(await settle(d, seen, settings))) await Promise.resolve();
+  const { result: r, error } = seen;
+  if (!r) return checkLine('reach', { looked: false, count: 0, seen: [], gaps: [errorParts(error, false)] });
+  if (r.odd) return checkLine('reach', { looked: false, count: 0, seen: [], gaps: [[verdict(d, setup, r)]] });
+  const inch = d.nc!.units === 'inch';
+  const u = unitLabel(d.scene.units);
+  const size = (v: number): string => fmtNum(v / (inch ? 25.4 : 1), inch ? 4 : 3);
+  const blank = missing(d, setup, r);
+  const open_ = axes.flatMap((a) => [...(setup.min[a] === null ? [`${AXES[a]} 최소`] : []), ...(setup.max[a] === null ? [`${AXES[a]} 최대`] : [])]);
+  const lost = axes.filter((a) => r.unknown[a]);
+  const near = axes.flatMap((a) => ([0, 1] as const).flatMap((s) => (r.near[a]![s] ? [{ a, s, ...r.near[a]![s]! }] : []))).reduce<{ a: number; s: 0 | 1; room: number; line: number } | null>((p, q) => (!p || q.room < p.room ? q : p), null);
+  const top = r.overs.reduce<ReachResult['overs'][0] | null>((p, q) => (!p || q.by > p.by ? q : p), null);
+  const gaps: Mixed[] = [
+    ...(open_.length ? [mix`넣지 않아 견주지 않은 끝: ${joinMixed(open_.map((x) => [x]))}`] : []),
+    ...(blank.length ? [mix`넣지 않은 값이 든 자리는 보지 않았습니다: ${joinMixed(blank.map((x) => [x]))}`] : []),
+    ...(lost.length && !blank.length ? [mix`자리를 모르는 이동이 있습니다: ${joinMixed(lost.map((a) => [AXES[a]!]))}`] : []),
+    ...(r.blind ? [[`기울인 평면이나 공구 끝점 제어로 가는 자리 ${fmtInt(r.blind)}개는 보지 않았습니다. 회전축의 중심을 몰라 직선 축의 자리를 알 수 없습니다.`]] : []),
+    ...(r.loose ? [[`얼마나 옮기는지 모르는 반경 보정의 이동 ${fmtInt(r.loose)}개는 적힌 자리로 봤습니다.`]] : []),
+  ];
+  return checkLine('reach', {
+    looked: axes.some((a) => r.seen[a] && (setup.min[a] !== null || setup.max[a] !== null)),
+    count: new Set(r.overs.map((v) => v.line)).size,
+    seen: [
+      joinMixed([[fileText(use)], ...axes.map((a): Mixed => [{ file: `${AXES[a]} ${setup.min[a] === null ? '—' : size(setup.min[a]!)} ~ ${setup.max[a] === null ? '—' : size(setup.max[a]!)} ${u}` }])]),
+      ...(near && near.room >= 0 && !top ? [joinMixed([[`가장 좁은 여유 ${size(near.room)} ${u}`], [near.s ? `${AXES[near.a]} 최대` : `${AXES[near.a]} 최소`], [`줄 ${fmtInt(near.line + 1)}`]])] : []),
+    ],
+    worst: top && { line: top.line, text: [top.side ? `${AXES[top.axis]} 최대를 ${size(top.by)} ${u} 넘음` : `${AXES[top.axis]} 최소를 ${size(top.by)} ${u} 넘음`] },
+    gaps,
+  });
 }
 
 /** 624차: 지은 글이 지금 고른 기계의 이동 범위에 드는지 [기계 이름, 한 줄]. 범위를 넣지 않았으면 null */

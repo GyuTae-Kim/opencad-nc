@@ -8,8 +8,8 @@
  */
 import './edit.css';
 import { pushAll } from '../arrays';
-import { BAR_SIZES, buyOf, pieceVolume, smallest, volumeOf, type Bar, type BarShape, type Buy, type BuyAsk, type Fit, type PartShape, type Plan, type Use } from '../buy';
-import { PART_SIZES, askOf, barOf, kilos, pastedRows, pieceOf, pounds, type HaveRow, type PartValues, type Pasted, type SawValues, type StockRow } from './buy-doc';
+import { BAR_SIZES, buyOf, pieceVolume, smallest, volumeOf, type Bar, type BarShape, type Buy, type BuyAsk, type Fit, type PartShape, type Piece, type Plan, type Use } from '../buy';
+import { PART_SIZES, askOf, barOf, kilos, mixAskOf, pastedRows, pieceOf, pounds, thinWall, type HaveRow, type MixRow, type PartValues, type Pasted, type SawValues, type StockRow } from './buy-doc';
 import { sliced } from './compare-ui';
 import { costBench, giveStock, putDensity } from './cost-ui';
 import { unitLabel, type NcDoc } from './doc';
@@ -20,19 +20,20 @@ import { COUNT, MINUTES, MONEY, SIZE, formOf } from './form-rows';
 import { fmtInt, fmtNum, screenLanguage } from './format';
 import { BUY, addPrograms, dropProgram, kitAgain, kitPrograms, kitStuff, kitStuffs, openCost, useKitStuff, type Program } from './kit-ui';
 import type { LoadCell } from './load-ui';
+import { mixAnswer, mixTables, type MixDone, type MixWords } from './mix-ui';
 import type { InfoPanel } from './panel-info';
 import { plain, saveValue } from './settings';
 import { INCH, tightOf, type Tight } from './span';
 import { openModal } from './url-dialog';
+import { mixOf } from '../mix';
 
 const TITLE = '소재 고르기';
-const SHAPES: readonly (readonly [BarShape, string])[] = [['round', '둥근 봉'], ['hex', '육각 봉'], ['flat', '각재'], ['sheet', '판재']];
+const SHAPES: readonly (readonly [BarShape, string])[] = [['round', '둥근 봉'], ['hex', '육각 봉'], ['flat', '각재'], ['tube', '파이프'], ['sheet', '판재']];
 const SHAPE = Object.fromEntries(SHAPES) as Record<BarShape, string>;
-const SIZES: Record<BarShape, readonly string[]> = { round: ['지름'], hex: ['맞변'], flat: ['폭', '두께'], sheet: ['두께', '폭'] };
-const PARTS: readonly (readonly [PartShape, string])[] = [['box', '네모난 것'], ['round', '둥근 것'], ['hex', '육각']];
-const PART_NAMES: Record<PartShape, readonly string[]> = { box: ['X', 'Y', 'Z'], round: ['지름', '길이'], hex: ['맞변', '길이'] };
+const SIZES: Record<BarShape, readonly string[]> = { round: ['지름'], hex: ['맞변'], flat: ['폭', '두께'], sheet: ['두께', '폭'], tube: ['바깥지름', '안지름'] };
+const PARTS: readonly (readonly [PartShape, string])[] = [['box', '네모난 것'], ['round', '둥근 것'], ['tube', '속이 빈 둥근 것'], ['hex', '육각']];
+const PART_NAMES: Record<PartShape, readonly string[]> = { box: ['X', 'Y', 'Z'], round: ['지름', '길이'], hex: ['맞변', '길이'], tube: ['바깥지름', '안지름', '길이'] };
 const BY: readonly (readonly [StockRow['by'], string])[] = [['piece', '하나에'], ['kg', '1 kg에'], ['lb', '1 lb에']];
-const KIND = { box: 'box', round: 'round', hex: 'hex' } as const;
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
 
@@ -40,6 +41,8 @@ const KEY = 'opencad-nc.stock';
 const FILES = 200;
 /** 재질마다 기억하는 줄의 수 */
 const ROWS = 2000;
+/** 643차: 함께 자를 부품의 줄 수 */
+const MIXED = 60;
 /** 하나에서 이보다 많이 나오면 그림에 토막마다의 줄을 긋지 않는다 */
 const DRAWN = 5000;
 interface Rack {
@@ -76,7 +79,9 @@ const partIn = (v: Record<string, unknown>): PartValues => ({
   grain: v.grain === 0 || v.grain === 1 || v.grain === 2 ? v.grain : null,
   count: whole(v.count),
   spare: whole(v.spare),
+  ...(Array.isArray(v.more) && v.more.length ? { more: list(v.more).slice(0, MIXED).map(mixIn) } : {}),
 });
+const mixIn = (v: Record<string, unknown>): MixRow => ({ name: word(v.name), shape: PARTS.find(([k]) => k === v.shape)?.[0] ?? 'round', size: (Array.isArray(v.size) ? v.size : []).slice(0, 3).map(some), grain: v.grain === 0 || v.grain === 1 || v.grain === 2 ? v.grain : null, count: whole(v.count) });
 function read(): Store {
   const got = readJson<unknown>(KEY, {});
   const v = plain(got) ? got : {};
@@ -115,6 +120,8 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   let was = store;
   let open = true;
   let done: Solved | null = null;
+  /** 643차: 섞어 자르는 답(함께 자를 부품을 넣었을 때 done 대신) */
+  let mixed: MixDone | null = null;
   let turn = 0;
   const progs = (): readonly Program[] => kitPrograms(d);
   const keep = (patch: Partial<Store>): void => {
@@ -146,7 +153,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
 
   // ── 상자 ──
   const { num: cell, text, pick, row } = formOf(() => paint());
-  const forms = { part: h('div', { class: 'pl-form' }), saw: h('div', { class: 'pl-form' }), shop: h('div', { class: 'pl-form' }), have: h('div', { class: 'pl-form' }) };
+  const forms = { part: h('div', { class: 'pl-form' }), mix: h('div', { class: 'pl-form' }), saw: h('div', { class: 'pl-form' }), shop: h('div', { class: 'pl-form' }), have: h('div', { class: 'pl-form' }) };
   const told = h('p', { class: 'hint', role: 'status' });
   const out = h('div', { class: 'rs-body', tabindex: -1 });
   const button = (label: string, look: string): HTMLButtonElement => h('button', { class: look, type: 'button' }, label);
@@ -190,7 +197,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
             row(
               '깎을 여유',
               h('span', {}, `깎을 여유(${u})`),
-              ...(box ? [size('옆면마다 깎을 여유', '옆면마다', v.side, (side) => setPart({ side }), true), size('윗면에서 깎을 여유', '윗면', v.top, (top) => setPart({ top }), true), size('아랫면에서 깎을 여유', '아랫면', v.bottom, (bottom) => setPart({ bottom }), true)] : [...(v.shape === 'round' ? [size('바깥면에서 깎을 여유(반지름에)', '바깥면(반지름에)', v.side, (side) => setPart({ side }), true)] : []), size('끝면마다 깎을 여유', '끝면마다', v.top, (top) => setPart({ top }), true)]),
+              ...(box ? [size('옆면마다 깎을 여유', '옆면마다', v.side, (side) => setPart({ side }), true), size('윗면에서 깎을 여유', '윗면', v.top, (top) => setPart({ top }), true), size('아랫면에서 깎을 여유', '아랫면', v.bottom, (bottom) => setPart({ bottom }), true)] : [...(v.shape === 'round' ? [size('바깥면에서 깎을 여유(반지름에)', '바깥면(반지름에)', v.side, (side) => setPart({ side }), true)] : v.shape === 'tube' ? [size('바깥면과 안쪽 면에서 깎을 여유(반지름에)', '바깥면과 안쪽 면(반지름에)', v.side, (side) => setPart({ side }), true)] : []), size('끝면마다 깎을 여유', '끝면마다', v.top, (top) => setPart({ top }), true)]),
             ),
             row('물리는 몫', h('span', {}, `물려서 버리는 몫(${u})`), size('토막마다 물려서 버리는 몫', box ? '바이스에 물리는 두께(Z)' : '척에 물리는 길이', v.hold, (hold) => setPart({ hold }), true)),
           ]
@@ -206,6 +213,56 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
       row('개수', h('span', {}, '개수'), cell('만들 개수', '만들 개수', v.count, COUNT, (count) => setPart({ count })), cell('여벌로 더 만들 개수', '여벌', v.spare, COUNT, (spare) => setPart({ spare }), '0')),
       ...spans(),
       h('div', { class: 'share-actions' }, more),
+    );
+  }
+  /** 643차: 한 봉에 섞어 자를 다른 부품 */
+  function drawMix(): void {
+    const rows = (): MixRow[] => part().more ?? [];
+    const setAt = (i: number, patch: Partial<MixRow>): void => setPart({ more: rows().map((r, k) => (k === i ? { ...r, ...patch } : r)) });
+    const again = (label?: string): void => {
+      drawMix();
+      paint();
+      if (label) refocus(forms.mix, label);
+    };
+    const add = (r: MixRow): void => {
+      if (rows().length >= MIXED) return;
+      setPart({ more: [...rows(), r] });
+      again(`함께 자를 부품 ${fmtInt(rows().length)}의 꼴`);
+    };
+    const others = Object.entries(store.docs).flatMap(([name, v]) => ((x) => (name !== d.name && x && v.count ? [{ name, v, x }] : []))(pieceOf(v)));
+    const from = others.length ? pick('기억한 부품에서 더하기', '', [['', '기억한 부품에서 더하기…'], ...others.map(({ name }, i): [string, string] => [String(i), name])], (i) => {
+      const o = others[Number(i)];
+      if (i && o) add({ name: o.name.slice(0, 60), shape: o.x.shape, size: [...o.x.size], grain: o.v.grain, count: o.v.count! + (o.v.spare ?? 0) });
+    }) : null;
+    for (const o of from?.options ?? []) if (o.value) o.translate = false;
+    forms.mix.replaceChildren(
+      ...rows().map((r, i) => {
+        const says = `함께 자를 부품 ${fmtInt(i + 1)}`;
+        const names = PART_NAMES[r.shape];
+        return row(
+          says,
+          h('span', {}, `부품 ${fmtInt(i + 2)}`),
+          pick(`${says}의 꼴`, r.shape, PARTS, (shape) => {
+            setAt(i, { shape: shape as PartShape, size: [], grain: null });
+            again(`${says}의 꼴`);
+          }),
+          ...names.map((name, k) => size(`${says}의 ${name}`, name, r.size[k] ?? null, (v) => setAt(i, { size: names.map((_, q) => (q === k ? v : (rows()[i]!.size[q] ?? null))) }))),
+          pick(`${says}의 결의 방향`, r.grain === null ? '' : String(r.grain), [['', '결은 상관없음'], ...(r.shape === 'box' ? names.map((n, k): [string, string] => [String(k), `소재의 길이 쪽에 부품의 ${n}`]) : [['0', '부품의 축이 소재의 길이 쪽'] satisfies [string, string]])], (x) => {
+            setAt(i, { grain: x === '' ? null : Number(x) });
+            paint();
+          }),
+          cell(`${says}의 개수`, '개수', r.count, COUNT, (count) => setAt(i, { count })),
+          text(`${says}의 이름`, '이름', r.name, (name) => setAt(i, { name })),
+          small('빼기', () => {
+            const left = rows().filter((_, k) => k !== i);
+            setPart({ more: left });
+            again();
+            [...forms.mix.querySelectorAll<HTMLElement>('.share-actions button')].at(-1)?.focus({ preventScroll: true });
+          }),
+        );
+      }),
+      h('p', { class: 'ce-note' }, '크기가 다른 부품을 넣으면 한 봉에 섞어 자르는 차례를 찾습니다. 여기에는 깎을 여유와 물리는 몫까지 든 토막의 크기를 넣으십시오. 봉과 파이프에서만 섞습니다.'),
+      h('div', { class: 'share-actions' }, small('함께 자를 부품 한 줄 더하기', () => add({ name: '', shape: part().shape, size: [], grain: part().grain, count: null })), from),
     );
   }
   /** 프로그램마다의 깎는 범위 */
@@ -289,7 +346,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
     });
     const box = h('details', { class: 'ga-more', open: shopOpen }, h('summary', {}, h('span', {}, `살 수 있는 소재 ${fmtInt(shop.length)}개`)), ...shopRows);
     box.addEventListener('toggle', () => (shopOpen = box.open));
-    const blank = { name: '', shape: part().shape === 'box' ? 'flat' : 'round', size: [], length: null } as const;
+    const blank = { name: '', shape: part().shape === 'box' ? 'flat' : part().shape === 'tube' ? 'tube' : 'round', size: [], length: null } as const;
     const add = (key: 'shop' | 'have', x: StockRow | HaveRow): void => {
       if (rack()[key].length >= ROWS) return;
       setRack({ [key]: [...rack()[key], x] } as unknown as Partial<Rack>);
@@ -358,6 +415,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   }
   function draw(): void {
     drawPart();
+    drawMix();
     drawSaw();
     drawRacks();
     paint();
@@ -367,11 +425,11 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   /** 셈하지 못하는 까닭(없으면 빈 줄) */
   function lacking(v: PartValues): string[] {
     const names = PART_NAMES[v.shape];
-    return [...names.flatMap((n, k) => ((v.size[k] ?? null) === null ? [`부품의 ${n}`] : [])), ...(v.count === null ? ['만들 개수'] : []), ...(store.saw.kerf === null ? ['톱날 폭'] : []), ...(rack().shop.some(barOf) || rack().have.some((x) => barOf(x) && x.count) ? [] : ['살 수 있는 소재나 가진 토막'])];
+    return [...names.flatMap((n, k) => ((v.size[k] ?? null) === null ? [`부품의 ${n}`] : [])), ...(thinWall(v.shape, v.size) ? ['바깥지름보다 작은 안지름'] : []), ...(v.more ?? []).flatMap((r, i) => (!r.count || PART_NAMES[r.shape].some((_, k) => (r.size[k] ?? null) === null) || thinWall(r.shape, r.size) ? [`함께 자를 부품 ${fmtInt(i + 1)}의 크기와 개수`] : [])), ...(v.count === null ? ['만들 개수'] : []), ...(store.saw.kerf === null ? ['톱날 폭'] : []), ...(rack().shop.some(barOf) || rack().have.some((x) => barOf(x) && x.count) ? [] : ['살 수 있는 소재나 가진 토막'])];
   }
   function paint(): void {
     const mine = ++turn;
-    done = null;
+    done = mixed = null;
     for (const b of [give, print, csv, xlsx]) b.disabled = true;
     const v = part();
     const lacks = lacking(v);
@@ -388,6 +446,25 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
     const foreign = !!currency && currency !== bench.currency;
     const q = askOf(v, store.saw, foreign ? shop.map((x) => ({ ...x, price: null })) : shop, have, bench.density, volumeOf)!;
     told.textContent = '셈하는 중입니다.';
+    const m = v.more?.length ? mixAskOf(v, store.saw, foreign ? shop.map((x) => ({ ...x, price: null })) : shop, have, bench.density, volumeOf) : null;
+    if (m) {
+      void sliced(mixOf(m.ask), () => open && mine === turn).then(
+        (mix) => {
+          if (!mix || !open || mine !== turn) return;
+          mixed = { ask: m.ask, mix, names: ['', ...v.more!.map((r) => r.name)], shop: m.shop.map((i) => shop[i]!), have: m.have.map((i) => have[i]!), sheets: m.sheets, density: bench.density, foreign: foreign ? currency : '' };
+          mixed.names[0] = d.name;
+          told.textContent = '';
+          for (const b of [print, csv, xlsx]) b.disabled = false;
+          give.disabled = mix.price === null || !mix.byPrice || !mix.uses;
+          out.replaceChildren(...lean(v), ...mixAnswer(mixed, mixWords(), true));
+        },
+        (e: unknown) => {
+          console.error(e);
+          if (open && mine === turn) told.textContent = '셈하지 못했습니다.';
+        },
+      );
+      return;
+    }
     void sliced(buyOf(q.ask), () => open && mine === turn).then(
       (buy) => {
         if (!buy || !open || mine !== turn) return;
@@ -408,9 +485,11 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
 
   const piece = (v: PartValues): string => {
     const x = pieceOf(v)!;
-    return x.shape === 'box' ? x.size.map(len).join(' × ') : `${x.shape === 'round' ? 'ø' : ''}${len(x.size[0]!)} × ${len(x.size[1]!)}`;
+    return pieceText(x);
   };
-  const barText = (b: Bar): string => `${b.shape === 'round' ? 'ø' : ''}${[...b.size, b.length].map(len).join(' × ')}`;
+  /** 643차: 속이 빈 것은 바깥지름 / 안지름 */
+  const pieceText = (x: Piece): string => (x.shape === 'box' ? x.size.map(len).join(' × ') : x.shape === 'tube' ? `ø${len(x.size[0]!)} / ø${len(x.size[1]!)} × ${len(x.size[2]!)}` : `${x.shape === 'round' ? 'ø' : ''}${len(x.size[0]!)} × ${len(x.size[1]!)}`);
+  const barText = (b: Bar): string => b.shape === 'tube' ? `ø${len(b.size[0]!)} / ø${len(b.size[1]!)} × ${len(b.length)}` : `${b.shape === 'round' ? 'ø' : ''}${[...b.size, b.length].map(len).join(' × ')}`;
   /** 토막의 크기와, 프로그램에 견줘 작은 데 */
   function lean(v: PartValues): HTMLElement[] {
     const x = pieceOf(v);
@@ -424,15 +503,16 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
     };
     const tight = progs().flatMap((y) => (y.span ? tightOf(x, y.span).map((t) => ({ y, t })) : []));
     return [
-      h('p', {}, h('b', {}, '토막 하나'), ' ', file(`${piece(v)} ${u}`), ' — ', h('span', {}, '들어가는 가장 작은 소재'), ': ', ...([['둥근 봉', `ø${len(s.round[0])}`], ['육각 봉', len(s.hex[0])], ['각재', `${len(s.flat[0])} × ${len(s.flat[1])}`], ['판의 두께', len(s.sheet)]] as const).flatMap(([n, t], k) => [...(k ? [' · '] : []), h('span', {}, n), ' ', file(t)])),
+      h('p', {}, h('b', {}, '토막 하나'), ' ', file(`${piece(v)} ${u}`), ' — ', h('span', {}, '들어가는 가장 작은 소재'), ': ', ...([['둥근 봉', `ø${len(s.round[0])}`], ['육각 봉', len(s.hex[0])], ['각재', `${len(s.flat[0])} × ${len(s.flat[1])}`], ['판의 두께', len(s.sheet)], ...(s.tube ? [['파이프', `ø${len(s.tube[0])} / ø${len(s.tube[1])}`] as const] : [])] as const).flatMap(([n, t], k) => [...(k ? [' · '] : []), h('span', {}, n), ' ', file(t)])),
       ...(tight.length ? [h('p', { class: 'ud-error' }, h('b', {}, '토막이 프로그램에 견줘 작습니다.')), h('ul', { class: 'rs-why' }, ...tight.map(({ y, t }) => h('li', {}, ...(progs().length > 1 ? [file(y.name), ': '] : []), ...says[t.what](t))))] : []),
     ];
   }
+  const mixWords = (): MixWords => ({ u, len, money: costBench().money, weigh: (v) => weigh({ density: costBench().density }, v), shape: (b) => SHAPE[b.shape], bar: barText, piece: pieceText, whyNot });
   const stuffName = (s: Solved, of: 'shop' | 'have', i: number): Says => {
     const x = s[of][i]!;
     return [...(of === 'have' ? [h('b', {}, '가진 토막'), ' '] : []), h('span', {}, SHAPE[x.shape]), ' ', file(barText(s.ask[of][i]!.bar)), ...(x.name ? [' ', file(x.name)] : [])];
   };
-  const weigh = (s: Solved, mm3: number): string => {
+  const weigh = (s: Pick<Solved, 'density'>, mm3: number): string => {
     const kg = kilos(mm3, s.density!);
     return inch ? `${fmtNum(pounds(kg), 2)} lb` : `${fmtNum(kg, 2)} kg`;
   };
@@ -505,7 +585,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
 
     // ── 알아 둘 것 ──
     const v = s.part;
-    const zero = [...(v.basis === 'part' ? [...(v.shape !== 'hex' && v.side === null ? [v.shape === 'box' ? '옆면마다 깎을 여유' : '바깥면에서 깎을 여유(반지름에)'] : []), ...(v.shape === 'box' ? [...(v.top === null ? ['윗면에서 깎을 여유'] : []), ...(v.bottom === null ? ['아랫면에서 깎을 여유'] : [])] : v.top === null ? ['끝면마다 깎을 여유'] : []), ...(v.hold === null ? ['토막마다 물려서 버리는 몫'] : [])] : []), ...(s.saw.end === null && ask.shop.concat(ask.have as never[]).some((x) => x.bar.shape !== 'sheet') ? ['봉마다 못 쓰는 끝'] : []), ...(s.saw.edge === null && ask.shop.concat(ask.have as never[]).some((x) => x.bar.shape === 'sheet') ? ['판의 둘레에서 못 쓰는 폭'] : [])];
+    const zero = [...(v.basis === 'part' ? [...(v.shape !== 'hex' && v.side === null ? [v.shape === 'box' ? '옆면마다 깎을 여유' : v.shape === 'tube' ? '바깥면과 안쪽 면에서 깎을 여유(반지름에)' : '바깥면에서 깎을 여유(반지름에)'] : []), ...(v.shape === 'box' ? [...(v.top === null ? ['윗면에서 깎을 여유'] : []), ...(v.bottom === null ? ['아랫면에서 깎을 여유'] : [])] : v.top === null ? ['끝면마다 깎을 여유'] : []), ...(v.hold === null ? ['토막마다 물려서 버리는 몫'] : [])] : []), ...(s.saw.end === null && ask.shop.concat(ask.have as never[]).some((x) => x.bar.shape !== 'sheet') ? ['봉마다 못 쓰는 끝'] : []), ...(s.saw.edge === null && ask.shop.concat(ask.have as never[]).some((x) => x.bar.shape === 'sheet') ? ['판의 둘레에서 못 쓰는 폭'] : [])];
     const unpriced = buy.shop.flatMap((x, i) => (x.n && ask.shop[i]!.price === null ? [i] : []));
     const loose = [...new Set((best?.uses ?? []).filter((x) => x.nest && !fitAt(s, x).sure).map((x) => fitAt(s, x)))];
     const sheets = (best?.uses ?? []).some((x) => x.nest);
@@ -534,8 +614,10 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
     const more = by === null ? '' : `${len(by)} ${u}`;
     if (what === 'length') return `길이가 ${more} 모자랍니다.`;
     if (what === 'thick') return `두께가 ${more} 모자랍니다.`;
+    if (what === 'solid') return '속이 빈 소재라 속이 찬 토막은 나오지 않습니다.';
+    if (what === 'bore') return `파이프의 안지름이 ${more} 큽니다.`;
     if (what === 'plane') return '판의 폭이나 길이가 모자랍니다.';
-    return bar.shape === 'round' ? `지름이 ${more} 모자랍니다.` : bar.shape === 'hex' ? `맞변이 ${more} 모자랍니다.` : '폭이나 두께가 모자랍니다.';
+    return bar.shape === 'round' || bar.shape === 'tube' ? `지름이 ${more} 모자랍니다.` : bar.shape === 'hex' ? `맞변이 ${more} 모자랍니다.` : '폭이나 두께가 모자랍니다.';
   }
 
   // ── 그림 ──
@@ -602,10 +684,14 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   // ───────────────────────── 표와 종이 ─────────────────────────
 
   type Sheet = [name: string, rows: LoadCell[][]];
+  const lenCell = (mm: number | null | undefined): LoadCell => (mm === null || mm === undefined ? '' : [mm / f, inch ? 4 : 3]);
+  const moneyCell = (v: number | null): LoadCell => (v === null ? '' : [v, Math.max(costBench().places, 2)]);
+  function mixSheets(s: MixDone): Sheet[] {
+    return mixTables(s, lenCell, moneyCell, (v) => (s.density === null ? '' : [kilos(v, s.density), 3]), (b) => SHAPE[b.shape], u, costBench().currency);
+  }
   function tables(s: Solved): Sheet[] {
     const bench = costBench();
-    const L = (mm: number | null | undefined): LoadCell => (mm === null || mm === undefined ? '' : [mm / f, inch ? 4 : 3]);
-    const money = (v: number | null): LoadCell => (v === null ? '' : [v, Math.max(bench.places, 2)]);
+    const [L, money] = [lenCell, moneyCell];
     const bar = (of: 'shop' | 'have', i: number): LoadCell[] => {
       const b = s.ask[of][i]!.bar;
       return [of === 'have' ? '가진 토막' : '살 소재', SHAPE[b.shape], L(b.size[0]), L(b.size[1]), L(b.length), { file: s[of][i]!.name }];
@@ -621,18 +707,19 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
           ]
         : []),
       ['한 가지만 살 때', [[...bars, '하나에서 나오는 토막', '사는 수', '사는 값', '부품 하나에', '통화', '버리는 몫(%)', '버리는 무게(kg)', '비고'], ...s.ask.shop.map((_, i): LoadCell[] => ((y) => [...bar('shop', i), [buy.shop[i]!.n, 0], y ? [y.buy[i]!, 0] : '', money(y?.price ?? null), money(y?.price === null || !y ? null : y.price / s.part.count!), { file: bench.currency }, y ? [(y.waste / y.used) * 100, 2] : '', y ? kg(y.waste) : '', buy.shop[i]!.n ? (y && y.price === null ? '값을 모름' : '') : whyNot(buy.shop[i]!, s.ask.shop[i]!.bar)])(buy.alone[i] ?? null))]],
-      ['넣은 값', [['항목', '값', '단위'], ...PART_NAMES[KIND[x.shape]].map((name, k): LoadCell[] => [`토막의 ${name}`, L(x.size[k]), { file: u }]), ['만들 개수', [s.part.count!, 0], ''], ['여벌', [s.part.spare ?? 0, 0], ''], ['톱날 폭', L(s.saw.kerf), { file: u }], ['봉마다 못 쓰는 끝', L(s.saw.end ?? 0), { file: u }], ['판의 둘레에서 못 쓰는 폭', L(s.saw.edge ?? 0), { file: u }], ['비중(g/cm³)', s.density === null ? '' : [s.density, 3], ''], ['토막 하나의 무게(kg)', kg(pieceVolume(x)), ''], ...(buy.best ? [['사는 값', money(buy.best.price), { file: bench.currency }] satisfies LoadCell[], ['버리는 무게(kg)', kg(buy.best.waste), ''] satisfies LoadCell[]] : [])]],
+      ['넣은 값', [['항목', '값', '단위'], ...PART_NAMES[x.shape].map((name, k): LoadCell[] => [`토막의 ${name}`, L(x.size[k]), { file: u }]), ['만들 개수', [s.part.count!, 0], ''], ['여벌', [s.part.spare ?? 0, 0], ''], ['톱날 폭', L(s.saw.kerf), { file: u }], ['봉마다 못 쓰는 끝', L(s.saw.end ?? 0), { file: u }], ['판의 둘레에서 못 쓰는 폭', L(s.saw.edge ?? 0), { file: u }], ['비중(g/cm³)', s.density === null ? '' : [s.density, 3], ''], ['토막 하나의 무게(kg)', kg(pieceVolume(x)), ''], ...(buy.best ? [['사는 값', money(buy.best.price), { file: bench.currency }] satisfies LoadCell[], ['버리는 무게(kg)', kg(buy.best.waste), ''] satisfies LoadCell[]] : [])]],
     ];
   }
   function paper(): void {
     const now = done;
-    if (!now) return;
+    const mix = mixed;
+    if (!now && !mix) return;
     void import('./sheet').then(
       (m) => {
         loadDone(BUY);
         void m.printNow(
-          h('section', { class: 'sheet' }, h('h1', {}, TITLE), h('p', {}, file(progs().map((x) => x.name).join(', '))), h('p', {}, h('span', {}, '재질'), ' ', file(kitStuff()), ' · ', h('span', {}, '만들 개수'), ' ', file(fmtInt(now.part.count!)), ...(now.part.spare ? [' · ', h('span', {}, '여벌'), ' ', file(fmtInt(now.part.spare))] : []), ' · ', h('span', {}, '톱날 폭'), ' ', file(`${len(now.saw.kerf!)} ${u}`)), ...lean(now.part), ...answer(now, false)),
-          () => open && done === now,
+          h('section', { class: 'sheet' }, h('h1', {}, TITLE), h('p', {}, file(progs().map((x) => x.name).join(', '))), h('p', {}, h('span', {}, '재질'), ' ', file(kitStuff()), ' · ', h('span', {}, '만들 개수'), ' ', file(fmtInt(part().count!)), ...(part().spare ? [' · ', h('span', {}, '여벌'), ' ', file(fmtInt(part().spare!))] : []), ' · ', h('span', {}, '톱날 폭'), ' ', file(`${len(store.saw.kerf!)} ${u}`)), ...lean(part()), ...(now ? answer(now, false) : mixAnswer(mix!, mixWords(), false))),
+          () => open && done === now && mixed === mix,
         );
       },
       (e: unknown) => {
@@ -657,7 +744,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   const close = openModal({
     parent: document.getElementById('app')!,
     title: TITLE,
-    body: [about, head('부품'), forms.part, head('자르기'), forms.saw, head('살 수 있는 소재'), forms.shop, head('가진 토막'), forms.have, told, out],
+    body: [about, head('부품'), forms.part, head('함께 자를 다른 부품'), forms.mix, head('자르기'), forms.saw, head('살 수 있는 소재'), forms.shop, head('가진 토막'), forms.have, told, out],
     buttons: [give, print, csv, xlsx, no],
     describe: about,
     first: forms.part.querySelector<HTMLElement>('select')!,
@@ -671,16 +758,21 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
   };
   no.addEventListener('click', leave);
   give.addEventListener('click', () => {
-    const price = done?.buy.best?.price;
+    // 643차: 섞어 자르면 사는 값을 토막의 부피로 나눠 이 부품의 몫만 넣는다
+    const share = mixed && ((l) => l[0]! / l.reduce((a, b) => a + b, 0))(mixed.ask.parts.map((x) => pieceVolume(x.piece) * x.count));
+    const price = mixed ? mixed.mix.price : done?.buy.best?.price;
     if (price === undefined || price === null) return;
-    giveStock(d, Number((price / done!.part.count!).toPrecision(12)));
-    const count = done!.part.count!;
+    const count = part().count!;
+    giveStock(d, Number(((price * (share ?? 1)) / count).toPrecision(12)));
     leave();
     openCost(p, d);
-    toast(`${fmtInt(count)}개를 만들 때 한 개에 드는 소재의 값을 견적에 넣었습니다. 개수가 달라지면 다시 고르십시오.`, 'info', 8000);
+    toast(share !== null ? `사는 값을 토막의 부피로 나눈 이 부품의 몫을 견적에 넣었습니다(${fmtInt(count)}개를 만들 때). 개수나 함께 자르는 부품이 달라지면 다시 고르십시오.` : `${fmtInt(count)}개를 만들 때 한 개에 드는 소재의 값을 견적에 넣었습니다. 개수가 달라지면 다시 고르십시오.`, 'info', 8000);
   });
   print.addEventListener('click', paper);
-  const save = (as: 'csv' | 'xlsx') => (): void => void (done && ((s) => withExport(BUY, (m) => m.saveBuy(d, tables(s), as)))(done));
+  const save = (as: 'csv' | 'xlsx') => (): void => {
+    const sheets = mixed ? mixSheets(mixed) : done && tables(done);
+    if (sheets) withExport(BUY, (m) => m.saveBuy(d, sheets, as));
+  };
   csv.addEventListener('click', save('csv'));
   xlsx.addEventListener('click', save('xlsx'));
 }

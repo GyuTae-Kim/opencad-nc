@@ -135,6 +135,7 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/hole-ui.ts', "class: 'reach-state', role: 'status'", 1, '626차 구멍 점검의 답 한 줄 — 자리와 확인할 것의 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/power-ui.ts', "class: 'hint', role: 'status'", 1, '634차 깎는 힘과 동력의 답 한 줄 — 재는 중 · 한도를 넘는 줄의 수(몇 %인지는 aria-hidden 칸)', '둠'],
   ['17', 'src/app/swap-ui.ts', "class: 'hint', role: 'status'", 1, '640차 두 공구로 깎아 보는 중과, 쓸 수 있는 공구의 수', '둠'],
+  ['17', 'src/app/check-ui.ts', "class: 'hint', role: 'status'", 1, '643차 돌리기 전 확인에서 끝까지 깎아 보는 중과 그만둠', '둠'],
   ['17', 'src/app/buy-ui.ts', "class: 'hint', role: 'status'", 1, '642차 소재 고르기에서 넣지 않은 값과 셈하는 중', '둠'],
   ['17', 'src/app/rest-ui.ts', "class: 'hint', role: 'status'", 1, '641차 남은 살을 찾는 중과, 살이 남은 자리의 수', '둠'],
   ['17', 'src/app/finish-ui.ts', "class: 'hint', role: 'status'", 1, '637차 거칠기를 셈하는 중과, 넣은 값보다 거친 줄의 수', '둠'],

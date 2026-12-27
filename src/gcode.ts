@@ -953,6 +953,19 @@ const SIEMENS_MODE_FORM: RegExp[] = [
   /^\s*(?:N\d+\s+)?L\s*\d+(?:\s+P\s*\d+)?\s*$/im,
 ];
 
+/** 643차: 모서리를 벗어나도 되는 거리를 적은 G64(LinuxCNC) */
+const TOLERANCE = /(?:^|[^A-Z0-9.#])G\s*64(?![\d.])[ \t]*P\s*[-+.\d]/im;
+/**
+ * 643차: 어느 컨트롤러의 것인지 이름이 없는 CAM 파일. 원호의 중심을 재는 법(G91.1 · G90.1)은 LinuxCNC · Mach3 · GRBL에 있고 Fanuc과 Haas에는 없다. 셋 가운데 어느 것인지는 글로 모르므로 판별은 그대로 두고 묻는다.
+ * 그림이 같은 파일까지 묻지 않게, ISO와 다르게 읽는 것이 든 글만이다: 소수점 없는 휴지(G4 P2 · G82 … P1 — 2초를 0.002초로), G73 · G83(되돌아가는 틈), G10, 변수
+ */
+const CENTERS = /(?:^|[^A-Z0-9.#])G\s*(9[01]\.1)(?!\d)/im;
+const READ_APART = /(?:^|[^A-Z0-9.#])G\s*(?:(?:0?4|8[1-9])(?![\d.])[^\n]*\sP\s*\d+(?![\d.])|(?:10|73|83)(?![\d.]))|#\d/im;
+const whichCam = (head: string): string | null => {
+  const code = detectCode(head);
+  return READ_APART.test(code) ? (CENTERS.exec(code)?.[1] ?? null) : null;
+};
+
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
 let codeCache: { head: string; code: string } | null = null;
 function detectCode(head: string): string {
@@ -1024,10 +1037,12 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
   const sm = siemensMarks(code);
   if (sm >= 2 || (sm === 1 && !linuxSub && !fanucStrong)) return 'siemens';
   // 543차: 블록 가운데의 주축 고르기 낱말 `$n`(M3 $0 S1000·M5 $-1 — LINUXCNC_SPINDLE)도 LinuxCNC(544차: 줄 첫 `$0 M3 S1000`도). Siemens 판단 뒤라 Siemens 알림 글 안의 $는 보지 않는다
-  if (linuxSub || /linuxcnc|\bemc2?\b/i.test(head) || LINUXCNC_SPINDLE.test(code) || linuxLathe(code)) return 'linuxcnc';
+  if (linuxSub || /linuxcnc|\bemc2?(?![a-z0-9])/i.test(head) || LINUXCNC_SPINDLE.test(code) || linuxLathe(code)) return 'linuxcnc';
   // 542차: 줄 첫 $라도 Siemens 시스템 변수 꼴($ + 글자 한둘 + _ — SIEMENS_MARKS)은 GRBL 명령이 아니다(O 번호 줄이 있어 Siemens로 보지 않은 글도)
-  if (/\bgrbl\b/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
-  if (/\bmach\s*[34]\b/i.test(head)) return 'mach3';
+  // 643차: CAM이 머리에 적는 이름은 밑줄이나 빗금으로 이어진다 — FreeCAD 「(Post Processor: grbl_post)」 · 「mach3_mach4_post」, Vectric 「(for Mach2/3 from Vectric)」.
+  // `\b`는 밑줄 앞에서 맞지 않아, 이름을 적어 놓은 파일이 ISO로 읽혔다(G4 P2가 2초가 아니라 0.002초)
+  if (/\bgrbl(?![a-z0-9])/i.test(head) || /^\s*\$(?!\$?[A-Z]{1,2}_[A-Z])[A-Z0-9$#]/m.test(head)) return 'grbl';
+  if (/\bmach\s*(?:2\s*\/\s*)?[34](?:mill|turn)?(?![a-z0-9])/i.test(head)) return 'mach3';
   // Haas: 주석의 "HAAS"(Fusion·Mastercam 포스트 머리), Haas만 쓰는 코드 G187·G103·G154·G110~G129·G150·M130.
   // 선반 프로그램의 G112·G113(극좌표 보간)은 빼고, M97(Haas 지역 부프로그램)은 다른 기계도 쓸 수 있어 표지로 보지 않는다(어느 방언이든 읽는다)
   // 53차: 괄호 안에 '('를 받지 않는다 — 같은 뜻(haas 앞 마지막 '('부터 맞춤)이고, '('가 수만 개 이어진 글에서 자리마다 줄 끝까지 다시 훑던 것(수십 초)을 없앤다
@@ -1041,8 +1056,10 @@ export function detectGcodeDialect(head: string, name?: string): NcDialect {
       if (!((m[1] === '112' || m[1] === '113') && (lathe ??= detectLathe(head) || !/(?:^|[\s\d.])Y\s*[-+]?\.?\d/im.test(code)))) return 'haas';
     if (/(?:^|[^A-Z0-9.#])M\s*130(?!\d)/im.test(code)) return 'haas';
   }
-  if (/^\s*[O:]\d{1,8}\b/im.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc\b/i.test(head))
+  if (/^\s*[O:]\d{1,8}\b/im.test(code) || /\b(?:G65|WHILE\s*\[|IF\s*\[|GOTO\s*\d)/i.test(code) || /#[1-9]\d{2,3}\s*=/.test(code) || /\bfanuc(?![a-z0-9])/i.test(head))
     return 'fanuc';
+  // 643차: G64에 P(벗어나도 되는 거리)를 적는 것은 LinuxCNC다 — 설명서 「G64 <P- <Q->>」. Fanuc · Haas · Mach3 · Mach4의 G64에는 P가 없고, Sinumerik은 위에서 골랐다
+  if (TOLERANCE.test(code)) return 'linuxcnc';
   // 536차: 표지가 없는 글은 파일 이름도 본다 — Sinumerik은 주 프로그램을 _MPF, 부프로그램을 _SPF 꼴로 두고 그 확장자로 내보낸다(검색 요지). 전에는 `G71`·`T1 D1`·`G4 F2`만 쓴
   // .MPF가 ISO로 읽혀 「지원하지 않는 G71」(G70 인치 프로그램은 mm로 — 25.4분의 1)이었고 G4 F2 휴지를 세지 않았으며, 함께 연 L10.SPF를 `L10`으로 부르지 않았다(경고 없이
   // 부프로그램 경로가 빠짐). ISO로 잘못 읽히는 Siemens 꼴(SIEMENS_MODE_FORM)이 있을 때만 — 없으면 ISO와 같은 그림이라 전처럼 둔다. 괄호 주석·# 변수·M98/G65 P·
@@ -7320,7 +7337,11 @@ export function parseGcode(input: Uint8Array | ArrayBuffer | string | NcSource, 
   if (opts.again) r.again();
   const p = r.finish(opts);
   // Haas로 판별했으면 알린다(G73·G83의 K = 최소 절입, G70~G72 = 볼트 구멍 패턴처럼 뜻이 바뀌는 코드가 있다)
-  if (dialect === 'haas' && (!opts.dialect || opts.dialect === 'auto')) (p.notices ??= []).unshift({ kind: 'dialect', dialect });
+  if (!opts.dialect || opts.dialect === 'auto') {
+    if (dialect === 'haas') (p.notices ??= []).unshift({ kind: 'dialect', dialect });
+    const mark = dialect === 'iso' && whichCam(getHead());
+    if (mark) (p.notices ??= []).unshift({ kind: 'dialect-maybe', hints: [`G${mark}`] });
+  }
   return p;
 }
 

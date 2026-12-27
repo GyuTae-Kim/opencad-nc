@@ -5,7 +5,7 @@
  */
 import { compOf, lineIn, wideNc } from './comp-ui';
 import { isFramed } from 'opencad-site-kit/embed/app';
-import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MODAL_CSS, MOVE_RAPID, NC_DIALECT_NAMES } from '../model';
+import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MODAL_CSS, MOVE_RAPID, NC_DIALECT_NAMES, carried } from '../model';
 import { faceRows, type FaceRow } from '../sim/face';
 import { hasCutMoves, simBlocker, simToolRows, usedTools } from '../sim/setup';
 import type { SimToolTable } from '../sim/tool';
@@ -77,7 +77,7 @@ export function usedValues(nc: NcPayload): { tools: Map<number, Used>; wcs: numb
       u = tools.get(t) ?? { h: new Set(), d: new Set(), feed: new Map(), spin: new Map() };
       tools.set(t, u);
     }
-    if (m.hNum[i]! >= 0) u.h.add(m.hNum[i]!);
+    if (m.hNum[i]! >= 0 && !carried(m, i)) u.h.add(m.hNum[i]!);
     if (m.dNum[i]! >= 0) u.d.add(m.dNum[i]!);
     if (m.kind[i] === MOVE_RAPID) continue;
     if (m.feed[i]! > 0) add(u.feed, m.flags[i]! & (FLAG_PER_REV | FLAG_INVERSE_TIME), m.feed[i]!);
@@ -395,6 +395,8 @@ async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null, far: (() => Prom
   }
   if (cut && far && alive()) cut = [...cut, ...(await far())];
   if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? []), ...(d.tour?.() ?? []), ...(d.gauge?.() ?? []), ...(d.finish?.() ?? [])];
+  // 643차: 돌리기 전 확인은 그 사이 바뀐 값으로 다시 본 뒤에
+  if (cut && d.check && alive()) cut = [...cut, ...(await d.check())];
   if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 

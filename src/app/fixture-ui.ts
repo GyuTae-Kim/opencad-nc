@@ -146,6 +146,8 @@ export interface FixtureReport extends FixturePlan {
   rows: FixtureRow[];
   /** 보지 못한 것까지 말하는 글 */
   says: string[];
+  /** 643차: 그 가운데 보지 못한 것만 */
+  missed: string[];
   /** 여유 */
   clear: number;
 }
@@ -325,7 +327,7 @@ export class FixtureDesk {
       const plan = this.result ? this.plan : this.gather(d);
       const result = this.result ?? (plan.pieces.length ? await once(this.host, this.request(d, plan), signal) : { rows: [], high: 0 });
       if (!result) return 'stopped';
-      if (this.of === d.nc && now() === was) return { ...plan, rows: result.rows, says: this.says(plan, result.high), clear: this.book!.clear };
+      if (this.of === d.nc && now() === was) return { ...plan, rows: result.rows, says: this.says(plan, result.high), missed: this.missed(plan, result.high), clear: this.book!.clear };
       if (this.of !== d.nc) return 'stopped';
     }
   }
@@ -397,8 +399,14 @@ export class FixtureDesk {
     return pieces.length ? spanOf(pieces) : null;
   }
 
+  /** 643차: 놓은 것과 파일의 모양을 알아보는 글(고쳤으면 다시 보아야 한다) */
+  stamp(d: NcDoc): string {
+    this.open(d);
+    return JSON.stringify([this.book!.clear, [...this.book!.faces].map(([k, s]) => [k, writeSet(s), s.files.map((f) => !!f.mesh)])]);
+  }
+
   /** 놓은 것에서 보지 못한 것 */
-  private says({ pieces, lost, unset }: FixturePlan, high: number): string[] {
+  private missed({ pieces, lost, unset }: FixturePlan, high: number): string[] {
     const used = pieces.length ? this.host.rows() : [];
     const none = (keys: readonly (typeof BODY_KEYS)[number][]): number => used.filter((r) => keys.some((k) => !r.tool[k])).length;
     const [shank, holder, dia] = [none(['fluteLen', 'shankDia']), none(['holderAt', 'holderDia']), used.filter((r) => r.diameterFrom === 'default').length];
@@ -410,6 +418,13 @@ export class FixtureDesk {
       ...(dia ? [`지름을 모르는 공구 ${fmtInt(dia)}개는 기본값으로 봤습니다.`] : []),
       ...(high ? [`높이를 모르는 이동 ${fmtInt(high)}개(기계 좌표로 물러난 뒤 옆으로 가는 것 등)는 보지 않았습니다.`] : []),
       ...(this.host.guessed() && pieces.length && [...this.book!.faces.values()].some((s) => s.vise) ? ['소재 상자를 절삭 범위에서 추정해 바이스의 자리도 추정입니다. 소재의 바닥과 옆면을 실제와 맞추십시오.'] : []),
+    ];
+  }
+  /** 보지 못한 것과, 무엇을 어떻게 보는지 */
+  private says(plan: FixturePlan, high: number): string[] {
+    const { pieces } = plan;
+    return [
+      ...this.missed(plan, high),
       ...(pieces.some((x) => x.mesh) ? ['파일의 모양은 잘게 나눈 칸마다의 가장 높은 데로 봅니다. 칸 하나 안에서 갈리는 것은 닿음이 아니라 가까운 곳으로 적습니다.'] : []),
       ...(pieces.length ? ['재생 자리와 상관없이 프로그램 전체를 급속까지 봅니다. 공구는 위로 곧게 이어진 것으로 보고, 놓지 않은 것(바이스의 몸통 · 테이블 · 스핀들)은 보지 않습니다.'] : []),
     ];

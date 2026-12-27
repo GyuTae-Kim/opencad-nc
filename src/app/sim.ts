@@ -287,7 +287,7 @@ function nameBy(el: Element, by: Element): void {
 }
 
 /** 깎기 탭의 묶음과, 이름이 그 제목인 칸 묶음 */
-const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group', 'data-group': title }, h('h3', {}, title), ...children);
 const fields = (title: string, ...children: (Node | null)[]): HTMLElement => {
   const sec = group(title, ...children);
   sec.setAttribute('role', 'group');
@@ -1688,6 +1688,31 @@ export class SimView {
     return rows ? new Set(rows.filter((r) => r.state === '닿음').map((r) => r.line)).size : null;
   }
 
+  /** 643차: 깎아 본 답에 드는 값들(소재 · 공구 · 면 · 해상도 · 고정구 · 보정)을 알아보는 글. 다르면 다시 보아야 한다 */
+  stamp(d: NcDoc): string {
+    this.prepare(d);
+    return this.turning ? this.turn.stamp(d) : JSON.stringify([this.rows.map((r) => [r.number, r.tool, r.teeth, r.diameterFrom]), [...this.stocks], this.viewKey(), this.merged, this.prefs.res, this.comp?.key, this.desk.stamp(d)]);
+  }
+  /** 643차: 돌리기 전 확인(check-ui.ts): 닿는 줄과 절삭 조건. printedLoad와 같은 답이다. 깎을 수 없으면 까닭, 그만두면 null */
+  async precheck(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<{ touch: TouchHost; cond: CondHost } | string | null> {
+    this.prepare(d);
+    if (this.turning) {
+      const facts = await this.turn.whole(d, say, signal);
+      return !facts || typeof facts === 'string' ? facts : { touch: this.turn.touch(d, facts), cond: this.turn.condHost(d, facts) };
+    }
+    const box = await this.facts(d, say, signal);
+    if (typeof box === 'string') return box;
+    const touch = box && (await this.contacts(d, signal));
+    return touch && { touch, cond: this.condHost(d, this.known!.load) };
+  }
+  /** 643차: 더한 프로그램을 곁에서(소재는 그 프로그램의 것, 면이 여럿이면 합칠 수 있을 때 모두) */
+  other(d: NcDoc): SimView {
+    const v = this.apart(d);
+    v.prepare(d);
+    if ((v.faces?.rows.length ?? 0) > 1) v.merged = !!v.plan;
+    return v;
+  }
+
   /** 635차: 프로그램 전체에서 닿은 데. 지금 깎기 탭의 소재 · 면 · 공구 · 고정구로 곁에서 깎아 본다(aside와 달리 어림한 소재는 어림한 채 둔다). 여러 면이면 합칠 수 있을 때 모두. 깎을 수 없으면 까닭, 그만두면 null */
   meets(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<Meets | string | null> {
     const v = this.apart(d);
@@ -1856,6 +1881,19 @@ export class SimView {
         ...(later.length ? ['「확실하지 않음」은 부품의 어디를 깎는지 모르는 이동보다 뒤의 것이라, 이미 없는 살일 수 있습니다.'] : []),
         ...(fix ? fix.says : ['고정구를 놓지 않아 바이스와 클램프에 닿는지는 보지 않았습니다. 깎기 탭의 「고정구」에 놓으면 함께 봅니다.']),
       ],
+      missed: {
+        stock: [
+          ...(this.stockFrom(d, this.merged) === '절삭 범위에서 추정' ? ['소재의 크기를 절삭 범위에서 어림했습니다. 깎기 탭의 「소재 상자」에 실제 크기를 넣으십시오.'] : []),
+          ...(this.skip || this.merged || this.oneFace(d) ? (this.merged ? wholeLeft(this.plan!) : [this.oneFace(d) ?? skipText(this.skip!)]) : []),
+          ...((k) => n(k, `지름을 모르는 공구 ${fmtInt(k)}개는 기본값으로 봤습니다.`))(this.rows.filter((r) => r.diameterFrom === 'default').length),
+          ...n(blank[0], `자루 치수를 적지 않은 공구 ${fmtInt(blank[0])}개는 자루를 보지 않았습니다.`),
+          ...n(blank[1], `홀더 치수를 적지 않은 공구 ${fmtInt(blank[1])}개는 홀더를 보지 않았습니다.`),
+          ...n(coarse[0], `공구 ${fmtInt(coarse[0])}개는 자루가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
+          ...n(coarse[1], `공구 ${fmtInt(coarse[1])}개는 홀더가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
+          ...(doubt < Infinity ? ['부품의 어디를 깎는지 모르는 이동이 있어, 그 뒤에 닿는 데는 확실하지 않습니다.'] : []),
+        ],
+        fixture: fix?.pieces.length ? fix.missed : fix?.lost ? fix.missed : null,
+      },
       face: this.faceSays(d),
       name: (t) => toolName(d, t),
     };

@@ -126,6 +126,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 588차: 한꺼번에 인쇄·저장(set-sheet)은 단추를 누를 때
   // 642차: 소재 고르기의 인쇄
   'src/app/buy-ui.ts': { './sheet': 'sheet' },
+  // 643차: 돌리기 전 확인과 그 인쇄
+  'src/app/check-ui.ts': { './sheet': 'sheet' },
   'src/app/compare-set.ts': { './compare-panel': 'compare-panel', './set-sheet': 'set-sheet' },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   // 639차: 견적 상자의 인쇄
@@ -149,7 +151,7 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
   // 618차: 기계의 이동 범위(reach-ui)는 점검 단추를 누를 때. 620차: 옮기기 점검(port-ui)도
   // 591차: 목표 모양과 견주기(target-ui)는 STL을 고를 때
-  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './hole-ui': 'hole-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './sheet': 'sheet' },
+  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './hole-ui': 'hole-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './check-ui': 'check-ui', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
   'src/app/queue-ui.ts': { './sheet': 'sheet' },
   'src/app/rest-ui.ts': { './sheet': 'sheet' },

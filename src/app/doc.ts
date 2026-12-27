@@ -121,6 +121,8 @@ export interface NcDoc {
   gauge?: () => HTMLElement[];
   /** 637차: 작업 시트에 싣기로 한, 깎은 면의 이론 거칠기(finish-ui.ts) */
   finish?: () => HTMLElement[];
+  /** 643차: 작업 시트에 싣기로 한, 돌리기 전 확인(check-ui.ts) */
+  check?: () => Promise<HTMLElement[]>;
   /** 637차: 3D의 길에 색을 칠했으면 그 뜻(sim.ts paint). 인쇄한 그림 밑에 적는다 */
   hue?: () => HTMLElement | null;
   /** 641차: 문서 위에 덧그린 길(rest-ui.ts) */

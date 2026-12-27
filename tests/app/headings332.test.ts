@@ -168,6 +168,9 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/rest-ui.ts': ['h3', 'h2', 'h1'],
   // 642차: 소재 고르기 상자 — 답의 묶음, 종이의 묶음(h2)과 제목(h1), 넣는 칸의 묶음
   'src/app/buy-ui.ts': ['h3', 'h2', 'h1', 'h3'],
+  // 643차: 돌리기 전 확인 상자 — 프로그램마다 · 점검 항목마다 · 사람이 확인할 것(h3), 종이의 프로그램과 묶음, 고친 뒤 다시 보라는 말의 제목(h2). 공구마다의 묶음은 화면 h4 · 종이 h3(한 줄에서 고름). 섞어 자르기의 답
+  'src/app/check-ui.ts': ['h3', 'h3', 'h3', 'h2', 'h2', 'h2'],
+  'src/app/mix-ui.ts': ['h3', 'h2'],
   'src/app/cost-order.ts': ['h1'],
   // 640차: 공구 바꿔 보기 상자 — 상자의 묶음, 공구마다의 답(h4), 종이의 묶음(h2)과 제목(h1)
   'src/app/swap-ui.ts': ['h3', 'h4', 'h2', 'h1'],
@@ -209,6 +212,8 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/swap-ui.ts': ['ce-head'],
   'src/app/rest-ui.ts': ['ce-head'],
   'src/app/buy-ui.ts': ['ce-head', 'ce-head'],
+  'src/app/check-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
+  'src/app/mix-ui.ts': ['ce-head'],
   'src/app/finish-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)
@@ -234,7 +239,7 @@ const TABLE: Readonly<Record<string, { readonly heads: string; readonly by: read
   'S2 예제 문서(패널 닫힘)': { heads: H1, by: [] },
   'S3 패널 · 정보 탭': {
     // 예제는 묶음이 없어 「묶음」(묶음이 있으면 「묶음(켜고 끄기)」 — 그 목록 div.groups[role=group]도 이 h3을 가리킨다, 164차)
-    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「다른 컨트롤러로 옮기기 전 점검」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
+    heads: `${H1} → ${PANEL} → h3 「문서」 → h3 「돌리기 전 확인」 → h3 「작업 시트」 → h3 「견주기」 → h3 「기계의 이동 범위」 → h3 「다른 컨트롤러로 옮기기 전 점검」 → h3 「절삭 범위(이송·호·드릴)」 → h3 「해석 설정」 → h3 「보기 선택」 → h3 「공구 경로」 → h3 「기계·읽기 설정」 → h3 「묶음」 → h3 「해석 경고」`,
     by: [`${GROUP}h3 「해석 설정」`, `${GROUP}h3 「보기 선택」`, `${GROUP}h3 「기계·읽기 설정」`],
   },
   'S4 패널 · 공구 탭': { heads: `${H1} → ${PANEL} → h3 「공구 준비표와 수명」 → h3 「구멍마다의 공정 점검」`, by: [] },
