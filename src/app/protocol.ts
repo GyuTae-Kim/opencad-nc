@@ -55,6 +55,9 @@ export interface NcOpenOptions {
   jobMain?: string;
   /** 618차: 화면 대신 기계의 움직이는 범위를 본다(src/reach.ts) — 결과는 ParseResult.reach */
   reach?: ReachSetup;
+  /** 638차: 읽을 이동의 한도(client.ts가 기기에 맞춰 넣는다 — 없으면 해석기의 한도 MAX_MOVES)와, 그 한도를 넘어 끝까지 읽기(띠의 단추) */
+  maxMoves?: number;
+  full?: boolean;
   /** 596차: 한 파일에 든 다음 프로그램이 시작하는 줄(NcBreaks.next) — 앞 프로그램이 끝난 상태에서 그 프로그램만 읽는다(G-code) */
   from?: number;
 }

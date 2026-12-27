@@ -78,6 +78,15 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
       const [reps, prog] = [Math.floor(n.call! / 10000), n.call! % 10000];
       v = { key: 'haas-calls', text: [`M98 P${n.call}의 앞자리를 되풀이로 보고 O${prog}을(를) ${fmtInt(reps)}번 불렀습니다. Haas는 P 전체를 프로그램 번호로 읽습니다. 쓰는 기계에 맞게 고르십시오.`], picks: [[`O${n.call} 한 번`, 'whole'], [`O${prog} ${fmtInt(reps)}번`, 'front']] };
     }
+    // 638차: 이동 한도에서 멈췄다. 어디까지 읽었는지 말하고, 앱이 낮춘 한도면 끝까지 읽을 길을 준다
+    else if (n.kind === 'cut' && n.cut) {
+      const { moves, line, lines } = n.cut;
+      v = {
+        key: 'cut',
+        text: [`이동이 많아 ${fmtInt(moves)}개까지만 읽었습니다. 모두 ${fmtInt(lines)}줄 가운데 ${fmtInt(line + 1)}번째 줄에서 멈췄고, 그 뒤의 길과 시간은 들어 있지 않습니다.`],
+        ...(d.ncOptions.full ? {} : { action: { label: '끝까지 읽기', opts: { ...d.ncOptions, full: true } } }),
+      };
+    }
     else if (n.kind === 'missing-program' && n.programs?.length) {
       // 프로그램 이름(CALL PGM "…"·부프로그램 이름)은 파일 글 — 517차: 이름마다 칸(fileList — 쉼표·「…」는 칸 밖 앱 글)
       const names = n.programs.length > 6 ? [...fileList(n.programs.slice(0, 6)), ', …'] : fileList(n.programs);

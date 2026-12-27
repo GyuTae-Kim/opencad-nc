@@ -614,3 +614,116 @@ table.grid.rs-rows .mono {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* 638차: 기계에 걸 차례(queue-ui.ts) */
+.qu-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pl-num .num-input.qu-date {
+  width: 9.2rem;
+}
+.qu-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 6px;
+}
+.qu-line {
+  display: grid;
+  grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.qu-name {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.qu-track {
+  position: relative;
+}
+.qu-bar {
+  display: block;
+}
+.qu-nos span {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 11px;
+  font-weight: 700;
+}
+.qu-run {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  vector-effect: non-scaling-stroke;
+}
+.qu-run.late {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2.5;
+}
+.qu-put {
+  fill: var(--text);
+}
+.qu-day {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+.qu-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-left: calc(min(6.5rem, 50%) + 8px);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.qu-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.qu-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+b.qu-late {
+  color: var(--danger);
+}
+@media print {
+  .sheet .qu-chart {
+    margin: 2mm 0 0;
+    break-inside: avoid;
+  }
+  .sheet .qu-line {
+    grid-template-columns: 24mm minmax(0, 1fr);
+  }
+  .sheet .qu-ends {
+    margin-left: calc(24mm + 8px);
+    color: #000;
+  }
+  .sheet .qu-run {
+    fill: #dfe6ee;
+    stroke: #000;
+  }
+  .sheet .qu-run.late {
+    fill: none;
+    stroke: #000;
+    stroke-width: 2.5;
+  }
+  .sheet .qu-put {
+    fill: #000;
+  }
+  .sheet .qu-day {
+    stroke: #555;
+  }
+  .sheet b.qu-late {
+    color: #000;
+  }
+}

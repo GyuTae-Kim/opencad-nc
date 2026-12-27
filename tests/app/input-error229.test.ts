@@ -150,6 +150,10 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸(틀린 파일이면 상자의 말)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label, min: of", 1, '#7 고침 꼴 — 634차 선반의 척과 심압대(readBlank, 받는 범위 글. 빈칸은 보지 않음)'],
   // 636차: 첫 제품 재고 보정 고치기
+  ['src/app/queue-ui.ts', "const el = h('input', { type: 'number', step: whole", 1, '고침 — 638차 걸 차례의 수 칸(readNum — 받는 꼴 글)'],
+  ['src/app/queue-ui.ts', "const el = h('input', { type: 'date'", 1, '셈 밖 — 638차 날짜(브라우저의 날짜 칸은 없는 날을 넘기지 않음. 비면 없음)'],
+  ['src/app/queue-ui.ts', "const el = h('input', { type: 'checkbox' })", 1, '셈 밖 — 638차 켜고 끄기(틀린 값이 없음)'],
+  ['src/app/queue-ui.ts', "const name = h('input', { type: 'text'", 1, '셈 밖 — 638차 기계의 이름(비우면 「기계 n」, 틀린 값이 없음)'],
   ['src/app/finish-ui.ts', "const value = h('input', { type: 'number', step: 'any'", 1, '고침 — 637차 도면의 거칠기(readNum — 받는 꼴 글)'],
   ['src/app/finish-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '셈 밖 — 637차 켜고 끄기(틀린 값이 없음)'],
   ['src/app/gauge-ui.ts', "const input = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label", 1, '고침 — 636차 도면 치수 · 공차 · 잰 값(readNum — 받는 꼴과 범위 글)'],

@@ -495,6 +495,9 @@ const SITES: readonly Site[] = [
   { row: 'E14', file: `${A}panel-late.ts`, line: "grip.addEventListener('keydown', (e) => {", when: '앱 한 번' },
   { row: 'E14', file: `${A}panel-late.ts`, line: "grip.addEventListener('focus', sync);", when: '앱 한 번' },
   { row: 'R3', file: `${A}panel-late.ts`, line: "const ro = typeof ResizeObserver !== 'undefined' && new ResizeObserver(sync);", when: '앱 한 번(560차: 관찰자 하나로 작업 영역과 패널을 봄)' },
+  { row: 'M4', file: `${A}client.ts`, line: "return (m ? m <= 4 : window.matchMedia?.('(pointer: coarse)').matches) ? 2_000_000 : 4_000_000;", when: '듣기 없음(.matches — 파일을 읽을 때마다, 638차)' },
+  { row: 'S2', file: `${A}queue-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 대어 보는 것)' },
+  { row: 'S2', file: `${A}queue-ui.ts`, line: 'const now = (job = new AbortController());', when: '찾을 때마다 새로(앞의 것을 끊음)' },
   { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
@@ -573,7 +576,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 622차: 시간만 다시 쟀을 때 「공구 경로」 묶음을 새로(그 묶음에 단 것 — 탭 몸통과 함께 사라짐) 34 → 35
   // 623차: 공구 준비표 단추 click, Haas의 다섯 자리 P change(탭 몸통과 함께 사라짐) 35 → 37
   // 626차: 구멍 점검 시작 단추 37 → 38
-  [`${A}panel-info.ts`]: 38,
+  // 638차: 걸 차례 단추 38 → 39
+  [`${A}panel-info.ts`]: 39,
   // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 625차: 합치기로 가는 단추 8 → 9. 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 626차: 줄 번호로 가는 단추 9 → 10. 줄 번호 상자 — 수 칸 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐). 구멍 점검 — 갈래 · 값 · 차례 change, 빼기 · 더하기 · CSV · 자리 click, 싣기 change(묶음과 함께 사라짐)
@@ -587,6 +591,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}gauge-ui.ts`]: 12,
   // 637차: finish-ui.ts = 닫기 · 저장 · 줄로 가기 · 3D의 색 · 짓기 · 시트에 싣기 · CSV · 종류와 값 둘 · 끊으면 워커 거두기. sim.ts 38 → 40(상자로 가는 단추와 길의 색 지우기)
   [`${A}finish-ui.ts`]: 10,
+  // 638차: 걸 차례 상자 — 수 · 날짜 · 켜고 끄기 · 고르기 · 이름 change, 빼기 둘 · 더하기 둘 · 찾기 · 인쇄 · CSV · 닫기 click, 펼치는 칸 toggle(상자와 함께 사라짐)
+  [`${A}queue-ui.ts`]: 14,
   // 635차: tour-ui.ts = 닫기 · 저장 · CSV · 늦은 읽기 끊기 · 켜고 끄기 · 짓기 · 시트에 싣기
   [`${A}tour-ui.ts`]: 7,
   [`${A}place-ui.ts`]: 11,
@@ -598,7 +604,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}join-ui.ts`]: 10,
   [`${A}join-turn-ui.ts`]: 10,
   // 623차: 공구 준비표와 수명 — 줄 단추 · 재기 · 그만두기 · 더하기 · 빼기 · CSV click, 수 칸 · 단위 · 작업 시트 상자 change(탭 몸통과 함께 사라짐)
-  [`${A}kit-ui.ts`]: 9,
+  // 638차: 걸 차례 단추 9 → 10
+  [`${A}kit-ui.ts`]: 10,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
   // 621차: 「이 줄들에서 찾아 바꾸기」 click 6 → 7
   // 622차: 작업 시트에도 싣기 상자 change 7 → 8
@@ -735,12 +742,13 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 630차: 364 → 376(선반의 합치는 상자 열과, 거기로 가는 단추 · 펼쳐서 다시 짓는 단추)
     // 632차: 376 → 387(이송 고치기 상자 여덟과 거기로 가는 단추, 길의 색 지우기, 펼치기 상자의 날의 폭)
     // (633차: 짝마다의 시트에 깎는 양 — 그 밖 compare-set.ts 하나, 387 → 388)
-    // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435)
+    // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435. 638차: 걸 차례 상자 열넷, 공구 탭의 단추 둘, 435 → 451)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
-    expect(adds).toBe(435);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(435);
+    expect(adds).toBe(451);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(451);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 11]);
+    // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)
     // (562차: 재생 띠 맞춤 R5 — doc-late.ts 관찰자 하나·떼기 하나, RO 4 → 5·disconnect 1 → 2)

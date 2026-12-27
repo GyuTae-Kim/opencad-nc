@@ -308,6 +308,7 @@ const ENV_TESTS: (readonly [string, number, string])[] = [
 ];
 const ENV_SRC: (readonly [string, number, string])[] = [
   ['src/app/app.ts', 1, '셈 밖(맞는 동작) — 최근 문서 줄 시각 글(사용자 시간대·화면 언어 꼴)'],
+  ['src/app/queue-ui.ts', 1, '셈 밖(맞는 동작) — 「비는 날」의 처음 값인 오늘(사용자의 시간대. 날짜 글은 늘 연-월-일, 638차)'],
   // 334차: 같은 시각 이름 정렬(recent.ts sortRecent·서비스 워커 한도)은 언어를 준 Intl.Collator로 바꿔 환경 기본 지역을 읽지 않는다(셈에서 빠짐 — sort334)
   ['src/app/recent.ts', 5, '셈 밖(맞는 동작) — formatRecentTime(지역 시각·Intl 기본 시간대)'],
   ['src/zip.ts', 2, '셈 밖(맞는 동작) — zip에 적는 파일의 시각(zip은 지역 시각을 적는 꼴, 627차)'],

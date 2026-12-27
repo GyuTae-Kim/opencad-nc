@@ -583,6 +583,7 @@ class HRunner extends NcEmitter {
       if (log) this.logged(log, b, tools);
       if (this.mb.full()) {
         this.w.add(`이동이 ${this.maxMoves}개를 넘어 나머지는 읽지 않음`, b.line);
+        this.noteCut(b.line);
         break;
       }
       // 54차: 같은 상태로 되돌아오는 끝없는 고리(증분 이동을 되풀이하는 CALL LBL·FN 9~12 뛰기)

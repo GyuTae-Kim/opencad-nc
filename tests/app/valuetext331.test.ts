@@ -136,6 +136,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/unfold-ui.ts': { number: 2 },
   'src/app/feeds-ui.ts': { number: 1 },
   'src/app/finish-ui.ts': { number: 1 },
+  // 638차: 걸 차례의 수 칸과 켜고 끄기
+  'src/app/queue-ui.ts': { number: 1 },
   'src/app/gauge-ui.ts': { number: 1 },
   'src/app/power-ui.ts': { number: 1 },
   // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4

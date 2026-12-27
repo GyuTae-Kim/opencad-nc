@@ -10,6 +10,15 @@ interface Pending {
   progress?: (fraction: number, stage: string) => void;
 }
 
+/**
+ * 638차: 이 기기에서 읽을 이동의 한도. 이동 하나가 브라우저의 메모리 230 B쯤(3D 다듬기 꼴은 그보다 많이)을 써서, 해석기의 한도 800만까지 읽으면 2 GB 안팎이다(README 638차).
+ * 메모리가 4 GB 이하인 기기와, 메모리를 알려 주지 않는 손가락 기기(iPhone · iPad)는 200만, 그 밖은 400만. 넘으면 어디까지 읽었는지 띠로 알리고 거기서 끝까지 읽을 수 있다(full)
+ */
+export function moveLimit(): number {
+  const m = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return (m ? m <= 4 : window.matchMedia?.('(pointer: coarse)').matches) ? 2_000_000 : 4_000_000;
+}
+
 export class ParseWorkerClient {
   private worker: Worker | null = null;
   private seq = 0;
@@ -38,7 +47,7 @@ export class ParseWorkerClient {
     const id = ++this.seq;
     return new Promise<ParseResult>((resolve, reject) => {
       this.pending.set(id, { resolve, reject, progress });
-      const req: ParseRequest = { id, type: 'open', name, bytes: data, nc, ...(extra.length ? { extra } : {}) };
+      const req: ParseRequest = { id, type: 'open', name, bytes: data, nc: nc.full ? nc : { maxMoves: moveLimit(), ...nc }, ...(extra.length ? { extra } : {}) };
       try {
         w.postMessage(req, [data, ...extra.map((f) => f.bytes)]);
       } catch (e) {

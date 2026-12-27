@@ -4,7 +4,7 @@
  */
 import { chainOf, combineNcFiles, detectNcFormat, jobFileLines, ncParsedToScene, parseNcFile, splitNcJob, type NcCompPath, type NcFileKind, type NcParseOptions, type PanelSnapTable } from '../index';
 import { NC_EXTENSIONS, XML_EXTENSIONS } from '../extensions';
-import { ncLineMoves, ncTimeline, type NcProgram } from '../model';
+import { MAX_MOVES, ncLineMoves, ncTimeline, type NcProgram } from '../model';
 import { xmlRootName } from '../xml';
 import { panelSimSource } from '../sim/panel-source';
 import { againDiffers } from '../again';
@@ -122,8 +122,9 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       ...(o.from ? { from: o.from } : {}),
       ...(o.checkToolNumbers === false ? { checkToolNumbers: false } : {}),
       ...(o.machine ? { machine: o.machine } : {}),
+      ...(o.maxMoves ? { maxMoves: o.maxMoves } : {}),
     },
-    ...(o.machine || o.blockDelete || o.turns || o.steps ? { heidenhain: { ...(o.turns ? { turns: true } : {}), ...(o.steps ? { steps: true } : {}), ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
+    ...(o.machine || o.blockDelete || o.turns || o.steps || o.maxMoves ? { heidenhain: { ...(o.maxMoves ? { maxMoves: o.maxMoves } : {}), ...(o.turns ? { turns: true } : {}), ...(o.steps ? { steps: true } : {}), ...(o.blockDelete ? { blockDelete: true } : {}), ...(o.machine ? { machine: o.machine } : {}) } } : {}),
   };
 }
 
@@ -215,7 +216,7 @@ export function parseForView(
     out.nc = ncPayload(parsed.program);
     if (o.again) {
       const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, turns: undefined, steps: undefined });
-      const twice = { again: true, maxMoves: 16_000_001 };
+      const twice = { again: true, maxMoves: 2 * (o.maxMoves ?? MAX_MOVES) + 1 };
       const p = parseNcFile(base, bytes, { ...rest, gcode: { ...gcode, ...twice }, heidenhain: { ...heidenhain, ...twice } });
       out.nc.again = 'program' in p ? againDiffers(p.program) : null;
     }

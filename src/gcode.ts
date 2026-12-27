@@ -1926,7 +1926,10 @@ export class Runner extends NcEmitter {
   /** 이동 한도에 닿았으면(또는 G7x 구간 상한으로 멈췄으면) 그 줄에 한 번 경고하고 true(읽기를 멈춘다) */
   protected limitReached(line: number): boolean {
     if (!this.mb.full()) return false;
-    if (!this.hitLimit) this.w.add(`이동이 ${this.maxMoves}개를 넘어 나머지는 읽지 않음`, line);
+    if (!this.hitLimit) {
+      this.w.add(`이동이 ${this.maxMoves}개를 넘어 나머지는 읽지 않음`, line);
+      this.noteCut(line);
+    }
     this.hitLimit = true;
     return true;
   }

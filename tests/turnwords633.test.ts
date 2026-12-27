@@ -138,6 +138,9 @@ it('지은 글이 달라지면 잡는다: 원점 · 공구 · 상태 · 좌표 �
     return same || !/^(?:다름|다시 돌리기)/.test(got) ? [name] : [];
   });
   expect(missed).toEqual([]);
+  // 638차: 다시 물리는 이음의 멈춤은 꼭 한 번
+  const halt = (f: (t: string) => string): string => /^다름 \S+|^%/.exec(join([A, { text: A, way: 'stop' }], 'part', SAME, f))?.[0] ?? '';
+  expect([halt((t) => t), halt((t) => t.replace('\nM5\nM0\n', '\nM0\nM0\n')), halt((t) => t.replace('\nM0\n', '\n;M0\n'))]).toEqual(['%', '다름 멈춤', '다름 멈춤']);
 });
 
 it('해석기: 공구를 바꾸면 앞 공구를 물리며 적은 D0이 남지 않고, TRANS 안의 홈 사이클도 두 귀의 구간을 적는다', () => {

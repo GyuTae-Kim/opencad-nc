@@ -188,6 +188,16 @@ describe('원점과 체계', () => {
     };
     expect([spoil('T0101\nG96', 'T0102\nG96'), spoil('Z-154.0', 'Z-120.5'), spoil('\nG55\n', '\nG54\n'), spoil('X52. Z2.', 'X53. Z2.'), spoil('M3', 'M4'), spoil('F0.2', 'F0.3'), spoil('G50 S2500', 'G50 S2600'), spoil('Z-20.', 'Z-21.')]).toEqual(['공구', '원점', '원점', '출발점', '주축', '이송', '주축', '끝점']);
   });
+  it('638차: 다시 물리는 이음의 M0은 꼭 한 번이다. 없거나 두 번이거나 다른 데 있으면 잡는다', () => {
+    const { parts, ask } = build([{ text: prog(1, od()) }, { text: prog(2, od('T0101', 44)), way: 'stop' }], { same: [['1:1', '0:1']] });
+    const r = run(makeTurnJoined(parts, ask)) as { ok: true; made: TurnJoined };
+    const text = new TextDecoder().decode(r.made.bytes);
+    const said = [text, text.replace('\nM5\nM0\n', '\nM0\nM0\n'), text.replace('\nM0\n', '\n(M0)\n')].map((t) => {
+      const got = run(checkTurned(parts, read(t, 'A'), r.made));
+      return 'text' in got ? got.what : '같음';
+    });
+    expect(said).toEqual(['같음', '멈춤', '멈춤']);
+  });
 });
 
 it('630차: 첫 프로그램이 적지 않고 기대는 것(원점 · 이송 방식 · 주속 일정 · 단위)을 파일의 처음에 적고, 남는 한도와 M 코드를 말한다', () => {

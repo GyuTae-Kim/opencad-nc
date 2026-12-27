@@ -432,6 +432,7 @@ const INPUT_SITES: readonly Site[] = [
   { row: 'I5', file: `${A}panel.ts`, has: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '목록을 만들 때 + 질의 change(onPointer — 266차)' },
   { row: 'M10', file: `${A}shortcuts.ts`, has: "if (out && e.pointerType === 'mouse') close();", when: '누름마다' },
   { row: 'M10', file: `${A}shortcuts.ts`, has: "tap = out && e.pointerType !== 'mouse';", when: '누름마다' },
+  { row: 'I8', file: `${A}client.ts`, has: "window.matchMedia?.('(pointer: coarse)').matches) ? 2_000_000", when: '638차 — 파일을 읽을 때마다(메모리를 알려 주지 않는 기기의 몫)' },
   { row: 'I8', file: `${A}sim.ts`, has: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse)", when: '부를 때마다(기기 메모리 몫)' },
   { row: 'I8', file: `${A}fixture-ui.ts`, has: "accept: matchMedia('(pointer: coarse)').matches ? null", when: '613차 — 고정구 파일을 고를 때마다(손가락 기기는 고르기 창이 모르는 형식을 막아 거르지 않음 — 정보 탭 pickFiles와 같은 까닭)' },
 ];
