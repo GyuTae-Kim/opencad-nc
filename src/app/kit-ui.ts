@@ -28,6 +28,7 @@ import { pickFiles, readNum, type InfoPanel } from './panel-info';
 import { errorParts, type NcPayload } from './protocol';
 import { plain, saveValue, settingsOpenOptions, type NcSettings } from './settings';
 import type { KitCut } from './sim';
+import { spanOf, type Span } from './span';
 
 const SAVE = '공구 준비표 CSV로 저장';
 const POSITIVE = '0보다 큰 수를 넣으십시오.';
@@ -105,6 +106,8 @@ export interface Program {
   swaps: [count: number, sec: number];
   /** 보정 값을 몰라 적힌 길로 잰 데가 있음 */
   lost: boolean;
+  /** 642차: 깎는 범위와 파일이 적은 소재(모르면 null) */
+  span: Span | null;
   /** 잰 길이. 글이면 재지 못한 까닭, 아직 재지 않았으면 null */
   cut: KitCut | string | null;
   /** 624차: 길이를 잴 때 다시 읽을 파일(더한 프로그램) */
@@ -159,7 +162,7 @@ function current(d: NcDoc): Open {
   const sig = JSON.stringify([rows, comp?.key]);
   const was = open.get(d);
   if (was?.nc === nc && was.sig === sig) return was;
-  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), swaps: [nc.stats.toolChanges, nc.stats.toolChangeTime], parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
+  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), swaps: [nc.stats.toolChanges, nc.stats.toolChangeTime], parts: was?.main.parts ?? null, lost: compLost(comp), span: spanOf(nc), cut: null };
   const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, job: null, show: () => {}, paint: () => {}, again: () => {}, adding: false };
   was?.job?.stop.abort();
   // 공구 표가 바뀌었으면 더한 프로그램도 다시 재야 한다(자루와 홀더의 치수가 든 값이다)
@@ -520,7 +523,7 @@ export function addPrograms(p: InfoPanel, d: NcDoc, done: () => void = () => {})
           if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
           const comp = compOf(got, rowsOf(got), null);
           // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
-          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), swaps: [got.stats.toolChanges, got.stats.toolChangeTime], parts: null, lost: compLost(comp), cut: null, file: f });
+          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), swaps: [got.stats.toolChanges, got.stats.toolChangeTime], parts: null, lost: compLost(comp), span: spanOf(got), cut: null, file: f });
         } catch (e) {
           toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
         }
@@ -563,6 +566,7 @@ export const lifeUnits = (d: NcDoc): Words['by'] => words(d).by;
 
 export const QUEUE = '기계에 걸 차례 짜기…';
 export const COST = '가공비 견적 내기…';
+export const BUY = '소재 고르기…';
 export const SWAP = '공구 바꿔 보기…';
 export const REST = '남은 살 깎기…';
 /** 641차: 큰 공구가 귀에 남긴 살을 마저 깎는 프로그램을 짓는 상자(누를 때 받는 조각) */
@@ -588,6 +592,19 @@ export function openSwap(p: InfoPanel, d: NcDoc): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(SWAP, () => openSwap(p, d));
+    },
+  );
+}
+/** 642차: 소재 고르기 상자(누를 때 받는 조각) */
+export function openBuy(p: InfoPanel, d: NcDoc): void {
+  void import('./buy-ui').then(
+    (m) => {
+      loadDone(BUY);
+      if (p.doc === d) m.startBuy(p, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(BUY, () => openBuy(p, d));
     },
   );
 }
@@ -799,6 +816,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   queue.addEventListener('click', () => openQueue(p, d));
   const cost = h('button', { class: 'btn small kit-cost', type: 'button' }, COST);
   cost.addEventListener('click', () => openCost(p, d));
+  const buy = h('button', { class: 'btn small kit-buy', type: 'button' }, BUY);
+  buy.addEventListener('click', () => openBuy(p, d));
   const swap = h('button', { class: 'btn small kit-swap', type: 'button' }, SWAP);
   swap.addEventListener('click', () => openSwap(p, d));
   const rest = h('button', { class: 'btn small kit-rest', type: 'button' }, REST);
@@ -822,7 +841,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       put({ slots: n });
       paint();
     }, '개수')),
-    h('div', { class: 'share-actions' }, more, queue, cost, ...(nc.lathe || !p.host.simLoader ? [] : [swap, rest])),
+    h('div', { class: 'share-actions' }, more, queue, cost, buy, ...(nc.lathe || !p.host.simLoader ? [] : [swap, rest])),
     said,
     out,
     h('label', { class: 'group-item opt' }, paper, h('span', { class: 'name' }, '이 표를 작업 시트에도 싣기')),

@@ -468,7 +468,17 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'swap-ui.ts x.printNow': 1,
       'cost-ui.ts m.printNow': 1,
       'export-data.ts import': 1,
-      'kit-ui.ts import': 4,
+      // 642차: 소재 고르기 — 상자 조각 받기(kit-ui.ts 4 → 5), 셈하기(sliced — then의 둘째가 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄. 나머지는 약속이 아니라 값을 버리는 줄.
+      // 남은 살 깎기 — 한 파일로 잇기(link — 안에서 잡아 상자에 적음)와 까닭 적기
+      'buy-ui.ts sliced': 1,
+      'buy-ui.ts import': 1,
+      'buy-ui.ts m.printNow': 1,
+      'buy-ui.ts (done': 1,
+      'buy-doc.ts (t': 1,
+      'buy-doc.ts out.bad.push': 1,
+      'rest-ui.ts link': 1,
+      'rest-ui.ts (x.one': 1,
+      'kit-ui.ts import': 5,
       'queue-ui.ts solve': 1,
       'queue-ui.ts import': 1,
       'queue-ui.ts m.printNow': 1,

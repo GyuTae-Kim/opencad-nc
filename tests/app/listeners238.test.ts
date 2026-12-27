@@ -430,7 +430,7 @@ const SITES: readonly Site[] = [
   { row: 'S2', file: `${A}swap-ui.ts`, line: 'const { signal } = (job = new AbortController());', n: 2, when: '깎아 볼 때와 지을 때마다 새로(앞의 것을 끊음)' },
   { row: 'S2', file: `${A}swap-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
   { row: 'S2', file: `${A}rest-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 찾거나 확인하는 것)' },
-  { row: 'S2', file: `${A}rest-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '찾을 때마다 새로(앞의 것을 끊음)' },
+  { row: 'S2', file: `${A}rest-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '찾을 때마다, 한 파일로 이을 때마다(642차) 새로(앞의 것을 끊음)', n: 2 },
   { row: 'S2', file: `${A}rest-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
   { row: 'S2', file: `${A}gauge-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 치수를 찾는 것)' },
   { row: 'S2', file: `${A}gauge-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '열 때와 적힌 길을 고를 때마다 새로(앞의 것을 끊음)' },
@@ -584,7 +584,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 626차: 구멍 점검 시작 단추 37 → 38
   // 638차: 걸 차례 단추 38 → 39
   // 639차: 공구 탭에서 견적 상자를 여는 단추 39 → 40
-  [`${A}panel-info.ts`]: 42,
+  [`${A}panel-info.ts`]: 43,
   // 624차: 옮기고 돌리기 상자 — 수 칸 · 고르기 · 공구 상자 · 안다는 상자 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 625차: 합치기로 가는 단추 8 → 9. 합치기 상자 — 고르기 · 수 칸 change, 더하기 · 빼기 · 모두 같은 공구로 · 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐)
   // 626차: 줄 번호로 가는 단추 9 → 10. 줄 번호 상자 — 수 칸 change, 짓기 · 저장 · 닫기 click, 끊으면 워커를 놓음(상자와 함께 사라짐). 구멍 점검 — 갈래 · 값 · 차례 change, 빼기 · 더하기 · CSV · 자리 click, 싣기 change(묶음과 함께 사라짐)
@@ -620,7 +620,9 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 640차: 공구 바꿔 보기로 가는 단추 11 → 12. swap-ui.ts = 줄로 가기 · 가진 공구 빼기 · 짓기 · 닫기 · 보기 · 그만두기 · 더하기 · 저장 · 인쇄 · CSV · 끊으면 워커 거두기 · 끊으면 해석 워커 거두기
   [`${A}swap-ui.ts`]: 12,
   // 641차: 남은 살 깎기로 가는 단추 12 → 13. rest-ui.ts = 줄로 가기 · 더 보기 · 닫기 · 찾기 · 그만두기 · 3D의 길 지우기 · 3D에서 보기 · 저장 · 인쇄 · CSV · 끊으면 워커 거두기 둘. cost-order.ts = 작은 단추(담기 · 빼기)
-  [`${A}kit-ui.ts`]: 13,
+  // 642차: 소재 고르기로 가는 단추 13 → 14. buy-ui.ts = 작은 단추(더하기 · 빼기 …) · 접는 묶음 · 닫기 · 견적에 넣기 · 인쇄 · CSV · 엑셀
+  [`${A}kit-ui.ts`]: 14,
+  [`${A}buy-ui.ts`]: 7,
   [`${A}rest-ui.ts`]: 12,
   [`${A}cost-order.ts`]: 1,
   // 620차: 옮기기 점검 — 받는 컨트롤러와 기계의 설정 change, 점검 끄기 둘 · CSV · 목록의 줄 click(탭 몸통과 함께 사라짐)
@@ -762,8 +764,8 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435. 638차: 걸 차례 상자 열넷, 공구 탭의 단추 둘, 435 → 451. 639차: 견적 상자 아홉, 칸 도우미를 한곳으로(다섯 더하고 셋 뺌), 공구 탭의 단추 둘, 거칠기 상자의 그만두기와 다시 셈하기, 451 → 466. 640차: 공구 바꿔 보기 상자 열둘, 공구 탭의 단추 둘, 466 → 480)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
     // (641차: 남은 살 깎기 상자 열둘, 거기로 가는 단추 둘, 한 주문의 작은 단추 하나, 480 → 495)
-    expect(adds).toBe(495);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(495);
+    expect(adds).toBe(504);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(504);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 11]);
     // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)

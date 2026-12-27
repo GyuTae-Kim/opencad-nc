@@ -45,6 +45,8 @@ export interface RestText {
 
 const MANY_WCS = '작업 좌표계를 둘 이상 쓰는 프로그램입니다. 부품 하나만 깎는 프로그램에서 지으십시오.';
 const NEED_H = '본 프로그램이 공구 번호와 다른 길이 보정 번호(H)를 씁니다. 새 공구의 길이 보정 번호를 넣으십시오.';
+const TAKEN_H = (h: number, tool: number): string => `H${h}은(는) 본 프로그램의 T${tool}이(가) 쓰는 길이 보정 번호입니다. 새 공구의 길이를 거기 넣으면 본 프로그램이 그 길이로 깎습니다. 다른 번호를 넣으십시오.`;
+const OWN_H = (tool: number, h: string): string => `본 프로그램은 T${tool}에 ${h}을(를) 씁니다. 같은 공구이니 같은 길이 보정 번호를 넣으십시오.`;
 const NAME_ONLY = '이 컨트롤러에서는 공구를 번호로 부릅니다. 공구 번호를 넣으십시오.';
 const NO_UNITS = '본 프로그램에 단위(G20 · G21)를 적은 줄이 없어 새 프로그램에도 적지 않았습니다. 기계의 단위를 확인하십시오.';
 const NO_WCS = '본 프로그램에 작업 좌표계를 적은 줄이 없어 새 프로그램에도 적지 않았습니다. 같은 원점이 켜져 있는지 확인하십시오.';
@@ -95,10 +97,14 @@ export function* writeRest(d: RestartDoc, move: number, cuts: readonly RestCut[]
   if (all.lost) return { ok: false, whys: [all.lost] };
   const cutting = (i: number): boolean => m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST);
   let paired = true;
+  /** 642차: 본 프로그램이 쓰는 길이 보정 번호 → 그 공구와 줄 */
+  const lengths = new Map<number, [tool: number, line: number]>();
   for (let i = 0; i < m.count; i++) {
+    const long = m.flags[i]! & FLAG_TOOL_LENGTH && m.hNum[i]! > 0;
+    if (long && !lengths.has(m.hNum[i]!)) lengths.set(m.hNum[i]!, [m.tool[i]!, m.line[i]!]);
     if (!cutting(i)) continue;
     if (m.wcs[i] !== m.wcs[move]) return no(MANY_WCS, m.line[i]!);
-    if (m.flags[i]! & FLAG_TOOL_LENGTH && m.hNum[i]! > 0 && m.hNum[i] !== m.tool[i]) paired = false;
+    if (long && m.hNum[i] !== m.tool[i]) paired = false;
   }
   const s = (kept as Kept | null)?.s;
   const notes: Why[] = [];
@@ -161,8 +167,12 @@ export function* writeRest(d: RestartDoc, move: number, cuts: readonly RestCut[]
     if (grbl) put(`G0 Z${num(safe)}`, over);
     else if (sie) put(over, `G0 Z${num(safe)}${s?.length && s.length.text !== 'D0' ? ` ${s.length.text}` : ''}`);
     else if (s?.length) {
-      if (t.h === null && !paired) return no(NEED_H);
-      h = t.h ?? number!;
+      const mine = [...lengths].filter(([, [tool]]) => tool === number).map(([v]) => v);
+      if (t.h === null && !paired && !mine.length) return no(NEED_H);
+      h = t.h ?? mine[0] ?? number!;
+      const other = lengths.get(h);
+      if (other && other[0] !== number) return no(TAKEN_H(h, other[0]), other[1]);
+      if (mine.length && !mine.includes(h)) return no(OWN_H(number!, mine.map((v) => `H${v}`).join(' · ')), lengths.get(mine[0]!)![1]);
       put(over, `G43 H${h} Z${num(safe)}`);
     } else {
       notes.push({ text: NO_LENGTH, line: -1 });

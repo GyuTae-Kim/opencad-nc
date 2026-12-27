@@ -19,7 +19,7 @@ import { h, loadDone, loadFailed, mixSpan, toast, undoToast } from './dom';
 import { readJson } from './faces';
 import { COUNT, MINUTES, MONEY, SHARE, SIZE, formOf } from './form-rows';
 import { fmtInt, fmtNum, screenLanguage } from './format';
-import { COST, addPrograms, dropProgram, kitAgain, kitLife, kitPrograms, kitStuff, kitStuffs, lifeUnits, setKitLife, toolText, useKitStuff, type KitTool, type Program } from './kit-ui';
+import { BUY, COST, addPrograms, dropProgram, kitAgain, kitLife, kitPrograms, kitStuff, kitStuffs, lifeUnits, openBuy, setKitLife, toolText, useKitStuff, type KitTool, type Program } from './kit-ui';
 import type { LoadCell } from './load-ui';
 import { fieldError, type InfoPanel } from './panel-info';
 import { errorParts } from './protocol';
@@ -122,6 +122,42 @@ function read(): Store {
   };
 }
 
+/** 파일이 적은 소재의 크기. 자르는 길이는 X와 Y 가운데 긴 쪽 */
+function given(d: NcDoc): (number | null)[] {
+  const b = d.nc!.lathe ? null : d.nc!.stock;
+  if (!b) return [];
+  const [x, y, z] = b.max.map((v, k) => Number((v - b.min[k]!).toFixed(4))) as [number, number, number];
+  return x > 0 && y > 0 && z > 0 ? [Math.min(x, y), z, Math.max(x, y)] : [];
+}
+const freshQuote = (d: NcDoc): Quote => quoteIn({ part: d.name.replace(/\.[^.]+$/, ''), stock: { size: given(d) } });
+const quoteOf = (s: Store, d: NcDoc): Quote => (Object.hasOwn(s.docs, d.name) ? s.docs[d.name]! : freshQuote(d));
+const withQuote = (s: Store, d: NcDoc, patch: Partial<Quote>): Pick<Store, 'docs'> => {
+  const { [d.name]: _, ...rest } = s.docs;
+  const old = Object.entries(rest);
+  return { docs: { ...Object.fromEntries(old.slice(Math.max(0, old.length - FILES + 1))), [d.name]: { ...quoteOf(s, d), ...patch } } };
+};
+const stuffOf = (s: Store, inch: boolean): StuffValues => (Object.hasOwn(s.stuff, kitStuff()) ? s.stuff[kitStuff()]! : stuffIn({ pound: inch }));
+
+/** 642차: 소재 고르기(buy-ui.ts)가 함께 쓰는 것: 견적의 통화로 적기, 지금 고른 재질의 비중, 이 문서의 견적에 소재 한 개의 값 넣기 */
+interface CostBench {
+  currency: string;
+  places: number;
+  money(v: number): string;
+  density: number | null;
+}
+export function costBench(): CostBench {
+  const s = read();
+  return { currency: s.shop.currency, places: placesOf(s.shop), money: (v) => money(v, s.shop), density: stuffOf(s, false).density };
+}
+export function putDensity(density: number | null, inch: boolean): void {
+  const s = read();
+  saveValue(KEY, { ...s, stuff: { ...s.stuff, [kitStuff()]: { ...stuffOf(s, inch), density } } }, s, read);
+}
+export function giveStock(d: NcDoc, piece: number): void {
+  const s = read();
+  saveValue(KEY, { ...s, ...withQuote(s, d, { stock: { ...quoteOf(s, d).stock, by: 'piece', piece } }) }, s, read);
+}
+
 // ───────────────────────── 돈 ─────────────────────────
 
 const formats = new Map<string, Intl.NumberFormat>();
@@ -167,15 +203,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
   const list = (): readonly Program[] => kitPrograms(d);
 
   // ── 값 ──
-  /** 파일이 적은 소재의 크기. 자르는 길이는 X와 Y 가운데 긴 쪽 */
-  const given = (): (number | null)[] => {
-    const b = d.nc!.lathe ? null : d.nc!.stock;
-    if (!b) return [];
-    const [x, y, z] = b.max.map((v, k) => Number((v - b.min[k]!).toFixed(4))) as [number, number, number];
-    return x > 0 && y > 0 && z > 0 ? [Math.min(x, y), z, Math.max(x, y)] : [];
-  };
-  const fresh = (): Quote => quoteIn({ part: d.name.replace(/\.[^.]+$/, ''), stock: { size: given() } });
-  const quote = (): Quote => (Object.hasOwn(store.docs, d.name) ? store.docs[d.name]! : fresh());
+  const quote = (): Quote => quoteOf(store, d);
   /** 값을 기억하는 이름. 이름이 같은 파일을 둘 더하면 뒤의 것에 번호를 붙인다(하나를 끄면 둘이 함께 꺼지지 않게) */
   const nameOf = (x: Program): string => {
     const l = list();
@@ -184,18 +212,14 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
   };
   const runOf = (x: Program): RunValues => (Object.hasOwn(quote().runs, nameOf(x)) ? quote().runs[nameOf(x)]! : runIn({}));
   const toolOf = (key: string): ToolValues => (Object.hasOwn(store.tools, key) ? store.tools[key]! : toolIn({}));
-  const stuff = (): StuffValues => (Object.hasOwn(store.stuff, kitStuff()) ? store.stuff[kitStuff()]! : stuffIn({ pound: inch }));
+  const stuff = (): StuffValues => stuffOf(store, inch);
   const keep = (patch: Partial<Store>): void => {
     store = { ...store, ...patch };
     saveValue(KEY, store, was, read);
     was = store;
   };
   const setShop = (patch: Partial<Store['shop']>): void => keep({ shop: { ...store.shop, ...patch } });
-  const setQuote = (patch: Partial<Quote>): void => {
-    const { [d.name]: _, ...rest } = store.docs;
-    const old = Object.entries(rest);
-    keep({ docs: { ...Object.fromEntries(old.slice(Math.max(0, old.length - FILES + 1))), [d.name]: { ...quote(), ...patch } } });
-  };
+  const setQuote = (patch: Partial<Quote>): void => keep(withQuote(store, d, patch));
   const setRun = (x: Program, patch: Partial<RunValues>): void => setQuote({ runs: { ...quote().runs, [nameOf(x)]: { ...runOf(x), ...patch } } });
   const setTool = (key: string, patch: Partial<ToolValues>): void => keep({ tools: { ...store.tools, [key]: { ...toolOf(key), ...patch } } });
   const setStock = (patch: Partial<StockValues>): void => setQuote({ stock: { ...quote().stock, ...patch } });
@@ -387,11 +411,17 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
       paint();
       forms.stock.querySelector<HTMLElement>(`select[aria-label="${sel}"]`)?.focus({ preventScroll: true });
     };
+    /** 642차: 어느 봉과 판을 몇 개 살지 고르고, 거기서 나온 한 개의 값을 받아 온다 */
+    const choose = small(BUY, () => {
+      open = false;
+      close!();
+      openBuy(p, d);
+    });
     const how = pick('소재의 값을 셈하는 법', stock.by, [['weight', '무게로'], ['piece', '한 개의 값으로']], (by) => {
       setStock({ by: by as StockValues['by'] });
       again('소재의 값을 셈하는 법');
     });
-    if (stock.by === 'piece') return forms.stock.replaceChildren(row('소재', h('span', {}, '소재'), how, num('소재 한 개의 값', '한 개의 값', stock.piece, MONEY, (piece) => setStock({ piece }))));
+    if (stock.by === 'piece') return forms.stock.replaceChildren(row('소재', h('span', {}, '소재'), how, num('소재 한 개의 값', '한 개의 값', stock.piece, MONEY, (piece) => setStock({ piece }))), h('div', { class: 'share-actions' }, choose));
     const size = Array.from({ length: STOCK_SIZES[stock.shape] }, (_, k) => stock.size[k] ?? null);
     forms.stock.replaceChildren(
       row(
@@ -416,7 +446,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
           paint();
         }),
       ),
-      h('div', { class: 'share-actions' }, small(STUFF_SAVE, saveStuff), small('비중과 단가 파일 열기…', loadStuff)),
+      h('div', { class: 'share-actions' }, small(STUFF_SAVE, saveStuff), small('비중과 단가 파일 열기…', loadStuff), choose),
       h('p', { class: 'ce-note' }, h('span', {}, '비중과 단가는 지금 고른 재질의 것으로 기억합니다:'), ' ', file(kitStuff()), ...(!Object.hasOwn(store.docs, d.name) && stock.size.length ? [' ', h('span', {}, '소재의 크기는 파일에 적힌 것입니다.')] : [])),
     );
   }

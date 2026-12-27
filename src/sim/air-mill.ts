@@ -42,6 +42,8 @@ export class MillAir {
   /** 옆으로 재는 한계 */
   private readonly pad: number;
   private readonly tol: number;
+  /** 두 끝이 이만큼까지 어긋나도 같은 길 */
+  private readonly slip: number;
   private readonly wide: number;
   private readonly far: number;
   private readonly walls: ThinWalls;
@@ -60,6 +62,8 @@ export class MillAir {
   /** 전에 지난 이동의 표(처음 물을 때 만든다)와, 거기 넣은 이동의 수 */
   private table: Int32Array | null = null;
   private put = 0;
+  /** 길의 열쇠: 두 끝의 합과 차이가 든 칸 여섯과, 경계에 걸렸으면 옆 칸의 쪽 */
+  private readonly key = new Float64Array(12);
 
   /** speed = 이동마다 이송(단위/분), mm = 문서 단위로 1 mm */
   constructor(
@@ -76,6 +80,7 @@ export class MillAir {
     this.cell = Math.max(dx, dy);
     this.pad = Math.hypot(dx, dy);
     this.tol = SKIM * mm;
+    this.slip = this.tol / 10;
     this.wide = Math.ceil(nx / BLOCK);
     this.far = AIR_FAR * mm;
     this.walls = new ThinWalls(moves, grid, toolFor, this.tol);
@@ -713,24 +718,42 @@ export class MillAir {
     return (this.again = this.slot(this.going, false));
   }
 
-  /** 이동 i와 같은 길이 표에 있나. add면 없을 때 넣는다 */
+  /**
+   * 이동 i와 같은 길이 표에 있나. add면 넣는다.
+   * 642차: 두 끝이 0.0001 mm까지 어긋나도 같은 길이다. 컨트롤러가 옮긴 길(반경 보정)은 들어온 길과 나가는 길의 끝이 적은 자릿수만큼(0.00001 mm쯤) 어긋나, 같은 길로 나가는데 깎는 중이라고 했다.
+   * 칸의 경계에 걸린 수는 옆 칸도 본다(칸은 어긋남의 이백 배라 거의 늘 한 칸만 본다)
+   */
   private slot(i: number, add: boolean): boolean {
     const m = this.moves;
     if (m.kind[i] === MOVE_RAPID || m.flags[i]! & FLAG_MACHINE_EST) return false;
     const table = this.table!;
     const p = m.points;
-    const round = (k: number): number => Math.round(p[i * 3 + k]! * 1e4) | 0;
+    const cell = this.tol * 20;
+    const slip = this.slip;
+    const key = this.key;
+    let near = 0;
     // 거꾸로 가도 같은 수. 합만 보면 한 점을 가운데 두고 도는 반원들이 모두 한 자리에 몰린다: 차이도 넣는다(623차)
-    const pair = (k: number): number => Math.imul(round(k) + round(k + 3), 0x9e3779b1) + Math.abs(round(k) - round(k + 3));
-    let x = (pair(0) ^ Math.imul(pair(1), 0x85ebca6b) ^ Math.imul(pair(2), 0xc2b2ae35)) >>> 0;
-    x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0;
-    for (let k = x & (table.length - 1); ; k = (k + 1) & (table.length - 1)) {
-      const o = table[k]!;
-      if (o < 0) {
-        if (add) table[k] = i;
-        return false;
+    for (let k = 0; k < 6; k++) {
+      const [v, w] = [p[i * 3 + (k >> 1)]!, p[i * 3 + 3 + (k >> 1)]!];
+      const q = (k & 1 ? Math.abs(v - w) : v + w) / cell;
+      key[k] = Math.floor(q);
+      const over = q - Math.floor(q);
+      key[k + 6] = over < 0.011 ? -1 : over > 0.989 ? 1 : 0;
+      if (key[k + 6]) near |= 1 << k;
+    }
+    // near의 부분집합마다: 그 수들만 옆 칸으로
+    for (let sub = add ? 0 : near; ; sub = (sub - 1) & near) {
+      let x = 0;
+      for (let k = 0; k < 6; k++) x = Math.imul(x ^ (key[k]! + (sub & (1 << k) ? key[k + 6]! : 0)), 0x9e3779b1) ^ (x >>> 13);
+      x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0;
+      let k = (x ^ (x >>> 16)) & (table.length - 1);
+      for (; table[k]! >= 0; k = (k + 1) & (table.length - 1)) {
+        const [a, b] = [i * 3, table[k]! * 3];
+        // 한 칸에 든 다른 길은 X의 합과 차이에서 거의 모두 갈린다
+        if (Math.abs(p[a]! + p[a + 3]! - p[b]! - p[b + 3]!) < 2 * slip && Math.abs(Math.abs(p[a]! - p[a + 3]!) - Math.abs(p[b]! - p[b + 3]!)) < 2 * slip && this.alike(i, table[k]!)) return true;
       }
-      if (this.alike(i, o)) return true;
+      if (add) table[k] = i;
+      if (!sub) return false;
     }
   }
 
@@ -738,7 +761,7 @@ export class MillAir {
     const m = this.moves;
     const p = m.points;
     if (m.tool[i] !== m.tool[o] || (m.kind[i] === MOVE_ARC) !== (m.kind[o] === MOVE_ARC)) return false;
-    const eps = 1e-6;
+    const eps = this.slip;
     const ends = (back: boolean): boolean => [0, 1, 2].every((k) => Math.abs(p[i * 3 + k]! - p[o * 3 + k + (back ? 3 : 0)]!) < eps && Math.abs(p[i * 3 + 3 + k]! - p[o * 3 + k + (back ? 0 : 3)]!) < eps);
     const [same, back] = [ends(false), ends(true)];
     if (!same && !back) return false;
@@ -746,6 +769,8 @@ export class MillAir {
     const [a, b] = [m.arc[i]!, m.arc[o]!];
     if (a < 0 || b < 0 || m.arcPlane[a] !== m.arcPlane[b] || [0, 1, 2].some((k) => Math.abs(m.arcCenter[a * 3 + k]! - m.arcCenter[b * 3 + k]!) > eps)) return false;
     const [s, r] = [m.arcSweep[a]!, m.arcSweep[b]!];
-    return (same && Math.abs(s - r) < eps) || (back && Math.abs(s + r) < eps);
+    const [u, v] = PLANE_AXES[m.arcPlane[a]!]!;
+    const wide = Math.hypot(p[i * 3 + u]! - m.arcCenter[a * 3 + u]!, p[i * 3 + v]! - m.arcCenter[a * 3 + v]!);
+    return (same && Math.abs(s - r) * wide < 4 * eps) || (back && Math.abs(s + r) * wide < 4 * eps);
   }
 }

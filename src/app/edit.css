@@ -865,3 +865,68 @@ b.qu-late {
     fill: #000;
   }
 }
+
+/* 642차: 소재 고르기(buy-ui.ts) — 붙여 넣는 칸, 봉과 판을 자르는 그림 */
+.pw-table.by-paste {
+  max-width: 34rem;
+}
+.by-what {
+  min-width: 8.5rem;
+}
+.by-bar,
+.by-sheet {
+  margin: 10px 0 0;
+}
+.by-bar svg {
+  display: block;
+  width: min(100%, 640px);
+}
+.by-sheet svg {
+  display: block;
+  width: min(100%, 560px);
+}
+.by-left {
+  fill: var(--border);
+}
+.by-one {
+  fill: var(--accent);
+  fill-opacity: 0.35;
+  stroke: var(--accent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.by-cut {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.by-no {
+  fill: var(--text);
+  font-weight: 600;
+}
+.by-steps {
+  margin: 4px 0 0;
+  padding-inline-start: 1.6rem;
+  font-size: 12.5px;
+}
+@media print {
+  .sheet .by-bar,
+  .sheet .by-sheet {
+    break-inside: avoid;
+  }
+  .sheet .by-left {
+    fill: #ddd;
+  }
+  .sheet .by-one {
+    fill: #fff;
+    fill-opacity: 1;
+    stroke: #000;
+  }
+  .sheet .by-cut {
+    stroke: #000;
+  }
+  .sheet .by-no {
+    fill: #000;
+  }
+}

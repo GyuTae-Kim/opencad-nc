@@ -71,6 +71,7 @@ const SITES: readonly Site[] = [
   { row: '577', file: 'src/app/sheet.ts', call: 'setTimeout', n: 2, what: '번역층이 옮길 한 차례·막힌 인쇄인지 1초 뒤 한 번', judge: '셈 밖' },
   { row: '615', file: 'src/app/edit-ui.ts', call: 'toast', n: 5, what: '621차 찾아 바꾼 줄의 수와 되돌리는 법(6초 — 멈춤, 같은 수가 고치기 줄에 남음) · 남은 줄을 되살렸다는 말(6초 — 멈춤, 고친 줄의 표시가 남음) · 줄 고치기를 켜지 못한 까닭(8초 — 멈춤, 같은 단추를 다시 누르면 다시 나옴)', judge: '지킴' },
   { row: '618', file: 'src/app/book-ui.ts', call: 'toast', n: 2, what: '기계 · 기준 파일이 아니거나 읽지 못한 오류(8초 — 나: 멈춤·파일을 다시 고르면 다시)', judge: '지킴' },
+  { row: '642', file: 'src/app/buy-ui.ts', call: 'toast', n: 3, what: '붙여 넣은 표에 소재가 없음 · 한 재질에 기억하는 줄의 한도 · 견적에 넣음(8초 — 나: 멈춤, 단추를 다시 누르면 다시)', judge: '지킴' },
   { row: '640', file: 'src/app/cost-ui.ts', call: 'toast', n: 3, what: '저장할 비중과 단가가 없음 · 이 앱의 파일이 아님 · 읽지 못한 오류(8초 — 나: 멈춤, 단추를 다시 누르면 다시)', judge: '지킴' },
   { row: '623', file: 'src/app/kit-ui.ts', call: 'toast', n: 2, what: '필요한 길이를 재지 못했거나 더한 프로그램을 읽지 못한 오류(멈춤 — 단추를 다시 누르면 다시)', judge: '지킴' },
   { row: '625', file: 'src/app/join-ui.ts', call: 'toast', n: 1, what: '더한 프로그램을 읽지 못한 오류(멈춤 도우미가 같은 알림 상자)', judge: '지킴' },

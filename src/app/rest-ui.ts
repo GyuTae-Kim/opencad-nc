@@ -4,11 +4,13 @@
  * - 공구와 깎는 값은 비어 있고 앱이 짐작하지 않는다. 보정을 켠 길이 도면의 윤곽인지, 가운데 길이 만든 벽을 늘여 만나는 귀로 볼지는 묻는다. 답하지 않으면 그 귀는 짓지 않는다.
  * - 지은 글은 다시 읽어, 적으려던 길 그대로이고(sameRest) 벽과 살에 대한 약속을 지킬 때만(checkRest) 저장할 수 있다. 본 프로그램은 고치지 않는다.
  * - 3D의 새 길은 상자를 닫아도 남고, 상자를 다시 열어 지운다.
+ * - 642차: 저장할 파일로 「본 프로그램 뒤에 이은 한 파일」을 고르면 확인을 마친 새 프로그램을 본 프로그램에 잇고(src/rest-join.ts), 다시 읽어 두 프로그램의 이동이 그대로일 때만 저장한다.
  */
 import './edit.css';
 import type { LineSet3d } from 'opencad-viewer3d';
 import { FLAG_MACHINE_EST, MOVE_RAPID } from '../model';
 import type { RestAsk, RestFault, RestMade, RestPlace, RestWhy } from '../rest';
+import { byWords, chainRest, checkChain } from '../rest-join';
 import { sameRest, writeRest, type RestText, type RestTool } from '../rest-write';
 import type { Why } from '../restart';
 import { eachChord, type SimMoves } from '../sim/engine';
@@ -17,7 +19,7 @@ import type { RestJob, RestReply } from '../worker/rest.worker';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, pathOrigin, unitLabel, type NcDoc } from './doc';
-import { withExport } from './doc-late';
+import { bytesOf, withExport } from './doc-late';
 import { h, loadDone, loadFailed, mixSpan } from './dom';
 import { readJson, toolName } from './faces';
 import { mix } from './filetext';
@@ -39,11 +41,12 @@ const LEAST = 0.05;
 const NUMBERS = ['dia', 'teeth', 'flute', 'reach', 'h', 'spin', 'feed', 'plunge', 'down', 'side', 'leave', 'corner', 'safe', 'near', 'top', 'least'] as const;
 type Key = (typeof NUMBERS)[number];
 /** 넣은 값(길이는 문서의 단위). 비우면 null */
-type Values = Record<Key, number | null> & { call: string; walls: boolean };
+type Values = Record<Key, number | null> & { call: string; walls: boolean; /** 642차: 본 프로그램 뒤에 이은 한 파일로 저장 */ one: boolean };
 const valuesIn = (v: Record<string, unknown>): Values => ({
   ...(Object.fromEntries(NUMBERS.map((k) => [k, typeof v[k] === 'number' && Math.abs(v[k]) < 1e6 ? v[k] : null])) as Record<Key, number | null>),
   call: typeof v.call === 'string' ? v.call.slice(0, 32) : '',
   walls: v.walls === true,
+  one: v.one === true,
 });
 type Store = Record<string, Values>;
 const read = (): Store => ((v) => Object.fromEntries(Object.entries(plain(v) ? v : {}).flatMap(([k, x]) => (plain(x) ? [[k, valuesIn(x)]] : []))))(readJson<unknown>(KEY, {}));
@@ -98,6 +101,8 @@ interface Done {
   now: NcPayload | null;
   /** 짓지 못한 까닭 */
   whys: Why[];
+  /** 642차: 본 프로그램에 이은 한 파일(잇지 않았으면 null). 바이트가 없으면 whys가 까닭이다 */
+  one: { bytes: Uint8Array<ArrayBuffer> | null; whys: Why[] } | null;
   tool: RestTool;
 }
 
@@ -167,6 +172,14 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
       row('회전수와 이송', h('span', {}, '회전수와 이송'), n('spin', '회전수', '회전수', COUNT), n('feed', '깎는 이송', `깎는 이송(${u}/min)`, SIZE), n('plunge', '내려가는 이송', `내려가는 이송(${u}/min)`, SIZE)),
       row('먹는 양', h('span', {}, '먹는 양'), n('down', '한 번에 내려가는 깊이', l('한 번에 내려가는 깊이'), SIZE), n('side', '옆으로 먹는 폭', l('옆으로 먹는 폭'), SIZE), n('leave', '벽에 남길 여유', l('벽에 남길 여유'), MONEY), n('corner', '도면의 귀 반지름', l('도면의 귀 반지름'), SIZE, '없음')),
       row('높이', h('span', {}, `높이(Z, ${u})`), n('safe', '안전 높이', '안전 높이', ANY), n('near', '이송으로 내려가기 시작하는 높이', '이송으로 내려가기 시작하는 높이', ANY), n('top', '소재 윗면의 높이', '소재 윗면', ANY, known === null ? '' : len(known).replaceAll(',', ''))),
+      row(
+        '저장할 파일',
+        h('span', {}, '저장할 파일'),
+        pick('저장할 파일', v.one ? 'one' : '', [['', '남은 살만 깎는 새 파일'], ['one', '본 프로그램 뒤에 이은 한 파일']], (x) => {
+          put({ one: x === 'one' });
+          if (done?.text) void link(done);
+        }),
+      ),
       row('세지 않을 살', h('span', {}, '세지 않을 살'), n('least', '이보다 얇게 남은 살은 두기', l('이보다 얇으면 두기'), SIZE, fmtNum(LEAST / mm, digits))),
       ...(nc.compRuns?.length
         ? [
@@ -246,10 +259,10 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
     if (v.safe! < v.near!) return '안전 높이가 이송으로 내려가기 시작하는 높이보다 낮습니다.';
     return '';
   }
-  const again = async (bytes: Uint8Array, signal: AbortSignal): Promise<NcPayload | null> => {
+  const again = async (bytes: Uint8Array, signal: AbortSignal, more: { steps?: boolean; again?: boolean } = {}): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(p.host.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect } : {}), from: undefined };
+    const opts = { ...d.ncOptions, ...settingsOpenOptions(p.host.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect } : {}), from: undefined, ...more };
     return (await client.open(d.name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   const movesOf = (x: NcPayload): SimMoves => ({ count: x.moves.count, kind: x.moves.kind, points: x.moves.points, tool: x.moves.tool, flags: x.moves.flags, arc: x.moves.arc, arcCenter: x.arcs.center, arcPlane: x.arcs.plane, arcSweep: x.arcs.sweep });
@@ -282,7 +295,8 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
       if (tilted) return finish('기울인 면이 있거나 여러 면에서 깎는 프로그램은 아직 하지 않습니다.');
       known = part.guessed ? null : req.grid.top;
       const top = v.top ?? known;
-      const bad = wrong(top);
+      const own = rows.find((r) => used.has(r.number) && (/^\d+$/.test(v.call.trim()) ? r.number === Number(v.call) : nc.tools.find((t) => t.number === r.number)?.name === v.call.trim()));
+      const bad = wrong(top) || (own && own.diameterFrom !== 'default' && Math.abs(own.tool.diameter - v.dia!) > 1e-3 / mm ? mixSpan(mix`본 프로그램이 그 번호로 부르는 공구의 지름이 다릅니다. 새 공구에는 다른 번호를 넣으십시오: ${{ file: toolName(d, own.number)[0] }} ø${len(own.tool.diameter)}`) : '');
       if (bad) {
         draw();
         return finish(bad);
@@ -315,7 +329,7 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
       if (!got || !alive()) return;
       const { made } = got;
       const tool: RestTool = { call: v.call.trim() || '0', h: v.h, dia: v.dia!, spin: v.spin!, feed: v.feed!, plunge: v.plunge!, safe: v.safe!, near: v.near! };
-      done = { made, ask: asked, text: null, now: null, whys: [], tool };
+      done = { made, ask: asked, text: null, now: null, whys: [], one: null, tool };
       if (made.unknown && !asks) {
         asks = true;
         draw();
@@ -323,6 +337,8 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
       if (made.cuts.length) {
         told.replaceChildren(h('span', {}, '지은 글을 다시 읽어 확인하는 중입니다.'), percent);
         await prove(done, signal, alive, say);
+        if (!alive()) return;
+        if (v.one && done.text) await chain(done, signal, alive);
         if (!alive()) return;
       }
       paint(done);
@@ -350,12 +366,55 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
     [x.text, x.now] = [w.made, now];
   }
 
+  /** 642차: 확인을 마친 새 프로그램을 본 프로그램에 잇고, 다시 읽어 두 프로그램의 이동이 그대로인지 본다 */
+  async function chain(x: Done, signal: AbortSignal, alive: () => boolean): Promise<void> {
+    const no = (whys: Why[]): void => void (x.one = { bytes: null, whys });
+    const steps = byWords(nc);
+    const lost: Why[] = [{ text: '지은 글을 읽지 못했습니다.', line: -1 }];
+    const [first, last] = [await bytesOf(d), new TextEncoder().encode(x.text!.text)];
+    // 이 두 컨트롤러는 돈 차례가 있어야 잇는다
+    const [main, rest] = steps ? [await again(first, signal, { steps }), await again(last, signal, { steps })] : [nc, x.now];
+    if (!alive()) return;
+    if (!main || !rest) return no(lost);
+    const got = await sliced(chainRest({ doc: main, bytes: first, box: null }, { doc: rest, bytes: last, box: null }, x.tool.call), alive);
+    if (!got) return;
+    /** 본 프로그램의 줄만 화면에서 갈 수 있다 */
+    const mine = (l: readonly (Why & { part?: number })[]): Why[] => l.map((w) => ({ text: w.text, line: w.part === 0 ? w.line : -1 }));
+    if (!got.ok) return no(mine(got.whys));
+    const now = await again(got.made.bytes, signal, { again: true, ...(steps ? { steps } : {}) });
+    if (!alive()) return;
+    if (!now) return no(lost);
+    const bad = await sliced(checkChain(main, now, got.made), alive);
+    if (!alive()) return;
+    if (bad) return no(mine([bad]));
+    x.one = { bytes: got.made.bytes, whys: mine(got.made.notes) };
+  }
+  /** 저장할 파일을 바꿨다: 찾은 살과 지은 길은 그대로 두고 잇기만 한다 */
+  async function link(x: Done): Promise<void> {
+    x.one = null;
+    job?.abort();
+    if (!v.one) return paint(x);
+    const { signal } = (job = new AbortController());
+    const alive = (): boolean => !signal.aborted && live && p.doc === d;
+    save.disabled = true;
+    told.replaceChildren('본 프로그램에 잇는 중입니다.');
+    try {
+      await chain(x, signal, alive);
+    } catch (e) {
+      if (!alive()) return;
+      console.error(e);
+      x.one = { bytes: null, whys: [{ text: '지은 글을 읽지 못했습니다.', line: -1 }] };
+    }
+    if (alive()) paint(x);
+  }
+
   // ───────────────────────── 답 ─────────────────────────
 
   const cutPlaces = (x: Done): RestPlace[] => x.made.places.filter((q) => q.cut >= 0);
   function paint(x: Done): void {
     out.replaceChildren(...answer(x, at, true));
-    for (const b of [save, show]) b.disabled = !x.text;
+    show.disabled = !x.text;
+    save.disabled = v.one ? !x.one?.bytes : !x.text;
     for (const b of [print, csv]) b.disabled = !x.made.places.length;
     const all = x.made.places.length;
     finish(all ? (x.text ? `살이 남은 자리 ${fmtInt(all)}곳 가운데 ${fmtInt(cutPlaces(x).length)}곳을 마저 깎습니다.` : `살이 남은 자리 ${fmtInt(all)}곳. 지은 길이 없습니다.`) : '세어야 할 만큼 살이 남은 귀가 없습니다.');
@@ -406,9 +465,23 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
               h('li', {}, h('span', {}, `귀마다 많으면 ${fmtInt(levels)}층으로 나눠 깎습니다. 옆으로 먹는 두께는 귀의 끝에서도 넣은 폭을 넘지 않습니다.`)),
               ...(time > 0 ? [h('li', {}, h('span', {}, `예상 시간 ${fmtNum(time / 60, 1)}분(공구를 바꾸는 시간은 빼고)`))] : []),
               ...(x.text.h !== null ? [h('li', {}, h('span', {}, `공구 길이 보정 H${x.text.h}에 새 공구의 길이를 재서 넣으십시오.`))] : []),
-              h('li', {}, h('span', {}, '프로그램 번호(O)는 넣지 않았습니다. 기계에 넣을 때 본 프로그램과 다른 번호를 붙이십시오.')),
+              ...(x.one ? [] : [h('li', {}, h('span', {}, '프로그램 번호(O)는 넣지 않았습니다. 기계에 넣을 때 본 프로그램과 다른 번호를 붙이십시오.'))]),
               ...x.text.notes.map((w) => h('li', {}, h('b', {}, w.text), ...(w.line < 0 ? [] : [' ', line(w.line)]))),
             ]),
+          ]
+        : []),
+      ...(x.one
+        ? [
+            title('본 프로그램 뒤에 이은 한 파일'),
+            ...(x.one.bytes
+              ? [
+                  list([
+                    h('li', {}, h('span', {}, '본 프로그램을 끝까지 돈 뒤 공구를 올리고 새 공구로 바꿔 남은 살을 깎습니다. 다시 읽어 두 프로그램의 이동이 그대로인지 확인했습니다.')),
+                    h('li', {}, h('b', {}, '프로그램 번호와 이름은 본 프로그램과 같습니다. 기계에 넣으면 본 프로그램을 덮습니다.')),
+                    ...x.one.whys.map((w) => h('li', {}, h('span', {}, w.text), ...(w.line < 0 ? [] : [' ', line(w.line)]))),
+                  ]),
+                ]
+              : [h('p', { class: screen ? 'ud-error' : null }, h('b', {}, '한 파일로 잇지 못했습니다.'), ' ', h('span', {}, '「저장할 파일」에서 남은 살만 깎는 새 파일을 고르면 따로 저장할 수 있습니다.')), list(x.one.whys.map((w) => h('li', {}, h('span', {}, w.text), ...(w.line < 0 ? [] : [' ', line(w.line)]))))]),
           ]
         : []),
       ...(n
@@ -540,9 +613,13 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
     leave();
   });
   save.addEventListener('click', () => {
-    const { text: t } = done ?? {};
-    if (!t) return;
+    const { text: t, one } = done ?? {};
+    if (!t || (v.one && !one?.bytes)) return;
     const ext = /\.[^.]+$/.exec(d.name)?.[0] ?? '';
+    if (v.one) {
+      withExport('새 파일로 저장', (x) => x.saveText(d.name, `-with-rest${ext}`, one!.bytes!, '본 프로그램에 남은 살 깎기를 이은 한 파일을 저장했습니다. 프로그램 번호는 본 프로그램과 같습니다.'));
+      return leave();
+    }
     withExport('새 파일로 저장', (x) => x.saveText(d.name, `-rest${ext}`, new TextEncoder().encode(t.text), '남은 살을 깎는 프로그램을 새 파일로 저장했습니다. 본 프로그램은 그대로입니다.'));
     leave();
   });

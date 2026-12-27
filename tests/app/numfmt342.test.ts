@@ -85,6 +85,8 @@ const TOFIXED: Record<string, number> = {
   // 639차: 파일이 적은 소재의 크기를 칸에(넷째 자리, Number로 끝 0 뺌) · 반올림 자리 10^-n · 막대의 폭(꼴) / 엑셀의 수(그 칸의 자리로, 보이는 꼴은 엑셀이 정함)
   'cost-ui.ts': 3,
   'xlsx.ts': 1,
+  // 642차: 자르는 그림의 점(SVG의 좌표)과 기억하는 소재 크기의 끝수 — 보이는 수가 아님
+  'buy-ui.ts': 4,
   // 641차: 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
   'rest-ui.ts': 3,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)
