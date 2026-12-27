@@ -370,7 +370,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     await tick();
     if (!f.replies().includes('opencad:error unsupported p')) bad.push(`NC 아닌 파일 답: ${JSON.stringify(f.replies())}`);
     if (shown(app) !== 'doc part.nc') bad.push(`NC 아닌 파일 뒤: ${shown(app)}`);
-    // 638차: 확장자 없는 이름은 앱이 내용으로 가린다. NC면 열고 done, 아니면(글 · 이진) 부모에게 오류로 답하고 까닭을 보이며 연 문서는 그대로 둔다
+    // 638차: 확장자 없는 이름은 앱이 내용으로 가린다. NC면 열고 done, 아니면(글 · 이진) 부모에게 unsupported로 답하고(site-kit 44 — 전에는 까닭을 버리고 open-failed) 까닭을 보이며 연 문서는 그대로 둔다
     const text = (t: string): ArrayBuffer => new TextEncoder().encode(t).buffer as ArrayBuffer;
     f.send(open('n', [{ name: 'O1000', data: bytes() }]));
     expect(await until(() => answered('n') && idle(app))).toBe(true);
@@ -379,7 +379,7 @@ describe('291차 다른 웹페이지 안에 넣었을 때(iframe 임베드)', ()
     expect(await until(() => answered('t') && idle(app))).toBe(true);
     f.send(open('b', [{ name: 'photo', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]).buffer }]));
     expect(await until(() => answered('b') && idle(app))).toBe(true);
-    if (!['t', 'b'].every((id) => f.replies().includes(`opencad:error open-failed ${id}`)) || shown(app) !== 'doc O1000') bad.push(`확장자 없는 다른 파일: ${shown(app)} ${JSON.stringify(f.replies())}`);
+    if (!['t', 'b'].every((id) => f.replies().includes(`opencad:error unsupported ${id}`)) || shown(app) !== 'doc O1000') bad.push(`확장자 없는 다른 파일: ${shown(app)} ${JSON.stringify(f.replies())}`);
     if (!toasts('error').some((t) => t.includes('README')) || !toasts('error').some((t) => t.includes('photo'))) bad.push(`까닭 알림: ${toasts('error').join(' | ')}`);
     // (바) 판단 고정: 부모가 넘긴 파일도 최근 문서에 한 줄(같은 파일 셋도 한 줄) — 지우는 길 0(progress 23번)
     expect(await until(() => [...recent.entries.values()].some((v) => v.entry.name === 'part.nc'))).toBe(true);
