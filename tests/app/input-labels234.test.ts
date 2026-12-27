@@ -158,10 +158,12 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "const table = h('textarea', { class: 'num-input pw-table'", 1, '#24 통과 — 634차 회전수마다의 토크(보이는 줄 이름과 밑의 안내 글의 보기)'],
   ['src/app/power-ui.ts', "const unit = h('select', { class: 'select', 'aria-label': '단위' }", 1, '#24 통과 — 634차 단위(보이는 줄 이름과 같은 글)'],
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸'],
-  ['src/app/queue-ui.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 638차 걸 차례의 고르기(앞의 보이는 줄 이름과 같은 이름)'],
-  ['src/app/queue-ui.ts', "const el = h('input', { type: 'number', step: whole", 1, '#24 통과 — 638차 걸 차례의 수 칸(앞의 보이는 글, 이름은 몇 번째 것인지까지)'],
-  ['src/app/queue-ui.ts', "const el = h('input', { type: 'date'", 1, '#24 통과 — 638차 약속한 날 · 비는 날(앞의 보이는 글이 이름에 듦)'],
-  ['src/app/queue-ui.ts', "const el = h('input', { type: 'checkbox' })", 1, '#24 통과 — 638차 켜고 끄기(감싼 보이는 글이 이름)'],
+  ['src/app/form-rows.ts', "const el = h('select', { class: 'select', 'aria-label': label }", 1, '#24 통과 — 638차 걸 차례의 고르기(앞의 보이는 줄 이름과 같은 이름)'],
+  ['src/app/form-rows.ts', "const el = h('input', { type: 'text'", 1, '#24 통과 — 639차 이름을 적는 칸(앞의 보이는 글이 이름에 듦)'],
+  ['src/app/cost-ui.ts', "const counts = h('input', { type: 'text'", 1, '#24 통과 — 639차 견적을 낼 개수들(앞의 보이는 줄 이름이 이름에 듦)'],
+  ['src/app/form-rows.ts', "const el = h('input', { type: 'number', step: whole", 1, '#24 통과 — 638차 걸 차례의 수 칸(앞의 보이는 글, 이름은 몇 번째 것인지까지)'],
+  ['src/app/form-rows.ts', "const el = h('input', { type: 'date'", 1, '#24 통과 — 638차 약속한 날 · 비는 날(앞의 보이는 글이 이름에 듦)'],
+  ['src/app/form-rows.ts', "const el = h('input', { type: 'checkbox' })", 1, '#24 통과 — 638차 켜고 끄기(감싼 보이는 글이 이름)'],
   ['src/app/queue-ui.ts', "const name = h('input', { type: 'text'", 1, '#24 통과 — 638차 기계의 이름(앞의 보이는 「이름」이 이름에 듦)'],
   ['src/app/finish-ui.ts', "const what = h('select', { class: 'select', 'aria-label': '거칠기의 종류' }", 1, '#24 통과 — 637차 Rz · Ra 고르기(앞의 보이는 줄 이름 「도면의 거칠기」, 고른 글이 값)'],
   ['src/app/finish-ui.ts', "const value = h('input', { type: 'number', step: 'any'", 1, '#24 통과 — 637차 도면의 거칠기(앞의 보이는 글이 이름에 들고, 단위가 뒤에 보임)'],
@@ -232,7 +234,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "노즈 R(mm)`, placeholder: 'R'", 1, 'P7 #15 통과 — 이름표는 줄 이름'],
   ['src/app/sim.ts', 'placeholder: hint })', 1, 'P13 #22 통과 — 619차 칸 몫 최소 · 최대(이름표는 줄 이름)'],
   ['src/app/reach-ui.ts', 'el.placeholder = sign;', 1, 'P14 #13 통과 — 620차 반경 보정 값의 칸 몫 R(이름표는 줄 이름, 받는 꼴은 밑의 안내 글)'],
-  ['src/app/queue-ui.ts', 'placeholder: holder }', 1, 'P16 #13 통과 — 638차 비워 두면 쓰는 값이나 「모름」(이름표는 앞의 보이는 글)'],
+  ['src/app/form-rows.ts', 'placeholder: holder }', 2, 'P16 #13 통과 — 638차 비워 두면 쓰는 값이나 「모름」(이름표는 앞의 보이는 글)'],
   ['src/app/kit-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 623차 칸 몫 「수명」 · 「개수」(이름표는 줄 이름)'],
   ['src/app/hole-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 626차 비워 둘 때의 뜻 「모름」 · 「보지 않음」(이름표는 줄 이름)'],
   ['src/app/join-turn-ui.ts', '...(hint ? { placeholder: hint } : {})', 1, 'P15 #13 통과 — 630차 비워 두면 쓰는 값(프로그램에서 읽은 거리와 봉의 지름 — 이름표는 줄 이름과 칸 앞의 글)'],
@@ -392,7 +394,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(116);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(118);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

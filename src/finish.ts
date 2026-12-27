@@ -7,6 +7,7 @@
  * |---|---|---|
  * | 선반의 바깥지름 · 안지름 · 앞면 · 테이퍼 · 원호 | 노즈 R | 한 바퀴의 이송(길을 따라 잰 것) |
  * | 밀링의 벽 | 공구의 반지름 | 날 하나의 이송 |
+ * | V날의 옆면(모따기) | 남은 면의 가장 낮은 데를 깎는 자리의 반지름 | 날 하나의 이송(두 원뿔이 만나는 쌍곡선, coneRidge) |
  * | 볼로 깎은 면 | 볼의 반지름 | 옆 폭(면을 따라 잰 것)과 날 하나의 이송이 함께: √(폭² + 이송²) |
  * | 불 노즈의 바닥과 기운 면 | 코너 R | 옆 폭에서 평평한 데를 뺀 것 · 날 하나의 이송 |
  *
@@ -38,8 +39,20 @@ export function ridge(r: number, s: number, rho = 0): number {
   return rho > 0 ? Math.max(0, mid - Math.sqrt(q) - (c - r)) : Math.max(0, c + r - mid - Math.sqrt(q));
 }
 
+/**
+ * 639차: 원뿔(V날)이 s만큼씩 나아가며 남기는 골. 두 원뿔이 만나는 선은 쌍곡선이라, 살이 시작하는 데(축에서 r만큼 떨어진 선)에서 가장 높고 위로 갈수록 낮아진다. 축에 직교하게 잰 값이므로 비탈에 직교한 높이는 반각의 코사인을 곱한다.
+ * rho는 ridge와 같다
+ */
+export function coneRidge(r: number, s: number, rho = 0): number {
+  if (!(s > 0)) return 0;
+  if (!rho) return Math.hypot(r, s / 2) - r;
+  const c = Math.abs(rho);
+  const a = Math.min(Math.PI / 2, s / (2 * c));
+  return Math.max(0, Math.hypot(r + (rho < 0 ? 1 : -1) * c * (1 - Math.cos(a)), c * Math.sin(a)) - r);
+}
+
 /** 어떤 면인가 */
-export type FinishKind = 'od' | 'id' | 'face' | 'taper' | 'arc' | 'wall' | 'floor' | 'ball' | 'side';
+export type FinishKind = 'od' | 'id' | 'face' | 'taper' | 'arc' | 'wall' | 'floor' | 'ball' | 'side' | 'chamfer';
 /** 셈하지 못한 까닭 */
 export type FinishLack =
   | 'sharp' | 'wide' | 'drill' | 'thread' | 'edge' | 'live'
@@ -62,6 +75,8 @@ export interface FinishSpot {
   cut: number;
   /** 나아가는 쪽으로 자른 원의 반지름(볼은 r) */
   along: number;
+  /** 639차: 원뿔의 옆면이면 반각의 코사인(coneRidge에 곱한다) */
+  lean?: number;
   h: number;
   at: [number, number, number];
 }
@@ -79,8 +94,9 @@ export function cusp(r1: number, r2: number, p: number): number {
 }
 
 /** 나아가는 거리를 times배로 했을 때의 높이 */
-export function heightAt(t: Pick<FinishSpot, 'r' | 's' | 'rho' | 'p' | 'r2' | 'cut' | 'along'>, times = 1): number {
+export function heightAt(t: Pick<FinishSpot, 'r' | 's' | 'rho' | 'p' | 'r2' | 'cut' | 'along' | 'lean'>, times = 1): number {
   const s = t.s * times;
+  if (t.lean) return coneRidge(t.along, s, t.rho) * t.lean;
   if (!t.p) return ridge(t.along, s, t.rho);
   // 같은 볼이면 이웃한 네 자리의 가운데가 가장 높다. 길이 면을 따라 휘면 그만큼 벌어지거나 좁아진다
   const bent = s * Math.sqrt(Math.max(0, 1 - (t.rho && t.r / t.rho)));

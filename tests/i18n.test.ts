@@ -217,7 +217,7 @@ describe('language URLs and UI presentation', () => {
         if (lang === 'zh-CN' && /・|[一-鿿],[一-鿿]/.test(value)) bad.push(`zh-CN 문장 부호: ${key} → ${value}`);
       }
     // 영어 이름표는 문장 꼴(첫 낱말만 대문자) — 이름(고유 이름·코드·기능 이름 View Cube)은 뺀다
-    const NAME = /\b(?:View Cube|JavaScript|WebGL\d?|WangShi|PGI|XML|Heidenhain|Klartext|Siemens|Sinumerik|Fanuc|Haas|LinuxCNC|OpenCAD|GitHub|Google|Analytics|Sean|Kim|Nuten|Tasche|Code|Tab|Mach|NURBS|Viewer)\b/g;
+    const NAME = /\b(?:View Cube|JavaScript|WebGL\d?|WangShi|PGI|XML|Heidenhain|Klartext|Excel|Siemens|Sinumerik|Fanuc|Haas|LinuxCNC|OpenCAD|GitHub|Google|Analytics|Sean|Kim|Nuten|Tasche|Code|Tab|Mach|NURBS|Viewer)\b/g;
     for (const [key, value] of Object.entries(catalogs.en!)) {
       const rest = value.replace(NAME, '').split(' ').slice(1);
       if (value.length < 40 && !/[.:—(“"·|]/.test(value) && rest.some((w) => /^[A-Z][a-z]{2,}$/.test(w))) bad.push(`en 제목 꼴: ${key} → ${value}`);

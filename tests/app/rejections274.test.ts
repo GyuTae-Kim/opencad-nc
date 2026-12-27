@@ -449,7 +449,11 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 636차: 치수 찾기(안에서 잡음 — 열 때와 적힌 길을 고를 때)
       'gauge-ui.ts look': 2,
       // 638차: 걸 차례 — 상자 조각 받기(then의 둘째가 받음), 차례 찾기(catch가 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄(printNow — 그림이 없어 던지지 않음)
-      'kit-ui.ts import': 1,
+      // 639차: 견적 상자 조각 받기(kit-ui.ts 1 → 2), 인쇄 조각 받기와 인쇄, 엑셀 쓰기 조각 받기(모두 then의 둘째가 받음)
+      'cost-ui.ts import': 1,
+      'cost-ui.ts m.printNow': 1,
+      'export-data.ts import': 1,
+      'kit-ui.ts import': 2,
       'queue-ui.ts solve': 1,
       'queue-ui.ts import': 1,
       'queue-ui.ts m.printNow': 1,

@@ -16,6 +16,7 @@
 import type { Mesh3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { docLate } from './core';
 import { timeDoc } from './comp-time';
+import type { FinishSide } from '../finish-faces';
 import type { MillParts } from './gauge-doc';
 import { COMP_TOAST, compGroup, compLost, compOf, compPrint, lineIn, wideNc, type Comp } from './comp-ui';
 import { MPR_KIND, lineAtLabel, mprOps, opLabel, playPosition, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -1657,7 +1658,7 @@ export class SimView {
     };
   }
   /** 636차: 첫 제품의 치수를 찾을 것(gauge-ui.ts): 선반이면 끝까지 깎은 옆 모습, 밀링이면 깎는 길 · 공구 · 소재. 깎을 수 없으면 까닭, 그만두면 null */
-  async gauge(d: NcDoc, signal: AbortSignal, none = '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.'): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
+  async gauge(d: NcDoc, signal: AbortSignal): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
     if (signal.aborted || !d.nc) return null;
     this.prepare(d);
     if (this.turning) {
@@ -1666,11 +1667,33 @@ export class SimView {
     }
     if (this.block) return SIM_BLOCK_TEXT[this.block.code];
     const up = this.faces?.rows.find((r) => r.id === 0);
-    if (this.faces && !up) return none;
+    if (this.faces && !up) return '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.';
     const box = this.faces ? this.seatBox('up') : this.viewBox();
     if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
     const plan = this.comp?.plan ?? null;
     return { mill: { nc: d.nc, wide: this.wide ?? d.nc, via: this.comp?.via ?? null, plan, rows: this.rows, stock: { min: box.min, max: box.max, sure: this.stocks.has('up') || !!d.nc.stock } }, lost: compLost(this.comp) };
+  }
+  /** 639차: 이론 거칠기를 셈할 것(finish-ui.ts). gauge와 같고, 여러 면에서 깎으면 면마다의 소재와 자리도(solid = 정한 소재, 어림이면 null). 깎을 수 없으면 까닭, 그만두면 null */
+  async finish(d: NcDoc, signal: AbortSignal): Promise<Exclude<Awaited<ReturnType<SimView['gauge']>>, { mill: MillParts }> | { mill: MillParts; lost: boolean; faces?: { sides: FinishSide[]; solid: SimBox | null } }> {
+    if (signal.aborted || !d.nc) return null;
+    this.prepare(d);
+    if (this.turning || this.block || !this.faces) return this.gauge(d, signal);
+    const joined = this.plan?.rows ?? [];
+    const up = this.stocks.get('up') ?? (d.nc.stock ? (this.plan?.stock ?? null) : null);
+    const sides: FinishSide[] = [];
+    let sure = true;
+    for (const row of this.faces.rows) {
+      const key = faceKey(row.face);
+      const back = row.id ? faceBack(row.face) : null;
+      const shared = joined.includes(row);
+      const own = this.stocks.get(key) ?? (up && back && shared ? boxIn(back, up) : null);
+      const box = own ?? this.seatBox(row.id ? key : 'up');
+      if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      sure &&= !!own || (!row.id && !!d.nc.stock);
+      sides.push({ id: row.id, back, frame: row.face.frame ? Float64Array.from(row.face.frame) : null, stock: box, joined: shared });
+    }
+    const { stock } = sides[0]!;
+    return { mill: { nc: d.nc, wide: this.wide ?? d.nc, via: this.comp?.via ?? null, plan: this.comp?.plan ?? null, rows: this.rows, stock: { min: stock.min, max: stock.max, sure } }, lost: compLost(this.comp), faces: { sides, solid: up } };
   }
   /** 반경 보정을 켠 줄에 적힌 길을 고른다 */
   setComp(d: NcDoc, as: CompAs | undefined): void {

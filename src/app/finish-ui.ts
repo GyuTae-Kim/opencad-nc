@@ -4,10 +4,12 @@
  * - 도면의 Rz나 Ra를 넣으면 그보다 거친 줄과, 그 값이 되는 이송이나 옆 폭을 말한다. 넣지 않아도 줄마다의 이론 값은 보인다.
  * - Ra는 이론 골이 포물선이라고 보고 바꾼 값이라 늘 「약」을 붙인다.
  * - 이송으로 되는 줄은 F만 낮춘 새 파일을 짓는다. 다시 읽어 길과 나머지 F가 처음과 같을 때만 저장할 수 있다.
+ * - 639차: 여러 면에서 깎는 프로그램은 면마다 셈한다(src/finish-faces.ts).
  * - 넣은 값은 문서의 이름마다 이 브라우저에 기억한다(늘 µm로).
  */
 import './edit.css';
 import { RA_OF_RZ, heightAt, stepFor, timesFor, type FinishKind, type FinishLack, type FinishResult, type FinishSpot } from '../finish';
+import { facesFinish, type FinishSide } from '../finish-faces';
 import { feedDown, planFinish } from '../finish-feeds';
 import { millFinish } from '../finish-mill';
 import { turnFinish } from '../finish-turn';
@@ -15,6 +17,7 @@ import { keepText, makeFeeds, sameButFeed, type FeedKeep, type FeedMade } from '
 import { rampColor } from '../mesh';
 import { FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_RAPID } from '../model';
 import { eachChord, type SimMoves } from '../sim/engine';
+import { faceAt } from '../sim/face';
 import { turnComp, turnFeeds, turnPoints, turnSpins, type TurnToolRow } from '../sim/turn-setup';
 import type { TurnLoop } from '../sim/turn-shape';
 import { sourceLine } from '../text';
@@ -37,7 +40,7 @@ import { AIR_RGBA, type PowerFacts, type SimHost, type SimView } from './sim';
 import { openModal } from './url-dialog';
 
 const [FILES, TOP, PRINTED] = [200, 10, 20];
-const KIND: Record<FinishKind, string> = { od: '바깥지름', 'id': '안지름', face: '앞면과 턱', taper: '테이퍼', arc: '원호', wall: '벽', floor: '바닥', ball: '볼로 훑은 면', side: '불 노즈의 코너로 깎은 면' };
+const KIND: Record<FinishKind, string> = { od: '바깥지름', 'id': '안지름', face: '앞면과 턱', taper: '테이퍼', arc: '원호', wall: '벽', floor: '바닥', ball: '볼로 훑은 면', side: '불 노즈의 코너로 깎은 면', chamfer: 'V날의 옆면' };
 const LACK: Record<FinishLack, string> = {
   sharp: '노즈 R을 모르거나 0인 날. 깎기 탭의 공구 표에 노즈 R을 넣으십시오',
   wide: '홈이나 절단 날이 낸 면. 곧은 날이 고르는 면이라 이 식이 맞지 않습니다',
@@ -52,15 +55,15 @@ const LACK: Record<FinishLack, string> = {
   flat: '평 엔드밀의 바닥. 날 끝의 기울기와 흔들림이 정하는 면이라 이론 값이 없습니다',
   ramp: '불 노즈가 오르내리며 깎은 면',
   gap: '이웃한 길이 날 끝의 반지름보다 멀리 떨어진 데. 골인지 남긴 모양인지 가를 수 없어 세지 않았습니다. 아주 거칠 수 있습니다',
-  cone: '모따기나 V날로 깎은 면',
-  tilt: '공구가 기운 절삭 이동',
+  cone: 'V날의 끝까지 파고든 홈이나 V날이 오르내리며 깎은 면. 날 끝에서는 지름이 0이라 이론 값이 없습니다',
+  tilt: '깎는 동안 회전축이 돌거나 공구의 방향을 모르는 이동',
 };
 const ABOUT = [
   '날의 둥근 끝이 한 번에 나아가는 거리마다 남기는 골의 높이만 셈한 이론 값입니다. 떨림, 닳은 날, 재질, 구성 인선, 날마다의 높이 차이로 실제는 더 거칩니다. 넣은 값에 들었다는 것이 도면에 든다는 뜻은 아닙니다.',
   'Ra는 골의 꼴이 포물선이라고 보고 이론 Rz를 3.9로 나눈 값입니다. 실제 면은 대개 Rz의 4분의 1에서 7분의 1 사이입니다.',
 ];
 const TURN_NOTE = '골은 노즈 R과 한 바퀴의 이송이 정합니다. 테이퍼와 원호에서는 길을 따라 잰 이송입니다. 같은 자리를 여러 번 지났으면 가장 고운 길보다 거칠지 않습니다.';
-const MILL_NOTE = '벽은 공구의 반지름과 날 하나의 이송, 볼로 훑은 면은 볼의 반지름과 면을 따라 잰 옆 폭과 날 하나의 이송이 정합니다. 불 노즈의 바닥은 코너 R만 닿는다고 본 값입니다. 날마다 높이나 반지름이 다르면 자국은 한 바퀴에 하나가 되어 훨씬 거칩니다.';
+const MILL_NOTE = '벽은 공구의 반지름과 날 하나의 이송, 볼로 훑은 면은 볼의 반지름과 면을 따라 잰 옆 폭과 날 하나의 이송이 정합니다. 불 노즈의 바닥은 코너 R만 닿는다고 본 값입니다. V날의 옆면은 남은 면에서 가장 낮은 데를 깎는 자리의 지름으로 셈합니다. 날마다 높이나 반지름이 다르면 자국은 한 바퀴에 하나가 되어 훨씬 거칩니다.';
 
 type Unit = 'rz' | 'ra';
 interface Want {
@@ -92,10 +95,12 @@ interface Facts {
   /** 3D에 칠할 길 */
   moves: SimMoves;
   lathe: boolean;
+  /** 639차: 그 이동의 공구가 선 쪽(여러 면일 때만) */
+  up?(move: number): readonly number[];
 }
 
 /** 깎기 탭이 준 것 → 셈의 입력 */
-async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: readonly TurnToolRow[] } } | { mill: MillParts }, alive: () => boolean): Promise<Facts | null> {
+async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: readonly TurnToolRow[] } } | { mill: MillParts; faces?: { sides: FinishSide[]; solid: { min: readonly number[]; max: readonly number[] } | null } }, alive: () => boolean): Promise<Facts | null> {
   const { moves: m, arcs } = nc;
   const inch = nc.units === 'inch';
   if ('turn' in got) {
@@ -109,7 +114,13 @@ async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: re
   const w = wide.moves;
   const own = (i: number): number => (via ? via.of[i]! : i);
   const moves: SimMoves = { count: w.count, kind: w.kind, points: w.points, tool: w.tool, flags: w.flags, arc: w.arc, arcCenter: wide.arcs.center, arcPlane: wide.arcs.plane, arcSweep: wide.arcs.sweep };
-  const result = await sliced(millFinish({ moves, feed: (i) => m.feed[own(i)]! * (via?.rate?.[i] ?? 1), spin: (i) => m.spindle[own(i)]!, tools: new Map(rows.map((r) => [r.number, { tool: r.tool, sure: r.diameterFrom !== 'default', teeth: r.teeth }])), stock, inch }), alive);
+  const ask = { feed: (i: number) => m.feed[own(i)]! * (via?.rate?.[i] ?? 1), spin: (i: number) => m.spindle[own(i)]!, tools: new Map(rows.map((r) => [r.number, { tool: r.tool, sure: r.diameterFrom !== 'default', teeth: r.teeth }])), inch };
+  const { faces } = wide;
+  if (got.faces && faces) {
+    const result = await sliced(facesFinish({ ...ask, moves: { ...moves, line: w.line } }, faces, got.faces.sides, got.faces.solid), alive);
+    return result && { result, own, moves, lathe: false, up: (i) => faces.list[faceAt(faces, i)]?.dir ?? [0, 0, 1] };
+  }
+  const result = await sliced(millFinish({ ...ask, moves, stock }), alive);
   return result && { result, own, moves, lathe: false };
 }
 
@@ -332,7 +343,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
     const limit = most();
     if (limit < Infinity) top = 2 * limit;
     const point = (k: number): number[] => [seg[k]!, seg[k + 1]!, seg[k + 2]!];
-    const strip: PowerFacts['strip'] = { count: of.length, at: (p) => [point(p * 6), point(p * 6 + 3)], air: () => false, ups: () => (f.lathe ? [[0, 1, 0], [1, 0, 0]] : [[0, 0, 1]]), lift: f.lathe ? 0 : 1, cell: 0 };
+    const strip: PowerFacts['strip'] = { count: of.length, at: (p) => [point(p * 6), point(p * 6 + 3)], air: () => false, ups: (p) => (f.lathe ? [[0, 1, 0], [1, 0, 0]] : [f.up?.(of[p]!) ?? [0, 0, 1]]), lift: f.lathe ? 0 : 1, cell: 0 };
     return {
       finish: true,
       mesh: stripMesh(strip, '이론 거칠기로 칠한 길', (p) => {
@@ -402,9 +413,11 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
       const k = list.reduce((v, t) => Math.min(v, timesFor(t, limit)), 1);
       if (k > 0 && k < 1) times.set(f.own(i), Math.min(times.get(f.own(i)) ?? 1, k));
     }
+    const { faces } = was;
+    const seen = faces ? Uint8Array.from({ length: m.count }, (_, i) => (faceAt(faces, i) < 0 ? 0 : 1)) : null;
     // 부프로그램의 줄까지 고친 것이 다른 차례의 F를 바꾸면, 주 프로그램의 줄만 고친다
     for (const subs of [true, false]) {
-      const p = await sliced(planFinish(was as never, times, subs), alive);
+      const p = await sliced(planFinish(was as never, times, subs, seen), alive);
       if (!p) return;
       const r = await sliced(makeFeeds(was as never, first, p.plan), alive);
       if (!r) return;
@@ -473,7 +486,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
     const { signal } = (job = new AbortController());
     told.textContent = '다 깎은 면을 따라 거칠기를 셈하는 중입니다.';
     try {
-      const got = await view.gauge(d, signal, '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 거칠기는 셈하지 않습니다.');
+      const got = await view.finish(d, signal);
       if (signal.aborted) return;
       if (!got) return leave();
       if (typeof got === 'string') {
@@ -486,6 +499,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
       const sure = 'turn' in got ? got.turn.sure : got.mill.stock.sure;
       note = [
         ...('mill' in got && got.lost ? [h('p', { class: 'ce-note' }, '반경 보정을 켠 줄에 적힌 길이 도면의 윤곽인지 공구 중심의 길인지 모릅니다. 깎기 탭에서 고르지 않으면 원호에서 값이 조금 다를 수 있습니다.')] : []),
+        ...('faces' in got && got.faces?.sides.some((x) => !x.joined) && got.faces.sides.length > 1 ? [h('p', { class: 'ce-note' }, '회전축만 돌렸거나 작업 좌표계가 다른 면은 다른 면과의 자리를 몰라 따로 셈했습니다. 다른 면에서 이미 깎아 없앤 데도 거친 줄로 나올 수 있습니다.')] : []),
         ...(sure ? [] : [h('p', { class: 'ce-note' }, '소재의 크기를 어림했습니다. 소재의 끝에 닿은 면이 빠지거나 더 보일 수 있습니다.')]),
       ];
       fill();

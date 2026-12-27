@@ -126,17 +126,21 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 588차: 한꺼번에 인쇄·저장(set-sheet)은 단추를 누를 때
   'src/app/compare-set.ts': { './compare-panel': 'compare-panel', './set-sheet': 'set-sheet' },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
+  // 639차: 견적 상자의 인쇄
+  'src/app/cost-ui.ts': { './sheet': 'sheet' },
   // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
   // 615차: 줄 고치기를 처음 누를 때 받는 조각(처음 설치 때 담긴다)
   // 624차: 옮기고 돌리기 단추를 누를 때 받는 조각
   // 622차: 반경 보정을 켠 밀링 프로그램을 열 때 시간 재는 조각(comp-time)
   // 630차: 선반 프로그램을 합치는 단추를 누를 때 받는 조각
   'src/app/doc-late.ts': { './comp-time': 'comp-time', './edit-ui': 'edit-ui', './place-ui': 'place-ui', './number-ui': 'number-ui', './join-turn-ui': 'join-turn-ui', './join-ui': 'join-ui', './unfold-ui': 'unfold-ui', './feeds-ui': 'feeds-ui', './power-ui': 'power-ui', './gauge-ui': 'gauge-ui', './finish-ui': 'finish-ui', './tour-ui': 'tour-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
+  // 639차: 견적을 엑셀로 저장할 때만
+  'src/app/export-data.ts': { './xlsx': 'xlsx' },
   // 583차: 놓은 폴더 둘을 견줄 때(compare-set은 compare-ui 조각 안)
   'src/app/folder.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './compare-set': 'compare-ui' },
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
-  // 638차: 기계에 걸 차례 상자와 그 인쇄
-  'src/app/kit-ui.ts': { './queue-ui': 'queue-ui' },
+  // 638차: 기계에 걸 차례 상자와 그 인쇄. 639차: 견적 상자
+  'src/app/kit-ui.ts': { './cost-ui': 'cost-ui', './queue-ui': 'queue-ui' },
   // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
   // 618차: 기계의 이동 범위(reach-ui)는 점검 단추를 누를 때. 620차: 옮기기 점검(port-ui)도

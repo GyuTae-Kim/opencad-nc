@@ -111,6 +111,12 @@ describe('밀링에서 이송으로 허공을 지난 길', () => {
     expect(of(slots(0.4).replace('G1 X60. F600.', 'G1 X60. F600.\nX50.1'))[0]).toBeGreaterThan(5);
   });
 
+  it('위를 지나는 길의 거리는 마디 사이에 숨은 얇은 벽까지다. 옆에 더 멀리 보이는 살이 있어도 그렇다(639차)', () => {
+    // 폭 12의 홈 둘이 Y 30.45 ~ 30.55에 높이 0의 벽을 남긴다. 지름 16이 2 위를 지난다: 옆의 남은 살까지는 4.5가 넘는다
+    const slot = (y: number, z: number): string => `G0 X-10. Y${y} Z50.\nZ${z}.\nG1 X110. F500.\nG0 Z50.\n`;
+    expect(spans(mill(`${HEAD}${slot(24.45, -4)}${slot(36.55, -4)}T2 M6\n${slot(30.5, 2)}M30`, { 1: tool('flat', 12), 2: tool('flat', 16) }))).toEqual(['16번 120 2 옆']);
+  });
+
   it('두 홈 사이의 틈을 앞 가공이 이미 깎았으면 그 깊이까지 허공이고, 긴 이동은 깎고 지나간 마디를 뒤에서 닿았다고 세지 않는다(629차)', () => {
     const slot = (y: number, z: number, to: number): string => `G0 X-10. Y${y} Z50.\nZ${z}.\nG1 X${to}. F500.\nG0 Z50.\n`;
     const tools = { 1: tool('flat', 12), 2: tool('flat', 4) };

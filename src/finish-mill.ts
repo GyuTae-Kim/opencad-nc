@@ -4,23 +4,25 @@
  * | 면 | 어떻게 |
  * |---|---|
  * | 벽 | 벽 바로 바깥의 점을 다른 어느 이동도 쓸지 않으면 남는 벽이다(황삭의 벽은 다듬기가 쓸고 간다). 같은 벽을 여럿이 지났으면 가장 고운 것 |
+ * | V날의 옆면(639차) | 날의 원뿔에 닿은 겉을 아래에서 위로 훑어, 살이 남은 가장 낮은 데의 반지름으로 셈한다. 거기가 가장 거칠다. 날 끝까지 살이면(글자를 판 홈의 바닥) 반지름이 0이라 셈하지 않는다 |
  * | 볼 · 불 노즈의 코너 | 길에 직교한 단면에서 이웃한 길의 날들을 겹쳐, 다른 날에 덮이지 않은 원호의 끝(두 날이 만나는 골의 꼭대기)을 찾는다. 폭은 두 중심 사이의 거리라 기운 면에서도 면을 따라 잰 것이다 |
  * | 길의 귀 | 길이 꺾이는 데서는 골이 귀의 가운데 선을 따라 더 높다: 꺾인 자리의 공구에서 바깥 길까지를 따로 본다 |
  * | 불 노즈의 바닥 | 코너 R만 바닥에 닿는다고 본다 |
  *
  * 이웃한 길의 폭이 날의 반지름보다 넓으면 골인지 남긴 모양인지 가를 수 없어 세지 않고 그렇다고 말한다(gap). 평 엔드밀의 바닥은 날 끝의 기울기가 정해 셈하지 않는다(flat).
+ * 여기서는 공구가 똑바로 서 있다. 기울인 면은 finish-faces.ts가 그 면의 좌표로 옮겨 부르고, 다른 면이 걷어 낸 데는 gone으로 묻는다.
  * 이송은 공구의 중심을 따라 잰 것이다. 날 수를 모르면 날 하나의 이송을 지어내지 않는다.
  *
  * 일의 양: 볼과 불 노즈의 길이 ÷ 반지름의 반 × 그 단면의 칸에 든 길의 조각 수. 벽은 이동의 수 × 그 자리의 칸에 든 이동의 수.
  */
-import { addLack, addSpot, cusp, heightAt, noFinish, ridge, type FinishKind, type FinishLack, type FinishResult, type FinishSpot } from './finish';
+import { addLack, addSpot, coneRidge, cusp, heightAt, noFinish, ridge, type FinishKind, type FinishLack, type FinishResult, type FinishSpot } from './finish';
 import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, FLAG_START_EST, FLAG_TOOL_TILT, MOVE_ARC, MOVE_DRILL, MOVE_RAPID } from './model';
 import { STEP } from './place';
 import { eachChord, type SimMoves } from './sim/engine';
 import { prepareTool, type PreparedTool, type SimTool } from './sim/tool';
 import { sweptOf } from './swept';
 
-interface MillFinish {
+export interface MillFinish {
   /** 깎는 길(반경 보정으로 옮긴 길이면 옮긴 것) */
   moves: SimMoves;
   /** 길의 이동마다: 적힌 이송(분당, FLAG_PER_REV면 회전당) × 컨트롤러가 원호에서 바꾸는 몫, 회전수 */
@@ -29,6 +31,8 @@ interface MillFinish {
   tools: ReadonlyMap<number, { tool: SimTool; sure: boolean; teeth: number }>;
   stock: { min: readonly number[]; max: readonly number[] };
   inch: boolean;
+  /** 639차: 그 점(겉의 바로 안쪽)을 다른 면에서 이미 걷어 냈나 */
+  gone?(x: number, y: number, z: number): boolean;
 }
 
 /** 단면에서 본 이웃 하나: 길의 가운데(코너의 높이)와 날의 꼴. e = 단면에서 떨어진 거리(길의 끝에 선 공구) */
@@ -110,14 +114,15 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     if (!t.teeth) return 'teeth';
     return (m.flags[i]! & FLAG_PER_REV ? f : f / spin) / t.teeth;
   };
-  const put = (i: number, what: FinishKind, r: number, along: number, rho: number, at: [number, number, number], step: Pick<FinishSpot, 'p' | 'r2' | 'cut'> | null = null, n: readonly number[] | null = null): void => {
+  const gone = (x: number, y: number, z: number): boolean => !!g.gone?.(x, y, z);
+  const put = (i: number, what: FinishKind, r: number, along: number, rho: number, at: [number, number, number], step: Pick<FinishSpot, 'p' | 'r2' | 'cut'> | null = null, n: readonly number[] | null = null, lean?: number): void => {
     const s = bite(i);
     // 옆 폭의 골만으로도 말할 수 있는 것은 날 수를 몰라도 말한다
     if (typeof s === 'string') {
       addLack(out, s, i);
       if (!step || s === 'size') return;
     }
-    const t: FinishSpot = { move: i, what, r, s: typeof s === 'string' ? 0 : s, rho: n ? bendOf(i, n, at) : rho, p: 0, r2: r, cut: 0, ...step, along, h: 0, at };
+    const t: FinishSpot = { move: i, what, r, s: typeof s === 'string' ? 0 : s, rho: n ? bendOf(i, n, at) : rho, p: 0, r2: r, cut: 0, ...step, along, ...(lean ? { lean } : {}), h: 0, at };
     t.h = heightAt(t);
     addSpot(out, t);
   };
@@ -153,6 +158,8 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
           const [wx, wy] = [x + lx * side * s.r, y + ly * side * s.r];
           const [ox, oy] = [wx + lx * side * eps, wy + ly * side * eps];
           if (!inStock(ox, oy) || index.swept(ox, oy, high)) continue;
+          // 다른 면이 벽의 한쪽만 걷어 냈을 수 있다: 높이마다 물어 하나라도 남았으면 남은 벽이다
+          if (g.gone && [0, 0.25, 0.5, 0.75, 1].every((w) => ((e) => index.swept(ox, oy, e) || gone(ox, oy, e))(high + (stock.max[2]! - eps - high) * w))) continue;
           // 원호의 안쪽 벽은 볼록하고(공구가 바깥), 바깥쪽 벽은 오목하다
           const rho = arc ? (lx * side * (cx - x) + ly * side * (cy - y) > 0 ? rc : -rc) : 0;
           if (rho > 0 && rho <= s.r) continue;
@@ -161,15 +168,85 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
           if (finer(i, wx, wy, high, lx, ly, h)) continue;
           put(i, 'wall', s.r, s.r, rho, [wx, wy, high]);
         }
+    if (s.code === 3) flank(i, s, n, at, arc ? [cx, cy, rc] : null);
     if (s.code === 1 || Math.abs(z1 - z0) > 1e-9 || z0 < stock.min[2]! + eps || z0 >= stock.max[2]!) continue;
     for (let k = 0; k < n; k++) {
-      const [x, y] = at((k + 0.5) / n);
+      const [x, y, lx, ly] = at((k + 0.5) / n);
       if (!inStock(x, y) || index.swept(x, y, z0 - eps)) continue;
+      if (g.gone && [0, 0.8, -0.8].every((w) => gone(x + lx * w * s.r, y + ly * w * s.r, z0 - eps))) continue;
       if (s.code === 3) addLack(out, 'cone', i);
       else if (!s.rc) addLack(out, 'flat', i);
       else put(i, 'floor', s.rc, s.rc, 0, [x, y, z0]);
       break;
     }
+  }
+  /** 639차: 원뿔 날의 옆면이 낸 겉. 살이 남은 가장 낮은 데가 반지름이 가장 작아 가장 거칠다 */
+  function flank(i: number, s: PreparedTool, n: number, at: (w: number) => [x: number, y: number, lx: number, ly: number], turn: readonly [cx: number, cy: number, rc: number] | null): void {
+    const [z0, z1] = [p(i, 2), p(i, 5)];
+    if (!(s.slope > 0)) return;
+    const size = Math.hypot(1, s.slope);
+    const [out1, down] = [s.slope / size, 1 / size];
+    for (const side of [1, -1] as const)
+      for (let k = 0; k < n; k++) {
+        const w = (k + 0.5) / n;
+        const [x, y, lx, ly] = at(w);
+        const z = z0 + (z1 - z0) * w;
+        const top = Math.min(s.r, (stock.max[2]! - z) / s.slope);
+        const spot = (rho: number, off: number): [number, number, number] => [x + lx * side * (rho + off * out1), y + ly * side * (rho + off * out1), z + rho * s.slope - off * down];
+        /** 날에서 반지름 rho인 데가 깎은 겉이 남아 있나 */
+        const left = (rho: number): boolean => {
+          const [a, b, c] = spot(rho, eps);
+          return inStock(a, b) && c > stock.min[2]! && c < stock.max[2]! && !index.swept(a, b, c) && !gone(a, b, c);
+        };
+        const steps = 24;
+        const least = Math.min(2 * eps, top / 2);
+        let [lo, hi] = [0, 0];
+        for (let q = 0; q <= steps && !hi; q++) {
+          const rho = least + (top - least) * (q / steps) * (1 - 1e-6);
+          if (rho > 0 && left(rho)) hi = rho;
+          else lo = rho;
+        }
+        if (!hi) continue;
+        // 날 끝까지 살이거나, 오르내리며 깎아 원뿔의 꼴이 그대로 남지 않는다
+        if (hi <= least || Math.abs(z1 - z0) > 1e-9) {
+          addLack(out, 'cone', i);
+          continue;
+        }
+        for (let q = 0; q < 30; q++) {
+          const mid = (lo + hi) / 2;
+          if (left(mid)) hi = mid;
+          else lo = mid;
+        }
+        // 물은 점은 겉에서 eps만큼 안쪽이고 벽을 깎은 날은 반만큼 넉넉히 본다: 그 차이만큼 되돌린 데가 벽과 만나는 선이다
+        hi = Math.min(top, hi + eps * Math.max(0, out1 - 0.5));
+        const rho = turn ? (lx * side * (turn[0] - x) + ly * side * (turn[1] - y) > 0 ? turn[2] : -turn[2]) : 0;
+        if (rho > 0 && rho <= hi) continue;
+        const own = bite(i);
+        const here = spot(hi, 0);
+        if (smoother(i, s, here, lx, ly, typeof own === 'string' ? Infinity : coneRidge(hi, own, rho))) continue;
+        put(i, 'chamfer', hi, hi, rho, here, null, null, out1);
+      }
+  }
+  /** 같은 비탈을 더 곱게(같으면 더 뒤에서) 지난 다른 원뿔 날이 있나 */
+  function smoother(i: number, s: PreparedTool, [x, y, z]: readonly number[], nx: number, ny: number, h: number): boolean {
+    for (const o of index.at(x!, y!)) {
+      const t = shapeOf(m.tool[o]!)!;
+      if (o === i || t.code !== 3 || Math.abs(t.slope - s.slope) > 1e-6 || Math.abs(p(o, 5) - p(o, 2)) > 1e-9 || vertical(o)) continue;
+      const [far, low] = index.near(o, x!, y!);
+      if (low >= z! || far > t.r || Math.abs(far - (z! - low) / t.slope) > same) continue;
+      const a = m.arc[o]!;
+      let rho = 0;
+      if (m.kind[o] === MOVE_ARC && a >= 0 && !m.arcPlane[a]) {
+        const [cx, cy] = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!];
+        const rc = Math.hypot(p(o, 0) - cx, p(o, 1) - cy);
+        rho = Math.hypot(x! - cx, y! - cy) < rc ? rc : -rc;
+      } else if (Math.abs((p(o, 3) - p(o, 0)) * nx + (p(o, 4) - p(o, 1)) * ny) > 0.05 * Math.hypot(p(o, 3) - p(o, 0), p(o, 4) - p(o, 1))) continue;
+      const v = bite(o);
+      if (typeof v === 'string') continue;
+      const v2 = coneRidge(far, v, rho);
+      if (v2 < h * (1 - 1e-9) || (v2 <= h * (1 + 1e-9) && o > i)) return true;
+    }
+    return false;
   }
   /** 같은 벽을 더 곱게(같으면 더 뒤에서) 지난 다른 이동이 있나 */
   function finer(i: number, x: number, y: number, z: number, nx: number, ny: number, h: number): boolean {
@@ -428,7 +505,8 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       for (const { u, v, left, right } of gaps) {
         const skin = [0.5, 0.05, 0.95].some((w) => {
           const f = u + (v - u) * w;
-          return solid(world(a0 + (s.rc + eps) * Math.cos(f), (s.rc + eps) * Math.sin(f)));
+          const q = world(a0 + (s.rc + eps) * Math.cos(f), (s.rc + eps) * Math.sin(f));
+          return solid(q) && !gone(...q);
         });
         if (!skin) continue;
         if (s.code === 2 && Math.abs(d[2]!) > STEEP) {
@@ -715,7 +793,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       return !near.some(([q, id]) => inside(q, id, px, py, pz));
     };
     const [px, py, pz] = at(0);
-    if (!inStock(px, py) || pz <= stock.min[2]! || pz >= stock.max[2]! || !open(1e-4 * r)) return;
+    if (!inStock(px, py) || pz <= stock.min[2]! || pz >= stock.max[2]! || !open(1e-4 * r) || gone(px, py, pz - eps)) return;
     let [lo, hi] = [0, 0];
     for (let q = 1; q <= 40 && !hi; q++) {
       const x = (q / 40) * 0.5 * r;

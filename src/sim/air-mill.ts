@@ -616,6 +616,8 @@ export class MillAir {
     /** 옆으로 d, 위로 v만큼 떨어진 원기둥까지 */
     const away = (d: number, v: number): number => Math.hypot(Math.max(0, d), Math.max(0, v));
     const list: [number, number, number][] = [];
+    /** 639차: 마디 사이에 숨은 벽은 그 덩어리의 가장 높은 마디보다 높을 수 있다: 소재 윗면까지 선다고 보고 따로 본다 */
+    const thin: [number, number, number][] = [];
     for (let bj = j0; bj <= j1; bj++)
       for (let bi = i0; bi <= i1; bi++) {
         const [xa, xb] = [spec.x0 + bi * BLOCK * spec.dx, spec.x0 + Math.min(nx - 1, bi * BLOCK + BLOCK - 1) * spec.dx];
@@ -623,32 +625,33 @@ export class MillAir {
         const d = Math.hypot(Math.max(0, xa - X1, X0 - xb), Math.max(0, ya - Y1, Y0 - yb));
         const g = away(d - t.r - this.pad, low - bmax[bj * this.wide + bi]!);
         if (g < most) list.push([g, bi, bj]);
+        if (!this.flesh) thin.push([away(d - t.r - this.pad, low - spec.top), bi, bj]);
       }
+    /** 점 (x, y)에 높이 top까지 선 살에서 가장 가까운 거리 */
+    const from = (x: number, y: number, top: number, pad: number): number => {
+      const [wx, wy] = [x - a[0], y - a[1]];
+      const q = l2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / l2)) : 0;
+      const gap = (u: number): number => this.off2(t, Math.max(0, Math.hypot(wx - vx * u, wy - vy * u) - pad), a[2] + vz * u - top);
+      // 곧장 오르내리면 가장 낮은 끝에서 가장 가깝다
+      let v = gap(l2 > 0 ? q : vz < 0 ? 1 : 0);
+      // 기운 길에서는 옆으로 가장 가까운 때가 가장 가까운 때가 아니다(아래로 볼록하다)
+      if (vz && l2 > 0 && v > 0) {
+        let [c, d] = [0, 1];
+        for (let k = 0; k < 16; k++) {
+          const [e, f] = [c + (d - c) / 3, d - (d - c) / 3];
+          if (gap(e) <= gap(f)) d = f;
+          else c = e;
+        }
+        v = Math.min(v, gap((c + d) / 2));
+      }
+      return v;
+    };
     // 가까울 수 있는 덩어리부터: 더 가까울 수 없으면 그친다
     list.sort((p, q) => p[0] - q[0]);
     for (const [g, bi, bj] of list) {
       if (g >= best) break;
       const [ja, jb] = [bj * BLOCK, Math.min(ny - 1, bj * BLOCK + BLOCK - 1)];
       const [ia, ib] = [bi * BLOCK, Math.min(nx - 1, bi * BLOCK + BLOCK - 1)];
-      /** 점 (x, y)에 높이 top까지 선 살에서 가장 가까운 거리 */
-      const from = (x: number, y: number, top: number, pad: number): number => {
-        const [wx, wy] = [x - a[0], y - a[1]];
-        const q = l2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / l2)) : 0;
-        const gap = (u: number): number => this.off2(t, Math.max(0, Math.hypot(wx - vx * u, wy - vy * u) - pad), a[2] + vz * u - top);
-        // 곧장 오르내리면 가장 낮은 끝에서 가장 가깝다
-        let v = gap(l2 > 0 ? q : vz < 0 ? 1 : 0);
-        // 기운 길에서는 옆으로 가장 가까운 때가 가장 가까운 때가 아니다(아래로 볼록하다)
-        if (vz && l2 > 0 && v > 0) {
-          let [c, d] = [0, 1];
-          for (let k = 0; k < 16; k++) {
-            const [e, f] = [c + (d - c) / 3, d - (d - c) / 3];
-            if (gap(e) <= gap(f)) d = f;
-            else c = e;
-          }
-          v = Math.min(v, gap((c + d) / 2));
-        }
-        return v;
-      };
       const kept = this.flesh ? this.flesh.survey(spec.x0 + ia * spec.dx, spec.x0 + ib * spec.dx, spec.y0 + ja * spec.dy, spec.y0 + jb * spec.dy, Math.max(spec.bottom, low - most), bmax[bj * this.wide + bi]!) : WHOLE;
       if (kept === EMPTY) continue;
       for (let j = ja; j <= jb; j++)
@@ -666,8 +669,10 @@ export class MillAir {
           }
           best = Math.min(best, from(x, y, top, pad));
         }
-      // 629차: 두 마디 사이에 숨은 벽까지(전에는 얇게 남은 살 위를 지나면 그 밑의 바닥까지 쟀다). 벽은 소재 윗면보다 높을 수 없다
-      if (this.flesh || best <= Math.max(0, low - spec.top)) continue;
+    }
+    // 629차: 두 마디 사이에 숨은 벽까지(전에는 얇게 남은 살 위를 지나면 그 밑의 바닥까지 쟀다)
+    for (const [g, bi, bj] of thin) {
+      if (g >= best) continue;
       const walls = this.walls.of(bi, bj);
       for (let k = 0; k < walls.length; k += WALL) best = Math.min(best, from(walls[k]!, walls[k + 1]!, walls[k + 2]!, this.pad));
     }

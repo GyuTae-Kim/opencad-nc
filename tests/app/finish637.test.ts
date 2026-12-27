@@ -134,4 +134,18 @@ describe('깎은 면의 거칠기 상자', () => {
     find(box(), '닫기').click();
     sim.setOn(false);
   });
+
+  it('기울인 평면에서만 깎는 프로그램도 셈하고, 그 줄의 F를 낮춘 새 파일을 짓는다(639차)', async () => {
+    const { sim, tab } = show('side.nc', '%\nO1\n(T1 D=10. CR=0. 4 FLUTE - FLAT END MILL)\nG21 G90 G17 G54 G40\nT1 M6\nS1000 M3\nG68.2 X0. Y0. Z0. I0. J30. K0.\nG53.1\nG0 X-30. Y0. Z20.\nG1 Z-5. F1600\nX30.\nG0 Z50.\nG69\nM30\n%\n');
+    await open(tab);
+    // 날 하나에 0.4: 5 − √(25 − 0.04) = 4 µm
+    put('도면의 거칠기(µm)', '1');
+    expect(box().querySelector('.rs-why')!.textContent).toContain('11번 줄 T1 · 벽 · Rz 4 µm (Ra 약 1.03) · 날 하나에 0.4 · F1600 → F799');
+    find(box(), 'F만 낮춘 새 파일 짓기').click();
+    await vi.waitFor(() => expect(find(box(), '새 파일로 저장').disabled).toBe(false));
+    expect(box().querySelector('.uf-text')!.textContent).toBe('11번 줄 X30. → X30. F799');
+    expect(left(box())).toEqual([]);
+    find(box(), '닫기').click();
+    sim.setOn(false);
+  });
 });
