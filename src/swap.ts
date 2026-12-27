@@ -7,7 +7,8 @@
  * | 밀링 · V날 | 두 공구로 끝까지 깎은 모양을 견준다(src/sim/shape.ts). 다르면 쓸 수 없다 |
  *
  * **반경 보정**: 값을 아는 구간은 기계의 값(D)을 반지름의 차이만큼 바꾼다고 보고 옮긴 길을 다시 짓는다(shiftPlan). 켜지 않은 길은 공구의 가운데가 적힌 것이라 그대로 가고, 벽이 반지름의 차이만큼 어긋난다.
- * 가는 공구가 보정으로 안쪽 귀를 더 파는 것은 도면의 윤곽 안이라 어긋남이 아니다: 처음 쪽에도 그 길을 더해(legit) 견준다. 굵은 공구에는 하지 않는다 — 맞은편 벽을 파는 것이 묻힌다.
+ * 가는 공구가 보정으로 안쪽 귀를 더 파는 것은 프로그램에 적힌 윤곽 안이라 쓸 수 없는 까닭은 아니다: 처음 쪽에도 그 길을 더해(legit) 견준다. 굵은 공구에는 하지 않는다 — 맞은편 벽을 파는 것이 묻힌다.
+ * 다만 도면에 귀의 반지름이 있으면 불량이므로, 더 파인 귀를 따로 재어(corners) 늘 말한다. 윤곽은 바닥 귀(코너 R)를 말해 주지 않으므로, 더하는 길의 날은 처음 공구의 바닥 꼴이다: 바닥 귀가 더 파이는 것은 어긋남이다.
  *
  * **어긋난 크기**(placesOf): 높이의 차이는 벽에서 벽의 높이만큼이 되므로, 더 깎은 쪽의 겉에서 다른 쪽의 겉까지의 가장 먼 거리를 잰다:
  * 가운데 길의 벽은 반지름의 차이, 보정을 켠 직각의 귀와 코너 R이 남긴 데는 (√2 − 1) × 반지름의 차이, 바닥은 높이의 차이.
@@ -148,7 +149,9 @@ export function shiftPlan(plan: CompPlan, tool: number, dr: number, heidenhain: 
 interface SwapSides {
   input: ShapeInput;
   /** 쪽마다 견준 이동 → 프로그램의 이동 */
-  own: [Int32Array, Int32Array];
+  own: readonly [Int32Array, Int32Array];
+  /** 처음 쪽과, 거기에 윤곽 안의 길(legit)을 더한 쪽: 더 파이는 안쪽 귀. 더한 것이 없으면 없음 */
+  corners?: Omit<SwapSides, 'corners'>;
 }
 interface SwapBase {
   /** 고른 면만 남긴 이동(프로그램의 번호) */
@@ -171,20 +174,24 @@ function swapSides(b: SwapBase, tool: number, next: SimTool, tol: number, legit:
   /** 더한 길의 공구 번호(파일에 없는 것) */
   const spare = b.tools.reduce((n, t) => Math.max(n, t.number), tool) + 1;
   let [first, of] = [wide[0]!, own[0]!];
+  const old = b.tools.find((t) => t.number === tool)!.tool;
   if (legit.length && b.now) {
     const take = new Uint8Array(wide[1]!.count);
     // 들어가는 이동은 보정이 켜지는 비스듬한 길이라 윤곽을 따르지 않는다
     for (const [from, end] of legit) take.fill(1, b.now.at[Math.min(from + 1, moves.count)]!, b.now.at[Math.min(end, moves.count)]!);
     [first, of] = joinMoves(first, wide[1]!, take, spare, of, own[1]!);
   }
-  const blade = (number: number, t: SimTool): ShapeSide['tools'][0] => {
-    const p = prepareTool({ kind: t.kind, diameter: t.diameter, corner: t.corner, angle: t.angle });
-    return { number, tool: p, key: JSON.stringify(p) };
-  };
+  const bare = (t: SimTool): PreparedTool => prepareTool({ kind: t.kind, diameter: t.diameter, corner: t.corner, angle: t.angle });
+  const blade = (number: number, t: SimTool, p = bare(t)): ShapeSide['tools'][0] => ({ number, tool: p, key: JSON.stringify(p) });
   const all = [...b.tools, ...(b.tools.some((t) => t.number === -1) ? [] : [{ number: -1, tool: b.defaultTool }])];
-  const a: ShapeSide = { moves: first, tools: [...all.map((t) => blade(t.number, t.tool)), blade(spare, next)], scale: 1 };
+  // 윤곽 안의 길은 새 공구의 굵기에 처음 공구의 바닥 귀. 처음의 R이 새 공구보다 굵으면(볼) 벽에 닿는 데를 맞춘 꼴이라 flat이 음수다: 가운데는 처음 공구가 지나간 것보다 높아 상관없다
+  const [r, rc] = [next.diameter / 2, Math.max(roundOf(old), roundOf(next))];
+  const inside: PreparedTool = rc > 0 ? { code: 2, r, rc, flat: r - rc, slope: 0 } : bare(next);
+  const was = all.map((t) => blade(t.number, t.tool));
+  const a: ShapeSide = { moves: first, tools: [...was, blade(spare, next, inside)], scale: 1 };
   const c: ShapeSide = { moves: wide[1]!, tools: all.map((t) => blade(t.number, t.number === tool ? next : t.tool)), scale: 1 };
-  return { input: { spec: b.spec, tol, sides: [a, c] }, own: [of, own[1]!] };
+  const more = first === wide[0] ? {} : { corners: { input: { spec: b.spec, tol, sides: [{ moves: wide[0]!, tools: was, scale: 1 }, a] }, own: [own[0]!, of] as const } };
+  return { input: { spec: b.spec, tol, sides: [a, c] }, own: [of, own[1]!], ...more };
 }
 interface SwapAsk extends Omit<SwapBase, 'was' | 'now'> {
   /** 해석 결과(보정으로 옮긴 길을 다시 짓는 데) */
@@ -207,7 +214,8 @@ interface SwapReady extends Pick<SwapFacts, 'dials' | 'lost' | 'warnings' | 'mit
 export function prepareSwap(a: SwapAsk): SwapReady {
   const { comp, nc, number, next, tool: old } = a;
   const tools = a.tools.map((t) => (t.number === number ? { number, tool: old } : t));
-  const dr = (next.diameter - old.diameter) / 2;
+  // V날은 끝에서 잰 지름이 공구의 굵기와 상관없이 같다: 보정 값도 그대로다
+  const dr = old.kind === 'drill' ? 0 : (next.diameter - old.diameter) / 2;
   const via = comp?.via ?? null;
   if (!comp) return { sides: swapSides({ ...a, tools, was: null, now: null }, number, next, a.tol, []), via, dials: [], lost: -1, warnings: [], miter: 0 };
   const { plan, dials, lost } = shiftPlan(comp.plan, number, dr, nc.dialect === 'heidenhain');
@@ -604,7 +612,8 @@ export function condsOf(m: CondPath, was: WasTool, now: { dia: number; teeth: nu
   const teeth = was.family === 'mill' || was.family === 'cone' || was.family === 'thread' ? (was.teeth && now.teeth ? now.teeth / was.teeth : null) : 1;
   for (const c of by.values()) {
     if (!c.spin) continue;
-    const s = spinFor(c.spin, was.tool.diameter, now.dia, most);
+    // V날은 깎는 데의 지름이 공구의 굵기와 상관없다
+    const s = spinFor(c.spin, was.tool.diameter, was.family === 'cone' ? was.tool.diameter : now.dia, most);
     [c.spin2, c.capped] = [s.spin, s.capped];
     if (teeth === null) continue;
     const feed = c.feed * teeth * (c.rev ? 1 : s.spin / c.spin);
@@ -624,6 +633,8 @@ export interface SwapFacts {
   /** 보정 값을 모르는 구간의 줄, 옮긴 길에서 알람이 날 만한 자리의 글, 깎아 보지 않은 이동의 수 */
   lost: number;
   warnings: string[];
+  /** 윤곽 안에서 더 파이는 안쪽 귀(prepareSwap의 sides.corners를 잰 것) */
+  corners: SwapPlace[];
   unseen: number;
   /** 음수의 보정을 넣은 공구 중심의 길에서, 기계에 따라 안쪽 귀를 더 팔 수 있는 거리 */
   miter: number;
@@ -632,6 +643,7 @@ export type SwapState = 'ok' | 'change' | 'no' | 'ask';
 type SwapCode =
   | 'family' | 'hole' | 'pitch' | 'more' | 'less' | 'short' | 'reach' | 'alarm'
   | 'dial' | 'depth' | 'speed'
+  | 'inside' | 'floor'
   | 'wasDia' | 'wasKind' | 'wasAngle' | 'wasTeeth' | 'wasPitch' | 'dia' | 'corner' | 'angle' | 'teeth' | 'pitchOwn' | 'flute' | 'holder' | 'comp' | 'miter' | 'unseen' | 'thread' | 'spin';
 /** 답의 까닭 하나와 그 값들(문서의 단위) */
 export interface SwapSay {
@@ -640,17 +652,18 @@ export interface SwapSay {
 }
 export interface SwapAnswer {
   state: SwapState;
-  /** 쓸 수 없는 까닭 · 바꿀 값 · 모르는 것 */
+  /** 쓸 수 없는 까닭 · 바꿀 값 · 모르는 것 · 도면에서 확인할 것 */
   no: SwapSay[];
   change: SwapSay[];
   ask: SwapSay[];
+  note: SwapSay[];
 }
 const HOLES = new Set<Family>(['drill', 'tap', 'ream', 'bore']);
 /** 지름이 같다고 볼 차이(mm). 재연마한 드릴은 이보다 가늘다 */
 const SAME = 0.002;
 /** 깎아 보지 않고도 아는 것: 갈래 · 지름 · 피치 · 끝각 · 넣지 않은 값 */
 export function firstLook(was: WasTool, own: OwnTool, inch: boolean): SwapAnswer & { carve: boolean } {
-  const out: SwapAnswer & { carve: boolean } = { state: 'ok', no: [], change: [], ask: [], carve: false };
+  const out: SwapAnswer & { carve: boolean } = { state: 'ok', no: [], change: [], ask: [], note: [], carve: false };
   const unit = inch ? 25.4 : 1;
   const say = (to: SwapSay[], code: SwapCode, ...v: number[]): void => void to.push({ code, v });
   const fam = ownFamily(own.kind);
@@ -687,6 +700,8 @@ export function firstLook(was: WasTool, own: OwnTool, inch: boolean): SwapAnswer
   }
   return settle(out);
 }
+/** 바닥 귀의 반지름: 볼이면 공구의 반지름 */
+const roundOf = (t: SimTool): number => (t.kind === 'ball' ? t.diameter / 2 : t.kind === 'bull' ? Math.min(t.corner, t.diameter / 2) : 0);
 /** 드릴 끝에서 온 지름까지의 높이 */
 export const tipOf = (dia: number, angle: number): number => dia / 2 / Math.tan((Math.min(179, Math.max(1, angle)) * Math.PI) / 360);
 function settle<T extends SwapAnswer>(a: T): T {
@@ -705,6 +720,9 @@ export function judgeSwap(was: WasTool, own: OwnTool, f: SwapFacts, conds: reado
       const l = f.places.filter((p) => p.more === more);
       if (l.length) say(out.no, more ? 'more' : 'less', l[0]!.gap, l.length);
     }
+    if (f.lost < 0 && f.corners.length) say(out.note, 'inside', f.corners.length, was.tool.diameter / 2, simOf(own, inch).diameter / 2, f.corners[0]!.gap);
+    const [r0, r1] = [was.tool, simOf(own, inch)].map(roundOf) as [number, number];
+    if (f.lost < 0 && f.places.length && Math.abs(r0 - r1) > 0.0127 / unit) say(out.note, 'floor', r0, r1);
     if (f.lost >= 0) say(out.ask, 'comp', f.lost);
     if (f.miter > 0.0127 / unit) say(out.ask, 'miter', f.miter);
     if (f.lost < 0 && f.warnings.length) say(out.no, 'alarm', f.warnings.length);

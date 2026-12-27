@@ -28,6 +28,8 @@ interface Got {
   facts: SwapFacts;
   /** 자리마다 [더 깎았나, 크기, 줄] */
   gaps: [boolean, number, number][];
+  /** 더 파이는 안쪽 귀마다 [크기, 줄] */
+  nooks: [number, number][];
   codes: string[];
   ops: string[];
 }
@@ -39,14 +41,14 @@ function swap(text: string, o: OwnTool, as: CompAs | null = null, name = 'a.nc')
   const was = wasOf(rows.find((r) => r.number === 1)!, holeTools(nc, rows, () => undefined).get(1), false, false);
   const plan = nc.compRuns?.length ? compPlan(nc, { tool: () => ({ radius: was.tool.diameter / 2, kind: 'flat', sure: true }), machine: () => null, as }) : null;
   const moves = { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep };
-  const facts: SwapFacts = { places: [], need: { flute: 5, reach: null, most: 5 }, dials: [], lost: -1, warnings: [], unseen: 0, miter: 0 };
+  const facts: SwapFacts = { places: [], need: { flute: 5, reach: null, most: 5 }, dials: [], lost: -1, warnings: [], corners: [], unseen: 0, miter: 0 };
   if (firstLook(was, o, false).carve) {
     const r = prepareSwap({ nc, comp: plan && { plan, via: null, warnings: [], ...viaOf(nc, plan) }, number: 1, tool: was.tool, next: simOf(o, false), tol: 0.0127, moves, spec: gridFor({ min: [0, 0, -20], max: [60, 40, 0] }, 60), tools: rows.map((x) => ({ number: x.number, tool: x.tool })), defaultTool: was.tool });
-    Object.assign(facts, { places: run(placesOf(r.sides, run(compareShapes(r.sides.input)).result.places)), dials: r.dials, lost: r.lost, warnings: r.warnings, miter: r.miter });
+    Object.assign(facts, { places: run(placesOf(r.sides, run(compareShapes(r.sides.input)).result.places)), dials: r.dials, lost: r.lost, warnings: r.warnings, miter: r.miter, corners: r.sides.corners ? run(placesOf(r.sides.corners, run(compareShapes(r.sides.corners.input)).result.places)) : [] });
   }
   const len = (i: number): number => lengthOf(moves, i);
   const answer = judgeSwap(was, o, facts, condsOf(m, was, { dia: o.dia!, teeth: o.teeth }, null, false, len), false);
-  return { answer, facts, gaps: facts.places.map((p) => [p.more, Number(p.gap.toFixed(4)), m.line[p.move]! + 1]), codes: [...answer.no, ...answer.ask, ...answer.change].map((x) => x.code), ops: opsOf(moves, 1, plan, [], len).map((x) => (x.lost ? '모름' : x.dial ? '보정' : x.plain ? '가운데' : '구멍')) };
+  return { answer, facts, gaps: facts.places.map((p) => [p.more, Number(p.gap.toFixed(4)), m.line[p.move]! + 1]), nooks: facts.corners.map((p) => [Number(p.gap.toFixed(4)), m.line[p.move]! + 1]), codes: [...answer.no, ...answer.ask, ...answer.change].map((x) => x.code), ops: opsOf(moves, 1, plan, [], len).map((x) => (x.lost ? '모름' : x.dial ? '보정' : x.plain ? '가운데' : '구멍')) };
 }
 const HEAD = 'G21 G90 G17 G54 G40\nT1 M6 (T1 D10 END MILL 4 FLUTE)\nS1000 M3\n';
 const SLOT = `${HEAD}G0 X15. Y20. Z5.\nG1 Z-5. F200\nX45. F400\nG0 Z5.\nM30\n`;
@@ -57,7 +59,7 @@ const ROOT = Math.SQRT2 - 1;
 describe('깎은 모양', () => {
   it('공구의 가운데 길이 적힌 홈은 벽이 반지름의 차이만큼 어긋나고, 같은 공구면 그대로 쓴다', () => {
     expect([swap(SLOT, own({ dia: 8 })), swap(SLOT, own({ dia: 12 }))].map((x) => [x.answer.state, x.gaps, x.ops])).toEqual([['no', [[false, 1, 6]], ['가운데']], ['no', [[true, 1, 6]], ['가운데']]]);
-    expect([swap(SLOT, own({})).answer, swap(SLOT, own({ dia: 10.02 })).codes]).toEqual([{ state: 'ok', no: [], ask: [], change: [] }, ['speed']]);
+    expect([swap(SLOT, own({})).answer, swap(SLOT, own({ dia: 10.02 })).codes]).toEqual([{ state: 'ok', no: [], ask: [], change: [], note: [] }, ['speed']]);
   });
   it('코너 R이 다르면 바닥과 벽 사이가, 볼이면 홈의 바닥이 남는다', () => {
     expect([swap(SLOT, own({ kind: 'bull', corner: 1 })).gaps, swap(SLOT, own({ kind: 'ball' })).gaps]).toEqual([[[false, Number(ROOT.toFixed(4)), 6]], [[false, Number((5 * ROOT).toFixed(4)), 6]]]);
@@ -66,6 +68,26 @@ describe('깎은 모양', () => {
     const [thick, thin] = [swap(POCKET, own({ dia: 12 }), 'outline'), swap(POCKET, own({ dia: 8 }), 'outline')];
     expect([thick.answer.state, thick.gaps.map((g) => g.slice(0, 2))]).toEqual(['no', Array.from({ length: 4 }, () => [false, Number(ROOT.toFixed(4))])]);
     expect([thin.answer.state, thin.codes, thin.gaps, thin.facts.dials.map((x) => [x.where, x.slot, x.from, x.to])]).toEqual(['change', ['dial', 'speed'], [], [['machine', 'D1', 5, 4]]]);
+  });
+  it('가는 공구가 안쪽 귀를 더 파는 것은 쓸 수 없는 까닭은 아니지만, 수와 크기와 줄을 늘 말한다', () => {
+    const [thin, thick, same] = [8, 12, 10].map((dia) => swap(POCKET, own({ dia }), 'outline')) as [Got, Got, Got];
+    // 귀마다 (5 − 4)(√2 − 1). 귀를 이루는 두 줄 가운데 하나
+    expect([thin.answer.state, thin.answer.note, thin.nooks.map((x) => x[0])]).toEqual(['change', [{ code: 'inside', v: [4, 5, 4, expect.closeTo(ROOT, 4)] }], Array.from({ length: 4 }, () => Number(ROOT.toFixed(4)))]);
+    expect(thin.nooks.map((x) => x[1]).sort((a, b) => a - b).every((l, k) => l === 15 + k || l === 14 + k)).toBe(true);
+    expect([thick, same].map((x) => [x.answer.note, x.nooks])).toEqual([[[], []], [[], []]]);
+    // 보정 값을 모르면 재지 않고, 켜지 않은 길에는 없다
+    expect([swap(POCKET, own({ dia: 8 })), swap(SLOT, own({ dia: 8 }))].map((x) => x.answer.note)).toEqual([[], []]);
+  });
+  it('보정을 켠 윤곽에서도 바닥 귀(코너 R)가 달라지면 어긋난 데이고, 두 반지름을 말한다', () => {
+    const bull = POCKET.replace('END MILL', 'BULL NOSE CR=1.');
+    // 가늘어지면서 R1이 없어지는 것을 윤곽 안이라고 넘기지 않는다
+    const x = swap(bull, own({ dia: 8 }), 'outline');
+    expect([x.answer.state, x.gaps.map((g) => g.slice(0, 2)), x.answer.note.map((q) => [q.code, ...q.v.slice(0, 2)])]).toEqual(['no', [[true, Number(ROOT.toFixed(4))]], [['inside', 4, 5], ['floor', 1, 0]]]);
+    expect([swap(SLOT, own({ kind: 'ball' })).answer.note, swap(bull, own({ kind: 'bull', corner: 1 }), 'outline').answer]).toEqual([[{ code: 'floor', v: [0, 5] }], { state: 'ok', no: [], ask: [], change: [], note: [] }]);
+  });
+  it('V날의 보정 값과 회전수는 공구의 굵기와 상관없다: 끝각이 같으면 굵어도 그대로 쓴다', () => {
+    const vee = 'G21 G90 G17 G54 G40\nT1 M6 (T1 D10 CHAMFER MILL 90DEG 4 FLUTE)\nS1000 M3\nG0 X30. Y-8. Z5.\nG1 Z-3. F400\nG42 D1 G1 X30. Y5.\nX55.\nY35.\nX5.\nY5.\nX30.\nG40 Y-8.\nG0 Z5.\nM30\n';
+    expect([12, 8].map((dia) => swap(vee, own({ kind: 'cone', dia, angle: 90 }), 'outline').answer)).toEqual(Array.from({ length: 2 }, () => ({ state: 'ok', no: [], ask: [], change: [], note: [] })));
   });
   it('보정으로 한쪽 벽을 따라가다 맞은편 벽을 파는 것과, 원호보다 굵은 공구를 놓치지 않는다', () => {
     const narrow = `${HEAD}G0 X20. Y20. Z5.\nG1 Z-5. F400\nG41 D1 G1 X20. Y14.\nX40.\nY26.\nX20.\nG40 Y20.\nG0 Z5.\nM30\n`;

@@ -358,6 +358,8 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
           go(q.line),
           ...(q.shared ? [document.createTextNode(' '), h('b', {}, '이 칸은 다른 공구도 씁니다. 비어 있는 번호에 값을 넣고 프로그램의 D를 그 번호로 고치십시오.')] : []),
         ]);
+      case 'inside': return [h('b', {}, `안쪽 귀 ${fmtInt(a)}곳이 더 파입니다: 반지름 ${len(b)} → ${len(x.v[2]!)}, 가장 크게 ${len(x.v[3]!)} ${u}.`), document.createTextNode(' '), s('도면에 귀의 반지름이 있으면 확인하십시오.')];
+      case 'floor': return [h('b', {}, `벽과 바닥 사이 귀의 반지름이 달라집니다: ${len(a)} → ${len(b)} ${u}.`), document.createTextNode(' '), s('도면에 귀의 반지름이 있으면 확인하십시오.')];
       case 'depth': return [s(a > 0 ? `끝각이 다릅니다(${fmtNum(b)}° → ${fmtNum(x.v[2]!)}°). 온 지름의 깊이를 지키려면 Z를 ${len(a)} ${u} 더 깊게 고칩니다.` : `끝각이 다릅니다(${fmtNum(b)}° → ${fmtNum(x.v[2]!)}°). 온 지름의 깊이를 지키려면 Z를 ${len(-a)} ${u} 더 얕게 고칩니다.`)];
       case 'speed': return [s('회전수와 이송을 아래 표의 값으로 바꿉니다.')];
       case 'wasDia': return [s('프로그램에 이 공구의 지름이 없습니다. 「파일에 없는 값」에 넣으십시오.')];
@@ -379,8 +381,8 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
       case 'spin': return [s('회전수를 적지 않은 길이 있습니다.')];
     }
   }
-  const placeText = (x: SwapPlace, go: Line): Node[] => [
-    h('b', {}, x.more ? '더 깎음' : '덜 깎음'),
+  const placeText = (x: SwapPlace, go: Line, corner = false): Node[] => [
+    h('b', {}, corner ? '안쪽 귀가 더 파임' : x.more ? '더 깎음' : '덜 깎음'),
     document.createTextNode(' '),
     h('span', {}, `${len(x.gap)} ${u}`),
     document.createTextNode(' · '),
@@ -390,25 +392,26 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
     ...(x.move < 0 ? [] : [document.createTextNode(' · '), go(m.line[x.move]!)]),
   ];
   const opText = (o: ReturnType<typeof opsOf>[0], go: Line): HTMLElement =>
-    h('li', {}, go(m.line[o.first]!), ' ', h('span', {}, o.lost ? '반경 보정 값을 모르는 길이 있습니다.' : o.dial && o.plain > 1e-9 ? '반경 보정을 켠 길과 공구의 가운데 길이 섞여 있습니다. 가운데 길은 지름이 다르면 벽이 어긋납니다.' : o.dial ? '반경 보정을 켠 길입니다. 보정 값을 바꾸면 벽이 그대로 나오고, 굵은 공구는 안쪽 귀에 살이 남습니다.' : o.plain ? '공구의 가운데 길이 적혀 있습니다. 지름이 다르면 벽이 반지름의 차이만큼 어긋납니다.' : `구멍 ${fmtInt(o.holes)}개를 뚫습니다.`));
+    h('li', {}, go(m.line[o.first]!), ' ', h('span', {}, o.lost ? '반경 보정 값을 모르는 길이 있습니다.' : o.dial && o.plain > 1e-9 ? '반경 보정을 켠 길과 공구의 가운데 길이 섞여 있습니다. 가운데 길은 지름이 다르면 벽이 어긋납니다.' : o.dial ? '반경 보정을 켠 길입니다. 보정 값을 바꾸면 벽이 그대로 나옵니다. 안쪽 귀는 굵은 공구면 살이 남고 가는 공구면 더 파입니다.' : o.plain ? '공구의 가운데 길이 적혀 있습니다. 지름이 다르면 벽이 반지름의 차이만큼 어긋납니다.' : `구멍 ${fmtInt(o.holes)}개를 뚫습니다.`));
 
   /** 답 하나 */
   function item(r: Row, s: Solved, go: Line, screen: boolean, i: number): HTMLElement {
     const { answer: a, facts } = r;
     const list = (l: readonly SwapSay[]): HTMLElement[] => l.map((x) => h('li', {}, ...sayText(x, r, go)));
-    const places = facts?.places ?? [];
+    const [places, corners] = [facts?.places ?? [], facts?.corners ?? []];
     // 쓸 수 없는 공구에 바꿀 값을 적으면 바꾸면 된다고 읽힌다(CSV에는 둔다)
     const changed = a.state === 'no' ? [] : r.conds.filter((c) => c.spin2 !== c.spin || c.feed2 !== c.feed);
-    const items = (n: number, make: (k: number) => HTMLElement): Node[] => (screen ? (moreList(d, `swap ${i}`, h('ul', { class: 'rs-why' }), n, 5, make).filter(Boolean) as HTMLElement[]) : [h('ul', {}, ...Array.from({ length: Math.min(n, PRINTED) }, (_, k) => make(k)), ...(n > PRINTED ? [h('li', {}, `… ${fmtInt(n - PRINTED)}개 더`)] : []))]);
+    const items = (name: string, n: number, make: (k: number) => HTMLElement): Node[] => (screen ? (moreList(d, `${name} ${i}`, h('ul', { class: 'rs-why' }), n, 5, make).filter(Boolean) as HTMLElement[]) : [h('ul', {}, ...Array.from({ length: Math.min(n, PRINTED) }, (_, k) => make(k)), ...(n > PRINTED ? [h('li', {}, `… ${fmtInt(n - PRINTED)}개 더`)] : []))]);
     const build = button('S와 F를 바꾼 새 파일 짓기', 'btn small');
     build.addEventListener('click', () => void write(r, s));
     return h(
       'section',
       { class: `sw-one sw-${a.state}` },
       h('h4', {}, h('span', { class: 'sw-state' }, STATE[a.state]), ' ', ...ownText(r.own)),
-      ...(a.no.length || a.ask.length || a.change.length ? [h('ul', { class: screen ? 'rs-why' : null }, ...list(a.no), ...list(a.ask), ...(a.state === 'no' ? [] : list(a.change)))] : [h('p', {}, '두 공구로 깎은 모양이 같고, 회전수와 이송도 그대로입니다.')]),
+      ...(a.no.length || a.ask.length || a.change.length || a.note.length ? [h('ul', { class: screen ? 'rs-why' : null }, ...list(a.no), ...list(a.ask), ...(a.state === 'no' ? [] : list(a.change)), ...list(a.note))] : [h('p', {}, '두 공구로 깎은 모양이 같고, 회전수와 이송도 그대로입니다.')]),
       ...(r.slight ? [h('p', { class: 'ce-note' }, `벽은 허용할 차이 안에서 ${len(r.slight)} ${u}까지 다를 수 있습니다.`)] : []),
-      ...(places.length ? items(places.length, (k) => h('li', {}, ...placeText(places[k]!, go))) : []),
+      ...(places.length ? items('swap', places.length, (k) => h('li', {}, ...placeText(places[k]!, go))) : []),
+      ...(corners.length ? items('swap-in', corners.length, (k) => h('li', {}, ...placeText(corners[k]!, go, true))) : []),
       ...(changed.length
         ? [
             h(
@@ -513,7 +516,7 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
       return { own, answer: first, facts: null, conds: first.state === 'no' ? [] : conds, slight: 0 };
     }
     const next = simOf(own, inch);
-    const facts: SwapFacts = { places: [], need: { flute: null, reach: null, most: null }, dials: [], lost: -1, warnings: [], unseen: 0, miter: 0 };
+    const facts: SwapFacts = { places: [], need: { flute: null, reach: null, most: null }, dials: [], lost: -1, warnings: [], corners: [], unseen: 0, miter: 0 };
     const seen = new Uint8Array(m.count);
     const needs: (KitNeed | null)[] = [];
     for (const part of parts) {
@@ -526,6 +529,12 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
         const places = got && (await sliced(placesOf(ready.sides, got.places), alive));
         if (!places) return null;
         for (const x of places) facts.places.push(x);
+        if (ready.sides.corners) {
+          const inner = await shapeOnce({ ...ready.sides.corners.input, skip: 'mesh' }, () => {}, signal);
+          const corners = inner && (await sliced(placesOf(ready.sides.corners, inner.places), alive));
+          if (!corners) return null;
+          for (const x of corners) facts.corners.push(x);
+        }
         for (const x of ready.dials) if (!facts.dials.some((q) => q.where === x.where && q.slot === x.slot && Math.abs(q.from - x.from) < 1e-6)) facts.dials.push(x);
         if (facts.lost < 0) facts.lost = ready.lost;
         facts.miter = Math.max(facts.miter, ready.miter);
@@ -553,8 +562,8 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
     [facts.need.flute, facts.need.reach] = [all('flute'), own.holder ? all('reach') : null];
     for (let i = 0; i < m.count; i++) if (m.tool[i] === number && m.kind[i] !== MOVE_RAPID && !seen[i]) facts.unseen++;
     // 보정 값을 모르면 모양을 믿을 수 없다
-    if (facts.lost >= 0) facts.places = [];
-    facts.places.sort((a, b) => b.gap - a.gap);
+    if (facts.lost >= 0) [facts.places, facts.corners] = [[], []];
+    for (const l of [facts.places, facts.corners]) l.sort((a, b) => b.gap - a.gap);
     const dr = Math.abs(next.diameter - was.tool.diameter) / 2;
     const answer = judgeSwap(was, own, facts, conds, inch);
     return { own, answer, facts, conds, slight: !hole && !facts.places.length && dr > 1e-6 && dr <= (set.tol ?? TOL) / mm ? dr : 0 };
@@ -606,6 +615,7 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
         h('p', {}, h('b', {}, `고친 줄 ${fmtInt(changed.length)}개`), ' ', h('span', {}, '나머지 줄은 바이트까지 처음 그대로이고, 길과 다른 공구의 값도 처음과 같습니다.')),
         ...(moreList(d, 'swap-made', h('ul', { class: 'rs-why uf-text' }), changed.length, 10, (k) => h('li', {}, h('span', { class: 'ce-at' }, mixSpan(lineAtLabel(d, changed[k]!))), ' ', code(sourceLine(first.source, changed[k]!)), ' → ', code(sourceLine(now.source, changed[k]!)))).filter(Boolean) as HTMLElement[]),
         ...(by.length ? [h('p', { class: 'ud-error' }, h('b', {}, '이 파일에는 S와 F만 고쳤습니다. 아래는 직접 바꾸십시오.')), h('ul', { class: 'rs-why' }, ...by.map((x) => h('li', {}, ...sayText(x, r, at))))] : []),
+        ...r.answer.note.map((x) => h('p', {}, ...sayText(x, r, at))),
       );
       const ext = /\.[^.]+$/.exec(d.name)?.[0] ?? '';
       ready = (): void => withExport('새 파일로 저장', (x) => x.saveText(d.name, `-swap${ext}`, got.made.bytes, 'S와 F를 바꾼 프로그램을 새 파일로 저장했습니다. 처음 파일은 그대로입니다.'));
@@ -641,8 +651,8 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
     const name = (r: Row): LoadCell[] => [{ file: r.own.name }, KIND[r.own.kind], n(r.own.dia && r.own.dia / mm)];
     const heads = ['가진 공구', '갈래', `지름(${u})`];
     return [
-      [[...heads, '답', '까닭'], ...s.rows.flatMap((r) => ((l) => (l.length ? l : [null]).map((x): LoadCell[] => [...name(r), STATE[r.answer.state], x ? sayText(x, r, lineOnly).map((q) => q.textContent).join('') : '']))([...r.answer.no, ...r.answer.ask, ...r.answer.change]))],
-      [[...heads, '어긋난 데', `크기(${u})`, `높이(${u})`, 'X', 'Y', 'Z', '줄'], ...s.rows.flatMap((r) => (r.facts?.places ?? []).map((x): LoadCell[] => [...name(r), x.more ? '더 깎음' : '덜 깎음', n(x.gap), n(x.high), n(x.at[0]), n(x.at[1]), n(x.at[2]), line(x.move)]))],
+      [[...heads, '답', '까닭'], ...s.rows.flatMap((r) => ((l) => (l.length ? l : [null]).map((x): LoadCell[] => [...name(r), STATE[r.answer.state], x ? sayText(x, r, lineOnly).map((q) => q.textContent).join('') : '']))([...r.answer.no, ...r.answer.ask, ...r.answer.change, ...r.answer.note]))],
+      [[...heads, '어긋난 데', `크기(${u})`, `높이(${u})`, 'X', 'Y', 'Z', '줄'], ...s.rows.flatMap((r) => [...(r.facts?.places ?? []).map((x) => [x, x.more ? '더 깎음' : '덜 깎음'] as const), ...(r.facts?.corners ?? []).map((x) => [x, '안쪽 귀가 더 파임'] as const)].map(([x, what]): LoadCell[] => [...name(r), what, n(x.gap), n(x.high), n(x.at[0]), n(x.at[1]), n(x.at[2]), line(x.move)]))],
       [[...heads, '처음 S', '처음 F', '새 S', '새 F', '처음 줄', '비고'], ...s.rows.flatMap((r) => r.conds.map((c): LoadCell[] => [...name(r), n(c.spin, 0), n(c.feed, 4), n(c.spin2, 0), n(c.feed2, 4), line(c.move), c.capped ? '주축의 한도에 맞춤' : '']))],
     ];
   }

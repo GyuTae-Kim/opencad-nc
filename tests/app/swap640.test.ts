@@ -54,6 +54,7 @@ const tool = (n: number, values: Record<string, string>): void => {
   for (const [k, v] of Object.entries(values)) put(`가진 공구 ${n} ${k}`, v);
 };
 const EM = { '날 길이': '20', '홀더 밖 길이': '40', '날 수': '3' };
+const NOOK = '안쪽 귀 4곳이 더 파입니다: 반지름 5 → 4, 가장 크게 0.414 mm. 도면에 귀의 반지름이 있으면 확인하십시오.';
 let went: number[] = [];
 let doc: NcDoc;
 function open(as?: 'outline'): void {
@@ -103,7 +104,7 @@ it('되는 것부터 늘어놓고, 어긋난 데의 크기와 줄, 바꿀 보정
   await run();
   expect([said(), answers()]).toEqual(['가진 공구 3개 가운데 쓸 수 있는 것 1개', ['값을 바꾸면 쓸 수 있음 THIN · 평 엔드밀 ø8', '쓸 수 없음 SHORT · 평 엔드밀 ø10', '쓸 수 없음 THICK · 평 엔드밀 ø12']]);
   const text = box().textContent!;
-  for (const t of ['기계의 보정 D1: 반지름 5 → 4(지름으로 넣는 기계면 10 → 8)', 'S3000 F400 → S3750 F375', '날 길이가 2 mm 모자라 자루가 소재에 닿습니다(있어야 하는 길이 5).', '살이 남는 데 4곳, 가장 크게 0.414 mm', '갈래가 달라 보지 않은 공구 1개', '반경 보정을 켠 길과 공구의 가운데 길이 섞여 있습니다.']) expect(text).toContain(t);
+  for (const t of ['기계의 보정 D1: 반지름 5 → 4(지름으로 넣는 기계면 10 → 8)', 'S3000 F400 → S3750 F375', '날 길이가 2 mm 모자라 자루가 소재에 닿습니다(있어야 하는 길이 5).', '살이 남는 데 4곳, 가장 크게 0.414 mm', NOOK, '갈래가 달라 보지 않은 공구 1개', '반경 보정을 켠 길과 공구의 가운데 길이 섞여 있습니다.']) expect(text).toContain(t);
   expect(left(box())).toEqual([]);
 
   const [saved, table, printed] = [vi.spyOn(files, 'saveText').mockImplementation(() => {}), vi.spyOn(files, 'saveSwap').mockImplementation(() => {}), vi.spyOn(sheet, 'printNow').mockResolvedValue()];
@@ -111,11 +112,17 @@ it('되는 것부터 늘어놓고, 어긋난 데의 크기와 줄, 바꿀 보정
   press('인쇄');
   await vi.waitFor(() => expect([table.mock.calls.length, printed.mock.calls.length]).toEqual([1, 1]));
   const sheets = table.mock.calls[0]![1];
-  expect([sheets[0]!.length, sheets[1]!.filter((r) => JSON.stringify(r[0]) === '{"file":"THICK"}').length, sheets[2]![1]!.slice(3, 7)]).toEqual([7, 4, [[3000, 0], [400, 4], [3750, 0], [375, 4]]]);
+  expect([sheets[0]!.length, sheets[1]!.filter((r) => JSON.stringify(r[0]) === '{"file":"THICK"}').length, sheets[2]![1]!.slice(3, 7)]).toEqual([8, 4, [[3000, 0], [400, 4], [3750, 0], [375, 4]]]);
   expect(printed.mock.calls[0]![0].textContent).toContain('값을 바꾸면 쓸 수 있음 THIN');
+  // 더 파이는 귀는 종이와 CSV에도 줄과 함께 있다
+  expect(printed.mock.calls[0]![0].textContent).toContain(NOOK);
+  const nooks = sheets[1]!.filter((r) => r[3] === '안쪽 귀가 더 파임');
+  expect([sheets[0]!.filter((r) => r[4] === NOOK).map((r) => r[0]), nooks.map((r) => [r[0], (r[4] as readonly number[])[0]!.toFixed(3)]), nooks.every((r) => (r[9] as { line: number }).line >= 14)]).toEqual([[{ file: 'THIN' }], Array.from({ length: 4 }, () => [{ file: 'THIN' }, '0.414']), true]);
   press('S와 F를 바꾼 새 파일 짓기');
   await vi.waitFor(() => expect(box().textContent).toContain('고친 줄 2개'));
   expect(box().textContent).toContain('이 파일에는 S와 F만 고쳤습니다. 아래는 직접 바꾸십시오.');
+  // 새 파일만 들고 기계로 가도 보이게: 답에 한 번, 새 파일 곁에 한 번
+  expect(box().textContent!.split(NOOK).length - 1).toBe(2);
   expect(left(box())).toEqual([]);
   press('새 파일로 저장');
   await vi.waitFor(() => expect(saved).toHaveBeenCalled());
