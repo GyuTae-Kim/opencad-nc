@@ -19,10 +19,15 @@ interface Job {
   h: number;
   due?: number;
   on?: number[];
+  /** 두 기계에 나눠도 되는 개수(h는 그 모두의 시간) */
+  parts?: number;
+  jig?: string;
 }
 interface Machine {
   slots?: number;
   fixed?: string;
+  now?: string;
+  jig?: string;
   h?: number;
   from?: number;
 }
@@ -37,8 +42,8 @@ function plan(jobs: Job[], machines: Machine[] = [{}], more: Partial<QueueAsk> =
     });
   const p = run(planQueue({
     items,
-    jobs: jobs.map((j) => ({ needs: of(j.t), sec: j.h * 3600, due: j.due === undefined ? null : FRI + j.due, on: j.on ?? machines.map((_, i) => i) })),
-    machines: machines.map((m) => ({ fixed: of(m.fixed), slots: m.slots ?? Infinity, day: (m.h ?? 8) * 3600, from: FRI + (m.from ?? 0) })),
+    jobs: jobs.map((j) => ({ needs: of(j.t), sec: j.h * 3600, due: j.due === undefined ? null : FRI + j.due, on: j.on ?? machines.map((_, i) => i), ...(j.parts ? { split: { parts: j.parts, each: (j.h * 3600) / j.parts } } : {}), fixture: j.jig ?? null })),
+    machines: machines.map((m) => ({ fixed: of(m.fixed), now: of(m.now), fixture: m.jig ?? null, slots: m.slots ?? Infinity, day: (m.h ?? 8) * 3600, from: FRI + (m.from ?? 0) })),
     swap: 60,
     off: 0,
     goal: 'few',
@@ -65,6 +70,67 @@ describe('꽂고 빼는 것', () => {
     const why = (t: string, m: Machine): unknown => plan([{ t, h: 1 }], [m]).plan.left[0]?.why[0]!.why;
     expect([why('1A 2B', { slots: 2, fixed: '9P' }), why('9B', { slots: 5, fixed: '9P' }), why('1A 5A', { slots: 1 })]).toEqual([{ short: 1 }, { fixed: 1 }, { short: 1 }]);
     expect(plan([{ t: '9P 1A', h: 1 }], [{ slots: 5, fixed: '9P' }]).says).toBe('1 · 0 | 1');
+  });
+});
+
+describe('지금 꽂힌 공구와 나누기(639차)', () => {
+  it('지금 꽂힌 공구를 쓰는 작업부터 걸고, 번호가 부딪치면 뺀다. 늘 꽂아 두는 공구와 번호가 같다고 넣은 것은 없는 것이다', () => {
+    const two: Job[] = [{ t: '1A 2B', h: 1 }, { t: '3C 4D', h: 1 }];
+    const from = plan(two, [{ slots: 2, now: '3C 4D' }]);
+    expect([plan(two, [{ slots: 2 }]).says, from.says, from.names(from.plan.ends[0]!)]).toEqual(['4 · 0 | 12', '2 · 0 | 21', '1A 2B']);
+    const hit = plan([{ t: '1B', h: 1 }], [{ now: '1A 7C' }]);
+    expect([hit.says, hit.names(hit.plan.rows[0]![0]!.out), hit.names(hit.plan.ends[0]!)]).toEqual(['1 · 0 | 1', '1A', '7C 1B']);
+    expect(plan([{ t: '9A', h: 1, on: [0] }, { t: '1A', h: 1 }], [{ fixed: '9P', now: '9A' }]).says).toBe('1 · 0 | 2');
+    // 처음부터 두 기계에 꽂혀 있으면 두 벌이 있는 것이다
+    const apart: Job[] = [{ t: '1A', h: 8, on: [0] }, { t: '1A', h: 8, on: [1] }];
+    expect(['', '1A'].map((now) => plan(apart, [{ now: '1A' }, { now }]).plan.twice.length)).toEqual([1, 0]);
+  });
+  it('나눠도 되는 작업은 그래야 날을 지키거나 일찍 끝날 때만, 가장 나은 개수로 나눈다', () => {
+    const parts = (p: { plan: QueuePlan }): (number | null)[] => p.plan.rows.flat().map((r) => r.parts);
+    // 10시간짜리를 하루 8시간 안에: 다섯씩
+    const late = plan([{ t: '1A', h: 10, due: 0, parts: 10 }], [{}, {}]);
+    expect([late.says, parts(late), plan([{ t: '1A', h: 10, due: 0 }], [{}, {}]).says, plan([{ t: '1A', h: 10, due: 1, parts: 10 }], [{}, {}]).says]).toEqual(['2 · 0 | 1/1', [5, 5], '1 · 1 | 1/', '1 · 0 | 1/']);
+    // 둘째 기계가 하루 늦게 비면: 첫날 80개쯤을 하고, 남은 것을 같이 끝낸다. 꽂는 시간이 같아 90과 10
+    expect(parts(plan([{ t: '1A', h: 10, parts: 100 }], [{}, { from: 1 }], { goal: 'soon' }))).toEqual([90, 10]);
+    // 뒤에 약속한 날이 있는 작업이 기다리면, 그것이 늦지 않을 만큼만 앞에 둔다
+    const wait = plan([{ t: '1A', h: 12, due: 1, parts: 120 }, { t: '1A', h: 6, due: 1, on: [0] }, { t: '1A', h: 6, due: 0, on: [1] }], [{}, {}], { swap: 0 });
+    expect([wait.plan.late, wait.plan.rows.flat().reduce((n, r) => n + (r.parts ?? 0), 0)]).toEqual([0, 120]);
+  });
+  it('나눈 작업은 둘이 다 모여야 끝난 주문 하나다: 늦음은 한 번, 늦은 날은 늦은 쪽. 60개를 넘어도 두 토막이 함께 끝나게 나눈다', () => {
+    // 120개 30시간, 하루 8시간, 첫날까지: 하나를 제때 끝내도 주문은 늦는다. 반씩이면 둘 다 15시간에 끝난다
+    const job: Job = { t: '1A', h: 30, due: 0, parts: 120 };
+    const of = (p: QueuePlan): unknown[] => [p.late, p.rows.map((l) => l.map((r) => r.parts))];
+    const half = plan([job], [{}, {}], { swap: 0 }).plan;
+    expect([of(half), half.rows.flat().map((r) => [r.late, r.closes])]).toEqual([[1, [[60], [60]]], [[1, true], [1, false]]]);
+    // 토막 뒤에 다른 작업이 있어도 두 기계가 아니라 두 토막이 함께 끝나는 데다
+    expect(of(plan([job, { t: '1A', h: 9, on: [0] }], [{}, {}], { swap: 0 }).plan)).toEqual([1, [[60, null], [60]]]);
+    // 늦게 끝나는 토막이 주문을 끝낸다: 둘째 기계가 하루 뒤에 비면 76과 44, 19시간과 하루 뒤의 11시간
+    const apart = plan([job], [{}, { from: 1 }], { swap: 0 }).plan;
+    expect([of(apart), apart.rows.flat().filter((r) => r.closes)]).toEqual([[1, [[76], [44]]], [expect.objectContaining({ late: 2 })]]);
+  });
+  it('두 벌뿐인 공구를 세 번호로 부르면 셋을 함께 꽂아 두지 않고 옮겨 온다', () => {
+    const three = plan([{ t: '2A 4A', h: 1 }, { t: '4A 6A', h: 1 }, { t: '2A 6A', h: 1 }]);
+    expect([three.plan.puts, three.plan.rows[0]!.map((r) => r.moved.length), three.plan.ends[0]!.length]).toEqual([4, [0, 1, 1], 2]);
+    // 늘 꽂아 두는 한 벌에 두 벌이 더 들면 걸 수 없다
+    expect(plan([{ t: '2A 4A', h: 1 }, { t: '4A 6A', h: 1 }, { t: '2A 6A', h: 1 }], [{ fixed: '2A' }]).plan.left.map((x) => [x.job, x.why[0]!.why])).toEqual([[1, { fixed: 0 }]]);
+  });
+  it('약속한 날 뒤에야 비는 기계는 그 사이의 날만큼 이미 늦은 것이다', () => {
+    // 20시간: 하루 4시간인 기계는 닷새째에, 나흘 뒤에 비는 8시간짜리 기계는 이레째에 끝난다
+    expect(plan([{ t: '1A', h: 20, due: 0 }], [{ from: 4 }, { h: 4 }], { swap: 0 }).says).toBe('1 · 1 | /1');
+  });
+  it('같은 고정구를 쓰는 작업끼리 잇는다. 고정구를 한 번 덜 바꾸는 시간이 공구를 덜 꽂는 시간보다 짧으면 공구가 먼저다', () => {
+    const jigs = (...l: [string, string?][]): Job[] => l.map(([t, jig]) => ({ t, h: 1, ...(jig ? { jig } : {}) }));
+    const four = jigs(['1A', 'V'], ['1A', 'P'], ['1A', 'V'], ['1A', 'P']);
+    const says = (jobs: Job[], m: Machine, refit: number): string => plan(jobs, [m], { refit }).says;
+    // 물린 것부터. 이름이 없으면 늘 바꾸는 것이다
+    expect([says(four, {}, 1200), says(four, { jig: 'P' }, 1200), says(four, {}, 0)]).toEqual(['1 · 0 | 1324', expect.stringMatching(/\| (?:24|42)/), '1 · 0 | 1234']);
+    expect(plan(jigs(['1A', 'V'], ['1A'], ['1A'], ['1A', 'V']), [{}], { refit: 60 }).plan.rows[0]!.map((r) => (r.refit ? '바꿈' : r.job)).sort()).toEqual([3, '바꿈', '바꿈', '바꿈']);
+    // 자리 하나: 공구끼리 이으면 2개와 고정구 넷, 고정구끼리 이으면 3개와 둘
+    const cross = jigs(['1A', 'V'], ['1B', 'P'], ['1A', 'P'], ['1B', 'V']);
+    const cost = (refit: number): [number, number] => ((p) => [p.puts, p.rows[0]!.filter((r) => r.refit).length])(plan(cross, [{ slots: 1 }], { refit }).plan);
+    expect([cost(30), cost(120)]).toEqual([[2, 3], [3, 2]]);
+    const both = plan([{ t: '1A', h: 8, on: [0], jig: 'V' }, { t: '2B', h: 8, on: [1], jig: 'V' }], [{}, {}]);
+    expect(both.plan.shared).toEqual(['V']);
   });
 });
 

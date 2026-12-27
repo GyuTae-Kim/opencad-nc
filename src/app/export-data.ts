@@ -15,12 +15,13 @@ import type { FileSet, Mended } from './compare-set';
 import { pathOf, samePath } from './folder';
 import { MPR_KIND, jobLineOf, mprOps, unitLabel, type MprOpRow, type NcDoc } from './doc';
 import { safeFileName } from './doc-late';
-import { mixSpan, toast } from './dom';
+import { loadFailed, mixSpan, toast } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum, screenLanguage } from './format';
 import { mixText, uiText } from './i18n';
 import type { LoadCell } from './load-ui';
 import type { MovedLine } from './moved-ui';
+import type { XCell } from './xlsx';
 import { errorParts } from './protocol';
 import { ringOf, turnTriangles, type TurnLoop } from '../sim/turn-shape';
 
@@ -262,6 +263,23 @@ export const saveReach = (d: NcDoc, tables: readonly LoadCell[][][]): void => sa
 export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-toolkit.csv', (lang) => loadCsv(d, tables, lang));
 /** 638차: 기계에 걸 차례(queue-ui.ts) */
 export const saveQueue = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-queue.csv', (lang) => loadCsv(d, tables, lang));
+/** 639차: 가공비 견적(cost-ui.ts). 고객에게 줄 것과 안에서 볼 것은 이름도 다르다. 엑셀은 표마다 시트 하나, CSV는 빈 줄로 나눈다 */
+export function saveCost(d: NcDoc, tables: readonly (readonly [name: string, rows: LoadCell[][]])[], as: 'csv' | 'xlsx', customer: boolean): void {
+  const tail = customer ? '-quote' : '-cost';
+  if (as === 'csv') return saveCsv(d, `${tail}.csv`, (lang) => loadCsv(d, tables.map(([, rows]) => rows), lang));
+  void import('./xlsx').then(
+    (m) =>
+      attempt(() => {
+        const cell = (c: LoadCell): XCell => (typeof c === 'string' ? (c ? uiText(c) : '') : 'file' in c ? c.file : 'line' in c ? String(c.line + 1) : c);
+        const bytes = m.xlsxOf(tables.map(([name, rows]) => ({ name: uiText(name), rows: rows.map((r) => r.map(cell)) })));
+        download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), d.name, `${tail}.xlsx`, null, '표를 엑셀 파일로 저장했습니다.');
+      }),
+    (e: unknown) => {
+      console.error(e);
+      loadFailed('엑셀로 저장', () => saveCost(d, tables, as, customer));
+    },
+  );
+}
 /** 626차: 구멍마다의 공정(hole-ui.ts holeTables) */
 export const saveHoles = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-hole-steps.csv', (lang) => loadCsv(d, tables, lang));
 /** 634차: 깎는 힘과 동력(power-ui.ts powerTables) */

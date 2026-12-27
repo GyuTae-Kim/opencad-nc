@@ -4,6 +4,7 @@
  * - 프로그램은 공구 준비표의 것(연 파일과 더한 파일)이다. 개수는 준비표의 「만들 개수」와 같은 값이다.
  * - 같은 공구인지는 준비표와 같이 본다(kit.ts idOf): 이름과 지름, 이름이 없으면 종류와 치수가 모두 같을 때. 번호밖에 모르면 프로그램마다 다른 공구로 세고, 몇 개가 그런지 말한다.
  * - 넣지 않은 칸은 앱이 정한 값으로 셈하고 그 값을 답에 적는다. 넣은 값과 늘 꽂아 두는 공구는 이 브라우저에 기억한다. 날짜는 기억하지 않는다(묵은 날짜로 셈하지 않게).
+ * - 639차: 지금 꽂힌 공구는 사람이 고르거나, 찾은 차례가 다 끝난 뒤의 것을 이어받는다. 두 기계에 나눠도 되는 작업은 사람이 고른다.
  * - 값을 고치면 답을 버린다. 화면 · 종이 · CSV는 같은 셈에서 나온다.
  */
 import './edit.css';
@@ -13,23 +14,19 @@ import type { NcDoc } from './doc';
 import { withExport } from './doc-late';
 import { h, loadDone, loadFailed } from './dom';
 import { readJson } from './faces';
+import { formOf, COUNT, HOURS, MINUTES } from './form-rows';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import { QUEUE, addPrograms, dropProgram, kitAgain, kitPrograms, kitSlots, toolText, type KitTool, type Program } from './kit-ui';
 import type { LoadCell } from './load-ui';
-import { readNum, type InfoPanel } from './panel-info';
+import type { InfoPanel } from './panel-info';
 import { plain, saveValue } from './settings';
 import { openModal } from './url-dialog';
 
 const TITLE = '기계에 걸 차례';
-const COUNT = [1, 1e6, '1~1,000,000 사이의 수를 넣으십시오.'] as const;
-const MINUTES = [0, 1e5, '0~100,000 사이의 수를 넣으십시오.'] as const;
-const HOURS = [0.1, 24, '0.1~24 사이의 수를 넣으십시오.'] as const;
-const NONNEG = '0 이상의 수를 넣으십시오.';
-const POSITIVE = '0보다 큰 수를 넣으십시오.';
-/** 넣지 않은 칸에 쓰는, 앱이 정한 값: 공구 하나 꽂는 분 · 부품마다 소재 바꾸는 분 · 작업 바꾸는 분 · 하루에 도는 시간 */
-const OWN = { swap: 3, stock: 2, change: 30, hours: 8 } as const;
-type Minutes = 'swap' | 'stock' | 'change';
+/** 넣지 않은 칸에 쓰는, 앱이 정한 값: 공구 하나 꽂는 분 · 부품마다 소재 바꾸는 분 · 작업 바꾸는 분 · 고정구가 같을 때 작업 바꾸는 분 · 하루에 도는 시간 */
+const OWN = { swap: 3, stock: 2, change: 30, same: 10, hours: 8 } as const;
+type Minutes = 'swap' | 'stock' | 'change' | 'same';
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
 
@@ -47,12 +44,17 @@ interface Machine {
   /** 이 프로그램들이 쓰지 않는, 늘 꽂아 두는 공구의 수 */
   busy: number | null;
   held: Held[];
+  /** 639차: 지금 꽂혀 있고 빼도 되는 공구, 지금 물린 고정구 */
+  now: Held[];
+  jig: string;
 }
 interface Store {
   machines: Machine[];
   swap: number | null;
   stock: number | null;
   change: number | null;
+  /** 639차: 고정구가 앞 작업과 같을 때의 작업 바꾸기 */
+  same: number | null;
   off: 0 | 1 | 2;
   /** 번호가 다른 같은 공구: 옮겨 꽂음 · 프로그램의 번호를 맞춰 씀 */
   match: boolean;
@@ -60,6 +62,7 @@ interface Store {
   guess: boolean;
   goal: 'few' | 'soon';
 }
+const heldIn = (v: unknown): Held[] => (Array.isArray(v) ? v : []).filter(plain).flatMap((x) => (typeof x.id === 'string' && typeof x.number === 'number' && typeof x.text === 'string' ? [{ id: x.id, number: x.number, text: x.text }] : []));
 const numIn = (v: unknown, lo: number, hi: number, whole = false): number | null => (typeof v === 'number' && v >= lo && v <= hi && (!whole || Number.isInteger(v)) ? v : null);
 function read(): Store {
   const got = readJson<unknown>(KEY, {});
@@ -69,14 +72,17 @@ function read(): Store {
     slots: numIn(m.slots, ...([COUNT[0], COUNT[1]] as const), true),
     hours: numIn(m.hours, HOURS[0], HOURS[1]),
     busy: numIn(m.busy, 0, COUNT[1], true),
-    held: (Array.isArray(m.held) ? m.held : []).filter(plain).flatMap((x) => (typeof x.id === 'string' && typeof x.number === 'number' && typeof x.text === 'string' ? [{ id: x.id, number: x.number, text: x.text }] : [])),
+    held: heldIn(m.held),
+    now: heldIn(m.now),
+    jig: typeof m.jig === 'string' ? m.jig.slice(0, 60) : '',
   }));
   const min = (k: Minutes): number | null => numIn(v[k], MINUTES[0], MINUTES[1]);
   return {
-    machines: machines.length ? machines : [{ name: `${uiText('기계')} 1`, slots: kitSlots(), hours: null, busy: null, held: [] }],
+    machines: machines.length ? machines : [{ name: `${uiText('기계')} 1`, slots: kitSlots(), hours: null, busy: null, held: [], now: [], jig: '' }],
     swap: min('swap'),
     stock: min('stock'),
     change: min('change'),
+    same: min('same'),
     off: v.off === 0 || v.off === 1 ? v.off : 2,
     match: v.match === true,
     guess: v.guess === true,
@@ -86,16 +92,20 @@ function read(): Store {
 
 // ───────────────────────── 물음 ─────────────────────────
 
-/** 문서를 연 동안만 기억하는 것: 프로그램마다의 부품 하나 시간(분) · 약속한 날 · 걸 수 없다고 한 기계(몇 번째) */
+/** 문서를 연 동안만 기억하는 것: 프로그램마다의 부품 하나 시간(분) · 약속한 날 · 걸 수 없다고 한 기계(몇 번째) · 나눠도 되는가 · 고정구 */
 interface Own {
   min: number | null;
   due: string;
   not: Set<number>;
+  /** 639차: 개수를 두 기계에 나눠도 됨 */
+  split: boolean;
+  /** 639차: 고정구의 이름 */
+  jig: string;
 }
 const kept = new WeakMap<Program, Own>();
 const ownOf = (x: Program): Own => {
   let o = kept.get(x);
-  if (!o) kept.set(x, (o = { min: null, due: '', not: new Set() }));
+  if (!o) kept.set(x, (o = { min: null, due: '', not: new Set(), split: false, jig: '' }));
   return o;
 };
 /** 기계마다 비는 날. 비우면 오늘 */
@@ -117,6 +127,8 @@ interface Asked {
   text: string[];
   bare: string[];
   items: readonly QueueItem[];
+  /** 639차: 꽂는 것마다 기억할 꼴. 번호밖에 모르는 공구는 null */
+  held: readonly (Held | null)[];
   off: 0 | 1 | 2;
   swap: number;
 }
@@ -163,39 +175,7 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
     print.disabled = csv.disabled = true;
     out.replaceChildren(h('p', { class: 'ce-note' }, '값이 바뀌었습니다. 차례를 다시 찾으십시오.'));
   }
-  const field = (shown: string, el: HTMLElement): HTMLElement => h('span', { class: 'pl-num' }, h('span', { 'aria-hidden': 'true' }, shown), el);
-  const num = (label: string, shown: string, value: number | null, range: typeof COUNT | typeof MINUTES | typeof HOURS, set: (n: number | null) => void, holder = ''): HTMLElement => {
-    const whole = range === COUNT;
-    const el = h('input', { type: 'number', step: whole ? 1 : 'any', min: 0, inputmode: whole ? 'numeric' : 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder });
-    el.value = value === null ? '' : String(value);
-    el.addEventListener('change', () => {
-      const n = readNum(el, range === MINUTES ? NONNEG : POSITIVE, (x) => (range === MINUTES ? x >= 0 : x > 0) && (!whole || Number.isInteger(x)), range);
-      if (n !== undefined) set(n);
-      stale();
-    });
-    return field(shown, el);
-  };
-  const date = (label: string, shown: string, value: string, set: (v: string) => void): HTMLElement => {
-    const el = h('input', { type: 'date', class: 'num-input qu-date', 'aria-label': label, value });
-    el.addEventListener('change', () => {
-      set(el.value);
-      stale();
-    });
-    return field(shown, el);
-  };
-  const check = (text: Node | string, on: boolean, set: (v: boolean) => void): HTMLElement => {
-    const el = h('input', { type: 'checkbox' });
-    el.checked = on;
-    el.addEventListener('change', () => set(el.checked));
-    return h('label', { class: 'qu-check' }, el, typeof text === 'string' ? h('span', {}, text) : text);
-  };
-  const pick = (label: string, value: string, options: readonly (readonly [string, string])[], set: (v: string) => void): HTMLSelectElement => {
-    const el = h('select', { class: 'select', 'aria-label': label }, ...options.map(([v, t]) => h('option', { value: v }, t)));
-    el.value = value;
-    el.addEventListener('change', () => set(el.value));
-    return el;
-  };
-  const row = (label: string, name: Node, ...c: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'prop-row edit pl-row jn-row', role: 'group', 'aria-label': label }, h('span', { class: 'k' }, name), h('div', { class: 'pl-cells' }, ...c));
+  const { field, num, date, text, check, pick, row } = formOf(stale);
 
   function drawJobs(): void {
     jobs.replaceChildren(
@@ -220,6 +200,7 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
           }, '1'),
           num(`${says} 부품 하나의 시간(분)`, '부품 하나(분)', own.min, MINUTES, (n) => (own.min = n), fmtNum(x.sec / 60, 1)),
           date(`${says} 약속한 날`, '약속한 날', own.due, (v) => (own.due = v)),
+          text(`${says} 고정구`, '고정구', own.jig, (v) => (own.jig = v.slice(0, 60))),
           ...(many
             ? store.machines.map((m, k) =>
                 check(file(m.name), !own.not.has(k), (v) => {
@@ -229,6 +210,12 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
                 }),
               )
             : []),
+          many
+            ? check('두 기계에 나눠도 됨', own.split, (v) => {
+                own.split = v;
+                stale();
+              })
+            : null,
           i ? drop : null,
         );
       }),
@@ -236,19 +223,21 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
     );
   }
 
-  /** 늘 꽂아 두는 공구로 고를 수 있는 것: 프로그램들의 공구(번호밖에 모르면 뺌)와 전에 고른 것 */
-  function holdable(m: Machine): Held[] {
+  /** 늘 꽂아 두는 공구나 지금 꽂힌 공구로 고를 수 있는 것: 프로그램들의 공구(번호밖에 모르면 뺌)와 전에 고른 것(방금 뺀 것도 다시 고를 수 있게) */
+  const gone: Held[] = [];
+  function holdable(own: readonly Held[]): Held[] {
     const by = new Map<string, Held>();
     const put = (x: Held): void => {
       if (!by.has(`${x.number} ${x.id}`)) by.set(`${x.number} ${x.id}`, x);
     };
-    for (const x of m.held) put(x);
+    for (const x of [...own, ...gone]) put(x);
     for (const x of list()) for (const t of x.tools) if (t.by !== 'number' || store.guess) put({ id: t.id, number: t.number, text: toolText(t) });
     return [...by.values()].sort((a, b) => a.number - b.number);
   }
+  const clashing = (a: Held, b: Held): boolean => a.number === b.number && a.number < 100000 && !store.match;
   const setMachine = (i: number, patch: Partial<Machine>): void => keep({ machines: store.machines.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
   const at = (i: number): Machine => store.machines[i]!;
-  const opened = new Set<number>();
+  const opened = new Set<string>();
   function drawMachines(): void {
     cells.replaceChildren(
       ...store.machines.flatMap((m, i) => {
@@ -270,27 +259,40 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
           draw();
           more.focus({ preventScroll: true });
         });
-        const holds = holdable(m);
-        const sum = h('span', {}, `늘 꽂아 두는 공구 ${fmtInt(m.held.length)}개`);
-        const box = h(
-          'details',
-          { class: 'ga-more qu-held', open: opened.has(i) },
-          h('summary', {}, sum),
-          holds.length
-            ? h(
-                'div',
-                { class: 'qu-tools' },
-                ...holds.map((x) =>
-                  check(file(x.text), m.held.some((y) => y.id === x.id && y.number === x.number), (v) => {
-                    const rest = at(i).held.filter((y) => y.id !== x.id || y.number !== x.number);
-                    setMachine(i, { held: v ? [...rest, x] : rest });
-                    sum.textContent = `늘 꽂아 두는 공구 ${fmtInt(at(i).held.length)}개`;
-                  }),
-                ),
-              )
-            : h('p', { class: 'ce-note' }, '이름이나 치수를 아는 공구가 없습니다.'),
-        );
-        box.addEventListener('toggle', () => (box.open ? opened.add(i) : opened.delete(i)));
+        /** 고를 수 있는 공구들. 번호가 같은 둘은 함께 꽂을 수 없으므로 뒤에 고른 것만 남긴다 */
+        const chooser = (key: 'held' | 'now', word: (n: number) => string, holds: Held[]): HTMLElement => {
+          const sum = h('span', {}, word(m[key].length));
+          const tag = `${key} ${i}`;
+          const same = (x: Held, y: Held): boolean => y.id === x.id && y.number === x.number;
+          const box = h(
+            'details',
+            { class: 'ga-more qu-held', open: opened.has(tag) },
+            h('summary', {}, sum),
+            holds.length
+              ? h(
+                  'div',
+                  { class: 'qu-tools' },
+                  ...holds.map((x, n) =>
+                    check(file(x.text), m[key].some((y) => same(x, y)), (v) => {
+                      if (!v) gone.push(x);
+                      const rest = at(i)[key].filter((y) => !same(x, y) && !(v && clashing(x, y)));
+                      const now = key === 'held' && v ? at(i).now.filter((y) => !same(x, y) && !clashing(x, y)) : at(i).now;
+                      setMachine(i, { now, [key]: v ? [...rest, x] : rest });
+                      drawMachines();
+                      cells.querySelectorAll<HTMLElement>(`[data-held="${tag}"] input`)[n]?.focus({ preventScroll: true });
+                    }),
+                  ),
+                )
+              : h('p', { class: 'ce-note' }, '이름이나 치수를 아는 공구가 없습니다.'),
+          );
+          box.dataset.held = tag;
+          box.addEventListener('toggle', () => (box.open ? opened.add(tag) : opened.delete(tag)));
+          return box;
+        };
+        const boxes = [
+          chooser('held', (n) => `늘 꽂아 두는 공구 ${fmtInt(n)}개`, holdable(m.held)),
+          chooser('now', (n) => `지금 꽂힌 공구 ${fmtInt(n)}개`, holdable([...m.now]).filter((x) => !m.held.some((y) => (y.id === x.id && y.number === x.number) || clashing(x, y)))),
+        ];
         return [
           row(
             says,
@@ -300,9 +302,10 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
             num(`${says} 하루에 도는 시간`, '하루(시간)', m.hours, HOURS, (n) => setMachine(i, { hours: n }), String(OWN.hours)),
             date(`${says} 비는 날`, '비는 날', free[i] || today(), (v) => (free[i] = v)),
             num(`${says} 그 밖에 늘 꽂아 두는 공구 수`, '그 밖의 공구', m.busy, MINUTES, (n) => setMachine(i, { busy: n === null ? null : Math.round(n) }), '0'),
+            text(`${says} 지금 물린 고정구`, '지금 물린 고정구', m.jig, (jig) => setMachine(i, { jig })),
             store.machines.length > 1 ? drop : null,
           ),
-          box,
+          ...boxes,
         ];
       }),
       h('div', { class: 'share-actions' }, more),
@@ -311,7 +314,7 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
   function drawRules(): void {
     const min = (k: Minutes, label: string, shown: string): HTMLElement => num(label, shown, store[k], MINUTES, (n) => keep({ [k]: n }), String(OWN[k]));
     rules.replaceChildren(
-      row('드는 시간(분)', h('span', {}, '드는 시간(분)'), min('swap', '공구 하나를 꽂는 시간(분)', '공구 하나'), min('stock', '부품마다 소재를 바꾸는 시간(분)', '부품마다 소재'), min('change', '작업을 바꾸는 시간(분)', '작업 바꾸기')),
+      row('드는 시간(분)', h('span', {}, '드는 시간(분)'), min('swap', '공구 하나를 꽂는 시간(분)', '공구 하나'), min('stock', '부품마다 소재를 바꾸는 시간(분)', '부품마다 소재'), min('change', '작업을 바꾸는 시간(분)', '작업 바꾸기'), min('same', '고정구가 앞 작업과 같을 때 작업을 바꾸는 시간(분)', '고정구가 같으면')),
       row('쉬는 날', h('span', {}, '쉬는 날'), pick('쉬는 날', String(store.off), [['2', '토요일과 일요일'], ['1', '일요일'], ['0', '없음']], (v) => keep({ off: Number(v) as Store['off'] }))),
       row('먼저 볼 것', h('span', {}, '먼저 볼 것'), pick('먼저 볼 것', store.goal, [['few', '공구를 적게 갈아 끼우기'], ['soon', '빨리 끝내기']], (v) => keep({ goal: v as Store['goal'] }))),
       row('번호가 다른 같은 공구', h('span', {}, '번호가 다른 같은 공구'), pick('번호가 다른 같은 공구', store.match ? 'match' : 'move', [['move', '그 번호로 옮겨 꽂음'], ['match', '프로그램의 번호를 맞춰 고쳐 씀']], (v) => keep({ match: v === 'match' }))),
@@ -327,7 +330,7 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
     drawRules();
   }
 
-  const about = h('p', {}, '프로그램마다의 공구를 견줘, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾습니다. 기계의 매거진에는 늘 꽂아 두는 공구만 있다고 보고 시작합니다. 넣은 값은 이 기기에만 있습니다.');
+  const about = h('p', {}, '프로그램마다의 공구를 견줘, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾습니다. 기계의 매거진에는 늘 꽂아 두는 공구와 지금 꽂힌 공구로 고른 것만 있다고 보고 시작합니다. 넣은 값은 이 기기에만 있습니다.');
   const head = (t: string): HTMLElement => h('h3', { class: 'ce-head' }, t);
   draw();
   const close = openModal({
@@ -356,7 +359,7 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
     }),
   );
   more.addEventListener('click', () => {
-    keep({ machines: [...store.machines, { name: `${uiText('기계')} ${store.machines.length + 1}`, slots: null, hours: null, busy: null, held: [] }] });
+    keep({ machines: [...store.machines, { name: `${uiText('기계')} ${store.machines.length + 1}`, slots: null, hours: null, busy: null, held: [], now: [], jig: '' }] });
     draw();
     more.focus({ preventScroll: true });
   });
@@ -382,41 +385,65 @@ export function startQueue(p: InfoPanel, d: NcDoc): void {
     const items: QueueItem[] = [];
     const text: string[] = [];
     const bare: string[] = [];
+    const held: (Held | null)[] = [];
     const index = new Map<string, number>();
-    const put = (x: QueueItem, full: string, short: string): number => {
+    const put = (x: QueueItem, full: string, short: string, own: Held | null): number => {
       const k = `${x.number} ${x.id}`;
       let i = index.get(k);
       if (i === undefined) {
         index.set(k, (i = items.push(x) - 1));
         text.push(s.match ? short : full);
         bare.push(short);
+        held.push(own);
       }
       return i;
     };
+    const sit = (l: readonly Held[]): number[] => [...new Set(l.map((x) => put({ id: x.id, number: s.match || x.number >= 100000 ? null : x.number }, x.text, x.text.replace(NUMBERED, '') || x.text, x)))];
     const given = s.machines.map((m, k): QueueMachine => ({
-      fixed: [...new Set(m.held.map((x) => put({ id: x.id, number: s.match || x.number >= 100000 ? null : x.number }, x.text, x.text.replace(NUMBERED, '') || x.text)))],
+      fixed: sit(m.held),
+      now: sit(m.now),
+      fixture: jigOf(m.jig),
       slots: m.slots === null ? Infinity : Math.max(0, m.slots - (m.busy ?? 0)),
       day: (m.hours ?? OWN.hours) * 3600,
       from: dayOf(free[k] || today())!,
     }));
     const min = (k: Minutes): number => (s[k] ?? OWN[k]) * 60;
+    // 고정구가 같으면 덜 드는 만큼만 차례에 달렸다
+    const base = Math.min(min('same'), min('change'));
+    const refit = min('change') - base;
     const jobsOf = programs.map((x, k) => {
       const own = ownOf(x);
+      const each = (own.min === null ? x.sec : own.min * 60) + min('stock');
       return {
-        needs: [...new Set(x.tools.map((t) => put(itemOf(s, k, t), toolText(t), toolText(t, true))))],
-        sec: (x.parts ?? 1) * ((own.min === null ? x.sec : own.min * 60) + min('stock')) + min('change'),
+        needs: [...new Set(x.tools.map((t) => put(itemOf(s, k, t), toolText(t), toolText(t, true), t.by === 'number' && !s.guess ? null : { id: s.match ? t.key : t.id, number: t.number, text: toolText(t) })))],
+        sec: (x.parts ?? 1) * each + base,
+        fixture: jigOf(own.jig),
+        ...(own.split ? { split: { parts: x.parts ?? 1, each } } : {}),
         due: dayOf(own.due),
         on: s.machines.flatMap((_, i) => (own.not.has(i) ? [] : [i])),
       };
     });
-    const plan = await sliced(planQueue({ items, jobs: jobsOf, machines: given, swap: min('swap'), off: s.off, goal: s.goal }), () => !signal.aborted);
+    const plan = await sliced(planQueue({ items, jobs: jobsOf, machines: given, swap: min('swap'), refit, off: s.off, goal: s.goal }), () => !signal.aborted);
     if (!plan || signal.aborted || !open) return;
-    const asked: Asked = { programs, machines: s.machines, given, text, bare, items, off: s.off, swap: min('swap') };
+    const asked: Asked = { programs, machines: s.machines, given, text, bare, items, held, off: s.off, swap: min('swap') };
     done = { asked, plan };
-    out.replaceChildren(...answer(asked, plan, s, true));
+    out.replaceChildren(...answer(asked, plan, s, true), ...carry(asked, plan));
     print.disabled = csv.disabled = !plan.rows.some((l) => l.length);
     out.focus({ preventScroll: true });
     out.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 639차: 다 끝난 뒤 매거진에 남은 것을 지금 꽂힌 공구로 이어받는다 */
+  function carry(a: Asked, plan: QueuePlan): HTMLElement[] {
+    if (!plan.rows.some((l) => l.length)) return [];
+    const b = h('button', { class: 'btn small', type: 'button' }, '끝난 뒤의 공구를 지금 꽂힌 공구로 이어받기');
+    const lost = plan.ends.flat().filter((i) => !a.held[i]).length;
+    b.addEventListener('click', () => {
+      keep({ machines: store.machines.map((m, k) => ({ ...m, now: plan.ends[k]!.flatMap((i) => (a.held[i] && !a.given[k]!.fixed.includes(i) ? [a.held[i]!] : [])), ...(plan.rows[k]!.length ? { jig: ownOf(a.programs[plan.rows[k]!.at(-1)!.job]!).jig } : {}) })) });
+      drawMachines();
+      out.replaceChildren(h('p', { class: 'ce-note' }, '이어받았습니다. 끝난 프로그램은 빼고 다음 프로그램을 더한 뒤 차례를 다시 찾으십시오.'));
+      out.focus({ preventScroll: true });
+    });
+    return [h('div', { class: 'share-actions' }, b), ...(lost ? [h('p', { class: 'ce-note' }, `번호밖에 모르는 공구 ${fmtInt(lost)}개는 이어받지 못합니다.`)] : [])];
   }
   function paper(): void {
     const now = done;
@@ -453,7 +480,10 @@ const hm = (sec: number): string => {
   return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 };
 const whenText = (c: { day: number; sec: number }): string => `${isoOf(c.day).slice(5)} · ${hm(c.sec)}`;
-const partsText = (x: Program): string => fmtInt(x.parts ?? 1);
+/** 같은 고정구인지 견줄 이름 */
+const jigOf = (t: string): string | null => t.normalize('NFKC').toUpperCase().replace(/\s+/g, ' ').trim() || null;
+/** 개수. 나눠 건 것이면 「60 / 100」 */
+const partsText = (x: Program, r: QueueRow): string => (r.parts === null ? '' : `${fmtInt(r.parts)} / `) + fmtInt(x.parts ?? 1);
 
 function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLElement[] {
   const { programs, machines } = a;
@@ -462,6 +492,8 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
   const note = (...c: (Node | string)[]): HTMLElement => h('p', { class: screen ? 'ce-note' : 'sheet-note' }, ...c);
   const title = (...c: (Node | string)[]): HTMLElement => (screen ? h('h3', { class: 'ce-head' }, ...c) : h('h2', {}, ...c));
   const placed = plan.rows.flat().length;
+  /** 고정구를 하나라도 적었나 */
+  const jigs = programs.some((x) => ownOf(x).jig);
   const lines = (l: readonly number[], moved: QueueRow['moved']): Node[] =>
     l.length
       ? l.map((i) => {
@@ -483,14 +515,14 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
             'tr',
             {},
             h('td', { class: 'num' }, fmtInt(i + 1)),
-            h('td', { class: 'wrap', style: 'min-width:6.5em' }, nameOf(r.job)),
+            h('td', { class: 'wrap', style: 'min-width:6.5em' }, nameOf(r.job), ...(jigs ? [h('div', { class: 'ce-note' }, h('span', {}, r.refit ? '고정구 바꿈' : '고정구 그대로'), ...(ownOf(programs[r.job]!).jig ? [': ', file(ownOf(programs[r.job]!).jig)] : []))] : [])),
             // 옮겨 꽂는 것은 꽂을 공구 칸에 한 번만
             h('td', { class: 'wrap', style: 'min-width:7em' }, ...lines(r.out.filter((x) => !r.moved.some(([from]) => from === x)), [])),
             h('td', { class: 'wrap', style: 'min-width:7em' }, ...lines(r.put, r.moved)),
             h('td', { translate: 'no' }, whenText(when(a, k, r.from, false))),
             h('td', { translate: 'no' }, whenText(when(a, k, r.to, true))),
             h('td', {}, due ? file(due) : '—', ...(r.late ? [h('div', {}, h('b', { class: 'qu-late' }, `${fmtInt(r.late)}일 늦음`))] : [])),
-            h('td', { class: 'num' }, partsText(programs[r.job]!)),
+            h('td', { class: 'num' }, partsText(programs[r.job]!, r)),
           );
         }),
       ),
@@ -501,6 +533,7 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
     ...(s.swap === null ? [`공구 하나 ${min(OWN.swap)}분`] : []),
     ...(s.stock === null ? [`부품마다 소재 ${min(OWN.stock)}분`] : []),
     ...(s.change === null ? [`작업 바꾸기 ${min(OWN.change)}분`] : []),
+    ...(s.same === null && jigs ? [`고정구가 같으면 ${min(Math.min(OWN.same, s.change ?? OWN.change))}분`] : []),
     ...(machines.some((m) => m.hours === null) ? [`하루 ${min(OWN.hours)}시간`] : []),
     ...(programs.some((x) => x.parts === null) ? ['넣지 않은 개수 1개'] : []),
   ];
@@ -511,7 +544,12 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
       ...(why.length ? [] : [li(nameOf(job), ' ', h('b', {}, '걸 수 있는 기계를 고르지 않았습니다.'))]),
       ...why.map(({ machine, why: w }) => li(nameOf(job), ' → ', file(machines[machine]!.name), ' ', 'short' in w ? h('b', {}, `공구 자리가 ${fmtInt(w.short)}개 모자라 걸 수 없습니다.`) : h('span', {}, h('b', {}, '늘 꽂아 두는 공구와 번호나 공구가 부딪쳐 걸 수 없습니다:'), ' ', file(a.text[w.fixed]!)))),
     ]),
+    ...programs.flatMap((_, i) => {
+      const l = plan.rows.flat().filter((r) => r.job === i && r.parts !== null);
+      return l.length ? [li(nameOf(i), ' ', h('b', {}, `개수를 ${fmtInt(l[0]!.parts!)}개와 ${fmtInt(l[1]!.parts!)}개로 나눴습니다.`), ' ', h('span', {}, '고정구도 두 벌이 듭니다.'), ...(l.some((r) => r.late) ? [' ', h('span', {}, '주문은 둘이 다 끝나야 끝난 것이므로 늦는 작업 하나로 세고, 늦은 날은 늦게 끝나는 쪽의 것입니다.')] : []))] : [];
+    }),
     ...plan.twice.map((i) => li(file(a.bare[i]!), ' ', h('span', {}, '두 기계에 같은 때 꽂습니다. 한 벌뿐이면 이대로 걸 수 없습니다.'))),
+    ...plan.shared.map((jig) => li(file(ownOf(programs.find((x) => jigOf(ownOf(x).jig) === jig)!).jig), ' ', h('span', {}, '두 기계에 같은 때 물리는 고정구입니다. 한 벌뿐이면 이대로 걸 수 없습니다.'))),
     ...known.clash.map(([n, l]) => li(h('b', { translate: 'no' }, `T${n}`), ' ', h('span', {}, '번호는 같고 공구가 다릅니다. 갈아 끼우는 것으로 셌습니다:'), ' ', file(l.join(', ')))),
     ...known.apart.map(([what, l]) => li(file(what), ' ', h('span', {}, s.match ? '프로그램마다 번호가 다릅니다. 걸기 전에 프로그램의 번호와 길이 보정 번호를 맞추십시오:' : '프로그램마다 번호가 다릅니다. 옮겨 꽂는 것으로 셌습니다. 프로그램의 번호를 맞추면 줄 수 있습니다:'), ' ', file(l.join(', ')))),
     ...(known.lost ? [li(h('span', {}, s.guess ? `번호밖에 모르는 공구 ${fmtInt(known.lost)}개는 번호가 같으면 같은 공구로 봤습니다. 정말 같은 공구인지 확인하십시오.` : `번호밖에 모르는 공구가 ${fmtInt(known.lost)}개 있습니다. 다른 프로그램의 것과 같은지 몰라 프로그램마다 새로 꽂는 것으로 셌습니다. 깎기 탭의 공구 표에 종류와 지름을 넣으면 가릴 수 있습니다.`))] : []),
@@ -526,7 +564,7 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
   return [
     ...(placed
       ? [
-          h('p', {}, h('b', {}, `공구를 ${fmtInt(plan.puts)}개 꽂고, 늦는 작업은 ${fmtInt(plan.late)}개입니다.`), ' ', h('span', {}, `넣은 차례대로 걸면 ${fmtInt(plan.given.puts)}개를 꽂고 ${fmtInt(plan.given.late)}개가 늦습니다.`)),
+          h('p', {}, h('b', {}, `공구를 ${fmtInt(plan.puts)}개 꽂고, 늦는 작업은 ${fmtInt(plan.late)}개입니다.`), ' ', h('span', {}, `넣은 차례대로 걸면 ${fmtInt(plan.given.puts)}개를 꽂고 ${fmtInt(plan.given.late)}개가 늦습니다.`), ...(jigs ? [' ', h('span', {}, `고정구는 ${fmtInt(plan.rows.flat().filter((r) => r.refit).length)}번 바꿉니다.`)] : [])),
           note(plan.exact ? '걸 수 있는 차례를 모두 대어 본 답입니다.' : `차례가 너무 많아 다 대어 보지 못했습니다(대어 본 차례 ${fmtInt(plan.tried)}). 더 나은 차례가 있을 수 있습니다.`),
           ...bars,
           ...plan.rows.flatMap((l, k) => {
@@ -542,9 +580,11 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
         ]
       : [h('p', { class: 'ud-error' }, '걸 수 있는 프로그램이 없습니다.')]),
     ...(warn.length ? [title('확인할 것'), h('ul', { class: screen ? 'rs-why' : null }, ...warn)] : []),
-    note('시작하는 때와 끝나는 때는 날짜와 그날 돈 시간(시간:분)입니다. 넣은 값과 프로그램의 예상 시간으로 셈한 것이라 실제와 다를 수 있습니다. 하루가 끝나면 다음 도는 날에 이어서 돈다고 봤고, 한 작업을 두 기계에 나누지 않았습니다.'),
+    note('시작하는 때와 끝나는 때는 날짜와 그날 돈 시간(시간:분)입니다. 넣은 값과 프로그램의 예상 시간으로 셈한 것이라 실제와 다를 수 있습니다. 하루가 끝나면 다음 도는 날에 이어서 돈다고 봤습니다.'),
+    ...(programs.some((x) => ownOf(x).split) ? [note('나눠도 된다고 고른 작업은 한 번에 하나까지, 두 기계에만 나눠 봤습니다.')] : []),
     ...(own.length ? [note(h('span', {}, '넣지 않은 칸에는 앱이 정한 값을 썼습니다:'), ' ', ...own.flatMap((t, i) => [...(i ? [' · '] : []), h('span', {}, t)]))] : []),
     note('공구마다 자리 하나로 셌습니다. 큰 공구가 옆 자리까지 비워야 하는 기계면 공구 자리를 그만큼 줄여 넣으십시오.'),
+    ...(jigs ? [note('고정구의 이름이 같은 작업을 이으면 고정구를 그대로 둔다고 봤습니다. 이름을 적지 않은 작업은 늘 바꾸는 것으로 셌습니다.')] : []),
     note('새로 꽂거나 옮긴 공구는 길이와 반지름 보정을 다시 넣고 확인하십시오.'),
   ];
 }
@@ -632,11 +672,11 @@ function queueTables(a: Asked, plan: QueuePlan): LoadCell[][][] {
   const lead = (k: number, i: number, r: QueueRow): LoadCell[] => [{ file: a.machines[k]!.name }, [i + 1, 0], { file: a.programs[r.job]!.name }];
   return [
     [
-      ['기계', '차례', '프로그램', '개수', '시작하는 날', '그날 돈 시간(시작)', '끝나는 날', '그날 돈 시간(끝)', '꽂을 공구 수', '뺄 공구 수', '공구를 꽂는 시간(분)', '도는 시간(분)', '약속한 날', '늦은 날 수'],
+      ['기계', '차례', '프로그램', '개수', '시작하는 날', '그날 돈 시간(시작)', '끝나는 날', '그날 돈 시간(끝)', '꽂을 공구 수', '뺄 공구 수', '고정구', '고정구를 바꾸나', '공구와 고정구를 바꾸는 시간(분)', '도는 시간(분)', '약속한 날', '늦은 날 수'],
       ...rows.map(({ k, i, r }): LoadCell[] => {
         const x = a.programs[r.job]!;
         const [from, to] = [when(a, k, r.from, false), when(a, k, r.to, true)];
-        return [...lead(k, i, r), [x.parts ?? 1, 0], day(from), [from.sec / 3600, 2], day(to), [to.sec / 3600, 2], [r.put.length, 0], [r.out.length, 0], [(r.run - r.from) / 60, 1], [(r.to - r.run) / 60, 1], { file: ownOf(x).due }, [r.late, 0]];
+        return [...lead(k, i, r), [r.parts ?? x.parts ?? 1, 0], day(from), [from.sec / 3600, 2], day(to), [to.sec / 3600, 2], [r.put.length, 0], [r.out.length, 0], { file: ownOf(x).jig }, r.refit ? '바꿈' : '그대로', [(r.run - r.from) / 60, 1], [(r.to - r.run) / 60, 1], { file: ownOf(x).due }, r.closes ? [r.late, 0] : ''];
       }),
     ],
     [

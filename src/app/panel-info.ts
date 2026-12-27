@@ -529,7 +529,9 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const start = h('button', { class: 'btn small', type: 'button' }, '공구 준비표 만들기');
   // 638차: 준비표를 만들고 그 목록으로 걸 차례 상자를 연다
   const queue = h('button', { class: 'btn small', type: 'button' }, '기계에 걸 차례 짜기…');
-  const run = (then?: 'queue'): void =>
+  // 639차: 견적 상자도 같은 목록으로
+  const cost = h('button', { class: 'btn small', type: 'button' }, '가공비 견적 내기…');
+  const run = (then?: 'openQueue' | 'openCost'): void =>
     void import('./kit-ui').then(
       (m) => {
         loadDone(KIT);
@@ -538,7 +540,7 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
         if (!box.isConnected) return;
         m.renderKit(p, d, box);
         box.querySelector<HTMLElement>('.btn')?.focus({ preventScroll: true });
-        if (then) m.openQueue(p, d);
+        if (then) m[then](p, d);
       },
       (e: unknown) => {
         console.error(e);
@@ -546,9 +548,10 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
       },
     );
   start.addEventListener('click', () => run());
-  queue.addEventListener('click', () => run('queue'));
+  queue.addEventListener('click', () => run('openQueue'));
+  cost.addEventListener('click', () => run('openCost'));
   if (kit?.kitOn(d)) kit.renderKit(p, d, box);
-  else box.append(h('div', { class: 'share-actions' }, start, queue), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'), h('p', { class: 'hint' }, '프로그램이 여럿이면, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾아 줍니다.'));
+  else box.append(h('div', { class: 'share-actions' }, start, queue, cost), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'), h('p', { class: 'hint' }, '프로그램이 여럿이면, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾아 줍니다. 시간당 값과 공구 · 소재의 값을 넣으면 개수마다 한 개의 값도 셈합니다.'));
   return group(KIT, box);
 }
 
@@ -1151,7 +1154,7 @@ const watchLeave = (): void => ['keydown', 'pointerdown', 'pointerup', 'pointerc
  * 한 줄의 여러 칸(G54 원점 X·Y·Z)은 한 줄을 함께 쓴다. 받는 값이면 그 칸의 aria-invalid·aria-describedby를 거두고, 줄의 칸이 모두 받는 값이면 줄도 거둔다.
  * 알림 역할은 두지 않는다 — 원문을 넣은 뒤 번역층이 옮기면 한국어가 먼저 읽힌다(칸으로 돌아오면 이름·틀림·받는 꼴이 읽힘)
  */
-function fieldError(el: HTMLInputElement, msg: string | null): void {
+export function fieldError(el: HTMLInputElement, msg: string | null): void {
   const row = el.closest('.prop-row')!;
   const next = row.nextElementSibling;
   let p = next?.classList.contains('num-err') ? next : null;

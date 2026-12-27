@@ -107,7 +107,7 @@ it('공구가 겹치는 것끼리 잇고, 번호가 부딪치거나 옮겨 꽂�
   q.press('CSV로 저장');
   await vi.waitFor(() => expect(kept).toHaveLength(2));
   expect([kept[0]!.map((r) => r.length), kept[1]!.slice(1).map((r) => r.slice(1, 6))]).toEqual([
-    [14, 14, 14, 14],
+    [16, 16, 16, 16],
     [
       [[1, 0], { file: 'a.nc' }, '꽂기', { file: 'T1 D10 END MILL ø10' }, ''],
       [[1, 0], { file: 'a.nc' }, '꽂기', { file: 'T2 D5 DRILL ø5' }, ''],
@@ -147,7 +147,7 @@ it('번호를 맞춰 쓰면 옮기지 않고, 번호밖에 모르는 공구는 �
 
 it('걸 수 없다고 한 기계는 상자를 다시 열어도, 앞의 기계를 빼도 그 기계다', async () => {
   const q = await box([]);
-  const boxes = (): boolean[] => [...document.querySelectorAll<HTMLInputElement>('.pl-form:first-of-type .qu-check input')].map((x) => x.checked);
+  const boxes = (): boolean[] => [...document.querySelectorAll<HTMLInputElement>('.pl-form:first-of-type .qu-check input')].filter((x) => x.parentElement!.textContent !== '두 기계에 나눠도 됨').map((x) => x.checked);
   q.press('기계 더하기');
   q.press('기계 더하기');
   document.querySelectorAll<HTMLInputElement>('.pl-form:first-of-type .qu-check input')[1]!.click();
@@ -157,4 +157,58 @@ it('걸 수 없다고 한 기계는 상자를 다시 열어도, 앞의 기계를
   expect(boxes()).toEqual([true, false, true]);
   [...document.querySelectorAll('[aria-label="1번째 기계"] button')].at(-1)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   expect(boxes()).toEqual([false, true]);
+});
+
+it('끝난 뒤의 공구를 지금 꽂힌 공구로 이어받고, 나눠도 된다고 고른 작업은 기계마다의 개수를 적는다(639차)', async () => {
+  const q = await box([]);
+  const out = q.el.querySelector('.qu-out')!;
+  await q.solved();
+  expect(out.textContent).toContain('공구를 2개 꽂고');
+  q.press('끝난 뒤의 공구를 지금 꽂힌 공구로 이어받기');
+  expect([JSON.parse(localStorage.getItem('opencad-nc.queue')!).machines[0].now.map((x: { text: string }) => x.text), out.textContent, q.el.querySelector('[data-held="now 0"] summary')!.textContent]).toEqual([['T1 D10 END MILL ø10', 'T2 D5 DRILL ø5'], '이어받았습니다. 끝난 프로그램은 빼고 다음 프로그램을 더한 뒤 차례를 다시 찾으십시오.', '지금 꽂힌 공구 2개']);
+  await q.solved();
+  expect(out.textContent).toContain('공구를 0개 꽂고');
+  // 늘 꽂아 두는 공구로 고르면 지금 꽂힌 것에서는 빠진다
+  q.el.querySelector<HTMLInputElement>('[data-held="held 0"] input')!.click();
+  expect([...q.el.querySelectorAll('.qu-held summary')].map((x) => x.textContent)).toEqual(['늘 꽂아 두는 공구 1개', '지금 꽂힌 공구 1개']);
+  q.press('기계 더하기');
+  q.set('1번째 프로그램 만들 개수', '200');
+  q.set('먼저 볼 것', 'soon');
+  [...q.el.querySelectorAll<HTMLLabelElement>('.qu-check')].find((x) => x.textContent === '두 기계에 나눠도 됨')!.querySelector('input')!.click();
+  await q.solved();
+  const parts = q.rows().map((r) => r.split(' | ').at(-1)!);
+  expect([parts.length, parts.every((x) => x.endsWith(' / 200')), parts.reduce((n, x) => n + parseInt(x, 10), 0)]).toEqual([2, true, 200]);
+  expect(out.textContent).toMatch(/1 a\.nc 개수를 \d+개와 \d+개로 나눴습니다\. 고정구도 두 벌이 듭니다\./);
+});
+
+it('고정구의 이름이 같은 작업을 잇고, 바꾸는 데와 앱이 정한 값을 적는다(639차)', async () => {
+  const q = await box([['b.nc', A], ['c.nc', A]]);
+  q.set('1번째 프로그램 고정구', 'Vise 1');
+  q.set('2번째 프로그램 고정구', 'PLATE');
+  q.set('3번째 프로그램 고정구', ' vise  1 ');
+  await q.solved();
+  const out = q.el.querySelector('.qu-out')!;
+  const cells = [...out.querySelectorAll('tbody tr')].map((r) => r.children[1]!.textContent);
+  expect(cells).toEqual(['1 a.nc고정구 바꿈: Vise 1', '3 c.nc고정구 그대로: vise  1', '2 b.nc고정구 바꿈: PLATE']);
+  for (const t of ['고정구는 2번 바꿉니다.', '고정구가 같으면 10분']) expect(out.textContent).toContain(t);
+});
+
+it('나눈 작업이 늦으면 하나로 세고, CSV의 늦은 날은 늦게 끝나는 토막에만 적는다(639차 검토)', async () => {
+  const q = await box([]);
+  q.press('기계 더하기');
+  q.set('1번째 기계 비는 날', '2026-12-28');
+  q.set('2번째 기계 비는 날', '2026-12-28');
+  q.set('1번째 프로그램 만들 개수', '100');
+  q.set('1번째 프로그램 부품 하나의 시간(분)', '28');
+  q.set('1번째 프로그램 약속한 날', '2026-12-28');
+  [...q.el.querySelectorAll<HTMLLabelElement>('.qu-check')].find((x) => x.textContent === '두 기계에 나눠도 됨')!.querySelector('input')!.click();
+  await q.solved();
+  // 하나에 30분: 50시간을 반씩. 공구 둘 6분과 작업 바꾸기 30분을 더해 25시간 36분이면 나흘째다
+  const says = q.el.querySelector('.qu-out')!.textContent!;
+  for (const t of ['늦는 작업은 1개입니다.', '개수를 50개와 50개로 나눴습니다.', '주문은 둘이 다 끝나야 끝난 것이므로 늦는 작업 하나로 세고']) expect(says).toContain(t);
+  let kept: readonly LoadCell[][][] = [];
+  vi.spyOn(files, 'saveQueue').mockImplementation((_, tables) => void (kept = tables));
+  q.press('CSV로 저장');
+  await vi.waitFor(() => expect(kept.length).toBeGreaterThan(0));
+  expect(kept[0]!.slice(1).map((r) => r.at(-1))).toEqual([[3, 0], '']);
 });

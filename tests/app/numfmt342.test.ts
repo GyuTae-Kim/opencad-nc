@@ -82,6 +82,9 @@ const APP = new Map(
 
 /** S① toFixed( 자리: 파일 → 수 */
 const TOFIXED: Record<string, number> = {
+  // 639차: 파일이 적은 소재의 크기를 칸에(넷째 자리, Number로 끝 0 뺌) · 반올림 자리 10^-n · 막대의 폭(꼴) / 엑셀의 수(그 칸의 자리로, 보이는 꼴은 엑셀이 정함)
+  'cost-ui.ts': 3,
+  'xlsx.ts': 1,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)
   'format.ts': 4,
   // keySnapNumber(61차 화면 낭독기 측정 알림 — 고정 소수 셋째·인치 넷째, 294차 -0·1e21 갈래). 끝 0 꼴(「12.300」 ↔ 화면 「12.3」)은 결정 거리

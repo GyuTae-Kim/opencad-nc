@@ -33,11 +33,11 @@ export function feedDown(v: number, rev: boolean, inch: boolean): number {
   return r >= 0.01 / (inch ? 25.4 : 1) ? r : Math.floor(v * 1e4 + 1e-6) / 1e4 || v;
 }
 
-/** times = 이동마다 이송을 몇 배로 해야 하나(1보다 작은 것만). subs = 부프로그램과 되풀이하는 줄도 */
-export function* planFinish(d: UnfoldDoc, times: ReadonlyMap<number, number>, subs: boolean): Generator<void, FinishFeeds> {
+/** times = 이동마다 이송을 몇 배로 해야 하나(1보다 작은 것만). subs = 부프로그램과 되풀이하는 줄도, seen = 여러 면에서 깎는 프로그램이면 면을 아는 이동(639차 — 기울인 면의 줄도 고친다) */
+export function* planFinish(d: UnfoldDoc, times: ReadonlyMap<number, number>, subs: boolean, seen: Uint8Array | null = null): Generator<void, FinishFeeds> {
   const s = d.steps!;
   const { moves: m } = d;
-  const { lines, stepOf, free, whys } = yield* freeLines(d, { seen: null, rev: true, subs });
+  const { lines, stepOf, free, whys } = yield* freeLines(d, { seen, rev: true, subs });
   const cuts: number[] = [];
   for (let i = 0; i < m.count; i++) if (m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST)) cuts.push(i);
   const n = cuts.length;

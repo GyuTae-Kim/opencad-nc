@@ -301,7 +301,8 @@ afterEach(() => {
 // 636차: 첫 제품 상자 조각 받기 then(doc-late.ts 13 → 14, 누를 때의 문서로), 끝까지 깎은 옆 모습의 기다림(sim.ts 22 → 23 · turn-ui.ts 안은 신호로 그만두고 문서가 바뀌면 버림). gauge-ui.ts는 신호와 문서로 늦은 답을 버림
 // 637차: 거칠기 상자 조각 받기 then(doc-late.ts 14 → 15, 누를 때의 문서로). finish-ui.ts는 신호와 문서로 늦은 답을 버림
 // 638차: 부모가 넘긴 파일 열기를 기다려 답함(app.ts 51 → 52, openTurn으로 뒤 열기를 가림), 걸 차례 상자 조각 받기 then(kit-ui.ts, 누를 때의 문서로) · 인쇄 조각 받기 then(queue-ui.ts, 그 답이 그대로일 때만)
-const SITES: Record<string, number> = { 'kit-ui.ts': 1, 'queue-ui.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 23, 'i18n.ts': 1 };
+// 639차: 견적 상자 조각 받기 then(kit-ui.ts 1 → 2, 누를 때의 문서로) · 인쇄 조각 받기 then(cost-ui.ts, 그 답이 그대로일 때만) · 엑셀 쓰기 조각 받기 then(export-data.ts, 누를 때의 표로)
+const SITES: Record<string, number> = { 'kit-ui.ts': 2, 'queue-ui.ts': 1, 'cost-ui.ts': 1, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 23, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

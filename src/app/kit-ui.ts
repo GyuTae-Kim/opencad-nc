@@ -101,6 +101,8 @@ export interface Program {
   nc: Pick<NcPayload, 'units' | 'lathe' | 'notices'>;
   tools: KitTool[];
   parts: number | null;
+  /** 639차: 공구를 바꾸는 수와, 그 가운데 예상 시간에 든 초(기계의 교환 시간을 넣지 않았으면 0) */
+  swaps: [count: number, sec: number];
   /** 보정 값을 몰라 적힌 길로 잰 데가 있음 */
   lost: boolean;
   /** 잰 길이. 글이면 재지 못한 까닭, 아직 재지 않았으면 null */
@@ -157,7 +159,7 @@ function current(d: NcDoc): Open {
   const sig = JSON.stringify([rows, comp?.key]);
   const was = open.get(d);
   if (was?.nc === nc && was.sig === sig) return was;
-  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
+  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), swaps: [nc.stats.toolChanges, nc.stats.toolChangeTime], parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
   const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, job: null, show: () => {}, paint: () => {}, again: () => {}, adding: false };
   was?.job?.stop.abort();
   // 공구 표가 바뀌었으면 더한 프로그램도 다시 재야 한다(자루와 홀더의 치수가 든 값이다)
@@ -518,7 +520,7 @@ export function addPrograms(p: InfoPanel, d: NcDoc, done: () => void = () => {})
           if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
           const comp = compOf(got, rowsOf(got), null);
           // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
-          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), parts: null, lost: compLost(comp), cut: null, file: f });
+          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), swaps: [got.stats.toolChanges, got.stats.toolChangeTime], parts: null, lost: compLost(comp), cut: null, file: f });
         } catch (e) {
           toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
         }
@@ -541,7 +543,32 @@ export const kitAgain = (d: NcDoc): void => open.get(d)?.again();
 /** 공구 하나를 가리키는 글(파일 글): T3 D10 END MILL ø10 */
 export const toolText = (t: KitTool, bare = false): string => [...(t.number < 100000 && !bare ? [`T${t.number}`] : []), ...(t.name ? [t.name] : []), ...(t.row.diameterFrom === 'default' ? [] : [`ø${fmtNum(t.row.tool.diameter, 3)}`])].join(' ') || `T${t.number}`;
 
+/** 639차: 지금 고른 재질의 이름과 공구마다의 수명(가공비 견적이 함께 쓴다). 고치면 공구 탭의 묶음도 바뀐다 */
+export const kitStuff = (): string => lives().use;
+export const kitLife = (t: KitTool): Life | null => lives().list[lives().use]![t.id] ?? null;
+export function setKitLife(t: KitTool, life: Life | null): void {
+  const { use, list } = lives();
+  const { [t.id]: _, ...rest } = list[use]!;
+  put({ list: { ...list, [use]: life ? { ...rest, [t.id]: life } : rest } });
+}
+/** 수명의 단위마다의 이름과, 화면의 1이 셈의 몇인가 */
+export const lifeUnits = (d: NcDoc): Words['by'] => words(d).by;
+
 export const QUEUE = '기계에 걸 차례 짜기…';
+export const COST = '가공비 견적 내기…';
+/** 639차: 견적 상자(누를 때 받는 조각) */
+export function openCost(p: InfoPanel, d: NcDoc): void {
+  void import('./cost-ui').then(
+    (m) => {
+      loadDone(COST);
+      if (p.doc === d) m.startCost(p, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(COST, () => openCost(p, d));
+    },
+  );
+}
 /** 638차: 걸 차례 상자(누를 때 받는 조각) */
 export function openQueue(p: InfoPanel, d: NcDoc): void {
   void import('./queue-ui').then(
@@ -679,10 +706,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       ids.set(tool.id, at);
       if (prog === o.main) at.numbers.push(numberOf(tool));
     }
-  const setLife = (id: string, life: Life | null): void => {
-    const { use, list } = lives();
-    const { [id]: _, ...rest } = list[use]!;
-    put({ list: { ...list, [use]: life ? { ...rest, [id]: life } : rest } });
+  const setLife = (tool: KitTool, life: Life | null): void => {
+    setKitLife(tool, life);
     paint();
   };
   const lifeRow = ([id, { tool, numbers }]: [string, { tool: KitTool; numbers: Node[] }]): HTMLElement => {
@@ -692,11 +717,11 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     by.value = now?.by ?? (tool.row.tool.kind === 'drill' && tool.use.holes ? 'holes' : 'min');
     const unit = (): number => w.by[by.value as LifeBy][1];
     const label = tool.name && tool.number < 100000 ? tool.name : tool.number >= 100000 ? tool.name : `T${tool.number}`;
-    const value = num(now ? now.value / unit() : null, label, VALUE, (n) => setLife(id, n === null ? null : { by: by.value as LifeBy, value: n * unit() }), '수명');
+    const value = num(now ? now.value / unit() : null, label, VALUE, (n) => setLife(tool, n === null ? null : { by: by.value as LifeBy, value: n * unit() }), '수명');
     value.dataset.i18nKeep = 'aria-label';
     by.addEventListener('change', () => {
       const n = Number(value.value);
-      if (value.value.trim() && n > 0) setLife(id, { by: by.value as LifeBy, value: n * unit() });
+      if (value.value.trim() && n > 0) setLife(tool, { by: by.value as LifeBy, value: n * unit() });
     });
     return h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, ...numbers.flatMap((n, i) => [i ? ', ' : '', n]), ...(numbers.length ? [' '] : []), ...(tool.name && tool.number < 100000 ? [file(tool.name)] : [])), h('span', { class: 'sim-pair' }, value, by));
   };
@@ -737,6 +762,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   more.addEventListener('click', () => addPrograms(p, d));
   const queue = h('button', { class: 'btn small kit-queue', type: 'button' }, QUEUE);
   queue.addEventListener('click', () => openQueue(p, d));
+  const cost = h('button', { class: 'btn small kit-cost', type: 'button' }, COST);
+  cost.addEventListener('click', () => openCost(p, d));
   const paper = h('input', { type: 'checkbox' });
   paper.checked = o.paper;
   paper.addEventListener('change', () => (o.paper = paper.checked));
@@ -756,7 +783,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       put({ slots: n });
       paint();
     }, '개수')),
-    h('div', { class: 'share-actions' }, more, queue),
+    h('div', { class: 'share-actions' }, more, queue, cost),
     said,
     out,
     h('label', { class: 'group-item opt' }, paper, h('span', { class: 'name' }, '이 표를 작업 시트에도 싣기')),

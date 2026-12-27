@@ -127,6 +127,8 @@ const CLOCKS: Readonly<Record<string, readonly [number, number, string]>> = {
   'src/sim/runner.ts': [0, 11, '614차 선반의 셈 시간과 진행(단조, 같은 꼴) · C16 계산·메시 시간·진행 보내기 250 ms(단조 — 250차 S3) · 610차 모든 면을 합치는 시간과 그 진행(같은 꼴)'],
   'src/sim/whole.ts': [0, 3, 'C22 모든 면을 합치는 조각 예산(단조 — 610차, C15 꼴)'],
   'src/app/queue-ui.ts': [2, 0, 'C26 걸 차례 상자의 「비는 날」의 처음 값인 오늘 · 날 수를 날짜 글로(벽 — 보이기, 638차)'],
+  'src/app/cost-ui.ts': [1, 0, 'C27 견적서에 적는 오늘(벽 — 보이기, 639차)'],
+  'src/app/xlsx.ts': [1, 0, 'C28 엑셀 파일의 zip에 적는 시각(벽 — 저장, 639차. C25와 같음)'],
   'src/zip.ts': [1, 0, 'C25 zip에 적는 파일의 시각(벽 — 저장, 627차)'],
   'tools/sw-source.mjs': [3, 0, 'C17·C18 서비스 워커가 둔 최근 문서 시각·공유 자리 열쇠(벽 — 저장)'],
 };

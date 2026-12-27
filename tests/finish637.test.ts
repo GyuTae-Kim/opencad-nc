@@ -5,11 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import { makeFeeds, sameButFeed } from '../src/feeds';
-import { RA_OF_RZ, cusp, ridge, stepFor, timesFor, type FinishResult } from '../src/finish';
+import { RA_OF_RZ, coneRidge, cusp, ridge, stepFor, timesFor, type FinishResult } from '../src/finish';
+import { facesFinish } from '../src/finish-faces';
 import { feedDown, planFinish } from '../src/finish-feeds';
 import { millFinish } from '../src/finish-mill';
 import { turnFinish } from '../src/finish-turn';
 import { FLAG_PER_REV } from '../src/model';
+import { faceBack, faceRows } from '../src/sim/face';
 import { simToolRows, usedTools } from '../src/sim/setup';
 import { TurnEngine } from '../src/sim/turn';
 import { turnComp, turnFeeds, turnPoints, turnSpins, turnToolRows } from '../src/sim/turn-setup';
@@ -145,6 +147,43 @@ describe('밀링의 이론 거칠기', () => {
     const corner = Math.max(...[...mill(nc).spots.values()].flat().filter((t) => nc.moves.line[t.move]! > 25 && t.what === 'ball' && t.at[0]! > 3).map((t) => t.p / 2));
     // 안쪽 귀에서 x만큼 간 점이 바깥 길에서 1 − x/√2: x = 1 ÷ (1 + 1/√2)
     expect(corner).toBeCloseTo(1 / (1 + Math.SQRT1_2), 2);
+  });
+});
+
+describe('V날의 옆면과 기울인 면(639차)', () => {
+  const HEAD2 = '%\nO1\n(T1 D=10. CR=0. 4 FLUTE - FLAT END MILL)\n(T2 D=12. CR=0. 4 FLUTE - FLAT END MILL)\nG21 G90 G17 G54 G40\nT1 M6\nS1000 M3\n';
+  const up = { min: [-60, -60, -30], max: [60, 60, 0] };
+  /** 면마다 [줄 · 면 · µm]. clip = 똑바로 선 면의 소재(한 이동의 두 벽을 따로 보려고) */
+  function sides(text: string, own: typeof up, clip = up): string[] {
+    const nc = parse(text, false);
+    const rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, {});
+    const list = faceRows(nc.moves, nc.faces!).rows.map(({ id, face }) => ({ id, back: id ? faceBack(face) : null, frame: face.frame ? Float64Array.from(face.frame) : null, stock: id ? own : clip, joined: true }));
+    return say(nc, run(facesFinish({ moves: { ...movesOf(nc), line: nc.moves.line }, feed: (i) => nc.moves.feed[i]!, spin: (i) => nc.moves.spindle[i]!, tools: new Map(rows.map((r) => [r.number, { tool: r.tool, sure: true, teeth: r.teeth }])), inch: false }, nc.faces!, list, list.length > 1 ? up : null)));
+  }
+
+  it('V날의 옆면은 벽과 만나는 데의 반지름으로, 끝까지 파고든 홈은 까닭으로', () => {
+    // 반지름 1, 날 하나에 0.05: 두 원뿔이 만나는 선까지 √(1 + 0.025²) − 1
+    expect([coneRidge(1, 0.05), coneRidge(1, 0.05, -20) > coneRidge(1, 0.05), coneRidge(1, 0.05, 20) < coneRidge(1, 0.05)]).toEqual([expect.closeTo(Math.hypot(1, 0.025) - 1, 12), true, true]);
+    const nc = (low: number): Nc => parse(`${HEAD2.replace('(T2 D=12. CR=0. 4 FLUTE - FLAT END MILL)', '(T2 D=12. 2 FLUTE - CHAMFER MILL)')}G0 X-40. Y5. Z2.\nG1 Z-12. F1000\nX40.\nG0 Z20.\nT2 M6\nS3000 M3\nG0 X-40. Y${10 - low}. Z2.\nG1 Z-${low + 1}. F300\nX40.\nG0 Z20.\nM30\n%\n`, false);
+    const [one, tip] = [nc(1), nc(0)].map((x) => [say(x, mill(x)).filter((t) => t.includes('chamfer')), mill(x).lacks.has('cone')]);
+    expect([one, tip]).toEqual([[[`16 chamfer ${((Math.hypot(1, 0.025) - 1) * Math.SQRT1_2 * 1000).toFixed(2)}`], false], [[], true]]);
+  });
+
+  it('기울인 평면에서는 똑바로 선 것과 같은 값이고, 5도씩 나뉜 원호의 벽도 원호로 본다', () => {
+    const tilted = (body: string): string[] => sides(`${HEAD2}G68.2 X5. Y0. Z0. I30. J40. K0.\nG53.1\nG0 X0. Y0. Z50.\n${body}G0 Z50.\nG69\nM30\n%\n`, up);
+    const a = 0.2 / 15;
+    expect(tilted('G0 X15. Y0. Z2.\nG1 Z-5. F1600\nG3 I-15. J0.\n')).toContain(`13 wall ${((20 - (15 * Math.cos(a) + Math.sqrt(25 - (15 * Math.sin(a)) ** 2))) * 1000).toFixed(2)}`);
+    expect(tilted('G0 X-40. Y0. Z2.\nG1 Z-5. F400\nX40.\n')).toEqual([`13 wall ${um(5, 0.1)}`]);
+  });
+
+  it('위에서 판 홈의 벽은 옆면을 깎아 없앴으면 빠지고, 일부라도 남았으면 남는다', () => {
+    const slot = 'G0 X0. Y0. Z50.\nX45. Y-70.\nZ-5.\nG1 Y70. F400\nG0 Z50.\n';
+    // 옆 커터의 지름은 12: 높이 -2.5에서는 벽(-5 ~ 0)을 모두, -10에서는 아래만 지난다. 부품의 X 60에서 안으로 12
+    const side = (z: number, deep: number): string => `T2 M6\nS1000 M3\nG68.2 X60. Y0. Z0. I90. J90. K0.\nG53.1\nG0 X0. Y0. Z50.\nX-80. Y${z}\nZ-${deep}.\nG1 X80. F400\nG0 Z50.\nG69\nG0 A0. B0. C0.\n`;
+    const right = { min: [45, -60, -30], max: [60, 60, 0] };
+    const face = { min: [-60, -30, -120], max: [60, 0, 0] };
+    const walls = (z: number, deep: number): boolean => sides(`${HEAD2}${slot}${side(z, deep)}M30\n%\n`, face, right).includes(`11 wall ${um(5, 0.1)}`);
+    expect([walls(-2.5, 12), walls(-10, 12), walls(-2.5, 8)]).toEqual([false, true, true]);
   });
 });
 
