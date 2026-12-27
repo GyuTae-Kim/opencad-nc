@@ -5,13 +5,14 @@
  *
  * | 몫 | 셈 |
  * |---|---|
- * | 준비 | 프로그램마다 준비 시간 × 준비의 시간당 값. **개수와 상관없이 한 번** |
+ * | 준비 | 프로그램마다 준비 시간 × 준비의 시간당 값. **개수와 상관없이 한 번**. 640차: 같은 준비로 함께 내는 부품이 share가지면 그 하나만큼(똑같이 나눔) |
  * | 도는 시간 · 갈아 끼우기 | 도는 번수 × 한 번의 시간 × 기계의 시간당 값. 도는 번수 = 올림(N ÷ 한 번에 만드는 개수) |
  * | 공구 | 도는 번수 × 한 번에 닳은 몫 × 날 하나의 값. 날 하나의 값 = 값 × 꽂는 인서트 수 ÷ 쓰는 횟수(코너 수) |
  * | 소재 | N × 한 개의 값 |
  * | 그 밖 | 한 번 드는 줄 + N × 개당 드는 줄 |
  * | 불량 | 개수마다 드는 것(도는 시간 · 갈아 끼우기 · 공구 · 소재 · 개당 줄) × (1 ÷ (1 − 불량) − 1). 한 번 드는 것에는 곱하지 않는다 |
  * | 이익 | 원가에 더하기: 원가 × 이익 · 판매가의 몫: 원가 × 이익 ÷ (1 − 이익) |
+ * | 최소 금액을 채우는 몫(640차) | 주문의 합(함께 내는 다른 부품의 합까지)이 최소 금액에 모자라는 만큼. 모자라면 한 개의 값을 step으로 올림해 합이 최소 금액보다 적지 않다 |
  *
  * **닳은 몫**: 깎은 양 ÷ 수명. 수명이 부품 하나보다 짧아도 그대로다. whole이면 버리는 몫까지: 부품 사이에서만 갈므로 1 ÷ (공구 하나로 되는 부품 수), 부품 가운데서 갈면 드는 공구의 수(kit.ts planOf와 같다).
  *
@@ -33,6 +34,8 @@ export interface CostRun {
   setupRate: number | null;
   /** 한 번에 만드는 개수 */
   per: number;
+  /** 640차: 이 준비를 나눠 갖는 부품의 가짓수(이 부품까지. 없으면 혼자) */
+  share?: number;
 }
 export interface CostTool {
   /** 공구나 인서트 하나의 값 */
@@ -61,8 +64,11 @@ export interface CostAsk {
   whole: boolean;
   /** 한 개의 값을 맞추는 자리(1원 · 0.01달러) */
   step: number;
+  /** 640차: 주문 하나의 최소 금액과, 그 주문에 든 다른 부품의 합 */
+  least?: number;
+  others?: number;
 }
-export const COST_PARTS = ['setup', 'run', 'load', 'tool', 'stock', 'other', 'scrap', 'profit'] as const;
+export const COST_PARTS = ['setup', 'run', 'load', 'tool', 'stock', 'other', 'scrap', 'profit', 'least'] as const;
 export type CostPart = (typeof COST_PARTS)[number];
 
 /** 넣지 않아 0으로 더한 것 */
@@ -82,16 +88,18 @@ export interface CostAt {
 
 /** 도는 번수. 여러 개를 한 번에 만들면 모자란 판도 한 번이다 */
 const turnsOf = (r: CostRun, count: number): number => Math.ceil(count / r.per);
+/** 640차: 이 부품이 채워야 하는 돈: 최소 금액에서 같은 주문의 다른 부품을 뺀 것 */
+const topOf = (a: CostAsk): number => Math.max(0, (a.least ?? 0) - (a.others ?? 0));
 /** 날 하나(다 닳을 때까지)의 값 */
 const edgeOf = (t: CostTool): number => ((t.price ?? 0) * t.inserts) / t.edges;
 
 /** 개수마다의 몫(반올림 앞, 주문 전체의 돈). stretch = 예상 시간을 몇 배로 볼까(실제로 잰 시간에는 곱하지 않는다) */
 function lotOf(a: CostAsk, count: number, stretch: number): Record<CostPart, number> {
-  const out = { setup: 0, run: 0, load: 0, tool: 0, stock: 0, other: 0, scrap: 0, profit: 0 };
+  const out = { setup: 0, run: 0, load: 0, tool: 0, stock: 0, other: 0, scrap: 0, profit: 0, least: 0 };
   for (const r of a.runs) {
     const turns = turnsOf(r, count);
     const rate = (r.rate ?? 0) / 3600;
-    out.setup += ((r.setup ?? 0) * (r.setupRate ?? 0)) / 3600;
+    out.setup += ((r.setup ?? 0) * (r.setupRate ?? 0)) / 3600 / (r.share ?? 1);
     out.run += turns * (r.sec ?? 0) * (r.guess ? stretch : 1) * rate;
     out.load += turns * (r.load ?? 0) * rate;
   }
@@ -102,6 +110,7 @@ function lotOf(a: CostAsk, count: number, stretch: number): Record<CostPart, num
   out.scrap = (out.run + out.load + out.tool + out.stock + each) * (a.scrap / (1 - a.scrap));
   const cost = out.setup + out.run + out.load + out.tool + out.stock + out.other + out.scrap;
   out.profit = cost * (a.margin ? a.profit / (1 - a.profit) : a.profit);
+  out.least = Math.max(0, topOf(a) - cost - out.profit);
   return out;
 }
 
@@ -110,7 +119,9 @@ export function costAt(a: CostAsk, count: number, stretch = 1): CostAt {
   const exact = Object.fromEntries(COST_PARTS.map((k) => [k, lot[k] / count])) as Record<CostPart, number>;
   /** step의 몇 배인가. 나누며 생긴 1e-12쯤의 끝수를 떨군다 */
   const steps = COST_PARTS.map((k) => Number((exact[k] / a.step).toPrecision(13)));
-  const unit = Math.floor(Number(steps.reduce((n, v) => n + v, 0).toPrecision(13)) + 0.5);
+  // 최소 금액이 있으면 반올림한 값에 개수를 곱한 합도 그보다 적지 않게
+  const floor = Math.ceil(Number((topOf(a) / count / a.step).toPrecision(13)));
+  const unit = Math.max(Math.floor(Number(steps.reduce((n, v) => n + v, 0).toPrecision(13)) + 0.5), floor);
   const whole = steps.map(Math.floor);
   let left = unit - whole.reduce((n, v) => n + v, 0);
   // 끝수가 같으면 앞의 줄부터. 셈의 끝수가 차례를 바꾸지 않게 다섯째 자리에서 견준다
@@ -123,6 +134,21 @@ export function costAt(a: CostAsk, count: number, stretch = 1): CostAt {
   const money = (n: number): number => Number((n * a.step).toPrecision(15));
   return { count, unit: money(unit), parts: Object.fromEntries(COST_PARTS.map((k, i) => [k, money(whole[i]!)])) as Record<CostPart, number>, total: money(unit * count), exact, turns: a.runs.map((r) => turnsOf(r, count)) };
 }
+
+/** 640차: 몇 개부터 최소 금액을 채우는 몫 없이 되나(100만 개로도 모자라면 null). 드는 돈은 개수가 늘 때 줄지 않는다 */
+export function enoughAt(a: CostAsk): number | null {
+  const full = (n: number): boolean => lotOf(a, n, 1).least <= 1e-9 * topOf(a);
+  let [lo, hi] = [0, 1e6];
+  if (!full(hi)) return null;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (full(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+/** 640차: 준비를 나눠 갖는 부품 없이 이 부품만 주문할 때의 물음(나눠 갖지 않으면 null) */
+export const aloneAsk = (a: CostAsk): CostAsk | null => (a.runs.some((r) => (r.share ?? 1) > 1) ? { ...a, others: 0, runs: a.runs.map((r) => ({ ...r, share: 1 })) } : null);
 
 /** 무엇을 넣지 않았나. 값이 없어도 답이 달라지지 않는 것(0초 · 0원)은 묻지 않는다 */
 export function costLacks(a: CostAsk): CostLack[] {

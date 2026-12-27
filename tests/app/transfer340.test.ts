@@ -524,6 +524,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/target-ui.ts', 'const ask = (input: ShapeInput): null => (this.post(input), null);', 'T6 목표 모양 — 뒤집은 자리가 맞는지 한두 번 더 깎아 볼 셈(shape-ui.ts의 셈과 같은 꼴, 596차)'],
   ['src/app/target-ui.ts', 'this.post(ask);', 'T6 목표 모양 — 물림이 바뀐 자리를 찾으려고 더 깎아 볼 셈(같은 꼴, 601차)'],
   ['src/app/target-ui.ts', 'this.post({ stl: this.have === null ? this.file : null, ...goalTurns(this.place().first ?? this.d, this.place(), this.options().face), part } satisfies StlAsk);', 'T6 목표 모양 — 파일 손잡이와 수 열이나 열아홉(내용은 워커가 읽음, 591차 — 592차에 아래에서 깎는 쪽의 회전도. 604차부터 워커가 이미 읽었으면 손잡이도 없음)'],
+  ['src/app/swap-ui.ts', 'w.postMessage(input);', 'T5 공구를 바꿔 깎은 모양 — 문서의 이동 배열 복제(문서가 계속 씀, 640차)'],
   ['src/app/shape-ui.ts', 'this.post(ready.input);', 'T5 깎은 모양 견주기 — 두 문서의 이동 배열 복제(문서가 계속 씀, 590차)'],
   ['src/app/shape-ui.ts', 'protected post(ask: ShapeInput | StlAsk): void {', 'T5 감싼 보내기(604차)'],
   ['src/app/shape-ui.ts', 'w.postMessage(ask);', 'T5 옮김 목록 없음(위의 넷)'],
@@ -563,7 +564,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/worker/shape.worker.ts', 'ctx.postMessage(m, transfer);', 'T5 칠한 소재의 배열은 모두 옮김(590차)'],
 ];
 /** postMessage( 자리의 옮김 목록 유무(둘째 인자) */
-const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/fixture-ui.ts': false, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': true, 'src/app/turn-ui.ts': false, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
+const TRANSFER: Readonly<Record<string, boolean>> = { 'src/app/client.ts': true, 'src/app/fixture-ui.ts': false, 'src/app/shape-ui.ts': false, 'src/app/sim.ts': true, 'src/app/swap-ui.ts': false, 'src/app/turn-ui.ts': false, 'src/worker/parse.worker.ts': true, 'src/worker/shape.worker.ts': true, 'src/worker/sim.worker.ts': true };
 
 describe('소스 글(340차)', () => {
   it('postMessage(·감싼 post( 자리는 표 그대로(파일·줄 — 새 자리는 판정과 함께 표에), postMessage( 자리의 옮김 목록 유무도 표와 같다', () => {

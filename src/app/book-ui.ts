@@ -58,7 +58,7 @@ const button = (label: string, run: () => void): HTMLButtonElement => {
   return b;
 };
 
-function pickJson(touch: boolean, run: (f: File) => void): void {
+export function pickJson(touch: boolean, run: (f: File) => void): void {
   const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: touch ? null : '.json' });
   input.addEventListener('change', () => {
     const f = input.files?.[0];

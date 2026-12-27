@@ -320,6 +320,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "h('select', { class: 'select', 'aria-label': '단위' }", 1, '셈 밖 — 634차 고르기(보이는 줄 이름과 같은 글)'],
   ['src/app/form-rows.ts', "const el = h('input', { type: 'text'", 1, 'D1 — 639차 「1번째 프로그램 고정구」에 보이는 「고정구」가 듦'],
   ['src/app/cost-ui.ts', "const counts = h('input', { type: 'text'", 1, 'D1 — 639차 「견적을 낼 개수들」에 보이는 줄 이름 「견적을 낼 개수」가 듦'],
+  ['src/app/swap-ui.ts', "'aria-label': '회전수와 이송'", 1, '표의 이름(누를 칸 아님, 640차)'],
   ['src/app/cost-ui.ts', "'aria-label': '개수마다 한 개의 값'", 1, '표의 이름(누를 칸 아님, 639차)'],
   ['src/app/cost-ui.ts', "'aria-label': '예상 시간이 실제와 다를 때'", 1, '표의 이름(누를 칸 아님, 639차)'],
   ['src/app/cost-ui.ts', "'aria-label': '견적서'", 1, '종이의 표 이름(누를 칸 아님, 639차)'],

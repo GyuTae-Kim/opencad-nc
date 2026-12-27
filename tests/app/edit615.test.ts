@@ -244,10 +244,11 @@ describe('코드 탭에서 줄 고치기', () => {
     lines().click();
     const cells = (): string[][] => [...dialog().querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent!));
     expect(cells()[0]![1]).toBe('…');
-    for (let k = 0; k < 40 && cells().flat().includes('…'); k++) {
+    // 느린 기기에서도 끝날 때까지
+    await vi.waitFor(() => {
       for (const a of asks.splice(0)) reply(a);
-      await tick();
-    }
+      expect(cells().flat()).not.toContain('…');
+    });
     // 고치기 전에는 급속이 홈 옆의 살로 들어간다(7번 줄). 그 줄을 지웠다
     expect(cells().slice(0, 5)).toEqual([['예상 시간', expect.any(String), expect.any(String)], ['닿은 줄', '1', '0'], ['X 최소 ~ 최대(mm)', '0 ~ 20', '0 ~ 30'], ['Y 최소 ~ 최대(mm)', '0 ~ 9', '0 ~ 0'], ['Z 최소 ~ 최대(mm)', '-1 ~ 5', '-1 ~ 5']]);
     let blob: Blob | null = null;

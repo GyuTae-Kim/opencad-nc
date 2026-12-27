@@ -451,9 +451,16 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 638차: 걸 차례 — 상자 조각 받기(then의 둘째가 받음), 차례 찾기(catch가 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄(printNow — 그림이 없어 던지지 않음)
       // 639차: 견적 상자 조각 받기(kit-ui.ts 1 → 2), 인쇄 조각 받기와 인쇄, 엑셀 쓰기 조각 받기(모두 then의 둘째가 받음)
       'cost-ui.ts import': 1,
+      // 640차: 비중과 단가 파일 읽기(then의 둘째가 알림), 공구 바꿔 보기 — 상자 조각 받기(kit-ui.ts 2 → 3), 깎아 보기와 짓기(안에서 잡아 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄
+      'cost-ui.ts f.text': 1,
+      'swap-ui.ts run': 1,
+      'swap-ui.ts write': 1,
+      'swap-ui.ts p.host.simLoader': 1,
+      'swap-ui.ts import': 1,
+      'swap-ui.ts x.printNow': 1,
       'cost-ui.ts m.printNow': 1,
       'export-data.ts import': 1,
-      'kit-ui.ts import': 2,
+      'kit-ui.ts import': 3,
       'queue-ui.ts solve': 1,
       'queue-ui.ts import': 1,
       'queue-ui.ts m.printNow': 1,

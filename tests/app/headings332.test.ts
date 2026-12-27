@@ -164,6 +164,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/queue-ui.ts': ['h3', 'h1', 'h3', 'h2'],
   // 639차: 견적 상자 — 답의 작은 제목(화면은 h3, 종이는 h2), 종이의 제목(h1), 상자의 여섯 묶음, 고객에게 줄 종이의 제목(h1), 안에서 볼 종이의 근거 표(h2)
   'src/app/cost-ui.ts': ['h3', 'h1', 'h3', 'h2', 'h1', 'h2'],
+  // 640차: 공구 바꿔 보기 상자 — 상자의 묶음, 공구마다의 답(h4), 종이의 묶음(h2)과 제목(h1)
+  'src/app/swap-ui.ts': ['h3', 'h4', 'h2', 'h1'],
   // 637차: 거칠기 상자 — 셈하지 못한 것 · 거친 줄 · 조심할 것, 작업 시트의 제목(h2), 지은 파일 · 손대지 않은 것
   'src/app/finish-ui.ts': ['h3', 'h3', 'h3', 'h2', 'h3', 'h3'],
   // 623차: 공구 준비표와 수명(탭의 묶음 안 h4, 작업 시트 h2)
@@ -199,6 +201,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/gauge-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/queue-ui.ts': ['ce-head', 'ce-head'],
   'src/app/cost-ui.ts': ['ce-head', 'ce-head'],
+  'src/app/swap-ui.ts': ['ce-head'],
   'src/app/finish-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   'src/app/restart-ui.ts': ['ce-head', 'ce-head', 'ce-head', 'ce-head', 'ce-head'],
   // 유입 ④-1: 주소로 열기 상자 머리(단축키 창 꼴 — h2 제목을 품는다)

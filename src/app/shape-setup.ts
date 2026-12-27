@@ -763,7 +763,7 @@ const MIRROR = Float64Array.from([1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0]);
 const asMixed = (t: string | Mixed[number]): Mixed => [t];
 
 /** 날 끝 모양을 적지 않은 공구: 종류를 모르고 이름과 주석에도 평 엔드밀이라는 말이 없다 */
-function bluntOf(nc: NcPayload, rows: readonly SimToolRow[]): Set<number> {
+export function bluntOf(nc: NcPayload, rows: readonly SimToolRow[]): Set<number> {
   const hints = toolHintsFromSource((i) => sourceLine(nc.source, i), nc.source.lineCount, nc.tools);
   return new Set(rows.filter((r) => r.kindFrom === 'default' && !FLAT_NAME.test(`${nc.tools.find((t: NcTool) => t.number === r.number)?.name ?? ''} ${hints.get(r.number)?.text ?? ''}`)).map((r) => r.number));
 }

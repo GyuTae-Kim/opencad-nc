@@ -20,6 +20,8 @@ export interface RunValues {
   load: number | null;
   /** 이 프로그램을 돌리는 기계의 시간당 값(비우면 모두의 값) */
   rate: number | null;
+  /** 640차: 이 준비로 함께 내는 부품의 가짓수(이 부품까지) */
+  share: number | null;
 }
 export interface ToolValues {
   price: number | null;
@@ -55,6 +57,8 @@ export interface ShopValues {
   profit: number | null;
   margin: boolean;
   whole: boolean;
+  /** 640차: 주문 하나의 최소 금액 */
+  least: number | null;
 }
 
 interface CostTools {
@@ -96,7 +100,7 @@ function wearShare(x: Pick<Program, 'nc'>, { use }: KitTool, life: Life | null):
 /** 예상 시간을 다 세지 못한 프로그램인가 */
 const shortTime = (x: Program): boolean => x.tools.some((t) => t.use.blind > 0) || x.nc.notices.some((n) => n.kind === 'missing-program' || n.kind === 'cut');
 
-export function costDoc(progs: readonly Program[], own: (x: Program) => RunValues, toolOf: (key: string) => ToolValues, lifeOf: (t: KitTool) => Life | null, stock: StockValues, stuff: StuffValues, lines: readonly LineValues[], shop: ShopValues, step: number, inch: boolean): CostDoc {
+export function costDoc(progs: readonly Program[], own: (x: Program) => RunValues, toolOf: (key: string) => ToolValues, lifeOf: (t: KitTool) => Life | null, stock: StockValues, stuff: StuffValues, lines: readonly LineValues[], shop: ShopValues, step: number, inch: boolean, others: number | null = null): CostDoc {
   const list = progs.filter((x) => own(x).on);
   const sec = (min: number | null): number | null => (min === null ? null : min * 60);
   const tools = costTools(list);
@@ -107,7 +111,7 @@ export function costDoc(progs: readonly Program[], own: (x: Program) => RunValue
     runs: list.map((x) => {
       const v = own(x);
       const rate = v.rate ?? shop.rate;
-      return { sec: sec(v.real) ?? x.sec, guess: v.real === null, short: shortTime(x), load: sec(v.load), setup: sec(v.setup), rate, setupRate: shop.setupRate ?? rate, per: v.per ?? 1 };
+      return { sec: sec(v.real) ?? x.sec, guess: v.real === null, short: shortTime(x), load: sec(v.load), setup: sec(v.setup), rate, setupRate: shop.setupRate ?? rate, per: v.per ?? 1, share: v.share ?? 1 };
     }),
     tools: tools.map(({ key, tool, runs }): CostTool => {
       const v = toolOf(key);
@@ -129,6 +133,8 @@ export function costDoc(progs: readonly Program[], own: (x: Program) => RunValue
     margin: shop.margin,
     whole: shop.whole,
     step,
+    least: shop.least ?? 0,
+    others: list.some((x) => (own(x).share ?? 1) > 1) ? (others ?? 0) : 0,
   };
   return { ask, tools, weight };
 }

@@ -52,6 +52,13 @@ interface Cover {
   /** 덮은 코너의 가운데(옆) */
   ca: number;
 }
+/** 덮이지 않은 각도 */
+interface Gap {
+  u: number;
+  v: number;
+  left: Cover | null;
+  right: Cover | null;
+}
 /** 공구 하나의 길을 짧은 조각으로 나눈 것과 그 칸 */
 interface Track {
   s: PreparedTool;
@@ -435,19 +442,17 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     // 단면의 옆(수평)과 위
     const side = [-d[1]! / h, d[0]! / h, 0];
     const up = [-(d[2]! * d[0]!) / h, -(d[2]! * d[1]!) / h, h];
-    const list: Near[] = [];
     const [cx, cy, cz, dx, dy, dz, sx, sy, ux, uy, uz] = [c[0]!, c[1]!, c[2]!, d[0]!, d[1]!, d[2]!, side[0]!, side[1]!, up[0]!, up[1]!, up[2]!];
-    for (const o of tracks.values()) {
+    /** 단면의 선을 따라 far까지, 길 쪽으로 wide까지 칸을 걸으며 걸친 조각을 모은다. 거짓 = 같은 길을 더 곱게(같으면 더 뒤에서) 다시 지났다 */
+    const walk = (list: Near[], o: Track, far: number, wide: number): boolean => {
       const reach = s.r + o.s.r;
       const [seg, dir] = [o.seg, o.dir];
-      // 단면의 선을 따라 칸을 걷는다. 길이 오르내리면 단면이 기운 만큼 넓게
-      const wide = Math.abs(dz) * reach + o.size;
       ask++;
       const stepA = o.size / 2;
       let seen = -1;
       const from = -Math.floor(wide / stepA) * stepA;
       for (let w = from; w <= wide; w += stepA)
-        for (let a = -reach - stepA; a <= reach + stepA; a += stepA) {
+        for (let a = -far - stepA; a <= far + stepA; a += stepA) {
           const x = cx + sx * a + (dx / h) * w;
           const y = cy + sy * a + (dy / h) * w;
           if (x < o.x0 - o.size || y < o.y0 - o.size || x > o.x0 + (o.nx + 1) * o.size || y > o.y0 + (o.ny + 1) * o.size) continue;
@@ -462,9 +467,9 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
             const q = id * 6;
             const u0 = (seg[q]! - cx) * dx + (seg[q + 1]! - cy) * dy + (seg[q + 2]! - cz) * dz;
             const u1 = (seg[q + 3]! - cx) * dx + (seg[q + 4]! - cy) * dy + (seg[q + 5]! - cz) * dz;
-            const [gx, gy, gz] = [dir[id * 3]!, dir[id * 3 + 1]!, dir[id * 3 + 2]!];
             let w1: number;
             let e = 0;
+            const [gx, gy, gz] = [dir[id * 3]!, dir[id * 3 + 1]!, dir[id * 3 + 2]!];
             if (u0 <= 0 !== u1 <= 0) {
               // 많이 엇갈린 길은 이웃이 아니다(가로지르는 길은 골의 꼭대기에서 따로 본다)
               if (Math.abs(gx * dx + gy * dy + gz * dz) < ALONG) continue;
@@ -501,21 +506,23 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
             list.push({ a: a1, b: b1, s: o.s, e });
           }
         }
-    }
+      return true;
+    };
     const sectors: [number, number, number][] = flat > 1e-9 ? [[-flat, Math.PI, 1.5 * Math.PI], [flat, 1.5 * Math.PI, TAU]] : [[0, Math.PI, TAU]];
+    // 640차: 촘촘히 훑은 바닥에서는 바로 옆의 길들이 날을 다 덮는다. 가까운 칸만 보고 다 덮였으면 더 볼 것이 없다
+    const near: Near[] = [];
+    for (const o of tracks.values()) if (!walk(near, o, 0, 0)) return false;
+    if (near.length && sectors.every(([a0, from, to]) => !gapsOf(coversBy(nearest(near), a0, s.rc, from, to), from, to).length)) return false;
+    const list: Near[] = [];
+    // 길이 오르내리면 단면이 기운 만큼 넓게
+    for (const o of tracks.values()) if (!walk(list, o, s.r + o.s.r, Math.abs(dz) * (s.r + o.s.r) + o.size)) return false;
+    const lead = nearest(list);
     const world = (a: number, b: number): [number, number, number] => [0, 1, 2].map((k) => c[k]! + side[k]! * a + up[k]! * b) as [number, number, number];
     const solid = (q: readonly number[]): boolean => inStock(q[0]!, q[1]!) && q[2]! > stock.min[2]! && q[2]! < stock.max[2]!;
     for (const [a0, from, to] of sectors) {
-      const covers: Cover[] = [];
-      for (const o of list) coverBy(covers, a0, s.rc, from, to, o);
-      covers.sort((x, y) => x.from - y.from);
-      let [at, by] = [from, null as Cover | null];
-      const gaps: { u: number; v: number; left: Cover | null; right: Cover | null }[] = [];
-      for (const x of covers) {
-        if (x.from > at + 1e-9) gaps.push({ u: at, v: x.from, left: by, right: x });
-        if (x.to > at) [at, by] = [x.to, x];
-      }
-      if (at < to - 1e-9) gaps.push({ u: at, v: to, left: by, right: null });
+      // 640차: 가까운 것들이 남긴 틈에 닿지 않는 이웃은 답을 바꾸지 못한다(남는 틈은 그 틈의 안이다)
+      const open = gapsOf(coversBy(lead, a0, s.rc, from, to), from, to);
+      const gaps = list.length <= lead.length ? open : gapsOf(coversBy(list.filter((o) => lead.includes(o) || touches(o, a0, s.rc, open)), a0, s.rc, from, to), from, to);
       for (const { u, v, left, right } of gaps) {
         const skin = [0.5, 0.05, 0.95].some((w) => {
           const f = u + (v - u) * w;
@@ -567,6 +574,51 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       }
     }
     return shaved;
+  }
+
+  /** 왼쪽과 오른쪽에서 가장 가까운 것 하나씩, 더 낮은 것 가운데서도 하나씩(차례는 그대로) */
+  function nearest(list: readonly Near[]): Near[] {
+    if (list.length <= 6) return [...list];
+    const best: (Near | null)[] = [null, null, null, null];
+    const far = [Infinity, Infinity, Infinity, Infinity];
+    for (const o of list) {
+      if (o.e) continue;
+      const k = (o.a < 0 ? 0 : 1) + (o.b < -same ? 2 : 0);
+      const l2 = o.a * o.a + o.b * o.b;
+      if (l2 < far[k]!) [best[k], far[k]] = [o, l2];
+    }
+    return list.filter((o) => best.includes(o));
+  }
+  function coversBy(list: readonly Near[], a0: number, r: number, from: number, to: number): Cover[] {
+    const out: Cover[] = [];
+    for (const o of list) coverBy(out, a0, r, from, to, o);
+    return out;
+  }
+  /** 덮이지 않은 각도들과 그 양옆의 날 */
+  function gapsOf(covers: Cover[], from: number, to: number): Gap[] {
+    covers.sort((x, y) => x.from - y.from);
+    let [at, by] = [from, null as Cover | null];
+    const gaps: Gap[] = [];
+    for (const x of covers) {
+      if (x.from > at + 1e-9) gaps.push({ u: at, v: x.from, left: by, right: x });
+      if (x.to > at) [at, by] = [x.to, x];
+    }
+    if (at < to - 1e-9) gaps.push({ u: at, v: to, left: by, right: null });
+    return gaps;
+  }
+  /** 이웃 o가 그 틈들 가운데 하나에라도 닿을 수 있나(넉넉히) */
+  function touches({ a, b, s, e }: Near, a0: number, r: number, gaps: readonly Gap[]): boolean {
+    const flat = s.r - s.rc;
+    for (const { u, v } of gaps) {
+      const f = (u + v) / 2;
+      // 틈의 가운데에서 틈의 끝까지(호의 길이는 그보다 길다)
+      const half = ((v - u) / 2) * r + 1e-5 * r;
+      const [x, z] = [a0 + r * Math.cos(f) - a, r * Math.sin(f) - b];
+      const side = Math.abs(x);
+      if ((side - flat) ** 2 + z * z < (s.rc + half) ** 2) return true;
+      if (!e && ((side < flat + half && z > -s.rc - half) || (side < s.r + half && z > -half))) return true;
+    }
+    return false;
   }
 
   /** 원(가운데 a0, 반지름 r)의 아래 반에서 이웃 o가 덮는 각도 */

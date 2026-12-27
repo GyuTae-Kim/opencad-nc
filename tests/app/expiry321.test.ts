@@ -129,6 +129,9 @@ const PLACES: readonly Place[] = [
   { id: 'L16', what: '걸 차례의 기계(자리 수 · 하루에 도는 시간 · 늘 꽂아 두는 공구)와 드는 시간', store: 'localStorage', key: 'opencad-nc.queue', file: 'src/app/queue-ui.ts', verdict: '판단 거리' },
   // 639차: 견적의 값은 여럿이라 지워지면 다시 넣어야 한다. 안에서 볼 CSV와 엑셀에 넣은 값이 모두 담긴다
   { id: 'L17', what: '가공비 견적 — 시간당 값 · 이익, 공구의 값, 재질의 비중과 단가, 문서마다의 준비 · 소재 · 개수', store: 'localStorage', key: 'opencad-nc.cost', file: 'src/app/cost-ui.ts', verdict: '판단 거리' },
+  // 640차: 가진 공구는 공구함마다 파일로 저장해 둘 수 있다. 바꿔 보는 값(주축의 한도 · 허용할 차이 · 파일에 없는 값)은 몇 칸이라 다시 넣으면 된다
+  { id: 'L18', what: '가진 공구(공구함마다)', store: 'localStorage', key: 'opencad-nc.toolbox', file: 'src/app/swap-ui.ts', verdict: '판단 거리' },
+  { id: 'L19', what: '공구 바꿔 보기 — 주축의 한도 · 허용할 차이, 문서와 공구마다 파일에 없는 값', store: 'localStorage', key: 'opencad-nc.swap', file: 'src/app/swap-ui.ts', verdict: '판단 거리' },
   // 637차: 값 하나라 다시 넣으면 된다(고친 파일과 CSV · 작업 시트로 남길 수 있음)
   { id: 'L15', what: '문서마다 넣은 도면의 거칠기', store: 'localStorage', key: 'opencad-nc.finish', file: 'src/app/faces.ts', verdict: '판단 거리' },
   { id: 'L14', what: '첫 제품에서 잰 치수와 보정을 넣는 법', store: 'localStorage', key: 'opencad-nc.gauge', file: 'src/app/faces.ts', verdict: '판단 거리' },
@@ -167,7 +170,7 @@ describe('321차 (A) 자료 자리·시간 제한 — 소스 글', () => {
     if (calls.length) bad.push(`persist 부름 ${calls.join(', ')} — 저절로 부르지 않는다(누른 일 안에서만, 결정 거리)`);
     for (const t of TIMERS) if (!read(t.file).includes(t.has)) bad.push(`${t.id} ${t.what}: ${t.file}에 「${t.has}」 없음(시간이 바뀌면 표도)`);
     const count = (v: Verdict): number => PLACES.filter((p) => p.verdict === v).length;
-    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 15, 5]);
+    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 17, 5]);
   });
 });
 

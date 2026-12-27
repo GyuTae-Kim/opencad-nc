@@ -531,7 +531,9 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const queue = h('button', { class: 'btn small', type: 'button' }, '기계에 걸 차례 짜기…');
   // 639차: 견적 상자도 같은 목록으로
   const cost = h('button', { class: 'btn small', type: 'button' }, '가공비 견적 내기…');
-  const run = (then?: 'openQueue' | 'openCost'): void =>
+  // 640차: 공구를 다른 것으로 바꿔 보는 상자. 준비표의 조각에서 연다
+  const swap = d.nc!.lathe || !p.host.simLoader ? null : h('button', { class: 'btn small', type: 'button' }, '공구 바꿔 보기…');
+  const run = (then?: 'openQueue' | 'openCost' | 'openSwap'): void =>
     void import('./kit-ui').then(
       (m) => {
         loadDone(KIT);
@@ -539,7 +541,8 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
         m.startKit(d);
         if (!box.isConnected) return;
         m.renderKit(p, d, box);
-        box.querySelector<HTMLElement>('.btn')?.focus({ preventScroll: true });
+        // 상자를 닫으면 누른 단추로 돌아온다(준비표를 만들며 단추가 새것이 된다)
+        box.querySelector<HTMLElement>(then ? { openQueue: '.kit-queue', openCost: '.kit-cost', openSwap: '.kit-swap' }[then] : '.btn')?.focus({ preventScroll: true });
         if (then) m[then](p, d);
       },
       (e: unknown) => {
@@ -550,8 +553,9 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   start.addEventListener('click', () => run());
   queue.addEventListener('click', () => run('openQueue'));
   cost.addEventListener('click', () => run('openCost'));
+  swap?.addEventListener('click', () => run('openSwap'));
   if (kit?.kitOn(d)) kit.renderKit(p, d, box);
-  else box.append(h('div', { class: 'share-actions' }, start, queue, cost), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'), h('p', { class: 'hint' }, '프로그램이 여럿이면, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾아 줍니다. 시간당 값과 공구 · 소재의 값을 넣으면 개수마다 한 개의 값도 셈합니다.'));
+  else box.append(h('div', { class: 'share-actions' }, start, queue, cost, swap), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'), h('p', { class: 'hint' }, '프로그램이 여럿이면, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾아 줍니다. 시간당 값과 공구 · 소재의 값을 넣으면 개수마다 한 개의 값도 셈합니다.'));
   return group(KIT, box);
 }
 

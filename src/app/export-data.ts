@@ -288,6 +288,8 @@ export const savePower = (d: NcDoc, tables: readonly LoadCell[][][]): void => sa
 export const saveGauge = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-first-part.csv', (lang) => loadCsv(d, tables, lang));
 /** 637차: 줄마다의 이론 거칠기(finish-ui.ts) */
 export const saveFinish = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-finish.csv', (lang) => loadCsv(d, tables, lang));
+/** 640차: 공구 바꿔 보기(swap-ui.ts) */
+export const saveSwap = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-swap.csv', (lang) => loadCsv(d, tables, lang));
 /** 635차: 빈 이동 줄이기(tour-ui.ts tourTables) */
 export const saveTour = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-tour.csv', (lang) => loadCsv(d, tables, lang));
 /** 620차: 다른 컨트롤러로 옮길 때 달라지는 줄(port-ui.ts) */

@@ -172,3 +172,49 @@ it('넣은 값을 기억한다: 기계와 공구의 값은 다른 문서에서�
   again.press('빼기');
   expect(again.rows().some((r) => r.startsWith('그 밖'))).toBe(false);
 });
+
+it('준비를 나눠 갖는 부품과 최소 주문 금액: 표와 까닭, 고객에게 줄 종이에도 함께 주문할 때의 값이라고 적는다', async () => {
+  const q = box();
+  fill(q);
+  q.set('1번째 프로그램 준비를 함께 쓰는 부품의 가짓수', '3');
+  q.set('최소 주문 금액', '40000');
+  // 준비 10 000 + 7 500 = 17 500 → 40 000까지 22 500을 채운다. 혼자면 37 500이라 2 500. 10 000 + 7 500 × 4 = 40 000
+  expect(q.rows().slice(-4)).toEqual(['최소 주문 금액을 채우는 몫 | ₩22,500 | ₩0 | ₩0', '한 개의 값 | ₩40,000 | ₩8,500 | ₩7,600', '합계 | ₩40,000 | ₩85,000 | ₩760,000', '이 부품만 주문하면 한 개의 값 | ₩40,000 | ₩10,500 | ₩7,800']);
+  for (const t of ['준비를 함께 쓰는 부품이 똑같이 나눠 가진 값입니다(부품의 종류: 3).', '주문 하나가 ₩40,000보다 적으면 그만큼 올려 받는 값입니다. 4개부터는 올리지 않습니다.', '함께 주문하는 다른 부품의 합계를 넣지 않아']) expect(q.said()).toContain(t);
+  q.set('함께 주문하는 다른 부품의 합계', '30000');
+  expect([q.rows().at(-3), q.said().includes('모든 개수의 합계가 최소 주문 금액(₩40,000) 이상입니다.')]).toEqual(['한 개의 원가 | ₩17,500 | ₩8,500 | ₩7,600', true]);
+  q.set('담을 것', 'customer');
+  const printed = vi.spyOn(sheet, 'printNow').mockResolvedValue();
+  q.press('인쇄');
+  await vi.waitFor(() => expect(printed).toHaveBeenCalled());
+  const paper = printed.mock.calls[0]![0].textContent!;
+  for (const t of ['이 부품만 주문할 때의 단가', '₩10,500', '단가와 합계는 다른 부품과 함께 주문할 때의 값입니다.']) expect(paper).toContain(t);
+});
+
+it('재질마다의 비중과 단가를 파일로 주고받는다. 통화가 다르면 단가는 받지 않고 그렇다고 말한다', async () => {
+  const q = box();
+  q.set('비중(g/cm³)', '7.85');
+  q.set('무게의 단가', '2000');
+  const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  q.press('비중과 단가 파일로 저장');
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+  const text = new TextDecoder().decode(saved.mock.calls[0]![2]);
+  expect([saved.mock.calls[0]![1], JSON.parse(text)]).toEqual(['.material.json', { 'opencad-nc-material': 1, currency: 'KRW', materials: { '재질 1': { density: 7.85, price: 2000, pound: false } } }]);
+  const give = async (t: string): Promise<void> => {
+    const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementationOnce(function (this: HTMLInputElement) {
+      Object.defineProperty(this, 'files', { value: [{ text: async () => t }] });
+      this.dispatchEvent(new Event('change'));
+    });
+    q.press('비중과 단가 파일 열기…');
+    pick.mockRestore();
+    await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent ?? '').not.toBe(''));
+  };
+  const shown = (): (string | undefined)[] => ['재질', '비중(g/cm³)', '무게의 단가'].map((k) => q.el.querySelector<HTMLInputElement>(`[aria-label="${k}"]`)?.value);
+  await give(text.replace('KRW', 'USD').replace('재질 1', 'S45C').replace('7.85', '7.8'));
+  expect([shown(), document.querySelector('.toast')!.textContent]).toEqual([['S45C', '7.8', ''], expect.stringContaining('파일의 통화가 지금 고른 통화와 달라 단가는 받지 않았습니다.')]);
+  document.querySelector<HTMLElement>('.toast button')!.click();
+  expect(shown()).toEqual(['S45C', '', '']);
+  document.querySelector('.toast')?.remove();
+  await give('{"a":1}');
+  expect(document.querySelector('.toast')!.textContent).toContain('이 앱에서 저장한 비중과 단가 파일이 아닙니다.');
+});
