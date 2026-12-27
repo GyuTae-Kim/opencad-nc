@@ -224,6 +224,12 @@ interface Reader {
   ret(text: string): boolean;
 }
 
+/**
+ * 642차: 원호의 중심(I · J · K)을 재는 법인가 — `G91.1` 원호의 시작점에서, `G90.1` 원점에서. CAM이 LinuxCNC와 Mach3의 파일 머리에 늘 적는다. 켜 둔 것이라 되살리는 줄에도 적는다.
+ * 뜻이 있는 컨트롤러에서만 지난다: LinuxCNC와 Mach3은 둘 다, GRBL은 `G91.1`만 받는다. 컨트롤러를 가리지 못한 파일(iso)은 축을 적지 않은 줄에서만 지난다: 그 CAM 파일이 대개 이렇게 읽히는데,
+ * 이 두 코드는 축과 함께 적지 않으므로 축이 있으면 다른 뜻으로 쓴 것일 수 있다
+ */
+const centers = (kind: NcDialect, n: number, axes: boolean): boolean => (n === 91.1 || (n === 90.1 && kind !== 'grbl')) && (kind === 'linuxcnc' || kind === 'mach3' || kind === 'grbl' || (kind === 'iso' && !axes));
 /** IsoReader가 뜻을 아는 M 코드 */
 const ISO_M: ReadonlySet<number> = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 19, 30, 97, 98, 99]);
 const lose = (s: State, text: string, line: number): null => {
@@ -360,6 +366,7 @@ class IsoReader implements Reader {
       else if (n === 80) s.cycle = s.rigid = -1;
       else if (n === 73 || n === 74 || n === 76 || (n >= 81 && n <= 89)) s.cycle = line;
       else if (n === 90 || n === 91) s.abs = say(`G${c}`);
+      else if (centers(this.dialect, n, axes)) s.modes.set('center', say(`G${c}`));
       else if (n === 93 || n === 94 || n === 95) s.per = say(`G${c}`);
       else if (n === 98 || n === 99) s.back = say(`G${c}`);
       else return lose(s, UNKNOWN(`G${c}`), line);

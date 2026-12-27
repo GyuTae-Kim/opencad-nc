@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import { checkRest, makeRest, type RestAsk, type RestMade } from '../src/rest';
+import { chainRest, checkChain } from '../src/rest-join';
 import { sameRest, writeRest, type RestTool } from '../src/rest-write';
 import type { SimMoves } from '../src/sim/engine';
 import { simToolRows, usedTools } from '../src/sim/setup';
@@ -137,6 +138,24 @@ describe('새 프로그램', () => {
   it('원점이 둘이거나, 원점을 바꾸는 줄이 있거나, H가 공구 번호와 다르면 짓지 않고 까닭을 말한다. 반지름을 적는 G10은 괜찮다', () => {
     const why = (text: string, tool: Partial<RestTool> = {}) => write(rest(text), 'a.nc', tool).why?.text.slice(0, 9) ?? null;
     expect([why(POCKET.replace('M30', `G55\n${ring(0, 0, 60, 40, -5)}M30`)), why(POCKET.replace('T1 M6', 'G10 L2 P1 X0. Y0. Z0.\nT1 M6')), why(POCKET.replace('H1', 'H21')), why(POCKET.replace('H1', 'H21'), { h: 27 }), why(POCKET.replace('T1 M6', 'G10 L12 P1 R5.\nT1 M6'))]).toEqual(['작업 좌표계를 둘', '원점이나 보정 값', '본 프로그램이 공', null, null]);
+  });
+  it('642차: 본 프로그램에 이은 한 파일은 두 프로그램의 줄과 이동이 그대로이고 끝나는 줄이 하나다. 좌표계가 달라지면 잇지 않는다', () => {
+    const chain = (text: string, name = 'a.nc', o: object = { dialect: 'fanuc' }) => {
+      const g = rest(text, {}, name);
+      const w = write(g, name);
+      const enc = new TextEncoder();
+      const got = run(chainRest({ doc: g.nc, bytes: enc.encode(text), box: null }, { doc: w.now!, bytes: enc.encode(w.text), box: null }, '7'));
+      if (!got.ok) return got.whys[0]!.text.slice(0, 13);
+      const now = parseForView(name, got.made.bytes.slice(), { ...o, again: true }).nc!;
+      const out = new TextDecoder().decode(got.made.bytes).split(/\r?\n/);
+      return [run(checkChain(g.nc, now, got.made)), out.filter((l) => l === 'M30').length, out.indexOf('T1 M6 (T1 D10 END MILL 4 FLUTE)') < out.indexOf('T7 M6 (T7 D4 END MILL)')];
+    };
+    expect([chain(POCKET), chain(POCKET.replace('G54 G40', 'G40\nG55\nG0 X0. Y0.\nG54'))]).toEqual([[null, 1, true], '본 프로그램이 여러 작업']);
+  });
+  it('642차: 본 프로그램의 다른 공구가 쓰는 H에는 새 공구의 길이를 넣게 하지 않는다. 같은 공구면 그 H를 쓴다', () => {
+    const own = POCKET.replace('M30', 'G91 G28 Z0.\nG90\nT7 M6\nG54 G0 X30. Y20. S900 M3\nG43 H27 Z15.\nG1 Z5. F90.\nG0 Z15.\nM30');
+    const got = (text: string, h: number | null) => ((w) => w.why?.text.slice(0, 17) ?? w.lines.find((l) => l.startsWith('G43')))(write(rest(text), 'a.nc', { h }));
+    expect([got(POCKET, 1), got(POCKET, 5), got(own, 7), got(own, null)]).toEqual(['H1은(는) 본 프로그램의 T1', 'G43 H5 Z50.', '본 프로그램은 T7에 H27을(', 'G43 H27 Z50.']);
   });
   it('다시 볼 때 잘못된 길을 놓치지 않는다: 살로 내려감 · 급속 · 벽 · 바닥 · 덜 깎음', () => {
     const g = rest(POCKET);

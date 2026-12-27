@@ -521,4 +521,12 @@ describe('570차 — Sinumerik 입체 각 둘·두 직선의 각', () => {
       expect([ends(v), v.warnings]).toEqual([[[30, 0, 0]], []]);
     }
   });
+
+  it('642차: CYCLE832에 이름으로 적은 정밀도(_FINISH)는 읽지 못한 블록이 아니다. 같은 이름을 스스로 만든 프로그램은 그 값이다', () => {
+    const p = go('G1 F100\nCYCLE832(0.01,_FINISH,1)\nCYCLE832(0.05,_ORI_ROUGH,1)\nX20\nCYCLE832(0,_OFF,1)');
+    expect([ends(p), p.warnings]).toEqual([[[20, 0, 0]], []]);
+    const own = go('DEF REAL _FINISH\n_FINISH=30\nG1 X=_FINISH F100');
+    expect([ends(own), own.warnings]).toEqual([[[30, 0, 0]], []]);
+    expect(go('G1 X=_POLISH F100').warnings).toHaveLength(1);
+  });
 });

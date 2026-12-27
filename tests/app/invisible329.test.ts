@@ -434,7 +434,8 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 641차: 남은 살 깎기 상자(kit-ui.ts 3 → 4)의 조각 받기 실패 · 그 상자(rest-ui.ts 3 — 찾지 못함 · 인쇄 조각은 화면에도 보임, 고른 길을 깎기에 알리지 못함은 다음에 찾을 때 보임)
   // 640차: 공구 바꿔 보기 상자(kit-ui.ts 2 → 3)의 조각 받기 실패 · 그 상자(swap-ui.ts 4 — 깎아 보지 못함 · 짓지 못함 · 인쇄 조각은 화면에도 보임, 고른 길을 깎기에 알리지 못함은 다음에 보기를 누를 때 보임)
   // 639차: 견적 상자(kit-ui.ts 1 → 2) · 그 인쇄(cost-ui.ts 1) · 엑셀 쓰기(export-data.ts 1)의 조각 받기 실패(다시 하기 알림으로도 보임)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'cost-ui.ts': 1, 'doc-late.ts': 14, 'export-data.ts': 1, 'feeds-ui.ts': 2, 'finish-ui.ts': 2, 'folder.ts': 1, 'gauge-ui.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'kit-ui.ts': 4, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 7, 'panel.ts': 1, 'place-ui.ts': 1, 'power-ui.ts': 2, 'protocol.ts': 1, 'queue-ui.ts': 2, 'rest-ui.ts': 3, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'swap-ui.ts': 4, 'tour-ui.ts': 1, 'unfold-ui.ts': 1 }],
+  // 642차: 소재 고르기 상자(kit-ui.ts 4 → 5)의 조각 받기 실패 · 그 상자(buy-ui.ts 2 — 셈하지 못함 · 인쇄 조각은 화면에도 보임). rest-ui.ts 3 → 4: 한 파일로 잇지 못함(화면에도 보임)
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 7, 'buy-ui.ts': 2, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'cost-ui.ts': 1, 'doc-late.ts': 14, 'export-data.ts': 1, 'feeds-ui.ts': 2, 'finish-ui.ts': 2, 'folder.ts': 1, 'gauge-ui.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'kit-ui.ts': 5, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 7, 'panel.ts': 1, 'place-ui.ts': 1, 'power-ui.ts': 2, 'protocol.ts': 1, 'queue-ui.ts': 2, 'rest-ui.ts': 4, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'swap-ui.ts': 4, 'tour-ui.ts': 1, 'unfold-ui.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

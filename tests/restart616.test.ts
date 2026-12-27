@@ -193,6 +193,16 @@ describe('멈춘 줄부터 다시 돌리는 프로그램', () => {
     expect(at('a.nc', 'G21 G90 G17\nT2 M6\nG54\nS900 M3\nG0 X-9. Y0\nG43 H2 Z50.\nZ-1.\nG1 X80. F500.\nY8.\nX-9.\nG0 Z50.\nM30\n', 9).slice(-3)).toEqual(['G0 G43 H2 Z50.', 'G0 Z4.', 'G1 Z-1. F500.']);
   });
 
+  it('642차: CAM이 머리에 적는 G91.1과 G90.1은 켜 둔 것으로 보고 다시 적는다. 뜻이 다르거나 없는 컨트롤러에서는 지나지 않는다', () => {
+    const text = (head: string, arc: string): string => `${head}\nG21\nT1 M6\nS5000 M3\nG54\nG0 X10. Y10.\nG43 Z15. H1\nG1 Z-2. F200.\nX50. F600.\n${arc}\nG1 X10.\nG0 Z15.\nM30\n`;
+    const seen = (head: string, dialect: string, arc = 'G3 X40. Y20. I-10. J0.'): unknown => {
+      const l = at('a.nc', text(head, arc), 9, { dialect });
+      return l[0]!.startsWith('뜻을 모르는') ? '모름' : [l.filter((x) => /G9[01]\.1/.test(x)), l.at(-1)!.startsWith('다름')];
+    };
+    const own = 'G3 X40. Y20. I40. J10.';
+    expect([seen('G90 G17 G91.1', 'linuxcnc'), seen('G90 G17 G91.1', 'mach3'), seen('G90 G17 G91.1', 'grbl'), seen('G90 G17 G91.1', 'iso'), seen('G90 G17 G90.1', 'linuxcnc', own), seen('G90 G17', 'linuxcnc')]).toEqual([...Array(4).fill([['G91.1'], false]), [['G90.1'], false], [[], false]]);
+    expect([seen('G90 G17 G91.1', 'fanuc'), seen('G90 G17 G90.1', 'grbl', own), seen('G90 G17\nG91.1 X0. Y0.', 'iso')]).toEqual(['모름', '모름', '모름']);
+  });
   it('624차: 다섯 자리 M98 P는 해석기처럼 읽는다. 그 번호의 O가 글에 있거나 P 전체가 번호인 컨트롤러면 앞자리를 되풀이로 나누지 않는다', () => {
     const text = (o: string): string => `G21 G90 G17\nT1 M6\nG54\nS900 M3\nG0 X0 Y0\nG43 H1 Z20.\nM98 P31001\nG0 X5.\nG1 Z-1. F100.\nM30\n${o}\nG0 X9.\nM99\n`;
     const say = (o: string, nc: object): string => at('a.nc', text(o), 8, nc)[0]!.replace(/^G21 .*/, '지음');

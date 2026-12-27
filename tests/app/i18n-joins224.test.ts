@@ -109,6 +109,19 @@ const PIECES: Row[] = [
   ['src/app/swap-ui.ts', "[h('b', { translate: 'no' }, o.name), ' · ']", 1, '둠 — 640차 가진 공구 「이름 · 갈래 치수」(이름은 사용자의 글 칸, 갈래는 통째 열쇠)'],
   ['src/app/swap-ui.ts', "document.createTextNode(' · ')", 3, '둠 — 640차 어긋난 데 「더 깎음 크기 · 높이 · 자리 · 줄」(조각마다 통째 열쇠)'],
   ['src/app/swap-ui.ts', "h('span', { translate: 'no' }, d.name), ' · '", 1, '둠 — 640차 종이의 한 줄 「문서 · 공구」(둘 다 이름)'],
+  ['src/app/buy-ui.ts', "...(s.lathe ? [h('span', {}, '깎는 지름은 많아야')", 1, '둠 — 642차 프로그램마다의 깎는 범위(조각마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "...(s.stock ? [', ', h('span', {}, '파일이 적은 소재')", 1, '둠 — 642차 깎는 범위 뒤의 파일이 적은 소재'],
+  ['src/app/buy-ui.ts', "h('li', {}, h('b', { translate: 'no' }, x.name), ': ', ...at(x)", 1, '둠 — 642차 프로그램의 이름과 깎는 범위'],
+  ['src/app/buy-ui.ts', "told.replaceChildren(h('span', {}, '넣지 않은 값'), ': '", 1, '둠 — 642차 「넣지 않은 값: 부품의 지름, 톱날 폭」(이름마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "h('b', {}, '토막 하나'), ' ', file(", 1, '둠 — 642차 「토막 하나 60 × 40 mm — 들어가는 가장 작은 소재: 둥근 봉 ø72 · …」(조각마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "...(progs().length > 1 ? [file(y.name), ': '] : []), ...says[t.what](t)", 1, '둠 — 642차 프로그램의 이름과 작은 데'],
+  ['src/app/buy-ui.ts', 'const waste = (s: Solved, x: Plan)', 1, '둠 — 642차 무게와 몫(수와 단위뿐)'],
+  ['src/app/buy-ui.ts', "h('span', {}, '사는 값'), ' ', h('b', { translate: 'no' }, bench.money(best.price)), ' — '", 1, '둠 — 642차 「사는 값 ₩255,000 — 부품 하나에 ₩8,226」(조각마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "h('span', {}, '버리는 몫(톱밥 · 끝", 1, '둠 — 642차 버리는 몫과 남겨 둘 토막(조각마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "h('li', {}, ...stuffName(s, of, i), ': ', h('span', {}, whyNot(", 1, '둠 — 642차 소재와 토막이 나오지 않는 까닭'],
+  ['src/app/buy-ui.ts', "h('b', {}, '넣지 않아 0으로 셈한 것'), ': '", 1, '둠 — 642차 「넣지 않아 0으로 셈한 것: 윗면에서 깎을 여유」(이름마다 통째 열쇠)'],
+  ['src/app/buy-ui.ts', "h('b', {}, '값을 모르는 소재는 섞음에서 뺐습니다:')", 1, '둠 — 642차 값을 모르는 소재의 이름들'],
+  ['src/app/buy-ui.ts', "h('span', {}, '재질'), ' ', file(kitStuff()), ' · '", 1, '둠 — 642차 종이의 한 줄 「재질 … · 만들 개수 31 · 톱날 폭 3 mm」(이름은 통째 열쇠)'],
   ['src/app/rest-ui.ts', '? [h(\'span\', {}, inch ? `절삭 속도', 1, '둠 — 641차 「절삭 속도 63 m/min · 날 하나의 이송 0.03 mm」(조각마다 통째 열쇠)'],
   ['src/app/rest-ui.ts', "h('span', {}, '넣지 않은 값'), ': '", 1, '둠 — 641차 「넣지 않은 값: 지름, 날 길이」(이름마다 통째 열쇠)'],
   ['src/app/rest-ui.ts', 'const f = (name: string, q: string)', 1, '둠 — 641차 종이의 한 줄 「공구 T7 ø4 · 회전수 S5000 · …」(이름은 통째 열쇠, 값은 translate=no)'],
@@ -387,7 +400,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 632차: 102 → 106(이송 고치기 — 까닭과 줄 수 · 바꾼 것의 수 · 공구와 까닭, 길에 칠한 색의 눈금)
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([158, 70]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([171, 70]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

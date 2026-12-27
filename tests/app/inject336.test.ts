@@ -549,6 +549,7 @@ const TABLE = /\b(?:const|let|readonly) (\w+): (?:Partial<)?Record<string,.*?> =
 const NULL_PROTO = ['src/mpr.ts MACRO_KIND', 'src/wangs.ts PGI_FACES', 'src/wangs.ts QUADRANT_FACES', 'src/xml.ts NAMED'];
 /** 나머지 표와 열쇠 출처(둠 — 까닭) */
 const TABLES: Record<string, string> = {
+  'src/app/buy-doc.ts UNIT': '642차 붙여 넣은 표의 단위(NUMBER가 받아들인 낱말만 — 없는 것은 문서의 단위로)',
   'src/app/app.ts tools': '앱 단추 이름',
   'src/app/doc.ts KIND_LABEL': '앱 이동 종류',
   'src/app/doc.ts MPR_KIND': '앱 작업 종류',

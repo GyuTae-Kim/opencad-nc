@@ -124,6 +124,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   // 583차: 섞인 폴더의 판끼리 줄
   // 588차: 한꺼번에 인쇄·저장(set-sheet)은 단추를 누를 때
+  // 642차: 소재 고르기의 인쇄
+  'src/app/buy-ui.ts': { './sheet': 'sheet' },
   'src/app/compare-set.ts': { './compare-panel': 'compare-panel', './set-sheet': 'set-sheet' },
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   // 639차: 견적 상자의 인쇄
@@ -141,7 +143,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/i18n.ts': { '../../site/locales/en.json': 'en', '../../site/locales/ja.json': 'ja', '../../site/locales/zh-CN.json': 'zh-CN', '../../site/locales/de.json': 'de' },
   // 638차: 기계에 걸 차례 상자와 그 인쇄. 639차: 견적 상자. 640차: 공구 바꿔 보기 상자와 그 인쇄
   // 641차: 남은 살 깎기 상자와 그 인쇄
-  'src/app/kit-ui.ts': { './rest-ui': 'rest-ui', './swap-ui': 'swap-ui', './cost-ui': 'cost-ui', './queue-ui': 'queue-ui' },
+  // 642차: 소재 고르기 상자와 그 인쇄
+  'src/app/kit-ui.ts': { './rest-ui': 'rest-ui', './swap-ui': 'swap-ui', './buy-ui': 'buy-ui', './cost-ui': 'cost-ui', './queue-ui': 'queue-ui' },
   // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
   // 618차: 기계의 이동 범위(reach-ui)는 점검 단추를 누를 때. 620차: 옮기기 점검(port-ui)도

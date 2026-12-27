@@ -133,6 +133,8 @@ const PLACES: readonly Place[] = [
   { id: 'L18', what: '가진 공구(공구함마다)', store: 'localStorage', key: 'opencad-nc.toolbox', file: 'src/app/swap-ui.ts', verdict: '판단 거리' },
   { id: 'L19', what: '공구 바꿔 보기 — 주축의 한도 · 허용할 차이, 문서와 공구마다 파일에 없는 값', store: 'localStorage', key: 'opencad-nc.swap', file: 'src/app/swap-ui.ts', verdict: '판단 거리' },
   // 641차: 문서마다의 작은 공구와 깎는 값. 지은 파일과 종이로 남길 수 있다
+  // 642차: 재질마다의 살 수 있는 소재와 가진 토막 · 톱의 값 · 문서마다의 부품 크기. 붙여 넣은 표에서 다시 만들 수 있고 종이와 엑셀로 남길 수 있다
+  { id: 'L21', what: '소재 고르기 — 재질마다의 소재 표와 가진 토막, 문서마다의 부품 크기', store: 'localStorage', key: 'opencad-nc.stock', file: 'src/app/buy-ui.ts', verdict: '판단 거리' },
   { id: 'L20', what: '남은 살 깎기 — 문서마다의 작은 공구 · 이송 · 높이', store: 'localStorage', key: 'opencad-nc.rest', file: 'src/app/rest-ui.ts', verdict: '판단 거리' },
   // 637차: 값 하나라 다시 넣으면 된다(고친 파일과 CSV · 작업 시트로 남길 수 있음)
   { id: 'L15', what: '문서마다 넣은 도면의 거칠기', store: 'localStorage', key: 'opencad-nc.finish', file: 'src/app/faces.ts', verdict: '판단 거리' },
@@ -172,7 +174,7 @@ describe('321차 (A) 자료 자리·시간 제한 — 소스 글', () => {
     if (calls.length) bad.push(`persist 부름 ${calls.join(', ')} — 저절로 부르지 않는다(누른 일 안에서만, 결정 거리)`);
     for (const t of TIMERS) if (!read(t.file).includes(t.has)) bad.push(`${t.id} ${t.what}: ${t.file}에 「${t.has}」 없음(시간이 바뀌면 표도)`);
     const count = (v: Verdict): number => PLACES.filter((p) => p.verdict === v).length;
-    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 18, 5]);
+    expect([bad, count('고침'), count('판단 거리'), count('지킴')], `어긴 것 ${bad.length}건:\n${bad.join('\n')}`).toEqual([[], 2, 19, 5]);
   });
 });
 

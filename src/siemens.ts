@@ -64,6 +64,8 @@ const IGNORE_WORDS = new Set([
 const IGNORE_ADDR = new Set(['SPOS', 'SPOSA', 'OFFN', 'ACC', 'FA', 'FL', 'SF', 'H', 'E', 'Q', 'U', 'V', 'W', 'O', 'SPI', 'OVR', 'SCC', 'CTOL', 'OTOL', 'ATOL', 'ADIS', 'ADISPOS', 'FFWON', 'FFWOF', 'DITS', 'DITE', 'DISCL', 'DISR', 'DISRP', 'FAD', 'PM', 'PR', 'LF', 'DIAMCYCOF']);
 /** 631차: 펼치기가 이동으로 풀어 적을 수 있는 선반 사이클(길을 steps.ts에 적는다)과, 그대로 두는 것 */
 const SIE_TURNS: ReadonlySet<string> = new Set(['CYCLE92', 'CYCLE93', 'CYCLE94', 'CYCLE95', 'CYCLE96', 'CYCLE97', 'CYCLE98']);
+/** 642차: CYCLE832가 받는 가공 갈래의 이름(CYCLE832(0.01,_FINISH,1)). 정밀도만 고르고 길은 그대로인데, 모르는 변수로 보고 그 블록을 읽지 못한 것으로 쳐 합치기와 다시 시작까지 막았다 */
+const MODE_NAMES: ReadonlyMap<string, number> = new Map(['_OFF', '_FINISH', '_SEMIFIN', '_ROUGH', '_ORI_FINISH', '_ORI_SEMIFIN', '_ORI_ROUGH'].map((n, i) => [n, i]));
 /** CYCLE95 윤곽 안에서 읽지 않는 블록(흐름·호출·프레임 — 윤곽 모양을 바꿀 수 있어 그리지 않음) */
 const CONTOUR_SKIP = new Set(['IF', 'ELSE', 'ENDIF', 'WHILE', 'ENDWHILE', 'FOR', 'ENDFOR', 'REPEAT', 'REPEATB', 'UNTIL', 'LOOP', 'ENDLOOP', 'GOTOF', 'GOTOB', 'GOTO', 'GOTOC', 'CALL', 'PCALL', 'MCALL', 'TRANS', 'ATRANS', 'ROT', 'AROT', 'SCALE', 'ASCALE', 'MIRROR', 'AMIRROR', 'ROTS', 'AROTS', 'CROTS']);
 /** 블록 머리: 건너뛰기 표시(`/`·`/0`~`/9`)와 블록 번호 N — 색인·실행·윤곽 읽기가 함께 쓴다 */
@@ -1009,7 +1011,8 @@ class SiemensRunner extends Runner {
       return this.func(id, args);
     }
     if (sc.peek() === '[') throw new ExprError(`배열 변수 ${id}[…]는 읽지 않음`);
-    const v = this.sGet(id);
+    // 같은 이름을 프로그램이 스스로 만들었으면(DEF REAL _FINISH) 그 값이다
+    const v = MODE_NAMES.has(id) && !this.vars.has(id) && !this.sStack.some((x) => x.locals?.has(id)) ? MODE_NAMES.get(id) : this.sGet(id);
     if (v === undefined) throw new ExprError(`모르는 변수 ${id}`);
     return v;
   }

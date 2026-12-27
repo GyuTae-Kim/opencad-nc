@@ -264,8 +264,11 @@ export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => save
 /** 638차: 기계에 걸 차례(queue-ui.ts) */
 export const saveQueue = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-queue.csv', (lang) => loadCsv(d, tables, lang));
 /** 639차: 가공비 견적(cost-ui.ts). 고객에게 줄 것과 안에서 볼 것은 이름도 다르다. 엑셀은 표마다 시트 하나, CSV는 빈 줄로 나눈다 */
-export function saveCost(d: NcDoc, tables: readonly (readonly [name: string, rows: LoadCell[][]])[], as: 'csv' | 'xlsx', customer: boolean | 'order'): void {
-  const tail = customer === 'order' ? '-order' : customer ? '-quote' : '-cost';
+export const saveCost = (d: NcDoc, tables: Sheets, as: 'csv' | 'xlsx', customer: boolean | 'order'): void => saveSheets(d, tables, as, customer === 'order' ? '-order' : customer ? '-quote' : '-cost');
+/** 642차: 소재 고르기(buy-ui.ts) */
+export const saveBuy = (d: NcDoc, tables: Sheets, as: 'csv' | 'xlsx'): void => saveSheets(d, tables, as, '-stock');
+type Sheets = readonly (readonly [name: string, rows: LoadCell[][]])[];
+function saveSheets(d: NcDoc, tables: Sheets, as: 'csv' | 'xlsx', tail: string): void {
   if (as === 'csv') return saveCsv(d, `${tail}.csv`, (lang) => loadCsv(d, tables.map(([, rows]) => rows), lang));
   void import('./xlsx').then(
     (m) =>
@@ -276,7 +279,7 @@ export function saveCost(d: NcDoc, tables: readonly (readonly [name: string, row
       }),
     (e: unknown) => {
       console.error(e);
-      loadFailed('엑셀로 저장', () => saveCost(d, tables, as, customer));
+      loadFailed('엑셀로 저장', () => saveSheets(d, tables, as, tail));
     },
   );
 }

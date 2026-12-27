@@ -131,6 +131,24 @@ it('넣지 않은 값을 말하고, 다 넣으면 귀마다의 답과 새 프로
   startRest({ doc, body: document.querySelector('main')!, host: { viewer: { getCamera: () => null }, applyDoc: () => drawn++, doc, settings: defaultSettings(), simLoader: async () => null } } as unknown as InfoPanel, doc);
   expect([box().querySelector<HTMLInputElement>('[aria-label="깎는 이송"]')!.value, button('3D의 새 길 지우기').hidden]).toEqual(['450', true]);
 });
+it('642차: 본 프로그램 뒤에 이은 한 파일을 고르면 잇고 다시 읽어 저장한다. 번호가 부딪치면 묻는다', async () => {
+  open(OUTLINE, 'outline');
+  fill();
+  put('공구 번호나 이름', '1');
+  await go(/본 프로그램이 그 번호로 부르는 공구의 지름이 다릅니다/);
+  put('공구 번호나 이름', '7');
+  await go(/4곳을 마저 깎습니다/);
+  // 지은 길은 그대로 두고 잇기만 한다
+  put('저장할 파일', 'one');
+  await vi.waitFor(() => expect(box().textContent).toContain('프로그램 번호와 이름은 본 프로그램과 같습니다.'));
+  expect([button('새 파일로 저장').disabled, left(box())]).toEqual([false, []]);
+  const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  saved.mockClear();
+  button('새 파일로 저장').click();
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+  const text = new TextDecoder().decode(saved.mock.calls[0]![2]);
+  expect([saved.mock.calls[0]![1], text.includes(OUTLINE.slice(0, OUTLINE.indexOf('M30'))), text.indexOf('T7 M6') > text.indexOf('G41 D1'), text.match(/M30/g)!.length]).toEqual(['-with-rest.nc', true, true, 1]);
+});
 it('다시 읽어 벽을 파고들면 저장하지 않고, 소재 윗면을 어림했으면 묻는다', async () => {
   open(OUTLINE, 'outline');
   fill();
