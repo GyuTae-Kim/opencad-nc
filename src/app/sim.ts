@@ -55,7 +55,7 @@ import {
 } from '../sim/panel';
 import { BITE_AIR, biteCoarse, joinBites, type Bites } from '../sim/bite';
 import type { SimBiteRequest, SimHits, SimInitRequest, SimOthers, SimRequest, SimResponse, SimStats, SimUpdate, SimWholeRequest, SimWholeUpdate } from '../sim/protocol';
-import { MOVE_RAPID } from '../model';
+import { FLAG_MACHINE_EST, MOVE_RAPID } from '../model';
 import type { FixtureRow } from '../sim/fixture';
 import { millCuts, type PowerCuts, type PowerTool } from '../power';
 import { diaAt } from '../sim/cond';
@@ -99,6 +99,17 @@ export interface KitCut {
   from: string;
   left: boolean;
 }
+
+/** 640차: 공구 하나로 깎는 면 하나 */
+export interface SwapPart {
+  req: SimInitRequest;
+  comp: Comp | null;
+  rows: SimToolRow[];
+  /** 소재의 크기를 어림했다 */
+  guessed: boolean;
+}
+/** 날만 남긴 공구(자루와 홀더는 보지 않는다) */
+const prepared = ({ kind, diameter, corner, angle }: SimTool): SimTool => ({ kind, diameter, corner, angle });
 
 /** 앱이 시뮬레이션 화면에 주는 것 */
 export interface SimHost {
@@ -1542,13 +1553,7 @@ export class SimView {
     const parts: { row: FaceRow; bites: Bites; guessed: boolean; cell: number }[] = [];
     let alone = 0;
     for (const [k, row] of rows.entries()) {
-      const v = this.apart(d);
-      v.want = faceKey(row.face);
-      for (const [key, b] of this.stocks) v.stocks.set(key, b);
-      // 636차: 공작물의 소재를 정했으면 합칠 수 있는 면의 소재도 그 상자다. 어림으로 두면 정한 뒤에도 F를 올리지 못했다
-      const up = this.stocks.get('up') ?? (nc.stock ? this.plan?.stock : null);
-      const back = row.id ? faceBack(row.face) : null;
-      if (up && back && this.plan?.rows.includes(row) && !v.stocks.has(v.want)) v.stocks.set(v.want, boxIn(back, up));
+      const v = this.faced(d, row);
       v.prepare(d);
       const box = v.viewBox();
       if (v.face!.id !== row.id || !box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
@@ -1574,6 +1579,55 @@ export class SimView {
       sides: { faces: rows.length, loose, alone, up: (move) => axis.get(faceAt(nc.faces!, move)) ?? [0, 0, 1] },
       tip: (move, frac) => (via ? viaPoint(via, { move, frac }) : pointOf(m, move, frac * lengthOf(m, move))),
     };
+  }
+
+  /** 면 하나를 그 면의 소재로 볼 곁의 것(준비하기 앞) */
+  private faced(d: NcDoc, row: FaceRow): SimView {
+    const v = this.apart(d);
+    v.want = faceKey(row.face);
+    for (const [key, b] of this.stocks) v.stocks.set(key, b);
+    // 636차: 공작물의 소재를 정했으면 합칠 수 있는 면의 소재도 그 상자다. 어림으로 두면 정한 뒤에도 F를 올리지 못했다
+    const up = this.stocks.get('up') ?? (d.nc!.stock ? this.plan?.stock : null);
+    const back = row.id ? faceBack(row.face) : null;
+    if (up && back && this.plan?.rows.includes(row) && !v.stocks.has(v.want)) v.stocks.set(v.want, boxIn(back, up));
+    return v;
+  }
+
+  /**
+   * 640차: 공구 number를 다른 것으로 바꿔 깎아 볼 것(swap-ui.ts): 그 공구로 깎는 면마다 이동 · 격자 · 공구 · 보정. fix = 지금 공구의 값 가운데 직접 넣은 것. 깎을 수 없으면 까닭
+   */
+  swapParts(d: NcDoc, number: number, fix: Partial<SimTool>): SwapPart[] | string {
+    this.prepare(d);
+    if (this.turning) return '선반의 공구는 바꿔 보지 않습니다.';
+    if (this.block) return SIM_BLOCK_TEXT[this.block.code];
+    const key = this.rows.find((r) => r.number === number)?.key ?? String(number);
+    const out: SwapPart[] = [];
+    for (const row of this.faces?.rows ?? [null]) {
+      const v = row ? this.faced(d, row) : this.apart(d);
+      if (!row) for (const [k, b] of this.stocks) v.stocks.set(k, b);
+      if (Object.keys(fix).length) v.userTools = { ...this.userTools, [key]: { ...this.userTools[key], ...fix } };
+      v.prepare(d);
+      const box = v.viewBox();
+      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      const { others: _, ...req } = v.request(d, box, gridFor(box, v.longCells(d, box)), { move: d.nc!.moves.count, frac: 0 })!;
+      const { kind, tool, flags, count } = req.moves;
+      let own = false;
+      for (let i = 0; i < count && !own; i++) own = tool[i] === number && kind[i] !== MOVE_RAPID && !(flags[i]! & FLAG_MACHINE_EST);
+      if (own) out.push({ req, comp: v.comp, rows: v.rows, guessed: v.stockFrom(d) === '절삭 범위에서 추정' });
+    }
+    return out;
+  }
+  /** 640차: 그 면을 바꾼 공구로 끝까지 깎아 필요한 날 길이와 홀더 밖 길이를 잰다. via = 보정 값까지 바꾼 길. 그만두면 null */
+  async swapNeed({ req }: SwapPart, number: number, next: SimTool, via: CompVia | null, drills: boolean, say: (percent: number) => void, signal: AbortSignal): Promise<KitNeed | null> {
+    const cell = Math.max(req.grid.dx, req.grid.dy);
+    const tools = req.tools.map((t) => ({ number: t.number, tool: t.number === number ? slid(next, cell, drills) : prepared(t.tool) }));
+    const { via: _, load, ...rest } = req;
+    const got = await measure({ ...rest, tools, ...(via ? { via } : {}), load: { ...load!, speed: load!.speed.slice(), marks: load!.marks.slice(), stages: load!.stages!.slice(), spindle: load!.spindle!.slice() }, quiet: true, checkpointBytes: 0 }, say, signal);
+    if (!got) return null;
+    const { tool } = req.moves;
+    const { hits } = got;
+    const rows = [...(hits?.move ?? [])].flatMap((mv, k): [number, number, number][] => (tool[mv] === number ? [[number, hits!.part[k]!, hits!.depth[k]!]] : []));
+    return needsOf(got.load, rows, tools.filter((t) => t.number === number), cell).get(number)!;
   }
 
   /** 634차: 깎는 힘과 동력을 셈할 것(power-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */

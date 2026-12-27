@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { costDoc, countsOf, type RunValues, type StockValues, type ToolValues } from '../src/app/cost-doc';
 import { xlsxOf } from '../src/app/xlsx';
-import { COST_PARTS, byWeight, costAt, costLacks, stockWeight, type CostAsk, type CostRun } from '../src/cost';
+import { COST_PARTS, aloneAsk, byWeight, costAt, costLacks, enoughAt, stockWeight, type CostAsk, type CostRun } from '../src/cost';
 
 const run = (o: Partial<CostRun> = {}): CostRun => ({ sec: 600, guess: true, short: false, load: 120, setup: 1800, rate: 60000, setupRate: 60000, per: 1, ...o });
 const ask = (o: Partial<CostAsk> = {}): CostAsk => ({ runs: [run()], tools: [], stock: 5000, lines: [], scrap: 0, profit: 0, margin: false, whole: false, step: 1, ...o });
 const parts = (a: CostAsk, n: number, stretch?: number): number[] => {
   const x = costAt(a, n, stretch);
-  return [...COST_PARTS.map((k) => x.parts[k]), x.unit, x.total];
+  return [...COST_PARTS.filter((k) => k !== 'least').map((k) => x.parts[k]), x.unit, x.total];
 };
 
 describe('한 개의 값', () => {
@@ -65,6 +65,29 @@ describe('소재', () => {
   });
 });
 
+describe('함께 내는 부품과 최소 금액(640차)', () => {
+  // 준비 30 000, 개수마다 도는 10 000 + 갈아 끼우기 2 000 + 소재 5 000 = 17 000
+  it('준비를 세 부품이 나눠 가지면 3분의 1만 든다. 이 부품만 주문할 때의 값도 낸다', () => {
+    const a = ask({ runs: [run({ share: 3 })] });
+    expect([costAt(a, 1).parts.setup, costAt(a, 10).unit, costAt(aloneAsk(a)!, 10).unit, aloneAsk(ask())]).toEqual([10000, 18000, 20000, null]);
+  });
+  it('주문의 합이 최소 금액보다 적으면 모자라는 만큼 올려 받고, 몇 개부터 올리지 않는지 안다', () => {
+    const a = ask({ least: 100000 });
+    const x = costAt(a, 3);
+    // 3개: 30 000 + 51 000 = 81 000. 한 개 33 334원 × 3 = 100 002
+    expect([x.unit, x.total, x.parts.least, x.exact.least * 3]).toEqual([33334, 100002, 6334, expect.closeTo(19000, 6)]);
+    expect([costAt(a, 5).parts.least, costAt(a, 5).total, enoughAt(a), enoughAt(ask({ least: 1e12 })), enoughAt(ask({ least: 47000 }))]).toEqual([0, 115000, 5, null, 1]);
+    // 같은 주문의 다른 부품이 60 000원이면 40 000원만 채우면 된다. 넘으면 채울 것이 없다
+    expect([costAt({ ...a, others: 60000 }, 1).total, costAt({ ...a, others: 45000 }, 1).total, costAt({ ...a, others: 500000 }, 1).total]).toEqual([47000, 55000, 47000]);
+  });
+  it('반올림이 합을 최소 금액 밑으로 내리지 않는다', () => {
+    // 한 개에 100.4 → 100이면 합이 1 000이라 1 002보다 적다
+    const a: CostAsk = { ...ask({ runs: [], stock: 100.4 }), least: 1002 };
+    const x = costAt(a, 10);
+    expect([x.unit, x.total, x.parts.stock, x.parts.least]).toEqual([101, 1010, 101, 0]);
+  });
+});
+
 it('개수를 읽는다', () => {
   expect(['1, 10 100', '5/5/20', '', '0', '1.5', '2000000'].map(countsOf)).toEqual([[1, 10, 100], [5, 20], null, null, null, null]);
 });
@@ -74,18 +97,18 @@ it('프로그램과 넣은 값을 물음으로: 분은 초로, 같은 공구는 
   const tool = (id: string, by: 'name' | 'number', sec: number) => ({ number: 1, name: '', row: {}, id, by, key: id, use: use(sec) });
   const prog = (name: string, ...tools: object[]) => ({ name, sec: 100, nc: { units: 'mm', notices: [] }, tools, swaps: [1, 0], parts: null });
   const progs = [prog('a.nc', tool('D10', 'name', 60), tool('T5', 'number', 30)), prog('b.nc', tool('D10', 'name', 120), tool('T5', 'number', 30)), prog('c.nc', tool('D8', 'name', 1))] as never[];
-  const own = (x: { name: string }): RunValues => ({ on: x.name !== 'c.nc', real: x.name === 'b.nc' ? 3 : null, per: null, setup: 15, load: null, rate: x.name === 'b.nc' ? 7 : null });
+  const own = (x: { name: string }): RunValues => ({ on: x.name !== 'c.nc', real: x.name === 'b.nc' ? 3 : null, per: null, setup: 15, load: null, rate: x.name === 'b.nc' ? 7 : null, share: null });
   const stock: StockValues = { by: 'piece', shape: 'box', size: [], saw: null, piece: 9 };
   const asked: string[] = [];
   const price = (key: string): ToolValues => {
     asked.push(key);
     return { price: 1, inserts: null, edges: 4 };
   };
-  const { ask: a, tools } = costDoc(progs, own as never, price, () => ({ by: 'min', value: 15 }), stock, { density: null, price: null, pound: false }, [], { rate: 5, setupRate: null, scrap: 5, profit: null, margin: false, whole: false }, 1, false);
+  const { ask: a, tools } = costDoc(progs, own as never, price, () => ({ by: 'min', value: 15 }), stock, { density: null, price: null, pound: false }, [], { rate: 5, setupRate: null, scrap: 5, profit: null, margin: false, whole: false, least: null }, 1, false);
   expect([asked, tools.map((t) => t.runs)]).toEqual([['D10', 'a.nc T5', 'b.nc T5'], [[0, 1], [0], [1]]]);
   expect(a.runs).toEqual([
-    { sec: 100, guess: true, short: false, load: null, setup: 900, rate: 5, setupRate: 5, per: 1 },
-    { sec: 180, guess: false, short: false, load: null, setup: 900, rate: 7, setupRate: 7, per: 1 },
+    { sec: 100, guess: true, short: false, load: null, setup: 900, rate: 5, setupRate: 5, per: 1, share: 1 },
+    { sec: 180, guess: false, short: false, load: null, setup: 900, rate: 7, setupRate: 7, per: 1, share: 1 },
   ]);
   expect([a.tools[0]!.uses.map((x) => [x.run, x.worn, x.whole]), a.stock, a.scrap]).toEqual([[[0, 1 / 15, 1 / 15], [1, 2 / 15, 1 / 7]], 9, 0.05]);
 });

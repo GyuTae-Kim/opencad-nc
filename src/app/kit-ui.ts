@@ -551,11 +551,32 @@ export function setKitLife(t: KitTool, life: Life | null): void {
   const { [t.id]: _, ...rest } = list[use]!;
   put({ list: { ...list, [use]: life ? { ...rest, [t.id]: life } : rest } });
 }
+/** 640차: 재질의 이름들. 견적에서 고르고, 받은 파일의 재질을 더한다 */
+export const kitStuffs = (): string[] => Object.keys(lives().list);
+export function useKitStuff(name: string, more: readonly string[] = []): void {
+  const { use, list } = lives();
+  const next = { ...Object.fromEntries(more.map((n) => [n, {}])), ...list };
+  put({ use: Object.hasOwn(next, name) ? name : use, list: next });
+}
 /** 수명의 단위마다의 이름과, 화면의 1이 셈의 몇인가 */
 export const lifeUnits = (d: NcDoc): Words['by'] => words(d).by;
 
 export const QUEUE = '기계에 걸 차례 짜기…';
 export const COST = '가공비 견적 내기…';
+export const SWAP = '공구 바꿔 보기…';
+/** 640차: 공구를 다른 것으로 바꿔 보는 상자(누를 때 받는 조각) */
+export function openSwap(p: InfoPanel, d: NcDoc): void {
+  void import('./swap-ui').then(
+    (m) => {
+      loadDone(SWAP);
+      if (p.doc === d) m.startSwap(p, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(SWAP, () => openSwap(p, d));
+    },
+  );
+}
 /** 639차: 견적 상자(누를 때 받는 조각) */
 export function openCost(p: InfoPanel, d: NcDoc): void {
   void import('./cost-ui').then(
@@ -764,6 +785,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   queue.addEventListener('click', () => openQueue(p, d));
   const cost = h('button', { class: 'btn small kit-cost', type: 'button' }, COST);
   cost.addEventListener('click', () => openCost(p, d));
+  const swap = h('button', { class: 'btn small kit-swap', type: 'button' }, SWAP);
+  swap.addEventListener('click', () => openSwap(p, d));
   const paper = h('input', { type: 'checkbox' });
   paper.checked = o.paper;
   paper.addEventListener('change', () => (o.paper = paper.checked));
@@ -783,7 +806,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       put({ slots: n });
       paint();
     }, '개수')),
-    h('div', { class: 'share-actions' }, more, queue, cost),
+    h('div', { class: 'share-actions' }, more, queue, cost, nc.lathe || !p.host.simLoader ? null : swap),
     said,
     out,
     h('label', { class: 'group-item opt' }, paper, h('span', { class: 'name' }, '이 표를 작업 시트에도 싣기')),

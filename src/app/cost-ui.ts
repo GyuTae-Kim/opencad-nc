@@ -7,24 +7,29 @@
  * - 화면 · 종이 · CSV · 엑셀은 같은 셈에서 나온다. 고객에게 줄 것에는 개수와 단가와 합계만 담는다.
  */
 import './edit.css';
-import { COST_PARTS, costAt, costLacks, inPounds, STOCK_SIZES, type CostAt, type CostLack, type CostPart, type StockShape } from '../cost';
+import { aloneAsk, COST_PARTS, costAt, costLacks, enoughAt, inPounds, STOCK_SIZES, type CostAt, type CostLack, type CostPart, type StockShape } from '../cost';
 import { LIFE_BY, type Life, type LifeBy } from '../kit';
+import { pickJson } from './book-ui';
+import { docLate } from './core';
 import { costDoc, costTools, countsOf, type CostDoc, type LineValues, type RunValues, type ShopValues, type StockValues, type StuffValues, type ToolValues } from './cost-doc';
 import { unitLabel, type NcDoc } from './doc';
 import { withExport } from './doc-late';
-import { h, loadDone, loadFailed } from './dom';
+import { h, loadDone, loadFailed, mixSpan, toast, undoToast } from './dom';
 import { readJson } from './faces';
 import { COUNT, MINUTES, MONEY, SHARE, SIZE, formOf } from './form-rows';
 import { fmtInt, fmtNum, screenLanguage } from './format';
-import { COST, addPrograms, dropProgram, kitAgain, kitLife, kitPrograms, kitStuff, lifeUnits, setKitLife, toolText, type KitTool, type Program } from './kit-ui';
+import { COST, addPrograms, dropProgram, kitAgain, kitLife, kitPrograms, kitStuff, kitStuffs, lifeUnits, setKitLife, toolText, useKitStuff, type KitTool, type Program } from './kit-ui';
 import type { LoadCell } from './load-ui';
 import { fieldError, type InfoPanel } from './panel-info';
-import { plain, saveValue } from './settings';
+import { errorParts } from './protocol';
+import { plain, saveValue, storedObject } from './settings';
 import { openModal } from './url-dialog';
 
 const TITLE = '가공비 견적';
+const STUFF_SAVE = '비중과 단가 파일로 저장';
+const STUFF_MARK = 'opencad-nc-material';
 /** 몫의 이름과, 「이게 없으면 모자란 몫」 */
-const PART: Record<CostPart, string> = { setup: '준비', run: '도는 시간', load: '갈아 끼우기', tool: '공구의 닳은 몫', stock: '소재', other: '그 밖', scrap: '불량의 몫', profit: '이익' };
+const PART: Record<CostPart, string> = { setup: '준비', run: '도는 시간', load: '갈아 끼우기', tool: '공구의 닳은 몫', stock: '소재', other: '그 밖', scrap: '불량의 몫', profit: '이익', least: '최소 주문 금액을 채우는 몫' };
 const LACK: Record<CostLack['what'], [text: string, part: CostPart]> = {
   rate: ['기계의 시간당 값', 'run'],
   time: ['도는 시간', 'run'],
@@ -57,6 +62,8 @@ interface Quote {
   stock: StockValues;
   lines: LineValues[];
   runs: Record<string, RunValues>;
+  /** 640차: 함께 주문하는 다른 부품의 합 */
+  others: number | null;
   part: string;
   to: string;
 }
@@ -69,7 +76,7 @@ interface Store {
 const numIn = (v: unknown, [lo, hi]: readonly [number, number, string], whole = false): number | null => (typeof v === 'number' && v >= lo && v <= hi && (!whole || Number.isInteger(v)) ? v : null);
 const textIn = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 60) : '');
 const each = <T>(v: unknown, one: (v: Record<string, unknown>) => T): Record<string, T> => (plain(v) ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (plain(x) ? [[k, one(x)]] : []))) : {});
-const runIn = (v: Record<string, unknown>): RunValues => ({ on: v.on !== false, real: numIn(v.real, MINUTES), per: numIn(v.per, COUNT, true), setup: numIn(v.setup, MINUTES), load: numIn(v.load, MINUTES), rate: numIn(v.rate, MONEY) });
+const runIn = (v: Record<string, unknown>): RunValues => ({ on: v.on !== false, real: numIn(v.real, MINUTES), per: numIn(v.per, COUNT, true), setup: numIn(v.setup, MINUTES), load: numIn(v.load, MINUTES), rate: numIn(v.rate, MONEY), share: numIn(v.share, COUNT, true) });
 const toolIn = (v: Record<string, unknown>): ToolValues => ({ price: numIn(v.price, MONEY), inserts: numIn(v.inserts, COUNT, true), edges: numIn(v.edges, COUNT, true) });
 const stuffIn = (v: Record<string, unknown>): StuffValues => ({ density: numIn(v.density, SIZE), price: numIn(v.price, MONEY), pound: v.pound === true });
 const stockIn = (v: Record<string, unknown>): StockValues => ({
@@ -84,6 +91,7 @@ const quoteIn = (v: Record<string, unknown>): Quote => ({
   stock: stockIn(plain(v.stock) ? v.stock : {}),
   lines: (Array.isArray(v.lines) ? v.lines : []).filter(plain).map((x) => ({ name: textIn(x.name), value: numIn(x.value, MONEY), by: x.by === 'lot' ? 'lot' : 'part' })),
   runs: each(v.runs, runIn),
+  others: numIn(v.others, MONEY),
   part: textIn(v.part),
   to: textIn(v.to),
 });
@@ -99,6 +107,7 @@ function read(): Store {
       profit: numIn(s.profit, SHARE),
       margin: s.margin === true,
       whole: s.whole === true,
+      least: numIn(s.least, MONEY),
       // 넣은 값의 통화는 화면 언어를 바꿔도 그대로다
       currency: CURRENCIES.find((x) => x === s.currency) ?? CURRENCY.get(screenLanguage()) ?? 'USD',
       step: STEPS.find((x) => x === s.step) ?? null,
@@ -230,6 +239,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
         setShop({ whole: v === 'whole' });
         paint();
       })),
+      row('최소 주문 금액', h('span', {}, '최소 주문 금액'), num('최소 주문 금액', '주문 하나에', s.least, MONEY, (least) => setShop({ least }), '없음')),
     );
   }
   function drawRuns(): void {
@@ -252,6 +262,10 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
           num(`${says} 부품을 갈아 끼우는 시간(분)`, '갈아 끼우기(분)', v.load, MINUTES, (load) => setRun(x, { load })),
           num(`${says} 준비 시간(분)`, '준비(분)', v.setup, MINUTES, (setup) => setRun(x, { setup })),
           num(`${says} 한 번에 만드는 개수`, '한 번에 만드는 개수', v.per, COUNT, (per) => setRun(x, { per }), '1'),
+          num(`${says} 준비를 함께 쓰는 부품의 가짓수`, '준비를 함께 쓰는 부품(가지)', v.share, COUNT, (share) => {
+            setRun(x, { share });
+            drawAsk();
+          }, '1'),
           all.length > 1 ? num(`${says} 기계의 시간당 값`, '시간당 값', v.rate, MONEY, (rate) => setRun(x, { rate }), store.shop.rate === null ? '' : String(store.shop.rate)) : null,
           i
             ? small('빼기', () => {
@@ -263,7 +277,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
             : null,
         );
       }),
-      h('p', { class: 'ce-note' }, '실제 시간을 비우면 흐리게 적힌 예상 시간을 씁니다. 준비 시간은 주문마다 한 번만 셉니다.'),
+      h('p', { class: 'ce-note' }, '실제 시간을 비우면 흐리게 적힌 예상 시간을 씁니다. 준비 시간은 주문마다 한 번만 셉니다. 같은 준비로 여러 부품을 함께 내면 그 가짓수를 넣으십시오. 준비를 똑같이 나눠 갖습니다.'),
       h('div', { class: 'share-actions' }, add),
     );
   }
@@ -307,6 +321,60 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
     box.addEventListener('toggle', () => (toolsOpen = box.open));
     forms.tools.replaceChildren(box);
   }
+  /** 재질을 고르는 칸(수명도 그 재질의 것이 된다) */
+  const stuffPick = (): HTMLSelectElement => {
+    const el = pick('재질', kitStuff(), kitStuffs().map((n) => [n, n]), (name) => {
+      useKitStuff(name);
+      kitAgain(d);
+      drawTools();
+      drawStock();
+      paint();
+      forms.stock.querySelector<HTMLElement>('select[aria-label="재질"]')?.focus({ preventScroll: true });
+    });
+    for (const o of el.options) o.translate = false;
+    return el;
+  };
+  /** 640차: 값을 넣은 재질을 모두 파일로. 단가는 통화가 있어야 뜻이 있다 */
+  function saveStuff(): void {
+    const materials = Object.fromEntries(Object.entries(store.stuff).filter(([, v]) => v.density !== null || v.price !== null));
+    if (!Object.keys(materials).length) return toast('비중이나 단가를 넣은 재질이 없습니다.', 'error');
+    docLate().withExport(STUFF_SAVE, (m) => m.saveText(d.name, '.material.json', new TextEncoder().encode(JSON.stringify({ [STUFF_MARK]: 1, currency: store.shop.currency, materials }, null, 2)), '재질마다의 비중과 단가를 파일로 저장했습니다.'));
+  }
+  /** 받은 값으로 바꾼다(되돌릴 수 있다). 통화가 다르면 단가는 받지 않는다. 파일에서 비운 칸은 지금 값을 그대로 둔다 */
+  function loadStuff(): void {
+    pickJson(
+      p.host.touch,
+      (f) =>
+        void f.text().then((t) => {
+          if (!open) return;
+          const o = storedObject(t);
+          const got = o && STUFF_MARK in o ? Object.entries(each(o.materials, stuffIn)).flatMap(([n, v]) => (n.trim() && (v.density !== null || v.price !== null) ? [[n.trim().slice(0, 80), v] as const] : [])) : [];
+          if (!got.length) return toast('이 앱에서 저장한 비중과 단가 파일이 아닙니다.', 'error', 8000);
+          const mine = o!.currency === store.shop.currency;
+          const old = store.stuff;
+          const next = { ...old };
+          for (const [n, v] of got) {
+            const had = Object.hasOwn(old, n) ? old[n]! : stuffIn({ pound: v.pound });
+            next[n] = { density: v.density ?? had.density, ...(mine && v.price !== null ? { price: v.price, pound: v.pound } : { price: had.price, pound: had.pound }) };
+          }
+          const changed = got.filter(([n]) => Object.hasOwn(old, n) && JSON.stringify(old[n]) !== JSON.stringify(next[n])).length;
+          keep({ stuff: next });
+          useKitStuff(got.length === 1 ? got[0]![0] : kitStuff(), got.map(([n]) => n));
+          kitAgain(d);
+          again();
+          const lost = !mine && got.some(([, v]) => v.price !== null);
+          undoToast([h('span', {}, `재질 ${fmtInt(got.length)}개의 값을 받았습니다.`), ...(changed ? [' ', h('span', {}, `그 가운데 ${fmtInt(changed)}개는 있던 값을 바꿨습니다.`)] : []), ...(lost ? [' ', h('b', {}, '파일의 통화가 지금 고른 통화와 달라 단가는 받지 않았습니다.')] : [])], () => {
+            keep({ stuff: old });
+            if (open) again();
+          });
+        }, (e: unknown) => toast([mixSpan(errorParts(e))], 'error', 8000)),
+    );
+    const again = (): void => {
+      drawTools();
+      drawStock();
+      paint();
+    };
+  }
   function drawStock(): void {
     const { stock } = quote();
     const v = stuff();
@@ -336,6 +404,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
       row(
         '소재의 단가',
         h('span', {}, '소재의 단가'),
+        kitStuffs().length > 1 ? field('재질', stuffPick()) : null,
         num('비중(g/cm³)', '비중(g/cm³)', v.density, SIZE, (density) => setStuff({ density })),
         num('무게의 단가', '단가', v.price, MONEY, (price) => setStuff({ price })),
         pick('무게의 단위', v.pound ? 'lb' : 'kg', [['kg', '1 kg에'], ['lb', '1 lb에']], (x) => {
@@ -343,6 +412,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
           paint();
         }),
       ),
+      h('div', { class: 'share-actions' }, small(STUFF_SAVE, saveStuff), small('비중과 단가 파일 열기…', loadStuff)),
       h('p', { class: 'ce-note' }, h('span', {}, '비중과 단가는 지금 고른 재질의 것으로 기억합니다:'), ' ', file(kitStuff()), ...(!Object.hasOwn(store.docs, d.name) && stock.size.length ? [' ', h('span', {}, '소재의 크기는 파일에 적힌 것입니다.')] : [])),
     );
   }
@@ -373,6 +443,8 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
       h('div', { class: 'share-actions' }, more),
     );
   }
+  /** 준비를 다른 부품과 나눠 갖는 프로그램이 있나 */
+  const shared = (): boolean => list().some((x) => runOf(x).on && (runOf(x).share ?? 1) > 1);
   function drawAsk(): void {
     const q = quote();
     const counts = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 60, 'aria-label': '견적을 낼 개수들', value: q.counts });
@@ -384,6 +456,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
     });
     forms.ask.replaceChildren(
       row('견적을 낼 개수', h('span', {}, '견적을 낼 개수'), counts),
+      ...(shared() ? [row('함께 주문하는 부품', h('span', {}, '함께 주문하는 부품'), num('함께 주문하는 다른 부품의 합계', '다른 부품의 합계', q.others, MONEY, (others) => setQuote({ others })))] : []),
       row(
         '종이와 파일',
         h('span', {}, '종이와 파일'),
@@ -409,7 +482,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
     const q = quote();
     const on = progs.filter((x) => runOf(x).on);
     const { shop: s } = store;
-    const doc = costDoc(progs, runOf, toolOf, kitLife, q.stock, stuff(), q.lines, s, stepOf(s), inch);
+    const doc = costDoc(progs, runOf, toolOf, kitLife, q.stock, stuff(), q.lines, s, stepOf(s), inch, q.others);
     const lacks = costLacks(doc.ask);
     const low = new Set<CostPart>(lacks.map((x) => LACK[x.what][1]));
     if (lacks.some((x) => x.what === 'rate')) low.add('load');
@@ -489,6 +562,10 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
 const sum = (s: Solved, v: number, low: boolean): string => `${low ? '≥ ' : ''}${money(v, s.shop)}`;
 const counted = (n: number): string => `${fmtInt(n)}개`;
 
+/** 원가가 아니라 받을 값인가 */
+const priced = (s: Solved): boolean => s.doc.ask.profit > 0 || s.at.some((x) => x.exact.least > 0);
+/** 640차: 준비를 나눠 갖는 부품 없이 이 부품만 주문할 때의 한 개의 값(나눠 갖지 않으면 null) */
+const aloneAt = (s: Solved): number[] | null => ((a) => a && s.at.map((x) => costAt(a, x.count).unit))(aloneAsk(s.doc.ask));
 /** 개수마다의 표. 몫이 없는 줄은 뺀다 */
 function table(s: Solved, look: string | null): HTMLElement {
   const cells = (get: (x: CostAt) => number, low: boolean, tag: 'b' | 'span' = 'span'): HTMLElement[] => s.at.map((x) => h('td', { class: 'num' }, h(tag, { translate: 'no' }, sum(s, get(x), low))));
@@ -501,8 +578,9 @@ function table(s: Solved, look: string | null): HTMLElement {
       'tbody',
       {},
       ...used.map((k) => h('tr', {}, h('td', {}, PART[k]), ...cells((x) => x.parts[k], s.low.has(k)))),
-      h('tr', { class: 'co-sum' }, h('td', {}, h('b', {}, s.doc.ask.profit ? '한 개의 값' : '한 개의 원가')), ...cells((x) => x.unit, s.low.size > 0, 'b')),
+      h('tr', { class: 'co-sum' }, h('td', {}, h('b', {}, priced(s) ? '한 개의 값' : '한 개의 원가')), ...cells((x) => x.unit, s.low.size > 0, 'b')),
       h('tr', {}, h('td', {}, '합계'), ...cells((x) => x.total, s.low.size > 0)),
+      ...((alone) => (alone ? [h('tr', {}, h('td', {}, '이 부품만 주문하면 한 개의 값'), ...cells((x) => alone[s.at.indexOf(x)]!, s.low.size > 0))] : []))(aloneAt(s)),
     ),
   );
 }
@@ -528,6 +606,22 @@ function bars(s: Solved): HTMLElement[] {
   ];
 }
 
+/** 640차: 최소 주문 금액을 채운 개수와, 몇 개부터 채우지 않아도 되나 */
+function leastSays(s: Solved): string[] {
+  const { ask } = s.doc;
+  if (!ask.least) return [];
+  const from = enoughAt(ask);
+  const joint = ask.runs.some((r) => (r.share ?? 1) > 1);
+  return [
+    s.at.some((x) => x.exact.least > 0)
+      ? from === null
+        ? `주문 하나가 ${money(ask.least, s.shop)}보다 적으면 그만큼 올려 받는 값입니다.`
+        : `주문 하나가 ${money(ask.least, s.shop)}보다 적으면 그만큼 올려 받는 값입니다. ${fmtInt(from)}개부터는 올리지 않습니다.`
+      : `모든 개수의 합계가 최소 주문 금액(${money(ask.least, s.shop)}) 이상입니다.`,
+    ...(joint && s.quote.others === null ? ['함께 주문하는 다른 부품의 합계를 넣지 않아, 이 부품만으로 최소 주문 금액을 채우게 셈했습니다.'] : []),
+  ];
+}
+
 function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
   const { ask } = s.doc;
   const title = (t: string): HTMLElement => (screen ? h('h3', { class: 'ce-head' }, t) : h('h2', {}, t));
@@ -548,7 +642,7 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
   // ── 가장 드는 것 ──
   const top = s.at.map((x) => {
     const all = COST_PARTS.reduce((n, k) => n + x.exact[k], 0);
-    const l = COST_PARTS.filter((k) => k !== 'profit' && x.exact[k] > 0).sort((a, b) => x.exact[b] - x.exact[a]).slice(0, 3);
+    const l = COST_PARTS.filter((k) => k !== 'profit' && k !== 'least' && x.exact[k] > 0).sort((a, b) => x.exact[b] - x.exact[a]).slice(0, 3);
     return l.length ? li(h('b', {}, counted(x.count)), ': ', ...l.flatMap((k, i) => [...(i ? [' · '] : []), h('span', {}, PART[k]), ' ', file(percent(x.exact[k] / all))])) : null;
   }).filter((x) => x !== null);
 
@@ -585,6 +679,8 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
     ...(s.shop.setupRate === null && ask.runs.some((r) => (r.setup ?? 0) > 0 && r.setupRate) ? [li(h('span', {}, '준비의 시간당 값을 넣지 않아 기계의 시간당 값으로 셈했습니다.'))] : []),
     ...pots.flatMap(({ x, r }) => [li(file(x.name), ' ', h('span', {}, `한 번에 ${fmtInt(r.per)}개를 만들므로 ${fmtInt(s.at[0]!.count)}개면 ${fmtInt(s.at[0]!.turns[s.progs.indexOf(x)]!)}번 돕니다. 모자란 판도 한 번으로 셉니다.`))]),
     ...(weight !== null ? [li(h('span', {}, `소재 한 개의 무게 ${fmtNum(weight, 3)} kg`), ...(u === 'in' || u === 'inch' ? [' ', file(`(${fmtNum(inPounds(weight), 3)} lb)`)] : []))] : []),
+    ...runs.flatMap(({ x, r }) => ((r.share ?? 1) > 1 ? [li(file(x.name), ' ', h('span', {}, `준비를 함께 쓰는 부품이 똑같이 나눠 가진 값입니다(부품의 종류: ${fmtInt(r.share!)}). 함께 주문하지 않으면 「이 부품만 주문하면」의 값이 됩니다.`))] : [])),
+    ...leastSays(s).map((t) => li(h('span', {}, t))),
     ...(s.shop.scrap === null ? [li(h('span', {}, '불량의 몫을 넣지 않아 모두 양품으로 봤습니다.'))] : [li(h('span', {}, '불량의 몫은 개수마다 드는 돈에만 셉니다. 준비처럼 한 번 드는 돈에는 곱하지 않습니다.'))]),
     ...(s.shop.profit === null ? [li(h('span', {}, '이익을 넣지 않아 원가입니다.'))] : []),
     li(h('span', {}, '세금은 들지 않은 값입니다. 합계는 반올림한 한 개의 값에 개수를 곱한 것입니다.')),
@@ -612,10 +708,12 @@ function facts({ quote: q }: Solved): HTMLElement {
 /** 고객에게 줄 종이: 개수 · 단가 · 합계만 */
 function forCustomer(s: Solved): HTMLElement[] {
   const low = s.low.size > 0;
+  const alone = aloneAt(s);
   return [
     h('h1', {}, '견적서'),
     facts(s),
-    h('table', { 'aria-label': '견적서' }, h('thead', {}, h('tr', {}, ...['개수', '단가', '합계'].map((t) => h('th', { class: 'num' }, t)))), h('tbody', {}, ...s.at.map((x) => h('tr', {}, h('td', { class: 'num', translate: 'no' }, fmtInt(x.count)), h('td', { class: 'num', translate: 'no' }, sum(s, x.unit, low)), h('td', { class: 'num', translate: 'no' }, sum(s, x.total, low)))))),
+    h('table', { 'aria-label': '견적서' }, h('thead', {}, h('tr', {}, ...['개수', '단가', '합계', ...(alone ? ['이 부품만 주문할 때의 단가'] : [])].map((t) => h('th', { class: 'num' }, t)))), h('tbody', {}, ...s.at.map((x, i) => h('tr', {}, h('td', { class: 'num', translate: 'no' }, fmtInt(x.count)), h('td', { class: 'num', translate: 'no' }, sum(s, x.unit, low)), h('td', { class: 'num', translate: 'no' }, sum(s, x.total, low)), ...(alone ? [h('td', { class: 'num', translate: 'no' }, sum(s, alone[i]!, low))] : []))))),
+    ...(alone ? [h('p', { class: 'sheet-note' }, h('b', {}, '단가와 합계는 다른 부품과 함께 주문할 때의 값입니다.'))] : []),
     h('p', { class: 'sheet-note' }, h('span', {}, '세금은 들지 않은 값입니다.'), ...(low ? [' ', h('b', {}, '「≥」는 아직 정하지 못한 값이 있어 더 들 수 있다는 뜻입니다.')] : [])),
   ];
 }
@@ -629,13 +727,14 @@ type Sheet = [name: string, rows: LoadCell[][]];
 const low = (s: Solved): LoadCell => (s.low.size ? '넣지 않은 값이 있어 더 듦' : '');
 const customerTable = (s: Solved): LoadCell[][] => {
   const places = placesOf(s.shop);
-  return [['부품', '개수', '단가', '합계', '통화', '비고'], ...s.at.map((x): LoadCell[] => [{ file: s.quote.part }, [x.count, 0], [x.unit, places], [x.total, places], { file: s.shop.currency }, low(s)])];
+  const alone = aloneAt(s);
+  return [['부품', '개수', '단가', '합계', '통화', '비고', ...(alone ? ['이 부품만 주문할 때의 단가'] : [])], ...s.at.map((x, i): LoadCell[] => [{ file: s.quote.part }, [x.count, 0], [x.unit, places], [x.total, places], { file: s.shop.currency }, low(s), ...(alone ? [[alone[i]!, places] satisfies LoadCell] : [])])];
 };
 function runTable({ progs, doc }: Solved): Sheet {
   const min = (v: number | null): LoadCell => (v === null ? '' : [v / 60, 2]);
-  return ['프로그램', [['프로그램', '예상 시간(분)', '깎는 시간(분)', '실제 시간(분)', '갈아 끼우기(분)', '준비(분)', '한 번에 만드는 개수', '시간당 값'], ...progs.map((x, i): LoadCell[] => {
+  return ['프로그램', [['프로그램', '예상 시간(분)', '깎는 시간(분)', '실제 시간(분)', '갈아 끼우기(분)', '준비(분)', '한 번에 만드는 개수', '시간당 값', '준비를 함께 쓰는 부품(가지)'], ...progs.map((x, i): LoadCell[] => {
     const r = doc.ask.runs[i]!;
-    return [{ file: x.name }, min(x.sec), min(cutting(x)), r.guess ? '' : min(r.sec), min(r.load), min(r.setup), [r.per, 0], r.rate === null ? '' : [r.rate, 3]];
+    return [{ file: x.name }, min(x.sec), min(cutting(x)), r.guess ? '' : min(r.sec), min(r.load), min(r.setup), [r.per, 0], r.rate === null ? '' : [r.rate, 3], [r.share ?? 1, 0]];
   })]];
 }
 function toolTable({ progs, doc }: Solved, d: NcDoc): Sheet {
@@ -652,11 +751,12 @@ function toolTable({ progs, doc }: Solved, d: NcDoc): Sheet {
 function costTables(s: Solved, d: NcDoc, u: string): Sheet[] {
   const places = placesOf(s.shop);
   const { stock } = s.quote;
+  const alone = aloneAt(s);
   return [
-    ['견적', [['개수', ...COST_PARTS.map((k) => PART[k]), s.doc.ask.profit ? '한 개의 값' : '한 개의 원가', '합계', '통화', '비고'], ...s.at.map((x): LoadCell[] => [[x.count, 0], ...COST_PARTS.map((k): LoadCell => [x.parts[k], places]), [x.unit, places], [x.total, places], { file: s.shop.currency }, low(s)])]],
+    ['견적', [['개수', ...COST_PARTS.map((k) => PART[k]), priced(s) ? '한 개의 값' : '한 개의 원가', '합계', '통화', '비고', ...(alone ? ['이 부품만 주문하면 한 개의 값'] : [])], ...s.at.map((x, i): LoadCell[] => [[x.count, 0], ...COST_PARTS.map((k): LoadCell => [x.parts[k], places]), [x.unit, places], [x.total, places], { file: s.shop.currency }, low(s), ...(alone ? [[alone[i]!, places] satisfies LoadCell] : [])])]],
     runTable(s),
     toolTable(s, d),
-    ['그 밖', [['항목', '값', '드는 때'], [stock.by === 'piece' ? '소재 한 개의 값' : '소재 한 개의 무게(kg)', stock.by === 'piece' ? (stock.piece === null ? '' : [stock.piece, 3]) : s.doc.weight === null ? '' : [s.doc.weight, 4], '부품마다'], ...(stock.by === 'weight' ? SIZES[stock.shape].map(([, name], k): LoadCell[] => [name, stock.size[k] ? [stock.size[k]!, 4] : '', { file: u }]).concat([['톱질 여유', [stock.saw ?? 0, 4], { file: u }]]) : []), ...s.quote.lines.map((x): LoadCell[] => [{ file: x.name }, x.value === null ? '' : [x.value, 3], x.by === 'lot' ? '주문마다 한 번' : '부품마다']), ['불량의 몫(%)', s.shop.scrap === null ? '' : [s.shop.scrap, 2], ''], ['이익(%)', s.shop.profit === null ? '' : [s.shop.profit, 2], s.shop.margin ? '판매가의 몫' : '원가에 더하기']]],
+    ['그 밖', [['항목', '값', '드는 때'], [stock.by === 'piece' ? '소재 한 개의 값' : '소재 한 개의 무게(kg)', stock.by === 'piece' ? (stock.piece === null ? '' : [stock.piece, 3]) : s.doc.weight === null ? '' : [s.doc.weight, 4], '부품마다'], ...(stock.by === 'weight' ? SIZES[stock.shape].map(([, name], k): LoadCell[] => [name, stock.size[k] ? [stock.size[k]!, 4] : '', { file: u }]).concat([['톱질 여유', [stock.saw ?? 0, 4], { file: u }]]) : []), ...s.quote.lines.map((x): LoadCell[] => [{ file: x.name }, x.value === null ? '' : [x.value, 3], x.by === 'lot' ? '주문마다 한 번' : '부품마다']), ['불량의 몫(%)', s.shop.scrap === null ? '' : [s.shop.scrap, 2], ''], ['이익(%)', s.shop.profit === null ? '' : [s.shop.profit, 2], s.shop.margin ? '판매가의 몫' : '원가에 더하기'], ...(s.shop.least === null ? [] : [['최소 주문 금액', [s.shop.least, 3], '주문마다 한 번'] satisfies LoadCell[]]), ...(s.doc.ask.others ? [['함께 주문하는 다른 부품의 합계', [s.doc.ask.others, 3], '주문마다 한 번'] satisfies LoadCell[]] : [])]],
     ...(s.lacks.length ? [['넣지 않은 것', [['넣지 않은 것', '어디'], ...s.lacks.map((x): LoadCell[] => [LACK[x.what][0], 'run' in x ? { file: s.progs[x.run]!.name } : 'tool' in x ? { file: toolText(s.doc.tools[x.tool]!.tool) } : 'line' in x ? { file: s.quote.lines[x.line]!.name } : ''])]] satisfies Sheet] : []),
   ];
 }

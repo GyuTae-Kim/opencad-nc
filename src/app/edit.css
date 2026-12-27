@@ -784,3 +784,39 @@ b.qu-late {
     print-color-adjust: exact;
   }
 }
+
+/* 640차: 공구 바꿔 보기(swap-ui.ts) */
+.sw-one {
+  margin-top: 12px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--text-dim);
+}
+.sw-one h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sw-ok,
+.sw-change {
+  border-left-color: var(--accent);
+}
+.sw-no {
+  border-left-color: var(--danger);
+}
+.sw-state {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid currentcolor;
+  font-size: 12px;
+}
+.sw-no .sw-state {
+  color: var(--danger);
+}
+@media print {
+  .sheet .sw-one {
+    border-left-color: #000;
+    break-inside: avoid;
+  }
+  .sheet .sw-state {
+    color: #000;
+  }
+}

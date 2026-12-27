@@ -134,6 +134,7 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/kit-ui.ts', "class: 'hint', role: 'status'", 1, '623차 필요한 길이를 재는 중 — 시작할 때 한 번 들어오고 끝나면 비움(몇 %인지는 aria-hidden 칸)', '둠'],
   ['17', 'src/app/hole-ui.ts', "class: 'reach-state', role: 'status'", 1, '626차 구멍 점검의 답 한 줄 — 자리와 확인할 것의 수(putLive가 같은 글을 거듭 넣지 않음)', '둠'],
   ['17', 'src/app/power-ui.ts', "class: 'hint', role: 'status'", 1, '634차 깎는 힘과 동력의 답 한 줄 — 재는 중 · 한도를 넘는 줄의 수(몇 %인지는 aria-hidden 칸)', '둠'],
+  ['17', 'src/app/swap-ui.ts', "class: 'hint', role: 'status'", 1, '640차 두 공구로 깎아 보는 중과, 쓸 수 있는 공구의 수', '둠'],
   ['17', 'src/app/finish-ui.ts', "class: 'hint', role: 'status'", 1, '637차 거칠기를 셈하는 중과, 넣은 값보다 거친 줄의 수', '둠'],
   ['17', 'src/app/gauge-ui.ts', "class: 'hint', role: 'status'", 2, '636차 첫 제품의 치수를 찾는 중(찾으면 비움)과, 붙여 넣은 표에서 읽은 줄의 수', '둠'],
   ['17', 'src/app/tour-ui.ts', "class: 'hint', role: 'status'", 1, '635차 빈 이동 줄이기의 진행 한 줄 — 짓는 중 · 닿는 데를 보는 중', '둠'],
