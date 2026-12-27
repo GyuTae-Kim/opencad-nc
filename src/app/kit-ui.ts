@@ -564,6 +564,20 @@ export const lifeUnits = (d: NcDoc): Words['by'] => words(d).by;
 export const QUEUE = '기계에 걸 차례 짜기…';
 export const COST = '가공비 견적 내기…';
 export const SWAP = '공구 바꿔 보기…';
+export const REST = '남은 살 깎기…';
+/** 641차: 큰 공구가 귀에 남긴 살을 마저 깎는 프로그램을 짓는 상자(누를 때 받는 조각) */
+export function openRest(p: InfoPanel, d: NcDoc): void {
+  void import('./rest-ui').then(
+    (m) => {
+      loadDone(REST);
+      if (p.doc === d) m.startRest(p, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(REST, () => openRest(p, d));
+    },
+  );
+}
 /** 640차: 공구를 다른 것으로 바꿔 보는 상자(누를 때 받는 조각) */
 export function openSwap(p: InfoPanel, d: NcDoc): void {
   void import('./swap-ui').then(
@@ -787,6 +801,8 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
   cost.addEventListener('click', () => openCost(p, d));
   const swap = h('button', { class: 'btn small kit-swap', type: 'button' }, SWAP);
   swap.addEventListener('click', () => openSwap(p, d));
+  const rest = h('button', { class: 'btn small kit-rest', type: 'button' }, REST);
+  rest.addEventListener('click', () => openRest(p, d));
   const paper = h('input', { type: 'checkbox' });
   paper.checked = o.paper;
   paper.addEventListener('change', () => (o.paper = paper.checked));
@@ -806,7 +822,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       put({ slots: n });
       paint();
     }, '개수')),
-    h('div', { class: 'share-actions' }, more, queue, cost, nc.lathe || !p.host.simLoader ? null : swap),
+    h('div', { class: 'share-actions' }, more, queue, cost, ...(nc.lathe || !p.host.simLoader ? [] : [swap, rest])),
     said,
     out,
     h('label', { class: 'group-item opt' }, paper, h('span', { class: 'name' }, '이 표를 작업 시트에도 싣기')),

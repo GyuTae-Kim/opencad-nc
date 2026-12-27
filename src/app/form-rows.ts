@@ -9,9 +9,11 @@ export const HOURS = [0.1, 24, '0.1~24 사이의 수를 넣으십시오.'] as co
 export const MONEY = [0, 1e12, '0 이상의 수를 넣으십시오.'] as const;
 /** % · 100이면 나눌 수 없다 */
 export const SHARE = [0, 99, '0~99 사이의 수를 넣으십시오.'] as const;
+/** 641차: 높이처럼 0이나 음수도 되는 수 */
+export const ANY = [-1e6, 1e6, '수를 넣으십시오.'] as const;
 /** 0보다 큰 길이 · 비중 · 수명 */
 export const SIZE = [1e-6, 1e6, '0보다 큰 수를 넣으십시오.'] as const;
-type Range = typeof COUNT | typeof MINUTES | typeof HOURS | typeof MONEY | typeof SHARE | typeof SIZE;
+type Range = typeof COUNT | typeof MINUTES | typeof HOURS | typeof MONEY | typeof SHARE | typeof SIZE | typeof ANY;
 const NONNEG = '0 이상의 수를 넣으십시오.';
 const POSITIVE = '0보다 큰 수를 넣으십시오.';
 
@@ -30,11 +32,11 @@ export function formOf(changed: () => void): Form {
     field,
     num(label, shown, value, range, set, holder = '') {
       const whole = range === COUNT;
-      const zero = range[0] === 0;
-      const el = h('input', { type: 'number', step: whole ? 1 : 'any', min: 0, inputmode: whole ? 'numeric' : 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder });
+      const [zero, any] = [range[0] === 0, range[0] < 0];
+      const el = h('input', { type: 'number', step: whole ? 1 : 'any', min: any ? null : 0, inputmode: whole ? 'numeric' : 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder });
       el.value = value === null ? '' : String(value);
       el.addEventListener('change', () => {
-        const n = readNum(el, zero ? NONNEG : POSITIVE, (x) => (zero ? x >= 0 : x > 0) && (!whole || Number.isInteger(x)), range);
+        const n = readNum(el, any ? range[2] : zero ? NONNEG : POSITIVE, (x) => (any || (zero ? x >= 0 : x > 0)) && (!whole || Number.isInteger(x)), range);
         if (n !== undefined) set(n);
         changed();
       });

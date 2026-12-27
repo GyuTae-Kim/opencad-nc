@@ -218,3 +218,43 @@ it('재질마다의 비중과 단가를 파일로 주고받는다. 통화가 다
   await give('{"a":1}');
   expect(document.querySelector('.toast')!.textContent).toContain('이 앱에서 저장한 비중과 단가 파일이 아닙니다.');
 });
+
+it('한 주문의 여러 부품: 부품을 담고, 이름이 같은 준비를 나누고, 견적서에는 부품마다의 줄과 합만 담는다', async () => {
+  const q = box();
+  fill(q);
+  q.set('부품 이름', 'BRACKET');
+  q.set('견적을 낼 개수들', '10');
+  const rows = (): string[] => [...q.el.querySelectorAll('table[aria-label="한 주문의 부품들"] tbody tr')].map((r) => [...r.children].map((c) => c.textContent).join(' | '));
+  expect(rows()).toEqual([]);
+  q.press('이 부품을 주문에 담기');
+  // 누른 단추가 새로 그려져도 초점은 담은 줄에 있다
+  expect(document.activeElement!.getAttribute('aria-label')).toBe('주문의 1번째 부품 개수');
+  // 준비 30 000 ÷ 10 + 7 500
+  expect(rows()).toEqual(['BRACKET | 10 | ₩10,500 | ₩105,000', '주문의 합계 |  |  | ₩105,000']);
+  // 다른 문서에서 담은 부품: 같은 준비(30분)를 쓰고 한 개에 1 000
+  const kept = JSON.parse(localStorage.getItem('opencad-nc.cost')!);
+  const other = { ...kept.order[0], doc: 'cover.nc', part: 'COVER', count: 5, ask: { ...kept.order[0].ask, tools: [], stock: 1000, runs: [{ ...kept.order[0].ask.runs[0], sec: 0, load: 0 }] } };
+  localStorage.setItem('opencad-nc.cost', JSON.stringify({ ...kept, order: [kept.order[0], other] }));
+  const again = box();
+  Object.assign(q, again);
+  q.set('주문의 1번째 부품 준비의 이름', 'VISE');
+  q.set('주문의 2번째 부품 준비의 이름', 'VISE');
+  // 15 000 ÷ 10 + 7 500 · 15 000 ÷ 5 + 1 000
+  expect([rows(), q.el.textContent!.includes('30분을 한 번만 세어 부품끼리 똑같이 나눴습니다(부품의 종류: 2).')]).toEqual([['BRACKET | 10 | ₩9,000 | ₩90,000', 'COVER | 5 | ₩4,000 | ₩20,000', '주문의 합계 |  |  | ₩110,000'], true]);
+  // 연 부품의 값을 고치면 담은 것도 바뀌고, 최소 금액은 주문에서 한 번만 채운다
+  q.set('소재 한 개의 값', '1500');
+  q.set('최소 주문 금액', '120000');
+  expect(rows()).toEqual(['BRACKET | 10 | ₩8,000 | ₩80,000', 'COVER | 5 | ₩4,000 | ₩20,000', '최소 주문 금액을 채우는 몫 |  |  | ₩20,000', '주문의 합계 |  |  | ₩120,000']);
+  q.set('담을 것', 'order');
+  const [printed, saved] = [vi.spyOn(sheet, 'printNow').mockResolvedValue(), vi.spyOn(files, 'saveCost').mockImplementation(() => {})];
+  q.press('인쇄');
+  q.press('CSV로 저장');
+  await vi.waitFor(() => expect([printed.mock.calls.length, saved.mock.calls.length]).toEqual([1, 1]));
+  const paper = printed.mock.calls[0]![0].textContent!;
+  for (const t of ['견적서', 'BRACKET', 'COVER', '₩120,000', '이 부품들을 함께 주문할 때의 값입니다.']) expect(paper).toContain(t);
+  for (const t of ['VISE', 'front.nc', '도는 시간', '소재']) expect(paper).not.toContain(t);
+  expect([saved.mock.calls[0]![3], saved.mock.calls[0]![1][0]![1].length]).toEqual(['order', 5]);
+  // 통화가 다른 부품은 더하지 않고 종이도 내지 않는다
+  q.set('통화', 'USD');
+  expect([q.el.textContent!.includes('통화가 달라 더하지 않은 부품이 있습니다.'), [...q.el.querySelectorAll('button')].find((b) => b.textContent === '인쇄')!.disabled]).toEqual([true, true]);
+});

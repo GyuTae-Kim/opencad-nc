@@ -11,6 +11,7 @@ import { aloneAsk, COST_PARTS, costAt, costLacks, enoughAt, inPounds, STOCK_SIZE
 import { LIFE_BY, type Life, type LifeBy } from '../kit';
 import { pickJson } from './book-ui';
 import { docLate } from './core';
+import { drawOrder, mixed, orderNotes, orderPaper, orderSheet, orderTable, packedIn, refreshed, solveOrder, type Ordered, type Packed } from './cost-order';
 import { costDoc, costTools, countsOf, type CostDoc, type LineValues, type RunValues, type ShopValues, type StockValues, type StuffValues, type ToolValues } from './cost-doc';
 import { unitLabel, type NcDoc } from './doc';
 import { withExport } from './doc-late';
@@ -72,6 +73,8 @@ interface Store {
   tools: Record<string, ToolValues>;
   stuff: Record<string, StuffValues>;
   docs: Record<string, Quote>;
+  /** 641차: 한 주문에 담은 부품들 */
+  order: Packed[];
 }
 const numIn = (v: unknown, [lo, hi]: readonly [number, number, string], whole = false): number | null => (typeof v === 'number' && v >= lo && v <= hi && (!whole || Number.isInteger(v)) ? v : null);
 const textIn = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 60) : '');
@@ -115,6 +118,7 @@ function read(): Store {
     tools: each(v.tools, toolIn),
     stuff: each(v.stuff, stuffIn),
     docs: each(v.docs, quoteIn),
+    order: packedIn(v.order),
   };
 }
 
@@ -157,7 +161,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
   let was = store;
   let open = true;
   let done: Solved | null = null;
-  let customer = false;
+  let customer: 'all' | 'customer' | 'order' = 'all';
   const inch = d.nc!.units === 'inch';
   const u = unitLabel(d.scene.units);
   const list = (): readonly Program[] => kitPrograms(d);
@@ -199,7 +203,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
 
   // ── 상자 ──
   const { num, text, check, pick, row, field } = formOf(() => paint());
-  const forms = { shop: h('div', { class: 'pl-form' }), runs: h('div', { class: 'pl-form' }), tools: h('div', { class: 'pl-form' }), stock: h('div', { class: 'pl-form' }), lines: h('div', { class: 'pl-form' }), ask: h('div', { class: 'pl-form' }) };
+  const forms = { shop: h('div', { class: 'pl-form' }), runs: h('div', { class: 'pl-form' }), tools: h('div', { class: 'pl-form' }), stock: h('div', { class: 'pl-form' }), lines: h('div', { class: 'pl-form' }), ask: h('div', { class: 'pl-form' }), order: h('div', { class: 'pl-form' }) };
   const out = h('div', { class: 'rs-body', tabindex: -1 });
   const print = h('button', { class: 'tbtn primary', type: 'button' }, '인쇄');
   const csv = h('button', { class: 'tbtn outline', type: 'button' }, 'CSV로 저장');
@@ -462,7 +466,10 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
         h('span', {}, '종이와 파일'),
         text('부품 이름', '부품 이름', q.part, (part) => setQuote({ part })),
         text('받는 곳', '받는 곳', q.to, (to) => setQuote({ to })),
-        pick('담을 것', customer ? 'customer' : 'all', [['all', '안에서 볼 것: 몫과 근거까지 모두'], ['customer', '고객에게 줄 것: 개수와 단가와 합계만']], (v) => (customer = v === 'customer')),
+        pick('담을 것', customer, [['all', '안에서 볼 것: 몫과 근거까지 모두'], ['customer', '고객에게 줄 것: 개수와 단가와 합계만'], ['order', '고객에게 줄 것: 주문에 담은 모든 부품']], (v) => {
+          customer = v as typeof customer;
+          paint();
+        }),
       ),
     );
   }
@@ -474,6 +481,20 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
     drawLines();
     drawAsk();
     paint();
+  }
+
+  // ── 한 주문의 여러 부품(641차) ──
+  const sheetOut = h('div', { class: 'rs-body' });
+  let order: Ordered | null = null;
+  const packed = (): Omit<Packed, 'count'> | null => done && { doc: d.name, size: d.size, part: done.quote.part, currency: store.shop.currency, runs: done.progs.map((x) => ({ name: nameOf(x), setup: '' })), ask: done.doc.ask };
+  const redrawOrder = (): void => drawOrder(forms.order, { now: packed, count: () => done?.at[0]?.count ?? 1, get: () => store.order, put: (items) => keep({ order: items }), changed: paint });
+  function paintOrder(): void {
+    const next = refreshed(store.order, packed());
+    if (next) keep({ order: next });
+    if (!forms.order.contains(document.activeElement)) redrawOrder();
+    order = store.order.length ? solveOrder(store.order, store.shop.currency, store.shop.least ?? 0, stepOf(store.shop)) : null;
+    const notes = order ? orderNotes(order) : [];
+    sheetOut.replaceChildren(...(order ? [h('div', { class: 'table-wrap' }, orderTable(order, (v) => money(v, store.shop), 'grid ce-table')), ...(notes.length ? [h('ul', { class: 'rs-why' }, ...notes)] : [])] : []));
   }
 
   // ── 셈 ──
@@ -495,7 +516,8 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
     const wrong = !!close && !!document.querySelector('.sc-box [aria-invalid="true"]');
     const none = !list().some((x) => runOf(x).on);
     done = wrong || none ? null : solve();
-    for (const b of [print, csv, xlsx]) b.disabled = !done;
+    paintOrder();
+    for (const b of [print, csv, xlsx]) b.disabled = customer === 'order' ? wrong || !order || mixed(order) : !done;
     out.replaceChildren(...(done ? answer(done, true, u) : [h('p', { class: 'ud-error' }, wrong ? '받지 않는 값이 든 칸이 있습니다. 고치면 다시 셈합니다.' : '이 부품에 드는 프로그램을 하나는 고르십시오.')]));
   }
 
@@ -506,7 +528,7 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
   close = openModal({
     parent: document.getElementById('app')!,
     title: TITLE,
-    body: [about, head('값'), forms.shop, head('프로그램'), forms.runs, head('공구'), forms.tools, head('소재'), forms.stock, head('그 밖에 드는 것'), forms.lines, head('견적'), forms.ask, out],
+    body: [about, head('값'), forms.shop, head('프로그램'), forms.runs, head('공구'), forms.tools, head('소재'), forms.stock, head('그 밖에 드는 것'), forms.lines, head('견적'), forms.ask, out, head('한 주문의 여러 부품'), forms.order, sheetOut],
     buttons: [print, csv, xlsx, no],
     describe: about,
     first: forms.shop.querySelector<HTMLElement>('input')!,
@@ -534,13 +556,17 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
 
   // ── 종이와 파일 ──
   function paper(): void {
-    const now = done;
+    const [now, all] = [done, order];
+    if (customer === 'order' && all) return printed(orderPaper(all, facts({ ...quote(), part: '' }), (v) => money(v, store.shop)), () => order === all);
     if (!now) return;
-    const page = customer ? forCustomer(now) : [h('h1', {}, TITLE), h('p', { class: 'sheet-note' }, h('b', {}, '안에서 보는 종이입니다. 고객에게 주지 마십시오.')), facts(now), ...answer(now, false, u), ...basis(now, d)];
+    const page = customer !== 'all' ? forCustomer(now) : [h('h1', {}, TITLE), h('p', { class: 'sheet-note' }, h('b', {}, '안에서 보는 종이입니다. 고객에게 주지 마십시오.')), facts(now.quote), ...answer(now, false, u), ...basis(now, d)];
+    printed(page, () => done === now);
+  }
+  function printed(page: HTMLElement[], same: () => boolean): void {
     void import('./sheet').then(
       (m) => {
         loadDone(COST);
-        void m.printNow(h('section', { class: 'sheet' }, ...page), () => open && done === now);
+        void m.printNow(h('section', { class: 'sheet' }, ...page), () => open && same());
       },
       (e: unknown) => {
         console.error(e);
@@ -550,8 +576,9 @@ export function startCost(p: InfoPanel, d: NcDoc): void {
   }
   print.addEventListener('click', paper);
   const give = (as: 'csv' | 'xlsx') => (): void => {
-    const now = done;
-    if (now) withExport(COST, (m) => m.saveCost(d, customer ? [['견적', customerTable(now)]] : costTables(now, d, u), as, customer));
+    const [now, all] = [done, order];
+    if (customer === 'order') return void (all && withExport(COST, (m) => m.saveCost(d, [['견적', orderSheet(all, placesOf(store.shop))]], as, 'order')));
+    if (now) withExport(COST, (m) => m.saveCost(d, customer !== 'all' ? [['견적', customerTable(now)]] : costTables(now, d, u), as, customer !== 'all'));
   };
   csv.addEventListener('click', give('csv'));
   xlsx.addEventListener('click', give('xlsx'));
@@ -702,8 +729,8 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
 // ───────────────────────── 종이와 표 ─────────────────────────
 
 const today = (): string => new Date().toLocaleDateString(screenLanguage());
-function facts({ quote: q }: Solved): HTMLElement {
-  return h('p', {}, h('span', {}, '부품'), ': ', file(q.part || '—'), ...(q.to ? [' · ', h('span', {}, '받는 곳'), ': ', file(q.to)] : []), ' · ', h('span', {}, '날짜'), ': ', file(today()));
+function facts(q: Pick<Quote, 'part' | 'to'>): HTMLElement {
+  return h('p', {}, ...(q.part ? [h('span', {}, '부품'), ': ', file(q.part), ' · '] : []), ...(q.to ? [ h('span', {}, '받는 곳'), ': ', file(q.to), ' · '] : []), h('span', {}, '날짜'), ': ', file(today()));
 }
 /** 고객에게 줄 종이: 개수 · 단가 · 합계만 */
 function forCustomer(s: Solved): HTMLElement[] {
@@ -711,7 +738,7 @@ function forCustomer(s: Solved): HTMLElement[] {
   const alone = aloneAt(s);
   return [
     h('h1', {}, '견적서'),
-    facts(s),
+    facts(s.quote),
     h('table', { 'aria-label': '견적서' }, h('thead', {}, h('tr', {}, ...['개수', '단가', '합계', ...(alone ? ['이 부품만 주문할 때의 단가'] : [])].map((t) => h('th', { class: 'num' }, t)))), h('tbody', {}, ...s.at.map((x, i) => h('tr', {}, h('td', { class: 'num', translate: 'no' }, fmtInt(x.count)), h('td', { class: 'num', translate: 'no' }, sum(s, x.unit, low)), h('td', { class: 'num', translate: 'no' }, sum(s, x.total, low)), ...(alone ? [h('td', { class: 'num', translate: 'no' }, sum(s, alone[i]!, low))] : []))))),
     ...(alone ? [h('p', { class: 'sheet-note' }, h('b', {}, '단가와 합계는 다른 부품과 함께 주문할 때의 값입니다.'))] : []),
     h('p', { class: 'sheet-note' }, h('span', {}, '세금은 들지 않은 값입니다.'), ...(low ? [' ', h('b', {}, '「≥」는 아직 정하지 못한 값이 있어 더 들 수 있다는 뜻입니다.')] : [])),

@@ -2,7 +2,7 @@
  * 열린 NC 문서 하나의 상태와 형식별 도움 함수(순수, DOM 없음).
  * 한 번에 문서 하나만 연다. 새 파일을 열면 문서를 통째로 바꾸고, 방언·단위를 바꿔 다시 읽으면 결과만 바꿔 끼운다.
  */
-import type { MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
+import type { LineSet3d, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { SavedEdit } from '../edit';
 import { isPanelKind } from '../extensions';
 import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
@@ -123,6 +123,8 @@ export interface NcDoc {
   finish?: () => HTMLElement[];
   /** 637차: 3D의 길에 색을 칠했으면 그 뜻(sim.ts paint). 인쇄한 그림 밑에 적는다 */
   hue?: () => HTMLElement | null;
+  /** 641차: 문서 위에 덧그린 길(rest-ui.ts) */
+  drawn?: LineSet3d[];
   /** 615차: 줄을 고치는 중 */
   edit?: DocEdit;
   /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */

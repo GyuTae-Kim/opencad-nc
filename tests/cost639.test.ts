@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { costDoc, countsOf, type RunValues, type StockValues, type ToolValues } from '../src/app/cost-doc';
 import { xlsxOf } from '../src/app/xlsx';
-import { COST_PARTS, aloneAsk, byWeight, costAt, costLacks, enoughAt, stockWeight, type CostAsk, type CostRun } from '../src/cost';
+import { COST_PARTS, aloneAsk, byWeight, costAt, costLacks, enoughAt, orderOf, stockWeight, type CostAsk, type CostRun } from '../src/cost';
 
 const run = (o: Partial<CostRun> = {}): CostRun => ({ sec: 600, guess: true, short: false, load: 120, setup: 1800, rate: 60000, setupRate: 60000, per: 1, ...o });
 const ask = (o: Partial<CostAsk> = {}): CostAsk => ({ runs: [run()], tools: [], stock: 5000, lines: [], scrap: 0, profit: 0, margin: false, whole: false, step: 1, ...o });
@@ -85,6 +85,22 @@ describe('함께 내는 부품과 최소 금액(640차)', () => {
     const a: CostAsk = { ...ask({ runs: [], stock: 100.4 }), least: 1002 };
     const x = costAt(a, 10);
     expect([x.unit, x.total, x.parts.stock, x.parts.least]).toEqual([101, 1010, 101, 0]);
+  });
+});
+
+describe('한 주문의 여러 부품(641차)', () => {
+  /** 준비 분, 한 개에 도는 분. 한 시간에 60 000원이면 1분에 1 000원 */
+  const part = (setup: number | null, min: number): CostAsk => ask({ runs: [run({ sec: min * 60, guess: false, load: 0, setup: setup === null ? null : setup * 60, share: 4 })], stock: 0, least: 1e9, others: 7 });
+  it('이름이 같은 준비는 한 번만 세어 똑같이 나누고, 최소 금액은 주문의 합에서 한 번만 본다', () => {
+    const o = orderOf([{ ask: part(30, 3), count: 10, setups: ['A'] }, { ask: part(30, 2), count: 5, setups: [' A '] }, { ask: part(20, 1), count: 4, setups: [''] }], 100000, 1);
+    // 15 000 ÷ 10 + 3 000 · 15 000 ÷ 5 + 2 000 · 20 000 ÷ 4 + 1 000
+    expect([o.rows.map((r) => [r.at.unit, r.at.total]), o.sum, o.fill, o.total, o.setups]).toEqual([[[4500, 45000], [5000, 25000], [6000, 24000]], 94000, 6000, 100000, [{ name: 'A', sec: 1800, parts: [0, 1], uneven: false }]]);
+  });
+  it('부품마다 넣은 준비가 다르면 가장 비싼 것으로 세고 그렇다고 한다. 한 부품이 두 번 쓰는 준비도 한 번이다', () => {
+    const two = part(30, 1);
+    const o = orderOf([{ ask: { ...two, runs: [two.runs[0]!, two.runs[0]!] }, count: 1, setups: ['A', 'A'] }, { ask: part(40, 1), count: 1, setups: ['A'] }, { ask: part(null, 1), count: 1, setups: ['A'] }], 0, 1);
+    // 40 000 ÷ 3 = 13 333.3
+    expect([o.rows.map((r) => r.at.unit), o.setups[0]!.uneven, o.fill, costLacks(o.rows[2]!.ask)]).toEqual([[15333, 14333, 14333], true, 0, []]);
   });
 });
 

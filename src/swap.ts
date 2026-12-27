@@ -343,7 +343,7 @@ export function toolGap(t: PreparedTool, rho: number, up: number): number {
   return Math.hypot(Math.max(0, rho - t.r), Math.max(0, -up));
 }
 /** 쪽 하나의 깎은 길: 곧은 토막마다 두 끝과 날. 소재 윗면(top)보다 위로만 지나는 것은 뺀다 */
-class Track {
+export class Track {
   readonly seg: number[] = [];
   readonly tool: PreparedTool[] = [];
   readonly of: number[] = [];
@@ -729,7 +729,9 @@ export function judgeSwap(was: WasTool, own: OwnTool, f: SwapFacts, conds: reado
     if (f.dials.some((d) => Math.abs(d.to - d.from) > 1e-9)) say(out.change, 'dial');
   }
   const eps = 0.005 / unit;
-  const { flute, reach, most } = f.need;
+  // 641차: 끝각이 달라 더 깊게 뚫으면 그만큼 더 길어야 한다
+  const more = Math.max(0, out.change.find((x) => x.code === 'depth')?.v[0] ?? 0);
+  const [flute, reach, most] = [f.need.flute, f.need.reach, f.need.most].map((v) => (v === null ? null : v + more)) as [number | null, number | null, number | null];
   const [has, gauge] = [own.flute ? own.flute / unit : null, own.reach ? own.reach / unit : null];
   const need = flute ?? most;
   if (has === null) say(out.ask, 'flute', ...(need === null ? [] : [need]));
