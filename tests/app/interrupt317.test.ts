@@ -149,6 +149,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I38', 'src/app/hole-ui.ts', "class: 'reach-state', role: 'status'", 'status', '구멍 점검의 답 한 줄(626차 — 사용자가 단추를 누르거나 값을 고친 그때: 자리와 확인할 것의 수)', '지킴'],
   ['I39', 'src/app/power-ui.ts', "class: 'hint', role: 'status'", 'status', '깎는 힘과 동력의 답 한 줄(634차 — 사용자가 상자를 열거나 값을 고치거나 앞 판을 고른 그때: 재는 중 · 한도를 넘는 줄의 수) · 닫기', '지킴'],
   ['I41', 'src/app/gauge-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '첫 제품의 치수를 찾는 중(636차 — 사용자가 상자를 열거나 적힌 길을 고른 그때 한 번) · 찾으면 비움', '지킴'],
+  ['I43', 'src/app/finish-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '거칠기를 셈하는 중 · 넣은 값보다 거친 줄의 수(637차 — 사용자가 상자를 열거나 값을 넣은 그때 한 번)', '지킴'],
   ['I42', 'src/app/gauge-ui.ts', "const says = h('p', { class: 'hint', role: 'status' })", 'status', '붙여 넣은 표에서 읽은 줄의 수와 읽지 못한 줄(636차 — 사용자가 단추를 누른 그때)', '지킴'],
   ['I40', 'src/app/tour-ui.ts', "class: 'hint', role: 'status'", 'status', '빈 이동 줄이기의 진행 한 줄(635차 — 사용자가 짓기를 누른 그때: 짓는 중 · 닿는 데를 보는 중) · 답이 나오면 비움', '지킴'],
   ['I32', 'src/app/reach-ui.ts', "class: 'reach-state', role: 'status'", 'status', '기계의 이동 범위의 답 한 줄(618차 — 사용자가 단추를 누르거나 값을 고친 그때: 셈하는 중 · 넘는 줄의 수)', '지킴'],

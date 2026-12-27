@@ -305,6 +305,7 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
     edited ? h('p', {}, h('b', {}, `앱에서 ${fmtInt(edited.count)}줄을 고친 글입니다. 이 이름의 처음 파일과 다릅니다.`)) : null,
     facts,
     img,
+    img && d.hue ? d.hue() : null,
     h('h2', {}, nc ? '공구' : '가공'),
     nc ? toolTable(d, nc, used!.tools) : opTable(d),
     ...cut,
@@ -393,7 +394,7 @@ async function show(p: InfoPanel, d: NcDoc, ask: CutAsk | null, far: (() => Prom
     cut = alive() ? await sim.printedLoad(d, say, ask.stop.signal) : null;
   }
   if (cut && far && alive()) cut = [...cut, ...(await far())];
-  if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? []), ...(d.tour?.() ?? []), ...(d.gauge?.() ?? [])];
+  if (cut && alive()) cut = [...cut, ...(d.compare?.paper?.() ?? []), ...(d.tour?.() ?? []), ...(d.gauge?.() ?? []), ...(d.finish?.() ?? [])];
   if (cut && alive()) await printNow(buildSheet(d, await picture(p), cut), alive);
 }
 

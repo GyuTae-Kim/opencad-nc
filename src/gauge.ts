@@ -287,8 +287,11 @@ export function nearest(spots: Iterable<GaugeSpot>, nominal: number, within: num
     if (far <= within + 1e-9) out.push([Math.round(far * 1e4), s]);
   }
   const rank: SpotKind[] = ['bore', 'boss', 'od', 'id', 'slot', 'land', 'depth', 'length', 'edge', 'height', 'step', 'drill', 'pitch'];
-  /** 보정으로 바꿀 수 있는 것, 그 가운데 두 면을 모두 깎은 것이 먼저다 */
-  const raw = (s: GaugeSpot): number => (s.terms.length ? 0 : 9) + (s.faces.some((f) => f.far) ? 5 : 0) + s.faces.filter((f) => f.tool < 0).length;
+  /** 보정으로 바꿀 수 있는 것, 그 가운데 한 공구만으로 된 것(두 면을 모두 깎은 것 · 소재 면에서 잰 것의 차례), 두 공구가 나눠 깎은 것은 그 뒤(637차): 하나를 재면 어느 보정인지 바로 정해진다 */
+  const raw = (s: GaugeSpot): number => {
+    const cut = s.faces.filter((f) => f.tool >= 0);
+    return (s.terms.length ? 0 : 9) + (s.faces.some((f) => f.far) ? 5 : 0) + (new Set(s.terms.map((t) => t.reg)).size > 1 || cut.some((f) => f.tool !== cut[0]!.tool) ? 2 : s.faces.length - cut.length);
+  };
   return out.sort((a, b) => a[0] - b[0] || raw(a[1]) - raw(b[1]) || rank.indexOf(a[1].kind) - rank.indexOf(b[1].kind)).slice(0, limit).map((x) => x[1]);
 }
 

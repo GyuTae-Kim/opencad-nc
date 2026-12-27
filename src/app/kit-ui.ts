@@ -296,10 +296,38 @@ function lineOf(nc: NcPayload, at: number): number {
   const { line, tool } = nc.moves;
   const own = line[at]!;
   if (at && tool[at - 1] === tool[at]) return own;
-  const least = Math.max(at ? line[at - 1]! + 1 : 0, own - BACK);
-  for (const re of [CALL, TOOL]) for (let l = own; l >= least; l--) if (re.test(sourceLine(nc.source, l).replace(/\([^)]*\)?/g, ' '))) return l;
+  const text = (l: number): string => sourceLine(nc.source, l).replace(/\([^)]*\)?/g, ' ');
+  const was = at ? line[at - 1]! : -1;
+  let least = Math.max(was + 1, own - BACK);
+  // 637차: 글의 차례가 아니라 도는 차례로 찾는다. 부프로그램의 머리를 넘으면 다른 프로그램의 글이다: M30 뒤의 부프로그램에서 거슬러 가면 주 프로그램의 마지막 공구를 부르는 줄이 나왔다
+  let head = own;
+  while (head > least && !HEAD.test(text(head - 1))) head--;
+  const jumped = own < was || head > least;
+  if (jumped) least = head;
+  for (const re of [CALL, TOOL]) for (let l = own; l >= least; l--) if (re.test(text(l))) return l;
+  // 부르기 앞의 줄에서 공구를 바꿨다: 앞의 이동 뒤에서 부르는 줄까지
+  if (jumped) {
+    const calls: number[] = [];
+    for (let l = was + 1; l <= was + BACK && l < nc.source.lineCount && !HEAD.test(text(l)); l++) {
+      calls.push(l);
+      if (SUB.test(text(l))) break;
+    }
+    for (const re of [CALL, TOOL]) for (const l of [...calls].reverse()) if (re.test(text(l))) return l;
+    // 앞의 이동도 부프로그램의 것이면 부르는 줄을 모른다. 이 공구를 적은 줄이 하나뿐이면 그 줄이다
+    const all: number[] = [];
+    for (let l = 0; all.length < 2 && l < nc.source.lineCount; l++) {
+      const n = Number(NAMED.exec(text(l))?.[1] ?? NaN);
+      if (n === tool[at] || (nc.lathe && Math.floor(n / 100) === tool[at])) all.push(l);
+    }
+    if (all.length === 1) return all[0]!;
+  }
   return own;
 }
+/** 프로그램과 부프로그램의 머리나 끝, 부프로그램을 부르는 줄 */
+const HEAD = /^\s*(?:%|(?:N\d+\s*)?(?:O\d|:\d|PROC\b|M0*(?:2|17|30|99)(?!\d)|RET\b)|(?:\d+\s+)?(?:LBL|BEGIN|END)\b)|\bM0*(?:30|99)\s*$/i;
+/** 공구의 번호를 적은 데(T3 · T0303 · TOOL CALL 3) */
+const NAMED = /(?:^|[^A-Z])(?:T\s*=?\s*|TOOL CALL\s+)(\d{1,6})(?!\d)/i;
+const SUB = /(?:^|[^A-Z])(?:M\s*0*9[78]|G\s*65)(?!\d)|CALL\s+(?:LBL|PGM)|^\s*(?:N\d+\s*)?L\d+/i;
 const pieceAt = (x: Wear, k: number): KitPiece => x.tool.use.pieces[k]!;
 
 /** 공구 하나의 답: 드는 몫, 몇 개마다 가는지 */

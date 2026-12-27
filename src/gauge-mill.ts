@@ -13,12 +13,12 @@
  *
  * 보지 않는 것: 기울인 공구, 비스듬한 벽과 볼로 깎은 면, 온 원이 아닌 원호(귀의 R). 몇인지 말한다(left).
  *
- * 일의 양: 절삭 이동의 수 + 벽과 바닥의 후보 × 그 자리의 칸에 든 이동의 수. 치수는 물을 때 찾는다(벽의 수의 제곱이지만, 같은 평면의 벽은 하나로 모은다).
+ * 일의 양: 절삭 이동의 수 + 벽과 바닥의 후보 × 그 자리의 칸에 든 이동의 수(높이가 다르거나 같은 공구인 것은 거리를 재기 앞에 거른다 — 637차). 치수는 물을 때 찾는다(벽의 수의 제곱이지만, 같은 평면의 벽은 하나로 모은다).
  */
 import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_TOOL_TILT, MOVE_ARC, MOVE_DRILL, MOVE_RAPID, type NcHoles } from './model';
 import { STEP } from './place';
-import { diaAt } from './sim/cond';
 import { prepareTool, type PreparedTool, type SimTool } from './sim/tool';
+import { sweptOf } from './swept';
 import { faceTerms, faceWhy, type GaugeFace, type GaugeReg, type GaugeSpot, type GaugeTerm, type LockWhy, type SpotKind } from './gauge';
 
 export interface MillGauge {
@@ -97,24 +97,13 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
   };
   const p = (i: number, a: number): number => m.points[i * 3 + a]!;
   const left = { tilt: 0, slope: 0 };
-  const cuts: number[] = [];
-  let [wide, long] = [0, 0];
-  const [lo, hi] = [[Infinity, Infinity], [-Infinity, -Infinity]];
-  for (let i = 0; i < m.count; i++) {
-    if (i % STEP === STEP - 1) yield;
-    if (m.kind[i] === MOVE_RAPID || m.flags[i]! & FLAG_MACHINE_EST) continue;
-    if (m.flags[i]! & FLAG_TOOL_TILT) {
-      left.tilt++;
-      continue;
-    }
-    const s = shapeOf(m.tool[i]!);
-    if (!s) continue;
-    cuts.push(i);
-    wide = Math.max(wide, s.r);
-    const b = boxOf(i);
-    long += Math.max(b[2] - b[0], b[3] - b[1]);
-    for (const a of [0, 1]) [lo[a], hi[a]] = [Math.min(lo[a]!, b[a]! - s.r), Math.max(hi[a]!, b[a + 2]! + s.r)];
-  }
+  const index = yield* sweptOf(m, arcs, shapeOf, eps, (i) => {
+    if (m.kind[i] === MOVE_RAPID || m.flags[i]! & FLAG_MACHINE_EST) return false;
+    if (!(m.flags[i]! & FLAG_TOOL_TILT)) return true;
+    left.tilt++;
+    return false;
+  });
+  const { cuts, lowest, near, hits, swept } = index;
   const regs = new Map<string, GaugeReg>();
   const use = (r: GaugeReg): string => {
     if (!regs.has(r.id)) regs.set(r.id, r);
@@ -122,84 +111,23 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
   };
   const originOf = (wcs: string, a: number): string => use({ id: `${wcs} ${'XYZ'[a]}`, kind: 'org', name: `${wcs} ${'XYZ'[a]}`, tool: -1 });
 
-  // ── 자리마다 지나간 이동(칸) ──
-  const extent = cuts.length ? Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, 1e-6) : 1;
-  // 칸에 적는 수를 모두 더해 몇백만 안에 둔다: 긴 길이 아주 많으면 칸을 키운다
-  const size = Math.max(extent / 400, wide, long / 1e6);
-  const [nx, ny] = [0, 1].map((a) => (cuts.length ? Math.floor((hi[a]! - lo[a]!) / size) + 1 : 1)) as [number, number];
-  const cells: number[][] = Array.from({ length: nx * ny });
+  /** 637차: 공구와 길이 보정이 같은 것끼리의 번호. 거리를 재기 앞에 거른다 */
+  const who = new Int32Array(m.count);
+  const whos = new Map<string, number>();
   for (let q = 0; q < cuts.length; q++) {
     if (q % STEP === STEP - 1) yield;
-    const i = cuts[q]!;
-    const r = shapeOf(m.tool[i]!)!.r;
-    const b = boxOf(i);
-    const slim = m.kind[i] !== MOVE_ARC;
-    const [x0, y0, x1, y1] = [p(i, 0), p(i, 1), p(i, 3), p(i, 4)];
-    for (let j = cellAt(b[1] - r, 1); j <= cellAt(b[3] + r, 1); j++) {
-      let [a, e] = [b[0] - r, b[2] + r];
-      if (slim && Math.abs(y1 - y0) > 1e-9) {
-        // 이 줄의 칸들에 닿는 토막의 X만
-        const t = [lo[1]! + j * size - r, lo[1]! + (j + 1) * size + r].map((y) => Math.min(1, Math.max(0, (y - y0) / (y1 - y0))));
-        const [u, v] = t.map((w) => x0 + (x1 - x0) * w) as [number, number];
-        [a, e] = [Math.min(u, v) - r, Math.max(u, v) + r];
-      }
-      for (let k = cellAt(a, 0); k <= cellAt(e, 0); k++) (cells[j * nx + k] ??= []).push(i);
-    }
+    const id = `${m.tool[cuts[q]!]} ${lengthId(cuts[q]!)}`;
+    if (!whos.has(id)) whos.set(id, whos.size);
+    who[cuts[q]!] = whos.get(id)!;
   }
-  function cellAt(v: number, a: number): number {
-    return Math.min((a ? ny : nx) - 1, Math.max(0, Math.floor((v - lo[a]!) / size)));
-  }
-  /** 이동의 X · Y 범위 */
-  function boxOf(i: number): [number, number, number, number] {
-    const [x0, y0, x1, y1] = [p(i, 0), p(i, 1), p(i, 3), p(i, 4)];
-    const a = m.arc[i]!;
-    if (m.kind[i] !== MOVE_ARC || a < 0 || arcs.plane[a]) return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
-    const [cx, cy] = [arcs.center[a * 3]!, arcs.center[a * 3 + 1]!];
-    const r = Math.max(Math.hypot(x0 - cx, y0 - cy), Math.hypot(x1 - cx, y1 - cy));
-    return [cx - r, cy - r, cx + r, cy + r];
-  }
-  /** 점에서 이동까지의 X · Y 거리와 그 자리의 Z */
-  function near(i: number, x: number, y: number): [far: number, z: number] {
-    const [x0, y0, z0, x1, y1, z1] = [0, 1, 2, 3, 4, 5].map((a) => p(i, a)) as [number, number, number, number, number, number];
-    const a = m.arc[i]!;
-    if (m.kind[i] === MOVE_ARC && a >= 0 && !arcs.plane[a]) {
-      const [cx, cy, sweep] = [arcs.center[a * 3]!, arcs.center[a * 3 + 1]!, arcs.sweep[a]!];
-      const [r0, r1] = [Math.hypot(x0 - cx, y0 - cy), Math.hypot(x1 - cx, y1 - cy)];
-      const full = 2 * Math.PI;
-      const start = Math.atan2(y0 - cy, x0 - cx);
-      let turn = (Math.atan2(y - cy, x - cx) - start) * Math.sign(sweep);
-      turn -= Math.floor(turn / full) * full;
-      let best: [number, number] = [Infinity, 0];
-      // 여러 바퀴면 바퀴마다. 가장 가까운 것 가운데 낮은 것
-      for (let t = turn; t <= Math.abs(sweep) + 1e-9; t += full) {
-        const w = t / Math.abs(sweep);
-        const e: [number, number] = [Math.abs(Math.hypot(x - cx, y - cy) - (r0 + (r1 - r0) * w)), z0 + (z1 - z0) * w];
-        if (e[0] < best[0] - 1e-12 || (e[0] < best[0] + 1e-12 && e[1] < best[1])) best = e;
-      }
-      for (const e of [[Math.hypot(x - x0, y - y0), z0], [Math.hypot(x - x1, y - y1), z1]] as const) if (e[0] < best[0]) best = [e[0], e[1]];
-      return best;
-    }
-    const [dx, dy] = [x1 - x0, y1 - y0];
-    const l2 = dx * dx + dy * dy;
-    if (l2 < 1e-18) return [Math.hypot(x - x0, y - y0), Math.min(z0, z1)];
-    const w = Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / l2));
-    return [Math.hypot(x - x0 - dx * w, y - y0 - dy * w), z0 + (z1 - z0) * w];
-  }
-  let lately = -1;
-  /** 높이 z의 그 점을 쓸고 간 이동 가운데 test를 지나는 것이 있나. 두 길이 맞닿기만 한 선은 남는 살이 아니다(eps의 반) */
-  function swept(x: number, y: number, z: number, test?: (i: number) => boolean): boolean {
-    if (!cuts.length || x < lo[0]! || x > hi[0]! || y < lo[1]! || y > hi[1]!) return false;
-    const hit = (i: number): boolean => {
-      const s = shapeOf(m.tool[i]!)!;
-      const [far, low] = near(i, x, y);
-      return far < s.r + eps / 2 && low < z && far < diaAt(s, z - low) / 2 + eps / 2 && (!test || test(i));
-    };
-    // 바로 앞에서 쓸고 간 이동이 이 점도 쓸었을 때가 많다
-    if (lately >= 0 && hit(lately)) return true;
-    for (const i of cells[cellAt(y, 1) * nx + cellAt(x, 0)] ?? []) {
-      if (!hit(i)) continue;
-      lately = i;
-      return true;
+  /** 이동 i보다 뒤에, 다른 공구나 다른 길이 보정으로 그 점을 같은 높이 z에서 지난 것이 있나 */
+  function again(i: number, x: number, y: number, z: number, rc: number): boolean {
+    if (whos.size < 2) return false;
+    const list = index.at(x, y);
+    // 칸의 이동은 도는 차례로 들어 있다
+    for (let k = list.length - 1; k >= 0 && list[k]! > i; k--) {
+      const o = list[k]!;
+      if (who[o] !== who[i] && lowest[o]! < z + eps && hits(o, x, y, z + eps * 2 + rc) && Math.abs(near(o, x, y)[1] - z) < eps) return true;
     }
     return false;
   }
@@ -294,7 +222,7 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
     for (const [x, y] of [mid, [x0, y0], [x1, y1]] as [number, number][]) {
       if (!inStock(x, y) || swept(x, y, z0 - eps)) continue;
       // 같은 높이를 뒤에서 다시 지난 것이 있으면 그것이 마지막이다
-      if (swept(x, y, z0 + eps * 2 + s.rc, (o) => o > i && (m.tool[o] !== m.tool[i] || lengthId(o) !== lengthId(i)) && Math.abs(near(o, x, y)[1] - z0) < eps)) continue;
+      if (again(i, x, y, z0, s.rc)) continue;
       put(z0, x, y, i);
       break;
     }

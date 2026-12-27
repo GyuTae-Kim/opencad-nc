@@ -137,6 +137,13 @@ describe('첫 제품 재고 보정 고치기 상자', () => {
     expect(box().querySelector('[aria-label="잰 값 2"]')!.getAttribute('aria-invalid')).toBe('true');
     expect(left(box())).toEqual([]);
     find(box(), '닫기').click();
+    // 637차: 앞면(7번 줄)과 턱(10번 줄)을 잇달아 고르고 열면 그 사이의 길이가 맨 위다
+    localStorage.clear();
+    [d.selWas, d.selLine] = [6, 9];
+    await open(tab, '첫 제품 재고 보정 고치기…');
+    await vi.waitFor(() => expect(box().querySelector('.ga-more h4')?.textContent).toBe('잇달아 고른 두 줄(7번 줄과 10번 줄) 사이의 치수'));
+    expect([box().querySelector<HTMLDetailsElement>('.ga-more')!.open, box().querySelector('.ga-more li')!.textContent, left(box())]).toEqual([true, '길이 30.000 · T1 10번 줄 – T1 7번 줄', []]);
+    find(box(), '닫기').click();
     sim.setOn(false);
   });
 

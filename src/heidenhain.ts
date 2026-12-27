@@ -1043,7 +1043,8 @@ class HRunner extends NcEmitter {
         const m = /^Q345=(.+)$/i.exec(w);
         if (m) this.q.set('Q345', this.value(m[1]!));
       }
-      this.w.add(`알 수 없는 블록 '${t0}'`, line);
+      // 637차: 읽은 것을 모른다고 하지 않는다(빈 이동 줄이기가 이 줄을 더한다)
+      if (T[2] !== '125') this.w.add(`알 수 없는 블록 '${t0}'`, line);
       return;
     }
     if (t0 === 'LBL') {

@@ -73,7 +73,8 @@ const KEEP = {
   skip: '건너뛰기 표시(/)가 있는 줄',
   tilt: '공구가 기울었거나 자리를 모르는 이동',
 } as const;
-type Keep = keyof typeof KEEP;
+export type FeedKeep = keyof typeof KEEP;
+type Keep = FeedKeep;
 export const keepText = (k: Keep): string => KEEP[k];
 
 export const NO_CHANGE = '넣은 한도 안에서 바꿀 F가 없습니다.';
@@ -217,56 +218,66 @@ function ahead(v: Float32Array, pos: Float64Array, run: ArrayLike<number>, far: 
   return out;
 }
 
+/** 돈 차례마다 F를 손댈 수 있나. seen = 면에 넣어 잰 이동(여러 면에서 깎는 프로그램), rev = 회전당 이송도, subs = 부프로그램과 여러 번 도는 줄도(637차 — finish-feeds.ts) */
+export function* freeLines(d: UnfoldDoc, { seen, rev, subs }: { seen: Uint8Array | null; rev: boolean; subs: boolean }): Generator<void, { lines: Map<number, Line>; stepOf: Int32Array; free: Uint8Array; whys: Map<number, Keep> }> {
+  const { moves: m, source } = d;
+  const s = d.steps!;
+  const kind = d.kind === 'heidenhain' ? 'h' : d.dialect === 'siemens' ? 's' : 'g';
+  const times = new Uint32Array(source.lineCount);
+  for (let k = 0; k < s.count; k++) times[s.line[k]!]!++;
+  const lines = new Map<number, Line>();
+  /** 손대지 않는 돈 차례와 그 까닭 */
+  const whys = new Map<number, Keep>();
+  /** 이동마다: 돈 차례, 손대는가 */
+  const stepOf = new Int32Array(m.count).fill(-1);
+  const free = new Uint8Array(m.count);
+  let known = false;
+  for (let k = 0; k < s.count; k++) {
+    if (k % STEP === STEP - 1) yield;
+    const l = s.line[k]!;
+    const [from, to] = [s.move[k]!, k + 1 < s.count ? s.move[k + 1]! : m.count];
+    for (let i = from; i < to; i++) stepOf[i] = k;
+    let cuts = false;
+    for (let i = from; i < to; i++) if (m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST)) cuts = true;
+    const t = readLine(sourceLine(source, l), kind);
+    lines.set(k, t);
+    if (t.f) known = t.f.v !== null;
+    if (!cuts) continue;
+    let why: Keep | null = null;
+    for (let i = from; i < to; i++) {
+      const f = m.flags[i]!;
+      if (m.kind[i] === MOVE_RAPID) continue;
+      if (f & FLAG_CYCLE || (m.kind[i] !== MOVE_FEED && m.kind[i] !== MOVE_ARC) || m.modal[i]! >> 8) why ??= 'cycle';
+      if (f & FLAG_INVERSE_TIME || (f & FLAG_PER_REV && !rev)) why ??= 'rev';
+      if (seen ? !seen[i] || f & (FLAG_OFF_WORK | FLAG_START_EST) : f & (FLAG_TOOL_TILT | FLAG_OFF_WORK | FLAG_START_EST)) why ??= 'tilt';
+      if (!(m.feed[i]! > 0)) why ??= 'none';
+    }
+    if (s.flags[k]! & (STEP_CYCLE | STEP_CALL)) why ??= 'cycle';
+    if (((s.depth[k] || times[l]! > 1) && !subs) || s.flags[k]! & (STEP_CTRL | STEP_LOOP | STEP_BACK | STEP_SET)) why ??= 'sub';
+    if (t.skip) why ??= 'skip';
+    if (t.odd || !known) why ??= t.odd ? 'value' : 'none';
+    if (t.leans) why ??= 'cycle';
+    for (let i = from; i < to; i++) if (leadsAt(d.threads, i)) why ??= 'thread';
+    if (why) whys.set(k, why);
+    else free.fill(1, from, to);
+  }
+  return { lines, stepOf, free, whys };
+}
+
 export function* planFeeds(d: UnfoldDoc, b: Bites, ask: FeedAsk): Generator<void, FeedPlan | { ok: false; whys: Why[] }> {
   try {
     const s = d.steps!;
     if (s.fault) throw new Stop(s.fault);
-    const { moves: m, source } = d;
+    const { moves: m } = d;
     const kind = d.kind === 'heidenhain' ? 'h' : d.dialect === 'siemens' ? 's' : 'g';
-    // ── 돈 차례마다 손댈 수 있나 ──
-    const times = new Uint32Array(source.lineCount);
-    for (let k = 0; k < s.count; k++) times[s.line[k]!]!++;
-    const lines = new Map<number, Line>();
+    const seen = ask.sides ? new Uint8Array(m.count) : null;
+    if (seen) for (let p = 0; p < b.count; p++) seen[b.move[p]!] = 1;
     const kept: FeedPlan['kept'] = new Map();
-    const keep = (k: Keep, line: number): void => {
+    const { lines, stepOf, free, whys } = yield* freeLines(d, { seen, rev: false, subs: false });
+    for (const [l, k] of whys) {
       const had = kept.get(k);
       if (had) had.count++;
-      else kept.set(k, { count: 1, line });
-    };
-    /** 이동마다: 돈 차례, 손대는가, 나눌 수 있는가 */
-    const stepOf = new Int32Array(m.count).fill(-1);
-    const free = new Uint8Array(m.count);
-    let known = false;
-    const seen = new Uint8Array(ask.sides ? m.count : 0);
-    if (ask.sides) for (let p = 0; p < b.count; p++) seen[b.move[p]!] = 1;
-    for (let k = 0; k < s.count; k++) {
-      if (k % STEP === STEP - 1) yield;
-      const l = s.line[k]!;
-      const [from, to] = [s.move[k]!, k + 1 < s.count ? s.move[k + 1]! : m.count];
-      for (let i = from; i < to; i++) stepOf[i] = k;
-      let cuts = false;
-      for (let i = from; i < to; i++) if (m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST)) cuts = true;
-      const t = readLine(sourceLine(source, l), kind);
-      lines.set(k, t);
-      if (t.f) known = t.f.v !== null;
-      if (!cuts) continue;
-      let why: Keep | null = null;
-      for (let i = from; i < to; i++) {
-        const f = m.flags[i]!;
-        if (m.kind[i] === MOVE_RAPID) continue;
-        if (f & FLAG_CYCLE || (m.kind[i] !== MOVE_FEED && m.kind[i] !== MOVE_ARC) || m.modal[i]! >> 8) why ??= 'cycle';
-        if (f & (FLAG_PER_REV | FLAG_INVERSE_TIME)) why ??= 'rev';
-        if (seen.length ? !seen[i] || f & (FLAG_OFF_WORK | FLAG_START_EST) : f & (FLAG_TOOL_TILT | FLAG_OFF_WORK | FLAG_START_EST)) why ??= 'tilt';
-        if (!(m.feed[i]! > 0)) why ??= 'none';
-      }
-      if (s.flags[k]! & (STEP_CYCLE | STEP_CALL)) why ??= 'cycle';
-      if (s.depth[k] || times[l]! > 1 || s.flags[k]! & (STEP_CTRL | STEP_LOOP | STEP_BACK | STEP_SET)) why ??= 'sub';
-      if (t.skip) why ??= 'skip';
-      if (t.odd || !known) why ??= t.odd ? 'value' : 'none';
-      if (t.leans) why ??= 'cycle';
-      for (let i = from; i < to; i++) if (leadsAt(d.threads, i)) why ??= 'thread';
-      if (why) keep(why, l);
-      else free.fill(1, from, to);
+      else kept.set(k, { count: 1, line: s.line[l]! });
     }
 
     // ── 기준: 공구와 적은 F와 회전수마다 ──
@@ -442,7 +453,7 @@ export function* planFeeds(d: UnfoldDoc, b: Bites, ask: FeedAsk): Generator<void
 }
 
 /** 한도를 넘지 않게 버림한다: 유효 숫자 셋쯤. 가장 작은 F보다 작아지면 그 값으로 */
-function roundDown(v: number, min: number | null, inch: boolean): number {
+export function roundDown(v: number, min: number | null, inch: boolean): number {
   const digits = v >= 100 ? 0 : v >= 10 ? 1 : 2;
   const p = 10 ** Math.min(digits, inch ? 2 : 1);
   const r = Math.floor(v * p + 1e-4) / p;

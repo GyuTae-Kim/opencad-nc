@@ -311,6 +311,7 @@ export const FEEDS = '깎는 양에 맞춰 이송 고치기…';
 export const POWER = '깎는 힘과 동력 보기…';
 export const TOUR = '빈 이동 줄이기…';
 export const GAUGE = '첫 제품 재고 보정 고치기…';
+export const FINISH = '깎은 면의 거칠기 보기…';
 /** 628차: 합치기(G-code와 Sinumerik은 옮기고 돌리기 상자에서, Heidenhain은 펼치기 상자에서). 630차: 선반은 줄 번호 상자에서, 다른 조각(join-turn-ui.ts)으로 */
 export function openJoin(p: InfoPanel): void {
   void (p.doc?.nc?.lathe ? import('./join-turn-ui').then((m) => m.startTurnJoin) : import('./join-ui').then((m) => m.startJoin)).then(
@@ -376,6 +377,20 @@ export function openGauge(view: SimView, host: SimHost, d: NcDoc): void {
     (e: unknown) => {
       console.error(e);
       loadFailed(GAUGE, () => openGauge(view, host, d));
+    },
+  );
+}
+/** 637차: 깎은 면의 이론 거칠기(깎기 탭에서) */
+export function openFinish(view: SimView, host: SimHost, d: NcDoc): void {
+  oneShot();
+  void import('./finish-ui').then(
+    (m) => {
+      loadDone(FINISH);
+      m.startFinish(view, host, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(FINISH, () => openFinish(view, host, d));
     },
   );
 }
