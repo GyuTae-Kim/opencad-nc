@@ -1931,7 +1931,14 @@ export class NcViewerApp implements PanelHost {
     consumeLaunchFiles((files) => void this.openFiles(files));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 파일(여럿이면 한 작업으로) — 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다.
     // 291차: 크기로 거절하지 않는다(2026-11-02 — 독립 앱의 파일 열기처럼, 메모리 부족은 열기 오류 글). 전에는 site-kit 기본 1 GiB를 넘으면 부모에게 too-large만 가고 틀은 아무 일 없었다
-    acceptEmbeddedFiles((files) => this.openFiles(files), { accept: EMBED_ACCEPT, maxBytes: Infinity });
+    // 638차: 확장자 없는 이름(`O1000` — 확장자 '')도 받아 앱이 내용으로 가린다(전에는 site-kit이 걸러 부모에게 unsupported만 갔다). NC가 아니어서 열지 못했으면 부모에게 오류로 답한다
+    acceptEmbeddedFiles(
+      async (files) => {
+        const turn = this.openTurn + 1;
+        if (!(await this.openFiles(files)) && turn === this.openTurn && files.every((f) => f.name.lastIndexOf('.') < 1)) throw new Error('unsupported');
+      },
+      { accept: [...EMBED_ACCEPT, ''], maxBytes: Infinity },
+    );
     // 공유 받기(?recent=·?share=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게).
     // 290차: 빈 값('')도 있는 것 — 조용히 넘기지 않고 「찾지 못했습니다」·받기 실패 글로 알린다
     const once = parseOnceParams(location.search);

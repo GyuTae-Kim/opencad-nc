@@ -289,9 +289,9 @@ describe('다른 웹페이지에 넣기(임베드)', () => {
     fake.framed = true;
     fake.frame = f.w;
     const { root } = makeApp(memoryBackend());
-    // 앱이 여는 확장자 그대로(점 포함, 소문자) 알리고 넣은 화면임을 표시한다
+    // 앱이 여는 확장자 그대로(점 포함, 소문자)와 638차부터 확장자 없음('')을 알리고 넣은 화면임을 표시한다
     expect(EMBED_ACCEPT).toEqual(NC_EXTENSIONS.map((e) => `.${e}`));
-    expect(f.posted).toEqual([{ message: { type: 'opencad:ready', protocol: 1, accept: EMBED_ACCEPT }, origin: '*' }]);
+    expect(f.posted).toEqual([{ message: { type: 'opencad:ready', protocol: 1, accept: [...EMBED_ACCEPT, ''] }, origin: '*' }]);
     expect(f.marks).toEqual(['data-embedded']);
     expect(menuItems(root)).not.toContain('방문 통계 설정');
     // 여는 확장자가 아닌 파일은 빼고 넘긴다 — 열기를 마칠 때까지 done을 보내지 않는다

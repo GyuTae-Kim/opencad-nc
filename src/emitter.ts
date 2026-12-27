@@ -9,6 +9,7 @@
 import type { Box3 } from 'opencad-viewer3d/types';
 import { affinePlane, applyAffine, invertAffine, isIdentityAffine, planeFrame, toFrame, ZERO3, type Affine } from './affine';
 import {
+  MAX_MOVES,
   BREAK_ROW,
   BREAK_WCS,
   FLAG_COMP_LEFT,
@@ -336,6 +337,11 @@ export class NcEmitter {
     if (!m || !inv || affinePlane(m, 0).keeps) return;
     this.tiltZ = [inv[6]!, inv[7]!, inv[8]!, inv[11]! - inv[6]! * off[0]! - inv[7]! * off[1]! - inv[8]! * off[2]! - at[2]!];
     this.tiltId = this.sideId(Array.from(m, (v) => v.toFixed(6)).join());
+  }
+
+  /** 638차: 이동 한도에 닿아 이 줄에서 읽기를 멈췄다. 경고와 함께 어디까지 읽었는지 띠로도 알린다 */
+  protected noteCut(line: number): void {
+    this.notices.push({ kind: 'cut', cut: { moves: this.maxMoves, line, lines: this.src.lineCount } });
   }
 
   /** 부른 프로그램을 찾지 못함: 경고(줄과 함께)를 남기고 이름을 모아 화면 띠로 알린다 */
@@ -910,7 +916,7 @@ export class NcEmitter {
       this.pos[2] = start[2]!;
       this.known = 7;
     }
-    this.maxMoves = maxMoves ?? 8_000_000;
+    this.maxMoves = maxMoves ?? MAX_MOVES;
     this.mb = new MoveBuilder(this.pos, 1024, this.maxMoves);
   }
 

@@ -12,6 +12,9 @@ import type { PaceLog } from './pace';
 import type { NcSteps } from './steps';
 import type { NcSource } from './text';
 
+/** 이동 수의 한도(README 253차 한도 표). 638차부터 앱은 기기에 맞춰 이보다 낮은 데서 먼저 멈추고 띠로 알린다(client.ts moveLimit) */
+export const MAX_MOVES = 8_000_000;
+
 /** 급속 이송(G0) */
 export const MOVE_RAPID = 0;
 /** 직선 이송(G1) */
@@ -368,7 +371,9 @@ export interface NcRotaryOptions {
  */
 export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
-  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls';
+  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls' | 'cut';
+  /** cut(638차): 이동 한도에 닿아 읽기를 멈춘 줄(0부터)과 그때까지의 이동 수 · 글의 줄 수 */
+  cut?: { moves: number; line: number; lines: number };
   /** haas-calls(623차): 처음 나온 다섯 자리 넘는 `M98 P…`의 P와, 그것을 읽은 뜻(true = P 전체가 프로그램 번호). asked = 사용자가 고른 뜻이다 */
   call?: number;
   whole?: boolean;

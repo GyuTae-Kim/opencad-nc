@@ -7,7 +7,7 @@ import { detectGcodeDialect, parseGcode, type GcodeOptions } from './gcode';
 // Siemens 해석기를 G-code 방언으로 등록한다(parseGcode가 dialect 'siemens'면 부른다)
 import './siemens';
 import { parseHeidenhain, type HeidenhainOptions } from './heidenhain';
-import type { NcProgram } from './model';
+import { MAX_MOVES, type NcProgram } from './model';
 import { looksLikeMpr, parseMpr, type MprOptions, type MprPart } from './mpr';
 import { mprToScene, ncToScene, type MprSceneOptions, type NcSceneOptions } from './scene';
 import { GCODE_EXTENSIONS, HEIDENHAIN_EXTENSIONS, MPR_EXTENSIONS, PGI_EXTENSIONS, type PanelFileKind } from './extensions';
@@ -92,8 +92,11 @@ export function parseNcFile(name: string, data: Uint8Array | ArrayBuffer | strin
   if (kind === 'pgi') return { kind, part: parsePgi(bytes, { name: base, ...opts.panel }) };
   if (kind === 'xml') return { kind, part: parseKdtXml(bytes, { name: base, ...opts.panel }) };
   const src = makeSource(bytes);
-  const read = (part: NcSource, carry?: NcCarry): NcProgram =>
-    kind === 'heidenhain' ? parseHeidenhain(part, { name: base, ...opts.heidenhain, ...(carry ? { carry } : {}) }) : parseGcode(part, { name: base, ...opts.gcode, ...(carry ? { carry } : {}) });
+  const read = (part: NcSource, carry?: NcCarry, used = 0): NcProgram => {
+    const own = kind === 'heidenhain' ? opts.heidenhain : opts.gcode;
+    const more = { name: base, ...own, ...(carry ? { carry } : {}), ...(used ? { maxMoves: Math.max(0, (own?.maxMoves ?? MAX_MOVES) - used) } : {}) };
+    return kind === 'heidenhain' ? parseHeidenhain(part, more as HeidenhainOptions) : parseGcode(part, more as GcodeOptions);
+  };
   // 585차: 차례로 이은 글이면 프로그램마다 읽어 잇는다
   const chain = chainOf(src);
   const from = kind !== 'heidenhain' && !chain && opts.gcode?.from;

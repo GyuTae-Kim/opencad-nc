@@ -68,12 +68,16 @@ export function chainOf(input: NcSource | Uint8Array): ChainFiles | null {
 }
 
 /** 이은 글을 프로그램마다 읽어 하나로. read = 그 글을 읽는 해석기 */
-export function parseChain(src: NcSource, c: ChainFiles, read: (part: NcSource, carry: NcCarry) => NcProgram): NcProgram {
+export function parseChain(src: NcSource, c: ChainFiles, read: (part: NcSource, carry: NcCarry, used: number) => NcProgram): NcProgram {
   const carry: NcCarry = { whole: src };
+  // 638차: 이동 한도는 프로그램마다가 아니라 이은 것 모두에
+  let used = 0;
   const from = c.heads.map((k) => (k ? c.starts[k]! + 1 : 0));
   const progs = from.map((l, k) => {
     const to = k + 1 < from.length ? from[k + 1]! - 1 : c.tail;
-    return read(makeSource(src.bytes.subarray(src.lineStart[l], src.lineStart[to])), carry);
+    const p = read(makeSource(src.bytes.subarray(src.lineStart[l], src.lineStart[to])), carry, used);
+    used += p.moves.count;
+    return p;
   });
   return joinPrograms(progs, from, src);
 }
@@ -389,11 +393,12 @@ function joinNotes(out: NcProgram, progs: readonly NcProgram[], line: readonly n
   });
   out.warningItems = [...all.values()];
   out.warnings = out.warningItems.map((w) => `${w.line < 0 ? '' : `${w.line + 1}번 줄: `}${w.text}${w.count > 1 ? ` (모두 ${w.count}번)` : ''}`);
+  const at = offsets(progs.map((p) => p.moves.count));
   const notices = new Map<string, NcNotice>();
-  for (const p of progs)
+  for (const [k, p] of progs.entries())
     for (const n of p.notices ?? []) {
       const was = notices.get(n.kind + (n.dialect ?? ''));
-      if (!was) notices.set(n.kind + (n.dialect ?? ''), { ...n });
+      if (!was) notices.set(n.kind + (n.dialect ?? ''), { ...n, ...(n.cut ? { cut: { moves: at[k]! + n.cut.moves, line: line[k]! + n.cut.line, lines: out.source.lineCount } } : {}) });
       else if (n.programs) was.programs = [...new Set([...(was.programs ?? []), ...n.programs])];
     }
   if (notices.size) out.notices = [...notices.values()];

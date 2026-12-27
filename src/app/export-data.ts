@@ -260,6 +260,8 @@ export const saveCond = (d: NcDoc, tables: readonly LoadCell[][][]): void => sav
 export const saveReach = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-travel.csv', (lang) => loadCsv(d, tables, lang));
 /** 623차: 공구 준비표와 수명(kit-ui.ts kitTables) */
 export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-toolkit.csv', (lang) => loadCsv(d, tables, lang));
+/** 638차: 기계에 걸 차례(queue-ui.ts) */
+export const saveQueue = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-queue.csv', (lang) => loadCsv(d, tables, lang));
 /** 626차: 구멍마다의 공정(hole-ui.ts holeTables) */
 export const saveHoles = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-hole-steps.csv', (lang) => loadCsv(d, tables, lang));
 /** 634차: 깎는 힘과 동력(power-ui.ts powerTables) */

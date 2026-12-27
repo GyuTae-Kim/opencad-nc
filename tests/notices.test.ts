@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseGcode } from '../src/gcode';
 import { MOVE_DRILL, moveEnd, type NcProgram } from '../src/model';
 import { parseForView } from '../src/app/payload';
@@ -6,6 +6,8 @@ import { createDoc } from '../src/app/doc';
 // 216차: 판단 띠 글은 문서가 있을 때만 써 doc.ts(첫 화면)에서 코어와 함께 받는 notices.ts로 옮겼다
 import { noticeViews } from '../src/app/notices';
 import { plainText } from '../src/app/filetext';
+import { moveLimit } from '../src/app/client';
+import { chainNcFiles } from '../src/index';
 
 const r3 = (v: number): number => Math.round(v * 10000) / 10000;
 const ends = (p: NcProgram): number[][] => {
@@ -185,5 +187,34 @@ describe('선반 자동 판별 띠', () => {
     expect(plainText(v[0]!.text)).toContain('G73·G83의 K는 최소 절입');
     expect(parseGcode(text, { dialect: 'haas' }).notices).toBeUndefined();
     expect(parseGcode(text).notices).toEqual([{ kind: 'dialect', dialect: 'haas' }]);
+  });
+});
+
+describe('638차: 이동 한도에서 멈추면 어디까지 읽었는지 띠로 알린다', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const cut = (name: string, bytes: Uint8Array, o: { maxMoves?: number; full?: boolean } = { maxMoves: 3 }): [string, string | undefined, unknown] | null => {
+    const v = noticeViews(createDoc(name, 0, parseForView(name, bytes, o), o)).find((n) => n.key === 'cut');
+    return v ? [plainText(v.text), v.action?.label, v.action?.opts] : null;
+  };
+  const G = 'G21 G90\nG0 X0 Y0 Z5\nG1 Z0 F100\nX10\nY10\nX0\nY0\nM30\n';
+  const said = (n: number, all: number, at: number): string => `이동이 많아 ${n}개까지만 읽었습니다. 모두 ${all}줄 가운데 ${at}번째 줄에서 멈췄고, 그 뒤의 길과 시간은 들어 있지 않습니다.`;
+  it('G-code · Heidenhain · 차례로 이은 글(한도는 이은 것 모두에). 끝까지 읽은 글에는 단추가 없다', () => {
+    const H = 'BEGIN PGM A MM\nTOOL CALL 1 Z S2000\nL X+0 Y+0 Z+5 R0 FMAX M3\nL Z-1 F200\nL X+10\nL Y+10\nL X+0\nEND PGM A MM\n';
+    const more = { maxMoves: 3, full: true };
+    expect(cut('a.nc', enc.encode(G))).toEqual([said(3, 8, 5), '끝까지 읽기', more]);
+    expect(cut('a.nc', enc.encode(G), more)).toEqual([said(3, 8, 5), undefined, undefined]);
+    expect(cut('a.nc', enc.encode(G), {})).toBeNull();
+    expect(cut('a.h', enc.encode(H))?.[0]).toMatch(/^이동이 많아 3개까지만 읽었습니다\. 모두 8줄 가운데 6번째 줄/);
+    const two = chainNcFiles([[{ name: 'a.nc', bytes: enc.encode(G) }], [{ name: 'b.nc', bytes: enc.encode(G) }]]);
+    const both = parseForView('a.nc', two, { maxMoves: 7 });
+    expect([both.nc!.moves.count, both.nc!.notices.find((n) => n.kind === 'cut')?.cut?.moves]).toEqual([7, 7]);
+  });
+  it('기기의 메모리가 4 GB 이하이거나, 메모리를 모르는 손가락 기기면 200만, 그 밖은 400만', () => {
+    const at = (mem: number | undefined, coarse: boolean): number => {
+      vi.stubGlobal('navigator', { deviceMemory: mem });
+      vi.stubGlobal('window', { matchMedia: () => ({ matches: coarse }) });
+      return moveLimit();
+    };
+    expect([at(8, false), at(8, true), at(4, false), at(undefined, true), at(undefined, false)]).toEqual([4_000_000, 4_000_000, 2_000_000, 2_000_000, 4_000_000]);
   });
 });

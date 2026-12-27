@@ -12,13 +12,13 @@ import { LIFE_BY, idOf, passOf, planOf, pocketsOf, spent, toolsFor, usesOf, type
 import { simToolRows, usedTools } from '../sim/setup';
 import type { SimToolRow, SimToolTable } from '../sim/tool';
 import { sourceLine } from '../text';
-import { formatDuration } from '../view/playback';
+import { formatDuration, totalTime } from '../view/playback';
 import { bookBar, readBook, type Book } from './book-ui';
 import { ParseWorkerClient } from './client';
 import { compLost, compOf, lineIn, type Comp } from './comp-ui';
 import { docLate } from './core';
 import { createDoc, lineAtLabel, unitLabel, type NcDoc } from './doc';
-import { h, mixSpan, putLive, toast } from './dom';
+import { h, loadDone, loadFailed, mixSpan, putLive, toast } from './dom';
 import { TOOLS_KEY, readJson } from './faces';
 import { mix } from './filetext';
 import { fmtInt, fmtNum } from './format';
@@ -94,8 +94,10 @@ export interface KitTool {
   /** 공구 끝이 깎으며 가장 깊이 간 높이 */
   low?: number;
 }
-interface Program {
+export interface Program {
   name: string;
+  /** 638차: 부품 하나의 예상 시간(초). 이동 한도에서 멈춰 뒤를 읽지 않았으면 cut 알림이 notices에 있다 */
+  sec: number;
   nc: Pick<NcPayload, 'units' | 'lathe' | 'notices'>;
   tools: KitTool[];
   parts: number | null;
@@ -155,7 +157,7 @@ function current(d: NcDoc): Open {
   const sig = JSON.stringify([rows, comp?.key]);
   const was = open.get(d);
   if (was?.nc === nc && was.sig === sig) return was;
-  const main: Program = { name: d.name, nc, tools: toolsIn(nc, rows, comp), parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
+  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), parts: was?.main.parts ?? null, lost: compLost(comp), cut: null };
   const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, job: null, show: () => {}, paint: () => {}, again: () => {}, adding: false };
   was?.job?.stop.abort();
   // 공구 표가 바뀌었으면 더한 프로그램도 다시 재야 한다(자루와 홀더의 치수가 든 값이다)
@@ -500,6 +502,60 @@ async function reread({ name, file: f }: Program, settings: NcSettings): Promise
   const opts = settingsOpenOptions(settings);
   return createDoc(name, f!.size, await client.open(name, await f!.arrayBuffer(), opts), opts);
 }
+/** 다른 프로그램을 골라 더한다. 638차: 걸 차례 상자(queue-ui.ts)도 같은 목록에 더한다. done = 다 읽은 뒤 */
+export function addPrograms(p: InfoPanel, d: NcDoc, done: () => void = () => {}): void {
+  const o = current(d);
+  // 워커 하나로 차례로 읽는다
+  if (o.adding) return;
+  pickFiles(p, (files) => {
+    void (async () => {
+      o.adding = true;
+      client ??= new ParseWorkerClient();
+      const opts = settingsOpenOptions(p.host.settings);
+      for (const f of files) {
+        try {
+          const { nc: got } = await client.open(f.name, await f.arrayBuffer(), opts);
+          if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
+          const comp = compOf(got, rowsOf(got), null);
+          // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
+          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), parts: null, lost: compLost(comp), cut: null, file: f });
+        } catch (e) {
+          toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
+        }
+      }
+      o.adding = false;
+      open.get(d)?.again();
+      done();
+    })();
+  });
+}
+/** 연 프로그램과 더한 프로그램들 */
+export const kitPrograms = (d: NcDoc): readonly Program[] => programs(current(d));
+export function dropProgram(d: NcDoc, x: Program): void {
+  const o = current(d);
+  const at = o.others.indexOf(x);
+  if (at >= 0) o.others.splice(at, 1);
+}
+/** 값을 고친 뒤 공구 탭의 묶음을 다시 그린다 */
+export const kitAgain = (d: NcDoc): void => open.get(d)?.again();
+/** 공구 하나를 가리키는 글(파일 글): T3 D10 END MILL ø10 */
+export const toolText = (t: KitTool, bare = false): string => [...(t.number < 100000 && !bare ? [`T${t.number}`] : []), ...(t.name ? [t.name] : []), ...(t.row.diameterFrom === 'default' ? [] : [`ø${fmtNum(t.row.tool.diameter, 3)}`])].join(' ') || `T${t.number}`;
+
+export const QUEUE = '기계에 걸 차례 짜기…';
+/** 638차: 걸 차례 상자(누를 때 받는 조각) */
+export function openQueue(p: InfoPanel, d: NcDoc): void {
+  void import('./queue-ui').then(
+    (m) => {
+      loadDone(QUEUE);
+      if (p.doc === d) m.startQueue(p, d);
+    },
+    (e: unknown) => {
+      console.error(e);
+      loadFailed(QUEUE, () => openQueue(p, d));
+    },
+  );
+}
+
 /** 길이를 재지 못한 프로그램과 까닭 */
 const failed = (o: Open): (Node | string)[][] =>
   programs(o).flatMap((p) => (typeof p.cut === 'string' ? [[h('b', {}, '재지 못함'), ' ', ...(o.others.length ? [file(p.name), ' '] : []), h('span', {}, p.cut)]] : []));
@@ -678,30 +734,9 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     return h('div', { class: 'prop-row edit' }, many ? h('span', { class: 'k', translate: 'no', title: prog.name }, prog.name) : h('span', { class: 'k' }, '만들 개수'), h('span', { class: 'sim-pair' }, el, i ? off : null));
   };
   const more = h('button', { class: 'btn small kit-more', type: 'button' }, '다른 프로그램 더하기…');
-  more.addEventListener('click', () => {
-    // 워커 하나로 차례로 읽는다
-    if (o.adding) return;
-    pickFiles(p, (files) => {
-      void (async () => {
-        o.adding = true;
-        client ??= new ParseWorkerClient();
-        const opts = settingsOpenOptions(p.host.settings);
-        for (const f of files) {
-          try {
-            const { nc: got } = await client.open(f.name, await f.arrayBuffer(), opts);
-            if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
-            const comp = compOf(got, rowsOf(got), null);
-            // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
-            o.others.push({ name: f.name, nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), parts: null, lost: compLost(comp), cut: null, file: f });
-          } catch (e) {
-            toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
-          }
-        }
-        o.adding = false;
-        open.get(d)?.again();
-      })();
-    });
-  });
+  more.addEventListener('click', () => addPrograms(p, d));
+  const queue = h('button', { class: 'btn small kit-queue', type: 'button' }, QUEUE);
+  queue.addEventListener('click', () => openQueue(p, d));
   const paper = h('input', { type: 'checkbox' });
   paper.checked = o.paper;
   paper.addEventListener('change', () => (o.paper = paper.checked));
@@ -721,7 +756,7 @@ export function renderKit(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
       put({ slots: n });
       paint();
     }, '개수')),
-    h('div', { class: 'share-actions' }, more),
+    h('div', { class: 'share-actions' }, more, queue),
     said,
     out,
     h('label', { class: 'group-item opt' }, paper, h('span', { class: 'name' }, '이 표를 작업 시트에도 싣기')),

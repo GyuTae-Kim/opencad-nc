@@ -1474,6 +1474,8 @@ export function* checkTurned(parts: readonly TurnPart[], now: TurnDoc, made: Tur
   const leads = new Map<number, Lead>();
   let lead = null as Lead | null;
   let zeroed = false;
+  /** 638차: 다음 블록까지 끼운 줄에서 멈춘 수. 다시 물리는 이음에서 꼭 한 번, 다른 데서는 없다 */
+  let halts = 0;
   const xz = (d: PlaceDoc, o: Float64Array, i: number, end: boolean): [number, number] => [d.moves.points[(i + (end ? 1 : 0)) * 3]! - o[i * 2]!, d.moves.points[(i + (end ? 1 : 0)) * 3 + 2]! - o[i * 2 + 1]!];
   for (let q = 0; q < s.count; q++) {
     if (q % STEP === STEP - 1) yield;
@@ -1486,6 +1488,7 @@ export function* checkTurned(parts: readonly TurnPart[], now: TurnDoc, made: Tur
     const id = source[line]!;
     if (id < 0) {
       // 끼운 줄이 움직이는 것은 끝에서 시작한 자리로 가는 급속뿐이다
+      if (ms(row).includes(0)) halts++;
       if (d > c && (n < want.length - tail.length || made.style !== 'start' || Array.from({ length: d - c }, (_, i) => b.kind[c + i]).some((x) => x !== MOVE_RAPID))) return bad('끼운 줄', 0, -1);
       continue;
     }
@@ -1504,8 +1507,10 @@ export function* checkTurned(parts: readonly TurnPart[], now: TurnDoc, made: Tur
         const { k: j, spot } = segs[before!]!;
         const est = spot.home[0] || spot.home[1] || Number.isNaN(spot.x);
         leads.set(at, (lead = { est, at: est ? [0, 0] : [spot.x, spot.z + shift[j]!] }));
+        if (lead0(j) !== lead0(k)) halts--;
       }
     }
+    if (halts) return bad('멈춤', k, l0);
     // ── 공구와 보정 ──
     const [t0, t1] = [word(r.rows.row(l0), 'T'), word(row, 'T')];
     if (t0?.v || t1?.v) {
@@ -1591,6 +1596,7 @@ export function* checkTurned(parts: readonly TurnPart[], now: TurnDoc, made: Tur
     }
     loose = false;
   }
+  if (halts) return bad('멈춤', 0, -1);
   if (n !== want.length) return bad('차례', want[n]![0], reads[want[n]![0]]!.doc.steps!.line[want[n]![1]]!);
   return yield* sameShape(parts, made, leads, moves);
 }

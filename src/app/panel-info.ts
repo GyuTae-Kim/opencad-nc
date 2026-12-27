@@ -527,7 +527,9 @@ let kit: typeof import('./kit-ui') | null = null;
 function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   const box = h('div', { class: 'reach-box' });
   const start = h('button', { class: 'btn small', type: 'button' }, '공구 준비표 만들기');
-  const run = (): void =>
+  // 638차: 준비표를 만들고 그 목록으로 걸 차례 상자를 연다
+  const queue = h('button', { class: 'btn small', type: 'button' }, '기계에 걸 차례 짜기…');
+  const run = (then?: 'queue'): void =>
     void import('./kit-ui').then(
       (m) => {
         loadDone(KIT);
@@ -536,15 +538,17 @@ function kitGroup(p: InfoPanel, d: NcDoc): HTMLElement {
         if (!box.isConnected) return;
         m.renderKit(p, d, box);
         box.querySelector<HTMLElement>('.btn')?.focus({ preventScroll: true });
+        if (then) m.openQueue(p, d);
       },
       (e: unknown) => {
         console.error(e);
-        loadFailed(KIT, run);
+        loadFailed(KIT, () => run(then));
       },
     );
-  start.addEventListener('click', run);
+  start.addEventListener('click', () => run());
+  queue.addEventListener('click', () => run('queue'));
   if (kit?.kitOn(d)) kit.renderKit(p, d, box);
-  else box.append(h('div', { class: 'share-actions' }, start), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'));
+  else box.append(h('div', { class: 'share-actions' }, start, queue), h('p', { class: 'hint' }, '공구마다 필요한 날 길이와 홀더 밖으로 나와야 하는 길이, 깎는 시간과 구멍 수를 한 표로 봅니다. 공구의 수명과 만들 개수를 넣으면 부품 몇 개째에 어느 줄 앞에서 갈지, 공구가 몇 개 드는지 셉니다.'), h('p', { class: 'hint' }, '프로그램이 여럿이면, 약속한 날을 지키면서 공구를 가장 적게 갈아 끼우는 차례를 찾아 줍니다.'));
   return group(KIT, box);
 }
 

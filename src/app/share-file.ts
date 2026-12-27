@@ -40,7 +40,7 @@ export function shareRefusal(e: unknown): string | null {
 
 /**
  * 561차: 공유 파일이 품는 이름 — 아는 확장자가 없으면 그 형식의 것을 붙인다. 형식은 글로 먼저 가리므로(index.ts detectNcFormat) 붙여도 읽는 형식은 같다.
- * 넣은 화면이 알리는 확장자(app.ts EMBED_ACCEPT)는 바꾸지 않는다 — 다른 웹페이지와의 약속이라 사용자 결정 거리(README 291차 남은 일)
+ * 638차부터 넣은 화면은 확장자 없는 이름도 받지만, 모르는 확장자(`SLOT.TXT`)는 여전히 받지 않는다
  */
 export function shareInnerName(d: Pick<NcDoc, 'name'> & Partial<Pick<NcDoc, 'kind'>>): string {
   if (isNcFileName(d.name)) return d.name;
