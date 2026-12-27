@@ -52,6 +52,7 @@
   "CHF에 길이가 없어 모서리 그대로 그림": "CHF has no length, so the corner is drawn unchanged",
   "CIP 세 점이 한 직선 위 — 직선으로 그림": "The three CIP points lie on one line — drawn as a straight line",
   "CIP에 중간점(I1·J1·K1)이 없음 — 직선으로 그림": "CIP has no intermediate point (I1·J1·K1) — drawn as a straight line",
+  "CP의 IPA와 DR의 부호가 다름 — IPA 쪽으로 그림": "CP has IPA and DR with different signs — drawn in the IPA direction",
   "CP에 극(CC)이 없음": "CP has no pole (CC)",
   "CR로는 완전한 원을 만들 수 없음": "CR cannot make a full circle",
   "CR에 반지름 R이 없음 — 직선으로 그림": "CR has no radius R — drawn as a straight line",

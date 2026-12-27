@@ -52,6 +52,7 @@
   "CHF에 길이가 없어 모서리 그대로 그림": "CHF hat keine Länge, die Ecke wird unverändert gezeichnet",
   "CIP 세 점이 한 직선 위 — 직선으로 그림": "Die drei CIP-Punkte liegen auf einer Geraden — als Gerade gezeichnet",
   "CIP에 중간점(I1·J1·K1)이 없음 — 직선으로 그림": "CIP ohne Zwischenpunkt (I1·J1·K1) — als Gerade gezeichnet",
+  "CP의 IPA와 DR의 부호가 다름 — IPA 쪽으로 그림": "CP hat verschiedene Vorzeichen bei IPA und DR — in Richtung von IPA gezeichnet",
   "CP에 극(CC)이 없음": "CP hat keinen Pol (CC)",
   "CR로는 완전한 원을 만들 수 없음": "Mit CR lässt sich kein Vollkreis bilden",
   "CR에 반지름 R이 없음 — 직선으로 그림": "CR hat keinen Radius R – gezeichnet als gerade Linie",

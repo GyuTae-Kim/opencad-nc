@@ -3061,7 +3061,7 @@ class HRunner extends NcEmitter {
     const e = [this.pos[0]!, this.pos[1]!, this.pos[2]!];
     if (c[a2] !== undefined) e[a2] = c[a2]!;
     if (p.ipa !== undefined) {
-      // 증분 각: 여러 바퀴(나선) 가능
+      // 증분 각: 여러 바퀴(나선) 가능. 637차: 「Always enter the same algebraic sign for the direction of rotation DR and the incremental total angle IPA. The tool may otherwise move in a wrong path」(TNC 410 사용 설명서 6.5절 89쪽)
       const sweep = (p.ipa * Math.PI) / 180;
       const t1 = t0 + sweep;
       e[a0] = cu + r * Math.cos(t1);
@@ -3070,6 +3070,7 @@ class HRunner extends NcEmitter {
       cc[a0] = cu;
       cc[a1] = cv;
       cc[a2] = this.pos[a2]!;
+      if (sweep * this.dr < 0 && T.some((w) => /^DR[-+]$/i.test(w)) && this.arcFits(this.plane, cc, sweep, e[0]!, e[1]!, e[2]!)) this.w.add('CP의 IPA와 DR의 부호가 다름 — IPA 쪽으로 그림', line);
       this.emitArc(this.plane, cc, sweep, e[0]!, e[1]!, e[2]!, line);
       const tt = t1 + (sweep > 0 ? Math.PI / 2 : -Math.PI / 2);
       this.lastDir = [Math.cos(tt), Math.sin(tt)];
