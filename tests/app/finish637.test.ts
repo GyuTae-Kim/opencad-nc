@@ -135,6 +135,40 @@ describe('깎은 면의 거칠기 상자', () => {
     sim.setOn(false);
   });
 
+  it('셈하는 동안 얼마나 했는지 보이고, 그만두면 상자를 둔 채 멈추고, 다시 셈할 수 있다(639차 검토)', async () => {
+    const pass = (k: number): string => `G0 X-15. Y${(k * 0.5).toFixed(1)}\nG1 Z-2. F200\nX15.\nG0 Z2.\n`;
+    const { sim, tab } = show('rows.nc', `%\nO1\n(T1 D=10. CR=5. 2 FLUTE - BALL END MILL)\nG21 G90 G17 G54 G40\nT1 M6\nS1000 M3\nG0 X-15. Y0. Z2.\n${Array.from({ length: 12 }, (_, k) => pass(k)).join('')}G0 Z50.\nM30\n%\n`, { min: [-20, -20, -10], max: [20, 20, 0] });
+    await vi.waitFor(() => expect(find(tab(), NAME)).toBeTruthy());
+    // 시계를 쥐어 한 걸음마다 쉬게 한다: 상자가 뜨자마자 누른다
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100));
+    const first = new MutationObserver(() => {
+      const stop = box() && find(box(), '그만두기');
+      if (!stop) return;
+      first.disconnect();
+      stop.click();
+    });
+    first.observe(document.body, { subtree: true, childList: true });
+    find(tab(), NAME).click();
+    await vi.waitFor(() => expect(box() && find(box(), '다시 셈하기')).toBeTruthy());
+    const said = (): string => box().querySelector('[role=status]')!.textContent!;
+    expect([said(), document.activeElement!.textContent, left(box())]).toEqual(['거칠기 셈을 그만뒀습니다.', '다시 셈하기', []]);
+    // 진행은 줄지 않고 다 하면 사라진다
+    const seen: number[] = [];
+    const watch = new MutationObserver(() => {
+      const at = /(\d+)%$/.exec(said());
+      if (at) seen.push(Number(at[1]));
+    });
+    watch.observe(box(), { subtree: true, childList: true, characterData: true });
+    find(box(), '다시 셈하기').click();
+    await vi.waitFor(() => expect(box().querySelector('table[aria-label="공구마다의 이론 거칠기"]')).toBeTruthy());
+    watch.disconnect();
+    now.mockRestore();
+    expect([seen.length > 0, seen.every((v, k) => !k || v >= seen[k - 1]!), document.activeElement!.getAttribute('aria-label'), !!find(box(), '그만두기')]).toEqual([true, true, '도면의 거칠기(µm)', false]);
+    find(box(), '닫기').click();
+    sim.setOn(false);
+  });
+
   it('기울인 평면에서만 깎는 프로그램도 셈하고, 그 줄의 F를 낮춘 새 파일을 짓는다(639차)', async () => {
     const { sim, tab } = show('side.nc', '%\nO1\n(T1 D=10. CR=0. 4 FLUTE - FLAT END MILL)\nG21 G90 G17 G54 G40\nT1 M6\nS1000 M3\nG68.2 X0. Y0. Z0. I0. J30. K0.\nG53.1\nG0 X-30. Y0. Z20.\nG1 Z-5. F1600\nX30.\nG0 Z50.\nG69\nM30\n%\n');
     await open(tab);

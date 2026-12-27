@@ -100,7 +100,7 @@ interface Facts {
 }
 
 /** 깎기 탭이 준 것 → 셈의 입력 */
-async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: readonly TurnToolRow[] } } | { mill: MillParts; faces?: { sides: FinishSide[]; solid: { min: readonly number[]; max: readonly number[] } | null } }, alive: () => boolean): Promise<Facts | null> {
+async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: readonly TurnToolRow[] } } | { mill: MillParts; faces?: { sides: FinishSide[]; solid: { min: readonly number[]; max: readonly number[] } | null } }, alive: () => boolean, say: (done: number) => void): Promise<Facts | null> {
   const { moves: m, arcs } = nc;
   const inch = nc.units === 'inch';
   if ('turn' in got) {
@@ -114,7 +114,7 @@ async function measure(nc: NcPayload, got: { turn: { loops: TurnLoop[]; rows: re
   const w = wide.moves;
   const own = (i: number): number => (via ? via.of[i]! : i);
   const moves: SimMoves = { count: w.count, kind: w.kind, points: w.points, tool: w.tool, flags: w.flags, arc: w.arc, arcCenter: wide.arcs.center, arcPlane: wide.arcs.plane, arcSweep: wide.arcs.sweep };
-  const ask = { feed: (i: number) => m.feed[own(i)]! * (via?.rate?.[i] ?? 1), spin: (i: number) => m.spindle[own(i)]!, tools: new Map(rows.map((r) => [r.number, { tool: r.tool, sure: r.diameterFrom !== 'default', teeth: r.teeth }])), inch };
+  const ask = { feed: (i: number) => m.feed[own(i)]! * (via?.rate?.[i] ?? 1), spin: (i: number) => m.spindle[own(i)]!, tools: new Map(rows.map((r) => [r.number, { tool: r.tool, sure: r.diameterFrom !== 'default', teeth: r.teeth }])), inch, say };
   const { faces } = wide;
   if (got.faces && faces) {
     const result = await sliced(facesFinish({ ...ask, moves: { ...moves, line: w.line } }, faces, got.faces.sides, got.faces.solid), alive);
@@ -482,18 +482,39 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
   }
 
   // ───────────────────────── 재기 ─────────────────────────
-  void (async () => {
+  // 639차 검토: 면이 여럿이고 촘촘하면 몇십 초가 걸린다. 얼마나 했는지 보이고, 상자를 닫지 않고도 그만둘 수 있다
+  const stop = h('button', { class: 'btn small', type: 'button' }, '그만두기');
+  const again = h('button', { class: 'btn small', type: 'button' }, '다시 셈하기');
+  stop.addEventListener('click', () => {
+    job?.abort();
+    told.textContent = '거칠기 셈을 그만뒀습니다.';
+    out.replaceChildren(h('p', { class: 'share-actions' }, again));
+    again.focus({ preventScroll: true });
+  });
+  again.addEventListener('click', () => {
+    void run();
+    stop.focus({ preventScroll: true });
+  });
+  async function run(): Promise<void> {
     const { signal } = (job = new AbortController());
-    told.textContent = '다 깎은 면을 따라 거칠기를 셈하는 중입니다.';
+    const percent = h('span', { 'aria-hidden': 'true' });
+    told.replaceChildren(h('span', {}, '다 깎은 면을 따라 거칠기를 셈하는 중입니다.'), percent);
+    out.replaceChildren(h('p', { class: 'share-actions' }, stop));
+    const say = (done: number): void => {
+      const text = ` ${Math.floor(done * 100)}%`;
+      if (percent.textContent !== text) percent.textContent = text;
+    };
     try {
       const got = await view.finish(d, signal);
       if (signal.aborted) return;
       if (!got) return leave();
       if (typeof got === 'string') {
+        if (document.activeElement === stop) no.focus({ preventScroll: true });
         told.textContent = got;
+        out.replaceChildren();
         return;
       }
-      facts = await measure(nc, got, () => !signal.aborted && app.doc === d);
+      facts = await measure(nc, got, () => !signal.aborted && app.doc === d, say);
       if (!facts) return;
       job = null;
       const sure = 'turn' in got ? got.turn.sure : got.mill.stock.sure;
@@ -502,13 +523,18 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
         ...('faces' in got && got.faces?.sides.some((x) => !x.joined) && got.faces.sides.length > 1 ? [h('p', { class: 'ce-note' }, '회전축만 돌렸거나 작업 좌표계가 다른 면은 다른 면과의 자리를 몰라 따로 셈했습니다. 다른 면에서 이미 깎아 없앤 데도 거친 줄로 나올 수 있습니다.')] : []),
         ...(sure ? [] : [h('p', { class: 'ce-note' }, '소재의 크기를 어림했습니다. 소재의 끝에 닿은 면이 빠지거나 더 보일 수 있습니다.')]),
       ];
+      const lost = document.activeElement === no || document.activeElement === stop;
       fill();
       show();
-      if (document.activeElement === no) form.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+      if (lost) form.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
     } catch (e) {
       if (signal.aborted) return;
       console.error(e);
       told.replaceChildren(mixSpan(mix`거칠기를 셈하지 못했습니다: ${errorParts(e)}`));
+      const lost = document.activeElement === stop;
+      out.replaceChildren(h('p', { class: 'share-actions' }, again));
+      if (lost) again.focus({ preventScroll: true });
     }
-  })();
+  }
+  void run();
 }

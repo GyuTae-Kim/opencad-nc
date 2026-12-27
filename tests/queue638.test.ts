@@ -96,6 +96,28 @@ describe('지금 꽂힌 공구와 나누기(639차)', () => {
     const wait = plan([{ t: '1A', h: 12, due: 1, parts: 120 }, { t: '1A', h: 6, due: 1, on: [0] }, { t: '1A', h: 6, due: 0, on: [1] }], [{}, {}], { swap: 0 });
     expect([wait.plan.late, wait.plan.rows.flat().reduce((n, r) => n + (r.parts ?? 0), 0)]).toEqual([0, 120]);
   });
+  it('나눈 작업은 둘이 다 모여야 끝난 주문 하나다: 늦음은 한 번, 늦은 날은 늦은 쪽. 60개를 넘어도 두 토막이 함께 끝나게 나눈다', () => {
+    // 120개 30시간, 하루 8시간, 첫날까지: 하나를 제때 끝내도 주문은 늦는다. 반씩이면 둘 다 15시간에 끝난다
+    const job: Job = { t: '1A', h: 30, due: 0, parts: 120 };
+    const of = (p: QueuePlan): unknown[] => [p.late, p.rows.map((l) => l.map((r) => r.parts))];
+    const half = plan([job], [{}, {}], { swap: 0 }).plan;
+    expect([of(half), half.rows.flat().map((r) => [r.late, r.closes])]).toEqual([[1, [[60], [60]]], [[1, true], [1, false]]]);
+    // 토막 뒤에 다른 작업이 있어도 두 기계가 아니라 두 토막이 함께 끝나는 데다
+    expect(of(plan([job, { t: '1A', h: 9, on: [0] }], [{}, {}], { swap: 0 }).plan)).toEqual([1, [[60, null], [60]]]);
+    // 늦게 끝나는 토막이 주문을 끝낸다: 둘째 기계가 하루 뒤에 비면 76과 44, 19시간과 하루 뒤의 11시간
+    const apart = plan([job], [{}, { from: 1 }], { swap: 0 }).plan;
+    expect([of(apart), apart.rows.flat().filter((r) => r.closes)]).toEqual([[1, [[76], [44]]], [expect.objectContaining({ late: 2 })]]);
+  });
+  it('두 벌뿐인 공구를 세 번호로 부르면 셋을 함께 꽂아 두지 않고 옮겨 온다', () => {
+    const three = plan([{ t: '2A 4A', h: 1 }, { t: '4A 6A', h: 1 }, { t: '2A 6A', h: 1 }]);
+    expect([three.plan.puts, three.plan.rows[0]!.map((r) => r.moved.length), three.plan.ends[0]!.length]).toEqual([4, [0, 1, 1], 2]);
+    // 늘 꽂아 두는 한 벌에 두 벌이 더 들면 걸 수 없다
+    expect(plan([{ t: '2A 4A', h: 1 }, { t: '4A 6A', h: 1 }, { t: '2A 6A', h: 1 }], [{ fixed: '2A' }]).plan.left.map((x) => [x.job, x.why[0]!.why])).toEqual([[1, { fixed: 0 }]]);
+  });
+  it('약속한 날 뒤에야 비는 기계는 그 사이의 날만큼 이미 늦은 것이다', () => {
+    // 20시간: 하루 4시간인 기계는 닷새째에, 나흘 뒤에 비는 8시간짜리 기계는 이레째에 끝난다
+    expect(plan([{ t: '1A', h: 20, due: 0 }], [{ from: 4 }, { h: 4 }], { swap: 0 }).says).toBe('1 · 1 | /1');
+  });
   it('같은 고정구를 쓰는 작업끼리 잇는다. 고정구를 한 번 덜 바꾸는 시간이 공구를 덜 꽂는 시간보다 짧으면 공구가 먼저다', () => {
     const jigs = (...l: [string, string?][]): Job[] => l.map(([t, jig]) => ({ t, h: 1, ...(jig ? { jig } : {}) }));
     const four = jigs(['1A', 'V'], ['1A', 'P'], ['1A', 'V'], ['1A', 'P']);

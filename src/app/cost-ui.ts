@@ -128,6 +128,9 @@ const percent = (v: number): string => `${fmtNum(v * 100, v < 0.1 ? 1 : 0)}%`;
 const file = (t: string): HTMLElement => h('span', { translate: 'no' }, t);
 const minutes = (v: number): string => fmtNum(v, v < 10 ? 2 : 1);
 
+/** 한 번 돌 때 적힌 이송으로 깎는 초(다가가는 이송도) */
+const cutting = (x: Program): number => x.tools.reduce((n, t) => n + t.use.sec, 0);
+
 /** 셈 하나에서 나온, 화면과 종이와 파일이 함께 쓰는 것 */
 interface Solved {
   progs: readonly Program[];
@@ -551,7 +554,9 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
 
   // ── 예상과 실제 ──
   const runs = s.progs.map((x, i) => ({ x, r: ask.runs[i]! }));
-  const real = runs.flatMap(({ x, r }) => (r.guess || !(x.sec > 0) ? [] : [li(file(x.name), ' ', h('span', {}, `실제 ${minutes((r.sec ?? 0) / 60)}분은 예상 ${minutes(x.sec / 60)}분의 ${fmtNum((r.sec ?? 0) / x.sec, 2)}배입니다. 실제 시간으로 셈했습니다.`))]));
+  const real = runs.flatMap(({ x, r }) => (r.guess || !(x.sec > 0) ? [] : [li(file(x.name), ' ', h('span', {}, `실제 ${minutes((r.sec ?? 0) / 60)}분은 예상 ${minutes(x.sec / 60)}분의 ${fmtNum((r.sec ?? 0) / x.sec, 2)}배입니다.`), ' ', h('span', {}, `실제 시간은 도는 시간에만 썼습니다. 공구의 몫은 프로그램에 적힌 이송으로 깎는 시간(${minutes(cutting(x) / 60)}분) · 길이 · 구멍 수로 셈했습니다.`))]));
+  /** 깎는 시간보다 짧은 실제 시간: 잘못 넣었거나 이송을 올려 돌린 것이다 */
+  const quick = runs.flatMap(({ x, r }) => (r.guess || !((r.sec ?? 0) < cutting(x) * (1 - 1e-6)) ? [] : [note(file(x.name), ' ', h('b', {}, `실제 시간 ${minutes((r.sec ?? 0) / 60)}분이 적힌 이송으로 깎는 시간 ${minutes(cutting(x) / 60)}분보다 짧습니다.`), ' ', h('span', {}, '분으로 맞게 넣었는지 확인하십시오. 이송을 올려 돌렸다면 공구의 수명도 그 이송에서의 값으로 넣으십시오.'))]));
   const guessed = runs.some(({ r }) => r.guess && r.sec! > 0 && (r.rate ?? 0) > 0);
   const stretch = guessed
     ? [
@@ -566,6 +571,7 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
             })))),
           ),
         ),
+        note('도는 시간만 늘린 값입니다. 공구의 몫은 그대로입니다.'),
       ]
     : [];
 
@@ -585,6 +591,7 @@ function answer(s: Solved, screen: boolean, u: string): HTMLElement[] {
   ];
   return [
     ...(missing.length ? [h('p', { class: screen ? 'ud-error' : null }, h('b', {}, '넣지 않은 값이 있어 실제로는 「≥」 뒤의 값보다 더 듭니다.')), h('p', {}, '넣지 않은 것:'), items(...missing)] : []),
+    ...quick,
     ...(screen ? [] : [title('개수마다 한 개의 값')]),
     wrap(table(s, screen ? 'grid ce-table' : null)),
     ...bars(s),
@@ -626,9 +633,9 @@ const customerTable = (s: Solved): LoadCell[][] => {
 };
 function runTable({ progs, doc }: Solved): Sheet {
   const min = (v: number | null): LoadCell => (v === null ? '' : [v / 60, 2]);
-  return ['프로그램', [['프로그램', '예상 시간(분)', '실제 시간(분)', '갈아 끼우기(분)', '준비(분)', '한 번에 만드는 개수', '시간당 값'], ...progs.map((x, i): LoadCell[] => {
+  return ['프로그램', [['프로그램', '예상 시간(분)', '깎는 시간(분)', '실제 시간(분)', '갈아 끼우기(분)', '준비(분)', '한 번에 만드는 개수', '시간당 값'], ...progs.map((x, i): LoadCell[] => {
     const r = doc.ask.runs[i]!;
-    return [{ file: x.name }, min(x.sec), r.guess ? '' : min(r.sec), min(r.load), min(r.setup), [r.per, 0], r.rate === null ? '' : [r.rate, 3]];
+    return [{ file: x.name }, min(x.sec), min(cutting(x)), r.guess ? '' : min(r.sec), min(r.load), min(r.setup), [r.per, 0], r.rate === null ? '' : [r.rate, 3]];
   })]];
 }
 function toolTable({ progs, doc }: Solved, d: NcDoc): Sheet {

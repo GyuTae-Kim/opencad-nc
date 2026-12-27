@@ -33,6 +33,8 @@ export interface MillFinish {
   inch: boolean;
   /** 639차: 그 점(겉의 바로 안쪽)을 다른 면에서 이미 걷어 냈나 */
   gone?(x: number, y: number, z: number): boolean;
+  /** 639차 검토: 얼마나 했나(0 ~ 1, 줄지 않는다) */
+  say?(done: number): void;
 }
 
 /** 단면에서 본 이웃 하나: 길의 가운데(코너의 높이)와 날의 꼴. e = 단면에서 떨어진 거리(길의 끝에 선 공구) */
@@ -129,8 +131,14 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
   const vertical = (i: number): boolean => m.kind[i] === MOVE_DRILL || (m.arc[i]! < 0 && Math.hypot(p(i, 3) - p(i, 0), p(i, 4) - p(i, 1)) < 1e-9);
 
   // ───────────────────────── 벽과 바닥 ─────────────────────────
+  const round = [...new Set(cuts.map((i) => m.tool[i]!))].some((t) => shapeOf(t)!.rc > 0);
+  /** 벽과 바닥을 보는 몫: 볼과 불 노즈가 있으면 이웃한 길을 겹쳐 보는 일이 거의 모두다 */
+  const early = round ? 0.05 : 1;
   for (let q = 0; q < cuts.length; q++) {
-    if (q % 256 === 255) yield;
+    if (q % 256 === 255) {
+      g.say?.((early * q) / cuts.length);
+      yield;
+    }
     const i = cuts[q]!;
     const s = shapeOf(m.tool[i]!)!;
     if (vertical(i) || m.flags[i]! & FLAG_START_EST) continue;
@@ -272,7 +280,6 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
   yield;
 
   // ───────────────────────── 볼과 불 노즈의 코너 ─────────────────────────
-  const round = [...new Set(cuts.map((i) => m.tool[i]!))].some((t) => shapeOf(t)!.rc > 0);
   if (!round) return out;
   const tracks = new Map<number, Track>();
   let extent = mm;
@@ -374,6 +381,9 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     recent.push(f);
     f(i);
   };
+  /** 볼 조각의 수와, 앞의 공구에서 본 수 */
+  const all = [...tracks.values()].reduce((n, t) => n + (t.s.rc ? t.move.length : 0), 0);
+  let before = 0;
   for (const t of tracks.values()) {
     if (!t.s.rc) continue;
     const { s } = t;
@@ -393,7 +403,10 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       if (n) recent.length = 0;
       else if (t.move[k - 1] !== i) for (const f of recent) f(i);
       for (let e = 0; e < n; e++) {
-        if (++work % 64 === 0) yield;
+        if (++work % 64 === 0) {
+          g.say?.(early + ((1 - early) * (before + k)) / all);
+          yield;
+        }
         const d = [(bx - ax) / len, (by - ay) / len, (bz - az) / len];
         const see = (w: number): boolean => look(t, i, [ax + (bx - ax) * w, ay + (by - ay) * w, az + (bz - az) * w], d, flat);
         const w = (e + 0.5) / n;
@@ -410,6 +423,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       // 길이 꺾이거나 끝나는 데
       if (t.open[k]! & 2 && s.code === 1) corner(t, i, k, [(bx - ax) / len, (by - ay) / len, (bz - az) / len]);
     }
+    before += t.move.length;
   }
   return out;
 

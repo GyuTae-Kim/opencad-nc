@@ -12,7 +12,7 @@
  * - **때**: 기계마다 도는 시간만 이어 센 초다. 날짜는 하루에 도는 시간과 쉬는 날로 옮긴다(clockOf · dueOf).
  * - **지금 꽂힌 것**(639차, now): 첫 작업부터 그대로 쓰고, 자리가 모자라면 뺀다. 늘 꽂아 두는 것과 번호가 같으면 없는 것으로 본다.
  * - **나누기**(639차, split): 나눠도 되는 작업 하나까지 개수를 두 기계에 나눠 본다. 나눈 뒤쪽 토막은 작업 뒤에 이어 붙인 번호로 다닌다(Table.jobs). 두 차례가 정해지면 꽂는 수는 개수와 상관없으므로,
- *   개수는 그 차례에서 가장 나은 것으로 정한다(weigh).
+ *   개수는 그 차례에서 가장 나은 것으로 정한다(weigh). 주문은 두 토막이 다 모여야 끝난 것이므로 늦는 작업 하나로 세고, 늦은 날과 끝나는 때는 늦은 쪽의 것이다.
  *
  * 일의 양: 견줄 차례의 수(한도 MOST) × 작업 수 × 꽂는 것의 수.
  */
@@ -90,13 +90,13 @@ export function clockOf(m: Pick<QueueMachine, 'from' | 'day'>, sec: number, off:
   if (end && k && left < 2 * EPS) [k, left] = [k - 1, m.day];
   return { day: workDay(m.from, k, off), sec: left };
 }
-/** 약속한 날의 끝까지 돌 수 있는 초 */
-const dueOf = (m: QueueMachine, due: number, off: number): number => workDays(m.from, due, off) * m.day;
+/** 약속한 날의 끝까지 돌 수 있는 초. 그 뒤에야 비는 기계면 사이의 도는 날만큼 이미 늦었다(음수) */
+const dueOf = (m: QueueMachine, due: number, off: number): number => (due >= m.from ? workDays(m.from, due, off) : -workDays(due + 1, m.from - 1, off)) * m.day;
 
 // ───────────────────────── 꽂고 빼기 ─────────────────────────
 
 /** 함께 꽂을 수 없는 것끼리의 표. 번호가 같은 다른 공구, 그리고 번호만 다른 같은 공구(한 벌로 본다 — 한 프로그램이 함께 부르면 그만큼 있는 것이다) */
-function clashes(items: readonly QueueItem[], sets: readonly (readonly number[])[]): number[][] {
+function clashes(items: readonly QueueItem[], sets: readonly (readonly number[])[]): { clash: number[][]; most: Map<string, number> } {
   const by = new Map<string, number[]>();
   items.forEach((x, i) => by.set(x.id, [...(by.get(x.id) ?? []), i]));
   /** 공구마다 한꺼번에 쓰는 가장 많은 수 */
@@ -110,7 +110,9 @@ function clashes(items: readonly QueueItem[], sets: readonly (readonly number[])
       for (const a of l) for (const b of l) pairs.add(`${a} ${b}`);
     }
   }
-  return items.map((x, i) => items.flatMap((y, j) => (i === j ? [] : x.id === y.id ? (by.get(x.id)!.length > (copies.get(x.id) ?? 1) && !pairs.has(`${i} ${j}`) ? [j] : []) : x.number !== null && x.number === y.number ? [j] : [])));
+  const clash = items.map((x, i) => items.flatMap((y, j) => (i === j ? [] : x.id === y.id ? (by.get(x.id)!.length > (copies.get(x.id) ?? 1) && !pairs.has(`${i} ${j}`) ? [j] : []) : x.number !== null && x.number === y.number ? [j] : [])));
+  // 두 벌을 세 번호로 부르면 짝마다는 함께 꽂혀도 셋이 함께는 아니다
+  return { clash, most: new Map([...copies].filter(([id, n]) => n > 1 && by.get(id)!.length > n)) };
 }
 
 /** 셈에 쓰는 표들. need · bar = 작업마다 [꽂는 것 → 쓰는가 · 그것과 함께 꽂을 수 없는 것을 쓰는가] */
@@ -122,6 +124,8 @@ interface Table {
   whole: number[];
   half: Map<number, number>;
   clash: number[][];
+  /** 부르는 번호보다 벌 수가 적은 공구(두 벌부터) → 함께 꽂을 수 있는 수 */
+  most: Map<string, number>;
   need: Uint8Array[];
   bar: Uint8Array[];
   fixed: Uint8Array[];
@@ -131,7 +135,7 @@ interface Table {
 function tableOf(ask: QueueAsk): Table {
   const n = ask.items.length;
   const both = (m: QueueMachine): number[] => [...new Set([...m.fixed, ...(m.now ?? [])])];
-  const clash = clashes(ask.items, [...ask.jobs.map((j) => j.needs), ...ask.machines.map(both)]);
+  const { clash, most } = clashes(ask.items, [...ask.jobs.map((j) => j.needs), ...ask.machines.map(both)]);
   // 같은 번호에 둘이 꽂혀 있을 수 없다: 늘 꽂아 두는 것, 먼저 적은 것이 앞선다
   const start = ask.machines.map((m) => both(m).reduce<number[]>((l, i) => (l.some((x) => clash[i]!.includes(x)) ? l : [...l, i]), []));
   const whole = ask.jobs.map((_, i) => i);
@@ -145,7 +149,7 @@ function tableOf(ask: QueueAsk): Table {
     for (const i of l) a[i] = 1;
     return a;
   };
-  return { ask, jobs, whole, half, clash, need: jobs.map((j) => mark(j.needs)), bar: jobs.map((j) => mark(j.needs.flatMap((i) => clash[i]!))), fixed: ask.machines.map((m) => mark(m.fixed)), start };
+  return { ask, jobs, whole, half, clash, most, need: jobs.map((j) => mark(j.needs)), bar: jobs.map((j) => mark(j.needs.flatMap((i) => clash[i]!))), fixed: ask.machines.map((m) => mark(m.fixed)), start };
 }
 
 /** 작업 하나에서 꽂고 뺀 것. moved = 같은 공구를 [뺀 데, 꽂은 데]로 옮긴 것(put에도 out에도 든다) */
@@ -169,7 +173,8 @@ function mount(t: Table, k: number, seq: readonly number[]): QueueStep[] {
         if (t.ask.items[c]!.id === t.ask.items[i]!.id) moved.push([c, i]);
       }
     for (const i of put) on.add(i);
-    if (on.size > slots) {
+    /** 뺄 수 있는 것을 늦게 다시 쓸 것부터 */
+    const spare = (l: readonly number[]): (readonly [number, number])[] => {
       const far = (i: number): number => {
         for (let q = p + 1; q < seq.length; q++) {
           if (t.need[seq[q]!]![i]) return q;
@@ -177,7 +182,22 @@ function mount(t: Table, k: number, seq: readonly number[]): QueueStep[] {
         }
         return Infinity;
       };
-      const free = [...on].filter((i) => !need[i] && !t.fixed[k]![i]).map((i) => [far(i), i] as const).sort((a, b) => (a[0] === b[0] ? b[1] - a[1] : b[0] - a[0]));
+      return l.filter((i) => !need[i] && !t.fixed[k]![i]).map((i) => [far(i), i] as const).sort((a, b) => (a[0] === b[0] ? b[1] - a[1] : b[0] - a[0]));
+    };
+    // 있는 벌 수를 넘겨 꽂을 수 없다: 다른 번호에 있던 것을 옮겨 온다
+    if (t.most.size)
+      for (const id of new Set(put.map((i) => t.ask.items[i]!.id))) {
+        const held = [...on].filter((i) => t.ask.items[i]!.id === id);
+        const over = held.length - (t.most.get(id) ?? Infinity);
+        const into = put.filter((i) => t.ask.items[i]!.id === id && !moved.some(([, to]) => to === i));
+        for (const [q, [, c]] of (over > 0 ? spare(held).slice(0, over) : []).entries()) {
+          on.delete(c);
+          out.push(c);
+          moved.push([c, into[q]!]);
+        }
+      }
+    if (on.size > slots) {
+      const free = spare([...on]);
       for (let q = 0; on.size > slots; q++) {
         on.delete(free[q]![1]);
         out.push(free[q]![1]);
@@ -204,7 +224,10 @@ function cannot(t: Table, job: number, k: number): Cannot | null {
   const m = t.ask.machines[k]!;
   const hit = m.fixed.find((i) => t.bar[job]![i] && !t.need[job]![i]);
   if (hit !== undefined) return { fixed: hit };
-  const n = new Set([...m.fixed, ...t.jobs[job]!.needs]).size;
+  const all = [...new Set([...m.fixed, ...t.jobs[job]!.needs])];
+  const extra = m.fixed.find((i) => all.filter((x) => t.ask.items[x]!.id === t.ask.items[i]!.id).length > (t.most.get(t.ask.items[i]!.id) ?? Infinity));
+  if (extra !== undefined) return { fixed: extra };
+  const n = all.length;
   return n > m.slots ? { short: n - m.slots } : null;
 }
 
@@ -237,7 +260,7 @@ function secOf(t: Table, lot: number, share: number, cut: number): number {
   const { sec, split } = t.jobs[lot]!;
   return share && t.whole[lot] === cut ? sec - (lot === cut ? split!.parts - share : share) * split!.each : sec;
 }
-/** 이 개수까지는 나누는 수를 모두 대어 본다. 넘으면 답이 바뀌는 데만 본다: 늦기 시작하는 개수와, 두 기계가 함께 끝나는 개수 */
+/** 이 개수까지는 나누는 수를 모두 대어 본다. 넘으면 답이 바뀌는 데만 본다: 늦기 시작하는 개수, 두 기계가 함께 끝나는 개수, 두 토막이 함께 끝나는 개수 */
 const EACH = 60;
 /** 차례들의 값. 나눈 작업(cut)이 있으면 가장 나은 개수로 나눈 것 */
 function weigh(t: Table, plan: readonly (readonly number[])[]): { mark: Score; share: number; cut: number } {
@@ -264,16 +287,25 @@ function weigh(t: Table, plan: readonly (readonly number[])[]): { mark: Score; s
   };
   const at = (share: number): Score => {
     let [late, days, last, sum] = [0, 0, 0, 0];
+    /** 나눈 작업의 늦은 쪽 */
+    let [most, done] = [0, 0];
     plan.forEach((_, k) => {
       ends(k, share, (lot, sec) => {
         const over = lateBy(t, lot, k, sec);
-        if (over) late++;
-        days += over;
         const end = realTime(t, k, sec);
         last = Math.max(last, end);
+        if (t.whole[lot] === cut) {
+          [most, done] = [Math.max(most, over), Math.max(done, end)];
+          return;
+        }
+        if (over) late++;
+        days += over;
         sum += end;
       });
     });
+    if (most) late++;
+    days += most;
+    sum += done;
     return t.ask.goal === 'few' ? [late, days, hand, n, last, sum] : [late, days, last, hand, n, sum];
   };
   if (cut < 0) return { mark: at(0), share: 0, cut };
@@ -291,14 +323,21 @@ function weigh(t: Table, plan: readonly (readonly number[])[]): { mark: Score; s
       const { due } = t.jobs[lot]!;
       if (due !== null) add(1 + (way * (dueOf(t.ask.machines[k]!, due, t.ask.off) - sec)) / each);
     });
-    let [lo, hi] = [1, parts - 1];
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const end = (k: number): number => realTime(t, k, ends(k, mid, () => {}));
-      if (end(ka) >= end(kb)) hi = mid;
-      else lo = mid + 1;
+    // 두 기계가 함께 끝나는 데와 두 토막이 함께 끝나는 데(토막 뒤에 다른 작업이 있으면 다르다)
+    for (const whole of [true, false]) {
+      const end = (k: number, q: number): number => {
+        let own = 0;
+        const all = ends(k, q, (lot, sec) => void (t.whole[lot] === cut && (own = sec)));
+        return realTime(t, k, whole ? all : own);
+      };
+      let [lo, hi] = [1, parts - 1];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (end(ka, mid) >= end(kb, mid)) hi = mid;
+        else lo = mid + 1;
+      }
+      add(lo);
     }
-    add(lo);
   }
   let best: Score | null = null;
   let share = 1;
@@ -340,13 +379,16 @@ export interface QueueRow extends QueueStep {
   from: number;
   run: number;
   to: number;
-  /** 늦은 날의 수(약속한 날 뒤로 몇 날) */
+  /** 늦은 날의 수(약속한 날 뒤로 몇 날). 나눈 작업이면 이 토막의 것 */
   late: number;
+  /** 639차 검토: 이것이 끝나면 주문이 끝나는가(나눈 작업은 늦게 끝나는 토막만) */
+  closes: boolean;
 }
 export interface QueuePlan {
   /** 기계마다의 차례 */
   rows: QueueRow[][];
   puts: number;
+  /** 늦는 작업의 수. 나눈 작업은 하나로 센다 */
   late: number;
   /** 모든 차례를 본 답인가, 아니면 끝까지 셈해 본 차례의 수 */
   exact: boolean;
@@ -443,6 +485,8 @@ export function* planQueue(ask: QueueAsk, [most, tries] = MOST): Generator<void,
   let [cut, tail] = [-1, -1];
   let lots = all;
   let front = -1;
+  /** 이미 건 앞쪽 토막의 늦음과 끝나는 때(하나만 만든다고 본 것): 뒤쪽 토막은 이보다 늦은 만큼만 더한다 */
+  let [frontOver, frontAt] = [0, 0];
   const spots = (j: number, k: number): number[] => can[j]!.filter((q) => q >= k && (j === tail ? q > (front < 0 ? k : front) : j !== cut || can[j]!.some((x) => x > q)));
   /** 아무리 짧아도 드는 초: 나눈 토막은 하나만 만든다고 본다 */
   const least = (j: number): number => (j === cut || j === tail ? jobs[cut]!.sec - (jobs[cut]!.split!.parts - 1) * jobs[cut]!.split!.each : t.jobs[j]!.sec);
@@ -473,19 +517,26 @@ export function* planQueue(ask: QueueAsk, [most, tries] = MOST): Generator<void,
     /** 적어도 한 번은 더 바꿔야 하는 고정구. 이름이 없으면 작업마다 */
     const jigs = new Set<string | number>();
     let work = 0;
+    /** 나눈 작업의 늦음: 두 토막 가운데 큰 것 */
+    let pair = frontOver;
     for (const j of rest) {
       let over = Infinity;
       for (const q of spots(j, k)) over = Math.min(over, lateBy(t, j, q, (q === k ? sec : t.jobs[j]!.needs.filter((i) => !t.start[q]!.includes(i)).length * ask.swap) + least(j)));
       // 지난 기계에만 걸 수 있는 작업이 남았다
       if (over === Infinity) return true;
-      if (over) low[0]++;
-      low[1] += over;
+      if (j === cut || j === tail) pair = Math.max(pair, over);
+      else {
+        if (over) low[0]++;
+        low[1] += over;
+      }
       for (const i of t.jobs[j]!.needs) if (!seen[i]) fresh.add(i);
       const jig = t.jobs[j]!.fixture ?? null;
       if (jig === null) jigs.add(j);
       else if (!held.get(jig)) jigs.add(jig);
       work += least(j);
     }
+    if (pair && !frontOver) low[0]++;
+    low[1] += pair - frontOver;
     const more = fresh.size * ask.swap + jigs.size * refit;
     low[H] += more;
     low[P] += fresh.size;
@@ -506,21 +557,22 @@ export function* planQueue(ask: QueueAsk, [most, tries] = MOST): Generator<void,
       const over = lateBy(t, j, k, to);
       const at = realTime(t, k, to);
       const s: Score = [...now];
-      if (over) s[0]++;
-      s[1] += over;
+      const [had, was] = j === tail ? [frontOver, frontAt] : [0, 0];
+      if (over && !had) s[0]++;
+      s[1] += Math.max(0, over - had);
       s[H] += hand;
       s[P] += put;
       s[L] = Math.max(s[L], at);
-      s[5] += at;
+      s[5] += Math.max(0, at - was);
       plan[k]!.push(j);
       used[j] = 1;
-      if (j === cut) front = k;
+      if (j === cut) [front, frontOver, frontAt] = [k, over, at];
       for (const i of t.jobs[j]!.needs) seen[i]!++;
       hold(t.jobs[j]!.fixture, 1);
       const ok = yield* walk(k, to, puts + put, s);
       for (const i of t.jobs[j]!.needs) seen[i]!--;
       hold(t.jobs[j]!.fixture, -1);
-      if (j === cut) front = -1;
+      if (j === cut) [front, frontOver, frontAt] = [-1, 0, 0];
       used[j] = 0;
       plan[k]!.pop();
       if (!ok) return false;
@@ -559,6 +611,8 @@ export function* planQueue(ask: QueueAsk, [most, tries] = MOST): Generator<void,
 
   // ── 답 ──
   const { share, cut: split } = weigh(t, best);
+  /** 나눈 작업의 토막마다 끝나는 때 */
+  const shut: [lot: number, at: number][] = [];
   const rows = best.map((seq, k): QueueRow[] => {
     let sec = 0;
     const jigs = refits(t, k, seq);
@@ -569,9 +623,15 @@ export function* planQueue(ask: QueueAsk, [most, tries] = MOST): Generator<void,
       const run = from + step.put.length * ask.swap + (jigs[p] ? refit : 0);
       sec = run + secOf(t, lot, share, split);
       const { due } = jobs[job]!;
-      return { ...step, job, parts: job === split ? (lot === job ? share : jobs[job]!.split!.parts - share) : null, refit: jigs[p]!, from, run, to: sec, late: lateBy(t, lot, k, sec) ? clockOf(machines[k]!, sec, ask.off, true).day - due! : 0 };
+      if (job === split) shut.push([lot, realTime(t, k, sec)]);
+      return { ...step, job, parts: job === split ? (lot === job ? share : jobs[job]!.split!.parts - share) : null, refit: jigs[p]!, from, run, to: sec, late: lateBy(t, lot, k, sec) ? clockOf(machines[k]!, sec, ask.off, true).day - due! : 0, closes: true };
     });
   });
+  // 주문은 늦게 끝나는 토막에서 끝난다(같으면 앞의 것)
+  if (shut.length === 2) {
+    const early = shut[1]![1] > shut[0]![1] + 1e-9 ? shut[0]![0] : shut[1]![0];
+    rows.forEach((l, k) => l.forEach((r, p) => (r.closes = best[k]![p] !== early)));
+  }
   const ends = rows.map((l, k) => [...l.reduce((on, r) => {
     for (const i of r.out) on.delete(i);
     for (const i of r.put) on.add(i);

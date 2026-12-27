@@ -458,7 +458,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'queue-ui.ts import': 1,
       'queue-ui.ts m.printNow': 1,
       // 637차: 셈하기(안에서 잡음) · 짓기(catch가 상자에 적음)
-      'finish-ui.ts (async': 1,
+      // 639차 검토: 거칠기 셈을 다시 할 수 있게 이름을 붙임((async 1 → run 2: 처음과 다시 셈하기). 기다리는 것은 모두 try 안이고, catch는 까닭을 적는다
+      'finish-ui.ts run': 2,
       'finish-ui.ts build': 1,
       // 635차: 읽기(안에서 잡음) · 짓기(catch가 상자에 적음)
       'tour-ui.ts (async': 1,

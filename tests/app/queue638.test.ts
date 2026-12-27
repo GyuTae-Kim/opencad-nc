@@ -192,3 +192,23 @@ it('고정구의 이름이 같은 작업을 잇고, 바꾸는 데와 앱이 정�
   expect(cells).toEqual(['1 a.nc고정구 바꿈: Vise 1', '3 c.nc고정구 그대로: vise  1', '2 b.nc고정구 바꿈: PLATE']);
   for (const t of ['고정구는 2번 바꿉니다.', '고정구가 같으면 10분']) expect(out.textContent).toContain(t);
 });
+
+it('나눈 작업이 늦으면 하나로 세고, CSV의 늦은 날은 늦게 끝나는 토막에만 적는다(639차 검토)', async () => {
+  const q = await box([]);
+  q.press('기계 더하기');
+  q.set('1번째 기계 비는 날', '2026-12-28');
+  q.set('2번째 기계 비는 날', '2026-12-28');
+  q.set('1번째 프로그램 만들 개수', '100');
+  q.set('1번째 프로그램 부품 하나의 시간(분)', '28');
+  q.set('1번째 프로그램 약속한 날', '2026-12-28');
+  [...q.el.querySelectorAll<HTMLLabelElement>('.qu-check')].find((x) => x.textContent === '두 기계에 나눠도 됨')!.querySelector('input')!.click();
+  await q.solved();
+  // 하나에 30분: 50시간을 반씩. 공구 둘 6분과 작업 바꾸기 30분을 더해 25시간 36분이면 나흘째다
+  const says = q.el.querySelector('.qu-out')!.textContent!;
+  for (const t of ['늦는 작업은 1개입니다.', '개수를 50개와 50개로 나눴습니다.', '주문은 둘이 다 끝나야 끝난 것이므로 늦는 작업 하나로 세고']) expect(says).toContain(t);
+  let kept: readonly LoadCell[][][] = [];
+  vi.spyOn(files, 'saveQueue').mockImplementation((_, tables) => void (kept = tables));
+  q.press('CSV로 저장');
+  await vi.waitFor(() => expect(kept.length).toBeGreaterThan(0));
+  expect(kept[0]!.slice(1).map((r) => r.at(-1))).toEqual([[3, 0], '']);
+});

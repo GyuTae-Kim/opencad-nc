@@ -96,7 +96,11 @@ export function* facesFinish(g: Omit<MillFinish, 'moves' | 'stock' | 'gone'> & {
     const index = side.joined && sides.length > 1 ? yield* sweptOf(moves, { center: moves.arcCenter, plane: moves.arcPlane, sweep: moves.arcSweep }, shapeOf, eps, cuts) : null;
     all.push({ side, moves, index });
   }
-  for (const { side, moves } of all) {
+  /** 면마다의 깎는 이동 수로 나눈 진행 */
+  const share = all.map(({ moves: x }) => x.flags.reduce((n, f, i) => n + (i < x.count && x.kind[i] !== MOVE_RAPID && !(f & FLAG_MACHINE_EST) ? 1 : 0), 0));
+  const whole = share.reduce((a, b) => a + b, 0);
+  let done = 0;
+  for (const [k, { side, moves }] of all.entries()) {
     const others = side.joined ? all.filter((o) => o.side !== side && o.index) : [];
     const [at, q] = [[0, 0, 0], [0, 0, 0]];
     const gone = (x: number, y: number, z: number): boolean => {
@@ -109,7 +113,8 @@ export function* facesFinish(g: Omit<MillFinish, 'moves' | 'stock' | 'gone'> & {
         return o.index!.swept(q[0]!, q[1]!, q[2]!);
       });
     };
-    const r = yield* millFinish({ ...g, moves, stock: side.stock, ...(side.joined ? { gone } : {}) });
+    const r = yield* millFinish({ ...g, moves, stock: side.stock, ...(side.joined ? { gone } : {}), say: (v) => g.say?.((done + share[k]! * v) / whole) });
+    done += share[k]!;
     for (const [i, l] of r.spots) out.spots.set(i, l);
     for (const [why, l] of r.lacks) for (const i of l) addLack(out, why, i);
   }

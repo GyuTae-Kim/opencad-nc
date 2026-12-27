@@ -546,7 +546,7 @@ function answer(a: Asked, plan: QueuePlan, s: Store, screen: boolean): HTMLEleme
     ]),
     ...programs.flatMap((_, i) => {
       const l = plan.rows.flat().filter((r) => r.job === i && r.parts !== null);
-      return l.length ? [li(nameOf(i), ' ', h('b', {}, `개수를 ${fmtInt(l[0]!.parts!)}개와 ${fmtInt(l[1]!.parts!)}개로 나눴습니다.`), ' ', h('span', {}, '고정구도 두 벌이 듭니다.'))] : [];
+      return l.length ? [li(nameOf(i), ' ', h('b', {}, `개수를 ${fmtInt(l[0]!.parts!)}개와 ${fmtInt(l[1]!.parts!)}개로 나눴습니다.`), ' ', h('span', {}, '고정구도 두 벌이 듭니다.'), ...(l.some((r) => r.late) ? [' ', h('span', {}, '주문은 둘이 다 끝나야 끝난 것이므로 늦는 작업 하나로 세고, 늦은 날은 늦게 끝나는 쪽의 것입니다.')] : []))] : [];
     }),
     ...plan.twice.map((i) => li(file(a.bare[i]!), ' ', h('span', {}, '두 기계에 같은 때 꽂습니다. 한 벌뿐이면 이대로 걸 수 없습니다.'))),
     ...plan.shared.map((jig) => li(file(ownOf(programs.find((x) => jigOf(ownOf(x).jig) === jig)!).jig), ' ', h('span', {}, '두 기계에 같은 때 물리는 고정구입니다. 한 벌뿐이면 이대로 걸 수 없습니다.'))),
@@ -676,7 +676,7 @@ function queueTables(a: Asked, plan: QueuePlan): LoadCell[][][] {
       ...rows.map(({ k, i, r }): LoadCell[] => {
         const x = a.programs[r.job]!;
         const [from, to] = [when(a, k, r.from, false), when(a, k, r.to, true)];
-        return [...lead(k, i, r), [r.parts ?? x.parts ?? 1, 0], day(from), [from.sec / 3600, 2], day(to), [to.sec / 3600, 2], [r.put.length, 0], [r.out.length, 0], { file: ownOf(x).jig }, r.refit ? '바꿈' : '그대로', [(r.run - r.from) / 60, 1], [(r.to - r.run) / 60, 1], { file: ownOf(x).due }, [r.late, 0]];
+        return [...lead(k, i, r), [r.parts ?? x.parts ?? 1, 0], day(from), [from.sec / 3600, 2], day(to), [to.sec / 3600, 2], [r.put.length, 0], [r.out.length, 0], { file: ownOf(x).jig }, r.refit ? '바꿈' : '그대로', [(r.run - r.from) / 60, 1], [(r.to - r.run) / 60, 1], { file: ownOf(x).due }, r.closes ? [r.late, 0] : ''];
       }),
     ],
     [

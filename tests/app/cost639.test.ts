@@ -110,6 +110,20 @@ it('막 넣은 수명의 단위를 바꿔도 수명이 남고, 이름이 같은 
   expect([boxes().map((x) => x.checked), q.rows()]).toEqual([[true, false], before]);
 });
 
+it('실제 시간은 도는 시간에만 쓴다고 말하고, 적힌 이송으로 깎는 시간보다 짧으면 두 값을 적어 알린다', () => {
+  const q = box();
+  fill(q);
+  // 깎는 시간은 2분. 실제 3분이면 도는 시간만 바뀌고 공구의 몫은 그대로다
+  expect(q.said()).toContain('실제 시간은 도는 시간에만 썼습니다. 공구의 몫은 프로그램에 적힌 이송으로 깎는 시간(2분) · 길이 · 구멍 수로 셈했습니다.');
+  expect(q.said()).not.toContain('보다 짧습니다');
+  const tool = q.rows()[3];
+  q.set('1번째 프로그램 실제로 걸린 시간(분)', '1.5');
+  expect([q.rows()[3], q.said().includes('front.nc 실제 시간 1.5분이 적힌 이송으로 깎는 시간 2분보다 짧습니다. 분으로 맞게 넣었는지 확인하십시오.')]).toEqual([tool, true]);
+  // 예상 시간이면 길 때의 표가 있고, 도는 시간만 늘린 것이라고 적는다
+  q.set('1번째 프로그램 실제로 걸린 시간(분)', '');
+  expect([q.rows()[3], q.said().includes('도는 시간만 늘린 값입니다. 공구의 몫은 그대로입니다.')]).toEqual([tool, true]);
+});
+
 it('고객에게 줄 종이와 파일에는 개수와 단가와 합계만 담는다. 안에서 볼 것에는 모두 담는다', async () => {
   const q = box();
   fill(q);
