@@ -2478,7 +2478,8 @@ export class NcViewerApp implements PanelHost {
     const v = this.viewer;
     if (!v) return;
     // 깎기 시뮬레이션이 켜져 있으면 문서 장면 + 소재 그물(sim.ts)
-    const base = this.sim?.sceneFor(d) ?? d.scene;
+    const own = this.sim?.sceneFor(d) ?? d.scene;
+    const base = d.drawn ? { ...own, lines: [...own.lines, ...d.drawn] } : own;
     // 575차: 견주는 동안은 빠진 길·더해진 길을 덧그린다(compare-ui.ts)
     const scene = d.compare?.overlay(base) ?? base;
     v.setScene(scene, { keepView: !!cam });

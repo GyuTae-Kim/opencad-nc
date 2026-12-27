@@ -1,5 +1,5 @@
 /**
- * 640차: 공구를 다른 것으로 바꿨을 때의 셈(src/swap.ts)과 S와 F만 고친 글(src/swap-feeds.ts). 답은 모두 손셈이다.
+ * 640차: 공구를 다른 것으로 바꿨을 때의 셈(src/swap.ts)과 값을 고친 새 글(src/swap-feeds.ts — 641차부터 프로그램이 적은 보정 값과 드릴의 깊이도). 답은 모두 손셈이다.
  * 무작위 가공을 손으로 푼 식과 견준 것은 README 640차 문단에 있다.
  */
 import { describe, expect, it } from 'vitest';
@@ -11,8 +11,8 @@ import { simToolRows, usedTools } from '../src/sim/setup';
 import { compareShapes } from '../src/sim/shape';
 import { prepareTool } from '../src/sim/tool';
 import { compPlan, viaOf, type CompAs, type CompPlan } from '../src/sim/via';
-import { condsOf, firstLook, judgeSwap, opsOf, placesOf, prepareSwap, shiftPlan, simOf, toolGap, wasOf, type OwnTool, type SwapAnswer, type SwapFacts } from '../src/swap';
-import { makeSpeeds, sameButSpeed } from '../src/swap-feeds';
+import { condsOf, firstLook, judgeSwap, opsOf, placesOf, prepareSwap, shiftPlan, simOf, tipOf, toolGap, wasOf, type OwnTool, type SwapAnswer, type SwapFacts } from '../src/swap';
+import { makeSpeeds, sameButSpeed, type SwapMore } from '../src/swap-feeds';
 import { sourceLine } from '../src/text';
 
 const run = <T>(g: Generator<unknown, T>): T => {
@@ -145,7 +145,7 @@ describe('구멍을 내는 공구', () => {
   });
 });
 
-describe('S와 F만 고친 글', () => {
+describe('값을 고친 새 글', () => {
   const TWO = '(T1 D10 END MILL 4 FLUTE)\n(T2 D6 END MILL 2 FLUTE)\nG21 G90 G17 G54\nT1 M6\nS3000 M3\nG0 X0 Y0 Z5.\nG1 Z-1. F200\nX50. F800.\nY10.\nG0 Z5.\nT2 M6\nS5000 M3\nG0 X0 Y0\nG1 Z-1. F150\nX9.\nG0 Z5.\nM30\n';
   /** 달라진 줄, 짓지 않으면 [줄, 까닭의 앞부분] */
   const make = (text: string, dia: number, teeth: number, most: number | null = null): (string | number)[] => {
@@ -161,12 +161,41 @@ describe('S와 F만 고친 글', () => {
   };
   it('절삭 속도와 날 하나의 이송을 지키고, 주축의 한도를 넘지 않는다. 다른 공구의 줄은 그대로다', () => {
     // S = 3000 × 10 ÷ 8, F = 800 ÷ (3000 × 4) × 3 × 3750
-    expect([make(TWO, 8, 3), make(TWO, 8, 3, 3500), make(TWO, 10, 4)]).toEqual([['5 S3750 M3', '7 G1 Z-1. F187', '8 X50. F750.'], ['5 S3500 M3', '7 G1 Z-1. F175', '8 X50. F700.'], [0, '바꿀 S와 F가 없습']]);
+    expect([make(TWO, 8, 3), make(TWO, 8, 3, 3500), make(TWO, 10, 4)]).toEqual([['5 S3750 M3', '7 G1 Z-1. F187', '8 X50. F750.'], ['5 S3500 M3', '7 G1 Z-1. F175', '8 X50. F700.'], [0, '바꿀 값이 이 파일에']]);
   });
   it('회전당 이송에는 회전수의 비를 곱하지 않는다', () => {
     expect(make(TWO.replace('G54', 'G54 G95').replace('F200', 'F0.08').replace('F800.', 'F0.2').replace('F150', 'F0.05'), 8, 3)).toEqual(['5 S3750 M3', '7 G1 Z-1. F0.06', '8 X50. F0.15']);
   });
   it('뒤의 공구가 물려받는 F와 변수로 적은 F가 있으면 짓지 않는다', () => {
     expect([make(TWO.replace('G1 Z-1. F150', 'G1 Z-1.'), 8, 3), make(TWO.replace('F800.', 'F#101').replace('G21', '#101=800.\nG21'), 8, 3)]).toEqual([[8, '이 줄의 값을 다른 '], [9, '값을 변수나 식으로 ']]);
+  });
+  /** 641차: S와 F는 그대로 두고 보정 값이나 깊이만. 달라진 줄, 짓지 않으면 [줄, 까닭의 앞부분], 다시 읽어 다르면 그 까닭 */
+  const deeper = (text: string, more: SwapMore, name = 'a.nc', dialect = 'fanuc'): unknown[] => {
+    const load = (t: string) => parseForView(name, new TextEncoder().encode(t), { ...(name.endsWith('.h') ? {} : { dialect }), steps: true } as never).nc!;
+    const nc = load(text);
+    const r = run(makeSpeeds(nc as never, new TextEncoder().encode(text), 1, [], more));
+    if (!r.ok) return [r.whys[0]!.line + 1, r.whys[0]!.text.slice(0, 11)];
+    const now = new TextDecoder().decode(r.made.bytes);
+    const bad = run(sameButSpeed(nc as never, load(now) as never, r.want));
+    return bad ? ['다름', bad.line + 1] : now.split('\n').flatMap((t, i) => (t === text.split('\n')[i] ? [] : [`${i + 1} ${t}`]));
+  };
+  it('프로그램이 스스로 적은 보정 값을 반지름의 차이만큼 고친다. 다른 번호 · 마모 · 다른 공구가 쓰는 번호는 건드리지 않는다', () => {
+    const at = (line: string): string => POCKET.replace('S1000 M3', `S1000 M3\n${line}`);
+    const by = (dr: number): SwapMore => ({ dr, drop: null });
+    expect([deeper(at('G10 L12 P1 R5.'), by(-1)), deeper(at('G10 L12 P1 R5.\nG10 L13 P1 R-0.02\nG10 L12 P2 R3.'), by(-0.5)), deeper(POCKET, by(-1)), deeper(at('G10 L12 P1 R#100').replace('G21', '#100=5.\nG21'), by(-1))]).toEqual([['4 G10 L12 P1 R4.'], ['4 G10 L12 P1 R4.5'], [0, '바꿀 값이 이 파일에'], [5, '보정 값을 변수나 식']]);
+    const shared = `${at('G10 L12 P1 R5.').replace('M30\n', '')}T2 M6 (T2 D10 END MILL)\nS900 M3\nG0 X30. Y20.\nG1 Z-6. F300\nG41 D1 G1 X30. Y10.\nX50.\nG40 Y20.\nG0 Z5.\nM30\n`;
+    expect(deeper(shared, by(-1))[1]).toBe('이 줄의 보정 값을 ');
+    expect([deeper(POCKET.replace('G41 D1 G1', 'G41.1 D10. G1'), by(-1), 'a.ngc', 'linuxcnc'), deeper('G71 G90 G17 G54\n$TC_DP6[1,1]=5\nT1 D1 M6 ; D10 END MILL\nS1000 M3\nG0 X30 Y20 Z5\nG1 Z-5 F400\nG41 X30 Y10\nX50\nG40 Y20\nG0 Z5\nM30\n', by(-1.25), 'a.mpf', 'siemens'), deeper('BEGIN PGM A MM\nTOOL DEF 1 L+0 R+5\nTOOL CALL 1 Z S1000 ; D10 END MILL\nL X+30 Y+20 Z+5 R0 FMAX M3\nL Z-5 F400\nL X+30 Y+14 RL\nL X+40\nL Y+20 R0\nL Z+5 R0 FMAX M30\nEND PGM A MM\n', by(-1), 'a.h')]).toEqual([['13 G41.1 D8. G1 X30. Y10.'], ['2 $TC_DP6[1,1]=3.75'], ['2 TOOL DEF 1 L+0 R+4']]);
+  });
+  it('끝각이 다른 드릴은 구멍마다 바닥만 옮긴다. 쪼는 자리 · 물러나는 높이는 그대로고, 원뿔만 들어가는 구멍이 있으면 짓지 않는다', () => {
+    // 5 ÷ tan 70° − 5 ÷ tan 59° = −1.18445
+    const tip = (a0: number, a1: number): SwapMore => ({ dr: 0, drop: { by: tipOf(10, a1) - tipOf(10, a0), tip: tipOf(10, a0), top: 0 } });
+    const G = (c: string): string => `G21 G90 G17 G54\nT1 M6 (T1 D10 DRILL 118DEG)\nS500 M3\nG0 X20. Y20. Z5.\n${c}\nG80\nM30\n`;
+    expect([deeper(G('G81 X20. Y20. Z-20. R2. F120\nX40. Z-12.\nX60.'), tip(118, 140)), deeper(G('G91 G81 Z-22. R-3. F120\nX20.\nG90'), tip(118, 140)), deeper(G('G1 Z-8. F120\nG0 Z2.\nZ-7.\nG1 Z-16.\nG0 Z5.'), tip(118, 140))]).toEqual([['5 G81 X20. Y20. Z-18.816 R2. F120', '6 X40. Z-10.816'], ['5 G91 G81 Z-20.816 R-3. F120'], ['8 G1 Z-14.816']]);
+    // 더 깊어져 쪼는 수가 하나 느는 것도 같은 구멍이다
+    expect(deeper(G('G83 X20. Y20. Z-22.5 R2. Q5. F120').replace('118', '140'), tip(140, 118))).toEqual(['5 G83 X20. Y20. Z-23.684 R2. Q5. F120']);
+    expect([deeper(G('G81 X20. Y20. Z-2.5 R2. F120'), tip(118, 140)), deeper(G('G81 X20. Y20. Z-#1 R2. F120').replace('G21', '#1=20.\nG21'), tip(118, 140)), deeper(G('G81 X20. Y20. Z-20. R2. F120\nG80\nG1 Z-5. F100\nX30.'), tip(118, 140)), deeper(G('G91 G1 Z-25. F120\nG0 Z25.\nG90'), tip(118, 140))]).toEqual([[5, '드릴 끝의 원뿔만 들'], [6, '구멍의 깊이를 변수나'], [8, '이 드릴로 옆으로도 '], ['다름', expect.any(Number)]]);
+    const hole = (c: string): string => `G71 G90 G17 G54\nT1 D1 M6 ; D10 DRILL 118DEG\nS500 M3 F120\nG0 X20 Y20 Z5\n${c}\nM30\n`;
+    expect([deeper(hole('CYCLE81(5,0,2,,20)'), tip(118, 140), 'a.mpf', 'siemens'), deeper(hole('MCALL CYCLE82(5,0,2,-20,,0.5)\nX20 Y20\nX40\nMCALL'), tip(118, 140), 'a.mpf', 'siemens')]).toEqual([['5 CYCLE81(5,0,2,,18.816)'], ['5 MCALL CYCLE82(5,0,2,-18.816,,0.5)']]);
   });
 });

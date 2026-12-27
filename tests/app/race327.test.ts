@@ -303,7 +303,8 @@ afterEach(() => {
 // 638차: 부모가 넘긴 파일 열기를 기다려 답함(app.ts 51 → 52, openTurn으로 뒤 열기를 가림), 걸 차례 상자 조각 받기 then(kit-ui.ts, 누를 때의 문서로) · 인쇄 조각 받기 then(queue-ui.ts, 그 답이 그대로일 때만)
 // 639차: 견적 상자 조각 받기 then(kit-ui.ts 1 → 2, 누를 때의 문서로) · 인쇄 조각 받기 then(cost-ui.ts, 그 답이 그대로일 때만) · 엑셀 쓰기 조각 받기 then(export-data.ts, 누를 때의 표로)
 // 640차: 공구 바꿔 보기 조각 받기 then(kit-ui.ts 2 → 3, 누를 때의 문서로) · 그 상자의 기다림(swap-ui.ts 5 — 깎기 조각 둘 · 견주기 · 짓기 · 인쇄 조각. 신호와 문서로 늦은 답을 버리고, 값을 고치면 앞의 것을 끊음), 비중과 단가 파일 읽기 then(cost-ui.ts 1 → 2, 상자를 닫았으면 버리고 읽는 사이에 바뀐 값 위에 더함)
-const SITES: Record<string, number> = { 'kit-ui.ts': 3, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 23, 'i18n.ts': 1 };
+// 641차: 남은 살 깎기 조각 받기 then(kit-ui.ts 3 → 4, 누를 때의 문서로) · 그 상자의 기다림(rest-ui.ts 5 — 깎기 조각 둘 · 찾기와 확인 · 인쇄 조각. 신호와 문서로 늦은 답을 버리고, 값을 고치면 앞의 것을 끊음)
+const SITES: Record<string, number> = { 'rest-ui.ts': 5, 'kit-ui.ts': 4, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 7, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 23, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

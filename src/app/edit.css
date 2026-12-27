@@ -820,3 +820,48 @@ b.qu-late {
     color: #000;
   }
 }
+
+/* 641차: 남은 살 깎기(rest-ui.ts) — 까닭의 칸, 위에서 본 벽과 새 길 */
+.rm-why {
+  min-width: 180px;
+}
+.rm-plan {
+  margin: 10px 0 0;
+}
+.rm-plan svg {
+  display: block;
+  width: min(100%, 460px);
+  border: 1px solid var(--border);
+}
+.rm-plan path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.rm-wall {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+}
+.rm-road {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.rm-no {
+  fill: var(--text);
+}
+@media print {
+  .sheet .rm-plan {
+    break-inside: avoid;
+  }
+  .sheet .rm-plan svg {
+    border-color: #999;
+  }
+  .sheet .rm-wall {
+    stroke: #555;
+  }
+  .sheet .rm-road {
+    stroke: #000;
+  }
+  .sheet .rm-no {
+    fill: #000;
+  }
+}

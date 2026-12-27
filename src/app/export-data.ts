@@ -264,8 +264,8 @@ export const saveKit = (d: NcDoc, tables: readonly LoadCell[][][]): void => save
 /** 638차: 기계에 걸 차례(queue-ui.ts) */
 export const saveQueue = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-queue.csv', (lang) => loadCsv(d, tables, lang));
 /** 639차: 가공비 견적(cost-ui.ts). 고객에게 줄 것과 안에서 볼 것은 이름도 다르다. 엑셀은 표마다 시트 하나, CSV는 빈 줄로 나눈다 */
-export function saveCost(d: NcDoc, tables: readonly (readonly [name: string, rows: LoadCell[][]])[], as: 'csv' | 'xlsx', customer: boolean): void {
-  const tail = customer ? '-quote' : '-cost';
+export function saveCost(d: NcDoc, tables: readonly (readonly [name: string, rows: LoadCell[][]])[], as: 'csv' | 'xlsx', customer: boolean | 'order'): void {
+  const tail = customer === 'order' ? '-order' : customer ? '-quote' : '-cost';
   if (as === 'csv') return saveCsv(d, `${tail}.csv`, (lang) => loadCsv(d, tables.map(([, rows]) => rows), lang));
   void import('./xlsx').then(
     (m) =>
@@ -290,6 +290,8 @@ export const saveGauge = (d: NcDoc, tables: readonly LoadCell[][][]): void => sa
 export const saveFinish = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-finish.csv', (lang) => loadCsv(d, tables, lang));
 /** 640차: 공구 바꿔 보기(swap-ui.ts) */
 export const saveSwap = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-swap.csv', (lang) => loadCsv(d, tables, lang));
+/** 641차: 남은 살 깎기(rest-ui.ts) */
+export const saveRest = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-rest.csv', (lang) => loadCsv(d, tables, lang));
 /** 635차: 빈 이동 줄이기(tour-ui.ts tourTables) */
 export const saveTour = (d: NcDoc, tables: readonly LoadCell[][][]): void => saveCsv(d, '-tour.csv', (lang) => loadCsv(d, tables, lang));
 /** 620차: 다른 컨트롤러로 옮길 때 달라지는 줄(port-ui.ts) */

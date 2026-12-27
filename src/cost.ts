@@ -16,6 +16,8 @@
  *
  * **닳은 몫**: 깎은 양 ÷ 수명. 수명이 부품 하나보다 짧아도 그대로다. whole이면 버리는 몫까지: 부품 사이에서만 갈므로 1 ÷ (공구 하나로 되는 부품 수), 부품 가운데서 갈면 드는 공구의 수(kit.ts planOf와 같다).
  *
+ * **한 주문의 여러 부품**(641차, orderOf): 부품마다 위와 같이 셈하되, 이름이 같은 준비는 한 번만 세어 그 부품들이 똑같이 나눠 갖는다. 최소 금액은 부품마다가 아니라 주문의 합에 한 번만 본다.
+ *
  * **반올림**: 한 개의 값을 step의 배수로 반올림하고, 합은 거기에 개수를 곱한 것이다. 몫마다의 줄은 버림한 뒤 남은 step을 끝수가 큰 줄부터 하나씩 얹어, 줄의 합이 늘 한 개의 값과 같다.
  */
 
@@ -171,6 +173,65 @@ export function costLacks(a: CostAsk): CostLack[] {
     if (l.value === null) out.push({ what: 'line', line });
   });
   return out;
+}
+
+// ───────────────────────── 한 주문의 여러 부품 ─────────────────────────
+
+/** 641차: 주문에 담은 부품 하나 */
+interface OrderItem {
+  ask: CostAsk;
+  count: number;
+  /** 프로그램마다 준비의 이름. 이름이 같으면 같은 준비다(빈 글이면 이 부품만의 것) */
+  setups: readonly string[];
+}
+/** 함께 쓰는 준비 하나 */
+interface OrderSetup {
+  name: string;
+  /** 드는 초와, 나눠 갖는 부품의 번호 */
+  sec: number | null;
+  parts: number[];
+  /** 부품마다 넣은 시간이나 시간당 값이 다르다(가장 비싼 것으로 셈함) */
+  uneven: boolean;
+}
+export interface Order {
+  /** 부품마다의 물음(준비를 나눠 가진 뒤)과 답. 줄의 합계 = 한 개의 값 × 개수 */
+  rows: { ask: CostAsk; at: CostAt }[];
+  setups: OrderSetup[];
+  sum: number;
+  /** 최소 주문 금액에 모자라 더 받는 돈 */
+  fill: number;
+  total: number;
+}
+export function orderOf(items: readonly OrderItem[], least: number, step: number): Order {
+  const nameAt = (i: number, k: number): string => (items[i]!.setups[k] ?? '').trim();
+  const price = (r: CostRun): number => (r.setup ?? 0) * (r.setupRate ?? 0);
+  const groups = new Map<string, { i: number; r: CostRun }[]>();
+  items.forEach((x, i) => x.ask.runs.forEach((r, k) => ((name) => name && groups.set(name, [...(groups.get(name) ?? []), { i, r }]))(nameAt(i, k))));
+  /** 준비마다 셈에 쓸 것: 가장 비싼 것. 값을 모르면 시간이 긴 것 */
+  const lead = new Map([...groups].map(([name, l]) => [name, l.reduce((a, b) => (price(b.r) > price(a.r) || (price(b.r) === price(a.r) && (b.r.setup ?? -1) > (a.r.setup ?? -1)) ? b : a)).r]));
+  const setups = [...groups].flatMap(([name, l]): OrderSetup[] => {
+    const parts = [...new Set(l.map((x) => x.i))];
+    const told = l.filter((x) => x.r.setup !== null);
+    return l.length > 1 ? [{ name, sec: lead.get(name)!.setup, parts, uneven: told.some((x) => x.r.setup !== told[0]!.r.setup || x.r.setupRate !== told[0]!.r.setupRate) }] : [];
+  });
+  const rows = items.map((x, i) => {
+    const seen = new Set<string>();
+    const runs = x.ask.runs.map((r, k): CostRun => {
+      const name = nameAt(i, k);
+      if (!name) return { ...r, share: 1 };
+      // 한 부품의 두 프로그램이 같은 준비를 쓰면 한 번만
+      if (seen.has(name)) return { ...r, setup: 0, share: 1 };
+      seen.add(name);
+      const { setup, setupRate } = lead.get(name)!;
+      return { ...r, setup, setupRate, share: new Set(groups.get(name)!.map((q) => q.i)).size };
+    });
+    const ask = { ...x.ask, runs, least: 0, others: 0 };
+    return { ask, at: costAt(ask, x.count) };
+  });
+  const tidy = (v: number): number => Number(v.toPrecision(14));
+  const sum = tidy(rows.reduce((n, r) => n + r.at.total, 0));
+  const fill = tidy(Math.ceil(Number((Math.max(0, least - sum) / step).toPrecision(12))) * step);
+  return { rows, setups, sum, fill, total: tidy(sum + fill) };
 }
 
 // ───────────────────────── 소재 ─────────────────────────

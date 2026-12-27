@@ -453,6 +453,14 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'cost-ui.ts import': 1,
       // 640차: 비중과 단가 파일 읽기(then의 둘째가 알림), 공구 바꿔 보기 — 상자 조각 받기(kit-ui.ts 2 → 3), 깎아 보기와 짓기(안에서 잡아 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄
       'cost-ui.ts f.text': 1,
+      // 641차: 남은 살 깎기 — 상자 조각 받기(kit-ui.ts 3 → 4), 찾기(안에서 잡아 상자에 적음), 인쇄 조각 받기(then의 둘째가 받음)와 인쇄, 고른 길 알리기. 나머지는 약속이 아니라 값을 버리는 줄(글 바꾸기 · 까닭 적기 · 저장)
+      'rest-ui.ts run': 1,
+      'rest-ui.ts p.host.simLoader': 1,
+      'rest-ui.ts import': 1,
+      'rest-ui.ts x.printNow': 1,
+      'rest-ui.ts (percent.textContent': 1,
+      'rest-ui.ts (x.whys': 4,
+      'cost-ui.ts (all': 1,
       'swap-ui.ts run': 1,
       'swap-ui.ts write': 1,
       'swap-ui.ts p.host.simLoader': 1,
@@ -460,7 +468,7 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'swap-ui.ts x.printNow': 1,
       'cost-ui.ts m.printNow': 1,
       'export-data.ts import': 1,
-      'kit-ui.ts import': 3,
+      'kit-ui.ts import': 4,
       'queue-ui.ts solve': 1,
       'queue-ui.ts import': 1,
       'queue-ui.ts m.printNow': 1,

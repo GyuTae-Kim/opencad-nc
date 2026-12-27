@@ -3,7 +3,7 @@
  *
  * - 프로그램의 공구 하나와 가진 공구들을 견줘, 되는 것부터 늘어놓는다: 그대로 쓸 수 있음 · 값을 바꾸면 쓸 수 있음 · 아직 모름 · 쓸 수 없음. 앱이 짐작하는 값은 없고, 모르는 것이 있으면 써도 된다고 하지 않는다.
  * - 가진 공구는 공구함마다 이 브라우저에 기억하고(늘 mm로) 파일로 주고받는다.
- * - S와 F를 바꾼 파일은 다시 읽어 길과 다른 공구의 값이 처음과 같을 때만 저장할 수 있다.
+ * - 값을 바꾼 파일(S · F, 641차부터 프로그램이 적은 보정 값과 드릴의 Z)은 다시 읽어 길과 다른 공구의 값이 처음과 같을 때만 저장할 수 있다.
  */
 import './edit.css';
 import { holeTools } from '../holes';
@@ -14,8 +14,9 @@ import { cutStages, lengthOf } from '../sim/load';
 import type { ShapeInput, ShapeResult } from '../sim/shape';
 import type { CompAs } from '../sim/via';
 import type { ShapeReply } from '../sim/shape-protocol';
-import { OWN_KINDS, SWAP_ORDER, condsOf, firstLook, judgeSwap, opsOf, ownFamily, placesOf, prepareSwap, simOf, wasOf, type OwnKind, type OwnTool, type SwapAnswer, type SwapCond, type SwapFacts, type SwapPlace, type SwapSay, type SwapState, type WasTool } from '../swap';
-import { makeSpeeds, sameButSpeed } from '../swap-feeds';
+import { OWN_KINDS, SWAP_ORDER, condsOf, firstLook, judgeSwap, opsOf, ownFamily, placesOf, prepareSwap, simOf, tipOf, wasOf, type OwnKind, type OwnTool, type SwapAnswer, type SwapCond, type SwapFacts, type SwapPlace, type SwapSay, type SwapState, type WasTool } from '../swap';
+import { slotIn } from '../swap-depth';
+import { makeSpeeds, sameButSpeed, type SwapMore } from '../swap-feeds';
 import { sourceLine, sourceText } from '../text';
 import { bookBar, readBook, type Book } from './book-ui';
 import { ParseWorkerClient } from './client';
@@ -134,6 +135,8 @@ interface Solved {
   /** 갈래가 달라 보지 않은 공구의 수 */
   others: number;
   guessed: boolean;
+  /** 641차: 소재 윗면(면이 여럿이면 null) */
+  top: number | null;
 }
 
 export function startSwap(p: InfoPanel, d: NcDoc): void {
@@ -394,6 +397,10 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
   const opText = (o: ReturnType<typeof opsOf>[0], go: Line): HTMLElement =>
     h('li', {}, go(m.line[o.first]!), ' ', h('span', {}, o.lost ? '반경 보정 값을 모르는 길이 있습니다.' : o.dial && o.plain > 1e-9 ? '반경 보정을 켠 길과 공구의 가운데 길이 섞여 있습니다. 가운데 길은 지름이 다르면 벽이 어긋납니다.' : o.dial ? '반경 보정을 켠 길입니다. 보정 값을 바꾸면 벽이 그대로 나옵니다. 안쪽 귀는 굵은 공구면 살이 남고 가는 공구면 더 파입니다.' : o.plain ? '공구의 가운데 길이 적혀 있습니다. 지름이 다르면 벽이 반지름의 차이만큼 어긋납니다.' : `구멍 ${fmtInt(o.holes)}개를 뚫습니다.`));
 
+  /** 프로그램이 스스로 적어, 새 파일에서 고칠 수 있는 보정 값인가 */
+  const written = (q: SwapFacts['dials'][0]): boolean => q.where === 'program' && Math.abs(q.to - q.from) > 1e-9 && slotIn({ source: q.slot, line: q.line }) !== null;
+  /** S와 F 말고 새 파일에서 고칠 것이 있나 */
+  const inFile = (r: Row): boolean => r.answer.change.some((x) => x.code === 'depth') || !!r.facts?.dials.some(written);
   /** 답 하나 */
   function item(r: Row, s: Solved, go: Line, screen: boolean, i: number): HTMLElement {
     const { answer: a, facts } = r;
@@ -402,7 +409,7 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
     // 쓸 수 없는 공구에 바꿀 값을 적으면 바꾸면 된다고 읽힌다(CSV에는 둔다)
     const changed = a.state === 'no' ? [] : r.conds.filter((c) => c.spin2 !== c.spin || c.feed2 !== c.feed);
     const items = (name: string, n: number, make: (k: number) => HTMLElement): Node[] => (screen ? (moreList(d, `${name} ${i}`, h('ul', { class: 'rs-why' }), n, 5, make).filter(Boolean) as HTMLElement[]) : [h('ul', {}, ...Array.from({ length: Math.min(n, PRINTED) }, (_, k) => make(k)), ...(n > PRINTED ? [h('li', {}, `… ${fmtInt(n - PRINTED)}개 더`)] : []))]);
-    const build = button('S와 F를 바꾼 새 파일 짓기', 'btn small');
+    const build = button('값을 바꾼 새 파일 짓기', 'btn small');
     build.addEventListener('click', () => void write(r, s));
     return h(
       'section',
@@ -421,7 +428,8 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
             ),
           ]
         : []),
-      ...(screen && changed.length && changed.every((c) => c.spin2 !== null && c.feed2 !== null) ? [h('div', { class: 'share-actions' }, build)] : []),
+      ...(screen && a.state !== 'no' && (changed.length || inFile(r)) && r.conds.every((c) => c.spin2 !== null && c.feed2 !== null) ? [h('div', { class: 'share-actions' }, build)] : []),
+      ...(screen && a.state === 'change' && !changed.length && !inFile(r) ? [h('p', { class: 'ce-note' }, '보정 값이 기계에만 있어 이 파일에는 고칠 줄이 없습니다.')] : []),
     );
   }
   function answer(s: Solved, go: Line, screen: boolean): HTMLElement[] {
@@ -484,7 +492,7 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
         rows.push(r);
       }
       rows.sort((a, b) => SWAP_ORDER[a.answer.state] - SWAP_ORDER[b.answer.state] || worst(a) - worst(b));
-      done = { number, was, rows, others: tools().length - same.length, guessed: parts.some((x) => x.guessed) };
+      done = { number, was, rows, others: tools().length - same.length, guessed: parts.some((x) => x.guessed), top: parts.length === 1 && !parts[0]!.req.moves.back ? parts[0]!.req.grid.top : null };
       out.replaceChildren(...answer(done, at, true));
       for (const b of [print, csv]) b.disabled = false;
       const n = rows.filter((r) => r.answer.state === 'ok' || r.answer.state === 'change').length;
@@ -596,7 +604,10 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
       const first = await read(bytes, signal);
       if (!alive()) return;
       if (!first?.steps || first.moves.count !== m.count) return refuse('지은 파일을 읽지 못했습니다.');
-      const got = await sliced(makeSpeeds(first as never, bytes, s.number, r.conds), alive);
+      const dial = r.facts?.dials.find(written);
+      const depth = r.answer.change.find((x) => x.code === 'depth')?.v;
+      const more: SwapMore = { dr: dial ? dial.to - dial.from : 0, drop: depth ? { by: depth[0]!, tip: tipOf(r.own.dia! / mm, depth[1]!), top: s.top } : null };
+      const got = await sliced(makeSpeeds(first as never, bytes, s.number, r.conds, more), alive);
       if (!got) return;
       if (!got.ok) return refuse(got.whys[0]!.text, got.whys[0]!.line);
       const now = await read(got.made.bytes, signal);
@@ -609,16 +620,19 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
       for (let i = 0; i < now.source.lineCount; i++) if (sourceLine(now.source, i) !== sourceLine(first.source, i)) changed.push(i);
       delete d.shown?.['swap-made'];
       const code = (t: string): HTMLElement => h('code', { translate: 'no' }, t.trim());
-      const by = r.answer.change.filter((x) => x.code === 'dial' || x.code === 'depth');
+      // 기계에만 있는 보정 값은 파일로 고칠 수 없다
+      const left = r.facts?.dials.filter((q) => Math.abs(q.to - q.from) > 1e-9 && !written(q)) ?? [];
+      const by = left.length ? sayText({ code: 'dial', v: [] }, { ...r, facts: { ...r.facts!, dials: left } }, at) : [];
       show(
-        head('S와 F를 바꾼 새 파일'),
-        h('p', {}, h('b', {}, `고친 줄 ${fmtInt(changed.length)}개`), ' ', h('span', {}, '나머지 줄은 바이트까지 처음 그대로이고, 길과 다른 공구의 값도 처음과 같습니다.')),
+        head('값을 바꾼 새 파일'),
+        h('p', {}, h('b', {}, `고친 줄 ${fmtInt(changed.length)}개`), ' ', h('span', {}, got.whole === null ? '나머지 줄은 바이트까지 처음 그대로이고, 길과 다른 공구의 값도 처음과 같습니다.' : '나머지 줄은 바이트까지 처음 그대로이고, 이 드릴의 구멍 바닥 말고는 길과 다른 공구의 값도 처음과 같습니다.')),
         ...(moreList(d, 'swap-made', h('ul', { class: 'rs-why uf-text' }), changed.length, 10, (k) => h('li', {}, h('span', { class: 'ce-at' }, mixSpan(lineAtLabel(d, changed[k]!))), ' ', code(sourceLine(first.source, changed[k]!)), ' → ', code(sourceLine(now.source, changed[k]!)))).filter(Boolean) as HTMLElement[]),
-        ...(by.length ? [h('p', { class: 'ud-error' }, h('b', {}, '이 파일에는 S와 F만 고쳤습니다. 아래는 직접 바꾸십시오.')), h('ul', { class: 'rs-why' }, ...by.map((x) => h('li', {}, ...sayText(x, r, at))))] : []),
+        ...(by.length ? [h('p', { class: 'ud-error' }, h('b', {}, '이 보정 값은 기계에만 있어 파일에서 고치지 못했습니다. 직접 바꾸십시오.')), h('p', {}, ...by)] : []),
+        ...(got.whole === null ? [] : [h('p', {}, h('b', {}, depth![0]! > 0 ? `구멍을 ${len(depth![0]!)} ${u} 더 깊게 뚫습니다.` : `구멍을 ${len(-depth![0]!)} ${u} 더 얕게 뚫습니다.`), ' ', h('span', {}, `소재 윗면에서 잰 온 지름의 깊이가 가장 얕은 구멍: ${len(got.whole)} ${u}. 고친 뒤에도 같습니다.`), ...(depth![0]! > 0 ? [' ', h('span', {}, '뚫고 나가는 구멍이면 드릴 끝이 바이스나 받침에 닿지 않는지 보십시오.')] : []))]),
         ...r.answer.note.map((x) => h('p', {}, ...sayText(x, r, at))),
       );
       const ext = /\.[^.]+$/.exec(d.name)?.[0] ?? '';
-      ready = (): void => withExport('새 파일로 저장', (x) => x.saveText(d.name, `-swap${ext}`, got.made.bytes, 'S와 F를 바꾼 프로그램을 새 파일로 저장했습니다. 처음 파일은 그대로입니다.'));
+      ready = (): void => withExport('새 파일로 저장', (x) => x.saveText(d.name, `-swap${ext}`, got.made.bytes, '값을 바꾼 프로그램을 새 파일로 저장했습니다. 처음 파일은 그대로입니다.'));
       save.disabled = false;
       save.focus({ preventScroll: true });
     } catch (e) {

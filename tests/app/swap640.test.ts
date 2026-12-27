@@ -57,9 +57,9 @@ const EM = { '날 길이': '20', '홀더 밖 길이': '40', '날 수': '3' };
 const NOOK = '안쪽 귀 4곳이 더 파입니다: 반지름 5 → 4, 가장 크게 0.414 mm. 도면에 귀의 반지름이 있으면 확인하십시오.';
 let went: number[] = [];
 let doc: NcDoc;
-function open(as?: 'outline'): void {
+function open(as?: 'outline', text = TEXT): void {
   document.querySelector('#app')!.replaceChildren(document.createElement('main'));
-  const bytes = new TextEncoder().encode(TEXT);
+  const bytes = new TextEncoder().encode(text);
   doc = createDoc('part.nc', bytes.length, parseForView('part.nc', bytes.slice(), { dialect: 'fanuc' }));
   if (as) doc.compAs = as;
   const quiet = (): void => {};
@@ -94,7 +94,7 @@ afterAll(() => {
   document.body.replaceChildren();
 });
 
-it('되는 것부터 늘어놓고, 어긋난 데의 크기와 줄, 바꿀 보정 값과 회전수를 적는다. 새 파일은 S와 F만 고친다', async () => {
+it('되는 것부터 늘어놓고, 어긋난 데의 크기와 줄, 바꿀 보정 값과 회전수를 적는다. 새 파일은 고칠 값만 고친다', async () => {
   open('outline');
   expect(said()).toBe('가진 공구를 하나는 더하십시오.');
   tool(1, { 이름: 'THICK', 지름: '12', ...EM });
@@ -118,9 +118,9 @@ it('되는 것부터 늘어놓고, 어긋난 데의 크기와 줄, 바꿀 보정
   expect(printed.mock.calls[0]![0].textContent).toContain(NOOK);
   const nooks = sheets[1]!.filter((r) => r[3] === '안쪽 귀가 더 파임');
   expect([sheets[0]!.filter((r) => r[4] === NOOK).map((r) => r[0]), nooks.map((r) => [r[0], (r[4] as readonly number[])[0]!.toFixed(3)]), nooks.every((r) => (r[9] as { line: number }).line >= 14)]).toEqual([[{ file: 'THIN' }], Array.from({ length: 4 }, () => [{ file: 'THIN' }, '0.414']), true]);
-  press('S와 F를 바꾼 새 파일 짓기');
+  press('값을 바꾼 새 파일 짓기');
   await vi.waitFor(() => expect(box().textContent).toContain('고친 줄 2개'));
-  expect(box().textContent).toContain('이 파일에는 S와 F만 고쳤습니다. 아래는 직접 바꾸십시오.');
+  expect(box().textContent).toContain('이 보정 값은 기계에만 있어 파일에서 고치지 못했습니다. 직접 바꾸십시오.');
   // 새 파일만 들고 기계로 가도 보이게: 답에 한 번, 새 파일 곁에 한 번
   expect(box().textContent!.split(NOOK).length - 1).toBe(2);
   expect(left(box())).toEqual([]);
@@ -148,4 +148,28 @@ it('보정 값과 날 수를 모르면 아직 모른다고 하고, 넣은 공구
   expect(answers()).toEqual(['값을 바꾸면 쓸 수 있음 THIN · 평 엔드밀 ø8']);
   box().querySelector<HTMLElement>('.sw-one .linkish')!.click();
   expect([went.length, document.querySelector('.sc-box')]).toEqual([1, null]);
+});
+
+it('끝각이 다른 드릴은 Z까지, 프로그램이 적은 보정 값은 그 줄까지 고친 새 파일을 짓는다(641차)', async () => {
+  const saved = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  saved.mockClear();
+  const make = async (text: string, values: Record<string, string>): Promise<string> => {
+    localStorage.clear();
+    open('outline', text);
+    tool(1, values);
+    await run();
+    press('값을 바꾼 새 파일 짓기');
+    await vi.waitFor(() => expect(box().textContent).toContain('고친 줄'));
+    expect(left(box())).toEqual([]);
+    const said = box().textContent!;
+    press('새 파일로 저장');
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    const now = new TextDecoder().decode(saved.mock.calls[0]![2]).split('\n');
+    saved.mockClear();
+    return `${text.split('\n').flatMap((l, k) => (l === now[k] ? [] : [now[k]!])).join(' / ')} ${/구멍을 [\d.]+ mm 더 얕게/.exec(said)?.[0] ?? ''}${said.includes('기계에만 있어') ? '기계' : ''}`.trim();
+  };
+  const drill = 'G21 G90 G17 G54\nT1 M6 (T1 D10 DRILL 118DEG)\nS500 M3\nG0 X20. Y20. Z5.\nG81 X20. Y20. Z-15. R2. F120\nX40.\nG80\nG0 Z50.\nM30\n';
+  // 5 ÷ tan 59° − 5 ÷ tan 70° = 1.184
+  expect(await make(drill, { 이름: 'D10', 갈래: 'drill', 지름: '10', 끝각: '140', '날 길이': '60', '홀더 밖 길이': '80' })).toBe('G81 X20. Y20. Z-13.816 R2. F120 구멍을 1.184 mm 더 얕게');
+  expect(await make(TEXT.replace('S3000 M3', 'S3000 M3\nG10 L12 P1 R5.'), { 지름: '8', ...EM, '날 수': '4' })).toBe('S3750 M3 / G10 L12 P1 R4. / G1 Z-5. F500');
 });
