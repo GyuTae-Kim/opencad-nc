@@ -895,6 +895,15 @@ b.qu-late {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+.by-mix1 {
+  fill-opacity: 0.6;
+}
+.by-mix2 {
+  fill-opacity: 0.12;
+}
+.by-mix3 {
+  fill-opacity: 0.48;
+}
 .by-cut {
   fill: none;
   stroke: var(--text);
@@ -928,5 +937,99 @@ b.qu-late {
   }
   .sheet .by-no {
     fill: #000;
+  }
+}
+
+/* 643차: 돌리기 전 확인(check-ui.ts) */
+.ck-table.ck-table td {
+  vertical-align: top;
+}
+.ck-key {
+  min-width: 5.5rem;
+}
+.ck-answer {
+  min-width: 5rem;
+}
+.ck-table [data-state='hit'] .ck-answer,
+.ck-table td[data-state='hit'] {
+  color: var(--danger);
+}
+.ck-name {
+  text-align: start;
+}
+@media (max-width: 600px) {
+  .ck-rows,
+  .ck-rows tbody {
+    display: block;
+  }
+  .ck-rows thead {
+    display: block;
+    height: 0;
+    overflow: hidden;
+  }
+  .ck-rows tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .ck-table.ck-rows td {
+    border: 0;
+  }
+  .ck-rows .ck-says {
+    flex: 1 0 100%;
+  }
+}
+.ck-gaps {
+  margin: 4px 0 0;
+  padding-inline-start: 1.1rem;
+}
+.ck-asks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ck-asks li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: center;
+}
+.ck-asks .group-item {
+  flex: none;
+  max-width: 100%;
+}
+.by-bar .nb {
+  margin-inline-end: 8px;
+}
+.ck-group h4 {
+  margin: 12px 0 2px;
+}
+.ck-blank {
+  display: inline-block;
+  width: 6.5rem;
+  border-bottom: 1px solid currentColor;
+}
+@media print {
+  .sheet .ck-table td {
+    white-space: normal;
+  }
+  .sheet .ck-columns {
+    columns: 2;
+    column-gap: 8mm;
+  }
+  .sheet .ck-group {
+    break-inside: avoid;
+  }
+  .sheet .ck-group h3 {
+    margin: 2mm 0 0;
+    font-size: 10pt;
+  }
+  .sheet .ck-asks li {
+    display: block;
+    padding: 0.6mm 0;
+  }
+  .sheet .ck-sign {
+    margin-top: 6mm;
   }
 }

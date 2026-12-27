@@ -126,6 +126,11 @@ describe('선반 자동 판별 띠', () => {
     expect(noticeViews(d)).toEqual([]);
   });
 
+  it('643차: 컨트롤러의 이름이 없는 CAM 파일은 어느 기계의 것인지 묻고, 고르면 그 컨트롤러로 다시 읽는다', () => {
+    const d = createDoc('c.nc', 1, parseForView('c.nc', enc.encode('G90 G94 G17 G91.1\nG21\nG0 X0 Y0 Z5.\nG4 P2\nG1 Z-1. F100\nM30\n')), { units: 'mm' });
+    expect(noticeViews(d).map((n) => [n.key, n.picks])).toEqual([['dialect-maybe', [['LinuxCNC', { units: 'mm', dialect: 'linuxcnc' }], ['Mach3/Mach4', { units: 'mm', dialect: 'mach3' }]]]]);
+  });
+
   it("568차: 문턱 바로 밑인 글(T0101 + 드릴 사이클)은 밀링 그대로 읽고 'lathe-maybe' 띠로 「선반으로 읽기」를 준다 — 전에는 아무 말이 없었다", () => {
     const drill = 'O1\nG21\nT0101\nS800 M3\nG0 X0 Z5.\nG83 Z-20. R2. Q5. F0.1\nG80\nG0 Z50.\nM30';
     const d = createDoc('d.nc', 1, parseForView('d.nc', enc.encode(drill)));

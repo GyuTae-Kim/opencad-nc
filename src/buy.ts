@@ -2,9 +2,11 @@
  * 642차: 소재 고르기(순수 셈 — 화면은 src/app/buy-ui.ts). 부품 하나에 드는 토막의 크기와 살 수 있는 봉 · 판의 표에서, 하나에서 몇 토막이 나오고 무엇을 몇 개 사야 가장 싼지 셈한다. 길이는 모두 mm다.
  *
  * - **봉에서**: 길이 L에서 n토막 = 내림((L − 못 쓰는 끝 + 톱날) ÷ (토막 + 톱날)). 토막 사이마다 톱날 하나가 들고, 마지막 토막의 뒤는 봉의 끝이라 들지 않는다. 척에 물리는 길이는 토막의 크기에 이미 들어 있다.
+ * - **비스듬히**(643차): 각재보다 긴 네모도 대각선 쪽으로 돌려 들어가면 난다(육각은 642차부터).
  * - **눕히기**: 부품의 어느 쪽을 봉의 길이로 놓을지 모두 대어 보고 가장 많이 나오는 것을 쓴다. 결의 방향을 정했으면 그쪽만.
  * - **판에서**: 톱은 끝에서 끝까지 지나간다. 자르는 자리를 토막의 폭과 높이를 더한 값들에서만 고르면 되므로(왼쪽으로 붙이면 늘 그렇다) 그 자리들을 모두 대어 가장 많은 수를 찾는다(nest).
  *   자리가 너무 많으면(MOST_WORK) 모두 대지 않고 두 번까지 나눈 배치만 보며, 넓이에서 나오는 위 한계와 같지 않으면 가장 나은 답이라고 하지 않는다.
+ * - **파이프**(643차): 속이 빈 부품만 난다. 바깥지름이 부품보다 크고 안지름이 부품의 구멍보다 작아야 한다. 속이 빈 부품은 속이 찬 봉에서도 난다.
  * - **무엇을 살까**: 가진 토막을 먼저 쓰고, 모자란 M토막을 채우는 가장 싼 섞음을 찾는다(cover). 값이 같으면 버리는 것이 적은 것, 그것도 같으면 개수가 적은 것이다.
  *   하나에 가장 싼 것(b)이 아닌 것은 많아야 n(b) − 1개다: 그보다 많으면 그 가운데 몇 개의 토막 수가 n(b)로 나누어떨어져, 더 비싸지 않게 b로 바꿀 수 있다. 그래서 M이 커도 표는 작다.
  *
@@ -13,16 +15,16 @@
 
 import { pushAll } from './arrays';
 
-/** 봉 [지름] · 육각 봉 [맞변] · 각재 [폭, 두께] · 판 [두께, 폭] */
-export type BarShape = 'round' | 'hex' | 'flat' | 'sheet';
-export const BAR_SIZES: Record<BarShape, number> = { round: 1, hex: 1, flat: 2, sheet: 2 };
+/** 봉 [지름] · 육각 봉 [맞변] · 각재 [폭, 두께] · 판 [두께, 폭] · 643차: 파이프 [바깥지름, 안지름] */
+export type BarShape = 'round' | 'hex' | 'flat' | 'sheet' | 'tube';
+export const BAR_SIZES: Record<BarShape, number> = { round: 1, hex: 1, flat: 2, sheet: 2, tube: 2 };
 export interface Bar {
   shape: BarShape;
   size: readonly number[];
   length: number;
 }
-/** 네모 [X, Y, Z] · 둥근 것 [지름, 길이] · 육각 [맞변, 길이] */
-export type PartShape = 'box' | 'round' | 'hex';
+/** 네모 [X, Y, Z] · 둥근 것 [지름, 길이] · 육각 [맞변, 길이] · 643차: 속이 빈 둥근 것 [바깥지름, 안지름, 길이] */
+export type PartShape = 'box' | 'round' | 'hex' | 'tube';
 export interface Piece {
   shape: PartShape;
   size: readonly number[];
@@ -53,8 +55,8 @@ const MOST_TABLE = 2e7;
 const MOST_ROWS = 3000;
 
 export const volumeOf = ({ shape, size, length }: Bar): number => areaOf(shape, size) * length;
-const areaOf = (shape: BarShape, [a, b]: readonly number[]): number => (shape === 'round' ? (Math.PI * a! * a!) / 4 : shape === 'hex' ? (R3 / 2) * a! * a! : a! * b!);
-export const pieceVolume = ({ shape, size: [a, b, c] }: Piece): number => (shape === 'box' ? a! * b! * c! : areaOf(shape, [a!]) * b!);
+const areaOf = (shape: BarShape, [a, b]: readonly number[]): number => (shape === 'round' ? (Math.PI * a! * a!) / 4 : shape === 'hex' ? (R3 / 2) * a! * a! : shape === 'tube' ? (Math.PI * (a! * a! - b! * b!)) / 4 : a! * b!);
+export const pieceVolume = ({ shape, size: [a, b, c] }: Piece): number => (shape === 'box' ? a! * b! * c! : shape === 'tube' ? areaOf(shape, [a!, b!]) * c! : areaOf(shape, [a!]) * b!);
 
 // ───────────────────────── 하나에서 몇 토막 ─────────────────────────
 
@@ -62,16 +64,16 @@ export const pieceVolume = ({ shape, size: [a, b, c] }: Piece): number => (shape
 interface Lay {
   axis: number;
   len: number;
-  cross: { shape: 'rect'; p: number; q: number } | { shape: 'round' | 'hex'; d: number };
+  cross: { shape: 'rect'; p: number; q: number } | { shape: 'round' | 'hex'; d: number; /** 구멍의 지름(속이 찼으면 0) */ bore: number };
 }
 function lays({ shape, size }: Piece, grain: number | null): Lay[] {
   const rect = (axis: number, len: number, p: number, q: number): Lay => ({ axis, len, cross: { shape: 'rect', p, q } });
   if (shape === 'box') return [0, 1, 2].filter((c) => grain === null || c === grain).map((c) => rect(c, size[c]!, size[(c + 1) % 3]!, size[(c + 2) % 3]!));
-  const [d, l] = size as [number, number];
-  const own: Lay = { axis: 0, len: l, cross: { shape, d } };
+  const [d, l] = [size[0]!, size.at(-1)!];
+  const own: Lay = { axis: 0, len: l, cross: { shape: shape === 'hex' ? 'hex' : 'round', d, bore: shape === 'tube' ? size[1]! : 0 } };
   if (grain !== null) return [own];
   const wide = (2 * d) / R3;
-  return shape === 'round' ? [own, rect(1, d, d, l)] : [own, rect(1, d, wide, l), rect(1, wide, d, l)];
+  return shape !== 'hex' ? [own, rect(1, d, d, l)] : [own, rect(1, d, wide, l), rect(1, wide, d, l)];
 }
 /** 그 단면이 들어가는 가장 작은 봉의 지름 */
 const roundFor = (c: Lay['cross']): number => (c.shape === 'rect' ? Math.hypot(c.p, c.q) : c.shape === 'round' ? c.d : (2 * c.d) / R3);
@@ -79,18 +81,26 @@ const roundFor = (c: Lay['cross']): number => (c.shape === 'rect' ? Math.hypot(c
 const hexFor = (c: Lay['cross']): number => (c.shape !== 'rect' ? c.d : Math.min(Math.max(c.q, (R3 * c.p + c.q) / 2), Math.max(c.p, (R3 * c.q + c.p) / 2)));
 function inFlat(c: Lay['cross'], w: number, h: number): boolean {
   const fits = (p: number, q: number): boolean => (p <= w + EPS && q <= h + EPS) || (p <= h + EPS && q <= w + EPS);
-  if (c.shape === 'rect') return fits(c.p, c.q);
+  if (c.shape === 'rect') {
+    if (fits(c.p, c.q)) return true;
+    // 643차: 긴 쪽이 각재의 긴 쪽보다 길어도 비스듬히 돌리면 들어갈 수 있다. 돌린 네모가 닿는 폭이 a가 되는 각에서 다른 쪽이 b를 넘지 않는가
+    const [a, b, p, q] = [Math.max(w, h), Math.min(w, h), Math.max(c.p, c.q), Math.min(c.p, c.q)];
+    const d2 = p * p + q * q;
+    return p > a && q <= b && d2 >= a * a && (2 * p * q * a + (p * p - q * q) * Math.sqrt(d2 - a * a)) / d2 <= b + EPS;
+  }
   if (c.shape === 'round') return fits(c.d, c.d);
   // 육각은 비스듬히 돌려 두 폭을 나눠 가질 수 있다: 폭은 귀에서 잰 각의 코사인으로 줄고, 두 폭의 각은 더해 30도다
   const wide = (2 * c.d) / R3;
   if (Math.min(w, h) < c.d - EPS) return false;
   return Math.acos(Math.min(1, w / wide)) + Math.acos(Math.min(1, h / wide)) <= Math.PI / 6 + EPS;
 }
-const crosses = (c: Lay['cross'], { shape, size: [a, b] }: Bar): boolean => (shape === 'round' ? roundFor(c) <= a! + EPS : shape === 'hex' ? hexFor(c) <= a! + EPS : inFlat(c, a!, b!));
+/** 파이프에서 나나: 바깥은 덮고, 구멍은 부품의 구멍보다 크지 않아야 한다 */
+const inTube = (c: Lay['cross'], od: number, id: number): boolean => c.shape === 'round' && c.bore > 0 && c.d <= od + EPS && id <= c.bore + EPS;
+const crosses = (c: Lay['cross'], { shape, size: [a, b] }: Bar): boolean => (shape === 'tube' ? inTube(c, a!, b!) : shape === 'round' ? roundFor(c) <= a! + EPS : shape === 'hex' ? hexFor(c) <= a! + EPS : inFlat(c, a!, b!));
 
-/** 들어가지 않는 까닭: 단면 · 길이 · 판의 두께 · 판의 넓이. by = 모자라는 길이(한 수로 말할 수 있을 때) */
+/** 들어가지 않는 까닭: 단면 · 길이 · 판의 두께 · 판의 넓이 · 속이 찬 부품을 파이프에서 · 파이프의 구멍이 큼. by = 모자라는 길이(한 수로 말할 수 있을 때) */
 interface Lack {
-  what: 'cross' | 'length' | 'thick' | 'plane';
+  what: 'cross' | 'length' | 'thick' | 'plane' | 'solid' | 'bore';
   by: number | null;
 }
 export interface Fit {
@@ -122,16 +132,20 @@ export function* fitOf(bar: Bar, ask: Rules): Generator<void, Fit> {
   }
   if (best) return best;
   if (short < Infinity) return none('length', short);
+  if (bar.shape === 'tube') {
+    const { d, bore } = all[0]!.cross as { d: number; bore: number };
+    return ask.piece.shape !== 'tube' || bore <= 0 ? none('solid', null) : d > bar.size[0]! + EPS ? none('cross', d - bar.size[0]!) : none('bore', bar.size[1]! - bore);
+  }
   const need = bar.shape === 'flat' ? null : all.reduce((v, x) => Math.min(v, (bar.shape === 'round' ? roundFor : hexFor)(x.cross)), Infinity) - bar.size[0]!;
   return none('cross', need);
 }
 
 /** 그 꼴의 가장 작은 봉과 판(길이 · 넓이는 토막 하나만큼). 봉은 단면이 가장 작은 방향이다 */
-export function smallest(piece: Piece, grain: number | null): { round: [d: number, len: number]; hex: [s: number, len: number]; flat: [w: number, h: number, len: number]; sheet: number } {
+export function smallest(piece: Piece, grain: number | null): { round: [d: number, len: number]; hex: [s: number, len: number]; flat: [w: number, h: number, len: number]; sheet: number; tube: [od: number, id: number] | null } {
   const all = lays(piece, grain);
   const pick = <T extends readonly number[]>(of: (l: Lay) => T, key: (v: T) => number): T => all.map(of).reduce((a, b) => (key(b) < key(a) - EPS ? b : a));
   const square = (l: Lay): [number, number, number] => (l.cross.shape === 'rect' ? [Math.max(l.cross.p, l.cross.q), Math.min(l.cross.p, l.cross.q), l.len] : l.cross.shape === 'round' ? [l.cross.d, l.cross.d, l.len] : [(2 * l.cross.d) / R3, l.cross.d, l.len]);
-  return { round: pick((l) => [roundFor(l.cross), l.len], (v) => v[0]), hex: pick((l) => [hexFor(l.cross), l.len], (v) => v[0]), flat: pick(square, (v) => v[0] * v[1]), sheet: flats(piece, grain).reduce((v, x) => Math.min(v, x.thick), Infinity) };
+  return { round: pick((l) => [roundFor(l.cross), l.len], (v) => v[0]), hex: pick((l) => [hexFor(l.cross), l.len], (v) => v[0]), flat: pick(square, (v) => v[0] * v[1]), sheet: flats(piece, grain).reduce((v, x) => Math.min(v, x.thick), Infinity), tube: piece.shape === 'tube' && piece.size[1]! > 0 ? [piece.size[0]!, piece.size[1]!] : null };
 }
 
 // ───────────────────────── 판 ─────────────────────────
@@ -153,11 +167,11 @@ function flats({ shape, size }: Piece, grain: number | null): Slab[] {
         const along = grain === p ? p : q;
         return { axis: t, thick: size[t]!, a: size[along === p ? q : p]!, b: size[along]!, free: grain === null };
       });
-  const [d, l] = size as [number, number];
+  const [d, l] = [size[0]!, size.at(-1)!];
   const wide = (2 * d) / R3;
   const lying = (thick: number, a: number): Slab => ({ axis: 1, thick, a, b: l, free: grain === null });
-  const lie = shape === 'round' ? [lying(d, d)] : [lying(d, wide), lying(wide, d)];
-  return grain === null ? [{ axis: 0, thick: l, a: d, b: shape === 'round' ? d : wide, free: true }, ...lie] : lie;
+  const lie = shape !== 'hex' ? [lying(d, d)] : [lying(d, wide), lying(wide, d)];
+  return grain === null ? [{ axis: 0, thick: l, a: d, b: shape !== 'hex' ? d : wide, free: true }, ...lie] : lie;
 }
 /** 같은 토막 nx × ny개를 (x, y)부터 붙여 놓은 네모. w · h는 토막의 크기 */
 interface Block {
@@ -461,7 +475,7 @@ interface Item {
   volume: number;
 }
 /** a가 b보다 나은가: 값 → 부피 → 개수. 셈의 끝수는 같은 것으로 본다 */
-const near = (a: number, b: number): boolean => a === b || (Math.abs(a - b) < Infinity && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
+export const near = (a: number, b: number): boolean => a === b || (Math.abs(a - b) < Infinity && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
 const less = (a: readonly number[], b: readonly number[]): boolean => {
   for (const [i, v] of a.entries()) if (!near(v, b[i]!)) return v < b[i]!;
   return false;

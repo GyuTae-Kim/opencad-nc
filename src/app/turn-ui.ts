@@ -102,6 +102,8 @@ export const canTurn = (d: NcDoc): boolean => d.nc?.kind === 'gcode' && !!d.nc.l
 const TURN_UPS = [[0, 1, 0], [1, 0, 0]];
 const at = (p: number, l: readonly number[]): [readonly number[], readonly number[]] => [[l[p * 4]!, 0, l[p * 4 + 1]!], [l[p * 4 + 2]!, 0, l[p * 4 + 3]!]];
 
+const THIN_HOLDER = (n: number): string => `홀더 폭을 넣지 않은 바깥 공구 ${fmtInt(n)}개는 날만 봤습니다. 아래 「공구」에 넣으면 홀더도 봅니다.`;
+
 export class TurnDesk {
   rows: TurnToolRow[] = [];
   facts: TurnFacts | null = null;
@@ -223,6 +225,12 @@ export class TurnDesk {
     const away = from || to ? Uint8Array.from({ length: nc.moves.count }, (_, i) => +(line[i]! + 1 < (from ?? 1) || line[i]! + 1 > (to ?? Infinity))) : null;
     const rest = tail && end !== undefined ? { r: (tail * u) / 2, z: end * u, away } : null;
     return chuck || rest ? { chuck, tail: rest } : null;
+  }
+
+  /** 643차: 깎아 본 답에 드는 값들(고쳤으면 다시 보아야 한다) */
+  stamp(d: NcDoc): string {
+    this.open(d);
+    return this.signature();
   }
 
   private signature(): string {
@@ -456,16 +464,29 @@ export class TurnDesk {
     return [...by.values()].sort((a, b) => a.move - b.move);
   }
   /** 척과 심압대에서 무엇을 보았고 무엇을 보지 않았나 */
-  private holdSays(d: NcDoc): string[] {
-    const hold = this.holdOf(d);
-    if (!hold) return [];
+  /** 홀더 폭을 넣지 않은 바깥 공구의 수 */
+  private thinOut(): number {
     const out = this.rows.filter((r) => r.tool.kind !== 'none' && r.tool.kind !== 'live' && r.tool.kind !== 'drill' && r.tool.kind !== 'face' && (LATHE_TIP[r.tool.tip]?.[1] ?? -1) <= 0);
-    const thin = out.filter((r) => !r.tool.wide).length;
+    return out.filter((r) => !r.tool.wide).length;
+  }
+  /** 643차: 척과 심압대에서 보지 못한 것 */
+  private holdMissed(d: NcDoc): string[] {
+    const hold = this.holdOf(d)!;
+    const thin = this.thinOut();
     return [
       ...(hold.tail ? [] : ['심압대는 넣지 않아 보지 않았습니다.']),
       ...(hold.chuck ? [] : ['척은 넣지 않아 보지 않았습니다.']),
+      ...(thin ? [THIN_HOLDER(thin)] : []),
+    ];
+  }
+  private holdSays(d: NcDoc): string[] {
+    const hold = this.holdOf(d);
+    if (!hold) return [];
+    const [bare, thin] = [this.holdMissed(d), this.thinOut()];
+    return [
+      ...bare.slice(0, bare.length - (thin ? 1 : 0)),
       '척은 조의 앞면보다 안쪽에서 바깥지름까지, 심압대는 앞 끝보다 바깥에서 제 지름까지 꽉 찬 것으로 봅니다.',
-      ...(thin ? [`홀더 폭을 넣지 않은 바깥 공구 ${fmtInt(thin)}개는 날만 봤습니다. 아래 「공구」에 넣으면 홀더도 봅니다.`] : []),
+      ...(thin ? [THIN_HOLDER(thin)] : []),
       '기준점(G28 · G53)으로 가는 길과 도는 공구, 공구대는 보지 않았습니다.',
     ];
   }
@@ -901,6 +922,15 @@ export class TurnDesk {
         ...(facts.holds ? this.holdSays(d) : ['척과 조, 심압대, 공구대, 홀더가 닿는 것은 보지 않았습니다.']),
         ...(facts.doubt >= 0 ? ['깎지 않은 절삭 이동이 있어, 그 뒤에 급속이 닿은 줄은 「확실하지 않음」으로 적었습니다.'] : []),
       ],
+      missed: {
+        stock: [
+          ...(this.own ? [] : ['소재의 크기를 어림했습니다. 깎기 탭의 「소재」에서 크기를 정하십시오.']),
+          ...(inner.length > seen ? [`바의 지름을 적지 않은 안지름 공구 ${fmtInt(inner.length - seen)}개는 바가 닿는지 보지 않았습니다.`] : []),
+          ...(facts.doubt >= 0 ? ['깎지 않은 절삭 이동이 있어, 그 뒤에 급속이 닿은 줄은 「확실하지 않음」으로 적었습니다.'] : []),
+          ...(Object.keys(facts.skips).length ? ['나사, 도는 공구, 치수를 모르는 공구의 이동은 보지 않았습니다.'] : []),
+        ],
+        fixture: facts.holds ? this.holdMissed(d) : null,
+      },
       face: null,
       name: (n) => this.label(d, n),
     };

@@ -12,7 +12,7 @@
  *
  * 일의 양: 이동 수(토막도 이동 수를 넘지 않는다) + 프로그램 수.
  */
-import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, MOVE_RAPID } from './model';
+import { FLAG_CYCLE, FLAG_INVERSE_TIME, FLAG_MACHINE_EST, MOVE_RAPID, carried } from './model';
 import { cutSpeeds, lengthOf, type LoadSide, type SimLoad } from './sim/load';
 import { bodySeen, prepareTool, profileAt, type SimTool, type SimToolRow } from './sim/tool';
 import type { CompVia } from './sim/via';
@@ -78,7 +78,7 @@ export function usesOf(nc: KitDoc, via: CompVia | null = null): KitUse[] {
     let u = by.get(t);
     if (!u) by.set(t, (u = { tool: t, sec: 0, len: 0, holes: 0, blind: 0, calls: [], h: [], d: [], pieces: [], hs: new Set(), ds: new Set() }));
     if (call === i) u.calls.push(i);
-    if (m.hNum[i]! >= 0) u.hs.add(m.hNum[i]!);
+    if (m.hNum[i]! >= 0 && !carried(m, i)) u.hs.add(m.hNum[i]!);
     if (m.dNum[i]! >= 0) u.ds.add(m.dNum[i]!);
     if (m.flags[i]! & FLAG_MACHINE_EST) {
       top = Infinity;

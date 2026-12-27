@@ -43,12 +43,12 @@ export function tightOf(piece: Piece, s: Span): Tight[] {
   const out: Tight[] = [];
   const tol = 0.01;
   if (s.lathe) {
-    if (piece.shape !== 'box' && s.size[1]! > piece.size[1]! + tol) out.push({ what: 'long', axis: 2, have: piece.size[1]!, need: s.size[1]! });
+    if (piece.shape !== 'box' && s.size[1]! > piece.size.at(-1)! + tol) out.push({ what: 'long', axis: 2, have: piece.size.at(-1)!, need: s.size[1]! });
     return out;
   }
   if (piece.shape !== 'box') {
     // 판에서 딴 둥근 소재: 축이 Z다
-    if (s.size[2]! > piece.size[1]! + tol) out.push({ what: 'deep', axis: 2, have: piece.size[1]!, need: s.size[2]! });
+    if (s.size[2]! > piece.size.at(-1)! + tol) out.push({ what: 'deep', axis: 2, have: piece.size.at(-1)!, need: s.size[2]! });
     return out;
   }
   if (s.size[2]! > piece.size[2]! + tol) out.push({ what: 'deep', axis: 2, have: piece.size[2]!, need: s.size[2]! });

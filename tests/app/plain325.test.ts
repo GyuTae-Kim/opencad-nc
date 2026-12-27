@@ -157,6 +157,10 @@ const RAW_SITES: Row[] = [
   ['src/app/swap-ui.ts', 'fail(new Error(workerFault(ev', 1, '넘김 — 640차 모양을 견주는 워커의 error 사건 → 거절 → 상자의 말(보임)'],
   ['src/app/swap-ui.ts', '공구를 바꿔 보지 못했습니다: ${errorParts(e)}', 1, '보임 — 640차 공구 바꿔 보기 상자의 말(원문 있음)'],
   ['src/app/swap-ui.ts', '지은 파일을 다시 읽지 못했습니다: ${errorParts(e)}', 1, '보임 — 640차 공구 바꿔 보기 상자에서 지은 파일의 말(원문 있음)'],
+  ['src/app/check-ui.ts', '셈하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 643차 돌리기 전 확인의 그 줄에 까닭(원문 있음)'],
+  ['src/app/check-ui.ts', '깎아 보지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 643차 끝까지 깎아 보지 못한 알림 상자(원문 있음)'],
+  ['src/app/check-ui.ts', '을(를) 더하지 못했습니다: ${errorParts(e, false)}', 1, '보임 — 643차 더한 프로그램을 읽지 못한 알림 상자(원문 있음)'],
+  ['src/app/reach-ui.ts', 'gaps: [errorParts(error, false)] }', 1, '보임 — 643차 돌리기 전 확인의 이동 범위 줄에 까닭(원문 있음)'],
   ['src/app/rest-ui.ts', 'fail(new Error(workerFault(ev', 1, '넘김 — 641차 남은 살을 찾는 워커의 error 사건 → 거절 → 상자의 말(보임)'],
   ['src/app/rest-ui.ts', '남은 살을 찾지 못했습니다: ${errorParts(e)}', 1, '보임 — 641차 남은 살 깎기 상자의 말(원문 있음)'],
   ['src/app/feeds-ui.ts', '무는 양을 재지 못했습니다: ${errorParts(e)}', 1, '보임 — 632차 이송 고치기 상자의 말(원문 있음)'],
@@ -314,6 +318,7 @@ const ENV_TESTS: (readonly [string, number, string])[] = [
 ];
 const ENV_SRC: (readonly [string, number, string])[] = [
   ['src/app/app.ts', 1, '셈 밖(맞는 동작) — 최근 문서 줄 시각 글(사용자 시간대·화면 언어 꼴)'],
+  ['src/app/check-ui.ts', 1, '셈 밖(맞는 동작) — 돌리기 전 확인의 종이에 적는 본 때(사용자의 시간대 · 화면 언어의 꼴, 643차)'],
   ['src/app/cost-ui.ts', 1, '셈 밖(맞는 동작) — 견적서의 날짜(사용자의 시간대 · 화면 언어의 꼴, 639차)'],
   ['src/app/queue-ui.ts', 1, '셈 밖(맞는 동작) — 「비는 날」의 처음 값인 오늘(사용자의 시간대. 날짜 글은 늘 연-월-일, 638차)'],
   // 334차: 같은 시각 이름 정렬(recent.ts sortRecent·서비스 워커 한도)은 언어를 준 Intl.Collator로 바꿔 환경 기본 지역을 읽지 않는다(셈에서 빠짐 — sort334)
@@ -496,8 +501,9 @@ describe('325차 (A) 날 오류 글 — 글 자리 표·보이는 오류 칸', (
     // 640차: 84 → 88(공구 바꿔 보기 — 워커 사건 · 깎아 보지 못함 · 다시 읽지 못함, 비중과 단가 파일 — 원문 있음)
     // 637차: 82 → 84(거칠기 상자 — 셈하지 못함 · 다시 읽지 못함, 원문 있음)
     // 632차: 76 → 78(이송 고치기 상자 — 재지 못함 · 다시 읽지 못함, 원문 있음)
+    // 643차: 90 → 94(돌리기 전 확인 — 줄의 까닭 둘 · 깎아 보지 못함 · 더하지 못함, 원문 있음)
     // 641차: 88 → 90(남은 살 깎기 — 워커 사건 · 찾지 못함, 원문 있음)
-    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([90, 90]);
+    expect([found.length, RAW_SITES.reduce((n, r) => n + r[2], 0)]).toEqual([94, 94]);
   });
 
   it('(나)(마) 실제 앱: 실패마다 보이는 오류 칸에 원문이 있고 날 글은 lang="en" 마디 — 한국어·일본어 화면(어긴 것 전체를 메시지로)', async () => {

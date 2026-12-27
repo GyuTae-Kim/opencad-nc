@@ -371,7 +371,7 @@ export interface NcRotaryOptions {
  */
 export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
-  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls' | 'cut';
+  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls' | 'cut' | 'dialect-maybe';
   /** cut(638차): 이동 한도에 닿아 읽기를 멈춘 줄(0부터)과 그때까지의 이동 수 · 글의 줄 수 */
   cut?: { moves: number; line: number; lines: number };
   /** haas-calls(623차): 처음 나온 다섯 자리 넘는 `M98 P…`의 P와, 그것을 읽은 뜻(true = P 전체가 프로그램 번호). asked = 사용자가 고른 뜻이다 */
@@ -383,7 +383,7 @@ export interface NcNotice {
   programs?: string[];
   /** lathe-system: 읽은 체계 */
   system?: NcLatheSystem;
-  /** lathe-system(A): B·C 체계일 수 있는 표지 코드(G91·G77·G78·G79 등) */
+  /** lathe-system(A): B·C 체계일 수 있는 표지 코드(G91·G77·G78·G79 등). dialect-maybe(643차): ISO로 읽었지만 LinuxCNC나 Mach3의 것일 수 있는 코드(G91.1 · G90.1) */
   hints?: string[];
 }
 
@@ -564,6 +564,13 @@ export interface NcTurning {
   peak: number;
   peakLine: number;
 }
+
+/**
+ * 643차: 앞 공구의 길이 보정을 켠 채 옆으로만 옮기는 급속인가. 흔한 CAM 글은 `T2 M6` 뒤 `G0 X Y`로 자리를 잡고 나서야 `G43 H2 Z`로 새 길이를 켠다: 그 급속의 H는 앞 공구의 것이라 이 공구가 쓰는 번호가 아니다
+ * (전에는 작업 시트와 공구 준비표가 T2의 H를 「1, 2」로 적었다). 기계 좌표로 간 자리(추정)도 세지 않는다
+ */
+export const carried = (m: { kind: ArrayLike<number>; flags: ArrayLike<number>; points: ArrayLike<number> }, i: number): boolean =>
+  m.kind[i] === MOVE_RAPID && (m.points[i * 3 + 2] === m.points[i * 3 + 5] || (m.flags[i]! & (FLAG_MACHINE_EST | FLAG_START_EST)) === FLAG_MACHINE_EST);
 
 /** 멈춤(M0 · M1 · STOP · #3006) · 작업 좌표계가 바뀜 · 차례로 이은 다음 프로그램(NcBreaks.at의 첫 칸) */
 export const BREAK_STOP = 0;

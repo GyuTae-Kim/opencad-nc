@@ -9,13 +9,14 @@
  */
 import './edit.css';
 import { HOLE_KINDS, holeTools, holesOf, type HoleAsk, type HoleCode, type HoleFinding, type HoleGroup, type HoleKind, type HoleProgram, type HoleReport, type HoleSite, type HoleStep, type HoleTool, type KindBy } from '../holes';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { sliced } from './compare-ui';
 import { docLate } from './core';
 import { ParseWorkerClient } from './client';
 import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan, putLive, toast } from './dom';
 import { faceName, readJson } from './faces';
-import { mix } from './filetext';
+import { fileList, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { toolsOf, type KitTool } from './kit-ui';
 import type { LoadCell } from './load-ui';
@@ -529,4 +530,34 @@ function holeTables(o: Open, g: Got): LoadCell[][][] {
       ...findings.flatMap((f) => f.sites.map((k, i): LoadCell[] => [HEAD[f.code], [k + 1, 0], ...spot(sites[k]!), { file: f.code === 'missing' || f.code === 'swapped' ? '' : toolText(g, f.prog, f.tool) }, { file: f.mate >= 0 ? toolText(g, f.mateProg, f.mate) : '' }, { file: f.gone.map((x) => toolText(g, x.prog, x.tool)).join(', ') }, line(f.moves[i]!.prog, f.moves[i]!.move), name(f.moves[i]!.prog)])),
     ],
   ];
+}
+
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts). 점검을 켠 문서면 그 화면과 같은 답(더한 프로그램까지), 아니면 이 문서만. 그만두면 null */
+export async function holeCheck(d: NcDoc, alive: () => boolean): Promise<CheckLine | null> {
+  const nc = d.nc!;
+  if (nc.lathe) return checkLine('holes', { there: !!nc.holes?.count, looked: false, count: 0, seen: [], gaps: [['선반의 구멍은 앱이 보지 않습니다.']] });
+  const o: Open = open.get(d)?.nc === nc ? current(d) : { nc, main: { id: 0, name: d.name, nc, tools: toolsOf(nc) }, others: [], own: new Map(), bottom: nc.stock?.min[2] ?? null, paper: false, got: null, job: null, adding: false, again: () => {} };
+  const g = await work(o, alive);
+  if (!g) return null;
+  const { sites, findings, lost } = g.report;
+  const kinds = new Map<string, KindBy | null>();
+  for (const s of sites) for (const x of s.steps) kinds.set(toolText(g, x.prog, x.tool), x.kind ? (g.tools[x.prog]!.get(x.tool)?.by ?? null) : null);
+  const named = (by: KindBy | null): string[] => [...kinds].flatMap(([t, k]) => (k === by ? [t] : []));
+  const [dim, guess] = [named(null), named('guess')];
+  const first = findings.reduce<HoleFinding | null>((p, q) => (!p || q.level < p.level ? q : p), null);
+  const at = first?.moves.find((m) => g.list[m.prog] === o.main);
+  const gaps: Mixed[] = [
+    ...(lost ? [[`비스듬히 뚫거나 면을 몰라 넣지 않은 구멍이 ${fmtInt(lost)}개 있습니다.`]] : []),
+    ...(dim.length ? [mix`갈래를 모르는 공구: ${fileList(dim)}. 공구 탭의 「구멍마다의 공정 점검」에서 고르십시오.`] : []),
+    ...(guess.length ? [mix`갈래를 짐작한 공구: ${fileList(guess)}. 맞는지 공구 탭의 「구멍마다의 공정 점검」에서 보십시오.`] : []),
+    ...(o.bottom === null && sites.length ? [['소재의 아랫면을 몰라 통하는 구멍인지는 가리지 않았습니다. 넣으면 드릴의 끝만 나간 구멍도 찾습니다.']] : []),
+  ];
+  return checkLine('holes', {
+    there: sites.length + lost > 0,
+    looked: sites.length > 0,
+    count: findings.length,
+    seen: [[`구멍 자리 ${fmtInt(sites.length)}곳 · 묶음 ${fmtInt(g.report.groups.length)}개`]],
+    worst: first && { line: at ? nc.moves.line[at.move]! : -1, text: joinMixed([[HEAD[first.code]], [{ file: toolText(g, first.prog, first.tool) }]]) },
+    gaps,
+  });
 }

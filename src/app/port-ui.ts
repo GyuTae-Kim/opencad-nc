@@ -12,6 +12,7 @@ import { PORT_CTLS, portCheck, portFrom, readCell, type Cell, type PortAsk, type
 import { LATHE_CTLS, latheCheck, type LatheCtl, type LatheFrom } from '../port-lathe';
 import { replaceSpots } from '../replace';
 import { sourceLine } from '../text';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { begin } from './compare-frame';
 import { CompareView, sliced } from './compare-ui';
 import type { SetFile } from './compare-set';
@@ -440,3 +441,36 @@ class PortView extends CompareView {
 }
 
 export const startPort = (p: InfoPanel, d: NcDoc): void => begin(p, d, () => new PortView(p, d));
+
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts). 받는 컨트롤러를 고른 적이 있어야 본다: 고르지 않았으면 처음 보이는 이름으로 견주지 않는다 */
+export async function portLine(d: NcDoc, calls: string, alive: () => boolean): Promise<CheckLine | null> {
+  const nc = d.nc!;
+  const from = nc.kind === 'gcode' ? portFrom(nc.dialect) : null;
+  const blind = (t: string): CheckLine => checkLine('port', { looked: false, count: 0, seen: [], gaps: [[t]] });
+  if (!from || (nc.lathe && nc.dialect === 'grbl')) return blind('이 형식의 프로그램은 다른 컨트롤러와 견주지 않습니다.');
+  let told: Record<string, unknown> | null = null;
+  try {
+    told = storedObject(localStorage.getItem(KEY));
+  } catch {
+    /* 저장소를 못 쓰면 고른 적이 없는 것과 같다 */
+  }
+  const lathe: LatheFrom | null = nc.lathe ? { ctl: from as LatheCtl, sys: nc.latheSystem ?? 'A' } : null;
+  const to: Target | undefined = lathe ? LATHE_CTLS.find((k) => k === told?.turn) : PORT_CTLS.find((k) => k === told?.to);
+  if (!to) return blind('받는 컨트롤러를 고르지 않았습니다. 돌릴 기계가 이 프로그램의 컨트롤러와 다르면 정보 탭의 「다른 컨트롤러로 옮기기 전 점검」에서 고르십시오.');
+  const seen: Mixed[] = [[`${nameOf(from)}의 프로그램으로 읽고 ${nameOf(to)}에서 어떻게 읽는지 견줬습니다.`]];
+  if (to === from && !lathe) return checkLine('port', { looked: true, count: 0, seen: [[`받는 컨트롤러가 이 프로그램의 컨트롤러와 같습니다(${nameOf(to)}).`]], gaps: [] });
+  const set = { ...setOf(lathe ? `lathe-${to as LatheCtl}` : (to as PortCtl)), front: calls === 'front' };
+  const text = (i: number): string => ((s) => (MARKS.some((m) => s.includes(m)) ? '' : s))(sourceLine(nc.source, i));
+  const coarse = !!d.ncOptions.integerUnits;
+  const r = await sliced(lathe ? latheCheck(nc.source.lineCount, text, lathe, to as LatheCtl, set, coarse) : portCheck(nc.source.lineCount, text, from, to as PortCtl, set, coarse), alive);
+  if (!r) return null;
+  const first = r.rows.find((x) => x.kind !== 'maybe');
+  const maybe = countOf(r, 'maybe');
+  return checkLine('port', {
+    looked: true,
+    count: countOf(r, 'other', 'none'),
+    seen,
+    worst: first ? { line: first.lines[0]!, text: joinMixed([[{ file: first.code }], [KIND[first.kind]]]) } : null,
+    gaps: maybe ? [[`어떻게 읽는지 모르는 줄 ${fmtInt(maybe)}개`]] : [],
+  });
+}

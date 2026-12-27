@@ -9,9 +9,11 @@ import { cutBads, pitchOf, type CutBad, type CutCond, type CutLimit, type CutRow
 import type { SimLoad } from '../sim/load';
 import { formatDuration } from '../view/playback';
 import { bookBar, readBook, type Book } from './book-ui';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { docLate } from './core';
 import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
+import { fileList, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
@@ -214,13 +216,14 @@ type Says = (Node | string)[];
 /** 말의 조각들을 「 · 」로 */
 const join = (l: Readonly<Says>): Node[] => l.flatMap((x, i) => [...(i ? [document.createTextNode(' · ')] : []), typeof x === 'string' ? h('span', {}, x) : x]);
 const unitOf = (o: CondHost, what: CutWhat): string => (what === 'vc' ? words(o.d).speed : what === 'ap' || what === 'ae' ? 'D' : words(o.d).u);
+const sideText = (o: CondHost, bad: CutBad): string => ((unit) => (bad.side ? `최대 ${sig(bad.limit)} ${unit}의 ${fmtNum(bad.value / bad.limit, 2)}배` : `최소 ${sig(bad.limit)} ${unit}의 ${fmtNum(bad.value / bad.limit, 2)}배`))(unitOf(o, bad.what));
 function badSays(o: CondHost, { line, bad }: Found): Says {
   const unit = unitOf(o, bad.what);
   return [
     spanOf(o, line.tool),
     ...(o.face ? [o.face(bad.move)] : []),
     h('b', {}, h('span', {}, WHAT[bad.what]), ' ', h('span', { translate: 'no' }, `${sig(bad.value)} ${unit}`)),
-    bad.side ? `최대 ${sig(bad.limit)} ${unit}의 ${fmtNum(bad.value / bad.limit, 2)}배` : `최소 ${sig(bad.limit)} ${unit}의 ${fmtNum(bad.value / bad.limit, 2)}배`,
+    sideText(o, bad),
     h('span', { translate: 'no' }, wordsOf(o, bad.cond)),
     ...(bad.cond.sec > 0 ? [`깎은 시간 ${time(bad.cond.sec)}`] : []),
   ];
@@ -581,3 +584,55 @@ export function millLines(d: NcDoc, load: SimLoad): CondLine[] {
   return out;
 }
 
+/** 이 줄에 듣는 한계의 칸들(cutBads가 견주는 것) */
+const heard = (o: CondHost, l: CondLine): [CutWhat, boolean][] => {
+  const x = limits().list[nameFor(o.tool(l.tool).key)]!;
+  const { drill } = o.tool(l.tool);
+  const on = (v: readonly (number | null)[]): boolean => v.some((n) => n !== null);
+  if (drill && (o.lathe || l.down)) return [['vc', on(x.drillVc)], ['fn', on(x.drillFn)], ...(o.lathe ? [['doc', x.doc !== null] as [CutWhat, boolean]] : [])];
+  if (o.lathe) return [['vc', on(x.turnVc)], ['fn', on(x.turnFn)], ['doc', x.doc !== null]];
+  return [['vc', on(x.vc)], ['fz', l.down ? x.fz[1] !== null : on(x.fz)], ...(l.down ? [] : ([['ap', x.ap !== null], ['ae', x.ae !== null]] as [CutWhat, boolean][]))];
+};
+const toolNames = (o: CondHost, list: Iterable<number>): string[] => [...new Set(list)].map((t) => o.name(t)[0]);
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts): 넣은 한계를 벗어난 곳. 표의 답과 같다 */
+export function condCheck(o: CondHost): CheckLine {
+  const { d } = o;
+  const m = d.nc!.moves;
+  const bads = found(o);
+  const used = new Set(o.lines.flatMap((l) => heard(o, l).flatMap(([w, on]) => (on ? [w] : []))));
+  const none = toolNames(o, o.lines.filter((l) => !heard(o, l).some(([, on]) => on)).map((l) => l.tool));
+  const blunt = toothless(o);
+  const first = bads[0];
+  const some = someLimit(o) && used.size > 0;
+  const gaps: Mixed[] = !some
+    ? [['절삭 조건의 한계를 넣지 않았습니다. 깎기 탭의 「절삭 조건의 한계」에 넣으십시오.']]
+    : [
+        ...(none.length ? [mix`한계를 넣지 않은 공구: ${fileList(none)}`] : []),
+        ...(blunt.length ? [mix`날 수를 몰라 날 하나의 이송을 견주지 못한 공구: ${fileList(toolNames(o, blunt))}. 깎기 탭의 공구 표에 넣으십시오.`] : []),
+        ...(o.lines.some((l) => l.cut.conds.some((c) => c.faint)) ? [['칸보다 얇게 깎아 절입을 재지 못한 데가 있습니다. 해상도를 높이십시오.']] : []),
+      ];
+  return checkLine('cond', {
+    there: o.lines.length > 0,
+    looked: some,
+    count: bads.length,
+    seen: some ? [joinMixed([['견준 한계'], ...[...used].map((w): Mixed => [WHAT[w]])])] : [],
+    worst: first ? { line: m.line[first.bad.move]!, text: joinMixed([[{ file: o.name(first.line.tool)[0] }], [WHAT[first.bad.what]], [{ file: `${sig(first.bad.value)} ${unitOf(o, first.bad.what)}` }], [sideText(o, first.bad)]]) } : null,
+    gaps,
+  });
+}
+/** 643차: 탭의 이송과 공구 이름의 피치. 깎아 보지 않아도 안다 */
+export function tapCheck(d: NcDoc, name: CondHost['name']): CheckLine {
+  const o = { d, name } as CondHost;
+  const taps = tapsOf(o);
+  const off = taps.filter((t) => Math.abs(tapOff(t)) > 0.001).sort((a, b) => Math.abs(tapOff(b)) - Math.abs(tapOff(a)));
+  const [bare, dim] = [taps.filter((t) => !t.pitch), taps.filter((t) => !t.rev)];
+  const u = words(d).u;
+  return checkLine('tap', {
+    there: taps.length > 0,
+    looked: taps.some((t) => t.pitch && t.rev),
+    count: off.length,
+    seen: [[`탭으로 뚫는 구멍 ${fmtInt(taps.reduce((n, t) => n + t.holes, 0))}개의 이송을 공구 이름의 피치와 견줬습니다.`]],
+    worst: off[0] ? { line: d.nc!.moves.line[off[0].move]!, text: mix`${{ file: o.name(off[0].tool)[0] }} 한 바퀴에 ${fmtNum(off[0].rev, 4)} ${u}, 피치 ${fmtNum(off[0].pitch, 4)} ${u}` } : null,
+    gaps: [...(bare.length ? [mix`이름에 피치가 없는 탭: ${fileList(toolNames(o, bare.map((t) => t.tool)))}`] : []), ...(dim.length ? [mix`회전수나 이송을 모르는 탭: ${fileList(toolNames(o, dim.map((t) => t.tool)))}`] : [])],
+  });
+}

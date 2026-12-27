@@ -14,13 +14,14 @@ import type { SimToolRow, SimToolTable } from '../sim/tool';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { bookBar, readBook, type Book } from './book-ui';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { ParseWorkerClient } from './client';
 import { compLost, compOf, lineIn, type Comp } from './comp-ui';
 import { docLate } from './core';
 import { createDoc, lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, loadDone, loadFailed, mixSpan, putLive, toast } from './dom';
 import { TOOLS_KEY, readJson } from './faces';
-import { mix } from './filetext';
+import { fileList, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
@@ -961,4 +962,51 @@ function kitTables(d: NcDoc, o: Open): LoadCell[][][] {
       ...joined(o).flatMap((j) => j.wears.map((x): LoadCell[] => [...tool(x.tool), { file: x.prog.name }, idText[x.tool.by], x.prog.parts ? [x.prog.parts, 0] : '', [x.tool.use.sec, 1], x.plan ? [x.plan.share * 100, 2] : '', j.count === null ? '' : { file: countText(j) }, ...theirs(x, 'flute'), ...theirs(x, 'reach')])),
     ],
   ];
+}
+
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts): 잰 길이를 있는 길이와 견준다. 준비표를 만든 문서면 잰 것을 그 표에도 둔다(두 화면이 다른 답을 하지 않게) */
+export function lengthCheck(d: NcDoc, cut: KitCut | string): CheckLine {
+  const nc = d.nc!;
+  if (typeof cut === 'string') return checkLine('length', { looked: false, count: 0, seen: [], gaps: [[cut]] });
+  const had = open.get(d);
+  if (had?.nc === nc) {
+    current(d).main.cut = cut;
+    had.show();
+  }
+  const rows = rowsOf(nc);
+  const comp = compOf(nc, rows, d.compAs ?? null, lineIn(d));
+  const p = { nc, tools: toolsIn(nc, rows, comp), cut } as unknown as Program;
+  const w = words(d);
+  const text = (t: KitTool): string => (t.number >= 100000 ? t.name : `T${t.number}`);
+  const bare: Record<'flute' | 'reach', string[]> = { flute: [], reach: [] };
+  const dim: string[] = [];
+  let [looked, count] = [0, 0];
+  let worst: { by: number; line: number; text: Mixed } | null = null;
+  for (const t of p.tools)
+    for (const what of ['flute', 'reach'] as const) {
+      const [need, have] = [needOf(p, t, what), haveOf(t, what)];
+      if (have === undefined) bare[what].push(text(t));
+      // 재지 못해 「이만큼이면 됨」뿐이면, 그보다 짧을 때 모자란지 모른다
+      else if (!need || (need.most && need.value - have > EPS)) dim.push(text(t));
+      else looked++;
+      const by = shortBy(p, t, what);
+      if (!by) continue;
+      count++;
+      if (!worst || by > worst.by) worst = { by, line: lineOf(nc, t.use.calls[0]!), text: what === 'flute' ? mix`${{ file: text(t) }} 날 길이 ${size(by, w)} ${w.u} 모자람` : mix`${{ file: text(t) }} 나온 길이 ${size(by, w)} ${w.u} 모자람` };
+    }
+  return checkLine('length', {
+    there: p.tools.length > 0,
+    looked: looked > 0,
+    count,
+    seen: [[`공구 ${fmtInt(p.tools.length)}개의 날 길이와 나온 길이를 끝까지 깎아 견줬습니다.`]],
+    worst,
+    gaps: [
+      ...(bare.flute.length ? [mix`날 길이를 넣지 않은 공구: ${fileList(bare.flute)}. 깎기 탭의 공구 표에 넣으십시오.`] : []),
+      ...(bare.reach.length ? [mix`홀더 밖으로 나온 길이를 넣지 않은 공구: ${fileList(bare.reach)}. 깎기 탭의 공구 표에 넣으십시오.`] : []),
+      ...(dim.length ? [mix`필요한 길이를 재지 못한 공구: ${fileList([...new Set(dim)])}`] : []),
+      ...(cut.from === '절삭 범위에서 추정' ? [['소재의 크기를 절삭 범위에서 어림했습니다. 깎기 탭의 「소재 상자」에 실제 크기를 넣으십시오.']] : []),
+      ...(cut.left ? [['부품의 어디를 깎는지 모르는 이동이 있어, 그 뒤는 재지 않았습니다.']] : []),
+      ...(compLost(comp) ? [['반경 보정 값을 몰라 적힌 길로 잰 공구가 있습니다.']] : []),
+    ],
+  });
 }

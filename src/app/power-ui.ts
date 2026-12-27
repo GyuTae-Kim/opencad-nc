@@ -10,12 +10,13 @@ import './edit.css';
 import { feedFor, limitAt, loadOf, powerOf, type Power, type PowerCut, type PowerCuts, type PowerLack, type PowerTool, type Spindle, type Stuff } from '../power';
 import { rampColor } from '../mesh';
 import { bookBar, readBook, type Book } from './book-ui';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { ParseWorkerClient } from './client';
 import { createDoc, lineAtLabel, type NcDoc } from './doc';
 import { withExport } from './doc-late';
 import { h, mixSpan } from './dom';
 import { POWER_KEY, readJson, toolName } from './faces';
-import { mix } from './filetext';
+import { fileList, joinMixed, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import type { LoadCell } from './load-ui';
@@ -658,4 +659,40 @@ function powerTables(d: NcDoc, r: Solved, u: Units, s: Stuff): LoadCell[][][] {
     ],
     [['셈하지 못한 것', '토막 수', '처음 줄'], ...[...r.cuts.lack].map(([k, v]): LoadCell[] => [LACK[k], [v.count, 0], at(v.move)])],
   ];
+}
+
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts). 재료나 한도를 넣지 않았으면 재지 않아도 답이 나온다(facts = null로 묻고, null을 돌려주면 재야 한다) */
+export function powerCheck(d: NcDoc, facts: PowerFacts | string | null): CheckLine | null {
+  const { s, m, tools, stuff, spindle } = chosen(d.name);
+  const blind = (t: string): CheckLine => checkLine('power', { looked: false, count: 0, seen: [], gaps: [[t]] });
+  if (!s.kc) return blind('재료의 비절삭 저항(kc)을 넣지 않았습니다. 깎기 탭의 「깎는 힘과 동력」에 넣으십시오.');
+  if (!hasLimit(m) && !Object.values(tools).some((t) => t.force)) return blind('견줄 한도가 없습니다. 깎기 탭의 「깎는 힘과 동력」에 기계의 동력과 토크, 또는 공구가 견딜 힘을 넣으십시오.');
+  if (!facts) return null;
+  if (typeof facts === 'string') return blind(facts);
+  const r = solve(d, facts, s, m, tools);
+  const u = unitsOf(d);
+  const name = (t: number): string => toolName(d, t)[0];
+  const free = r.tools.filter((t) => !t.most).map((t) => name(t.tool));
+  const top = r.lines[0];
+  const full = m.table.length > 0;
+  const gaps: Mixed[] = [
+    ...(free.length ? [mix`한도를 넣지 않아 견주지 않은 공구: ${fileList(free)}`] : []),
+    ...(hasLimit(m) && !m.kw && !full ? [['기계의 동력을 넣지 않아 토크로만 견줬습니다.']] : []),
+    ...(hasLimit(m) && !m.nm && !full ? [['기계의 토크를 넣지 않아 동력으로만 견줬습니다. 회전수가 낮으면 토크가 먼저 모자랍니다.']] : []),
+    ...[...r.cuts.lack].map(([k, v]) => joinMixed([['셈하지 못한 것'], [LACK[k]], fileList([...v.tools].map(name))])),
+    ...(facts.guessed ? [[GUESSED]] : []),
+    ...(facts.bites?.sides?.loose ? [[`어느 면에도 넣지 못한 절삭 이동 ${fmtInt(facts.bites.sides.loose)}개는 재지 않았습니다. 회전축과 함께 도는 이동, 방향을 모르는 이동입니다.`]] : []),
+    ...(r.fast ? [['회전수가 토크 표의 마지막 줄보다 빠른 데가 있어, 그 뒤는 같은 동력으로 봤습니다.']] : []),
+  ];
+  return checkLine('power', {
+    there: r.tools.length + r.cuts.lack.size > 0,
+    looked: r.tools.some((t) => t.most),
+    count: r.over,
+    seen: [
+      joinMixed([[{ file: stuff }], [{ file: spindle }]]),
+      ...(top && !r.over && top.times ? [joinMixed([[`한도를 가장 많이 쓰는 데 ${fmtNum(top.times * 100, 0)}%`], [WHAT[top.what]], [`줄 ${fmtInt(d.nc!.moves.line[top.cut.move]! + 1)}`]])] : []),
+    ],
+    worst: top && r.over ? { line: d.nc!.moves.line[top.cut.move]!, text: joinMixed([[{ file: name(top.tool) }], [WHAT[top.what]], [{ file: say(u, top.what, top[top.what]) }], [`한도 ${say(u, top.what, top.limit)}의 ${fmtNum(top.times * 100, 0)}%`]]) } : null,
+    gaps,
+  });
 }

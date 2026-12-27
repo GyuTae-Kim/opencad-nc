@@ -6,11 +6,13 @@ import { sourceLine, sourceText } from '../text';
 import { cutBox, simToolRows, usedTools } from '../sim/setup';
 import type { SimToolRow, SimToolTable } from '../sim/tool';
 import { compPlan, viaOf, widenFaces, widenMoves, type CompAs, type CompPlan, type CompStep, type CompVia, type CompWhy } from '../sim/via';
+import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { docLate } from './core';
 import { jobLineOf, unitLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { TOOLS_KEY, readJson, toolName } from './faces';
-import { fmtNum } from './format';
+import { fileList, joinMixed, mix } from './filetext';
+import { fmtInt, fmtNum } from './format';
 import { machineRadius } from './machine';
 import type { NcPayload } from './protocol';
 
@@ -145,4 +147,24 @@ export function compBlind(c: Comp | null, count: number): Uint8Array | null {
   const out = new Uint8Array(count);
   for (const s of c!.plan.steps) if (lost(s)) out.fill(1, s.run.first, Math.min(s.run.end, count));
   return out;
+}
+
+/** 643차: 돌리기 전 확인의 한 줄(check-ui.ts): 켠 반경 보정을 어떤 반지름으로 봤고, 옮길 수 없는 데가 있는지 */
+export function compCheck(d: NcDoc): CheckLine {
+  const nc = d.nc!;
+  const there = !!nc.compRuns?.length;
+  if (!there || nc.lathe) return checkLine('comp', { there, looked: false, count: 0, seen: [], gaps: [['선반의 노즈 반경 보정은 여기서 보지 않습니다. 깎기 탭의 공구 표에서 노즈의 반지름과 날이 향한 쪽이 기계의 값과 같은지 보십시오.']] });
+  const rows = simToolRows({ tools: nc.tools, units: nc.units, used: usedTools(nc.moves.tool, nc.moves.count), lineAt: (i) => sourceLine(nc.source, i), lineCount: nc.source.lineCount }, readJson<SimToolTable>(TOOLS_KEY, {}));
+  const c = compOf(nc, rows, d.compAs ?? null, lineIn(d))!;
+  const u = unitLabel(d.scene.units);
+  const name = (s: CompStep): string => `${toolName(d, s.tool)[0]}${s.run.slot ? ` ${s.run.slot}` : ''}`;
+  const [dim, told] = [c.plan.steps.filter(lost), c.plan.steps.filter((s) => !lost(s))];
+  const says = new Map(told.map((s) => [`${name(s)} ${s.radius} ${s.why}`, joinMixed([[{ file: name(s) }], [s.radius ? `반지름 ${fmtNum(s.radius)} ${u}` : '적힌 길 그대로'], [whyOf(s)]])]));
+  return checkLine('comp', {
+    looked: told.length > 0,
+    count: c.warnings.length,
+    seen: [...[...says.values()].slice(0, 6), ...(says.size > 6 ? [[`… ${fmtInt(says.size - 6)}개 더`]] : [])],
+    worst: c.warnings.length ? { line: -1, text: [c.warnings[0]!] } : null,
+    gaps: [...(dim.length ? [mix`보정 값을 몰라 적힌 길로 본 공구: ${fileList([...new Set(dim.map(name))])}. 정보 탭의 「기계의 이동 범위」에 반지름으로 넣거나 깎기 탭의 「반경 보정」에서 고르십시오.`] : [])],
+  });
 }

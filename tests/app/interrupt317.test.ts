@@ -151,6 +151,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I41', 'src/app/gauge-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '첫 제품의 치수를 찾는 중(636차 — 사용자가 상자를 열거나 적힌 길을 고른 그때 한 번) · 찾으면 비움', '지킴'],
   ['I43', 'src/app/finish-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '거칠기를 셈하는 중 · 넣은 값보다 거친 줄의 수(637차 — 사용자가 상자를 열거나 값을 넣은 그때 한 번)', '지킴'],
   ['I44', 'src/app/swap-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '두 공구로 깎아 보는 중(몇 %인지는 aria-hidden) · 쓸 수 있는 공구의 수(640차 — 사용자가 단추를 누른 그때 한 번씩) · 값을 고치면 비움', '지킴'],
+  ['I47', 'src/app/check-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '끝까지 깎아 보는 중(몇 %인지는 aria-hidden) · 그만둠(643차 — 사용자가 단추를 누른 그때 한 번씩)', '지킴'],
   ['I46', 'src/app/buy-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '넣지 않은 값 · 셈하는 중(642차 — 값을 고친 뒤 한 번씩, 답이 나오면 비움)', '지킴'],
   ['I45', 'src/app/rest-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '남은 살을 찾는 중 · 지은 글을 확인하는 중(몇 %인지는 aria-hidden) · 살이 남은 자리의 수나 넣지 않은 값(641차 — 사용자가 단추를 누른 그때 한 번씩) · 값을 고치면 비움', '지킴'],
   ['I42', 'src/app/gauge-ui.ts', "const says = h('p', { class: 'hint', role: 'status' })", 'status', '붙여 넣은 표에서 읽은 줄의 수와 읽지 못한 줄(636차 — 사용자가 단추를 누른 그때)', '지킴'],

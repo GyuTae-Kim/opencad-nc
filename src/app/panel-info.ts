@@ -103,7 +103,8 @@ export const wrapped = (r: HTMLElement): HTMLElement => {
   r.lastElementChild!.removeAttribute('title');
   return r;
 };
-export const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group' }, h('h3', {}, title), ...children);
+/** 643차: data-group = 제목의 원문(돌리기 전 확인 check-ui.ts가 그 묶음으로 간다. 화면 언어와 상관없다) */
+export const group = (title: string, ...children: (Node | null)[]): HTMLElement => h('section', { class: 'prop-group', 'data-group': title }, h('h3', {}, title), ...children);
 /**
  * 385차: 0보다 클 때만 그리는 시간 행의 글 — formatDuration은 0.1초로 반올림해 0.05초 밑의 합(설정 공구 교환 시간 0.02초 × 1번)이 「0:00.0」이었다
  * (행은 있는데 0으로 보임). 그런 값만 첫 유효 자리까지 소수를 늘리고(0.02 → 「0:00.02」, 0.004 → 「0:00.004」), 아홉째 자리 밑은 그 자리 미만으로 적는다
@@ -638,6 +639,25 @@ function portGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group(PORT, h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, '받는 컨트롤러를 고르면 이 파일을 거기서 읽을 때 뜻이 달라지거나 받지 않는 줄과, 달라지는 이동을 찾습니다. 파일은 바꾸지 않습니다.'));
 }
 
+const CHECK = '돌리기 전 확인';
+/** 643차: 누를 때 받는 조각(check-ui.ts) — 저마다 다른 화면의 점검을 한 장에 */
+function checkGroup(p: InfoPanel, d: NcDoc): HTMLElement {
+  const b = h('button', { class: 'btn small info-check', type: 'button' }, '돌리기 전 확인 열기…');
+  const run = (): void =>
+    void import('./check-ui').then(
+      (m) => {
+        loadDone(CHECK);
+        if (p.doc === d) m.startCheck(p, d);
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(CHECK, run);
+      },
+    );
+  b.addEventListener('click', run);
+  return group(CHECK, h('div', { class: 'share-actions' }, b), h('p', { class: 'hint' }, '이동 범위, 닿는 곳, 공구 길이, 구멍, 보정, 힘을 한 장에 모아 걸린 것과 보지 않은 것을 줄마다 적습니다. 원점과 보정 번호처럼 기계에서 확인할 것도 빈칸으로 뽑습니다.'));
+}
+
 const SHEET = '작업 시트 인쇄';
 /** 607차: 시트에 깎는 양도 싣는지(이 창에서만 기억)와, 지금 재는 것(패널을 다시 그려도 이어서 보인다) */
 let withCut = false;
@@ -713,6 +733,7 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (c.triangles) rows.push(row('삼각형', fmtInt(c.triangles)));
   p.body.append(group('문서', ...rows, ...shareParts(p, d)));
   if (d.job) p.body.append(jobGroup(p, d, d.job));
+  if (d.nc) p.body.append(checkGroup(p, d));
   p.body.append(sheetGroup(p, d), compareGroup(p, d));
   if (d.nc) p.body.append(reachGroup(p, d));
   if (d.nc?.kind === 'gcode' && !(d.nc.lathe && d.nc.dialect === 'grbl') && !d.nc.notices.some((n) => n.dialect === 'okuma')) p.body.append(portGroup(p, d));
