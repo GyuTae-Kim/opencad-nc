@@ -6,8 +6,8 @@
  * - 물러나는 높이는 소재의 크기를 넣고, 고정구를 놓았거나 없다고 확인한 때만 낮춘다.
  */
 import './edit.css';
-import { kindOf, keepText, makeTour, pairKey, rapidLength, readTour, sameHoles, type TourDoc, type TourKeep, type TourMade, type TourPlan } from '../tour';
-import { lowText } from '../tour-low';
+import { folded, kindOf, keepText, makeTour, pairKey, rapidLength, readTour, sameHoles, type TourDoc, type TourKeep, type TourMade, type TourPlan } from '../tour';
+import { AROUND, lowText } from '../tour-low';
 import type { Why } from '../restart';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
@@ -207,9 +207,10 @@ export function startTour(view: SimView, app: SimHost, d: NcDoc): void {
       told.textContent = '짓고 다시 읽어 견주는 중입니다.';
       const got = await read(r.made.bytes, signal);
       if (!alive()) return;
-      const now = got?.nc as unknown as TourDoc | undefined;
-      if (!now?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
-      const said = await sliced(sameHoles(old, now, r.made), alive);
+      const back = got?.nc as unknown as TourDoc | undefined;
+      if (!back?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
+      const now = folded(back, r.made);
+      const said = await sliced(sameHoles(old, back, r.made), alive);
       if (!said) return;
       if ('text' in said) return refuse([said, ...(said.more ? [{ text: said.more, line: -1 }] : [])]);
       if (typeof was === 'string') return show(r.made, now, null);
@@ -217,6 +218,8 @@ export function startTour(view: SimView, app: SimHost, d: NcDoc): void {
       if (!alive() || !is) return;
       if (typeof is === 'string') return refuse([{ text: is, line: -1 }]);
       if (Math.abs(is.volume - was.volume) > 1e-6 * Math.max(1, was.volume)) return refuse([{ text: '고친 파일로 깎은 모양이 처음과 다릅니다.', line: -1 }]);
+      const { added } = r.made;
+      if (added) for (const x of is.rows) x.line = added.from[x.line] ?? x.line;
       const more = fresh(was, is, r.made, now);
       if (!more.length) return show(r.made, now, is);
       for (const m of more) {
@@ -337,7 +340,6 @@ export function startTour(view: SimView, app: SimHost, d: NcDoc): void {
       else delete d.tour;
     });
     delete d.tour;
-    const text = (l: number): string => sourceLine(now.source, l);
     const unit = made.groups.some((g) => !g.why);
     const maps = [picture(made, false), picture(made, true)].flatMap((x) => x ?? []);
     const high = made.defs.filter((x) => x.why);
@@ -356,13 +358,14 @@ export function startTour(view: SimView, app: SimHost, d: NcDoc): void {
         ...(is && !is.fixtures ? [h('li', {}, '고정구를 놓지 않아 클램프와 바이스에 닿는지는 보지 않았습니다. 처음에 비켜 가던 클램프 위를 새 길이 지날 수 있습니다.')] : []),
         ...(is?.partial ? [h('li', {}, '여러 면에서 깎는 프로그램이라 고른 면에서만 닿는지 봤습니다.')] : []),
         ...high.map((x) => h('li', {}, h('span', {}, '물러나는 높이를 낮추지 않은 줄:'), ' ', mixSpan(lineAtLabel(d, x.def.line)), ' — ', h('span', {}, lowText(x.why!)))),
+        ...(made.added ? [h('li', {}, 'CYCL CALL PAT의 앞뒤에 구멍 사이를 2차 안전 거리로만 오가게 하는 줄(GLOBAL DEF 125의 Q345)을 하나씩 더했습니다. 이 기능이 없는 컨트롤러면 쓰지 마십시오.')] : []),
         ...(made.defs.some((x) => x.low) ? [h('li', {}, '마지막 구멍에서도 낮은 높이로 나옵니다. 그 뒤의 줄이 옆으로 가기 앞에 높이를 올리는 것을 확인했습니다. 이 프로그램을 가운데서 다시 시작하거나 줄을 고칠 때 기억하십시오.')] : []),
         ...(unit ? [h('li', {}, '줄에 적힌 M 코드와 S는 그 줄에 그대로 있습니다. 구멍 이름을 적은 주석은 구멍과 함께 옮겼습니다.')] : []),
         h('li', {}, '기계에서는 공운전으로 먼저 돌려 보고, 구멍 사이를 지나는 높이를 확인하십시오.'),
       ),
       h('label', { class: 're-check' }, paper, h('span', {}, '이 표를 작업 시트에도 싣기')),
       h('h3', { class: 'ce-head' }, `바뀐 줄 ${fmtInt(made.lines.length)}개`),
-      ...(moreList(d, 'tour', h('ul', { class: 'rs-why uf-text' }), made.lines.length, SHOWN, (k) => h('li', {}, h('span', { class: 'ce-at' }, mixSpan(lineAtLabel(d, made.lines[k]!))), ' ', h('code', { translate: 'no' }, sourceLine(old.source, made.lines[k]!).trim()), ' → ', h('code', { translate: 'no' }, text(made.lines[k]!).trim()))).filter(Boolean) as HTMLElement[]),
+      ...(moreList(d, 'tour', h('ul', { class: 'rs-why uf-text' }), made.lines.length, SHOWN, (k) => h('li', {}, h('span', { class: 'ce-at' }, mixSpan(lineAtLabel(d, made.lines[k]!))), ' ', h('code', { translate: 'no' }, sourceLine(old.source, made.lines[k]!).trim()), ' → ', h('code', { translate: 'no' }, newText(made, made.lines[k]!)))).filter(Boolean) as HTMLElement[]),
     );
     delete d.shown?.tour;
     const ext = /\.[^.]+$/.exec(d.name)?.[0] ?? '';
@@ -404,7 +407,9 @@ export function startTour(view: SimView, app: SimHost, d: NcDoc): void {
   const cache = new WeakMap<TourMade, string[]>();
   function newText(made: TourMade, line: number): string {
     let l = cache.get(made);
-    if (!l) cache.set(made, (l = decoder.decode(made.bytes).split(/\r\n|\r|\n/)));
-    return (l[line] ?? '').trim();
+    if (!l) cache.set(made, (l = decoder.decode(made.added?.plain ?? made.bytes).split(/\r\n|\r|\n/)));
+    const own = (l[line] ?? '').trim();
+    // 앞뒤에 더한 줄은 차례대로 이어 보인다
+    return made.added?.at.includes(line) ? `${AROUND[0]} ⏎ ${own} ⏎ ${AROUND[1]}` : own;
   }
 }

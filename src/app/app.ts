@@ -2617,6 +2617,7 @@ export class NcViewerApp implements PanelHost {
     if (!d) return;
     // 520차: 판재 문서는 어느 길로 골라도(코드 줄 누름·찾기·↑↓·경고·자동화 API) 그 줄이 든 가공을 함께 — 전에는 누름·찾기만 그래서 ↑↓·경고로 옮기면 3D 강조와 상태 막대가 앞 가공에 남았다
     if (d.mpr && !moves) this.selectMprOp(mprOpAtLine(mprOps(d.scene), line));
+    if (line >= 0 && line !== d.selLine) d.selWas = d.selLine;
     d.selLine = line;
     d.selMoves = moves ?? (d.nc && line >= 0 ? lineMoveList(d.nc, line) : []);
     // 559차: 3D에서 누른 것(pick)은 고른 이동이 바로 그 이동일 때만 남긴다 — 이동 걷기(← →)·급속 사건 목록은 이동을 주어, 앞에서 누른 급속의 상태·좌표가 새 줄 이름과 함께 남았다

@@ -345,10 +345,14 @@ export function startGauge(view: SimView, app: SimHost, d: NcDoc): void {
       return once.length ? (moreList(d, key, h('ul', { class: 'rs-why' }), once.length, 8, (k) => item(once[k]!)).filter(Boolean) as HTMLElement[]) : [];
     };
     const picked = d.selLine >= 0 ? list('gauge-line', spots!.find(null, 0, d.selLine).filter((s) => !s.why || s.why === 'drill')) : [];
+    // 637차: 3D나 목록에서 잇달아 고른 두 줄이 함께 만든 치수
+    const was = d.selWas ?? -1;
+    const two = d.selLine >= 0 && was >= 0 && was !== d.selLine ? list('gauge-two', spots!.find(null, 0, d.selLine).filter((s) => s.faces.some((f) => f.line === was) && !rows.some((r) => r.spot === s.id))) : [];
     const all = list('gauge-all', spots!.find(null, 0));
     return [
-      h('details', { class: 'ga-more', open: picked.length > 0 && !rows.length }, h('summary', {}, '프로그램에 있는 치수에서 고르기'),
-        ...(d.selLine >= 0 ? [h('h4', {}, `고른 줄(${fmtInt(d.selLine + 1)}번 줄)이 깎은 치수`), ...(picked.length ? picked : [h('p', { class: 'hint' }, '이 줄이 깎은 면에서 잴 수 있는 치수를 찾지 못했습니다.')])] : [h('p', { class: 'hint' }, '3D에서 벽이나 길을 눌러 줄을 고른 뒤 이 상자를 열면, 그 줄이 깎은 치수가 여기에 먼저 나옵니다.')]),
+      h('details', { class: 'ga-more', open: two.length > 0 || (picked.length > 0 && !rows.length) }, h('summary', {}, '프로그램에 있는 치수에서 고르기'),
+        ...(two.length ? [h('h4', {}, `잇달아 고른 두 줄(${fmtInt(was + 1)}번 줄과 ${fmtInt(d.selLine + 1)}번 줄) 사이의 치수`), ...two] : []),
+        ...(d.selLine >= 0 ? [h('h4', {}, `고른 줄(${fmtInt(d.selLine + 1)}번 줄)이 깎은 치수`), ...(picked.length ? picked : [h('p', { class: 'hint' }, '이 줄이 깎은 면에서 잴 수 있는 치수를 찾지 못했습니다.')])] : [h('p', { class: 'hint' }, '3D에서 벽이나 길을 눌러 줄을 고른 뒤 이 상자를 열면, 그 줄이 깎은 치수가 여기에 먼저 나옵니다. 면 둘을 잇달아 누르고 열면 그 사이의 치수가 나옵니다.')]),
         h('h4', {}, lathe ? '지름과 길이' : '지름과 깊이'),
         ...(all.length ? all : [h('p', { class: 'hint' }, '찾은 치수가 없습니다.')]),
       ),

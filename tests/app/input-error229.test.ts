@@ -150,6 +150,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/power-ui.ts', "h('input', { type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '셈 밖 — 634차 앞 판의 파일 고르기의 숨은 칸(틀린 파일이면 상자의 말)'],
   ['src/app/sim.ts', "class: 'num-input', 'aria-label': label, min: of", 1, '#7 고침 꼴 — 634차 선반의 척과 심압대(readBlank, 받는 범위 글. 빈칸은 보지 않음)'],
   // 636차: 첫 제품 재고 보정 고치기
+  ['src/app/finish-ui.ts', "const value = h('input', { type: 'number', step: 'any'", 1, '고침 — 637차 도면의 거칠기(readNum — 받는 꼴 글)'],
+  ['src/app/finish-ui.ts', "const paper = h('input', { type: 'checkbox' })", 1, '셈 밖 — 637차 켜고 끄기(틀린 값이 없음)'],
   ['src/app/gauge-ui.ts', "const input = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': label", 1, '고침 — 636차 도면 치수 · 공차 · 잰 값(readNum — 받는 꼴과 범위 글)'],
   ['src/app/gauge-ui.ts', "const name = h('input', { type: 'text', class: 'num-input ga-name'", 1, '셈 밖 — 636차 치수의 이름(어떤 글이든 받음, 60자까지)'],
   ['src/app/gauge-ui.ts', "const text = h('textarea', { class: 'num-input pw-table'", 1, '셈 밖 — 636차 붙여 넣는 표(누를 때 읽고, 읽지 못한 줄 번호와 적는 꼴을 밑의 알림 칸에)'],

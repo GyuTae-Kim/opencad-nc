@@ -40,6 +40,8 @@ export function formatMs(ms: number): string {
  */
 let numLang = 'ko';
 let dot = true;
+/** 637차: fmtNum의 수 꼴 — 자릿수와 dot마다 하나. 수마다 새로 만들면 표와 CSV가 40배 느리다 */
+const plainNumbers: Intl.NumberFormat[] = [];
 export function setNumberLanguage(lang: string): void {
   numLang = lang;
   dot = (0.5).toLocaleString(lang)[1] === '.';
@@ -79,7 +81,7 @@ export function fmtNum(v: number | undefined | null, digits = lenDigits): string
   let r = Number(v.toFixed(digits));
   // 251차: 0이 아닌 값이 그 자릿수에서 0으로 뭉개지면(소수 1자리 글 — 전체 0.001 mm 프로그램의 이송 길이 「0 mm」·회당 이송 「F0(G95)」) 좌표 글의 자리로
   if (r === 0 && digits < lenDigits) r = Number(v.toFixed((digits = lenDigits)));
-  return Object.is(r, -0) || r === 0 ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: dot });
+  return Object.is(r, -0) || r === 0 ? '0' : (plainNumbers[digits * 2 + +dot] ??= new Intl.NumberFormat('ko-KR', { maximumFractionDigits: digits, useGrouping: dot })).format(r);
 }
 
 /**

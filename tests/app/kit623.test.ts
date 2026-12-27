@@ -81,6 +81,13 @@ afterEach(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe('공구 준비표와 수명', () => {
+  it('637차: M30 뒤의 부프로그램에서 깎기 시작하는 공구는 주 프로그램에서 부른 줄을 적는다', async () => {
+    const t = await tab('G21 G90\nT1 M6 (T1 D10 END MILL)\nM98 P2\nT3 M6 (T3 D8 END MILL)\nM98 P2\nT5 M6 (T5 D6 END MILL)\nG0 X0 Y0\nG1 X9. F100\nM30\nO2\nG0 X0 Y0\nZ0\nG1 X100. F100\nG0 Z5.\nM99\n');
+    press(t, '공구 준비표 만들기');
+    await vi.waitFor(() => expect(grid(t, '공구 준비표')).toHaveLength(3));
+    expect(grid(t, '공구 준비표').map((r) => /(\d+)번 줄/.exec(r)![1])).toEqual(['2', '4', '6']);
+  });
+
   it('공구마다 쓰는 데와 시간을 적고, 재면 모자란 길이를, 수명을 넣으면 갈 줄을 적는다. 종이와 CSV도 같은 답이다', async () => {
     const t = await tab();
     press(t, '공구 준비표 만들기');

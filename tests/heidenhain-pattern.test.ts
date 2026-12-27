@@ -138,7 +138,7 @@ POS2( IX+5 IY+5 IZ-1 )
     expect(none.holes.count).toBe(0);
   });
 
-  it('GLOBAL DEF 125 Q345=1: 위치 사이를 늘 2차 안전 거리로(경고는 34차 전과 같음)', () => {
+  it('GLOBAL DEF 125 Q345=1: 위치 사이를 늘 2차 안전 거리로. 읽은 블록을 모른다고 하지 않는다', () => {
     const src = SRC.replace('7 CYCL CALL PAT', '7 GLOBAL DEF 125 POSITIONING ~\n  Q345=+1 ;SELECT POS. HEIGHT\n7 CYCL CALL PAT');
     const p = parseHeidenhain(src);
     expect(tops(p)).toEqual(tops(parseHeidenhain(SRC)));
@@ -150,7 +150,7 @@ POS2( IX+5 IY+5 IZ-1 )
       [50, 25, 10],
     ]);
     expect(m[m.length - 1]!.end).toEqual([50, 25, 10]);
-    expect(p.warnings.some((w) => w.includes("알 수 없는 블록 'GLOBAL'"))).toBe(true);
+    expect(p.warnings.some((w) => w.includes("알 수 없는 블록 'GLOBAL'"))).toBe(false);
     // 예전 꼴(Q345가 다음 줄)도 같다
     const old = SRC.replace('7 CYCL CALL PAT', '7 GLOBAL DEF 125 POSITIONING\nQ345=+1 ;SELECT POS. HEIGHT\n7 CYCL CALL PAT');
     expect(movesAt(parseHeidenhain(old), lineOf(old, 'CYCL CALL PAT')).map((x) => x.end)).toEqual(m.map((x) => x.end));

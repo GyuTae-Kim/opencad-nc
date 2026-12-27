@@ -19,6 +19,8 @@ export const TURN_KEY = `${TOOLS_KEY.slice(0, -5)}turn`;
 export const POWER_KEY = 'opencad-nc.power';
 /** 636차: 첫 제품에서 잰 치수(gauge-ui.ts) */
 export const GAUGE_KEY = 'opencad-nc.gauge';
+/** 637차: 문서마다 넣은 거칠기(finish-ui.ts) */
+export const FINISH_KEY = 'opencad-nc.finish';
 export const powerSaved = (name: string): boolean => Object.hasOwn(readJson<{ docs?: object }>(POWER_KEY, {}).docs ?? {}, name);
 
 /**

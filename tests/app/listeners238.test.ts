@@ -424,6 +424,8 @@ const SITES: readonly Site[] = [
   { row: 'S2', file: `${A}unfold-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '지을 때마다 새로(앞의 것을 끊음)' },
   { row: 'S2', file: `${A}power-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 재는 것)' },
   { row: 'S2', file: `${A}power-ui.ts`, line: 'const { signal } = (job = new AbortController());', n: 2, when: '이 프로그램과 앞 판을 잴 때마다 새로(앞의 것을 끊음)' },
+  { row: 'S2', file: `${A}finish-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 셈하거나 짓는 것)' },
+  { row: 'S2', file: `${A}finish-ui.ts`, line: 'const { signal } = (job = new AbortController());', n: 2, when: '열 때와 지을 때마다 새로(앞의 것을 끊음)' },
   { row: 'S2', file: `${A}gauge-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 치수를 찾는 것)' },
   { row: 'S2', file: `${A}gauge-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '열 때와 적힌 길을 고를 때마다 새로(앞의 것을 끊음)' },
   { row: 'S2', file: `${A}tour-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 읽거나 짓는 것)' },
@@ -583,6 +585,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}power-ui.ts`]: 10,
   // 636차: gauge-ui.ts = 닫기 · CSV · 줄로 가기 · 고르기(넣는 법과 적힌 길) · 치수 더하기 · 잰 곳 · 수 칸 · 이름 · 빼기 · 목록에서 고르기 · 표에서 읽기 · 시트에 싣기. sim.ts 37 → 38(상자로 가는 단추)
   [`${A}gauge-ui.ts`]: 12,
+  // 637차: finish-ui.ts = 닫기 · 저장 · 줄로 가기 · 3D의 색 · 짓기 · 시트에 싣기 · CSV · 종류와 값 둘 · 끊으면 워커 거두기. sim.ts 38 → 40(상자로 가는 단추와 길의 색 지우기)
+  [`${A}finish-ui.ts`]: 10,
   // 635차: tour-ui.ts = 닫기 · 저장 · CSV · 늦은 읽기 끊기 · 켜고 끄기 · 짓기 · 시트에 싣기
   [`${A}tour-ui.ts`]: 7,
   [`${A}place-ui.ts`]: 11,
@@ -625,7 +629,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 607차: 깎는 양 재기를 그만두는 신호의 abort(재기마다 하나 — 끝나면 뗌) 25 → 26
   // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
   // 619차: 날 수 · 절삭 조건의 한계 칸 change(탭 몸통과 함께 사라짐) 29 → 31
-  [`${A}sim.ts`]: 38,
+  [`${A}sim.ts`]: 40,
   // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
   // 615차: 많이 깎는 곳의 줄 · 「이 크기로 정함」 click(탭 몸통과 함께 사라짐) 8 → 10
   [`${A}turn-ui.ts`]: 11,
@@ -731,10 +735,10 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // 630차: 364 → 376(선반의 합치는 상자 열과, 거기로 가는 단추 · 펼쳐서 다시 짓는 단추)
     // 632차: 376 → 387(이송 고치기 상자 여덟과 거기로 가는 단추, 길의 색 지우기, 펼치기 상자의 날의 폭)
     // (633차: 짝마다의 시트에 깎는 양 — 그 밖 compare-set.ts 하나, 387 → 388)
-    // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423)
+    // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
-    expect(adds).toBe(423);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(423);
+    expect(adds).toBe(435);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(435);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 17, 2, 5, 2, 10]);
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

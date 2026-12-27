@@ -113,6 +113,16 @@ describe('Heidenhain 평문', () => {
     // LP PR+5 PA+90 → 극 (50,40)에서 (50,45)
     expect(e[n - 3]).toEqual([50, 45, -6]);
   });
+  it('637차: CP의 IPA와 DR의 부호가 다르면 말한다. DR을 적지 않았거나 같으면 말하지 않는다', () => {
+    const cp = (words: string): [string[], number] => {
+      const q = parseHeidenhain(`0 BEGIN PGM R MM\n1 TOOL CALL 1 Z S1000\n2 L X+10 Y+0 Z+0 R0 FMAX\n3 CC X+0 Y+0\n4 C X+0 Y+10 DR- F100\n5 CP ${words}\n6 END PGM R MM\n`);
+      return [(q.warningItems ?? []).map((w) => `${w.line + 1} ${w.text}`), deg(q.arcs.sweep[q.arcs.count - 1]!)];
+    };
+    const SAYS = 'CP의 IPA와 DR의 부호가 다름 — IPA 쪽으로 그림';
+    expect(cp('IPA+405 IZ-2 DR-')).toEqual([[`6 ${SAYS}`], 405]);
+    expect(cp('IPA-90 DR+')).toEqual([[`6 ${SAYS}`], -90]);
+    for (const words of ['IPA+405 IZ-2 DR+', 'IPA-90 DR-', 'IPA+90', 'PA+0 DR-']) expect(cp(words)[0]).toEqual([]);
+  });
   it('구간 반복(CALL LBL REP)과 Q 변수·FN', () => {
     const q = parseHeidenhain(`0 BEGIN PGM R MM
 1 TOOL CALL 1 Z S1000

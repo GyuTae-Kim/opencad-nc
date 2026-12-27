@@ -101,6 +101,8 @@ export interface NcDoc {
   measure: (MeasureResult & { tangentB?: boolean; trackA?: TrackMark; trackB?: TrackMark; nameA?: string; nameB?: string }) | null;
   /** 코드 보기에서 고른 줄(-1 없음)과 덧그림으로 강조할 이동 */
   selLine: number;
+  /** 637차: 그 앞에 고른 줄(gauge-ui.ts가 두 면 사이의 치수를 찾는다) */
+  selWas?: number;
   selMoves: number[];
   /** 판재 가공(MPR·PGI·XML)에서 고른 것(가공 번호 글) */
   selKey: string | null;
@@ -117,6 +119,10 @@ export interface NcDoc {
   tour?: () => HTMLElement[];
   /** 636차: 작업 시트에 싣기로 한, 첫 제품의 측정표(gauge-ui.ts) */
   gauge?: () => HTMLElement[];
+  /** 637차: 작업 시트에 싣기로 한, 깎은 면의 이론 거칠기(finish-ui.ts) */
+  finish?: () => HTMLElement[];
+  /** 637차: 3D의 길에 색을 칠했으면 그 뜻(sim.ts paint). 인쇄한 그림 밑에 적는다 */
+  hue?: () => HTMLElement | null;
   /** 615차: 줄을 고치는 중 */
   edit?: DocEdit;
   /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */

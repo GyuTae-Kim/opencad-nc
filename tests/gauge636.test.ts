@@ -64,6 +64,10 @@ describe('밀링에서 잴 수 있는 치수', () => {
     expect(find(mill(text), 30)).toEqual(['slot 30 | T1:13 T2:22 | centre']);
     const both = `${HEAD}${go(1)}G41 D1 X-15. Y20.\nY-20.\nG40 X0. Y0.\nG0 Z50.\n${go(2)}G41 D2 X15. Y-20.\nY20.\nG40 X0. Y0.\nG0 Z50.\nM30\n%\n`;
     expect(find(mill(both), 30)).toEqual(['slot 30 | T1:13 T2:23 | -1·D1 | -1·D2']);
+    // 637차: 같은 치수가 여럿이면 한 공구만으로 된 것(두 면을 모두 깎은 것, 소재 면에서 잰 것의 차례)이 두 공구가 나눠 깎은 것보다 위다
+    const face = (tool: number, reg: string): GaugeSpot['faces'][number] => ({ tool, line: tool, terms: tool < 0 ? [] : [{ reg, k: 1 }], why: tool < 0 ? 'raw' : null });
+    const spot = (id: string, ...faces: GaugeSpot['faces']): GaugeSpot => ({ id, kind: 'depth', value: 30, faces, terms: faces.flatMap((f) => f.terms), org: null, why: null, at: [0, 0, 0] });
+    expect(nearest([spot('둘', face(1, 'H1'), face(2, 'H2')), spot('다른 H', face(1, 'H1'), face(1, 'H11')), spot('소재', face(-1, ''), face(1, 'H1')), spot('하나', face(1, 'H1'), face(1, 'H1'))], 30, 0.1, 9).map((x) => x.id)).toEqual(['하나', '소재', '둘', '다른 H']);
   });
 
   it('보정이 없는 까닭과 컨트롤러마다의 칸 이름', () => {

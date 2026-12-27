@@ -565,10 +565,19 @@ const measureBite = (req: SimBiteRequest, say: (percent: number) => void, signal
 /** 632차: 길에 칠하는 색(feeds-ui.ts)에서 허공 */
 export const AIR_RGBA: Mesh3d['color'] = [0.6, 0.6, 0.65, 1];
 /** 길에 칠한 색의 눈금: 0에서 가장 큰 부피율까지와 허공 */
-function rampKey(top: string, force = false): HTMLElement {
+function rampKey(top: string, says = '길의 색은 부피율입니다.', none = '허공'): HTMLElement {
   const css = (c: readonly number[]): string => `rgb(${c.slice(0, 3).map((v) => Math.round(v * 255)).join(' ')})`;
-  const bar = (width: string, fill: string): HTMLElement => h('span', { 'aria-hidden': 'true', style: `flex:0 1 ${width};height:10px;border:1px solid var(--border);background:${fill};forced-color-adjust:none` });
-  return h('p', { class: 'hint', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px' }, h('span', {}, force ? '길의 색은 깎는 데 드는 동력입니다.' : '길의 색은 부피율입니다.'), ' ', h('span', { translate: 'no' }, '0'), bar('90px', `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((t) => css(rampColor(t))).join(', ')})`), h('span', { translate: 'no' }, top), bar('14px', css(AIR_RGBA)), h('span', {}, '허공'));
+  const bar = (width: string, fill: string): HTMLElement => h('span', { 'aria-hidden': 'true', style: `flex:0 1 ${width};height:10px;border:1px solid var(--border);background:${fill};forced-color-adjust:none;-webkit-print-color-adjust:exact;print-color-adjust:exact` });
+  return h('p', { class: 'hint', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px' }, h('span', {}, says), ' ', h('span', { translate: 'no' }, '0'), bar('90px', `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((t) => css(rampColor(t))).join(', ')})`), h('span', { translate: 'no' }, top), bar('14px', css(AIR_RGBA)), h('span', {}, none));
+}
+/** 칠한 색의 뜻 */
+const keyOf = ({ top, force, finish }: Ribbon): HTMLElement => (finish ? rampKey(top, '길의 색은 이론 거칠기입니다.', '셈하지 않음') : force ? rampKey(top, '길의 색은 깎는 데 드는 동력입니다.') : rampKey(top));
+/** 길에 색을 칠한 띠와 가장 짙은 색의 값. force = 동력, finish = 이론 거칠기, 둘 다 아니면 부피율 */
+interface Ribbon {
+  mesh: Mesh3d;
+  top: string;
+  force?: boolean;
+  finish?: boolean;
 }
 /** 632차: 이송을 고쳐 쓰는 상자(feeds-ui.ts)가 받는 것 */
 export interface BiteFacts {
@@ -902,9 +911,11 @@ export class SimView {
     if (!this.composed || this.dirtyScene || this.composedFor !== d.scene) {
       const lathe = this.turning && this.turn.mesh(this.prefs.color);
       const meshes = this.turning ? [...(lathe ? [lathe] : []), ...(this.ribbon ? [this.ribbon.mesh] : [])] : [...(this.parts ? [...this.parts, ...this.marks] : [...(this.tiles as Mesh3d[]), this.walls!, this.bottom!, ...(this.pins ? [this.pins] : [])]), ...(this.spot ? [this.spot] : []), ...(this.ribbon ? [this.ribbon.mesh] : []), ...this.desk.meshes(longSide(this.viewBox()!) / 60)];
-      this.composed = composeSimScene(d.scene, meshes, this.prefs.paths, this.sceneBox());
+      // 637차: 거칠기의 색 위에 공구마다의 색으로 그린 길이 섞이면 붉은 공구의 길이 거친 데로 읽힌다
+      const paths = this.prefs.paths && !this.ribbon?.finish;
+      this.composed = composeSimScene(d.scene, meshes, paths, this.sceneBox());
       const far = this.turning ? null : this.desk.bounds();
-      if (far) this.composed = composeSimScene(this.composed, [], this.prefs.paths, far);
+      if (far) this.composed = composeSimScene(this.composed, [], paths, far);
       this.composedFor = d.scene;
       this.dirtyScene = false;
       this.restBytes = sumBytes([...this.composed.meshes.filter((m) => !m.id.startsWith('sim-')), ...this.composed.lines, ...(this.composed.points ?? [])]);
@@ -1593,10 +1604,13 @@ export class SimView {
   }
 
   /** 632차: 길을 무는 양의 색으로 칠한 그물(null이면 지운다)과 가장 큰 부피율 */
-  private ribbon: { mesh: Mesh3d; top: string; force?: boolean } | null = null;
-  paint(ribbon: { mesh: Mesh3d; top: string; force?: boolean } | null): void {
+  private ribbon: Ribbon | null = null;
+  paint(ribbon: Ribbon | null): void {
     if (!ribbon && this.ribbon) this.host.viewer?.removeMesh(this.ribbon.mesh.id);
     this.ribbon = ribbon;
+    // 637차: 인쇄한 그림에도 이 색이 나오므로 시트가 그 밑에 뜻을 적는다
+    const d = this.host.doc;
+    if (d) d.hue = () => (this.on && this.ribbon && this.host.doc === d ? keyOf(this.ribbon) : null);
     this.dirtyScene = true;
     if (this.ready()) this.scheduleRefresh(true);
     redrawTab(this.host, this, true);
@@ -1643,7 +1657,7 @@ export class SimView {
     };
   }
   /** 636차: 첫 제품의 치수를 찾을 것(gauge-ui.ts): 선반이면 끝까지 깎은 옆 모습, 밀링이면 깎는 길 · 공구 · 소재. 깎을 수 없으면 까닭, 그만두면 null */
-  async gauge(d: NcDoc, signal: AbortSignal): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
+  async gauge(d: NcDoc, signal: AbortSignal, none = '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.'): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
     if (signal.aborted || !d.nc) return null;
     this.prepare(d);
     if (this.turning) {
@@ -1652,7 +1666,7 @@ export class SimView {
     }
     if (this.block) return SIM_BLOCK_TEXT[this.block.code];
     const up = this.faces?.rows.find((r) => r.id === 0);
-    if (this.faces && !up) return '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.';
+    if (this.faces && !up) return none;
     const box = this.faces ? this.seatBox('up') : this.viewBox();
     if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
     const plan = this.comp?.plan ?? null;
@@ -2508,7 +2522,7 @@ export class SimView {
         if (this.on) this.start();
         redrawTab(this.host, this);
       });
-      if (this.on && !err && this.turn.facts) body.append(this.powerGroup(d), this.gaugeGroup(d), this.touchGroup(d));
+      if (this.on && !err && this.turn.facts) body.append(this.powerGroup(d), this.finishGroup(d), this.gaugeGroup(d), this.touchGroup(d));
       const color = h('select', { class: 'select', 'aria-label': '색' }, h('option', { value: 'depth' }, '깊이로'), h('option', { value: 'stock' }, '소재 색'));
       color.value = this.prefs.color;
       color.addEventListener('change', () => this.setOptions({ color: color.value as SimColorMode }));
@@ -2546,7 +2560,7 @@ export class SimView {
     this.playHead = null;
     if (this.on && (this.last || this.joined) && !err && d.nc) body.append(group('한꺼번에 깎는 양', ...this.renderLoad(d)));
     if (this.on && !err && d.nc && this.load) body.append(...renderCond(this.condHost(d, this.load), this.condKit()));
-    if (this.on && !err && d.nc && this.load) body.append(this.feedGroup(d), this.powerGroup(d), ...(d.nc.holes?.count ? [this.tourGroup(d)] : []), this.gaugeGroup(d));
+    if (this.on && !err && d.nc && this.load) body.append(this.feedGroup(d), this.powerGroup(d), this.finishGroup(d), ...(d.nc.holes?.count ? [this.tourGroup(d)] : []), this.gaugeGroup(d));
     const air = this.on && !err && d.nc && this.load ? renderLoadAir(this.loadHost(d, this.load)) : null;
     if (air) body.append(group(AIR, ...air));
 
@@ -2781,7 +2795,7 @@ export class SimView {
     go.addEventListener('click', () => docLate().openFeeds(this, this.host, d));
     const off = h('button', { class: 'btn small', type: 'button' }, '길의 색 지우기');
     off.addEventListener('click', () => this.paint(null));
-    return group('깎는 양에 맞춘 이송', h('p', { class: 'hint' }, '귀처럼 많이 깎는 데는 F를 줄이고, 얕게 깎거나 허공을 지나는 데는 넣은 한도 안에서 올린 새 파일을 짓습니다. 길은 그대로 두고 F만 바꿉니다.'), h('p', {}, go), ...(this.ribbon && !this.ribbon.force ? [rampKey(this.ribbon.top), h('p', {}, off)] : []));
+    return group('깎는 양에 맞춘 이송', h('p', { class: 'hint' }, '귀처럼 많이 깎는 데는 F를 줄이고, 얕게 깎거나 허공을 지나는 데는 넣은 한도 안에서 올린 새 파일을 짓습니다. 길은 그대로 두고 F만 바꿉니다.'), h('p', {}, go), ...(this.ribbon && !this.ribbon.force && !this.ribbon.finish ? [keyOf(this.ribbon), h('p', {}, off)] : []));
   }
 
   /** 635차: 구멍을 도는 차례와 물러나는 높이를 고치는 상자의 단추 */
@@ -2798,13 +2812,22 @@ export class SimView {
     return group('첫 제품 재고 보정 고치기', h('p', { class: 'hint' }, '첫 제품에서 잰 치수를 넣으면, 그 면을 마지막으로 깎은 공구의 어느 보정을 얼마나 고칠지 셈합니다.'), h('p', {}, go));
   }
 
+  /** 637차: 깎은 면의 이론 거칠기를 보는 상자의 단추 */
+  private finishGroup(d: NcDoc): HTMLElement {
+    const go = h('button', { class: 'btn small', type: 'button' }, docLate().FINISH);
+    go.addEventListener('click', () => docLate().openFinish(this, this.host, d));
+    const off = h('button', { class: 'btn small', type: 'button' }, '길의 색 지우기');
+    off.addEventListener('click', () => this.paint(null));
+    return group('깎은 면의 거칠기', h('p', { class: 'hint' }, '이송과 옆 폭, 날 끝의 반지름에서 이론 거칠기를 셈해, 도면의 Rz나 Ra보다 거친 줄과 고칠 이송을 찾습니다.'), h('p', {}, go), ...(this.ribbon?.finish ? [keyOf(this.ribbon), h('p', {}, off)] : []));
+  }
+
   /** 634차: 깎는 힘과 동력의 상자를 여는 단추 */
   private powerGroup(d: NcDoc): HTMLElement {
     const go = h('button', { class: 'btn small', type: 'button' }, docLate().POWER);
     go.addEventListener('click', () => docLate().openPower(this, this.host, d));
     const off = h('button', { class: 'btn small', type: 'button' }, '길의 색 지우기');
     off.addEventListener('click', () => this.paint(null));
-    return group('깎는 힘과 동력', h('p', { class: 'hint' }, '재료의 비절삭 저항과 기계의 동력 · 토크를 넣으면, 주축과 공구에 무리가 되는 줄을 찾습니다.'), h('p', {}, go), ...(this.ribbon?.force ? [rampKey(this.ribbon.top, true), h('p', {}, off)] : []));
+    return group('깎는 힘과 동력', h('p', { class: 'hint' }, '재료의 비절삭 저항과 기계의 동력 · 토크를 넣으면, 주축과 공구에 무리가 되는 줄을 찾습니다.'), h('p', {}, go), ...(this.ribbon?.force ? [keyOf(this.ribbon), h('p', {}, off)] : []));
   }
 
   /** 582차: 깎을 면 고르기와, 고른 면 하나만 깎았다는 글 */

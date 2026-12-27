@@ -7,9 +7,13 @@
  * |---|---|---|
  * | `MCALL CYCLE8x(RTP, RFP, SDIS, …)` | RTP = RFP + SDIS | 기준면 + 안전 거리 |
  * | `CYCL DEF 200 … Q204`(220 · 221도) | Q204 = Q200 | 안전 거리 |
+ * | `CYCL CALL PAT`(637차) | Q204 = Q200, 부르는 줄의 앞뒤에 `GLOBAL DEF 125 … Q345`의 1과 0 | 안전 거리 |
  * | 부프로그램의 자리 목록이나 K · L · 볼트 구멍을 쓰는 G-code | 사이클 줄의 G98 → G99 | R점 |
  *
- * 그래서 마지막 구멍도 낮게 끝난다. 줄을 더하지 않으므로, 뒤의 줄이 **높이를 먼저 올릴 때만** 낮춘다(exitsOf). 옆으로 먼저 가거나 비스듬히 가면 까닭을 말하고 그대로 둔다.
+ * `CYCL CALL PAT`은 부를 때의 높이와 Q204 가운데 높은 데로 오간다(heidenhain.ts cycleCallPat). 부르기 앞의 높이를 낮추면 첫 자리로 가는 길까지 낮아지므로, 2차 안전 거리로만 오가게 하는 Q345=1을 그 부르기에만 켠다.
+ * 줄을 더하는 것은 이것뿐이다: Heidenhain은 줄 번호로 건너뛰지 않고(LBL), 번호는 다시 매긴다.
+ *
+ * 그래서 마지막 구멍도 낮게 끝난다. 그 밖에는 줄을 더하지 않으므로, 뒤의 줄이 **높이를 먼저 올릴 때만** 낮춘다(exitsOf). 옆으로 먼저 가거나 비스듬히 가면 까닭을 말하고 그대로 둔다.
  * 자리 줄마다 부르는 `CYCLE81(…)`은 구멍마다 RTP가 있어 G98 · G99처럼 다음 구멍까지만 낮춘다(tour.ts).
  *
  * 일의 양: 구멍을 낸 이동 뒤에 옆으로 가거나 올라가기까지의 이동(모두 더해도 이동 수).
@@ -22,7 +26,7 @@ const LOW = {
   tail: '마지막 구멍 뒤에서 높이를 먼저 올리지 않고 옆으로 갑니다. 낮추면 그 길도 낮아집니다',
   level: '구멍마다 윗면의 높이가 다릅니다',
   own: '자리 줄에 G98이나 G99가 따로 있거나, 뒤의 사이클이 앞의 G98을 물려받습니다',
-  pat: 'CYCL CALL PAT은 부른 높이로 오가서 Q204로는 낮아지지 않습니다',
+  pat: 'CYCL CALL PAT을 부르기 앞의 높이가 2차 안전 거리(Q204)보다 낮거나, 이 프로그램이 Q345를 스스로 바꿉니다',
   hit: '낮추면 공구가 소재나 고정구에 닿습니다',
 } as const;
 export type LowKeep = keyof typeof LOW;
@@ -45,7 +49,12 @@ export interface TourDef {
   why: LowKeep | null;
   /** G-code: 낮춘 뒤에 G98을 다시 적어야 하는 줄(없으면 -1) */
   then: number;
+  /** 637차: 이 사이클을 부르는 CYCL CALL PAT의 줄들과, 앞뒤에 Q345를 켜고 끄는 줄을 더해야 하나 */
+  pats: number[];
+  lift: boolean;
 }
+/** CYCL CALL PAT의 앞과 뒤에 더하는 줄 */
+export const AROUND = ['GLOBAL DEF 125 POSITIONING Q345=+1 ;SELECT POS. HEIGHT', 'GLOBAL DEF 125 POSITIONING Q345=+0 ;SELECT POS. HEIGHT'] as const;
 
 const plainNumber = (t: string): number | null => (/^\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)\s*$/.test(t) ? Number(t) : t.trim() ? null : 0);
 const tidy = (v: number): string => String(Number(v.toFixed(6)) + 0);
@@ -123,6 +132,11 @@ export function exitsOf(m: { count: number; kind: Uint8Array; points: Float64Arr
       const [a, b] = [high(p), high(q)];
       const side = Math.hypot(q[0] - p[0] - axis[0]! * (b - a), q[1] - p[1] - axis[1]! * (b - a), q[2] - p[2] - axis[2]! * (b - a)) > near;
       if (!side) {
+        // 637차: 그 자리에서 이송으로 오르내리는 것은 낮은 데서 시작하게 된다(G80 뒤의 G1 Z0.1)
+        if (m.kind[i] !== MOVE_RAPID && !(m.flags[i]! & FLAG_MACHINE_EST) && Math.abs(b - a) > near) {
+          slanted = true;
+          break;
+        }
         if (b > level + near || (m.flags[i]! & FLAG_MACHINE_EST && b >= a)) break;
         continue;
       }

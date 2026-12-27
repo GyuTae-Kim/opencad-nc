@@ -107,9 +107,25 @@ describe('사이클의 줄에서 낮추는 높이', () => {
     expect(low(`${HEAD}G81 Z-10. R2. F100. K0\nM98 P2\nG80\nG0 Z100.\nG82 X10. Y0. Z-10. R2. P100 F100.\nG80\nG0 Z100.\nM30\nO2\nX10. Y0.\nX20.\nM99\n%\n`, 'fanuc')).toEqual(['8: G99 G81 Z-10. R2. F100. K0', '12: G98 G82 X10. Y0. Z-10. R2. P100 F100.']);
   });
 
+  it('637차: CYCL CALL PAT은 앞뒤에 Q345를 켜고 끄는 줄을 더해 구멍 사이만 낮춘다. 다시 읽어 견주고 번호를 다시 매긴다', () => {
+    const cyc = (more = ''): string => `4 CYCL DEF 200 DRILLING Q200=2 Q201=-10 Q206=150 Q202=20 Q210=0 Q203=+0 Q204=50 Q211=0\n${more}5 CYCL CALL PAT FMAX\n`;
+    const text = (z: number, tail: string, more = ''): string => `0 BEGIN PGM A MM\n1 TOOL CALL 1 Z S1000 F200\n2 L X-20 Y+0 Z+${z} R0 FMAX M3\n3 PATTERN DEF POS1 (X+10 Y+0 Z+0) POS2 (X+20 Y+0 Z+0)\n${cyc(more)}${tail}`;
+    // 이미 그 높이라 이동이 없던 L Z+100도, 낮게 끝나면 거기로 올라간다
+    const end = '6 L Z+100 R0 FMAX\n7 TOOL CALL 2 Z S900\n8 L X+90 Y+0 R0 FMAX M3\n9 M30\n10 END PGM A MM\n';
+    const got = low(text(100, end), 'heidenhain') as string[];
+    expect(got.slice(0, 4)).toEqual(['5: 4 CYCL DEF 200 DRILLING Q200=2 Q201=-10 Q206=150 Q202=20 Q210=0 Q203=+0 Q204=2 Q211=0', '6: 5 GLOBAL DEF 125 POSITIONING Q345=+1 ;SELECT POS. HEIGHT', '7: 6 CYCL CALL PAT FMAX', '8: 7 GLOBAL DEF 125 POSITIONING Q345=+0 ;SELECT POS. HEIGHT']);
+    expect(got.at(-2)).toBe('13: 12 END PGM A MM');
+    // 부른 높이가 Q204보다 낮거나, Q345를 스스로 적었거나, 옆으로 먼저 가면 그대로 둔다
+    expect([why(text(20, end), 'heidenhain'), why(text(100, end, 'GLOBAL DEF 125 POSITIONING Q345=+0\n'), 'heidenhain'), why(text(100, end.replace('6 L Z+100', '6 L X+90 Y+0')), 'heidenhain')]).toEqual([['pat'], ['pat'], ['tail']]);
+    // 이미 켜 두었으면 Q204만
+    expect(low(text(100, end, 'GLOBAL DEF 125 POSITIONING Q345=+1\n'), 'heidenhain')).toEqual(['5: 4 CYCL DEF 200 DRILLING Q200=2 Q201=-10 Q206=150 Q202=20 Q210=0 Q203=+0 Q204=2 Q211=0']);
+  });
+
   it('뒤에서 높이를 먼저 올리지 않거나, 변수로 적었거나, 닿은 짝이 있으면 그대로 둔다', () => {
     const tail = (cyc: string, end: string): string => `${SIE}MCALL ${cyc}\nX10 Y0\nX20\nX30\nMCALL\n${end}M30\n`;
     expect([why(tail('CYCLE81(50,0,2,-10)', 'X200 Y0\nZ100\n'), 'siemens'), why(tail('CYCLE81(50,0,2,-10)', 'G0 X200 Z100\n'), 'siemens'), why(tail('CYCLE81(R1,0,2,-10)', 'G0 Z100\n').replace('G71', 'R1=50\nG71'), 'siemens'), why(tail('CYCLE81(50,0,2,-10)', 'G0 Z100\n'), 'siemens')]).toEqual([['tail'], ['tail'], ['value'], [null]]);
+    // 637차: 그 자리에서 이송으로 내려가는 줄이 있으면 낮은 데서 시작하게 되므로 그대로 둔다
+    expect(why(tail('CYCLE81(50,0,2,-10)', 'G1 Z1 F100\nG0 Z100\n'), 'siemens')).toEqual(['tail']);
     expect(low(tail('CYCLE81(50,0,2,-10)', 'G0 Z100\n'), 'siemens', { blocked: new Map([[pairKey(1, 2), 'high']]) })).toBe('더 짧아지는 차례가 없습니다.');
   });
 
