@@ -54,6 +54,10 @@ const PRINTED = 40;
 const TITLE = '공구가 닿는 줄';
 export const SAVE_TOUCH = '닿은 줄 CSV로 저장';
 
+/** 647차: 어림한 소재에서만 닿은 급속(밀링과 선반이 같은 말로) */
+export const LOOSE_HEAD = (n: number): string => `소재를 어림해 확실하지 않은 급속 ${fmtInt(n)}곳`;
+export const LOOSE = (n: number): string => `소재의 크기를 어림해, 급속이 소재를 지나는지 확실하지 않은 ${fmtInt(n)}곳은 「확실하지 않음」으로 적었습니다. 소재의 크기를 넣으면 확실해집니다.`;
+
 type Cell = string | Node | null;
 /** 시트의 표(sheet.ts table과 같은 꼴 — 그 조각을 끌어오면 인쇄 모양까지 깎기 조각에 든다) */
 const table = (head: [string, string?][], rows: Cell[][]): HTMLElement =>

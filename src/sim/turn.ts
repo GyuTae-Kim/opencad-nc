@@ -19,6 +19,9 @@
  *
  * 원호는 현의 처짐이 TOL 안인 선분들로 나눈다. 반지름의 어긋남은 원호와 노즈의 두 처짐을 더한 것보다 작다.
  *
+ * **첫 급속**(647차). 파일의 첫 급속은 어디서 오는지 몰라 이동이 되지 않고, 기준점(G28)에서 온 급속도 길을 모른다. 둘은 온 자리만 본다: 날이 소재에 잠겼으면(buried) 가장 가까운 밖까지의 거리를 깊이로 적는다. 앞의 것은 이동 -1이다.
+ * 소재를 어림했으면 닿은 데에 틀림없이 살이 있는지(guess.ts turnSure)를 함께 적는다(loose).
+ *
  * 일의 양: 선분의 수 × 그 자리에 든 토막의 수(turn-solid.ts). 이동 수의 제곱으로 느는 고리는 없다. 되감기는 저장점에서 다시 깎는다.
  */
 import { LATHE_TIP } from '../comp';
@@ -26,6 +29,7 @@ import { CondKeys, gauge, surface, type CutCond, type CutRow, type Gauge } from 
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
 import { AirBook, AirRun, type SimAir } from './air';
 import { eachChord, type SimMoves, type SimPosition } from './engine';
+import { turnSure, type TurnSure } from './guess';
 import { pointOf } from './load';
 import type { TurnBites } from '../power';
 import { turnGap } from './turn-air';
@@ -93,10 +97,13 @@ export interface TurnInput {
 
 /** 닿은 이동 하나 */
 export interface TurnHit {
+  /** 647차: -1 = 첫 이동 앞의 급속(SimMoves.entry) */
   move: number;
   /** 급속이 소재를 지남 · 안지름 바가 반대편 벽에 닿음 · 절단한 뒤 잘려 나간 쪽을 깎음 */
   what: 'rapid' | 'bar' | 'late';
   depth: number;
+  /** 647차: 어림한 소재에서만 닿은 급속이다(소재의 크기를 넣어야 알 수 있다) */
+  loose?: true;
 }
 
 /** 가공 하나에서 걷어 낸 것 */
@@ -283,6 +290,7 @@ export class TurnEngine {
       const i = this.at.move;
       this.gone = 0;
       if (i >= this.known) this.air.begin(m.tool[i]!);
+      if (!i && m.entry) this.enter();
       this.move(i, 1);
       if (i >= this.known) this.air.commit();
       this.at = { move: i + 1, frac: 0 };
@@ -291,6 +299,7 @@ export class TurnEngine {
       if ((n & 15) === 15 && now() - t0 > budget) return false;
     }
     if (to.frac > this.at.frac && this.at.move < this.count) {
+      if (!this.at.move && !this.at.frac && m.entry) this.enter();
       this.move(this.at.move, to.frac);
       this.at = { move: this.at.move, frac: to.frac };
     }
@@ -358,7 +367,101 @@ export class TurnEngine {
       this.spots.cut();
     }
     this.shift = t.tool.kind === 'turn' ? [-t.tz * t.tool.r, -t.tx * t.tool.r] : [0, 0];
+    if (rapid && flags & FLAG_START_EST) return this.land(i, t, m.points[i * 3 + 5]!, m.points[i * 3 + 3]!, fresh);
     this.along(i, t, to, (z0, x0, z1, x1) => this.line(i, t, rapid, z0, x0, z1, x1, speed[i]!, fresh));
+  }
+
+  /** 647차: 첫 이동 앞의 급속이 온 자리 */
+  private enter(): void {
+    const { moves: m } = this.input;
+    const t = this.ready.get(m.tool[0]!);
+    // 나사의 앞은 급속이다. 도는 공구와 치수를 모르는 공구는 보지 않는다
+    if (t && this.skip[0]! < 2) this.land(-1, t, m.points[2]!, m.points[0]!, !this.known);
+  }
+  /** 647차: 길을 모르는 급속 i(-1 = 첫 이동 앞의 것)가 적힌 자리 (z, x)에 왔다 */
+  private land(i: number, t: Ready, z: number, x: number, fresh: boolean): void {
+    const [dz, dx] = this.nose(t);
+    const [cz, cx] = [z + dz, t.flip * x + dx];
+    const depth = this.buried(t, cz, cx);
+    const chip = this.sweep(t, cz, cx, cz, cx, SKIN_RAPID);
+    if (!fresh) return;
+    if (chip.from < this.parted || !(chip.area > 0)) this.facts.volume += chip.volume;
+    if (depth > this.input.tol) this.hit(i, 'rapid', depth, this.loose(t, cz, cx));
+    this.barred(i, t, cz, cx);
+  }
+  /**
+   * 노즈의 중심이 (z, x)인 날이 소재에 잠긴 깊이. 선삭 날과 홈 날은 반지름과 앞(Z+) 가운데 가까운 밖까지, 드릴과 앞면 홈은 앞으로만 나온다. 겉에 꼭 맞닿은 것은 잠긴 것이 아니다.
+   * 일의 양: 그 앞의 토막 수
+   */
+  private buried(t: Ready, z: number, x: number): number {
+    const { tool, tz, tx } = t;
+    const { tol, stock } = this.input;
+    if (tool.kind === 'drill') {
+      const [half, slope] = [tool.size / 2, Math.tan((tool.angle * Math.PI) / 360)];
+      return this.ahead(z, false, (a, b) => ((near) => (near >= half - tol ? Infinity : z + near / slope))(Math.max(0, a - tol - x, x - b - tol)));
+    }
+    const r = tool.kind === 'turn' ? tool.r : this.corner(tool);
+    const back = (gap: number): number => (gap >= Math.max(r, 1e-9) ? Infinity : z - Math.sqrt(Math.max(0, r * r - gap * gap)));
+    if (tool.kind === 'face') return this.ahead(z - r, false, (a, b) => back(Math.max(0, a - x - tool.size + 2 * r, x - b)));
+    // 소재의 바깥을 지나는 안지름 공구(sweep의 out)
+    if (tx > 0 && x - r >= stock.outer) return 0;
+    /** 다른 귀의 중심 */
+    const far = tool.kind === 'groove' ? z + tool.size - 2 * r : z;
+    /** a ~ b에서 날의 아랫면(안쪽 날은 윗면)보다 몸 쪽에 살이 있으면, 반지름으로 다 빠져나올 때까지의 거리 */
+    const look = (a: number, b: number): number => {
+      let most = 0;
+      for (let q: Slab | null = this.solid.find(a + 1e-9); q && q.z0 < b - tol; q = q.next) {
+        const [l, h] = [Math.max(a, q.z0), Math.min(b, q.z1)];
+        if (h - l <= tol) continue;
+        for (const p of [l, h, Math.max(l, Math.min(h, z)), Math.max(l, Math.min(h, far))]) {
+          const off = Math.max(0, z - p, p - far);
+          const edge = r * r > off * off ? Math.sqrt(r * r - off * off) : 0;
+          const w = (p - q.z0) / (q.z1 - q.z0);
+          for (let k = 0; k < q.iv.length; k += 4) {
+            const [lo, hi] = [q.iv[k]! + (q.iv[k + 1]! - q.iv[k]!) * w, q.iv[k + 2]! + (q.iv[k + 3]! - q.iv[k + 2]!) * w];
+            if (hi - lo > tol) most = Math.max(most, tx > 0 ? x + edge - lo : hi - x + edge);
+          }
+        }
+      }
+      return most;
+    };
+    // 뾰족한 날은 몸이 있는 쪽을 본다. 앞뒤로 곧은 날은 두 쪽 모두에 살이 있을 때만
+    const thick = far - z + 2 * r > 2 * tol ? look(z - r, far + r) : tz ? look(z - (tz > 0 ? 3 * tol : 0), z + (tz < 0 ? 3 * tol : 0)) : Math.min(look(z - 3 * tol, z), look(z, z + 3 * tol));
+    if (thick <= tol) return 0;
+    // 몸이 척 쪽에 있는 뾰족한 날은 앞으로 얼마나 물러나야 하는지 모른다
+    if (tool.kind === 'turn' && !r && tz > 0) return thick;
+    return Math.min(thick, this.ahead(z - r, true, (a, b) => back(Math.max(0, tx > 0 ? a - x : x - b))));
+  }
+  /**
+   * 앞(Z+)으로 다 빠져나올 때까지의 거리. face(a, b) = 반지름 a ~ b의 살에 닿는 날의 가장 왼쪽 Z(닿지 않으면 Infinity). from에서 앞으로 보고, joined면 살이 이어진 데까지만
+   */
+  private ahead(from: number, joined: boolean, face: (a: number, b: number) => number): number {
+    const { tol } = this.input;
+    let most = 0;
+    for (let q: Slab | null = this.solid.find(from + 1e-9); q; q = q.next) {
+      let some = q.z1 <= from + tol;
+      for (let k = 0; k < q.iv.length; k += 4) {
+        const at = face(Math.min(q.iv[k]!, q.iv[k + 1]!) + tol, Math.max(q.iv[k + 2]!, q.iv[k + 3]!) - tol);
+        if (at === Infinity) continue;
+        some = true;
+        most = Math.max(most, q.z1 - at);
+      }
+      if (joined && !some) break;
+    }
+    return most > tol ? most : 0;
+  }
+  private sure: TurnSure | null = null;
+  /** 647차: 어림한 소재에서만 닿은 급속인가. 날의 왼쪽 끝이 z, 깎는 반지름이 x */
+  private loose(t: Ready, z: number, x: number): boolean {
+    const { guess, plain, moves, threads, stock } = this.input;
+    if (!guess || plain) return false;
+    const { tool, tx } = t;
+    this.sure ??= turnSure(moves, (n) => ((o) => (o && o.tool.kind !== 'live' && o.tool.kind !== 'none' ? { flip: o.flip, kind: o.tool.kind, inside: o.tx > 0, size: o.tool.size } : null))(this.ready.get(n)), threads, stock, this.mm);
+    const { sure } = this;
+    const r = tool.kind === 'turn' ? tool.r : tool.kind === 'drill' ? 0 : this.corner(tool);
+    const { tol } = this.input;
+    if (z - r > sure.front - tol) return true;
+    return (tool.kind === 'turn' || tool.kind === 'groove') && tx > 0 ? x + r <= sure.inside + tol : Math.max(0, x - (tool.kind === 'drill' ? tool.size / 2 : r)) >= sure.outside - tol;
   }
 
   /** 이동 i를 처음부터 to까지, 노즈의 중심(홈 날은 왼쪽 · 안쪽 귀의 중심, 드릴은 끝)이 가는 선분마다 */
@@ -380,17 +483,21 @@ export class TurnEngine {
       }
       return;
     }
-    // 노즈의 중심(홈 날은 왼쪽 · 안쪽 귀의 중심, 드릴은 끝)이 적힌 자리에서 떨어진 만큼
-    const { tool, tz, tx, flip } = t;
-    let [dz, dx] = [0, 0];
-    if (tool.kind === 'turn') [dz, dx] = [-tz * tool.r, -tx * tool.r];
-    else if (tool.kind === 'groove') [dz, dx] = [(tz > 0 ? -tool.size : tz < 0 ? 0 : -tool.size / 2) + this.corner(tool), -tx * this.corner(tool)];
-    else if (tool.kind === 'face') [dz, dx] = [this.corner(tool), (tx > 0 ? -tool.size : tx < 0 ? 0 : -tool.size / 2) + this.corner(tool)];
+    const { flip } = t;
+    const [dz, dx] = this.nose(t);
     if (ends) {
       const k = i * 3 + 3;
       return f(m.points[k + 2]! + dz, flip * m.points[k]! + dx, m.points[k + 2]! + dz, flip * m.points[k]! + dx);
     }
     eachChord(m, i, to, TOL * this.mm, (ax, _ay, az, bx, _by, bz) => f(az + dz, flip * ax + dx, bz + dz, flip * bx + dx));
+  }
+
+  /** 노즈의 중심(홈 날은 왼쪽 · 안쪽 귀의 중심, 드릴은 끝)이 적힌 자리에서 떨어진 만큼 [z, x] */
+  private nose({ tool, tz, tx }: Ready): [number, number] {
+    if (tool.kind === 'turn') return [-tz * tool.r, -tx * tool.r];
+    if (tool.kind === 'groove') return [(tz > 0 ? -tool.size : tz < 0 ? 0 : -tool.size / 2) + this.corner(tool), -tx * this.corner(tool)];
+    if (tool.kind === 'face') return [this.corner(tool), (tx > 0 ? -tool.size : tx < 0 ? 0 : -tool.size / 2) + this.corner(tool)];
+    return [0, 0];
   }
 
   /** 634차: 이 이동에서 공구가 척 · 심압대에 드는가. 나사와 치수를 모르는 공구도 본다(도는 공구와 보지 않게 둔 것만 뺀다) */
@@ -437,7 +544,7 @@ export class TurnEngine {
       const gone = chip.from >= this.parted;
       if (chip.area > 0 && !gone) depth = (across ? chip.thick : Math.min(chip.thick, chip.span)) + this.input.tol;
       if (this.stab > 0) depth = Math.max(depth, this.stab + this.input.tol);
-      if (depth > this.input.tol) this.hit(i, 'rapid', depth);
+      if (depth > this.input.tol) this.hit(i, 'rapid', depth, this.loose(t, Math.min(z0, z1), t.tx > 0 ? Math.max(x0, x1) : Math.min(x0, x1)));
       if (!gone) this.facts.volume += chip.volume;
       this.barred(i, t, Math.min(z0, z1), Math.min(x0, x1));
       return;
@@ -648,11 +755,13 @@ export class TurnEngine {
     this.off({ z: [l, h], a: [a, a], b: [b, b] }, skin, chip);
   }
 
-  private hit(move: number, what: TurnHit['what'], depth: number): void {
+  private hit(move: number, what: TurnHit['what'], depth: number, loose = false): void {
     const { hits } = this.facts;
     const last = hits[hits.length - 1];
-    if (last && last.move === move && last.what === what) last.depth = Math.max(last.depth, depth);
-    else hits.push({ move, what, depth });
+    if (last && last.move === move && last.what === what) {
+      last.depth = Math.max(last.depth, depth);
+      if (!loose) delete last.loose;
+    } else hits.push({ move, what, depth, ...(loose ? { loose: true as const } : {}) });
   }
 
   /**

@@ -306,6 +306,7 @@ const RAPID_WARNING = /^(?:급속 이동이 가장 깊은 절삭|공작물 윗�
  * more는 워커가 객체 2,000개 뒤에 이어 보낸 사건(SimUpdate.moreEvents — 131차)이고 events 뒤 같은 차례로 센다.
  * 646차: 이동 -1은 첫 이동 앞의 급속이다. 그 줄은 entry가 말하고, 화면에서는 첫 이동을 고른다(그 이동이 거기서 떠난다)
  * 581차: doubt = 깎지 않은 첫 절삭 이동(611차: 다른 면도 함께 보면 어디를 깎는지 모르는 첫 절삭 이동). 그 뒤의 사건은 기운 공구가 이미 깎아 낸 살일 수 있어(모형 소재가 실제보다 크거나 같다) 따로(unsure) 준다
+ * 647차: loose = 어림한 소재에서만 닿은 급속인가(guess.ts looseRapid). 소재의 크기를 넣어야 알 수 있어 따로(loose) 준다. 같은 줄의 다른 이동이 틀림없이 닿았으면 그 줄은 rows에만 있다
  */
 export function rapidEventRows(
   events: readonly { move: number; depth: number }[],
@@ -314,11 +315,13 @@ export function rapidEventRows(
   more?: { readonly move: ArrayLike<number>; readonly depth: ArrayLike<number> },
   doubt = Infinity,
   entry = -1,
-): { rows: { move: number; line: number; depth: number }[]; skipped: number; unsure: { move: number; line: number; depth: number }[] } {
+  loose: (move: number) => boolean = () => false,
+): Record<'rows' | 'unsure' | 'loose', { move: number; line: number; depth: number }[]> & { skipped: number } {
   const warned = new Set<number>();
   for (const w of warnItems) if (RAPID_WARNING.test(w.text)) for (const l of w.lines.length ? w.lines : [w.line]) warned.add(l);
   const byLine = new Map<number, { move: number; line: number; depth: number }>();
   const after: typeof byLine = new Map();
+  const maybe: typeof byLine = new Map();
   const skipped = new Set<number>();
   const add = (at: number, depth: number): void => {
     const line = at < 0 ? entry : (lineOfMove[at] ?? -1);
@@ -327,14 +330,15 @@ export function rapidEventRows(
       skipped.add(line);
       return;
     }
-    const to = move > doubt ? after : byLine;
+    const to = move > doubt ? after : loose(at) ? maybe : byLine;
     const cur = to.get(line);
     if (cur) cur.depth = Math.max(cur.depth, depth);
     else to.set(line, { move, line, depth });
   };
   for (const e of events) add(e.move, e.depth);
   if (more) for (let i = 0; i < more.move.length; i++) add(more.move[i]!, more.depth[i]!);
-  return { rows: [...byLine.values()], skipped: skipped.size, unsure: [...after.values()].filter((r) => !byLine.has(r.line)) };
+  const rest = (l: typeof byLine, ...had: (typeof byLine)[]): { move: number; line: number; depth: number }[] => [...l.values()].filter((r) => !had.some((o) => o.has(r.line)));
+  return { rows: [...byLine.values()], skipped: skipped.size, unsure: rest(after, byLine), loose: rest(maybe, byLine, after) };
 }
 
 /** 576차: 자루(0)·홀더(1)가 소재에 닿은 줄 — 같은 줄·공구·쪽은 한 줄로(처음 이동, 가장 깊은 깊이와 그 자리) */

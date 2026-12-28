@@ -20,6 +20,7 @@ import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } fr
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
 import { toFacePoint } from './face';
 import type { Flesh } from './flesh';
+import { looseRapid } from './guess';
 import type { CutLoad } from './load';
 import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
@@ -41,10 +42,7 @@ export interface SimMoves {
   doubt?: number;
   /** 646차: 첫 이동이 떠나는 자리로 급속으로 왔다 */
   entry?: boolean;
-  /**
-   * 646차: 소재를 절삭 범위에서 어림했으면 그 범위들(공구 중심의 X·Y [작은 X, 큰 X, 작은 Y, 큰 Y]를 이어 적음). 어림한 소재는 밖에서 들어가는 길까지 담으므로,
-   * 길을 모르는 급속의 끝점은 날이 이 안에 다 들 때만 소재 안이라고 한다
-   */
+  /** 647차: 소재를 절삭 범위에서 어림했으면 틀림없이 소재인 상자들([작은 X, 큰 X, 작은 Y, 큰 Y]를 이어 적음 — guess.ts sureBox). 거기에 닿지 않는 급속은 사건으로 남기되 급속의 색으로 칠하지 않는다 */
   guess?: readonly number[];
   /** 582차: 화면 → 고른 면의 좌표(affine.ts 꼴). 격자는 그 면의 좌표에 있고, 자리는 셈할 때마다 옮긴다(점 배열을 베끼지 않는다) */
   back?: Float64Array;
@@ -340,23 +338,24 @@ export class SimEngine {
     const [x, y, z] = [m.points[i * 3 + 3]!, m.points[i * 3 + 4]!, m.points[i * 3 + 5]!];
     const t = this.toolFor(m.tool[Math.max(0, i)]!);
     if (!(z < g.spec.top)) return 0;
-    if (m.guess) {
-      let inside = false;
-      for (let k = 0; k < m.guess.length; k += 4) inside ||= x - t.r >= m.guess[k]! && x + t.r <= m.guess[k + 1]! && y - t.r >= m.guess[k + 2]! && y + t.r <= m.guess[k + 3]!;
-      if (!inside) return 0;
-    }
     return g.sunk(x, y, z, t, paint);
   }
   /** 646차: 첫 이동 앞의 급속이 소재 안에서 끝났으면 이동 -1의 사건으로. 걷어 낸 살은 전처럼 첫 이동의 것으로 셈한다 */
   private enter(): void {
     if (!this.moves.entry) return;
-    const depth = this.sunk(-1, 0 < (this.moves.doubt ?? Infinity));
+    const depth = this.sunk(-1, this.paints(-1));
     if (depth > this.rapidTol) this.events.push({ move: -1, depth });
+  }
+  /** 급속 i가 지난 살을 급속의 색으로 칠하나: 깎지 않은 이동의 뒤도 아니고, 어림한 소재에서만 닿은 것도 아닐 때 */
+  private paints(i: number): boolean {
+    const { moves: m } = this;
+    if (i >= (m.doubt ?? Infinity)) return false;
+    return !m.guess || (i >= 0 && m.kind[i] !== MOVE_RAPID) || !looseRapid(m, i, this.toolFor(m.tool[Math.max(0, i)]!).r, this.grid.spec.top, this.rapidTol);
   }
   private landing(i: number, load: CutLoad | null): number {
     const { moves: m, grid: g } = this;
     const [x, y, z] = [m.points[i * 3 + 3]!, m.points[i * 3 + 4]!, m.points[i * 3 + 5]!];
-    g.paintRapid = i < (m.doubt ?? Infinity);
+    g.paintRapid = this.paints(i);
     load?.begin(i);
     g.trace = load;
     load?.segment(x, y, g.spec.top, x, y, z);
@@ -391,7 +390,7 @@ export class SimEngine {
     const rapid = m.kind[i] === MOVE_RAPID;
     const g = this.grid;
     if (this.flesh) g.age = this.flesh.age();
-    g.paintRapid = i < (m.doubt ?? Infinity);
+    g.paintRapid = this.paints(i);
     let work = 0;
     let depth = 0;
     const cell = Math.max(g.spec.dx, g.spec.dy);

@@ -27,6 +27,8 @@ interface TurnProgram {
   threads?: readonly number[];
   grooves?: readonly number[];
   css?: readonly number[];
+  /** 646차: 첫 이동이 떠나는 자리로 급속으로 온 줄 */
+  entry?: number;
   tools: readonly NcTool[];
 }
 
@@ -350,6 +352,8 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[], zero = 0
       if (inward) cutId.add(m.tool[i]!);
       continue;
     }
+    // 647차: 길을 모르는 급속(기준점에서 온 것)으로 안지름 바가 봉의 속에 들어와 있으면 처음부터 관이다
+    if (m.kind[i] === MOVE_RAPID && m.flags[i]! & FLAG_START_EST && inward && !drilled && !cutId.has(m.tool[i]!) && z1 < front - 1e-6) inner = Math.max(inner, x1);
     if (m.kind[i] !== MOVE_RAPID || m.flags[i]! & FLAG_MACHINE_EST || m.flags[i]! & FLAG_START_EST) continue;
     // 소재 위를 축 방향으로 지나는 급속은 소재보다 바깥에 있다
     if (Math.abs(z1 - z0) > 1e-6 && Math.min(z0, z1) < front && !inward) {
@@ -360,6 +364,9 @@ export function turnStock(p: TurnProgram, rows: readonly TurnToolRow[], zero = 0
     if (inward && !drilled && !cutId.has(m.tool[i]!) && Math.min(z0, z1) < front - 1e-6) inner = Math.max(inner, x0, x1);
     if (!faced && face > -Infinity && Math.min(z0, z1) > face && Math.min(x0, x1) < turned) room = Math.min(room, Math.min(z0, z1) - face);
   }
+  // 647차: 파일의 첫 급속이 온 자리도(이동이 되지 않는다)
+  const lead = tools.get(m.tool[0]!)?.tool;
+  if (p.entry !== undefined && lead && lead.kind !== 'drill' && (LATHE_TIP[lead.tip]?.[1] ?? -1) > 0 && pts[2]! < front - 1e-6) inner = Math.max(inner, Math.abs(pts[0]!));
   // 급속 없이 이송으로 들어가 깎는 안지름도(처음 깎는 반지름보다 조금 안)
   if (!inner && !drilled) {
     let first = Infinity;

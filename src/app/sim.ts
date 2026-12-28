@@ -24,7 +24,7 @@ import { calm, fileSpan, h, mixSpan, toast, toastGone, undoToast } from './dom';
 import { mix, type FileText } from './filetext';
 import { FixtureDesk, spanOf, type FixtureReport, type FixtureSeat } from './fixture-ui';
 import { TurnDesk, canTurn } from './turn-ui';
-import { SAVE_TOUCH, printTouch, touchTables, type TouchHost, type TouchRow } from './touch-ui';
+import { LOOSE, LOOSE_HEAD, SAVE_TOUCH, printTouch, touchTables, type TouchHost, type TouchRow } from './touch-ui';
 import { fmtInt, fmtNum, fmtPt, setLengthUnits } from './format';
 import { mixText, uiText } from './i18n';
 import { icon, type IconName } from './icons';
@@ -90,6 +90,7 @@ import {
   type SimResolution,
   type SimSkip,
 } from '../sim/setup';
+import { looseRapid, sureBox } from '../sim/guess';
 import { needsOf, slid, type KitNeed } from '../kit';
 import { BODY_KEYS, SIM_TOOL_KINDS, prepareTool, type SimTool, type SimToolKind, type SimToolRow, type SimToolTable } from '../sim/tool';
 
@@ -1360,12 +1361,21 @@ export class SimView {
     }
     return this.panelMovesFor(box);
   }
-  /** 646차: 소재를 어림했으면 어디까지가 틀림없이 깎는 데인가(engine.ts SimMoves.guess). 자리가 여럿이면 저마다의 것 — 소재를 넣은 자리는 그 소재에 닿는 데를 모두 */
+  /** 647차: 소재를 어림했으면 틀림없이 소재인 데(guess.ts sureBox). 자리가 여럿이면 저마다의 것 — 소재를 넣은 자리는 그 소재 */
   private guessing(d: NcDoc): { guess?: number[] } {
     if (this.stockFrom(d) !== '절삭 범위에서 추정') return {};
-    const flat = (b: SimBox | null | undefined, more: number): number[] => (b ? [b.min[0] - more, b.max[0] + more, b.min[1] - more, b.max[1] + more] : []);
-    const wide = this.rows.reduce((n, r) => Math.max(n, r.tool.diameter), 0);
-    return { guess: this.lay && !this.single() ? this.lay.list.flatMap((s, k) => (this.bayOwn(k) ? flat(this.bayBox(k), wide) : flat(s.box, 0))) : flat((this.wide ?? d.nc!).cutBounds, 0) };
+    const m = { ...d.nc!.moves, flags: this.flags!, ...(this.back ? { back: this.back } : {}) };
+    const r = (n: number): number => this.toolOf(n).diameter / 2;
+    const { lay } = this;
+    const flat = (b: SimBox | null | undefined): number[] => (b ? [b.min[0], b.max[0], b.min[1], b.max[1]] : []);
+    return { guess: lay && !this.single() ? lay.list.flatMap((_, k) => (this.bayOwn(k) ? flat(this.bayBox(k)) : sureBox(m, r, (i) => lay.of[i] === k))) : sureBox(m, r) };
+  }
+  /** 647차: 어림한 소재에서만 닿은 급속인가. 셈할 때와 같은 이동 · 상자로 본다 */
+  private loose(d: NcDoc): (move: number) => boolean {
+    const box = this.viewBox();
+    const m = this.merged || !box ? null : this.simMoves(d, box);
+    if (!m?.guess) return () => false;
+    return (i) => looseRapid(m, i, this.toolOf(m.tool[Math.max(0, i)]!).diameter / 2, box!.max[2], rapidTolFor(d.nc!.units));
   }
 
   /** 이동 수(재생 막대 끝) */
@@ -2014,12 +2024,12 @@ export class SimView {
     const base = { on: '소재', side: 0, gap: null };
     /** 645차: 옆 자리의 소재면 그 자리까지 */
     const onOf = (move: number, at?: readonly number[]): string => ((name) => (name ? `옆 자리의 소재 · ${name}` : '소재'))(this.astray(d, move, at));
-    const { rows, unsure } = rapidEventRows([], line, [], events, doubt, d.nc!.entry);
+    const { rows, unsure, loose } = rapidEventRows([], line, [], events, doubt, d.nc!.entry, this.loose(d));
     const rapids = (list: typeof rows, state: string): TouchRow[] => list.map((r) => ({ ...base, ...r, on: onOf(r.move), tool: tool[r.move]!, part: '날', state, rapid: true, at: null }));
     const bodies = (state: string, pick: (move: number) => boolean): TouchRow[] => bodyHitRows(hits, line, tool, pick).map((r) => ({ ...base, ...r, on: onOf(r.move, r.at), part: PART_LABEL[r.part], state, rapid: kind[r.move] === MOVE_RAPID, at: place(r.move, r.at) }));
     const sure = [...rapids(rows, '닿음'), ...bodies('닿음', (i) => i < doubt)];
     const had = new Set(sure.map((r) => `${r.line} ${r.tool} ${r.part}`));
-    const later = [...rapids(unsure, '확실하지 않음'), ...(doubt < Infinity ? bodies('확실하지 않음', (i) => i > doubt) : [])].filter((r) => !had.has(`${r.line} ${r.tool} ${r.part}`));
+    const later = [...rapids([...loose, ...unsure], '확실하지 않음'), ...(doubt < Infinity ? bodies('확실하지 않음', (i) => i > doubt) : [])].filter((r) => !had.has(`${r.line} ${r.tool} ${r.part}`));
     const { seen, blank, coarse } = bodyCoverage(this.rows, this.cellOf(d));
     const n = (v: number, text: string): string[] => (v ? [text] : []);
     return {
@@ -2043,7 +2053,8 @@ export class SimView {
         ...(fix?.pieces.length ? [] : [...n(blank[0], `자루 치수를 적지 않은 공구 ${fmtInt(blank[0])}개는 자루를 보지 않았습니다.`), ...n(blank[1], `홀더 치수를 적지 않은 공구 ${fmtInt(blank[1])}개는 홀더를 보지 않았습니다.`)]),
         ...n(coarse[0], `공구 ${fmtInt(coarse[0])}개는 자루가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
         ...n(coarse[1], `공구 ${fmtInt(coarse[1])}개는 홀더가 칸에 견주어 가늘어 보지 못했습니다. 해상도를 높이십시오.`),
-        ...(later.length ? ['「확실하지 않음」은 부품의 어디를 깎는지 모르는 이동보다 뒤의 것이라, 이미 없는 살일 수 있습니다.'] : []),
+        ...(later.length > loose.length ? ['「확실하지 않음」은 부품의 어디를 깎는지 모르는 이동보다 뒤의 것이라, 이미 없는 살일 수 있습니다.'] : []),
+        ...(loose.length ? [LOOSE(loose.length)] : []),
         ...(fix ? fix.says : ['고정구를 놓지 않아 바이스와 클램프에 닿는지는 보지 않았습니다. 깎기 탭의 「고정구」에 놓으면 함께 봅니다.']),
       ],
       missed: {
@@ -2816,7 +2827,7 @@ export class SimView {
     const ev: SimEvent[] = this.last?.events ?? [];
     const doubt = this.doubt();
     // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
-    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt, d.nc?.entry);
+    const { rows, skipped, unsure, loose } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt, d.nc?.entry, this.on && d.nc ? this.loose(d) : undefined);
     if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;
@@ -2833,6 +2844,8 @@ export class SimView {
         ),
       );
     }
+
+    if (this.on && d.nc && loose.length) body.append(group(LOOSE_HEAD(loose.length), ...docLate().moreList(d, 'loose', h('ul', { class: 'warn-list' }), loose.length, 200, (i) => this.hitItem(d, loose[i]!, u)), h('p', { class: 'hint' }, '어림한 소재에는 밖에서 들어가는 길까지 담깁니다. 소재 옆으로 내려온 급속일 수 있어 따로 적고, 3D에는 표시하지 않습니다. 아래 「소재」에 실제 크기를 넣으면 확실해집니다.')));
 
     const cell = this.merged ? this.joined?.cell : this.last && Math.max(this.spec!.dx, this.spec!.dy);
     if (this.on && cell && !this.block && !err && d.nc) this.renderHits(body, d, u, cell);

@@ -369,6 +369,7 @@
   "tests/gotovacant462.test.ts": 20,
   "tests/groove359.test.ts": 101,
   "tests/guard-stop.test.ts": 2445,
+  "tests/guess647.test.ts": 600,
   "tests/haas-okuma.test.ts": 24,
   "tests/haas.test.ts": 41,
   "tests/heidenhain-275-276.test.ts": 437,

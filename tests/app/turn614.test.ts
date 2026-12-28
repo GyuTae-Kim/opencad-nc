@@ -236,6 +236,28 @@ describe('선반 프로그램의 깎기 탭', () => {
     expect(t.sim.state().turn).toEqual(all);
   });
 
+  it('647차: 첫 급속이 온 줄이 목록에 나오고, 어림한 소재에서만 닿은 급속은 갈라 말한다. 크기를 넣으면 가려진다. 밀링도 같다', async () => {
+    // 봉을 X60으로 어림한다(둘째 홈이 거기서 시작한다). 4번 줄로 온 X52는 봉이 X50이면 멀쩡하다
+    const t = tab('G21 G18\nT0101 (GROOVE W3.0)\nG97 S800 M3\nG0 X52. Z-10.\nG1 X40. F0.1\nG0 X60.\nZ-20.\nG1 X40.\nG0 X60.\nM30\n');
+    const [LOOSE, SURE] = ['소재를 어림해 확실하지 않은 급속 1곳', '급속 이동이 소재를 지남'];
+    expect([items(t.part(LOOSE)), t.part(SURE)]).toEqual([['4번 줄T1 · 깊이 4 mm'], undefined]);
+    const told = says(t.draw());
+    t.part(LOOSE)!.querySelector<HTMLElement>('.warn-item')!.click();
+    expect(t.went.map((x) => x.slice(0, 2))).toEqual([[3, [0]]]);
+    const touch = async (x: Tab): Promise<string[][]> => ((r) => [r.touch.rows.map((q) => `${q.line + 1} ${q.state}`), r.touch.seen.filter((q) => q.includes('어림해'))])((await finish(x.sim.precheck(x.d, () => {}, new AbortController().signal))) as { touch: { rows: { line: number; state: string }[]; seen: string[] } });
+    const [rows, seen] = await touch(t);
+    expect([rows, seen!.length]).toEqual([['4 확실하지 않음'], 1]);
+    put(t, '소재의 바깥지름', '56');
+    expect([t.part(LOOSE), items(t.part(SURE))]).toEqual([undefined, ['4번 줄T1 · 깊이 2 mm']]);
+    put(t, '소재의 바깥지름', '50');
+    expect([t.part(LOOSE), t.part(SURE)]).toEqual([undefined, undefined]);
+    // 밀링: 소재 옆으로 내려온 6번 줄은 확실하지 않고, 부품을 가로지르는 15번 줄은 확실하다
+    const m = tab('G21 G17 G90 G54\nT1 M6 (D10 END MILL)\nS1000 M3\nG0 X-20. Y-5.\nG43 H1 Z5.\nG0 Z-3.\nG1 X-5. Y-5. F200.\nX105.\nY65.\nX-5.\nY-20.\nG0 Z50.\nX50. Y80.\nZ-3.\nY-20.\nG0 Z50.\nM30\n', 'm.nc');
+    expect([items(m.part('소재를 어림해 확실하지 않은 급속')).map((x) => x.split('번')[0]), items(m.part(SURE)).map((x) => x.split('번')[0])]).toEqual([['6'], ['15']]);
+    expect((await touch(m))[0]).toEqual(['15 닿음', '6 확실하지 않음']);
+    expect(left([...told, ...seen!, ...says(m.draw())].filter((x) => x !== '기준 1'))).toEqual([]);
+  });
+
   it('작업 시트와 CSV · DXF에도 싣는다. 깎기를 켜지 않아도 한 번 깎아 보고, 네 언어에 한국어가 남지 않는다', async () => {
     const t = tab(TEXT, 'a.nc', false);
     expect(asked).toEqual([]);

@@ -8,6 +8,7 @@ import { parseForView } from '../src/app/payload';
 import { measureBites, type Bites } from '../src/sim/bite';
 import { SimEngine, type SimMoves } from '../src/sim/engine';
 import { HeightGrid, gridFor } from '../src/sim/grid';
+import { looseRapid, sureBox } from '../src/sim/guess';
 import { rapidEventRows } from '../src/sim/setup';
 import { prepareTool } from '../src/sim/tool';
 import { sourceLine } from '../src/text';
@@ -20,8 +21,8 @@ const TAIL = 'G1 X30. F200.\nY30.\nX10.\nG0 Z80.\nM30\n';
 const cutter = prepareTool({ kind: 'flat', diameter: 10, corner: 0, angle: 118 });
 /** 소재는 40 × 40, 윗면 0, 두께 10. guess면 소재를 어림했다고 한다 */
 function engine(nc: Nc, guess = false): SimEngine {
-  const { moves: m, arcs, cutBounds: c } = nc;
-  const moves: SimMoves = { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep, entry: nc.entry !== undefined, ...(guess ? { guess: [c!.min[0], c!.max[0], c!.min[1], c!.max[1]] } : {}) };
+  const { moves: m, arcs } = nc;
+  const moves: SimMoves = { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep, entry: nc.entry !== undefined, ...(guess ? { guess: sureBox(m, () => 5) } : {}) };
   return new SimEngine(moves, new HeightGrid(gridFor({ min: [0, 0, -10], max: [40, 40, 0] }, 160)), () => cutter);
 }
 /** [줄(1부터), 깊이]: 급속이 소재를 지난 줄 */
@@ -29,7 +30,7 @@ function hits(text: string, guess = false): [number, number][] {
   const nc = read(text);
   const e = engine(nc, guess);
   e.advance({ move: nc.moves.count, frac: 0 });
-  return rapidEventRows(e.events, nc.moves.line, [], undefined, Infinity, nc.entry).rows.map((r) => [r.line + 1, Math.round(r.depth * 1e3) / 1e3]);
+  return rapidEventRows(e.events, nc.moves.line, [], undefined, Infinity, nc.entry, (i) => looseRapid(e.moves, i, 5, 0, 0.01)).rows.map((r) => [r.line + 1, Math.round(r.depth * 1e3) / 1e3]);
 }
 
 describe('파일의 첫 급속', () => {

@@ -6165,5 +6165,9 @@
   "넣은 치수({0})": "Eingegebenes Maß ({0})",
   "다시 읽어 잰 치수({0})": "Aus dem Programm gemessen ({0})",
   "가공 짓기에 넣은 소재": "Beim Erstellen eingegebenes Rohteil",
-  "{0}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.": "Bearbeitung {0} trennt das Teil vom Rohteil. Prüfen Sie, ob das Teil selbst gespannt ist."
+  "{0}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.": "Bearbeitung {0} trennt das Teil vom Rohteil. Prüfen Sie, ob das Teil selbst gespannt ist.",
+  "소재를 어림해 확실하지 않은 급속 {0}곳": "Eilgänge, unsicher wegen geschätzten Rohteils: {0}",
+  "소재의 크기를 어림해, 급속이 소재를 지나는지 확실하지 않은 {0}곳은 「확실하지 않음」으로 적었습니다. 소재의 크기를 넣으면 확실해집니다.": "Die Rohteilgröße ist geschätzt. {0} Stellen, an denen ein Eilgang durch das Rohteil gehen könnte, stehen daher als „unsicher“ in der Liste. Geben Sie die Rohteilgröße ein, um Gewissheit zu haben.",
+  "어림한 소재에는 밖에서 들어가는 길까지 담깁니다. 소재 옆으로 내려온 급속일 수 있어 따로 적고, 3D에는 표시하지 않습니다. 아래 「소재」에 실제 크기를 넣으면 확실해집니다.": "Das geschätzte Rohteil umfasst auch die Anfahrwege von außen. Diese Eilgänge fahren möglicherweise neben dem Rohteil nach unten, stehen daher getrennt und sind in 3D nicht markiert. Geben Sie unten unter „Rohteil“ die wirkliche Größe ein, um Gewissheit zu haben.",
+  "어림한 소재에서만 닿는 급속입니다. 실제 소재가 그보다 가늘거나 짧으면 닿지 않아 따로 적습니다. 아래 「소재」에 실제 크기를 넣으면 확실해집니다.": "Diese Eilgänge berühren nur das geschätzte Rohteil. Ist das wirkliche Rohteil dünner oder kürzer, berühren sie es nicht und stehen daher getrennt. Geben Sie unten unter „Rohteil“ die wirkliche Größe ein, um Gewissheit zu haben."
 }

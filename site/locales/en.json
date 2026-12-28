@@ -6165,5 +6165,9 @@
   "넣은 치수({0})": "Entered size ({0})",
   "다시 읽어 잰 치수({0})": "Measured from the program ({0})",
   "가공 짓기에 넣은 소재": "Stock entered when building the program",
-  "{0}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.": "Operation {0} cuts the part free from the stock. Check that the part itself is held."
+  "{0}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.": "Operation {0} cuts the part free from the stock. Check that the part itself is held.",
+  "소재를 어림해 확실하지 않은 급속 {0}곳": "Rapids uncertain with the estimated stock: {0}",
+  "소재의 크기를 어림해, 급속이 소재를 지나는지 확실하지 않은 {0}곳은 「확실하지 않음」으로 적었습니다. 소재의 크기를 넣으면 확실해집니다.": "The stock size is an estimate, so {0} places where a rapid may pass through the stock are listed as “uncertain”. Enter the stock size to be sure.",
+  "어림한 소재에는 밖에서 들어가는 길까지 담깁니다. 소재 옆으로 내려온 급속일 수 있어 따로 적고, 3D에는 표시하지 않습니다. 아래 「소재」에 실제 크기를 넣으면 확실해집니다.": "The estimated stock also covers the moves that enter from outside. These rapids may come down beside the stock, so they are listed separately and not marked in 3D. Enter the real size under “Stock” below to be sure.",
+  "어림한 소재에서만 닿는 급속입니다. 실제 소재가 그보다 가늘거나 짧으면 닿지 않아 따로 적습니다. 아래 「소재」에 실제 크기를 넣으면 확실해집니다.": "These rapids touch only the estimated stock. If the real stock is thinner or shorter they do not touch, so they are listed separately. Enter the real size under “Stock” below to be sure."
 }

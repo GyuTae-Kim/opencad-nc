@@ -982,7 +982,10 @@ export class NcEmitter {
   /** 646차: 첫 이동이 떠나는 자리로 급속으로 온 줄(-1 = 이송으로 왔거나, 높이를 어림한 데거나, 끝내 모르는 축이 있음). 어디서 오는지 몰라 이동이 되지 않는다 */
   private entry = -1;
   private enters(kind: number, line: number, extraFlags: number, way: number): void {
-    this.entry = kind === MOVE_RAPID && way < 1e-12 && !this.machHigh && !this.machPending && !(extraFlags & FLAG_MACHINE) ? line : -1;
+    // 647차: 선반은 X와 Z만 적는다. 둘을 알면 온 것이고, 끝내 모르는 Y를 기다리지 않는다
+    const there = this.latheMode && (this.known | 2) === 7;
+    const unknown = !!this.machHigh || !!this.machPending || !!(extraFlags & FLAG_MACHINE);
+    if (!there || unknown) this.entry = kind === MOVE_RAPID && way < 1e-12 && !unknown ? line : -1;
   }
   /**
    * 630차: 끝난 프로그램을 처음부터 이어 다시 돌릴 채비. 켜 둔 코드 · 변수 · 표의 값은 그대로 둔다: 끝이나 리셋에서 무엇이 되돌아가는지는 기계마다 다르고, 도중에 멈춘 뒤에는 더욱 그렇다.
