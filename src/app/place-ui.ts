@@ -9,6 +9,7 @@ import './edit.css';
 import { checkPlaced, codesOf, makePlaced, toolCalls, type PlaceAsk, type Placed } from '../place';
 import type { Why } from '../restart';
 import { G, PROOFS, at as cellAt, portFrom } from '../port';
+import { plainNc, seatOpts } from '../seats';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
@@ -35,7 +36,7 @@ let kept: Omit<PlaceAsk, 'only'> = { move: [0, 0, 0], turn: 0, center: [0, 0], m
 
 export function startPlace(p: InfoPanel, d: NcDoc): void {
   const app = p.host as unknown as { readonly doc: NcDoc | null; readonly settings: NcSettings };
-  const nc = d.nc!;
+  const nc = plainNc(d.nc!);
   const u = unitLabel(d.scene.units);
   const can = codesOf(nc.dialect);
   const sie = nc.dialect === 'siemens';
@@ -189,8 +190,9 @@ export function startPlace(p: InfoPanel, d: NcDoc): void {
       // 처음 파일을 읽은 대로 읽는다: 넣은 코드로 방언을 다시 가리지 않게
       const client = new ParseWorkerClient();
       signal.addEventListener('abort', () => client.dispose());
-      const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), dialect: nc.dialect, lathe: false, from: undefined };
-      const now = (await client.open(d.name, made.made.bytes.slice().buffer, opts).finally(() => client.dispose())).nc;
+      const opts = { ...d.ncOptions, ...seatOpts(d.nc!), ...settingsOpenOptions(app.settings), dialect: nc.dialect, lathe: false, from: undefined };
+      const got = (await client.open(d.name, made.made.bytes.slice().buffer, opts).finally(() => client.dispose())).nc;
+      const now = got && plainNc(got);
       if (signal.aborted || app.doc !== d) return;
       if (!now) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);
       const said = await sliced(checkPlaced(nc, now, made.made), () => !signal.aborted);

@@ -55,8 +55,8 @@ const show = (name: string, text: string, stock: object | null = { min: [0, 0, -
 const box = (): HTMLElement => document.querySelector<HTMLElement>('.sc-box')!;
 const button = (t: string): HTMLButtonElement => [...box().querySelectorAll('button')].find((b) => b.textContent === t)!;
 const row = (name: string): HTMLElement => [...box().querySelectorAll<HTMLElement>('.ck-table[aria-label="점검 항목마다의 답"] tbody tr')].find((r) => r.children[0]!.textContent === name)!;
-const answers = (): Record<string, string> => Object.fromEntries([...box().querySelectorAll('.ck-table[aria-label="점검 항목마다의 답"] tbody tr')].slice(0, 11).map((r) => [r.children[0]!.textContent!, r.children[1]!.textContent!]));
-const light = (): Promise<void> => vi.waitFor(() => expect(Object.keys(answers()).length).toBe(11));
+const answers = (): Record<string, string> => Object.fromEntries([...box().querySelectorAll('.ck-table[aria-label="점검 항목마다의 답"] tbody tr')].slice(0, 12).map((r) => [r.children[0]!.textContent!, r.children[1]!.textContent!]));
+const light = (): Promise<void> => vi.waitFor(() => expect(Object.keys(answers()).length).toBe(12));
 const cut = async (): Promise<void> => {
   button('끝까지 깎아서 보기').click();
   await vi.waitFor(() => expect([button('다시 깎아서 보기') !== undefined, box().querySelector('[role="status"]')!.textContent]).toEqual([true, '']), 5000);
@@ -86,7 +86,7 @@ afterAll(() => {
 it('넣은 것이 없으면 거의 모두 「보지 않았음」이고, 무엇을 넣으면 되는지 적는다. 깎아 보면 걸린 것이 나온다', async () => {
   const t = show('part.nc', MILL);
   await light();
-  expect(answers()).toEqual({ '해석 경고': '걸린 것 없음', '기계의 이동 범위': '보지 않았음', '공구가 소재에 닿음': '보지 않았음', '고정구에 닿음': '보지 않았음', '날 길이와 나온 길이': '보지 않았음', '구멍마다의 공정': '일부는 보지 않았음', '탭의 이송과 피치': '걸림 1곳', '반경 보정 값': '이 프로그램에는 없음', '절삭 조건의 한계': '보지 않았음', '깎는 힘과 동력': '보지 않았음', '다른 컨트롤러로 옮길 때': '보지 않았음' });
+  expect(answers()).toEqual({ '해석 경고': '걸린 것 없음', '자리마다의 원점': '이 프로그램에는 없음', '기계의 이동 범위': '보지 않았음', '공구가 소재에 닿음': '보지 않았음', '고정구에 닿음': '보지 않았음', '날 길이와 나온 길이': '보지 않았음', '구멍마다의 공정': '일부는 보지 않았음', '탭의 이송과 피치': '걸림 1곳', '반경 보정 값': '이 프로그램에는 없음', '절삭 조건의 한계': '보지 않았음', '깎는 힘과 동력': '보지 않았음', '다른 컨트롤러로 옮길 때': '보지 않았음' });
   expect([row('공구가 소재에 닿음').textContent!.includes('아직 깎아 보지 않았습니다.'), row('탭의 이송과 피치').textContent!.includes('T3 한 바퀴에 1.4 mm, 피치 1.5 mm')]).toEqual([true, true]);
   await cut();
   // 급속이 살을 지난 것 하나. 고정구 · 날 길이 · 한계 · 재료는 넣지 않아 그대로 보지 않은 것이다
@@ -122,7 +122,7 @@ it('값을 모두 넣으면 답이 저마다의 화면과 같고, 공구 표를 
   // 재료만 고치면 다시 깎지 않는다. 공구 표를 고치면 깎아 본 다섯이 「보지 않았음」이다
   localStorage.setItem('opencad-nc.power-spindle', JSON.stringify({ use: 'P', list: { P: { kw: 5, eff: 100 } } }));
   startCheck(p, doc);
-  await vi.waitFor(() => expect([Object.keys(answers()).length, answers()['깎는 힘과 동력'], answers()['날 길이와 나온 길이']]).toEqual([11, '일부는 보지 않았음', '걸림 1곳']));
+  await vi.waitFor(() => expect([Object.keys(answers()).length, answers()['깎는 힘과 동력'], answers()['날 길이와 나온 길이']]).toEqual([12, '일부는 보지 않았음', '걸림 1곳']));
   button('닫기').click();
   localStorage.setItem('opencad-nc.sim.tools', JSON.stringify({ 1: dims(10, 20) }));
   sim.reread('opencad-nc.sim.tools');
@@ -143,9 +143,9 @@ it('사람이 확인할 것을 뽑아 빈칸으로 둔다. 표시한 것은 종�
   button('인쇄').click();
   await vi.waitFor(() => expect([table.mock.calls.length, printed.mock.calls.length]).toEqual([1, 1]));
   const page = printed.mock.calls[0]![0] as HTMLElement;
-  expect([page.querySelectorAll('.ck-table tbody tr').length, page.textContent!.match(/☑/g)!.length, page.querySelectorAll('.ck-blank').length > 6, left(page)]).toEqual([11, 1, true, []]);
+  expect([page.querySelectorAll('.ck-table tbody tr').length, page.textContent!.match(/☑/g)!.length, page.querySelectorAll('.ck-blank').length > 6, left(page)]).toEqual([12, 1, true, []]);
   const [a, b] = table.mock.calls[0]![1];
-  expect([a!.length, b!.filter((r) => JSON.stringify(r[5]) === '{"file":"☑"}').length]).toEqual([12, 1]);
+  expect([a!.length, b!.filter((r) => JSON.stringify(r[5]) === '{"file":"☑"}').length]).toEqual([13, 1]);
   const paper = [...box().querySelectorAll<HTMLInputElement>('label.opt input')].at(-1)!;
   paper.click();
   // 상자를 닫은 뒤에 기계의 범위를 넣으면 시트는 그 값으로 다시 본다. 줄을 고쳤으면 옛 답을 싣지 않는다

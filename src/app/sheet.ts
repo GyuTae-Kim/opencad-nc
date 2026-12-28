@@ -10,6 +10,9 @@ import { faceRows, type FaceRow } from '../sim/face';
 import { hasCutMoves, simBlocker, simToolRows, usedTools } from '../sim/setup';
 import type { SimToolTable } from '../sim/tool';
 import { seatNotesIn } from '../seat-note';
+import { wrote } from '../seats';
+import { driftOf, driftText, seatRows, spotText } from './seat-doc';
+import { shop } from './machine';
 import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -260,6 +263,26 @@ function opTable(d: NcDoc): HTMLElement {
   );
 }
 
+/** 645차: 좌표계마다의 원점. 좌표계가 하나거나, 어느 것도 자리를 모르면 null */
+function seatFacts(d: NcDoc): HTMLElement | null {
+  const nc = d.nc!;
+  const rows = seatRows(nc);
+  if (!rows || rows.slice(1).every((r) => r.at.every((v) => v === null))) return null;
+  const inch = nc.units === 'inch';
+  const digits = inch ? 4 : 3;
+  const { use, list } = shop.get();
+  const { off } = driftOf(rows, list[use]?.origins ?? {}, inch);
+  return h(
+    'span',
+    {},
+    ...rows.map((r) => {
+      const moved = r.note?.some((v, a) => !wrote(r, a) && Math.abs(v - (r.at[a] ?? 0)) > 1e-6);
+      const by = off.find((x) => x.row === r);
+      return h('div', {}, h('span', { translate: 'no' }, `${r.n ? `${r.n} · ` : ''}${r.name} ${spotText(r.at, digits)}`), ...(r.at.some((v) => v === null) ? [' ', h('b', {}, '자리를 모름')] : []), ...(moved ? [' (', h('span', {}, '파일에 적힌 값'), ' ', h('span', { translate: 'no' }, spotText(r.note!, digits)), ')'] : []), ...(by ? [' ', h('b', {}, mixSpan(driftText(by, unitLabel(d.scene.units), digits)))] : []));
+    }),
+  );
+}
+
 /** 시트 한 벌(문서에 넣지 않은 칸). 607차: cut = 공구 표 밑에 싣는 깎는 양(sim.ts printedLoad) */
 export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLElement[] = []): HTMLElement {
   const { nc, scene } = d;
@@ -278,9 +301,11 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
     fact('형식', nc.kind === 'heidenhain' ? 'Heidenhain 대화식' : `${NC_DIALECT_NAMES[nc.dialect]}${sceneFeatures(scene).lathe ? ' · 선반' : ''}`);
     fact('단위', nc.units);
     fact('작업 좌표계', used!.wcs.map((i) => wcsLabel(i, nc.dialect)).join(', '));
-    // 644차: 여러 자리에 놓고 한 번에 깎는 파일
-    const seats = seatNotesIn(nc.source);
-    if (seats.length) fact('자리마다의 원점(처음 자리에서 잰 거리)', h('span', {}, ...seats.map((s) => h('div', { translate: 'no' }, `${s.n} · ${s.wcs ?? '→'} ${s.at ? `X${fmtNum(s.at[0])} Y${fmtNum(s.at[1])} Z${fmtNum(s.at[2])}` : ''}`))));
+    // 644차: 여러 자리에 놓고 한 번에 깎는 파일. 645차: 그린 자리(정보 탭에서 고친 것까지)를 적고, 파일에 적힌 것이나 기계에 넣은 원점과 다르면 그것도
+    const places = seatFacts(d);
+    const seats = places ? [] : seatNotesIn(nc.source);
+    if (places) fact('자리마다의 원점(처음 자리에서 잰 거리)', places);
+    else if (seats.length) fact('자리마다의 원점(처음 자리에서 잰 거리)', h('span', {}, ...seats.map((s) => h('div', { translate: 'no' }, `${s.n} · ${s.wcs ?? '→'} ${s.at ? `X${fmtNum(s.at[0])} Y${fmtNum(s.at[1])} Z${fmtNum(s.at[2])}` : ''}`))));
     box('절삭 범위', nc.cutBounds);
     box('소재', nc.stock);
     fact('공구 수', fmtInt(nc.tools.filter((t) => t.number >= 0).length));

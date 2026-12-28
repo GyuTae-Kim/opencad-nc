@@ -147,6 +147,7 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
     const far = (side: 'min' | 'max', a: number): number => b.reduce((v, x) => Math[side](v, x[side][a]!), b[0]![side][a]!);
     if (b.length) out[k] = { min: [far('min', 0), far('min', 1), far('min', 2)], max: [far('max', 0), far('max', 1), far('max', 2)] };
   }
+  delete out.seats;
   const stock = progs.find((p) => p.stock)?.stock;
   if (stock) out.stock = stock;
   if (progs.some((p) => p.rotaryAxes)) out.rotaryAxes = true;

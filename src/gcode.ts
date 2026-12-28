@@ -47,8 +47,11 @@ import {
   type NcPlane,
   type NcProgram,
   type NcRotaryOptions,
+  type NcSeat,
 } from './model';
 import { G7X_MAX_LEVELS, G7X_MAX_RUNS, g71Type2, g7xCorners, g7xCross, g7xLine, g7xMonotonic, g7xOffset, g7xPolyline, g7xRidge, g7xRough, g7xSide, g7xSplit, polyMonotonic, type G7xCorner, type G7xEl } from './lathe-g7x';
+import { seatNotesIn, seatTable, type SeatTable } from './seat-note';
+import { ownTools, placed } from './seats';
 import { slArea, slAt, slContains, slLoopDist, slNearestIn, slOffset, slRegion, slReverse, slStartNear, type SlEl, type SlLoop } from './sl';
 import { decodeRange, detectionHead, lineRange, makeSource, sourceLine, type NcSource } from './text';
 
@@ -86,6 +89,12 @@ export interface GcodeOptions {
   arcCenterAbsolute?: boolean;
   /** 작업 좌표계 오프셋(기계 좌표, 표시 단위). 키: 'G54'…'G59', 'G54.1P1'… */
   workOffsets?: Record<string, [number, number, number]>;
+  /**
+   * 645차: 작업 좌표계마다의 원점이 한 자리에서 얼마나 떨어졌는지(표시 단위, 모르는 축은 null. 키는 경고 글의 이름 — 'G55' · 'G54.1 P1' · 'G59.1' · 'G505').
+   * 없으면 머리의 `(SEAT …)`(seat-note.ts)에서 읽고, false면 읽지 않는다(값을 모르는 좌표계는 기준과 같은 원점). 글이 G10 등으로 적은 값이 먼저다.
+   * 좌표계끼리의 거리일 뿐이라 기계 좌표(G53 · G28)에는 쓰지 않는다
+   */
+  seats?: SeatTable | false;
   /** G83 되돌아 들어갈 때 남기는 틈·G73 물러나는 양(표시 단위, 기본 mm 0.5 · inch 0.02) */
   peckClearance?: number;
   /**
@@ -1746,6 +1755,7 @@ export class Runner extends NcEmitter {
           this.wcsOff.set(idx, [v[0], v[1], v[2]]);
         }
       }
+    if (opts.seats !== false && !this.lathe && !opts.reach) this.seats = opts.seats ?? seatTable(seatNotesIn(src));
     if (opts.reach) {
       this.reach = opts.reach;
       opts.reach.start(this.displayInch, this.lathe);
@@ -1769,6 +1779,31 @@ export class Runner extends NcEmitter {
       this.baseWcs = -1;
       this.updateOff();
     }
+    if (this.seats) this.firstSeat(this.seats);
+  }
+
+  /**
+   * 645차: 처음 자리의 좌표계를 쓰는 글이면 그것이 기준이다 — 공구 차례에 따라 둘째 자리부터 깎는 파일도 처음 자리에서 잰 값으로 그린다.
+   * 쓰지 않는 글(다시 시작하려고 뒤만 남긴 파일)은 전처럼 처음 고른 것이 기준이다: 좌표계가 하나뿐이면 화면의 값이 프로그램의 값과 같아야 한다. 일의 양: 그 낱말이 처음 나오는 줄까지
+   */
+  private firstSeat(seats: SeatTable): void {
+    const name = Object.keys(seats)[0]!;
+    const words = [name, name.replace(/^G54\.1 /, 'G154 ')].map((w) => w.replace(' ', ''));
+    const says = (line: number): boolean => {
+      const t = splitComments(sourceLine(this.src, line), null).toUpperCase().replace(/\s/g, '');
+      return words.some((w) => {
+        for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) if (!/[\d.]/.test(t[i + w.length] ?? '')) return true;
+        return false;
+      });
+    };
+    let at = 0;
+    while (at < this.src.lineCount && !says(at)) at++;
+    if (at === this.src.lineCount) return;
+    for (let i = 0; i < 400; i++)
+      if (this.wcsLabel(i) === name) {
+        this.baseWcs = i;
+        return this.updateOff();
+      }
   }
 
   /** 585차: 프로그램이 끝나도 컨트롤러의 표에 남는 것(작업 원점·공구 보정·공통 변수) */
@@ -2155,12 +2190,13 @@ export class Runner extends NcEmitter {
     for (let a = 0; a < 3; a++) {
       const v = w?.[a] ?? NaN;
       // 618차: 글이 값을 적은 원점은 그 값, 아니면 사용자가 넣은 원점(에 적은 증분을 더한 것). 밖(공통) 원점과 켜진 공구 길이도 든다
-      const shift = reach ? (this.wcsSure(this.wcs, a) ? v : (v || 0) + reach.origin(this.wcsLabel(this.wcs), a)) + (this.wcsOff.get(-1)?.[a] || 0) + this.reachLen[a]! : Number.isNaN(v) ? 0 : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
+      const shift = reach ? (this.wcsSure(this.wcs, a) ? v : (v || 0) + reach.origin(this.wcsLabel(this.wcs), a)) + (this.wcsOff.get(-1)?.[a] || 0) + this.reachLen[a]! : Number.isNaN(v) ? (this.seatGap(this.wcs, a) ?? 0) : !this.wcsSure(this.wcs, a) && this.baseSure(a) ? v : v - (this.baseOff(a) ?? 0);
       this.off[a] = shift + this.g92[a]! + this.g52[a]!;
       at[a] = shift;
     }
     this.origin = at;
     this.noteBase(at, this.blockInch);
+    if (this.used.size) this.noteSeat();
     // 570차: 돌린 작업 좌표계(LinuxCNC G10 L2 R)에서 G92·G52는 돌린 축을 따른다(설명서 「When programming a coordinate system with R, any G52 or G92 will be applied after the rotation」).
     // 전에는 돌리지 않은 축으로 옮겨 `G10 L2 P1 R90` 뒤 `G52 X10`이 Y가 아니라 X로 갔다
     const wr = this.wcsRot.get(this.wcs);
@@ -2171,6 +2207,29 @@ export class Runner extends NcEmitter {
       for (let a = 0; a < 2; a++) this.off[a] = this.off[a]! - l[a]! + d[a]!;
     }
     if (this.xf) this.tiltView(this.xf, this.xfInv, this.off);
+  }
+
+  /** 645차: 사용자가 넣었거나 머리에 적힌 자리마다의 원점 */
+  private seats: SeatTable | null = null;
+  /** 645차: 고른 작업 좌표계(처음 고른 차례)마다 그린 원점 */
+  private used = new Map<number, NcSeat>();
+  /** 645차: 좌표계 idx의 원점이 기준 좌표계의 원점에서 떨어진 거리(둘 다 알 때만) */
+  private seatGap(idx: number, a: number): number | null {
+    const [here, base] = this.seats ? [this.seats[this.wcsLabel(idx)]?.[a], this.seats[this.wcsLabel(this.baseIdx())]?.[a]] : [];
+    return typeof here === 'number' && typeof base === 'number' ? here - base : null;
+  }
+  /** 645차: 지금 좌표계를 어디에 그리는지 적는다. own = 글이 값을 적은 축(비트) */
+  private noteSeat(): void {
+    const { wcs } = this;
+    if (this.reach || wcs < 0) return;
+    let own = 0;
+    const at = [0, 1, 2].map((a) => {
+      if (wcs === this.baseIdx()) return 0;
+      if (Number.isNaN(this.wcsOff.get(wcs)?.[a] ?? NaN)) return this.seatGap(wcs, a);
+      own |= 1 << a;
+      return this.origin[a]!;
+    }) as NcSeat['at'];
+    this.used.set(wcs, { wcs, name: this.wcsLabel(wcs), at, own });
   }
 
   /**
@@ -3808,7 +3867,10 @@ export class Runner extends NcEmitter {
       this.noteBreak(BREAK_WCS, line);
     }
     this.wcs = idx;
+    // 645차: 고르기 전에 자리를 잡은 좌표도 기준 좌표계의 것이다
+    if (!this.used.size && this.baseWcs !== idx) this.used.set(this.baseWcs, { wcs: this.baseWcs, name: this.wcsLabel(this.baseWcs), at: [0, 0, 0], own: 0 });
     this.updateOff();
+    this.noteSeat();
     if (rotChanged) this.rebuildXf();
   }
 
@@ -3825,7 +3887,9 @@ export class Runner extends NcEmitter {
     const from: number[] = [];
     for (const a of axes) {
       if ((this.wcsRel.get(idx) ?? 0) & (1 << a)) continue;
-      if (!this.wcsSure(idx, a)) (Number.isNaN(this.wcsOff.get(idx)?.[a] ?? NaN) ? miss : step).push(a);
+      const none = Number.isNaN(this.wcsOff.get(idx)?.[a] ?? NaN);
+      if (none && this.seatGap(idx, a) !== null) continue;
+      if (!this.wcsSure(idx, a)) (none ? miss : step).push(a);
       else if (!this.baseSure(a)) from.push(a);
     }
     const names = (m: number[], all = m.length === axes.length): string => (all ? '' : ` ${m.map((a) => 'XYZ'[a]).join('·')}`);
@@ -7144,6 +7208,8 @@ export class Runner extends NcEmitter {
     this.breaks.next = this.nextPrograms();
     const prog = this.build({ name: opts.name ?? (this.name || 'G-code'), format: 'gcode', dialect: this.dialect, blocks: Math.min(this.blocks, this.maxBlocks) });
     if (this.fanucLathe) prog.latheSystem = this.latheSys;
+    if (this.used.size > 1) prog.seats = [...this.used.values()];
+    if (placed(prog)) ownTools(prog);
     if (this.log) prog.steps = this.log.done();
     if (opts.carry) opts.carry.end = this.leave();
     return prog;

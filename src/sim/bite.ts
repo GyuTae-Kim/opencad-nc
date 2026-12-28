@@ -107,8 +107,9 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   const { via } = input;
   const m = via ? widenMoves(input.moves, via) : input.moves;
   const grid = new HeightGrid(input.grid);
-  const { h } = grid;
+  const { h, floors } = grid;
   const { nx, ny, x0, y0, dx: cx, dy: cy, top } = input.grid;
+  const bottom = Math.fround(input.grid.bottom);
   const cell = Math.max(cx, cy);
   const prepared = new Map<number, PreparedTool>(input.tools.map((t) => [t.number, prepareTool(t.tool)]));
   const fallback = prepareTool(input.defaultTool);
@@ -122,7 +123,9 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   const at = (x: number, y: number): number => {
     const i = Math.round((x - x0) / cx);
     const j = Math.round((y - y0) / cy);
-    const v = i < 0 || j < 0 || i >= nx || j >= ny ? -Infinity : h[j * nx + i]!;
+    const k = j * nx + i;
+    // 645차: 소재의 바닥까지 뚫린 데와 소재와 소재의 사이에는 살이 없다. 전에는 바닥보다 아래로 내려간 날이 거기를 지나면 내려간 만큼 물린 것으로 보았다
+    const v = i < 0 || j < 0 || i >= nx || j >= ny || h[k]! <= (floors ? floors[k]! : bottom) ? -Infinity : h[k]!;
     if (hollow === WHOLE || !(v > level)) return v;
     if (hollow === EMPTY) return -Infinity;
     // 가운데가 비었으면 남은 살의 길이만큼만 있는 것으로 본다

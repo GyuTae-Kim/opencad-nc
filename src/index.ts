@@ -94,7 +94,8 @@ export function parseNcFile(name: string, data: Uint8Array | ArrayBuffer | strin
   const src = makeSource(bytes);
   const read = (part: NcSource, carry?: NcCarry, used = 0): NcProgram => {
     const own = kind === 'heidenhain' ? opts.heidenhain : opts.gcode;
-    const more = { name: base, ...own, ...(carry ? { carry } : {}), ...(used ? { maxMoves: Math.max(0, (own?.maxMoves ?? MAX_MOVES) - used) } : {}) };
+    // 645차: 이은 프로그램들은 저마다 다른 표를 적었을 수 있어 자리로 옮기지 않는다(전처럼 겹쳐 그린다)
+    const more = { name: base, ...own, ...(carry ? { carry, seats: false as const } : {}), ...(used ? { maxMoves: Math.max(0, (own?.maxMoves ?? MAX_MOVES) - used) } : {}) };
     return kind === 'heidenhain' ? parseHeidenhain(part, more as HeidenhainOptions) : parseGcode(part, more as GcodeOptions);
   };
   // 585차: 차례로 이은 글이면 프로그램마다 읽어 잇는다

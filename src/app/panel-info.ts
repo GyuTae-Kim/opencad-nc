@@ -620,6 +620,32 @@ function reachGroup(p: InfoPanel, d: NcDoc): HTMLElement {
   return group(REACH, box);
 }
 
+const SEATS = '자리마다의 원점';
+/** 645차: 작업 좌표계를 여럿 쓰는 문서에서 받는 조각(seat-ui.ts). 자리로 말할 것인지는 받은 뒤에 가리므로, 그때까지 묶음을 숨겨 두고 아니면 뺀다 */
+let seats: typeof import('./seat-ui') | null = null;
+function seatGroup(p: InfoPanel, d: NcDoc): HTMLElement | null {
+  const box = h('div', { class: 'reach-box' });
+  const out = group(SEATS, box);
+  if (seats) return seats.renderSeats(p, d, box) ? out : null;
+  out.hidden = true;
+  const run = (): void =>
+    void import('./seat-ui').then(
+      (m) => {
+        loadDone(SEATS);
+        seats = m;
+        if (!box.isConnected) return;
+        if (m.renderSeats(p, d, box)) out.hidden = false;
+        else out.remove();
+      },
+      (e: unknown) => {
+        console.error(e);
+        loadFailed(SEATS, run);
+      },
+    );
+  run();
+  return out;
+}
+
 const PORT = '다른 컨트롤러로 옮기기 전 점검';
 /** 620차: 누를 때 받는 조각(port-ui.ts). G-code만: 대화식은 다른 말이다. 622차부터 선반도(표가 따로 있다 — port-lathe.ts) */
 function portGroup(p: InfoPanel, d: NcDoc): HTMLElement {
@@ -735,6 +761,8 @@ function renderInfo(p: InfoPanel, d: NcDoc): void {
   if (d.job) p.body.append(jobGroup(p, d, d.job));
   if (d.nc) p.body.append(checkGroup(p, d));
   p.body.append(sheetGroup(p, d), compareGroup(p, d));
+  const spots = d.nc?.seats ? seatGroup(p, d) : null;
+  if (spots) p.body.append(spots);
   if (d.nc) p.body.append(reachGroup(p, d));
   if (d.nc?.kind === 'gcode' && !(d.nc.lathe && d.nc.dialect === 'grbl') && !d.nc.notices.some((n) => n.dialect === 'okuma')) p.body.append(portGroup(p, d));
 

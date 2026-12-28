@@ -435,6 +435,15 @@ export interface NcMachineOptions {
 }
 
 /** 해석 결과 */
+/** 645차: 작업 좌표계 하나와, 그 원점이 기준 좌표계의 원점에서 떨어진 거리(표시 단위). 모르는 축은 null이고 기준과 같은 자리로 그린다 */
+export interface NcSeat {
+  wcs: number;
+  name: string;
+  at: [number | null, number | null, number | null];
+  /** 글이 값을 적은 축(비트 — G10 L2 등). 나머지는 머리의 주석이나 사용자가 넣은 값이다 */
+  own: number;
+}
+
 export interface NcProgram {
   name: string;
   /** 'gcode' | 'heidenhain' */
@@ -495,6 +504,8 @@ export interface NcProgram {
    * 기울인 작업 평면에 공구를 맞췄을 때만(580차 — G53.1·CYCLE800·PLANE … TURN)
    */
   dirs?: NcDirs;
+  /** 645차: 고른 작업 좌표계가 둘 이상이면, 저마다 원점을 어디에 그렸는지(처음 고른 차례 — 첫째가 화면 좌표의 기준) */
+  seats?: NcSeat[];
   /** 582차: 이동마다의 면(faces.ts) — 공구가 기울거나 좌표가 공작물의 것이 아닌 이동이 하나라도 있을 때만 */
   faces?: NcFaces;
   /** 627차: 실제로 돈 블록의 차례(옵션 steps로 읽을 때만 — 프로그램 펼치기가 쓴다) */

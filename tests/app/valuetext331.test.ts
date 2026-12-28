@@ -158,6 +158,8 @@ const SITES: Record<string, Record<string, number>> = {
   'src/app/number-ui.ts': { number: 1 },
   // 618차: 기계의 범위 · 원점 · 공구 길이(한 줄이 만든다)
   'src/app/reach-ui.ts': { number: 1 },
+  // 645차: 자리마다의 원점(네이티브 수 칸)
+  'src/app/seat-ui.ts': { number: 1 },
   // 623차: 공구 수명 · 만들 개수 · 공구 자리(한 줄이 만든다)
   'src/app/kit-ui.ts': { number: 1 },
 };

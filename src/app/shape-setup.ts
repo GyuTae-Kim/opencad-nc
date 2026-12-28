@@ -43,6 +43,7 @@ import { SHAPE_TOL, type ShapeInput, type ShapeSide } from '../sim/shape';
 import type { StlLook, TargetUnit } from '../sim/target';
 import { SIM_BLOCK_TEXT, autoLongCells, defaultStock, hasCutMoves, longCellsFor, panelBlocker, panelToolRows, simBlocker, simToolRows, sweepArea, usedTools, type SimBlock, type SimBox } from '../sim/setup';
 import { prepareTool, toolHintsFromSource, type SimTool, type SimToolRow, type SimToolTable } from '../sim/tool';
+import { firstSeat, oneSeat, seatsOf } from '../seats';
 import { sourceLine, sourceText } from '../text';
 import { lineAtLabel, sceneFeatures, toolLabel, unitLabel, type NcDoc } from './doc';
 import { faceKey, faceName, faceStock, manyWcs } from './faces';
@@ -435,8 +436,15 @@ function fitOf(d: ShapeDoc, at: GoalPlace, { doc, pose, shift, same, across }: G
   ];
 }
 
+/** 645차: 목표 모양은 부품 하나라, 여러 자리에 놓은 파일이면 처음 자리의 부품만 본다 */
+function lone(d: ShapeDoc): ShapeDoc {
+  const l = d.nc && seatsOf(d.nc);
+  return l ? { ...d, nc: oneSeat(d.nc!, firstSeat(l)) } : d;
+}
+
 /** 목표 모양을 프로그램의 면으로 돌리는 회전: 첫째 프로그램(돌리지 않으면 null)과, 592차: 더한 프로그램마다(함께 견줄 수 없으면 그 프로그램의 처음 면) */
-export function goalTurns(d: ShapeDoc, at: GoalPlace, want?: string | null): { turn: Float64Array | null; more?: Float64Array[] } {
+export function goalTurns(all: ShapeDoc, at: GoalPlace, want?: string | null): { turn: Float64Array | null; more?: Float64Array[] } {
+  const d = lone(all);
   const turn = turnOf(seat(d.nc!, faceOf(d.nc!, want), at.unit, at.pose, [0, 0, 0]), inUnits(at.unit, d.nc!.units));
   const same = turn.every((v, k) => v === ID[k]);
   const more = at.more?.map((s) => {
@@ -452,14 +460,15 @@ export function goalTurns(d: ShapeDoc, at: GoalPlace, want?: string | null): { t
 const seated = (b: { min: number[]; max: number[] }, m: Affine, f: number): SimBox => ({ min: b.min.map((v, a) => v * f + m[9 + a]!), max: b.max.map((v, a) => v * f + m[9 + a]!) }) as unknown as SimBox;
 
 /** 목표 모양과 견줄 준비(given = 물림의 이름을 정해 준다) */
-export function goalSetup(d: ShapeDoc, stl: StlLook, at: GoalPlace, o: ShapeOptions, given?: Names): GoalReady {
+export function goalSetup(all: ShapeDoc, stl: StlLook, at: GoalPlace, o: ShapeOptions, given?: Names): GoalReady {
+  const d = lone(all);
   const nc = d.nc!;
   const f = inUnits(at.unit, nc.units);
   const face = faceOf(nc, o.face);
   const m = seat(nc, face, at.unit, at.pose, at.shift);
   const box = seated(stl, m, f);
   const goal: GoalIn = { ...at, stl, box, f, m, stock: null, given: false, more: [], names: given ?? SIDES, seq: at.seq ?? [0, ...(at.more ?? [])].map((_, k) => k) };
-  const said = (ready: ShapeReady | Mixed): GoalReady => ({ box, stock: goal.stock, given: goal.given, ready, ...(goal.more.length ? { more: goal.more } : {}) });
+  const said = (ready: ShapeReady | Mixed): GoalReady => (d !== all && 'notes' in ready && ready.notes.push(['여러 자리에 놓은 파일이라 처음 자리의 부품 하나만 견줬습니다.']), { box, stock: goal.stock, given: goal.given, ready, ...(goal.more.length ? { more: goal.more } : {}) });
   if (face?.face.turn && !face.face.frame) return said([TURNED]);
   const more = at.more ?? [];
   if (!more.length) return said(ncSetup([d as MillDoc], o, goal));

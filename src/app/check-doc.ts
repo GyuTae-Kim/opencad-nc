@@ -20,7 +20,7 @@ import { fmtInt } from './format';
 import type { NcPayload } from './protocol';
 
 export type CheckState = 'hit' | 'clear' | 'part' | 'blind' | 'none';
-export const CHECKS = ['warn', 'reach', 'touch', 'fixture', 'length', 'holes', 'tap', 'comp', 'cond', 'power', 'port'] as const;
+export const CHECKS = ['warn', 'seat', 'reach', 'touch', 'fixture', 'length', 'holes', 'tap', 'comp', 'cond', 'power', 'port'] as const;
 export type CheckKey = (typeof CHECKS)[number];
 export interface CheckLine {
   key: CheckKey;

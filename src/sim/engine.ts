@@ -5,7 +5,7 @@
  * - 자리(SimPosition) = 이동 [0, move)를 다 하고 move번 이동을 frac만큼 한 상태. 높이는 "더 낮은 쪽"만 남기므로(min) 같은 이동을
  *   다시 내려도 결과가 같다 — 앞으로 가는 것은 남은 조각만 내리면 된다.
  * - 직선·급속·드릴 이동은 선분 하나, 원호·나선은 현의 처짐이 chordTol 안인 선분들로 나눈다.
- * - 기계 좌표 쪽 추정 이동(FLAG_MACHINE_EST — 높이를 모르는 이동)은 내리지 않는다.
+ * - 기계 좌표 쪽 추정 이동(FLAG_MACHINE_EST — 높이를 모르는 이동)은 내리지 않는다. 645차: 거기서 내려온 급속은 끝점만 본다(landing).
  * - 영역 이동(SIM_MOVE_REGION — 판재의 홈·포켓처럼 파일이 모양을 정한 가공)은 공구 없이 그 영역을 바닥 높이로 한 번에 내린다(이동의 일부만
  *   해도 다 한 것으로 본다).
  * - 급속 이동이 소재를 깎으면(rapidTol보다 깊게) 그 이동을 사건으로 남긴다(마디도 표시해 빨갛게 그린다).
@@ -15,7 +15,7 @@
  * - 611차: 다른 면에서도 깎는 프로그램이면 그 두 닿음을 그때까지 모든 면에서 깎인 소재로 다시 잰다(flesh.ts). 이 면의 높이 지도는 이 면이 깎은 것 그대로다.
  * - 저장점: 한 일(살펴본 마디 수)이 checkpointWork를 넘을 때마다 사본을 두고, maxCheckpoints를 넘으면 하나 걸러 버리고 간격을 두 배로.
  */
-import { FLAG_MACHINE_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
+import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } from '../model';
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
 import { toFacePoint } from './face';
 import type { Flesh } from './flesh';
@@ -317,13 +317,43 @@ export class SimEngine {
     }
   }
 
+  /**
+   * 645차: 기계 끝처럼 높이를 어림한 데서 급속으로 내려온 이동은 길을 모르지만 끝점은 안다. 끝점이 소재 안이면 거기까지 급속으로 내려간 것이다.
+   * 전에는 그런 이동을 통째로 건너뛰어, 원점이 높은 자리나 두꺼운 소재에 다가가는 높이가 소재의 윗면보다 낮아도 말하지 않았다. 면을 골라 깎을 때는 전처럼 보지 않는다
+   */
+  private lands(i: number): boolean {
+    const { moves: m, grid: g } = this;
+    if (m.kind[i] !== MOVE_RAPID || !(m.flags[i]! & FLAG_START_EST) || m.back || this.flesh) return false;
+    const [x, y, z] = [m.points[i * 3 + 3]!, m.points[i * 3 + 4]!, m.points[i * 3 + 5]!];
+    const { r } = this.toolFor(m.tool[i]!);
+    return z < g.spec.top && g.over(x - r, x + r, y - r, y + r, z);
+  }
+  private landing(i: number, load: CutLoad | null): number {
+    const { moves: m, grid: g } = this;
+    const [x, y, z] = [m.points[i * 3 + 3]!, m.points[i * 3 + 4]!, m.points[i * 3 + 5]!];
+    g.paintRapid = i < (m.doubt ?? Infinity);
+    load?.begin(i);
+    g.trace = load;
+    load?.segment(x, y, g.spec.top, x, y, z);
+    const r = g.stampSegment(x, y, g.spec.top, x, y, z, this.toolFor(m.tool[i]!), true);
+    load?.done();
+    g.trace = null;
+    load?.end();
+    if (r.rapidDepth > this.rapidTol) this.events.push({ move: i, depth: r.rapidDepth });
+    const w = r.visited + 8;
+    this.work += w;
+    return w;
+  }
+
   /** 이동 i를 frac만큼 내린다. 한 일(살펴본 마디 수)을 돌려준다 */
   private applyMove(i: number, frac: number): number {
     const m = this.moves;
     if (i < 0 || i >= m.count || frac <= 0) return 0;
     const load = this.load?.known === i ? this.load : null;
     if (m.flags[i]! & FLAG_MACHINE_EST) {
-      if (frac >= 1) load?.skip();
+      if (frac < 1) return 0;
+      if (this.lands(i)) return this.landing(i, load);
+      load?.skip();
       return 0;
     }
     if (m.kind[i] === SIM_MOVE_REGION) {

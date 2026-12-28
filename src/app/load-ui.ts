@@ -12,6 +12,7 @@ import { docLate } from './core';
 import { lineAtLabel, type NcDoc } from './doc';
 import { h, mixSpan } from './dom';
 import { fmtInt, fmtNum } from './format';
+import { ownAt } from '../seats';
 import { formatDuration, playbackAt, totalTime } from '../view/playback';
 import { AIR_LEAST } from '../sim/air';
 import { SPOT, type LoadFace, type LoadKind, type LoadPeak, type LoadSide, type LoadSpot, type SimLoad } from '../sim/load';
@@ -138,7 +139,7 @@ function spotSays(o: LoadHost, s: LoadSpot, more: number): Node[] {
     ...(s.feed ? [h('span', {}, `이송 ${feed(s.feed[0])} ${u}/min(보통은 ${feed(s.feed[1])})`)] : []),
     ...(s.depth ? [h('span', {}, `깊이 ${sig(s.depth)} ${u}`)] : []),
     ...(s.down ? [h('span', {}, '곧장 내려감')] : s.width ? [h('span', {}, `폭 ${sig(s.width)} ${u}`)] : []),
-    h('span', { translate: 'no' }, s.at.map((v, k) => `${'XYZ'[k]}${fmtNum(v)}`).join(' ')),
+    h('span', { translate: 'no' }, ownAt(o.d.nc!, s.move, s.at).map((v, k) => `${'XYZ'[k]}${fmtNum(v)}`).join(' ')),
     ...(more ? [h('span', {}, `비슷한 곳이 ${fmtInt(more)}번 더 되풀이됨`)] : []),
   ];
   return says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]));
@@ -314,7 +315,7 @@ export function loadTables(o: LoadHost): LoadCell[][][] {
       ...load.spots.flatMap((g, k) =>
         g.map((s) => {
           const usual = usualOf(load, s);
-          return [...tool(s.tool), ...face(null, s.move), s.down ? '곧장 내려감' : '', at(s.move), [s.times, 1], vol(s.rate), vol(usual), feed(s.feed?.[0]), feed(s.feed?.[1]), s.depth ? three(s.depth) : '', s.width ? three(s.width) : '', ...s.at.map((v): LoadCell => [v, u === 'in' ? 4 : 3]), [k + 1, 0]] satisfies LoadCell[];
+          return [...tool(s.tool), ...face(null, s.move), s.down ? '곧장 내려감' : '', at(s.move), [s.times, 1], vol(s.rate), vol(usual), feed(s.feed?.[0]), feed(s.feed?.[1]), s.depth ? three(s.depth) : '', s.width ? three(s.width) : '', ...ownAt(d.nc!, s.move, s.at).map((v): LoadCell => [v, u === 'in' ? 4 : 3]), [k + 1, 0]] satisfies LoadCell[];
         }),
       ),
     ],

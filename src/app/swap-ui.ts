@@ -17,6 +17,7 @@ import type { ShapeReply } from '../sim/shape-protocol';
 import { OWN_KINDS, SWAP_ORDER, condsOf, firstLook, judgeSwap, opsOf, ownFamily, placesOf, prepareSwap, simOf, tipOf, wasOf, type OwnKind, type OwnTool, type SwapAnswer, type SwapCond, type SwapFacts, type SwapPlace, type SwapSay, type SwapState, type WasTool } from '../swap';
 import { slotIn } from '../swap-depth';
 import { makeSpeeds, sameButSpeed, type SwapMore } from '../swap-feeds';
+import { ownAt, plainNc, seatOpts } from '../seats';
 import { sourceLine, sourceText } from '../text';
 import { bookBar, readBook, type Book } from './book-ui';
 import { ParseWorkerClient } from './client';
@@ -536,12 +537,14 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
         const got = await shapeOnce({ ...ready.sides.input, skip: 'mesh' }, say, signal);
         const places = got && (await sliced(placesOf(ready.sides, got.places), alive));
         if (!places) return null;
-        for (const x of places) facts.places.push(x);
+        /** 645차: 그렇게 깎은 이동을 알면 그 작업 좌표계의 값으로 */
+        const own = (x: SwapPlace): SwapPlace => (x.move < 0 ? x : { ...x, at: ownAt(nc, x.move, x.at) as SwapPlace['at'] });
+        for (const x of places) facts.places.push(own(x));
         if (ready.sides.corners) {
           const inner = await shapeOnce({ ...ready.sides.corners.input, skip: 'mesh' }, () => {}, signal);
           const corners = inner && (await sliced(placesOf(ready.sides.corners, inner.places), alive));
           if (!corners) return null;
-          for (const x of corners) facts.corners.push(x);
+          for (const x of corners) facts.corners.push(own(x));
         }
         for (const x of ready.dials) if (!facts.dials.some((q) => q.where === x.where && q.slot === x.slot && Math.abs(q.from - x.from) < 1e-6)) facts.dials.push(x);
         if (facts.lost < 0) facts.lost = ready.lost;
@@ -582,8 +585,10 @@ export function startSwap(p: InfoPanel, d: NcDoc): void {
   const read = async (of: Uint8Array, signal: AbortSignal): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(p.host.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect } : {}), from: undefined, steps: true };
-    return (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
+    const opts = { ...d.ncOptions, ...seatOpts(nc), ...settingsOpenOptions(p.host.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect } : {}), from: undefined, steps: true };
+    // 645차: 놓은 자리가 아니라 저마다 제 좌표계의 값으로 고쳐 쓴다
+    const got = (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc;
+    return got ? plainNc(got) : null;
   };
   async function write(r: Row, s: Solved): Promise<void> {
     job?.abort();

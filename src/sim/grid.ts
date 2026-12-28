@@ -25,6 +25,8 @@ export interface GridSpec {
   /** 소재 윗면·바닥 높이 */
   top: number;
   bottom: number;
+  /** 645차: 여러 자리에 놓은 소재의 상자들. 있으면 그 밖은 처음부터 뚫린 곳(바닥 높이)이고, 저마다 제 윗면에서 시작해 제 바닥까지만 깎인다. 겹치면 높은 윗면과 낮은 바닥 */
+  blocks?: readonly { min: readonly number[]; max: readonly number[] }[];
 }
 
 /** 조각 한 변의 칸 수(마디는 +1) */
@@ -195,6 +197,10 @@ export class HeightGrid {
   readonly bmax: Float32Array;
   /** 612차: 덩어리마다 가장 낮은 마디보다 높지 않은 값(그 덩어리를 깎은 선분의 가장 낮은 끝). 다른 면이 이 면이 비운 데를 찾을 때 덩어리째 건너뛴다(flesh.ts) */
   readonly least: Float32Array;
+  /** 645차: 소재가 여럿이면 마디마다의 처음 높이와 바닥(소재 밖은 곁에 있는 소재의 것 — 그물이 저마다의 바닥에서 끝난다), 가장 높은 바닥 */
+  readonly start: Float32Array | null = null;
+  readonly floors: Float32Array | null = null;
+  private readonly highFloor: number = -Infinity;
   private readonly bw: number;
   private readonly bh: number;
   /** 줄마다 캡슐 안 마디 구간(작업 배열) */
@@ -213,14 +219,43 @@ export class HeightGrid {
     this.bh = Math.ceil(spec.ny / BLOCK);
     this.bmax = new Float32Array(this.bw * this.bh).fill(spec.top);
     this.least = this.bmax.slice();
+    if (!spec.blocks) return;
+    // 일의 양: 마디 수 + 상자마다 그 안의 마디 수
+    const { nx, ny } = spec;
+    this.start = new Float32Array(nx * ny).fill(spec.bottom);
+    this.floors = this.start.slice();
+    const own = new Uint8Array(nx * ny);
+    const span = (lo: number, hi: number, from: number, step: number, n: number): [number, number] => [Math.max(0, Math.ceil((lo - from) / step - 1e-6)), Math.min(n - 1, Math.floor((hi - from) / step + 1e-6))];
+    const areas = spec.blocks.map(({ min, max }) => [...span(min[0]!, max[0]!, spec.x0, spec.dx, nx), ...span(min[1]!, max[1]!, spec.y0, spec.dy, ny), Math.fround(min[2]!), Math.fround(max[2]!)] as const);
+    for (const [i0, i1, j0, j1, low] of areas) for (let j = Math.max(0, j0 - 1); j <= Math.min(ny - 1, j1 + 1); j++) this.floors.fill(low, j * nx + Math.max(0, i0 - 1), j * nx + Math.min(nx, i1 + 2));
+    for (const [i0, i1, j0, j1, low, high] of areas) {
+      this.highFloor = Math.max(this.highFloor, low);
+      for (let j = j0; j <= j1; j++)
+        for (let k = j * nx + i0; k <= j * nx + i1; k++) {
+          this.start[k] = own[k] ? Math.max(this.start[k]!, high) : high;
+          this.floors[k] = own[k] ? Math.min(this.floors[k]!, low) : low;
+          own[k] = 1;
+        }
+    }
+    this.fresh();
+  }
+
+  /** 처음 높이로(표시는 지운다) */
+  private fresh(): void {
+    this.mark.fill(0);
+    if (this.start) {
+      this.h.set(this.start);
+      for (let by = 0; by < this.bh; by++) for (let bx = 0; bx < this.bw; bx++) this.blockMax(bx, by);
+      return;
+    }
+    this.h.fill(this.spec.top);
+    this.bmax.fill(this.spec.top);
+    this.least.fill(this.spec.top);
   }
 
   /** 처음 상태로 */
   reset(): void {
-    this.h.fill(this.spec.top);
-    this.mark.fill(0);
-    this.bmax.fill(this.spec.top);
-    this.least.fill(this.spec.top);
+    this.fresh();
     this.dirty.fill(1);
     this.wallDirty = true;
   }
@@ -262,6 +297,7 @@ export class HeightGrid {
     const { nx } = this.spec;
     const T = this.tile;
     const top = Math.fround(this.spec.top);
+    const { start } = this;
     for (let ty = 0; ty < this.tilesY; ty++)
       for (let tx = 0; tx < this.tilesX; tx++) {
         const k = ty * this.tilesX + tx;
@@ -271,7 +307,7 @@ export class HeightGrid {
         outer: for (let j = ty * T; j <= j1; j++) {
           const base = j * nx;
           for (let i = tx * T; i <= i1; i++)
-            if (this.h[base + i] !== (s ? s.h[base + i] : top) || this.mark[base + i] !== (s ? s.mark[base + i] : 0)) {
+            if (this.h[base + i] !== (s ? s.h[base + i] : start ? start[base + i] : top) || this.mark[base + i] !== (s ? s.mark[base + i] : 0)) {
               this.markTiles(Math.max(0, tx * T - 1), Math.min(nx - 1, i1 + 1), Math.max(0, ty * T - 1), Math.min(this.spec.ny - 1, j1 + 1));
               break outer;
             }
@@ -281,12 +317,7 @@ export class HeightGrid {
       this.h.set(s.h);
       this.mark.set(s.mark);
       for (let by = 0; by < this.bh; by++) for (let bx = 0; bx < this.bw; bx++) this.blockMax(bx, by);
-    } else {
-      this.h.fill(this.spec.top);
-      this.mark.fill(0);
-      this.bmax.fill(this.spec.top);
-      this.least.fill(this.spec.top);
-    }
+    } else this.fresh();
     this.wallDirty = true;
   }
 
@@ -523,7 +554,9 @@ export class HeightGrid {
     const vertical = L <= 1e-9 * scale;
     const horizontal = !vertical && Math.abs(ddz) <= 1e-9 * scale;
     this.capsuleRows(ax, ay, bx, by, R, vertical ? 0 : L, i0, i1, j0, j1);
-    if (horizontal && t.code === 0) return this.sweepFlat(zLow, i0, i1, j0, j1, rapid, res);
+    // 645차: 바닥이 마디마다 다른 데까지 내려가면 아래의 셈이 저마다의 바닥에서 멈춘다
+    const floors = zLow < this.highFloor ? this.floors : null;
+    if (horizontal && t.code === 0 && !floors) return this.sweepFlat(zLow, i0, i1, j0, j1, rapid, res);
     const rowA = this.rowA;
     const rowB = this.rowB;
     const h = this.h;
@@ -693,6 +726,7 @@ export class HeightGrid {
               }
             }
             if (z < bottom) z = bottom;
+            if (floors && z < floors[k]!) z = floors[k]!;
             if (z >= cur) continue;
             h[k] = z;
             changed++;

@@ -11,6 +11,7 @@ import { FLAG_PER_REV, MOVE_RAPID } from '../model';
 import { rampColor } from '../mesh';
 import type { Why } from '../restart';
 import { BITE_AIR, BITE_CUT, type Bites } from '../sim/bite';
+import { plainNc, seatOpts } from '../seats';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
@@ -319,8 +320,10 @@ export function startFeeds(view: SimView, app: SimHost, d: NcDoc): void {
   const read = async (of: Uint8Array, signal: AbortSignal): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined, steps: true };
-    return (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
+    const opts = { ...d.ncOptions, ...seatOpts(nc), ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined, steps: true };
+    // 645차: 놓은 자리가 아니라 저마다 제 좌표계의 값으로 고쳐 쓴다
+    const got = (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc;
+    return got ? plainNc(got) : null;
   };
   async function build(signal: AbortSignal): Promise<void> {
     const alive = (): boolean => !signal.aborted && app.doc === d;

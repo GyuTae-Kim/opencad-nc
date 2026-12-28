@@ -32,3 +32,12 @@ export function seatNotesIn(source: NcSource): SeatNote[] {
 }
 /** Haas의 G154 P는 앱에서 G54.1 P로 부른다 */
 export const seatWcs = (name: string): string => name.replace(/^G154 /, 'G54.1 ');
+
+/** 645차: 좌표계의 이름(앱에서 부르는 이름) → 처음 자리의 원점에서 잰 거리. 모르는 축은 null */
+export type SeatTable = Readonly<Record<string, readonly (number | null)[]>>;
+/** 적힌 자리들의 표(원점을 따로 잡는 자리가 둘이 안 되면 null). 한 좌표계를 두 번 적었으면 먼저 적은 것 */
+export function seatTable(notes: readonly SeatNote[]): SeatTable | null {
+  const out = new Map<string, readonly number[]>();
+  for (const { wcs, at } of notes) if (wcs && at && !out.has(seatWcs(wcs))) out.set(seatWcs(wcs), at);
+  return out.size > 1 ? Object.fromEntries(out) : null;
+}

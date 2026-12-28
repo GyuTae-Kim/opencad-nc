@@ -26,7 +26,6 @@
  *   (splinesAt·splineTangentAt). 커서 아래 점이 원호와 스플라인 둘 다의 위면 더 가까운 곡선.
  */
 import type { SnapSegment } from 'opencad-viewer3d';
-import { pushAll } from '../arrays';
 import { toFrame } from '../affine';
 import { MOVE_ARC, PLANE_AXES, bentArcOf, type NcBentArcs, type NcSplines } from '../model';
 import type { OutlineForm, PanelSnapTable } from '../scene';
@@ -370,9 +369,9 @@ export function panelArcs(t: PanelSnapTable): ArcShape[] {
   let out = panelCache.get(t);
   if (out) return out;
   out = [];
-  // 390차: 호 수는 파일이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음
-  for (const el of t.paths.values()) pushAll(out, elementArcs(el));
-  for (const [id, el] of t.outlines ?? []) pushAll(out, elementArcs(el, t.outlineForms?.get(id)));
+  // 390차: 호 수는 파일이 정한다 — 펼침 인자(Safari 65,536개 한도)로 넘기지 않음. 645차: arrays.ts의 pushAll을 쓰면 그 작은 조각이 첫 화면의 나눠 받기 목록에 따로 든다
+  for (const el of t.paths.values()) for (const a of elementArcs(el)) out.push(a);
+  for (const [id, el] of t.outlines ?? []) for (const a of elementArcs(el, t.outlineForms?.get(id))) out.push(a);
   panelCache.set(t, out);
   return out;
 }
@@ -737,7 +736,7 @@ function panelFirstCurves(t: PanelSnapTable, f: FirstPoint, maxAngle: number): F
     if (!r) return null;
     const { key, el } = r;
     for (let i = 0; i + 9 <= el.length; i += 9) if (near(el.subarray(i, i + 3), a, tol) || near(el.subarray(i + 3, i + 6), a, tol)) return null;
-    if (!keys.has(key)) pushAll(arcs, panelArcsOf(t, key));
+    if (!keys.has(key)) for (const g of panelArcsOf(t, key)) arcs.push(g);
     keys.add(key);
   }
   const ends: ArcEnd[] = [];

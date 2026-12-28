@@ -149,9 +149,10 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/kit-ui.ts': { './rest-ui': 'rest-ui', './swap-ui': 'swap-ui', './buy-ui': 'buy-ui', './cost-ui': 'cost-ui', './queue-ui': 'queue-ui' },
   // 575차: 견주기 탭(compare-ui)은 견줄 파일을 고를 때 받는다
   // 577차: 판재 견주기(compare-panel)는 판재에서 견줄 파일을 고를 때, 작업 시트(sheet)는 단추를 누를 때
+  // 645차: 자리마다의 원점(seat-ui)은 작업 좌표계를 여럿 쓰는 문서의 정보 탭을 그릴 때
   // 618차: 기계의 이동 범위(reach-ui)는 점검 단추를 누를 때. 620차: 옮기기 점검(port-ui)도
   // 591차: 목표 모양과 견주기(target-ui)는 STL을 고를 때
-  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './hole-ui': 'hole-ui', './reach-ui': 'reach-ui', './port-ui': 'port-ui', './check-ui': 'check-ui', './sheet': 'sheet' },
+  'src/app/panel-info.ts': { './compare-ui': 'compare-ui', './compare-panel': 'compare-panel', './target-ui': 'target-ui', './kit-ui': 'kit-ui', './hole-ui': 'hole-ui', './reach-ui': 'reach-ui', './seat-ui': 'seat-ui', './port-ui': 'port-ui', './check-ui': 'check-ui', './sheet': 'sheet' },
   'src/app/panel.ts': { './panel-info': 'panel-info' },
   'src/app/queue-ui.ts': { './sheet': 'sheet' },
   'src/app/rest-ui.ts': { './sheet': 'sheet' },

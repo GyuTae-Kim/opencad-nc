@@ -8,6 +8,7 @@
  * - 화면 · 종이(printHoles) · CSV(holeTables)가 같은 말을 쓴다.
  */
 import './edit.css';
+import { plainNc } from '../seats';
 import { HOLE_KINDS, holeTools, holesOf, type HoleAsk, type HoleCode, type HoleFinding, type HoleGroup, type HoleKind, type HoleProgram, type HoleReport, type HoleSite, type HoleStep, type HoleTool, type KindBy } from '../holes';
 import { lineOf as checkLine, type CheckLine } from './check-doc';
 import { sliced } from './compare-ui';
@@ -142,7 +143,8 @@ async function work(o: Open, alive: () => boolean): Promise<Open['got']> {
       return o.own.get(k) ?? (Object.hasOwn(kinds, k) ? kinds[k] : undefined);
     });
   });
-  const report = await sliced(holesOf(list.map((p, k): HoleProgram => ({ nc: p.nc, tools: tools[k]! })), askOf(o)), alive);
+  // 645차: 자리는 저마다 제 작업 좌표계의 값으로 말한다(같은 부품의 구멍이 한 묶음이 된다)
+  const report = await sliced(holesOf(list.map((p, k): HoleProgram => ({ nc: plainNc(p.nc), tools: tools[k]! })), askOf(o)), alive);
   return report && { report, list, tools };
 }
 
