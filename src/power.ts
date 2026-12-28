@@ -183,7 +183,7 @@ export function millCuts(b: Bites, m: { tool: ArrayLike<number>; spindle: ArrayL
       flat: chip(push, b.press[p]!),
       over: b.over[p]! / Math.max(1e-12, b.area[p]!),
       // 미리 뚫은 구멍을 넓히면 날의 바깥쪽만 깎는다. 지름의 6분의 1보다 가는 구멍은 없는 것으로 본다(칸의 어림이 거기에 든다)
-      dia: down && t.drill ? -t.dia * mm : Math.max(1e-6, t.wide(b.depth[p]!) * mm),
+      dia: down && t.drill ? -t.dia * mm : Math.max(1e-6, t.wide(b.high[p]!) * mm),
       push: down && t.drill ? fn * Math.sin(t.drill * RAD) * (push > 0.97 * full ? 1 : 1 - Math.sqrt(1 - push / full)) : 0,
     });
   }

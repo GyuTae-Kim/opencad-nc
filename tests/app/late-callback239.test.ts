@@ -390,7 +390,8 @@ const OPENS: readonly [row: string, sig: string][] = [
   ['A5', 'async openFile('],
   ['A6', 'async openFiles('],
   ['A7', 'async addFiles('],
-  ['A8', 'async openSample('],
+  // 646차: 예제 열기와 사전 예제의 한 길
+  ['A8', 'private async openMade<M>('],
   ['A9', 'async openShared('],
   ['A10', 'async openRecentId('],
 ];

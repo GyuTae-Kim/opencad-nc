@@ -304,6 +304,7 @@ const RAPID_WARNING = /^(?:급속 이동이 가장 깊은 절삭|공작물 윗�
  * 급속 사건 → 줄마다 한 줄(가장 깊은 깊이, 처음 이동). 해석 경고에 이미 급속 경고가 있는 줄은 빼고 그 수를 센다(같은 줄을 두 번 알리지 않게).
  * 520차: 줄은 모두(전에는 200줄에서 자르고 「그 밖 N곳은 목록에 넣지 않았습니다」 — 화면이 나눠 그린다).
  * more는 워커가 객체 2,000개 뒤에 이어 보낸 사건(SimUpdate.moreEvents — 131차)이고 events 뒤 같은 차례로 센다.
+ * 646차: 이동 -1은 첫 이동 앞의 급속이다. 그 줄은 entry가 말하고, 화면에서는 첫 이동을 고른다(그 이동이 거기서 떠난다)
  * 581차: doubt = 깎지 않은 첫 절삭 이동(611차: 다른 면도 함께 보면 어디를 깎는지 모르는 첫 절삭 이동). 그 뒤의 사건은 기운 공구가 이미 깎아 낸 살일 수 있어(모형 소재가 실제보다 크거나 같다) 따로(unsure) 준다
  */
 export function rapidEventRows(
@@ -312,14 +313,16 @@ export function rapidEventRows(
   warnItems: readonly { text: string; line: number; lines: readonly number[] }[],
   more?: { readonly move: ArrayLike<number>; readonly depth: ArrayLike<number> },
   doubt = Infinity,
+  entry = -1,
 ): { rows: { move: number; line: number; depth: number }[]; skipped: number; unsure: { move: number; line: number; depth: number }[] } {
   const warned = new Set<number>();
   for (const w of warnItems) if (RAPID_WARNING.test(w.text)) for (const l of w.lines.length ? w.lines : [w.line]) warned.add(l);
   const byLine = new Map<number, { move: number; line: number; depth: number }>();
   const after: typeof byLine = new Map();
   const skipped = new Set<number>();
-  const add = (move: number, depth: number): void => {
-    const line = lineOfMove[move] ?? -1;
+  const add = (at: number, depth: number): void => {
+    const line = at < 0 ? entry : (lineOfMove[at] ?? -1);
+    const move = Math.max(0, at);
     if (warned.has(line)) {
       skipped.add(line);
       return;

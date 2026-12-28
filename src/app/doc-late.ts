@@ -37,7 +37,8 @@ import { asciiHas, sourceLine, type NcSource } from '../text';
 import { formatDuration, idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineAtLabel, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
 import { onceImport } from './core';
-import { fileSpan, h, loadDone, loadFailed, mixSpan, oneShot } from './dom';
+import type { CraftHost } from './craft-ui';
+import { CRAFT, fileSpan, h, loadDone, loadFailed, mixSpan, oneShot, openLate } from './dom';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { dirAt, dirWhy, tiltOf } from '../tooldir';
 import { fmtCount, fmtFeed, fmtInt, fmtNum, fmtPt, fmtX, setLengthUnits } from './format';
@@ -278,6 +279,19 @@ function placeButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
   b.title = sieTurn(d) ? (d.job ? UNFOLD_TURN : JOIN_TURN) : d.nc?.lathe ? TURNED : onlyUnfold(d) ? UNFOLD : PLACE;
   b.setAttribute('aria-label', b.title);
   b.hidden = !d.nc || !!d.job?.chain || (!!d.nc.lathe && !!d.job && !sieTurn(d));
+  craftButton(p, d, find);
+}
+const DRAFT = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 5.5h9v9h-9z"/><path d="M5 8h4v4H5z"/><path d="M15.5 2.5v6M12.5 5.5h6M15.5 12v5"/></svg>';
+/** 646차: 치수에서 새 프로그램을 짓는 상자(craft-ui.ts) — 시작 화면에서도 이 조각을 거쳐 연다(첫 화면이 그 상자의 조각들 이름을 싣지 않게) */
+export const openCraft = (host: CraftHost): void => openLate(CRAFT, () => import('./craft-ui'), (m) => m.startCraft(host, () => [document.querySelector<HTMLElement>('.craft-btn')]));
+/** 연 문서와 상관없으므로 프로그램이면 늘 보인다 */
+function craftButton(p: InfoPanel, d: NcDoc, find: HTMLElement): void {
+  let b = find.querySelector<HTMLButtonElement>('.craft-btn');
+  if (!b) {
+    find.append((b = h('button', { class: 'btn small icon-only craft-btn', type: 'button', title: CRAFT, 'aria-label': CRAFT, html: DRAFT })));
+    b.addEventListener('click', () => openCraft(p.host as CraftHost));
+  }
+  b.hidden = !d.nc || !p.host.openBuffer;
 }
 function openPlace(p: InfoPanel): void {
   oneShot();

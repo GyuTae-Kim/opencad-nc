@@ -40,6 +40,8 @@ export interface NcOpenOptions {
   machMilli?: boolean;
   /** 645차: 자리마다의 원점 — 사용자가 고친 표(없으면 머리의 `(SEAT …)`), false = 겹쳐 읽기(지은 파일을 처음 것과 견줄 때) */
   seats?: SeatTable | false;
+  /** 646차: 소재의 상자 — 가공 짓기가 지은 글을 열 때 넣은 소재를 함께 준다(G-code에는 소재가 없다) */
+  stock?: { min: [number, number, number]; max: [number, number, number] };
   /** 회전축 A·B·C 감기(G-code) */
   rotary?: boolean;
   /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
@@ -156,6 +158,8 @@ export interface NcPayload {
   steps?: NcSteps;
   /** 645차: 작업 좌표계가 둘 이상이면 저마다 원점을 그린 자리(model.ts seats) */
   seats?: NcSeat[];
+  /** 646차: 첫 이동이 떠나는 자리로 급속으로 온 줄(model.ts entry) */
+  entry?: number;
   /** 630차: 이어 다시 돌리면 처음과 달라지는 데(NcOpenOptions.again으로 읽을 때만, 같으면 null) */
   again?: Again | null;
   /** 호 표(중심·평면·중심각) */

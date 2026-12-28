@@ -516,11 +516,13 @@ describe('소스 글: HTML로 넣는 자리와 복사(재발 막기 — 새 자�
   const SINKS: Record<string, number> = {
     'src/app/aim.ts': 1,
     // 유입 ④-1: 시작 화면 「주소로 열기」 단추(아이콘 + 앱 원문 — 파일 열기·예제 열기와 같은 꼴) 18 → 19
-    'src/app/app.ts': 19,
+    // 646차: 시작 화면의 단추 셋을 한 자리에서 만든다 19 → 17
+    'src/app/app.ts': 17,
     // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘)
     'src/app/compare-ui.ts': 1,
     // 615차: 줄 고치기 단추(고정 그림 — PENCIL)와 그 밑의 단추 넷(고정 그림 — ICON). 616차: 이 줄부터 다시 시작(고정 그림 — RESUME) 1 → 2
-    'src/app/doc-late.ts': 3,
+    // 646차: 가공 프로그램 짓기 단추(고정 그림 — DRAFT) 3 → 4
+    'src/app/doc-late.ts': 4,
     'src/app/dom.ts': 2,
     'src/app/edit-ui.ts': 1,
     'src/app/measure-lock.ts': 1,

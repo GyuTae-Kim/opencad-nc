@@ -21,6 +21,8 @@ const SITES: readonly Site[] = [
   { file: 'heidenhain.ts', call: 'T.findIndex((w) => /^M140$/i.test(w))', why: 'M140 낱말 찾기(572차) — 없으면 블록을 그대로 돌려줌' },
   { file: 'siemens.ts', call: 'rough.findIndex((el) => onBase(el, nb))', why: '셈한 거친 윤곽의 바닥 요소 — 없으면 옆면 한 번에 깎기만 건너뜀' },
   { file: 'mesh.ts', call: 'idx.findIndex((i1, k) => Math.abs(cross(', why: '삼각 나누기의 일직선 꼭짓점 — 기하 셈' },
+  { file: 'chain.ts', call: 'progs.findIndex((p) => p.moves.count)', why: '이은 프로그램 가운데 처음 움직이는 것(646차) — 없으면 첫 급속의 줄을 적지 않음' },
+  { file: 'craft.ts', call: 'list.findIndex(([x, y]) => inside(stock, x, y) < r - 1e-6)', why: '소재 밖으로 나가는 첫 구멍(646차) — 없으면 모두 안에 있음' },
   { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
   { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
@@ -78,12 +80,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 스물일곱은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 스물아홉은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(27);
+    expect(count).toBe(29);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

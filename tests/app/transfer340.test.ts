@@ -548,7 +548,7 @@ const SITES: readonly (readonly [string, string, string])[] = [
   ['src/app/fixture-ui.ts', "w.postMessage({ type: 'solid', gen: 0, file } satisfies SimRequest);", 'T7 고정구 파일 손잡이(내용은 워커가 읽음, 613차)'],
   ['src/sim/runner.ts', "this.steps(req.gen, fixtureHits(req), (at, _ms, result) => this.post({ type: 'fixture', gen: req.gen, at, ...(result ? { result } : {}) }, []));", 'T7 닿은 줄(줄마다 하나인 객체 — 복제)과 진행'],
   ['src/sim/runner.ts', "if (!result) return this.post({ type: 'bite', gen, at }, []);", 'T9 무는 양을 재는 진행(작음, 632차)'],
-  ['src/sim/runner.ts', "this.post({ type: 'bite', gen, at, result }, [move, from, to, len, area, over, chip, chipOver, angle, depth, state, down, run, skin, push, press].map((x) => x.buffer));", 'T9 토막마다의 값 — 모두 옮김(632차, 634차에 날이 닿은 겉 셋을 더함)'],
+  ['src/sim/runner.ts', "this.post({ type: 'bite', gen, at, result }, [move, from, to, len, area, over, chip, chipOver, angle, depth, high, state, down, run, skin, push, press].map((x) => x.buffer));", 'T9 토막마다의 값 — 모두 옮김(632차, 634차에 날이 닿은 겉 셋을 더함)'],
   ['src/sim/runner.ts', "this.post({ type: 'solid', gen, mesh, unit: f.own ?? f.file?.unit ?? null, short: f.cut || lost > 0 }, [mesh.buffer]);", 'T7 고정구 파일의 삼각형 옮김'],
   ['src/sim/runner.ts', "this.post({ type: 'error', gen, message: e instanceof Error ? e.message : String(e) }, []);", 'T3a 오류(작음 — 고정구 파일 읽기)'],
   ['src/sim/runner.ts', "this.post({ type: 'whole', gen, at, ms, result }, made.map((x) => x.buffer));", 'T3d 합친 그물(610차)과 닿은 이동(611차) — 점·법선·번호와 이동·깊이·자리 옮김'],

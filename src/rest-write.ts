@@ -8,7 +8,8 @@
  *
  * 일의 양: 이동 수 + 본 프로그램의 줄 수.
  */
-import { FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_FEED, MOVE_RAPID } from './model';
+import { FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_FEED, MOVE_RAPID } from './model';
+import { NcWriter, plainText, type Planned } from './nc-write';
 import type { RestCut } from './rest';
 import { liftOf, survey, type Kept, type RestartDoc, type Why } from './restart';
 import { lineRange, sourceLine } from './text';
@@ -25,15 +26,6 @@ export interface RestTool {
   /** 안전 높이와, 이송으로 내려가기 시작하는 높이 */
   safe: number;
   near: number;
-}
-/** 적으려던 이동 하나 */
-interface Planned {
-  kind: number;
-  x: number;
-  y: number;
-  z: number;
-  feed: number;
-  arc?: { cx: number; cy: number; sweep: number };
 }
 export interface RestText {
   text: string;
@@ -58,9 +50,6 @@ const FOREIGN = (codes: string): string => `앱이 뜻을 모르는 M 코드는 
 const DIFFERS = '지은 글을 다시 읽으니 적으려던 길과 다릅니다.';
 const STATE = '지은 글을 다시 읽으니 공구 · 원점 · 회전수 · 이송이 정한 것과 다릅니다.';
 const WARNED = '지은 글을 읽으니 본 프로그램에 없던 경고가 나옵니다.';
-
-/** 컨트롤러 화면에 나오는 글자만(괄호는 주석을 끊는다) */
-const plainText = (t: string): string => t.normalize('NFKD').replace(/[^\x20-\x7e]|[();%~"]/g, '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 40);
 
 /** 원호의 중심을 적는 법(CAM이 머리에 늘 적는다): 새 글은 제 것을 적으므로 상태에 들지 않는다 */
 const CENTERS = /G\s*9[01]\.10*(?!\d)/gi;
@@ -108,21 +97,15 @@ export function* writeRest(d: RestartDoc, move: number, cuts: readonly RestCut[]
   }
   const s = (kept as Kept | null)?.s;
   const notes: Why[] = [];
-  const digits = d.units === 'inch' ? 4 : 3;
-  const at = (v: number): number => Number(v.toFixed(digits)) + 0;
-  const num = (v: number): string => {
-    const q = String(at(v));
-    return hei ? `${v < 0 && at(v) !== 0 ? '' : '+'}${q}` : sie || q.includes('.') ? q : `${q}.`;
-  };
-  const plain = (v: number): string => String(Number(v.toFixed(4)));
+  const w = new NcWriter(hei, sie, d.units === 'inch');
+  const { digits, lines, plan } = w;
+  const at = (v: number): number => w.at(v);
+  const num = (v: number): string => w.num(v);
+  const plain = (v: number): string => w.plain(v);
+  const put = (...l: string[]): void => w.put(...l);
+  const say = (x: string): string => w.say(x);
   const number = /^\d+$/.test(t.call.trim()) ? Number(t.call.trim()) : null;
   if (number === null && !hei && !sie) return no(NAME_ONLY);
-  const lines: string[] = [];
-  const put = (...l: string[]): void => {
-    for (const x of l) lines.push(x);
-  };
-  const say = (x: string): string => (hei || sie ? `; ${x}` : `(${x})`);
-  const plan: Planned[] = [];
   const [safe, near] = [at(t.safe), at(t.near)];
   const cool = s ? [...s.cool.keys()] : [];
   const title = [`REST MILLING AFTER ${plainText(name) || 'MAIN PROGRAM'}`, 'RUN ONCE IN THE AIR FIRST'];
@@ -184,58 +167,24 @@ export function* writeRest(d: RestartDoc, move: number, cuts: readonly RestCut[]
   if (all.asks.length) notes.push({ text: FOREIGN(all.asks.map((x) => x.code).join(', ')), line: all.asks[0]!.line });
 
   // ── 길 ──
-  let now = { x: at(first.x), y: at(first.y), z: safe };
-  const go = (kind: number, x: number, y: number, z: number, feed: number, arc?: Planned['arc']): void => {
-    if (x === now.x && y === now.y && z === now.z) return;
-    plan.push({ kind, x, y, z, feed, ...(arc ? { arc } : {}) });
-    const [dx, dy, dz] = [x !== now.x, y !== now.y, z !== now.z];
-    const f = kind === MOVE_RAPID ? '' : hei || sie ? ` F${plain(feed)}` : ` F${num(feed)}`;
-    if (arc) {
-      const ccw = arc.sweep > 0;
-      if (hei) put(`CC X${num(arc.cx)} Y${num(arc.cy)}`, `C X${num(x)} Y${num(y)} ${ccw ? 'DR+' : 'DR-'} R0${f}`);
-      else put(`${ccw ? 'G3' : 'G2'} X${num(x)} Y${num(y)} I${num(at(arc.cx) - now.x)} J${num(at(arc.cy) - now.y)}${f}`);
-    } else {
-      const to = `${dx ? ` X${num(x)}` : ''}${dy ? ` Y${num(y)}` : ''}${dz ? ` Z${num(z)}` : ''}`;
-      put(hei ? `L${to} R0${kind === MOVE_RAPID ? ' FMAX' : f}` : `${kind === MOVE_RAPID ? 'G0' : 'G1'}${to}${f}`);
-    }
-    now = { x, y, z };
-  };
-  /** 적을 자리로 반올림한 중심. 두 끝까지의 반지름이 한 칸 가까이 어긋나면(기계가 알람을 낼 수 있다) 곁의 것 가운데 고른 것으로 */
-  const middle = (from: { x: number; y: number }, [x, y]: readonly [number, number], [cx, cy]: readonly [number, number]): { cx: number; cy: number } => {
-    let best = { cx: at(cx), cy: at(cy) };
-    let least = Infinity;
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const [u, v] = [at(at(cx) + i * 10 ** -digits), at(at(cy) + j * 10 ** -digits)];
-        const off = 10 * Math.max(0, Math.abs(Math.hypot(from.x - u, from.y - v) - Math.hypot(x - u, y - v)) - 0.7 * 10 ** -digits) + Math.hypot(u - cx, v - cy);
-        if (off < least - 1e-12) [best, least] = [{ cx: u, cy: v }, off];
-      }
-    return best;
-  };
+  w.now = { x: at(first.x), y: at(first.y), z: safe };
+  const go: NcWriter['go'] = (...a) => w.go(...a);
   let count = 0;
   for (const [k, c] of cuts.entries()) {
     put(say(`CORNER ${k + 1} FLOOR Z${plain(at(c.floor))}`));
     for (const q of c.steps) {
       if (++count % 4000 === 0) yield;
       const [x, y] = [at(q.x), at(q.y)];
+      const { now } = w;
       if (q.how === 0) {
         go(MOVE_RAPID, now.x, now.y, safe, 0);
         go(MOVE_RAPID, x, y, safe, 0);
         go(MOVE_RAPID, x, y, near, 0);
       } else if (q.how === 1) go(MOVE_FEED, x, y, at(q.z), t.plunge);
-      else if (q.arc && Math.hypot(x - now.x, y - now.y) > 2 * 10 ** -digits) {
-        const { cx, cy, sweep } = q.arc;
-        // 반 바퀴가 넘는 원호는 나눈다(두 끝과 가운데로 하나로 정해지게)
-        const n = Math.max(1, Math.ceil(Math.abs(sweep) / Math.PI - 1e-6));
-        const [r, a1] = [Math.hypot(q.x - cx, q.y - cy), Math.atan2(q.y - cy, q.x - cx)];
-        for (let i = 1; i <= n; i++) {
-          const g = a1 - (sweep * (n - i)) / n;
-          const [u, v] = i === n ? [x, y] : [at(cx + r * Math.cos(g)), at(cy + r * Math.sin(g))];
-          go(MOVE_ARC, u, v, at(q.z), t.feed, { ...middle(now, [u, v], [cx, cy]), sweep: sweep / n });
-        }
-      } else go(MOVE_FEED, x, y, at(q.z), t.feed);
+      else if (q.arc && Math.hypot(x - now.x, y - now.y) > 2 * 10 ** -digits) w.bend(q.x, q.y, q.z, q.arc, t.feed);
+      else go(MOVE_FEED, x, y, at(q.z), t.feed);
     }
-    go(MOVE_RAPID, now.x, now.y, safe, 0);
+    go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
   }
 
   // ── 끝 ──

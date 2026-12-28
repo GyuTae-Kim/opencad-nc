@@ -10,7 +10,7 @@
  * - 8×8 마디 덩어리마다 가장 높은 마디를 두어, 공구 끝보다 낮은 덩어리는 통째로 건너뛴다(같은 자리를 여러 번 지나는 경로가 빨라진다).
  * - 바뀐 마디가 든 조각(TILE_CELLS칸 단위, 이웃 마디까지)을 표시해 그물을 바뀐 조각만 다시 만든다.
  */
-import type { PreparedTool } from './tool';
+import { profileAt, type PreparedTool } from './tool';
 
 export interface GridSpec {
   /** 첫 마디 x·y */
@@ -525,6 +525,29 @@ export class HeightGrid {
         }
       }
     return visited;
+  }
+
+  /**
+   * 646차: 공구 끝이 (x, y, z)에 있을 때 날이 소재에 잠긴 가장 큰 깊이(높이는 그대로 둔다). 옆으로 rapidTol까지만 겹친 것은 맞닿은 것이다. paint면 그보다 깊이 잠긴 마디를 급속의 색으로 표시한다.
+   * 일의 양: 날의 원 안의 마디 수
+   */
+  sunk(x: number, y: number, z: number, t: PreparedTool, paint = false): number {
+    const { nx, ny, x0, y0, dx, dy, bottom } = this.spec;
+    const r = t.r - this.rapidTol;
+    const [i0, i1] = [Math.max(0, Math.ceil((x - r - x0) / dx)), Math.min(nx - 1, Math.floor((x + r - x0) / dx))];
+    const [j0, j1] = [Math.max(0, Math.ceil((y - r - y0) / dy)), Math.min(ny - 1, Math.floor((y + r - y0) / dy))];
+    let most = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(x0 + i * dx - x, y0 + j * dy - y);
+        if (!(d < r)) continue;
+        const k = j * nx + i;
+        const deep = this.h[k]! - Math.max(z + profileAt(t, d), this.floors ? this.floors[k]! : bottom);
+        if (deep > most) most = deep;
+        if (paint && deep > this.rapidTol) this.mark[k] = MARK_RAPID;
+      }
+    if (paint && most > this.rapidTol) this.markTiles(Math.max(0, i0 - 1), Math.min(nx - 1, i1 + 1), Math.max(0, j0 - 1), Math.min(ny - 1, j1 + 1));
+    return most;
   }
 
   /**

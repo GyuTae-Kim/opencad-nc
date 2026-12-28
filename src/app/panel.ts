@@ -72,6 +72,8 @@ export interface PanelHost {
   togglePanel(on?: boolean): void;
   /** 578차: 파일을 새 문서로 연다(여러 짝 견주기 — 다른 짝을 눌러 열 때. 580차: 부프로그램까지 여럿) */
   openFiles?(files: File[]): Promise<boolean>;
+  /** 646차: 지은 글을 새 문서로 연다(가공 짓기) */
+  openBuffer?(name: string, data: ArrayBuffer, opts?: NcOpenOptions): Promise<boolean>;
   /** 파일 고르기(add = 열린 작업에 더하기) */
   chooseFile(add?: boolean): void;
   /** 기계·읽기 설정(앱 전체, 기억된다) */

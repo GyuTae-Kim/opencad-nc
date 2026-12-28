@@ -48,7 +48,7 @@ export const noticeUi = (): typeof notes => notes;
  */
 export const docLate = (): NonNullable<typeof notes> => notes!;
 /** 판단 띠 조각(한 번만 받는다 — 받지 못해 코어를 다시 받을 때 같은 조각을 겹쳐 받지 않게) */
-const loadNotices = onceImport(() => import('./notices').then((m) => (notes = m)));
+export const loadNotices = onceImport(() => import('./notices').then((m) => (notes = m)));
 
 /**
  * 코어 입구 모듈(한 번만 받는다). 55차: 뷰 큐브 면 글(viewcube 모듈 CUBE_FACES — 코어 입구가 내보내지 않는다)도 함께 받아 지금 언어로 옮긴다.

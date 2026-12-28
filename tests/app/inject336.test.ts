@@ -489,11 +489,13 @@ function exprs(line: string): string[] {
 const SINKS: Record<string, number> = {
   'src/app/aim.ts': 1,
   // 유입 ④-1: 시작 화면 「주소로 열기」 단추(고정 아이콘 link + 앱 원문) 18 → 19
-  'src/app/app.ts': 19,
+  // 646차: 시작 화면의 단추 셋을 한 자리에서 만든다 19 → 17
+  'src/app/app.ts': 17,
   // 575차: 견주기 탭의 이전·다음 차이 단추(고정 아이콘 — icon(ic), 부르는 곳 둘이 글자 그대로)
   'src/app/compare-ui.ts': 1,
   // 615차: 줄 고치기의 단추 다섯(고정 그림 — PENCIL · ICON). 616차: 이 줄부터 다시 시작(고정 그림 — RESUME) 1 → 2
-  'src/app/doc-late.ts': 3,
+  // 646차: 가공 프로그램 짓기 단추(고정 그림 — DRAFT) 3 → 4
+  'src/app/doc-late.ts': 4,
   'src/app/dom.ts': 2,
   'src/app/edit-ui.ts': 1,
   'src/app/measure-lock.ts': 1,
@@ -506,8 +508,8 @@ const SINKS: Record<string, number> = {
 };
 /** 넣는 값의 출처(번역 사전 값은 HTML 자리에 들지 않는다 — 번역층은 넣은 뒤 글 마디를 옮김). 파일 글은 0 */
 const KINDS: readonly (readonly [kind: string, re: RegExp, n: number])[] = [
-  ['고정 아이콘(icons.ts 상수 SVG)', /^icon\([^`]*\)$/, 18],
-  ['부르는 쪽 원문(tbtn·재생 막대 mk·깎기 띠 btn — 글자 그대로 넘김)', /^(?:label|text|text \? `<span>\$\{text\}<\/span>` : '')$/, 3],
+  ['고정 아이콘(icons.ts 상수 SVG)', /^icon\([^`]*\)$/, 16],
+  ['부르는 쪽 원문(tbtn·재생 막대 mk·깎기 띠 btn — 글자 그대로 넘김)', /^(?:label|text|text \? `<span>\$\{text\}<\/span>` : '')$/, 4],
   ['원문 고르기(삼항 — 글자 둘)', /^[\w.]+ \? '[^']*' : '[^']*'$/, 3],
 ];
 /** ② 링크 href 자리(src/app) — 앱 상수(https)·쪽 안 #·임시 주소(blob:)·언어 주소(앱 링크의 원래 href)·canonical(사이트 자료) */

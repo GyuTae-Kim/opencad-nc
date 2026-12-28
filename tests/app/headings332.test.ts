@@ -166,6 +166,8 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/cost-ui.ts': ['h3', 'h1', 'h3', 'h2', 'h1', 'h2'],
   // 641차: 남은 살 깎기 상자 — 상자의 묶음, 종이의 묶음(h2)과 제목(h1) / 한 주문의 견적서의 제목(h1)
   'src/app/rest-ui.ts': ['h3', 'h2', 'h1'],
+  // 646차: 가공 짓기 상자 — 상자의 묶음(h3)과 가공 하나의 제목(h4)
+  'src/app/craft-ui.ts': ['h3', 'h4'],
   // 642차: 소재 고르기 상자 — 답의 묶음, 종이의 묶음(h2)과 제목(h1), 넣는 칸의 묶음
   'src/app/buy-ui.ts': ['h3', 'h2', 'h1', 'h3'],
   // 643차: 돌리기 전 확인 상자 — 프로그램마다 · 점검 항목마다 · 사람이 확인할 것(h3), 종이의 프로그램과 묶음, 고친 뒤 다시 보라는 말의 제목(h2). 공구마다의 묶음은 화면 h4 · 종이 h3(한 줄에서 고름). 섞어 자르기의 답
@@ -211,6 +213,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/cost-ui.ts': ['ce-head', 'ce-head'],
   'src/app/swap-ui.ts': ['ce-head'],
   'src/app/rest-ui.ts': ['ce-head'],
+  'src/app/craft-ui.ts': ['ce-head', 'cr-title'],
   'src/app/buy-ui.ts': ['ce-head', 'ce-head'],
   'src/app/check-ui.ts': ['ce-head', 'ce-head', 'ce-head'],
   'src/app/mix-ui.ts': ['ce-head'],

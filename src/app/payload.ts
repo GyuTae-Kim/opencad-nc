@@ -85,6 +85,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.faces ? { faces: p.faces } : {}),
     ...(p.steps ? { steps: p.steps } : {}),
     ...(p.seats ? { seats: p.seats } : {}),
+    ...(p.entry === undefined ? {} : { entry: p.entry }),
     source: p.source,
     moves: { count: m.count, kind: m.kind, points: m.points, line: m.line, tool: m.tool, feed: m.feed, spindle: m.spindle, flags: m.flags, wcs: m.wcs, modal: m.modal, hNum: m.hNum, dNum: m.dNum, arc: m.arc },
     arcs: { center: p.arcs.center, plane: p.arcs.plane, sweep: p.arcs.sweep },
@@ -217,6 +218,8 @@ export function parseForView(
   if ('part' in parsed) out.mpr = { lines: parsed.part.lines, warnItems: parsed.part.warningItems ?? [], ...(t ? { snap: t } : {}), sim: panelSimSource(parsed.part), ...(o.part ? { part: parsed.part } : {}) };
   else {
     out.nc = ncPayload(parsed.program);
+    // 646차: 가공 짓기에 넣은 소재(프로그램이 스스로 적었으면 그것)
+    if (o.stock && !out.nc.stock) out.nc.stock = o.stock;
     if (o.again) {
       const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, turns: undefined, steps: undefined });
       const twice = { again: true, maxMoves: 2 * (o.maxMoves ?? MAX_MOVES) + 1 };

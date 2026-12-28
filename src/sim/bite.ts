@@ -5,6 +5,7 @@
  *
  * - **단면**(area) = 나아가는 쪽에 수직인 폭의 띠마다, 날 앞에 있는 살의 높이 − 날이 지나간 뒤의 높이. 부피율 = 단면 × 이송(Sandvik Coromant의 Q = ap · ae · vf를 자리마다 나눠 셈한 것).
  *   비스듬히 내려가면 날의 바닥이 누르는 넓이도 그 기울기만큼 더한다. 곧장 내려가는 것(down)은 바닥의 넓이다.
+ *   646차: 소재의 바닥보다 아래에는 살이 없다. 날이 바닥 밑으로 내려가면 바닥까지만 센다(뚫고 나간 날의 바닥은 누르지도 않는다).
  * - **감긴 각**(angle) = 날의 앞 반 바퀴에서 살에 닿은 띠들의 각. **칩**(chip) = 닿은 띠 가운데 나아가는 쪽으로 가장 앞선 것의 cos: 날 하나의 가장 두꺼운 칩은 날 하나의 이송 × 이 값이다.
  * - **겉**(skin, 634차) = 그 단면을 깎는 날이 살에 닿은 겉의 넓이(날의 앞 반 바퀴에서). 날 하나가 한 바퀴에 걷어 내는 살은 단면 × 날 하나의 이송이므로, 칩의 평균 두께 = 날 하나의 이송 × 단면 ÷ 겉이다(src/power.ts).
  *   바닥이 누르는 몫은 따로 둔다(push · press): 옆날의 칩보다 훨씬 얇다.
@@ -51,9 +52,11 @@ export interface Bites {
   /** 가장 두꺼운 칩 ÷ 날 하나의 이송, 이웃한 칸까지 본 것 */
   chip: Float32Array;
   chipOver: Float32Array;
-  /** 감긴 각(도)과 축 방향 깊이 */
+  /** 감긴 각(도)과 축 방향 깊이(646차: 살의 두께 — 바닥 밑으로 내려간 만큼은 뺀다) */
   angle: Float32Array;
   depth: Float32Array;
+  /** 646차: 공구 끝에서 물린 살의 윗면까지의 높이. 날이 바닥 밑으로 내려가면 depth보다 크다 — 둥근 날이 어느 폭으로 깎는지는 이것으로 안다(src/power.ts) */
+  high: Float32Array;
   /** 634차: 단면이 가장 큰 자리에서 옆날이 닿은 겉(단위²), 단면 가운데 바닥이 누르는 몫과 그 겉 */
   skin: Float32Array;
   push: Float32Array;
@@ -118,14 +121,16 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   const tol = 1e-4 * Math.max(1, Math.abs(top)) + 1e-3 * cell;
   const toolFor = (n: number): PreparedTool => prepared.get(n) ?? fallback;
   const flesh = input.others ? fleshOf(m, via ? widenOthers(input.others, via) : input.others, toolFor, tol, 0) : null;
-  /** 635차: 지금 재는 자리에서 다른 면이 비운 데가 있나와, 살을 보는 가장 낮은 높이 */
-  let [hollow, level] = [WHOLE, 0];
+  /** 635차: 지금 재는 자리에서 다른 면이 비운 데가 있나와, 살을 보는 가장 낮은 높이. 646차: 방금 본 마디(at)의 소재 바닥 */
+  let [hollow, level, bed] = [WHOLE, 0, bottom];
   const at = (x: number, y: number): number => {
     const i = Math.round((x - x0) / cx);
     const j = Math.round((y - y0) / cy);
     const k = j * nx + i;
+    const out = i < 0 || j < 0 || i >= nx || j >= ny;
+    bed = floors && !out ? floors[k]! : bottom;
     // 645차: 소재의 바닥까지 뚫린 데와 소재와 소재의 사이에는 살이 없다. 전에는 바닥보다 아래로 내려간 날이 거기를 지나면 내려간 만큼 물린 것으로 보았다
-    const v = i < 0 || j < 0 || i >= nx || j >= ny || h[k]! <= (floors ? floors[k]! : bottom) ? -Infinity : h[k]!;
+    const v = out || h[k]! <= bed ? -Infinity : h[k]!;
     if (hollow === WHOLE || !(v > level)) return v;
     if (hollow === EMPTY) return -Infinity;
     // 가운데가 비었으면 남은 살의 길이만큼만 있는 것으로 본다
@@ -143,10 +148,13 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
   // ── 한 자리에서 잰 것 ──
   const strip = new Float64Array(STRIPS + 8);
   const wide = new Float64Array(STRIPS + 8);
+  /** 646차: 그 살의 바닥 */
+  const beds = new Float64Array(STRIPS + 8);
+  const wideBeds = new Float64Array(STRIPS + 8);
   /** 둥근 날의 띠마다 깎는 높이와, 앞뒤로 한 칸까지 본 것 */
   const tall = new Float64Array(STRIPS + 8);
   const broad = new Float64Array(STRIPS + 8);
-  const got = { area: 0, over: 0, chip: 0, chipOver: 0, angle: 0, depth: 0, skin: 0, push: 0, press: 0, state: BITE_AIR };
+  const got = { area: 0, over: 0, chip: 0, chipOver: 0, angle: 0, depth: 0, high: 0, skin: 0, push: 0, press: 0, state: BITE_AIR };
   /** 둥근 날의 띠마다 깎는 높이가 닿은 겉 */
   const skins = new Float64Array(STRIPS + 8);
   /** 둥근 날의 띠 하나: 높이의 면마다 그 바로 앞까지의 거리와, 그 면이 시작하고 끝나는 높이(끝에서 위로) */
@@ -208,17 +216,22 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
       const [sx, sy] = [x - uy * s, y + ux * s];
       let [own, far, wet] = [0, 0, 0];
       let back = at(sx + ux * ahead[0]!, sy + uy * ahead[0]!) - z;
+      let backBed = bed - z;
       for (let q = 1; q < ahead.length; q++) {
         const a = ahead[q]!;
         const here = at(sx + ux * a, sy + uy * a) - z;
-        if (here > low[q]!) {
-          const tall = Math.min(here, high[q]!) - low[q]!;
+        const hereBed = bed - z;
+        const from = Math.max(low[q]!, hereBed);
+        const tall = Math.min(here, high[q]!) - from;
+        if (tall > 0) {
           own += tall;
           wet += tall * skin[q]!;
         }
-        const near = Math.max(here, back, at(sx + ux * (a + cell), sy + uy * (a + cell)) - z);
-        if (near > low[q]!) far += Math.min(near, high[q]!) - low[q]!;
-        back = here;
+        let [near, floor] = [at(sx + ux * (a + cell), sy + uy * (a + cell)) - z, bed - z];
+        if (here > near) [near, floor] = [here, hereBed];
+        if (back > near) [near, floor] = [back, backBed];
+        far += Math.max(0, Math.min(near, high[q]!) - Math.max(low[q]!, floor));
+        [back, backBed] = [here, hereBed];
       }
       tall[k + more] = own;
       skins[k + more] = wet;
@@ -230,51 +243,57 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
     const r = t.r;
     if (flesh) {
       const wide = r + 3 * cell;
-      level = z - go * slope - 2 * tol;
+      level = Math.max(bottom, z - go * slope - 2 * tol);
       hollow = top > level ? flesh.survey(x - wide, x + wide, y - wide, y + wide, level, top) : WHOLE;
     }
     const flat = Math.sqrt(Math.max(0, 1 - slope * slope));
     const n = Math.max(8, Math.min(t.code ? ROUND_STRIPS : STRIPS, Math.ceil((4 * r) / cell)));
     const w = (2 * r) / n;
     const more = Math.min(4, Math.ceil(cell / w));
-    let [area, over, chip, chipOver, depth, turn, skin, push, press] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let [area, over, chip, chipOver, depth, high, turn, skin, push, press] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     if (flat > 0) {
       // 띠마다 날 앞의 살. 칸 하나 더 앞까지 본 것은 over에만
       for (let k = -more; k < n + more; k++) {
         const s = -r + (k + 0.5) * w;
         // 가장 가까운 마디가 날이 막 지나온 원 안에 들지 않을 만큼 앞(옆 끝에서는 원이 나아가는 쪽과 나란해 조금 더 앞을 본다)
         const a = Math.sqrt(Math.max(0, (r + HALF * cell) ** 2 - s * s));
-        strip[k + more] = at(x + ux * a - uy * s, y + uy * a + ux * s);
-        wide[k + more] = Math.max(strip[k + more]!, at(x + ux * (a + cell) - uy * s, y + uy * (a + cell) + ux * s));
+        const near = (strip[k + more] = at(x + ux * a - uy * s, y + uy * a + ux * s));
+        beds[k + more] = wideBeds[k + more] = bed;
+        wide[k + more] = Math.max(near, at(x + ux * (a + cell) - uy * s, y + uy * (a + cell) + ux * s));
+        if (wide[k + more]! > near) wideBeds[k + more] = bed;
       }
       if (t.code) {
         layers(x, y, z, ux, uy, n, w, more, t);
         // 날의 바깥에 있는 띠는 옆면만 닿는다
-        for (let k = 0; k < more; k++) for (const q of [k, n + more + k]) broad[q] = wide[q]! - z - profileAt(t, r);
+        for (let k = 0; k < more; k++) for (const q of [k, n + more + k]) broad[q] = wide[q]! - Math.max(z + profileAt(t, r), wideBeds[q]!);
       }
       for (let k = 0; k < n; k++) {
         const s = -r + (k + 0.5) * w;
-        const floor = z + profileAt(t, Math.abs(s));
+        const edge = z + profileAt(t, Math.abs(s));
+        const floor = Math.max(edge, beds[k + more]!);
         const front = Math.sqrt(Math.max(0, 1 - (s / r) * (s / r)));
         // 둥근 날은 높이마다 살에 닿는 앞뒤 자리가 다르다: 앞쪽 끝이 소재를 벗어나도 바닥 쪽은 아직 깎는다(633차)
         const own = t.code ? tall[k + more]! : strip[k + more]! - floor;
         if (own > tol) {
           area += own * w;
           chip = Math.max(chip, front);
-          depth = Math.max(depth, t.code ? floor + own - z : strip[k + more]! - z);
+          const top = t.code ? floor + own : strip[k + more]!;
+          depth = Math.max(depth, top - Math.max(z, beds[k + more]!));
+          high = Math.max(high, top - z);
           // 떨어진 두 벽에 닿으면 사이의 각은 넣지 않는다
           const angle = Math.asin(Math.min(1, (s + w / 2) / r)) - Math.asin(Math.max(-1, (s - w / 2) / r));
           turn += angle;
           skin += t.code ? skins[k + more]! : own * r * angle;
         }
         let [near, rim] = [-Infinity, 0];
-        for (let q = k; q <= k + 2 * more; q++) [near, rim] = [Math.max(near, wide[q]!), Math.max(rim, broad[q]!)];
-        if (t.code ? rim > tol : near - floor > tol) {
-          over += (t.code ? rim : near - floor) * w;
+        // 날 앞의 살은 이웃한 띠의 것이라도 제 바닥에서 끝난다
+        for (let q = k; q <= k + 2 * more; q++) [near, rim] = [Math.max(near, wide[q]! - Math.max(edge, wideBeds[q]!)), Math.max(rim, broad[q]!)];
+        if (t.code ? rim > tol : near > tol) {
+          over += (t.code ? rim : near) * w;
           let reach = front;
           for (let q = -more; q <= more; q++) {
             const e = (s + q * w) / r;
-            if (Math.abs(e) < 1 && wide[k + more + q]! - floor > tol) reach = Math.max(reach, Math.sqrt(1 - e * e));
+            if (Math.abs(e) < 1 && wide[k + more + q]! - Math.max(edge, wideBeds[k + more + q]!) > tol) reach = Math.max(reach, Math.sqrt(1 - e * e));
           }
           chipOver = Math.max(chipOver, reach);
         }
@@ -293,11 +312,13 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
         for (let j = -q; j <= q; j++) {
           const e = Math.hypot(i, j) * d;
           if (e > reach) continue;
-          const v = at(x + i * d, y + j * d) - z - (e < r ? profileAt(t, e) : 0);
+          const low = z + (e < r ? profileAt(t, e) : 0);
+          const v = at(x + i * d, y + j * d) - low;
           if (e < r) all++;
           if (v < -tol - go * slope) continue;
           touch = true;
-          if (e < r) under++;
+          // 646차: 이미 바닥을 뚫고 나간 데는 누르지 않는다
+          if (e < r && low > bed) under++;
         }
       if (slope > 0 && all) {
         const b = (Math.PI * r * r * under * slope) / all;
@@ -314,7 +335,7 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
         const list = walls.of(i, j);
         for (let k = 0; k < list.length; k += WALL) {
           const e = Math.hypot(list[k]! - x, list[k + 1]! - y);
-          const low = z + (e < r ? profileAt(t, e) : 0);
+          const low = Math.max(bottom, z + (e < r ? profileAt(t, e) : 0));
           if (e > reach || list[k + 2]! <= low + tol) continue;
           touch = true;
           // 지나간 벽은 날의 아랫면까지 낮아진다
@@ -327,12 +348,13 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
     if (chip > got.chip) got.chip = chip;
     if (chipOver > got.chipOver) got.chipOver = chipOver;
     if (depth > got.depth) got.depth = depth;
+    if (high > got.high) got.high = high;
     if (turn > 0) got.angle = Math.max(got.angle, (turn * 180) / Math.PI);
     got.state = Math.max(got.state, area > 0 ? BITE_CUT : touch ? BITE_TOUCH : BITE_AIR);
   };
 
   // ── 길을 따라 ──
-  const out = new Grow(16);
+  const out = new Grow(17);
   let [run, broke] = [0, true];
   let work = 0;
   const seg: number[] = [];
@@ -376,7 +398,7 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
       len = lengthAt(0);
       const point = (d: number): [number, number, number] => [0, 1, 2].map((a) => seg[k + a]! + ((seg[k + 3 + a]! - seg[k + a]!) * d) / Math.max(1e-12, len)) as [number, number, number];
       for (let p = 0; p < parts; p++) {
-        got.area = got.over = got.chip = got.chipOver = got.angle = got.depth = got.skin = got.push = got.press = 0;
+        got.area = got.over = got.chip = got.chipOver = got.angle = got.depth = got.high = got.skin = got.push = got.press = 0;
         got.state = BITE_AIR;
         for (let q = 0; q < each; q++) {
           // 자리에서 재고, 다음 자리까지 깎는다
@@ -401,7 +423,7 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
             }
           }
         }
-        out.push([own, f0 + ((f1 - f0) * p) / parts, p === parts - 1 ? f1 : f0 + ((f1 - f0) * (p + 1)) / parts, all / parts, got.area, got.over, got.chip, got.chipOver, got.angle, got.depth, got.state, +line, run, got.skin, got.push, got.press]);
+        out.push([own, f0 + ((f1 - f0) * p) / parts, p === parts - 1 ? f1 : f0 + ((f1 - f0) * (p + 1)) / parts, all / parts, got.area, got.over, got.chip, got.chipOver, got.angle, got.depth, got.state, +line, run, got.skin, got.push, got.press, got.high]);
       }
     }
     walls.end();
@@ -429,6 +451,7 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
     skin: c[13]!,
     push: c[14]!,
     press: c[15]!,
+    high: c[16]!,
     cell,
     size,
   };
@@ -439,7 +462,7 @@ export function joinBites(parts: readonly Bites[]): Bites {
   if (parts.length === 1) return parts[0]!;
   const count = parts.reduce((n, b) => n + b.count, 0);
   const out = { count, cell: 0, size: 0 } as Bites;
-  const cols = ['move', 'from', 'to', 'len', 'area', 'over', 'chip', 'chipOver', 'angle', 'depth', 'skin', 'push', 'press', 'state', 'down', 'run'] as const;
+  const cols = ['move', 'from', 'to', 'len', 'area', 'over', 'chip', 'chipOver', 'angle', 'depth', 'high', 'skin', 'push', 'press', 'state', 'down', 'run'] as const;
   for (const k of cols) (out[k] as Float32Array) = new (parts[0]![k].constructor as Float32ArrayConstructor)(count);
   const at = parts.map(() => 0);
   let [run, was, last] = [0, -1, -1];

@@ -979,6 +979,11 @@ export class NcEmitter {
 
   /** 630차: 둘째로 돈 것의 첫 이동(rewind) */
   private second = 0;
+  /** 646차: 첫 이동이 떠나는 자리로 급속으로 온 줄(-1 = 이송으로 왔거나, 높이를 어림한 데거나, 끝내 모르는 축이 있음). 어디서 오는지 몰라 이동이 되지 않는다 */
+  private entry = -1;
+  private enters(kind: number, line: number, extraFlags: number, way: number): void {
+    this.entry = kind === MOVE_RAPID && way < 1e-12 && !this.machHigh && !this.machPending && !(extraFlags & FLAG_MACHINE) ? line : -1;
+  }
   /**
    * 630차: 끝난 프로그램을 처음부터 이어 다시 돌릴 채비. 켜 둔 코드 · 변수 · 표의 값은 그대로 둔다: 끝이나 리셋에서 무엇이 되돌아가는지는 기계마다 다르고, 도중에 멈춘 뒤에는 더욱 그렇다.
    * 공구의 자리와 쥔 공구는 처음처럼 모르고, 주축과 절삭유는 어느 기계에서나 선다
@@ -1072,7 +1077,10 @@ export class NcEmitter {
     const e = [0, 0, 0];
     applyAffine(xf, p, s);
     applyAffine(xf, prog, e);
-    if (first) this.mb.setLast(s[0]!, s[1]!, s[2]!);
+    if (first) {
+      this.mb.setLast(s[0]!, s[1]!, s[2]!);
+      this.enters(kind, line, extraFlags, Math.hypot(e[0]! - s[0]!, e[1]! - s[1]!, e[2]! - s[2]!));
+    }
     this.axFresh = first;
     const known = this.known;
     this.outXf = null;
@@ -1226,7 +1234,8 @@ export class NcEmitter {
     const p = this.pos;
     // 564차: 첫 위치 결정에서 값이 정해진 축(앞 자리를 몰라 그리지 않는 이동도 끝점은 안다 — 아래에서 허용 범위를 본다)
     let set = 0;
-    if (this.known !== 7 && this.mb.count === this.second) {
+    const first = this.known !== 7 && this.mb.count === this.second;
+    if (first) {
       if (this.limits) set = ((x !== p[0] ? 1 : 0) | (y !== p[1] ? 2 : 0) | (z !== p[2] ? 4 : 0)) & ~this.known;
       if (!(this.known & 1)) p[0] = x;
       if (!(this.known & 2)) p[1] = y;
@@ -1234,6 +1243,7 @@ export class NcEmitter {
       this.mb.setLast(p[0]!, p[1]!, p[2]!);
     }
     const len = arcLen >= 0 ? arcLen : Math.hypot(x - p[0]!, y - p[1]!, z - p[2]!);
+    if (first) this.enters(kind, line, extraFlags, len);
     // 안전 높이(추정)에 있던 축이 다른 값으로 가면 그 축은 안전 높이를 떠난다
     if (this.machHigh !== 0) this.leaveMachHigh(x, y, z);
     if (this.machPending !== 0) this.machHigh |= this.machPending;
@@ -2490,6 +2500,7 @@ export class NcEmitter {
     this.angTo = null;
     const w = [0, 0, 0];
     if (this.known !== 7 && this.mb.count === this.second) {
+      this.entry = -1;
       if (!(this.known & 1)) p[0] = x;
       if (!(this.known & 2)) p[1] = y;
       if (!(this.known & 4)) p[2] = z;
@@ -3198,6 +3209,7 @@ export class NcEmitter {
       warningItems: this.w.items(),
     };
     if (this.second) prog.again = this.second;
+    if (this.entry >= 0 && moves.count) prog.entry = this.entry;
     const b = boxOf(all);
     if (b) prog.bounds = b;
     const fb = boxOf(cut);

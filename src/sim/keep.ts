@@ -75,7 +75,7 @@ function same(a: ArrayBufferView, b: ArrayBufferView): boolean {
 }
 /** 이동의 배열들(놓은 자리는 빼고)이 같나 */
 function sameMoves(a: SimMoves, b: SimMoves): boolean {
-  if (a.count !== b.count || a.doubt !== b.doubt || a.regions || b.regions) return false;
+  if (a.count !== b.count || a.doubt !== b.doubt || a.entry !== b.entry || a.regions || b.regions) return false;
   return same(a.kind, b.kind) && same(a.tool, b.tool) && same(a.flags, b.flags) && same(a.arc, b.arc) && same(a.arcCenter, b.arcCenter) && same(a.arcPlane, b.arcPlane) && same(a.arcSweep, b.arcSweep) && same(a.points, b.points);
 }
 const sameSpec = (a: GridSpec, b: GridSpec): boolean => a.x0 === b.x0 && a.y0 === b.y0 && a.nx === b.nx && a.ny === b.ny && a.dx === b.dx && a.dy === b.dy && Object.is(a.top, b.top);
