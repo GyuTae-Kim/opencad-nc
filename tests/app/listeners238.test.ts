@@ -563,6 +563,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 618차: 기계 고르기 · 이름 · 값 change와 단추(한 줄이 만든다) · 줄 click 둘(탭 몸통과 함께 사라짐)
   // 619차: 고르기 · 이름 · 단추를 book-ui.ts로 옮기고 CSV 단추를 더함 6 → 4
   [`${A}reach-ui.ts`]: 4,
+  // 645차: 자리마다의 원점의 수 칸과 단추(다시 그릴 때마다 새로 만들고 함께 사라짐)
+  [`${A}seat-ui.ts`]: 2,
   // 619차: 기계 · 기준 고르기 · 이름 change · 단추 click(한 줄이 만든다) · 숨은 파일 칸 change(부를 때 만든 칸)
   [`${A}book-ui.ts`]: 4,
   // 619차: 절삭 조건 — 줄 단추 · 목록의 줄 · 「날 수 넣기」 · 저장 click, 공구마다의 기준 change(탭 몸통과 함께 사라짐)
@@ -661,7 +663,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 607차: 깎는 양 재기를 그만두는 신호의 abort(재기마다 하나 — 끝나면 뗌) 25 → 26
   // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
   // 619차: 날 수 · 절삭 조건의 한계 칸 change(탭 몸통과 함께 사라짐) 29 → 31
-  [`${A}sim.ts`]: 40,
+  // 645차: 자리들의 소재와 고칠 자리 고르기 40 → 41
+  [`${A}sim.ts`]: 41,
   // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
   // 615차: 많이 깎는 곳의 줄 · 「이 크기로 정함」 click(탭 몸통과 함께 사라짐) 8 → 10
   [`${A}turn-ui.ts`]: 11,
@@ -770,8 +773,8 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435. 638차: 걸 차례 상자 열넷, 공구 탭의 단추 둘, 435 → 451. 639차: 견적 상자 아홉, 칸 도우미를 한곳으로(다섯 더하고 셋 뺌), 공구 탭의 단추 둘, 거칠기 상자의 그만두기와 다시 셈하기, 451 → 466. 640차: 공구 바꿔 보기 상자 열둘, 공구 탭의 단추 둘, 466 → 480)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
     // (641차: 남은 살 깎기 상자 열둘, 거기로 가는 단추 둘, 한 주문의 작은 단추 하나, 480 → 495)
-    expect(adds).toBe(519);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(519);
+    expect(adds).toBe(522);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(522);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 11]);
     // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)

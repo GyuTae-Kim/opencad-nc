@@ -25,8 +25,9 @@ import { pickFiles, type InfoPanel } from './panel-info';
 import { portLine } from './port-ui';
 import { powerCheck } from './power-ui';
 import { errorParts, type NcPayload } from './protocol';
-import { reachCheck } from './reach-ui';
-import { seatNotesIn, seatWcs } from '../seat-note';
+import { machineOrigins, reachCheck } from './reach-ui';
+import { driftOf, driftText, seatCheck, seatRows } from './seat-doc';
+import { plainNc } from '../seats';
 import { settingsOpenOptions } from './settings';
 import type { KitCut, PowerFacts, SimView } from './sim';
 import type { TouchHost, TouchRow } from './touch-ui';
@@ -36,6 +37,7 @@ const TITLE = '돌리기 전 확인';
 /** 갈래마다: 이름, 자세한 답이 있는 탭과 그 묶음의 제목 */
 const ABOUT: Record<CheckKey, readonly [name: string, tab: PanelTab, group: string]> = {
   warn: ['해석 경고', 'info', ''],
+  seat: ['자리마다의 원점', 'info', '자리마다의 원점'],
   reach: ['기계의 이동 범위', 'info', '기계의 이동 범위'],
   touch: ['공구가 소재에 닿음', 'sim', ''],
   fixture: ['고정구에 닿음', 'sim', '고정구'],
@@ -114,8 +116,10 @@ const stateText = (state: string, n: number): string => {
 /** 닿은 줄에서: 소재에 닿는 것과 고정구(척 · 심압대)에 닿는 것 */
 function touchLines(d: NcDoc, t: TouchHost): [CheckLine, CheckLine] {
   const u = unitLabel(d.scene.units);
-  const stock = t.rows.filter((r) => r.on === '소재');
-  const held = t.rows.filter((r) => r.on !== '소재');
+  // 645차: 옆 자리의 소재는 그 자리의 이름까지 적혀 있다(sim.ts contacts)
+  const own = (r: TouchRow): boolean => r.on === '소재' || (typeof r.on === 'string' && r.on.startsWith('옆 자리의 소재'));
+  const stock = t.rows.filter(own);
+  const held = t.rows.filter((r) => !own(r));
   const kinds = (rows: readonly TouchRow[]): Mixed[] => {
     const by = new Map<string, number>();
     for (const r of rows) by.set(r.state, (by.get(r.state) ?? 0) + 1);
@@ -194,11 +198,19 @@ function asksOf(d: NcDoc, skips: boolean): { title: Mixed; asks: Ask[] }[] {
     if (w !== was && w !== 255 && !wcs.has(w)) wcs.set(w, m.line[i]!);
     was = w;
   }
-  // 644차: 여러 자리에 놓은 파일은 머리에 자리마다의 원점이 있다
-  const seats = seatNotesIn(nc.source);
-  const seatSays = (name: string): Mixed[] => seats.flatMap((s): Mixed[] => (s.wcs && s.at && s.n > 1 && seatWcs(s.wcs) === name ? [[`${fmtInt(s.n)}번 자리: 처음 자리의 원점에서 X${size(s.at[0])} Y${size(s.at[1])} Z${size(s.at[2])}`]] : []));
-  const zero = nc.kind === 'heidenhain' ? [ask(['작업 원점(프리셋)이 부품의 그 자리에 있는지'], [], true)] : [...wcs].map(([w, line]) => ((name) => ask(mix`작업 원점 ${{ file: name }}`, [...seatSays(name), ...kept(setup?.origins[name], ['X', 'Y', 'Z'])], true, wordLine(nc, line, name.replaceAll(' ', ''))))(docLate().wcsLabel(w, nc.dialect)));
-  const rows = toolAsks(nc).filter((t) => t.tool >= 0);
+  // 644차: 여러 자리에 놓은 파일은 머리에 자리마다의 원점이 있다. 645차: 깎아 본 자리(정보 탭에서 고친 것까지)를 적고, 기계에 넣은 원점과 다르면 그것도
+  const seats = seatRows(nc);
+  const drift = seats && setup ? driftOf(seats, setup.origins, inch).off : [];
+  const seatSays = (name: string): Mixed[] =>
+    (seats ?? []).flatMap((s, i): Mixed[] => {
+      if (!i || s.name !== name || s.at.every((v) => v === null)) return [];
+      const [x, y, z] = s.at.map((v) => (v === null ? '?' : size(v)));
+      return [[s.n ? `${fmtInt(s.n)}번 자리: 처음 자리의 원점에서 X${x} Y${y} Z${z}` : `처음 좌표계의 원점에서 X${x} Y${y} Z${z}`]];
+    });
+  const driftSays = (name: string): Mixed[] => drift.filter((x) => x.row.name === name).map((x) => driftText(x, u, inch ? 4 : 3));
+  const zero = nc.kind === 'heidenhain' ? [ask(['작업 원점(프리셋)이 부품의 그 자리에 있는지'], [], true)] : [...wcs].map(([w, line]) => ((name) => ask(mix`작업 원점 ${{ file: name }}`, [...seatSays(name), ...kept(setup?.origins[name], ['X', 'Y', 'Z']), ...driftSays(name)], true, wordLine(nc, line, name.replaceAll(' ', ''))))(docLate().wcsLabel(w, nc.dialect)));
+  // 645차: 처음 급속의 높이는 그 자리의 작업 좌표로(기계의 화면에 나오는 값)
+  const rows = toolAsks(plainNc(nc)).filter((t) => t.tool >= 0);
   const tools = rows.map((t) => {
     const [name] = toolName(d, t.tool);
     const label = nc.tools.find((x) => x.number === t.tool)?.name ?? '';
@@ -231,7 +243,7 @@ function asksOf(d: NcDoc, skips: boolean): { title: Mixed; asks: Ask[] }[] {
 // ───────────────────────── 상자 ─────────────────────────
 
 const keyOf = (x: Look, title: Mixed, a: Ask): string => `${x.id} ${JSON.stringify(title)} ${a.key}`;
-const joined = (l: readonly Mixed[]): Node[] => l.flatMap((m, i) => [...(i ? [document.createTextNode(' ')] : []), mixSpan(m, undefined, true)]);
+const joined = (l: readonly Mixed[]): Node[] => l.flatMap((m, i) => [...(i ? [document.createTextNode(' · ')] : []), mixSpan(m, undefined, true)]);
 const answerText = (x: CheckLine): string => (x.state === 'hit' ? `걸림 ${fmtInt(x.count)}곳` : STATE[x.state]);
 
 export function startCheck(p: InfoPanel, d: NcDoc): void {
@@ -399,6 +411,7 @@ export function startCheck(p: InfoPanel, d: NcDoc): void {
     await put('tap', () => tapCheck(doc, (n) => toolName(doc, n)));
     await put('port', () => portLine(doc, settings.haasCalls, on));
     await put('holes', () => holeCheck(doc, on));
+    await put('seat', () => seatCheck(nc, machineOrigins(), unitLabel(doc.scene.units)));
     await put('reach', () => reachCheck(doc, settings));
   }
   async function loadSim(): Promise<SimView> {

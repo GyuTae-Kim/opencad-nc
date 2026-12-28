@@ -110,6 +110,7 @@ const PIECES: Row[] = [
   ['src/app/swap-ui.ts', "document.createTextNode(' · ')", 3, '둠 — 640차 어긋난 데 「더 깎음 크기 · 높이 · 자리 · 줄」(조각마다 통째 열쇠)'],
   ['src/app/swap-ui.ts', "h('span', { translate: 'no' }, d.name), ' · '", 1, '둠 — 640차 종이의 한 줄 「문서 · 공구」(둘 다 이름)'],
   ['src/app/check-ui.ts', "h('summary', {}, h('span', { translate: 'no' }, x.doc.name), ' — '", 1, '둠 — 643차 더한 프로그램의 이름과 그 답의 수(조각마다 통째 열쇠)'],
+  ['src/app/check-ui.ts', "(i ? [document.createTextNode(' · ')] : [])", 1, '둠 — 645차 사람이 확인할 것에 덧붙인, 아는 값들의 나눔(조각마다 통째 열쇠)'],
   ['src/app/check-ui.ts', "...(x === o.main && edited ? [' · '", 1, '둠 — 643차 글의 크기와, 고친 글이라는 말(조각마다 통째 열쇠)'],
   ['src/app/buy-ui.ts', "...(s.lathe ? [h('span', {}, '깎는 지름은 많아야')", 1, '둠 — 642차 프로그램마다의 깎는 범위(조각마다 통째 열쇠)'],
   ['src/app/buy-ui.ts', "...(s.stock ? [', ', h('span', {}, '파일이 적은 소재')", 1, '둠 — 642차 깎는 범위 뒤의 파일이 적은 소재'],
@@ -161,6 +162,8 @@ const PIECES: Row[] = [
   ['src/app/join-ui.ts', "no2(i), h('span', {}, ' · '), no2(j)", 1, '둠 — 625차 겹치는 두 프로그램 「1 이름 · 2 이름」(이름은 파일 글)'],
   ['src/app/join-ui.ts', "`새 파일 ${fmtInt(x.at + 1)}번 줄`), ' · '", 1, '둠 — 625차 바뀐 줄의 자리 「새 파일 N번 줄 · 몇 번째 프로그램」(조각마다 통째 열쇠)'],
   ['src/app/join-ui.ts', "번 → ${fmtInt(made.swaps[1])}번`), ' · '", 1, '둠 — 625차 「공구 교환 a번 → b번 · 예상 시간 …」(조각마다 통째 열쇠)'],
+  ['src/app/sheet.ts', "...(moved ? [' (', h('span', {}, '파일에 적힌 값')", 1, '둠 — 645차 「G55 X98 Y0 Z8 (파일에 적힌 값 X95 Y0 Z8)」(낱말은 제 열쇠, 나머지는 수와 G 코드)'],
+  ['src/app/sim.ts', "(name ? ['옆 자리의 소재', name] : [])", 1, '둠 — 645차 「깊이 2 mm · 옆 자리의 소재 · G55」(번역층이 조각마다 옮김)'],
   ['src/app/join-ui.ts', "tell(h('b', {}, '넣지 않은 값'), ': '", 1, '둠 — 644차 「넣지 않은 값: X 간격, Y 간격」(이름마다 통째 열쇠)'],
   ['src/app/join-ui.ts', "h('span', {}, '기계의 이동 범위'), ': '", 1, '둠 — 644차 「기계의 이동 범위: 기계 · 모두 범위 안입니다.」(place-ui.ts와 같은 꼴)'],
   ['src/app/join-ui.ts', "h('span', {}, it.name), ' · '", 1, '둠 — 626차 고정구에 닿는 줄 「줄 · 공구 → 고정구 · 깊이」(조각마다 통째 열쇠)'],
@@ -276,7 +279,7 @@ const BETWEENS: Row[] = [
   // 342차: 줄 번호는 fmtInt(셈 수 꼴 — lineLabel 「줄 N」과 같은 글)
   ['src/app/doc.ts', 'mix`${fileText(j.file)} · ${fmtInt(j.local)}번 줄`', 1, '사전 틀 — 「{0} · {1}번 줄」'],
   // 258차: 이동 상태(원호 글)·고른 것 요약(selectionSummary)은 doc.ts에서 판단 띠 조각의 doc-late.ts로 옮겼다(글자 그대로)
-  ['src/app/doc-late.ts', '`중심 ${fmtPt(c, nc.lathe)} · R', 1, '둠 — 원호 「중심 · R · 방향」'],
+  ['src/app/doc-late.ts', '`중심 ${fmtPt(ownAt(nc, i, c), nc.lathe)} · R', 1, '둠 — 원호 「중심 · R · 방향」'],
   // 578차: 기운 각과 방향 벡터 — 사전 틀 「공구 기움 {0}° ({1}, {2}, {3})」이 줄 전체를 옮긴다
   ['src/app/doc-late.ts', '`공구 기움 ${fmtNum(tiltOf(v), 1)}° (${fmtPt(v)})`', 1, '사전 틀 — 「공구 기움 {0}° ({1}, {2}, {3})」'],
   ['src/app/doc-late.ts', 'return mix`${head} · ${moveSummary', 1, '둠 — 고른 것 요약'],
@@ -315,7 +318,7 @@ const BETWEENS: Row[] = [
   ['src/app/panel-info.ts', '`예: ${deg}에서 자루 쪽은 (${fmtPt(kinDir(kin, at))})`', 1, '사전 틀 — 「예: {0}에서 자루 쪽은 ({1}, {2}, {3})」(579차)'],
   ['src/app/sim.ts', '`자동 (${autoN})`', 1, '사전 틀 — 「자동 ({0})」'],
   ['src/app/load-ui.ts', '`${formatDuration((total * (k + 0.5)) / GRAPH)} / ${formatDuration(total)} · ${rate(g[k]!)}`', 1, '둠 — 605차 부피율 그림에서 짚은 때 「시각 / 모두 · 값」(수와 단위뿐)'],
-  ['src/app/sim.ts', '`${name} · ${seat.name}`', 1, '둠 — 614차 닿은 줄의 고정구 「바이스 · 면 이름」(번역층이 「 · 」로 나눠 옮김 — 시험 touch614)'],
+  ['src/app/sim.ts', '`${name} · ${seat.name}`', 2, '둠 — 614차 닿은 줄의 고정구 「바이스 · 면 이름」과 645차 놓은 고정구의 표의 「클램프 1 · G55」(번역층이 「 · 」로 나눠 옮김 — 시험 touch614)'],
   ['src/app/sheet.ts', "`${s.n} · ${s.wcs ?? '→'}", 1, '둠 — 644차 자리마다의 원점 「2 · G55 X95 Y0 Z8」(수와 G 코드뿐)'],
   ['src/app/mix-ui.ts', '× 길이 ${w.len(y.h)}, ${fmtInt(y.n)}개`', 1, '사전 틀 — 644차 「폭 {0} × 길이 {1}, {2}개」'],
   ['src/app/turn-ui.ts', '`${at.file} · ${at.local}`', 1, '둠 — 614차 여러 파일 작업의 줄 「파일 · 그 파일의 줄」(62차 jobLineText와 같은 꼴)'],
@@ -408,7 +411,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
     // 644차: 173 → 175(자리를 놓을 때 모자란 값, 기계의 이동 범위), 사이 70 → 72(판에 놓은 토막의 크기와 수, 시트의 자리마다의 원점)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([175, 72]);
+    // 645차: 175 → 178(옆 자리의 소재를 지나는 줄, 시트의 자리마다의 원점과 파일에 적힌 값, 확인할 것에 덧붙인 값들), 사이 72 → 73(놓은 고정구의 표의 자리 이름)
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([178, 73]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

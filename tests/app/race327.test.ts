@@ -307,7 +307,8 @@ afterEach(() => {
 // 642차: 소재 고르기 조각 받기 then(kit-ui.ts 4 → 5) · 그 상자(buy-ui.ts 2 — 셈의 답은 차례가 마지막일 때만, 인쇄 조각은 그 답이 그대로일 때만) · 한 파일로 잇기(rest-ui.ts)
 // 643차: 돌리기 전 확인 — 조각 받기 then(panel-info.ts 7 → 8, 받은 뒤 그 문서일 때만 연다) · 그 상자(check-ui.ts 2 — 깎기 조각과 인쇄 조각, 연 때의 문서일 때만). 갈래마다의 셈은 alive와 그 해석이 그대로일 때만 답을 둔다. sim.ts 23 → 26: 한 번에 보기(precheck)가 facts · contacts를 차례로 기다림(값이 바뀌면 facts가 다시 잼).
 // 섞어 자르기의 셈(buy-ui.ts 2 → 3 — 차례가 마지막일 때만)
-const SITES: Record<string, number> = { 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 8, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
+// 645차: 자리마다의 원점 — 조각 받기 then(panel-info.ts 8 → 9, 묶음이 화면에서 떨어졌으면 그리지 않음)
+const SITES: Record<string, number> = { 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 9, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [

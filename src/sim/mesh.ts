@@ -150,9 +150,11 @@ function colorAt(out: Float32Array, o: number, z: number, mark: number, top: num
   out[o + 3] = 1;
 }
 
+/** 645차: 마디의 바닥(소재가 여럿이면 저마다의 것) */
+const floorAt = (g: HeightGrid, k: number, bz: number): number => (g.floors ? g.floors[k]! : bz);
 /** 관통한 마디: 소재 바닥까지 내려갔고 판 밖(처음부터 소재가 없는 곳 — 바닥 색으로 그린다)이 아니다. 590차: 칠한 곳은 뚫렸어도 바닥에 색을 보인다(MARK_HOLE도 적었으면 벽만 칠하고 바닥은 그리지 않는다 — 602차) */
 function throughAt(g: HeightGrid, k: number, bz: number): boolean {
-  return (g.mark[k]! & MARK_HOLE) > 0 || (g.h[k]! <= bz && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS)));
+  return (g.mark[k]! & MARK_HOLE) > 0 || (g.h[k]! <= floorAt(g, k, bz) && !(g.mark[k]! & (MARK_OUTSIDE | MARK_MORE | MARK_LESS)));
 }
 
 /**
@@ -233,6 +235,7 @@ export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonl
   const oy = origin[1]!;
   const oz = origin[2]!;
   const range = Math.max(1e-9, s.top - s.bottom);
+  const { start, floors } = g;
   const cols = i1 - i0 + 1;
   const rows = j1 - j0 + 1;
   if (!full && tileUntouched(g, i0, i1, j0, j1)) {
@@ -264,11 +267,11 @@ export function buildTile(g: HeightGrid, tx: number, ty: number, origin: readonl
     const y = s.y0 + j * s.dy - oy;
     const b = j * s.nx;
     for (let i = i0; i <= i1; i++) {
-      const z = g.h[b + i]!;
+      const z = floors ? Math.max(g.h[b + i]!, floors[b + i]!) : g.h[b + i]!;
       positions[v * 3] = s.x0 + i * s.dx - ox;
       positions[v * 3 + 1] = y;
       positions[v * 3 + 2] = z - oz;
-      colorAt(colors, v * 4, z, g.mark[b + i]!, s.top, range, mode);
+      colorAt(colors, v * 4, z, g.mark[b + i]!, start ? start[b + i]! : s.top, range, mode);
       v++;
     }
   }
@@ -401,10 +404,10 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
   const indices = new Uint32Array((2 * (s.nx - 1) + 2 * (s.ny - 1)) * 6);
   let v = 0;
   let k = 0;
-  const side = (n: number, at: (q: number) => [number, number, number, number, number], flip: boolean): void => {
+  const side = (n: number, at: (q: number) => [number, number, number, number, number, number], flip: boolean): void => {
     const base = v;
     for (let q = 0; q < n; q++) {
-      const [x, y, z, mark, floor] = at(q);
+      const [x, y, z, mark, floor, own] = at(q);
       positions[v * 3] = x - ox;
       positions[v * 3 + 1] = y - oy;
       positions[v * 3 + 2] = floor - oz;
@@ -413,7 +416,8 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
       positions[v * 3] = x - ox;
       positions[v * 3 + 1] = y - oy;
       positions[v * 3 + 2] = z - oz;
-      colorAt(colors, v * 4, z >= s.top ? s.top : z, mark, s.top, range, mode === 'depth' ? 'stock' : mode);
+      // 645차: 소재가 여럿이면 옆면의 색은 저마다의 윗면에서 본다. 처음부터 소재가 없는 가장자리는 높이가 0이라 보이지 않는다
+      colorAt(colors, v * 4, z >= s.top ? s.top : z, mark, g.start?.[own] ?? s.top, range, mode === 'depth' ? 'stock' : mode);
       v++;
     }
     for (let q = 0; q + 1 < n; q++) {
@@ -438,9 +442,10 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
       }
     }
   };
-  const H = (i: number, j: number): [number, number, number, number, number] => {
+  const H = (i: number, j: number): [number, number, number, number, number, number] => {
     const idx = j * s.nx + i;
-    return [s.x0 + i * s.dx, s.y0 + j * s.dy, g.h[idx]!, g.mark[idx]!, under ? Math.min(g.h[idx]!, -under.h[idx]!) : s.bottom];
+    const floor = floorAt(g, idx, s.bottom);
+    return [s.x0 + i * s.dx, s.y0 + j * s.dy, g.floors ? Math.max(g.h[idx]!, floor) : g.h[idx]!, g.mark[idx]!, under ? Math.min(g.h[idx]!, -under.h[idx]!) : floor, idx];
   };
   side(s.nx, (i) => H(i, 0), false); // 앞(−Y)
   side(s.nx, (i) => H(i, s.ny - 1), true); // 뒤(+Y)
@@ -452,7 +457,7 @@ export function buildWalls(g: HeightGrid, origin: readonly number[], mode: SimCo
 
 /**
  * 바닥(아래에서 보아 반시계). 관통한 곳이 없으면 사각형 하나. 있으면 윗면에서 뺀 삼각형(holedIndices — 세 마디가 모두 관통)의 나머지만:
- * 줄마다 두 삼각형이 모두 남는 칸이 이어지면 사각형 하나로 묶고, 하나만 남는 칸은 그 삼각형 하나
+ * 줄마다 두 삼각형이 모두 남는 칸이 이어지면 사각형 하나로 묶고, 하나만 남는 칸은 그 삼각형 하나. 645차: 소재가 여럿이면 저마다의 바닥에 둔다
  */
 export function buildBottom(g: HeightGrid, origin: readonly number[]): PlainArrays {
   const s = g.spec;
@@ -475,14 +480,15 @@ export function buildBottom(g: HeightGrid, origin: readonly number[]): PlainArra
       any = true;
       break;
     }
-  if (!any) return quad();
+  const { floors } = g;
+  if (!any && !floors) return quad();
   let removed = false;
   const pos: number[] = [];
   const idx: number[] = [];
   const X = (i: number): number => s.x0 + i * s.dx - origin[0]!;
   const Y = (j: number): number => s.y0 + j * s.dy - origin[1]!;
   const vert = (i: number, j: number): number => {
-    pos.push(X(i), Y(j), z);
+    pos.push(X(i), Y(j), floors ? floors[j * nx + i]! - origin[2]! : z);
     return pos.length / 3 - 1;
   };
   for (let j = 0; j + 1 < s.ny; j++) {
@@ -506,7 +512,11 @@ export function buildBottom(g: HeightGrid, origin: readonly number[]): PlainArra
       const keep1 = !(ta && tb && te);
       const keep2 = !(ta && te && td);
       if (keep1 && keep2) {
+        // 645차: 바닥이 다른 소재가 맞닿은 칸은 묶지 않는다
+        const level = !floors || (floors[k] === floors[k + 1] && floors[k] === floors[k + nx] && floors[k] === floors[k + nx + 1]);
+        if (!level) flush(i);
         if (run < 0) run = i;
+        if (!level) flush(i + 1);
         continue;
       }
       removed = true;
@@ -526,7 +536,7 @@ export function buildBottom(g: HeightGrid, origin: readonly number[]): PlainArra
     flush(nx - 1);
   }
   // 바닥까지 내려간 마디는 있어도 세 마디가 모두 관통한 삼각형이 없으면(윗면에서 뺀 것이 없으면) 사각형 하나 그대로
-  if (!removed) return quad();
+  if (!removed && !floors) return quad();
   const positions = Float32Array.from(pos);
   const colors = new Float32Array((pos.length / 3) * 4);
   for (let v = 0; v < pos.length / 3; v++) colors.set([FLOOR_RGB[0], FLOOR_RGB[1], FLOOR_RGB[2], 1], v * 4);

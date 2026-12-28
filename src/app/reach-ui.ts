@@ -23,6 +23,7 @@ import { machine, none, shop } from './machine';
 import { COORD_RANGE, NUM_ANY, readNum, type InfoPanel } from './panel-info';
 import { errorParts } from './protocol';
 import { seatWcs, type SeatNote } from '../seat-note';
+import { driftOf, driftText, filled, seatRows } from './seat-doc';
 import { settingsOpenOptions, type NcSettings, type Xyz } from './settings';
 
 /** 저장한 파일의 표지 */
@@ -51,7 +52,14 @@ const current = (): ReachSetup => shop.book!.list[shop.book!.use]!;
 /** 지금 값으로 이미 셈했나(셈하는 동안 result는 앞의 답이다) */
 const keyOf = (d: NcDoc): string => JSON.stringify(setupFor(d));
 /** 621차: 공구 중심의 길로 본 프로그램이면(고른 것이나 길의 꼴 — comp-ui.ts) 주석의 지름만큼 옮기지 않는다 */
-const setupFor = (d: NcDoc): ReachSetup => ({ ...current(), ...(centered(d) ? { center: true } : {}) });
+/** 645차: 원점을 넣지 않은 자리는, 넣은 자리의 원점과 자리마다의 거리(정보 탭)에서 셈한다 */
+const setupFor = (d: NcDoc): ReachSetup => ({ ...current(), origins: fill(d).origins, ...(centered(d) ? { center: true } : {}) });
+const fill = (d: NcDoc): ReturnType<typeof filled> => filled(seatRows(d.nc!), current().origins, d.nc!.units === 'inch');
+/** 지금 고른 기계에 넣은 원점들(mm) */
+export const machineOrigins = (): ReachSetup['origins'] => {
+  const { use, list } = shop.get();
+  return list[use]?.origins ?? {};
+};
 const fresh = (d: NcDoc, seen: Seen): boolean => !seen.busy && seen.nc === d.nc && seen.key === keyOf(d) && !!(seen.result || seen.error);
 /** 지금 고른 기계의 값으로 셈한다. 그 사이 값이나 문서가 바뀌었으면 거짓(뒤의 답을 기다린다) */
 function settle(d: NcDoc, seen: Seen, settings: NcSettings): Promise<boolean> {
@@ -84,8 +92,8 @@ const beside = new WeakMap<NcDoc, Seen>();
 /** 643차: 돌리기 전 확인의 한 줄(check-ui.ts). 화면과 같은 답을 쓰고, 셈하는 중이면 함께 기다린다 */
 export async function reachCheck(d: NcDoc, settings: NcSettings): Promise<CheckLine> {
   const { use, list } = shop.get();
-  const setup = list[use];
   const axes = axesOf(d);
+  const setup = list[use] && setupFor(d);
   if (!setup || axes.every((a) => setup.min[a] === null && setup.max[a] === null)) return checkLine('reach', { looked: false, count: 0, seen: [], gaps: [['기계가 움직이는 범위를 넣지 않았습니다. 정보 탭의 「기계의 이동 범위」에 넣으십시오.']] });
   let seen = open.get(d) ?? beside.get(d);
   if (!seen) beside.set(d, (seen = { nc: null, key: '', result: null, error: null, busy: null }));
@@ -102,6 +110,7 @@ export async function reachCheck(d: NcDoc, settings: NcSettings): Promise<CheckL
   const near = axes.flatMap((a) => ([0, 1] as const).flatMap((s) => (r.near[a]![s] ? [{ a, s, ...r.near[a]![s]! }] : []))).reduce<{ a: number; s: 0 | 1; room: number; line: number } | null>((p, q) => (!p || q.room < p.room ? q : p), null);
   const top = r.overs.reduce<ReachResult['overs'][0] | null>((p, q) => (!p || q.by > p.by ? q : p), null);
   const gaps: Mixed[] = [
+    ...(seatNotes(d).length ? seatNotes(d) : []),
     ...(open_.length ? [mix`넣지 않아 견주지 않은 끝: ${joinMixed(open_.map((x) => [x]))}`] : []),
     ...(blank.length ? [mix`넣지 않은 값이 든 자리는 보지 않았습니다: ${joinMixed(blank.map((x) => [x]))}`] : []),
     ...(lost.length && !blank.length ? [mix`자리를 모르는 이동이 있습니다: ${joinMixed(lost.map((a) => [AXES[a]!]))}`] : []),
@@ -128,9 +137,7 @@ export async function reachOnce(d: NcDoc, bytes: Uint8Array<ArrayBuffer>, settin
   const nc = d.nc!;
   const own = new ParseWorkerClient();
   const reach0 = setupFor(d);
-  const base = seats[0]?.wcs ? reach0.origins[seatWcs(seats[0].wcs)] : undefined;
-  const origins = { ...reach0.origins };
-  if (base) for (const { wcs, at } of seats.slice(1)) if (wcs && at) origins[seatWcs(wcs)] = [0, 1, 2].map((a) => origins[seatWcs(wcs)]?.[a] ?? (base[a] == null ? null : base[a] + at[a]! * (nc.units === 'inch' ? 25.4 : 1)));
+  const { origins } = filled(seats.flatMap((s) => (s.wcs && s.at ? [{ wcs: -1, name: seatWcs(s.wcs), n: s.n, at: s.at, own: 0, note: null }] : [])), current().origins, nc.units === 'inch');
   const opts = { ...d.ncOptions, ...settingsOpenOptions(settings), dialect: nc.dialect, lathe: !!nc.lathe, jobMain: undefined, reach: { ...reach0, origins } };
   const { reach } = await own.open(d.name, bytes.slice().buffer, opts).finally(() => own.dispose());
   return reach ? [use, verdict(d, setup, reach)] : null;
@@ -144,6 +151,19 @@ const LOOSE = '보정 값만큼 더 갈 수 있음';
 /** 작업 시트에 적는 넘는 줄의 수. 모두는 CSV에 */
 const PRINTED = 40;
 const axesOf = (d: NcDoc): number[] => (d.nc!.lathe ? [0, 2] : [0, 1, 2]);
+
+/** 645차: 넣지 않은 원점을 어디서 셈했는지와, 넣은 원점이 그린 자리와 다른 좌표계 */
+function seatNotes(d: NcDoc): Mixed[] {
+  const rows = seatRows(d.nc!);
+  if (!rows) return [];
+  const inch = d.nc!.units === 'inch';
+  const { from } = fill(d);
+  const { off } = driftOf(rows, current().origins, inch);
+  return [
+    ...(from.length ? [mix`넣지 않은 원점은, 넣은 원점과 자리마다의 거리에서 셈했습니다: ${joinMixed(from.map((n): Mixed => [{ file: n }]))}`] : []),
+    ...off.map((x) => driftText(x, unitLabel(d.scene.units), inch ? 4 : 3)),
+  ];
+}
 
 /** 몇 줄이 넘는지 한 줄 */
 function verdict(d: NcDoc, { min, max }: ReachSetup, r: ReachResult): string {
@@ -227,6 +247,7 @@ function teller(d: NcDoc, setup: ReachSetup, r: ReachResult, at: (line: number) 
       return [
         ...(rangesOf(setup, r).length ? [['한 값만 옮기고 나머지는 지금 값 그대로일 때입니다.']] : []),
         ...(axes.some((a) => r.mixed[a]) ? [[`${axes.filter((a) => r.mixed[a]).map((a) => AXES[a]).join(' · ')}은(는) G92로 원점을 옮긴 채 좌표계를 바꿔 어디에 두면 되는지 셈하지 않았습니다.`]] : []),
+        ...seatNotes(d).map((t) => [mixSpan(t)]),
         ...(blank.length ? [[`넣지 않은 값이 든 자리는 보지 않았습니다: ${blank.join(' · ')}`]] : []),
         ...(r.blind ? [[`기울인 평면이나 공구 끝점 제어로 가는 자리 ${fmtInt(r.blind)}개는 보지 않았습니다. 회전축의 중심을 몰라 직선 축의 자리를 알 수 없습니다.`, ' ', at(r.blindLine)]] : []),
         ...(r.comp.length
@@ -252,7 +273,7 @@ export async function printReach(d: NcDoc, settings: NcSettings): Promise<HTMLEl
   if (!shop.get().use) return [];
   // 재는 사이에 값을 고쳤으면 그 값으로 다시
   while (!fresh(d, seen)) if (!(await settle(d, seen, settings))) await Promise.resolve();
-  const setup = current();
+  const setup = setupFor(d);
   const note = (...c: (Node | string)[]): HTMLElement => h('p', { class: 'sheet-note' }, ...c);
   const title = h('h2', {}, '기계의 이동 범위');
   const { result: r, error } = seen;
@@ -304,6 +325,7 @@ function reachTables(d: NcDoc, setup: ReachSetup, r: ReachResult): LoadCell[][][
     [
       ['본 것과 보지 않은 것'],
       [verdict(d, setup, r)],
+      ...seatNotes(d).map((t): LoadCell[] => [{ file: mixSpan(t, undefined, true).textContent ?? '' }]),
       ...(blank.length ? [[`넣지 않은 값이 든 자리는 보지 않았습니다: ${blank.join(' · ')}`]] : []),
       ...(r.blind ? [[`기울인 평면이나 공구 끝점 제어로 가는 자리 ${fmtInt(r.blind)}개는 보지 않았습니다. 회전축의 중심을 몰라 직선 축의 자리를 알 수 없습니다.`]] : []),
       ...r.comp.map((c): LoadCell[] => ['반경 보정', `반지름 ${fmtNum(c.radius)} ${u}`, c.source]),
@@ -430,9 +452,9 @@ export function renderReach(p: InfoPanel, d: NcDoc, box: HTMLElement): void {
     return b;
   };
   const csv = h('button', { class: 'btn small', type: 'button' }, SAVE);
-  csv.addEventListener('click', () => docLate().withExport(SAVE, (m) => m.saveReach(d, reachTables(d, now(), seen.result!))));
+  csv.addEventListener('click', () => docLate().withExport(SAVE, (m) => m.saveReach(d, reachTables(d, setupFor(d), seen.result!))));
   const answer = (r: ReachResult): (Node | null)[] => {
-    const t = teller(d, now(), r, go);
+    const t = teller(d, setupFor(d), r, go);
     const item = (i: number): HTMLElement => {
       const v = r.overs[i]!;
       const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, v.line), 'ln'), h('span', { class: 'msg' }, ...t.over(v)), v.count > 1 ? h('span', { class: 'cnt' }, `모두 ${fmtInt(v.count)}번`) : null);

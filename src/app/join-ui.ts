@@ -15,6 +15,7 @@ import { checkPlaced, makePlaced, type PlaceAsk } from '../place';
 import { NO_NUMBERS, makeNumbered, type Numbered } from '../renumber';
 import type { Why } from '../restart';
 import { seatNote, type SeatNote } from '../seat-note';
+import { placed } from '../seats';
 import { fixtureHits, type FixturePiece, type FixtureRow } from '../sim/fixture';
 import { defaultStock } from '../sim/setup';
 import { sourceLine } from '../text';
@@ -348,7 +349,8 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
     const client = new ParseWorkerClient();
     signal?.addEventListener('abort', () => client.dispose());
     // 단위 · 소수점 없는 수의 뜻은 연 파일에서 고른 것을 따른다(같은 기계에서 돌릴 것이다). 더할 때는 방언과 선반인지만 새로 가린다
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), from: undefined, ...(steps ? { steps: true } : {}), ...(twice ? { again: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
+    // 645차: 자리는 상자에서 정한 것으로 보므로(seatedMoves) 머리에 적힌 자리로 옮겨 읽지 않는다
+    const opts = { ...d.ncOptions, seats: false as const, ...settingsOpenOptions(app.settings), from: undefined, ...(steps ? { steps: true } : {}), ...(twice ? { again: true } : {}), ...(auto ? { dialect: undefined, lathe: undefined } : nc.kind === 'heidenhain' ? {} : { dialect: nc.dialect, lathe: false }) };
     return (await client.open(name, bytes.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
   };
   let adding = false;
@@ -448,6 +450,11 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
         if (signal.aborted) return;
         if (!again?.steps) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1, part: k }]);
         doc = again;
+      } else if (placed(doc)) {
+        const again = await read(d.name, bytes, signal);
+        if (signal.aborted) return;
+        if (!again) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1, part: k }]);
+        doc = again;
       }
       if (x && (x.turn % 360 || move[0] || move[1] || move[2])) {
         const made = await sliced(makePlaced(doc, bytes, { ...EMPTY, move, turn: x.turn }, d.ncOptions.integerUnits === true), alive);
@@ -463,7 +470,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       }
       docs.push(doc);
       const one = new Set(doc.moves.wcs.filter((w) => w !== 255)).size < 2;
-      at.push(!x || x.wcs === MOVE ? [0, 0, 0] : one && x.x !== null && x.y !== null ? [x.x, x.y, x.z ?? 0] : null);
+      at.push(!x && placed(nc) ? null : !x || x.wcs === MOVE ? [0, 0, 0] : one && x.x !== null && x.y !== null ? [x.x, x.y, x.z ?? 0] : null);
       const radius = radiusOf(toolsAt(k));
       parts.push({ doc, bytes, box: at[k] ? boxOf(doc, radius, at[k]!) : null });
     }
@@ -479,7 +486,7 @@ export function startJoin(p: InfoPanel, d: NcDoc): void {
       }
     const picked = new Map<string, string>();
     extras.forEach((x, i) => !x.twin && x.same.forEach((v, t) => v && picked.set(`${i + 1}:${t}`, v)));
-    const made = await sliced((words ? makeJoinedWords : makeJoined)(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked, twin: docs.map((_, k) => twinOf(k)), over: hop === null || words ? null : { z: hop, rise: at.map((_, k) => (extras[k - 1]?.wcs === MOVE ? 0 : (extras[k - 1]?.z ?? 0))) }, ...(words || !extras.some((x) => x.twin) ? {} : { seats: seatList().map(seatNote) }) }), alive);
+    const made = await sliced((words ? makeJoinedWords : makeJoined)(parts, { order, wcs: [null, ...extras.map((x) => (x.wcs === MOVE ? null : x.wcs))], same: picked, twin: docs.map((_, k) => twinOf(k)), over: hop === null || words ? null : { z: hop, rise: at.map((_, k) => (extras[k - 1]?.wcs === MOVE ? 0 : (extras[k - 1]?.z ?? 0))) }, ...(words || !extras.some((x) => x.twin || (x.wcs === MOVE ? x.x || x.y || x.z : x.x !== null && x.y !== null)) ? {} : { seats: seatList().map(seatNote) }) }), alive);
     if (!made || signal.aborted) return;
     if (!made.ok) return refuse(made.whys);
     let again = await read(d.name, made.made.bytes, signal, false, words, true);

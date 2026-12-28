@@ -3,6 +3,7 @@
  * 급속으로 바꾸라고 하지 않는다: 가까스로 지나는 곳일 수 있다. 소재까지의 가장 가까운 거리와, 기계의 급속으로 갔다면 걸릴 시간만 적는다.
  */
 import { AIR_LEAD, type AirSpan, type AirTool, type SimAir } from '../sim/air';
+import { ownAt } from '../seats';
 import { formatDuration, totalTime } from '../view/playback';
 import { docLate } from './core';
 import { lineAtLabel, type NcDoc } from './doc';
@@ -97,8 +98,8 @@ function says(o: AirHost, s: AirSpan, all: readonly AirSpan[]): Node[] {
   return list.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]));
 }
 
-/** 적을 자리: 선반이면 X는 지름이고 Y는 없다 */
-const place = (d: NcDoc, { from: [x, y, z] }: AirSpan): (number | null)[] => (d.nc!.lathe ? [2 * x, null, z] : [x, y, z]);
+/** 적을 자리(그 작업 좌표계의 값): 선반이면 X는 지름이고 Y는 없다 */
+const place = (d: NcDoc, { from, move }: AirSpan): (number | null)[] => (d.nc!.lathe ? [2 * from[0], null, from[2]] : ownAt(d.nc!, move, from));
 
 /** 가장 가까운 거리가 가장 작은 것을 앞에: 되풀이된 것 가운데 하나만 보이면 가까운 것을 보인다 */
 const closest = (l: readonly AirSpan[]): AirSpan => l.reduce((a, b) => ((b.gap ?? Infinity) < (a.gap ?? Infinity) ? b : a));

@@ -20,6 +20,7 @@ import { eachChord, type SimMoves } from '../sim/engine';
 import { faceAt } from '../sim/face';
 import { turnComp, turnFeeds, turnPoints, turnSpins, type TurnToolRow } from '../sim/turn-setup';
 import type { TurnLoop } from '../sim/turn-shape';
+import { plainNc, seatOpts } from '../seats';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
@@ -396,8 +397,10 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
   const read = async (of: Uint8Array, signal: AbortSignal): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: !!nc.lathe } : {}), from: undefined, steps: true };
-    return (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
+    const opts = { ...d.ncOptions, ...seatOpts(nc), ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: !!nc.lathe } : {}), from: undefined, steps: true };
+    // 645차: 놓은 자리가 아니라 저마다 제 좌표계의 값으로 고쳐 쓴다
+    const got = (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc;
+    return got ? plainNc(got) : null;
   };
   async function build(rows: readonly Row[], signal: AbortSignal): Promise<void> {
     const alive = (): boolean => !signal.aborted && app.doc === d;
@@ -519,6 +522,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
       job = null;
       const sure = 'turn' in got ? got.turn.sure : got.mill.stock.sure;
       note = [
+        ...('mill' in got && got.seat ? [h('p', { class: 'ce-note' }, h('span', {}, '여러 자리에 놓은 파일이라 이 자리의 부품 하나만 봤습니다. 다른 자리는 깎기 탭의 「고칠 자리」에서 고르십시오:'), ' ', h('b', { translate: 'no' }, got.seat))] : []),
         ...('mill' in got && got.lost ? [h('p', { class: 'ce-note' }, '반경 보정을 켠 줄에 적힌 길이 도면의 윤곽인지 공구 중심의 길인지 모릅니다. 깎기 탭에서 고르지 않으면 원호에서 값이 조금 다를 수 있습니다.')] : []),
         ...('faces' in got && got.faces?.sides.some((x) => !x.joined) && got.faces.sides.length > 1 ? [h('p', { class: 'ce-note' }, '회전축만 돌렸거나 작업 좌표계가 다른 면은 다른 면과의 자리를 몰라 따로 셈했습니다. 다른 면에서 이미 깎아 없앤 데도 거친 줄로 나올 수 있습니다.')] : []),
         ...(sure ? [] : [h('p', { class: 'ce-note' }, '소재의 크기를 어림했습니다. 소재의 끝에 닿은 면이 빠지거나 더 보일 수 있습니다.')]),

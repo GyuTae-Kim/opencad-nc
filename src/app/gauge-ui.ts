@@ -182,6 +182,7 @@ export function startGauge(view: SimView, app: SimHost, d: NcDoc): void {
       const lost = 'mill' in got && got.lost;
       const left = 'left' in found ? found.left : null;
       note = [
+        ...('mill' in got && got.seat ? [h('p', { class: 'ce-note' }, h('span', {}, '여러 자리에 놓은 파일이라 이 자리의 부품 하나만 봤습니다. 다른 자리는 깎기 탭의 「고칠 자리」에서 고르십시오:'), ' ', h('b', { translate: 'no' }, got.seat))] : []),
         ...(lost ? [h('p', { class: 'ud-error' }, '반경 보정을 켠 줄에 적힌 길이 도면의 윤곽인지 공구 중심의 길인지 모릅니다. 고르지 않으면 폭과 지름이 공구 지름만큼 다르게 나옵니다.')] : []),
         ...(sure ? [] : [h('p', { class: 'ce-note' }, '소재의 크기를 어림했습니다. 깎지 않은 면에서 잰 치수(소재의 윗면에서 깊이, 옆면에서 거리)는 깎기 탭에 소재의 실제 크기를 넣으면 나옵니다.')]),
         ...(left?.tilt ? [h('p', { class: 'ce-note' }, `공구가 기운 절삭 이동 ${fmtInt(left.tilt)}개는 보지 않았습니다.`)] : []),

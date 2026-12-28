@@ -578,7 +578,7 @@ export class CutLoad implements NodeTrace {
     const { t } = this.entry!;
     let tip = 0;
     if (this.axis >= 0 && now < this.axisTop && this.axisOff <= t.r) {
-      const low = Math.max(spec.bottom, now - profileAt(t, this.axisOff));
+      const low = Math.max(this.grid.floors?.[this.axis] ?? spec.bottom, now - profileAt(t, this.axisOff));
       tip = this.axisTop - low;
       if (this.flesh) {
         const [x, y] = [this.xOf(this.axis % spec.nx), this.yOf(Math.floor(this.axis / spec.nx))];
@@ -882,7 +882,8 @@ export class CutLoad implements NodeTrace {
   /** 곧장 내려가며 여러 토막에 걸쳐 깎은 마디: 공구와 같은 빠르기로 낮아졌다 */
   private sink(o: number, cur: number, now: number, wx: number, wy: number, v: number, i: number, j: number): void {
     const { t } = this.entry!;
-    const { bottom } = this.grid.spec;
+    const { spec, floors } = this.grid;
+    const bottom = floors ? floors[j * spec.nx + i]! : spec.bottom;
     const drop = Math.abs(this.dz);
     const tip = this.az + Math.min(0, this.dz);
     let end = 1;

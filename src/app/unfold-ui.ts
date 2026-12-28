@@ -10,6 +10,7 @@
 import './edit.css';
 import { makeDivided, samePart, type DivideAsk, type Part } from '../divide';
 import type { Foreign, Why } from '../restart';
+import { plainNc, seatOpts } from '../seats';
 import { sourceLine } from '../text';
 import { turnToolRows, type TurnToolTable } from '../sim/turn-setup';
 import { NOTHING, chained, hasOf, makeFlat, makeFrames, sameUnfolded, worded, type UnfoldAsk, type Unfolded } from '../unfold';
@@ -50,7 +51,7 @@ interface Piece {
 
 export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const app = p.host as unknown as { readonly doc: NcDoc | null; readonly settings: NcSettings };
-  const nc = d.nc!;
+  const nc = plainNc(d.nc!);
   /** 628차: Sinumerik과 Heidenhain은 틀까지 한 번에 푼다(src/unfold-words.ts) */
   const words = worded(nc.dialect);
   const lathe = !!nc.lathe;
@@ -228,8 +229,10 @@ export function startUnfold(p: InfoPanel, d: NcDoc): void {
   const read = async (of: Uint8Array, signal: AbortSignal, steps: boolean): Promise<NcPayload | null> => {
     const client = new ParseWorkerClient();
     signal.addEventListener('abort', () => client.dispose());
-    const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) } : {}), from: undefined, ...(steps ? { steps: true } : {}) };
-    return (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc ?? null;
+    const opts = { ...d.ncOptions, ...seatOpts(d.nc!), ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe, ...(nc.latheSystem ? { latheSystem: nc.latheSystem } : {}) } : {}), from: undefined, ...(steps ? { steps: true } : {}) };
+    // 645차: 놓은 자리가 아니라 저마다 제 좌표계의 값으로 고쳐 쓴다
+    const got = (await client.open(d.name, of.slice().buffer, opts).finally(() => client.dispose())).nc;
+    return got ? plainNc(got) : null;
   };
 
   async function build(signal: AbortSignal): Promise<void> {

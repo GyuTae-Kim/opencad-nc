@@ -64,7 +64,8 @@ import { viaPoint, widenMoves, type CompAs, type CompVia } from '../sim/via';
 import type { TurnToolRow } from '../sim/turn-setup';
 import type { TurnLoop } from '../sim/turn-shape';
 import type { WholeResult } from '../sim/whole';
-import { applyAffine } from '../affine';
+import { applyAffine, rotAxis } from '../affine';
+import { firstSeat, oneSeat, ownAt, seatsOf, type Seats } from '../seats';
 import { rampColor } from '../mesh';
 import { faceAt, faceBack, faceMatrix, faceRows, firstCut, firstFace, toFacePoint, type FaceRow } from '../sim/face';
 import {
@@ -396,6 +397,26 @@ export function isPhone(): boolean {
   }
 }
 
+/** 645차: 상자를 by만큼 옮긴 것 */
+const shiftBox = (b: { min: readonly number[]; max: readonly number[] }, by: readonly number[]): SimBox => ({ min: b.min.map((v, k) => v + by[k]!) as SimBox['min'], max: b.max.map((v, k) => v + by[k]!) as SimBox['max'] });
+/** 645차: 자리마다의 소재와 고정구를 기억하는 열쇠(처음 자리는 자리가 하나인 프로그램과 같다)와, 자리들이 한 소재에 있을 때의 것 */
+const bayKey = (l: Seats, k: number): string => (k ? `seat ${l.list[k]!.n}` : 'up');
+const SLAB = 'slab';
+/** 위에서 본 선분 a b가 상자를 r만큼 넓힌 네모를 지나는가 */
+function passes(a: ArrayLike<number>, b: ArrayLike<number>, r: number, { min, max }: SimBox): boolean {
+  let [f, g] = [0, 1];
+  for (const k of [0, 1]) {
+    const d = b[k]! - a[k]!;
+    const [lo, hi] = [min[k]! - r - a[k]!, max[k]! + r - a[k]!];
+    if (Math.abs(d) < 1e-12) {
+      if (lo > 0 || hi < 0) return false;
+      continue;
+    }
+    [f, g] = [Math.max(f, Math.min(lo / d, hi / d)), Math.min(g, Math.max(lo / d, hi / d))];
+  }
+  return f <= g;
+}
+
 /**
  * 문서 장면 + 소재 그물(공구 경로를 빼면 선분·점 묶음 없이 — 판재면 가공 그물(구멍 기둥·홈·포켓 상자 mpr-op-*)도 뺀다).
  * 소재가 있으면 공작물 상자 그물(nc-stock)·판 그물(mpr-board)은 뺀다
@@ -683,6 +704,12 @@ export class SimView {
   /** 직접 넣은 소재 상자(582차: 면마다 — 좌표가 다르다) */
   private readonly stocks = new Map<string, SimBox>();
   private area = 0;
+  /** 645차: 여러 자리에 놓고 깎는 파일이면 그 자리들과, 절삭 범위에서 어림한 자리마다의 소재(화면 좌표). 소재 상자와 고정구를 고칠 자리 */
+  private lay: Seats | null = null;
+  private guess: (SimBox | null)[] = [];
+  private bay = 0;
+  /** 645차: 자리들이 한 소재에 있는가(판 하나). 고르지 않았으면(null) 어림한 소재끼리 겹칠 때만 */
+  private slab: boolean | null = null;
   /** 판재 파일: 재료와 지금 공구로 만든 이동(공구·소재를 바꾸면 다시 만든다) */
   private panel: PanelSimSource | null = null;
   private panelMoves: PanelSimMoves | null = null;
@@ -763,7 +790,7 @@ export class SimView {
     on: () => this.on && !this.block,
     seats: (d) => this.seats(d),
     look: () => (this.merged ? this.plan!.rows.map((r) => r.id) : [this.face?.id ?? 0]),
-    here: () => this.viewKey(),
+    here: () => (this.lay ? (this.single() ? 'up' : bayKey(this.lay, this.bay)) : this.viewKey()),
     box: (key) => this.seatBox(key),
     guessed: () => this.stockFrom(this.host.doc!, this.merged) === '절삭 범위에서 추정',
     rows: () => this.rows,
@@ -880,6 +907,8 @@ export class SimView {
     if (!keepStock) {
       this.stocks.clear();
       this.want = null;
+      this.slab = null;
+      this.bay = 0;
       this.merged = false;
       typed.clear();
     }
@@ -964,7 +993,7 @@ export class SimView {
   }
 
   /** 자동 확인·설정 바꾸기(step = 판재 가공 하나씩 따라가기의 깎은 가공 수, null = 끝까지). 277차: keep = 쓰지 않고 따라가기만(다른 탭 — reread) */
-  setOptions(o: Partial<{ paths: boolean; color: SimColorMode; res: SimResolution; stock: SimBox | null; step: number | null; face: string }>, keep = false): void {
+  setOptions(o: Partial<{ paths: boolean; color: SimColorMode; res: SimResolution; stock: SimBox | null; step: number | null; face: string; bay: number; slab: boolean }>, keep = false): void {
     if (o.step !== undefined) this.setStep(o.step);
     // 252차: 바꾸기 전 값 — 기억은 바꾼 칸만(다른 탭이 그 사이 바꾼 칸을 지우지 않게 — settings.ts mergeChanged)
     const was = { ...this.prefs };
@@ -1004,6 +1033,17 @@ export class SimView {
       this.prepare(d);
       restart = true;
     }
+    if (o.bay !== undefined && this.lay?.list[o.bay]) {
+      // 645차: 고칠 자리만 바꾼다. 받지 않은 소재 범위 글은 앞 자리의 것이다
+      this.bay = o.bay;
+      typed.clear();
+    }
+    if (o.slab !== undefined && this.lay && o.slab !== this.single()) {
+      this.slab = o.slab;
+      typed.clear();
+      this.area = 0;
+      restart = true;
+    }
     if (o.stock !== undefined) {
       const k = this.viewKey();
       if (o.stock) this.stocks.set(k, o.stock);
@@ -1031,6 +1071,7 @@ export class SimView {
     }
     if (this.key === nc) return;
     this.key = nc;
+    this.lay = null;
     this.panel = null;
     this.panelMoves = null;
     const f = sceneFeatures(d.scene);
@@ -1067,12 +1108,99 @@ export class SimView {
       const ids = new Set(plan?.rows.map((r) => r.id));
       this.plan = plan && { ...plan, stock: wholeStock(wide, plan, maxR), doubt: firstCut(m, nc.faces, (id) => !ids.has(id)) };
     } else this.auto = defaultStock({ stock: nc.stock ?? null, cutBounds: wide.cutBounds ?? null, units: nc.units, moves: wide.moves }, maxR);
+    this.lay = block || this.faces ? null : seatsOf(wide);
+    this.guess = (this.lay?.list ?? []).map((s, k) => (s.box ? (nc.stock ? shiftBox(nc.stock, s.at) : defaultStock({ cutBounds: s.box, units: nc.units, moves: oneSeat(wide, k).moves, z0: s.at[2] }, maxR)) : null));
+    if (this.lay && !this.guess[this.bay]) this.bay = firstSeat(this.lay);
     this.merged &&= !!this.plan;
     this.area = 0;
   }
 
   private stockKey(): string {
+    if (this.lay) return this.single() ? SLAB : bayKey(this.lay, this.bay);
     return this.face ? faceKey(this.face.face) : 'up';
+  }
+
+  // ───────────────────────── 여러 자리(645차) ─────────────────────────
+  /** 자리들이 한 소재에 있는가 */
+  private single(): boolean {
+    if (this.slab !== null) return this.slab;
+    const l = this.guess.filter((b) => b !== null);
+    return l.some((a, i) => l.some((b, j) => i < j && [0, 1].every((k) => a.min[k]! < b.max[k]! - 1e-6 && b.min[k]! < a.max[k]! - 1e-6)));
+  }
+  /** 처음 자리와 같은 데를 깎는가(같은 부품을 한 번 더 놓은 자리). 그러면 처음 자리에 넣은 소재와 고정구를 함께 쓴다 */
+  private twin(k: number): boolean {
+    const [a, b] = [this.lay!.list[0]!, this.lay!.list[k]!];
+    const tol = this.host.doc?.nc?.units === 'inch' ? 0.0005 : 0.01;
+    return !!a.box && !!b.box && [0, 1, 2].every((c) => Math.abs(a.box!.min[c]! - a.at[c]! - b.box!.min[c]! + b.at[c]!) < tol && Math.abs(a.box!.max[c]! - a.at[c]! - b.box!.max[c]! + b.at[c]!) < tol);
+  }
+  /** 자리 k에 넣은 소재(그 자리의 좌표). 넣지 않았으면 undefined */
+  private bayOwn(k: number): SimBox | undefined {
+    return this.stocks.get(bayKey(this.lay!, k)) ?? (k && this.twin(k) ? this.stocks.get('up') : undefined);
+  }
+  /** 자리 k의 소재(화면 좌표) */
+  private bayBox(k: number): SimBox | null {
+    const own = this.bayOwn(k);
+    return own ? shiftBox(own, this.lay!.list[k]!.at) : this.guess[k]!;
+  }
+  /** 자리마다의 소재. 자리가 하나거나 한 소재에 있으면 null */
+  private bays(): SimBox[] | null {
+    return this.lay && !this.single() ? this.lay.list.flatMap((_, k) => this.bayBox(k) ?? []) : null;
+  }
+  /** 탭의 칸에 보이고 고치는 소재: 여러 자리면 고른 자리의 것을 그 자리의 좌표로 */
+  private editBox(): SimBox | null {
+    if (!this.lay || this.single()) return this.viewBox();
+    const b = this.bayBox(this.bay);
+    return b && shiftBox(b, this.lay.list[this.bay]!.at.map((v) => -v));
+  }
+  /** 소재 상자가 모두 쓸 수 있는 것인가 */
+  private boxOk(box: SimBox | null): box is SimBox {
+    return !!box && [box, ...(this.bays() ?? [])].every((b) => axisOk(b, 0) && axisOk(b, 1) && axisOk(b, 2));
+  }
+  private gridOf(box: SimBox, cells: number): GridSpec {
+    const blocks = this.bays();
+    return { ...gridFor(box, cells), ...(blocks ? { blocks } : {}) };
+  }
+  /** 자리의 이름: 좌표계나, 옮겨 적은 자리면 번호 */
+  private bayName(k: number): string {
+    const s = this.lay!.list[k]!;
+    return s.name ?? `${fmtInt(s.n)}번 자리`;
+  }
+  /** 이동이 지난 소재가 제 자리의 것이 아니면 그 자리의 이름. at = 닿은 데(모르면 이동의 길로 본다) */
+  private astray(d: NcDoc, move: number, at?: readonly number[]): string | null {
+    const l = this.lay;
+    if (!l || this.single()) return null;
+    const m = d.nc!.moves;
+    const own = seatsOf(d.nc!)?.of[move] ?? 0;
+    const r = this.toolOf(m.tool[move]!).diameter / 2;
+    const [a, b] = [0, 3].map((k) => m.points.subarray(move * 3 + k, move * 3 + k + 3)) as [Float64Array, Float64Array];
+    const low = Math.min(a[2]!, b[2]!);
+    for (const [k] of l.list.entries()) {
+      const box = k === own ? null : this.bayBox(k);
+      if (!box || (at ? at[0]! < box.min[0] - r || at[0]! > box.max[0] + r || at[1]! < box.min[1] - r || at[1]! > box.max[1] + r : low >= box.max[2] || !passes(a, b, r, box))) continue;
+      return this.bayName(k);
+    }
+    return null;
+  }
+  /** 자리들의 소재를 고르는 줄: 자리마다인가 한 소재인가, 어느 자리를 고칠까 */
+  private bayRows(lined: boolean): HTMLElement[] {
+    const pick = (label: string, value: string, options: readonly (readonly [string, string, boolean?])[], set: (v: string) => void): HTMLElement => {
+      const el = h('select', { class: 'select', 'aria-label': label }, ...options.map(([v, t, code]) => h('option', { value: v, translate: code ? 'no' : null }, t)));
+      el.value = value;
+      el.addEventListener('change', () => set(el.value));
+      return h('label', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), el);
+    };
+    const { list } = this.lay!;
+    return [
+      h('p', { class: 'hint' }, `자리 ${fmtInt(list.filter((s) => s.box).length)}개를 놓은 대로 한 번에 깎습니다. 원점은 정보 탭의 「자리마다의 원점」에서 고칩니다.`),
+      pick('자리들의 소재', lined ? '' : 'one', [['', '자리마다 따로'], ['one', '한 소재에 모두']], (v) => this.setOptions({ slab: !!v })),
+      ...(lined ? [pick('고칠 자리', String(this.bay), list.flatMap((s, k) => (s.box ? [[String(k), this.bayName(k), !!s.name] as const] : [])), (v) => this.setOptions({ bay: Number(v) }))] : []),
+    ];
+  }
+  /** 정한 소재와 고른 자리까지 곁의 것에 넘긴다 */
+  private lend(v: SimView): void {
+    for (const [k, b] of this.stocks) v.stocks.set(k, b);
+    v.slab = this.slab;
+    v.bay = this.bay;
   }
 
   /** 화면 좌표에서 소재가 차지하는 범위(면의 좌표로 정한 상자의 여덟 모서리) */
@@ -1085,7 +1213,7 @@ export class SimView {
 
   /** 판재 파일: 재료 확인, 공구 표, 소재 기본값(판 크기) */
   private preparePanel(d: NcDoc): void {
-    this.comp = this.wide = null;
+    this.comp = this.wide = this.lay = null;
     this.skip = this.flags = this.faces = this.face = this.back = this.plan = null;
     this.merged = this.turning = false;
     const mpr = d.mpr;
@@ -1109,10 +1237,13 @@ export class SimView {
 
   /** 590차: 사용자가 정한 소재(깎은 모양 견주기가 같은 소재를 쓴다 — shape-setup.ts) */
   ownStock(face: string): SimBox | null {
-    return this.stocks.get(face) ?? null;
+    // 645차: 여러 자리의 파일은 자리마다의 소재라, 깎은 모양끼리 견줄 때 쓸 한 상자가 아니다
+    return this.stocks.get(this.lay ? SLAB : face) ?? null;
   }
 
   private stockBox(): SimBox | null {
+    const l = this.bays();
+    if (l) return l.length ? { min: [0, 1, 2].map((a) => l.reduce((v, b) => Math.min(v, b.min[a]!), Infinity)) as SimBox['min'], max: [0, 1, 2].map((a) => l.reduce((v, b) => Math.max(v, b.max[a]!), -Infinity)) as SimBox['max'] } : null;
     return this.stocks.get(this.stockKey()) ?? this.auto;
   }
 
@@ -1127,6 +1258,12 @@ export class SimView {
 
   /** 613차: 고정구를 놓을 수 있는 면들. 똑바로 선 공구로 깎지 않아도 합친 모양에서는 공작물의 좌표(up)에 놓는다 */
   private seats(d: NcDoc): FixtureSeat[] {
+    if (this.lay && !this.single())
+      return this.lay.list.map((s, k): FixtureSeat => {
+        const frame = rotAxis(2, 0);
+        [frame[9], frame[10], frame[11]] = s.at;
+        return { key: bayKey(this.lay!, k), id: k, name: this.bayName(k), back: null, frame: k ? Float64Array.from(frame) : null, joined: true, spot: true };
+      });
     const rows = this.faces?.rows ?? [];
     const out = rows.map((r): FixtureSeat => ({ key: faceKey(r.face), id: r.id, name: rows.length > 1 ? this.nameOf(d, r) : null, back: faceBack(r.face), frame: r.face.frame ? Float64Array.from(r.face.frame) : null, joined: !!this.plan?.rows.includes(r) }));
     if (!rows.length || (this.plan && rows.every((r) => r.id))) out.push({ key: 'up', id: rows.length ? -1 : 0, name: rows.length ? '공작물의 좌표' : null, back: null, frame: null, joined: true });
@@ -1135,6 +1272,12 @@ export class SimView {
 
   /** 613차: 그 면의 소재 상자(바이스가 무는 것). 지금 보는 면이면 화면의 것 */
   private seatBox(key: string): SimBox | null {
+    if (this.lay) {
+      const k = this.single() ? -1 : this.lay.list.map((_, i) => bayKey(this.lay!, i)).indexOf(key);
+      const own = k < 0 ? this.viewBox() : this.bayBox(k);
+      const box = own && k >= 0 ? shiftBox(own, this.lay.list[k]!.at.map((v) => -v)) : own;
+      return box && axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2) ? box : null;
+    }
     const nc = this.wide ?? this.host.doc!.nc!;
     const row = this.faces?.rows.find((r) => faceKey(r.face) === key);
     const auto = (): SimBox | null => (key === 'up' && this.plan ? this.plan.stock : row ? faceStock({ ...nc, faces: nc.faces! }, row, this.rows.reduce((n, r) => Math.max(n, r.tool.diameter / 2), 0)).stock : null);
@@ -1225,7 +1368,9 @@ export class SimView {
   private longCells(d: NcDoc, box: SimBox): number {
     const phone = isPhone();
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    const base = longCellsFor(this.prefs.res, phone, mem);
+    // 645차: 옆으로 늘어놓은 자리는 마디의 수가 네모난 소재와 같은 만큼 칸을 잘게(긴 변에 맞추면 자리마다 칸이 굵어진다)
+    const wide = this.bays() ? Math.sqrt(Math.max(1, Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]) / Math.min(box.max[0] - box.min[0], box.max[1] - box.min[1]))) : 1;
+    const base = Math.min(2048, Math.round(longCellsFor(this.prefs.res, phone, mem) * (this.prefs.res === 'auto' ? wide : 1)));
     if (this.prefs.res !== 'auto') return base;
     if (!this.area) {
       if (d.nc) {
@@ -1271,14 +1416,14 @@ export class SimView {
     if (!d || (!d.nc && !this.panel) || this.block) return;
     if (this.turning) return this.beginTurn(d);
     const box = this.viewBox();
-    if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) {
+    if (!this.boxOk(box)) {
       this.error = '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
       this.showError();
       return;
     }
     if (this.merged) return this.join(d, box);
     const cells = this.longCells(d, box);
-    const spec = gridFor(box, cells);
+    const spec = this.gridOf(box, cells);
     this.spec = spec;
     this.specCells = cells;
     if (prev.live && prev.spec && sameGrid(prev.spec, spec)) this.live = prev.live;
@@ -1448,8 +1593,8 @@ export class SimView {
       this.prepare(d);
       if (this.block) return SIM_BLOCK_TEXT[this.block.code];
       const box = this.viewBox();
-      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
-      const req = this.merged ? this.wholeRequest(d, box) : this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
+      if (!this.boxOk(box)) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      const req = this.merged ? this.wholeRequest(d, box) : this.request(d, box, this.gridOf(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
       const sig = this.signature(req);
       if (this.known?.of === d.nc && this.known.sig === sig) return box;
       const got = await measure({ ...req, quiet: true, ...(req.type === 'init' ? { checkpointBytes: 0 } : {}) }, say, signal);
@@ -1500,8 +1645,8 @@ export class SimView {
       if (this.turning) return '선반은 필요한 길이를 재지 않습니다.';
       if (this.block) return SIM_BLOCK_TEXT[this.block.code];
       const box = this.viewBox();
-      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
-      const base = this.merged ? this.wholeRequest(d, box) : this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
+      if (!this.boxOk(box)) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      const base = this.merged ? this.wholeRequest(d, box) : this.request(d, box, this.gridOf(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
       const cell = this.cellOf(d);
       const { count, tool: by = [] } = d.nc.holes ?? { count: 0 };
       const drills = new Set(Array.from({ length: count }, (_, k) => by[k]!));
@@ -1515,7 +1660,7 @@ export class SimView {
       const [doubt, { tool }] = [this.doubt(), d.nc.moves];
       const rows = [...(hits?.move ?? [])].flatMap((mv, k): [number, number, number][] => (mv < doubt ? [[tool[mv]!, hits!.part[k]!, hits!.depth[k]!]] : []));
       // 똑바로 선 면 하나뿐이면 소재 윗면까지의 깊이도 안다
-      const top = this.merged || this.skip || (this.faces?.rows.length ?? 0) > 1 ? null : box.max[2];
+      const top = this.merged || this.skip || (this.faces?.rows.length ?? 0) > 1 || this.bays()?.some((b) => b.max[2] !== box.max[2]) ? null : box.max[2];
       this.kit = { of: d.nc, sig, cut: { needs: needsOf(load, rows, tools, cell), top, from: this.stockFrom(d, this.merged), left: doubt < Infinity } };
     }
   }
@@ -1531,8 +1676,8 @@ export class SimView {
     const sides = this.faces?.rows ?? [];
     if (sides.length > 1 || this.face?.face.frame || this.face?.face.turn || this.skip) return this.sideBites(d, say, signal, write);
     const box = this.viewBox();
-    if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
-    const { moves, grid, tools, defaultTool, via } = this.request(d, box, gridFor(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
+    if (!this.boxOk(box)) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+    const { moves, grid, tools, defaultTool, via } = this.request(d, box, this.gridOf(box, this.longCells(d, box)), { move: d.nc.moves.count, frac: 0 })!;
     const bites = await measureBite({ type: 'bite', gen: this.gen, moves, grid, tools, defaultTool, ...(via ? { via } : {}) }, say, signal);
     if (!bites || (write && this.host.doc !== d)) return null;
     const skip = new Map<number, string>();
@@ -1604,12 +1749,12 @@ export class SimView {
     const out: SwapPart[] = [];
     for (const row of this.faces?.rows ?? [null]) {
       const v = row ? this.faced(d, row) : this.apart(d);
-      if (!row) for (const [k, b] of this.stocks) v.stocks.set(k, b);
+      if (!row) this.lend(v);
       if (Object.keys(fix).length) v.userTools = { ...this.userTools, [key]: { ...this.userTools[key], ...fix } };
       v.prepare(d);
       const box = v.viewBox();
-      if (!box || !(axisOk(box, 0) && axisOk(box, 1) && axisOk(box, 2))) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
-      const { others: _, ...req } = v.request(d, box, gridFor(box, v.longCells(d, box)), { move: d.nc!.moves.count, frac: 0 })!;
+      if (!v.boxOk(box)) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+      const { others: _, ...req } = v.request(d, box, v.gridOf(box, v.longCells(d, box)), { move: d.nc!.moves.count, frac: 0 })!;
       const { kind, tool, flags, count } = req.moves;
       let own = false;
       for (let i = 0; i < count && !own; i++) own = tool[i] === number && kind[i] !== MOVE_RAPID && !(flags[i]! & FLAG_MACHINE_EST);
@@ -1691,7 +1836,7 @@ export class SimView {
   /** 643차: 깎아 본 답에 드는 값들(소재 · 공구 · 면 · 해상도 · 고정구 · 보정)을 알아보는 글. 다르면 다시 보아야 한다 */
   stamp(d: NcDoc): string {
     this.prepare(d);
-    return this.turning ? this.turn.stamp(d) : JSON.stringify([this.rows.map((r) => [r.number, r.tool, r.teeth, r.diameterFrom]), [...this.stocks], this.viewKey(), this.merged, this.prefs.res, this.comp?.key, this.desk.stamp(d)]);
+    return this.turning ? this.turn.stamp(d) : JSON.stringify([this.rows.map((r) => [r.number, r.tool, r.teeth, r.diameterFrom]), [...this.stocks], this.viewKey(), this.merged, this.lay && this.single(), this.prefs.res, this.comp?.key, this.desk.stamp(d)]);
   }
   /** 643차: 돌리기 전 확인(check-ui.ts): 닿는 줄과 절삭 조건. printedLoad와 같은 답이다. 깎을 수 없으면 까닭, 그만두면 null */
   async precheck(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<{ touch: TouchHost; cond: CondHost } | string | null> {
@@ -1717,7 +1862,7 @@ export class SimView {
   meets(d: NcDoc, say: (percent: number) => void, signal: AbortSignal): Promise<Meets | string | null> {
     const v = this.apart(d);
     v.want = this.want;
-    for (const [k, b] of this.stocks) v.stocks.set(k, b);
+    this.lend(v);
     this.desk.share(v.desk);
     return v.met(d, say, signal);
   }
@@ -1737,7 +1882,7 @@ export class SimView {
     };
   }
   /** 636차: 첫 제품의 치수를 찾을 것(gauge-ui.ts): 선반이면 끝까지 깎은 옆 모습, 밀링이면 깎는 길 · 공구 · 소재. 깎을 수 없으면 까닭, 그만두면 null */
-  async gauge(d: NcDoc, signal: AbortSignal): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean } | string | null> {
+  async gauge(d: NcDoc, signal: AbortSignal): Promise<{ turn: { loops: TurnLoop[]; sure: boolean; rows: readonly TurnToolRow[] } } | { mill: MillParts; lost: boolean; seat?: string } | string | null> {
     if (signal.aborted || !d.nc) return null;
     this.prepare(d);
     if (this.turning) {
@@ -1747,13 +1892,16 @@ export class SimView {
     if (this.block) return SIM_BLOCK_TEXT[this.block.code];
     const up = this.faces?.rows.find((r) => r.id === 0);
     if (this.faces && !up) return '똑바로 선 공구로 깎는 면이 없습니다. 기울인 면의 치수는 찾지 않습니다.';
-    const box = this.faces ? this.seatBox('up') : this.viewBox();
-    if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
     const plan = this.comp?.plan ?? null;
-    return { mill: { nc: d.nc, wide: this.wide ?? d.nc, via: this.comp?.via ?? null, plan, rows: this.rows, stock: { min: box.min, max: box.max, sure: this.stocks.has('up') || !!d.nc.stock } }, lost: compLost(this.comp) };
+    // 645차: 여러 자리에 놓은 파일이면 고른 자리의 부품 하나를 본다(옆 자리의 부품과의 거리는 부품의 치수가 아니다)
+    const one = this.lay && !this.single() ? this.bay : -1;
+    const box = this.faces ? this.seatBox('up') : one >= 0 ? this.bayBox(one) : this.viewBox();
+    if (!box) return '소재 상자가 올바르지 않습니다(최대가 최소보다 커야 합니다).';
+    const part = (nc: NonNullable<NcDoc['nc']>): NonNullable<NcDoc['nc']> => (one < 0 ? nc : oneSeat(nc, one));
+    return { mill: { nc: part(d.nc), wide: part(this.wide ?? d.nc), via: this.comp?.via ?? null, plan, rows: this.rows, stock: { min: box.min, max: box.max, sure: (one < 0 ? this.stocks.has(this.lay ? SLAB : 'up') : !!this.bayOwn(one)) || !!d.nc.stock } }, lost: compLost(this.comp), ...(one < 0 ? {} : { seat: this.bayName(one) }) };
   }
   /** 639차: 이론 거칠기를 셈할 것(finish-ui.ts). gauge와 같고, 여러 면에서 깎으면 면마다의 소재와 자리도(solid = 정한 소재, 어림이면 null). 깎을 수 없으면 까닭, 그만두면 null */
-  async finish(d: NcDoc, signal: AbortSignal): Promise<Exclude<Awaited<ReturnType<SimView['gauge']>>, { mill: MillParts }> | { mill: MillParts; lost: boolean; faces?: { sides: FinishSide[]; solid: SimBox | null } }> {
+  async finish(d: NcDoc, signal: AbortSignal): Promise<Exclude<Awaited<ReturnType<SimView['gauge']>>, { mill: MillParts }> | { mill: MillParts; lost: boolean; seat?: string; faces?: { sides: FinishSide[]; solid: SimBox | null } }> {
     if (signal.aborted || !d.nc) return null;
     this.prepare(d);
     if (this.turning || this.block || !this.faces) return this.gauge(d, signal);
@@ -1824,9 +1972,15 @@ export class SimView {
     const v = this.apart(d);
     v.want = this.want;
     v.merged = this.merged;
-    for (const [k, b] of this.stocks) v.stocks.set(k, b);
+    this.lend(v);
     const box = !this.turning && this.key ? this.viewBox() : null;
-    if (box) v.stocks.set(this.viewKey(), box);
+    if (box && this.lay && !this.single())
+      for (const [k, s] of this.lay.list.entries()) {
+        const b = this.bayBox(k);
+        if (b) v.stocks.set(bayKey(this.lay, k), shiftBox(b, s.at.map((x) => -x)));
+      }
+    else if (box) v.stocks.set(this.viewKey(), box);
+    if (this.lay) v.slab = this.single();
     if (this.turning) v.turn.setStock(this.turn.stock());
     this.desk.share(v.desk);
     return v;
@@ -1846,12 +2000,14 @@ export class SimView {
       const back = face && faceBack(face.face);
       const q = [...at];
       if (back) toFacePoint(back, at[0]!, at[1]!, at[2]!, q);
-      return q;
+      return ownAt(d.nc!, move, q);
     };
     const base = { on: '소재', side: 0, gap: null };
+    /** 645차: 옆 자리의 소재면 그 자리까지 */
+    const onOf = (move: number, at?: readonly number[]): string => ((name) => (name ? `옆 자리의 소재 · ${name}` : '소재'))(this.astray(d, move, at));
     const { rows, unsure } = rapidEventRows([], line, [], events, doubt);
-    const rapids = (list: typeof rows, state: string): TouchRow[] => list.map((r) => ({ ...base, ...r, tool: tool[r.move]!, part: '날', state, rapid: true, at: null }));
-    const bodies = (state: string, pick: (move: number) => boolean): TouchRow[] => bodyHitRows(hits, line, tool, pick).map((r) => ({ ...base, ...r, part: PART_LABEL[r.part], state, rapid: kind[r.move] === MOVE_RAPID, at: place(r.move, r.at) }));
+    const rapids = (list: typeof rows, state: string): TouchRow[] => list.map((r) => ({ ...base, ...r, on: onOf(r.move), tool: tool[r.move]!, part: '날', state, rapid: true, at: null }));
+    const bodies = (state: string, pick: (move: number) => boolean): TouchRow[] => bodyHitRows(hits, line, tool, pick).map((r) => ({ ...base, ...r, on: onOf(r.move, r.at), part: PART_LABEL[r.part], state, rapid: kind[r.move] === MOVE_RAPID, at: place(r.move, r.at) }));
     const sure = [...rapids(rows, '닿음'), ...bodies('닿음', (i) => i < doubt)];
     const had = new Set(sure.map((r) => `${r.line} ${r.tool} ${r.part}`));
     const later = [...rapids(unsure, '확실하지 않음'), ...(doubt < Infinity ? bodies('확실하지 않음', (i) => i > doubt) : [])].filter((r) => !had.has(`${r.line} ${r.tool} ${r.part}`));
@@ -1861,14 +2017,14 @@ export class SimView {
       d,
       rows: [
         ...sure,
-        ...(fix?.rows ?? []).filter((r) => r.touch).map((r) => this.fixtureRow(r, fix!)),
+        ...(fix?.rows ?? []).filter((r) => r.touch).map((r) => this.fixtureRow(d, r, fix!)),
         ...later,
-        ...(fix?.rows ?? []).filter((r) => !r.touch).map((r) => this.fixtureRow(r, fix!)),
+        ...(fix?.rows ?? []).filter((r) => !r.touch).map((r) => this.fixtureRow(d, r, fix!)),
       ],
       fixtures: (fix?.pieces ?? []).map((p) => {
         const { name, seat } = fix!.items[p.item]!;
         const twins = fix!.pieces.filter((x) => x.item === p.item);
-        return { name, more: twins.length > 1 ? `조 ${twins.indexOf(p) + 1}` : null, face: seat.name, box: spanOf([p], false) };
+        return { name: seat.spot && typeof name === 'string' ? `${name} · ${seat.name}` : name, more: twins.length > 1 ? `조 ${twins.indexOf(p) + 1}` : null, face: seat.name, box: spanOf([p], false) };
       }),
       seen: [
         '급속이 소재를 지나는지는 프로그램 전체를 소재 상자에 대고 봤습니다. 소재 상자가 실제와 같아야 맞습니다.',
@@ -1899,7 +2055,7 @@ export class SimView {
     };
   }
 
-  private fixtureRow(r: FixtureRow, { items, clear }: FixtureReport): TouchRow {
+  private fixtureRow(d: NcDoc, r: FixtureRow, { items, clear }: FixtureReport): TouchRow {
     const { name, seat, named } = items[r.item]!;
     return {
       move: r.move,
@@ -1912,7 +2068,7 @@ export class SimView {
       depth: r.depth,
       side: r.side,
       gap: r.touch ? null : [r.gap, r.gap + r.slack],
-      at: r.at,
+      at: ownAt(d.nc!, r.move, r.at),
     };
   }
 
@@ -1920,7 +2076,7 @@ export class SimView {
   private cellOf(d: NcDoc): number {
     const box = this.viewBox()!;
     if (this.merged) return longSide(box) / this.wholeCells(d, box);
-    const g = gridFor(box, this.longCells(d, box));
+    const g = this.gridOf(box, this.longCells(d, box));
     return Math.max(g.dx, g.dy);
   }
 
@@ -1959,6 +2115,7 @@ export class SimView {
     const own = this.rows.filter((r) => cut.has(r.number) && (r.diameterFrom !== 'file' || r.kindFrom === 'user'));
     const face = this.merged ? [wholeTitle(this.plan!), ...wholeLeft(this.plan!)] : [this.oneFace(d) ?? (this.skip && skipText(this.skip))].filter((t) => t !== null);
     return [
+      ...(this.lay && !this.single() ? this.lay.list.flatMap((_, k) => { const b = this.bayBox(k); return b ? [h('span', {}, h('span', {}, this.bayName(k)), ' ', h('span', {}, `소재 ${b.max.map((v, a) => fmtNum(v - b.min[a]!)).join(' × ')} ${u}, 윗면 Z${fmtNum(b.max[2] - this.lay!.list[k]!.at[2])}`))] : []; }) : []),
       h('span', {}, h('span', {}, `깎은 소재 상자: ${box.max.map((v, k) => fmtNum(v - box.min[k]!)).join(' × ')} ${u}, 최소 / 최대 ${fmtPt(box.min)} / ${fmtPt(box.max)}`), ' (', h('span', {}, this.stockFrom(d, this.merged)), ')'),
       ...face.map((t) => document.createTextNode(t)),
       ...compPrint(d, this.comp),
@@ -1980,6 +2137,7 @@ export class SimView {
 
   /** 소재 상자를 정한 곳(G-code · Heidenhain) */
   private stockFrom(d: NcDoc, merged = false): string {
+    if (this.lay && !this.single()) return this.lay.list.every((x, k) => !x.box || this.bayOwn(k)) ? '직접 정함' : d.nc!.stock ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정';
     return this.stocks.has(merged ? 'up' : this.stockKey()) ? '직접 정함' : d.nc!.stock && (merged || !this.face?.id) ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정';
   }
 
@@ -2000,7 +2158,7 @@ export class SimView {
     return {
       d,
       load,
-      stock: (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2]),
+      stock: (this.bays() ?? [b]).reduce((n, x) => n + (x.max[0] - x.min[0]) * (x.max[1] - x.min[1]) * (x.max[2] - x.min[2]), 0),
       guessed: from === '절삭 범위에서 추정',
       from,
       skipped: this.doubt() < Infinity,
@@ -2653,7 +2811,7 @@ export class SimView {
     if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;
-        const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, r.line), 'ln'), h('span', { class: 'msg' }, `깊이 ${fmtNum(r.depth)} ${u}`));
+        const b = h('button', { class: 'warn-item', type: 'button', title: '누르면 그 줄로' }, mixSpan(lineAtLabel(d, r.line), 'ln'), h('span', { class: 'msg' }, [`깊이 ${fmtNum(r.depth)} ${u}`, ...((name) => (name ? ['옆 자리의 소재', name] : []))(this.astray(d, r.move))].join(' · ')));
         b.addEventListener('click', () => this.host.selectLine(r.line, [r.move], true));
         return h('li', {}, b);
       };
@@ -2681,17 +2839,20 @@ export class SimView {
 
     // 소재 상자
     const box = this.viewBox();
-    if (box) {
+    /** 645차: 칸에 보이는 것(여러 자리면 고른 자리의 것) */
+    const own = this.editBox();
+    if (box && own) {
+      const lined = !!this.lay && !this.single();
       const edit = (axis: number, which: 'min' | 'max', n: number): void => {
-        const b = this.viewBox()!;
+        const b = this.editBox()!;
         const next: SimBox = { min: [...b.min] as SimBox['min'], max: [...b.max] as SimBox['max'] };
         next[which][axis] = n;
         this.setOptions({ stock: next });
       };
       // 229차(WCAG 3.3.1): 소재 상자 오류(그 축 최대 ≤ 최소 — start)는 탭 맨 위 상태 글에만 있어 칸에 이어지지 않았다 — 그 축 최소·최대 칸을 틀림으로, 설명은 상태 글 칸
       const axisRow = (label: string, axis: number): HTMLElement => {
-        const pair = [num(box.min[axis]!, `${label} — 최소`, (n) => edit(axis, 'min', n)), num(box.max[axis]!, `${label} — 최대`, (n) => edit(axis, 'max', n))];
-        if (err && !axisOk(box, axis))
+        const pair = [num(own.min[axis]!, `${label} — 최소`, (n) => edit(axis, 'min', n)), num(own.max[axis]!, `${label} — 최대`, (n) => edit(axis, 'max', n))];
+        if (err && !axisOk(own, axis))
           for (const el of pair) {
             el.setAttribute('aria-invalid', 'true');
             el.setAttribute('aria-describedby', 'sim-status');
@@ -2704,10 +2865,11 @@ export class SimView {
         forgetTyped(reset.parentElement!);
         this.setOptions({ stock: null });
       });
-      const from = !panel ? this.stockFrom(d, this.merged) : mine ? '직접 정함' : panel.board ? (d.kind === 'mpr' ? '판 크기(LA·BR·DI)' : '판 정보(길이·폭·두께)') : '가공 범위에서 추정';
+      const from = lined ? (this.bayOwn(this.bay) ? '직접 정함' : d.nc!.stock ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정') : !panel ? this.stockFrom(d, this.merged) : mine ? '직접 정함' : panel.board ? (d.kind === 'mpr' ? '판 크기(LA·BR·DI)' : '판 정보(길이·폭·두께)') : '가공 범위에서 추정';
       body.append(
         fields(
           '소재',
+          ...(this.lay ? this.bayRows(lined) : []),
           axisRow('X 범위', 0),
           axisRow('Y 범위', 1),
           axisRow('Z 범위(바닥 ~ 윗면)', 2),
@@ -2719,6 +2881,7 @@ export class SimView {
             ? h('p', { class: 'hint' }, '자동은 판 크기(원점 = 판 왼쪽 앞 아래 모서리)입니다. 직사각형이 아닌 판은 외곽선 밖을 바닥 색으로 그립니다. 바꾸면 처음부터 다시 계산합니다.')
             : h('p', { class: 'hint' }, '자동은 절삭 범위(공구 중심)에 공구 반지름과 여유를 더하고, Z0 아래를 깎으면 Z0을 윗면으로 봅니다. 바꾸면 처음부터 다시 계산합니다.'),
           !this.merged && this.face?.face.frame ? h('p', { class: 'hint' }, '소재 상자의 X·Y·Z는 고른 면의 좌표입니다(Z가 공구 쪽).') : null,
+          lined ? h('p', { class: 'hint' }, '소재 상자의 X·Y·Z는 고른 자리의 작업 좌표입니다. 처음 자리와 같은 데를 깎는 자리는 처음 자리에 넣은 소재를 함께 쓰고, 다르면 그 자리에 따로 넣습니다.') : null,
           reset,
         ),
       );

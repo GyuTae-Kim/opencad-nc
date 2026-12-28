@@ -7,6 +7,7 @@ import { checkPlaced } from '../place';
 import { MOST_N, makeNumbered, type Numbered } from '../renumber';
 import type { Why } from '../restart';
 import { sourceLine } from '../text';
+import { seatOpts } from '../seats';
 import { ParseWorkerClient } from './client';
 import { sliced } from './compare-ui';
 import { lineAtLabel, type NcDoc } from './doc';
@@ -114,7 +115,7 @@ export function startNumber(p: InfoPanel, d: NcDoc): void {
       if (!made.ok) return refuse(made.whys);
       const client = new ParseWorkerClient();
       signal.addEventListener('abort', () => client.dispose());
-      const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), dialect: nc.dialect, lathe: !!nc.lathe, from: undefined };
+      const opts = { ...d.ncOptions, ...seatOpts(nc), ...settingsOpenOptions(app.settings), dialect: nc.dialect, lathe: !!nc.lathe, from: undefined };
       const now = (await client.open(d.name, made.made.bytes.slice().buffer, opts).finally(() => client.dispose())).nc;
       if (signal.aborted || app.doc !== d) return;
       if (!now) return refuse([{ text: '지은 파일을 읽지 못했습니다.', line: -1 }]);

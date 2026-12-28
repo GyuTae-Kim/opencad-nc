@@ -1426,6 +1426,11 @@ export function middle(d: Pick<PlaceDoc, 'moves' | 'arcs'>, i: number): [number,
 }
 
 const same = (n: number): number => n;
+/** 645차: [from, to) 줄에 X나 Y를 적은 것이 있나(주석은 빼고). 일의 양: 파일의 첫 이동 앞의 줄 수 */
+function came(d: PlaceDoc, from: number, to: number): boolean {
+  for (let i = from; i < to; i++) if (/[XY]\s*[-+=.\d#[]/i.test(sourceLine(d.source, i).replace(/\([^)]*\)/g, ' '))) return true;
+  return false;
+}
 /** 견준 결과: 다르면 까닭(what = 무엇이, more = 해석기의 경고), 같으면 견준 이동 수와 가장 크게 벗어난 거리 */
 type Compared = (Why & { what: string; more?: string; side?: Side }) | { moves: number; off: number };
 
@@ -1532,7 +1537,10 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       const starting = rapid && loose;
       // 630차: 이음 뒤에 같은 X · Y를 다시 적은 줄은 처음에는 이동이 아니었다(드릴과 탭이 한 구멍). 그때 높이는 아직 기계 끝이고, 내려온 높이는 다음 이동에서 견준다
       // 644차: 아직 적지 않은 축은 앞의 것이 끝난 자리일 뿐이라 떠나는 데가 다를 수 있다. 거기에 기대어 깎으면 첫 절삭의 출발점에서 걸린다(아래). 파일의 첫 이동은 다가온 자리가 출발점에만 있으므로 늘 견준다
-      if (strict) for (let q = 0; q < 3; q++) if ((opens || !(loose & (1 << q))) && !(q === 2 && (fa & EST || (!opens && fb & EST))) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
+      // 645차: 파일의 첫 급속이 X · Y와 Z를 한 줄에 적었으면 어디서 오는지 모른다(해석기는 곧게 내려온 것으로 적는다). 합치면 앞의 것이 끝난 자리에서 온다.
+      // 전에는 그 떠난 데를 견줘, 머리에서 G28로 물리는 프로그램만 앞 부품 뒤에 붙지 않았다. 그 줄 앞에 X나 Y를 적은 것이 있으면 다가온 자리를 아는 것이라 전처럼 견준다
+      const blind = opens && rapid && (fa & EST) === EST && (b.flags[j]! & EST) === EST && !came(was, begin ?? 0, a.line[i]!);
+      if (strict) for (let q = blind ? 2 : 0; q < 3; q++) if ((opens || !(loose & (1 << q))) && !(q === 2 && (fa & EST || (!opens && fb & EST))) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
       if (!starting && a.spindle[i] !== b.spindle[j]) return other('주축', i);
       if (!rapid && Math.abs(a.feed[i]! - b.feed[j]!) > 1e-6 * Math.max(1, Math.abs(a.feed[i]!))) return other('이송', i);
       if (side.wcs(a.wcs[i]!) !== b.wcs[j]) return other('작업 좌표계', i);

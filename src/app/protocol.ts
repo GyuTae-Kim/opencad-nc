@@ -8,11 +8,12 @@
  * 이 파일은 화면 쪽에서도 불러오므로 해석기(무거운 코드)를 가져오지 않는다 — 워커 쪽 도움은 payload.ts에 있다.
  */
 import type { Again } from '../again';
+import type { SeatTable } from '../seat-note';
 import type { NcSteps } from '../steps';
 import type { ReachResult, ReachSetup } from '../reach';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { PanelFileKind } from '../extensions';
-import type { NcBentArcs, NcBreaks, NcCompRun, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
+import type { NcBentArcs, NcBreaks, NcCompRun, NcDirs, NcFaces, NcHoles, NcDialect, NcLatheSystem, NcMachineOptions, NcNotice, NcPace, NcSeat, NcSplines, NcStats, NcTool, NcTurning, NcWarningItem } from '../model';
 import type { MprPart } from '../mpr';
 import type { PanelSnapTable } from '../scene';
 import type { PanelSimSource } from '../sim/panel';
@@ -37,6 +38,8 @@ export interface NcOpenOptions {
   integerUnits?: boolean;
   /** 644차: Mach3/Mach4의 소수점 없는 휴지가 1/1000초인가(없으면 머리의 이름으로) */
   machMilli?: boolean;
+  /** 645차: 자리마다의 원점 — 사용자가 고친 표(없으면 머리의 `(SEAT …)`), false = 겹쳐 읽기(지은 파일을 처음 것과 견줄 때) */
+  seats?: SeatTable | false;
   /** 회전축 A·B·C 감기(G-code) */
   rotary?: boolean;
   /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
@@ -151,6 +154,8 @@ export interface NcPayload {
   faces?: NcFaces;
   /** 돈 블록의 차례(model.ts NcProgram.steps — NcOpenOptions.steps로 읽을 때만) */
   steps?: NcSteps;
+  /** 645차: 작업 좌표계가 둘 이상이면 저마다 원점을 그린 자리(model.ts seats) */
+  seats?: NcSeat[];
   /** 630차: 이어 다시 돌리면 처음과 달라지는 데(NcOpenOptions.again으로 읽을 때만, 같으면 null) */
   again?: Again | null;
   /** 호 표(중심·평면·중심각) */

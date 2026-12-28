@@ -1,6 +1,7 @@
 /** 642차: 프로그램이 깎는 범위와, 소재의 토막이 그보다 작은 데(순수 함수 — 공구 준비표가 프로그램마다 재고 소재 고르기 buy-ui.ts가 쓴다). 길이는 mm다 */
 import type { Piece } from '../buy';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
+import { oneSeat, seatsOf } from '../seats';
 import type { NcPayload } from './protocol';
 
 export const INCH = 25.4;
@@ -16,6 +17,13 @@ export interface Span {
 }
 /** 기울인 면이 있거나 깎는 이동이 없으면 null */
 export function spanOf(nc: NcPayload): Span | null {
+  // 645차: 여러 자리에 놓은 파일은 부품 하나의 크기를 말한다. 자리마다 다르면 축마다 가장 큰 것
+  const l = seatsOf(nc);
+  if (l) {
+    const each = l.list.flatMap((s, k) => (s.box ? (spanOf(oneSeat(nc, k)) ?? []) : []));
+    const most = (f: (s: Span) => number[] | null): number[] | null => each.reduce<number[] | null>((v, s) => ((x) => (x ? x.map((n, a) => Math.max(n, v?.[a] ?? 0)) : v))(f(s)), null);
+    return each.length ? { lathe: false, size: most((s) => s.size)!, holes: most((s) => s.holes), stock: most((s) => s.stock) } : null;
+  }
   const { moves: m, cutBounds: b } = nc;
   if (!b || nc.faces) return null;
   const f = nc.units === 'inch' ? INCH : 1;

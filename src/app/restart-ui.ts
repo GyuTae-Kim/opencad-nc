@@ -10,6 +10,7 @@
  */
 import './edit.css';
 import { moveMapped, sameAfter, makeRestart, type Foreign, type Restart, type RestartResult, type Why } from '../restart';
+import { onto, plainNc, seatOpts } from '../seats';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
 import { ParseWorkerClient } from './client';
@@ -74,7 +75,8 @@ type Tried = { made: Restart; now: NcPayload; spare: Spare } | { whys: Why[]; as
 
 /** 한 줄에서 짓고, 다시 읽어 견준다. 그만두었으면 null */
 async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: number, signal: AbortSignal): Promise<Tried | null> {
-  const nc = d.nc!;
+  // 645차: 더하는 줄에는 이동의 자리를 적으므로, 놓은 자리가 아니라 제 작업 좌표계의 값이어야 한다
+  const nc = plainNc(d.nc!);
   const steps = makeRestart(nc, bytes, line, marked(d));
   let s = steps.next();
   while (!s.done) {
@@ -86,14 +88,14 @@ async function attempt(app: RestartApp, d: NcDoc, bytes: Uint8Array, line: numbe
   const { spare } = r;
   if (!r.ok) return { whys: r.whys, asks: r.asks, spare };
   // 머리를 줄인 글로 방언을 다시 가리면 달라질 수 있어, 처음 파일을 읽은 대로 읽는다
-  const opts = { ...d.ncOptions, ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined };
+  const opts = { ...d.ncOptions, ...seatOpts(d.nc!), ...settingsOpenOptions(app.settings), ...(nc.kind === 'gcode' ? { dialect: nc.dialect, lathe: false } : {}), from: undefined };
   const client = new ParseWorkerClient();
   signal.addEventListener('abort', () => client.dispose());
   const res = await client.open(d.name, r.made.bytes.slice().buffer, opts).finally(() => client.dispose());
   if (signal.aborted || app.doc !== d) return null;
-  const now = res.nc;
+  const now = res.nc && onto(res.nc, d.nc!);
   if (now) await timeAside({ nc: now, job: null, compAs: d.compAs });
-  const bad = now ? sameAfter(nc, now, r.made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
+  const bad = now ? sameAfter(nc, plainNc(res.nc!), r.made) : { text: '지은 파일을 읽지 못했습니다.', line: -1 };
   return now && !bad ? { made: r.made, now, spare } : { whys: [bad!], asks: [], spare };
 }
 

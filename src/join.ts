@@ -106,6 +106,7 @@ export const SUB_TOOL = '부프로그램 안에서 공구를 바꿔, 공구마�
 const SUB_ONLY = '부프로그램 안에서만 공구를 바꿔, 어디서 이어야 할지 정할 수 없습니다.';
 export const ONE = '합칠 프로그램을 하나 더 넣으십시오.';
 const LOW_ENTRY = '공구를 부른 뒤 Z를 적기 앞에 X와 Y의 절대 좌표로 급속으로 가지 않습니다.';
+const N_SLANT = '공구를 부른 뒤 X · Y와 Z를 한 줄에 적었습니다. 앞 부품이 끝난 자리의 위에서 비스듬히 내려오므로, 사이에 높은 고정구가 있으면 X · Y로 먼저 가는 줄과 Z로 내려가는 줄을 나누십시오.';
 const LOW_LENGTH = '앞에서 켠 길이 보정(H)을 그대로 이어 쓰는지 알 수 없습니다.';
 const LOW_LEAVE = '앞 프로그램이 이 높이로 물러날 수 있는 상태로 끝나지 않습니다.';
 
@@ -486,6 +487,20 @@ function lowEntry(prev: { r: Read; s: Seg; h: (n: number) => number }, r: Read, 
     return no(LOW_LENGTH, i);
   }
   return no(LOW_ENTRY, s.call);
+}
+
+/** 645차: 토막이 공구를 부른 뒤 처음 가는 줄이 X나 Y와 Z를 함께 적었으면 그 줄, 아니면 -1. 부르거나 갈라지면 모른다 */
+function slantOf(w: Walker, s: Seg): number {
+  for (let i = s.call; i < s.to; i++) {
+    const row = w.row(i);
+    if (macro(row) || ms(row).some((x) => x === 98 || x === 97)) return -1;
+    if (!moving(row) || gsOf(row).some((g) => HOMES.includes(g) || g > 72)) {
+      if (gsOf(row).some((g) => g > 72 && g < 90 && g !== 80)) return -1;
+      continue;
+    }
+    return has(row, 'Z') && (has(row, 'X') || has(row, 'Y')) ? i : -1;
+  }
+  return -1;
 }
 
 export const TOOK_INC = (axis: string): string => `공구를 부른 뒤 처음 적은 ${axis} 값이 증분입니다. 앞 공구가 멈춘 자리에서 재므로 합치면 다른 데를 깎습니다. 이 줄의 ${axis} 값을 절대 좌표로 고친 뒤에 합치십시오.`;
@@ -1046,12 +1061,19 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       // 이미 더 높으면 그 높이를 적는다: 사이클에서 나온 높이(G98)를 다르게 읽는 기계에서도 낮은 데서 건너가지 않는다
       return { up: `G90 G0 Z${writeNum(Math.max(z, roundUp(here, digits)), '0.', digits, false)}`, first: got, z };
     });
+    /** 645차: 앞 부품 뒤에서 비스듬히 내려오는 프로그램(하나에 한 번만 말한다) */
+    const slants = new Set<number>();
     plan.forEach(({ k, s, t, natural, swap }, at) => {
       const r = reads[k]!;
       const map = maps[k]!;
       const lifted = lows[at]!;
       const leaves = !!lows[at + 1];
       const before = plan[at - 1];
+      if (before && before.k !== k && !lifted && !slants.has(k)) {
+        const line = slantOf(r.w, s);
+        if (line >= 0) notes.push({ text: N_SLANT, line, part: k });
+        if (line >= 0) slants.add(k);
+      }
       let after: string[] = [];
       // 처음 프로그램의 첫 토막으로 시작하면 제 머리말이 있다
       if (before ? !natural : k > 0 || s !== r.segs[0]) {

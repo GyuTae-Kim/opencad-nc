@@ -32,6 +32,7 @@ import {
   PLANE_AXES,
   bentArcOf,
 } from '../model';
+import { ownAt } from '../seats';
 import { asciiHas, sourceLine, type NcSource } from '../text';
 import { formatDuration, idRange } from '../view/playback';
 import { KIND_LABEL, itemName, lineAtLabel, lineLabel, moveSummary, mprOps, opLabel, panelTabs, toolLabel, unitLabel, type NcDoc } from './doc';
@@ -528,7 +529,10 @@ export function moveState(nc: NcPayload, i: number, units: string, frac = 1): { 
   if (i < 0 || i >= m.count) return null;
   const k = (i + 1) * 3;
   const u = units ? ` ${units}` : '';
-  const pos = `X ${fmtX(m.points[k]!, nc.lathe)} · Y ${fmtNum(m.points[k + 1]!)} · Z ${fmtNum(m.points[k + 2]!)}${u}`;
+  // 645차: 여러 자리에 놓은 파일은 기계의 화면에 나오는 값(그 자리의 작업 좌표)을 적고, 놓은 데서 본 자리를 덧붙인다
+  const drawn = [...m.points.subarray(k, k + 3)];
+  const own = ownAt(nc, i, drawn);
+  const pos = `X ${fmtX(own[0]!, nc.lathe)} · Y ${fmtNum(own[1]!)} · Z ${fmtNum(own[2]!)}${u}${own.some((v, a) => v !== drawn[a]) ? ` · 처음 자리에서 ${fmtPt(drawn)}` : ''}`;
   const fl = m.flags[i]!;
   const kind = MOVE_KIND_NAMES[m.kind[i]!] ?? 'feed';
   const sp = m.spindle[i]!;
@@ -566,7 +570,7 @@ export function moveState(nc: NcPayload, i: number, units: string, frac = 1): { 
   const ai = m.arc[i]!;
   // 574차: 감긴 각·기울인 평면의 원호는 직선 조각이라 이 줄이 비었다 — 나누기 앞 호의 것
   const b = bentArcOf(nc.bentArcs, i);
-  const text = (c: number[], r: number, sweep: number): string => `중심 ${fmtPt(c, nc.lathe)} · R ${fmtNum(r)} · ${sweep < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs((sweep * 180) / Math.PI), 1)}°`;
+  const text = (c: number[], r: number, sweep: number): string => `중심 ${fmtPt(ownAt(nc, i, c), nc.lathe)} · R ${fmtNum(r)} · ${sweep < 0 ? '시계' : '반시계'} ${fmtNum(Math.abs((sweep * 180) / Math.PI), 1)}°`;
   if (b >= 0) {
     const t = nc.bentArcs!;
     const c = Array.from(t.center.subarray(b * 3, b * 3 + 3));

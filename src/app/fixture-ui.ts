@@ -75,6 +75,8 @@ export interface FixtureSeat {
   frame: Float64Array | null;
   /** 다른 면과의 자리를 안다 */
   joined: boolean;
+  /** 645차: 면이 아니라 테이블에 나란히 놓은 자리다 — 늘 모두 함께 물려 있다. 처음 자리의 것은 따로 놓지 않은 자리에도 똑같이 놓인 것으로 볼 수 있다 */
+  spot?: true;
 }
 
 /** 깎기 탭이 주는 것 */
@@ -271,6 +273,7 @@ export class FixtureDesk {
     if (!this.book!.faces.size) return out;
     const { items, pieces } = out;
     const seats = this.host.seats(d);
+    if (seats[0]?.spot) return this.line(seats, out);
     const ids = new Set(this.host.look());
     const looked = seats.filter((s) => ids.has(s.id));
     const spread = seats.filter((s) => !isBlank(this.set(s.key))).length > 1;
@@ -295,6 +298,32 @@ export class FixtureDesk {
     out.seen = looked.filter((_, k) => views[k]!.pieces.length);
     out.unset = looked.length - out.seen.length;
     out.views = views.filter((v) => v.pieces.length);
+    return out;
+  }
+
+  /** 645차: 테이블에 나란히 놓은 자리들. 모두 함께 물려 있으므로 한 번에 모두 본다. 따로 놓지 않은 자리에는 처음 자리의 것이 똑같이 놓인다 */
+  private line(seats: readonly FixtureSeat[], out: FixturePlan): FixturePlan {
+    const first = this.set(seats[0]!.key);
+    for (const seat of seats) {
+      const own = this.set(seat.key);
+      const s = !isBlank(own) ? own : first.stays ? first : blank();
+      if (isBlank(s)) {
+        out.unset++;
+        continue;
+      }
+      if (s === own) out.lost += s.files.filter((f) => !f.mesh).length;
+      const add = (name: TouchName, ...shapes: Pick<FixturePiece, 'box' | 'mesh'>[]): void => {
+        out.items.push({ name, seat, named: true });
+        for (const o of shapes) out.pieces.push({ item: out.items.length - 1, ...o, of: seat.id, frame: seat.frame });
+      };
+      const box = s.vise && this.host.box(seat.key);
+      if (box) add('바이스', ...jaws(s.vise!, box).map((b) => ({ box: b })));
+      s.clamps.forEach((b, k) => add(`클램프 ${k + 1}`, { box: ordered(b) }));
+      for (const f of s.files) if (f.mesh) add({ file: f.name }, { mesh: placed(f, this.book!.units) });
+    }
+    if (!out.pieces.length) return out;
+    out.views = [{ id: 0, back: null, pieces: out.pieces.map((_, k) => k) }];
+    out.seen = [seats[0]!];
     return out;
   }
 
@@ -406,13 +435,13 @@ export class FixtureDesk {
   }
 
   /** 놓은 것에서 보지 못한 것 */
-  private missed({ pieces, lost, unset }: FixturePlan, high: number): string[] {
+  private missed({ pieces, lost, unset, seen }: FixturePlan, high: number): string[] {
     const used = pieces.length ? this.host.rows() : [];
     const none = (keys: readonly (typeof BODY_KEYS)[number][]): number => used.filter((r) => keys.some((k) => !r.tool[k])).length;
     const [shank, holder, dia] = [none(['fluteLen', 'shankDia']), none(['holderAt', 'holderDia']), used.filter((r) => r.diameterFrom === 'default').length];
     return [
       ...(lost ? [`파일을 다시 골라야 하는 고정구 ${fmtInt(lost)}개는 보지 않았습니다.`] : []),
-      ...(unset ? [`고정구를 정하지 않은 면 ${fmtInt(unset)}개는 보지 않았습니다.`] : []),
+      ...(unset ? [seen[0]?.spot ? `고정구를 놓지 않은 자리가 ${fmtInt(unset)}개 있습니다. 거기에 닿는지는 보지 않았습니다.` : `고정구를 정하지 않은 면 ${fmtInt(unset)}개는 보지 않았습니다.`] : []),
       ...(shank ? [`자루 치수를 적지 않은 공구 ${fmtInt(shank)}개는 자루를 보지 않았습니다.`] : []),
       ...(holder ? [`홀더 치수를 적지 않은 공구 ${fmtInt(holder)}개는 홀더를 보지 않았습니다.`] : []),
       ...(dia ? [`지름을 모르는 공구 ${fmtInt(dia)}개는 기본값으로 봤습니다.`] : []),
@@ -553,16 +582,25 @@ export class FixtureDesk {
     }
     const seats = this.host.seats(d);
     const here = seats.find((x) => x.key === this.host.here());
-    const more = seats.filter((x) => x.joined).length > 1 && !!here?.joined;
-    if (more && !isBlank(s)) {
+    /** 다른 면이나 자리에서도 그대로인가 */
+    const stays = (label: string): HTMLElement => {
       const cb = h('input', { type: 'checkbox' });
       cb.checked = s.stays;
       cb.addEventListener('change', () => this.edit((x) => (x.stays = cb.checked)));
-      out.push(h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, '다른 면에서 깎을 때도 그대로 물려 있음')));
+      return h('label', { class: 'group-item opt' }, cb, h('span', { class: 'name' }, label));
+    };
+    if (here?.spot) {
+      const first = here === seats[0];
+      if (first && !isBlank(s)) out.push(stays('따로 놓지 않은 다른 자리에도 똑같이 놓음'));
+      const root = this.set(seats[0]!.key);
+      if (!first && isBlank(s) && root.stays && !isBlank(root)) out.push(h('p', { class: 'hint' }, '처음 자리에 놓은 것이 이 자리에도 똑같이 놓여 있습니다. 여기에 따로 놓으면 이 자리에서는 그것만 봅니다.'));
+      out.push(h('p', { class: 'hint' }, '고른 자리의 좌표에 놓습니다. 모든 자리의 고정구를 함께 보고, 한 자리에서 다른 자리로 건너가다 닿는 것도 찾습니다.'));
     }
+    const more = !here?.spot && seats.filter((x) => x.joined).length > 1 && !!here?.joined;
+    if (more && !isBlank(s)) out.push(stays('다른 면에서 깎을 때도 그대로 물려 있음'));
     const others = new Set(this.plan.items.filter((x) => x.seat.key !== this.host.here()).map((x) => x.seat)).size;
-    if (others) out.push(h('p', { class: 'hint' }, `다른 면 ${fmtInt(others)}개에 놓은 고정구도 함께 봅니다. 고치려면 「깎을 면」에서 그 면을 고르십시오.`));
-    if (seats.length > 1) out.push(h('p', { class: 'hint' }, more ? '고른 면의 좌표에 놓습니다(합친 모양이면 공작물의 좌표). 면마다 고쳐 물리면 「다른 면에서 깎을 때도 그대로 물려 있음」을 끄고 면마다 따로 놓으십시오.' : '고른 면의 좌표에 놓고, 이 면에서 깎을 때만 봅니다.'));
+    if (others && !here?.spot) out.push(h('p', { class: 'hint' }, `다른 면 ${fmtInt(others)}개에 놓은 고정구도 함께 봅니다. 고치려면 「깎을 면」에서 그 면을 고르십시오.`));
+    if (seats.length > 1 && !here?.spot) out.push(h('p', { class: 'hint' }, more ? '고른 면의 좌표에 놓습니다(합친 모양이면 공작물의 좌표). 면마다 고쳐 물리면 「다른 면에서 깎을 때도 그대로 물려 있음」을 끄고 면마다 따로 놓으십시오.' : '고른 면의 좌표에 놓고, 이 면에서 깎을 때만 봅니다.'));
     if (!this.host.on() && !isBlank(s)) out.push(h('p', { class: 'hint' }, '「소재 깎기」를 켜면 3D에 보이고 닿는 줄을 찾습니다.'));
     out.push(h('p', { class: 'hint' }, '놓은 고정구에 공구의 날 · 자루 · 홀더가 닿는 줄을 찾습니다. 파일은 기기 밖으로 보내지 않습니다. 값은 이 문서의 이름으로 이 브라우저에 기억합니다.'));
     return kit.fields(GROUP, ...out);

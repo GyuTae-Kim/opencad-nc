@@ -191,6 +191,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "const sel = h('select', { class: 'select' });", 1, '#24 통과 — 644차 Mach3과 Mach4의 휴지(감싼 보이는 글 「휴지 P2」가 이름)'],
   ['src/app/port-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 통과 — 622차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/cond-ui.ts', "const pick = h('select', { class: 'select' }, h('option', { value: '' }, '위에서 고른 기준')", 1, '#24 통과 — 619차 공구마다 쓰는 기준(감싼 label 이름 = 공구)'],
+  ['src/app/seat-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${r.name} 원점", 1, '#5 통과 — 645차 자리마다의 원점(보이는 줄 이름은 좌표계, 축은 칸 몫, 받는 꼴과 단위는 밑의 안내 글)'],
+  ['src/app/sim.ts', "const el = h('select', { class: 'select', 'aria-label': label }, ...options.map(([v, t, code])", 1, '#24 통과 — 645차 자리들의 소재 · 고칠 자리(감싼 label의 줄 이름과 같은 글)'],
   ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 통과 — 618차 기계의 범위 · 원점 · 공구 길이(보이는 줄 이름, 축은 placeholder와 이름)'],
   ['src/app/replace-ui.ts', "class: 'ud-input re-input', type: 'text'", 1, '#20 통과 — 621차 찾을 글 · 바꿀 글(감싼 label 이름, 하는 법은 밑의 줄에)'],
   ['src/app/replace-ui.ts', "type: 'checkbox', checked: on", 1, '#10 통과 — 621차 낱말로 · 주석도 · 짚은 줄만 · 모두 고르기(감싼 label 이름)'],
@@ -242,6 +244,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/kit-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 623차 칸 몫 「수명」 · 「개수」(이름표는 줄 이름)'],
   ['src/app/hole-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 626차 비워 둘 때의 뜻 「모름」 · 「보지 않음」(이름표는 줄 이름)'],
   ['src/app/join-turn-ui.ts', '...(hint ? { placeholder: hint } : {})', 1, 'P15 #13 통과 — 630차 비워 두면 쓰는 값(프로그램에서 읽은 거리와 봉의 지름 — 이름표는 줄 이름과 칸 앞의 글)'],
+  ['src/app/seat-ui.ts', 'placeholder: axis', 1, 'P12 #13 통과 — 645차 칸 몫 축(이름표는 줄 이름)'],
   ['src/app/reach-ui.ts', 'placeholder: AXES[a]!', 1, 'P12 #13 통과 — 618차 칸 몫 축(이름표는 줄 이름)'],
   ['src/app/panel-late.ts', "placeholder: '찾기 — T5", 1, 'P8 #20 고침 — 돋보기 그림과 함께 유일한 보이는 글'],
   ['src/app/panel-late.ts', 'input.title = input.placeholder;', 1, 'P9 #20 고침(234차) — 자리 글 안내를 풍선 글·화면 읽기 설명으로'],
@@ -398,7 +401,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(122);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(124);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });
