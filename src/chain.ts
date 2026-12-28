@@ -148,6 +148,9 @@ function joinPrograms(progs: readonly NcProgram[], line: readonly number[], src:
     if (b.length) out[k] = { min: [far('min', 0), far('min', 1), far('min', 2)], max: [far('max', 0), far('max', 1), far('max', 2)] };
   }
   delete out.seats;
+  delete out.entry;
+  const first = progs.findIndex((p) => p.moves.count);
+  if (first >= 0 && progs[first]!.entry !== undefined) out.entry = progs[first]!.entry! + line[first]!;
   const stock = progs.find((p) => p.stock)?.stock;
   if (stock) out.stock = stock;
   if (progs.some((p) => p.rotaryAxes)) out.rotaryAxes = true;

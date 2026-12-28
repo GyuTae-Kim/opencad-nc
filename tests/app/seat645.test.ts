@@ -37,10 +37,10 @@ const quiet = (): void => {};
 const FILE = (over: number): string => `%\nO1\n(SEAT 1 G54)\n(SEAT 2 G55 X95. Y0. Z8.)\n(T1 D=10. EM10)\nG21 G90 G17\nT1 M6\nS2000 M3\nG54 G0 X10. Y10.\nG43 H1 Z50.\nG0 Z2.\nG1 Z-2. F300.\nX30. Y15.\nG0 Z${over}.\nG55\nX10. Y10.\nG0 Z${over - 8}.\nG1 Z-2. F300.\nX30. Y15.\nG0 Z${over - 8}.\nG54\nX10. Y10.\nG0 Z50.\nG91 G28 Z0.\nM30\n%\n`;
 let doc: NcDoc;
 const kept = vi.fn();
-function show(over = 40, options: object = {}): { sim: SimView; tab: HTMLElement; p: InfoPanel; draw: () => void } {
+function show(over = 40, options: object = {}, edit = (t: string): string => t): { sim: SimView; tab: HTMLElement; p: InfoPanel; draw: () => void } {
   shop.book = null;
   document.body.innerHTML = '<div id="app"><main></main></div>';
-  const bytes = new TextEncoder().encode(FILE(over));
+  const bytes = new TextEncoder().encode(edit(FILE(over)));
   doc = createDoc('two.nc', bytes.length, parseForView('two.nc', bytes, options as never), options as never);
   const sim = new SimView({ viewer: null, doc, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => false, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet } as unknown as SimHost);
   sim.setOptions({ res: 256 } as never);
@@ -99,6 +99,14 @@ it('소재는 자리마다 하나이고, 처음 자리에 넣은 소재를 같�
   put(box(tab, '자리들의 소재'), 'one');
   draw();
   expect([z().slice(0, 2), box(tab, '고칠 자리')]).toEqual([['0.4', '134.6'], null]);
+});
+
+it('파일의 첫 급속이 온 자리가 소재 안이면 그 줄이 목록에 나온다(646차)', async () => {
+  const { sim, tab, draw } = show(40, {}, (t) => t.replace('Z50.\nG0 Z2.', 'Z2.'));
+  draw();
+  expect(await hits(sim)).toEqual([]);
+  put(box(tab, 'Z 범위(바닥 ~ 윗면) — 최대'), '4');
+  expect(await hits(sim)).toEqual(['10 소재']);
 });
 
 it('처음 자리에 놓은 바이스는 다른 자리에도 놓이고, 건너가다 옆 자리의 바이스를 치는 줄을 찾는다. 원점의 높이를 고치면 답도 바뀐다', async () => {

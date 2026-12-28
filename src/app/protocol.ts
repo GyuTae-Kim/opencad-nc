@@ -156,6 +156,8 @@ export interface NcPayload {
   steps?: NcSteps;
   /** 645차: 작업 좌표계가 둘 이상이면 저마다 원점을 그린 자리(model.ts seats) */
   seats?: NcSeat[];
+  /** 646차: 첫 이동이 떠나는 자리로 급속으로 온 줄(model.ts entry) */
+  entry?: number;
   /** 630차: 이어 다시 돌리면 처음과 달라지는 데(NcOpenOptions.again으로 읽을 때만, 같으면 null) */
   again?: Again | null;
   /** 호 표(중심·평면·중심각) */

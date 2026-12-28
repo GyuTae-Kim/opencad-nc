@@ -172,8 +172,8 @@ export class SimRunner {
     const { gen } = req;
     this.steps(gen, measureBites(req), (at, _ms, result) => {
       if (!result) return this.post({ type: 'bite', gen, at }, []);
-      const { move, from, to, len, area, over, chip, chipOver, angle, depth, state, down, run, skin, push, press } = result;
-      this.post({ type: 'bite', gen, at, result }, [move, from, to, len, area, over, chip, chipOver, angle, depth, state, down, run, skin, push, press].map((x) => x.buffer));
+      const { move, from, to, len, area, over, chip, chipOver, angle, depth, high, state, down, run, skin, push, press } = result;
+      this.post({ type: 'bite', gen, at, result }, [move, from, to, len, area, over, chip, chipOver, angle, depth, high, state, down, run, skin, push, press].map((x) => x.buffer));
     });
   }
 

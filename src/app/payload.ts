@@ -85,6 +85,7 @@ export function ncPayload(p: NcProgram): NcPayload {
     ...(p.faces ? { faces: p.faces } : {}),
     ...(p.steps ? { steps: p.steps } : {}),
     ...(p.seats ? { seats: p.seats } : {}),
+    ...(p.entry === undefined ? {} : { entry: p.entry }),
     source: p.source,
     moves: { count: m.count, kind: m.kind, points: m.points, line: m.line, tool: m.tool, feed: m.feed, spindle: m.spindle, flags: m.flags, wcs: m.wcs, modal: m.modal, hNum: m.hNum, dNum: m.dNum, arc: m.arc },
     arcs: { center: p.arcs.center, plane: p.arcs.plane, sweep: p.arcs.sweep },

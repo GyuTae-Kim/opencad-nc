@@ -1354,9 +1354,16 @@ export class SimView {
     if (nc) {
       const m = nc.moves;
       const doubt = this.doubt();
-      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: this.flags!, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(doubt < Infinity ? { doubt } : {}), ...(this.back ? { back: this.back } : {}) };
+      return { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: this.flags!, arc: m.arc, arcCenter: nc.arcs.center, arcPlane: nc.arcs.plane, arcSweep: nc.arcs.sweep, ...(doubt < Infinity ? { doubt } : {}), ...(this.back ? { back: this.back } : {}), ...(nc.entry === undefined ? {} : { entry: true }), ...this.guessing(d) };
     }
     return this.panelMovesFor(box);
+  }
+  /** 646차: 소재를 어림했으면 어디까지가 틀림없이 깎는 데인가(engine.ts SimMoves.guess). 자리가 여럿이면 저마다의 것 — 소재를 넣은 자리는 그 소재에 닿는 데를 모두 */
+  private guessing(d: NcDoc): { guess?: number[] } {
+    if (this.stockFrom(d) !== '절삭 범위에서 추정') return {};
+    const flat = (b: SimBox | null | undefined, more: number): number[] => (b ? [b.min[0] - more, b.max[0] + more, b.min[1] - more, b.max[1] + more] : []);
+    const wide = this.rows.reduce((n, r) => Math.max(n, r.tool.diameter), 0);
+    return { guess: this.lay && !this.single() ? this.lay.list.flatMap((s, k) => (this.bayOwn(k) ? flat(this.bayBox(k), wide) : flat(s.box, 0))) : flat((this.wide ?? d.nc!).cutBounds, 0) };
   }
 
   /** 이동 수(재생 막대 끝) */
@@ -1583,7 +1590,7 @@ export class SimView {
   private signature(r: SimInitRequest | SimWholeRequest): string {
     if (r.type === 'whole') return JSON.stringify(['whole', r.box, r.cell, r.tools, r.defaultTool, this.comp?.key]);
     const o = r.others;
-    return JSON.stringify([this.stockKey(), r.grid, r.tools, r.defaultTool, o && [o.box, o.cell, o.clip], this.comp?.key]);
+    return JSON.stringify([this.stockKey(), r.grid, r.moves.guess, r.tools, r.defaultTool, o && [o.box, o.cell, o.clip], this.comp?.key]);
   }
 
   /** 끝까지 깎아 안 것과 깎은 소재 상자. 깎을 수 없으면 까닭, 그만두면 null. 재는 사이에 소재 · 공구 · 면을 바꾸면 새 값으로 다시 잰다 */
@@ -2005,7 +2012,7 @@ export class SimView {
     const base = { on: '소재', side: 0, gap: null };
     /** 645차: 옆 자리의 소재면 그 자리까지 */
     const onOf = (move: number, at?: readonly number[]): string => ((name) => (name ? `옆 자리의 소재 · ${name}` : '소재'))(this.astray(d, move, at));
-    const { rows, unsure } = rapidEventRows([], line, [], events, doubt);
+    const { rows, unsure } = rapidEventRows([], line, [], events, doubt, d.nc!.entry);
     const rapids = (list: typeof rows, state: string): TouchRow[] => list.map((r) => ({ ...base, ...r, on: onOf(r.move), tool: tool[r.move]!, part: '날', state, rapid: true, at: null }));
     const bodies = (state: string, pick: (move: number) => boolean): TouchRow[] => bodyHitRows(hits, line, tool, pick).map((r) => ({ ...base, ...r, on: onOf(r.move, r.at), part: PART_LABEL[r.part], state, rapid: kind[r.move] === MOVE_RAPID, at: place(r.move, r.at) }));
     const sure = [...rapids(rows, '닿음'), ...bodies('닿음', (i) => i < doubt)];
@@ -2807,7 +2814,7 @@ export class SimView {
     const ev: SimEvent[] = this.last?.events ?? [];
     const doubt = this.doubt();
     // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
-    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt);
+    const { rows, skipped, unsure } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt, d.nc?.entry);
     if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;

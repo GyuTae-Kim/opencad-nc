@@ -6,6 +6,7 @@
  *   다시 내려도 결과가 같다 — 앞으로 가는 것은 남은 조각만 내리면 된다.
  * - 직선·급속·드릴 이동은 선분 하나, 원호·나선은 현의 처짐이 chordTol 안인 선분들로 나눈다.
  * - 기계 좌표 쪽 추정 이동(FLAG_MACHINE_EST — 높이를 모르는 이동)은 내리지 않는다. 645차: 거기서 내려온 급속은 끝점만 본다(landing).
+ * - 646차: 첫 이동 앞의 급속(entry)도 어디서 오는지 몰라 이동이 되지 않는다. 온 자리만 보아 소재 안이면 이동 -1의 사건으로 남긴다.
  * - 영역 이동(SIM_MOVE_REGION — 판재의 홈·포켓처럼 파일이 모양을 정한 가공)은 공구 없이 그 영역을 바닥 높이로 한 번에 내린다(이동의 일부만
  *   해도 다 한 것으로 본다).
  * - 급속 이동이 소재를 깎으면(rapidTol보다 깊게) 그 이동을 사건으로 남긴다(마디도 표시해 빨갛게 그린다).
@@ -38,6 +39,13 @@ export interface SimMoves {
   regions?: SimRegions;
   /** 581차: 깎지 않은(기운) 첫 절삭 이동(611차: 다른 면도 함께 보면 부품의 어디를 깎는지 모르는 첫 절삭 이동) — 그 뒤의 급속이 지난 살은 이미 없을 수 있어 빨갛게 칠하지 않는다(사건은 그대로 남긴다) */
   doubt?: number;
+  /** 646차: 첫 이동이 떠나는 자리로 급속으로 왔다 */
+  entry?: boolean;
+  /**
+   * 646차: 소재를 절삭 범위에서 어림했으면 그 범위들(공구 중심의 X·Y [작은 X, 큰 X, 작은 Y, 큰 Y]를 이어 적음). 어림한 소재는 밖에서 들어가는 길까지 담으므로,
+   * 길을 모르는 급속의 끝점은 날이 이 안에 다 들 때만 소재 안이라고 한다
+   */
+  guess?: readonly number[];
   /** 582차: 화면 → 고른 면의 좌표(affine.ts 꼴). 격자는 그 면의 좌표에 있고, 자리는 셈할 때마다 옮긴다(점 배열을 베끼지 않는다) */
   back?: Float64Array;
 }
@@ -51,7 +59,7 @@ export interface SimPosition {
   frac: number;
 }
 
-/** 급속이 소재를 깎은 이동 */
+/** 급속이 소재를 깎은 이동(-1 = 첫 이동 앞의 급속 — SimMoves.entry) */
 export interface SimEvent {
   move: number;
   /** 가장 깊게 깎은 깊이 */
@@ -322,11 +330,28 @@ export class SimEngine {
    * 전에는 그런 이동을 통째로 건너뛰어, 원점이 높은 자리나 두꺼운 소재에 다가가는 높이가 소재의 윗면보다 낮아도 말하지 않았다. 면을 골라 깎을 때는 전처럼 보지 않는다
    */
   private lands(i: number): boolean {
+    const { moves: m } = this;
+    return m.kind[i] === MOVE_RAPID && !!(m.flags[i]! & FLAG_START_EST) && this.sunk(i) > this.rapidTol;
+  }
+  /** 646차: 길을 모르는 급속 i(-1 = 첫 이동 앞의 것)의 끝점에서 날이 소재에 잠긴 깊이. 옆면에 꼭 맞닿은 것은 잠긴 것이 아니다 */
+  private sunk(i: number, paint = false): number {
     const { moves: m, grid: g } = this;
-    if (m.kind[i] !== MOVE_RAPID || !(m.flags[i]! & FLAG_START_EST) || m.back || this.flesh) return false;
+    if (m.back || this.flesh) return 0;
     const [x, y, z] = [m.points[i * 3 + 3]!, m.points[i * 3 + 4]!, m.points[i * 3 + 5]!];
-    const { r } = this.toolFor(m.tool[i]!);
-    return z < g.spec.top && g.over(x - r, x + r, y - r, y + r, z);
+    const t = this.toolFor(m.tool[Math.max(0, i)]!);
+    if (!(z < g.spec.top)) return 0;
+    if (m.guess) {
+      let inside = false;
+      for (let k = 0; k < m.guess.length; k += 4) inside ||= x - t.r >= m.guess[k]! && x + t.r <= m.guess[k + 1]! && y - t.r >= m.guess[k + 2]! && y + t.r <= m.guess[k + 3]!;
+      if (!inside) return 0;
+    }
+    return g.sunk(x, y, z, t, paint);
+  }
+  /** 646차: 첫 이동 앞의 급속이 소재 안에서 끝났으면 이동 -1의 사건으로. 걷어 낸 살은 전처럼 첫 이동의 것으로 셈한다 */
+  private enter(): void {
+    if (!this.moves.entry) return;
+    const depth = this.sunk(-1, 0 < (this.moves.doubt ?? Infinity));
+    if (depth > this.rapidTol) this.events.push({ move: -1, depth });
   }
   private landing(i: number, load: CutLoad | null): number {
     const { moves: m, grid: g } = this;
@@ -349,6 +374,7 @@ export class SimEngine {
   private applyMove(i: number, frac: number): number {
     const m = this.moves;
     if (i < 0 || i >= m.count || frac <= 0) return 0;
+    if (!i && !this.partial) this.enter();
     const load = this.load?.known === i ? this.load : null;
     if (m.flags[i]! & FLAG_MACHINE_EST) {
       if (frac < 1) return 0;

@@ -366,7 +366,8 @@ export function widen(r: SimRequest, v: CompVia): SimRequest {
 function narrowEvents(move: ArrayLike<number>, depth: ArrayLike<number>, v: CompVia): { move: Int32Array; depth: Float64Array } {
   const out: { move: number[]; depth: number[] } = { move: [], depth: [] };
   for (let i = 0; i < move.length; i++) {
-    const k = v.of[move[i]!]!;
+    // 646차: -1 = 첫 이동 앞의 급속
+    const k = move[i]! < 0 ? -1 : v.of[move[i]!]!;
     const last = out.move.length - 1;
     if (out.move[last] === k) out.depth[last] = Math.max(out.depth[last]!, depth[i]!);
     else {

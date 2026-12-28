@@ -337,6 +337,7 @@
   "tests/dictionary/fullwidth492.test.ts": 173,
   "tests/dictionary/page.test.ts": 1552,
   "tests/edit615.test.ts": 150,
+  "tests/enter646.test.ts": 1350,
   "tests/equivalent521.test.ts": 1430,
   "tests/extents.test.ts": 42,
   "tests/face582.test.ts": 1715,
