@@ -97,19 +97,18 @@ export function askOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], 
   };
 }
 
-/** 643차: 섞어 자르기의 물음. 판은 넣지 않는다(sheets = 뺀 판의 수). 다 넣지 않은 줄이 있거나 부품이 하나면 null */
-export function mixAskOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], have: readonly HaveRow[], density: number | null, volume: (b: Bar) => number): { ask: MixAsk; shop: number[]; have: number[]; sheets: number } | null {
-  const one = askOf(v, saw, shop.filter((r) => r.shape !== 'sheet'), have.filter((r) => r.shape !== 'sheet'), density, volume);
+/** 643차: 섞어 자르기의 물음(644차부터 판도 함께). 다 넣지 않은 줄이 있거나 부품이 하나면 null */
+export function mixAskOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], have: readonly HaveRow[], density: number | null, volume: (b: Bar) => number): { ask: MixAsk; shop: number[]; have: number[] } | null {
+  const one = askOf(v, saw, shop, have, density, volume);
   if (!one || !v.more?.length) return null;
-  const parts: MixPart[] = [{ piece: one.ask.piece, grain: one.ask.grain, count: one.ask.count }];
+  const { piece: first, grain, count, ...rest } = one.ask;
+  const parts: MixPart[] = [{ piece: first, grain, count }];
   for (const r of v.more) {
     const piece = pieceOf({ ...r, basis: 'blank', side: null, top: null, bottom: null, hold: null, spare: null });
     if (!piece || !r.count) return null;
     parts.push({ piece, grain: r.grain === null ? null : r.shape === 'box' ? r.grain : 0, count: r.count });
   }
-  const back = (l: readonly StockRow[] | readonly HaveRow[], own: number[]): number[] => ((at) => own.map((i) => at[i]!))(l.flatMap((r, i) => (r.shape === 'sheet' ? [] : [i])));
-  const { kerf, end, keep, shop: buys, have: mine } = one.ask;
-  return { ask: { parts, kerf, end, keep, shop: buys, have: mine }, shop: back(shop, one.shop), have: back(have, one.have), sheets: [...shop, ...have].filter((r) => r.shape === 'sheet').length };
+  return { ask: { parts, ...rest }, shop: one.shop, have: one.have };
 }
 
 // ───────────────────────── 붙여 넣은 표 ─────────────────────────

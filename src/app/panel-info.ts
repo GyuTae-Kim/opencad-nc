@@ -985,6 +985,7 @@ export function ncInfo(p: InfoPanel, d: NcDoc): void {
         f.lathe && nc.latheSystem ? latheSystemRow(p.host, d, nc.latheSystem) : null,
         h('label', { class: 'prop-row edit', title: 'G20/G21이 없을 때 쓰는 단위' }, h('span', { class: 'k' }, '기본 단위'), units),
         nc.notices.some((n) => n.kind === 'haas-calls') ? haasCallsRow(p.host, nc.notices.find((n) => n.kind === 'haas-calls')!) : null,
+        nc.notices.some((n) => n.kind === 'mach-dwell') ? machDwellRow(p.host, d, nc.notices.find((n) => n.kind === 'mach-dwell')!) : null,
         optToggle(p, d, 'integerUnits', '소수점 없는 값 = 최소 단위', 'Fanuc 매개변수 DPI = 0 꼴: X12500을 12.5 mm(inch는 X12500 = 1.25)로 읽습니다. A·B·C는 0.001도.'),
         note,
       ),
@@ -1453,6 +1454,15 @@ function haasCallsRow(host: PanelHost, n: NcNotice): HTMLElement {
   sel.value = n.whole ? 'whole' : 'front';
   sel.addEventListener('change', () => commit(host, (s) => ({ ...s, haasCalls: sel.value })));
   return h('label', { class: 'prop-row edit', title: 'M98 P31001을 O1001 세 번으로 읽을지 O31001 한 번으로 읽을지. 이 브라우저에 기억합니다.' }, h('span', { class: 'k' }, `M98 P${n.call}`), sel);
+}
+
+/** 644차: Mach3/Mach4의 소수점 없는 휴지를 읽는 뜻(그런 줄이 있을 때만). 파일마다 다르므로 문서의 것이다 */
+function machDwellRow(host: PanelHost, d: NcDoc, n: NcNotice): HTMLElement {
+  const sel = h('select', { class: 'select' });
+  sel.append(h('option', { value: '' }, 'Mach3(초)'), h('option', { value: '1' }, 'Mach4(1/1000초)'));
+  sel.value = n.whole ? '1' : '';
+  sel.addEventListener('change', () => void host.reparse({ ...d.ncOptions, machMilli: !!sel.value }));
+  return h('label', { class: 'prop-row edit', title: '소수점 없는 휴지(G4 P2 · 사이클의 P)를 Mach3은 초로, Mach4는 1/1000초로 읽습니다. 머리에 하나만 적혀 있으면 그것을 따릅니다.' }, h('span', { class: 'k' }, `휴지 P${n.call}`), sel);
 }
 
 /**

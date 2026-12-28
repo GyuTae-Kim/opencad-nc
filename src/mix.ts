@@ -1,14 +1,16 @@
 /**
- * 643차: 크기가 다른 부품을 한 봉에 섞어 자르기(순수 셈 — 화면은 src/app/mix-ui.ts). 봉 하나에 어느 부품을 몇 토막씩 넣을지와, 무엇을 몇 개 사야 가장 싼지 함께 고른다. 길이는 모두 mm다.
+ * 643차: 크기가 다른 부품을 한 봉이나 판에 섞어 자르기(순수 셈 — 화면은 src/app/mix-ui.ts). 봉 하나에 어느 부품을 몇 토막씩 넣을지와, 무엇을 몇 개 사야 가장 싼지 함께 고른다. 길이는 모두 mm다.
  *
  * - **봉 하나**: 토막의 길이마다 톱날 하나를 더한 것의 합이 (봉의 길이 − 못 쓰는 끝 + 톱날)을 넘지 않는 섞음이 모두 된다(src/buy.ts fitOf와 같은 식). 굵기가 맞지 않는 부품은 그 봉에 들지 않는다.
+ * - **판 하나**(644차): 톱이 끝에서 끝까지 지나는 배치로 낼 수 있는 섞음(src/mix-sheet.ts). 봉과 판을 함께 견준다.
  * - **모두 대어 보기**: 남은 개수들의 모든 짝(부품마다 0 ~ N의 곱)에서 가장 싼 답을 표로 만든다. 봉에 더 넣을 수 없을 때까지 채운 섞음만 보면 된다: 덜 채운 것은 채운 것에서 남는 토막을 빼면 된다.
  *   가진 토막은 하나하나 한 번씩만 쓰는 층으로 얹는다. 그래서 이 답은 가장 싼 답이다.
  * - **표가 너무 크면**(MOST): 섞음을 나눠 쓰는 것까지 허락한 답(선형 계획)을 풀어 정수만큼 쓰고, 남은 것을 다시 푼다. 나눠 쓴 답은 정수로 쓴 답보다 비쌀 수 없으므로 아래 한계가 되고, 찾은 답이 그 한계와 같으면 가장 싼 답이다. 다르면 그렇게 말한다.
  *
  * 일의 양: 표는 짝의 수 × 섞음의 수(MOST까지), 선형 계획은 (부품의 수)³ × 되풀이(ROUNDS까지) + 섞음 찾기(NODES까지).
  */
-import { fitOf, near, pieceVolume, volumeOf, type Bar, type Fit, type Piece } from './buy';
+import { fitOf, flats, near, pieceVolume, volumeOf, type Bar, type Fit, type Left, type Piece } from './buy';
+import { Boxes, Plate, sawOf, type MixBlock, type MixCut, type Turn } from './mix-sheet';
 
 export interface MixPart {
   piece: Piece;
@@ -16,11 +18,12 @@ export interface MixPart {
   grain: number | null;
   count: number;
 }
-/** 판은 넣지 않는다(부르는 쪽이 뺀다) */
 export interface MixAsk {
   parts: readonly MixPart[];
   kerf: number;
   end: number;
+  /** 판의 둘레에서 못 쓰는 폭 */
+  edge: number;
   keep: number | null;
   shop: readonly { bar: Bar; price: number | null }[];
   have: readonly { bar: Bar; count: number }[];
@@ -31,8 +34,11 @@ export interface MixUse {
   i: number;
   bars: number;
   cut: number[];
+  /** 봉에 남는 길이(판이면 sheet.left) */
   left: number;
   kept: boolean;
+  /** 644차: 판의 배치와 톱질의 차례, 남는 띠. 자리는 못 쓰는 둘레의 안쪽 귀에서 잰다 */
+  sheet?: { blocks: MixBlock[]; cuts: MixCut[]; left: Left | null };
 }
 export interface Mix {
   /** 소재마다 부품마다의 답(들어가지 않으면 n = 0과 까닭) */
@@ -58,19 +64,34 @@ const MOST = 3e7;
 const PATTERNS = 20_000;
 const ROUNDS = 400;
 const NODES = 200_000;
+const STEPS = 60;
 
 /** 살 수 있는 것이나 가진 것 한 가지 */
 interface Stick {
   of: 'have' | 'shop';
   i: number;
-  /** 부품마다의 길이(톱날을 더한 것. 들지 않으면 Infinity)와 봉의 길이 */
+  /** 부품마다의 길이(톱날을 더한 것. 들지 않으면 Infinity)와 봉의 길이. 판이면 넓이다 */
   w: number[];
   room: number;
   cost: number;
   vol: number;
+  /** 644차: 판이면 그 배치와, 이 셈에서의 부품 번호 → 물음의 부품 번호 */
+  plate?: { own: Plate; at: readonly number[]; all: number };
 }
+/** 이 셈의 개수 → 물음의 부품마다의 개수 */
+const spread = ({ at, all }: NonNullable<Stick['plate']>, q: readonly number[]): number[] => {
+  const out = Array.from({ length: all }, () => 0);
+  at.forEach((j, k) => (out[j] = q[k]!));
+  return out;
+};
 /** 더 넣을 수 없을 때까지 채운 섞음 모두. most = 부품마다 넣을 수 있는 가장 많은 수. 너무 많으면 null */
-function fills({ w, room }: Stick, most: readonly number[]): number[][] | null {
+function* fills({ w, room, plate }: Stick, most: readonly number[]): Generator<void, number[][] | null> {
+  if (plate) {
+    const wide = spread(plate, most);
+    yield* plate.own.boxes.prepare(wide);
+    const l = plate.own.fills(wide);
+    return l && l.length <= PATTERNS ? l.map((q) => plate.at.map((j) => q[j]!)) : null;
+  }
   const out: number[][] = [];
   const q = most.map(() => 0);
   let ok = true;
@@ -107,7 +128,7 @@ function* exact(need: readonly number[], shop: readonly Stick[], own: readonly S
   const kinds = new Map<Stick, number[][]>();
   let work = 0;
   for (const s of [...shop, ...new Set(own)]) {
-    const l = fills(s, need);
+    const l = yield* fills(s, need);
     if (!l) return null;
     kinds.set(s, l);
   }
@@ -189,7 +210,11 @@ function* exact(need: readonly number[], shop: readonly Stick[], own: readonly S
 }
 
 /** 값 y로 가장 값진 섞음 하나와, 그보다 값질 수 없는 위 한계 */
-function richest({ w, room }: Stick, y: readonly number[], most: readonly number[]): { q: number[]; value: number; bound: number } {
+function richest({ w, room, plate }: Stick, y: readonly number[], most: readonly number[]): { q: number[]; value: number; bound: number } {
+  if (plate) {
+    const r = plate.own.richest(spread(plate, y), spread(plate, most));
+    return { ...r, q: plate.at.map((j) => r.q[j]!) };
+  }
   const order = w.map((_, j) => j).filter((j) => y[j]! > 1e-12 && w[j]! <= room + EPS && most[j]! > 0).sort((a, b) => y[b]! / w[b]! - y[a]! / w[a]!);
   const best = { q: w.map(() => 0), value: 0, bound: 0 };
   const q = w.map(() => 0);
@@ -229,10 +254,11 @@ function solve(B: readonly (readonly number[])[], b: readonly number[]): number[
 function* relaxed(need: readonly number[], shop: readonly Stick[]): Generator<void, { cols: { s: Stick | null; q: number[] }[]; x: number[]; y: number[] } | null> {
   const m = need.length;
   const cols: { s: Stick | null; q: number[] }[] = [];
+  for (const s of shop) if (s.plate) yield* s.plate.own.boxes.prepare(spread(s.plate, need));
   for (let j = 0; j < m; j++) {
     let best: { s: Stick; n: number } | null = null;
     for (const s of shop) {
-      const n = s.w[j]! < Infinity ? Math.min(Math.max(1, need[j]!), Math.floor((s.room + EPS) / s.w[j]!)) : 0;
+      const n = s.plate ? richest(s, need.map((_, k) => +(k === j)), need).q[j]! : s.w[j]! < Infinity ? Math.min(Math.max(1, need[j]!), Math.floor((s.room + EPS) / s.w[j]!)) : 0;
       if (n && (!best || s.cost / n < best.s.cost / best.n)) best = { s, n };
     }
     if (!best) return null;
@@ -275,6 +301,36 @@ function grid(costs: readonly number[]): number {
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
   return l.length ? l.reduce((a, b) => gcd(a, b)) / 100 : 0;
 }
+const costOf = (picks: readonly Pick[]): number => picks.reduce((n, p) => n + p.bars * p.stick.cost, 0);
+/**
+ * 644차: 남은 것을 하나씩 채운다 — 값에 견줘 부피를 가장 많이 채우는 소재부터. 남은 것이 다 드는 소재가 있으면 그것으로 끝낸 답도 견준다. STEPS개를 넘으면 그만둔다.
+ * 판은 줄 단위로 정수를 버리면(rough) 마지막 몇 장이 헐거워지기 쉽다
+ */
+function* greedy(need: readonly number[], shop: readonly Stick[]): Generator<void, Pick[] | null> {
+  const size = need.map((_, j) => shop.reduce((v, s) => Math.min(v, s.w[j]!), Infinity));
+  if (size.some((v, j) => need[j] && v === Infinity)) return null;
+  const worth = (q: readonly number[]): number => q.reduce((n, v, j) => n + (v ? v * size[j]! : 0), 0);
+  let left = [...need];
+  const picks: Pick[] = [];
+  let best: Pick[] | null = null;
+  for (let step = 0; step < STEPS && left.some((n) => n); step++) {
+    let [top, end]: [Pick | null, Pick | null] = [null, null];
+    let rate = 0;
+    for (const s of shop) {
+      const { q } = richest(s, size.map((v, j) => (left[j] ? v : 0)), left);
+      if (!q.some((n) => n)) continue;
+      const v = worth(q) / Math.max(s.cost, 1e-12);
+      if (v > rate) [rate, top] = [v, { stick: s, q, bars: 1 }];
+      if (q.every((n, j) => n >= left[j]!) && (!end || s.cost < end.stick.cost)) end = { stick: s, q, bars: 1 };
+      yield;
+    }
+    if (end && (!best || costOf(picks) + end.stick.cost < costOf(best))) best = [...picks, end];
+    if (!top) break;
+    picks.push(top);
+    left = left.map((n, j) => Math.max(0, n - top!.q[j]!));
+  }
+  return best;
+}
 /** 표가 너무 클 때 */
 function* rough(need: readonly number[], shop: readonly Stick[], own: readonly Stick[], limit: number): Generator<void, { picks: Pick[] | null; least: number }> {
   const picks: Pick[] = [];
@@ -289,25 +345,32 @@ function* rough(need: readonly number[], shop: readonly Stick[], own: readonly S
   if (shop.some((s) => s.cost <= 0 && richest(s, y, need).bound > 0)) least = 0;
   const g = grid(shop.map((s) => s.cost));
   if (g) least = Math.ceil(least / g - 1e-6) * g;
-  // 가진 봉부터 값지게(살 수 있는 데가 없는 부품이면 긴 것부터)
+  // 가진 봉부터 값지게. 살 수 있는 데가 없는 부품이 있으면 그것부터, 같으면 긴 것부터(644차: 전에는 다른 부품이 자리를 먼저 차지해 답이 없다고 할 수 있었다)
+  const only = need.map((_, j) => !shop.some((s) => s.w[j]! < Infinity));
   for (const s of own) {
-    const v = y.some((n) => n > 0) ? y : s.w.map((n) => (n < Infinity ? n : 0));
+    const v = y.some((n) => n > 0) ? y : s.w.map((n, j) => (n < Infinity ? n * (only[j] ? 1000 : 1) : 0));
     const { q } = richest(s, v, left);
     if (!q.some((n) => n)) continue;
     picks.push({ stick: s, q, bars: 1 });
     left = left.map((n, j) => n - q[j]!);
   }
+  let best: Pick[] | null = null;
+  const keep = (l: Pick[]): void => {
+    if (!best || costOf(l) < costOf(best)) best = l;
+  };
   for (let turn = 0; turn < 60 && left.some((n) => n); turn++) {
+    const quick = yield* greedy(left, shop);
+    if (quick) keep([...picks, ...quick]);
     const at = left.flatMap((n, j) => (n ? [j] : []));
-    const part = (s: Stick): Stick => ({ ...s, w: at.map((j) => s.w[j]!) });
+    const part = (s: Stick): Stick => ({ ...s, w: at.map((j) => s.w[j]!), ...(s.plate ? { plate: { ...s.plate, at: at.map((j) => s.plate!.at[j]!) } } : {}) });
     const back = new Map(shop.map((s) => [part(s), s]));
     const some = at.map((j) => left[j]!);
     const wide = (q: readonly number[]): number[] => left.map((_, j) => (at.includes(j) ? q[at.indexOf(j)]! : 0));
     const small = yield* exact(some, [...back.keys()], [], limit);
     if (small) {
       if (!small.picks) return { picks: null, least };
-      for (const p of small.picks) picks.push({ stick: back.get(p.stick)!, q: wide(p.q), bars: p.bars });
-      return { picks, least };
+      keep([...picks, ...small.picks.map((p) => ({ stick: back.get(p.stick)!, q: wide(p.q), bars: p.bars }))]);
+      return { picks: best, least };
     }
     const r = yield* relaxed(some, [...back.keys()]);
     if (!r) return { picks: null, least };
@@ -328,22 +391,41 @@ function* rough(need: readonly number[], shop: readonly Stick[], own: readonly S
     }
     yield;
   }
-  return { picks: left.some((n) => n) ? null : picks, least };
+  if (!left.some((n) => n)) keep(picks);
+  return { picks: best, least };
 }
 
 /** limit = 모두 대어 볼 표의 크기(시험이 작게 준다) */
 export function* mixOf(ask: MixAsk, limit = MOST): Generator<void, Mix> {
-  const { parts, kerf, end } = ask;
+  const { parts, kerf, end, edge } = ask;
   const fits = function* (bar: Bar): Generator<void, Fit[]> {
     const out: Fit[] = [];
-    for (const p of parts) out.push(yield* fitOf(bar, { piece: p.piece, grain: p.grain, kerf, end, edge: 0 }));
+    for (const p of parts) out.push(yield* fitOf(bar, { piece: p.piece, grain: p.grain, kerf, end, edge }));
     return out;
   };
   const [shop, have]: [Fit[][], Fit[][]] = [[], []];
   for (const x of ask.shop) shop.push(yield* fits(x.bar));
   for (const x of ask.have) have.push(yield* fits(x.bar));
   const byPrice = ask.shop.some((x, i) => x.price !== null && shop[i]!.some((f) => f.n));
-  const stick = (of: 'have' | 'shop', i: number, bar: Bar, cost: number): Stick => ({ of, i, w: (of === 'shop' ? shop : have)[i]!.map((f) => (f.n ? f.len + kerf : Infinity)), room: bar.length - end + kerf, cost, vol: volumeOf(bar) });
+  // 같은 두께의 판은 섞음의 표를 함께 쓴다
+  const wide = (bar: Bar): [number, number] => [bar.size[1]! - 2 * edge + kerf, bar.length - 2 * edge + kerf];
+  const plates = new Map<number, Boxes>();
+  const boxes = (thick: number): Boxes => {
+    let b = plates.get(thick);
+    if (!b) {
+      const turns = parts.map((p) => flats(p.piece, p.grain).flatMap((s): Turn[] => (s.thick > thick + EPS ? [] : [{ w: s.a + kerf, h: s.b + kerf, axis: s.axis }, ...(s.free && s.a !== s.b ? [{ w: s.b + kerf, h: s.a + kerf, axis: s.axis }] : [])])));
+      const all = [...ask.shop, ...ask.have].flatMap((x) => (x.bar.shape === 'sheet' && x.bar.size[0] === thick ? [wide(x.bar)] : []));
+      plates.set(thick, (b = new Boxes(turns, all, Math.min(limit, MOST))));
+    }
+    return b;
+  };
+  const stick = (of: 'have' | 'shop', i: number, bar: Bar, cost: number): Stick => {
+    const l = (of === 'shop' ? shop : have)[i]!;
+    const vol = volumeOf(bar);
+    if (bar.shape !== 'sheet') return { of, i, w: l.map((f) => (f.n ? f.len + kerf : Infinity)), room: bar.length - end + kerf, cost, vol };
+    const own = new Plate(boxes(bar.size[0]!), ...wide(bar), kerf);
+    return { of, i, w: own.sizes, room: own.area, cost, vol, plate: { own, at: parts.map((_, j) => j), all: parts.length } };
+  };
   const need = parts.map((p) => p.count);
   const buys = ask.shop.flatMap((x, i) => (shop[i]!.some((f) => f.n) && !(byPrice && x.price === null) ? [stick('shop', i, x.bar, byPrice ? x.price! : volumeOf(x.bar))] : []));
   const total = need.reduce((a, b) => a + b, 0);
@@ -363,7 +445,7 @@ export function* mixOf(ask: MixAsk, limit = MOST): Generator<void, Mix> {
   else {
     const r = yield* rough(need, buys, own, limit);
     [got, least] = [r.picks, r.least];
-    sure = !!got && near(got.reduce((n, p) => n + p.bars * p.stick.cost, 0), least);
+    sure = !!got && near(costOf(got), least);
   }
   if (!got) return { ...none, sure };
 
@@ -382,7 +464,8 @@ export function* mixOf(ask: MixAsk, limit = MOST): Generator<void, Mix> {
     let best: { at: number; cut: number[]; left: number } | null = null;
     for (const [at, r] of rows.entries()) {
       const cut = r.cut.map((n, j) => n - Math.min(n, Math.max(0, spare[j]!)));
-      const left = r.stick.room - long(r.stick, cut);
+      // 판은 남는 넓이를 그 폭의 길이로 바꿔 견준다
+      const left = (r.stick.room - long(r.stick, cut)) / (r.stick.plate?.own.W ?? 1);
       if (cut.some((n, j) => n < r.cut[j]!) && (!best || left > best.left)) best = { at, cut, left };
     }
     if (!best) break;
@@ -392,9 +475,29 @@ export function* mixOf(ask: MixAsk, limit = MOST): Generator<void, Mix> {
   }
   const buy = ask.shop.map((_, i) => rows.reduce((n, r) => n + (r.stick.of === 'shop' && r.stick.i === i ? r.bars : 0), 0));
   let [used, kept] = [0, 0];
+  const sheetUse = (s: Stick, cut: number[], bars: number): MixUse => {
+    const { own } = s.plate!;
+    const laid = own.lay(cut);
+    const [w, l] = [own.W - kerf, own.L - kerf];
+    const reach = (of: (p: (typeof laid)[number]) => number): number => laid.reduce((v, p) => Math.max(v, of(p)), 0);
+    const [x, y] = [reach((p) => p.x + p.w), reach((p) => p.y + p.h)];
+    // 남는 띠: 폭이나 길이 가운데 넓은 쪽 하나. 맨 먼저 떼어 낸다
+    const [dx, dy] = [w - x - kerf, l - y - kerf];
+    const across = dx * l > dy * w;
+    const left: Left | null = Math.max(dx, dy) <= EPS ? null : across ? { width: dx, length: l } : { width: w, length: dy };
+    const { blocks, cuts } = sawOf(laid, across && left ? x : w, !across && left ? y : l, kerf)!;
+    if (left) cuts.unshift({ way: across ? 'x' : 'y', at: across ? x : y, from: 0, to: across ? l : w });
+    const [p, q] = left ? [Math.min(left.width!, left.length), Math.max(left.width!, left.length)] : [0, 0];
+    const keep = !!left && (ask.keep !== null ? p >= ask.keep - EPS : own.boxes.turns.some((t) => t.some((v) => Math.min(v.w, v.h) - kerf <= p + EPS && Math.max(v.w, v.h) - kerf <= q + EPS)));
+    const bar = (s.of === 'shop' ? ask.shop : ask.have)[s.i]!.bar;
+    used += bars * s.vol;
+    if (keep) kept += bars * bar.size[0]! * left.width! * left.length;
+    return { of: s.of, i: s.i, bars, cut, left: 0, kept: keep, sheet: { blocks, cuts, left } };
+  };
   const uses = rows
     .sort((a, b) => (a.stick.of === b.stick.of ? a.stick.i - b.stick.i || b.bars - a.bars : a.stick.of === 'have' ? -1 : 1))
     .map(({ stick: s, cut, bars }): MixUse => {
+      if (s.plate) return sheetUse(s, cut, bars);
       const left = s.room - kerf - long(s, cut);
       // 이 부품들 가운데 하나도 더 낼 수 없으면 버린다
       const short = s.w.reduce((n, v) => Math.min(n, v), Infinity) - kerf;

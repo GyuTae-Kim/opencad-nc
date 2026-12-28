@@ -87,6 +87,8 @@ const TOFIXED: Record<string, number> = {
   'xlsx.ts': 1,
   // 642차: 자르는 그림의 점(SVG의 좌표)과 기억하는 소재 크기의 끝수 — 보이는 수가 아님
   'buy-ui.ts': 4,
+  // 644차: 판에 섞어 자르는 그림의 점과 번호의 자리(SVG의 좌표 — 보이는 수가 아님)
+  'mix-ui.ts': 5,
   // 641차: 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
   'rest-ui.ts': 3,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)

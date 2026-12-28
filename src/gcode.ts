@@ -119,6 +119,11 @@ export interface GcodeOptions {
    * mm 0.001·inch 0.0001, A·B·C는 0.001도. 끄면 소수점 없는 큰 좌표가 많을 때 notices에 'integer-units'를 단다
    */
   integerUnits?: boolean;
+  /**
+   * 644차: Mach3/Mach4의 소수점 없는 휴지(`G4 P2` · 사이클의 P)가 1/1000초인가. 없으면 머리의 이름으로 읽고(Mach4만 적혔으면 1/1000초, Mach3만이면 초),
+   * 이름으로 가를 수 없으면 초로 읽고 묻는다(NcNotice 'mach-dwell')
+   */
+  machMilli?: boolean;
   /** 공구 길이 보정 H·반경 보정 D 번호가 공구 번호와 다르면 경고(기본 true) */
   checkToolNumbers?: boolean;
   /**
@@ -966,6 +971,16 @@ const whichCam = (head: string): string | null => {
   return READ_APART.test(code) ? (CENTERS.exec(code)?.[1] ?? null) : null;
 };
 
+/**
+ * 644차: 머리에 적힌 Mach의 판(「Mach3」 · 「Mach2/3」 → 3, 「Mach4」 → 4). 둘 다 적혔거나(FreeCAD 「mach3_mach4_post」) 하나도 없으면 null — 두 판은 소수점 없는 휴지를 다르게 읽는다:
+ * Mach4의 코드 설명은 「in milliseconds with no decimal point」, 소수점이 있으면 초(읽음)이고 Mach3은 초다
+ */
+function machNamed(head: string): 3 | 4 | null {
+  const seen = new Set<string>();
+  for (const m of head.matchAll(/(?:^|[^a-z0-9])mach\s*([234](?:\s*\/\s*[34])?)(?:mill|turn)?(?![a-z0-9])/gi)) for (const v of m[1]!) if (v === '3' || v === '4') seen.add(v);
+  return seen.size === 1 ? (seen.has('4') ? 4 : 3) : null;
+}
+
 /** 판별용 코드 글: 괄호 주석과 ; 주석을 뗀다 */
 let codeCache: { head: string; code: string } | null = null;
 function detectCode(head: string): string {
@@ -1642,8 +1657,9 @@ export class Runner extends NcEmitter {
   protected maxBlocks: number;
   protected hitLimit = false;
 
-  constructor(src: NcSource, opts: GcodeOptions, dialect: NcDialect, head: () => string) {
+  constructor(src: NcSource, opts: GcodeOptions, dialect: NcDialect, private readonly headOf: () => string) {
     super(src, opts.initialPosition, opts.maxMoves);
+    const head = headOf;
     this.o = opts;
     this.dialect = dialect;
     this.tiltView(null, null, this.off);
@@ -2566,7 +2582,19 @@ export class Runner extends NcEmitter {
     // 627차: Fanuc의 P에는 소수점을 적을 수 없다. 변수로 적은 P(`#1=500` 뒤의 `G4 P#1`)도 밀리초인데, 변수의 값은 소수점이 있는 것으로 봐서 500초였다
     if (blk.loose && Number.isInteger(v) && (this.dialect === 'fanuc' || this.dialect === 'iso')) return v / 1000;
     if ((this.dialect === 'fanuc' || this.dialect === 'iso' || this.dialect === 'haas') && !blk.dot[letter]) return v / 1000;
+    // 644차: Mach4는 소수점 없는 P가 1/1000초, Mach3은 초다. 전에는 둘을 묶어 늘 초로 읽어, Mach4의 `G4 P2000`(2초)이 33분이었다. 변수로 적은 P는 소수점이 있는 것으로 본다(글로 확인하지 못함)
+    if (this.dialect === 'mach3' && !blk.dot[letter] && v > 0 && this.machMilli(v)) return v / 1000;
     return v;
+  }
+  private milli: boolean | undefined;
+  private machMilli(p: number): boolean {
+    if (this.milli === undefined) {
+      const picked = this.o.machMilli;
+      const named = machNamed(this.headOf());
+      this.milli = picked ?? named === 4;
+      this.notices.push({ kind: 'mach-dwell', call: p, whole: this.milli, asked: picked !== undefined || named !== null });
+    }
+    return this.milli;
   }
 
   /** 563차: GRBL 1.1로 보아 그 표에 없는 코드를 알리는지(grblMissing) */

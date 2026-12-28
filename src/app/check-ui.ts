@@ -26,6 +26,7 @@ import { portLine } from './port-ui';
 import { powerCheck } from './power-ui';
 import { errorParts, type NcPayload } from './protocol';
 import { reachCheck } from './reach-ui';
+import { seatNotesIn, seatWcs } from '../seat-note';
 import { settingsOpenOptions } from './settings';
 import type { KitCut, PowerFacts, SimView } from './sim';
 import type { TouchHost, TouchRow } from './touch-ui';
@@ -193,7 +194,10 @@ function asksOf(d: NcDoc, skips: boolean): { title: Mixed; asks: Ask[] }[] {
     if (w !== was && w !== 255 && !wcs.has(w)) wcs.set(w, m.line[i]!);
     was = w;
   }
-  const zero = nc.kind === 'heidenhain' ? [ask(['작업 원점(프리셋)이 부품의 그 자리에 있는지'], [], true)] : [...wcs].map(([w, line]) => ((name) => ask(mix`작업 원점 ${{ file: name }}`, kept(setup?.origins[name], ['X', 'Y', 'Z']), true, wordLine(nc, line, name.replaceAll(' ', ''))))(docLate().wcsLabel(w, nc.dialect)));
+  // 644차: 여러 자리에 놓은 파일은 머리에 자리마다의 원점이 있다
+  const seats = seatNotesIn(nc.source);
+  const seatSays = (name: string): Mixed[] => seats.flatMap((s): Mixed[] => (s.wcs && s.at && s.n > 1 && seatWcs(s.wcs) === name ? [[`${fmtInt(s.n)}번 자리: 처음 자리의 원점에서 X${size(s.at[0])} Y${size(s.at[1])} Z${size(s.at[2])}`]] : []));
+  const zero = nc.kind === 'heidenhain' ? [ask(['작업 원점(프리셋)이 부품의 그 자리에 있는지'], [], true)] : [...wcs].map(([w, line]) => ((name) => ask(mix`작업 원점 ${{ file: name }}`, [...seatSays(name), ...kept(setup?.origins[name], ['X', 'Y', 'Z'])], true, wordLine(nc, line, name.replaceAll(' ', ''))))(docLate().wcsLabel(w, nc.dialect)));
   const rows = toolAsks(nc).filter((t) => t.tool >= 0);
   const tools = rows.map((t) => {
     const [name] = toolName(d, t.tool);

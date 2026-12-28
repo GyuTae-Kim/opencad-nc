@@ -143,6 +143,59 @@ it('다른 컨트롤러 · 선반은 더할 수 있어도 까닭을 말하고 �
   }
 });
 
+it('644차: 연 프로그램을 여러 자리에 놓으면 공구를 묻지 않고 한 파일로 짓는다. 건너가는 높이와 자리마다의 원점을 말하고 머리에 적는다', async () => {
+  const kept = vi.spyOn(files, 'saveText').mockImplementation(() => {});
+  const { startJoin } = await import('../../src/app/join-ui');
+  const text = A.replaceAll('G0 Z50.\n', 'G0 Z50.\nM9\nM5\nG91 G28 Z0.\nM1\nG90\n');
+  const nc = { dialect: 'fanuc' };
+  const d = createDoc('a.nc', 1, parseForView('a.nc', enc.encode(text), nc as never), nc as never);
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.replaceChildren(app);
+  startJoin({ host: { doc: d, settings: defaultSettings(), touch: false } } as never, d);
+  const told = (): string => box().querySelector('.jn-seats .ce-note')!.textContent!;
+  button('자리 놓기').click();
+  expect(told()).toBe('넣지 않은 값: 자리의 수(둘부터)');
+  put('자리의 수(처음 것까지)', '8');
+  put('한 줄에 놓는 수', '4');
+  button('자리 놓기').click();
+  expect(told()).toBe('넣지 않은 값: X 간격, Y 간격');
+  put('자리의 X 간격', '100');
+  put('자리의 Y 간격', '80');
+  // G59까지 여섯이다: 더 있는지는 묻는다
+  button('자리 놓기').click();
+  expect([told(), left(box())]).toEqual(['작업 좌표계가 2개 모자랍니다. 기계에 있는 좌표계를 고르거나, 한 좌표계로 옮겨 적으십시오.', []]);
+  put('자리의 수(처음 것까지)', '3');
+  put('한 줄에 놓는 수', '2');
+  button('자리 놓기').click();
+  expect([...box().querySelectorAll('.jn-row')].slice(1).map((r) => [...r.querySelectorAll<HTMLInputElement>('input, select')].map((x) => x.value).join(' '))).toEqual(['G55 100 0  0', 'G56 0 80  0']);
+  expect(box().querySelectorAll('.jn-tool').length).toBe(0);
+  put('3번째 프로그램 원점의 높이 Z', '20');
+  put('공구를 바꾸지 않고 자리를 건너가는 높이 Z', '15');
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(box().querySelector('.rs-why')?.textContent).toMatch(/^3 a\.nc 건너가는 높이 Z15이\(가\) 이 자리의 윗면\(Z\d+\)보다 높지 않습니다\.$/));
+  // 프로그램이 스스로 올리는 높이 Z50에, 원점이 20 높은 자리까지
+  button('프로그램의 안전 높이로').click();
+  expect(box().querySelector<HTMLInputElement>('.jn-height input')!.value).toBe('70');
+  put('공구를 바꾸지 않고 자리를 건너가는 높이 Z', '40');
+  button('짓고 견주기').click();
+  await vi.waitFor(() => expect(button('새 파일로 저장').disabled).toBe(false));
+  const said = box().querySelector('.rs-body')!.textContent!;
+  expect([/공구 교환 6번 → 2번/.test(said), /Z40\(으\)로 자리를 건너간 데 4곳/.test(said), /M1 4개는 뺐습니다/.test(said), /낮은 급속이 다른 부품을 지나지 않습니다/.test(said), /보지 못했습니다: a\.nc/.test(said), left(box())]).toEqual([true, true, true, true, true, []]);
+  expect([...box().querySelectorAll('table[aria-label="자리마다의 원점"] tbody tr')].map((r) => [...r.children].map((c) => c.textContent).join(' | '))).toEqual(['1 a.nc | G54 | 0 | 0 | 0', '2 a.nc | G55 | 100 | 0 | 0', '3 a.nc | G56 | 0 | 80 | 20']);
+  button('새 파일로 저장').click();
+  await vi.waitFor(() => expect(kept).toHaveBeenCalled());
+  const made = new TextDecoder().decode(kept.mock.calls[0]![2]);
+  expect(made).toMatch(/^%\r?\nO1\n\(SEAT 1 G54\)\n\(SEAT 2 G55 X100\. Y0\. Z0\.\)\n\(SEAT 3 G56 X0\. Y80\. Z20\.\)\n/);
+  // 첫 자리에서 물러나는 줄은 기계 끝이 아니라 정한 높이이고, 길이 보정을 끄지 않는다. 높은 자리에서는 그만큼 낮게 적는다
+  expect(made).toContain('G0 Z50.\n(PROGRAM 2 T1)\nG90 G0 Z50.\nG90 G0 G17 G21 G40\nG94\nG55\n');
+  expect([made.match(/G28/g)!.length, made.match(/M6/g)!.length, made.match(/^M1$/gm)!.length]).toEqual([2, 2, 2]);
+  // 시트와 확인 화면이 머리의 주석을 읽는다
+  const { seatNotesIn } = await import('../../src/seat-note');
+  const again = parseForView('b.nc', enc.encode(made), nc as never).nc!;
+  expect([seatNotesIn(again.source).map((s) => [s.n, s.wcs, ...(s.at ?? [])]), seatNotesIn(d.nc!.source)]).toEqual([[[1, 'G54', 0, 0, 0], [2, 'G55', 100, 0, 0], [3, 'G56', 0, 80, 20]], []]);
+});
+
 it('628차: Heidenhain은 프리셋을 나누고, 이름으로 부르는 공구와 DR을 그대로 두고 합친다. 좌표를 옮기는 칸은 없다', async () => {
   const kept = vi.spyOn(files, 'saveText').mockImplementation(() => {});
   const { startJoin } = await import('../../src/app/join-ui');

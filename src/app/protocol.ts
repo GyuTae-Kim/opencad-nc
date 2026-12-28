@@ -35,6 +35,8 @@ export interface NcOpenOptions {
   latheDiameter?: boolean;
   /** 소수점 없는 좌표 값을 최소 입력 단위로(G-code, Fanuc DPI = 0 꼴) */
   integerUnits?: boolean;
+  /** 644차: Mach3/Mach4의 소수점 없는 휴지가 1/1000초인가(없으면 머리의 이름으로) */
+  machMilli?: boolean;
   /** 회전축 A·B·C 감기(G-code) */
   rotary?: boolean;
   /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */

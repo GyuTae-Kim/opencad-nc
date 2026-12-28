@@ -428,6 +428,15 @@ table.grid.rs-rows .mono {
 }
 
 /* 625차: 여러 프로그램 합치기 */
+/* 644차: 칸 밑의 풀이와 답은 이름 칸에 갇히지 않게 줄 밖에 둔다 */
+.jn-seats .ce-note,
+.jn-height .ce-note {
+  margin: 4px 0 0;
+}
+.jn-seats .ce-note:empty,
+.jn-height .ce-note:empty {
+  display: none;
+}
 .jn-row .k,
 .jn-tool .k {
   overflow-wrap: anywhere;
@@ -914,6 +923,9 @@ b.qu-late {
   fill: var(--text);
   font-weight: 600;
 }
+.by-part {
+  fill: var(--text);
+}
 .by-steps {
   margin: 4px 0 0;
   padding-inline-start: 1.6rem;
@@ -935,7 +947,8 @@ b.qu-late {
   .sheet .by-cut {
     stroke: #000;
   }
-  .sheet .by-no {
+  .sheet .by-no,
+  .sheet .by-part {
     fill: #000;
   }
 }

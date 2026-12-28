@@ -215,7 +215,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
       h('div', { class: 'share-actions' }, more),
     );
   }
-  /** 643차: 한 봉에 섞어 자를 다른 부품 */
+  /** 643차: 한 봉이나 판에 섞어 자를 다른 부품 */
   function drawMix(): void {
     const rows = (): MixRow[] => part().more ?? [];
     const setAt = (i: number, patch: Partial<MixRow>): void => setPart({ more: rows().map((r, k) => (k === i ? { ...r, ...patch } : r)) });
@@ -261,7 +261,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
           }),
         );
       }),
-      h('p', { class: 'ce-note' }, '크기가 다른 부품을 넣으면 한 봉에 섞어 자르는 차례를 찾습니다. 여기에는 깎을 여유와 물리는 몫까지 든 토막의 크기를 넣으십시오. 봉과 파이프에서만 섞습니다.'),
+      h('p', { class: 'ce-note' }, '크기가 다른 부품을 넣으면 한 봉이나 판에 섞어 자르는 차례를 찾습니다. 여기에는 깎을 여유와 물리는 몫까지 든 토막의 크기를 넣으십시오.'),
       h('div', { class: 'share-actions' }, small('함께 자를 부품 한 줄 더하기', () => add({ name: '', shape: part().shape, size: [], grain: part().grain, count: null })), from),
     );
   }
@@ -451,7 +451,7 @@ export function startBuy(p: InfoPanel, d: NcDoc): void {
       void sliced(mixOf(m.ask), () => open && mine === turn).then(
         (mix) => {
           if (!mix || !open || mine !== turn) return;
-          mixed = { ask: m.ask, mix, names: ['', ...v.more!.map((r) => r.name)], shop: m.shop.map((i) => shop[i]!), have: m.have.map((i) => have[i]!), sheets: m.sheets, density: bench.density, foreign: foreign ? currency : '' };
+          mixed = { ask: m.ask, mix, names: ['', ...v.more!.map((r) => r.name)], shop: m.shop.map((i) => shop[i]!), have: m.have.map((i) => have[i]!), density: bench.density, foreign: foreign ? currency : '' };
           mixed.names[0] = d.name;
           told.textContent = '';
           for (const b of [print, csv, xlsx]) b.disabled = false;

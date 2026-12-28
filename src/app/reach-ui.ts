@@ -22,6 +22,7 @@ import type { LoadCell } from './load-ui';
 import { machine, none, shop } from './machine';
 import { COORD_RANGE, NUM_ANY, readNum, type InfoPanel } from './panel-info';
 import { errorParts } from './protocol';
+import { seatWcs, type SeatNote } from '../seat-note';
 import { settingsOpenOptions, type NcSettings, type Xyz } from './settings';
 
 /** 저장한 파일의 표지 */
@@ -119,14 +120,18 @@ export async function reachCheck(d: NcDoc, settings: NcSettings): Promise<CheckL
   });
 }
 
-/** 624차: 지은 글이 지금 고른 기계의 이동 범위에 드는지 [기계 이름, 한 줄]. 범위를 넣지 않았으면 null */
-export async function reachOnce(d: NcDoc, bytes: Uint8Array<ArrayBuffer>, settings: NcSettings): Promise<[string, string] | null> {
+/** 624차: 지은 글이 지금 고른 기계의 이동 범위에 드는지 [기계 이름, 한 줄]. 범위를 넣지 않았으면 null. 644차: seats = 처음 자리의 원점에서 잰 자리들 — 원점을 넣지 않은 좌표계는 처음 것에서 셈한다 */
+export async function reachOnce(d: NcDoc, bytes: Uint8Array<ArrayBuffer>, settings: NcSettings, seats: readonly SeatNote[] = []): Promise<[string, string] | null> {
   const { use, list } = shop.get();
   const setup = list[use];
   if (!setup || [...setup.min, ...setup.max].every((v) => v === null)) return null;
   const nc = d.nc!;
   const own = new ParseWorkerClient();
-  const opts = { ...d.ncOptions, ...settingsOpenOptions(settings), dialect: nc.dialect, lathe: !!nc.lathe, jobMain: undefined, reach: setupFor(d) };
+  const reach0 = setupFor(d);
+  const base = seats[0]?.wcs ? reach0.origins[seatWcs(seats[0].wcs)] : undefined;
+  const origins = { ...reach0.origins };
+  if (base) for (const { wcs, at } of seats.slice(1)) if (wcs && at) origins[seatWcs(wcs)] = [0, 1, 2].map((a) => origins[seatWcs(wcs)]?.[a] ?? (base[a] == null ? null : base[a] + at[a]! * (nc.units === 'inch' ? 25.4 : 1)));
+  const opts = { ...d.ncOptions, ...settingsOpenOptions(settings), dialect: nc.dialect, lathe: !!nc.lathe, jobMain: undefined, reach: { ...reach0, origins } };
   const { reach } = await own.open(d.name, bytes.slice().buffer, opts).finally(() => own.dispose());
   return reach ? [use, verdict(d, setup, reach)] : null;
 }

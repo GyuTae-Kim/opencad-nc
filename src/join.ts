@@ -12,10 +12,10 @@
  * 일의 양: 줄 수의 합 + 이동 수 × 프로그램 수(지나는 자리). 차례 찾기는 볼 자리의 수(MOST_ORDERS)까지만 모두 따지고, 넘으면 어림한 차례를 쓰고 그렇게 말한다.
  */
 import { editBase, editedBytes, type Piece } from './edit';
-import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID, type NcDialect } from './model';
+import { FLAG_MACHINE, FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_DRILL, MOVE_RAPID, type NcDialect } from './model';
 import type { Again } from './again';
 import { AGAIN_DIFFERS, NO_OWN_FEED, NO_OWN_PLACE, NO_OWN_SPEED, N_OPENED, N_STAYS, Rely, opened } from './opening';
-import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, digitsOf, gsOf, has, isWcs, moving, parks, prelude, readRow, start, stop, writeNum, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
+import { NO_END, SAME, SKIP, STEP, Stop, Walker, borrowsFeed, changesOf, commentsIn, digitsOf, gsOf, has, isWcs, moving, parks, prelude, readRow, start, stop, writeNum, type At, type Change, type Chunk, type PlaceDoc, type PlaceRow, type Row, type Side, type Word } from './place';
 import { callOf, type Why } from './restart';
 import { sourceLine } from './text';
 import { heiLine, sieLine } from './words';
@@ -38,6 +38,12 @@ export interface JoinAsk {
   wcs: readonly (string | null)[];
   /** 같은 공구로 고른 것: 「프로그램:T」 → 앞 프로그램의 「프로그램:T」 */
   same: ReadonlyMap<string, string>;
+  /** 644차: 앞의 그 프로그램과 같은 프로그램이다(다른 자리에 한 벌 더). 번호를 모두 함께 쓴다 — D도 같은 뜻이다 */
+  twin?: readonly (number | null)[];
+  /** 644차: 공구를 바꾸지 않고 자리를 건너갈 때의 높이(처음 프로그램의 좌표)와, 프로그램마다 원점이 처음 원점보다 높은 만큼. 없으면 늘 기계 끝까지 물린다 */
+  over?: { z: number; rise: readonly number[] } | null;
+  /** 644차: 파일의 처음에 적을 주석(자리마다의 원점) */
+  seats?: readonly string[];
 }
 /** 프로그램 하나에서 번호가 어디로 가는가 */
 export interface JoinMap {
@@ -66,6 +72,8 @@ export interface Joined {
   /** 626차: 새 파일이 도는 공구 교환(줄은 source의 것) */
   changes: Change[];
   digits: number;
+  /** 644차: 정한 높이로 건너간 수와, 공구를 바꾸지 않는데도 기계 끝까지 물린 데(몇째 프로그램으로 갈 때, 까닭) */
+  low?: { done: number; stops: number; high: { part: number; line: number; text: string }[] };
   /** 628차: Sinumerik · Heidenhain(src/join-words.ts) — 프로그램마다 공구를 부르는 글과, 프리셋이 가는 데 */
   words?: { called: ReadonlyMap<number, string>[]; /** 일부러 뺀 줄(이은 줄 번호) */ gone: ReadonlySet<number>; presets: { first: string; to: ReadonlyMap<string, string> }[] };
 }
@@ -97,6 +105,9 @@ export const NUMBER_VAR = '공구나 보정, 좌표계의 번호를 변수나 �
 export const SUB_TOOL = '부프로그램 안에서 공구를 바꿔, 공구마다 모을 수 없습니다. 「부품마다 끝까지」를 고르십시오.';
 const SUB_ONLY = '부프로그램 안에서만 공구를 바꿔, 어디서 이어야 할지 정할 수 없습니다.';
 export const ONE = '합칠 프로그램을 하나 더 넣으십시오.';
+const LOW_ENTRY = '공구를 부른 뒤 Z를 적기 앞에 X와 Y의 절대 좌표로 급속으로 가지 않습니다.';
+const LOW_LENGTH = '앞에서 켠 길이 보정(H)을 그대로 이어 쓰는지 알 수 없습니다.';
+const LOW_LEAVE = '앞 프로그램이 이 높이로 물러날 수 있는 상태로 끝나지 않습니다.';
 
 const N_SAME_D = (list: string): string => `같은 공구로 골랐어도 D는 따로 둡니다(${list}). 한쪽은 반지름 전체를, 다른 쪽은 마모만 넣는 프로그램일 수 있습니다. 저마다 값을 넣으십시오.`;
 const N_TABLE = (list: string): string => `공구 표에 새 번호를 넣으십시오: ${list}`;
@@ -214,6 +225,10 @@ interface Seg {
   /** 630차: 앞 공구가 멈춘 자리에 기대는 데와, 그 자리(이 프로그램에서 적은 좌표를 알 때만) */
   lean: Lean | null;
   held: [number, number] | null;
+  /** 644차: 끝에서 공구를 물리고 멈추는 줄들의 처음(없으면 to)과, 거기에 들어설 때의 상태와 그 앞의 이동 */
+  rest: number;
+  calm: At;
+  stay: number;
 }
 interface Read {
   part: number;
@@ -390,7 +405,8 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
     while (i > w.calls[k - 1]!.line + 1 && prelude(w.row(i - 1))) i--;
     return i;
   });
-  for (const l of [...from, w.end]) w.want.set(l, null);
+  const rests = from.map((f, k) => restOf(w, Math.max(f, w.calls[k]!.line), from[k + 1] ?? w.end));
+  for (const l of [...from, w.end, ...rests]) w.want.set(l, null);
   yield* w.run(() => {});
   const at = (l: number): At => (l ? (w.want.get(l) ?? start()) : start());
   // 끝 줄에 함께 적은 것(M9 M30)도 그 부품의 마지막 토막에 옮겨 적으므로, 그 뒤의 상태로 잇는다(627차 검토: 다음 공구에 M8을 다시 적지 않아 합치기를 거절했다)
@@ -398,10 +414,78 @@ function* read(part: number, doc: PlaceDoc): Generator<void, Read> {
   w.modal(w.row(w.end), w.end, ended);
   const segs = w.calls.map((c, k): Seg => {
     const to = from[k + 1] ?? w.end;
-    return { from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: k + 1 < from.length ? at(to) : ended, lean: leans[k]!.lean.lean, held: k ? leans[k]!.held : null };
+    let stay = w.calls[k + 1]?.move ?? doc.moves.count;
+    while (stay > c.move && doc.moves.line[stay - 1]! >= rests[k]! && doc.moves.line[stay - 1]! <= to) stay--;
+    return { rest: rests[k]!, calm: at(rests[k]!), stay, from: from[k]!, to, call: c.line, tool: called[k]!, move: k ? c.move : 0, last: w.calls[k + 1]?.move ?? doc.moves.count, was: at(from[k]!), now: k + 1 < from.length ? at(to) : ended, lean: leans[k]!.lean.lean, held: k ? leans[k]!.held : null };
   });
   const inner = w.inner < 0 ? [] : ((yield* changesOf(doc)) ?? []).filter((x) => x[0] !== x[2]);
   return { part, doc, w, segs, tools, inner, both, wcs, subs, labels, numbers, m6, rely };
+}
+
+/** 644차: 토막의 끝에서 공구를 기계 끝으로 물리고 주축과 절삭유를 멈추는 줄들. 물리는 줄이 없으면 토막의 끝이다 */
+const HOMES = [28, 30, 53];
+const QUIET_G = new Set([...HOMES, 0, 40, 49, 80, 90, 91]);
+const QUIET_M = new Set([1, 5, 9, 19]);
+const quiet = (r: Row): boolean => !r.skip && !r.set && r.words.every((x) => !x.comma && (x.c === 'N' || (x.c === 'G' && x.v !== null && QUIET_G.has(x.v)) || (x.c === 'M' && x.v !== null && QUIET_M.has(x.v)) || ('XYZ'.includes(x.c) && x.v === 0 && gsOf(r).some((g) => HOMES.includes(g)))));
+function restOf(w: Walker, call: number, to: number): number {
+  let [at, home] = [to, false];
+  for (let i = to - 1; i > call && quiet(w.row(i)); i--) {
+    if (!w.row(i).words.length) continue;
+    at = i;
+    home ||= gsOf(w.row(i)).some((g) => HOMES.includes(g));
+  }
+  return home ? at : to;
+}
+/**
+ * 644차: 공구를 바꾸지 않고 정한 높이로 건너가 이 토막을 시작할 수 있는가. Z를 적기 앞에 X와 Y로 모두 급속으로 가고, 첫 Z는 길이 보정을 켠 줄이나 그 뒤여야 한다(앞에서 켠 보정이 그대로면 그 줄은 아무것도 바꾸지 않는다).
+ * 돌려주는 것은 첫 이동의 줄(그 앞의 물리는 줄과 G49는 뺀다)이나 까닭
+ */
+function lowEntry(prev: { r: Read; s: Seg; h: (n: number) => number }, r: Read, s: Seg, h: (n: number) => number): number | Why {
+  const no = (text: string, line: number): Why => ({ text, line });
+  const { moves: m } = prev.r.doc;
+  const last = prev.s.stay - 1;
+  if (last < prev.s.move || parks(m.flags[last]!) || m.flags[last]! & (FLAG_MACHINE_EST | FLAG_START_EST) || prev.s.calm.comp || prev.s.calm.frame) return no(LOW_LEAVE, s.call);
+  const [row0, end] = [prev.r.w.row(prev.r.w.end), prev.s === prev.r.segs[prev.r.segs.length - 1]];
+  if (end && !quiet({ ...row0, words: row0.words.filter((w) => !ends(w)) })) return no(LOW_LEAVE, s.call);
+  let [abs, motion, first] = [s.was.abs, s.was.motion, -1];
+  const long = !!(m.flags[last]! & FLAG_TOOL_LENGTH);
+  const known = [false, false];
+  let on = false;
+  for (let i = s.from; i < s.to; i++) {
+    const row = r.w.row(i);
+    if (!row.words.length && !row.set) continue;
+    const gs = gsOf(row);
+    if (row.skip || row.set || macro(row) || ms(row).some((x) => x === 98 || x === 97 || x === 0) || gs.includes(44)) return no(LOW_ENTRY, i);
+    const home = gs.some((g) => HOMES.includes(g));
+    for (const g of gs) {
+      if (g === 90 || g === 91) abs = g === 90;
+      else if (g <= 3) motion = g;
+      else if (g >= 73 && g <= 89 && g !== 80) motion = g;
+    }
+    if (first < 0) {
+      if (home && quiet(row)) continue;
+      if (!has(row, 'X') && !has(row, 'Y') && !has(row, 'Z')) {
+        on ||= gs.includes(43);
+        if (gs.includes(49)) on = false;
+        continue;
+      }
+      first = i;
+    }
+    if (home || gs.includes(49)) return no(LOW_LENGTH, i);
+    on ||= gs.includes(43);
+    // X만 적고 다음 줄에 Y를 적어도 된다: Z를 적기 앞에 둘 다 절대로 가면 앞 자리의 값이 남지 않는다
+    if (moving(row) && (motion || !abs || gs.some((g) => g > 3 && NOT_PLACE.has(g)))) return no(LOW_ENTRY, i);
+    for (const [q, c] of ['X', 'Y'].entries()) if (has(row, c)) known[q] = true;
+    if (!has(row, 'Z')) continue;
+    if (!known[0] || !known[1] || has(row, 'X') || has(row, 'Y')) return no(LOW_ENTRY, i);
+    if (on !== long) return no(LOW_LENGTH, i);
+    if (!long) return first;
+    // 이 토막이 켠 H의 새 번호가 앞에서 켠 것과 같은가(Z를 적은 줄부터 본다: 그 앞의 급속에는 처음 프로그램에서 앞 공구의 H가 켜져 있을 수 있다)
+    const { moves: q } = r.doc;
+    for (let k = s.move; k < s.last; k++) if (q.line[k]! >= i && q.flags[k]! & FLAG_TOOL_LENGTH) return h(q.hNum[k]!) === prev.h(m.hNum[last]!) ? first : no(LOW_LENGTH, i);
+    return no(LOW_LENGTH, i);
+  }
+  return no(LOW_ENTRY, s.call);
 }
 
 export const TOOK_INC = (axis: string): string => `공구를 부른 뒤 처음 적은 ${axis} 값이 증분입니다. 앞 공구가 멈춘 자리에서 재므로 합치면 다른 데를 깎습니다. 이 줄의 ${axis} 값을 절대 좌표로 고친 뒤에 합치십시오.`;
@@ -534,7 +618,7 @@ export const free = (used: ReadonlySet<number>, from = 1): number => {
   return from;
 };
 /** T · H · D의 짝. 앞 프로그램의 번호는 그대로 둔다 */
-function numbersOf(reads: readonly Read[], same: JoinAsk['same'], notes: Joined['notes']): JoinMap[] {
+function numbersOf(reads: readonly Read[], same: JoinAsk['same'], notes: Joined['notes'], twin: NonNullable<JoinAsk['twin']> = []): JoinMap[] {
   const maps = reads.map((): JoinMap => ({ t: new Map([[0, 0]]), h: new Map([[0, 0]]), d: new Map([[0, 0]]), wcs: new Map() }));
   const shared = table(reads[0]!.doc.dialect);
   const regs = (r: Read): number[] => [...r.tools].flatMap(([t, x]) => (shared ? [t, ...x.h, ...x.d] : [...x.h, ...x.d]));
@@ -553,6 +637,9 @@ function numbersOf(reads: readonly Read[], same: JoinAsk['same'], notes: Joined[
   const added = new Set<number>();
   reads.forEach((r, k) => {
     const map = maps[k]!;
+    // 644차: 같은 프로그램을 한 벌 더 놓은 것은 번호를 모두 함께 쓴다
+    const own = twin[k] ?? null;
+    if (own !== null) return void Object.assign(map, { t: new Map(maps[own]!.t), h: new Map(maps[own]!.h), d: new Map(maps[own]!.d) });
     const roots = new Set<string>();
     mine = new Map();
     // 앞 프로그램들이 쓰는 번호(이 프로그램이 받는 것은 끝에 더한다)
@@ -763,9 +850,9 @@ function borrows(w: Walker, s: Seg): { speed: boolean; motion: boolean; spin: bo
   }
   return { speed, motion, spin };
 }
-/** unit = 단위 코드를 적는가, arcs = 원호의 중심을 적는 법(G90.1 · G91.1)을 적는가. 앞 토막(prev, 파일의 처음이면 null)에서 이 토막(s)으로 넘어가는 줄: [공구를 부르기 앞, 부른 뒤] */
-function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, returns: boolean, unit: boolean, arcs: boolean): [string[], string[]] {
-  const now = prev?.s.now ?? start();
+/** low = 정한 높이로 건너간다(물러나는 줄). null이면 기계 끝까지 물린다. unit = 단위 코드를 적는가, arcs = 원호의 중심을 적는 법(G90.1 · G91.1)을 적는가. 앞 토막(prev, 파일의 처음이면 null)에서 이 토막(s)으로 넘어가는 줄: [공구를 부르기 앞, 부른 뒤] */
+function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, returns: boolean, unit: boolean, arcs: boolean, low: string | null = null): [string[], string[]] {
+  const now = (low === null ? prev?.s.now : prev?.s.calm) ?? start();
   const { was } = s;
   const { dialect, units } = r.doc;
   if (prev && now.comp) throw new Stop({ text: COMP, line: prev.s.to - 1, part: prev.r.part } as JoinWhy);
@@ -778,9 +865,11 @@ function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, r
   if (running && need.spin) out.push('M5');
   const wet = (x: At): boolean => x.cool === 'M7' || x.cool === 'M8';
   if (wet(now) && !wet(was)) out.push('M9');
-  if (prev && !homed(prev.r.w, prev.s)) out.push(dialect === 'linuxcnc' ? 'G53 G0 Z0.' : 'G91 G28 Z0.');
-  out.push(`${was.abs ? 'G90' : 'G91'} G${17 + was.plane} ${unit ? (units === 'inch' ? 'G20 ' : 'G21 ') : ''}G40 G49 G80`);
-  out.push([was.per || 'G94', ...(returns ? [was.ret || 'G98'] : []), ...(need.motion && was.motion < 2 ? [`G${was.motion}`] : [])].join(' '));
+  if (low !== null) out.push(low);
+  else if (prev && !homed(prev.r.w, prev.s)) out.push(dialect === 'linuxcnc' ? 'G53 G0 Z0.' : 'G91 G28 Z0.');
+  // 644차: 정한 높이로 건너갈 때는 길이 보정을 켠 채다. 끄면 공구 길이만큼 내려간다
+  out.push(low === null ? `${was.abs ? 'G90' : 'G91'} G${17 + was.plane} ${unit ? (units === 'inch' ? 'G20 ' : 'G21 ') : ''}G40 G49 G80` : `G90 G0 G${17 + was.plane} ${unit ? (units === 'inch' ? 'G20 ' : 'G21 ') : ''}G40`);
+  out.push([was.per || 'G94', ...(returns ? [was.ret || 'G98'] : []), ...(low === null && need.motion && was.motion < 2 ? [`G${was.motion}`] : [])].join(' '));
   if (arcs) out.push(was.arcAbs ? 'G90.1' : 'G91.1');
   out.push(map.wcs.get(was.wcs || 'G54') ?? 'G54');
   const after: string[] = [];
@@ -792,6 +881,8 @@ function seam(prev: { r: Read; s: Seg } | null, r: Read, s: Seg, map: JoinMap, r
   return [out, after];
 }
 
+/** 그 자릿수로 올림한 값: 건너가는 높이가 낮아지지 않게 */
+const roundUp = (v: number, digits: number): number => Math.ceil(v * 10 ** digits - 1e-6) / 10 ** digits;
 /** 이어받던 X · Y를 적는 줄. 적을 수 없으면(모르거나 자릿수에 담기지 않으면) null */
 function heldLine(s: Seg, digits: number): string | null {
   if (!s.held || !s.lean) return null;
@@ -834,7 +925,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     for (const r of reads) if (!r.segs.length) throw new Stop({ text: NO_TOOL, line: -1, part: r.part } as JoinWhy);
     let maps: JoinMap[];
     try {
-      maps = numbersOf(reads, ask.same, notes);
+      maps = numbersOf(reads, ask.same, notes, ask.twin);
     } catch (e) {
       if (e instanceof Stop) e.why = { part: -1, ...e.why } as JoinWhy;
       throw e;
@@ -934,14 +1025,37 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       const t = tool(k, s);
       return { k, s, t, natural, swap: natural || !before || tool(before.k, before.s) !== t };
     });
+    // 644차: 공구를 바꾸지 않는 이음 가운데 정한 높이로 건너갈 수 있는 것 — 물러나는 줄과 첫 이동의 줄
+    const { over } = ask;
+    const low: Joined['low'] = { done: 0, stops: 0, high: [] };
+    const lows = plan.map(({ k, s, natural, swap }, at): { up: string; first: number; z: number } | null => {
+      const before = plan[at - 1];
+      if (!over || !before || natural || swap) return null;
+      const r = reads[k]!;
+      const prev = { r: reads[before.k]!, s: before.s };
+      const h = (p: number) => (n: number): number => maps[p]!.h.get(n) ?? n;
+      const got = lowEntry({ ...prev, h: h(before.k) }, r, s, h(k));
+      if (typeof got !== 'number') {
+        low.high.push({ part: k, ...got });
+        return null;
+      }
+      low.done++;
+      const z = roundUp(over.z - over.rise[before.k]!, digits);
+      const here = prev.r.doc.moves.points[prev.s.stay * 3 + 2]!;
+      for (let i = prev.s.rest; i < prev.s.to; i++) if (ms(prev.r.w.row(i)).includes(1)) low.stops++;
+      // 이미 더 높으면 그 높이를 적는다: 사이클에서 나온 높이(G98)를 다르게 읽는 기계에서도 낮은 데서 건너가지 않는다
+      return { up: `G90 G0 Z${writeNum(Math.max(z, roundUp(here, digits)), '0.', digits, false)}`, first: got, z };
+    });
     plan.forEach(({ k, s, t, natural, swap }, at) => {
       const r = reads[k]!;
       const map = maps[k]!;
+      const lifted = lows[at]!;
+      const leaves = !!lows[at + 1];
       const before = plan[at - 1];
       let after: string[] = [];
       // 처음 프로그램의 첫 토막으로 시작하면 제 머리말이 있다
       if (before ? !natural : k > 0 || s !== r.segs[0]) {
-        const [pre, post] = seam(before ? { r: reads[before.k]!, s: before.s } : null, r, s, map, returns, coded.includes(true), arcs);
+        const [pre, post] = seam(before ? { r: reads[before.k]!, s: before.s } : null, r, s, map, returns, coded.includes(true), arcs, lifted ? lifted.up : null);
         say(k, `(PROGRAM ${k + 1} T${t})`, ...pre);
         after = post;
         // 630차: 앞 공구가 멈춘 자리를 이어받는 토막. 그 자리를 알면 적어 넣고, 모르면 말한다
@@ -963,6 +1077,12 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
         const src = r.w.text(i);
         // 뒤 프로그램의 %와 프로그램 번호는 뺀다
         if (k && /^\s*%/.test(src)) continue;
+        // 644차: 정한 높이로 건너가면 기계 끝으로 물리고 멈추던 줄은 뺀다(주석만 남긴다)
+        if (row.words.length && quiet(row) && ((lifted && i < lifted.first) || (leaves && i >= s.rest))) {
+          const note = commentsIn(src);
+          if (note) out.push({ k, from: i, text: relabel(note, map) });
+          continue;
+        }
         let text: string;
         if (i <= s.call && (has(row, 'T') || ms(row).includes(6))) text = edited(r, i, map, names[k]!, { t: swap ? t : null, m6: swap, put: bare });
         else if (r.m6 && has(row, 'T') && !macro(row)) {
@@ -973,12 +1093,16 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
           const o = word(row, 'O')!;
           text = relabel(apply(src, [{ at: o.at, end: o.end, text: '' }]), map);
         }
+        if (lifted && i < lifted.first && !row.set) {
+          const off = readRow(text).words.filter((w) => w.c === 'G' && w.v === 49);
+          if (off.length) text = apply(text, off.map((w) => ({ at: w.at, end: w.end, text: '' })));
+        }
         if (text === src) out.push({ k, from: i, text: null });
         else if (!empty(text)) out.push({ k, from: i, text });
         if (i === s.call) say(k, ...after);
       }
       // M30과 한 줄에 적은 것(G28 X0 Y0 M30)은 그 부품의 마지막 토막에 든다
-      if (s === r.segs[r.segs.length - 1] && r.w.row(r.w.end).words.some((w) => w.c !== 'N' && !ends(w))) {
+      if (!leaves && s === r.segs[r.segs.length - 1] && r.w.row(r.w.end).words.some((w) => w.c !== 'N' && !ends(w))) {
         const text = edited(r, r.w.end, map, names[k]!, null, true);
         if (!empty(text)) out.push({ k, from: r.w.end, text });
       }
@@ -986,8 +1110,9 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
       if (swap) changes.push([starts[k]! + s.call, t, 0]);
       for (const [line, n, main] of r.inner) if (main >= s.from && main < s.to) changes.push([starts[k]! + line, map.t.get(n) ?? n, 0]);
       // 처음에 이어져 있던 토막은 한 덩어리로 견준다
-      if (natural) chunks[chunks.length - 1]!.to = s.last;
-      else chunks.push({ from: s.move, to: s.last, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0], line: s.from });
+      const to = leaves ? s.stay : s.last;
+      if (natural) chunks[chunks.length - 1]!.to = to;
+      else chunks.push({ from: s.move, to, t: SAME, link: true, side: sides[k]!, apart: s !== r.segs[0], line: s.from, ...(lifted ? { low: lifted.z } : {}) });
     });
     // ── 끝 ──
     const last = r0.w.row(r0.w.end).words;
@@ -1020,7 +1145,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     const at54 = own && rely.used.has('wcs') && maps.some((m) => [...m.wcs.values()].some((v) => v !== 'G54')) ? ['G54'] : [];
     const frames = FRAMES.filter((g) => (!own || rely.used.has(g)) && relies.some((r) => r.said.get(g)?.has('on')));
     const top = [...unit, ...(modal.length ? [modal.join(' ')] : []), ...at54, ...frames];
-    putTop(out, head, top);
+    putTop(out, head, [...(ask.seats ?? []), ...top]);
     // 단위를 적은 것은 N_MM · N_INCH가 말한다
     if (top.length > unit.length) notes.push({ text: N_OPENED(top.slice(unit.length).join(' ')), line: -1, part: 0 });
 
@@ -1045,7 +1170,7 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     const { bytes: whole, source, rows, lost } = yield* assemble(parts, out, starts, (k, i) => reads[k]!.w.text(i));
     if (lost) notes.push({ text: N_CHARS, line: -1 });
     const swaps: Joined['swaps'] = [reads.reduce((n, r) => n + r.segs.length, 0), order.filter((x) => x.swap).length];
-    return { ok: true, made: { bytes: whole, rows, source, starts, chunks, notes, maps, regs: reads.map((r) => r.tools), order, swaps, changes, digits: first.units === 'inch' ? 4 : 3 } };
+    return { ok: true, made: { bytes: whole, rows, source, starts, chunks, notes, maps, regs: reads.map((r) => r.tools), order, swaps, changes, digits: first.units === 'inch' ? 4 : 3, ...(over ? { low } : {}) } };
   } catch (e) {
     if (e instanceof Stop) return { ok: false, whys: [{ part, ...e.why } as JoinWhy] };
     throw e;
@@ -1112,7 +1237,7 @@ export const joinNotice = (t: string): boolean => /기계 좌표 쪽 이동|오�
 // ───────────────────────── 다른 부품을 지나는 자리 ─────────────────────────
 
 /** 깎는 이동이 지나는 네모(공구 반지름까지)와 윗면(파일이 적은 소재, 없으면 가장 높이 깎은 데) */
-export function boxOf(d: PlaceDoc & { stock?: { min: readonly number[]; max: readonly number[] } }, radius: (tool: number) => number, at: readonly [number, number] = [0, 0]): JoinBox | null {
+export function boxOf(d: PlaceDoc & { stock?: { min: readonly number[]; max: readonly number[] } }, radius: (tool: number) => number, at: readonly [number, number, number?] = [0, 0]): JoinBox | null {
   const { moves: m, arcs } = d;
   const [min, max] = [[Infinity, Infinity], [-Infinity, -Infinity]] as [[number, number], [number, number]];
   let top = -Infinity;
@@ -1146,30 +1271,138 @@ export function boxOf(d: PlaceDoc & { stock?: { min: readonly number[]; max: rea
     see(stock.max[0]!, stock.max[1]!, 0);
     top = Math.max(top, stock.max[2]!);
   }
-  return max[0] >= min[0] ? { min, max, top } : null;
+  return max[0] >= min[0] ? { min, max, top: top + (at[2] ?? 0) } : null;
 }
-/** 다른 부품의 네모를 그 윗면보다 낮게 지나는 급속: 새 파일의 이동 · 지나는 프로그램 · 지나가는 부품 */
-export interface Crossing {
+/** 놓은 자리: X · Y와 원점의 높이 */
+type Spot = readonly [number, number, number?];
+/** 테이블에서 본 합친 파일의 이동. 해석기가 만들지 않은 건너감이 들어 있어 now.moves보다 많을 수 있다 */
+interface Seated {
+  count: number;
+  points: Float64Array;
+  center: Float64Array;
+  part: Uint16Array;
+  kind: Uint8Array;
+  line: Uint32Array;
+  tool: Int32Array;
+  flags: Uint16Array;
+  arc: Int32Array;
+  /** now.moves의 몇째인가. 끼운 건너감은 바로 뒤의 것 */
+  move: Uint32Array;
+  /** 급속의 길이가 해석기가 본 것보다 긴 만큼 */
+  more: number;
+}
+const WORDS = [/(?:^|[^A-Z])X\s*[-+.\d#[=]/, /(?:^|[^A-Z])Y\s*[-+.\d#[=]/, /(?:^|[^A-Z])Z\s*[-+.\d#[=]/];
+/** 자리를 적은 것이 아닌 줄(기계 끝 · 휴지 · 값 넣기)과, 다른 데로 가는 줄, 사이클(Z는 구멍의 깊이다) */
+const APART = /G\s*0*(?:4|10|28|30|53|92|153)(?![\d.])|SUPA|M\s*9[12](?!\d)/;
+const AWAY = /M\s*0*(?:9[78]|198)(?!\d)|G\s*6[56](?!\d)|\bCALL\b/;
+const CYCLES = /G\s*(?:7[3-9]|8[1-9])(?!\d)|CYCLE/;
+/**
+ * 새 파일의 이동을 저마다 그 부품을 놓은 자리로 옮긴 것(고정구에 닿는지 볼 때 — 613차 sim/fixture.ts).
+ *
+ * 644차: 해석기는 좌표계마다의 원점을 모르므로 모두 한 자리로 보고, 적힌 값이 앞과 같으면 이동을 만들지 않는다. 테이블에서는 그렇지 않다: 앞 부품이 X20에서 끝나고 다음 부품이 X20에서 시작하면 자리의 거리만큼 간다.
+ * 거꾸로 적지 않은 축은 좌표계가 바뀌어도 그대로다. 그래서 부품이 바뀐 뒤에는 축마다 처음 적히는 줄을 글에서 찾고, 이동이 없던 건너감을 끼운다.
+ */
+export function seatedMoves(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'>, at: readonly (Spot | null)[]): Seated {
+  const { moves: m, arcs, source: text } = now;
+  const partOf = (line: number, was: number): number => {
+    const from = made.source[line]!;
+    if (from < 0) return was;
+    let p = was;
+    while (p && from < made.starts[p]!) p--;
+    while (p + 1 < made.starts.length && from >= made.starts[p + 1]!) p++;
+    return p;
+  };
+  let turns = 1;
+  for (let i = 1, p = 0; i < m.count; i++) {
+    const q = m.line[i] === m.line[i - 1] ? p : partOf(m.line[i]!, p);
+    if (q !== p) turns++;
+    p = q;
+  }
+  // 부품이 바뀔 때마다 축은 셋이라 끼우는 것은 많아야 넷이다
+  const cap = m.count + turns * 4;
+  const out: Seated = { count: 0, points: new Float64Array(cap * 3 + 3), center: arcs.center.slice(), part: new Uint16Array(cap), kind: new Uint8Array(cap), line: new Uint32Array(cap), tool: new Int32Array(cap), flags: new Uint16Array(cap), arc: new Int32Array(cap), move: new Uint32Array(cap), more: 0 };
+  const w = [0, 0, 0];
+  const set = [true, true, true];
+  let [part, scanned, high] = [0, -1, false];
+  const push = (x: number, y: number, z: number, p: number, i: number, kind: number, line: number, flags: number, arc: number): void => {
+    const n = out.count++;
+    out.part[n] = p;
+    out.kind[n] = kind;
+    out.line[n] = line;
+    out.tool[n] = m.tool[i]!;
+    out.flags[n] = flags;
+    out.arc[n] = arc;
+    out.move[n] = i;
+    if (kind === MOVE_RAPID) out.more += Math.hypot(x - w[0]!, y - w[1]!, z - w[2]!);
+    out.points[n * 3 + 3] = w[0] = x;
+    out.points[n * 3 + 4] = w[1] = y;
+    out.points[n * 3 + 5] = w[2] = z;
+  };
+  /** 그 줄들에서 이 부품이 적은 축을 찾는다. 줄마다 step을 부른다 */
+  const say = (from: number, to: number, p: number, step = (_: number): void => {}): void => {
+    for (let l = from; l <= to && !set.every(Boolean); l++) {
+      if (made.source[l]! < 0 || partOf(l, p) !== p) continue;
+      const t = sourceLine(text, l).replace(/\([^)]*\)|;.*$/g, ' ').toUpperCase();
+      if (AWAY.test(t)) {
+        set.fill(true);
+        return step(l);
+      }
+      if (APART.test(t)) continue;
+      for (const a of [0, 1, 2]) if (WORDS[a]!.test(t) && !(a === 2 && CYCLES.test(t))) set[a] = true;
+      step(l);
+    }
+  };
+  for (let i = 0; i < m.count; i++) {
+    const [k, line] = [i * 3, m.line[i]!];
+    const p = i && line === m.line[i - 1] ? part : partOf(line, part);
+    const off = at[p] ?? [NaN, NaN, 0];
+    const real = (n: number, a: number): number => m.points[n + a]! + (off[a] ?? 0);
+    if (!i) for (const a of [0, 1, 2]) out.points[a] = w[a] = real(0, a);
+    else if (p !== part) {
+      set.fill(false);
+      scanned = m.line[i - 1]!;
+    }
+    part = p;
+    if (!(set[0] && set[1] && set[2])) {
+      const f = high ? FLAG_MACHINE_EST : 0;
+      // 이동이 없던 줄마다: X와 Y를 두 줄에 나눠 적었으면 꺾어 간다
+      const step = (l: number): void => {
+        const s = [0, 1, 2].map((a) => (set[a] ? real(k, a) : w[a]!));
+        if (Math.hypot(s[0]! - w[0]!, s[1]! - w[1]!) > 1e-6) push(s[0]!, s[1]!, w[2]!, p, i, MOVE_RAPID, l, f, -1);
+        if (Math.abs(s[2]! - w[2]!) > 1e-6) push(s[0]!, s[1]!, s[2]!, p, i, MOVE_RAPID, l, f, -1);
+      };
+      if (line > scanned) say(scanned + 1, line - 1, p, step);
+      if (line >= scanned) say(line, line, p);
+      else set.fill(true);
+      for (const a of [0, 1, 2]) if (m.points[k + 3 + a] !== m.points[k + a]) set[a] = true;
+      scanned = line;
+    }
+    if (m.kind[i] === MOVE_RAPID) out.more -= Math.hypot(m.points[k + 3]! - m.points[k]!, m.points[k + 4]! - m.points[k + 1]!, m.points[k + 5]! - m.points[k + 2]!);
+    push(set[0] ? real(k + 3, 0) : w[0]!, set[1] ? real(k + 3, 1) : w[1]!, set[2] ? real(k + 3, 2) : w[2]!, p, i, m.kind[i]!, line, m.flags[i]!, m.arc[i]!);
+    high = parks(m.flags[i]!) || !!(m.flags[i]! & FLAG_MACHINE_EST);
+    const g = m.arc[i]!;
+    if (g >= 0) for (const a of [0, 1, 2]) out.center[g * 3 + a] = arcs.center[g * 3 + a]! + (off[a] ?? 0);
+  }
+  return out;
+}
+/** 다른 부품의 네모를 그 윗면보다 낮게 지나는 급속: 새 파일의 이동과 줄 · 지나는 프로그램 · 지나가는 부품 */
+interface Crossing {
   move: number;
+  line: number;
   part: number;
   over: number;
 }
 /** boxes = 놓은 자리의 네모, at = 프로그램마다 놓은 자리(모르면 null). 일의 양은 이동 수 × 프로그램 수 */
-export function* crossings(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'>, boxes: readonly (JoinBox | null)[], at: readonly (readonly [number, number] | null)[], radius: (part: number, tool: number) => number): Generator<void, Crossing[]> {
-  const { moves: m } = now;
+export function* crossings(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'>, boxes: readonly (JoinBox | null)[], at: readonly (Spot | null)[], radius: (part: number, tool: number) => number, m = seatedMoves(now, made, at)): Generator<void, Crossing[]> {
   const out: Crossing[] = [];
   let [x, y, z] = [NaN, NaN, Infinity];
-  let part = 0;
   for (let i = 0; i < m.count; i++) {
     if (i % 20000 === 19999) yield;
-    const line = made.source[m.line[i]!]!;
-    if (line >= 0) while (part && line < made.starts[part]!) part--;
-    if (line >= 0) while (part + 1 < made.starts.length && line >= made.starts[part + 1]!) part++;
     const f = m.flags[i]!;
-    const off = at[part];
+    const part = m.part[i]!;
     const k = i * 3;
     const machine = !!(f & FLAG_MACHINE);
-    const [ex, ey] = off && !machine ? [m.points[k + 3]! + off[0], m.points[k + 4]! + off[1]] : [NaN, NaN];
+    const [ex, ey] = machine ? [NaN, NaN] : [m.points[k + 3]!, m.points[k + 4]!];
     const high = parks(f) || !!(f & FLAG_MACHINE_EST);
     const ez = high ? Infinity : m.points[k + 5]!;
     if (Number.isNaN(x) || f & FLAG_START_EST) z = Infinity;
@@ -1179,31 +1412,12 @@ export function* crossings(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'
         const b = boxes[q];
         if (q === part || !b || low >= b.top - 1e-6) continue;
         const r = radius(part, m.tool[i]!);
-        if (hits(x, y, ex, ey, b, r)) out.push({ move: i, part, over: q });
+        if (hits(x, y, ex, ey, b, r)) out.push({ move: m.move[i]!, line: m.line[i]!, part, over: q });
       }
     }
     [x, y, z] = [ex, ey, ez];
   }
   return out;
-}
-/** 새 파일의 이동을 저마다 그 부품을 놓은 자리로 옮긴 것(고정구에 닿는지 볼 때 — 613차 sim/fixture.ts). 이동 i의 끝점은 그 이동의 부품을 따르고, 건너가는 이동의 처음은 앞 부품의 자리다 */
-export function seatedMoves(now: PlaceDoc, made: Pick<Joined, 'source' | 'starts'>, at: readonly (readonly [number, number])[]): { points: Float64Array; center: Float64Array; part: Uint16Array } {
-  const { moves: m, arcs } = now;
-  const [points, center, of] = [m.points.slice(0, m.count * 3 + 3), arcs.center.slice(), new Uint16Array(m.count)];
-  let part = 0;
-  for (let i = 0; i < m.count; i++) {
-    const line = made.source[m.line[i]!]!;
-    if (line >= 0) while (part && line < made.starts[part]!) part--;
-    if (line >= 0) while (part + 1 < made.starts.length && line >= made.starts[part + 1]!) part++;
-    of[i] = part;
-    const [x, y] = at[part]!;
-    if (!i) [points[0], points[1]] = [points[0]! + x, points[1]! + y];
-    points[i * 3 + 3] = points[i * 3 + 3]! + x;
-    points[i * 3 + 4] = points[i * 3 + 4]! + y;
-    const g = m.arc[i]!;
-    if (g >= 0) [center[g * 3], center[g * 3 + 1]] = [center[g * 3]! + x, center[g * 3 + 1]! + y];
-  }
-  return { points, center, part: of };
 }
 /** 선분이 r만큼 넓힌 네모를 지나는가 */
 function hits(x0: number, y0: number, x1: number, y1: number, b: JoinBox, r: number): boolean {

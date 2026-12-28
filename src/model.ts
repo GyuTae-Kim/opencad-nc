@@ -371,10 +371,13 @@ export interface NcRotaryOptions {
  */
 export interface NcNotice {
   /** missing-program = 다른 파일에 있을 프로그램을 찾지 못함(programs에 이름) */
-  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls' | 'cut' | 'dialect-maybe';
+  kind: 'lathe-auto' | 'lathe-maybe' | 'integer-units' | 'dialect' | 'missing-program' | 'lathe-system' | 'haas-calls' | 'cut' | 'dialect-maybe' | 'mach-dwell';
   /** cut(638차): 이동 한도에 닿아 읽기를 멈춘 줄(0부터)과 그때까지의 이동 수 · 글의 줄 수 */
   cut?: { moves: number; line: number; lines: number };
-  /** haas-calls(623차): 처음 나온 다섯 자리 넘는 `M98 P…`의 P와, 그것을 읽은 뜻(true = P 전체가 프로그램 번호). asked = 사용자가 고른 뜻이다 */
+  /**
+   * haas-calls(623차): 처음 나온 다섯 자리 넘는 `M98 P…`의 P와, 그것을 읽은 뜻(true = P 전체가 프로그램 번호). asked = 사용자가 고른 뜻이다.
+   * mach-dwell(644차): 처음 나온 소수점 없는 휴지의 P와, 그것을 읽은 뜻(true = 1/1000초). asked = 사용자가 골랐거나 머리의 이름으로 알았다
+   */
   call?: number;
   whole?: boolean;
   asked?: boolean;

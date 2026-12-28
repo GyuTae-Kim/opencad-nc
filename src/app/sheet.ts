@@ -9,6 +9,7 @@ import { FLAG_INVERSE_TIME, FLAG_MACHINE_EST, FLAG_PER_REV, MODAL_CSS, MOVE_RAPI
 import { faceRows, type FaceRow } from '../sim/face';
 import { hasCutMoves, simBlocker, simToolRows, usedTools } from '../sim/setup';
 import type { SimToolTable } from '../sim/tool';
+import { seatNotesIn } from '../seat-note';
 import { sourceLine, sourceText, type NcSource } from '../text';
 import { formatDuration } from '../view/playback';
 import { MPR_KIND, docLabel, lineAtLabel, mprOps, sceneFeatures, unitLabel, type NcDoc } from './doc';
@@ -277,6 +278,9 @@ export function buildSheet(d: NcDoc, picture: string | null, cut: readonly HTMLE
     fact('형식', nc.kind === 'heidenhain' ? 'Heidenhain 대화식' : `${NC_DIALECT_NAMES[nc.dialect]}${sceneFeatures(scene).lathe ? ' · 선반' : ''}`);
     fact('단위', nc.units);
     fact('작업 좌표계', used!.wcs.map((i) => wcsLabel(i, nc.dialect)).join(', '));
+    // 644차: 여러 자리에 놓고 한 번에 깎는 파일
+    const seats = seatNotesIn(nc.source);
+    if (seats.length) fact('자리마다의 원점(처음 자리에서 잰 거리)', h('span', {}, ...seats.map((s) => h('div', { translate: 'no' }, `${s.n} · ${s.wcs ?? '→'} ${s.at ? `X${fmtNum(s.at[0])} Y${fmtNum(s.at[1])} Z${fmtNum(s.at[2])}` : ''}`))));
     box('절삭 범위', nc.cutBounds);
     box('소재', nc.stock);
     fact('공구 수', fmtInt(nc.tools.filter((t) => t.number >= 0).length));

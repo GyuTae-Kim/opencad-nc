@@ -82,6 +82,9 @@ export function noticeViews(d: Pick<NcDoc, 'nc' | 'ncOptions' | 'dismissedNotice
       const [reps, prog] = [Math.floor(n.call! / 10000), n.call! % 10000];
       v = { key: 'haas-calls', text: [`M98 P${n.call}의 앞자리를 되풀이로 보고 O${prog}을(를) ${fmtInt(reps)}번 불렀습니다. Haas는 P 전체를 프로그램 번호로 읽습니다. 쓰는 기계에 맞게 고르십시오.`], picks: [[`O${n.call} 한 번`, 'whole'], [`O${prog} ${fmtInt(reps)}번`, 'front']] };
     }
+    // 644차: Mach3과 Mach4가 다르게 읽는 휴지
+    else if (n.kind === 'mach-dwell' && !n.asked)
+      v = { key: 'mach-dwell', text: [`소수점 없는 휴지 P${n.call}을(를) Mach3은 초로, Mach4는 1/1000초로 읽습니다. 파일만으로는 어느 쪽인지 알 수 없어 초로 읽었습니다.`], picks: [['Mach3(초)', false], ['Mach4(1/1000초)', true]].map(([label, machMilli]) => [label as string, { ...d.ncOptions, machMilli: machMilli as boolean }]) };
     // 638차: 이동 한도에서 멈췄다. 어디까지 읽었는지 말하고, 앱이 낮춘 한도면 끝까지 읽을 길을 준다
     else if (n.kind === 'cut' && n.cut) {
       const { moves, line, lines } = n.cut;
