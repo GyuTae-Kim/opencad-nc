@@ -121,7 +121,10 @@ describe('소재 기본값', () => {
       ],
       skipped: 1,
       unsure: [],
+      loose: [],
     });
+    // 647차: 어림한 소재에서만 닿은 급속은 갈라 준다. 같은 줄의 다른 이동(3)이 틀림없이 닿았으면 그 줄은 그대로다
+    expect(((r) => [r.rows.map((x) => x.line), r.loose.map((x) => x.line)])(rapidEventRows(ev, line, warn, undefined, Infinity, -1, (move) => move < 3))).toEqual([[2], [1]]);
     expect(rapidEventRows(ev, line, [{ text: '공작물 윗면(Z0)보다 낮은 높이에서 급속 수평 이동', line: 2, lines: [] }]).skipped).toBe(1);
     // 520차: 줄은 자르지 않는다(전에는 200줄까지 — 나머지는 깎기 탭의 「… n개 더 보기」가 잇는다)
     const many = Array.from({ length: 450 }, (_, i) => ({ move: i, depth: 1 }));

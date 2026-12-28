@@ -1796,7 +1796,8 @@ describe('깎기 탭', () => {
     const { app, root } = makeApp();
     const crash = (y: number): string => `G0 X10 Y${y} Z50\nG0 Z-2\nG0 X25\nG0 Z50\n`;
     // 611차: 자리를 아는 기울인 평면 뒤의 닿음은 그 면이 깎은 것까지 빼고 보아 확실하다. 회전축만 돌린 면은 부품의 어디인지 모른다
-    const tilted = (on: string, off: string): string => `G21 G90\nT1 M6 (D10)\nG0 X0 Y0 Z50\nG1 Z-3 F100\nG1 X40\nG1 Y30\nG0 Z50\n${crash(12)}${on}G0 X5 Y5 Z20\nG1 Z-2 F100\nG1 X10\nG0 Z60\n${off}${crash(24)}M30\n`;
+    // 647차: 소재를 어림한 문서라, 한 바퀴를 돌아 그 안이 틀림없는 소재여야 급속이 지난다고 한다
+    const tilted = (on: string, off: string): string => `G21 G90\nT1 M6 (D10)\nG0 X0 Y0 Z50\nG1 Z-3 F100\nG1 X40\nG1 Y30\nG1 X0\nG1 Y0\nG0 Z50\n${crash(12)}${on}G0 X5 Y5 Z20\nG1 Z-2 F100\nG1 X10\nG0 Z60\n${off}${crash(24)}M30\n`;
     const text = tilted('G0 B30\nM8\n', 'G0 B0\nM9\n');
     await open(app, 't.nc', text);
     const api = window.opencadApp!;
@@ -1815,8 +1816,8 @@ describe('깎기 탭', () => {
     expect(p.textContent).toBe(`${line} 4번 줄 다른 면의 절삭 이동 2개는 깎지 않았습니다.`);
     expect(body.textContent).not.toContain('시뮬레이션하지 않음');
     const list = (title: string): string[] => [...[...body.querySelectorAll('.prop-group')].find((g) => g.querySelector('h3')!.textContent!.startsWith(title))!.querySelectorAll('.warn-item')].map((b) => `${b.querySelector('.ln')!.textContent} ${b.querySelector('.msg')!.textContent!.split(' ')[0]}`);
-    // 앞의 급속은 확실하고(9·10번 줄), 기운 구간 뒤의 급속은 확실하지 않다(21·22번 줄)
-    expect([list('급속 이동이 소재를 지남 2곳'), list('확실하지 않은 닿음 2곳')]).toEqual([['9번 줄 깊이', '10번 줄 깊이'], ['21번 줄 급속', '22번 줄 급속']]);
+    // 앞의 급속은 확실하고(11·12번 줄), 기운 구간 뒤의 급속은 확실하지 않다(23·24번 줄)
+    expect([list('급속 이동이 소재를 지남 2곳'), list('확실하지 않은 닿음 2곳')]).toEqual([['11번 줄 깊이', '12번 줄 깊이'], ['23번 줄 급속', '24번 줄 급속']]);
     p.querySelector('button')!.click();
     expect(api.state.selLine).toBe(3);
     await open(app, 'p.nc', tilted('G68.2 X0 Y0 Z0 I0 J30 K0\nG53.1\n', 'G69\nG0 A0 B0 C0\n'));

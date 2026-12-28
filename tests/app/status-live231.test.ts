@@ -139,6 +139,7 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/join-ui.ts', "class: 'ce-note', role: 'status'", 1, '644차 자리를 놓거나 건너가는 높이를 잴 때 모자란 것(단추를 누른 때)', '둠'],
   ['17', 'src/app/buy-ui.ts', "class: 'hint', role: 'status'", 1, '642차 소재 고르기에서 넣지 않은 값과 셈하는 중', '둠'],
   ['17', 'src/app/craft-ui.ts', "class: 'hint', role: 'status'", 1, '646차 가공을 짓는 중과, 넣은 치수대로 깎이는 것을 확인함', '둠'],
+  ['17', 'src/app/craft-turn-ui.ts', "class: 'hint', role: 'status'", 1, '647차 선반의 가공을 짓는 중과, 단면이 넣은 치수와 같은 것을 확인함', '둠'],
   ['17', 'src/app/rest-ui.ts', "class: 'hint', role: 'status'", 1, '641차 남은 살을 찾는 중과, 살이 남은 자리의 수', '둠'],
   ['17', 'src/app/finish-ui.ts', "class: 'hint', role: 'status'", 1, '637차 거칠기를 셈하는 중과, 넣은 값보다 거친 줄의 수', '둠'],
   ['17', 'src/app/gauge-ui.ts', "class: 'hint', role: 'status'", 2, '636차 첫 제품의 치수를 찾는 중(찾으면 비움)과, 붙여 넣은 표에서 읽은 줄의 수', '둠'],

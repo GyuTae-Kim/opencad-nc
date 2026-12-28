@@ -431,6 +431,8 @@ const SITES: readonly Site[] = [
   { row: 'S2', file: `${A}swap-ui.ts`, line: "signal.removeEventListener('abort', stop);", when: '떼기(답 · 오류 · 그만두기에)' },
   { row: 'S2', file: `${A}check-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 끝까지 깎아 보는 것, 643차)' },
   { row: 'S2', file: `${A}check-ui.ts`, line: 'const mine = (job = new AbortController());', when: '깎아 볼 때마다 새로(닫거나 그만두거나 문서가 바뀌면 끊음, 643차)' },
+  { row: 'S2', file: `${A}craft-turn-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것, 647차)' },
+  { row: 'S2', file: `${A}craft-turn-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '값을 고칠 때마다 새로(앞의 것을 끊음, 647차)' },
   { row: 'S2', file: `${A}craft-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 짓는 것)' },
   { row: 'S2', file: `${A}craft-ui.ts`, line: 'const { signal } = (job = new AbortController());', when: '값을 고칠 때마다 새로(앞의 것을 끊음, 646차)' },
   { row: 'S2', file: `${A}rest-ui.ts`, line: 'let job: AbortController | null = null;', when: '듣기 없음(지금 찾거나 확인하는 것)' },
@@ -551,6 +553,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 유입 ④-1: 시작 화면 「주소로 열기」 단추 click·시작 화면 오류 칸 동작 단추 click(actionNodes — 그때 새로 만든 칸) 29 → 31
   // 646차: 시작 화면의 단추 넷이 한 자리에서 달린다 31 → 29
   [`${A}app.ts`]: 29,
+  // 647차: 선반의 상자 = 계단 빼기 · 더하기, 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
+  [`${A}craft-turn-ui.ts`]: 8,
   // 646차: 가공 짓기 상자 = 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
   [`${A}craft-ui.ts`]: 6,
   [`${A}dom.ts`]: 3,
@@ -778,8 +782,8 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435. 638차: 걸 차례 상자 열넷, 공구 탭의 단추 둘, 435 → 451. 639차: 견적 상자 아홉, 칸 도우미를 한곳으로(다섯 더하고 셋 뺌), 공구 탭의 단추 둘, 거칠기 상자의 그만두기와 다시 셈하기, 451 → 466. 640차: 공구 바꿔 보기 상자 열둘, 공구 탭의 단추 둘, 466 → 480)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
     // (641차: 남은 살 깎기 상자 열둘, 거기로 가는 단추 둘, 한 주문의 작은 단추 하나, 480 → 495)
-    expect(adds).toBe(527);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(527);
+    expect(adds).toBe(535);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(535);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 11]);
     // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)

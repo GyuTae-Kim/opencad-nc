@@ -13,12 +13,13 @@ import { NC_DIALECT_NAMES } from '../model';
 import { arcEdge, pointAt, type Edge } from '../rest-curve';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
+import { startTurnCraft } from './craft-turn-ui';
 import { sliced } from './compare-ui';
 import { withExport } from './doc-late';
 import { CRAFT, h, mixSpan } from './dom';
 import { readJson } from './faces';
 import { mix, type Mixed } from './filetext';
-import { ANY, COUNT, MONEY, SIZE, formOf } from './form-rows';
+import { ANY, COUNT, MONEY, SIZE, finiteIn, formOf, oneOf } from './form-rows';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
 import { errorParts, type NcOpenOptions, type NcPayload } from './protocol';
@@ -38,6 +39,8 @@ const JOB_KEYS = ['x', 'y', 'top', 'bottom', 'safe', 'gap', 'clear'] as const;
 type JobKey = (typeof JOB_KEYS)[number];
 type Values = Record<JobKey, Num> & { origin: CraftJob['origin']; parts: Part[] };
 interface Store {
+  /** 647차: 상자가 마지막에 짓던 기계(선반이면 craft-turn-ui.ts) */
+  lathe: boolean;
   dialect: CraftDialect | '';
   inch: boolean;
   wcs: string;
@@ -47,29 +50,27 @@ interface Store {
 }
 const KINDS: Record<CraftKind, string> = { face: '윗면 깎기', pocket: '네모 포켓', round: '둥근 포켓', boss: '네모 바깥 둘레', disc: '둥근 바깥 둘레', bolt: '볼트 원의 구멍', grid: '격자의 구멍' };
 const WCS = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
-const one = <T extends string>(v: unknown, l: readonly T[], or: T): T => (l.includes(v as T) ? (v as T) : or);
-const num = (v: unknown): Num => (typeof v === 'number' && Math.abs(v) <= 1e6 ? v : null);
 const drills = (k: CraftKind): boolean => k === 'bolt' || k === 'grid';
 const opens = (k: CraftKind): boolean => k === 'pocket' || k === 'round';
 const partIn = (v: Record<string, unknown>): Part => {
-  const kind = one(v.kind, Object.keys(KINDS) as CraftKind[], 'face');
+  const kind = oneOf(v.kind, Object.keys(KINDS) as CraftKind[], 'face');
   return {
-    ...(Object.fromEntries([...TOOL_KEYS, ...PART_KEYS].map((k) => [k, num(v[k])])) as Record<ToolKey | PartKey, Num>),
+    ...(Object.fromEntries([...TOOL_KEYS, ...PART_KEYS].map((k) => [k, finiteIn(v[k])])) as Record<ToolKey | PartKey, Num>),
     kind,
     call: typeof v.call === 'string' ? v.call.slice(0, 32) : '',
-    way: one(v.way, kind === 'face' ? ['climb', 'up', 'zig'] : ['climb', 'up'], 'climb'),
-    enter: one(v.enter, ['ramp', 'helix', 'plunge'], 'ramp'),
-    cycle: one(v.cycle, ['spot', 'drill', 'peck'], 'drill'),
+    way: oneOf(v.way, kind === 'face' ? ['climb', 'up', 'zig'] : ['climb', 'up'], 'climb'),
+    enter: oneOf(v.enter, ['ramp', 'helix', 'plunge'], 'ramp'),
+    cycle: oneOf(v.cycle, ['spot', 'drill', 'peck'], 'drill'),
   };
 };
 const valuesIn = (v: unknown): Values => {
   const o = plain(v) ? v : {};
-  return { ...(Object.fromEntries(JOB_KEYS.map((k) => [k, num(o[k])])) as Record<JobKey, Num>), origin: one(o.origin, ['corner', 'center'], 'corner'), parts: Array.isArray(o.parts) ? o.parts.slice(0, MOST).flatMap((x) => (plain(x) ? [partIn(x)] : [])) : [] };
+  return { ...(Object.fromEntries(JOB_KEYS.map((k) => [k, finiteIn(o[k])])) as Record<JobKey, Num>), origin: oneOf(o.origin, ['corner', 'center'], 'corner'), parts: Array.isArray(o.parts) ? o.parts.slice(0, MOST).flatMap((x) => (plain(x) ? [partIn(x)] : [])) : [] };
 };
 const read = (): Store => {
   const v = readJson<unknown>(KEY, {});
   const o = plain(v) ? v : {};
-  return { dialect: one(o.dialect, ['', ...CRAFT_DIALECTS], ''), inch: o.inch === true, wcs: one(o.wcs, ['', ...WCS], 'G54'), cool: o.cool === true, mm: valuesIn(o.mm), in: valuesIn(o.in) };
+  return { lathe: o.lathe === true, dialect: oneOf(o.dialect, ['', ...CRAFT_DIALECTS], ''), inch: o.inch === true, wcs: oneOf(o.wcs, ['', ...WCS], 'G54'), cool: o.cool === true, mm: valuesIn(o.mm), in: valuesIn(o.in) };
 };
 
 /** 가공마다 꼭 넣는 칸의 이름(윗면 Z와 H는 비워도 된다) */
@@ -131,6 +132,15 @@ interface Done {
 
 /** spare = 상자를 연 단추가 사라졌을 때 돌아갈 데 */
 export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]): void {
+  /** 상자 맨 위의 칸: 다른 기계를 고르면 이 상자를 닫고 그 기계의 상자를 연다 */
+  const machine = (lathe: boolean) => (leave: () => void): HTMLElement =>
+    formOf(() => {}).pick('기계', lathe ? 'lathe' : 'mill', [['mill', '밀링'], ['lathe', '선반']], (m) => {
+      const was = read();
+      saveValue(KEY, { ...was, lathe: m === 'lathe' }, was, read);
+      leave();
+      startCraft(host, spare);
+    });
+  if (read().lathe) return startTurnCraft(host, machine(true), spare);
   let store = read();
   let job: AbortController | null = null;
   let done: Done | null = null;
@@ -168,6 +178,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     const l = (t: string): string => `${t}(${u()})`;
     const j = (key: JobKey, label: string, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => field(label, shown, v()[key], range, (x) => set({ [key]: x }));
     form.replaceChildren(
+      f.row('기계', h('span', {}, '기계'), machine(false)(leave)),
       f.row(
         '컨트롤러',
         h('span', {}, '컨트롤러'),
@@ -473,8 +484,14 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     );
   }
 
+  const leave = (): void => {
+    live = false;
+    job?.abort();
+    close();
+  };
+  let close = (): void => {};
   draw();
-  const close = openModal({
+  close = openModal({
     parent: document.getElementById('app')!,
     title: CRAFT,
     body: [about, headLine('소재와 기계'), form, headLine('깎을 것'), cards, told, out],
@@ -487,11 +504,6 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     },
     ...(spare ? { spare } : {}),
   });
-  const leave = (): void => {
-    live = false;
-    job?.abort();
-    close();
-  };
   no.addEventListener('click', leave);
   open.addEventListener('click', () => {
     if (!done) return;

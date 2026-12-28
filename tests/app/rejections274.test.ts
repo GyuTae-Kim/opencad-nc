@@ -392,6 +392,9 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 646차: 짓기(catch가 상자에 적음) · 새 문서로 열기(app.openBuffer가 안에서 잡음)
       'craft-ui.ts run': 1,
       'craft-ui.ts host.openBuffer': 1,
+      // 647차: 선반의 상자도 같은 꼴
+      'craft-turn-ui.ts run': 1,
+      'craft-turn-ui.ts host.openBuffer': 1,
       // 595차(596차에 app.ts에서 옮김): 놓은 목표 모양 파일 — 정보 탭 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, startTarget은 기다림 없음)
       'notices.ts loadPanelInfo': 1,
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)

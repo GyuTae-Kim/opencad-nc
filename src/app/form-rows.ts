@@ -13,6 +13,9 @@ export const SHARE = [0, 99, '0~99 사이의 수를 넣으십시오.'] as const;
 export const ANY = [-1e6, 1e6, '수를 넣으십시오.'] as const;
 /** 0보다 큰 길이 · 비중 · 수명 */
 export const SIZE = [1e-6, 1e6, '0보다 큰 수를 넣으십시오.'] as const;
+/** 간직한 값을 읽을 때: 정해 둔 것 가운데 하나가 아니면 or, 수가 아니거나 터무니없이 크면 비움 */
+export const oneOf = <T extends string>(v: unknown, l: readonly T[], or: T): T => (l.includes(v as T) ? (v as T) : or);
+export const finiteIn = (v: unknown): number | null => (typeof v === 'number' && Math.abs(v) <= 1e6 ? v : null);
 type Range = typeof COUNT | typeof MINUTES | typeof HOURS | typeof MONEY | typeof SHARE | typeof SIZE | typeof ANY;
 const NONNEG = '0 이상의 수를 넣으십시오.';
 const POSITIVE = '0보다 큰 수를 넣으십시오.';

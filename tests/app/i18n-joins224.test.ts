@@ -79,7 +79,7 @@ const PIECES: Row[] = [
   ['src/app/fixture-ui.ts', "[document.createTextNode(' · '), h('span', {}, seat.name!)]", 1, '둠 — 613차 어느 고정구인지 「바이스 · 면 이름」(조각마다 통째 열쇠)'],
   ['src/app/touch-ui.ts', "[' · ', h('span', {}, f.more)]", 1, '둠 — 614차 작업 시트의 놓은 고정구 「바이스 · 조 1」(조각마다 통째 열쇠)'],
   ['src/app/turn-ui.ts', "depth ? [' · ', h('span', {}, `깊이 ${fmtNum(r.depth)} ${u}`)] : []", 1, '둠 — 614차 선반에서 닿은 줄 「공구 · 깊이」(조각마다 통째 열쇠)'],
-  ['src/app/turn-ui.ts', "' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'", 1, '둠 — 614차 작업 시트의 깎은 소재 「크기 (정한 곳)」(607차 소재 상자와 같은 꼴)'],
+  ['src/app/turn-ui.ts', "' (', h('span', {}, this.from()), ')'", 1, '둠 — 614차 작업 시트의 깎은 소재 「크기 (정한 곳)」(607차 소재 상자와 같은 꼴)'],
   ['src/app/turn-ui.ts', "own.flatMap((r, i) => [i ? ' · ' : ' ', this.toolSpan(d, r.number)", 1, '둠 — 614차 작업 시트의 깎은 날 「공구 종류 향한 쪽 R」(607차 공구 목록과 같은 꼴)'],
   ['src/app/turn-ui.ts', "says.flatMap((x, i) => (i ? [document.createTextNode(' · '), x] : [x]))", 1, '둠 — 615차 선반에서 많이 깎는 곳 「공구 · 몇 배 · 절입 · 자리」(605차 밀링의 목록과 같은 꼴 — 조각마다 통째 열쇠)'],
   ['src/app/turn-ui.ts', "h('li', {}, at(x.move), ' · ', ...this.spotSays(d, x))", 1, '둠 — 615차 작업 시트의 같은 목록 「줄 · 공구 …」(607차와 같은 꼴)'],
@@ -125,6 +125,9 @@ const PIECES: Row[] = [
   ['src/app/buy-ui.ts', "h('b', {}, '넣지 않아 0으로 셈한 것'), ': '", 1, '둠 — 642차 「넣지 않아 0으로 셈한 것: 윗면에서 깎을 여유」(이름마다 통째 열쇠)'],
   ['src/app/buy-ui.ts', "h('b', {}, '값을 모르는 소재는 섞음에서 뺐습니다:')", 1, '둠 — 642차 값을 모르는 소재의 이름들'],
   ['src/app/buy-ui.ts', "h('span', {}, '재질'), ' ', file(kitStuff()), ' · '", 1, '둠 — 642차 종이의 한 줄 「재질 … · 만들 개수 31 · 톱날 폭 3 mm」(이름은 통째 열쇠)'],
+  ['src/app/craft-turn-ui.ts', 'const words = (list: string[]): (Node | string)[]', 1, '둠 — 647차 선반의 빈 칸 「지름, 끝의 Z」(이름마다 통째 열쇠)'],
+  ['src/app/craft-turn-ui.ts', 'const one = (name: Node | null, list: string[])', 1, '둠 — 647차 「바깥 모양 1번째 계단: 지름」(조각마다 통째 열쇠)'],
+  ['src/app/craft-turn-ui.ts', 'const of = (k: number, w?: TurnWhy): (Node | string)[]', 1, '둠 — 647차 「1번 가공: 까닭」(번호와 까닭이 저마다 통째 열쇠)'],
   ['src/app/craft-ui.ts', "'넣지 않은 값이 있어 짓지 않았습니다.')", 1, '둠 — 646차 「1번 가공: 지름, 회전수」(이름마다 통째 열쇠)'],
   ['src/app/craft-ui.ts', 'const of = (k: number): (Node | string)[]', 1, '둠 — 646차 「1번 가공: 까닭」(번호와 까닭이 저마다 통째 열쇠)'],
   ['src/app/rest-ui.ts', '? [h(\'span\', {}, inch ? `절삭 속도', 1, '둠 — 641차 「절삭 속도 63 m/min · 날 하나의 이송 0.03 mm」(조각마다 통째 열쇠)'],
@@ -243,6 +246,7 @@ const PIECES: Row[] = [
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
+  ['src/app/craft-turn-ui.ts', 'const named = (name: string): string =>', 1, '틀 — 647차 「{0}번째 계단: {1}」(칸의 이름)'],
   ['src/app/craft-ui.ts', '같은 번호의 공구인데 지름이 다릅니다: ${a}, ${b}', 1, '틀 — 646차 「같은 번호의 공구인데 지름이 다릅니다: {0}, {1}」(지름 둘)'],
   ['src/app/queue-ui.ts', 'const whenText =', 1, '둠 — 638차 걸 차례의 때 「12-28 · 6:31」(수뿐, translate=no)'],
   ['src/app/queue-ui.ts', "class: 'qu-bar', role: 'img'", 1, '둠 — 638차 막대의 이름 「기계: 프로그램 → 프로그램」(파일 글, 옮기지 않음)'],
@@ -414,9 +418,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 617차: 조각 글 58 → 60(이송으로 허공을 지난 길 둘)
     // 614차: 조각 글 49 → 53 · 두 보간 사이 58 → 60(닿은 줄과 선반)
     // 644차: 173 → 175(자리를 놓을 때 모자란 값, 기계의 이동 범위), 사이 70 → 72(판에 놓은 토막의 크기와 수, 시트의 자리마다의 원점)
-    // 646차: 178 → 180(가공 짓기의 빈 칸과 까닭), 사이 73 → 74(지름이 다른 같은 공구)
+    // 646차: 178 → 180(가공 짓기의 빈 칸과 까닭), 사이 73 → 74(지름이 다른 같은 공구). 647차: 180 → 183(선반의 빈 칸과 까닭), 74 → 75(계단의 칸 이름)
     // 645차: 175 → 178(옆 자리의 소재를 지나는 줄, 시트의 자리마다의 원점과 파일에 적힌 값, 확인할 것에 덧붙인 값들), 사이 72 → 73(놓은 고정구의 표의 자리 이름)
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([180, 74]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([183, 75]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
