@@ -25,7 +25,7 @@
 import { editBase, editedBytes, type Piece } from './edit';
 import { affine, applyAffine, invertAffine } from './affine';
 import { FLAG_COMP_LEFT, FLAG_COMP_RIGHT, FLAG_COOLANT, FLAG_CYCLE, MODAL_CSS, MODAL_PLANE, MODAL_POLAR, MOVE_RAPID, PLANE_AXES, type NcCompRun, type NcDialect, type NcLatheSystem } from './model';
-import { EST, N_33, NO_END, PECK_SCALED, SKIP, SPACED, STEP, Stop, Walker, Writer, digitsOf, gsOf, has, middle, moving, parks, readRow, sidesOf, stop, writeNum, type PlaceDoc, type Row, type Turned, type Word } from './place';
+import { commentsIn, EST, N_33, NO_END, PECK_SCALED, SKIP, SPACED, STEP, Stop, Walker, Writer, digitsOf, gsOf, has, middle, moving, parks, readRow, sidesOf, stop, writeNum, type PlaceDoc, type Row, type Turned, type Word } from './place';
 import type { Why } from './restart';
 import { CODE_M, HOLE_DWELL, HOLE_FEED, HOLE_HIGH, STEP_CALL, STEP_CTRL, STEP_CYCLE, STEP_FAST, STEP_INC, STEP_LOOP, STEP_SET, type NcStepFrame, type NcSteps } from './steps';
 import { sourceLine } from './text';
@@ -119,7 +119,6 @@ const calls = (r: Row): boolean => macroCall(r) || ms(r).some((m) => m === 98 ||
 const silent = (r: Row): boolean => !r.words.length && !r.flow && !r.set && r.odd === null;
 /** 줄 번호 말고 남은 것이 없다 */
 const empty = (t: string): boolean => /^\s*(?:\/\d?\s*)?(?:N\s*\d+\s*)?$/i.test(t);
-const commentsIn = (t: string): string => [...t.matchAll(/\([^)]*\)?/g)].map((m) => m[0]).join(' ') || (/;.*$/.exec(t)?.[0] ?? '');
 
 export interface Cut {
   at: number;
@@ -203,6 +202,8 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
     const inch = d.units === 'inch';
     // 자리마다의 소수: 기계가 받는 가장 작은 자리. LinuxCNC와 Mach3은 배정밀도로 받는다
     const free = dialect === 'linuxcnc' || dialect === 'mach3' || dialect === 'grbl';
+    /** 644차: 초로 적은 휴지. 소수점이 없으면 Mach4는 1/1000초로 읽으므로, Mach3과 Mach4가 모두 초로 읽게 소수점을 적는다 */
+    const seconds = (t: string): string => (dialect === 'mach3' && !t.includes('.') ? `${t}.` : t);
     let digits = free ? 6 : inch ? 4 : 3;
     let letters = 0;
     for (let i = 0; i < source.lineCount; i++) {
@@ -243,7 +244,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         if (w.c === 'S' && !free) return String(Math.round(v));
         const t = String(Number(v.toFixed(w.c === 'G' ? 1 : free ? 6 : 0)));
         if (Math.abs(Number(t) - v) > 1e-6) stop(UNREAD(`${w.c}${Number(v.toFixed(6))}`), line);
-        return t;
+        return w.c === 'P' && (cyc || gsOf(r).includes(4)) ? seconds(t) : t;
       }
       if (w.c === 'F') return writeNum(v, '0.', Math.max(4, digits), false);
       const t = num(v);
@@ -557,7 +558,7 @@ export function* makeFlat(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk): Gene
         if (kind === HOLE_HIGH) stop(HIGH, l);
         if (kind === HOLE_DWELL) {
           const sec = hole[i + 1]!;
-          body.push(`G4${gap}P${free ? Number(sec.toFixed(6)) : Math.round(sec * 1000)}`);
+          body.push(`G4${gap}P${free ? seconds(String(Number(sec.toFixed(6)))) : Math.round(sec * 1000)}`);
           continue;
         }
         const p = [hole[i + 1]!, hole[i + 2]!, hole[i + 3]!];

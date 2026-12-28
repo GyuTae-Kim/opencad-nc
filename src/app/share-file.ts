@@ -53,6 +53,7 @@ export function notCarried(o: NcOpenOptions = {}, s: NcSettings = defaultSetting
     (o.dialect ?? 'auto') !== 'auto' ||
     o.units === 'inch' ||
     o.lathe !== undefined ||
+    o.machMilli !== undefined ||
     !!(o.latheSystem || o.integerUnits || o.rotary || o.jobMain) ||
     settingsNeedReparse(s, defaultSettings())
   );

@@ -188,6 +188,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/kit-ui.ts', "const by = h('select', { class: 'select', 'aria-label': '수명의 단위' }", 1, '#24 통과 — 623차 수명의 단위(보이는 값이 단위, 이름은 aria-label)'],
   ['src/app/kit-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 통과 — 623차 준비표를 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/panel-info.ts', "const sel = h('select', { class: 'select', 'aria-label': 'Haas의 M98 P' });", 1, '#24 통과 — 623차 Haas의 다섯 자리 P를 읽는 뜻(보이는 줄 이름 「M98 P31001」)'],
+  ['src/app/panel-info.ts', "const sel = h('select', { class: 'select' });", 1, '#24 통과 — 644차 Mach3과 Mach4의 휴지(감싼 보이는 글 「휴지 P2」가 이름)'],
   ['src/app/port-ui.ts', "const paper = h('input', { type: 'checkbox' });", 1, '#10 통과 — 622차 점검을 작업 시트에도 싣는 상자(감싼 label 이름)'],
   ['src/app/cond-ui.ts', "const pick = h('select', { class: 'select' }, h('option', { value: '' }, '위에서 고른 기준')", 1, '#24 통과 — 619차 공구마다 쓰는 기준(감싼 label 이름 = 공구)'],
   ['src/app/reach-ui.ts', "const el = h('input', { type: 'number', step: 'any', class: 'num-input', 'aria-label': `${label}", 1, '#5 통과 — 618차 기계의 범위 · 원점 · 공구 길이(보이는 줄 이름, 축은 placeholder와 이름)'],
@@ -397,7 +398,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(121);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(122);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

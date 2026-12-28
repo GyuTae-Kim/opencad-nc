@@ -184,6 +184,12 @@ describe('선반 자동 판별 띠', () => {
     expect(noticeViews(chosen)).toEqual([]);
   });
 
+  it('644차: Mach3인지 Mach4인지 모르는 휴지는 묻고, 고르면 그렇게 다시 읽을 값을 준다', () => {
+    const doc = (o: { machMilli?: boolean } = {}) => createDoc('m.nc', 1, parseForView('m.nc', enc.encode('(mach3_mach4_post)\nG21 G90\nG0 X0 Y0 Z5\nG4 P2\nG1 X10 F100\nM30\n'), o), o);
+    expect(noticeViews(doc()).map((n) => [n.key, n.picks])).toEqual([['mach-dwell', [['Mach3(초)', { machMilli: false }], ['Mach4(1/1000초)', { machMilli: true }]]]]);
+    expect(noticeViews(doc({ machMilli: true }))).toEqual([]);
+  });
+
   it('화면: Haas로 판별하면 띠로 알린다(방언 바꾸기), 방언을 고르면 띠가 없다', () => {
     const text = '%\nO1000 (HAAS VF2)\nG20 G90 G0 X0 Y0 Z1.\nG83 Z-0.5 Q0.1 K0.05 R0.1 F5.\nG80\nM30\n%';
     const d = createDoc('h.nc', 1, parseForView('h.nc', enc.encode(text)));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectGcodeDialect, detectLathe, looksSiemens, stripParenComments } from '../src/gcode';
+import { detectGcodeDialect, detectLathe, looksSiemens, parseGcode, stripParenComments } from '../src/gcode';
 import { parseNcFile } from '../src/index';
 import { moveEnd, type NcProgram } from '../src/model';
 
@@ -239,6 +239,24 @@ describe('짧은 Fanuc 선반 글(567차)', () => {
       '%_N_A_MPF\nG71 G95\nT1 D1\nS1000 M3\nG90 X10 Z5 F0.2\nG75 X1=0 Z1=0\nM30',
     ])
       expect([t, detectLathe(t)]).toEqual([t, false]);
+  });
+});
+
+describe('644차: 소수점 없는 휴지는 Mach3에서 초, Mach4에서 1/1000초다', () => {
+  /** [휴지의 초, 물음(true) · 알고 읽음(false) · 표지 없음(null)] */
+  const dwell = (head: string, line: string, o: { machMilli?: boolean; dialect?: 'mach3' } = {}): [number, boolean | null] => {
+    const read = (t: string) => parseGcode(`${head}\nG21 G90\nG0 X0 Y0 Z5\n${t}\nG1 X10 F100\nM30\n`, o);
+    const [p, none] = [read(line), read(line.replace(/P[\d.]+/, 'P0'))];
+    const n = p.notices?.find((x) => x.kind === 'mach-dwell');
+    return [Math.round((p.stats.time - none.stats.time) * 1e4) / 1e4, n ? !n.asked : null];
+  };
+  it('머리에 하나만 적혔으면 그대로 읽고, 둘 다거나 없으면 초로 읽고 묻는다. 고른 뜻이 먼저다', () => {
+    const BOTH = '(Post Processor: mach3_mach4_post)';
+    expect([
+      dwell('(Mach4Mill)', 'G4 P2000'), dwell('(Mach4)', 'G82 X5 Z-1 R1 P500 F100'), dwell('(Mach4)', 'G4 P2.'),
+      dwell('( for Mach2/3 from Vectric )', 'G4 P2'), dwell(BOTH, 'G4 P2'), dwell('(Mach3/4)', 'G4 P2'), dwell('(PART)', 'G4 P2', { dialect: 'mach3' }),
+      dwell(BOTH, 'G4 P2', { machMilli: true }), dwell(BOTH, 'G4 P2', { machMilli: false }), dwell('(grbl_post)', 'G4 P2'), dwell('(PART)', 'G4 P2'),
+    ]).toEqual([[2, false], [0.5, false], [2, null], [2, false], [2, true], [2, true], [2, true], [0.002, false], [2, false], [2, null], [0.002, null]]);
   });
 });
 

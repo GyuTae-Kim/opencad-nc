@@ -139,6 +139,8 @@ export interface Chunk {
   apart?: boolean;
   /** 629차: 이 토막 앞에 이음을 넣었으면, 토막이 시작하는 줄 */
   line?: number;
+  /** 644차: 앞 토막에서 이 높이(앞 프로그램의 좌표)로 건너온다. 없으면 이 토막이 가장 높이 가는 데나 기계 끝이어야 한다 */
+  low?: number;
 }
 /** 토막이 온 프로그램과, 그 번호들이 새 파일에서 가는 번호. base = 새 줄 → 처음 줄(source)에서 그 프로그램의 첫 줄 */
 export interface Side {
@@ -1450,7 +1452,7 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
   for (const w of now.warnItems) if (!known.has(bareText(w.text)) && !allow(w.text)) return { text: WARNED, more: w.text, what: '경고', line: made.source[w.line] ?? -1 };
   let j = 0;
   let off = 0;
-  for (const { from, to, t, link, side: mine, apart } of made.chunks) {
+  for (const { from, to, t, link, side: mine, apart, low, line: begin } of made.chunks) {
     if (from >= to) continue;
     side = mine ?? own;
     was = side.doc;
@@ -1473,7 +1475,13 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       }
       let high = parks(b.flags[j - 1]!) || b.points[j * 3 + 2]! >= top - tol;
       // 625차: 끼워 넣은 줄이 기계 끝까지 물렸다
-      for (let q = j; q < b.count && made.source[b.line[q]!]! < 0; q++) high ||= parks(b.flags[q]!);
+      let z = b.points[j * 3 + 2]!;
+      for (let q = j; q < b.count && made.source[b.line[q]!]! < 0; q++) {
+        high ||= parks(b.flags[q]!);
+        z = b.points[q * 3 + 5]!;
+      }
+      // 644차: 정한 높이로 건너간다
+      if (low !== undefined) high ||= z >= low - tol;
       if (!high && side.tool(a.tool[from]!) === b.tool[j - 1]) return { text: LINK, what: '높이', line: a.line[to - 1]!, side };
     }
     for (let i = from; i < to; i++) {
@@ -1489,6 +1497,12 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       while (loose && (j >= b.count || lineOf(b.line[j]!) !== a.line[i]!)) {
         // 끼워 넣은 줄(기계 끝까지 물리기)은 이 이동의 출발점을 정하지 않는다
         if (j < b.count && made.source[b.line[j]!]! < 0 && b.kind[j] === MOVE_RAPID) {
+          j++;
+          continue;
+        }
+        // 644차: 처음에는 이동이 아니던 앞줄이다(다가온 높이가 어림한 기계 끝과 같았음). 이 이동이 없어진 것인지는 그 뒤에 본다
+        if (j < b.count && b.kind[j] === MOVE_RAPID && lineOf(b.line[j]!) >= (begin ?? a.line[from]!) && lineOf(b.line[j]!) < a.line[i]!) {
+          strict = true;
           j++;
           continue;
         }
@@ -1517,7 +1531,8 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
       const [fa, fb] = [a.flags[i]!, b.flags[j]!];
       const starting = rapid && loose;
       // 630차: 이음 뒤에 같은 X · Y를 다시 적은 줄은 처음에는 이동이 아니었다(드릴과 탭이 한 구멍). 그때 높이는 아직 기계 끝이고, 내려온 높이는 다음 이동에서 견준다
-      if (strict) for (let q = 0; q < 3; q++) if (!(q === 2 && (fa & EST || (!opens && fb & EST))) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
+      // 644차: 아직 적지 않은 축은 앞의 것이 끝난 자리일 뿐이라 떠나는 데가 다를 수 있다. 거기에 기대어 깎으면 첫 절삭의 출발점에서 걸린다(아래). 파일의 첫 이동은 다가온 자리가 출발점에만 있으므로 늘 견준다
+      if (strict) for (let q = 0; q < 3; q++) if ((opens || !(loose & (1 << q))) && !(q === 2 && (fa & EST || (!opens && fb & EST))) && ((q === 2 && fb & EST) || (Math.abs(b.points[n + q]! - s[q]!) > tol && (a.points[k + q] || b.points[n + q])))) return other('출발점', i);
       if (!starting && a.spindle[i] !== b.spindle[j]) return other('주축', i);
       if (!rapid && Math.abs(a.feed[i]! - b.feed[j]!) > 1e-6 * Math.max(1, Math.abs(a.feed[i]!))) return other('이송', i);
       if (side.wcs(a.wcs[i]!) !== b.wcs[j]) return other('작업 좌표계', i);
@@ -1537,7 +1552,8 @@ export function samePlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 'c
         const gap = Math.abs(at - e[q]!);
         const bit = 1 << q;
         if (gap <= tol) {
-          loose &= ~bit;
+          // 644차: 어림한 기계 끝의 높이가 같은 것은 Z를 적은 것이 아니다. 전에는 X와 Y를 두 줄에 적은 프로그램이 앞 부품과 우연히 같은 Y에서 끝나면, 둘째 줄에 아직 남은 앞 공구의 보정을 다르다고 보아 짓지 않았다
+          if (!(q === 2 && (fa | fb) & FLAG_MACHINE_EST)) loose &= ~bit;
           off = Math.max(off, gap);
         } else if (parked && q === 2 && (fa | fb) & FLAG_MACHINE_EST) continue;
         // 기계 좌표의 자리는 옮기지 않는다
@@ -1583,5 +1599,7 @@ export function* checkPlaced(first: PlaceDoc, now: PlaceDoc, made: Pick<Placed, 
   }
   return said;
 }
+/** 한 줄의 주석만 */
+export const commentsIn = (t: string): string => [...t.matchAll(/\([^)]*\)?/g)].map((m) => m[0]).join(' ') || (/;.*$/.exec(t)?.[0] ?? '');
 /** 경고의 글에서 수를 뺀 것(좌표나 번호가 달라진 같은 경고) */
 export const bareText = (t: string): string => t.replace(/[-+]?\d+(?:\.\d+)?/g, '#');

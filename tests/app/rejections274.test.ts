@@ -528,7 +528,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'sim.ts this.saveTouches': 1,
       'main.ts installLocalization': 1,
       'notices.ts host.reparse': 2,
-      'panel-info.ts host.reparse': 1,
+      // 644차: Mach의 휴지를 고르면 다시 읽기(알림은 reparse 안에서)
+      'panel-info.ts host.reparse': 2,
       'panel.ts load': 1,
     };
     const seen: Record<string, number> = {};

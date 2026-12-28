@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import type { NcPayload } from '../src/app/protocol';
-import { boxOf, crossings, joinNotice, makeJoined, orderOf, rerunWhy, type JoinAsk, type Joined } from '../src/join';
+import { boxOf, crossings, joinNotice, makeJoined, orderOf, rerunWhy, seatedMoves, type JoinAsk, type Joined } from '../src/join';
 import { samePlaced } from '../src/place';
 
 const bytes = (t: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(t);
@@ -19,11 +19,11 @@ interface Made extends Joined {
   docs: NcPayload[];
   now: NcPayload;
 }
-type Ask = { order?: JoinAsk['order']; wcs?: (string | null)[]; same?: [string, string][]; dialect?: string; at?: ([number, number] | null)[] };
+type Ask = { order?: JoinAsk['order']; wcs?: (string | null)[]; same?: [string, string][]; dialect?: string; at?: ([number, number] | null)[] } & Pick<JoinAsk, 'twin' | 'over'>;
 /** 합친 것. 짓지 않았으면 「프로그램:줄 까닭」 */
-function join(texts: string[], { order = 'tool', wcs = ['G54', 'G55', 'G56'], same = [], dialect = 'fanuc', at = [] }: Ask = {}): Made | string {
+function join(texts: string[], { order = 'tool', wcs = ['G54', 'G55', 'G56'], same = [], dialect = 'fanuc', at = [], twin, over }: Ask = {}): Made | string {
   const docs = texts.map((t) => read(t, dialect));
-  const r = end(makeJoined(docs.map((doc, k) => ({ doc, bytes: bytes(texts[k]!), box: at[k] ? boxOf(doc, () => 5, at[k]!) : null })), { order, wcs, same: new Map(same) }));
+  const r = end(makeJoined(docs.map((doc, k) => ({ doc, bytes: bytes(texts[k]!), box: at[k] ? boxOf(doc, () => 5, at[k]!) : null })), { order, wcs, same: new Map(same), twin, over }));
   if (!r.ok) return `${r.whys[0]!.part + 1}:${r.whys[0]!.line + 1} ${r.whys[0]!.text}`;
   const text = new TextDecoder().decode(r.made.bytes);
   return { ...r.made, text, docs, now: read(text, dialect, true) };
@@ -55,6 +55,70 @@ describe('한 파일로 합치기', () => {
     ]);
     expect(r.swaps).toEqual([4, 2]);
     expect(r.notes.map((n) => n.text.slice(0, 32))).toEqual(['같은 공구로 골랐어도 D는 따로 둡니다(T1 D1 D3).']);
+  });
+
+  it('644차: 같은 프로그램을 여러 자리에 놓으면 번호를 모두 함께 쓰고, 정한 높이로 건너간다. 길이 보정은 끄지 않고, 물리고 멈추는 줄은 뺀다', () => {
+    const one = '%\nO1\nG91 G28 Z0.\nG21 G17 G90 G40 G49 G80\nT1 M6\nG0 G90 G49\nG0 G54 X0 Y0 S900 M3\nG43 H1 Z50. M8\nG1 Z-2. F300\nG41 D1 X10.\nG40 X20.\nG0 Z3.\nM9\nM5\nG91 G28 Z0. (HOME)\nM1\nM30\n%\n';
+    const r = made([one, one, one], { twin: [null, 0, 0], over: { z: 30, rise: [0, 0, 12.5] } });
+    const again = (n: number, z: string, wcs: string): string[] => ['(HOME)', `(PROGRAM ${n} T1)`, 'M9', `G90 G0 Z${z}`, 'G90 G0 G17 G21 G40', 'G94', wcs, 'G21 G17 G90 G40 G80', `G0 ${wcs} X0 Y0 S900 M3`, 'G43 H1 Z50. M8', 'G1 Z-2. F300', 'G41 D1 X10.', 'G40 X20.', 'G0 Z3.'];
+    expect(r.text.split('\n').slice(13)).toEqual([...again(2, '30.', 'G55'), ...again(3, '30.', 'G56'), 'M9', 'M5', 'G91 G28 Z0. (HOME)', 'M1', 'M30', '%', '']);
+    expect([r.swaps, r.low, r.maps.map((m) => m.d.get(1))]).toEqual([[3, 1], { done: 2, stops: 2, high: [] }, [1, 1, 1]]);
+    // 높은 자리를 떠날 때는 그 좌표계에서 그만큼 낮은 값이다
+    expect(made([one, one, one], { twin: [null, 0, 0], over: { z: 30, rise: [0, 12.5, 0] } }).text.match(/G90 G0 Z.*/g)).toEqual(['G90 G0 Z30.', 'G90 G0 Z17.5']);
+    // 높이를 정하지 않으면 전처럼 기계 끝까지
+    expect(made([one, one], { twin: [null, 0] }).text).toContain('(PROGRAM 2 T1)\nG90 G17 G21 G40 G49 G80\nG94\nG55\n');
+  });
+
+  it('644차: 자리를 건너가는 길은 테이블에서 잰 것이다 — 끝난 X · Y가 다음 부품의 처음과 같아 해석기가 만들지 않은 이동도, 원점의 높이도', () => {
+    const one = '%\nO1\nG21 G90\nT1 M6\nG0 G54 X0 Y0 S900 M3\nG43 H1 Z20.\nG1 Z-2. F300\nX20.\nX0.\nG0 Z20.\nG91 G28 Z0.\nM30\n%\n';
+    const at: [number, number, number][] = [[0, 0, 30], [100, 0, 0], [200, 0, 30]];
+    // 높이 40에서 건너간다. 처음 자리의 좌표로 40이면 30 높은 자리의 좌표로는 10이다
+    const r = made([one, one, one], { twin: [null, 0, 0], over: { z: 40, rise: at.map((v) => v[2]) } });
+    expect(r.text.match(/G90 G0 Z.*/g)).toEqual(['G90 G0 Z20.', 'G90 G0 Z40.']);
+    const boxes = at.map((v) => ({ min: [v[0] - 5, -5] as const, max: [v[0] + 25, 5] as const, top: v[2] }));
+    expect(end(crossings(r.now, r, boxes, at, () => 5))).toEqual([]);
+    const { points, count, more } = seatedMoves(r.now, r, at);
+    // 옆으로 100씩 둘과, 둘째 자리에서 Z20(테이블에서 50 → 20, 해석기에는 이동이 없음). 셋째 자리의 Z20은 테이블에서 40 → 50이라 해석기의 20보다 10 짧다
+    expect([count - r.now.moves.count, more]).toEqual([3, 100 + 30 + 100 - 10]);
+    const low = Array.from({ length: count }, (_, i) => i).filter((i) => Math.abs(points[i * 3 + 3]! - points[i * 3]!) > 50).map((i) => [points[i * 3 + 2], points[i * 3 + 5]]);
+    expect(low).toEqual([[50, 50], [40, 40]]);
+    // 가운데 자리에 윗면이 45인 것이 있으면 첫 건너감은 50이라 지나고, 둘째는 40이라 걸린다
+    expect(end(crossings(r.now, r, [boxes[0]!, { ...boxes[1]!, min: [150, -5], max: [170, 5], top: 45 }, boxes[2]!], at, () => 5)).map((c) => [c.part, c.over])).toEqual([[2, 1]]);
+  });
+
+  it('644차: 정한 높이로 건너갈 수 없는 이음은 기계 끝까지 물리고 까닭을 말한다', () => {
+    const part = (first: string, last = 'G0 Z50.\nG91 G28 Z0.'): string => `%\nO1\nG21 G90\nT1 M6\n${first}\nG1 Z-2. F300\nX20.\n${last}\nM30\n%\n`;
+    const OK = 'G0 G54 X0 Y0 S900 M3\nG43 H1 Z50.';
+    const why = (b: string, a = part(OK)): string[] => {
+      const r = made([a, b], { same: [['1:1', '0:1']], over: { z: 30, rise: [0, 0] } });
+      expect(r.low!.done + r.low!.high.length).toBe(1);
+      expect(/G28 Z0\.\n(?:.*\n)?\(PROGRAM 2/.test(r.text) || /\(PROGRAM 2 T1\)\nG91 G28 Z0\./.test(r.text)).toBe(!r.low!.done);
+      return r.low!.high.map((x) => `${x.line + 1} ${x.text.slice(0, 11)}`);
+    };
+    const [ENTRY, LENGTH, LEAVE] = ['공구를 부른 뒤 Z를', '앞에서 켠 길이 보정', '앞 프로그램이 이 높이'].map((x) => x.slice(0, 11));
+    expect(why(part(OK))).toEqual([]);
+    // X와 Y를 두 줄에 나눠 적어도 Z 앞이면 된다
+    expect(why(part('G0 G54 X0\nY0 S900 M3\nG43 H1 Z50.'))).toEqual([]);
+    expect(why(part('S900 M3\nG0 G54 X0 Y0 G43 H1 Z50.'))).toEqual([`6 ${ENTRY}`]);
+    // Z 앞에서 길이 보정을 끔, 길이 보정을 켜지 않음
+    expect(why(part('G0 G54 X0 Y0 S900 M3\nG49\nG43 H1 Z50.'))).toEqual([`6 ${LENGTH}`]);
+    expect(why(part('G0 G54 X0 Y0 S900 M3\nZ50.'))).toEqual([`6 ${LENGTH}`]);
+    // 앞 프로그램이 G53으로 옮긴 자리에서 끝남
+    expect(why(part(OK), part(OK, 'G0 Z50.\nG91 G28 Z0.\nG90 G53 G0 X-100.'))).toEqual([`4 ${LEAVE}`]);
+  });
+
+  it('644차: 앞 공구가 멈춘 X를 다시 적은 줄이 다른 부품 뒤에서 이동이 되어도 합친다. X와 Y를 두 줄에 적었으면 꺾어 간다', () => {
+    const one = '%\nO1\nG21 G90\nT1 M6\nG0 G54 X0 Y5. S900 M3\nG43 H1 Z50.\nG1 Z-2. F300\nX30.\nG0 Z50.\nT2 M6\nG0 X30. S900 M3\nY43.\nG43 H2 Z50.\nG1 Z-2. F300\nG0 Z50.\nX10. Y20.\nM30\n%\n';
+    const r = made([one, one], { twin: [null, 0], over: { z: 60, rise: [0, 0] } });
+    expect([r.swaps, r.low!.done]).toEqual([[4, 2], 2]);
+    const s = seatedMoves(r.now, r, [[0, 0, 0], [100, 0, 0]]);
+    const far = Array.from({ length: s.count }, (_, i) => i).filter((i) => Math.abs(s.points[i * 3 + 3]! - s.points[i * 3]!) > 60).map((i) => Array.from(s.points.subarray(i * 3, i * 3 + 6)));
+    expect(far.at(-1)).toEqual([110, 20, 60, 30, 20, 60]);
+  });
+
+  it('644차: X와 Y를 두 줄에 적은 프로그램이 앞 부품과 같은 Y에서 끝나도 합친다', () => {
+    const two = (y: number): string => `%\nO1\nG21 G90\nT1 M6\nG0 G54 X0\nY5. S900 M3\nG43 H1 Z50.\nG1 Z-2. F300\nG0 Z50.\nG91 G28 Z0.\nG90\nT2 M6\nG0 X30.\nY${y}. S900 M3\nG43 H2 Z50.\nG1 Z-2. F300\nG0 Z50.\nG91 G28 Z0.\nG90\nM30\n%\n`;
+    expect(made([two(5), two(5)], { twin: [null, 0] }).swaps).toEqual([4, 2]);
   });
 
   it('같은 공구라고 고르지 않으면 합치지 않고 빈 번호로 옮긴다. 부프로그램과 되풀이 앞자리, 좌표계, 미리 부르는 T도 따라간다', () => {

@@ -54,6 +54,10 @@ describe('프로그램 펼치기', () => {
       `${HEAD}G0 X0 Y0 Z20.\nG1 X1. F50\nF80\nG0 X10. Y0.\nZ2.\nG1 Z-5.\nG4 P500\nG0 Z2.\nG0 X20. Y0.\nZ2.\nG1 Z-5.\nG4 P500\nG0 Z20.\nG80\nG1 X30.\nG84 X40. Z-5. R2. F100\nG80\nM30\n`,
     );
   });
+  it('644차: Mach로 푼 휴지에는 소수점을 적는다(없으면 Mach4가 1/1000초로 읽는다). LinuxCNC는 전과 같다', () => {
+    const [text, flat] = ['G21 G90\n#1=2\nG4 P#1\nG0 X0 Y0 Z20\nG82 X10 Z-5 R2 P1. F80\nG80\nM30\n', (p: string, q: string): string => `G21 G90\nG4 P${p}\nG0 X0 Y0 Z20\nF80\nG0 X10. Y0.\nZ2.\nG1 Z-5.\nG4 P${q}\nG0 Z20.\nG80\nM30\n`];
+    expect([unfold(text, {}, { dialect: 'mach3' }), unfold(text, {}, { dialect: 'linuxcnc' })]).toEqual([flat('2.', '1.'), flat('2', '1')]);
+  });
   it('원호는 허용 폭 안의 선분으로, G68 · 거울 · G52는 그 틀을 거친 좌표로 적는다', () => {
     expect(unfold(`${HEAD}G0 X10. Y0 Z0\nG3 X10. Y0 Z-4. I-10. J0 F100\nM30\n`, { arcs: 5 })).toBe(`${HEAD}G0 X10. Y0 Z0\nF100\nG1 X0. Y10. Z-1.\nX-10. Y0. Z-2.\nX0. Y-10. Z-3.\nX10. Y0. Z-4.\nM30\n`);
     expect(unfold(`${HEAD}G68 X10. Y0 R90.\nG0 X20. Y0\nG1 Z-1. F100\nG69\nG51.1 X0\nG90 G0 X10. Y0\nG41 D1 G1 X20.\nG3 X30. Y10. I0 J10.\nG40 G1 X40.\nG50.1 X0\nG52 X5. Y0\nG0 X0 Y0\nM30\n`, { ...FLAT, frames: true })).toBe(

@@ -151,14 +151,14 @@ export function smallest(piece: Piece, grain: number | null): { round: [d: numbe
 // ───────────────────────── 판 ─────────────────────────
 
 /** 판의 두께로 놓는 치수와, 판에 놓이는 네모(b가 판의 길이 쪽). free = 돌려 놓아도 된다 */
-interface Slab {
+export interface Slab {
   axis: number;
   thick: number;
   a: number;
   b: number;
   free: boolean;
 }
-function flats({ shape, size }: Piece, grain: number | null): Slab[] {
+export function flats({ shape, size }: Piece, grain: number | null): Slab[] {
   if (shape === 'box')
     return [0, 1, 2]
       .filter((t) => t !== grain)

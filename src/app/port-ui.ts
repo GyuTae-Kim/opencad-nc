@@ -162,7 +162,7 @@ class PortView extends CompareView {
   }
   protected override ownOptions(o: NcOpenOptions): NcOpenOptions {
     const { dialect, lathe, latheSystem } = this.d.nc!;
-    return { ...o, dialect, integerUnits: !!this.d.ncOptions.integerUnits, lathe: !!lathe, latheSystem, latheDiameter: undefined };
+    return { ...o, dialect, integerUnits: !!this.d.ncOptions.integerUnits, machMilli: this.d.ncOptions.machMilli, lathe: !!lathe, latheSystem, latheDiameter: undefined };
   }
 
   override async start(): Promise<void> {
@@ -183,6 +183,8 @@ class PortView extends CompareView {
       dialect: to === 'sieiso' ? 'fanuc' : to,
       lathe: !!lathe,
       integerUnits: (fanuc || to === 'haas') && set.coarse === true,
+      // 644차: 받는 Mach의 휴지는 위에서 고른 단위로
+      ...(to === 'mach3' && set.milli !== null ? { machMilli: set.milli } : {}),
       // Haas의 P는 표에 적은 대로(고른 뜻이 있으면 그대로)
       ...(to === 'haas' ? { machine: { haasCalls: calls || 'whole', ...settingsOpenOptions(p.host.settings).machine } } : {}),
       // 체계를 정하지 않았으면 연 문서의 것으로 그려 본다(뜻이 갈리는 코드는 위에 모름으로 적힌다)

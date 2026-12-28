@@ -118,6 +118,7 @@ export function parseOptions(kind: NcFileKind | null, o: NcOpenOptions): NcParse
       ...(o.turns ? { turns: true } : {}),
       ...(o.steps ? { steps: true } : {}),
       ...(o.integerUnits ? { integerUnits: true } : {}),
+      ...(o.machMilli === undefined ? {} : { machMilli: o.machMilli }),
       ...(o.blockDelete ? { blockDelete: true } : {}),
       ...(o.from ? { from: o.from } : {}),
       ...(o.checkToolNumbers === false ? { checkToolNumbers: false } : {}),
