@@ -137,7 +137,7 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // 624차: 옮기고 돌리기 단추를 누를 때 받는 조각
   // 622차: 반경 보정을 켠 밀링 프로그램을 열 때 시간 재는 조각(comp-time)
   // 630차: 선반 프로그램을 합치는 단추를 누를 때 받는 조각
-  'src/app/doc-late.ts': { './comp-time': 'comp-time', './edit-ui': 'edit-ui', './place-ui': 'place-ui', './number-ui': 'number-ui', './join-turn-ui': 'join-turn-ui', './join-ui': 'join-ui', './unfold-ui': 'unfold-ui', './feeds-ui': 'feeds-ui', './power-ui': 'power-ui', './gauge-ui': 'gauge-ui', './finish-ui': 'finish-ui', './tour-ui': 'tour-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
+  'src/app/doc-late.ts': { './comp-time': 'comp-time', './edit-ui': 'edit-ui', './craft-ui': 'craft-ui', './place-ui': 'place-ui', './number-ui': 'number-ui', './join-turn-ui': 'join-turn-ui', './join-ui': 'join-ui', './unfold-ui': 'unfold-ui', './feeds-ui': 'feeds-ui', './power-ui': 'power-ui', './gauge-ui': 'gauge-ui', './finish-ui': 'finish-ui', './tour-ui': 'tour-ui', './restart-ui': 'restart-ui', './export-data': 'export-data' },
   // 639차: 견적을 엑셀로 저장할 때만
   'src/app/export-data.ts': { './xlsx': 'xlsx' },
   // 583차: 놓은 폴더 둘을 견줄 때(compare-set은 compare-ui 조각 안)

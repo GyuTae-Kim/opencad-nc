@@ -25,7 +25,7 @@ import { GCODE_EXTENSIONS, HEIDENHAIN_EXTENSIONS, MPR_EXTENSIONS, NC_EXTENSIONS,
 import { PLAY_SPEEDS, advance, formatDuration, lastMoveOfLine, moveEndTime, pointAlong, stepTarget, totalTime, type PlaySpeed } from '../view/playback';
 // 측정 도구 자체(aim·measure-lock·snap·tangent)는 문서를 열 때 나눠 받는다(core.ts loadMeasureTools) — 여기서는 형만
 import type { TouchAim } from './aim';
-import { FirstUse, docLate, isChunkLoadError, loadMeasureTools, loadViewerCore, loadViewerUi, measureFailText, noticeUi, viewerUi } from './core';
+import { FirstUse, docLate, isChunkLoadError, loadMeasureTools, loadNotices, loadViewerCore, loadViewerUi, measureFailText, noticeUi, viewerUi } from './core';
 import type { KeySnap } from './keysnap';
 import { ParseWorkerClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 'opencad-site-kit/analytics';
@@ -33,7 +33,7 @@ import { formatRecentTime, RecentStore, type RecentEntry } from './recent';
 import { SETTINGS_KEY, loadSettings, saveSettings, settingsNeedReparse, settingsOpenOptions, type NcSettings } from './settings';
 // 258차: 문서를 연 뒤에만 쓰는 순수 함수(moveState·toolMarker·selectionSummary·moveSegments·replaceResult)는 판단 띠 조각(doc-late.ts)에 — docLate()로 부른다
 import { boardLid, boardThrough, createDoc, emptyProgramParts, lineLabel, lineMoveAt, lineMoveList, lineMoveRange, moveEndPoint, mprOpAtLine, mprOps, pathOrigin, playPosition, sceneCounts, sceneFeatures, statusParts, unitLabel, warningLabel, type NcDoc } from './doc';
-import { calm, dropDocToasts, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
+import { CRAFT, calm, dropDocToasts, failParts, guardClicks, h, holdLive, loadDone, loadFailed, mixSpan, oneShot, openLate, putLive, relangToasts, toast, toastArea, toastSpare, undoToast, watchClose } from './dom';
 import { fileList, fileText, isolateText, mix, plainText, type Mixed } from './filetext';
 import { mixNodes, mixText } from './i18n';
 import { BINARY_MESSAGE, DEMO_MISSING, REDIRECT_REFUSED, addressRefusalText, addressTarget, demoFormat, downloadName, extensionList, fileAccept, fmtInt, fmtNum, formatBytes, isNcFileName, looksBinary, openRefusalText, parseOnceParams, parseStartParams, screenLanguage, setLengthUnits, shareErrorText, withoutOnceParams, withoutOpenParam, withoutStartParams, type OpenTarget } from './format';
@@ -466,7 +466,7 @@ export class NcViewerApp implements PanelHost {
     const openBtn = tbtn('open', '열기', '파일 열기 (Ctrl+O)', 'primary');
     openBtn.addEventListener('click', () => this.chooseFile());
     const sampleBtn = tbtn('sample', '예제 열기', '합성 예제 G-code 열기');
-    sampleBtn.addEventListener('click', () => void this.openSample());
+    sampleBtn.addEventListener('click', () => this.openSample());
     this.themeBtn = tbtn('moon', '테마', '테마 바꾸기', 'theme-btn');
     const themeChoice = h('button', { type: 'button', role: 'menuitem' }, '밝은 / 어두운 테마로 바꾸기');
     themeChoice.addEventListener('click', () => this.setTheme(otherTheme(this.theme), true));
@@ -826,22 +826,14 @@ export class NcViewerApp implements PanelHost {
   }
 
   private buildStart(): HTMLDivElement {
-    const open = h('button', { class: 'tbtn primary big', type: 'button', html: `${icon('open')}<span>파일 열기</span>` });
-    open.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      this.chooseFile();
-    });
-    const sample = h('button', { class: 'tbtn big outline', type: 'button', html: `${icon('sample')}<span>예제 열기</span>` });
-    sample.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      void this.openSample();
-    });
-    // 유입 ④-1: 파일 주소(GitHub 파일 쪽·포럼 첨부 등)로 열기 — 파일 열기·예제 곁에 작게(주소 칸 상자 — openAddress)
-    const address = h('button', { class: 'tbtn outline', type: 'button', html: `${icon('link')}<span>주소로 열기</span>` });
-    address.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      this.openAddress();
-    });
+    const act = (cls: string, ic: Parameters<typeof icon>[0] | '', label: string, run: () => unknown): HTMLElement => {
+      const b = h('button', { class: `tbtn ${cls}`, type: 'button', html: ic ? `${icon(ic)}<span>${label}</span>` : label });
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        run();
+      });
+      return b;
+    };
     const zone = h(
       'div',
       // 228차(WCAG 2.5.3): 이름은 보이는 제목, 풀이 줄은 설명 — 제목·풀이 둘씩(마우스·손가락)을 한 칸씩 감싸 가리키면 그 안 CSS로 숨은 마디는 이름 계산이 건너뛰어
@@ -856,7 +848,16 @@ export class NcViewerApp implements PanelHost {
         h('p', { class: 'dz-sub fine-only' }, '창 어디에 놓아도 열립니다. 주 프로그램과 부프로그램 파일을 함께 놓으면 한 작업으로 읽습니다.'),
         h('p', { class: 'dz-sub coarse-only' }, '주 프로그램과 부프로그램 파일을 함께 고르면 한 작업으로 읽습니다.'),
       ),
-      h('div', { class: 'dz-actions' }, open, sample, address),
+      h(
+        'div',
+        { class: 'dz-actions' },
+        act('primary big', 'open', '파일 열기', () => this.chooseFile()),
+        act('big outline', 'sample', '예제 열기', () => this.openSample()),
+        // 유입 ④-1: 파일 주소(GitHub 파일 쪽·포럼 첨부 등)로 열기 — 파일 열기·예제 곁에 작게(주소 칸 상자 — openAddress)
+        act('outline', 'link', '주소로 열기', () => this.openAddress()),
+        // 646차: 파일 없이 치수에서 시작
+        act('outline', '', CRAFT, () => openLate(CRAFT, loadNotices, (m) => m.openCraft(this))),
+      ),
     );
     zone.addEventListener('click', () => this.chooseFile());
     zone.addEventListener('keydown', (ev) => {
@@ -1467,31 +1468,39 @@ export class NcViewerApp implements PanelHost {
     else toast(text, 'info', 2500);
   }
 
-  async openSample(): Promise<boolean> {
+  openSample(): Promise<boolean> {
+    return this.openMade('nc', () => import('../view/sample'), (m) => m.ncSample(), () => this.openSample(), 'sample');
+  }
+  /** 앱에 든 글(예제 · 사전 예제)을 연다. 646차: 예제 열기와 사전 예제가 한 길로(전에는 같은 차례를 둘로 적었다) */
+  private async openMade<M>(format: string, load: () => Promise<M>, pick: (m: M) => { name: string; text: string } | null, again: () => Promise<boolean>, start: string): Promise<boolean> {
     // 282차: 두 번 누름이면 예제를 두 번 읽었다(제목 막대 버튼은 덮개 밖) — 둘째 click은 받지 않는다(oneShot)
     oneShot();
-    const attempt = beginOpen('sample', 'nc');
-    const again = (): Promise<boolean> => this.openSample();
+    const attempt = beginOpen('sample', format);
     // 예제 글을 만드는 코드는 누를 때 받는다(첫 화면 JS에서 뺀다 — 54차, 오프라인 앱은 서비스 워커가 미리 담아 둔다)
-    let sample: typeof import('../view/sample');
+    let m: M;
     // 239차: 예제 조각을 받는 사이 다른 열기가 시작했거나 Esc로 멈췄으면 예제를 열지 않는다(늦게 받은 예제가 새 열기를 버렸다)
     const seq = this.loadSeq;
     // 245차: 받는 사이 뒤 열기가 시작했으면 먼저 받혀도 버린다(openTurn — 「예제 열기」를 누르고 곧 파일을 놓으면 놓은 파일)
     const turn = ++this.openTurn;
+    const late = (): boolean => seq !== this.loadSeq || turn !== this.openTurn;
     try {
-      sample = await import('../view/sample');
+      m = await load();
     } catch (e) {
       // 215차: 받지 못했다(이 조각은 맨 위 곁효과 없이 받기만 해 받기 실패와 가르지 않는다) — 이름은 그 버튼 글, 다시 시도는 예제 열기를 처음부터
-      // 472차: 받는 사이 뒤 열기가 시작했거나 Esc로 멈췄으면 버린 예제 열기의 받기 실패는 알리지 않는다(새로 연 문서 위에 「예제 열기」 실패·오류 칸이 떴다)
-      if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-      this.openFailed(e, '예제 열기', again);
-      attempt.error('fetch_error');
+      // 472차: 받는 사이 뒤 열기가 시작했거나 Esc로 멈췄으면 버린 예제 열기의 받기 실패는 알리지 않는다(새로 연 문서 위에 「예제 열기」 실패·오류 통계가 남지 않게)
+      if (!late()) {
+        this.openFailed(e, '예제 열기', again);
+        attempt.error('fetch_error');
+      }
       return false;
     }
     loadDone('예제 열기');
-    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-    const bytes = new TextEncoder().encode(sample.ncSampleProgram());
-    return this.openBuffer(sample.NC_SAMPLE_NAME, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, 'sample');
+    const made = !late() && pick(m);
+    if (made === null) {
+      attempt.error('unsupported');
+      this.showError(DEMO_MISSING);
+    }
+    return !!made && this.openBuffer(made.name, new TextEncoder().encode(made.text).buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, start);
   }
 
   /**
@@ -1499,31 +1508,8 @@ export class NcViewerApp implements PanelHost {
    * 허용 목록은 그 자료의 열쇠다 — 꼴이 맞아도 자료에 없는 id는 열지 않고 알린다. 예제 조각은 이때 받는다(첫 화면 JS에서 뺀다 — openSample과 같은 길:
    * 받는 사이 다른 열기·Esc가 있었으면 열지 않고, 받지 못하면 다시 시도를 단 실패 알림). 통계는 예제 열기(sample)와 같은 이벤트·형식은 예제 확장자
    */
-  async openDemo(id: string): Promise<boolean> {
-    oneShot();
-    const attempt = beginOpen('sample', demoFormat(id));
-    const again = (): Promise<boolean> => this.openDemo(id);
-    let demos: typeof import('../view/demos');
-    const seq = this.loadSeq;
-    const turn = ++this.openTurn;
-    try {
-      demos = await import('../view/demos');
-    } catch (e) {
-      if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-      this.openFailed(e, '예제 열기', again);
-      attempt.error('fetch_error');
-      return false;
-    }
-    loadDone('예제 열기');
-    if (seq !== this.loadSeq || turn !== this.openTurn) return false;
-    const demo = demos.demoProgram(id);
-    if (!demo) {
-      attempt.error('unsupported');
-      this.showError(DEMO_MISSING);
-      return false;
-    }
-    const bytes = new TextEncoder().encode(demo.text);
-    return this.openBuffer(demo.name, bytes.buffer as ArrayBuffer, {}, attempt, [], again, undefined, undefined, `demo ${id}`);
+  openDemo(id: string): Promise<boolean> {
+    return this.openMade(demoFormat(id), () => import('../view/demos'), (m) => m.demoProgram(id), () => this.openDemo(id), `demo ${id}`);
   }
 
   /**
@@ -1637,27 +1623,25 @@ export class NcViewerApp implements PanelHost {
    * 조각을 받지 못하면 키보드 단축키 창과 같은 실패 알림(다시 시도). 282차: 두 번 누름의 둘째 click이 막 뜬 상자 바깥(취소)을 누르지 않게(oneShot)
    */
   private openAddress(): void {
-    oneShot();
     if (this.addressOpen) return;
     this.addressOpen = true;
-    void import('./url-dialog')
-      .then((m) => {
-        loadDone('주소로 열기');
+    const off = (): void => void (this.addressOpen = false);
+    openLate(
+      '주소로 열기',
+      () => import('./url-dialog'),
+      (m) =>
         m.askAddress(
           this.root,
           (value) => {
             const t = addressTarget(value, location.href);
             return typeof t === 'string' ? addressRefusalText(t) : () => void this.openUrl(t.url, t.name);
           },
-          () => (this.addressOpen = false),
+          off,
           () => [this.startEl.querySelector<HTMLElement>('.dropzone')],
-        );
-      })
-      .catch((e: unknown) => {
-        this.addressOpen = false;
-        console.error(e);
-        loadFailed('주소로 열기', () => this.openAddress());
-      });
+        ),
+      () => this.openAddress(),
+      off,
+    );
   }
 
   /**
@@ -1689,18 +1673,8 @@ export class NcViewerApp implements PanelHost {
     const d = this.doc;
     if (!d?.original || this.shareBusy) return;
     this.shareBusy = true;
-    void import('./share-file')
-      .then(
-        (m) => {
-          loadDone('공유용 HTML로 저장');
-          return m.saveShareFile(d, () => this.doc === d, this.settings);
-        },
-        (e: unknown) => {
-          console.error(e);
-          loadFailed('공유용 HTML로 저장', () => this.saveShareHtml());
-        },
-      )
-      .finally(() => (this.shareBusy = false));
+    const off = (): void => void (this.shareBusy = false);
+    openLate('공유용 HTML로 저장', () => import('./share-file'), (m) => m.saveShareFile(d, () => this.doc === d, this.settings).finally(off), () => this.saveShareHtml(), off);
   }
 
   /**
@@ -2212,16 +2186,7 @@ export class NcViewerApp implements PanelHost {
     const turn = (): [number, number] => [this.openTurn, this.loadSeq];
     this.openTurn++;
     const from = turn();
-    void import('./folder').then(
-      (m) => {
-        loadDone('폴더 열기');
-        void m.dropFolders(entries, this.panel, turn, from);
-      },
-      (e: unknown) => {
-        console.error(e);
-        loadFailed('폴더 열기', () => this.dropFolders(entries));
-      },
-    );
+    openLate('폴더 열기', () => import('./folder'), (m) => m.dropFolders(entries, this.panel, turn, from), () => this.dropFolders(entries));
   }
 
   // ───────────────────────── 문서·뷰어 ─────────────────────────
@@ -3525,22 +3490,16 @@ export class NcViewerApp implements PanelHost {
     // 207차: 열린 동안 연 곳이 숨거나 떼어지면(읽는 중 「취소」·시작 화면·다시 그린 패널 칸) 닫을 때 남는 칸으로 — 패널에서 열었으면 지금 탭 버튼,
     // 아니면 180차 덮개 「취소」와 같은 차례(문서가 있으면 3D 보기, 없으면 시작 화면 열기 칸)
     const inPanel = this.panel.el.contains(document.activeElement);
-    void import('./shortcuts')
-      .then((m) => {
-        // 214차: 받으면(? 키·메뉴로 다시 연 때도) 떠 있는 실패 알림을 닫는다 — 213차는 창 위에 8초 남고 그 다시 시도는 창이 열린 동안 아무것도 하지 않았다
-        loadDone('키보드 단축키');
-        m.openShortcutsDialog(
-          this.root,
-          () => (this.keysHelp = false),
-          () => [inPanel ? this.panel.el.querySelector<HTMLElement>('.panel-tab.active') : null, this.doc && this.viewer ? this.viewer.canvas : this.startEl.querySelector<HTMLElement>('.dropzone')],
-        );
-      })
-      .catch((e: unknown) => {
-        this.keysHelp = false;
-        console.error(e);
-        // 211차: 창 대신 알림 상자에(전에는 console.error만 — ?·메뉴를 눌러도 아무 일이 없었다). 다시 시도는 같은 열기(import()를 다시 부른다)
-        loadFailed('키보드 단축키', () => this.openShortcuts());
-      });
+    const off = (): void => void (this.keysHelp = false);
+    // 214차: 받으면(? 키·메뉴로 다시 연 때도) 떠 있는 실패 알림을 닫는다 — 213차는 창 위에 8초 남고 그 다시 시도는 창이 열린 동안 아무것도 하지 않았다
+    // 211차: 받지 못하면 창 대신 알림 상자에(전에는 console.error만 — ?·메뉴를 눌러도 아무 일이 없었다). 다시 시도는 같은 열기(import()를 다시 부른다)
+    openLate(
+      '키보드 단축키',
+      () => import('./shortcuts'),
+      (m) => m.openShortcutsDialog(this.root, off, () => [inPanel ? this.panel.el.querySelector<HTMLElement>('.panel-tab.active') : null, this.doc && this.viewer ? this.viewer.canvas : this.startEl.querySelector<HTMLElement>('.dropzone')]),
+      () => this.openShortcuts(),
+      off,
+    );
   }
 
   /** 코드에서 찾기: 패널 코드 탭을 열고 찾기 칸에 초점(next면 다음 찾기) */

@@ -115,6 +115,8 @@ const NOUNY: Record<'en' | 'de', (n: string) => RegExp> = {
 const isLimit = (key: string, n: string): boolean => new RegExp(`\\{${n}\\}(?:개|번|겹|단|블록)(?:(?:를|을)? ?(?:넘|보다 깊게)|가 한도)`).test(key);
 /** 늘 2 이상(src 조건) — 열쇠 → [파일, 조건 조각] */
 const MIN2: Record<string, readonly [string, string]> = {
+  // 646차: 공구를 두 번 넘게 부를 때만
+  '공구를 {0}번 부릅니다. 이어지는 가공의 공구가 같으면 갈지 않습니다.': ['src/app/craft-ui.ts', 'made!.changes > 1'],
   // 610차: 합칠 면은 늘 둘 이상
   '모든 면을 합친 모양 · 면 {0}개': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
   '면 {0}개에서 깎은 것을 한 소재에서 모두 걷어 낸 모양입니다.': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
@@ -146,6 +148,8 @@ const MIN2: Record<string, readonly [string, string]> = {
 const OTHER: Record<string, string> = {
   'NC 파일이 아니라 읽지 않은 파일: 바꾸기 전 {0}개, 바뀐 뒤 {1}개': '수 뒤가 명사가 아님(「1 before the change」·「1 vor der Änderung」 — 583차)',
   '그리지 않거나 어림한 줄이 모두 {0}개입니다.': '수 뒤가 명사가 아님(「Lines …: 1 in total」 — 596차. 한 줄에 경고가 여섯이면 1도 된다)',
+  '{0}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.': '가공의 번호(646차)',
+  '{0}번 가공은 소재의 바닥보다 {1} 아래로 내려갑니다. 밑에 버릴 판이나 빈 자리가 있는지 확인하십시오.': '가공의 번호(「Operation 1 goes …」 — 수가 아님, 646차)',
   '앞 {0}개 · 뒤 {1}개': '수 뒤가 명사가 아님(「1 before · 1 after」·「1 davor · 1 danach」 — 596차 나눈 이동)',
   '해석 경고 {0}개': '「Warning(s)」 꼴(en) — 수와 상관없음',
   '해석 경고 {0}개 — 패널의 "정보" 탭에서 볼 수 있습니다.': '「Warning(s)」 꼴(en) — 수와 상관없음',

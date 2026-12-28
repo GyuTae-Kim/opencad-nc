@@ -218,6 +218,8 @@ export function parseForView(
   if ('part' in parsed) out.mpr = { lines: parsed.part.lines, warnItems: parsed.part.warningItems ?? [], ...(t ? { snap: t } : {}), sim: panelSimSource(parsed.part), ...(o.part ? { part: parsed.part } : {}) };
   else {
     out.nc = ncPayload(parsed.program);
+    // 646차: 가공 짓기에 넣은 소재(프로그램이 스스로 적었으면 그것)
+    if (o.stock && !out.nc.stock) out.nc.stock = o.stock;
     if (o.again) {
       const { gcode, heidenhain, ...rest } = parseOptions(check.kind, { ...o, turns: undefined, steps: undefined });
       const twice = { again: true, maxMoves: 2 * (o.maxMoves ?? MAX_MOVES) + 1 };

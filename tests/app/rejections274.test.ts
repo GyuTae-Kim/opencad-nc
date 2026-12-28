@@ -360,7 +360,6 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'app.ts this.addFiles': 1,
       // 596차: 한 개를 고르거나 놓아도 openFiles로(목표 모양인지 그 안에서 가른다 — 한 개면 그 안에서 openFile, 둘 다 안을 try로 다 잡아 거절 없음) 2 → 3, openFile 2 → 0, 앱으로 연 파일의 (files.length 1 → 0
       'app.ts this.openFiles': 3,
-      'app.ts this.openSample': 2,
       'app.ts this.savePng': 2,
       'app.ts this.startFromUrl': 1,
       'app.ts this.clearRecent': 1,
@@ -382,8 +381,17 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 유입 ④-2: 공유용 HTML 조각 받기(받기 실패는 둘째 then 인자가 알림, saveShareFile은 안에서 다 잡아 거절 없음) 2 → 3
       // 유입 ⑤: 위챗 알림 띠 모듈 받기(위챗일 때만 — 받지 못하면 둘째 then 인자가 띠 없이 끝냄) 3 → 4
       // 583차: 놓은 폴더 열기 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, dropFolders는 안을 try로 다 잡아 알림 — 거절 없음) 4 → 5
-      'app.ts import': 5,
-      'app.ts m.dropFolders': 1,
+      'app.ts import': 1,
+      // 646차: 깃발을 내리는 것(약속이 아님 — 주소로 열기 · 공유용 HTML · 단축키 창)
+      'app.ts (this.addressOpen': 1,
+      'app.ts (this.shareBusy': 1,
+      'app.ts (this.keysHelp': 1,
+      // 646차: 조각을 받아 여는 자리(dom.ts openLate — then의 둘째가 받음. 여는 일은 저마다 안에서 잡는다: 폴더 열기 · 가공 짓기). 시작 화면의 예제 열기도 그 꼴의 단추로
+      'dom.ts load': 1,
+      'dom.ts run': 1,
+      // 646차: 짓기(catch가 상자에 적음) · 새 문서로 열기(app.openBuffer가 안에서 잡음)
+      'craft-ui.ts run': 1,
+      'craft-ui.ts host.openBuffer': 1,
       // 595차(596차에 app.ts에서 옮김): 놓은 목표 모양 파일 — 정보 탭 조각 받기(받기 실패는 둘째 then 인자가 다시 시도 알림, startTarget은 기다림 없음)
       'notices.ts loadPanelInfo': 1,
       // 유입 ④-1: 주소 칸으로 연 주소 받기(openUrl — 받기·열기 실패는 안에서 잡아 오류 글, 거절 없음)·링크 복사(클립보드 쓰기 성공·실패 둘 다 알림으로 받음)

@@ -399,6 +399,8 @@ export function isPhone(): boolean {
 
 /** 645차: 상자를 by만큼 옮긴 것 */
 const shiftBox = (b: { min: readonly number[]; max: readonly number[] }, by: readonly number[]): SimBox => ({ min: b.min.map((v, k) => v + by[k]!) as SimBox['min'], max: b.max.map((v, k) => v + by[k]!) as SimBox['max'] });
+/** 프로그램이 적은 소재의 이름. 646차: G-code에는 소재가 없고, 가공 짓기(craft-ui.ts)가 문서를 열며 함께 준 것이다 */
+const blankFrom = (d: NcDoc): string => (d.nc!.kind === 'heidenhain' ? '프로그램의 공작물(BLK FORM)' : '가공 짓기에 넣은 소재');
 /** 645차: 자리마다의 소재와 고정구를 기억하는 열쇠(처음 자리는 자리가 하나인 프로그램과 같다)와, 자리들이 한 소재에 있을 때의 것 */
 const bayKey = (l: Seats, k: number): string => (k ? `seat ${l.list[k]!.n}` : 'up');
 const SLAB = 'slab';
@@ -2144,8 +2146,8 @@ export class SimView {
 
   /** 소재 상자를 정한 곳(G-code · Heidenhain) */
   private stockFrom(d: NcDoc, merged = false): string {
-    if (this.lay && !this.single()) return this.lay.list.every((x, k) => !x.box || this.bayOwn(k)) ? '직접 정함' : d.nc!.stock ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정';
-    return this.stocks.has(merged ? 'up' : this.stockKey()) ? '직접 정함' : d.nc!.stock && (merged || !this.face?.id) ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정';
+    if (this.lay && !this.single()) return this.lay.list.every((x, k) => !x.box || this.bayOwn(k)) ? '직접 정함' : d.nc!.stock ? blankFrom(d) : '절삭 범위에서 추정';
+    return this.stocks.has(merged ? 'up' : this.stockKey()) ? '직접 정함' : d.nc!.stock && (merged || !this.face?.id) ? blankFrom(d) : '절삭 범위에서 추정';
   }
 
   /** 613차: 이동 → 그것을 깎은 면의 이름. 합친 모양이면 이동마다, 아니면 고른 면. 면이 하나뿐인 프로그램이면 null */
@@ -2872,7 +2874,7 @@ export class SimView {
         forgetTyped(reset.parentElement!);
         this.setOptions({ stock: null });
       });
-      const from = lined ? (this.bayOwn(this.bay) ? '직접 정함' : d.nc!.stock ? '프로그램의 공작물(BLK FORM)' : '절삭 범위에서 추정') : !panel ? this.stockFrom(d, this.merged) : mine ? '직접 정함' : panel.board ? (d.kind === 'mpr' ? '판 크기(LA·BR·DI)' : '판 정보(길이·폭·두께)') : '가공 범위에서 추정';
+      const from = lined ? (this.bayOwn(this.bay) ? '직접 정함' : d.nc!.stock ? blankFrom(d) : '절삭 범위에서 추정') : !panel ? this.stockFrom(d, this.merged) : mine ? '직접 정함' : panel.board ? (d.kind === 'mpr' ? '판 크기(LA·BR·DI)' : '판 정보(길이·폭·두께)') : '가공 범위에서 추정';
       body.append(
         fields(
           '소재',

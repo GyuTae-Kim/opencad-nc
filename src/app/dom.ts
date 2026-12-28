@@ -430,6 +430,23 @@ export function failParts(name: string | FileText, retry: () => void, key: unkno
   return [failText(name), ' ', b];
 }
 
+/** 646차: 새 프로그램을 짓는 상자(craft-ui.ts)의 이름 — 시작 화면과 코드 탭의 단추, 상자의 제목 */
+export const CRAFT = '가공 프로그램 짓기';
+/** 646차: 누를 때 받는 조각 하나를 받아 연다. 받지 못하면 off를 부르고 「다시 시도」를 단 알림을 낸다(again — 주지 않으면 같은 일을 다시) */
+export function openLate<M>(name: string, load: () => Promise<M>, run: (m: M) => unknown, again: () => void = () => openLate(name, load, run), off?: () => void): void {
+  oneShot();
+  void load()
+    .then((m) => {
+      loadDone(name);
+      void run(m);
+    })
+    .catch((e: unknown) => {
+      off?.();
+      console.error(e);
+      loadFailed(name, again);
+    });
+}
+
 /**
  * 214차: 그 이름의 조각을 받았다(붙였다) — 떠 있는 그 실패 알림을 닫는다(같은 글 하나 규칙의 열쇠·dropSame). 213차까지는 조용한 다시 받기(3D 보기 띠)·? 키·메뉴로 다시 열어(단축키 창)·
  * 메뉴에서 다시 골라(언어 사전) 받아도 앞 실패 알림이 저절로 닫힐 때(8초)까지 남았고, 그 「다시 시도」는 아무것도 하지 않거나(받은 뒤·창이 열린 동안) 같은 일을 다시 하고 닫혔다

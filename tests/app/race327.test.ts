@@ -308,17 +308,19 @@ afterEach(() => {
 // 643차: 돌리기 전 확인 — 조각 받기 then(panel-info.ts 7 → 8, 받은 뒤 그 문서일 때만 연다) · 그 상자(check-ui.ts 2 — 깎기 조각과 인쇄 조각, 연 때의 문서일 때만). 갈래마다의 셈은 alive와 그 해석이 그대로일 때만 답을 둔다. sim.ts 23 → 26: 한 번에 보기(precheck)가 facts · contacts를 차례로 기다림(값이 바뀌면 facts가 다시 잼).
 // 섞어 자르기의 셈(buy-ui.ts 2 → 3 — 차례가 마지막일 때만)
 // 645차: 자리마다의 원점 — 조각 받기 then(panel-info.ts 8 → 9, 묶음이 화면에서 떨어졌으면 그리지 않음)
-const SITES: Record<string, number> = { 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 9, 'app.ts': 52, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
+// 646차: 조각을 받아 여는 자리 하나로(dom.ts openLate) — 폴더 · 주소로 열기 · 공유용 HTML · 단축키 창이 거기로 옮기고, 예제 열기와 사전 예제를 한 길로(app.ts 52 → 46), 가공 짓기 상자의 기다림은 신호로 늦은 답을 버리고 값을 고치면 앞의 것을 끊음
+const SITES: Record<string, number> = { 'dom.ts': 1, 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 9, 'app.ts': 46, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
   // 472차: 버린 열기의 실패도 알리지 않는다 — openFile 이진 막음·읽기 실패, openSample 예제 조각 받기 실패 앞 견줌 셋 11 → 14, 9 → 12
   // G코드 사전 「재생」 openDemo: openSample과 같은 받기 실패 앞·받은 뒤 견줌 둘 14 → 16, 12 → 14(받는 사이 다른 열기·Esc면 예제를 열지 않고 실패도 알리지 않음)
   // 유입 ④-1: openStartUrl의 moved(확인 창 조각을 받는 사이·묻는 사이 다른 열기·Esc면 받지 않음) 16 → 17, 14 → 15
-  ['app.ts', 'seq !== this.loadSeq', 17],
+  // 646차: 예제 열기와 사전 예제를 한 길로(두 번씩 견주던 것을 late() 하나로) 17 → 14 · 15 → 12
+  ['app.ts', 'seq !== this.loadSeq', 14],
   // 577차: 뒤에 온 다시 읽기에 밀려난 다시 읽기는 탭을 다시 그리지 않음 7 → 8
   ['app.ts', 'seq === this.loadSeq', 8],
-  ['app.ts', 'turn !== this.openTurn', 15],
+  ['app.ts', 'turn !== this.openTurn', 12],
   // 364차: 탭 복귀 다시 읽기(reloadRecent)도 그사이 그린 목록이 있으면 버린다 1 → 2
   ['app.ts', 'seq !== this.recentSeq', 2],
   // 350차: PNG 저장도 그림을 기다린 뒤 떠난 문서면 버린다(성공·실패 길 둘 — 다시 읽기 하나와 셋)

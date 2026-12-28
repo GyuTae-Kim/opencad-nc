@@ -1,0 +1,495 @@
+/**
+ * 646차: 가공 짓기 — 자주 하는 가공(윗면 · 네모와 둥근 포켓 · 네모와 둥근 바깥 둘레 · 볼트 원과 격자의 구멍)의 길(순수 셈. 글은 craft-write.ts, 다시 읽은 것과 견주기는 craft-check.ts, 화면은 src/app/craft-ui.ts).
+ *
+ * 앱은 회전수 · 이송 · 깊이를 지어 내지 않는다. 넣은 치수에서 공구의 가운데가 갈 길만 셈하고, 넣은 대로 깎을 수 없으면 짓지 않고 까닭을 준다.
+ *
+ * | 가공 | 길 |
+ * |---|---|
+ * | 윗면 | 소재의 긴 쪽을 따라 한 줄씩. 줄의 처음과 끝은 소재 밖(clear)이다 |
+ * | 포켓 | 가운데의 작은 고리에서 내려가 바깥으로 한 겹씩. 마지막 겹에는 원호로 접하며 들어가고 나온다 |
+ * | 바깥 둘레 | 소재 밖에서 내려가 소재의 끝에서부터 안으로 한 겹씩. 겹마다 원호로 접하며 들어가고 나온다 |
+ * | 구멍 | 자리와 깊이만(사이클은 컨트롤러가 돈다) |
+ *
+ * **옆으로 먹는 두께**(side)는 살의 어느 점에서도 넣은 값을 넘지 않는다: 이웃한 두 겹이 깎은 데의 경계끼리 가장 먼 거리로 잡는다. 귀가 뾰족한 고리를 s씩 키우면 귀에서는 √2 · s만큼 먹으므로 그만큼 촘촘히 돈다(그러지 않으면
+ * 옆 폭이 지름의 0.71배를 넘을 때 귀와 귀 사이에 살이 섬으로 남는다). 막힌 포켓을 여는 가운데 고리만은 온 폭을 먹는다.
+ *
+ * **윗면**(top)은 앞의 가공들이 깎은 것까지 본 지금의 높이다: 그 자리를 통째로 깎은 가공이 앞에 있을 때만 낮아진 것으로 본다. 그래서 다음 가공으로 가는 급속과 첫 층의 깊이가 아직 남은 소재를 놓치지 않는다.
+ *
+ * 일의 양: 층 수 × 겹 수. 겹치는 구멍은 이웃끼리만 본다.
+ */
+import { arcEdge, lengthOf, lineEdge, part, pointAt, type Edge } from './rest-curve';
+
+export type CraftKind = 'face' | 'pocket' | 'round' | 'boss' | 'disc' | 'bolt' | 'grid';
+export interface CraftTool {
+  /** 공구 번호(Sinumerik · Heidenhain은 이름도)와 길이 보정 번호(없으면 공구 번호) */
+  call: string;
+  h: number | null;
+  dia: number;
+  spin: number;
+  /** 옆으로 깎는 이송과 내려가는 이송(1분에) */
+  feed: number;
+  plunge: number;
+}
+export interface CraftPart {
+  kind: CraftKind;
+  tool: CraftTool;
+  /** 깎기 시작하는 윗면(없으면 앞의 가공까지 본 지금의 높이)과 바닥(윗면 깎기는 남길 높이, 구멍은 공구 끝의 깊이) */
+  top: number | null;
+  floor: number;
+  /** 한 층의 깊이 · 옆으로 먹는 폭 · 옆과 바닥에 남길 살 */
+  down: number;
+  side: number;
+  leave: number;
+  under: number;
+  /** climb = 하향, up = 상향, zig = 오가며(윗면만) */
+  way: 'climb' | 'up' | 'zig';
+  /** 포켓에서 내려가는 법과 그 각(도) */
+  enter: 'ramp' | 'helix' | 'plunge';
+  angle: number;
+  /** 가운데(격자는 첫 구멍)와 크기(둥근 것과 볼트 원은 w가 지름), 귀의 반지름, 각(도) */
+  x: number;
+  y: number;
+  w: number;
+  l: number;
+  r: number;
+  turn: number;
+  /** 볼트 원의 구멍 수와 첫 구멍의 각, 격자의 수와 사이 */
+  n: number;
+  start: number;
+  nx: number;
+  ny: number;
+  px: number;
+  py: number;
+  cycle: 'spot' | 'drill' | 'peck';
+  /** 깊은 구멍에서 한 번에 들어가는 깊이 */
+  q: number;
+}
+export interface CraftJob {
+  /** 소재의 크기와 윗면 · 바닥의 높이. 원점은 왼쪽 앞 귀나 가운데 */
+  stock: { x: number; y: number; top: number; bottom: number };
+  origin: 'corner' | 'center';
+  /** 안전 높이, 이송으로 내려가기 시작할 때 윗면에서 뗄 거리, 소재의 옆에서 뗄 거리 */
+  safe: number;
+  gap: number;
+  clear: number;
+  parts: CraftPart[];
+}
+/** 0 급속, 1 내려가는 이송, 2 깎는 이송 */
+interface CraftStep {
+  how: 0 | 1 | 2;
+  x: number;
+  y: number;
+  z: number;
+  arc?: { cx: number; cy: number; sweep: number };
+}
+export interface CraftCut {
+  part: number;
+  /** 처음 내려가는 자리와, 이송으로 바꾸는 높이 */
+  x: number;
+  y: number;
+  near: number;
+  top: number;
+  steps: CraftStep[];
+  /** 구멍이면 자리들 */
+  holes: [number, number][];
+  layers: number;
+  /** 한 층의 깊이, 이웃한 겹 사이, 겹 수 */
+  deep: number;
+  over: number;
+  rings: number;
+  /** 안쪽 귀에 남는 살(포켓). 남길 살보다 두꺼울 수 있다 */
+  corner: number;
+}
+/** part = 몇째 가공(-1 = 모두의 값). text의 수는 at에(글의 {0}, {1} 자리) */
+export interface CraftWhy {
+  part: number;
+  text: CraftText;
+  at: number[];
+}
+export type CraftText = 'safe' | 'near' | 'stock' | 'nothing' | 'buried' | 'thick' | 'corner' | 'helix' | 'ramp' | 'out' | 'hole-out' | 'hole-lap' | 'side' | 'radius' | 'many' | 'tool' | 'length';
+
+/** 모서리가 둥근 네모. 원이면 hx = hy = r */
+export interface Shape {
+  x: number;
+  y: number;
+  hx: number;
+  hy: number;
+  r: number;
+  /** 라디안 */
+  turn: number;
+}
+const RAD = Math.PI / 180;
+const ROOT = Math.SQRT2;
+/** 겹치는 몫: 옆 폭을 지름과 같게 넣어도 겹과 겹 사이에 실오라기가 남지 않게 */
+const LAP = 0.98;
+/** 가운데 고리의 반폭(공구 반지름의 몇 배) */
+const CORE = 0.8;
+/** 나선과 비스듬히 내려가는 길이 이보다 좁으면 짓지 않는다(공구 지름의 몇 배) */
+const ROOM = 0.25;
+/** 지을 이동의 수가 이보다 많으면 넣은 값을 다시 보게 한다(앱이 읽는 이동의 한도보다 적다) */
+const MANY = 1_000_000;
+
+export const shapeOf = (p: Pick<CraftPart, 'kind' | 'x' | 'y' | 'w' | 'l' | 'r' | 'turn'>): Shape => {
+  const round = p.kind === 'round' || p.kind === 'disc';
+  return { x: p.x, y: p.y, hx: p.w / 2, hy: (round ? p.w : p.l) / 2, r: round ? p.w / 2 : p.r, turn: round ? 0 : p.turn * RAD };
+};
+export function stockShape({ stock: s, origin }: Pick<CraftJob, 'stock' | 'origin'>): Shape {
+  const c = origin === 'corner' ? 0.5 : 0;
+  return { x: s.x * c, y: s.y * c, hx: s.x / 2, hy: s.y / 2, r: 0, turn: 0 };
+}
+/** 테두리에서 안쪽으로 떨어진 거리(밖이면 음수) */
+export function inside(s: Shape, x: number, y: number): number {
+  const [c, q] = [Math.cos(s.turn), Math.sin(s.turn)];
+  const [dx, dy] = [x - s.x, y - s.y];
+  const [u, v] = [Math.abs(dx * c + dy * q) - s.hx + s.r, Math.abs(dy * c - dx * q) - s.hy + s.r];
+  return s.r - Math.hypot(Math.max(0, u), Math.max(0, v)) - Math.min(0, Math.max(u, v));
+}
+/** 테두리의 점들(귀는 5도마다, 곧은 데는 gap마다) */
+export function* rim(s: Shape, gap: number): Generator<[number, number]> {
+  for (const e of ring(s.hx, s.hy, s.r, 0)) {
+    const n = Math.max(1, Math.ceil(e.r ? (Math.abs(e.sweep) * 36) / Math.PI : lengthOf(e) / gap));
+    for (let k = 0; k < n; k++) yield world(s, 1, ...pointAt(e, k / n));
+  }
+}
+function world(s: Pick<Shape, 'x' | 'y' | 'turn'>, dir: number, u: number, v: number): [number, number] {
+  const [c, q] = [Math.cos(s.turn), Math.sin(s.turn)];
+  return [s.x + dir * u * c - v * q, s.y + dir * u * q + v * c];
+}
+/** 아래 변의 (t, −hy)에서 시작해 반시계로 도는 고리. 원이면 t는 각(라디안, 0 = 맨 아래) */
+export function ring(hx: number, hy: number, r: number, t: number): Edge[] {
+  const quarter = Math.PI / 2;
+  if (r > 0 && Math.abs(hx - r) < 1e-9 && Math.abs(hy - r) < 1e-9) return [0, 1, 2, 3].map((k) => arcEdge(0, 0, r, t + (k - 1) * quarter, quarter));
+  const [a, b] = [hx - r, hy - r];
+  const out: Edge[] = [];
+  let [x, y] = [t, -hy];
+  const line = (u: number, v: number): void => {
+    if (Math.hypot(u - x, v - y) > 1e-9) out.push(lineEdge(x, y, u, v));
+    [x, y] = [u, v];
+  };
+  const bend = (cx: number, cy: number, a0: number): void => {
+    if (r > 1e-9) out.push(arcEdge(cx, cy, r, a0, quarter));
+    [x, y] = [cx + r * Math.cos(a0 + quarter), cy + r * Math.sin(a0 + quarter)];
+  };
+  line(a, -hy);
+  bend(a, -b, -quarter);
+  line(hx, b);
+  bend(a, b, 0);
+  line(-a, hy);
+  bend(-a, b, quarter);
+  line(-hx, -b);
+  bend(-a, -b, 2 * quarter);
+  line(t, -hy);
+  return out;
+}
+
+/** 제자리(가공의 가운데 · 각 · 도는 쪽)의 좌표로 적는 길 */
+class Pen {
+  readonly steps: CraftStep[] = [];
+  u = 0;
+  v = 0;
+  constructor(private readonly at: Pick<Shape, 'x' | 'y' | 'turn'>, private readonly dir: number) {}
+  to(how: 0 | 1 | 2, u: number, v: number, z: number): void {
+    const [x, y] = world(this.at, this.dir, u, v);
+    this.steps.push({ how, x, y, z });
+    [this.u, this.v] = [u, v];
+  }
+  edge(how: 1 | 2, e: Edge, z: number): void {
+    if (!e.r) return this.to(how, e.bx, e.by, z);
+    const [x, y] = world(this.at, this.dir, e.bx, e.by);
+    const [cx, cy] = world(this.at, this.dir, e.cx, e.cy);
+    this.steps.push({ how, x, y, z, arc: { cx, cy, sweep: this.dir * e.sweep } });
+    [this.u, this.v] = [e.bx, e.by];
+  }
+  loop(l: readonly Edge[], z: number): void {
+    for (const e of l) this.edge(2, e, z);
+  }
+  /** 고리의 끝에서 거꾸로 len만큼 앞에서 시작해 고리의 처음까지 내려가는 길: 토막들. 원호는 통째로 쓴다(끝점이 하나로 정해지게) */
+  static before(l: readonly Edge[], len: number): Edge[] {
+    const out: Edge[] = [];
+    let left = len;
+    for (let k = l.length - 1; left > 1e-9; k = (k + l.length - 1) % l.length) {
+      const e = l[k]!;
+      const long = lengthOf(e);
+      out.push(e.r || long <= left ? e : part(e, 1 - left / long, 1));
+      left -= long;
+    }
+    return out.reverse();
+  }
+  /** 토막들을 따라 z0에서 z1로 고르게 */
+  sink(l: readonly Edge[], z0: number, z1: number): void {
+    const all = l.reduce((s, e) => s + lengthOf(e), 0);
+    let done = 0;
+    for (const e of l) {
+      done += lengthOf(e);
+      this.edge(1, e, z0 + ((z1 - z0) * done) / all);
+    }
+  }
+}
+
+/** 층마다의 높이. 마지막 층이 꼭 바닥이다 */
+function layersOf(top: number, floor: number, down: number): number[] {
+  const n = Math.max(1, Math.ceil((top - floor) / down - 1e-9));
+  return Array.from({ length: n }, (_, k) => (k === n - 1 ? floor : top - ((top - floor) * (k + 1)) / n));
+}
+
+/** 소재의 네모까지의 거리가 far가 될 때까지 (x, y)에서 (dx, dy)로 가야 하는 거리 */
+function leaves(s: Shape, x: number, y: number, dx: number, dy: number, far: number): number {
+  const ok = (t: number): boolean => -inside(s, x + dx * t, y + dy * t) >= far;
+  if (ok(0)) return 0;
+  let hi = 1;
+  while (!ok(hi)) hi *= 2;
+  let lo = 0;
+  for (let k = 0; k < 60; k++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+type Made = Omit<CraftCut, 'part' | 'near' | 'top'>;
+/** 짓지 못하는 까닭을 던지지 않고 돌려주는 꼴 */
+type Try = Made | [CraftText, ...number[]];
+const from = (pen: Pen, more: Omit<Made, 'x' | 'y' | 'steps' | 'holes'>): Made => ({ x: pen.steps[0]!.x, y: pen.steps[0]!.y, steps: pen.steps, holes: [], ...more });
+
+function face(p: CraftPart, stock: Shape, top: number, job: CraftJob): Try {
+  const r = p.tool.dia / 2;
+  const long = stock.hx >= stock.hy;
+  const [sx, sy] = long ? [stock.hx, stock.hy] : [stock.hy, stock.hx];
+  const at = { ...stock, turn: long ? 0 : Math.PI / 2 };
+  const lap = Math.min(p.side, LAP * p.tool.dia);
+  // 끝 줄이 소재의 끝을 조금 넘게
+  const wide = 2 * sy + 0.02 * p.tool.dia;
+  const rows = Math.ceil(wide / lap - 1e-9);
+  const zs = layersOf(top, p.floor + p.under, p.down);
+  if (rows * zs.length * 4 > MANY) return ['many', rows * zs.length];
+  // 하향은 아직 깎지 않은 살이 가는 쪽의 오른쪽에 있다
+  const pen = new Pen(at, p.way === 'up' ? 1 : -1);
+  const far = sx + r + job.clear;
+  const near = top + job.gap;
+  const y = (k: number): number => -sy + (wide * (k + 1)) / rows - r;
+  for (const [q, z] of zs.entries()) {
+    for (let k = 0; k < rows; k++) {
+      const flip = p.way === 'zig' && k % 2 === 1 ? -1 : 1;
+      if (!k || p.way !== 'zig') {
+        if (q || k) {
+          pen.to(0, pen.u, pen.v, job.safe);
+          pen.to(0, -far, y(k), job.safe);
+        }
+        pen.to(0, -far, y(k), near);
+        pen.to(1, -far, y(k), z);
+      } else pen.to(2, -far * flip, y(k), z);
+      pen.to(2, far * flip, y(k), z);
+    }
+  }
+  return from(pen, { layers: zs.length, deep: (top - p.floor - p.under) / zs.length, over: wide / rows, rings: rows, corner: 0 });
+}
+
+function pocket(p: CraftPart, s: Shape, top: number): Try {
+  const dia = p.tool.dia;
+  const r = dia / 2;
+  const d = r + p.leave;
+  const turned = s.hx < s.hy;
+  const at = turned ? { ...s, turn: s.turn + Math.PI / 2 } : s;
+  const [hx, hy] = turned ? [s.hy, s.hx] : [s.hx, s.hy];
+  if (hy - d < -1e-9) return ['thick', 2 * hy - 2 * p.leave, dia];
+  if (s.r < r - 1e-9) return ['corner', s.r, r, (r - s.r) * (ROOT - 1)];
+  /** 가운데 길의 긴 쪽이 짧은 쪽보다 긴 만큼(어느 겹이나 같다) */
+  const extra = hx - hy;
+  const round = extra < 1e-9 && s.r > hy - 1e-9;
+  const lap = Math.min(p.side, LAP * dia);
+  const rings = [{ h: Math.max(0, hy - d), r: round ? Math.max(0, hy - d) : Math.max(0, s.r - d) }];
+  const want = rings[0]!.h - CORE * r;
+  if (want > 1e-9) {
+    const raw: number[] = [];
+    let [sum, q] = [0, rings[0]!.r];
+    if (want / lap > MANY) return ['many', want / lap];
+    while (sum < want - 1e-9) {
+      const step = round || q >= lap ? lap : (lap + (ROOT - 1) * q) / ROOT;
+      raw.push(step);
+      sum += step;
+      q = Math.max(0, q - step);
+    }
+    for (const step of raw) {
+      const { h, r: c } = rings[rings.length - 1]!;
+      const by = (step * want) / sum;
+      rings.push({ h: h - by, r: round ? h - by : Math.max(0, c - by) });
+    }
+  }
+  const last = rings.length - 1;
+  const core = rings[last]!;
+  if (p.enter === 'helix' && core.h < ROOM * dia - 1e-9) return ['helix', 2 * hy, 2 * (r + ROOM * dia + p.leave)];
+  if (p.enter === 'ramp' && core.h + extra < ROOM * dia - 1e-9) return ['ramp', 2 * hx, 2 * (r + ROOM * dia + p.leave)];
+  const zs = layersOf(top, p.floor + p.under, p.down);
+  if (zs.length * rings.length * 12 > MANY) return ['many', zs.length * rings.length];
+
+  const pen = new Pen(at, p.way === 'up' ? -1 : 1);
+  // ── 마지막 겹에 접하며 들어가는 원호 ──
+  const [P, Q] = [rings[0]!.h, rings[1]?.h ?? 0];
+  const step = P - Q;
+  let lead = 0;
+  /** 안쪽 겹들이 시작하는 데(원이면 각) */
+  let t = 0;
+  if (last && round && 2 * Q * Q >= P * P) {
+    lead = (P - Math.sqrt(2 * Q * Q - P * P)) / 2;
+    t = -Math.atan2(lead, P - lead);
+  } else if (last && !round && Q + extra - rings[1]!.r >= step) [lead, t] = [step, -step];
+  const loops = rings.map((x, k) => ring(x.h + extra, x.h, x.r, !k ? 0 : round ? t : Math.max(t, -(x.h + extra - x.r))));
+  const home = loops[last]!;
+  const start = (l: readonly Edge[]): readonly [number, number] => (l.length ? [l[0]!.ax, l[0]!.ay] : [0, 0]);
+  const [cx, cy] = start(home);
+  // ── 내려가는 길 ──
+  let sink: Edge[] = [];
+  const deep = (top - zs[zs.length - 1]!) / zs.length;
+  if (p.enter !== 'plunge') sink = Pen.before(p.enter === 'helix' && !round ? ring(core.h, core.h, core.h, 0) : home, deep / Math.tan(p.angle * RAD));
+  if (sink.length * zs.length > MANY) return ['many', sink.length * zs.length];
+  const [ex, ey] = sink.length ? start(sink) : [cx, cy];
+  pen.to(1, ex, ey, top);
+  let was = top;
+  for (const z of zs) {
+    if (Math.hypot(pen.u - ex, pen.v - ey) > 1e-9) pen.to(2, ex, ey, was);
+    if (sink.length) pen.sink(sink, was, z);
+    else pen.to(1, cx, cy, z);
+    if (Math.hypot(pen.u - cx, pen.v - cy) > 1e-9) pen.to(2, cx, cy, z);
+    pen.loop(home, z);
+    for (let k = last - 1; k >= 0; k--) {
+      const l = loops[k]!;
+      const [x, y] = start(l);
+      if (!k && lead) pen.edge(2, arcEdge(0, -P + lead, lead, Math.PI, Math.PI / 2), z);
+      else pen.to(2, x, y, z);
+      pen.loop(l, z);
+    }
+    if (last) {
+      if (lead) pen.edge(2, arcEdge(0, -P + lead, lead, -Math.PI / 2, Math.PI / 2), z);
+      else pen.to(2, 0, -Q, z);
+    }
+    was = z;
+  }
+  // 이웃한 두 겹의 경계끼리 가장 먼 데는 귀의 대각선이다
+  let over = last ? 0 : dia;
+  for (let k = 0; k < last; k++) over = Math.max(over, ROOT * (rings[k]!.h - rings[k + 1]!.h) - (ROOT - 1) * (rings[k]!.r - rings[k + 1]!.r));
+  return from(pen, { layers: zs.length, deep, over, rings: rings.length, corner: round ? p.leave : Math.max(p.leave, s.r - r + (d - s.r) * ROOT) });
+}
+
+function boss(p: CraftPart, s: Shape, stock: Shape, top: number, job: CraftJob): Try {
+  const r = p.tool.dia / 2;
+  const [c, q] = [Math.abs(Math.cos(s.turn)), Math.abs(Math.sin(s.turn))];
+  const [a, b] = [s.hx - s.r, s.hy - s.r];
+  if (a * c + b * q + s.r + Math.abs(s.x - stock.x) > stock.hx + 1e-6 || a * q + b * c + s.r + Math.abs(s.y - stock.y) > stock.hy + 1e-6) return ['out'];
+  const lap = Math.min(p.side, LAP * p.tool.dia);
+  // 볼록한 것까지의 거리는 볼록한 함수라 네모의 귀에서 가장 멀다
+  let far = 0;
+  for (const i of [-1, 1]) for (const j of [-1, 1]) far = Math.max(far, -inside(s, stock.x + i * stock.hx, stock.y + j * stock.hy));
+  const want = far - lap - p.leave;
+  const more = want > 1e-9 ? Math.ceil(want / lap - 1e-9) : 0;
+  const step = more ? want / more : 0;
+  const zs = layersOf(top, p.floor + p.under, p.down);
+  if (zs.length * (more + 1) * 12 > MANY) return ['many', zs.length * (more + 1)];
+  /** 네 변 가운데 소재 밖으로 가장 빨리 나가는 데서 들어온다 */
+  let best: { at: Shape; hx: number; hy: number; u: number } | null = null;
+  const dir = p.way === 'up' ? 1 : -1;
+  const d = (k: number): number => r + p.leave + k * step;
+  for (let k = 0; k < 4; k++) {
+    const at = { ...s, turn: s.turn + (k * Math.PI) / 2 };
+    const [hx, hy] = k % 2 ? [s.hy, s.hx] : [s.hx, s.hy];
+    const [x, y] = world(at, dir, -lap, -hy - d(more) - lap);
+    const [ox, oy] = world({ ...at, x: 0, y: 0 }, dir, 0, -1);
+    const u = leaves(stock, x, y, ox, oy, r + job.clear);
+    if (!best || u < best.u - 1e-9) best = { at, hx, hy, u };
+  }
+  const { at, hx, hy, u } = best!;
+  const pen = new Pen(at, dir);
+  const y = (k: number): number => -hy - d(k);
+  const [ex, ey] = [-lap, y(more) - lap - u];
+  pen.to(1, ex, ey, top);
+  for (const z of zs) {
+    if (Math.hypot(pen.u - ex, pen.v - ey) > 1e-9) pen.to(2, ex, ey, pen.steps[pen.steps.length - 1]!.z);
+    pen.to(1, ex, ey, z);
+    for (let k = more; k >= 0; k--) {
+      if (Math.hypot(pen.u + lap, pen.v - y(k) + lap) > 1e-9) pen.to(2, -lap, y(k) - lap, z);
+      pen.edge(2, arcEdge(0, y(k) - lap, lap, Math.PI, -Math.PI / 2), z);
+      pen.loop(ring(hx + d(k), hy + d(k), s.r + d(k), 0), z);
+      pen.edge(2, arcEdge(0, y(k) - lap, lap, Math.PI / 2, -Math.PI / 2), z);
+    }
+  }
+  return from(pen, { layers: zs.length, deep: (top - p.floor - p.under) / zs.length, over: Math.min(lap, more ? step : far - p.leave), rings: more + 1, corner: p.leave });
+}
+
+/** 구멍의 자리들 */
+export function holesOf(p: CraftPart): [number, number][] {
+  if (p.kind === 'bolt') return Array.from({ length: p.n }, (_, k) => { const a = (p.start + (360 * k) / p.n) * RAD; return [p.x + (p.w / 2) * Math.cos(a), p.y + (p.w / 2) * Math.sin(a)]; });
+  const at = { x: p.x, y: p.y, turn: p.turn * RAD };
+  // 줄마다 거꾸로 돌아온다
+  return Array.from({ length: p.nx * p.ny }, (_, k) => { const j = Math.floor(k / p.nx); const i = j % 2 ? p.nx - 1 - (k % p.nx) : k % p.nx; return world(at, 1, i * p.px, j * p.py); });
+}
+function holes(p: CraftPart, stock: Shape): Try {
+  const r = p.tool.dia / 2;
+  if (p.n * +(p.kind === 'bolt') + p.nx * p.ny * +(p.kind === 'grid') > MANY / 4) return ['many', p.kind === 'bolt' ? p.n : p.nx * p.ny];
+  const near = p.kind === 'bolt' ? (p.n > 1 ? p.w * Math.sin(Math.PI / p.n) : Infinity) : Math.min(p.nx > 1 ? p.px : Infinity, p.ny > 1 ? p.py : Infinity);
+  if (near < p.tool.dia - 1e-9) return ['hole-lap', near, p.tool.dia];
+  const list = holesOf(p);
+  const out = list.findIndex(([x, y]) => inside(stock, x, y) < r - 1e-6);
+  if (out >= 0) return ['hole-out', out + 1, ...list[out]!];
+  return { x: list[0]![0], y: list[0]![1], steps: [], holes: list, layers: 1, deep: 0, over: 0, rings: 0, corner: 0 };
+}
+
+/** 앞의 가공이 통째로 깎은 데 */
+interface Cleared {
+  shape: Shape | null;
+  /** 테두리에서 이만큼 안쪽까지 */
+  skin: number;
+  z: number;
+}
+const covers = (c: Cleared, s: Shape): boolean => {
+  if (!c.shape) return true;
+  for (const [x, y] of rim(s, Math.max(1e-3, (s.hx + s.hy) / 20))) if (inside(c.shape, x, y) < c.skin + 1e-4 * (1 + c.shape.r)) return false;
+  return true;
+};
+
+/** 가공마다의 길. 하나라도 지을 수 없으면 까닭들 */
+export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: CraftCut[] } | { ok: false; whys: CraftWhy[] }> {
+  const whys: CraftWhy[] = [];
+  const cuts: CraftCut[] = [];
+  const stock = stockShape(job);
+  const { top: high, bottom } = job.stock;
+  const no = (part: number, text: CraftText, ...at: number[]): void => void whys.push({ part, text, at });
+  if (!(high > bottom)) no(-1, 'stock', high, bottom);
+  if (job.safe <= high) no(-1, 'safe', job.safe, high);
+  const cleared: Cleared[] = [{ shape: null, skin: 0, z: high }];
+  const calls = new Map<string, CraftTool>();
+  const lengths = new Map<number, string>();
+  for (const [k, p] of job.parts.entries()) {
+    yield;
+    const { tool } = p;
+    const same = calls.get(tool.call);
+    if (same && Math.abs(same.dia - tool.dia) > 1e-9) no(k, 'tool', same.dia, tool.dia);
+    calls.set(tool.call, same ?? tool);
+    const h = tool.h ?? (/^\d+$/.test(tool.call) ? Number(tool.call) : null);
+    if (h !== null) {
+      if ((lengths.get(h) ?? tool.call) !== tool.call) no(k, 'length', h);
+      lengths.set(h, lengths.get(h) ?? tool.call);
+    }
+    const drill = p.kind === 'bolt' || p.kind === 'grid';
+    const own = p.kind === 'face' || p.kind === 'boss' || p.kind === 'disc' ? stock : drill ? null : shapeOf(p);
+    if (own && own !== stock && own.r > Math.min(own.hx, own.hy) + 1e-9) no(k, 'radius', own.r, Math.min(own.hx, own.hy));
+    if ((p.kind === 'boss' || p.kind === 'disc') && shapeOf(p).r > Math.min(p.w, p.kind === 'disc' ? p.w : p.l) / 2 + 1e-9) no(k, 'radius', p.r, Math.min(p.w, p.l) / 2);
+    if (!drill && p.side > tool.dia + 1e-9) no(k, 'side', p.side, tool.dia);
+    const at = (s: Shape): number => cleared.reduce((z, c) => (c.z < z && covers(c, s) ? c.z : z), high);
+    const now = own ? at(own) : holesOf({ ...p, n: Math.min(p.n, 1e4), nx: Math.min(p.nx, 1e3), ny: Math.min(p.ny, 1e3) }).reduce((z, [x, y]) => Math.max(z, at({ x, y, hx: tool.dia / 2, hy: tool.dia / 2, r: tool.dia / 2, turn: 0 })), -Infinity);
+    const top = p.top ?? now;
+    if (top < now - 1e-9) no(k, 'buried', top, now);
+    const floor = p.floor + (drill ? 0 : p.under);
+    if (floor >= top - 1e-9) no(k, 'nothing', floor, top);
+    if (top + job.gap > job.safe + 1e-9) no(k, 'near', top + job.gap, job.safe);
+    if (whys.length && whys[whys.length - 1]!.part === k) continue;
+    const got = drill ? holes(p, stock) : p.kind === 'face' ? face(p, stock, top, job) : p.kind === 'pocket' || p.kind === 'round' ? pocket(p, shapeOf(p), top) : boss(p, shapeOf(p), stock, top, job);
+    if (Array.isArray(got)) {
+      no(k, got[0], ...got.slice(1) as number[]);
+      continue;
+    }
+    cuts.push({ part: k, near: top + job.gap, top, ...got });
+    if (p.kind === 'face') cleared.push({ shape: null, skin: 0, z: floor });
+    else if (p.kind === 'pocket' || p.kind === 'round') cleared.push({ shape: shapeOf(p), skin: got.corner, z: floor });
+  }
+  return whys.length ? { ok: false, whys } : { ok: true, cuts };
+}

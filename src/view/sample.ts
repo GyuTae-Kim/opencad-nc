@@ -90,3 +90,6 @@ export function ncSampleProgram(): string {
   o.push('%');
   return `${o.join('\n')}\n`;
 }
+
+/** 예제 하나: 문서 이름과 글(사전 예제 view/demos.ts와 같은 꼴) */
+export const ncSample = (): { name: string; text: string } => ({ name: NC_SAMPLE_NAME, text: ncSampleProgram() });

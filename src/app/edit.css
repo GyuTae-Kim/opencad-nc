@@ -1046,3 +1046,24 @@ b.qu-late {
     margin-top: 6mm;
   }
 }
+
+/* 646차: 가공 프로그램 짓기(craft-ui.ts) — 가공마다의 칸 */
+.cr-cards {
+  display: grid;
+  gap: 10px;
+}
+.cr-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.cr-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cr-title h4 {
+  margin: 0;
+}
