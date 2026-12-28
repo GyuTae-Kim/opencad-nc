@@ -1067,3 +1067,8 @@ b.qu-late {
 .cr-title h4 {
   margin: 0;
 }
+/* 647차: 선반의 다 깎은 모양(craft-turn-ui.ts) — 날 끝의 길 위에 굵게 */
+.rm-plan .cr-goal {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}

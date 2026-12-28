@@ -117,6 +117,8 @@ export class TurnDesk {
   private name = '';
   private auto: TurnStock | null = null;
   private own: TurnStock | null = null;
+  /** 647차: 가공 짓기가 문서를 열며 소재를 함께 주었다(어림이 아니다) */
+  private given = false;
   private user: TurnToolTable = {};
   /** 634차: 척과 심압대 */
   private grip: HoldUser = {};
@@ -153,7 +155,9 @@ export class TurnDesk {
   private guess(d: NcDoc): void {
     const nc = d.nc!;
     this.rows = turnToolRows(nc, (i) => sourceLine(nc.source, i), nc.source.lineCount, this.user);
-    this.auto = turnStock(nc, this.rows);
+    const { stock } = nc;
+    this.given = !!stock;
+    this.auto = stock ? { outer: stock.max[0], inner: stock.bore ?? 0, back: stock.min[2], front: stock.max[2] } : turnStock(nc, this.rows);
   }
 
   /** 새 문서(keep = 같은 문서를 같은 꼴로 다시 읽음: 직접 정한 소재는 그대로) */
@@ -170,6 +174,11 @@ export class TurnDesk {
     this.w = null;
     this.facts = this.loops = this.pos = this.sent = null;
     this.at = this.ms = 0;
+  }
+
+  /** 소재의 크기를 정한 곳 */
+  private from(): string {
+    return this.own ? '직접 정함' : this.given ? '가공 짓기에 넣은 소재' : '프로그램에서 어림';
   }
 
   stock(): TurnStock | null {
@@ -208,7 +217,7 @@ export class TurnDesk {
       threads: Int32Array.from(nc.threads ?? []),
       tools: this.rows.map((r) => ({ number: r.number, tool: r.tool })),
       stock: this.stock()!,
-      guess: !this.own,
+      guess: !this.own && !this.given,
       comp: comp && { at: comp.at, seg: comp.seg },
       tol: inch ? 0.0005 : 0.01,
       ...(this.holdOf(d) ? { hold: this.holdOf(d)! } : {}),
@@ -235,7 +244,7 @@ export class TurnDesk {
   }
 
   private signature(): string {
-    return JSON.stringify([this.stock(), !this.own, this.rows.map((r) => [r.number, r.tool]), this.grip]);
+    return JSON.stringify([this.stock(), !this.own && !this.given, this.rows.map((r) => [r.number, r.tool]), this.grip]);
   }
 
   start(d: NcDoc): void {
@@ -594,7 +603,7 @@ export class TurnDesk {
   private airHost(d: NcDoc, { air, skips }: TurnFacts): AirHost | null {
     if (!airKnown(air)) return null;
     const notes = [
-      ...(this.own ? [] : ['소재의 크기를 어림했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
+      ...(this.own || this.given ? [] : ['소재의 크기를 어림했습니다. 실제 소재가 더 크면 허공이라고 적은 데서 깎고, 더 작으면 소재 밖을 도는 시간이 빠져 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
       '소재까지의 거리는 노즈에서 잰 것이고, 공구의 몸은 보지 않습니다.',
       ...(Object.keys(skips).length ? ['나사, 도는 공구, 치수를 모르는 공구의 이동은 보지 않았습니다.'] : []),
     ];
@@ -631,7 +640,7 @@ export class TurnDesk {
     const { stock, skip } = facts.unsure;
     return [
       ...(stock ? [`소재의 크기를 어림해, 처음 소재의 겉을 깎는 ${fmtInt(stock)}곳은 많이 깎는지 확실하지 않아 적지 않았습니다. 「소재」에서 크기를 정하면 가려집니다.`] : []),
-      ...(this.own ? [] : ['소재의 크기를 어림한 채로는 깊은 첫 층이나 빠뜨린 층을 놓칠 수 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
+      ...(this.own || this.given ? [] : ['소재의 크기를 어림한 채로는 깊은 첫 층이나 빠뜨린 층을 놓칠 수 있습니다. 「소재」에서 크기를 정하고 다시 보십시오.']),
       ...(skip ? [`깎지 않은 이동보다 뒤라 확실하지 않은 ${fmtInt(skip)}곳은 적지 않았습니다.`] : []),
     ];
   }
@@ -661,7 +670,7 @@ export class TurnDesk {
     return [
       '절입은 나아가는 쪽에 수직으로 물린 두께입니다. 바깥지름을 깎으면 반지름으로, 앞면을 깎으면 Z로, 홈이면 날의 폭으로 나옵니다. 0.5 mm(0.02 inch) 넘게 이어진 데 가운데 가장 깊은 값이고, 그보다 짧은 데는 더 깊을 수 있습니다.',
       '부피율은 걷어 낸 부피를 적힌 이송과 회전수로 걸리는 시간으로 나눈 값이고, 보통 값은 그 가공이 깎는 시간의 가운뎃값입니다. 공구나 사이클이 바뀌면 다른 가공으로 적습니다.',
-      ...(this.own ? [] : ['소재의 크기를 프로그램에서 어림했습니다. 처음 깎는 층의 값은 소재의 크기에 달려 있습니다.']),
+      ...(this.own || this.given ? [] : ['소재의 크기를 프로그램에서 어림했습니다. 처음 깎는 층의 값은 소재의 크기에 달려 있습니다.']),
     ];
   }
 
@@ -713,7 +722,7 @@ export class TurnDesk {
       line('안지름(봉이면 0)', kit.num(2 * s.inner, '소재의 안지름', (n) => set({ inner: n / 2 }), 'gap')),
       line('Z 범위(척 쪽 ~ 앞면)', h('span', { class: 'sim-pair' }, kit.num(s.back, 'Z 범위 — 척 쪽', (n) => set({ back: n }), 'coord'), kit.num(s.front, 'Z 범위 — 앞면', (n) => set({ front: n }), 'coord'))),
       kit.row('단위', u),
-      kit.row('정한 곳', this.own ? '직접 정함' : '프로그램에서 어림'),
+      kit.row('정한 곳', this.from()),
       h('p', { class: 'hint' }, '선반 프로그램에는 소재의 크기가 없어, 이송이 시작하는 X와 소재 위를 지나는 급속, 앞면을 깎는 Z에서 어림했습니다. 실제 소재의 크기로 고치십시오. 바꾸면 처음부터 다시 계산합니다.'),
       h('div', { class: 'share-actions' }, keep, reset),
     );
@@ -838,7 +847,7 @@ export class TurnDesk {
     const why = this.why();
     if (why) return why;
     const loops = await last(this.host, this.request(d, { move: d.nc!.moves.count, frac: 0 }), signal);
-    return loops && this.of === d.nc ? { loops, sure: !!this.own } : null;
+    return loops && this.of === d.nc ? { loops, sure: !!this.own || this.given } : null;
   }
 
   /** 634차: 살을 걷어 낸 토막마다의 부피와 단면(깎는 힘과 동력 — power-ui.ts). 깎을 수 없으면 까닭, 그만두면 null */
@@ -854,7 +863,7 @@ export class TurnDesk {
     const tools = this.rows.filter((r) => r.tool.kind !== 'live' && r.tool.kind !== 'none' && !r.thread).map((r) => ({ number: r.number, dia: r.tool.size, teeth: 0, drill: r.tool.kind === 'drill' ? r.tool.angle / 2 : 0, wide: () => r.tool.size }));
     return {
       lathe: true,
-      guessed: !this.own,
+      guessed: !this.own && !this.given,
       tools,
       bites: null,
       // 봉의 옆 모습 위에 놓인다. 어느 쪽에서 보아도 보이게 두 쪽으로 세운다
@@ -891,7 +900,7 @@ export class TurnDesk {
     const air = this.airHost(d, facts);
     return [
       ...(facts.volume > 0 ? [this.jobTable(d, facts, at, null), note(this.total(d, facts)), ...heavy, ...(air ? printAir(air) : [])] : [note('이 프로그램은 소재를 걷어 내지 않았습니다.')]),
-      h('p', { class: 'sheet-note' }, h('span', {}, `깎은 소재: 바깥지름 ${fmtNum(2 * s.outer)}, 안지름 ${fmtNum(2 * s.inner)}, Z ${fmtNum(s.back)} ~ ${fmtNum(s.front)} ${u}`), ' (', h('span', {}, this.own ? '직접 정함' : '프로그램에서 어림'), ')'),
+      h('p', { class: 'sheet-note' }, h('span', {}, `깎은 소재: 바깥지름 ${fmtNum(2 * s.outer)}, 안지름 ${fmtNum(2 * s.inner)}, Z ${fmtNum(s.back)} ~ ${fmtNum(s.front)} ${u}`), ' (', h('span', {}, this.from()), ')'),
       ...(own.length
         ? [
             h(
@@ -930,7 +939,7 @@ export class TurnDesk {
       ],
       missed: {
         stock: [
-          ...(this.own ? [] : ['소재의 크기를 어림했습니다. 깎기 탭의 「소재」에서 크기를 정하십시오.']),
+          ...(this.own || this.given ? [] : ['소재의 크기를 어림했습니다. 깎기 탭의 「소재」에서 크기를 정하십시오.']),
           ...(inner.length > seen ? [`바의 지름을 적지 않은 안지름 공구 ${fmtInt(inner.length - seen)}개는 바가 닿는지 보지 않았습니다.`] : []),
           ...(facts.doubt >= 0 ? ['깎지 않은 절삭 이동이 있어, 그 뒤에 급속이 닿은 줄은 「확실하지 않음」으로 적었습니다.'] : []),
           ...(Object.keys(facts.skips).length ? ['나사, 도는 공구, 치수를 모르는 공구의 이동은 보지 않았습니다.'] : []),

@@ -1,0 +1,568 @@
+/**
+ * 647차: 선반의 가공 프로그램 짓기 — 밀링의 것(craft-ui.ts)과 같은 상자에서 「선반」을 고르면 연다. 길은 src/craft-turn.ts, 글은 src/craft-turn-write.ts, 다시 읽은 것과 견주기는 src/craft-turn-check.ts.
+ *
+ * - 앱이 짐작하는 값은 없다. 빈 칸이 있으면 짓지 않고 무엇이 비었는지 말한다. 가공을 더하면 같은 갈래의 바로 앞 가공에서 공구 칸만 옮겨 적는다.
+ * - 값을 고칠 때마다 다시 짓고, 지은 글을 다시 읽어 깎아 본 단면이 표의 치수 그대로일 때만 열거나 저장할 수 있다.
+ * - 넣은 값은 단위마다 따로 이 브라우저에 기억한다.
+ */
+import './edit.css';
+import { makeTurn, shapeAt, sortOf, stairsOf, type TurnCraftJob, type TurnCraftPart, type TurnCraftTool, type TurnCut, type TurnReason, type TurnSide, type TurnStep, type TurnWhy } from '../craft-turn';
+import { checkTurn, type TurnCraftDoc, type TurnFacts2, type TurnFault, type TurnSeen } from '../craft-turn-check';
+import { TURN_CRAFT_DIALECTS, writeTurn, type TurnCraftDialect, type TurnCraftHead, type TurnCraftText } from '../craft-turn-write';
+import { NC_DIALECT_NAMES } from '../model';
+import { formatDuration } from '../view/playback';
+import { ParseWorkerClient } from './client';
+import { sliced } from './compare-ui';
+import type { CraftHost } from './craft-ui';
+import { withExport } from './doc-late';
+import { CRAFT, h, mixSpan } from './dom';
+import { readJson } from './faces';
+import { mix, type Mixed } from './filetext';
+import { ANY, COUNT, MONEY, SIZE, formOf, finiteIn, oneOf } from './form-rows';
+import { fmtInt, fmtNum } from './format';
+import { uiText } from './i18n';
+import { errorParts, type NcOpenOptions, type NcPayload } from './protocol';
+import { plain, saveValue } from './settings';
+import { openModal } from './url-dialog';
+
+const KEY = 'opencad-nc.craft.turn';
+const MOST = 200;
+type Num = number | null;
+type Kind = 'face' | 'rough-out' | 'finish-out' | 'drill' | 'rough-in' | 'finish-in' | 'groove' | 'thread-out' | 'thread-in' | 'part';
+const KINDS: Record<Kind, string> = { face: '앞면 깎기', 'rough-out': '바깥 황삭', 'finish-out': '바깥 정삭', drill: '축 위 드릴', 'rough-in': '안지름 황삭', 'finish-in': '안지름 정삭', groove: '바깥 홈', 'thread-out': '바깥 나사', 'thread-in': '안 나사', part: '절단' };
+const TOOL_KEYS = ['call', 'offset', 'r', 'width', 'dia', 'angle', 'bar', 'speed', 'max', 'feed'] as const;
+const PART_KEYS = ['down', 'leave', 'z', 'q', 'wide', 'floor', 'start', 'pitch', 'depth', 'times', 'run', 'over'] as const;
+type ToolKey = (typeof TOOL_KEYS)[number];
+type PartKey = (typeof PART_KEYS)[number];
+type Part = Record<ToolKey | PartKey, Num> & { kind: Kind; way: TurnCraftTool['way']; css: boolean };
+type Step = Record<'dia' | 'z' | 'size' | 'root', Num> & { edge: TurnStep['edge'] };
+const JOB_KEYS = ['outer', 'inner', 'front', 'length', 'grip', 'gap', 'clear', 'safeX', 'safeZ', 'face'] as const;
+type JobKey = (typeof JOB_KEYS)[number];
+type Values = Record<JobKey, Num> & { out: Step[]; in: Step[]; parts: Part[] };
+interface Store {
+  dialect: TurnCraftDialect | '';
+  inch: boolean;
+  diameter: boolean;
+  wcs: string;
+  cool: boolean;
+  mm: Values;
+  in: Values;
+}
+const WCS = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
+const numbers = <K extends string>(v: Record<string, unknown>, keys: readonly K[]): Record<K, Num> => Object.fromEntries(keys.map((k) => [k, finiteIn(v[k])])) as Record<K, Num>;
+const list = <T>(v: unknown, one: (x: Record<string, unknown>) => T): T[] => (Array.isArray(v) ? v.slice(0, MOST).flatMap((x) => (plain(x) ? [one(x)] : [])) : []);
+const partIn = (v: Record<string, unknown>): Part => ({ ...numbers(v, [...TOOL_KEYS, ...PART_KEYS]), kind: oneOf(v.kind, Object.keys(KINDS) as Kind[], 'face'), way: oneOf(v.way, ['chuck', 'front'], 'chuck'), css: v.css === true });
+const stepIn = (v: Record<string, unknown>): Step => ({ ...numbers(v, ['dia', 'z', 'size', 'root']), edge: oneOf(v.edge, ['sharp', 'chamfer', 'round'], 'sharp') });
+const valuesIn = (v: unknown): Values => {
+  const o = plain(v) ? v : {};
+  return { ...numbers(o, JOB_KEYS), out: list(o.out, stepIn), in: list(o.in, stepIn), parts: list(o.parts, partIn) };
+};
+const read = (): Store => {
+  const v = readJson<unknown>(KEY, {});
+  const o = plain(v) ? v : {};
+  return { dialect: oneOf(o.dialect, ['', ...TURN_CRAFT_DIALECTS], ''), inch: o.inch === true, diameter: o.diameter !== false, wcs: oneOf(o.wcs, ['', ...WCS], ''), cool: o.cool === true, mm: valuesIn(o.mm), in: valuesIn(o.in) };
+};
+
+const isThread = (k: Kind): boolean => k === 'thread-out' || k === 'thread-in';
+/** 회전수로만 도는 것: 축 위의 드릴은 지름이 없고, 나사는 회전수가 바뀌면 피치가 어긋난다 */
+const steady = (k: Kind): boolean => k === 'drill' || isThread(k);
+const inside = (k: Kind): boolean => k === 'rough-in' || k === 'finish-in' || k === 'thread-in';
+const turns = (k: Kind): boolean => k === 'face' || k.startsWith('rough') || k.startsWith('finish');
+const blade = (k: Kind): boolean => k === 'groove' || k === 'part';
+const NAMES: Record<ToolKey | PartKey, string> = { call: '공구 번호', offset: '보정 번호', r: '날 끝 반지름', width: '날의 폭', dia: '지름', angle: '드릴의 끝 각', bar: '바의 지름', speed: '회전수', max: '가장 빠른 회전수', feed: '이송', down: '한 번에 깎는 깊이', leave: '정삭으로 남길 살', z: '끝의 Z', q: '한 번에 들어가는 깊이', wide: '홈의 폭', floor: '홈 바닥의 지름', start: '나사가 시작하는 Z', pitch: '피치', depth: '골의 깊이', times: '깎는 횟수', run: '앞에서 달려 들어갈 거리', over: '끝에서 더 갈 거리' };
+const Z_NAMES: Record<Kind, string> = { face: '깎을 앞면 Z', drill: '날 끝의 깊이 Z', groove: '척 쪽 벽의 Z', part: '부품의 뒷면 Z', 'thread-out': '나사가 끝나는 Z', 'thread-in': '나사가 끝나는 Z', 'rough-out': '', 'finish-out': '', 'rough-in': '', 'finish-in': '' };
+const own = (p: Pick<Part, 'kind' | 'css'>, key: ToolKey | PartKey): string => (key === 'z' ? Z_NAMES[p.kind] : key === 'speed' && p.css && !steady(p.kind) ? '절삭 속도' : key === 'down' && p.kind.startsWith('finish') ? '한 번에 깎아도 되는 두께' : key === 'floor' && isThread(p.kind) ? '호칭 지름' : key === 'r' && blade(p.kind) ? '날 귀의 반지름' : NAMES[key]);
+/** 그 가공이 쓰는 칸들(보정 번호는 비워도 된다) */
+function needs(p: Part): (ToolKey | PartKey)[] {
+  const { kind: k } = p;
+  const tool: ToolKey[] = ['call', ...(k === 'drill' ? (['dia', 'angle'] as const) : isThread(k) ? [] : (['r'] as const)), ...(blade(k) ? (['width'] as const) : []), ...(inside(k) ? (['bar'] as const) : []), 'speed', ...(p.css && !steady(k) ? (['max'] as const) : []), ...(isThread(k) ? [] : (['feed'] as const))];
+  const cut: Record<Kind, PartKey[]> = { face: ['z', 'down'], 'rough-out': ['down', 'leave'], 'finish-out': ['down'], 'rough-in': ['down', 'leave'], 'finish-in': ['down'], drill: ['z', 'q'], groove: ['z', 'wide', 'floor', 'q'], part: ['z', 'q'], 'thread-out': ['floor', 'pitch', 'depth', 'start', 'z', 'times', 'run', 'over'], 'thread-in': ['floor', 'pitch', 'depth', 'start', 'z', 'times', 'run', 'over'] };
+  return [...tool, ...cut[k]];
+}
+const JOB_NAMES: Record<JobKey, string> = { outer: '소재의 바깥지름', inner: '소재의 안지름(봉이면 0)', front: '지금 앞면의 Z', length: '소재의 길이', grip: '척이 무는 길이', gap: '소재에서 뗄 거리', clear: '척의 조에서 뗄 거리', safeX: '공구를 바꾸는 자리의 지름 X', safeZ: '공구를 바꾸는 자리의 Z', face: '다 깎은 앞면의 Z' };
+
+const REASON: Record<TurnReason, (v: readonly string[]) => string> = {
+  stock: ([a, b]) => `소재의 바깥지름(${a})이 안지름(${b})보다 크지 않습니다.`,
+  safe: ([a, b, c, d]) => `공구를 바꾸는 자리(⌀${a}, Z${b})가 소재에 너무 가깝습니다. 지름은 ${c} 이상, Z는 ${d} 이상이어야 합니다.`,
+  shape: () => '깎을 모양이 없습니다. 다 깎은 모양에 계단을 넣으십시오.',
+  order: ([a, b]) => `끝의 Z(${a})가 시작하는 Z(${b})보다 척 쪽이 아닙니다.`,
+  back: ([a, b]) => `척 쪽으로 가며 들어가는 모양입니다(⌀${b} 뒤에 ⌀${a}). 날의 뒤쪽 각을 몰라 짓지 않습니다. 홈으로 깎으십시오.`,
+  corner: ([a, b]) => `귀의 모따기와 둥글림(${a})이 그 자리의 크기(${b})보다 큽니다.`,
+  big: ([a, b]) => `지름(${a})이 소재(${b})와 맞지 않습니다.`,
+  front: ([a, b]) => `소재의 앞면(Z${a})이 모양의 앞면(Z${b})과 다릅니다. 먼저 앞면을 거기까지 깎으십시오.`,
+  grip: ([a, b]) => `날이 척의 조에 너무 가깝습니다: Z${a}까지 가는데 Z${b}보다 척 쪽으로 가지 않아야 합니다.`,
+  length: ([a, b]) => `소재의 끝(Z${b})보다 깊이 들어갑니다(Z${a}).`,
+  nose: ([a, b, c]) => `날 끝의 반지름(${a})이 귀의 둥글림(${b})보다 커서 귀에 살이 ${c} 남습니다. 둥글림을 키우거나 날 끝이 더 뾰족한 공구를 쓰십시오.`,
+  hand: () => '앞을 향한 날로는 이 턱을 깎을 수 없습니다. 척 쪽을 향한 날을 쓰십시오.',
+  bar: ([a, b, c]) => `바(⌀${a})가 구멍(⌀${b})에 비해 굵습니다. 물러날 자리까지 ${c} 이하여야 합니다.`,
+  hole: ([a]) => `Z${a}까지 구멍이 없습니다. 먼저 드릴로 뚫으십시오. 드릴의 끝은 뾰족하므로 그보다 깊어야 합니다.`,
+  thick: ([a, b]) => `깎을 살(${a})이 넣은 값(${b})보다 두껍습니다. 먼저 황삭하십시오.`,
+  nothing: ([a, b]) => `깎을 것이 없습니다: ${a}, 지금은 ${b}`,
+  cap: () => '절삭 속도로 돌리려면 가장 빠른 회전수를 넣어야 합니다. 축에 가까워지면 회전수가 끝없이 올라갑니다.',
+  narrow: ([a, b]) => `홈의 폭(${a})이 날의 폭(${b})보다 좁습니다.`,
+  runout: ([a]) => `나사의 끝(Z${a})에 날이 빠져나올 자리가 없습니다. 바로 뒤에 턱이 있습니다.`,
+  lead: ([a, b]) => `나사 날이 소재 안에서 시작합니다(Z${a}). Z${b}보다 앞에서 시작해야 합니다.`,
+  edge: ([a, b]) => `홈이 앞면 밖으로 나갑니다(Z${a}, 앞면은 Z${b}).`,
+  gone: ([a]) => `${a}번 가공에서 부품을 잘라 낸 뒤입니다. 절단은 맨 끝에 두십시오.`,
+  wall: ([a, b, c]) => `Z${a}에서 바깥(⌀${b})과 안(⌀${c}) 사이에 벽이 남지 않습니다.`,
+  tool: ([a]) => `T${a}을(를) 서로 다른 날로 넣었습니다.`,
+  offset: ([a]) => `보정 번호 ${a}을(를) 다른 공구도 씁니다.`,
+  many: () => '이동이 너무 많아집니다. 한 번에 깎는 깊이를 확인하십시오.',
+};
+/** 수가 길이가 아니라 번호인 까닭 */
+const COUNTS = new Set<TurnReason>(['gone', 'tool', 'offset']);
+const FAULT: Record<TurnFault, string> = {
+  read: '지은 글을 읽지 못했습니다.',
+  path: '지은 글을 다시 읽으니 적으려던 길과 다릅니다.',
+  state: '지은 글을 다시 읽으니 공구 · 원점 · 회전수 · 이송이 정한 것과 다릅니다.',
+  warn: '지은 글을 읽으니 경고가 나옵니다.',
+  rapid: '급속이 소재를 지납니다.',
+  grip: '날이 척의 조에 닿습니다.',
+  bar: '바가 구멍의 반대편 벽에 닿습니다.',
+  deep: '한 번에 넣은 깊이보다 깊이 깎습니다.',
+  over: '넣은 모양보다 더 깎습니다.',
+  left: '넣은 모양에 살이 남습니다.',
+  hole: '구멍의 자리나 깊이가 넣은 값과 다릅니다.',
+  groove: '홈이 넣은 값과 다릅니다.',
+  thread: '나사의 길이 넣은 값과 다릅니다.',
+  part: '부품이 잘려 나가지 않습니다.',
+  face: '앞면의 자리가 넣은 값과 다릅니다.',
+};
+interface Done {
+  job: TurnCraftJob;
+  head: TurnCraftHead;
+  cuts: TurnCut[] | null;
+  whys: TurnWhy[];
+  made: TurnCraftText | null;
+  now: NcPayload | null;
+  seen: TurnSeen | null;
+}
+
+/** machine = 상자 맨 위의 「기계」 칸을 짓는 것(밀링으로 바꾸면 이 상자를 닫고 부른다), spare = 상자를 연 단추가 사라졌을 때 돌아갈 데 */
+export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => HTMLElement, spare?: () => (HTMLElement | null)[]): void {
+  let store = read();
+  let job: AbortController | null = null;
+  let done: Done | null = null;
+  let live = true;
+  const v = (): Values => (store.inch ? store.in : store.mm);
+  const put = (patch: Partial<Store>): void => {
+    const was = store;
+    store = { ...store, ...patch };
+    saveValue(KEY, store, was, read);
+  };
+  const set = (patch: Partial<Values>): void => put(store.inch ? { in: { ...store.in, ...patch } } : { mm: { ...store.mm, ...patch } });
+  const setPart = (k: number, patch: Partial<Part>): void => set({ parts: v().parts.map((p, i) => (i === k ? { ...p, ...patch } : p)) });
+  const setStep = (side: TurnSide, k: number, patch: Partial<Step>): void => set({ [side]: v()[side].map((p, i) => (i === k ? { ...p, ...patch } : p)) });
+  const u = (): string => (store.inch ? 'inch' : 'mm');
+  const len = (x: number): string => fmtNum(x, store.inch ? 4 : 3);
+  /** 반지름 지령은 G8 · DIAMOF가 있는 컨트롤러에서만 */
+  const radii = (): boolean => store.dialect === 'linuxcnc' || store.dialect === 'siemens';
+
+  // ── 상자 ──
+  const about = h('p', {}, '다 깎은 지름과 길이를 표로 넣으면 날 끝의 반지름까지 셈한 길로 새 프로그램을 짓습니다. 회전수와 이송, 깊이, 나사의 골은 앱이 정하지 않습니다. 지은 글은 바로 다시 읽어 깎아 보고, 단면이 넣은 치수와 같은지 확인합니다.');
+  const form = h('div', { class: 'pl-form cr-form' });
+  const shapes = h('div', { class: 'cr-cards' });
+  const cards = h('div', { class: 'cr-cards' });
+  const told = h('p', { class: 'hint', role: 'status' });
+  const out = h('div', { class: 'rs-body', tabindex: -1 });
+  const button = (label: string, look: string, off = false): HTMLButtonElement => h('button', { class: look, type: 'button', disabled: off }, label);
+  const open = button('새 문서로 열기', 'tbtn primary', true);
+  const save = button('새 파일로 저장', 'tbtn outline', true);
+  const no = button('닫기', 'tbtn outline');
+  const headLine = (t: string): HTMLElement => h('h3', { class: 'ce-head' }, t);
+  const build = (): void => void run();
+  const f = formOf(build);
+  const l = (t: string): string => `${t}(${u()})`;
+
+  function draw(): void {
+    const j = (key: JobKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(JOB_NAMES[key], shown, v()[key], range, (x) => set({ [key]: x }));
+    form.replaceChildren(
+      f.row('기계', h('span', {}, '기계'), machine(leave)),
+      f.row(
+        '컨트롤러',
+        h('span', {}, '컨트롤러'),
+        f.pick('컨트롤러', store.dialect, [['', '고르십시오'], ...TURN_CRAFT_DIALECTS.map((d) => [d, NC_DIALECT_NAMES[d]] as const)], (d) => {
+          put({ dialect: d as Store['dialect'] });
+          again(form, '컨트롤러');
+        }),
+        f.pick('단위', store.inch ? 'inch' : 'mm', [['mm', 'mm'], ['inch', 'inch']], (x) => {
+          put({ inch: x === 'inch' });
+          again(form, '단위');
+        }),
+        ...(radii() ? [f.pick('X를 적는 법', store.diameter ? 'dia' : 'rad', [['dia', 'X는 지름'], ['rad', 'X는 반지름']], (x) => {
+          put({ diameter: x === 'dia' });
+          build();
+        })] : []),
+        f.pick('작업 좌표계', store.wcs, [['', '적지 않음'], ...WCS.map((w) => [w, w] as const)], (wcs) => {
+          put({ wcs });
+          build();
+        }),
+        f.check('절삭유(M8)', store.cool, (cool) => {
+          put({ cool });
+          build();
+        }),
+      ),
+      f.row('소재', h('span', {}, '소재'), j('outer', l('바깥지름'), SIZE), j('inner', `안지름(${u()}, 봉이면 0)`, MONEY), j('front', '지금 앞면 Z', ANY), j('length', l('길이'), SIZE), j('grip', l('척이 무는 길이'), SIZE)),
+      f.row('거리와 자리', h('span', {}, '거리와 자리'), j('gap', l('소재에서 뗄 거리'), SIZE), j('clear', l('척의 조에서 뗄 거리'), SIZE), j('safeX', '공구를 바꾸는 자리 X(지름)', SIZE), j('safeZ', '공구를 바꾸는 자리 Z', ANY)),
+      f.row('다 깎은 앞면', h('span', {}, '다 깎은 앞면'), j('face', '다 깎은 앞면 Z', ANY)),
+    );
+    shapes.replaceChildren(shape('out'), shape('in'));
+    cards.replaceChildren(...v().parts.map(card), adder());
+  }
+  /** 칸을 다시 그리고, 고르던 칸으로 초점을 돌린다 */
+  function again(root: HTMLElement, label: string, k = -1): void {
+    draw();
+    (k < 0 ? root : root.children[k])?.querySelector<HTMLElement>(`select[aria-label="${label}"]`)?.focus({ preventScroll: true });
+    build();
+  }
+  /** 바깥이나 안의 계단 표 */
+  function shape(side: TurnSide): HTMLElement {
+    const rows = v()[side];
+    const title = SIDES[side];
+    const row = (s: Step, k: number): HTMLElement => {
+      const at = `${fmtInt(k + 1)}번째 계단`;
+      const drop = h('button', { class: 'btn small cr-drop', type: 'button', 'aria-label': `${at} 빼기` }, '빼기');
+      drop.addEventListener('click', () => {
+        set({ [side]: v()[side].filter((_, i) => i !== k) });
+        draw();
+        const now = shapes.children[side === 'out' ? 0 : 1]!;
+        (now.querySelectorAll<HTMLElement>('.cr-drop')[Math.min(k, v()[side].length - 1)] ?? now.querySelector<HTMLElement>('.cr-more'))?.focus({ preventScroll: true });
+        build();
+      });
+      const named = (name: string): string => `${at}: ${uiText(name)}`;
+      const n = (key: 'dia' | 'z' | 'size' | 'root', name: string, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(named(name), shown, s[key], range, (x) => setStep(side, k, { [key]: x }));
+      const pick = f.pick(named('앞쪽 귀'), s.edge, [['sharp', '뾰족한 귀'], ['chamfer', '모따기'], ['round', '둥글림']], (edge) => {
+        setStep(side, k, { edge: edge as Step['edge'] });
+        again(shapes, named('앞쪽 귀'), side === 'out' ? 0 : 1);
+      });
+      return f.row(at, h('span', {}, at), n('dia', '지름', l('지름'), SIZE), n('z', '끝의 Z', '끝의 Z', ANY), pick, ...(s.edge === 'sharp' ? [] : [n('size', '앞쪽 귀의 크기', l('크기'), SIZE)]), n('root', '뒤쪽 귀의 둥글림', l('뒤쪽 귀의 둥글림'), MONEY), drop);
+    };
+    const more = h('button', { class: 'btn small cr-more', type: 'button' }, '계단 더하기');
+    more.addEventListener('click', () => {
+      set({ [side]: [...v()[side], stepIn({})] });
+      draw();
+      shapes.children[side === 'out' ? 0 : 1]!.querySelectorAll<HTMLElement>('.jn-row')[v()[side].length - 1]?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+      build();
+    });
+    return h(
+      'section',
+      { class: 'cr-card pl-form', role: 'group', 'aria-label': title },
+      h('div', { class: 'cr-title' }, h('h4', {}, title), more),
+      h('p', { class: 'ce-note' }, side === 'out' ? '앞면에서 척 쪽으로 차례대로 넣습니다. 척으로 갈수록 굵어져야 하고, 끝 계단 뒤는 소재의 지름 그대로 둡니다.' : '앞면에서 척 쪽으로 차례대로 넣습니다. 척으로 갈수록 가늘어져야 하고, 드릴로 뚫은 구멍보다 굵어야 합니다.'),
+      ...rows.map(row),
+    );
+  }
+  function card(p: Part, k: number): HTMLElement {
+    const kind = p.kind;
+    const n = (key: ToolKey | PartKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(own(p, key), shown, p[key], range, (x) => setPart(k, { [key]: x }));
+    const move = (by: number): void => {
+      const parts = [...v().parts];
+      const [x] = parts.splice(k, 1);
+      if (by) parts.splice(k + by, 0, x!);
+      set({ parts });
+      draw();
+      const next = by ? cards.children[k + by]?.querySelector<HTMLElement>(by < 0 ? '.cr-up:not(:disabled), .cr-down' : '.cr-down:not(:disabled), .cr-up') : (cards.children[Math.min(k, parts.length - 1)] ?? cards).querySelector<HTMLElement>('.cr-out, button');
+      next?.focus({ preventScroll: true });
+      build();
+    };
+    const act = (label: string, cls: string, off: boolean, by: number): HTMLButtonElement => {
+      const b = h('button', { class: `btn small ${cls}`, type: 'button', disabled: off }, label);
+      b.addEventListener('click', () => move(by));
+      return b;
+    };
+    const thread = isThread(kind);
+    return h(
+      'section',
+      { class: 'cr-card pl-form', role: 'group', 'aria-label': `${fmtInt(k + 1)}번 가공: ${uiText(KINDS[kind])}` },
+      h('div', { class: 'cr-title' }, h('h4', {}, h('span', {}, `${fmtInt(k + 1)}번 가공`), ' ', h('span', {}, KINDS[kind])), h('div', { class: 'share-actions' }, act('위로', 'cr-up', !k, -1), act('아래로', 'cr-down', k === v().parts.length - 1, 1), act('빼기', 'cr-out', false, 0))),
+      f.row(
+        '공구',
+        h('span', {}, '공구'),
+        n('call', '공구 번호', COUNT),
+        n('offset', '보정 번호(비우면 공구 번호)', COUNT),
+        ...(turns(kind) ? [f.pick('날이 향한 쪽', p.way, [['chuck', '척 쪽을 향한 날'], ['front', '앞을 향한 날']], (way) => {
+          setPart(k, { way: way as Part['way'] });
+          build();
+        })] : []),
+        ...(kind === 'drill' ? [n('dia', l('지름'), SIZE), n('angle', '드릴의 끝 각(도)', SIZE)] : thread ? [] : [n('r', blade(kind) ? l('날 귀의 반지름') : l('날 끝 반지름'), MONEY)]),
+        ...(blade(kind) ? [n('width', l('날의 폭'), SIZE)] : []),
+        ...(inside(kind) ? [n('bar', l('바의 지름'), SIZE)] : []),
+      ),
+      f.row(
+        '속도',
+        h('span', {}, '속도'),
+        ...(steady(kind) ? [] : [f.pick('돌리는 법', p.css ? 'css' : 'rpm', [['rpm', '회전수로'], ['css', '절삭 속도로']], (x) => {
+          setPart(k, { css: x === 'css' });
+          again(cards, '돌리는 법', k);
+        })]),
+        n('speed', p.css && !steady(kind) ? `절삭 속도(${store.inch ? 'ft/min' : 'm/min'})` : '회전수', SIZE),
+        ...(p.css && !steady(kind) ? [n('max', '가장 빠른 회전수', COUNT)] : []),
+        ...(thread ? [] : [n('feed', `한 바퀴에 나아가는 이송(${u()})`, SIZE)]),
+      ),
+      f.row(
+        '깎는 법',
+        h('span', {}, '깎는 법'),
+        ...(thread ? [n('floor', l('호칭 지름'), SIZE), n('pitch', l('피치'), SIZE), n('depth', `골의 깊이(${u()}, 반지름으로)`, SIZE), n('start', '시작하는 Z', ANY), n('z', '끝나는 Z', ANY), n('times', '깎는 횟수', COUNT), n('run', l('앞에서 달려 들어갈 거리'), SIZE), n('over', l('끝에서 더 갈 거리'), SIZE)] : []),
+        ...(!thread && Z_NAMES[kind] ? [n('z', Z_NAMES[kind], ANY)] : []),
+        ...(kind === 'groove' ? [n('wide', l('홈의 폭'), SIZE), n('floor', l('홈 바닥의 지름'), SIZE)] : []),
+        ...(kind === 'drill' || blade(kind) ? [n('q', `한 번에 들어가는 깊이(${u()}, 0이면 한 번에)`, MONEY)] : []),
+        ...(turns(kind) ? [n('down', kind.startsWith('finish') ? l('한 번에 깎아도 되는 두께') : kind === 'face' ? l('한 번에 깎는 깊이') : `한 번에 깎는 깊이(${u()}, 반지름으로)`, SIZE)] : []),
+        ...(kind.startsWith('rough') ? [n('leave', l('정삭으로 남길 살'), MONEY)] : []),
+      ),
+    );
+  }
+  function adder(): HTMLElement {
+    const all = (Object.keys(KINDS) as Kind[]).map((kind) => {
+      const b = h('button', { class: 'btn small', type: 'button', 'data-kind': kind }, KINDS[kind]);
+      b.addEventListener('click', () => {
+        const { parts } = v();
+        const sort = (p: { kind: Kind }): string => sortOf(shapeOfKind(p.kind));
+        // 공구와 속도의 칸은 같은 날을 쓰는 바로 앞 가공 것을 옮겨 적는다
+        const was = [...parts].reverse().find((p) => sort(p) === sort({ kind }));
+        const next = partIn({ ...(was ? Object.fromEntries((['way', 'css', ...TOOL_KEYS] as const).map((x) => [x, was[x]])) : {}), kind });
+        set({ parts: [...parts, next] });
+        draw();
+        cards.children[parts.length]?.querySelector<HTMLElement>('input')?.focus();
+        build();
+      });
+      return b;
+    });
+    return h('div', { class: 'cr-add', role: 'group', 'aria-label': '가공 더하기' }, h('span', { class: 'ce-note' }, '가공 더하기'), h('div', { class: 'share-actions' }, ...all));
+  }
+
+  // ───────────────────────── 셈 ─────────────────────────
+
+  function lacks(): (Node | string)[][] {
+    const x = v();
+    const words = (list: string[]): (Node | string)[] => list.flatMap((t, i) => [...(i ? [', '] : []), h('span', {}, t)]);
+    const one = (name: Node | null, list: string[]): (Node | string)[][] => (list.length ? [[...(name ? [name, ': '] : []), ...words(list)]] : []);
+    const steps = (side: TurnSide): (Node | string)[][] => x[side].flatMap((s, k) => one(stepName(side, k), [...(s.dia === null ? ['지름'] : []), ...(s.z === null ? ['끝의 Z'] : []), ...(s.edge !== 'sharp' && s.size === null ? ['앞쪽 귀의 크기'] : []), ...(s.root === null ? ['뒤쪽 귀의 둥글림'] : [])]));
+    return [...one(null, [...(store.dialect ? [] : ['컨트롤러']), ...JOB_KEYS.flatMap((k) => (x[k] === null ? [JOB_NAMES[k]] : []))]), ...steps('out'), ...steps('in'), ...x.parts.flatMap((p, k) => one(h('b', {}, `${fmtInt(k + 1)}번 가공`), needs(p).flatMap((key) => (p[key] === null ? [own(p, key)] : []))))];
+  }
+  function jobOf(): TurnCraftJob {
+    const x = v();
+    const n = (q: Num): number => q ?? 0;
+    const step = (s: Step): TurnStep => ({ dia: n(s.dia), z: n(s.z), edge: s.edge, size: s.edge === 'sharp' ? 0 : n(s.size), root: n(s.root) });
+    return {
+      stock: { outer: n(x.outer), inner: n(x.inner), front: n(x.front), length: n(x.length), grip: n(x.grip) },
+      clear: n(x.clear),
+      gap: n(x.gap),
+      safe: { dia: n(x.safeX), z: n(x.safeZ) },
+      face: n(x.face),
+      out: x.out.map(step),
+      in: x.in.map(step),
+      parts: x.parts.map((p): TurnCraftPart => {
+        const css = p.css && !steady(p.kind);
+        const tool: TurnCraftTool = { call: n(p.call), offset: p.offset, way: turns(p.kind) ? p.way : 'chuck', r: isThread(p.kind) || p.kind === 'drill' ? 0 : n(p.r), width: blade(p.kind) ? n(p.width) : 0, dia: p.kind === 'drill' ? n(p.dia) : 0, angle: Math.min(180, n(p.angle)), bar: inside(p.kind) ? n(p.bar) : 0, css, speed: n(p.speed), max: css ? p.max : null, feed: n(p.feed) };
+        return { ...shapeOfKind(p.kind), tool, down: n(p.down), leave: n(p.leave), z: n(p.z), q: n(p.q), width: n(p.wide), dia: n(p.floor), start: n(p.start), pitch: n(p.pitch), depth: n(p.depth), times: n(p.times), run: n(p.run), over: n(p.over) };
+      }),
+    };
+  }
+  const nameOf = (head: TurnCraftHead): string => (head.dialect === 'siemens' ? 'craft.mpf' : 'craft.nc');
+  const optsOf = (x: Done): NcOpenOptions => {
+    const { outer, inner, front, length } = x.job.stock;
+    return { dialect: x.head.dialect, lathe: true, stock: { min: [-outer / 2, -outer / 2, front - length], max: [outer / 2, outer / 2, front], bore: inner / 2 } };
+  };
+  async function run(): Promise<void> {
+    job?.abort();
+    const { signal } = (job = new AbortController());
+    const alive = (): boolean => !signal.aborted && live;
+    done = null;
+    open.disabled = save.disabled = true;
+    const empty = lacks();
+    if (!v().parts.length || empty.length) {
+      out.replaceChildren(...(empty.length && v().parts.length ? [h('p', { class: 'ce-note' }, '넣지 않은 값이 있어 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...empty.map((c) => h('li', {}, ...c)))] : []));
+      told.textContent = v().parts.length ? '' : '깎을 것을 더하십시오.';
+      return;
+    }
+    const spec = jobOf();
+    const head: TurnCraftHead = { dialect: store.dialect as TurnCraftDialect, inch: store.inch, diameter: !radii() || store.diameter, wcs: store.wcs, cool: store.cool };
+    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null };
+    told.textContent = '짓는 중입니다.';
+    try {
+      const got = await sliced(makeTurn(spec), alive);
+      if (!got || !alive()) return;
+      if (!got.ok) {
+        x.whys = got.whys;
+        return paint(x);
+      }
+      x.cuts = got.cuts;
+      const made = writeTurn(spec, got.cuts, head);
+      const client = new ParseWorkerClient();
+      signal.addEventListener('abort', () => client.dispose());
+      const now = (await client.open(nameOf(head), new TextEncoder().encode(made.text).buffer as ArrayBuffer, optsOf(x)).finally(() => client.dispose())).nc ?? null;
+      if (!alive()) return;
+      x.now = now;
+      x.seen = now ? await sliced(checkTurn(spec, got.cuts, made, head, now as unknown as TurnCraftDoc), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
+      if (!x.seen || !alive()) return;
+      if (x.seen.ok) x.made = made;
+      paint(x);
+    } catch (e) {
+      if (!alive()) return;
+      console.error(e);
+      told.replaceChildren(mixSpan(mix`짓지 못했습니다: ${errorParts(e)}`));
+    }
+  }
+
+  // ───────────────────────── 답 ─────────────────────────
+
+  function paint(x: Done): void {
+    done = x.made ? x : null;
+    open.disabled = save.disabled = !x.made;
+    told.textContent = x.made ? '다시 읽어 깎아 보니 단면이 넣은 치수와 같습니다.' : '';
+    const rows = (...c: (Node | string)[][]): HTMLElement => h('ul', { class: 'rs-why' }, ...c.map((q) => h('li', {}, ...q)));
+    const of = (k: number, w?: TurnWhy): (Node | string)[] => (w?.side ? [stepName(w.side, w.step!), ': '] : k < 0 ? [] : [h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ']);
+    if (x.whys.length) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '이 값으로는 짓지 않습니다.')), rows(...x.whys.map((w) => [...of(w.part, w), h('span', {}, REASON[w.text](w.at.map((q) => (COUNTS.has(w.text) ? fmtInt(q) : len(q)))))])));
+    if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), rows([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
+    if (!x.made || !x.seen?.ok) return;
+    out.replaceChildren(headLine('새 프로그램'), section(x), sizes(x, x.seen.facts) ?? '', table(x, x.seen.facts), headLine('알아 둘 것'), rows(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))));
+  }
+  function notes(x: Done): (string | Mixed)[] {
+    const { job: j, head: hd, made, now } = x;
+    const time = now ? now.stats.time - now.stats.toolChangeTime : 0;
+    const has = (...k: TurnCraftPart['kind'][]): boolean => j.parts.some((p) => k.includes(p.kind));
+    const rough = (['out', 'in'] as const).flatMap((side) => { const l = j.parts.filter((p) => p.side === side && (p.kind === 'rough' || p.kind === 'finish')); return l.length && l[l.length - 1]!.kind === 'rough' ? [side === 'out' ? '바깥은 황삭까지만 합니다. 정삭으로 남긴 살이 그대로 있습니다.' : '안지름은 황삭까지만 합니다. 정삭으로 남긴 살이 그대로 있습니다.'] : []; });
+    const offsets = new Map(j.parts.map((p) => [p.tool.call, p.tool.offset ?? p.tool.call] as const));
+    return [
+      '걸린 것이 없다는 것은 넣은 값으로 본 데까지의 답이고, 안전하다는 뜻이 아닙니다. 처음 돌릴 때는 급속을 낮추고 한 블록씩 확인하십시오.',
+      '공구대와 홀더, 날의 뒤쪽이 닿는지는 보지 않았습니다. 척은 조의 앞면만 봤습니다.',
+      hd.diameter ? 'X는 지름으로 적었습니다. 기계가 반지름으로 읽게 되어 있지 않은지 확인하십시오.' : 'X는 반지름으로 적었습니다. 기계가 지름으로 읽게 되어 있지 않은지 확인하십시오.',
+      ...(has('face', 'rough', 'finish') ? ['날 끝의 반지름은 길에 이미 들어 있습니다. G41 · G42를 켜거나 컨트롤러의 노즈 반지름으로 한 번 더 보정하지 마십시오. 공구의 X와 Z는 날이 닿는 두 면(가상의 날 끝)에서 재십시오.'] : []),
+      ...(has('groove', 'part') ? ['홈과 절단의 날은 척 쪽 귀에서 Z를 재십시오.'] : []),
+      ...(has('groove') && j.parts.some((p) => p.kind === 'groove' && p.tool.r > 0) ? ['홈 바닥의 두 귀에는 날 귀의 반지름이 남습니다.'] : []),
+      ...(has('thread') ? ['나사의 날은 가운데의 끝에서 Z를 재십시오. 회전수와 피치에서 앞에서 달려 들어갈 거리가 넉넉한지 확인하십시오. 끝에서 더 간 자리에도 나사가 조금 파입니다.'] : []),
+      ...(has('part') ? ['맨 끝에 부품을 잘라 냅니다. 떨어지는 부품을 받을 준비가 되었는지 확인하십시오.'] : []),
+      ...rough,
+      ...(time > 0 ? [[`예상 시간 ${formatDuration(time)}(공구를 바꾸는 시간은 빼고)`] as Mixed] : []),
+      ...[...offsets].flatMap(([t, o]) => (o !== t ? [`T${fmtInt(t)}은(는) 보정 ${fmtInt(o)}번을 씁니다. 그 번호에 이 공구의 값을 넣으십시오.`] : [])),
+      ...(hd.wcs ? [] : ['작업 좌표계를 적지 않았습니다. 기계에 켜져 있는 원점으로 깎습니다.']),
+      ...(hd.dialect === 'fanuc' || hd.dialect === 'haas' ? ['프로그램 번호(O)는 넣지 않았습니다. 기계에 넣을 때 쓰지 않는 번호를 붙이십시오.'] : []),
+      ...(made!.changes > 1 ? [`공구를 ${fmtInt(made!.changes)}번 부릅니다. 이어지는 가공의 공구가 같으면 갈지 않습니다.`] : []),
+    ];
+  }
+  const cell = (t: string): HTMLElement => h('td', { class: 'num', translate: 'no' }, t);
+  const grid = (label: string, head: [string, boolean][], body: HTMLElement[]): HTMLElement => h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': label }, h('thead', {}, h('tr', {}, ...head.map(([t, num]) => h('th', { class: num ? 'num' : null }, t)))), h('tbody', {}, ...body)));
+  /** 계단마다: 넣은 치수와, 지은 글을 다시 읽어 깎은 단면에서 잰 치수 */
+  function sizes(x: Done, facts: TurnFacts2): HTMLElement | null {
+    const rows = (['out', 'in'] as const).flatMap((side) => facts[side].map(([dia, z], k) => {
+      const s = x.job[side][k]!;
+      const show = (q: number): string => (Number.isFinite(q) ? len(q) : '—');
+      return h('tr', {}, h('td', {}, stepName(side, k)), cell(`⌀${len(s.dia)}`), cell(Number.isFinite(dia) ? `⌀${show(dia)}` : '—'), cell(`Z${len(s.z)}`), cell(Number.isFinite(z) ? `Z${show(z)}` : '—'));
+    }));
+    return rows.length ? grid('계단마다 넣은 치수와 다시 읽어 잰 치수', [['계단', false], [`넣은 지름(${u()})`, true], [`잰 지름(${u()})`, true], ['넣은 끝', true], ['잰 끝', true]], rows) : null;
+  }
+  function table(x: Done, facts: TurnFacts2): HTMLElement {
+    return grid('가공마다 층과 깊이', [['번호', true], ['가공', false], ['공구', true], ['횟수 × 깊이', true], ['다시 읽어 잰 가장 깊은 절입', true], ['남는 살(가장 두꺼운 데)', true]], x.cuts!.map((c, i) => {
+      const p = x.job.parts[c.part]!;
+      const kind = v().parts[c.part]?.kind ?? 'face';
+      const cutting = p.kind === 'face' || p.kind === 'rough' || p.kind === 'finish';
+      return h('tr', {}, cell(fmtInt(c.part + 1)), h('td', {}, KINDS[kind]), cell(`T${fmtInt(p.tool.call)}`), cell(`${fmtInt(c.passes)} × ${len(c.deep)}`), cell(cutting ? len(facts.deep[i]!) : '—'), cell(p.kind === 'rough' ? len(c.skin) : '—'));
+    }));
+  }
+  /** 축의 위쪽 반 단면: 소재 · 다 깎은 모양 · 척 · 날 끝의 길 · 가공의 번호 */
+  function section(x: Done): HTMLElement {
+    const svg = <K extends keyof SVGElementTagNameMap>(tag: K, at: Record<string, string | number>, ...c: (SVGElement | string)[]): SVGElementTagNameMap[K] => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, q] of Object.entries(at)) el.setAttribute(k, String(q));
+      el.append(...c);
+      return el;
+    };
+    const { stock, face, gap } = x.job;
+    const R = stock.outer / 2;
+    const back = stock.front - stock.length;
+    const jaw = back + stock.grip;
+    const deep = [...x.job.out, ...x.job.in, ...x.job.parts.flatMap((p) => (p.kind === 'rough' || p.kind === 'finish' ? [] : [{ z: p.z - (p.kind === 'part' ? p.tool.width : 0) }]))].reduce((low, s) => Math.min(low, s.z), face);
+    const size = stock.front - deep;
+    /** 그림의 왼쪽 끝: 깎는 데에서 조금 더 척 쪽까지 */
+    const left = Math.max(back, Math.min(jaw, deep) - 0.15 * size);
+    const at = (z: number, r: number): string => `${z.toFixed(4)} ${(-r).toFixed(4)}`;
+    const line = (side: TurnSide): string => {
+      const stairs = stairsOf(x.job[side], side);
+      if (!stairs.length) return '';
+      // 계단마다: 앞쪽 귀와 뒤쪽 귀를 여덟 토막으로
+      const pts = stairs.flatMap((q, k) => {
+        const z0 = (k ? stairs[k - 1]!.z : face) - 1e-9;
+        return [...Array.from({ length: 9 }, (_, i) => z0 - (q.size * i) / 8), ...Array.from({ length: 9 }, (_, i) => q.z + (q.root * (8 - i)) / 8)].map((z): [number, number] => [z, Math.abs(shapeAt(face, stairs, z))]);
+      });
+      return `M${pts.map(([z, r]) => at(z, r)).join('L')}L${at(stairs[stairs.length - 1]!.z, side === 'out' ? R : stock.inner / 2)}`;
+    };
+    let road = '';
+    const marks: { z: number; r: number; k: number }[] = [];
+    for (const c of x.cuts!) {
+      const own = c.steps.filter((s) => s.x <= R + 2 * gap);
+      let was: { x: number; z: number } | null = null;
+      for (const s of c.steps) {
+        if (s.how && was) {
+          if (s.arc) {
+            const [r, a0] = [Math.hypot(was.z - s.arc.cz, was.x - s.arc.cx), Math.atan2(was.x - s.arc.cx, was.z - s.arc.cz)];
+            road += `M${at(was.z, was.x)}${Array.from({ length: 8 }, (_, q) => `L${at(s.arc!.cz + r * Math.cos(a0 + (s.arc!.sweep * (q + 1)) / 8), s.arc!.cx + r * Math.sin(a0 + (s.arc!.sweep * (q + 1)) / 8))}`).join('')}`;
+          } else road += `M${at(was.z, was.x)}L${at(s.z, s.x)}`;
+        }
+        was = s;
+      }
+      const cut = own.filter((s) => s.how);
+      const last = cut[Math.floor(cut.length / 2)];
+      if (last) marks.push({ z: Math.max(left, Math.min(stock.front, last.z)), r: Math.max(0, last.x), k: c.part + 1 });
+    }
+    const right = stock.front + 3 * gap + 0.05 * size;
+    const [wide, high] = [right - left, R + 2 * gap + 0.06 * R];
+    const text = 0.05 * Math.max(wide, high);
+    // 번호가 겹치면 위로 비킨다
+    marks.forEach((m, i) => { while (marks.slice(0, i).some((o) => Math.abs(o.z - m.z) < text && Math.abs(o.r - m.r) < text)) m.r += text; });
+    const top = marks.reduce((most, m) => Math.max(most, m.r + 1.2 * text), high);
+    return h(
+      'figure',
+      { class: 'rm-plan', 'aria-label': '반쪽 단면과 새 길' },
+      svg(
+        'svg',
+        { viewBox: [left, -top, wide, top + 0.04 * high].map((q) => q.toFixed(3)).join(' '), 'aria-hidden': 'true' },
+        svg('path', { d: `M${at(left, 0)}L${at(right, 0)}M${at(left, R)}L${at(stock.front, R)}L${at(stock.front, stock.inner / 2)}${stock.inner ? `L${at(left, stock.inner / 2)}` : ''}${jaw > left ? `M${at(jaw, R)}L${at(jaw, top)}M${at(left, R + 0.5 * gap)}L${at(jaw, R + 0.5 * gap)}` : ''}`, class: 'rm-wall' }),
+        svg('path', { d: road, class: 'rm-road' }),
+        svg('path', { d: `${line('out')}${line('in')}`, class: 'rm-wall cr-goal' }),
+        svg('g', { translate: 'no' }, ...marks.map((m) => svg('text', { x: m.z, y: -m.r - 0.2 * text, 'font-size': text, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(m.k)))),
+      ) as unknown as HTMLElement,
+      h('figcaption', { class: 'ce-note' }, '축을 따라 자른 단면의 반쪽입니다. 가는 선이 소재와 척의 조, 굵은 선이 다 깎은 모양, 나머지가 이송으로 가는 날 끝의 길입니다. 수는 가공의 번호입니다.'),
+    );
+  }
+
+  const leave = (): void => {
+    live = false;
+    job?.abort();
+    close();
+  };
+  let close = (): void => {};
+  draw();
+  close = openModal({
+    parent: document.getElementById('app')!,
+    title: CRAFT,
+    body: [about, headLine('소재와 기계'), form, headLine('다 깎은 모양'), shapes, headLine('깎을 것'), cards, told, out],
+    buttons: [open, save, no],
+    describe: about,
+    first: form.querySelector<HTMLElement>('select')!,
+    onCancel: () => {
+      live = false;
+      job?.abort();
+    },
+    ...(spare ? { spare } : {}),
+  });
+  no.addEventListener('click', leave);
+  open.addEventListener('click', () => {
+    if (!done) return;
+    const { made, head } = done;
+    const opts = optsOf(done);
+    leave();
+    void host.openBuffer(nameOf(head), new TextEncoder().encode(made!.text).buffer as ArrayBuffer, opts);
+  });
+  save.addEventListener('click', () => {
+    if (!done) return;
+    const name = nameOf(done.head);
+    const ext = /\.[^.]+$/.exec(name)![0];
+    withExport('새 파일로 저장', (x) => x.saveText(name, ext, new TextEncoder().encode(done!.made!.text), '지은 프로그램을 새 파일로 저장했습니다.'));
+  });
+  build();
+}
+const SIDES = { out: '바깥 모양', in: '안 모양' } as const;
+/** 「바깥 모양 2번째 계단」 */
+const stepName = (side: TurnSide, k: number): HTMLElement => h('b', {}, h('span', {}, SIDES[side]), ' ', h('span', {}, `${fmtInt(k + 1)}번째 계단`));
+/** 고른 가공 → 셈의 갈래와 쪽 */
+const shapeOfKind = (k: Kind): Pick<TurnCraftPart, 'kind' | 'side'> => ({ kind: (k.replace(/-(?:out|in)$/, '')) as TurnCraftPart['kind'], side: inside(k) ? 'in' : 'out' });

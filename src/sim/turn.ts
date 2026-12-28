@@ -544,7 +544,8 @@ export class TurnEngine {
       const gone = chip.from >= this.parted;
       if (chip.area > 0 && !gone) depth = (across ? chip.thick : Math.min(chip.thick, chip.span)) + this.input.tol;
       if (this.stab > 0) depth = Math.max(depth, this.stab + this.input.tol);
-      if (depth > this.input.tol) this.hit(i, 'rapid', depth, this.loose(t, Math.min(z0, z1), t.tx > 0 ? Math.max(x0, x1) : Math.min(x0, x1)));
+      // 겹친 두께가 셈의 끝자리뿐이면 막 깎은 겉을 따라 나오는 것이다(647차)
+      if (depth > this.input.tol + 1e-9) this.hit(i, 'rapid', depth, this.loose(t, Math.min(z0, z1), t.tx > 0 ? Math.max(x0, x1) : Math.min(x0, x1)));
       if (!gone) this.facts.volume += chip.volume;
       this.barred(i, t, Math.min(z0, z1), Math.min(x0, x1));
       return;

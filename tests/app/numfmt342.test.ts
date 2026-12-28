@@ -92,6 +92,8 @@ const TOFIXED: Record<string, number> = {
   // 641차: 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
   'rest-ui.ts': 3,
   // 646차: 가공 짓기 — 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
+  // 647차: 선반의 단면 그림(SVG의 좌표)
+  'craft-turn-ui.ts': 3,
   'craft-ui.ts': 7,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)
   'format.ts': 4,
@@ -126,6 +128,8 @@ const RAW_KEEP: readonly string[] = [
   'compare-set.ts: 줄 ${share}',
   // 몇째 구멍인가(646차 — 까닭의 수들은 앞에서 fmtInt · fmtNum으로 지은 글이다)
   'craft-ui.ts: ${a}번',
+  // 몇 번 가공에서 잘라 냈나(647차 — 앞에서 fmtInt로 지은 글이다)
+  'craft-turn-ui.ts: ${a}번',
   // 폴더 경로(583차 — 글 둘, 수 아님)
   'folder.ts: ${path}/${x.name}',
   // 줄 번호(여러 파일 작업이면 「파일 · 그 파일의 줄」이 되는 글 — 614차 선반에서 절단한 줄. 보정 경로 경고의 줄과 같은 꼴)

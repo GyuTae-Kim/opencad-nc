@@ -41,7 +41,7 @@ export interface NcOpenOptions {
   /** 645차: 자리마다의 원점 — 사용자가 고친 표(없으면 머리의 `(SEAT …)`), false = 겹쳐 읽기(지은 파일을 처음 것과 견줄 때) */
   seats?: SeatTable | false;
   /** 646차: 소재의 상자 — 가공 짓기가 지은 글을 열 때 넣은 소재를 함께 준다(G-code에는 소재가 없다) */
-  stock?: { min: [number, number, number]; max: [number, number, number] };
+  stock?: { min: [number, number, number]; max: [number, number, number]; /** 647차: 선반의 관이면 안의 반지름 */ bore?: number };
   /** 회전축 A·B·C 감기(G-code) */
   rotary?: boolean;
   /** 회전축 각을 이동마다 적기(견주기만 — 보통 열기에서는 메모리를 쓰지 않게 끔) */
@@ -176,7 +176,7 @@ export interface NcPayload {
   /** 절삭(이송·호·드릴) 범위 — 급속·기계 좌표 쪽 추정 이동 빼고 */
   cutBounds?: { min: [number, number, number]; max: [number, number, number] };
   /** 프로그램이 정한 공작물(Heidenhain BLK FORM 등 — 깎기 시뮬레이션의 소재 기본값) */
-  stock?: { min: [number, number, number]; max: [number, number, number] };
+  stock?: { min: [number, number, number]; max: [number, number, number]; bore?: number };
   /** 띠로 알릴 해석 판단(선반 자동·소수점 없는 좌표·판별한 방언) */
   notices: NcNotice[];
   /** 해석 경고(줄 번호와 따로 — 누르면 그 줄로, 코드 줄 앞 표시) */

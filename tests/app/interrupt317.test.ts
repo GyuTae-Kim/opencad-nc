@@ -155,6 +155,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I48', 'src/app/join-ui.ts', "const el = h('p', { class: 'ce-note', role: 'status' })", 'status', '자리를 놓거나 건너가는 높이를 잴 때 모자란 것(644차 — 사용자가 단추를 누른 그때 한 번씩)', '지킴'],
   ['I46', 'src/app/buy-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '넣지 않은 값 · 셈하는 중(642차 — 값을 고친 뒤 한 번씩, 답이 나오면 비움)', '지킴'],
   ['I49', 'src/app/craft-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '깎을 것을 더하라는 말 · 짓는 중 · 넣은 치수대로 깎이는 것을 확인함(646차 — 사용자가 값을 고친 그때 한 번씩)', '지킴'],
+  ['I50', 'src/app/craft-turn-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '깎을 것을 더하라는 말 · 짓는 중 · 단면이 넣은 치수와 같은 것을 확인함(647차 선반 — 사용자가 값을 고친 그때 한 번씩)', '지킴'],
   ['I45', 'src/app/rest-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '남은 살을 찾는 중 · 지은 글을 확인하는 중(몇 %인지는 aria-hidden) · 살이 남은 자리의 수나 넣지 않은 값(641차 — 사용자가 단추를 누른 그때 한 번씩) · 값을 고치면 비움', '지킴'],
   ['I42', 'src/app/gauge-ui.ts', "const says = h('p', { class: 'hint', role: 'status' })", 'status', '붙여 넣은 표에서 읽은 줄의 수와 읽지 못한 줄(636차 — 사용자가 단추를 누른 그때)', '지킴'],
   ['I40', 'src/app/tour-ui.ts', "class: 'hint', role: 'status'", 'status', '빈 이동 줄이기의 진행 한 줄(635차 — 사용자가 짓기를 누른 그때: 짓는 중 · 닿는 데를 보는 중) · 답이 나오면 비움', '지킴'],
