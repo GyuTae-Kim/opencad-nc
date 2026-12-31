@@ -513,6 +513,7 @@ const SITES: readonly Site[] = [
   { row: 'M4', file: `${A}panel.ts`, line: "const coarse = window.matchMedia?.('(pointer: coarse)').matches;", when: '듣기 없음(.matches — ensureCode 한 번)' },
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
+  { row: 'M4', file: `${A}craft-draw-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : '.dxf' });", when: '듣기 없음(.matches — 648차 도면을 고를 때마다)' },
   { row: 'M4', file: `${A}fixture-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : '.stl,.3mf,.obj' });", when: '듣기 없음(.matches — 613차 고정구 파일을 고를 때마다)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerdown', (ev) => {", when: '처음 한 번(단면 손잡이 — 3D 보기 띠를 붙일 때)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointermove', (ev) => {", when: '처음 한 번' },
@@ -556,7 +557,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 647차: 선반의 상자 = 계단 빼기 · 더하기, 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
   [`${A}craft-turn-ui.ts`]: 8,
   // 646차: 가공 짓기 상자 = 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
-  [`${A}craft-ui.ts`]: 6,
+  // 648차: 윤곽의 번호 · 붙임살의 자리 · 고르게 넷 6 → 9
+  [`${A}craft-ui.ts`]: 9,
+  // 648차: 도면의 칸 = 고른 파일, 도면 열기, 원점을 두는 단추
+  [`${A}craft-draw-ui.ts`]: 3,
   [`${A}dom.ts`]: 3,
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
   // 615차: 찾기 칸 끝의 고치기 단추(찾기 칸과 함께 한 번) 1 → 2 · 616차: 그 옆의 다시 시작 단추 2 → 3
@@ -782,10 +786,12 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (635차: 빈 이동 줄이기 상자 일곱, 깎기 탭의 단추 하나, 402 → 410. 636차: 첫 제품 상자 열둘, 깎기 탭의 단추 하나, 410 → 423. 637차: 거칠기 상자 열, 깎기 탭의 단추 둘, 423 → 435. 638차: 걸 차례 상자 열넷, 공구 탭의 단추 둘, 435 → 451. 639차: 견적 상자 아홉, 칸 도우미를 한곳으로(다섯 더하고 셋 뺌), 공구 탭의 단추 둘, 거칠기 상자의 그만두기와 다시 셈하기, 451 → 466. 640차: 공구 바꿔 보기 상자 열둘, 공구 탭의 단추 둘, 466 → 480)
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
     // (641차: 남은 살 깎기 상자 열둘, 거기로 가는 단추 둘, 한 주문의 작은 단추 하나, 480 → 495)
-    expect(adds).toBe(535);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(535);
+    // (648차: 가공 짓기의 도면 칸 셋과 번호 · 붙임살의 칸 셋, 535 → 541)
+    expect(adds).toBe(541);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(541);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 11]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 12]);
+    // (648차: 도면을 고를 때 손가락 기기인지 한 번 봄 — craft-draw-ui.ts, matchMedia 11 → 12)
     // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)
     // (607차: 깎는 양 재기를 그만두는 신호 S2 — sim.ts 떼기 하나, 떼기 8 → 9)

@@ -1072,3 +1072,20 @@ b.qu-late {
   stroke: var(--text);
   stroke-width: 2.5;
 }
+/* 648차: 도면에서 이은 윤곽(craft-draw-ui.ts) — 닫힌 윤곽 · 벌어진 선 · 확인할 자리를 선의 꼴로도 가른다 */
+.cr-sheet > p {
+  margin: 0;
+}
+.rm-plan .cr-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.rm-plan .cr-loose {
+  stroke: var(--text-dim);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.rm-plan .cr-bad {
+  stroke: var(--danger);
+  stroke-width: 2;
+}

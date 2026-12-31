@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
 import { makeTurn, reach, roadOf, stairsOf, type TurnCraftJob, type TurnCraftPart, type TurnCraftTool, type TurnStep, type TurnWhy } from '../src/craft-turn';
 import { checkTurn, type TurnSeen } from '../src/craft-turn-check';
+import { turnToolRows } from '../src/sim/turn-setup';
 import { TURN_CRAFT_DIALECTS, writeTurn, type TurnCraftHead, type TurnCraftText } from '../src/craft-turn-write';
 
 const end = <T>(g: Generator<void, T>): T => {
@@ -181,6 +182,25 @@ describe('저장하기 전의 확인', () => {
     };
     const fault = (t: string): string => ((s) => (s.ok ? '' : s.fault))(seen(t));
     expect([seen().ok, fault(spoil('G1 Z-29.6', 'G1 Z-29.5')), fault(spoil('G50 S2500', 'G50 S9000')), fault(spoil('G99', 'G98')), fault(spoil(/G0 X54\.\r\nG0 Z2\.\r\n(?=G0 X150\. Z80\.\r\nM5)/, 'G0 Z2.\r\nG0 X54.\r\n')), fault(spoil('T0202', 'T0303'))]).toEqual([true, 'warn', 'state', 'state', 'path', 'state']);
+  });
+  it('보정 번호만 달라져도 내지 않는다(648차): Fanuc의 T 뒤 두 자리 · Sinumerik의 D · LinuxCNC의 H', () => {
+    const own = { ...job, parts: job.parts.map((p, k) => (k === 1 ? { ...p, tool: { ...p.tool, offset: 12 } } : p)) };
+    const fault = (dialect: TurnCraftHead['dialect'], a: string, b: string): string[] => {
+      const { made, seen } = built(own, { ...FANUC, dialect });
+      expect(made.text.split(a).length).toBe(2);
+      return [seen(), seen(made.text.replace(a, b))].map((s) => (s.ok ? '' : s.fault));
+    };
+    expect([fault('fanuc', 'T0212', 'T0202'), fault('haas', 'T0212', 'T0211'), fault('siemens', 'T2 D12', 'T2 D1'), fault('linuxcnc', 'M6 G43 H12', 'M6 G43 H2')]).toEqual([['', 'state'], ['', 'state'], ['', 'state'], ['', 'state']]);
+  });
+  it('안지름 바의 지름과 드릴의 끝 각을 글에 적고, 저장한 파일을 다시 열 때 읽는다(648차)', () => {
+    const { made } = built(J({ in: [S(16, -12, { root: 0.4 })], parts: [drill({ tool: T({ call: 3, r: 0, dia: 10, angle: 140, css: false, speed: 1200 }) }), P({ kind: 'rough', side: 'in', tool: BAR, down: 1.5, leave: 0 })] }));
+    const rows = (text: string): (number | string)[][] => {
+      const nc = parseForView('a.nc', new TextEncoder().encode(text), { dialect: 'fanuc', lathe: true } as never).nc!;
+      const l = text.split('\r\n');
+      return turnToolRows(nc as never, (i) => l[i] ?? '', l.length, {}).map((r) => [r.tool.kind, r.tool.angle, r.tool.bar]);
+    };
+    // 등호 없이 적은 「BORING BAR 16」은 바의 지름인지 들어가는 구멍인지 몰라 전처럼 모른다고 둔다
+    expect([rows(made.text), rows(made.text.replace(' BAR=6', ' BAR 6').replace(' TIP=140', ''))]).toEqual([[['drill', 140, 0], ['turn', 118, 6]], [['drill', 118, 0], ['turn', 118, 0]]]);
   });
   it('길이 적으려던 것과 같아도, 깎아 본 모양과 척을 다시 본다', () => {
     const got = end(makeTurn(job));

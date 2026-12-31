@@ -47,6 +47,7 @@ const TEXTS: readonly Text[] = [
   // 646차: 가공 짓기의 가공 이름(도형)과 작업 원점의 자리(왼쪽 앞 귀 — 소재에서의 자리이고 화면의 칸을 가리키지 않는다)
   { row: 'A20', text: '네모 포켓', keys: 1, what: '가공 짓기의 가공 이름(646차)', judge: '셈 밖' },
   { row: 'A20', text: '네모 바깥 둘레', keys: 1, what: '가공 짓기의 가공 이름(646차)', judge: '셈 밖' },
+  { row: 'A21', text: '모양의 왼쪽 앞 귀', keys: 1, what: '원점으로 둘 도면의 자리(648차 — 화면의 칸을 가리키지 않음)', judge: '셈 밖' },
   { row: 'A20', text: '소재의 왼쪽 앞 귀', keys: 1, what: '작업 원점을 두는 소재의 귀(646차)', judge: '셈 밖' },
   { row: 'A19', text: '네모난 것', keys: 1, what: '소재 고르기의 부품의 꼴(네모 · 둥근 것 · 육각 — 고르는 값의 이름, 642차)', judge: '셈 밖' },
   { row: 'A19', text: '왼쪽 끝에서부터 {0}', keys: 1, what: '봉을 자르는 그림의 풀이(같은 길이와 수가 위의 표에 있음, 642차)', judge: '셈 밖' },
@@ -107,6 +108,8 @@ const CODES: readonly Code[] = [
   // 592차: 두 쪽에서 견준 자리의 줄과 그 좌표의 설명(부품의 면 이름)
   { row: 'C25', file: 'src/app/craft-ui.ts', part: "pocket: '네모 포켓'", judge: '셈 밖' },
   { row: 'C25', file: 'src/app/craft-ui.ts', part: "['corner', '소재의 왼쪽 앞 귀']", judge: '셈 밖' },
+  // 648차: 도면의 어느 점을 원점으로 둘지(부품의 자리 — 화면의 왼쪽이 아님)
+  { row: 'C26', file: 'src/app/craft-draw-ui.ts', part: "put('모양의 왼쪽 앞 귀'", judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "[['box', '네모난 것']", judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "class: 'by-bar', 'aria-label': '자르는 그림'", judge: '셈 밖' },
   { row: 'C21', file: 'src/app/target-ui.ts', part: '`아래쪽에 남은 살 ${deep} ${u}`', judge: '셈 밖' },
@@ -190,9 +193,9 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(outside).toEqual([]);
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
     // 642차: 68 → 70(소재 고르기의 부품의 꼴 · 봉을 자르는 그림의 풀이)
-    expect(keys.length).toBe(73);
+    expect(keys.length).toBe(74);
     // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(67);
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(68);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });

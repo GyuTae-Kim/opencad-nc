@@ -104,6 +104,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/edit-ui.ts', "class: 'ce-input', type: 'text'", 1, '#20 통과 — 615차 프로그램의 줄을 고치는 칸(앞의 줄 번호가 보이는 이름표, 이름은 「N번 줄 고치기」. 하는 법은 칸 위의 줄에)'],
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
+  ['src/app/craft-draw-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 648차 도면을 고르는 숨은 칸(단추가 이름)'],
+  ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 648차 윤곽 · 섬 · 구멍의 번호(칸 앞의 보이는 글과 같음)'],
+  ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '#24 통과 — 648차 붙임살의 자리(칸 앞의 보이는 글에 단위까지)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],
   ['src/app/app.ts', "'aria-label': '재생 속도'", 1, '#3 통과 — 재생 띠 속도(배속 글 「×1」 흔한 꼴·풍선 글)'],
@@ -241,6 +244,7 @@ const PLACEHOLDERS: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', 'placeholder: hint })', 1, 'P13 #22 통과 — 619차 칸 몫 최소 · 최대(이름표는 줄 이름)'],
   ['src/app/reach-ui.ts', 'el.placeholder = sign;', 1, 'P14 #13 통과 — 620차 반경 보정 값의 칸 몫 R(이름표는 줄 이름, 받는 꼴은 밑의 안내 글)'],
   ['src/app/form-rows.ts', 'placeholder: holder }', 2, 'P16 #13 통과 — 638차 비워 두면 쓰는 값이나 「모름」(이름표는 앞의 보이는 글)'],
+  ['src/app/craft-ui.ts', "placeholder: '없음'", 1, 'P16 #13 통과 — 648차 비워 둘 때의 뜻(붙임살을 남기지 않음. 이름표는 앞의 보이는 글)'],
   ['src/app/kit-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 623차 칸 몫 「수명」 · 「개수」(이름표는 줄 이름)'],
   ['src/app/hole-ui.ts', 'placeholder: holder }', 1, 'P15 #13 통과 — 626차 비워 둘 때의 뜻 「모름」 · 「보지 않음」(이름표는 줄 이름)'],
   ['src/app/join-turn-ui.ts', '...(hint ? { placeholder: hint } : {})', 1, 'P15 #13 통과 — 630차 비워 두면 쓰는 값(프로그램에서 읽은 거리와 봉의 지름 — 이름표는 줄 이름과 칸 앞의 글)'],
@@ -401,7 +405,7 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(124);
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(127);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

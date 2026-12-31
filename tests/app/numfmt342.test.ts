@@ -94,7 +94,9 @@ const TOFIXED: Record<string, number> = {
   // 646차: 가공 짓기 — 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
   // 647차: 선반의 단면 그림(SVG의 좌표)
   'craft-turn-ui.ts': 3,
-  'craft-ui.ts': 7,
+  // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
+  'craft-draw-ui.ts': 5,
+  'craft-ui.ts': 9,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)
   'format.ts': 4,
   // keySnapNumber(61차 화면 낭독기 측정 알림 — 고정 소수 셋째·인치 넷째, 294차 -0·1e21 갈래). 끝 0 꼴(「12.300」 ↔ 화면 「12.3」)은 결정 거리
@@ -128,6 +130,14 @@ const RAW_KEEP: readonly string[] = [
   'compare-set.ts: 줄 ${share}',
   // 몇째 구멍인가(646차 — 까닭의 수들은 앞에서 fmtInt · fmtNum으로 지은 글이다)
   'craft-ui.ts: ${a}번',
+  // 살이 남는 데의 수(648차 — 앞에서 fmtInt로 지은 글이다)
+  'craft-ui.ts: ${a}곳',
+  // 몇 번 가공인가(648차 — 앞에서 fmtInt로 지은 글이다)
+  'craft-ui.ts: ${n}번',
+  // 부품을 잘라 낸 뒤에 더 깎는 가공들(648차 — 앞에서 fmtInt로 지은 글이다)
+  'craft-ui.ts: ${b}번',
+  // 윤곽으로 읽지 않은 것의 수(648차 — 부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-draw-ui.ts: ${n}개',
   // 몇 번 가공에서 잘라 냈나(647차 — 앞에서 fmtInt로 지은 글이다)
   'craft-turn-ui.ts: ${a}번',
   // 폴더 경로(583차 — 글 둘, 수 아님)
