@@ -8,6 +8,7 @@
  * 일의 양: 이동 수 + 계단 수 × 재는 자리의 수.
  */
 import { shapeAt, sortOf, stairsOf, type TurnCraftJob, type TurnCraftPart, type TurnCut, type TurnSide } from './craft-turn';
+import { offsetsOf } from './craft-check';
 import type { TurnCraftHead, TurnCraftText } from './craft-turn-write';
 import { FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { TurnEngine, type TurnTool } from './sim/turn';
@@ -23,6 +24,7 @@ export interface TurnCraftDoc {
   arcs: Pick<NcArcs, 'center' | 'plane' | 'sweep'>;
   threads?: readonly number[];
   css?: readonly number[];
+  offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
 export type TurnFault = 'read' | 'path' | 'state' | 'warn' | 'rapid' | 'grip' | 'bar' | 'deep' | 'over' | 'left' | 'hole' | 'groove' | 'thread' | 'part' | 'face';
@@ -73,6 +75,9 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   // ── 1. 적으려던 이동 그대로인가 ──
   const close = (a: number, b: number): boolean => Math.abs(a - b) <= (head.inch ? 1e-4 : 1e-3) * 0.6;
   const { spin, css, cap } = turnSpins(now);
+  /** 켜져 있어야 하는 보정: Fanuc · Haas는 T에 적은 네 자리, 나머지는 D와 H */
+  const offs = offsetsOf(now.offs, m.count);
+  const paired = head.dialect === 'fanuc' || head.dialect === 'haas';
   const thread = new Uint8Array(m.count);
   for (let k = 0; k < (now.threads?.length ?? 0); k += 2) thread.fill(1, now.threads![k]!, now.threads![k + 1]!);
   /** 이동마다의 가공(-1 = 어느 것도 아님)과, 가공마다의 첫 이동 */
@@ -100,7 +105,7 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
       if (!!thread[i] !== (w.how === 2)) return bad('thread', b.part, line);
       const pace = !rapid && (Math.abs(m.feed[i]! - w.feed) > 1e-6 * Math.max(1, w.feed) || (w.how === 1 && !(m.flags[i]! & FLAG_PER_REV)));
       const turn = t.css ? Math.abs(css[i]! - t.speed) > 1e-3 || Math.abs(cap[i]! - t.max!) > 1e-3 : css[i]! !== 0 || Math.abs(spin[i]! - t.speed) > 0.01;
-      if (pace || turn || m.tool[i] !== t.call) return bad('state', b.part, line);
+      if (pace || turn || m.tool[i] !== t.call || offs[i] !== (paired ? t.call * 100 : 0) + (t.offset ?? t.call)) return bad('state', b.part, line);
       at = { x: w.x, z: w.z };
       i++;
     }

@@ -44,6 +44,11 @@ export function headingAt(e: Edge, s: number): P2 {
   const a = e.a0 + e.sweep * s;
   return e.sweep > 0 ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)];
 }
+/** 토막을 담는 원 [x, y, 반지름]. 반 바퀴 안의 원호는 현을 지름으로 하는 원에 든다: 648차에 반지름이 수백 m인 원호(도면의 거의 곧은 곡선)의 온 원을 칸마다 훑다가 끝나지 않았다 */
+export function ballOf(e: Edge): readonly [number, number, number] {
+  if (e.r && Math.abs(e.sweep) > Math.PI) return [e.cx, e.cy, e.r];
+  return [(e.ax + e.bx) / 2, (e.ay + e.by) / 2, Math.hypot(e.bx - e.ax, e.by - e.ay) / 2];
+}
 export function part(e: Edge, s0: number, s1: number): Edge {
   if (s0 <= 0 && s1 >= 1) return e;
   if (e.r) return arcEdge(e.cx, e.cy, e.r, e.a0 + e.sweep * s0, e.sweep * (s1 - s0));
@@ -128,8 +133,8 @@ export class Shelf<T> {
   }
   add(e: Edge, v: T): void {
     const row = { e, v, stamp: 0 };
-    const full = e.r > 0;
-    const [x0, x1, y0, y1] = full ? [e.cx - e.r, e.cx + e.r, e.cy - e.r, e.cy + e.r] : [Math.min(e.ax, e.bx), Math.max(e.ax, e.bx), Math.min(e.ay, e.by), Math.max(e.ay, e.by)];
+    const [bx, by, br] = ballOf(e);
+    const [x0, x1, y0, y1] = e.r ? [bx - br, bx + br, by - br, by + br] : [Math.min(e.ax, e.bx), Math.max(e.ax, e.bx), Math.min(e.ay, e.by), Math.max(e.ay, e.by)];
     this.each(x0, y0, x1, y1, (key) => {
       const [i, j] = [Math.floor(key / 2 ** 21) - 2 ** 20, (key % 2 ** 21) - 2 ** 20];
       // 지나지 않는 칸은 뺀다
@@ -167,11 +172,16 @@ export interface Chain<T extends Rim> {
 }
 const JOIN = 1e-4;
 const angleOf = (x: number, y: number): number => Math.atan2(y, x);
-/** 모든 윤곽에서 d만큼 떨어진 길들. 방향은 윤곽을 따라간 쪽 */
-export function* ringsAt<T extends Rim>(rims: readonly T[], d: number): Generator<void, Chain<T>[]> {
+/**
+ * 모든 윤곽에서 d만큼 떨어진 길들. 방향은 윤곽을 따라간 쪽.
+ * whole(648차) = 윤곽이 모두 닫혀 있어 길도 모두 닫힌다: 이어지지 않는 토막은 길이 아니다. 거의 접한 두 요소(꺾임 0.1도)는 만나는 데를 지난 꼬리도 윤곽에서 d의 백만분의 일 안이라 가까운지로는 가려지지 않는다
+ */
+export function* ringsAt<T extends Rim>(rims: readonly T[], d: number, whole = false): Generator<void, Chain<T>[]> {
   const size = Math.max(d, 1e-3) * 2;
+  // 점으로 적은 곡선처럼 짧은 토막이 많으면 끝점과 옮긴 토막은 잘게 나눠 담는다: d만 한 칸에는 수천 개가 들어 물을 때마다 모두 보게 된다
+  const small = whole ? Math.min(size, Math.max(size / 64, 1e-2, (2 * rims.reduce((q, w) => q + lengthOf(w.e), 0)) / Math.max(1, rims.length))) : size;
   const [raw, from]: [Edge[], T[]] = [[], []];
-  const starts = new Shelf<number>(size);
+  const starts = new Shelf<number>(small);
   rims.forEach((w, k) => starts.add(lineEdge(w.e.ax, w.e.ay, w.e.ax, w.e.ay), k));
   for (const w of rims) {
     const s = shifted(w.e, w.side * d);
@@ -193,9 +203,9 @@ export function* ringsAt<T extends Rim>(rims: readonly T[], d: number): Generato
     });
   }
   yield;
-  const shelf = new Shelf<number>(size);
+  const shelf = new Shelf<number>(small);
   raw.forEach((e, k) => shelf.add(e, k));
-  const walls = new Shelf<null>(size);
+  const walls = new Shelf<null>(whole ? Math.max(small, size / 4) : size);
   for (const w of rims) walls.add(w.e, null);
   const [pieces, of]: [Edge[], T[]] = [[], []];
   for (const [k, e] of raw.entries()) {
@@ -203,8 +213,7 @@ export function* ringsAt<T extends Rim>(rims: readonly T[], d: number): Generato
     const len = lengthOf(e);
     if (!(len > 1e-9)) continue;
     // 길이만큼의 상자를 훑는다
-    const [mx, my] = e.r ? [e.cx, e.cy] : pointAt(e, 0.5);
-    shelf.near(mx, my, e.r ? e.r : len / 2, (q, j) => {
+    shelf.near(...ballOf(e), (q, j) => {
       if (j !== k) for (const [s] of meets(e, q)) cuts.push(s);
       return false;
     });
@@ -219,7 +228,37 @@ export function* ringsAt<T extends Rim>(rims: readonly T[], d: number): Generato
     }
     if (k % 256 === 255) yield;
   }
-  return chained(pieces, of, size);
+  if (whole) yield* prune(pieces, of, small);
+  return chained(pieces, of, small);
+}
+/** 앞이나 뒤로 이어지지 않는 토막을, 이어지지 않는 것이 없을 때까지 덜어 낸다 */
+function* prune<T extends Rim>(pieces: Edge[], of: T[], size: number): Generator<void, void> {
+  const [heads, tails] = [new Shelf<number>(size), new Shelf<number>(size)];
+  pieces.forEach((e, k) => {
+    heads.add(lineEdge(e.ax, e.ay, e.ax, e.ay), k);
+    tails.add(lineEdge(e.bx, e.by, e.bx, e.by), k);
+  });
+  yield;
+  const gone = new Uint8Array(pieces.length);
+  const next = (x: number, y: number, on: Shelf<number>, self: number, use: (k: number) => boolean): boolean => on.near(x, y, JOIN, (e, k) => !gone[k] && k !== self && Math.hypot(e.ax - x, e.ay - y) <= JOIN && use(k));
+  const todo = pieces.map((_, k) => k);
+  while (todo.length) {
+    const k = todo.pop()!;
+    const e = pieces[k]!;
+    // 한 바퀴를 다 도는 원호 하나는 스스로 이어진다
+    if (gone[k] || Math.hypot(e.ax - e.bx, e.ay - e.by) <= JOIN) continue;
+    if (next(e.bx, e.by, heads, k, () => true) && next(e.ax, e.ay, tails, k, () => true)) continue;
+    gone[k] = 1;
+    const again = (j: number): boolean => {
+      todo.push(j);
+      return false;
+    };
+    next(e.bx, e.by, heads, k, again);
+    next(e.ax, e.ay, tails, k, again);
+  }
+  let n = 0;
+  for (const [k, e] of pieces.entries()) if (!gone[k]) [pieces[n], of[n++]] = [e, of[k]!];
+  pieces.length = of.length = n;
 }
 function chained<T extends Rim>(pieces: Edge[], of: T[], size: number): Chain<T>[] {
   const [heads, tails] = [new Shelf<number>(size), new Shelf<number>(size)];

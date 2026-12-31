@@ -392,6 +392,9 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 646차: 짓기(catch가 상자에 적음) · 새 문서로 열기(app.openBuffer가 안에서 잡음)
       'craft-ui.ts run': 1,
       'craft-ui.ts host.openBuffer': 1,
+      // 648차: 도면 읽기(catch가 상자에 적음)와 선 잇기(안의 try가 모두 잡아 상자에 적음)
+      'craft-draw-ui.ts this.read': 1,
+      'craft-draw-ui.ts (async': 1,
       // 647차: 선반의 상자도 같은 꼴
       'craft-turn-ui.ts run': 1,
       'craft-turn-ui.ts host.openBuffer': 1,

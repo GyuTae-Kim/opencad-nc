@@ -153,5 +153,9 @@ it('다시 읽은 길이 넣은 치수와 다르면 무엇이 다른지 말하�
   const cuts = cutsOf(j);
   const made = writeCraft(j, cuts, headOf('fanuc'));
   const spoil = (from: RegExp, to: string): unknown => ((r) => (r.ok ? 'ok' : r.fault))(run(checkCraft(j, cuts, made, headOf('fanuc'), read(made.text.replace(from, to), headOf('fanuc')))));
+  // 648차: Sinumerik의 날 번호 D
+  const sie = headOf('siemens');
+  const s = writeCraft(j, cuts, sie);
+  expect([s.text, s.text.replace('Z50 D1', 'Z50 D2')].map((t) => ((r) => (r.ok ? 'ok' : r.fault))(run(checkCraft(j, cuts, s, sie, read(t, sie)))))).toEqual(['ok', 'state']);
   expect([spoil(/S3000/, 'S300'), spoil(/H1 /, 'H2 '), spoil(/G21/, 'G20'), spoil(/G3 /, 'G2 '), spoil(/F600\./, 'F60.')]).toEqual(['state', 'warn', 'read', 'path', 'state']);
 });

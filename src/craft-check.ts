@@ -10,7 +10,8 @@
  *
  * 일의 양: 이동 수 + 테두리의 점 × 곁의 토막 + (크기 ÷ 공구 반지름) × 곁의 토막.
  */
-import { inside, rim, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
+import { drawn, drills, inside, rim, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
+import { measureDraw } from './craft-draw-check';
 import type { CraftHead, CraftText } from './craft-write';
 import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcHoles, type NcMoves } from './model';
 import { Shelf, arcEdge, distanceTo, lengthOf, lineEdge, pointAt, type Edge } from './rest-curve';
@@ -25,9 +26,10 @@ export interface CraftDoc {
   moves: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'tool' | 'feed' | 'spindle' | 'flags' | 'arc' | 'hNum'>;
   arcs: Pick<NcArcs, 'center' | 'plane' | 'sweep'>;
   holes?: NcHoles;
+  offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
-export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid';
+export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab';
 /** 가공 하나를 읽은 길에서 다시 잰 것 */
 export interface CraftFact {
   part: number;
@@ -47,6 +49,13 @@ const LIFTED = /기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 �
 /** 길이 보정 번호를 공구 번호와 다르게 넣었으면 그렇다고 하는 말도 */
 const OWN_H = /인데 공구 길이 보정이 H/;
 
+/** 이동마다 켜져 있는 공구 보정의 번호(model.ts offs — 해석기가 도는 동안 적은 것). 적은 것이 없으면 -1 */
+export function offsetsOf(offs: readonly number[] | undefined, count: number): Int32Array {
+  const out = new Int32Array(count).fill(-1);
+  for (let k = 0; k < (offs?.length ?? 0); k += 2) out.fill(offs![k + 1]!, offs![k]!, offs![k + 2] ?? count);
+  return out;
+}
+
 export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: CraftText, head: CraftHead, now: CraftDoc): Generator<void, CraftSeen> {
   const m = now.moves;
   const mm = head.inch ? 25.4 : 1;
@@ -60,6 +69,8 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   // ── 1. 적으려던 이동 그대로인가 ──
   const near = (a: number, b: number, by = (head.inch ? 1e-4 : 1e-3) * 0.6): boolean => Math.abs(a - b) <= by;
   let i = 0;
+  // Sinumerik의 날 번호 D. H는 이동마다의 hNum에 있고, Heidenhain은 공구를 부르는 번호가 곧 보정이다
+  const edge = head.dialect === 'siemens' ? offsetsOf(now.offs, m.count) : null;
   const facts: CraftFact[] = [];
   const cycled = (line: number): boolean => made.blocks.some((b) => b.holes && line >= b.holes[0] && line < b.holes[1]);
   /** 기계 끝을 오가는 것과 가공의 줄이 아닌 것(공구를 부른 뒤 첫 자리로)은 견주지 않는다: 온 자리는 다음 이동의 출발점으로 본다 */
@@ -74,7 +85,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
       if (!own(i)) continue;
       const line = m.line[i]!;
       const cut = m.kind[i] !== MOVE_RAPID;
-      const wrong = Math.abs(Math.abs(m.spindle[i]!) - t.spin) > 0.5 || (cut && Math.abs(m.feed[i]! - (m.flags[i]! & FLAG_CYCLE || cycled(line) ? t.plunge : (made.plan[q]?.feed ?? NaN))) > 1e-3 * Math.max(1, t.feed)) || (head.dialect !== 'grbl' && /^\d+$/.test(t.call) && m.tool[i] !== Number(t.call)) || (['fanuc', 'haas', 'linuxcnc', 'mach3'].includes(head.dialect) && (m.hNum[i] !== h || !(m.flags[i]! & FLAG_TOOL_LENGTH)));
+      const wrong = Math.abs(Math.abs(m.spindle[i]!) - t.spin) > 0.5 || (cut && Math.abs(m.feed[i]! - (m.flags[i]! & FLAG_CYCLE || cycled(line) ? t.plunge : (made.plan[q]?.feed ?? NaN))) > 1e-3 * Math.max(1, t.feed)) || (head.dialect !== 'grbl' && /^\d+$/.test(t.call) && m.tool[i] !== Number(t.call)) || (['fanuc', 'haas', 'linuxcnc', 'mach3'].includes(head.dialect) && (m.hNum[i] !== h || !(m.flags[i]! & FLAG_TOOL_LENGTH))) || (edge !== null && edge[i] !== 1);
       if (cycled(line)) {
         if (wrong) return bad('state', b.part, line);
         continue;
@@ -86,14 +97,14 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
       if (m.kind[i] !== w.kind || !near(at(3), w.x) || !near(at(4), w.y) || !near(at(5), w.z) || (q > b.plan[0] && from && !(near(at(0), from.x) && near(at(1), from.y) && near(at(2), from.z)) && !(m.flags[i]! & FLAG_START_EST))) return bad('path', b.part, line);
       if (w.arc) {
         const g = m.arc[i]!;
-        if (g < 0 || now.arcs.plane[g] || !near(now.arcs.center[g * 3]!, w.arc.cx) || !near(now.arcs.center[g * 3 + 1]!, w.arc.cy) || Math.abs(now.arcs.sweep[g]! - w.arc.sweep) > 0.05) return bad('path', b.part, line);
+        if (g < 0 || now.arcs.plane[g] || !near(now.arcs.center[g * 3]!, w.arc.cx) || !near(now.arcs.center[g * 3 + 1]!, w.arc.cy) || Math.abs(now.arcs.sweep[g]! - w.arc.sweep) > 0.05 + Math.min(1, (head.inch ? 3e-4 : 3e-3) / Math.max(1e-9, Math.hypot(w.x - w.arc.cx, w.y - w.arc.cy)))) return bad('path', b.part, line);
       }
       if (wrong) return bad('state', b.part, line);
       q++;
     }
     if (q !== b.plan[1]) return bad('path', b.part, b.from);
     // ── 2. 읽은 길에서 다시 잰다 ──
-    const seen = p.kind === 'bolt' || p.kind === 'grid' ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
+    const seen = drawn(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
     if ('fault' in seen) return seen;
     facts.push(seen);
   }
@@ -119,6 +130,11 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   return { ok: true, facts };
 }
 
+function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
+  const s = stockShape(job);
+  const got = yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], b, now.moves, now.arcs, tol);
+  return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, ...got };
+}
 function drilled(cut: CraftCut, p: CraftPart, b: CraftText['blocks'][number], now: CraftDoc, tol: number): CraftFact | Extract<CraftSeen, { ok: false }> {
   const no = (line: number): Extract<CraftSeen, { ok: false }> => ({ ok: false, fault: 'hole', part: b.part, line });
   const { moves: m, holes: h } = now;

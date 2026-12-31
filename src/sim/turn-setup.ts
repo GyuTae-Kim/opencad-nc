@@ -67,6 +67,9 @@ const NOSE = /(?:\bCR|\bNOSE\s*(?:RADIUS|RAD|R)?|\bTNR|\bRE|\bR|노즈\s*(?:R|�
 /** 홈 폭: W=3 · WIDTH 3.0 · 3MM(홈 공구의 주석에서만) */
 const WIDE = /(?:\bW(?:IDTH)?|폭|幅|宽|BREITE)\s*[=:]?\s*(\d*\.\d+|\d+\.?)|PLUNGE_CUTTER_(\d+(?:\.\d+)?)|(\d*\.\d+|\d+)\s*(?:MM|IN(?:CH)?|")/i;
 
+/** 648차: 가공 짓기가 적는 안지름 바의 지름(BAR=16)과 드릴의 끝 각(TIP=140). 등호가 있는 꼴만: 「BORING BAR 16」의 16은 바의 지름인지 들어가는 구멍인지 모른다 */
+const BAR = /\bBAR\s*=\s*(\d*\.\d+|\d+\.?)/i;
+const TIP = /\bTIP\s*=\s*(\d*\.\d+|\d+\.?)/i;
 const numberOf = (m: RegExpExecArray | null): number => {
   const v = parseFloat(m?.[1] ?? m?.[2] ?? m?.[3] ?? '');
   return v > 0 ? v : 0;
@@ -253,9 +256,9 @@ export function turnToolRows(p: TurnProgram, lineAt: (i: number) => string, line
     const len = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v * u : undefined);
     if (len(own.r) !== undefined) [r, from.r] = [len(own.r)!, 'user'];
     if (len(own.size)) [size, from.size] = [len(own.size)!, 'user'];
-    const angle = typeof own.angle === 'number' && own.angle >= 1 && own.angle <= 180 ? own.angle : (word?.angle ?? 118);
+    const angle = typeof own.angle === 'number' && own.angle >= 1 && own.angle <= 180 ? own.angle : Math.min(180, numberOf(TIP.exec(text))) || (word?.angle ?? 118);
     const thread = s.cuts > 0 && s.threads === s.cuts;
-    return { number, tool: { kind, tip, r, size, angle, bar: len(own.bar) ?? 0, ...(len(own.wide) ? { wide: len(own.wide)! } : {}) }, from, thread };
+    return { number, tool: { kind, tip, r, size, angle, bar: len(own.bar) ?? numberOf(BAR.exec(text)), ...(len(own.wide) ? { wide: len(own.wide)! } : {}) }, from, thread };
   });
 }
 

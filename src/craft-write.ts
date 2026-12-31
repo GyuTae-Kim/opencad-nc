@@ -8,7 +8,7 @@
  *
  * 일의 양: 이동 수.
  */
-import type { CraftCut, CraftJob, CraftPart } from './craft';
+import { drills, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { MOVE_FEED, MOVE_RAPID, type NcDialect } from './model';
 import { NcWriter, type Planned } from './nc-write';
 
@@ -38,9 +38,11 @@ export interface CraftText {
   /** 공구를 갈아 끼우는 수 */
   changes: number;
 }
-const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID' };
+const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING' };
 const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL' } as const;
 
+/** 원호가 현에서 부푼 만큼 */
+const flat = (a: { cx: number; cy: number; sweep: number }, x: number, y: number): number => Math.hypot(x - a.cx, y - a.cy) * (1 - Math.cos(Math.min(Math.PI, Math.abs(a.sweep)) / 2));
 /** cuts는 차례로. 공구마다 M6까지 새로 부른다 */
 export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHead): CraftText {
   const [hei, sie, grbl] = [h.dialect === 'heidenhain', h.dialect === 'siemens', h.dialect === 'grbl'];
@@ -81,8 +83,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     }
     if (fresh) {
       changes++;
-      const drill = p.kind === 'bolt' || p.kind === 'grid';
-      const dia = `D${plain(t.dia)} ${drill ? TOOLS[p.cycle] : 'END MILL'}`;
+      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : 'END MILL'}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -112,10 +113,11 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
         const feed = s.how === 1 ? t.plunge : t.feed;
         const { now } = w;
         if (!s.how) w.go(MOVE_RAPID, u, v, z, 0);
-        else if (!s.arc || Math.hypot(u - now.x, v - now.y) <= 2 * 10 ** -w.digits) w.go(MOVE_FEED, u, v, z, feed);
+        else if (!s.arc || Math.hypot(u - now.x, v - now.y) <= 2 * 10 ** -w.digits || flat(s.arc, s.x, s.y) < 0.4 * 10 ** -w.digits) w.go(MOVE_FEED, u, v, z, feed);
         else if (z === now.z) w.bend(s.x, s.y, s.z, s.arc, feed);
+        else if (cut.draw && Math.abs(s.arc.sweep) !== Math.PI / 2) w.coil(s.x, s.y, z, s.arc, feed);
         else {
-          // 비스듬히 도는 원호는 늘 4분의 1바퀴다: 적은 자리를 적은 중심 둘레로 꼭 90도 돌리면 끝점도 적을 자리에 떨어진다
+          // 비스듬히 도는 4분의 1바퀴: 적은 자리를 적은 중심 둘레로 꼭 90도 돌리면 끝점도 적을 자리에 떨어진다
           const [cx, cy, d] = [at(s.arc.cx), at(s.arc.cy), Math.sign(s.arc.sweep)];
           w.go(2, at(cx - d * (now.y - cy)), at(cy + d * (now.x - cx)), z, feed, { cx, cy, sweep: (d * Math.PI) / 2 });
         }
