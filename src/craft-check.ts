@@ -41,6 +41,8 @@ export interface CraftFact {
   thick: number;
   /** 가장 깊은 층 */
   step: number;
+  /** 648차: 붙임살로 남는 살의 아래와 위(없으면 null) */
+  tab?: [number, number] | null;
 }
 export type CraftSeen = { ok: true; facts: CraftFact[] } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
 
@@ -132,7 +134,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
 
 function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
   const s = stockShape(job);
-  const got = yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], b, now.moves, now.arcs, tol);
+  const got = yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], job.stock.bottom, b, now.moves, now.arcs, tol);
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, ...got };
 }
 function drilled(cut: CraftCut, p: CraftPart, b: CraftText['blocks'][number], now: CraftDoc, tol: number): CraftFact | Extract<CraftSeen, { ok: false }> {

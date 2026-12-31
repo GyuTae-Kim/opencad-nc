@@ -12,7 +12,7 @@
  *
  * **둘레만 한 줄**(slot): 윤곽을 따라 돌며 내려간다. 온 폭을 먹는다. 붙임살(tab)이 있으면 그 자리에서 남길 높이로 들었다가, 지나서 비스듬히 오가며 내려간다.
  *
- * **붙임살**: 윤곽의 점 T에서 폭의 반씩 벌린 띠가 홈을 가로지르게 남긴다. 공구의 원이 그 띠에 닿는 동안 든다. 띠의 가장 좁은 데가 넣은 폭이다.
+ * **붙임살**: 두께는 정말 남는 살의 것이다(tabBase). 윤곽의 점 T에서 폭의 반씩 벌린 띠가 홈을 가로지르게 남긴다. 공구의 원이 그 띠에 닿는 동안 든다. 띠의 가장 좁은 데가 넣은 폭이다.
  *
  * **공구가 들어가지 못하는 데**(leftOf): 윤곽의 점마다 공구가 지난 데까지의 거리. 귀(오목한 데)와 좁은 목을 가른다.
  *
@@ -28,7 +28,7 @@ export interface CraftDraw {
   islands: Edge[][];
   /** 소재 끝까지(포켓이면 안을 모두) 걷어 낸다. 아니면 둘레만 한 줄 */
   whole: boolean;
-  /** 남길 붙임살: 둘레를 따라 잰 자리(0 ~ 1), 폭, 바닥에서 잰 높이 */
+  /** 남길 붙임살: 둘레를 따라 잰 자리(0 ~ 1), 폭, 남는 살의 두께(tabBase에서 잼) */
   tabs: { at: number[]; width: number; height: number } | null;
   /** 공구가 들어가지 못하는 데가 있으면 짓지 않는다 */
   stop: boolean;
@@ -88,6 +88,8 @@ interface DrawAsk {
   top: number;
   /** 층마다의 높이 */
   zs: number[];
+  /** 소재의 바닥 */
+  bottom: number;
   safe: number;
   gap: number;
   clear: number;
@@ -596,12 +598,14 @@ function* area(a: DrawAsk, rims: readonly Rim[], side: 1 | -1, d0: number, s0: n
       if (room < ROOM * a.dia - 2 * fine) return ['deep-helix', mid.x, mid.y, 2 * mid.d, 2 * (floor + ROOM * a.dia)];
       moves.push({ t: 'open', x: mid.x, y: mid.y, r: Math.min(CORE * r, room), line: null });
     } else {
-      // 가운데를 지나는 가장 긴 곧은 자리
+      // 가운데를 지나는 가장 긴 곧은 자리. 바깥 둘레의 만에서는 입으로 빠져나가 벽이 없는 데로 끝없이 갈 수 있다: 도면만큼 갔으면 그친다
+      const span = ((b) => Math.hypot(b[2] - b[0], b[3] - b[1]))(boxOf(rims.map((w) => w.e)));
       const reach = (dx: number, dy: number): number => {
-        const ok = (t: number): number => walls.dist(mid.x + dx * t, mid.y + dy * t) - d0 + fine / 1000;
+        // 멀리까지 묻지 않는다: 큰 포켓의 한가운데에서는 벽까지의 칸을 모두 훑게 된다
+        const ok = (t: number): number => walls.dist(mid.x + dx * t, mid.y + dy * t, d0 + 4 * a.dia) - d0 + fine / 1000;
         // 폭이 공구와 꼭 같은 홈에서는 여유가 0인 채로 간다. 그래도 걸음은 공구 반지름의 16분의 1이라, 사이에 튀어나온 귀가 있어도 반지름의 2,000분의 1보다 깊이 넘지 않는다
         let [lo, hi] = [0, 0];
-        for (let i = 0; i < 4000; i++) {
+        for (let i = 0; i < 4000 && lo < span; i++) {
           const by = ok(lo);
           hi = lo + Math.max(by, r / 16);
           if (ok(hi) < 0) break;
@@ -818,8 +822,9 @@ function* slots(a: DrawAsk, wall: readonly Chain<Rim>[], loops: readonly Edge[][
   const off = r + a.leave;
   const { tabs: t } = a.draw;
   const floor = a.zs[a.zs.length - 1]!;
-  const high = t ? floor + t.height : -Infinity;
-  if (t && t.at.length && high >= a.top - fine) return { fail: ['tab-high', t.height, a.top - floor] };
+  const under = tabBase(floor, a.bottom);
+  const high = t ? under + t.height : -Infinity;
+  if (t && t.at.length && high >= a.top - fine) return { fail: ['tab-high', t.height, a.top - under] };
   const roads = wall.map((c) => new Road(c));
   const cuts: { road: Road<Rim>; tabs: [number, number, Tab][] }[] = roads.map((road) => ({ road, tabs: [] }));
   const list: Tab[] = [];
@@ -936,6 +941,8 @@ function* slots(a: DrawAsk, wall: readonly Chain<Rim>[], loops: readonly Edge[][
   }
   return { tabs: list, dives: cuts.length };
 }
+/** 붙임살의 두께를 재는 데: 소재의 바닥과 깎는 바닥 가운데 높은 쪽. 뚫으려고 소재의 바닥보다 아래까지 깎으면 그 아래에는 남을 살이 없다 */
+export const tabBase = (floor: number, bottom: number): number => Math.max(floor, bottom);
 /** 붙임살의 띠(윤곽에서 홈의 폭만큼)까지의 거리 */
 export function tabGap(t: Tab, width: number, slot: number, x: number, y: number): number {
   const [dx, dy] = [x - t.x, y - t.y];

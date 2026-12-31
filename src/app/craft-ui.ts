@@ -7,7 +7,7 @@
  * - 넣은 값은 단위마다 따로 이 브라우저에 기억한다: 단위를 바꾸면 그 단위로 넣었던 값이 나온다. mm로 넣은 수를 인치로 읽는 일이 없다.
  */
 import './edit.css';
-import { drawn, drills, makeCraft, ring, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftKind, type CraftPart, type CraftText as Reason, type CraftTool, type CraftWhy } from '../craft';
+import { drawn, drills, makeCraft, partedBy, ring, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftKind, type CraftPart, type CraftText as Reason, type CraftTool, type CraftWhy } from '../craft';
 import { checkCraft, type CraftDoc, type CraftFact, type CraftFault, type CraftSeen } from '../craft-check';
 import { CRAFT_DIALECTS, writeCraft, type CraftDialect, type CraftHead, type CraftText } from '../craft-write';
 import { NC_DIALECT_NAMES } from '../model';
@@ -91,7 +91,7 @@ const read = (): Store => {
 };
 
 /** 가공마다 꼭 넣는 칸의 이름(윗면 Z와 H는 비워도 된다) */
-const NAMES: Partial<Record<ToolKey | PartKey, string>> = { h: '길이 보정 번호(H)', top: '깎기 시작하는 윗면 Z', dia: '지름', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', floor: '바닥', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', leave: '옆에 남길 살', under: '바닥에 남길 살', angle: '내려가는 각', x: '가운데 X', y: '가운데 Y', w: '가로', l: '세로', r: '귀의 반지름', turn: '돌린 각', n: '구멍 수', start: '첫 구멍의 각', nx: 'X 쪽 구멍 수', ny: 'Y 쪽 구멍 수', px: 'X 쪽 사이', py: 'Y 쪽 사이', q: '한 번에 들어가는 깊이', tabW: '붙임살의 폭', tabH: '붙임살의 높이' };
+const NAMES: Partial<Record<ToolKey | PartKey, string>> = { h: '길이 보정 번호(H)', top: '깎기 시작하는 윗면 Z', dia: '지름', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', floor: '바닥', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', leave: '옆에 남길 살', under: '바닥에 남길 살', angle: '내려가는 각', x: '가운데 X', y: '가운데 Y', w: '가로', l: '세로', r: '귀의 반지름', turn: '돌린 각', n: '구멍 수', start: '첫 구멍의 각', nx: 'X 쪽 구멍 수', ny: 'Y 쪽 구멍 수', px: 'X 쪽 사이', py: 'Y 쪽 사이', q: '한 번에 들어가는 깊이', tabW: '붙임살의 폭', tabH: '붙임살의 두께' };
 const own = (kind: CraftKind, key: ToolKey | PartKey): string => (key === 'floor' ? (kind === 'face' ? '남길 높이' : drills(kind) ? '구멍의 깊이(공구 끝)' : '바닥') : key === 'w' && (kind === 'round' || kind === 'disc') ? '지름(둥근 모양)' : key === 'w' && kind === 'bolt' ? '볼트 원의 지름' : key === 'x' && kind === 'grid' ? '첫 구멍 X' : key === 'y' && kind === 'grid' ? '첫 구멍 Y' : NAMES[key]!);
 /** 붙임살의 자리(둘레의 몫). 0 ~ 100 밖의 수는 버린다 */
 const tabsIn = (t: string): number[] => t.split(/[\s,;]+/).flatMap((w) => (/^\d+(?:\.\d+)?$/.test(w) && Number(w) <= 100 ? [Number(w) / 100] : []));
@@ -130,7 +130,7 @@ const REASON: Record<Reason, (v: readonly string[], grbl: boolean) => string> = 
   shape: () => '이 모양에서는 길을 잇지 못했습니다. 옆에 남길 살이나 공구를 조금 바꿔 보십시오.',
   'deep-helix': ([a, b, c, d]) => `X${a} Y${b}에 나선으로 내려갈 자리가 없습니다: 폭이 ${d} 이상이어야 하는데 ${c}입니다.`,
   'deep-ramp': ([a, b, c, d]) => `X${a} Y${b}에 비스듬히 내려갈 자리가 없습니다: 길이가 ${d} 이상이어야 하는데 ${c}입니다.`,
-  'tab-high': ([a, b]) => `붙임살의 높이(${a})가 깎는 깊이(${b})보다 낮지 않습니다.`,
+  'tab-high': ([a, b]) => `붙임살의 두께(${a})가 그 자리에서 깎는 살의 두께(${b})보다 얇지 않습니다.`,
   'tab-fit': ([a, b]) => `X${a} Y${b}에는 붙임살을 남길 자리가 없습니다. 자리를 옮기거나 폭을 줄이십시오.`,
 };
 const FAULT: Record<CraftFault, string> = {
@@ -145,7 +145,7 @@ const FAULT: Record<CraftFault, string> = {
   step: '한 번에 넣은 깊이보다 깊이 내려갑니다.',
   hole: '구멍의 자리나 깊이가 넣은 값과 다릅니다.',
   rapid: '급속이 소재를 지납니다.',
-  tab: '붙임살의 자리나 높이가 넣은 값과 다릅니다.',
+  tab: '붙임살의 자리나 두께가 넣은 값과 다릅니다.',
 };
 
 /** 붙임살 넷을 고르게 둘 자리(%): 넷으로 나눈 자리마다 가까운 곧은 변의 가운데로. need보다 짧은 변에는 두지 않는다 */
@@ -394,7 +394,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         setPart(k, { whole: x === 'whole', ...(x === 'ring' && p.enter === 'helix' ? { enter: 'ramp' } : {}) });
         again('걷어 내는 폭', k);
       }),
-      ...(p.whole ? [] : [f.field('붙임살의 자리(둘레의 %)', tabs), even, ...(tabsIn(p.tabs).length ? [f.num('붙임살의 폭', l('붙임살의 폭'), p.tabW, SIZE, (x) => setPart(k, { tabW: x })), f.num('붙임살의 높이', l('붙임살의 높이'), p.tabH, SIZE, (x) => setPart(k, { tabH: x }))] : [])]),
+      ...(p.whole ? [] : [f.field('붙임살의 자리(둘레의 %)', tabs), even, ...(tabsIn(p.tabs).length ? [f.num('붙임살의 폭', l('붙임살의 폭'), p.tabW, SIZE, (x) => setPart(k, { tabW: x })), f.num('붙임살의 두께', l('붙임살의 두께'), p.tabH, SIZE, (x) => setPart(k, { tabH: x }))] : [])]),
     ];
   }
   function adder(): HTMLElement {
@@ -526,7 +526,15 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     }
     if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
     if (!x.made || !x.seen?.ok) return;
-    out.replaceChildren(headLine('새 프로그램'), plan(x), table(x, x.seen.facts), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))));
+    out.replaceChildren(...order(x.job), headLine('새 프로그램'), plan(x), table(x, x.seen.facts), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))));
+  }
+  /** 부품을 잘라 낸 뒤에 더 깎는 차례: 짓기를 막지는 않지만 무엇보다 먼저 말한다 */
+  function order(j: CraftJob): HTMLElement[] {
+    return partedBy(j).flatMap(({ part, after, tab }) => {
+      if (!after.length) return [];
+      const [a, b] = [fmtInt(part + 1), after.map((k) => fmtInt(k + 1)).join(' · ')];
+      return [h('p', { class: 'ud-error' }, h('b', {}, tab ? `${a}번 가공이 부품을 잘라 낸 뒤에 ${b}번 가공이 더 깎습니다. 떨어진 부품은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기거나 붙임살을 두십시오.` : `${a}번 가공이 부품을 잘라 낸 뒤에 ${b}번 가공이 더 깎습니다. 떨어진 부품은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기십시오.`))];
+    });
   }
   function notes(x: Done): (string | Mixed)[] {
     const { job: j, head: hd, made, now } = x;
@@ -534,7 +542,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     const lift = hd.dialect === 'heidenhain' ? 'L Z+0 R0 FMAX M91' : hd.dialect === 'siemens' ? 'SUPA G0 Z0 D0' : hd.dialect === 'linuxcnc' ? 'G53 G0 Z0.' : 'G91 G28 Z0.';
     const deep = j.parts.flatMap((p, k) => { const z = p.floor + (drills(p.kind) ? 0 : p.under); return z < j.stock.bottom - 1e-9 ? [`${fmtInt(k + 1)}번 가공은 소재의 바닥보다 ${len(j.stock.bottom - z)} 아래로 내려갑니다. 밑에 버릴 판이나 빈 자리가 있는지 확인하십시오.`] : []; });
     // 바깥 둘레를 끝까지 자르면 부품이 떨어진다
-    const loose = j.parts.flatMap((p, k) => ((p.kind === 'boss' || p.kind === 'disc' || (p.kind === 'outline' && !p.draw!.tabs)) && p.floor + p.under <= j.stock.bottom + 1e-9 ? [`${fmtInt(k + 1)}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.`] : []));
+    const loose = partedBy(j).map((q) => `${fmtInt(q.part + 1)}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.`);
     const lengths = new Map(j.parts.flatMap((p) => (/^\d+$/.test(p.tool.call) ? [[p.tool.h ?? Number(p.tool.call), Number(p.tool.call)] as const] : [])));
     const spot = (q: { x: number; y: number }): string => `X${len(q.x)} Y${len(q.y)}`;
     const some = (l: readonly string[]): string => l.slice(0, 6).join(', ') + (l.length > 6 ? ' …' : '');
@@ -548,6 +556,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       }
       if (!d) return [];
       const cut = p.floor + p.under <= j.stock.bottom + 1e-9;
+      // 지은 글을 다시 읽어 잰 것
+      const ridge = (x.seen as Extract<CraftSeen, { ok: true }>).facts.find((q) => q.part === c.part)?.tab;
       const s = stockShape(j);
       const out = p.kind === 'cavity' ? p.draw!.loops.map(boxOf).reduce((q, b) => Math.max(q, s.x - s.hx - b[0], s.y - s.hy - b[1], b[2] - s.x - s.hx, b[3] - s.y - s.hy), 0) : 0;
       return [
@@ -555,7 +565,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         ...(d.wide.length ? [`${n}번 가공은 뾰족한 귀나 좁아지는 데에서 넣은 폭보다 넓게 먹습니다(폭): ${some(d.wide.map((q) => `${spot(q)} (${len(q.w)})`))}`] : []),
         ...(p.draw!.whole ? [] : [`${n}번 가공은 둘레를 따라 공구의 온 폭을 먹습니다.`]),
         ...(d.dives > 1 ? [`${n}번 가공은 층마다 ${fmtInt(d.dives)}곳에서 따로 내려갑니다.`] : []),
-        ...(d.tabs.length ? [`${n}번 가공은 붙임살 ${fmtInt(d.tabs.length)}곳을 남깁니다. 떼어 낸 자리를 다듬으십시오.`] : p.kind === 'cavity' && !p.draw!.whole && cut ? [`${n}번 가공은 가운데의 조각을 잘라 냅니다. 조각이 날에 걸려 튀지 않게 잡아 두었는지 확인하십시오.`] : []),
+        ...(ridge ? [`${n}번 가공은 붙임살 ${fmtInt(d.tabs.length)}곳을 두께 ${len(ridge[1] - ridge[0])}(Z${len(ridge[0])} ~ Z${len(ridge[1])})로 남깁니다. 떼어 낸 자리를 다듬으십시오.`] : p.kind === 'cavity' && !p.draw!.whole && cut ? [`${n}번 가공은 가운데의 조각을 잘라 냅니다. 조각이 날에 걸려 튀지 않게 잡아 두었는지 확인하십시오.`] : []),
         ...(out > 1e-6 ? [`${n}번 가공의 윤곽이 소재 밖으로 ${len(out)} 나갑니다. 도면의 원점을 확인하십시오.`] : []),
       ];
     });

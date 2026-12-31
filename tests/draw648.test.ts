@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
-import { makeCraft, type CraftCut, type CraftJob, type CraftPart } from '../src/craft';
+import { makeCraft, partedBy, type CraftCut, type CraftJob, type CraftPart } from '../src/craft';
 import { checkCraft, type CraftDoc, type CraftSeen } from '../src/craft-check';
 import { CRAFT_DIALECTS, writeCraft, type CraftDialect, type CraftHead } from '../src/craft-write';
 import { deepest, type CraftDraw } from '../src/craft-draw';
@@ -243,6 +243,10 @@ describe('도면의 윤곽으로 짓기', () => {
     const bay = loop([[20, 20], [80, 20], [80, 36], [70, 36], [70, 28], [46, 28], [46, 52], [70, 52], [70, 44], [80, 44], [80, 60], [20, 60]]);
     const j = jobOf({ draw: draw([bay], { stop: false }) });
     expect([made(j).draw!.dives, seen(j).ok]).toEqual([1, true]);
+    // 입이 공구보다 조금 넓으면 만의 가운데에서 입으로 곧게 빠져나갈 수 있다: 벽이 없는 바깥으로 끝없이 재지 않는다
+    const wide = loop([[20, 20], [80, 20], [80, 34.75], [70, 34.75], [70, 28], [46, 28], [46, 52], [70, 52], [70, 45.25], [80, 45.25], [80, 60], [20, 60]]);
+    const w = jobOf({ draw: draw([wide], { stop: false }) });
+    expect([made(w).draw!.dives, seen(w).ok]).toEqual([1, true]);
     // 둘레만 돌 때는 만의 안을 돌아 조각을 떨어뜨리지 않고, 남는다고 말한다
     const ring = made(jobOf({ draw: draw([bay], { whole: false, stop: false }) }));
     expect([ring.draw!.left.some((l) => l.neck), ring.steps.some((s) => s.how === 2 && s.x > 48 && s.x < 66 && s.y > 30 && s.y < 50)]).toEqual([true, false]);
@@ -261,6 +265,50 @@ describe('도면의 윤곽으로 짓기', () => {
     const asked = (tabs: CraftDraw['tabs']): string => ((r) => (r.ok ? 'ok' : r.fault))(seen(j, headOf('fanuc'), { ...j, parts: [{ ...j.parts[0]!, draw: { ...j.parts[0]!.draw!, tabs } }] }));
     expect([asked({ at: [0.15, 0.65], width: 6.5, height: 2 }), asked({ at: [0.15, 0.65], width: 6, height: 2.1 })]).toEqual(['tab', 'tab']);
     expect([why({ draw: draw([loop(box(20, 20, 60, 40))], { whole: false, tabs: { at: [0.1], width: 6, height: 10 } }) }), why({ draw: draw([loop(box(20, 20, 60, 40))], { whole: false, tabs: { at: [0.1, 0.12], width: 6, height: 2 } }) })]).toEqual([[['tab-high', 10, 10]], [['tab-fit', 44, 20]]]);
+  });
+  it('붙임살의 두께는 정말 남는 살의 것이다: 소재의 바닥보다 아래까지 깎으면 소재의 바닥에서, 위에서 멈추면 그 바닥에서 잰다', () => {
+    const cutTo = (floor: number, height: number, under = 0): Partial<CraftPart> => ({ floor, under, draw: draw([loop(box(20, 20, 60, 40))], { whole: false, tabs: { at: [0.15, 0.65], width: 6, height } }) });
+    /** 붙임살의 가운데(X50 Y15와 X50 Y65)를 지나는 가장 낮은 높이, 그 밖의 가장 낮은 높이, 다시 읽어 잰 살의 아래와 위 */
+    const got = (p: Partial<CraftPart>): unknown[] => {
+      const j = jobOf(p);
+      const [c, back] = [made(j), seen(j)];
+      const over = c.steps.flatMap((s, k) => (k && s.how === 2 && s.y === c.steps[k - 1]!.y && Math.min(s.x, c.steps[k - 1]!.x) < 50 && Math.max(s.x, c.steps[k - 1]!.x) > 50 ? [Math.min(s.z, c.steps[k - 1]!.z)] : []));
+      return [round(Math.min(...over)), round(Math.min(...c.steps.map((s) => s.z))), back.ok && back.facts[0]!.tab?.map((v) => round(v, 1e3))];
+    };
+    expect([
+      // 소재의 바닥은 −10: 0.5를 더 깎아도 1.5가 남고, 높이가 더 깎는 깊이와 같아도 남는다
+      got(cutTo(-10.5, 1.5)),
+      got(cutTo(-10.5, 0.5)),
+      // 바닥에 살을 남기는 것은 깎는 바닥이 −10.2다
+      got(cutTo(-10.5, 1, 0.3)),
+      // 소재 안에서 멈추면 깎는 바닥에서
+      got(cutTo(-6, 1.5)),
+      got(cutTo(-6.5, 1.5, 0.5)),
+    ]).toEqual([[-8.5, -10.5, [-10, -8.5]], [-9.5, -10.5, [-10, -9.5]], [-9, -10.2, [-10, -9]], [-4.5, -6, [-6, -4.5]], [-4.5, -6, [-6, -4.5]]]);
+    // 넣은 두께가 그 자리의 살보다 얇아야 한다: 소재 전부는 10, 6만 깎으면 6
+    expect([why(cutTo(-10.5, 10)), why(cutTo(-10.5, 9.9)), why(cutTo(-6, 6))]).toEqual([[['tab-high', 10, 10]], 'ok', [['tab-high', 6, 6]]]);
+    // 넣은 것보다 0.5 얇게 남는 길(깎는 바닥에서 잰 것)은 열리지 않는다
+    const thin = seen(jobOf(cutTo(-10.5, 1)), headOf('fanuc'), jobOf(cutTo(-10.5, 1.5)));
+    expect(thin.ok ? 'ok' : thin.fault).toBe('tab');
+  });
+  it('부품을 잘라 내는 가공: 붙임살 없이 소재의 바닥까지 도는 바깥 둘레. 뒤에 더 깎는 가공의 차례를 센다', () => {
+    const tabs = { at: [0.15], width: 6, height: 2 };
+    const off = (p: Partial<CraftPart> = {}): CraftPart => ({ ...base, floor: -10.5, draw: draw([loop(box(20, 20, 60, 40))], { whole: false }), ...p });
+    const pocket: CraftPart = { ...base, kind: 'round', x: 50, y: 40, w: 20, floor: -5 };
+    const job = (...parts: CraftPart[]): CraftJob => ({ ...jobOf({}), parts });
+    const cuts = (...parts: CraftPart[]): unknown[] => partedBy(job(...parts)).map((q) => [q.part, q.after, q.tab]);
+    const [square, disc] = [{ ...off(), kind: 'boss' as const, draw: null, x: 50, y: 40, w: 60, l: 40 }, { ...off(), kind: 'disc' as const, draw: null, x: 50, y: 40, w: 60 }];
+    expect([
+      cuts(off(), pocket, pocket),
+      cuts(pocket, off({ draw: draw([loop(box(20, 20, 60, 40))]) }), pocket),
+      cuts(square, pocket),
+      cuts(disc, pocket),
+      // 바닥에 남길 살이 소재의 바닥 위에 남는 것 · 붙임살을 둔 것 · 끝에 자르는 것 · 소재 안에서 멈추는 것
+      cuts(off({ floor: -10, under: 0.2 }), pocket),
+      cuts(off({ draw: draw([loop(box(20, 20, 60, 40))], { whole: false, tabs }) }), pocket),
+      cuts(pocket, off()),
+      cuts(off({ floor: -9.9 }), pocket),
+    ]).toEqual([[[0, [1, 2], true]], [[1, [2], false]], [[0, [1], false]], [[0, [1], false]], [], [], [[1, [], true]], []]);
   });
   it('짓지 않는 까닭: 고른 것끼리의 사이와 공구의 크기', () => {
     const [plate, hole] = [loop(box(10, 10, 60, 40)), loop(box(20, 20, 20, 20))];

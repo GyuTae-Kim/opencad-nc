@@ -6,7 +6,7 @@
  * | 파고듦(over) | 읽은 이동마다 윤곽의 모든 토막까지의 거리(두 토막의 사이를 닫힌 식으로)가 공구 반지름과 남길 살을 더한 것보다 작지 않고, 깎는 쪽이 맞다 |
  * | 남음(left) | 윤곽의 점마다 바닥을 지난 길까지. 더 두껍게 남은 데는, 그 점에 닿을 공구의 자리가 다른 벽에 막힌 데여야 한다 |
  * | 섬(island) | 비스듬한 줄들에서 공구가 지나지 않은 구간의 점마다, 거기에 닿을 공구의 자리가 하나라도 있으면 |
- * | 붙임살(tab) | 남길 띠를 그 높이보다 낮게 지난 데가 없고, 그 위는 그 높이로 지났다 |
+ * | 붙임살(tab) | 남길 띠를 넣은 두께보다 낮게 지난 데가 없고, 그 위는 그 높이로 지났다. 두께는 소재의 바닥과 깎는 바닥 가운데 높은 쪽에서 잰다 |
  * | 바닥과 층(deep · step) | 가장 깊은 데와, 옆으로 깎은 높이들의 사이 |
  *
  * 길을 지을 때의 떨어진 고리(rest-curve.ts ringsAt)는 쓰지 않는다: 모두 윤곽까지의 거리에서 바로 본다.
@@ -14,12 +14,12 @@
  * 일의 양: 이동 수 × 곁의 토막 + (크기 ÷ 공구 반지름)의 제곱 × 곁의 토막.
  */
 import { layersOf, type CraftCut, type CraftPart } from './craft';
-import { Walls, footOn, holds, tabGap } from './craft-draw';
+import { Walls, footOn, holds, tabBase, tabGap } from './craft-draw';
 import { MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { boxOf, windingOf } from './outline';
 import { Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, type Edge } from './rest-curve';
 
-type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number };
+type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null };
 
 /** 두 토막 사이의 가장 가까운 거리. 가장 가까운 두 점은 끝이거나, 두 토막에 함께 수직인 줄 위에 있다 */
 export function apart(e: Edge, f: Edge): number {
@@ -45,14 +45,15 @@ export function apart(e: Edge, f: Edge): number {
   return d;
 }
 
-export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [number, number, number, number], b: { from: number; to: number }, m: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>, arcs: Pick<NcArcs, 'center' | 'sweep'>, tol: number): Generator<void, DrawSeen> {
+export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [number, number, number, number], bottom: number, b: { from: number; to: number }, m: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>, arcs: Pick<NcArcs, 'center' | 'sweep'>, tol: number): Generator<void, DrawSeen> {
   const no = (fault: Extract<DrawSeen, { fault: string }>['fault'], line = b.from): DrawSeen => ({ fault, line });
   const { loops, islands, whole, tabs } = p.draw!;
   const outer = p.kind === 'outline';
   const r = p.tool.dia / 2;
   const off = r + p.leave;
   const want = p.floor + p.under;
-  const high = tabs ? want + tabs.height : -Infinity;
+  const base = tabBase(want, bottom);
+  const high = tabs ? base + tabs.height : -Infinity;
   const strips = cut.draw!.tabs;
   /** 깎아도 되는 쪽인가 */
   const allowed = (x: number, y: number): boolean => {
@@ -68,6 +69,8 @@ export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [nu
   let [deep, thin, n, ran] = [Infinity, Infinity, 0, false];
   const low: Edge[] = [];
   const over: Edge[] = [];
+  /** 붙임살의 띠에 닿은 이동 가운데 가장 낮은 것 */
+  let ridgeZ = Infinity;
   /** 옆으로 깎은 높이마다의 길이 */
   const levels = new Map<number, number>();
   for (let i = 0; i < m.count; i++) {
@@ -99,7 +102,10 @@ export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [nu
       });
       if (least < off - tol) return no('over', m.line[i]!);
       thin = Math.min(thin, least - r);
-      if (z < high - tol) for (const t of strips) if (!holds(e, (x, y) => tabGap(t, tabs!.width, 2 * off, x, y), r - tol, tol / 4)) return no('tab', m.line[i]!);
+      if (z < ridgeZ && strips.some((t) => !holds(e, (x, y) => tabGap(t, tabs!.width, 2 * off, x, y), r - tol, tol / 4))) {
+        if (z < high - tol) return no('tab', m.line[i]!);
+        ridgeZ = z;
+      }
     }
     if (flat && lengthOf(e) > tol) levels.set(at(5), (levels.get(at(5)) ?? 0) + lengthOf(e));
     if (at(2) < want + tol && at(5) < want + tol) low.push(e);
@@ -157,6 +163,8 @@ export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [nu
     // 붙임살에 묻힌 귀는 그 위의 층에서 남는다: 길을 지을 때 잰 두께로
     thick: Math.max(thick, p.leave, strips.length ? cut.corner : 0),
     step,
+    // 정말 남는 살: 띠를 지난 가장 낮은 데와, 그 밑에 살이 있는 데
+    tab: strips.length ? [base, ridgeZ] : null,
   };
 }
 

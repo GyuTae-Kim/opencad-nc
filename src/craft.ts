@@ -484,13 +484,25 @@ function* traced(p: CraftPart, stock: Shape, top: number, job: CraftJob): Genera
   const long = draw.loops.reduce((q, l) => q + l.reduce((s, e) => s + lengthOf(e), 0), 0);
   if (zs.length * (draw.loops.reduce((q, l) => q + l.length, 0) + long / p.tool.dia) > MANY) return ['many', zs.length];
   const got = yield* makeDraw({
-    draw, out: p.kind === 'outline', dia: p.tool.dia, side: p.side, leave: p.leave, up: p.way === 'up', enter: p.enter, tan: Math.tan(p.angle * RAD), top, zs, safe: job.safe, gap: job.gap, clear: job.clear, mm,
+    draw, out: p.kind === 'outline', dia: p.tool.dia, side: p.side, leave: p.leave, up: p.way === 'up', enter: p.enter, tan: Math.tan(p.angle * RAD), top, zs, bottom: job.stock.bottom, safe: job.safe, gap: job.gap, clear: job.clear, mm,
     stock: { inside: (x, y) => inside(stock, x, y), leaves: (x, y, dx, dy, far) => leaves(stock, x, y, dx, dy, far), box: [stock.x - stock.hx, stock.y - stock.hy, stock.x + stock.hx, stock.y + stock.hy] },
   });
   if (Array.isArray(got)) return got;
   const { steps, rings, over, ...more } = got;
   if (steps.length > MANY) return ['many', steps.length];
   return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: zs.length, deep: (top - p.floor - p.under) / zs.length, over, rings, corner: p.leave + more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: more };
+}
+
+/**
+ * 648차: 부품을 소재에서 떼어 내는 가공(바깥 둘레를 붙임살 없이 소재의 바닥까지)과, 그 뒤에 더 깎는 가공들.
+ * 떨어진 부품을 깎으면 날에 걸려 튄다. tab = 붙임살을 둘 수 있는 가공(둘레만 도는 도면의 바깥 둘레)
+ */
+export function partedBy(job: CraftJob): { part: number; after: number[]; tab: boolean }[] {
+  return job.parts.flatMap((p, k) => {
+    const outer = p.kind === 'boss' || p.kind === 'disc' || (p.kind === 'outline' && !p.draw?.tabs?.at.length);
+    if (!outer || p.floor + p.under > job.stock.bottom + 1e-9) return [];
+    return [{ part: k, after: job.parts.flatMap((_, i) => (i > k ? [i] : [])), tab: p.draw?.whole === false }];
+  });
 }
 
 /** 앞의 가공이 통째로 깎은 데 */

@@ -134,6 +134,8 @@ const RAW_KEEP: readonly string[] = [
   'craft-ui.ts: ${a}곳',
   // 몇 번 가공인가(648차 — 앞에서 fmtInt로 지은 글이다)
   'craft-ui.ts: ${n}번',
+  // 부품을 잘라 낸 뒤에 더 깎는 가공들(648차 — 앞에서 fmtInt로 지은 글이다)
+  'craft-ui.ts: ${b}번',
   // 윤곽으로 읽지 않은 것의 수(648차 — 부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-draw-ui.ts: ${n}개',
   // 몇 번 가공에서 잘라 냈나(647차 — 앞에서 fmtInt로 지은 글이다)

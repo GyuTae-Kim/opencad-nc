@@ -97,7 +97,7 @@ it('도면을 고르면 윤곽을 번호와 권하는 가공으로 보이고, �
   expect([field('윤곽의 번호', 1).value, field('남길 섬의 번호', 1).value, field('구멍의 번호', 2).value]).toEqual(['2', '3', '4 5']);
   for (const [k, v] of [...TOOL, ['바닥', '-20'], ['붙임살의 자리', '12.5 62.5']] as const) put(k, v, 0);
   put('붙임살의 폭', '4', 0);
-  put('붙임살의 높이', '2', 0);
+  put('붙임살의 두께', '2', 0);
   for (const [k, v] of [...TOOL, ['바닥', '-6'], ['옆으로 먹는 폭', '3']] as const) put(k, v, 1);
   put('공구 번호', '2', 2);
   for (const [k, v] of [['지름', '5'], ['회전수', '2000'], ['내려가는 이송', '100'], ['구멍의 깊이(공구 끝)', '-22']] as const) put(k, v, 2);
@@ -110,7 +110,7 @@ it('도면을 고르면 윤곽을 번호와 권하는 가공으로 보이고, �
   await ready();
   expect([[...box().querySelectorAll('.rs-body tbody tr')].map((r) => [...r.children].slice(1, 5).map((c) => c.textContent).join('|')), left(box())]).toEqual([['도면의 바깥 둘레|80 × 60|80 × 60|Z-20', '도면의 포켓|30 × 30|30 × 30|Z-6', '도면의 구멍|2 × ⌀5|2 × ⌀5|Z-22'], []]);
   expect(body()).toContain('3번 가공의 공구는 ⌀5인데 도면의 지름이 다른 구멍이 있습니다: 4(⌀6), 5(⌀6)');
-  expect(body()).toContain('1번 가공은 붙임살 2곳을 남깁니다.');
+  expect(body()).toContain('1번 가공은 붙임살 2곳을 두께 2(Z-20 ~ Z-18)로 남깁니다.');
   button('새 문서로 열기').click();
   const t = opened[0]!.text;
   expect([t.includes('X70. Y25.') || t.includes('X70. Y55.'), t.includes('(2 POCKET FROM DRAWING Z-6)')]).toEqual([true, true]);
@@ -121,6 +121,47 @@ it('도면을 고르면 윤곽을 번호와 권하는 가공으로 보이고, �
   // 다른 도면이면 앞의 고른 것을 쓰지 않는다
   await drop(dxf(box4('CUT', 0, 0, 70, 50), 4), 'other.dxf');
   expect([body().includes('1번 가공: 이 도면에 없는 윤곽 1개'), button('새 문서로 열기').disabled, field('원점이 될 도면의 X').value, left(box())]).toEqual([true, true, '0', []]);
+});
+
+it('부품을 잘라 낸 뒤에 더 깎는 차례는 붉게 가장 먼저 말하고 짓기는 막지 않는다. 자르지 않는 것 · 끝에 자르는 것 · 붙임살을 둔 것에서는 말하지 않는다', async () => {
+  start();
+  put('컨트롤러', 'haas');
+  for (const [k, v] of STOCK) put(k, v);
+  await drop(dxf([...box4('CUT', 10, 10, 80, 60), ...box4('CUT', 20, 25, 30, 30), ...ring(70, 25, 3)], 4), 'order.dxf');
+  button('도면의 바깥 둘레').click();
+  button('도면의 포켓').click();
+  button('도면의 구멍').click();
+  for (const [k, v] of [...TOOL, ['바닥', '-20.5']] as const) put(k, v, 0);
+  for (const [k, v] of [...TOOL, ['바닥', '-6'], ['옆으로 먹는 폭', '3'], ['공구가 들어가지 못하는 데가 있으면', 'go']] as const) put(k, v, 1);
+  for (const [k, v] of [['공구 번호', '2'], ['지름', '6'], ['회전수', '2000'], ['내려가는 이송', '100'], ['구멍의 깊이(공구 끝)', '-22']] as const) put(k, v, 2);
+  const names = (): string[] => [...box().querySelectorAll('.rs-body tbody tr')].map((r) => r.children[1]!.textContent!);
+  /** 지은 것이 바뀐 뒤의 맨 앞 줄과 붉은 말들 */
+  const told = async (sure: () => void): Promise<string[]> => {
+    await vi.waitFor(() => { expect(button('새 문서로 열기').disabled).toBe(false); sure(); }, { interval: 5 });
+    const red = [...box().querySelectorAll('.rs-body .ud-error')].map((x) => x.textContent!);
+    if (red.length) expect(box().querySelector('.ud-error')!.nextElementSibling!.textContent).toBe('새 프로그램');
+    return [...red, ...left(box())];
+  };
+  const says = (a: number, b: string, tab: boolean): string => `${a}번 가공이 부품을 잘라 낸 뒤에 ${b}번 가공이 더 깎습니다. 떨어진 부품은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기${tab ? '거나 붙임살을 두' : ''}십시오.`;
+  // 둘레를 먼저 자르고 포켓과 구멍
+  expect(await told(() => expect(names()).toEqual(['도면의 바깥 둘레', '도면의 포켓', '도면의 구멍']))).toEqual([says(1, '2 · 3', true)]);
+  // 붙임살을 두면 말하지 않고, 남는 살의 두께를 소재의 바닥에서 잰다
+  put('붙임살의 자리', '12.5 62.5', 0);
+  put('붙임살의 폭', '4', 0);
+  put('붙임살의 두께', '0.5', 0);
+  expect(await told(() => expect(body()).toContain('1번 가공은 붙임살 2곳을 두께 0.5(Z-20 ~ Z-19.5)로 남깁니다.'))).toEqual([]);
+  // 소재 안에서 멈추는 둘레
+  put('붙임살의 자리', '', 0);
+  put('바닥', '-19', 0);
+  expect(await told(() => expect(body()).toContain('Z-19'))).toEqual([]);
+  // 바깥을 모두 걷어 내며 끝까지: 붙임살은 권하지 않는다
+  put('바닥', '-20', 0);
+  put('걷어 내는 폭', 'whole', 0);
+  put('옆으로 먹는 폭', '3', 0);
+  expect(await told(() => expect(body()).toContain('1번 가공은 부품을 소재에서 잘라 냅니다.'))).toEqual([says(1, '2 · 3', false)]);
+  // 구멍과 포켓 뒤로 옮기면 잘라 낸다고만 말한다
+  for (const at of [0, 1]) box().querySelectorAll<HTMLElement>('.cr-card')[at]!.querySelector<HTMLElement>('.cr-down')!.click();
+  expect(await told(() => expect(body()).toContain('3번 가공은 부품을 소재에서 잘라 냅니다.'))).toEqual([]);
 });
 
 it('도면의 단위가 없거나 새 프로그램과 다르면 묻고, 고르기 전에는 짓지 않는다', async () => {
