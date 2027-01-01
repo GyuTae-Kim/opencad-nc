@@ -114,7 +114,7 @@ export class SectionCard {
     if (!got?.ok) return '';
     // 척 쪽을 뒤집으면 지름과 길이는 같고 모양만 다르다: 깎을 겉의 모든 점까지 묶는다
     let mark = 7;
-    for (const side of ['out', 'in'] as const) for (const e of got.form[side]?.edges ?? []) for (const v of [e.ax, e.ay, e.bx, e.by, e.sweep]) mark = (Math.imul(mark, 31) + Math.round(v * 1e4)) >>> 0;
+    for (const side of ['out', 'in'] as const) for (const e of got.form[side]?.bare ?? []) for (const v of [e.ax, e.ay, e.bx, e.by, e.sweep]) mark = (Math.imul(mark, 31) + Math.round(v * 1e4)) >>> 0;
     return [got.most, got.length, got.bore ?? 0].map((v) => v.toFixed(4)).concat(this.host.inch() ? 'inch' : 'mm', String(mark)).join(' ');
   }
   get sure(): boolean {
@@ -227,7 +227,7 @@ export class SectionCard {
       if (!l.length) return [];
       const some = [...l].sort((a, b) => b.t - a.t);
       const text = some.slice(0, 6).map((d) => `Z${this.len(d.from)} ~ Z${this.len(d.to)} (${this.len(d.t)})`).join(', ') + (l.length > 6 ? ' …' : '');
-      return [h('p', { class: 'ud-error' }, h('b', {}, side === 'out' ? '바깥에서 들어갔다 나오는 데는 깎지 않습니다.' : '안에서 들어갔다 나오는 데는 깎지 않습니다.'), ' ', h('span', {}, side === 'out' ? '날의 뒤쪽 각을 몰라 그 위를 곧게 지납니다. 홈은 「바깥 홈」으로 따로 깎고, 뒤쪽의 모따기는 부품을 돌려 물려 깎으십시오.' : '날의 뒤쪽 각을 몰라 그 위를 곧게 지납니다. 맞는 공구로 따로 깎으십시오.'), ' ', h('span', {}, `남는 자리와 두께(반지름으로): ${text}`))];
+      return [h('p', {}, h('b', {}, side === 'out' ? '바깥에 들어갔다 나오는 데가 있습니다.' : '안에 들어갔다 나오는 데가 있습니다.'), ' ', h('span', {}, '깎는 가공에 날의 꼴(두 변의 각과 길이)을 넣으면 날이 닿지 않는 데까지 깎고, 비우면 그 위를 곧게 지납니다.'), ' ', h('span', {}, `자리와 깊이(반지름으로): ${text}`))];
     });
   }
   /** 읽은 선과, 그 가운데 깎을 모양. 앞면이 오른쪽이다 */
@@ -252,9 +252,9 @@ export class SectionCard {
         { viewBox: [left - pad, -top - pad, s.length + 2 * pad, (this.host.pick().drawn === 'whole' ? s.most : top) + 2 * pad].map((q) => q.toFixed(4)).join(' '), 'aria-hidden': 'true' },
         svg('path', { d: `M${at(left - pad, 0)}L${at(face + pad, 0)}`, class: 'rm-wall' }),
         svg('path', { d: road(s.lines, 1), class: 'cr-loose' }),
-        svg('path', { d: `${road(s.form.out?.edges ?? [], 1)}${road(s.form.in?.edges ?? [], -1)}`, class: 'rm-wall cr-goal' }),
+        svg('path', { d: `${road(s.form.out?.bare ?? [], 1)}${road(s.form.in?.bare ?? [], -1)}`, class: 'rm-wall cr-goal' }),
       ) as unknown as HTMLElement,
-      h('figcaption', { class: 'ce-note' }, '왼쪽이 척, 오른쪽이 앞면입니다. 점선이 고른 선이고, 굵은 선이 깎을 겉입니다. 안의 모양도 축의 위쪽에 그렸습니다.'),
+      h('figcaption', { class: 'ce-note' }, '왼쪽이 척, 오른쪽이 앞면입니다. 점선이 고른 선이고, 굵은 선이 읽은 겉입니다. 안의 모양도 축의 위쪽에 그렸습니다.'),
     );
   }
 }

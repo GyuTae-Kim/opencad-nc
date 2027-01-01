@@ -219,6 +219,19 @@ describe('도면의 모따기', () => {
     // 안과 밖을 바꿔 넣은 것
     expect(said(seen(j, jobOf(chamfer({ islands: [WALL] }, { done }))))).toBe('over');
   });
+  it('651차: 한 층의 깊이를 넘지 않게 나누고 마지막 층은 넣은 만큼만. 층마다 같은 길을 높이만 낮춰 돌고, 먹는 두께는 깊이 × sin(각 ÷ 2)이다', () => {
+    // 폭 3 · 90도면 깊이 3: 마지막 0.2를 빼고 2.8을 셋으로. 공구 끝은 더 내릴 깊이 1만큼 아래다
+    const deep = { done, wide: 3, down: 1, last: 0.2 };
+    const j = jobOf(chamfer({ loops: [WALL] }, deep));
+    const [c] = made(j);
+    const level = (z: number): string[] => c!.steps.filter((s) => s.how === 2 && Math.abs(s.z - z) < 1e-9).map((s) => `${round(s.x)} ${round(s.y)}`);
+    const zs = [2.8 / 3, 5.6 / 3, 2.8, 3].map((v) => -v - 1);
+    const s = seen(j);
+    expect([c!.layers, round(c!.deep), zs.map((z) => level(z).length > 4), zs.every((z) => level(zs[3]!).every((q) => level(z).includes(q))), s.ok && s.facts[0]!.bites!.map((v) => round(v))]).toEqual([4, round(2.8 / 3), [true, true, true, true], true, [2.8 / 3, 2.8 / 3, 2.8 / 3, 0.2].map((v) => round(v * Math.SQRT1_2))]);
+    // 나누지 않으면 한 층이고, 마지막 층이 한 층보다 깊으면 짓지 않는다. 층 하나를 빠뜨리거나 더 깊은 한도로 견주면 걸린다
+    const layers = (e: Partial<EdgeDraw>): number => made(jobOf(chamfer({ loops: [WALL] }, { done, wide: 3, ...e })))[0]!.layers;
+    expect([layers({}), layers({ down: 3 }), layers({ last: 0.2 }), layers({ down: 0.5 }), why(chamfer({ loops: [WALL] }, { ...deep, last: 1.2 })), said(seen(j, jobOf(chamfer({ loops: [WALL] }, { ...deep, down: 0.9 })))), said(seen(j, jobOf(chamfer({ loops: [WALL] }, { ...deep, last: 0.1 }))))]).toEqual([1, 1, 2, 6, [[0, 'edge-last', 1.2, 1]], 'step', 'step']);
+  });
   it('공구의 각을 글에 적고 깎기 탭이 읽는다', () => {
     const t = writeCraft(jobOf(chamfer({ loops: [WALL] }, { done }, { tool: { ...VEE, cone: { point: 60, tip: 2 } } })), made(jobOf(chamfer({ loops: [WALL] }, { done }, { tool: { ...VEE, cone: { point: 60, tip: 2 } } }))), head('haas')).text;
     const nc = parseForView('a.nc', new TextEncoder().encode(t), { dialect: 'haas', lathe: false } as never).nc!;

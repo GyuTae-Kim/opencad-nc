@@ -43,6 +43,8 @@ export interface CraftFact {
   step: number;
   /** 648차: 붙임살로 남는 살의 아래와 위(없으면 null) */
   tab?: [number, number] | null;
+  /** 651차: 모따기의 층마다 날에 수직으로 먹은 두께 */
+  bites?: number[];
 }
 export type CraftSeen = { ok: true; facts: CraftFact[] } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
 

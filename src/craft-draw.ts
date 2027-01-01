@@ -84,7 +84,7 @@ export interface DrawMade {
   /** 649차: 모따기를 낸 실제의 모서리(앞 공구가 남긴 둥근 귀까지) */
   rim?: Edge[];
 }
-export type DrawFault = 'tight' | 'left' | 'nest' | 'cross-loops' | 'stray' | 'shape' | 'deep-helix' | 'deep-ramp' | 'tab-high' | 'tab-fit' | 'none' | 'many' | 'line-short' | 'line-closed' | 'line-more' | 'edge-cone' | 'edge-point' | 'edge-dia' | 'edge-floor' | 'edge-tight' | 'edge-left' | 'edge-hit' | 'edge-solid' | 'edge-gone';
+export type DrawFault = 'tight' | 'left' | 'nest' | 'cross-loops' | 'stray' | 'shape' | 'deep-helix' | 'deep-ramp' | 'tab-high' | 'tab-fit' | 'none' | 'many' | 'line-short' | 'line-closed' | 'line-more' | 'edge-cone' | 'edge-point' | 'edge-dia' | 'edge-floor' | 'edge-tight' | 'edge-left' | 'edge-hit' | 'edge-solid' | 'edge-gone' | 'edge-last';
 type DrawFail = [DrawFault, ...number[]];
 interface DrawAsk {
   draw: CraftDraw;

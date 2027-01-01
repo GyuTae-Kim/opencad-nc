@@ -23,7 +23,8 @@
  *
  * 일의 양: 층 수 × 계단 수.
  */
-import { formAt, nooks, roadAlong, withinStock, type Nook, type TurnForm } from './craft-form';
+import { climb, formAt, nooks, roadAlong, roadOver, withinStock, type Nook, type TurnForm } from './craft-form';
+import { between, dive, dropOf, flip, highestOn, lower, lowestOn, reached, sharpOf, slice, spansOf, tallOf, under, type Lean, type Span } from './craft-flank';
 import { arcEdge, headingAt, lineEdge, part, pointAt, type Edge } from './rest-curve';
 
 type TurnKind = 'face' | 'rough' | 'finish' | 'drill' | 'groove' | 'thread' | 'part';
@@ -47,6 +48,8 @@ export interface TurnCraftTool {
   max: number | null;
   /** 한 바퀴에 나아가는 거리 */
   feed: number;
+  /** 651차: 날의 두 변(도면에서 읽은 모양에서만). 넣지 않았으면 들어갔다 나오는 데를 메워 둔다. out = 안쪽: 바에서 날 끝이 나온 길이 */
+  lean?: (Lean & { out: number }) | null;
 }
 /** 계단 하나: 지름, 끝의 Z, 앞쪽 볼록한 귀, 뒤쪽 오목한 귀의 둥글림 */
 export interface TurnStep {
@@ -115,8 +118,13 @@ export interface TurnCut {
   left?: Nook[];
   /** 깎기 시작한 겉의 w(도면의 모양에서만) */
   surface?: number;
+  /** 651차: 이 가공이 깎은 겉들(노즈의 둥근 귀는 빼고. met = 끝이 소재의 겉이나 앞의 가공이 깎은 겉에 닿음)과, 이 가공 뒤의 겉 모두 */
+  spans?: Pick<Span, 'edges' | 'met'>[];
+  after?: Edge[];
+  /** 그 겉 위에 앞의 황삭이 남긴 살이 그대로 있는 데와 두께 */
+  skins?: { from: number; to: number; t: number }[];
 }
-export type TurnReason = 'stock' | 'safe' | 'shape' | 'order' | 'back' | 'corner' | 'big' | 'front' | 'grip' | 'length' | 'nose' | 'hand' | 'bar' | 'hole' | 'thick' | 'nothing' | 'cap' | 'narrow' | 'runout' | 'lead' | 'edge' | 'gone' | 'wall' | 'tool' | 'offset' | 'many';
+export type TurnReason = 'stock' | 'safe' | 'shape' | 'order' | 'back' | 'corner' | 'big' | 'front' | 'grip' | 'length' | 'nose' | 'hand' | 'bar' | 'hole' | 'thick' | 'nothing' | 'cap' | 'narrow' | 'runout' | 'lead' | 'edge' | 'gone' | 'wall' | 'tool' | 'offset' | 'many' | 'lean' | 'dip' | 'no-dip' | 'back-first' | 'back-skin' | 'hold';
 /** part = 몇째 가공(-1 = 모두의 값), step = 모양의 몇째 줄 */
 export interface TurnWhy {
   part: number;
@@ -304,24 +312,29 @@ function checkForm(job: TurnCraftJob, side: TurnSide, { edges }: TurnForm, no: B
   if (side === 'out' && inner > 0 && 2 * first.ay <= inner + TINY) no('big', 2 * first.ay, inner);
   if (side === 'in' && -2 * first.ay >= outer - TINY) no('big', -2 * first.ay, outer);
 }
-/** 노즈의 길을 따라가는 이동들을 더한다. 거의 곧은 원호와 아주 짧은 원호는 곧은 선으로 */
+/** 앞의 공기 속에서 노즈의 길로 들어가 따라가는 이동들을 더한다 */
 function follow(road: readonly Edge[], s: number, r: number, near: number, steps: TurnMove[], mm: number): void {
   const to = (how: 0 | 1, x: number, z: number): void => void steps.push({ how, x, z });
   const first = road[0]!;
   to(0, s * (first.ay - r), Math.max(near, first.ax - r));
   if (first.ax - r < near - TINY) to(1, s * (first.ay - r), first.ax - r);
+  trace(road, s, r, steps, mm, 1);
+}
+/** 노즈의 길을 따라간다. 거의 곧은 원호와 아주 짧은 원호는 곧은 선으로. way = −1이면 Z를 뒤집은 그림의 길 */
+function trace(road: readonly Edge[], s: number, r: number, steps: TurnMove[], mm: number, way: 1 | -1): void {
+  const to = (how: 0 | 1, x: number, z: number): void => void steps.push({ how, x, z });
   for (const e of road) {
     const sag = e.r ? e.r * (1 - Math.cos(e.sweep / 2)) : 0;
     // 중심의 수가 큰 원호는 받지 않는 기계가 있다: 처짐 0.0005 mm의 직선들로
     const n = e.r && (sag < 4e-4 / mm || e.r > 5e4 / mm) ? Math.max(1, Math.ceil(Math.sqrt((sag * mm) / 5e-4))) : 0;
     if (e.r && !n) {
-      steps.push({ how: 1, x: s * (e.by - r), z: e.bx - r, arc: { cx: s * (e.cy - r), cz: e.cx - r, sweep: s * e.sweep } });
+      steps.push({ how: 1, x: s * (e.by - r), z: way * (e.bx - r), arc: { cx: s * (e.cy - r), cz: way * (e.cx - r), sweep: way * s * e.sweep } });
       continue;
     }
     for (let k = 1; k <= Math.max(1, n); k++) {
       const [z, w] = k >= n ? [e.bx, e.by] : pointAt(e, k / n);
       const last = steps[steps.length - 1]!;
-      if (Math.hypot(s * (w - r) - last.x, z - r - last.z) > TINY) to(1, s * (w - r), z - r);
+      if (Math.hypot(s * (w - r) - last.x, way * (z - r) - last.z) > TINY) to(1, s * (w - r), way * (z - r));
     }
   }
 }
@@ -348,6 +361,9 @@ interface State {
   nook: number;
   /** 쪽마다 앞의 가공이 도면의 귀에 남긴 것 */
   left: Record<TurnSide, Nook[]>;
+  /** 651차: 지금까지 깎은 겉(남은 살 skin은 빼고)과, 앞을 향한 날이 황삭만 한 데들 */
+  goal: Record<TurnSide, Edge[] | null>;
+  skins: { from: number; to: number; t: number }[];
   /** 홈들 [왼쪽, 오른쪽, 바닥의 반지름] */
   grooves: [number, number, number][];
   parted: number | null;
@@ -368,11 +384,13 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
   for (const side of ['out', 'in'] as const) if (forms[side]) checkForm(job, side, forms[side], (text, ...at) => void whys.push({ part: -1, side, text, at }));
   else checkShape(job, side, (step, text, ...at) => void whys.push({ part: -1, side, step, text, at }));
   const [outs0, ins0] = [forms.out ? [] : stairsOf(job.out, 'out'), forms.in ? [] : stairsOf(job.in, 'in')];
-  const goalAt = (side: TurnSide, z: number): number => ((f) => (f ? formAt(f.edges, z) : shapeAt(job.face, side === 'out' ? outs0 : ins0, z)))(forms[side]);
+  /** 들어갔다 나오는 데까지 깎는 날이 있으면 그려진 겉 그대로 본다 */
+  const skinOf = (side: TurnSide): readonly Edge[] | null => ((f) => f && (job.parts.some((p) => p.side === side && p.tool.lean) ? (f.bare ?? f.edges) : f.edges))(forms[side]);
+  const goalAt = (side: TurnSide, z: number): number => ((f) => (f ? formAt(f, z) : shapeAt(job.face, side === 'out' ? outs0 : ins0, z)))(skinOf(side));
   if (!whys.length && (ins0.length || forms.in)) {
     // 바깥과 안의 모양 사이에 살이 남나: 두 모양의 꺾이는 자리마다 앞뒤로
     const spots = [outs0, ins0].flatMap((l) => l.flatMap((q, k) => { const z0 = k ? l[k - 1]!.z : job.face; return [z0, z0 - q.size / 2, z0 - q.size, q.z + q.root, q.z].flatMap((z) => [z - 1e-6, z + 1e-6]); }));
-    for (const f of [forms.out, forms.in]) for (const e of f?.edges ?? []) for (const s of [0, 0.25, 0.5, 0.75, 1]) spots.push(pointAt(e, s)[0] - 1e-6, pointAt(e, s)[0] + 1e-6);
+    for (const f of [skinOf('out'), skinOf('in')]) for (const e of f ?? []) for (const s of [0, 0.25, 0.5, 0.75, 1]) spots.push(pointAt(e, s)[0] - 1e-6, pointAt(e, s)[0] + 1e-6);
     for (const z of spots) {
       const [o, n] = [Math.min(R, goalAt('out', z)), goalAt('in', z)];
       if (z > job.face || n === Infinity || o + n > TINY) continue;
@@ -383,7 +401,7 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
   /** 조의 앞면에서 clear만큼 앞: 바깥의 날은 여기보다 척 쪽으로 가지 않는다 */
   const wall = stock.front - stock.length + stock.grip + job.clear;
   const back = stock.front - stock.length;
-  const now: State = { front: stock.front, skin: { out: null, in: null }, holes: stock.inner > 0 ? [{ r: Ri, full: back }] : [], grooves: [], parted: null, bore: null, nook: 0, left: { out: [], in: [] } };
+  const now: State = { front: stock.front, skin: { out: null, in: null }, holes: stock.inner > 0 ? [{ r: Ri, full: back }] : [], grooves: [], parted: null, bore: null, nook: 0, left: { out: [], in: [] }, goal: { out: null, in: null }, skins: [] };
   const outs = usable(outs0, R);
   /** 도면의 바깥 모양에서 소재 안에 드는 데 */
   const skinned = forms.out && withinStock(forms.out.edges, R);
@@ -415,8 +433,9 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
     const { tool: t } = p;
     const same = tools.get(t.call);
     const as = sortOf(p);
-    if (same && (same.as !== as || Math.abs(same.r - t.r) > TINY || Math.abs(same.width - t.width) > TINY || Math.abs(same.dia - t.dia) > TINY || same.way !== t.way)) no('tool', t.call);
-    tools.set(t.call, same ?? { ...t, as });
+    if (same && (same.as !== as || Math.abs(same.r - t.r) > TINY || Math.abs(same.width - t.width) > TINY || Math.abs(same.dia - t.dia) > TINY || same.way !== t.way || (same.lean && t.lean && (['lead', 'trail', 'spare', 'long', 'hold', 'out'] as const).some((q) => same.lean![q] !== t.lean![q])))) no('tool', t.call);
+    // 각을 넣지 않은 가공은 모르는 것일 뿐 다른 날이 아니다
+    tools.set(t.call, { ...(same ?? { ...t, as }), lean: same?.lean ?? t.lean ?? null });
     const off = t.offset ?? t.call;
     if ((offsets.get(off) ?? t.call) !== t.call) no('offset', off);
     offsets.set(off, offsets.get(off) ?? t.call);
@@ -478,6 +497,9 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
       });
       // 도면의 모양은 앞면에서 가장 가늘다. 꼭 구멍만 하면 앞면이 모서리로 끝나는 부품이다
       if (forms.out && p.z < job.face - TINY && forms.out.edges[0]!.ay < r - TINY) no('wall', job.face, 2 * forms.out.edges[0]!.ay, t.dia);
+      // 들어간 데까지 깎으면 그 바닥이 구멍보다 굵어야 한다
+      const neck = job.parts.some((q) => q.side === 'out' && q.tool.lean) ? skinOf('out')!.flatMap((e) => (e.ax > p.z + TINY ? [[e.ax, e.ay], [Math.max(e.bx, p.z), formAt([e], Math.max(e.bx, p.z))]] : [])).reduce((q, v) => (v[1]! < q[1]! ? v : q), [0, Infinity]) : null;
+      if (neck && neck[1]! < r - TINY && !whys.some((x) => x.part === k && x.text === 'wall')) no('wall', neck[0]!, 2 * neck[1]!, t.dia);
       const thin = now.grooves.find(([, h, f]) => h > p.z + TINY && f <= r + TINY);
       if (thin) no('wall', thin[1], 2 * thin[2], t.dia);
       if (failed()) continue;
@@ -500,61 +522,217 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
     } else if ((p.kind === 'rough' || p.kind === 'finish') && forms[p.side]) {
       // ── 도면에서 읽은 모양 ──
       const inner = p.side === 'in';
-      const { edges: whole } = forms[p.side]!;
-      /** 깎기 시작하는 겉. 안이면 모양의 끝까지 제 지름으로 뚫린 구멍 가운데 가장 굵은 것 */
-      const holes = inner ? [...now.holes].sort((x, y) => y.r - x.r) : [];
-      /** 그 겉에서 시작하면 날 끝이 갈 가장 깊은 Z: 겉에 비스듬히 닿아 끝나면 그 자리를 노즈만큼 지난다 */
-      const lowest = (w: number): number => ((q) => (q.edges.length ? q.edges[q.edges.length - 1]!.bx - (q.met ? t.r : 0) : Infinity))(withinStock(whole, w));
-      const hole = holes.find((h) => lowest(-h.r) >= h.full - TINY);
-      const surface = inner ? -(hole?.r ?? 0) : R;
-      const { edges, met } = withinStock(whole, surface);
-      const end = edges[edges.length - 1];
-      if (inner && !hole) no('hole', ((z) => (z < Infinity ? z : whole[whole.length - 1]!.bx))(lowest(-(holes[holes.length - 1]?.r ?? 0))));
-      else if (!end) no('nothing', 2 * Math.abs(whole[0]!.ay), 2 * Math.abs(surface));
-      if (t.way !== 'chuck') no('hand');
-      if (Math.abs(now.front - job.face) > TINY) no('front', now.front, job.face);
-      const low = end ? lowest(surface) : 0;
-      if (end && !inner && low < wall - TINY) no('grip', low, wall);
-      if (end && inner && low < back - TINY) no('length', low, back);
-      if (inner && hole && t.bar > 2 * hole.r - gap + TINY) no('bar', t.bar, 2 * hole.r, 2 * hole.r - gap);
-      if (failed()) continue;
+      const { edges: whole, bare = whole } = forms[p.side]!;
       const finish = p.kind === 'finish';
       const leave = finish ? 0 : p.leave;
-      const w0 = edges[0]!.ay;
       const had = now.skin[p.side];
+      const lean = t.lean ?? null;
+      const front = t.way === 'front';
+      if (front && (!lean || inner)) no('hand');
+      if (lean && !(lean.trail - lean.spare > 0 && lean.spare > 0 && lean.trail < 90 && lean.lead > 0 && lean.lead + lean.trail < 180)) no('lean', lean.lead, lean.trail, lean.spare);
+      if (front && had === null) no('back-first');
+      else if (front && had! > leave + TINY) no('back-skin', had!);
+      if (failed()) continue;
+      const tall = lean ? (inner ? Math.min(tallOf(lean), lean.out) : tallOf(lean)) : 0;
+      /** 깎기 시작하는 겉마다: 이 날이 깎을 겉과, 겉보다 낮은 데들 */
+      const plan = (w: number): { goal: Edge[]; spans: Span[]; whole: Edge[] } => ((goal) => ({ goal, ...spansOf(goal, w) }))(lean ? reached({ bare, surface: w, skin: had ?? 0, was: now.goal[p.side] }, lean, front, tall) : whole);
+      /** 깎기 시작하는 겉. 안이면 모양의 끝까지 제 지름으로 뚫린 구멍 가운데 가장 굵은 것 */
+      const holes = inner ? [...now.holes].sort((x, y) => y.r - x.r) : [];
+      /** 날 끝이 갈 가장 깊은 Z: 겉에 비스듬히 닿아 끝나면 그 자리를 노즈만큼 지난다 */
+      const lowest = (l: readonly Span[]): number => l.reduce((z, q) => Math.min(z, q.edges[q.edges.length - 1]!.bx - (q.met ? t.r : 0)), Infinity);
+      const hole = holes.find((h) => lowest(plan(-h.r).spans) >= h.full - TINY);
+      const surface = inner ? -(hole?.r ?? 0) : R;
+      const { goal, spans, whole: full } = plan(surface);
+      if (inner && !hole) no('hole', ((z) => (z < Infinity ? z : whole[whole.length - 1]!.bx))(lowest(plan(-(holes[holes.length - 1]?.r ?? 0)).spans)));
+      else if (!spans.length) no('nothing', 2 * Math.abs(whole[0]!.ay), 2 * Math.abs(surface));
+      if (Math.abs(now.front - job.face) > TINY) no('front', now.front, job.face);
+      // 앞날이 누웠으면 그 끝이 날 끝보다 나아간다
+      const nosed = lean && lean.lead < 90 ? Math.max(0, lean.long * Math.cos((lean.lead * Math.PI) / 180) + t.r * (Math.sin((lean.lead * Math.PI) / 180) - 1)) : 0;
+      const low = spans.length && !front ? lowest(spans) - nosed : 0;
+      if (spans.length && !front && !inner && low < wall - TINY) no('grip', low, wall);
+      if (spans.length && inner && lowest(spans) < back - TINY) no('length', lowest(spans), back);
+      if (inner && hole && t.bar > 2 * hole.r - gap + TINY) no('bar', t.bar, 2 * hole.r, 2 * hole.r - gap);
+      if (failed()) continue;
       const d = t.r + leave;
       const s = inner ? -1 : 1;
-      const road = roadAlong(edges, met, d, gap, surface + gap + t.r);
-      const left = nooks(edges, met, road, d, fine);
-      // 앞의 가공이 귀에 남긴 살은 이 노즈도 다 깎지 못한다: 깎는 것은 그 차이다
-      const thick = had === null ? surface - w0 : now.left[p.side].reduce((most, q) => Math.max(most, had + q.t - left.reduce((v, o) => (Math.hypot(o.z - q.z, o.w - q.w) < 2 * d ? Math.max(v, o.t) : v), 0)), had);
-      if (finish && thick > p.down + TINY) no('thick', thick, p.down);
-      if (!finish && surface - w0 <= leave + TINY) no('nothing', 2 * Math.abs(w0), 2 * Math.abs(surface));
-      if (!finish && had !== null && had <= leave + TINY) no('nothing', 2 * Math.abs(w0), 2 * Math.abs(w0 + had));
-      if (!finish && had !== null && thick - leave > p.down + TINY) no('thick', thick - leave, p.down);
-      const n = finish ? 1 : had === null ? Math.ceil((surface - w0 - leave) / p.down - 1e-9) : 1;
-      if (!whys.length && (n * 5 > MANY || road.length > MANY)) no('many', n);
-      if (failed()) continue;
-      to(0, s * (surface + gap), near);
-      const by = finish ? thick : (had === null ? surface - w0 - leave : thick - leave) / n;
-      for (let i = 1; i < n; i++) {
-        const c = surface - by * i + t.r;
-        to(0, s * (c - t.r), near);
-        const z = reach(road, c);
-        to(1, s * (c - t.r), z - t.r);
-        to(0, s * (c + gap - t.r), z + gap - t.r);
-        to(0, s * (c + gap - t.r), near);
+      const k0 = lean ? dropOf(lean) : 0;
+      const sharp = lean ? sharpOf(lean) : 1.5;
+      const way = front ? -1 : 1;
+      const was = now.goal[p.side];
+      /** 겉을 따라 한 번 걷을 살이 있는가 */
+      const main = !front && (finish || had === null || had > leave + TINY);
+      /** 겉을 따라 깎을 모양. 황삭에서는 들어간 데를 메운 것이나 앞의 가공이 남긴 것이고, 들어간 데는 그 뒤에 따로 깎는다: 앞의 어깨에 층의 계단이 남아 있으면 홀더가 거기에 먼저 닿는다 */
+      const { spans: over, whole: ground } = !lean || finish || !main ? { spans, whole: full } : spansOf(was ? reached({ bare: climb([...goal, ...was], TINY, Infinity)!.edges, surface, skin: 0 }, lean, false, tall) : climb(goal)!.edges, surface);
+      const base = was ?? slice(ground, job.face, goal[goal.length - 1]!.bx);
+      const rest = main ? leave : had!;
+      /** 앞의 가공이 남긴 겉(처음이면 메운 겉)보다 이 날이 더 깊이 들어가는 데들(살의 두께까지) */
+      const pockets = !lean || (finish && !was) ? [] : between(base, goal, fine).map((q) => ({ from: q.from, to: q.to, t: q.t + (finish ? had! : rest) }));
+      if (front) for (const q of now.skins) if (q.t > leave + TINY && !pockets.some((o) => o.from > q.to && o.to < q.from)) pockets.push({ ...q });
+      // 노즈가 두 데를 함께 만지면 하나로: 길은 들어간 데의 끝에서 노즈만큼 더 간다
+      for (let i = 0; i + 1 < pockets.length; i++) {
+        const [q, o] = [pockets[i]!, pockets[i + 1]!];
+        if (o.from > q.to || q.to - o.from > 2 * d) continue;
+        [q.to, q.t] = [Math.min(q.to, o.to), Math.max(q.t, o.t)];
+        pockets.splice(i-- + 1, 1);
       }
-      [passes, deep] = [n, by];
-      follow(road, s, t.r, near, steps, job.mm ?? 1);
-      to(0, steps[steps.length - 1]!.x, near);
+      // 들어간 데의 길은 이웃한 겉까지 함께 두른 데서 잘라 쓴다
+      const around = pockets.length || spans.some((q) => !q.open) ? roadOver(front ? flip(full) : full, d, front ? k0 : 0) : [];
+      const w0 = spans.reduce((v, q) => Math.min(v, lowestOn(q.edges, Infinity, -Infinity)), surface);
+      /** 앞면에서 들어가는 길. 끝의 턱이 노즈보다 낮으면 턱의 위 귀를 만지는 데까지 더 간다 */
+      const roadIn = (q: Span): Edge[] => {
+        const to1 = surface + gap + t.r;
+        const plain = roadAlong(q.edges, q.met, d, gap, to1, lean?.lead);
+        const e = q.edges[q.edges.length - 1]!;
+        return !lean || q.met || plain[plain.length - 1]!.ay <= surface ? plain : roadAlong([...q.edges, lineEdge(e.bx, e.by, e.bx, surface)], true, d, gap, to1, lean.lead);
+      };
+      const roads = front ? [] : spans.filter((q) => q.open).map(roadIn);
+      const own = slice(full, job.face, goal[goal.length - 1]!.bx);
+      /** 깎을 겉들(곧추선 끝 턱까지)에서 노즈의 길이 닿지 못해 남는 살 */
+      const nookIn = (road: readonly Edge[], list: readonly Span[] = spans): Nook[] => {
+        const out: Nook[] = [];
+        for (const q of front ? pockets.map((o) => ({ edges: slice(own, o.from, o.to), met: true })) : list) {
+          const e = q.edges[q.edges.length - 1];
+          // 앞을 향한 날이 들어가는 쪽의 끝은 그 너머의 벽과 만나는 귀일 수 있다
+          if (e) for (const o of nooks(q.met ? q.edges : [...q.edges, lineEdge(e.bx, e.by, e.bx, surface)], !front, road, d, fine, sharp)) out.push(o);
+        }
+        return out;
+      };
+      yield;
+      // 앞의 가공이 남긴 귀와 견줄 때만. 날의 꼴이 있으면 정말 간 길에서 다시 낸다
+      let left = lean && (front || had === null) ? [] : nookIn([...roads.flat(), ...(front ? flip(around) : around)]);
+      yield;
+      // 앞의 가공이 귀에 남긴 살은 이 노즈도 다 깎지 못한다: 깎는 것은 그 차이다
+      const more = (base: number, l: readonly Nook[]): number => l.reduce((most, q) => Math.max(most, base + q.t - left.reduce((v, o) => (Math.hypot(o.z - q.z, o.w - q.w) < 2 * d ? Math.max(v, o.t) : v), 0)), base);
+      const thick = had === null ? surface - w0 : front ? 0 : more(had, now.left[p.side]);
+      const deepest = pockets.reduce((q, o) => (o.t > q.t ? o : q), { from: 0, to: 0, t: 0 });
+      if (finish && thick > p.down + TINY) no('thick', thick, p.down);
+      else if (finish && deepest.t > p.down + TINY) no('dip', deepest.from, deepest.to, deepest.t, p.down);
+      if (front && !pockets.length) no('no-dip');
+      if (!finish && had === null && surface - w0 <= leave + TINY) no('nothing', 2 * Math.abs(whole[0]!.ay), 2 * Math.abs(surface));
+      if (!finish && had !== null && !main && !pockets.length) no('nothing', 2 * Math.abs(whole[0]!.ay), 2 * Math.abs(whole[0]!.ay + had));
+      if (!finish && had !== null && main && thick - leave > p.down + TINY) no('thick', thick - leave, p.down);
+      if (failed()) continue;
+      const mm = job.mm ?? 1;
+      // 누운 앞날은 날 끝보다 먼저 살에 닿는다: 한 번에 먹는 깊이만큼의 몫을 더 물러난다
+      const fore = nosed ? Math.min(safe.z, near + Math.min(lean!.long, p.down / Math.tan((lean!.lead * Math.PI) / 180))) : near;
+      /** 노즈의 가운데가 (z, w)인 날 끝으로(앞을 향한 날은 뒤집은 그림의 z) */
+      const go = (how: 0 | 1, z: number, w: number): void => to(how, s * (w - t.r), way * (z - t.r));
+      const high = surface + gap + t.r;
+      const clear = (): void => {
+        to(0, s * (surface + gap), steps[steps.length - 1]!.z);
+      };
+      const home = (): void => {
+        clear();
+        to(0, s * (surface + gap), fore);
+      };
+      /** 앞의 노즈가 귀에 더 남긴 살. 들어간 데의 첫 층이 걷는다 */
+      let thicker: readonly Nook[] = [];
+      /** 이 층까지 오는 살이 그 구간에 있는가(앞의 가공이 남긴 겉에서) */
+      const thereIs = (c: number, z0: number, z1: number): boolean => {
+        const [p0, p1] = way > 0 ? [z0, z1] : [-z1, -z0];
+        if (thicker.some((o) => o.z < p0 + 2 * d && o.z > p1 - 2 * d && formAt(base, o.z) + rest + o.t > c - t.r + TINY)) return true;
+        for (let i = 0; i <= 32; i++) {
+          const z = p0 + ((p1 - p0) * i) / 32;
+          if (formAt(base, z) + rest > c - t.r + TINY && formAt(base, z) - formAt(goal, z) > fine) return true;
+        }
+        return false;
+      };
+      /** 들어간 데 하나: 층으로 내려간 뒤 길을 따라간다. top = 거기 살의 겉 */
+      const pocket = (round: readonly Edge[], from: number, to1: number, top: number, needs: (c: number, z0: number, z1: number) => boolean): boolean => {
+        // 들어간 데에서 나올 때 끝을 만지는 노즈의 가운데는 그 밖에 놓일 수 있다: 노즈만큼 더 가되, 소재의 겉 위로는 가지 않는다
+        const reach1 = under(round, surface + t.r - TINY, from, to1 - d).filter(([p0, p1]) => p0 > to1 && p1 < from);
+        if (!reach1.length) return true;
+        const line = slice(round, reach1[0]![0], reach1[reach1.length - 1]![1]);
+        const all = top + t.r - lowestOn(round, from, to1);
+        const n = finish ? 1 : Math.max(1, Math.ceil(all / p.down - 1e-9));
+        if (n > 1e4) return false;
+        if (n > 1) {
+          const got = dive(round, from, to1, { top: top + t.r, by: all / n, n, k: k0, gap, high, needs });
+          for (const h of got.hops) go(h.how, h.z, h.w);
+          passes += got.passes;
+          if (got.hops.length) clear();
+        }
+        deep = Math.max(deep, finish && had !== null ? Math.max(had, deepest.t) : all / n);
+        const above = Math.min(high, line[0]!.ay + gap);
+        const ahead = line[0]!.ax + (above - line[0]!.ay) / k0;
+        go(0, ahead, high);
+        go(0, ahead, above);
+        go(1, line[0]!.ax, line[0]!.ay);
+        trace(line, s, t.r, steps, mm, way);
+        for (const e of front ? flip(line) : line) walked.push(e);
+        clear();
+        passes++;
+        return true;
+      };
+      to(0, s * (surface + gap), fore);
+      let fits = true;
+      /** 겉을 따라 정말 간 길 */
+      const walked: Edge[] = [];
+      if (main) {
+        const round = ground === full ? around : ground.some((e) => e.ay === surface) ? roadOver(ground, d) : [];
+        for (const q of over) {
+          if (!q.open) {
+            fits &&= pocket(round, q.edges[0]!.ax, q.edges[q.edges.length - 1]!.bx, had === null ? surface : lowestOn(q.edges, Infinity, -Infinity) + had, () => true);
+            if (!fits) break;
+            continue;
+          }
+          const i = spans.indexOf(q);
+          const road = i < 0 ? roadIn(q) : roads[i]!;
+          const all = had === null ? surface - q.edges[0]!.ay - leave : thick - leave;
+          if (!finish && all <= TINY) continue;
+          const n = finish ? 1 : had === null ? Math.ceil(all / p.down - 1e-9) : 1;
+          if (n * 5 > MANY || road.length > MANY) {
+            no('many', n);
+            break;
+          }
+          const by = finish ? thick : all / n;
+          for (let j = 1; j < n; j++) {
+            const c = surface - by * j + t.r;
+            to(0, s * (c - t.r), fore);
+            const z = reach(road, c);
+            to(1, s * (c - t.r), z - t.r);
+            to(0, s * (c + gap - t.r), z + gap - t.r);
+            to(0, s * (c + gap - t.r), fore);
+          }
+          passes += n;
+          deep = Math.max(deep, by);
+          follow(road, s, t.r, fore, steps, mm);
+          for (const e of road) walked.push(e);
+          to(0, steps[steps.length - 1]!.x, fore);
+        }
+      }
+      if (!finish || front) {
+        thicker = !pockets.length ? [] : main && lean ? nookIn(walked, over) : now.left[p.side];
+        for (const q of pockets) fits &&= pocket(around, way > 0 ? q.from : -q.to, way > 0 ? q.to : -q.from, Math.min(surface, highestOn(base, q.from, q.to) + rest + thicker.reduce((v, o) => (o.z < q.from + 2 * d && o.z > q.to - 2 * d ? Math.max(v, o.t) : v), 0)), thereIs);
+      }
+      if (!fits) no('many', 1e4);
+      const back1 = front ? steps.reduce((v, q) => Math.min(v, q.z), Infinity) - lean!.hold : Infinity;
+      if (back1 < wall - TINY) no('hold', back1, wall);
+      if (failed()) continue;
+      to(0, steps[steps.length - 1]!.x, steps[steps.length - 1]!.z);
+      home();
       skin = finish ? 0 : leave;
-      now.skin[p.side] = skin;
-      now.left[p.side] = left;
+      if (lean) {
+        yield;
+        left = nookIn(walked);
+        // 들어간 데만 깎았으면 나머지 겉의 귀는 앞의 가공이 남긴 그대로다
+        const dug = (o: Nook): boolean => pockets.some((q) => o.z < q.from + TINY && o.z > q.to - TINY);
+        if (!main) left = [...left.filter(dug), ...now.left[p.side].filter((o) => !dug(o))].sort((a, b) => b.z - a.z);
+        yield;
+      }
+      const after = was ? lower(was, own) : own;
+      now.goal[p.side] = after;
       const most = left.reduce((v, q) => Math.max(v, q.t), 0);
-      if (inner) now.bore = { edges, skin: skin + most };
-      else now.nook = most;
-      cuts.push({ part: k, steps, passes, deep, skin, left, surface });
+      // 이 날이 앞의 날만큼 들어가지 못한 데에는 그 가공이 남긴 살이 그대로 있다
+      const kept = was && had! > skin + TINY ? between(goal, was, fine).map((q) => ({ from: q.from, to: q.to, t: Math.min(had!, q.t) })) : [];
+      now.skins = [...now.skins.flatMap((q) => (front ? pockets.some((o) => o.from >= q.from - TINY && o.to <= q.to + TINY) : !between(goal, was!, fine).some((o) => o.from > q.to && o.to < q.from)) ? [] : [q]), ...kept, ...(front && skin > 0 ? pockets.map((q) => ({ from: q.from, to: q.to, t: skin })) : [])];
+      if (!front) {
+        now.skin[p.side] = skin;
+        now.left[p.side] = left;
+        if (inner) now.bore = { edges: withinStock(whole, surface).edges, skin: skin + most };
+        else now.nook = most;
+      }
+      cuts.push({ part: k, steps, passes, deep, skin, left, surface, after, skins: now.skins, spans: front ? pockets.map((q) => ({ edges: slice(own, q.from, q.to), met: true })) : spans });
       continue;
     } else if (p.kind === 'rough' || p.kind === 'finish') {
       const inner = p.side === 'in';

@@ -76,7 +76,7 @@ it('도면을 열고 고를 것을 모두 골라야 읽고, 읽은 치수가 도
   // 지름으로 늘여 그렸다고 하면 원호를 읽지 않는다
   expect([section().includes('늘인 원호는 본래의 반지름을 알 수 없어'), body()]).toEqual([true, '도면의 단면을 읽지 못해 짓지 않았습니다.']);
   put('세로 치수', 'rad');
-  expect([section().includes('읽은 단면: 가장 굵은 지름 ⌀36, 길이 60(mm)'), section().includes('남는 자리와 두께(반지름으로): Z-22 ~ Z-25 (1)'), sure().checked, body(), left(box())]).toEqual([true, true, false, '넣지 않은 값이 있어 짓지 않았습니다.도면의 단면: 읽은 치수가 도면과 같다는 표시', []]);
+  expect([section().includes('읽은 단면: 가장 굵은 지름 ⌀36, 길이 60(mm)'), section().includes('자리와 깊이(반지름으로): Z-22 ~ Z-25 (1)'), sure().checked, body(), left(box())]).toEqual([true, true, false, '넣지 않은 값이 있어 짓지 않았습니다.도면의 단면: 읽은 치수가 도면과 같다는 표시', []]);
   sure().click();
   await vi.waitFor(() => expect(button('새 문서로 열기').disabled).toBe(false), { interval: 5 });
   // 척 쪽을 뒤집으면 지름과 길이는 같아도 모양이 달라 표시가 풀린다
@@ -96,7 +96,7 @@ it('도면을 열고 고를 것을 모두 골라야 읽고, 읽은 치수가 도
 it('여유 홈 자리에 바깥 홈을 더해 그 바닥까지 깎으면, 살이 남는다는 말이 없어진다', async () => {
   button('바깥 홈').click();
   for (const [k, v] of [['공구 번호', '3'], ['날 귀의 반지름', '0'], ['날의 폭', '2'], ['회전수', '800'], ['이송', '0.08'], ['척 쪽 벽의 Z', '-25'], ['홈의 폭', '3'], ['홈 바닥의 지름', '25'], ['한 번에 들어가는 깊이', '0']] as const) put(k, v, card('4번 가공: 바깥 홈'));
-  const said = (): string => (button('새 문서로 열기').disabled ? '' : [rows('도면의 치수와 다시 읽어 잰 치수')[2]!.split('|').at(-1), body().includes('들어갔다 나오는 데는 메워 두고 깎았습니다.')].join(' '));
+  const said = (): string => (button('새 문서로 열기').disabled ? '' : [rows('도면의 치수와 다시 읽어 잰 치수')[2]!.split('|').at(-1), body().includes('바깥에 깎지 못하고 남는 데가 있습니다. 자리와 두께(반지름으로): Z-22 ~ Z-25 (1)')].join(' '));
   // 홈의 가운데가 걸린 토막은 도면의 겉이 아니라 홈의 바닥이므로 견주지 않는다
   await vi.waitFor(() => expect(said()).toBe('— true'), { interval: 5 });
   put('홈 바닥의 지름', '24', card('4번 가공: 바깥 홈'));
@@ -105,9 +105,30 @@ it('여유 홈 자리에 바깥 홈을 더해 그 바닥까지 깎으면, 살이
   await vi.waitFor(() => expect(said()).toBe('⌀26 true'), { interval: 5 });
 });
 
+it('651차: 꼭지각에서 셈한 뒷날의 각은 보이기만 하고 단추로 넣는다. 날의 꼴을 다 넣으면 여유 홈까지 깎고 남는 자리를 말하며, 셈보다 큰 각은 받지 않는다', async () => {
+  const [rough, fine] = ['2번 가공: 바깥 황삭', '3번 가공: 바깥 정삭'];
+  const shape = (name: string, vals: Record<string, string>): void => Object.entries(vals).forEach(([k, v]) => put(k, v, card(name)));
+  const rest = (): string => (button('새 문서로 열기').disabled ? '' : body().split('새 프로그램')[0]!);
+  shape(rough, { '앞날의 각': '93', '인서트의 꼭지각': '35' });
+  expect([card(rough).textContent!.includes('꼭지각에서 셈한 뒷날의 각은 52도입니다.'), field('뒷날의 각', card(rough)).value, left(box())]).toEqual([true, '', []]);
+  [...card(rough).querySelectorAll('button')].find((b) => b.textContent === '이 각으로 넣기')!.click();
+  expect([field('뒷날의 각', card(rough)).value, document.activeElement?.getAttribute('aria-label')]).toEqual(['52', '뒷날의 각']);
+  // 하나라도 비면 메워 두고, 무엇이 비었는지 말한다
+  await vi.waitFor(() => expect(rest()).toContain('2번 가공: 날의 꼴이 비어 있어 들어갔다 나오는 데를 메워 두고 깎았습니다. 빈 칸: 뒷날과 살 사이에 둘 각, 날의 쓸 수 있는 길이'), { interval: 5 });
+  shape(rough, { '뒷날과 살 사이에 둘 각': '3', '날의 쓸 수 있는 길이': '16' });
+  shape(fine, { '앞날의 각': '93', '뒷날의 각': '52', '뒷날과 살 사이에 둘 각': '3', '날의 쓸 수 있는 길이': '16' });
+  // 깊이 1의 벽에서 49도로 내려가며 0.869만큼 살이 남는다
+  await vi.waitFor(() => expect(rest()).toContain('자리와 두께(반지름으로): Z-22 ~ Z-22.869 (1)'), { interval: 5 });
+  expect([rest().includes('날의 꼴이 비어'), body().includes('두 변과 홀더가 그때 남은 살에 닿지 않는지 다시 읽어 봤습니다.'), rows('도면의 치수와 다시 읽어 잰 치수').filter((r) => r.includes('도면보다 높게 남긴 데')).length, left(box())]).toEqual([false, true, 1, []]);
+  shape(fine, { '인서트의 꼭지각': '55' });
+  expect([body(), button('새 문서로 열기').disabled, left(box())]).toEqual(['이 값으로는 짓지 않습니다.3번 가공: 뒷날의 각(52도)이 앞날의 각과 인서트의 꼭지각에서 셈한 것(32도)보다 큽니다. 그대로 지으면 날의 등이 살에 닿습니다.', true, []]);
+  for (const name of [rough, fine]) shape(name, { '인서트의 꼭지각': '', '앞날의 각': '', '뒷날의 각': '', '뒷날과 살 사이에 둘 각': '', '날의 쓸 수 있는 길이': '' });
+  await vi.waitFor(() => expect(rest()).toContain('Z-22 ~ Z-25 (1)'), { interval: 5 });
+});
+
 it('지은 글을 다시 읽어 잰 지름을 도면의 것과 나란히 보이고, 귀에 더 남는 살과 깎지 않은 데를 말하고, 그 글을 연다', () => {
   expect(rows('도면의 치수와 다시 읽어 잰 치수')).toEqual(['바깥 모양|테이퍼|Z0 ~ Z-1|⌀18.2 → ⌀19.8|⌀18.201 → ⌀19.801', '바깥 모양|테이퍼|Z-1 ~ Z-20|⌀20.6 → ⌀25.4|⌀20.6 → ⌀25.4', '바깥 모양|곧은 데|Z-20 ~ Z-30|⌀26|⌀26', '바깥 모양|원호|Z-30 ~ Z-35|⌀26.05 → ⌀31.641|⌀26.051 → ⌀31.643', '바깥 모양|곧은 데|Z-35 ~ Z-60|⌀36|⌀36']);
-  expect([body().includes('바깥의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): Z-60 ⌀36 (0.166)'), body().includes('들어갔다 나오는 데는 메워 두고 깎았습니다.'), left(box())]).toEqual([true, true, []]);
+  expect([body().includes('바깥의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): Z-60 ⌀36 (0.166)'), body().includes('2번 가공: 날의 꼴이 비어 있어 들어갔다 나오는 데를 메워 두고 깎았습니다. 빈 칸: 앞날의 각, 뒷날의 각, 뒷날과 살 사이에 둘 각, 날의 쓸 수 있는 길이'), left(box())]).toEqual([true, true, []]);
   button('새 문서로 열기').click();
   expect([opened.length, opened[0]!.match(/^G2 X\S+ Z\S+ I\S+ K\S+/gm)]).toEqual([1, ['G2 X34.4 Z-34.7 I3.9 K0.', 'G2 X35.2 Z-35. I4.6 K0.']]);
 });

@@ -536,6 +536,8 @@ export class TurnEngine {
   /** 노즈의 중심이 곧게 가는 선분 하나 */
   private line(i: number, t: Ready, rapid: boolean, z0: number, x0: number, z1: number, x1: number, speed: number, fresh: boolean): void {
     const len = Math.hypot(z1 - z0, x1 - x0);
+    this.low = t.tx > 0 ? -Math.max(x0, x1) : Math.min(x0, x1);
+    this.away = t.tx > 0 ? x1 < x0 : x1 > x0;
     if (rapid) {
       const chip = this.sweep(t, z0, x0, z1, x1, SKIN_RAPID);
       if (!fresh) return;
@@ -649,6 +651,22 @@ export class TurnEngine {
 
   /** 떨어져 나간 쪽의 사본: 그쪽을 더 깎는 이동을 가리는 데만 쓴다 */
   private ghost: TurnSolid | null = null;
+  /** 지금 가는 선분(나눠 깎는 토막이 아니라 통째)에서 노즈 가운데의 가장 낮은 높이(안지름 날은 반지름의 부호를 바꿔) */
+  private low = 0;
+  /** 그 선분이 몸에서 멀어지며 가는가 */
+  private away = false;
+  /** 지금의 이동까지 X로만 곧게 이어 온 길이(enough를 넘으면 그만 센다) */
+  private facedBy(enough: number): number {
+    const { kind, points: p, arc } = this.input.moves;
+    let run = 0;
+    for (let i = this.at.move; i >= 0 && run < enough; i--) {
+      const [dx, dz] = [p[i * 3 + 3]! - p[i * 3]!, p[i * 3 + 5]! - p[i * 3 + 2]!];
+      const [now, was] = [p[this.at.move * 3 + 3]! - p[this.at.move * 3]!, Math.abs(dx)];
+      if (kind[i] === MOVE_RAPID || arc[i]! >= 0 || !(dx * now > 0) || Math.abs(dz) > FACING * was) break;
+      run += was;
+    }
+    return run;
+  }
   /** 뾰족한 날이 곧장 옆으로 들어간 깊이(폭이 0이라 없애는 데가 없다). 들어간 길로 물러나는 것은 앞의 이동이 이미 말한 자리다 */
   private stab = 0;
 
@@ -710,6 +728,7 @@ export class TurnEngine {
 
   /**
    * X로만 가며 앞면을 깎을 때, 날의 몸이 있는 쪽에 남은 살(노즈의 지름보다 두꺼운 여유)도 함께 없앤다: 옆날이 깎는 몫이다.
+   * 651차: 몸에서 멀어지며 가거나 노즈의 반지름보다 짧게 안으로 간 것은, 몸 쪽의 살이 그 선분에서 노즈 가운데의 가장 낮은 높이보다 높을 때만 앞면을 깎는 것으로 본다. 들어간 데의 바닥에서 벽을 따라 나오거나, 짧은 선으로 적은 비탈을 내려가다 반올림으로 Z가 그대로인 한 걸음은 앞의 비탈을 깎지 않는다(전에는 비탈이 통째로 없어졌다).
    * 처음 소재나 앞면을 깎던 살은 FLANK까지 이어서 없애고, 축을 따라 깎은 겉이 있는 살은 다 깎은 모양일 수 있으므로 거기서 멈춘다(그 반지름에 살이 없는 데까지 SKIM 안이면 함께 없앤다)
    */
   private flank(t: Ready, r: number, z: number, lo: number, hi: number, s: 1 | -1, skin: number, chip: Chip): void {
@@ -737,6 +756,12 @@ export class TurnEngine {
       if (right ? to - edge <= 1e-9 : edge - to <= 1e-9) continue;
       open = true;
       let mine = true;
+      if (end === edge) {
+        const near = right ? 0 : 1;
+        const top = q.iv.length ? (s > 0 ? q.iv[q.iv.length - 2 + near]! : -q.iv[near]!) : -Infinity;
+        // 안으로 가며 앞면을 층층이 깎을 때 가운데 남은 기둥의 잔 턱은 전처럼 함께 걷는다
+        if (top <= this.low + 1e-6 && (this.away || this.facedBy(r) < r)) return;
+      }
       for (let k = 0; k < q.iv.length; k += 4) {
         if (Math.min(b, Math.max(q.iv[k + 2]!, q.iv[k + 3]!)) - Math.max(a, 0, Math.min(q.iv[k]!, q.iv[k + 1]!)) <= 1e-6) continue;
         open = false;

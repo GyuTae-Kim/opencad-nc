@@ -55,6 +55,8 @@ const WORDS: readonly [RegExp, Partial<Pick<TurnTool, 'kind' | 'tip' | 'angle'>>
   [/U-?DRILL|INSERT(?:ED)?\s*DRILL|WENDEPLATTENBOHR|인서트\s*드릴/i, { kind: 'drill', angle: 180 }],
   [/DRILL|BOHRER\b|드릴|ドリル|钻/i, { kind: 'drill', angle: 118 }],
   [/BOR(?:E|ING)|\bI\.?D\.?\b|INTERNAL|INSIDE|INNEN|AUSDREH|보링|내경|안지름|内径|中ぐり|镗|内孔/i, { kind: 'turn', tip: 1 }],
+  // 651차: 가공 짓기가 적는, 앞을 향한 날
+  [/\bOD\s+TURN\s+TO\s+FRONT\b/i, { kind: 'turn', tip: 3 }],
   // 630차: 바깥지름이라고 적은 날은 길로 짐작하지 않는다(물러나는 거리가 0인 G71을 안지름 날로 읽어 소재를 관으로 보았다)
   [/\bO\.?D\.?\b|EXTERNAL|OUTSIDE|AUSSEN|AUßEN|외경|바깥지름|외측|外径|外圆/i, { kind: 'turn', tip: 4 }],
   [/TURN|FACE|FACING|PLAN|정삭|황삭|端面|[CDVWTSR][A-Z][MG][A-Z]\s*\d{6}/i, { kind: 'turn' }],
