@@ -19,10 +19,13 @@
  * | both | 654차: 양면에 파라는 글. 이 면의 것과 뒷면의 것(rear)을 함께 준다 |
  * | twice · odd · stop | 한 글에 지름이 둘 · 읽지 못한 낱말 · 읽었지만 짓지 않는 것 |
  *
+ * 656차: 관용 나사(Rc · G · NPT)에는 종류를 권하지 않되, 글에서 읽은 호칭과 깊이와 관통은 나사의 칸에 넣어 둔다. 사람이 종류를 「나사」로 고르고 규격의 값을 확인하면 나사 밀로 짓는다.
+ *
  * 일의 양: 원과 선의 수 × log + 원의 수 × 곁의 원 + 구멍의 글 수 × 자리의 수. 글끼리와 글과 선은 X의 차례에서 곁의 것만 본다.
  */
 import { readCallout, type Callout, type CalloutStop } from './callout';
 import type { DxfDrawing, DxfNote } from './dxf';
+import { pipeRow } from './pipe-thread';
 import { segEdge, type Outline, type Outlines, type Run } from './outline';
 
 interface HoleSpot {
@@ -50,7 +53,7 @@ export interface HoleWork {
   /** 구멍의 지름과 온 지름의 깊이(프로그램의 단위) */
   dia: number | null;
   depth: number | null;
-  thread: { name: string; dia: number; pitch: number | null; coarse: number | null; depth: number | null } | null;
+  thread: { name: string; dia: number; pitch: number | null; coarse: number | null; depth: number | null; /** 656차: 관용 나사(지름과 피치는 사람이 규격에서 확인한다) */ pipe?: true } | null;
   bore: { dia: number; depth: number | null; far: boolean } | null;
   /** 654차: 리머의 지름과 깊이(그러면 dia는 앞 드릴의 지름이고, 글에 없으면 null), 접시의 지름과 온 각 */
   ream: { dia: number; depth: number | null } | null;
@@ -237,6 +240,12 @@ function fits(c: Callout, s: HoleSpot, scale: number, mm: number): number | null
   const all = [...s.solid, ...s.hidden];
   const bad = (v: number): number => v;
   const t = q.thread;
+  const row = c.pipe && pipeRow(c.pipe);
+  if (row) {
+    // 관용 나사의 구멍은 기준면의 바깥지름에서, 끝의 안지름까지의 어느 것으로나 그린다
+    const [most, least] = [row.dia / mm + by, (row.dia - (1.2807 * 25.4) / row.tpi - row.gauge / 8) / mm - by];
+    if (![...all, ...(s.arc === null ? [] : [s.arc])].some((v) => v >= least && v <= most)) return bad(row.dia / mm);
+  }
   const pitch = t && (t.pitch ?? t.coarse ?? t.dia * 0.16);
   const pilot = (v: number): boolean => !!t && v > t.dia - 1.25 * pitch! - by && v < t.dia + by;
   // 리머의 구멍은 다 깎은 지름으로 그린다. 앞 드릴의 지름은 그림에 없어도 된다
@@ -254,7 +263,7 @@ function covers(c: Callout, s: HoleSpot, scale: number, mm: number): boolean {
   const inner = innerOf(s);
   return all.every((v) => v === inner || [q.dia, q.thread?.dia, q.bore?.dia, q.sink?.dia, q.ream?.dia].some((w) => w != null && near(v, w, by)) || [q.bore, q.sink].some((w) => w && w.dia === null));
 }
-const sameAs = (c: Callout): string => JSON.stringify([c.dia, c.depth, c.thru, c.thread && [c.thread.dia, c.thread.pitch, c.thread.unit, c.thread.depth, c.thread.thru], c.bore, c.sink, c.ream, c.side, c.stop, c.odd]);
+const sameAs = (c: Callout): string => JSON.stringify([c.dia, c.depth, c.thru, c.thread && [c.thread.dia, c.thread.pitch, c.thread.unit, c.thread.depth, c.thread.thru], c.bore, c.sink, c.ream, c.side, c.stop, c.odd, ...(c.pipe ? [[c.pipe.name, c.pipe.depth, c.pipe.thru]] : [])]);
 
 /** 도면의 구멍들을 묶음으로 */
 export function* holeSets({ lines, runs, drawing, scale, mm, off, known }: Ask): Generator<void, HoleSheet> {
@@ -424,15 +433,16 @@ function suggest(spots: HoleSpot[], mine: readonly { n: DxfNote; c: Callout; by:
   if (far) out.why.push({ text: 'far', at: [] });
   else if (both) out.why.push({ text: 'both', at: [] });
   // 그림과 다르거나, 짓지 않는 것이 섞였으면 종류를 권하지 않는다
-  if (off !== null || c.twice || c.stop.length) return out;
+  const pipe = c.pipe?.kind && c.stop.every((x) => x === 'pipe' || x === 'left') ? c.pipe : null;
+  if (off !== null || c.twice || (c.stop.length && !pipe)) return out;
   // 나사의 깊이가 적혀 있어도 구멍은 관통일 수 있다(⌀6.8 THRU, M8 DP 15)
-  const thru = c.thru || !!c.thread?.thru;
-  const blind = q.depth !== null || (!thru && ((q.thread !== null && q.thread.depth !== null) || (q.ream !== null && q.ream.depth !== null)));
+  const thru = c.thru || !!c.thread?.thru || !!pipe?.thru;
+  const blind = q.depth !== null || (!thru && ((pipe && pipe.depth !== null) || (q.thread !== null && q.thread.depth !== null) || (q.ream !== null && q.ream.depth !== null)));
   const work: HoleWork = {
-    kind: c.thread ? 'tap' : c.ream ? 'ream' : q.dia !== null || seat !== null ? 'drill' : null,
-    thread: q.thread,
+    kind: pipe ? null : c.thread ? 'tap' : c.ream ? 'ream' : q.dia !== null || seat !== null ? 'drill' : null,
+    thread: pipe ? { name: `${pipe.name}${c.stop.includes('left') ? ' LH' : ''}`, dia: 0, pitch: null, coarse: null, depth: pipe.depth === null ? null : pipe.depth * scale, pipe: true } : q.thread,
     ream: q.ream,
-    dia: c.thread || c.ream ? q.dia : (q.dia ?? inner),
+    dia: pipe || c.thread || c.ream ? q.dia : (q.dia ?? inner),
     depth: q.depth,
     end: thru && !blind ? 'thru' : blind && !thru ? 'blind' : null,
     bore: q.bore && bore !== null ? { dia: bore, depth: q.bore.depth, far } : null,

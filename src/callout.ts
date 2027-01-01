@@ -8,6 +8,7 @@
  * | `1/4-20` · `#10-24` · `10-32 UNF` | 앞의 수는 개수가 아니라 나사의 크기다 |
  * | `4-1/4-20` | 4개, 1/4-20 |
  * | `M8X20` | 20은 거친 나사의 피치보다 커서 피치가 아니다. 깊이인지도 적혀 있지 않으므로 읽지 못한 것으로 둔다 |
+ * | `Rc1/4` · `PT1/4-19` · `NPT 1/4-18` · `1 1/4-11.5 NPT` · `G1/4A` (656차) | 관용 나사다. 앞의 수는 개수도 1/4 나사도 아니다. 호칭과 산 수를 pipe에 주고, 그 뒤의 깊이와 관통은 나사의 것이다. 탭으로는 짓지 않으므로 stop에도 든다 |
  * | `⌀60 PCD` · `BCD 60` | 구멍의 지름이 아니라 볼트 원이다 |
  * | `⌀.375 [9.53]` | 네모 괄호 안은 다른 단위로 다시 적은 것이라 보지 않는다 |
  * | `⌀15 C'BORE` · `C'BORE ⌀15` | 낱말의 바로 뒤가 지름이면 그것, 아니면 바로 앞의 것 |
@@ -18,6 +19,7 @@
  * 일의 양: 글의 길이.
  */
 import { COARSE, NUMBERED } from './holes';
+import { pipeText, type PipeText } from './pipe-thread';
 
 interface Thread {
   /** 바깥지름과 피치와 그 단위. 피치를 적지 않았으면 null(거친 나사의 피치는 coarse에) */
@@ -39,6 +41,8 @@ export interface Callout {
   depth: number | null;
   thru: boolean;
   thread: Thread | null;
+  /** 656차: 관용 나사의 호칭과, 나사에 붙은 깊이와 관통 */
+  pipe: (PipeText & { depth: number | null; thru: boolean }) | null;
   bore: { dia: number | null; depth: number | null } | null;
   /** 654차: 접시의 지름과 온 각(도) */
   sink: { dia: number | null; angle: number | null } | null;
@@ -57,7 +61,7 @@ const value = (t: string): number => {
   const m = /^(?:(\d+)[\s-]+)?(\d+)\/(\d+)$/.exec(t.trim());
   return m ? Number(m[1] ?? 0) + Number(m[2]) / Number(m[3]) : Number(t.replace(',', '.'));
 };
-type Token = { t: 'dia' | 'depth' | 'thread' | 'count' | 'skip' | 'thru' | 'bore' | 'sink' | 'hole' | 'stop' | 'side' | 'ream' | 'angle' | 'reamer'; v?: number; thread?: Thread; stop?: CalloutStop; side?: 'far' | 'both' };
+type Token = { t: 'dia' | 'depth' | 'thread' | 'count' | 'skip' | 'thru' | 'bore' | 'sink' | 'hole' | 'stop' | 'side' | 'ream' | 'angle' | 'reamer'; v?: number; thread?: Thread; pipe?: PipeText; stop?: CalloutStop; side?: 'far' | 'both' };
 type Rule = [RegExp, (m: RegExpExecArray) => Token | null];
 const at = (s: string): RegExp => new RegExp(s, 'y');
 const thread = (dia: number, pitch: number | null, coarse: number | null, unit: Thread['unit'], name: string): Token => ({ t: 'thread', thread: { dia, pitch, coarse, unit, name, depth: null, thru: false } });
@@ -86,11 +90,16 @@ const THREADS: readonly Rule[] = [
     return split && UN[value(split[1]!)]?.includes(Number(m[2])) ? null : inchThread(value(m[1]!), m[1]!.replace(/\s+/g, '-'), m[2]!, m[3]);
   }],
 ];
+/** 656차: 관용 나사. 「4-PT1/8」의 4는 크기가 아니다(뒤의 부호에 분수가 붙음) */
+const MARK = '(?:NPTF?|PT|PF|PS|BSP[PT]?)';
+const PIPES: readonly Rule[] = [
+  [at(String.raw`(NPTF?|RC|RP|PT|PF|PS|BSP[PT]?|G)\s*(${NUM})(?:\s*-\s*(\d+(?:\.5)?))?(?![\d.])(?:\s?[AB]${END})?`), (m) => ({ t: 'stop', stop: 'pipe', pipe: pipeText(m[1]!, m[2]!, m[3], true) })],
+  [at(String.raw`(${NUM})(?:\s*-\s*(\d+(?:\.5)?))?\s*-?\s*(${MARK})${END}(?!\d|\s*\d+/\d)`), (m) => ({ t: 'stop', stop: 'pipe', pipe: pipeText(m[3]!, m[1]!, m[2]) })],
+];
 /** 차례대로 대어 본다: 앞의 것이 이긴다 */
 const RULES: readonly Rule[] = [
   // ── 관용 나사: 1/4 나사로 읽으면 안 된다 ──
-  [at(String.raw`(?:NPTF?|RC|RP|PT|PF|PS|BSPP?T?|G)\s*${NUM}(?:\s*-\s*\d+)?(?![\d.])`), () => ({ t: 'stop', stop: 'pipe' })],
-  [at(String.raw`${NUM}(?:\s*-\s*\d+(?:\.5)?)?\s*-?\s*(?:NPTF?|PT|PF|PS|BSPP?T?)${END}`), () => ({ t: 'stop', stop: 'pipe' })],
+  ...PIPES,
   ...THREADS,
   // ── 구멍이 아닌 지름과 모따기 ──
   [at(String.raw`(?:P\.?C\.?D\.?|B\.?C\.?D?\.?|BOLT\s*CIRCLE)\s*[:=]?\s*\u2300?\s*${NUM}`), () => ({ t: 'skip' })],
@@ -126,19 +135,19 @@ const RULES: readonly Rule[] = [
   [at(String.raw`(?:TAP(?:PED|S)?|THREAD|TYP|HOLES?|NEAR\s*SIDE|EQ(?:UALLY)?\.?\s*(?:SP(?:ACED|\.)?)?|ON|OF|AND|FOR|REF|FULL|X)${END}|탭|나사|구멍|タップ|[()/&,;:.+-]`), () => ({ t: 'skip' })],
 ];
 /** 맨 앞의 개수: 뒤에 구멍이나 나사의 크기가 와야 한다 */
-const COUNT = at(String.raw`\(?\s*(\d{1,3})\s*[-X]\s*\)?\s*(?=\u2300|M\s?\d|#|${NUM}\s*-\s*\d|${NUM}\s*(?:DRILL|DR${END}|드릴|キリ|TAP|탭|REAM|RM|리머|リーマ|铰)|TAP|탭|REAM|리머|DRILL|드릴|C\s*['/.-]?\s*BORE|\u2334|(?:FROM|VON|FAR|BACK|REAR)\s|[뒷배]\s*면|바닥|아랫|밑|裏|背面|下面)`);
+const COUNT = at(String.raw`\(?\s*(\d{1,3})\s*[-X]\s*\)?\s*(?=\u2300|M\s?\d|#|${NUM}\s*-\s*\d|${NUM}\s*(?:DRILL|DR${END}|드릴|キリ|TAP|탭|REAM|RM|리머|リーマ|铰)|(?:RC|RP|G|${MARK})\s*\d|${NUM}(?:\s*-\s*\d+(?:\.5)?)?\s*-?\s*${MARK}|TAP|탭|REAM|리머|DRILL|드릴|C\s*['/.-]?\s*BORE|\u2334|(?:FROM|VON|FAR|BACK|REAR)\s|[뒷배]\s*면|바닥|아랫|밑|裏|背面|下面)`);
 
 /** 글의 꼴을 하나로: 대문자, 지름 기호, 곱하기 기호, 네모 괄호 안의 다른 단위 */
 const plain = (t: string): string => t.normalize('NFKC').toUpperCase().replace(/[\u00d8\u03a6\u2205\u2300\u29b0]/g, '\u2300').replace(/[\u00d7\u2715\u2716*]/g, 'X').replace(/[\u2019\u2018`\u00b4]/g, "'").replace(/[\u2013\u2014\u2212\u2010\u2011]/g, '-').replace(/\[[^\]]*\]/g, ' ');
 
 /** 구멍의 글일 수 있는가: 도면의 글은 거의 다 아니므로 먼저 가볍게 거른다 */
-const MAYBE = /[\u2300\u2334]|M\s?\d|#\s?\d|\d\s*-\s*\d|\d\s*(?:UN|NPT|PT|PF|PS|BSP|REAM|RM|C\.?\s?B|DR)|(?:PT|PF|PS|RC|RP|NPT|G|BSPP?T?)\s*\d|BORE|DRILL|드릴|리머|자리\s*파기|카운터|キリ|座ぐり|ザグリ|リーマ|钻|铰|沉孔|FACE|FLACHSENK/;
+const MAYBE = /[\u2300\u2334]|M\s?\d|#\s?\d|\d\s*-\s*\d|\d\s*(?:UN|NPT|PT|PF|PS|BSP|REAM|RM|C\.?\s?B|DR)|(?:NPTF?|PT|PF|PS|RC|RP|G|BSP[PT]?)\s*\d|BORE|DRILL|드릴|리머|자리\s*파기|카운터|キリ|座ぐり|ザグリ|リーマ|钻|铰|沉孔|FACE|FLACHSENK/;
 /** 글 하나. 구멍의 글이 아니면(지름도 나사도 자리파기도 없으면) null. 한 문단이 넘는 글(주기 사항)은 구멍의 글이 아니다 */
 export function readCallout(text: string): Callout | null {
   if (text.length > 400) return null;
   const s = plain(text);
   if (!MAYBE.test(s)) return null;
-  const out: Callout = { count: null, dia: null, depth: null, thru: false, thread: null, bore: null, sink: null, ream: null, side: null, stop: [], twice: false, odd: [] };
+  const out: Callout = { count: null, dia: null, depth: null, thru: false, thread: null, pipe: null, bore: null, sink: null, ream: null, side: null, stop: [], twice: false, odd: [] };
   const list: (Token & { near: boolean })[] = [];
   let k = 0;
   let word = '';
@@ -162,7 +171,9 @@ export function readCallout(text: string): Callout | null {
         COUNT.lastIndex = k;
         // 1/4-20이나 10-32 UNF의 앞 수는 개수가 아니다
         const own = COUNT.exec(s);
-        const size = own && THREADS.some(([re, make]) => { re.lastIndex = k; const m = re.exec(s); return !!m && !!make(m); });
+        const read = ([re, make]: Rule): Token | null => { re.lastIndex = k; const m = re.exec(s); return m && make(m); };
+        const pipe = own && read(PIPES[1]!)?.pipe;
+        const size = pipe ? pipe.sized : own && THREADS.some(read);
         if (own && !size) {
           out.count ??= Number(own[1]);
           k = COUNT.lastIndex;
@@ -192,7 +203,7 @@ export function readCallout(text: string): Callout | null {
 
   // ── 뜻 ──
   /** 깊이와 관통이 붙을 데 */
-  let on = 'hole' as 'hole' | 'thread' | 'bore' | 'sink' | 'ream';
+  let on = 'hole' as 'hole' | 'thread' | 'pipe' | 'bore' | 'sink' | 'ream';
   const hole = (v: number): void => {
     if (out.dia !== null && Math.abs(out.dia - v) > 1e-9) out.twice = true;
     out.dia ??= v;
@@ -243,15 +254,24 @@ export function readCallout(text: string): Callout | null {
     } else if (q.t === 'depth') {
       if (on === 'bore') out.bore!.depth ??= q.v!;
       else if (on === 'thread') out.thread!.depth ??= q.v!;
+      else if (on === 'pipe') out.pipe!.depth ??= q.v!;
       else if (on === 'ream') out.ream!.depth ??= q.v!;
       else if (on === 'hole') out.depth ??= q.v!;
       // 접시에 적은 깊이는 지름과 각에서 나온 것과 다를 수 있다: 사람이 본다
       else out.odd.push(String(q.v));
     } else if (q.t === 'thru') {
       if (on === 'thread') out.thread!.thru = true;
+      else if (on === 'pipe') out.pipe!.thru = true;
       else out.thru = true;
     } else if (q.t === 'hole') on = 'hole';
-    else if (q.t === 'stop') stop(q.stop!);
+    else if (q.t === 'stop') {
+      stop(q.stop!);
+      if (q.pipe) {
+        if (out.pipe && out.pipe.name !== q.pipe.name) out.twice = true;
+        out.pipe ??= { ...q.pipe, depth: null, thru: false };
+        on = 'pipe';
+      }
+    }
     else if (q.t === 'side') out.side = q.side!;
   }
   // 「⌀10 REAM ⌀9.8 DRILL」처럼 어느 것이 리머인지 차례로 알 수 없는 글: 리머는 앞 드릴보다 굵다

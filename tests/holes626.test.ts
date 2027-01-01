@@ -116,6 +116,8 @@ it('나사의 바깥지름과 피치를 이름에서 읽는다', () => {
     return `${Number(dia.toFixed(3))} ${Number(pitch.toFixed(3))} ${from}`;
   };
   expect(['M8 TAP', 'TAP M10X1.25', 'M6x1 GEWINDEBOHRER', '1/4-20 TAP', '#10-32 TAP', '1-1/8-7 UNC TAP', 'T5 M6 TAP', 'SPIRAL TAP'].map(mm)).toEqual(['8 1.25 coarse', '10 1.25 name', '6 1 name', '6.35 1.27 name', '4.826 0.794 name', '28.575 3.629 name', '0 0 null', '0 0 null']);
+  // 656차: 관용 나사의 1/4은 관의 호칭이다. 전에는 6.35로 읽었다
+  expect(['THREAD MILL NPT1/4-18', '1/4-18 NPT TAP', 'PT1/4-19 TAP'].map(mm)).toEqual(['0 1.411 name', '0 1.411 name', '0 1.337 name']);
 });
 
 it('앞에 Z를 적지 않은 프로그램도 첫 구멍부터 뚫는다', () => {

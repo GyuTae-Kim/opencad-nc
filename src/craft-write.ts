@@ -22,6 +22,7 @@
  * | Heidenhain | `CYCL DEF 201`(Q200 · Q201 · Q206 · Q211 · Q208 · Q203 · Q204) | TNC 410 사용 설명서 127쪽(525차가 읽음): Q208이 0이면 들어간 이송으로 나온다 |
  * | Fanuc · Haas · Mach3 · GRBL | `G1` 둘 | 제조사의 G85 쪽을 읽지 못했다 |
  * - 655차: 나사 밀링은 어느 컨트롤러에서나 헬리컬 이동(G2 · G3와 Z, Heidenhain은 CP)이다. 반 바퀴마다 한 줄이고, Z는 늘 처음에서 셈해 적으므로 반올림이 쌓이지 않는다. 공구 지름 보정은 쓰지 않는다: 길은 공구의 가운데다.
+ * - 656차: 테이퍼 나사의 나선은 90도마다 한 줄이다. 줄마다 반지름이 조금씩 달라 원호의 가운데(I · J, CC)도 줄마다 다르고, 이송도 그 줄의 반지름에서 셈한 것이다.
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -29,6 +30,7 @@
 import { drills, lowOf, stockShape, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { MOVE_FEED, MOVE_RAPID, type NcDialect } from './model';
 import { NcWriter, type Planned } from './nc-write';
+import { PIPE } from './pipe-thread';
 
 export const CRAFT_DIALECTS = ['fanuc', 'haas', 'siemens', 'heidenhain', 'linuxcnc', 'mach3', 'grbl'] as const;
 export type CraftDialect = (typeof CRAFT_DIALECTS)[number] & NcDialect;
@@ -139,6 +141,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     const block: CraftBlock = { part: cut.part, from: w.lines.length, to: 0, plan: [w.plan.length, 0], holes: null };
     put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     if (p.thread) put(w.say(`${p.thread.left ? 'LEFT' : 'RIGHT'} HAND ${p.thread.side === 'in' ? 'INSIDE' : 'OUTSIDE'} - PATH OF TOOL CENTER, NO G41 G42`));
+    if (p.thread?.pipe) put(w.say(cut.thread!.cone ? `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - TAPER 1 IN 16, WIDE END AT Z${plain(at(cut.thread!.cone.face))}` : `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - STRAIGHT`));
     w.go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
     w.go(MOVE_RAPID, x, y, safe, 0);
     if (cut.holes.length) block.holes = drill(w, cut, p, h, safe);

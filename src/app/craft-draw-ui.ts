@@ -4,8 +4,10 @@
  * - 도면의 단위가 적혀 있지 않거나 새 프로그램의 단위와 다르면 묻는다. 고르기 전에는 짓지 않는다.
  * - 고른 윤곽은 번호가 아니라 윤곽의 이름(크기와 자리)으로 기억한다: 레이어를 끄거나 다른 도면을 열어 번호가 바뀌어도 엉뚱한 윤곽을 깎지 않는다.
  * - 649차: 닫히지 않은 선은 윤곽 다음의 번호를 받는다. 선의 처음(왼쪽과 오른쪽의 기준)을 그림에 ○로 보인다.
+ * - 656차: 앞면의 가공에는 실선만, 둘째 물림의 가공에는 숨은선만 권한다(src/back-lines.ts). 고르는 것은 사람이다.
  * - 도면은 이 창이 열려 있는 동안만 들고 있는다. 원점과 각과 끈 레이어는 같은 파일을 다시 열면 돌아온다.
  */
+import { backLines, sidesOf, type BackLine, type Sided } from '../back-lines';
 import type { CraftJob } from '../craft';
 import { UNIT_MM, dxfKind, readDxf, runsOf, type DxfDrawing, type DxfFault, type DxfSkip, type DxfUnit } from '../dxf';
 import { guessEncoding } from '../encoding';
@@ -108,6 +110,9 @@ export class SheetPanel {
   lines: Outlines | null = null;
   /** 653차: 도면에서 읽은 구멍의 묶음(lines와 함께) */
   holes: HoleSheet | null = null;
+  /** 656차: 숨은선으로 그린 것들과, 윤곽마다 같은 면의 선만 센 겹 */
+  back: BackLine[] = [];
+  private sides: Sided[] = [];
   private scale = 1;
   private busy = 0;
   private why: HTMLElement | null = null;
@@ -182,30 +187,37 @@ export class SheetPanel {
   centers(ids: readonly string[]): [number, number][] {
     return this.edges(ids).map((l): [number, number] => ((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])(boxOf(l)));
   }
+  /** 그 물림에서 보이는 면의 윤곽과 그 겹. 둘째 물림에는 숨은선의 것과 부품의 둘레 */
+  private seen(rear: boolean): { l: Outline; depth: number }[] {
+    return (this.lines?.loops ?? []).flatMap((l, k) => ((q) => (l.dash !== 'center' && (rear ? q.back || !q.depth : !q.back) ? [{ l, depth: q.depth }] : []))(this.sides[k]!));
+  }
   /** 모따기를 권할 윤곽: 공구가 안으로 다니는 것(포켓 · 구멍)과 밖으로 다니는 것(부품 · 섬) */
-  brims(): { loops: string[]; islands: string[] } {
-    const of = (odd: number): string[] => (this.lines?.loops ?? []).flatMap((x) => (x.depth % 2 === odd ? [x.id] : []));
+  brims(rear = false): { loops: string[]; islands: string[] } {
+    const of = (odd: number): string[] => this.seen(rear).flatMap((x) => (x.depth % 2 === odd ? [x.l.id] : []));
     return { loops: of(1), islands: of(0) };
   }
-  /** 고르지 않은 윤곽들 */
-  others(ids: readonly string[]): string[] {
+  /** 고르지 않은 윤곽들. 앞면의 모따기에 숨은선의 것은 닿지 않는다 */
+  others(ids: readonly string[], rear = false): string[] {
     const own = new Set(ids);
-    return (this.lines?.loops ?? []).flatMap((x) => (own.has(x.id) ? [] : [x.id]));
+    return (this.lines?.loops ?? []).flatMap((x, k) => (own.has(x.id) || (!rear && (x.dash === 'center' || this.sides[k]!.back)) ? [] : [x.id]));
   }
-  /** 권하는 것: 바깥 윤곽 · 포켓 · 섬 · 가장 많은 같은 구멍 · 닫히지 않은 선 */
-  suggest(kind: 'outline' | 'cavity' | 'marks' | 'line'): string[] {
-    if (kind === 'line') return (this.lines?.open ?? []).map((x) => x.id);
-    const l = this.lines?.loops ?? [];
-    if (kind === 'outline') return l.filter((x) => !x.depth).map((x) => x.id);
-    if (kind === 'cavity') return l.filter((x) => x.depth === 1 && !x.circle).map((x) => x.id);
+  /** 권하는 것: 바깥 윤곽 · 포켓 · 섬 · 가장 많은 같은 구멍 · 닫히지 않은 선. 둘째 물림의 포켓은 권하지 않고 따로 모아 보인다(craft-back-ui.ts) */
+  suggest(kind: 'outline' | 'cavity' | 'marks' | 'line', rear = false): string[] {
+    if (kind === 'line') {
+      const drawn = this.all.some((x) => !x.dash);
+      return (this.lines?.open ?? []).flatMap((x) => ((rear ? x.dash === 'hidden' : !drawn || !x.dash) ? [x.id] : []));
+    }
+    const l = this.seen(rear);
+    if (kind === 'outline') return l.flatMap((x) => (x.depth ? [] : [x.l.id]));
+    if (kind === 'cavity') return rear ? [] : l.flatMap((x) => (x.depth === 1 && !x.l.circle ? [x.l.id] : []));
     const groups: Outline[][] = [];
-    for (const x of l) if (x.circle) (groups.find((g) => Math.abs(g[0]!.circle!.r - x.circle!.r) <= 1e-3 * x.circle!.r) ?? groups[groups.push([]) - 1]!).push(x);
+    for (const { l: x } of l) if (x.circle && (!rear || x.dash === 'hidden')) (groups.find((g) => Math.abs(g[0]!.circle!.r - x.circle!.r) <= 1e-3 * x.circle!.r) ?? groups[groups.push([]) - 1]!).push(x);
     return groups.reduce<Outline[]>((q, g) => (g.length > q.length ? g : q), []).map((x) => x.id);
   }
-  /** 고른 포켓 바로 안의 윤곽들 */
+  /** 고른 포켓 바로 안의, 같은 면의 윤곽들 */
   isles(ids: readonly string[]): string[] {
     const own = new Set(this.at(ids).map((n) => n - 1));
-    return (this.lines?.loops ?? []).filter((x) => own.has(x.parent)).map((x) => x.id);
+    return (this.lines?.loops ?? []).filter((x, k) => ((q) => x.dash !== 'center' && own.has(q.parent) && q.back === this.sides[q.parent]!.back)(this.sides[k]!)).map((x) => x.id);
   }
 
   // ───────────────────────── 읽기 ─────────────────────────
@@ -252,6 +264,7 @@ export class SheetPanel {
     const turn = ++this.busy;
     const alive = (): boolean => this.live && turn === this.busy;
     this.lines = this.holes = null;
+    this.back = [];
     this.pending = false;
     this.told.textContent = '';
     const unit = this.unit();
@@ -271,8 +284,9 @@ export class SheetPanel {
         const runs = await sliced(runsOf(drawing, on, this.scale, s.bend!), alive);
         const got = runs && (await sliced(outlinesOf(runs, s.join!), alive));
         const sets = got && !this.host.lathe ? await sliced(holeSets({ lines: got, runs, drawing, scale: this.scale, mm: this.host.inch() ? 25.4 : 1, off: new Set(s.off), known: new Set(drawing.layers.map((l) => l.name)) }), alive) : { sets: [], lost: [] };
-        if (!got || !sets || !alive()) return;
-        [this.lines, this.holes] = [got, sets];
+        const back = got && !this.host.lathe ? await sliced(backLines(got, s.join!), alive) : [];
+        if (!got || !sets || !back || !alive()) return;
+        [this.lines, this.holes, this.back, this.sides] = [got, sets, back, sidesOf(got.loops)];
         this.told.textContent = '';
       } catch (e) {
         if (!alive()) return;
@@ -390,7 +404,7 @@ export class SheetPanel {
       const rows: { from: number; to: number; l: Outline }[] = [];
       for (const [k, l] of loops.entries()) {
         const was = rows[rows.length - 1];
-        if (was && l.circle && was.l.circle && l.depth === was.l.depth && l.layer === was.l.layer && Math.abs(l.circle.r - was.l.circle.r) <= 1e-3 * l.circle.r) was.to = k;
+        if (was && l.circle && was.l.circle && this.sides[k]!.depth === this.sides[k - 1]!.depth && l.dash === was.l.dash && l.layer === was.l.layer && Math.abs(l.circle.r - was.l.circle.r) <= 1e-3 * l.circle.r) was.to = k;
         else rows.push({ from: k, to: k, l });
       }
       /** 한 레이어에 선이 많으면(글자를 선으로 푼 것) 한 줄에 */
@@ -412,7 +426,7 @@ export class SheetPanel {
             'table',
             { class: 'grid ce-table', 'aria-label': '도면에서 이은 윤곽' },
             h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '번호'), h('th', { class: 'num' }, `크기(${this.host.inch() ? 'inch' : 'mm'})`), h('th', {}, '레이어'), h('th', {}, '놓인 데'), this.host.lathe ? null : h('th', {}, '권하는 가공'))),
-            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(span(from, to)), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥'), this.host.lathe ? null : h('td', {}, l.depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : l.depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레'))), ...lines.map(({ from, to }) => ((a, z) => h('tr', {}, cell(span(loops.length + from, loops.length + to)), cell(from === to ? len(a.length) : `${len(z.length)} ~ ${len(a.length)}`), h('td', { translate: 'no' }, a.layer), h('td', {}, a.closed ? '스스로 가로지르는 선(길이)' : '닫히지 않은 선(길이)'), this.host.lathe ? null : h('td', {}, '따라 깎기')))(open[from]!, open[to]!))),
+            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(span(from, to)), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, this.host.lathe ? (l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥') : this.sides[from]!.back ? '뒷면(숨은선)' : this.sides[from]!.depth ? `${fmtInt(this.sides[from]!.depth)}겹 안` : '가장 바깥'), this.host.lathe ? null : h('td', {}, this.advice(l, this.sides[from]!)))), ...lines.map(({ from, to }) => ((a, z) => h('tr', {}, cell(span(loops.length + from, loops.length + to)), cell(from === to ? len(a.length) : `${len(z.length)} ~ ${len(a.length)}`), h('td', { translate: 'no' }, a.layer), h('td', {}, a.closed ? '스스로 가로지르는 선(길이)' : '닫히지 않은 선(길이)'), this.host.lathe ? null : h('td', {}, '따라 깎기')))(open[from]!, open[to]!))),
           ),
         ),
       );
@@ -433,6 +447,12 @@ export class SheetPanel {
       );
     }
     return out;
+  }
+  /** 그 윤곽에 권하는 가공 */
+  private advice(l: Outline, { depth, back }: Sided): string {
+    if (l.dash === 'center') return '중심선';
+    if (back) return depth % 2 ? (l.circle ? '둘째 물림의 구멍이나 포켓' : '둘째 물림의 포켓') : '둘째 물림의 남길 섬';
+    return depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레';
   }
   private plan(loops: readonly Outline[], open: readonly Strand[], notes: Outlines['notes']): HTMLElement {
     const a = ((this.host.sheet().tilt ?? 0) * Math.PI) / 180;
