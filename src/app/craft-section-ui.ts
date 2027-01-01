@@ -47,7 +47,7 @@ interface SectionHost {
   /** 652차: 두 물림으로 깎는가. 그러면 바깥을 깎을 끝은 나누는 자리가 정한다 */
   two(): boolean;
   /** 안(구멍)을 내는 물림. 둘째면 척이 반대쪽에 있는 것으로 읽고, 아직 고르지 않았으면(null) 읽지 않는다 */
-  hole(): 1 | 2 | null;
+  hole(): 1 | 2 | 'both' | null;
   /** 읽은 것이 바뀌었다: 다시 짓는다 */
   changed(): void;
 }
@@ -145,8 +145,11 @@ export class SectionCard {
   private read(): void {
     const ask = this.ask();
     const hole = this.host.hole();
-    this.got = ask && readSection(hole === 1 ? ask : { ...ask, hole: false, stop: { ...ask.stop, in: null } });
-    this.far = ask?.in.length && hole === 2 ? readSection({ ...ask, chuck: ask.chuck === 'low' ? 'high' : 'low' }) : null;
+    // 653차: 두 물림에서 저마다 내면 두 쪽에서 읽는다. 어디까지인지는 만나는 자리가 정한다
+    const both = hole === 'both';
+    const own = ask && (both ? { ...ask, far: true, stop: { ...ask.stop, in: null } } : ask);
+    this.got = own && readSection(hole === 1 || both ? own : { ...own, hole: false, stop: { ...own.stop, in: null } });
+    this.far = own?.in.length && (hole === 2 || both) ? readSection({ ...own, chuck: own.chuck === 'low' ? 'high' : 'low' }) : null;
   }
   /** 도면을 읽는 물음(고르지 않은 것이 있으면 null) */
   ask(): SectionAsk | null {
@@ -210,8 +213,8 @@ export class SectionCard {
         p.at === 'own' ? num('own', lie ? '축이 놓인 도면의 X' : '축이 놓인 도면의 Y', `${lie ? '축이 놓인 도면의 X' : '축이 놓인 도면의 Y'}(${u})`) : null,
         choose('size', '세로 치수', [['rad', '실제 모양대로(축에서 겉까지가 반지름)'], ['dia', '늘여 그림(축에서 겉까지가 지름)']]),
       ),
-      f.row('깎을 끝', h('span', {}, '깎을 끝'), this.host.two() ? null : num('stopOut', '바깥을 깎을 끝의 Z(비우면 모양의 끝)', '바깥 끝의 Z(비우면 모양의 끝)'), num('stopIn', '안을 깎을 끝의 Z(비우면 모양의 끝)', '안 끝의 Z(비우면 모양의 끝)')),
-      h('p', { class: 'ce-note' }, this.host.two() ? '바깥은 나누는 자리까지 깎습니다. 안을 깎을 끝은 구멍을 내는 물림의 Z로 넣으십시오. 뚫린 구멍이면 모양의 끝보다 척 쪽으로 넣습니다.' : '끝의 Z를 모양의 끝보다 척 쪽으로 넣으면 끝의 지름 그대로 더 깎습니다. 부품을 잘라 낼 자리나 뚫린 구멍에 쓰십시오.'),
+      f.row('깎을 끝', h('span', {}, '깎을 끝'), this.host.two() ? null : num('stopOut', '바깥을 깎을 끝의 Z(비우면 모양의 끝)', '바깥 끝의 Z(비우면 모양의 끝)'), this.host.hole() === 'both' ? null : num('stopIn', '안을 깎을 끝의 Z(비우면 모양의 끝)', '안 끝의 Z(비우면 모양의 끝)')),
+      h('p', { class: 'ce-note' }, this.host.hole() === 'both' ? '바깥은 나누는 자리까지, 구멍은 저마다의 바닥이나 구멍이 만나는 자리까지 깎습니다.' : this.host.two() ? '바깥은 나누는 자리까지 깎습니다. 안을 깎을 끝은 구멍을 내는 물림의 Z로 넣으십시오. 뚫린 구멍이면 모양의 끝보다 척 쪽으로 넣습니다.' : '끝의 Z를 모양의 끝보다 척 쪽으로 넣으면 끝의 지름 그대로 더 깎습니다. 부품을 잘라 낼 자리나 뚫린 구멍에 쓰십시오.'),
       ...(why ? [h('p', { class: 'ud-error' }, h('b', {}, '단면을 읽지 못했습니다.')), h('ul', { class: 'rs-why' }, ...why.map((x) => h('li', {}, x)))] : []),
       ...(this.got?.ok && !why ? this.found(this.got) : []),
     );
@@ -237,7 +240,8 @@ export class SectionCard {
   private sunk(s: Extract<Section, { ok: true }>): HTMLElement[] {
     return (['out', 'in'] as const).flatMap((side) => {
       const l = s.form[side]?.dips ?? [];
-      if (!l.length) return [];
+      // 두 쪽에서 내는 구멍이면 반대쪽의 것일 수 있다
+      if (!l.length || (side === 'in' && this.host.hole() === 'both')) return [];
       const some = [...l].sort((a, b) => b.t - a.t);
       const text = some.slice(0, 6).map((d) => `Z${this.len(d.from)} ~ Z${this.len(d.to)} (${this.len(d.t)})`).join(', ') + (l.length > 6 ? ' …' : '');
       return [h('p', {}, h('b', {}, side === 'out' ? '바깥에 들어갔다 나오는 데가 있습니다.' : '안에 들어갔다 나오는 데가 있습니다.'), ' ', h('span', {}, '깎는 가공에 날의 꼴(두 변의 각과 길이)을 넣으면 날이 닿지 않는 데까지 깎고, 비우면 그 위를 곧게 지납니다.'), ' ', h('span', {}, `자리와 깊이(반지름으로): ${text}`))];

@@ -24,6 +24,8 @@ export interface Run {
   segs: Seg[];
   closed: boolean;
   single: boolean;
+  /** 653차: 숨은선이나 중심선으로 그린 것 */
+  dash?: 'hidden' | 'center';
 }
 export interface Outline {
   /** 도면을 다시 읽어도 같은 윤곽이면 같은 이름 */
@@ -39,6 +41,7 @@ export interface Outline {
   /** 몇 겹 안에 들었나와 바로 바깥의 윤곽(없으면 -1) */
   depth: number;
   parent: number;
+  dash?: 'hidden' | 'center';
 }
 /** same = 똑같이 겹쳐 그림(하나만 씀), lap = 일부가 겹침, open = 벌어진 끝, fork = 셋 넘게 만남, cross = 스스로 가로지름, pair = 다른 윤곽을 가로지름 */
 export type OutlineFault = 'same' | 'lap' | 'open' | 'fork' | 'cross' | 'pair';
@@ -58,6 +61,7 @@ export interface Strand {
   length: number;
   box: [x0: number, y0: number, x1: number, y1: number];
   closed: boolean;
+  dash?: 'hidden' | 'center';
 }
 export interface Outlines {
   loops: Outline[];
@@ -181,7 +185,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
 
   // ── 잇기 ──
   /** 이어진 토막들. 끝 0 = 처음, 1 = 끝 */
-  const chains: { segs: Seg[]; layer: string; closed: boolean; dead: boolean }[] = kept.map((r) => ({ segs: r.segs.slice(), layer: r.layer, closed: r.closed, dead: false }));
+  const chains: { segs: Seg[]; layer: string; closed: boolean; dead: boolean; dash: Run['dash'] }[] = kept.map((r) => ({ segs: r.segs.slice(), layer: r.layer, closed: r.closed, dead: false, dash: r.dash }));
   const endOf = (c: number, end: 0 | 1): [number, number] => ((l) => (end ? [l[l.length - 1]!.bx, l[l.length - 1]!.by] : [l[0]!.ax, l[0]!.ay]))(chains[c]!.segs);
   /** 여기서는 잇지 않는다(셋 넘게 모인 끝) */
   const stuck = new Set<string>();
@@ -270,7 +274,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
   // ── 닫힌 것과 벌어진 것 ──
   const open: Strand[] = [];
   /** 이은 차례와 그린 방향이 달라도 같은 쪽을 처음으로: 왼쪽과 오른쪽이 여기서 정해진다 */
-  const strand = (l: Edge[], layer: string, closed: boolean): void => {
+  const strand = (l: Edge[], layer: string, closed: boolean, dash: Run['dash']): void => {
     const [a, b] = [l[0]!, l[l.length - 1]!];
     const by = b.bx - a.ax;
     const back = !closed && (Math.abs(by) > 10 * fine ? by < 0 : b.by < a.ay);
@@ -278,32 +282,54 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     const [box, length] = [boxOf(edges), edges.reduce((q, e) => q + lengthOf(e), 0)];
     const z = edges[edges.length - 1]!;
     // 네모의 두 대각선은 크기와 길이가 같다: 두 끝까지 이름에
-    open.push({ id: ['-', ...[...box, length, edges[0]!.ax, edges[0]!.ay, z.bx, z.by].map((v) => v.toFixed(3))].join(' '), edges, layer, length, box, closed });
+    open.push({ id: ['-', ...[...box, length, edges[0]!.ax, edges[0]!.ay, z.bx, z.by].map((v) => v.toFixed(3))].join(' '), edges, layer, length, box, closed, ...(dash ? { dash } : {}) });
   };
-  const made: { edges: Edge[]; layer: string }[] = [];
+  const made: { edges: Edge[]; layer: string; dash: Run['dash'] }[] = [];
   const tips: { x: number; y: number; c: number }[] = [];
   for (const [k, c] of chains.entries()) {
     if (c.dead) continue;
     const edges = c.segs.map(segEdge).filter((e) => lengthOf(e) > fine / 10);
     if (!edges.length) continue;
-    if (c.closed) made.push({ edges, layer: c.layer });
+    if (c.closed) made.push({ edges, layer: c.layer, dash: c.dash });
     else {
-      strand(edges, c.layer, false);
+      strand(edges, c.layer, false, c.dash);
       for (const end of [0, 1] as const) if (!stuck.has(`${k} ${end}`)) tips.push(((p) => ({ x: p[0], y: p[1], c: k }))(endOf(k, end)));
     }
   }
+  // 653차: X의 차례로 늘어놓고 곁에서부터 본다. 전에는 끝마다 모든 끝과 견주어, 벌어진 선이 2만 개인 도면을 잇는 데 1분이 걸렸다
+  const byX = tips.map((_, i) => i).sort((a, b) => tips[a]!.x - tips[b]!.x);
+  const rank = new Int32Array(tips.length);
+  byX.forEach((i, k) => (rank[i] = k));
+  /** 이미 말한 끝의 벌어진 거리(아직이면 -1) */
+  const told = new Float64Array(tips.length).fill(-1);
   for (const [i, t] of tips.entries()) {
     if (i % 256 === 255) yield;
+    /** X가 by 안인 다른 끝들을 가까운 차례로. 거짓을 돌려주면 그쪽은 그친다 */
+    const around = (see: (q: (typeof tips)[number], j: number, dx: number) => boolean): void => {
+      for (const way of [-1, 1]) for (let k = rank[i]! + way; k >= 0 && k < byX.length && see(tips[byX[k]!]!, byX[k]!, Math.abs(tips[byX[k]!]!.x - t.x)); k += way);
+    };
     let gap = Infinity;
-    for (const [j, q] of tips.entries()) if (i !== j) gap = Math.min(gap, Math.hypot(q.x - t.x, q.y - t.y));
+    around((q, _, dx) => {
+      if (dx > gap) return false;
+      gap = Math.min(gap, Math.hypot(q.x - t.x, q.y - t.y));
+      return true;
+    });
     // 벌어진 한 곳을 두 끝에서 두 번 말하지 않는다
-    if (!notes.some((n) => n.text === 'open' && Math.abs(n.gap - gap) < 1e-9 && Math.hypot(n.x - t.x, n.y - t.y) <= gap + 1e-9)) note('open', t.x, t.y, gap);
+    let twice = false;
+    around((q, j, dx) => {
+      if (twice || dx > gap + 1e-9) return false;
+      twice = told[j]! >= 0 && Math.abs(told[j]! - gap) < 1e-9 && Math.hypot(q.x - t.x, q.y - t.y) <= gap + 1e-9;
+      return true;
+    });
+    if (twice) continue;
+    told[i] = Number.isFinite(gap) ? gap : -1;
+    note('open', t.x, t.y, gap);
   }
 
   // ── 스스로 가로지르는 고리 ──
   const loops: Outline[] = [];
   const seen: { edges: Edge[]; area: number; length: number }[] = [];
-  for (const { edges: l, layer } of made) {
+  for (const { edges: l, layer, dash } of made) {
     yield;
     const shelf = new Shelf<number>(Math.max(size, (l.reduce((q, e) => q + lengthOf(e), 0) / l.length) * 1.5));
     l.forEach((e, k) => shelf.add(e, k));
@@ -327,7 +353,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     }
     if (hit) {
       note('cross', hit[0], hit[1]);
-      strand(l, layer, true);
+      strand(l, layer, true, dash);
       continue;
     }
     const area = areaOf(l);
@@ -343,7 +369,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     const box = boxOf(edges);
     const [c] = edges as [Edge];
     const round = c.r > 0 && edges.every((e) => e.r > 0 && Math.abs(e.r - c.r) <= 20 * fine && Math.hypot(e.cx - c.cx, e.cy - c.cy) <= 20 * fine) ? { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, r: (box[2] - box[0]) / 4 + (box[3] - box[1]) / 4 } : null;
-    loops.push({ id: [...box, length].map((v) => v.toFixed(3)).join(' '), edges, layer, area: Math.abs(area), length, box, circle: round, depth: 0, parent: -1 });
+    loops.push({ id: [...box, length].map((v) => v.toFixed(3)).join(' '), edges, layer, area: Math.abs(area), length, box, circle: round, depth: 0, parent: -1, ...(dash ? { dash } : {}) });
   }
 
   // ── 차례와 안팎: 큰 것부터. 크기가 같은 것(같은 구멍 여럿)은 왼쪽에서 오른쪽으로 ──

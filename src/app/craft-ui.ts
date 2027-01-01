@@ -5,11 +5,14 @@
  * - 값을 고칠 때마다 다시 짓고, 지은 글을 다시 읽어 넣은 치수 그대로일 때만 열거나 저장할 수 있다.
  * - 648차: 도면(DXF)을 고르면 그 윤곽의 바깥 둘레와 포켓과 구멍도 짓는다. 도면의 칸은 craft-draw-ui.ts, 길은 src/craft-draw.ts.
  * - 649차: 도면의 닫히지 않은 선을 따라 깎는 것(src/craft-line.ts)과 모서리의 모따기(src/craft-edge.ts). 떨어진 조각에 닿는 차례는 src/craft-loose.ts.
+ * - 653차: 도면의 구멍을 종류마다 한 묶음으로(craft-holes-ui.ts · src/craft-holes.ts). 칸 하나가 여러 가공으로 펴지므로, 말에 쓰는 번호는 가공의 번호가 아니라 칸의 번호(card)다.
  * - 넣은 값은 단위마다 따로 이 브라우저에 기억한다: 단위를 바꾸면 그 단위로 넣었던 값이 나온다. mm로 넣은 수를 인치로 읽는 일이 없다.
  */
 import './edit.css';
 import { drawn, drills, follows, lowOf, makeCraft, ring, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftKind, type CraftPart, type CraftText as Reason, type CraftTool, type CraftWhy } from '../craft';
 import { coneAt } from '../craft-edge';
+import { planHoles, type HoleJob, type HoleOp } from '../craft-holes';
+import { seeHoles, type HoleDoc, type HoleSeen, type HolesSeen } from '../craft-holes-check';
 import { partedBy, type Parted } from '../craft-loose';
 import { restParts, restRims } from '../craft-rest';
 import { checkCraft, type CraftDoc, type CraftFact, type CraftFault, type CraftSeen } from '../craft-check';
@@ -20,6 +23,7 @@ import { arcEdge, lengthOf, pointAt, type Edge } from '../rest-curve';
 import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { SheetPanel, numbersText, sheetIn, type Sheet } from './craft-draw-ui';
+import { HOLE_FAULT, HolesCard, TAP_FAULT, holeJob, holeLacks, holeNotes, holeTable, holeWhyRows, holesIn, picksOf, ROLE, tapWhy, type HolesHost, type HolesPick } from './craft-holes-ui';
 import { startTurnCraft } from './craft-turn-ui';
 import type { NcDoc } from './doc';
 import type { PanelHost } from './panel';
@@ -43,7 +47,9 @@ const TOOL_KEYS = ['h', 'dia', 'spin', 'feed', 'plunge'] as const;
 const PART_KEYS = ['top', 'floor', 'down', 'side', 'leave', 'under', 'angle', 'x', 'y', 'w', 'l', 'r', 'turn', 'n', 'start', 'nx', 'ny', 'px', 'py', 'q', 'tabW', 'tabH', 'more', 'point', 'tip', 'lift', 'last', 'bed', 'prior'] as const;
 type ToolKey = (typeof TOOL_KEYS)[number];
 type PartKey = (typeof PART_KEYS)[number];
-type Part = Record<ToolKey | PartKey, Num> & { kind: CraftKind; call: string; way: CraftPart['way']; enter: CraftPart['enter']; cycle: CraftPart['cycle'] } & {
+/** 653차: holes = 도면의 구멍 묶음. 칸 하나가 여러 가공으로 펴진다 */
+type Kind = CraftKind | 'holes';
+type Part = Record<ToolKey | PartKey, Num> & { kind: Kind; call: string; way: CraftPart['way']; enter: CraftPart['enter']; cycle: CraftPart['cycle'] } & {
   /** 648차: 고른 윤곽과 섬의 이름, 모두 걷어 내는가, 붙임살의 자리(둘레의 %), 공구가 들어가지 못하면 멈추는가 */
   loops: string[];
   islands: string[];
@@ -54,6 +60,7 @@ type Part = Record<ToolKey | PartKey, Num> & { kind: CraftKind; call: string; wa
   avoid: string[];
   follow: 'mid' | 'left' | 'right';
   wall: 'cuts' | 'done';
+  holes: HolesPick | null;
 };
 const JOB_KEYS = ['x', 'y', 'top', 'bottom', 'safe', 'gap', 'clear'] as const;
 type JobKey = (typeof JOB_KEYS)[number];
@@ -65,19 +72,21 @@ interface Store {
   inch: boolean;
   wcs: string;
   cool: boolean;
+  /** 653차: Fanuc의 강성 탭을 켜는 법 */
+  rigid: '' | 'm29' | 'set';
   mm: Values;
   in: Values;
 }
-const KINDS: Record<CraftKind, string> = { face: '윗면 깎기', pocket: '네모 포켓', round: '둥근 포켓', boss: '네모 바깥 둘레', disc: '둥근 바깥 둘레', bolt: '볼트 원의 구멍', grid: '격자의 구멍', outline: '도면의 바깥 둘레', cavity: '도면의 포켓', marks: '도면의 구멍', line: '도면의 선', edge: '도면의 모따기' };
+const KINDS: Record<Kind, string> = { face: '윗면 깎기', pocket: '네모 포켓', round: '둥근 포켓', boss: '네모 바깥 둘레', disc: '둥근 바깥 둘레', bolt: '볼트 원의 구멍', grid: '격자의 구멍', outline: '도면의 바깥 둘레', cavity: '도면의 포켓', marks: '도면의 구멍', holes: '도면의 구멍 묶음', line: '도면의 선', edge: '도면의 모따기' };
 const WCS = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
 /** 도면에서 고르는 가공인가 */
-const sheets = (k: CraftKind): k is 'outline' | 'cavity' | 'marks' | 'line' | 'edge' => drawn(k) || k === 'marks' || follows(k);
+const sheets = (k: Kind): k is 'outline' | 'cavity' | 'marks' | 'line' | 'edge' => k !== 'holes' && (drawn(k) || k === 'marks' || follows(k));
 /** 공구를 함께 쓰는 갈래: 깎기 · 구멍 · 모따기 */
-const family = (k: CraftKind): number => (k === 'edge' ? 2 : drills(k) ? 1 : 0);
-const opens = (k: CraftKind): boolean => k === 'pocket' || k === 'round';
+const family = (k: Kind): number => (k === 'holes' ? 3 : k === 'edge' ? 2 : drills(k) ? 1 : 0);
+const opens = (k: Kind): boolean => k === 'pocket' || k === 'round';
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 1e5) : []);
 const partIn = (v: Record<string, unknown>): Part => {
-  const kind = oneOf(v.kind, Object.keys(KINDS) as CraftKind[], 'face');
+  const kind = oneOf(v.kind, Object.keys(KINDS) as Kind[], 'face');
   return {
     ...(Object.fromEntries([...TOOL_KEYS, ...PART_KEYS].map((k) => [k, finiteIn(v[k])])) as Record<ToolKey | PartKey, Num>),
     kind,
@@ -93,6 +102,7 @@ const partIn = (v: Record<string, unknown>): Part => {
     avoid: strings(v.avoid),
     follow: oneOf(v.follow, ['mid', 'left', 'right'], 'mid'),
     wall: oneOf(v.wall, ['cuts', 'done'], 'cuts'),
+    holes: kind === 'holes' ? holesIn(v.holes) : null,
   };
 };
 const valuesIn = (v: unknown, inch: boolean): Values => {
@@ -102,16 +112,17 @@ const valuesIn = (v: unknown, inch: boolean): Values => {
 const read = (): Store => {
   const v = readJson<unknown>(KEY, {});
   const o = plain(v) ? v : {};
-  return { lathe: o.lathe === true, dialect: oneOf(o.dialect, ['', ...CRAFT_DIALECTS], ''), inch: o.inch === true, wcs: oneOf(o.wcs, ['', ...WCS], 'G54'), cool: o.cool === true, mm: valuesIn(o.mm, false), in: valuesIn(o.in, true) };
+  return { lathe: o.lathe === true, dialect: oneOf(o.dialect, ['', ...CRAFT_DIALECTS], ''), inch: o.inch === true, wcs: oneOf(o.wcs, ['', ...WCS], 'G54'), cool: o.cool === true, rigid: oneOf(o.rigid, ['', 'm29', 'set'], ''), mm: valuesIn(o.mm, false), in: valuesIn(o.in, true) };
 };
 
 /** 가공마다 꼭 넣는 칸의 이름(윗면 Z와 H는 비워도 된다) */
 const NAMES: Partial<Record<ToolKey | PartKey, string>> = { h: '길이 보정 번호(H)', top: '깎기 시작하는 윗면 Z', dia: '지름', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', floor: '바닥', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', leave: '옆에 남길 살', under: '바닥에 남길 살', angle: '내려가는 각', x: '가운데 X', y: '가운데 Y', w: '가로', l: '세로', r: '귀의 반지름', turn: '돌린 각', n: '구멍 수', start: '첫 구멍의 각', nx: 'X 쪽 구멍 수', ny: 'Y 쪽 구멍 수', px: 'X 쪽 사이', py: 'Y 쪽 사이', q: '한 번에 들어가는 깊이', tabW: '붙임살의 폭', tabH: '붙임살의 두께', more: '끝에서 더 나갈 거리', point: '날의 각', tip: '끝 지름', lift: '모따기 아래로 공구 끝을 더 내릴 깊이', last: '마지막 층의 깊이', bed: '벽의 바닥', prior: '벽을 깎은 공구의 지름' };
-const own = (kind: CraftKind, key: ToolKey | PartKey): string => (key === 'floor' ? (kind === 'face' ? '남길 높이' : drills(kind) ? '구멍의 깊이(공구 끝)' : '바닥') : key === 'w' && (kind === 'round' || kind === 'disc') ? '지름(둥근 모양)' : key === 'w' && kind === 'bolt' ? '볼트 원의 지름' : key === 'w' && kind === 'edge' ? '모따기의 폭' : key === 'dia' && kind === 'edge' ? '가장 굵은 데의 지름' : key === 'x' && kind === 'grid' ? '첫 구멍 X' : key === 'y' && kind === 'grid' ? '첫 구멍 Y' : NAMES[key]!);
+const own = (kind: Kind, key: ToolKey | PartKey): string => (key === 'floor' ? (kind === 'face' ? '남길 높이' : kind !== 'holes' && drills(kind) ? '구멍의 깊이(공구 끝)' : '바닥') : key === 'w' && (kind === 'round' || kind === 'disc') ? '지름(둥근 모양)' : key === 'w' && kind === 'bolt' ? '볼트 원의 지름' : key === 'w' && kind === 'edge' ? '모따기의 폭' : key === 'dia' && kind === 'edge' ? '가장 굵은 데의 지름' : key === 'x' && kind === 'grid' ? '첫 구멍 X' : key === 'y' && kind === 'grid' ? '첫 구멍 Y' : NAMES[key]!);
 /** 붙임살의 자리(둘레의 몫). 0 ~ 100 밖의 수는 버린다 */
 const tabsIn = (t: string): number[] => t.split(/[\s,;]+/).flatMap((w) => (/^\d+(?:\.\d+)?$/.test(w) && Number(w) <= 100 ? [Number(w) / 100] : []));
 /** 그 가공이 쓰는 칸들(차례대로) */
 function needs(p: Part): (ToolKey | PartKey)[] {
+  if (p.kind === 'holes') return [];
   const at: PartKey[] = { face: [], pocket: ['x', 'y', 'w', 'l', 'r', 'turn'], round: ['x', 'y', 'w'], boss: ['x', 'y', 'w', 'l', 'r', 'turn'], disc: ['x', 'y', 'w'], bolt: ['x', 'y', 'w', 'n', 'start'], grid: ['x', 'y', 'nx', 'ny', ...(p.nx === 1 ? [] : ['px']), ...(p.ny === 1 ? [] : ['py']), 'turn'], outline: [], cavity: [], marks: [], line: [], edge: [] }[p.kind] as PartKey[];
   if (p.kind === 'line') return ['dia', 'spin', 'feed', 'plunge', 'more', 'floor', 'down', ...(p.follow === 'mid' ? [] : (['leave'] as const)), ...(p.enter === 'plunge' ? [] : (['angle'] as const))];
   if (p.kind === 'edge') return ['dia', 'point', 'tip', 'spin', 'feed', 'plunge', 'w', 'lift', ...(p.wall === 'done' ? (['bed', 'prior'] as const) : [])];
@@ -219,6 +230,17 @@ interface Done {
   now: NcPayload | null;
   seen: CraftSeen | null;
   parted: Parted[];
+  /** 653차: 구멍 묶음의 칸마다: 셈한 것과 그 가공들, 다시 읽어 잰 것 */
+  holes: Holes[];
+}
+interface Holes {
+  card: number;
+  job: HoleJob;
+  /** 셈의 몇째 묶음이 화면의 몇째 묶음인가 */
+  no: number[];
+  ops: HoleOp[];
+  seen: HoleSeen[];
+  fault: Extract<HolesSeen, { ok: false }> | null;
 }
 
 /** spare = 상자를 연 단추가 사라졌을 때 돌아갈 데 */
@@ -323,7 +345,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   function card(p: Part, k: number): HTMLElement {
     const l = (t: string): string => `${t}(${u()})`;
     const n = (key: ToolKey | PartKey, shown: string, range: Parameters<typeof f.num>[3], holder = ''): HTMLElement => field(own(p.kind, key), shown, p[key], range, (x) => setPart(k, { [key]: x }), holder);
-    const drill = drills(p.kind);
+    const drill = p.kind !== 'holes' && drills(p.kind);
     const byNumber = store.dialect !== 'siemens' && store.dialect !== 'heidenhain';
     const move = (by: number): void => {
       const parts = [...v().parts];
@@ -341,6 +363,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       return b;
     };
     const title = h('h4', {}, h('span', {}, `${fmtInt(k + 1)}번 가공`), ' ', h('span', {}, KINDS[p.kind]));
+    if (p.kind === 'holes') return h('section', { class: 'cr-card pl-form', role: 'group', 'aria-label': `${fmtInt(k + 1)}번 가공: ${uiText(KINDS[p.kind])}` }, h('div', { class: 'cr-title' }, title, h('div', { class: 'share-actions' }, act('위로', 'cr-up', !k, -1), act('아래로', 'cr-down', k === v().parts.length - 1, 1), act('빼기', 'cr-out', false, 0))), new HolesCard(holesHost(k)).el);
     const at = ((): (HTMLElement | null)[] => {
       const xy = [n('x', p.kind === 'grid' ? '첫 구멍 X' : '가운데 X', ANY), n('y', p.kind === 'grid' ? '첫 구멍 Y' : '가운데 Y', ANY)];
       if (p.kind === 'pocket' || p.kind === 'boss') return [...xy, n('w', l('가로'), SIZE), n('l', l('세로'), SIZE), n('r', l('귀의 반지름'), MONEY), n('turn', '돌린 각(도)', ANY)];
@@ -390,6 +413,23 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
             ]),
       ),
     );
+  }
+  /** 653차: 구멍 묶음의 칸이 부르는 것들 */
+  function holesHost(k: number): HolesHost {
+    return {
+      inch: () => store.inch,
+      dialect: () => store.dialect,
+      rigid: () => store.rigid,
+      setRigid: (rigid) => put({ rigid }),
+      pick: () => v().parts[k]!.holes!,
+      put: (patch) => setPart(k, { holes: { ...v().parts[k]!.holes!, ...patch } }),
+      read: () => panel.holes,
+      numbers: (ids) => numbersText(panel.at(ids).filter((n) => n)),
+      named: (t) => panel.named(t, 'circle'),
+      gone: (ids) => panel.gone(ids),
+      spots: (ids) => panel.centers(ids),
+      changed: build,
+    };
   }
   /** 모따기할 벽이 어떻게 깎였나 */
   function walled(p: Part, k: number): HTMLElement[] {
@@ -462,7 +502,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     ];
   }
   function adder(): HTMLElement {
-    const list = (Object.keys(KINDS) as CraftKind[]).map((kind) => {
+    const list = (Object.keys(KINDS) as Kind[]).map((kind) => {
       const b = h('button', { class: 'btn small', type: 'button', 'data-kind': kind }, KINDS[kind]);
       b.addEventListener('click', () => {
         const { parts } = v();
@@ -475,7 +515,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
           const cut = { loops: of(['cavity', 'loops'], ['marks', 'loops']), islands: of(['cavity', 'islands'], ['outline', 'loops']) };
           Object.assign(next, cut.loops.length + cut.islands.length ? cut : panel.brims());
           next.avoid = panel.others([...next.loops, ...next.islands]);
-        } else if (sheets(kind)) {
+        } else if (kind === 'holes') next.holes = { ...holesIn({}), sets: picksOf(panel.holes?.sets ?? [], store.inch) };
+        else if (sheets(kind)) {
           next.loops = panel.suggest(kind);
           if (kind === 'cavity') next.islands = panel.isles(next.loops);
         }
@@ -492,7 +533,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   // ───────────────────────── 셈 ─────────────────────────
 
   /** 넣지 않은 값들: [가공 번호(모두의 값이면 -1), 이름들] */
-  function lacks(): [number, string[]][] {
+  function lacks(): [number, (string | Node)[]][] {
     const x = v();
     const all: string[] = [...(store.dialect ? [] : ['컨트롤러']), ...(['x', 'y', 'top', 'bottom', 'safe', 'gap', 'clear'] as const).flatMap((k) => (x[k] === null ? [{ x: '소재의 가로(X)', y: '소재의 세로(Y)', top: '소재 윗면의 높이', bottom: '소재 바닥의 높이', safe: '안전 높이', gap: '윗면에서 이만큼 위부터 이송으로', clear: '소재의 옆에서 뗄 거리' }[k]] : []))];
     const missing = (p: Part): string[] => {
@@ -502,10 +543,11 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       const n = panel.gone([...p.loops, ...(p.kind === 'cavity' || p.kind === 'edge' ? p.islands : []), ...(p.kind === 'edge' ? p.avoid : [])]);
       return n ? [`이 도면에 없는 윤곽 ${fmtInt(n)}개`] : [];
     };
-    const parts = x.parts.map((p, k): [number, string[]] => [k, [...missing(p), ...(store.dialect === 'grbl' || p.call.trim() ? [] : ['공구 번호']), ...needs(p).flatMap((key) => (p[key] === null ? [own(p.kind, key)] : []))]]);
-    return [[-1, all] as [number, string[]], ...parts].filter(([, l]) => l.length);
+    const parts = x.parts.map((p, k): [number, (string | Node)[]] => p.kind === 'holes' ? [k, panel.asks ? ['도면의 단위'] : holeLacks(holesHost(k))] : [k, [...missing(p), ...(store.dialect === 'grbl' || p.call.trim() ? [] : ['공구 번호']), ...needs(p).flatMap((key) => (p[key] === null ? [own(p.kind, key)] : []))]]);
+    return [[-1, all] as [number, (string | Node)[]], ...parts].filter(([, l]) => l.length);
   }
-  function jobOf(): CraftJob {
+  const callOf = (t: string): string => (store.dialect === 'grbl' ? '0' : /^\d+$/.test(t.trim()) ? String(Number(t)) : t.trim().replace(/"/g, ''));
+  function jobOf(holes: Holes[]): CraftJob {
     const x = v();
     const n = (q: Num): number => q ?? 0;
     return {
@@ -515,9 +557,10 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       gap: x.gap!,
       clear: x.clear!,
       mm: store.inch ? 25.4 : 1,
-      parts: x.parts.map((p): CraftPart => {
-        const tool: CraftTool = { call: store.dialect === 'grbl' ? '0' : /^\d+$/.test(p.call.trim()) ? String(Number(p.call)) : p.call.trim().replace(/"/g, ''), h: store.dialect === 'grbl' || store.dialect === 'siemens' || store.dialect === 'heidenhain' ? null : p.h, dia: n(p.dia), spin: n(p.spin), feed: n(p.feed), plunge: n(p.plunge), ...(p.kind === 'edge' ? { cone: { point: n(p.point), tip: n(p.tip) } } : {}) };
-        return { kind: p.kind, tool, top: p.top, floor: n(p.floor), down: n(p.down), side: n(p.side), leave: n(p.leave), under: n(p.under), way: p.way, enter: p.enter, angle: Math.min(80, n(p.angle)), x: n(p.x), y: n(p.y), w: n(p.w), l: n(p.l), r: n(p.r), turn: n(p.turn), n: n(p.n), start: n(p.start), nx: n(p.nx), ny: n(p.ny), px: n(p.px), py: n(p.py), cycle: p.cycle, q: n(p.q), ...(sheets(p.kind) ? { draw: { loops: p.kind === 'marks' || p.kind === 'line' ? [] : panel.edges(p.loops), islands: p.kind === 'cavity' || p.kind === 'edge' ? panel.edges(p.islands) : [], ...(p.kind === 'line' ? { line: { list: panel.lanes(p.loops), side: p.follow === 'mid' ? 0 : p.follow === 'left' ? 1 : -1, more: n(p.more) } as const } : {}), ...(p.kind === 'edge' ? { edge: { wide: n(p.w), lift: n(p.lift), down: n(p.down), last: n(p.last), avoid: panel.edges(p.avoid), done: p.wall === 'done' ? { floor: n(p.bed), prior: n(p.prior) } : null } } : {}), whole: p.whole, tabs: drawn(p.kind) && !p.whole && tabsIn(p.tabs).length ? { at: tabsIn(p.tabs), width: n(p.tabW), height: n(p.tabH) } : null, stop: p.stop, spots: p.kind === 'marks' ? panel.edges(p.loops).map((l): [number, number] => ((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])(boxOf(l))) : [] } } : {}) };
+      parts: x.parts.flatMap((p, card): CraftPart[] => {
+        if (p.kind === 'holes') return holes.find((q) => q.card === card)!.ops.map((o) => ((o.part = { ...o.part, card }), o.part));
+        const tool: CraftTool = { call: callOf(p.call), h: store.dialect === 'grbl' || store.dialect === 'siemens' || store.dialect === 'heidenhain' ? null : p.h, dia: n(p.dia), spin: n(p.spin), feed: n(p.feed), plunge: n(p.plunge), ...(p.kind === 'edge' ? { cone: { point: n(p.point), tip: n(p.tip) } } : {}) };
+        return [{ card, kind: p.kind, tool, top: p.top, floor: n(p.floor), down: n(p.down), side: n(p.side), leave: n(p.leave), under: n(p.under), way: p.way, enter: p.enter, angle: Math.min(80, n(p.angle)), x: n(p.x), y: n(p.y), w: n(p.w), l: n(p.l), r: n(p.r), turn: n(p.turn), n: n(p.n), start: n(p.start), nx: n(p.nx), ny: n(p.ny), px: n(p.px), py: n(p.py), cycle: p.cycle, q: n(p.q), ...(sheets(p.kind) ? { draw: { loops: p.kind === 'marks' || p.kind === 'line' ? [] : panel.edges(p.loops), islands: p.kind === 'cavity' || p.kind === 'edge' ? panel.edges(p.islands) : [], ...(p.kind === 'line' ? { line: { list: panel.lanes(p.loops), side: p.follow === 'mid' ? 0 : p.follow === 'left' ? 1 : -1, more: n(p.more) } as const } : {}), ...(p.kind === 'edge' ? { edge: { wide: n(p.w), lift: n(p.lift), down: n(p.down), last: n(p.last), avoid: panel.edges(p.avoid), done: p.wall === 'done' ? { floor: n(p.bed), prior: n(p.prior) } : null } } : {}), whole: p.whole, tabs: drawn(p.kind) && !p.whole && tabsIn(p.tabs).length ? { at: tabsIn(p.tabs), width: n(p.tabW), height: n(p.tabH) } : null, stop: p.stop, spots: p.kind === 'marks' ? panel.centers(p.loops) : [] } } : {}) }];
       }),
     };
   }
@@ -533,7 +576,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     done = null;
     open.disabled = save.disabled = true;
     // 도면의 선을 잇는 동안에는 무엇이 비었는지 모른다. 다 이으면 다시 부른다
-    if (panel.joining && v().parts.some((p) => sheets(p.kind))) {
+    if (panel.joining && v().parts.some((p) => sheets(p.kind) || p.kind === 'holes')) {
       out.replaceChildren();
       told.textContent = '';
       return;
@@ -542,15 +585,30 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     if (!v().parts.length || empty.length) {
       out.replaceChildren(
         ...(empty.length && v().parts.length
-          ? [h('p', { class: 'ce-note' }, '넣지 않은 값이 있어 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...empty.map(([k, l]) => h('li', {}, ...(k < 0 ? [] : [h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ']), ...l.flatMap((t, i) => [...(i ? [', '] : []), h('span', {}, t)]))))]
+          ? [h('p', { class: 'ce-note' }, '넣지 않은 값이 있어 짓지 않았습니다.'), h('ul', { class: 'rs-why' }, ...empty.map(([k, l]) => h('li', {}, ...(k < 0 ? [] : [h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ']), ...l.flatMap((t, i) => [...(i ? [', '] : []), typeof t === 'string' ? h('span', {}, t) : t]))))]
           : []),
       );
       told.textContent = v().parts.length ? '' : '깎을 것을 더하십시오.';
       return;
     }
-    const spec = jobOf();
-    const head: CraftHead = { dialect: store.dialect as CraftDialect, inch: store.inch, wcs: store.dialect === 'heidenhain' ? '' : store.wcs, cool: store.cool };
-    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, parted: [] };
+    // ── 구멍 묶음을 가공들로 편다 ──
+    const holes: Holes[] = [];
+    const refuse = (k: number, l: (Node | string)[][]): void => {
+      told.textContent = '';
+      out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '이 값으로는 짓지 않습니다.')), h('ul', { class: 'rs-why' }, ...l.map((c) => h('li', {}, h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ', ...c))));
+    };
+    for (const [card, p] of v().parts.entries()) {
+      if (p.kind !== 'holes') continue;
+      const { job: j, no } = holeJob(holesHost(card), v().bottom!, callOf);
+      const got = planHoles(j);
+      if (!got.ok) return refuse(card, holeWhyRows(got.whys, no, len));
+      const tap = tapWhy(got.ops, holesHost(card), v().gap!);
+      if (tap) return refuse(card, [[h('span', {}, TAP_FAULT[tap])]]);
+      holes.push({ card, job: j, no, ops: got.ops, seen: [], fault: null });
+    }
+    const spec = jobOf(holes);
+    const head: CraftHead = { dialect: store.dialect as CraftDialect, inch: store.inch, wcs: store.dialect === 'heidenhain' ? '' : store.wcs, cool: store.cool, rigid: store.rigid || null };
+    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, parted: [], holes };
     told.textContent = '짓는 중입니다.';
     try {
       const got = await sliced(makeCraft(spec), alive);
@@ -573,7 +631,14 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       x.now = now;
       x.seen = now ? await sliced(checkCraft(spec, got.cuts, made, head, now as unknown as CraftDoc), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
       if (!x.seen || !alive()) return;
-      if (x.seen.ok) x.made = made;
+      for (const q of x.seen.ok ? holes : []) {
+        const at = q.ops.map((o) => made.blocks.find((b) => spec.parts[b.part] === o.part)!);
+        const seen = await sliced(seeHoles(q.job, q.ops, at.map((b) => [b.from, b.to] as const), spec.safe, now as unknown as HoleDoc), alive);
+        if (!seen || !alive()) return;
+        if (seen.ok) q.seen = seen.sets;
+        else q.fault = seen;
+      }
+      if (x.seen.ok && holes.every((q) => !q.fault)) x.made = made;
       const parted = await sliced(partedBy(spec, got.cuts), alive);
       if (!parted || !alive()) return;
       x.parted = parted;
@@ -592,28 +657,38 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     open.disabled = save.disabled = !x.made;
     told.textContent = x.made ? '다시 읽어 넣은 치수대로 깎이는 것을 확인했습니다.' : '';
     const list = (...l: (Node | string)[][]): HTMLElement => h('ul', { class: 'rs-why' }, ...l.map((c) => h('li', {}, ...c)));
-    const of = (k: number): (Node | string)[] => (k < 0 ? [] : [h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ']);
+    const of = (k: number): (Node | string)[] => (k < 0 ? [] : [h('b', {}, `${cardNo(x, k)}번 가공`), ...opName(x, k), ': ']);
     if (x.whys.length) {
       const whole = new Set<Reason>(['length', 'hole-out', 'many', 'left', 'edge-left']);
       return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '이 값으로는 짓지 않습니다.')), list(...x.whys.map((w) => [...of(w.part), h('span', {}, REASON[w.text](w.at.map((q, i) => (whole.has(w.text) && !i ? fmtInt(q) : len(q))), x.head.dialect === 'grbl'))])));
     }
     if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
+    for (const { fault: q, card, no } of x.holes) if (q) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([h('b', {}, `${fmtInt(card + 1)}번 가공`), ': ', ...(q.set < 0 ? [] : [h('span', {}, `${fmtInt(no[q.set]! + 1)}번 묶음`), ', ']), h('span', { translate: 'no' }, `X${len(q.at[0]!)} Y${len(q.at[1]!)}`), ' — ', h('span', {}, HOLE_FAULT[q.fault])]));
     if (!x.made || !x.seen?.ok) return;
-    out.replaceChildren(...order(x), headLine('새 프로그램'), plan(x), table(x, x.seen.facts), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))), ...more(x));
+    out.replaceChildren(...order(x), headLine('새 프로그램'), plan(x), table(x, x.seen.facts) ?? '', ...x.holes.flatMap((q) => [h('p', {}, h('b', {}, `${fmtInt(q.card + 1)}번 가공`), ' ', h('span', {}, '구멍마다 들어가는 공구의 차례와, 지은 글을 다시 읽어 잰 깊이입니다.')), holeTable(q.job, q.no, q.seen, u(), len)]), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))), ...more(x));
   }
+  /** 가공이 화면의 몇째 칸에서 나왔나 */
+  const cardNo = (x: Done, k: number): string => fmtInt((x.job.parts[k]?.card ?? k) + 1);
+  /** 구멍 묶음에서 나온 가공이면 어느 공구의 것인지 */
+  const opName = (x: Done, k: number): (Node | string)[] => ((o) => (o ? [' (', h('span', {}, ROLE[o.role]), ' ', h('span', { translate: 'no' }, `⌀${len(o.part.tool.dia)}`), ')'] : []))(x.holes.flatMap((q) => q.ops).find((o) => o.part === x.job.parts[k]));
   /** 떨어진 것에 닿는 차례와 없어지는 윗면: 짓기를 막지는 않지만 무엇보다 먼저 말한다 */
   function order(x: Done): HTMLElement[] {
     const red = (t: string): HTMLElement => h('p', { class: 'ud-error' }, h('b', {}, t));
     return [
       ...x.parted.flatMap(({ part, what, after, tab }) => {
         if (!after.length) return [];
-        const [a, b] = [fmtInt(part + 1), after.map((k) => fmtInt(k + 1)).join(' · ')];
+        const [a, b] = [cardNo(x, part), [...new Set(after.map((k) => cardNo(x, k)))].join(' · ')];
         if (what === 'isle') return [red(`${a}번 가공이 남긴 섬을 떼어 낸 뒤에 ${b}번 가공이 그 섬에 닿습니다. 떨어진 섬은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기십시오.`)];
         if (what === 'slug') return [red(`${a}번 가공이 가운데의 조각을 잘라 낸 뒤에 ${b}번 가공이 그 조각에 닿습니다. 떨어진 조각은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기거나 붙임살을 두십시오.`)];
         if (what === 'piece') return [red(`${a}번 가공이 소재를 갈라 조각을 떼어 낸 뒤에 ${b}번 가공이 더 깎습니다. 어느 쪽이 떨어지는지 앱은 모릅니다. 떨어진 조각은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기십시오.`)];
         return [red(tab ? `${a}번 가공이 부품을 잘라 낸 뒤에 ${b}번 가공이 더 깎습니다. 떨어진 부품은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기거나 붙임살을 두십시오.` : `${a}번 가공이 부품을 잘라 낸 뒤에 ${b}번 가공이 더 깎습니다. 떨어진 부품은 날에 걸려 튈 수 있습니다. 그 가공을 뒤로 옮기십시오.`)];
       }),
-      ...x.cuts!.flatMap((c) => (x.job.parts[c.part]!.kind === 'edge' && c.draw!.thin!.length ? [red(`${fmtInt(c.part + 1)}번 가공에서 모따기의 폭에 견줘 벽이 얇아 윗면이 남지 않고 낮아지는 데가 있습니다(벽의 두께): ${spots(c.draw!.thin!.map((q) => [q, q.t]))}`)] : [])),
+      // 구멍의 깊이는 넣은 윗면에서 잰다: 앞의 가공이 그보다 낮게 깎았으면 그만큼 얕다
+      ...x.holes.flatMap((q) => {
+        const low = x.cuts!.reduce((z, c) => (x.job.parts[c.part]!.card === q.card ? Math.min(z, c.level!) : z), Infinity);
+        return low < q.job.top - 1e-9 ? [red(`${fmtInt(q.card + 1)}번 가공에 넣은 구멍의 윗면(Z${len(q.job.top)})이 앞의 가공이 깎은 높이(Z${len(low)})보다 높습니다. 구멍이 도면보다 ${len(q.job.top - low)} 얕아집니다. 다 깎은 윗면의 Z를 넣으십시오.`)] : [];
+      }),
+      ...x.cuts!.flatMap((c) => (x.job.parts[c.part]!.kind === 'edge' && c.draw!.thin!.length ? [red(`${cardNo(x, c.part)}번 가공에서 모따기의 폭에 견줘 벽이 얇아 윗면이 남지 않고 낮아지는 데가 있습니다(벽의 두께): ${spots(c.draw!.thin!.map((q) => [q, q.t]))}`)] : [])),
     ];
   }
   /** 650차: 도면의 귀에 살이 남았으면 그것을 마저 깎는 프로그램으로 잇는다 */
@@ -623,7 +698,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     if (!parts.length) return held ? [h('p', { class: 'ce-note' }, '붙임살을 둔 가공에 남은 귀는 이어 깎지 않습니다. 붙임살까지 깎기 때문입니다.')] : [];
     const b = button('남은 귀를 작은 공구로 이어 깎기', 'btn small');
     b.addEventListener('click', () => void enter(x, true));
-    return [h('p', {}, h('span', {}, '공구가 들어가지 못한 귀와 좁은 목이 남은 가공의 번호'), ': ', numbersText(parts.map((k) => k + 1)), '. ', h('span', {}, '새 문서를 열고 그 살만 깎는 프로그램을 짓습니다. 도면의 선을 윤곽으로 쓰므로 귀의 모양을 묻지 않습니다.')), h('div', { class: 'share-actions' }, b)];
+    return [h('p', {}, h('span', {}, '공구가 들어가지 못한 귀와 좁은 목이 남은 가공의 번호'), ': ', numbersText(parts.map((k) => (x.job.parts[k]!.card ?? k) + 1)), '. ', h('span', {}, '새 문서를 열고 그 살만 깎는 프로그램을 짓습니다. 도면의 선을 윤곽으로 쓰므로 귀의 모양을 묻지 않습니다.')), h('div', { class: 'share-actions' }, b)];
   }
   const some = (l: readonly string[]): string => l.slice(0, 6).join(', ') + (l.length > 6 ? ' …' : '');
   const spot = (q: { x: number; y: number }): string => `X${len(q.x)} Y${len(q.y)}`;
@@ -633,19 +708,20 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     const { job: j, head: hd, made, now } = x;
     const time = now ? now.stats.time - now.stats.toolChangeTime : 0;
     const lift = hd.dialect === 'heidenhain' ? 'L Z+0 R0 FMAX M91' : hd.dialect === 'siemens' ? 'SUPA G0 Z0 D0' : hd.dialect === 'linuxcnc' ? 'G53 G0 Z0.' : 'G91 G28 Z0.';
-    const deep = j.parts.flatMap((p, k) => { const z = lowOf(p, x.cuts!.find((c) => c.part === k)); return z < j.stock.bottom - 1e-9 ? [`${fmtInt(k + 1)}번 가공은 소재의 바닥보다 ${len(j.stock.bottom - z)} 아래로 내려갑니다. 밑에 버릴 판이나 빈 자리가 있는지 확인하십시오.`] : []; });
+    const deep = j.parts.flatMap((p, k) => { if (x.holes.some((q) => q.card === p.card)) return []; const z = lowOf(p, x.cuts!.find((c) => c.part === k)); return z < j.stock.bottom - 1e-9 ? [`${cardNo(x, k)}번 가공은 소재의 바닥보다 ${len(j.stock.bottom - z)} 아래로 내려갑니다. 밑에 버릴 판이나 빈 자리가 있는지 확인하십시오.`] : []; });
     // 바깥 둘레를 끝까지 자르면 부품이 떨어진다
     const loose = x.parted.flatMap((q) => {
-      const n = fmtInt(q.part + 1);
+      const n = cardNo(x, q.part);
       return q.what === 'part' ? [`${n}번 가공은 부품을 소재에서 잘라 냅니다. 부품을 따로 잡아 두었는지 확인하십시오.`] : q.what === 'isle' ? [`${n}번 가공은 남긴 섬을 소재에서 떼어 냅니다. 섬을 따로 잡아 두었는지 확인하십시오.`] : q.what === 'piece' ? [`${n}번 가공은 선을 따라 소재를 끝까지 가릅니다. 떨어지는 조각을 잡아 두었는지 확인하십시오.`] : [];
     });
     const lengths = new Map(j.parts.flatMap((p) => (/^\d+$/.test(p.tool.call) ? [[p.tool.h ?? Number(p.tool.call), Number(p.tool.call)] as const] : [])));
     /** 도면의 윤곽을 따라간 가공에서 알아 둘 것 */
     const traces = x.cuts!.flatMap((c): string[] => {
       const p = j.parts[c.part]!;
-      const [n, d] = [fmtInt(c.part + 1), c.draw];
+      if (x.holes.some((q) => q.card === p.card)) return [];
+      const [n, d] = [cardNo(x, c.part), c.draw];
       if (p.kind === 'marks' && p.cycle !== 'spot') {
-        const off = v().parts[c.part]!.loops.flatMap((id) => ((q) => (q?.circle && Math.abs(q.circle.r * 2 - p.tool.dia) > 0.005 / (j.mm ?? 1) ? [`${fmtInt(panel.at([id])[0]!)}(⌀${len(q.circle.r * 2)})`] : []))(panel.loop(id)));
+        const off = v().parts[p.card!]!.loops.flatMap((id) => ((q) => (q?.circle && Math.abs(q.circle.r * 2 - p.tool.dia) > 0.005 / (j.mm ?? 1) ? [`${fmtInt(panel.at([id])[0]!)}(⌀${len(q.circle.r * 2)})`] : []))(panel.loop(id)));
         return off.length ? [`${n}번 가공의 공구는 ⌀${len(p.tool.dia)}인데 도면의 지름이 다른 구멍이 있습니다: ${some(off)}`] : [];
       }
       if (!d) return [];
@@ -687,9 +763,10 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     return [
       '걸린 것이 없다는 것은 넣은 값으로 본 데까지의 답이고, 안전하다는 뜻이 아닙니다. 처음 돌릴 때는 급속을 낮추고 한 블록씩 확인하십시오.',
       '바이스와 클램프는 보지 않았습니다. 새 문서의 깎기 탭에 고정구를 놓고 다시 보십시오.',
-      ...(j.parts.some((p) => opens(p.kind) || (p.kind === 'cavity' && p.draw!.whole)) ? [x.cuts!.some((c) => c.draw?.wide.length) ? '포켓을 여는 첫 바퀴는 공구의 온 폭을 먹습니다.' : '포켓을 여는 가운데의 첫 바퀴는 공구의 온 폭을 먹습니다. 그 뒤로는 귀에서도 넣은 폭을 넘지 않습니다.'] : []),
+      ...(j.parts.some((p) => (opens(p.kind) && !x.holes.some((q) => q.card === p.card)) || (p.kind === 'cavity' && p.draw!.whole)) ? [x.cuts!.some((c) => c.draw?.wide.length) ? '포켓을 여는 첫 바퀴는 공구의 온 폭을 먹습니다.' : '포켓을 여는 가운데의 첫 바퀴는 공구의 온 폭을 먹습니다. 그 뒤로는 귀에서도 넣은 폭을 넘지 않습니다.'] : []),
       ...(j.parts.some((p) => (opens(p.kind) || drawn(p.kind) || p.kind === 'line') && p.enter === 'plunge') ? ['곧게 내려가는 가공이 있습니다. 가운데에 날이 있는 공구만 이렇게 내려갈 수 있습니다.'] : []),
       ...traces,
+      ...x.holes.flatMap((q) => holeNotes(q.job, q.no, v().parts[q.card]!.holes!, q.seen, hd.dialect, len)),
       ...deep,
       ...loose,
       ...(time > 0 ? [[`예상 시간 ${formatDuration(time)}(공구를 바꾸는 시간은 빼고)`] as Mixed] : []),
@@ -701,15 +778,17 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     ];
   }
   /** 가공마다: 넣은 것과, 지은 글을 다시 읽어 잰 것 */
-  function table(x: Done, facts: readonly CraftFact[]): HTMLElement {
+  function table(x: Done, facts: readonly CraftFact[]): HTMLElement | null {
     const cell = (t: string): HTMLElement => h('td', { class: 'num', translate: 'no' }, t);
     const size = (p: CraftPart): string => (p.kind === 'face' ? `${len(x.job.stock.x)} × ${len(x.job.stock.y)}` : p.kind === 'round' || p.kind === 'disc' ? `⌀${len(p.w)}` : p.kind === 'line' ? len(p.draw!.line!.list.reduce((s, l) => l.edges.reduce((q, e) => q + lengthOf(e), s), 0)) : p.kind === 'edge' ? `${len(p.draw!.edge!.wide)} × ${len(coneAt(p.tool.cone!, p.draw!.edge!).deep)}` : drawn(p.kind) ? ((b) => `${len(b[2] - b[0])} × ${len(b[3] - b[1])}`)(boxOf(p.draw!.loops.flat())) : p.kind === 'pocket' || p.kind === 'boss' ? `${len(p.w)} × ${len(p.l)}` : `${fmtInt(x.cuts!.find((c) => x.job.parts[c.part] === p)!.holes.length)} × ⌀${len(p.tool.dia)}`);
     const seen = (p: CraftPart, q: CraftFact): string => (drills(p.kind) ? `${fmtInt(q.size[0])} × ⌀${len(q.size[1])}` : p.kind === 'round' || p.kind === 'disc' ? `⌀${len(q.size[0])}` : p.kind === 'line' ? len(q.size[0]) : `${len(q.size[0])} × ${len(q.size[1])}`);
-    const rows = facts.map((q, i) => {
+    const rows = facts.flatMap((q, i) => {
       const p = x.job.parts[q.part]!;
       const c = x.cuts![i]!;
-      return h('tr', {}, cell(fmtInt(q.part + 1)), h('td', {}, KINDS[p.kind]), cell(size(p)), cell(seen(p, q)), cell(`Z${len(q.floor)}`), cell(drills(p.kind) ? (p.cycle === 'peck' ? len(p.q) : '—') : `${fmtInt(c.layers)} × ${len(c.deep)}`), cell(drills(p.kind) ? '—' : len(c.over)), cell(drills(p.kind) || p.kind === 'face' || (p.kind === 'line' && !p.draw!.line!.side) ? '—' : len(Math.max(0, q.thick))));
+      // 구멍 묶음은 묶음마다의 표로 따로 보인다
+      return x.holes.some((o) => o.card === p.card) ? [] : h('tr', {}, cell(cardNo(x, q.part)), h('td', {}, KINDS[p.kind]), cell(size(p)), cell(seen(p, q)), cell(`Z${len(q.floor)}`), cell(drills(p.kind) ? (p.cycle === 'peck' ? len(p.q) : '—') : `${fmtInt(c.layers)} × ${len(c.deep)}`), cell(drills(p.kind) ? '—' : len(c.over)), cell(drills(p.kind) || p.kind === 'face' || (p.kind === 'line' && !p.draw!.line!.side) ? '—' : len(Math.max(0, q.thick))));
     });
+    if (!rows.length) return null;
     return h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': '가공마다 넣은 치수와 다시 읽어 잰 치수' }, h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '번호'), h('th', {}, '가공'), h('th', { class: 'num' }, `넣은 치수(${u()})`), h('th', { class: 'num' }, `다시 읽어 잰 치수(${u()})`), h('th', { class: 'num' }, '바닥'), h('th', { class: 'num' }, '층 × 깊이'), h('th', { class: 'num' }, '옆으로 가장 많이 먹는 폭'), h('th', { class: 'num' }, '옆에 남은 살(가장 두꺼운 데)'))), h('tbody', {}, ...rows)));
   }
   /** 위에서 본 그림: 소재 · 넣은 모양 · 지은 길 · 가공의 번호 */
@@ -741,8 +820,12 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     let [walls, road] = [`M${at(s.x - s.hx, s.y - s.hy)}L${at(s.x + s.hx, s.y - s.hy)}L${at(s.x + s.hx, s.y + s.hy)}L${at(s.x - s.hx, s.y + s.hy)}Z`, ''];
     const marks: { x: number; y: number; k: number }[] = [];
     const dot = (a: number, b: number, r: number): string => `M${at(a - r, b)}A${r} ${r} 0 1 0 ${(a + r).toFixed(4)} ${(-b).toFixed(4)}A${r} ${r} 0 1 0 ${(a - r).toFixed(4)} ${(-b).toFixed(4)}`;
+    const named = new Set<number>();
     for (const c of x.cuts!) {
       const p = x.job.parts[c.part]!;
+      const set = x.holes.some((q) => q.card === p.card);
+      // 센터의 지름은 자국의 지름이 아니다
+      if (set && p.cycle === 'spot') continue;
       if (c.holes.length) for (const [a, b] of c.holes) walls += dot(a, b, p.tool.dia / 2);
       else if (p.kind === 'line') for (const { edges: l } of p.draw!.line!.list) walls += `M${at(l[0]!.ax, l[0]!.ay)}${l.map(along).join('')}`;
       else if (drawn(p.kind) || p.kind === 'edge') for (const l of [...p.draw!.loops, ...p.draw!.islands]) walls += `M${at(l[0]!.ax, l[0]!.ay)}${l.map(along).join('')}Z`;
@@ -760,12 +843,12 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         }
         if (p.kind === 'line') {
           const [u, w] = pointAt(c.draw.wall[0]!, 0.5);
-          marks.push({ x: u, y: w, k: c.part + 1 });
+          marks.push({ x: u, y: w, k: p.card! + 1 });
           continue;
         }
         const b = boxOf([...p.draw!.loops, ...p.draw!.islands][0]!);
         // 모따기의 번호는 그 윤곽을 깎은 가공의 번호와 겹치지 않게 왼쪽 위에
-        marks.push(p.kind === 'edge' ? { x: b[0] + (b[2] - b[0]) * 0.1, y: b[3] - (b[3] - b[1]) * 0.1, k: c.part + 1 } : { x: (b[0] + b[2]) / 2, y: p.kind === 'outline' ? b[3] - (b[3] - b[1]) * 0.06 : c.y, k: c.part + 1 });
+        marks.push(p.kind === 'edge' ? { x: b[0] + (b[2] - b[0]) * 0.1, y: b[3] - (b[3] - b[1]) * 0.1, k: p.card! + 1 } : { x: (b[0] + b[2]) / 2, y: p.kind === 'outline' ? b[3] - (b[3] - b[1]) * 0.06 : c.y, k: p.card! + 1 });
         continue;
       }
       // 층마다 같은 길이라 첫 층의 것만
@@ -777,9 +860,11 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         else road += `L${at(q.x, q.y)}`;
         [px, py] = [q.x, q.y];
       }
+      if (set && named.has(p.card!)) continue;
+      named.add(p.card!);
       // 바깥 둘레의 번호는 안에 든 다른 가공과 겹치지 않게 위쪽 테두리 안에
       const [mx, my] = c.holes[0] ?? (p.kind === 'face' ? [s.x - s.hx, s.y + s.hy] : [p.x, p.y + (p.kind === 'boss' ? p.l * 0.44 : p.kind === 'disc' ? p.w * 0.42 : 0)]);
-      marks.push({ x: mx, y: my, k: c.part + 1 });
+      marks.push({ x: mx, y: my, k: p.card! + 1 });
     }
     const size = Math.max(box[2]! - box[0]!, box[3]! - box[1]!, 1e-6);
     const gap = size * 0.05;

@@ -98,6 +98,9 @@ it('일부러 그러는 일은 말하지 않는다', () => {
 it('G1로 쪼아 뚫은 것과 안쪽을 도는 원호도 구멍이다. 바깥을 도는 원호는 아니다. 갈래를 고르면 그대로 따른다', () => {
   const mill = (first: number, around: string): string => `G21 G90\n${NOTE[7]}\n(T3 M30 TAP)\nT7 M6\nG0 G54 X${first} Y0 S900 M3\nG43 H7 Z2.\nG1 Z-20. F90\n${around}\nG0 Z50.\nT3 M6\nG0 X10. Y0 S100 M3\nG43 H3 Z50.\nG84 X10. Y0 Z-18. R5. F350\nG80\nM30\n`;
   const inside = look([mill(10, 'X17.2\nG3 I-7.2\nG1 X10.')]);
+  // 653차: 셋째 자리로 반올림한 끝점은 두 반지름이 0.0006 어긋난다(4와 2.828 × √2). 그래도 온 바퀴다
+  const rough = look([mill(10, 'X14.\nG3 X7.172 Y2.828 I-4. J0.\nG3 X14. Y0. I2.828 J-2.828\nG1 X10.')]);
+  expect(rough.sites.flatMap((s) => (s.u === 10 ? s.steps.map((q) => [q.kind, q.dia]) : []))).toContainEqual(['circle', 20]);
   // 중심의 길 7.2에 공구 반지름 6: ø26.4
   expect([...says(inside), ...inside.sites[0]!.steps.map((s) => `${s.kind} ${Number(s.dia.toFixed(3))} ${s.tip}`)]).toEqual(['circle 26.4 -20', 'tap 30 -18']);
   expect(says(look([mill(40, 'X30.\nG2 I-20.\nG1 X40.')]))).toEqual(['nodrill T3 @10']);

@@ -1101,6 +1101,24 @@ b.qu-late {
   stroke: var(--text);
   stroke-dasharray: 1.5 4;
 }
+/* 653차: 구멍 묶음의 칸 */
+.cr-holes {
+  display: grid;
+  gap: 8px;
+}
+.cr-holes h5 {
+  margin: 0;
+  font-size: inherit;
+}
+.cr-set {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+.cr-set .ce-note b {
+  overflow-wrap: anywhere;
+}
 .cr-setup {
   margin: 4px 0 0;
 }

@@ -11,6 +11,7 @@
  * | 구멍 | 자리와 깊이만(사이클은 컨트롤러가 돈다) |
  * | 도면의 바깥 둘레 · 포켓(648차) | craft-draw.ts |
  * | 도면의 선 · 모따기(649차) | craft-line.ts · craft-edge.ts |
+ * | 도면의 구멍 묶음(653차) | craft-holes.ts가 센터 · 드릴 · 카운터보어 · 탭의 가공들로 편다(카운터보어를 돌아서 파면 둥근 포켓) |
  *
  * **옆으로 먹는 두께**(side)는 살의 어느 점에서도 넣은 값을 넘지 않는다: 이웃한 두 겹이 깎은 데의 경계끼리 가장 먼 거리로 잡는다. 귀가 뾰족한 고리를 s씩 키우면 귀에서는 √2 · s만큼 먹으므로 그만큼 촘촘히 돈다(그러지 않으면
  * 옆 폭이 지름의 0.71배를 넘을 때 귀와 귀 사이에 살이 섬으로 남는다). 막힌 포켓을 여는 가운데 고리만은 온 폭을 먹는다.
@@ -37,6 +38,8 @@ export interface CraftTool {
   plunge: number;
   /** 649차: 모따기 공구의 날의 온 각과 끝 지름(dia는 가장 굵은 데의 지름). 평 엔드밀과 드릴에는 없다 */
   cone?: Cone | null;
+  /** 653차: 나사의 이름(M8X1.25). 탭의 주석에 적는다 */
+  name?: string;
 }
 export interface CraftPart {
   kind: CraftKind;
@@ -68,7 +71,11 @@ export interface CraftPart {
   ny: number;
   px: number;
   py: number;
-  cycle: 'spot' | 'drill' | 'peck';
+  /** 653차: flat = 평 엔드밀로 곧게(카운터보어), tap = 탭 */
+  cycle: 'spot' | 'drill' | 'peck' | 'flat' | 'tap';
+  /** 653차: 탭의 피치. 화면의 몇째 칸에서 나온 가공인가(없으면 제 번호) */
+  pitch?: number;
+  card?: number;
   /** 깊은 구멍에서 한 번에 들어가는 깊이 */
   q: number;
   /** 648차: 도면의 윤곽과 자리(outline · cavity · marks에서만) */
@@ -116,6 +123,8 @@ export interface CraftCut {
   /** 649차: 공구의 끝이 가는 가장 낮은 높이(모따기에서만. 다른 가공은 바닥에 남길 살을 더한 것)와, 윗면의 높이에서 날이 뻗는 반지름 */
   low?: number;
   reach?: number;
+  /** 653차: 앞의 가공까지 깎은 그 자리의 높이(top은 넣은 윗면일 수 있다) */
+  level?: number;
 }
 /** 공구의 끝이 가는 가장 낮은 높이 */
 export const lowOf = (p: CraftPart, c: Pick<CraftCut, 'low'> | undefined): number => c?.low ?? p.floor + (drills(p.kind) ? 0 : p.under);
@@ -626,10 +635,10 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
       no(k, got[0], ...got.slice(1) as number[]);
       continue;
     }
-    const cut: CraftCut = { part: k, near: top + job.gap, top, ...got };
+    const cut: CraftCut = { part: k, near: top + job.gap, top, level: now, ...got };
     cuts.push(cut);
     // 드릴의 끝은 뾰족하다: 온 지름으로 깎인 것은 끝에서 반지름만큼 위부터로 본다(90도까지의 날에서 맞다)
-    if (keeps && drill && p.cycle !== 'spot') past.push({ r: tool.dia / 2, runs: cut.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: floor + tool.dia / 2 })), floors: [] });
+    if (keeps && drill && p.cycle !== 'spot' && p.cycle !== 'tap') past.push({ r: tool.dia / 2, runs: cut.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: floor + (p.cycle === 'flat' ? 0 : tool.dia / 2) })), floors: [] });
     else if (keeps && !drill && p.kind !== 'edge') past.push(pastOf(cut, tool.dia / 2));
     if (p.kind === 'face') cleared.push({ shape: null, skin: 0, z: floor });
     else if (p.kind === 'pocket' || p.kind === 'round') cleared.push({ shape: shapeOf(p), skin: got.corner, z: floor });

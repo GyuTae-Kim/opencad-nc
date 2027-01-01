@@ -26,6 +26,8 @@ export interface CraftDoc {
   moves: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'tool' | 'feed' | 'spindle' | 'flags' | 'arc' | 'hNum'>;
   arcs: Pick<NcArcs, 'center' | 'plane' | 'sweep'>;
   holes?: NcHoles;
+  /** 탭마다 [들어가는 이동, 회전수, 한 바퀴에 나아가는 거리] */
+  taps?: readonly number[];
   offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
@@ -89,7 +91,8 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
       if (!own(i)) continue;
       const line = m.line[i]!;
       const cut = m.kind[i] !== MOVE_RAPID;
-      const wrong = Math.abs(Math.abs(m.spindle[i]!) - t.spin) > 0.5 || (cut && Math.abs(m.feed[i]! - (m.flags[i]! & FLAG_CYCLE || cycled(line) ? t.plunge : (made.plan[q]?.feed ?? NaN))) > 1e-3 * Math.max(1, t.feed)) || (head.dialect !== 'grbl' && /^\d+$/.test(t.call) && m.tool[i] !== Number(t.call)) || (['fanuc', 'haas', 'linuxcnc', 'mach3'].includes(head.dialect) && (m.hNum[i] !== h || !(m.flags[i]! & FLAG_TOOL_LENGTH))) || (edge !== null && edge[i] !== 1);
+      // 탭의 이송은 피치로 따로 견준다(drilled)
+      const wrong = Math.abs(Math.abs(m.spindle[i]!) - t.spin) > 0.5 || (cut && p.cycle !== 'tap' && Math.abs(m.feed[i]! - (m.flags[i]! & FLAG_CYCLE || cycled(line) ? t.plunge : (made.plan[q]?.feed ?? NaN))) > 1e-3 * Math.max(1, t.feed)) || (head.dialect !== 'grbl' && /^\d+$/.test(t.call) && m.tool[i] !== Number(t.call)) || (['fanuc', 'haas', 'linuxcnc', 'mach3'].includes(head.dialect) && (m.hNum[i] !== h || !(m.flags[i]! & FLAG_TOOL_LENGTH))) || (edge !== null && edge[i] !== 1);
       if (cycled(line)) {
         if (wrong) return bad('state', b.part, line);
         continue;
@@ -145,7 +148,9 @@ function drilled(cut: CraftCut, p: CraftPart, b: CraftText['blocks'][number], no
   /** 구멍마다 [X, Y, 가장 깊은 데] */
   const got: [number, number, number][] = [];
   const close = (a: number, c: number): boolean => Math.abs(a - c) <= tol;
-  if (b.holes) {
+  const inside = (line: number): boolean => line >= b.from && line < b.to;
+  // LinuxCNC의 G33.1은 사이클이 아니라 이동이다
+  if (b.holes && h?.line.subarray(0, h.count).some((l) => inside(l))) {
     for (let k = 0; h && k < h.count; k++) {
       if (h.line[k]! < b.holes[0] || h.line[k]! >= b.holes[1]) continue;
       const [x, y, z, u, v, w] = [h.top[k * 3]!, h.top[k * 3 + 1]!, h.top[k * 3 + 2]!, h.bottom[k * 3]!, h.bottom[k * 3 + 1]!, h.bottom[k * 3 + 2]!];
@@ -162,9 +167,15 @@ function drilled(cut: CraftCut, p: CraftPart, b: CraftText['blocks'][number], no
     }
   if (got.length !== cut.holes.length) return no(b.from);
   for (const [k, [x, y]] of cut.holes.entries()) if (!close(got[k]![0], x) || !close(got[k]![1], y) || !close(got[k]![2], p.floor)) return no(b.from);
+  // 653차: 탭이면 구멍마다 한 바퀴에 나아간 거리가 피치인가. 나사의 끝까지 쌓인 어긋남으로 잰다
+  if (p.cycle === 'tap') {
+    const own = (now.taps ?? []).flatMap((v, k, all) => (k % 3 === 0 && inside(m.line[v]!) ? [[v, all[k + 2]!] as const] : []));
+    if (own.length !== cut.holes.length) return no(b.from);
+    for (const [v, lead] of own) if (!(Math.abs(lead / p.pitch! - 1) * (cut.near - p.floor) <= tol)) return no(m.line[v]!);
+  }
   // 깊은 구멍이면 정말 나눠 들어가는가
   let step = 0;
-  for (let i = 0; i < m.count; i++) if (m.line[i]! >= b.from && m.line[i]! < b.to && m.kind[i] !== MOVE_RAPID) step = Math.max(step, m.points[i * 3 + 2]! - m.points[i * 3 + 5]!);
+  for (let i = 0; i < m.count; i++) if (inside(m.line[i]!) && m.kind[i] !== MOVE_RAPID) step = Math.max(step, m.points[i * 3 + 2]! - m.points[i * 3 + 5]!);
   if (p.cycle === 'peck' && step > p.q + (cut.near - cut.top) + tol) return { ...no(b.from), fault: 'step' };
   return { part: b.part, size: [got.length, p.tool.dia], floor: got[0]![2], thin: 0, thick: 0, step };
 }

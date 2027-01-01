@@ -10,6 +10,7 @@
  * | 둘째 앞면에 남은 살(rest) | 첫 물림에서 잘라 냈으면 그 자리와 맞아야 한다 |
  * | 무는 원통 · 척 안에 드는 길이(deep) · 조의 너비와 높이 | 멈춤쇠는 다 깎은 첫 앞면에 닿는다. 조는 그 앞면에서 deep − wide부터 deep까지를 덮는다 |
  * | 무는 길이 ÷ 지름의 가장 작은 값(least) | 짧은지는 사람이 정한 몫으로만 말한다. 무는 힘과 흔들림은 셈하지 않는다 |
+ * | 구멍이 만나는 자리(meet, 653차) | 두 쪽에서 저마다 파서 뚫리는 구멍이면 첫 물림의 Z. 두 글이 모두 거기를 겹칠 거리만큼 지나간다. 막힌 두 구멍이면 비운다 |
  *
  * **차례**: planTwo(도면을 두 쪽에서 읽고 나누는 자리를 봄) → 첫 글을 짓고 다시 읽어 깎음 → secondJob(그 모양을 뒤집어 둘째의 소재로, 조가 무는 데를 그 모양에서 잼) → 둘째 글을 짓고 그 소재에서 깎음 → seeTwo(다 깎은 모양을 도면의 온 겉과 견줌).
  * 둘째 글의 길은 나누는 자리의 너머를 「이미 깎인 겉」으로 보고 그 위에서 그친다(craft-flank.ts spansOf의 on).
@@ -36,12 +37,13 @@ export interface TwoAsk {
   first: TurnCraftJob;
   split: number;
   lap: number;
-  /** 구멍을 내는 물림(도면에 구멍이 없으면 null) */
-  hole: 1 | 2 | null;
+  /** 구멍을 내는 물림(도면에 구멍이 없으면 null). 653차: both = 두 물림에서 저마다, meet = 뚫리는 구멍이 만나는 자리(첫 물림의 Z. 막힌 두 구멍이면 null) */
+  hole: 1 | 2 | 'both' | null;
+  meet?: number | null;
   second: { face: number; rest: number; safe: number; parts: TurnCraftPart[] };
   grip: Barrel & { deep: number; wide: number; high: number; least: number };
 }
-export type TwoReason = 'split' | 'slope' | 'lap' | 'finish' | 'deep' | 'rest-part' | 'rest-long' | 'hold-none' | 'hold-big' | 'hold-thread' | 'hold-short' | 'section';
+export type TwoReason = 'split' | 'slope' | 'lap' | 'bore-split' | 'bore-blind' | 'bore-at' | 'bore-slope' | 'bore-lap' | 'finish' | 'deep' | 'rest-part' | 'rest-long' | 'hold-none' | 'hold-big' | 'hold-thread' | 'hold-short' | 'section';
 /** setup = 몇째 물림의 것인가(0 = 둘 모두) */
 export interface TwoWhy {
   setup: 0 | 1 | 2;
@@ -57,6 +59,8 @@ interface TwoPlan {
   back: number;
   about: number;
   split: number;
+  /** 653차: 두 쪽에서 저마다 판 구멍이 갈리는 자리(둘째의 Z). web = 막힌 두 구멍이면 도면에서 바닥과 바닥 사이(뚫렸으면 null) */
+  bore: { at: number; web: number | null } | null;
   first: TurnCraftJob;
   form: Partial<Record<TurnSide, TurnForm>>;
   /** 도면의 온 겉(들어갔다 나오는 데까지): 첫 물림에서 읽은 것과 둘째 물림에서 읽은 것. 안은 둘째의 좌표로만 */
@@ -71,6 +75,21 @@ const flat = (e: Edge): boolean => !e.r && e.ax - e.bx > TINY && Math.abs(e.ay -
 export function barrelsOf(form: TurnForm | null | undefined, split: number): Barrel[] {
   return (form?.bare ?? form?.edges ?? []).flatMap((e) => (flat(e) && e.ax > split + TINY && e.ay > TINY ? [{ from: e.ax, to: Math.max(e.bx, split), dia: 2 * e.ay }] : []));
 }
+/** 안의 겉이 축에 닿아 끝나는가(막힌 구멍) */
+const shut = (l: readonly Edge[], tol: number): boolean => l.length > 0 && l[l.length - 1]!.by >= -tol;
+/** 그 자리가 기운 겉의 한가운데인가: 앞뒤가 같은 기울기로 이어지고 곧지 않다 */
+function leaning(l: readonly Edge[], z: number): boolean {
+  const at = (e: Edge): number => {
+    let [lo, hi] = [0, 1];
+    for (let k = 0; k < 50; k++) ((mid) => (pointAt(e, mid)[0] > z ? (lo = mid) : (hi = mid)))((lo + hi) / 2);
+    return headingAt(e, hi)[1];
+  };
+  const near = l.filter((e) => e.ax - e.bx > TINY && e.ax >= z - TINY && e.bx <= z + TINY);
+  const [a, b] = [near[0], near[near.length - 1]];
+  if (!a || !b) return false;
+  const [p, q] = a === b ? [at(a), at(a)] : [headingAt(a, 1)[1], headingAt(b, 0)[1]];
+  return Math.abs(p) > 0.02 && Math.abs(p - q) < 0.02 && (a === b || Math.abs(a.by - b.ay) < 1e-5);
+}
 /** 그 쪽의 마지막 가공이 정삭인가 */
 const finished = (parts: readonly TurnCraftPart[], side: TurnSide): boolean => [...parts].reverse().find((p) => p.side === side && (p.kind === 'rough' || p.kind === 'finish'))?.kind === 'finish';
 
@@ -78,8 +97,10 @@ export function planTwo(ask: TwoAsk): { ok: true; plan: TwoPlan } | { ok: false;
   const whys: TwoWhy[] = [];
   const no = (setup: TwoWhy['setup'], text: TwoReason, ...at: number[]): void => void whys.push({ setup, text, at });
   const { section: s, split, lap, second, grip } = ask;
-  const read = (setup: 1 | 2, stop: number | null): ReturnType<typeof readSection> =>
-    readSection({ ...s, ...(setup === 2 ? { chuck: s.chuck === 'low' ? ('high' as const) : ('low' as const), face: second.face } : {}), hole: ask.hole === setup, stop: { out: stop, in: ask.hole === setup ? s.stop.in : null } });
+  const both = ask.hole === 'both';
+  const bores = (setup: 1 | 2): boolean => both || ask.hole === setup;
+  const read = (setup: 1 | 2, stop: number | null, end: number | null = null): ReturnType<typeof readSection> =>
+    readSection({ ...s, ...(setup === 2 ? { chuck: s.chuck === 'low' ? ('high' as const) : ('low' as const), face: second.face } : {}), hole: bores(setup), far: both, stop: { out: stop, in: both ? end : bores(setup) ? s.stop.in : null } });
   const failed = (setup: 1 | 2, q: Extract<ReturnType<typeof readSection>, { ok: false }>): { ok: false; whys: TwoWhy[] } => ({ ok: false, whys: [{ setup, text: 'section', at: q.at, side: q.side, fault: q.fault }] });
   const [one, two] = [read(1, null), read(2, null)];
   if (!one.ok) return failed(1, one);
@@ -92,10 +113,24 @@ export function planTwo(ask: TwoAsk): { ok: true; plan: TwoPlan } | { ok: false;
   if (!(grip.deep < length)) no(2, 'deep', grip.deep, length);
   for (const [setup, parts] of [[1, ask.first.parts], [2, second.parts]] as const) {
     if (!finished(parts, 'out')) whys.push({ setup, text: 'finish', at: [], side: 'out' });
-    if (ask.hole === setup && parts.some((p) => p.side === 'in' && p.kind === 'rough') && !finished(parts, 'in')) whys.push({ setup, text: 'finish', at: [], side: 'in' });
+    if (bores(setup) && parts.some((p) => p.side === 'in' && p.kind === 'rough') && !finished(parts, 'in')) whys.push({ setup, text: 'finish', at: [], side: 'in' });
+  }
+  // ── 두 쪽에서 저마다 판 구멍이 갈리는 자리 ──
+  const [near, rear] = [one.form.in?.bare ?? [], two.form.in?.bare ?? []];
+  const [blind, meet] = [both && shut(near, s.tol) && shut(rear, s.tol), both ? (ask.meet ?? null) : null];
+  /** 막힌 바닥들(첫 물림의 Z) */
+  const [f1, f2] = blind ? [near[near.length - 1]!.bx, about - rear[rear.length - 1]!.bx] : [0, 0];
+  if (blind && meet !== null) no(0, 'bore-blind', meet, f1, f2);
+  else if (both && !blind && meet === null) no(0, 'bore-split');
+  else if (meet !== null) {
+    if (!(meet < s.face - TINY && meet > back + TINY)) no(0, 'bore-at', meet, back, s.face);
+    else if (leaning(near, meet)) no(0, 'bore-slope', meet);
+    // 두 글이 저마다 겹칠 거리만큼 지나가므로, 그 거리가 두 노즈보다 길면 둥근 살이 남지 않는다
+    const nose = [...ask.first.parts, ...second.parts].reduce((q, p) => (p.side === 'in' && p.kind === 'finish' ? Math.max(q, p.tool.r) : q), 0);
+    if (lap < nose - 1e-9) no(0, 'bore-lap', lap, nose);
   }
   if (whys.length) return { ok: false, whys };
-  const [a, b] = [read(1, split - lap), read(2, at)];
+  const [a, b] = [read(1, split - lap, meet === null ? null : meet - lap), read(2, at, meet === null ? null : about - meet - lap)];
   if (!a.ok) return failed(1, a);
   if (!b.ok) return failed(2, b);
   // ── 나누는 자리의 꼴 ──
@@ -119,7 +154,8 @@ export function planTwo(ask: TwoAsk): { ok: true; plan: TwoPlan } | { ok: false;
   const drop = !!next && !!last && next.ay < last.by - 1e-5;
   if (lap < r - 1e-9 && !drop) no(0, 'lap', lap, r);
   if (whys.length) return { ok: false, whys };
-  const inside = ask.hole === 1 ? sideways(flip(one.form.in?.bare ?? []), about) : (two.form.in?.bare ?? []);
+  const turnedIn = (): Edge[] => sideways(flip(near), about);
+  const inside = ask.hole === 1 ? turnedIn() : blind ? [...rear, ...turnedIn()] : rear;
   return {
     ok: true,
     plan: {
@@ -128,6 +164,7 @@ export function planTwo(ask: TwoAsk): { ok: true; plan: TwoPlan } | { ok: false;
       back,
       about,
       split: at,
+      bore: meet !== null ? { at: about - meet, web: null } : blind ? { at: about - (f1 + f2) / 2, web: f1 - f2 } : null,
       first: { ...ask.first, form: a.form, out: [], in: [] },
       form: { ...b.form, out: { ...mine, edges, bare, beyond } },
       whole: { first: one.form.out!.bare!, second: all, in: inside },
@@ -226,6 +263,9 @@ export interface TwoFacts {
   held: number | null;
   /** 드릴의 끝 모양 그대로라 도면과 견주지 않은 데가 있다 */
   tip: boolean;
+  /** 653차: 두 쪽에서 판 구멍이 만나는 데의 곁에서 도면과 가장 크게 다른 것(반지름으로), 막힌 두 구멍이면 축 위에 남은 살의 두께 */
+  mate: number | null;
+  web: number | null;
 }
 interface SeeTwoAsk {
   plan: TwoPlan;
@@ -237,17 +277,17 @@ interface SeeTwoAsk {
   tol: number;
 }
 
-/** 물림마다 마지막 가공이 귀에 남긴다고 말한 것(나누는 자리의 너머는 다른 물림의 것이다)과, 거기 살이 겉을 따라 이어지는 길이 */
-export function nooksOf(job: TurnCraftJob, cuts: readonly TurnCut[], split: number): { z: number; w: number; t: number; side: TurnSide; far: number }[] {
+/** 물림마다 마지막 가공이 귀에 남긴다고 말한 것(나누는 자리의 너머는 다른 물림의 것이다. meet = 구멍이 만나는 자리)과, 거기 살이 겉을 따라 이어지는 길이 */
+export function nooksOf(job: TurnCraftJob, cuts: readonly TurnCut[], split: number, meet = -Infinity): { z: number; w: number; t: number; side: TurnSide; far: number }[] {
   return (['out', 'in'] as const).flatMap((side) => {
     const c = cuts.filter((q) => q.left && job.parts[q.part]!.side === side).pop();
     const r = c ? job.parts[c.part]!.tool.r : 0;
-    return (c?.left ?? []).flatMap((q) => (side === 'out' && q.z < split - TINY ? [] : [{ z: q.z, w: q.w, t: q.t, side, far: Math.sqrt(q.t * q.t + 2 * q.t * r) }]));
+    return (c?.left ?? []).flatMap((q) => (q.z < (side === 'out' ? split : meet) - TINY ? [] : [{ z: q.z, w: q.w, t: q.t, side, far: Math.sqrt(q.t * q.t + 2 * q.t * r) }]));
   });
 }
 /** 다 깎은 모양을 도면의 온 겉과 견준다. 노즈가 들어가지 못해 귀에 남는다고 말한 것과 홈으로 판 것은 봐준다 */
-export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Generator<void, { ok: true; facts: TwoFacts } | { ok: false; over: [z: number, dia: number] } | { ok: false; left: TwoLeft[] }> {
-  const { about, split, whole, ask } = plan;
+export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Generator<void, { ok: true; facts: TwoFacts } | { ok: false; over: [z: number, dia: number] } | { ok: false; left: TwoLeft[] } | { ok: false; broke: number }> {
+  const { about, split, whole, ask, bore } = plan;
   const { lap } = ask;
   const ends = [ask.second.face, ask.second.face - plan.length] as const;
   const walls = (z: number): [number, number] | null => {
@@ -258,13 +298,18 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
     return [s.iv[0]! + (s.iv[1]! - s.iv[0]!) * t, s.iv[n - 2]! + (s.iv[n - 1]! - s.iv[n - 2]!) * t];
   };
   const runs = [{ ...one, setup: 1 as const }, { ...two, setup: 2 as const }];
-  const told = runs.flatMap(({ job, cuts, setup }) => nooksOf(job, cuts, setup === 1 ? ask.split : split).map((q) => ({ ...q, z: setup === 1 ? about - q.z : q.z, far: q.far + 4 * tol })));
+  const told = runs.flatMap(({ job, cuts, setup }) => nooksOf(job, cuts, setup === 1 ? ask.split : split, bore && bore.web === null ? (setup === 1 ? about - bore.at : bore.at) : -Infinity).map((q) => ({ ...q, z: setup === 1 ? about - q.z : q.z, far: q.far + 4 * tol })));
   const grooves = runs.flatMap(({ job, setup }) => job.parts.flatMap((p) => (p.kind === 'groove' ? [setup === 1 ? [about - p.z - p.width, about - p.z] : [p.z, p.z + p.width]] : [])));
-  const drilled = ask.hole !== null && !finished(ask.hole === 1 ? ask.first.parts : ask.second.parts, 'in');
+  /** 그 Z의 구멍을 내는 물림 */
+  const borer = (z: number): 1 | 2 => (bore ? (z > bore.at ? 2 : 1) : ask.hole === 2 ? 2 : 1);
+  const bits = { 1: ask.first.parts, 2: ask.second.parts };
+  const drilled = { 1: !finished(bits[1], 'in'), 2: !finished(bits[2], 'in') };
   /** 가장 굵은 드릴의 반지름: 막힌 구멍의 바닥에서 그 안쪽은 드릴의 끝 모양이다 */
-  const bit = (ask.hole === 2 ? ask.second.parts : ask.first.parts).reduce((q, p) => (p.kind === 'drill' ? Math.max(q, p.tool.dia / 2) : q), 0);
+  const bitOf = (l: readonly TurnCraftPart[]): number => l.reduce((q, p) => (p.kind === 'drill' ? Math.max(q, p.tool.dia / 2) : q), 0);
+  const bit = { 1: bitOf(bits[1]), 2: bitOf(bits[2]) };
   const r1 = one.job.parts.reduce((q, p) => (p.side === 'out' && p.kind === 'finish' ? Math.max(q, p.tool.r) : q), 0);
-  const facts: TwoFacts = { seam: 0, spots: 0, wall: null, held: held.wall, tip: false };
+  const r2 = [...bits[1], ...bits[2]].reduce((q, p) => (p.side === 'in' && p.kind === 'finish' ? Math.max(q, p.tool.r) : q), 0);
+  const facts: TwoFacts = { seam: 0, spots: 0, wall: null, held: held.wall, tip: false, mate: bore && bore.web === null ? 0 : null, web: null };
   const high: { side: TurnSide; z: number; t: number; face: number }[] = [];
   let count = 0;
   for (const side of ['out', 'in'] as const) {
@@ -277,7 +322,7 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
         const [z, w] = pointAt(e, (i + 0.5) / n);
         const [hz, hw] = headingAt(e, (i + 0.5) / n);
         const [nz, nw] = [hw, -hz];
-        if (side === 'in' && !flat(e) && (drilled || -w <= bit + 2 * tol)) {
+        if (side === 'in' && !flat(e) && (drilled[borer(z)] || -w <= bit[borer(z)] + 2 * tol)) {
           facts.tip = true;
           continue;
         }
@@ -289,7 +334,9 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
         if (!dug && !meat(bz, bw) && bz < ends[0] && bz > ends[1] && bw * sign > 0 && under(side, bz, bw)) return { ok: false, over: [z, 2 * Math.abs(w)] };
         if (told.some((q) => q.side === side && Math.hypot(q.z - z, q.w - w) < q.far)) continue;
         const have = walls(z);
-        if (Math.abs(hz) > 0.9 && have && Math.abs(z - split) <= lap + r1) facts.seam = Math.max(facts.seam, Math.abs((sign > 0 ? have[1] : -have[0]) - w));
+        if (side === 'in' && bore) {
+          if (facts.mate !== null && Math.abs(hz) > 0.9 && have && Math.abs(z - bore.at) <= lap + r2) facts.mate = Math.max(facts.mate, Math.abs(-have[0] - w));
+        } else if (Math.abs(hz) > 0.9 && have && Math.abs(z - split) <= lap + r1) facts.seam = Math.max(facts.seam, Math.abs((sign > 0 ? have[1] : -have[0]) - w));
         if (!meat(z + 2 * tol * nz, w + 2 * tol * nw)) continue;
         // 곧추선 턱에서는 반지름의 차가 살의 두께가 아니다: 면에서 수직으로 잰다
         const steep = Math.abs(hz) < 0.5;
@@ -307,6 +354,12 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
     if (t > tol && (!facts.wall || t < facts.wall.t)) facts.wall = { t, z: (s.z0 + s.z1) / 2 };
   }
   facts.held = heldIn(solid, about - held.cover[0], about - held.cover[1], held.dia / 2, 2 * tol).wall;
+  if (bore && bore.web !== null) {
+    // 막힌 두 구멍: 드릴의 끝은 도면의 바닥보다 깊이 간다. 축 위에 살이 남아 있어야 한다
+    facts.web = 0;
+    for (let s: Slab | null = solid.first; s; s = s.next) if (s.iv.length && Math.max(s.iv[0]!, s.iv[1]!) < TINY) facts.web += s.z1 - s.z0;
+    if (facts.web <= tol) return { ok: false, broke: bore.at };
+  }
   return { ok: true, facts };
 
   /** 도면에서 그 점이 정말 살 쪽인가: 같은 Z의 겉보다 낮은가 */
@@ -332,7 +385,7 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
       for (const [k, q] of spots.entries()) {
         const was = spots[k - 1];
         const now = out[out.length - 1];
-        const setup = side === 'in' ? (ask.hole ?? 1) : q.z > split ? 2 : 1;
+        const setup = side === 'in' ? borer(q.z) : q.z > split ? 2 : 1;
         const own = setup === 2 ? q.z : about - q.z;
         if (was && now && now.setup === setup && was.z - q.z < 120 * tol && (side === 'in') === (now.way === 'hole')) {
           [now.from, now.to, now.t] = [Math.max(now.from, own), Math.min(now.to, own), Math.max(now.t, q.t || (now.t ? 0 : q.face))];
