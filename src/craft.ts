@@ -10,6 +10,7 @@
  * | 바깥 둘레 | 소재 밖에서 내려가 소재의 끝에서부터 안으로 한 겹씩. 겹마다 원호로 접하며 들어가고 나온다 |
  * | 구멍 | 자리와 깊이만(사이클은 컨트롤러가 돈다) |
  * | 도면의 바깥 둘레 · 포켓(648차) | craft-draw.ts |
+ * | 도면의 선 · 모따기(649차) | craft-line.ts · craft-edge.ts |
  *
  * **옆으로 먹는 두께**(side)는 살의 어느 점에서도 넣은 값을 넘지 않는다: 이웃한 두 겹이 깎은 데의 경계끼리 가장 먼 거리로 잡는다. 귀가 뾰족한 고리를 s씩 키우면 귀에서는 √2 · s만큼 먹으므로 그만큼 촘촘히 돈다(그러지 않으면
  * 옆 폭이 지름의 0.71배를 넘을 때 귀와 귀 사이에 살이 섬으로 남는다). 막힌 포켓을 여는 가운데 고리만은 온 폭을 먹는다.
@@ -19,10 +20,12 @@
  * 일의 양: 층 수 × 겹 수. 겹치는 구멍은 이웃끼리만 본다.
  */
 import { holds, makeDraw, within, type CraftDraw, type DrawFault, type DrawMade } from './craft-draw';
+import { edgeTops, makeEdge, pastOf, type Cone, type Past } from './craft-edge';
+import { makeLine, stretched } from './craft-line';
 import { boxOf, windingOf } from './outline';
 import { arcEdge, distanceTo, lengthOf, lineEdge, part, pointAt, type Edge } from './rest-curve';
 
-export type CraftKind = 'face' | 'pocket' | 'round' | 'boss' | 'disc' | 'bolt' | 'grid' | 'outline' | 'cavity' | 'marks';
+export type CraftKind = 'face' | 'pocket' | 'round' | 'boss' | 'disc' | 'bolt' | 'grid' | 'outline' | 'cavity' | 'marks' | 'line' | 'edge';
 export interface CraftTool {
   /** 공구 번호(Sinumerik · Heidenhain은 이름도)와 길이 보정 번호(없으면 공구 번호) */
   call: string;
@@ -32,6 +35,8 @@ export interface CraftTool {
   /** 옆으로 깎는 이송과 내려가는 이송(1분에) */
   feed: number;
   plunge: number;
+  /** 649차: 모따기 공구의 날의 온 각과 끝 지름(dia는 가장 굵은 데의 지름). 평 엔드밀과 드릴에는 없다 */
+  cone?: Cone | null;
 }
 export interface CraftPart {
   kind: CraftKind;
@@ -108,14 +113,19 @@ export interface CraftCut {
   corner: number;
   /** 648차: 도면의 윤곽에서 나온 것 — 남는 데 · 넣은 폭보다 넓게 먹는 데 · 붙임살 · 마지막 겹 */
   draw?: Omit<DrawMade, 'steps' | 'rings' | 'over'>;
+  /** 649차: 공구의 끝이 가는 가장 낮은 높이(모따기에서만. 다른 가공은 바닥에 남길 살을 더한 것)와, 윗면의 높이에서 날이 뻗는 반지름 */
+  low?: number;
+  reach?: number;
 }
+/** 공구의 끝이 가는 가장 낮은 높이 */
+export const lowOf = (p: CraftPart, c: Pick<CraftCut, 'low'> | undefined): number => c?.low ?? p.floor + (drills(p.kind) ? 0 : p.under);
 /** part = 몇째 가공(-1 = 모두의 값). text의 수는 at에(글의 {0}, {1} 자리) */
 export interface CraftWhy {
   part: number;
   text: CraftText;
   at: number[];
 }
-export type CraftText = 'safe' | 'near' | 'stock' | 'nothing' | 'buried' | 'thick' | 'corner' | 'helix' | 'ramp' | 'out' | 'hole-out' | 'hole-lap' | 'side' | 'radius' | 'many' | 'tool' | 'length' | DrawFault;
+export type CraftText = 'safe' | 'near' | 'stock' | 'nothing' | 'buried' | 'thick' | 'corner' | 'helix' | 'ramp' | 'out' | 'hole-out' | 'hole-lap' | 'side' | 'radius' | 'many' | 'tool' | 'shape-tool' | 'length' | DrawFault;
 
 /** 모서리가 둥근 네모. 원이면 hx = hy = r */
 export interface Shape {
@@ -141,6 +151,8 @@ const MANY = 1_000_000;
 export const drills = (k: CraftKind): boolean => k === 'bolt' || k === 'grid' || k === 'marks';
 /** 도면의 윤곽을 따라가는 가공인가 */
 export const drawn = (k: CraftKind): boolean => k === 'outline' || k === 'cavity';
+/** 649차: 도면의 선이나 모서리를 따라가는 가공인가 */
+export const follows = (k: CraftKind): k is 'line' | 'edge' => k === 'line' || k === 'edge';
 export const shapeOf = (p: Pick<CraftPart, 'kind' | 'x' | 'y' | 'w' | 'l' | 'r' | 'turn'>): Shape => {
   const round = p.kind === 'round' || p.kind === 'disc';
   return { x: p.x, y: p.y, hx: p.w / 2, hy: (round ? p.w : p.l) / 2, r: round ? p.w / 2 : p.r, turn: round ? 0 : p.turn * RAD };
@@ -493,16 +505,27 @@ function* traced(p: CraftPart, stock: Shape, top: number, job: CraftJob): Genera
   return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: zs.length, deep: (top - p.floor - p.under) / zs.length, over, rings, corner: p.leave + more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: more };
 }
 
-/**
- * 648차: 부품을 소재에서 떼어 내는 가공(바깥 둘레를 붙임살 없이 소재의 바닥까지)과, 그 뒤에 더 깎는 가공들.
- * 떨어진 부품을 깎으면 날에 걸려 튄다. tab = 붙임살을 둘 수 있는 가공(둘레만 도는 도면의 바깥 둘레)
- */
-export function partedBy(job: CraftJob): { part: number; after: number[]; tab: boolean }[] {
-  return job.parts.flatMap((p, k) => {
-    const outer = p.kind === 'boss' || p.kind === 'disc' || (p.kind === 'outline' && !p.draw?.tabs?.at.length);
-    if (!outer || p.floor + p.under > job.stock.bottom + 1e-9) return [];
-    return [{ part: k, after: job.parts.flatMap((_, i) => (i > k ? [i] : [])), tab: p.draw?.whole === false }];
-  });
+/** 도면의 선을 따라가는 가공 */
+function* lined(p: CraftPart, stock: Shape, top: number, job: CraftJob): Generator<void, Try> {
+  const line = p.draw?.line ?? { list: [], side: 0 as const, more: 0 };
+  const edges = line.list.flatMap((l) => l.edges);
+  if (edges.length && !line.list.some((l) => l.edges.some((e) => [0, 0.5, 1].some((s) => inside(stock, ...(pointAt(e, s) as [number, number])) > -p.tool.dia / 2)))) return ['out'];
+  const zs = layersOf(top, p.floor, p.down);
+  const long = edges.reduce((s, e) => s + lengthOf(e), 0);
+  if (zs.length * (edges.length + long / p.tool.dia) > MANY) return ['many', zs.length];
+  const got = yield* makeLine({ line, dia: p.tool.dia, leave: line.side ? p.leave : 0, way: p.way, tan: p.enter === 'plunge' ? null : Math.tan(p.angle * RAD), top, zs, safe: job.safe, gap: job.gap, mm: job.mm ?? 1, stop: p.draw!.stop, inside: (x, y) => inside(stock, x, y) });
+  if (Array.isArray(got)) return got;
+  const { steps, ...more } = got;
+  if (steps.length > MANY) return ['many', steps.length];
+  return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: zs.length, deep: (top - p.floor) / zs.length, over: p.tool.dia, rings: 1, corner: (line.side ? p.leave : 0) + more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: { ...more, wide: [], tabs: [] } };
+}
+/** 도면의 윤곽에 내는 모따기 */
+function* edged(p: CraftPart, stock: Shape, top: number, job: CraftJob, past: readonly Past[]): Generator<void, Try> {
+  const { loops, islands, edge, stop } = p.draw!;
+  const got = yield* makeEdge({ loops, islands, edge: edge!, cone: p.tool.cone ?? { point: 90, tip: 0 }, dia: p.tool.dia, up: p.way === 'up', stop, top, high: job.stock.top, safe: job.safe, gap: job.gap, mm: job.mm ?? 1, past, inside: (x, y) => inside(stock, x, y) });
+  if (Array.isArray(got)) return got;
+  const { steps, rings, low, reach, ...more } = got;
+  return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: 1, deep: top - low - edge!.lift, over: edge!.wide, rings, corner: more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: more, low, reach };
 }
 
 /** 앞의 가공이 통째로 깎은 데 */
@@ -521,8 +544,8 @@ function roomIn(d: CraftDraw, x: number, y: number): number {
   for (const l of [...d.loops, ...d.islands]) for (const e of l) far = Math.min(far, distanceTo(e, x, y));
   return on ? far : -far;
 }
-/** s = 다음 가공의 네모나 원, 또는 도면의 윤곽들. fine = 도면의 윤곽을 볼 때의 가장 작은 걸음 */
-const covers = (c: Cleared, s: Shape | readonly Edge[][], fine: number): boolean => {
+/** s = 다음 가공의 네모나 원, 또는 도면의 윤곽들. fine = 도면의 윤곽을 볼 때의 가장 작은 걸음. band = 윤곽의 곁으로 이만큼까지(649차: 선과 모따기는 선의 곁만 깎는다) */
+const covers = (c: Cleared, s: Shape | readonly Edge[][], fine: number, band = 0): boolean => {
   if (!c.shape && !c.draw) return true;
   const flat = Array.isArray(s) ? null : (s as Shape);
   const loops = flat ? [] : (s as readonly Edge[][]);
@@ -534,10 +557,19 @@ const covers = (c: Cleared, s: Shape | readonly Edge[][], fine: number): boolean
   const room = (x: number, y: number): number => (c.draw ? roomIn(c.draw, x, y) : inside(c.shape!, x, y));
   const pts = flat ? [...rim(flat, Math.max(1e-3, (flat.hx + flat.hy) / 20))] : [];
   const edges = flat ? pts.map(([x, y], k) => lineEdge(x, y, ...pts[(k + 1) % pts.length]!)) : loops.flat();
-  if (!edges.every((e) => holds(e, room, c.skin + 1e-4, fine))) return false;
+  if (!edges.every((e) => holds(e, room, c.skin + band + 1e-4, fine))) return false;
+  if (band) return true;
   // 섬을 품은 가공이면 그 자리에는 섬이 서 있다
   return !c.draw?.islands.some((q) => (flat ? inside(flat, q[0]!.ax, q[0]!.ay) > 0 : loops.some((l) => within(q, l))));
 };
+
+/** 선의 곁이 통째로 깎인 데에 들었으면 그 바닥, 아니면 소재의 윗면 */
+function beside(p: CraftPart, at: (s: readonly Edge[][], band: number) => number): number {
+  const line = p.draw?.line;
+  const r = p.tool.dia / 2;
+  const more = line?.more ?? 0;
+  return at((line?.list ?? []).map((l) => (l.closed ? l.edges : (stretched(l.edges, more, more) ?? l.edges))), line?.side ? 2 * r + p.leave : r);
+}
 
 /** 가공마다의 길. 하나라도 지을 수 없으면 까닭들 */
 export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: CraftCut[] } | { ok: false; whys: CraftWhy[] }> {
@@ -551,11 +583,15 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
   const cleared: Cleared[] = [{ shape: null, skin: 0, z: high }];
   const calls = new Map<string, CraftTool>();
   const lengths = new Map<number, string>();
+  /** 649차: 앞의 가공들이 지난 길(모따기가 박히지 않는지 본다) */
+  const past: Past[] = [];
+  const keeps = job.parts.some((p) => p.kind === 'edge' && !p.draw?.edge?.done);
   for (const [k, p] of job.parts.entries()) {
     yield;
     const { tool } = p;
     const same = calls.get(tool.call);
     if (same && Math.abs(same.dia - tool.dia) > 1e-9) no(k, 'tool', same.dia, tool.dia);
+    else if (same && (!same.cone !== !tool.cone || (same.cone && (same.cone.point !== tool.cone!.point || same.cone.tip !== tool.cone!.tip)))) no(k, 'shape-tool');
     calls.set(tool.call, same ?? tool);
     const h = tool.h ?? (/^\d+$/.test(tool.call) ? Number(tool.call) : null);
     if (h !== null) {
@@ -564,28 +600,36 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
     }
     const drill = drills(p.kind);
     const trace = drawn(p.kind);
-    const own = trace ? stock : p.kind === 'face' || p.kind === 'boss' || p.kind === 'disc' ? stock : drill ? null : shapeOf(p);
+    const follow = follows(p.kind);
+    const own = trace || follow ? stock : p.kind === 'face' || p.kind === 'boss' || p.kind === 'disc' ? stock : drill ? null : shapeOf(p);
     if (own && own !== stock && own.r > Math.min(own.hx, own.hy) + 1e-9) no(k, 'radius', own.r, Math.min(own.hx, own.hy));
     if ((p.kind === 'boss' || p.kind === 'disc') && shapeOf(p).r > Math.min(p.w, p.kind === 'disc' ? p.w : p.l) / 2 + 1e-9) no(k, 'radius', p.r, Math.min(p.w, p.l) / 2);
-    if (!drill && (!trace || p.draw?.whole) && p.side > tool.dia + 1e-9) no(k, 'side', p.side, tool.dia);
-    const at = (s: Shape | readonly Edge[][]): number => cleared.reduce((z, c) => (c.z < z && covers(c, s, 0.004 / (job.mm ?? 1)) ? c.z : z), high);
-    const now = trace && p.kind === 'cavity' ? at(p.draw?.loops ?? []) : own ? at(own) : holesOf({ ...p, n: Math.min(p.n, 1e4), nx: Math.min(p.nx, 1e3), ny: Math.min(p.ny, 1e3) }).reduce((z, [x, y]) => Math.max(z, at({ x, y, hx: tool.dia / 2, hy: tool.dia / 2, r: tool.dia / 2, turn: 0 })), -Infinity);
+    if (!drill && !follow && (!trace || p.draw?.whole) && p.side > tool.dia + 1e-9) no(k, 'side', p.side, tool.dia);
+    const at = (s: Shape | readonly Edge[][], band = 0): number => cleared.reduce((z, c) => (c.z < z && covers(c, s, 0.004 / (job.mm ?? 1), band) ? c.z : z), high);
+    const level = p.kind === 'edge' && !p.draw?.edge?.done ? yield* edgeTops(p.draw?.loops ?? [], p.draw?.islands ?? [], past, (x, y) => inside(stock, x, y), high, job.mm ?? 1) : null;
+    const now = level ? level.top : follow ? beside(p, at) : trace && p.kind === 'cavity' ? at(p.draw?.loops ?? []) : own ? at(own) : holesOf({ ...p, n: Math.min(p.n, 1e4), nx: Math.min(p.nx, 1e3), ny: Math.min(p.ny, 1e3) }).reduce((z, [x, y]) => Math.max(z, at({ x, y, hx: tool.dia / 2, hy: tool.dia / 2, r: tool.dia / 2, turn: 0 })), -Infinity);
     const top = p.top ?? now;
     if (p.kind === 'marks' && !p.draw?.spots.length) {
       no(k, 'none');
       continue;
     }
-    if (top < now - 1e-9) no(k, 'buried', top, now);
-    const floor = p.floor + (drill ? 0 : p.under);
-    if (floor >= top - 1e-9) no(k, 'nothing', floor, top);
+    // 이미 깎아 둔 부품의 모서리는 사람이 넣은 높이를 믿는다
+    if (top < now - 1e-9 && !p.draw?.edge?.done) no(k, 'buried', top, now);
+    if (level && top >= now - 1e-9 && level.low[2] < top - 1e-6) no(k, 'edge-gone', ...level.low, top);
+    const floor = p.floor + (drill || follow ? 0 : p.under);
+    if (p.kind !== 'edge' && floor >= top - 1e-9) no(k, 'nothing', floor, top);
     if (top + job.gap > job.safe + 1e-9) no(k, 'near', top + job.gap, job.safe);
     if (whys.length && whys[whys.length - 1]!.part === k) continue;
-    const got = trace ? yield* traced(p, stock, top, job) : drill ? holes(p, stock) : p.kind === 'face' ? face(p, stock, top, job) : p.kind === 'pocket' || p.kind === 'round' ? pocket(p, shapeOf(p), top) : boss(p, shapeOf(p), stock, top, job);
+    const got = p.kind === 'line' ? yield* lined(p, stock, top, job) : p.kind === 'edge' ? yield* edged(p, stock, top, job, past) : trace ? yield* traced(p, stock, top, job) : drill ? holes(p, stock) : p.kind === 'face' ? face(p, stock, top, job) : p.kind === 'pocket' || p.kind === 'round' ? pocket(p, shapeOf(p), top) : boss(p, shapeOf(p), stock, top, job);
     if (Array.isArray(got)) {
       no(k, got[0], ...got.slice(1) as number[]);
       continue;
     }
-    cuts.push({ part: k, near: top + job.gap, top, ...got });
+    const cut: CraftCut = { part: k, near: top + job.gap, top, ...got };
+    cuts.push(cut);
+    // 드릴의 끝은 뾰족하다: 온 지름으로 깎인 것은 끝에서 반지름만큼 위부터로 본다(90도까지의 날에서 맞다)
+    if (keeps && drill && p.cycle !== 'spot') past.push({ r: tool.dia / 2, runs: cut.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: floor + tool.dia / 2 })), floors: [] });
+    else if (keeps && !drill && p.kind !== 'edge') past.push(pastOf(cut, tool.dia / 2));
     if (p.kind === 'face') cleared.push({ shape: null, skin: 0, z: floor });
     else if (p.kind === 'pocket' || p.kind === 'round') cleared.push({ shape: shapeOf(p), skin: got.corner, z: floor });
     else if (p.kind === 'cavity' && p.draw?.whole) cleared.push({ shape: null, draw: p.draw, skin: got.corner, z: floor });

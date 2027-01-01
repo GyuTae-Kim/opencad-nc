@@ -95,7 +95,8 @@ const TOFIXED: Record<string, number> = {
   // 647차: 선반의 단면 그림(SVG의 좌표)
   'craft-turn-ui.ts': 3,
   // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
-  'craft-draw-ui.ts': 5,
+  // 649차: 닫히지 않은 선의 번호를 그림에 적는 자리(SVG의 좌표)
+  'craft-draw-ui.ts': 6,
   'craft-ui.ts': 9,
   // formatBytes·formatMs(자리를 정한 뒤 Number로 끝 0 뺌)·fmtNum 둘(길이·좌표·이송 글의 뿌리 — 0으로 뭉개지면 길이 자리로, 251차)
   'format.ts': 4,

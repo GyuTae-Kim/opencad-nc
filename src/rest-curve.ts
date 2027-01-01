@@ -175,8 +175,9 @@ const angleOf = (x: number, y: number): number => Math.atan2(y, x);
 /**
  * 모든 윤곽에서 d만큼 떨어진 길들. 방향은 윤곽을 따라간 쪽.
  * whole(648차) = 윤곽이 모두 닫혀 있어 길도 모두 닫힌다: 이어지지 않는 토막은 길이 아니다. 거의 접한 두 요소(꺾임 0.1도)는 만나는 데를 지난 꼬리도 윤곽에서 d의 백만분의 일 안이라 가까운지로는 가려지지 않는다
+ * caps(649차) = 열린 선의 두 끝을 도는 반원. 선을 갔다가 되돌아오는 고리로 넣을 때 쓰고, 제자리에서 돌아서는 데에는 따로 귀를 두르지 않는다
  */
-export function* ringsAt<T extends Rim>(rims: readonly T[], d: number, whole = false): Generator<void, Chain<T>[]> {
+export function* ringsAt<T extends Rim>(rims: readonly T[], d: number, whole = false, caps: readonly { e: Edge; of: T }[] = []): Generator<void, Chain<T>[]> {
   const size = Math.max(d, 1e-3) * 2;
   // 점으로 적은 곡선처럼 짧은 토막이 많으면 끝점과 옮긴 토막은 잘게 나눠 담는다: d만 한 칸에는 수천 개가 들어 물을 때마다 모두 보게 된다
   const small = whole ? Math.min(size, Math.max(size / 64, 1e-2, (2 * rims.reduce((q, w) => q + lengthOf(w.e), 0)) / Math.max(1, rims.length))) : size;
@@ -195,12 +196,16 @@ export function* ringsAt<T extends Rim>(rims: readonly T[], d: number, whole = f
       if (v.side !== w.side || Math.hypot(e.ax - w.e.bx, e.ay - w.e.by) > JOIN) return false;
       const [[px, py], [qx, qy]] = [headingAt(w.e, 1), headingAt(v.e, 0)];
       const turn = Math.atan2(px * qy - py * qx, px * qx + py * qy);
-      if (turn * w.side < -1e-9) {
+      if (turn * w.side < -1e-9 && !(caps.length && Math.abs(turn) > Math.PI - 1e-6)) {
         raw.push(arcEdge(w.e.bx, w.e.by, d, angleOf(-py * w.side, px * w.side), turn));
         from.push(w);
       }
       return false;
     });
+  }
+  for (const c of caps) {
+    raw.push(c.e);
+    from.push(c.of);
   }
   yield;
   const shelf = new Shelf<number>(small);

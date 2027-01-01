@@ -26,7 +26,7 @@ const SITES: readonly Site[] = [
   { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
   { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
-  { file: 'app/craft-draw-ui.ts', call: 'this.lines?.loops.findIndex((l) => l.id === id)', why: '기억한 윤곽의 번호(648차) — 이 도면에 없으면 0이고, 상자가 없는 윤곽의 수를 말하고 짓지 않음' },
+  { file: 'craft-line.ts', call: 'c.of.findIndex((w) => !w.near)', why: '고리에서 고른 쪽이 아닌 첫 토막(649차) — 없으면 온 고리가 고른 쪽이라 닫힌 길로 둠' },
   { file: 'craft-draw.ts', call: 'pts.findIndex((p) => p.t <= over)', why: '공구가 닿는 첫 점(648차) — 하나도 없으면 공구가 들어가지 않는 윤곽이라 짓지 않음' },
   { file: 'outline.ts', call: 'got.findIndex((q) => q.c === v.c)', why: '한 선의 두 끝 가운데 가까운 것만 남기기(648차) — 없으면 새로 담음' },
   { file: 'app/compare-ui.ts', call: 'left.findIndex(([lb]) => plain && plainLine(', why: '견주기에서 글이 같은 줄 찾기(576차) — 없으면 까닭 줄이 없음' },

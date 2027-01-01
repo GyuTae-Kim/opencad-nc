@@ -9,6 +9,8 @@
  * | 붙임살(tab) | 남길 띠를 넣은 두께보다 낮게 지난 데가 없고, 그 위는 그 높이로 지났다. 두께는 소재의 바닥과 깎는 바닥 가운데 높은 쪽에서 잰다 |
  * | 바닥과 층(deep · step) | 가장 깊은 데와, 옆으로 깎은 높이들의 사이 |
  *
+ * 649차: 선을 따라간 것(measureLine)은 길이 그 선(또는 떨어진 자리)을 벗어나지 않고 선의 모든 점을 바닥까지 지났는지, 모따기(measureEdge)는 모서리의 점마다 기운 면의 높이를 원뿔 날이 쓸고 간 데에서 다시 잰다.
+ *
  * 길을 지을 때의 떨어진 고리(rest-curve.ts ringsAt)는 쓰지 않는다: 모두 윤곽까지의 거리에서 바로 본다.
  *
  * 일의 양: 이동 수 × 곁의 토막 + (크기 ÷ 공구 반지름)의 제곱 × 곁의 토막.
@@ -17,9 +19,11 @@ import { layersOf, type CraftCut, type CraftPart } from './craft';
 import { Walls, footOn, holds, tabBase, tabGap } from './craft-draw';
 import { MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { boxOf, windingOf } from './outline';
-import { Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, type Edge } from './rest-curve';
+import { Road, Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, type Edge } from './rest-curve';
 
-type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null };
+/** 점에서 잰 두께는 점 사이의 봉우리보다 얇다. 남는 데가 있으면 길을 지을 때 봉우리까지 찾은 두께로 말한다: 그보다 두꺼우면 이미 막았다 */
+const peaked = (thick: number, cut: CraftCut, tol: number): number => (thick > 2 * tol ? Math.max(thick, cut.corner) : thick);
+type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab' | 'line' | 'edge'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null };
 
 /** 두 토막 사이의 가장 가까운 거리. 가장 가까운 두 점은 끝이거나, 두 토막에 함께 수직인 줄 위에 있다 */
 export function apart(e: Edge, f: Edge): number {
@@ -43,6 +47,235 @@ export function apart(e: Edge, f: Edge): number {
     }
   }
   return d;
+}
+
+type Moves = Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>;
+type Arcs = Pick<NcArcs, 'center' | 'sweep'>;
+/** 그 가공의 이송마다 평면의 토막과 두 높이 */
+function* cutsIn(b: { from: number; to: number }, m: Moves, arcs: Arcs): Generator<{ e: Edge; z0: number; z1: number; line: number; ran: boolean }> {
+  let ran = false;
+  for (let i = 0; i < m.count; i++) {
+    const line = m.line[i]!;
+    if (line < b.from || line >= b.to) continue;
+    if (m.kind[i] === MOVE_RAPID) {
+      ran = false;
+      continue;
+    }
+    const at = (k: number): number => m.points[i * 3 + k]!;
+    const g = m.arc[i]!;
+    let e = lineEdge(at(0), at(1), at(3), at(4));
+    if (m.kind[i] === MOVE_ARC && g >= 0) {
+      const [cx, cy] = [arcs.center[g * 3]!, arcs.center[g * 3 + 1]!];
+      e = { ...arcEdge(cx, cy, Math.hypot(at(0) - cx, at(1) - cy), Math.atan2(at(1) - cy, at(0) - cx), arcs.sweep[g]!), bx: at(3), by: at(4) };
+    }
+    yield { e, z0: at(2), z1: at(5), line, ran };
+    ran = true;
+  }
+}
+/** 옆으로 깎은 높이들이 넣은 층과 같고, 그 사이가 넣은 깊이를 넘지 않나. 가장 깊은 층을 돌려준다(아니면 null) */
+function layered(levels: ReadonlyMap<number, number>, top: number, want: number, down: number, least: number, tol: number): number | null {
+  for (const z of layersOf(top, want, down)) if (![...levels.keys()].some((q) => Math.abs(q - z) < tol)) return null;
+  let [step, was] = [0, top];
+  for (const z of [...levels].flatMap(([z, len]) => (len > least && z < top - tol ? [z] : [])).sort((x, y) => y - x)) {
+    step = Math.max(step, was - z);
+    was = z;
+  }
+  return step > down + tol ? null : step;
+}
+
+/** 갈 수 있는데 가지 않은 데가 이어진 길이 */
+type Idle = { x: number; y: number; sum: number } | null;
+/** 649차: 도면의 선을 따라간 가공. size = [바닥까지 깎인 선의 길이, 공구의 지름] */
+export function* measureLine(p: CraftPart, cut: CraftCut, b: { from: number; to: number }, m: Moves, arcs: Arcs, tol: number): Generator<void, DrawSeen> {
+  const no = (fault: Extract<DrawSeen, { fault: string }>['fault'], line = b.from): DrawSeen => ({ fault, line });
+  const { list, side, more } = p.draw!.line!;
+  const r = p.tool.dia / 2;
+  const off = side ? r + p.leave : 0;
+  /** 공구가 있어야 하는 자리: 선에서 옆으로 off만큼, 두 끝에서는 더 나가거나 못 미친 만큼 */
+  const lines = list.flatMap((l) => l.edges);
+  const walls = new Walls(4 * r, lines);
+  /** 끝마다 더 나간 토막(가운데로 갈 때와 옆으로 갈 때 모두 선과 나란하다) */
+  const tails: Edge[] = [];
+  const spare = Math.max(0, -more);
+  const ends = list.flatMap(({ edges: l, closed }) => {
+    if (closed) return [];
+    const z = l[l.length - 1]!;
+    return ([[[l[0]!.ax, l[0]!.ay], headingAt(l[0]!, 0), -1], [[z.bx, z.by], headingAt(z, 1), 1]] as const).map(([[x, y], [hx, hy], dir]) => {
+      const q = [x - side * hy * off, y + side * hx * off] as const;
+      const tip = [q[0] + dir * hx * Math.max(0, more), q[1] + dir * hy * Math.max(0, more)] as const;
+      if (more > 0) tails.push(lineEdge(...q, ...tip));
+      return { q, tip };
+    });
+  });
+  const beyond = new Walls(4 * r, tails);
+  /** 선의 그 쪽에 있나: 가장 가까운 토막에서 본 왼쪽과 오른쪽. 두 선 사이에 꼭 낀 자리면 그 가운데 하나에서 */
+  const right = (x: number, y: number): boolean => {
+    const rows = lines.map((e) => ({ e, d: distanceTo(e, x, y) }));
+    const far = rows.reduce((q, { d }) => Math.min(q, d), Infinity);
+    return rows.some(({ e, d }) => {
+      if (d > far + tol) return false;
+      const [fx, fy] = footOn([e], x, y);
+      const [hx, hy] = e.r ? [(-Math.sign(e.sweep) * (fy - e.cy)) / e.r, (Math.sign(e.sweep) * (fx - e.cx)) / e.r] : headingAt(e, 0);
+      return side * (hx * (y - fy) - hy * (x - fx)) > tol;
+    });
+  };
+  let [deep, n] = [Infinity, 0];
+  const low: Edge[] = [];
+  const levels = new Map<number, number>();
+  for (const { e, z0, z1, line, ran } of cutsIn(b, m, arcs)) {
+    if (++n % 128 === 0) yield;
+    const z = Math.min(z0, z1);
+    deep = Math.min(deep, z);
+    if (z < cut.top - tol) {
+      const k = Math.max(8, Math.ceil(lengthOf(e) / (r / 2)));
+      for (let i = 0; i <= k; i++) {
+        const [x, y] = pointAt(e, i / k);
+        if (Math.abs(walls.dist(x, y, off + 2 * tol) - off) > tol && beyond.dist(x, y, 2 * tol) > tol) return no('line', line);
+      }
+      if (side && walls.dist(e.ax, e.ay, 4 * r) < off - tol) return no('line', line);
+      if (side && !ran && !right(...((more > 0 ? pointAt(e, 1) : [e.ax, e.ay]) as [number, number])) && beyond.dist(e.ax, e.ay, 2 * tol) > tol) return no('line', line);
+    }
+    if (Math.abs(z0 - z1) < tol / 10 && lengthOf(e) > tol) levels.set(z1, (levels.get(z1) ?? 0) + lengthOf(e));
+    if (Math.max(z0, z1) < p.floor + tol) low.push(e);
+  }
+  if (Math.abs(deep - p.floor) > tol) return no('deep');
+  const step = layered(levels, cut.top, p.floor, p.down, r, tol);
+  if (step === null) return no('step');
+  yield;
+  const done = new Walls(4 * r, low);
+  /** 다른 선에 막혀 못 가는 데인가 */
+  const open = (x: number, y: number): boolean => !side || walls.dist(x, y, 2 * off) >= off - tol / 40;
+  /** 못 미치게 한 끝들을 뺀 선 */
+  const kept = spare ? list.flatMap(({ edges: l, closed }) => (closed ? l : new Road({ edges: l, of: l.map((e) => ({ e, side: 1 as const })), closed }).slice(spare, l.reduce((q, e) => q + lengthOf(e), 0) - spare).edges)) : lines;
+  let [long, thick] = [0, 0];
+  let idle = null as Idle;
+  for (const { edges, closed } of list) {
+    idle = null as Idle;
+    const all = edges.reduce((q, e) => q + lengthOf(e), 0);
+    let at = 0;
+    for (const e of edges) {
+      const len = lengthOf(e);
+      const k = Math.max(1, Math.ceil(len / (r / 4)));
+      for (let i = 0; i < k; i++) {
+        if (++n % 256 === 0) yield;
+        const s = at + (len * (i + 0.5)) / k;
+        const [[x, y], [hx, hy]] = [pointAt(e, (i + 0.5) / k), headingAt(e, (i + 0.5) / k)];
+        if (!closed && (s < spare || s > all - spare)) {
+          // 못 미치게 한 끝을 지나 깎지 않았다(다른 데의 길이 그리로 지나는 것은 아니면)
+          const [cx, cy] = [x - side * hy * off, y + side * hx * off];
+          if (Math.min(Math.abs(s - spare), Math.abs(s - all + spare)) > 4 * tol && done.dist(cx, cy, 2 * tol) < tol && !kept.some((f) => distanceTo(f, cx, cy) <= off + tol)) return no('line');
+          continue;
+        }
+        const d = done.dist(x, y);
+        if (d <= off + tol) long += len / k;
+        else {
+          // 갈 수 있는데 가지 않은 데. 비스듬히 내려갈 수 없는 짧은 토막(지름의 반까지)만 건너뛰고, 닿지 못하는 데로 말한다
+          const [cx, cy] = [x - side * hy * off, y + side * hx * off];
+          const was = idle as Idle;
+          idle = open(cx, cy) ? { x: cx, y: cy, sum: was ? was.sum + Math.hypot(cx - was.x, cy - was.y) : 0 } : null;
+          if (idle && (p.enter === 'plunge' || !cut.draw!.left.length || idle.sum > r + tol)) return no('left');
+          thick = Math.max(thick, d - r);
+          continue;
+        }
+        idle = null;
+      }
+      at += len;
+    }
+  }
+  // 더 나가게 한 끝까지 갔다
+  if (more >= 0) for (const { q, tip } of ends) if (open(...q) && done.dist(...q) < tol && done.dist(...tip) > tol) return no('line');
+  if (thick > cut.corner + 2 * tol) return no('left');
+  return { size: [long, p.tool.dia], floor: deep, thin: side ? p.leave : 0, thick: side ? Math.max(peaked(thick, cut, tol), p.leave) : 0, step, tab: null };
+}
+/**
+ * 649차: 모따기. 모서리의 점마다 살 쪽으로 몇 군데의 높이를, 원뿔 날이 쓸고 간 가장 낮은 데로 다시 재어 넣은 폭에서 나온 기운 면과 견준다.
+ * 도면의 모서리와 실제의 모서리(앞 공구가 남긴 둥근 귀 — cut.draw.rim)가 다른 데는, 반지름이 prior인 앞 공구가 정말 들어가지 못하는 데여야 한다. size = [폭, 깊이]
+ */
+export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { from: number; to: number }, m: Moves, arcs: Arcs, tol: number): Generator<void, DrawSeen> {
+  const no = (fault: Extract<DrawSeen, { fault: string }>['fault'], line = b.from): DrawSeen => ({ fault, line });
+  const { loops, islands, edge } = p.draw!;
+  const cone = p.tool.cone!;
+  const k = 1 / Math.tan((cone.point * Math.PI) / 360);
+  const rim = cut.draw!.rim!;
+  const size = Math.max(4 * cut.reach!, 1e-3);
+  const walls = new Walls(size, rim);
+  const nominal = new Walls(size, [...loops, ...islands].flat());
+  const keep = new Walls(size, edge!.avoid.flat());
+  /** 벽에서 공구의 가운데까지. 날이 모따기의 아래 끝 높이에서 뻗는 반지름이다 */
+  const off = cone.tip / 2 + edge!.lift / k;
+  /** 안쪽으로 다니는 윤곽과 바깥쪽으로 다니는 윤곽을 함께 고르면, 공구는 저마다의 안이나 모든 것의 밖에 있다 */
+  const sided = (x: number, y: number): boolean => {
+    let [best, on] = [Infinity, true];
+    for (const [l, inner] of [...loops.map((q) => [q, true] as const), ...islands.map((q) => [q, false] as const)]) {
+      const d = l.reduce((q, e) => Math.min(q, distanceTo(e, x, y)), Infinity);
+      if (d < best) [best, on] = [d, (windingOf(l, x, y) !== 0) === inner];
+    }
+    return on;
+  };
+  let [deep, least, n] = [Infinity, Infinity, 0];
+  const low: Edge[] = [];
+  for (const { e, z0, z1, line, ran } of cutsIn(b, m, arcs)) {
+    if (++n % 128 === 0) yield;
+    const z = Math.min(z0, z1);
+    deep = Math.min(deep, z);
+    if (z >= cut.top - tol) continue;
+    if (!ran && !sided(e.ax, e.ay)) return no('over', line);
+    if (!holds(e, (x, y) => nominal.dist(x, y, 2 * off + lengthOf(e)), off - tol, tol / 4)) return no('over', line);
+    if (edge!.avoid.length && !holds(e, (x, y) => keep.dist(x, y, 2 * cut.reach! + lengthOf(e)), off + edge!.wide - tol, tol / 4)) return no('over', line);
+    if (Math.abs(z0 - z1) < tol / 10) low.push(e);
+  }
+  const want = cut.top - edge!.wide * k - edge!.lift;
+  if (Math.abs(deep - want) > tol || (edge!.done && deep <= edge!.done.floor)) return no('deep');
+  yield;
+  // ── 기운 면 ──
+  const done = new Walls(size, low);
+  const hair = tol / 40;
+  const shelf = new Shelf<null>(size);
+  for (const e of rim) shelf.add(e, null);
+  const crossed = (ray: Edge): boolean => shelf.near(...ballOf(ray), (e) => meets(ray, e).length > 0);
+  let [thick, widest] = [0, 0];
+  for (const side of [1, -1] as const)
+    for (const l of side > 0 ? loops : islands)
+      for (const e of l) {
+        // 윤곽은 반시계로 돈다: 안쪽은 왼쪽
+        const len = lengthOf(e);
+        const c = Math.max(1, Math.ceil(len / Math.max(edge!.wide, off) / 0.5));
+        for (let i = 0; i < c; i++) {
+          if (++n % 128 === 0) yield;
+          const s = (i + 0.5) / c;
+          const [[x, y], [hx, hy]] = [pointAt(e, s), headingAt(e, s)];
+          const [nx, ny] = [-side * hy, side * hx];
+          // 앞 공구가 남긴 귀: 도면의 모서리에 실제의 모서리가 없다
+          if (walls.dist(x, y, 4 * tol) > tol) {
+            if (nominal.dist(x + nx * prior, y + ny * prior, 2 * prior) >= prior - hair) return no('edge');
+            continue;
+          }
+          const open = walls.dist(x + nx * off, y + ny * off, 2 * off) >= off - hair;
+          for (const q of [0, 0.5, 0.98]) {
+            const [u, v] = [x - nx * edge!.wide * q, y - ny * edge!.wide * q];
+            // 벽이 폭보다 얇으면 그 점은 벽을 지나 저쪽의 빈 데다
+            if (q && crossed(lineEdge(x - nx * 2 * tol, y - ny * 2 * tol, u, v))) continue;
+            const d = done.dist(u, v);
+            const now = Math.min(cut.top, deep + Math.max(0, d - cone.tip / 2) * k);
+            // 얇은 벽의 저쪽 모서리가 더 가까우면 거기서 낸 모따기가 그 점을 더 낮춘다
+            const should = cut.top - (edge!.wide - Math.min(edge!.wide, walls.dist(u, v))) * k;
+            if (now < should - tol) return no('edge');
+            // 그 저쪽 모서리에는 공구가 들어가지 못했을 수 있다: 이 모서리에서 낸 만큼은 낮아야 한다
+            if (now <= cut.top - edge!.wide * (1 - q) * k + tol) {
+              if (!q) {
+                widest = Math.max(widest, off + edge!.wide - d);
+                least = Math.min(least, off + edge!.wide - d);
+              }
+              continue;
+            }
+            if (open) return no('edge');
+            if (!q) thick = Math.max(thick, d - off);
+          }
+        }
+      }
+  if (!(widest > 0)) return no('edge');
+  if (thick > cut.corner + 2 * tol) return no('left');
+  return { size: [widest, widest * k], floor: deep, thin: 0, thick, step: cut.top - deep - edge!.lift, tab: null };
 }
 
 export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [number, number, number, number], bottom: number, b: { from: number; to: number }, m: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>, arcs: Pick<NcArcs, 'center' | 'sweep'>, tol: number): Generator<void, DrawSeen> {
@@ -161,7 +394,7 @@ export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [nu
     floor: deep,
     thin,
     // 붙임살에 묻힌 귀는 그 위의 층에서 남는다: 길을 지을 때 잰 두께로
-    thick: Math.max(thick, p.leave, strips.length ? cut.corner : 0),
+    thick: Math.max(peaked(thick, cut, tol), p.leave, strips.length ? cut.corner : 0),
     step,
     // 정말 남는 살: 띠를 지난 가장 낮은 데와, 그 밑에 살이 있는 데
     tab: strips.length ? [base, ridgeZ] : null,

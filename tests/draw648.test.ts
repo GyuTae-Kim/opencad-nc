@@ -4,10 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseForView } from '../src/app/payload';
-import { makeCraft, partedBy, type CraftCut, type CraftJob, type CraftPart } from '../src/craft';
+import { makeCraft, type CraftCut, type CraftJob, type CraftPart } from '../src/craft';
 import { checkCraft, type CraftDoc, type CraftSeen } from '../src/craft-check';
+import { partedBy } from '../src/craft-loose';
 import { CRAFT_DIALECTS, writeCraft, type CraftDialect, type CraftHead } from '../src/craft-write';
-import { deepest, type CraftDraw } from '../src/craft-draw';
+import { deepest, peak, type CraftDraw } from '../src/craft-draw';
 import { apart } from '../src/craft-draw-check';
 import { readDxf, runsOf, type DxfDrawing } from '../src/dxf';
 import { NcWriter } from '../src/nc-write';
@@ -154,6 +155,20 @@ describe('떨어진 길', () => {
     const l = join([poly([[0, 0], [w, 0, (2 * sag) / w], [w, 20], [0, 20]])]).loops[0]!;
     expect([l.edges.some((e) => e.r > 1e5), run(ringsAt(rim(l.edges), 3, true)).map((c) => [c.closed, boxOf(c.edges).map((v) => round(v, 100))])]).toEqual([true, [[true, [3, 3, 27, 17]]]]);
   });
+  it('폭이 공구보다 0.0005 좁게 그린 홈은 다른 데에 못 들어가는 목이 남아도 들어간다', () => {
+    // 4보다 좁은 안쪽 셋(위 · 아래 · 왼쪽)과 꼭 4인 오른쪽 끝의 둘
+    const CEE = loop([[20, 18], [44, 18], [44, 22], [40.85, 22], [40.85, 21.99], [23.15, 21.99], [23.15, 32.01], [40.85, 32.01], [40.85, 32], [44, 32], [44, 36], [20, 36]]);
+    const c = made(jobOf({ kind: 'cavity', tool: { ...T1, dia: 4.0005 }, side: 2, enter: 'plunge', floor: -3, draw: draw([CEE], { stop: false }) }));
+    const near = (x: number, y: number): boolean => c.draw!.wall.some((e) => distanceTo(e, x, y) < 0.01);
+    expect([near(42, 20), near(42, 34)]).toEqual([true, true]);
+  });
+  it('점에서 본 가장 큰 값보다 조금 낮은 봉우리가 점 사이에서 더 높을 수 있다', () => {
+    // 길이 10의 토막을 1마다 본다: 2.05에 높이 3, 7.5에 높이 3.4인 봉우리(기울기 1)
+    const e = lineEdge(0, 0, 10, 0);
+    const at = (_: Edge, s: number): number => Math.max(3 - Math.abs(10 * s - 2.05), 3.4 - Math.abs(10 * s - 7.5));
+    const top = peak(Array.from({ length: 11 }, (_, k) => ({ e, s: k / 10, t: at(e, k / 10) })), 1, at);
+    expect([round(top.s), round(top.t)]).toEqual([0.75, 3.4]);
+  });
   it('가장 깊은 점과, 두 토막 사이의 거리', () => {
     const d = deepest([0, 0, 40, 10], (x, y) => Math.min(x, 40 - x, y, 10 - y), 0.01);
     expect(Math.abs(d.d - 5) < 0.01).toBe(true);
@@ -296,7 +311,11 @@ describe('도면의 윤곽으로 짓기', () => {
     const off = (p: Partial<CraftPart> = {}): CraftPart => ({ ...base, floor: -10.5, draw: draw([loop(box(20, 20, 60, 40))], { whole: false }), ...p });
     const pocket: CraftPart = { ...base, kind: 'round', x: 50, y: 40, w: 20, floor: -5 };
     const job = (...parts: CraftPart[]): CraftJob => ({ ...jobOf({}), parts });
-    const cuts = (...parts: CraftPart[]): unknown[] => partedBy(job(...parts)).map((q) => [q.part, q.after, q.tab]);
+    const cuts = (...parts: CraftPart[]): unknown[] => {
+      const r = run(makeCraft(job(...parts)));
+      if (!r.ok) throw new Error(JSON.stringify(r.whys));
+      return run(partedBy(job(...parts), r.cuts)).map((q) => [q.part, q.after, q.tab]);
+    };
     const [square, disc] = [{ ...off(), kind: 'boss' as const, draw: null, x: 50, y: 40, w: 60, l: 40 }, { ...off(), kind: 'disc' as const, draw: null, x: 50, y: 40, w: 60 }];
     expect([
       cuts(off(), pocket, pocket),

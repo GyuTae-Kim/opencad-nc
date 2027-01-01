@@ -49,10 +49,20 @@ interface OutlineNote {
   /** open = 가장 가까운 다른 끝까지(없으면 Infinity) */
   gap: number;
 }
+/** 649차: 윤곽이 아닌 선 하나 — 닫히지 않았거나 스스로 가로지르는 것. 따라 깎기만 한다(craft-line.ts) */
+export interface Strand {
+  id: string;
+  /** X가 작은 끝(같으면 Y가 작은 끝)에서 시작하는 토막들. 닫혔으면 그린 차례 */
+  edges: Edge[];
+  layer: string;
+  length: number;
+  box: [x0: number, y0: number, x1: number, y1: number];
+  closed: boolean;
+}
 export interface Outlines {
   loops: Outline[];
-  /** 닫히지 않은 것(그림에 그린다) */
-  open: Edge[][];
+  /** 닫히지 않은 것(레이어마다 긴 것부터) */
+  open: Strand[];
   notes: OutlineNote[];
 }
 
@@ -258,7 +268,18 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
   for (const [x, y] of forks) note('fork', x, y);
 
   // ── 닫힌 것과 벌어진 것 ──
-  const open: Edge[][] = [];
+  const open: Strand[] = [];
+  /** 이은 차례와 그린 방향이 달라도 같은 쪽을 처음으로: 왼쪽과 오른쪽이 여기서 정해진다 */
+  const strand = (l: Edge[], layer: string, closed: boolean): void => {
+    const [a, b] = [l[0]!, l[l.length - 1]!];
+    const by = b.bx - a.ax;
+    const back = !closed && (Math.abs(by) > 10 * fine ? by < 0 : b.by < a.ay);
+    const edges = back ? reversed(l) : l;
+    const [box, length] = [boxOf(edges), edges.reduce((q, e) => q + lengthOf(e), 0)];
+    const z = edges[edges.length - 1]!;
+    // 네모의 두 대각선은 크기와 길이가 같다: 두 끝까지 이름에
+    open.push({ id: ['-', ...[...box, length, edges[0]!.ax, edges[0]!.ay, z.bx, z.by].map((v) => v.toFixed(3))].join(' '), edges, layer, length, box, closed });
+  };
   const made: { edges: Edge[]; layer: string }[] = [];
   const tips: { x: number; y: number; c: number }[] = [];
   for (const [k, c] of chains.entries()) {
@@ -267,7 +288,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     if (!edges.length) continue;
     if (c.closed) made.push({ edges, layer: c.layer });
     else {
-      open.push(edges);
+      strand(edges, c.layer, false);
       for (const end of [0, 1] as const) if (!stuck.has(`${k} ${end}`)) tips.push(((p) => ({ x: p[0], y: p[1], c: k }))(endOf(k, end)));
     }
   }
@@ -306,7 +327,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     }
     if (hit) {
       note('cross', hit[0], hit[1]);
-      open.push(l);
+      strand(l, layer, true);
       continue;
     }
     const area = areaOf(l);
@@ -370,7 +391,7 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
   }
   // 일부만 겹친 선: 윤곽 위에 길이가 다르게 다시 그은 것
   const lines = new Shelf<number>(size);
-  const rows = [...loops.flatMap((l, k) => l.edges.map((e) => ({ e, k }))), ...open.flatMap((l, k) => l.map((e) => ({ e, k: -1 - k })))];
+  const rows = [...loops.flatMap((l, k) => l.edges.map((e) => ({ e, k }))), ...open.flatMap((l, k) => l.edges.map((e) => ({ e, k: -1 - k })))];
   for (const [i, { e, k }] of rows.entries()) {
     if (i % 256 === 255) yield;
     let hit: [number, number] | null = null;
@@ -381,7 +402,9 @@ export function* outlinesOf(runs: readonly Run[], join: number): Generator<void,
     if (hit) note('lap', hit[0], hit[1]);
     lines.add(e, i);
   }
-  return { loops, open, notes };
+  const ranks = new Map<string, number>();
+  for (const l of open) if (!ranks.has(l.layer)) ranks.set(l.layer, ranks.size);
+  return { loops, open: open.sort((a, b) => ranks.get(a.layer)! - ranks.get(b.layer)! || b.length - a.length), notes };
 }
 /** 두 고리가 그 점에서 정말 가로지르나(맞닿기만 한 것은 아니다): 점의 앞뒤가 서로 다른 쪽에 있다 */
 export function crosses(e: Edge, s: number, f: Edge, t: number, a: readonly Edge[], b: readonly Edge[], tol: number): boolean {
