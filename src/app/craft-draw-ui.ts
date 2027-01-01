@@ -3,12 +3,13 @@
  *
  * - 도면의 단위가 적혀 있지 않거나 새 프로그램의 단위와 다르면 묻는다. 고르기 전에는 짓지 않는다.
  * - 고른 윤곽은 번호가 아니라 윤곽의 이름(크기와 자리)으로 기억한다: 레이어를 끄거나 다른 도면을 열어 번호가 바뀌어도 엉뚱한 윤곽을 깎지 않는다.
+ * - 649차: 닫히지 않은 선은 윤곽 다음의 번호를 받는다. 선의 처음(왼쪽과 오른쪽의 기준)을 그림에 ○로 보인다.
  * - 도면은 이 창이 열려 있는 동안만 들고 있는다. 원점과 각과 끈 레이어는 같은 파일을 다시 열면 돌아온다.
  */
 import type { CraftJob } from '../craft';
 import { UNIT_MM, dxfKind, readDxf, runsOf, type DxfDrawing, type DxfFault, type DxfSkip, type DxfUnit } from '../dxf';
 import { guessEncoding } from '../encoding';
-import { boxOf, outlinesOf, placed, type Outline, type OutlineFault, type Outlines } from '../outline';
+import { boxOf, outlinesOf, placed, type Outline, type OutlineFault, type Outlines, type Strand } from '../outline';
 import { pointAt, type Edge } from '../rest-curve';
 import { sliced } from './compare-ui';
 import { h, mixSpan } from './dom';
@@ -74,6 +75,8 @@ const NOTES: Record<OutlineFault, string> = {
   pair: '두 윤곽이 서로 가로지릅니다. 함께 고르면 짓지 않습니다',
 };
 const SHOWN = 6;
+/** 한 레이어의 닫히지 않은 선이 이보다 많으면 표에 한 줄로 묶는다 */
+const MANY = 12;
 
 /** 번호의 글(1 3-6)과 그 반대 */
 export function numbersText(l: readonly number[]): string {
@@ -132,9 +135,23 @@ export class SheetPanel {
     // 새 프로그램의 단위와 같을 때만 묻지 않고 쓴다
     return own === (this.host.inch() ? 'inch' : 'mm') ? own : '';
   }
-  /** 번호(1부터)의 윤곽 */
-  at(id: string): number {
-    return (this.lines?.loops.findIndex((l) => l.id === id) ?? -1) + 1;
+  /** 번호의 차례대로: 윤곽들, 그다음 닫히지 않은 선들 */
+  private get all(): (Outline | Strand)[] {
+    return this.lines ? [...this.lines.loops, ...this.lines.open] : [];
+  }
+  /** 그 이름들의 번호(1부터. 없으면 0) */
+  at(ids: readonly string[]): number[] {
+    const no = new Map(this.all.map((l, k) => [l.id, k + 1]));
+    return ids.map((id) => no.get(id) ?? 0);
+  }
+  /** 적은 번호들의 이름. 닫히지 않은 선은 open일 때만, 구멍이면 온 원만 */
+  named(t: string, want: 'loop' | 'circle' | 'any'): string[] {
+    const { all } = this;
+    return numbersIn(t, want === 'any' ? all.length : (this.lines?.loops.length ?? 0)).flatMap((n) => (want !== 'circle' || (all[n - 1] as Outline).circle ? [all[n - 1]!.id] : []));
+  }
+  /** 이 도면에 없는 것의 수 */
+  gone(ids: readonly string[]): number {
+    return this.at(ids).filter((n) => !n).length;
   }
   loop(id: string): Outline | undefined {
     return this.lines?.loops.find((l) => l.id === id);
@@ -147,8 +164,28 @@ export class SheetPanel {
       return l ? [placed(l.edges, s.bx ?? 0, s.by ?? 0, ((s.tilt ?? 0) * Math.PI) / 180)] : [];
     });
   }
-  /** 권하는 것: 바깥 윤곽 · 포켓 · 섬 · 가장 많은 같은 구멍 */
-  suggest(kind: 'outline' | 'cavity' | 'marks'): string[] {
+  /** 고른 선과 윤곽들을 작업 좌표로(따라 깎을 것) */
+  lanes(ids: readonly string[]): { edges: Edge[]; closed: boolean }[] {
+    const s = this.host.sheet();
+    const own = new Map(this.all.map((l) => [l.id, l]));
+    return ids.flatMap((id) => {
+      const l = own.get(id);
+      return l ? [{ edges: placed(l.edges, s.bx ?? 0, s.by ?? 0, ((s.tilt ?? 0) * Math.PI) / 180), closed: 'closed' in l ? l.closed : true }] : [];
+    });
+  }
+  /** 모따기를 권할 윤곽: 공구가 안으로 다니는 것(포켓 · 구멍)과 밖으로 다니는 것(부품 · 섬) */
+  brims(): { loops: string[]; islands: string[] } {
+    const of = (odd: number): string[] => (this.lines?.loops ?? []).flatMap((x) => (x.depth % 2 === odd ? [x.id] : []));
+    return { loops: of(1), islands: of(0) };
+  }
+  /** 고르지 않은 윤곽들 */
+  others(ids: readonly string[]): string[] {
+    const own = new Set(ids);
+    return (this.lines?.loops ?? []).flatMap((x) => (own.has(x.id) ? [] : [x.id]));
+  }
+  /** 권하는 것: 바깥 윤곽 · 포켓 · 섬 · 가장 많은 같은 구멍 · 닫히지 않은 선 */
+  suggest(kind: 'outline' | 'cavity' | 'marks' | 'line'): string[] {
+    if (kind === 'line') return (this.lines?.open ?? []).map((x) => x.id);
     const l = this.lines?.loops ?? [];
     if (kind === 'outline') return l.filter((x) => !x.depth).map((x) => x.id);
     if (kind === 'cavity') return l.filter((x) => x.depth === 1 && !x.circle).map((x) => x.id);
@@ -158,7 +195,7 @@ export class SheetPanel {
   }
   /** 고른 포켓 바로 안의 윤곽들 */
   isles(ids: readonly string[]): string[] {
-    const own = new Set(ids.map((id) => this.at(id) - 1));
+    const own = new Set(this.at(ids).map((n) => n - 1));
     return (this.lines?.loops ?? []).filter((x) => own.has(x.parent)).map((x) => x.id);
   }
 
@@ -260,7 +297,7 @@ export class SheetPanel {
         }
       });
     const rows: (Node | null)[] = [h('div', { class: 'share-actions' }, open, ...(held ? [h('span', { class: 'ce-note', translate: 'no' }, held.name)] : [])), this.why, this.told];
-    if (!held) rows.push(h('p', { class: 'hint' }, '도면의 선과 원호를 윤곽으로 읽어, 그 바깥 둘레와 포켓과 구멍을 깎는 프로그램을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
+    if (!held) rows.push(h('p', { class: 'hint' }, '도면의 선과 원호를 읽어, 윤곽의 바깥 둘레와 포켓과 구멍과 모따기, 닫히지 않은 선을 따라가는 홈을 깎는 프로그램을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
     else {
       const { drawing } = held;
       const own = drawing.unit;
@@ -338,7 +375,7 @@ export class SheetPanel {
     const len = (v: number): string => fmtNum(v, this.host.inch() ? 4 : 3);
     const out: Node[] = [];
     if (!loops.length) out.push(h('p', { class: 'ce-note' }, '닫힌 윤곽이 없습니다. 레이어와 잇는 거리를 확인하십시오.'));
-    else {
+    if (loops.length || open.length) {
       /** 이어진 번호의 같은 원은 한 줄로 */
       const rows: { from: number; to: number; l: Outline }[] = [];
       for (const [k, l] of loops.entries()) {
@@ -346,7 +383,17 @@ export class SheetPanel {
         if (was && l.circle && was.l.circle && l.depth === was.l.depth && l.layer === was.l.layer && Math.abs(l.circle.r - was.l.circle.r) <= 1e-3 * l.circle.r) was.to = k;
         else rows.push({ from: k, to: k, l });
       }
+      /** 한 레이어에 선이 많으면(글자를 선으로 푼 것) 한 줄에 */
+      const lines: { from: number; to: number }[] = [];
+      for (let k = 0; k < open.length; ) {
+        let n = k + 1;
+        while (n < open.length && open[n]!.layer === open[k]!.layer && open[n]!.closed === open[k]!.closed) n++;
+        if (n - k > MANY) lines.push({ from: k, to: n - 1 });
+        else for (let i = k; i < n; i++) lines.push({ from: i, to: i });
+        k = n;
+      }
       const cell = (t: string): HTMLElement => h('td', { class: 'num', translate: 'no' }, t);
+      const span = (a: number, z: number): string => (a === z ? fmtInt(a + 1) : `${fmtInt(a + 1)}-${fmtInt(z + 1)}`);
       out.push(
         h(
           'div',
@@ -355,7 +402,7 @@ export class SheetPanel {
             'table',
             { class: 'grid ce-table', 'aria-label': '도면에서 이은 윤곽' },
             h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '번호'), h('th', { class: 'num' }, `크기(${this.host.inch() ? 'inch' : 'mm'})`), h('th', {}, '레이어'), h('th', {}, '놓인 데'), h('th', {}, '권하는 가공'))),
-            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(from === to ? fmtInt(from + 1) : `${fmtInt(from + 1)}-${fmtInt(to + 1)}`), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥'), h('td', {}, l.depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : l.depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레')))),
+            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(span(from, to)), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥'), h('td', {}, l.depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : l.depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레'))), ...lines.map(({ from, to }) => ((a, z) => h('tr', {}, cell(span(loops.length + from, loops.length + to)), cell(from === to ? len(a.length) : `${len(z.length)} ~ ${len(a.length)}`), h('td', { translate: 'no' }, a.layer), h('td', {}, a.closed ? '스스로 가로지르는 선(길이)' : '닫히지 않은 선(길이)'), h('td', {}, '따라 깎기')))(open[from]!, open[to]!))),
           ),
         ),
       );
@@ -377,9 +424,9 @@ export class SheetPanel {
     }
     return out;
   }
-  private plan(loops: readonly Outline[], open: readonly Edge[][], notes: Outlines['notes']): HTMLElement {
+  private plan(loops: readonly Outline[], open: readonly Strand[], notes: Outlines['notes']): HTMLElement {
     const a = ((this.host.sheet().tilt ?? 0) * Math.PI) / 180;
-    const [all, loose] = [loops.map((l) => placed(l.edges, 0, 0, a)), open.map((l) => placed(l, 0, 0, a))];
+    const [all, loose] = [loops.map((l) => placed(l.edges, 0, 0, a)), open.map((l) => placed(l.edges, 0, 0, a))];
     const box = [...all, ...loose].map(boxOf).reduce((q, b) => [Math.min(q[0], b[0]), Math.min(q[1], b[1]), Math.max(q[2], b[2]), Math.max(q[3], b[3])]);
     const size = Math.max(box[2] - box[0], box[3] - box[1], 1e-6);
     const pad = size * 0.05;
@@ -400,13 +447,22 @@ export class SheetPanel {
       const inner = loops.some((q) => q.parent === k);
       return [svg('text', { x: (b[0] + b[2]) / 2, y: (-(inner ? b[3] : (b[1] + b[3]) / 2) + (inner ? text * 1.1 : text * 0.35)).toFixed(4), 'font-size': text, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(k + 1))];
     });
+    // 닫히지 않은 선: 처음에 ○, 첫 토막의 곁에 번호
+    const spot = size * 0.01;
+    const starts = loose.flatMap((l, k) => (open[k]!.closed ? [] : [`M${p(l[0]!.ax - spot, l[0]!.ay)}a${spot} ${spot} 0 1 0 ${2 * spot} 0a${spot} ${spot} 0 1 0 ${-2 * spot} 0`]));
+    for (const [k, l] of loose.entries()) {
+      const b = boxOf(l);
+      if (loops.length + open.length > 40 && Math.max(b[2] - b[0], b[3] - b[1]) < text) continue;
+      const [x, y] = pointAt(l[0]!, 0.5);
+      marks.push(svg('text', { x: x + text * 0.5, y: (-y - text * 0.35).toFixed(4), 'font-size': text, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(loops.length + k + 1)));
+    }
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const cross = notes.filter((n) => n.text !== 'same').map((n) => ((x, y, r) => `M${p(x - r, y - r)}L${p(x + r, y + r)}M${p(x - r, y + r)}L${p(x + r, y - r)}`)(n.x * c - n.y * s, n.x * s + n.y * c, size * 0.012));
     return h(
       'figure',
       { class: 'rm-plan', 'aria-label': '도면에서 이은 윤곽의 그림' },
-      svg('svg', { viewBox: [box[0] - pad, -box[3] - pad, box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad].map((q) => q.toFixed(4)).join(' '), 'aria-hidden': 'true' }, svg('path', { d: all.map((l) => `${road(l)}Z`).join(''), class: 'cr-line' }), svg('path', { d: loose.map(road).join(''), class: 'cr-loose' }), svg('path', { d: cross.join(''), class: 'cr-bad' }), svg('g', { translate: 'no' }, ...marks)) as unknown as HTMLElement,
-      h('figcaption', { class: 'ce-note' }, open.length ? '수는 윤곽의 번호입니다. 점선은 닫히지 않은 선이고, ×는 확인할 자리입니다.' : '수는 윤곽의 번호입니다.'),
+      svg('svg', { viewBox: [box[0] - pad, -box[3] - pad, box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad].map((q) => q.toFixed(4)).join(' '), 'aria-hidden': 'true' }, svg('path', { d: all.map((l) => `${road(l)}Z`).join(''), class: 'cr-line' }), svg('path', { d: loose.map(road).join(''), class: 'cr-loose' }), svg('path', { d: starts.join(''), class: 'cr-line' }), svg('path', { d: cross.join(''), class: 'cr-bad' }), svg('g', { translate: 'no' }, ...marks)) as unknown as HTMLElement,
+      h('figcaption', { class: 'ce-note' }, open.length ? '수는 윤곽과 선의 번호입니다. 점선은 닫히지 않은 선이고 ○가 그 처음입니다. ×는 확인할 자리입니다.' : '수는 윤곽의 번호입니다.'),
     );
   }
 }

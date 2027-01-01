@@ -10,8 +10,8 @@
  *
  * 일의 양: 이동 수 + 테두리의 점 × 곁의 토막 + (크기 ÷ 공구 반지름) × 곁의 토막.
  */
-import { drawn, drills, inside, rim, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
-import { measureDraw } from './craft-draw-check';
+import { drawn, drills, follows, inside, rim, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
+import { measureDraw, measureEdge, measureLine } from './craft-draw-check';
 import type { CraftHead, CraftText } from './craft-write';
 import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcHoles, type NcMoves } from './model';
 import { Shelf, arcEdge, distanceTo, lengthOf, lineEdge, pointAt, type Edge } from './rest-curve';
@@ -29,11 +29,11 @@ export interface CraftDoc {
   offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
-export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab';
+export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab' | 'line' | 'edge';
 /** 가공 하나를 읽은 길에서 다시 잰 것 */
 export interface CraftFact {
   part: number;
-  /** 깎인 크기(가로 · 세로, 둥글면 지름). 구멍이면 [수, 지름] */
+  /** 깎인 크기(가로 · 세로, 둥글면 지름). 구멍이면 [수, 지름], 선이면 [길이, 지름], 모따기면 [폭, 깊이] */
   size: [number, number];
   floor: number;
   /** 테두리에 남은 살: 가장 얇은 데와 가장 두꺼운 데(귀) */
@@ -106,7 +106,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
     }
     if (q !== b.plan[1]) return bad('path', b.part, b.from);
     // ── 2. 읽은 길에서 다시 잰다 ──
-    const seen = drawn(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
+    const seen = drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
     if ('fault' in seen) return seen;
     facts.push(seen);
   }
@@ -114,16 +114,17 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   // ── 3. 급속 ──
   const s = stockShape(job);
   const grid = new HeightGrid(gridFor({ min: [s.x - s.hx, s.y - s.hy, job.stock.bottom], max: [s.x + s.hx, s.y + s.hy, job.stock.top] }, 512));
-  /** 읽은 문서의 공구 번호 → 지름(이름으로 부른 공구는 해석기가 번호를 붙인다) */
-  const dias = new Map<number, number>();
+  /** 읽은 문서의 공구 번호 → 넣은 공구(이름으로 부른 공구는 해석기가 번호를 붙인다) */
+  const tools = new Map<number, CraftPart['tool']>();
   for (let k = 0, b = 0; k < m.count; k++) {
     while (b < made.blocks.length - 1 && m.line[k]! >= made.blocks[b]!.to) b++;
-    if (!dias.has(m.tool[k]!)) dias.set(m.tool[k]!, job.parts[made.blocks[b]!.part]!.tool.dia);
+    if (!tools.has(m.tool[k]!)) tools.set(m.tool[k]!, job.parts[made.blocks[b]!.part]!.tool);
   }
   const engine = new SimEngine(
     { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: now.arcs.center, arcPlane: now.arcs.plane, arcSweep: now.arcs.sweep, entry: true },
     grid,
-    (k) => prepareTool({ kind: 'flat', diameter: dias.get(k)!, corner: 0, angle: 118 }),
+    // 모따기 공구는 끝이 뾰족한 날로: 실제보다 덜 깎은 것으로 보아야 뒤의 급속이 남은 살을 지나는 것을 놓치지 않는다
+    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118 }))(tools.get(k)!),
     { rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity },
   );
   while (!engine.advance({ move: m.count, frac: 0 }, 8)) yield;
@@ -134,7 +135,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
 
 function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
   const s = stockShape(job);
-  const got = yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], job.stock.bottom, b, now.moves, now.arcs, tol);
+  const got = p.kind === 'line' ? yield* measureLine(p, cut, b, now.moves, now.arcs, tol) : p.kind === 'edge' ? yield* measureEdge(p, cut, p.draw!.edge!.done ? p.draw!.edge!.done.prior / 2 : job.parts.reduce((q, x) => Math.max(q, x.tool.dia / 2), 0), b, now.moves, now.arcs, tol) : yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], job.stock.bottom, b, now.moves, now.arcs, tol);
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, ...got };
 }
 function drilled(cut: CraftCut, p: CraftPart, b: CraftText['blocks'][number], now: CraftDoc, tol: number): CraftFact | Extract<CraftSeen, { ok: false }> {

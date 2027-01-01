@@ -112,7 +112,9 @@ export function defaultDiameter(units: 'mm' | 'inch'): number {
 export function toolKindFromText(text: string | undefined): { kind?: SimToolKind; angle?: number } {
   if (!text) return {};
   if (BALL_RE.test(text)) return { kind: 'ball' };
-  if (DRILL_RE.test(text)) return { kind: 'drill', angle: POINT90_RE.test(text) ? 90 : 118 };
+  // 649차: 가공 짓기가 적는 날의 온 각(TIP=60). 없으면 이름에서 어림한다
+  const own = Number(/\bTIP=(\d{1,3}(?:\.\d+)?)(?![\d.])/.exec(text)?.[1]);
+  if (DRILL_RE.test(text)) return { kind: 'drill', angle: own > 0 && own < 180 ? own : POINT90_RE.test(text) ? 90 : 118 };
   if (BULL_RE.test(text)) return { kind: 'bull' };
   return {};
 }

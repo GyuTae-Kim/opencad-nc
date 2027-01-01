@@ -20,6 +20,8 @@
  */
 import { Road, Shelf, arcEdge, ballOf, distanceTo, lengthOf, lineEdge, meets, pointAt, ringsAt, type Chain, type Edge, type P2, type Rim } from './rest-curve';
 import { areaOf, bendAt, boxOf, crosses, reversed, turned, windingOf } from './outline';
+import type { EdgeDraw } from './craft-edge';
+import type { LineDraw } from './craft-line';
 
 export interface CraftDraw {
   /** 바깥 둘레면 부품들의 바깥 윤곽, 포켓이면 포켓들의 둘레(반시계, 작업 좌표) */
@@ -34,9 +36,12 @@ export interface CraftDraw {
   stop: boolean;
   /** 구멍의 자리들 */
   spots: [number, number][];
+  /** 649차: 따라 깎을 선(craft-line.ts)과 모따기(craft-edge.ts). 모따기면 loops는 공구가 안쪽으로, islands는 바깥쪽으로 다니는 윤곽이다 */
+  line?: LineDraw;
+  edge?: EdgeDraw;
 }
 /** 0 급속, 1 내려가는 이송, 2 깎는 이송 */
-interface DrawStep {
+export interface DrawStep {
   how: 0 | 1 | 2;
   x: number;
   y: number;
@@ -49,6 +54,8 @@ export interface Left {
   y: number;
   t: number;
   neck: boolean;
+  /** 649차: 이어진 그 데에서 윤곽이 공구 쪽으로 꺾이고 굽은 각의 합(라디안). 곁에서 반대로 굽은 것은 빼지 않는다 */
+  turn?: number;
 }
 /** 붙임살 하나: 윤곽의 점과 가는 쪽, 공구가 있는 쪽 */
 export interface Tab {
@@ -72,8 +79,12 @@ export interface DrawMade {
   wall: Edge[];
   /** 내려가는 데의 수(층마다) */
   dives: number;
+  /** 649차: 얇게 남는 살 — 홈과 홈 사이(선), 양쪽 모따기가 만나 윗면이 없어지는 벽(모따기) */
+  thin?: { x: number; y: number; t: number }[];
+  /** 649차: 모따기를 낸 실제의 모서리(앞 공구가 남긴 둥근 귀까지) */
+  rim?: Edge[];
 }
-export type DrawFault = 'tight' | 'left' | 'nest' | 'cross-loops' | 'stray' | 'shape' | 'deep-helix' | 'deep-ramp' | 'tab-high' | 'tab-fit' | 'none';
+export type DrawFault = 'tight' | 'left' | 'nest' | 'cross-loops' | 'stray' | 'shape' | 'deep-helix' | 'deep-ramp' | 'tab-high' | 'tab-fit' | 'none' | 'many' | 'line-short' | 'line-closed' | 'line-more' | 'edge-cone' | 'edge-point' | 'edge-dia' | 'edge-floor' | 'edge-tight' | 'edge-left' | 'edge-hit' | 'edge-solid' | 'edge-gone';
 type DrawFail = [DrawFault, ...number[]];
 interface DrawAsk {
   draw: CraftDraw;
@@ -213,9 +224,9 @@ export function deepest(box: readonly [number, number, number, number], depth: (
 }
 
 /** 모두 닫힌 떨어진 길. 꼭 맞닿는 거리에서 이어지지 않으면 거리를 조금씩 바꿔 본다. 끝내 안 되면 null */
-function* rings(rims: readonly Rim[], d: number, fine: number): Generator<void, Chain<Rim>[] | null> {
+export function* rings<T extends Rim>(rims: readonly T[], d: number, fine: number, caps?: (d: number) => { e: Edge; of: T }[]): Generator<void, Chain<T>[] | null> {
   for (const by of [0, -1, 1, -3, 3, -8, 8]) {
-    const all = yield* ringsAt(rims, d + (by * fine) / 200, true);
+    const all = yield* ringsAt(rims, d + (by * fine) / 200, true, caps?.(d + (by * fine) / 200));
     // 거의 접한 데의 꼬리만큼(적는 자리의 반올림보다 작게) 벌어진 것은 닫힌 것이다
     for (const c of all) if (!c.closed && ((a, b) => Math.hypot(a.ax - b.bx, a.ay - b.by))(c.edges[0]!, c.edges[c.edges.length - 1]!) <= fine / 8) c.closed = true;
     // 짧은 직선이 이어진 데에서 여러 요소가 한 점 가까이에서 만나면 티끌이 남는다. 길이 아니다: 나머지가 모두 닫혔으면 빠진 것이 없다
@@ -226,7 +237,7 @@ function* rings(rims: readonly Rim[], d: number, fine: number): Generator<void, 
 }
 
 /** 단계마다 적을 이동. 지금 자리를 안다 */
-class Way {
+export class Way {
   readonly steps: DrawStep[] = [];
   x = NaN;
   y = NaN;
@@ -264,6 +275,16 @@ class Way {
   }
 }
 
+/** 지은 걸음들을 토막으로. 처음 자리는 cut.x · cut.y이고 이송으로 바꾸는 높이(near)에 있다 */
+export function* tracks(c: { x: number; y: number; near: number; steps: readonly DrawStep[] }): Generator<{ e: Edge; how: 0 | 1 | 2; z0: number; z1: number }> {
+  let [x, y, z] = [c.x, c.y, c.near];
+  for (const s of c.steps) {
+    const { arc: a } = s;
+    yield { e: a ? { ...arcEdge(a.cx, a.cy, Math.hypot(x - a.cx, y - a.cy), Math.atan2(y - a.cy, x - a.cx), a.sweep), bx: s.x, by: s.y } : lineEdge(x, y, s.x, s.y), how: s.how, z0: z, z1: s.z };
+    [x, y, z] = [s.x, s.y, s.z];
+  }
+}
+
 /** 층마다 되풀이하는 한 걸음 */
 type Move =
   /** 내려갈 자리: 곧게 · 나선(가운데와 반지름) · 비스듬히(두 끝) */
@@ -294,10 +315,15 @@ interface Node {
 export function* makeDraw(a: DrawAsk): Generator<void, DrawMade | DrawFail> {
   const fine = 0.004 / a.mm;
   const got = yield* trace(a, fine / 200);
-  const necks = (g: DrawMade | DrawFail): number => (Array.isArray(g) ? (['tight', 'left', 'deep-helix', 'deep-ramp'].includes(g[0]) ? Infinity : -1) : g.left.filter((l) => l.neck).length);
-  if (necks(got) <= 0) return got;
+  const fault = (g: DrawMade | DrawFail): number => (Array.isArray(g) ? (['tight', 'left', 'deep-helix', 'deep-ramp'].includes(g[0]) ? 1 : -1) : 0);
+  const necks = (g: DrawMade | DrawFail): number[] => (Array.isArray(g) ? [] : g.left.flatMap((l) => (l.neck ? [l.t] : [])));
+  if (fault(got) < 0 || (!fault(got) && !necks(got).length)) return got;
   const again = yield* trace(a, fine / 10);
-  return necks(again) >= 0 && necks(again) < necks(got) ? again : got;
+  if (fault(again)) return got;
+  if (fault(got)) return again;
+  // 목의 수가 줄거나, 열린 목 하나가 작은 목 둘로 남아도 남는 두께의 합이 뚜렷이 줄면 열린 것이다
+  const sum = (l: readonly number[]): number => l.reduce((q, t) => q + t, 0);
+  return necks(again).length < necks(got).length || sum(necks(again)) < sum(necks(got)) - a.dia / 20 ? again : got;
 }
 function* trace(a: DrawAsk, shrink: number): Generator<void, DrawMade | DrawFail> {
   const { draw, out, mm } = a;
@@ -306,11 +332,12 @@ function* trace(a: DrawAsk, shrink: number): Generator<void, DrawMade | DrawFail
   if (!draw.loops.length) return ['none'];
   // ── 고른 윤곽들이 서로 어떤 사이인가 ──
   const every = [...draw.loops, ...draw.islands];
+  const hit = crossed(every, fine);
+  if (hit) return ['cross-loops', ...hit];
   for (const [i, l] of every.entries())
     for (const [j, q] of every.slice(0, i).entries()) {
       const [p, s] = [boxOf(l), boxOf(q)];
       if (p[0] > s[2] || p[2] < s[0] || p[1] > s[3] || p[3] < s[1]) continue;
-      for (const e of l) for (const f of q) for (const [u, v] of meets(e, f)) if (crosses(e, u, f, v, l, q, fine)) return ['cross-loops', ...(pointAt(e, u) as [number, number])];
       const isle = [i, j].filter((k) => k >= draw.loops.length).length;
       if (isle !== 1 && (within(l, q) || within(q, l))) return ['nest', ...(pointAt(l[0]!, 0) as [number, number])];
     }
@@ -414,6 +441,17 @@ function* trace(a: DrawAsk, shrink: number): Generator<void, DrawMade | DrawFail
   }
   return { ...base, steps: way.steps, rings: count, over, wide, tabs: [], dives };
 }
+/** 두 윤곽이 서로 가로지르는 데(없으면 null) */
+export function crossed(every: readonly (readonly Edge[])[], fine: number): [number, number] | null {
+  const boxes = every.map(boxOf);
+  for (const [i, l] of every.entries())
+    for (const [j, q] of every.slice(0, i).entries()) {
+      const [p, s] = [boxes[i]!, boxes[j]!];
+      if (p[0] > s[2] || p[2] < s[0] || p[1] > s[3] || p[3] < s[1]) continue;
+      for (const e of l) for (const f of q) for (const [u, v] of meets(e, f)) if (crosses(e, u, f, v, l, q, fine)) return pointAt(e, u) as [number, number];
+    }
+  return null;
+}
 const legs = (deep: number, len: number, tan: number): number => Math.max(1, Math.ceil(deep / (len * tan) - 1e-9));
 /** 고리 a가 고리 b 안에 있나(서로 가로지르지 않을 때) */
 export function within(a: readonly Edge[], b: readonly Edge[]): boolean {
@@ -423,7 +461,7 @@ export function within(a: readonly Edge[], b: readonly Edge[]): boolean {
 }
 
 /** 윤곽의 점마다 공구가 지난 데까지의 거리에서, 남길 살보다 두껍게 남는 데들. 온 둘레가 그러면 가장 두꺼운 데 하나만 */
-function* leftOf(l: readonly Edge[], side: 1 | -1, near: Walls, r: number, leave: number, fine: number): Generator<void, Left[] | Left> {
+export function* leftOf(l: readonly Edge[], side: 1 | -1, near: Walls, r: number, leave: number, fine: number): Generator<void, Left[] | Left> {
   const pts = [...along(l, r / 4)].map((p) => ({ ...p, t: 0 }));
   for (const [k, p] of pts.entries()) {
     if (k % 512 === 511) yield;
@@ -433,27 +471,47 @@ function* leftOf(l: readonly Edge[], side: 1 | -1, near: Walls, r: number, leave
   const from = pts.findIndex((p) => p.t <= over);
   if (from < 0) return pts.map(({ x, y, t }): Left => ({ x, y, t, neck: true })).reduce((p, q) => (q.t > p.t ? q : p));
   const out: Left[] = [];
-  for (let i = 1; i <= pts.length; i++) {
-    const p = pts[(from + i) % pts.length]!;
-    if (p.t <= over) continue;
-    let top = p;
-    let q = p;
-    for (; i <= pts.length && (q = pts[(from + i) % pts.length]!).t > over; i++) if (q.t > top.t) top = q;
-    // 마디 사이의 가장 두꺼운 데
-    const { e } = top;
-    const by = r / 4 / Math.max(lengthOf(e), 1e-9);
-    let [a, b] = [Math.max(0, top.s - by), Math.min(1, top.s + by)];
-    const at = (s: number): number => near.dist(...(pointAt(e, s) as [number, number])) - r - leave;
-    for (let k = 0; k < 30; k++) {
-      const [u, v] = [a + (b - a) / 3, b - (b - a) / 3];
-      if (at(u) < at(v)) a = u;
-      else b = v;
+  const n = pts.length;
+  const on = (i: number): (typeof pts)[0] => pts[(((from + i) % n) + n) % n]!;
+  for (let i = 1; i <= n; i++) {
+    if (on(i).t <= over) continue;
+    let [a, b] = [i, i];
+    while (b < n && on(b + 1).t > over) b++;
+    i = b;
+    const top = peak(Array.from({ length: b - a + 1 }, (_, k) => on(a + k)), r / 4, (e, s) => near.dist(...(pointAt(e, s) as [number, number])) - r - leave);
+    const [x, y] = pointAt(top.e, top.s);
+    // 살이 얇아지는 두 끝까지 늘려 꺾인 각을 더한다: 둥근 귀에서는 그 끝도 굽어 있다
+    while (b - a < n && on(a - 1).t > over / 80) a--;
+    while (b - a < n && on(b + 1).t > over / 80) b++;
+    let turn = 0;
+    for (let k = a - 1; k <= b; k++) {
+      const [p, q] = [on(k), on(k + 1)];
+      for (const v of p.k === q.k && q.s > p.s ? [q.e.sweep * (q.s - p.s)] : [p.e.sweep * (1 - p.s), bendAt(p.e, q.e), q.e.sweep * q.s]) turn += Math.max(0, side * v);
     }
-    const [x, y] = at((a + b) / 2) > top.t ? pointAt(e, (a + b) / 2) : [top.x, top.y];
-    const t = Math.max(top.t, at((a + b) / 2));
-    out.push({ x, y, t, neck: !corner(l, top.k, top.s, side, r + leave, t) });
+    out.push({ x, y, t: top.t, neck: !corner(l, top.k, top.s, side, r + leave, top.t), turn });
   }
   return out;
+}
+/**
+ * 잇단 점들에서 at이 가장 큰 데. 점 사이에서 셋으로 나눠 찾는다. at은 길보다 빨리 바뀌지 않으므로, 점에서 본 값이 가장 큰 점보다 점의 사이(gap)만큼 작은 봉우리까지는 점 사이에서 더 높을 수 있다
+ */
+export function peak<T extends { e: Edge; s: number; t: number }>(run: readonly T[], gap: number, at: (e: Edge, s: number) => number): T {
+  let best = run.reduce((p, q) => (q.t > p.t ? q : p));
+  const most = best.t;
+  for (const [i, p] of run.entries()) {
+    if (p.t < most - gap || p.t < (run[i - 1]?.t ?? -Infinity) || p.t < (run[i + 1]?.t ?? -Infinity)) continue;
+    const by = gap / Math.max(lengthOf(p.e), 1e-9);
+    let [a, b] = [Math.max(0, p.s - by), Math.min(1, p.s + by)];
+    for (let k = 0; k < 30; k++) {
+      const [u, v] = [a + (b - a) / 3, b - (b - a) / 3];
+      if (at(p.e, u) < at(p.e, v)) a = u;
+      else b = v;
+    }
+    const s = (a + b) / 2;
+    const t = at(p.e, s);
+    if (t > best.t) best = { ...p, s, t };
+  }
+  return best;
 }
 /** 그 두께가 이웃한 두 변이 만나는 귀 하나에서 나오는 것인가. 공구가 d까지 다가가는 귀의 살은 (d − ρ) ÷ sin(각 ÷ 2) + ρ − d이다(ρ = 귀의 반지름) */
 function corner(l: readonly Edge[], k: number, s: number, side: 1 | -1, d: number, t: number): boolean {

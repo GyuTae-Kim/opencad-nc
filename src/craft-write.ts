@@ -8,7 +8,7 @@
  *
  * 일의 양: 이동 수.
  */
-import { drills, type CraftCut, type CraftJob, type CraftPart } from './craft';
+import { drills, lowOf, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { MOVE_FEED, MOVE_RAPID, type NcDialect } from './model';
 import { NcWriter, type Planned } from './nc-write';
 
@@ -38,7 +38,7 @@ export interface CraftText {
   /** 공구를 갈아 끼우는 수 */
   changes: number;
 }
-const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING' };
+const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING' };
 const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
@@ -83,7 +83,8 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     }
     if (fresh) {
       changes++;
-      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : 'END MILL'}`;
+      // 날의 온 각은 깎기 탭이 읽는다(sim/tool.ts TIP=). 끝 지름은 사람이 공구를 고를 때 본다
+      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : t.cone ? `CHAMFER MILL TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : 'END MILL'}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -102,7 +103,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     } else if (tool!.spin !== t.spin) put(hei ? `TOOL CALL S${plain(t.spin)}` : `S${plain(t.spin)}`);
     tool = t;
     const block: CraftBlock = { part: cut.part, from: w.lines.length, to: 0, plan: [w.plan.length, 0], holes: null };
-    put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(p.floor + (cut.holes.length ? 0 : p.under)))}`));
+    put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     w.go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
     w.go(MOVE_RAPID, x, y, safe, 0);
     if (cut.holes.length) block.holes = drill(w, cut, p, h.dialect, safe);
