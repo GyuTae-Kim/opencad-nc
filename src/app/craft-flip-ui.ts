@@ -5,7 +5,7 @@
  * - 세팅의 줄은 조각들의 이어 붙임이다: 조각마다 따로 옮겨야 다른 언어에서 한국어가 남지 않는다.
  * - 무는 힘 · 휨 · 뒤틀림은 말하지 않는다.
  */
-import { drawn, drills, follows, holesOf, stockShape, type CraftJob, type CraftPart } from '../craft';
+import { drawn, drills, follows, holesOf, stockShape, threadSpots, type CraftJob, type CraftPart } from '../craft';
 import { flipped, type FlipAsk, type FlipFacts, type FlipPlan, type FlipReason, type FlipWhy, type Hold, type HoldFacts, type Side3 } from '../craft-flip';
 import { shapeEdges } from '../craft-loose';
 import { arcEdge, pointAt, type Edge } from '../rest-curve';
@@ -103,6 +103,10 @@ const REASON: Record<FlipReason, (v: readonly string[]) => string> = {
   rest: ([a, b]) => `첫 글로 깎아 보니 가장 높은 면이 Z${a}입니다. 받침에 닿을 면은 Z${b}여야 합니다.`,
   over: ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 넣은 모양보다 깊이 깎입니다: Z${c}, 넣은 모양은 Z${d}입니다.`,
   left: ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 살이 남습니다: Z${c}, 넣은 모양은 Z${d}입니다.`,
+  pilot: ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에 내는 나사의 밑구멍은 지름이 ${d}여야 하는데, 첫 물림에서 뚫은 구멍은 ${c}입니다.`,
+  'pilot-point': ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 뚫은 구멍의 온 지름이 Z${c}에서 끝나 뒷면(Z${d})까지 가지 않습니다. 나사의 입구에 드릴의 뾰족한 데가 남습니다. 첫 물림에서 더 깊이 뚫으십시오.`,
+  'thread-meet': ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 앞면의 나사(Z${c}까지)와 뒷면의 나사(Z${d}까지)가 만납니다. 두 나사의 산은 이어지지 않아 서로 끊습니다. 나사를 얕게 하거나, 한쪽에서 끝까지 내십시오.`,
+  'boss-made': () => '첫 물림에서 깎은 기둥에 둘째 물림에서 바깥 나사를 내는 것은 짓지 않습니다. 기둥을 깎는 물림에서 나사까지 내십시오.',
   done: ([a, b]) => `두 글을 다 깎은 두께가 ${a}(으)로, 완성 두께(${b})와 다릅니다.`,
 };
 /** name = 가공의 이름(몇째 물림의 몇 번) */
@@ -203,6 +207,7 @@ export function flipFigure(plan: FlipPlan, one: CraftJob, two: CraftJob): HTMLEl
   const shapes = (parts: readonly CraftPart[], dx: number, dy: number): string =>
     parts.map((q) => {
       if (q.kind === 'face' || q.kind === 'edge') return '';
+      if (q.thread) return threadSpots(q).map(([x, y]) => road([arcEdge(x, y, q.thread!.root / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (drills(q.kind)) return holesOf(q).map(([x, y]) => road([arcEdge(x, y, q.tool.dia / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (follows(q.kind)) return q.draw!.line!.list.map((l) => road(l.edges, dx, dy, false)).join('');
       return (drawn(q.kind) ? [...q.draw!.loops, ...q.draw!.islands] : [shapeEdges(q)]).map((l) => road(l, dx, dy, true)).join('');

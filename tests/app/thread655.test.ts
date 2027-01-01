@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 655차: 가공 짓기 상자의 나사 밀링 — 손으로 넣는 나사 하나의 칸이 무엇이 비었는지 말하고, 다 넣어야 짓고, 지을 수 없으면 까닭과 수를 말하는 것. 관용 나사와 두 번 물리기에서는 짓지 않는다고 말하는 것. 셈은 tests/thread655.test.ts에 있다.
+ * 655차: 가공 짓기 상자의 나사 밀링 — 손으로 넣는 나사 하나의 칸이 무엇이 비었는지 말하고, 다 넣어야 짓고, 지을 수 없으면 까닭과 수를 말하는 것. 관용 나사는 tests/app/pipe656.test.ts에 있다. 셈은 tests/thread655.test.ts에 있다.
  */
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import * as late from '../../src/app/notices';
@@ -59,9 +59,9 @@ it('탭 사이클을 지을 수 없는 컨트롤러에서도 안 나사를 짓�
   button('나사 밀링').click();
   expect(body()).toContain('1번 가공: 안 나사인지 바깥 나사인지, 나사의 글, 나사의 깊이, 나사의 가운데 X, 나사의 가운데 Y, 나사의 윗면 Z, 공구 번호, 공구의 지름, 축을 따라 놓인 산의 수, 앞 끝에서 첫 산의 가운데까지, 날의 수, 회전수, 날당 이송, 내려가는 이송, 나눠 깎는 몫(합이 100)');
   put('안 나사인지 바깥 나사인지', 'in');
+  // 656차부터 곧은 관용 나사도 짓는다: 피치를 묻지 않고 규격의 값을 묻는다
   put('나사의 글', 'G1/2-14');
-  expect(card()).toContain('관용 나사입니다. 산의 각과 테이퍼가 달라 이 상자에서는 짓지 않습니다.');
-  expect([body().includes('곧은 나사(관용 나사는 짓지 않음)'), untold()]).toEqual([true, []]);
+  expect([body().includes('1번 가공: 1인치의 산 수, 기준 지름, 관통인지 막힘인지'), body().includes('기준 길이'), untold()]).toEqual([true, false, []]);
   for (const [k, v] of [['나사의 글', 'm36x4'], ['나사의 깊이', '24'], ['나사의 가운데 X', '0'], ['나사의 가운데 Y', '0'], ['나사의 윗면 Z', '0'], ['밑구멍의 지름', '32'], ['밑구멍을 내는 것', 'made'], ['구멍의 끝', 'blind'], ['드릴의 온 지름이 끝나는 Z', '-29'], ['바닥에서 뗄 거리', '1'], ['공구 번호', '7'], ['공구의 지름', '20'], ['축을 따라 놓인 산의 수', '1'], ['앞 끝에서 첫 산의 가운데까지', '2'], ['날의 수', '4'], ['회전수', '2000'], ['날당 이송', '0.05'], ['내려가는 이송', '300'], ['나눠 깎는 몫', '60 30 10']] as const) put(k, v);
   expect([field('나사의 글').value, field('골의 지름').placeholder, document.activeElement === field('나눠 깎는 몫')]).toEqual(['M36X4', '36', true]);
   for (const t of ['G3으로 돕니다(하향).', '바깥지름 − 피치 = 32, 나사의 안지름 = 31.67.', '날당 이송 × 날의 수 × 회전수 = 400(mm/min)', '1/8이면 36, 1/16이면 36.433']) expect(card()).toContain(t);
@@ -83,14 +83,14 @@ it('탭 사이클을 지을 수 없는 컨트롤러에서도 안 나사를 짓�
   const from = text.indexOf('(RIGHT HAND INSIDE - PATH OF TOOL CENTER, NO G41 G42)');
   expect([text.includes('T7 M6 (T7 D20 THREAD MILL M36X4)'), text.slice(from + 1, from + 6)]).toEqual([true, ['G0 Z2.', 'G1 Z-28. F300.', 'G3 X7.2 Y0. Z-27. I3.6 J0. F105.8', 'G3 X-7.2 Y0. Z-25. I-7.2 J0. F167.4', 'G3 X7.2 Y0. Z-23. I7.2 J0. F167.4']]);
 });
-it('바깥 왼나사를 위에서 아래로 깎고, 두 번 물리면 나사 밀링은 짓지 않는다고 말한다', async () => {
+it('바깥 왼나사를 위에서 아래로 깎고, 두 번 물리기로 바꾸면 물림의 값을 묻는다', async () => {
   startCraft({ openBuffer: (_, data) => void opened.push(new TextDecoder().decode(data)) });
   await ready();
   for (const [k, v] of [['안 나사인지 바깥 나사인지', 'out'], ['나사의 글', 'M30X2 LH'], ['깎는 차례', 'down']] as const) put(k, v);
   expect(card()).toContain('G3으로 돕니다(상향).');
   expect(body()).toContain('1번 가공: 기둥 밑의 바닥 Z, 골의 지름'.replace('기둥 밑의 바닥 Z, ', ''));
   for (const [k, v] of [['나사의 깊이', '12'], ['기둥의 지름', '30'], ['기둥을 내는 것', 'made'], ['기둥 밑의 바닥 Z', '-20'], ['골의 지름', '28']] as const) put(k, v);
-  await says('골의 지름(28)은 60도 산에서 26.969 ~ 27.835입니다. 나사와 날 끝의 폭을 확인하십시오.');
+  await says('골의 지름(28)은 이 나사의 산에서 26.969 ~ 27.835입니다. 나사와 날 끝의 폭을 확인하십시오.');
   put('골의 지름', '27.835');
   await ready();
   expect([untold(), body().includes('유효지름(28.701)이')]).toEqual([[], true]);
@@ -104,5 +104,6 @@ it('바깥 왼나사를 위에서 아래로 깎고, 두 번 물리면 나사 밀
   const times = box().querySelector<HTMLSelectElement>('select[aria-label="물리는 횟수"]')!;
   times.value = 'two';
   times.dispatchEvent(new Event('change'));
-  expect([body(), untold()]).toEqual(['이 값으로는 짓지 않습니다.첫 물림 1번 가공: 두 번 물려 깎을 때는 나사 밀링을 짓지 않습니다. 나사는 한 번만 물리는 글로 따로 지으십시오.', []]);
+  // 656차부터 두 번 물려도 나사 밀링을 짓는다
+  expect([body().startsWith('넣지 않은 값이 있어 짓지 않았습니다.뒤집기와 둘째 물림: 뒤집는 쪽'), untold()]).toEqual([true, []]);
 });

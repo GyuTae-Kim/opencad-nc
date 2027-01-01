@@ -20,12 +20,16 @@
  *
  * **차례**: planFlip(뒤집힌 자리와 높이) → turnPart로 뒷면의 가공을 옮겨 둘째 글을 지음 → seeHold(물림마다 조와 받침) → seeFlip(두 글로 깎은 높이를 앞에서 본 좌표에서 넣은 모양과 견주고, 남은 두께와 떨어지는 조각을 봄).
  *
+ * **나사 밀링**(656차): 뒤집어도 오른나사는 오른나사다(돌리는 것이지 비추는 것이 아니다). 그래서 둘째 물림의 나사도 그 물림에서 본 그대로 짓고, 자리와 들어가는 쪽만 옮긴다. 테이퍼 나사의 넓은 쪽은 저마다의 물림에서 위다.
+ * 나사의 꼴은 글마다 craft-thread-check.ts가 재고, 여기서는 이어진 데만 본다: 첫 물림에서 뚫은 구멍에 내는 나사면 그 자리에 그 지름의 구멍이 뒷면까지 온전히 나 있는가, 앞뒤에서 낸 두 나사가 만나지 않는가.
+ *
  * 보지 않는 것: 무는 힘 · 휨 · 뒤틀림, 조의 모양과 평행대의 자리, 홀더. 영점을 댄 오차는 두 면이 어긋나는 만큼 그대로 든다.
  *
  * 일의 양: 마디 수(긴 변 512) × 가공 수 + 이동 수 + 앞 가공 × 뒤 가공 × 곁의 토막.
  */
-import { drawn, drills, lowOf, stockShape, type CraftCut, type CraftJob, type CraftPart } from './craft';
+import { drawn, drills, lowOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { Walls, along, peak, tracks } from './craft-draw';
+import { pointOf } from './craft-holes';
 import { shapeEdges } from './craft-loose';
 import { boxOf, reversed, windingOf } from './outline';
 import { arcEdge, lengthOf, lineEdge, pointAt, type Edge } from './rest-curve';
@@ -70,7 +74,7 @@ export interface FlipPlan {
   waist: { edges: Edge[][]; box: Box; floor: number; through: boolean } | null;
   stock: Pick<CraftJob, 'stock' | 'origin' | 'mid'>;
 }
-export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done';
+export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done' | 'pilot' | 'pilot-point' | 'thread-meet' | 'boss-made';
 /** setup = 몇째 물림의 것인가(0 = 둘 모두), part = 그 물림의 몇째 가공인가(-1이면 모두의 값) */
 export interface FlipWhy {
   setup: 0 | 1 | 2;
@@ -156,6 +160,8 @@ export function turnPart(plan: Pick<FlipPlan, 'ask' | 'at'>, p: CraftPart): Craf
     y,
     turn: -p.turn + 0,
     start: overX ? -p.start + 0 : 180 - p.start,
+    // 나사의 쪽은 그대로다. 바깥 나사에 들어가는 쪽만 비친다
+    ...(p.thread ? { thread: { ...p.thread, from: (p.thread.from % 2 === (overX ? 1 : 0) ? (p.thread.from + 2) % 4 : p.thread.from) as 0 | 1 | 2 | 3 } } : {}),
     ...(d
       ? {
           draw: {
@@ -479,6 +485,16 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
         for (let n = 0; n < count; n++) put(side, n, floor, true);
         continue;
       }
+      if (p.thread) {
+        // 나선은 각마다 높이가 달라, 골까지는 공구의 끝만큼 낮을 수 있다고만 본다
+        const { root, bare, side: where } = p.thread;
+        const lead = (bare - root) / 2 + run.job.clear;
+        const wide = near + (where === 'in' ? root / 2 : Math.hypot(root / 2 + r + lead, lead) + r);
+        for (const [x, y] of threadSpots(p))
+          for (let j = Math.max(0, Math.ceil((y - wide - y0) / dy)); j < ny && y0 + j * dy <= y + wide; j++)
+            for (let i = Math.max(0, Math.ceil((x - wide - x0) / dx)); i < nx && x0 + i * dx <= x + wide; i++) if (Math.hypot(x0 + i * dx - x, y0 + j * dy - y) <= wide) put(side, j * nx + i, floor, false, true);
+        continue;
+      }
       if (drills(p.kind)) {
         const { cone } = p.tool;
         for (const [x, y] of side ? spotsOf(p) : c.holes) {
@@ -529,6 +545,7 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
       });
     }
   yield;
+  for (const [m, p] of asked.entries()) if (p.thread?.side === 'out' && p.hole === 'seat') no(2, m, 'boss-made');
   /** 마디가 부품에 드나: 첫 물림에서 둘레를 끝까지 잘랐으면 그 안만 */
   const mask = new Mask(s);
   const own = waist?.through ? mask.inside(waist.edges) : null;
@@ -638,6 +655,9 @@ interface Hollow {
   at: readonly [number, number] | null;
   /** 센터의 자국인가: 대개 드릴이 지우므로 벽은 재지 않고 끝의 깊이만 본다 */
   mark: boolean;
+  /** 656차: 구멍이면 온 지름과, 온 지름이 끝나는 높이 */
+  wide: number;
+  full: number;
   /** 테두리를 칸에 담은 것(처음 물을 때 짓는다) */
   walls?: Walls;
 }
@@ -645,9 +665,16 @@ interface Hollow {
 function hollows(parts: readonly CraftPart[], cuts: readonly CraftCut[], z: (v: number) => number, home: (e: Edge) => Edge): Hollow[] {
   return parts.flatMap((p, part): Hollow[] => {
     const floor = z(p.floor + (drills(p.kind) ? 0 : p.under));
-    const make = (edges: Edge[], has: Hollow['has'], grow = 0, at: Hollow['at'] = null, heads: Hollow['heads'] = [[edges[0]!.ax, edges[0]!.ay]]): Hollow => ({ part, p, edges, heads, box: grown(boxOf(edges), Math.max(0, grow)), has, out: false, grow, z: floor, at, mark: drills(p.kind) && p.cycle === 'spot' });
+    const make = (edges: Edge[], has: Hollow['has'], grow = 0, at: Hollow['at'] = null, heads: Hollow['heads'] = [[edges[0]!.ax, edges[0]!.ay]]): Hollow => ({ part, p, edges, heads, box: grown(boxOf(edges), Math.max(0, grow)), has, out: false, grow, z: floor, at, mark: drills(p.kind) && p.cycle === 'spot', wide: drills(p.kind) ? p.tool.dia : p.kind === 'round' ? p.w : 0, full: drills(p.kind) && p.tool.cone ? z(p.floor + pointOf(p.tool.dia, p.tool.cone.point, p.tool.cone.tip)) : floor });
     // 모따기는 모서리만 깎는다
     if (p.kind === 'face' || p.kind === 'edge') return [];
+    if (p.thread) {
+      // 바깥 나사의 둘레는 그 앞의 가공이 걷는다
+      if (p.thread.side === 'out') return [];
+      const r = p.thread.root / 2;
+      const end = z(cuts.find((c) => c.part === part)!.thread!.deep - p.thread.pitch / 4);
+      return threadSpots(p).map(([x, y]) => ({ ...make(circle(x, y, r), (u, v) => Math.hypot(u - x, v - y) < r, 0, [x, y]), z: end, full: end, wide: 0 }));
+    }
     if (drills(p.kind)) return spotsOf(p).map(([x, y]) => make(circle(x, y, p.tool.dia / 2), (u, v) => Math.hypot(u - x, v - y) < p.tool.dia / 2, 0, [x, y]));
     // 선은 공구의 가운데가 지난 길의 둘레다: 한쪽으로 비켜 깎으면 선의 양쪽이 아니다
     if (p.kind === 'line') return [make(cuts.find((c) => c.part === part)!.draw!.wall.map(home), () => false, p.tool.dia / 2)];
@@ -719,7 +746,7 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
     for (const q of own) {
       if (q.p.hole === 'blind' && left(q.z) <= tol) no(setup, q.part, 'open', ...(q.at ?? q.heads[0]!));
       // 첫 물림에서는 막혀 있다가 뒷면을 걷으면 뚫리는 것
-      else if (setup === 1 && !q.out && !q.mark && left(q.z) <= tol && q.z > plan.ask.first.stock.bottom + tol && !facts.meets.some((m) => m.one === q.part)) facts.meets.push({ one: q.part, two: -1, x: (q.at ?? q.heads[0]!)[0], y: (q.at ?? q.heads[0]!)[1] });
+      else if (setup === 1 && !q.out && !q.mark && !q.p.thread && left(q.z) <= tol && q.z > plan.ask.first.stock.bottom + tol && !facts.meets.some((m) => m.one === q.part)) facts.meets.push({ one: q.part, two: -1, x: (q.at ?? q.heads[0]!)[0], y: (q.at ?? q.heads[0]!)[1] });
       if (!q.at || !q.p.tool.cone) continue;
       // 뾰족한 끝: 같은 쪽에서 그 자리를 더 깊이 팠으면 끝은 살에 있지 않다
       const [x, y] = q.at;
@@ -735,10 +762,27 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
   for (const b of backs.filter((q) => !q.mark)) {
     /** 첫 물림에서 뚫은 구멍에 파는 자리면, 같은 축의 구멍이 있어야 한다 */
     let axis = Infinity;
+    /** 656차: 첫 물림에서 뚫은 구멍에 내는 나사: 같은 축의 구멍들 */
+    const pilots: Hollow[] = [];
     for (const f of walls) {
       if (++n > 4000) {
         n = 0;
         yield;
+      }
+      const coax = !!f.at && !!b.at && Math.hypot(f.at[0] - b.at[0], f.at[1] - b.at[1]) <= tol;
+      if (f.p.thread && b.p.thread && f.z <= b.z + tol && Math.hypot(f.at![0] - b.at![0], f.at![1] - b.at![1]) < (f.p.thread.root + b.p.thread.root) / 2 + tol) {
+        no(2, b.part, 'thread-meet', b.at![0], b.at![1], f.z, b.z);
+        continue;
+      }
+      if (coax && (f.p.thread || b.p.thread)) {
+        // 나사와 같은 축에 판 것은 그 나사의 구멍으로 이어져 있다: 그 사이는 벽이 아니다
+        const seat = b.p.hole === 'seat' && !f.p.thread && f.z <= b.z + tol;
+        if (seat) {
+          axis = 0;
+          pilots.push(f);
+        }
+        // 막힌 구멍이라고 넣은 데로 뚫리는 것은 아래에서 말한다
+        if (!seat || f.p.hole !== 'blind') continue;
       }
       if (b.p.hole === 'seat' && f.at && f.p.hole !== 'seat' && f.z <= b.z + tol) {
         axis = Math.min(axis, Math.hypot(f.at[0] - b.at![0], f.at[1] - b.at![1]));
@@ -766,6 +810,13 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
       if (t < limit) best = { t, one: f.part, two: b.part, wall: !lap, x, y };
     }
     if (b.p.hole === 'seat' && axis > tol) no(2, b.part, 'axis', b.at![0], b.at![1], axis);
+    else if (b.p.hole === 'seat' && b.p.thread) {
+      const { bare } = b.p.thread;
+      const own = pilots.find((f) => Math.abs(f.wide - bare) <= tol);
+      if (!own) no(2, b.part, 'pilot', b.at![0], b.at![1], pilots.reduce((q, f) => Math.max(q, f.wide), 0), bare);
+      // 온 지름이 뒷면까지 가지 않으면 드릴의 뾰족한 데가 나사의 입구에 남는다
+      else if (own.full > rear + tol) no(2, b.part, 'pilot-point', b.at![0], b.at![1], own.full, rear);
+    }
   }
   facts.thin = best ? [best] : [];
 }

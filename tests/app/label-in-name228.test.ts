@@ -348,6 +348,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/craft-two-ui.ts', "role: 'group', 'aria-label': '둘째 물림'", 1, '칸들의 묶음의 이름(누를 칸 아님, 652차)'],
   ['src/app/craft-two-ui.ts', 'const named = (e: Element)', 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 652차)'],
   ['src/app/craft-turn-ui.ts', 'const turnTo = (key: ToolKey): void =>', 1, '셈 밖 — 다시 그린 칸에서 다음에 넣을 것을 찾는 이름(이름 다는 자리 아님, 651차)'],
+  ['src/app/craft-back-ui.ts', "role: 'group', 'aria-label': '도면의 숨은선'", 1, '칸들의 묶음의 이름(누를 칸 아님, 보이는 제목과 같음, 656차)'],
   ['src/app/craft-flip-ui.ts', "role: 'group', 'aria-label': '뒤집기와 둘째 물림'", 1, '칸들의 묶음의 이름(누를 칸 아님, 보이는 제목과 같음, 654차)'],
   ['src/app/craft-flip-ui.ts', 'const named = (e: Element)', 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 654차)'],
   ['src/app/craft-flip-ui.ts', "'aria-label': '뒤집기 앞과 뒤를 위에서 본 그림'", 1, '그림의 이름(누를 칸 아님, 654차)'],

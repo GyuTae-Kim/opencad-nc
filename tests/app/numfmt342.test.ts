@@ -101,6 +101,8 @@ const TOFIXED: Record<string, number> = {
   'craft-holes-ui.ts': 3,
   // 655차: 거친 나사의 피치(mm — 나사의 이름에 적을 수와 그 말)
   'craft-thread-ui.ts': 2,
+  // 656차: 규격의 표의 값을 칸에 넣을 때의 반올림
+  'craft-pipe-ui.ts': 1,
   'craft-two-ui.ts': 2,
   // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
   // 649차: 닫히지 않은 선의 번호를 그림에 적는 자리(SVG의 좌표)
@@ -160,6 +162,10 @@ const RAW_KEEP: readonly string[] = [
   'craft-ui.ts: ${n}번',
   // 655차: 나사 밀링의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-thread-ui.ts: ${n}번',
+  // 656차: 관용 나사의 가공 번호와 산의 수(부르는 쪽이 fmtInt · fmtNum으로 지은 글을 준다), 겹치는 윤곽의 번호들
+  'craft-pipe-ui.ts: ${n}번',
+  'craft-thread-ui.ts: ${a}개',
+  'craft-back-ui.ts: ${r.over.map(fmtInt).join(\' · \')}번',
   // 부품을 잘라 낸 뒤에 더 깎는 가공들(648차 — 앞에서 fmtInt로 지은 글이다)
   'craft-ui.ts: ${b}번',
   // 윤곽으로 읽지 않은 것의 수(648차 — 부르는 쪽이 fmtInt로 지은 글을 준다)

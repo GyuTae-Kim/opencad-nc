@@ -86,6 +86,26 @@ it('두 번 물리기를 고르면 뒤집는 쪽 · 영점 · 완성 두께 · �
   expect([of('첫 물림', '종류', '구멍의 끝', '드릴의 지름', '카운터보어'), of('둘째 물림', '구멍을 내는 물림', '나 있는 구멍의 지름', '카운터보어', '카운터보어의 지름', '카운터보어의 깊이')]).toEqual([['drill', 'thru', '9', 'far'], ['made', '9', 'here', '15', '5']]);
   expect(untold()).toEqual([]);
 });
+it('656차: 숨은선의 닫힌 윤곽은 모아 보이기만 하고, 골라야 둘째 물림의 포켓이 된다. 앞면의 가공에는 권하지 않는다', () => {
+  const lined = group('도면의 숨은선');
+  const tick = (k: number): HTMLInputElement => lined.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[k]!;
+  const give = (): HTMLButtonElement => button('고른 윤곽을 둘째 물림의 포켓으로', lined);
+  // 큰 것부터: 포켓 30 × 20과 자리 ⌀15
+  expect([[...lined.querySelectorAll('li b')].map((b) => b.textContent), give().disabled, group('둘째 물림').querySelectorAll('.cr-card').length]).toEqual([['2: 30 × 20', '3: ⌀15'], true, 1]);
+  tick(0).click();
+  expect(give().disabled).toBe(false);
+  give().click();
+  const made = group('2번 가공: 도면의 포켓', group('둘째 물림'));
+  expect([field('윤곽의 번호', made).value, field('남길 섬의 번호', made).value, made.contains(document.activeElement), tick(0).disabled, lined.textContent!.includes('이미 둘째 물림의 포켓에 넣었습니다.'), untold()]).toEqual(['2', '', true, true, true, []]);
+  button('빼기', made).click();
+  // 손으로 더한 둘째 물림의 포켓과 앞면의 포켓에는 저절로 들어가지 않는다
+  for (const deck of ['둘째 물림', '첫 물림']) {
+    button('도면의 포켓', group(deck)).click();
+    const card = [...group(deck).querySelectorAll<HTMLElement>('[role="group"]')].find((e) => e.getAttribute('aria-label')!.endsWith('도면의 포켓'))!;
+    expect(field('윤곽의 번호', card).value).toBe('');
+    button('빼기', card).click();
+  }
+});
 
 it('뒤에서 깎을 것은 앞에서 본 도면 그대로 고르고, 둘째 글은 뒤집힌 자리로 나온다. 세팅은 어느 쪽으로 넘겨 어디에 영점을 잡는지 말한다', async () => {
   const a = group('첫 물림');

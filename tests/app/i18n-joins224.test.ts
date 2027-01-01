@@ -163,8 +163,9 @@ const PIECES: Row[] = [
   ['src/app/craft-flip-ui.ts', "['X0', ': ', X[ask.zero[0]]", 1, '둠 — 「X0: 넘긴 뒤 소재의 왼쪽 옆 — 첫 물림에서 X100 자리」(조각마다 통째 열쇠)'],
   ['src/app/craft-flip-ui.ts', "['Y0', ': ', Y[ask.zero[1]]", 1, '둠 — 위와 같음'],
   ['src/app/craft-flip-ui.ts', "['Z0', ': ', ask.level", 1, '둠 — 「Z0: 받침의 윗면 — 받침의 윗면은 Z0, …」(조각마다 통째 열쇠)'],
+  ['src/app/craft-back-ui.ts', '위에서 보아 앞면의', 1, '틀 — 656차 「위에서 보아 앞면의 {0}번과 겹칩니다. …」의 {0}(번호들 「2 · 5」뿐)'],
+  ['src/app/craft-back-ui.ts', 'const off = kinds.map(([k, l])', 1, '둠 — 656차 「4 (→ 1), 7 (→ 1): 닫히지 않았습니다. …」(번호와 좌표뿐, 까닭은 통째 열쇠)'],
   ['src/app/craft-thread-ui.ts', '번에 나눠 깎습니다(골의 지름)', 1, '틀 — 655차 「{0}번 가공은 {1}번에 나눠 깎습니다(골의 지름): {2}」의 {2}(지름들뿐)'],
-  ['src/app/craft-ui.ts', "milled.map((n) => [n, ': '", 1, '둠 — 655차 「첫 물림 1번 가공: 두 번 물려 깎을 때는 나사 밀링을 …」(이름과 까닭이 저마다 통째 열쇠)'],
   ['src/app/craft-ui.ts', 'for (const { fault: q, card, no } of x.holes)', 1, '둠 — 653차 「1번 가공: 2번 묶음, X20 Y45 — 까닭」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
   ['src/app/craft-ui.ts', 'const opName = (x: Done, k: number)', 1, '둠 — 653차 「3번 가공 (드릴 ⌀6.8)」(갈래는 통째 열쇠, 지름은 수뿐)'],
   ['src/app/craft-ui.ts', 'const [a, b] = [cardNo(x, part), [...new Set(after.map(', 1, '틀 — 648차 「{0}번 가공이 부품을 잘라 낸 뒤에 {1}번 가공이 더 깎습니다」의 {1}(번호들 「2 · 3」뿐)'],
@@ -291,6 +292,7 @@ const BETWEENS: Row[] = [
   ['src/app/craft-section-ui.ts', 'const text = some.slice(0, 6)', 1, '둠 — 650차 들어갔다 나오는 자리와 두께(좌표와 수뿐)'],
   ['src/app/craft-turn-ui.ts', 'const text = l.slice(0, 6)', 1, '둠 — 650차 귀에 남는 자리와 두께(좌표와 수뿐)'],
   ['src/app/craft-turn-ui.ts', 'const spot = (q: { from: number; to: number; t: number }): string', 1, '둠 — 651차 남은 데의 앞뒤와 두께(좌표와 수뿐)'],
+  ['src/app/craft-back-ui.ts', 'const box = f.check(', 1, '둠 — 656차 숨은선 윤곽의 번호와 크기 「2: 30 × 20」(수뿐), 레이어의 이름(파일의 글)'],
   ['src/app/craft-draw-ui.ts', '`${l.name} (${fmtInt(l.count)})`', 1, '둠 — 648차 레이어의 이름과 든 것의 수(파일의 글과 수뿐)'],
   ['src/app/craft-ui.ts', '`${spot(q)} (${len(v)})`', 1, '둠 — 648차 자리와 잰 값의 목록 「X50 Y40 (2.071), …」(좌표와 수뿐. 649차에 한 줄로 모음)'],
   ['src/app/craft-ui.ts', '같은 번호의 공구인데 지름이 다릅니다: ${a}, ${b}', 1, '틀 — 646차 「같은 번호의 공구인데 지름이 다릅니다: {0}, {1}」(지름 둘)'],
@@ -472,7 +474,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 653차: 구멍 묶음의 까닭 · 글 · 번호들(조각마다 통째 열쇠, 도면의 글은 translate=no인 제 칸), 203 → 214
     // 654차: 밀링의 두 물림의 까닭과 영점의 세 줄(조각마다 통째 열쇠), 214 → 218
     // 655차: 나사 밀링의 횟수마다의 지름들, 두 번 물릴 때의 까닭, 선반 프로그램에서 읽은 값들, 218 → 221
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([221, 81]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([222, 82]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

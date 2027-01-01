@@ -87,7 +87,7 @@ export function* seeHoles(j: HoleJob, ops: readonly HoleOp[], lines: readonly (r
     if (k % 512 === 511) yield;
     const s = j.sets[set]!;
     const line = steps?.[0]?.dives[0]!.line ?? -1;
-    const need = [...(s.mark === null || s.made ? [] : ['center']), ...(s.made ? [] : ['drill']), ...(s.bore ? ['cbore'] : []), ...(s.sink ? ['csink'] : []), ...(s.ream && !s.made ? ['ream'] : []), ...(s.thread && !s.made ? [s.thread.mill ? 'tmill' : 'tap'] : [])];
+    const need = [...(s.mark === null || s.made ? [] : ['center']), ...(s.made ? [] : ['drill']), ...(s.bore ? ['cbore'] : []), ...(s.sink ? ['csink'] : []), ...(s.ream && !s.made ? ['ream'] : []), ...(s.thread && (!s.made || s.thread.mill) ? [s.thread.mill ? 'tmill' : 'tap'] : [])];
     /** 돌아서 판 카운터보어는 온 바퀴들로 읽힌다 */
     const have = (steps ?? []).map((q) => (q.kind === 'circle' ? 'cbore' : q.kind === 'thread' ? 'tmill' : q.kind!));
     if (have.join() !== need.join()) return fail('order', set, line, x, y);
@@ -145,7 +145,8 @@ export function* seeHoles(j: HoleJob, ops: readonly HoleOp[], lines: readonly (r
       // 온 바퀴를 도는 데의 가장 낮은 끝. 들어가거나 나오는 반원은 거기서 피치의 1/4을 더 내려간다
       const row = tmillFor(tools, t)!;
       const cut = mill.tip + row.tip + t.pitch / 2;
-      if (s.dia >= t.dia || s.dia < t.dia - MINOR * t.pitch - tol) return no('size', mill, s.dia, t.dia);
+      // 관용 나사의 밑구멍은 깊이마다 견준다(craft-thread.ts)
+      if (s.dia >= t.dia || (!t.pipe && s.dia < t.dia - MINOR * t.pitch - tol)) return no('size', mill, s.dia, t.dia);
       if (!close(cut, t.depth === null ? B : T - t.depth)) return no('deep', mill, cut);
       if (s.end === 'blind') {
         spare = mill.tip - t.pitch / 4 - full;

@@ -191,7 +191,8 @@ export function threadOf(name: string): { dia: number; pitch: number; from: 'nam
     return pitch ? { dia, pitch, from: 'name' } : { dia, pitch: COARSE[dia] ?? 0, from: COARSE[dia] ? 'coarse' : null };
   }
   const num = /#\s?(\d{1,2})\s*-\s*\d/.exec(t);
-  const frac = /(?:(\d+)[\s-]+)?(\d{1,2})\/(\d{1,2})\s*-\s*\d/.exec(t);
+  // 656차: 「NPT1/4-18」의 1/4은 관의 호칭이지 바깥지름이 아니다(피치는 맞다)
+  const frac = /(?:^|[^A-Z])(?:NPTF?|BSP[PT]?|P[TFS]|R[CP]|G)\s?\d|\d\s?-?\s?(?:NPTF?|BSP[PT]?|P[TFS])(?![A-Z])/i.test(t) ? null : /(?:(\d+)[\s-]+)?(\d{1,2})\/(\d{1,2})\s*-\s*\d/.exec(t);
   const dia = num ? NUMBERED(Number(num[1])) * 25.4 : frac ? (Number(frac[1] ?? 0) + Number(frac[2]) / Number(frac[3])) * 25.4 : 0;
   return { dia, pitch, from: pitch ? 'name' : null };
 }
@@ -356,17 +357,29 @@ function* readHits(p: HoleProgram, prog: number, f: number): Generator<void, { h
     // 원호: 똑바로 선 면의 XY 평면만(기운 면의 원호는 직선 조각이다)
     if (kind === MOVE_ARC && face === 0 && m.arc[i]! >= 0 && !arcs.plane[m.arc[i]!]) {
       const g = m.arc[i]!;
-      const [cx, cy] = [arcs.center[g * 3]!, arcs.center[g * 3 + 1]!];
-      const r = Math.hypot(s[0] - cx, s[1] - cy);
+      let [cx, cy] = [arcs.center[g * 3]!, arcs.center[g * 3 + 1]!];
+      let r = Math.hypot(s[0] - cx, s[1] - cy);
       // 653차: 적는 자리(mm 0.001 · inch 0.0001)로 반올림한 끝점과 중심은 그만큼씩 어긋난다. 전에는 자리가 딱 떨어지지 않는 원을 온 바퀴로 보지 못했다
       const close = Math.max(nc.units === 'inch' ? 1.5e-4 : 1.5e-3, r * 1e-4);
       let turn = arcs.sweep[g]!;
       let k = i + 1;
+      /** 656차: 테이퍼 나사의 나선(반지름이 높이의 1/32씩 바뀌어 원호마다 가운데가 조금씩 비켜남). 앞 원호와 견주고, 가운데는 원호들의 것을 고르게 나눈다 */
+      let [px, py, pr, sx, sy, all, most] = [cx, cy, r, cx, cy, 1, r];
+      let drift = false;
       for (; k < m.count && m.kind[k] === MOVE_ARC && m.tool[k] === m.tool[i]; k++) {
         const n = m.arc[k]!;
-        if (n < 0 || arcs.plane[n] || Math.hypot(arcs.center[n * 3]! - cx, arcs.center[n * 3 + 1]! - cy) > close || Math.abs(Math.hypot(pts[k * 3]! - cx, pts[k * 3 + 1]! - cy) - r) > close || Math.sign(arcs.sweep[n]!) !== Math.sign(turn)) break;
+        if (n < 0 || arcs.plane[n] || Math.sign(arcs.sweep[n]!) !== Math.sign(turn)) break;
+        const [x, y] = [arcs.center[n * 3]!, arcs.center[n * 3 + 1]!];
+        const q = Math.hypot(pts[k * 3]! - x, pts[k * 3 + 1]! - y);
+        if (Math.hypot(x - cx, y - cy) > close || Math.abs(Math.hypot(pts[k * 3]! - cx, pts[k * 3 + 1]! - cy) - r) > close) {
+          const by = close + Math.abs(pts[k * 3 + 5]! - pts[k * 3 + 2]!) / 16;
+          if (by === close || Math.hypot(x - px, y - py) > by || Math.abs(q - pr) > by) break;
+          drift = true;
+        }
+        [px, py, pr, sx, sy, all, most] = [x, y, q, sx + x, sy + y, all + 1, Math.max(most, q)];
         turn += arcs.sweep[n]!;
       }
+      if (drift) [cx, cy, r] = [sx / all, sy / all, most];
       if (Math.abs(turn) >= ROUND && r > TINY) {
         const [z0, z1] = [s[2], pts[k * 3 + 2]!];
         const low = Math.min(z0, z1);
