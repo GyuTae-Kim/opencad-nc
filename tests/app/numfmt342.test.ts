@@ -93,7 +93,8 @@ const TOFIXED: Record<string, number> = {
   'rest-ui.ts': 3,
   // 646차: 가공 짓기 — 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
   // 647차: 선반의 단면 그림(SVG의 좌표)
-  'craft-turn-ui.ts': 3,
+  'craft-turn-ui.ts': 4,
+  'craft-two-ui.ts': 2,
   // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
   // 649차: 닫히지 않은 선의 번호를 그림에 적는 자리(SVG의 좌표)
   'craft-draw-ui.ts': 6,

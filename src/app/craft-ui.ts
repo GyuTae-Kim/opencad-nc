@@ -665,7 +665,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         return [
           `${n}번 가공의 모따기는 Z${len(c.top)}의 윗면에서 폭 ${len(e.wide)}, 깊이 ${len(down)}입니다. 공구의 끝은 Z${len(c.low!)}까지 내려갑니다.`,
           ...(c.layers > 1 ? [`${n}번 가공은 모따기를 ${fmtInt(c.layers)}층으로 나눠 깎습니다. 층마다 날에 수직으로 먹는 두께(다시 읽어 잰 것): ${some((x.seen as Extract<CraftSeen, { ok: true }>).facts.find((q) => q.part === c.part)!.bites!.map(len))}`] : []),
-          ...(d.left.length ? [`${n}번 가공의 모따기가 좁아지거나 끊기는 안쪽 귀와 좁은 목(모자란 폭): ${spots(d.left.map((q) => [q, q.t]))}`] : []),
+          ...((alone) => (alone.length ? [`${n}번 가공에서 앞 공구가 한 번도 닿지 못해 모따기할 모서리가 없는 윤곽의 자리: ${some(alone.map((q) => `X${len(q.x)} Y${len(q.y)}`))}. 작은 공구로 둘레를 먼저 깎으면 낼 수 있습니다.`] : []))(d.left.filter((q) => q.alone)),
+          ...((l) => (l.length ? [`${n}번 가공의 모따기가 좁아지거나 끊기는 안쪽 귀와 좁은 목(모자란 폭): ${spots(l.map((q) => [q, q.t]))}`] : []))(d.left.filter((q) => !q.alone)),
           ...(e.done ? [`${n}번 가공은 공구가 다니는 데가 Z${len(e.done.floor)}까지 비어 있고, 안쪽 귀가 지름 ${len(e.done.prior)}의 공구로 깎여 있다고 보고 지었습니다. 살이 남아 있으면 공구의 끝이 박힙니다.`] : []),
         ];
       }

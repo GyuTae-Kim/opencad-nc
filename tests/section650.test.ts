@@ -118,6 +118,14 @@ describe('테이퍼와 원호의 길', () => {
     const q = built(J({ in: path([0, -15], [-20, -10]) }, drill, bore));
     expect([q.lines.filter((l) => /^G1/.test(l)).slice(-2), q.left, q.seen().ok]).toEqual([['G1 X20.351 Z-20.', 'G1 X14.'], [[-20, -10, 0.215]], true]);
   });
+  it('652차: 귀에 남은 둥근 살은 그 귀의 곁에서만 센다: 떨어진 나사는 제 지름으로 짓고, 턱에 붙은 홈은 제 깊이로 나눈다', () => {
+    const edges = path([0, 10], [-20, 10], [-20, 15], [-40, 15]);
+    const thread = P({ kind: 'thread', tool: T({ call: 5, r: 0 }), dia: 20, pitch: 1, depth: 0.3, start: 0, z: -12, times: 2, run: 3, over: 1 });
+    // ⌀20에서 ⌀18까지 깊이 1. 턱(⌀30)은 홈의 척 쪽 벽에 붙어 있다
+    const groove = P({ kind: 'groove', tool: T({ call: 6, r: 0, width: 2 }), z: -20, width: 3, dia: 18, q: 0 });
+    const got = end(makeTurn(J({ out: edges }, P({ down: 30 }), thread, groove)));
+    expect(got.ok ? got.cuts.slice(1).map((c) => r3(c.deep)) : got.whys).toEqual([r3(0.3 * Math.SQRT1_2), r3(1 + 0.8 * (Math.SQRT2 - 1))]);
+  });
   it('구면의 끝: 축을 지나서 들어가 반지름 + 노즈의 원호로 돈다', () => {
     const q = built(J({ out: [arcEdge(-10, 0, 10, 0, Math.PI / 2), lineEdge(-10, 10, -20, 10)] }, P({ down: 30 })));
     expect([q.lines.find((l) => /^G3/.test(l)), q.lines.find((l) => /^G1 X-1\.6/.test(l)), q.seen().ok]).toEqual(['G3 X20. Z-10.8 I0. K-10.8', 'G1 X-1.6 Z0. F0.2', true]);

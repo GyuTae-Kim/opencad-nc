@@ -157,7 +157,7 @@ export class TurnDesk {
     this.rows = turnToolRows(nc, (i) => sourceLine(nc.source, i), nc.source.lineCount, this.user);
     const { stock } = nc;
     this.given = !!stock;
-    this.auto = stock ? { outer: stock.max[0], inner: stock.bore ?? 0, back: stock.min[2], front: stock.max[2] } : turnStock(nc, this.rows);
+    this.auto = stock ? { outer: stock.max[0], inner: stock.bore ?? 0, back: stock.min[2], front: stock.max[2], ...(stock.left ? { left: stock.left } : {}) } : turnStock(nc, this.rows);
   }
 
   /** 새 문서(keep = 같은 문서를 같은 꼴로 다시 읽음: 직접 정한 소재는 그대로) */
@@ -178,7 +178,7 @@ export class TurnDesk {
 
   /** 소재의 크기를 정한 곳 */
   private from(): string {
-    return this.own ? '직접 정함' : this.given ? '가공 짓기에 넣은 소재' : '프로그램에서 어림';
+    return this.own ? '직접 정함' : this.auto?.left ? '첫 물림이 깎고 남긴 모양' : this.given ? '가공 짓기에 넣은 소재' : '프로그램에서 어림';
   }
 
   stock(): TurnStock | null {
@@ -702,9 +702,11 @@ export class TurnDesk {
 
   private stockGroup(d: NcDoc, kit: TurnKit, redo: () => void): HTMLElement {
     const u = unitLabel(d.scene.units) || '모름';
-    const s = this.stock() ?? { outer: 0, inner: 0, back: 0, front: 0 };
+    const s: TurnStock = this.stock() ?? { outer: 0, inner: 0, back: 0, front: 0 };
     const set = (patch: Partial<TurnStock>): void => {
-      this.setStock({ ...s, ...patch });
+      // 크기를 고치면 앞 물림이 남긴 모양은 버리고 봉으로 본다
+      const { left, ...bar } = s;
+      this.setStock({ ...bar, ...(left && !Object.keys(patch).length ? { left } : {}), ...patch });
       redo();
     };
     const line = (label: string, ...c: Node[]): HTMLElement => h('div', { class: 'prop-row edit' }, h('span', { class: 'k' }, label), ...c);
@@ -723,7 +725,7 @@ export class TurnDesk {
       line('Z 범위(척 쪽 ~ 앞면)', h('span', { class: 'sim-pair' }, kit.num(s.back, 'Z 범위 — 척 쪽', (n) => set({ back: n }), 'coord'), kit.num(s.front, 'Z 범위 — 앞면', (n) => set({ front: n }), 'coord'))),
       kit.row('단위', u),
       kit.row('정한 곳', this.from()),
-      h('p', { class: 'hint' }, '선반 프로그램에는 소재의 크기가 없어, 이송이 시작하는 X와 소재 위를 지나는 급속, 앞면을 깎는 Z에서 어림했습니다. 실제 소재의 크기로 고치십시오. 바꾸면 처음부터 다시 계산합니다.'),
+      s.left ? h('p', { class: 'hint' }, '돌려 물린 부품이라, 첫 물림의 글이 깎고 남긴 모양에서 시작합니다. 크기를 고치면 봉으로 봅니다.') : h('p', { class: 'hint' }, '선반 프로그램에는 소재의 크기가 없어, 이송이 시작하는 X와 소재 위를 지나는 급속, 앞면을 깎는 Z에서 어림했습니다. 실제 소재의 크기로 고치십시오. 바꾸면 처음부터 다시 계산합니다.'),
       h('div', { class: 'share-actions' }, keep, reset),
     );
   }

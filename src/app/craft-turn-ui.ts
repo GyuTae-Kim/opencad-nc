@@ -5,6 +5,7 @@
  * - 값을 고칠 때마다 다시 짓고, 지은 글을 다시 읽어 깎아 본 단면이 표의 치수 그대로일 때만 열거나 저장할 수 있다.
  * - 650차: 모양을 표 대신 도면(DXF)의 단면에서 읽을 수 있다(craft-section-ui.ts). 노즈가 들어가지 못해 남는 귀와 깎지 않고 두는 데를 말한다.
  * - 651차: 도면의 단면을 깎는 날에 두 변의 각과 길이(날의 꼴)를 넣으면 들어갔다 나오는 데까지 깎는다(craft-flank.ts). 비우면 메워 두고 무엇이 비었는지 말한다. 뒷날의 각은 꼭지각에서 셈해 보이기만 하고 사람이 넣는다.
+ * - 652차: 도면의 단면이면 뒤집어 두 번 물려 깎는 글 둘을 지을 수 있다(craft-two-ui.ts · src/craft-two.ts). 둘을 이어 깎은 모양이 도면과 같을 때만 낸다.
  * - 넣은 값은 단위마다 따로 이 브라우저에 기억한다.
  */
 import './edit.css';
@@ -25,6 +26,8 @@ import { CRAFT, h, mixSpan } from './dom';
 import { readJson } from './faces';
 import { mix, type Mixed } from './filetext';
 import { backOf, restOf, type Lean } from '../craft-flank';
+import { nooksOf, outlineOf, planTwo, secondJob, seeTwo, type Held, type TwoFacts } from '../craft-two';
+import { FlipCard, SETUP, flipIn, flipNotes, leftRows, sheetOf, sheetText, whyRows, type FlipPick } from './craft-two-ui';
 import { ANY, COUNT, MONEY, SIZE, formOf, finiteIn, oneOf } from './form-rows';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
@@ -46,7 +49,7 @@ type Part = Record<ToolKey | PartKey, Num> & { kind: Kind; way: TurnCraftTool['w
 type Step = Record<'dia' | 'z' | 'size' | 'root', Num> & { edge: TurnStep['edge'] };
 const JOB_KEYS = ['outer', 'inner', 'front', 'length', 'grip', 'gap', 'clear', 'safeX', 'safeZ', 'face'] as const;
 type JobKey = (typeof JOB_KEYS)[number];
-type Values = Record<JobKey, Num> & { out: Step[]; in: Step[]; parts: Part[]; /** 650차: 모양을 도면에서 읽는가 */ drawn: boolean; sheet: Sheet; cut: SectionPick };
+type Values = Record<JobKey, Num> & { out: Step[]; in: Step[]; parts: Part[]; /** 650차: 모양을 도면에서 읽는가 */ drawn: boolean; sheet: Sheet; cut: SectionPick; /** 652차: 두 번 물려 깎는가, 그 값들과 둘째 물림의 가공 */ twice: boolean; flip: FlipPick; next: Part[] };
 interface Store {
   dialect: TurnCraftDialect | '';
   inch: boolean;
@@ -63,7 +66,7 @@ const partIn = (v: Record<string, unknown>): Part => ({ ...numbers(v, [...TOOL_K
 const stepIn = (v: Record<string, unknown>): Step => ({ ...numbers(v, ['dia', 'z', 'size', 'root']), edge: oneOf(v.edge, ['sharp', 'chamfer', 'round'], 'sharp') });
 const valuesIn = (v: unknown, inch: boolean): Values => {
   const o = plain(v) ? v : {};
-  return { ...numbers(o, JOB_KEYS), out: list(o.out, stepIn), in: list(o.in, stepIn), parts: list(o.parts, partIn), drawn: o.drawn === true, sheet: sheetIn(o.sheet, inch), cut: sectionIn(o.cut) };
+  return { ...numbers(o, JOB_KEYS), out: list(o.out, stepIn), in: list(o.in, stepIn), parts: list(o.parts, partIn), drawn: o.drawn === true, sheet: sheetIn(o.sheet, inch), cut: sectionIn(o.cut), twice: o.twice === true, flip: flipIn(o.flip), next: list(o.next, partIn) };
 };
 const read = (): Store => {
   const v = readJson<unknown>(KEY, {});
@@ -155,7 +158,13 @@ interface Done {
   made: TurnCraftText | null;
   now: NcPayload | null;
   seen: TurnSeen | null;
+  /** 652차: 몇째 물림인가(한 번만 물리면 없다)와 나누는 자리(그 물림의 Z), 둘째의 물리는 데 */
+  setup?: 1 | 2;
+  split?: number;
+  held?: Held;
 }
+/** 가공의 목록: 첫 물림(한 번만 물릴 때도)과 둘째 물림 */
+type Parts = 'parts' | 'next';
 
 /** machine = 상자 맨 위의 「기계」 칸을 짓는 것(밀링으로 바꾸면 이 상자를 닫고 부른다), spare = 상자를 연 단추가 사라졌을 때 돌아갈 데 */
 export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => HTMLElement, spare?: () => (HTMLElement | null)[]): void {
@@ -170,7 +179,9 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     saveValue(KEY, store, was, read);
   };
   const set = (patch: Partial<Values>): void => put(store.inch ? { in: { ...store.in, ...patch } } : { mm: { ...store.mm, ...patch } });
-  const setPart = (k: number, patch: Partial<Part>): void => set({ parts: v().parts.map((p, i) => (i === k ? { ...p, ...patch } : p)) });
+  const setPart = (of: Parts, k: number, patch: Partial<Part>): void => set({ [of]: v()[of].map((p, i) => (i === k ? { ...p, ...patch } : p)) });
+  /** 652차: 도면의 단면을 두 번 물려 깎는가 */
+  const twice = (): boolean => v().drawn && v().twice;
   const setStep = (side: TurnSide, k: number, patch: Partial<Step>): void => set({ [side]: v()[side].map((p, i) => (i === k ? { ...p, ...patch } : p)) });
   const u = (): string => (store.inch ? 'inch' : 'mm');
   const len = (x: number): string => fmtNum(x, store.inch ? 4 : 3);
@@ -185,6 +196,10 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
   /** 도면에서 읽는 칸(그쪽을 고른 동안만) */
   let card0: SectionCard | null = null;
   const cards = h('div', { class: 'cr-cards' });
+  /** 652차: 둘째 물림의 칸과 가공 */
+  let flip: FlipCard | null = null;
+  const turned = h('div', { class: 'cr-cards' });
+  const cards2 = h('div', { class: 'cr-cards', role: 'group', 'aria-label': '둘째 물림에서 깎을 것' });
   const told = h('p', { class: 'hint', role: 'status' });
   const out = h('div', { class: 'rs-body', tabindex: -1 });
   const button = (label: string, look: string, off = false): HTMLButtonElement => h('button', { class: look, type: 'button', disabled: off }, label);
@@ -200,6 +215,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     const j = (key: JobKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(JOB_NAMES[key], shown, v()[key], range, (x) => {
       set({ [key]: x });
       if (key === 'face') card0?.refresh();
+      flip?.draw();
     });
     form.replaceChildren(
       f.row('기계', h('span', {}, '기계'), machine(leave)),
@@ -237,7 +253,11 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       f.row('모양을 넣는 법', h('span', {}, '모양을 넣는 법'), f.pick('모양을 넣는 법', v().drawn ? 'sheet' : 'table', [['table', '계단의 표로'], ['sheet', '도면(DXF)의 단면에서']], (x) => {
         set({ drawn: x === 'sheet' });
         again(way, '모양을 넣는 법');
-      })),
+      }), ...(v().drawn ? [f.pick('물리는 횟수', v().twice ? 'two' : 'one', [['one', '한 번 물려'], ['two', '뒤집어 두 번 물려']], (x) => {
+        set({ twice: x === 'two' });
+        card0?.refresh();
+        again(way, '물리는 횟수');
+      })] : [])),
     );
     if (!v().drawn) {
       card0?.stop();
@@ -251,11 +271,39 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
         pick: () => v().cut,
         put: (patch) => set({ cut: { ...v().cut, ...patch } }),
         face: () => v().face,
-        changed: build,
+        two: twice,
+        hole: () => (!twice() || v().flip.hole === '1' ? 1 : v().flip.hole === '2' ? 2 : null),
+        changed: () => {
+          flip?.draw();
+          build();
+        },
       });
       shapes.replaceChildren(card0.el);
     }
-    cards.replaceChildren(...v().parts.map(card), adder());
+    cards.replaceChildren(...(twice() ? [h('h4', { class: 'cr-setup' }, SETUP[1])] : []), ...v().parts.map((p, k) => card(p, k, 'parts')), adder('parts'));
+    if (!twice()) {
+      flip = null;
+      turned.replaceChildren();
+      return cards2.replaceChildren();
+    }
+    if (!flip) {
+      flip = new FlipCard({ inch: () => store.inch, pick: () => v().flip, put: (patch) => {
+        set({ flip: { ...v().flip, ...patch } });
+        if ('hole' in patch) card0?.refresh();
+      }, form: () => (card0?.got?.ok ? (card0.got.form.out ?? null) : null), bored: () => v().cut.in.length > 0, spare: meat, changed: build });
+      turned.replaceChildren(flip.el);
+    } else flip.draw();
+    cards2.replaceChildren(h('h4', { class: 'cr-setup' }, SETUP[2]), ...v().next.map((p, k) => card(p, k, 'next')), adder('next'));
+  }
+  /** 첫 물림의 값에서 셈한, 둘째 앞면에 남을 살 */
+  function meat(): { rest: number; cut: boolean } | null {
+    const { face, front, length, parts } = v();
+    const got = card0?.got;
+    if (!got?.ok || face === null) return null;
+    const back = face - got.length;
+    const cut = parts.find((p) => p.kind === 'part');
+    const end = cut ? cut.z : front === null || length === null ? null : front - length;
+    return end === null || back - end < 0 ? null : { rest: Number((back - end).toFixed(store.inch ? 4 : 3)), cut: !!cut };
   }
   /** 칸을 다시 그리고, 고르던 칸으로 초점을 돌린다 */
   function again(root: HTMLElement, label: string, k = -1): void {
@@ -300,16 +348,22 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       ...rows.map(row),
     );
   }
-  function card(p: Part, k: number): HTMLElement {
+  function card(p: Part, k: number, of: Parts): HTMLElement {
     const kind = p.kind;
-    const n = (key: ToolKey | PartKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(own(p, key), shown, p[key], range, (x) => setPart(k, { [key]: x }));
+    const root = of === 'parts' ? cards : cards2;
+    /** 가공의 카드 앞에 놓인 것의 수(물림의 이름) */
+    const lead = twice() ? 1 : 0;
+    const n = (key: ToolKey | PartKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(own(p, key), shown, p[key], range, (x) => {
+      setPart(of, k, { [key]: x });
+      if (of === 'parts' && kind === 'part') flip?.draw();
+    });
     const move = (by: number): void => {
-      const parts = [...v().parts];
+      const parts = [...v()[of]];
       const [x] = parts.splice(k, 1);
       if (by) parts.splice(k + by, 0, x!);
-      set({ parts });
+      set({ [of]: parts });
       draw();
-      const next = by ? cards.children[k + by]?.querySelector<HTMLElement>(by < 0 ? '.cr-up:not(:disabled), .cr-down' : '.cr-down:not(:disabled), .cr-up') : (cards.children[Math.min(k, parts.length - 1)] ?? cards).querySelector<HTMLElement>('.cr-out, button');
+      const next = by ? root.children[lead + k + by]?.querySelector<HTMLElement>(by < 0 ? '.cr-up:not(:disabled), .cr-down' : '.cr-down:not(:disabled), .cr-up') : (root.children[lead + Math.min(k, parts.length - 1)] ?? root).querySelector<HTMLElement>('.cr-out, button');
       next?.focus({ preventScroll: true });
       build();
     };
@@ -322,28 +376,28 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     return h(
       'section',
       { class: 'cr-card pl-form', role: 'group', 'aria-label': `${fmtInt(k + 1)}번 가공: ${uiText(KINDS[kind])}` },
-      h('div', { class: 'cr-title' }, h('h4', {}, h('span', {}, `${fmtInt(k + 1)}번 가공`), ' ', h('span', {}, KINDS[kind])), h('div', { class: 'share-actions' }, act('위로', 'cr-up', !k, -1), act('아래로', 'cr-down', k === v().parts.length - 1, 1), act('빼기', 'cr-out', false, 0))),
+      h('div', { class: 'cr-title' }, h('h4', {}, h('span', {}, `${fmtInt(k + 1)}번 가공`), ' ', h('span', {}, KINDS[kind])), h('div', { class: 'share-actions' }, act('위로', 'cr-up', !k, -1), act('아래로', 'cr-down', k === v()[of].length - 1, 1), act('빼기', 'cr-out', false, 0))),
       f.row(
         '공구',
         h('span', {}, '공구'),
         n('call', '공구 번호', COUNT),
         n('offset', '보정 번호(비우면 공구 번호)', COUNT),
         ...(turns(kind) ? [f.pick('날이 향한 쪽', p.way, [['chuck', '척 쪽을 향한 날'], ['front', '앞을 향한 날']], (way) => {
-          setPart(k, { way: way as Part['way'] });
-          if (v().drawn) return again(cards, '날이 향한 쪽', k);
+          setPart(of, k, { way: way as Part['way'] });
+          if (v().drawn) return again(root, '날이 향한 쪽', lead + k);
           build();
         })] : []),
         ...(kind === 'drill' ? [n('dia', l('지름'), SIZE), n('angle', '드릴의 끝 각(도)', SIZE)] : thread ? [] : [n('r', blade(kind) ? l('날 귀의 반지름') : l('날 끝 반지름'), MONEY)]),
         ...(blade(kind) ? [n('width', l('날의 폭'), SIZE)] : []),
         ...(inside(kind) ? [n('bar', l('바의 지름'), SIZE)] : []),
       ),
-      v().drawn && shaped(kind) ? f.row('날의 꼴', h('span', {}, '날의 꼴'), ...edged(p, k)) : null,
+      v().drawn && shaped(kind) ? f.row('날의 꼴', h('span', {}, '날의 꼴'), ...edged(p, k, of)) : null,
       f.row(
         '속도',
         h('span', {}, '속도'),
         ...(steady(kind) ? [] : [f.pick('돌리는 법', p.css ? 'css' : 'rpm', [['rpm', '회전수로'], ['css', '절삭 속도로']], (x) => {
-          setPart(k, { css: x === 'css' });
-          again(cards, '돌리는 법', k);
+          setPart(of, k, { css: x === 'css' });
+          again(root, '돌리는 법', lead + k);
         })]),
         n('speed', p.css && !steady(kind) ? `절삭 속도(${store.inch ? 'ft/min' : 'm/min'})` : '회전수', SIZE),
         ...(p.css && !steady(kind) ? [n('max', '가장 빠른 회전수', COUNT)] : []),
@@ -362,19 +416,20 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     );
   }
   /** 날의 꼴: 두 변의 각과 길이. 뒷날의 각은 꼭지각에서 셈해 보이고, 넣는 것은 사람이 한다 */
-  function edged(p: Part, k: number): HTMLElement[] {
+  function edged(p: Part, k: number, of: Parts): HTMLElement[] {
+    const at = (): Element | undefined => (of === 'parts' ? cards : cards2).children[k + (twice() ? 1 : 0)];
     const n = (key: ToolKey, shown: string, holder = ''): HTMLElement => f.num(NAMES[key], shown, p[key], SIZE, (x) => {
-      setPart(k, { [key]: x });
+      setPart(of, k, { [key]: x });
       if (key !== 'lead' && key !== 'nose') return;
       draw();
       turnTo(key === 'lead' ? 'nose' : 'trail');
     }, holder);
     /** 다시 그린 칸에서 다음에 넣을 것으로 */
-    const turnTo = (key: ToolKey): void => void [...(cards.children[k]?.querySelectorAll('input') ?? [])].find((e) => e.getAttribute('aria-label') === NAMES[key])?.focus({ preventScroll: true });
+    const turnTo = (key: ToolKey): void => void [...(at()?.querySelectorAll('input') ?? [])].find((e) => e.getAttribute('aria-label') === NAMES[key])?.focus({ preventScroll: true });
     const back = p.lead === null || p.nose === null ? null : backOf(p.lead, p.nose);
     const take = h('button', { class: 'btn small', type: 'button' }, '이 각으로 넣기');
     take.addEventListener('click', () => {
-      setPart(k, { trail: back });
+      setPart(of, k, { trail: back });
       draw();
       turnTo('trail');
       build();
@@ -390,33 +445,45 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       h('div', { class: 'ce-note' }, back === null ? h('span', {}, '도면에서 들어갔다 나오는 데를 이 각이 허락하는 데까지 깎습니다. 비우면 메워 둡니다.') : back > 0 ? h('span', {}, `꼭지각에서 셈한 뒷날의 각은 ${fmtNum(back, 2)}도입니다. 공구 목록의 값과 맞는지 보고 넣으십시오.`) : h('span', {}, '앞날의 각과 꼭지각을 더한 것이 180도보다 작아야 합니다.'), ...(back !== null && back > 0 && back !== p.trail ? [' ', take] : [])),
     ];
   }
-  function adder(): HTMLElement {
+  function adder(of: Parts): HTMLElement {
+    const root = of === 'parts' ? cards : cards2;
+    const copy = h('button', { class: 'btn small', type: 'button', disabled: !v().parts.length }, '첫 물림의 가공을 옮겨 적기');
+    copy.addEventListener('click', () => {
+      // 절단은 첫 물림의 것이고, Z는 물림마다 다르므로 비운다
+      set({ next: [...v().next, ...v().parts.flatMap((p) => (p.kind === 'part' ? [] : [{ ...p, z: null, start: null }]))].slice(0, MOST) });
+      draw();
+      cards2.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+      build();
+    });
     const all = (Object.keys(KINDS) as Kind[]).map((kind) => {
       const b = h('button', { class: 'btn small', type: 'button', 'data-kind': kind }, KINDS[kind]);
       b.addEventListener('click', () => {
-        const { parts } = v();
+        const parts = v()[of];
         const sort = (p: { kind: Kind }): string => sortOf(shapeOfKind(p.kind));
         // 공구와 속도의 칸은 같은 날을 쓰는 바로 앞 가공 것을 옮겨 적는다
-        const was = [...parts].reverse().find((p) => sort(p) === sort({ kind }));
+        const was = [...(of === 'next' ? v().parts : []), ...parts].reverse().find((p) => sort(p) === sort({ kind }));
         const next = partIn({ ...(was ? Object.fromEntries((['way', 'css', ...TOOL_KEYS] as const).map((x) => [x, was[x]])) : {}), kind });
-        set({ parts: [...parts, next] });
+        set({ [of]: [...parts, next] });
         draw();
-        cards.children[parts.length]?.querySelector<HTMLElement>('input')?.focus();
+        root.children[parts.length + (twice() ? 1 : 0)]?.querySelector<HTMLElement>('input')?.focus();
         build();
       });
       return b;
     });
-    return h('div', { class: 'cr-add', role: 'group', 'aria-label': '가공 더하기' }, h('span', { class: 'ce-note' }, '가공 더하기'), h('div', { class: 'share-actions' }, ...all));
+    return h('div', { class: 'cr-add', role: 'group', 'aria-label': '가공 더하기' }, h('span', { class: 'ce-note' }, '가공 더하기'), h('div', { class: 'share-actions' }, ...all, ...(of === 'next' ? [copy] : [])));
   }
 
   // ───────────────────────── 셈 ─────────────────────────
 
+  /** 가공의 이름. 두 번 물리면 물림도 함께 */
+  const opName = (k: number, setup?: 1 | 2): HTMLElement => (setup && twice() ? h('b', {}, h('span', {}, SETUP[setup]), ' ', h('span', {}, `${fmtInt(k + 1)}번 가공`)) : h('b', {}, `${fmtInt(k + 1)}번 가공`));
+  const needed = (l: readonly Part[], one: (name: Node, list: string[]) => (Node | string)[][], setup: 1 | 2): (Node | string)[][] => l.flatMap((p, k) => one(opName(k, setup), [...needs(p), ...(card0 && shaped(p.kind) && p.way === 'front' ? unshaped(p) : [])].flatMap((key) => (p[key] === null ? [own(p, key)] : []))));
   function lacks(): (Node | string)[][] {
     const x = v();
     const words = (list: string[]): (Node | string)[] => list.flatMap((t, i) => [...(i ? [', '] : []), h('span', {}, t)]);
     const one = (name: Node | null, list: string[]): (Node | string)[][] => (list.length ? [[...(name ? [name, ': '] : []), ...words(list)]] : []);
     const steps = (side: TurnSide): (Node | string)[][] => x[side].flatMap((s, k) => one(stepName(side, k), [...(s.dia === null ? ['지름'] : []), ...(s.z === null ? ['끝의 Z'] : []), ...(s.edge !== 'sharp' && s.size === null ? ['앞쪽 귀의 크기'] : []), ...(s.root === null ? ['뒤쪽 귀의 둥글림'] : [])]));
-    return [...one(null, [...(store.dialect ? [] : ['컨트롤러']), ...JOB_KEYS.flatMap((k) => (x[k] === null ? [JOB_NAMES[k]] : []))]), ...(card0 ? one(h('b', {}, '도면의 단면'), card0.lacks()) : [...steps('out'), ...steps('in')]), ...x.parts.flatMap((p, k) => one(h('b', {}, `${fmtInt(k + 1)}번 가공`), [...needs(p), ...(card0 && shaped(p.kind) && p.way === 'front' ? unshaped(p) : [])].flatMap((key) => (p[key] === null ? [own(p, key)] : []))))];
+    return [...one(null, [...(store.dialect ? [] : ['컨트롤러']), ...JOB_KEYS.flatMap((k) => (x[k] === null ? [JOB_NAMES[k]] : []))]), ...(card0 ? one(h('b', {}, '도면의 단면'), card0.lacks()) : [...steps('out'), ...steps('in')]), ...needed(x.parts, one, 1), ...(flip ? [...one(h('b', {}, SETUP[2]), [...flip.lacks(), ...(x.next.length ? [] : ['깎을 것'])]), ...needed(x.next, one, 2)] : [])];
   }
   function jobOf(): TurnCraftJob {
     const x = v();
@@ -431,17 +498,21 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       out: card0 ? [] : x.out.map(step),
       in: card0 ? [] : x.in.map(step),
       ...(card0?.got?.ok ? { form: card0.got.form, mm: store.inch ? 25.4 : 1 } : {}),
-      parts: x.parts.map((p): TurnCraftPart => {
-        const css = p.css && !steady(p.kind);
-        const tool: TurnCraftTool = { call: n(p.call), offset: p.offset, way: turns(p.kind) ? p.way : 'chuck', r: isThread(p.kind) || p.kind === 'drill' ? 0 : n(p.r), width: blade(p.kind) ? n(p.width) : 0, dia: p.kind === 'drill' ? n(p.dia) : 0, angle: Math.min(180, n(p.angle)), bar: inside(p.kind) ? n(p.bar) : 0, css, speed: n(p.speed), max: css ? p.max : null, feed: n(p.feed), ...(card0 && shaped(p.kind) ? { lean: leanOf(p) } : {}) };
-        return { ...shapeOfKind(p.kind), tool, down: n(p.down), leave: n(p.leave), z: n(p.z), q: n(p.q), width: n(p.wide), dia: n(p.floor), start: n(p.start), pitch: n(p.pitch), depth: n(p.depth), times: n(p.times), run: n(p.run), over: n(p.over) };
-      }),
+      parts: partsOf(x.parts),
     };
   }
-  const nameOf = (head: TurnCraftHead): string => (head.dialect === 'siemens' ? 'craft.mpf' : 'craft.nc');
+  function partsOf(l: readonly Part[]): TurnCraftPart[] {
+    const n = (q: Num): number => q ?? 0;
+    return l.map((p): TurnCraftPart => {
+      const css = p.css && !steady(p.kind);
+      const tool: TurnCraftTool = { call: n(p.call), offset: p.offset, way: turns(p.kind) ? p.way : 'chuck', r: isThread(p.kind) || p.kind === 'drill' ? 0 : n(p.r), width: blade(p.kind) ? n(p.width) : 0, dia: p.kind === 'drill' ? n(p.dia) : 0, angle: Math.min(180, n(p.angle)), bar: inside(p.kind) ? n(p.bar) : 0, css, speed: n(p.speed), max: css ? p.max : null, feed: n(p.feed), ...(card0 && shaped(p.kind) ? { lean: leanOf(p) } : {}) };
+      return { ...shapeOfKind(p.kind), tool, down: n(p.down), leave: n(p.leave), z: n(p.z), q: n(p.q), width: n(p.wide), dia: n(p.floor), start: n(p.start), pitch: n(p.pitch), depth: n(p.depth), times: n(p.times), run: n(p.run), over: n(p.over) };
+    });
+  }
+  const nameOf = (head: TurnCraftHead, setup?: 1 | 2): string => `craft${setup ? `-${setup}` : ''}.${head.dialect === 'siemens' ? 'mpf' : 'nc'}`;
   const optsOf = (x: Done): NcOpenOptions => {
-    const { outer, inner, front, length } = x.job.stock;
-    return { dialect: x.head.dialect, lathe: true, stock: { min: [-outer / 2, -outer / 2, front - length], max: [outer / 2, outer / 2, front], bore: inner / 2 } };
+    const { outer, inner, front, length, left } = x.job.stock;
+    return { dialect: x.head.dialect, lathe: true, stock: { min: [-outer / 2, -outer / 2, front - length], max: [outer / 2, outer / 2, front], bore: inner / 2, ...(left ? { left } : {}) } };
   };
   async function run(): Promise<void> {
     job?.abort();
@@ -449,6 +520,8 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     const alive = (): boolean => !signal.aborted && live;
     done = null;
     open.disabled = save.disabled = true;
+    // 두 번 물리면 글마다의 단추를 답 안에 둔다
+    open.hidden = save.hidden = twice();
     if (card0?.joining) {
       out.replaceChildren();
       told.textContent = '도면의 선을 잇는 중입니다.';
@@ -465,48 +538,105 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '도면의 단면을 읽지 못해 짓지 않았습니다.')));
     }
     // 꼭지각에서 셈한 것보다 큰 뒷날의 각은 있을 수 없다
-    const over = v().parts.flatMap((p, k) => (card0 && shaped(p.kind) && p.lead !== null && p.nose !== null && p.trail !== null && p.trail > backOf(p.lead, p.nose) + 0.005 ? [[h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ', h('span', {}, `뒷날의 각(${fmtNum(p.trail, 2)}도)이 앞날의 각과 인서트의 꼭지각에서 셈한 것(${fmtNum(backOf(p.lead, p.nose), 2)}도)보다 큽니다. 그대로 지으면 날의 등이 살에 닿습니다.`)]] : []));
+    const over = ([1, 2] as const).flatMap((setup) => (setup === 1 ? v().parts : twice() ? v().next : []).flatMap((p, k) => (card0 && shaped(p.kind) && p.lead !== null && p.nose !== null && p.trail !== null && p.trail > backOf(p.lead, p.nose) + 0.005 ? [[opName(k, setup), ': ', h('span', {}, `뒷날의 각(${fmtNum(p.trail, 2)}도)이 앞날의 각과 인서트의 꼭지각에서 셈한 것(${fmtNum(backOf(p.lead, p.nose), 2)}도)보다 큽니다. 그대로 지으면 날의 등이 살에 닿습니다.`)]] : [])));
     if (over.length) {
       told.textContent = '';
       return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '이 값으로는 짓지 않습니다.')), h('ul', { class: 'rs-why' }, ...over.map((c) => h('li', {}, ...c))));
     }
-    const spec = jobOf();
     const head: TurnCraftHead = { dialect: store.dialect as TurnCraftDialect, inch: store.inch, diameter: !radii() || store.diameter, wcs: store.wcs, cool: store.cool };
-    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null };
     told.textContent = '짓는 중입니다.';
     try {
-      const got = await sliced(makeTurn(spec), alive);
-      if (!got || !alive()) return;
-      if (!got.ok) {
-        x.whys = got.whys;
-        return paint(x);
-      }
-      x.cuts = got.cuts;
-      const made = writeTurn(spec, got.cuts, head);
-      const client = new ParseWorkerClient();
-      signal.addEventListener('abort', () => client.dispose());
-      const now = (await client.open(nameOf(head), new TextEncoder().encode(made.text).buffer as ArrayBuffer, optsOf(x)).finally(() => client.dispose())).nc ?? null;
-      if (!alive()) return;
-      x.now = now;
-      x.seen = now ? await sliced(checkTurn(spec, got.cuts, made, head, now as unknown as TurnCraftDoc), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
-      if (!x.seen || !alive()) return;
-      if (x.seen.ok) x.made = made;
-      paint(x);
+      if (twice()) return await runTwo(head, signal, alive);
+      const x = await make(jobOf(), head, signal, alive);
+      if (x) paint(x);
     } catch (e) {
       if (!alive()) return;
       console.error(e);
       told.replaceChildren(mixSpan(mix`짓지 못했습니다: ${errorParts(e)}`));
     }
   }
+  /** 글 하나를 짓고 다시 읽어 깎아 본다. 그 사이에 값이 바뀌었으면 null */
+  async function make(spec: TurnCraftJob, head: TurnCraftHead, signal: AbortSignal, alive: () => boolean, more: Pick<Done, 'setup' | 'split' | 'held'> = {}): Promise<Done | null> {
+    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, ...more };
+    const got = await sliced(makeTurn(spec), alive);
+    if (!got || !alive()) return null;
+    if (!got.ok) return { ...x, whys: got.whys };
+    x.cuts = got.cuts;
+    const made = writeTurn(spec, got.cuts, head);
+    const client = new ParseWorkerClient();
+    signal.addEventListener('abort', () => client.dispose());
+    const now = (await client.open(nameOf(head), new TextEncoder().encode(made.text).buffer as ArrayBuffer, optsOf(x)).finally(() => client.dispose())).nc ?? null;
+    if (!alive()) return null;
+    x.now = now;
+    x.seen = now ? await sliced(checkTurn(spec, got.cuts, made, head, now as unknown as TurnCraftDoc), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
+    if (!x.seen || !alive()) return null;
+    if (x.seen.ok) x.made = made;
+    return x;
+  }
+  /** 652차: 두 물림. 첫 글로 깎은 모양을 뒤집어 둘째 글의 소재로 쓰고, 둘을 이어 깎은 모양이 도면과 같아야 낸다 */
+  async function runTwo(head: TurnCraftHead, signal: AbortSignal, alive: () => boolean): Promise<void> {
+    const refuse = (title: string, l: (Node | string)[][]): void => {
+      told.textContent = '';
+      out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, title)), rowsOf(l));
+    };
+    const { face, rest, safe, ...a } = flip!.ask();
+    const { form: _, ...first } = jobOf();
+    const got = planTwo({ ...a, section: card0!.ask()!, first: { ...first, mm: store.inch ? 25.4 : 1 }, second: { face, rest, safe, parts: partsOf(v().next) } });
+    if (!got.ok) return refuse('이 값으로는 짓지 않습니다.', whyRows(got.whys, len));
+    const { plan } = got;
+    const tol = store.inch ? 0.0005 : 0.01;
+    const one = await make(plan.first, head, signal, alive, { setup: 1, split: a.split });
+    if (!one) return;
+    if (!one.made || !one.seen?.ok) return paint(one);
+    const next = secondJob(plan, one.seen.solid, tol);
+    if (!next.ok) return refuse('이 값으로는 짓지 않습니다.', whyRows(next.whys, len));
+    const two = await make(next.job, head, signal, alive, { setup: 2, split: plan.split, held: next.held });
+    if (!two) return;
+    if (!two.made || !two.seen?.ok) return paint(two);
+    const seen = await sliced(seeTwo({ plan, held: next.held, solid: two.seen.solid, one: { job: one.job, cuts: one.cuts! }, two: { job: two.job, cuts: two.cuts! }, tol }), alive);
+    if (!seen || !alive()) return;
+    if (seen.ok) return paintTwo(one, two, seen.facts);
+    if ('over' in seen) return refuse('두 글을 이어 깎아 보니 도면보다 더 깎는 데가 있어 내지 않습니다.', [[h('b', {}, SETUP[2]), ': ', h('span', { translate: 'no' }, `Z${len(seen.over[0])} ⌀${len(seen.over[1])}`)]]);
+    refuse('두 글을 이어 깎아도 도면보다 살이 남는 데가 있어 내지 않습니다. 자리와 두께(반지름으로)', [...leftRows(seen.left, len), ...([1, 2] as const).flatMap((k) => (seen.left.some((q) => q.setup === k && (q.way === 'shape' || q.way === 'more')) ? blindRows(k === 1 ? v().parts : v().next, 'out', k) : []))]);
+  }
 
   // ───────────────────────── 답 ─────────────────────────
 
+  const rowsOf = (l: (Node | string)[][]): HTMLElement => h('ul', { class: 'rs-why' }, ...l.map((q) => h('li', {}, ...q)));
+  /** 그 글의 가공 칸들 */
+  const partsFor = (x: Done): Part[] => (x.setup === 2 ? v().next : v().parts);
+  /** 날의 꼴을 넣지 않아 들어간 데를 메워 둔 가공들 */
+  const blindRows = (l: readonly Part[], side: TurnSide, setup?: 1 | 2): (Node | string)[][] => l.flatMap((p, k) => (shaped(p.kind) && inside(p.kind) === (side === 'in') && unshaped(p).length ? [[opName(k, setup), ': ', h('span', {}, '날의 꼴이 비어 있어 들어갔다 나오는 데를 메워 두고 깎았습니다. 빈 칸'), ': ', ...unshaped(p).flatMap((key, i) => [...(i ? [', '] : []), h('span', {}, NAMES[key])])]] : []));
+  const note = (t: string | Mixed): (Node | string)[] => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]);
+  /** 652차: 두 글과 물림마다의 세팅 */
+  function paintTwo(one: Done, two: Done, facts: TwoFacts): void {
+    told.textContent = '두 글을 다시 읽어 이어 깎아 보니 다 깎은 모양이 도면과 같습니다.';
+    const sheet = { one: one.job, two: two.job, held: two.held!, facts, soft: v().flip.soft === 'soft', len };
+    const lines = sheetOf(sheet);
+    const own = flipNotes(sheet);
+    const acts = (x: Done, setup: 1 | 2): HTMLElement => {
+      const go = button(setup === 1 ? '첫 물림의 글을 새 문서로 열기' : '둘째 물림의 글을 새 문서로 열기', 'btn small');
+      const keep = button(setup === 1 ? '첫 물림의 글 저장' : '둘째 물림의 글 저장', 'btn small');
+      go.addEventListener('click', () => openDoc(x));
+      keep.addEventListener('click', () => saveDoc(x));
+      return h('div', { class: 'share-actions' }, go, keep);
+    };
+    // 두 글에 함께 드는 말은 끝에 한 번, 나머지는 그 물림에
+    const key = (t: string | Mixed): string => (typeof t === 'string' ? t : JSON.stringify(t));
+    const [a, b] = [notes(one), notes(two)];
+    const both = a.filter((t) => b.some((q) => key(q) === key(t)));
+    const mine = (l: typeof a): typeof a => l.filter((t) => !both.some((q) => key(q) === key(t)));
+    const keepSheet = button('세팅 글 저장', 'btn small');
+    keepSheet.addEventListener('click', () => withExport('세팅 글 저장', (x) => x.saveText('craft-setup.txt', '.txt', new TextEncoder().encode(sheetText(lines, own, uiText)), '두 물림의 세팅 글을 저장했습니다.')));
+    const part = (x: Done, setup: 1 | 2): (Node | string)[] => [headLine(SETUP[setup]), acts(x, setup), rowsOf([...lines[setup], ...mine(setup === 1 ? a : b)].map(note)), section(x), pieces((x.seen as Extract<TurnSeen, { ok: true }>).facts) ?? '', table(x, (x.seen as Extract<TurnSeen, { ok: true }>).facts)];
+    out.replaceChildren(...part(one, 1), ...part(two, 2), headLine('알아 둘 것'), h('div', { class: 'share-actions' }, keepSheet), rowsOf([...own, ...both].map(note)));
+  }
   function paint(x: Done): void {
     done = x.made ? x : null;
     open.disabled = save.disabled = !x.made;
     told.textContent = x.made ? '다시 읽어 깎아 보니 단면이 넣은 치수와 같습니다.' : '';
-    const rows = (...c: (Node | string)[][]): HTMLElement => h('ul', { class: 'rs-why' }, ...c.map((q) => h('li', {}, ...q)));
-    const of = (k: number, w?: TurnWhy): (Node | string)[] => (w?.side ? [w.step === undefined ? h('b', {}, SIDES[w.side]) : stepName(w.side, w.step), ': '] : k < 0 ? [] : [h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ']);
+    const rows = (...c: (Node | string)[][]): HTMLElement => rowsOf(c);
+    const of = (k: number, w?: TurnWhy): (Node | string)[] => (w?.side ? [...(x.setup ? [h('b', {}, SETUP[x.setup]), ' '] : []), w.step === undefined ? h('b', {}, SIDES[w.side]) : stepName(w.side, w.step), ': '] : k < 0 ? (x.setup ? [h('b', {}, SETUP[x.setup]), ': '] : []) : [opName(k, x.setup), ': ']);
     if (x.whys.length) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '이 값으로는 짓지 않습니다.')), rows(...x.whys.map((w) => [...of(w.part, w), h('span', {}, REASON[w.text](w.at.map((q) => (COUNTS.has(w.text) ? fmtInt(q) : len(q)))))])));
     if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), rows([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.at ? [' ', h('span', { translate: 'no' }, `Z${len(x.seen.at[0])} ⌀${len(x.seen.at[1])}`)] : []), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
     if (!x.made || !x.seen?.ok) return;
@@ -528,7 +658,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       const lean = [...mine].reverse().find(([p]) => p.tool.lean)?.[0].tool.lean ?? null;
       const left = restOf(form.bare, last.after!, last.surface!, lean, near / 2).filter((d) => !dug(d));
       const thin = last.skins ?? [];
-      const bare = left.length ? mine.flatMap(([p, k]) => (p.tool.lean ? [] : [h('li', {}, h('b', {}, `${fmtInt(k + 1)}번 가공`), ': ', h('span', {}, '날의 꼴이 비어 있어 들어갔다 나오는 데를 메워 두고 깎았습니다. 빈 칸'), ': ', ...unshaped(v().parts[k]!).flatMap((key, i) => [...(i ? [', '] : []), h('span', {}, NAMES[key])]))])) : [];
+      const bare = left.length ? blindRows(partsFor(x), side).map((q) => h('li', {}, ...q)) : [];
       const line = (t: string, q: readonly string[]): HTMLElement[] => (q.length ? [h('li', {}, h('span', {}, t), ': ', h('span', { translate: 'no' }, some(q)))] : []);
       const ways = side === 'out' ? [line('같은 각의 날이 앞을 향하면 깎을 수 있는 데(홀더가 척 쪽의 턱에 닿는지는 그 날로 지어 봐야 압니다)', left.filter((d) => d.front).map(spot)), line('부품을 돌려 물리면 뒤에서 깎을 수 있는 데', left.filter((d) => !d.front && d.flip).map(spot)), line(lean ? '뒷날의 각이 더 크거나 더 긴 날, 또는 「바깥 홈」으로 깎을 데' : '날의 꼴을 넣거나 「바깥 홈」으로 깎을 데', left.filter((d) => !d.front && !d.flip).map(spot))].flat() : [];
       return [
@@ -545,8 +675,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     const offsets = new Map(j.parts.map((p) => [p.tool.call, p.tool.offset ?? p.tool.call] as const));
     // 도면의 모양: 쪽마다 마지막 가공이 귀에 남긴 살
     const nooks = (['out', 'in'] as const).flatMap((side) => {
-      const c = x.cuts!.filter((q) => q.left && j.parts[q.part]!.side === side).pop();
-      const l = [...(c?.left ?? [])].sort((a, b) => b.t - a.t);
+      const l = nooksOf(j, x.cuts!, x.split ?? -Infinity).filter((q) => q.side === side).sort((a, b) => b.t - a.t);
       if (!l.length) return [];
       const text = l.slice(0, 6).map((q) => `Z${len(q.z)} ⌀${len(2 * Math.abs(q.w))} (${len(q.t)})`).join(', ') + (l.length > 6 ? ' …' : '');
       return [side === 'out' ? `바깥의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): ${text}` : `안의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): ${text}`];
@@ -595,7 +724,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
   function table(x: Done, facts: TurnFacts2): HTMLElement {
     return grid('가공마다 층과 깊이', [['번호', true], ['가공', false], ['공구', true], ['횟수 × 깊이', true], ['다시 읽어 잰 가장 깊은 절입', true], ['남는 살(가장 두꺼운 데)', true]], x.cuts!.map((c, i) => {
       const p = x.job.parts[c.part]!;
-      const kind = v().parts[c.part]?.kind ?? 'face';
+      const kind = partsFor(x)[c.part]?.kind ?? 'face';
       const cutting = p.kind === 'face' || p.kind === 'rough' || p.kind === 'finish';
       return h('tr', {}, cell(fmtInt(c.part + 1)), h('td', {}, KINDS[kind]), cell(`T${fmtInt(p.tool.call)}`), cell(`${fmtInt(c.passes)} × ${len(c.deep)}`), cell(cutting && facts.deep[i]! > 0 ? len(facts.deep[i]!) : '—'), cell(c.left ? len(c.skin + c.left.reduce((q, o) => Math.max(q, o.t), 0)) : p.kind === 'rough' ? len(c.skin) : '—'));
     }));
@@ -615,7 +744,8 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     const deep = [...x.job.out, ...x.job.in, ...(['out', 'in'] as const).flatMap((side) => (x.job.form?.[side]?.edges ?? []).map((e) => ({ z: e.bx }))), ...x.job.parts.flatMap((p) => (p.kind === 'rough' || p.kind === 'finish' ? [] : [{ z: p.z - (p.kind === 'part' ? p.tool.width : 0) }]))].reduce((low, s) => Math.min(low, s.z), face);
     const size = stock.front - deep;
     /** 그림의 왼쪽 끝: 깎는 데에서 조금 더 척 쪽까지 */
-    const left = Math.max(back, Math.min(jaw, deep) - 0.15 * size);
+    const { held } = x;
+    const left = held ? back - 0.06 * stock.length : Math.max(back, Math.min(jaw, deep) - 0.15 * size);
     const at = (z: number, r: number): string => `${z.toFixed(4)} ${(-r).toFixed(4)}`;
     const line = (side: TurnSide, drawn = false): string => {
       const own = x.job.form?.[side];
@@ -651,8 +781,11 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       const last = cut[Math.floor(cut.length / 2)];
       if (last) marks.push({ z: Math.max(left, Math.min(stock.front, last.z)), r: Math.max(0, last.x), k: c.part + 1 });
     }
+    /** 앞 물림이 남긴 모양의 겉과 구멍 */
+    const body = (): string => ((l) => [l.out, l.in].map((q) => (q.length ? `M${q.map(([z, r]) => at(z, r)).join('L')}` : '')).join('') + `M${at(stock.front, l.out.at(-1)![1])}L${at(stock.front, l.in.at(-1)![1])}M${at(back, l.out[0]![1])}L${at(back, l.in[0]![1])}`)(outlineOf(stock.left!));
     const right = stock.front + 3 * gap + 0.05 * size;
-    const [wide, high] = [right - left, R + 2 * gap + 0.06 * R];
+    /** 조의 바깥 반지름까지 */
+    const [wide, high] = [right - left, Math.max(R + 2 * gap, held ? stock.jaw! : 0) + 0.06 * R];
     const text = 0.05 * Math.max(wide, high);
     // 번호가 겹치면 위로 비킨다
     marks.forEach((m, i) => { while (marks.slice(0, i).some((o) => Math.abs(o.z - m.z) < text && Math.abs(o.r - m.r) < text)) m.r += text; });
@@ -663,13 +796,15 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
       svg(
         'svg',
         { viewBox: [left, -top, wide, top + 0.04 * high].map((q) => q.toFixed(3)).join(' '), 'aria-hidden': 'true' },
-        svg('path', { d: `M${at(left, 0)}L${at(right, 0)}M${at(left, R)}L${at(stock.front, R)}L${at(stock.front, stock.inner / 2)}${stock.inner ? `L${at(left, stock.inner / 2)}` : ''}${jaw > left ? `M${at(jaw, R)}L${at(jaw, top)}M${at(left, R + 0.5 * gap)}L${at(jaw, R + 0.5 * gap)}` : ''}`, class: 'rm-wall' }),
+        svg('path', { d: `M${at(left, 0)}L${at(right, 0)}${held ? body() : `M${at(left, R)}L${at(stock.front, R)}L${at(stock.front, stock.inner / 2)}${stock.inner ? `L${at(left, stock.inner / 2)}` : ''}${jaw > left ? `M${at(jaw, R)}L${at(jaw, top)}M${at(left, R + 0.5 * gap)}L${at(jaw, R + 0.5 * gap)}` : ''}`}`, class: 'rm-wall' }),
+        ...(held ? [svg('path', { d: `M${at(jaw, held.dia / 2)}L${at(jaw, stock.jaw!)}L${at(jaw - held.wide, stock.jaw!)}L${at(jaw - held.wide, held.dia / 2)}Z`, class: 'cr-jaw' }), svg('path', { d: `M${at(held.stop, 0)}L${at(held.stop, 0.6 * R)}`, class: 'rm-wall cr-goal' })] : []),
+        ...(x.setup ? [svg('path', { d: `M${at(0, 0)}L${at(0, high)}M${at(-0.5 * text, 0)}L${at(0.5 * text, 0)}`, class: 'cr-origin' })] : []),
         svg('path', { d: road, class: 'rm-road' }),
         ...(x.job.form ? [svg('path', { d: `${x.job.form.out ? line('out', true) : ''}${x.job.form.in ? line('in', true) : ''}`, class: 'cr-loose' })] : []),
         svg('path', { d: `${line('out')}${line('in')}`, class: 'rm-wall cr-goal' }),
         svg('g', { translate: 'no' }, ...marks.map((m) => svg('text', { x: m.z, y: -m.r - 0.2 * text, 'font-size': text, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(m.k)))),
       ) as unknown as HTMLElement,
-      h('figcaption', { class: 'ce-note' }, '축을 따라 자른 단면의 반쪽입니다. 가는 선이 소재와 척의 조, 굵은 선이 다 깎은 모양, 나머지가 이송으로 가는 날 끝의 길입니다. 수는 가공의 번호입니다.', ...(x.job.form ? [' ', h('span', {}, '점선은 도면의 겉입니다.')] : [])),
+      h('figcaption', { class: 'ce-note' }, '축을 따라 자른 단면의 반쪽입니다. 가는 선이 소재와 척의 조, 굵은 선이 다 깎은 모양, 나머지가 이송으로 가는 날 끝의 길입니다. 수는 가공의 번호입니다.', ...(x.setup ? [' ', h('span', {}, held ? '칠한 데가 조, 그 안쪽의 굵은 세로선이 멈춤쇠, 점으로 이은 세로선이 원점(Z0)입니다. 가는 선은 첫 글이 깎고 남긴 모양입니다.' : '점으로 이은 세로선이 원점(Z0)입니다.')] : []), ...(x.job.form ? [' ', h('span', {}, '점선은 도면의 겉입니다.')] : [])),
     );
   }
 
@@ -684,7 +819,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
   close = openModal({
     parent: document.getElementById('app')!,
     title: CRAFT,
-    body: [about, headLine('소재와 기계'), form, headLine('다 깎은 모양'), way, shapes, headLine('깎을 것'), cards, told, out],
+    body: [about, headLine('소재와 기계'), form, headLine('다 깎은 모양'), way, shapes, headLine('깎을 것'), cards, turned, cards2, told, out],
     buttons: [open, save, no],
     describe: about,
     first: form.querySelector<HTMLElement>('select')!,
@@ -696,18 +831,20 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     ...(spare ? { spare } : {}),
   });
   no.addEventListener('click', leave);
-  open.addEventListener('click', () => {
-    if (!done) return;
-    const { made, head } = done;
-    const opts = optsOf(done);
+  function openDoc(x: Done): void {
+    const opts = optsOf(x);
     leave();
-    void host.openBuffer(nameOf(head), new TextEncoder().encode(made!.text).buffer as ArrayBuffer, opts);
+    void host.openBuffer(nameOf(x.head, x.setup), new TextEncoder().encode(x.made!.text).buffer as ArrayBuffer, opts);
+  }
+  function saveDoc(x: Done): void {
+    const name = nameOf(x.head, x.setup);
+    withExport('새 파일로 저장', (e) => e.saveText(name, /\.[^.]+$/.exec(name)![0], new TextEncoder().encode(x.made!.text), '지은 프로그램을 새 파일로 저장했습니다.'));
+  }
+  open.addEventListener('click', () => {
+    if (done) openDoc(done);
   });
   save.addEventListener('click', () => {
-    if (!done) return;
-    const name = nameOf(done.head);
-    const ext = /\.[^.]+$/.exec(name)![0];
-    withExport('새 파일로 저장', (x) => x.saveText(name, ext, new TextEncoder().encode(done!.made!.text), '지은 프로그램을 새 파일로 저장했습니다.'));
+    if (done) saveDoc(done);
   });
   build();
 }

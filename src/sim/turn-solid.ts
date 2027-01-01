@@ -32,6 +32,8 @@ export interface Slab {
   next: Slab | null;
 }
 
+/** 652차: 깎고 남은 모양을 다음 물림의 소재로 넘기는 꼴(오름차순으로 이어진 토막들) */
+export type TurnLeft = Pick<Slab, 'z0' | 'z1' | 'iv' | 'skin'>[];
 /** 없앨 데: z(오름차순)마다 반지름 a ~ b(사이는 곧은 선) */
 interface Carve {
   z: number[];
@@ -69,6 +71,31 @@ export class TurnSolid {
   constructor(z0: number, z1: number, inner: number, outer: number) {
     this.tiny = Math.max(1e-9, (z1 - z0) * 1e-10);
     this.at = this.first = { z0, z1, iv: [inner, inner, outer, outer], skin: [SKIN_RAW, SKIN_RAW], prev: null, next: null };
+  }
+
+  /** 652차: 앞 물림이 남긴 모양에서 */
+  static of(left: Readonly<TurnLeft>): TurnSolid {
+    const out = new TurnSolid(left[0]!.z0, left[left.length - 1]!.z1, 0, 1);
+    let last: Slab | null = null;
+    for (const s of left) {
+      const c: Slab = { z0: s.z0, z1: s.z1, iv: [...s.iv], skin: [...s.skin], prev: last, next: null };
+      if (last) last.next = c;
+      else out.at = out.first = c;
+      last = c;
+    }
+    return out;
+  }
+  /** 652차: 부품을 돌려 물린 모양. from보다 앞에 있는 것만 남기고 z를 about − z로. 깎은 겉은 모두 다 깎은 겉이다(SKIN_CUT) */
+  turned(from: number, about: number): TurnLeft {
+    const out: TurnLeft = [];
+    for (let s: Slab | null = this.first; s; s = s.next) {
+      if (s.z1 <= from + this.tiny || !s.iv.length) continue;
+      const t = Math.max(0, (from - s.z0) / (s.z1 - s.z0));
+      const iv: number[] = [];
+      for (let k = 0; k < s.iv.length; k += 2) iv.push(s.iv[k + 1]!, s.iv[k]! + (s.iv[k + 1]! - s.iv[k]!) * t);
+      out.unshift({ z0: about - s.z1, z1: about - Math.max(from, s.z0), iv, skin: s.skin.map((q) => (q === SKIN_RAW ? SKIN_RAW : SKIN_CUT)) });
+    }
+    return out;
   }
 
   /** z가 든 토막(밖이면 끝의 것) */

@@ -186,6 +186,14 @@ describe('도면의 모따기', () => {
     const shut = loop(box(26, 26, 28, 18));
     expect((why({ ...pocket, kind: 'round', draw: null, x: 80, y: 20, w: 20, r: 0 }, chamfer({ loops: [WALL], islands: [shut] })) as unknown[][])[0]!.slice(0, 2)).toEqual([1, 'edge-solid']);
   });
+  it('652차: 남은 살에 둘레가 온통 묻힌 섬이 있어도 나머지의 모따기는 짓고, 그 섬의 자리를 말한다', () => {
+    // 벽의 귀와 ㄱ자 섬 사이(틈 3 ~ 4)에 든 작은 섬: 지름 10은 어느 쪽으로도 닿지 못한다
+    const [hook, small] = [loop([[30, 22], [34, 22], [34, 34], [22, 34], [22, 30], [30, 30]]), loop(box(24, 24, 3, 3))];
+    const both = (stop: boolean): Partial<CraftPart>[] => [{ ...pocket, draw: draw({ loops: [WALL], islands: [hook, small], stop: false }) }, chamfer({ loops: [WALL], islands: [hook, small], stop })];
+    const c = made(jobOf(...both(false)))[1]!;
+    const alone = c.draw!.left.filter((q) => q.alone);
+    expect([alone.length, alone.every((q) => q.x >= 24 && q.x <= 27 && q.y >= 24 && q.y <= 27), c.draw!.rim!.some((e) => e.ax > 23.9 && e.ax < 27.1 && e.ay > 23.9 && e.ay < 27.1), said(seen(jobOf(...both(false)))), (why(...both(true)) as unknown[][])[0]!.slice(0, 2)]).toEqual([1, true, false, 'ok', [1, 'edge-left']]);
+  });
   it('목의 양쪽에서 들어온 공구의 원이 겹치면 섬은 둘로 떨어져 있다: 저마다의 모서리를 돈다', () => {
     const isles = [31, 38].map((y) => loop(box(39.5, y, 1, 2)));
     const job = jobOf({ ...pocket, draw: draw({ loops: [WALL], islands: isles, stop: false }) }, chamfer({ loops: [], islands: isles, stop: false }, { wide: 0.2, lift: 0.2 }));

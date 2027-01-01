@@ -7,7 +7,7 @@
  */
 import type { Edge } from '../rest-curve';
 import { pointAt } from '../rest-curve';
-import { readSection, type Section, type SectionFault } from '../section';
+import { readSection, type Section, type SectionAsk, type SectionFault } from '../section';
 import { SheetPanel, numbersText, type Sheet } from './craft-draw-ui';
 import { h } from './dom';
 import { ANY, finiteIn, formOf, oneOf } from './form-rows';
@@ -44,11 +44,15 @@ interface SectionHost {
   put(patch: Partial<SectionPick>): void;
   /** 다 깎은 앞면의 Z(넣지 않았으면 null) */
   face(): Num;
+  /** 652차: 두 물림으로 깎는가. 그러면 바깥을 깎을 끝은 나누는 자리가 정한다 */
+  two(): boolean;
+  /** 안(구멍)을 내는 물림. 둘째면 척이 반대쪽에 있는 것으로 읽고, 아직 고르지 않았으면(null) 읽지 않는다 */
+  hole(): 1 | 2 | null;
   /** 읽은 것이 바뀌었다: 다시 짓는다 */
   changed(): void;
 }
 const SIDES: Record<Side, string> = { out: '바깥 모양', in: '안 모양' };
-const FAULT: Record<SectionFault, (v: readonly string[]) => string> = {
+export const SECTION_FAULT: Record<SectionFault, (v: readonly string[]) => string> = {
   none: () => '도면에서 읽을 선을 고르십시오.',
   both: ([a, b]) => `축의 양쪽에 선이 있습니다(한쪽은 ⌀${a}, 다른 쪽은 ⌀${b}까지). 온 단면이면 「온 단면」을 고르고, 아니면 축의 자리를 확인하십시오.`,
   half: () => '온 단면으로 골랐는데 축의 한쪽에만 선이 있습니다. 축의 자리를 확인하거나 「반쪽 단면」을 고르십시오.',
@@ -67,6 +71,8 @@ export class SectionCard {
   private readonly card = h('section', { class: 'cr-card pl-form', role: 'group', 'aria-label': '도면의 단면' });
   /** 읽은 것(고르지 않은 것이 있으면 null) */
   got: Section | null = null;
+  /** 652차: 둘째 물림에서 내는 구멍이면 그쪽에서 읽은 것 */
+  private far: Section | null = null;
 
   constructor(private readonly host: SectionHost) {
     this.panel = new SheetPanel({
@@ -114,7 +120,7 @@ export class SectionCard {
     if (!got?.ok) return '';
     // 척 쪽을 뒤집으면 지름과 길이는 같고 모양만 다르다: 깎을 겉의 모든 점까지 묶는다
     let mark = 7;
-    for (const side of ['out', 'in'] as const) for (const e of got.form[side]?.bare ?? []) for (const v of [e.ax, e.ay, e.bx, e.by, e.sweep]) mark = (Math.imul(mark, 31) + Math.round(v * 1e4)) >>> 0;
+    for (const l of [got.form.out?.bare, got.form.in?.bare, this.far?.ok ? this.far.form.in?.bare : []]) for (const e of l ?? []) for (const v of [e.ax, e.ay, e.bx, e.by, e.sweep]) mark = (Math.imul(mark, 31) + Math.round(v * 1e4)) >>> 0;
     return [got.most, got.length, got.bore ?? 0].map((v) => v.toFixed(4)).concat(this.host.inch() ? 'inch' : 'mm', String(mark)).join(' ');
   }
   get sure(): boolean {
@@ -132,19 +138,25 @@ export class SectionCard {
   fault(): HTMLElement[] | null {
     const gone = (['out', 'in'] as const).filter((s) => this.panel.lines && this.panel.gone(this.host.pick()[s]));
     if (gone.length) return gone.map((s) => h('span', {}, h('b', {}, SIDES[s]), ': ', h('span', {}, '고른 선이 이 도면에 없습니다. 선을 다시 고르십시오.')));
-    const { got } = this;
+    const got = this.got?.ok === false ? this.got : this.far;
     if (!got || got.ok) return null;
-    return [h('span', {}, h('b', {}, SIDES[got.side]), ': ', h('span', {}, FAULT[got.fault](got.at.map((v) => this.len(v)))))];
+    return [h('span', {}, h('b', {}, SIDES[got.side]), ': ', h('span', {}, SECTION_FAULT[got.fault](got.at.map((v) => this.len(v)))))];
   }
   private read(): void {
+    const ask = this.ask();
+    const hole = this.host.hole();
+    this.got = ask && readSection(hole === 1 ? ask : { ...ask, hole: false, stop: { ...ask.stop, in: null } });
+    this.far = ask?.in.length && hole === 2 ? readSection({ ...ask, chuck: ask.chuck === 'low' ? 'high' : 'low' }) : null;
+  }
+  /** 도면을 읽는 물음(고르지 않은 것이 있으면 null) */
+  ask(): SectionAsk | null {
     const p = this.host.pick();
     const face = this.host.face();
-    this.got = null;
     const { lines } = this.panel;
-    if (!lines || !(p.out.length + p.in.length) || !p.chuck || !p.drawn || !p.at || !p.size || face === null || (p.at === 'own' && p.own === null)) return;
+    if (!lines || !(p.out.length + p.in.length) || !p.chuck || !p.drawn || !p.at || !p.size || face === null || (p.at === 'own' && p.own === null)) return null;
     const own = new Map<string, Edge[]>([...lines.loops, ...lines.open].map((l) => [l.id, l.edges]));
     const of = (ids: readonly string[]): Edge[][] => ids.flatMap((id) => ((e) => (e ? [e] : []))(own.get(id)));
-    this.got = readSection({
+    return {
       out: of(p.out),
       in: of(p.in),
       axis: p.chuck === 'left' || p.chuck === 'right' ? 'x' : 'y',
@@ -153,10 +165,10 @@ export class SectionCard {
       at: p.at === 'own' ? p.own! : p.at,
       dia: p.size === 'dia',
       face,
-      stop: { out: p.stopOut, in: p.stopIn },
+      stop: { out: this.host.two() ? null : p.stopOut, in: p.stopIn },
       tol: this.host.sheet().join ?? 0,
       mm: this.host.inch() ? 25.4 : 1,
-    });
+    };
   }
 
   // ───────────────────────── 칸 ─────────────────────────
@@ -198,8 +210,8 @@ export class SectionCard {
         p.at === 'own' ? num('own', lie ? '축이 놓인 도면의 X' : '축이 놓인 도면의 Y', `${lie ? '축이 놓인 도면의 X' : '축이 놓인 도면의 Y'}(${u})`) : null,
         choose('size', '세로 치수', [['rad', '실제 모양대로(축에서 겉까지가 반지름)'], ['dia', '늘여 그림(축에서 겉까지가 지름)']]),
       ),
-      f.row('깎을 끝', h('span', {}, '깎을 끝'), num('stopOut', '바깥을 깎을 끝의 Z(비우면 모양의 끝)', '바깥 끝의 Z(비우면 모양의 끝)'), num('stopIn', '안을 깎을 끝의 Z(비우면 모양의 끝)', '안 끝의 Z(비우면 모양의 끝)')),
-      h('p', { class: 'ce-note' }, '끝의 Z를 모양의 끝보다 척 쪽으로 넣으면 끝의 지름 그대로 더 깎습니다. 부품을 잘라 낼 자리나 뚫린 구멍에 쓰십시오.'),
+      f.row('깎을 끝', h('span', {}, '깎을 끝'), this.host.two() ? null : num('stopOut', '바깥을 깎을 끝의 Z(비우면 모양의 끝)', '바깥 끝의 Z(비우면 모양의 끝)'), num('stopIn', '안을 깎을 끝의 Z(비우면 모양의 끝)', '안 끝의 Z(비우면 모양의 끝)')),
+      h('p', { class: 'ce-note' }, this.host.two() ? '바깥은 나누는 자리까지 깎습니다. 안을 깎을 끝은 구멍을 내는 물림의 Z로 넣으십시오. 뚫린 구멍이면 모양의 끝보다 척 쪽으로 넣습니다.' : '끝의 Z를 모양의 끝보다 척 쪽으로 넣으면 끝의 지름 그대로 더 깎습니다. 부품을 잘라 낼 자리나 뚫린 구멍에 쓰십시오.'),
       ...(why ? [h('p', { class: 'ud-error' }, h('b', {}, '단면을 읽지 못했습니다.')), h('ul', { class: 'rs-why' }, ...why.map((x) => h('li', {}, x)))] : []),
       ...(this.got?.ok && !why ? this.found(this.got) : []),
     );
@@ -213,6 +225,7 @@ export class SectionCard {
     return [
       this.sketch(s),
       h('p', {}, h('span', {}, '읽은 단면'), ': ', h('b', {}, size)),
+      ...(this.far?.ok && this.far.bore !== null ? [h('p', {}, h('span', {}, `둘째 물림의 앞면에서 열린 구멍 ⌀${this.len(this.far.bore)}(${u})`))] : []),
       ...this.sunk(s),
       formOf(() => {}).check('이 치수와 그림이 도면과 같습니다', this.sure, (on) => {
         this.host.put({ sure: on ? facts : '' });

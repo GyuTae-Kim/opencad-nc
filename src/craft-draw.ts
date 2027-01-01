@@ -56,6 +56,8 @@ export interface Left {
   neck: boolean;
   /** 649차: 이어진 그 데에서 윤곽이 공구 쪽으로 꺾이고 굽은 각의 합(라디안). 곁에서 반대로 굽은 것은 빼지 않는다 */
   turn?: number;
+  /** 652차: 모따기에서, 앞 공구가 한 번도 닿지 못해 둘레에 모서리가 없는 윤곽 */
+  alone?: true;
 }
 /** 붙임살 하나: 윤곽의 점과 가는 쪽, 공구가 있는 쪽 */
 export interface Tab {

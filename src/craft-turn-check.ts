@@ -19,7 +19,7 @@ import type { TurnCraftHead, TurnCraftText } from './craft-turn-write';
 import { FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { TurnEngine, type TurnTool } from './sim/turn';
 import { turnFeeds, turnSpins } from './sim/turn-setup';
-import type { Slab, TurnSolid } from './sim/turn-solid';
+import { TurnSolid, type Slab } from './sim/turn-solid';
 
 /** 다시 읽은 문서에서 보는 것 */
 export interface TurnCraftDoc {
@@ -47,7 +47,7 @@ export interface TurnFacts2 {
   /** 650차: 도면에서 읽은 모양의 토막마다 */
   form: Record<TurnSide, FormFact[]>;
 }
-export type TurnSeen = { ok: true; facts: TurnFacts2 } | { ok: false; fault: TurnFault; part: number; line: number; text?: string; /** 도면의 모양에서 어긋난 자리(Z와 지름) */ at?: [number, number] };
+export type TurnSeen = { ok: true; facts: TurnFacts2; /** 652차: 다 깎은 모양 */ solid: TurnSolid } | { ok: false; fault: TurnFault; part: number; line: number; text?: string; /** 도면의 모양에서 어긋난 자리(Z와 지름) */ at?: [number, number] };
 
 /** 날의 꼴(sim/turn.ts의 말로) */
 function turnToolOf(p: TurnCraftPart): TurnTool {
@@ -132,8 +132,10 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   const { stock } = job;
   const back = stock.front - stock.length;
   const jaw = back + stock.grip + job.clear;
+  /** 652차: 앞 물림이 남긴 모양(봉에서 시작하면 없다) */
+  const start = stock.left ? TurnSolid.of(stock.left) : null;
   const tools = new Map(job.parts.map((p) => [p.tool.call, turnToolOf(p)]));
-  const blank = { outer: stock.outer / 2, inner: stock.inner / 2, back, front: stock.front };
+  const blank = { outer: stock.outer / 2, inner: stock.inner / 2, back, front: stock.front, ...(stock.left ? { left: stock.left } : {}) };
   const engine = new TurnEngine(
     {
       moves: { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep, ...(now.entry === undefined ? {} : { entry: true }) },
@@ -159,7 +161,7 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   const line = (move: number): number => (move < 0 ? (now.entry ?? -1) : m.line[move]!);
   const hold = facts.holds?.find((h) => h.depth > tol);
   if (hold) return bad('grip', partOf(hold.move), line(hold.move));
-  const sunk = job.parts.some((p) => p.tool.lean) ? yield* flankHit({ moves: { count: m.count, kind: m.kind as Uint8Array, points: m.points as Float64Array, tool: m.tool as Int32Array, flags: m.flags as Uint16Array, arc: m.arc as Int32Array, arcCenter: arcs.center as Float64Array, arcPlane: arcs.plane as Uint8Array, arcSweep: arcs.sweep as Float64Array, entry: now.entry !== undefined }, threads: now.threads ?? [], tools: [...tools].map(([number, tool]) => ({ number, tool })), stock: blank, blocks: made.blocks.map((b, k) => ((p) => ({ part: b.part, from: starts[k]!, lean: p.kind === 'rough' || p.kind === 'finish' ? (job.parts.find((q) => q.tool.call === p.tool.call && q.tool.lean)?.tool.lean ?? null) : null, r: p.tool.r, inner: p.side === 'in', front: p.tool.way === 'front', bare: ((f) => f?.bare ?? f?.edges ?? [])(job.form?.[p.side]) }))(job.parts[b.part]!)), jaw, tol, inch: head.inch }) : null;
+  const sunk = job.parts.some((p) => p.tool.lean) ? yield* flankHit({ moves: { count: m.count, kind: m.kind as Uint8Array, points: m.points as Float64Array, tool: m.tool as Int32Array, flags: m.flags as Uint16Array, arc: m.arc as Int32Array, arcCenter: arcs.center as Float64Array, arcPlane: arcs.plane as Uint8Array, arcSweep: arcs.sweep as Float64Array, entry: now.entry !== undefined }, threads: now.threads ?? [], tools: [...tools].map(([number, tool]) => ({ number, tool })), stock: blank, blocks: made.blocks.map((b, k) => ((p) => ({ part: b.part, from: starts[k]!, lean: p.kind === 'rough' || p.kind === 'finish' ? (job.parts.find((q) => q.tool.call === p.tool.call && q.tool.lean)?.tool.lean ?? null) : null, r: p.tool.r, inner: p.side === 'in', front: p.tool.way === 'front', bare: ((f) => f?.bare ?? f?.edges ?? [])(job.form?.[p.side]) }))(job.parts[b.part]!)), jaw, ...(stock.jaw === undefined ? {} : { top: stock.jaw + job.clear }), tol, inch: head.inch }) : null;
   if (sunk) return bad(sunk.what === 'lead' ? 'over' : sunk.what, sunk.part, line(sunk.move));
   const hit = facts.hits[0];
   if (hit) return bad(hit.what === 'bar' ? 'bar' : 'rapid', partOf(hit.move), line(hit.move));
@@ -221,7 +223,8 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   // ── 3. 단면 ──
   const done = made.blocks.map((b) => job.parts[b.part]!);
   let front = -Infinity;
-  for (let s: Slab | null = solid.first; s; s = s.next) if (s.iv.length) front = s.z1;
+  // 구멍의 드릴 자국이 원뿔인 데에서는 앞면의 층 사이에 허용보다 얇은 부스러기가 떠 있을 수 있다(652차): 앞면이 아니다
+  for (let s: Slab | null = solid.first; s; s = s.next) if (s.iv.some((v, k) => k % 4 > 1 && v - s!.iv[k - 2]! > tol)) front = s.z1;
   const faced = [...done].reverse().find((p) => p.kind === 'face');
   if (faced && Math.abs(front - faced.z) > tol) return bad('face', job.parts.indexOf(faced), -1);
   const cutoff = done.find((p) => p.kind === 'part');
@@ -245,10 +248,10 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     } else if (p.kind === 'drill') {
       const r = p.tool.dia / 2;
       // 잘라 낸 데보다 깊은 몫은 남아 있지 않다
-      const full = Math.max(p.z + r / Math.tan((p.tool.angle * Math.PI) / 360), cutoff ? cutoff.z : -Infinity) + tol;
+      const full = Math.max(p.z + r / Math.tan((p.tool.angle * Math.PI) / 360), cutoff ? cutoff.z : -Infinity, stock.left ? back : -Infinity) + tol;
       const [up, tip] = [full < front ? wallsAt(solid, full) : null, wallsAt(solid, p.z - 2 * tol)];
       if (full < front && (!up || up[0] < r - tol)) return bad('hole', part, from);
-      if (!cutoff && p.z - 2 * tol > back && tip && tip[0] > tol && !done.some((o) => o !== p && o.kind === 'drill' && o.z < p.z) && !stock.inner) return bad('hole', part, from);
+      if (!cutoff && p.z - 2 * tol > back && tip && tip[0] > tol && !done.some((o) => o !== p && o.kind === 'drill' && o.z < p.z) && !stock.inner && !stock.left) return bad('hole', part, from);
     } else if (p.kind === 'part') {
       const gap = facts.parted;
       if (!gap || gap.z < p.z - p.tool.width - tol || gap.z >= p.z || wallsAt(solid, p.z - p.tool.r - 2 * tol)) return bad('part', part, from);
@@ -272,12 +275,14 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
       const goal = cuts.find((c) => c.part === part)!.after!;
       // 안이면 먼저 뚫은 구멍이 모양보다 굵은 데가 있다
       if (between(spansOf(bare, cuts.find((c) => c.part === part)!.surface!).whole, goal, tol).length) return bad('over', part, from);
+      /** 652차: 앞 물림이 이미 이 모양보다 낮게 깎아 둔 데. 이 글이 깎은 것이 아니다 */
+      const sunk = (z: number): boolean => !!start && [-2, 0, 2].some((by) => ((q) => !!q && s * (s > 0 ? q[1] : q[0]) < formAt(goal, z) - tol)(wallsAt(start, z + by * tol)));
       // 깎인 겉의 꺾이는 데마다: 벽의 자리가 허용만큼 다를 수 있으므로 앞뒤의 모양 가운데 낮은 것과 견준다
       const [zf, ze] = [job.face, goal[goal.length - 1]!.bx];
       for (let q: Slab | null = solid.find(ze); q && q.z0 < zf; q = q.next) {
         if (!q.iv.length) continue;
         for (const [z, w] of side === 'out' ? [[q.z0, q.iv[q.iv.length - 2]!], [q.z1, q.iv[q.iv.length - 1]!]] : [[q.z0, -q.iv[0]!], [q.z1, -q.iv[1]!]]) {
-          if (z! < ze + 4 * tol || z! > zf - 4 * tol || grooves.some(([a, b]) => z! > a - tol && z! < b + tol) || (cutoff && z! < cutoff.z + 2 * tol)) continue;
+          if (z! < ze + 4 * tol || z! > zf - 4 * tol || grooves.some(([a, b]) => z! > a - tol && z! < b + tol) || (cutoff && z! < cutoff.z + 2 * tol) || sunk(z!)) continue;
           if (w! < [-2, 0, 2].reduce((low, by) => Math.min(low, formAt(goal, z! + by * tol)), Infinity) - 2 * tol) return { ...bad('over', part, from), at: [z!, 2 * Math.abs(w!)] };
         }
       }
@@ -303,7 +308,7 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
         for (const { edges, met } of cut.spans!) {
           // 앞의 가공이 더 깊이 깎아 둔 데는 이 가공이 닿지 않는다
           const gone = [...dug, ...between(edges, goal, tol / 2)];
-          const seen = yield* seeForm({ side, edges, met, surface: cut.surface!, face: job.face, walls: (z) => wallsAt(solid, z), path: centers, r: p.tool.r, leave: p.kind === 'finish' ? 0 : p.leave, told: cut.left!, skip: (z) => grooves.some(([a, b]) => z > a - tol && z < b + tol) || gone.some((q) => z > q.to - tol && z < q.from + tol) || (!!cutoff && z < cutoff.z + 2 * tol), drawn: bare, sharp: p.tool.lean ? sharpOf(p.tool.lean) : 2, tol });
+          const seen = yield* seeForm({ side, edges, met, surface: cut.surface!, face: job.face, walls: (z) => wallsAt(solid, z), path: centers, r: p.tool.r, leave: p.kind === 'finish' ? 0 : p.leave, told: cut.left!, skip: (z) => grooves.some(([a, b]) => z > a - tol && z < b + tol) || gone.some((q) => z > q.to - tol && z < q.from + tol) || (!!cutoff && z < cutoff.z + 2 * tol) || (!!stock.left && z < back + 2 * tol) || sunk(z), drawn: bare, sharp: p.tool.lean ? sharpOf(p.tool.lean) : 2, tol });
           if ('fault' in seen) return { ...bad(seen.fault, b.part, b.from), at: [seen.at[0], 2 * Math.abs(seen.at[1])] };
           // 뒤의 가공이 통째로 다시 깎은 토막은 그 가공의 것으로 보인다
           for (const f of seen.facts) if (!dug.some((q) => f.z[0] <= q.from + tol && f.z[1] >= q.to - tol)) form[side].push(f);
@@ -373,5 +378,5 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
       sizes[side].push([mid === null ? NaN : 2 * Math.abs(mid), wall]);
     });
   }
-  return { ok: true, facts: { deep, out: sizes.out, in: sizes.in, front, skin, form } };
+  return { ok: true, facts: { deep, out: sizes.out, in: sizes.in, front, skin, form }, solid };
 }
