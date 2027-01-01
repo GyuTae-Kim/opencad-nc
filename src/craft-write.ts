@@ -21,6 +21,7 @@
  * | Sinumerik | `CYCLE85(RTP,RFP,SDIS,DP,DPR,DTB,FFR,RFF)` | 840D 사이클 설명서 04.00판 2-76쪽(565차가 읽음), 840D sl 조작 설명서 296쪽(525차가 읽음): RFF로 나온다 |
  * | Heidenhain | `CYCL DEF 201`(Q200 · Q201 · Q206 · Q211 · Q208 · Q203 · Q204) | TNC 410 사용 설명서 127쪽(525차가 읽음): Q208이 0이면 들어간 이송으로 나온다 |
  * | Fanuc · Haas · Mach3 · GRBL | `G1` 둘 | 제조사의 G85 쪽을 읽지 못했다 |
+ * - 655차: 나사 밀링은 어느 컨트롤러에서나 헬리컬 이동(G2 · G3와 Z, Heidenhain은 CP)이다. 반 바퀴마다 한 줄이고, Z는 늘 처음에서 셈해 적으므로 반올림이 쌓이지 않는다. 공구 지름 보정은 쓰지 않는다: 길은 공구의 가운데다.
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -70,7 +71,7 @@ export interface CraftText {
   /** 공구를 갈아 끼우는 수 */
   changes: number;
 }
-const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING' };
+const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING', thread: 'THREAD MILLING' };
 const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP', sink: 'COUNTERSINK', ream: 'REAMER' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
@@ -117,7 +118,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     if (fresh) {
       changes++;
       // 날의 온 각과 끝 지름은 깎기 탭이 읽는다(sim/tool.ts TIP= · FLAT=)
-      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
+      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : p.kind === 'thread' ? 'THREAD MILL' : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -137,6 +138,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     tool = t;
     const block: CraftBlock = { part: cut.part, from: w.lines.length, to: 0, plan: [w.plan.length, 0], holes: null };
     put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
+    if (p.thread) put(w.say(`${p.thread.left ? 'LEFT' : 'RIGHT'} HAND ${p.thread.side === 'in' ? 'INSIDE' : 'OUTSIDE'} - PATH OF TOOL CENTER, NO G41 G42`));
     w.go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
     w.go(MOVE_RAPID, x, y, safe, 0);
     if (cut.holes.length) block.holes = drill(w, cut, p, h, safe);
@@ -144,12 +146,12 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
       w.go(MOVE_RAPID, x, y, at(cut.near), 0);
       for (const s of cut.steps) {
         const [u, v, z] = [at(s.x), at(s.y), at(s.z)];
-        const feed = s.how === 1 ? t.plunge : t.feed;
+        const feed = s.feed ?? (s.how === 1 ? t.plunge : t.feed);
         const { now } = w;
         if (!s.how) w.go(MOVE_RAPID, u, v, z, 0);
         else if (!s.arc || Math.hypot(u - now.x, v - now.y) <= 2 * 10 ** -w.digits || flat(s.arc, s.x, s.y) < 0.4 * 10 ** -w.digits) w.go(MOVE_FEED, u, v, z, feed);
         else if (z === now.z) w.bend(s.x, s.y, s.z, s.arc, feed);
-        else if (cut.draw && Math.abs(s.arc.sweep) !== Math.PI / 2) w.coil(s.x, s.y, z, s.arc, feed);
+        else if (cut.thread || (cut.draw && Math.abs(s.arc.sweep) !== Math.PI / 2)) w.coil(s.x, s.y, z, s.arc, feed);
         else {
           // 비스듬히 도는 4분의 1바퀴: 적은 자리를 적은 중심 둘레로 꼭 90도 돌리면 끝점도 적을 자리에 떨어진다
           const [cx, cy, d] = [at(s.arc.cx), at(s.arc.cy), Math.sign(s.arc.sweep)];

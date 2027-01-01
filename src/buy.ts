@@ -2,6 +2,7 @@
  * 642차: 소재 고르기(순수 셈 — 화면은 src/app/buy-ui.ts). 부품 하나에 드는 토막의 크기와 살 수 있는 봉 · 판의 표에서, 하나에서 몇 토막이 나오고 무엇을 몇 개 사야 가장 싼지 셈한다. 길이는 모두 mm다.
  *
  * - **봉에서**: 길이 L에서 n토막 = 내림((L − 못 쓰는 끝 + 톱날) ÷ (토막 + 톱날)). 토막 사이마다 톱날 하나가 들고, 마지막 토막의 뒤는 봉의 끝이라 들지 않는다. 척에 물리는 길이는 토막의 크기에 이미 들어 있다.
+ * - **봉을 물린 채 하나씩**(655차. 선반의 봉 작업): n = 내림((L − 마지막에 물려 남는 길이) ÷ (토막 + 절단 폭)). 척에 남는 것이 뒤에 있으므로 마지막 부품에도 절단 폭이 든다. 남는 토막은 척에 물렸던 것까지 한 덩어리다. 판에서는 나지 않는다.
  * - **비스듬히**(643차): 각재보다 긴 네모도 대각선 쪽으로 돌려 들어가면 난다(육각은 642차부터).
  * - **눕히기**: 부품의 어느 쪽을 봉의 길이로 놓을지 모두 대어 보고 가장 많이 나오는 것을 쓴다. 결의 방향을 정했으면 그쪽만.
  * - **판에서**: 톱은 끝에서 끝까지 지나간다. 자르는 자리를 토막의 폭과 높이를 더한 값들에서만 고르면 되므로(왼쪽으로 붙이면 늘 그렇다) 그 자리들을 모두 대어 가장 많은 수를 찾는다(nest).
@@ -39,6 +40,8 @@ export interface BuyAsk {
   kerf: number;
   end: number;
   edge: number;
+  /** 655차: 봉을 선반에 물린 채 하나씩 잘라 떨군다: 마지막에 물려 남는 길이(없으면 톱으로 토막을 낸다). kerf는 절단 바이트의 폭이고 end는 쓰지 않는다 */
+  hold?: number;
   /** price = 하나의 값(모르면 null) */
   shop: readonly { bar: Bar; price: number | null }[];
   have: readonly { bar: Bar; count: number }[];
@@ -98,9 +101,9 @@ function inFlat(c: Lay['cross'], w: number, h: number): boolean {
 const inTube = (c: Lay['cross'], od: number, id: number): boolean => c.shape === 'round' && c.bore > 0 && c.d <= od + EPS && id <= c.bore + EPS;
 const crosses = (c: Lay['cross'], { shape, size: [a, b] }: Bar): boolean => (shape === 'tube' ? inTube(c, a!, b!) : shape === 'round' ? roundFor(c) <= a! + EPS : shape === 'hex' ? hexFor(c) <= a! + EPS : inFlat(c, a!, b!));
 
-/** 들어가지 않는 까닭: 단면 · 길이 · 판의 두께 · 판의 넓이 · 속이 찬 부품을 파이프에서 · 파이프의 구멍이 큼. by = 모자라는 길이(한 수로 말할 수 있을 때) */
+/** 들어가지 않는 까닭: 단면 · 길이 · 판의 두께 · 판의 넓이 · 속이 찬 부품을 파이프에서 · 파이프의 구멍이 큼 · 판은 봉처럼 물릴 수 없음(655차). by = 모자라는 길이(한 수로 말할 수 있을 때) */
 interface Lack {
-  what: 'cross' | 'length' | 'thick' | 'plane' | 'solid' | 'bore';
+  what: 'cross' | 'length' | 'thick' | 'plane' | 'solid' | 'bore' | 'chuck';
   by: number | null;
 }
 export interface Fit {
@@ -115,11 +118,12 @@ export interface Fit {
   sure: boolean;
   lack: Lack | null;
 }
-type Rules = Pick<BuyAsk, 'piece' | 'grain' | 'kerf' | 'end' | 'edge'>;
+type Rules = Pick<BuyAsk, 'piece' | 'grain' | 'kerf' | 'end' | 'edge' | 'hold'>;
 export function* fitOf(bar: Bar, ask: Rules): Generator<void, Fit> {
   const none = (what: Lack['what'], by: number | null): Fit => ({ n: 0, axis: 0, len: 0, nest: null, most: 0, sure: true, lack: { what, by } });
-  if (bar.shape === 'sheet') return yield* sheetFit(bar, ask, none);
-  const room = bar.length - ask.end;
+  if (bar.shape === 'sheet') return ask.hold === undefined ? yield* sheetFit(bar, ask, none) : none('chuck', null);
+  // 척에 물린 채 자르면 마지막 토막의 뒤에도 자르는 폭이 든다
+  const room = ask.hold === undefined ? bar.length - ask.end : bar.length - ask.hold - ask.kerf;
   let best: Fit | null = null;
   let short = Infinity;
   const all = lays(ask.piece, ask.grain);
@@ -447,9 +451,11 @@ interface Cut {
   nest: Nest | null;
 }
 /** 하나에서 k토막만 자를 때 */
-export function* cutOf(bar: Bar, fit: Fit, k: number, ask: Pick<BuyAsk, 'kerf' | 'end' | 'edge' | 'keep'>): Generator<void, Cut> {
+export function* cutOf(bar: Bar, fit: Fit, k: number, ask: Pick<BuyAsk, 'kerf' | 'end' | 'edge' | 'keep' | 'hold'>): Generator<void, Cut> {
   if (bar.shape !== 'sheet') {
-    const length = bar.length - ask.end - k * (fit.len + ask.kerf);
+    const length = bar.length - (ask.hold === undefined ? ask.end : 0) - k * (fit.len + ask.kerf);
+    // 물렸던 것까지 한 덩어리로 남는다. 짧은 길이를 정하지 않았으면 물리고도 하나를 더 낼 수 있어야 남긴다
+    if (ask.hold !== undefined) return { left: length > EPS ? { width: null, length } : null, kept: length > EPS && length >= (ask.keep ?? ask.hold + fit.len + ask.kerf) - EPS, nest: null };
     return { left: length > EPS ? { width: null, length } : null, kept: length > EPS && length >= (ask.keep ?? fit.len) - EPS, nest: null };
   }
   const own = nesters.get(fit)!;

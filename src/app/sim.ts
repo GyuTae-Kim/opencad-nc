@@ -556,12 +556,12 @@ const transferOf = ({ load }: SimInitRequest | SimWholeRequest): Transferable[] 
 /** 614차: 프로그램을 끝까지 깎아 안 것: 깎는 양과, 급속 · 자루 · 홀더가 소재에 닿은 이동 모두 */
 interface CutFacts {
   load: SimLoad;
-  events: { move: ArrayLike<number>; depth: ArrayLike<number> };
+  events: { move: ArrayLike<number>; depth: ArrayLike<number>; loose?: ArrayLike<number> };
   hits: SimHits | null;
 }
 const eventsOf = (u: SimUpdate): CutFacts['events'] => {
   const more = u.moreEvents;
-  return { move: [...u.events.map((e) => e.move), ...(more?.move ?? [])], depth: [...u.events.map((e) => e.depth), ...(more?.depth ?? [])] };
+  return { move: [...u.events.map((e) => e.move), ...(more?.move ?? [])], depth: [...u.events.map((e) => e.depth), ...(more?.depth ?? [])], ...(u.loose ? { loose: u.loose } : {}) };
 };
 
 /** 워커 하나로 한 번 셈한다. take = 답에서 결과나 온 만큼(0 … 1)을 꺼낸다(다른 답이면 null). 그만두면 null */
@@ -1378,12 +1378,13 @@ export class SimView {
     const flat = (b: SimBox | null | undefined): number[] => (b ? [b.min[0], b.max[0], b.min[1], b.max[1]] : []);
     return { guess: lay && !this.single() ? lay.list.flatMap((_, k) => (this.bayOwn(k) ? flat(this.bayBox(k)) : sureBox(m, r, (i) => lay.of[i] === k))) : sureBox(m, r) };
   }
-  /** 647차: 어림한 소재에서만 닿은 급속인가. 셈할 때와 같은 이동 · 상자로 본다 */
-  private loose(d: NcDoc): (move: number) => boolean {
+  /** 647차: 어림한 소재에서만 닿은 급속인가. 셈할 때와 같은 이동 · 상자로 본다. 655차: met = 깎으면서 그렇게 안 것(길이 지나는 데의 살이 이미 깎여 나간 것까지) */
+  private loose(d: NcDoc, met?: ArrayLike<number>): (move: number) => boolean {
     const box = this.viewBox();
     const m = this.merged || !box ? null : this.simMoves(d, box);
     if (!m?.guess) return () => false;
-    return (i) => looseRapid(m, i, this.toolOf(m.tool[Math.max(0, i)]!).diameter / 2, box!.max[2], rapidTolFor(d.nc!.units));
+    const air = new Set(Array.from(met ?? []));
+    return (i) => air.has(i) || looseRapid(m, i, this.toolOf(m.tool[Math.max(0, i)]!).diameter / 2, box!.max[2], rapidTolFor(d.nc!.units));
   }
 
   /** 이동 수(재생 막대 끝) */
@@ -2032,7 +2033,7 @@ export class SimView {
     const base = { on: '소재', side: 0, gap: null };
     /** 645차: 옆 자리의 소재면 그 자리까지 */
     const onOf = (move: number, at?: readonly number[]): string => ((name) => (name ? `옆 자리의 소재 · ${name}` : '소재'))(this.astray(d, move, at));
-    const { rows, unsure, loose } = rapidEventRows([], line, [], events, doubt, d.nc!.entry, this.loose(d));
+    const { rows, unsure, loose } = rapidEventRows([], line, [], events, doubt, d.nc!.entry, this.loose(d, events.loose));
     const rapids = (list: typeof rows, state: string): TouchRow[] => list.map((r) => ({ ...base, ...r, on: onOf(r.move), tool: tool[r.move]!, part: '날', state, rapid: true, at: null }));
     const bodies = (state: string, pick: (move: number) => boolean): TouchRow[] => bodyHitRows(hits, line, tool, pick).map((r) => ({ ...base, ...r, on: onOf(r.move, r.at), part: PART_LABEL[r.part], state, rapid: kind[r.move] === MOVE_RAPID, at: place(r.move, r.at) }));
     const sure = [...rapids(rows, '닿음'), ...bodies('닿음', (i) => i < doubt)];
@@ -2837,7 +2838,7 @@ export class SimView {
     const ev: SimEvent[] = this.last?.events ?? [];
     const doubt = this.doubt();
     // 130차: 묶음 제목은 온 줄 수. 131차: 워커가 2,000개 뒤에 이어 보낸 사건(moreEvents)도 센다. 520차: 200줄 밖은 「… n개 더 보기」로(doc-late.ts moreList)
-    const { rows, skipped, unsure, loose } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt, d.nc?.entry, this.on && d.nc ? this.loose(d) : undefined);
+    const { rows, skipped, unsure, loose } = rapidEventRows(ev, d.nc?.moves.line ?? [], d.nc?.warnItems ?? [], this.merged ? this.joined?.events : this.last?.moreEvents, doubt, d.nc?.entry, this.on && d.nc ? this.loose(d, this.last?.loose) : undefined);
     if (this.on && d.nc && rows.length + skipped) {
       const li = (i: number): HTMLElement => {
         const r = rows[i]!;

@@ -54,6 +54,20 @@ describe('프로그램 펼치기', () => {
       `${HEAD}G0 X0 Y0 Z20.\nG1 X1. F50\nF80\nG0 X10. Y0.\nZ2.\nG1 Z-5.\nG4 P500\nG0 Z2.\nG0 X20. Y0.\nZ2.\nG1 Z-5.\nG4 P500\nG0 Z20.\nG80\nG1 X30.\nG84 X40. Z-5. R2. F100\nG80\nM30\n`,
     );
   });
+  it('655차: 다시 읽는 확인은 틀(거울 · 회전 · 배율 · 옮기기)의 가운데와 축이 조금만 달라도 잡는다. 값에 뜻이 없는 것(Haas G101의 수)은 같은 글이다', () => {
+    const differs = (on: string, off: string, to: string, dialect: NcOpenOptions['dialect'] = 'fanuc'): boolean => {
+      const text = (t: string): string => `${HEAD}G0 X10. Y5. Z5.\nG1 Z-1. F100.\n${t}\nG1 X30. Y12.\nG2 X40. Y22. I10. J0.\nG1 X12. Y-7. Z-2.\n${off}\nG0 Z50.\nM30\n`;
+      const [a, b] = [on, to].map((t) => read(enc(text(t)), { dialect }));
+      return 'text' in run(sameUnfolded(a as never, b as never, { source: Int32Array.from({ length: 20 }, (_, k) => k), slack: null, digits: 3, loose: 0 }, ALL));
+    };
+    expect([
+      ...['G51.1 X0.', 'G51.1 X0.005', 'G51.1 Y0.'].map((t) => differs('G51.1 X0.', 'G50.1 X0.', t)),
+      ...['G101 X1.', 'G101 Y0.', 'G101'].map((t) => differs('G101 X0.', 'G100 X0.', t, 'haas')),
+      ...['G68 X1. Y2.01 R30.', 'G68 X1. Y2. R30.01', 'G68 X1. Y2. R390.'].map((t) => differs('G68 X1. Y2. R30.', 'G69', t)),
+      ...['G51 X1.01 Y2. Z0. P2.', 'G51 X1. Y2. Z0.01 P2.', 'G51 X1. Y2. Z0. P2.001'].map((t) => differs('G51 X1. Y2. Z0. P2.', 'G50', t)),
+      differs('G52 X3. Y4. Z1.', 'G52 X0. Y0. Z0.', 'G52 X3. Y4. Z1.005'),
+    ]).toEqual([false, true, true, false, true, true, true, true, false, true, true, true, true]);
+  });
   it('644차: Mach로 푼 휴지에는 소수점을 적는다(없으면 Mach4가 1/1000초로 읽는다). LinuxCNC는 전과 같다', () => {
     const [text, flat] = ['G21 G90\n#1=2\nG4 P#1\nG0 X0 Y0 Z20\nG82 X10 Z-5 R2 P1. F80\nG80\nM30\n', (p: string, q: string): string => `G21 G90\nG4 P${p}\nG0 X0 Y0 Z20\nF80\nG0 X10. Y0.\nZ2.\nG1 Z-5.\nG4 P${q}\nG0 Z20.\nG80\nM30\n`];
     expect([unfold(text, {}, { dialect: 'mach3' }), unfold(text, {}, { dialect: 'linuxcnc' })]).toEqual([flat('2.', '1.'), flat('2', '1')]);

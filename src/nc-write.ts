@@ -76,6 +76,9 @@ export class NcWriter {
     const { digits } = this;
     let best = { cx: this.at(cx), cy: this.at(cy) };
     let least = Infinity;
+    // 가장 가까운 자리에서 두 반지름이 맞으면 곁의 것을 볼 것이 없다(답은 아래와 같다)
+    const half = 0.49 * 10 ** -digits;
+    if (Math.abs(best.cx - cx) < half && Math.abs(best.cy - cy) < half && Math.abs(Math.hypot(now.x - best.cx, now.y - best.cy) - Math.hypot(x - best.cx, y - best.cy)) <= 0.7 * 10 ** -digits) return best;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const [u, v] = [this.at(this.at(cx) + i * 10 ** -digits), this.at(this.at(cy) + j * 10 ** -digits)];

@@ -86,7 +86,8 @@ const TOFIXED: Record<string, number> = {
   'cost-ui.ts': 3,
   'xlsx.ts': 1,
   // 642차: 자르는 그림의 점(SVG의 좌표)과 기억하는 소재 크기의 끝수 — 보이는 수가 아님
-  'buy-ui.ts': 4,
+  // 655차: 프로그램에서 읽은 길이를 칸에 넣을 때의 반올림
+  'buy-ui.ts': 5,
   // 644차: 판에 섞어 자르는 그림의 점과 번호의 자리(SVG의 좌표 — 보이는 수가 아님)
   'mix-ui.ts': 5,
   // 641차: 위에서 본 그림의 점(SVG의 좌표 — 보이는 수가 아님)
@@ -98,6 +99,8 @@ const TOFIXED: Record<string, number> = {
   // 654차: 뒤집기 앞뒤의 그림의 좌표(SVG — 화면 글 아님)
   'craft-flip-ui.ts': 15,
   'craft-holes-ui.ts': 3,
+  // 655차: 거친 나사의 피치(mm — 나사의 이름에 적을 수와 그 말)
+  'craft-thread-ui.ts': 2,
   'craft-two-ui.ts': 2,
   // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
   // 649차: 닫히지 않은 선의 번호를 그림에 적는 자리(SVG의 좌표)
@@ -155,6 +158,8 @@ const RAW_KEEP: readonly string[] = [
   'craft-flip-ui.ts: ${no(2, q.two)}번',
   // 몇 번 가공인가(648차 — 앞에서 fmtInt로 지은 글이다)
   'craft-ui.ts: ${n}번',
+  // 655차: 나사 밀링의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-thread-ui.ts: ${n}번',
   // 부품을 잘라 낸 뒤에 더 깎는 가공들(648차 — 앞에서 fmtInt로 지은 글이다)
   'craft-ui.ts: ${b}번',
   // 윤곽으로 읽지 않은 것의 수(648차 — 부르는 쪽이 fmtInt로 지은 글을 준다)

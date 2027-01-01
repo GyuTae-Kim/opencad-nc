@@ -182,6 +182,8 @@ export class HeightGrid {
   rapidTol = 0;
   /** 급속이 깎은 마디를 표시할지(engine.ts doubt) */
   paintRapid = true;
+  /** 655차: 소재를 어림한 문서의 급속이면 깎은 마디를 바로 칠하지 않고 모은다. boxes = 틀림없이 소재인 상자들([작은 X, 큰 X, 작은 Y, 큰 Y]를 이어 적음), met = 거기의 살을 깎았다 */
+  watch: { boxes: readonly number[]; met: boolean; cut: number[] } | null = null;
   /** 348차: 참이면 내린 마디에 비탈 표시(MARK_SOFT)를 두고 걷는다 — 판재 실행기만 켬(G-code 격자·표시는 예전 그대로) */
   softMarks = false;
   /** 605차: 바뀐 덩어리를 듣는 쪽(engine.ts가 처음 깎는 이동에서만 둔다) */
@@ -544,10 +546,32 @@ export class HeightGrid {
         const k = j * nx + i;
         const deep = this.h[k]! - Math.max(z + profileAt(t, d), this.floors ? this.floors[k]! : bottom);
         if (deep > most) most = deep;
-        if (paint && deep > this.rapidTol) this.mark[k] = MARK_RAPID;
+        if (paint && deep > this.rapidTol) this.red(k, x0 + i * dx, y0 + j * dy);
       }
     if (paint && most > this.rapidTol) this.markTiles(Math.max(0, i0 - 1), Math.min(nx - 1, i1 + 1), Math.max(0, j0 - 1), Math.min(ny - 1, j1 + 1));
     return most;
+  }
+
+  /** 급속이 rapidTol보다 깊이 깎은 마디 하나: 급속의 색으로, 또는(watch) 모아 둔다 */
+  private red(k: number, x: number, y: number): void {
+    const { watch: w } = this;
+    if (!w) {
+      if (this.paintRapid) this.mark[k] = MARK_RAPID;
+      return;
+    }
+    w.cut.push(k);
+    if (w.met) return;
+    // 상자가 점이나 선이어도(구멍 하나 · 한 줄의 구멍) 곁의 마디로 본다
+    const { dx, dy } = this.spec;
+    for (let b = 0; b < w.boxes.length; b += 4)
+      if (x > w.boxes[b]! - dx && x < w.boxes[b + 1]! + dx && y > w.boxes[b + 2]! - dy && y < w.boxes[b + 3]! + dy) {
+        w.met = true;
+        return;
+      }
+  }
+  /** 655차: 모아 둔 마디를 급속의 색으로 */
+  redden(cut: readonly number[]): void {
+    for (const k of cut) this.mark[k] = (this.mark[k]! & MARK_SOFT) | MARK_RAPID;
   }
 
   /**
@@ -756,7 +780,7 @@ export class HeightGrid {
             if (rapid) {
               let dd = cur - z;
               if (dd > this.rapidTol && this.flesh) dd = this.flesh.top(x, y, z, cur) - z;
-              if (dd > this.rapidTol && this.paintRapid) this.mark[k] = MARK_RAPID;
+              if (dd > this.rapidTol) this.red(k, x, y);
               if (dd > rapidDepth) rapidDepth = dd;
             }
             if (soft >= 0) this.mark[k] = (this.mark[k]! & ~MARK_SOFT) | soft;
@@ -831,7 +855,7 @@ export class HeightGrid {
             if (rapid) {
               let dd = cur - z;
               if (dd > this.rapidTol && this.flesh) dd = this.flesh.top(this.spec.x0 + (k - base) * this.spec.dx, this.spec.y0 + j * this.spec.dy, z, cur) - z;
-              if (dd > this.rapidTol && this.paintRapid) mark[k] = MARK_RAPID;
+              if (dd > this.rapidTol) this.red(k, this.spec.x0 + (k - base) * this.spec.dx, this.spec.y0 + j * this.spec.dy);
               if (dd > rapidDepth) rapidDepth = dd;
             }
             if (soft) mark[k] = mark[k]! & ~MARK_SOFT;

@@ -329,6 +329,7 @@ export class SimRunner {
       ...(bottom ? { bottom } : {}),
       events: ev.slice(0, EVENT_OBJECTS),
       ...(more ? { moreEvents: more } : {}),
+      ...(s.engine.loose.length ? { loose: Int32Array.from(s.engine.loose) } : {}),
       ...(hits ? { hits } : {}),
       ...(loaded ? { load: loaded } : {}),
       stats: { computeMs: s.computeMs, meshMs: s.meshMs, work: s.engine.work, checkpoints: cp.count, checkpointBytes: cp.bytes, rewinds: s.engine.rewinds },
