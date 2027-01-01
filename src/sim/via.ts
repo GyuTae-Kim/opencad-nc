@@ -414,11 +414,18 @@ export function narrow(r: SimResponse, v: CompVia, asked: SimPosition | null): S
     return { ...r, result: { ...r.result, events: narrowEvents(e.move, e.depth, v), hits: narrowHits(hits, v), ...(load ? { load: narrowLoad(load, v) } : {}) } };
   }
   if (r.type !== 'update') return r;
-  const { events, moreEvents: more, hits, load, ...rest } = r;
+  const { events, moreEvents: more, loose, hits, load, ...rest } = r;
   const all = narrowEvents([...events.map((e) => e.move), ...(more?.move ?? [])], [...events.map((e) => e.depth), ...(more?.depth ?? [])], v);
   const n = events.length;
   const out: SimUpdate = { ...rest, at: fromVia(v, r.at), target: asked ?? fromVia(v, r.target), events: Array.from(all.move.subarray(0, n), (move, k) => ({ move, depth: all.depth[k]! })) };
   if (all.move.length > n) out.moreEvents = { move: all.move.slice(n), depth: all.depth.slice(n) };
+  if (loose) {
+    // 한 이동의 조각 가운데 하나라도 틀림없이 닿았으면 그 이동은 확실하다
+    const unsure = new Set(loose);
+    const sure = new Set<number>();
+    for (const list of [events.map((e) => e.move), more?.move ?? []]) for (const k of list) if (!unsure.has(k)) sure.add(k < 0 ? -1 : v.of[k]!);
+    out.loose = Int32Array.from(new Set([...loose].map((k) => (k < 0 ? -1 : v.of[k]!)).filter((k) => !sure.has(k))));
+  }
   if (hits) out.hits = narrowHits(hits, v);
   if (load) out.load = narrowLoad(load, v);
   return out;

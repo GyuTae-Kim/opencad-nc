@@ -26,6 +26,7 @@ const SITES: readonly Site[] = [
   { file: 'job.ts', call: 'info.findIndex((x) => x.f.name === main)', why: '화면이 고른 주 프로그램 이름 — 없으면 부르기 셈으로 고름' },
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
   { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
+  { file: 'craft.ts', call: 'spots.findIndex(([x, y]) => inside(stock, x, y) < t.root / 2 - 1e-6)', why: '소재 밖으로 나가는 첫 나사(655차) — 없으면 모두 안에 있음' },
   { file: 'craft-line.ts', call: 'c.of.findIndex((w) => !w.near)', why: '고리에서 고른 쪽이 아닌 첫 토막(649차) — 없으면 온 고리가 고른 쪽이라 닫힌 길로 둠' },
   { file: 'craft-draw.ts', call: 'pts.findIndex((p) => p.t <= over)', why: '공구가 닿는 첫 점(648차) — 하나도 없으면 공구가 들어가지 않는 윤곽이라 짓지 않음' },
   { file: 'outline.ts', call: 'got.findIndex((q) => q.c === v.c)', why: '한 선의 두 끝 가운데 가까운 것만 남기기(648차) — 없으면 새로 담음' },
@@ -83,12 +84,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 서른둘은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 서른셋은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(32);
+    expect(count).toBe(33);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

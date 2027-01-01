@@ -10,6 +10,7 @@
 import './edit.css';
 import { LIFE_BY, idOf, passOf, planOf, pocketsOf, spent, toolsFor, usesOf, type IdBy, type KitPiece, type KitPlan, type KitUse, type Life, type LifeBy } from '../kit';
 import { simToolRows, usedTools } from '../sim/setup';
+import type { TurnToolTable } from '../sim/turn-setup';
 import type { SimToolRow, SimToolTable } from '../sim/tool';
 import { sourceLine } from '../text';
 import { formatDuration, totalTime } from '../view/playback';
@@ -20,7 +21,7 @@ import { compLost, compOf, lineIn, type Comp } from './comp-ui';
 import { docLate } from './core';
 import { createDoc, lineAtLabel, unitLabel, type NcDoc } from './doc';
 import { h, loadDone, loadFailed, mixSpan, putLive, toast } from './dom';
-import { TOOLS_KEY, readJson } from './faces';
+import { TOOLS_KEY, TURN_KEY, readJson } from './faces';
 import { fileList, mix, type Mixed } from './filetext';
 import { fmtInt, fmtNum } from './format';
 import { uiText } from './i18n';
@@ -155,15 +156,22 @@ const open = new WeakMap<NcDoc, Open>();
 export const kitOn = (d: NcDoc): boolean => open.has(d);
 export const kitPaper = (d: NcDoc): boolean => !!open.get(d)?.paper;
 
+/** 655차: 깎기 탭의 선반 공구에 넣어 둔 값(절단 바이트의 폭) */
+function turningOf(name: string): TurnToolTable {
+  const all = readJson<unknown>(TURN_KEY, {});
+  const mine = plain(all) && Object.hasOwn(all, name) ? all[name] : null;
+  return plain(mine) ? (Object.fromEntries(Object.entries(mine).filter(([k, v]) => k !== 'hold' && plain(v))) as TurnToolTable) : {};
+}
 /** 지금 해석 · 공구 표 · 반경 보정으로 */
 function current(d: NcDoc): Open {
   const nc = d.nc!;
   const rows = rowsOf(nc);
   const comp = compOf(nc, rows, d.compAs ?? null, lineIn(d));
-  const sig = JSON.stringify([rows, comp?.key]);
+  const turning = turningOf(d.name);
+  const sig = JSON.stringify([rows, comp?.key, nc.lathe && turning]);
   const was = open.get(d);
   if (was?.nc === nc && was.sig === sig) return was;
-  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), swaps: [nc.stats.toolChanges, nc.stats.toolChangeTime], parts: was?.main.parts ?? null, lost: compLost(comp), span: spanOf(nc), cut: null };
+  const main: Program = { name: d.name, sec: totalTime(nc.timeline), nc, tools: toolsIn(nc, rows, comp), swaps: [nc.stats.toolChanges, nc.stats.toolChangeTime], parts: was?.main.parts ?? null, lost: compLost(comp), span: spanOf(nc, turning), cut: null };
   const now: Open = { nc, sig, main, others: was?.others ?? [], paper: was?.paper ?? false, job: null, show: () => {}, paint: () => {}, again: () => {}, adding: false };
   was?.job?.stop.abort();
   // 공구 표가 바뀌었으면 더한 프로그램도 다시 재야 한다(자루와 홀더의 치수가 든 값이다)
@@ -524,7 +532,7 @@ export function addPrograms(p: InfoPanel, d: NcDoc, done: () => void = () => {})
           if (!got) throw new Error('공구 경로가 있는 프로그램이 아닙니다.');
           const comp = compOf(got, rowsOf(got), null);
           // 글과 이동은 놓고 공구마다 센 것만 든다(갈 줄은 이 문서의 것만 적는다)
-          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), swaps: [got.stats.toolChanges, got.stats.toolChangeTime], parts: null, lost: compLost(comp), span: spanOf(got), cut: null, file: f });
+          o.others.push({ name: f.name, sec: totalTime(got.timeline), nc: { units: got.units, lathe: got.lathe, notices: got.notices }, tools: toolsIn(got, rowsOf(got), comp), swaps: [got.stats.toolChanges, got.stats.toolChangeTime], parts: null, lost: compLost(comp), span: spanOf(got, turningOf(f.name)), cut: null, file: f });
         } catch (e) {
           toast([mixSpan(mix`${{ file: f.name }}을(를) 더하지 못했습니다: ${errorParts(e, false)}`, undefined, true)], 'error', 8000);
         }

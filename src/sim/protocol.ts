@@ -133,6 +133,8 @@ export interface SimUpdate {
   hits?: SimHits;
   /** 131차: 2,000개 뒤 사건(같은 차례의 이동 번호·깊이 — 넘을 때만, 옮겨 넘김). 깎기 탭 제목·「그 밖 N곳」이 모든 사건의 줄 수를 센다 */
   moreEvents?: { move: Int32Array; depth: Float64Array };
+  /** 655차: 사건 가운데, 어림한 소재에서만 닿은 급속(engine.ts SimEngine.loose). 없으면 적지 않는다 */
+  loose?: Int32Array;
   /** 605차: 프로그램을 처음 끝까지 깎았을 때 한 번 */
   load?: SimLoad;
   stats: SimStats;

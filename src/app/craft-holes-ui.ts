@@ -5,13 +5,14 @@
  * - 글과 그림에서 읽은 값은 칸에 넣어 두되, 묶음마다 도면과 같다고 표시해야 짓는다. 값을 고치면 표시가 풀린다.
  * - 밑구멍의 지름 · 회전수 · 이송 · 여유 · 거친 나사의 피치는 앱이 넣지 않는다. 셈으로 나오는 것은 보이기만 한다.
  * - 공구의 칸은 묶음에 넣은 지름과 나사마다 하나다: 여러 묶음이 같은 공구를 함께 쓴다.
+ * - 655차: 나사를 탭 대신 나사 밀로 낼 수 있다(왼나사는 나사 밀로만). 나사 밀의 칸은 craft-thread-ui.ts다.
  * - 654차: 접시와 리머. 밀링의 둘째 물림(craft-flip-ui.ts)에서는 도면에서 뒷면의 것만 읽고, 앞 물림에서 뚫은 구멍에 자리만 팔 수 있다.
  */
-import { readCallout } from '../callout';
-import { MINOR, drillFor, millFor, reamFor, sinkFor, tapFor, type HoleJob, type HoleOp, type HoleReason, type HoleRole, type HoleSpec, type HoleTools, type HoleWhyNot } from '../craft-holes';
+import { MINOR, drillFor, millFor, reamFor, sinkFor, tapFor, tmillFor, type HoleJob, type HoleOp, type HoleReason, type HoleRole, type HoleSpec, type HoleTools, type HoleWhyNot } from '../craft-holes';
 import type { HoleFault, HoleSeen } from '../craft-holes-check';
 import { tapFault, type CraftDialect, type TapFault } from '../craft-write';
 import type { HoleSet, HoleSheet, HoleWhy, HoleWork } from '../hole-sets';
+import { millCells, millIn, millLacks, millOf, threadIn, type MillPick } from './craft-thread-ui';
 import { h } from './dom';
 import { ANY, COUNT, MONEY, SIZE, finiteIn, formOf, oneOf } from './form-rows';
 import { fmtInt, fmtNum } from './format';
@@ -23,9 +24,9 @@ const TOOL_NUMS = ['h', 'spin', 'plunge', 'feed', 'side', 'down', 'angle', 'q', 
 type SetNum = (typeof SET_NUMS)[number];
 type ToolNum = (typeof TOOL_NUMS)[number];
 /** 묶음 하나의 칸들. ids = 안쪽 원의 이름, sure = 확인했을 때의 값들, made = 앞 물림에서 뚫은 구멍에 자리만(654차) */
-type SetPick = Record<SetNum, Num> & { ids: string[]; kind: '' | 'drill' | 'tap' | 'ream' | 'skip'; end: '' | 'thru' | 'blind'; thread: string; bore: 'none' | 'here' | 'far'; sink: 'none' | 'here' | 'far'; made: boolean; sure: string };
+type SetPick = Record<SetNum, Num> & { ids: string[]; kind: '' | 'drill' | 'tap' | 'ream' | 'skip'; end: '' | 'thru' | 'blind'; thread: string; bore: 'none' | 'here' | 'far'; sink: 'none' | 'here' | 'far'; made: boolean; /** 655차: 탭 대신 나사 밀로 */ mill: boolean; sure: string };
 /** 공구 하나의 칸들. dia = 낼 지름(카운터보어면 팔 지름, 탭이면 나사의 바깥지름, 접시면 온 각), size = 공구의 지름(센터 · 접시 · 카운터보어) */
-type ToolPick = Record<ToolNum, Num> & { role: HoleRole; dia: number; pitch: number; call: string };
+type ToolPick = Record<ToolNum, Num> & { role: HoleRole; dia: number; pitch: number; call: string; /** 655차: 나사 밀의 칸들 */ mill?: MillPick; left?: boolean };
 const HOLE_NUMS = ['top', 'over', 'spare', 'under'] as const;
 export type HolesPick = Record<(typeof HOLE_NUMS)[number], Num> & { sets: SetPick[]; tools: ToolPick[] };
 
@@ -36,12 +37,12 @@ export function holesIn(v: unknown): HolesPick {
   const list = (l: unknown): Record<string, unknown>[] => (Array.isArray(l) ? l.slice(0, 200).filter((x): x is Record<string, unknown> => plain(x)) : []);
   return {
     ...nums(o, HOLE_NUMS),
-    sets: list(o.sets).map((s) => ({ ...nums(s, SET_NUMS), ids: Array.isArray(s.ids) ? s.ids.filter((x): x is string => typeof x === 'string').slice(0, 1e5) : [], kind: oneOf(s.kind, ['', 'drill', 'tap', 'ream', 'skip'], ''), end: oneOf(s.end, ['', 'thru', 'blind'], ''), thread: text(s.thread, 40), bore: oneOf(s.bore, ['none', 'here', 'far'], 'none'), sink: oneOf(s.sink, ['none', 'here', 'far'], 'none'), made: s.made === true, sure: text(s.sure, 1e6) })),
-    tools: list(o.tools).map((t) => ({ ...nums(t, TOOL_NUMS), role: oneOf(t.role, ['center', 'drill', 'bore', 'sink', 'ream', 'tap'], 'drill'), dia: finiteIn(t.dia) ?? 0, pitch: finiteIn(t.pitch) ?? 0, call: text(t.call, 32) })),
+    sets: list(o.sets).map((s) => ({ ...nums(s, SET_NUMS), ids: Array.isArray(s.ids) ? s.ids.filter((x): x is string => typeof x === 'string').slice(0, 1e5) : [], kind: oneOf(s.kind, ['', 'drill', 'tap', 'ream', 'skip'], ''), end: oneOf(s.end, ['', 'thru', 'blind'], ''), thread: text(s.thread, 40), bore: oneOf(s.bore, ['none', 'here', 'far'], 'none'), sink: oneOf(s.sink, ['none', 'here', 'far'], 'none'), made: s.made === true, mill: s.mill === true, sure: text(s.sure, 1e6) })),
+    tools: list(o.tools).map((t) => ({ ...nums(t, TOOL_NUMS), ...(t.role === 'tmill' ? { mill: millIn(plain(t.mill) ? t.mill : {}), left: t.left === true } : {}), role: oneOf(t.role, ['center', 'drill', 'bore', 'sink', 'ream', 'tap', 'tmill'], 'drill'), dia: finiteIn(t.dia) ?? 0, pitch: finiteIn(t.pitch) ?? 0, call: text(t.call, 32) })),
   };
 }
 /** 확인한 값들. 간직했다 다시 읽은 것과도 같아야 하므로 칸의 차례를 정해 적는다 */
-const facts = (s: SetPick): string => JSON.stringify([s.ids, s.kind, s.end, s.thread, s.bore, s.sink, s.made, ...SET_NUMS.map((k) => s[k])]);
+const facts = (s: SetPick): string => JSON.stringify([s.ids, s.kind, s.end, s.thread, s.bore, s.sink, s.made, ...SET_NUMS.map((k) => s[k]), ...(s.mill ? ['mill'] : [])]);
 const isSure = (s: SetPick): boolean => s.sure === facts(s);
 /** 654차: 어느 물림의 칸인가. one = 한 번만 물림, front · rear = 두 번 물릴 때의 첫 물림과 둘째 물림 */
 export type HoleSide = 'one' | 'front' | 'rear';
@@ -69,20 +70,12 @@ export function picksOf(sets: readonly HoleSet[], inch: boolean, side: HoleSide 
       rdia: r(w.ream?.dia ?? null),
       rdepth: r(w.ream?.depth ?? null),
       made: rear && s.rear!.made,
+      mill: false,
       mark: null,
       sure: '',
     }];
   });
 }
-/** 칸에 적은 나사(프로그램의 단위). 피치를 적지 않았으면 pitch가 null */
-function threadIn(t: string, inch: boolean): { dia: number; pitch: number | null; coarse: number | null; name: string } | null {
-  const q = readCallout(t);
-  if (!q?.thread || q.stop.length || q.odd.length) return null;
-  const k = (q.thread.unit === 'mm' ? 1 : 25.4) / (inch ? 25.4 : 1);
-  const f = (v: Num): Num => (v === null ? null : v * k);
-  return { dia: q.thread.dia * k, pitch: f(q.thread.pitch), coarse: f(q.thread.coarse), name: q.thread.name };
-}
-
 export interface HolesHost {
   inch(): boolean;
   dialect(): CraftDialect | '';
@@ -107,10 +100,10 @@ const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 const LABEL = { top: '구멍의 윗면 Z', over: '관통이면 온 지름이 바닥을 지나 더 나갈 거리', spare: '탭이나 리머의 끝에서 드릴 바닥까지의 여유', under: '소재의 바닥에서 받침까지의 거리', dia: '드릴의 지름', depth: '온 지름의 깊이', pilot: '드릴의 깊이', thread: '나사', tdepth: '나사의 깊이', bdia: '카운터보어의 지름', bdepth: '카운터보어의 깊이', mark: '센터 자국의 지름', sdia: '접시의 지름', sangle: '접시의 각', rdia: '리머의 지름', rdepth: '리머의 깊이', call: '공구 번호', h: '길이 보정 번호(H)', spin: '회전수', plunge: '내려가는 이송', feed: '깎는 이송', side: '옆으로 먹는 폭', down: '한 번에 내려가는 깊이', angle: '내려가는 각', q: '한 번에 들어가는 깊이', lead: '앞 끝의 온전하지 않은 산의 수', point: '끝의 각', blade: '날의 각', tip: '끝 지름', size: '공구의 지름', widest: '가장 굵은 데의 지름', slant: '앞 끝의 기운 길이', leave: '지름으로 남길 살' } as const;
 
 /** 묶음들이 쓰는 공구: 낼 지름과 나사마다 하나 */
-function wanted(p: HolesPick, inch: boolean): { role: HoleRole; dia: number; pitch: number; name: string }[] {
+function wanted(p: HolesPick, inch: boolean): { role: HoleRole; dia: number; pitch: number; name: string; left: boolean }[] {
   const out: ReturnType<typeof wanted> = [];
-  const add = (role: HoleRole, dia: number, pitch = 0, name = ''): void => {
-    if (!out.some((t) => t.role === role && same(t.dia, dia) && same(t.pitch, pitch))) out.push({ role, dia, pitch, name });
+  const add = (role: HoleRole, dia: number, pitch = 0, name = '', left = false): void => {
+    if (!out.some((t) => t.role === role && same(t.dia, dia) && same(t.pitch, pitch) && t.left === left)) out.push({ role, dia, pitch, name, left });
   };
   const all = p.sets.filter((s) => s.kind && s.kind !== 'skip');
   const on = all.filter((s) => !s.made);
@@ -121,12 +114,12 @@ function wanted(p: HolesPick, inch: boolean): { role: HoleRole; dia: number; pit
   for (const s of on) if (s.kind === 'ream' && s.rdia !== null) add('ream', s.rdia);
   for (const s of on) {
     const t = s.kind === 'tap' ? threadIn(s.thread, inch) : null;
-    if (t?.pitch) add('tap', t.dia, t.pitch, t.name);
+    if (t?.pitch) add(s.mill ? 'tmill' : 'tap', t.dia, t.pitch, t.name, s.mill && t.left);
   }
-  const rank = { center: 0, drill: 1, bore: 2, sink: 3, ream: 4, tap: 5 };
+  const rank = { center: 0, drill: 1, bore: 2, sink: 3, ream: 4, tap: 5, tmill: 6 };
   return out.sort((a, b) => rank[a.role] - rank[b.role] || a.dia - b.dia || a.pitch - b.pitch);
 }
-const toolOf = (p: HolesPick, w: { role: HoleRole; dia: number; pitch: number }): ToolPick | undefined => p.tools.find((t) => t.role === w.role && same(t.dia, w.dia) && same(t.pitch, w.pitch));
+const toolOf = (p: HolesPick, w: { role: HoleRole; dia: number; pitch: number; left: boolean }): ToolPick | undefined => p.tools.find((t) => t.role === w.role && same(t.dia, w.dia) && same(t.pitch, w.pitch) && !!t.left === w.left);
 
 const WHY: Record<Exclude<HoleWhy['text'], 'odd' | 'stop'>, (v: readonly string[]) => string> = {
   none: () => '이 구멍에 이어진 글이 없습니다. 도면을 보고 종류를 고르십시오.',
@@ -140,7 +133,7 @@ const WHY: Record<Exclude<HoleWhy['text'], 'odd' | 'stop'>, (v: readonly string[
 };
 const STOP: Record<Extract<HoleWhy, { text: 'stop' }>['stop'], string> = {
   pipe: '관용 나사입니다. 이 상자에서는 짓지 않습니다.',
-  left: '왼나사입니다. 이 상자에서는 오른나사만 짓습니다.',
+  left: '왼나사입니다. 탭으로는 짓지 않습니다. 종류를 「나사」로, 나사를 내는 법을 「나사 밀」로 고르고 나사 칸에 M8X1.25 LH처럼 적으십시오.',
   insert: '인서트를 넣을 나사입니다. 밑구멍과 탭의 크기가 적힌 나사와 다르므로 정하지 않았습니다.',
   ream: '리머를 쓰라는 글인데 어느 지름이 리머의 것인지 읽지 못했습니다.',
 };
@@ -261,10 +254,12 @@ export class HolesCard {
             '나사',
             h('span', {}, '나사'),
             f.text('나사', '나사(M8X1.25 · 1/4-20 UNC)', s.thread, (v) => change({ thread: threadIn(v, inch)?.name ?? v })),
+            f.field('나사를 내는 법', f.pick('나사를 내는 법', s.mill ? 'mill' : 'tap', [['tap', '탭'], ['mill', '나사 밀']], (v) => change({ mill: v === 'mill' }))),
             num('tdepth', LABEL.tdepth, l('나사의 깊이(온전한 산)'), SIZE, s.end === 'thru' ? '바닥까지' : ''),
             s.thread && !t ? h('span', { class: 'ce-note' }, '나사로 읽지 못했습니다. M8X1.25나 1/4-20 UNC처럼 적으십시오.') : null,
             coarse === null ? null : h('span', { class: 'ce-note' }, h('span', {}, `피치가 적혀 있지 않습니다. 이 크기의 거친 나사는 피치가 ${Number((coarse * (inch ? 25.4 : 1)).toFixed(3))} mm입니다.`), ' ', take),
             t?.pitch ? h('span', { class: 'ce-note' }, `바깥지름 − 피치 = ${this.len(t.dia - t.pitch)}, 나사의 안지름 = ${this.len(t.dia - MINOR * t.pitch)}. 드릴의 지름은 탭 회사의 표에서 고르십시오.`) : null,
+            t?.left && !s.mill ? h('span', { class: 'ce-note' }, '왼나사는 나사 밀로만 짓습니다.') : null,
           )
         : null,
       on
@@ -285,16 +280,16 @@ export class HolesCard {
     return toolTitle(w, this.len(w.dia));
   }
   /** 공구 하나의 줄 */
-  private tool(w: { role: HoleRole; dia: number; pitch: number; name: string }, f: ReturnType<typeof formOf>, u: string, put: (patch: Partial<HolesPick>) => void): HTMLElement {
+  private tool(w: { role: HoleRole; dia: number; pitch: number; name: string; left: boolean }, f: ReturnType<typeof formOf>, u: string, put: (patch: Partial<HolesPick>) => void): HTMLElement {
     const p = this.host.pick();
-    const t = toolOf(p, w) ?? { ...nums({}, TOOL_NUMS), role: w.role, dia: w.dia, pitch: w.pitch, call: '' };
+    const t = toolOf(p, w) ?? { ...nums({}, TOOL_NUMS), role: w.role, dia: w.dia, pitch: w.pitch, call: '', ...(w.role === 'tmill' ? { left: w.left, mill: millIn({}) } : {}) };
     const change = (patch: Partial<ToolPick>): void => put({ tools: [...p.tools.filter((q) => q !== toolOf(p, w)), { ...t, ...patch }] });
     const num = (key: ToolNum, label: string, shown: string, range: typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(label, shown, t[key], range, (x) => change({ [key]: x }), holder);
     const l = (x: string): string => `${x}(${u})`;
     const byNumber = this.host.dialect() !== 'siemens' && this.host.dialect() !== 'heidenhain';
     const thin = w.role === 'bore' && t.size !== null && t.size < w.dia - 1e-6;
     const row = f.row(
-      w.role === 'center' ? '센터' : w.role === 'tap' ? `${w.name}` : w.role === 'sink' ? '접시' : `⌀${this.len(w.dia)}`,
+      w.role === 'center' ? '센터' : w.role === 'tap' || w.role === 'tmill' ? `${w.name}` : w.role === 'sink' ? '접시' : `⌀${this.len(w.dia)}`,
       this.title(w),
       f.text(LABEL.call, byNumber ? '공구 번호' : '공구 번호나 이름', t.call, (call) => change({ call })),
       byNumber ? num('h', LABEL.h, '길이 보정 번호(H)', COUNT, '공구 번호') : null,
@@ -304,18 +299,18 @@ export class HolesCard {
       w.role === 'drill' ? num('point', LABEL.point, '끝의 각(온 각, 도)', SIZE) : null,
       w.role === 'bore' ? num('size', LABEL.size, l('공구의 지름(평 엔드밀)'), SIZE) : null,
       w.role === 'tap' ? num('lead', LABEL.lead, '앞 끝의 온전하지 않은 산의 수', SIZE) : null,
-      num('spin', LABEL.spin, '회전수', COUNT),
-      w.role === 'tap' ? h('span', { class: 'ce-note' }, t.spin === null ? '이송은 피치 × 회전수로 셈합니다.' : `이송은 피치 × 회전수 = ${this.len(w.pitch * t.spin)}(${u}/min)입니다.`) : num('plunge', LABEL.plunge, w.role === 'ream' ? `들어가고 나오는 이송(${u}/min)` : `내려가는 이송(${u}/min)`, SIZE),
+      ...(w.role === 'tmill' ? millCells(f, u, (v) => this.len(v), t.mill!, w, 'in', (patch) => change({ mill: { ...t.mill!, ...patch } })) : [num('spin', LABEL.spin, '회전수', COUNT)]),
+      w.role === 'tmill' ? null : w.role === 'tap' ? h('span', { class: 'ce-note' }, t.spin === null ? '이송은 피치 × 회전수로 셈합니다.' : `이송은 피치 × 회전수 = ${this.len(w.pitch * t.spin)}(${u}/min)입니다.`) : num('plunge', LABEL.plunge, w.role === 'ream' ? `들어가고 나오는 이송(${u}/min)` : `내려가는 이송(${u}/min)`, SIZE),
       w.role === 'drill' ? num('q', LABEL.q, l('한 번에 들어가는 깊이'), SIZE, '나누지 않음') : null,
       ...(thin ? [num('feed', LABEL.feed, `깎는 이송(${u}/min)`, SIZE), num('side', LABEL.side, l('옆으로 먹는 폭'), SIZE), num('down', LABEL.down, l('한 번에 내려가는 깊이'), SIZE), num('angle', LABEL.angle, '내려가는 각(도)', SIZE)] : []),
     );
-    row.setAttribute('data-at', `t${w.role}${w.dia}x${w.pitch}`);
+    row.setAttribute('data-at', `t${w.role}${w.dia}x${w.pitch}${w.left ? 'L' : ''}`);
     return row;
   }
 }
-export const ROLE: Record<HoleRole, string> = { center: '센터', drill: '드릴', bore: '카운터보어', sink: '접시', ream: '리머', tap: '탭 가공' };
+export const ROLE: Record<HoleRole, string> = { center: '센터', drill: '드릴', bore: '카운터보어', sink: '접시', ream: '리머', tap: '탭 가공', tmill: '나사 밀' };
 /** 공구의 이름. size = 낼 지름(접시면 온 각) */
-const toolTitle = (w: { role: HoleRole; name: string }, size: string): HTMLElement => (w.role === 'center' ? h('span', {}, '센터') : h('span', {}, h('span', {}, ROLE[w.role]), ' ', h('span', { translate: 'no' }, w.role === 'tap' ? w.name : w.role === 'sink' ? `${size}°` : `⌀${size}`)));
+const toolTitle = (w: { role: HoleRole; name: string }, size: string): HTMLElement => (w.role === 'center' ? h('span', {}, '센터') : h('span', {}, h('span', {}, ROLE[w.role]), ' ', h('span', { translate: 'no' }, w.role === 'tap' || w.role === 'tmill' ? w.name : w.role === 'sink' ? `${size}°` : `⌀${size}`)));
 
 /** 비어 있거나 도면과 맞지 않는 것들: 묶음마다 · 공구마다 */
 export function holeLacks(host: HolesHost): (string | Node)[] {
@@ -355,6 +350,10 @@ export function holeLacks(host: HolesHost): (string | Node)[] {
   for (const w of wanted(p, inch)) {
     const t = toolOf(p, w);
     const thin = w.role === 'bore' && t?.size != null && t.size < w.dia - 1e-6;
+    if (w.role === 'tmill') {
+      line(toolTitle(w, ''), [...(grbl || t?.call.trim() ? [] : [LABEL.call]), ...millLacks(t?.mill, 'in')]);
+      continue;
+    }
     const keys: [ToolNum, string][] = [...(w.role === 'center' ? ([['size', LABEL.widest], ['point', LABEL.blade], ['tip', LABEL.tip]] as const) : []), ...(w.role === 'drill' ? ([['point', LABEL.point]] as const) : []), ...(w.role === 'bore' ? ([['size', LABEL.size]] as const) : []), ...(w.role === 'sink' ? ([['size', LABEL.widest], ['tip', LABEL.tip]] as const) : []), ...(w.role === 'ream' ? ([['lead', LABEL.slant], ['leave', LABEL.leave]] as const) : []), ...(w.role === 'tap' ? ([['lead', LABEL.lead]] as const) : ([['plunge', LABEL.plunge]] as const)), ['spin', LABEL.spin], ...(thin ? ([['feed', LABEL.feed], ['side', LABEL.side], ['down', LABEL.down], ['angle', LABEL.angle]] as const) : [])] as [ToolNum, string][];
     line(toolTitle(w, fmtNum(w.dia, inch ? 4 : 3)), [...(grbl || t?.call.trim() ? [] : [LABEL.call]), ...keys.flatMap(([k, n]) => (t?.[k] == null ? [n] : []))]);
   }
@@ -368,9 +367,9 @@ export function holeJob(host: HolesHost, bottom: number, callOf: (t: string) => 
   const sets = no.map((k): HoleSpec => {
     const s = p.sets[k]!;
     const t = s.kind === 'tap' && !s.made ? threadIn(s.thread, inch)! : null;
-    return { spots: host.spots(s.ids), kind: s.kind as HoleSpec['kind'], ...(s.made ? { made: true } : {}), end: s.made ? 'thru' : (s.end as HoleSpec['end']), dia: s.dia!, depth: s.end === 'blind' ? s.depth : null, thread: t && { dia: t.dia, pitch: t.pitch!, depth: s.tdepth }, bore: s.bore === 'here' ? { dia: s.bdia!, depth: s.bdepth! } : null, sink: s.sink === 'here' ? { dia: s.sdia!, angle: s.sangle! } : null, ream: s.kind === 'ream' && !s.made ? { dia: s.rdia!, depth: s.rdepth } : null, mark: s.made ? null : s.mark };
+    return { spots: host.spots(s.ids), kind: s.kind as HoleSpec['kind'], ...(s.made ? { made: true } : {}), end: s.made ? 'thru' : (s.end as HoleSpec['end']), dia: s.dia!, depth: s.end === 'blind' ? s.depth : null, thread: t && { dia: t.dia, pitch: t.pitch!, depth: s.tdepth, ...(s.mill ? { mill: true } : {}), ...(t.left ? { left: true } : {}) }, bore: s.bore === 'here' ? { dia: s.bdia!, depth: s.bdepth! } : null, sink: s.sink === 'here' ? { dia: s.sdia!, angle: s.sangle! } : null, ream: s.kind === 'ream' && !s.made ? { dia: s.rdia!, depth: s.rdepth } : null, mark: s.made ? null : s.mark };
   });
-  const tools: HoleTools & { sinks: NonNullable<HoleTools['sinks']>; reams: NonNullable<HoleTools['reams']> } = { center: null, drills: [], mills: [], taps: [], sinks: [], reams: [] };
+  const tools: Required<HoleTools> = { center: null, drills: [], mills: [], taps: [], sinks: [], reams: [], tmills: [] };
   const bare = host.dialect() === 'siemens' || host.dialect() === 'heidenhain' || host.dialect() === 'grbl';
   for (const w of wanted(p, inch)) {
     const t = toolOf(p, w)!;
@@ -380,6 +379,7 @@ export function holeJob(host: HolesHost, bottom: number, callOf: (t: string) => 
     else if (w.role === 'bore') tools.mills.push({ ...bit, dia: same(t.size!, w.dia) ? w.dia : t.size!, bore: w.dia, feed: t.feed ?? 0, side: t.side ?? 0, down: t.down ?? 0, angle: Math.min(80, t.angle ?? 0) });
     else if (w.role === 'sink') tools.sinks.push({ ...bit, dia: t.size!, cone: { point: w.dia, tip: t.tip! } });
     else if (w.role === 'ream') tools.reams.push({ ...bit, dia: w.dia, lead: t.lead!, leave: t.leave! });
+    else if (w.role === 'tmill') tools.tmills.push({ ...bit, spin: t.mill!.spin!, plunge: t.mill!.plunge!, dia: w.dia, pitch: w.pitch, left: w.left, size: t.mill!.size!, name: w.name, ...millOf(t.mill!, w.dia) });
     else tools.taps.push({ ...bit, dia: w.dia, pitch: w.pitch, lead: t.lead!, name: w.name });
   }
   return { job: { top: p.top!, bottom, over: p.over ?? 0, spare: p.spare ?? 0, under: host.under ? host.under() : p.under, sets, tools, mm: inch ? 25.4 : 1 }, no };
@@ -392,6 +392,8 @@ const REASON: Record<HoleReason, (v: readonly string[]) => string> = {
   'bore-thread': ([a, b]) => `카운터보어의 지름(${a})이 나사의 바깥지름(${b})보다 굵지 않습니다.`,
   'bore-deep': ([a, b]) => `카운터보어의 깊이(${a})가 구멍의 깊이(${b})보다 얕지 않습니다.`,
   'pilot-short': ([a, b]) => `드릴의 온 지름이 깊이 ${a}까지인데, 탭의 끝과 여유까지 ${b} 이상이어야 합니다. 그대로면 탭이 구멍의 바닥을 칩니다.`,
+  'mill-short': ([a, b]) => `드릴의 온 지름이 깊이 ${a}까지인데, 나사 밀의 끝과 여유까지 ${b} 이상이어야 합니다. 그대로면 나사 밀이 구멍의 바닥을 칩니다.`,
+  'left-tap': () => '왼나사는 탭으로 짓지 않습니다. 「나사를 내는 법」에서 나사 밀을 고르십시오.',
   'thread-deep': ([a, b]) => `나사의 깊이(${a})가 소재의 두께(${b})보다 깊습니다. 바닥까지 내려면 비우십시오.`,
   depth: ([a]) => `깊이(${a})가 0보다 깊지 않습니다. 구멍의 윗면 Z와 소재의 바닥을 확인하십시오.`,
   break: ([a, b]) => `막힌 구멍인데 드릴의 끝(Z${a})이 소재의 바닥(Z${b})을 뚫습니다.`,
@@ -443,15 +445,15 @@ export const HOLE_FAULT: Record<HoleFault, string> = {
 
 /** 묶음마다 다시 읽어 잰 차례와 깊이 */
 export function holeTable(j: HoleJob, no: readonly number[], sets: readonly HoleSeen[], u: string, len: (v: number) => string): HTMLElement {
-  const KIND = { center: 'center', drill: 'drill', cbore: 'bore', csink: 'sink', ream: 'ream', tap: 'tap' } as const;
+  const KIND = { center: 'center', drill: 'drill', cbore: 'bore', csink: 'sink', ream: 'ream', tap: 'tap', tmill: 'tmill' } as const;
   const cell = (t: string): HTMLElement => h('td', { class: 'num', translate: 'no' }, t);
   const head = (t: string, num = true): HTMLElement => h('th', num ? { class: 'num' } : {}, t);
   const rows = sets.flatMap((s, k) => {
     const spec = j.sets[k]!;
     const t = j.tools;
     return s.steps.map((q, i) => {
-      const call = q.kind === 'center' ? t.center?.call : q.kind === 'drill' ? drillFor(t, spec)?.call : q.kind === 'cbore' ? millFor(t, spec.bore!.dia)?.call : q.kind === 'csink' ? sinkFor(t, spec.sink!.angle)?.call : q.kind === 'ream' ? reamFor(t, spec.ream!.dia)?.call : tapFor(t, spec.thread!)?.call;
-      return h('tr', {}, cell(i ? '' : fmtInt(no[k]! + 1)), cell(i ? '' : fmtInt(spec.spots.length)), h('td', {}, ROLE[KIND[q.kind]]), cell(call ?? ''), cell(`⌀${len(q.dia)}`), cell(`Z${len(q.tip)}`), cell(q.kind === 'drill' ? `Z${len(q.full)}` : '—'), cell(q.kind === 'tap' ? len(q.lead) : '—'), cell((q.kind === 'tap' || q.kind === 'ream') && s.spare !== null ? len(s.spare) : '—'));
+      const call = q.kind === 'center' ? t.center?.call : q.kind === 'drill' ? drillFor(t, spec)?.call : q.kind === 'cbore' ? millFor(t, spec.bore!.dia)?.call : q.kind === 'csink' ? sinkFor(t, spec.sink!.angle)?.call : q.kind === 'ream' ? reamFor(t, spec.ream!.dia)?.call : q.kind === 'tmill' ? tmillFor(t, spec.thread!)?.call : tapFor(t, spec.thread!)?.call;
+      return h('tr', {}, cell(i ? '' : fmtInt(no[k]! + 1)), cell(i ? '' : fmtInt(spec.spots.length)), h('td', {}, ROLE[KIND[q.kind]]), cell(call ?? ''), cell(`⌀${len(q.dia)}`), cell(`Z${len(q.tip)}`), cell(q.kind === 'drill' ? `Z${len(q.full)}` : '—'), cell(q.kind === 'tap' || q.kind === 'tmill' ? len(q.lead) : '—'), cell((q.kind === 'tap' || q.kind === 'tmill' || q.kind === 'ream') && s.spare !== null ? len(s.spare) : '—'));
     });
   });
   return h('div', { class: 'table-wrap' }, h('table', { class: 'grid ce-table', 'aria-label': '묶음마다 다시 읽어 잰 공구의 차례와 깊이' }, h('thead', {}, h('tr', {}, head('묶음'), head('구멍 수'), head('공구', false), head('공구 번호'), head(`지름(${u})`), head('끝'), head('온 지름의 끝'), head(`한 바퀴에 나아간 거리(${u})`), head(`드릴 바닥까지의 여유(${u})`))), h('tbody', {}, ...rows)));
@@ -472,7 +474,7 @@ export function holeNotes(j: HoleJob, no: readonly number[], p: HolesPick, seen:
     '다음 구멍으로는 늘 안전 높이로 건너갑니다. 안전 높이가 클램프와 더 두꺼운 데보다 높은지 확인하십시오.',
     ...(j.sets.some((s) => s.ream) ? ['리머는 넣은 이송으로 들어갔다 같은 이송으로 나옵니다. 리머의 깊이는 온 지름이 지나는 깊이이고, 끝은 앞 끝의 기운 길이만큼 더 내려갑니다.'] : []),
     ...(j.sets.some((s) => s.sink) ? ['접시의 지름은 구멍의 윗면 Z에서 잰 것입니다. 90도 접시에서 Z가 0.1 어긋나면 지름은 0.2 달라집니다. 시험 구멍에서 머리를 대어 보십시오.'] : []),
-    ...(j.sets.some((s) => s.thread)
+    ...(j.sets.some((s) => s.thread && !s.thread.mill)
       ? ['나사의 깊이는 온전한 산이 있을 깊이입니다. 탭의 끝은 앞 끝의 산만큼 더 내려갑니다. 칩이 바닥에 쌓이는 탭이면 여유를 넉넉히 두십시오.', ...(dialect === 'heidenhain' ? ['사이클 207이 끝나면 주축이 섭니다. 이 글은 탭 뒤에 공구를 바꾸거나 끝납니다.'] : []), ...(dialect === 'linuxcnc' ? ['G33.1은 주축의 회전을 읽는 기계에서만 됩니다.'] : [])]
       : []),
   ];

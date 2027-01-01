@@ -128,7 +128,27 @@ it('맞지 않는 값은 몇 번 묶음의 무엇이 얼마인지 말하고 짓�
   await wait('이 컨트롤러의 G84는 이송이 주축과 맞물리지 않아');
   put('컨트롤러', 'haas');
   await wait('이 컨트롤러의 탭 사이클을 제조사의 설명서에서 확인하지 못해');
-  expect(untold()).toEqual([]);
+  expect([body().includes('「나사를 내는 법」에서 나사 밀을 고르면 탭 없이 지을 수 있습니다.'), untold()]).toEqual([true, []]);
   put('컨트롤러', 'fanuc');
   await ready();
+});
+it('655차: 나사를 나사 밀로 내면 탭이 없는 컨트롤러에서도 짓고, 왼나사도 짓는다. 드릴은 탭보다 얕아도 된다', async () => {
+  button('닫기').click();
+  startCraft({ openBuffer: (_, data) => void opened.push(new TextDecoder().decode(data)) });
+  await ready();
+  put('컨트롤러', 'haas');
+  const set = (): HTMLElement => group('2번 묶음');
+  put('나사를 내는 법', 'mill', set());
+  put('나사', 'm8x1.25 lh', set());
+  expect([field('나사', set()).value, body().includes('2번 묶음: 도면과 같다는 표시'), body().includes('나사 밀 M8X1.25 LH: 공구 번호, 공구의 지름')]).toEqual(['M8X1.25 LH', true, true]);
+  sure(2);
+  for (const [k, x] of [['공구 번호', '6'], ['공구의 지름', '5.5'], ['축을 따라 놓인 산의 수', '3'], ['앞 끝에서 첫 산의 가운데까지', '0.7'], ['날의 수', '3'], ['회전수', '4000'], ['날당 이송', '0.03'], ['내려가는 이송', '300'], ['목의 지름', '4'], ['날 끝에서 굵은 자루까지의 길이', '25'], ['나눠 깎는 몫', '100']] as const) put(k, x, group('M8X1.25 LH'));
+  await ready();
+  // 나사 밀의 끝 = 10 + 0.75 × 1.25 + 0.7 = 11.6375. 드릴의 온 지름은 거기서 여유 1을 더
+  const rows = [...box().querySelectorAll('table[aria-label="묶음마다 다시 읽어 잰 공구의 차례와 깊이"] tbody tr')].map((r) => [...r.children].map((c) => c.textContent).join('|'));
+  expect(rows.slice(3)).toEqual(['||드릴|2|⌀6.8|Z-14.68|Z-12.637|—|—', '||나사 밀|6|⌀5.5|Z-11.637|—|1.25|1']);
+  expect([body().includes('산 3개를 함께 내며 3.75씩 건너뛰어 3번 되풀이합니다.'), untold()]).toEqual([true, []]);
+  button('새 문서로 열기').click();
+  const text = opened.at(-1)!;
+  expect([text.includes('T6 M6 (T6 D5.5 THREAD MILL M8X1.25 LH)'), / G3 |\bG3\b/.test(text.slice(text.indexOf('LEFT HAND'))), (text.match(/G84/g) ?? []).length]).toEqual([true, false, 0]);
 });

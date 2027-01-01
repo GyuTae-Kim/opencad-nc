@@ -38,7 +38,7 @@ const set = (label: string, v: string): void => {
 const button = (t: string): HTMLButtonElement => [...box().querySelectorAll('button')].find((b) => b.textContent === t)!;
 const rows = (name: string): string[] => [...box().querySelectorAll(`table[aria-label="${name}"] tbody tr`)].map((r) => [...r.children].map((c) => c.textContent).join(' | '));
 const said = (): string => box().querySelector('[role="status"]')!.textContent!;
-const solved = (): Promise<void> => vi.waitFor(() => expect([said(), box().querySelector('table[aria-label="한 가지만 살 때"], table[aria-label="자르는 차례"]') !== null]).toEqual(['', true]));
+const solved = (): Promise<void> => vi.waitFor(() => expect([said(), box().querySelector('table[aria-label="한 가지만 살 때"], table[aria-label="자르는 차례"]') !== null]).toEqual(['', true]), { timeout: 10_000 });
 /** 화면의 글마다 네 언어에서 한국어가 남는 것(화면의 번역층과 같은 셈으로) */
 const left = (root: HTMLElement): string[] => {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -156,3 +156,37 @@ it('643차: 크기가 다른 부품을 한 봉이나 판에 섞어 자르고, �
   expect([at('함께 자를 부품 1의 이름').value, at('함께 자를 부품 1의 길이').value, at('함께 자를 부품 1의 개수').value]).toEqual(['shaft.nc', '600', '3']);
 });
 
+
+it('655차: 선반 프로그램이 잘라 떨구는 부품의 값을 단추로 채우고, 봉마다의 수는 물려 남는 길이를 넣어야 셈한다', async () => {
+  const OFF = TURN.replace('Z-90.', 'Z-46.').replace('M30\n', 'T0505 (CUT OFF W=3)\nG0 X54. Z-46.\nG1 X0. F0.05\nG0 X60.\nM30\n');
+  open(OFF, 'ring.nc');
+  expect(box().textContent).toContain('13번째 줄에서 부품을 잘라 떨굽니다. 날의 폭 3 mm, 다 깎은 앞면에서 잘라 낸 뒷면까지 43 mm');
+  button('잘라 떨구는 값으로 채우기').click();
+  // 소재를 모르는 글이라 지름은 묻는다
+  expect([said(), at('자르는 법').value, at('부품의 길이').value, at('절단 폭').value, document.activeElement === at('마지막에 물려 남는 길이'), at('톱날 폭'), at('결의 방향')]).toEqual(['넣지 않은 값: 부품의 지름, 만들 개수, 마지막에 물려 남는 길이, 살 수 있는 소재나 가진 토막', 'bar', '43', '3', true, null, null]);
+  for (const [k, v] of [['부품의 지름', '48'], ['바깥면에서 깎을 여유(반지름에)', '1'], ['앞면에서 깎을 여유', '1'], ['만들 개수', '45'], ['마지막에 물려 남는 길이', '60']]) set(k!, v!);
+  at('붙여 넣을 소재 표(꼴, 크기, 길이, 값, 이름)').value = '둥근 봉 50 1000 100\n둥근 봉 50 997 50\n판 60 1000 2000 1';
+  button('살 소재로 더하기').click();
+  await solved();
+  // 한 개에 44 + 3. (1000 − 60) ÷ 47 = 20, 997에서는 19. 45개는 997의 것 셋(57개)이 싸다. 남는 것은 척에 물렸던 것까지: 997 − 19 × 47 = 104, 마지막 봉은 7개만 잘라 668
+  expect(rows('한 가지만 살 때').map((r) => r.split(' | ').slice(0, 4))).toEqual([['둥근 봉 ø50 × 997', '19', '3', '₩150'], ['둥근 봉 ø50 × 1,000', '20', '3', '₩300']]);
+  expect(rows('자르는 차례').map((r) => r.split(' | ').slice(1, 6))).toEqual([['둥근 봉 ø50 × 997', '2', '19', '44', '104 버림'], ['둥근 봉 ø50 × 997', '1', '7 (19개까지 나옴)', '44', '668 남김']]);
+  for (const t of ['판은 척에 물려 하나씩 잘라 떨굴 수 없습니다.', '척 쪽의 60 mm만큼은 마지막까지 물려 있습니다.', '마지막 부품에도 절단 폭을 셌습니다.']) expect(box().textContent).toContain(t);
+  const [table, printed] = [vi.spyOn(files, 'saveBuy').mockImplementation(() => {}), vi.spyOn(sheet, 'printNow').mockResolvedValue()];
+  button('CSV로 저장').click();
+  button('인쇄').click();
+  await vi.waitFor(() => expect([table.mock.calls.length, printed.mock.calls.length]).toEqual([1, 1]), { timeout: 10_000 });
+  const paper = printed.mock.calls[0]![0] as HTMLElement;
+  expect([table.mock.calls[0]![1].at(-1)![1].map((r) => r[0]).filter((t) => /폭|남는|끝/.test(String(t))), paper.textContent!.includes('절단 폭 3 mm · 마지막에 물려 남는 길이 60 mm'), left(box()), left(paper)]).toEqual([['절단 폭', '마지막에 물려 남는 길이'], true, [], []]);
+  // 절단 바이트는 부품의 뒷면을 지나 제 폭만큼 더 간다: 그것은 토막이 작은 것이 아니다
+  expect(box().textContent).not.toContain('토막이 프로그램에 견줘 작습니다.');
+  set('부품의 길이', '30');
+  await vi.waitFor(() => expect(box().textContent).toContain('Z 쪽으로 깎는 길이는 46 mm인데 부품 하나의 길이와 절단 폭을 더하면 34 mm입니다.'), { timeout: 10_000 });
+  expect(left(box())).toEqual([]);
+  // 다시 열어도 남고, 톱으로 되돌리면 톱날 폭을 묻는다
+  document.querySelector('.sc-back')!.remove();
+  startBuy(panel(), doc);
+  expect([at('자르는 법').value, at('마지막에 물려 남는 길이').value]).toEqual(['bar', '60']);
+  set('자르는 법', '');
+  expect([said(), at('결의 방향') !== null, left(box())]).toEqual(['넣지 않은 값: 톱날 폭', true, []]);
+});

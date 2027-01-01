@@ -2,6 +2,9 @@
 import type { Piece } from '../buy';
 import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_DRILL, MOVE_RAPID } from '../model';
 import { oneSeat, seatsOf } from '../seats';
+import { barWork, type BarWork } from '../bar-work';
+import { turnToolRows, type TurnToolTable } from '../sim/turn-setup';
+import { sourceLine } from '../text';
 import type { NcPayload } from './protocol';
 
 export const INCH = 25.4;
@@ -12,11 +15,13 @@ export interface Span {
   size: number[];
   /** 구멍의 가운데들이 벌어진 X · Y(구멍이 없으면 null). 구멍은 늘 부품 안에 있다 — 옆으로 가는 길은 소재 밖까지 나간다(정면 가공 · 들어가고 나오는 길) */
   holes: number[] | null;
-  /** 파일이 적은 소재의 크기 */
+  /** 파일이 적은 소재의 크기. 선반: [바깥지름, (관이면 안지름,) 길이] */
   stock: number[] | null;
+  /** 655차: 선반이 봉에서 잘라 떨구는 부품 하나(없으면 null, 여러 개를 자르면 'many') */
+  bar?: BarWork | 'many' | null;
 }
-/** 기울인 면이 있거나 깎는 이동이 없으면 null */
-export function spanOf(nc: NcPayload): Span | null {
+/** 기울인 면이 있거나 깎는 이동이 없으면 null. turning = 선반 공구에 넣어 둔 값 */
+export function spanOf(nc: NcPayload, turning: TurnToolTable = {}): Span | null {
   // 645차: 여러 자리에 놓은 파일은 부품 하나의 크기를 말한다. 자리마다 다르면 축마다 가장 큰 것
   const l = seatsOf(nc);
   if (l) {
@@ -41,7 +46,7 @@ export function spanOf(nc: NcPayload): Span | null {
   }
   const s = nc.stock;
   const stock = s ? s.max.map((v, k) => (v - s.min[k]!) * f) : null;
-  if (nc.lathe) return { lathe: true, size: [2 * b.max[0] * f, ((face > -Infinity ? face : b.max[2]) - b.min[2]) * f], holes: null, stock: null };
+  if (nc.lathe) return { lathe: true, size: [2 * b.max[0] * f, ((face > -Infinity ? face : b.max[2]) - b.min[2]) * f], holes: null, stock: s && !s.left ? [2 * s.max[0] * f, ...(s.bore ? [2 * s.bore * f] : []), (s.max[2] - s.min[2]) * f] : null, bar: barWork(nc, turnToolRows(nc, (i) => sourceLine(nc.source, i), nc.source.lineCount, turning)) };
   return { lathe: false, size: [(b.max[0] - b.min[0]) * f, (b.max[1] - b.min[1]) * f, high > -Infinity ? Math.max(0, high - low) * f : 0], holes: hole[2]! > -Infinity ? [(hole[2]! - hole[0]!) * f, (hole[3]! - hole[1]!) * f] : null, stock: stock && stock.every((v) => v > 0) ? stock : null };
 }
 

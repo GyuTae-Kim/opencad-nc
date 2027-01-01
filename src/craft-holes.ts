@@ -10,13 +10,14 @@
  * | 드릴 | 온 지름이 갈 데 − 반지름 ÷ tan(끝 각 ÷ 2) |
  * | 온 지름이 갈 데 | 관통: B − 더 나갈 거리. 막힌 구멍: T − 깊이. 막힌 나사와 리머: 그 끝 − 여유(도면이 드릴의 깊이를 적었으면 그것. 그보다 얕으면 짓지 않는다) |
  * | 탭 | 막힌 나사: T − 나사의 깊이 − 앞 끝의 산 수 × P. 끝까지 내는 나사: B − 더 나갈 거리 − 앞 끝의 산 수 × P |
+ * | 나사 밀(655차) | T − 나사의 깊이(끝까지 내면 소재의 두께) − 3P/4 − 앞 끝에서 첫 산의 가운데까지(craft-thread.ts). 탭보다 얕아서 막힌 구멍의 바닥 가까이까지 산을 낸다. 왼나사는 이것으로만 짓는다 |
  * | 카운터보어 | T − 깊이. 공구의 지름이 같으면 곧게, 가늘면 나선으로 내려가 돌아서 |
  * | 접시 | T − (접시의 지름 − 끝 지름) ÷ 2 ÷ tan(각 ÷ 2). 도면의 각과 공구의 각이 다르면 짓지 않는다: 지름이 맞아도 머리가 뜨거나 묻힌다 |
  * | 리머 | 온전히 넓힐 데 − 앞 끝의 기운 길이. 막힌 구멍: T − 깊이. 관통: B − 더 나갈 거리 |
  *
  * 리머는 넣은 이송으로 들어갔다 같은 이송으로 나온다(빠르게 빼면 겉이 긁힌다). 앞 드릴의 지름과 남길 살은 사람이 저마다 넣고, 둘이 맞지 않으면 짓지 않는다.
  *
- * **차례**: 센터 → 드릴 → 카운터보어 → 접시 → 리머 → 탭. 공구 하나는 한 단계에만 쓰이므로, 단계마다 공구를 모으면 구멍마다의 차례를 지키면서 공구를 가장 적게 바꾼다. 다음 구멍으로는 늘 안전 높이로 건너간다.
+ * **차례**: 센터 → 드릴 → 카운터보어 → 접시 → 리머 → 탭 → 나사 밀. 공구 하나는 한 단계에만 쓰이므로, 단계마다 공구를 모으면 구멍마다의 차례를 지키면서 공구를 가장 적게 바꾼다. 다음 구멍으로는 늘 안전 높이로 건너간다.
  *
  * 나사의 안지름은 D − 1.082532 P다(60도 산, 산의 높이 H = P × √3 ÷ 2에서 5/8 H씩 두 쪽). 밑구멍이 그보다 가늘면 탭의 골까지 살에 닿으므로 짓지 않는다. 그 위에서 얼마로 할지는 사람이 정한다.
  *
@@ -24,6 +25,7 @@
  */
 import type { CraftPart, CraftTool } from './craft';
 import type { Cone } from './craft-edge';
+import { tipDepth, type ThreadMill } from './craft-thread';
 
 export interface HoleSpec {
   spots: [x: number, y: number][];
@@ -35,8 +37,8 @@ export interface HoleSpec {
   dia: number;
   /** 온 지름이 갈 깊이(윗면에서). 막힌 구멍이면 있어야 하고, 막힌 나사이면 도면이 적었을 때만 */
   depth: number | null;
-  /** 나사: 온전한 산이 있을 깊이(관통 구멍에서 null이면 바닥까지) */
-  thread: { dia: number; pitch: number; depth: number | null } | null;
+  /** 나사: 온전한 산이 있을 깊이(관통 구멍에서 null이면 바닥까지). 655차: mill = 탭이 아니라 나사 밀로 낸다, left = 왼나사(나사 밀로만) */
+  thread: { dia: number; pitch: number; depth: number | null; mill?: boolean; left?: boolean } | null;
   /** 이 면에서 팔 카운터보어만 */
   bore: { dia: number; depth: number } | null;
   /** 654차: 이 면에서 팔 접시(온 각, 도) */
@@ -57,6 +59,8 @@ export interface HoleTools {
   /** 654차: 접시 공구(각마다 하나. dia = 가장 굵은 데의 지름), 리머(lead = 앞 끝의 기운 길이, leave = 지름으로 남길 살) */
   sinks?: (Bit & { cone: Cone })[];
   reams?: (Bit & { lead: number; leave: number })[];
+  /** 655차: 나사마다의 나사 밀. dia = 나사의 바깥지름, size = 공구의 지름 */
+  tmills?: (Bit & Pick<ThreadMill, 'pitch' | 'left' | 'root' | 'rows' | 'tip' | 'teeth' | 'load' | 'neck' | 'reach' | 'shares' | 'up'> & { size: number; name: string })[];
 }
 export interface HoleJob {
   top: number;
@@ -70,7 +74,7 @@ export interface HoleJob {
   tools: HoleTools;
   mm: number;
 }
-export type HoleRole = 'center' | 'drill' | 'bore' | 'sink' | 'ream' | 'tap';
+export type HoleRole = 'center' | 'drill' | 'bore' | 'sink' | 'ream' | 'tap' | 'tmill';
 /** 묶음 하나에서 공구마다의 끝과 온 지름의 Z */
 interface HoleDepths {
   center: number | null;
@@ -79,6 +83,7 @@ interface HoleDepths {
   bore: number | null;
   sink: number | null;
   ream: number | null;
+  /** 탭이나 나사 밀의 끝 */
   tap: number | null;
   /** 탭이 온전한 산을 낼 깊이까지의 Z */
   thread: number | null;
@@ -88,7 +93,7 @@ export interface HoleOp {
   part: CraftPart;
   sets: number[];
 }
-export type HoleReason = 'pilot-big' | 'pilot-thin' | 'bore-small' | 'bore-deep' | 'bore-thread' | 'pilot-short' | 'thread-deep' | 'depth' | 'break' | 'rest' | 'under' | 'mark' | 'mark-bore' | 'mill' | 'lap' | 'point' | 'sink-angle' | 'sink-small' | 'sink-tool' | 'sink-tip' | 'sink-deep' | 'sink-bore' | 'mark-sink' | 'ream-thin' | 'ream-leave' | 'ream-short' | 'ream-deep' | 'made';
+export type HoleReason = 'pilot-big' | 'pilot-thin' | 'bore-small' | 'bore-deep' | 'bore-thread' | 'pilot-short' | 'mill-short' | 'left-tap' | 'thread-deep' | 'depth' | 'break' | 'rest' | 'under' | 'mark' | 'mark-bore' | 'mill' | 'lap' | 'point' | 'sink-angle' | 'sink-small' | 'sink-tool' | 'sink-tip' | 'sink-deep' | 'sink-bore' | 'mark-sink' | 'ream-thin' | 'ream-leave' | 'ream-short' | 'ream-deep' | 'made';
 /** set = 몇째 묶음(-1이면 모두의 값) */
 export interface HoleWhyNot {
   set: number;
@@ -106,6 +111,8 @@ export const pointOf = (dia: number, angle: number, tip = 0): number => (dia - t
 export const drillFor = (t: HoleTools, s: Pick<HoleSpec, 'dia'>): HoleTools['drills'][number] | undefined => t.drills.find((d) => same(d.dia, s.dia));
 export const millFor = (t: HoleTools, dia: number): HoleTools['mills'][number] | undefined => t.mills.find((d) => same(d.bore, dia));
 export const tapFor = (t: HoleTools, s: { dia: number; pitch: number }): HoleTools['taps'][number] | undefined => t.taps.find((d) => same(d.dia, s.dia) && same(d.pitch, s.pitch));
+/** 655차: 그 나사의 나사 밀 */
+export const tmillFor = (t: HoleTools, s: { dia: number; pitch: number; left?: boolean }): NonNullable<HoleTools['tmills']>[number] | undefined => t.tmills?.find((d) => same(d.dia, s.dia) && same(d.pitch, s.pitch) && d.left === !!s.left);
 /** 온 각이 같은 접시 공구 */
 export const sinkFor = (t: HoleTools, angle: number): NonNullable<HoleTools['sinks']>[number] | undefined => t.sinks?.find((d) => same(d.cone.point, angle));
 export const reamFor = (t: HoleTools, dia: number): NonNullable<HoleTools['reams']>[number] | undefined => t.reams?.find((d) => same(d.dia, dia));
@@ -117,8 +124,10 @@ function depthsOf(j: HoleJob, s: HoleSpec): HoleDepths {
   const { top: T, bottom: B, over, spare, tools } = j;
   const tap = s.thread && tapFor(tools, s.thread);
   const reach = tap ? tap.lead * s.thread!.pitch : 0;
-  const thread = s.thread ? (s.thread.depth === null ? B - over : T - s.thread.depth) : null;
-  const end = thread === null ? null : thread - reach;
+  const mill = s.thread?.mill ? tmillFor(tools, s.thread) : undefined;
+  // 나사 밀은 끝까지 온전한 산을 내므로 바닥을 더 지날 것이 없다
+  const thread = s.thread ? (s.thread.depth === null ? B - (s.thread.mill ? 0 : over) : T - s.thread.depth) : null;
+  const end = thread === null ? null : s.thread!.mill ? T - tipDepth({ depth: T - thread, pitch: s.thread!.pitch, tip: mill?.tip ?? 0 }) : thread - reach;
   const ream = s.ream ? (s.ream.depth === null ? B - over : T - s.ream.depth) - (reamFor(tools, s.ream.dia)?.lead ?? 0) : null;
   const last = end ?? ream;
   const full = s.end === 'thru' ? B - over : s.depth !== null ? T - s.depth : last === null ? T : last - spare;
@@ -176,7 +185,8 @@ export function planHoles(j: HoleJob): { ok: true; ops: HoleOp[]; depths: HoleDe
     if (s.end === 'blind' && s.depth !== null && !(s.depth > 0)) no(k, 'depth', s.depth);
     if (d.full > T - TINY) no(k, 'depth', T - d.full);
     if (t && d.tap !== null) {
-      if (s.end === 'blind' && d.full > d.tap - j.spare + TINY) no(k, 'pilot-short', T - d.full, T - d.tap + j.spare);
+      if (t.left && !t.mill) no(k, 'left-tap');
+      if (s.end === 'blind' && d.full > d.tap - j.spare + TINY) no(k, t.mill ? 'mill-short' : 'pilot-short', T - d.full, T - d.tap + j.spare);
       // 관통 구멍에 깊이를 적은 나사: 바닥보다 깊이 적었으면 잘못 적은 것이다
       if (t.depth !== null && T - t.depth < B - TINY) no(k, 'thread-deep', t.depth, T - B);
     }
@@ -255,7 +265,18 @@ export function planHoles(j: HoleJob): { ok: true; ops: HoleOp[]; depths: HoleDe
   for (const i of order(tools.reams ?? [])) for (const [k, s] of sets.entries()) if (s.ream && !s.made && reamFor(tools, s.ream.dia) === tools.reams![i]) put('ream', k, reams[i]!, depths[k]!.ream!, { cycle: 'ream' });
   for (const i of order(tools.taps)) {
     const t = tools.taps[i]!;
-    for (const [k, s] of sets.entries()) if (s.thread && tapFor(tools, s.thread) === t) put('tap', k, taps[i]!, depths[k]!.tap!, { cycle: 'tap', pitch: t.pitch });
+    for (const [k, s] of sets.entries()) if (s.thread && !s.thread.mill && tapFor(tools, s.thread) === t) put('tap', k, taps[i]!, depths[k]!.tap!, { cycle: 'tap', pitch: t.pitch });
+  }
+  for (const i of order(tools.tmills ?? [])) {
+    const t = tools.tmills![i]!;
+    const tool = of({ ...t, dia: t.size }, { name: t.name });
+    for (const [k, s] of sets.entries()) {
+      if (!s.thread?.mill || s.made || tmillFor(tools, s.thread) !== t) continue;
+      const { pitch, left, root, rows, tip, teeth, load, neck, reach, shares, up } = t;
+      const blind = s.end === 'blind';
+      const thread: ThreadMill = { side: 'in', dia: t.dia, pitch, left, root, rows, tip, teeth, load, neck, reach, shares, up, depth: T - depths[k]!.thread!, bare: s.dia, floor: blind ? depths[k]!.full : B - (j.under ?? 0), spare: blind ? j.spare : 0, made: false, from: 0 };
+      ops.push({ role: 'tmill', sets: [k], part: { ...blank, kind: 'thread', tool, floor: depths[k]!.thread!, cycle: 'drill', draw: { loops: [], islands: [], whole: true, tabs: null, stop: true, spots: [...s.spots] }, ...(blind ? { hole: 'blind' as const } : {}), thread } });
+    }
   }
   return { ok: true, ops, depths };
 }

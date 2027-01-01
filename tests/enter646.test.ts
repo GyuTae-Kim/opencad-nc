@@ -45,8 +45,10 @@ describe('파일의 첫 급속', () => {
     expect(['G0 X-4. Y20.\nG43 H1 Z-3.\n', 'G91 G28 Z0.\nG90 G0 X-4. Y20.\nG43 H1 Z-3.\n', 'G0 X-4. Y20.\nG43 H1 Z50.\nZ-3.\n'].map((t) => hits(HEAD + t + TAIL))).toEqual([[[5, 3]], [[6, 3]], [[6, 3]]]);
   });
   it('소재를 어림했으면 틀림없이 깎는 데로 내려온 것만 말한다: 어림한 소재는 밖에서 들어가는 길까지 담는다', () => {
-    const at = (x: number, head = ''): string => `${HEAD}${head}G90 G0 X${x}. Y20.\nG43 H1 Z-3.\nG1 X30. F200.\nY30.\nX5.\nY5.\nX30.\nG0 Z80.\nM30\n`;
+    const at = (x: number, head = '', shut = 'Y20.\n'): string => `${HEAD}${head}G90 G0 X${x}. Y20.\nG43 H1 Z-3.\nG1 X30. F200.\nY30.\nX5.\nY5.\nX30.\n${shut}G0 Z80.\nM30\n`;
     expect([hits(at(5), true), hits(at(15), true), hits(at(5), false), hits(at(5, 'G91 G28 Z0.\n'), true), hits(at(15, 'G91 G28 Z0.\n'), true)]).toEqual([[], [[5, 3]], [[5, 3]], [], [[6, 3]]]);
+    // 655차: 고리를 닫지 않은 길은 밖에서 ㄱ자로 꺾어 들어왔다 나간 것일 수 있다(소재가 Y25 위에만 있어도 이 길이 된다): 틀림없다고 하지 않는다
+    expect(hits(at(15, '', ''), true)).toEqual([]);
   });
   it('되감아 다시 깎아도 한 번이고, 급속의 색으로 표시한다', () => {
     const nc = read(`${HEAD}G0 X20. Y20.\nG43 H1 Z-3.\n${TAIL}`);

@@ -46,6 +46,11 @@ export interface PartValues {
   spare: number | null;
   /** 643차: 한 봉에 섞어 자를 다른 부품 */
   more?: MixRow[];
+  /** 655차: 봉을 선반에 물린 채 하나씩 잘라 떨군다(없으면 톱으로 토막을 낸다). 둥근 것과 육각에서만. 이때 top은 앞면에서만, bottom은 뒷면에 남길 여유다(둘째 물림에서 깎음) */
+  way?: 'bar';
+  /** 봉 작업: 절단 바이트의 폭과 마지막에 물려 남는 길이 */
+  cut?: number | null;
+  rest?: number | null;
 }
 /** 643차: 함께 자를 부품 한 줄. size = 여유와 물리는 몫까지 든 토막 */
 export interface MixRow {
@@ -59,6 +64,9 @@ export const PART_SIZES: Record<PartShape, number> = { box: 3, round: 2, hex: 2,
 /** 파이프나 속이 빈 부품의 안지름이 바깥지름보다 작지 않다 */
 export const thinWall = (shape: BarShape | PartShape, size: readonly (number | null)[]): boolean => shape === 'tube' && typeof size[0] === 'number' && typeof size[1] === 'number' && size[1] >= size[0];
 
+/** 655차: 봉을 물린 채 잘라 떨구는 것으로 셈하나 */
+export const feeds = (v: Pick<PartValues, 'shape' | 'way'>): boolean => v.way === 'bar' && v.shape !== 'box';
+
 /** 여유와 물리는 몫까지 더한 토막. 크기를 다 넣지 않았으면 null */
 export function pieceOf(v: PartValues): Piece | null {
   const size = v.size.slice(0, PART_SIZES[v.shape]);
@@ -67,10 +75,12 @@ export function pieceOf(v: PartValues): Piece | null {
   if (v.basis === 'blank') return { shape: v.shape, size: size as number[] };
   const [side, top, bottom, hold] = [v.side ?? 0, v.top ?? 0, v.bottom ?? 0, v.hold ?? 0];
   if (v.shape === 'box') return { shape: 'box', size: [a! + 2 * side, b! + 2 * side, c! + top + bottom + hold] };
+  /** 길이에 더하는 것: 봉 작업은 앞면의 살과 뒷면에 남길 여유(물리는 몫은 봉마다 한 번이라 토막에 들지 않는다) */
+  const ends = feeds(v) ? top + bottom : 2 * top + hold;
   // 구멍은 여유만큼 작게 시작한다. 0 밑이면 속이 찬 토막이다
-  if (v.shape === 'tube') return { shape: 'tube', size: [a! + 2 * side, Math.max(0, b! - 2 * side), c! + 2 * top + hold] };
+  if (v.shape === 'tube') return { shape: 'tube', size: [a! + 2 * side, Math.max(0, b! - 2 * side), c! + ends] };
   // 육각은 맞변을 깎지 않고 그대로 쓴다
-  return { shape: v.shape, size: [a! + (v.shape === 'round' ? 2 * side : 0), b! + 2 * top + hold] };
+  return { shape: v.shape, size: [a! + (v.shape === 'round' ? 2 * side : 0), b! + ends] };
 }
 export const barOf = (r: Pick<StockRow, 'shape' | 'size' | 'length'>): Bar | null => {
   const size = r.size.slice(0, BAR_SIZES[r.shape]);
@@ -87,11 +97,13 @@ export const pounds = (kg: number): number => kg / LB;
 /** 셈의 물음. shop · have의 번호는 표의 줄 번호로 되돌린다 */
 export function askOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], have: readonly HaveRow[], density: number | null, volume: (b: Bar) => number): { ask: BuyAsk; shop: number[]; have: number[] } | null {
   const piece = pieceOf(v);
-  if (!piece || !v.count || saw.kerf === null) return null;
+  const bar = feeds(v);
+  const kerf = bar ? (v.cut ?? null) : saw.kerf;
+  if (!piece || !v.count || kerf === null || (bar && (v.rest ?? null) === null)) return null;
   const rows = shop.flatMap((r, i) => ((bar) => (bar ? [{ i, bar, price: priceOf(r, volume(bar), density) }] : []))(barOf(r)));
   const own = have.flatMap((r, i) => ((bar) => (bar && r.count ? [{ i, bar, count: r.count }] : []))(barOf(r)));
   return {
-    ask: { piece, grain: v.grain === null ? null : v.shape === 'box' ? v.grain : 0, count: v.count + (v.spare ?? 0), kerf: saw.kerf, end: saw.end ?? 0, edge: saw.edge ?? 0, keep: saw.keep, shop: rows.map(({ bar, price }) => ({ bar, price })), have: own.map(({ bar, count }) => ({ bar, count })) },
+    ask: { piece, grain: bar ? 0 : v.grain === null ? null : v.shape === 'box' ? v.grain : 0, count: v.count + (v.spare ?? 0), kerf, ...(bar ? { hold: v.rest! } : {}), end: saw.end ?? 0, edge: saw.edge ?? 0, keep: saw.keep, shop: rows.map(({ bar, price }) => ({ bar, price })), have: own.map(({ bar, count }) => ({ bar, count })) },
     shop: rows.map((x) => x.i),
     have: own.map((x) => x.i),
   };
@@ -100,7 +112,7 @@ export function askOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], 
 /** 643차: 섞어 자르기의 물음(644차부터 판도 함께). 다 넣지 않은 줄이 있거나 부품이 하나면 null */
 export function mixAskOf(v: PartValues, saw: SawValues, shop: readonly StockRow[], have: readonly HaveRow[], density: number | null, volume: (b: Bar) => number): { ask: MixAsk; shop: number[]; have: number[] } | null {
   const one = askOf(v, saw, shop, have, density, volume);
-  if (!one || !v.more?.length) return null;
+  if (!one || !v.more?.length || feeds(v)) return null;
   const { piece: first, grain, count, ...rest } = one.ask;
   const parts: MixPart[] = [{ piece: first, grain, count }];
   for (const r of v.more) {

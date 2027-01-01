@@ -20,7 +20,7 @@ import { FLAG_MACHINE_EST, FLAG_START_EST, MOVE_ARC, MOVE_RAPID, PLANE_AXES } fr
 import type { BodyTouch, HeightGrid, SimRegions } from './grid';
 import { toFacePoint } from './face';
 import type { Flesh } from './flesh';
-import { looseRapid } from './guess';
+import { looseRapid, underRapid } from './guess';
 import type { CutLoad } from './load';
 import { bodySeen, type PreparedTool, type ToolBody } from './tool';
 
@@ -212,6 +212,8 @@ export class SimEngine {
   events: SimEvent[] = [];
   /** 576차: 자루·홀더가 소재에 닿은 이동(이동 차례, 한 이동에 자루·홀더 하나씩까지) */
   hits: SimHit[] = [];
+  /** 655차: 사건 가운데, 어림한 소재에서만 닿은 급속(이동 차례). 길은 틀림없는 데(SimMoves.guess)를 지나도 거기 살이 이미 깎여 나갔으면 여기에 든다. 어림한 바닥보다 더 깊이 지난 것도(guess.ts underRapid) */
+  loose: number[] = [];
   /** 지금까지 한 일(살펴본 마디 수, 되감아도 줄지 않음) */
   work = 0;
   /** 되감은 횟수 */
@@ -289,6 +291,9 @@ export class SimEngine {
     this.done = cp ? cp.move : 0;
     this.partial = 0;
     this.events.length = cp ? cp.events : 0;
+    while (this.loose.length && this.loose[this.loose.length - 1]! >= this.done) this.loose.pop();
+    // 첫 이동 앞의 급속은 처음부터 다시 볼 때 다시 적는다
+    if (!this.done) this.loose = [];
     this.hits.length = cp ? cp.hits : 0;
     this.sinceCp = 0;
   }
@@ -343,14 +348,45 @@ export class SimEngine {
   /** 646차: 첫 이동 앞의 급속이 소재 안에서 끝났으면 이동 -1의 사건으로. 걷어 낸 살은 전처럼 첫 이동의 것으로 셈한다 */
   private enter(): void {
     if (!this.moves.entry) return;
-    const depth = this.sunk(-1, this.paints(-1));
-    if (depth > this.rapidTol) this.events.push({ move: -1, depth });
+    this.grid.paintRapid = this.paints(-1);
+    const depth = this.sunk(-1, true);
+    this.settle(-1);
+    if (depth > this.rapidTol) this.note(-1, depth);
+  }
+  /** 급속의 사건을 적는다. sure = 틀림없는 데의 살에 닿았나. 재생 자리에서 나눠 깎은 이동은 한 몫이라도 틀림없이 닿았으면 그렇다 */
+  private note(i: number, depth: number, sure = this.sure): void {
+    const last = this.events[this.events.length - 1];
+    const was = last && last.move === i;
+    if (was) last.depth = Math.max(last.depth, depth);
+    else this.events.push({ move: i, depth });
+    if (!sure && !was) this.loose.push(i);
+    else if (sure && this.loose[this.loose.length - 1] === i) this.loose.pop();
+  }
+  /** 마지막으로 본 급속이 틀림없는 데의 살에 닿았나. 소재를 넣은 문서에서는 늘 그렇다 */
+  private sure = true;
+  /** 655차: 모아 둔 마디(grid.ts watch)에서, 급속이 틀림없는 데의 살을 깎았는지 보고 칠한다 */
+  private settle(i: number): void {
+    const { grid: g } = this;
+    const w = g.watch;
+    if (!w) return;
+    g.watch = null;
+    this.sure = w.met;
+    if (w.met && i < (this.moves.doubt ?? Infinity)) g.redden(w.cut);
   }
   /** 급속 i가 지난 살을 급속의 색으로 칠하나: 깎지 않은 이동의 뒤도 아니고, 어림한 소재에서만 닿은 것도 아닐 때 */
   private paints(i: number): boolean {
-    const { moves: m } = this;
-    if (i >= (m.doubt ?? Infinity)) return false;
-    return !m.guess || (i >= 0 && m.kind[i] !== MOVE_RAPID) || !looseRapid(m, i, this.toolFor(m.tool[Math.max(0, i)]!).r, this.grid.spec.top, this.rapidTol);
+    const { moves: m, grid: g } = this;
+    this.sure = true;
+    // 재생 자리에서 나눠 깎는 이동: 앞의 몫이 틀림없이 닿았으면 나머지도 그 색으로
+    const last = this.events[this.events.length - 1];
+    const known = last?.move === i && this.loose[this.loose.length - 1] !== i;
+    if (!known && m.guess && (i < 0 || m.kind[i] === MOVE_RAPID)) {
+      const t = this.toolFor(m.tool[Math.max(0, i)]!);
+      this.sure = !looseRapid(m, i, t.r, g.spec.top, this.rapidTol);
+      // 655차: 길이 틀림없는 데를 지나도 거기 살이 이미 깎여 나갔으면, 닿은 것은 어림한 소재의 나머지다. 깎는 마디를 모았다가 settle에서 가른다
+      if (this.sure) g.watch = { boxes: m.guess, met: false, cut: [] };
+    }
+    return this.sure && i < (m.doubt ?? Infinity);
   }
   private landing(i: number, load: CutLoad | null): number {
     const { moves: m, grid: g } = this;
@@ -363,7 +399,8 @@ export class SimEngine {
     load?.done();
     g.trace = null;
     load?.end();
-    if (r.rapidDepth > this.rapidTol) this.events.push({ move: i, depth: r.rapidDepth });
+    this.settle(i);
+    if (r.rapidDepth > this.rapidTol) this.note(i, r.rapidDepth);
     const w = r.visited + 8;
     this.work += w;
     return w;
@@ -427,10 +464,11 @@ export class SimEngine {
     eachChord(m, i, frac, this.chordTol, seg);
     g.trace = null;
     if (load && frac >= 1) load.end();
-    if (rapid && depth > this.rapidTol) {
-      const last = this.events[this.events.length - 1];
-      if (last && last.move === i) last.depth = Math.max(last.depth, depth);
-      else this.events.push({ move: i, depth });
+    this.settle(i);
+    if (rapid && depth > this.rapidTol) this.note(i, depth);
+    else if (rapid && frac >= 1) {
+      const under = underRapid(m, i, t.r, g.spec.bottom, this.rapidTol);
+      if (under) this.note(i, under, false);
     }
     touched?.forEach((q, k) => {
       if (!q.depth) return;

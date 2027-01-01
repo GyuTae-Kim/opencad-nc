@@ -89,7 +89,7 @@ describe('밀링의 어림한 소재', () => {
     const box = defaultStock({ cutBounds: nc.cutBounds!, units: 'mm', moves: m }, 5)!;
     const e = new SimEngine(moves, new HeightGrid(gridFor(box, 200)), () => prepareTool({ kind: 'flat', diameter: 10, corner: 0, angle: 118 }));
     e.advance({ move: m.count, frac: 0 });
-    const got = rapidEventRows(e.events, m.line, [], undefined, Infinity, nc.entry, (i) => looseRapid(moves, i, 5, box.max[2], 0.01));
+    const got = rapidEventRows(e.events, m.line, [], undefined, Infinity, nc.entry, (i) => e.loose.includes(i) || looseRapid(moves, i, 5, box.max[2], 0.01));
     // 확실하지 않은 것만 있으면 급속의 색으로 칠하지 않는다
     expect(e.grid.mark.some((v) => v === 1)).toBe(got.rows.length > 0);
     return [got.rows.map((r) => r.line + 1), got.loose.map((r) => r.line + 1)];
@@ -100,6 +100,24 @@ describe('밀링의 어림한 소재', () => {
     expect(look(`${OUT}${RING}${OUT.replace('Z-3.', 'Z-6.')}${RING}`)).toEqual([[], [6, 15]]);
     // 파일의 첫 급속이 낮은 데로 온 것도 갈라 말한다
     expect(look(`G0 X-20. Y-5.\nG43 H1 Z-3.\n${RING}`)).toEqual([[], [5]]);
+  });
+  it('655차: ㄱ자로 꺾어 들어온 길의 꺾인 자리는 소재가 아니다. 길이 부품을 지나도 거기 살이 이미 깎여 나갔으면 확실하지 않다고 한다', () => {
+    const CORNER = 'G0 X-20. Y-20.\nG43 H1 Z5.\nG0 Z-1.\nG1 X-5. F200.\nY-5.\nX105.\nY65.\nX-5.\nY-20.\nG0 Z50.\n';
+    // 꺾인 자리(X-5 Y-20) 곁의 급속: 전에는 Y-10까지를 틀림없는 소재로 보았다
+    expect(look(`${CORNER}G0 X-20. Y-12.\nZ-1.\nX120.\nG0 Z50.\n`)[0]).toEqual([]);
+    // 윗면을 Z-1까지 걷은 뒤 Z-0.5로 부품 위를 지난다. 어림한 소재에서 걷지 않은 것은 부품의 밖뿐이다
+    const face = [5, 11, 17, 23, 29, 35, 41, 47, 53, 59].map((y, k) => `G1 X${k % 2 ? -12 : 112}. Y${y}. F200.\n${k < 9 ? `Y${y + 6}.\n` : ''}`).join('');
+    const over = (z: number): string => `G0 X-12. Y5.\nG43 H1 Z5.\nG0 Z-1.\n${face}G0 Z50.\n${CORNER}G0 X50. Y-30.\nG0 Z${z}\nY90.\nG0 Z50.\n`;
+    const line = 4 + over(0).split('\n').indexOf('Y90.');
+    const [low, high] = [look(over(-3)), look(over(-0.5))];
+    expect([low[0].includes(line), high[0].includes(line), high[1].includes(line)]).toEqual([true, false, true]);
+  });
+  it('655차: 앞의 급속이 어림한 바닥까지 걷은 길을 더 깊이 지나도 적는다(실제 소재가 더 두꺼우면 거기서 부딪힌다). 바닥보다 얕으면 말하지 않는다', () => {
+    const pass = (z: number): string => `G0 X30. Y30.\nG43 H1 Z${z}\nG0 X70.\nG0 Z50.\n`;
+    const pocket = 'G0 X50. Y30.\nG43 H1 Z5.\nG1 Z-1. F90.\nG1 X80. F200.\nY55.\nX20.\nY5.\nX80.\nY30.\nG0 Z50.\n';
+    // 깎은 데가 Z-1까지라 어림한 바닥은 Z-3이다. 첫 급속(5 · 6줄)이 바닥까지 걷고, 둘째(9 · 10줄)는 Z-6으로 간다
+    expect(look(`${pass(-3)}${pass(-6)}${pocket}`)).toEqual([[5, 6], [9, 10]]);
+    expect(look(`${pass(-3)}${pass(-3)}${pocket}`)).toEqual([[5, 6], []]);
   });
   it('겉모습이 같은 진짜는 그대로 말한다: 부품을 가로지름 · 부품 위에서 내려감 · 구멍 자리로 내려감 · 포켓의 가운데로 내려감', () => {
     const list = [

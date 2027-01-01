@@ -354,6 +354,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/craft-ui.ts', "cards.setAttribute('aria-label', SETUP[1])", 1, '첫 물림의 가공들의 묶음의 이름(누를 칸 아님, 654차)'],
   ['src/app/craft-ui.ts', "cards.removeAttribute('aria-label')", 1, '셈 밖 — 한 번만 물리면 묶음의 이름을 뗌(654차)'],
   ['src/app/craft-ui.ts', "rear.setAttribute('aria-label', SETUP[2])", 1, '둘째 물림의 가공들의 묶음의 이름(누를 칸 아님, 654차)'],
+  ['src/app/craft-thread-ui.ts', "document.activeElement!.getAttribute('aria-label')", 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 655차)'],
   ['src/app/craft-holes-ui.ts', 'const named = (e: Element)', 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 653차)'],
   ['src/app/craft-holes-ui.ts', "maxlength: 2000, 'aria-label': '구멍의 번호'", 1, '묶음의 구멍의 번호 — 칸 앞의 보이는 글 「번호」를 담음(653차)'],
   ['src/app/craft-holes-ui.ts', "class: 'cr-set', role: 'group', 'aria-label'", 1, '묶음 하나의 칸들의 이름(누를 칸 아님, 보이는 제목과 같음, 653차)'],
