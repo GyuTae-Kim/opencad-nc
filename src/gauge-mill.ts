@@ -273,7 +273,7 @@ export function* millSpots(g: MillGauge): Generator<void, MillSpots> {
     const line = holes.line[h]!;
     // 더 굵은 공구가 뒤에서 넓힌 구멍의 벽은 남지 않는다
     const s = shapeOf(tool);
-    if (t?.sure && s && !swept(x + s.r + eps, y, Math.max(z + s.r * s.slope + eps, stock.min[2]! + eps))) {
+    if (t?.sure && s && !swept(x + s.r + eps, y, Math.max(z + (s.r - s.flat) * s.slope + eps, stock.min[2]! + eps))) {
       const same0 = drilled.find((d) => d.end.tool === tool);
       if (!same0) drilled.push({ x, y, r: s.r, inner: true, z, end: { tool, line, terms: [], why: holes.cycle[h]! % 100 === 85 || holes.cycle[h]! % 100 === 86 || holes.cycle[h]! % 100 === 76 ? 'bar' : 'drill' }, wcs: g.wcs(move), move });
     }

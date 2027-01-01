@@ -18,6 +18,7 @@ import { defaultSettings } from '../../src/app/settings';
 import * as sheet from '../../src/app/sheet';
 import { SimView, type SimHost } from '../../src/app/sim';
 import { checkRest, makeRest } from '../../src/rest';
+import { lineEdge } from '../../src/rest-curve';
 import type { RestJob } from '../../src/worker/rest.worker';
 
 const run = <T>(g: Generator<unknown, T>): T => {
@@ -62,6 +63,7 @@ const go = async (want: RegExp): Promise<void> => {
 const rows = (): string[] => [...box().querySelectorAll('table[aria-label="살이 남은 자리"] tbody tr')].map((r) => [...r.children].map((c) => c.textContent).join(' | '));
 let drawn = 0;
 let doc: NcDoc;
+let reopen = (): void => {};
 function open(text: string, as?: 'outline', stock = true): void {
   document.querySelector('#app')!.replaceChildren(document.createElement('main'));
   const bytes = new TextEncoder().encode(text);
@@ -71,7 +73,8 @@ function open(text: string, as?: 'outline', stock = true): void {
   const host = { viewer: { getCamera: () => null }, applyDoc: () => drawn++, doc, settings: defaultSettings(), touch: false, viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => false, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet };
   const sim = new SimView({ ...host, viewer: null } as unknown as SimHost);
   sim.setOptions({ res: 256, ...(stock ? { stock: { min: [0, 0, -20], max: [60, 40, 0] } } : {}) });
-  startRest({ doc, body: document.querySelector('main')!, host: { ...host, simLoader: async () => sim } } as unknown as InfoPanel, doc);
+  reopen = () => startRest({ doc, body: document.querySelector('main')!, host: { ...host, simLoader: async () => sim } } as unknown as InfoPanel, doc);
+  reopen();
 }
 const VALUES = { '공구 번호나 이름': '7', '작은 공구의 지름': '4', '작은 공구의 날 수': '3', '작은 공구의 날 길이': '12', '작은 공구의 홀더 밖 길이': '25', 회전수: '5000', '깎는 이송': '450', '내려가는 이송': '120', '한 번에 내려가는 깊이': '2.5', '옆으로 먹는 폭': '1', '벽에 남길 여유': '0', '안전 높이': '50', '이송으로 내려가기 시작하는 높이': '2' };
 const fill = (): void => {
@@ -102,6 +105,25 @@ afterAll(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   document.body.replaceChildren();
+});
+
+it('도면에서 지어 연 문서면 가운데 길뿐이어도 도면의 선을 윤곽으로 쓰고 귀의 모양을 묻지 않는다. 높이는 지을 때의 것이다(650차)', async () => {
+  open(CENTER);
+  const at: [number, number][] = [[10, 10], [50, 10], [50, 30], [10, 30]];
+  const nc = doc.nc!;
+  doc.drawnBy = { nc, rims: at.map((p, k) => ({ e: lineEdge(...p, ...at[(k + 1) % 4]!), side: 1, floor: -5, from: 0, to: nc.source.lineCount, r: 5, leave: 0 })), safe: 50, near: 3, top: 0 };
+  button('닫기').click();
+  reopen();
+  const value = (label: string): string => box().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.value;
+  expect([['안전 높이', '이송으로 내려가기 시작하는 높이', '소재 윗면의 높이'].map(value), box().textContent!.includes('이 프로그램을 지은 도면의 선을 윤곽으로 씁니다.'), left(box())]).toEqual([['50', '3', '0'], true, []]);
+  fill();
+  await go(/^살이 남은 자리 4곳 가운데 4곳을/);
+  expect([box().textContent!.includes('공구의 가운데 길이 만든 벽'), rows().map((r) => r.split(' | ')[1])]).toEqual([false, ['X10 Y10 Z-5', 'X50 Y10 Z-5', 'X50 Y30 Z-5', 'X10 Y30 Z-5']]);
+  // 다시 읽어 문서가 바뀌었으면 줄이 달라졌을 수 있어 쓰지 않는다
+  doc.drawnBy = { ...doc.drawnBy, nc: { ...nc } };
+  button('닫기').click();
+  reopen();
+  expect(box().textContent!.includes('이 프로그램을 지은 도면의 선을 윤곽으로 씁니다.')).toBe(false);
 });
 
 it('넣지 않은 값을 말하고, 다 넣으면 귀마다의 답과 새 프로그램이 나온다. 저장 · 인쇄 · CSV · 3D', async () => {

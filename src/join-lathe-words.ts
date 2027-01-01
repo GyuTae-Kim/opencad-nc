@@ -24,7 +24,7 @@ import { EST, FLOW, NO_END, SKIP, STEP, Stop, VAR, bareText, stop } from './plac
 import type { Why } from './restart';
 import { runPieces } from './sim/turn-line';
 import { turnSpins } from './sim/turn-setup';
-import { CODE_DWELL, CODE_M, CODE_T, STEP_CALL, STEP_CTRL, STEP_LOOP, STEP_SET } from './steps';
+import { CODE_DWELL, CODE_M, CODE_T, STEP_CALL, STEP_CTRL, STEP_LOOP, STEP_SET, type NcSteps } from './steps';
 import { sieLine, type SieLine, type Token } from './words';
 
 type Doc = TurnDoc & WordsDoc;
@@ -273,17 +273,17 @@ function* read(k: number, doc: Doc, wide: number, whole: boolean): Generator<voi
       } else if (FRAME_WORD.test(c) || c === 'G58' || c === 'G59') stop(ODD_FRAME(c), line);
       else if (CIRCULAR.test(c)) stop(ON_FACE(c), line);
       else if (/^\$(?:P_UIFR|TC_)/.test(c) && t.as === 'set') stop(SYSTEM_SET, line);
-      else if (c === 'SETMS') put('master', t.as === 'call' ? src.slice(t.at, t.end).replace(/\s/g, '').toUpperCase() : 'SETMS');
+      else if (c === 'SETMS') put('master', s.mains.get(q) ? `SETMS(${s.mains.get(q)})` : 'SETMS');
       else if (c === 'LIMS') put('lims', src.slice(t.at, t.end).replace(/\s/g, '').toUpperCase(), 'cap');
       else if (c === 'S' && t.as !== 'name') {
         if (stops) {
           put(has(/^G26$/) ? 'top' : 'low', `${has(/^G26$/) ? 'G26' : 'G25'} S${val(t)}`, 'cap');
         } else if (!has(/^G4$/)) put('speed', `S${/^[\d.]/.test(val(t)) ? '' : '='}${val(t)}`);
       } else if (/^S\d+$/.test(c)) {
-        if (masterOf(next.master) === Number(c.slice(1))) put('speed', `${c}=${val(t)}`);
+        if ((masterOf(next.master) || 1) === Number(c.slice(1))) put('speed', `${c}=${val(t)}`);
         else if (!out.foreign.has(c)) out.foreign.set(c, line);
       } else if (/^M\d+$/.test(c)) {
-        const own = masterOf(next.master) === Number(c.slice(1));
+        const own = (masterOf(next.master) || 1) === Number(c.slice(1));
         if (own && t.v !== null && t.v >= 3 && t.v <= 5) put('spin', `M${t.v}`);
         else if (!out.foreign.has(c)) out.foreign.set(c, line);
       } else if (c === 'M' && t.v !== null) {
@@ -370,8 +370,8 @@ function* read(k: number, doc: Doc, wide: number, whole: boolean): Generator<voi
 const quiet = (x: SieLine): boolean => x.odd === null && x.tokens.every((t) => (t.c === 'M' && (t.v === 0 || t.v === 1)) || (t.c === 'MSG' && t.as === 'call'));
 /** LIMS=2500 · G26 S3000 · S1=900에 적은 수 */
 const valueOf = (t: string): number => Number(/[-+]?[\d.]+$/.exec(t)?.[0] ?? NaN);
-/** SETMS(3) → 3. 적지 않았으면 1 */
-const masterOf = (t: string): number => Number(/\((\d+)\)/.exec(t)?.[1] ?? 1);
+/** SETMS(3) → 3. 적지 않았거나 번호가 없으면 0: 기계가 정한 주축이고, 1번이 아닌 기계도 있다 */
+const masterOf = (t: string): number => Number(/\((\d+)\)/.exec(t)?.[1] ?? 0);
 /** TRANS 뒤에 적은 거리. 수가 아니면 null */
 function slideOf(rest: readonly Token[], diam: string): Slide | null {
   const out = { ...NO_SLIDE, diam };
@@ -777,7 +777,7 @@ export function* makeTurnWords(parts: readonly TurnPart[], ask: TurnAsk): Genera
     const modal = opened(rely, relies, [['abs', 'G90'], ['plane', 'G18'], ['comp', 'G40'], ['diam', b0.diam!], ['mode', b0.mode!], ['motion', 'G0']]);
     const over = capped(caps, r0, -1);
     const top = [
-      ...(rely.used.has('master') && codes('master').some((c) => masterOf(c) !== 1) ? ['SETMS'] : []),
+      ...(rely.used.has('master') && codes('master').some(masterOf) ? ['SETMS'] : []),
       ...(over.add ? [over.add] : []),
       ...(rely.used.has('cycle') && codes('cycle').includes('true') ? ['MCALL'] : []),
       ...unit,
@@ -875,10 +875,17 @@ function sameWords(r: Read, i: number, text: string, end: boolean, slid: boolean
     return t.c === u.c && t.as === u.as && (t.as === 'text' || bare(src.slice(t.at, t.end)) === bare(text.slice(u.at, u.end)));
   });
 }
+/** 블록을 돈 뒤의 주도 주축(0 = 기계가 정한 것)과, 그때까지 고른 적이 있는가 */
+function mainsOf(s: NcSteps): { at(q: number): number; said(q: number): boolean } {
+  const on2 = new Uint8Array(s.count);
+  const [first = Infinity] = s.mains.keys();
+  for (const [q, n] of s.mains) on2.fill(n, q);
+  return { at: (q) => (q < 0 ? 0 : on2[q]!), said: (q) => q >= first };
+}
 const wcsIndex = (n: string): number => (Number(n.slice(1)) < 60 ? Number(n.slice(1)) - 54 : Number(n.slice(1)) - 499);
 
 /**
- * 지은 파일(now)을 다시 읽은 것이 처음 프로그램들과 같은가: 돈 줄의 차례 · 줄마다의 낱말 · 공구 · 좌표계 · 멈춤과 날 번호 · 이동과 상태를 하나하나 보고, 깎은 모양까지 견준다.
+ * 지은 파일(now)을 다시 읽은 것이 처음 프로그램들과 같은가: 돈 줄의 차례 · 줄마다의 낱말 · 공구 · 주도 주축 · 좌표계 · 멈춤과 날 번호 · 이동과 상태를 하나하나 보고, 깎은 모양까지 견준다.
  * 봐주는 것은 셋이다: 이음 뒤 처음 깎기까지 다가가는 급속의 길, 기계 좌표의 어림한 자리, 처음에 없던 회전수 한도가 남은 것(말한다).
  */
 export function* checkTurnWords(parts: readonly TurnPart[], now: TurnDoc, made: TurnJoined<Read>): Generator<void, Told> {
@@ -938,6 +945,9 @@ export function* checkTurnWords(parts: readonly TurnPart[], now: TurnDoc, made: 
   };
   const [threadB, threadA] = [threadsOf(now), parts.map((p) => threadsOf(p.doc))];
   const [codeB, codeA] = [codesOf(now), parts.map((p) => codesOf(p.doc))];
+  const [mainB, mainA] = [mainsOf(s), parts.map((p) => mainsOf(p.doc.steps!))];
+  /** 주도 주축을 고르기 앞에 그것을 쓴 줄: 파일의 끝에 다른 주축이 남으면 다음 번에는 그 주축이 돈다 */
+  let bareMain = -1;
   const toolB = called!.map((l) => new Map([...l].map(([t, text]) => [t, t ? calledTool(now as Doc, text) : 0])));
   const tol = now.units === 'inch' ? 2e-6 : 5e-5;
   const L = text;
@@ -955,6 +965,7 @@ export function* checkTurnWords(parts: readonly TurnPart[], now: TurnDoc, made: 
     const [c, d] = [s.move[q]!, s.move[q + 1] ?? b.count];
     const line = s.line[q]!;
     const id = source[line]!;
+    if (bareMain < 0 && id >= 0 && !mainB.said(q) && (b.kind.subarray(c, d).some((x) => x !== MOVE_RAPID) || L.s(line).tokens.some((t) => (t.c === 'M' ? t.v !== null && t.v >= 3 && t.v <= 5 : t.c === 'S' || t.c === 'LIMS')))) bareMain = id;
     if (id < 0) {
       if (L.s(line).tokens.some((t) => t.c === 'M' && t.v === 0)) halts++;
       if (d > c) return bad('끼운 줄', 0, -1);
@@ -985,6 +996,8 @@ export function* checkTurnWords(parts: readonly TurnPart[], now: TurnDoc, made: 
       const name = t1 ? L.text(line).slice(t1.from, t1.end).trim() : '';
       if (!t1 || (t1.v !== null ? String(t1.v) : name) !== called![k]!.get(t0)) return bad('공구', k, l0);
     }
+    // 첫 프로그램의 끝(M30)은 뒤 프로그램들 다음에 돈다
+    if (n <= want.length - tail.length && (mainA[k]!.at(q0 - 1) !== mainB.at(q - 1) || mainA[k]!.at(q0) !== mainB.at(q))) return bad('주도 주축', k, l0);
     const [x0, x1] = [codeA[k]![q0]!, codeB[q]!];
     const moved = new Map([...maps[k]!.wcs].map(([u, v]) => [Number(u.slice(1)) * 10, Number(v.slice(1)) * 10]));
     if (x0.length !== x1.length || x0.some((v, i) => (moved.get(v) ?? v) !== x1[i])) return bad('코드', k, l0);
@@ -1052,6 +1065,7 @@ export function* checkTurnWords(parts: readonly TurnPart[], now: TurnDoc, made: 
     loose = false;
   }
   if (halts) return bad('멈춤', 0, -1);
+  if (bareMain >= 0 && mainB.at(s.count - 1)) return bad('주도 주축', partOf(bareMain), bareMain - starts[partOf(bareMain)]!);
   if (n !== want.length) return bad('차례', want[n]![0], reads[want[n]![0]]!.doc.steps!.line[want[n]![1]]!);
   return yield* sameShape(parts, made, leads, moves);
 }

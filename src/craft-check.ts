@@ -123,8 +123,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   const engine = new SimEngine(
     { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: now.arcs.center, arcPlane: now.arcs.plane, arcSweep: now.arcs.sweep, entry: true },
     grid,
-    // 모따기 공구는 끝이 뾰족한 날로: 실제보다 덜 깎은 것으로 보아야 뒤의 급속이 남은 살을 지나는 것을 놓치지 않는다
-    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118 }))(tools.get(k)!),
+    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
     { rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity },
   );
   while (!engine.advance({ move: m.count, frac: 0 }, 8)) yield;

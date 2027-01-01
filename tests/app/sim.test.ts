@@ -429,12 +429,13 @@ describe('깎기 탭', () => {
     expect(coarseTips(body)).toEqual([
       ['P', 'hint coarse-only', simHint, simHint],
       ['P', 'hint coarse-only', null, angleTip],
+      ['P', 'hint coarse-only', null, '평평한 끝의 지름입니다. 지름과 같은 단위로, 빈칸이나 0이면 뾰족한 날입니다.'],
     ]);
     expect(body.querySelector<HTMLInputElement>('input[aria-label="T3 끝 각(도)"]')!.title).toBe(angleTip);
     // 공구 표: 주석의 지름·이름(T3 DRILL은 드릴)
     const kinds = [...body.querySelectorAll<HTMLSelectElement>('table.sim-tools select')].map((s) => s.value);
     expect(kinds).toEqual(['flat', 'flat', 'drill']);
-    const dias = [...body.querySelectorAll<HTMLInputElement>('table.sim-tools input[aria-label$="지름"]')].map((i) => Number(i.value));
+    const dias = [...body.querySelectorAll<HTMLInputElement>('table.sim-tools input[aria-label$=" 지름"]:not([aria-label$="끝 지름"])')].map((i) => Number(i.value));
     expect(dias).toEqual([10, 6, 8]);
     // 켜기(탭의 상자)
     const on = [...body.querySelectorAll<HTMLInputElement>('input[type=checkbox]')][0]!;
@@ -455,6 +456,7 @@ describe('깎기 탭', () => {
       ['T2 날 수', 'numeric'],
       ['T3 지름', 'decimal'],
       ['T3 끝 각(도)', 'decimal'],
+      ['T3 끝 지름', 'decimal'],
       ['T3 날 수', 'numeric'],
     ]);
     // 소재 X 최대 바꾸기 → 다시 계산, "직접 정함"
@@ -475,6 +477,29 @@ describe('깎기 탭', () => {
       ['파일 값', null, null],
       ['사용자 값', '파일 값 Ø6', ['P', 'hint coarse-only', '파일 값 Ø6']],
       ['파일 값', null, null],
+    ]);
+  });
+
+  it('650차: 모따기 공구의 끝 각과 끝 지름을 주석에서 읽고, 넣은 끝 지름이 파일과 다르면 넣은 것을 쓴다고 말한다. 지우면 파일의 것으로 돌아간다', async () => {
+    const { app, root } = makeApp();
+    await open(app, 'vee.nc', ['G21 G90 G17', 'T5 M6 (T5 D10 CHAMFER MILL TIP=60 FLAT=2)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'M30'].join('\n'));
+    window.opencadApp!.togglePanel(true);
+    window.opencadApp!.setPanelTab('sim');
+    await until(() => !!root.querySelector('.panel-body table.sim-tools'));
+    const tip = (): HTMLInputElement => root.querySelector<HTMLInputElement>('input[aria-label="T5 끝 지름"]')!;
+    const put = (v: string): [string, string | null, string] => {
+      const el = tip();
+      el.value = v;
+      el.dispatchEvent(new Event('change'));
+      return [tip().value, tip().getAttribute('aria-invalid'), root.querySelector('table.sim-tools tbody tr')!.lastElementChild!.textContent!];
+    };
+    expect([root.querySelector<HTMLInputElement>('input[aria-label="T5 끝 각(도)"]')!.value, tip().value]).toEqual(['60', '2']);
+    expect([put('0.5'), JSON.parse(localStorage.getItem('opencad-nc.sim.tools')!), put('0'), put('11').slice(0, 2), put('')]).toEqual([
+      ['0.5', null, '사용자 값파일 값 Ø10파일에 적힌 끝 지름 2 대신 넣은 0.5(으)로 깎습니다.'],
+      { 5: { tip: 0.5 } },
+      ['0', null, '사용자 값파일 값 Ø10파일에 적힌 끝 지름 2 대신 넣은 0(으)로 깎습니다.'],
+      ['11', 'true'],
+      ['2', null, '파일 값'],
     ]);
   });
 
@@ -1210,6 +1235,7 @@ describe('깎기 탭', () => {
       ['드릴 · 무늬 종류', 'aria-label'],
       ['드릴 · 무늬 지름', 'aria-label'],
       ['드릴 · 무늬 끝 각(도)', 'aria-label'],
+      ['드릴 · 무늬 끝 지름', 'aria-label'],
       ['드릴 · 무늬 날 수', 'aria-label'],
       ['— 종류', null],
       ['— 지름', null],
@@ -1257,12 +1283,13 @@ describe('깎기 탭', () => {
       [en('{0} 종류', '드릴 · 무늬'), 'aria-label'],
       [en('{0} 지름', '드릴 · 무늬'), 'aria-label'],
       [en('{0} 끝 각(도)', '드릴 · 무늬'), 'aria-label'],
+      [en('{0} 끝 지름', '드릴 · 무늬'), 'aria-label'],
       [en('{0} 날 수', '드릴 · 무늬'), 'aria-label'],
       [translate('— 종류', 'en'), null],
       [translate('— 지름', 'en'), null],
       [translate('— 날 수', 'en'), null],
     ]);
-    expect(t.labels.slice(8).join('\n')).not.toMatch(/[가-힣]/);
+    expect(t.labels.slice(9).join('\n')).not.toMatch(/[가-힣]/);
   });
 
   it('124차: 이름으로 부른 공구의 공구 표 값은 이름으로 기억 — 다른 파일의 같은 차례 다른 이름 공구는 이어받지 않고 같은 이름 공구는 이어받는다(옛 차례 번호 열쇠 값은 이름 공구에 쓰지 않음)', async () => {
@@ -1294,7 +1321,7 @@ describe('깎기 탭', () => {
       [...root.querySelectorAll<HTMLTableRowElement>('.panel-body table.sim-tools tbody tr')].map((tr) => [
         tr.cells[0]!.textContent,
         tr.querySelector<HTMLInputElement>('input[aria-label$="지름"]')!.value,
-        tr.cells[5]!.textContent,
+        tr.cells[tr.cells.length - 1]!.textContent,
       ]);
     // 옛 차례 번호 열쇠 값은 이름 공구(BULL_D10 = 100000)에 쓰지 않는다(어느 파일의 어느 이름 공구 값인지 모름). 빈 이름 공구(100002)는 번호 글 열쇠 그대로
     expect(rows()).toEqual([

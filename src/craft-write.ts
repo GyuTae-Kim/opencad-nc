@@ -83,7 +83,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     }
     if (fresh) {
       changes++;
-      // 날의 온 각은 깎기 탭이 읽는다(sim/tool.ts TIP=). 끝 지름은 사람이 공구를 고를 때 본다
+      // 날의 온 각과 끝 지름은 깎기 탭이 읽는다(sim/tool.ts TIP= · FLAT=)
       const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : t.cone ? `CHAMFER MILL TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : 'END MILL'}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {

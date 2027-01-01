@@ -558,7 +558,8 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}craft-turn-ui.ts`]: 8,
   // 646차: 가공 짓기 상자 = 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
   // 648차: 윤곽의 번호 · 붙임살의 자리 · 고르게 넷 6 → 9
-  [`${A}craft-ui.ts`]: 9,
+  [`${A}craft-ui.ts`]: 10,
+  [`${A}craft-section-ui.ts`]: 2,
   // 648차: 도면의 칸 = 고른 파일, 도면 열기, 원점을 두는 단추
   [`${A}craft-draw-ui.ts`]: 3,
   [`${A}dom.ts`]: 3,
@@ -677,7 +678,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 614차: 닿은 줄 저장 · DXF 저장 click, 선반의 색 change(탭 몸통과 함께 사라짐) 26 → 29
   // 619차: 날 수 · 절삭 조건의 한계 칸 change(탭 몸통과 함께 사라짐) 29 → 31
   // 645차: 자리들의 소재와 고칠 자리 고르기 40 → 41
-  [`${A}sim.ts`]: 41,
+  [`${A}sim.ts`]: 42,
   // 614차: 선반의 탭 — 닿은 줄 · 표의 줄 · 저장 · 자동으로 · 기억 지우기 click, 종류 · 향한 쪽 change(탭 몸통과 함께 사라짐), 한 번 따로 깎아 보는 셈의 abort
   // 615차: 많이 깎는 곳의 줄 · 「이 크기로 정함」 click(탭 몸통과 함께 사라짐) 8 → 10
   [`${A}turn-ui.ts`]: 11,
@@ -787,8 +788,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (634차: 깎는 힘과 동력 상자 열, 깎기 탭의 단추와 칸 셋, 선반의 닿은 줄 하나, 388 → 402)
     // (641차: 남은 살 깎기 상자 열둘, 거기로 가는 단추 둘, 한 주문의 작은 단추 하나, 480 → 495)
     // (648차: 가공 짓기의 도면 칸 셋과 번호 · 붙임살의 칸 셋, 535 → 541)
-    expect(adds).toBe(541);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(541);
+    // (650차: 단면으로 읽을 선의 번호와 「모두」, 남은 귀를 이어 깎는 단추, 공구 표의 끝 지름, 541 → 545)
+    expect(adds).toBe(545);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(545);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 12]);
     // (648차: 도면을 고를 때 손가락 기기인지 한 번 봄 — craft-draw-ui.ts, matchMedia 11 → 12)

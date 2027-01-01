@@ -277,6 +277,9 @@ const COORD_RANGE: NumRange = [-1e5, 1e5, '-100,000~100,000 사이의 수를 넣
  */
 const CORNER_TIP = '모서리 반지름입니다. 지름과 같은 단위로, 공구 반지름까지 씁니다.';
 const ANGLE_TIP = '끝 꼭지각(도)입니다. 1~179 사이로, 드릴은 보통 118입니다.';
+/** 650차: 끝이 잘린 원뿔(모따기 공구)의 평평한 끝. 모르면 뾰족한 날이라, 모따기가 끝의 반지름만큼 좁게 보인다 */
+const POINT_TIP = '평평한 끝의 지름입니다. 지름과 같은 단위로, 빈칸이나 0이면 뾰족한 날입니다.';
+const NUM_POINT = '0부터 공구의 지름까지의 수를 넣으십시오.';
 
 /**
  * 306차(WCAG 1.3.1): el의 이름을 보이는 글 칸 by로 잇는다(by에 id가 없으면 붙임) — 깎기 탭 이름-값 줄의 값 칸·칸 묶음·공구 표.
@@ -2940,6 +2943,7 @@ export class SimView {
     const tbody = h('tbody');
     const bodies = h('tbody');
     const tips = new Set<string>();
+    const points = !panel && this.rows.some((r) => r.tool.kind === 'drill');
     for (const r of this.rows) {
       // 123차: 이름으로 부른 공구(Heidenhain TOOL CALL "이름"·Siemens T="이름" — 해석기가 번호 100000부터 붙임)는 정보 탭·재생 띠·3D 묶음처럼 그 이름(파일 글).
       // 이름이 비었거나 없으면 「—」 그대로
@@ -2972,6 +2976,18 @@ export class SimView {
         });
         extra = el;
       }
+      // 650차: 드릴 · V 날의 평평한 끝. 지우면 파일이 적은 값으로 돌아간다
+      const put = this.userTools[r.key ?? String(r.number)]?.tip;
+      const point = points && r.tool.kind === 'drill' ? h('input', { type: 'number', step: 'any', min: 0, max: DIA_RANGE[1], inputmode: 'decimal', class: 'num-input', title: POINT_TIP, ...label('끝 지름') }) : null;
+      if (point) {
+        tips.add(POINT_TIP);
+        point.value = r.tool.tip || put === 0 ? String(r.tool.tip ?? 0) : '';
+        point.addEventListener('change', () => {
+          const n = readBlank(point, NUM_POINT, (x) => x >= 0 && x <= r.tool.diameter, DIA_RANGE);
+          if (n !== undefined) this.setTool(r, { tip: n ?? undefined });
+        });
+      }
+      const other = point && put !== undefined && r.file.tip && r.file.tip !== (r.tool.tip ?? 0) ? `파일에 적힌 끝 지름 ${fmtNum(r.file.tip)} 대신 넣은 ${fmtNum(r.tool.tip ?? 0)}(으)로 깎습니다.` : '';
       // 619차: 날 수(판재에는 없음). 깎는 셈에는 쓰지 않아 다시 깎지 않는다
       const teeth = panel ? null : h('input', { type: 'number', step: 1, min: 1, max: TEETH_RANGE[1], inputmode: 'numeric', class: 'num-input', ...label('날 수') });
       if (teeth) {
@@ -2995,8 +3011,9 @@ export class SimView {
           h('td', {}, kind),
           h('td', { class: 'sim-num' }, dia),
           h('td', { class: 'sim-num' }, extra),
+          points ? h('td', { class: 'sim-num' }, point) : null,
           teeth && h('td', { class: 'sim-num' }, teeth),
-          h('td', { class: 'dim', title: fileNote || null }, FROM_LABEL[from], fileNote ? h('p', { class: 'hint coarse-only' }, fileNote) : null),
+          h('td', { class: 'dim', title: fileNote || null }, FROM_LABEL[from], fileNote ? h('p', { class: 'hint coarse-only' }, fileNote) : null, other ? h('p', { class: 'hint' }, other) : null),
         ),
       );
       // 576차: 자루·홀더 치수(G-code·Heidenhain만) — 짐작한 기본값 없이 빈 칸이면 보지 않는다. 화면은 문서 단위, 기억은 mm(같은 번호의 공구를 인치 프로그램에서 열어도 같은 길이)
@@ -3040,9 +3057,9 @@ export class SimView {
     body.append(
       group(
         '공구',
-        h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, panel ? '공구' : '번호'), h('th', {}, '종류'), h('th', {}, `지름(${u || '단위'})`), h('th', {}, '모서리 R · 끝 각'), panel ? null : h('th', {}, '날 수'), h('th', {}, '출처'))), tbody)),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'grid sim-tools' }, h('thead', {}, h('tr', {}, h('th', {}, panel ? '공구' : '번호'), h('th', {}, '종류'), h('th', {}, `지름(${u || '단위'})`), h('th', {}, '모서리 R · 끝 각'), points ? h('th', {}, `끝 지름(${u || '단위'})`) : null, panel ? null : h('th', {}, '날 수'), h('th', {}, '출처'))), tbody)),
         // 322차: 모서리 R·끝 각 칸 풀이(칸 title — 마우스를 올려야 뜨는 풍선 글)를 휴대폰·태블릿에도 — 표라 칸 밑 줄 대신 표 밑(칸이 있는 것만, 차례 고정)
-        ...[CORNER_TIP, ANGLE_TIP].filter((t) => tips.has(t)).map((t) => h('p', { class: 'hint coarse-only' }, t)),
+        ...[CORNER_TIP, ANGLE_TIP, POINT_TIP].filter((t) => tips.has(t)).map((t) => h('p', { class: 'hint coarse-only' }, t)),
         panel
           ? h(
               'p',

@@ -6,6 +6,7 @@ import type { LineSet3d, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d
 import type { SavedEdit } from '../edit';
 import { isPanelKind } from '../extensions';
 import { MOVE_KIND_NAMES, NC_DIALECT_NAMES } from '../model';
+import type { RestRim } from '../rest';
 import type { NcCompRunMeta } from '../scene';
 import { idRange, moveEndTime, playbackAt } from '../view/playback';
 import { filePrefix, fileText, mix, type FileText, type Mixed } from './filetext';
@@ -127,6 +128,8 @@ export interface NcDoc {
   hue?: () => HTMLElement | null;
   /** 641차: 문서 위에 덧그린 길(rest-ui.ts) */
   drawn?: LineSet3d[];
+  /** 650차: 도면에서 지어 연 문서면 그 도면의 윤곽과 지을 때의 높이(craft-ui.ts). 다시 읽어 nc가 바뀌면 줄이 달라졌을 수 있어 쓰지 않는다 */
+  drawnBy?: { nc: NcPayload; rims: RestRim[]; safe: number; near: number; top: number };
   /** 615차: 줄을 고치는 중 */
   edit?: DocEdit;
   /** 615차: 이 브라우저에 남아 있는, 이 파일에서 고치던 것(이어서 고칠지 묻는 띠 — notices.ts) */

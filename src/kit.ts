@@ -292,7 +292,7 @@ export function idOf(row: SimToolRow, name: string | undefined, units: 'mm' | 'i
   const own = (name ?? '').normalize('NFKC').toUpperCase().replace(/\s+/g, ' ').trim();
   // 이름이 번호뿐이면 이름이 아니다
   if (own && !/^T?\d+$/.test(own)) return { id: `${own}|${known ? mm(tool.diameter) : ''}`, by: 'name' };
-  if (known && kindFrom !== 'default') return { id: `${tool.kind}|${mm(tool.diameter)}|${tool.kind === 'bull' ? mm(tool.corner) : tool.kind === 'drill' ? tool.angle : ''}`, by: 'size' };
+  if (known && kindFrom !== 'default') return { id: `${tool.kind}|${mm(tool.diameter)}|${tool.kind === 'bull' ? mm(tool.corner) : tool.kind === 'drill' ? `${tool.angle}${tool.tip ? ` ${mm(tool.tip)}` : ''}` : ''}`, by: 'size' };
   return { id: `T${number}`, by: 'number' };
 }
 

@@ -181,7 +181,7 @@ function swapSides(b: SwapBase, tool: number, next: SimTool, tol: number, legit:
     for (const [from, end] of legit) take.fill(1, b.now.at[Math.min(from + 1, moves.count)]!, b.now.at[Math.min(end, moves.count)]!);
     [first, of] = joinMoves(first, wide[1]!, take, spare, of, own[1]!);
   }
-  const bare = (t: SimTool): PreparedTool => prepareTool({ kind: t.kind, diameter: t.diameter, corner: t.corner, angle: t.angle });
+  const bare = (t: SimTool): PreparedTool => prepareTool({ kind: t.kind, diameter: t.diameter, corner: t.corner, angle: t.angle, ...(t.tip ? { tip: t.tip } : {}) });
   const blade = (number: number, t: SimTool, p = bare(t)): ShapeSide['tools'][0] => ({ number, tool: p, key: JSON.stringify(p) });
   const all = [...b.tools, ...(b.tools.some((t) => t.number === -1) ? [] : [{ number: -1, tool: b.defaultTool }])];
   // 윤곽 안의 길은 새 공구의 굵기에 처음 공구의 바닥 귀. 처음의 R이 새 공구보다 굵으면(볼) 벽에 닿는 데를 맞춘 꼴이라 flat이 음수다: 가운데는 처음 공구가 지나간 것보다 높아 상관없다
@@ -331,12 +331,14 @@ const BENT = Math.cos(Math.PI / 18);
 /** 날의 축에서 rho, 끝에서 up인 점에서 날까지의 거리(날은 위로 끝없이 이어진 것으로. 안이면 0). 날은 모두 볼록하다 */
 export function toolGap(t: PreparedTool, rho: number, up: number): number {
   if (t.code === 3) {
-    const top = t.r * t.slope;
-    if (up >= rho * t.slope && rho <= t.r) return 0;
+    const [wide, e] = [t.r - t.flat, rho - t.flat];
+    const top = wide * t.slope;
+    if (up >= Math.max(0, e) * t.slope && rho <= t.r) return 0;
     // 옆날보다 위거나, 비탈에 내린 발이 비탈 위에 있거나, 끝이거나 귀다
     if (up >= top) return Math.max(0, rho - t.r);
-    const w = Math.min(1, Math.max(0, (rho * t.r + up * top) / (t.r * t.r + top * top)));
-    return Math.hypot(rho - t.r * w, up - top * w);
+    if (e <= 0) return -up;
+    const w = Math.min(1, Math.max(0, (e * wide + up * top) / (wide * wide + top * top)));
+    return Math.hypot(e - wide * w, up - top * w);
   }
   const flat = t.r - t.rc;
   if (t.rc > 0 && rho > flat && up < t.rc) return Math.max(0, Math.hypot(rho - flat, t.rc - up) - t.rc);

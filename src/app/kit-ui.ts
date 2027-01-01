@@ -207,7 +207,7 @@ function shapeOf(t: KitTool): Node[] {
   return [
     file(`Ø${fmtNum(tool.diameter)}`),
     ...(kindFrom === 'default' ? [] : [' ', h('span', {}, KIND[tool.kind])].map((x) => (typeof x === 'string' ? document.createTextNode(x) : x))),
-    ...(tool.kind === 'bull' ? [small(file(`R${fmtNum(tool.corner)}`))] : tool.kind === 'drill' && kindFrom !== 'default' ? [small(file(`${fmtNum(tool.angle)}°`))] : []),
+    ...(tool.kind === 'bull' ? [small(file(`R${fmtNum(tool.corner)}`))] : tool.kind === 'drill' && kindFrom !== 'default' ? [small(file(`${fmtNum(tool.angle)}°`)), ...(tool.tip ? [small(`끝 지름 ${fmtNum(tool.tip)}`)] : [])] : []),
     ...(teeth ? [small(h('span', {}, `날 ${fmtInt(teeth)}개`))] : []),
     ...(user ? [small(h('span', {}, '직접 넣음'))] : []),
   ];
@@ -571,7 +571,7 @@ export const BUY = '소재 고르기…';
 export const SWAP = '공구 바꿔 보기…';
 export const REST = '남은 살 깎기…';
 /** 641차: 큰 공구가 귀에 남긴 살을 마저 깎는 프로그램을 짓는 상자(누를 때 받는 조각) */
-export function openRest(p: InfoPanel, d: NcDoc): void {
+export function openRest(p: Pick<InfoPanel, 'host' | 'doc'>, d: NcDoc): void {
   void import('./rest-ui').then(
     (m) => {
       loadDone(REST);

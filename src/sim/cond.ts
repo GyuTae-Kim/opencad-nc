@@ -63,7 +63,7 @@ export function diaAt(t: PreparedTool, high: number): number {
     case 2:
       return 2 * (t.flat + round(t.rc));
     case 3:
-      return 2 * Math.min(t.r, high / t.slope);
+      return 2 * Math.min(t.r, t.flat + high / t.slope);
     default:
       return 2 * t.r;
   }
@@ -72,7 +72,7 @@ export function diaAt(t: PreparedTool, high: number): number {
 /** 날 하나의 이송에 견준 칩의 가장 두꺼운 데. high = 살에 닿은 가장 높은 데, ae = 옆 방향 절입(0 = 모름이거나 온 폭) */
 export function thinAt(t: PreparedTool, high: number, ae: number): number {
   const r = t.code === 2 ? t.rc : t.r;
-  const lean = t.code === 3 ? (high < t.r * t.slope ? 1 / Math.hypot(1, t.slope) : 1) : t.code && high < r ? Math.sqrt(Math.max(0, high * (2 * r - high))) / r : 1;
+  const lean = t.code === 3 ? (high < (t.r - t.flat) * t.slope ? 1 / Math.hypot(1, t.slope) : 1) : t.code && high < r ? Math.sqrt(Math.max(0, high * (2 * r - high))) / r : 1;
   const a = ae / Math.max(1e-12, diaAt(t, high));
   return lean * (a > 0 && a < 0.5 ? 2 * Math.sqrt(a * (1 - a)) : 1);
 }

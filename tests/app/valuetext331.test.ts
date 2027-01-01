@@ -143,7 +143,8 @@ const SITES: Record<string, Record<string, number>> = {
   // 576차: 자루·홀더 치수 칸(네 열을 한 줄이 만든다) 3 → 4
   // 619차: 날 수와 절삭 조건의 한계(한 줄이 만든다) 4 → 6
   // 634차: 선반의 척과 심압대(한 줄이 만든다) 6 → 7
-  'src/app/sim.ts': { range: 1, number: 7, valuetext: 1 },
+  // 650차: 공구 표의 끝 지름 7 → 8
+  'src/app/sim.ts': { range: 1, number: 8, valuetext: 1 },
   // 591차: 목표 모양을 옮길 값 셋(한 줄이 만든다)
   // 596차: 나눌 줄 번호와 몇 번째 지날 때(한 줄이 만든다) 1 → 2
   'src/app/target-ui.ts': { number: 2 },

@@ -153,7 +153,7 @@ function prof(code: number, r: number, rc: number, flatR: number, slope: number,
     const q = rc * rc - e * e;
     return rc - (q > 0 ? Math.sqrt(q) : 0);
   }
-  return d * slope;
+  return Math.max(0, d - flatR) * slope;
 }
 
 /** 기울어진 선분: t에서 공구 아랫면 높이(불 노즈·원뿔 탐색용) */
@@ -599,7 +599,7 @@ export class HeightGrid {
     const { trace } = this;
     const inv = vertical ? 0 : 1 / L2;
     const spare = 1e-7 * R2 + 1e-12 * R * scale;
-    const cone = code === 3 ? 1 / (slope * slope) : 0;
+    const cone = code === 3 ? 1 / slope : 0;
     let visited = 0;
     let changed = 0;
     let rapidDepth = 0;
@@ -638,10 +638,10 @@ export class HeightGrid {
             const wx = x - ax;
             if (quick) {
               const g = cur - zLow;
-              // 볼은 g(2R − g), 불 노즈는 평평한 데까지 더한 것, 원뿔은 (g/기울기)²보다 멀면 닿지 않는다
+              // 볼은 g(2R − g), 불 노즈는 평평한 데까지 더한 것, 원뿔은 (끝의 반지름 + g/기울기)²보다 멀면 닿지 않는다
               let lim = Infinity;
               if (code === 1) lim = g < R ? g * (2 * R - g) : Infinity;
-              else if (code === 3) lim = g * g * cone;
+              else if (code === 3) lim = (flatR + g * cone) ** 2;
               else if (g < rc) {
                 const e = flatR + Math.sqrt(g * (2 * rc - g));
                 lim = e * e;

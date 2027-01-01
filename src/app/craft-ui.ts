@@ -11,6 +11,7 @@ import './edit.css';
 import { drawn, drills, follows, lowOf, makeCraft, ring, shapeOf, stockShape, type CraftCut, type CraftJob, type CraftKind, type CraftPart, type CraftText as Reason, type CraftTool, type CraftWhy } from '../craft';
 import { coneAt } from '../craft-edge';
 import { partedBy, type Parted } from '../craft-loose';
+import { restParts, restRims } from '../craft-rest';
 import { checkCraft, type CraftDoc, type CraftFact, type CraftFault, type CraftSeen } from '../craft-check';
 import { CRAFT_DIALECTS, writeCraft, type CraftDialect, type CraftHead, type CraftText } from '../craft-write';
 import { NC_DIALECT_NAMES } from '../model';
@@ -20,6 +21,8 @@ import { formatDuration } from '../view/playback';
 import { ParseWorkerClient } from './client';
 import { SheetPanel, numbersText, sheetIn, type Sheet } from './craft-draw-ui';
 import { startTurnCraft } from './craft-turn-ui';
+import type { NcDoc } from './doc';
+import type { PanelHost } from './panel';
 import { sliced } from './compare-ui';
 import { withExport } from './doc-late';
 import { CRAFT, h, mixSpan } from './dom';
@@ -202,6 +205,7 @@ function spread(l: readonly Edge[], need: number): string {
 }
 
 export interface CraftHost {
+  readonly doc?: NcDoc | null;
   /** 지은 글을 새 문서로 연다(앱의 것) */
   openBuffer(name: string, data: ArrayBuffer, opts: NcOpenOptions): unknown;
 }
@@ -594,7 +598,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     }
     if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
     if (!x.made || !x.seen?.ok) return;
-    out.replaceChildren(...order(x), headLine('새 프로그램'), plan(x), table(x, x.seen.facts), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))));
+    out.replaceChildren(...order(x), headLine('새 프로그램'), plan(x), table(x, x.seen.facts), headLine('알아 둘 것'), list(...notes(x).map((t) => (typeof t === 'string' ? [h('span', {}, t)] : [mixSpan(t)]))), ...more(x));
   }
   /** 떨어진 것에 닿는 차례와 없어지는 윗면: 짓기를 막지는 않지만 무엇보다 먼저 말한다 */
   function order(x: Done): HTMLElement[] {
@@ -610,6 +614,15 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       }),
       ...x.cuts!.flatMap((c) => (x.job.parts[c.part]!.kind === 'edge' && c.draw!.thin!.length ? [red(`${fmtInt(c.part + 1)}번 가공에서 모따기의 폭에 견줘 벽이 얇아 윗면이 남지 않고 낮아지는 데가 있습니다(벽의 두께): ${spots(c.draw!.thin!.map((q) => [q, q.t]))}`)] : [])),
     ];
+  }
+  /** 650차: 도면의 귀에 살이 남았으면 그것을 마저 깎는 프로그램으로 잇는다 */
+  function more(x: Done): HTMLElement[] {
+    const parts = restParts(x.job, x.cuts!);
+    const held = x.cuts!.some((c) => c.draw?.left.length && x.job.parts[c.part]!.draw!.tabs);
+    if (!parts.length) return held ? [h('p', { class: 'ce-note' }, '붙임살을 둔 가공에 남은 귀는 이어 깎지 않습니다. 붙임살까지 깎기 때문입니다.')] : [];
+    const b = button('남은 귀를 작은 공구로 이어 깎기', 'btn small');
+    b.addEventListener('click', () => void enter(x, true));
+    return [h('p', {}, h('span', {}, '공구가 들어가지 못한 귀와 좁은 목이 남은 가공의 번호'), ': ', numbersText(parts.map((k) => k + 1)), '. ', h('span', {}, '새 문서를 열고 그 살만 깎는 프로그램을 짓습니다. 도면의 선을 윤곽으로 쓰므로 귀의 모양을 묻지 않습니다.')), h('div', { class: 'share-actions' }, b)];
   }
   const some = (l: readonly string[]): string => l.slice(0, 6).join(', ') + (l.length > 6 ? ' …' : '');
   const spot = (q: { x: number; y: number }): string => `X${len(q.x)} Y${len(q.y)}`;
@@ -652,7 +665,6 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
           `${n}번 가공의 모따기는 Z${len(c.top)}의 윗면에서 폭 ${len(e.wide)}, 깊이 ${len(down)}입니다. 공구의 끝은 Z${len(c.low!)}까지 내려갑니다.`,
           ...(d.left.length ? [`${n}번 가공의 모따기가 좁아지거나 끊기는 안쪽 귀와 좁은 목(모자란 폭): ${spots(d.left.map((q) => [q, q.t]))}`] : []),
           ...(e.done ? [`${n}번 가공은 공구가 다니는 데가 Z${len(e.done.floor)}까지 비어 있고, 안쪽 귀가 지름 ${len(e.done.prior)}의 공구로 깎여 있다고 보고 지었습니다. 살이 남아 있으면 공구의 끝이 박힙니다.`] : []),
-          ...(p.tool.cone!.tip ? [p.tool.cone!.tip / 2 < e.wide ? `새 문서의 깎기 탭은 공구의 끝 지름을 몰라 뾰족한 날로 그립니다. ${n}번 가공의 모따기가 실제보다 ${len(p.tool.cone!.tip / 2)} 좁게 보입니다.` : `새 문서의 깎기 탭은 공구의 끝 지름을 몰라 뾰족한 날로 그립니다. ${n}번 가공의 모따기는 거기서 보이지 않습니다.`] : []),
         ];
       }
       const cut = p.floor + p.under <= j.stock.bottom + 1e-9;
@@ -777,6 +789,17 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     );
   }
 
+  /** 새 문서로 열고, 그 문서에 도면의 윤곽을 적어 둔다. rest = 이어서 남은 귀를 마저 깎는 상자를 연다 */
+  async function enter(x: Done, rest = false): Promise<void> {
+    const { job: j, made, head } = x;
+    leave();
+    if (!(await host.openBuffer(nameOf(head), new TextEncoder().encode(made!.text).buffer as ArrayBuffer, optsOf(x)))) return;
+    const { doc: d } = host;
+    const rims = restRims(j, x.cuts!, made!);
+    if (!d?.nc || !rims.length) return;
+    d.drawnBy = { nc: d.nc, rims, safe: j.safe, near: j.stock.top + j.gap, top: j.stock.top };
+    if (rest) (await import('./kit-ui')).openRest({ host: host as unknown as PanelHost, get doc() { return host.doc ?? null; } }, d);
+  }
   const leave = (): void => {
     live = false;
     panel.stop();
@@ -802,11 +825,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   });
   no.addEventListener('click', leave);
   open.addEventListener('click', () => {
-    if (!done) return;
-    const { made, head } = done;
-    const opts = optsOf(done);
-    leave();
-    void host.openBuffer(nameOf(head), new TextEncoder().encode(made!.text).buffer as ArrayBuffer, opts);
+    if (done) void enter(done);
   });
   save.addEventListener('click', () => {
     if (!done) return;

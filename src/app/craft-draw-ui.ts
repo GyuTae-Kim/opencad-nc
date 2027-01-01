@@ -38,6 +38,8 @@ export const sheetIn = (v: unknown, inch: boolean): Sheet => {
   return { key: typeof o.key === 'string' ? o.key : '', unit: oneOf(o.unit, ['', ...UNITS], ''), off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string').slice(0, 1000) : [], join: n(o.join, inch ? 0.0005 : 0.01), bend: n(o.bend, inch ? 0.0002 : 0.005), bx: n(o.bx, 0), by: n(o.by, 0), tilt: n(o.tilt, 0) };
 };
 interface SheetHost {
+  /** 650차: 선반의 단면을 읽는 칸: 작업 원점과 권하는 가공이 없다(축과 앞면은 craft-section-ui.ts가 정한다) */
+  lathe?: boolean;
   inch(): boolean;
   sheet(): Sheet;
   put(patch: Partial<Sheet>): void;
@@ -297,7 +299,7 @@ export class SheetPanel {
         }
       });
     const rows: (Node | null)[] = [h('div', { class: 'share-actions' }, open, ...(held ? [h('span', { class: 'ce-note', translate: 'no' }, held.name)] : [])), this.why, this.told];
-    if (!held) rows.push(h('p', { class: 'hint' }, '도면의 선과 원호를 읽어, 윤곽의 바깥 둘레와 포켓과 구멍과 모따기, 닫히지 않은 선을 따라가는 홈을 깎는 프로그램을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
+    if (!held) rows.push(h('p', { class: 'hint' }, this.host.lathe ? '도면의 반쪽 단면이나 온 단면에서 바깥과 구멍의 모양을 읽습니다. 테이퍼와 원호도 읽습니다. 파일은 기기 밖으로 보내지 않습니다.' : '도면의 선과 원호를 읽어, 윤곽의 바깥 둘레와 포켓과 구멍과 모따기, 닫히지 않은 선을 따라가는 홈을 깎는 프로그램을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
     else {
       const { drawing } = held;
       const own = drawing.unit;
@@ -325,7 +327,7 @@ export class SheetPanel {
             )
           : null,
         f.row('잇기', h('span', {}, '잇기'), num('join', '이 거리 안의 끝을 이음', `이 거리 안의 끝을 이음(${u})`, SIZE), num('bend', '곡선을 원호로 바꿀 때의 오차', `곡선을 원호로 바꿀 때의 오차(${u})`, SIZE)),
-        f.row('작업 원점', h('span', {}, '작업 원점'), num('bx', '원점이 될 도면의 X', `원점이 될 도면의 X(${u})`, ANY), num('by', '원점이 될 도면의 Y', `원점이 될 도면의 Y(${u})`, ANY), num('tilt', '도면을 돌릴 각', '도면을 돌릴 각(도)', ANY), this.places()),
+        this.host.lathe ? null : f.row('작업 원점', h('span', {}, '작업 원점'), num('bx', '원점이 될 도면의 X', `원점이 될 도면의 X(${u})`, ANY), num('by', '원점이 될 도면의 Y', `원점이 될 도면의 Y(${u})`, ANY), num('tilt', '도면을 돌릴 각', '도면을 돌릴 각(도)', ANY), this.places()),
       );
       const skipped = Object.entries(drawing.skipped).map(([k, n]) => SKIPS[k as DxfSkip](fmtInt(n)));
       if (skipped.length) rows.push(h('p', { class: 'hint' }, h('span', {}, '윤곽으로 읽지 않은 것'), ': ', ...skipped.flatMap((t, i) => [...(i ? [', '] : []), h('span', {}, t)])));
@@ -374,7 +376,7 @@ export class SheetPanel {
   private found({ loops, open, notes }: Outlines): Node[] {
     const len = (v: number): string => fmtNum(v, this.host.inch() ? 4 : 3);
     const out: Node[] = [];
-    if (!loops.length) out.push(h('p', { class: 'ce-note' }, '닫힌 윤곽이 없습니다. 레이어와 잇는 거리를 확인하십시오.'));
+    if (!loops.length && !(this.host.lathe && open.length)) out.push(h('p', { class: 'ce-note' }, this.host.lathe ? '읽을 선이 없습니다. 레이어를 확인하십시오.' : '닫힌 윤곽이 없습니다. 레이어와 잇는 거리를 확인하십시오.'));
     if (loops.length || open.length) {
       /** 이어진 번호의 같은 원은 한 줄로 */
       const rows: { from: number; to: number; l: Outline }[] = [];
@@ -401,8 +403,8 @@ export class SheetPanel {
           h(
             'table',
             { class: 'grid ce-table', 'aria-label': '도면에서 이은 윤곽' },
-            h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '번호'), h('th', { class: 'num' }, `크기(${this.host.inch() ? 'inch' : 'mm'})`), h('th', {}, '레이어'), h('th', {}, '놓인 데'), h('th', {}, '권하는 가공'))),
-            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(span(from, to)), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥'), h('td', {}, l.depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : l.depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레'))), ...lines.map(({ from, to }) => ((a, z) => h('tr', {}, cell(span(loops.length + from, loops.length + to)), cell(from === to ? len(a.length) : `${len(z.length)} ~ ${len(a.length)}`), h('td', { translate: 'no' }, a.layer), h('td', {}, a.closed ? '스스로 가로지르는 선(길이)' : '닫히지 않은 선(길이)'), h('td', {}, '따라 깎기')))(open[from]!, open[to]!))),
+            h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '번호'), h('th', { class: 'num' }, `크기(${this.host.inch() ? 'inch' : 'mm'})`), h('th', {}, '레이어'), h('th', {}, '놓인 데'), this.host.lathe ? null : h('th', {}, '권하는 가공'))),
+            h('tbody', {}, ...rows.map(({ from, to, l }) => h('tr', {}, cell(span(from, to)), cell(l.circle ? `⌀${len(l.circle.r * 2)}` : `${len(l.box[2] - l.box[0])} × ${len(l.box[3] - l.box[1])}`), h('td', { translate: 'no' }, l.layer), h('td', {}, l.depth ? `${fmtInt(l.depth)}겹 안` : '가장 바깥'), this.host.lathe ? null : h('td', {}, l.depth % 2 ? (l.circle ? '구멍이나 포켓' : '포켓') : l.depth ? '남길 섬' : l.circle ? '바깥 둘레나 구멍' : '바깥 둘레'))), ...lines.map(({ from, to }) => ((a, z) => h('tr', {}, cell(span(loops.length + from, loops.length + to)), cell(from === to ? len(a.length) : `${len(z.length)} ~ ${len(a.length)}`), h('td', { translate: 'no' }, a.layer), h('td', {}, a.closed ? '스스로 가로지르는 선(길이)' : '닫히지 않은 선(길이)'), this.host.lathe ? null : h('td', {}, '따라 깎기')))(open[from]!, open[to]!))),
           ),
         ),
       );

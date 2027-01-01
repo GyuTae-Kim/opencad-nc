@@ -4,11 +4,15 @@
  * 1. 적으려던 이동과 하나하나 같고, 공구 · 주속이나 회전수와 그 한도 · 이송 · 리드가 넣은 값이다.
  * 2. 읽은 길로 봉을 처음부터 깎아(sim/turn.ts — 노즈의 원과 홈 날의 폭까지) 급속이 소재에, 날이 척의 조(여유까지)에, 바가 구멍의 반대편에 닿지 않고, 가공마다의 가장 깊은 절입이 넣은 값을 넘지 않는다.
  * 3. 다 깎은 단면이 표의 모양과 0.01 mm 안에서 같다. 정삭까지 했으면 같고, 황삭까지만 했으면 남길 살보다 얇은 데가 없다. 모양은 표에서 바로 셈한다(shapeAt — 길을 지은 셈과 따로).
+ *    도면에서 읽은 모양이면 겉에 수직으로 잰다(craft-form-check.ts).
  *
  * 일의 양: 이동 수 + 계단 수 × 재는 자리의 수.
  */
 import { shapeAt, sortOf, stairsOf, type TurnCraftJob, type TurnCraftPart, type TurnCut, type TurnSide } from './craft-turn';
 import { offsetsOf } from './craft-check';
+import { withinStock } from './craft-form';
+import { seeForm, type FormFact } from './craft-form-check';
+import { arcEdge, headingAt, lineEdge, pointAt, type Edge } from './rest-curve';
 import type { TurnCraftHead, TurnCraftText } from './craft-turn-write';
 import { FLAG_MACHINE_EST, FLAG_PER_REV, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { TurnEngine, type TurnTool } from './sim/turn';
@@ -38,8 +42,10 @@ export interface TurnFacts2 {
   front: number;
   /** 바깥 · 안에 남은 살의 가장 얇은 데와 두꺼운 데(깎지 않았으면 null) */
   skin: Record<TurnSide, [number, number] | null>;
+  /** 650차: 도면에서 읽은 모양의 토막마다 */
+  form: Record<TurnSide, FormFact[]>;
 }
-export type TurnSeen = { ok: true; facts: TurnFacts2 } | { ok: false; fault: TurnFault; part: number; line: number; text?: string };
+export type TurnSeen = { ok: true; facts: TurnFacts2 } | { ok: false; fault: TurnFault; part: number; line: number; text?: string; /** 도면의 모양에서 어긋난 자리(Z와 지름) */ at?: [number, number] };
 
 /** 날의 꼴(sim/turn.ts의 말로) */
 function turnToolOf(p: TurnCraftPart): TurnTool {
@@ -130,7 +136,8 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
       stock: blank,
       guess: false,
       comp: null,
-      tol,
+      // 도면의 모양은 겉에 수직으로 2 tol 안에서 본다: 원호를 나눈 것이 그 몫을 먹지 않게
+      tol: job.form ? tol / 4 : tol,
       // 척의 바깥지름은 묻지 않는다: 조의 앞면에서 여유만큼 앞부터는 어느 굵기에서도 가지 않는다
       hold: { chuck: { r: 1e6, z: jaw }, tail: null },
       bites: true,
@@ -153,6 +160,32 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     const was = made.blocks.slice(0, n).map((o) => job.parts[o.part]!).filter((o) => o.kind === 'rough' && o.side === p.side).pop();
     return 2 * p.tool.r + tol + (was ? Math.max(p.leave, was.leave + 2 * was.tool.r) : p.leave);
   });
+  /**
+   * 도면의 모양을 따라가는 이동: 걷어 낸 넓이 ÷ Z로 간 길이 = 반지름으로 먹은 깊이(층을 나눈 뜻과 같다). 노즈가 들어가지 못하는 귀와 60도보다 선 턱의 곁에서는 옆날이 턱의 살까지 함께 물어 깊이가 아니다
+   */
+  const shut = made.blocks.map((b) => {
+    const p = job.parts[b.part]!;
+    const f = job.form?.[p.side];
+    if (!f || (p.kind !== 'rough' && p.kind !== 'finish')) return null;
+    const c = cuts.find((q) => q.part === b.part)!;
+    const steep = f.edges.flatMap((e) => [0, 0.5, 1].flatMap((t) => (Math.abs(headingAt(e, t)[0]) < 0.5 ? [pointAt(e, t)[0]] : [])));
+    return { s: p.side === 'in' ? -1 : 1, end: c.steps.reduce((low, q) => (q.how ? Math.min(low, q.z) : low), Infinity), left: c.left ?? [], r: p.tool.r, steep };
+  });
+  const thickness = (k: number, n: number, move: number, x: number, z: number): number => {
+    const q = shut[n]!;
+    const [cz, cw] = [z + q.r, q.s * x + q.r];
+    const by = rest[n]! + q.r;
+    if (z - q.end < by || q.steep.some((o) => Math.abs(o - cz) < by) || Math.abs(z - m.points[move * 3 + 5]!) < (m.kind[move] === MOVE_ARC ? 0 : by) || q.left.some((o) => Math.hypot(o.z - cz, o.w - cw) < by + q.r)) return 0;
+    let go = Math.abs(z - path[k * 4 + 1]!);
+    if (go < 0.4 * rows[k * 6 + 3]!) return 0;
+    const g = m.arc[move]!;
+    // 원호에서는 노즈가 겉에 닿는 점이 가운데와 다른 빠르기로 간다
+    if (m.kind[move] === MOVE_ARC && g >= 0) {
+      const ring = Math.hypot(m.points[move * 3]! - arcs.center[g * 3]!, m.points[move * 3 + 2]! - arcs.center[g * 3 + 2]!);
+      if (q.s * arcs.sweep[g]! <= 0) go *= (ring + q.r) / Math.max(ring, 1e-9);
+    }
+    return rows[k * 6 + 2]! / Math.max(go, 1e-9);
+  };
   for (let k = 0, n = 0; k < rows.length / 6; k++) {
     if (k % 4096 === 4095) yield;
     const move = rows[k * 6]!;
@@ -160,6 +193,12 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     const p = job.parts[made.blocks[n]!.part]!;
     if (p.kind !== 'rough' && p.kind !== 'finish' && p.kind !== 'face') continue;
     const [x0, z0, x1, z1] = [path[k * 4]!, path[k * 4 + 1]!, path[k * 4 + 2]!, path[k * 4 + 3]!];
+    if (p.kind !== 'face' && job.form?.[p.side]) {
+      const thick = thickness(k, n, move, x1, z1);
+      deep[n] = Math.max(deep[n]!, thick);
+      if (thick > p.down + tol) return bad('deep', made.blocks[n]!.part, line(move));
+      continue;
+    }
     const along = Math.abs(x1 - x0) < 1e-9;
     if (p.kind === 'face' ? Math.abs(z1 - z0) > 1e-9 : !along || Math.abs(z1 - m.points[move * 3 + 5]!) < rest[n]!) continue;
     const thick = rows[k * 6 + 2]! / rows[k * 6 + 3]!;
@@ -207,12 +246,36 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   }
   const skin: TurnFacts2['skin'] = { out: null, in: null };
   const sizes: Record<TurnSide, [number, number][]> = { out: [], in: [] };
+  const form: TurnFacts2['form'] = { out: [], in: [] };
   for (const side of ['out', 'in'] as const) {
     let n = -1;
     for (const [k, p] of done.entries()) if ((p.kind === 'rough' || p.kind === 'finish') && p.side === side) n = k;
     if (n < 0) continue;
     yield;
     const { part, from } = made.blocks[n]!;
+    const own = job.form?.[side];
+    if (own) {
+      const p = job.parts[part]!;
+      const cut = cuts.find((c) => c.part === part)!;
+      const s = side === 'out' ? 1 : -1;
+      const surface = cut.surface!;
+      const { edges, met } = withinStock(own.edges, surface);
+      const centers: Edge[] = [];
+      for (let q = starts[n]!; q < (starts[n + 1] ?? m.count); q++) {
+        if (m.kind[q] === MOVE_RAPID) continue;
+        const [az, aw, bz, bw] = [m.points[q * 3 + 2]! + p.tool.r, s * m.points[q * 3]! + p.tool.r, m.points[q * 3 + 5]! + p.tool.r, s * m.points[q * 3 + 3]! + p.tool.r];
+        const g = m.arc[q]!;
+        if (m.kind[q] !== MOVE_ARC || g < 0) centers.push(lineEdge(az, aw, bz, bw));
+        else {
+          const [cz, cw] = [arcs.center[g * 3 + 2]! + p.tool.r, s * arcs.center[g * 3]! + p.tool.r];
+          centers.push(arcEdge(cz, cw, Math.hypot(az - cz, aw - cw), Math.atan2(aw - cw, az - cz), s * arcs.sweep[g]!));
+        }
+      }
+      const seen = yield* seeForm({ side, edges, met, surface, face: job.face, walls: (z) => wallsAt(solid, z), path: centers, r: p.tool.r, leave: p.kind === 'finish' ? 0 : p.leave, told: cut.left!, skip: (z) => grooves.some(([a, b]) => z > a - tol && z < b + tol) || (!!cutoff && z < cutoff.z + 2 * tol), tol });
+      if ('fault' in seen) return { ...bad(seen.fault, part, from), at: [seen.at[0], 2 * Math.abs(seen.at[1])] };
+      [form[side], skin[side]] = [seen.facts, seen.skin];
+      continue;
+    }
     const stairs = stairsOf(side === 'out' ? job.out : job.in, side);
     const cut = cuts.find((c) => c.part === part)!;
     const surface = side === 'out' ? stock.outer / 2 : Infinity;
@@ -271,5 +334,5 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
       sizes[side].push([mid === null ? NaN : 2 * Math.abs(mid), wall]);
     });
   }
-  return { ok: true, facts: { deep, out: sizes.out, in: sizes.in, front, skin } };
+  return { ok: true, facts: { deep, out: sizes.out, in: sizes.in, front, skin, form } };
 }

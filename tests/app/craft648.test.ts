@@ -10,6 +10,8 @@ vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOrigi
 import { translate } from '../../site/i18n.mjs';
 import { numbersIn, numbersText } from '../../src/app/craft-draw-ui';
 import { startCraft } from '../../src/app/craft-ui';
+import type { NcDoc } from '../../src/app/doc';
+import * as kit from '../../src/app/kit-ui';
 import { parseForView } from '../../src/app/payload';
 import type { NcOpenOptions } from '../../src/app/protocol';
 
@@ -194,4 +196,38 @@ it('읽지 못하는 파일과 벌어진 선은 무엇이 어디서 그런지 �
 
 it('번호의 글: 이어진 것은 줄이고, 사람이 적은 것은 넘치거나 뜻이 없는 것을 버린다', () => {
   expect([numbersText([5, 1, 3, 4, 9, 8]), numbersIn('1, 3-5 8~9;12 x', 10), numbersText([]), numbersIn('', 5)]).toEqual(['1 3-5 8 9', [1, 3, 4, 5, 8, 9], '', []]);
+});
+
+it('포켓의 귀에 살이 남으면 이어 깎는 단추가 나오고, 누르면 새 문서에 도면의 윤곽과 높이를 적어 「남은 살 깎기」를 연다(650차). 열지 못했으면 적지 않는다', async () => {
+  const rest = vi.spyOn(kit, 'openRest').mockImplementation(() => {});
+  let now: NcDoc | null = null;
+  let opens = false;
+  const begin = async (): Promise<void> => {
+    document.body.innerHTML = '<div id="app"><main></main></div>';
+    startCraft({ get doc() { return now; }, openBuffer: async (name, data, opts) => {
+      if (opens) now = { name, nc: parseForView(name, new Uint8Array(data), opts as never).nc } as NcDoc;
+      return opens;
+    } });
+    put('컨트롤러', 'haas');
+    for (const [k, v] of STOCK) put(k, v);
+    await drop(dxf(box4('CUT', 10, 15, 30, 30), 4));
+    button('도면의 포켓').click();
+    put('윤곽의 번호', '1', 0);
+    for (const [k, v] of [...TOOL, ['바닥', '-5'], ['옆으로 먹는 폭', '3'], ['공구가 들어가지 못하는 데가 있으면', 'go']] as const) put(k, v, 0);
+    await ready();
+  };
+  await begin();
+  expect([body().includes('공구가 들어가지 못한 귀와 좁은 목이 남은 가공의 번호: 1. 새 문서를 열고'), left(box())]).toEqual([true, []]);
+  button('남은 귀를 작은 공구로 이어 깎기').click();
+  await new Promise((r) => setTimeout(r, 0));
+  expect([now, rest.mock.calls.length]).toEqual([null, 0]);
+  opens = true;
+  localStorage.clear();
+  await begin();
+  button('남은 귀를 작은 공구로 이어 깎기').click();
+  await vi.waitFor(() => expect(rest).toHaveBeenCalledTimes(1), { interval: 5 });
+  const d = rest.mock.calls[0]![1];
+  const by = d.drawnBy!;
+  expect([d === now, by.nc === d.nc, by.top, by.safe, by.rims.length, by.rims.map((q) => [q.e.ax, q.e.ay].join(' ')).sort(), new Set(by.rims.map((q) => `${q.side} ${q.floor} ${q.r} ${q.leave}`)).size, by.rims[0]!.floor]).toEqual([true, true, 0, 50, 4, ['10 15', '10 45', '40 15', '40 45'], 1, -5]);
+  rest.mockRestore();
 });

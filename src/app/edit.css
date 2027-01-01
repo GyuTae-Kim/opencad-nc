@@ -345,12 +345,15 @@ table.grid.rs-rows .mono {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
 }
 .pl-num .num-input {
   width: 5.6rem;
 }
 .pl-form .pl-cells .select {
   width: auto;
+  /* 앞의 이름과 나란히 두면 긴 것이 칸 밖으로 나간다 */
+  min-width: 0;
   max-width: 100%;
 }
 .pl-know {
