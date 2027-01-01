@@ -3,6 +3,7 @@
  *
  * 길이 아니라 **남은 겉**에서 시작한다. 다듬기가 닿지 않아 황삭이 남은 자리와, 뒤에서 더 깊이 지나간 자리가 저절로 갈린다.
  * 겉의 점에서 노즈 R만큼 떨어진 데를 노즈의 중심이 겉과 나란히 지났으면 그 이동이 남긴 면이다. 같은 겉을 여러 번 지났으면 자취가 겹치므로 가장 고운 것보다 거칠지 않다.
+ * 654차: 다른 길이 겉에서 g만큼 위를 나란히 지나 골의 꼭대기만 깎았으면, 남은 골은 g에 그 길의 골을 더한 것보다 높지 않다(전에는 그 길을 보지 않아 47.5 µm를 53.6으로 말했다). 길의 끝에서는 그 길이 겉과 나란하지 않아 낮추지 못하므로, 그런 이동의 값은 「그보다 높지 않음」(most)이라고 적는다.
  *
  * | 셈하지 않는 것 | 까닭 |
  * |---|---|
@@ -146,6 +147,27 @@ export function* turnFinish(g: TurnFinish): Generator<void, FinishResult> {
     const w = Math.min(1, Math.max(0, ((z - p.z0) * a + (x - p.x0) * b) / (a * a + b * b)));
     return Math.hypot(z - p.z0 - a * w, x - p.x0 - b * w);
   };
+  /** 겉의 점에서 골의 높이 안을 나란히 지난 다른 길이 있으면, 남은 골의 높이를 낮춘다 */
+  const shave = (b: FinishSpot, z: number, x: number, oz: number, ox: number, uz: number, ux: number): void => {
+    for (const r of radii)
+      for (let g0 = 0; g0 < Math.min(b.h, mm / 2); g0 += size / 2) {
+        const [cz, cx] = [z + oz * (r + g0), x + ox * (r + g0)];
+        if (cz < z0 - near || cz > z1 + near || cx < x0 - near || cx > x1 + near) continue;
+        for (const id of cells[at(cx, x0, nx) * nz + at(cz, z0, nz)] ?? []) {
+          const p = pieces[id]!;
+          const gap = far(p, z, x) - r;
+          if (g.tools.get(m.tool[p.move]!)!.r !== r || gap <= near || gap >= b.h) continue;
+          // 겉과 나란한 길만: 조금만 기울어도 점마다 떨어진 거리가 다르다
+          const go = Math.hypot(p.z1 - p.z0, p.x1 - p.x0);
+          if (Math.abs((p.z1 - p.z0) * ux - (p.x1 - p.x0) * uz) / go > 2e-3 + (0.004 * mm) / go) continue;
+          const s = revAt(g, p.move, x + gap);
+          if (typeof s === 'string') continue;
+          const rho = p.rho ? (oz * (cz - p.cz) + ox * (cx - p.cx) > 0 ? p.rho : -p.rho) : 0;
+          const left = gap + heightAt({ r, s, rho, p: 0, r2: r, cut: 0, along: r });
+          if (left < b.h) [b.h, b.most] = [left, true];
+        }
+      }
+  };
   let work = 0;
   for (const { points, skin } of g.loops) {
     const n = points.length / 2;
@@ -200,6 +222,7 @@ export function* turnFinish(g: TurnFinish): Generator<void, FinishResult> {
           continue;
         }
         if (best) {
+          shave(best, z, x, oz, ox, uz, ux);
           addSpot(out, best);
           continue;
         }

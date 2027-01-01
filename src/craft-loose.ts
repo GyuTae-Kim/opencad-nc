@@ -39,7 +39,7 @@ const pieceOf = (loops: readonly (readonly Edge[])[], isles: readonly (readonly 
 const within = (l: readonly (readonly Edge[])[], x: number, y: number): boolean => l.some((q) => windingOf(q, x, y) !== 0);
 
 /** 네모나 원의 윤곽(작업 좌표) */
-function shapeEdges(p: CraftPart): Edge[] {
+export function shapeEdges(p: CraftPart): Edge[] {
   const s = shapeOf(p);
   const [c, q] = [Math.cos(s.turn), Math.sin(s.turn)];
   const at = (x: number, y: number): [number, number] => [s.x + x * c - y * q, s.y + x * q + y * c];

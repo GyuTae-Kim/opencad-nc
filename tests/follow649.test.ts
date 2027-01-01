@@ -194,6 +194,16 @@ describe('도면의 모따기', () => {
     const alone = c.draw!.left.filter((q) => q.alone);
     expect([alone.length, alone.every((q) => q.x >= 24 && q.x <= 27 && q.y >= 24 && q.y <= 27), c.draw!.rim!.some((e) => e.ax > 23.9 && e.ax < 27.1 && e.ay > 23.9 && e.ay < 27.1), said(seen(jobOf(...both(false)))), (why(...both(true)) as unknown[][])[0]!.slice(0, 2)]).toEqual([1, true, false, 'ok', [1, 'edge-left']]);
   });
+  it('654차: 목에 남은 살은 그 포켓 안을 지난 공구에서만 잰다: 부품 너머 바깥 둘레를 돈 길까지 재지 않고, 폭이 공구와 꼭 같은 끝은 지나간 것으로 본다', () => {
+    // 20 ~ 30의 네모에서 폭 3.99의 목(30 ~ 50)을 지나 꼭 4인 끝(50 ~ 56). 공구의 가운데는 목의 어귀에서 귀까지 2가 되는 데(√(4 − 1.99²) = 0.2 앞)까지 온다
+    const pocket = loop([[20, 20], [56, 20], [56, 24], [50, 24], [50, 23.99], [30, 23.99], [30, 30], [20, 30]]);
+    const outer = loop(box(10, 14, 60, 30));
+    const all = jobOf({ kind: 'outline', draw: draw({ loops: [outer], stop: false }) }, { kind: 'cavity', draw: draw({ loops: [pocket], stop: false }) }, { kind: 'edge', tool: VEE, draw: draw({ loops: [pocket], islands: [outer], stop: false, edge: { wide: 0.5, lift: 0.5, avoid: [], done: null } }) });
+    const [, cavity, edge] = made(all);
+    const thick = Math.hypot(10 + Math.sqrt(4 - 1.99 ** 2), 2) - 2;
+    expect([cavity, edge].map((c) => c!.draw!.left.filter((q) => q.neck && Math.abs(q.x - 40) < 0.1).map((q) => round(q.t, 100)))).toEqual([[round(thick, 100)], [round(thick, 100), round(thick, 100)]]);
+    expect(Math.max(...edge!.draw!.left.map((q) => q.t))).toBeCloseTo(thick, 2);
+  });
   it('목의 양쪽에서 들어온 공구의 원이 겹치면 섬은 둘로 떨어져 있다: 저마다의 모서리를 돈다', () => {
     const isles = [31, 38].map((y) => loop(box(39.5, y, 1, 2)));
     const job = jobOf({ ...pocket, draw: draw({ loops: [WALL], islands: isles, stop: false }) }, chamfer({ loops: [], islands: isles, stop: false }, { wide: 0.2, lift: 0.2 }));

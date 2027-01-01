@@ -15,7 +15,8 @@
  * | spread | 글에 개수가 없는데 모양이 같은 자리가 여럿 [수] |
  * | differs | 글의 지름이 그림에 없음 [글의 지름] |
  * | mixed | 모양이 같은 자리들에 다른 글이 붙어, 가리킨 것 말고는 어느 것인지 모름 |
- * | far | 뒷면에서 하라는 글이나 숨은선의 원 |
+ * | far | 뒷면에서 하라는 글이나 숨은선의 원. 654차: 구멍째 뒷면의 것이면 이 면에는 종류를 권하지 않고, 뒷면에서 할 것을 rear에 준다 |
+ * | both | 654차: 양면에 파라는 글. 이 면의 것과 뒷면의 것(rear)을 함께 준다 |
  * | twice · odd · stop | 한 글에 지름이 둘 · 읽지 못한 낱말 · 읽었지만 짓지 않는 것 |
  *
  * 일의 양: 원과 선의 수 × log + 원의 수 × 곁의 원 + 구멍의 글 수 × 자리의 수. 글끼리와 글과 선은 X의 차례에서 곁의 것만 본다.
@@ -35,26 +36,35 @@ interface HoleSpot {
   hidden: number[];
   arc: number | null;
 }
-export type HoleWhy = { text: 'none' | 'count' | 'spread' | 'differs' | 'mixed' | 'far' | 'twice'; at: number[] } | { text: 'odd'; words: string[]; at: number[] } | { text: 'stop'; stop: CalloutStop; at: number[] };
+export type HoleWhy = { text: 'none' | 'count' | 'spread' | 'differs' | 'mixed' | 'far' | 'both' | 'twice'; at: number[] } | { text: 'odd'; words: string[]; at: number[] } | { text: 'stop'; stop: CalloutStop; at: number[] };
 export interface HoleSheet {
   sets: HoleSet[];
   /** 구멍의 글로 읽었지만 어느 구멍의 것인지 모르는 글들 */
   lost: string[];
 }
-export interface HoleSet {
-  spots: HoleSpot[];
-  /** 이어진 글(여럿이면 모두)과, 무엇으로 이었나 */
-  notes: string[];
-  by: 'size' | 'lead' | 'dim' | null;
-  why: HoleWhy[];
-  /** 권하는 것. 모르면 null */
-  kind: 'drill' | 'tap' | null;
+/** 한 면에서 할 것 */
+export interface HoleWork {
+  /** 모르면 null */
+  kind: 'drill' | 'tap' | 'ream' | null;
   end: 'thru' | 'blind' | null;
   /** 구멍의 지름과 온 지름의 깊이(프로그램의 단위) */
   dia: number | null;
   depth: number | null;
   thread: { name: string; dia: number; pitch: number | null; coarse: number | null; depth: number | null } | null;
   bore: { dia: number; depth: number | null; far: boolean } | null;
+  /** 654차: 리머의 지름과 깊이(그러면 dia는 앞 드릴의 지름이고, 글에 없으면 null), 접시의 지름과 온 각 */
+  ream: { dia: number; depth: number | null } | null;
+  sink: { dia: number; angle: number | null; far: boolean } | null;
+}
+/** 종류와 치수는 이 면에서 권하는 것이다 */
+export interface HoleSet extends HoleWork {
+  spots: HoleSpot[];
+  /** 이어진 글(여럿이면 모두)과, 무엇으로 이었나 */
+  notes: string[];
+  by: 'size' | 'lead' | 'dim' | null;
+  why: HoleWhy[];
+  /** 654차: 뒷면에서 할 것. made = 구멍은 앞에서 나 있고 자리만 판다 */
+  rear: (HoleWork & { made: boolean }) | null;
 }
 interface Ask {
   lines: Pick<Outlines, 'loops'>;
@@ -213,11 +223,11 @@ function joins(a: string, b: string): boolean {
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
 /** 한 글의 수들을 프로그램의 단위로 */
-function sized(c: Callout, scale: number, mm: number): Pick<HoleSet, 'dia' | 'depth' | 'thread'> & { bore: { dia: number | null; depth: number | null } | null; sink: number | null } {
+function sized(c: Callout, scale: number, mm: number): Pick<HoleWork, 'dia' | 'depth' | 'thread' | 'ream'> & { bore: { dia: number | null; depth: number | null } | null; sink: { dia: number | null; angle: number | null } | null } {
   const f = (v: number | null): number | null => (v === null ? null : v * scale);
   const t = c.thread;
   const k = t ? (t.unit === 'mm' ? 1 : 25.4) / mm : 1;
-  return { dia: f(c.dia), depth: f(c.depth), thread: t && { name: t.name, dia: t.dia * k, pitch: t.pitch === null ? null : t.pitch * k, coarse: t.coarse === null ? null : t.coarse * k, depth: f(t.depth) }, bore: c.bore && { dia: f(c.bore.dia), depth: f(c.bore.depth) }, sink: f(c.sink) };
+  return { dia: f(c.dia), depth: f(c.depth), thread: t && { name: t.name, dia: t.dia * k, pitch: t.pitch === null ? null : t.pitch * k, coarse: t.coarse === null ? null : t.coarse * k, depth: f(t.depth) }, bore: c.bore && { dia: f(c.bore.dia), depth: f(c.bore.depth) }, sink: c.sink && { dia: f(c.sink.dia), angle: c.sink.angle }, ream: c.ream && { dia: c.ream.dia * scale, depth: f(c.ream.depth) } };
 }
 /** 글의 지름들이 그 자리의 그림에 있는가. 나사는 바깥지름이 원호나 원으로 있거나, 안쪽 원이 안지름에서 바깥지름 사이면 */
 function fits(c: Callout, s: HoleSpot, scale: number, mm: number): number | null {
@@ -229,10 +239,11 @@ function fits(c: Callout, s: HoleSpot, scale: number, mm: number): number | null
   const t = q.thread;
   const pitch = t && (t.pitch ?? t.coarse ?? t.dia * 0.16);
   const pilot = (v: number): boolean => !!t && v > t.dia - 1.25 * pitch! - by && v < t.dia + by;
-  if (q.dia !== null && !near(q.dia, inner, by) && !(t && all.some((v) => near(v, q.dia!, by)))) return bad(q.dia);
+  // 리머의 구멍은 다 깎은 지름으로 그린다. 앞 드릴의 지름은 그림에 없어도 된다
+  if (q.ream ? !near(q.ream.dia, inner, by) && !(q.dia !== null && near(q.dia, inner, by) && all.some((v) => near(v, q.ream!.dia, by))) : q.dia !== null && !near(q.dia, inner, by) && !(t && all.some((v) => near(v, q.dia!, by)))) return bad(q.ream?.dia ?? q.dia!);
   if (t && !(s.arc !== null && near(s.arc, t.dia, by)) && !all.some((v) => near(v, t.dia, by)) && !pilot(inner)) return bad(t.dia);
   if (t && s.arc !== null && !near(s.arc, t.dia, by)) return bad(t.dia);
-  if (q.bore?.dia != null && !all.some((v) => near(v, q.bore!.dia!, by) && v > inner + by)) return bad(q.bore.dia);
+  for (const w of [q.bore, q.sink]) if (w?.dia != null && !all.some((v) => near(v, w.dia!, by) && v > inner + by)) return bad(w.dia);
   return null;
 }
 /** 그 자리에 그려진 원이 모두 글에 있는가: 크기만으로 이을 때는 글이 말하지 않은 원(접시 · 자리파기)이 남으면 다른 구멍의 글일 수 있다 */
@@ -241,9 +252,9 @@ function covers(c: Callout, s: HoleSpot, scale: number, mm: number): boolean {
   const q = sized(c, scale, mm);
   const all = [...s.solid, ...s.hidden];
   const inner = innerOf(s);
-  return all.every((v) => v === inner || [q.dia, q.thread?.dia, q.bore?.dia, q.sink].some((w) => w != null && near(v, w, by)) || (!!q.bore && q.bore.dia === null));
+  return all.every((v) => v === inner || [q.dia, q.thread?.dia, q.bore?.dia, q.sink?.dia, q.ream?.dia].some((w) => w != null && near(v, w, by)) || [q.bore, q.sink].some((w) => w && w.dia === null));
 }
-const sameAs = (c: Callout): string => JSON.stringify([c.dia, c.depth, c.thru, c.thread && [c.thread.dia, c.thread.pitch, c.thread.unit, c.thread.depth, c.thread.thru], c.bore, c.side, c.stop, c.odd]);
+const sameAs = (c: Callout): string => JSON.stringify([c.dia, c.depth, c.thru, c.thread && [c.thread.dia, c.thread.pitch, c.thread.unit, c.thread.depth, c.thread.thru], c.bore, c.sink, c.ream, c.side, c.stop, c.odd]);
 
 /** 도면의 구멍들을 묶음으로 */
 export function* holeSets({ lines, runs, drawing, scale, mm, off, known }: Ask): Generator<void, HoleSheet> {
@@ -383,7 +394,8 @@ function suggest(spots: HoleSpot[], mine: readonly { n: DxfNote; c: Callout; by:
   const all = [...s.solid, ...s.hidden];
   const texts = [...new Set(mine.map((q) => q.n.text))];
   const by = mine.reduce<HoleSet['by']>((q, x) => (x.by && (!q || order[x.by] > order[q]) ? x.by : q), null);
-  const out: HoleSet = { spots, notes: texts, by, why: [...why], kind: null, end: null, dia: null, depth: null, thread: null, bore: null };
+  const none: HoleWork = { kind: null, end: null, dia: null, depth: null, thread: null, bore: null, ream: null, sink: null };
+  const out: HoleSet = { spots, notes: texts, by, why: [...why], ...none, rear: null };
   const blank = why.some((w) => w.text === 'mixed');
   const c = blank ? undefined : mine[0]?.c;
   if (!c) {
@@ -399,19 +411,35 @@ function suggest(spots: HoleSpot[], mine: readonly { n: DxfNote; c: Callout; by:
   for (const stop of c.stop) out.why.push({ text: 'stop', stop, at: [] });
   const q = sized(c, scale, mm);
   const tol = 0.051 / mm;
-  const big = q.bore ? (q.bore.dia ?? [...all].sort((a, b) => b - a).find((v) => v > inner + tol) ?? null) : null;
-  const far = c.side !== null || (big !== null && s.hidden.some((v) => near(v, big, tol)) && !s.solid.some((v) => near(v, big, tol))) || !s.solid.length;
+  /** 지름을 적지 않은 자리는 그림에서 가장 굵은 원 */
+  const wide = (w: { dia: number | null } | null): number | null => (w ? (w.dia ?? [...all].sort((a, b) => b - a).find((v) => v > inner + tol) ?? null) : null);
+  const [bore, sink] = [wide(q.bore), wide(q.sink)];
+  /** 숨은선으로만 그린 지름인가 */
+  const unseen = (v: number): boolean => s.hidden.some((w) => near(w, v, tol)) && !s.solid.some((w) => near(w, v, tol));
+  const seat = bore ?? sink;
+  /** 구멍째 뒷면의 것: 모든 원이 숨은선이거나, 자리 없이 뒷면이라고 적었거나 */
+  const whole = !s.solid.length || (c.side === 'far' && seat === null);
+  const far = whole || (seat !== null && (c.side === 'far' || unseen(seat)));
+  const both = !far && c.side === 'both';
   if (far) out.why.push({ text: 'far', at: [] });
+  else if (both) out.why.push({ text: 'both', at: [] });
   // 그림과 다르거나, 짓지 않는 것이 섞였으면 종류를 권하지 않는다
   if (off !== null || c.twice || c.stop.length) return out;
-  out.kind = c.thread ? 'tap' : q.dia !== null || q.bore ? 'drill' : null;
-  out.thread = q.thread;
-  out.dia = c.thread ? q.dia : (q.dia ?? inner);
-  out.depth = q.depth;
   // 나사의 깊이가 적혀 있어도 구멍은 관통일 수 있다(⌀6.8 THRU, M8 DP 15)
   const thru = c.thru || !!c.thread?.thru;
-  const blind = q.depth !== null || (!thru && q.thread !== null && q.thread.depth !== null);
-  out.end = thru && !blind ? 'thru' : blind && !thru ? 'blind' : null;
-  if (q.bore && big !== null) out.bore = { dia: big, depth: q.bore.depth, far };
-  return out;
+  const blind = q.depth !== null || (!thru && ((q.thread !== null && q.thread.depth !== null) || (q.ream !== null && q.ream.depth !== null)));
+  const work: HoleWork = {
+    kind: c.thread ? 'tap' : c.ream ? 'ream' : q.dia !== null || seat !== null ? 'drill' : null,
+    thread: q.thread,
+    ream: q.ream,
+    dia: c.thread || c.ream ? q.dia : (q.dia ?? inner),
+    depth: q.depth,
+    end: thru && !blind ? 'thru' : blind && !thru ? 'blind' : null,
+    bore: q.bore && bore !== null ? { dia: bore, depth: q.bore.depth, far } : null,
+    sink: q.sink && sink !== null ? { dia: sink, angle: q.sink.angle, far } : null,
+  };
+  const turned = { bore: work.bore && { ...work.bore, far: false }, sink: work.sink && { ...work.sink, far: false } };
+  if (whole) out.rear = { ...work, ...turned, made: false };
+  else if (far || both) out.rear = { ...none, kind: 'drill', end: work.end, dia: q.ream?.dia ?? q.thread?.dia ?? work.dia, ...turned, made: true };
+  return Object.assign(out, whole ? {} : work);
 }

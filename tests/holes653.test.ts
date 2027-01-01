@@ -27,7 +27,7 @@ describe('구멍에 붙은 글의 뜻', () => {
     const c = readCallout(t);
     if (!c) return '—';
     const d = (v: number | null): string => (v === null ? '' : ` 깊이 ${r3(v)}`);
-    return [c.count && `${c.count}개`, c.dia !== null && `⌀${r3(c.dia)}${d(c.depth)}`, c.thru && '관통', c.thread && `나사 ${c.thread.name} ${r3(c.thread.pitch) ?? '?'}${d(c.thread.depth)}${c.thread.thru ? ' 관통' : ''}`, c.bore && `자리 ${r3(c.bore.dia) ?? '?'}${d(c.bore.depth)}`, c.side, ...c.stop, c.twice && '둘', c.odd.length && `모름 ${c.odd.join(' ')}`].filter(Boolean).join(', ');
+    return [c.count && `${c.count}개`, c.dia !== null && `⌀${r3(c.dia)}${d(c.depth)}`, c.thru && '관통', c.thread && `나사 ${c.thread.name} ${r3(c.thread.pitch) ?? '?'}${d(c.thread.depth)}${c.thread.thru ? ' 관통' : ''}`, c.bore && `자리 ${r3(c.bore.dia) ?? '?'}${d(c.bore.depth)}`, c.sink && `접시 ${r3(c.sink.dia) ?? '?'}/${c.sink.angle ?? '?'}`, c.ream && `리머 ${r3(c.ream.dia)}${d(c.ream.depth)}`, c.side, ...c.stop, c.twice && '둘', c.odd.length && `모름 ${c.odd.join(' ')}`].filter(Boolean).join(', ');
   };
   it('관통 · 깊이 · 자리파기를 여러 나라의 낱말과 기호로 읽는다. 자리파기의 지름은 낱말의 뒤에 있든 앞에 있든 같다', () => {
     expect(['4-⌀9 THRU', 'Ø9 관통', '⌀12 DP 5', '⌀12 5 DEEP', "⌀9 THRU C'BORE ⌀15 DP 9", "⌀9 THRU, ⌀15 C'BORE DP 9", '⌀9 THRU\n⌴⌀15↧9', '4-9キリ 14座ぐり深さ8.6', '⌀9 キリ', '⌀.402 THROUGH C.B ⌀.823 DP.27', '3 HOLES ⌀7 THRU', '⌀.375 [9.53] THRU', '⌀12 +0.1/-0 THRU', '⌀17/64 THRU'].map(say)).toEqual(['4개, ⌀9, 관통', '⌀9, 관통', '⌀12 깊이 5', '⌀12 깊이 5', '⌀9, 관통, 자리 15 깊이 9', '⌀9, 관통, 자리 15 깊이 9', '⌀9, 관통, 자리 15 깊이 9', '4개, ⌀9, 자리 14 깊이 8.6', '⌀9', '⌀0.402, 관통, 자리 0.823 깊이 0.27', '3개, ⌀7, 관통', '⌀0.375, 관통', '⌀12, 관통', '⌀0.266, 관통']);
@@ -36,7 +36,31 @@ describe('구멍에 붙은 글의 뜻', () => {
     expect(['2-M8X1.25 DP 15', 'M8', 'M8x1-6H THRU', 'M8X20', '1/4-20 UNC-2B', '4-1/4-20 UNC THRU', '1-1/4-7 UNC', '10-32 UNF DP .5', '#10-24', '6-⌀6.8 DP 20\nM8 DP 15', '⌀6.8 THRU, M8 DP 15', 'TAP 4-M8 DP16'].map(say)).toEqual(['2개, 나사 M8X1.25 1.25 깊이 15', '나사 M8 ?', '나사 M8X1 1 관통', '나사 M8 ?, 모름 20', '나사 1/4-20 UNC 0.05', '4개, 나사 1/4-20 UNC 0.05 관통', '나사 1-1/4-7 UNC 0.143', '나사 #10-32 UNF 0.031 깊이 0.5', '나사 #10-24 0.042', '6개, ⌀6.8 깊이 20, 나사 M8 ? 깊이 15', '⌀6.8, 관통, 나사 M8 ? 깊이 15', '4개, 나사 M8 ? 깊이 16']);
   });
   it('짓지 않는 것과 볼트 원과 뒷면을 가르고, 구멍의 글이 아니면 모른다고 한다', () => {
-    expect(['PT1/4', '1/4-18 NPT', 'M8 DP 10 LH', '⌀10H7 THRU', '⌀5.5 THRU ⌵⌀11 X 90°', 'M10X1.5 HELICOIL', '8-⌀6 EQ SP ON ⌀60 PCD', '⌀9 THRU 뒷면 ⌀15 자리파기 깊이 9', '⌀9 THRU ⌀12 DP 5', 'SCALE 1:2', '모든 모서리 C1', 'R5', 'x'.repeat(500)].map(say)).toEqual(['pipe', 'pipe', '나사 M8 ? 깊이 10, left', '⌀10, 관통, ream', '⌀5.5, 관통, sink', '나사 M10X1.5 1.5, insert', '8개, ⌀6', '⌀9, 관통, 자리 15 깊이 9, far', '⌀9 깊이 5, 관통, 둘', '—', '—', '—', '—']);
+    expect(['PT1/4', '1/4-18 NPT', 'M8 DP 10 LH', '⌀10H7 THRU', '⌀5.5 THRU ⌵⌀11 X 90°', 'M10X1.5 HELICOIL', '8-⌀6 EQ SP ON ⌀60 PCD', '⌀9 THRU 뒷면 ⌀15 자리파기 깊이 9', '⌀9 THRU ⌀12 DP 5', 'SCALE 1:2', '모든 모서리 C1', 'R5', 'x'.repeat(500)].map(say)).toEqual(['pipe', 'pipe', '나사 M8 ? 깊이 10, left', '관통, 리머 10', '⌀5.5, 관통, 접시 11/90', '나사 M10X1.5 1.5, insert', '8개, ⌀6', '⌀9, 관통, 자리 15 깊이 9, far', '⌀9 깊이 5, 관통, 둘', '—', '—', '—', '—']);
+  });
+});
+
+describe('654차: 리머와 접시와 아랫면', () => {
+  const of = (t: string): unknown => ((c) => c && [c.count, r3(c.dia), r3(c.depth), c.thru, c.ream && [c.ream.dia, c.ream.depth], c.sink && [c.sink.dia, c.sink.angle], c.side, c.stop.join(), c.twice, c.odd.join(' ')])(readCallout(t));
+  it('리머의 지름과 그 앞 드릴의 지름을 가른다. 어느 것이 리머인지 모르면 모른다고 한다. 접시의 각은 접시에 붙은 것만 읽는다', () => {
+    expect(['2-⌀9.8 DRILL 25 DEEP, ⌀10H7 DP 20', '⌀10 REAM THRU', '10 REAM DP 15', 'REAM ⌀10H7', '⌀9.8 THRU REAM TO SUIT', '⌀10 REAM ⌀9.8 DRILL', '4-⌀9 THRU ⌀18 X 90° CSK', 'CSK 82° ⌀.5', '⌀9 THRU C1 X 45°'].map(of)).toEqual([
+      [2, 9.8, 25, false, [10, 20], null, null, '', false, ''],
+      [null, null, null, true, [10, null], null, null, '', false, ''],
+      [null, null, null, false, [10, 15], null, null, '', false, ''],
+      [null, null, null, false, [10, null], null, null, '', false, ''],
+      [null, 9.8, null, true, null, null, null, 'ream', false, 'TO SUIT'],
+      // 차례가 거꾸로면 굵은 것이 드릴로 읽힌다: 둘 적혔다고 하고 권하지 않는다
+      [null, 10, null, false, [9.8, null], null, null, '', true, ''],
+      [4, 9, null, true, null, [18, 90], null, '', false, ''],
+      null,
+      [null, 9, null, true, null, null, null, '', false, ''],
+    ]);
+  });
+  it('아랫면에서 파라는 글을 여러 나라의 말로 읽는다. 윗면이라는 말은 읽지 못한 낱말이 아니다', () => {
+    const side = (t: string): unknown => ((c) => [c?.side ?? null, c?.odd.join(' ')])(readCallout(`⌀10 DP 8 ${t}`));
+    expect(['FROM BOTTOM', 'FROM THE BACK', 'BOTTOM SIDE', 'UNDERSIDE', '바닥에서', '뒷면에서', '아랫면', '裏から', '背面', 'VON UNTEN', 'RÜCKSEITE', 'BOTH SIDES'].map(side)).toEqual([...Array.from({ length: 11 }, () => ['far', '']), ['both', '']]);
+    expect(['FROM TOP', 'NEAR SIDE', '윗면에서', '表面', 'VON OBEN'].map(side)).toEqual(Array.from({ length: 5 }, () => [null, '']));
+    expect(of('6xFROM BACK ⌀8 DP 4')).toEqual([6, 8, 4, false, null, null, 'far', '', false, '']);
   });
 });
 
@@ -54,7 +78,7 @@ const sets = (ents: Pair, scale = 1, mm = 1): string[] => {
   const known = new Set(d.drawing.layers.map((l) => l.name));
   const runs = run(runsOf(d.drawing, known, scale, 0.005 / mm));
   return run(holeSets({ lines: run(outlinesOf(runs, 0.01 / mm)), runs, drawing: d.drawing, scale, mm, off: new Set(), known })).sets.map((s) =>
-    [`${s.spots.length}곳`, `${s.kind} ${s.end}`, `⌀${r3(s.dia)}/${r3(s.depth)}`, s.thread && `${s.thread.name}/${r3(s.thread.pitch)}/${r3(s.thread.depth)}`, s.bore && `자리 ${r3(s.bore.dia)}/${r3(s.bore.depth)}${s.bore.far ? ' 뒤' : ''}`, s.by, ...s.why.map((w) => (w.text === 'stop' ? w.stop : `${w.text}${w.at.length ? ` ${w.at.map(r3).join(' ')}` : ''}`))].filter(Boolean).join(' | '),
+    [`${s.spots.length}곳`, `${s.kind} ${s.end}`, `⌀${r3(s.dia)}/${r3(s.depth)}`, s.ream && `리머 ${r3(s.ream.dia)}/${r3(s.ream.depth)}`, s.sink && `접시 ${r3(s.sink.dia)}/${s.sink.angle}`, s.rear && `뒤 ${s.rear.made ? '자리만' : s.rear.kind} ⌀${r3(s.rear.dia)}/${r3(s.rear.depth)}${s.rear.bore ? ` ${r3(s.rear.bore.dia)}/${r3(s.rear.bore.depth)}` : ''}`, s.thread && `${s.thread.name}/${r3(s.thread.pitch)}/${r3(s.thread.depth)}`, s.bore && `자리 ${r3(s.bore.dia)}/${r3(s.bore.depth)}${s.bore.far ? ' 뒤' : ''}`, s.by, ...s.why.map((w) => (w.text === 'stop' ? w.stop : `${w.text}${w.at.length ? ` ${w.at.map(r3).join(' ')}` : ''}`))].filter(Boolean).join(' | '),
   );
 };
 describe('도면의 동그라미를 묶고 글을 잇는다', () => {
@@ -75,9 +99,17 @@ describe('도면의 동그라미를 묶고 글을 잇는다', () => {
       ['3곳 | null null | ⌀null/null | lead | spread 3 | differs 12'],
     ]);
   });
-  it('숨은선의 자리파기는 뒷면의 것이고, 볼트 원과 중심선의 원은 구멍이 아니다. 접시와 관용 나사에는 종류를 권하지 않는다', () => {
+  it('숨은선의 자리파기는 뒷면의 것이고, 볼트 원과 중심선의 원은 구멍이 아니다. 관용 나사에는 종류를 권하지 않는다', () => {
     const six = [0, 60, 120, 180, 240, 300].map((a) => (a * Math.PI) / 180).flatMap((a) => ring(100 + 30 * Math.cos(a), 60 + 30 * Math.sin(a), 6));
-    expect([sets([...ring(20, 20, 9), ...ring(20, 20, 15, 'HIDDEN'), ...note(210, 60, "%%c9 THRU C'BORE %%c15 DP 9")]), sets([...six, ...ring(100, 60, 60), ...ring(100, 60, 20), ...ring(100, 60, 40, 'CENTER'), ...note(210, 60, '6-%%c6 EQ SP ON %%c60 PCD')]), sets([...ring(20, 20, 9), ...ring(20, 20, 17), ...note(210, 60, '%%c9 THRU CSK %%c17 X 90%%d')]), sets([...ring(20, 20, 11.5), ...note(210, 60, 'PT1/4'), ...line(208, 61.5, 25.75, 20)])]).toEqual([['1곳 | drill thru | ⌀9/null | 자리 15/9 뒤 | size | far'], ['1곳 | null null | ⌀20/null | none', '6곳 | drill null | ⌀6/null | size'], ['1곳 | null null | ⌀null/null | size | sink'], ['1곳 | null null | ⌀null/null | lead | pipe']]);
+    expect([sets([...ring(20, 20, 9), ...ring(20, 20, 15, 'HIDDEN'), ...note(210, 60, "%%c9 THRU C'BORE %%c15 DP 9")]), sets([...six, ...ring(100, 60, 60), ...ring(100, 60, 20), ...ring(100, 60, 40, 'CENTER'), ...note(210, 60, '6-%%c6 EQ SP ON %%c60 PCD')]), sets([...ring(20, 20, 9), ...ring(20, 20, 17), ...note(210, 60, '%%c9 THRU CSK %%c17 X 90%%d')]), sets([...ring(20, 20, 11.5), ...note(210, 60, 'PT1/4'), ...line(208, 61.5, 25.75, 20)])]).toEqual([['1곳 | drill thru | ⌀9/null | 뒤 자리만 ⌀9/null 15/9 | 자리 15/9 뒤 | size | far'], ['1곳 | null null | ⌀20/null | none', '6곳 | drill null | ⌀6/null | size'], ['1곳 | drill thru | ⌀9/null | 접시 17/90 | size'], ['1곳 | null null | ⌀null/null | lead | pipe']]);
+  });
+  it('654차: 아랫면에서 판다는 막힌 구멍은 윗면에 권하지 않고 뒷면에서 할 것으로 준다. 양면의 자리는 두 쪽에 함께, 리머는 앞 드릴의 지름과 따로', () => {
+    expect([sets([...ring(20, 20, 10), ...note(210, 60, '%%c10 DP 8 FROM BOTTOM')]), sets([...ring(20, 20, 9), ...ring(20, 20, 15), ...note(210, 60, "%%c9 THRU C'BORE %%c15 DP 4 BOTH SIDES")]), sets([...ring(20, 20, 10), ...note(210, 60, '%%c9.8 DP 24'), ...note(210, 55, '%%c10H7 DP 20')]), sets([...ring(20, 20, 8, 'HIDDEN'), ...note(210, 60, '%%c8 DP 6')])]).toEqual([
+      ['1곳 | null null | ⌀null/null | 뒤 drill ⌀10/8 | size | far'],
+      ['1곳 | drill thru | ⌀9/null | 뒤 자리만 ⌀9/null 15/4 | 자리 15/4 | size | both'],
+      ['1곳 | ream blind | ⌀9.8/24 | 리머 10/20 | size'],
+      ['1곳 | null null | ⌀null/null | 뒤 drill ⌀8/6 | size | far'],
+    ]);
   });
   it('여러 줄 글의 기호 글꼴(⌴ ↧), 지름 치수, 딸린 지시선을 읽는다. 인치 도면의 M8은 8 mm다', () => {
     const mtext = [0, 'MTEXT', 8, 'DIM', 10, 30, 20, 60, 40, 3, 71, 1, 1, '{\\Fgdt;n}9 THRU\\P{\\Fgdt;v}%%c15{\\Fgdt;x}9'];
@@ -180,5 +212,42 @@ describe('차례와 깊이', () => {
       return t.replace(from, to);
     }).seen);
     expect([f('Z-13.75 R2.', 'Z-16. R2.'), f('Z-13.75 R2. F625.', 'Z-13.75 R2. F600.'), f('G98 G83 X90. Y10. Z-23.043 R2. Q5. F100.', ''), f('G98 G81 X10. Y10. Z-23.704', 'G98 G81 X10. Y10. Z-21.'), f('G98 G81 X10. Y10. Z-9.', 'G99 G81 X10. Y10. Z-9.')]).toEqual([['deep', 1], ['lead', 1], ['order', 2], ['deep', 0], ['hop', 0]]);
+  });
+  it('654차: 접시는 넣은 지름이 되는 깊이까지, 리머는 앞 끝만큼 더 내려가 이송으로 나온다. 사이클은 설명서에서 읽은 컨트롤러만 쓴다', () => {
+    // 끝 지름 2의 90도: ⌀18까지 (18 − 2) ÷ 2 = 8. 리머: 깊이 12 + 앞 끝 0.5, 드릴의 온 지름은 1 더
+    const bit = (call: string, dia: number) => ({ call, h: null, dia, spin: 300, plunge: 80 });
+    const spec = (p: Partial<HoleSpec>[] = []): HoleJob => {
+      const j = job();
+      const sets: HoleSpec[] = [
+        { spots: [[10, 10]], kind: 'drill', end: 'thru', dia: 9, depth: null, thread: null, bore: null, mark: null, sink: { dia: 18, angle: 90 } },
+        { spots: [[50, 10]], kind: 'ream', end: 'blind', dia: 6.8, depth: null, thread: null, bore: null, mark: null, ream: { dia: 7, depth: 12 } },
+      ];
+      return { ...j, sets: sets.map((s, k) => ({ ...s, ...p[k] })), tools: { ...j.tools, sinks: [{ ...bit('6', 25), cone: { point: 90, tip: 2 } }], reams: [{ ...bit('7', 7), lead: 0.5, leave: 0.2 }] } };
+    };
+    expect(plan(spec()).ops.map((o) => [o.role, r3(o.part.floor)])).toEqual([['drill', r3(-13.5 - 3.4 / TAN)], ['drill', r3(-21 - 4.5 / TAN)], ['sink', -8], ['ream', -12.5]]);
+    const ream = (d: CraftDialect): unknown => {
+      const { text, craft, seen } = build(d, spec());
+      const l = text.split('\r\n').map((t) => t.replace(/^\d+ /, '').trim());
+      const from = l.findIndex((t) => t.includes('REAMER'));
+      return [craft.ok && seen.ok && seen.sets.map((q) => [q.steps.map((v) => `${v.kind} ${r3(v.dia)}`).join(), q.spare === null ? null : Math.round(q.spare * 100) / 100]), l.slice(from).filter((t) => /G85|CYCLE85|CYCL DEF|Q208|^G1 /.test(t))];
+    };
+    const ok = [['drill 9,csink 18', null], ['drill 6.8,ream 7', 1]];
+    expect([ream('linuxcnc'), ream('siemens'), ream('heidenhain'), ream('fanuc')]).toEqual([
+      [ok, ['G98 G85 X50. Y10. Z-12.5 R2. F80.']],
+      [ok, ['MCALL CYCLE85(50,0,2,-12.5,,,80,80)']],
+      [ok, ['CYCL DEF 201 REAMING ~', 'Q208=+0 ;RETRACTION FEED RATE ~']],
+      [ok, ['G1 Z-12.5 F80.', 'G1 Z2. F80.']],
+    ]);
+    // 나오는 이동을 급속으로 바꾸면 확인이 막는다
+    expect(((q) => q.ok || q.fault)(build('fanuc', spec(), (t) => t.replace('G1 Z2. F80.', 'G0 Z2.')).seen)).toBe('lead');
+    expect([whys(spec([{ sink: { dia: 18, angle: 82 } }])), whys(spec([{ sink: { dia: 8.5, angle: 90 } }])), whys(spec([{ bore: { dia: 15, depth: 5 } }])), whys(spec([{ mark: 9.5 }])), whys(spec([{}, { dia: 6.5 }])), whys(spec([{}, { depth: 13 }])), whys(spec([{}, { dia: 7 }]))]).toEqual([
+      [[0, 'sink-angle', 82, 90]],
+      [[0, 'sink-small', 8.5, 9]],
+      [[0, 'sink-bore']],
+      'ok',
+      [[1, 'ream-leave', 6.5, 0.5, 0.2]],
+      [[1, 'ream-short', 13, 13.5]],
+      [[1, 'ream-thin', 7, 7]],
+    ]);
   });
 });

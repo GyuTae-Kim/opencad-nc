@@ -5,10 +5,11 @@
  *
  * | 보는 것 | 어긋나면(text) |
  * |---|---|
- * | 자리마다 드는 공구가 센터 → 드릴 → 카운터보어 → 탭 그대로이고, 묶음에 없는 자리에 들지 않음 | order · stray |
- * | 드릴의 지름, 카운터보어의 지름 | size |
- * | 온 지름의 깊이(관통이면 바닥을 지난 거리), 카운터보어의 바닥, 온전한 나사의 깊이, 자국의 지름 | deep |
- * | 막힌 나사에서 탭의 끝이 드릴의 온 지름이 끝나는 데보다 여유만큼 위에 있음 | bottom |
+ * | 자리마다 드는 공구가 센터 → 드릴 → 카운터보어 → 접시 → 리머 → 탭 그대로이고, 묶음에 없는 자리에 들지 않음 | order · stray |
+ * | 드릴의 지름, 카운터보어의 지름, 리머의 지름(654차) | size |
+ * | 온 지름의 깊이(관통이면 바닥을 지난 거리), 카운터보어의 바닥, 온전한 나사의 깊이, 자국과 접시의 지름, 리머가 온전히 넓힌 깊이 | deep |
+ * | 막힌 나사와 리머에서 그 끝이 드릴의 온 지름이 끝나는 데보다 여유만큼 위에 있음 | bottom |
+ * | 리머가 급속으로 나오지 않음(654차) | lead |
  * | 탭이 한 바퀴에 나아가는 거리가 피치와 같음 | lead |
  * | 가장 깊은 끝이 받침에 닿지 않음 · 막힌 구멍이 바닥을 뚫지 않음 | rest |
  * | 다음 구멍으로 건너가는 높이가 안전 높이임 | hop |
@@ -16,14 +17,14 @@
  * 일의 양: 이동 수 + 자리의 수.
  */
 import type { CraftDoc } from './craft-check';
-import { MINOR, drillFor, millFor, pointOf, tapFor, type HoleJob, type HoleOp } from './craft-holes';
+import { MINOR, drillFor, millFor, pointOf, reamFor, sinkFor, tapFor, type HoleJob, type HoleOp } from './craft-holes';
 import { holesOf, type HoleKind, type HoleStep, type HoleTool } from './holes';
 import { MOVE_RAPID, type NcArcs, type NcMoves, type NcTool } from './model';
 
 export type HoleFault = 'order' | 'stray' | 'size' | 'deep' | 'bottom' | 'lead' | 'rest' | 'hop';
 /** 묶음 하나를 다시 읽어 잰 것(모든 자리에서 같다): 공구마다 갈래 · 공구 번호 · 낸 지름(센터면 자국의 지름) · 끝의 Z · 온 지름의 Z */
 export interface HoleSeen {
-  steps: { kind: 'center' | 'drill' | 'cbore' | 'tap'; tool: number; dia: number; tip: number; full: number; lead: number }[];
+  steps: { kind: 'center' | 'drill' | 'cbore' | 'csink' | 'ream' | 'tap'; tool: number; dia: number; tip: number; full: number; lead: number }[];
   /** 막힌 나사: 탭의 끝에서 드릴의 온 지름이 끝나는 데까지 */
   spare: number | null;
   /** 소재의 바닥에서 가장 깊은 끝까지(바닥 밑이면 양수) */
@@ -50,7 +51,7 @@ export function* seeHoles(j: HoleJob, ops: readonly HoleOp[], lines: readonly (r
   };
   /** 읽은 문서의 공구 번호 → 이 상자의 공구 */
   const own = new Map<number, HoleTool>();
-  const KIND = { center: 'center', drill: 'drill', bore: 'cbore', tap: 'tap' } as const satisfies Record<HoleOp['role'], HoleKind>;
+  const KIND = { center: 'center', drill: 'drill', bore: 'cbore', sink: 'csink', ream: 'ream', tap: 'tap' } as const satisfies Record<HoleOp['role'], HoleKind>;
   for (let i = 0; i < m.count; i++) {
     if (i % 4096 === 4095) yield;
     const k = opAt(m.line[i]!);
@@ -86,25 +87,49 @@ export function* seeHoles(j: HoleJob, ops: readonly HoleOp[], lines: readonly (r
     if (k % 512 === 511) yield;
     const s = j.sets[set]!;
     const line = steps?.[0]?.dives[0]!.line ?? -1;
-    const need = [...(s.mark === null ? [] : ['center']), 'drill', ...(s.bore ? ['cbore'] : []), ...(s.thread ? ['tap'] : [])];
+    const need = [...(s.mark === null || s.made ? [] : ['center']), ...(s.made ? [] : ['drill']), ...(s.bore ? ['cbore'] : []), ...(s.sink ? ['csink'] : []), ...(s.ream && !s.made ? ['ream'] : []), ...(s.thread && !s.made ? ['tap'] : [])];
     /** 돌아서 판 카운터보어는 온 바퀴들로 읽힌다 */
     const have = (steps ?? []).map((q) => (q.kind === 'circle' || q.kind === 'thread' ? 'cbore' : q.kind!));
     if (have.join() !== need.join()) return fail('order', set, line, x, y);
     const at = (kind: string): HoleStep | undefined => steps![(have as string[]).indexOf(kind)];
     const no = (fault: HoleFault, q: HoleStep, ...v: number[]): HolesSeen => fail(fault, set, q.dives[0]!.line, x, y, ...v);
-    const drill = at('drill')!;
-    const bit = drillFor(tools, s)!;
-    if (!close(drill.dia, s.dia)) return no('size', drill, drill.dia, s.dia);
-    const full = drill.tip + pointOf(drill.dia, bit.point);
+    /** 나 있는 구멍에 자리만 팠으면 드릴이 없다 */
+    const drill = at('drill');
+    const bit = drill && drillFor(tools, s)!;
+    const full = drill ? drill.tip + pointOf(drill.dia, bit!.point) : 0;
     const tap = at('tap');
     const t = s.thread;
-    if (s.end === 'thru' ? !close(B - full, j.over) : s.depth !== null && !close(T - full, s.depth)) return no('deep', drill, full);
-    if (s.end === 'blind' && drill.tip < B - tol) return no('rest', drill, drill.tip, B);
     let spare: number | null = null;
+    if (drill) {
+      if (!close(drill.dia, s.dia)) return no('size', drill, drill.dia, s.dia);
+      if (s.end === 'thru' ? !close(B - full, j.over) : s.depth !== null && !close(T - full, s.depth)) return no('deep', drill, full);
+      if (s.end === 'blind' && drill.tip < B - tol) return no('rest', drill, drill.tip, B);
+    }
+    const ream = at('ream');
+    if (ream && s.ream) {
+      const cut = ream.tip + reamFor(tools, s.ream.dia)!.lead;
+      if (!close(ream.dia, s.ream.dia) || s.dia >= s.ream.dia) return no('size', ream, ream.dia, s.dia);
+      if (s.ream.depth === null ? !close(B - cut, j.over) : !close(T - cut, s.ream.depth)) return no('deep', ream, cut);
+      if (s.end === 'blind') {
+        spare = ream.tip - full;
+        if (spare < j.spare - tol || spare < -tol / 2) return no('bottom', ream, ream.tip, full);
+      }
+      // 나오는 이동: 살이 있는 높이에서 급속이면 겉이 긁힌다
+      for (const d of ream.dives) for (let i = d.move; i < m.count && m.line[i]! < lines[opAt(d.line)]![1]; i++) {
+        if (m.points[i * 3 + 5]! <= m.points[i * 3 + 2]! + tol) continue;
+        if (m.kind[i] === MOVE_RAPID && m.points[i * 3 + 2]! < T - tol) return no('lead', ream, m.points[i * 3 + 2]!);
+        break;
+      }
+    }
+    const sunk = at('csink');
+    const cone = sunk && sinkFor(tools, s.sink!.angle)!.cone;
+    /** 접시가 윗면에 낸 지름 */
+    const mouth = cone ? cone.tip + 2 * (T - sunk!.tip) * Math.tan((cone.point * Math.PI) / 360) : 0;
+    if (sunk && !close(mouth, s.sink!.dia)) return no('deep', sunk, sunk.tip);
     if (tap && t) {
       const row = tapFor(tools, t)!;
       const cut = tap.tip + row.lead * t.pitch;
-      if (!close(tap.dia, t.dia) || s.dia >= t.dia || s.dia < t.dia - MINOR * t.pitch - tol) return no('size', tap, drill.dia, tap.dia);
+      if (!close(tap.dia, t.dia) || s.dia >= t.dia || s.dia < t.dia - MINOR * t.pitch - tol) return no('size', tap, s.dia, tap.dia);
       if (t.depth === null ? !close(B - cut, j.over) : !close(T - cut, t.depth)) return no('deep', tap, cut);
       if (s.end === 'blind') {
         spare = tap.tip - full;
@@ -124,8 +149,8 @@ export function* seeHoles(j: HoleJob, ops: readonly HoleOp[], lines: readonly (r
     const mark = center ? ((c) => c.tip + 2 * (T - center.tip) * Math.tan((c.point * Math.PI) / 360))(tools.center!.cone) : 0;
     if (center && !close(mark, s.mark!)) return no('deep', center, center.tip);
     const low = steps!.reduce((q, o) => Math.min(q, o.tip), Infinity);
-    if (s.end === 'thru' && low < B - tol && !(j.under !== null && low > B - j.under)) return no('rest', drill, low, B - (j.under ?? 0));
-    out[set] ??= { steps: steps!.map((q, i) => ({ kind: have[i] as 'drill', tool: q.tool, dia: q === center ? mark : q.dia, tip: q.tip, full: q === drill ? full : q.tip, lead: q === tap ? t!.pitch : 0 })), spare, below: B - low };
+    if (!s.made && s.end === 'thru' && low < B - tol && !(j.under !== null && low > B - j.under)) return no('rest', steps![0]!, low, B - (j.under ?? 0));
+    out[set] ??= { steps: steps!.map((q, i) => ({ kind: have[i] as 'drill', tool: q.tool, dia: q === center ? mark : q === sunk ? mouth : q.dia, tip: q.tip, full: q === drill ? full : q.tip, lead: q === tap ? t!.pitch : 0 })), spare, below: B - low };
   }
   // ── 건너가는 높이 ──
   for (let i = 0; i < m.count; i++) {

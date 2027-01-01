@@ -71,11 +71,13 @@ export interface CraftPart {
   ny: number;
   px: number;
   py: number;
-  /** 653차: flat = 평 엔드밀로 곧게(카운터보어), tap = 탭 */
-  cycle: 'spot' | 'drill' | 'peck' | 'flat' | 'tap';
+  /** 653차: flat = 평 엔드밀로 곧게(카운터보어), tap = 탭. 654차: sink = 접시, ream = 리머(이송으로 들어갔다 이송으로 나온다) */
+  cycle: 'spot' | 'drill' | 'peck' | 'flat' | 'tap' | 'sink' | 'ream';
   /** 653차: 탭의 피치. 화면의 몇째 칸에서 나온 가공인가(없으면 제 번호) */
   pitch?: number;
   card?: number;
+  /** 654차: blind = 반대쪽으로 뚫리면 안 되는 구멍, seat = 앞 물림에서 뚫은 구멍에 파는 자리 */
+  hole?: 'blind' | 'seat';
   /** 깊은 구멍에서 한 번에 들어가는 깊이 */
   q: number;
   /** 648차: 도면의 윤곽과 자리(outline · cavity · marks에서만) */
@@ -92,6 +94,8 @@ export interface CraftJob {
   parts: CraftPart[];
   /** 648차: 넣은 수의 단위가 몇 mm인가(없으면 1) */
   mm?: number;
+  /** 654차: 소재의 가운데가 작업 원점에서 어디인가(뒤집어 물린 둘째 글. 없으면 origin대로) */
+  mid?: readonly [x: number, y: number];
 }
 /** 0 급속, 1 내려가는 이송, 2 깎는 이송 */
 interface CraftStep {
@@ -166,9 +170,9 @@ export const shapeOf = (p: Pick<CraftPart, 'kind' | 'x' | 'y' | 'w' | 'l' | 'r' 
   const round = p.kind === 'round' || p.kind === 'disc';
   return { x: p.x, y: p.y, hx: p.w / 2, hy: (round ? p.w : p.l) / 2, r: round ? p.w / 2 : p.r, turn: round ? 0 : p.turn * RAD };
 };
-export function stockShape({ stock: s, origin }: Pick<CraftJob, 'stock' | 'origin'>): Shape {
+export function stockShape({ stock: s, origin, mid }: Pick<CraftJob, 'stock' | 'origin' | 'mid'>): Shape {
   const c = origin === 'corner' ? 0.5 : 0;
-  return { x: s.x * c, y: s.y * c, hx: s.x / 2, hy: s.y / 2, r: 0, turn: 0 };
+  return { x: mid?.[0] ?? s.x * c, y: mid?.[1] ?? s.y * c, hx: s.x / 2, hy: s.y / 2, r: 0, turn: 0 };
 }
 /** 테두리에서 안쪽으로 떨어진 거리(밖이면 음수) */
 export function inside(s: Shape, x: number, y: number): number {
@@ -463,11 +467,14 @@ function closest(l: readonly [number, number][]): number {
   for (const [i, a] of rows.entries()) for (let j = i + 1; j < rows.length && rows[j]![0] - a[0] < best; j++) best = Math.min(best, Math.hypot(rows[j]![0] - a[0], rows[j]![1] - a[1]));
   return best;
 }
-function holes(p: CraftPart, stock: Shape): Try {
-  const r = p.tool.dia / 2;
+function holes(p: CraftPart, stock: Shape, top: number): Try {
+  const { cone, dia } = p.tool;
+  // 654차: 센터와 접시는 공구의 지름이 아니라 윗면에 낸 자국만큼 넓다
+  const wide = cone ? Math.min(dia, cone.tip + 2 * (top - p.floor) * Math.tan((cone.point / 2) * RAD)) : dia;
+  const r = wide / 2;
   if (p.n * +(p.kind === 'bolt') + p.nx * p.ny * +(p.kind === 'grid') > MANY / 4) return ['many', p.kind === 'bolt' ? p.n : p.nx * p.ny];
   const near = p.kind === 'marks' ? closest(p.draw!.spots) : p.kind === 'bolt' ? (p.n > 1 ? p.w * Math.sin(Math.PI / p.n) : Infinity) : Math.min(p.nx > 1 ? p.px : Infinity, p.ny > 1 ? p.py : Infinity);
-  if (near < p.tool.dia - 1e-9) return ['hole-lap', near, p.tool.dia];
+  if (near < wide - 1e-9) return ['hole-lap', near, wide];
   const list = holesOf(p);
   const out = list.findIndex(([x, y]) => inside(stock, x, y) < r - 1e-6);
   if (out >= 0) return ['hole-out', out + 1, ...list[out]!];
@@ -630,7 +637,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
     if (p.kind !== 'edge' && floor >= top - 1e-9) no(k, 'nothing', floor, top);
     if (top + job.gap > job.safe + 1e-9) no(k, 'near', top + job.gap, job.safe);
     if (whys.length && whys[whys.length - 1]!.part === k) continue;
-    const got = p.kind === 'line' ? yield* lined(p, stock, top, job) : p.kind === 'edge' ? yield* edged(p, stock, top, job, past) : trace ? yield* traced(p, stock, top, job) : drill ? holes(p, stock) : p.kind === 'face' ? face(p, stock, top, job) : p.kind === 'pocket' || p.kind === 'round' ? pocket(p, shapeOf(p), top) : boss(p, shapeOf(p), stock, top, job);
+    const got = p.kind === 'line' ? yield* lined(p, stock, top, job) : p.kind === 'edge' ? yield* edged(p, stock, top, job, past) : trace ? yield* traced(p, stock, top, job) : drill ? holes(p, stock, top) : p.kind === 'face' ? face(p, stock, top, job) : p.kind === 'pocket' || p.kind === 'round' ? pocket(p, shapeOf(p), top) : boss(p, shapeOf(p), stock, top, job);
     if (Array.isArray(got)) {
       no(k, got[0], ...got.slice(1) as number[]);
       continue;
@@ -638,7 +645,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
     const cut: CraftCut = { part: k, near: top + job.gap, top, level: now, ...got };
     cuts.push(cut);
     // 드릴의 끝은 뾰족하다: 온 지름으로 깎인 것은 끝에서 반지름만큼 위부터로 본다(90도까지의 날에서 맞다)
-    if (keeps && drill && p.cycle !== 'spot' && p.cycle !== 'tap') past.push({ r: tool.dia / 2, runs: cut.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: floor + (p.cycle === 'flat' ? 0 : tool.dia / 2) })), floors: [] });
+    if (keeps && drill && p.cycle !== 'spot' && p.cycle !== 'tap' && p.cycle !== 'sink') past.push({ r: tool.dia / 2, runs: cut.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: floor + (p.cycle === 'flat' || p.cycle === 'ream' ? 0 : tool.dia / 2) })), floors: [] });
     else if (keeps && !drill && p.kind !== 'edge') past.push(pastOf(cut, tool.dia / 2));
     if (p.kind === 'face') cleared.push({ shape: null, skin: 0, z: floor });
     else if (p.kind === 'pocket' || p.kind === 'round') cleared.push({ shape: shapeOf(p), skin: got.corner, z: floor });

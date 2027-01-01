@@ -193,7 +193,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
     const list: Node[] = [
       toolSpan(r.tool),
       h('span', {}, KIND[t.what]),
-      t.h === Infinity ? h('b', {}, '이송이 날 끝보다 넓어 골이 이어지지 않습니다') : h(r.times < 1 ? 'b' : 'span', {}, h('span', { translate: 'no' }, `Rz ${high(t.h)} ${micro}`), ' (', h('span', {}, `Ra 약 ${high(t.h * RA_OF_RZ)}`), ')'),
+      t.h === Infinity ? h('b', {}, '이송이 날 끝보다 넓어 골이 이어지지 않습니다') : h(r.times < 1 ? 'b' : 'span', {}, h('span', { translate: 'no' }, `Rz ${t.most ? '≤ ' : ''}${high(t.h)} ${micro}`), ' (', h('span', {}, `Ra 약 ${high(t.h * RA_OF_RZ)}`), ')'),
       ...(t.p ? [h('span', {}, `옆 폭 ${fmtNum(t.p, inch ? 4 : 3)}`)] : []),
       ...(t.s ? [h('span', {}, facts!.lathe ? `한 바퀴에 ${len(t.s)}` : `날 하나에 ${len(t.s)}`)] : []),
       ...(f !== null ? [h('span', { translate: 'no' }, `F${fText(m.feed[i]!, rev)} → F${fText(f, rev)}`)] : []),
@@ -456,7 +456,7 @@ export function startFinish(view: SimView, app: SimHost, d: NcDoc): void {
     for (const [i, list] of f.result.spots) {
       const own = f.own(i);
       const k = m.feed[own]! > 0 ? (feed.get(own) ?? m.feed[own]!) / m.feed[own]! : 1;
-      if (list.some((t) => heightAt(t, k) > limit * (1 + 1e-6))) still.add(m.line[own]!);
+      if (list.some((t) => (k === 1 ? t.h : heightAt(t, k)) > limit * (1 + 1e-6))) still.add(m.line[own]!);
     }
     const bare = (t: string): string => (nc.kind === 'heidenhain' ? t.replace(/^\s*\d+\s+/, '') : t);
     const text = (i: number): string => sourceLine(now.source, i);

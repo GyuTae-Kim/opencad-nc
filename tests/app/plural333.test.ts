@@ -117,6 +117,10 @@ const isLimit = (key: string, n: string): boolean => new RegExp(`\\{${n}\\}(?:�
 const MIN2: Record<string, readonly [string, string]> = {
   // 646차: 공구를 두 번 넘게 부를 때만
   '공구를 {0}번 부릅니다. 이어지는 가공의 공구가 같으면 갈지 않습니다.': ['src/app/craft-ui.ts', 'made!.changes > 1'],
+  // 654차: 둘레가 둘 넘을 때만
+  '첫 물림에서 바깥 둘레 {0}개를 끝까지 잘라 조각이 여럿입니다. 둘째 물림에서는 한 조각만 물 수 있습니다.': ['src/craft-flip.ts', "if (waist?.through && edges.length > 1) no(1, 'pieces', edges.length);"],
+  // 654차: 마디는 긴 변 512칸이라 늘 수천 곳이다
+  '두 글로 깎은 앞뒤의 높이를 부품을 돌려 놓은 자리에서 {0}곳 견줬고, 넣은 모양과 가장 크게 다른 것은 {1}입니다.': ['src/craft-check.ts', 'max: [s.x + s.hx, s.y + s.hy, job.stock.top] }, 512)'],
   // 610차: 합칠 면은 늘 둘 이상
   '모든 면을 합친 모양 · 면 {0}개': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
   '면 {0}개에서 깎은 것을 한 소재에서 모두 걷어 낸 모양입니다.': ['src/app/whole.ts', 'return rows.length < 2 ? null'],
@@ -148,6 +152,8 @@ const MIN2: Record<string, readonly [string, string]> = {
 const OTHER: Record<string, string> = {
   'NC 파일이 아니라 읽지 않은 파일: 바꾸기 전 {0}개, 바뀐 뒤 {1}개': '수 뒤가 명사가 아님(「1 before the change」·「1 vor der Änderung」 — 583차)',
   '그리지 않거나 어림한 줄이 모두 {0}개입니다.': '수 뒤가 명사가 아님(「Lines …: 1 in total」 — 596차. 한 줄에 경고가 여섯이면 1도 된다)',
+  '첫 물림 {0}번과 둘째 물림 {1}번 가공이 깎은 데가 이어져 뚫립니다(첫 물림의 X{2} Y{3}). 도면이 그런지 확인하십시오.': '가공의 번호(654차)',
+  '앞뒤에서 깎은 데 사이에 남는 가장 얇은 살은 {0}입니다(첫 물림 {1}번과 둘째 물림 {2}번 가공, 첫 물림의 X{3} Y{4}).': '가공의 번호(654차)',
   '{0}번 가공의 공구는 ⌀{1}인데 도면의 지름이 다른 구멍이 있습니다: {2}': '가공의 번호(648차)',
   '{0}번 가공에서 공구가 들어가지 못해 살이 남는 데(두께): {1}': '가공의 번호(648차)',
   '{0}번 가공은 뾰족한 귀나 좁아지는 데에서 넣은 폭보다 넓게 먹습니다(폭): {1}': '가공의 번호(648차)',

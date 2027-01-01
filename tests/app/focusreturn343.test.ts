@@ -398,7 +398,7 @@ const PLAIN: Readonly<Record<string, string>> = {
   'url-dialog.ts: list[(at < 0 ? 0 : at + (e.shiftKey ? list.length - 1 : 1)) % list.length]!.focus();': '주소로 열기 상자 안 Tab 돌기(굴리는 본문 안)',
   // 646차: 가공을 더하면 그 가공의 첫 칸으로(굴리는 상자 안이라 보이게)
   "craft-turn-ui.ts: root.children[parts.length + (twice() ? 1 : 0)]?.querySelector<HTMLElement>('input')?.focus();": '더한 가공의 첫 칸으로(647차 — 선반, 652차 — 둘째 물림의 것도)',
-  "craft-ui.ts: cards.children[parts.length]?.querySelector<HTMLElement>('input')?.focus();": '더한 가공의 첫 칸으로',
+  "craft-ui.ts: cardAt(of, parts.length)?.querySelector<HTMLElement>('input')?.focus();": '더한 가공의 첫 칸으로(654차 — 둘째 물림의 것도)',
   'url-dialog.ts: input.focus();': '받지 않는 주소 — 고칠 주소 칸으로(칸 밑 오류 글과 함께)',
 };
 

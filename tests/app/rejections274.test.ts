@@ -391,8 +391,8 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'dom.ts run': 1,
       // 646차: 짓기(catch가 상자에 적음) · 새 문서로 열기(app.openBuffer가 안에서 잡음)
       'craft-ui.ts run': 1,
-      // 650차: 열고 나서 도면의 윤곽을 적는 것과 남은 귀를 잇는 것(app.openBuffer가 안에서 잡음)
-      'craft-ui.ts enter': 2,
+      // 650차: 열고 나서 도면의 윤곽을 적는 것과 남은 귀를 잇는 것, 654차: 물림마다의 글을 여는 것(app.openBuffer가 안에서 잡음)
+      'craft-ui.ts enter': 3,
       // 648차: 도면 읽기(catch가 상자에 적음)와 선 잇기(안의 try가 모두 잡아 상자에 적음)
       'craft-draw-ui.ts this.read': 1,
       'craft-draw-ui.ts (async': 1,

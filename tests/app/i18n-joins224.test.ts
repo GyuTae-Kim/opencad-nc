@@ -156,7 +156,12 @@ const PIECES: Row[] = [
   ['src/app/craft-holes-ui.ts', 'export const holeWhyRows =', 1, '둠 — 653차 「2번 묶음: 까닭」(번호와 까닭이 저마다 통째 열쇠)'],
   ['src/app/craft-holes-ui.ts', "l.map((k) => fmtInt(k + 1)).join(' · ')", 1, '틀 — 653차 「{0}번 묶음은 뚫지 않았습니다」의 {0}(번호들 「2 · 3」뿐)'],
   ['src/app/craft-turn-ui.ts', "if ('broke' in seen) return refuse(", 1, '둠 — 653차 「둘째 물림: Z-46.5 — 드릴의 끝은 …」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
-  ['src/app/craft-ui.ts', "h('ul', { class: 'rs-why' }, ...l.map((c) => h('li', {}, h('b', {}, `${fmtInt(k + 1)}번 가공`), ': '", 1, '둠 — 653차 「1번 가공: 2번 묶음: 까닭」(조각마다 통째 열쇠)'],
+  ['src/app/craft-ui.ts', 'const name = (l: (Node | string)[][])', 1, '둠 — 653차 「1번 가공: 2번 묶음: 까닭」(조각마다 통째 열쇠. 654차 — 두 번 물리면 「둘째 물림 1번 가공: …」)'],
+  // 654차: 밀링의 두 물림
+  ['src/app/craft-flip-ui.ts', 'export const flipWhyRows =', 1, '둠 — 「둘째 물림: 까닭」 · 「둘째 물림 2번 가공: 까닭」(이름과 까닭이 저마다 통째 열쇠)'],
+  ['src/app/craft-flip-ui.ts', "['X0', ': ', X[ask.zero[0]]", 1, '둠 — 「X0: 넘긴 뒤 소재의 왼쪽 옆 — 첫 물림에서 X100 자리」(조각마다 통째 열쇠)'],
+  ['src/app/craft-flip-ui.ts', "['Y0', ': ', Y[ask.zero[1]]", 1, '둠 — 위와 같음'],
+  ['src/app/craft-flip-ui.ts', "['Z0', ': ', ask.level", 1, '둠 — 「Z0: 받침의 윗면 — 받침의 윗면은 Z0, …」(조각마다 통째 열쇠)'],
   ['src/app/craft-ui.ts', 'for (const { fault: q, card, no } of x.holes)', 1, '둠 — 653차 「1번 가공: 2번 묶음, X20 Y45 — 까닭」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
   ['src/app/craft-ui.ts', 'const opName = (x: Done, k: number)', 1, '둠 — 653차 「3번 가공 (드릴 ⌀6.8)」(갈래는 통째 열쇠, 지름은 수뿐)'],
   ['src/app/craft-ui.ts', 'const [a, b] = [cardNo(x, part), [...new Set(after.map(', 1, '틀 — 648차 「{0}번 가공이 부품을 잘라 낸 뒤에 {1}번 가공이 더 깎습니다」의 {1}(번호들 「2 · 3」뿐)'],
@@ -462,7 +467,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 645차: 175 → 178(옆 자리의 소재를 지나는 줄, 시트의 자리마다의 원점과 파일에 적힌 값, 확인할 것에 덧붙인 값들), 사이 72 → 73(놓은 고정구의 표의 자리 이름)
     // 652차: 두 번 물려 깎기의 까닭 · 남은 데 · 원통들(조각마다 통째 열쇠, 자리는 좌표뿐), 199 → 203 · 80 → 81
     // 653차: 구멍 묶음의 까닭 · 글 · 번호들(조각마다 통째 열쇠, 도면의 글은 translate=no인 제 칸), 203 → 214
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([214, 81]);
+    // 654차: 밀링의 두 물림의 까닭과 영점의 세 줄(조각마다 통째 열쇠), 214 → 218
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([218, 81]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

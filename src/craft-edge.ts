@@ -24,7 +24,7 @@
  *
  * 일의 양: 토막 수 × 곁의 토막 수 + 길의 길이 ÷ (반지름 ÷ 4) × 둘레의 점 96개.
  */
-import { Walls, Way, crossed, deepest, holds, leftOf, rings, tracks, type DrawFault, type DrawMade, type DrawStep, type Left } from './craft-draw';
+import { Walls, Way, along, crossed, deepest, holds, leftOf, opened, rings, tracks, within, type DrawFault, type DrawMade, type DrawStep, type Left } from './craft-draw';
 import { areaOf, boxOf, reversed } from './outline';
 import { Road, Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, relaxed, type Chain, type Edge, type P2, type Rim } from './rest-curve';
 
@@ -149,6 +149,55 @@ function tangled(all: readonly Edge[], size: number, fine: number): boolean {
   const amid = (e: Edge, s: number): boolean => Math.min(s, 1 - s) * lengthOf(e) > fine / 4;
   return all.some((e) => shelf.near(...ballOf(e), (f) => f !== e && meets(e, f).some(([s, t]) => amid(e, s) && amid(f, t))));
 }
+/** 윤곽의 요소와, 공구가 다니는 자리(어느 포켓의 안인가. 부품의 밖이면 −1) */
+interface Spot extends Rim {
+  home: number;
+}
+/** 자리마다의 길: 살의 두께를 부품을 가로질러 다른 자리의 길까지 재지 않게 */
+const wallsIn = (l: readonly Chain<Spot>[], size: number): ((home: number) => Walls) => {
+  const all = new Map<number, Walls>();
+  for (const c of l) {
+    const { home } = c.of[0]!;
+    const w = all.get(home) ?? new Walls(size);
+    all.set(home, w);
+    for (const e of c.edges) w.add(e);
+  }
+  const none = new Walls(size);
+  return (home) => all.get(home) ?? none;
+};
+type Brim = { rims: Chain<Spot>[]; left: Left[]; paths: Chain<Spot>[] } | { fail: [DrawFault, ...number[]] };
+/**
+ * 반지름 r1의 공구가 지나간 뒤의 실제 모서리: 윤곽들을 그만큼 떨어졌다가 되돌린 둘레와, 공구가 들어가지 못해 모서리가 없는 목. shrink = 당기는 거리, wide = 모따기의 폭
+ */
+function* brim(own: readonly Chain<Spot>[], r1: number, shrink: number, side: 1 | -1, done: boolean, wide: number, fine: number): Generator<void, Brim> {
+  const left: Left[] = [];
+  const h = r1 - shrink;
+  const got = yield* rings(own.flatMap((c) => c.of), h, fine);
+  if (!got) return { fail: ['shape'] };
+  if (!got.length) return { fail: ((p) => (done ? ['edge-tight', p[0], p[1], 2 * r1] : ['edge-solid', p[0], p[1]]) as [DrawFault, ...number[]])(pointAt(own[0]!.edges[0]!, 0)) };
+  // 앞 공구가 아예 들어가지 못한 목에는 모따기할 모서리가 없다. 한 번도 닿지 못한 윤곽이면 그 둘레가 모두 살이다
+  const were = wallsIn(got, 2 * r1);
+  for (const { edges: q, of } of own) {
+    // 남는 두께는 당기지 않은 반지름에서: 꼭 맞는 목의 벽이 당긴 만큼 남은 것으로 이어져 귀 여럿이 한 목으로 묶이지 않게
+    const bare = yield* leftOf(q, side, were(of[0]!.home), r1 - fine / 200, 0, fine);
+    if (!Array.isArray(bare)) {
+      if (done) return { fail: ['edge-tight', bare.x, bare.y, 2 * r1] };
+      // 652차: 둘레가 온통 남은 살에 묻힌 윤곽. 낼 모서리가 없을 뿐, 그 살은 다른 윤곽의 모따기가 물어도 된다: 살의 겉에서 잰 모따기는 묻힌 윤곽에서 잰 것보다 깊지 않다
+      left.push({ ...bare, t: Number.isFinite(bare.t) ? bare.t : wide, alone: true });
+      continue;
+    }
+    // 둘레가 꺾인 만큼의 귀에서 나오는 두께면, 그 귀를 둥글게 따라 돈다
+    for (const b of bare) if (!(b.turn! > 1e-6 && b.turn! < 0.98 * Math.PI && b.t <= (h / Math.sin((Math.PI - b.turn!) / 2) - h) * 1.02 + fine)) left.push({ ...b, neck: true });
+  }
+  let back = got.map((c) => relaxed(c, h));
+  // 목의 양쪽에서 들어온 공구의 원이 겹치면 그 사이의 살은 없어졌다: 되돌린 둘레가 서로 가로지르므로 겹친 몫을 잘라 낸다
+  if (tangled(back.flatMap((c) => c.edges), 2 * r1, fine)) {
+    const cut = yield* rings(got.flatMap((c) => c.edges.map((e): Spot => ({ e, side: -side as 1 | -1, home: c.of[0]!.home }))), h, fine);
+    if (!cut?.length) return { fail: ['shape'] };
+    back = cut;
+  }
+  return { rims: back.map((c) => ({ ...c, of: c.edges.map((e): Spot => ({ e, side, home: c.of[0]!.home })) })), left, paths: got };
+}
 export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ...number[]]> {
   const { edge, cone, mm } = a;
   const fine = 0.004 / mm;
@@ -172,6 +221,9 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
   const side = a.up ? -1 : 1;
   const face = (l: readonly Edge[], solid: boolean): Edge[] => (solid !== a.up ? reversed(l) : [...l]);
   const nominal = [...a.loops.map((l) => face(l, false)), ...a.islands.map((l) => face(l, true))];
+  const sizes = a.loops.map((l) => Math.abs(areaOf(l)));
+  /** 공구가 다니는 자리: 안쪽으로 다닐 윤곽은 제 안, 섬은 그것을 품은 가장 작은 윤곽의 안, 아니면 부품의 밖 */
+  const homes = new Map(nominal.map((l, i) => [l, i < a.loops.length ? i : a.loops.reduce((q, b, k) => ((q < 0 || sizes[k]! < sizes[q]!) && within(l, b) ? k : q), -1)]));
   // ── 실제의 모서리 ──
   const slack = 0.02 / mm;
   const old = edge.done ? [] : a.past.map((p) => ({ r: p.r, w: new Walls(2 * p.r, p.runs.flatMap((q) => (q.z <= low + slack / 20 ? [q.e] : []))) }));
@@ -193,39 +245,29 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
     const key = l.every((e) => e.r > 0 && e.sweep * side > 0 && e.r < r1 + 1e-3 / mm && Math.hypot(e.cx - l[0]!.cx, e.cy - l[0]!.cy) < 1e-3 / mm) ? 0 : r1;
     groups.set(key, [...(groups.get(key) ?? []), l]);
   }
-  const rims: Chain<Rim>[] = [];
+  const rims: Chain<Spot>[] = [];
   const left: Left[] = [];
   for (const [r1, l] of groups) {
-    const own = l.map((q): Chain<Rim> => ({ edges: q, of: q.map((e): Rim => ({ e, side })), closed: true }));
+    const own = l.map((q): Chain<Spot> => ({ edges: q, of: q.map((e): Spot => ({ e, side, home: homes.get(q)! })), closed: true }));
     if (!r1) {
       for (const c of own) rims.push(c);
       continue;
     }
-    const h = r1 - fine / 200;
-    const got = yield* rings(own.flatMap((c) => c.of), h, fine);
-    if (!got) return ['shape'];
-    if (!got.length) return ((p) => (edge.done ? ['edge-tight', p[0], p[1], 2 * r1] : ['edge-solid', p[0], p[1]]) as [DrawFault, ...number[]])(pointAt(l[0]![0]!, 0));
-    // 앞 공구가 아예 들어가지 못한 목에는 모따기할 모서리가 없다. 한 번도 닿지 못한 윤곽이면 그 둘레가 모두 살이다
-    const were = new Walls(2 * r1, got.flatMap((c) => c.edges));
-    for (const q of l) {
-      const bare = yield* leftOf(q, side, were, h, 0, fine);
-      if (!Array.isArray(bare)) {
-        if (edge.done) return ['edge-tight', bare.x, bare.y, 2 * r1];
-        // 652차: 둘레가 온통 남은 살에 묻힌 윤곽. 낼 모서리가 없을 뿐, 그 살은 다른 윤곽의 모따기가 물어도 된다: 살의 겉에서 잰 모따기는 묻힌 윤곽에서 잰 것보다 깊지 않다
-        left.push({ ...bare, alone: true });
-        continue;
-      }
-      // 둘레가 꺾인 만큼의 귀에서 나오는 두께면, 그 귀를 둥글게 따라 돈다
-      for (const b of bare) if (!(b.turn! > 1e-6 && b.turn! < 0.98 * Math.PI && b.t <= (h / Math.sin((Math.PI - b.turn!) / 2) - h) * 1.02 + fine)) left.push({ ...b, neck: true });
+    let got = yield* brim(own, r1, fine / 200, side, !!edge.done, edge.wide, fine);
+    // 654차: 폭이 앞 공구와 꼭 같은 목은 앞의 가공이 0.0004 mm 당겨 지나갔을 수 있다(craft-draw.ts makeDraw). 그러면 여기서도 당겨 지나간 둘레로 본다
+    if ('fail' in got || got.left.length) {
+      const again = yield* brim(own, r1, fine / 10, side, !!edge.done, edge.wide, fine);
+      /** 앞의 가공이 지나지 않은 점의 수(이미 깎아 둔 부품이면 모른다) */
+      const missed = (q: Extract<Brim, { rims: unknown }>): number => {
+        let n = 0;
+        if (!edge.done) for (const c of q.paths) for (const p of along(c.edges, r1 / 4)) if (!old.some((o) => o.r === r1 && o.w.dist(p.x, p.y, 2 * slack) <= slack)) n++;
+        return n;
+      };
+      if (!('fail' in again) && ('fail' in got || (opened(got.paths, again.paths, r1) && missed(again) <= missed(got)))) got = again;
     }
-    let back = got.map((c) => relaxed(c, h));
-    // 목의 양쪽에서 들어온 공구의 원이 겹치면 그 사이의 살은 없어졌다: 되돌린 둘레가 서로 가로지르므로 겹친 몫을 잘라 낸다
-    if (tangled(back.flatMap((c) => c.edges), 2 * r1, fine)) {
-      const cut = yield* rings(got.flatMap((c) => c.edges.map((e): Rim => ({ e, side: -side as 1 | -1 }))), h, fine);
-      if (!cut?.length) return ['shape'];
-      back = cut;
-    }
-    for (const c of back) rims.push({ ...c, of: c.edges.map((e): Rim => ({ e, side })) });
+    if ('fail' in got) return got.fail;
+    for (const q of got.left) left.push(q);
+    for (const q of got.rims) rims.push(q);
   }
   const wallEdges = rims.flatMap((c) => c.edges);
   const walls = new Walls(Math.max(d, 1e-3) * 2, wallEdges);
@@ -235,9 +277,9 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
   const d0 = d - fine / 200;
   const paths = yield* rings(rims.flatMap((c) => c.of), d0, fine);
   if (!paths) return ['shape'];
-  const near = new Walls(Math.max(d, fine) * 2, paths.flatMap((c) => c.edges));
-  for (const { edges } of rims) {
-    const got = paths.length ? yield* leftOf(edges, side, near, d, 0, fine) : { x: edges[0]!.ax, y: edges[0]!.ay };
+  const near = wallsIn(paths, Math.max(d, fine) * 2);
+  for (const { edges, of } of rims) {
+    const got = paths.length ? yield* leftOf(edges, side, near(of[0]!.home), d, 0, fine) : { x: edges[0]!.ax, y: edges[0]!.ay };
     if (!Array.isArray(got)) return ['edge-tight', got.x, got.y, 2 * d];
     for (const q of got) left.push(q);
   }
@@ -315,7 +357,7 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
     const far = (c: Chain<Rim>): number => (begun ? c.edges.reduce((q, e) => Math.min(q, distanceTo(e, way.x, way.y)), Infinity) : boxOf(c.edges)[0] + boxOf(c.edges)[1]);
     let k = 0;
     for (const [i, c] of rest.entries()) if (far(c) < far(rest[k]!) - 1e-9) k = i;
-    const [c] = rest.splice(k, 1) as [Chain<Rim>];
+    const [c] = rest.splice(k, 1) as [Chain<Spot>];
     const road = new Road(c);
     /** 날이 윗모서리에서 벗어난 자리에서 접하며 들어간다. 자리가 없으면 가운데의 빈 데나 길 위에서 바로 */
     const rho = edge.wide + fine;

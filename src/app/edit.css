@@ -1092,6 +1092,10 @@ b.qu-late {
   stroke: var(--danger);
   stroke-width: 2;
 }
+/* 654차: 뒤집기 앞뒤의 그림에서 같은 귀(craft-flip-ui.ts) */
+.rm-plan .cr-spot {
+  fill: var(--accent);
+}
 /* 652차: 두 번 물려 깎기(craft-two-ui.ts) — 조와 원점, 물림의 이름 */
 .rm-plan .cr-jaw {
   fill: var(--border);
