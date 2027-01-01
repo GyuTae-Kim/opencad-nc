@@ -377,9 +377,9 @@ interface State {
   nose: number;
   /** 쪽마다 앞의 가공이 도면의 귀에 남긴 것 */
   left: Record<TurnSide, Nook[]>;
-  /** 651차: 지금까지 깎은 겉(남은 살 skin은 빼고)과, 앞을 향한 날이 황삭만 한 데들 */
+  /** 651차: 지금까지 깎은 겉(남은 살 skin은 빼고)과, 앞의 황삭이 남긴 살이 그대로 있는 데들. 653차: 데들도 쪽마다(안의 것이 바깥으로 섞이면 바깥의 겉과 견준다) */
   goal: Record<TurnSide, Edge[] | null>;
-  skins: { from: number; to: number; t: number }[];
+  skins: Record<TurnSide, { from: number; to: number; t: number }[]>;
   /** 홈들 [왼쪽, 오른쪽, 바닥의 반지름] */
   grooves: [number, number, number][];
   parted: number | null;
@@ -419,7 +419,7 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
   const back = stock.front - stock.length;
   /** 이보다 깊이 들어가면 봉의 끝을 지난다. 652차: 돌려 물린 부품은 뚫고 나가야 구멍이 다 뚫린다(멈춤쇠는 부르는 쪽이 말한다) */
   const deepest1 = stock.left ? -Infinity : back;
-  const now: State = { front: stock.front, skin: { out: null, in: null }, holes: stock.left ? holesIn(stock.left) : stock.inner > 0 ? [{ r: Ri, full: back }] : [], grooves: [], parted: null, bore: null, nose: 0, left: { out: [], in: [] }, goal: { out: null, in: null }, skins: [] };
+  const now: State = { front: stock.front, skin: { out: null, in: null }, holes: stock.left ? holesIn(stock.left) : stock.inner > 0 ? [{ r: Ri, full: back }] : [], grooves: [], parted: null, bore: null, nose: 0, left: { out: [], in: [] }, goal: { out: null, in: null }, skins: { out: [], in: [] } };
   const outs = usable(outs0, R);
   /** 도면의 바깥 모양에서 소재 안에 드는 데 */
   const skinned = forms.out && withinStock(forms.out.edges, R);
@@ -589,7 +589,7 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
       const rest = main ? leave : had!;
       /** 앞의 가공이 남긴 겉(처음이면 메운 겉)보다 이 날이 더 깊이 들어가는 데들(살의 두께까지) */
       const pockets = !lean || (finish && !was) ? [] : between(base, goal, fine).map((q) => ({ from: q.from, to: q.to, t: q.t + (finish ? had! : rest) }));
-      if (front) for (const q of now.skins) if (q.t > leave + TINY && !pockets.some((o) => o.from > q.to && o.to < q.from)) pockets.push({ ...q });
+      if (front) for (const q of now.skins.out) if (q.t > leave + TINY && !pockets.some((o) => o.from > q.to && o.to < q.from)) pockets.push({ ...q });
       // 노즈가 두 데를 함께 만지면 하나로: 길은 들어간 데의 끝에서 노즈만큼 더 간다
       for (let i = 0; i + 1 < pockets.length; i++) {
         const [q, o] = [pockets[i]!, pockets[i + 1]!];
@@ -757,14 +757,14 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
       const most = left.reduce((v, q) => Math.max(v, q.t), 0);
       // 이 날이 앞의 날만큼 들어가지 못한 데에는 그 가공이 남긴 살이 그대로 있다
       const kept = was && had! > skin + TINY ? between(goal, was, fine).map((q) => ({ from: q.from, to: q.to, t: Math.min(had!, q.t) })) : [];
-      now.skins = [...now.skins.flatMap((q) => (front ? pockets.some((o) => o.from >= q.from - TINY && o.to <= q.to + TINY) : !between(goal, was!, fine).some((o) => o.from > q.to && o.to < q.from)) ? [] : [q]), ...kept, ...(front && skin > 0 ? pockets.map((q) => ({ from: q.from, to: q.to, t: skin })) : [])];
+      const skins = (now.skins[p.side] = [...now.skins[p.side].flatMap((q) => (front ? pockets.some((o) => o.from >= q.from - TINY && o.to <= q.to + TINY) : !between(goal, was!, fine).some((o) => o.from > q.to && o.to < q.from)) ? [] : [q]), ...kept, ...(front && skin > 0 ? pockets.map((q) => ({ from: q.from, to: q.to, t: skin })) : [])]);
       if (!front) {
         now.skin[p.side] = skin;
         now.left[p.side] = left;
         if (inner) now.bore = { edges: withinStock(whole, surface).edges, skin: skin + most };
         else now.nose = d;
       }
-      cuts.push({ part: k, steps, passes, deep, skin, left, surface, after, skins: now.skins, spans: front ? pockets.map((q) => ({ edges: slice(own, q.from, q.to), met: true })) : spans });
+      cuts.push({ part: k, steps, passes, deep, skin, left, surface, after, skins, spans: front ? pockets.map((q) => ({ edges: slice(own, q.from, q.to), met: true })) : spans });
       continue;
     } else if (p.kind === 'rough' || p.kind === 'finish') {
       const inner = p.side === 'in';

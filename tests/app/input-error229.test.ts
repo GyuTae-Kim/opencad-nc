@@ -116,6 +116,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "type: 'file'", 1, '#11 셈 밖 — 숨은 파일 칸(쳐 넣는 칸이 아님)'],
   ['src/app/craft-draw-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 648차 도면을 고르는 숨은 칸(단추가 이름, 틀린 파일이면 상자에 까닭)'],
+  ['src/app/craft-holes-ui.ts', "const nos = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 653차 묶음의 구멍의 번호(글. 원이 아닌 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 650차 단면으로 읽을 선의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 648차 윤곽의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '셈 밖 — 648차 붙임살의 자리(글. 0 ~ 100 밖의 것은 버리고 남은 것을 다시 적어 보임)'],

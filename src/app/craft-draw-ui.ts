@@ -9,6 +9,7 @@
 import type { CraftJob } from '../craft';
 import { UNIT_MM, dxfKind, readDxf, runsOf, type DxfDrawing, type DxfFault, type DxfSkip, type DxfUnit } from '../dxf';
 import { guessEncoding } from '../encoding';
+import { holeSets, type HoleSheet } from '../hole-sets';
 import { boxOf, outlinesOf, placed, type Outline, type OutlineFault, type Outlines, type Strand } from '../outline';
 import { pointAt, type Edge } from '../rest-curve';
 import { sliced } from './compare-ui';
@@ -105,6 +106,8 @@ export class SheetPanel {
   readonly el = h('div', { class: 'cr-sheet pl-form' });
   /** 이은 윤곽(아직 셈하지 않았거나 단위를 고르지 않았으면 null) */
   lines: Outlines | null = null;
+  /** 653차: 도면에서 읽은 구멍의 묶음(lines와 함께) */
+  holes: HoleSheet | null = null;
   private scale = 1;
   private busy = 0;
   private why: HTMLElement | null = null;
@@ -175,6 +178,10 @@ export class SheetPanel {
       return l ? [{ edges: placed(l.edges, s.bx ?? 0, s.by ?? 0, ((s.tilt ?? 0) * Math.PI) / 180), closed: 'closed' in l ? l.closed : true }] : [];
     });
   }
+  /** 그 이름의 원들의 가운데를 작업 좌표로 */
+  centers(ids: readonly string[]): [number, number][] {
+    return this.edges(ids).map((l): [number, number] => ((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])(boxOf(l)));
+  }
   /** 모따기를 권할 윤곽: 공구가 안으로 다니는 것(포켓 · 구멍)과 밖으로 다니는 것(부품 · 섬) */
   brims(): { loops: string[]; islands: string[] } {
     const of = (odd: number): string[] => (this.lines?.loops ?? []).flatMap((x) => (x.depth % 2 === odd ? [x.id] : []));
@@ -244,7 +251,7 @@ export class SheetPanel {
   join(): void {
     const turn = ++this.busy;
     const alive = (): boolean => this.live && turn === this.busy;
-    this.lines = null;
+    this.lines = this.holes = null;
     this.pending = false;
     this.told.textContent = '';
     const unit = this.unit();
@@ -263,8 +270,9 @@ export class SheetPanel {
       try {
         const runs = await sliced(runsOf(drawing, on, this.scale, s.bend!), alive);
         const got = runs && (await sliced(outlinesOf(runs, s.join!), alive));
-        if (!got || !alive()) return;
-        this.lines = got;
+        const sets = got && !this.host.lathe ? await sliced(holeSets({ lines: got, runs, drawing, scale: this.scale, mm: this.host.inch() ? 25.4 : 1, off: new Set(s.off), known: new Set(drawing.layers.map((l) => l.name)) }), alive) : { sets: [], lost: [] };
+        if (!got || !sets || !alive()) return;
+        [this.lines, this.holes] = [got, sets];
         this.told.textContent = '';
       } catch (e) {
         if (!alive()) return;

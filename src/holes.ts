@@ -176,9 +176,9 @@ const NAMES: readonly (readonly [HoleKind, RegExp])[] = [
 const kindByName = (name: string): HoleKind | null => NAMES.find(([, re]) => re.test(name))?.[0] ?? null;
 
 /** 거친 나사의 피치(ISO 261의 1 ~ 64 mm — 「M8」처럼 피치를 적지 않은 이름은 거친 나사다) */
-const COARSE: Readonly<Record<string, number>> = { 1: 0.25, 1.2: 0.25, 1.4: 0.3, 1.6: 0.35, 1.8: 0.35, 2: 0.4, 2.2: 0.45, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 4.5: 0.75, 5: 0.8, 6: 1, 7: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3, 27: 3, 30: 3.5, 33: 3.5, 36: 4, 39: 4, 42: 4.5, 45: 4.5, 48: 5, 52: 5, 56: 5.5, 60: 5.5, 64: 6 };
+export const COARSE: Readonly<Record<string, number>> = { 1: 0.25, 1.2: 0.25, 1.4: 0.3, 1.6: 0.35, 1.8: 0.35, 2: 0.4, 2.2: 0.45, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 4.5: 0.75, 5: 0.8, 6: 1, 7: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3, 27: 3, 30: 3.5, 33: 3.5, 36: 4, 39: 4, 42: 4.5, 45: 4.5, 48: 5, 52: 5, 56: 5.5, 60: 5.5, 64: 6 };
 /** 번호로 적은 유니파이 나사의 바깥지름(인치): 0.060 + 0.013 × 번호 */
-const NUMBERED = (n: number): number => 0.06 + 0.013 * n;
+export const NUMBERED = (n: number): number => 0.06 + 0.013 * n;
 
 /** 탭의 이름이 적은 바깥지름과 피치(mm, 모르면 0) */
 export function threadOf(name: string): { dia: number; pitch: number; from: 'name' | 'coarse' | null } {
@@ -358,7 +358,8 @@ function* readHits(p: HoleProgram, prog: number, f: number): Generator<void, { h
       const g = m.arc[i]!;
       const [cx, cy] = [arcs.center[g * 3]!, arcs.center[g * 3 + 1]!];
       const r = Math.hypot(s[0] - cx, s[1] - cy);
-      const close = Math.max(1e-4, r * 1e-4);
+      // 653차: 적는 자리(mm 0.001 · inch 0.0001)로 반올림한 끝점과 중심은 그만큼씩 어긋난다. 전에는 자리가 딱 떨어지지 않는 원을 온 바퀴로 보지 못했다
+      const close = Math.max(nc.units === 'inch' ? 1.5e-4 : 1.5e-3, r * 1e-4);
       let turn = arcs.sweep[g]!;
       let k = i + 1;
       for (; k < m.count && m.kind[k] === MOVE_ARC && m.tool[k] === m.tool[i]; k++) {

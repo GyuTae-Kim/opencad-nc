@@ -26,7 +26,7 @@ const op = (kind: TurnCraftPart['kind'], t: TurnCraftTool, more: Partial<TurnCra
 const both = (lean: TurnCraftTool['lean'] = null): TurnCraftPart[] => [op('face', tool(1, 0.8)), op('rough', tool(1, 0.8, { lean }), { leave: 0.2 }), op('finish', tool(2, 0.4, { lean }))];
 const LEAN = { lead: 93, trail: 52, spare: 3, long: 16, hold: 0, out: 0 };
 const cutoff = (z: number): TurnCraftPart => op('part', tool(8, 0, { width: 3 }), { z });
-type Over = Partial<Omit<TwoAsk, 'grip' | 'second' | 'first'>> & { edges?: Edge[]; hole?: 1 | 2 | null; bore?: Edge[]; grip?: Partial<TwoAsk['grip']>; second?: Partial<TwoAsk['second']>; parts?: TurnCraftPart[]; length?: number; stop?: number };
+type Over = Partial<Omit<TwoAsk, 'grip' | 'second' | 'first'>> & { edges?: Edge[]; hole?: TwoAsk['hole']; bore?: Edge[]; grip?: Partial<TwoAsk['grip']>; second?: Partial<TwoAsk['second']>; parts?: TurnCraftPart[]; length?: number; stop?: number };
 const askOf = ({ edges = SHAFT, bore, grip, second, parts = both(), length = 120, stop, ...o }: Over = {}): TwoAsk => ({
   section: { out: [edges], in: bore ? [bore] : [], axis: 'x', chuck: 'low', whole: false, at: 0, dia: false, face: 0, stop: { out: null, in: stop ?? null }, tol: 0.01, mm: 1 },
   first: { stock: { outer: 32, inner: 0, front: 1, length, grip: 25 }, clear: 2, gap: 1, safe: { dia: 100, z: 50 }, face: 0, out: [], in: [], mm: 1, parts },
@@ -86,6 +86,8 @@ describe('두 물림', () => {
     const thread = op('thread', tool(4, 0), { dia: 20, pitch: 1, depth: 0.3, start: 0, z: -10, times: 2, run: 2, over: 1 });
     expect([
       whys({ split: -90 }),
+      // 멈춤쇠에서 조까지가 부품보다 길면 조가 문 것이 없다
+      whys({ grip: { deep: 85 } }),
       whys({ split: -30, edges: cone }),
       whys({ parts: both().slice(0, 2) }),
       whys({ parts: [...both(), cutoff(-81)], second: { rest: 1.5 } }),
@@ -95,7 +97,7 @@ describe('두 물림', () => {
       whys({ grip: { deep: 15, wide: 10 } }),
       whys({ grip: { least: 0.8 } }),
       whys({ split: -20, grip: { from: 0, to: -20, dia: 20, deep: 12 }, parts: [...both(), thread] }),
-    ]).toEqual([[['split', -90, -80, 0]], [['slope', -30]], [['finish']], [['rest-part', 1.5, 1]], [['rest-long', 45, 39]], [['hold-big', -30, 30, 20]], [['hold-none', -5, -15, -20, -50, 20]], [['hold-short', 20, 30, 0.667, 0.8]], [['hold-thread', 0, -10, 0, -12]]]);
+    ]).toEqual([[['split', -90, -80, 0]], [['deep', 85, 80]], [['slope', -30]], [['finish']], [['rest-part', 1.5, 1]], [['rest-long', 45, 39]], [['hold-big', -30, 30, 20]], [['hold-none', -5, -15, -20, -50, 20]], [['hold-short', 20, 30, 0.667, 0.8]], [['hold-thread', 0, -10, 0, -12]]]);
   });
   it('첫 물림의 비탈이 내려온 바로 뒤에서 나눠도 둘째의 노즈가 그 비탈을 파고들지 않는다: 가운데가 나누는 자리의 위에 오기 앞에 비탈에 닿아 그친다', () => {
     // ⌀30에서 45도로 내려와 ⌀20. 나누는 자리는 비탈의 끝
@@ -123,6 +125,47 @@ describe('두 물림', () => {
     // 첫 물림에서 뚫었는데 둘째의 앞면까지 이르지 않으면 막이 남는다
     const short = run({ bore, hole: 1, parts: [...both().slice(0, 1), drill(-70), ...both().slice(1)] }).got;
     expect(!short.ok && 'left' in short && short.left.map((q) => [q.setup, q.way])).toEqual([[1, 'hole']]);
+  });
+  describe('두 물림에서 저마다 낸 구멍(653차)', () => {
+    const drill = (z: number, dia = 10): TurnCraftPart => op('drill', tool(5, 0, { dia, angle: 118 }), { z, q: 0 });
+    const mine = (...l: TurnCraftPart[]): TurnCraftPart[] => [both()[0]!, ...l, ...both().slice(1)];
+    /** 118도의 드릴 끝이 온 지름보다 더 나가는 길이 */
+    const tip = (dia: number): number => dia / 2 / Math.tan((59 * Math.PI) / 180);
+    /** 앞에서 ⌀10 × 10, 뒤에서 ⌀12 × 45. 뒤의 것은 첫 물림의 Z-35까지 온다 */
+    const blind = path([0, 5], [-10, 5], [-10, 0], [-35, 0], [-35, 6], [-80, 6]).filter((e) => !(e.ay === 0 && e.by === 0));
+    it('막힌 두 구멍: 바닥과 바닥 사이에 남는 살을 드릴의 끝까지 재고, 둘째가 조가 무는 데의 벽을 얇게 하는 것을 말한다', () => {
+      const { held, got } = run({ bore: blind, hole: 'both', parts: mine(drill(-10 - tip(10))), second: { parts: mine(drill(-45 - tip(12), 12)) } });
+      expect([held.wall, got.ok && [r3(got.facts.held!), r3(got.facts.web!), got.facts.mate]]).toEqual([null, [9, r3(25 - tip(10) - tip(12)), null]]);
+      // 드릴의 끝끼리 만나면 도면에서는 막힌 것이 뚫린다 / 뒤의 구멍을 빠뜨리면 둘째의 구멍이 덜 깎인 것이다
+      const thin = path([0, 5], [-32, 5], [-32, 0], [-35, 0], [-35, 6], [-80, 6]).filter((e) => !(e.ay === 0 && e.by === 0));
+      expect(run({ bore: thin, hole: 'both', parts: mine(drill(-32 - tip(10))), second: { parts: mine(drill(-45 - tip(12), 12)) } }).got).toEqual({ ok: false, broke: -46.5 });
+      const lost = run({ bore: blind, hole: 'both', parts: mine(drill(-10 - tip(10))) }).got;
+      expect(!lost.ok && 'left' in lost && lost.left.map((q) => [q.setup, q.way, Math.round(q.from) + 0, Math.round(q.to)])).toEqual([[2, 'hole', 0, -45]]);
+    });
+    it('가운데에서 만나는 구멍: 두 글이 만나는 자리를 겹칠 거리만큼 지나가고, 계단이 거기 있어도 지름이 도면과 같다', () => {
+      // 앞에서 ⌀12 × 40, 나머지는 ⌀10
+      const bore = path([0, 6], [-40, 6], [-40, 5], [-80, 5]);
+      const inner = (r: number): TurnCraftPart[] => [op('rough', tool(6, r, { bar: 6 }), { side: 'in', leave: 0.2, down: 1 }), op('finish', tool(7, r, { bar: 6 }), { side: 'in', down: 1 })];
+      const o: Over = { bore, hole: 'both', meet: -40, parts: mine(drill(-50), ...inner(0.4)), second: { parts: mine(drill(-50)) } };
+      const { one, got } = run(o);
+      const low = one.cuts.find((c) => one.job.parts[c.part]!.kind === 'finish' && one.job.parts[c.part]!.side === 'in')!.steps.reduce((q, s) => Math.min(q, s.z), 0);
+      expect([got.ok && [r3(got.facts.mate!), got.facts.web, r3(got.facts.wall!.t)], r3(low)]).toEqual([[0, null, 3], -40]);
+      // 지름이 같으면 두 글 모두 겹칠 거리만큼 더 간다. 둘째의 안쪽 벽은 첫 글의 구멍까지 이어진다
+      const even = run({ ...o, bore: path([0, 6], [-80, 6]), second: { parts: mine(drill(-50), ...inner(0.4)) } });
+      const ends = [even.one, even.two].map((q) => q.cuts.find((c) => q.job.parts[c.part]!.kind === 'finish' && q.job.parts[c.part]!.side === 'in')!.steps.reduce((v, s) => Math.min(v, s.z), 0));
+      expect([even.got.ok && [r3(even.got.facts.mate!), r3(even.got.facts.wall!.t)], ends.map(r3)]).toEqual([[0, 2], [-41, -41]]);
+      // 둘째의 드릴이 못 미치면 막이 남는다
+      const short = run({ ...o, parts: mine(drill(-46), ...inner(0.4)), second: { parts: mine(drill(-36)) } }).got;
+      expect(!short.ok && 'left' in short && short.left.map((q) => [q.setup, q.way])).toEqual([[2, 'hole']]);
+      const cone = path([0, 6], [-30, 6], [-50, 5], [-80, 5]);
+      expect([whys({ ...o, meet: null }), whys({ ...o, meet: 5 }), whys({ ...o, lap: 0.5, parts: mine(drill(-50), ...inner(0.8)) }), whys({ ...o, bore: cone }), whys({ bore: blind, hole: 'both', meet: -20, parts: mine(drill(-12)) })]).toEqual([[['bore-split']], [['bore-at', 5, -80, 0]], [['bore-lap', 0.5, 0.8]], [['bore-slope', -40]], [['bore-blind', -20, -10, -35]]]);
+    });
+  });
+  it('드릴이 구멍의 안쪽 좁은 데보다 굵어도, 안을 깎은 뒤의 바깥 황삭에서 그치지 않는다(653차)', () => {
+    // ⌀14 × 40 뒤로 ⌀11.8인데 ⌀12의 드릴. 안의 정삭이 남긴 데를 바깥의 겉과 견주다 멈췄었다
+    const inner = [op('drill', tool(5, 0, { dia: 12, angle: 118 }), { z: -84, q: 0 }), op('rough', tool(6, 0.8, { bar: 6 }), { side: 'in', leave: 0.1, down: 1 }), op('finish', tool(7, 0.8, { bar: 6 }), { side: 'in', down: 1 })];
+    const got = end(makeTurn(plan({ bore: path([0, 7], [-40, 7], [-40, 5.9], [-80, 5.9]), hole: 1, parts: [both()[0]!, ...inner, ...both().slice(1)] }).first));
+    expect(got.ok && got.cuts.length).toBe(6);
   });
   it('앞을 향한 날의 홀더는 조의 앞면을 넘어도 조보다 높이 지나면 되고, 조의 높이를 모르면 막는다', () => {
     // 둘째의 여유 홈을 앞을 향한 날로. 홀더의 폭 20은 조의 앞면 너머까지 뻗는다

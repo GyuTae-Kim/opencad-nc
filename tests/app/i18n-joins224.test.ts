@@ -148,7 +148,18 @@ const PIECES: Row[] = [
   ['src/app/craft-ui.ts', "h('span', {}, '공구가 들어가지 못한 귀와 좁은 목이 남은 가공의 번호'), ': '", 1, '둠 — 650차 「… 남은 가공의 번호: 1 3-4. 새 문서를 열고 …」(글은 통째 열쇠, 사이는 번호뿐)'],
   ['src/app/craft-draw-ui.ts', "h('span', {}, '윤곽으로 읽지 않은 것'), ': '", 1, '둠 — 648차 「윤곽으로 읽지 않은 것: 글 2개, 해치와 채운 면 1개」(조각마다 통째 열쇠)'],
   ['src/app/craft-draw-ui.ts', "h('span', {}, NOTES[k]), ': '", 1, '둠 — 648차 이으며 본 것과 그 자리들(까닭은 통째 열쇠, 자리는 좌표뿐)'],
-  ['src/app/craft-ui.ts', 'const [a, b] = [fmtInt(part + 1), after.map(', 1, '틀 — 648차 「{0}번 가공이 부품을 잘라 낸 뒤에 {1}번 가공이 더 깎습니다」의 {1}(번호들 「2 · 3」뿐)'],
+  ['src/app/craft-holes-ui.ts', "read?.lost.length ? h('p'", 1, '둠 — 653차 「잇지 않은 글: 4-M8 DP 15 | …」(앞은 통째 열쇠, 뒤는 도면의 글 — translate=no인 제 칸)'],
+  ['src/app/craft-holes-ui.ts', 'const why = (w: HoleWhy): HTMLElement', 1, '둠 — 653차 「읽지 못한 낱말: …」(앞은 통째 열쇠, 뒤는 도면의 글)'],
+  ['src/app/craft-holes-ui.ts', '`구멍 ${fmtInt(s.ids.length)}곳`', 1, '둠 — 653차 「1번 묶음 — 구멍 4곳, ⌀9 · ⌀15」(조각마다 통째 열쇠, 지름은 수뿐)'],
+  ['src/app/craft-holes-ui.ts', "h('span', {}, of.by ? BY[of.by]", 1, '둠 — 653차 「지시선이 가리킨 글: 4-⌀9 THRU」(앞은 통째 열쇠, 뒤는 도면의 글)'],
+  ['src/app/craft-holes-ui.ts', "if (l.length) out.push(h('span', {}, h('b', {}, name), ': '", 1, '둠 — 653차 「1번 묶음: 드릴의 지름, 종류」(이름마다 통째 열쇠)'],
+  ['src/app/craft-holes-ui.ts', 'export const holeWhyRows =', 1, '둠 — 653차 「2번 묶음: 까닭」(번호와 까닭이 저마다 통째 열쇠)'],
+  ['src/app/craft-holes-ui.ts', "l.map((k) => fmtInt(k + 1)).join(' · ')", 1, '틀 — 653차 「{0}번 묶음은 뚫지 않았습니다」의 {0}(번호들 「2 · 3」뿐)'],
+  ['src/app/craft-turn-ui.ts', "if ('broke' in seen) return refuse(", 1, '둠 — 653차 「둘째 물림: Z-46.5 — 드릴의 끝은 …」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
+  ['src/app/craft-ui.ts', "h('ul', { class: 'rs-why' }, ...l.map((c) => h('li', {}, h('b', {}, `${fmtInt(k + 1)}번 가공`), ': '", 1, '둠 — 653차 「1번 가공: 2번 묶음: 까닭」(조각마다 통째 열쇠)'],
+  ['src/app/craft-ui.ts', 'for (const { fault: q, card, no } of x.holes)', 1, '둠 — 653차 「1번 가공: 2번 묶음, X20 Y45 — 까닭」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
+  ['src/app/craft-ui.ts', 'const opName = (x: Done, k: number)', 1, '둠 — 653차 「3번 가공 (드릴 ⌀6.8)」(갈래는 통째 열쇠, 지름은 수뿐)'],
+  ['src/app/craft-ui.ts', 'const [a, b] = [cardNo(x, part), [...new Set(after.map(', 1, '틀 — 648차 「{0}번 가공이 부품을 잘라 낸 뒤에 {1}번 가공이 더 깎습니다」의 {1}(번호들 「2 · 3」뿐)'],
   ['src/app/craft-ui.ts', 'const some = (l: readonly string[]): string', 1, '둠 — 648차 자리들의 목록 「X50 Y40 (2.071), …」(좌표와 수뿐)'],
   ['src/app/craft-ui.ts', "'넣지 않은 값이 있어 짓지 않았습니다.')", 1, '둠 — 646차 「1번 가공: 지름, 회전수」(이름마다 통째 열쇠)'],
   ['src/app/craft-ui.ts', 'const of = (k: number): (Node | string)[]', 1, '둠 — 646차 「1번 가공: 까닭」(번호와 까닭이 저마다 통째 열쇠)'],
@@ -450,7 +461,8 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 646차: 178 → 180(가공 짓기의 빈 칸과 까닭), 사이 73 → 74(지름이 다른 같은 공구). 647차: 180 → 183(선반의 빈 칸과 까닭), 74 → 75(계단의 칸 이름). 648차: 183 → 187(읽지 않은 것 · 이으며 본 것 · 자리들의 목록 · 더 깎는 가공의 번호), 75 → 78(레이어, 남는 데와 넓게 먹는 데). 649차: 78 → 77(자리와 잰 값을 적는 데를 하나로)
     // 645차: 175 → 178(옆 자리의 소재를 지나는 줄, 시트의 자리마다의 원점과 파일에 적힌 값, 확인할 것에 덧붙인 값들), 사이 72 → 73(놓은 고정구의 표의 자리 이름)
     // 652차: 두 번 물려 깎기의 까닭 · 남은 데 · 원통들(조각마다 통째 열쇠, 자리는 좌표뿐), 199 → 203 · 80 → 81
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([203, 81]);
+    // 653차: 구멍 묶음의 까닭 · 글 · 번호들(조각마다 통째 열쇠, 도면의 글은 translate=no인 제 칸), 203 → 214
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([214, 81]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

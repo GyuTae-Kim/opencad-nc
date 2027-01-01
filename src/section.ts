@@ -36,6 +36,8 @@ export interface SectionAsk {
   stop: Record<'out' | 'in', number | null>;
   /** 652차: 거짓이면 안의 선들은 크기를 잴 때만 본다(구멍을 다른 물림에서 낸다) */
   hole?: boolean;
+  /** 653차: 참이면 막힌 구멍의 바닥 너머에 떨어져 있는 안의 선들을 봐준다(반대쪽에서 내는 구멍이다. 부르는 쪽이 그쪽에서도 읽는다) */
+  far?: boolean;
   /** 이만큼까지는 같은 자리로 본다(선을 이을 때의 거리) */
   tol: number;
   mm: number;
@@ -123,7 +125,9 @@ export function readSection(a: SectionAsk): Section {
     if (!l.length) continue;
     const got = surface(l, side, low);
     if (!got) return no(side, 'flat');
-    const wide = got.gaps.find(([z0, z1]) => z0 - z1 > tol);
+    /** 막힌 구멍의 바닥. 그 너머의 빈 데는 끊긴 선이 아니다 */
+    const shut = side === 'in' && a.far ? got.edges.find((e) => e.by >= -snug)?.bx : undefined;
+    const wide = got.gaps.find(([z0, z1]) => z0 - z1 > tol && !(shut !== undefined && z0 <= shut + tol));
     if (wide) return no(side, 'gap', wide[0], wide[1]);
     if (got.front < a.face - tol) return no(side, 'mouth', got.front, a.face);
     if (a.whole) {
@@ -132,7 +136,8 @@ export function readSection(a: SectionAsk): Section {
       if (!other || bad) return no(side, 'uneven', ...(bad ?? [got.front, 0, 0]));
     }
     let { edges, dips } = got;
-    let bare = surface(l, side, low, Infinity)!.edges;
+    // 바닥 너머의 선들까지 함께 두르면 두 구멍이 비스듬히 이어진다
+    let bare = surface(shut === undefined ? l : l.filter((e) => Math.min(e.ax, e.bx) >= shut - tol), side, low, Infinity)!.edges;
     // 꼭 앞면에서 시작하게(끝이 잇는 거리 안에서 벌어진 선)
     const fore = (q: Edge[]): Edge[] => (q.length && Math.abs(q[0]!.ax - a.face) > 0 ? [{ ...q[0]!, ax: a.face }, ...q.slice(1)] : q);
     [edges, bare] = [fore(edges), fore(bare)];

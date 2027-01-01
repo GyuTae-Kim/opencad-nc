@@ -4,6 +4,14 @@
  * - 공구를 기계 끝까지 올리고, 부르고, 원점과 회전수를 켜고, X · Y로 간 뒤에 길이 보정을 켜며 안전 높이로 내려온다. 공구가 같으면 갈지 않는다.
  * - 가공 사이는 늘 안전 높이로 건너간다. 이송으로 바꾸는 높이(near)는 그 자리의 윗면에서 잰 것이다.
  * - 구멍은 사이클로 적는다(G81 · G83, CYCLE81 · CYCLE83, CYCL DEF 200). 사이클이 없는 GRBL에서만 풀어 적는다.
+ * - 653차: 탭은 이송이 주축과 맞물리는 것만 적는다(tapFault가 null인 컨트롤러). 피치가 맞물리지 않는 G84(LinuxCNC · Mach3)는 늘어나는 홀더가 있어야 하므로 쓰지 않는다.
+ *
+ * | 컨트롤러 | 탭 | 근거 |
+ * |---|---|---|
+ * | Fanuc | `M29 S` 다음 줄에 `G84 Z R F`(F = 피치 × 회전수). 기계의 설정이 강성이면 `G84`만 | B-64304EN-2의 5.2절(검색 요지에 나온 본문): M29와 G84 사이에 S나 축 이동이 있으면 알람 |
+ * | Sinumerik | `CYCLE84(RTP,RFP,SDIS,DP,DPR,DTB,SDAC,MPIT,PIT,POSS,SST,SST1)` | 840D 사이클 설명서 04.00판 2-65쪽 |
+ * | Heidenhain | `CYCL DEF 207`(Q200 · Q201 · Q239 · Q203 · Q204) | iTNC 530 사용 설명서 298 · 299쪽 |
+ * | LinuxCNC | `G33.1 Z K` | G 코드 설명서(524차가 읽음): 끝점까지 맞물려 들어갔다 제자리로 나온다 |
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -21,6 +29,19 @@ export interface CraftHead {
   wcs: string;
   /** 절삭유(M8) */
   cool: boolean;
+  /** 653차: Fanuc의 탭을 강성으로 켜는 법. m29 = 앞줄에 M29 S, set = 기계의 설정이 강성이라 G84만(사람이 고른다) */
+  rigid?: 'm29' | 'set' | null;
+}
+/** 653차: 그 컨트롤러에 탭을 지을 수 없는 까닭(없으면 null). unread = 제조사의 설명서를 읽지 못함, loose = 이송이 주축과 맞물리지 않음, none = 탭이 없음, inch = CYCLE84의 피치가 mm뿐임, rigid = 켜는 법을 고르지 않음, digits = 피치를 적는 자리가 모자라 나사의 끝에서 0.01 mm 넘게 어긋남(1/32인치를 .0313으로) */
+export type TapFault = 'unread' | 'loose' | 'none' | 'inch' | 'rigid' | 'digits';
+/** long = 나사를 따라 내려가는 거리 */
+export function tapFault(h: Pick<CraftHead, 'dialect' | 'inch' | 'rigid'>, pitch = 1, long = 0): TapFault | null {
+  if (h.dialect === 'haas') return 'unread';
+  if (h.dialect === 'mach3') return 'loose';
+  if (h.dialect === 'grbl') return 'none';
+  if (h.dialect === 'siemens' && h.inch) return 'inch';
+  if (h.dialect === 'heidenhain' && Math.abs(Number(pitch.toFixed(4)) / pitch - 1) * long > 0.01 / (h.inch ? 25.4 : 1)) return 'digits';
+  return h.dialect === 'fanuc' && !h.rigid ? 'rigid' : null;
 }
 /** 가공 하나의 글: 줄의 범위 [처음, 끝)와 적으려던 이동의 범위 */
 interface CraftBlock {
@@ -39,7 +60,7 @@ export interface CraftText {
   changes: number;
 }
 const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING' };
-const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL' } as const;
+const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
 const flat = (a: { cx: number; cy: number; sweep: number }, x: number, y: number): number => Math.hypot(x - a.cx, y - a.cy) * (1 - Math.cos(Math.min(Math.PI, Math.abs(a.sweep)) / 2));
@@ -84,7 +105,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     if (fresh) {
       changes++;
       // 날의 온 각과 끝 지름은 깎기 탭이 읽는다(sim/tool.ts TIP= · FLAT=)
-      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : t.cone ? `CHAMFER MILL TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : 'END MILL'}`;
+      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -106,7 +127,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     w.go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
     w.go(MOVE_RAPID, x, y, safe, 0);
-    if (cut.holes.length) block.holes = drill(w, cut, p, h.dialect, safe);
+    if (cut.holes.length) block.holes = drill(w, cut, p, h, safe);
     else {
       w.go(MOVE_RAPID, x, y, at(cut.near), 0);
       for (const s of cut.steps) {
@@ -139,13 +160,21 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
 }
 
 /** 구멍들. 공구는 첫 구멍의 위 안전 높이에 있다. 사이클 줄의 범위를 돌려준다(GRBL은 풀어 적어 null) */
-function drill(w: NcWriter, cut: CraftCut, p: CraftPart, dialect: CraftDialect, safe: number): [number, number] | null {
+function drill(w: NcWriter, cut: CraftCut, p: CraftPart, { dialect, rigid }: CraftHead, safe: number): [number, number] | null {
   const num = (v: number): string => w.num(v);
   const list = cut.holes.map(([x, y]) => [w.at(x), w.at(y)] as const);
   const [r, z, top] = [w.at(cut.near), w.at(p.floor), w.at(cut.top)];
   const gap = w.at(r - top);
   const peck = p.cycle === 'peck' ? w.at(p.q) : 0;
   const from = w.lines.length;
+  /** 피치는 자리보다 곱게 적는다: 1인치에 28산은 0.9071428… mm다 */
+  const tap = p.cycle === 'tap' ? String(Number(p.pitch!.toFixed(6))) : '';
+  if (tap && dialect === 'linuxcnc') {
+    for (const [x, y] of list) w.put(`G0 X${num(x)} Y${num(y)}`, `G0 Z${num(r)}`, `G33.1 Z${num(z)} K${tap}`, `G0 Z${num(safe)}`);
+    const [x, y] = list[list.length - 1]!;
+    w.now = { x, y, z: safe };
+    return [from, w.lines.length];
+  }
   if (dialect === 'grbl') {
     for (const [x, y] of list) {
       w.go(MOVE_RAPID, x, y, safe, 0);
@@ -162,17 +191,22 @@ function drill(w: NcWriter, cut: CraftCut, p: CraftPart, dialect: CraftDialect, 
     return null;
   }
   if (dialect === 'siemens') {
-    w.put(w.f(p.tool.plunge).trim());
+    if (!tap) w.put(w.f(p.tool.plunge).trim());
     const depth = `${num(safe)},${num(top)},${num(gap)},${num(z)}`;
-    w.put(peck ? `MCALL CYCLE83(${depth},,,${num(peck)},0,0,0,1,1)` : `MCALL CYCLE81(${depth})`);
+    // SDAC 3 = 끝난 뒤 M3, PIT = 피치(양수면 오른나사), POSS 0, SST · SST1 = 들어갈 때와 나올 때의 회전수
+    if (tap) w.put(`MCALL CYCLE84(${depth},,,3,,${tap},0,${w.plain(p.tool.spin)},${w.plain(p.tool.spin)})`);
+    else w.put(peck ? `MCALL CYCLE83(${depth},,,${num(peck)},0,0,0,1,1)` : `MCALL CYCLE81(${depth})`);
     for (const [x, y] of list) w.put(`X${num(x)} Y${num(y)}`);
     w.put('MCALL');
   } else if (dialect === 'heidenhain') {
-    w.put('CYCL DEF 200 DRILLING ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q206=${num(w.rate(p.tool.plunge))} ;FEED RATE FOR PLNGNG ~`, `Q202=${num(peck || w.at(top - z))} ;PLUNGING DEPTH ~`, `Q210=+0 ;DWELL TIME AT TOP ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE ~`, `Q211=+0 ;DWELL TIME AT DEPTH`);
+    if (tap) w.put('CYCL DEF 207 RIGID TAPPING NEW ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q239=+${w.plain(p.pitch!)} ;PITCH ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE`);
+    else w.put('CYCL DEF 200 DRILLING ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q206=${num(w.rate(p.tool.plunge))} ;FEED RATE FOR PLNGNG ~`, `Q202=${num(peck || w.at(top - z))} ;PLUNGING DEPTH ~`, `Q210=+0 ;DWELL TIME AT TOP ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE ~`, `Q211=+0 ;DWELL TIME AT DEPTH`);
     for (const [x, y] of list) w.put(`L X${num(x)} Y${num(y)} R0 FMAX M99`);
   } else {
     const [x, y] = list[0]!;
-    w.put(`G98 ${peck ? 'G83' : 'G81'} X${num(x)} Y${num(y)} Z${num(z)} R${num(r)}${peck ? ` Q${num(peck)}` : ''}${w.f(p.tool.plunge)}`);
+    // M29와 G84 사이에는 S도 축 이동도 없어야 한다
+    if (tap && rigid === 'm29') w.put(`M29 S${w.plain(p.tool.spin)}`);
+    w.put(`G98 ${tap ? 'G84' : peck ? 'G83' : 'G81'} X${num(x)} Y${num(y)} Z${num(z)} R${num(r)}${peck ? ` Q${num(peck)}` : ''}${w.f(p.tool.plunge)}`);
     for (const [u, v] of list.slice(1)) w.put(`X${num(u)} Y${num(v)}`);
     w.put('G80');
   }

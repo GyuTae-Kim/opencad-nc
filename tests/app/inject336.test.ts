@@ -534,6 +534,8 @@ const HREFS: readonly (readonly [string, string])[] = [
 const REGEXES: Record<string, readonly string[]> = {
   // 610차: panel.ts에서 옮김
   'src/app/doc-late.ts': ['N0*${nm[1]}'],
+  // 653차: 구멍에 붙은 글의 낱말표를 짓는 도우미(넣는 글은 이 파일의 상수뿐 — 도면의 글은 대어 볼 뿐 넣지 않는다)
+  'src/callout.ts': ["new RegExp(s, 'y')"],
   // 585차: 차례로 이은 글의 끝줄 표지(model.ts의 상수)
   'src/chain.ts': ['${JOB_CHAIN_MARK}'],
   // 566차: LinuxCNC 선반 판별의 낱말 글자(고정 — P Z I J K X Y F U W Q)

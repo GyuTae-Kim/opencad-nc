@@ -106,6 +106,10 @@ it('안의 선은 구멍을 내는 물림을 고른 뒤에 그쪽에서 읽는�
   expect([fault(), body()]).toEqual([false, '넣지 않은 값이 있어 짓지 않았습니다.둘째 물림: 구멍을 내는 물림']);
   put('구멍을 내는 물림', '2');
   expect([fault(), body(), document.activeElement?.getAttribute('aria-label'), untold()]).toEqual([true, '도면의 단면을 읽지 못해 짓지 않았습니다.', '구멍을 내는 물림', []]);
+  // 653차: 두 물림에서 저마다 내면 두 쪽에서 읽고, 안을 깎을 끝 대신 만나는 자리를 묻는다
+  put('구멍을 내는 물림', 'both');
+  expect([!!field('안을 깎을 끝의 Z(비우면 모양의 끝)'), !!field('구멍이 만나는 자리의 Z(첫 물림)'), fault(), document.activeElement?.getAttribute('aria-label'), untold()]).toEqual([false, true, true, '구멍을 내는 물림', []]);
+  put('구멍을 내는 물림', '2');
   put('안(구멍)으로 읽을 선의 번호', '');
   await vi.waitFor(() => expect(told()).toBe(WANT), SOON);
 });

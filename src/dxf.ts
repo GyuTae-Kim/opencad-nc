@@ -6,7 +6,8 @@
  * | LINE · ARC · CIRCLE · LWPOLYLINE · POLYLINE | 그대로(불룩함은 원호로) |
  * | ELLIPSE · SPLINE, 가로와 세로의 배율이 다른 블록 안의 원호 | 넣은 오차 안의 원호로(두 원호를 접하게 이은 것을 반씩 나눠 가며) |
  * | INSERT | 기준점 · 배율 · 돌림 · 옮김, 줄과 칸으로 늘어놓은 것, 블록 안의 블록 |
- * | 글 · 치수 · 해치 · 점 · 그 밖 | 읽지 않고 센다 |
+ * | 글 · 치수와 지시선 | 윤곽으로는 쓰지 않고 센다. 653차: 구멍에 붙은 글을 읽게 글 · 자리 · 가리키는 데를 따로 준다(notes — callout.ts · hole-sets.ts) |
+ * | 해치 · 점 · 그 밖 | 읽지 않고 센다 |
  *
  * **평면**: 밀어낸 방향(210)이 (0, 0, −1)이면 그 물체의 좌표는 X가 뒤집힌 평면의 것이다(임의 축 규칙: Ax = Y축 × N = (−1, 0, 0), Ay = N × Ax = (0, 1, 0)). 원호가 반대로 돈다.
  * LINE · ELLIPSE · SPLINE의 점은 늘 도면의 좌표다. 기울어진 평면의 것과 두 끝의 높이가 다른 선은 위에서 본 길이가 참이 아니므로 세기만 한다.
@@ -30,16 +31,51 @@ export interface DxfDrawing {
   layers: { name: string; /** 켜져 있고 얼지 않음 */ shown: boolean; count: number }[];
   shapes: Shape[];
   skipped: Partial<Record<DxfSkip, number>>;
+  /** 653차: 글과, 지름 · 반지름 치수의 글(도면의 좌표) */
+  notes: DxfNote[];
+  /** 653차: 글과 따로 그려진 지시선들의 화살촉과 꼬리 */
+  leads: DxfLead[];
+}
+/** 653차: 도면의 글 하나 */
+export interface DxfNote {
+  layer: string;
+  /** 켜지지 않은 레이어의 것 */
+  off: boolean;
+  /** 꾸밈을 벗긴 글. 줄은 \n으로 */
+  text: string;
+  /** 글이 놓인 네모의 가운데와 반폭 · 반높이 · 돌린 각(라디안), 글자의 높이 */
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
+  turn: number;
+  h: number;
+  /** 줄이 하나뿐인 TEXT: 아래위로 이어 적은 것일 수 있다 */
+  single: boolean;
+  /** 글에 딸린 지시선의 화살촉들과, 치수가 잰 원 */
+  tips: [number, number][];
+  circle: { x: number; y: number; r: number } | null;
+}
+interface DxfLead {
+  layer: string;
+  off: boolean;
+  tip: [number, number];
+  tail: [number, number];
 }
 /** 도면의 좌표에 놓인 것 하나 */
 export interface Shape {
   layer: string;
+  /** 653차: 선의 종류가 숨은선이거나 중심선 · 가상선 */
+  dash?: Dash;
   parts: Part[];
   closed: boolean;
   single: boolean;
 }
 /** 곧은 것과 원호 · 타원(가운데 + u cos a + v sin a) · 스플라인 */
 type Part = Seg | { cx: number; cy: number; ux: number; uy: number; vx: number; vy: number; a0: number; sweep: number } | { degree: number; knots: number[]; pts: [x: number, y: number, w: number][] };
+/** hidden = 숨은선(아래쪽의 것), center = 중심선과 가상선(깎을 것이 아닌 것) */
+type Dash = 'hidden' | 'center';
+const dashOf = (name: string): Dash | undefined => (/HIDDEN|DASHED|VERDECKT|ISO0[23]W/i.test(name) ? 'hidden' : /CENT(?:ER|RE)|PHANTOM|DASHDOT|MITTE|ISO(?:04|05|08|09|10|12)W/i.test(name) ? 'center' : undefined);
 export type DxfFault = 'binary' | 'dwg' | 'none' | 'broken';
 type DxfRead = { ok: true; drawing: DxfDrawing } | { ok: false; fault: DxfFault; line: number };
 
@@ -77,6 +113,41 @@ const num = (e: Item, code: number, or = 0): number => {
 const all = (e: Item, code: number): number[] => e.codes.flatMap((c, k) => (c === code ? [Number(e.values[k])] : []));
 /** 이름 속의 \U+XXXX */
 const named = (t: string): string => t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, x: string) => String.fromCharCode(parseInt(x, 16)));
+
+/** AutoCAD의 도형 기호 글꼴(gdt · AIGDT)에서 글자가 뜻하는 기호: 자리파기 · 접시 · 깊이 · 지름 */
+const GDT: Readonly<Record<string, string>> = { v: '\u2334', w: '\u2335', x: '\u21a7', n: '\u2300' };
+/** 글의 꾸밈을 벗긴다: 여러 줄 글의 \\P · 글꼴 · 높이 · 분수, 두 글 모두의 %%c · %%d · %%p */
+function plainNote(t: string, multi: boolean): string {
+  const s = named(t).replace(/%%(\d{3})/g, (_, n: string) => String.fromCharCode(Number(n))).replace(/%%([cdpuo])/gi, (_, c: string) => ({ c: '\u2300', d: '\u00b0', p: '\u00b1' })[c.toLowerCase()] ?? '');
+  if (!multi) return s.trim();
+  let out = '';
+  /** 묶음마다의 글꼴이 기호 글꼴인가 */
+  const fonts = [false];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    const at = fonts.length - 1;
+    if (c === '{') fonts.push(fonts[at]!);
+    else if (c === '}') {
+      if (at) fonts.pop();
+    } else if (c !== '\\') out += (fonts[at] && GDT[c]) || c;
+    else {
+      const k = s[++i] ?? '';
+      if (k === 'P' || k === 'X' || k === 'N') out += '\n';
+      else if (k === '~') out += ' ';
+      else if (k === '\\' || k === '{' || k === '}') out += k;
+      else if ('LlOoKk'.includes(k)) continue;
+      else {
+        const end = s.indexOf(';', i);
+        if (end < 0) continue;
+        const arg = s.slice(i + 1, end);
+        if (k === 'S') out += arg.replace(/[#^]/, '/').replace(/\s+/g, '');
+        else if (k === 'f' || k === 'F') fonts[at] = /gdt/i.test(arg.split('|')[0]!);
+        i = end;
+      }
+    }
+  }
+  return out.trim();
+}
 
 /** 글 앞머리로 DXF인지. 이진 DXF와 DWG는 읽지 않는다고 말한다 */
 export function dxfKind(head: string): DxfFault | null {
@@ -122,6 +193,8 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
 
   const units: { code: number | null } = { code: null };
   const layers = new Map<string, { shown: boolean; count: number }>();
+  /** 레이어마다의 선의 종류 */
+  const kinds = new Map<string, string>();
   const blocks = new Map<string, { x: number; y: number; items: Item[] }>();
   const items: Item[] = [];
   let sections = 0;
@@ -178,6 +251,7 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
     } else if (name === 'TABLES') {
       const rows: Item[] = [];
       yield* list(rows, 'ENDSEC');
+      for (const e of rows) if (e.type === 'LAYER') kinds.set(named(first(e, 2) ?? ''), first(e, 6) ?? '');
       for (const e of rows) if (e.type === 'LAYER' && first(e, 2) !== undefined) layers.set(named(first(e, 2)!), { shown: !(num(e, 70) & 1) && num(e, 62, 7) >= 0, count: 0 });
     } else if (name === 'BLOCKS') {
       while (more && !(code === 0 && /^(ENDSEC|EOF)$/i.test(value))) {
@@ -199,12 +273,82 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
   const shapes: Shape[] = [];
   const skipped: DxfDrawing['skipped'] = {};
   const skip = (k: DxfSkip): void => void (skipped[k] = (skipped[k] ?? 0) + 1);
+  const notes: DxfNote[] = [];
+  const leads: DxfLead[] = [];
+  /** 지금 펴는 것의 선의 종류 */
+  let dash: Dash | undefined;
   const put = (layer: string, parts: Part[], closed: boolean, single: boolean): void => {
     if (!parts.length) return;
     const l = layers.get(layer) ?? { shown: true, count: 0 };
     layers.set(layer, l);
     l.count++;
-    shapes.push({ layer, parts, closed, single });
+    shapes.push({ layer, parts, closed, single, ...(dash ? { dash } : {}) });
+  };
+  const offLayer = (layer: string): boolean => layers.get(layer)?.shown === false;
+  /**
+   * 글 하나: (x, y)가 글의 네모에서 (ax, ay)의 몫인 점(0 = 왼쪽 · 아래, 1 = 오른쪽 · 위), h = 글자의 높이, wide · high = 적힌 크기(없으면 어림), turn = 도면의 것의 각
+   */
+  const write = (m: Mat, layer: string, text: string, x: number, y: number, h: number, ax: number, ay: number, turn: number, more: Partial<Pick<DxfNote, 'tips' | 'circle' | 'single'>> & { wide?: number; high?: number } = {}): void => {
+    if (!text) return;
+    const size = Math.hypot(m[0], m[1]);
+    const lines = text.split('\n');
+    const w = more.wide || h * 0.85 * lines.reduce((q, l) => Math.max(q, l.length), 0);
+    const tall = more.high || h * (1 + 1.65 * (lines.length - 1));
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [u, v] = [(0.5 - ax) * w, (0.5 - ay) * tall];
+    const [cx, cy] = on(m, x + u * c - v * s, y + u * s + v * c);
+    const [dx, dy] = [m[0] * c + m[2] * s, m[1] * c + m[3] * s];
+    notes.push({ layer, off: offLayer(layer), text, x: cx, y: cy, hw: (w * size) / 2, hh: (tall * size) / 2, turn: Math.atan2(dy, dx), h: h * size, single: more.single ?? false, tips: (more.tips ?? []).map((p) => on(m, p[0], p[1])), circle: more.circle ? ((q) => ({ x: q[0], y: q[1], r: more.circle!.r * size }))(on(m, more.circle.x, more.circle.y)) : null });
+  };
+  /** 글과 지시선과 치수를 글로 */
+  const noted = (e: Item, m: Mat, layer: string): void => {
+    const turn = (num(e, 50) * Math.PI) / 180;
+    const pts = (cx: number, cy: number): [number, number][] => ((xs, ys) => xs.flatMap((x, k): [number, number][] => (k < ys.length ? [[x, ys[k]!]] : [])))(all(e, cx), all(e, cy));
+    if (e.type === 'TEXT' || e.type === 'ATTRIB') {
+      if (e.type === 'ATTRIB' && num(e, 70) & 1) return;
+      const [a, b] = [num(e, 72), num(e, e.type === 'ATTRIB' ? 74 : 73)];
+      const own = (a || b) && first(e, 11) !== undefined ? 1 : 0;
+      write(m, layer, plainNote(first(e, 1) ?? '', false), num(e, 10 + own), num(e, 20 + own), num(e, 40, 1), !own || a === 0 || a === 3 || a === 5 ? 0 : a === 2 ? 1 : 0.5, !own ? 0 : a === 4 || b === 2 ? 0.5 : b === 3 ? 1 : 0, turn, { single: true });
+    } else if (e.type === 'MTEXT') {
+      const at = num(e, 71, 1) - 1;
+      const ends = pts(11, 21)[0];
+      write(m, layer, plainNote(e.codes.map((c, k) => (c === 3 || c === 1 ? e.values[k]! : '')).join(''), true), num(e, 10), num(e, 20), num(e, 40, 1), (at % 3) / 2, 1 - Math.floor(at / 3) / 2, ends ? Math.atan2(ends[1], ends[0]) : turn, { wide: num(e, 42), high: num(e, 43) });
+    } else if (e.type === 'LEADER') {
+      const l = pts(10, 20);
+      if (l.length > 1) leads.push({ layer, off: offLayer(layer), tip: on(m, ...l[0]!), tail: on(m, ...l[l.length - 1]!) });
+    } else if (e.type === 'MULTILEADER' || e.type === 'MLEADER') {
+      // 300 CONTEXT_DATA{ 안의 304가 글이고, 304 LEADER_LINE{ 부터 305까지의 10 · 20이 지시선의 꺾은점이다(첫 점이 화살촉)
+      let [text, line, x] = ['', false, 0];
+      let [at, h, turn]: [[number, number] | null, number, number] = [null, 0, 0];
+      const lines: [number, number][][] = [];
+      e.codes.forEach((c, k) => {
+        const v = e.values[k]!;
+        if (c === 304 && v === 'LEADER_LINE{') {
+          line = true;
+          lines.push([]);
+        } else if (c === 305) line = false;
+        else if (c === 304 && !text) text = v;
+        else if (c === 41 && !h) h = Number(v);
+        else if (c === 12) at ??= [Number(v), 0];
+        else if (c === 22 && at && !at[1]) at[1] = Number(v);
+        // 글이 뻗은 쪽
+        else if (c === 13) turn = Math.atan2(num(e, 23), Number(v));
+        else if (c === 10) x = Number(v);
+        else if (c === 20 && line) lines[lines.length - 1]!.push([x, Number(v)]);
+      });
+      if (at && text) write(m, layer, plainNote(text, true), at[0], at[1], h || 1, 0, 1, turn, { tips: lines.flatMap((l) => (l.length ? [l[0]!] : [])) });
+    } else if (e.type === 'DIMENSION') {
+      const kind = num(e, 70) & 7;
+      if (kind !== 3 && kind !== 4) return;
+      const [x0, y0, x1, y1] = [num(e, 10), num(e, 20), num(e, 15), num(e, 25)];
+      const long = Math.hypot(x1 - x0, y1 - y0);
+      if (!(long > 0)) return;
+      const mark = `${kind === 3 ? '\u2300' : 'R'}${Number(num(e, 42, long).toFixed(4))}`;
+      const raw = plainNote(first(e, 1) ?? '', true);
+      // 지름 치수의 두 점은 원의 마주 보는 두 점이고, 반지름 치수의 첫 점은 가운데다
+      const circle = kind === 3 ? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: long / 2 } : { x: x0, y: y0, r: long };
+      write(m, layer, raw ? raw.replace('<>', mark) : mark, num(e, 11, x1), num(e, 21, y1), 1, 0.5, 0.5, 0, { circle });
+    }
   };
   /** 물체의 평면: 그대로(1), 뒤집힘(-1), 기울어짐(0) */
   const plane = (e: Item): 1 | -1 | 0 => {
@@ -216,15 +360,18 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
       if (++n % 2000 === 0) yield;
       if (num(e, 67) === 1 || num(e, 60) === 1) continue;
       const kind = SKIP.get(e.type);
-      if (kind) {
-        skip(kind);
-        continue;
-      }
       const own = named(first(e, 8) ?? '0');
       // 블록 안의 0 레이어는 블록을 놓은 레이어를 따른다
       const layer = own === '0' && under !== null ? under : own;
       const side = plane(e);
       const flat = side < 0 ? mul(m, FLIP) : m;
+      if (kind) {
+        skip(kind);
+        if ((kind === 'text' || kind === 'size') && side) noted(e, e.type === 'TEXT' ? flat : m, layer);
+        continue;
+      }
+      const style = first(e, 6) ?? '';
+      dash = dashOf(!style || /^BY/i.test(style) ? (kinds.get(layer) ?? '') : style);
       if (e.type === 'LINE') {
         if (Math.abs(num(e, 30) - num(e, 31)) > 1e-6) skip('slope');
         else put(layer, [segOn(m, { ax: num(e, 10), ay: num(e, 20), bx: num(e, 11), by: num(e, 21), bulge: 0 })], false, true);
@@ -293,6 +440,7 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
       } else if (e.type === 'INSERT') {
         const name = (first(e, 2) ?? '').toUpperCase();
         const b = blocks.get(name);
+        for (const k of e.kids) if (k.type === 'ATTRIB') noted(k, m, layer);
         if (!side) skip('tilt');
         else if (!b || path.includes(name)) skip('block');
         else {
@@ -312,7 +460,7 @@ export function* readDxf(text: string): Generator<void, DxfRead> {
   }
   yield* spread(items, UNIT, null, []);
   const u = units.code;
-  return { ok: true, drawing: { unit: u === null || u === 0 || !Number.isFinite(u) ? null : (UNITS[u] ?? u), layers: [...layers].map(([name, l]) => ({ name, ...l })).filter((l) => l.count), shapes, skipped } };
+  return { ok: true, drawing: { unit: u === null || u === 0 || !Number.isFinite(u) ? null : (UNITS[u] ?? u), layers: [...layers].map(([name, l]) => ({ name, ...l })).filter((l) => l.count), shapes, skipped, notes, leads } };
 }
 
 /** 배율이 고른가(뒤집힘도 된다): 원이 원으로 남는다 */
@@ -457,7 +605,7 @@ export function* runsOf(d: DxfDrawing, layers: ReadonlySet<string>, scale: numbe
     // 처음과 끝이 같은 폴리선과 스플라인은 닫으라고 적지 않았어도 고리다
     if (segs.length > 1 && !closed && Math.hypot(a.ax - b.bx, a.ay - b.by) <= 1e-9 * Math.max(1, Math.abs(a.ax), Math.abs(a.ay))) closed = true;
     if (closed) segs[segs.length - 1] = { ...b, bx: a.ax, by: a.ay };
-    out.push({ layer: s.layer, segs, closed, single: single && segs.length === 1 });
+    out.push({ layer: s.layer, segs, closed, single: single && segs.length === 1, ...(s.dash ? { dash: s.dash } : {}) });
   }
   return out;
 }

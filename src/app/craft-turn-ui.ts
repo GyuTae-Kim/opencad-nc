@@ -161,6 +161,8 @@ interface Done {
   /** 652차: 몇째 물림인가(한 번만 물리면 없다)와 나누는 자리(그 물림의 Z), 둘째의 물리는 데 */
   setup?: 1 | 2;
   split?: number;
+  /** 653차: 두 물림에서 저마다 낸 구멍이 만나는 자리(그 물림의 Z) */
+  meet?: number;
   held?: Held;
 }
 /** 가공의 목록: 첫 물림(한 번만 물릴 때도)과 둘째 물림 */
@@ -272,7 +274,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
         put: (patch) => set({ cut: { ...v().cut, ...patch } }),
         face: () => v().face,
         two: twice,
-        hole: () => (!twice() || v().flip.hole === '1' ? 1 : v().flip.hole === '2' ? 2 : null),
+        hole: () => ((q) => (!twice() || q === '1' ? 1 : q === '2' ? 2 : q || null))(v().flip.hole),
         changed: () => {
           flip?.draw();
           build();
@@ -556,7 +558,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     }
   }
   /** 글 하나를 짓고 다시 읽어 깎아 본다. 그 사이에 값이 바뀌었으면 null */
-  async function make(spec: TurnCraftJob, head: TurnCraftHead, signal: AbortSignal, alive: () => boolean, more: Pick<Done, 'setup' | 'split' | 'held'> = {}): Promise<Done | null> {
+  async function make(spec: TurnCraftJob, head: TurnCraftHead, signal: AbortSignal, alive: () => boolean, more: Pick<Done, 'setup' | 'split' | 'held' | 'meet'> = {}): Promise<Done | null> {
     const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, ...more };
     const got = await sliced(makeTurn(spec), alive);
     if (!got || !alive()) return null;
@@ -585,17 +587,18 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     if (!got.ok) return refuse('이 값으로는 짓지 않습니다.', whyRows(got.whys, len));
     const { plan } = got;
     const tol = store.inch ? 0.0005 : 0.01;
-    const one = await make(plan.first, head, signal, alive, { setup: 1, split: a.split });
+    const one = await make(plan.first, head, signal, alive, { setup: 1, split: a.split, ...(a.meet == null ? {} : { meet: a.meet }) });
     if (!one) return;
     if (!one.made || !one.seen?.ok) return paint(one);
     const next = secondJob(plan, one.seen.solid, tol);
     if (!next.ok) return refuse('이 값으로는 짓지 않습니다.', whyRows(next.whys, len));
-    const two = await make(next.job, head, signal, alive, { setup: 2, split: plan.split, held: next.held });
+    const two = await make(next.job, head, signal, alive, { setup: 2, split: plan.split, held: next.held, ...(a.meet == null ? {} : { meet: plan.bore!.at }) });
     if (!two) return;
     if (!two.made || !two.seen?.ok) return paint(two);
     const seen = await sliced(seeTwo({ plan, held: next.held, solid: two.seen.solid, one: { job: one.job, cuts: one.cuts! }, two: { job: two.job, cuts: two.cuts! }, tol }), alive);
     if (!seen || !alive()) return;
     if (seen.ok) return paintTwo(one, two, seen.facts);
+    if ('broke' in seen) return refuse('두 글을 이어 깎아 보니 도면에서는 막힌 두 구멍이 만나 뚫려 내지 않습니다.', [[h('b', {}, SETUP[2]), ': ', h('span', { translate: 'no' }, `Z${len(seen.broke)}`), ' — ', h('span', {}, '드릴의 끝은 온 지름보다 깊이 들어갑니다. 드릴의 깊이를 줄이십시오.')]]);
     if ('over' in seen) return refuse('두 글을 이어 깎아 보니 도면보다 더 깎는 데가 있어 내지 않습니다.', [[h('b', {}, SETUP[2]), ': ', h('span', { translate: 'no' }, `Z${len(seen.over[0])} ⌀${len(seen.over[1])}`)]]);
     refuse('두 글을 이어 깎아도 도면보다 살이 남는 데가 있어 내지 않습니다. 자리와 두께(반지름으로)', [...leftRows(seen.left, len), ...([1, 2] as const).flatMap((k) => (seen.left.some((q) => q.setup === k && (q.way === 'shape' || q.way === 'more')) ? blindRows(k === 1 ? v().parts : v().next, 'out', k) : []))]);
   }
@@ -675,7 +678,7 @@ export function startTurnCraft(host: CraftHost, machine: (leave: () => void) => 
     const offsets = new Map(j.parts.map((p) => [p.tool.call, p.tool.offset ?? p.tool.call] as const));
     // 도면의 모양: 쪽마다 마지막 가공이 귀에 남긴 살
     const nooks = (['out', 'in'] as const).flatMap((side) => {
-      const l = nooksOf(j, x.cuts!, x.split ?? -Infinity).filter((q) => q.side === side).sort((a, b) => b.t - a.t);
+      const l = nooksOf(j, x.cuts!, x.split ?? -Infinity, x.meet).filter((q) => q.side === side).sort((a, b) => b.t - a.t);
       if (!l.length) return [];
       const text = l.slice(0, 6).map((q) => `Z${len(q.z)} ⌀${len(2 * Math.abs(q.w))} (${len(q.t)})`).join(', ') + (l.length > 6 ? ' …' : '');
       return [side === 'out' ? `바깥의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): ${text}` : `안의 오목한 귀에서 날 끝의 반지름이 들어가지 못해 더 남는 살(두께): ${text}`];

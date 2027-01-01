@@ -16,10 +16,10 @@ import { plain } from './settings';
 type Num = number | null;
 const KEYS = ['split', 'lap', 'face', 'rest', 'safe', 'deep', 'least', 'wide', 'high'] as const;
 type Key = (typeof KEYS)[number];
-export type FlipPick = Record<Key, Num> & { barrel: string; hole: '' | '1' | '2'; soft: '' | 'soft' | 'hard' };
+export type FlipPick = Record<Key, Num> & { barrel: string; hole: '' | '1' | '2' | 'both'; /** 653차: 구멍이 만나는 자리(첫 물림의 Z) */ meet: Num; soft: '' | 'soft' | 'hard' };
 export const flipIn = (v: unknown): FlipPick => {
   const o = plain(v) ? v : {};
-  return { ...(Object.fromEntries(KEYS.map((k) => [k, finiteIn(o[k])])) as Record<Key, Num>), barrel: typeof o.barrel === 'string' ? o.barrel : '', hole: oneOf(o.hole, ['', '1', '2'], ''), soft: oneOf(o.soft, ['', 'soft', 'hard'], '') };
+  return { ...(Object.fromEntries(KEYS.map((k) => [k, finiteIn(o[k])])) as Record<Key, Num>), barrel: typeof o.barrel === 'string' ? o.barrel : '', hole: oneOf(o.hole, ['', '1', '2', 'both'], ''), meet: finiteIn(o.meet), soft: oneOf(o.soft, ['', 'soft', 'hard'], '') };
 };
 const NAMES: Record<Key, string> = { split: '나누는 자리의 Z(첫 물림)', lap: '첫 물림이 겹쳐 더 깎을 거리', face: '둘째 물림의 다 깎은 앞면 Z', rest: '둘째 앞면에 남은 살', safe: '둘째 물림에서 공구를 바꾸는 자리의 Z', deep: '멈춤쇠에서 조의 앞면까지', least: '무는 길이 ÷ 지름의 가장 작은 값', wide: '조의 너비', high: '조의 높이' };
 export const SETUP = { 1: '첫 물림', 2: '둘째 물림' } as const;
@@ -58,10 +58,10 @@ export class FlipCard {
     return [...KEYS.flatMap((k) => (p[k] === null ? [NAMES[k]] : [])), ...(this.barrel() ? [] : ['무는 원통']), ...(p.soft ? [] : ['조의 종류']), ...(this.host.bored() && !p.hole ? ['구멍을 내는 물림'] : [])];
   }
   /** 셈에 넘길 것(빈 칸이 없을 때만) */
-  ask(): Pick<TwoAsk, 'split' | 'lap' | 'hole' | 'grip'> & { face: number; rest: number; safe: number } {
+  ask(): Pick<TwoAsk, 'split' | 'lap' | 'hole' | 'meet' | 'grip'> & { face: number; rest: number; safe: number } {
     const p = this.host.pick();
     const n = (k: Key): number => p[k]!;
-    return { split: n('split'), lap: n('lap'), hole: this.host.bored() ? (p.hole === '1' ? 1 : 2) : null, grip: { ...this.barrel()!, deep: n('deep'), wide: n('wide'), high: n('high'), least: n('least') }, face: n('face'), rest: n('rest'), safe: n('safe') };
+    return { split: n('split'), lap: n('lap'), hole: this.host.bored() ? (p.hole === 'both' ? 'both' : p.hole === '1' ? 1 : 2) : null, meet: p.hole === 'both' ? p.meet : null, grip: { ...this.barrel()!, deep: n('deep'), wide: n('wide'), high: n('high'), least: n('least') }, face: n('face'), rest: n('rest'), safe: n('safe') };
   }
   draw(): void {
     const named = (e: Element): string => e.getAttribute('aria-label') ?? e.textContent!;
@@ -96,7 +96,7 @@ export class FlipCard {
       f.row('조', h('span', {}, '조'), num('wide', `조의 너비(${u}, 축을 따라)`, SIZE), num('high', `조의 높이(${u}, 무는 면에서 바깥으로)`, SIZE), f.field('조의 종류', f.pick('조의 종류', p.soft, [['', '고르십시오'], ['soft', '부드러운 조'], ['hard', '굳은 조']], (soft) => put({ soft: soft as FlipPick['soft'] })))),
       f.row('둘째 앞면', h('span', {}, '둘째 앞면'), num('face', '다 깎은 앞면 Z(둘째 물림의 Z)', ANY), num('rest', `앞면에 남은 살(${u})`, MONEY), num('safe', '공구를 바꾸는 자리 Z(둘째 물림의 Z)', ANY)),
       spare && spare.rest !== p.rest && (spare.cut || p.rest === null || p.rest > spare.rest) ? h('p', { class: 'ce-note' }, h('span', {}, spare.cut ? `첫 물림의 절단 자리에서 셈한 남은 살은 ${this.len(spare.rest)}입니다.` : `소재의 길이에서 셈하면 ${this.len(spare.rest)}까지 남길 수 있습니다.`), ' ', take) : null,
-      this.host.bored() ? f.row('구멍', h('span', {}, '구멍'), f.field('구멍을 내는 물림', f.pick('구멍을 내는 물림', p.hole, [['', '고르십시오'], ['1', '첫 물림에서'], ['2', '둘째 물림에서']], (hole) => put({ hole: hole as FlipPick['hole'] })))) : null,
+      this.host.bored() ? f.row('구멍', h('span', {}, '구멍'), f.field('구멍을 내는 물림', f.pick('구멍을 내는 물림', p.hole, [['', '고르십시오'], ['1', '첫 물림에서'], ['2', '둘째 물림에서'], ['both', '두 물림에서 저마다']], (hole) => put({ hole: hole as FlipPick['hole'] }))), ...(p.hole === 'both' ? [f.num('구멍이 만나는 자리의 Z(첫 물림)', '구멍이 만나는 자리 Z(첫 물림의 Z. 막힌 두 구멍이면 비움)', p.meet, ANY, (x) => put({ meet: x }))] : [])) : null,
     ];
     this.el.replaceChildren(...rows.filter((e) => e !== null));
     if (kept) [...this.el.querySelectorAll<HTMLElement>('button, input, select')].find((e) => named(e) === kept)?.focus({ preventScroll: true });
@@ -107,6 +107,11 @@ const REASON: Record<Exclude<TwoReason, 'section' | 'finish'>, (v: readonly stri
   split: ([a, b, c]) => `나누는 자리(Z${a})가 부품의 안(Z${b} ~ Z${c})에 있지 않습니다.`,
   slope: ([a]) => `나누는 자리(Z${a})가 테이퍼나 원호의 한가운데입니다. 물릴 때 Z가 조금만 어긋나도 지름에 턱이 집니다. 곧은 원통이나 턱으로 옮기십시오.`,
   lap: ([a, b]) => `첫 물림이 겹쳐 더 깎을 거리(${a})가 정삭 날 끝의 반지름(${b})보다 짧습니다. 첫 글의 끝에 남는 둥근 살이 이음매의 턱이 됩니다.`,
+  'bore-split': () => '두 물림에서 저마다 내는 구멍이 가운데에서 만납니다. 구멍이 만나는 자리의 Z를 넣으십시오.',
+  'bore-blind': ([a, b, c]) => `두 구멍이 첫 물림의 Z${b}와(과) Z${c}에서 막혀 있습니다. 구멍이 만나는 자리(Z${a})를 비우십시오.`,
+  'bore-at': ([a, b, c]) => `구멍이 만나는 자리(Z${a})가 부품의 안(Z${b} ~ Z${c})에 있지 않습니다.`,
+  'bore-slope': ([a]) => `구멍이 만나는 자리(Z${a})가 테이퍼나 원호의 한가운데입니다. 물릴 때 Z가 조금만 어긋나도 구멍에 턱이 집니다. 곧은 데나 턱으로 옮기십시오.`,
+  'bore-lap': ([a, b]) => `첫 물림이 겹쳐 더 깎을 거리(${a})가 안지름 정삭 날 끝의 반지름(${b})보다 짧습니다. 구멍이 만나는 데에 둥근 살이 남습니다.`,
   deep: ([a, b]) => `멈춤쇠에서 조의 앞면까지(${a})가 부품의 길이(${b})보다 깁니다.`,
   'rest-part': ([a, b]) => `앞면에 남은 살(${a})이 첫 물림의 절단 자리에서 셈한 것(${b})과 다릅니다. 둘째의 첫 앞면 깎기가 허공을 지나거나 한 번에 깊이 들어갑니다.`,
   'rest-long': ([a, b]) => `앞면에 살을 ${a} 남기기에는 소재가 짧습니다. ${b}까지 남길 수 있습니다.`,
@@ -167,6 +172,8 @@ export function flipNotes({ one, two, held, facts, len }: Sheet2): string[] {
     ...(cut ? [two.parts[0]?.kind === 'face' ? '절단한 면의 가운데에 꼭지가 남을 수 있습니다. 둘째 물림의 첫 앞면 깎기가 걷지만, 남은 살보다 높으면 먼저 떼어 내십시오.' : '절단한 면의 가운데에 꼭지가 남을 수 있습니다. 둘째 물림의 첫 급속이 지나는 자리에 꼭지가 없는지 먼저 확인하십시오.'] : []),
     ...(facts.wall ? [`가장 얇은 벽은 둘째 물림의 Z${len(facts.wall.z)}에서 ${len(facts.wall.t)}입니다.`] : []),
     ...(facts.held === null ? [] : [held.wall === null ? `물릴 때는 구멍이 없지만, 둘째 물림 뒤에는 조가 무는 데의 벽이 ${len(facts.held)}입니다.` : `조가 무는 데의 벽은 물릴 때 ${len(held.wall)}, 둘째 물림 뒤에 ${len(facts.held)}입니다.`]),
+    ...(facts.mate === null ? [] : [`구멍이 만나는 데의 곁에서 도면과 가장 크게 다른 것은 반지름으로 ${len(facts.mate)}입니다. 두 구멍은 물릴 때의 흔들림만큼 더 어긋납니다.`]),
+    ...(facts.web === null ? [] : [`막힌 두 구멍의 바닥과 바닥 사이에 남는 살은 축 위에서 ${len(facts.web)}입니다.`]),
     ...(facts.tip ? ['구멍의 바닥에서 드릴이 지난 데는 드릴의 끝 모양 그대로라 도면과 견주지 않았습니다.'] : []),
     ...(one.form?.in || two.form?.in || ![...one.parts, ...two.parts].some((p) => p.kind === 'drill' || p.side === 'in') ? [] : ['안(구멍)의 선을 고르지 않아 구멍은 도면과 견주지 않았습니다.']),
   ];
