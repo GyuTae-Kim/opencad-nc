@@ -34,6 +34,8 @@ export interface SectionAsk {
   face: number;
   /** 바깥과 안을 깎을 끝의 Z. 모양의 끝보다 앞이면 거기서 그치고, 척 쪽이면 끝의 지름 그대로 더 간다(절단할 자리나 뚫린 구멍). 없으면 모양의 끝까지 */
   stop: Record<'out' | 'in', number | null>;
+  /** 652차: 거짓이면 안의 선들은 크기를 잴 때만 본다(구멍을 다른 물림에서 낸다) */
+  hole?: boolean;
   /** 이만큼까지는 같은 자리로 본다(선을 이을 때의 거리) */
   tol: number;
   mm: number;
@@ -79,7 +81,7 @@ export function readSection(a: SectionAsk): Section {
   const all = [...a.out, ...a.in];
   const no = (side: 'out' | 'in', fault: SectionFault, ...at: number[]): Section => ({ ok: false, side, fault, at });
   const lead = a.out.length ? 'out' : 'in';
-  if (!all.length) return no('out', 'none');
+  if (!all.length || (a.hole === false && !a.out.length)) return no('out', 'none');
   const box = all.map(boxOf).reduce((q, b) => [Math.min(q[0], b[0]), Math.min(q[1], b[1]), Math.max(q[2], b[2]), Math.max(q[3], b[3])]);
   const [lo, hi] = a.axis === 'x' ? [box[1], box[3]] : [box[0], box[2]];
   const at = typeof a.at === 'number' ? a.at : a.at === 'low' ? lo : a.at === 'high' ? hi : (lo + hi) / 2;
@@ -95,7 +97,7 @@ export function readSection(a: SectionAsk): Section {
     return [a.face + sign * (t - front), (s - at) * scale];
   };
   const flip = (a.axis === 'x') !== sign > 0;
-  const sides = { out: a.out.flat().map((e) => moved(e, turn, flip)), in: a.in.flat().map((e) => moved(e, turn, flip)) };
+  const sides = { out: a.out.flat().map((e) => moved(e, turn, flip)), in: a.hole === false ? [] : a.in.flat().map((e) => moved(e, turn, flip)) };
   const half = (v: number): number => Math.max(0, v - tol * scale);
   for (const side of ['out', 'in'] as const) {
     const l = sides[side];

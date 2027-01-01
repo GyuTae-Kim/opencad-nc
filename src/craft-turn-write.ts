@@ -5,6 +5,7 @@
  * - 단순 · 복합 사이클(G71 · G76 …)을 쓰지 않고 이동으로 적는다: 사이클은 컨트롤러와 매개변수마다 물러나는 길과 마지막 층이 다르다. 나사만 한 줄씩 동기 이동(`G32` · `G33 K`)이다.
  * - 이송은 한 바퀴에 나아가는 거리(`G99` · `G95`)다. 바뀔 때만 적는다. Fanuc과 Haas의 `G32 F`는 이송의 F와 한 모달이므로 나사 뒤에는 다시 적는다.
  * - 노즈 반지름은 길에 이미 들었다. `G41` · `G42`는 쓰지 않는다. 지름 지령인지 반지름 지령인지와 함께 머리에 적는다.
+ * - 652차: 돌려 물린 부품이면 머리에 멈춤쇠의 Z를 적는다(원점은 다 깎은 길이에서 잰 것이다).
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -98,7 +99,8 @@ export function writeTurn(job: TurnCraftJob, cuts: readonly TurnCut[], h: TurnCr
   const { stock } = job;
   if (!sie) put('%');
   put(
-    say(`STOCK D${plain(stock.outer)}${stock.inner ? ` BORE D${plain(stock.inner)}` : ''} Z${plain(at(stock.front - stock.length))} TO Z${plain(at(stock.front))}`),
+    say(`${stock.left ? 'PART TURNED AROUND - MAX ' : 'STOCK '}D${plain(stock.outer)}${stock.inner ? ` BORE D${plain(stock.inner)}` : ''} Z${plain(at(stock.front - stock.length))} TO Z${plain(at(stock.front))}`),
+    ...(stock.left ? [say(`PART STOP AT Z${plain(at(stock.front - stock.length))}`)] : []),
     say(`CHUCK JAWS AT Z${plain(at(stock.front - stock.length + stock.grip))}`),
     say(h.diameter ? 'X IS DIAMETER' : 'X IS RADIUS'),
     say('NOSE RADIUS IS IN THE PATH - NO G41 G42'),

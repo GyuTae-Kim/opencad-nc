@@ -34,7 +34,7 @@ import { pointOf } from './load';
 import type { TurnBites } from '../power';
 import { turnGap } from './turn-air';
 import { holdAt, type HoldHit, type HoldTool, type TurnHold } from './turn-hold';
-import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab } from './turn-solid';
+import { FAR, SKIN_CUT, SKIN_FACE, SKIN_RAPID, TurnSolid, lowerChain, noChip, under, type Chip, type Slab, type TurnLeft } from './turn-solid';
 import { FINE, HOLD, TurnSpots, type TurnSpot, type TurnUnsure } from './turn-spots';
 
 /** live = 도는 공구(축에서 벗어난 구멍 · 옆을 파는 것), none = 사용자가 보지 않게 둔 것 */
@@ -64,7 +64,10 @@ export interface TurnStock {
   inner: number;
   back: number;
   front: number;
+  /** 652차: 돌려 물린 부품이면 앞 물림이 깎고 남긴 모양. 위의 넷은 그것을 두르는 크기다 */
+  left?: TurnLeft;
 }
+const blankOf = (s: TurnStock): TurnSolid => (s.left?.length ? TurnSolid.of(s.left) : new TurnSolid(s.back, s.front, Math.max(0, s.inner), s.outer));
 
 export interface TurnInput {
   /** 해석기의 이동 그대로 */
@@ -240,7 +243,7 @@ export class TurnEngine {
     const { moves: m, stock, tools, threads } = input;
     this.mm = inch ? 1 / 25.4 : 1;
     this.count = m.count;
-    this.solid = new TurnSolid(stock.back, stock.front, Math.max(0, stock.inner), stock.outer);
+    this.solid = blankOf(stock);
     for (const { number, tool } of tools) {
       const [tz, tx] = LATHE_TIP[tool.tip] ?? LATHE_TIP[4]!;
       const flip = flipped(m, number) ? -1 : 1;
@@ -333,7 +336,7 @@ export class TurnEngine {
     const { stock } = this.input;
     let s: Save | undefined;
     for (const x of this.saves) if (x.move <= move) s = x;
-    this.solid = s ? s.solid.copy() : new TurnSolid(stock.back, stock.front, Math.max(0, stock.inner), stock.outer);
+    this.solid = s ? s.solid.copy() : blankOf(stock);
     this.parted = s ? s.parted : FAR;
     this.ghost = null;
     this.at = { move: s?.move ?? 0, frac: 0 };

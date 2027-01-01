@@ -7,7 +7,7 @@
  * |---|---|
  * | 뒷날(flank) | 노즈에 접하는 점에서 쓸 수 있는 길이까지는 뒷날의 각(띄울 각은 빼지 않은 것)의 선, 그 위는 홀더가 있는 것으로 본 수평선. 노즈가 걷은 뒤에도 그 선보다 높은 살이 있으면 등으로 문지르는 것이다 |
  * | 앞날(lead) | 앞날이 누웠을 때만. 이송에서는 그려진 겉을, 급속에서는 남은 살을 앞날의 선이 파고드는가 |
- * | 척(grip) | 누운 앞날의 끝과, 앞을 향한 날의 홀더가 조의 앞면(여유까지)을 넘는가 |
+ * | 척(grip) | 누운 앞날의 끝과, 앞을 향한 날의 홀더가 조의 앞면(여유까지)을 넘는가. 652차: 조의 높이를 알면 넘은 데가 조보다 낮은가 |
  *
  * 뒷날 쪽으로 가는 이동(물러나는 것)은 걷기 앞의 살과 견준다: 노즈보다 등이 먼저 닿는다.
  *
@@ -40,6 +40,8 @@ interface FlankAsk {
   blocks: readonly FlankBlock[];
   /** 조의 앞면(여유까지) */
   jaw: number;
+  /** 652차: 조의 바깥 반지름(여유까지). 알면 앞을 향한 날의 홀더가 그 위를 지나는지 본다 */
+  top?: number;
   tol: number;
   inch: boolean;
 }
@@ -180,7 +182,12 @@ export function* flankHit(a: FlankAsk): Generator<void, FlankHit | null> {
       if (depth > tol) return no(rapid ? 'flank' : 'lead', depth);
       if (way > 0 && lined[0]![0] < a.jaw - tol && Math.min(w0, w1) - r < a.stock.outer) return no('grip', a.jaw - lined[0]![0]);
     }
-    if (q.front && at(5) - lean.hold < a.jaw - tol) return no('grip', a.jaw - at(5) + lean.hold);
+    if (q.front && at(5) - lean.hold < a.jaw - tol) {
+      // 조의 앞면 너머로 들어간 가장 낮은 데: 뒷날의 선이나 홀더의 밑
+      const z = Math.max(-a.jaw, z1 - r);
+      const low = Math.min(w1 - r * cos + lean.long * sin, z <= z1 + touch ? w1 - Math.sqrt(Math.max(0, r * r - (z - z1) ** 2)) : w1 - r * cos + ((z - z1 - touch) * sin) / cos);
+      if (a.top === undefined || low < a.top - tol) return no('grip', a.jaw - at(5) + lean.hold);
+    }
     engine.advance({ move: c + 1, frac: 0 });
     // 누운 앞날은 노즈가 닿지 않은 데까지 깎는다
     if (lined.length && !rapid) {

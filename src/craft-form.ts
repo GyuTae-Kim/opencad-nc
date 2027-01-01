@@ -27,6 +27,8 @@ export interface TurnForm {
   dips: Dip[];
   /** 651차: 그려진 겉 그대로(들어갔다 나오는 데까지). edges와 같은 데서 시작해 같은 데서 끝난다 */
   bare?: Edge[];
+  /** 652차: 모양의 끝에서 척 쪽으로 이어지는, 앞 물림이 이미 다 깎은 겉. 없으면 끝의 너머는 소재 그대로다(끝이 곧추선 턱) */
+  beyond?: Edge[];
 }
 /** 귀에 남는 살: 겉의 점과 두께 */
 export interface Nook {
@@ -294,8 +296,9 @@ export const roadOver = (edges: readonly Edge[], d: number, fall = 0): Edge[] =>
 /**
  * 겉에서 d만큼 떨어진 노즈의 길. 첫 토막은 앞의 공기 속(gap만큼)에서 들어가는 것이고, 끝은 w = out까지 곧게 나온다.
  * met = 겉이 소재의 겉에 비스듬히 닿아 끝났다(아니면 끝에 곧추선 턱이 있다). lies = 앞날의 각(craft-flank.ts)
+ * 652차: on = 끝의 너머에 이미 깎여 있는 겉. 길은 둘을 함께 굴러 노즈의 가운데가 끝의 바로 위에 올 때 그친다: 이음매에 노즈의 둥근 턱이 남지 않고, 너머의 겉이 바로 올라가도 파고들지 않는다
  */
-export function roadAlong(edges: readonly Edge[], met: boolean, d: number, gap: number, out: number, lies = 90): Edge[] {
+export function roadAlong(edges: readonly Edge[], met: boolean, d: number, gap: number, out: number, lies = 90, on: readonly Edge[] = []): Edge[] {
   const n = edges.length;
   // 앞날이 누웠으면 앞면의 귀를 그 기울기에서부터 돈다: 곧추선 데서 시작하면 앞날이 귀를 누른다
   const lie = lies < 90 ? [-Math.cos((lies * Math.PI) / 180), Math.sin((lies * Math.PI) / 180)] as const : ([0, 1] as const);
@@ -303,7 +306,7 @@ export function roadAlong(edges: readonly Edge[], met: boolean, d: number, gap: 
   /** 651차: 낮아지는 데가 있는가 */
   const dips = edges.some((e) => e.by < e.ay - TINY || (e.r > 0 && headingAt(e, 1)[1] < -1e-9));
   const last = met ? end.bx : end.bx + d;
-  const road = until(climb(spread(edges, d, met ? [-1, 0] : [0, 1], lie), TINY, dips ? Infinity : 0)!.edges, (e, s) => pointAt(e, s)[0] <= last + TINY).edges;
+  const road = until(climb(spread([...edges, ...on.filter((e) => e.ax > end.bx - 2 * d)], d, met ? [-1, 0] : [0, 1], lie), TINY, dips ? Infinity : 0)!.edges, (e, s) => pointAt(e, s)[0] <= last + TINY).edges;
   // 곧추선 토막이 끝에 놓이면(둥근 귀가 턱에 접함) until이 뗀다: 어차피 그 자리에서 곧게 나온다
   const tail = road[road.length - 1];
   const [z, w] = tail ? [tail.bx, tail.by] : [last, end.by + d];

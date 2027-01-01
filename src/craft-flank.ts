@@ -38,6 +38,8 @@ export const backOf = (lead: number, nose: number): number => 180 - lead - nose;
 export const dropOf = (l: Lean): number => Math.tan((l.trail - l.spare) * RAD);
 /** 날 끝에서 잰, 뒷날이 닿는 높이 */
 export const tallOf = (l: Lean): number => l.long * Math.sin(l.trail * RAD);
+/** 652차: 앞을 향한 날의 끝에서 척 쪽으로 far만큼 간 데의 뒷날의 높이(날 끝에서) */
+export const backAt = (l: Lean, r: number, far: number): number => r - r / Math.cos(l.trail * RAD) + (far - r) * Math.tan(l.trail * RAD);
 /** 가장 뾰족한 귀에서 노즈까지의 거리가 반지름의 몇 배까지인가 */
 export const sharpOf = (l: Lean): number => 1.05 / Math.sin(((180 - l.trail + l.spare - Math.min(90, l.lead)) * RAD) / 2);
 
@@ -135,32 +137,35 @@ interface Ground {
   was?: readonly Edge[] | null;
   /** 모양의 끝 너머에 살이 없다(이미 깎은 앞면을 물림) */
   open?: boolean;
+  /** 652차: 모양의 끝 너머에 이미 깎여 있는 겉 */
+  beyond?: readonly Edge[] | undefined;
 }
 /** 그려진 겉에서 이 날이 깎을 수 있는 데까지. 소재의 겉보다 높을 수 있다. tall = 날 끝에서 살이 있어도 되는 높이 */
-export function reached({ bare, surface, skin, was, open }: Ground, l: Lean, front: boolean, tall = tallOf(l)): Edge[] {
+export function reached({ bare, surface, skin, was, open, beyond }: Ground, l: Lean, front: boolean, tall = tallOf(l)): Edge[] {
   const [face, end] = [bare[0]!.ax, bare[bare.length - 1]!.bx];
   const k = dropOf(l);
   const filled = climb(bare)!.edges;
   const tail = bare[bare.length - 1]!.by;
   /** 모양의 끝 너머에 남아 있는 소재 */
-  const stock = (far: number): Edge[] => (tail < surface - TINY ? [lineEdge(end, tail, end, surface), lineEdge(end, surface, end - far, surface)] : [lineEdge(end, tail, end - far, tail)]);
+  const stock = (far: number): Edge[] => (beyond ? [...beyond] : tail < surface - TINY ? [lineEdge(end, tail, end, surface), lineEdge(end, surface, end - far, surface)] : [lineEdge(end, tail, end - far, tail)]);
   /** 앞날이 누웠으면 나아가는 쪽의 살에서 그 기울기로 내려온 것까지 */
   const ahead = (q: readonly Edge[], beyond: readonly Edge[]): Edge[] => (l.lead >= 90 ? [...q] : flip(climb(flip([...q, ...beyond]), TINY, Math.tan(l.lead * RAD))!.edges));
   if (!front) return slice(ahead(climb([...bare, ...moved(filled, 0, -tall)], TINY, k)!.edges, open ? [] : stock(1)), face, end);
   // 척 쪽의 겉은 척으로 갈수록 높으므로, 홀더가 놓인 폭에서 가장 높은 데는 그 척 쪽 끝이다
-  const roof = moved([...(was ? climb(was)!.edges : filled), ...stock(l.hold + 1)], l.hold, skin - tall);
+  const roof = moved(beyond ? climb([...(was ?? bare), ...beyond])!.edges : [...(was ? climb(was)!.edges : filled), ...stock(l.hold + 1)], l.hold, skin - tall);
   const made = climb(flip([...bare, ...stock(1), ...roof]), TINY, k)!.edges;
   return slice(flip(ahead(made, [])), face, end);
 }
 
-/** 소재의 겉보다 낮아 깎을 것이 있는 한 데. open = 앞면에서 시작함(아니면 겉에서 내려간다), met = 끝이 겉에 비스듬히 닿아 끝남(아니면 곧추선 턱) */
+/** 소재의 겉보다 낮아 깎을 것이 있는 한 데. open = 앞면에서 시작함(아니면 겉에서 내려간다), met = 끝이 겉에 비스듬히 닿아 끝남(아니면 곧추선 턱). on = 끝의 너머에 이미 깎여 있는 겉(652차 — 그러면 met이고, 끝의 턱도 edges에 든다) */
 export interface Span {
   edges: Edge[];
   open: boolean;
   met: boolean;
+  on?: readonly Edge[];
 }
-/** 겉을 소재의 겉에서 자른다. whole = 겉보다 높은 데는 겉으로 바꾼 전체(끝의 턱까지) */
-export function spansOf(goal: readonly Edge[], surface: number): { spans: Span[]; whole: Edge[] } {
+/** 겉을 소재의 겉에서 자른다. whole = 겉보다 높은 데는 겉으로 바꾼 전체(끝의 턱까지). beyond = 끝의 너머에 이미 깎여 있는 겉 */
+export function spansOf(goal: readonly Edge[], surface: number, beyond?: readonly Edge[]): { spans: Span[]; whole: Edge[] } {
   const spans: Span[] = [];
   const whole: Edge[] = [];
   const high = surface - TINY;
@@ -172,9 +177,10 @@ export function spansOf(goal: readonly Edge[], surface: number): { spans: Span[]
     if (was && !was.r && was.ay === surface && was.by === surface) whole[whole.length - 1] = lineEdge(was.ax, surface, bx, surface);
     else whole.push(lineEdge(ax, surface, bx, surface));
   };
-  const shut = (met: boolean): void => {
+  const shut = (met: boolean, on?: readonly Edge[]): void => {
     if (!now) return;
-    while (now.edges.length && ((e) => e.ax - e.bx < TINY && e.by > e.ay)(now.edges[now.edges.length - 1]!)) {
+    if (on) now.on = on;
+    while (!on && now.edges.length && ((e) => e.ax - e.bx < TINY && e.by > e.ay)(now.edges[now.edges.length - 1]!)) {
       now.edges.pop();
       met = false;
     }
@@ -206,6 +212,17 @@ export function spansOf(goal: readonly Edge[], surface: number): { spans: Span[]
       if (s < 1 - 1e-9) low(cut(e, s, 1));
     } else level(e.ax, e.bx);
     first = false;
+  }
+  const end = goal[goal.length - 1];
+  const next = beyond?.[0];
+  if (beyond && end && next) {
+    // 이미 깎인 겉으로 이어진다: 올라가는 끝의 턱까지는 이 물림의 것이고, 내려가면 너머의 것이다
+    const step = Math.abs(next.ay - end.by) > TINY ? [lineEdge(end.bx, end.by, end.bx, next.ay)] : [];
+    const up = next.ay > end.by && end.by < high;
+    if (up) for (const e of step) low(e);
+    const on = up ? [...beyond] : [...step, ...beyond];
+    shut(true, on);
+    return { spans, whole: [...whole, ...on] };
   }
   shut(false);
   // 모양의 끝 너머는 소재 그대로다

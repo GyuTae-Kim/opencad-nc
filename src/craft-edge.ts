@@ -20,7 +20,7 @@
  * | 모서리를 앞의 가공이 이미 더 낮게 깎음 | 높이가 다른 모서리를 함께 고르면 하나는 허공에서 깎게 된다 |
  * | 날이 모자람 · 끝이 뾰족한 공구를 끝으로 깎음 | |
  *
- * 말하는 것: 모따기 공구도 다 들어가지 못해 폭이 좁아지는 귀와, 앞 공구가 들어가지 못해 모서리가 없는 목(left), 양쪽 모따기가 만나 윗면이 없어지는 얇은 벽(thin).
+ * 말하는 것: 모따기 공구도 다 들어가지 못해 폭이 좁아지는 귀와, 앞 공구가 들어가지 못해 모서리가 없는 목과 윤곽(left — 윤곽이면 alone), 양쪽 모따기가 만나 윗면이 없어지는 얇은 벽(thin).
  *
  * 일의 양: 토막 수 × 곁의 토막 수 + 길의 길이 ÷ (반지름 ÷ 4) × 둘레의 점 96개.
  */
@@ -209,7 +209,12 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
     const were = new Walls(2 * r1, got.flatMap((c) => c.edges));
     for (const q of l) {
       const bare = yield* leftOf(q, side, were, h, 0, fine);
-      if (!Array.isArray(bare)) return edge.done ? ['edge-tight', bare.x, bare.y, 2 * r1] : ['edge-solid', bare.x, bare.y];
+      if (!Array.isArray(bare)) {
+        if (edge.done) return ['edge-tight', bare.x, bare.y, 2 * r1];
+        // 652차: 둘레가 온통 남은 살에 묻힌 윤곽. 낼 모서리가 없을 뿐, 그 살은 다른 윤곽의 모따기가 물어도 된다: 살의 겉에서 잰 모따기는 묻힌 윤곽에서 잰 것보다 깊지 않다
+        left.push({ ...bare, alone: true });
+        continue;
+      }
       // 둘레가 꺾인 만큼의 귀에서 나오는 두께면, 그 귀를 둥글게 따라 돈다
       for (const b of bare) if (!(b.turn! > 1e-6 && b.turn! < 0.98 * Math.PI && b.t <= (h / Math.sin((Math.PI - b.turn!) / 2) - h) * 1.02 + fine)) left.push({ ...b, neck: true });
     }
