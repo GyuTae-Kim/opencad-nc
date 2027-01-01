@@ -82,6 +82,11 @@ describe('놓기: TRANS로 옮긴다', () => {
 });
 
 describe('이음: 앞 프로그램이 남긴 것', () => {
+  it('앞 프로그램이 식으로 고른 주도 주축도 되돌리고, 그 줄이 빠진 글은 내지 않는다(650차): 뒤 프로그램의 S와 M4가 다른 주축을 돌린다', () => {
+    const two = (head: string, spoil?: (t: string) => string): string => join([prog(`${head}\n${turn()}`), prog(turn())], 'part', SAME.slice(0, 1), spoil);
+    const seam = (t: string): string => t.replace(/(; PROGRAM 2[^\n]*\n(?:[^\n]*\n)*?)SETMS\n/, '$1STOPRE\n');
+    expect([two('SETMS(3)').includes('; PROGRAM 2 T1 | TRANS Z-0.5 | SETMS | G54'), two('R1=3\nSETMS(R1)').includes('| SETMS | G54'), two('SETMS(2+1)').includes('| SETMS | G54'), two('SETMS(1)').includes('| SETMS | G54'), two('SETMS(3)', seam), two('SETMS(2+1)', seam)]).toEqual([true, true, true, true, '다름 주도 주축 2:2', '다름 주도 주축 2:2']);
+  });
   it('지름 · 주속 · 이송 방식 · 평면 · 주축 · 한도를 되돌리고, 되돌릴 수 없는 한도는 말한다', () => {
     const css = turn({ s: 'G96 S200 M4' });
     expect(lacks([

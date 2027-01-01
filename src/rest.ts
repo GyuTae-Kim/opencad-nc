@@ -6,6 +6,7 @@
  * | 프로그램이 적은 것 | 윤곽 |
  * |---|---|
  * | 반경 보정을 켠 길(옮긴 거리를 앎) | 적힌 길 그대로 |
+ * | 도면에서 지은 프로그램(650차 — rims) | 도면의 선 그대로 |
  * | 공구의 가운데 길 | 모른다. 사용자가 그렇다고 할 때만(walls) 공구가 만든 벽을 늘여 만나는 데까지를 윤곽으로 본다 |
  *
  * 어느 쪽이든 바로 바깥에 살이 남아 있는 데만 벽이다(isWall): 들어가고 나오는 길, 뒤에 다른 가공이 걷어 낸 벽은 윤곽이 아니다.
@@ -46,10 +47,20 @@ export interface RestAsk {
   corner: number | null;
   /** 가운데 길이 만든 벽을 늘여 만나는 데를 윤곽으로 본다 */
   walls: boolean;
+  /** 650차: 도면에서 지은 프로그램이면 그 도면의 윤곽(craft-rest.ts). 그 줄들의 벽은 묻지 않는다 */
+  rims?: readonly RestRim[];
   /** 이보다 얇게 남은 살은 세지 않는다(짧은 직선으로 이은 귀의 마디마다 남는 것) */
   least: number;
   /** 화면의 1이 몇 mm인가 */
   mm: number;
+}
+/** 도면의 윤곽 한 토막과 공구가 있는 쪽, 바닥, 그것을 따라 돈 줄 [처음, 끝), 공구의 반지름과 벽에 남긴 살 */
+export interface RestRim extends Rim {
+  floor: number;
+  from: number;
+  to: number;
+  r: number;
+  leave: number;
 }
 /** narrow = 공구가 들어가지 못함, slot = 온 폭을 먹어야 함, entry = 내려갈 자리가 없음, flute · reach = 길이가 모자람, stock = 벽 전체에 여유가 남아 있음, round = 큰 공구의 바닥 귀가 둥긂, foreign = 모르는 살에 닿음, part = 들어가는 데까지만 깎음(cut이 있다) */
 export type RestWhy = 'part' | 'narrow' | 'slot' | 'entry' | 'flute' | 'reach' | 'stock' | 'round' | 'foreign';
@@ -181,7 +192,7 @@ function* clearedBy(a: RestAsk): Generator<number, Cleared> {
       if (Math.min(p.points[i * 3 + 2]!, p.points[i * 3 + 5]!) < top) exact.push(i);
     } else rough++;
   }
-  const other = rough ? new Track({ moves: { ...p, flags }, tools: a.tools.map((t) => ({ number: t.number, tool: prepareTool({ kind: t.tool.kind, diameter: t.tool.diameter, corner: t.tool.corner, angle: t.tool.angle }), key: '' })), scale: 1 }, Int32Array.from({ length: p.count }, (_, i) => i), top, 0.0005 / mm) : null;
+  const other = rough ? new Track({ moves: { ...p, flags }, tools: a.tools.map((t) => ({ number: t.number, tool: prepareTool({ kind: t.tool.kind, diameter: t.tool.diameter, corner: t.tool.corner, angle: t.tool.angle, ...(t.tool.tip ? { tip: t.tool.tip } : {}) }), key: '' })), scale: 1 }, Int32Array.from({ length: p.count }, (_, i) => i), top, 0.0005 / mm) : null;
   const big = bigOf(a);
   const was = new Cleared(4 * big, 6 * big, other);
   for (const [k, i] of exact.entries()) {
@@ -315,6 +326,30 @@ export function* makeRest(a: RestAsk): Generator<number, RestMade> {
       loop.push({ e: edgeOf(w, i), line: w.line[i]! });
     }
     close();
+  }
+  // ── 도면의 윤곽 ──
+  if (a.rims?.length) {
+    const roads = new Shelf<number>(4 * big);
+    for (let i = 0; i < p.count; i++) if (p.kind[i] !== MOVE_RAPID && level(i)) roads.add(edgeOf(p, i), i);
+    yield 0.01;
+    for (const [k, q] of a.rims.entries()) {
+      known++;
+      // 벽을 낸 줄: 그 바닥에서 가장 가까이 지난 이동
+      const [x, y] = pointAt(q.e, 0.5);
+      let [line, far] = [q.from, Infinity];
+      roads.near(x, y, q.r + q.leave + out, (e, i) => {
+        const l = w.line[a.of[i]!]!;
+        if (l < q.from || l >= q.to || Math.abs(p.points[i * 3 + 2]! - q.floor) > skin) return false;
+        const d = distanceTo(e, x, y);
+        if (d < far - 1e-9) [line, far] = [l, d];
+        return false;
+      });
+      put(q.e, q.side, q.floor, line, q.r + q.leave, q.leave, true);
+      if (k % 1024 === 1023) yield 0.02;
+    }
+    // 이 줄들의 벽은 이미 안다(가공 하나에 구간 하나)
+    const spans = [...new Map(a.rims.map((q) => [q.from, q.to]))];
+    for (let i = 0; i < w.count; i++) if (spans.some(([from, to]) => w.line[i]! >= from && w.line[i]! < to)) told[i] = 1;
   }
   yield 0.02;
   // ── 가운데 길이 만든 벽 ──

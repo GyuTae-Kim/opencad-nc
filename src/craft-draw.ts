@@ -223,12 +223,27 @@ export function deepest(box: readonly [number, number, number, number], depth: (
   return best;
 }
 
+/**
+ * 열린 길의 두 끝에서 모두 most까지 덜어 내어 near 안에서 맞닿으면 닫힌 길이다. 650차: 곧은 변과 원호가 거의 접하면(꺾임 0.02도) 만나는 데를 지난 2 µm 꼬리가 앞과 뒤에 하나씩 붙어,
+ * 그 사이의 온 바퀴를 열렸다고 보고 짓지 않았다
+ */
+function closeUp<T extends Rim>(c: Chain<T>, most: number, near: number): void {
+  const n = c.edges.length;
+  let best: [cut: number, from: number, to: number] | null = null;
+  for (let [i, lead] = [0, 0]; i < n && lead <= most; lead += lengthOf(c.edges[i++]!))
+    for (let [j, cut] = [n - 1, lead]; j >= i && cut <= (best ? best[0] : most); cut += lengthOf(c.edges[j--]!)) {
+      const [a, b] = [c.edges[i]!, c.edges[j]!];
+      if (Math.hypot(a.ax - b.bx, a.ay - b.by) <= near && (!best || cut < best[0])) best = [cut, i, j + 1];
+    }
+  if (!best) return;
+  [c.edges, c.of, c.closed] = [c.edges.slice(best[1], best[2]), c.of.slice(best[1], best[2]), true];
+}
 /** 모두 닫힌 떨어진 길. 꼭 맞닿는 거리에서 이어지지 않으면 거리를 조금씩 바꿔 본다. 끝내 안 되면 null */
 export function* rings<T extends Rim>(rims: readonly T[], d: number, fine: number, caps?: (d: number) => { e: Edge; of: T }[]): Generator<void, Chain<T>[] | null> {
   for (const by of [0, -1, 1, -3, 3, -8, 8]) {
     const all = yield* ringsAt(rims, d + (by * fine) / 200, true, caps?.(d + (by * fine) / 200));
     // 거의 접한 데의 꼬리만큼(적는 자리의 반올림보다 작게) 벌어진 것은 닫힌 것이다
-    for (const c of all) if (!c.closed && ((a, b) => Math.hypot(a.ax - b.bx, a.ay - b.by))(c.edges[0]!, c.edges[c.edges.length - 1]!) <= fine / 8) c.closed = true;
+    for (const c of all) if (!c.closed) closeUp(c, 10 * fine, fine / 8);
     // 짧은 직선이 이어진 데에서 여러 요소가 한 점 가까이에서 만나면 티끌이 남는다. 길이 아니다: 나머지가 모두 닫혔으면 빠진 것이 없다
     const got = all.filter((c) => c.edges.reduce((q, e) => q + lengthOf(e), 0) > (c.closed ? 2e-3 : 10 * fine));
     if (got.every((c) => c.closed)) return got;

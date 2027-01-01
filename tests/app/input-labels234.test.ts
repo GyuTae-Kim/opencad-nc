@@ -105,6 +105,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
   ['src/app/craft-draw-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 648차 도면을 고르는 숨은 칸(단추가 이름)'],
+  ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 650차 단면으로 읽을 선의 번호(칸 앞의 보이는 글과 같음)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 648차 윤곽 · 섬 · 구멍의 번호(칸 앞의 보이는 글과 같음)'],
   ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '#24 통과 — 648차 붙임살의 자리(칸 앞의 보이는 글에 단위까지)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름)'],
@@ -225,6 +226,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/fixture-ui.ts', "h('select', { class: 'select', ...label('단위') }", 1, '#24 통과 — 613차 고정구 파일의 단위(감싼 label의 줄 이름)'],
   ['src/app/sim.ts', "...label('종류')", 1, '#25 통과 — 공구 표 머리 「종류」'],
   ['src/app/sim.ts', "...label('지름')", 1, '#26 통과 — 공구 표 머리 「지름(mm)」'],
+  ['src/app/sim.ts', "...label('끝 지름')", 1, '#27 통과 꼴 — 650차 공구 표 머리 「끝 지름(mm)」(단위는 열 머리, 받는 범위는 title과 표 밑의 안내)'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#27 통과 — 공구 표 머리 「모서리 R · 끝 각」(길이는 옆 열 단위, 각은 늘 도)'],
   ['src/app/sim.ts', '...label(BODY_LABEL[k])', 1, '#26 통과 — 576차 자루·홀더 치수 표 머리 「날 길이(mm)」 …'],
   ['src/app/sim.ts', "'aria-label': '깎은 가공 수'", 1, '#28 통과 — 따라가기 막대(묶음 제목·곁 셈 글 「3 / 12」)'],
@@ -405,7 +407,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 626차: 79 → 84(구멍 점검 넷 · 줄 번호)
     // 627차: 84 → 88(펼칠 것 · M 코드 · 폭과 한도 · 나누기)
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(127);
+    // 650차: 127 → 129(단면으로 읽을 선의 번호 · 공구의 끝 지름)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(129);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

@@ -108,9 +108,7 @@ it('모따기는 앞에서 깎은 윤곽을 권하고, 앞의 가공이 없거�
   put('모따기할 벽', 'done', 0);
   fill(0, [['벽의 바닥', '-4'], ['벽을 깎은 공구의 지름', '10']]);
   await ready();
-  expect([body().includes('1번 가공은 공구가 다니는 데가 Z-4까지 비어 있고, 안쪽 귀가 지름 10의 공구로 깎여 있다고 보고 지었습니다.'), body().includes('1번 가공의 모따기는 거기서 보이지 않습니다.'), left()]).toEqual([true, true, []]);
-  put('끝 지름', '1', 0);
-  await until(() => expect(body()).toContain('1번 가공의 모따기가 실제보다 0.5 좁게 보입니다.'));
+  expect([body().includes('1번 가공은 공구가 다니는 데가 Z-4까지 비어 있고, 안쪽 귀가 지름 10의 공구로 깎여 있다고 보고 지었습니다.'), body().includes('끝 지름을 몰라'), left()]).toEqual([true, false, []]);
   button('빼기').click();
   // 포켓을 깎은 뒤에 더하면 그 윤곽을 안쪽으로
   button('도면의 포켓').click();

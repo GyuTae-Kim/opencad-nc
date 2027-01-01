@@ -223,7 +223,7 @@ describe('도면의 모따기', () => {
     const t = writeCraft(jobOf(chamfer({ loops: [WALL] }, { done }, { tool: { ...VEE, cone: { point: 60, tip: 2 } } })), made(jobOf(chamfer({ loops: [WALL] }, { done }, { tool: { ...VEE, cone: { point: 60, tip: 2 } } }))), head('haas')).text;
     const nc = parseForView('a.nc', new TextEncoder().encode(t), { dialect: 'haas', lathe: false } as never).nc!;
     expect([/T3 M6 \(T3 D10 CHAMFER MILL TIP=60 FLAT=2\)/.test(t), t.includes(`(1 CHAMFER FROM DRAWING Z${round(-Math.sqrt(3) - 1, 1e3)})`), nc.tools[0]!.diameter]).toEqual([true, true, 10]);
-    expect([toolKindFromText('D10 CHAMFER MILL TIP=60 FLAT=2'), toolKindFromText('D10 CHAMFER MILL'), toolKindFromText('DRILL TIP=140'), toolKindFromText('CHAMFER TIP=900')]).toEqual([{ kind: 'drill', angle: 60 }, { kind: 'drill', angle: 90 }, { kind: 'drill', angle: 140 }, { kind: 'drill', angle: 90 }]);
+    expect([toolKindFromText('D10 CHAMFER MILL TIP=60 FLAT=2'), toolKindFromText('D10 CHAMFER MILL'), toolKindFromText('DRILL TIP=140'), toolKindFromText('CHAMFER TIP=900')]).toEqual([{ kind: 'drill', angle: 60, tip: 2 }, { kind: 'drill', angle: 90 }, { kind: 'drill', angle: 140 }, { kind: 'drill', angle: 90 }]);
   });
 });
 

@@ -1591,8 +1591,14 @@ class SiemensRunner extends Runner {
       throw new ExprError(`알 수 없는 글자 '${c}'`);
     }
 
-    for (const c of calls) if (c.name === 'SETMS') this.setMaster(Math.round(c.args[0] ?? 1));
-    if (idents.includes('SETMS')) this.setMaster(1);
+    for (const c of calls) if (c.name === 'SETMS') {
+      this.setMaster(Math.round(c.args[0] ?? 1));
+      this.log?.main(Math.round(c.args[0] ?? 0));
+    }
+    if (idents.includes('SETMS')) {
+      this.setMaster(1);
+      this.log?.main(0);
+    }
     // 631차: 주축을 번호로 적은 S1= · M1= — 주도 주축의 것은 S · M과 같고, 다른 주축의 것은 그 주축에 적어 둔다
     for (const { name, value: v } of words.slice()) {
       const w = /^([SM])(\d+)$/.exec(name);

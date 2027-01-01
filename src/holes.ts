@@ -38,8 +38,9 @@ export interface HoleTool {
   number: number;
   name: string;
   dia: number;
-  /** 끝 각(도) */
+  /** 끝 각(도)과, 평평한 끝의 지름 */
   angle: number;
+  flat?: number;
   kind: HoleKind | null;
   by: KindBy;
   /** 나사의 바깥지름과 피치, 피치를 무엇에서 알았나 */
@@ -48,7 +49,7 @@ export interface HoleTool {
 /** 공구 표의 한 줄에서 넘겨받는 것(sim/tool.ts SimToolRow) */
 interface HoleToolRow {
   number: number;
-  tool: { kind: string; diameter: number; angle: number };
+  tool: { kind: string; diameter: number; angle: number; tip?: number };
   diameterFrom: string;
   kindFrom: string;
 }
@@ -242,7 +243,7 @@ export function holeTools(nc: HoleNc, rows: readonly HoleToolRow[], user: (row: 
       tap = got.from !== 'name' && run && fine >= 0.3 && fine <= 0.9 ? { dia: d, pitch: run, from: 'program' } : { dia: d, pitch: got.pitch / mm, from: got.from };
       if (kind === 'tap') dia = d;
     }
-    out.set(number, { number, name, dia, angle, kind, by, ...(tap ? { tap } : {}) });
+    out.set(number, { number, name, dia, angle, ...(tool.tip ? { flat: tool.tip } : {}), kind, by, ...(tap ? { tap } : {}) });
   }
   return out;
 }
@@ -300,7 +301,7 @@ function* readHits(p: HoleProgram, prog: number, f: number): Generator<void, { h
   };
   const push = (face: number, axis: 0 | 1 | 2, sign: 1 | -1, u: number, v: number, tip: number, top: number, i: number, kind: HoleKind | null, way: HoleHit['way'], dia: number): void => {
     const t = tools.get(m.tool[i]!);
-    const full = kind === 'drill' ? (dia && t ? tip + coneOf(dia, t.angle) : null) : tip;
+    const full = kind === 'drill' ? (dia && t ? tip + coneOf(Math.max(0, dia - (t.flat ?? 0)), t.angle) : null) : tip;
     hits.push({ prog, tool: m.tool[i]!, kind, by: t?.by ?? 'guess', dia: dia * f, tip: tip * f, full: full === null ? null : full * f, top: top * f, u: u * f, v: v * f, move: i, line: m.line[i]!, way, off: 0, face, axis, sign, wcs: m.wcs[i]!, known: known(i), ...(t?.tap ? { tap: { ...t.tap, dia: t.tap.dia * f, pitch: t.tap.pitch * f } } : {}) });
   };
   const faceOf = (i: number): number => (faces ? faceAt(faces, i) : 0);

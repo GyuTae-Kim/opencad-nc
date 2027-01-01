@@ -91,6 +91,8 @@ class FakeWorker {
 /** 고친 두 칸의 도움(원문 — src/app/sim.ts 공구 표, 사전 넷에 같은 열쇠) */
 const CORNER = '모서리 반지름입니다. 지름과 같은 단위로, 공구 반지름까지 씁니다.';
 const ANGLE = '끝 꼭지각(도)입니다. 1~179 사이로, 드릴은 보통 118입니다.';
+// 650차: 드릴 · V 날의 끝 지름
+const TIP = '평평한 끝의 지름입니다. 지름과 같은 단위로, 빈칸이나 0이면 뾰족한 날입니다.';
 
 /**
  * 칸 도움이 칸 설명에 닿지 않아도 되는 칸(한국어 이름 꼴 → 근거 — 표의 판정). 이름·고르기 글로 뜻이 뚜렷하거나, 둘레 글(묶음 안내 줄·열 머리)이 화면에 보이는 칸
@@ -120,6 +122,7 @@ const NEED: readonly (readonly [RegExp, string])[] = [
   // 322차 고침(F30·F31): 단위·받는 범위
   [/^T\d+ 모서리 R$/, '지름과 같은 단위로, 공구 반지름까지'],
   [/^T\d+ 끝 각\(도\)$/, '1~179'],
+  [/^T\d+ 끝 지름$/, '지름과 같은 단위로, 빈칸이나 0이면 뾰족한 날'],
 ];
 /** 숫자 칸 표: [이름, 단위 자리(이름 · 열 머리 · 단위 줄 · 설명 · 개수), min, step] — 예제 프로그램, T1 불 노즈 */
 const NUMBERS: readonly (readonly [string, string, string | null, string | null])[] = [
@@ -139,6 +142,7 @@ const NUMBERS: readonly (readonly [string, string, string | null, string | null]
   ['T2 날 수', '개수', '1', '1'],
   ['T3 지름', '열 머리', '0', 'any'],
   ['T3 끝 각(도)', '이름', '0', 'any'],
+  ['T3 끝 지름', '열 머리', '0', 'any'],
   ['T3 날 수', '개수', '1', '1'],
   // 576차: 자루·홀더 치수 표
   ...['T1', 'T2', 'T3'].flatMap((t) => ['날 길이', '자루 지름', '홀더까지', '홀더 지름'].map((k) => [`${t} ${k}`, '열 머리', '0', 'any'] as const)),
@@ -308,8 +312,8 @@ describe('322차 문맥 도움(WCAG 3.3.5) — 칸마다 넣을 값의 단위·�
       const rows = [...tools().tBodies[0]!.rows];
       const extra = (k: number): HTMLInputElement | null => rows[k]!.cells[3]!.querySelector('input');
       const coarse = [...tools().closest('section')!.querySelectorAll(':scope > .coarse-only')].map((p) => p.textContent);
-      expect.soft([extra(0)?.title ?? null, extra(1), extra(2)?.title ?? null, coarse], `${l} 모서리 R·끝 각 도움`).toEqual([translate(CORNER, l), null, translate(ANGLE, l), [translate(CORNER, l), translate(ANGLE, l)]]);
-      if (l !== 'ko') expect.soft([translate(CORNER, l), translate(ANGLE, l)].filter((v) => /[가-힣]/.test(v)), `${l} 옮겨지지 않은 도움`).toEqual([]);
+      expect.soft([extra(0)?.title ?? null, extra(1), extra(2)?.title ?? null, coarse], `${l} 모서리 R·끝 각 도움`).toEqual([translate(CORNER, l), null, translate(ANGLE, l), [translate(CORNER, l), translate(ANGLE, l), translate(TIP, l)]]);
+      if (l !== 'ko') expect.soft([translate(CORNER, l), translate(ANGLE, l), translate(TIP, l)].filter((v) => /[가-힣]/.test(v)), `${l} 옮겨지지 않은 도움`).toEqual([]);
     }
     console.info(`322차: 칸 ${numbers.length}숫자 · 어긴 것 ${bad.length} · 세 언어 · ${Date.now() - t0} ms`);
   });

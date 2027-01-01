@@ -189,7 +189,7 @@ export function* measureBites(input: BiteInput): Generator<number, Bites> {
       const { r } = t;
       list = Array.from({ length: n }, (_, k) => {
         const s = -r + (k + 0.5) * w;
-        const inner = Math.max(Math.abs(s), t.code === 2 ? t.flat : 0);
+        const inner = Math.max(Math.abs(s), t.code > 1 ? t.flat : 0);
         const parts = Math.max(2, Math.min(LAYERS, Math.ceil((r - inner) / cell)));
         // 처음 것은 가장 안쪽의 앞(높이가 없다), 마지막은 날의 옆면이다(위로 끝이 없다)
         const edge = (q: number): number => inner + ((r - inner) * Math.min(q, parts)) / parts;

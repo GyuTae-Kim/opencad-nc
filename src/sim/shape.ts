@@ -175,7 +175,7 @@ function grown(t: PreparedTool, e: number): PreparedTool {
   const r = Math.max(1e-9, t.r + e);
   if (t.code === 1) return { code: 1, r, rc: r, flat: 0, slope: 0 };
   if (t.code === 2 && t.rc + e > 1e-9) return { code: 2, r, rc: t.rc + e, flat: t.flat, slope: 0 };
-  if (t.code === 3) return { code: 3, r, rc: 0, flat: 0, slope: t.slope };
+  if (t.code === 3) return { code: 3, r, rc: 0, flat: Math.min(r, t.flat), slope: t.slope };
   return { code: 0, r, rc: 0, flat: r, slope: 0 };
 }
 
@@ -183,7 +183,7 @@ const bandTool = ({ bodies: _, ...t }: PreparedTool, id: number, e: number): Ban
 
 /** 끝에서 h만큼 위에서 날의 반지름(profileAt의 거꾸로) */
 function radiusAt(t: PreparedTool, h: number): number {
-  if (t.code === 3) return Math.min(t.r, Math.max(0, h) / t.slope);
+  if (t.code === 3) return Math.min(t.r, t.flat + Math.max(0, h) / t.slope);
   if (t.code === 0 || h >= t.rc) return t.r;
   return t.flat + Math.sqrt(Math.max(0, t.rc * t.rc - (t.rc - h) ** 2));
 }
@@ -261,13 +261,13 @@ function segment2(ax: number, ay: number, dx: number, dy: number, l2: number, x:
   return (x - ax - s * dx) ** 2 + (y - ay - s * dy) ** 2;
 }
 
-/** 603차: 날 끝에서 g만큼 위의 점을 낮출 수 있는 가장 먼 거리²(반올림의 몫 spare를 더해 넉넉히. g가 0보다 크지 않으면 −1). 볼은 g(2R − g), 불 노즈는 평평한 데까지 더한 것, 원뿔은 (g/기울기)² */
+/** 603차: 날 끝에서 g만큼 위의 점을 낮출 수 있는 가장 먼 거리²(반올림의 몫 spare를 더해 넉넉히. g가 0보다 크지 않으면 −1). 볼은 g(2R − g), 불 노즈는 평평한 데까지 더한 것, 원뿔은 (끝의 반지름 + g/기울기)² */
 function limitOf(t: PreparedTool, g: number, spare: number): number {
   if (!(g > 0)) return -1;
   const { code, r, rc } = t;
   if (code === 1 && g < r) return g * (2 * r - g) * (1 + 1e-9) + spare;
   if (code === 2 && g < rc) return (t.flat + Math.sqrt(g * (2 * rc - g))) ** 2 * (1 + 1e-9) + spare;
-  if (code === 3 && g < r * t.slope) return ((g * g) / (t.slope * t.slope)) * (1 + 1e-9) + spare;
+  if (code === 3 && g < (r - t.flat) * t.slope) return (t.flat + g / t.slope) ** 2 * (1 + 1e-9) + spare;
   return r * r * (1 + 1e-9) + spare;
 }
 
@@ -303,11 +303,11 @@ export function lowAt(t: PreparedTool, ax: number, ay: number, az: number, bx: n
   // 볼과 원뿔은 기울기가 0인 자리를 바로 푼다(길을 늘인 직선까지의 거리² = side)
   const side = Math.max(0, ww - kk * c);
   if (t.code === 1) return at(Math.max(lo, Math.min(hi, c - dz * Math.sqrt(Math.max(0, R2 - side) / (L2 * (L2 + dz * dz))))));
-  if (t.code === 3) {
+  if (t.code === 3 && !t.flat) {
     const k = t.slope * t.slope * L2 - dz * dz;
     return at(k > 0 ? Math.max(lo, Math.min(hi, c - dz * Math.sqrt(side / (L2 * k)))) : dz > 0 ? lo : hi);
   }
-  // 불 노즈: 볼록 함수의 황금 분할
+  // 불 노즈와 끝이 잘린 원뿔: 볼록 함수의 황금 분할
   const G = 0.6180339887498949;
   let best = Math.min(at(lo), at(hi));
   let p = hi - G * (hi - lo);

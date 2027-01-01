@@ -136,7 +136,7 @@ interface Side {
   written: boolean;
 }
 
-const scaled = (t: SimTool, f: number): SimTool => ({ kind: t.kind, diameter: t.diameter * f, corner: t.corner * f, angle: t.angle });
+const scaled = (t: SimTool, f: number): SimTool => ({ kind: t.kind, diameter: t.diameter * f, corner: t.corner * f, angle: t.angle, ...(t.tip ? { tip: t.tip * f } : {}) });
 const boxTimes = (b: SimBox | null, f: number): SimBox | null => b && { min: b.min.map((v) => v * f) as SimBox['min'], max: b.max.map((v) => v * f) as SimBox['max'] };
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(a));
 const size = (b: SimBox, u: string): string => `${b.max.map((v, a) => fmtNum(v - b.min[a]!)).join(' × ')} ${u}`;
@@ -163,7 +163,7 @@ function pairTools(sides: readonly Side[], out: Pick<ShapeReady, 'doubts' | 'not
         blunt[k]!.push(s.label(r.number));
         known = false;
       }
-      const shape = [tool.kind, tool.diameter, tool.corner, tool.kind === 'drill' ? tool.angle : 0].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) : v)).join(' ');
+      const shape = [tool.kind, tool.diameter, tool.corner, tool.kind === 'drill' ? tool.angle : 0, ...(tool.tip ? [tool.tip] : [])].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) : v)).join(' ');
       // 치수를 모르는 날은 번호까지 같아야 같은 날이다
       const key = known ? shape : `${shape} ${r.key ?? r.number}`;
       return { number: r.number, tool: prepareTool(tool), key };
@@ -192,7 +192,7 @@ function clash(own: Partial<SimTool>, other: Partial<SimTool>, f: number): boole
   const len = (v: number | undefined): number | undefined => v && v * f;
   if (off(own.diameter, len(other.diameter))) return true;
   if (!own.kind || !other.kind) return false;
-  return own.kind !== other.kind || (own.kind === 'bull' && off(own.corner, len(other.corner))) || (own.kind === 'drill' && off(own.angle, other.angle));
+  return own.kind !== other.kind || (own.kind === 'bull' && off(own.corner, len(other.corner))) || (own.kind === 'drill' && (off(own.angle, other.angle) || off(own.tip, len(other.tip))));
 }
 
 /**
@@ -205,7 +205,7 @@ function tableFor(user: SimToolTable, own: readonly SimToolRow[], other: readonl
   for (const [key, v] of Object.entries(user)) {
     const file = (rows: readonly SimToolRow[]): Partial<SimTool> => rows.find((r) => (r.key ?? String(r.number)) === key)?.file ?? {};
     if (clash({ ...v, ...file(own) }, file(other), f)) left.add(key);
-    else out[key] = { ...v, ...(v.diameter ? { diameter: v.diameter / f } : {}), ...(v.corner ? { corner: v.corner / f } : {}) };
+    else out[key] = { ...v, ...(v.diameter ? { diameter: v.diameter / f } : {}), ...(v.corner ? { corner: v.corner / f } : {}), ...(v.tip ? { tip: v.tip / f } : {}) };
   }
   return [out, left];
 }

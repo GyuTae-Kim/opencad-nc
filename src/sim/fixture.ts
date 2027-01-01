@@ -98,6 +98,8 @@ interface Lump {
   r: number;
   rc: number;
   slope: number;
+  /** 끝이 잘린 원뿔에서 평평한 끝의 반지름 */
+  flat?: number;
   up: number;
   tool: PreparedTool | null;
 }
@@ -125,13 +127,13 @@ const KEEP = 8;
 const GOLD = (Math.sqrt(5) - 1) / 2;
 
 function lumpsOf(t: PreparedTool): Lump[] {
-  return [{ part: 0, r: t.r, rc: t.rc, slope: t.slope, up: 0, tool: t }, ...(t.bodies ?? []).map((b): Lump => ({ part: (b.part + 1) as 1 | 2, r: b.r, rc: 0, slope: 0, up: b.up, tool: null }))];
+  return [{ part: 0, r: t.r, rc: t.rc, slope: t.slope, flat: t.slope > 0 ? t.flat : 0, up: 0, tool: t }, ...(t.bodies ?? []).map((b): Lump => ({ part: (b.part + 1) as 1 | 2, r: b.r, rc: 0, slope: 0, up: b.up, tool: null }))];
 }
 
 /** 축에서 옆으로 d, 공구 끝에서 위로 h인 점에서 덩이의 겉면까지(안이면 음수) */
-export function reach(s: Pick<Lump, 'r' | 'rc' | 'slope' | 'up'>, d: number, h: number): number {
+export function reach(s: Pick<Lump, 'r' | 'rc' | 'slope' | 'flat' | 'up'>, d: number, h: number): number {
   const y = h - s.up;
-  const { r, rc, slope: k } = s;
+  const { r, rc, slope: k, flat = 0 } = s;
   if (!(k > 0)) {
     // 모서리를 rc로 둥글린 원기둥(평 끝 0, 볼은 반지름)
     const a = d - (r - rc);
@@ -139,11 +141,13 @@ export function reach(s: Pick<Lump, 'r' | 'rc' | 'slope' | 'up'>, d: number, h: 
     return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - rc;
   }
   const a = d - r;
-  const b = (d * k - y) / Math.sqrt(1 + k * k);
-  if (a <= 0 && b <= 0) return Math.max(a, b);
-  if (a > 0 && y >= r * k) return a;
-  const u = Math.max(0, Math.min(1, (d + k * y) / (r * (1 + k * k))));
-  return Math.hypot(d - u * r, y - u * r * k);
+  const [wide, e] = [r - flat, d - flat];
+  const b = (e * k - y) / Math.sqrt(1 + k * k);
+  if (a <= 0 && b <= 0 && y >= 0) return Math.max(a, b, -y);
+  if (a > 0 && y >= wide * k) return a;
+  if (e <= 0) return -y;
+  const u = Math.max(0, Math.min(1, (e + k * y) / (wide * (1 + k * k))));
+  return Math.hypot(e - u * wide, y - u * wide * k);
 }
 
 /** 0 … 1에서 볼록한 f가 가장 작은 자리(times번 좁힌다: 한 번에 0.618배) */
@@ -272,8 +276,8 @@ class Sweep {
 
   /** 옆으로 가장 많이 겹친 폭: 윗면의 높이에서 덩이의 반지름 − 옆 거리(오목한 함수라 하나뿐이다) */
   beside(): number {
-    const { r, rc, slope } = this.lump;
-    const wide = (y: number): number => (y < 0 ? wide(0) + 1e6 * y : slope > 0 ? Math.min(r, y / slope) : y < rc ? r - rc + Math.sqrt(Math.max(0, rc * rc - (rc - y) ** 2)) : r);
+    const { r, rc, slope, flat = 0 } = this.lump;
+    const wide = (y: number): number => (y < 0 ? wide(0) + 1e6 * y : slope > 0 ? Math.min(r, flat + y / slope) : y < rc ? r - rc + Math.sqrt(Math.max(0, rc * rc - (rc - y) ** 2)) : r);
     const less = (t: number): number => this.far(t) - wide(this.over(t));
     return Math.max(0, -less(this.point ? 0 : lowest(less, this.times)));
   }

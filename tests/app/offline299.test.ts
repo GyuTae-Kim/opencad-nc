@@ -132,6 +132,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/core.ts': { './viewer-ui': 'viewer-ui', './notices': 'notices', 'opencad-viewer3d': 'index', 'opencad-viewer3d/viewcube': 'viewcube', './measure-tools': 'measure-tools' },
   // 639차: 견적 상자의 인쇄
   'src/app/cost-ui.ts': { './sheet': 'sheet' },
+  // 650차: 지은 포켓의 귀를 남은 살 깎기로 이을 때(공구 탭과 같은 조각)
+  'src/app/craft-ui.ts': { './kit-ui': 'kit-ui' },
   // 574차: 표 CSV·깎은 모양 STL 만들기(export-data)는 저장 단추를 누를 때 받는다
   // 615차: 줄 고치기를 처음 누를 때 받는 조각(처음 설치 때 담긴다)
   // 624차: 옮기고 돌리기 단추를 누를 때 받는 조각

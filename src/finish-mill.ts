@@ -165,7 +165,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     };
     const n = Math.min(12, Math.max(3, Math.ceil(len / Math.max(s.r, mm))));
     // 날의 둥근 귀 위의 곧은 옆날이 벽을 낸다
-    const high = Math.max(Math.max(z0, z1) + (s.code === 3 ? s.r * s.slope : s.rc) + eps, stock.min[2]! + eps);
+    const high = Math.max(Math.max(z0, z1) + (s.code === 3 ? (s.r - s.flat) * s.slope : s.rc) + eps, stock.min[2]! + eps);
     if (high < stock.max[2]!)
       for (const side of [1, -1] as const)
         for (let k = 0; k < n; k++) {
@@ -206,15 +206,15 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
         const w = (k + 0.5) / n;
         const [x, y, lx, ly] = at(w);
         const z = z0 + (z1 - z0) * w;
-        const top = Math.min(s.r, (stock.max[2]! - z) / s.slope);
-        const spot = (rho: number, off: number): [number, number, number] => [x + lx * side * (rho + off * out1), y + ly * side * (rho + off * out1), z + rho * s.slope - off * down];
+        const top = Math.min(s.r, s.flat + (stock.max[2]! - z) / s.slope);
+        const spot = (rho: number, off: number): [number, number, number] => [x + lx * side * (rho + off * out1), y + ly * side * (rho + off * out1), z + (rho - s.flat) * s.slope - off * down];
         /** 날에서 반지름 rho인 데가 깎은 겉이 남아 있나 */
         const left = (rho: number): boolean => {
           const [a, b, c] = spot(rho, eps);
           return inStock(a, b) && c > stock.min[2]! && c < stock.max[2]! && !index.swept(a, b, c) && !gone(a, b, c);
         };
         const steps = 24;
-        const least = Math.min(2 * eps, top / 2);
+        const least = s.flat + Math.min(2 * eps, (top - s.flat) / 2);
         let [lo, hi] = [0, 0];
         for (let q = 0; q <= steps && !hi; q++) {
           const rho = least + (top - least) * (q / steps) * (1 - 1e-6);
@@ -248,7 +248,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
       const t = shapeOf(m.tool[o]!)!;
       if (o === i || t.code !== 3 || Math.abs(t.slope - s.slope) > 1e-6 || Math.abs(p(o, 5) - p(o, 2)) > 1e-9 || vertical(o)) continue;
       const [far, low] = index.near(o, x!, y!);
-      if (low >= z! || far > t.r || Math.abs(far - (z! - low) / t.slope) > same) continue;
+      if (low >= z! || far > t.r || Math.abs(far - t.flat - (z! - low) / t.slope) > same) continue;
       const a = m.arc[o]!;
       let rho = 0;
       if (m.kind[o] === MOVE_ARC && a >= 0 && !m.arcPlane[a]) {
@@ -297,7 +297,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     let t = tracks.get(m.tool[i]!);
     if (!t) tracks.set(m.tool[i]!, (t = { s, tool: m.tool[i]!, seg: [], dir: new Float64Array(0), move: [], open: [], cells: [], size: 0, x0: 0, y0: 0, nx: 0, ny: 0, stamp: new Int32Array(0) }));
     if (vertical(i)) continue;
-    const up = s.code === 3 ? s.r * s.slope : s.rc;
+    const up = s.code === 3 ? (s.r - s.flat) * s.slope : s.rc;
     eachChord(m, i, 1, 0.0005 * mm, (ax, ay, az, bx, by, bz) => {
       if (Math.hypot(bx - ax, by - ay, bz - az) < 1e-9) return;
       const k = t.move.length;

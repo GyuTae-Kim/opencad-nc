@@ -20,6 +20,8 @@ export interface SimTool {
   corner: number;
   /** 드릴·V 날의 끝 각(도, 전체 각 — 드릴 118, 센터·모따기 90) */
   angle: number;
+  /** 650차: 드릴 · V 날에서 평평한 끝의 지름(모따기 공구). 없으면 뾰족하다 */
+  tip?: number;
   /**
    * 576차: 날 위쪽의 치수 — 사용자가 적었거나 파일이 적은 것만(없으면 그 쪽은 보지 않는다. 짐작한 기본값을 두지 않는다).
    * 사용자 표(SimToolTable)에는 mm로 기억한다 — 같은 번호의 공구를 인치 프로그램에서 열어도 같은 길이다
@@ -68,7 +70,7 @@ export interface PreparedTool {
   r: number;
   /** 모서리 반지름(볼 = r) */
   rc: number;
-  /** 평평한 가운데 반지름(불 노즈 r - rc) */
+  /** 평평한 가운데 반지름(불 노즈 r - rc, 끝이 잘린 원뿔이면 끝 지름의 반) */
   flat: number;
   /** 원뿔 기울기: 반지름 1당 높이(cot(끝 각/2)) */
   slope: number;
@@ -108,13 +110,18 @@ export function defaultDiameter(units: 'mm' | 'inch'): number {
   return units === 'inch' ? 0.25 : 6;
 }
 
+/** 649차: 가공 짓기가 적는 날의 온 각(TIP=60) */
+const ANGLE_RE = /\bTIP=(\d{1,3}(?:\.\d+)?)(?![\d.])/;
+
 /** 공구 이름·주석 글 → 종류와 끝 각(모르면 kind 없음) */
-export function toolKindFromText(text: string | undefined): { kind?: SimToolKind; angle?: number } {
+export function toolKindFromText(text: string | undefined): { kind?: SimToolKind; angle?: number; tip?: number } {
   if (!text) return {};
   if (BALL_RE.test(text)) return { kind: 'ball' };
-  // 649차: 가공 짓기가 적는 날의 온 각(TIP=60). 없으면 이름에서 어림한다
-  const own = Number(/\bTIP=(\d{1,3}(?:\.\d+)?)(?![\d.])/.exec(text)?.[1]);
-  if (DRILL_RE.test(text)) return { kind: 'drill', angle: own > 0 && own < 180 ? own : POINT90_RE.test(text) ? 90 : 118 };
+  // 적은 각이 없으면 이름에서 어림한다
+  const own = Number(ANGLE_RE.exec(text)?.[1]);
+  // 650차: 평평한 끝의 지름(FLAT=1.5)도 가공 짓기가 적는다
+  const flat = Number(/\bFLAT=(\d+(?:\.\d*)?|\.\d+)(?![\d.])/.exec(text)?.[1]);
+  if (DRILL_RE.test(text)) return { kind: 'drill', angle: own > 0 && own < 180 ? own : POINT90_RE.test(text) ? 90 : 118, ...(flat > 0 ? { tip: flat } : {}) };
   if (BULL_RE.test(text)) return { kind: 'bull' };
   return {};
 }
@@ -209,6 +216,10 @@ export function fileTool(t: Pick<NcTool, 'diameter' | 'name'>, hint?: ToolHint):
   const k = byName.kind ? byName : byHint;
   if (k.kind) out.kind = k.kind;
   if (k.angle) out.angle = k.angle;
+  // 650차: 해석기는 이름에서 D10이나 TIP=60 같은 값을 뺀다. 이름의 낱말로 어림한 각보다 주석이 적은 각이 먼저다(60도 모따기 날을 90도로 깎아 보였다)
+  if (out.kind === 'drill' && byHint.angle && !ANGLE_RE.test(t.name ?? '') && ANGLE_RE.test(hint?.text ?? '')) out.angle = byHint.angle;
+  const tip = byName.tip ?? byHint.tip;
+  if (out.kind === 'drill' && tip) out.tip = tip;
   const teeth = teethOf(t.name) || teethOf(hint?.text);
   if (teeth) out.teeth = teeth;
   const corner = hint?.corner;
@@ -228,7 +239,7 @@ const pos = (v: unknown): number | undefined => (typeof v === 'number' && Number
 
 /**
  * 공구 번호 하나의 최종 값: 사용자 표 → 파일 → 기본값 차례로 고른다(사용자가 바꾼 값은 파일 값보다 먼저).
- * 볼은 모서리 = 반지름, 불 노즈 모서리는 반지름 안으로(모르면 반지름의 1/4), 드릴 끝 각은 1~179도
+ * 볼은 모서리 = 반지름, 불 노즈 모서리는 반지름 안으로(모르면 반지름의 1/4), 드릴 끝 각은 1~179도, 끝 지름은 지름 안으로(0을 넣으면 파일이 적은 것도 버리고 뾰족한 날)
  */
 export function resolveTool(number: number, file: Partial<SimTool>, user: Partial<SimTool> | undefined, units: 'mm' | 'inch'): SimToolRow {
   const u = user ?? {};
@@ -237,7 +248,7 @@ export function resolveTool(number: number, file: Partial<SimTool>, user: Partia
   const diameterFrom: SimToolSource = userD ? 'user' : pos(file.diameter) ? 'file' : 'default';
   const userKind = u.kind && SIM_TOOL_KINDS.includes(u.kind) ? u.kind : undefined;
   const kind: SimToolKind = userKind ?? file.kind ?? 'flat';
-  const kindFrom: SimToolSource = userKind || u.corner !== undefined || u.angle !== undefined ? 'user' : file.kind ? 'file' : 'default';
+  const kindFrom: SimToolSource = userKind || u.corner !== undefined || u.angle !== undefined || (kind === 'drill' && u.tip !== undefined) ? 'user' : file.kind ? 'file' : 'default';
   const r = diameter / 2;
   let corner = 0;
   if (kind === 'ball') corner = r;
@@ -245,6 +256,8 @@ export function resolveTool(number: number, file: Partial<SimTool>, user: Partia
   const angleIn = pos(u.angle) ?? pos(file.angle) ?? 118;
   const angle = Math.max(1, Math.min(179, angleIn));
   const tool: SimTool = { kind, diameter, corner, angle };
+  const tip = kind === 'drill' ? Math.min(diameter, pos(u.tip) ?? (u.tip === 0 ? 0 : (pos(file.tip) ?? 0))) : 0;
+  if (tip) tool.tip = tip;
   for (const k of BODY_KEYS) {
     const mm = pos(u[k]);
     const v = mm ? (units === 'inch' ? mm / 25.4 : mm) : pos(file[k]);
@@ -272,7 +285,7 @@ function prepareShape(t: SimTool): PreparedTool {
       return { code: 2, r, rc, flat: r - rc, slope: 0 };
     }
     case 'drill':
-      return { code: 3, r, rc: 0, flat: 0, slope: 1 / Math.tan(((Math.max(1, Math.min(179, t.angle)) / 2) * Math.PI) / 180) };
+      return { code: 3, r, rc: 0, flat: Math.max(0, Math.min(r, (t.tip ?? 0) / 2)), slope: 1 / Math.tan(((Math.max(1, Math.min(179, t.angle)) / 2) * Math.PI) / 180) };
     default:
       return { code: 0, r, rc: 0, flat: r, slope: 0 };
   }
@@ -294,6 +307,6 @@ export function profileAt(t: PreparedTool, d: number): number {
       return t.rc - (q > 0 ? Math.sqrt(q) : 0);
     }
     default:
-      return d * t.slope;
+      return Math.max(0, d - t.flat) * t.slope;
   }
 }

@@ -116,6 +116,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "type: 'file'", 1, '#11 셈 밖 — 숨은 파일 칸(쳐 넣는 칸이 아님)'],
   ['src/app/craft-draw-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 648차 도면을 고르는 숨은 칸(단추가 이름, 틀린 파일이면 상자에 까닭)'],
+  ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 650차 단면으로 읽을 선의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 648차 윤곽의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '셈 밖 — 648차 붙임살의 자리(글. 0 ~ 100 밖의 것은 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
@@ -125,6 +126,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', "type: 'number', step: 'any', class: 'num-input', 'aria-label': label }", 1, '#5 고침 — 소재 범위 최소·최대, 613차 고정구의 자리·크기·여유(같은 칸 — 받는 꼴·범위 글)'],
   ['src/app/sim.ts', "...label('지름')", 1, '#6 고침 — 공구 지름'],
   ['src/app/sim.ts', "label(isBull ? '모서리 R' : '끝 각(도)')", 1, '#7 고침 — 모서리 R·끝 각'],
+  ['src/app/sim.ts', "...label('끝 지름')", 1, '#6 고침 꼴 — 650차 평평한 끝의 지름(0부터 공구의 지름까지, 빈칸은 받음)'],
   ['src/app/sim.ts', "...label('날 수')", 1, '#6 고침 꼴 — 619차 날 수(1 ~ 40의 정수, 빈칸은 받음)'],
   ['src/app/sim.ts', "min: 0, max, inputmode: 'decimal', class: 'num-input', 'aria-label': label", 1, '#6 고침 꼴 — 619차 절삭 조건의 한계(0보다 큰 수와 범위 글, 빈칸은 받음)'],
   ['src/app/sim.ts', '...label(BODY_LABEL[k])', 1, '#6 고침 꼴 — 576차 자루·홀더 치수(지름 칸과 같은 받는 꼴 글, 빈칸은 받음)'],
@@ -446,7 +448,8 @@ describe('229차 입력 오류 알림(WCAG 3.3.1·3.3.3) — 받지 않는 값�
       // 502차: 정보 탭 두 칸의 범위 글 둘(급속 속도·공구 교환 시간 — 받는 꼴 글로는 맞지 않는 범위 밖 값, tests/app/evidence502)이 더해짐
       // 503차: 좌표·노즈 R(정보 탭)·공구 지름(깎기 탭)의 범위 글 셋(tests/app/evidence503)이 더해짐
       // 607차: 모서리를 둥글리는 폭의 범위 글 하나가 더해짐. 609차: 회전축 지름의 범위 글 하나
-      const RANGE = ['1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.', '0~10 사이의 수를 넣으십시오.', '0.01~100,000 사이의 수를 넣으십시오.', '-100,000~100,000 사이의 수를 넣으십시오.', '0~100 사이의 수를 넣으십시오.', '0~1,000 사이의 수를 넣으십시오.'];
+      // 650차: 공구의 끝 지름의 범위 글 하나
+      const RANGE = ['0부터 공구의 지름까지의 수를 넣으십시오.', '1~1,000,000 사이의 수를 넣으십시오.', '0~3,600 사이의 수를 넣으십시오.', '0~10 사이의 수를 넣으십시오.', '0.01~100,000 사이의 수를 넣으십시오.', '-100,000~100,000 사이의 수를 넣으십시오.', '0~100 사이의 수를 넣으십시오.', '0~1,000 사이의 수를 넣으십시오.'];
       expect(msgs.every((m) => [POS, NONNEG, ANY, ...RANGE].includes(m!)) && msgs.length > 0, `${file}: ${msgs.join(' / ')}`).toBe(true);
       const calls = [...code.matchAll(/readNum\(([^\n]*)/g)].map((m) => m[1]!).filter((a) => !/^\w+: HTMLInputElement/.test(a));
       expect(calls.length, file).toBeGreaterThan(0);

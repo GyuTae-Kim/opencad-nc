@@ -31,7 +31,7 @@ const SIDES: readonly number[] = [0, 0.35, -0.35, 0.7, -0.7, 1.6, -1.6, 2.5, -2.
 
 /** 공구 끝에서 up만큼 위의 반지름 */
 function radiusAt(t: PreparedTool, up: number): number {
-  if (t.code === 3) return Math.min(t.r, up / t.slope);
+  if (t.code === 3) return Math.min(t.r, t.flat + up / t.slope);
   const rc = Math.max(0, t.rc - up);
   return t.code === 0 ? t.r : t.flat + Math.sqrt(Math.max(0, t.rc * t.rc - rc * rc));
 }
@@ -692,13 +692,16 @@ export class MillAir {
       const e = Math.max(0, d - flat);
       return v + rc <= 0 ? Math.max(0, d - t.r) : v <= 0 && e <= 0 ? 0 : Math.max(0, Math.hypot(e, v + rc) - rc);
     }
-    // 원뿔: 끝 (0, 0)에서 (r, r × 기울기)까지의 비탈과, 그 위의 원기둥
-    const top = t.r * t.slope;
+    // 원뿔: 평평한 끝의 가장자리 (flat, 0)에서 (r, 높이)까지의 비탈과, 그 위의 원기둥
+    const wide = t.r - t.flat;
+    const top = wide * t.slope;
     const y = -v;
     if (y >= top) return Math.max(0, d - t.r);
-    if (d <= t.r && y >= d * t.slope) return 0;
-    const u = Math.max(0, Math.min(1, (d * t.r + y * top) / (t.r * t.r + top * top)));
-    return Math.hypot(d - u * t.r, y - u * top);
+    const e = d - t.flat;
+    if (d <= t.r && y >= Math.max(0, e) * t.slope) return 0;
+    if (e <= 0) return -y;
+    const u = Math.max(0, Math.min(1, (e * wide + y * top) / (wide * wide + top * top)));
+    return Math.hypot(e - u * wide, y - u * top);
   }
 
   // ───────────────────────── 지나간 길 ─────────────────────────

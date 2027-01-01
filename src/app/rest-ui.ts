@@ -4,6 +4,7 @@
  * - 공구와 깎는 값은 비어 있고 앱이 짐작하지 않는다. 보정을 켠 길이 도면의 윤곽인지, 가운데 길이 만든 벽을 늘여 만나는 귀로 볼지는 묻는다. 답하지 않으면 그 귀는 짓지 않는다.
  * - 지은 글은 다시 읽어, 적으려던 길 그대로이고(sameRest) 벽과 살에 대한 약속을 지킬 때만(checkRest) 저장할 수 있다. 본 프로그램은 고치지 않는다.
  * - 3D의 새 길은 상자를 닫아도 남고, 상자를 다시 열어 지운다.
+ * - 650차: 도면에서 지어 연 문서(d.drawnBy)면 그 도면의 윤곽을 그대로 쓰고 귀의 모양을 묻지 않는다. 높이는 지을 때 넣은 것이다.
  * - 642차: 저장할 파일로 「본 프로그램 뒤에 이은 한 파일」을 고르면 확인을 마친 새 프로그램을 본 프로그램에 잇고(src/rest-join.ts), 다시 읽어 두 프로그램의 이동이 그대로일 때만 저장한다.
  */
 import './edit.css';
@@ -106,7 +107,7 @@ interface Done {
   tool: RestTool;
 }
 
-export function startRest(p: InfoPanel, d: NcDoc): void {
+export function startRest(p: Pick<InfoPanel, 'host' | 'doc'>, d: NcDoc): void {
   const nc = d.nc!;
   const { moves: m } = nc;
   const inch = nc.units === 'inch';
@@ -115,7 +116,9 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
   const digits = inch ? 4 : 3;
   const len = (v: number): string => fmtNum(v, digits);
   let store = read();
-  let v = store[d.name] ?? valuesIn({});
+  const sheet = d.drawnBy?.nc === nc ? d.drawnBy : null;
+  // 지어 연 문서는 이름이 모두 같다: 높이와 귀는 앞의 것이 아니라 지금 도면의 것이다
+  let v = { ...(store[d.name] ?? valuesIn({})), ...(sheet ? { safe: sheet.safe, near: sheet.near, top: sheet.top, corner: null, walls: false } : {}) };
   let job: AbortController | null = null;
   let done: Done | null = null;
   let live = true;
@@ -207,7 +210,7 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
             ),
           ]
         : []),
-      h('p', { class: 'ce-note' }, '도면의 귀 반지름을 비우면 귀에 이 공구의 반지름이 남습니다. 도면에 반지름이 있으면 꼭 넣으십시오. 이송으로 내려가기 시작하는 높이는 소재 윗면보다 높아야 합니다.'),
+      h('p', { class: 'ce-note' }, sheet ? '이 프로그램을 지은 도면의 선을 윤곽으로 씁니다. 귀가 둥글면 도면의 반지름까지만 깎습니다.' : '도면의 귀 반지름을 비우면 귀에 이 공구의 반지름이 남습니다. 도면에 반지름이 있으면 꼭 넣으십시오. 이송으로 내려가기 시작하는 높이는 소재 윗면보다 높아야 합니다.'),
       h('div', { class: 'share-actions' }, go, stop, wipe),
     );
     rate();
@@ -322,6 +325,7 @@ export function startRest(p: InfoPanel, d: NcDoc): void {
         leave: v.leave!,
         corner: v.corner,
         walls: v.walls,
+        ...(sheet ? { rims: sheet.rims } : {}),
         least: v.least ?? LEAST / mm,
         mm,
       };

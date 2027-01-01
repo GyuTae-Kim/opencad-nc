@@ -51,6 +51,11 @@ const TEXTS: readonly Text[] = [
   // 649차: 선을 따라 깎을 때 공구가 가는 쪽(선의 처음에서 끝을 볼 때 — 화면의 왼쪽이 아님. 처음은 그림의 ○이고 README와 번호의 표가 끝을 정하는 법을 적음)
   { row: 'A22', text: '선의 왼쪽으로(○에서 볼 때)', keys: 1, what: '공구가 도면의 선의 어느 쪽으로 가는가(649차)', judge: '셈 밖' },
   { row: 'A22', text: '선의 오른쪽으로(○에서 볼 때)', keys: 1, what: '공구가 도면의 선의 어느 쪽으로 가는가(649차)', judge: '셈 밖' },
+  { row: 'A23', text: '도면의 왼쪽', keys: 1, what: '척이 도면의 어느 쪽에 있는가(고르는 값 — 도면의 좌표에서, 650차)', judge: '셈 밖' },
+  { row: 'A23', text: '도면의 오른쪽', keys: 1, what: '척이 도면의 어느 쪽에 있는가(고르는 값 — 도면의 좌표에서, 650차)', judge: '셈 밖' },
+  { row: 'A23', text: '고른 선의 왼쪽 끝', keys: 1, what: '축이 놓인 도면의 자리(고르는 값, 650차)', judge: '셈 밖' },
+  { row: 'A23', text: '고른 선의 오른쪽 끝', keys: 1, what: '축이 놓인 도면의 자리(고르는 값, 650차)', judge: '셈 밖' },
+  { row: 'A23', text: '왼쪽이 척, 오른쪽이 앞면입니다.', keys: 1, what: '단면 그림의 풀이(치수는 그림 밑의 글에, 점선과 굵은 선은 선의 꼴로 가름, 650차)', judge: '셈 밖' },
   { row: 'A20', text: '소재의 왼쪽 앞 귀', keys: 1, what: '작업 원점을 두는 소재의 귀(646차)', judge: '셈 밖' },
   { row: 'A19', text: '네모난 것', keys: 1, what: '소재 고르기의 부품의 꼴(네모 · 둥근 것 · 육각 — 고르는 값의 이름, 642차)', judge: '셈 밖' },
   { row: 'A19', text: '왼쪽 끝에서부터 {0}', keys: 1, what: '봉을 자르는 그림의 풀이(같은 길이와 수가 위의 표에 있음, 642차)', judge: '셈 밖' },
@@ -112,6 +117,10 @@ const CODES: readonly Code[] = [
   { row: 'C25', file: 'src/app/craft-ui.ts', part: "pocket: '네모 포켓'", judge: '셈 밖' },
   { row: 'C25', file: 'src/app/craft-ui.ts', part: "['corner', '소재의 왼쪽 앞 귀']", judge: '셈 밖' },
   // 648차: 도면의 어느 점을 원점으로 둘지(부품의 자리 — 화면의 왼쪽이 아님)
+  // 650차: 척과 축이 도면의 어느 쪽에 있는가(고르는 값), 단면 그림의 풀이
+  { row: 'C28', file: 'src/app/craft-section-ui.ts', part: "choose('chuck', '척이 있는 쪽'", judge: '셈 밖' },
+  { row: 'C28', file: 'src/app/craft-section-ui.ts', part: "choose('at', '축의 자리'", judge: '셈 밖' },
+  { row: 'C28', file: 'src/app/craft-section-ui.ts', part: '왼쪽이 척, 오른쪽이 앞면입니다.', judge: '셈 밖' },
   { row: 'C26', file: 'src/app/craft-draw-ui.ts', part: "put('모양의 왼쪽 앞 귀'", judge: '셈 밖' },
   { row: 'C27', file: 'src/app/craft-ui.ts', part: "['left', '선의 왼쪽으로(○에서 볼 때)']", judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "[['box', '네모난 것']", judge: '셈 밖' },
@@ -197,9 +206,10 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(outside).toEqual([]);
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
     // 642차: 68 → 70(소재 고르기의 부품의 꼴 · 봉을 자르는 그림의 풀이)
-    expect(keys.length).toBe(76);
+    // 650차: 76 → 81(도면의 단면에서 척과 축의 자리 넷 · 그림의 풀이)
+    expect(keys.length).toBe(81);
     // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(70);
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(75);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });
