@@ -158,14 +158,23 @@ export function flipLines({ plan, one, hold, len }: FlipSheet): Record<1 | 2, Li
 }
 /** 무엇보다 먼저 말할 것. no = 가공이 화면의 몇 번 칸인가 */
 export const flipAlarms = (facts: FlipFacts, len: Len, no: (setup: 1 | 2, part: number) => string): string[] => [
-  ...facts.meets.slice(0, 6).map((q) => `첫 물림 ${no(1, q.one)}번과 둘째 물림 ${no(2, q.two)}번 가공이 깎은 데가 이어져 뚫립니다(첫 물림의 X${len(q.x)} Y${len(q.y)}). 도면이 그런지 확인하십시오.`),
+  ...facts.meets.slice(0, 6).map((q) => (q.two < 0 ? `첫 물림 ${no(1, q.one)}번 가공이 깎은 데는 뒷면을 걷고 나면 뚫립니다(첫 물림의 X${len(q.x)} Y${len(q.y)}). 도면이 그런지 확인하십시오.` : `첫 물림 ${no(1, q.one)}번과 둘째 물림 ${no(2, q.two)}번 가공이 깎은 데가 이어져 뚫립니다(첫 물림의 X${len(q.x)} Y${len(q.y)}). 도면이 그런지 확인하십시오.`)),
   ...(facts.pieces > 1 ? [`두 번 깎고 나면 ${fmtInt(facts.pieces)}조각으로 나뉩니다. 조가 물지 않은 조각은 날에 걸려 튈 수 있습니다. 붙임살을 두거나 나누는 가공을 다른 물림으로 옮기십시오.`] : []),
 ];
 /** 두 글에 함께 드는 알아 둘 것 */
 export const flipNotes = (facts: FlipFacts, len: Len, no: (setup: 1 | 2, part: number) => string): string[] => [
   `두 글로 깎은 앞뒤의 높이를 부품을 돌려 놓은 자리에서 ${fmtInt(facts.spots)}곳 견줬고, 넣은 모양과 가장 크게 다른 것은 ${len(facts.off)}입니다.`,
   '영점을 댄 오차는 앞뒤가 어긋나는 만큼 그대로 듭니다. 무는 힘과 휨, 부품의 뒤틀림은 셈하지 않았습니다.',
-  ...facts.thin.slice(0, 1).map((q) => `앞뒤에서 깎은 데 사이에 남는 가장 얇은 살은 ${len(q.t)}입니다(첫 물림 ${no(1, q.one)}번과 둘째 물림 ${no(2, q.two)}번 가공, 첫 물림의 X${len(q.x)} Y${len(q.y)}).`),
+  ...facts.thin.flatMap((q) => [
+    q.two < 0
+      ? `앞뒤 사이의 바닥과 벽에서 가장 얇은 살은 ${len(q.t)}입니다. 첫 물림 ${no(1, q.one)}번 가공의 바닥에서 완성된 뒷면까지이고, 자리는 첫 물림의 X${len(q.x)} Y${len(q.y)}입니다.`
+      : q.one < 0
+        ? `앞뒤 사이의 바닥과 벽에서 가장 얇은 살은 ${len(q.t)}입니다. 둘째 물림 ${no(2, q.two)}번 가공의 바닥에서 첫 물림의 다 깎은 윗면까지이고, 자리는 첫 물림의 X${len(q.x)} Y${len(q.y)}입니다.`
+        : q.wall
+          ? `앞뒤 사이의 바닥과 벽에서 가장 얇은 살은 ${len(q.t)}입니다. 첫 물림 ${no(1, q.one)}번과 둘째 물림 ${no(2, q.two)}번 가공 사이의 벽이고, 자리는 첫 물림의 X${len(q.x)} Y${len(q.y)}입니다.`
+          : `앞뒤 사이의 바닥과 벽에서 가장 얇은 살은 ${len(q.t)}입니다. 첫 물림 ${no(1, q.one)}번과 둘째 물림 ${no(2, q.two)}번 가공의 바닥 사이이고, 자리는 첫 물림의 X${len(q.x)} Y${len(q.y)}입니다.`,
+    '구멍은 뾰족한 끝까지, 벽은 비스듬한 것도 쟀습니다. 한 물림 안의 벽과 소재의 옆까지의 벽, 모따기한 모서리는 재지 않았습니다.',
+  ]),
   `부품의 ${fmtInt(Math.round(facts.seat * 100))}%가 받침에 닿습니다.`,
 ];
 /** 세팅 글(저장할 것) */

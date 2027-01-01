@@ -110,14 +110,63 @@ describe('두 글을 이어 깎은 모양', () => {
     const a = ask(first(face(-1), front), { hold: { 1: { way: 'y', grip: 8, under: 5 }, 2: { way: 'y', grip: 8, under: 5 } } });
     // 뒤의 포켓: 둘째의 Z 7까지 = 첫 물림의 Z−8 … 앞 포켓의 바닥(−9)과 3 떨어진 데에서는 바닥이 −12
     const asked = [face(18), part({ x: 25, y: 20, w: 30, l: 20, r: 5, floor: 11 }), part({ x: 72, y: 38, w: 16, l: 12, r: 5, floor: 11, tool: { ...MILL, call: '2' } })];
-    // 다른 짝은 둥근 귀(반지름 5)끼리 가장 가깝다: 가운데 (60, 35)와 (35, 25)
-    const ok = both(a, asked) as { thin: { t: number; one: number; two: number }[]; meets: unknown[]; pieces: number; off: number; spots: number; seat: number; hold: { long: number; high: number; over: number | null; cut: boolean }[] };
-    expect([ok.thin.map((q) => [r3(q.t), q.one, q.two]), ok.meets, ok.pieces, ok.off < 2e-3, ok.spots > 1e4, r3(ok.seat) > 0.85 && ok.seat < 0.92]).toEqual([[[3, 1, 2], [r3(Math.hypot(Math.hypot(25, 10) - 10, 3)), 1, 1]], [], 1, true, true, true]);
+    const ok = both(a, asked) as { thin: { t: number; one: number; two: number; wall: boolean }[]; meets: unknown[]; pieces: number; off: number; spots: number; seat: number; hold: { long: number; high: number; over: number | null; cut: boolean }[] };
+    expect([ok.thin.map((q) => [r3(q.t), q.one, q.two, q.wall]), ok.meets, ok.pieces, ok.off < 2e-3, ok.spots > 1e4, r3(ok.seat) > 0.85 && ok.seat < 0.92]).toEqual([[[3, 1, 2, false]], [], 1, true, true, true]);
     expect(ok.hold.map((h) => [r3(h.long), r3(h.high), h.cut, r3(h.over!)])).toEqual([[100, 8, false, 11], [100, 8, false, 10]]);
     const shift = (by: number) => (j: CraftJob): CraftJob => ({ ...j, parts: j.parts.map((p) => (p.kind === 'face' ? p : { ...p, x: p.x + by })) });
     const other = (j: CraftJob): CraftJob => ({ ...j, parts: asked.map((p) => (p.kind === 'face' ? p : { ...p, x: p.x - 100 })) });
     const code = (w: (j: CraftJob) => CraftJob): unknown => (both(a, asked, w) as unknown[][]).map((q) => q[2]);
     expect([code(other), code(shift(0.5)), code((j) => ({ ...j, parts: j.parts.map((p) => (p === j.parts[2] ? { ...p, floor: p.floor - 0.05 } : p)) }))]).toEqual([['over', 'left'], ['over', 'left'], ['over']]);
+  });
+  it('가장 얇은 살: 반대쪽의 온 면까지의 바닥, 드릴의 뾰족한 끝, 앞뒤 사이의 벽. 붙임살과 온 두께는 살로 보지 않는다', () => {
+    const thin = (a: FlipAsk, asked: CraftPart[] = [face(a.thick)]): unknown => ((g) => (Array.isArray(g) ? g : (g as { thin: { t: number; one: number; two: number; wall: boolean; x: number; y: number }[] }).thin.map((q) => [r3(q.t), q.one, q.two, q.wall, r3(q.x), r3(q.y)])))(both(a, asked));
+    const at = (floor: number, x = 30, more: Partial<CraftPart> = {}): CraftPart => part({ x, y: 30, w: 30, l: 20, r: 5, floor, ...more });
+    const drill = (floor: number, x = 70): CraftPart => part({ kind: 'marks', floor, tool: { ...MILL, call: '3', dia: 8, cone: { point: 118, tip: 0 } }, draw: draw({ spots: [[x, 30]] }) });
+    const tabs = part({ kind: 'outline', floor: -20.2, draw: draw({ loops: [loop([[10, 8], [90, 8], [90, 52], [10, 52]])], whole: false, tabs: { at: [0.1, 0.6], width: 6, height: 2.5 } }) });
+    const trim = (loops: Edge[][], done: { floor: number; prior: number } | null): CraftPart => part({ kind: 'edge', floor: 0, down: 0, side: 0, tool: { ...MILL, call: '5', cone: { point: 90, tip: 2 } }, draw: draw({ loops, stop: false, edge: { wide: 1, lift: 1, avoid: [], done } }) });
+    const hollow = loop([[20, 20], [45, 20], [45, 40], [20, 40]]);
+    expect([
+      // 완성 두께 14: 앞 포켓은 윗면(Z−1)에서 7 깊이, 완성된 뒷면은 Z−15. 비켜 놓인 뒤 포켓(7 깊이)까지는 비스듬히 더 멀다
+      thin(ask(first(face(-1), at(-8)), { thick: 14 }), [face(14), at(9, 75)]),
+      // 뒤 포켓의 바닥(둘째의 Z4)에서 받침에 닿은 첫 물림의 윗면까지
+      thin(ask(first(face(-1), at(-5)), { thick: 14 }), [face(14), at(4, 75)]),
+      // 드릴의 끝은 온 지름보다 더 간다: 끝의 Z−11에서 뒷면(Z−15)까지 4. 그 밑을 반대쪽 포켓이 걷었으면 끝은 살에 있지 않고, 살은 그 포켓에서 윗면까지다
+      thin(ask(first(face(-1), at(-8), drill(-11)), { thick: 14 })),
+      thin(ask(first(face(-1), drill(-11)), { thick: 14 }), [face(14), at(4.5, 70)]),
+      // 바닥보다 얇은 벽: 포켓(~45)과 뒤의 포켓(46 ~) 사이 1
+      thin(ask(first(face(-1), at(-8)), { thick: 14 }), [face(14), at(6, 61)]),
+      // 온 면뿐이거나 뚫린 구멍뿐이면 없다. 붙임살(2.5에서 뒷면을 1 걷은 1.5)은 부품의 살이 아니다
+      thin(ask(first(face(-1), drill(-24)), { thick: 18 })),
+      thin(ask(first(face(-1), at(-8), tabs), { thick: 18 })),
+      // 센터 자국만 있으면 그 끝(Z−5)에서. 모따기는 빼므로 포켓의 바닥이 답이고, 모따기뿐이면 없다
+      thin(ask(first(face(-1), part({ kind: 'bolt', x: 50, y: 30, w: 40, n: 2, floor: -5, cycle: 'spot', tool: { ...MILL, call: '3', cone: { point: 90, tip: 0 } } })), { thick: 14 })),
+      thin(ask(first(face(-1), part({ kind: 'cavity', floor: -6, draw: draw({ loops: [hollow], stop: false }) }), trim([hollow], null)), { thick: 14 })),
+      thin(ask(first(face(-1), trim([hollow], { floor: -6, prior: 10 })), { thick: 14 })),
+    ]).toEqual([
+      [[7, 1, -1, false, 30, 30]],
+      [[4, -1, 1, false, 75, 30]],
+      [[4, 2, -1, false, 70, 30]],
+      [[4.5, -1, 1, false, expect.any(Number), expect.any(Number)]],
+      [[1, 1, 1, true, 45, expect.any(Number)]],
+      [],
+      [[11, 1, -1, false, 30, 30]],
+      [[10, 1, -1, false, 70, 30]],
+      [[9, 1, -1, false, 32.5, 30]],
+      [],
+    ]);
+  });
+  it('앞에서 깎은 벽의 모서리를 뒤에서 모따기한다: 첫 물림에서 뚫은 창과, 끝까지 자른 바깥 둘레', () => {
+    const window = loop([[30, 20], [70, 20], [70, 40], [30, 40]]);
+    const outline = loop([[10, 8], [90, 8], [90, 52], [10, 52]]);
+    const trim = (loops: Edge[][], islands: Edge[][] = []): CraftPart => part({ kind: 'edge', floor: 18, down: 0, side: 0, tool: { ...MILL, call: '5', cone: { point: 90, tip: 2 } }, draw: draw({ loops, islands, stop: false, edge: { wide: 1, lift: 1, avoid: [], done: { floor: 0, prior: 10 } } }) });
+    const a = ask(first(face(-1), part({ kind: 'cavity', floor: -20.2, draw: draw({ loops: [window], stop: false }) }), part({ kind: 'outline', floor: -20.2, draw: draw({ loops: [outline], stop: false }) })));
+    expect([both(a, [face(18), trim([window])]), both(a, [face(18), trim([], [outline])])].map((g) => (Array.isArray(g) ? g : 'ok'))).toEqual(['ok', 'ok']);
+  });
+  it('첫 물림에서는 막혀 있다가 뒷면을 걷으면 뚫리는 것을 말하고, 막힌 구멍이면 내지 않는다', () => {
+    const pocket = part({ x: 30, y: 30, w: 30, l: 20, r: 5, floor: -19.5, down: 4 });
+    expect((both(ask(first(face(-1), pocket)), [face(18)]) as { meets: unknown[]; thin: unknown[] })).toMatchObject({ meets: [{ one: 1, two: -1 }], thin: [] });
+    const hole = (floor: number): CraftPart => part({ kind: 'marks', floor, hole: 'blind', tool: { ...MILL, call: '3', dia: 8, cone: { point: 118, tip: 0 } }, draw: draw({ spots: [[70, 30]] }) });
+    expect([both(ask(first(face(-1), hole(-19.2))), [face(18)]), (both(ask(first(face(-1), hole(-18.5))), [face(18)]) as { thin: { t: number }[] }).thin.map((q) => r3(q.t))]).toEqual([[[1, 1, 'open', 70, 30]], [0.5]]);
   });
   it('앞뒤가 만나 뚫리면 그 짝을, 뒷면을 걷다 나뉘면 조각의 수를 말한다', () => {
     const deep = part({ x: 72, y: 38, w: 16, l: 12, r: 5, floor: 6 });

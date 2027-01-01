@@ -126,6 +126,18 @@ const mirrored = (plan: Pick<FlipPlan, 'ask' | 'at'>) => (e: Edge): Edge => {
   if (!e.r) return lineEdge(...a, ...b);
   return { ...arcEdge(...flipped(plan, e.cx, e.cy), e.r, plan.ask.axis === 'x' ? -e.a0 : Math.PI - e.a0, -e.sweep), ax: a[0], ay: a[1], bx: b[0], by: b[1] };
 };
+/** 둘째 물림의 토막을 앞에서 본 자리로: 비추는 축의 자리만 부호가 다르다 */
+const homeward = ({ ask, at }: FlipPlan): ((e: Edge) => Edge) => mirrored({ ask, at: ask.axis === 'x' ? [-at[0], at[1], 0] : [at[0], -at[1], 0] });
+/** 공구의 가운데가 이송으로 지난 길 */
+function trodden(c: CraftCut): Edge[] {
+  let [x, y] = [c.x, c.y];
+  return c.steps.flatMap((q) => {
+    const from = [x, y] as const;
+    [x, y] = [q.x, q.y];
+    if (!q.how) return [];
+    return [q.arc ? arcEdge(q.arc.cx, q.arc.cy, Math.hypot(from[0] - q.arc.cx, from[1] - q.arc.cy), Math.atan2(from[1] - q.arc.cy, from[0] - q.arc.cx), q.arc.sweep) : lineEdge(...from, x, y)];
+  });
+}
 /** 앞에서 본 좌표로 넣은 가공을 둘째 물림의 것으로: 높이는 그대로 두고(둘째의 Z로 넣는다) 가로세로만 뒤집는다 */
 export function turnPart(plan: Pick<FlipPlan, 'ask' | 'at'>, p: CraftPart): CraftPart {
   const at = (x: number, y: number): [number, number] => flipped(plan, x, y);
@@ -358,13 +370,29 @@ class Mask {
 const circle = (x: number, y: number, r: number): Edge[] => [arcEdge(x, y, r, 0, Math.PI), arcEdge(x, y, r, Math.PI, Math.PI)];
 
 /** 이음에서 잰 것 */
+/**
+ * 앞뒤에서 깎은 데 사이에 남은 살 하나. one · two = 첫 물림과 둘째 물림의 몇째 가공인가.
+ * −1이면 그 쪽은 온 면이다: 첫 물림의 다 깎은 윗면(받침에 닿는 면), 완성된 뒷면
+ */
+interface FlipThin {
+  t: number;
+  one: number;
+  two: number;
+  /** 위아래로 잰 바닥이 아니라 옆으로 비켜 잰 벽인가 */
+  wall: boolean;
+  x: number;
+  y: number;
+}
 export interface FlipFacts {
   /** 견준 마디의 수와 가장 크게 다른 것 */
   spots: number;
   off: number;
-  /** 앞뒤에서 깎은 데 사이에 남은 가장 얇은 살들(얇은 것부터): 가공 번호와 자리 */
-  thin: { t: number; one: number; two: number; x: number; y: number }[];
-  /** 앞뒤에서 깎은 데가 이어져 뚫리는 짝(나 있는 구멍에 자리를 판 것은 빼고) */
+  /**
+   * 가장 얇은 살 하나(앞뒤가 모두 온 면뿐이면 빔). 반대쪽의 온 면까지의 바닥도 든다.
+   * 한 물림 안의 벽, 소재의 옆까지의 벽, 모따기한 모서리는 재지 않는다
+   */
+  thin: FlipThin[];
+  /** 앞뒤에서 깎은 데가 이어져 뚫리는 짝(나 있는 구멍에 자리를 판 것은 빼고). two가 −1이면 뒷면을 걷어서 뚫린다 */
   meets: { one: number; two: number; x: number; y: number }[];
   /** 둘째 물림 뒤에 몇 조각인가 */
   pieces: number;
@@ -387,6 +415,8 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
   const { nx, ny, dx, dy, x0, y0 } = s;
   const count = nx * ny;
   const { bottom, top } = ask.first.stock;
+  /** 완성된 뒷면(첫 물림의 Z) */
+  const rear = asked.reduce((z, p) => (p.kind === 'face' ? Math.max(z, sum - p.floor - p.under) : z), bottom);
   const facts: FlipFacts = { spots: 0, off: 0, thin: [], meets: [], pieces: 0, seat: 0 };
 
   // ── 둘째 글이 깎은 높이를 첫 물림의 자리로: 부품을 영점 둘레로 반 바퀴 돌린 것 그대로(뒤집는 식을 쓰지 않는다) ──
@@ -430,8 +460,11 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
   const whole: Box = [-Infinity, -Infinity, Infinity, Infinity];
   const lows = [new Float64Array(count).fill(top), new Float64Array(count).fill(-bottom)];
   const highs = [lows[0]!.slice(), lows[1]!.slice()];
+  /** 모따기를 뺀 바닥: 모따기가 더 낮춘 마디는 여기서 벗어난다(가장 얇은 살을 볼 때) */
+  const plain = [...one.job.parts, ...asked].some((p) => p.kind === 'edge') ? [lows[0]!.slice(), lows[1]!.slice()] : lows;
   /** 그 가공이 마디 n을 z까지 깎았나(sure), 깎았을 수 있나. 뒷면은 부호를 바꿔 같은 셈으로 본다 */
-  const put = (side: 0 | 1, n: number, z: number, sure: boolean): void => {
+  const put = (side: 0 | 1, n: number, z: number, sure: boolean, trim = false): void => {
+    if (!trim && z < plain[side]![n]!) plain[side]![n] = z;
     if (z < lows[side]![n]!) lows[side]![n] = z;
     if (sure && z < highs[side]![n]!) highs[side]![n] = z;
   };
@@ -476,9 +509,11 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
       const { loops, islands } = drawn(p.kind) || p.kind === 'edge' ? p.draw! : { loops: [shapeEdges(p)], islands: [] };
       const walls = [...loops, ...islands].flat();
       if (p.kind === 'edge') {
-        const { mask, each } = pane(boxOf(walls), c.reach! + near);
-        const may = mask.near(walls, c.reach! + near);
-        each((n, q) => may[q] && put(side, n, floor, false));
+        // 넣은 벽이 아니라 공구가 지난 길에서: 이미 깎은 벽이면 이 물림의 소재에서는 벽 너머의 빈 데도 살이라 거기까지 깎인다
+        const road = side ? trodden(c).map(homeward(plan)) : trodden(c);
+        const { mask, each } = pane(boxOf(road), c.reach! + near);
+        const may = mask.near(road, c.reach! + near);
+        each((n, q) => may[q] && put(side, n, floor, false, true));
         continue;
       }
       const out = outer(p);
@@ -500,6 +535,17 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
   const shelf = own ? mask.near(waist!.edges.flat(), near) : null;
   let [solid, seat, last] = [0, 0, Infinity];
   const meat = new Uint8Array(count);
+  /** 마디 n에서 위아래로 잰 살의 [위, 아래]. 앞뒤가 모두 온 면이거나, 넣은 바닥까지 깎이지 않은 데(붙임살 · 공구가 들어가지 못한 귀)와 모따기면 null */
+  const slab = (n: number): readonly [number, number] | null => {
+    const [high, low] = [front[n]!, back[n]!];
+    /** 모따기를 뺀, 넣은 높이 */
+    const [a, b] = [Math.max(plain[0]![n]!, bottom), -Math.max(plain[1]![n]!, -rest)];
+    const [up, down] = [a > rest - tol ? rest : high, b < rear + tol ? rear : low];
+    // 드릴의 비탈에서는 있을 수 있는 가장 낮은 높이를 2 tol 안쪽에서 잡았다
+    return (up === rest && down === rear) || Math.abs(high - a) > 4 * tol || Math.abs(low - b) > 4 * tol || up - down <= tol ? null : [up, down];
+  };
+  const thick = (n: number): number => ((q) => (q ? q[0] - q[1] : Infinity))(slab(n));
+  let least = Infinity;
   const bad: Record<'over' | 'left', [number, number, number, number, number, 1 | 2]> = { over: [0, 0, 0, 0, 0, 1], left: [0, 0, 0, 0, 0, 1] };
   for (let n = 0; n < count; n++) {
     if (own && !own[n]) continue;
@@ -516,6 +562,7 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
     if (front[n]! - back[n]! <= tol) continue;
     meat[n] = 1;
     solid++;
+    least = Math.min(least, thick(n));
     if (front[n]! > rest - tol) seat++;
     if (!shelf?.[n] && back[n]! < last) last = back[n]!;
   }
@@ -523,6 +570,21 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
   facts.seat = solid ? seat / solid : 0;
   // ── 완성 두께 ──
   if (solid && Math.abs(rest - last - ask.thick) > tol) no(2, -1, 'done', rest - last, ask.thick);
+  yield;
+
+  // ── 가장 얇은 바닥의 자리: 그 두께인 마디들의 한가운데에 가장 가까운 것 ──
+  let spot: Column | null = null;
+  if (least < Infinity) {
+    const same: number[] = [];
+    for (let n = 0; n < count; n++) if (meat[n] && thick(n) <= least + tol / 10) same.push(n);
+    const at = (n: number): [number, number] => [x0 + (n % nx) * dx, y0 + Math.floor(n / nx) * dy];
+    const [cx, cy] = same.reduce(([a, b], n) => ((q) => [a + q[0] / same.length, b + q[1] / same.length])(at(n)), [0, 0]);
+    const off = (n: number): number => ((q) => Math.hypot(q[0] - cx, q[1] - cy))(at(n));
+    const n = same.reduce((a, b) => (off(b) < off(a) ? b : a));
+    const holds = (x: number, y: number): boolean => ((i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !!meat[j * nx + i] && thick(j * nx + i) <= least + tol / 10)(Math.round((x - x0) / dx), Math.round((y - y0) / dy));
+    const [high, low] = slab(n)!;
+    spot = { high, low, x: at(n)[0], y: at(n)[1], holds };
+  }
   yield;
 
   // ── 몇 조각인가 ──
@@ -547,7 +609,7 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
     if (size > 8) facts.pieces++;
   }
   yield;
-  yield* between(plan, one, asked, two, tol, facts, no);
+  yield* between(plan, one, asked, two, [rear, tol, near], spot, facts, no);
   return whys.length ? { ok: false, whys } : { ok: true, facts };
 }
 /** 앞에서 본 좌표로 넣은 구멍들의 자리 */
@@ -574,6 +636,8 @@ interface Hollow {
   z: number;
   /** 구멍이면 가운데 */
   at: readonly [number, number] | null;
+  /** 센터의 자국인가: 대개 드릴이 지우므로 벽은 재지 않고 끝의 깊이만 본다 */
+  mark: boolean;
   /** 테두리를 칸에 담은 것(처음 물을 때 짓는다) */
   walls?: Walls;
 }
@@ -581,9 +645,9 @@ interface Hollow {
 function hollows(parts: readonly CraftPart[], cuts: readonly CraftCut[], z: (v: number) => number, home: (e: Edge) => Edge): Hollow[] {
   return parts.flatMap((p, part): Hollow[] => {
     const floor = z(p.floor + (drills(p.kind) ? 0 : p.under));
-    const make = (edges: Edge[], has: Hollow['has'], grow = 0, at: Hollow['at'] = null, heads: Hollow['heads'] = [[edges[0]!.ax, edges[0]!.ay]]): Hollow => ({ part, p, edges, heads, box: grown(boxOf(edges), Math.max(0, grow)), has, out: false, grow, z: floor, at });
-    // 센터의 자국은 드릴이 지우고, 모따기는 모서리만 깎는다
-    if (p.kind === 'face' || p.kind === 'edge' || (drills(p.kind) && p.cycle === 'spot')) return [];
+    const make = (edges: Edge[], has: Hollow['has'], grow = 0, at: Hollow['at'] = null, heads: Hollow['heads'] = [[edges[0]!.ax, edges[0]!.ay]]): Hollow => ({ part, p, edges, heads, box: grown(boxOf(edges), Math.max(0, grow)), has, out: false, grow, z: floor, at, mark: drills(p.kind) && p.cycle === 'spot' });
+    // 모따기는 모서리만 깎는다
+    if (p.kind === 'face' || p.kind === 'edge') return [];
     if (drills(p.kind)) return spotsOf(p).map(([x, y]) => make(circle(x, y, p.tool.dia / 2), (u, v) => Math.hypot(u - x, v - y) < p.tool.dia / 2, 0, [x, y]));
     // 선은 공구의 가운데가 지난 길의 둘레다: 한쪽으로 비켜 깎으면 선의 양쪽이 아니다
     if (p.kind === 'line') return [make(cuts.find((c) => c.part === part)!.draw!.wall.map(home), () => false, p.tool.dia / 2)];
@@ -618,19 +682,60 @@ function meeting(f: Hollow, b: Hollow, reach: number): { on: readonly [number, n
   const [x, y] = pointAt(top.e, top.s);
   return { on: null, far: -top.t, x, y, work: pts.length };
 }
-/** 앞뒤에서 깎은 데의 짝마다: 겹치면 바닥과 천장의 사이, 아니면 가장 가까운 두 점의 거리 */
-function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two: FlipRun, tol: number, facts: FlipFacts, no: (setup: 0 | 1 | 2, part: number, text: FlipReason, ...at: number[]) => void): Generator<void, void> {
-  // 둘째 물림의 자리를 되돌리는 것도 같은 꼴이다: 비추는 축의 자리만 부호가 다르다
-  const back = mirrored({ ask: plan.ask, at: plan.ask.axis === 'x' ? [-plan.at[0], plan.at[1], 0] : [plan.at[0], -plan.at[1], 0] });
-  const [fronts, backs] = [hollows(one.job.parts, one.cuts, (v) => v, (e) => e), hollows(asked, two.cuts, (v) => plan.sum - v, back)];
-  const best = new Map<string, FlipFacts['thin'][number]>();
-  /** 말할 셋보다 두꺼운 짝은 끝까지 재지 않는다 */
-  let cap = Infinity;
+/** 한 마디의 살 기둥(첫 물림의 Z) */
+interface Column {
+  high: number;
+  low: number;
+  x: number;
+  y: number;
+  /** 그 자리도 같은 두께인가 */
+  holds(x: number, y: number): boolean;
+}
+/**
+ * 가장 얇은 살: 깎아 본 높이에서 찾은 가장 얇은 바닥(spot)에서 시작해, 마디로는 놓치는 것을 식으로 더 본다.
+ * - 드릴의 뾰족한 끝에서 반대쪽의 온 면까지
+ * - 앞뒤에서 깎은 데의 짝마다: 겹치면 바닥과 천장의 사이, 아니면 가장 가까운 두 점의 거리
+ */
+function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two: FlipRun, [rear, tol, near]: readonly [number, number, number], spot: Column | null, facts: FlipFacts, no: (setup: 0 | 1 | 2, part: number, text: FlipReason, ...at: number[]) => void): Generator<void, void> {
+  const [fronts, backs] = [hollows(one.job.parts, one.cuts, (v) => v, (e) => e), hollows(asked, two.cuts, (v) => plan.sum - v, homeward(plan))];
+  const { rest } = plan;
+  /** 그 자리를 깎은 것 가운데 높이가 가장 가까운 것 */
+  const whose = (l: readonly Hollow[], x: number, y: number, z: number): Hollow => {
+    const cost = (q: Hollow): number => Math.abs(q.z - z) + (q.has(x, y) || wallsOf(q).dist(x, y, 2 * (q.grow + near)) <= q.grow + near ? 0 : 1e9);
+    return l.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  };
+  let best: FlipThin | null = null;
+  if (spot) {
+    const [f, b] = [spot.high === rest ? null : whose(fronts, spot.x, spot.y, spot.high), spot.low === rear ? null : whose(backs, spot.x, spot.y, spot.low)];
+    /** 평평한 바닥이면 넣은 높이 그대로(다시 읽은 글의 반올림을 빼고), 드릴의 비탈이면 잰 높이 */
+    const flat = (q: Hollow | null, face: number, z: number): number => (!q ? face : Math.abs(q.z - z) <= tol ? q.z : z);
+    // 그 가공의 한가운데도 같은 바닥이면 마디 대신 그 자리를 말한다
+    const mid = [f, b].flatMap((q) => (q && !q.out ? [q.at ?? ([(q.box[0] + q.box[2]) / 2, (q.box[1] + q.box[3]) / 2] as const)] : [])).find((q) => spot.holds(...q)) ?? [spot.x, spot.y];
+    best = { t: flat(f, rest, spot.high) - flat(b, rear, spot.low), one: f?.part ?? -1, two: b?.part ?? -1, wall: false, x: mid[0], y: mid[1] };
+  }
+  for (const [own, other, setup] of [[fronts, backs, 1], [backs, fronts, 2]] as const) {
+    /** 높이 z에서 반대쪽의 겉(there, 없으면 온 면)까지 */
+    const left = (z: number, there = setup === 1 ? rear : rest): number => (setup === 1 ? z - there : there - z);
+    for (const q of own) {
+      if (q.p.hole === 'blind' && left(q.z) <= tol) no(setup, q.part, 'open', ...(q.at ?? q.heads[0]!));
+      // 첫 물림에서는 막혀 있다가 뒷면을 걷으면 뚫리는 것
+      else if (setup === 1 && !q.out && !q.mark && left(q.z) <= tol && q.z > plan.ask.first.stock.bottom + tol && !facts.meets.some((m) => m.one === q.part)) facts.meets.push({ one: q.part, two: -1, x: (q.at ?? q.heads[0]!)[0], y: (q.at ?? q.heads[0]!)[1] });
+      if (!q.at || !q.p.tool.cone) continue;
+      // 뾰족한 끝: 같은 쪽에서 그 자리를 더 깊이 팠으면 끝은 살에 있지 않다
+      const [x, y] = q.at;
+      const facing = other.filter((o) => o.has(x, y)).reduce<Hollow | null>((a, b) => (!a || left(q.z, b.z) < left(q.z, a.z) ? b : a), null);
+      const t = left(q.z, facing?.z);
+      if (t <= tol || t >= (best?.t ?? Infinity) || own.some((o) => left(o.z) < left(q.z) && o.has(x, y))) continue;
+      best = { t, one: setup === 1 ? q.part : (facing?.part ?? -1), two: setup === 1 ? (facing?.part ?? -1) : q.part, wall: false, x, y };
+    }
+    yield;
+  }
+  const walls = fronts.filter((q) => !q.mark);
   let n = 0;
-  for (const b of backs) {
+  for (const b of backs.filter((q) => !q.mark)) {
     /** 첫 물림에서 뚫은 구멍에 파는 자리면, 같은 축의 구멍이 있어야 한다 */
     let axis = Infinity;
-    for (const f of fronts) {
+    for (const f of walls) {
       if (++n > 4000) {
         n = 0;
         yield;
@@ -644,9 +749,7 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
       // 가로로 이만큼 떨어져 있으면 더 얇을 수 없다
       const apart = Math.hypot(Math.max(0, f.box[0] - b.box[2], b.box[0] - f.box[2]), Math.max(0, f.box[1] - b.box[3], b.box[1] - f.box[3]));
       const least = Math.hypot(apart, Math.max(0, gap));
-      if (least >= cap) continue;
-      const key = `${f.part} ${b.part}`;
-      const limit = Math.min(best.get(key)?.t ?? Infinity, cap);
+      const limit: number = best?.t ?? Infinity;
       if (least >= limit) continue;
       // 지금까지의 답보다 먼 것은 얼마나 먼지 묻지 않는다
       const reach = limit < Infinity ? Math.sqrt(Math.max(0, limit * limit - Math.max(0, gap) ** 2)) + f.grow + b.grow : 1e9;
@@ -660,11 +763,9 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
         continue;
       }
       const t = lap ? gap : Math.hypot(far, Math.max(0, gap));
-      if (t >= limit) continue;
-      best.set(key, { t, one: f.part, two: b.part, x, y });
-      if (best.size >= 3) cap = [...best.values()].map((q) => q.t).sort((p, q) => p - q)[2]!;
+      if (t < limit) best = { t, one: f.part, two: b.part, wall: !lap, x, y };
     }
     if (b.p.hole === 'seat' && axis > tol) no(2, b.part, 'axis', b.at![0], b.at![1], axis);
   }
-  facts.thin = [...best.values()].sort((p, q) => p.t - q.t).slice(0, 3);
+  facts.thin = best ? [best] : [];
 }

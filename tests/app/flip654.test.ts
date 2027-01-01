@@ -9,9 +9,12 @@ import * as late from '../../src/app/notices';
 vi.mock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<object>()), docLate: () => late }));
 
 import { translate } from '../../site/i18n.mjs';
-import { flipFigure, flipLines } from '../../src/app/craft-flip-ui';
+import { flipAlarms, flipFigure, flipHead, flipLines, flipNotes } from '../../src/app/craft-flip-ui';
 import { startCraft } from '../../src/app/craft-ui';
+import { createDoc } from '../../src/app/doc';
 import { parseForView } from '../../src/app/payload';
+import { defaultSettings } from '../../src/app/settings';
+import { SimView, type SimHost } from '../../src/app/sim';
 import { planFlip } from '../../src/craft-flip';
 
 class ParseWorker {
@@ -110,6 +113,10 @@ it('뒤에서 깎을 것은 앞에서 본 도면 그대로 고르고, 둘째 글
   for (const k of [3, 2]) button('위로', group(`${k}번 가공: 윗면 깎기`, b)).click();
   await vi.waitFor(() => expect(box().querySelector('[role="status"]')!.textContent).toBe('두 글을 다시 읽어 이어 깎아 보니 앞뒤가 모두 넣은 모양과 같습니다.'), SOON);
   for (const t of ['부품을 Y 둘레로 넘깁니다. 앞은 그대로 앞이고, 왼쪽에 있던 옆이 오른쪽으로 갑니다.', 'X0: 넘긴 뒤 소재의 오른쪽 옆 — 첫 물림에서 X0 자리', 'Z0: 받침의 윗면 — 받침의 윗면은 Z0, 완성된 뒷면은 Z18, 깎기 전의 뒷면은 Z19입니다.', '조에 마주 닿는 곧은 길이는 100, 닿는 높이는 가장 낮은 데가 8입니다.']) expect(body()).toContain(t);
+  // 뒤 포켓의 바닥(둘째의 Z12)에서 받침에 닿은 윗면까지가 가장 얇다: 어느 가공의 어느 면까지인지와 재지 않은 것
+  expect(/앞뒤 사이의 바닥과.*?입니다\. .*?입니다\./.exec(body())![0]).toBe('앞뒤 사이의 바닥과 벽에서 가장 얇은 살은 12입니다. 둘째 물림 3번 가공의 바닥에서 첫 물림의 다 깎은 윗면까지이고, 자리는 첫 물림의 X75 Y40입니다.');
+  expect(body()).toContain('한 물림 안의 벽과 소재의 옆까지의 벽, 모따기한 모서리는 재지 않았습니다.');
+  expect(body()).toContain('둘째 물림의 글을 새 문서로 열면 깎기 탭은 깎지 않은 소재에서 시작합니다. 첫 물림에서 깎은 데도 살로 보입니다.');
   // 첫 물림의 X0과 같은 옆에서 잡았으니 소재 크기의 오차는 말하지 않는다
   expect(body()).not.toContain('앞뒤가 어긋납니다.');
   expect(untold()).toEqual([]);
@@ -120,6 +127,17 @@ it('뒤에서 깎을 것은 앞에서 본 도면 그대로 고르고, 둘째 글
   expect([name, lines.includes('G98 G81 X-20. Y15. Z13. R20. F60.'), lines.filter((l) => /^\((?:SETUP|X0|Z0|STOCK)/.test(l))]).toEqual(['craft-2.nc', true, ['(STOCK X-100 Y0 Z0 TO X0 Y60 Z19)', '(SETUP 2 OF 2 TURNED OVER ABOUT Y)', '(X0 RIGHT Y0 FRONT OF STOCK AS TURNED)', '(Z0 ON THE SUPPORT)']]);
   const xs = lines.slice(lines.findIndex((l) => l.includes('POCKET FROM DRAWING'))).flatMap((l) => (/^G1 .*X(-[\d.]+)/.exec(l) ? [Number(/X(-[\d.]+)/.exec(l)![1])] : []));
   expect([Math.min(...xs), Math.max(...xs)]).toEqual([-86, -64]);
+  // 그 글을 연 깎기 탭은 앞에서 깎은 데를 모른다고 말한다. 첫 물림의 글에는 없다
+  const tab = (t: string): string => {
+    const d = createDoc(name, t.length, parseForView(name, new TextEncoder().encode(t)));
+    const quiet = (): void => {};
+    const sim = new SimView({ viewer: null, doc: d, settings: defaultSettings(), viewLayer: document.createElement('div'), refreshScene: quiet, holdScene: () => false, selectLine: quiet, selectMprOp: quiet, refreshPanel: quiet, renderToolbar: quiet } as unknown as SimHost);
+    const el = document.createElement('div');
+    sim.renderTab(el, d);
+    return el.textContent!;
+  };
+  const note = '이 탭은 깎지 않은 소재에서 시작하므로, 첫 물림에서 깎은 데도 살로 보입니다.';
+  expect([tab(text).includes(note), tab(text.replace('SETUP 2 OF 2 TURNED OVER ABOUT Y', flipHead({ zero: [1, -1], axis: 'y', on: 'stock', level: 'rest' } as never, 'corner')[1][0]!)).includes(note)]).toEqual([true, false]);
 });
 
 it('영점을 반대쪽 옆에서 잡으면 소재 크기의 오차를, 조가 포켓을 막으면 까닭을 말한다', async () => {
@@ -152,4 +170,20 @@ it('뒷면에 걷을 살이 없으면 「아직 살 속에 있다」고 하지 �
   const rings = (parts: never[]): number => (g.ok ? flipFigure(g.plan, { ...first, parts }, first).querySelector('.cr-line')!.getAttribute('d')!.split('M').length : 0);
   expect(rings([bolt]) - rings([])).toBe(4);
   expect([of(20), of(19)].map((t) => [t.includes('아직 살 속에 있습니다'), t.includes('물린 부품의 높이가 20인지 재십시오')])).toEqual([[false, true], [true, false]]);
+});
+
+it('가장 얇은 살은 어느 가공과 어느 면 사이인지 말하고, 뒷면을 걷으면 뚫리는 것도 말한다. 네 언어에 다 있다', () => {
+  const no = (setup: 1 | 2, k: number): string => `${setup}${k}`;
+  const of = (q: object): string => flipNotes({ spots: 9, off: 0, meets: [], pieces: 1, seat: 1, thin: [{ t: 7, one: 2, two: 3, wall: false, x: 30, y: 20, ...q }] }, String, no)[2]!.split('. ')[1]!;
+  const all = [of({ two: -1 }), of({ one: -1 }), of({ wall: true }), of({})];
+  expect(all).toEqual([
+    '첫 물림 12번 가공의 바닥에서 완성된 뒷면까지이고, 자리는 첫 물림의 X30 Y20입니다.',
+    '둘째 물림 23번 가공의 바닥에서 첫 물림의 다 깎은 윗면까지이고, 자리는 첫 물림의 X30 Y20입니다.',
+    '첫 물림 12번과 둘째 물림 23번 가공 사이의 벽이고, 자리는 첫 물림의 X30 Y20입니다.',
+    '첫 물림 12번과 둘째 물림 23번 가공의 바닥 사이이고, 자리는 첫 물림의 X30 Y20입니다.',
+  ]);
+  const red = flipAlarms({ spots: 9, off: 0, meets: [{ one: 1, two: -1, x: 5, y: 6 }], pieces: 1, seat: 1, thin: [] }, String, no);
+  expect(red).toEqual(['첫 물림 11번 가공이 깎은 데는 뒷면을 걷고 나면 뚫립니다(첫 물림의 X5 Y6). 도면이 그런지 확인하십시오.']);
+  const texts = [...red, ...flipNotes({ spots: 9, off: 0, meets: [], pieces: 1, seat: 1, thin: [{ t: 7, one: 2, two: -1, wall: false, x: 30, y: 20 }] }, String, no)];
+  expect(texts.flatMap((t) => ['en', 'de', 'ja', 'zh-CN'].filter((l) => /[가-힣]/.test(translate(t, l, true))))).toEqual([]);
 });

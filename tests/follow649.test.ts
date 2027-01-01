@@ -149,6 +149,11 @@ describe('도면의 모따기', () => {
     // 들어가는 자리에서는 날이 모서리에서 벗어나 있다: 벽에서 3
     expect([round(c.x - 20, 100) >= 3 && round(60 - c.x, 100) >= 3 && round(c.y - 20, 100) >= 3 && round(50 - c.y, 100) >= 3, said(seen(j, j, 'heidenhain'))]).toEqual([true, 'ok']);
   });
+  it('654차: 이미 깎은 벽의 윗면은 그 벽의 곁에서 본다. 다른 데를 판 포켓의 바닥으로 내려가지 않고, 벽의 곁을 통째로 깎은 포켓이면 그 바닥이다', () => {
+    const shallow = (b: readonly (readonly [number, number])[]): Partial<CraftPart> => ({ ...pocket, floor: -1.5, down: 2, draw: draw({ loops: [loop(b)], stop: false }) });
+    const low = (...first: Partial<CraftPart>[]): number[] => ((c) => [round(c.top), round(c.low!)])(made(jobOf(...first, chamfer({ loops: [WALL] }, { done }))).at(-1)!);
+    expect([low(), low(shallow(box(70, 20, 20, 30))), low(shallow(box(14, 14, 52, 42)))]).toEqual([[0, -2], [0, -2], [-1.5, -3.5]]);
+  });
   it('모따기 공구가 다 들어가지 못하는 귀는 모자란 폭을 말한다: 직각의 귀에서 거리 2의 0.414배', () => {
     const tight = { done: { floor: -5, prior: 0.02 } };
     expect(why(chamfer({ loops: [WALL] }, tight))).toEqual([[0, 'edge-left', 4, expect.any(Number), expect.any(Number), expect.any(Number)]]);

@@ -195,6 +195,11 @@ const PREF_KEY = 'opencad-nc.sim';
 const SAVE_DXF = '단면의 윤곽 DXF로 저장';
 /** 소재 그물 이름·묶음 */
 export const SIM_GROUP = '깎인 소재';
+/** 654차: 이 앱이 지은 둘째 물림의 글인가(craft-flip-ui.ts flipHead). 머리의 말로 보므로 저장했다 다시 열어도 같다 */
+function turnedOver({ source }: NonNullable<NcDoc['nc']>): boolean {
+  for (let i = 0; i < Math.min(12, source.lineCount); i++) if (sourceLine(source, i).includes('SETUP 2 OF 2 TURNED OVER')) return true;
+  return false;
+}
 const KIND_LABEL: Record<SimToolKind, string> = { flat: '평 엔드밀', ball: '볼 엔드밀', bull: '불 노즈', drill: '드릴·V 날' };
 const FROM_LABEL = { file: '파일 값', user: '사용자 값', default: '기본값' } as const;
 /** 576차: 자루·홀더 치수 칸 이름(BODY_KEYS 차례) · 닿은 쪽 */
@@ -2734,6 +2739,8 @@ export class SimView {
           h('p', { class: 'sim-block' }, skipText(this.skip), ' ', this.lineButton(d, this.skip.line, this.skip.move)),
           h('p', { class: 'hint' }, '똑바로 선 공구로 깎는 이동만 셈했습니다. 깎지 않은 자리에는 소재가 그대로 남아 보이고, 그 이동의 급속과 자루·홀더 닿음도 보지 않습니다.'),
         );
+      // 654차: 이 앱이 지은 둘째 물림의 글(craft-flip-ui.ts flipHead가 머리에 적음)
+      if (d.nc && turnedOver(d.nc)) head.push(h('p', { class: 'sim-block' }, '뒤집어 물려 뒷면을 깎는 둘째 글입니다. 이 탭은 깎지 않은 소재에서 시작하므로, 첫 물림에서 깎은 데도 살로 보입니다.'));
       head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
     }
     if (this.on && !this.block && !err) {

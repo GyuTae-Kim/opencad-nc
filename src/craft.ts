@@ -580,8 +580,12 @@ const covers = (c: Cleared, s: Shape | readonly Edge[][], fine: number, band = 0
   return !c.draw?.islands.some((q) => (flat ? inside(flat, q[0]!.ax, q[0]!.ay) > 0 : loops.some((l) => within(q, l))));
 };
 
-/** 선의 곁이 통째로 깎인 데에 들었으면 그 바닥, 아니면 소재의 윗면 */
+/**
+ * 선의 곁이 통째로 깎인 데에 들었으면 그 바닥, 아니면 소재의 윗면.
+ * 654차: 이미 깎은 벽의 모따기는 그 벽의 곁에서 본다(전에는 볼 선이 없어, 다른 데를 판 포켓의 바닥이라도 그것을 모서리의 높이로 삼았다)
+ */
 function beside(p: CraftPart, at: (s: readonly Edge[][], band: number) => number): number {
+  if (p.kind === 'edge') return at([...p.draw!.loops, ...p.draw!.islands], p.draw!.edge!.wide);
   const line = p.draw?.line;
   const r = p.tool.dia / 2;
   const more = line?.more ?? 0;
