@@ -40,7 +40,7 @@ const MOST = 200;
 type Num = number | null;
 /** 가공 하나의 칸들. 수는 비어 있을 수 있다 */
 const TOOL_KEYS = ['h', 'dia', 'spin', 'feed', 'plunge'] as const;
-const PART_KEYS = ['top', 'floor', 'down', 'side', 'leave', 'under', 'angle', 'x', 'y', 'w', 'l', 'r', 'turn', 'n', 'start', 'nx', 'ny', 'px', 'py', 'q', 'tabW', 'tabH', 'more', 'point', 'tip', 'lift', 'bed', 'prior'] as const;
+const PART_KEYS = ['top', 'floor', 'down', 'side', 'leave', 'under', 'angle', 'x', 'y', 'w', 'l', 'r', 'turn', 'n', 'start', 'nx', 'ny', 'px', 'py', 'q', 'tabW', 'tabH', 'more', 'point', 'tip', 'lift', 'last', 'bed', 'prior'] as const;
 type ToolKey = (typeof TOOL_KEYS)[number];
 type PartKey = (typeof PART_KEYS)[number];
 type Part = Record<ToolKey | PartKey, Num> & { kind: CraftKind; call: string; way: CraftPart['way']; enter: CraftPart['enter']; cycle: CraftPart['cycle'] } & {
@@ -106,7 +106,7 @@ const read = (): Store => {
 };
 
 /** 가공마다 꼭 넣는 칸의 이름(윗면 Z와 H는 비워도 된다) */
-const NAMES: Partial<Record<ToolKey | PartKey, string>> = { h: '길이 보정 번호(H)', top: '깎기 시작하는 윗면 Z', dia: '지름', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', floor: '바닥', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', leave: '옆에 남길 살', under: '바닥에 남길 살', angle: '내려가는 각', x: '가운데 X', y: '가운데 Y', w: '가로', l: '세로', r: '귀의 반지름', turn: '돌린 각', n: '구멍 수', start: '첫 구멍의 각', nx: 'X 쪽 구멍 수', ny: 'Y 쪽 구멍 수', px: 'X 쪽 사이', py: 'Y 쪽 사이', q: '한 번에 들어가는 깊이', tabW: '붙임살의 폭', tabH: '붙임살의 두께', more: '끝에서 더 나갈 거리', point: '날의 각', tip: '끝 지름', lift: '모따기 아래로 공구 끝을 더 내릴 깊이', bed: '벽의 바닥', prior: '벽을 깎은 공구의 지름' };
+const NAMES: Partial<Record<ToolKey | PartKey, string>> = { h: '길이 보정 번호(H)', top: '깎기 시작하는 윗면 Z', dia: '지름', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', floor: '바닥', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', leave: '옆에 남길 살', under: '바닥에 남길 살', angle: '내려가는 각', x: '가운데 X', y: '가운데 Y', w: '가로', l: '세로', r: '귀의 반지름', turn: '돌린 각', n: '구멍 수', start: '첫 구멍의 각', nx: 'X 쪽 구멍 수', ny: 'Y 쪽 구멍 수', px: 'X 쪽 사이', py: 'Y 쪽 사이', q: '한 번에 들어가는 깊이', tabW: '붙임살의 폭', tabH: '붙임살의 두께', more: '끝에서 더 나갈 거리', point: '날의 각', tip: '끝 지름', lift: '모따기 아래로 공구 끝을 더 내릴 깊이', last: '마지막 층의 깊이', bed: '벽의 바닥', prior: '벽을 깎은 공구의 지름' };
 const own = (kind: CraftKind, key: ToolKey | PartKey): string => (key === 'floor' ? (kind === 'face' ? '남길 높이' : drills(kind) ? '구멍의 깊이(공구 끝)' : '바닥') : key === 'w' && (kind === 'round' || kind === 'disc') ? '지름(둥근 모양)' : key === 'w' && kind === 'bolt' ? '볼트 원의 지름' : key === 'w' && kind === 'edge' ? '모따기의 폭' : key === 'dia' && kind === 'edge' ? '가장 굵은 데의 지름' : key === 'x' && kind === 'grid' ? '첫 구멍 X' : key === 'y' && kind === 'grid' ? '첫 구멍 Y' : NAMES[key]!);
 /** 붙임살의 자리(둘레의 몫). 0 ~ 100 밖의 수는 버린다 */
 const tabsIn = (t: string): number[] => t.split(/[\s,;]+/).flatMap((w) => (/^\d+(?:\.\d+)?$/.test(w) && Number(w) <= 100 ? [Number(w) / 100] : []));
@@ -161,6 +161,7 @@ const REASON: Record<Reason, (v: readonly string[], grbl: boolean) => string> = 
   'edge-left': ([a, b, c, d]) => `모따기가 넣은 폭보다 좁아지거나 끊기는 안쪽 귀나 좁은 목이 ${a}곳 있습니다. 가장 많이 모자라는 데는 X${c} Y${d}의 ${b}입니다. 끝 지름이 작은 공구를 쓰거나, 그대로 지으려면 「그대로 짓기」를 고르십시오.`,
   'edge-hit': ([a, b]) => `X${a} Y${b}에서 공구의 옆이 닿으면 안 되는 윤곽에 닿습니다. 폭이나 더 내릴 깊이를 줄이십시오.`,
   'edge-solid': ([a, b]) => `X${a} Y${b}에 앞의 가공이 깎지 않은 살이 있어 공구가 박힙니다. 벽을 깎는 가공을 이 가공보다 앞에 두고 옆에 살을 남기지 마십시오. 이미 깎아 둔 부품이면 「모따기할 벽」에서 그렇게 고르십시오.`,
+  'edge-last': ([a, b]) => `마지막 층의 깊이(${a})가 한 번에 내려가는 깊이(${b})보다 깊습니다.`,
   'edge-gone': ([a, b, c, d]) => `X${a} Y${b}의 모서리는 앞의 가공이 Z${c}까지 깎았는데, 이 가공은 Z${d}의 윗면에서 잽니다. 윗면의 높이가 다른 모서리는 가공을 나누십시오.`,
   'tab-fit': ([a, b]) => `X${a} Y${b}에는 붙임살을 남길 자리가 없습니다. 자리를 옮기거나 폭을 줄이십시오.`,
 };
@@ -354,7 +355,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       h('div', { class: 'cr-title' }, title, h('div', { class: 'share-actions' }, act('위로', 'cr-up', !k, -1), act('아래로', 'cr-down', k === v().parts.length - 1, 1), act('빼기', 'cr-out', false, 0))),
       f.row('공구', h('span', {}, '공구'), ...(store.dialect === 'grbl' ? [] : [f.text(byNumber ? '공구 번호' : '공구 번호나 이름', byNumber ? '공구 번호' : '공구 번호나 이름', p.call, (call) => setPart(k, { call }))]), ...(byNumber && store.dialect !== 'grbl' ? [n('h', '길이 보정 번호(H)', COUNT, '공구 번호')] : []), n('dia', l(p.kind === 'edge' ? '가장 굵은 데의 지름' : '지름'), SIZE), ...(p.kind === 'edge' ? [n('point', '날의 각(온 각, 도)', SIZE), n('tip', l('끝 지름(뾰족하면 0)'), MONEY)] : []), n('spin', '회전수', COUNT), ...(drill ? [] : [n('feed', `깎는 이송(${u()}/min)`, SIZE)]), n('plunge', `내려가는 이송(${u()}/min)`, SIZE)),
       at.length ? f.row('자리와 치수', h('span', {}, '자리와 치수'), ...at) : null,
-      p.kind === 'edge' ? f.row('깊이', h('span', {}, '깊이'), n('top', '모서리가 있는 윗면 Z', ANY, '지금 높이'), ...walled(p, k)) : f.row(
+      p.kind === 'edge' ? f.row('깊이', h('span', {}, '깊이'), n('top', '모서리가 있는 윗면 Z', ANY, '지금 높이'), n('down', l('한 번에 내려가는 깊이'), SIZE, '나누지 않음'), n('last', l('마지막 층의 깊이'), SIZE, '고르게'), ...walled(p, k)) : f.row(
         '깊이',
         h('span', {}, '깊이'),
         n('floor', p.kind === 'face' ? '남길 높이 Z' : drill ? '구멍의 깊이 Z(공구 끝)' : '바닥 Z', ANY),
@@ -516,7 +517,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       mm: store.inch ? 25.4 : 1,
       parts: x.parts.map((p): CraftPart => {
         const tool: CraftTool = { call: store.dialect === 'grbl' ? '0' : /^\d+$/.test(p.call.trim()) ? String(Number(p.call)) : p.call.trim().replace(/"/g, ''), h: store.dialect === 'grbl' || store.dialect === 'siemens' || store.dialect === 'heidenhain' ? null : p.h, dia: n(p.dia), spin: n(p.spin), feed: n(p.feed), plunge: n(p.plunge), ...(p.kind === 'edge' ? { cone: { point: n(p.point), tip: n(p.tip) } } : {}) };
-        return { kind: p.kind, tool, top: p.top, floor: n(p.floor), down: n(p.down), side: n(p.side), leave: n(p.leave), under: n(p.under), way: p.way, enter: p.enter, angle: Math.min(80, n(p.angle)), x: n(p.x), y: n(p.y), w: n(p.w), l: n(p.l), r: n(p.r), turn: n(p.turn), n: n(p.n), start: n(p.start), nx: n(p.nx), ny: n(p.ny), px: n(p.px), py: n(p.py), cycle: p.cycle, q: n(p.q), ...(sheets(p.kind) ? { draw: { loops: p.kind === 'marks' || p.kind === 'line' ? [] : panel.edges(p.loops), islands: p.kind === 'cavity' || p.kind === 'edge' ? panel.edges(p.islands) : [], ...(p.kind === 'line' ? { line: { list: panel.lanes(p.loops), side: p.follow === 'mid' ? 0 : p.follow === 'left' ? 1 : -1, more: n(p.more) } as const } : {}), ...(p.kind === 'edge' ? { edge: { wide: n(p.w), lift: n(p.lift), avoid: panel.edges(p.avoid), done: p.wall === 'done' ? { floor: n(p.bed), prior: n(p.prior) } : null } } : {}), whole: p.whole, tabs: drawn(p.kind) && !p.whole && tabsIn(p.tabs).length ? { at: tabsIn(p.tabs), width: n(p.tabW), height: n(p.tabH) } : null, stop: p.stop, spots: p.kind === 'marks' ? panel.edges(p.loops).map((l): [number, number] => ((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])(boxOf(l))) : [] } } : {}) };
+        return { kind: p.kind, tool, top: p.top, floor: n(p.floor), down: n(p.down), side: n(p.side), leave: n(p.leave), under: n(p.under), way: p.way, enter: p.enter, angle: Math.min(80, n(p.angle)), x: n(p.x), y: n(p.y), w: n(p.w), l: n(p.l), r: n(p.r), turn: n(p.turn), n: n(p.n), start: n(p.start), nx: n(p.nx), ny: n(p.ny), px: n(p.px), py: n(p.py), cycle: p.cycle, q: n(p.q), ...(sheets(p.kind) ? { draw: { loops: p.kind === 'marks' || p.kind === 'line' ? [] : panel.edges(p.loops), islands: p.kind === 'cavity' || p.kind === 'edge' ? panel.edges(p.islands) : [], ...(p.kind === 'line' ? { line: { list: panel.lanes(p.loops), side: p.follow === 'mid' ? 0 : p.follow === 'left' ? 1 : -1, more: n(p.more) } as const } : {}), ...(p.kind === 'edge' ? { edge: { wide: n(p.w), lift: n(p.lift), down: n(p.down), last: n(p.last), avoid: panel.edges(p.avoid), done: p.wall === 'done' ? { floor: n(p.bed), prior: n(p.prior) } : null } } : {}), whole: p.whole, tabs: drawn(p.kind) && !p.whole && tabsIn(p.tabs).length ? { at: tabsIn(p.tabs), width: n(p.tabW), height: n(p.tabH) } : null, stop: p.stop, spots: p.kind === 'marks' ? panel.edges(p.loops).map((l): [number, number] => ((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])(boxOf(l))) : [] } } : {}) };
       }),
     };
   }
@@ -663,6 +664,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         const { deep: down } = coneAt(p.tool.cone!, e);
         return [
           `${n}번 가공의 모따기는 Z${len(c.top)}의 윗면에서 폭 ${len(e.wide)}, 깊이 ${len(down)}입니다. 공구의 끝은 Z${len(c.low!)}까지 내려갑니다.`,
+          ...(c.layers > 1 ? [`${n}번 가공은 모따기를 ${fmtInt(c.layers)}층으로 나눠 깎습니다. 층마다 날에 수직으로 먹는 두께(다시 읽어 잰 것): ${some((x.seen as Extract<CraftSeen, { ok: true }>).facts.find((q) => q.part === c.part)!.bites!.map(len))}`] : []),
           ...(d.left.length ? [`${n}번 가공의 모따기가 좁아지거나 끊기는 안쪽 귀와 좁은 목(모자란 폭): ${spots(d.left.map((q) => [q, q.t]))}`] : []),
           ...(e.done ? [`${n}번 가공은 공구가 다니는 데가 Z${len(e.done.floor)}까지 비어 있고, 안쪽 귀가 지름 ${len(e.done.prior)}의 공구로 깎여 있다고 보고 지었습니다. 살이 남아 있으면 공구의 끝이 박힙니다.`] : []),
         ];

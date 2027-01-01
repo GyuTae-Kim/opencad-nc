@@ -7,6 +7,7 @@
  * |---|---|
  * | 폭 w | 윗면에서 잰 것. 깊이는 w ÷ tan(A ÷ 2)이다(90도 날이면 폭과 같다) |
  * | 더 내릴 깊이 e | 모따기의 아래 끝에서 공구 끝까지. 날의 끝이 아니라 그만큼 위로 깎는다 |
+ * | 한 층 · 마지막 층의 깊이(651차) | 층마다 폭이 좁은 모따기를 차례로 낸다. 벽에서 떨어진 거리는 폭과 상관없으므로 모든 층이 같은 길을 높이만 낮춰 돈다 |
  *
  * 그래서 공구 끝은 윗면 − 깊이 − e에 있고, 공구의 가운데는 벽에서 **d = t ÷ 2 + e · tan(A ÷ 2)** 떨어져 간다. 윗면의 높이에서 날은 d + w까지 뻗는다(reach).
  *
@@ -30,6 +31,9 @@ import { Road, Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge
 export interface EdgeDraw {
   wide: number;
   lift: number;
+  /** 651차: 한 층의 깊이(Z로. 없거나 0이면 한 번에)와 마지막 층의 깊이(없거나 0이면 고르게) */
+  down?: number;
+  last?: number;
   /** 닿으면 안 되는 윤곽들 */
   avoid: Edge[][];
   /** 이미 깎아 둔 부품: 공구가 다니는 쪽의 바닥과, 벽을 깎은 공구의 지름. null이면 앞의 가공들이 깎은 대로 */
@@ -66,6 +70,8 @@ interface EdgeAsk {
 }
 interface EdgeMade extends Omit<DrawMade, 'over' | 'rings'> {
   rings: number;
+  /** 층마다 더 내려가는 깊이 */
+  bites: number[];
   /** 공구 끝의 높이와, 윗면의 높이에서 날이 뻗는 반지름 */
   low: number;
   reach: number;
@@ -76,6 +82,14 @@ export function coneAt({ point, tip }: Cone, { wide, lift }: Pick<EdgeDraw, 'wid
   const tan = Math.tan((point * Math.PI) / 360);
   const d = tip / 2 + lift * tan;
   return { tan, deep: wide / tan, d, reach: d + wide };
+}
+
+/** 651차: 층마다 더 내려가는 깊이. 마지막 층은 넣은 만큼, 나머지는 넣은 깊이를 넘지 않게 고르게 */
+function bitesOf(deep: number, down = 0, last = 0): number[] {
+  if (last >= deep - 1e-9) return [deep];
+  const rest = deep - last;
+  const n = down > 0 ? Math.max(1, Math.ceil(rest / down - 1e-9)) : 1;
+  return [...Array.from({ length: Math.min(n, 1e5) }, () => rest / n), ...(last > 0 ? [last] : [])];
 }
 
 /** 앞의 가공들이 그 높이까지 깎아 낸 데 */
@@ -146,6 +160,9 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
   if (d <= fine) return ['edge-point'];
   if (2 * reach > a.dia + 1e-9) return ['edge-dia', 2 * reach, a.dia];
   const low = a.top - deep - edge.lift;
+  if (edge.down && edge.last! > edge.down + 1e-9) return ['edge-last', edge.last!, edge.down];
+  const bites = bitesOf(deep, edge.down, edge.last);
+  if (bites.length * every.reduce((n, l) => n + l.length, 0) > 2e5) return ['many', bites.length];
   if (edge.done && low <= edge.done.floor + 1e-9) return ['edge-floor', low, edge.done.floor];
   const cross = crossed([...every, ...edge.avoid], fine);
   if (cross) return ['cross-loops', ...cross];
@@ -330,12 +347,29 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
       way.to(0, start[0], start[1], Math.min(a.safe, a.top + a.gap));
     }
     begun = true;
-    way.to(1, start[0], start[1], low);
-    if (come) way.run(2, [come], low);
-    way.run(2, road.slice(at, at + road.length).edges, low);
-    if (quit) way.run(2, [quit], low);
+    /** 다음 층으로: 나온 자리에서 들어갈 자리까지 그 높이에서 곧게 갈 수 있으면 그대로, 아니면 위로 */
+    const over = come && quit && Math.hypot(quit.bx - come.ax, quit.by - come.ay) > 1e-9 ? lineEdge(quit.bx, quit.by, come.ax, come.ay) : null;
+    const flat = !over || (holds(over, (x, y) => walls.dist(x, y, 4 * reach), d0, fine) && !hits(over));
+    const loop = road.slice(at, at + road.length).edges;
+    let gone = 0;
+    for (const [i, bite] of bites.entries()) {
+      const z = i === bites.length - 1 ? low : a.top - (gone += bite) - edge.lift;
+      if (i && over) {
+        if (flat) way.to(2, start[0], start[1], way.z);
+        else {
+          way.to(0, way.x, way.y, a.safe);
+          way.to(0, start[0], start[1], a.safe);
+          way.to(0, start[0], start[1], Math.min(a.safe, a.top + a.gap));
+        }
+      }
+      way.to(1, start[0], start[1], z);
+      if (come) way.run(2, [come], z);
+      way.run(2, loop, z);
+      if (quit) way.run(2, [quit], z);
+      if (i % 64 === 63) yield;
+    }
   }
-  return { steps: way.steps, rings: paths.length, left, wide: [], tabs: [], wall: paths.flatMap((c) => c.edges), dives: paths.length, thin: yield* lands(rims, side, edge.wide, a.inside, fine), rim: wallEdges, low, reach };
+  return { steps: way.steps, bites, rings: paths.length, left, wide: [], tabs: [], wall: paths.flatMap((c) => c.edges), dives: paths.length, thin: yield* lands(rims, side, edge.wide, a.inside, fine), rim: wallEdges, low, reach };
 }
 
 /**

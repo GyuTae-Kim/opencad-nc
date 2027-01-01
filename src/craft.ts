@@ -524,8 +524,9 @@ function* edged(p: CraftPart, stock: Shape, top: number, job: CraftJob, past: re
   const { loops, islands, edge, stop } = p.draw!;
   const got = yield* makeEdge({ loops, islands, edge: edge!, cone: p.tool.cone ?? { point: 90, tip: 0 }, dia: p.tool.dia, up: p.way === 'up', stop, top, high: job.stock.top, safe: job.safe, gap: job.gap, mm: job.mm ?? 1, past, inside: (x, y) => inside(stock, x, y) });
   if (Array.isArray(got)) return got;
-  const { steps, rings, low, reach, ...more } = got;
-  return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: 1, deep: top - low - edge!.lift, over: edge!.wide, rings, corner: more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: more, low, reach };
+  const { steps, rings, low, reach, bites, ...more } = got;
+  if (steps.length > MANY) return ['many', steps.length];
+  return { x: steps[0]!.x, y: steps[0]!.y, steps, holes: [], layers: bites.length, deep: Math.max(bites[0]!, bites[bites.length - 1]!), over: edge!.wide, rings, corner: more.left.reduce((q, l) => Math.max(q, l.t), 0), draw: more, low, reach };
 }
 
 /** 앞의 가공이 통째로 깎은 데 */

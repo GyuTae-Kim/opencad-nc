@@ -4,13 +4,15 @@
  * 1. 적으려던 이동과 하나하나 같고, 공구 · 주속이나 회전수와 그 한도 · 이송 · 리드가 넣은 값이다.
  * 2. 읽은 길로 봉을 처음부터 깎아(sim/turn.ts — 노즈의 원과 홈 날의 폭까지) 급속이 소재에, 날이 척의 조(여유까지)에, 바가 구멍의 반대편에 닿지 않고, 가공마다의 가장 깊은 절입이 넣은 값을 넘지 않는다.
  * 3. 다 깎은 단면이 표의 모양과 0.01 mm 안에서 같다. 정삭까지 했으면 같고, 황삭까지만 했으면 남길 살보다 얇은 데가 없다. 모양은 표에서 바로 셈한다(shapeAt — 길을 지은 셈과 따로).
- *    도면에서 읽은 모양이면 겉에 수직으로 잰다(craft-form-check.ts).
+ *    도면에서 읽은 모양이면 겉에 수직으로 잰다(craft-form-check.ts). 651차: 날의 각을 넣은 가공은 두 변과 홀더가 살과 척에 닿지 않는지도 본다(craft-flank-check.ts).
  *
  * 일의 양: 이동 수 + 계단 수 × 재는 자리의 수.
  */
 import { shapeAt, sortOf, stairsOf, type TurnCraftJob, type TurnCraftPart, type TurnCut, type TurnSide } from './craft-turn';
 import { offsetsOf } from './craft-check';
-import { withinStock } from './craft-form';
+import { between, sharpOf, spansOf } from './craft-flank';
+import { formAt } from './craft-form';
+import { flankHit } from './craft-flank-check';
 import { seeForm, type FormFact } from './craft-form-check';
 import { arcEdge, headingAt, lineEdge, pointAt, type Edge } from './rest-curve';
 import type { TurnCraftHead, TurnCraftText } from './craft-turn-write';
@@ -31,7 +33,7 @@ export interface TurnCraftDoc {
   offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
-export type TurnFault = 'read' | 'path' | 'state' | 'warn' | 'rapid' | 'grip' | 'bar' | 'deep' | 'over' | 'left' | 'hole' | 'groove' | 'thread' | 'part' | 'face';
+export type TurnFault = 'read' | 'path' | 'state' | 'warn' | 'rapid' | 'grip' | 'bar' | 'deep' | 'over' | 'left' | 'hole' | 'groove' | 'thread' | 'part' | 'face' | 'flank';
 /** 다시 읽어 잰 것 */
 export interface TurnFacts2 {
   /** 가공마다 가장 깊은 절입(드릴과 나사는 0) */
@@ -55,7 +57,7 @@ function turnToolOf(p: TurnCraftPart): TurnTool {
   if (sort === 'drill') return { ...base, kind: 'drill', tip: 4, size: t.dia, angle: t.angle };
   if (sort === 'groove') return { ...base, kind: 'groove', tip: 4, size: t.width, r: t.r };
   if (sort === 'od-thread' || sort === 'id-thread') return { ...base, kind: 'turn', tip: sort === 'od-thread' ? 8 : 6, bar: sort === 'id-thread' ? t.bar : 0 };
-  return { ...base, kind: 'turn', tip: sort === 'id' ? 1 : 4, r: t.r, bar: sort === 'id' ? t.bar : 0 };
+  return { ...base, kind: 'turn', tip: sort === 'id' ? 1 : t.way === 'front' ? 3 : 4, r: t.r, bar: sort === 'id' ? t.bar : 0 };
 }
 /** z에서의 [안, 바깥] 반지름(살이 없으면 null). 토막의 경계면 side 쪽의 것 */
 function wallsAt(solid: TurnSolid, z: number): [number, number] | null {
@@ -65,6 +67,13 @@ function wallsAt(solid: TurnSolid, z: number): [number, number] | null {
   const n = s.iv.length;
   return [s.iv[0]! + (s.iv[1]! - s.iv[0]!) * t, s.iv[n - 2]! + (s.iv[n - 1]! - s.iv[n - 2]!) * t];
 }
+
+/** 오목하게 꺾인 귀들(2도 넘게): 노즈가 앞뒤의 겉을 함께 물어 걷은 넓이가 한 번의 깊이가 아니다 */
+const bends = (l: readonly Edge[]): { z: number; w: number }[] =>
+  l.slice(1).flatMap((e, k) => {
+    const [[pz, pw], [qz, qw]] = [headingAt(l[k]!, 1), headingAt(e, 0)];
+    return pz * qw - pw * qz < -0.035 ? [{ z: e.ax, w: e.ay }] : [];
+  });
 
 /** 보정 번호를 공구 번호와 다르게 넣었으면 그렇다고 하는 말은 잘못이 아니다 */
 const OWN_H = /인데 공구 길이 보정이 H/;
@@ -150,6 +159,8 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
   const line = (move: number): number => (move < 0 ? (now.entry ?? -1) : m.line[move]!);
   const hold = facts.holds?.find((h) => h.depth > tol);
   if (hold) return bad('grip', partOf(hold.move), line(hold.move));
+  const sunk = job.parts.some((p) => p.tool.lean) ? yield* flankHit({ moves: { count: m.count, kind: m.kind as Uint8Array, points: m.points as Float64Array, tool: m.tool as Int32Array, flags: m.flags as Uint16Array, arc: m.arc as Int32Array, arcCenter: arcs.center as Float64Array, arcPlane: arcs.plane as Uint8Array, arcSweep: arcs.sweep as Float64Array, entry: now.entry !== undefined }, threads: now.threads ?? [], tools: [...tools].map(([number, tool]) => ({ number, tool })), stock: blank, blocks: made.blocks.map((b, k) => ((p) => ({ part: b.part, from: starts[k]!, lean: p.kind === 'rough' || p.kind === 'finish' ? (job.parts.find((q) => q.tool.call === p.tool.call && q.tool.lean)?.tool.lean ?? null) : null, r: p.tool.r, inner: p.side === 'in', front: p.tool.way === 'front', bare: ((f) => f?.bare ?? f?.edges ?? [])(job.form?.[p.side]) }))(job.parts[b.part]!)), jaw, tol, inch: head.inch }) : null;
+  if (sunk) return bad(sunk.what === 'lead' ? 'over' : sunk.what, sunk.part, line(sunk.move));
   const hit = facts.hits[0];
   if (hit) return bad(hit.what === 'bar' ? 'bar' : 'rapid', partOf(hit.move), line(hit.move));
   const deep = made.blocks.map(() => 0);
@@ -168,12 +179,12 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     const f = job.form?.[p.side];
     if (!f || (p.kind !== 'rough' && p.kind !== 'finish')) return null;
     const c = cuts.find((q) => q.part === b.part)!;
-    const steep = f.edges.flatMap((e) => [0, 0.5, 1].flatMap((t) => (Math.abs(headingAt(e, t)[0]) < 0.5 ? [pointAt(e, t)[0]] : [])));
-    return { s: p.side === 'in' ? -1 : 1, end: c.steps.reduce((low, q) => (q.how ? Math.min(low, q.z) : low), Infinity), left: c.left ?? [], r: p.tool.r, steep };
+    const steep = c.after!.flatMap((e) => [0, 0.5, 1].flatMap((t) => (Math.abs(headingAt(e, t)[0]) < 0.5 ? [pointAt(e, t)[0]] : [])));
+    return { s: p.side === 'in' ? -1 : 1, way: p.tool.way === 'front' ? -1 : 1, end: p.tool.way === 'front' ? -Infinity : c.steps.reduce((low, q) => (q.how ? Math.min(low, q.z) : low), Infinity), left: [...(c.left ?? []), ...(p.tool.lean ? bends(c.after!) : [])], r: p.tool.r, steep };
   });
   const thickness = (k: number, n: number, move: number, x: number, z: number): number => {
     const q = shut[n]!;
-    const [cz, cw] = [z + q.r, q.s * x + q.r];
+    const [cz, cw] = [z + q.way * q.r, q.s * x + q.r];
     const by = rest[n]! + q.r;
     if (z - q.end < by || q.steep.some((o) => Math.abs(o - cz) < by) || Math.abs(z - m.points[move * 3 + 5]!) < (m.kind[move] === MOVE_ARC ? 0 : by) || q.left.some((o) => Math.hypot(o.z - cz, o.w - cw) < by + q.r)) return 0;
     let go = Math.abs(z - path[k * 4 + 1]!);
@@ -182,7 +193,7 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     // 원호에서는 노즈가 겉에 닿는 점이 가운데와 다른 빠르기로 간다
     if (m.kind[move] === MOVE_ARC && g >= 0) {
       const ring = Math.hypot(m.points[move * 3]! - arcs.center[g * 3]!, m.points[move * 3 + 2]! - arcs.center[g * 3 + 2]!);
-      if (q.s * arcs.sweep[g]! <= 0) go *= (ring + q.r) / Math.max(ring, 1e-9);
+      if (q.way * q.s * arcs.sweep[g]! <= 0) go *= (ring + q.r) / Math.max(ring, 1e-9);
     }
     return rows[k * 6 + 2]! / Math.max(go, 1e-9);
   };
@@ -255,25 +266,53 @@ export function* checkTurn(job: TurnCraftJob, cuts: readonly TurnCut[], made: Tu
     const { part, from } = made.blocks[n]!;
     const own = job.form?.[side];
     if (own) {
-      const p = job.parts[part]!;
-      const cut = cuts.find((c) => c.part === part)!;
       const s = side === 'out' ? 1 : -1;
-      const surface = cut.surface!;
-      const { edges, met } = withinStock(own.edges, surface);
-      const centers: Edge[] = [];
-      for (let q = starts[n]!; q < (starts[n + 1] ?? m.count); q++) {
-        if (m.kind[q] === MOVE_RAPID) continue;
-        const [az, aw, bz, bw] = [m.points[q * 3 + 2]! + p.tool.r, s * m.points[q * 3]! + p.tool.r, m.points[q * 3 + 5]! + p.tool.r, s * m.points[q * 3 + 3]! + p.tool.r];
-        const g = m.arc[q]!;
-        if (m.kind[q] !== MOVE_ARC || g < 0) centers.push(lineEdge(az, aw, bz, bw));
-        else {
-          const [cz, cw] = [arcs.center[g * 3 + 2]! + p.tool.r, s * arcs.center[g * 3]! + p.tool.r];
-          centers.push(arcEdge(cz, cw, Math.hypot(az - cz, aw - cw), Math.atan2(aw - cw, az - cz), s * arcs.sweep[g]!));
+      const { bare = own.edges } = own;
+      const mine = [...done.entries()].filter(([, p]) => p.side === side && (p.kind === 'rough' || p.kind === 'finish'));
+      const goal = cuts.find((c) => c.part === part)!.after!;
+      // 안이면 먼저 뚫은 구멍이 모양보다 굵은 데가 있다
+      if (between(spansOf(bare, cuts.find((c) => c.part === part)!.surface!).whole, goal, tol).length) return bad('over', part, from);
+      // 깎인 겉의 꺾이는 데마다: 벽의 자리가 허용만큼 다를 수 있으므로 앞뒤의 모양 가운데 낮은 것과 견준다
+      const [zf, ze] = [job.face, goal[goal.length - 1]!.bx];
+      for (let q: Slab | null = solid.find(ze); q && q.z0 < zf; q = q.next) {
+        if (!q.iv.length) continue;
+        for (const [z, w] of side === 'out' ? [[q.z0, q.iv[q.iv.length - 2]!], [q.z1, q.iv[q.iv.length - 1]!]] : [[q.z0, -q.iv[0]!], [q.z1, -q.iv[1]!]]) {
+          if (z! < ze + 4 * tol || z! > zf - 4 * tol || grooves.some(([a, b]) => z! > a - tol && z! < b + tol) || (cutoff && z! < cutoff.z + 2 * tol)) continue;
+          if (w! < [-2, 0, 2].reduce((low, by) => Math.min(low, formAt(goal, z! + by * tol)), Infinity) - 2 * tol) return { ...bad('over', part, from), at: [z!, 2 * Math.abs(w!)] };
         }
       }
-      const seen = yield* seeForm({ side, edges, met, surface, face: job.face, walls: (z) => wallsAt(solid, z), path: centers, r: p.tool.r, leave: p.kind === 'finish' ? 0 : p.leave, told: cut.left!, skip: (z) => grooves.some(([a, b]) => z > a - tol && z < b + tol) || (!!cutoff && z < cutoff.z + 2 * tol), tol });
-      if ('fault' in seen) return { ...bad(seen.fault, part, from), at: [seen.at[0], 2 * Math.abs(seen.at[1])] };
-      [form[side], skin[side]] = [seen.facts, seen.skin];
+      // 겉 전체를 지난 마지막 가공과, 그 뒤에 들어간 데만 깎은 것들
+      const main = mine.reduce((q, [, p], i) => (p.tool.way === 'chuck' ? i : q), 0);
+      for (const [k, p] of mine.slice(main)) {
+        const b = made.blocks[k]!;
+        const cut = cuts.find((c) => c.part === b.part)!;
+        const way = p.tool.way === 'front' ? -1 : 1;
+        const centers: Edge[] = [];
+        for (let q = starts[k]!; q < (starts[k + 1] ?? m.count); q++) {
+          if (m.kind[q] === MOVE_RAPID) continue;
+          const [az, aw, bz, bw] = [m.points[q * 3 + 2]! + way * p.tool.r, s * m.points[q * 3]! + p.tool.r, m.points[q * 3 + 5]! + way * p.tool.r, s * m.points[q * 3 + 3]! + p.tool.r];
+          const g = m.arc[q]!;
+          if (m.kind[q] !== MOVE_ARC || g < 0) centers.push(lineEdge(az, aw, bz, bw));
+          else {
+            const [cz, cw] = [arcs.center[g * 3 + 2]! + way * p.tool.r, s * arcs.center[g * 3]! + p.tool.r];
+            centers.push(arcEdge(cz, cw, Math.hypot(az - cz, aw - cw), Math.atan2(aw - cw, az - cz), s * arcs.sweep[g]!));
+          }
+        }
+        /** 뒤의 가공이 다시 깎은 데 */
+        const dug = made.blocks.slice(k + 1).flatMap((o) => ((c) => (c && job.parts[c.part]!.side === side ? (c.spans ?? []).map(({ edges: l }) => ({ from: l[0]!.ax, to: l[l.length - 1]!.bx })) : []))(cuts.find((c) => c.part === o.part)));
+        for (const { edges, met } of cut.spans!) {
+          // 앞의 가공이 더 깊이 깎아 둔 데는 이 가공이 닿지 않는다
+          const gone = [...dug, ...between(edges, goal, tol / 2)];
+          const seen = yield* seeForm({ side, edges, met, surface: cut.surface!, face: job.face, walls: (z) => wallsAt(solid, z), path: centers, r: p.tool.r, leave: p.kind === 'finish' ? 0 : p.leave, told: cut.left!, skip: (z) => grooves.some(([a, b]) => z > a - tol && z < b + tol) || gone.some((q) => z > q.to - tol && z < q.from + tol) || (!!cutoff && z < cutoff.z + 2 * tol), drawn: bare, sharp: p.tool.lean ? sharpOf(p.tool.lean) : 2, tol });
+          if ('fault' in seen) return { ...bad(seen.fault, b.part, b.from), at: [seen.at[0], 2 * Math.abs(seen.at[1])] };
+          // 뒤의 가공이 통째로 다시 깎은 토막은 그 가공의 것으로 보인다
+          for (const f of seen.facts) if (!dug.some((q) => f.z[0] <= q.from + tol && f.z[1] >= q.to - tol)) form[side].push(f);
+          const had: [number, number] | null = skin[side];
+          skin[side] = had ? [Math.min(had[0], seen.skin[0]), Math.max(had[1], seen.skin[1])] : seen.skin;
+        }
+      }
+      // 앞을 향한 날이 마저 깎은 데도 제자리에
+      form[side].sort((a, b) => b.z[0] - a.z[0]);
       continue;
     }
     const stairs = stairsOf(side === 'out' ? job.out : job.in, side);

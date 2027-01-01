@@ -363,6 +363,7 @@
   "tests/finish365.test.ts": 36,
   "tests/finish637.test.ts": 700,
   "tests/fixture613.test.ts": 1250,
+  "tests/flank651.test.ts": 950,
   "tests/flip592.test.ts": 7100,
   "tests/flow.test.ts": 62,
   "tests/follow649.test.ts": 6850,

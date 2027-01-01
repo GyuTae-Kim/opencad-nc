@@ -7,6 +7,7 @@
  * - 구멍의 계단마다 저쪽의 모서리가 축을 가로지르는 선으로 보이게 그린 도면이 많다. 그 뒤로 구멍이 이어지면 바닥이 아니다(throughEdges).
  * - 온 단면이면 두 쪽을 겹쳐 보고, 다르면 읽지 않고 어디가 얼마나 다른지 말한다.
  * - 앞(척의 반대쪽)으로 가장 나온 점이 다 깎은 앞면이다.
+ * - 651차: 들어갔다 나오는 데까지 그려진 겉 그대로(bare)도 함께 준다. 날의 각을 넣은 가공이 거기까지 깎는다.
  * - 세로를 지름으로 그린 도면의 원호는 원호가 아니라 눌린 타원이 되므로 읽지 않는다.
  *
  * 일의 양: 토막 수 × 같은 Z에 걸린 토막 수.
@@ -109,10 +110,10 @@ export function readSection(a: SectionAsk): Section {
   const snug = tol * scale;
   const low = !a.whole && -boxOf([...sides.out, ...sides.in])[1] > snug;
   /** 그 쪽의 겉: 바깥은 가장 먼 것, 안은 가장 가까운 것(w = −거리) */
-  const surface = (l: readonly Edge[], side: 'out' | 'in', under: boolean): Climbed | null => {
+  const surface = (l: readonly Edge[], side: 'out' | 'in', under: boolean, lean = 0): Climbed | null => {
     const half = (list: readonly Edge[]): Edge[] => list.flatMap((e) => above(under ? mirror(e) : e, snug));
     const upper = half(l);
-    return climb(side === 'out' ? upper : throughEdges(upper.map(mirror), half(sides.out), snug), 1e-3 / a.mm);
+    return climb(side === 'out' ? upper : throughEdges(upper.map(mirror), half(sides.out), snug), 1e-3 / a.mm, lean);
   };
   const form: Partial<Record<'out' | 'in', TurnForm>> = {};
   for (const side of ['out', 'in'] as const) {
@@ -129,8 +130,10 @@ export function readSection(a: SectionAsk): Section {
       if (!other || bad) return no(side, 'uneven', ...(bad ?? [got.front, 0, 0]));
     }
     let { edges, dips } = got;
+    let bare = surface(l, side, low, Infinity)!.edges;
     // 꼭 앞면에서 시작하게(끝이 잇는 거리 안에서 벌어진 선)
-    if (edges.length && Math.abs(edges[0]!.ax - a.face) > 0) edges = [{ ...edges[0]!, ax: a.face }, ...edges.slice(1)];
+    const fore = (q: Edge[]): Edge[] => (q.length && Math.abs(q[0]!.ax - a.face) > 0 ? [{ ...q[0]!, ax: a.face }, ...q.slice(1)] : q);
+    [edges, bare] = [fore(edges), fore(bare)];
     // 구멍의 바닥: 축에 닿은 데부터는 살이다
     if (side === 'in') {
       let n = 0;
@@ -141,22 +144,29 @@ export function readSection(a: SectionAsk): Section {
         // 바닥보다 척 쪽에서 가장 가까운 선은 구멍이 아니라 바깥의 것이다
         const floor = edges[n]!.bx;
         dips = dips.filter((q) => q.from > floor + 1e-7);
+        let m = 0;
+        while (m < bare.length && bare[m]!.by < -snug) m++;
+        bare = bare.slice(0, m + 1);
       }
     }
     const stop = a.stop[side];
     if (stop !== null) {
       if (stop >= a.face - tol) return no(side, 'past', stop, a.face);
-      edges = edges.flatMap((e): Edge[] => {
+      const till = (q: Edge[]): Edge[] => q.flatMap((e): Edge[] => {
         if (e.bx >= stop - 1e-7) return [e];
         if (e.ax <= stop + 1e-7) return [];
         const w = formAt([e], stop);
         return [e.r ? ((a1) => ({ ...e, bx: stop, by: w, sweep: ((v) => (Math.abs(v) > Math.PI ? v - Math.sign(v) * 2 * Math.PI : v))(a1 - e.a0) }))(Math.atan2(w - e.cy, stop - e.cx)) : lineEdge(e.ax, e.ay, stop, w)];
       });
-      const last = edges[edges.length - 1]!;
-      if (last.bx > stop + 1e-7 && !(side === 'in' && last.by >= -snug)) edges = !last.r && Math.abs(last.ay - last.by) < 1e-9 ? [...edges.slice(0, -1), lineEdge(last.ax, last.ay, stop, last.by)] : [...edges, lineEdge(last.bx, last.by, stop, last.by)];
+      const more = (q: Edge[]): Edge[] => {
+        const last = q[q.length - 1]!;
+        if (!(last.bx > stop + 1e-7 && !(side === 'in' && last.by >= -snug))) return q;
+        return !last.r && Math.abs(last.ay - last.by) < 1e-9 ? [...q.slice(0, -1), lineEdge(last.ax, last.ay, stop, last.by)] : [...q, lineEdge(last.bx, last.by, stop, last.by)];
+      };
+      [edges, bare] = [more(till(edges)), more(till(bare))];
       dips = dips.flatMap((q) => (q.from <= stop ? [] : [q.to >= stop ? q : { ...q, to: stop }]));
     }
-    form[side] = { edges, dips };
+    form[side] = { edges, dips, bare };
   }
   const every = [...sides.out, ...sides.in];
   const b = boxOf(every);

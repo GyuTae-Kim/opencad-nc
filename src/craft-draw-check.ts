@@ -23,7 +23,7 @@ import { Road, Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge
 
 /** 점에서 잰 두께는 점 사이의 봉우리보다 얇다. 남는 데가 있으면 길을 지을 때 봉우리까지 찾은 두께로 말한다: 그보다 두꺼우면 이미 막았다 */
 const peaked = (thick: number, cut: CraftCut, tol: number): number => (thick > 2 * tol ? Math.max(thick, cut.corner) : thick);
-type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab' | 'line' | 'edge'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null };
+type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab' | 'line' | 'edge'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null; bites?: number[] };
 
 /** 두 토막 사이의 가장 가까운 거리. 가장 가까운 두 점은 끝이거나, 두 토막에 함께 수직인 줄 위에 있다 */
 export function apart(e: Edge, f: Edge): number {
@@ -189,6 +189,7 @@ export function* measureLine(p: CraftPart, cut: CraftCut, b: { from: number; to:
 }
 /**
  * 649차: 모따기. 모서리의 점마다 살 쪽으로 몇 군데의 높이를, 원뿔 날이 쓸고 간 가장 낮은 데로 다시 재어 넣은 폭에서 나온 기운 면과 견준다.
+ * 651차: 층을 나눴으면 모서리의 점마다 층 하나가 더 내려간 깊이가 넣은 값을 넘지 않아야 하고, 날에 수직인 두께(깊이 × sin(각 ÷ 2))를 층마다 준다.
  * 도면의 모서리와 실제의 모서리(앞 공구가 남긴 둥근 귀 — cut.draw.rim)가 다른 데는, 반지름이 prior인 앞 공구가 정말 들어가지 못하는 데여야 한다. size = [폭, 깊이]
  */
 export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { from: number; to: number }, m: Moves, arcs: Arcs, tol: number): Generator<void, DrawSeen> {
@@ -213,7 +214,8 @@ export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { fr
     return on;
   };
   let [deep, least, n] = [Infinity, Infinity, 0];
-  const low: Edge[] = [];
+  /** 옆으로 간 높이마다의 토막들 */
+  const levels = new Map<number, Edge[]>();
   for (const { e, z0, z1, line, ran } of cutsIn(b, m, arcs)) {
     if (++n % 128 === 0) yield;
     const z = Math.min(z0, z1);
@@ -222,13 +224,18 @@ export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { fr
     if (!ran && !sided(e.ax, e.ay)) return no('over', line);
     if (!holds(e, (x, y) => nominal.dist(x, y, 2 * off + lengthOf(e)), off - tol, tol / 4)) return no('over', line);
     if (edge!.avoid.length && !holds(e, (x, y) => keep.dist(x, y, 2 * cut.reach! + lengthOf(e)), off + edge!.wide - tol, tol / 4)) return no('over', line);
-    if (Math.abs(z0 - z1) < tol / 10) low.push(e);
+    if (Math.abs(z0 - z1) >= tol / 10) continue;
+    const l = levels.get(z);
+    if (l) l.push(e);
+    else levels.set(z, [e]);
   }
   const want = cut.top - edge!.wide * k - edge!.lift;
   if (Math.abs(deep - want) > tol || (edge!.done && deep <= edge!.done.floor)) return no('deep');
   yield;
   // ── 기운 면 ──
-  const done = new Walls(size, low);
+  const floors = [...levels].sort(([p], [q]) => q - p).map(([z, l]) => ({ z, w: new Walls(size, l), bite: 0 }));
+  const done = floors[floors.length - 1]?.w;
+  if (!done || floors.length !== cut.layers) return no('step');
   const hair = tol / 40;
   const shelf = new Shelf<null>(size);
   for (const e of rim) shelf.add(e, null);
@@ -263,6 +270,12 @@ export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { fr
             // 그 저쪽 모서리에는 공구가 들어가지 못했을 수 있다: 이 모서리에서 낸 만큼은 낮아야 한다
             if (now <= cut.top - edge!.wide * (1 - q) * k + tol) {
               if (!q) {
+                let was = cut.top;
+                for (const f of floors) {
+                  const at = Math.min(was, f.z + Math.max(0, f.w.dist(u, v) - cone.tip / 2) * k);
+                  f.bite = Math.max(f.bite, was - at);
+                  was = at;
+                }
                 widest = Math.max(widest, off + edge!.wide - d);
                 least = Math.min(least, off + edge!.wide - d);
               }
@@ -275,7 +288,10 @@ export function* measureEdge(p: CraftPart, cut: CraftCut, prior: number, b: { fr
       }
   if (!(widest > 0)) return no('edge');
   if (thick > cut.corner + 2 * tol) return no('left');
-  return { size: [widest, widest * k], floor: deep, thin: 0, thick, step: cut.top - deep - edge!.lift, tab: null };
+  const step = floors.reduce((q, f) => Math.max(q, f.bite), 0);
+  if ((edge!.down && step > edge!.down + tol) || (edge!.last && floors[floors.length - 1]!.bite > edge!.last + tol)) return no('step');
+  const sin = Math.sin((cone.point * Math.PI) / 360);
+  return { size: [widest, widest * k], floor: deep, thin: 0, thick, step, tab: null, bites: floors.map((f) => f.bite * sin) };
 }
 
 export function* measureDraw(p: CraftPart, cut: CraftCut, stockBox: readonly [number, number, number, number], bottom: number, b: { from: number; to: number }, m: Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>, arcs: Pick<NcArcs, 'center' | 'sweep'>, tol: number): Generator<void, DrawSeen> {

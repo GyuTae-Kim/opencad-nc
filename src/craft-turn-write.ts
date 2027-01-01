@@ -125,7 +125,7 @@ export function writeTurn(job: TurnCraftJob, cuts: readonly TurnCut[], h: TurnCr
       const off = t.offset ?? t.call;
       // 648차: 저장한 파일을 다시 열어도 깎기 탭이 바와 드릴의 끝을 안다(sim/turn-setup.ts가 읽는다)
       const bar = p.side === 'in' && t.bar > 0 ? ` BAR=${plain(t.bar)}` : '';
-      const about = p.kind === 'drill' ? `DRILL_${plain(t.dia)} TIP=${plain(t.angle)}` : p.kind === 'groove' || p.kind === 'part' ? `GROOVE W=${plain(t.width)} R${plain(t.r)} SET AT CHUCK SIDE EDGE` : p.kind === 'thread' ? `${p.side === 'in' ? 'ID' : 'OD'} THREAD SET AT TIP CENTER${bar}` : `${p.side === 'in' && p.kind !== 'face' ? 'BORING' : 'OD TURN'} CR=${plain(t.r)}${p.kind === 'face' ? '' : bar}`;
+      const about = p.kind === 'drill' ? `DRILL_${plain(t.dia)} TIP=${plain(t.angle)}` : p.kind === 'groove' || p.kind === 'part' ? `GROOVE W=${plain(t.width)} R${plain(t.r)} SET AT CHUCK SIDE EDGE` : p.kind === 'thread' ? `${p.side === 'in' ? 'ID' : 'OD'} THREAD SET AT TIP CENTER${bar}` : `${p.side === 'in' && p.kind !== 'face' ? 'BORING' : t.way === 'front' ? 'OD TURN TO FRONT' : 'OD TURN'} CR=${plain(t.r)}${p.kind === 'face' ? '' : bar}`;
       if (sie) put(`T${t.call} D${off} ${say(about)}`);
       else if (lcnc) put(`T${t.call} M6 G43 H${off} ${say(`T${t.call} ${about}`)}`);
       else put(`T${String(t.call).padStart(2, '0')}${String(off).padStart(2, '0')} ${say(about)}`);
