@@ -169,6 +169,7 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 646차: 가공 짓기 상자 — 상자의 묶음(h3)과 가공 하나의 제목(h4)
   // 647차: 선반의 가공 짓기 — 모양의 표(h4)와 가공 하나의 제목(h4)
   // 653차: 구멍 묶음의 칸 — 가공 하나의 제목(h4) 아래의 묶음마다의 제목과 「공구」(h5)
+  'src/app/craft-flip-ui.ts': ['h4'],
   'src/app/craft-holes-ui.ts': ['h5', 'h5'],
   'src/app/craft-section-ui.ts': ['h4'],
   'src/app/craft-turn-ui.ts': ['h3', 'h4', 'h4', 'h4', 'h4'],
@@ -219,6 +220,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/cost-ui.ts': ['ce-head', 'ce-head'],
   'src/app/swap-ui.ts': ['ce-head'],
   'src/app/rest-ui.ts': ['ce-head'],
+  'src/app/craft-flip-ui.ts': ['cr-title'],
   'src/app/craft-section-ui.ts': ['cr-title'],
   'src/app/craft-turn-ui.ts': ['ce-head', 'cr-title', 'cr-title'],
   'src/app/craft-two-ui.ts': ['cr-title'],

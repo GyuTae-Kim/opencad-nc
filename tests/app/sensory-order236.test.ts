@@ -56,7 +56,23 @@ const TEXTS: readonly Text[] = [
   { row: 'A23', text: '고른 선의 왼쪽 끝', keys: 1, what: '축이 놓인 도면의 자리(고르는 값, 650차)', judge: '셈 밖' },
   { row: 'A23', text: '고른 선의 오른쪽 끝', keys: 1, what: '축이 놓인 도면의 자리(고르는 값, 650차)', judge: '셈 밖' },
   { row: 'A23', text: '왼쪽이 척, 오른쪽이 앞면입니다.', keys: 1, what: '단면 그림의 풀이(치수는 그림 밑의 글에, 점선과 굵은 선은 선의 꼴로 가름, 650차)', judge: '셈 밖' },
-  { row: 'A20', text: '소재의 왼쪽 앞 귀', keys: 1, what: '작업 원점을 두는 소재의 귀(646차)', judge: '셈 밖' },
+  { row: 'A20', text: '소재의 왼쪽 앞 귀', keys: 2, what: '작업 원점을 두는 소재의 귀(646차)', judge: '셈 밖' },
+  // 654차: 뒤집어 물린 부품의 옆과 그 그림의 풀이
+  { row: 'A29', text: '바이스는 조가 무는 옆의 바깥을 넣은 높이까지 모두 막는 것으로 보고 공구의 날이 닿는지 봤습니다. 홀더와 클램프, 평행대의 자리는 보지 않았습니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '왼쪽과 오른쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '앞면을 깎은 부품을 넘겨 다 깎은 윗면을 받침에 붙이고 뒷면을 깎습니다. 왼쪽과 오른쪽, 앞과 뒤는 넘겨 물린 뒤에 본 것입니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: 'X 둘레(앞뒤로 넘김: 왼쪽은 그대로)', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '왼쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '오른쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '조의 윗면까지({0})가 첫 물림에서 깎은 옆의 높이({1})보다 높아, 그 위에 남은 소재의 턱을 물게 됩니다. 조를 낮추거나 첫 물림에서 더 깊이 깎으십시오.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '바이스로 왼쪽과 오른쪽 옆을 뭅니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '넘긴 뒤 소재의 왼쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '넘긴 뒤 깎은 둘레의 왼쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '넘긴 뒤 소재의 오른쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '넘긴 뒤 깎은 둘레의 오른쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '부품을 X 둘레로 넘깁니다. 왼쪽은 그대로 왼쪽이고, 앞에 있던 옆이 뒤로 갑니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '부품을 Y 둘레로 넘깁니다. 앞은 그대로 앞이고, 왼쪽에 있던 옆이 오른쪽으로 갑니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A29', text: '왼쪽(1)은 첫 물림, 오른쪽(2)은 넘긴 뒤를 위에서 본 것입니다. 점선이 넘기는 축, ●가 같은 귀, +가 영점입니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
   { row: 'A19', text: '네모난 것', keys: 1, what: '소재 고르기의 부품의 꼴(네모 · 둥근 것 · 육각 — 고르는 값의 이름, 642차)', judge: '셈 밖' },
   { row: 'A19', text: '왼쪽 끝에서부터 {0}', keys: 1, what: '봉을 자르는 그림의 풀이(같은 길이와 수가 위의 표에 있음, 642차)', judge: '셈 밖' },
   { row: 'A18', text: '위쪽에 남은 살', keys: 1, what: '남은 살이 붙은 부품의 면 이름', judge: '셈 밖' },
@@ -123,6 +139,19 @@ const CODES: readonly Code[] = [
   { row: 'C28', file: 'src/app/craft-section-ui.ts', part: '왼쪽이 척, 오른쪽이 앞면입니다.', judge: '셈 밖' },
   { row: 'C26', file: 'src/app/craft-draw-ui.ts', part: "put('모양의 왼쪽 앞 귀'", judge: '셈 밖' },
   { row: 'C27', file: 'src/app/craft-ui.ts', part: "['left', '선의 왼쪽으로(○에서 볼 때)']", judge: '셈 밖' },
+  // 654차: 뒤집어 물린 부품의 옆(기계 앞에서 본 부품의 자리)과 그림의 풀이, 도면의 글에서 아랫면을 뜻하는 낱말
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "const WAYS: readonly", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "앞면을 깎은 부품을 넘겨 다 깎은 윗면을", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "'X 둘레(앞뒤로 넘김: 왼쪽은 그대로)'", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "pick('zx', 'X0의 자리'", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "그 위에 남은 소재의 턱을 물게 됩니다", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "'바이스로 왼쪽과 오른쪽 옆을 뭅니다.'", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "const X: Record<Side3, string>", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "'X0 Y0은 소재의 왼쪽 앞 귀입니다.'", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "부품을 X 둘레로 넘깁니다.", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "왼쪽(1)은 첫 물림, 오른쪽(2)은", judge: '셈 밖' },
+  { row: 'C30', file: 'src/app/craft-ui.ts', part: '바이스는 조가 무는 옆의 바깥을', judge: '셈 밖' },
+  { row: 'C30', file: 'src/callout.ts', part: '하면\\s*에서', judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "[['box', '네모난 것']", judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "class: 'by-bar', 'aria-label': '자르는 그림'", judge: '셈 밖' },
   { row: 'C21', file: 'src/app/target-ui.ts', part: '`아래쪽에 남은 살 ${deep} ${u}`', judge: '셈 밖' },
@@ -207,9 +236,10 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     expect(TEXTS.filter((t) => used.get(t) !== t.keys).map((t) => `${t.row} ${t.text}: ${used.get(t) ?? 0}/${t.keys}`)).toEqual([]);
     // 642차: 68 → 70(소재 고르기의 부품의 꼴 · 봉을 자르는 그림의 풀이)
     // 650차: 76 → 81(도면의 단면에서 척과 축의 자리 넷 · 그림의 풀이)
-    expect(keys.length).toBe(81);
+    // 654차: 81 → 97(뒤집어 물린 부품의 왼쪽 · 오른쪽 옆과 무는 높이)
+    expect(keys.length).toBe(97);
     // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(75);
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(91);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });

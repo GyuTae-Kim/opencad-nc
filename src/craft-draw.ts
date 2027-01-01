@@ -163,7 +163,7 @@ export function holds(e: Edge, f: (x: number, y: number) => number, need: number
   return f(e.ax, e.ay) >= need - fine / 100 && f(e.bx, e.by) >= need - fine / 100 && go(0, 1);
 }
 /** 고리 위의 점들: 토막의 두 끝과 gap마다 */
-function* along(l: readonly Edge[], gap: number): Generator<{ x: number; y: number; e: Edge; k: number; s: number; at: number }> {
+export function* along(l: readonly Edge[], gap: number): Generator<{ x: number; y: number; e: Edge; k: number; s: number; at: number }> {
   let at = 0;
   for (const [k, e] of l.entries()) {
     const len = lengthOf(e);
@@ -336,11 +336,14 @@ export function* makeDraw(a: DrawAsk): Generator<void, DrawMade | DrawFail> {
   const necks = (g: DrawMade | DrawFail): number[] => (Array.isArray(g) ? [] : g.left.flatMap((l) => (l.neck ? [l.t] : [])));
   if (fault(got) < 0 || (!fault(got) && !necks(got).length)) return got;
   const again = yield* trace(a, fine / 10);
-  if (fault(again)) return got;
-  if (fault(got)) return again;
-  // 목의 수가 줄거나, 열린 목 하나가 작은 목 둘로 남아도 남는 두께의 합이 뚜렷이 줄면 열린 것이다
-  const sum = (l: readonly number[]): number => l.reduce((q, t) => q + t, 0);
-  return necks(again).length < necks(got).length || sum(necks(again)) < sum(necks(got)) - a.dia / 20 ? again : got;
+  if (Array.isArray(again)) return got;
+  if (Array.isArray(got)) return again;
+  return necks(again).length < necks(got).length || opened([{ edges: got.wall }], [{ edges: again.wall }], a.dia / 2) ? again : got;
+}
+/** 조금 당겼더니 못 들어가던 데로 길이 이어졌나: 당긴 것만으로는 길이가 바뀌지 않는다. 남는 두께로는 알 수 없다 — 큰 목 하나가 열려 작은 목 여럿이 남기도 한다(654차) */
+export function opened(was: readonly { edges: readonly Edge[] }[], now: readonly { edges: readonly Edge[] }[], r: number): boolean {
+  const long = (l: typeof was): number => l.reduce((n, c) => c.edges.reduce((q, e) => q + lengthOf(e), n), 0);
+  return long(now) > long(was) + r / 10;
 }
 function* trace(a: DrawAsk, shrink: number): Generator<void, DrawMade | DrawFail> {
   const { draw, out, mm } = a;

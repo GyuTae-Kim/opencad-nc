@@ -12,11 +12,20 @@
  * | Sinumerik | `CYCLE84(RTP,RFP,SDIS,DP,DPR,DTB,SDAC,MPIT,PIT,POSS,SST,SST1)` | 840D 사이클 설명서 04.00판 2-65쪽 |
  * | Heidenhain | `CYCL DEF 207`(Q200 · Q201 · Q239 · Q203 · Q204) | iTNC 530 사용 설명서 298 · 299쪽 |
  * | LinuxCNC | `G33.1 Z K` | G 코드 설명서(524차가 읽음): 끝점까지 맞물려 들어갔다 제자리로 나온다 |
+ *
+ * - 654차: 리머는 이송으로 들어갔다 같은 이송으로 나온다. 사이클을 설명서에서 읽은 컨트롤러만 사이클로 적고, 나머지는 G1로 들어가 G1로 나오게 풀어 적는다(어느 컨트롤러에서나 뜻이 같다).
+ *
+ * | 컨트롤러 | 리머 | 근거 |
+ * |---|---|---|
+ * | LinuxCNC | `G85 Z R F` | G 코드 설명서 G85: R까지 그 이송으로 나온 뒤 급속 |
+ * | Sinumerik | `CYCLE85(RTP,RFP,SDIS,DP,DPR,DTB,FFR,RFF)` | 840D 사이클 설명서 04.00판 2-76쪽(565차가 읽음), 840D sl 조작 설명서 296쪽(525차가 읽음): RFF로 나온다 |
+ * | Heidenhain | `CYCL DEF 201`(Q200 · Q201 · Q206 · Q211 · Q208 · Q203 · Q204) | TNC 410 사용 설명서 127쪽(525차가 읽음): Q208이 0이면 들어간 이송으로 나온다 |
+ * | Fanuc · Haas · Mach3 · GRBL | `G1` 둘 | 제조사의 G85 쪽을 읽지 못했다 |
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
  */
-import { drills, lowOf, type CraftCut, type CraftJob, type CraftPart } from './craft';
+import { drills, lowOf, stockShape, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { MOVE_FEED, MOVE_RAPID, type NcDialect } from './model';
 import { NcWriter, type Planned } from './nc-write';
 
@@ -31,6 +40,8 @@ export interface CraftHead {
   cool: boolean;
   /** 653차: Fanuc의 탭을 강성으로 켜는 법. m29 = 앞줄에 M29 S, set = 기계의 설정이 강성이라 G84만(사람이 고른다) */
   rigid?: 'm29' | 'set' | null;
+  /** 654차: 두 번 물리면 몇째 물림인지와 뒤집는 쪽 · 영점의 자리. 원점의 줄 대신 머리에 적는다(컨트롤러 화면에 나오는 글자만) */
+  say?: readonly string[];
 }
 /** 653차: 그 컨트롤러에 탭을 지을 수 없는 까닭(없으면 null). unread = 제조사의 설명서를 읽지 못함, loose = 이송이 주축과 맞물리지 않음, none = 탭이 없음, inch = CYCLE84의 피치가 mm뿐임, rigid = 켜는 법을 고르지 않음, digits = 피치를 적는 자리가 모자라 나사의 끝에서 0.01 mm 넘게 어긋남(1/32인치를 .0313으로) */
 export type TapFault = 'unread' | 'loose' | 'none' | 'inch' | 'rigid' | 'digits';
@@ -60,7 +71,7 @@ export interface CraftText {
   changes: number;
 }
 const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING' };
-const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP' } as const;
+const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP', sink: 'COUNTERSINK', ream: 'REAMER' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
 const flat = (a: { cx: number; cy: number; sweep: number }, x: number, y: number): number => Math.hypot(x - a.cx, y - a.cy) * (1 - Math.cos(Math.min(Math.PI, Math.abs(a.sweep)) / 2));
@@ -71,14 +82,15 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
   const { num, plain, at } = { num: (v: number) => w.num(v), plain: (v: number) => w.plain(v), at: (v: number) => w.at(v) };
   const put = (...l: string[]): void => w.put(...l);
   const { stock } = job;
-  const c = job.origin === 'corner' ? 0 : -0.5;
+  const box = stockShape(job);
+  const [x0, y0, x1, y1] = [box.x - box.hx, box.y - box.hy, box.x + box.hx, box.y + box.hy];
   const safe = at(job.safe);
   const lift = hei ? ['L Z+0 R0 FMAX M91'] : sie ? ['SUPA G0 Z0 D0'] : grbl ? [] : h.dialect === 'linuxcnc' ? ['G53 G0 Z0.'] : ['G91 G28 Z0.', 'G90'];
-  const title = [`STOCK X${plain(at(stock.x * c))} Y${plain(at(stock.y * c))} Z${plain(at(stock.bottom))} TO X${plain(at(stock.x * (c + 1)))} Y${plain(at(stock.y * (c + 1)))} Z${plain(at(stock.top))}`, `ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`, 'RUN ONCE IN THE AIR FIRST', ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
+  const title = [`STOCK X${plain(at(x0))} Y${plain(at(y0))} Z${plain(at(stock.bottom))} TO X${plain(at(x1))} Y${plain(at(y1))} Z${plain(at(stock.top))}`, ...(h.say ?? [`ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`]), 'RUN ONCE IN THE AIR FIRST', ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
 
   // ── 머리 ──
   if (hei) {
-    put(`BEGIN PGM CRAFT ${h.inch ? 'INCH' : 'MM'}`, `BLK FORM 0.1 Z X${num(stock.x * c)} Y${num(stock.y * c)} Z${num(stock.bottom)}`, `BLK FORM 0.2 X${num(stock.x * (c + 1))} Y${num(stock.y * (c + 1))} Z${num(stock.top)}`);
+    put(`BEGIN PGM CRAFT ${h.inch ? 'INCH' : 'MM'}`, `BLK FORM 0.1 Z X${num(x0)} Y${num(y0)} Z${num(stock.bottom)}`, `BLK FORM 0.2 X${num(x1)} Y${num(y1)} Z${num(stock.top)}`);
     put(...title.map((t) => w.say(t)), ...lift);
   } else {
     if (!sie) put('%');
@@ -175,7 +187,8 @@ function drill(w: NcWriter, cut: CraftCut, p: CraftPart, { dialect, rigid }: Cra
     w.now = { x, y, z: safe };
     return [from, w.lines.length];
   }
-  if (dialect === 'grbl') {
+  const ream = p.cycle === 'ream';
+  if (dialect === 'grbl' || (ream && dialect !== 'siemens' && dialect !== 'heidenhain' && dialect !== 'linuxcnc')) {
     for (const [x, y] of list) {
       w.go(MOVE_RAPID, x, y, safe, 0);
       w.go(MOVE_RAPID, x, y, r, 0);
@@ -185,28 +198,31 @@ function drill(w: NcWriter, cut: CraftCut, p: CraftPart, { dialect, rigid }: Cra
         const low = k === n ? z : w.at(r - peck * k);
         if (k > 1) w.go(MOVE_RAPID, x, y, w.at(Math.min(r, r - peck * (k - 1) + gap)), 0);
         w.go(MOVE_FEED, x, y, low, p.tool.plunge);
+        if (ream) w.go(MOVE_FEED, x, y, r, p.tool.plunge);
         w.go(MOVE_RAPID, x, y, k === n ? safe : r, 0);
       }
     }
     return null;
   }
   if (dialect === 'siemens') {
-    if (!tap) w.put(w.f(p.tool.plunge).trim());
+    if (!tap && !ream) w.put(w.f(p.tool.plunge).trim());
     const depth = `${num(safe)},${num(top)},${num(gap)},${num(z)}`;
     // SDAC 3 = 끝난 뒤 M3, PIT = 피치(양수면 오른나사), POSS 0, SST · SST1 = 들어갈 때와 나올 때의 회전수
     if (tap) w.put(`MCALL CYCLE84(${depth},,,3,,${tap},0,${w.plain(p.tool.spin)},${w.plain(p.tool.spin)})`);
+    else if (ream) w.put(`MCALL CYCLE85(${depth},,,${w.plain(p.tool.plunge)},${w.plain(p.tool.plunge)})`);
     else w.put(peck ? `MCALL CYCLE83(${depth},,,${num(peck)},0,0,0,1,1)` : `MCALL CYCLE81(${depth})`);
     for (const [x, y] of list) w.put(`X${num(x)} Y${num(y)}`);
     w.put('MCALL');
   } else if (dialect === 'heidenhain') {
     if (tap) w.put('CYCL DEF 207 RIGID TAPPING NEW ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q239=+${w.plain(p.pitch!)} ;PITCH ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE`);
+    else if (ream) w.put('CYCL DEF 201 REAMING ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q206=${num(w.rate(p.tool.plunge))} ;FEED RATE FOR PLNGNG ~`, `Q211=+0 ;DWELL TIME AT DEPTH ~`, `Q208=+0 ;RETRACTION FEED RATE ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE`);
     else w.put('CYCL DEF 200 DRILLING ~', `Q200=${num(gap)} ;SET-UP CLEARANCE ~`, `Q201=${num(w.at(z - top))} ;DEPTH ~`, `Q206=${num(w.rate(p.tool.plunge))} ;FEED RATE FOR PLNGNG ~`, `Q202=${num(peck || w.at(top - z))} ;PLUNGING DEPTH ~`, `Q210=+0 ;DWELL TIME AT TOP ~`, `Q203=${num(top)} ;SURFACE COORDINATE ~`, `Q204=${num(w.at(safe - top))} ;2ND SET-UP CLEARANCE ~`, `Q211=+0 ;DWELL TIME AT DEPTH`);
     for (const [x, y] of list) w.put(`L X${num(x)} Y${num(y)} R0 FMAX M99`);
   } else {
     const [x, y] = list[0]!;
     // M29와 G84 사이에는 S도 축 이동도 없어야 한다
     if (tap && rigid === 'm29') w.put(`M29 S${w.plain(p.tool.spin)}`);
-    w.put(`G98 ${tap ? 'G84' : peck ? 'G83' : 'G81'} X${num(x)} Y${num(y)} Z${num(z)} R${num(r)}${peck ? ` Q${num(peck)}` : ''}${w.f(p.tool.plunge)}`);
+    w.put(`G98 ${tap ? 'G84' : ream ? 'G85' : peck ? 'G83' : 'G81'} X${num(x)} Y${num(y)} Z${num(z)} R${num(r)}${peck ? ` Q${num(peck)}` : ''}${w.f(p.tool.plunge)}`);
     for (const [u, v] of list.slice(1)) w.put(`X${num(u)} Y${num(v)}`);
     w.put('G80');
   }

@@ -95,6 +95,8 @@ const TOFIXED: Record<string, number> = {
   // 647차: 선반의 단면 그림(SVG의 좌표)
   'craft-turn-ui.ts': 4,
   // 653차: 도면에서 읽은 값을 칸에 넣을 때의 반올림, 거친 나사의 피치(mm — 나사의 이름에 적을 수)
+  // 654차: 뒤집기 앞뒤의 그림의 좌표(SVG — 화면 글 아님)
+  'craft-flip-ui.ts': 15,
   'craft-holes-ui.ts': 3,
   'craft-two-ui.ts': 2,
   // 648차: 붙임살의 자리(%)와 원점의 칸에 다시 적는 값, 도면의 그림(SVG의 좌표), 윤곽의 이름(보이지 않는 열쇠)
@@ -147,6 +149,10 @@ const RAW_KEEP: readonly string[] = [
   // 화면의 몇째 칸인가(653차 — cardNo가 fmtInt로 짓는다)
   'craft-ui.ts: ${cardNo(x, k)}번',
   'craft-ui.ts: ${cardNo(x, c.part)}번',
+  // 둘레의 수와 몇 번 가공인가(654차 — 부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-flip-ui.ts: ${a}개',
+  'craft-flip-ui.ts: ${no(1, q.one)}번',
+  'craft-flip-ui.ts: ${no(2, q.two)}번',
   // 몇 번 가공인가(648차 — 앞에서 fmtInt로 지은 글이다)
   'craft-ui.ts: ${n}번',
   // 부품을 잘라 낸 뒤에 더 깎는 가공들(648차 — 앞에서 fmtInt로 지은 글이다)

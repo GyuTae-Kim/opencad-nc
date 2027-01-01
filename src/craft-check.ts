@@ -48,7 +48,8 @@ export interface CraftFact {
   /** 651차: 모따기의 층마다 날에 수직으로 먹은 두께 */
   bites?: number[];
 }
-export type CraftSeen = { ok: true; facts: CraftFact[] } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
+/** grid = 다시 읽은 글로 깎은 소재의 높이 */
+export type CraftSeen = { ok: true; facts: CraftFact[]; grid: HeightGrid } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
 
 /** 공구를 기계 끝까지 올리는 줄의 높이를 어림해 그렸다는 말은 잘못이 아니다 */
 const LIFTED = /기계 좌표 쪽 이동 — 작업 원점의 기계 위치를 몰라/;
@@ -134,7 +135,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   while (!engine.advance({ move: m.count, frac: 0 }, 8)) yield;
   const hit = engine.events[0];
   if (hit) return bad('rapid', made.blocks.find((b) => m.line[Math.max(0, hit.move)]! < b.to)?.part ?? -1, m.line[Math.max(0, hit.move)]!);
-  return { ok: true, facts };
+  return { ok: true, facts, grid };
 }
 
 function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {

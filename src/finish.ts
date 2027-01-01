@@ -78,6 +78,8 @@ export interface FinishSpot {
   /** 639차: 원뿔의 옆면이면 반각의 코사인(coneRidge에 곱한다) */
   lean?: number;
   h: number;
+  /** 654차: 다른 길이 골의 꼭대기를 깎고 지난 데가 있다. 남은 골은 h보다 높지 않다 */
+  most?: true;
   at: [number, number, number];
 }
 
@@ -105,7 +107,8 @@ export function heightAt(t: Pick<FinishSpot, 'r' | 's' | 'rho' | 'p' | 'r2' | 'c
 }
 /** 높이가 most를 넘지 않는 가장 큰 배수(1까지). 이송을 줄여도 되지 않으면 0 */
 export function timesFor(t: FinishSpot, most: number): number {
-  if (heightAt(t) <= most) return 1;
+  // 선반에서 다른 길이 골의 꼭대기를 깎고 지났으면 h가 그 이송의 골보다 낮다(654차)
+  if ((t.most && t.h <= most) || heightAt(t) <= most) return 1;
   if (heightAt(t, 1e-6) > most) return 0;
   let [lo, hi] = [0, 1];
   for (let k = 0; k < 60; k++) {
@@ -139,8 +142,11 @@ export function addSpot(out: FinishResult, t: FinishSpot): void {
   if (!had) return void out.spots.set(t.move, [t]);
   const own = had.find((x) => x.what === t.what);
   if (!own) had.push(t);
-  else if (t.h > own.h) Object.assign(own, t);
-  else return;
+  else {
+    if (t.most) own.most = true;
+    if (!(t.h > own.h)) return;
+    Object.assign(own, t);
+  }
   had.sort((a, b) => b.h - a.h);
 }
 export function addLack(out: FinishResult, why: FinishLack, move: number): void {

@@ -73,6 +73,13 @@ describe('선반의 이론 거칠기', () => {
     expect(turned(`${HEAD()}G0 X40. Z2.\nG1 Z-20. F0.1\nX52.\nG0 Z2.\nX39.\nG1 Z-20. F0.3\nX52.\nG0 Z2.\nX39.\nG1 Z-20. F0.4\nX52.\n${END}`).filter((t) => t.includes('od'))).toEqual([`11 od ${um(0.8, 0.3)}`]);
   });
 
+  it('654차: 뒤의 공구가 골의 꼭대기만 깎고 지나가면, 남은 골은 둘의 거리에 그 공구의 골을 더한 것이고 「그보다 높지 않음」으로 적는다', () => {
+    // ⌀40을 F0.8로(골 103 µm) 지난 뒤, 0.05 위를 F0.1로 지난다
+    const nc = parse(`${HEAD()}G0 X40. Z2.\nG1 Z-30. F0.8\nX52.\nG0 Z2.\nX40.1\nG1 Z-30. F0.1\nX52.\n${END}`, true);
+    const list = [...lathe(nc).spots.values()].flat().filter((t) => t.what === 'od' && nc.moves.line[t.move] === 6);
+    expect(list.map((t) => [nc.moves.line[t.move]! + 1, Number((t.h * 1000).toFixed(1)), !!t.most])).toEqual([[7, Number((50 + Number(um(0.8, 0.1))).toFixed(1)), true]]);
+    expect([timesFor(list[0]!, 0.06), timesFor(list[0]!, 0.04) < 1]).toEqual([1, true]);
+  });
   it('주속 일정에 분당 이송이면 지름과 막힌 회전수에 따라 달라지고, 회전당 이송은 그대로다. 보정을 켠 원호는 볼록과 오목이 다르다', () => {
     const css = (g: string, cap: number, f: string): string => turned(`${HEAD(g, `G50 S${cap}\nG96 S100 M3`)}G0 X40. Z2.\nG1 Z-20. F${f}\nX52.\n${END}`).find((t) => t.includes('od'))!;
     expect([css('G98', 500, '100.'), css('G98', 5000, '100.'), css('G99', 500, '0.15')]).toEqual([`8 od ${um(0.8, 0.2)}`, `8 od ${um(0.8, 100 / (100000 / (Math.PI * 40)))}`, `8 od ${um(0.8, 0.15)}`]);
