@@ -295,6 +295,20 @@ describe('떨어진 것에 닿는 차례', () => {
   });
 });
 
+it('모따기 공구에서 그은 선이 두 토막의 이음점을 꼭 지나도 모서리의 저쪽을 살로 잘못 보지 않는다(658차)', () => {
+  // 인치로 그린 둥근 네모 둘(포켓과 섬). 곧은 변과 둥근 귀의 이음점을 꼭 지나는 선이 어느 쪽과도 만나지 않는다고 나와, 지을 수 있는 모따기를 「박힌다」며 그쳤다
+  const q = Math.tan(Math.PI / 8);
+  const ring = (...l: (readonly [number, number])[]): Edge[] => l.map((_, k) => segEdge(seg(l.map(([x, y], i): Pt => [x, y, i % 2 ? 0 : q]), k)));
+  const pocket = ring([0.708661422, 0.818897639], [0.897637793, 0.629921262], [1.622047248, 0.629921259], [1.811023618, 0.818897641], [1.811023622, 1.307086618], [1.62204724, 1.496062988], [0.897637794, 1.496062989], [0.708661416, 1.307086619]);
+  const isle = ring([1.518363134, 0.849354715], [1.586638301, 0.917629882], [1.586638298, 0.995946816], [1.518363132, 1.064221988], [1.503190869, 1.064221987], [1.434915701, 0.995946815], [1.434915704, 0.91762988], [1.503190871, 0.849354713]);
+  const shape = { loops: [pocket], islands: [isle], stop: false };
+  const parts: Partial<CraftPart>[] = [
+    { kind: 'cavity', tool: { ...MILL, dia: 0.2362 }, floor: -0.1181, down: 0.1181, side: 0.1181, draw: draw(shape) },
+    { kind: 'edge', tool: { ...VEE, dia: 0.3937, cone: { point: 120, tip: 0.0787 } }, draw: draw({ ...shape, edge: { wide: 0.0197, lift: 0.0591, avoid: [], done: null } }) },
+  ];
+  const r = run(makeCraft({ ...jobOf(...parts), stock: { x: 2.5, y: 2.1, top: 0, bottom: -0.3 }, safe: 1, gap: 0.04, clear: 0.08, mm: 25.4 }));
+  expect(r.ok ? 'ok' : r.whys.map((w) => w.text)).toBe('ok');
+});
 it('되돌아간 선을 뒤집어도 같은 토막이다', () => {
   const l = strand([0, 0], [10, 0, 0.5], [10, 10]).edges;
   expect(reversed(reversed(l)).map((e) => [e.ax, e.ay, round(e.sweep)])).toEqual(l.map((e) => [e.ax, e.ay, round(e.sweep)]));

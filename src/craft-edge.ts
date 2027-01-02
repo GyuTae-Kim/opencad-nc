@@ -298,13 +298,10 @@ export function* makeEdge(a: EdgeAsk): Generator<void, EdgeMade | [DrawFault, ..
   for (const e of wallEdges) rimShelf.add(e, null);
   /** 모서리의 저쪽(깎을 살 쪽)인가 */
   const beyond = (x: number, y: number, u: number, v: number): boolean => {
-    const ray = lineEdge(x, y, u, v);
-    let n = 0;
-    rimShelf.near(...ballOf(ray), (e) => {
-      n += meets(ray, e).length;
-      return false;
-    });
-    return n > 0;
+    const over = (ray: Edge): boolean => rimShelf.near(...ballOf(ray), (e) => meets(ray, e).length > 0);
+    // 658차: 두 토막이 이어지는 점을 꼭 지나는 선은 어느 쪽과도 만나지 않는다고 나올 수 있다. 머리카락만큼 비켜 한 번 더 본다
+    const by = fine / 4 / (Math.hypot(u - x, v - y) || 1);
+    return over(lineEdge(x, y, u, v)) || over(lineEdge(x, y, u + (v - y) * by, v - (u - x) * by));
   };
   const recessed = a.top < a.high - fine;
   /** 공구의 끝에서 이 반지름인 데의 높이 */

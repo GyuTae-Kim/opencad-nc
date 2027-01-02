@@ -45,6 +45,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 120_000,
+    // 658차: 앱을 띄우는 준비(beforeAll)의 기본 10초도 바쁜 CI 기계에서 모자란다
+    hookTimeout: 120_000,
     // 585차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
     ...localWorkers,
     // 266차: jsdom 시험 파일 끝에 앱이 남긴 시계를 비운다(환경을 닫은 뒤 울려 「document is not defined」로 실행이 실패 — main 배포 #310)

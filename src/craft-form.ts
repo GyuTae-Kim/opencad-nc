@@ -36,6 +36,8 @@ export interface Nook {
   w: number;
   t: number;
 }
+/** 두께 t의 둥근 살이 귀에서 겉을 따라 이어지는 길이(d = 노즈의 원) */
+export const farOf = (t: number, d: number): number => Math.sqrt(t * t + 2 * t * d);
 
 const TINY = 1e-7;
 const HALF = Math.PI / 2;

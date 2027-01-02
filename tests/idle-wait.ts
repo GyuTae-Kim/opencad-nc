@@ -8,6 +8,8 @@ import { performance as real } from 'node:perf_hooks';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 export const IDLE_MAX = 8_000;
+/** 시간을 적지 않은 vi.waitFor가 기다리는 한도(658차). vitest의 기본 1초는 바쁜 CI 기계에서 셈이 끝나기 앞에 지나, 로컬에서는 통과하고 CI에서만 떨어졌다. 참이 되면 바로 끝나므로 통과하는 시험은 느려지지 않는다 */
+export const WAIT_MAX = 10_000;
 /** 정말 기다려야 하는 시험(자식 프로세스를 돌림) — 파일마다 까닭과 함께 */
 export const WAITS: Readonly<Record<string, string>> = {};
 
@@ -30,4 +32,6 @@ beforeEach(() => {
 afterEach((c) => checkIdle(c.task.file.name, c.task.name, real.eventLoopUtilization(from).idle, (line) => console.log(line)));
 
 const waitFor = vi.waitFor;
-vi.waitFor = (check, how) => waitFor(check, { interval: 5, ...(typeof how === 'number' ? { timeout: how } : how) });
+type How = Parameters<typeof waitFor>[1];
+export const waitHow = (how: How): Exclude<How, number | undefined> => ({ interval: 5, timeout: WAIT_MAX, ...(typeof how === 'number' ? { timeout: how } : how) });
+vi.waitFor = (check, how) => waitFor(check, waitHow(how));

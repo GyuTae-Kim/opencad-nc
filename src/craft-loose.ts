@@ -6,6 +6,7 @@
  * | 바깥 둘레(네모 · 둥근 · 도면), 붙임살 없이 | 부품(part): 윤곽에 남길 살을 더한 것 |
  * | 도면의 포켓 | 남긴 섬(isle) |
  * | 도면의 포켓, 벽을 따라 한 줄로 붙임살 없이 | 가운데의 조각(slug): 벽에서 남길 살과 공구 지름보다 안쪽 |
+ * | 홈 깎기(658차): 트인 두 끝 사이로 바닥까지 | 도면의 선과 같다 |
  * | 도면의 선 | 선이 닫혔거나 스스로 만나거나, 이미 뚫린 데와 두 번 만나면 조각(piece). 어느 쪽이 떨어지는지 모르므로 뒤의 가공을 모두 센다 |
  *
  * **닿는가**: 뒤의 가공이 깎는 길에서 공구의 원이 떨어진 것에 닿거나 스친다(0.01 mm 안). 그 윗면보다 높은 이동과 급속은 보지 않는다.
@@ -106,8 +107,8 @@ export function* partedBy(job: CraftJob, cuts: readonly CraftCut[]): Generator<v
       for (const c of cuts.slice(i + 1)) if (yield* touches(c, c.reach ?? job.parts[c.part]!.tool.dia / 2, piece, tol)) after.push(c.part);
       out.push({ part: cut.part, what, after, tab: ringed && what !== 'isle' });
     }
-    if (p.kind === 'line') {
-      if (splits(cut.draw!.wall, r, tol, bores, (x, y) => inside(stock, x, y))) out.push({ part: cut.part, what: 'piece', after: cuts.slice(i + 1).map((c) => c.part), tab: false });
+    if (p.kind === 'line' || p.slot) {
+      if (splits(cut.slot?.road ?? cut.draw!.wall, cut.slot ? cut.slot.half + r : r, tol, bores, (x, y) => inside(stock, x, y))) out.push({ part: cut.part, what: 'piece', after: cuts.slice(i + 1).map((c) => c.part), tab: false });
     } else bores.push({ r, w: new Walls(size, [...tracks(cut)].flatMap(({ e, how, z0, z1 }) => (how && Math.max(z0, z1) <= bottom + 1e-9 ? [e] : []))) });
   }
   return out;
