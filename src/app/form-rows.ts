@@ -46,7 +46,8 @@ interface Form {
   date(label: string, shown: string, value: string, set: (v: string) => void): HTMLElement;
   text(label: string, shown: string, value: string, set: (v: string) => void, holder?: string, key?: string): HTMLElement;
   check(text: Node | string, on: boolean, set: (v: boolean) => void): HTMLElement;
-  pick(label: string, value: string, options: readonly (readonly [string, string])[], set: (v: string) => void): HTMLSelectElement;
+  /** key = 662차: 치수표가 규격마다 고를 수 있는 칸의 이름 */
+  pick(label: string, value: string, options: readonly (readonly [string, string])[], set: (v: string) => void, key?: string): HTMLSelectElement;
   row(label: string, name: Node, ...c: (HTMLElement | null)[]): HTMLElement;
 }
 /** 칸에 이름과 보이는 글(번역층이 옮기지 않는 것)을 단다 */
@@ -97,8 +98,9 @@ export function formOf(changed: () => void): Form {
       el.addEventListener('change', () => set(el.checked));
       return h('label', { class: 'qu-check' }, el, typeof text === 'string' ? h('span', {}, text) : text);
     },
-    pick(label, value, options, set) {
-      const el = h('select', { class: 'select', 'aria-label': label }, ...options.map(([v, t]) => h('option', { value: v }, t)));
+    pick(label, value, options, set, key = '') {
+      const el = h('select', { class: 'select', 'aria-label': label }, ...options.map(([v, t]) => h('option', { value: v, ...(key ? { 'data-name': t } : {}) }, t)));
+      keyed(el, key, label);
       el.value = value;
       el.addEventListener('change', () => set(el.value));
       return el;

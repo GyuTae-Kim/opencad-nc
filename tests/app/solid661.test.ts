@@ -79,7 +79,7 @@ afterAll(() => {
 
 it('모형과 단위와 자리를 비우면 무엇이 비었는지 말하고, 다 넣으면 모형을 피해 지은 글을 낸다. 모형보다 작은 소재와 두 번 물리는 일감에는 짓지 않는다', async () => {
   expect(body()).toContain('1번 가공: 3D 모형, 내려가는 각');
-  expect(box().querySelector('.cr-card')!.textContent).toContain('볼로 마저 다듬는 길은 아직 짓지 않습니다.');
+  expect(box().querySelector('.cr-card')!.textContent).toContain('둥근 면과 기운 벽에 남는 계단은 「3D 모형의 다듬기」를 뒤에 더해 깎습니다.');
   put(key('#3', 'angle'), '5');
   give('part.stl', stl(part));
   await vi.waitFor(() => expect(body()).toContain('1번 가공: 모형의 단위, 모형의 왼쪽 앞 귀의 X, 모형의 왼쪽 앞 귀의 Y, 모형의 가장 높은 데의 Z'), SOON);
@@ -100,10 +100,10 @@ it('모형과 단위와 자리를 비우면 무엇이 비었는지 말하고, �
   const placed = { key: `part.stl ${84 + 50 * part.length}`, unit: 'inch', up: 0, spin: 0, part: null, x: 2, y: 1, z: 0 };
   begin([rough, { id: 4, kind: 'bolt', call: '5', dia: 3, spin: 1000, plunge: 100, x: 20, y: 5, w: 4, n: 2, start: 0, floor: -5, cycle: 'drill' }], { model: placed });
   await vi.waitFor(() => expect(body()).toContain('모형이 소재의 오른쪽으로 974 나갑니다.'), SOON);
-  expect([button('새 문서로 열기').disabled, ...['모형이 소재의 바닥 아래로 290.8 나갑니다.', '2번 가공: 3D 모형의 황삭과 한 글에는 윗면 깎기만 함께 넣을 수 있습니다.'].map((t) => body().includes(t)), untold()]).toEqual([true, true, true, []]);
+  expect([button('새 문서로 열기').disabled, ...['모형이 소재의 바닥 아래로 290.8 나갑니다.', '2번 가공: 3D 모형을 깎는 글에는 황삭 하나와 다듬기, 윗면 깎기만 함께 넣을 수 있습니다.'].map((t) => body().includes(t)), untold()]).toEqual([true, true, true, []]);
   button('닫기').click();
   begin([rough], { model: { ...placed, unit: 'mm' }, twice: true });
-  await vi.waitFor(() => expect(body()).toContain('두 번 물리는 일감에서는 3D 모형의 황삭을 아직 짓지 않습니다'), SOON);
+  await vi.waitFor(() => expect(body()).toContain('두 번 물리는 일감에서는 3D 모형으로 아직 짓지 않습니다'), SOON);
 });
 
 it('면이 하나 빠진 모형과 깨진 세모가 있는 모형으로는 짓지 않고, 다른 모형을 열면 앞의 단위와 자리를 비운다', async () => {

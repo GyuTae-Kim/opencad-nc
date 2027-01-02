@@ -4,7 +4,7 @@
  * - 단위 · 놓는 자리 · 공구 · 층의 깊이 · 옆 폭 · 남길 살은 앱이 정하지 않는다. 파일에 단위가 적혀 있어도(3MF) 사람이 고른다. 크기를 함께 보여 틀린 단위를 알아보게 한다.
  * - 읽지 못한 세모가 있거나 면이 닫히지 않은 모형으로는 짓지 않는다: 빠진 면이 있는 자리를 공구가 파먹어도 견줄 것이 없어 알 수 없다.
  * - 모형은 이 창이 열려 있는 동안만 들고 있는다(도면과 같다). 일감으로 저장하면 파일의 바이트 그대로 들어간다.
- * - 볼로 마저 다듬는 길은 아직 짓지 않는다. 칸과 답이 모두 그렇게 말한다.
+ * - 볼로 마저 다듬는 칸과 답은 craft-scan-ui.ts(662차). 길을 셈하고 견주는 일은 여기의 워커가 함께 맡는다.
  *
  * | 바뀌는 것 | 하는 일 |
  * |---|---|
@@ -12,12 +12,12 @@
  * | 위로 올 면 · 돌림 · 부품 | 크기와 모형의 사실을 다시 잰다 |
  * | 단위 · 자리 · 가공의 값 | 길을 다시 셈한다. 길에 상관없는 값(회전수 · 이송)만 바뀌었으면 앞의 길을 쓴다 |
  */
-import { stockShape, type CraftJob, type CraftPart, type SolidReason } from '../craft';
+import { scanAsk, stockShape, type CraftCut, type CraftJob, type CraftPart, type ScanReason, type SolidReason } from '../craft';
 import type { CraftDoc } from '../craft-check';
 import { tipOf } from '../craft-reach';
 import type { SolidAsk, SolidMade } from '../craft-solid';
-import type { SolidRest, SolidSeen } from '../craft-solid-check';
-import type { SolidReply, SolidRequest } from '../craft-solid-job';
+import type { SolidBad, SolidLeft, SolidRest } from '../craft-solid-check';
+import type { SolidReply, SolidRequest, SolidSeen } from '../craft-solid-job';
 import type { SolidFacts } from '../craft-solid-mesh';
 import type { CraftText } from '../craft-write';
 import type { HeightGrid } from '../sim/grid';
@@ -50,6 +50,8 @@ export interface ModelPick {
   z: Num;
 }
 const UNITS = Object.keys(UNIT_NAMES) as TargetUnit[];
+/** 들고 있을 길의 수(가공을 오가며 고칠 때 앞의 것을 다시 셈하지 않게) */
+const KEPT = 4;
 export const modelIn = (v: unknown): ModelPick => {
   const o = plain(v) ? v : {};
   const whole = (x: unknown, most: number): number => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= most ? x : 0);
@@ -120,12 +122,12 @@ export class ModelPanel {
   private live = true;
   private why: HTMLElement | null = null;
   private readonly told = h('p', { class: 'hint', 'aria-live': 'polite' });
-  /** 앞서 셈한 길 */
-  private last: { key: string; made: Reply<'rough'>['made'] } | null = null;
+  /** 앞서 셈한 길들(물음 → 길). 지금의 가공들의 것만 남긴다 */
+  private last = new Map<string, Reply<'rough'>['made'] | Reply<'scan'>['made']>();
   constructor(private readonly host: ModelHost) {
     const { like } = host;
     this.link = like?.link ?? new SolidLink();
-    if (like) [this.info, this.seen, this.last] = [like.info, like.seen, like.last];
+    if (like) [this.info, this.seen, this.last] = [like.info, like.seen, new Map(like.last)];
     if (heldModel() && !this.info) void this.read();
     else this.look();
   }
@@ -160,33 +162,48 @@ export class ModelPanel {
     const scale = scaleOf(p.unit, this.host.inch());
     return { ...seatSolid(this.seen.look, turnRows(p.up, p.spin), scale, [p.x, p.y, p.z]), from: this.seen.look.min, scale, part: p.part, name: heldModel()!.name };
   }
-  /** 황삭의 길. 그 사이에 그만두었으면 null. 같은 물음이면 앞의 길을 준다 */
+  /** 가공마다의 길. 그 사이에 그만두었으면 null. 같은 물음이면 앞의 길을 준다. old = 이번에 쓰지 않으면 버릴 것들 */
   async rough(ask: Omit<SolidAsk, 'tri'>, told: (done: number) => void): Promise<Reply<'rough'>['made'] | null> {
     const { m, part } = this.seat()!;
-    const key = JSON.stringify([heldModel()!.key, m, part, ask]);
-    if (this.last?.key !== key) {
-      const got = await this.link.ask<'rough'>({ what: 'rough', m, part, ask }, told);
-      if (!got) return null;
-      this.last = { key, made: got.made };
-    }
-    return this.last.made;
+    return this.once(JSON.stringify([heldModel()!.key, m, part, ask]), async () => (await this.link.ask<'rough'>({ what: 'rough', m, part, ask }, told))?.made ?? null);
+  }
+  /** 662차: 다듬는 길. before = 앞의 가공들의 길(makeCraft가 지은 것)과, 그것을 가릴 글 */
+  async scan({ ask, before }: NonNullable<ReturnType<typeof scanAsk>>, key: string, told: (done: number) => void): Promise<Reply<'scan'>['made'] | null> {
+    const { m, part } = this.seat()!;
+    return this.once(JSON.stringify([heldModel()!.key, m, part, ask, key]), async () => (await this.link.ask<'scan'>({ what: 'scan', m, part, ask, before }, told))?.made ?? null);
+  }
+  private async once<T extends Reply<'rough'>['made'] | Reply<'scan'>['made']>(key: string, go: () => Promise<T | null>): Promise<T | null> {
+    const was = this.last.get(key) as T | undefined;
+    const made = was ?? (await go());
+    if (!made) return null;
+    this.last.delete(key);
+    this.last.set(key, made);
+    for (const k of this.last.keys()) if (this.last.size > KEPT) this.last.delete(k);
+    return made;
   }
   /** 다시 읽은 글을 모형과 견준다 */
-  async see(job: CraftJob, k: number, made: CraftText, now: CraftDoc, grid: HeightGrid, told: (done: number) => void): Promise<SolidSeen | null> {
+  async see(job: CraftJob, cuts: readonly CraftCut[], made: CraftText, now: CraftDoc, grid: HeightGrid, told: (done: number) => void): Promise<SolidSeen | null> {
     const { m, part } = this.seat()!;
-    const p = job.parts[k]!;
     const { moves, arcs } = now;
     const tool = new Uint8Array(moves.count);
     for (let i = 0, b = 0; i < moves.count; i++) {
       while (b < made.blocks.length - 1 && moves.line[i]! >= made.blocks[b]!.to) b++;
       tool[i] = b;
     }
+    const parts = made.blocks.map((b) => job.parts[b.part]!);
+    const tips = parts.map(({ tool: t }) => tipOf(t.dia, t.nose ?? 0));
+    const rough = job.parts.find((q) => q.solid);
+    const p = rough ?? job.parts.find((q) => q.scan)!;
     const got = await this.link.ask<'see'>({
       what: 'see', m, part,
       ask: {
         moves: { count: moves.count, kind: moves.kind, points: moves.points, tool: moves.tool, flags: moves.flags, arc: moves.arc, arcCenter: arcs.center, arcPlane: arcs.plane, arcSweep: arcs.sweep, line: moves.line },
-        tool, tips: made.blocks.map((b) => ((t) => tipOf(t.dia, t.nose ?? 0))(job.parts[b.part]!.tool)),
-        spec: grid.spec, left: grid.h, floor: p.floor, deep: (p.solid!.made as SolidMade).deep, leave: p.leave, under: p.under, rough: tipOf(p.tool.dia, p.tool.nose ?? 0), mm: job.mm ?? 1,
+        tool, tips, keep: parts.map((q) => (q.scan ? q.leave : null)),
+        spec: grid.spec, left: grid.h, floor: p.floor, deep: rough ? (rough.solid!.made as SolidMade).deep : 0, leave: p.leave, under: p.under, rough: rough ? tipOf(rough.tool.dia, rough.tool.nose ?? 0) : null, mm: job.mm ?? 1,
+        passes: parts.flatMap((q, block) => {
+          const c = cuts.find((x) => x.part === made.blocks[block]!.part)?.scan;
+          return q.scan && c ? [{ block, tip: tips[block]!, leave: q.leave, tol: q.scan.tol, along: q.scan.along, rows: c.rows, skips: c.skips, step: c.step, flat: c.flat, box: q.scan.box, floor: q.floor, rough: q.scan.rough }] : [];
+        }),
       },
     }, told);
     return got && got.seen;
@@ -219,7 +236,8 @@ export class ModelPanel {
   }
   private async read(): Promise<void> {
     const own = heldModel()!;
-    this.info = this.seen = this.last = null;
+    this.info = this.seen = null;
+    this.last.clear();
     this.why = null;
     this.joining = true;
     this.told.textContent = '모형을 읽는 중입니다.';
@@ -272,7 +290,7 @@ export class ModelPanel {
     open.addEventListener('click', () => chooseFile('.stl,.3mf,.obj', (x) => void this.open(x)));
     const note = (t: string): HTMLElement => h('span', { class: 'ce-note' }, t);
     const rows: (Node | null)[] = [h('div', { class: 'share-actions' }, open, ...(held ? [h('span', { class: 'ce-note', translate: 'no' }, held.name)] : [])), this.why, this.told];
-    if (!held || !this.info) rows.push(h('p', { class: 'hint' }, '둥근 윗면이나 기운 벽이 있는 부품의 모형을 열면 「3D 모형의 황삭」으로 살을 걷어 내는 길을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
+    if (!held || !this.info) rows.push(h('p', { class: 'hint' }, '둥근 윗면이나 기운 벽이 있는 부품의 모형을 열면 「3D 모형의 황삭」과 「3D 모형의 다듬기」로 깎는 길을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
     else {
       const { unit, parts, count } = this.info;
       const turn = (patch: Partial<ModelPick>): void => {
@@ -350,12 +368,12 @@ export class SolidCard {
     const num = (key: Key, label: string, shown: string, range: Parameters<typeof f.num>[3], holder = ''): HTMLElement => f.num(label, shown, p[key], range, (x) => host.put({ [key]: x }), holder, key);
     const own = (key: keyof typeof LABEL, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => num(key, LABEL[key], shown, range);
     const byNumber = !['siemens', 'heidenhain', 'grbl'].includes(host.dialect());
-    const pick = (label: string, value: string, options: readonly (readonly [string, string])[], put: (v: string) => void): HTMLElement => f.field(label, f.pick(label, value, options, (v) => {
+    const pick = (key: string, label: string, value: string, options: readonly (readonly [string, string])[], put: (v: string) => void): HTMLElement => f.field(label, f.pick(label, value, options, (v) => {
       put(v);
       host.changed();
-    }));
+    }, key));
     this.el.append(
-      h('p', { class: 'ce-note' }, '연 3D 모형을 피해 소재를 층마다 걷어 냅니다. 모형은 그대로 두고 남길 살까지만 깎습니다. 볼로 마저 다듬는 길은 아직 짓지 않습니다.'),
+      h('p', { class: 'ce-note' }, '연 3D 모형을 피해 소재를 층마다 걷어 냅니다. 모형은 그대로 두고 남길 살까지만 깎습니다. 둥근 면과 기운 벽에 남는 계단은 「3D 모형의 다듬기」를 뒤에 더해 깎습니다.'),
       f.row(
         '공구',
         h('span', {}, '공구'),
@@ -368,7 +386,7 @@ export class SolidCard {
         own('plunge', `내려가는 이송(${u}/min)`, SIZE),
       ),
       f.row('깊이', h('span', {}, '깊이'), own('floor', '바닥 Z(공구 끝이 갈 가장 낮은 데)', ANY), num('top', '깎기 시작하는 윗면 Z', '깎기 시작하는 윗면 Z', ANY, '지금 높이'), own('down', l('한 번에 내려가는 깊이'), SIZE), own('side', l('옆으로 먹는 폭'), SIZE), own('leave', l('벽에 남길 살'), MONEY), own('under', l('바닥에 남길 살'), MONEY)),
-      f.row('깎는 법', h('span', {}, '깎는 법'), pick('줄의 방향', p.along, [['x', 'X와 나란히'], ['y', 'Y와 나란히']], (v) => host.put({ along: v as SolidPick['along'] })), pick('벽을 도는 쪽', p.way, [['climb', '하향'], ['up', '상향']], (v) => host.put({ way: v as SolidPick['way'] })), own('angle', '비스듬히 내려가는 각(도)', SIZE)),
+      f.row('깎는 법', h('span', {}, '깎는 법'), pick('along', '줄의 방향', p.along, [['x', 'X와 나란히'], ['y', 'Y와 나란히']], (v) => host.put({ along: v as SolidPick['along'] })), pick('way', '벽을 도는 쪽', p.way, [['climb', '하향'], ['up', '상향']], (v) => host.put({ way: v as SolidPick['way'] })), own('angle', '비스듬히 내려가는 각(도)', SIZE)),
     );
   }
 }
@@ -393,35 +411,40 @@ export function solidPart(host: SolidHost, seat: NonNullable<ReturnType<ModelPan
 
 /** 나간 쪽: 왼쪽 · 오른쪽 · 앞 · 뒤 · 아래 · 위 */
 const OUT: readonly ((by: string) => string)[] = [(v) => `모형이 소재의 왼쪽으로 ${v} 나갑니다.`, (v) => `모형이 소재의 오른쪽으로 ${v} 나갑니다.`, (v) => `모형이 소재의 앞으로 ${v} 나갑니다.`, (v) => `모형이 소재의 뒤로 ${v} 나갑니다.`, (v) => `모형이 소재의 바닥 아래로 ${v} 나갑니다.`, (v) => `모형이 소재의 윗면 위로 ${v} 나갑니다.`];
-export const SOLID_REASON: Record<SolidReason, (v: readonly string[]) => string> = {
+export const SOLID_REASON: Record<Exclude<SolidReason, ScanReason>, (v: readonly string[]) => string> = {
   nose: ([a, b]) => `귀의 둥근 반지름(${a})이 공구의 반지름(${b})보다 큽니다.`,
   'solid-out': ([k, by]) => OUT[Number(k)]!(by!),
   'solid-miss': () => '깎을 것이 없습니다: 넣은 바닥까지 공구가 내려갈 자리가 없습니다. 공구의 지름과 남길 살, 바닥 Z를 확인하십시오.',
   'solid-cusp': ([a, b]) => `귀가 둥근 공구는 줄과 줄 사이에 높이 ${a}의 골을 남기는데, 한 번에 내려가는 깊이(${b})에 가까워 다음 층이 너무 깊이 먹습니다. 옆으로 먹는 폭을 줄이십시오.`,
-  'solid-mix': () => '3D 모형의 황삭과 한 글에는 윗면 깎기만 함께 넣을 수 있습니다. 다른 가공은 따로 지으십시오.',
+  'solid-mix': () => '3D 모형을 깎는 글에는 황삭 하나와 다듬기, 윗면 깎기만 함께 넣을 수 있습니다. 다른 가공은 따로 지으십시오.',
 };
 /** 지은 글이 모형을 파먹을 때의 까닭 */
-export const solidFault = (s: Extract<SolidSeen, { ok: false }>, len: (v: number) => string): string => `지은 글을 다시 읽으니 X${len(s.x)} Y${len(s.y)} Z${len(s.z)}에서 모형을 ${len(s.deep)} 파먹습니다.`;
+export const solidFault = (s: SolidBad, len: (v: number) => string): string => s.fault === 'keep' ? `지은 글을 다시 읽으니 X${len(s.x)} Y${len(s.y)} Z${len(s.z)}에서 면에 남길 살보다 ${len(s.deep)} 얇게 깎습니다.` : `지은 글을 다시 읽으니 X${len(s.x)} Y${len(s.y)} Z${len(s.z)}에서 모형을 ${len(s.deep)} 파먹습니다.`;
 /** 알아 둘 것들 */
-export function solidNotes(n: string, job: CraftJob, p: CraftPart, rest: SolidRest, facts: SolidFacts | null, scale: number, len: (v: number) => string): string[] {
+export function solidNotes(n: string, job: CraftJob, p: CraftPart, rest: SolidRest | null, len: (v: number) => string): string[] {
   const made = p.solid!.made as SolidMade;
   const low = made.levels[made.levels.length - 1]!;
   const mm = job.mm ?? 1;
-  const at = (q: { x: number; y: number; z?: number }): string => `X${len(q.x)} Y${len(q.y)}${q.z === undefined ? '' : ` Z${len(q.z)}`}`;
   return [
-    `${n}번 가공은 모형의 벽에 ${len(p.leave)}, 바닥에 ${len(p.under)}을(를) 남깁니다. 볼로 마저 다듬는 길은 아직 짓지 않습니다.`,
-    `${n}번 가공의 층 사이에는 계단으로 살이 남습니다. 표에 없는 데에서 가장 두꺼운 살은 다시 읽어 재니 ${len(rest.most)}입니다.`,
+    `${n}번 가공은 모형의 벽에 ${len(p.leave)}, 바닥에 ${len(p.under)}을(를) 남깁니다.`,
+    ...(rest ? [`${n}번 가공의 층 사이에는 계단으로 살이 남습니다. 표에 없는 데에서 가장 두꺼운 살은 다시 읽어 재니 ${len(rest.most)}입니다. 뒤에 「3D 모형의 다듬기」를 더하면 볼이나 코너 R로 마저 깎습니다.`] : []),
     `${n}번 가공은 ${fmtInt(made.levels.length)}층으로 깎습니다. 모형의 평평한 높이마다 층을 하나씩 더했습니다.`,
     ...(made.cusp > 0.001 / mm ? [`${n}번 가공의 공구는 귀가 둥글어 줄과 줄 사이에 높이 ${len(made.cusp)}의 골을 남깁니다. 다음 층이 넣은 깊이보다 깊이 먹지 않게 층을 그만큼 얕게 나눴습니다.`] : []),
     `${n}번 가공에서 소재의 안으로 처음 들어가는 줄과 벽 사이의 좁은 데에서는 공구의 온 폭을 먹습니다.`,
     ...(low > p.floor + 0.002 / mm ? [`${n}번 가공은 넣은 바닥 Z${len(p.floor)}까지 내려갈 자리가 없어 Z${len(low)}까지만 깎습니다.`] : []),
     ...(low <= job.stock.bottom + 0.002 / mm ? [`${n}번 가공은 모형의 둘레를 소재의 바닥까지 걷어 냅니다. 물고 있는 데가 남는지 확인하십시오.`] : []),
+  ];
+}
+/** 모형에서 알아 둘 것들(황삭과 다듬기에 함께) */
+export function modelNotes(p: CraftPart, facts: SolidFacts | null, scale: number, len: (v: number) => string): string[] {
+  const at = (q: { x: number; y: number; z: number }): string => `X${len(q.x)} Y${len(q.y)} Z${len(q.z)}`;
+  return [
     ...(facts?.under ? [`모형에 위에서 보이지 않는 밑이 있습니다(가장 높은 데는 ${at(seated(facts.under, p, scale))}). 공구는 그 위에서 그치고, 밑의 살은 그대로 남습니다.`] : []),
     ...(facts?.bend ? [`모형의 굽은 면은 삼각형으로 나뉘어 있습니다. 가장 큰 꺾임은 ${fmtNum(facts.bend.angle, 1)}도이고, 원래가 둥근 면이면 삼각형은 거기서 ${len(facts.bend.off * scale)}까지 벗어나 있습니다. 앱은 삼각형을 기준으로 깎고 견줬습니다.`] : []),
   ];
 }
 /** 모형을 돌린 좌표(파일의 수)에서 잰 자리를 작업 좌표로 */
-const seated = (q: { x: number; y: number; z: number }, p: CraftPart, scale: number): { x: number; y: number; z: number } => ({ x: q.x * scale + p.solid!.min[0]! - p.solid!.from![0]! * scale, y: q.y * scale + p.solid!.min[1]! - p.solid!.from![1]! * scale, z: q.z * scale + p.solid!.min[2]! - p.solid!.from![2]! * scale });
+const seated = (q: { x: number; y: number; z: number }, p: CraftPart, scale: number): { x: number; y: number; z: number } => ((d) => ({ x: q.x * scale + d.min[0]! - d.from![0]! * scale, y: q.y * scale + d.min[1]! - d.from![1]! * scale, z: q.z * scale + d.min[2]! - d.from![2]! * scale }))((p.solid ?? p.scan)!);
 
 const SHOWN = 12;
 /** 공구가 들어가지 못해 두껍게 남는 데의 표와, 위에서 본 그림 */
@@ -440,15 +463,14 @@ export function solidAnswer(job: CraftJob, p: CraftPart, rest: SolidRest, u: str
           ...(rest.left.length > SHOWN ? [h('p', { class: 'ce-note' }, `두꺼운 것부터 ${fmtInt(SHOWN)}곳만 보였습니다. 나머지는 이보다 얇습니다.`)] : []),
         ]
       : [h('p', { class: 'ce-note' }, '공구가 들어가지 못해 층의 계단보다 두껍게 남는 데는 없습니다.')]),
-    picture(job, rest, rows),
+    picture(job, rest.paint, rows, LOOKS, ORDER),
   ];
 }
 const LOOKS = ['넣은 대로', '층의 계단', '두껍게 남음', '모형의 밖(바닥까지 걷음)'] as const;
 const WIDE = 150;
-/** 남은 살을 칠한 그림: 줄마다 같은 빛깔끼리 이은 네모 */
-function picture(job: CraftJob, rest: SolidRest, left: SolidRest['left']): HTMLElement {
+/** 남은 살을 칠한 그림: 줄마다 같은 빛깔끼리 이은 네모. looks = 마디의 값마다의 이름, order = 값마다의 나쁜 차례 */
+export function picture(job: CraftJob, { nx, ny, look }: SolidRest['paint'], left: readonly Pick<SolidLeft, 'x' | 'y'>[], looks: readonly string[], order: readonly number[]): HTMLElement {
   const s = stockShape(job);
-  const { nx, ny, look } = rest.paint;
   const [w, d] = [2 * s.hx, 2 * s.hy];
   const long = Math.max(w, d);
   const [cols, rows] = [Math.max(1, Math.round((WIDE * w) / long)), Math.max(1, Math.round((WIDE * d) / long))];
@@ -456,10 +478,10 @@ function picture(job: CraftJob, rest: SolidRest, left: SolidRest['left']): HTMLE
     // 그 칸에 든 마디 가운데 가장 나쁜 것을 보인다
     let worst = 0;
     const [i0, i1, j0, j1] = [Math.floor((i * nx) / cols), Math.max(Math.floor((i * nx) / cols) + 1, Math.floor(((i + 1) * nx) / cols)), Math.floor((j * ny) / rows), Math.max(Math.floor((j * ny) / rows) + 1, Math.floor(((j + 1) * ny) / rows))];
-    for (let b = j0; b < Math.min(ny, j1); b++) for (let a = i0; a < Math.min(nx, i1); a++) worst = Math.max(worst, ORDER[look[b * nx + a]!]!);
-    return ORDER.indexOf(worst);
+    for (let b = j0; b < Math.min(ny, j1); b++) for (let a = i0; a < Math.min(nx, i1); a++) worst = Math.max(worst, order[look[b * nx + a]!]!);
+    return order.indexOf(worst);
   };
-  const paths = LOOKS.map(() => '');
+  const paths = looks.map(() => '');
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < cols; ) {
       const v = at(i, j);
@@ -479,7 +501,7 @@ function picture(job: CraftJob, rest: SolidRest, left: SolidRest['left']): HTMLE
     'figure',
     { class: 'rm-plan cs-plan', 'aria-label': '위에서 본 남은 살' },
     svg('svg', { viewBox: `0 0 ${cols} ${rows}`, 'aria-hidden': 'true' }, ...paths.flatMap((p, k) => (p ? [svg('path', { d: p, class: `cs-${k}` })] : [])), svg('g', { translate: 'no' }, ...left.map((l, k) => svg('text', { x: (((l.x - s.x + s.hx) / w) * cols).toFixed(1), y: (rows - ((l.y - s.y + s.hy) / d) * rows + size * 0.35).toFixed(1), 'font-size': size.toFixed(1), 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(k + 1))))),
-    h('figcaption', { class: 'ce-note' }, h('span', {}, '위에서 본, 다 깎은 뒤에 남은 살입니다. 수는 표의 번호입니다.'), ' ', ...LOOKS.flatMap((t, k) => (paths[k] ? [h('span', { class: 'cs-key' }, h('span', { class: `cs-box cs-${k}`, 'aria-hidden': 'true' }), h('span', {}, t)), ' '] : []))),
+    h('figcaption', { class: 'ce-note' }, h('span', {}, '위에서 본, 다 깎은 뒤에 남은 살입니다. 수는 표의 번호입니다.'), ' ', ...looks.flatMap((t, k) => (paths[k] ? [h('span', { class: 'cs-key' }, h('span', { class: `cs-box cs-${k}`, 'aria-hidden': 'true' }), h('span', {}, t)), ' '] : []))),
   );
 }
 /** 나쁜 차례: 모형의 밖 0, 넣은 대로 1, 계단 2, 두껍게 3 */

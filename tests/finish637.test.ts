@@ -123,6 +123,16 @@ describe('밀링의 이론 거칠기', () => {
     expect(say(bull, mill(bull)).filter((t) => t.includes('side')).map((t) => Number(t.split(' ')[2]) > (2 - Math.sqrt(3.75)) * 1000)).toEqual([true, true, true]);
   });
 
+  it('662차: 불 노즈의 옆 골은 날과 날의 가운데에서 축까지의 거리로 잰다. 평평한 데끼리 거의 맞닿아도, 원호를 도는 길의 바깥에서도 작게 말하지 않는다', () => {
+    // 골의 꼭대기는 축에서 평평한 데(1.5)보다 겹침의 반만큼 더 나가고, 날 사이의 반만큼 비켜 있다
+    const want = (half: number, side: number): number => ((d) => (0.5 - Math.sqrt(0.25 - d * d)) * 1000)(Math.hypot(1.5 + side, half) - 1.5);
+    const high = (body: string): number[] => ((nc) => [...mill(nc).spots.values()].flat().filter((t) => t.what === 'side').map((t) => t.h * 1000))(M('D=4. CR=0.5 1 FLUTE - BULL NOSE END MILL', body));
+    expect([...high(rows(3.05, 3, undefined, 300)), ...high(rows(3.01, 2, undefined, 900))]).toEqual([...Array(3).fill(expect.closeTo(want(0.15, 0.025), 4)), ...Array(2).fill(expect.closeTo(want(0.45, 0.005), 4))]);
+    // 반지름 4와 7.05를 도는 두 길: 그 사이의 골(5.525)에서 안쪽 길의 날 사이는 √(5.525 ÷ 4)배 벌어진다
+    const ring = (q: number): string => `G0 X${q} Y0. Z2.\nG1 Z-3. F300\nG3 I${-q} J0.\nG0 Z2.\n`;
+    expect(Math.max(...high(ring(4) + ring(7.05)))).toBeCloseTo(want(0.15 * Math.sqrt(5.525 / 4), 0.025), 1);
+  });
+
   it('오목하게 휜 길은 원호로 적으나 짧은 직선으로 이으나 같은 값이다. 가로지르는 길의 날 자국만큼은 깎이지 않은 것으로 본다', () => {
     const [ball, r, turn] = ['D=10. CR=5. 4 FLUTE - BALL END MILL', 10, 0.3];
     const at = (t: number): string => `X${(r * Math.sin(t)).toFixed(5)} Z${(-3 - r * Math.cos(t)).toFixed(5)}`;

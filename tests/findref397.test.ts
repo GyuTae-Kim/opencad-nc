@@ -27,11 +27,12 @@ const SITES: readonly Site[] = [
   { file: 'model.ts', call: 'all.findIndex((c) => (DIA_KEY.test(c.before)', why: '공구 주석의 D=·DIA 수 찾기(576차) — 없으면 다른 꼴로 읽음' },
   { file: 'panel-compare.ts', call: 'path.findIndex((p) => p.arc)', why: '판재 견주기 — 앞 줄에서 찾은 호의 자리(577차 — 호가 없으면 부르지 않음)' },
   { file: 'craft.ts', call: 'spots.findIndex(([x, y]) => inside(stock, x, y) < t.root / 2 - 1e-6)', why: '소재 밖으로 나가는 첫 나사(655차) — 없으면 모두 안에 있음' },
-  { file: 'craft.ts', call: 'job.parts.findIndex((p) => p.solid)', why: '3D 모형의 황삭이 몇째 가공인가(661차) — 없으면 다른 가공을 막지 않음' },
+  { file: 'craft.ts', call: 'job.parts.findIndex((p) => p.solid)', why: '3D 모형의 황삭이 몇째 가공인가(661차) — 없으면 첫 다듬기를 봄' },
+  { file: 'craft.ts', call: 'job.parts.findIndex((p) => p.scan)', why: '황삭이 없을 때 첫 다듬기가 몇째 가공인가(662차) — 그것도 없으면 다른 가공을 막지 않음' },
   { file: 'craft-solid.ts', call: 'm.pts.findIndex((p) => p[0] === out.x && p[1] === out.y)', why: '비스듬히 내려온 자리가 가장자리의 몇째 점인가(661차) — 토막의 끝까지 가므로 늘 있음' },
   { file: 'craft-solid.ts', call: 'away0.findIndex((a, k) => a && !away0[(k + 1) % n])', why: '소재에 닿기 바로 앞의 점(661차) — 없으면 모두 닿거나 모두 닿지 않음' },
   { file: 'craft-solid-check.ts', call: 'offs.d.findIndex((d) => d >= q.rough.r)', why: '가까운 차례로 늘어놓은 이웃 가운데 공구 밖의 첫째(661차) — 없으면 모두 공구 안' },
-  { file: 'app/craft-ui.ts', call: 'spec.parts.findIndex((p) => p.solid)', why: '3D 모형의 황삭이 몇째 가공인가(661차) — 없으면 모형의 셈을 부르지 않음' },
+  { file: 'app/craft-ui.ts', call: 'spec.parts.findIndex((p) => p.solid || p.scan)', why: '3D 모형으로 깎는 첫 가공이 몇째인가(661차, 662차 다듬기) — 없으면 모형의 셈을 부르지 않음' },
   { file: 'craft-line.ts', call: 'c.of.findIndex((w) => !w.near)', why: '고리에서 고른 쪽이 아닌 첫 토막(649차) — 없으면 온 고리가 고른 쪽이라 닫힌 길로 둠' },
   { file: 'craft-draw.ts', call: 'pts.findIndex((p) => p.t <= over)', why: '공구가 닿는 첫 점(648차) — 하나도 없으면 공구가 들어가지 않는 윤곽이라 짓지 않음' },
   { file: 'outline.ts', call: 'got.findIndex((q) => q.c === v.c)', why: '한 선의 두 끝 가운데 가까운 것만 남기기(648차) — 없으면 새로 담음' },
@@ -89,12 +90,12 @@ function audit(files: readonly Src[], sites: readonly Site[]): { unlisted: strin
 }
 
 describe('397차 정적 가드 — 참조를 findIndex로 못 찾으면 경고 없이 기본 차례로 돌리는 자리 0', () => {
-  it('src의 findIndex( 서른여덟은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
+  it('src의 findIndex( 서른아홉은 모두 표에 있고(새 자리 0·낡은 표 줄 0), 파일 참조 넷은 못 찾으면 넷째 줄 안에 경고', () => {
     const files = walk('').map((path) => ({ path, text: read(path) }));
     expect(files.map((f) => f.path)).toContain('app/panel.ts');
     expect(audit(files, SITES)).toEqual({ unlisted: [], noWarn: [], stale: [] });
     const count = files.reduce((n, f) => n + f.text.split('\n').filter((s) => s.includes('findIndex(')).length, 0);
-    expect(count).toBe(38);
+    expect(count).toBe(39);
     expect(SITES.filter((x) => x.warn)).toHaveLength(4);
     for (const x of SITES) expect(Boolean(x.warn) !== Boolean(x.why), x.call).toBe(true);
   });

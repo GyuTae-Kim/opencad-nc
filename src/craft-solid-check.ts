@@ -12,7 +12,7 @@
  *
  * 일의 양: 이동 수 × 곁의 칸 + 두껍게 남은 마디 수 × (그 두께 ÷ 칸)² + 성긴 마디 수 × (공구 반지름 ÷ 성긴 칸)².
  */
-import { NONE, Reach, rise, wider, type Tip } from './craft-reach';
+import { NONE, Reach, grown, rise, wider, type Tip } from './craft-reach';
 import { eachChord, type SimMoves } from './sim/engine';
 import type { GridSpec } from './sim/grid';
 
@@ -31,10 +31,12 @@ export interface SolidSeeAsk {
   under: number;
   /** 황삭의 공구(벽과 바닥에 남길 살을 더해 굵게 보기 앞의 것) */
   rough: Tip;
+  /** 662차: 면에 수직으로 남길 살을 지켜야 하는 토막(다듬기)마다 그 살. 없는 토막은 모형만 지킨다 */
+  keep?: readonly (number | null)[];
   mm: number;
 }
 /** 공구가 들어가지 못해 남은 데: 가장 두꺼운 자리와 두께, 위에서 본 가장 큰 높이의 차, 위에서 본 넓이 */
-interface SolidLeft {
+export interface SolidLeft {
   x: number;
   y: number;
   z: number;
@@ -50,30 +52,35 @@ export interface SolidRest {
   /** 위에서 본 그림: 마디마다 0 = 넣은 대로, 1 = 층의 계단, 2 = 들어가지 못함, 3 = 바닥 Z까지 걷은 데 */
   paint: { nx: number; ny: number; look: Uint8Array };
 }
-export type SolidSeen = { ok: true; rest: SolidRest } | { ok: false; fault: 'gouge' | 'low'; move: number; deep: number; x: number; y: number; z: number };
+/** gouge 모형을 파먹음, keep 모형은 그대로지만 남길 살보다 얇게 깎음(662차), low 깎아 본 높이가 모형보다 낮음 */
+export type SolidBad = { ok: false; fault: 'gouge' | 'keep' | 'low'; move: number; deep: number; x: number; y: number; z: number };
+export type SolidSeen = { ok: true; rest: SolidRest } | SolidBad;
 
 const SLICE = 60;
 const HAIR = 0.003;
 /** 들어가지 못한 데를 볼 성긴 격자의 긴 쪽의 칸 수 */
 const COARSE = 200;
 
-export function* seeSolid(reach: Reach, top: Float32Array, q: SolidSeeAsk): Generator<number, SolidSeen> {
+/** 1과 2: 읽은 이동이 모형을 파먹으면 그 자리(아니면 null) */
+export function* seeGouge(reach: Reach, top: Float32Array, q: Pick<SolidSeeAsk, 'moves' | 'tool' | 'tips' | 'keep' | 'spec' | 'left' | 'mm'>): Generator<number, SolidBad | null> {
   const { moves: m, mm } = q;
   const hair = HAIR / mm;
   let end = performance.now() + SLICE;
   // ── 1. 읽은 이동이 모형을 파먹나 ──
-  const thin = q.tips.map((t) => ({ tip: wider(t, -hair), up: hair * (1 + t.slope) }));
-  let bad: Extract<SolidSeen, { ok: false }> | null = null;
-  for (let i = 0; i < m.count && !bad; i++) {
+  const thin = q.tips.map((t, k) => ((keep) => (keep == null ? { tip: wider(t, -hair), up: hair * (1 + t.slope) } : { tip: grown(t, keep - hair), up: hair - keep }))(q.keep?.[k]));
+  let bad: SolidBad | null = null;
+  // 남길 살보다 얇게 깎은 데를 찾았어도, 모형까지 파먹은 데가 있으면 그것을 말한다
+  for (let i = 0; i < m.count && (bad as SolidBad | null)?.fault !== 'gouge'; i++) {
     const { tip, up } = thin[q.tool[i]!]!;
     eachChord(m, i, 1, hair / 2, (ax, ay, az, bx, by, bz) => {
-      if (bad || !Number.isFinite(ax + ay + az + bx + by + bz)) return;
+      if ((bad as SolidBad | null)?.fault === 'gouge' || !Number.isFinite(ax + ay + az + bx + by + bz)) return;
       const hit = reach.dig(tip, ax, ay, az + up, bx, by, bz + up, true);
       if (!hit) return;
       // 하나라도 있으면 그 이동에서 가장 깊은 데를 말한다
       const w = reach.dig(tip, ax, ay, az + up, bx, by, bz + up)!;
       const at = (a: number, b: number): number => a + (b - a) * w.s;
-      bad = { ok: false, fault: 'gouge', move: i, deep: w.deep + up, x: at(ax, bx), y: at(ay, by), z: at(az, bz) };
+      if (bad && w.deep + up <= hair / 2) return;
+      bad = { ok: false, fault: w.deep + up > hair / 2 ? 'gouge' : 'keep', move: i, deep: w.deep + up > hair / 2 ? w.deep + up : w.deep, x: at(ax, bx), y: at(ay, by), z: at(az, bz) };
     });
     if (i % 64 === 63 && performance.now() > end) {
       yield (0.6 * i) / m.count;
@@ -93,6 +100,15 @@ export function* seeSolid(reach: Reach, top: Float32Array, q: SolidSeeAsk): Gene
       for (let b = Math.max(0, j - 1); b <= Math.min(ny - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(nx - 1, i + 1); a++) low = Math.min(low, top[b * nx + a]!);
       if (left[k]! < low - 2 * hair) return { ok: false, fault: 'low', move: -1, deep: low - left[k]!, x: x0 + i * dx, y: y0 + j * dy, z: left[k]! };
     }
+  return null;
+}
+
+export function* seeSolid(reach: Reach, top: Float32Array, q: SolidSeeAsk): Generator<number, SolidSeen> {
+  const bad = yield* seeGouge(reach, top, q);
+  if (bad) return bad;
+  const { nx, ny, dx, dy, x0, y0 } = q.spec;
+  const { left } = q;
+  let end = performance.now() + SLICE;
 
   // ── 3. 남은 살 ──
   const cell = Math.max(dx, dy);
@@ -191,7 +207,7 @@ function ringsOf(dx: number, dy: number, far: number): { i: Int16Array; j: Int16
   return { i: Int16Array.from(all, (p) => p[0]), j: Int16Array.from(all, (p) => p[1]), d: Float64Array.from(all, (p) => p[2]) };
 }
 /** 들어가지 못한 마디들을 이어진 것끼리 묶는다. 두꺼운 것부터. 일의 양: 마디 수 */
-function clumps(look: Uint8Array, thick: Float32Array, left: Float32Array, solid: (k: number) => number, { nx, ny, dx, dy, x0, y0 }: GridSpec): SolidLeft[] {
+export function clumps(look: Uint8Array, thick: Float32Array, left: Float32Array, solid: (k: number) => number, { nx, ny, dx, dy, x0, y0 }: GridSpec): SolidLeft[] {
   const seen = new Uint8Array(look.length);
   const out: SolidLeft[] = [];
   for (let k0 = 0; k0 < look.length; k0++) {

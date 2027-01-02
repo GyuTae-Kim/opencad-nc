@@ -38,6 +38,25 @@ export function rise(t: Tip, d: number): number {
   return t.nose - Math.sqrt(Math.max(0, t.nose * t.nose - s * s));
 }
 
+/** 662차: 위에서 본 점의 바로 밑에 있는 모형의 높이를 볼 바늘 */
+export const PIN: Tip = { flat: 0, nose: 0, slope: 0, r: 1e-7 };
+/** 662차: 공구를 모든 쪽으로 by만큼 부풀린 것(면에 수직으로 남길 살) */
+export const grown = (t: Tip, by: number): Tip => ({ flat: t.flat, nose: Math.max(0, t.nose + by), slope: 0, r: Math.max(1e-9, t.r + by) });
+/** 적는 자리 하나(mm 셋째, inch 넷째) */
+export const unitOf = (mm: number): number => (mm > 1 ? 1e-4 : 1e-3);
+/** 벗어남으로 넣을 수 있는 가장 작은 값: 이보다 작으면 반올림만으로 모형을 파먹는다 */
+export const leastTol = (mm: number): number => 5 * unitOf(mm);
+
+/** 줄의 사이가 step일 때 평평한 데에 남는 골의 높이 */
+export function scallopOf(t: Tip, step: number): number {
+  return rise(t, Math.min(step / 2, t.r));
+}
+/** 평평한 데의 골이 high가 되는 줄의 사이 */
+export function stepFor(t: Tip, high: number): number {
+  const d = t.nose - Math.min(high, t.nose);
+  return 2 * (t.flat + Math.sqrt(t.nose * t.nose - d * d));
+}
+
 /** 어느 세모에도 닿지 않는다 */
 export const NONE = -Infinity;
 
@@ -58,6 +77,8 @@ export class Reach {
   private readonly high: Float64Array;
   private readonly seen: Uint32Array;
   private turn = 0;
+  /** far가 마지막으로 찾은 세모(없으면 −1) */
+  private nearest = -1;
 
   /** t = 세모마다 꼭짓점 셋(아홉 수씩), cell = 칸의 크기 */
   constructor(readonly t: Float64Array, readonly cell: number) {
@@ -192,6 +213,18 @@ export class Reach {
     return pz + m * l - rise(p, d < p.r ? d : p.r);
   }
 
+  /**
+   * 세모 k가 그 자리에서 공구를 들어 올릴 수 있는 가장 높은 데(밑으로는 얼마든지 낮을 수 있다): 세모가 놓인 끝없는 면에 닿는 높이다. 세모는 그 면의 한 조각이라 이보다 높이 들지 못한다.
+   * 곧은 이동을 따라 이 값은 곧게 변하므로, 두 끝에서 길보다 낮으면 그 세모는 보지 않아도 된다. 곧추선 면과 원뿔은 모른다(Infinity)
+   */
+  private cap(p: Tip, k: number, x: number, y: number): number {
+    const gx = this.gx[k]!;
+    if (gx !== gx || p.slope) return Infinity;
+    const gy = this.gy[k]!;
+    const o = k * 9;
+    const gg = gx * gx + gy * gy;
+    return this.t[o + 2]! + gx * (x - this.t[o]!) + gy * (y - this.t[o + 1]!) + Math.sqrt(gg) * p.flat + p.nose * (Math.sqrt(1 + gg) - 1) + 1e-9;
+  }
   /** 세모 k만 볼 때 공구의 끝이 내려갈 수 있는 가장 낮은 높이 */
   one(p: Tip, k: number, x: number, y: number): number {
     const { t } = this;
@@ -211,6 +244,9 @@ export class Reach {
       const s2 = (t[o + 6]! - t[o + 3]!) * (cy - t[o + 4]!) - (t[o + 7]! - t[o + 4]!) * (cx - t[o + 3]!);
       const s3 = (t[o]! - t[o + 6]!) * (cy - t[o + 7]!) - (t[o + 1]! - t[o + 7]!) * (cx - t[o + 6]!);
       if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return Math.min(this.top[k]!, t[o + 2]! + gx * (cx - t[o]!) + gy * (cy - t[o + 1]!)) - rise(p, d);
+      // 닿는 점이 밖에 있으면, 오목한 값의 꼭대기는 그 점 쪽으로 난 모서리에 있다(꼭대기에서 그 점으로 가는 동안 낮아지지 않으므로). 셋의 합은 세모의 넓이의 두 배다
+      const det = s1 + s2 + s3;
+      return Math.max(s1 * det <= 0 ? this.edge(p, x, y, o, o + 3) : NONE, s2 * det <= 0 ? this.edge(p, x, y, o + 3, o + 6) : NONE, s3 * det <= 0 ? this.edge(p, x, y, o + 6, o) : NONE);
     }
     return Math.max(this.edge(p, x, y, o, o + 3), this.edge(p, x, y, o + 3, o + 6), this.edge(p, x, y, o + 6, o));
   }
@@ -243,6 +279,7 @@ export class Reach {
             const k = list[q]!;
             if (seen[k] === turn || top[k]! - f <= best) continue;
             seen[k] = turn;
+            if (this.cap(p, k, x, y) <= best) continue;
             const v = this.one(p, k, x, y);
             if (v > best) {
               best = v;
@@ -284,6 +321,7 @@ export class Reach {
           const k = list[q]!;
           if (seen[k] === turn || top[k]! - f <= low) continue;
           seen[k] = turn;
+          if (this.cap(p, k, ax, ay) <= az && this.cap(p, k, bx, by) <= bz) continue;
           const near = this.beside(k, ax, ay, bx, by);
           if (near.d >= r || top[k]! - rise(p, near.d) <= low) continue;
           const over = (s: number): number => this.one(p, k, ax + s * dx, ay + s * dy) - (az + s * (bz - az));
@@ -292,15 +330,22 @@ export class Reach {
           let [best, at] = [over(first), first];
           if (ll > 0 && !(any && best > 0)) {
             let [lo, hi] = [0, 1];
+            let [el, eh] = [over(0), over(1)];
+            if (el > best) [best, at] = [el, 0];
+            if (eh > best) [best, at] = [eh, 1];
             for (let n = 0; n < 48 && (hi - lo) * Math.sqrt(ll) > 1e-9 * r; n++) {
               const [u, v] = [lo + (hi - lo) * 0.45, lo + (hi - lo) * 0.55];
               const [eu, ev] = [over(u), over(v)];
               if (eu > best) [best, at] = [eu, u];
               if (ev > best) [best, at] = [ev, v];
               if (any && best > 0) break;
+              // 오목한 값은 두 점을 이어 늘인 선을 넘지 못한다: 남은 데의 꼭대기가 이미 찾은 것보다 깊을 수 없으면 그친다
+              const gap = v - u;
+              const cap = Math.max(eu + (Math.max(0, eu - ev) / gap) * (u - lo), ev + (Math.max(0, ev - eu) / gap) * (hi - v), Math.min(eu + (Math.max(0, eu - el) / (u - lo)) * gap, ev + (Math.max(0, ev - eh) / (hi - v)) * gap));
+              if (cap <= Math.max(best > 0 ? best : 0, worst ? worst.deep : 0)) break;
               // 닿지 않는 데는 가장 가까운 자리가 있는 쪽을 남긴다
-              if (eu === NONE && ev === NONE ? near.s > v : eu === NONE ? true : ev === NONE ? false : eu < ev) lo = u;
-              else hi = v;
+              if (eu === NONE && ev === NONE ? near.s > v : eu === NONE ? true : ev === NONE ? false : eu < ev) [lo, el] = [u, eu];
+              else [hi, eh] = [v, ev];
             }
           }
           if (best > 0 && (!worst || best > worst.deep)) {
@@ -316,6 +361,7 @@ export class Reach {
     const { cell, x0, y0, nx, ny, from, list, seen } = this;
     const turn = ++this.turn;
     let best = far;
+    this.nearest = -1;
     const [ci, cj] = [Math.floor((x - x0) / cell), Math.floor((y - y0) / cell)];
     for (let ring = 0; (ring - 1) * cell < best; ring++) {
       if (ci - ring >= nx || cj - ring >= ny || ci + ring < 0 || cj + ring < 0) {
@@ -333,12 +379,36 @@ export class Reach {
             const k = list[q]!;
             if (seen[k] === turn) continue;
             seen[k] = turn;
-            best = Math.min(best, this.off(k, x, y, z));
+            const d = this.off(k, x, y, z);
+            if (d < best) [best, this.nearest] = [d, k];
           }
         }
       }
     }
     return best;
+  }
+  /** 662차: 점에서 가장 가까운 세모 위의 점과 거리(far보다 멀면 null) */
+  foot(x: number, y: number, z: number, far: number): { d: number; x: number; y: number; z: number } | null {
+    const d = this.far(x, y, z, far);
+    if (this.nearest < 0) return null;
+    const { t } = this;
+    const o = this.nearest * 9;
+    const at = (a: number, b: number): [number, number, number] => [0, 1, 2].map((k) => t[o + k]! + a * (t[o + 3 + k]! - t[o + k]!) + b * (t[o + 6 + k]! - t[o + k]!)) as [number, number, number];
+    const off = (p: readonly number[]): number => Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z);
+    const [u, v, w] = [[3, 4, 5], [6, 7, 8]].map((l) => l.map((k, a) => t[o + k]! - t[o + a]!)).concat([[x - t[o]!, y - t[o + 1]!, z - t[o + 2]!]]) as [number[], number[], number[]];
+    const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    const [uu, uv, vv, wu, wv] = [dot(u, u), dot(u, v), dot(v, v), dot(w, u), dot(w, v)];
+    const det = uu * vv - uv * uv;
+    const clip = (c: number): number => (c > 0 ? (c < 1 ? c : 1) : 0);
+    const c = uu + vv - 2 * uv > 0 ? clip((vv - uv + wu - wv) / (uu + vv - 2 * uv)) : 0;
+    // 세 모서리의 가장 가까운 점과, 발이 안에 있으면 그 점
+    const all = [at(uu > 0 ? clip(wu / uu) : 0, 0), at(0, vv > 0 ? clip(wv / vv) : 0), at(c, 1 - c)];
+    if (det > 1e-20 * uu * vv) {
+      const [a, b] = [(vv * wu - uv * wv) / det, (uu * wv - uv * wu) / det];
+      if (a >= 0 && b >= 0 && a + b <= 1) all.push(at(a, b));
+    }
+    const p = all.reduce((m, e) => (off(e) < off(m) ? e : m));
+    return { d, x: p[0], y: p[1], z: p[2] };
   }
   /** 점에서 세모까지: 면에 내린 발이 세모 안이면 그 거리, 아니면 세 모서리 가운데 가장 가까운 것 */
   private off(k: number, x: number, y: number, z: number): number {

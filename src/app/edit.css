@@ -1183,6 +1183,12 @@ b.qu-late {
   fill: var(--bg-input);
   background: var(--bg-input);
 }
+/* 662차: 다듬을 네모의 밖(보지 않은 데) */
+.rm-plan path.cs-4,
+.cs-box.cs-4 {
+  fill: var(--border-input);
+  background: var(--border-input);
+}
 .cs-plan .rm-no {
   paint-order: stroke;
   stroke: var(--bg-panel);

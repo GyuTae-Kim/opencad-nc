@@ -82,7 +82,7 @@ export interface CraftText {
   /** 공구를 갈아 끼우는 수 */
   changes: number;
 }
-const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING', thread: 'THREAD MILLING', letter: 'ENGRAVING', slot: 'SLOT', tee: 'T SLOT HEAD', solid: 'ROUGHING FROM 3D MODEL' };
+const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING', thread: 'THREAD MILLING', letter: 'ENGRAVING', slot: 'SLOT', tee: 'T SLOT HEAD', solid: 'ROUGHING FROM 3D MODEL', scan: 'FINISHING FROM 3D MODEL' };
 const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP', sink: 'COUNTERSINK', ream: 'REAMER' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
@@ -154,7 +154,9 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     if (p.slot) put(w.say(`WIDTH ${plain(slotWidth(p.slot, t.dia))}${p.slot.fit ? ` LIMITS ${plain(p.slot.size + p.slot.fit[1])} TO ${plain(p.slot.size + p.slot.fit[0])}` : ''} - TOOL CENTER PATH, NO G41 G42`));
     if (p.slot?.head?.slant) put(w.say(`WIDTH IS AT THE BOTTOM, SHARP CORNERS - ${plain(doveAt(p.slot.wide, cut.top - p.floor, p.slot.head.slant))} AT THE TOP`));
     if (p.slot?.head) put(w.say('CUTTER GOES DOWN AND UP ONLY OUTSIDE OR IN THE WIDE HOLE'));
-    if (p.solid) put(w.say(`LEAVES ${plain(p.leave)} ON WALLS AND ${plain(p.under)} ON FLOORS - FINISH WITH ANOTHER PROGRAM`));
+    if (p.solid) put(w.say(`LEAVES ${plain(p.leave)} ON WALLS AND ${plain(p.under)} ON FLOORS - ${cuts.some((c) => c.scan) ? 'FINISHED BELOW' : 'FINISH WITH ANOTHER PROGRAM'}`));
+    if (p.scan) put(w.say(`LINES ALONG ${p.scan.along.toUpperCase()} EVERY ${plain(at(cut.over))} - LEAVES ${plain(p.leave)}`));
+    if (p.scan && p.scan.rough !== null) put(w.say(`ROUGH THE PART FIRST - AT MOST ${plain(p.scan.rough)} MAY BE LEFT ON IT`));
     if (p.letter?.nos) put(w.say(`NUMBERS ${p.letter.nos[0]} TO ${p.letter.nos[1]} ARE FIXED - RUN ONCE`));
     // 657차: 자리마다의 주석은 그 자리로 건너가는 이동 앞에
     if (cut.steps[0]?.say) put(w.say(cut.steps[0].say));

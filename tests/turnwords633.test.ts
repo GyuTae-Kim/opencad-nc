@@ -87,6 +87,15 @@ describe('이음: 앞 프로그램이 남긴 것', () => {
     const seam = (t: string): string => t.replace(/(; PROGRAM 2[^\n]*\n(?:[^\n]*\n)*?)SETMS\n/, '$1STOPRE\n');
     expect([two('SETMS(3)').includes('; PROGRAM 2 T1 | TRANS Z-0.5 | SETMS | G54'), two('R1=3\nSETMS(R1)').includes('| SETMS | G54'), two('SETMS(2+1)').includes('| SETMS | G54'), two('SETMS(1)').includes('| SETMS | G54'), two('SETMS(3)', seam), two('SETMS(2+1)', seam)]).toEqual([true, true, true, true, '다름 주도 주축 2:2', '다름 주도 주축 2:2']);
   });
+  it('662차: SETMS 앞에 적은 LIMS는 그때의 주축의 것이다. 나눠 적을 때 번호를 붙여, 다시 돌려도 새 주도 주축이 그 한도를 얻지 않는다', () => {
+    const groove = (s: string): string => `T1 D1 ; GROOVE W=3\n${s} M4\nG0 X56 Z-10\nG1 X40 F0.2\nG0 X56\nG0 X120 Z60\n${PART}`;
+    const two = (head: string): string => join([prog(`LIMS=1500\n${groove('G96 S200')}`), { text: prog(`${head}\n${groove('G96 S120')}`), pitch: 76.25 }], 'tool', SAME);
+    expect(lacks([
+      ['앞의 것', two('LIMS=2000\nSETMS(3)'), '; PROGRAM 2 T8 | TRANS Z-76.25 | SETMS(3) | LIMS[1]=2000'],
+      ['뒤의 것', two('SETMS(3)\nLIMS=2000'), '| SETMS(3) | LIMS=2000'],
+      ['같은 주축', two('LIMS=2000\nSETMS(1)'), '; PROGRAM 2 T8 | TRANS Z-76.25 | SETMS(1) | LIMS=2000'],
+    ])).toEqual([]);
+  });
   it('지름 · 주속 · 이송 방식 · 평면 · 주축 · 한도를 되돌리고, 되돌릴 수 없는 한도는 말한다', () => {
     const css = turn({ s: 'G96 S200 M4' });
     expect(lacks([

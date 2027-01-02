@@ -6,6 +6,7 @@
  * - 칸은 제 이름(data-key)과 그것이 든 데의 이름(data-in: 가공마다 바뀌지 않는 번호)을 이은 길로 알아본다. 가공을 옮겨도 따라가고, 빼면 없어졌다고 말한다.
  * - 빈 칸은 채우지 않는다. 상자나 표의 값이 바뀌면 지은 것을 모두 지운다: 옛 치수의 글을 저장할 수 없다.
  * - 661차: 칸에 다른 열의 이름을 부르는 식을 적을 수 있다(src/craft-formula.ts). 식은 적은 그대로 간직하고, 나온 값을 칸 아래와 답의 표에 함께 보인다. 열의 이름을 바꾸면 그 이름을 부르던 식도 함께 바꾼다.
+ * - 662차: 깎는 법처럼 고르는 칸도 열이 된다. 상자에 나오는 이름을 글자 그대로 적은 것만 받고(화면의 말이나 한국어), 비슷한 이름으로 짐작하지 않는다.
  * - 셈: 규격의 수 × 상자 하나를 짓는 일. 하나씩 차례로 짓고, 그만둘 수 있다.
  */
 import { rowIn, renamed, type Cell, type FormulaFault } from '../craft-formula';
@@ -62,7 +63,7 @@ export function marked<T extends HTMLElement>(el: T, at: string, title: string):
 }
 interface Field {
   path: string;
-  el: HTMLInputElement;
+  el: HTMLInputElement | HTMLSelectElement;
   /** 보이는 이름(한국어 원문) */
   title: string;
   name: string;
@@ -81,7 +82,7 @@ function fieldsOf(roots: readonly HTMLElement[], want = (_key: string): boolean 
     return own;
   };
   return roots.flatMap((root) =>
-    [...root.querySelectorAll<HTMLInputElement>('input[data-key]')].flatMap((el): Field[] => {
+    [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[data-key], select[data-key]')].flatMap((el): Field[] => {
       const key = el.getAttribute('data-key')!;
       if (!want(key)) return [];
       const { at, title } = inside(el.parentElement, root);
@@ -92,12 +93,23 @@ function fieldsOf(roots: readonly HTMLElement[], want = (_key: string): boolean 
 /** 그 길들의 칸(칸의 이름에도 /가 들 수 있다: 이름으로 부르는 공구) */
 const fieldsAt = (roots: readonly HTMLElement[], paths: readonly string[]): Field[] => fieldsOf(roots, (key) => paths.some((p) => p.endsWith(key))).filter((f) => paths.includes(f.path));
 const numeric = (f: Field): boolean => f.el.type === 'number';
+/** 고르는 칸이면 [값, 이름(한국어 원문)]들 */
+const choices = (el: Field['el']): [value: string, name: string][] | null => (el instanceof HTMLSelectElement ? [...el.options].map((o) => [o.value, o.getAttribute('data-name')!]) : null);
+/** 그 이름으로 고르는 값. 이름은 글자 그대로여야 한다. 둘이 같은 이름이면 고르지 않는다 */
+function chosenBy(el: Field['el'], text: string): string | null {
+  const hit = (choices(el) ?? []).filter(([, name]) => text === name || text === uiText(name));
+  return hit.length === 1 ? hit[0]![0] : null;
+}
+/** 지금 적힌 값을 사람이 읽는 글로 */
+const shownIn = (el: Field['el']): string => ((l) => (l ? uiText(l.find(([v]) => v === el.value)?.[1] ?? '') : el.value))(choices(el));
 /** 칸의 이름을 글 마디로: 마디마다 번역층이 옮긴다 */
 const wordsFor = (f: Field): string[] => [...f.title.split(' · '), f.name].flatMap((t, k) => (k ? [' · ', t] : [t]));
 /** 그 칸에 사람이 적듯이 적는다. 받지 않으면 false */
-function typed(el: HTMLInputElement, text: string): boolean {
-  if (el.disabled || (el.maxLength > 0 && text.length > el.maxLength)) return false;
-  el.value = text;
+function typed(el: Field['el'], text: string): boolean {
+  if (el.disabled || (el instanceof HTMLInputElement && el.maxLength > 0 && text.length > el.maxLength)) return false;
+  const value = choices(el) ? chosenBy(el, text) : text;
+  if (value === null) return false;
+  el.value = value;
   el.dispatchEvent(new Event('change', { bubbles: true }));
   return el.getAttribute('aria-invalid') !== 'true';
 }
@@ -106,7 +118,7 @@ const TOOLS = new Set(['h', 'th', 'call', 'tcall', 'offset', 'dia', 'tdia', 'spi
 
 // ───────────────────────── 말 ─────────────────────────
 
-const CELL: Record<CellFault | Exclude<FormulaFault, NamedFault>, string> = {
+const CELL: Record<Exclude<CellFault | FormulaFault, NamedFault>, string> = {
   empty: '빈 칸입니다. 기준의 값으로 채우지 않습니다.',
   comma: '쉼표가 소수점인지 천의 자리인지 알 수 없습니다. 소수점은 점으로 적으십시오.',
   unit: '상자와 다른 단위가 적혀 있습니다. 상자의 단위로 바꿔 적으십시오.',
@@ -116,7 +128,7 @@ const CELL: Record<CellFault | Exclude<FormulaFault, NamedFault>, string> = {
   loop: '식들이 서로를 불러 값이 정해지지 않습니다.',
   zero: '0으로 나누는 식입니다.',
 };
-type NamedFault = 'name' | 'vague' | 'ask-empty' | 'ask-bad' | 'ask-text';
+type NamedFault = 'name' | 'vague' | 'ask-empty' | 'ask-bad' | 'ask-text' | 'pick';
 /** 까닭에 열의 이름이 함께 나오는 것 */
 const NAMING: Record<NamedFault, (name: string) => string> = {
   name: (x) => `이 표에 없는 이름입니다: ${x}`,
@@ -124,6 +136,7 @@ const NAMING: Record<NamedFault, (name: string) => string> = {
   'ask-empty': (x) => `식이 부른 열의 칸이 비어 있습니다: ${x}`,
   'ask-bad': (x) => `식이 부른 열의 값을 낼 수 없습니다: ${x}`,
   'ask-text': (x) => `식이 부른 열은 수의 칸이 아닙니다: ${x}`,
+  pick: (x) => `고를 수 있는 이름이 아닙니다. 이 가운데 하나를 글자 그대로 적으십시오: ${x}`,
 };
 const whyOf = ({ fault, name }: Extract<Cell, { ok: false }>): string => (fault in NAMING ? NAMING[fault as NamedFault](name!) : CELL[fault as Exclude<typeof fault, NamedFault>]);
 const NAMED: Record<NameFault, string> = {
@@ -221,7 +234,7 @@ export class SizesCard {
     const at = this.targets(t);
     const rows: (Node | null)[] = [
       h('p', { class: 'ce-note' }, '같은 꼴에 치수만 다른 부품을 한꺼번에 짓습니다. 규격마다 달라질 칸을 고르고, 규격의 이름과 값을 한 줄에 하나씩 넣으십시오. 엑셀에서 복사해 칸에 붙여 넣을 수 있습니다.'),
-      h('p', { class: 'ce-note' }, h('span', {}, '칸에는 수 대신 다른 열의 이름과 수, + − × ÷ 와 괄호로 된 식을 넣을 수 있습니다(예: 가로 ÷ 2). 나온 값도 함께 보입니다.'), ' ', h('span', {}, '고르는 칸(컨트롤러 · 깎는 법)과 클램프의 자리는 아직 열로 두지 못합니다.')),
+      h('p', { class: 'ce-note' }, h('span', {}, '칸에는 수 대신 다른 열의 이름과 수, + − × ÷ 와 괄호로 된 식을 넣을 수 있습니다(예: 가로 ÷ 2). 나온 값도 함께 보입니다.'), ' ', h('span', {}, '도는 쪽과 구멍을 내는 법처럼 고르는 칸에는 상자에 나오는 이름을 그대로 적습니다. 컨트롤러와 홈의 꼴처럼 다른 칸까지 바꾸는 것은 열로 두지 못합니다.')),
       this.adding,
       t.cols.length ? h('p', { class: 'ce-note' }, h('b', {}, '이 표에 없는 칸은 모든 규격에서 지금 상자의 값과 같습니다.'), ' ', h('span', {}, '공구의 날의 길이나 소재의 두께처럼 함께 달라져야 하는 것이 빠지지 않았는지 보십시오.')) : null,
       t.cols.length ? this.grid(t, at) : null,
@@ -295,7 +308,7 @@ export class SizesCard {
     const free = all.filter((x) => !x.el.disabled && !t.cols.some((c) => c.to.includes(x.path)));
     if (!free.some((x) => x.path === this.pick)) this.pick = '';
     if (!t.cols.some((c) => c.name === this.into)) this.into = '';
-    const pick = h('select', { class: 'select', 'aria-label': '규격마다 달라질 칸' }, h('option', { value: '' }, '고르십시오'), ...free.map((x) => h('option', { value: x.path }, ...wordsFor(x), ...(numeric(x) && x.el.value ? [` = ${x.el.value}`] : []))));
+    const pick = h('select', { class: 'select', 'aria-label': '규격마다 달라질 칸' }, h('option', { value: '' }, '고르십시오'), ...free.map((x) => h('option', { value: x.path }, ...wordsFor(x), ...(numeric(x) && x.el.value ? [` = ${x.el.value}`] : choices(x.el) ? [' = ', shownIn(x.el)] : []))));
     pick.value = this.pick;
     pick.addEventListener('change', () => {
       this.pick = pick.value;
@@ -315,9 +328,13 @@ export class SizesCard {
       this.draw();
       this.adding.querySelector<HTMLElement>('select')?.focus({ preventScroll: true });
     };
-    // 수의 칸과 글의 칸을 한 열에 함께 두지 않는다
+    // 수의 칸과 글의 칸을 한 열에 함께 두지 않는다. 고르는 칸은 고를 수 있는 이름이 하나라도 같아야 한다
     const chosen = free.find((x) => x.path === this.pick);
-    const like = t.cols.filter((c) => ((q) => !q || !chosen || numeric(q) === numeric(chosen))(all.find((x) => x.path === c.to[0])));
+    const fits = (q: Field, x: Field): boolean => {
+      const [a, b] = [choices(q.el), choices(x.el)];
+      return numeric(q) === numeric(x) && !a === !b && (!a || a.some(([, n]) => b!.some(([, m]) => m === n)));
+    };
+    const like = t.cols.filter((c) => ((q) => !q || !chosen || fits(q, chosen))(all.find((x) => x.path === c.to[0])));
     return f.row(
       '열 더하기',
       h('span', {}, '열 더하기'),
@@ -330,7 +347,7 @@ export class SizesCard {
   }
   /** 기준의 값: 열이 가리키는 칸들에 지금 적힌 것 */
   private baseOf(c: SizeCol, at: ReadonlyMap<string, Field>): string[] {
-    return [...new Set(c.to.map((p) => at.get(p)?.el.value ?? ''))];
+    return [...new Set(c.to.map((p) => ((f) => (f ? shownIn(f.el) : ''))(at.get(p))))];
   }
   private grid(t: SizeTable, at: ReadonlyMap<string, Field>): HTMLElement {
     const edit = (label: string, value: string, set: (v: string) => void, r: number, c: number, more: Record<string, string | null> = {}): HTMLInputElement => {
@@ -382,7 +399,7 @@ export class SizesCard {
         h(
           'tbody',
           {},
-          h('tr', {}, h('th', { scope: 'row' }, '들어가는 칸'), ...t.cols.map((c) => h('td', { class: 'cr-size-to' }, ...c.to.map((p) => h('div', {}, ...(at.has(p) ? wordsFor(at.get(p)!) : [h('b', {}, '없어진 칸')]))))), h('td', {}, '')),
+          h('tr', {}, h('th', { scope: 'row' }, '들어가는 칸'), ...t.cols.map((c) => h('td', { class: 'cr-size-to' }, ...c.to.map((p) => h('div', {}, ...(at.has(p) ? wordsFor(at.get(p)!) : [h('b', {}, '없어진 칸')]))), ...((l) => (l.length ? [h('div', { class: 'ce-note' }, h('span', {}, '적을 수 있는 이름'), ': ', h('span', { translate: 'no' }, l.join(' / ')))] : []))(this.namesFor(c, at)))), h('td', {}, '')),
           h('tr', {}, h('th', { scope: 'row' }, '기준(지금 상자의 값)'), ...t.cols.map((c) => h('td', { translate: 'no' }, this.baseOf(c, at).map((v) => v || '—').join(' / '))), h('td', {}, '')),
           ...t.rows.map((r, n) =>
             h(
@@ -401,10 +418,20 @@ export class SizesCard {
     const f = at.get(c.to[0] ?? '');
     return !f || numeric(f);
   }
-  /** 그 규격의 칸마다의 값 */
+  /** 고르는 칸의 열에 적을 수 있는 이름들(화면의 말로). 여러 칸을 함께 바꾸는 열이면 모두에 있는 것만 */
+  private namesFor(c: SizeCol, at: ReadonlyMap<string, Field>): string[] {
+    const lists = c.to.flatMap((p) => ((f) => (f ? [choices(f.el)] : []))(at.get(p)));
+    return lists.every((l) => l) && lists.length ? lists[0]!.filter(([, n]) => lists.every((l) => l!.some(([, m]) => m === n))).map(([, n]) => uiText(n)) : [];
+  }
+  /** 그 규격의 칸마다의 값. 고르는 칸의 값은 화면에 보이는 이름이다 */
   private values(t: SizeTable, r: SizeRow, at: ReadonlyMap<string, Field>): Cell[] {
     const number = t.cols.map((c) => this.number(c, at));
-    return rowIn(r.cells, t.cols, (k) => number[k]!, this.host.inch());
+    return rowIn(r.cells, t.cols, (k) => number[k]!, this.host.inch()).map((q, k): Cell => {
+      const fields = t.cols[k]!.to.flatMap((p) => at.get(p) ?? []).filter((f) => choices(f.el));
+      if (!q.ok || !fields.length) return q;
+      const values = fields.map((f) => chosenBy(f.el, q.text));
+      return values.includes(null) ? { ok: false, fault: 'pick', name: this.namesFor(t.cols[k]!, at).join(' / ') } : { ok: true, text: uiText(choices(fields[0]!.el)!.find(([v]) => v === values[0])![1]) };
+    });
   }
   /** 기준에 견줘 이상한 값이면 그 말 */
   private odd(got: Cell, c: SizeCol, at: ReadonlyMap<string, Field>): string | null {
@@ -515,7 +542,7 @@ export class SizesCard {
     if (!alive()) return null;
     let stamp: { name: string; lines: string[] } | null = null;
     if (r) {
-      const find = (p: string): HTMLInputElement | undefined => fieldsAt(g.roots(), [p])[0]?.el;
+      const find = (p: string): Field['el'] | undefined => fieldsAt(g.roots(), [p])[0]?.el;
       const sure = [...g.roots().flatMap((x) => [...x.querySelectorAll<HTMLInputElement>('[data-sure]')])].filter((x) => x.checked).map((x) => x.closest('[data-in]')!.getAttribute('data-in')!);
       for (const [k, c] of t.cols.entries())
         for (const p of c.to) {
@@ -530,7 +557,7 @@ export class SizesCard {
       await g.ready();
       if (!alive()) return null;
       // 다 적은 뒤에 한 번 더: 나중에 적은 칸이 먼저 적은 것을 바꾸지 않았나
-      if (!whys.length) for (const [k, c] of t.cols.entries()) if (this.number(c, at) && c.to.some((p) => ((el) => !el || Number(el.value) !== Number(texts[k]) || !el.value)(find(p)))) whys.push([c.name, '상자의 칸이 이 값을 받지 않습니다.']);
+      if (!whys.length) for (const [k, c] of t.cols.entries()) if (c.to.some((p) => ((el) => !el || (choices(el) ? el.value !== chosenBy(el, texts[k]!) : this.number(c, at) && (Number(el.value) !== Number(texts[k]) || !el.value)))(find(p)))) whys.push([c.name, '상자의 칸이 이 값을 받지 않습니다.']);
       if (whys.length) {
         g.stop();
         return { row, built: null, ghost: null, whys };
