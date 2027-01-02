@@ -1,7 +1,7 @@
 /**
  * 660차: 일감 파일 — 짓기 상자에 넣은 것 모두와 도면을 이름을 붙여 파일로 간직한다(순수 셈: 적기 · 읽기 · 모르는 칸 찾기). 화면은 src/app/craft-job-ui.ts다.
  *
- * - 도면은 읽은 윤곽이 아니라 **파일의 바이트 그대로** 담는다. 다시 열면 같은 도면을 같은 길로 읽으므로 윤곽의 이름과 번호가 같다.
+ * - 도면과 3D 모형(661차)은 읽은 윤곽이 아니라 **파일의 바이트 그대로** 담는다. 다시 열면 같은 도면을 같은 길로 읽으므로 윤곽의 이름과 번호가 같다.
  * - 다시 읽은 값과 파일의 값을 하나하나 견준다. 이 앱이 모르는 칸이나 모르는 낱말, 읽으며 달라진 값이 하나라도 있으면 그 자리를 모두 말한다: 새 앱에서 더한 가공을 옛 앱이 말없이 「윗면 깎기」로 읽어 깎는 일이 없게 한다.
  */
 const FORMAT = 'opencad-nc-craft-job';
@@ -14,6 +14,8 @@ export interface CraftJobFile {
   head: Record<string, unknown>;
   values: Record<string, unknown>;
   drawing: { name: string; bytes: Uint8Array } | null;
+  /** 661차: 3D 모형의 파일(열지 않았으면 없다) */
+  model?: { name: string; bytes: Uint8Array } | null;
 }
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -23,8 +25,9 @@ function base64(b: Uint8Array): string {
   for (let k = 0; k < b.length; k += 0x6000) s += btoa(Array.from(b.subarray(k, k + 0x6000), (c) => String.fromCharCode(c)).join(''));
   return s;
 }
+const packed = (f: CraftJobFile['drawing']): object | null => f && { name: f.name, size: f.bytes.length, base64: base64(f.bytes) };
 export function jobText(j: CraftJobFile): string {
-  return `${JSON.stringify({ format: FORMAT, version: VERSION, name: j.name, machine: j.lathe ? 'lathe' : 'mill', unit: j.inch ? 'inch' : 'mm', head: j.head, values: j.values, drawing: j.drawing && { name: j.drawing.name, size: j.drawing.bytes.length, base64: base64(j.drawing.bytes) } }, null, 1)}\n`;
+  return `${JSON.stringify({ format: FORMAT, version: VERSION, name: j.name, machine: j.lathe ? 'lathe' : 'mill', unit: j.inch ? 'inch' : 'mm', head: j.head, values: j.values, drawing: packed(j.drawing), ...(j.model ? { model: packed(j.model) } : {}) }, null, 1)}\n`;
 }
 /** json 깨진 파일, format 일감이 아님, version 더 새 앱의 일감, broken 있어야 할 것이 없거나 도면이 깨짐 */
 export type JobFault = 'json' | 'format' | 'version' | 'broken';
@@ -39,20 +42,23 @@ export function jobIn(t: string): { ok: true; job: CraftJobFile; odd: string[] }
   }
   if (!record(o) || o.format !== FORMAT) return no('format');
   if (typeof o.version !== 'number' || o.version > VERSION) return no('version');
-  const d = o.drawing;
-  if (typeof o.name !== 'string' || (o.machine !== 'mill' && o.machine !== 'lathe') || (o.unit !== 'mm' && o.unit !== 'inch') || !record(o.head) || !record(o.values) || !(d === null || (record(d) && typeof d.name === 'string' && typeof d.base64 === 'string'))) return no('broken');
-  let drawing: CraftJobFile['drawing'] = null;
-  if (d) {
+  const [d, e] = [o.drawing, o.model ?? null];
+  if (typeof o.name !== 'string' || (o.machine !== 'mill' && o.machine !== 'lathe') || (o.unit !== 'mm' && o.unit !== 'inch') || !record(o.head) || !record(o.values) || ![d, e].every((f) => f === null || (record(f) && typeof f.name === 'string' && typeof f.base64 === 'string'))) return no('broken');
+  /** 담은 파일. 깨졌으면 undefined */
+  const unpack = (f: Record<string, unknown> | null): CraftJobFile['drawing'] | undefined => {
+    if (!f) return null;
     try {
-      const s = atob(d.base64 as string);
-      drawing = { name: d.name as string, bytes: Uint8Array.from(s, (c) => c.charCodeAt(0)) };
+      const bytes = Uint8Array.from(atob(f.base64 as string), (c) => c.charCodeAt(0));
+      return bytes.length === f.size ? { name: f.name as string, bytes } : undefined;
     } catch {
-      return no('broken');
+      return undefined;
     }
-    if (drawing.bytes.length !== d.size) return no('broken');
-  }
-  const known = ['format', 'version', 'name', 'machine', 'unit', 'head', 'values', 'drawing'];
-  return { ok: true, job: { name: o.name, lathe: o.machine === 'lathe', inch: o.unit === 'inch', head: o.head, values: o.values, drawing }, odd: [...Object.keys(o).filter((k) => !known.includes(k)), ...(d ? Object.keys(d).filter((k) => !['name', 'size', 'base64'].includes(k)).map((k) => `drawing.${k}`) : [])] };
+  };
+  const [drawing, model] = [unpack(d as Record<string, unknown> | null), unpack(e as Record<string, unknown> | null)];
+  if (drawing === undefined || model === undefined) return no('broken');
+  const known = ['format', 'version', 'name', 'machine', 'unit', 'head', 'values', 'drawing', 'model'];
+  const more = (f: unknown, at: string): string[] => (f ? Object.keys(f).filter((k) => !['name', 'size', 'base64'].includes(k)).map((k) => `${at}.${k}`) : []);
+  return { ok: true, job: { name: o.name, lathe: o.machine === 'lathe', inch: o.unit === 'inch', head: o.head, values: o.values, drawing, ...(model ? { model } : {}) }, odd: [...Object.keys(o).filter((k) => !known.includes(k)), ...more(d, 'drawing'), ...more(e, 'model')] };
 }
 
 /** 모르는 칸 하나: 자리, 파일에 적힌 글, 읽은 글(없으면 null) */

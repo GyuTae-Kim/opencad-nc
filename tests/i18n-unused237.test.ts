@@ -92,7 +92,8 @@ describe('쓰는 곳이 없는 사전 열쇠 정리(237차)', () => {
     // 다섯 언어 글을 품는다)이라 이 앱 화면·번역층에 열쇠 「모형」으로 나오지 않는다(네 사전에 다시 넣지 않음)
     // 510차: 「표준 뷰」 메뉴 화면 이동 원문 넷(「모형을 왼쪽으로」 등 — app.ts) 안 낱말 「모형」 — 통째 열쇠 넷이 네 사전에 있고 번역층은 통째 글로 옮겨,
     // 열쇠 「모형」 혼자는 화면에 나오지 않는다(네 사전에 다시 넣지 않음)
-    const ELSEWHERE = ['모형 @ site-kit node_modules/opencad-site-kit/share/share-html.ts', '모형 @ src src/app/app.ts'];
+    // 661차: 가공 짓기 상자의 「3D 모형」과 그 글들 안의 낱말 「모형」 — 통째 열쇠들이 네 사전에 있고, 열쇠 「모형」 혼자는 화면에 나오지 않는다(「부품의 모형」 같은 말도 통째 글로만)
+    const ELSEWHERE = ['모형 @ site-kit node_modules/opencad-site-kit/share/share-html.ts', '모형 @ src src/app/app.ts', ...['app/craft-job-ui', 'app/craft-solid-ui', 'app/craft-ui', 'craft-solid-job'].map((f) => `모형 @ src src/${f}.ts`)];
     expect(hits.filter((h) => !ELSEWHERE.includes(h))).toEqual([]);
   });
 

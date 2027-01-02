@@ -110,7 +110,7 @@ afterAll(() => {
 let zip = '';
 it('표에서 지은 글은 그 치수를 손으로 넣어 지은 글과 머리의 규격의 줄만 다르고, 빈 칸 · 같은 이름 · 받지 않는 값의 규격은 까닭을 말하고 짓지 않는다', async () => {
   await ready();
-  expect(sizes().textContent).toContain('식(폭 ÷ 2 같은 것)은 아직 쓰지 못합니다.');
+  expect(sizes().textContent).toContain('고르는 칸(컨트롤러 · 깎는 법)과 클램프의 자리는 아직 열로 두지 못합니다.');
   column('#4/w');
   column('job/bottom');
   expect([...sizes().querySelectorAll('thead input')].map((e) => (e as HTMLInputElement).value)).toEqual(['가로', '바닥 Z']);
@@ -166,6 +166,26 @@ it('가공을 옮겨도 열이 따라가고, 빼면 없어졌다고 말한다. �
   expect([box().querySelector('[data-in="#10"]') !== null, sizes().querySelectorAll('.cr-size-to')[1]!.textContent]).toEqual([true, '없어진 칸']);
   button('규격마다 짓기').click();
   expect(sizes().textContent).toContain('가리키던 칸이 없어진 열이 있어 짓지 않았습니다.');
+});
+
+it('661차: 칸에 적은 식은 나온 값으로 짓고, 적은 식과 값을 함께 보인다. 읽히지 않는 식의 규격은 까닭을 말하고 짓지 않으며, 열의 이름을 바꾸면 식도 따라간다', async () => {
+  button('닫기').click();
+  begin({ parts: [pocket, bolt], table: { cols: [{ name: 'W', to: ['#4/w'] }, { name: 'D', to: ['job/bottom'] }], rows: [{ name: 'A', cells: ['101 / 2', '-(W × 2 - 1) ÷ 5'] }, { name: 'B', cells: ['D', 'W'] }, { name: 'C', cells: ['44', '-Q'] }, { name: 'D', cells: ['', '-W'] }] } });
+  await ready();
+  const shown = (): string[] => [...sizes().querySelectorAll('.cr-size-eq')].map((e) => e.textContent!);
+  expect([shown(), ...sizes().querySelectorAll<HTMLInputElement>('tr[data-row] input')].map((e) => (Array.isArray(e) ? e : e.getAttribute('aria-invalid')))).toEqual([['= 50.5', '= -20', '', '', '', '', '', ''], null, null, null, null, 'true', 'true', null, null, 'true', null, null, 'true']);
+  expect(['C · D: 이 표에 없는 이름입니다: Q', 'B · W: 식들이 서로를 불러 값이 정해지지 않습니다.', 'D · D: 식이 부른 열의 칸이 비어 있습니다: W'].filter((w) => !sizes().querySelector('.cr-size-said')!.textContent!.includes(w))).toEqual([]);
+  put(sizes().querySelector('thead input')!, 'WIDE');
+  expect([...sizes().querySelectorAll<HTMLInputElement>('tr[data-row="0"] input')].map((e) => e.value)).toEqual(['A', '101 / 2', '-(WIDE × 2 - 1) ÷ 5']);
+  button('규격마다 짓기').click();
+  await vi.waitFor(() => expect(sizes().textContent).toContain('짓고 다시 읽어 확인한 규격은 1 / 4입니다.'), SOON);
+  expect(rows().slice(1).map((r) => [r[0], r[2], r[3], r[1]!.startsWith('지었습니다')])).toEqual([['A', '50.5101 / 2', '-20-(WIDE × 2 - 1) ÷ 5', true], ['B', 'D', 'WIDE', false], ['C', '44', '-Q', false], ['D', '—', '-WIDE', false]]);
+  expect(untold()).toEqual([]);
+  // 손으로 넣어 지은 것(첫 시험의 B50)과 같은 글이고, 목록에는 값을 칸에, 식을 끝에 적는다
+  const { text } = await keep('모두 압축 파일 하나로 저장');
+  const own = text.slice(text.indexOf('craft-A.nc%') + 10, text.indexOf('M30\r\n%\r\n') + 8);
+  expect(own.replace('(SIZE A)\r\n(WIDE = 50.5)\r\n(D = -20)\r\n', '')).toBe(opened[0]);
+  expect(/\r\nA,50\.5,-20,craft-A\.nc,[^\r]*WIDE: 101 \/ 2 = 50\.5 \/ D: -\(WIDE × 2 - 1\) ÷ 5 = -20/.exec(text)).not.toBeNull();
 });
 
 it('일감을 저장했다 다시 열면 상자와 표가 그대로이고, 모르는 칸이 있으면 열지 않고 모두 보인다. 빼고 연 것은 되돌릴 수 있다', async () => {

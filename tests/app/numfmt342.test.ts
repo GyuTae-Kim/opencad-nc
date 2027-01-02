@@ -100,6 +100,8 @@ const TOFIXED: Record<string, number> = {
   'craft-flip-ui.ts': 15,
   'craft-holes-ui.ts': 3,
   // 655차: 거친 나사의 피치(mm — 나사의 이름에 적을 수와 그 말)
+  // 661차: 모형을 소재의 가운데에 놓을 때 칸에 적을 반올림, 남은 살의 그림에 적는 번호의 자리(SVG의 좌표)
+  'craft-solid-ui.ts': 4,
   'craft-thread-ui.ts': 2,
   // 656차: 규격의 표의 값을 칸에 넣을 때의 반올림
   'craft-pipe-ui.ts': 1,
@@ -167,6 +169,8 @@ const RAW_KEEP: readonly string[] = [
   'craft-hold-ui.ts: ${n}번',
   // 660차: 규격마다 관통이 달라진 가공의 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-sizes-ui.ts: ${n}번',
+  // 661차: 황삭의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-solid-ui.ts: ${n}번',
   // 658차: 홈 깎기의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-slot-ui.ts: ${n}번',
   'craft-slot-ui.ts: ${a}번',
