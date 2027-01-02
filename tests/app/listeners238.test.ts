@@ -575,7 +575,10 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 648차: 윤곽의 번호 · 붙임살의 자리 · 고르게 넷 6 → 9
   // 654차: 물림마다의 글을 여는 단추와 저장하는 단추, 세팅 글을 저장하는 단추
   // 660차: 받지 않는 값을 적은 칸(상자의 묶음마다 change 하나) 13 → 14
-  [`${A}craft-ui.ts`]: 14,
+  // 661차: 3D 모형의 셈을 그만두는 단추 14 → 15
+  [`${A}craft-ui.ts`]: 15,
+  // 661차: 모형 열기 · 소재의 가운데에
+  [`${A}craft-solid-ui.ts`]: 2,
   [`${A}craft-section-ui.ts`]: 2,
   // 648차: 도면의 칸 = 고른 파일, 도면 열기, 원점을 두는 단추
   [`${A}craft-draw-ui.ts`]: 3,
@@ -815,8 +818,9 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (658차: 홈 깎기의 선의 번호, 562 → 563)
     // (659차: 클램프 더하기 · 빼기, 563 → 565)
     // (660차: 일감과 치수표, 두 짓기 상자의 받지 않는 값, 565 → 578)
-    expect(adds).toBe(578);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(578);
+    // (661차: 3D 모형의 단추 둘과 셈을 그만두는 단추, 578 → 581)
+    expect(adds).toBe(581);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(581);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
     expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 13]);
     // (648차: 도면을 고를 때 손가락 기기인지 한 번 봄 — craft-draw-ui.ts, matchMedia 11 → 12)

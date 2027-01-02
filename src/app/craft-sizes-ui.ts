@@ -5,9 +5,11 @@
  *   칸이 받지 않는 값(0보다 커야 하는 폭에 음수)과, 적고 나서 달라진 값은 그 규격을 짓지 않는 까닭이 된다.
  * - 칸은 제 이름(data-key)과 그것이 든 데의 이름(data-in: 가공마다 바뀌지 않는 번호)을 이은 길로 알아본다. 가공을 옮겨도 따라가고, 빼면 없어졌다고 말한다.
  * - 빈 칸은 채우지 않는다. 상자나 표의 값이 바뀌면 지은 것을 모두 지운다: 옛 치수의 글을 저장할 수 없다.
+ * - 661차: 칸에 다른 열의 이름을 부르는 식을 적을 수 있다(src/craft-formula.ts). 식은 적은 그대로 간직하고, 나온 값을 칸 아래와 답의 표에 함께 보인다. 열의 이름을 바꾸면 그 이름을 부르던 식도 함께 바꾼다.
  * - 셈: 규격의 수 × 상자 하나를 짓는 일. 하나씩 차례로 짓고, 그만둘 수 있다.
  */
-import { cellIn, colKey, csvText, deepApart, gridIn, headOf, namesOf, oddOf, rowsIn, stampOf, toolsApart, type CellFault, type NameFault, type Odd, type SizeCol, type SizeDeep, type SizeRow, type SizeTable, type SizeTool } from '../craft-sizes';
+import { rowIn, renamed, type Cell, type FormulaFault } from '../craft-formula';
+import { colKey, csvText, deepApart, gridIn, headOf, namesOf, oddOf, rowsIn, stampOf, toolsApart, type CellFault, type NameFault, type Odd, type SizeCol, type SizeDeep, type SizeRow, type SizeTable, type SizeTool } from '../craft-sizes';
 import { guessEncoding } from '../encoding';
 import { formatDuration } from '../view/playback';
 import { zipOf } from '../zip';
@@ -104,12 +106,26 @@ const TOOLS = new Set(['h', 'th', 'call', 'tcall', 'offset', 'dia', 'tdia', 'spi
 
 // ───────────────────────── 말 ─────────────────────────
 
-const CELL: Record<CellFault, string> = {
+const CELL: Record<CellFault | Exclude<FormulaFault, NamedFault>, string> = {
   empty: '빈 칸입니다. 기준의 값으로 채우지 않습니다.',
   comma: '쉼표가 소수점인지 천의 자리인지 알 수 없습니다. 소수점은 점으로 적으십시오.',
   unit: '상자와 다른 단위가 적혀 있습니다. 상자의 단위로 바꿔 적으십시오.',
   word: '수가 아닙니다.',
+  shape: '식으로 읽을 수 없습니다. 다른 열의 이름과 수, + − × ÷ 와 괄호만 쓸 수 있습니다.',
+  mixed: '1-1/2은 1과 2분의 1인지 1에서 2분의 1을 뺀 것인지 알 수 없습니다. 1+1/2이나 1 - 1/2처럼 적으십시오.',
+  loop: '식들이 서로를 불러 값이 정해지지 않습니다.',
+  zero: '0으로 나누는 식입니다.',
 };
+type NamedFault = 'name' | 'vague' | 'ask-empty' | 'ask-bad' | 'ask-text';
+/** 까닭에 열의 이름이 함께 나오는 것 */
+const NAMING: Record<NamedFault, (name: string) => string> = {
+  name: (x) => `이 표에 없는 이름입니다: ${x}`,
+  vague: (x) => `이름이 둘로 읽힙니다: ${x}. 열의 이름을 바꾸십시오.`,
+  'ask-empty': (x) => `식이 부른 열의 칸이 비어 있습니다: ${x}`,
+  'ask-bad': (x) => `식이 부른 열의 값을 낼 수 없습니다: ${x}`,
+  'ask-text': (x) => `식이 부른 열은 수의 칸이 아닙니다: ${x}`,
+};
+const whyOf = ({ fault, name }: Extract<Cell, { ok: false }>): string => (fault in NAMING ? NAMING[fault as NamedFault](name!) : CELL[fault as Exclude<typeof fault, NamedFault>]);
 const NAMED: Record<NameFault, string> = {
   none: '규격의 이름이 없습니다.',
   letters: '규격의 이름은 파일 이름과 글의 머리에 그대로 적습니다. 영문자와 숫자, - _ . + 만 써서 30자 안으로 적고, 영문자나 숫자로 시작하십시오.',
@@ -205,7 +221,7 @@ export class SizesCard {
     const at = this.targets(t);
     const rows: (Node | null)[] = [
       h('p', { class: 'ce-note' }, '같은 꼴에 치수만 다른 부품을 한꺼번에 짓습니다. 규격마다 달라질 칸을 고르고, 규격의 이름과 값을 한 줄에 하나씩 넣으십시오. 엑셀에서 복사해 칸에 붙여 넣을 수 있습니다.'),
-      h('p', { class: 'ce-note' }, '식(폭 ÷ 2 같은 것)은 아직 쓰지 못합니다. 셈한 값을 넣으십시오.'),
+      h('p', { class: 'ce-note' }, h('span', {}, '칸에는 수 대신 다른 열의 이름과 수, + − × ÷ 와 괄호로 된 식을 넣을 수 있습니다(예: 가로 ÷ 2). 나온 값도 함께 보입니다.'), ' ', h('span', {}, '고르는 칸(컨트롤러 · 깎는 법)과 클램프의 자리는 아직 열로 두지 못합니다.')),
       this.adding,
       t.cols.length ? h('p', { class: 'ce-note' }, h('b', {}, '이 표에 없는 칸은 모든 규격에서 지금 상자의 값과 같습니다.'), ' ', h('span', {}, '공구의 날의 길이나 소재의 두께처럼 함께 달라져야 하는 것이 빠지지 않았는지 보십시오.')) : null,
       t.cols.length ? this.grid(t, at) : null,
@@ -253,7 +269,10 @@ export class SizesCard {
     for (const [n, r] of t.rows.entries()) {
       const cells = this.el.querySelectorAll(`tr[data-row="${n}"] input`);
       mark(cells[0], !!r.name && !!names[n]);
-      for (const [k, c] of t.cols.entries()) mark(cells[k + 1], !!r.cells[k] && !cellIn(r.cells[k]!, this.number(c, at), this.host.inch()).ok);
+      for (const [k, q] of this.values(t, r, at).entries()) {
+        mark(cells[k + 1], !!r.cells[k] && !q.ok);
+        cells[k + 1]!.nextElementSibling!.textContent = q.ok && q.by ? `= ${q.text}` : '';
+      }
     }
     this.said.replaceChildren(...(t.cols.length ? this.notes(t, at) : []));
     this.going();
@@ -350,9 +369,13 @@ export class SizesCard {
               this.told.textContent = name ? '같은 이름의 열이 이미 있습니다.' : '열에는 이름이 있어야 합니다.';
               return this.draw();
             }
-            this.edited({ ...now, cols: now.cols.map((q, i) => (i === k ? { ...q, name } : q)) });
+            const said = now.rows.map((r) => ({ ...r, cells: r.cells.map((x, i) => (this.number(now.cols[i]!, at) ? renamed(x, now.cols, k, name) : x)) }));
+            this.edited({ cols: now.cols.map((q, i) => (i === k ? { ...q, name } : q)), rows: said });
             // 이름이 적힌 다른 데도
-            for (const [n, e] of [...this.el.querySelectorAll('tr[data-row]')].entries()) e.querySelectorAll('input')[k + 1]?.setAttribute('aria-label', `${fmtInt(n + 1)}번째 규격: ${name}`);
+            for (const [n, e] of [...this.el.querySelectorAll('tr[data-row]')].entries()) {
+              e.querySelectorAll('input')[k + 1]?.setAttribute('aria-label', `${fmtInt(n + 1)}번째 규격: ${name}`);
+              for (const [i, x] of said[n]!.cells.entries()) e.querySelectorAll('input')[i + 1]!.value = x;
+            }
             this.adding.replaceChildren(this.adder(this.host.table()));
           }, -1, k + 1), drop(`${fmtInt(k + 1)}번째 열 빼기`, () => ((now) => this.put({ cols: now.cols.filter((_, i) => i !== k), rows: now.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => i !== k) })) }))(this.host.table())))), h('th', {}, '')),
         ),
@@ -366,7 +389,7 @@ export class SizesCard {
               'tr',
               { 'data-row': n },
               h('td', {}, edit(`${fmtInt(n + 1)}번째 규격의 이름`, r.name, (name) => this.edited(rowSet(n, (q) => ({ ...q, name }))), n, 0, { class: 'num-input cr-size-name' })),
-              ...t.cols.map((c, k) => h('td', {}, edit(`${fmtInt(n + 1)}번째 규격: ${c.name}`, r.cells[k]!, (v) => this.edited(rowSet(n, (q) => ({ ...q, cells: q.cells.map((x, j) => (j === k ? v : x)) }))), n, k + 1, this.number(c, at) ? { inputmode: 'decimal' } : {}))),
+              ...t.cols.map((c, k) => h('td', {}, edit(`${fmtInt(n + 1)}번째 규격: ${c.name}`, r.cells[k]!, (v) => this.edited(rowSet(n, (q) => ({ ...q, cells: q.cells.map((x, j) => (j === k ? v : x)) }))), n, k + 1), h('div', { class: 'ce-note cr-size-eq', translate: 'no' }))),
               h('td', {}, drop(`${fmtInt(n + 1)}번째 규격 빼기`, () => ((now) => this.put({ ...now, rows: now.rows.filter((_, i) => i !== n) }))(this.host.table()))),
             ),
           ),
@@ -378,10 +401,14 @@ export class SizesCard {
     const f = at.get(c.to[0] ?? '');
     return !f || numeric(f);
   }
+  /** 그 규격의 칸마다의 값 */
+  private values(t: SizeTable, r: SizeRow, at: ReadonlyMap<string, Field>): Cell[] {
+    const number = t.cols.map((c) => this.number(c, at));
+    return rowIn(r.cells, t.cols, (k) => number[k]!, this.host.inch());
+  }
   /** 기준에 견줘 이상한 값이면 그 말 */
-  private odd(cell: string, c: SizeCol, at: ReadonlyMap<string, Field>): string | null {
+  private odd(got: Cell, c: SizeCol, at: ReadonlyMap<string, Field>): string | null {
     const base = this.baseOf(c, at);
-    const got = cellIn(cell, this.number(c, at), this.host.inch());
     if (!got.ok || base.length > 1 || !this.number(c, at)) return null;
     const [v, b] = [Number(got.text), Number(base[0])];
     const what = oddOf(v, b);
@@ -403,12 +430,14 @@ export class SizesCard {
       const same = all.filter((x) => numeric(x) && !chosen.has(x.path) && !TOOLS.has(x.el.getAttribute('data-key')!) && x.el.value && Math.abs(Number(x.el.value)) === Math.abs(v));
       if (same.length) list.push(item(own(c.name), ': ', h('span', {}, '기준의 크기가 같은데 이 표에 없는 칸이 있습니다. 함께 달라져야 하면 같은 열에 더하십시오'), ': ', ...same.map((x, i) => h('span', {}, ...(i ? [', '] : []), ...wordsFor(x)))));
     }
+    const values = t.rows.map((r) => this.values(t, r, at));
     for (const [n, r] of t.rows.entries()) {
       for (const [k, c] of t.cols.entries()) {
-        const odd = this.odd(r.cells[k]!, c, at);
+        const q = values[n]![k]!;
+        const odd = q.ok ? this.odd(q, c, at) : r.cells[k] ? whyOf(q) : null;
         if (odd) list.push(item(own(r.name || `#${n + 1}`), ' · ', own(c.name), ': ', h('b', {}, odd)));
       }
-      const twin = t.rows.slice(0, n).find((q) => q.cells.every((c, k) => c && c === r.cells[k]));
+      const twin = t.rows.slice(0, n).find((_, i) => values[i]!.every((c, k) => ((q) => c.ok && q.ok && c.text === q.text)(values[n]![k]!)));
       if (twin) list.push(item(own(r.name || `#${n + 1}`), ': ', h('span', {}, '값이 모두 같은 규격이 또 있습니다'), ': ', own(twin.name || '—')));
     }
     const sure = this.host.roots().some((x) => x.querySelector('[data-sure]:checked'));
@@ -476,10 +505,9 @@ export class SizesCard {
     const r = t.rows[row];
     const fault = r ? namesOf(t.rows)[row] : null;
     if (fault) whys.push(['', NAMED[fault]]);
-    const texts = t.cols.map((c, k) => {
-      const got = r ? cellIn(r.cells[k]!, this.number(c, at), this.host.inch()) : null;
-      if (got && !got.ok) whys.push([c.name, CELL[got.fault]]);
-      return got?.ok ? got.text : '';
+    const texts = (r ? this.values(t, r, at) : []).map((got, k) => {
+      if (!got.ok) whys.push([t.cols[k]!.name, whyOf(got)]);
+      return got.ok ? got.text : '';
     });
     if (whys.length) return { row, built: null, ghost: null, whys };
     const g = (this.busy = this.host.ghost());
@@ -563,8 +591,9 @@ export class SizesCard {
     const nameOf = (x: Result): string => (stampOf(t.rows[x.row]?.name ?? '') || `#${x.row + 1}`);
     const cell = (...c: (Node | string)[]): HTMLElement => h('td', { class: 'num', translate: 'no' }, ...c);
     const bases = t.cols.map((c) => this.baseOf(c, at));
+    const values = t.rows.map((r) => this.values(t, r, at));
     /** 기준에 견줘 이상한 값과, 관통이 기준과 달라진 데 */
-    const odds = (x: Result): HTMLElement[] => (x.row < 0 ? [] : t.cols.flatMap((c, k) => ((o) => (o ? [h('p', { class: 'ud-error' }, h('b', { translate: 'no' }, c.name), ': ', h('b', {}, o))] : []))(this.odd(t.rows[x.row]!.cells[k]!, c, at))));
+    const odds = (x: Result): HTMLElement[] => (x.row < 0 ? [] : t.cols.flatMap((c, k) => ((o) => (o ? [h('p', { class: 'ud-error' }, h('b', { translate: 'no' }, c.name), ': ', h('b', {}, o))] : []))(this.odd(values[x.row]![k]!, c, at))));
     const deep = (x: Result): HTMLElement[] =>
       x.row < 0 || !x.built || !base.built
         ? []
@@ -579,9 +608,10 @@ export class SizesCard {
         h('th', { scope: 'row', ...(r ? { translate: 'no' } : {}) }, r ? nameOf(x) : '기준의 값'),
         // 좁은 화면에서 옆으로 굴리기 전에 보이도록 이름의 바로 다음에 둔다
         h('td', { class: 'cr-size-why' }, h('b', {}, x.built ? '지었습니다' : '짓지 않았습니다'), ...(x.built ? [...odds(x), ...deep(x), ...alarms] : why(x))),
-        ...t.cols.map((c, k) => {
-          const v = r ? ((q) => (q.ok ? q.text : r.cells[k] || '—'))(cellIn(r.cells[k]!, this.number(c, at), this.host.inch())) : bases[k]!.map((q) => q || '—').join(' / ');
-          return cell(r && (bases[k]!.length > 1 || v !== bases[k]![0]) ? h('b', {}, v) : v);
+        ...t.cols.map((_, k) => {
+          const q = r && values[x.row]![k]!;
+          const v = r ? (q!.ok ? q!.text : r.cells[k] || '—') : bases[k]!.map((w) => w || '—').join(' / ');
+          return cell(r && (bases[k]!.length > 1 || v !== bases[k]![0]) ? h('b', {}, v) : v, ...(q?.ok && q.by ? [h('div', { class: 'ce-note' }, q.by)] : []));
         }),
         cell(x.built ? formatDuration(x.built.time) : '—'),
         h('td', { translate: 'no' }, x.built ? x.built.tools.map((q) => `${q.call} ${q.look}`.trim()).join(', ') : '—'),
@@ -590,7 +620,7 @@ export class SizesCard {
     const { clash, only } = toolsApart(good.map((x) => ({ name: nameOf(x), tools: x.built!.tools })));
     const own = (s: string): HTMLElement => h('span', { translate: 'no' }, s);
     const zip = h('button', { class: 'btn small', type: 'button', disabled: !good.length }, '모두 압축 파일 하나로 저장');
-    zip.addEventListener('click', () => this.zip(t, all, nameOf, (x) => [...odds(x), ...deep(x)]));
+    zip.addEventListener('click', () => this.zip(t, all, values, nameOf, (x) => [...odds(x), ...deep(x)]));
     this.answer.replaceChildren(
       ...clash.map((c) => h('p', { class: 'ud-error' }, h('b', {}, '같은 번호로 부르는 공구가 규격마다 다릅니다. 규격을 바꿀 때 공구도 갈아 끼우십시오'), ': ', own(`${c.call} — ${c.looks.map((l) => `${l.look}(${l.names.join(', ')})`).join(', ')}`))),
       ...(only.length ? [h('p', { class: 'ce-note' }, h('span', {}, '모든 규격이 쓰지는 않는 공구'), ': ', own(only.map((o) => `${o.call}(${o.names.join(', ')})`).join(', ')))] : []),
@@ -606,12 +636,14 @@ export class SizesCard {
     );
   }
   /** 지은 글과 목록을 압축 파일 하나로. 짓지 않은 규격도 까닭과 함께 목록에 적는다 */
-  private zip(t: SizeTable, all: readonly Result[], nameOf: (x: Result) => string, said: (x: Result) => HTMLElement[]): void {
+  private zip(t: SizeTable, all: readonly Result[], values: readonly Cell[][], nameOf: (x: Result) => string, said: (x: Result) => HTMLElement[]): void {
     const enc = new TextEncoder();
     const rows = all.slice(1).map((x) => {
       const r = t.rows[x.row]!;
       const words = x.built ? [...said(x), ...x.ghost!.out.querySelectorAll('.ud-error')].map(wordsOf).join(' / ') : x.whys.length ? x.whys.map(([c, w]) => `${c ? `${c}: ` : ''}${uiText(w)}`).join(' / ') : [...x.ghost!.out.children].filter((e) => !e.matches('figure')).map(wordsOf).join(' ');
-      return [nameOf(x), ...r.cells, x.built ? x.built.files.map((f) => f.name).join(' ') : uiText('짓지 않았습니다'), x.built ? formatDuration(x.built.time) : '', x.built ? x.built.tools.map((q) => `${q.call} ${q.look}`.trim()).join(' / ') : '', words];
+      // 식은 나온 값을 칸에, 적은 식을 끝의 칸에 적는다
+      const by = values[x.row]!.flatMap((q, k) => (q.ok && q.by ? [`${t.cols[k]!.name}: ${q.by} = ${q.text}`] : []));
+      return [nameOf(x), ...values[x.row]!.map((q, k) => (q.ok && q.by ? q.text : r.cells[k]!)), x.built ? x.built.files.map((f) => f.name).join(' ') : uiText('짓지 않았습니다'), x.built ? formatDuration(x.built.time) : '', x.built ? x.built.tools.map((q) => `${q.call} ${q.look}`.trim()).join(' / ') : '', [...by, words].filter((w) => w).join(' / ')];
     });
     const list = csvText([[uiText('규격'), ...t.cols.map((c) => c.name), uiText('파일'), uiText('예상 시간'), uiText('공구'), uiText('알아 둘 것')], ...rows]);
     const bytes = zipOf([...all.flatMap((x) => (x.row >= 0 && x.built ? x.built.files.map((f) => ({ name: f.name, bytes: enc.encode(f.text) })) : [])), { name: 'sizes.csv', bytes: enc.encode(list) }]);

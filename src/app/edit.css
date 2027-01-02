@@ -1153,3 +1153,53 @@ b.qu-late {
   display: block;
   margin-top: 4px;
 }
+/* 661차: 식에서 나온 값 · 3D 모형에 견줘 남은 살의 그림(craft-solid-ui.ts) — 두껍게 남는 데는 빛깔과 함께 번호로도 가른다 */
+.cr-size-eq {
+  margin-top: 2px;
+}
+.cr-size-eq:empty {
+  display: none;
+}
+.rm-plan.cs-plan path {
+  stroke: none;
+}
+.rm-plan path.cs-0,
+.cs-box.cs-0 {
+  fill: var(--accent-soft);
+  background: var(--accent-soft);
+}
+.rm-plan path.cs-1,
+.cs-box.cs-1 {
+  fill: var(--accent);
+  background: var(--accent);
+}
+.rm-plan path.cs-2,
+.cs-box.cs-2 {
+  fill: var(--danger);
+  background: var(--danger);
+}
+.rm-plan path.cs-3,
+.cs-box.cs-3 {
+  fill: var(--bg-input);
+  background: var(--bg-input);
+}
+.cs-plan .rm-no {
+  paint-order: stroke;
+  stroke: var(--bg-panel);
+  stroke-width: 1.5;
+}
+.cs-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+.cs-box {
+  padding: 6px;
+  border: 1px solid var(--border-input);
+}
+@media (forced-colors: active) {
+  .cs-box {
+    forced-color-adjust: none;
+  }
+}

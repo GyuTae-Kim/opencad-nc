@@ -312,6 +312,9 @@ const SITES: readonly Site[] = [
   { row: 'X3', file: `${A}swap-ui.ts`, line: 'w.terminate();', guard: '거둠' },
   { row: 'X3', file: `${A}rest-ui.ts`, line: "const w = new Worker(new URL('../worker/rest.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-rest' });", guard: '차례' },
   { row: 'X3', file: `${A}rest-ui.ts`, line: 'w.terminate();', guard: '거둠' },
+  // 661차: 3D 모형을 들고 있는 워커(상자를 닫으면 끝냄, 늦은 답은 요청의 번호로 버림)
+  { row: 'X3', file: `${A}craft-solid-ui.ts`, line: "const w = (this.worker = new Worker(new URL('../worker/solid.worker.ts', import.meta.url), { type: 'module', name: 'opencad-nc-solid' }));", guard: '차례' },
+  { row: 'X3', file: `${A}craft-solid-ui.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'this.raf = requestAnimationFrame(tick);', n: 2, guard: '거둠' },
   { row: 'R5', file: `${A}app.ts`, line: 'if (this.raf) cancelAnimationFrame(this.raf);', guard: '거둠' },
   { row: 'X1', file: `${A}client.ts`, line: 'this.worker?.terminate();', guard: '거둠' },
@@ -429,9 +432,10 @@ describe('소스 글: 끝난 뒤 늦게 도는 콜백 자리(239차)', () => {
     // 604차: 끝내는 줄을 shape-ui.ts quit 하나로 모음 5 → 4
     // 640차: 공구를 바꿔 깎은 모양을 견주는 워커(swap-ui.ts) 3 → 4 · 12 → 13
     // 641차: 남은 살을 찾는 워커(rest-ui.ts) 4 → 5 · 13 → 14
+    // 661차: 3D 모형을 들고 있는 워커(craft-solid-ui.ts) 5 → 6 · 14 → 15
     // 616차: restart-ui.ts 앞줄을 읽는 동안의 쉼(T20 — 차례) setTimeout 25 → 26
     // 498차: app.ts 문맥 잃음 할 일 안내 시계 하나·거두기 하나(T14) — setTimeout 14 → 15·clearTimeout 6 → 7
-    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([27, 16, 15, 1, 5, 14, 1]);
+    expect([/setTimeout\(/, /clearTimeout\(/, /requestAnimationFrame\(/, /cancelAnimationFrame\(/, /new Worker\(/, /\.terminate\(\)/, /queueMicrotask\(/].map(count)).toEqual([27, 16, 15, 1, 6, 15, 1]);
     // 짝 없는 시계·rAF 26(거둠 1·살아 있음 7 — 576차 sim.ts·577차 panel-info.ts 하나씩·차례 6 — 575차 compare-ui.ts·577차 sheet.ts 하나씩·해 없음 12 — 574차 export-data.ts·577차 sheet.ts 하나씩) — 짝 있는 것(같은 파일에 거두는 줄)은 T1·T2·T5·T6·R5·T13(276차)·T14(498차)
     const paired = new Set(['T1', 'T2', 'T5', 'T6', 'R5', 'T13', 'T14']);
     const lone = SITES.filter((s) => /setTimeout\(|requestAnimationFrame\(/.test(s.line) && !paired.has(s.row));

@@ -318,6 +318,8 @@ const BETWEENS: Row[] = [
   ['src/app/craft-turn-ui.ts', 'const spot = (q: { from: number; to: number; t: number }): string', 1, '둠 — 651차 남은 데의 앞뒤와 두께(좌표와 수뿐)'],
   ['src/app/craft-back-ui.ts', 'const box = f.check(', 1, '둠 — 656차 숨은선 윤곽의 번호와 크기 「2: 30 × 20」(수뿐), 레이어의 이름(파일의 글)'],
   ['src/app/craft-draw-ui.ts', '`${l.name} (${fmtInt(l.count)})`', 1, '둠 — 648차 레이어의 이름과 든 것의 수(파일의 글과 수뿐)'],
+  ['src/app/craft-sizes-ui.ts', 'const by = values[x.row]!.flatMap(', 1, '둠 — 661차 표 파일의 「W: 101 / 2 = 50.5」(사람이 지은 열의 이름과 적은 식과 값)'],
+  ['src/app/craft-solid-ui.ts', "parts.length > 1 ? f.row('부품'", 1, '둠 — 661차 고르는 칸의 「2: body」(번호와 파일이 적은 부품의 이름)'],
   ['src/app/craft-ui.ts', '`${spot(q)} (${len(v)})`', 1, '둠 — 648차 자리와 잰 값의 목록 「X50 Y40 (2.071), …」(좌표와 수뿐. 649차에 한 줄로 모음)'],
   ['src/app/craft-ui.ts', '같은 번호의 공구인데 지름이 다릅니다: ${a}, ${b}', 1, '틀 — 646차 「같은 번호의 공구인데 지름이 다릅니다: {0}, {1}」(지름 둘)'],
   ['src/app/queue-ui.ts', 'const whenText =', 1, '둠 — 638차 걸 차례의 때 「12-28 · 6:31」(수뿐, translate=no)'],
@@ -500,9 +502,10 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 655차: 나사 밀링의 횟수마다의 지름들, 두 번 물릴 때의 까닭, 선반 프로그램에서 읽은 값들, 218 → 221
     // 658차: T홈 커터의 공구 이름, 225 → 226
     // 659차: 자루와 홀더를 보지 않은 공구들, 226 → 227
+    // 661차: 표 파일의 식과 값, 모형의 부품의 번호와 이름, 86 → 88
     // 660차: 일감과 치수표(열과 규격의 이름 · 까닭 · 공구의 번호들 · 칸의 이름), 227 → 242 · 82 → 86
     // 657차: 글꼴에 없는 글자들, 거꾸로 읽히는 번호, 나사 밀의 공구 이름(앞뒤는 통째 열쇠), 222 → 225
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([242, 86]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([242, 88]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

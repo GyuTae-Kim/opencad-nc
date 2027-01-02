@@ -131,8 +131,8 @@ export function* measureThread(p: CraftPart, top: number, low: number, spots: re
         const u = (inside ? d + rc : d - rc) / Math.max(1e-9, d);
         const edge = g >= 0 ? (m.feed[i]! * Math.hypot(cx + (x - cx) * u - qx, cy + (y - cy) * u - qy)) / rho : m.feed[i]!;
         speed = Math.max(speed, edge);
-        // 적는 이송은 끝자리에서 낮춘 것이다
-        if (edge > V * 1.01 || (full && edge < V * (taper ? 0.94 : 0.97) - (P < 0.5 ? 0.02 : 0.2))) return no('pace', line);
+        // 적는 이송은 공구 가운데의 것을 끝자리에서 낮춘 것이다(1분에 0.1 mm · 0.01인치까지). 661차: 낮춘 몫은 날 끝에서 그 비율로 커진다: 구멍에 꼭 끼는 굵은 공구는 가운데의 이송이 작아 끝자리 하나가 날 끝의 8%다
+        if (edge > V * 1.01 || (full && edge * (1 + (tol < 1e-3 ? 0.01 : 0.1) / m.feed[i]!) < V * (taper ? 0.94 : 0.97))) return no('pace', line);
       }
     }
   }

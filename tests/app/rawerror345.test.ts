@@ -92,6 +92,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/sim.ts', 'this.fail(e instanceof Error ? e.message : String(e))', 2, '넘김 — 깎기 워커 만들기·보내기 실패 → fail(errorText — 「[object …]」 345차 ②; SecurityError는 해석 워커가 먼저 291차 원문이라 깎기까지 오지 않음)'],
   ['src/app/sim.ts', 'fail(new Error(m.message))', 1, '콘솔만 — 607차 깎는 양 재기(작업 시트): 알림은 「작업 시트를 만들지 못했습니다.」 원문'],
   ['src/app/sim.ts', 'this.fail(msg.message, true)', 1, '넘김 — 깎기 실행기 글 → fail(errorText)'],
+  ['src/app/craft-solid-ui.ts', 'wait?.fail(new Error(e.message ||', 1, '넘김 — 661차 3D 모형 워커의 error 사건: 글 없음은 289차 원문(③), 있으면 상자의 말(errorParts — errorText)'],
   ['src/app/fixture-ui.ts', "if (m.type === 'error') return fail(m.message);", 2, '넘김 — 613차 고정구를 보거나 파일을 읽는 실행기의 글 → 깎기 탭의 줄과 알림 상자(errorParts — errorText)'],
   ['src/app/fixture-ui.ts', "if (m.type === 'error') end(() => fail(new Error(m.message)));", 1, '넘김 — 614차 작업 시트를 위해 한 번 따로 보는 셈의 글 → 시트 · CSV의 알림(errorParts · 원문)'],
   ['src/app/turn-ui.ts', "if (m.type === 'error') end(() => fail(new Error(m.message)));", 1, '넘김 — 614차 같음(선반)'],
@@ -401,7 +402,7 @@ describe('345차 (A) 오류 글의 날 원문', () => {
     const stray = found.filter((s) => !SITES.some(([f, snip]) => f === s.file && s.line.includes(snip)));
     const off = SITES.map(([f, snip, n]) => [f, snip, found.filter((s) => s.file === f && s.line.includes(snip)).length, n] as const).filter(([, , got, n]) => got !== n);
     expect([stray.map((s) => `${s.file}: ${s.line}`), off]).toEqual([[], []]);
-    expect([found.length, SITES.reduce((n, r) => n + r[2], 0)]).toEqual([21, 21]);
+    expect([found.length, SITES.reduce((n, r) => n + r[2], 0)]).toEqual([22, 22]);
   });
 
   it('(나) errorText: 알려진 까닭은 있는 원문, 내부 꼴뿐인 글은 「알 수 없는 오류가 났습니다.」 + 값은 console.warn에만(어긴 것 전체를 메시지로)', () => {

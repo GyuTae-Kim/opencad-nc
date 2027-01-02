@@ -57,6 +57,17 @@ describe('나사 밀링의 길', () => {
     // 12씩: −27 · −15 · −3에서 한 바퀴. 두 번 모두
     expect(lines.filter((l) => /^G3 X1(?:2\.5|3\.) Y-3\. Z/.test(l)).map((l) => /Z(\S+)/.exec(l)![1]).filter((z) => ['-27.', '-15.', '-3.'].includes(z!))).toEqual(['-27.', '-15.', '-3.', '-27.', '-15.', '-3.']);
   });
+  it('661차: 구멍에 꼭 끼는 굵은 공구를 인치로 적어도 다시 읽는 확인이 스스로 막지 않는다', () => {
+    // 0.5-28, 공구 0.4179: 가운데의 반지름 0.0411, V = 0.7874 → 0.7874 × 0.0411 ÷ 0.25005 = 0.1294. 끝자리에서 낮춘 0.12는 날 끝에서 0.73이다
+    const t: ThreadMill = { ...M36, dia: 0.5, pitch: 1 / 28, depth: 0.8192, bare: 0.4643, root: 0.5, floor: -0.8836, spare: 0.0197, rows: 8, tip: 0.0179, teeth: 1, load: 0.02 / 25.4, neck: 0.3058, reach: 1.0607, made: false };
+    const job: CraftJob = { stock: { x: 4, y: 3, top: 0, bottom: -1.5 }, origin: 'corner', safe: 2, gap: 0.08, clear: 0.12, mm: 25.4, parts: [{ ...BLANK, kind: 'round', top: 0, x: 2, y: 1.5, w: 0.4643, floor: -0.8836, down: 0.3, side: 0.1, angle: 3, tool: { call: '1', h: null, dia: 0.25, spin: 2000, feed: 10, plunge: 5 } }, { ...BLANK, kind: 'thread', top: 0, x: 2, y: 1.5, tool: { call: '2', h: null, dia: 0.4179, spin: 1000, feed: 0.7874, plunge: 7, name: '1/2-28' }, thread: t }] };
+    const got = run(makeCraft(job));
+    if (!got.ok) throw new Error(JSON.stringify(got.whys));
+    const head = { dialect: 'haas', inch: true, wcs: 'G54', cool: false } as const;
+    const made = writeCraft(job, got.cuts, head);
+    expect(made.text).toContain(' F0.12\r\n');
+    expect(look(job, got.cuts, made, head, parseForView('a.nc', new TextEncoder().encode(made.text), { dialect: 'haas', lathe: false }).nc as unknown as CraftDoc)).toMatchObject({ root: expect.closeTo(0.5, 3) as number });
+  });
   it('어느 컨트롤러에서나 같은 나사가 된다', () => {
     expect((['fanuc', 'siemens', 'heidenhain', 'linuxcnc', 'mach3', 'grbl'] as const).map((d) => (built(jobOf({ left: true }), d).seen as { left?: boolean }).left)).toEqual([true, true, true, true, true, true]);
   });

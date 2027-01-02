@@ -166,7 +166,7 @@ export function* seeFixtures(job: CraftJob, made: CraftText, now: CraftDoc, ask:
     const t = tools.get(n)!;
     const b = ask.bodies.find((q) => q.call === t.call);
     const own = { ...(b?.flute && b.shank ? { fluteLen: b.flute, shankDia: b.shank } : {}), ...(b?.out && b.holder ? { holderAt: b.out, holderDia: b.holder } : {}) };
-    return { kind: t.cone ? 'drill' : t.ball ? 'ball' : 'flat', diameter: neck ? (t.shank ?? t.dia) : t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0, ...own };
+    return { kind: t.cone ? 'drill' : t.ball ? 'ball' : t.nose ? 'bull' : 'flat', diameter: neck ? (t.shank ?? t.dia) : t.dia, corner: t.nose ?? 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0, ...own };
   };
   const partAt = (line: number): number => (made.blocks.find((b) => line < b.to) ?? made.blocks[made.blocks.length - 1]!).part;
   const spot = (r: { line: number; tool: number; rapid: boolean }, lump: Lump, x: number, y: number): Spot => ({ part: partAt(r.line), call: tools.get(r.tool)!.call, lump, rapid: r.rapid, x, y });

@@ -7,6 +7,7 @@
  */
 import { jobIn, jobText, type CraftJobFile, type JobFault, type Strange } from '../craft-job';
 import { heldSheet, holdSheet } from './craft-draw-ui';
+import { heldModel, holdModel } from './craft-solid-held';
 import { withExport } from './doc-late';
 import { h, mixSpan } from './dom';
 import { fileText, mix } from './filetext';
@@ -25,9 +26,11 @@ export interface JobHost {
   name(): string;
   rename(name: string): void;
   /** 지금 상자의 것(도면 빼고) */
-  file(): Omit<CraftJobFile, 'name' | 'drawing'>;
+  file(): Omit<CraftJobFile, 'name' | 'drawing' | 'model'>;
   /** 도면에서 고른 가공이 있는가 */
   drawn(): boolean;
+  /** 661차: 3D 모형에서 깎는 가공이 있는가(밀링의 상자에만) */
+  solid?(): boolean;
   /** 잘못 적은 칸이 있는가 */
   wrong(): boolean;
   take: TakeJob;
@@ -88,10 +91,12 @@ export class JobCard {
       return;
     }
     const drawing = heldSheet();
+    const model = host.solid?.() ? heldModel() : null;
     const name = host.name() || 'craft';
-    const bytes = new TextEncoder().encode(jobText({ ...host.file(), name: host.name(), drawing }));
+    const bytes = new TextEncoder().encode(jobText({ ...host.file(), name: host.name(), drawing, model }));
     withExport('일감 저장', (x) => x.saveText(`${name}.json`, '.ncjob.json', bytes, '일감을 파일로 저장했습니다.'));
-    this.told.replaceChildren(...(host.drawn() && !drawing ? [h('p', { class: 'ud-error' }, h('b', {}, '도면을 열지 않은 채 저장해 이 일감에는 도면이 들어 있지 않습니다. 도면을 연 뒤에 다시 저장하십시오.'))] : []));
+    const red = (t: string): HTMLElement => h('p', { class: 'ud-error' }, h('b', {}, t));
+    this.told.replaceChildren(...(host.drawn() && !drawing ? [red('도면을 열지 않은 채 저장해 이 일감에는 도면이 들어 있지 않습니다. 도면을 연 뒤에 다시 저장하십시오.')] : []), ...(host.solid?.() && !model ? [red('3D 모형을 열지 않은 채 저장해 이 일감에는 모형이 들어 있지 않습니다. 모형을 연 뒤에 다시 저장하십시오.')] : []));
   }
   async read(file: File): Promise<void> {
     const turn = ++this.turn;
@@ -105,13 +110,15 @@ export class JobCard {
       const { odd, keep } = this.host.take(job);
       const all = [...got.odd.map((at): Strange => ({ at, was: '', now: null })), ...odd];
       const open = async (): Promise<void> => {
-        const was = heldSheet();
+        const [was, wasModel] = [heldSheet(), heldModel()];
         const held = await holdSheet(job.drawing, alive);
         if (!alive()) return;
         if (!held) return no(h('b', {}, '일감에 든 도면을 읽지 못해 열지 않았습니다.'));
+        holdModel(job.model ?? null);
         const back = keep();
         this.host.again({ name: job.name || file.name, lost: all, undo: () => {
           back();
+          holdModel(wasModel);
           return holdSheet(was);
         } });
       };

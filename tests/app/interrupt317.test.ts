@@ -158,6 +158,7 @@ const LIVE_SITES: readonly Site[] = [
   ['I51', 'src/app/craft-draw-ui.ts', "private readonly told = h('p', { class: 'hint', 'aria-live': 'polite' })", 'polite', '도면을 읽는 중 · 선을 잇는 중(648차 — 사용자가 도면을 고르거나 값을 고친 그때 한 번씩)', '지킴'],
   ['I52', 'src/app/craft-job-ui.ts', "private readonly told = h('div', { class: 'cr-job-told', 'aria-live': 'polite' })", 'polite', '일감을 저장하거나 열지 못한 까닭 · 연 일감의 이름(660차 — 사용자가 단추를 누른 그때 한 번씩)', '지킴'],
   ['I53', 'src/app/craft-sizes-ui.ts', "private readonly told = h('p', { class: 'hint', role: 'status' })", 'status', '규격마다 짓는 차례와 끝남 · 값이 바뀌어 지움 · 붙여 넣은 수(660차 — 사용자가 누르거나 값을 고친 그때)', '지킴'],
+  ['I54', 'src/app/craft-solid-ui.ts', "private readonly told = h('p', { class: 'hint', 'aria-live': 'polite' })", 'polite', '모형을 읽는 중 · 재는 중(661차 — 사용자가 모형이나 위로 올 면을 고른 그때 한 번씩)', '지킴'],
   ['I50', 'src/app/craft-turn-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '깎을 것을 더하라는 말 · 짓는 중 · 단면이 넣은 치수와 같은 것을 확인함(647차 선반 — 사용자가 값을 고친 그때 한 번씩)', '지킴'],
   ['I45', 'src/app/rest-ui.ts', "const told = h('p', { class: 'hint', role: 'status' })", 'status', '남은 살을 찾는 중 · 지은 글을 확인하는 중(몇 %인지는 aria-hidden) · 살이 남은 자리의 수나 넣지 않은 값(641차 — 사용자가 단추를 누른 그때 한 번씩) · 값을 고치면 비움', '지킴'],
   ['I42', 'src/app/gauge-ui.ts', "const says = h('p', { class: 'hint', role: 'status' })", 'status', '붙여 넣은 표에서 읽은 줄의 수와 읽지 못한 줄(636차 — 사용자가 단추를 누른 그때)', '지킴'],

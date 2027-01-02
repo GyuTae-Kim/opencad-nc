@@ -166,6 +166,8 @@ const LATE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** 워커 자리(G5·N9·N10) */
 const WORKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'src/app/client.ts': { '../worker/parse.worker.ts': 'parse.worker' },
+  // 661차: 3D 모형에서 짓기(모형을 열 때)
+  'src/app/craft-solid-ui.ts': { '../worker/solid.worker.ts': 'solid.worker' },
   // 641차: 남은 살 깎기(단추를 누를 때)
   'src/app/rest-ui.ts': { '../worker/rest.worker.ts': 'rest.worker' },
   // 590차: 깎은 모양 견주기(견주기를 켤 때)

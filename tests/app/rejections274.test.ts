@@ -399,6 +399,10 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       'craft-draw-ui.ts (async': 1,
       // 660차: 일감 읽기와 열기(catch가 상자에 적음), 되돌리기(도면을 다시 드는 일 — 이미 한 번 읽은 것), 규격마다 짓기와 CSV 읽기(catch가 상자에 적음), 도면의 선을 기다리는 것(거절 없음)
       'craft-job-ui.ts undo': 1,
+      // 661차: 3D 모형 열기 · 읽기(catch가 상자에 적음)와 재기(안의 try가 모두 잡아 상자에 적음)
+      'craft-solid-ui.ts this.open': 1,
+      'craft-solid-ui.ts this.read': 1,
+      'craft-solid-ui.ts (async': 1,
       'craft-job-ui.ts this.read': 1,
       'craft-job-ui.ts open': 1,
       'craft-sizes-ui.ts this.run': 1,
