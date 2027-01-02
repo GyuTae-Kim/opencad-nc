@@ -23,6 +23,8 @@
  * **나사 밀링**(656차): 뒤집어도 오른나사는 오른나사다(돌리는 것이지 비추는 것이 아니다). 그래서 둘째 물림의 나사도 그 물림에서 본 그대로 짓고, 자리와 들어가는 쪽만 옮긴다. 테이퍼 나사의 넓은 쪽은 저마다의 물림에서 위다.
  * 나사의 꼴은 글마다 craft-thread-check.ts가 재고, 여기서는 이어진 데만 본다: 첫 물림에서 뚫은 구멍에 내는 나사면 그 자리에 그 지름의 구멍이 뒷면까지 온전히 나 있는가, 앞뒤에서 낸 두 나사가 만나지 않는가.
  *
+ * **글자**(657차): 자리만 옮기고 글자는 뒤집지 않는다(거울에 비친 글자가 되지 않게). 글의 각 · 맞춤 · 원호의 쪽은 그 물림에서 위에서 본 것이다. 번호는 넣은 자리의 부품을 따라간다.
+ *
  * 보지 않는 것: 무는 힘 · 휨 · 뒤틀림, 조의 모양과 평행대의 자리, 홀더. 영점을 댄 오차는 두 면이 어긋나는 만큼 그대로 든다.
  *
  * 일의 양: 마디 수(긴 변 512) × 가공 수 + 이동 수 + 앞 가공 × 뒤 가공 × 곁의 토막.
@@ -74,7 +76,7 @@ export interface FlipPlan {
   waist: { edges: Edge[][]; box: Box; floor: number; through: boolean } | null;
   stock: Pick<CraftJob, 'stock' | 'origin' | 'mid'>;
 }
-export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done' | 'pilot' | 'pilot-point' | 'thread-meet' | 'boss-made';
+export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done' | 'pilot' | 'pilot-point' | 'thread-meet' | 'boss-made' | 'letter-off';
 /** setup = 몇째 물림의 것인가(0 = 둘 모두), part = 그 물림의 몇째 가공인가(-1이면 모두의 값) */
 export interface FlipWhy {
   setup: 0 | 1 | 2;
@@ -162,6 +164,7 @@ export function turnPart(plan: Pick<FlipPlan, 'ask' | 'at'>, p: CraftPart): Craf
     start: overX ? -p.start + 0 : 180 - p.start,
     // 나사의 쪽은 그대로다. 바깥 나사에 들어가는 쪽만 비친다
     ...(p.thread ? { thread: { ...p.thread, from: (p.thread.from % 2 === (overX ? 1 : 0) ? (p.thread.from + 2) % 4 : p.thread.from) as 0 | 1 | 2 | 3 } } : {}),
+    ...(p.letter ? { letter: { ...p.letter, spots: p.letter.spots.map((q) => ((v) => ({ ...q, x: v[0], y: v[1] }))(at(q.x, q.y))) } } : {}),
     ...(d
       ? {
           draw: {
@@ -466,8 +469,8 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
   const whole: Box = [-Infinity, -Infinity, Infinity, Infinity];
   const lows = [new Float64Array(count).fill(top), new Float64Array(count).fill(-bottom)];
   const highs = [lows[0]!.slice(), lows[1]!.slice()];
-  /** 모따기를 뺀 바닥: 모따기가 더 낮춘 마디는 여기서 벗어난다(가장 얇은 살을 볼 때) */
-  const plain = [...one.job.parts, ...asked].some((p) => p.kind === 'edge') ? [lows[0]!.slice(), lows[1]!.slice()] : lows;
+  /** 모따기와 새긴 글자를 뺀 바닥: 그것이 더 낮춘 마디는 여기서 벗어난다(가장 얇은 살을 볼 때) */
+  const plain = [...one.job.parts, ...asked].some((p) => p.kind === 'edge' || p.letter) ? [lows[0]!.slice(), lows[1]!.slice()] : lows;
   /** 그 가공이 마디 n을 z까지 깎았나(sure), 깎았을 수 있나. 뒷면은 부호를 바꿔 같은 셈으로 본다 */
   const put = (side: 0 | 1, n: number, z: number, sure: boolean, trim = false): void => {
     if (!trim && z < plain[side]![n]!) plain[side]![n] = z;
@@ -522,16 +525,16 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
         each((n, q) => may[q] && put(side, n, floor, !!sure?.[q] && !ends[q]));
         continue;
       }
-      const { loops, islands } = drawn(p.kind) || p.kind === 'edge' ? p.draw! : { loops: [shapeEdges(p)], islands: [] };
-      const walls = [...loops, ...islands].flat();
-      if (p.kind === 'edge') {
-        // 넣은 벽이 아니라 공구가 지난 길에서: 이미 깎은 벽이면 이 물림의 소재에서는 벽 너머의 빈 데도 살이라 거기까지 깎인다
+      if (p.kind === 'edge' || p.letter) {
+        // 넣은 벽이 아니라 공구가 지난 길에서: 이미 깎은 벽이면 이 물림의 소재에서는 벽 너머의 빈 데도 살이라 거기까지 깎인다. 글자는 획의 곁이 어디까지 깎이는지만 본다
         const road = side ? trodden(c).map(homeward(plan)) : trodden(c);
         const { mask, each } = pane(boxOf(road), c.reach! + near);
         const may = mask.near(road, c.reach! + near);
         each((n, q) => may[q] && put(side, n, floor, false, true));
         continue;
       }
+      const { loops, islands } = drawn(p.kind) ? p.draw! : { loops: [shapeEdges(p)], islands: [] };
+      const walls = [...loops, ...islands].flat();
       const out = outer(p);
       const { mask, each } = pane(out ? whole : boxOf(walls), near);
       const [inn, isle, edge, skin] = [mask.inside(loops), islands.length ? mask.inside(islands) : null, mask.near(walls, near), mask.near(walls, p.leave + near)];
@@ -598,8 +601,9 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
     const [cx, cy] = same.reduce(([a, b], n) => ((q) => [a + q[0] / same.length, b + q[1] / same.length])(at(n)), [0, 0]);
     const off = (n: number): number => ((q) => Math.hypot(q[0] - cx, q[1] - cy))(at(n));
     const n = same.reduce((a, b) => (off(b) < off(a) ? b : a));
-    const holds = (x: number, y: number): boolean => ((i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !!meat[j * nx + i] && thick(j * nx + i) <= least + tol / 10)(Math.round((x - x0) / dx), Math.round((y - y0) / dy));
     const [high, low] = slab(n)!;
+    // 657차: 두께만 같은 다른 데(앞의 포켓에서 뒷면까지와, 윗면에서 뒤의 포켓까지가 꼭 같은 두께)를 그 가공의 자리로 말하지 않게 두 면의 높이를 본다
+    const holds = (x: number, y: number): boolean => ((i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !!meat[j * nx + i] && ((q) => !!q && Math.abs(q[0] - high) <= tol / 10 && Math.abs(q[1] - low) <= tol / 10)(slab(j * nx + i)))(Math.round((x - x0) / dx), Math.round((y - y0) / dy));
     spot = { high, low, x: at(n)[0], y: at(n)[1], holds };
   }
   yield;
@@ -677,6 +681,10 @@ function hollows(parts: readonly CraftPart[], cuts: readonly CraftCut[], z: (v: 
     }
     if (drills(p.kind)) return spotsOf(p).map(([x, y]) => make(circle(x, y, p.tool.dia / 2), (u, v) => Math.hypot(u - x, v - y) < p.tool.dia / 2, 0, [x, y]));
     // 선은 공구의 가운데가 지난 길의 둘레다: 한쪽으로 비켜 깎으면 선의 양쪽이 아니다
+    if (p.letter) {
+      const c = cuts.find((q) => q.part === part)!;
+      return [{ ...make(c.letter!.lines.map(home), () => false, c.letter!.wide / 2), z: z(c.low!), full: z(c.low!) }];
+    }
     if (p.kind === 'line') return [make(cuts.find((c) => c.part === part)!.draw!.wall.map(home), () => false, p.tool.dia / 2)];
     const { loops, islands } = drawn(p.kind) ? p.draw! : { loops: [shapeEdges(p)], islands: [] as Edge[][] };
     const out = outer(p);
@@ -715,7 +723,7 @@ interface Column {
   low: number;
   x: number;
   y: number;
-  /** 그 자리도 같은 두께인가 */
+  /** 그 자리도 같은 두 면 사이인가 */
   holds(x: number, y: number): boolean;
 }
 /**
@@ -803,6 +811,8 @@ function* between(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart[], two
       const lap = on || far <= tol / 10;
       if (lap && gap <= tol) {
         for (const [q, setup] of [[f, 1], [b, 2]] as const) if (q.p.hole === 'blind') no(setup, q.part, 'open', ...(q.at ?? [x, y]));
+        // 657차: 잘라 낸 부품의 밖에는 새길 살이 없다
+        if ((f.p.letter && b.out) || (b.p.letter && f.out)) no(f.p.letter ? 1 : 2, f.p.letter ? f.part : b.part, 'letter-off', x, y);
         if (!(b.p.hole === 'seat' && f.at) && !f.out && !b.out && !facts.meets.some((q) => q.one === f.part && q.two === b.part)) facts.meets.push({ one: f.part, two: b.part, x, y });
         continue;
       }

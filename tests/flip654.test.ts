@@ -118,6 +118,12 @@ describe('두 글을 이어 깎은 모양', () => {
     const code = (w: (j: CraftJob) => CraftJob): unknown => (both(a, asked, w) as unknown[][]).map((q) => q[2]);
     expect([code(other), code(shift(0.5)), code((j) => ({ ...j, parts: j.parts.map((p) => (p === j.parts[2] ? { ...p, floor: p.floor - 0.05 } : p)) }))]).toEqual([['over', 'left'], ['over', 'left'], ['over']]);
   });
+  it('657차: 두께가 꼭 같은 데가 둘이면, 말한 가공이 깎은 자리를 말한다(앞 포켓의 한가운데가 비어 있고 거기에 같은 두께의 뒤 포켓이 있을 때)', () => {
+    // ㄷ자의 앞 포켓: 바닥(Z−8)에서 완성된 뒷면(Z−15)까지 7. 둘레의 한가운데(50, 30)는 포켓이 아니고, 뒤의 포켓이 윗면(Z−1)까지 7을 남긴 데다
+    const u = loop([[5, 5], [95, 5], [95, 55], [85, 55], [85, 20], [15, 20], [15, 55], [5, 55]]);
+    const got = both(ask(first(face(-1), part({ kind: 'cavity', floor: -8, tool: { ...MILL, call: '2', dia: 6 }, draw: draw({ loops: [u], stop: false }) })), { thick: 14 }), [face(14), part({ x: 50, y: 36, w: 14, l: 14, r: 5, floor: 7 })]) as { thin: { t: number; one: number; two: number; x: number; y: number }[] };
+    expect(got.thin.map((q) => [r3(q.t), q.one, q.two, r3(q.x), q.y < 20])).toEqual([[7, 1, -1, 50, true]]);
+  });
   it('가장 얇은 살: 반대쪽의 온 면까지의 바닥, 드릴의 뾰족한 끝, 앞뒤 사이의 벽. 붙임살과 온 두께는 살로 보지 않는다', () => {
     const thin = (a: FlipAsk, asked: CraftPart[] = [face(a.thick)]): unknown => ((g) => (Array.isArray(g) ? g : (g as { thin: { t: number; one: number; two: number; wall: boolean; x: number; y: number }[] }).thin.map((q) => [r3(q.t), q.one, q.two, q.wall, r3(q.x), r3(q.y)])))(both(a, asked));
     const at = (floor: number, x = 30, more: Partial<CraftPart> = {}): CraftPart => part({ x, y: 30, w: 30, l: 20, r: 5, floor, ...more });

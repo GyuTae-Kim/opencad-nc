@@ -25,7 +25,7 @@
  */
 import { applyAffine } from './affine';
 import { MOVE_ARC, MOVE_DRILL, MOVE_FEED, MOVE_RAPID, FLAG_MACHINE_EST, type NcCompRun, type NcFaces, type NcHoles } from './model';
-import { pitchOf } from './sim/cond';
+import { THREAD_MILL, pitchOf } from './sim/cond';
 import { faceAt, faceBack } from './sim/face';
 
 export type HoleKind = 'center' | 'drill' | 'ream' | 'bore' | 'cbore' | 'csink' | 'tap' | 'circle' | 'thread';
@@ -160,7 +160,7 @@ export interface HoleAsk {
 // ───────────────────────── 공구의 갈래 ─────────────────────────
 
 const NAMES: readonly (readonly [HoleKind, RegExp])[] = [
-  ['thread', /THREAD\s*-?\s*MILL|GEWINDEFR|나사\s*(?:밀링|엔드밀)|スレッドミル|ねじ切り(?:カッター|フライス)|螺纹铣/i],
+  ['thread', THREAD_MILL],
   ['center', /CENT(?:ER|RE)\s*-?\s*DR|SPOT(?!\s*-?\s*FACE)|(?:^|[^A-Z])NC\s*-?\s*DRILL|ANBOHR|ZENTRIER|센터\s*드릴|센타\s*드릴|스[폿팟]|スポット|センタ|モミツケ|もみつけ|中心钻|定心钻|点钻/i],
   ['cbore', /COUNTER\s*-?\s*BORE|(?:^|[^A-Z])C\s*['/.-]?\s*BORE|SPOT\s*-?\s*FACE|FLACHSENK|카운터\s*보[어링]|자리\s*파기|ザグリ|座ぐり|沉头孔|锪/i],
   ['csink', /COUNTER\s*-?\s*SINK|(?:^|[^A-Z])C\s*['/.-]?\s*SINK|CHAMF|KEGELSENK|FASE|카운터\s*싱크|접시|모따기|면취|面取|皿|倒角/i],

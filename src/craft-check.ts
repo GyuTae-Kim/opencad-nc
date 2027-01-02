@@ -6,6 +6,7 @@
  *    높이 지도는 칸보다 잔 것을 모르므로 쓰지 않는다. 평면의 거리는 요소(곧은 것 · 원호)에서 바로 잰다.
  * 3. 급속이 소재를 지나지 않는다: 소재를 처음부터 깎아 보는 엔진(sim/engine.ts)으로 본다.
  * 4. 655차: 나사 밀이 앞의 가공이 걷지 않은 살에 들지 않는다: 같은 엔진으로 나사 밀링의 앞뒤 높이를 견줘, 산이 될 데 말고 낮아진 데가 있는지 본다. 나사의 길은 craft-thread-check.ts가 잰다.
+ * 5. 657차: 새긴 글자를 읽은 길에서 다시 읽어 글자마다 획의 표와 견준다(craft-letter-check.ts).
  *
  * **섬**(깎이지 않은 데)은 비스듬한 줄들을 그어, 줄마다 공구가 지난 구간을 이어 붙여 빈틈을 찾는다. 줄의 사이는 공구 반지름의 반이고 길과 나란하지 않으므로, 줄 사이로 숨는 섬은 반지름의 반보다 작은 것뿐이다.
  *
@@ -13,6 +14,7 @@
  */
 import { drawn, drills, follows, inside, rim, shapeOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
 import { measureDraw, measureEdge, measureLine } from './craft-draw-check';
+import { measureLetters, type LetterFault } from './craft-letter-check';
 import { measureThread, type ThreadFact, type ThreadFault } from './craft-thread-check';
 import type { CraftHead, CraftText } from './craft-write';
 import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcHoles, type NcMoves } from './model';
@@ -33,7 +35,7 @@ export interface CraftDoc {
   offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
-export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab' | 'line' | 'edge' | 'solid' | ThreadFault;
+export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab' | 'line' | 'edge' | 'solid' | ThreadFault | LetterFault;
 /** 가공 하나를 읽은 길에서 다시 잰 것 */
 export interface CraftFact {
   part: number;
@@ -51,6 +53,8 @@ export interface CraftFact {
   bites?: number[];
   /** 655차: 나사 밀링에서 읽은 나사 */
   thread?: ThreadFact;
+  /** 657차: 읽은 길에서 자리마다 도로 읽은 글 */
+  said?: string[];
 }
 /** grid = 다시 읽은 글로 깎은 소재의 높이 */
 export type CraftSeen = { ok: true; facts: CraftFact[]; grid: HeightGrid } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
@@ -116,7 +120,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
     }
     if (q !== b.plan[1]) return bad('path', b.part, b.from);
     // ── 2. 읽은 길에서 다시 잰다 ──
-    const seen = p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
+    const seen = p.kind === 'letter' ? yield* read(p, cuts[n]!, b, now, tol) : p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
     if ('fault' in seen) return seen;
     facts.push(seen);
   }
@@ -133,7 +137,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   const engine = new SimEngine(
     { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: now.arcs.center, arcPlane: now.arcs.plane, arcSweep: now.arcs.sweep, entry: true },
     grid,
-    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
+    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : t.ball ? 'ball' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
     { rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity },
   );
   for (const b of made.blocks) {
@@ -157,6 +161,10 @@ function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['block
   const s = stockShape(job);
   const got = p.kind === 'line' ? yield* measureLine(p, cut, b, now.moves, now.arcs, tol) : p.kind === 'edge' ? yield* measureEdge(p, cut, p.draw!.edge!.done ? p.draw!.edge!.done.prior / 2 : job.parts.reduce((q, x) => Math.max(q, x.tool.dia / 2), 0), b, now.moves, now.arcs, tol) : yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], job.stock.bottom, b, now.moves, now.arcs, tol);
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, ...got };
+}
+function* read(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
+  const got = yield* measureLetters(p, cut, b, now.moves, now.arcs, tol);
+  return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, size: [got.count, cut.letter!.wide], floor: got.floor, thin: 0, thick: 0, step: got.step, said: got.said };
 }
 function* milled(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
   const got = yield* measureThread(p, cut.top, cut.low!, threadSpots(p), b.from, b.to, now.moves, now.arcs, tol);

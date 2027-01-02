@@ -6,7 +6,7 @@
  * (이 브라우저에 기억), 그것도 없으면 기본값(평 엔드밀, 지름 6 mm·0.25 inch)을 쓴다. DOM에 기대지 않는다(워커·시험).
  */
 import type { NcTool } from '../model';
-import { teethOf } from './cond';
+import { THREAD_MILL, teethOf } from './cond';
 
 export type SimToolKind = 'flat' | 'ball' | 'bull' | 'drill';
 
@@ -36,6 +36,8 @@ export interface SimTool {
   holderDia?: number;
   /** 619차: 날 수. 파일과 사용자 표에만 들고, 깎는 셈에는 쓰지 않는다(SimToolRow.teeth) */
   teeth?: number;
+  /** 657차: 이름이 나사 밀이다(SimToolRow.file에만). 높이 격자는 산을 담지 못하므로 그렇다고 말한다 */
+  thread?: boolean;
 }
 
 /** 576차: 날 위쪽 치수의 칸들(표의 열 차례) */
@@ -222,6 +224,8 @@ export function fileTool(t: Pick<NcTool, 'diameter' | 'name'>, hint?: ToolHint):
   if (out.kind === 'drill' && tip) out.tip = tip;
   const teeth = teethOf(t.name) || teethOf(hint?.text);
   if (teeth) out.teeth = teeth;
+  // 곁의 주석은 다른 공구나 다음 공정을 말할 수 있다: 이름이 없을 때만 본다
+  if (THREAD_MILL.test(t.name || hint?.text || '')) out.thread = true;
   const corner = hint?.corner;
   if (corner !== undefined && out.kind !== 'drill') {
     const r = out.diameter ? out.diameter / 2 : undefined;

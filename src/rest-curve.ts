@@ -121,6 +121,29 @@ export function meets(p: Edge, q: Edge): [number, number][] {
   for (const s of w > 1e-9 ? [-b - w, -b + w] : [-b]) take(s, turnTo(q, Math.atan2(p.ay + dy * s - q.cy, p.ax + dx * s - q.cx)));
   return out;
 }
+/** 두 토막 사이의 가장 가까운 거리. 가장 가까운 두 점은 끝이거나, 두 토막에 함께 수직인 줄 위에 있다 */
+export function apart(e: Edge, f: Edge): number {
+  if (meets(e, f).length) return 0;
+  let d = Math.min(distanceTo(f, e.ax, e.ay), distanceTo(f, e.bx, e.by), distanceTo(e, f.ax, f.ay), distanceTo(e, f.bx, f.by));
+  for (const [p, q] of [[e, f], [f, e]] as const) {
+    if (!p.r) continue;
+    // 원호의 가운데에서 저쪽 원의 가운데나, 저쪽 직선에 내린 발로
+    let [ux, uy] = [q.cx - p.cx, q.cy - p.cy];
+    if (!q.r) {
+      const [dx, dy] = headingAt(q, 0);
+      const s = (p.cx - q.ax) * dx + (p.cy - q.ay) * dy;
+      [ux, uy] = [q.ax + dx * s - p.cx, q.ay + dy * s - p.cy];
+      if (Math.hypot(ux, uy) < 1e-9) [ux, uy] = [-dy, dx];
+    }
+    const l = Math.hypot(ux, uy);
+    if (l < 1e-12) continue;
+    for (const s of [1, -1]) {
+      const [x, y] = [p.cx + (s * p.r * ux) / l, p.cy + (s * p.r * uy) / l];
+      if (distanceTo(p, x, y) < 1e-9 * (1 + p.r)) d = Math.min(d, distanceTo(q, x, y));
+    }
+  }
+  return d;
+}
 /** 토막을 칸으로 나눠 담아 곁의 것만 본다 */
 export class Shelf<T> {
   private readonly cells = new Map<number, { e: Edge; v: T; stamp: number }[]>();
