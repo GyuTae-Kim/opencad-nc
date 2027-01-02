@@ -480,12 +480,13 @@ describe('깎기 탭', () => {
     ]);
   });
 
-  it('650차: 모따기 공구의 끝 각과 끝 지름을 주석에서 읽고, 넣은 끝 지름이 파일과 다르면 넣은 것을 쓴다고 말한다. 지우면 파일의 것으로 돌아간다', async () => {
+  it('650차: 모따기 공구의 끝 각과 끝 지름을 주석에서 읽고, 넣은 끝 지름이 파일과 다르면 넣은 것을 쓴다고 말한다. 지우면 파일의 것으로 돌아간다. 657차: 나사 밀이 있으면 산이 보이지 않는다고 말한다', async () => {
     const { app, root } = makeApp();
-    await open(app, 'vee.nc', ['G21 G90 G17', 'T5 M6 (T5 D10 CHAMFER MILL TIP=60 FLAT=2)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'M30'].join('\n'));
+    await open(app, 'vee.nc', ['G21 G90 G17', 'T5 M6 (T5 D10 CHAMFER MILL TIP=60 FLAT=2)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T8 M6 (T8 D8 THREAD MILL M10X1.5)', 'G0 X20 Y20', 'G1 Z-1 F300', 'G0 Z5', 'M30'].join('\n'));
     window.opencadApp!.togglePanel(true);
     window.opencadApp!.setPanelTab('sim');
     await until(() => !!root.querySelector('.panel-body table.sim-tools'));
+    expect([...root.querySelectorAll('.panel-body .sim-block')].map((e) => e.textContent!.slice(0, 25))).toEqual(['나사 밀 T8: 나사의 산은 보이지 않습니다.']);
     const tip = (): HTMLInputElement => root.querySelector<HTMLInputElement>('input[aria-label="T5 끝 지름"]')!;
     const put = (v: string): [string, string | null, string] => {
       const el = tip();

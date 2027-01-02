@@ -19,40 +19,18 @@ import { layersOf, type CraftCut, type CraftPart } from './craft';
 import { Walls, footOn, holds, tabBase, tabGap } from './craft-draw';
 import { MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { boxOf, windingOf } from './outline';
-import { Road, Shelf, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, type Edge } from './rest-curve';
+import { Road, Shelf, apart, arcEdge, ballOf, distanceTo, headingAt, lengthOf, lineEdge, meets, pointAt, type Edge } from './rest-curve';
 
 /** 점에서 잰 두께는 점 사이의 봉우리보다 얇다. 남는 데가 있으면 길을 지을 때 봉우리까지 찾은 두께로 말한다: 그보다 두꺼우면 이미 막았다 */
 const peaked = (thick: number, cut: CraftCut, tol: number): number => (thick > 2 * tol ? Math.max(thick, cut.corner) : thick);
 type DrawSeen = { fault: 'over' | 'left' | 'island' | 'deep' | 'step' | 'tab' | 'line' | 'edge'; line: number } | { size: [number, number]; floor: number; thin: number; thick: number; step: number; tab: [number, number] | null; bites?: number[] };
 
-/** 두 토막 사이의 가장 가까운 거리. 가장 가까운 두 점은 끝이거나, 두 토막에 함께 수직인 줄 위에 있다 */
-export function apart(e: Edge, f: Edge): number {
-  if (meets(e, f).length) return 0;
-  let d = Math.min(distanceTo(f, e.ax, e.ay), distanceTo(f, e.bx, e.by), distanceTo(e, f.ax, f.ay), distanceTo(e, f.bx, f.by));
-  for (const [p, q] of [[e, f], [f, e]] as const) {
-    if (!p.r) continue;
-    // 원호의 가운데에서 저쪽 원의 가운데나, 저쪽 직선에 내린 발로
-    let [ux, uy] = [q.cx - p.cx, q.cy - p.cy];
-    if (!q.r) {
-      const [dx, dy] = headingAt(q, 0);
-      const s = (p.cx - q.ax) * dx + (p.cy - q.ay) * dy;
-      [ux, uy] = [q.ax + dx * s - p.cx, q.ay + dy * s - p.cy];
-      if (Math.hypot(ux, uy) < 1e-9) [ux, uy] = [-dy, dx];
-    }
-    const l = Math.hypot(ux, uy);
-    if (l < 1e-12) continue;
-    for (const s of [1, -1]) {
-      const [x, y] = [p.cx + (s * p.r * ux) / l, p.cy + (s * p.r * uy) / l];
-      if (distanceTo(p, x, y) < 1e-9 * (1 + p.r)) d = Math.min(d, distanceTo(q, x, y));
-    }
-  }
-  return d;
-}
+export { apart };
 
 type Moves = Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>;
 type Arcs = Pick<NcArcs, 'center' | 'sweep'>;
 /** 그 가공의 이송마다 평면의 토막과 두 높이 */
-function* cutsIn(b: { from: number; to: number }, m: Moves, arcs: Arcs): Generator<{ e: Edge; z0: number; z1: number; line: number; ran: boolean }> {
+export function* cutsIn(b: { from: number; to: number }, m: Moves, arcs: Arcs): Generator<{ e: Edge; z0: number; z1: number; line: number; ran: boolean }> {
   let ran = false;
   for (let i = 0; i < m.count; i++) {
     const line = m.line[i]!;

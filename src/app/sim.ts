@@ -2742,6 +2742,9 @@ export class SimView {
         );
       // 654차: 이 앱이 지은 둘째 물림의 글(craft-flip-ui.ts flipHead가 머리에 적음)
       if (d.nc && turnedOver(d.nc)) head.push(h('p', { class: 'sim-block' }, '뒤집어 물려 뒷면을 깎는 둘째 글입니다. 이 탭은 깎지 않은 소재에서 시작하므로, 첫 물림에서 깎은 데도 살로 보입니다.'));
+      // 657차: 나사 밀은 높이 지도에서 골의 지름까지 깎는 엔드밀과 같다
+      const mills = this.rows.filter((r) => r.file.thread);
+      if (d.nc && mills.length) head.push(h('p', { class: 'sim-block' }, h('span', {}, '나사 밀'), ' ', h('span', { translate: 'no' }, mills.map((r) => toolName(d, r.number)[0]).join(', ')), ': ', h('span', {}, '나사의 산은 보이지 않습니다. 위에서 본 높이로 깎으므로 안 나사는 골의 지름까지 뚫린 구멍으로, 바깥 나사는 골의 지름까지 가늘어진 기둥으로 보이고, 걷어 낸 부피도 산만큼 크게 나옵니다.')));
       head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
     }
     if (this.on && !this.block && !err) {

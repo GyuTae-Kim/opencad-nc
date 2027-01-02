@@ -162,6 +162,9 @@ const RAW_KEEP: readonly string[] = [
   'craft-ui.ts: ${n}번',
   // 655차: 나사 밀링의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-thread-ui.ts: ${n}번',
+  // 657차: 글자 새기기의 가공 번호와 몇 번째 글자(부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-letter-ui.ts: ${n}번',
+  'craft-letter-ui.ts: ${a}번',
   // 656차: 관용 나사의 가공 번호와 산의 수(부르는 쪽이 fmtInt · fmtNum으로 지은 글을 준다), 겹치는 윤곽의 번호들
   'craft-pipe-ui.ts: ${n}번',
   'craft-thread-ui.ts: ${a}개',

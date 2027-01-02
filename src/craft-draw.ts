@@ -47,6 +47,8 @@ export interface DrawStep {
   y: number;
   z: number;
   arc?: { cx: number; cy: number; sweep: number };
+  /** 657차: 이 이동 앞에 적을 주석 */
+  say?: string;
 }
 /** 공구가 지나지 않아 남는 살: 가장 두꺼운 데와 그 두께(남길 살은 뺀 것). neck = 귀가 아니라 좁은 데 */
 export interface Left {

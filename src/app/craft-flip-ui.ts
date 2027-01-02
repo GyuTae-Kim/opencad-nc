@@ -7,6 +7,7 @@
  */
 import { drawn, drills, follows, holesOf, stockShape, threadSpots, type CraftJob, type CraftPart } from '../craft';
 import { flipped, type FlipAsk, type FlipFacts, type FlipPlan, type FlipReason, type FlipWhy, type Hold, type HoldFacts, type Side3 } from '../craft-flip';
+import { grooveAt, layLetters } from '../craft-letter';
 import { shapeEdges } from '../craft-loose';
 import { arcEdge, pointAt, type Edge } from '../rest-curve';
 import { SETUP } from './craft-two-ui';
@@ -106,6 +107,7 @@ const REASON: Record<FlipReason, (v: readonly string[]) => string> = {
   pilot: ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에 내는 나사의 밑구멍은 지름이 ${d}여야 하는데, 첫 물림에서 뚫은 구멍은 ${c}입니다.`,
   'pilot-point': ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 뚫은 구멍의 온 지름이 Z${c}에서 끝나 뒷면(Z${d})까지 가지 않습니다. 나사의 입구에 드릴의 뾰족한 데가 남습니다. 첫 물림에서 더 깊이 뚫으십시오.`,
   'thread-meet': ([a, b, c, d]) => `첫 물림의 X${a} Y${b}에서 앞면의 나사(Z${c}까지)와 뒷면의 나사(Z${d}까지)가 만납니다. 두 나사의 산은 이어지지 않아 서로 끊습니다. 나사를 얕게 하거나, 한쪽에서 끝까지 내십시오.`,
+  'letter-off': ([x, y]) => `글자가 잘라 낸 부품의 밖으로 나갑니다(첫 물림의 X${x} Y${y}). 자리를 옮기십시오.`,
   'boss-made': () => '첫 물림에서 깎은 기둥에 둘째 물림에서 바깥 나사를 내는 것은 짓지 않습니다. 기둥을 깎는 물림에서 나사까지 내십시오.',
   done: ([a, b]) => `두 글을 다 깎은 두께가 ${a}(으)로, 완성 두께(${b})와 다릅니다.`,
 };
@@ -207,6 +209,7 @@ export function flipFigure(plan: FlipPlan, one: CraftJob, two: CraftJob): HTMLEl
   const shapes = (parts: readonly CraftPart[], dx: number, dy: number): string =>
     parts.map((q) => {
       if (q.kind === 'face' || q.kind === 'edge') return '';
+      if (q.letter) return layLetters(q.letter, grooveAt(q.tool, q.letter.deep)).flatMap((l) => l.strokes.map((s) => road(s, dx, dy, false))).join('');
       if (q.thread) return threadSpots(q).map(([x, y]) => road([arcEdge(x, y, q.thread!.root / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (drills(q.kind)) return holesOf(q).map(([x, y]) => road([arcEdge(x, y, q.tool.dia / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (follows(q.kind)) return q.draw!.line!.list.map((l) => road(l.edges, dx, dy, false)).join('');

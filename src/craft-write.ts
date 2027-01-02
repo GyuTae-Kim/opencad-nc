@@ -23,6 +23,7 @@
  * | Fanuc · Haas · Mach3 · GRBL | `G1` 둘 | 제조사의 G85 쪽을 읽지 못했다 |
  * - 655차: 나사 밀링은 어느 컨트롤러에서나 헬리컬 이동(G2 · G3와 Z, Heidenhain은 CP)이다. 반 바퀴마다 한 줄이고, Z는 늘 처음에서 셈해 적으므로 반올림이 쌓이지 않는다. 공구 지름 보정은 쓰지 않는다: 길은 공구의 가운데다.
  * - 656차: 테이퍼 나사의 나선은 90도마다 한 줄이다. 줄마다 반지름이 조금씩 달라 원호의 가운데(I · J, CC)도 줄마다 다르고, 이송도 그 줄의 반지름에서 셈한 것이다.
+ * - 657차: 글자 새기기는 공구를 `ENGRAVER TIP=30 FLAT=0.2`나 `BALL END MILL`로 적는다(깎기 탭이 읽는다). 번호는 글로 적혀 있다: 컨트롤러의 변수로 올리지 않으므로, 같은 글을 다시 돌리면 같은 번호가 새겨진다.
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -73,7 +74,7 @@ export interface CraftText {
   /** 공구를 갈아 끼우는 수 */
   changes: number;
 }
-const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING', thread: 'THREAD MILLING' };
+const NAMES: Record<CraftPart['kind'], string> = { face: 'FACE', pocket: 'RECT POCKET', round: 'ROUND POCKET', boss: 'RECT OUTSIDE', disc: 'ROUND OUTSIDE', bolt: 'BOLT CIRCLE', grid: 'HOLE GRID', outline: 'OUTSIDE FROM DRAWING', cavity: 'POCKET FROM DRAWING', marks: 'HOLES FROM DRAWING', line: 'LINE FROM DRAWING', edge: 'CHAMFER FROM DRAWING', thread: 'THREAD MILLING', letter: 'ENGRAVING' };
 const TOOLS = { spot: 'SPOT DRILL', drill: 'DRILL', peck: 'DRILL', flat: 'END MILL', tap: 'TAP', sink: 'COUNTERSINK', ream: 'REAMER' } as const;
 
 /** 원호가 현에서 부푼 만큼 */
@@ -120,7 +121,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     if (fresh) {
       changes++;
       // 날의 온 각과 끝 지름은 깎기 탭이 읽는다(sim/tool.ts TIP= · FLAT=)
-      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : p.kind === 'thread' ? 'THREAD MILL' : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
+      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : p.kind === 'thread' ? 'THREAD MILL' : t.ball ? 'BALL END MILL' : p.kind === 'letter' ? 'ENGRAVER' : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -142,12 +143,16 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     if (p.thread) put(w.say(`${p.thread.left ? 'LEFT' : 'RIGHT'} HAND ${p.thread.side === 'in' ? 'INSIDE' : 'OUTSIDE'} - PATH OF TOOL CENTER, NO G41 G42`));
     if (p.thread?.pipe) put(w.say(cut.thread!.cone ? `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - TAPER 1 IN 16, WIDE END AT Z${plain(at(cut.thread!.cone.face))}` : `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - STRAIGHT`));
+    if (p.letter?.nos) put(w.say(`NUMBERS ${p.letter.nos[0]} TO ${p.letter.nos[1]} ARE FIXED - RUN ONCE`));
+    // 657차: 자리마다의 주석은 그 자리로 건너가는 이동 앞에
+    if (cut.steps[0]?.say) put(w.say(cut.steps[0].say));
     w.go(MOVE_RAPID, w.now.x, w.now.y, safe, 0);
     w.go(MOVE_RAPID, x, y, safe, 0);
     if (cut.holes.length) block.holes = drill(w, cut, p, h, safe);
     else {
       w.go(MOVE_RAPID, x, y, at(cut.near), 0);
-      for (const s of cut.steps) {
+      for (const [n, s] of cut.steps.entries()) {
+        if (n && s.say) put(w.say(s.say));
         const [u, v, z] = [at(s.x), at(s.y), at(s.z)];
         const feed = s.feed ?? (s.how === 1 ? t.plunge : t.feed);
         const { now } = w;

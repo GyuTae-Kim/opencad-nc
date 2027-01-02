@@ -93,15 +93,22 @@ function bitesOf(deep: number, down = 0, last = 0): number[] {
 }
 
 /** 앞의 가공들이 그 높이까지 깎아 낸 데 */
-class Air {
+export class Air {
   private readonly at = new Map<number, { r: number; w: Walls }[]>();
   constructor(private readonly past: readonly Past[], private readonly inside: (x: number, y: number) => number, private readonly slack: number, private readonly high: number) {}
   clear(x: number, y: number, z: number): boolean {
     // 소재의 밖이거나 소재의 윗면보다 높은 데
     if (z >= this.high || this.inside(x, y) <= this.slack) return true;
+    return this.below(z).some(({ r, w }) => w.dist(x, y, r + 2 * this.slack) <= r + this.slack);
+  }
+  /** 657차: 그 점에서 이만큼까지는 틀림없이 깎여 있다(더 넓을 수 있다) */
+  room(x: number, y: number, z: number): number {
+    return this.below(z).reduce((q, { r, w }) => Math.max(q, r - w.dist(x, y, r)), 0);
+  }
+  private below(z: number): { r: number; w: Walls }[] {
     let l = this.at.get(z);
     if (!l) this.at.set(z, (l = this.past.flatMap(({ r, runs }) => ((low) => (low.length ? [{ r, w: new Walls(2 * r, low) }] : []))(runs.flatMap((q) => (q.z <= z + this.slack / 20 ? [q.e] : []))))));
-    return l.some(({ r, w }) => w.dist(x, y, r + 2 * this.slack) <= r + this.slack);
+    return l;
   }
 }
 /** 지은 가공의 길을 뒤의 모따기가 볼 꼴로 */

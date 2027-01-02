@@ -214,6 +214,9 @@ export function teethOf(text: string | undefined): number {
   return n >= 1 && n <= 40 ? n : 0;
 }
 
+/** 나사 밀의 이름(깎기 탭의 공구 표 tool.ts와 구멍마다의 공정 점검 holes.ts가 함께 씀) */
+export const THREAD_MILL = /THREAD\s*-?\s*MILL|GEWINDEFR|나사\s*(?:밀(?![가-힣])|밀링|엔드밀)|スレッドミル|ねじ切り(?:カッター|フライス)|螺纹铣/i;
+
 /** 탭의 이름이 적은 피치(mm). M8X1.25 · M10 P1.5 · 1/4-20 · #10-32 · 3/8-16 UNC. 피치를 적지 않은 M10은 모른다(0) */
 export function pitchOf(text: string | undefined): number {
   const t = text ?? '';
