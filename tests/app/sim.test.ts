@@ -493,7 +493,7 @@ describe('깎기 탭', () => {
     window.opencadApp!.togglePanel(true);
     window.opencadApp!.setPanelTab('sim');
     await until(() => !!root.querySelector('.panel-body table.sim-tools'));
-    expect([...root.querySelectorAll('.panel-body .sim-block')].map((e) => e.textContent!.slice(0, 25))).toEqual(['나사 밀 T8: 나사의 산은 보이지 않습니다.', expect.stringMatching(/^T홈 커터 T9: T홈의 머리는 보이지/)]);
+    expect([...root.querySelectorAll('.panel-body .sim-block')].map((e) => e.textContent!.slice(0, 25))).toEqual(['나사 밀 T8: 나사의 산은 보이지 않습니다.', expect.stringMatching(/^밑이 넓은 홈의 커터 T9: T홈의 머리와/)]);
     const tip = (): HTMLInputElement => root.querySelector<HTMLInputElement>('input[aria-label="T5 끝 지름"]')!;
     const put = (v: string): [string, string | null, string] => {
       const el = tip();

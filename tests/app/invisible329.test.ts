@@ -396,7 +396,7 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   ['임시 주소', /createObjectURL\(/, { 'app.ts': 1, 'export-data.ts': 1, 'set-sheet.ts': 1, 'share-file.ts': 1, 'sheet.ts': 1 }],
   // 유입 ④-1: 정보 탭 「링크 복사」 — 값은 openUrlLink(쪽 주소, 받은 파일 주소)뿐(화면 글 아님)
   // 615차: 줄을 고치는 칸에 붙인 글을 줄마다 나눔(읽기만 — 쓰지 않음)
-  ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1, 'edit-ui.ts': 1 }],
+  ['클립보드', /clipboard|writeText\(|execCommand\(/, { 'app.ts': 1, 'craft-sizes-ui.ts': 1, 'edit-ui.ts': 1 }],
   // 유입 ④-1: 다른 사이트 확인 창 취소 — withoutOpenParam(location.href)(주소에서 ?open만 뺌, 화면 글 아님)
   // 500차: 다른 문서를 연 뒤 시작 인자 빼기(syncStartArgs — withoutStartParams(location.href), 화면 글 아님) 2 → 3
   ['주소 바꾸기', /history\.(?:replace|push)State\(/, { 'app.ts': 3, 'i18n.ts': 1 }],
@@ -438,7 +438,7 @@ const VALUE_SITES: readonly (readonly [string, RegExp, Record<string, number>])[
   // 643차: 돌리기 전 확인 — 조각 받기 실패(panel-info.ts) · 그 상자(check-ui.ts 6: 갈래 하나의 셈, 깎아 보기, 인쇄 조각, 깎기 조각 받기 셋 — 앞의 셋은 화면에도 보임). 섞어 자르기의 셈(buy-ui.ts 2 → 3, 상자에 적음)
   // 645차: 자리마다의 원점 조각 받기 실패(다시 시도 알림) panel-info.ts 8 → 9
   // 646차: 폴더 열기의 조각 받기 실패를 여는 자리 하나로(app.ts 7 → 3 — 폴더 · 주소로 열기 · 공유용 HTML · 단축키 창, dom.ts openLate 1) · 가공 짓기의 셈하지 못함(craft-ui.ts 1, 상자에 적음. 647차 선반의 것 craft-turn-ui.ts 1. 648차 도면을 읽지 못함 · 선을 잇지 못함 craft-draw-ui.ts 2)
-  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 3, 'buy-ui.ts': 3, 'check-ui.ts': 6, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'cost-ui.ts': 1, 'craft-draw-ui.ts': 2, 'craft-turn-ui.ts': 1, 'craft-ui.ts': 1, 'doc-late.ts': 14, 'dom.ts': 1, 'export-data.ts': 1, 'feeds-ui.ts': 2, 'finish-ui.ts': 2, 'folder.ts': 1, 'gauge-ui.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'kit-ui.ts': 5, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 9, 'panel.ts': 1, 'place-ui.ts': 1, 'power-ui.ts': 2, 'protocol.ts': 1, 'queue-ui.ts': 2, 'rest-ui.ts': 4, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'swap-ui.ts': 4, 'tour-ui.ts': 1, 'unfold-ui.ts': 1 }],
+  ['콘솔 오류 글', /console\.(?:error|warn|log)\(/, { 'app.ts': 3, 'buy-ui.ts': 3, 'check-ui.ts': 6, 'compare-panel.ts': 2, 'compare-set.ts': 5, 'compare-ui.ts': 2, 'cost-ui.ts': 1, 'craft-draw-ui.ts': 2, 'craft-job-ui.ts': 1, 'craft-sizes-ui.ts': 2, 'craft-turn-ui.ts': 1, 'craft-ui.ts': 1, 'doc-late.ts': 14, 'dom.ts': 1, 'export-data.ts': 1, 'feeds-ui.ts': 2, 'finish-ui.ts': 2, 'folder.ts': 1, 'gauge-ui.ts': 1, 'join-turn-ui.ts': 1, 'join-ui.ts': 1, 'kit-ui.ts': 5, 'notices.ts': 1, 'number-ui.ts': 1, 'panel-info.ts': 9, 'panel.ts': 1, 'place-ui.ts': 1, 'power-ui.ts': 2, 'protocol.ts': 1, 'queue-ui.ts': 2, 'rest-ui.ts': 4, 'restart-ui.ts': 2, 'set-sheet.ts': 2, 'sheet.ts': 2, 'swap-ui.ts': 4, 'tour-ui.ts': 1, 'unfold-ui.ts': 1 }],
 ];
 /** 값 자리 줄에 들면 안 되는 화면 글 함수(화면용 표시 글자를 품은 글) */
 const SHOWN_TEXT = /isolateText|mixText|mixNodes|mixSpan|textContent|document\.title|getAttribute/;

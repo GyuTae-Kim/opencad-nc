@@ -165,6 +165,8 @@ const RAW_KEEP: readonly string[] = [
   // 657차: 글자 새기기의 가공 번호와 몇 번째 글자(부르는 쪽이 fmtInt로 지은 글을 준다)
   // 659차: 고정구에 가장 가까운 가공의 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-hold-ui.ts: ${n}번',
+  // 660차: 규격마다 관통이 달라진 가공의 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-sizes-ui.ts: ${n}번',
   // 658차: 홈 깎기의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-slot-ui.ts: ${n}번',
   'craft-slot-ui.ts: ${a}번',

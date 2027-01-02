@@ -140,7 +140,8 @@ describe('들어간 데의 길', () => {
   it('앞의 굵은 노즈가 벽 밑의 귀에 더 남긴 살도 층으로 걷는다. 끝의 턱이 노즈보다 낮으면 그 턱의 귀를 만지는 데까지 간다', () => {
     // 메운 ⌀30이 Z−40에서 턱에 닿는다: 노즈 1.2에 살 0.3이면 귀에 1.5 · (√2 − 1)만큼 더 남는다
     const wall = built(J(formOf('out', [0, 15], [-20, 15], [-25, 12], [-40, 12], [-40, 20], [-60, 20]), P('rough', T(1, null, { r: 1.2 })), P('rough', T(2, V)), P('finish', T(3, V))));
-    const flat = wall.cuts[1]!.steps.flatMap((s, i, l) => (i && s.how && !s.arc && s.x === l[i - 1]!.x ? [r3(s.x)] : []));
+    // 660차: 앞 층의 비탈까지 이송으로 다가가는 짧은 이동(앞 층보다 높다)은 층이 아니다
+    const flat = wall.cuts[1]!.steps.flatMap((s, i, l) => (i && s.how && !s.arc && s.x === l[i - 1]!.x ? [r3(s.x)] : [])).filter((x, i, l) => !l.slice(0, i).some((q) => q < x));
     const more = 1.5 * (Math.SQRT2 - 1);
     expect([flat.slice(0, 2), said(wall.seen())]).toEqual([[r3(15.3 + more - (3 + more) / 3), r3(15.3 + more - (2 * (3 + more)) / 3)], 'ok']);
     const step = built(J(formOf('out', [0, 24], [-6, 24.9], [-7, 23.9]), P('finish', T(1, V, { r: 0.8 }), { down: 4 })));

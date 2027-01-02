@@ -274,10 +274,13 @@ export function dive(road: readonly Edge[], from: number, to: number, a: { top: 
         // 앞 층의 높이보다 gap만큼 위에서 그 비탈을 타고 곧장 내려간다: 곧게 내려가면 뒷날이 앞의 살을 누른다
         const was = Math.min(c + a.by + a.gap, a.high);
         const start = z0 + (was - c) / a.k;
+        // 660차: 그 자리는 앞 층이 깎은 비탈 위일 수 있다. 급속은 비탈에서 gap만큼 못 미쳐 그치고 거기서부터 이송으로 닿는다
+        const near = i > first ? Math.min(start, Math.max(q, p + a.gap / a.k - a.gap)) : start;
         const last = hops[hops.length - 1];
-        if (!last || last.w < safe) hops.push({ how: 0, z: last?.z ?? start, w: safe });
-        hops.push({ how: 0, z: start, w: safe });
-        if (safe > was + TINY) hops.push({ how: 0, z: start, w: was });
+        if (!last || last.w < safe) hops.push({ how: 0, z: last?.z ?? near, w: safe });
+        if (!(last && Math.abs(last.w - was) < TINY && last.z >= near && last.z < start)) hops.push({ how: 0, z: near, w: safe });
+        if (safe > was + TINY) hops.push({ how: 0, z: near, w: was });
+        if (near < start) hops.push({ how: 1, z: start, w: was });
         hops.push({ how: 1, z: z0, w: c }, { how: 1, z: z1, w: c });
         // 벽에서 떨어지며 물러난다. 내려올 수 있는 기울기보다 가파르게 오르면 앞의 비탈에 닿지 않는다
         hops.push({ how: 0, z: z1 + a.gap / Math.max(1, a.k), w: c + a.gap });

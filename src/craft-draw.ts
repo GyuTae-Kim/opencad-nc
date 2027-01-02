@@ -515,15 +515,13 @@ export function* leftOf(l: readonly Edge[], side: 1 | -1, near: Walls, r: number
   return out;
 }
 /**
- * 잇단 점들에서 at이 가장 큰 데. 점 사이에서 셋으로 나눠 찾는다. at은 길보다 빨리 바뀌지 않으므로, 점에서 본 값이 가장 큰 점보다 점의 사이(gap)만큼 작은 봉우리까지는 점 사이에서 더 높을 수 있다
+ * 잇단 점들에서 at이 가장 큰 데. 점 사이에서 셋으로 나눠 찾는다. at은 길보다 빨리 바뀌지 않으므로, 점에서 본 값이 가장 큰 점보다 점의 사이(gap)만큼 작은 봉우리까지는 점 사이에서 더 높을 수 있다.
+ * 토막이 바뀌는 자리의 점은 뒤의 토막에만 든다(660차): 봉우리가 앞 토막의 끝 쪽에 있을 수 있으므로 이웃한 점이 다른 토막이면 그 점까지도 찾는다. 그러지 않으면 남는 살을 얇게 말한다
  */
 export function peak<T extends { e: Edge; s: number; t: number }>(run: readonly T[], gap: number, at: (e: Edge, s: number) => number): T {
   let best = run.reduce((p, q) => (q.t > p.t ? q : p));
   const most = best.t;
-  for (const [i, p] of run.entries()) {
-    if (p.t < most - gap || p.t < (run[i - 1]?.t ?? -Infinity) || p.t < (run[i + 1]?.t ?? -Infinity)) continue;
-    const by = gap / Math.max(lengthOf(p.e), 1e-9);
-    let [a, b] = [Math.max(0, p.s - by), Math.min(1, p.s + by)];
+  const climb = (p: T, a: number, b: number): void => {
     for (let k = 0; k < 30; k++) {
       const [u, v] = [a + (b - a) / 3, b - (b - a) / 3];
       if (at(p.e, u) < at(p.e, v)) a = u;
@@ -532,6 +530,14 @@ export function peak<T extends { e: Edge; s: number; t: number }>(run: readonly 
     const s = (a + b) / 2;
     const t = at(p.e, s);
     if (t > best.t) best = { ...p, s, t };
+  };
+  for (const [i, p] of run.entries()) {
+    const [was, next] = [run[i - 1], run[i + 1]];
+    if (p.t < most - gap || p.t < (was?.t ?? -Infinity) || p.t < (next?.t ?? -Infinity)) continue;
+    const by = gap / Math.max(lengthOf(p.e), 1e-9);
+    climb(p, Math.max(0, p.s - by), Math.min(1, p.s + by));
+    if (was && was.e !== p.e) climb(was, was.s, 1);
+    if (next && next.e !== p.e) climb(next, 0, next.s);
   }
   return best;
 }

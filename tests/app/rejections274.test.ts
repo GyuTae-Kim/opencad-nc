@@ -392,10 +392,19 @@ describe('(라)·정적 — 버리는 약속 자리 표', () => {
       // 646차: 짓기(catch가 상자에 적음) · 새 문서로 열기(app.openBuffer가 안에서 잡음)
       'craft-ui.ts run': 1,
       // 650차: 열고 나서 도면의 윤곽을 적는 것과 남은 귀를 잇는 것, 654차: 물림마다의 글을 여는 것(app.openBuffer가 안에서 잡음)
-      'craft-ui.ts enter': 3,
+      // 660차: 규격 하나의 글을 새 문서로 여는 것 3 → 4
+      'craft-ui.ts enter': 4,
       // 648차: 도면 읽기(catch가 상자에 적음)와 선 잇기(안의 try가 모두 잡아 상자에 적음)
       'craft-draw-ui.ts this.read': 1,
       'craft-draw-ui.ts (async': 1,
+      // 660차: 일감 읽기와 열기(catch가 상자에 적음), 되돌리기(도면을 다시 드는 일 — 이미 한 번 읽은 것), 규격마다 짓기와 CSV 읽기(catch가 상자에 적음), 도면의 선을 기다리는 것(거절 없음)
+      'craft-job-ui.ts undo': 1,
+      'craft-job-ui.ts this.read': 1,
+      'craft-job-ui.ts open': 1,
+      'craft-sizes-ui.ts this.run': 1,
+      'craft-sizes-ui.ts this.read': 1,
+      'craft-turn-ui.ts waits.push': 1,
+      'craft-ui.ts waits.push': 1,
       // 647차: 선반의 상자도 같은 꼴
       'craft-turn-ui.ts run': 1,
       'craft-turn-ui.ts host.openBuffer': 1,

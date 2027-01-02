@@ -69,7 +69,7 @@ export class LetterCard {
       this.draw();
       this.host.changed();
     };
-    const num = (key: Key, shown: string, range: typeof ANY | typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(LABEL[key], shown, p[key], range, (x) => put({ [key]: x }), holder);
+    const num = (key: Key, shown: string, range: typeof ANY | typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(LABEL[key], shown, p[key], range, (x) => put({ [key]: x }), holder, key);
     const note = (t: string): HTMLElement => h('span', { class: 'ce-note' }, t);
     const byNumber = !['siemens', 'heidenhain', 'grbl'].includes(this.host.dialect());
     const arc = p.lay !== 'line';
@@ -90,7 +90,7 @@ export class LetterCard {
       f.row(
         '글과 크기',
         h('span', {}, '글과 크기'),
-        f.text('새길 글', `새길 글(번호의 자리는 ${MARK})`, p.text, (v) => put({ text: v })),
+        f.text('새길 글', `새길 글(번호의 자리는 ${MARK})`, p.text, (v) => put({ text: v }), '', 'text'),
         mark,
         num('high', l('글자의 높이'), SIZE),
         num('gap', l('글자 사이(홈과 홈 사이에 남는 폭)'), MONEY),
@@ -117,7 +117,7 @@ export class LetterCard {
         (p.ny ?? 1) > 1 ? num('py', l('Y 쪽 사이'), ANY) : null,
         ...(numbered(p)
           ? [
-              f.text(FIRST, '첫 번호(0001처럼 적으면 네 자리를 지킴)', p.first, (v) => put({ first: v.trim() })),
+              f.text(FIRST, '첫 번호(0001처럼 적으면 네 자리를 지킴)', p.first, (v) => put({ first: v.trim() }), '', 'first'),
               (p.nx ?? 1) > 1 && (p.ny ?? 1) > 1 ? f.field('번호가 먼저 느는 쪽', f.pick('번호가 먼저 느는 쪽', p.by, [['x', 'X 쪽'], ['y', 'Y 쪽']], (v) => put({ by: v as LetterPick['by'] }))) : null,
               next,
               nos ? note(nos[1] ? `번호는 ${nos[0]}에서 ${nos[1]}까지 ${fmtInt(parts(p))}개입니다. 다 새긴 뒤에는 「다음 번호로」를 눌러 프로그램을 다시 지으십시오.` : `번호가 ${fmtInt(p.first.length)}자리를 넘습니다. 첫 번호의 자릿수를 늘리십시오.`) : null,
@@ -129,7 +129,7 @@ export class LetterCard {
       f.row(
         '공구',
         h('span', {}, '공구'),
-        this.host.dialect() === 'grbl' ? null : f.text('공구 번호', byNumber ? '공구 번호' : '공구 번호나 이름', p.call, (call) => put({ call })),
+        this.host.dialect() === 'grbl' ? null : f.text('공구 번호', byNumber ? '공구 번호' : '공구 번호나 이름', p.call, (call) => put({ call }), '', 'call'),
         byNumber ? num('h', '길이 보정 번호(H)', COUNT, '공구 번호') : null,
         f.field('끝의 꼴', f.pick('끝의 꼴', p.end, [['', '고르십시오'], ['cone', '뾰족한 끝(V날)'], ['ball', '볼 엔드밀']], (v) => put({ end: v as LetterPick['end'] }))),
         p.end ? num('dia', l(p.end === 'ball' ? '볼의 지름' : '가장 굵은 데의 지름'), SIZE) : null,

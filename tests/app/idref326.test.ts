@@ -128,7 +128,8 @@ const REF_SITES = [
 // 611차: 합친 모양에서 자루 · 홀더가 닿은 곳의 3D 그물 sim-hits-N(sim.ts — DOM이 아님)
 // 613차: 고정구와 거기에 닿은 곳의 3D 그물 sim-fixture-N · sim-fixture-pins-N(fixture-ui.ts — DOM이 아님)
 // 632차: 무는 양의 색으로 칠한 길의 3D 그물 sim-feed(feeds-ui.ts — DOM이 아님). 634차: 같은 그물과 토크 표의 틀린 줄(power-ui.ts). 636차: 색 띠를 짓는 셈을 power-ui.ts 하나로 모아 feeds-ui.ts의 것이 없어짐
-const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'dom.ts 1', 'fixture-ui.ts 2', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'power-ui.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 7', 'shortcuts.ts 1', 'sim.ts 4', 'target-ui.ts 11', 'url-dialog.ts 5', 'whole.ts 1'];
+// 660차: craft-ui.ts 1 — 더한 가공에 단 번호(DOM이 아님)
+const ID_SITES = ['app.ts 4', 'compare-set.ts 2', 'compare-ui.ts 3', 'craft-ui.ts 1', 'dom.ts 1', 'fixture-ui.ts 2', 'notices.ts 1', 'panel-info.ts 8', 'panel.ts 2', 'power-ui.ts 2', 'set-sheet.ts 1', 'shape-ui.ts 7', 'shortcuts.ts 1', 'sim.ts 4', 'target-ui.ts 11', 'url-dialog.ts 5', 'whole.ts 1'];
 const REF_RE = /'(aria-(?:labelledby|describedby|controls|owns|activedescendant|errormessage|details))'\s*[:,]|\b(for|list|headers|form|popovertarget):\s*['`]|setAttribute\('(for|list|headers|form|popovertarget)',|\.(htmlFor)\s*=/g;
 const ID_RE = /\bid: (?:['`]|who\b)|\{ id \}|\.id = /g;
 
@@ -361,7 +362,7 @@ describe('326차 id 참조 무결성 — 정적 표·실제 앱 상태마다 ①
     const { refs, ids } = staticTable();
     expect({ refs, ids }).toEqual({ refs: REF_SITES, ids: ID_SITES });
     const sum = (rows: string[]): number => rows.reduce((s, r) => s + Number(r.split(' ').at(-1)), 0);
-    expect([sum(refs), sum(ids)]).toEqual([28, 55]);
+    expect([sum(refs), sum(ids)]).toEqual([28, 56]);
   });
 
   it('상태마다 ① 같은 id 0 · ② 가리키는 id 있음 · ③ activedescendant 안 · ④ label for 대상 · ⑤ 다시 그리기·다시 열기 · (다) site-kit 겹침 0 — 어긴 것 전체', async () => {

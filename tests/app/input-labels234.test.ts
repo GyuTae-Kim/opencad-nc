@@ -105,6 +105,9 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/panel-info.ts', "type: 'file', multiple, webkitdirectory: folder, hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 견줄 파일·폴더 고르기의 숨은 칸(575차, 여러 개 — 578차, 폴더 — 583차 — 「다른 프로그램과 견주기…」 단추가 이름, 쳐 넣는 칸이 아님. 목표 모양 STL은 하나 — 591차)'],
   ['src/app/app.ts', "type: 'file', multiple: true, hidden: true", 1, '#1 셈 밖 — 숨은 파일 고르기(열기 버튼·시작 화면 열기 칸이 이름)'],
   ['src/app/craft-draw-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 648차 도면을 고르는 숨은 칸(단추가 이름)'],
+  ['src/app/craft-job-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 660차 일감과 치수표의 CSV를 고르는 숨은 칸(단추가 이름)'],
+  ['src/app/craft-sizes-ui.ts', "h('select', { class: 'select', 'aria-label': '규격마다 달라질 칸' }", 1, '#13 통과 — 660차 앞에 보이는 글 「규격마다 달라질 칸」(formOf field)'],
+  ['src/app/craft-sizes-ui.ts', "h('input', { type: 'text', class: 'num-input', 'aria-label': label", 1, '#13 통과 — 660차 치수표의 칸(보이는 이름은 열의 머리와 줄의 이름, 받는 꼴은 표 위의 글)'],
   ['src/app/craft-holes-ui.ts', "const nos = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 653차 묶음의 구멍의 번호(칸 앞의 보이는 글 「번호」를 담음)'],
   ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 650차 단면으로 읽을 선의 번호(칸 앞의 보이는 글과 같음)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 648차 윤곽 · 섬 · 구멍의 번호(칸 앞의 보이는 글과 같음)'],
@@ -411,7 +414,8 @@ describe('234차 입력 칸 이름표·안내(WCAG 3.3.2) — 보이는 이름�
     // 632차: 90 → 94(CYCLE93의 날의 폭 · F의 한도 · 올리는 법 · 기준)
     // 650차: 127 → 129(단면으로 읽을 선의 번호 · 공구의 끝 지름)
     // 658차: 130 → 131(홈의 가운데 줄이 될 선의 번호)
-    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(131);
+    // 660차: 131 → 134(일감과 CSV를 고르는 숨은 칸 · 치수표의 칸을 고르는 칸 · 이름과 값)
+    expect(SITES.reduce((a, [, , n]) => a + n, 0)).toBe(134);
     expect([...SITES, ...PLACEHOLDERS].filter(([, , , v]) => !/^(#|P)\d+(·#\d+)? (통과|고침|셈 밖|#\d+)/.test(v)).map(([f, s]) => `${f}: ${s}`)).toEqual([]);
     expect(SITES.filter(([, , , v]) => v.includes(' 고침')).map(([, , , v]) => v.slice(0, 3))).toEqual(['#20', '#22']);
   });

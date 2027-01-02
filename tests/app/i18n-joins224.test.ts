@@ -49,6 +49,21 @@ const BETWEEN = /\}(?:: |, | \(| · | — )\$\{| \(\$\{/;
 /** [파일, 줄 조각, 줄 수, 판정] */
 type Row = [string, string, number, string];
 const PIECES: Row[] = [
+  ['src/app/craft-job-ui.ts', "h('span', {}, '연 일감'), ': '", 1, '둠 — 660차 「연 일감: 브래킷」(앞은 통째 열쇠, 뒤는 사람이 지은 이름 — translate=no인 제 칸)'],
+  ['src/app/craft-sizes-ui.ts', 'const wordsFor = (f: Field)', 1, '둠 — 660차 칸의 이름 「2번 가공 · 네모 포켓 · 바닥 Z」(마디마다 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', "'이 열이 가리키던 칸이 상자에 없습니다.", 1, '둠 — 660차 「W: 이 열이 …」(앞은 사람이 지은 열의 이름, 뒤는 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'else if (base.length > 1) list.push(', 1, '둠 — 660차 「W: 이 열의 칸들은 …」(위와 같음)'],
+  ['src/app/craft-sizes-ui.ts', 'if (same.length) list.push(', 1, '둠 — 660차 「W: 기준의 크기가 같은데 …: 칸, 칸」(조각마다 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'if (odd) list.push(', 1, '둠 — 660차 「A100 · W: 450은(는) …」(앞 둘은 사람이 지은 이름, 뒤는 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'if (twin) list.push(', 1, '둠 — 660차 「A100: 값이 모두 같은 규격이 또 있습니다: A120」(이름과 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'const names = (l: readonly string[])', 1, '둠 — 660차 읽지 않은 열과 비워 둔 열의 이름들(사람이 지은 이름)'],
+  ['src/app/craft-sizes-ui.ts', 'const odds = (x: Result)', 1, '둠 — 660차 「W: 450은(는) …」(열의 이름과 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'const why = (x: Result)', 1, '둠 — 660차 「W: 빈 칸입니다. …」(열의 이름과 통째 열쇠)'],
+  ['src/app/craft-sizes-ui.ts', 'x.built.tools.map((q) =>', 1, '둠 — 660차 규격이 쓰는 공구들 「T1 ⌀10, T3 ⌀6」(번호와 치수뿐)'],
+  ['src/app/craft-sizes-ui.ts', '...clash.map((c) =>', 1, '둠 — 660차 규격마다 다른 공구 「…: T3 — ⌀6(A), ⌀8(B)」(앞은 통째 열쇠, 뒤는 번호와 치수와 이름)'],
+  ['src/app/craft-sizes-ui.ts', '...(only.length ?', 1, '둠 — 660차 모든 규격이 쓰지는 않는 공구(위와 같음)'],
+  ['src/app/craft-sizes-ui.ts', "return h('details', { class: 'cr-size-more' }", 1, '둠 — 660차 「A100 — 이 규격의 그림과 답 보기」(이름과 통째 열쇠)'],
+  ['src/app/craft-holes-ui.ts', "row.setAttribute('data-title'", 1, '둠 — 660차 치수표가 공구의 줄을 부르는 이름 「드릴 · ⌀6」(화면에는 마디마다)'],
   ['src/app/filetext.ts', "sep = ' · '", 1, '둠 — joinMixed 기본 나눔(재생 상태 modal), 두 언어 「 · 」 다수'],
   // 517차: 파일 이름 목록(app.ts 「읽지 않은 파일」·이진 까닭 넷, panel-info.ts 잇지 않은 파일·찾지 못한 프로그램 둘, notices.ts 찾지 못한 프로그램 하나 —
   // 전에는 `fileText(x.join(', '))`로 한 칸)은 이름마다 칸·쉼표는 칸 밖 앱 글(fileList — 한 칸이면 첫 이름 방향으로 칸 전체가 정해져 차례가 뒤집힘, W3C Spillover)
@@ -169,7 +184,7 @@ const PIECES: Row[] = [
   ['src/app/craft-thread-ui.ts', '번에 나눠 깎습니다(골의 지름)', 1, '틀 — 655차 「{0}번 가공은 {1}번에 나눠 깎습니다(골의 지름): {2}」의 {2}(지름들뿐)'],
   ['src/app/craft-letter-ui.ts', "h('span', {}, '글꼴에 없는 글자'), ': '", 1, '둠 — 657차 「글꼴에 없는 글자: 가 나」(앞은 통째 열쇠, 뒤는 넣은 글 — translate=no인 제 칸)'],
   ['src/app/craft-letter-ui.ts', "h('span', {}, '거꾸로 보면 다른 번호로 읽힙니다'), ': '", 1, '둠 — 657차 「거꾸로 보면 다른 번호로 읽힙니다: 6900. …」(앞뒤는 통째 열쇠, 가운데는 번호 — translate=no인 제 칸)'],
-  ['src/app/sim.ts', 'if (d.nc && tees.length)', 1, '둠 — 658차 「T홈 커터 T2: T홈의 머리는 보이지 않습니다. …」(앞뒤는 통째 열쇠, 공구 이름은 translate=no인 제 칸)'],
+  ['src/app/sim.ts', 'if (d.nc && tees.length)', 1, '둠 — 658차 「밑이 넓은 홈의 커터 T2: T홈의 머리와 더브테일의 옆면은 보이지 않습니다. …」(660차에 더브테일까지)(앞뒤는 통째 열쇠, 공구 이름은 translate=no인 제 칸)'],
   ['src/app/sim.ts', 'if (d.nc && mills.length)', 1, '둠 — 657차 「나사 밀 T8: 나사의 산은 보이지 않습니다. …」(앞뒤는 통째 열쇠, 공구 이름은 translate=no인 제 칸)'],
   ['src/app/craft-ui.ts', 'for (const { fault: q, card, no } of x.holes)', 1, '둠 — 653차 「1번 가공: 2번 묶음, X20 Y45 — 까닭」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
   ['src/app/craft-ui.ts', 'const opName = (x: Done, k: number)', 1, '둠 — 653차 「3번 가공 (드릴 ⌀6.8)」(갈래는 통째 열쇠, 지름은 수뿐)'],
@@ -293,6 +308,10 @@ const PIECES: Row[] = [
   ['src/app/sim.ts', "s.name.replaceChildren(h('span', {}, `가공", 1, '둠 — 깎기 따라가기 「가공 N · 이름」'],
 ];
 const BETWEENS: Row[] = [
+  ['src/app/craft-job-ui.ts', '`${s.at}: ${s.was}', 1, '둠 — 660차 모르는 칸의 자리와 파일의 값(파일의 글 — translate=no인 제 칸)'],
+  ['src/app/craft-sizes-ui.ts', '`${out.title} · ${title}`', 1, '둠 — 660차 칸이 든 데의 이름을 잇는 것(화면에는 마디마다)'],
+  ['src/app/craft-sizes-ui.ts', '...clash.map((c) =>', 1, '둠 — 660차 규격마다 다른 공구의 번호와 치수'],
+  ['src/app/craft-turn-ui.ts', '`${title} · ${at}`', 1, '둠 — 660차 계단을 부르는 이름 「바깥 모양 · 1번째 계단」(화면에는 마디마다)'],
   ['src/app/craft-turn-ui.ts', 'const named = (name: string): string =>', 1, '틀 — 647차 「{0}번째 계단: {1}」(칸의 이름)'],
   ['src/app/craft-section-ui.ts', 'const text = some.slice(0, 6)', 1, '둠 — 650차 들어갔다 나오는 자리와 두께(좌표와 수뿐)'],
   ['src/app/craft-turn-ui.ts', 'const text = l.slice(0, 6)', 1, '둠 — 650차 귀에 남는 자리와 두께(좌표와 수뿐)'],
@@ -481,8 +500,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 655차: 나사 밀링의 횟수마다의 지름들, 두 번 물릴 때의 까닭, 선반 프로그램에서 읽은 값들, 218 → 221
     // 658차: T홈 커터의 공구 이름, 225 → 226
     // 659차: 자루와 홀더를 보지 않은 공구들, 226 → 227
+    // 660차: 일감과 치수표(열과 규격의 이름 · 까닭 · 공구의 번호들 · 칸의 이름), 227 → 242 · 82 → 86
     // 657차: 글꼴에 없는 글자들, 거꾸로 읽히는 번호, 나사 밀의 공구 이름(앞뒤는 통째 열쇠), 222 → 225
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([227, 82]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([242, 86]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

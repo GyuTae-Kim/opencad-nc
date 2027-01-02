@@ -514,6 +514,7 @@ const SITES: readonly Site[] = [
   { row: 'E2', file: `${A}shortcuts.ts`, line: "parent.addEventListener('languagechange', () => s.replaceChildren());", when: '처음 한 번(그 뿌리에 창을 처음 열 때 — said 가드)' },
   { row: 'M4', file: `${A}sim.ts`, line: "return window.matchMedia('(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)').matches;", when: '듣기 없음(.matches)' },
   { row: 'M4', file: `${A}craft-draw-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : '.dxf' });", when: '듣기 없음(.matches — 648차 도면을 고를 때마다)' },
+  { row: 'M4', file: `${A}craft-job-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : accept });", when: '듣기 없음(.matches — 660차 일감이나 CSV를 고를 때마다)' },
   { row: 'M4', file: `${A}fixture-ui.ts`, line: "const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: -1, accept: matchMedia('(pointer: coarse)').matches ? null : '.stl,.3mf,.obj' });", when: '듣기 없음(.matches — 613차 고정구 파일을 고를 때마다)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointerdown', (ev) => {", when: '처음 한 번(단면 손잡이 — 3D 보기 띠를 붙일 때)' },
   { row: 'E7', file: `${A}viewer-ui.ts`, line: "el.addEventListener('pointermove', (ev) => {", when: '처음 한 번' },
@@ -556,7 +557,7 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   [`${A}app.ts`]: 29,
   // 647차: 선반의 상자 = 계단 빼기 · 더하기, 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
   // 651차: 셈한 뒷날의 각을 넣는 단추 8 → 9
-  [`${A}craft-turn-ui.ts`]: 13,
+  [`${A}craft-turn-ui.ts`]: 14,
   [`${A}craft-two-ui.ts`]: 1,
   // 653차: 구멍 묶음의 칸 = 도면에서 읽기, 구멍의 번호, 피치 넣기
   [`${A}craft-holes-ui.ts`]: 3,
@@ -573,10 +574,14 @@ const OTHER_ADDS: Readonly<Record<string, number>> = {
   // 646차: 가공 짓기 상자 = 위로 · 아래로 · 빼기, 가공 더하기, 끊으면 워커 거두기, 닫기 · 열기 · 저장
   // 648차: 윤곽의 번호 · 붙임살의 자리 · 고르게 넷 6 → 9
   // 654차: 물림마다의 글을 여는 단추와 저장하는 단추, 세팅 글을 저장하는 단추
-  [`${A}craft-ui.ts`]: 13,
+  // 660차: 받지 않는 값을 적은 칸(상자의 묶음마다 change 하나) 13 → 14
+  [`${A}craft-ui.ts`]: 14,
   [`${A}craft-section-ui.ts`]: 2,
   // 648차: 도면의 칸 = 고른 파일, 도면 열기, 원점을 두는 단추
   [`${A}craft-draw-ui.ts`]: 3,
+  // 660차: 일감의 단추 · 모르는 칸을 빼고 여는 단추 · 고르는 숨은 칸, 치수표의 짓는 단추 · 열을 고르는 칸 · 칸의 값과 붙이기 · 빼기 · 저장 · 열기
+  [`${A}craft-job-ui.ts`]: 3,
+  [`${A}craft-sizes-ui.ts`]: 8,
   [`${A}dom.ts`]: 3,
   // 520차: 긴 목록의 「… n개 더 보기」 click(그 목록과 함께 사라짐) 0 → 1
   // 615차: 찾기 칸 끝의 고치기 단추(찾기 칸과 함께 한 번) 1 → 2 · 616차: 그 옆의 다시 시작 단추 2 → 3
@@ -809,10 +814,11 @@ describe('소스 글: 듣기·관찰자 다는 자리(238차)', () => {
     // (657차: 글자 새기기의 번호 자리 넣기와 다음 번호로, 560 → 562)
     // (658차: 홈 깎기의 선의 번호, 562 → 563)
     // (659차: 클램프 더하기 · 빼기, 563 → 565)
-    expect(adds).toBe(565);
-    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(565);
+    // (660차: 일감과 치수표, 두 짓기 상자의 받지 않는 값, 565 → 578)
+    expect(adds).toBe(578);
+    expect(count(ADD) + Object.values(OTHER_ADDS).reduce((a, n) => a + n, 0)).toBe(578);
     // (514차: 알림 멈춤 later의 숨은 탭 듣기 떼기 D3 — dom.ts 떼기 하나, 떼기 7 → 8·듣개 셈 그대로)
-    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 12]);
+    expect([/window\.addEventListener/, /document\.addEventListener/, /removeEventListener/, /new MutationObserver/, /new ResizeObserver/, /\.disconnect\(\)/, /matchMedia/].map(count)).toEqual([15, 12, 19, 2, 5, 2, 13]);
     // (648차: 도면을 고를 때 손가락 기기인지 한 번 봄 — craft-draw-ui.ts, matchMedia 11 → 12)
     // (638차: 이동 한도를 정할 때 손가락 기기인지 한 번 봄 — client.ts, matchMedia 10 → 11)
     // (615차: 줄 고치기 D12 — edit-ui.ts 문서 듣기 하나 · 떼기 여섯, 문서 11 → 12 · 떼기 11 → 17)

@@ -10,7 +10,7 @@
  * | 비스듬히 내려가는 이동은 넣은 각보다 가파르지 않다(659차. 적는 자리로 두 칸 반까지) | ramp |
  * | 벽을 만지며 가는 이동은 모두 한쪽(하향이나 상향)이다 | hand |
  * | T홈의 커터는 머리가 들어갈 만큼 비어 있는 데에서만 위아래로 가고, 살 속에서 급속으로 가지 않는다 | head |
- * | T홈의 커터의 목이 홈의 목 벽에 닿지 않는다 | neck |
+ * | T홈의 커터의 목이 홈의 목 벽에 닿지 않는다(더브테일의 커터는 윗면까지 날이라 보지 않는다) | neck |
  *
  * 층마다 같은 자리를 지나는 이동은 한 번만 잰다.
  * 일의 양: 이동 수 + 서로 다른 길의 길이 ÷ √(0.01 mm × 폭의 반) + 줄의 길이 ÷ √(0.02 mm × 공구의 반지름) × 곁의 토막. 가운데를 지났으면 거기서 공구의 반지름까지는 지난 것이므로, 안은 그보다 먼 데만 묻는다.
@@ -125,7 +125,7 @@ export function* measureSlot(p: CraftPart, top: number, from: number, to: number
       if (!flat && !tee && p.enter !== 'plunge' && z0 - z1 > 1.02 * lengthOf(e) * Math.tan((p.angle * Math.PI) / 180) + (mm > 1 ? 2.5e-4 : 2.5e-3)) return no('ramp', line);
       if (flat) continue;
     }
-    if (tee && fresh && !within(e, tee.neck / 2 - tee.shank / 2 - SLOT_GAP / mm / 2)) return no('neck', line);
+    if (tee && tee.slant === undefined && fresh && !within(e, tee.neck / 2 - tee.shank / 2 - SLOT_GAP / mm / 2)) return no('neck', line);
     if (flat || z0 !== z1) continue;
     // 벽을 만지는 데에서 벽이 어느 쪽인가
     if (half - r > 2 * tol)
