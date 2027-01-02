@@ -20,29 +20,58 @@ type Range = typeof COUNT | typeof MINUTES | typeof HOURS | typeof MONEY | typeo
 const NONNEG = '0 이상의 수를 넣으십시오.';
 const POSITIVE = '0보다 큰 수를 넣으십시오.';
 
+/** 660차: 「도면과 같습니다」라고 사람이 확인하는 칸. 치수표가 규격의 값을 적은 뒤, 기준에서 확인한 것을 다시 확인한 것으로 둔다 */
+export const sureOf = (el: HTMLElement): HTMLElement => {
+  el.querySelector('input')!.setAttribute('data-sure', '');
+  return el;
+};
+
+/** 660차: 일감 파일이나 간직한 것에서 온 값을 채우고 아직 보지 않은 칸들 */
+const unseen = new WeakMap<HTMLInputElement, () => void>();
+/** 받지 않는 값이 든 칸들. 쳐 넣지 않은 값도 쳐 넣은 것과 같은 눈으로 한 번 본다(소재의 폭이 음수인 일감이 까닭 대신 오류로 그치던 것) */
+export function wrongIn(roots: readonly HTMLElement[]): HTMLInputElement[] {
+  return roots.flatMap((root) => {
+    for (const el of root.querySelectorAll<HTMLInputElement>('input[data-key]')) {
+      unseen.get(el)?.();
+      unseen.delete(el);
+    }
+    return [...root.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]')];
+  });
+}
+
 interface Form {
   field(shown: string, el: HTMLElement): HTMLElement;
-  num(label: string, shown: string, value: number | null, range: Range, set: (n: number | null) => void, holder?: string): HTMLElement;
+  /** key = 660차: 짓기 상자의 칸의 이름. 치수표가 이 칸을 알아보고(craft-sizes-ui.ts) 규격마다 같은 칸에 적는다 */
+  num(label: string, shown: string, value: number | null, range: Range, set: (n: number | null) => void, holder?: string, key?: string): HTMLElement;
   date(label: string, shown: string, value: string, set: (v: string) => void): HTMLElement;
-  text(label: string, shown: string, value: string, set: (v: string) => void, holder?: string): HTMLElement;
+  text(label: string, shown: string, value: string, set: (v: string) => void, holder?: string, key?: string): HTMLElement;
   check(text: Node | string, on: boolean, set: (v: boolean) => void): HTMLElement;
   pick(label: string, value: string, options: readonly (readonly [string, string])[], set: (v: string) => void): HTMLSelectElement;
   row(label: string, name: Node, ...c: (HTMLElement | null)[]): HTMLElement;
+}
+/** 칸에 이름과 보이는 글(번역층이 옮기지 않는 것)을 단다 */
+function keyed(el: HTMLElement, key: string, shown: string): void {
+  if (!key) return;
+  el.setAttribute('data-key', key);
+  el.setAttribute('data-name', shown);
 }
 export function formOf(changed: () => void): Form {
   const field = (shown: string, el: HTMLElement): HTMLElement => h('span', { class: 'pl-num' }, h('span', { 'aria-hidden': 'true' }, shown), el);
   return {
     field,
-    num(label, shown, value, range, set, holder = '') {
+    num(label, shown, value, range, set, holder = '', key = '') {
       const whole = range === COUNT;
       const [zero, any] = [range[0] === 0, range[0] < 0];
       const el = h('input', { type: 'number', step: whole ? 1 : 'any', min: any ? null : 0, inputmode: whole ? 'numeric' : 'decimal', class: 'num-input', 'aria-label': label, placeholder: holder });
+      keyed(el, key, shown);
       el.value = value === null ? '' : String(value);
+      const read = (): number | null | undefined => readNum(el, any ? range[2] : zero ? NONNEG : POSITIVE, (x) => (any || (zero ? x >= 0 : x > 0)) && (!whole || Number.isInteger(x)), range);
       el.addEventListener('change', () => {
-        const n = readNum(el, any ? range[2] : zero ? NONNEG : POSITIVE, (x) => (any || (zero ? x >= 0 : x > 0)) && (!whole || Number.isInteger(x)), range);
+        const n = read();
         if (n !== undefined) set(n);
         changed();
       });
+      if (key && value !== null) unseen.set(el, read);
       return field(shown, el);
     },
     date(label, shown, value, set) {
@@ -53,8 +82,9 @@ export function formOf(changed: () => void): Form {
       });
       return field(shown, el);
     },
-    text(label, shown, value, set, holder = '') {
+    text(label, shown, value, set, holder = '', key = '') {
       const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 60, 'aria-label': label, value, placeholder: holder });
+      keyed(el, key, shown);
       el.addEventListener('change', () => {
         set(el.value.trim());
         changed();

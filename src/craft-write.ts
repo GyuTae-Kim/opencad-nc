@@ -31,7 +31,7 @@
  * 일의 양: 이동 수.
  */
 import { drills, lowOf, stockShape, type CraftCut, type CraftJob, type CraftPart } from './craft';
-import { slotWidth } from './craft-slot';
+import { doveAt, slotWidth } from './craft-slot';
 import { MOVE_FEED, MOVE_RAPID, type NcDialect } from './model';
 import { NcWriter, type Planned } from './nc-write';
 import { PIPE } from './pipe-thread';
@@ -51,6 +51,8 @@ export interface CraftHead {
   say?: readonly string[];
   /** 659차: 물린 것 가운데 본 것과 보지 않은 것(craft-hold.ts holdHead) */
   note?: readonly string[];
+  /** 660차: 규격의 이름과 그 치수들(craft-sizes.ts headOf). 머리의 맨 앞에 적는다 */
+  size?: readonly string[];
 }
 /** 653차: 그 컨트롤러에 탭을 지을 수 없는 까닭(없으면 null). unread = 제조사의 설명서를 읽지 못함, loose = 이송이 주축과 맞물리지 않음, none = 탭이 없음, inch = CYCLE84의 피치가 mm뿐임, rigid = 켜는 법을 고르지 않음, digits = 피치를 적는 자리가 모자라 나사의 끝에서 0.01 mm 넘게 어긋남(1/32인치를 .0313으로) */
 export type TapFault = 'unread' | 'loose' | 'none' | 'inch' | 'rigid' | 'digits';
@@ -95,7 +97,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
   const [x0, y0, x1, y1] = [box.x - box.hx, box.y - box.hy, box.x + box.hx, box.y + box.hy];
   const safe = at(job.safe);
   const lift = hei ? ['L Z+0 R0 FMAX M91'] : sie ? ['SUPA G0 Z0 D0'] : grbl ? [] : h.dialect === 'linuxcnc' ? ['G53 G0 Z0.'] : ['G91 G28 Z0.', 'G90'];
-  const title = [`STOCK X${plain(at(x0))} Y${plain(at(y0))} Z${plain(at(stock.bottom))} TO X${plain(at(x1))} Y${plain(at(y1))} Z${plain(at(stock.top))}`, ...(h.say ?? [`ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`]), 'RUN ONCE IN THE AIR FIRST', ...(h.note ?? []), ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
+  const title = [...(h.size ?? []), `STOCK X${plain(at(x0))} Y${plain(at(y0))} Z${plain(at(stock.bottom))} TO X${plain(at(x1))} Y${plain(at(y1))} Z${plain(at(stock.top))}`, ...(h.say ?? [`ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`]), 'RUN ONCE IN THE AIR FIRST', ...(h.note ?? []), ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
 
   // ── 머리 ──
   if (hei) {
@@ -126,7 +128,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     if (fresh) {
       changes++;
       // 날의 온 각과 끝 지름은 깎기 탭이 읽는다(sim/tool.ts TIP= · FLAT=)
-      const dia = `D${plain(t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : p.kind === 'thread' ? 'THREAD MILL' : t.shank ? 'T SLOT CUTTER' : t.ball ? 'BALL END MILL' : p.kind === 'letter' ? 'ENGRAVER' : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
+      const dia = `D${plain(t.dove?.size ?? t.dia)} ${drills(p.kind) ? TOOLS[p.cycle] : p.kind === 'thread' ? 'THREAD MILL' : t.dove ? `DOVETAIL CUTTER A${plain(t.dove.angle)}${t.dove.tip ? ` R${plain(t.dove.tip)}` : ''}` : t.shank ? 'T SLOT CUTTER' : t.ball ? 'BALL END MILL' : p.kind === 'letter' ? 'ENGRAVER' : t.cone ? 'CHAMFER MILL' : 'END MILL'}${t.cone ? ` TIP=${plain(t.cone.point)}${t.cone.tip ? ` FLAT=${plain(t.cone.tip)}` : ''}` : ''}${t.name ? ` ${t.name}` : ''}`;
       const number = /^\d+$/.test(t.call);
       if (hei) {
         put(`TOOL CALL ${number ? Number(t.call) : `"${t.call}"`} Z S${plain(t.spin)} ${w.say(dia)}`, `L X${num(x)} Y${num(y)} R0 FMAX M3`, `L Z${num(safe)} R0 FMAX${h.cool ? ' M8' : ''}`);
@@ -145,10 +147,11 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     } else if (tool!.spin !== t.spin) put(hei ? `TOOL CALL S${plain(t.spin)}` : `S${plain(t.spin)}`);
     tool = t;
     const block: CraftBlock = { part: cut.part, from: w.lines.length, to: 0, plan: [w.plan.length, 0], holes: null };
-    put(w.say(`${blocks.length + 1} ${p.slot?.ring ? 'RING GROOVE' : NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
+    put(w.say(`${blocks.length + 1} ${p.slot?.ring ? 'RING GROOVE' : t.dove ? 'DOVETAIL' : NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     if (p.thread) put(w.say(`${p.thread.left ? 'LEFT' : 'RIGHT'} HAND ${p.thread.side === 'in' ? 'INSIDE' : 'OUTSIDE'} - PATH OF TOOL CENTER, NO G41 G42`));
     if (p.thread?.pipe) put(w.say(cut.thread!.cone ? `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - TAPER 1 IN 16, WIDE END AT Z${plain(at(cut.thread!.cone.face))}` : `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - STRAIGHT`));
     if (p.slot) put(w.say(`WIDTH ${plain(slotWidth(p.slot, t.dia))}${p.slot.fit ? ` LIMITS ${plain(p.slot.size + p.slot.fit[1])} TO ${plain(p.slot.size + p.slot.fit[0])}` : ''} - TOOL CENTER PATH, NO G41 G42`));
+    if (p.slot?.head?.slant) put(w.say(`WIDTH IS AT THE BOTTOM, SHARP CORNERS - ${plain(doveAt(p.slot.wide, cut.top - p.floor, p.slot.head.slant))} AT THE TOP`));
     if (p.slot?.head) put(w.say('CUTTER GOES DOWN AND UP ONLY OUTSIDE OR IN THE WIDE HOLE'));
     if (p.letter?.nos) put(w.say(`NUMBERS ${p.letter.nos[0]} TO ${p.letter.nos[1]} ARE FIXED - RUN ONCE`));
     // 657차: 자리마다의 주석은 그 자리로 건너가는 이동 앞에

@@ -5,7 +5,7 @@
  * - 고른 윤곽은 번호가 아니라 윤곽의 이름(크기와 자리)으로 기억한다: 레이어를 끄거나 다른 도면을 열어 번호가 바뀌어도 엉뚱한 윤곽을 깎지 않는다.
  * - 649차: 닫히지 않은 선은 윤곽 다음의 번호를 받는다. 선의 처음(왼쪽과 오른쪽의 기준)을 그림에 ○로 보인다.
  * - 656차: 앞면의 가공에는 실선만, 둘째 물림의 가공에는 숨은선만 권한다(src/back-lines.ts). 고르는 것은 사람이다.
- * - 도면은 이 창이 열려 있는 동안만 들고 있는다. 원점과 각과 끈 레이어는 같은 파일을 다시 열면 돌아온다.
+ * - 도면은 이 창이 열려 있는 동안만 들고 있는다. 원점과 각과 끈 레이어는 같은 파일을 다시 열면 돌아온다. 660차: 일감으로 저장하면 도면도 파일의 바이트 그대로 들어간다(craft-job-ui.ts).
  */
 import { backLines, sidesOf, type BackLine, type Sided } from '../back-lines';
 import type { CraftJob } from '../craft';
@@ -50,9 +50,25 @@ interface SheetHost {
   stock(): { x: Num; y: Num; origin: CraftJob['origin'] };
   /** 윤곽이 바뀌었다: 가공의 칸을 다시 그리고 다시 짓는다 */
   changed(): void;
+  /** 660차: 이미 선을 이은 같은 도면의 칸. 잇는 값이 같으면 다시 잇지 않고 그 윤곽을 쓴다 */
+  like?: SheetPanel | null;
 }
 /** 연 도면. 상자를 닫았다 열어도 남는다 */
-let held: { name: string; key: string; drawing: DxfDrawing } | null = null;
+let held: { name: string; key: string; drawing: DxfDrawing; bytes: Uint8Array } | null = null;
+const keyOf = (name: string, bytes: Uint8Array): string => `${name} ${bytes.length}`;
+async function drawingIn(bytes: Uint8Array, alive: () => boolean): Promise<{ ok: true; drawing: DxfDrawing } | { ok: false; fault: DxfFault; line: number } | null> {
+  const odd = dxfKind(new TextDecoder('latin1').decode(bytes.subarray(0, 32)));
+  return odd ? { ok: false, fault: odd, line: -1 } : sliced(readDxf(new TextDecoder(guessEncoding(bytes)).decode(bytes)), alive);
+}
+/** 660차: 연 도면의 파일(일감에 담을 것) */
+export const heldSheet = (): { name: string; bytes: Uint8Array } | null => held && { name: held.name, bytes: held.bytes };
+/** 일감에 든 도면을 연 것으로 둔다(없으면 연 도면을 덮는다). 읽지 못하거나 그 사이에 그만두었으면 아무것도 바꾸지 않고 false */
+export async function holdSheet(f: { name: string; bytes: Uint8Array } | null, alive = (): boolean => true): Promise<boolean> {
+  const got = f && (await drawingIn(f.bytes, alive));
+  if (!alive() || (f && !got?.ok)) return false;
+  held = f && got?.ok ? { ...f, key: keyOf(f.name, f.bytes), drawing: got.drawing } : null;
+  return true;
+}
 
 const FAULT: Record<DxfFault, (line: number) => string> = {
   binary: () => '이진 DXF는 읽지 않습니다. CAD에서 글로 된 DXF(ASCII)로 저장해 고르십시오.',
@@ -114,6 +130,8 @@ export class SheetPanel {
   back: BackLine[] = [];
   private sides: Sided[] = [];
   private scale = 1;
+  /** 지금의 윤곽을 이은 값들 */
+  private from = '';
   private busy = 0;
   private why: HTMLElement | null = null;
   private readonly told = h('p', { class: 'hint', 'aria-live': 'polite' });
@@ -242,13 +260,12 @@ export class SheetPanel {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (!alive()) return;
-      const odd = dxfKind(new TextDecoder('latin1').decode(bytes.subarray(0, 32)));
-      const got = odd ? { ok: false as const, fault: odd, line: -1 } : await sliced(readDxf(new TextDecoder(guessEncoding(bytes)).decode(bytes)), alive);
+      const got = await drawingIn(bytes, alive);
       if (!got || !alive()) return;
       if (!got.ok) this.why = h('p', { class: 'ud-error' }, h('b', {}, FAULT[got.fault](got.line)));
       else {
-        const key = `${file.name} ${file.size}`;
-        held = { name: file.name, key, drawing: got.drawing };
+        const key = keyOf(file.name, bytes);
+        held = { name: file.name, key, drawing: got.drawing, bytes };
         // 다른 도면이면 원점과 단위와 레이어를 새로 정한다
         if (this.host.sheet().key !== key) this.host.put({ key, unit: '', off: got.drawing.layers.filter((l) => !l.shown).map((l) => l.name), bx: 0, by: 0, tilt: 0 });
       }
@@ -275,6 +292,13 @@ export class SheetPanel {
     }
     const { drawing } = held;
     this.scale = UNIT_MM[unit] / (this.host.inch() ? 25.4 : 1);
+    const twin = this.host.like;
+    this.from = JSON.stringify([held.key, unit, s.off, s.join, s.bend, this.host.inch()]);
+    if (twin?.lines && twin.from === this.from) {
+      [this.lines, this.holes, this.back, this.sides] = [twin.lines, twin.holes, twin.back, twin.sides];
+      this.draw();
+      return this.host.changed();
+    }
     const on = new Set(drawing.layers.flatMap((l) => (s.off.includes(l.name) ? [] : [l.name])));
     this.pending = true;
     this.told.textContent = '선을 잇는 중입니다.';
@@ -319,7 +343,7 @@ export class SheetPanel {
           this.draw();
           this.host.changed();
         }
-      });
+      }, '', key === 'join' || key === 'bend' ? '' : key);
     const rows: (Node | null)[] = [h('div', { class: 'share-actions' }, open, ...(held ? [h('span', { class: 'ce-note', translate: 'no' }, held.name)] : [])), this.why, this.told];
     if (!held) rows.push(h('p', { class: 'hint' }, this.host.lathe ? '도면의 반쪽 단면이나 온 단면에서 바깥과 구멍의 모양을 읽습니다. 테이퍼와 원호도 읽습니다. 파일은 기기 밖으로 보내지 않습니다.' : '도면의 선과 원호를 읽어, 윤곽의 바깥 둘레와 포켓과 구멍과 모따기, 닫히지 않은 선을 따라가는 홈을 깎는 프로그램을 짓습니다. 파일은 기기 밖으로 보내지 않습니다.'));
     else {

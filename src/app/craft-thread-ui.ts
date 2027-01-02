@@ -62,8 +62,8 @@ function sharesIn(t: string): number[] | null {
 /** 공구의 칸들. t = 낼 나사(아직 모르면 null) */
 export function millCells(f: Form, u: string, len: (v: number) => string, p: MillPick, t: { dia: number; pitch: number; left: boolean; pipe: PipeText | null } | null, side: 'in' | 'out', put: (patch: Partial<MillPick>) => void): (HTMLElement | null)[] {
   const l = (x: string): string => `${x}(${u})`;
-  const num = (key: MillNum, shown: string, range: typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(MILL_LABEL[key], shown, p[key], range, (x) => put({ [key]: x }), holder);
-  const shares = f.text(MILL_LABEL.shares, '나눠 깎는 몫(%. 한 번이면 100, 세 번이면 60 30 10처럼)', p.shares, (v) => put({ shares: v }));
+  const num = (key: MillNum, shown: string, range: typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(MILL_LABEL[key], shown, p[key], range, (x) => put({ [key]: x }), holder, key);
+  const shares = f.text(MILL_LABEL.shares, '나눠 깎는 몫(%. 한 번이면 100, 세 번이면 60 30 10처럼)', p.shares, (v) => put({ shares: v }), '', 'shares');
   const g3 = t && p.up !== t.left;
   // 주축은 늘 M3이다. 안에서는 반시계로, 밖에서는 시계로 돌 때 하향이다
   const climb = g3 === (side === 'in');
@@ -133,7 +133,7 @@ export class ThreadCard {
       this.draw();
       this.host.changed();
     };
-    const num = (key: CardNum, shown: string, range: typeof ANY | typeof SIZE | typeof MONEY | typeof COUNT, holder = '', label: string = LABEL[key]): HTMLElement => f.num(label, shown, p[key], range, (x) => put({ [key]: x }), holder);
+    const num = (key: CardNum, shown: string, range: typeof ANY | typeof SIZE | typeof MONEY | typeof COUNT, holder = '', label: string = LABEL[key]): HTMLElement => f.num(label, shown, p[key], range, (x) => put({ [key]: x }), holder, key);
     const t = threadIn(p.name, inch);
     const [inside, outside] = [p.side === 'in', p.side === 'out'];
     const byNumber = !['siemens', 'heidenhain', 'grbl'].includes(this.host.dialect());
@@ -149,7 +149,7 @@ export class ThreadCard {
         '나사',
         h('span', {}, '나사'),
         f.pick('안 나사인지 바깥 나사인지', p.side, [['', '안인지 바깥인지 고르십시오'], ['in', '안 나사(구멍)'], ['out', '바깥 나사(기둥)']], (v) => put({ side: v as ThreadPick['side'] })),
-        f.text('나사의 글', '나사(M36X4 · 1-1/2-12 UNF · Rc1/4 · NPT1/4-18. 왼나사는 끝에 LH)', p.name, (v) => put({ name: threadIn(v, inch)?.name ?? v })),
+        f.text('나사의 글', '나사(M36X4 · 1-1/2-12 UNF · Rc1/4 · NPT1/4-18. 왼나사는 끝에 LH)', p.name, (v) => put({ name: threadIn(v, inch)?.name ?? v }), '', 'name'),
         num('depth', l('나사의 깊이(온전한 산)'), SIZE, inside && p.end === 'thru' ? '바닥까지' : ''),
         p.name && !t ? h('span', { class: 'ce-note' }, threadWhy(p.name)) : null,
         coarse === null ? null : h('span', { class: 'ce-note' }, h('span', {}, `피치가 적혀 있지 않습니다. 이 크기의 거친 나사는 피치가 ${Number((coarse * (inch ? 25.4 : 1)).toFixed(3))} mm입니다.`), ' ', take),
@@ -175,7 +175,7 @@ export class ThreadCard {
         ? f.row(
             '나사 밀',
             h('span', {}, '나사 밀'),
-            this.host.dialect() === 'grbl' ? null : f.text('공구 번호', byNumber ? '공구 번호' : '공구 번호나 이름', p.call, (call) => put({ call })),
+            this.host.dialect() === 'grbl' ? null : f.text('공구 번호', byNumber ? '공구 번호' : '공구 번호나 이름', p.call, (call) => put({ call }), '', 'call'),
             byNumber ? num('h', '길이 보정 번호(H)', COUNT, '공구 번호') : null,
             ...millCells(f, u, len, p, known, p.side, (patch) => put(patch)),
           )

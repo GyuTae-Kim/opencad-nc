@@ -16,7 +16,11 @@
  * 비스듬히 트인 끝의 늦게 끝나는 벽도 그동안 다 깎인다. 빠져나가는 길에 맞은편 벽이나 섬이 있으면 짓지 않는다.
  *
  * **고리 모양의 홈**(659차 — O링 홈): 줄이 닫혀 있다(ring). 끝이 없으므로 넣고 뺄 데도 없이 줄을 돌며 비스듬히 내려가고, 층마다 바깥쪽과 안쪽으로 번갈아 넓힌다. 바깥벽은 반시계로, 안벽은 시계로 돌아 두 벽이 모두 하향이다.
- * 다듬질은 벽마다 접하는 원호로 들어가고 나와, 벽에 공구가 멈춘 자국을 내지 않는다. 바닥까지 뚫으면 가운데가 떨어지므로 짓지 않는다. 밑이 넓은 고리 홈(더브테일)은 커터를 넣을 구멍이 있어야 해 짓지 않는다.
+ * 다듬질은 벽마다 접하는 원호로 들어가고 나와, 벽에 공구가 멈춘 자국을 내지 않는다. 바닥까지 뚫으면 가운데가 떨어지므로 짓지 않는다. 밑이 넓은 고리 홈은 커터를 넣을 구멍이 있어야 해 짓지 않는다.
+ *
+ * **더브테일**(660차): 길과 넣을 데는 T홈의 머리 그대로이고 높이를 나누지 않는다. 바닥과 옆면의 각이 α인 커터는 바닥에서 h만큼 위에서 반지름이 h ÷ tan α만큼 가늘다. 그래서
+ * 윗면의 폭 = 바닥의 폭 − 2 × 깊이 ÷ tan α이고, 먼저 파는 곧은 홈은 이보다 넓을 수 없다. 폭은 모두 **날의 끝이 뾰족할 때의 귀**에서 잰다: 끝이 반지름 ρ로 둥근 커터는 재어 본 지름보다 2ρ(cot(α ÷ 2) − 1)만큼 굵은 커터가 낸 옆면을 낸다.
+ * 재는 법: 지름 P의 핀 둘을 바닥의 두 귀에 대면 핀과 핀 사이는 바닥의 폭 − P(1 + cot(α ÷ 2))다.
  *
  * 일의 양: 층 수 × 토막 수 + 줄의 길이 ÷ (폭 ÷ 8) × 곁의 토막 수.
  */
@@ -32,6 +36,8 @@ export interface SlotHead {
   high: number;
   shank: number;
   reach: number;
+  /** 660차: 더브테일이면 바닥과 옆면 사이의 각(도). high와 reach는 날의 높이다 */
+  slant?: number;
 }
 export interface SlotDraw {
   /** 가운데 줄. 막힌 끝이면 둥근 끝의 가운데까지 */
@@ -52,7 +58,7 @@ export interface SlotDraw {
   flute: number;
   head: SlotHead | null;
 }
-export type SlotReason = 'slot-short' | 'slot-bend' | 'slot-curve' | 'slot-self' | 'slot-thin' | 'slot-tight' | 'slot-long' | 'slot-inside' | 'slot-mouth' | 'slot-side' | 'ring-through' | 'ring-small' | 'tee-none' | 'tee-wide' | 'tee-neck' | 'tee-tall' | 'tee-reach' | 'tee-through' | 'tee-flange' | 'tee-shallow' | 'tee-hole' | 'tee-shut' | 'deep-ramp' | 'many';
+export type SlotReason = 'slot-short' | 'slot-bend' | 'slot-curve' | 'slot-self' | 'slot-thin' | 'slot-tight' | 'slot-long' | 'slot-inside' | 'slot-mouth' | 'slot-side' | 'ring-through' | 'ring-small' | 'tee-none' | 'tee-wide' | 'tee-neck' | 'tee-tall' | 'tee-reach' | 'tee-through' | 'tee-flange' | 'tee-shallow' | 'tee-hole' | 'tee-shut' | 'dove-angle' | 'dove-cone' | 'dove-tall' | 'dove-neck' | 'dove-through' | 'deep-ramp' | 'many';
 interface SlotAsk {
   slot: SlotDraw;
   dia: number;
@@ -96,6 +102,14 @@ const LAP = 0.98;
 const ROOM = 0.5;
 /** 커터의 목과 홈의 벽, 커터의 머리와 넣을 구멍 사이에 있어야 하는 틈(mm) */
 export const SLOT_GAP = 0.1;
+
+const cot = (deg: number): number => 1 / Math.tan((deg * Math.PI) / 180);
+/** 660차: 바닥에서 high만큼 위의 더브테일의 폭(커터의 지름도 같다) */
+export const doveAt = (wide: number, high: number, slant: number): number => wide - 2 * high * cot(slant);
+/** 끝이 둥근 더브테일 커터의 재어 본 지름에서, 옆면과 바닥을 늘여 만나는 귀의 지름 */
+export const doveDia = (dia: number, tip: number, slant: number): number => dia + 2 * tip * (cot(slant / 2) - 1);
+/** 바닥의 두 귀에 지름 pin의 핀을 대었을 때 핀과 핀 사이. high = 핀이 옆면에 닿는 높이 */
+export const pinsOf = (wide: number, slant: number, pin: number): { gap: number; high: number } => ({ gap: wide - pin * (1 + cot(slant / 2)), high: (pin / 2) * (1 + Math.cos((slant * Math.PI) / 180)) });
 
 const headOf = (l: readonly Edge[]): P2 => [l[0]!.ax, l[0]!.ay];
 const tailOf = (l: readonly Edge[]): P2 => [l[l.length - 1]!.bx, l[l.length - 1]!.by];
@@ -317,6 +331,14 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
   if (!tee) {
     if (s.skin && half < s.skin - 1e-9) return ['slot-tight', a.dia, s.wide - 2 * s.skin, s.skin];
     if (top - floor > s.flute + 1e-9) return ['slot-long', top - floor, s.flute];
+  } else if (tee.slant !== undefined) {
+    const deep = top - floor;
+    if (!(tee.slant > 0 && tee.slant < 90)) return ['dove-angle', tee.slant];
+    if (doveAt(a.dia, s.flute, tee.slant) <= 1e-9) return ['dove-cone', a.dia, s.flute];
+    if (deep > s.flute + 1e-9) return ['dove-tall', deep, s.flute];
+    if (tee.neck > doveAt(s.wide, deep, tee.slant) + 1e-9) return ['dove-neck', tee.neck, doveAt(s.wide, deep, tee.slant)];
+    if (s.skin && half < s.skin - 1e-9) return ['slot-tight', a.dia, s.wide - 2 * s.skin, s.skin];
+    if (floor <= a.bottom + 1e-9) return ['dove-through', floor, a.bottom];
   } else {
     if (s.wide <= tee.neck + 1e-9) return ['tee-none', s.wide, tee.neck];
     if (2 * half + tee.shank + 2 * gap > tee.neck + 1e-9) return ['tee-neck', 2 * half + tee.shank, tee.neck];
@@ -395,12 +417,13 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
     }
     if (!enter[0]) turn();
     const gates = enter[0] ? enter : ([enter[1], enter[0]] as [boolean, boolean]);
-    const list = offsets(half, lap, fine);
-    // ── 커터의 목이 지나는 데가 비어 있나 ──
+    const dove = tee.slant !== undefined;
+    const list = s.skin ? [...offsets(half - s.skin, lap, fine), half] : offsets(half, lap, fine);
+    // ── 커터의 목이 지나는 데가 비어 있나 ── 더브테일의 커터는 윗면까지 날이다
     const shank = tee.shank / 2 + gap / 2;
     const near = (x: number, y: number): boolean => s.holes.some((d, k) => d !== null && Math.hypot(x - ends[k]![0], y - ends[k]![1]) <= d / 2 - 1e-9);
     let n = 0;
-    for (const e of [L, ...list.slice(-1).map((v) => ring(L, v, open, up, tiny))].flat()) {
+    for (const e of dove ? [] : [L, ...list.slice(-1).map((v) => ring(L, v, open, up, tiny))].flat()) {
       const m = Math.max(1, Math.ceil(lengthOf(e) / (shank / 2)));
       for (let i = 0; i <= m; i++) {
         if (++n % 512 === 0) yield;
@@ -412,7 +435,7 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
       }
     }
     // ── 길: 낮은 데부터 ──
-    const tall = tee.high - s.flute;
+    const tall = dove ? 0 : tee.high - s.flute;
     const rows = tall > 1e-9 ? Math.ceil(tall / (LAP * s.flute) - 1e-9) : 0;
     const levels = Array.from({ length: rows + 1 }, (_, k) => (k === rows && rows ? floor + tall : floor + (tall * k) / Math.max(1, rows)));
     if (levels.length * (list.length + 1) * (L.length + 4) * 2 > 1e6) return ['many', levels.length];

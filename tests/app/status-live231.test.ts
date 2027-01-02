@@ -141,6 +141,8 @@ const LIVE_SITES: readonly Row[] = [
   ['17', 'src/app/craft-ui.ts', "class: 'hint', role: 'status'", 1, '646차 가공을 짓는 중과, 넣은 치수대로 깎이는 것을 확인함', '둠'],
   ['17', 'src/app/craft-draw-ui.ts', "class: 'hint', 'aria-live': 'polite'", 1, '648차 도면을 읽는 중 · 선을 잇는 중(가공 짓기의 상태 글과 따로)', '둠'],
   ['17', 'src/app/craft-turn-ui.ts', "class: 'hint', role: 'status'", 1, '647차 선반의 가공을 짓는 중과, 단면이 넣은 치수와 같은 것을 확인함', '둠'],
+  ['17', 'src/app/craft-job-ui.ts', "class: 'cr-job-told', 'aria-live': 'polite'", 1, '660차 일감을 저장하거나 열지 못한 까닭과 연 일감의 이름(가공 짓기의 상태 글과 따로)', '둠'],
+  ['17', 'src/app/craft-sizes-ui.ts', "class: 'hint', role: 'status'", 1, '660차 규격마다 짓는 차례와 끝난 수, 값이 바뀌어 지운 것', '둠'],
   ['17', 'src/app/rest-ui.ts', "class: 'hint', role: 'status'", 1, '641차 남은 살을 찾는 중과, 살이 남은 자리의 수', '둠'],
   ['17', 'src/app/finish-ui.ts', "class: 'hint', role: 'status'", 1, '637차 거칠기를 셈하는 중과, 넣은 값보다 거친 줄의 수', '둠'],
   ['17', 'src/app/gauge-ui.ts', "class: 'hint', role: 'status'", 2, '636차 첫 제품의 치수를 찾는 중(찾으면 비움)과, 붙여 넣은 표에서 읽은 줄의 수', '둠'],

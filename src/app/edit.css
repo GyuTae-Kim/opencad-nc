@@ -1126,3 +1126,30 @@ b.qu-late {
 .cr-setup {
   margin: 4px 0 0;
 }
+/* 660차: 일감과 치수표(craft-job-ui.ts · craft-sizes-ui.ts) — 표의 칸은 좁게, 까닭은 줄을 바꿔 */
+.cr-job-told,
+.cr-size-said,
+.cr-sizes {
+  display: grid;
+  gap: 8px;
+}
+.cr-job-told > p,
+.cr-sizes p {
+  margin: 0;
+}
+.cr-sizes table .num-input {
+  width: 6rem;
+}
+.cr-sizes .cr-size-to,
+.cr-sizes .cr-size-why {
+  min-width: 8rem;
+  white-space: normal;
+  vertical-align: top;
+}
+.cr-sizes .cr-size-why {
+  min-width: 14rem;
+}
+.cr-sizes thead .btn {
+  display: block;
+  margin-top: 4px;
+}

@@ -63,10 +63,10 @@ export function pipeRows(f: Form, u: string, len: (v: number) => string, t: Pipe
   return f.row(
     '관용 나사의 규격',
     h('span', {}, '관용 나사의 규격'),
-    f.num(LABEL.tpi, LABEL.tpi, p.tpi, SIZE, (tpi) => put({ tpi })),
-    npt ? f.num(LABEL.e1, l('기준면의 유효지름 E1'), p.base, SIZE, (base) => put({ base })) : f.num(LABEL.base, l('기준 지름(기준면의 바깥지름)'), p.base, SIZE, (base) => put({ base })),
-    taper ? f.num(LABEL.gauge, l(npt ? '기준 길이 L1(손으로 조이는 길이)' : '기준 길이(손으로 조이는 길이)'), p.gauge, SIZE, (gauge) => put({ gauge })) : null,
-    taper ? f.num(LABEL.more, l('그 뒤로 공구로 더 조일 길이'), p.more, MONEY, (more) => put({ more })) : null,
+    f.num(LABEL.tpi, LABEL.tpi, p.tpi, SIZE, (tpi) => put({ tpi }), '', 'tpi'),
+    npt ? f.num(LABEL.e1, l('기준면의 유효지름 E1'), p.base, SIZE, (base) => put({ base }), '', 'base') : f.num(LABEL.base, l('기준 지름(기준면의 바깥지름)'), p.base, SIZE, (base) => put({ base }), '', 'base'),
+    taper ? f.num(LABEL.gauge, l(npt ? '기준 길이 L1(손으로 조이는 길이)' : '기준 길이(손으로 조이는 길이)'), p.gauge, SIZE, (gauge) => put({ gauge }), '', 'gauge') : null,
+    taper ? f.num(LABEL.more, l('그 뒤로 공구로 더 조일 길이'), p.more, MONEY, (more) => put({ more }), '', 'more') : null,
     row
       ? note(h('span', {}, taper ? `${standard}의 값(공개된 표에서 옮김): 1인치에 ${row.tpi}산, 기준 지름 ${len(own.base!)}, 기준 길이 ${len(own.gauge!)}.` : `${standard}의 값(공개된 표에서 옮김): 1인치에 ${row.tpi}산, 기준 지름 ${len(own.base!)}.`), ' ', ...(same ? [h('span', {}, '칸의 값이 이것과 같습니다.')] : [take]))
       : note(h('span', {}, `이 호칭의 표는 근거를 확인하지 못해 비워 두었습니다. ${standard}의 표에서 옮겨 적으십시오.`), ...(t.tpi !== null && p.tpi === null ? [' ', take] : [])),

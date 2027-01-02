@@ -10,7 +10,7 @@ import { pointAt } from '../rest-curve';
 import { readSection, type Section, type SectionAsk, type SectionFault } from '../section';
 import { SheetPanel, numbersText, type Sheet } from './craft-draw-ui';
 import { h } from './dom';
-import { ANY, finiteIn, formOf, oneOf } from './form-rows';
+import { ANY, finiteIn, formOf, oneOf, sureOf } from './form-rows';
 import { fmtNum } from './format';
 import { plain } from './settings';
 
@@ -50,6 +50,8 @@ interface SectionHost {
   hole(): 1 | 2 | 'both' | null;
   /** 읽은 것이 바뀌었다: 다시 짓는다 */
   changed(): void;
+  /** 660차: 이미 선을 이은 같은 도면의 칸(craft-draw-ui.ts) */
+  like?: SheetPanel | null;
 }
 const SIDES: Record<Side, string> = { out: '바깥 모양', in: '안 모양' };
 export const SECTION_FAULT: Record<SectionFault, (v: readonly string[]) => string> = {
@@ -67,7 +69,7 @@ export const SECTION_FAULT: Record<SectionFault, (v: readonly string[]) => strin
 
 export class SectionCard {
   readonly el = h('div', { class: 'cr-cards' });
-  private readonly panel: SheetPanel;
+  readonly panel: SheetPanel;
   private readonly card = h('section', { class: 'cr-card pl-form', role: 'group', 'aria-label': '도면의 단면' });
   /** 읽은 것(고르지 않은 것이 있으면 null) */
   got: Section | null = null;
@@ -82,6 +84,7 @@ export class SectionCard {
       put: host.putSheet,
       stock: () => ({ x: null, y: null, origin: 'center' }),
       changed: () => this.again(),
+      like: host.like ?? null,
     });
     this.el.append(this.panel.el, this.card);
     this.read();
@@ -197,7 +200,7 @@ export class SectionCard {
       return h('div', { class: 'pl-cells' }, f.field(label, el), all);
     };
     const choose = <K extends 'chuck' | 'drawn' | 'at' | 'size'>(key: K, label: string, l: readonly (readonly [string, string])[]): HTMLElement => f.field(label, f.pick(label, p[key], [['', '고르십시오'], ...l], (x) => put({ [key]: x })));
-    const num = (key: 'own' | 'stopOut' | 'stopIn', label: string, shown: string): HTMLElement => f.num(label, shown, p[key], ANY, (x) => put({ [key]: x }));
+    const num = (key: 'own' | 'stopOut' | 'stopIn', label: string, shown: string): HTMLElement => f.num(label, shown, p[key], ANY, (x) => put({ [key]: x }), '', key);
     const why = this.fault();
     this.card.hidden = !this.panel.name;
     this.card.replaceChildren(
@@ -230,10 +233,10 @@ export class SectionCard {
       h('p', {}, h('span', {}, '읽은 단면'), ': ', h('b', {}, size)),
       ...(this.far?.ok && this.far.bore !== null ? [h('p', {}, h('span', {}, `둘째 물림의 앞면에서 열린 구멍 ⌀${this.len(this.far.bore)}(${u})`))] : []),
       ...this.sunk(s),
-      formOf(() => {}).check('이 치수와 그림이 도면과 같습니다', this.sure, (on) => {
+      sureOf(formOf(() => {}).check('이 치수와 그림이 도면과 같습니다', this.sure, (on) => {
         this.host.put({ sure: on ? facts : '' });
         this.host.changed();
-      }),
+      })),
     ];
   }
   /** 들어갔다 나오는 데 */

@@ -74,7 +74,7 @@ export class FlipCard {
       this.draw();
       this.host.changed();
     };
-    const num = (key: Key, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(NAMES[key], shown, p[key], range, (x) => put({ [key]: x }));
+    const num = (key: Key, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(NAMES[key], shown, p[key], range, (x) => put({ [key]: x }), '', key);
     const all = this.barrels();
     const spare = this.host.spare();
     const take = h('button', { class: 'btn small', type: 'button' }, '이 값으로 넣기');

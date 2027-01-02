@@ -23,6 +23,8 @@ export interface TurnCraftHead {
   /** G54 … G59. 비우면 적지 않는다 */
   wcs: string;
   cool: boolean;
+  /** 660차: 규격의 이름과 그 치수들(craft-sizes.ts headOf). 머리의 맨 앞에 적는다 */
+  size?: readonly string[];
 }
 /** 적으려던 이동 하나. x는 반지름 */
 interface TurnPlanned {
@@ -99,6 +101,7 @@ export function writeTurn(job: TurnCraftJob, cuts: readonly TurnCut[], h: TurnCr
   const { stock } = job;
   if (!sie) put('%');
   put(
+    ...(h.size ?? []).map(say),
     say(`${stock.left ? 'PART TURNED AROUND - MAX ' : 'STOCK '}D${plain(stock.outer)}${stock.inner ? ` BORE D${plain(stock.inner)}` : ''} Z${plain(at(stock.front - stock.length))} TO Z${plain(at(stock.front))}`),
     ...(stock.left ? [say(`PART STOP AT Z${plain(at(stock.front - stock.length))}`)] : []),
     say(`CHUCK JAWS AT Z${plain(at(stock.front - stock.length + stock.grip))}`),

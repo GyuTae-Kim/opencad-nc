@@ -54,9 +54,14 @@ interface HoldHost {
 const WAYS = [['', '고르지 않음(보지 않음)'], ['x', '왼쪽과 오른쪽 옆'], ['y', '앞과 뒤 옆'], ['none', '바이스로 물지 않음']] as const;
 const VISE: Record<Setup, string> = { 1: '바이스', 2: '둘째 물림의 바이스' };
 
+/** 660차: 치수표가 같은 이름의 칸들을 가를 글 */
+const titled = (title: string, row: HTMLElement): HTMLElement => {
+  row.setAttribute('data-title', title);
+  return row;
+};
 export class HoldCard {
   readonly el = h('section', { class: 'cr-card pl-form', role: 'group', 'aria-label': '고정구와 홀더' });
-  private tools: readonly HoldTool[] = [];
+  tools: readonly HoldTool[] = [];
   constructor(private readonly host: HoldHost) {
     this.draw();
   }
@@ -112,21 +117,21 @@ export class HoldCard {
             on ? f.num('받침부터 조의 윗면까지', l('받침부터 조의 윗면까지'), grip1, SIZE, (x) => {
               host.putFlip({ grip1: x });
               done();
-            }) : null,
+            }, '', 'grip1') : null,
           ];
       if (!on && two) return null;
-      return f.row(
+      return titled(VISE[n], f.row(
         VISE[n],
         h('span', {}, VISE[n]),
         ...holds,
         ...(on
           ? [
-              f.num('조의 폭', l('조의 폭'), own.wide, SIZE, (wide) => put({ wide }), '넓게 봄'),
-              way === 'x' ? f.num('조의 가운데 Y', '조의 가운데 Y', own.mid, ANY, (mid) => put({ mid }), '넓게 봄') : f.num('조의 가운데 X', '조의 가운데 X', own.mid, ANY, (mid) => put({ mid }), '넓게 봄'),
-              f.num('조의 두께', l('조의 두께(무는 옆에서 바깥으로)'), own.thick, SIZE, (thick) => put({ thick }), '넓게 봄'),
+              f.num('조의 폭', l('조의 폭'), own.wide, SIZE, (wide) => put({ wide }), '넓게 봄', `${key}.wide`),
+              way === 'x' ? f.num('조의 가운데 Y', '조의 가운데 Y', own.mid, ANY, (mid) => put({ mid }), '넓게 봄', `${key}.mid`) : f.num('조의 가운데 X', '조의 가운데 X', own.mid, ANY, (mid) => put({ mid }), '넓게 봄', `${key}.mid`),
+              f.num('조의 두께', l('조의 두께(무는 옆에서 바깥으로)'), own.thick, SIZE, (thick) => put({ thick }), '넓게 봄', `${key}.thick`),
             ]
           : []),
-      );
+      ));
     };
     const clamps = (n: Setup): HTMLElement[] => {
       const key = n === 1 ? 'one' : 'two';
@@ -162,8 +167,8 @@ export class HoldCard {
         f.num(label, l(label), b[q], q === 'flute' || q === 'out' ? SIZE : MONEY, (x) => {
           host.put({ bodies: { ...host.pick().bodies, [t.call]: { ...b, [q]: x || null } } });
           done();
-        }, '보지 않음');
-      return f.row(`${t.name}의 자루와 홀더`, h('span', { translate: 'no' }, t.name), num('flute', '날의 길이'), num('shank', '자루의 지름'), num('out', '공구 끝에서 홀더까지'), num('holder', '홀더의 지름'));
+        }, '보지 않음', `${t.call}.${q}`);
+      return titled(t.name, f.row(`${t.name}의 자루와 홀더`, h('span', { translate: 'no' }, t.name), num('flute', '날의 길이'), num('shank', '자루의 지름'), num('out', '공구 끝에서 홀더까지'), num('holder', '홀더의 지름')));
     };
     this.el.replaceChildren(
       ...[
@@ -173,7 +178,7 @@ export class HoldCard {
         f.row('여유', h('span', {}, '여유'), f.num('고정구에서 떼어 둘 여유', l('고정구에서 떼어 둘 여유'), p.spare, MONEY, (spare) => {
           host.put({ spare });
           done();
-        }, '거리만 말함')),
+        }, '거리만 말함', 'spare')),
         vise(1),
         ...clamps(1),
         ...(two ? [vise(2), ...clamps(2)] : []),

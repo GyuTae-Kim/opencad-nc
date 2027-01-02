@@ -17,7 +17,7 @@ import type { PipeText } from '../pipe-thread';
 import { PIPE_NUMS, pipeBareNote, pipeLacks, pipeOf, pipeRows, pipeToolOf, type PipePick } from './craft-pipe-ui';
 import { millCells, millIn, millLacks, millOf, threadIn, threadSize, threadWhy, type MillPick } from './craft-thread-ui';
 import { h } from './dom';
-import { ANY, COUNT, MONEY, SIZE, finiteIn, formOf, oneOf } from './form-rows';
+import { ANY, COUNT, MONEY, SIZE, finiteIn, formOf, oneOf, sureOf } from './form-rows';
 import { fmtInt, fmtNum } from './format';
 import { plain } from './settings';
 
@@ -185,7 +185,7 @@ export class HolesCard {
     const found = read ? picksOf(read.sets, inch, this.host.side) : [];
     const again = h('button', { class: 'btn small', type: 'button', disabled: !found.length }, p.sets.length ? '도면에서 다시 읽기' : '도면에서 구멍 읽기');
     again.addEventListener('click', () => put({ sets: found }));
-    const all = (key: (typeof HOLE_NUMS)[number], shown: string, range: typeof ANY | typeof MONEY): HTMLElement => f.num(LABEL[key], shown, p[key], range, (x) => put({ [key]: x }));
+    const all = (key: (typeof HOLE_NUMS)[number], shown: string, range: typeof ANY | typeof MONEY): HTMLElement => f.num(LABEL[key], shown, p[key], range, (x) => put({ [key]: x }), '', key);
     const rows: (HTMLElement | null)[] = [
       h('p', { class: 'ce-note' }, rear ? '도면에서 뒷면의 것으로 읽은 구멍입니다(숨은선의 원, 뒷면이나 아랫면이라는 글). 번호와 자리는 앞에서 본 도면의 것이고, 앱이 뒤집어 씁니다.' : '가운데가 같은 원을 한 구멍으로 묶고, 곁의 글에서 종류를 읽었습니다. 묶음마다 도면과 견주어 보고 맞다고 표시하십시오.'),
       h('div', { class: 'share-actions' }, again, !read ? h('span', { class: 'ce-note' }, '위에서 도면을 열고 단위를 고르십시오.') : found.length ? null : h('span', { class: 'ce-note' }, rear ? '도면에서 뒷면의 구멍으로 읽은 것이 없습니다.' : '도면에 구멍으로 볼 원이 없습니다.')),
@@ -226,7 +226,7 @@ export class HolesCard {
       const own = new Set(patch.ids ?? []);
       put({ sets: p.sets.map((q, i) => (i === k ? { ...q, ...patch } : patch.ids && q.ids.some((id) => own.has(id)) ? { ...q, ids: q.ids.filter((id) => !own.has(id)) } : q)) });
     };
-    const num = (key: SetNum, label: string, shown: string, range: typeof SIZE | typeof MONEY, holder = ''): HTMLElement => f.num(label, shown, s[key], range, (x) => change({ [key]: x }), holder);
+    const num = (key: SetNum, label: string, shown: string, range: typeof SIZE | typeof MONEY, holder = ''): HTMLElement => f.num(label, shown, s[key], range, (x) => change({ [key]: x }), holder, key);
     const of = this.host.read()?.sets.find((q) => q.spots.some((o) => s.ids.includes(o.id)));
     const spot = of?.spots.find((o) => s.ids.includes(o.id));
     const dias = spot ? [...spot.solid.map((v) => `⌀${this.len(v)}`), ...spot.hidden.map((v) => `⌀${this.len(v)}`), ...(spot.arc === null ? [] : [`⌀${this.len(spot.arc)}`])] : [];
@@ -246,7 +246,7 @@ export class HolesCard {
     const why = (w: HoleWhy): HTMLElement => h('li', {}, w.text === 'odd' ? h('span', {}, h('span', {}, '읽지 못한 낱말'), ': ', h('span', { translate: 'no' }, w.words.join(' '))) : h('span', {}, w.text === 'stop' ? (w.stop === 'pipe' && !(of?.thread ?? of?.rear?.thread)?.pipe ? threadWhy(of?.notes[0] ?? 'NPTF 1/4') : STOP[w.stop]) : WHY[w.text](w.at.map((v) => (w.text === 'differs' ? `⌀${this.len(v)}` : fmtInt(v))))));
     return h(
       'section',
-      { class: 'cr-set', role: 'group', 'aria-label': `${fmtInt(k + 1)}번 묶음`, 'data-at': `s${k}` },
+      { class: 'cr-set', role: 'group', 'aria-label': `${fmtInt(k + 1)}번 묶음`, 'data-at': `s${k}`, 'data-in': `s${s.ids[0] ?? k}`, 'data-title': `${fmtInt(k + 1)}번 묶음` },
       h('h5', {}, h('span', {}, `${fmtInt(k + 1)}번 묶음`), ' — ', h('span', {}, `구멍 ${fmtInt(s.ids.length)}곳`), ...(dias.length ? [', ', h('span', { translate: 'no' }, dias.join(' · '))] : [])),
       of?.notes.length ? h('p', { class: 'ce-note' }, h('span', {}, of.by ? BY[of.by] : '이 모양의 구멍에 붙은 글'), ': ', h('b', { translate: 'no' }, of.notes.map((n) => n.replace(/\n/g, ' ')).join(' | '))) : null,
       whys.length ? h('ul', { class: 'rs-why' }, ...whys.map(why)) : null,
@@ -270,7 +270,7 @@ export class HolesCard {
         ? f.row(
             '나사',
             h('span', {}, '나사'),
-            f.text('나사', '나사(M8X1.25 · 1/4-20 UNC · Rc1/4 · NPT1/4-18)', s.thread, (v) => change({ thread: threadIn(v, inch)?.name ?? v })),
+            f.text('나사', '나사(M8X1.25 · 1/4-20 UNC · Rc1/4 · NPT1/4-18)', s.thread, (v) => change({ thread: threadIn(v, inch)?.name ?? v }), '', 'thread'),
             f.field('나사를 내는 법', f.pick('나사를 내는 법', s.mill ? 'mill' : 'tap', [['tap', '탭'], ['mill', '나사 밀']], (v) => change({ mill: v === 'mill' }))),
             num('tdepth', LABEL.tdepth, l('나사의 깊이(온전한 산)'), SIZE, s.end === 'thru' || (s.made && s.end !== 'blind') ? '바닥까지' : ''),
             s.thread && !t ? h('span', { class: 'ce-note' }, threadWhy(s.thread)) : null,
@@ -292,7 +292,7 @@ export class HolesCard {
             cut ? num('mark', LABEL.mark, l('센터 자국의 지름(모따기를 겸하면 그 지름)'), SIZE, '없음') : null,
           )
         : null,
-      on ? f.check('이 묶음의 번호와 종류와 값이 도면과 같습니다', isSure(s), (x) => put({ sets: p.sets.map((q, i) => (i === k ? { ...q, sure: x ? facts(q) : '' } : q)) })) : null,
+      on ? sureOf(f.check('이 묶음의 번호와 종류와 값이 도면과 같습니다', isSure(s), (x) => put({ sets: p.sets.map((q, i) => (i === k ? { ...q, sure: x ? facts(q) : '' } : q)) }))) : null,
     );
   }
   private title(w: Want): HTMLElement {
@@ -303,14 +303,14 @@ export class HolesCard {
     const p = this.host.pick();
     const t = toolOf(p, w) ?? { ...nums({}, TOOL_NUMS), role: w.role, dia: w.dia, pitch: w.pitch, call: '', ...(w.role === 'tmill' ? { left: w.left, mill: millIn({}), ...(w.pipe ? { pipe: w.pipe.kind! } : {}) } : {}) };
     const change = (patch: Partial<ToolPick>): void => put({ tools: [...p.tools.filter((q) => q !== toolOf(p, w)), { ...t, ...patch }] });
-    const num = (key: ToolNum, label: string, shown: string, range: typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(label, shown, t[key], range, (x) => change({ [key]: x }), holder);
+    const num = (key: ToolNum, label: string, shown: string, range: typeof SIZE | typeof MONEY | typeof COUNT, holder = ''): HTMLElement => f.num(label, shown, t[key], range, (x) => change({ [key]: x }), holder, key);
     const l = (x: string): string => `${x}(${u})`;
     const byNumber = this.host.dialect() !== 'siemens' && this.host.dialect() !== 'heidenhain';
     const thin = w.role === 'bore' && t.size !== null && t.size < w.dia - 1e-6;
     const row = f.row(
       w.role === 'center' ? '센터' : w.role === 'tap' || w.role === 'tmill' ? `${w.name}` : w.role === 'sink' ? '접시' : `⌀${this.len(w.dia)}`,
       this.title(w),
-      f.text(LABEL.call, byNumber ? '공구 번호' : '공구 번호나 이름', t.call, (call) => change({ call })),
+      f.text(LABEL.call, byNumber ? '공구 번호' : '공구 번호나 이름', t.call, (call) => change({ call }), '', 'call'),
       byNumber ? num('h', LABEL.h, '길이 보정 번호(H)', COUNT, '공구 번호') : null,
       ...(w.role === 'center' ? [num('size', LABEL.widest, l('가장 굵은 데의 지름'), SIZE), num('point', LABEL.blade, '날의 각(온 각, 도)', SIZE), num('tip', LABEL.tip, l('끝 지름(뾰족하면 0)'), MONEY)] : []),
       ...(w.role === 'sink' ? [num('size', LABEL.widest, l('가장 굵은 데의 지름'), SIZE), num('tip', LABEL.tip, l('끝 지름(뾰족하면 0)'), MONEY)] : []),
@@ -323,7 +323,10 @@ export class HolesCard {
       w.role === 'drill' ? num('q', LABEL.q, l('한 번에 들어가는 깊이'), SIZE, '나누지 않음') : null,
       ...(thin ? [num('feed', LABEL.feed, `깎는 이송(${u}/min)`, SIZE), num('side', LABEL.side, l('옆으로 먹는 폭'), SIZE), num('down', LABEL.down, l('한 번에 내려가는 깊이'), SIZE), num('angle', LABEL.angle, '내려가는 각(도)', SIZE)] : []),
     );
-    row.setAttribute('data-at', `t${w.role}${w.dia}x${w.pitch}${w.left ? 'L' : ''}${w.pipe?.kind ?? ''}`);
+    const at = `t${w.role}${w.dia}x${w.pitch}${w.left ? 'L' : ''}${w.pipe?.kind ?? ''}`;
+    row.setAttribute('data-at', at);
+    row.setAttribute('data-in', at);
+    row.setAttribute('data-title', [...this.title(w).childNodes].map((n) => n.textContent!.trim()).filter(Boolean).join(' · '));
     return row;
   }
 }

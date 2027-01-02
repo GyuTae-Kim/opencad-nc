@@ -13,7 +13,7 @@
  * | 도면의 선 · 모따기(649차) | craft-line.ts · craft-edge.ts |
  * | 나사 밀링(655차) | craft-thread.ts |
  * | 글자 새기기(657차) | craft-letter.ts(글꼴은 stroke-font.ts) |
- * | 홈 깎기(658차): 키 홈 · 긴 구멍 · T홈의 목(slot)과 머리(tee) | craft-slot.ts |
+ * | 홈 깎기(658차): 키 홈 · 긴 구멍 · T홈의 목(slot)과 머리(tee), 더브테일(660차 — 옆면도 tee) | craft-slot.ts |
  * | 도면의 구멍 묶음(653차) | craft-holes.ts가 센터 · 드릴 · 카운터보어 · 탭의 가공들로 편다(카운터보어를 돌아서 파면 둥근 포켓) |
  *
  * **옆으로 먹는 두께**(side)는 살의 어느 점에서도 넣은 값을 넘지 않는다: 이웃한 두 겹이 깎은 데의 경계끼리 가장 먼 거리로 잡는다. 귀가 뾰족한 고리를 s씩 키우면 귀에서는 √2 · s만큼 먹으므로 그만큼 촘촘히 돈다(그러지 않으면
@@ -48,6 +48,8 @@ export interface CraftTool {
   ball?: boolean;
   /** 658차: T홈 커터의 머리 위의 가는 목의 지름(dia는 머리의 것) */
   shank?: number;
+  /** 660차: 더브테일 커터의 각 · 끝의 둥근 반지름 · 재어 본 지름. dia는 날의 끝이 뾰족할 때의 지름, shank는 홈의 윗면에서의 지름이다 */
+  dove?: { angle: number; tip: number; size: number };
   /** 653차: 나사의 이름(M8X1.25). 탭과 나사 밀(655차)의 주석에 적는다 */
   name?: string;
 }
@@ -665,7 +667,7 @@ function* slotted(p: CraftPart, k: number, now: number, job: CraftJob, past: rea
   const { steps, rings, ...slot } = got;
   if (steps.length > MANY) return ['many', steps.length];
   const layers = s.head ? slot.levels.length : zs.length;
-  return { part: k, x: steps[0]!.x, y: steps[0]!.y, near: top + job.gap, top, level: now, steps, holes: [], layers, deep: s.head ? Math.min(s.flute, s.head.high) : (top - p.floor) / layers, over: slot.step, rings, corner: 0, low: p.floor, slot };
+  return { part: k, x: steps[0]!.x, y: steps[0]!.y, near: top + job.gap, top, level: now, steps, holes: [], layers, deep: s.head ? Math.min(s.flute, s.head.high, top - p.floor) : (top - p.floor) / layers, over: slot.step, rings, corner: 0, low: p.floor, slot };
 }
 
 /** 앞의 가공이 통째로 깎은 데 */
@@ -741,7 +743,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
     const { tool } = p;
     const same = calls.get(tool.call);
     if (same && Math.abs(same.dia - tool.dia) > 1e-9) no(k, 'tool', same.dia, tool.dia);
-    else if (same && (!same.cone !== !tool.cone || (same.cone && (same.cone.point !== tool.cone!.point || same.cone.tip !== tool.cone!.tip)) || !same.ball !== !tool.ball || same.shank !== tool.shank)) no(k, 'shape-tool');
+    else if (same && (!same.cone !== !tool.cone || (same.cone && (same.cone.point !== tool.cone!.point || same.cone.tip !== tool.cone!.tip)) || !same.ball !== !tool.ball || !same.dove !== !tool.dove || (same.dove ? same.dove.angle !== tool.dove!.angle || same.dove.tip !== tool.dove!.tip : same.shank !== tool.shank))) no(k, 'shape-tool');
     calls.set(tool.call, same ?? tool);
     const h = tool.h ?? (/^\d+$/.test(tool.call) ? Number(tool.call) : null);
     if (h !== null) {

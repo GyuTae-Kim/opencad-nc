@@ -217,8 +217,8 @@ export function teethOf(text: string | undefined): number {
 /** 나사 밀의 이름(깎기 탭의 공구 표 tool.ts와 구멍마다의 공정 점검 holes.ts가 함께 씀) */
 export const THREAD_MILL = /THREAD\s*-?\s*MILL|GEWINDEFR|나사\s*(?:밀(?![가-힣])|밀링|엔드밀)|スレッドミル|ねじ切り(?:カッター|フライス)|螺纹铣/i;
 
-/** 658차: T홈 커터의 이름. T25나 T 25 SLOT MILL은 공구 번호다 */
-export const T_SLOT = /(?:^|[^A-Z\d])T[\s-]?(?:SLOT|NUTENFR|홈|슬롯|溝|スロット|型槽|形槽)/i;
+/** 658차: 위에서 보이지 않는 데를 깎는 커터의 이름: T홈 커터와 더브테일 커터(660차). T25나 T 25 SLOT MILL은 공구 번호다 */
+export const T_SLOT = /(?:^|[^A-Z\d])T[\s-]?(?:SLOT|NUTENFR|홈|슬롯|溝|スロット|型槽|形槽)|DOVE-?TAIL|SCHWALBENSCHWANZ|더브테일|[アあ][リり]溝|燕尾/i;
 
 /** 탭의 이름이 적은 피치(mm). M8X1.25 · M10 P1.5 · 1/4-20 · #10-32 · 3/8-16 UNC. 피치를 적지 않은 M10은 모른다(0) */
 export function pitchOf(text: string | undefined): number {

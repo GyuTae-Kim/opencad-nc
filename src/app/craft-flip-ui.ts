@@ -66,7 +66,7 @@ export class FlipCard {
       this.draw();
       this.host.changed();
     };
-    const num = (key: NumKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(NAMES[key], shown, p[key], range, (x) => put({ [key]: x }));
+    const num = (key: NumKey, shown: string, range: Parameters<typeof f.num>[3]): HTMLElement => f.num(NAMES[key], shown, p[key], range, (x) => put({ [key]: x }), '', key);
     const pick = <K extends 'axis' | 'zx' | 'zy' | 'on' | 'level' | 'way1' | 'way2'>(key: K, label: string, options: readonly (readonly [string, string])[]): HTMLElement => f.field(label, f.pick(label, p[key], options, (x) => put({ [key]: x } as Partial<FlipPick>)));
     const deep = this.host.deep();
     const low = p.thick === null || deep === null || !p.level ? null : p.level === 'rest' ? 0 : p.level === 'done' ? -p.thick : -deep;

@@ -81,7 +81,9 @@ export function toolsOf(job: CraftJob, made: CraftText, m: CraftDoc['moves']): M
   const tools = new Map<number, CraftPart['tool']>();
   for (let k = 0, b = 0; k < m.count; k++) {
     while (b < made.blocks.length - 1 && m.line[k]! >= made.blocks[b]!.to) b++;
-    if (!tools.has(m.tool[k]!)) tools.set(m.tool[k]!, job.parts[made.blocks[b]!.part]!.tool);
+    const [t, was] = [job.parts[made.blocks[b]!.part]!.tool, tools.get(m.tool[k]!)];
+    // 더브테일의 깊이가 다르면 윗면에서의 지름도 다르다: 가장 가는 것으로 본다
+    if (!was || (t.dove && t.shank! < was.shank!)) tools.set(m.tool[k]!, t);
   }
   return tools;
 }

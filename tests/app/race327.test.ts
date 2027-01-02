@@ -310,7 +310,8 @@ afterEach(() => {
 // 645차: 자리마다의 원점 — 조각 받기 then(panel-info.ts 8 → 9, 묶음이 화면에서 떨어졌으면 그리지 않음)
 // 646차: 조각을 받아 여는 자리 하나로(dom.ts openLate) — 폴더 · 주소로 열기 · 공유용 HTML · 단축키 창이 거기로 옮기고, 예제 열기와 사전 예제를 한 길로(app.ts 52 → 46), 가공 짓기 상자의 기다림은 신호로 늦은 답을 버리고 값을 고치면 앞의 것을 끊음
 // 650차: 지은 글을 새 문서로 연 뒤(craft-ui.ts 1 — 지금 문서에만 도면의 윤곽을 적음)
-const SITES: Record<string, number> = { 'craft-ui.ts': 1, 'dom.ts': 1, 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 9, 'app.ts': 46, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
+// 660차: 일감의 도면을 읽고 여는 기다림(craft-job-ui.ts 1 — 읽는 동안 상자를 닫거나 다른 일감을 고르면 차례의 번호로 버린다. 도면을 먼저 읽고, 상자의 값은 그 뒤에 한 번에 바꾼다)
+const SITES: Record<string, number> = { 'craft-job-ui.ts': 1, 'craft-ui.ts': 1, 'dom.ts': 1, 'check-ui.ts': 2, 'buy-ui.ts': 3, 'rest-ui.ts': 5, 'kit-ui.ts': 5, 'swap-ui.ts': 5, 'queue-ui.ts': 1, 'cost-ui.ts': 2, 'export-data.ts': 1, 'hole-ui.ts': 1, 'place-ui.ts': 1, 'book-ui.ts': 1, 'edit-ui.ts': 2, 'replace-ui.ts': 2, 'turn-ui.ts': 7, 'fixture-ui.ts': 9, 'target-ui.ts': 2, 'folder.ts': 1, 'shape-ui.ts': 4, 'compare-set.ts': 4, 'doc-late.ts': 15, 'compare-ui.ts': 3, 'panel-info.ts': 9, 'app.ts': 46, 'notices.ts': 1, 'recent.ts': 14, 'panel.ts': 3, 'core.ts': 3, 'client.ts': 3, 'sim.ts': 26, 'i18n.ts': 1 };
 const WAIT = /await import\(|await this\.|fetch\(|postMessage\(|onmessage|\.then\(/;
 /** 막는 꼴 글과 그 수(파일 · 글 · 수) */
 const GUARDS: [string, string, number][] = [
