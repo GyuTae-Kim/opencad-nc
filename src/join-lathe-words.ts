@@ -273,7 +273,12 @@ function* read(k: number, doc: Doc, wide: number, whole: boolean): Generator<voi
       } else if (FRAME_WORD.test(c) || c === 'G58' || c === 'G59') stop(ODD_FRAME(c), line);
       else if (CIRCULAR.test(c)) stop(ON_FACE(c), line);
       else if (/^\$(?:P_UIFR|TC_)/.test(c) && t.as === 'set') stop(SYSTEM_SET, line);
-      else if (c === 'SETMS') put('master', s.mains.get(q) ? `SETMS(${s.mains.get(q)})` : 'SETMS');
+      else if (c === 'SETMS') {
+        // 662차: 그 앞에 적은 LIMS는 그때의 주도 주축의 것이다. 번호를 붙여 두지 않으면 SETMS 뒤에 다시 적을 때 새 주도 주축의 한도가 된다
+        const was = masterOf(next.master) || 1;
+        if (was !== (s.mains.get(q) || 1) && next.lims.startsWith('LIMS=')) next.lims = `LIMS[${was}]${next.lims.slice(4)}`;
+        put('master', s.mains.get(q) ? `SETMS(${s.mains.get(q)})` : 'SETMS');
+      }
       else if (c === 'LIMS') put('lims', src.slice(t.at, t.end).replace(/\s/g, '').toUpperCase(), 'cap');
       else if (c === 'S' && t.as !== 'name') {
         if (stops) {

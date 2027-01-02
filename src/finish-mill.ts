@@ -124,7 +124,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     return (m.flags[i]! & FLAG_PER_REV ? f : f / spin) / t.teeth;
   };
   const gone = (x: number, y: number, z: number): boolean => !!g.gone?.(x, y, z);
-  const put = (i: number, what: FinishKind, r: number, along: number, rho: number, at: [number, number, number], step: Pick<FinishSpot, 'p' | 'r2' | 'cut'> | null = null, n: readonly number[] | null = null, lean?: number): void => {
+  const put = (i: number, what: FinishKind, r: number, along: number, rho: number, at: [number, number, number], step: Pick<FinishSpot, 'p' | 'r2' | 'cut' | 'nose'> | null = null, n: readonly number[] | null = null, lean?: number): void => {
     const s = bite(i);
     // 옆 폭의 골만으로도 말할 수 있는 것은 날 수를 몰라도 말한다
     if (typeof s === 'string') {
@@ -564,7 +564,7 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
           // 이웃한 길들이 휜 면을 따라 놓였으면, 골은 두 길을 잇는 곧은 면이 아니라 휜 면에서 잰다
           const bow = high * (s.code === 1 && s.rc === o.s.rc ? curve(list, o, [na, nb]) * s.rc : 0);
           const along = flat > 1e-9 ? flat / Math.max(1e-3, Math.abs(Math.cos(f))) + s.rc : s.r;
-          note(i, (j) => put(j, s.code === 1 ? 'ball' : 'side', s.rc, along, 0, at3, { p: step, r2: o.s.rc, cut: cusp(s.rc, o.s.rc, step) - high - bow + cut }, n3));
+          note(i, (j) => put(j, s.code === 1 ? 'ball' : 'side', s.rc, along, 0, at3, { p: step, r2: o.s.rc, cut: cusp(s.rc, o.s.rc, step) - high - bow + cut, ...(flat > 1e-9 ? { nose: { flat, out: s.rc * Math.abs(Math.cos(f)), up: Math.abs(n3[2]!), wide: spread(j, at3) } } : {}) }, n3));
         }
         if (!some && s.code === 1) {
           const f = u + (v - u) / 2;
@@ -778,6 +778,13 @@ export function* millFinish(g: MillFinish): Generator<void, FinishResult> {
     return tracks.size > 1;
   }
 
+  /** 662차: 위에서 본 원호를 도는 길이면, 골의 꼭대기에서 날 사이가 공구의 가운데보다 몇 배 벌어지나(안쪽의 골은 좁아지지만 그쪽 이웃의 것이 더 높다) */
+  function spread(i: number, at: readonly number[]): number {
+    const a = m.arc[i]!;
+    if (m.kind[i] !== MOVE_ARC || a < 0 || m.arcPlane[a]) return 1;
+    const [cx, cy] = [m.arcCenter[a * 3]!, m.arcCenter[a * 3 + 1]!];
+    return Math.max(1, Math.hypot(at[0]! - cx, at[1]! - cy) / Math.hypot(p(i, 0) - cx, p(i, 1) - cy));
+  }
   /** 가는 길이 면에 직교하는 쪽으로 휜 반지름(+ 볼록 · − 오목). n = 살 쪽 */
   function bendOf(i: number, n: readonly number[], at: readonly number[]): number {
     const a = m.arc[i]!;

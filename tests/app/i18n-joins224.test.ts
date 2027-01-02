@@ -50,6 +50,7 @@ const BETWEEN = /\}(?:: |, | \(| · | — )\$\{| \(\$\{/;
 type Row = [string, string, number, string];
 const PIECES: Row[] = [
   ['src/app/craft-job-ui.ts', "h('span', {}, '연 일감'), ': '", 1, '둠 — 660차 「연 일감: 브래킷」(앞은 통째 열쇠, 뒤는 사람이 지은 이름 — translate=no인 제 칸)'],
+  ['src/app/craft-sizes-ui.ts', "'적을 수 있는 이름'", 1, '둠 — 662차 고르는 칸의 「적을 수 있는 이름: 한 번에 / 나눠서」(통째 열쇠와 쌍점, 뒤는 고르는 이름들)'],
   ['src/app/craft-sizes-ui.ts', 'const wordsFor = (f: Field)', 1, '둠 — 660차 칸의 이름 「2번 가공 · 네모 포켓 · 바닥 Z」(마디마다 통째 열쇠)'],
   ['src/app/craft-sizes-ui.ts', "'이 열이 가리키던 칸이 상자에 없습니다.", 1, '둠 — 660차 「W: 이 열이 …」(앞은 사람이 지은 열의 이름, 뒤는 통째 열쇠)'],
   ['src/app/craft-sizes-ui.ts', 'else if (base.length > 1) list.push(', 1, '둠 — 660차 「W: 이 열의 칸들은 …」(위와 같음)'],
@@ -505,7 +506,7 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 661차: 표 파일의 식과 값, 모형의 부품의 번호와 이름, 86 → 88
     // 660차: 일감과 치수표(열과 규격의 이름 · 까닭 · 공구의 번호들 · 칸의 이름), 227 → 242 · 82 → 86
     // 657차: 글꼴에 없는 글자들, 거꾸로 읽히는 번호, 나사 밀의 공구 이름(앞뒤는 통째 열쇠), 222 → 225
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([242, 88]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([243, 88]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {

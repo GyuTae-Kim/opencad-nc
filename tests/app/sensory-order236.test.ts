@@ -50,6 +50,14 @@ const TEXTS: readonly Text[] = [
   { row: 'A21', text: '모양의 왼쪽 앞 귀', keys: 1, what: '원점으로 둘 도면의 자리(648차 — 화면의 칸을 가리키지 않음)', judge: '셈 밖' },
   // 661차: 3D 모형을 놓을 자리와 소재 밖으로 나간 쪽(기계 앞에서 본 부품의 자리 — 화면의 칸을 가리키지 않는다)
   { row: 'A21', text: '모형의 왼쪽 앞 귀', keys: 2, what: '3D 모형을 놓을 자리(661차)', judge: '셈 밖' },
+  // 662차: 다듬을 범위의 네모(기계 앞에서 본 부품의 자리 — 화면의 칸을 가리키지 않는다)
+  { row: 'A21', text: '공구의 가운데가 다닐 네모', keys: 1, what: '다듬을 범위를 고르는 값(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '네모의 왼쪽 X', keys: 1, what: '넣지 않은 칸의 이름(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '네모의 오른쪽 X', keys: 1, what: '넣지 않은 칸의 이름(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '네모의 앞쪽 Y', keys: 1, what: '넣지 않은 칸의 이름(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '네모의 뒤쪽 Y', keys: 1, what: '넣지 않은 칸의 이름(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '다듬을 네모가 비어 있습니다', keys: 1, what: '짓지 않는 까닭(662차)', judge: '셈 밖' },
+  { row: 'A21', text: '다듬을 네모의 밖', keys: 1, what: '그림의 풀이(662차)', judge: '셈 밖' },
   { row: 'A21', text: '돌린 모형을 담는 네모의 귀', keys: 1, what: '그 귀의 뜻(도형 — 661차)', judge: '셈 밖' },
   { row: 'A21', text: '모형이 소재의 왼쪽으로', keys: 1, what: '모형이 소재 밖으로 나간 쪽(661차)', judge: '셈 밖' },
   { row: 'A21', text: '모형이 소재의 오른쪽으로', keys: 1, what: '모형이 소재 밖으로 나간 쪽(661차)', judge: '셈 밖' },
@@ -155,6 +163,11 @@ const CODES: readonly Code[] = [
   { row: 'C26', file: 'src/app/craft-solid-ui.ts', part: "f.num('모형의 왼쪽 앞 귀의 Y'", judge: '셈 밖' },
   { row: 'C26', file: 'src/app/craft-solid-ui.ts', part: '돌린 모형을 담는 네모의 귀입니다.', judge: '셈 밖' },
   { row: 'C26', file: 'src/app/craft-solid-ui.ts', part: 'const OUT: readonly', judge: '셈 밖' },
+  // 662차: 다듬을 범위의 네모
+  { row: 'C26', file: 'src/app/craft-scan-ui.ts', part: "const LABEL: Partial", judge: '셈 밖' },
+  { row: 'C26', file: 'src/app/craft-scan-ui.ts', part: "f.row('다듬을 범위'", judge: '셈 밖' },
+  { row: 'C26', file: 'src/app/craft-scan-ui.ts', part: "'scan-box': () =>", judge: '셈 밖' },
+  { row: 'C26', file: 'src/app/craft-scan-ui.ts', part: "const LOOKS = [", judge: '셈 밖' },
   { row: 'C27', file: 'src/app/craft-ui.ts', part: "['left', '선의 왼쪽으로(○에서 볼 때)']", judge: '셈 밖' },
   // 654차: 뒤집어 물린 부품의 옆(기계 앞에서 본 부품의 자리)과 그림의 풀이, 도면의 글에서 아랫면을 뜻하는 낱말
   { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "const WAYS: readonly", judge: '셈 밖' },
@@ -260,9 +273,10 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     // 654차: 81 → 97(뒤집어 물린 부품의 왼쪽 · 오른쪽 옆과 무는 높이)
     // 659차: 97 → 103(클램프의 네 옆과 풀이 셋을 더하고, 조의 바깥을 말하던 글을 뺌)
     // 661차: 103 → 108(3D 모형을 놓을 자리 셋과 나간 쪽 둘)
-    expect(keys.length).toBe(108);
+    // 662차: 108 → 115(다듬을 범위의 네모)
+    expect(keys.length).toBe(115);
     // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(102);
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(109);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });

@@ -380,6 +380,8 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/craft-draw-ui.ts', "const named = (e: Element)", 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 648차)'],
   ['src/app/craft-solid-ui.ts', "const named = (e: Element)", 1, '셈 밖 — 다시 그린 칸에서 고르던 것을 찾는 이름(이름 다는 자리 아님, 661차)'],
   ['src/app/craft-solid-ui.ts', "'aria-label': '두껍게 남는 데'", 1, '표의 이름(누를 칸 아님, 661차)'],
+  ['src/app/craft-scan-ui.ts', "'aria-label': '다듬은 줄'", 1, '표의 이름(누를 칸 아님, 662차)'],
+  ['src/app/craft-scan-ui.ts', "'aria-label': '두껍게 남는 데'", 1, '표의 이름(누를 칸 아님, 662차)'],
   ['src/app/craft-solid-ui.ts', "'aria-label': '위에서 본 남은 살'", 1, '그림의 이름(누를 칸 아님, 661차)'],
   ['src/app/craft-draw-ui.ts', "'aria-label': '도면에서 이은 윤곽' }", 1, '표의 이름(누를 칸 아님, 648차)'],
   ['src/app/craft-draw-ui.ts', "'aria-label': '도면에서 이은 윤곽의 그림'", 1, '그림의 이름(누를 칸 아님, 648차)'],

@@ -46,8 +46,8 @@ export function numbered(lists: readonly (readonly { id: number }[])[], last: un
 
 // ───────────────────────── 칸 ─────────────────────────
 
-/** empty 빈 칸, comma 쉼표의 뜻이 갈림, unit 상자와 다른 단위, word 수가 아님 */
-export type CellFault = 'empty' | 'comma' | 'unit' | 'word';
+/** empty 빈 칸, comma 쉼표의 뜻이 갈림, unit 상자와 다른 단위, word 수가 아님, pick 고를 수 있는 이름이 아님(662차 — 고르는 칸) */
+export type CellFault = 'empty' | 'comma' | 'unit' | 'word' | 'pick';
 const UNIT = /^(.*\d)\s*(mm|밀리|ミリ|毫米|inch|in\.?|인치|インチ|英寸|["″])$/i;
 /** 칸의 글에서 상자에 넣을 글. 수를 받는 칸이면 수로 읽히는 꼴로 */
 export function cellIn(cell: string, number: boolean, inch: boolean): { ok: true; text: string } | { ok: false; fault: CellFault } {

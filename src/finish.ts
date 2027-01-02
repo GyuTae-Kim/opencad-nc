@@ -40,6 +40,17 @@ export function ridge(r: number, s: number, rho = 0): number {
 }
 
 /**
+ * 662차: 불 노즈의 옆 골이 이송 때문에 더 높아지는 만큼. 골의 꼭대기는 날의 평평한 데(반지름 flat)에서 out만큼 나간 선이고, 날과 날의 가운데(s ÷ 2)에서는 축에서 √((flat + out)² + (s ÷ 2)²)만큼 떨어져 그 높이의 코너까지 올라간다.
+ * 637차는 이 오름을 꼭대기에서 맞댄 원(반지름 (flat + out) × rc ÷ out)으로 보았다. 그 원은 날이 휜 만큼의 둘째 항을 빠뜨려 늘 낮게 나온다: 옆 골이 얕고 이송이 클수록 크게(지름 4 · R0.5 · 겹침 2.95 · 날 하나에 0.3이면 1.048 µm를 0.994로,
+ * 평평한 데끼리 꼭 맞닿는 폭에서는 0으로). up = 면이 위를 보는 몫(수평이면 1).
+ * 반지름 c의 원호를 도는 길의 꼭대기가 원호의 가운데에서 wide × c만큼 떨어졌으면, 날과 날의 가운데는 √(wide) × s ÷ 2만큼 비킨 것과 같다(코사인 법칙: 4c · wide · c · sin²(s ÷ 4c))
+ */
+function noseRidge(rc: number, { flat, out, up, wide }: NonNullable<FinishSpot['nose']>, s: number): number {
+  const u = Math.hypot(flat + out, (s / 2) * Math.sqrt(wide)) - flat;
+  return u < rc ? (Math.sqrt(rc * rc - out * out) - Math.sqrt(rc * rc - u * u)) * up : Infinity;
+}
+
+/**
  * 639차: 원뿔(V날)이 s만큼씩 나아가며 남기는 골. 두 원뿔이 만나는 선은 쌍곡선이라, 살이 시작하는 데(축에서 r만큼 떨어진 선)에서 가장 높고 위로 갈수록 낮아진다. 축에 직교하게 잰 값이므로 비탈에 직교한 높이는 반각의 코사인을 곱한다.
  * rho는 ridge와 같다
  */
@@ -77,6 +88,8 @@ export interface FinishSpot {
   along: number;
   /** 639차: 원뿔의 옆면이면 반각의 코사인(coneRidge에 곱한다) */
   lean?: number;
+  /** 662차: 불 노즈의 옆 골이면 평평한 데의 반지름과, 골의 꼭대기가 거기서 더 나간 거리, 그 면이 위를 보는 몫, 도는 길의 바깥이라 날 사이가 벌어지는 배(noseRidge) */
+  nose?: { flat: number; out: number; up: number; wide: number };
   h: number;
   /** 654차: 다른 길이 골의 꼭대기를 깎고 지난 데가 있다. 남은 골은 h보다 높지 않다 */
   most?: true;
@@ -96,13 +109,13 @@ export function cusp(r1: number, r2: number, p: number): number {
 }
 
 /** 나아가는 거리를 times배로 했을 때의 높이 */
-export function heightAt(t: Pick<FinishSpot, 'r' | 's' | 'rho' | 'p' | 'r2' | 'cut' | 'along' | 'lean'>, times = 1): number {
+export function heightAt(t: Pick<FinishSpot, 'r' | 's' | 'rho' | 'p' | 'r2' | 'cut' | 'along' | 'lean' | 'nose'>, times = 1): number {
   const s = t.s * times;
   if (t.lean) return coneRidge(t.along, s, t.rho) * t.lean;
   if (!t.p) return ridge(t.along, s, t.rho);
   // 같은 볼이면 이웃한 네 자리의 가운데가 가장 높다. 길이 면을 따라 휘면 그만큼 벌어지거나 좁아진다
   const bent = s * Math.sqrt(Math.max(0, 1 - (t.rho && t.r / t.rho)));
-  const h = t.r === t.r2 && t.along === t.r ? ridge(t.r, Math.hypot(t.p, bent)) : cusp(t.r, t.r2, t.p) + ridge(t.along, bent);
+  const h = t.r === t.r2 && t.along === t.r ? ridge(t.r, Math.hypot(t.p, bent)) : cusp(t.r, t.r2, t.p) + (t.nose ? noseRidge(t.r, t.nose, bent) : ridge(t.along, bent));
   return Math.max(0, h - t.cut);
 }
 /** 높이가 most를 넘지 않는 가장 큰 배수(1까지). 이송을 줄여도 되지 않으면 0 */

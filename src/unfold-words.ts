@@ -546,6 +546,13 @@ export function* makeFlatWords(d: UnfoldDoc, bytes: Uint8Array, ask: UnfoldAsk):
               const deg = (arcs.sweep[m.arc[arc]!]! * 180) / Math.PI;
               for (const w of words) if (/^DR[-+]$/.test(w.t)) drop(w, deg > 0 ? 'DR+' : 'DR-');
               put([`IPA${num(deg)}`, ...say(given.filter((a) => a === 2))]);
+              // 662차: 끝점을 적지 않으므로 기계는 반올림한 극과 시작점에서 셈한다. 극이 e만큼 어긋나면 끝은 2e·sin(각 ÷ 2)만큼, 시작점이 어긋나면 그만큼 더 어긋난다
+              const slip = (v: number): number => Number(trim(v, digits)) - v;
+              const off = (p: readonly number[]): number => Math.hypot(slip(p[0]!), slip(p[1]!));
+              const start = show([0, 1, 2].map((a) => m.points[arc * 3 + a]!));
+              const far = pole ? Math.hypot(start[0]! - pole[0]!, start[1]! - pole[1]!) : 0;
+              const more = off(start) + (pole ? 2 * off(pole) * Math.abs(Math.sin((deg * Math.PI) / 360)) : 0) + (Math.abs(slip(deg)) * Math.PI * far) / 180;
+              for (const a of [0, 1]) drift[a] = drift[a]! + (more > 1e-9 ? more : 0);
             } else put(say(given), { LP: 'L', CP: 'C', CTP: 'CT' }[kind.t] ?? kind.t);
           } else if (/^(?:RND|CHF)$/.test(kind.t)) {
             if (size![0] !== 1) stop(FRAMED_WORD(kind.t), l);

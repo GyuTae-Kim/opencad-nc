@@ -171,6 +171,8 @@ const RAW_KEEP: readonly string[] = [
   'craft-sizes-ui.ts: ${n}번',
   // 661차: 황삭의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-solid-ui.ts: ${n}번',
+  // 662차: 다듬기의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
+  'craft-scan-ui.ts: ${n}번',
   // 658차: 홈 깎기의 가공 번호(부르는 쪽이 fmtInt로 지은 글을 준다)
   'craft-slot-ui.ts: ${n}번',
   'craft-slot-ui.ts: ${a}번',

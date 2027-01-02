@@ -110,7 +110,7 @@ afterAll(() => {
 let zip = '';
 it('표에서 지은 글은 그 치수를 손으로 넣어 지은 글과 머리의 규격의 줄만 다르고, 빈 칸 · 같은 이름 · 받지 않는 값의 규격은 까닭을 말하고 짓지 않는다', async () => {
   await ready();
-  expect(sizes().textContent).toContain('고르는 칸(컨트롤러 · 깎는 법)과 클램프의 자리는 아직 열로 두지 못합니다.');
+  expect(sizes().textContent).toContain('컨트롤러와 홈의 꼴처럼 다른 칸까지 바꾸는 것은 열로 두지 못합니다.');
   column('#4/w');
   column('job/bottom');
   expect([...sizes().querySelectorAll('thead input')].map((e) => (e as HTMLInputElement).value)).toEqual(['가로', '바닥 Z']);
@@ -188,6 +188,42 @@ it('661차: 칸에 적은 식은 나온 값으로 짓고, 적은 식과 값을 �
   expect(/\r\nA,50\.5,-20,craft-A\.nc,[^\r]*WIDE: 101 \/ 2 = 50\.5 \/ D: -\(WIDE × 2 - 1\) ÷ 5 = -20/.exec(text)).not.toBeNull();
 });
 
+it('662차: 클램프의 자리와 고르는 칸도 열이 된다. 번호 없는 옛 일감에는 번호를 달고, 앞의 클램프를 빼도 열이 제 클램프를 가리키며, 뺀 번호는 다시 쓰지 않는다. 고르는 칸은 상자에 나오는 이름만 받는다', async () => {
+  button('닫기').click();
+  const clamp = (x0: number, x1: number) => ({ x0, x1, y0: 25, y1: 35, top: 8 });
+  begin({ parts: [pocket, bolt], hold: { one: { clamps: [clamp(-20, 2), clamp(96, 120)] } } });
+  await ready();
+  const told = (): (string | null)[] => [...sizes().querySelectorAll('.cr-size-to')].map((e) => e.textContent);
+  column('hold/clamp#2/x0');
+  column('#4/way');
+  column('#9/cycle');
+  expect(told()).toEqual(['고정구와 홀더 · 클램프 2 · 왼쪽 X', '1번 가공 · 네모 포켓 · 도는 쪽적을 수 있는 이름: 하향 / 상향', '2번 가공 · 볼트 원의 구멍 · 구멍을 내는 법적을 수 있는 이름: 자리파기 / 드릴 / 깊은 구멍(나눠 들어감)']);
+  const clamps = (): string[] => [...box().querySelectorAll('[data-in^="clamp#"]')].map((e) => e.getAttribute('data-in')!);
+  const held = (t: string): HTMLButtonElement => [...box().querySelector('[aria-label="고정구와 홀더"]')!.querySelectorAll('button')].find((b) => b.textContent === t)!;
+  held('빼기').click();
+  held('클램프 더하기').click();
+  expect([clamps(), told()[0]]).toEqual([['clamp#2', 'clamp#3'], '고정구와 홀더 · 클램프 1 · 왼쪽 X']);
+  [...box().querySelectorAll<HTMLElement>('[data-in="clamp#3"] button')][0]!.click();
+  held('클램프 더하기').click();
+  expect(clamps()).toEqual(['clamp#2', 'clamp#4']);
+  [...box().querySelectorAll<HTMLElement>('[data-in="clamp#4"] button')][0]!.click();
+  // 깊은 구멍으로 바꾸면 한 번에 들어가는 깊이가 비어 있다
+  put(box().querySelector('[data-in="#9"] select')!, 'peck');
+  put(key('#9', 'q'), '3');
+  put(box().querySelector('[data-in="#9"] select')!, 'drill');
+  button('규격 더하기').click();
+  paste(sizes().querySelector<HTMLElement>('.cr-size-name')!, 'A\t97\t상향\t깊은 구멍(나눠 들어감)\r\nB\t96\t하향\t드릴\r\nC\t96\tclimb\t드릴\r\nD\t40\t하향\t드릴\r\n');
+  expect([...sizes().querySelectorAll<HTMLInputElement>('tr[data-row] input')].map((e) => e.getAttribute('aria-invalid')).flatMap((v, k) => (v ? [k] : []))).toEqual([10]);
+  button('규격마다 짓기').click();
+  await vi.waitFor(() => expect(sizes().textContent).toContain('짓고 다시 읽어 확인한 규격은 2 / 4입니다.'), SOON);
+  expect(rows().slice(3).map((r) => r[1]!.slice(0, 90))).toEqual([expect.stringContaining('고를 수 있는 이름이 아닙니다. 이 가운데 하나를 글자 그대로 적으십시오: 하향 / 상향'), expect.stringContaining('클램프 1')]);
+  // 이름들은 이미 화면의 말로 나온다
+  expect(untold().filter((t) => !t.endsWith(': 하향 / 상향'))).toEqual([]);
+  const { text } = await keep('모두 압축 파일 하나로 저장');
+  const own = (n: string): string => text.slice(text.indexOf(`craft-${n}.nc%`), text.indexOf('M30\r\n%\r\n', text.indexOf(`craft-${n}.nc%`)));
+  expect([own('A'), own('B')].map((t) => [/\((DIM 2 = [^)]*)\)/.exec(t)![1], /\((DIM 3 = [^)]*)\)/.exec(t)![1], /\(CHECKED - CLAMP 1 (X[\d.]+)/.exec(t)![1], /G8[13]/.exec(t)![0]])).toEqual([['DIM 2 = UP', 'DIM 3 = PECK', 'X97', 'G83'], ['DIM 2 = CLIMB', 'DIM 3 = DRILL', 'X96', 'G81']]);
+});
+
 it('일감을 저장했다 다시 열면 상자와 표가 그대로이고, 모르는 칸이 있으면 열지 않고 모두 보인다. 빼고 연 것은 되돌릴 수 있다', async () => {
   button('닫기').click();
   begin({ name: '브래킷', parts: [pocket, bolt], table: { cols: [{ name: 'W', to: ['#4/w'] }, { name: '바닥 Z', to: ['job/bottom'] }], rows: [{ name: 'B50', cells: ['50,5', '-20'] }] } });
@@ -223,6 +259,14 @@ it('일감을 저장했다 다시 열면 상자와 표가 그대로이고, 모�
   button('일감 열기').click();
   give('c.json', '{"a":1}');
   await vi.waitFor(() => expect(told()).toBe('이 앱이 저장한 일감 파일이 아닙니다.'), SOON);
+  // 662차: 3D 모형의 다듬기를 모두 채운 일감은 모르는 칸 없이 그대로 열린다
+  const scan = { h: 7, dia: 6, nose: 1, spin: 9000, feed: 1500, plunge: 400, top: 0, floor: -9, step: 0.5, high: null, leave: 0.1, tol: 0.02, most: 2, rough: 0.5, angle: 45, x0: 1, y0: 2, x1: 30, y1: 20, call: '7', shape: 'bull', along: 'y', way: 'climb', link: 'lift', area: 'box' };
+  const fine = JSON.parse(file.text) as { values: { parts: object[] } };
+  fine.values.parts.push({ ...fine.values.parts[0], id: 8, kind: 'scan', scan });
+  button('일감 열기').click();
+  give('fine.json', JSON.stringify(fine));
+  await vi.waitFor(() => expect(told()).toContain('연 일감: 브래킷'), SOON);
+  expect((JSON.parse(localStorage.getItem('opencad-nc.craft')!) as { mm: { parts: { scan: object }[] } }).mm.parts.at(-1)!.scan).toEqual(scan);
   // 칸이 받지 않는 값이 든 일감: 쳐 넣은 것과 같이 그 칸을 짚고 짓지 않는다
   const wide = JSON.parse(file.text) as { values: Record<string, unknown> };
   wide.values.x = -4;

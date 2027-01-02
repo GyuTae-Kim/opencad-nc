@@ -51,7 +51,7 @@ export interface SolidAsk {
   mm: number;
 }
 /** 0 급속, 1 내려가는 이송, 2 깎는 이송 */
-interface SolidStep {
+export interface SolidStep {
   how: 0 | 1 | 2;
   x: number;
   y: number;
@@ -438,8 +438,8 @@ function outward(s: { u0: number; u1: number; v0: number; v1: number }, [u, v]: 
   return [u + (du / l) * d, v + (dv / l) * d];
 }
 
-/** 지금까지의 길 */
-class Road {
+/** 지금까지의 길(662차부터 craft-scan.ts도 쓴다) */
+export class Road {
   readonly steps: SolidStep[] = [];
   x = NaN;
   y = NaN;

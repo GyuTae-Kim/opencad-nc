@@ -142,7 +142,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
     }
     if (q !== b.plan[1]) return bad('path', b.part, b.from);
     // ── 2. 읽은 길에서 다시 잰다 ──
-    const seen = p.solid ? yield* roughed(p, cuts[n]!, b, now, tol) : p.slot ? yield* slotted(job, cuts, n, b, now, tol) : p.kind === 'letter' ? yield* read(p, cuts[n]!, b, now, tol) : p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
+    const seen = p.scan ? yield* scanned(p, cuts[n]!, b, now, job.safe, tol) : p.solid ? yield* roughed(p, cuts[n]!, b, now, tol) : p.slot ? yield* slotted(job, cuts, n, b, now, tol) : p.kind === 'letter' ? yield* read(p, cuts[n]!, b, now, tol) : p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
     if ('fault' in seen) return seen;
     facts.push(seen);
   }
@@ -225,6 +225,22 @@ function* roughed(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], {
     was = z;
   }
   return step > p.down + tol ? { ok: false, fault: 'step', part: b.part, line: b.from } : { part: b.part, size: [0, 0], floor: deep, thin: 0, thick: 0, step };
+}
+/** 662차: 다듬기: 가장 낮은 높이와, 옆으로 가는 급속이 모두 안전 높이에 있는지(살을 지나는 급속은 아래에서 소재를 깎아 보며 다시 본다) */
+function* scanned(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], { moves: m }: CraftDoc, safe: number, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
+  let deep = Infinity;
+  for (let i = 0; i < m.count; i++) {
+    if (i % 65_536 === 65_535) yield;
+    if (m.line[i]! < b.from || m.line[i]! >= b.to || m.flags[i]! & FLAG_MACHINE_EST) continue;
+    const at = (k: number): number => m.points[i * 3 + k]!;
+    if (m.kind[i] === MOVE_RAPID) {
+      if (Math.hypot(at(3) - at(0), at(4) - at(1)) > tol && Math.min(at(2), at(5)) < safe - tol) return { ok: false, fault: 'rapid', part: b.part, line: m.line[i]! };
+      continue;
+    }
+    deep = Math.min(deep, at(5));
+  }
+  if (Math.abs(deep - cut.low!) > tol || deep < p.floor - tol) return { ok: false, fault: 'deep', part: b.part, line: b.from };
+  return { part: b.part, size: [0, 0], floor: deep, thin: 0, thick: 0, step: 0 };
 }
 const lineLength = (p: CraftPart): number => p.slot!.line.reduce((q, e) => q + lengthOf(e), 0);
 function* read(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {

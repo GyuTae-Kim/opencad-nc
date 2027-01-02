@@ -8,7 +8,9 @@
 import { stockShape, type CraftJob } from '../craft';
 import type { Clamp, HoldAsk, HoldGap, HoldHit, HoldSeen, Jaws, ToolBody } from '../craft-hold';
 import { jawBoxes } from '../craft-hold';
+import { numbered } from '../craft-sizes';
 import type { FlipPick } from './craft-flip-ui';
+import { marked } from './craft-sizes-ui';
 import { h } from './dom';
 import { ANY, MONEY, SIZE, finiteIn, formOf } from './form-rows';
 import { fmtInt } from './format';
@@ -19,7 +21,9 @@ type Setup = 1 | 2;
 const SPAN = ['wide', 'mid', 'thick'] as const;
 const CLAMP = ['x0', 'x1', 'y0', 'y1', 'top'] as const;
 const BODY = ['flute', 'shank', 'out', 'holder'] as const;
-type Span = Record<(typeof SPAN)[number], Num> & { clamps: Clamp[] };
+/** 662차: 바뀌지 않는 번호. 앞의 클램프를 빼도 치수표의 열이 제 클램프를 가리킨다 */
+type Held = Clamp & { id: number };
+type Span = Record<(typeof SPAN)[number], Num> & { clamps: Held[] };
 type Body = Record<(typeof BODY)[number], Num>;
 export interface HoldPick {
   spare: Num;
@@ -27,13 +31,18 @@ export interface HoldPick {
   two: Span;
   /** 공구를 부르는 글마다 */
   bodies: Record<string, Body>;
+  /** 662차: 클램프에 마지막으로 단 번호. 뺀 클램프의 번호를 다시 쓰지 않는다 */
+  seq: number;
 }
 const nums = <K extends string>(v: unknown, keys: readonly K[]): Record<K, Num> => ((o) => Object.fromEntries(keys.map((k) => [k, finiteIn(o[k])])) as Record<K, Num>)(plain(v) ? v : {});
 const MOST = 50;
 export const holdIn = (v: unknown): HoldPick => {
   const o = plain(v) ? v : {};
-  const span = (x: unknown): Span => ({ ...nums(x, SPAN), clamps: plain(x) && Array.isArray(x.clamps) ? x.clamps.slice(0, MOST).map((c) => nums(c, CLAMP)) : [] });
-  return { spare: finiteIn(o.spare), one: span(o.one), two: span(o.two), bodies: plain(o.bodies) ? Object.fromEntries(Object.entries(o.bodies).slice(0, 200).map(([k, b]) => [k.slice(0, 32), nums(b, BODY)])) : {} };
+  const span = (x: unknown): Span => ({ ...nums(x, SPAN), clamps: plain(x) && Array.isArray(x.clamps) ? x.clamps.slice(0, MOST).map((c): Held => ({ id: plain(c) ? (c.id as number) : 0, ...nums(c, CLAMP) })) : [] });
+  const [one, two] = [span(o.one), span(o.two)];
+  // 번호가 없는 옛 일감에는 여기서 단다
+  const seq = numbered([one.clamps, two.clamps], o.seq);
+  return { spare: finiteIn(o.spare), one, two, seq, bodies: plain(o.bodies) ? Object.fromEntries(Object.entries(o.bodies).slice(0, 200).map(([k, b]) => [k.slice(0, 32), nums(b, BODY)])) : {} };
 };
 /** 지은 일이 부르는 공구들 */
 export interface HoldTool {
@@ -136,14 +145,15 @@ export class HoldCard {
     const clamps = (n: Setup): HTMLElement[] => {
       const key = n === 1 ? 'one' : 'two';
       const list = p[key].clamps;
-      const put = (next: Clamp[]): void => {
-        host.put({ [key]: { ...host.pick()[key], clamps: next } });
+      const put = (next: Held[], seq = host.pick().seq): void => {
+        host.put({ [key]: { ...host.pick()[key], clamps: next }, seq });
         done();
       };
       const names: Record<(typeof CLAMP)[number], readonly [string, string]> = { x0: ['왼쪽 끝 X', '왼쪽 X'], x1: ['오른쪽 끝 X', '오른쪽 X'], y0: ['앞쪽 끝 Y', '앞쪽 Y'], y1: ['뒤쪽 끝 Y', '뒤쪽 Y'], top: ['가장 높은 데의 Z(볼트의 머리까지)', '가장 높은 데의 Z(볼트의 머리까지)'] };
       const more = h('button', { class: 'btn small', type: 'button' }, n === 1 ? '클램프 더하기' : '둘째 물림에 클램프 더하기');
       more.addEventListener('click', () => {
-        put([...list, { x0: null, y0: null, x1: null, y1: null, top: null }]);
+        const id = host.pick().seq + 1;
+        put([...list, { id, x0: null, y0: null, x1: null, y1: null, top: null }], id);
         this.el.querySelectorAll<HTMLElement>(`[data-clamp="${n}"]`)[list.length]?.querySelector('input')?.focus({ preventScroll: true });
       });
       return [
@@ -154,9 +164,9 @@ export class HoldCard {
             (this.el.querySelectorAll<HTMLElement>(`[data-clamp="${n}"]`)[Math.min(k, list.length - 2)]?.querySelector<HTMLElement>('button') ?? this.el.querySelector<HTMLElement>(`[data-more="${n}"] button`))?.focus({ preventScroll: true });
           });
           const name = n === 1 ? `클램프 ${fmtInt(k + 1)}` : `둘째 물림의 클램프 ${fmtInt(k + 1)}`;
-          const row = f.row(name, h('span', {}, name), ...CLAMP.map((q) => f.num(names[q][0], names[q][1], c[q], ANY, (x) => put(list.map((b, i) => (i === k ? { ...b, [q]: x } : b))))), out);
+          const row = f.row(name, h('span', {}, name), ...CLAMP.map((q) => f.num(names[q][0], names[q][1], c[q], ANY, (x) => put(list.map((b, i) => (i === k ? { ...b, [q]: x } : b))), '', q)), out);
           row.dataset.clamp = String(n);
-          return row;
+          return marked(row, `clamp#${c.id}`, name);
         }),
         h('div', { class: 'share-actions', 'data-more': String(n) }, more),
       ];

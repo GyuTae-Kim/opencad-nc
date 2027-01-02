@@ -24,7 +24,7 @@ const read = (t: string | Uint8Array, kind: Kind, again = false): NcPayload => p
 const ALL: UnfoldAsk = { subs: true, macros: true, cycles: true, arcs: 0, frames: true };
 
 /** 펼친 글, 짓지 않으면 까닭. 다시 읽어 견준 것이 다르면 던진다 */
-function unfold(text: string, kind: Kind, more: Partial<UnfoldAsk> = {}): string {
+function unfold(text: string, kind: Kind, more: Partial<UnfoldAsk> = {}, spoil: ((t: string) => string) | null = null): string {
   const ask = { ...ALL, ...more };
   const first = read(text, kind);
   const has = run(hasOf(first as never));
@@ -38,6 +38,7 @@ function unfold(text: string, kind: Kind, more: Partial<UnfoldAsk> = {}): string
     made = chained(made, q.made);
     now = read(made.bytes, kind);
   }
+  if (spoil) now = read(spoil(dec.decode(made.bytes)), kind);
   const said = run(sameUnfolded(first as never, now as never, made, ask));
   if ('text' in said) throw new Error(`${said.what} ${said.line + 1} ${said.more ?? ''}`);
   return dec.decode(made.bytes);
@@ -84,6 +85,13 @@ describe('Heidenhain 펼치기', () => {
     expect(unfold(hei('Q1 = 4', 'LBL 1', 'L IX+Q1 F100', 'CALL LBL 1 REP 2', 'CALL LBL 5', 'FN 11: IF +Q1 GT +3 GOTO LBL 7', 'L X+99', 'LBL 7', 'L Z-Q1 FQ1', 'M30', 'LBL 5', 'L Y+Q1 RL', 'L Y+20 R0', 'LBL 0'), 'h')).toBe(
       hei('L IX+4 F100', '; CALL LBL 1 REP 2', 'L IX+4 F100', 'L IX+4 F100', '; CALL LBL 5', 'L Y+4 RL', 'L Y+20 R0', 'L Z-4 F4', 'M30'),
     );
+  });
+  it('662차: 돌린 좌표의 CP IPA는 반올림한 극과 시작점에서 끝나는 만큼만 봐주고 짓는다. 그보다 어긋난 글은 그대로 잡는다', () => {
+    const text = hei('CYCL DEF 7.0 DATUM SHIFT', 'CYCL DEF 7.1 X-28.6', 'CYCL DEF 7.2 Y+18.2', 'CYCL DEF 10.0 ROTATION', 'CYCL DEF 10.1 ROT+30', 'L X-13.3 Y+11.1 R0 FMAX', 'CC X+5.9 Y-17.9', 'LP PR+8.5 PA+0 F150', 'CP IPA+200 DR+ F250', 'L X+7.4 Y+6.7 R0 FMAX', 'M30');
+    // 극의 참값은 X−14.54045 Y+5.648145: 둘 다 소수 넷째 자리에서 반 자리씩 어긋난다
+    expect(unfold(text, 'h')).toContain('CC X-14.5405 Y+5.6481');
+    expect(unfold(text, 'h')).toContain('CP IPA+200 DR+ F250');
+    for (const [a, b] of [['IPA+200', 'IPA+200.01'], ['X-14.5405', 'X-14.5395'], ['L X-7.1792', 'L X-7.1782']] as const) expect(() => unfold(text, 'h', {}, (t) => t.replace(a, b))).toThrow();
   });
   it('사이클의 이송은 뒤의 이동으로 새지 않고, 틀과 극좌표는 거친 좌표로 적는다', () => {
     const def = 'CYCL DEF 200 DRILLING Q200=+2 Q201=-5 Q206=+80 Q202=+5 Q210=+0 Q203=+0 Q204=+10 Q211=+0.5';
