@@ -8,7 +8,7 @@
 import { drawn, drills, follows, holesOf, stockShape, threadSpots, type CraftJob, type CraftPart } from '../craft';
 import { flipped, type FlipAsk, type FlipFacts, type FlipPlan, type FlipReason, type FlipWhy, type Hold, type HoldFacts, type Side3 } from '../craft-flip';
 import { grooveAt, layLetters } from '../craft-letter';
-import { slotRim, slotWidth } from '../craft-slot';
+import { slotRim, slotRims, slotWidth } from '../craft-slot';
 import { shapeEdges } from '../craft-loose';
 import { arcEdge, pointAt, type Edge } from '../rest-curve';
 import { SETUP } from './craft-two-ui';
@@ -96,6 +96,7 @@ const REASON: Record<FlipReason, (v: readonly string[]) => string> = {
   pieces: ([a]) => `첫 물림에서 바깥 둘레 ${a}개를 끝까지 잘라 조각이 여럿입니다. 둘째 물림에서는 한 조각만 물 수 있습니다.`,
   step: ([a, b]) => `조의 윗면까지(${a})가 첫 물림에서 깎은 옆의 높이(${b})보다 높아, 그 위에 남은 소재의 턱을 물게 됩니다. 조를 낮추거나 첫 물림에서 더 깊이 깎으십시오.`,
   flat: () => '조가 무는 두 옆에 마주 보는 곧은 데가 없습니다. 다른 옆을 물거나, 바이스로 물지 않는 것으로 넣으십시오.',
+  bare: () => '조가 무는 자리에 살이 없습니다. 첫 물림에서 깎아 낸 데이거나, 조의 폭과 가운데가 부품을 비켜나 있습니다. 조의 자리를 옮기거나 다른 옆을 무십시오.',
   grip: ([a, b]) => `조의 윗면까지(${a})가 물린 부품의 높이(${b})보다 높습니다.`,
   jaw: ([a, b, c, d]) => `X${a} Y${b}에서 공구의 끝(Z${c})이 조의 윗면(Z${d})보다 낮게 조의 쪽으로 나갑니다. 조를 낮추거나 다른 옆을 물거나, 그 가공을 다른 물림에서 하십시오.`,
   'jaw-safe': ([a, b]) => `안전 높이(Z${a})가 조의 윗면(Z${b})보다 높지 않습니다.`,
@@ -122,10 +123,12 @@ interface FlipSheet {
   one: CraftJob;
   two: CraftJob;
   hold: Record<1 | 2, HoldFacts>;
+  /** 물림마다 넣은 클램프의 수 */
+  clamps: Record<1 | 2, number>;
   len: Len;
 }
 /** 물림마다의 세팅: 어느 쪽으로 넘겨, 어디를 물고, 영점을 어디에 잡는가 */
-export function flipLines({ plan, one, hold, len }: FlipSheet): Record<1 | 2, Line[]> {
+export function flipLines({ plan, one, hold, clamps, len }: FlipSheet): Record<1 | 2, Line[]> {
   const { ask, seat, at, rest, deep } = plan;
   const { stock: s, origin } = one;
   const low = plan.stock.stock.bottom;
@@ -133,8 +136,9 @@ export function flipLines({ plan, one, hold, len }: FlipSheet): Record<1 | 2, Li
     const { way, grip } = ask.hold[n];
     const q = hold[n];
     return [
-      way === 'none' ? ['바이스로 물지 않는 것으로 넣었습니다. 공구가 붙임쇠나 밑판에 닿는지는 보지 않았습니다.'] : [way === 'x' ? '바이스로 왼쪽과 오른쪽 옆을 뭅니다.' : '바이스로 앞과 뒤 옆을 뭅니다.', ' ', `조의 윗면은 받침에서 ${len(grip)} 위(Z${len(q.jaw)})입니다.`],
+      way === 'none' ? [clamps[n] ? '바이스로 물지 않는 것으로 넣었습니다. 공구가 넣은 클램프에 닿는지 봤고, 밑판에 닿는지는 보지 않았습니다.' : '바이스로 물지 않는 것으로 넣었습니다. 공구가 붙임쇠나 밑판에 닿는지는 보지 않았습니다.'] : [way === 'x' ? '바이스로 왼쪽과 오른쪽 옆을 뭅니다.' : '바이스로 앞과 뒤 옆을 뭅니다.', ' ', `조의 윗면은 받침에서 ${len(grip)} 위(Z${len(q.jaw)})입니다.`],
       ...(way === 'none' || n === 1 ? [] : [[q.cut ? '무는 옆은 첫 물림에서 깎은 면입니다. 굳은 조는 자국을 남깁니다.' : '무는 옆은 깎지 않은 소재의 옆입니다.', ' ', `조에 마주 닿는 곧은 길이는 ${len(q.long)}, 닿는 높이는 가장 낮은 데가 ${len(q.high)}입니다.`]]),
+      ...(q.weak ? [[`조가 무는 벽의 뒤에 첫 물림에서 깎은 데가 있습니다. 조의 가운데 높이에서 가장 얇은 벽은 ${len(Math.floor(q.weak.t * 100) / 100)}쯤입니다(첫 물림의 X${len(q.weak.x)} Y${len(q.weak.y)}). 세게 물면 벽이 휘거나 눌립니다.`]] : []),
       ...(q.over === null ? [] : [[`조의 바깥 위를 지나는 공구의 끝은 가장 낮은 데가 조에서 ${len(q.over)} 위입니다.`]]),
       ...(q.below > 1e-9 ? [[`공구의 끝이 받침보다 ${len(q.below)} 아래까지 나갑니다. 그 자리의 밑에 평행대가 놓이지 않게 하십시오.`]] : []),
     ];
@@ -210,7 +214,7 @@ export function flipFigure(plan: FlipPlan, one: CraftJob, two: CraftJob): HTMLEl
   const shapes = (parts: readonly CraftPart[], dx: number, dy: number): string =>
     parts.map((q) => {
       if (q.kind === 'face' || q.kind === 'edge') return '';
-      if (q.slot) return road(slotRim(q.slot, slotWidth(q.slot, q.tool.dia) / 2), dx, dy, true);
+      if (q.slot) return slotRims(q.slot, slotRim(q.slot, slotWidth(q.slot, q.tool.dia) / 2)).map((l) => road(l, dx, dy, true)).join('');
       if (q.letter) return layLetters(q.letter, grooveAt(q.tool, q.letter.deep)).flatMap((l) => l.strokes.map((s) => road(s, dx, dy, false))).join('');
       if (q.thread) return threadSpots(q).map(([x, y]) => road([arcEdge(x, y, q.thread!.root / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (drills(q.kind)) return holesOf(q).map(([x, y]) => road([arcEdge(x, y, q.tool.dia / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');

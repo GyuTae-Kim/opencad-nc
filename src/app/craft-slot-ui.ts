@@ -3,31 +3,32 @@
  *
  * - 폭과 공차 · 공구의 꼴 · 회전수 · 이송은 앱이 넣지 않는다. 셈으로 나오는 것(깎는 폭 · 쓸 수 있는 가장 굵은 공구 · 벽과의 틈)은 보이기만 한다.
  * - T홈은 칸 하나가 가공 둘(목의 홈, 머리)로 펴진다. 도면의 선을 여럿 고르면 선마다 홈 하나다: 목을 모두 깎은 뒤 머리를 깎아 공구를 한 번만 간다.
- * - 더브테일과 O링 홈은 아직 짓지 않고, 화면이 그렇게 말한다.
+ * - 659차: O링 홈은 닫힌 줄이다. 원의 지름이나 도면의 닫힌 선을 넣고, 그것이 가운데 줄 · 안쪽 벽 · 바깥쪽 벽 가운데 무엇인지 꼭 고른다: 잘못 알면 고리의 지름이 폭만큼 달라진다.
+ * - 더브테일과 밑이 넓은 O링 홈은 아직 짓지 않고, 화면이 그렇게 말한다.
  */
 import type { CraftCut, CraftPart, CraftTool } from '../craft';
 import type { CraftFact } from '../craft-check';
 import { stretched } from '../craft-line';
-import { SLOT_GAP, slotWidth, type SlotDraw, type SlotReason } from '../craft-slot';
+import { SLOT_GAP, ringLine, slotWidth, type SlotDraw, type SlotReason } from '../craft-slot';
 import type { SlotFault } from '../craft-slot-check';
-import { apart, lengthOf, lineEdge, type Edge } from '../rest-curve';
+import { apart, arcEdge, lengthOf, lineEdge, type Edge } from '../rest-curve';
 import { h } from './dom';
 import { ANY, COUNT, MONEY, SIZE, finiteIn, formOf, oneOf } from './form-rows';
 import { fmtInt, fmtNum } from './format';
 import { plain } from './settings';
 
 type Num = number | null;
-const NUMS = ['x0', 'y0', 'x1', 'y1', 'holeA', 'holeB', 'wide', 'high', 'low', 'floor', 'top', 'down', 'side', 'skin', 'angle', 'h', 'dia', 'flute', 'spin', 'feed', 'plunge', 'headWide', 'headHigh', 'under', 'th', 'tdia', 'tall', 'shank', 'reach', 'tspin', 'tfeed', 'tplunge', 'tside'] as const;
+const NUMS = ['x0', 'y0', 'x1', 'y1', 'holeA', 'holeB', 'wide', 'high', 'low', 'floor', 'top', 'down', 'side', 'skin', 'angle', 'h', 'dia', 'flute', 'spin', 'feed', 'plunge', 'headWide', 'headHigh', 'under', 'th', 'tdia', 'tall', 'shank', 'reach', 'tspin', 'tfeed', 'tplunge', 'tside', 'cx', 'cy', 'round'] as const;
 type Key = (typeof NUMS)[number];
 type End = '' | 'open' | 'shut' | 'hole';
-export type SlotPick = Record<Key, Num> & { shape: '' | 'key' | 'long' | 'tee'; by: 'ends' | 'line'; lines: string[]; mean: '' | 'mid' | 'tip'; a: End; b: End; finish: '' | 'two' | 'one'; enter: 'ramp' | 'plunge'; way: 'climb' | 'up'; call: string; tcall: string };
+export type SlotPick = Record<Key, Num> & { shape: '' | 'key' | 'long' | 'tee' | 'ring'; rim: '' | 'mid' | 'in' | 'out'; by: 'ends' | 'line'; lines: string[]; mean: '' | 'mid' | 'tip'; a: End; b: End; finish: '' | 'two' | 'one'; enter: 'ramp' | 'plunge'; way: 'climb' | 'up'; call: string; tcall: string };
 const words = (v: unknown, most: number): string => (typeof v === 'string' ? v.slice(0, most) : '');
 export function slotPickIn(v: unknown): SlotPick {
   const o = plain(v) ? v : {};
   const end = (x: unknown): End => oneOf(x, ['', 'open', 'shut', 'hole'], '');
-  return { ...(Object.fromEntries(NUMS.map((k) => [k, finiteIn(o[k])])) as Record<Key, Num>), shape: oneOf(o.shape, ['', 'key', 'long', 'tee'], ''), by: oneOf(o.by, ['ends', 'line'], 'ends'), lines: Array.isArray(o.lines) ? o.lines.filter((x): x is string => typeof x === 'string').slice(0, 1000) : [], mean: oneOf(o.mean, ['', 'mid', 'tip'], ''), a: end(o.a), b: end(o.b), finish: oneOf(o.finish, ['', 'two', 'one'], ''), enter: oneOf(o.enter, ['ramp', 'plunge'], 'ramp'), way: oneOf(o.way, ['climb', 'up'], 'climb'), call: words(o.call, 32), tcall: words(o.tcall, 32) };
+  return { ...(Object.fromEntries(NUMS.map((k) => [k, finiteIn(o[k])])) as Record<Key, Num>), shape: oneOf(o.shape, ['', 'key', 'long', 'tee', 'ring'], ''), rim: oneOf(o.rim, ['', 'mid', 'in', 'out'], ''), by: oneOf(o.by, ['ends', 'line'], 'ends'), lines: Array.isArray(o.lines) ? o.lines.filter((x): x is string => typeof x === 'string').slice(0, 1000) : [], mean: oneOf(o.mean, ['', 'mid', 'tip'], ''), a: end(o.a), b: end(o.b), finish: oneOf(o.finish, ['', 'two', 'one'], ''), enter: oneOf(o.enter, ['ramp', 'plunge'], 'ramp'), way: oneOf(o.way, ['climb', 'up'], 'climb'), call: words(o.call, 32), tcall: words(o.tcall, 32) };
 }
-const LABEL: Record<Key, string> = { x0: '처음 끝 X', y0: '처음 끝 Y', x1: '나중 끝 X', y1: '나중 끝 Y', holeA: '처음 끝의 구멍의 지름', holeB: '나중 끝의 구멍의 지름', wide: '벽에서 벽까지의 폭', high: '폭의 위 공차', low: '폭의 아래 공차', floor: '홈의 바닥 Z', top: '깎기 시작하는 윗면 Z', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', skin: '벽마다 다듬질로 걷을 살', angle: '내려가는 각', h: '길이 보정 번호(H)', dia: '공구의 지름', flute: '날의 길이', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', headWide: '머리의 폭', headHigh: '머리의 높이', under: '목의 홈을 머리의 바닥에서 위로 남길 높이', th: 'T홈 커터의 길이 보정 번호(H)', tdia: 'T홈 커터의 머리의 지름', tall: 'T홈 커터의 날의 높이', shank: 'T홈 커터의 목의 지름', reach: 'T홈 커터의 끝에서 굵은 자루까지', tspin: 'T홈 커터의 회전수', tfeed: 'T홈 커터의 깎는 이송', tplunge: 'T홈 커터의 내려가는 이송', tside: 'T홈 커터가 옆으로 먹는 폭' };
+const LABEL: Record<Key, string> = { x0: '처음 끝 X', y0: '처음 끝 Y', x1: '나중 끝 X', y1: '나중 끝 Y', holeA: '처음 끝의 구멍의 지름', holeB: '나중 끝의 구멍의 지름', wide: '벽에서 벽까지의 폭', high: '폭의 위 공차', low: '폭의 아래 공차', floor: '홈의 바닥 Z', top: '깎기 시작하는 윗면 Z', down: '한 번에 내려가는 깊이', side: '옆으로 먹는 폭', skin: '벽마다 다듬질로 걷을 살', angle: '내려가는 각', h: '길이 보정 번호(H)', dia: '공구의 지름', flute: '날의 길이', spin: '회전수', feed: '깎는 이송', plunge: '내려가는 이송', headWide: '머리의 폭', headHigh: '머리의 높이', under: '목의 홈을 머리의 바닥에서 위로 남길 높이', th: 'T홈 커터의 길이 보정 번호(H)', tdia: 'T홈 커터의 머리의 지름', tall: 'T홈 커터의 날의 높이', shank: 'T홈 커터의 목의 지름', reach: 'T홈 커터의 끝에서 굵은 자루까지', tspin: 'T홈 커터의 회전수', tfeed: 'T홈 커터의 깎는 이송', tplunge: 'T홈 커터의 내려가는 이송', tside: 'T홈 커터가 옆으로 먹는 폭', cx: '고리의 가운데 X', cy: '고리의 가운데 Y', round: '고리의 지름' };
 const ENDS = ['처음 끝', '나중 끝'] as const;
 
 export interface SlotHost {
@@ -74,24 +75,25 @@ export class SlotCard {
     const note = (t: string): HTMLElement => h('span', { class: 'ce-note' }, t);
     const byNumber = !['siemens', 'heidenhain', 'grbl'].includes(this.host.dialect());
     const tee = p.shape === 'tee';
+    const ring = p.shape === 'ring';
     const line = p.by === 'line';
     const want = wideOf(p);
     const fit = fitOf(p);
     const end = (key: 'a' | 'b'): HTMLElement =>
       f.field(ENDS[+(key === 'b')]!, f.pick(ENDS[+(key === 'b')]!, p[key], [['', '고르십시오'], ['open', '트임(소재의 밖이나 더 깊은 데로)'], ['shut', '막힘(둥근 끝)'], ...(tee ? [['hole', '이미 뚫린 넓은 구멍'] as const] : [])], (v) => put({ [key]: v })));
-    const pick = (): HTMLElement => {
-      const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000, 'aria-label': '홈의 가운데 줄이 될 선의 번호', value: this.host.numbers(p.lines), disabled: !this.host.sheet() });
+    const pick = (label: string): HTMLElement => {
+      const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000, 'aria-label': label, value: this.host.numbers(p.lines), disabled: !this.host.sheet() });
       el.addEventListener('change', () => put({ lines: this.host.named(el.value) }));
-      return f.field('홈의 가운데 줄이 될 선의 번호', el);
+      return f.field(label, el);
     };
     const thick = want === null ? null : two(p) ? (p.skin === null ? null : want - 2 * p.skin) : want;
     const spare = tee && p.wide !== null && p.headWide !== null && p.tdia !== null && p.shank !== null ? (p.wide - (p.headWide - p.tdia) - p.shank) / 2 : null;
     const rows: (HTMLElement | null)[] = [
-      h('p', { class: 'ce-note' }, '키 홈과 긴 구멍, T홈을 짓습니다. 더브테일과 O링 홈은 아직 짓지 않습니다. 축에 파는 키 홈이면 축의 맨 위를 윗면 Z로 넣으십시오.'),
+      h('p', { class: 'ce-note' }, '키 홈과 긴 구멍, T홈, O링 홈을 짓습니다. 더브테일과 밑이 넓은 O링 홈은 아직 짓지 않습니다. 축에 파는 키 홈이면 축의 맨 위를 윗면 Z로 넣으십시오.'),
       f.row(
         '꼴과 폭',
         h('span', {}, '꼴과 폭'),
-        f.pick('홈의 꼴', p.shape, [['', '홈의 꼴을 고르십시오'], ['key', '키 홈'], ['long', '긴 구멍이나 곧은 홈'], ['tee', 'T홈']], (v) => put({ shape: v as SlotPick['shape'], ...(v === 'tee' ? { mean: 'mid' } : { a: p.a === 'hole' ? '' : p.a, b: p.b === 'hole' ? '' : p.b }) })),
+        f.pick('홈의 꼴', p.shape, [['', '홈의 꼴을 고르십시오'], ['key', '키 홈'], ['long', '긴 구멍이나 곧은 홈'], ['tee', 'T홈'], ['ring', 'O링 홈(고리 모양)']], (v) => put({ shape: v as SlotPick['shape'], ...(v === 'tee' ? { mean: 'mid' } : { a: p.a === 'hole' ? '' : p.a, b: p.b === 'hole' ? '' : p.b }) })),
         num('wide', l(tee ? '목의 폭' : '벽에서 벽까지의 폭'), SIZE),
         num('high', l('폭의 위 공차'), ANY, p.shape === 'key' ? '' : '없음'),
         num('low', l('폭의 아래 공차'), ANY, p.shape === 'key' ? '' : '없음'),
@@ -100,13 +102,19 @@ export class SlotCard {
       f.row(
         '자리',
         h('span', {}, '자리'),
-        f.pick('홈의 자리를 정하는 법', p.by, [['ends', '가운데 줄의 두 끝으로'], ['line', '도면의 선으로']], (v) => put({ by: v as SlotPick['by'] })),
-        ...(line ? [pick(), note('선마다 홈을 하나씩 팝니다. 처음 끝은 그림의 ○가 있는 쪽입니다.')] : [num('x0', LABEL.x0, ANY), num('y0', LABEL.y0, ANY), num('x1', LABEL.x1, ANY), num('y1', LABEL.y1, ANY)]),
-        end('a'),
-        p.a === 'hole' ? num('holeA', l(LABEL.holeA), SIZE) : null,
-        end('b'),
-        p.b === 'hole' ? num('holeB', l(LABEL.holeB), SIZE) : null,
-        !tee && (p.a === 'shut' || p.b === 'shut') ? f.field('막힌 끝의 자리', f.pick('막힌 끝의 자리', p.mean, [['', '고르십시오'], ['mid', '둥근 끝의 가운데'], ['tip', '홈의 맨 끝(온 길이)']], (v) => put({ mean: v as SlotPick['mean'] }))) : null,
+        f.pick('홈의 자리를 정하는 법', p.by, [['ends', ring ? '원의 지름으로' : '가운데 줄의 두 끝으로'], ['line', ring ? '도면의 닫힌 선으로' : '도면의 선으로']], (v) => put({ by: v as SlotPick['by'] })),
+        ...(ring
+          ? [
+              ...(line ? [pick('고리 홈이 될 닫힌 선의 번호')] : [num('cx', LABEL.cx, ANY), num('cy', LABEL.cy, ANY), num('round', l(LABEL.round), SIZE)]),
+              f.field('지름이나 선이 가리키는 데', f.pick('지름이나 선이 가리키는 데', p.rim, [['', '고르십시오'], ['mid', '홈의 가운데 줄'], ['in', '안쪽 벽'], ['out', '바깥쪽 벽']], (v) => put({ rim: v as SlotPick['rim'] }))),
+              p.round !== null && !line && p.rim && want !== null ? note(`안쪽 벽의 지름은 ${len(p.round + (p.rim === 'in' ? 0 : p.rim === 'mid' ? -want : -2 * want))}, 바깥쪽 벽의 지름은 ${len(p.round + (p.rim === 'out' ? 0 : p.rim === 'mid' ? want : 2 * want))}입니다.`) : null,
+            ]
+          : line ? [pick('홈의 가운데 줄이 될 선의 번호'), note('선마다 홈을 하나씩 팝니다. 처음 끝은 그림의 ○가 있는 쪽입니다.')] : [num('x0', LABEL.x0, ANY), num('y0', LABEL.y0, ANY), num('x1', LABEL.x1, ANY), num('y1', LABEL.y1, ANY)]),
+        ring ? null : end('a'),
+        !ring && p.a === 'hole' ? num('holeA', l(LABEL.holeA), SIZE) : null,
+        ring ? null : end('b'),
+        !ring && p.b === 'hole' ? num('holeB', l(LABEL.holeB), SIZE) : null,
+        !tee && !ring && (p.a === 'shut' || p.b === 'shut') ? f.field('막힌 끝의 자리', f.pick('막힌 끝의 자리', p.mean, [['', '고르십시오'], ['mid', '둥근 끝의 가운데'], ['tip', '홈의 맨 끝(온 길이)']], (v) => put({ mean: v as SlotPick['mean'] }))) : null,
         tee ? note('막힌 끝은 커터의 가운데가 멈추는 자리입니다. 커터는 트인 끝이나 넓은 구멍에서만 내려가고 올라옵니다. 앞의 가공이 끝점에 판 구멍이면 「막힘」으로 두어도 알아봅니다.') : null,
       ),
       f.row('깊이', h('span', {}, '깊이'), num('floor', '홈의 바닥 Z', ANY), num('top', '깎기 시작하는 윗면 Z', ANY, '지금 높이'), num('down', l('한 번에 내려가는 깊이'), SIZE), tee ? num('headWide', l('머리의 폭'), SIZE) : null, tee ? num('headHigh', l('머리의 높이'), SIZE) : null, tee ? num('under', l('목의 홈을 머리의 바닥에서 위로 남길 높이'), MONEY) : null),
@@ -161,6 +169,7 @@ export class SlotCard {
 export function slotLacks(host: SlotHost): string[] {
   const p = host.pick();
   const tee = p.shape === 'tee';
+  const ring = p.shape === 'ring';
   const grbl = host.dialect() === 'grbl';
   const miss = (...l: Key[]): string[] => l.flatMap((k) => (p[k] === null ? [LABEL[k]] : []));
   const gone = p.by === 'line' && host.sheet() ? host.gone(p.lines) : 0;
@@ -170,12 +179,13 @@ export function slotLacks(host: SlotHost): string[] {
     ...miss('wide'),
     ...(p.shape === 'key' || p.high !== null || p.low !== null ? miss('high', 'low') : []),
     ...(p.high !== null && p.low !== null && p.high < p.low ? ['아래보다 작지 않은 위 공차'] : []),
-    ...(p.by === 'ends' ? miss('x0', 'y0', 'x1', 'y1') : !host.sheet() ? ['도면'] : !p.lines.length ? ['홈의 가운데 줄이 될 선의 번호'] : gone ? [`이 도면에 없는 윤곽 ${fmtInt(gone)}개`] : host.lanes(p.lines).some((q) => q.closed) ? ['닫히지 않은 선(고리 모양의 홈은 아직 짓지 않음)'] : []),
-    ...(p.a ? [] : [ENDS[0]]),
-    ...(p.a === 'hole' ? miss('holeA') : []),
-    ...(p.b ? [] : [ENDS[1]]),
-    ...(p.b === 'hole' ? miss('holeB') : []),
-    ...(!tee && shut && !p.mean ? ['막힌 끝의 자리'] : []),
+    ...(p.by === 'ends' ? (ring ? miss('cx', 'cy', 'round') : miss('x0', 'y0', 'x1', 'y1')) : !host.sheet() ? ['도면'] : !p.lines.length ? [ring ? '고리 홈이 될 닫힌 선의 번호' : '홈의 가운데 줄이 될 선의 번호'] : gone ? [`이 도면에 없는 윤곽 ${fmtInt(gone)}개`] : host.lanes(p.lines).some((q) => q.closed !== ring) ? [ring ? '닫힌 선(닫히지 않은 선은 긴 구멍이나 곧은 홈으로)' : '닫히지 않은 선(닫힌 선은 O링 홈으로)'] : []),
+    ...(ring ? (p.rim ? [] : ['지름이나 선이 가리키는 데']) : []),
+    ...(ring || p.a ? [] : [ENDS[0]]),
+    ...(!ring && p.a === 'hole' ? miss('holeA') : []),
+    ...(ring || p.b ? [] : [ENDS[1]]),
+    ...(!ring && p.b === 'hole' ? miss('holeB') : []),
+    ...(!tee && !ring && shut && !p.mean ? ['막힌 끝의 자리'] : []),
     ...miss('floor', 'down', ...(tee ? (['headWide', 'headHigh', 'under'] as const) : [])),
     ...(grbl ? [] : p.call.trim() ? [] : ['공구 번호']),
     ...miss('dia', 'flute', 'spin', 'feed', 'plunge'),
@@ -196,6 +206,13 @@ export function slotParts(host: SlotHost, callOf: (t: string) => string): CraftP
   const holes = [p.a === 'hole' ? p.holeA : null, p.b === 'hole' ? p.holeB : null] as const;
   const base = { ...zero, top: p.top, way: p.way, enter: p.enter, angle: Math.min(80, p.angle ?? 0) };
   const tool: CraftTool = { call: callOf(p.call), h: bare ? null : p.h, dia: p.dia!, spin: p.spin!, feed: p.feed!, plunge: p.plunge! };
+  if (p.shape === 'ring') {
+    const wide = wideOf(p)!;
+    /** 가리키는 데에서 가운데 줄까지: 안쪽 벽이면 바깥으로, 바깥쪽 벽이면 안으로 폭의 반 */
+    const by = p.rim === 'in' ? wide / 2 : p.rim === 'out' ? -wide / 2 : 0;
+    const loops = p.by === 'ends' ? [[0, 1, 2, 3].map((k) => arcEdge(p.cx!, p.cy!, p.round! / 2, (k * Math.PI) / 2, Math.PI / 2))] : host.lanes(p.lines).map((q) => q.edges);
+    return loops.map((l): CraftPart => ({ ...base, kind: 'slot', tool, floor: p.floor!, down: p.down!, side: p.side!, slot: { line: ringLine(l, by), ring: true, open: [false, false], holes: [null, null], wide, size: p.wide!, fit, skin: two(p) ? p.skin! : 0, flute: p.flute!, head: null } }));
+  }
   const made = (p.by === 'ends' ? [[lineEdge(p.x0!, p.y0!, p.x1!, p.y1!)]] : host.lanes(p.lines).map((q) => q.edges)).map((line): SlotDraw => {
     const s: SlotDraw = { line, open, holes, wide: wideOf(p)!, size: p.wide!, fit, skin: two(p) ? p.skin! : 0, flute: p.flute!, head: null };
     if (tee || p.mean !== 'tip') return s;
@@ -224,6 +241,8 @@ export const SLOT_REASON: Record<Told, (v: readonly string[]) => string> = {
   'slot-inside': ([a, b]) => `트인 끝이라고 했는데 X${a} Y${b}의 바로 밖에 그 깊이까지 살이 있습니다. 끝을 소재의 끝까지 옮기거나, 더 깊이 깎은 데에서 시작하십시오.`,
   'slot-mouth': ([a, b, c]) => `트인 끝(X${a} Y${b})의 밖에 공구가 빠져나갈 자리가 없습니다. 공구와 「소재의 옆에서 뗄 거리」를 더한 지름 ${c}의 자리가 비어 있어야 합니다.`,
   'slot-side': ([a, b]) => `홈의 벽이 X${a} Y${b}의 곁에서 소재 밖으로 나갑니다. 끝이 밖으로 나가는 홈이면 그 끝을 「트임」으로 고르십시오.`,
+  'ring-small': ([a]) => `고리의 안쪽 벽이 없어집니다. 넣은 지름이나 선에서 안쪽으로 홈의 폭(${a})이 들어갈 자리가 없습니다.`,
+  'ring-through': ([a, b]) => `고리 모양의 홈의 바닥(Z${a})이 소재의 바닥(Z${b})까지 내려갑니다. 가운데가 떨어집니다.`,
   'tee-none': ([a, b]) => `머리의 폭(${a})이 목의 폭(${b})보다 넓지 않습니다.`,
   'tee-wide': ([a, b]) => `T홈 커터의 머리(${a})가 넣은 머리의 폭(${b})보다 굵습니다.`,
   'tee-neck': ([a, b]) => `머리의 폭을 내려고 옆으로 비키면 커터의 목이 ${a}의 폭을 지납니다. 목의 홈(${b})에 한쪽 0.1 mm의 틈이 없어 벽에 닿습니다. 머리가 더 굵거나 목이 더 가는 커터를 쓰십시오.`,
@@ -239,6 +258,7 @@ export const SLOT_FAULT: Record<Exclude<SlotFault, 'over' | 'left' | 'island' | 
   hand: '홈의 두 벽이 같은 쪽(하향이나 상향)으로 깎이지 않습니다.',
   head: 'T홈 커터가 살 속에서 위아래로 가거나 급속으로 갑니다.',
   neck: 'T홈 커터의 목이 홈의 벽에 닿습니다.',
+  ramp: '넣은 각보다 가파르게 내려갑니다.',
 };
 /**
  * 서로 만나지 않는 홈과 홈 사이에 남는 가장 얇은 살(벽과 벽, T홈이면 머리와 머리). 폭보다 두꺼우면 말하지 않는다. 가로지르는 홈은 이어진 것이 맞다.

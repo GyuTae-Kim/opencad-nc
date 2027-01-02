@@ -31,6 +31,7 @@
  */
 import { drawn, drills, lowOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftPart } from './craft';
 import { Walls, along, peak, tracks } from './craft-draw';
+import { pastOf } from './craft-edge';
 import { pointOf } from './craft-holes';
 import { shapeEdges } from './craft-loose';
 import { slotWidth } from './craft-slot';
@@ -48,6 +49,10 @@ export interface Hold {
   grip: number;
   /** 부품의 밑에서 그 아래의 것(평행대 밑의 바이스 바닥)까지 비어 있는 높이 */
   under: number;
+  /** 659차: 무는 옆을 따라 잰 조의 폭과 그 가운데(그 물림의 좌표), 조의 두께. 넣지 않은 쪽으로는 끝없이 이어진 것으로 본다 */
+  wide?: number | null;
+  mid?: number | null;
+  thick?: number | null;
 }
 export interface FlipAsk {
   first: CraftJob;
@@ -74,10 +79,10 @@ export interface FlipPlan {
   /** 영점을 댄 데: 첫 물림에서 본 옆(−1 · 0 · 1) */
   seat: readonly [Side3, Side3];
   /** 첫 물림에서 바깥을 모두 걷어 낸 부품의 둘레와 그 바닥(없으면 null). through = 소재의 바닥까지 */
-  waist: { edges: Edge[][]; box: Box; floor: number; through: boolean } | null;
+  waist: { edges: Edge[][]; box: Box; floor: number; through: boolean; leave: number } | null;
   stock: Pick<CraftJob, 'stock' | 'origin' | 'mid'>;
 }
-export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done' | 'pilot' | 'pilot-point' | 'thread-meet' | 'boss-made' | 'letter-off';
+export type FlipReason = 'thin' | 'face' | 'thick' | 'seat-none' | 'seat-hidden' | 'pieces' | 'step' | 'flat' | 'bare' | 'grip' | 'jaw' | 'jaw-safe' | 'under' | 'axis' | 'open' | 'rest' | 'over' | 'left' | 'done' | 'pilot' | 'pilot-point' | 'thread-meet' | 'boss-made' | 'letter-off';
 /** setup = 몇째 물림의 것인가(0 = 둘 모두), part = 그 물림의 몇째 가공인가(-1이면 모두의 값) */
 export interface FlipWhy {
   setup: 0 | 1 | 2;
@@ -107,7 +112,7 @@ export function planFlip(ask: FlipAsk): { ok: true; plan: FlipPlan } | { ok: fal
   const skins = floor < Infinity ? first.parts.filter((p) => outer(p) && p.floor + p.under <= floor + TINY) : [];
   const leave = skins.reduce((q, p) => Math.min(q, p.leave), Infinity);
   const edges = skins.flatMap((p) => (p.leave > leave ? [] : p.kind === 'outline' ? p.draw!.loops : [shapeEdges(p)])).filter((l, k, all) => !all.slice(0, k).some((q) => ((a, b) => a.every((v, i) => Math.abs(v - b[i]!) < tol))(boxOf(q), boxOf(l))));
-  const waist = edges.length ? { edges, box: grown(boxOf(edges.flat()), leave), floor, through: floor <= bottom + TINY } : null;
+  const waist = edges.length ? { edges, box: grown(boxOf(edges.flat()), leave), floor, through: floor <= bottom + TINY, leave } : null;
   if (waist?.through && edges.length > 1) no(1, 'pieces', edges.length);
   if (ask.on === 'outline' && !waist) no(2, 'seat-none');
   // 뒤집으면 첫 물림에서 깎지 않은 소재가 위에서 그 옆을 가린다
@@ -126,6 +131,9 @@ export function planFlip(ask: FlipAsk): { ok: true; plan: FlipPlan } | { ok: fal
 }
 /** 첫 물림의 자리를 둘째 물림의 자리로 */
 export const flipped = ({ ask, at }: Pick<FlipPlan, 'ask' | 'at'>, x: number, y: number): [number, number] => (ask.axis === 'x' ? [x - at[0], at[1] - y] : [at[0] - x, y - at[1]]);
+
+/** 둘째 물림의 가로(0)나 세로(1) 자리를 첫 물림의 것으로 */
+const homeAt = ({ ask, at }: Pick<FlipPlan, 'ask' | 'at'>, k: 0 | 1, v: number): number => ((ask.axis === 'x') === (k === 0) ? v + at[k] : at[k] - v);
 
 /** 토막 하나를 거울에 비친 자리로 */
 const mirrored = (plan: Pick<FlipPlan, 'ask' | 'at'>) => (e: Edge): Edge => {
@@ -198,6 +206,40 @@ export function turnJob(plan: FlipPlan, asked: readonly CraftPart[]): { ok: true
   return { ok: true, job: { ...plan.stock, safe, gap: first.gap, clear: first.clear, ...(first.mm === undefined ? {} : { mm: first.mm }), parts: asked.map((p) => turnPart(plan, p)) } };
 }
 
+/**
+ * 659차: 첫 물림에서 바닥까지 뚫어 둘째 물림에는 없는 데(둘째의 좌표). 막힌 포켓은 둘째에서 보면 살의 밑에 있으므로 비어 있지 않다.
+ * 트인 끝이 빠져나갈 자리와 홈의 벽에서 부품의 옆까지를 이것으로 본다
+ */
+export function goneOf(plan: FlipPlan, one: { job: CraftJob; cuts: readonly CraftCut[] }): NonNullable<CraftJob['gone']> {
+  const { bottom } = one.job.stock;
+  const edge = mirrored(plan);
+  const through = (z: number): boolean => z <= bottom + TINY;
+  const past = one.cuts.flatMap((c) => {
+    const p = one.job.parts[c.part]!;
+    const r = p.tool.dia / 2;
+    if (p.kind === 'tee' || p.kind === 'thread' || p.kind === 'edge' || p.letter) return [];
+    if (drills(p.kind)) return p.cycle === 'spot' || p.cycle === 'tap' || p.cycle === 'sink' || !through(p.floor + (p.cycle === 'flat' || p.cycle === 'ream' ? 0 : r)) ? [] : [{ r, runs: c.holes.map(([x, y]) => ({ e: edge(lineEdge(x, y, x, y)), z: -Infinity })), floors: [] }];
+    const runs = pastOf(c, r).runs.filter((q) => through(q.z));
+    return runs.length ? [{ r, runs: runs.map((q) => ({ e: edge(q.e), z: -Infinity })), floors: [] }] : [];
+  });
+  return { past, edges: plan.waist?.through ? plan.waist.edges.map((l) => l.map(edge)) : null, leave: plan.waist?.leave ?? 0 };
+}
+/** 659차: 둘째 물림의 소재에서 첫 물림이 바닥까지 잘라 낸 데를 비운 높이(격자의 마디마다). grid = 첫 글로 깎은 높이, job = 둘째의 일 */
+export function leftOver(plan: FlipPlan, { h, spec: s }: HeightGrid, job: CraftJob): Float32Array {
+  const own = plan.waist?.through ? new Mask(s).inside(plan.waist.edges) : null;
+  const side = own ? new Mask(s).near(plan.waist!.edges.flat(), plan.waist!.leave + Math.hypot(s.dx, s.dy)) : null;
+  const { x, y, hx, hy } = stockShape(job);
+  const out = new Float32Array(h.length);
+  const { bottom } = plan.ask.first.stock;
+  for (let j = 0, n = 0; j < s.ny; j++)
+    for (let i = 0; i < s.nx; i++, n++) {
+      const [u, v] = flipped(plan, s.x0 + i * s.dx, s.y0 + j * s.dy);
+      const k = Math.round((v - y + hy) / s.dy) * s.nx + Math.round((u - x + hx) / s.dx);
+      out[k] = h[n]! <= bottom + 1e-6 || (own && !own[n] && !side![n]) ? job.stock.bottom : job.stock.top;
+    }
+  return out;
+}
+
 // ───────────────────────── 물림 ─────────────────────────
 
 /** 물림 하나에서 본 것 */
@@ -211,6 +253,8 @@ export interface HoldFacts {
   /** 조에 마주 닿는 곧은 길이와, 그 가운데 가장 낮게 닿는 높이(첫 물림에서는 온 높이) */
   long: number;
   high: number;
+  /** 659차: 조의 가운데 높이에서 잰, 무는 옆과 첫 물림에서 깎은 데 사이의 가장 얇은 벽(마디로 재어 칸 하나만큼 얇게 말한다. 둘째 물림에서만, 없으면 null)과 그 자리(첫 물림의 좌표) */
+  weak: { t: number; x: number; y: number } | null;
   /** 조의 바깥 위를 지나는 가장 낮은 공구 끝이 조에서 얼마나 위인가(지나지 않으면 null) */
   over: number | null;
   /** 받침보다 아래로 나가는 가장 깊은 데 */
@@ -234,7 +278,7 @@ export function* seeHold(plan: FlipPlan, setup: 1 | 2, job: CraftJob, cuts: read
   const tol = 0.01 / (job.mm ?? 1);
   const { bottom: low, top } = job.stock;
   const jaw = way === 'none' ? -Infinity : low + grip;
-  const facts: HoldFacts = { jaw, low, sides: null, cut: false, long: 0, high: grip, over: null, below: 0 };
+  const facts: HoldFacts = { jaw, low, sides: null, cut: false, long: 0, high: grip, weak: null, over: null, below: 0 };
   const a = way === 'y' ? 1 : 0;
   if (way !== 'none') {
     if (grip > top - low - TINY) no(-1, 'grip', grip, top - low);
@@ -248,7 +292,11 @@ export function* seeHold(plan: FlipPlan, setup: 1 | 2, job: CraftJob, cuts: read
     const box = own ? waist.box : raw;
     const outline = own ? waist.edges.flat() : [lineEdge(raw[0], raw[1], raw[2], raw[1]), lineEdge(raw[2], raw[1], raw[2], raw[3]), lineEdge(raw[2], raw[3], raw[0], raw[3]), lineEdge(raw[0], raw[3], raw[0], raw[1])];
     const tight = own ? boxOf(outline) : raw;
-    const runs = flats(outline, a, tight[a], tight[a + 2]!, tol);
+    const all = flats(outline, a, tight[a], tight[a + 2]!, tol);
+    // 659차: 조의 폭과 가운데를 넣었으면 그 사이만 닿는다. 가운데는 그 물림의 좌표로 넣으므로 첫 물림의 것으로 되돌린다
+    const { wide = null, mid = null } = plan.ask.hold[setup];
+    const on = wide === null || mid === null ? null : ((c) => [c - wide / 2, c + wide / 2] as const)(setup === 1 ? mid : homeAt(plan, a ? 0 : 1, mid));
+    const runs = on ? all.flatMap(([u, v]): [number, number][] => (Math.min(v, on[1]) - Math.max(u, on[0]) > tol ? [[Math.max(u, on[0]), Math.min(v, on[1])]] : [])) : all;
     facts.cut = own;
     // ── 조에 정말 닿는 길이: 첫 물림에서 옆으로 트인 포켓과 모따기를 뺀다 ──
     if (setup === 1 || !grid) facts.long = runs.reduce((q, [u, v]) => q + v - u, 0);
@@ -264,18 +312,36 @@ export function* seeHold(plan: FlipPlan, setup: 1 | 2, job: CraftJob, cuts: read
             return grid.h[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))]! - rest + grip;
           });
           const least = Math.min(h[0]!, h[1]!);
+          // 벽의 안쪽: 조의 가운데 높이보다 깊이 깎인 첫 마디까지
+          for (const side of [0, 1] as const) {
+            if (h[side]! <= grip / 2) continue;
+            const [step2, most] = a ? [dy, ny] : [dx, nx];
+            const line = Math.min((a ? nx : ny) - 1, Math.max(0, a ? Math.round((t - x0) / dx) : Math.round((t - y0) / dy)));
+            const wall = box[a + 2 * side]!;
+            const from = (wall - (a ? y0 : x0)) / step2;
+            for (let q = side ? Math.floor(from - 1.5) : Math.ceil(from + 1.5); q >= 0 && q < most; q += side ? -1 : 1) {
+              const thin = Math.abs(q - from) * step2 - step2;
+              // 맞은편 옆까지 비지 않았으면 벽이 아니라 온 부품이다
+              if (Math.abs(q - from) > (box[a + 2]! - box[a]!) / step2 - 1.5 || (facts.weak && thin >= facts.weak.t)) break;
+              if (grid.h[a ? q * nx + line : line * nx + q]! - rest + grip > grip / 2) continue;
+              facts.weak = { t: Math.max(0, thin), x: a ? t : wall, y: a ? wall : t };
+              break;
+            }
+          }
           if (least <= tol) continue;
           facts.long += (v - u) / n;
           facts.high = Math.min(facts.high, least);
         }
       }
     }
-    if (!(facts.long > tol)) no(-1, 'flat');
+    if (!all.length) no(-1, 'flat');
+    else if (!(facts.long > tol)) no(-1, 'bare');
     const ends = [box[a], box[a + 2]!];
     facts.sides = setup === 1 ? (ends as [number, number]) : (ends.map((v) => flipped(plan, a ? 0 : v, a ? v : 0)[a]).sort((p, q) => p - q) as [number, number]);
   }
   // ── 지나는 길마다: 조의 윗면보다 낮게 조의 쪽으로 나가거나, 받침 밑의 것에 닿는가 ──
   let n = 0;
+  const sized = ((h) => (h.thick ?? null) !== null || ((h.wide ?? null) !== null && (h.mid ?? null) !== null))(plan.ask.hold[setup]);
   for (const c of cuts) {
     const p = job.parts[c.part]!;
     const { cone, dia } = p.tool;
@@ -292,7 +358,8 @@ export function* seeHold(plan: FlipPlan, setup: 1 | 2, job: CraftJob, cuts: read
       const r = z < jaw ? wide(z) : dia / 2;
       if (b[a] - r >= facts.sides![0] - TINY && b[a + 2]! + r <= facts.sides![1] + TINY) return;
       if (z >= jaw + TINY) facts.over = Math.min(facts.over ?? Infinity, z - jaw);
-      else {
+      // 조의 크기를 넣었으면 바깥이 모두 막힌 것이 아니다: 닿는지는 craft-hold.ts가 자리까지 본다
+      else if (!sized) {
         hit = true;
         no(c.part, 'jaw', e.bx, e.by, z, jaw);
       }

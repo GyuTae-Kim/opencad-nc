@@ -172,6 +172,7 @@ const HEAD_SITES: Readonly<Record<string, readonly string[]>> = {
   // 656차: 숨은선을 모아 보이는 칸의 제목
   'src/app/craft-back-ui.ts': ['h4'],
   'src/app/craft-flip-ui.ts': ['h4'],
+  'src/app/craft-hold-ui.ts': ['h4'],
   'src/app/craft-holes-ui.ts': ['h5', 'h5'],
   'src/app/craft-section-ui.ts': ['h4'],
   'src/app/craft-turn-ui.ts': ['h3', 'h4', 'h4', 'h4', 'h4'],
@@ -224,6 +225,7 @@ const CLASS_SITES: Readonly<Record<string, readonly string[]>> = {
   'src/app/rest-ui.ts': ['ce-head'],
   'src/app/craft-back-ui.ts': ['cr-title'],
   'src/app/craft-flip-ui.ts': ['cr-title'],
+  'src/app/craft-hold-ui.ts': ['cr-title'],
   'src/app/craft-section-ui.ts': ['cr-title'],
   'src/app/craft-turn-ui.ts': ['ce-head', 'cr-title', 'cr-title'],
   'src/app/craft-two-ui.ts': ['cr-title'],

@@ -108,7 +108,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/craft-holes-ui.ts', "const nos = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 653차 묶음의 구멍의 번호(칸 앞의 보이는 글 「번호」를 담음)'],
   ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 650차 단면으로 읽을 선의 번호(칸 앞의 보이는 글과 같음)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '#24 통과 — 648차 윤곽 · 섬 · 구멍의 번호(칸 앞의 보이는 글과 같음)'],
-  ['src/app/craft-slot-ui.ts', "'aria-label': '홈의 가운데 줄이 될 선의 번호'", 1, '#24 통과 — 658차 홈의 가운데 줄이 될 선의 번호(칸 앞의 보이는 글과 같음)'],
+  ['src/app/craft-slot-ui.ts', "maxlength: 2000, 'aria-label': label, value: this.host", 1, '#24 통과 — 658차 홈의 가운데 줄이 될 선의 번호, 659차부터 고리 홈의 닫힌 선도(칸 앞의 보이는 글과 같음)'],
   ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '#24 통과 — 648차 붙임살의 자리(칸 앞의 보이는 글에 단위까지)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#30 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#2 통과 — 단면 위치 밀대(곁 값 글 「X = 12.5 mm」·연 버튼 「단면」)'],

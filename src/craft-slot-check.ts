@@ -7,6 +7,7 @@
  * | 바닥의 높이에서(T홈의 머리는 높이마다) 두 벽과 막힌 끝의 모든 점을 0.01 mm 안까지 지났다 | left |
  * | 층마다 안에 지나지 않은 데가 없다 | island |
  * | 바닥과 층의 깊이, 날의 높이, 머리의 높이를 나눈 사이 | deep · step |
+ * | 비스듬히 내려가는 이동은 넣은 각보다 가파르지 않다(659차. 적는 자리로 두 칸 반까지) | ramp |
  * | 벽을 만지며 가는 이동은 모두 한쪽(하향이나 상향)이다 | hand |
  * | T홈의 커터는 머리가 들어갈 만큼 비어 있는 데에서만 위아래로 가고, 살 속에서 급속으로 가지 않는다 | head |
  * | T홈의 커터의 목이 홈의 목 벽에 닿지 않는다 | neck |
@@ -16,7 +17,8 @@
  */
 import type { CraftPart } from './craft';
 import { Walls } from './craft-draw';
-import { SLOT_GAP, roomy, slotWidth } from './craft-slot';
+import type { Air } from './craft-edge';
+import { SLOT_GAP, slotWidth } from './craft-slot';
 import { stretched } from './craft-line';
 import { MOVE_ARC, MOVE_RAPID, type NcArcs, type NcMoves } from './model';
 import { reversed } from './outline';
@@ -29,11 +31,11 @@ export interface SlotFact {
   /** 머리의 높이(날이 지난 가장 낮은 데에서 가장 높은 데까지. T홈만) */
   high: number | null;
 }
-export type SlotFault = 'over' | 'left' | 'island' | 'deep' | 'step' | 'hand' | 'head' | 'neck' | 'rapid';
+export type SlotFault = 'over' | 'left' | 'island' | 'deep' | 'step' | 'hand' | 'head' | 'neck' | 'rapid' | 'ramp';
 type Moves = Pick<NcMoves, 'count' | 'kind' | 'points' | 'line' | 'arc'>;
 
-/** air = 그 높이까지 비어 있는가(소재의 밖 · 앞의 가공이 깎은 데. T홈의 커터를 넣고 뺄 데를 본다) */
-export function* measureSlot(p: CraftPart, top: number, from: number, to: number, m: Moves, arcs: Pick<NcArcs, 'center' | 'sweep'>, mm: number, tol: number, air: (x: number, y: number, z: number) => boolean): Generator<void, { fault: SlotFault; line: number } | { floor: number; step: number; thin: number; thick: number; fact: SlotFact }> {
+/** clear = 소재의 옆에서 뗄 거리, air = 그 높이까지 비어 있는가(소재의 밖 · 앞의 가공이 깎은 데. T홈의 커터를 넣고 뺄 데를 본다) */
+export function* measureSlot(p: CraftPart, top: number, from: number, to: number, m: Moves, arcs: Pick<NcArcs, 'center' | 'sweep'>, mm: number, tol: number, clear: number, air: Pick<Air, 'clear' | 'disc'>): Generator<void, { fault: SlotFault; line: number } | { floor: number; step: number; thin: number; thick: number; fact: SlotFact }> {
   const s = p.slot!;
   const r = p.tool.dia / 2;
   const tee = s.head;
@@ -77,9 +79,11 @@ export function* measureSlot(p: CraftPart, top: number, from: number, to: number
     }
     return out;
   };
-  /** 머리가 그 자리의 그 높이에 놓일 수 있나: 이미 뚫린 구멍 안이거나, 비어 있거나, 목의 홈을 지나갈 만큼 가늘다 */
+  /** 머리가 그 자리의 그 높이에 놓일 수 있나: 이미 뚫린 구멍 안이거나, 비어 있거나, 목의 홈을 지나갈 만큼 가늘다. 트인 끝의 밖이면 넣은 여유까지 비어 있어야 한다(659차) */
   const room = (x: number, y: number, z: number): boolean => {
-    return s.holes.some((d, k) => d !== null && Math.hypot(x - ends[k]![0], y - ends[k]![1]) + r <= d / 2 + tol) || roomy(x, y, r, z, air);
+    if (s.holes.some((d, k) => d !== null && Math.hypot(x - ends[k]![0], y - ends[k]![1]) + r <= d / 2 + tol)) return true;
+    const k = Math.hypot(x - ends[0][0], y - ends[0][1]) <= Math.hypot(x - ends[1][0], y - ends[1][1]) ? 0 : 1;
+    return air.disc(x, y, x, y, s.open[k] ? r + clear - 2 * tol : r, z);
   };
 
   // ── 이동마다 ──
@@ -118,6 +122,7 @@ export function* measureSlot(p: CraftPart, top: number, from: number, to: number
       if (tee && (!flat || !room(x1, y1, low))) return no('head', line);
       // 살 속에서 비스듬히 올라가는 이송은 없다: 바닥이 기운다
       if (!flat && z1 > z0) return no('deep', line);
+      if (!flat && !tee && p.enter !== 'plunge' && z0 - z1 > 1.02 * lengthOf(e) * Math.tan((p.angle * Math.PI) / 180) + (mm > 1 ? 2.5e-4 : 2.5e-3)) return no('ramp', line);
       if (flat) continue;
     }
     if (tee && fresh && !within(e, tee.neck / 2 - tee.shank / 2 - SLOT_GAP / mm / 2)) return no('neck', line);
@@ -201,8 +206,8 @@ export function* measureSlot(p: CraftPart, top: number, from: number, to: number
         }
       }
     }
-    // 막힌 끝의 둥근 데와, 비스듬히 트인 끝에서 늦게 끝나는 벽까지의 살
-    for (const k of [0, 1] as const) {
+    // 막힌 끝의 둥근 데와, 비스듬히 트인 끝에서 늦게 끝나는 벽까지의 살(고리에는 끝이 없다)
+    for (const k of s.ring ? [] : ([0, 1] as const)) {
       const l = k ? s.line : reversed(s.line);
       const [x, y, u, v] = walls(l[l.length - 1]!, 1);
       if (s.open[k]) {
@@ -211,7 +216,7 @@ export function* measureSlot(p: CraftPart, top: number, from: number, to: number
           for (let q = 0; q < far; q += r / 8) {
             const w = ((half - skin) * j) / parts;
             const [a, b] = [x + v * q + u * w, y - u * q + v * w];
-            if (air(a, b, z)) break;
+            if (air.clear(a, b, z)) break;
             if (need(a, b) > tol) return no('left', from);
           }
         continue;

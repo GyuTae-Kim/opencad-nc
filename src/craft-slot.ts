@@ -12,13 +12,18 @@
  * 폭의 공차가 있으면 폭은 공차의 가운데다. 공차가 있는 홈을 다듬지 않고 한 번에 깎지 않는다: 한 벽은 하향, 한 벽은 상향이라 두 벽이 다르게 나온다.
  *
  * **트인 끝**(mouth): 끝점의 바로 밖이 그 깊이까지 비어 있어야 하고(소재의 밖이나 앞의 가공이 더 깊이 깎은 데), 줄을 늘여 공구가 여유(clear)까지 모두 빠져나가는 첫 자리까지 간다.
+ * 여유는 공구의 둘레에서 남은 살(소재에서 앞의 가공이 깎은 데를 뺀 것)까지다. 659차부터 넣은 값보다 작은 자리를 내주지 않는다.
  * 비스듬히 트인 끝의 늦게 끝나는 벽도 그동안 다 깎인다. 빠져나가는 길에 맞은편 벽이나 섬이 있으면 짓지 않는다.
+ *
+ * **고리 모양의 홈**(659차 — O링 홈): 줄이 닫혀 있다(ring). 끝이 없으므로 넣고 뺄 데도 없이 줄을 돌며 비스듬히 내려가고, 층마다 바깥쪽과 안쪽으로 번갈아 넓힌다. 바깥벽은 반시계로, 안벽은 시계로 돌아 두 벽이 모두 하향이다.
+ * 다듬질은 벽마다 접하는 원호로 들어가고 나와, 벽에 공구가 멈춘 자국을 내지 않는다. 바닥까지 뚫으면 가운데가 떨어지므로 짓지 않는다. 밑이 넓은 고리 홈(더브테일)은 커터를 넣을 구멍이 있어야 해 짓지 않는다.
  *
  * 일의 양: 층 수 × 토막 수 + 줄의 길이 ÷ (폭 ÷ 8) × 곁의 토막 수.
  */
 import { Walls, Way, holds, type DrawStep } from './craft-draw';
+import type { Air } from './craft-edge';
 import { stretched } from './craft-line';
-import { reversed } from './outline';
+import { areaOf, reversed } from './outline';
 import { Road, Shelf, arcEdge, distanceTo, headingAt, lengthOf, lineEdge, part, pointAt, shifted, type Edge, type P2, type Rim } from './rest-curve';
 
 /** T홈의 머리를 깎을 때만: 목의 폭, 머리의 높이, 커터의 목의 지름, 날 끝에서 굵은 자루까지 */
@@ -31,6 +36,8 @@ export interface SlotHead {
 export interface SlotDraw {
   /** 가운데 줄. 막힌 끝이면 둥근 끝의 가운데까지 */
   line: Edge[];
+  /** 659차: 고리 모양이다(line이 닫혀 있다). open과 holes는 쓰지 않는다 */
+  ring?: boolean;
   /** 두 끝이 트였는가 */
   open: readonly [boolean, boolean];
   /** 막힌 끝점에 이미 뚫려 있는 넓은 구멍의 지름(T홈의 머리에서만 본다) */
@@ -45,7 +52,7 @@ export interface SlotDraw {
   flute: number;
   head: SlotHead | null;
 }
-export type SlotReason = 'slot-short' | 'slot-bend' | 'slot-curve' | 'slot-self' | 'slot-thin' | 'slot-tight' | 'slot-long' | 'slot-inside' | 'slot-mouth' | 'slot-side' | 'tee-none' | 'tee-wide' | 'tee-neck' | 'tee-tall' | 'tee-reach' | 'tee-through' | 'tee-flange' | 'tee-shallow' | 'tee-hole' | 'tee-shut' | 'deep-ramp' | 'many';
+export type SlotReason = 'slot-short' | 'slot-bend' | 'slot-curve' | 'slot-self' | 'slot-thin' | 'slot-tight' | 'slot-long' | 'slot-inside' | 'slot-mouth' | 'slot-side' | 'ring-through' | 'ring-small' | 'tee-none' | 'tee-wide' | 'tee-neck' | 'tee-tall' | 'tee-reach' | 'tee-through' | 'tee-flange' | 'tee-shallow' | 'tee-hole' | 'tee-shut' | 'deep-ramp' | 'many';
 interface SlotAsk {
   slot: SlotDraw;
   dia: number;
@@ -66,7 +73,7 @@ interface SlotAsk {
   /** 소재의 네모까지(안이면 +) */
   inside(x: number, y: number): number;
   /** 그 높이까지 비어 있는가(소재의 밖 · 앞의 가공이 깎은 데) */
-  air(x: number, y: number, z: number): boolean;
+  air: Pick<Air, 'clear' | 'disc'>;
 }
 export interface SlotMade {
   steps: DrawStep[];
@@ -82,12 +89,6 @@ export interface SlotMade {
   side: { x: number; y: number; t: number } | null;
 }
 
-/** 그 자리의 반지름 r 안이 모두 비어 있나(가는 살의 끝까지: 한가운데와 네 겹의 48점) */
-export function roomy(x: number, y: number, r: number, z: number, air: (x: number, y: number, z: number) => boolean): boolean {
-  if (!air(x, y, z)) return false;
-  for (let q = 1; q <= 4; q++) for (let i = 0; i < 48; i++) if (!air(x + ((r * q) / 4) * Math.cos((i * Math.PI) / 24), y + ((r * q) / 4) * Math.sin((i * Math.PI) / 24), z)) return false;
-  return true;
-}
 /** 꺾였다고 볼 각(라디안)과, 겹치는 몫 */
 const BEND = 1e-3;
 const LAP = 0.98;
@@ -129,14 +130,22 @@ function ring(l: readonly Edge[], v: number, open: readonly [boolean, boolean], 
   const [far, near, right, left] = [cap(l, v, open[1], tiny), cap(back, v, open[0], tiny), moved(l, -v), moved(back, -v)];
   return up ? reversed([...left, ...near, ...right, ...far]) : [...far, ...left, ...near, ...right];
 }
-/** 홈의 둘레 */
-export const slotRim = (s: Pick<SlotDraw, 'line' | 'open'>, half: number): Edge[] => ring(s.line, half, s.open, false, 0);
+/** 홈의 둘레. 고리 모양이면 바깥벽과 안벽을 이어 적은 것이다(slotRims로 나눈다) */
+export const slotRim = (s: Pick<SlotDraw, 'line' | 'open' | 'ring'>, half: number): Edge[] => (s.ring ? [...moved(s.line, half), ...moved(s.line, -half)] : ring(s.line, half, s.open, false, 0));
+/** 닫힌 줄을 바깥으로 by만큼 옮긴 것(안으로면 −). 굽은 데의 반지름보다 많이 들어가 옮길 수 없으면 빈 줄: 짧다고 말하게 한다 */
+export function ringLine(l: readonly Edge[], by: number): Edge[] {
+  const ccw = areaOf(l) > 0 ? [...l] : reversed(l);
+  if (Math.abs(by) < 1e-12) return ccw;
+  return ccw.some((e) => e.r && e.r + Math.sign(e.sweep) * by <= 1e-9) ? [] : moved(ccw, -by);
+}
+/** 그림에 그릴 둘레들 */
+export const slotRims = (s: Pick<SlotDraw, 'ring'>, rim: readonly Edge[]): Edge[][] => (s.ring ? [rim.slice(0, rim.length / 2), rim.slice(rim.length / 2)] : [[...rim]]);
 
 /** 줄이 홈이 될 수 있는가: 길이 · 꺾임 · 굽은 정도 · 스스로 붙음 */
-function shapeFault(l: readonly Edge[], half: number, fine: number): [SlotReason, ...number[]] | null {
+function shapeFault(l: readonly Edge[], half: number, fine: number, ring = false): [SlotReason, ...number[]] | null {
   if (!l.length || slotLength(l) < fine) return ['slot-short', ...(l.length ? headOf(l) : [0, 0])];
   for (const [k, e] of l.entries()) {
-    const next = l[k + 1];
+    const next = l[k + 1] ?? (ring ? l[0] : undefined);
     if (next) {
       const [[ax, ay], [bx, by]] = [headingAt(e, 1), headingAt(next, 0)];
       const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
@@ -162,7 +171,9 @@ function shapeFault(l: readonly Edge[], half: number, fine: number): [SlotReason
       let hit = false;
       shelf.near(x, y, 2 * half, (_, k) => {
         const b = bits[k]!;
-        const far = Math.min(Math.abs(b.at - here), Math.abs(b.at + lengthOf(b.e) - here));
+        const along = Math.min(Math.abs(b.at - here), Math.abs(b.at + lengthOf(b.e) - here));
+        // 고리에서는 두 쪽 가운데 가까운 쪽으로
+        const far = ring ? Math.min(along, at - Math.max(Math.abs(b.at - here), Math.abs(b.at + lengthOf(b.e) - here))) : along;
         hit = far > Math.PI * half + 1e-9 && distanceTo(b.e, x, y) < 2 * half - fine;
         return hit;
       });
@@ -179,7 +190,7 @@ function mouth(a: SlotAsk, [x, y]: P2, [hx, hy]: P2, half: number, z: number): n
   const r = a.dia / 2;
   const d = Math.max(0, half - r);
   const c = Math.max(a.clear, SLOT_GAP / a.mm);
-  if (!a.air(x, y, z)) return ['slot-inside', x, y];
+  if (!a.air.clear(x, y, z)) return ['slot-inside', x, y];
   const step = Math.min(r / 6, Math.max(c / 1.5, r / 16));
   const far = Math.ceil((4 * (half + r) + c) / step);
   const wide = Math.ceil((d + r + c) / step);
@@ -188,7 +199,7 @@ function mouth(a: SlotAsk, [x, y]: P2, [hx, hy]: P2, half: number, z: number): n
   const seen = new Uint8Array((far + 2 * base + 1) * rows);
   const clear = (i: number, j: number): boolean => {
     const k = (i + base) * rows + j + wide;
-    return (seen[k] ||= a.air(x + hx * i * step - hy * j * step, y + hy * i * step + hx * j * step, z) ? 1 : 2) === 1;
+    return (seen[k] ||= a.air.clear(x + hx * i * step - hy * j * step, y + hy * i * step + hx * j * step, z) ? 1 : 2) === 1;
   };
   /** t만큼 나갔을 때 공구와 여유가 닿는 데가 모두 비어 있나 */
   const free = (i: number): boolean => {
@@ -200,15 +211,10 @@ function mouth(a: SlotAsk, [x, y]: P2, [hx, hy]: P2, half: number, z: number): n
     }
     return true;
   };
-  /** 그물의 사이까지: 공구와 여유의 테두리를 5도마다 */
+  /** 그물의 사이까지: 남은 살의 귀가 그물보다 가늘 수 있다. 앞 판은 테두리를 5도마다 보아 넣은 여유보다 0.3 mm 가까운 자리를 내주었다 */
   const round = (t: number): boolean => {
-    for (let q = 0; q < 72; q++) {
-      const [u, v] = [(r + c) * Math.cos((q * Math.PI) / 36), (r + c) * Math.sin((q * Math.PI) / 36)];
-      const w = v + (v < -1e-9 ? -d : d);
-      if (!a.air(x + hx * (t + u) - hy * w, y + hy * (t + u) + hx * w, z)) return false;
-    }
-    // 목의 홈이 소재의 귀를 스치면 그물보다 가는 살이 남아 있을 수 있다: 커터를 넣는 자리는 다시 읽어 볼 때와 같은 점에서 본다
-    return !a.slot.head || roomy(x + hx * t, y + hy * t, r, z, a.air);
+    const [u, v] = [x + hx * t, y + hy * t];
+    return a.air.disc(u + hy * d, v - hx * d, u - hy * d, v + hx * d, r + c, z);
   };
   for (let i = 0; i <= far; i++) {
     if (!free(i) || !round(i * step)) continue;
@@ -255,7 +261,7 @@ function flank(a: SlotAsk, half: number, fine: number): SlotMade['side'] | [Slot
   }
   for (const [k, q] of spots.entries()) if (!free[k] && (q.walls[0] < -fine || q.walls[1] < -fine)) return ['slot-side', q.x, q.y];
   for (const k of [0, 1] as const) {
-    if (open[k]) continue;
+    if (open[k] || a.slot.ring) continue;
     const q = spots[k ? n : 0]!;
     const [hx, hy] = road.heading(k ? L : 0);
     for (let i = -6; i <= 6; i++) {
@@ -280,7 +286,7 @@ function flank(a: SlotAsk, half: number, fine: number): SlotMade['side'] | [Slot
     for (const v of [1, -1]) ray(q.x - v * hy * half, q.y + v * hx * half, -v * hy, v * hx);
   }
   for (const k of [0, 1] as const) {
-    if (open[k]) continue;
+    if (open[k] || a.slot.ring) continue;
     const q = spots[k ? n : 0]!;
     const [hx, hy] = road.heading(k ? L : 0);
     for (let i = -6; i <= 6; i++) {
@@ -320,7 +326,9 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
     if (floor <= a.bottom + 1e-9) return ['tee-through', floor, a.bottom];
   }
   const own = slotWidth(s, a.dia) / 2;
-  const fault = shapeFault(s.line, own, fine);
+  if (s.ring && !s.line.length) return ['ring-small', s.wide];
+  if (s.ring && floor <= a.bottom + 1e-9) return ['ring-through', floor, a.bottom];
+  const fault = shapeFault(s.line, own, fine, s.ring);
   if (fault) return fault;
   yield;
   const side = flank(a, own, fine);
@@ -343,6 +351,7 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
   const made = { road: reached, rim: slotRim(s, own), half, side };
   const way = new Way(5e4 / mm, fine);
   const lap = Math.min(a.side, LAP * a.dia);
+  if (s.ring) return yield* looped(a, made, way, offsets(half - s.skin, lap, fine), fine, tiny);
   let L = reached;
   let open = [...s.open] as [boolean, boolean];
   const turn = (): void => {
@@ -377,7 +386,7 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
       if (s.open[k]) return true;
       const [x, y] = ends[k];
       const bore = s.holes[k];
-      return (bore !== null && bore / 2 >= rim - 1e-9) || roomy(x, y, rim, floor, a.air);
+      return (bore !== null && bore / 2 >= rim - 1e-9) || a.air.disc(x, y, x, y, rim, floor);
     };
     const enter: [boolean, boolean] = [fits(0), fits(1)];
     if (!enter[0] && !enter[1]) {
@@ -398,7 +407,7 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
         const [x, y] = pointAt(e, i / m);
         for (let q = 0; q < 12; q++) {
           const [u, v] = [x + shank * Math.cos((q * Math.PI) / 6), y + shank * Math.sin((q * Math.PI) / 6)];
-          if (!near(u, v) && !a.air(u, v, floor + s.flute)) return ['tee-shallow', x, y, floor + s.flute];
+          if (!near(u, v) && !a.air.clear(u, v, floor + s.flute)) return ['tee-shallow', x, y, floor + s.flute];
         }
       }
     }
@@ -501,6 +510,96 @@ export function* makeSlot(a: SlotAsk): Generator<void, SlotMade | [SlotReason, .
     else way.to(2, foot[0], foot[1], floor);
   }
   return { ...made, steps: way.steps, rings: list.length + 1 + +!!s.skin, step: a.dia, levels: [] };
+}
+/**
+ * 659차: 고리 모양의 홈. 가장 긴 토막의 가운데에서 시작해 반시계로(상향이면 시계로) 줄을 돌며 비스듬히 내려가고, 바닥이 평평해지게 한 바퀴를 더 돈다.
+ * 그 뒤 바깥쪽과 안쪽으로 한 겹씩 번갈아 넓힌다: 바깥은 온 줄과 같은 쪽으로, 안은 거꾸로 돌아 깎을 살이 늘 가는 쪽의 오른쪽(상향이면 왼쪽)에 있다.
+ */
+function* looped(a: SlotAsk, made: Pick<SlotMade, 'road' | 'rim' | 'half' | 'side'>, way: Way, list: readonly number[], fine: number, tiny: number): Generator<void, SlotMade | [SlotReason, ...number[]]> {
+  const { slot: s, top, floor } = a;
+  const { half } = made;
+  const L = areaOf(s.line) > 0 === !a.up ? [...s.line] : reversed(s.line);
+  const road = new Road<Rim>({ edges: L, of: L.map((e) => ({ e, side: 1 })), closed: true });
+  const long = slotLength(L);
+  if (a.tan !== null && long < ROOM * a.dia - fine) return ['deep-ramp', ...headOf(L), long, ROOM * a.dia];
+  if (a.zs.length * (2 * list.length + 3) * (L.length + 4) * 2 > 1e6) return ['many', a.zs.length];
+  // 가는 쪽의 오른쪽이 하향에서 깎을 살이다. 반시계로 돌면 오른쪽이 바깥이고, 상향이면 시계로 도니 왼쪽이 바깥이다
+  const out = a.up ? 1 : -1;
+  let v = ((k) => L.slice(0, k).reduce((q, e) => q + lengthOf(e), 0) + lengthOf(L[k]!) / 2)(L.reduce((q, e, i) => (lengthOf(e) > lengthOf(L[q]!) + fine ? i : q), 0));
+  /**
+   * 층을 시작하는 자리가 토막의 이음매에 바싹 붙으면 몇 µm짜리 토막이 생긴다: 적는 자리의 반올림에 내려가던 높이나 원호의 가운데를 잃어, 다시 읽은 것이 다르다고 나온다.
+   * 이음매에서 0.5 mm(짧은 토막이면 그 1/3)와, 적는 자리로 세 칸 내려갈 만큼 떨어진 데까지 더 간다. 그만큼 더 완만하게 내려간다
+   */
+  const least = Math.max(0.5 / a.mm, (a.mm > 1 ? 3e-4 : 3e-3) / (a.tan ?? 1));
+  const spare = (e: Edge): number => Math.min(least, lengthOf(e) / 3);
+  const settle = (p: number): number => {
+    let s = p % long;
+    for (const [k, e] of L.entries()) {
+      const len = lengthOf(e);
+      if (s > len && k < L.length - 1) {
+        s -= len;
+        continue;
+      }
+      if (s < spare(e)) return p + spare(e) - s;
+      return len - s < spare(e) ? p + len - s + spare(L[(k + 1) % L.length]!) : p;
+    }
+    return p;
+  };
+  const turn = (): Edge[] => road.slice(v, v + long).edges;
+  /** 줄에서 비킨 고리: 바깥이면 가던 쪽으로, 안이면 거꾸로 */
+  const lane = (off: number, outer: boolean): Edge[] => ((l) => (outer ? l : reversed(l)))(moved(turn(), (outer ? out : -out) * off));
+  way.to(1, ...road.at(v), top);
+  let was = top;
+  for (const z of a.zs) {
+    yield;
+    if (Math.hypot(way.x - road.at(v)[0], way.y - road.at(v)[1]) > fine / 4) way.to(2, ...road.at(v), was);
+    if (a.tan === null) way.to(1, ...road.at(v), z);
+    else {
+      if ((was - z) / a.tan / long > 5000) return ['many', (was - z) / a.tan / long];
+      const need = settle(v + (was - z) / a.tan) - v;
+      for (let left = need; left > 1e-9; ) {
+        const by = Math.min(left, long);
+        way.sink(road.slice(v, v + by).edges, way.z - ((way.z - z) * by) / left);
+        v = (v + by) % long;
+        left -= by;
+      }
+      way.steps[way.steps.length - 1]!.z = way.z = z;
+    }
+    way.run(2, turn(), z);
+    for (const off of list)
+      for (const outer of [true, false]) {
+        const l = lane(off, outer);
+        way.to(2, l[0]!.ax, l[0]!.ay, z);
+        way.run(2, l, z);
+      }
+    was = z;
+  }
+  if (s.skin) {
+    const foot = road.at(v);
+    const h = road.heading(v);
+    const walls = new Walls(Math.max(half, fine) * 4, L);
+    for (const outer of [true, false]) {
+      const l = lane(half, outer);
+      const p = [l[0]!.ax, l[0]!.ay] as const;
+      /** 줄에서 그 벽으로, 그리고 그 벽을 따라 도는 쪽 */
+      const a0 = Math.atan2(p[1] - foot[1], p[0] - foot[0]);
+      const go = outer ? h : ([-h[0], -h[1]] as const);
+      const sign = Math.cos(a0) * go[1] - Math.sin(a0) * go[0] > 0 ? 1 : -1;
+      const [come, quit] = [arcEdge(...foot, half, a0 - (sign * Math.PI) / 2, (sign * Math.PI) / 2), arcEdge(...foot, half, a0, (sign * Math.PI) / 2)];
+      const ok = half >= tiny && [come, quit].every((e) => holds(e, (x, y) => -walls.dist(x, y), -half - fine / 2, fine));
+      if (ok) {
+        way.to(2, come.ax, come.ay, floor);
+        way.run(2, [{ ...come, bx: p[0], by: p[1] }], floor);
+      } else {
+        way.to(2, ...foot, floor);
+        way.to(2, ...p, floor);
+      }
+      way.run(2, l, floor);
+      if (ok) way.run(2, [{ ...quit, ax: p[0], ay: p[1] }], floor);
+      else way.to(2, ...foot, floor);
+    }
+  }
+  return { ...made, steps: way.steps, rings: 2 * list.length + 1 + 2 * +!!s.skin, step: a.dia, levels: [] };
 }
 /** 닫힌 길에서 그 점이 놓인 데 */
 function nearest(road: Road<Rim>, x: number, y: number): number {

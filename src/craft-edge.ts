@@ -105,6 +105,26 @@ export class Air {
   room(x: number, y: number, z: number): number {
     return this.below(z).reduce((q, { r, w }) => Math.max(q, r - w.dist(x, y, r)), 0);
   }
+  /**
+   * 659차: 두 점을 잇는 선에서 r 안이 그 높이까지 모두 비어 있나. 네모를 넷으로 나눠 가며, 통째로 빈 데에 든 것은 그치고 남는 것은 reach의 3/4까지 나눈다.
+   * 점을 뿌려 보면 점과 점 사이로 드는 살의 귀를 놓친다(여유 2 mm를 넣었는데 1.67 mm인 데가 있었다). 살에 그만큼까지 가까운 것은 살로 본다
+   */
+  disc(ax: number, ay: number, bx: number, by: number, r: number, z: number): boolean {
+    if (z >= this.high) return true;
+    const own = this.below(z);
+    const [dx, dy] = [bx - ax, by - ay];
+    const long = dx * dx + dy * dy;
+    const far = (x: number, y: number): number => ((t) => Math.hypot(x - ax - dx * t, y - ay - dy * t))(long ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / long)) : 0);
+    const go = (x: number, y: number, half: number): boolean => {
+      const need = half * Math.SQRT2;
+      if (far(x, y) > r + need) return true;
+      if (-this.inside(x, y) + this.slack >= need || own.some(({ r: q, w }) => q - w.dist(x, y, q + 2 * this.slack) + this.slack >= need)) return true;
+      if (need < 0.75 * this.slack) return far(x, y) > r;
+      const h = half / 2;
+      return go(x - h, y - h, h) && go(x + h, y - h, h) && go(x - h, y + h, h) && go(x + h, y + h, h);
+    };
+    return go((ax + bx) / 2, (ay + by) / 2, Math.max(Math.abs(dx), Math.abs(dy)) / 2 + r);
+  }
   private below(z: number): { r: number; w: Walls }[] {
     let l = this.at.get(z);
     if (!l) this.at.set(z, (l = this.past.flatMap(({ r, runs }) => ((low) => (low.length ? [{ r, w: new Walls(2 * r, low) }] : []))(runs.flatMap((q) => (q.z <= z + this.slack / 20 ? [q.e] : []))))));

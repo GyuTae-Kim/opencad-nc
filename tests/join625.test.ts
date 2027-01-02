@@ -147,10 +147,13 @@ describe('한 파일로 합치기', () => {
     const cut = (t: number, x: number, more = ''): string => `T${t} M6\nG0 G54 X${x}. Y0 S900 M3\nG43 H${t} Z50.${more}\nG1 Z-1. F90\nX${x + 9}.\nG0 Z50.\n`;
     const head = 'G21 G90 G17 G40 G49 G80\n';
     // 처음 프로그램의 T1은 앞의 T5가 켜 둔 M8에 기댄다. 모으면 그 앞에 둘째 프로그램의 끝(M9)이 온다
-    const r = made([`${head}${cut(5, 100, ' M8')}${cut(1, 100)}M30\n`, `${head}${cut(5, 0)}${cut(1, 0, ' M8')}M9 M30\n`], { same: [['1:5', '0:5'], ['1:1', '0:1']] });
-    expect(r.swaps).toEqual([4, 2]);
-    const l = r.text.split('\n');
-    expect(l.slice(l.lastIndexOf('M9') + 1).filter((x) => /M[789]\b/.test(x))).toEqual(['M8']);
+    // 659차: 끝에서 T0으로 주축을 비우는 프로그램도 같다. 앞 판은 M9를 옮겨 적고도 절삭유가 켜져 있다고 보아, 다시 읽고 합치기를 거절했다
+    for (const end of ['', 'T0 M6\n']) {
+      const r = made([`${head}${cut(5, 100, ' M8')}${cut(1, 100)}M30\n`, `${head}${cut(5, 0)}${cut(1, 0, ' M8')}${end}M9 M30\n`], { same: [['1:5', '0:5'], ['1:1', '0:1']] });
+      expect(r.swaps).toEqual([4, 2]);
+      const l = r.text.split('\n');
+      expect(l.slice(l.lastIndexOf('M9') + 1).filter((x) => /M[789]\b/.test(x))).toEqual(['M8']);
+    }
   });
 
   it('공구를 모아도 한 부품 안의 차례는 지키고 교환은 가장 적다. 깎는 자리가 겹치면 적은 차례대로 끝까지 깎는다', () => {

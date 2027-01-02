@@ -86,7 +86,10 @@ describe('키 홈과 긴 구멍', () => {
     const end = lean.cut.steps.reduce((q, s) => (s.x < q.x ? s : q));
     expect([lean.fault, end.x < -5.7, Math.abs(end.y - 30 - end.x) < 0.5]).toEqual(['', true, true]);
     // 소재의 끝까지 가지 않고 그치면 늦게 끝나는 벽에 살이 남는다
-    expect(built(jobOf(key({ line: [lineEdge(0, 30, 20, 50)], open: [true, false] })), 'fanuc', (c) => c.steps.forEach((s) => s.x < -1 && ([s.x, s.y] = [-1, s.y - s.x - 1]))).fault).toBe('left');
+    const shy = (c: CraftCut): void => {
+      for (const s of [c, ...c.steps]) if (s.x < -1) [s.x, s.y] = [-1, s.y - s.x - 1];
+    };
+    expect(built(jobOf(key({ line: [lineEdge(0, 30, 20, 50)], open: [true, false] })), 'fanuc', shy).fault).toBe('left');
   });
   it('지을 수 없으면 까닭과 수', () => {
     expect([

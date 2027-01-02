@@ -9,16 +9,18 @@
  * - 653차: 도면의 구멍을 종류마다 한 묶음으로(craft-holes-ui.ts · src/craft-holes.ts). 칸 하나가 여러 가공으로 펴지므로, 말에 쓰는 번호는 가공의 번호가 아니라 칸의 번호(card)다.
  * - 657차: 글자와 번호 새기기(craft-letter-ui.ts · src/craft-letter.ts). 칸 하나가 글 하나이고, 부품마다 번호를 하나씩 올려 여러 자리에 놓을 수 있다.
  * - 658차: 홈 깎기(craft-slot-ui.ts · src/craft-slot.ts). 칸 하나가 홈 하나이고, T홈이면 목과 머리의 가공 둘로, 도면의 선을 여럿 고르면 선마다 펴진다.
+ * - 659차: 고정구와 공구의 자루 · 홀더(craft-hold-ui.ts · src/craft-hold.ts). 다시 읽은 글이 물린 것에 닿으면 내지 않고, 넣지 않은 것은 보지 않았다고 답과 글의 머리에 적는다.
  * - 654차: 뒤집어 두 번 물려(craft-flip-ui.ts · src/craft-flip.ts). 가공의 칸이 두 벌(첫 물림 · 둘째 물림)이고, 두 글을 이어 깎은 것이 넣은 모양과 같을 때만 낸다.
  * - 넣은 값은 단위마다 따로 이 브라우저에 기억한다: 단위를 바꾸면 그 단위로 넣었던 값이 나온다. mm로 넣은 수를 인치로 읽는 일이 없다.
  */
 import './edit.css';
 import { drawn, drills, follows, lowOf, makeCraft, ring, shapeOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftKind, type CraftPart, type CraftText as Reason, type CraftTool, type CraftWhy } from '../craft';
 import { coneAt } from '../craft-edge';
-import { slotWidth } from '../craft-slot';
+import { slotRims, slotWidth } from '../craft-slot';
 import { planHoles, type HoleJob, type HoleOp } from '../craft-holes';
 import { seeHoles, type HoleDoc, type HoleSeen, type HolesSeen } from '../craft-holes-check';
-import { flipped, planFlip, seeFlip, seeHold, turnJob, type FlipFacts, type FlipPlan, type FlipWhy, type HoldFacts } from '../craft-flip';
+import { flipped, goneOf, leftOver, planFlip, seeFlip, seeHold, turnJob, type FlipFacts, type FlipPlan, type FlipWhy, type HoldFacts } from '../craft-flip';
+import { holdHead, seeFixtures, type HoldAsk, type HoldSeen } from '../craft-hold';
 import { partedBy, type Parted } from '../craft-loose';
 import { restParts, restRims } from '../craft-rest';
 import { checkCraft, type CraftDoc, type CraftFact, type CraftFault, type CraftSeen } from '../craft-check';
@@ -33,6 +35,7 @@ import { SheetPanel, numbersText, sheetIn, type Sheet } from './craft-draw-ui';
 import { MILL_FAULT, MILL_REASON, ThreadCard, threadLacks, threadNotes, threadPart, threadPickIn, type ThreadHost, type ThreadPick } from './craft-thread-ui';
 import { HOLE_FAULT, HolesCard, TAP_FAULT, holeJob, holeLacks, holeNotes, holeTable, holeWhyRows, holesIn, picksOf, ROLE, tapWhy, type HoleSide, type HolesHost, type HolesPick } from './craft-holes-ui';
 import { FlipCard, flipAlarms, flipFigure, flipHead, flipIn, flipLines, flipNotes, flipText, flipWhyRows, type FlipPick } from './craft-flip-ui';
+import { HoldCard, holdAlarms, holdFrames, holdIn, holdNotes, holdWhyRows, type HoldPick } from './craft-hold-ui';
 import { LETTER_FAULT, LETTER_REASON, LetterCard, letterLacks, letterNotes, letterPart, letterPickIn, letterSaid, letterShown, type LetterHost, type LetterPick } from './craft-letter-ui';
 import { SLOT_FAULT, SLOT_REASON, SlotCard, slotGaps, slotLacks, slotNotes, slotParts, slotPickIn, type SlotHost, type SlotPick } from './craft-slot-ui';
 import { startTurnCraft } from './craft-turn-ui';
@@ -82,7 +85,7 @@ type Part = Record<ToolKey | PartKey, Num> & { kind: Kind; call: string; way: Cr
 };
 const JOB_KEYS = ['x', 'y', 'top', 'bottom', 'safe', 'gap', 'clear'] as const;
 type JobKey = (typeof JOB_KEYS)[number];
-type Values = Record<JobKey, Num> & { origin: CraftJob['origin']; parts: Part[]; sheet: Sheet; /** 654차: 두 번 물려 깎는가, 그 값들과 둘째 물림의 가공 */ twice: boolean; flip: FlipPick; next: Part[] };
+type Values = Record<JobKey, Num> & { origin: CraftJob['origin']; parts: Part[]; sheet: Sheet; /** 654차: 두 번 물려 깎는가, 그 값들과 둘째 물림의 가공 */ twice: boolean; flip: FlipPick; next: Part[]; /** 659차: 바이스의 조의 크기 · 클램프 · 공구의 자루와 홀더 */ hold: HoldPick };
 /** 가공의 칸 두 벌: 첫 물림과 둘째 물림 */
 type Deck = 'parts' | 'next';
 interface Store {
@@ -133,7 +136,7 @@ const partIn = (v: Record<string, unknown>): Part => {
 const valuesIn = (v: unknown, inch: boolean): Values => {
   const o = plain(v) ? v : {};
   const list = (l: unknown): Part[] => (Array.isArray(l) ? l.slice(0, MOST).flatMap((x) => (plain(x) ? [partIn(x)] : [])) : []);
-  return { ...(Object.fromEntries(JOB_KEYS.map((k) => [k, finiteIn(o[k])])) as Record<JobKey, Num>), origin: oneOf(o.origin, ['corner', 'center'], 'corner'), parts: list(o.parts), sheet: sheetIn(o.sheet, inch), twice: o.twice === true, flip: flipIn(o.flip), next: list(o.next) };
+  return { ...(Object.fromEntries(JOB_KEYS.map((k) => [k, finiteIn(o[k])])) as Record<JobKey, Num>), origin: oneOf(o.origin, ['corner', 'center'], 'corner'), parts: list(o.parts), sheet: sheetIn(o.sheet, inch), twice: o.twice === true, flip: flipIn(o.flip), next: list(o.next), hold: holdIn(o.hold) };
 };
 const read = (): Store => {
   const v = readJson<unknown>(KEY, {});
@@ -268,6 +271,8 @@ interface Done {
   holes: Holes[];
   /** 654차: 두 번 물리면 몇째 물림인가 */
   setup?: 1 | 2;
+  /** 659차: 물린 것에 닿는지 본 것과, 무엇을 넣고 봤는지 */
+  hold: { ask: HoldAsk; seen: HoldSeen } | null;
 }
 interface Holes {
   card: number;
@@ -323,6 +328,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   const lined = h('div', { class: 'cr-cards' });
   const boxes: Record<Deck, HTMLElement> = { parts: cards, next: rear };
   let flip: FlipCard | null = null;
+  /** 659차: 고정구와 공구의 자루 · 홀더 */
+  const held = h('div', { class: 'cr-cards' });
   let back: BackCard | null = null;
   const told = h('p', { class: 'hint', role: 'status' });
   const out = h('div', { class: 'rs-body', tabindex: -1 });
@@ -347,6 +354,9 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       build();
     },
   });
+
+  const hold = new HoldCard({ inch: () => store.inch, twice, pick: () => v().hold, put: (patch) => set({ hold: { ...v().hold, ...patch } }), flip: () => v().flip, putFlip: (patch) => set({ flip: { ...v().flip, ...patch } }), changed: build });
+  held.append(hold.el);
 
   const field = (label: string, shown: string, value: Num, range: Parameters<typeof f.num>[3], put: (x: Num) => void, holder = ''): HTMLElement => f.num(label, shown, value, range, put, holder);
   function draw(): void {
@@ -389,6 +399,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       f.row('높이와 거리', h('span', {}, '높이와 거리'), j('safe', '안전 높이', '안전 높이 Z', ANY), j('gap', '윗면에서 이만큼 위부터 이송으로', l('윗면에서 이만큼 위부터 이송으로'), SIZE), j('clear', '소재의 옆에서 뗄 거리', l('소재의 옆에서 뗄 거리'), SIZE)),
     );
     const two = twice();
+    hold.draw();
     frontHead.textContent = two ? '첫 물림에서 깎을 것' : '깎을 것';
     if (two) cards.setAttribute('role', 'group');
     else cards.removeAttribute('role');
@@ -412,7 +423,11 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     flip = new FlipCard({
       inch: () => store.inch,
       pick: () => v().flip,
-      put: (patch) => set({ flip: { ...v().flip, ...patch } }),
+      put: (patch) => {
+        set({ flip: { ...v().flip, ...patch } });
+        // 무는 데를 고르면 조의 크기의 칸이 나온다
+        if ('way1' in patch || 'way2' in patch) hold.draw();
+      },
       deep: () => ((x) => (x.top === null || x.bottom === null ? null : x.parts.reduce((z, p) => (p.kind === 'face' && p.floor !== null ? Math.min(z, p.floor + (p.under ?? 0)) : z), x.top) - x.bottom))(v()),
       changed: build,
     });
@@ -725,8 +740,12 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     try {
       if (twice()) return await runFlip(head, signal, alive);
       const holes = spread('parts', v().bottom!);
-      const x = holes && (await make(jobOf(holes), head, holes, signal, alive));
-      if (x) paint(x);
+      if (!holes) return;
+      const spec = jobOf(holes);
+      showTools(spec);
+      const ask = hold.ask(1, hold.jaws(spec));
+      const x = await make(spec, { ...head, note: holdHead(spec, ask) }, holes, signal, alive);
+      if (x && (await held1(x, ask, null, alive))) paint(x);
     } catch (e) {
       if (!alive()) return;
       console.error(e);
@@ -753,9 +772,22 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     }
     return holes;
   }
+  /** 공구의 이름: 부르지 않는 컨트롤러에서는 지름으로 */
+  const toolName = (x: CraftJob) => (call: string): string => (store.dialect === 'grbl' ? `⌀${len(x.parts[0]!.tool.dia)}` : `T${call}`);
+  /** 자루와 홀더의 칸은 부르는 공구마다 하나다(두 번 물리면 두 글의 것) */
+  const showTools = (...l: readonly CraftJob[]): void => hold.show([...new Set(l.flatMap((j) => j.parts.map((p) => p.tool.call)))].map((call) => ({ call, name: toolName(l[0]!)(call) })));
+  /** 659차: 물린 것에 닿는지 본다. 닿으면 내지 않는다. 그 사이에 값이 바뀌었으면 false */
+  async function held1(x: Done, ask: HoldAsk, from: Float32Array | null, alive: () => boolean): Promise<boolean> {
+    if (!x.made || !x.now) return true;
+    const seen = await sliced(seeFixtures(x.job, x.made, x.now as unknown as CraftDoc, ask, from), alive);
+    if (!seen || !alive()) return false;
+    x.hold = { ask, seen };
+    if (seen.loose || seen.low || seen.hits.length || seen.rubs.length) x.made = null;
+    return true;
+  }
   /** 글 하나를 짓고 다시 읽어 잰다. 그 사이에 값이 바뀌었으면 null */
-  async function make(spec: CraftJob, head: CraftHead, holes: Holes[], signal: AbortSignal, alive: () => boolean, setup?: 1 | 2): Promise<Done | null> {
-    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, parted: [], holes, ...(setup ? { setup } : {}) };
+  async function make(spec: CraftJob, head: CraftHead, holes: Holes[], signal: AbortSignal, alive: () => boolean, setup?: 1 | 2, from: Float32Array | null = null): Promise<Done | null> {
+    const x: Done = { job: spec, head, cuts: null, whys: [], made: null, now: null, seen: null, parted: [], holes, hold: null, ...(setup ? { setup } : {}) };
     const got = await sliced(makeCraft(spec), alive);
     if (!got || !alive()) return null;
     if (!got.ok) return { ...x, whys: got.whys };
@@ -771,7 +803,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     const now = (await client.open(nameOf(head), new TextEncoder().encode(made.text).buffer as ArrayBuffer, optsOf(x)).finally(() => client.dispose())).nc ?? null;
     if (!alive()) return null;
     x.now = now;
-    x.seen = now ? await sliced(checkCraft(spec, got.cuts, made, head, now as unknown as CraftDoc), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
+    x.seen = now ? await sliced(checkCraft(spec, got.cuts, made, head, now as unknown as CraftDoc, from), alive) : { ok: false, fault: 'read', part: -1, line: -1 };
     if (!x.seen || !alive()) return null;
     for (const q of x.seen.ok ? holes : []) {
       const at = q.ops.map((o) => made.blocks.find((b) => spec.parts[b.part] === o.part)!);
@@ -808,16 +840,23 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       no(next.whys);
       return;
     }
+    showTools(spec, next.job);
     // 구멍 묶음도 뒤집힌 자리의 것으로: 다시 읽은 글을 그 자리에서 잰다
     for (const q of behind) {
       q.job = { ...q.job, sets: q.job.sets.map((s) => ({ ...s, spots: s.spots.map(([x, y]) => flipped(plan, x, y)) })) };
       q.ops = q.ops.map((o) => ({ ...o, part: next.job.parts[asked.indexOf(o.part)]! }));
     }
     const say = flipHead(ask, v().origin);
-    const one = await make(spec, { ...head, say: say[1] }, front, signal, alive, 1);
+    /** 그 물림의 조: 무는 두 옆의 자리는 seeHold가 본 것이다 */
+    const jaws = (n: 1 | 2, low: number, sides: HoldFacts['sides']) => (ask.hold[n].way === 'none' ? null : ({ axis: ask.hold[n].way === 'x' ? 0 : 1, sides: sides ?? [0, 0], top: low + ask.hold[n].grip } as const));
+    const note = (n: 1 | 2, j: CraftJob): string[] => holdHead(j, hold.ask(n, jaws(n, j.stock.bottom, null)));
+    const one = await make(spec, { ...head, say: say[1], note: note(1, spec) }, front, signal, alive, 1);
     if (!one) return;
     if (!one.made || !one.seen?.ok) return paint(one);
-    const two = await make(next.job, { ...head, say: say[2] }, behind, signal, alive, 2);
+    // 첫 물림에서 바닥까지 잘라 낸 데는 둘째 물림에 없다: 트인 끝이 빠져나갈 자리를 거기서 본다
+    next.job.gone = goneOf(plan, { job: one.job, cuts: one.cuts! });
+    const from = leftOver(plan, one.seen.grid, next.job);
+    const two = await make(next.job, { ...head, say: say[2], note: note(2, next.job) }, behind, signal, alive, 2, from);
     if (!two) return;
     if (!two.made || !two.seen?.ok) return paint(two);
     const hold1 = await sliced(seeHold(plan, 1, one.job, one.cuts!, null), alive);
@@ -828,6 +867,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       no([hold1, hold2, seen].flatMap((q) => (q.ok ? [] : q.whys)), hold1.ok && hold2.ok);
       return;
     }
+    if (!(await held1(one, hold.ask(1, jaws(1, one.job.stock.bottom, hold1.facts.sides)), null, alive)) || !(await held1(two, hold.ask(2, jaws(2, two.job.stock.bottom, hold2.facts.sides)), from, alive))) return;
+    if (!one.made || !two.made) return paint(one.made ? two : one);
     paintFlip(one, two, plan, { 1: hold1.facts, 2: hold2.facts }, seen.facts);
   }
 
@@ -839,7 +880,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   function paintFlip(one: Done, two: Done, plan: FlipPlan, hold: Record<1 | 2, HoldFacts>, facts: FlipFacts): void {
     told.textContent = '두 글을 다시 읽어 이어 깎아 보니 앞뒤가 모두 넣은 모양과 같습니다.';
     const no = (setup: 1 | 2, k: number): string => cardNo(setup === 1 ? one : two, k);
-    const lines = flipLines({ plan, one: one.job, two: two.job, hold, len });
+    const lines = flipLines({ plan, one: one.job, two: two.job, hold, clamps: { 1: one.hold!.ask.clamps.length, 2: two.hold!.ask.clamps.length }, len });
     const own = flipNotes(facts, len, no);
     const acts = (x: Done, setup: 1 | 2): HTMLElement => {
       const go = button(setup === 1 ? '첫 물림의 글을 새 문서로 열기' : '둘째 물림의 글을 새 문서로 열기', 'btn small');
@@ -873,6 +914,10 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     }
     if (x.seen && !x.seen.ok) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([...of(x.seen.part), h('span', {}, FAULT[x.seen.fault]), ...(x.seen.text ? [' ', h('span', {}, x.seen.text)] : [])]));
     for (const { fault: q, card, no } of x.holes) if (q) return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, '새 프로그램을 내지 않습니다.')), list([partName(card, x.setup), ': ', ...(q.set < 0 ? [] : [h('span', {}, `${fmtInt(no[q.set]! + 1)}번 묶음`), ', ']), h('span', { translate: 'no' }, `X${len(q.at[0]!)} Y${len(q.at[1]!)}`), ' — ', h('span', {}, HOLE_FAULT[q.fault])]));
+    if (x.hold && !x.made && x.seen?.ok) {
+      const { ask, seen: q } = x.hold;
+      return out.replaceChildren(h('p', { class: 'ud-error' }, h('b', {}, q.loose ? '이 값으로는 짓지 않습니다.' : q.hits.length || q.low ? '공구가 물린 것에 닿아 내지 않습니다.' : '공구의 자루나 홀더가 소재에 닿아 내지 않습니다.')), list(...holdWhyRows(q, x.job, ask, of, toolName(x.job), len).map((r) => [...((q.low || q.loose) && x.setup ? of(-1) : []), ...r])), plan(x));
+    }
     if (!x.made || !x.seen?.ok) return;
     out.replaceChildren(...order(x), headLine('새 프로그램'), ...answers(x), headLine('알아 둘 것'), rowsOf(notes(x).map(noteRow)), ...more(x));
   }
@@ -884,6 +929,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   function order(x: Done): HTMLElement[] {
     const red = (t: string): HTMLElement => h('p', { class: 'ud-error' }, h('b', {}, t));
     return [
+      ...(x.hold ? holdAlarms(x.hold.seen, x.hold.ask, len).map(red) : []),
       ...x.parted.flatMap(({ part, what, after, tab }) => {
         if (!after.length) return [];
         const [a, b] = [cardNo(x, part), [...new Set(after.map((k) => cardNo(x, k)))].join(' · ')];
@@ -972,7 +1018,8 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
     return [
       ...(x.setup === 2 ? ['둘째 물림의 글을 새 문서로 열면 깎기 탭은 깎지 않은 소재에서 시작합니다. 첫 물림에서 깎은 데도 살로 보입니다.'] : []),
       '걸린 것이 없다는 것은 넣은 값으로 본 데까지의 답이고, 안전하다는 뜻이 아닙니다. 처음 돌릴 때는 급속을 낮추고 한 블록씩 확인하십시오.',
-      x.setup && v().flip[`way${x.setup}`] !== 'none' ? '바이스는 조가 무는 옆의 바깥을 넣은 높이까지 모두 막는 것으로 보고 공구의 날이 닿는지 봤습니다. 홀더와 클램프, 평행대의 자리는 보지 않았습니다.' : '바이스와 클램프는 보지 않았습니다. 새 문서의 깎기 탭에 고정구를 놓고 다시 보십시오.',
+      ...(x.setup === 2 ? ['첫 물림에서 잘라 낸 데도 소재로 보고 길을 지었으므로, 빈 데를 지나는 길이 있을 수 있습니다. 홈의 트인 끝이 빠져나갈 자리와 조가 무는 자리, 자루와 홀더가 닿는 살은 첫 물림이 남긴 모양에서 봤습니다.'] : []),
+      ...(x.hold ? holdNotes(x.hold.seen, x.hold.ask, (k) => cardNo(x, k), toolName(j), len) : []),
       ...(j.parts.some((p) => (opens(p.kind) && !x.holes.some((q) => q.card === p.card)) || (p.kind === 'cavity' && p.draw!.whole)) ? [x.cuts!.some((c) => c.draw?.wide.length) ? '포켓을 여는 첫 바퀴는 공구의 온 폭을 먹습니다.' : '포켓을 여는 가운데의 첫 바퀴는 공구의 온 폭을 먹습니다. 그 뒤로는 귀에서도 넣은 폭을 넘지 않습니다.'] : []),
       ...(j.parts.some((p) => (opens(p.kind) || drawn(p.kind) || p.kind === 'line' || (p.kind === 'slot' && !p.slot!.open.some((q) => q))) && p.enter === 'plunge') ? ['곧게 내려가는 가공이 있습니다. 가운데에 날이 있는 공구만 이렇게 내려갈 수 있습니다.'] : []),
       ...traces,
@@ -1073,7 +1120,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
         marks.push({ x: b[0], y: b[3] + p.letter!.high * 0.3 + Math.max(s.hx, s.hy) * 0.06, k: p.card! + 1 });
         continue;
       }
-      if (c.slot) walls += `M${at(c.slot.rim[0]!.ax, c.slot.rim[0]!.ay)}${c.slot.rim.map(along).join('')}Z`;
+      if (c.slot) for (const l of slotRims(p.slot!, c.slot.rim)) walls += `M${at(l[0]!.ax, l[0]!.ay)}${l.map(along).join('')}Z`;
       else if (c.holes.length) for (const [a, b] of c.holes) walls += dot(a, b, p.tool.dia / 2);
       else if (p.kind === 'line') for (const { edges: l } of p.draw!.line!.list) walls += `M${at(l[0]!.ax, l[0]!.ay)}${l.map(along).join('')}`;
       else if (drawn(p.kind) || p.kind === 'edge') for (const l of [...p.draw!.loops, ...p.draw!.islands]) walls += `M${at(l[0]!.ax, l[0]!.ay)}${l.map(along).join('')}Z`;
@@ -1121,14 +1168,17 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
       const [mx, my] = c.holes[0] ?? (p.kind === 'face' ? [s.x - s.hx, s.y + s.hy] : [p.x, p.y + (p.kind === 'boss' ? p.l * 0.44 : p.kind === 'disc' ? p.w * 0.42 : 0)]);
       marks.push({ x: mx, y: my, k: p.card! + 1 });
     }
+    // 659차: 물린 것. 크기를 넣지 않은 쪽은 그림의 끝까지
+    const frames = x.hold ? holdFrames(x.hold.ask, x.job, Math.max(s.hx, s.hy) * 0.16) : [];
+    const jaw = frames.map(({ box: [a, b, c, d] }) => `M${at(a, b)}L${at(c, b)}L${at(c, d)}L${at(a, d)}Z`).join('');
     const size = Math.max(box[2]! - box[0]!, box[3]! - box[1]!, 1e-6);
     const gap = size * 0.05;
     const [wide, high] = [size + 2 * gap, box[3]! - box[1]! + 2 * gap];
     return h(
       'figure',
       { class: 'rm-plan', 'aria-label': '위에서 본 소재와 새 길' },
-      svg('svg', { viewBox: [(box[0]! + box[2]! - wide) / 2, box[1]! - gap, wide, high].map((q) => q.toFixed(3)).join(' '), 'aria-hidden': 'true' }, svg('path', { d: walls, class: 'rm-wall' }), svg('path', { d: road, class: 'rm-road' }), svg('g', { translate: 'no' }, ...marks.map((m) => svg('text', { x: m.x, y: -m.y + size * 0.014, 'font-size': size * 0.045, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(m.k))))) as unknown as HTMLElement,
-      h('figcaption', { class: 'ce-note' }, '위에서 본 그림입니다. 가는 선이 소재와 넣은 모양, 굵은 선이 한 층의 길이고, 수는 가공의 번호입니다.'),
+      svg('svg', { viewBox: [(box[0]! + box[2]! - wide) / 2, box[1]! - gap, wide, high].map((q) => q.toFixed(3)).join(' '), 'aria-hidden': 'true' }, svg('path', { d: walls, class: 'rm-wall' }), ...(jaw ? [svg('path', { d: jaw, class: 'cr-jaw' })] : []), svg('path', { d: road, class: 'rm-road' }), svg('g', { translate: 'no' }, ...frames.flatMap(({ box: [a, b, c, d], name }) => (name ? [svg('text', { x: (a + c) / 2, y: -(b + d) / 2 + size * 0.014, 'font-size': size * 0.04, 'text-anchor': 'middle', class: 'rm-no' }, name)] : [])), ...marks.map((m) => svg('text', { x: m.x, y: -m.y + size * 0.014, 'font-size': size * 0.045, 'text-anchor': 'middle', class: 'rm-no' }, fmtInt(m.k))))) as unknown as HTMLElement,
+      h('figcaption', { class: 'ce-note' }, '위에서 본 그림입니다. 가는 선이 소재와 넣은 모양, 굵은 선이 한 층의 길이고, 수는 가공의 번호입니다.', ...(jaw ? [' ', h('span', {}, '칠한 네모는 바이스의 조와 클램프입니다.')] : [])),
     );
   }
 
@@ -1155,7 +1205,7 @@ export function startCraft(host: CraftHost, spare?: () => (HTMLElement | null)[]
   close = openModal({
     parent: document.getElementById('app')!,
     title: CRAFT,
-    body: [about, headLine('소재와 기계'), form, headLine('도면'), panel.el, frontHead, cards, turned, rearHead, lined, rear, told, out],
+    body: [about, headLine('소재와 기계'), form, headLine('도면'), panel.el, frontHead, cards, turned, rearHead, lined, rear, held, told, out],
     buttons: [open, save, no],
     describe: about,
     first: form.querySelector<HTMLElement>('select')!,

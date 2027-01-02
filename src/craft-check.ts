@@ -76,7 +76,18 @@ export function offsetsOf(offs: readonly number[] | undefined, count: number): I
   return out;
 }
 
-export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: CraftText, head: CraftHead, now: CraftDoc): Generator<void, CraftSeen> {
+/** 읽은 문서의 공구 번호 → 넣은 공구(이름으로 부른 공구는 해석기가 번호를 붙인다) */
+export function toolsOf(job: CraftJob, made: CraftText, m: CraftDoc['moves']): Map<number, CraftPart['tool']> {
+  const tools = new Map<number, CraftPart['tool']>();
+  for (let k = 0, b = 0; k < m.count; k++) {
+    while (b < made.blocks.length - 1 && m.line[k]! >= made.blocks[b]!.to) b++;
+    if (!tools.has(m.tool[k]!)) tools.set(m.tool[k]!, job.parts[made.blocks[b]!.part]!.tool);
+  }
+  return tools;
+}
+
+/** from = 둘째 물림이면 첫 물림이 바닥까지 잘라 낸 데를 비운 소재(격자의 마디마다의 높이 — craft-flip.ts leftOver) */
+export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: CraftText, head: CraftHead, now: CraftDoc, from: Float32Array | null = null): Generator<void, CraftSeen> {
   const m = now.moves;
   const mm = head.inch ? 25.4 : 1;
   /** 넣은 치수와 달라도 되는 만큼 */
@@ -132,19 +143,16 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
 
   // ── 3. 급속 ──
   const s = stockShape(job);
-  const grid = new HeightGrid(gridFor({ min: [s.x - s.hx, s.y - s.hy, job.stock.bottom], max: [s.x + s.hx, s.y + s.hy, job.stock.top] }, 512));
-  /** 읽은 문서의 공구 번호 → 넣은 공구(이름으로 부른 공구는 해석기가 번호를 붙인다) */
-  const tools = new Map<number, CraftPart['tool']>();
-  for (let k = 0, b = 0; k < m.count; k++) {
-    while (b < made.blocks.length - 1 && m.line[k]! >= made.blocks[b]!.to) b++;
-    if (!tools.has(m.tool[k]!)) tools.set(m.tool[k]!, job.parts[made.blocks[b]!.part]!.tool);
-  }
-  const engine = new SimEngine(
+  const box = gridFor({ min: [s.x - s.hx, s.y - s.hy, job.stock.bottom], max: [s.x + s.hx, s.y + s.hy, job.stock.top] }, 512);
+  const grid = new HeightGrid(box);
+  const tools = toolsOf(job, made, m);
+  const cutting = (on: HeightGrid): SimEngine => new SimEngine(
     { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: now.arcs.center, arcPlane: now.arcs.plane, arcSweep: now.arcs.sweep, entry: true },
-    grid,
+    on,
     (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : t.ball ? 'ball' : 'flat', diameter: t.shank ?? t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
     { rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity },
   );
+  const engine = cutting(grid);
   for (const b of made.blocks) {
     const p = job.parts[b.part]!;
     if (p.kind !== 'thread' || p.thread!.made) continue;
@@ -157,7 +165,15 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
     if (solid(p, grid, was, tol)) return bad('solid', b.part, b.from);
   }
   while (!engine.advance({ move: m.count, frac: 0 }, 8)) yield;
-  const hit = engine.events[0];
+  let hit = engine.events[0];
+  if (hit && from?.length === grid.h.length) {
+    // 659차: 네모난 소재에서 걸렸으면 첫 물림이 남긴 소재에서 다시 본다. 잘라 낸 데로 내려가는 급속을 소재를 지난다고 하지 않게(돌려주는 높이는 네모난 소재의 것 그대로다: 앞뒤를 이어 볼 때 쓴다)
+    const left = new HeightGrid(box);
+    left.restore({ h: from, mark: new Uint8Array(from.length) });
+    const again = cutting(left);
+    while (!again.advance({ move: m.count, frac: 0 }, 8)) yield;
+    hit = again.events[0];
+  }
   if (hit) return bad('rapid', made.blocks.find((b) => m.line[Math.max(0, hit.move)]! < b.to)?.part ?? -1, m.line[Math.max(0, hit.move)]!);
   return { ok: true, facts, grid };
 }
@@ -172,7 +188,7 @@ function* slotted(job: CraftJob, cuts: readonly CraftCut[], n: number, b: CraftT
   const cut = cuts[n]!;
   const p = job.parts[cut.part]!;
   const past = cuts.slice(0, n).flatMap((c) => ((q) => (q.kind === 'tee' || q.kind === 'thread' || q.kind === 'edge' || q.letter ? [] : drills(q.kind) ? [{ r: q.tool.dia / 2, runs: c.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: q.floor + (q.cycle === 'flat' || q.cycle === 'ream' ? 0 : q.tool.dia / 2) })), floors: [] }] : [pastOf(c, q.tool.dia / 2)]))(job.parts[c.part]!));
-  const got = yield* measureSlot(p, cut.top, b.from, b.to, now.moves, now.arcs, job.mm ?? 1, tol, airOf(past, job, p));
+  const got = yield* measureSlot(p, cut.top, b.from, b.to, now.moves, now.arcs, job.mm ?? 1, tol, job.clear, airOf(past, job, p));
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, size: [lineLength(p), got.fact.wide[1]], floor: got.floor, thin: got.thin, thick: got.thick, step: got.step, slot: got.fact };
 }
 const lineLength = (p: CraftPart): number => p.slot!.line.reduce((q, e) => q + lengthOf(e), 0);

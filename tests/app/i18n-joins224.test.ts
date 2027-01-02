@@ -159,6 +159,7 @@ const PIECES: Row[] = [
   ['src/app/craft-turn-ui.ts', "if ('broke' in seen) return refuse(", 1, '둠 — 653차 「둘째 물림: Z-46.5 — 드릴의 끝은 …」(조각마다 통째 열쇠, 자리는 좌표뿐)'],
   ['src/app/craft-ui.ts', 'const name = (l: (Node | string)[][])', 1, '둠 — 653차 「1번 가공: 2번 묶음: 까닭」(조각마다 통째 열쇠. 654차 — 두 번 물리면 「둘째 물림 1번 가공: …」)'],
   // 654차: 밀링의 두 물림
+  ['src/app/craft-hold-ui.ts', "const calls = (what: HoldGap['what'])", 1, '둠 — 659차 보지 않은 공구의 번호들 「T1, T3」(번호뿐)'],
   ['src/app/craft-flip-ui.ts', 'export const flipWhyRows =', 1, '둠 — 「둘째 물림: 까닭」 · 「둘째 물림 2번 가공: 까닭」(이름과 까닭이 저마다 통째 열쇠)'],
   ['src/app/craft-flip-ui.ts', "['X0', ': ', X[ask.zero[0]]", 1, '둠 — 「X0: 넘긴 뒤 소재의 왼쪽 옆 — 첫 물림에서 X100 자리」(조각마다 통째 열쇠)'],
   ['src/app/craft-flip-ui.ts', "['Y0', ': ', Y[ask.zero[1]]", 1, '둠 — 위와 같음'],
@@ -479,8 +480,9 @@ describe('224차: 화면 글을 코드로 이어 붙이는 문장부호 — 사�
     // 654차: 밀링의 두 물림의 까닭과 영점의 세 줄(조각마다 통째 열쇠), 214 → 218
     // 655차: 나사 밀링의 횟수마다의 지름들, 두 번 물릴 때의 까닭, 선반 프로그램에서 읽은 값들, 218 → 221
     // 658차: T홈 커터의 공구 이름, 225 → 226
+    // 659차: 자루와 홀더를 보지 않은 공구들, 226 → 227
     // 657차: 글꼴에 없는 글자들, 거꾸로 읽히는 번호, 나사 밀의 공구 이름(앞뒤는 통째 열쇠), 222 → 225
-    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([226, 82]);
+    expect([PIECES.reduce((n, r) => n + r[2], 0), BETWEENS.reduce((n, r) => n + r[2], 0)]).toEqual([227, 82]);
   });
 
   it('둔 까닭과 고친 까닭의 사전 다수 꼴, 새 틀 열쇠 넷의 네 언어 값(중국어는 묶음 다수 꼴, 다른 언어는 조각마다 옮긴 글과 같은 꼴)', () => {
