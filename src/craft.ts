@@ -112,6 +112,8 @@ export interface CraftJob {
   mm?: number;
   /** 654차: 소재의 가운데가 작업 원점에서 어디인가(뒤집어 물린 둘째 글. 없으면 origin대로) */
   mid?: readonly [x: number, y: number];
+  /** 659차: 첫 물림에서 바닥까지 뚫려 없는 데(둘째 글에서만): 지난 길과, 끝까지 잘라 낸 부품의 둘레(그 밖은 모두 비었다)와 거기에 남긴 살 */
+  gone?: { past: readonly Past[]; edges: Edge[][] | null; leave: number };
 }
 /** 0 급속, 1 내려가는 이송, 2 깎는 이송 */
 interface CraftStep {
@@ -631,18 +633,24 @@ function* lettered(p: CraftPart, stock: Shape, job: CraftJob, a: { k: number; at
   return { part: a.k, x: steps[0]!.x, y: steps[0]!.y, near: top + job.gap, top, level: now, steps, holes: [], layers: zs.length, deep: d.deep / zs.length, over: wide, rings: letters.length, corner: 0, low, reach: wide / 2, letter };
 }
 
-/** 658차: 그 높이까지 비어 있는가: 소재의 밖이거나 앞의 가공이 깎은 데. 홈의 곁(공구가 빠져나가는 데까지)을 지난 길만 담는다 */
-export function airOf(past: readonly Past[], job: CraftJob, p: CraftPart): (x: number, y: number, z: number) => boolean {
-  const mm = job.mm ?? 1;
+/** 659차: 부품의 옆까지(안이면 +): 소재의 네모와, 첫 물림에서 끝까지 잘라 낸 둘레 */
+function bodyOf(job: CraftJob): (x: number, y: number) => number {
   const stock = stockShape(job);
+  const rims = job.gone?.edges;
+  if (!rims) return (x, y) => inside(stock, x, y);
+  const own = { loops: rims, islands: [] };
+  return (x, y) => Math.min(inside(stock, x, y), roomIn(own, x, y) + job.gone!.leave);
+}
+/** 658차: 그 높이까지 비어 있는가: 소재의 밖이거나 앞의 가공이 깎은 데. 홈의 곁(공구가 빠져나가는 데까지)을 지난 길만 담는다 */
+export function airOf(past: readonly Past[], job: CraftJob, p: CraftPart): Air {
+  const mm = job.mm ?? 1;
   const reach = 6 * (p.tool.dia + p.slot!.wide) + 4 * job.clear;
   const [x0, y0, x1, y1] = boxOf(p.slot!.line);
-  const near = past.map((q) => ({ ...q, runs: q.runs.filter(({ e }) => ((b) => b[0] - q.r < x1 + reach && b[2] + q.r > x0 - reach && b[1] - q.r < y1 + reach && b[3] + q.r > y0 - reach)(boxOf([e]))) }));
-  const air = new Air(near, (x, y) => inside(stock, x, y), 0.02 / mm, job.stock.top);
-  return (x, y, z) => air.clear(x, y, z);
+  const near = [...past, ...(job.gone?.past ?? [])].map((q) => ({ ...q, runs: q.runs.filter(({ e }) => ((b) => b[0] - q.r < x1 + reach && b[2] + q.r > x0 - reach && b[1] - q.r < y1 + reach && b[3] + q.r > y0 - reach)(boxOf([e]))) }));
+  return new Air(near, bodyOf(job), 0.02 / mm, job.stock.top);
 }
 /** 658차: 홈 깎기. now = 가운데 줄의 곁의 지금 높이 */
-function* slotted(p: CraftPart, k: number, stock: Shape, now: number, job: CraftJob, past: readonly Past[]): Generator<void, CraftCut | [CraftText, ...number[]]> {
+function* slotted(p: CraftPart, k: number, now: number, job: CraftJob, past: readonly Past[]): Generator<void, CraftCut | [CraftText, ...number[]]> {
   const s = p.slot!;
   const mm = job.mm ?? 1;
   const top = p.top ?? now;
@@ -652,7 +660,7 @@ function* slotted(p: CraftPart, k: number, stock: Shape, now: number, job: Craft
   if (p.side > p.tool.dia + 1e-9) return ['side', p.side, p.tool.dia];
   if (!s.head && (top - p.floor) / p.down > MANY) return ['many', 0];
   const zs = s.head ? [] : layersOf(top, p.floor, p.down);
-  const got = yield* makeSlot({ slot: s, dia: p.tool.dia, top, floor: p.floor, zs, side: p.side, up: p.way === 'up', tan: p.enter === 'plunge' ? null : Math.tan(p.angle * RAD), bottom: job.stock.bottom, safe: job.safe, gap: job.gap, clear: job.clear, mm, inside: (x, y) => inside(stock, x, y), air: airOf(past, job, p) });
+  const got = yield* makeSlot({ slot: s, dia: p.tool.dia, top, floor: p.floor, zs, side: p.side, up: p.way === 'up', tan: p.enter === 'plunge' ? null : Math.tan(p.angle * RAD), bottom: job.stock.bottom, safe: job.safe, gap: job.gap, clear: job.clear, mm, inside: bodyOf(job), air: airOf(past, job, p) });
   if (Array.isArray(got)) return got;
   const { steps, rings, ...slot } = got;
   if (steps.length > MANY) return ['many', steps.length];
@@ -670,7 +678,7 @@ interface Cleared {
   z: number;
 }
 /** 도면의 포켓에서 가장 가까운 벽까지(밖이거나 섬 위면 음수) */
-function roomIn(d: CraftDraw, x: number, y: number): number {
+function roomIn(d: Pick<CraftDraw, 'loops' | 'islands'>, x: number, y: number): number {
   const on = d.loops.some((l) => windingOf(l, x, y) !== 0) && !d.islands.some((l) => windingOf(l, x, y) !== 0);
   let far = Infinity;
   for (const l of [...d.loops, ...d.islands]) for (const e of l) far = Math.min(far, distanceTo(e, x, y));
@@ -751,7 +759,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
       continue;
     }
     if (p.slot) {
-      const got = yield* slotted(p, k, stock, at([p.slot.line], slotWidth(p.slot, tool.dia) / 2), job, past);
+      const got = yield* slotted(p, k, at([p.slot.line], slotWidth(p.slot, tool.dia) / 2), job, past);
       if (Array.isArray(got)) no(k, got[0], ...(got.slice(1) as number[]));
       else {
         cuts.push(got);

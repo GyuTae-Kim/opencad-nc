@@ -139,6 +139,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/craft-flank.ts', 1, '들어간 데 — 두 겉을 견줄 자리를 앞에서 척 쪽으로(수, 651차)'],
   ['src/craft-flip.ts', 1, '두 물림(밀링) — 무는 두 옆의 자리(수, 654차)'],
   ['src/craft-form.ts', 4, '도면의 단면 — 토막과 턱과 나눌 자리를 앞에서 척 쪽으로(수, 650차) · 원호를 나눌 각(수, 651차)'],
+  ['src/craft-hold.ts', 1, '물린 것에 닿은 데 — 가공 · 날 자루 홀더 · 깊은 것부터(수, 659차)'],
   ['src/craft-holes-check.ts', 1, '구멍 묶음의 확인 — 자리를 찾을 때 X의 차례로(내부 — 수, 653차)'],
   ['src/craft-holes.ts', 2, '구멍 묶음 — 겹치는 구멍을 찾을 때 X의 차례로(내부) · 공구를 가는 것부터(수, 653차)'],
   ['src/craft-line.ts', 2, '선을 따라 깎기 — 두껍게 남는 데부터 · 얇은 살부터(수, 649차)'],

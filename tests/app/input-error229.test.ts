@@ -119,7 +119,7 @@ const SITES: readonly (readonly [string, string, number, string])[] = [
   ['src/app/craft-holes-ui.ts', "const nos = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 653차 묶음의 구멍의 번호(글. 원이 아닌 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-section-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 650차 단면으로 읽을 선의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const el = h('input', { type: 'text', class: 'num-input ga-name', maxlength: 2000", 1, '셈 밖 — 648차 윤곽의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
-  ['src/app/craft-slot-ui.ts', "'aria-label': '홈의 가운데 줄이 될 선의 번호'", 1, '셈 밖 — 658차 홈의 가운데 줄이 될 선의 번호(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
+  ['src/app/craft-slot-ui.ts', "maxlength: 2000, 'aria-label': label, value: this.host", 1, '셈 밖 — 658차 홈의 가운데 줄이 될 선의 번호, 659차부터 고리 홈의 닫힌 선도(글. 없는 번호는 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/craft-ui.ts', "const tabs = h('input', { type: 'text'", 1, '셈 밖 — 648차 붙임살의 자리(글. 0 ~ 100 밖의 것은 버리고 남은 것을 다시 적어 보임)'],
   ['src/app/fixture-ui.ts', "type: 'file', hidden: true, 'aria-hidden': 'true'", 1, '#11 셈 밖 — 613차 고정구 파일을 고르는 숨은 칸(「파일에서 더하기…」 단추가 이름, 쳐 넣는 칸이 아님)'],
   ['src/app/app.ts', "'aria-label': '단면 위치'", 1, '#9 셈 밖 — 단면 위치 밀대'],

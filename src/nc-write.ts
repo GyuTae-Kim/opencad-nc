@@ -106,6 +106,16 @@ export class NcWriter {
         this.coil(cx + r * Math.cos(a), cy + r * Math.sin(a), this.at((now.z + z) / 2), { cx, cy, sweep: sweep / 2 }, feed);
         return this.coil(x, y, z, { cx, cy, sweep: sweep / 2 }, feed);
       }
+      if (this.skewed(u, v, cx, cy)) {
+        // 659차: 나눌 수도 없이 짧은 나선에서 곁의 어느 중심으로도 두 반지름이 맞지 않으면(인치로 적은 반지름 2 mm쯤의 원호), 끝점을 한 칸 비켜 맞춘다. 다음 이동은 적은 끝점에서 이어진다
+        const by = [-1, 0, 1].map((i) => i * 10 ** -this.digits);
+        const ends = by.flatMap((i) => by.map((j) => [this.at(u + i), this.at(v + j)] as const)).filter(([p, q]) => !this.skewed(p, q, cx, cy));
+        const off = ([p, q]: readonly [number, number]): number => Math.hypot(p - x, q - y);
+        if (ends.length) {
+          const [p, q] = ends.reduce((a, b) => (off(b) < off(a) ? b : a));
+          return this.go(MOVE_ARC, p, q, z, feed, { ...this.middle(p, q, cx, cy), sweep });
+        }
+      }
       return this.go(MOVE_ARC, u, v, z, feed, { ...this.middle(u, v, cx, cy), sweep });
     }
     const turn = (this.at((sweep * 180) / Math.PI) * Math.PI) / 180;

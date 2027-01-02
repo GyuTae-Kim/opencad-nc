@@ -93,7 +93,7 @@ it('넣은 값은 다시 열어도 남고, 단위마다 따로다. 지을 수 �
   expect([button('새 문서로 열기').disabled, left(box())]).toEqual([true, []]);
   // 인치로 바꾸면 mm로 넣은 수가 인치로 읽히지 않는다
   put('단위', 'inch');
-  expect([field('소재의 가로(X)').value, box().querySelectorAll('.cr-card').length]).toEqual(['', 0]);
+  expect([field('소재의 가로(X)').value, box().querySelectorAll('.cr-up').length]).toEqual(['', 0]);
   put('단위', 'mm');
   expect([field('소재의 가로(X)').value, field('귀의 반지름', 0).value]).toEqual(['100', '3']);
 });
@@ -114,5 +114,5 @@ it('가공을 더하면 앞 가공의 공구를 옮겨 적고, 차례를 바꾸�
   expect([[...box().querySelectorAll('tbody tr')].map((r) => `${r.children[1]!.textContent} ${r.children[5]!.textContent}`), document.activeElement!.className]).toEqual([['둥근 포켓 3 × 3', '네모 포켓 2 × 2.5'], 'btn small cr-down']);
   box().querySelectorAll<HTMLButtonElement>('.cr-out')[0]!.click();
   await ready();
-  expect([box().querySelectorAll('.cr-card').length, box().querySelectorAll('tbody tr').length, left(box())]).toEqual([1, 1, []]);
+  expect([box().querySelectorAll('.cr-up').length, box().querySelectorAll('tbody tr').length, left(box())]).toEqual([1, 1, []]);
 });

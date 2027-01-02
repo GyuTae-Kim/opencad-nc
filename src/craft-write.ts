@@ -25,6 +25,7 @@
  * - 656차: 테이퍼 나사의 나선은 90도마다 한 줄이다. 줄마다 반지름이 조금씩 달라 원호의 가운데(I · J, CC)도 줄마다 다르고, 이송도 그 줄의 반지름에서 셈한 것이다.
  * - 657차: 글자 새기기는 공구를 `ENGRAVER TIP=30 FLAT=0.2`나 `BALL END MILL`로 적는다(깎기 탭이 읽는다). 번호는 글로 적혀 있다: 컨트롤러의 변수로 올리지 않으므로, 같은 글을 다시 돌리면 같은 번호가 새겨진다.
  * - 658차: 홈 깎기의 폭과 공차의 두 한계를 주석으로 적는다. T홈 커터는 `T SLOT CUTTER`로 적고(깎기 탭이 읽는다), 막힌 데에서 들어 올리지 말라는 말을 함께 적는다.
+ * - 659차: 바이스와 클램프 가운데 무엇을 보았고 무엇을 보지 않았는지를 머리에 적는다.
  * - 프로그램 번호(O)는 넣지 않는다: 기계에 있는 다른 프로그램을 덮을 수 있다.
  *
  * 일의 양: 이동 수.
@@ -48,6 +49,8 @@ export interface CraftHead {
   rigid?: 'm29' | 'set' | null;
   /** 654차: 두 번 물리면 몇째 물림인지와 뒤집는 쪽 · 영점의 자리. 원점의 줄 대신 머리에 적는다(컨트롤러 화면에 나오는 글자만) */
   say?: readonly string[];
+  /** 659차: 물린 것 가운데 본 것과 보지 않은 것(craft-hold.ts holdHead) */
+  note?: readonly string[];
 }
 /** 653차: 그 컨트롤러에 탭을 지을 수 없는 까닭(없으면 null). unread = 제조사의 설명서를 읽지 못함, loose = 이송이 주축과 맞물리지 않음, none = 탭이 없음, inch = CYCLE84의 피치가 mm뿐임, rigid = 켜는 법을 고르지 않음, digits = 피치를 적는 자리가 모자라 나사의 끝에서 0.01 mm 넘게 어긋남(1/32인치를 .0313으로) */
 export type TapFault = 'unread' | 'loose' | 'none' | 'inch' | 'rigid' | 'digits';
@@ -92,7 +95,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
   const [x0, y0, x1, y1] = [box.x - box.hx, box.y - box.hy, box.x + box.hx, box.y + box.hy];
   const safe = at(job.safe);
   const lift = hei ? ['L Z+0 R0 FMAX M91'] : sie ? ['SUPA G0 Z0 D0'] : grbl ? [] : h.dialect === 'linuxcnc' ? ['G53 G0 Z0.'] : ['G91 G28 Z0.', 'G90'];
-  const title = [`STOCK X${plain(at(x0))} Y${plain(at(y0))} Z${plain(at(stock.bottom))} TO X${plain(at(x1))} Y${plain(at(y1))} Z${plain(at(stock.top))}`, ...(h.say ?? [`ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`]), 'RUN ONCE IN THE AIR FIRST', ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
+  const title = [`STOCK X${plain(at(x0))} Y${plain(at(y0))} Z${plain(at(stock.bottom))} TO X${plain(at(x1))} Y${plain(at(y1))} Z${plain(at(stock.top))}`, ...(h.say ?? [`ORIGIN ${job.origin === 'corner' ? 'FRONT LEFT CORNER' : 'CENTER'} OF STOCK`]), 'RUN ONCE IN THE AIR FIRST', ...(h.note ?? []), ...(hei || sie ? [] : [`CONTROLLER ${h.dialect.toUpperCase()}`])];
 
   // ── 머리 ──
   if (hei) {
@@ -142,7 +145,7 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
     } else if (tool!.spin !== t.spin) put(hei ? `TOOL CALL S${plain(t.spin)}` : `S${plain(t.spin)}`);
     tool = t;
     const block: CraftBlock = { part: cut.part, from: w.lines.length, to: 0, plan: [w.plan.length, 0], holes: null };
-    put(w.say(`${blocks.length + 1} ${NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
+    put(w.say(`${blocks.length + 1} ${p.slot?.ring ? 'RING GROOVE' : NAMES[p.kind]} Z${plain(at(lowOf(p, cut)))}`));
     if (p.thread) put(w.say(`${p.thread.left ? 'LEFT' : 'RIGHT'} HAND ${p.thread.side === 'in' ? 'INSIDE' : 'OUTSIDE'} - PATH OF TOOL CENTER, NO G41 G42`));
     if (p.thread?.pipe) put(w.say(cut.thread!.cone ? `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - TAPER 1 IN 16, WIDE END AT Z${plain(at(cut.thread!.cone.face))}` : `${PIPE[p.thread.pipe.kind].angle} DEG PIPE THREAD - STRAIGHT`));
     if (p.slot) put(w.say(`WIDTH ${plain(slotWidth(p.slot, t.dia))}${p.slot.fit ? ` LIMITS ${plain(p.slot.size + p.slot.fit[1])} TO ${plain(p.slot.size + p.slot.fit[0])}` : ''} - TOOL CENTER PATH, NO G41 G42`));
@@ -165,9 +168,11 @@ export function writeCraft(job: CraftJob, cuts: readonly CraftCut[], h: CraftHea
         else if (z === now.z) w.bend(s.x, s.y, s.z, s.arc, feed);
         else if (cut.thread || ((cut.draw || cut.slot) && Math.abs(s.arc.sweep) !== Math.PI / 2)) w.coil(s.x, s.y, z, s.arc, feed);
         else {
-          // 비스듬히 도는 4분의 1바퀴: 적은 자리를 적은 중심 둘레로 꼭 90도 돌리면 끝점도 적을 자리에 떨어진다
+          // 비스듬히 도는 4분의 1바퀴: 적은 자리를 적은 중심 둘레로 꼭 90도 돌리면 끝점도 적을 자리에 떨어진다.
+          // 659차: Heidenhain의 CP는 끝점을 적지 않아, 90도가 아닌 나선의 뒤에서는 공구가 적을 자리에 서 있지 않다. 그때 끝점을 반올림하면 기계가 선 데와 달라진다
           const [cx, cy, d] = [at(s.arc.cx), at(s.arc.cy), Math.sign(s.arc.sweep)];
-          w.go(2, at(cx - d * (now.y - cy)), at(cy + d * (now.x - cx)), z, feed, { cx, cy, sweep: (d * Math.PI) / 2 });
+          const snap = (q: number): number => (Math.abs(at(q) - q) < 1e-6 ? at(q) : q);
+          w.go(2, snap(cx - d * (now.y - cy)), snap(cy + d * (now.x - cx)), z, feed, { cx, cy, sweep: (d * Math.PI) / 2 });
         }
       }
     }

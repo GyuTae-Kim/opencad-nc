@@ -182,7 +182,7 @@ it('뒷면에 걷을 살이 없으면 「아직 살 속에 있다」고 하지 �
     const g = planFlip({ first, axis: 'x', zero: [-1, 1], on: 'stock', level: 'done', thick, safe: 50, hold: { 1: none, 2: none } });
     if (!g.ok) throw new Error(JSON.stringify(g.whys));
     const facts = { jaw: 0, over: null, below: 0, cut: false, long: 0, high: 0 } as never;
-    return flipLines({ plan: g.plan, one: first, two: first, hold: { 1: facts, 2: facts }, len: String })[2].map((l) => l.join('')).join('\n');
+    return flipLines({ plan: g.plan, one: first, two: first, hold: { 1: facts, 2: facts }, clamps: { 1: 0, 2: 0 }, len: String })[2].map((l) => l.join('')).join('\n');
   };
   // 그림에는 도면에서 고른 구멍만이 아니라 볼트 원의 구멍도 그린다
   const g = planFlip({ first, axis: 'x', zero: [-1, 1], on: 'stock', level: 'done', thick: 20, safe: 50, hold: { 1: none, 2: none } });

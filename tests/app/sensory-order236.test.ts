@@ -58,7 +58,13 @@ const TEXTS: readonly Text[] = [
   { row: 'A23', text: '왼쪽이 척, 오른쪽이 앞면입니다.', keys: 1, what: '단면 그림의 풀이(치수는 그림 밑의 글에, 점선과 굵은 선은 선의 꼴로 가름, 650차)', judge: '셈 밖' },
   { row: 'A20', text: '소재의 왼쪽 앞 귀', keys: 2, what: '작업 원점을 두는 소재의 귀(646차)', judge: '셈 밖' },
   // 654차: 뒤집어 물린 부품의 옆과 그 그림의 풀이
-  { row: 'A29', text: '바이스는 조가 무는 옆의 바깥을 넣은 높이까지 모두 막는 것으로 보고 공구의 날이 닿는지 봤습니다. 홀더와 클램프, 평행대의 자리는 보지 않았습니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
+  { row: 'A30', text: '왼쪽 끝 X', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '오른쪽 끝 X', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '왼쪽 X', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '오른쪽 X', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '넣은 것만 봅니다. 비워도 짓지만, 보지 않은 것을 답과 글의 머리에 적습니다. 클램프는 네모로 넣고, 볼트가 더 높으면 볼트를 클램프 하나로 더 넣으십시오.', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '고정구는 넣은 네모의 윗면 아래가 모두 찬 것으로 봤습니다. 바이스의 몸통과 평행대, 테이블, 주축은 보지 않았습니다.', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
+  { row: 'A30', text: '칠한 네모는 바이스의 조와 클램프입니다.', exact: true, keys: 1, what: '바이스의 조와 클램프의 자리(기계 앞에서 본 좌표의 칸 이름) · 네모는 넣는 꼴 — 화면의 자리나 모양으로만 가르지 않음, 659차', judge: '셈 밖' },
   { row: 'A29', text: '왼쪽과 오른쪽 옆', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
   { row: 'A29', text: '앞면을 깎은 부품을 넘겨 다 깎은 윗면을 받침에 붙이고 뒷면을 깎습니다. 왼쪽과 오른쪽, 앞과 뒤는 넘겨 물린 뒤에 본 것입니다.', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
   { row: 'A29', text: 'X 둘레(앞뒤로 넘김: 왼쪽은 그대로)', exact: true, keys: 1, what: '바이스에 물린 부품의 어느 옆인가, 영점을 대는 옆, 무는 높이(기계 앞에서 본 부품의 자리 — 화면의 자리가 아님, 654차)', judge: '셈 밖' },
@@ -150,7 +156,11 @@ const CODES: readonly Code[] = [
   { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "'X0 Y0은 소재의 왼쪽 앞 귀입니다.'", judge: '셈 밖' },
   { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "부품을 X 둘레로 넘깁니다.", judge: '셈 밖' },
   { row: 'C30', file: 'src/app/craft-flip-ui.ts', part: "왼쪽(1)은 첫 물림, 오른쪽(2)은", judge: '셈 밖' },
-  { row: 'C30', file: 'src/app/craft-ui.ts', part: '바이스는 조가 무는 옆의 바깥을', judge: '셈 밖' },
+  { row: 'C31', file: 'src/app/craft-hold-ui.ts', part: "const WAYS = [['', '고르지 않음(보지 않음)']", judge: '셈 밖' },
+  { row: 'C31', file: 'src/app/craft-hold-ui.ts', part: "const names: Record<(typeof CLAMP)[number]", judge: '셈 밖' },
+  { row: 'C31', file: 'src/app/craft-hold-ui.ts', part: "클램프는 네모로 넣고", judge: '셈 밖' },
+  { row: 'C31', file: 'src/app/craft-hold-ui.ts', part: "고정구는 넣은 네모의 윗면 아래가", judge: '셈 밖' },
+  { row: 'C31', file: 'src/app/craft-ui.ts', part: "'칠한 네모는 바이스의 조와 클램프입니다.'", judge: '셈 밖' },
   { row: 'C30', file: 'src/callout.ts', part: '하면\\s*에서', judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "[['box', '네모난 것']", judge: '셈 밖' },
   { row: 'C24', file: 'src/app/buy-ui.ts', part: "class: 'by-bar', 'aria-label': '자르는 그림'", judge: '셈 밖' },
@@ -237,9 +247,10 @@ describe('소스 글: 감각 특성·의미 있는 순서 감사 자리(236차)'
     // 642차: 68 → 70(소재 고르기의 부품의 꼴 · 봉을 자르는 그림의 풀이)
     // 650차: 76 → 81(도면의 단면에서 척과 축의 자리 넷 · 그림의 풀이)
     // 654차: 81 → 97(뒤집어 물린 부품의 왼쪽 · 오른쪽 옆과 무는 높이)
-    expect(keys.length).toBe(97);
+    // 659차: 97 → 103(클램프의 네 옆과 풀이 셋을 더하고, 조의 바깥을 말하던 글을 뺌)
+    expect(keys.length).toBe(103);
     // 리드 낱말만으로는 62열쇠(376차 면 꼬리 18·377차 깊이 0 면 꼬리 8·G코드 사전 보정 쪽 8·510차 화면 이동 2·573차 옆면 이름 2·592차 남은 살의 쪽 3·599차 보이지 않는 면 1 더함) — 모두 셈 밖(보기 이름·면 이름·가공 방향·조건 뜻·모형이 움직이는 쪽)
-    expect(keys.filter((k) => LEAD.test(k)).length).toBe(91);
+    expect(keys.filter((k) => LEAD.test(k)).length).toBe(97);
     expect(rowsOf(TEXTS, '통과')).toEqual(['A9', 'A13']);
     expect(rowsOf(TEXTS, '실패')).toEqual([]);
   });

@@ -931,12 +931,17 @@ export function* makeJoined(parts: readonly JoinPart[], ask: JoinAsk): Generator
     part = -1;
     const notes: Joined['notes'] = [];
     // T0으로 비우는 토막은 뺀다. 거기서 움직이면 무엇을 하는지 모른다
-    for (const r of reads)
+    for (const r of reads) {
+      const end = r.segs[r.segs.length - 1];
       r.segs = r.segs.filter((s) => {
         if (s.tool) return true;
         for (let i = s.from; i < s.to; i++) if (moving(r.w.row(i)) || ms(r.w.row(i)).some((m) => m === 98 || m === 97)) throw new Stop({ text: EMPTY, line: i, part: r.part } as JoinWhy);
         return false;
       });
+      // 659차: 끝의 T0 토막을 빼면 M30과 한 줄에 적은 것(M9 M30)은 그 앞의 토막 뒤에 적힌다. 전에는 절삭유가 아직 켜져 있다고 보아 다음 공구에 M8을 적지 않았다
+      const last = r.segs[r.segs.length - 1];
+      if (last && last !== end) r.w.modal(r.w.row(r.w.end), r.w.end, (last.now = { ...last.now }));
+    }
     for (const r of reads) if (!r.segs.length) throw new Stop({ text: NO_TOOL, line: -1, part: r.part } as JoinWhy);
     let maps: JoinMap[];
     try {
