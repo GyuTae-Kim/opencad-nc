@@ -7,14 +7,17 @@
  * 3. 급속이 소재를 지나지 않는다: 소재를 처음부터 깎아 보는 엔진(sim/engine.ts)으로 본다.
  * 4. 655차: 나사 밀이 앞의 가공이 걷지 않은 살에 들지 않는다: 같은 엔진으로 나사 밀링의 앞뒤 높이를 견줘, 산이 될 데 말고 낮아진 데가 있는지 본다. 나사의 길은 craft-thread-check.ts가 잰다.
  * 5. 657차: 새긴 글자를 읽은 길에서 다시 읽어 글자마다 획의 표와 견준다(craft-letter-check.ts).
+ * 6. 658차: 홈 깎기는 읽은 길의 점마다 가운데 줄까지의 거리에서 폭을 잰다(craft-slot-check.ts). 높이 지도에는 T홈의 머리가 담기지 않으므로 소재를 깎아 볼 때 커터는 목의 굵기로 본다: 머리가 살에 닿는지는 거기서 따로 잰다.
  *
  * **섬**(깎이지 않은 데)은 비스듬한 줄들을 그어, 줄마다 공구가 지난 구간을 이어 붙여 빈틈을 찾는다. 줄의 사이는 공구 반지름의 반이고 길과 나란하지 않으므로, 줄 사이로 숨는 섬은 반지름의 반보다 작은 것뿐이다.
  *
  * 일의 양: 이동 수 + 테두리의 점 × 곁의 토막 + (크기 ÷ 공구 반지름) × 곁의 토막.
  */
-import { drawn, drills, follows, inside, rim, shapeOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
+import { airOf, drawn, drills, follows, inside, rim, shapeOf, stockShape, threadSpots, type CraftCut, type CraftJob, type CraftPart, type Shape } from './craft';
 import { measureDraw, measureEdge, measureLine } from './craft-draw-check';
+import { pastOf } from './craft-edge';
 import { measureLetters, type LetterFault } from './craft-letter-check';
+import { measureSlot, type SlotFact, type SlotFault } from './craft-slot-check';
 import { measureThread, type ThreadFact, type ThreadFault } from './craft-thread-check';
 import type { CraftHead, CraftText } from './craft-write';
 import { FLAG_CYCLE, FLAG_MACHINE_EST, FLAG_START_EST, FLAG_TOOL_LENGTH, MOVE_ARC, MOVE_RAPID, type NcArcs, type NcHoles, type NcMoves } from './model';
@@ -35,7 +38,7 @@ export interface CraftDoc {
   offs?: readonly number[];
   warnItems: readonly { text: string; line: number }[];
 }
-export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab' | 'line' | 'edge' | 'solid' | ThreadFault | LetterFault;
+export type CraftFault = 'read' | 'path' | 'state' | 'warn' | 'over' | 'left' | 'island' | 'deep' | 'step' | 'hole' | 'rapid' | 'tab' | 'line' | 'edge' | 'solid' | ThreadFault | LetterFault | SlotFault;
 /** 가공 하나를 읽은 길에서 다시 잰 것 */
 export interface CraftFact {
   part: number;
@@ -55,6 +58,8 @@ export interface CraftFact {
   thread?: ThreadFact;
   /** 657차: 읽은 길에서 자리마다 도로 읽은 글 */
   said?: string[];
+  /** 658차: 읽은 길에서 잰 홈 */
+  slot?: SlotFact;
 }
 /** grid = 다시 읽은 글로 깎은 소재의 높이 */
 export type CraftSeen = { ok: true; facts: CraftFact[]; grid: HeightGrid } | { ok: false; fault: CraftFault; part: number; line: number; text?: string };
@@ -120,7 +125,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
     }
     if (q !== b.plan[1]) return bad('path', b.part, b.from);
     // ── 2. 읽은 길에서 다시 잰다 ──
-    const seen = p.kind === 'letter' ? yield* read(p, cuts[n]!, b, now, tol) : p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
+    const seen = p.slot ? yield* slotted(job, cuts, n, b, now, tol) : p.kind === 'letter' ? yield* read(p, cuts[n]!, b, now, tol) : p.kind === 'thread' ? yield* milled(p, cuts[n]!, b, now, tol) : drawn(p.kind) || follows(p.kind) ? yield* traced(job, p, cuts[n]!, b, now, tol) : drills(p.kind) ? drilled(cuts[n]!, p, b, now, tol) : yield* measured(job, p, cuts[n]!, b, now, tol);
     if ('fault' in seen) return seen;
     facts.push(seen);
   }
@@ -137,7 +142,7 @@ export function* checkCraft(job: CraftJob, cuts: readonly CraftCut[], made: Craf
   const engine = new SimEngine(
     { count: m.count, kind: m.kind, points: m.points, tool: m.tool, flags: m.flags, arc: m.arc, arcCenter: now.arcs.center, arcPlane: now.arcs.plane, arcSweep: now.arcs.sweep, entry: true },
     grid,
-    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : t.ball ? 'ball' : 'flat', diameter: t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
+    (k) => ((t) => prepareTool({ kind: t.cone ? 'drill' : t.ball ? 'ball' : 'flat', diameter: t.shank ?? t.dia, corner: 0, angle: t.cone?.point ?? 118, tip: t.cone?.tip ?? 0 }))(tools.get(k)!),
     { rapidTol: tol, maxCheckpoints: 1, checkpointWork: Infinity },
   );
   for (const b of made.blocks) {
@@ -162,6 +167,15 @@ function* traced(job: CraftJob, p: CraftPart, cut: CraftCut, b: CraftText['block
   const got = p.kind === 'line' ? yield* measureLine(p, cut, b, now.moves, now.arcs, tol) : p.kind === 'edge' ? yield* measureEdge(p, cut, p.draw!.edge!.done ? p.draw!.edge!.done.prior / 2 : job.parts.reduce((q, x) => Math.max(q, x.tool.dia / 2), 0), b, now.moves, now.arcs, tol) : yield* measureDraw(p, cut, [s.x - s.hx, s.y - s.hy, s.x + s.hx, s.y + s.hy], job.stock.bottom, b, now.moves, now.arcs, tol);
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, ...got };
 }
+/** n = 몇째 글 토막(cuts의 차례)인가 */
+function* slotted(job: CraftJob, cuts: readonly CraftCut[], n: number, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
+  const cut = cuts[n]!;
+  const p = job.parts[cut.part]!;
+  const past = cuts.slice(0, n).flatMap((c) => ((q) => (q.kind === 'tee' || q.kind === 'thread' || q.kind === 'edge' || q.letter ? [] : drills(q.kind) ? [{ r: q.tool.dia / 2, runs: c.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: q.floor + (q.cycle === 'flat' || q.cycle === 'ream' ? 0 : q.tool.dia / 2) })), floors: [] }] : [pastOf(c, q.tool.dia / 2)]))(job.parts[c.part]!));
+  const got = yield* measureSlot(p, cut.top, b.from, b.to, now.moves, now.arcs, job.mm ?? 1, tol, airOf(past, job, p));
+  return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, size: [lineLength(p), got.fact.wide[1]], floor: got.floor, thin: got.thin, thick: got.thick, step: got.step, slot: got.fact };
+}
+const lineLength = (p: CraftPart): number => p.slot!.line.reduce((q, e) => q + lengthOf(e), 0);
 function* read(p: CraftPart, cut: CraftCut, b: CraftText['blocks'][number], now: CraftDoc, tol: number): Generator<void, CraftFact | Extract<CraftSeen, { ok: false }>> {
   const got = yield* measureLetters(p, cut, b, now.moves, now.arcs, tol);
   return 'fault' in got ? { ok: false, fault: got.fault, part: b.part, line: got.line } : { part: b.part, size: [got.count, cut.letter!.wide], floor: got.floor, thin: 0, thick: 0, step: got.step, said: got.said };

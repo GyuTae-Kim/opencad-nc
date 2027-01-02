@@ -174,7 +174,13 @@ function makeApp(): { app: NcViewerApp; root: HTMLElement } {
   return { app: new NcViewerApp(root), root };
 }
 const open = (app: NcViewerApp, name: string, text: string): Promise<boolean> => app.openBuffer(name, new TextEncoder().encode(text).buffer as ArrayBuffer);
-const until = async (ok: () => boolean, ms = 8000): Promise<void> => {
+/** 658차: 시계를 세운다. 깎기는 시간을 보고 쉬며 그때마다 지금까지의 모양을 보내므로, 몇 번 보내는지가 기계의 빠르기에 달린다. 세우면 한 번에 끝까지 간다 */
+const stopClock = (): void => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1);
+  onTestFinished(() => clock.mockRestore());
+};
+/** 658차: 기다리는 한도는 넉넉히(참이 되면 바로 끝난다). 8초는 느린 기계에서 여러 면을 합치는 셈에 모자랐다 */
+const until = async (ok: () => boolean, ms = 60_000): Promise<void> => {
   const end = Date.now() + ms;
   while (!ok()) {
     if (Date.now() > end) throw new Error('기다리다 시간이 다 됨');
@@ -344,6 +350,7 @@ describe('깎기 시뮬레이션 켜고 끄기', () => {
   });
 
   it('소재가 처음 다 모였을 때만 장면 전체를 올리고, 그 뒤 바뀐 조각은 메시 하나 바꾸기(setMesh)로 — 측정 중에도 기다리지 않는다', async () => {
+    stopClock();
     const { app, root } = makeApp();
     await open(app, 'opencad-sample.nc', ncSampleProgram());
     const api = window.opencadApp!;
@@ -480,13 +487,13 @@ describe('깎기 탭', () => {
     ]);
   });
 
-  it('650차: 모따기 공구의 끝 각과 끝 지름을 주석에서 읽고, 넣은 끝 지름이 파일과 다르면 넣은 것을 쓴다고 말한다. 지우면 파일의 것으로 돌아간다. 657차: 나사 밀이 있으면 산이 보이지 않는다고 말한다', async () => {
+  it('650차: 모따기 공구의 끝 각과 끝 지름을 주석에서 읽고, 넣은 끝 지름이 파일과 다르면 넣은 것을 쓴다고 말한다. 지우면 파일의 것으로 돌아간다. 657차: 나사 밀이 있으면 산이 보이지 않는다고 말한다. 658차: T홈 커터의 머리도', async () => {
     const { app, root } = makeApp();
-    await open(app, 'vee.nc', ['G21 G90 G17', 'T5 M6 (T5 D10 CHAMFER MILL TIP=60 FLAT=2)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T8 M6 (T8 D8 THREAD MILL M10X1.5)', 'G0 X20 Y20', 'G1 Z-1 F300', 'G0 Z5', 'M30'].join('\n'));
+    await open(app, 'vee.nc', ['G21 G90 G17', 'T5 M6 (T5 D10 CHAMFER MILL TIP=60 FLAT=2)', 'G0 X0 Y0 Z5', 'G1 Z-1 F300', 'G1 X40', 'G0 Z5', 'T8 M6 (T8 D8 THREAD MILL M10X1.5)', 'G0 X20 Y20', 'G1 Z-1 F300', 'G0 Z5', 'T9 M6 (T9 D21 T SLOT CUTTER)', 'G0 X60 Y20', 'G1 Z-1 F300', 'G0 Z5', 'M30'].join('\n'));
     window.opencadApp!.togglePanel(true);
     window.opencadApp!.setPanelTab('sim');
     await until(() => !!root.querySelector('.panel-body table.sim-tools'));
-    expect([...root.querySelectorAll('.panel-body .sim-block')].map((e) => e.textContent!.slice(0, 25))).toEqual(['나사 밀 T8: 나사의 산은 보이지 않습니다.']);
+    expect([...root.querySelectorAll('.panel-body .sim-block')].map((e) => e.textContent!.slice(0, 25))).toEqual(['나사 밀 T8: 나사의 산은 보이지 않습니다.', expect.stringMatching(/^T홈 커터 T9: T홈의 머리는 보이지/)]);
     const tip = (): HTMLInputElement => root.querySelector<HTMLInputElement>('input[aria-label="T5 끝 지름"]')!;
     const put = (v: string): [string, string | null, string] => {
       const el = tip();
@@ -1418,6 +1425,7 @@ describe('깎기 탭', () => {
   });
 
   it('131차: 급속이 소재를 지난 이동이 2,000개를 넘어도 묶음 제목·「… N개 더 보기」는 온 수(워커가 2,000개 뒤 사건도 보냄)', async () => {
+    stopClock();
     const { app, root } = makeApp();
     const lines = ['G21 G90 G17', 'T1 M6 (T1 D=1. FLAT END MILL)', 'G0 X-30 Y19 Z5', 'G1 Z-5 F100', 'G1 X30', 'G0 Z5'];
     // 2,005자리에 급속으로 꽂기(Z−1 — 가장 깊은 절삭 Z−5 위라 해석 경고 없음). 1 mm 간격, Y −19~6(홈 Y19와 떨어짐). 자리마다 XY 이동·꽂기·올리기 세 줄이고 꽂기 줄만 소재를 지난다
@@ -1428,7 +1436,7 @@ describe('깎기 탭', () => {
     api.togglePanel(true);
     api.setPanelTab('sim');
     await api.setSim(true, { stock: { min: [-40, -20, -20], max: [40, 20, 0] } });
-    await until(() => settled() && !!root.querySelector('.panel-body .warn-item'), 30000);
+    await until(() => settled() && !!root.querySelector('.panel-body .warn-item'));
     expect(api.state.sim!.rapidEvents).toBe(2005);
     const items = [...root.querySelectorAll<HTMLButtonElement>('.panel-body .warn-item')];
     expect(items.length).toBe(200);
@@ -1949,6 +1957,7 @@ describe('깎기 탭', () => {
    * 저장한 부피의 답은 손셈이다: 직접 넣은 40 × 40 × 40에서 폭 9 · 깊이 8인 홈 둘을 뺀 것
    */
   it('610차: 「모든 면을 합친 모양」을 고르면 자리를 아는 면을 한 소재에서 모두 깎아 보이고 STL로 저장한다. 뺀 면과 어림의 크기를 말하고, 면 하나로 돌아올 수 있다', async () => {
+    stopClock();
     const { app, root } = makeApp();
     const slot = 'G0 X0 Y-40 Z50\nZ2\nG1 Z-8 F100\nY40\nG0 Z50\n';
     const text = `G21 G90\nT1 M6 (D9)\n${slot}G68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\nG0 X-40 Y0 Z50\nZ2\nG1 Z-8 F100\nX40\nG0 Z50\nG69\nG0 A0 B0 C0\nG0 Z50\nG0 B90\n${slot}M30\n`;
@@ -2011,6 +2020,7 @@ describe('깎기 탭', () => {
    * 회전축만 돌린 면(부품의 어디인지 모름) 뒤의 것은 따로 적는다. 구멍을 뚫는 공구의 홀더(날 끝에서 20, 지름 14)도 홈 안에서는 닿지 않고 홈 밖에서만 닿는다
    */
   it('611차: 다른 면이 이미 깎은 자리를 지나는 급속과 홀더는 목록에 없고, 아직 깎지 않은 자리와 합친 모양에서는 목록과 3D에 나온다', async () => {
+    stopClock();
     localStorage.setItem('opencad-nc.sim.tools', JSON.stringify({ 2: { holderAt: 20, holderDia: 14 } }));
     const { app, root } = makeApp();
     const side = (body: string): string => `G68.2 X20 Y0 Z-20 I90 J90 K0\nG53.1\n${body}G69\nG0 A0 B0 C0\n`;

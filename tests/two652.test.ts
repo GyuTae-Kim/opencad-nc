@@ -181,6 +181,30 @@ describe('두 물림', () => {
     };
     expect([of(2, true), of(12, true), of(2, false)]).toEqual(['ok', 'hold', 'hold']);
   });
+  describe('앞뒤 두 날로 깎은 여유 홈의 바닥(658차)', () => {
+    /** 뒤쪽의 홈: 깊이 2, 폭 wide. 두 날의 등은 49도(52 − 3)로 선다 */
+    const groove = (wide: number, nose: number): Over => {
+      const back = { ...LEAN, hold: 20 };
+      const front = (k: 'rough' | 'finish', more: Partial<TurnCraftPart> = {}): TurnCraftPart => op(k, tool(k === 'rough' ? 3 : 4, nose, { way: 'front', lean: back }), more);
+      const own = [op('face', tool(1, 0.8)), op('rough', tool(1, 0.8, { lean: LEAN }), { leave: 0.2 }), op('finish', tool(2, nose, { lean: LEAN })), front('rough', { leave: 0.1, down: 1 }), front('finish')];
+      return { edges: path([0, 10], [-20, 10], [-20, 15], [-50, 15], [-50, 12], [-56, 12], [-56, 10], [-56 - wide, 10], [-56 - wide, 12], [-80, 12]), second: { parts: own }, grip: { from: -20, to: -50, deep: 47, wide: 25, high: 2, least: 0 } };
+    };
+    it('두 그늘이 가운데에서 만나 남긴 봉우리를 자리와 두께로 말한다', () => {
+      const { got } = run(groove(3, 0.2));
+      // 벽에서 1.5인 가운데까지 등이 내려온 높이: 2 − 1.5 × tan 49° = 0.274. 전에는 0.5 mm마다만 재어 다 깎았다고 했다
+      const left = 'left' in got ? got.left.map((q) => [q.setup, q.way, Math.abs(q.t - 2 + 1.5 * Math.tan((49 * Math.PI) / 180)) < 0.002, (q.from + q.to) / 2 < -21 && (q.from + q.to) / 2 > -22.9]) : got;
+      expect(left).toEqual([[2, 'more', true, true]]);
+    });
+    it('넓은 홈에서는 앞을 향한 날이 먼저 내려앉아, 두 날 사이에 봉우리가 남지 않는다', () => {
+      const { got, two } = run(groove(8, 0.8));
+      expect(got.ok).toBe(true);
+      // 둘째의 Z에서 홈은 -24 ~ -16. 두 귀의 노즈 0.8을 뺀 바닥의 겉
+      let high = 0;
+      for (let s: TurnSolid['first'] | null = two.seen.solid.first; s; s = s.next) for (const [z, r] of [[s.z0, s.iv.at(-2)!], [s.z1, s.iv.at(-1)!]] as const) if (z > -23.1 && z < -16.9) high = Math.max(high, r - 10);
+      // 전에는 노즈의 원 둘이 만나는 데에 0.8 × tan²(24.5°) ÷ 8 = 0.021이 남았다
+      expect(high).toBeLessThan(0.003);
+    });
+  });
   it('물릴 수 있는 원통은 나누는 자리보다 앞의 곧은 데다', () => {
     expect(barrelsOf(plan().first.form!.out, -35)).toEqual([{ from: 0, to: -20, dia: 20 }, { from: -20, to: -35, dia: 30 }]);
   });

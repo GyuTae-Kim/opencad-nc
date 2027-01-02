@@ -13,6 +13,7 @@
  * | 도면의 선 · 모따기(649차) | craft-line.ts · craft-edge.ts |
  * | 나사 밀링(655차) | craft-thread.ts |
  * | 글자 새기기(657차) | craft-letter.ts(글꼴은 stroke-font.ts) |
+ * | 홈 깎기(658차): 키 홈 · 긴 구멍 · T홈의 목(slot)과 머리(tee) | craft-slot.ts |
  * | 도면의 구멍 묶음(653차) | craft-holes.ts가 센터 · 드릴 · 카운터보어 · 탭의 가공들로 편다(카운터보어를 돌아서 파면 둥근 포켓) |
  *
  * **옆으로 먹는 두께**(side)는 살의 어느 점에서도 넣은 값을 넘지 않는다: 이웃한 두 겹이 깎은 데의 경계끼리 가장 먼 거리로 잡는다. 귀가 뾰족한 고리를 s씩 키우면 귀에서는 √2 · s만큼 먹으므로 그만큼 촘촘히 돈다(그러지 않으면
@@ -23,14 +24,15 @@
  * 일의 양: 층 수 × 겹 수. 겹치는 구멍은 이웃끼리만 본다.
  */
 import { holds, makeDraw, tracks, within, type CraftDraw, type DrawFault, type DrawMade } from './craft-draw';
-import { edgeTops, makeEdge, pastOf, type Cone, type Past } from './craft-edge';
+import { Air, edgeTops, makeEdge, pastOf, type Cone, type Past } from './craft-edge';
 import { Engraved, layLetters, letterFault, grooveAt, lower, makeLetters, type LetterDraw, type LetterMade, type LetterReason, type Trod } from './craft-letter';
 import { makeLine, stretched } from './craft-line';
+import { makeSlot, slotWidth, type SlotDraw, type SlotMade, type SlotReason } from './craft-slot';
 import { planThread, threadSteps, type ThreadMade, type ThreadMill, type ThreadReason } from './craft-thread';
 import { boxOf, windingOf } from './outline';
 import { arcEdge, distanceTo, lengthOf, lineEdge, part, pointAt, type Edge } from './rest-curve';
 
-export type CraftKind = 'face' | 'pocket' | 'round' | 'boss' | 'disc' | 'bolt' | 'grid' | 'outline' | 'cavity' | 'marks' | 'line' | 'edge' | 'thread' | 'letter';
+export type CraftKind = 'face' | 'pocket' | 'round' | 'boss' | 'disc' | 'bolt' | 'grid' | 'outline' | 'cavity' | 'marks' | 'line' | 'edge' | 'thread' | 'letter' | 'slot' | 'tee';
 export interface CraftTool {
   /** 공구 번호(Sinumerik · Heidenhain은 이름도)와 길이 보정 번호(없으면 공구 번호) */
   call: string;
@@ -44,6 +46,8 @@ export interface CraftTool {
   cone?: Cone | null;
   /** 657차: 볼 엔드밀(글자 새기기에서만) */
   ball?: boolean;
+  /** 658차: T홈 커터의 머리 위의 가는 목의 지름(dia는 머리의 것) */
+  shank?: number;
   /** 653차: 나사의 이름(M8X1.25). 탭과 나사 밀(655차)의 주석에 적는다 */
   name?: string;
 }
@@ -92,6 +96,8 @@ export interface CraftPart {
   thread?: ThreadMill;
   /** 657차: 글자 새기기(letter에서만). 바닥은 floor가 아니라 윗면에서 잰 깊이로 정한다 */
   letter?: LetterDraw;
+  /** 658차: 홈 깎기(slot · tee에서만) */
+  slot?: SlotDraw;
 }
 export interface CraftJob {
   /** 소재의 크기와 윗면 · 바닥의 높이. 원점은 왼쪽 앞 귀나 가운데 */
@@ -147,6 +153,8 @@ export interface CraftCut {
   thread?: ThreadMade;
   /** 657차: 새긴 글자들 */
   letter?: Omit<LetterMade, 'steps' | 'low'>;
+  /** 658차: 깎은 홈 */
+  slot?: Omit<SlotMade, 'steps' | 'rings'>;
 }
 /** 공구의 끝이 가는 가장 낮은 높이 */
 export const lowOf = (p: CraftPart, c: Pick<CraftCut, 'low'> | undefined): number => c?.low ?? p.floor + (drills(p.kind) ? 0 : p.under);
@@ -156,7 +164,7 @@ export interface CraftWhy {
   text: CraftText;
   at: number[];
 }
-export type CraftText = 'safe' | 'near' | 'stock' | 'nothing' | 'buried' | 'thick' | 'corner' | 'helix' | 'ramp' | 'out' | 'hole-out' | 'hole-lap' | 'side' | 'radius' | 'many' | 'tool' | 'shape-tool' | 'length' | DrawFault | ThreadReason | LetterReason;
+export type CraftText = 'safe' | 'near' | 'stock' | 'nothing' | 'buried' | 'thick' | 'corner' | 'helix' | 'ramp' | 'out' | 'hole-out' | 'hole-lap' | 'side' | 'radius' | 'many' | 'tool' | 'shape-tool' | 'length' | DrawFault | ThreadReason | LetterReason | SlotReason;
 
 /** 모서리가 둥근 네모. 원이면 hx = hy = r */
 export interface Shape {
@@ -590,7 +598,8 @@ function threaded(p: CraftPart, stock: Shape, top: number, job: CraftJob): Made 
 /** 657차: 그 가공이 윗면의 높이에서 뻗는 반지름과 지난 길 */
 function trodBy(p: CraftPart, c: CraftCut): Trod {
   const { cone, dia } = p.tool;
-  const r = c.reach ?? (drills(p.kind) && cone ? Math.min(dia, cone.tip + 2 * (c.top - p.floor) * Math.tan((cone.point / 2) * RAD)) : dia) / 2;
+  // T홈 커터의 머리는 윗면의 아래에 있다: 위에서 보이는 것은 목이 지난 데뿐이다
+  const r = c.reach ?? (drills(p.kind) && cone ? Math.min(dia, cone.tip + 2 * (c.top - p.floor) * Math.tan((cone.point / 2) * RAD)) : (p.tool.shank ?? dia)) / 2;
   const runs: Trod['runs'] = c.holes.map(([x, y]) => ({ e: lineEdge(x, y, x, y), z: p.floor }));
   for (const { e, how, z0, z1 } of tracks(c)) if (how) runs.push({ e, z: Math.min(z0, z1) });
   return { part: c.part, r, runs };
@@ -620,6 +629,35 @@ function* lettered(p: CraftPart, stock: Shape, job: CraftJob, a: { k: number; at
   if (Array.isArray(got)) return got;
   const { steps, low, ...letter } = got;
   return { part: a.k, x: steps[0]!.x, y: steps[0]!.y, near: top + job.gap, top, level: now, steps, holes: [], layers: zs.length, deep: d.deep / zs.length, over: wide, rings: letters.length, corner: 0, low, reach: wide / 2, letter };
+}
+
+/** 658차: 그 높이까지 비어 있는가: 소재의 밖이거나 앞의 가공이 깎은 데. 홈의 곁(공구가 빠져나가는 데까지)을 지난 길만 담는다 */
+export function airOf(past: readonly Past[], job: CraftJob, p: CraftPart): (x: number, y: number, z: number) => boolean {
+  const mm = job.mm ?? 1;
+  const stock = stockShape(job);
+  const reach = 6 * (p.tool.dia + p.slot!.wide) + 4 * job.clear;
+  const [x0, y0, x1, y1] = boxOf(p.slot!.line);
+  const near = past.map((q) => ({ ...q, runs: q.runs.filter(({ e }) => ((b) => b[0] - q.r < x1 + reach && b[2] + q.r > x0 - reach && b[1] - q.r < y1 + reach && b[3] + q.r > y0 - reach)(boxOf([e]))) }));
+  const air = new Air(near, (x, y) => inside(stock, x, y), 0.02 / mm, job.stock.top);
+  return (x, y, z) => air.clear(x, y, z);
+}
+/** 658차: 홈 깎기. now = 가운데 줄의 곁의 지금 높이 */
+function* slotted(p: CraftPart, k: number, stock: Shape, now: number, job: CraftJob, past: readonly Past[]): Generator<void, CraftCut | [CraftText, ...number[]]> {
+  const s = p.slot!;
+  const mm = job.mm ?? 1;
+  const top = p.top ?? now;
+  if (top < now - 1e-9) return ['buried', top, now];
+  if (p.floor >= top - 1e-9) return ['nothing', p.floor, top];
+  if (top + job.gap > job.safe + 1e-9) return ['near', top + job.gap, job.safe];
+  if (p.side > p.tool.dia + 1e-9) return ['side', p.side, p.tool.dia];
+  if (!s.head && (top - p.floor) / p.down > MANY) return ['many', 0];
+  const zs = s.head ? [] : layersOf(top, p.floor, p.down);
+  const got = yield* makeSlot({ slot: s, dia: p.tool.dia, top, floor: p.floor, zs, side: p.side, up: p.way === 'up', tan: p.enter === 'plunge' ? null : Math.tan(p.angle * RAD), bottom: job.stock.bottom, safe: job.safe, gap: job.gap, clear: job.clear, mm, inside: (x, y) => inside(stock, x, y), air: airOf(past, job, p) });
+  if (Array.isArray(got)) return got;
+  const { steps, rings, ...slot } = got;
+  if (steps.length > MANY) return ['many', steps.length];
+  const layers = s.head ? slot.levels.length : zs.length;
+  return { part: k, x: steps[0]!.x, y: steps[0]!.y, near: top + job.gap, top, level: now, steps, holes: [], layers, deep: s.head ? Math.min(s.flute, s.head.high) : (top - p.floor) / layers, over: slot.step, rings, corner: 0, low: p.floor, slot };
 }
 
 /** 앞의 가공이 통째로 깎은 데 */
@@ -683,7 +721,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
   const lengths = new Map<number, string>();
   /** 649차: 앞의 가공들이 지난 길(모따기가 박히지 않는지 본다) */
   const past: Past[] = [];
-  const keeps = job.parts.some((p) => (p.kind === 'edge' && !p.draw?.edge?.done) || p.kind === 'letter');
+  const keeps = job.parts.some((p) => (p.kind === 'edge' && !p.draw?.edge?.done) || p.kind === 'letter' || p.slot);
   /** 657차: 글자가 지나는 데를 앞뒤의 가공이 깎는지 볼 길들, 온 면을 걷은 높이, 새긴 글자들 */
   const writes = job.parts.some((p) => p.kind === 'letter');
   const trod: Trod[] = [];
@@ -695,7 +733,7 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
     const { tool } = p;
     const same = calls.get(tool.call);
     if (same && Math.abs(same.dia - tool.dia) > 1e-9) no(k, 'tool', same.dia, tool.dia);
-    else if (same && (!same.cone !== !tool.cone || (same.cone && (same.cone.point !== tool.cone!.point || same.cone.tip !== tool.cone!.tip)) || !same.ball !== !tool.ball)) no(k, 'shape-tool');
+    else if (same && (!same.cone !== !tool.cone || (same.cone && (same.cone.point !== tool.cone!.point || same.cone.tip !== tool.cone!.tip)) || !same.ball !== !tool.ball || same.shank !== tool.shank)) no(k, 'shape-tool');
     calls.set(tool.call, same ?? tool);
     const h = tool.h ?? (/^\d+$/.test(tool.call) ? Number(tool.call) : null);
     if (h !== null) {
@@ -710,6 +748,17 @@ export function* makeCraft(job: CraftJob): Generator<void, { ok: true; cuts: Cra
       const got = yield* lettered(p, stock, job, { k, at, crest, past, trod, engraved });
       if (!Array.isArray(got)) cuts.push(got);
       else no(k, got[0], ...(got.slice(1) as number[]));
+      continue;
+    }
+    if (p.slot) {
+      const got = yield* slotted(p, k, stock, at([p.slot.line], slotWidth(p.slot, tool.dia) / 2), job, past);
+      if (Array.isArray(got)) no(k, got[0], ...(got.slice(1) as number[]));
+      else {
+        cuts.push(got);
+        if (writes) trod.push(trodBy(p, got));
+        // 머리는 윗면의 아래를 깎으므로 위에서 비어 있게 만들지 않는다
+        if (!p.slot.head) past.push(pastOf(got, tool.dia / 2));
+      }
       continue;
     }
     const own = mill ? null : trace || follow ? stock : p.kind === 'face' || p.kind === 'boss' || p.kind === 'disc' ? stock : drill ? null : shapeOf(p);

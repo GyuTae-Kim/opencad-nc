@@ -33,6 +33,7 @@ import { drawn, drills, lowOf, stockShape, threadSpots, type CraftCut, type Craf
 import { Walls, along, peak, tracks } from './craft-draw';
 import { pointOf } from './craft-holes';
 import { shapeEdges } from './craft-loose';
+import { slotWidth } from './craft-slot';
 import { boxOf, reversed, windingOf } from './outline';
 import { arcEdge, lengthOf, lineEdge, pointAt, type Edge } from './rest-curve';
 import type { HeightGrid } from './sim/grid';
@@ -164,6 +165,8 @@ export function turnPart(plan: Pick<FlipPlan, 'ask' | 'at'>, p: CraftPart): Craf
     start: overX ? -p.start + 0 : 180 - p.start,
     // 나사의 쪽은 그대로다. 바깥 나사에 들어가는 쪽만 비친다
     ...(p.thread ? { thread: { ...p.thread, from: (p.thread.from % 2 === (overX ? 1 : 0) ? (p.thread.from + 2) % 4 : p.thread.from) as 0 | 1 | 2 | 3 } } : {}),
+    // 658차: 줄의 처음과 끝은 그대로라 트인 끝과 구멍도 그대로다. 도는 쪽(하향)은 비친 줄에서 다시 셈한다
+    ...(p.slot ? { slot: { ...p.slot, line: p.slot.line.map(edge) } } : {}),
     ...(p.letter ? { letter: { ...p.letter, spots: p.letter.spots.map((q) => ((v) => ({ ...q, x: v[0], y: v[1] }))(at(q.x, q.y))) } } : {}),
     ...(d
       ? {
@@ -514,6 +517,18 @@ export function* seeFlip(plan: FlipPlan, one: FlipRun, asked: readonly CraftPart
         }
         continue;
       }
+      if (p.slot) {
+        // T홈의 머리는 위에서 보이지 않는다: 목의 폭 안에서만, 머리의 바닥까지 낮을 수 있다고 본다
+        const { line, open, head } = p.slot;
+        const half = (head?.neck ?? slotWidth(p.slot, p.tool.dia)) / 2;
+        const { mask, each } = pane(boxOf(line), half + near);
+        const [may, sure] = [mask.near(line, half + near), mask.near(line, half - near)];
+        // 트인 끝에서 공구가 빠져나가는 길(소재의 밖이나 이미 깊이 깎인 데)
+        const road = mask.near(side ? c.slot!.road.map(homeward(plan)) : c.slot!.road, half + near);
+        const ends = mask.near([0, 1].flatMap((q) => (open[q] ? [q ? ((e) => lineEdge(e.bx, e.by, e.bx, e.by))(line[line.length - 1]!) : lineEdge(line[0]!.ax, line[0]!.ay, line[0]!.ax, line[0]!.ay)] : [])), half + near);
+        each((n, q) => (may[q] || road[q]) && put(side, n, floor, !head && !!sure[q] && !ends[q]));
+        continue;
+      }
       if (p.kind === 'line') {
         const { list, more, side: on } = p.draw!.line!;
         const all = list.flatMap((l) => l.edges);
@@ -681,6 +696,7 @@ function hollows(parts: readonly CraftPart[], cuts: readonly CraftCut[], z: (v: 
     }
     if (drills(p.kind)) return spotsOf(p).map(([x, y]) => make(circle(x, y, p.tool.dia / 2), (u, v) => Math.hypot(u - x, v - y) < p.tool.dia / 2, 0, [x, y]));
     // 선은 공구의 가운데가 지난 길의 둘레다: 한쪽으로 비켜 깎으면 선의 양쪽이 아니다
+    if (p.slot) return [make(p.slot.line, () => false, slotWidth(p.slot, p.tool.dia) / 2)];
     if (p.letter) {
       const c = cuts.find((q) => q.part === part)!;
       return [{ ...make(c.letter!.lines.map(home), () => false, c.letter!.wide / 2), z: z(c.low!), full: z(c.low!) }];

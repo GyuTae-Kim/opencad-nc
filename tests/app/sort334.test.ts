@@ -142,6 +142,7 @@ const SORTS: readonly (readonly [string, number, string])[] = [
   ['src/craft-holes-check.ts', 1, '구멍 묶음의 확인 — 자리를 찾을 때 X의 차례로(내부 — 수, 653차)'],
   ['src/craft-holes.ts', 2, '구멍 묶음 — 겹치는 구멍을 찾을 때 X의 차례로(내부) · 공구를 가는 것부터(수, 653차)'],
   ['src/craft-line.ts', 2, '선을 따라 깎기 — 두껍게 남는 데부터 · 얇은 살부터(수, 649차)'],
+  ['src/craft-slot-check.ts', 1, '홈 깎기의 확인 — 옆으로 깎은 높이들을 위에서부터(수, 658차)'],
   ['src/craft-thread-check.ts', 1, '나사 밀링의 확인 — 골을 다 낸 나선의 구간을 낮은 것부터 잇기(내부 — 수, 655차)'],
   ['src/craft-turn-check.ts', 1, '도면의 단면 — 잰 토막을 앞에서 척 쪽으로(수, 651차)'],
   ['src/craft-turn.ts', 2, '선반의 가공 짓기 — 뚫은 구멍을 굵은 것부터(수, 650차), 귀에 남는 살을 앞에서 척 쪽으로(수, 651차)'],

@@ -2745,6 +2745,8 @@ export class SimView {
       // 657차: 나사 밀은 높이 지도에서 골의 지름까지 깎는 엔드밀과 같다
       const mills = this.rows.filter((r) => r.file.thread);
       if (d.nc && mills.length) head.push(h('p', { class: 'sim-block' }, h('span', {}, '나사 밀'), ' ', h('span', { translate: 'no' }, mills.map((r) => toolName(d, r.number)[0]).join(', ')), ': ', h('span', {}, '나사의 산은 보이지 않습니다. 위에서 본 높이로 깎으므로 안 나사는 골의 지름까지 뚫린 구멍으로, 바깥 나사는 골의 지름까지 가늘어진 기둥으로 보이고, 걷어 낸 부피도 산만큼 크게 나옵니다.')));
+      const tees = this.rows.filter((r) => r.file.tee);
+      if (d.nc && tees.length) head.push(h('p', { class: 'sim-block' }, h('span', {}, 'T홈 커터'), ' ', h('span', { translate: 'no' }, tees.map((r) => toolName(d, r.number)[0]).join(', ')), ': ', h('span', {}, 'T홈의 머리는 보이지 않습니다. 위에서 본 높이로 깎으므로 머리의 폭만큼 위까지 트인 넓은 홈으로 보이고, 걷어 낸 부피도 그만큼 크게 나옵니다.')));
       head.push(h('p', { class: 'hint' }, '3축(공구 방향 Z) 높이 지도로 깎은 근사 결과입니다. 칸보다 작은 모양과 공구 아래로 파인 곳(언더컷)은 보지 않습니다. 공구 자루·홀더가 소재에 닿는지는 아래 「자루·홀더 치수」를 적은 공구만 봅니다.'));
     }
     if (this.on && !this.block && !err) {

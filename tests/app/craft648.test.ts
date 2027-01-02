@@ -103,7 +103,7 @@ it('도면을 고르면 윤곽을 번호와 권하는 가공으로 보이고, �
   for (const [k, v] of [...TOOL, ['바닥', '-6'], ['옆으로 먹는 폭', '3']] as const) put(k, v, 1);
   put('공구 번호', '2', 2);
   for (const [k, v] of [['지름', '5'], ['회전수', '2000'], ['내려가는 이송', '100'], ['구멍의 깊이(공구 끝)', '-22']] as const) put(k, v, 2);
-  await vi.waitFor(() => expect(body()).toContain('바깥 둘레의 모양이'), { interval: 5 }).catch(() => {});
+  await vi.waitFor(() => expect(body()).toContain('이 값으로는 짓지 않습니다.'), { interval: 5 });
   // 80 × 60을 100 × 80의 가운데에
   button('모양을 소재의 가운데에').click();
   await vi.waitFor(() => expect(body()).toContain('공구가 들어가지 못해 살이 남는 데가 4곳 있습니다.'), { interval: 5 });

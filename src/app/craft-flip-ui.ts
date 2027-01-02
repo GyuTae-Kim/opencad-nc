@@ -8,6 +8,7 @@
 import { drawn, drills, follows, holesOf, stockShape, threadSpots, type CraftJob, type CraftPart } from '../craft';
 import { flipped, type FlipAsk, type FlipFacts, type FlipPlan, type FlipReason, type FlipWhy, type Hold, type HoldFacts, type Side3 } from '../craft-flip';
 import { grooveAt, layLetters } from '../craft-letter';
+import { slotRim, slotWidth } from '../craft-slot';
 import { shapeEdges } from '../craft-loose';
 import { arcEdge, pointAt, type Edge } from '../rest-curve';
 import { SETUP } from './craft-two-ui';
@@ -209,6 +210,7 @@ export function flipFigure(plan: FlipPlan, one: CraftJob, two: CraftJob): HTMLEl
   const shapes = (parts: readonly CraftPart[], dx: number, dy: number): string =>
     parts.map((q) => {
       if (q.kind === 'face' || q.kind === 'edge') return '';
+      if (q.slot) return road(slotRim(q.slot, slotWidth(q.slot, q.tool.dia) / 2), dx, dy, true);
       if (q.letter) return layLetters(q.letter, grooveAt(q.tool, q.letter.deep)).flatMap((l) => l.strokes.map((s) => road(s, dx, dy, false))).join('');
       if (q.thread) return threadSpots(q).map(([x, y]) => road([arcEdge(x, y, q.thread!.root / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');
       if (drills(q.kind)) return holesOf(q).map(([x, y]) => road([arcEdge(x, y, q.tool.dia / 2, 0, 2 * Math.PI)], dx, dy, true)).join('');

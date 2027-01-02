@@ -1,7 +1,7 @@
 /** 헛기다림 지킴이(tests/idle-wait.ts)가 모든 시험에 걸려 있고, 문턱에서 알리거나 실패하며, vi.waitFor를 촘촘히 보게 하는지 */
 import { afterEach, expect, it, vi } from 'vitest';
 import config from '../vite.config';
-import { checkIdle, IDLE_MAX } from './idle-wait';
+import { checkIdle, IDLE_MAX, WAIT_MAX, waitHow } from './idle-wait';
 
 afterEach(() => vi.useRealTimers());
 
@@ -30,4 +30,11 @@ it('vi.waitFor는 5 ms마다 보고, 적은 간격과 시간 한도는 그대로
   expect(await spent(2_000)).toBe(15);
   expect(await spent({ interval: 20 })).toBe(60);
   await expect(vi.waitFor(() => expect(0).toBe(1), 30)).rejects.toThrow();
+});
+it('시간을 적지 않은 vi.waitFor는 WAIT_MAX까지 기다린다: 기본 1초는 바쁜 기계에서 모자랐다', () => {
+  expect([waitHow(undefined), waitHow(30), waitHow({ interval: 20 }), waitHow({ timeout: 2_000 })]).toEqual([{ interval: 5, timeout: WAIT_MAX }, { interval: 5, timeout: 30 }, { interval: 20, timeout: WAIT_MAX }, { interval: 5, timeout: 2_000 }]);
+});
+it('준비하는 데(beforeAll)도 시험과 같은 한도를 준다', () => {
+  const { testTimeout, hookTimeout } = (config as { test: { testTimeout: number; hookTimeout: number } }).test;
+  expect(hookTimeout).toBe(testTimeout);
 });

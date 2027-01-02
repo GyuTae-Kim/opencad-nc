@@ -19,7 +19,7 @@
  */
 import type { TurnCraftJob, TurnCraftPart, TurnCut, TurnSide } from './craft-turn';
 import { flip, restOf, slice, type Lean } from './craft-flank';
-import type { TurnForm } from './craft-form';
+import { farOf, type TurnForm } from './craft-form';
 import { headingAt, lengthOf, pointAt, type Edge } from './rest-curve';
 import { readSection, type SectionAsk, type SectionFault } from './section';
 import type { Slab, TurnSolid } from './sim/turn-solid';
@@ -77,13 +77,15 @@ export function barrelsOf(form: TurnForm | null | undefined, split: number): Bar
 }
 /** 안의 겉이 축에 닿아 끝나는가(막힌 구멍) */
 const shut = (l: readonly Edge[], tol: number): boolean => l.length > 0 && l[l.length - 1]!.by >= -tol;
+/** 겉의 토막에서 그 Z가 놓인 데(0 ~ 1). 겉은 Z로 한쪽으로만 간다 */
+function shareAt(e: Edge, z: number): number {
+  let [lo, hi] = [0, 1];
+  for (let k = 0; k < 50; k++) ((mid) => (pointAt(e, mid)[0] > z ? (lo = mid) : (hi = mid)))((lo + hi) / 2);
+  return hi;
+}
 /** 그 자리가 기운 겉의 한가운데인가: 앞뒤가 같은 기울기로 이어지고 곧지 않다 */
 function leaning(l: readonly Edge[], z: number): boolean {
-  const at = (e: Edge): number => {
-    let [lo, hi] = [0, 1];
-    for (let k = 0; k < 50; k++) ((mid) => (pointAt(e, mid)[0] > z ? (lo = mid) : (hi = mid)))((lo + hi) / 2);
-    return headingAt(e, hi)[1];
-  };
+  const at = (e: Edge): number => headingAt(e, shareAt(e, z))[1];
   const near = l.filter((e) => e.ax - e.bx > TINY && e.ax >= z - TINY && e.bx <= z + TINY);
   const [a, b] = [near[0], near[near.length - 1]];
   if (!a || !b) return false;
@@ -282,7 +284,7 @@ export function nooksOf(job: TurnCraftJob, cuts: readonly TurnCut[], split: numb
   return (['out', 'in'] as const).flatMap((side) => {
     const c = cuts.filter((q) => q.left && job.parts[q.part]!.side === side).pop();
     const r = c ? job.parts[c.part]!.tool.r : 0;
-    return (c?.left ?? []).flatMap((q) => (q.z < (side === 'out' ? split : meet) - TINY ? [] : [{ z: q.z, w: q.w, t: q.t, side, far: Math.sqrt(q.t * q.t + 2 * q.t * r) }]));
+    return (c?.left ?? []).flatMap((q) => ((far) => (q.z + (side === 'out' ? far : 0) < (side === 'out' ? split : meet) - TINY ? [] : [{ z: q.z, w: q.w, t: q.t, side, far }]))(farOf(q.t, r)));
   });
 }
 /** 다 깎은 모양을 도면의 온 겉과 견준다. 노즈가 들어가지 못해 귀에 남는다고 말한 것과 홈으로 판 것은 봐준다 */
@@ -317,10 +319,11 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
     const meat = (z: number, w: number): boolean => ((q) => !!q && (sign > 0 ? w <= q[1] && w >= q[0] : -w >= q[0] && -w <= q[1]))(walls(z));
     for (const e of side === 'out' ? whole.second : whole.in) {
       const n = Math.min(200, Math.max(3, Math.ceil(lengthOf(e) / (50 * tol))));
-      for (let i = 0; i < n; i++) {
+      const spots = [...Array.from({ length: n }, (_, i) => (i + 0.5) / n), ...bendsOn(side, e)];
+      for (const at of spots) {
         if (++count % 1024 === 0) yield;
-        const [z, w] = pointAt(e, (i + 0.5) / n);
-        const [hz, hw] = headingAt(e, (i + 0.5) / n);
+        const [z, w] = pointAt(e, at);
+        const [hz, hw] = headingAt(e, at);
         const [nz, nw] = [hw, -hz];
         if (side === 'in' && !flat(e) && (drilled[borer(z)] || -w <= bit[borer(z)] + 2 * tol)) {
           facts.tip = true;
@@ -362,12 +365,27 @@ export function* seeTwo({ plan, held, solid, one, two, tol }: SeeTwoAsk): Genera
   }
   return { ok: true, facts };
 
+  /**
+   * 658차: 깎은 겉이 꺾이는 데에 마주한 자리들. 봉우리와 골의 꼭대기는 늘 거기 있으므로, 고르게 나눈 점의 사이에 든 좁은 것도 놓치지 않는다
+   * (앞뒤 두 날의 그늘이 홈의 바닥 가운데에서 만나 남긴 폭 0.3 mm의 봉우리를 지나쳤다). 곧추선 면에는 그 바로 앞에 선 살의 꼭대기를 마주 놓는다
+   */
+  function bendsOn(side: TurnSide, e: Edge): number[] {
+    const out: number[] = [];
+    const sign = side === 'out' ? 1 : -1;
+    if (e.ax - e.bx < 4 * tol) {
+      const have = walls(e.ax + 2 * tol * Math.sign(headingAt(e, 0.5)[1]));
+      const [low, high] = [Math.min(e.ay, e.by), Math.max(e.ay, e.by)];
+      const top = (have ? (sign > 0 ? have[1] : -have[0]) : -Infinity) - tol / 10;
+      if (high - low > 4 * tol && top > low && !e.r) out.push((Math.min(top, high - tol) - e.ay) / (e.by - e.ay));
+      return out;
+    }
+    for (let s: Slab | null = solid.find(e.bx + 2 * tol); s && s.z0 < e.ax - 2 * tol; s = s.next) for (const z of [s.z0 + TINY, s.z1 - TINY]) if (z > e.bx + 2 * tol && z < e.ax - 2 * tol) out.push(shareAt(e, z));
+    return out;
+  }
   /** 도면에서 그 점이 정말 살 쪽인가: 같은 Z의 겉보다 낮은가 */
   function under(side: TurnSide, z: number, w: number): boolean {
     for (const e of side === 'out' ? whole.second : whole.in) if (z <= e.ax + TINY && z >= e.bx - TINY && e.ax - e.bx > TINY) {
-      let [lo, hi] = [0, 1];
-      for (let k = 0; k < 50; k++) ((mid) => (pointAt(e, mid)[0] > z ? (lo = mid) : (hi = mid)))((lo + hi) / 2);
-      return w < pointAt(e, hi)[1] - tol / 2;
+      return w < pointAt(e, shareAt(e, z))[1] - tol / 2;
     }
     return false;
   }

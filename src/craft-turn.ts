@@ -23,7 +23,7 @@
  *
  * 일의 양: 층 수 × 계단 수.
  */
-import { climb, formAt, nooks, roadAlong, roadOver, withinStock, type Nook, type TurnForm } from './craft-form';
+import { climb, farOf, formAt, nooks, roadAlong, roadOver, withinStock, type Nook, type TurnForm } from './craft-form';
 import { backAt, between, dive, dropOf, flip, highestOn, lower, lowestOn, reached, sharpOf, slice, spansOf, tallOf, under, type Lean, type Span } from './craft-flank';
 import { arcEdge, headingAt, lineEdge, part, pointAt, type Edge } from './rest-curve';
 import type { TurnLeft } from './sim/turn-solid';
@@ -616,8 +616,8 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
         for (const q of front ? pockets.map((o): Pick<Span, 'edges' | 'met' | 'on'> => ({ edges: slice(own, o.from, o.to), met: true })) : list) {
           const e = q.edges[q.edges.length - 1];
           if (q.on && e) {
-            // 너머의 겉이 바로 올라가면 그 귀에 노즈가 들어가지 못한다
-            for (const o of nooks([...q.edges, ...q.on.filter((v) => v.ax > e.bx - d)], true, road, d, fine, sharp)) if (o.z > e.bx + 1e-6 || (o.z > e.bx - 1e-6 && o.w > Math.min(e.ay, e.by) - 1e-5)) out.push(o);
+            // 너머의 겉이 바로 올라가면 그 귀에 노즈가 들어가지 못한다. 658차: 그 귀가 끝에서 조금 더 가 있어도 둥근 살이 이쪽까지 온다
+            for (const o of nooks([...q.edges, ...q.on.filter((v) => v.ax > e.bx - d)], true, road, d, fine, sharp)) if (o.z > e.bx + 1e-6 || (o.z > e.bx - 1e-6 && o.w > Math.min(e.ay, e.by) - 1e-5) || (o.z <= e.bx - 1e-6 && o.z + farOf(o.t, d) > e.bx + fine)) out.push(o);
             continue;
           }
           // 앞을 향한 날이 들어가는 쪽의 끝은 그 너머의 벽과 만나는 귀일 수 있다
@@ -670,7 +670,9 @@ export function* makeTurn(job: TurnCraftJob): Generator<void, { ok: true; cuts: 
         // 들어간 데에서 나올 때 끝을 만지는 노즈의 가운데는 그 밖에 놓일 수 있다: 노즈만큼 더 가되, 소재의 겉 위로는 가지 않는다
         // 652차: 너머가 앞 물림의 것이면 끝의 바로 위에서 그친다
         const past = beyond && way > 0 && to1 <= goal[goal.length - 1]!.bx + TINY ? 0 : d;
-        const reach1 = under(round, surface + t.r - TINY, from, to1 - past).filter(([p0, p1]) => p0 > to1 && p1 < from);
+        // 658차: 앞의 노즈가 비탈의 밑에 남긴 둥근 살은 들어간 데의 끝보다 바닥 쪽에서 시작한다. 앞을 향한 날은 그만큼 먼저 내려앉아야 두 날 사이에 봉우리가 남지 않는다
+        const start = front ? Math.min(from + now.nose, -goal[goal.length - 1]!.bx) : from;
+        const reach1 = under(round, surface + t.r - TINY, start, to1 - past).filter(([p0, p1]) => p0 > to1 && p1 < from);
         if (!reach1.length) return true;
         const line = slice(round, reach1[0]![0], reach1[reach1.length - 1]![1]);
         const all = top + t.r - lowestOn(round, from, to1);
